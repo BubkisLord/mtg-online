@@ -612,3 +612,15 @@
 .tb-dmgname { display: grid; gap: 2px; }
 .tb-dmgname small { opacity: .65; font-size: calc(var(--u) * 11); }
 .tb-dmgrow .tb-input { width: calc(var(--u) * 72); text-align: center; }
+
+/* ---------- the stack's response window ---------- */
+.tb-window { display: flex; flex-direction: column; gap: calc(var(--u) * 7); }
+.tb-window[hidden] { display: none; }
+.tb-wbar { height: calc(var(--u) * 5); border-radius: 99px; background: rgba(0,0,0,.45); box-shadow: inset 0 0 0 1px rgba(236,208,138,.18); overflow: hidden; }
+.tb-wbar i { display: block; height: 100%; transform-origin: left center; border-radius: inherit; background: linear-gradient(90deg, var(--tb-brass), var(--tb-brass-hi)); box-shadow: 0 0 calc(var(--u) * 8) rgba(236,208,138,.6); }
+.tb-window.held .tb-wbar i { background: linear-gradient(90deg, var(--tb-blue), #bcd8ff); box-shadow: 0 0 calc(var(--u) * 8) rgba(127,180,255,.6); }
+.tb-wrow { display: flex; align-items: center; gap: calc(var(--u) * 6); }
+.tb-wtext { flex: 1; min-width: 0; font-size: calc(var(--u) * 12); color: var(--tb-muted); line-height: 1.25; }
+.tb-wrow .tb-btn[hidden] { display: none; }
+.tb-stack.responding:not(.is-empty) { border-color: var(--tb-brass-hi); box-shadow: 0 0 calc(var(--u) * 34) rgba(236,208,138,.28); }
+.tb-actbtn[data-mode="pass"] { background: linear-gradient(180deg, #9c7a34, #5e4419); }

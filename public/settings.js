@@ -94,6 +94,7 @@ export const KEY_ACTIONS = [
   { id: 'shuffle', label: 'Shuffle your library', def: 'H' },
   { id: 'untapAll', label: 'Untap all', def: 'U' },
   { id: 'tapHovered', label: 'Tap or untap the hovered card', def: 'T' },
+  { id: 'hold', label: 'Hold the response timer (read the card)', def: 'R' },
   { id: 'close', label: 'Close / cancel', def: 'Escape' },
 ];
 export const DEFAULTS = Object.freeze({

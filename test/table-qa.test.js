@@ -233,7 +233,7 @@ test('eliminate: only a player who has been away a while can be removed; the fre
 test('random walk: refusals are clean, the game stays consistent, hidden information stays hidden', () => {
   const pick = (arr) => arr[Math.floor(rand() * arr.length)];
   const junk = () => pick([null, undefined, 0, -1, 1e9, NaN, '', 'x', [], {}, true, '__proto__', 'toString', '7', 1.5]);
-  const TYPES = ['move', 'move', 'move', 'tap', 'untapAll', 'flip', 'transform', 'attach', 'control', 'counter', 'life', 'cmdDamage', 'token', 'draw', 'mill', 'shuffle', 'peek', 'peekDone', 'peekDone', 'reveal', 'mana', 'pt', 'attack', 'attack', 'declareAttackers', 'block', 'declareBlockers', 'combatDamage', 'note', 'nextStep', 'nextStep', 'endTurn', 'chat', 'emote', 'bogus'];
+  const TYPES = ['move', 'move', 'move', 'tap', 'untapAll', 'flip', 'transform', 'attach', 'control', 'counter', 'life', 'cmdDamage', 'token', 'draw', 'mill', 'shuffle', 'peek', 'peekDone', 'peekDone', 'reveal', 'mana', 'pt', 'attack', 'attack', 'declareAttackers', 'block', 'declareBlockers', 'combatDamage', 'pass', 'pass', 'hold', 'note', 'nextStep', 'nextStep', 'endTurn', 'chat', 'emote', 'bogus'];
   const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
   let refused = 0, done = 0;
   for (const opts of [{}, { mode: 'ffa', decks: [RED, BLUE, BLUE] }, { mode: 'commander', decks: [BIG, BIG, BIG, BIG], commander: "Atraxa, Praetors' Voice" }]) {

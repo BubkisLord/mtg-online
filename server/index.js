@@ -183,6 +183,7 @@ const anyoneHere = (entry) => entry.game.players.some((p) => !p.bot && p.connect
 // Each receiver gets its own filtered state plus the events since the last broadcast it may see.
 function broadcast(entry) {
   const { game, sockets } = entry;
+  armClock(entry);
   if (game.phase === 'ended') recordGame(game);
   const since = entry.sentSeq ?? game.eventSeq;
   entry.sentSeq = game.eventSeq;
@@ -196,6 +197,20 @@ function broadcast(entry) {
     } catch (e) { console.error(`game ${game.code}: could not build the view for ${pid}:`, e); continue; }
     for (const ws of set) if (ws.readyState === ws.OPEN) ws.send(msg);
   }
+}
+
+// The server owns the response-window timers: when the window on the stack runs out, the top resolves.
+function armClock(entry) {
+  clearTimeout(entry.clock);
+  const pr = entry.game.priority;
+  if (!pr || entry.game.phase !== 'playing') return;
+  entry.clock = setTimeout(() => {
+    if (games.get(entry.game.code) !== entry) return;
+    try {
+      if (entry.game.tick()) { persist(entry); broadcast(entry); } else armClock(entry);
+    } catch (e) { console.error(`game ${entry.game.code}: the stack clock failed:`, e); }
+  }, Math.max(0, pr.endsAt - Date.now()) + 25);
+  entry.clock.unref?.();
 }
 
 function attach(ws, entry, player) {
@@ -227,6 +242,7 @@ function attachSpectator(ws, entry, notice = null) {
 }
 function closeGame(entry) {
   clearTimeout(entry.closeTimer);
+  clearTimeout(entry.clock);
   if (games.get(entry.game.code) !== entry) return;
   games.delete(entry.game.code);
   if (inProgress(entry.game)) persist(entry); else deleteGame(entry.game.code); // a finished game's save goes with it

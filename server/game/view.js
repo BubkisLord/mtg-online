@@ -63,6 +63,17 @@ function playerView(game, p) {
   };
 }
 
+// The response window on the top of the stack. `endsIn` is relative (clocks differ between machines).
+function priorityView(game, me) {
+  const pr = game.priority;
+  if (!pr) return null;
+  return {
+    uid: pr.uid, players: [...pr.players], passed: [...pr.passed], holding: [...pr.holding],
+    endsIn: Math.max(0, pr.endsAt - Date.now()), length: (game.options.responseWindow || 4) * 1000,
+    mine: !!me && pr.players.includes(me) && !pr.passed.includes(me),
+  };
+}
+
 export function stateFor(game, pid, { spectator = false } = {}) {
   const me = spectator ? null : pid;
   const objects = {};
@@ -100,7 +111,7 @@ export function stateFor(game, pid, { spectator = false } = {}) {
   return {
     code: game.code, phase: game.phase, options: game.options, mode: game.mode, host: game.hostId,
     you: me, spectator,
-    turn: game.turn, combat: combatView(game), firstPlayer: game.firstPlayer, winner: game.winner, results: game.results,
+    turn: game.turn, combat: combatView(game), priority: priorityView(game, me), firstPlayer: game.firstPlayer, winner: game.winner, results: game.results,
     players: game.players.map((p) => playerView(game, p)),
     objects,
     zones: { battlefield: [...game.zones.battlefield], stack: [...game.zones.stack], exile: [...game.zones.exile], byPlayer },

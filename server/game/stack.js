@@ -1,0 +1,96 @@
+// The stack and priority (DESIGN.md "Turn structure, priority and the stack" and "Counterspells and
+// response windows"). Whatever is on top of the stack waits through one response window: every
+// living player except its controller gets the same timer, whether or not they could respond. The
+// window closes when the timer runs out, or early once everyone in it has passed; then the top
+// resolves by itself and the next object (if any) gets its own window.
+//
+// The engine only keeps `game.priority` ({ uid, players, passed, holding, endsAt, baseEndsAt }) and
+// timestamps; the server owns the clock and calls `game.tick()` when a window is due.
+import { GameError } from './errors.js';
+import { moveObject } from './zones.js';
+import { isAway } from './turns.js';
+import { isPermanentType, castFaces } from './mana.js';
+
+export const HOLD_MS = 30000;
+const MAX_RESOLVES = 100; // a guard: nothing at the table should resolve more than this in one go
+
+const top = (game) => game.zones.stack.at(-1) || null;
+
+// Who gets the window on this object: every living player still here, except its controller.
+function windowPlayers(game, o, now) {
+  return game.players.filter((p) => !p.lost && p.id !== o.controller && !isAway(p, now)).map((p) => p.id);
+}
+
+// Bring `game.priority` in line with the stack: no stack, no window; a new top object, a new window.
+// A window nobody is in resolves at once (an opponent who is away holds nothing up).
+export function syncStack(game, now = Date.now()) {
+  if (game.phase !== 'playing') { game.priority = null; return; }
+  for (let i = 0; i < MAX_RESOLVES; i++) {
+    const uid = top(game);
+    if (!uid) { game.priority = null; return; }
+    if (game.priority?.uid === uid) return;
+    const o = game.objects.get(uid);
+    const players = windowPlayers(game, o, now);
+    if (!players.length) { resolveTop(game); continue; }
+    const endsAt = now + (game.options.responseWindow || 4) * 1000;
+    game.priority = { uid, players, passed: [], holding: [], endsAt, baseEndsAt: endsAt };
+    return;
+  }
+  game.priority = null;
+}
+
+// The top object resolves. Card effects are not scripted yet (M3), so a permanent spell enters the
+// battlefield and anything else goes to its owner's graveyard; the log says when an effect is left
+// to the table.
+export function resolveTop(game) {
+  const uid = top(game);
+  if (!uid) return;
+  const o = game.objects.get(uid);
+  const card = game.card(o.card);
+  const face = castFaces(card)[o.face || 0];
+  const type = face?.type ?? card?.type ?? o.token?.types?.join(' ') ?? '';
+  const permanent = o.faceDown || isPermanentType(type);
+  const name = o.faceDown ? 'A face-down spell' : (face?.name || game.cardName(o));
+  game.priority = null;
+  const { obj } = moveObject(game, o, permanent ? 'battlefield' : 'graveyard', { by: null, quiet: true, faceDown: o.faceDown });
+  if (obj && o.face) obj.face = o.face;
+  const where = permanent ? 'onto the battlefield' : obj ? `into ${game.playerName(o.owner)}'s graveyard` : '(a copy: it ceases to exist)';
+  const effect = !permanent && card ? ' Carry out its effect by hand.' : '';
+  game.emit('resolve', { uid, newUid: obj?.uid ?? null, to: permanent ? 'battlefield' : 'graveyard', text: `${name} resolved ${where}.${effect}` }, { by: null, manual: false });
+}
+
+// The server's clock: resolve the window that has run out. Returns whether anything changed.
+export function tickStack(game, now = Date.now()) {
+  const pr = game.priority;
+  if (!pr || now < pr.endsAt) return false;
+  if (top(game) === pr.uid) resolveTop(game);
+  syncStack(game, now);
+  return true;
+}
+
+function inWindow(game, p) {
+  const pr = game.priority;
+  if (!pr) throw new GameError('Nothing is waiting on the stack');
+  if (!pr.players.includes(p.id)) throw new GameError('You are not responding to this');
+  return pr;
+}
+
+export const STACK = {
+  // Done with this window. Once everyone in it has passed, the top resolves.
+  pass(game, p) {
+    const pr = inWindow(game, p);
+    if (!pr.passed.includes(p.id)) pr.passed.push(p.id);
+    pr.holding = pr.holding.filter((id) => id !== p.id);
+    if (!pr.holding.length) pr.endsAt = pr.baseEndsAt; // no one is reading any more: the normal timer again
+    if (pr.players.every((id) => pr.passed.includes(id))) { resolveTop(game); syncStack(game); }
+  },
+  // "Let me read that": the timer stops running out for up to 30 seconds. Everyone sees who is thinking.
+  hold(game, p) {
+    const pr = inWindow(game, p);
+    if (pr.passed.includes(p.id)) throw new GameError('You have already passed');
+    if (pr.holding.includes(p.id)) return;
+    pr.holding.push(p.id);
+    pr.endsAt = Math.max(pr.endsAt, Date.now() + HOLD_MS);
+    game.emit('hold', { pid: p.id, text: `${p.name} is thinking.` }, { by: p.id });
+  },
+};

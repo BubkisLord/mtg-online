@@ -9,6 +9,7 @@ import { emptyPlayerZones, newObject, zoneList, ZONES, SHARED_ZONES, PLAYER_ZONE
 import { dealOpeningHands, mulligan, keep, bottom, maybeBeginPlay } from './mulligan.js';
 import { SANDBOX, SOCIAL } from './sandbox.js';
 import { playerLeaves } from './turns.js';
+import { STACK, syncStack, tickStack } from './stack.js';
 import { stateFor, eventsFor, compactCard, lossReasons, LOSS_TEXT } from './view.js';
 
 export { GameError };
@@ -62,6 +63,7 @@ export class Game {
     this.zones = { battlefield: [], stack: [], exile: [], byPlayer: {} };
     this.turn = null;
     this.combat = null;
+    this.priority = null; // the response window on the top of the stack (stack.js)
     this.firstPlayer = null;
     this.winner = null;
     this.results = null;
@@ -245,11 +247,24 @@ export class Game {
     this.actor = pid;
     try {
       this.dispatch(p, type, action);
+      syncStack(this);
       this.announceLosses();
     } catch (e) {
       this.restore(snap);
       throw e;
     } finally { this.actor = null; }
+  }
+
+  // The server's clock: a response window that has run out resolves the top of the stack. Returns
+  // whether anything changed (the server then saves and broadcasts).
+  tick(now = Date.now()) {
+    if (this.phase !== 'playing' || !this.priority) return false;
+    const snap = this.snapshot();
+    try {
+      const changed = tickStack(this, now);
+      this.announceLosses();
+      return changed;
+    } catch (e) { this.restore(snap); throw e; }
   }
 
   // State-based losses are offered, not forced (the sandbox trusts the table): the first time a player
@@ -266,9 +281,9 @@ export class Game {
 
   // Everything an action can change, deep-copied (the event log only grows, so a copy of the list is enough).
   snapshot() {
-    const { players, objects, zones, turn, combat, phase, firstPlayer, winner, results, rngState, uidCounter, hostId, statsRecorded } = this;
+    const { players, objects, zones, turn, combat, priority, phase, firstPlayer, winner, results, rngState, uidCounter, hostId, statsRecorded } = this;
     return {
-      state: structuredClone({ players, objects, zones, turn, combat, phase, firstPlayer, winner, results, rngState, uidCounter, hostId, statsRecorded }),
+      state: structuredClone({ players, objects, zones, turn, combat, priority, phase, firstPlayer, winner, results, rngState, uidCounter, hostId, statsRecorded }),
       events: [...this.events], eventSeq: this.eventSeq, chat: [...this.chat],
     };
   }
@@ -294,6 +309,7 @@ export class Game {
         throw new GameError('Finish mulligans first');
       case 'playing':
         if (p.lost) throw new GameError('You are out of this game');
+        if (Object.hasOwn(STACK, type)) return STACK[type](this, p, action);
         if (!Object.hasOwn(SANDBOX, type)) throw new GameError('Unknown action');
         return SANDBOX[type](this, p, action);
       case 'ended':

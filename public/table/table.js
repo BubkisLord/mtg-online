@@ -47,7 +47,7 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     h('div.tb-logbody', {}, h('div.tb-loglist'),
       h('div.tb-emotes', {}, ...[['nice', 'Nice'], ['thinking', 'Thinking'], ['oops', 'Oops'], ['gg', 'Good game']].map(([k, l]) => h('button.tb-emote', { type: 'button', dataset: { act: 'emote', kind: k }, text: l }))),
       h('form.tb-chat', {}, h('input.tb-chatin', { placeholder: 'Say something…', maxlength: '200', 'aria-label': 'Chat' }), h('button.tb-chatsend', { type: 'submit', html: ICON.send, 'aria-label': 'Send' }))));
-  el.stack = h('section.tb-stack', { dataset: { drop: 'stack' } }, h('div.tb-stackhead', {}, h('span', { text: 'Stack' }), h('span.tb-stackn')), h('div.tb-stacklist'), h('div.tb-stackdrop', { text: 'Cast — drop here' }));
+  el.stack = h('section.tb-stack', { dataset: { drop: 'stack' } }, h('div.tb-stackhead', {}, h('span', { text: 'Stack' }), h('span.tb-stackn')), h('div.tb-window', { hidden: true }, h('div.tb-wbar', {}, h('i')), h('div.tb-wrow', {}, h('span.tb-wtext'), h('button.tb-btn.small.tb-whold', { type: 'button', dataset: { act: 'hold' }, text: 'Hold' }), h('button.tb-btn.small.primary.tb-wpass', { type: 'button', dataset: { act: 'pass' }, text: 'Pass' }))), h('div.tb-stacklist'), h('div.tb-stackdrop', { text: 'Cast — drop here' }));
   el.piles = h('section.tb-mypiles');
   el.action = h('section.tb-actions', {},
     h('div.tb-tools', {},
@@ -860,7 +860,7 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
       }
       const pl = ctx.state.players.find((p) => p.id === o.controller);
       const meta = row.querySelector('.tb-stackmeta');
-      const mh = `<div class="tb-sname">${esc(c ? cardName(c, o.face || 0) : 'Face-down spell')}</div><div class="tb-sby" style="--seat:${playerColour(ctx.state, o.controller)}">${esc(pl?.name || '')}</div>${i === 0 && o.controller === ctx.me ? `<button type="button" class="tb-btn small primary" data-act="resolve" data-uid="${esc(uid)}">Resolve</button>` : ''}`;
+      const mh = `<div class="tb-sname">${esc(c ? cardName(c, o.face || 0) : 'Face-down spell')}</div><div class="tb-sby" style="--seat:${playerColour(ctx.state, o.controller)}">${esc(pl?.name || '')}</div>`;
       if (meta._h !== mh) { meta.innerHTML = mh; meta._h = mh; }
       row.classList.toggle('top', i === 0);
       row.style.setProperty('--seat', playerColour(ctx.state, o.controller));
@@ -869,6 +869,39 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     });
     want.forEach((row, i) => { if (list.children[i] !== row) list.insertBefore(row, list.children[i] || null); });
     while (list.children.length > want.length) list.lastChild.remove();
+    renderWindow();
+  }
+
+  // The response window on the top of the stack: one timer bar for everyone (so the pause never says
+  // who could respond), Pass and Hold for those in it.
+  function renderWindow() {
+    const st = ctx.state;
+    const pr = st.phase === 'playing' ? st.priority : null;
+    const box = el.stack.querySelector('.tb-window');
+    box.hidden = !pr;
+    el.stack.classList.toggle('responding', !!pr?.mine);
+    if (!pr) { box._key = null; return; }
+    const name = (pid) => (pid === ctx.me ? 'You' : st.players.find((p) => p.id === pid)?.name || 'Someone');
+    const waiting = pr.players.filter((pid) => !pr.passed.includes(pid));
+    const holding = pr.holding.filter((pid) => waiting.includes(pid));
+    const text = holding.length ? `${holding.map(name).join(', ')} ${holding.length === 1 && holding[0] !== ctx.me ? 'is' : 'are'} thinking…`
+      : pr.mine ? 'Respond, or pass to let it resolve'
+      : pr.players.includes(ctx.me) ? `You passed · waiting on ${waiting.map(name).join(', ')}`
+      : `Waiting on ${waiting.map(name).join(', ')}`;
+    box.querySelector('.tb-wtext').textContent = text;
+    const pass = box.querySelector('.tb-wpass');
+    const hold = box.querySelector('.tb-whold');
+    pass.hidden = !pr.mine; hold.hidden = !pr.mine || pr.holding.includes(ctx.me);
+    pass.title = `Pass (${kb('nextStep')})`; hold.title = `Hold the timer up to 30 seconds (${kb('hold')})`;
+    box.classList.toggle('held', holding.length > 0);
+    // the bar runs from what is left down to nothing; restarted whenever the server's numbers change
+    const key = `${pr.uid}|${pr.endsIn}|${pr.passed.length}|${pr.holding.length}`;
+    if (box._key === key) return;
+    box._key = key;
+    const bar = box.querySelector('.tb-wbar i');
+    box._anim?.cancel();
+    const from = Math.min(1, pr.endsIn / pr.length);
+    box._anim = bar.animate([{ transform: `scaleX(${from})` }, { transform: 'scaleX(0)' }], { duration: Math.max(1, pr.endsIn), fill: 'forwards', easing: 'linear' });
   }
 
   const STOP_DEFAULT = ['main1', 'main2', 'blockers'];
@@ -935,6 +968,8 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     else if (st.phase === 'mulligan') { main = 'Mulligans'; sub = 'Choose your hand'; mode = 'off'; }
     else if (st.phase === 'ended') { main = 'Game over'; sub = 'Results'; mode = 'results'; }
     else if (st.phase !== 'playing') { main = 'Waiting'; mode = 'off'; }
+    else if (st.priority?.mine) { main = 'Pass'; sub = 'let it resolve'; mode = 'pass'; }
+    else if (st.zones.stack.length) { main = 'Stack'; sub = 'resolving…'; mode = 'off'; }
     else if (combatAction()) ({ main, sub, mode } = combatAction());
     else if (mine) { main = st.turn?.step === 'cleanup' ? 'End turn' : 'Next step'; sub = `to ${nextStepName()}`; mode = 'next'; }
     else { const a = st.players.find((p) => p.id === st.turn?.active); main = `${a?.name || 'Their'}’s turn`; sub = 'Waiting'; mode = 'off'; }
@@ -1075,6 +1110,8 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
       case 'primary': return primary();
       case 'adjust-damage': return damagePanel(st.combat?.damage);
       case 'resolve': return resolveStackObj(ctx, t.dataset.uid);
+      case 'pass': return ctx.send({ type: 'pass' });
+      case 'hold': return ctx.send({ type: 'hold' });
       case 'stop': { const k = `mtg.stops.${ctx.me || 'spectator'}`; const s = new Set(store.get(k, STOP_DEFAULT)); s.has(t.dataset.step) ? s.delete(t.dataset.step) : s.add(t.dataset.step); store.set(k, [...s]); renderLadder(); return; }
       case 'zoom': ctx.zoomPid = ctx.zoomPid === t.dataset.pid ? null : t.dataset.pid; layout(); return;
       case 'settings': return openSettings();
@@ -1151,6 +1188,7 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
       case 'attack': return ctx.send({ type: 'declareAttackers' });
       case 'block': return ctx.send({ type: 'declareBlockers' });
       case 'damage': return chooseDamage();
+      case 'pass': return ctx.send({ type: 'pass' });
       case 'next': return ctx.send({ type: st.turn.step === 'cleanup' ? 'endTurn' : 'nextStep' });
       default: return undefined;
     }
@@ -1166,7 +1204,7 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
   function shortcutsHelp() {
     ui.modal('tb-help', (box, done) => {
       box.append(h('h3.tb-dlg-title', { text: 'Keyboard and mouse' }));
-      const rows = [[kb('nextStep'), 'Next step · confirm'], [kb('endTurn'), 'End turn'], [kb('draw'), 'Draw a card'], [kb('mill'), 'Mill a card'], [kb('scry'), 'Scry 1'], [kb('shuffle'), 'Shuffle your library'], [kb('untapAll'), 'Untap all'], [kb('tapHovered'), 'Tap or untap the card under the mouse'], [kb('close'), 'Close overlays · zoom out'], ['Click', 'Tap or untap your permanent'], ['Double-click', 'Play a card from your hand (paying with your lands)'], ['Shift + double-click', 'Cast, picking which lands pay'], ['Drag', 'Move a card between zones'], ['Right-click', 'Read a card · its tools'], ['Shift-click ±', 'Life ±5']];
+      const rows = [[kb('nextStep'), 'Next step · confirm'], [kb('endTurn'), 'End turn'], [kb('draw'), 'Draw a card'], [kb('mill'), 'Mill a card'], [kb('scry'), 'Scry 1'], [kb('shuffle'), 'Shuffle your library'], [kb('untapAll'), 'Untap all'], [kb('tapHovered'), 'Tap or untap the card under the mouse'], [kb('hold'), 'Hold the response timer'], [kb('close'), 'Close overlays · zoom out'], ['Click', 'Tap or untap your permanent'], ['Double-click', 'Play a card from your hand (paying with your lands)'], ['Shift + double-click', 'Cast, picking which lands pay'], ['Drag', 'Move a card between zones'], ['Right-click', 'Read a card · its tools'], ['Shift-click ±', 'Life ±5']];
       box.append(h('div.tb-keys', { html: rows.map(([k, v]) => `<kbd>${esc(k)}</kbd><span>${esc(v)}</span>`).join('') }));
       box.append(h('div.tb-dlg-row', {}, h('button.tb-btn', { type: 'button', text: 'Rebind keys…', on: { click: () => { done(); openSettings(); } } }), h('button.tb-btn.primary', { type: 'button', text: 'Close', on: { click: () => done() } })));
     });
@@ -1195,10 +1233,12 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     if (is('nextStep')) {
       e.preventDefault();
       if (ctx.overlays?.confirm()) return;
+      if (st.phase === 'playing' && st.priority?.mine) { ctx.send({ type: 'pass' }); return; }
       if (st.phase === 'playing') primary();
       return;
     }
     if (!ctx.me || st.phase !== 'playing' || e.ctrlKey || e.altKey) return;
+    if (is('hold') && st.priority?.mine) { e.preventDefault(); ctx.send({ type: 'hold' }); return; }
     if (is('endTurn')) { if (st.turn?.active === ctx.me) { e.preventDefault(); ctx.send({ type: 'endTurn' }); } }
     else if (is('draw')) { e.preventDefault(); ctx.send({ type: 'draw', n: 1 }); }
     else if (is('mill')) { e.preventDefault(); ctx.send({ type: 'mill', n: 1 }); }

@@ -9,6 +9,8 @@ import { COMBAT } from './combat.js';
 import { castFaces, isLandType, isPermanentType, paymentFor, applyPayment, costText, manaSources } from './mana.js';
 
 const COLORS = ['W', 'U', 'B', 'R', 'G', 'C'];
+// The game moves on only once the stack has resolved (its windows take a few seconds at most).
+const stackEmpty = (game) => { if (game.zones.stack.length) throw new GameError('Wait for the stack to resolve first'); };
 const EMOTES = { nice: 'Nice!', thinking: 'Thinking…', oops: 'Oops.', gg: 'Good game.' };
 // Strings from the client: control characters and angle brackets out, length capped. Only strings
 // and numbers count as text (an object would otherwise become "[object Object]").
@@ -416,8 +418,8 @@ export const SANDBOX = {
     emitAbout(game, p, 'note', { uid: o.uid, note: o.note }, [o], (n) => (o.note ? `${p.name} noted on ${n}: “${o.note}”.` : `${p.name} cleared the note on ${n}.`));
   },
 
-  nextStep(game, p, a) { nextStep(game, p, typeof a?.to === 'string' ? a.to : null); },
-  endTurn(game, p) { endTurn(game, p); },
+  nextStep(game, p, a) { stackEmpty(game); nextStep(game, p, typeof a?.to === 'string' ? a.to : null); },
+  endTurn(game, p) { stackEmpty(game); endTurn(game, p); },
 
   // A player who has been gone a while (closed the tab, lost the connection) can be taken out of the
   // game by the others, so a free-for-all isn't stuck waiting for them. They can't come back to it.
