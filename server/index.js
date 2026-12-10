@@ -1,0 +1,429 @@
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+import { fileURLToPath } from 'node:url';
+import { WebSocketServer } from 'ws';
+import { Game, GameError, MODES } from './game/engine.js';
+import { AWAY_MS } from './game/turns.js';
+import { randomCode } from './game/util.js';
+import { loadConfig, ConfigError, DATA_DIR } from './config.js';
+import { makeAuth, loadSecret, tokenOf, authCookie, rateLimiter } from './auth.js';
+import { makeAccounts, AccountError } from './accounts-store.js';
+import { getDeck, DeckError } from './decks-store.js';
+import { checkDeck } from './decks/format.js';
+import { CardDB } from './scryfall/cards.js';
+import { importScryfall, indexAge, paths as scryPaths, REFRESH_MS } from './scryfall/index.js';
+import { cachedArt, cachedSetIcon } from './scryfall/art.js';
+import { recordGame } from './profiles-store.js';
+import { makeApi } from './api.js';
+import { saveGame, loadGame, loadAllGames, deleteGame, inProgress } from './games-store.js';
+
+let config;
+try { config = loadConfig(); } catch (e) {
+  if (e instanceof ConfigError) { console.error(e.message); process.exit(1); }
+  throw e;
+}
+const PORT = Number(process.env.PORT || config.port);
+const HOST = process.env.HOST || config.host;
+const CLOSE_GRACE = Number(process.env.CLOSE_GRACE ?? 3000);
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const PUBLIC = path.join(__dirname, '..', 'public');
+const BUILD = Date.now().toString(36); // a page from an older server start reloads itself on reconnect
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.ttf': 'font/ttf' };
+// A set with no icon at Scryfall (or none we can fetch right now) gets an empty icon instead of a 404.
+const BLANK_SVG = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"/>');
+
+const accounts = makeAccounts({ file: path.join(DATA_DIR, 'accounts.json'), hosts: config.hosts });
+const auth = makeAuth({ secret: loadSecret(DATA_DIR), accounts });
+const loginLimit = rateLimiter(Number(process.env.LOGIN_LIMIT || 10), 60000);
+let db = CardDB.load(DATA_DIR);
+let importing = null;
+const games = new Map(); // code -> { game, sockets: Map<playerId, Set<ws>>, sentSeq, waiting }
+// kicked: seat tokens and accounts the host removed from the lobby (they may still watch).
+const newEntry = (game) => ({ game, sockets: new Map(), kicked: new Set(), lastActivity: Date.now(), sentSeq: game.eventSeq, waiting: false });
+
+// A game in progress is saved at every turn, at game over, and whenever everyone has left it,
+// so a restart or a dropped connection never loses more than the current turn.
+function persist(entry) {
+  try {
+    if (inProgress(entry.game) || entry.game.phase === 'ended') saveGame(entry.game);
+  } catch (e) { console.error(`could not save game ${entry.game.code}: ${e.message}`); }
+}
+for (const game of loadAllGames({ db })) {
+  games.set(game.code, { ...newEntry(game), waiting: true });
+  console.log(`Resumed saved game ${game.code} (${game.players.map((p) => p.name).join(', ')}): waiting for players to rejoin.`);
+}
+
+// ---------------- HTTP helpers ----------------
+const json = (res, code, body, headers = {}) => { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store', ...headers }); res.end(JSON.stringify(body)); };
+export class HttpError extends Error { constructor(code, msg) { super(msg); this.code = code; } }
+function readBody(req, limit = 256 * 1024) {
+  return new Promise((resolve, reject) => {
+    let size = 0; const chunks = [];
+    req.on('data', (c) => { size += c.length; if (size > limit) { reject(new HttpError(413, 'Too large')); req.destroy(); } else chunks.push(c); });
+    req.on('end', () => { try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8') || 'null')); } catch { reject(new HttpError(400, 'Body is not valid JSON')); } });
+    req.on('error', reject);
+  });
+}
+const clientIp = (req) => req.socket.remoteAddress || 'unknown';
+const isHttps = (req) => req.headers['x-forwarded-proto'] === 'https' || !!req.socket.encrypted;
+const whoIs = (req) => auth.verify(tokenOf(req));
+
+function serveFile(res, full, cache = 'no-cache') {
+  fs.readFile(full, (err, data) => {
+    if (err) { res.writeHead(404); return res.end('Not found'); }
+    res.writeHead(200, { 'content-type': MIME[path.extname(full)] || 'application/octet-stream', 'cache-control': cache, 'x-content-type-options': 'nosniff' });
+    res.end(data);
+  });
+}
+function serveStatic(res, pathname) {
+  const file = path.normalize(pathname === '/' ? '/index.html' : pathname).replace(/^(\.\.[/\\])+/, '');
+  const full = path.join(PUBLIC, file);
+  if (!full.startsWith(PUBLIC + path.sep)) { res.writeHead(403); return res.end(); }
+  serveFile(res, full);
+}
+
+// ---------------- API ----------------
+// POST { username, password } logs in; { username, name, password, create: true } makes an account;
+// { spectate: true } watches without one. The answer carries the token for this tab, and the cookie
+// lets a new tab start as the same player.
+async function login(req, res) {
+  if (req.method !== 'POST') throw new HttpError(405, 'Method not allowed');
+  if (!loginLimit.allow(clientIp(req))) throw new HttpError(429, 'Too many tries: wait a minute');
+  const body = (await readBody(req, 2048)) || {};
+  let token;
+  if (body.spectate) token = auth.spectate();
+  else if (body.create) {
+    try { token = auth.register({ username: body.username, name: body.name, password: body.password }); } catch (e) {
+      if (e instanceof AccountError) throw new HttpError(400, e.message);
+      throw e;
+    }
+  } else {
+    token = auth.login(String(body.username ?? ''), String(body.password ?? ''));
+    if (!token) throw new HttpError(401, 'Wrong username or password');
+  }
+  const who = auth.verify(token);
+  return json(res, 200, { ok: true, token, player: who.player }, { 'set-cookie': authCookie(token, { secure: isHttps(req) }) });
+}
+
+async function refreshCards({ force = false } = {}) {
+  if (importing) return importing;
+  importing = importScryfall({ dataDir: DATA_DIR, force, log: (m) => console.log(m) })
+    .then(() => { db = CardDB.load(DATA_DIR); })
+    .finally(() => { importing = null; });
+  return importing;
+}
+
+// The open-games list also shows saved games waiting for their players to come back.
+const api = makeApi({ getDb: () => db, auth, games, anyoneHere: (e) => anyoneHere(e) || (e.waiting && inProgress(e.game)), refreshCards, isImporting: () => !!importing, BUILD, json, readBody, serveFile, HttpError });
+
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url, 'http://x');
+  try {
+    if (url.pathname === '/api/login') return await login(req, res);
+    // Pages, art and symbols are open (the page sends you to log in); the API needs a login.
+    if (url.pathname.startsWith('/api/')) {
+      const who = whoIs(req);
+      if (!who) throw new HttpError(401, 'Log in first');
+      return await api(req, res, url, who, tokenOf(req));
+    }
+    if (url.pathname.startsWith('/art/')) {
+      const file = await cachedArt(DATA_DIR, db, url.pathname.slice(5)).catch((e) => { console.warn(e.message); return null; });
+      if (!file) { res.writeHead(404); return res.end(); }
+      return serveFile(res, file, 'public, max-age=604800');
+    }
+    if (url.pathname.startsWith('/seticons/')) {
+      const name = url.pathname.slice(10);
+      const icon = (n) => cachedSetIcon(DATA_DIR, n).catch((e) => { console.warn(e.message); return null; });
+      let file = await icon(name);
+      // Child sets (y-, p-, t-prefixed: Alchemy, promos, tokens) often have no icon of their own: use the parent's.
+      const parent = /^[ypt]([a-z0-9]{3,5})\.svg$/.exec(name);
+      if (!file && parent) file = await icon(`${parent[1]}.svg`);
+      if (file) return serveFile(res, file, 'public, max-age=604800');
+      if (!/^[a-z0-9]{2,6}\.svg$/.test(name)) { res.writeHead(404); return res.end(); }
+      res.writeHead(200, { 'content-type': 'image/svg+xml', 'cache-control': 'public, max-age=86400', 'x-content-type-options': 'nosniff' });
+      return res.end(BLANK_SVG);
+    }
+    if (url.pathname.startsWith('/symbols/')) {
+      const name = url.pathname.slice(9);
+      if (!/^[A-Za-z0-9½∞_-]+\.svg$/.test(decodeURIComponent(name))) { res.writeHead(404); return res.end(); }
+      return serveFile(res, path.join(scryPaths(DATA_DIR).symbolDir, decodeURIComponent(name)), 'public, max-age=604800');
+    }
+    return serveStatic(res, url.pathname);
+  } catch (e) {
+    if (e instanceof HttpError) return json(res, e.code, { error: e.message });
+    if (e instanceof DeckError) return json(res, 400, { error: e.message });
+    console.error(e);
+    return json(res, 500, { error: 'Server error' });
+  }
+});
+
+// ---------------- WebSocket: lobbies ----------------
+const wss = new WebSocketServer({
+  server,
+  maxPayload: 64 * 1024,
+  // A Commander state is ~100+ KB of JSON (card text for every visible card); compressed it is a
+  // fraction of that, which matters on a home connection's upload. Browsers negotiate it themselves.
+  perMessageDeflate: { threshold: 2048, zlibDeflateOptions: { level: 3 }, concurrencyLimit: 4 },
+  // A tab sends its login as a subprotocol ('mtg', 'auth.<token>'); the server answers with 'mtg'.
+  handleProtocols: (protocols) => (protocols.has('mtg') ? 'mtg' : false),
+  verifyClient: ({ req }, done) => {
+    // A page from another origin (another port on this host counts: cookies are shared across ports)
+    // must not open a socket with the player's cookie. Browsers always send Origin on a WebSocket.
+    const origin = req.headers.origin;
+    if (origin) { let host = null; try { host = new URL(origin).host; } catch { /* malformed */ } if (host !== req.headers.host) return done(false, 403, 'Wrong origin'); }
+    const who = whoIs(req); if (!who) return done(false, 401, 'Log in first'); req.who = who; done(true);
+  },
+});
+function send(ws, msg) { if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(msg)); }
+const isSpectator = (id) => String(id).startsWith('spec_');
+const anyoneHere = (entry) => entry.game.players.some((p) => !p.bot && p.connected);
+
+// Each receiver gets its own filtered state plus the events since the last broadcast it may see.
+function broadcast(entry) {
+  const { game, sockets } = entry;
+  if (game.phase === 'ended') recordGame(game);
+  const since = entry.sentSeq ?? game.eventSeq;
+  entry.sentSeq = game.eventSeq;
+  let watched = null;
+  for (const [pid, set] of sockets) {
+    let msg;
+    try { // one receiver's view failing must not keep the others from theirs
+      msg = isSpectator(pid)
+        ? (watched ||= JSON.stringify({ type: 'state', state: game.stateFor(null, { spectator: true }), events: game.eventsFor(null, since) }))
+        : JSON.stringify({ type: 'state', state: game.stateFor(pid), events: game.eventsFor(pid, since) });
+    } catch (e) { console.error(`game ${game.code}: could not build the view for ${pid}:`, e); continue; }
+    for (const ws of set) if (ws.readyState === ws.OPEN) ws.send(msg);
+  }
+}
+
+function attach(ws, entry, player) {
+  // Joining the seat this socket already holds is a refresh, not a leave and a join (leaving a
+  // lobby would give the seat up).
+  const same = ws.gameCode === entry.game.code && ws.playerId === player.id && games.get(ws.gameCode) === entry;
+  if (ws.gameCode && !same) detach(ws);
+  ws.gameCode = entry.game.code; ws.playerId = player.id;
+  if (!entry.sockets.has(player.id)) entry.sockets.set(player.id, new Set());
+  entry.sockets.get(player.id).add(ws);
+  player.connected = true;
+  entry.waiting = false;
+  entry.lastActivity = Date.now();
+  clearTimeout(entry.closeTimer); entry.closeTimer = null;
+  send(ws, { type: 'joined', code: entry.game.code, playerId: player.id, token: player.token });
+  broadcast(entry);
+}
+// Watching costs the host a filtered state per socket per action: a few tabs per account is plenty.
+const MAX_SPECTATOR_SOCKETS = 3;
+function attachSpectator(ws, entry, notice = null) {
+  const mine = [...wss.clients].filter((c) => c !== ws && c.viewer === ws.viewer && c.gameCode && isSpectator(c.playerId)).length;
+  if (mine >= MAX_SPECTATOR_SOCKETS) throw new GameError(`You are already watching in ${MAX_SPECTATOR_SOCKETS} tabs: close one to watch here`);
+  if (ws.gameCode) detach(ws);
+  const id = `spec_${Math.random().toString(36).slice(2, 10)}`;
+  ws.gameCode = entry.game.code; ws.playerId = id;
+  entry.sockets.set(id, new Set([ws]));
+  send(ws, { type: 'joined', code: entry.game.code, playerId: id, spectator: true, ...(notice && { notice }) });
+  broadcast(entry);
+}
+function closeGame(entry) {
+  clearTimeout(entry.closeTimer);
+  if (games.get(entry.game.code) !== entry) return;
+  games.delete(entry.game.code);
+  if (inProgress(entry.game)) persist(entry); else deleteGame(entry.game.code); // a finished game's save goes with it
+  for (const [, set] of entry.sockets) for (const sock of set) { send(sock, { type: 'closed', code: entry.game.code }); sock.gameCode = null; sock.playerId = null; }
+  entry.sockets.clear();
+}
+function closeIfEmpty(entry) {
+  if (anyoneHere(entry) || entry.closeTimer) return;
+  // A game in progress waits (saved) for its players to rejoin with their seat tokens.
+  if (inProgress(entry.game)) { entry.waiting = true; persist(entry); return; }
+  if (CLOSE_GRACE <= 0) return closeGame(entry);
+  entry.closeTimer = setTimeout(() => { entry.closeTimer = null; if (!anyoneHere(entry)) closeGame(entry); }, CLOSE_GRACE);
+}
+function detach(ws) {
+  const entry = games.get(ws.gameCode);
+  if (!entry) return;
+  if (isSpectator(ws.playerId)) { entry.sockets.delete(ws.playerId); return; }
+  const set = entry.sockets.get(ws.playerId);
+  if (set) {
+    set.delete(ws);
+    if (set.size === 0) {
+      entry.sockets.delete(ws.playerId);
+      const p = entry.game.playerById(ws.playerId);
+      if (p) { p.connected = false; p.disconnectedAt = Date.now(); }
+      // Once they have been away long enough the others may move on without them: tell the table.
+      if (p && entry.game.phase === 'playing') setTimeout(() => { if (!p.connected && games.get(entry.game.code) === entry && entry.sockets.size) broadcast(entry); }, AWAY_MS + 500).unref();
+    }
+  }
+  if (entry.game.phase === 'lobby' && !entry.sockets.has(ws.playerId)) entry.game.removePlayer(ws.playerId);
+  entry.lastActivity = Date.now();
+  broadcast(entry);
+  closeIfEmpty(entry);
+}
+
+function hostOnly(entry, ws, what) { if ((entry.game.hostId || entry.game.players[0]?.id) !== ws.playerId) throw new GameError(`Only the table's host can ${what}`); }
+function gameOf(ws) { const e = games.get(ws.gameCode); if (!e) throw new GameError('Not in a game'); return e; }
+
+wss.on('connection', (ws, req) => {
+  const who = req.who;
+  ws.viewer = who.player?.id || `spectator@${clientIp(req)}`; // whose sockets these are (the spectator cap)
+  const msgLimit = rateLimiter(50, 1000);
+  let warned = false;
+  send(ws, { type: 'build', id: BUILD });
+  // A protocol error (an oversized or malformed frame) closes this socket; unhandled, it would
+  // take the whole server down.
+  ws.on('error', (e) => { console.warn(`socket error (${who.player?.id || 'spectator'}): ${e.message}`); ws.terminate(); });
+  ws.on('message', (raw) => {
+    if (!msgLimit.allow('m')) { if (!warned) { warned = true; send(ws, { type: 'error', message: 'Slow down: too many messages' }); } return; }
+    let msg;
+    try { msg = JSON.parse(raw); } catch { return; }
+    if (!msg || typeof msg !== 'object' || typeof msg.type !== 'string') return;
+    try {
+      const name = who.player?.name || 'Spectator';
+      switch (msg.type) {
+        case 'create': {
+          if (who.spectator) throw new GameError('Spectators can only watch');
+          let code = randomCode();
+          while (games.has(code)) code = randomCode();
+          const entry = newEntry(new Game(code, { db }));
+          games.set(code, entry);
+          attach(ws, entry, entry.game.addPlayer(name, { account: who.player.id }));
+          break;
+        }
+        case 'join': {
+          const code = (typeof msg.code === 'string' ? msg.code : '').toUpperCase().trim().slice(0, 8);
+          let entry = games.get(code);
+          if (!entry) { // a game saved before a restart, or closed while everyone was away
+            const saved = loadGame(code, { db });
+            if (saved) games.set(code, entry = { ...newEntry(saved), waiting: true });
+          }
+          if (!entry) throw Object.assign(new GameError(`No game with code ${code}`), { gone: code });
+          const token = typeof msg.token === 'string' ? msg.token : null;
+          const kicked = (token && entry.kicked.has(token)) || (who.player && entry.kicked.has(`account:${who.player.id}`));
+          if (kicked && entry.game.phase === 'lobby' && !msg.spectate) throw Object.assign(new GameError('You were removed from this game by the host'), { gone: code });
+          let p = token ? entry.game.players.find((x) => x.token === token) : null;
+          if (p && p.account && p.account !== who.player?.id) p = null; // a seat token works only for the account that sat there
+          p ||= who.player ? entry.game.players.find((x) => x.account === who.player.id) : null; // your seat, from another tab
+          // A full lobby (four seats) can still be watched.
+          const full = !p && entry.game.phase === 'lobby' && entry.game.players.length >= 4;
+          if (!p && (msg.spectate || who.spectator || kicked || full || entry.game.phase !== 'lobby')) {
+            if (!anyoneHere(entry) && !entry.waiting) throw new GameError('Everyone has left that game');
+            attachSpectator(ws, entry, full && !msg.spectate ? 'That table is full: you are watching it' : null);
+            break;
+          }
+          if (!p) p = entry.game.addPlayer(name, { account: who.player.id });
+          attach(ws, entry, p);
+          break;
+        }
+        case 'option': {
+          const entry = gameOf(ws);
+          hostOnly(entry, ws, 'change the settings');
+          entry.game.setOption(String(msg.key), msg.value);
+          broadcast(entry);
+          break;
+        }
+        case 'deck': { // pick the deck you'll bring
+          const entry = gameOf(ws);
+          if (isSpectator(ws.playerId)) throw new GameError('You are watching this game');
+          const deck = getDeck(String(msg.id || ''));
+          if (!deck) throw new GameError('No such deck');
+          const check = checkDeck(deck, entry.game.mode, db);
+          if (!check.ok) throw new GameError(`That deck isn't legal for ${entry.game.mode.name}: ${check.errors[0]}`);
+          entry.game.chooseDeck(ws.playerId, deck);
+          broadcast(entry);
+          break;
+        }
+        case 'start': {
+          const entry = gameOf(ws);
+          hostOnly(entry, ws, 'start');
+          // After a rematch someone may have left: don't deal them in.
+          const away = entry.game.players.filter((p) => !p.bot && !p.connected);
+          if (away.length) throw new GameError(`${away.map((p) => p.name).join(' and ')} ${away.length === 1 ? 'is' : 'are'} not at the table: wait for them, or remove them`);
+          const decks = {};
+          for (const p of entry.game.players) {
+            const deck = p.deck && getDeck(p.deck);
+            if (!deck) throw new GameError(`${p.name}'s deck is gone: pick another`);
+            // Checked again: the deck may have been edited, or the mode changed, since it was picked (a rematch keeps decks).
+            const check = checkDeck(deck, entry.game.mode, db);
+            if (!check.ok) throw new GameError(`${p.name}'s deck isn't legal for ${entry.game.mode.name}: ${check.errors[0]}`);
+            decks[p.id] = deck;
+          }
+          entry.game.start(decks, { db });
+          persist(entry);
+          broadcast(entry);
+          break;
+        }
+        case 'kick': {
+          const entry = gameOf(ws);
+          const { game } = entry;
+          if (game.phase !== 'lobby') throw new GameError('Players can only be removed before the game starts');
+          hostOnly(entry, ws, 'remove players');
+          const target = game.playerById(msg.playerId);
+          if (!target || target.id === ws.playerId) throw new GameError('No such player');
+          entry.kicked.add(target.token);
+          if (target.account) entry.kicked.add(`account:${target.account}`); // rejoining from a fresh tab doesn't undo it
+          for (const sock of entry.sockets.get(target.id) || []) { send(sock, { type: 'kicked', code: game.code }); sock.gameCode = null; sock.playerId = null; }
+          entry.sockets.delete(target.id);
+          game.removePlayer(target.id, 'was removed by the host');
+          broadcast(entry);
+          break;
+        }
+        case 'action': {
+          const entry = gameOf(ws);
+          if (isSpectator(ws.playerId)) throw new GameError('You are watching this game');
+          entry.lastActivity = Date.now();
+          const { game } = entry;
+          const before = `${game.phase}:${game.turn?.number}`;
+          game.act(ws.playerId, msg.action || {});
+          if (`${game.phase}:${game.turn?.number}` !== before) { // a new turn, game over, or a rematch
+            if (game.phase === 'lobby') deleteGame(game.code); else persist(entry);
+          }
+          broadcast(entry);
+          break;
+        }
+        case 'leave': detach(ws); ws.gameCode = null; break;
+        default: break;
+      }
+    } catch (e) {
+      if (e instanceof GameError) send(ws, { type: 'error', message: e.message, ...(e.gone && { gone: e.gone }) });
+      else { console.error(e); send(ws, { type: 'error', message: 'Server error: ' + e.message }); }
+    }
+  });
+  ws.on('close', () => detach(ws));
+});
+
+// Purge idle games from memory: a game in progress stays saved on disk and reloads when someone
+// rejoins; a finished game nobody has touched for half an hour is closed (its results were recorded).
+const IDLE_MS = 6 * 3600 * 1000;
+const ENDED_IDLE_MS = 30 * 60 * 1000;
+function purgeIdle(now = Date.now()) {
+  for (const [code, e] of games) {
+    if (e.game.phase === 'ended' && e.lastActivity < now - ENDED_IDLE_MS) closeGame(e);
+    else if (e.lastActivity < now - IDLE_MS && e.sockets.size === 0) { persist(e); games.delete(code); }
+  }
+}
+setInterval(purgeIdle, 600000).unref();
+
+// Save every game in progress on the way down, so a restart resumes mid-turn.
+function shutdown() {
+  for (const e of games.values()) if (inProgress(e.game)) persist(e);
+  process.exit(0);
+}
+process.on('SIGINT', shutdown);
+process.on('SIGTERM', shutdown);
+
+// Card data: refresh from Scryfall weekly (and on first start) unless the host turned it off.
+function maybeRefresh() {
+  if (!config.scryfall.autoRefresh || indexAge(DATA_DIR) < REFRESH_MS) return;
+  console.log('Scryfall data is missing or over a week old: refreshing in the background…');
+  refreshCards().catch((e) => console.error('Scryfall import failed:', e.message));
+}
+setTimeout(maybeRefresh, 2000).unref();
+setInterval(maybeRefresh, 12 * 3600 * 1000).unref();
+
+server.listen(PORT, HOST, () => {
+  const ifaces = Object.values(os.networkInterfaces()).flat().filter((i) => i && i.family === 'IPv4' && !i.internal).map((i) => i.address);
+  console.log(`MTG table listening on http://localhost:${PORT}  (${db.size} cards indexed, ${auth.players.length} accounts)`);
+  for (const ip of ifaces) console.log(`  LAN: http://${ip}:${PORT}`);
+  console.log('  For play over the internet, forward TCP port', PORT, 'on your router to this machine (HTTPS via Caddy recommended).');
+});

@@ -1,0 +1,24 @@
+// DRAFT: swap any card you don't own for a same-role card you do, then run `npm run baselines`.
+// Tests: response windows, counters (hard, conditional, with riders), flash, flyers, card draw, scry, flashback, board wipes.
+About
+Name White-Blue Control
+
+Deck
+4 Counterspell
+3 Essence Scatter
+2 Negate
+2 Absorb
+2 Dissolve
+4 Opt
+2 Divination
+2 Think Twice
+2 Wrath of God
+1 Supreme Verdict
+2 Swords to Plowshares
+3 Serra Angel
+3 Restoration Angel
+2 Brineborn Cutthroat
+2 Mulldrifter
+4 Glacial Fortress
+10 Island
+10 Plains

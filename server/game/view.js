@@ -1,0 +1,128 @@
+// What one receiver is sent: stateFor(pid) and the event filter. This is the only place game state
+// leaves the server, so it is where hidden information is stripped: other players' hands, every
+// library's order and contents, face-down identities, seat tokens, and other players' peeks.
+import { canSee, isHiddenZone } from './zones.js';
+import { isAway } from './turns.js';
+import { castableFor, manaSources } from './mana.js';
+import { autoDamage, combatWaitingOn } from './combat.js';
+
+// The card data a client needs to draw a frame (legality and set lists stay on the server).
+export function compactCard(c) {
+  if (!c) return null;
+  const { legal, restricted, ...rest } = c;
+  return rest;
+}
+
+// Merge the private halves of an event addressed to this receiver; drop the bookkeeping.
+export function eventFor(ev, pid) {
+  const { _priv, ...out } = ev;
+  if (_priv && pid) for (const part of _priv) if (part.to.includes(pid)) Object.assign(out, part.fields);
+  return out;
+}
+
+// The events after sinceSeq (at most the last `limit`), as this receiver may see them.
+export function eventsFor(game, pid, sinceSeq = 0, limit = Infinity) {
+  const evs = game.events;
+  let i = evs.length;
+  while (i > 0 && evs[i - 1].seq > sinceSeq && evs.length - i < limit) i--;
+  return evs.slice(i).map((e) => eventFor(e, pid));
+}
+
+// State-based losses the table may want to act on (the sandbox only suggests them), most urgent first.
+export const LOSS_TEXT = { life: 'is at 0 or less life', poison: 'has 10 or more poison counters', commanderDamage: 'has taken 21 or more combat damage from one commander', emptyLibrary: 'tried to draw from an empty library' };
+export function lossReasons(game, p) {
+  if (p.lost || game.phase !== 'playing') return [];
+  const out = [];
+  if (p.life <= 0) out.push('life');
+  if (p.poison >= 10) out.push('poison');
+  const lethal = game.mode?.commanderDamage;
+  if (lethal && Object.values(p.commanderDamage || {}).some((n) => n >= lethal)) out.push('commanderDamage');
+  if (p.drewFromEmpty) out.push('emptyLibrary');
+  return out;
+}
+
+function clientObj(game, o, pid) {
+  const seen = canSee(game, o, pid);
+  const { revealUntil, ...rest } = o;
+  const out = { ...rest, revealed: revealUntil > Date.now() };
+  if (!seen) Object.assign(out, { card: null, token: o.token && null, face: 0, isCommander: false, commanderId: null });
+  return out;
+}
+
+function playerView(game, p) {
+  const z = game.zones.byPlayer[p.id];
+  const exile = game.zones.exile.reduce((n, uid) => n + (game.objects.get(uid)?.owner === p.id ? 1 : 0), 0);
+  return {
+    id: p.id, name: p.name, bot: p.bot, account: p.account, connected: p.connected,
+    deck: p.deck, deckName: p.deckName, ready: p.ready,
+    life: p.life, poison: p.poison, commanderDamage: p.commanderDamage, counters: p.counters,
+    manaPool: p.manaPool, landsPlayed: p.landsPlayed, commanderCasts: p.commanderCasts,
+    mulligans: p.mulligans, kept: p.kept, toBottom: p.toBottom, lost: !!p.lost, conceded: !!p.conceded,
+    lossReason: p.lossReason || null, lossHint: lossReasons(game, p)[0] || null, away: isAway(p) /* gone long enough that the others may 'eliminate' them */,
+    counts: z ? { library: z.library.length, hand: z.hand.length, graveyard: z.graveyard.length, exile, command: z.command.length } : null,
+  };
+}
+
+export function stateFor(game, pid, { spectator = false } = {}) {
+  const me = spectator ? null : pid;
+  const objects = {};
+  const cards = {};
+  const addCard = (ref) => { if (ref && !cards[ref]) cards[ref] = game.compactCardByRef(ref); };
+  for (const o of game.objects.values()) {
+    // Cards in view are always sent (face-down ones without identity); hidden-zone cards only if you may see them.
+    if (isHiddenZone(o.zone) && !canSee(game, o, me)) continue;
+    const c = clientObj(game, o, me);
+    objects[o.uid] = c;
+    addCard(c.card);
+  }
+  const visible = (uids) => uids.filter((u) => objects[u]);
+  const byPlayer = {};
+  for (const p of game.players) {
+    const z = game.zones.byPlayer[p.id];
+    if (!z) continue;
+    byPlayer[p.id] = {
+      hand: p.id === me ? [...z.hand] : null,
+      graveyard: [...z.graveyard], command: [...z.command],
+      libraryTop: visible(z.library),
+    };
+  }
+  const log = eventsFor(game, me, 0, 100);
+  for (const e of log) { addCard(e.card); for (const r of e.cards || []) addCard(r); }
+  const mine = game.playerById(me);
+  let peek = null;
+  if (mine?.peek) peek = { ...mine.peek, uids: mine.peek.uids.filter((u) => objects[u]) };
+  // A loss to offer: yours first (the table asks you "Concede?"), else the first other player's.
+  let suggestLoss = null;
+  for (const p of [mine, ...game.players].filter(Boolean)) {
+    const [reason] = lossReasons(game, p);
+    if (reason) { suggestLoss = { pid: p.id, reason, text: `${p.name} ${LOSS_TEXT[reason]}.` }; break; }
+  }
+  return {
+    code: game.code, phase: game.phase, options: game.options, mode: game.mode, host: game.hostId,
+    you: me, spectator,
+    turn: game.turn, combat: combatView(game), firstPlayer: game.firstPlayer, winner: game.winner, results: game.results,
+    players: game.players.map((p) => playerView(game, p)),
+    objects,
+    zones: { battlefield: [...game.zones.battlefield], stack: [...game.zones.stack], exile: [...game.zones.exile], byPlayer },
+    cards,
+    log,
+    chat: game.chat.slice(-50),
+    peek,
+    suggestLoss,
+    // Mine only: what I can cast now, and what each of my untapped mana sources makes.
+    mana: mine && game.phase === 'playing' ? {
+      castable: castableFor(game, me),
+      sources: Object.fromEntries(manaSources(game, me).map((s) => [s.uid, { units: s.units, creature: s.creature }])),
+    } : null,
+  };
+}
+
+// The combat as everyone sees it (nothing in it is hidden), plus who is still choosing blockers and,
+// once everyone has, the engine's damage numbers (the "assign it myself" panel starts from them).
+function combatView(game) {
+  const c = game.combat;
+  if (!c) return null;
+  const waiting = c.declared ? combatWaitingOn(game) : [];
+  const ready = c.declared && game.turn?.step === 'blockers' && !waiting.length;
+  return { ...c, waiting, suggested: ready ? autoDamage(game) : null };
+}

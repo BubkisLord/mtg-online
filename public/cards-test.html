@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Card frame test</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="fonts.css">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="card-frame.css">
+<style>
+  body { padding: 24px; overflow: auto; }
+  body.light { background: #e9e4da !important; color: #2a241d; }
+  body.light::before, body.light::after { display: none !important; }
+  h1 { font-family: var(--card-font); margin: 0 0 4px; }
+  .size-block { margin: 28px 0; }
+  .size-block h2 { font: 600 16px/1.2 var(--card-font); color: var(--gold, #c8a35a); margin: 0 0 10px; }
+  body.light .size-block h2 { color: #7a5a22; }
+  .row { display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-start; }
+  .cell { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+  .cell small { font: 11px/1.2 system-ui, sans-serif; opacity: .6; max-width: 180px; text-align: center; }
+  .missing { color: #f88; }
+  .controls { display: flex; gap: 16px; align-items: center; margin: 10px 0; flex-wrap: wrap; }
+</style>
+</head>
+<body class="dark">
+<h1>Card frame test</h1>
+<p class="muted">A gallery of frame types at every size from DESIGN.md (hand, hover, battlefield, stack, preview): colours, gold, hybrid, artifact, colourless, lands, legendary, planeswalker, saga, battle, vehicle, token, split, adventure, double-faced backs, custom cards and the card back.</p>
+<div class="controls">
+  <a href="/">← Tavern</a>
+  <label><input type="checkbox" id="showBacks" checked> show back faces</label>
+  <label><input type="checkbox" id="labels"> labels</label>
+  <label><input type="checkbox" id="light"> light background</label>
+  <label>only size <select id="only"><option value="">all</option></select></label>
+  <span id="status" class="muted"></span>
+</div>
+<div id="out"></div>
+<script type="module">
+import { renderCard, renderCardBack, SIZES } from './card-frame.js';
+
+const NAMES = [
+  'Lightning Bolt', 'Llanowar Elves', 'Counterspell', 'Serra Angel', 'Thoughtseize',
+  'Lightning Helix', 'Kitchen Finks', 'Sol Ring', 'Jace, the Mind Sculptor', 'Delver of Secrets',
+  'Fire // Ice', 'Thalia, Guardian of Thraben', "Atraxa, Praetors' Voice", 'Forest', 'Hallowed Fountain',
+  'Ulamog, the Ceaseless Hunger', 'Bonecrusher Giant', 'Questing Beast', 'Gitaxian Probe', 'Invasion of Zendikar',
+  'History of Benalia', "Smuggler's Copter", 'Solemn Simulacrum', 'Archetype of Courage', 'Plains', 'Island',
+  'Liliana of the Veil', 'Esper Sentinel', 'Watery Grave',
+];
+const TOKEN_ID = '01e023e5-38bc-4203-aecb-6b2de54b03ea'; // Soldier, 1/1 white, vigilance
+const CUSTOM = [{
+  id: 'star-wars/lightsaber-duel', name: 'Lightsaber Duel', cost: '{1}{R}', mv: 2, colors: ['R'], type: 'Instant',
+  text: 'Target creature you control fights target creature you don’t control. It gains first strike until end of turn.',
+  flavor: 'An elegant weapon for a more civilized age.', rarity: 'rare', status: 'full', artist: 'Mitchell',
+}, {
+  id: 'star-wars/jedi-master', name: 'Jedi Master of the Old Order', cost: '{2}{G}{W}', mv: 4, colors: ['G', 'W'], type: 'Legendary Creature — Human Knight',
+  text: 'Vigilance, lifelink\nWhenever another creature you control dies, scry 1.', pt: ['3', '4'], keywords: ['Vigilance', 'Lifelink'], rarity: 'mythic', status: 'partial',
+}, // tokens made in the sandbox, with no card ref (table/util.js tokenCard): no art, so the frame draws an emblem
+  { id: 'token:t1', name: 'Goblin', cost: '', colors: ['R'], type: 'Token Creature — Goblin', text: '', pt: ['1', '1'], keywords: [], layout: 'token', status: 'manual' },
+  { id: 'token:t2', name: 'Treasure', cost: '', colors: [], type: 'Token Artifact — Treasure', text: '{T}, Sacrifice this artifact: Add one mana of any color.', keywords: [], layout: 'token', status: 'manual' },
+  { id: 'token:t3', name: 'Spirit', cost: '', colors: ['W', 'B'], type: 'Token Creature — Spirit', text: 'Flying', pt: ['1', '1'], keywords: ['Flying'], layout: 'token', status: 'manual' },
+];
+const out = document.getElementById('out'), status = document.getElementById('status');
+const get = async (url, label) => { const r = await fetch(url); return r.ok ? r.json() : { missing: label }; };
+const cards = await Promise.all([
+  ...NAMES.map((n) => get(`/api/cards/named?name=${encodeURIComponent(n)}`, n)),
+  get(`/api/cards/${TOKEN_ID}`, 'Soldier token'),
+]);
+const missing = cards.filter((c) => c.missing).map((c) => c.missing);
+status.textContent = missing.length ? `Not in the card index: ${missing.join(', ')}` : `${cards.length + CUSTOM.length} cards loaded`;
+status.className = missing.length ? 'missing' : 'muted';
+const found = [...cards.filter((c) => !c.missing), ...CUSTOM];
+
+const only = document.getElementById('only');
+for (const s of Object.keys(SIZES)) only.add(new Option(s, s));
+const p = new URLSearchParams(location.search);
+if (p.get('size')) only.value = p.get('size');
+if (p.has('light')) document.getElementById('light').checked = true;
+if (p.has('labels')) document.getElementById('labels').checked = true;
+const filter = p.get('cards') ? p.get('cards').split(',').map((x) => x.trim().toLowerCase()) : null;
+
+function cell(el, label) {
+  if (!document.getElementById('labels').checked) return el;
+  const c = document.createElement('div'); c.className = 'cell';
+  const s = document.createElement('small'); s.textContent = label;
+  c.append(el, s); return c;
+}
+function draw() {
+  document.body.classList.toggle('light', document.getElementById('light').checked);
+  document.body.classList.toggle('dark', !document.getElementById('light').checked);
+  out.replaceChildren();
+  const list = filter ? found.filter((c) => filter.some((f) => c.name.toLowerCase().includes(f))) : found;
+  for (const size of Object.keys(SIZES)) {
+    if (only.value && only.value !== size) continue;
+    const block = document.createElement('section');
+    block.className = 'size-block';
+    block.innerHTML = `<h2>${size} — ${SIZES[size].join(' × ')}</h2>`;
+    const row = document.createElement('div'); row.className = 'row';
+    for (const c of list) row.append(cell(renderCard(c, { size }), c.name));
+    if (!filter) row.append(cell(renderCardBack(size), 'card back'));
+    block.append(row);
+    if (document.getElementById('showBacks').checked) {
+      const backs = list.filter((c) => c.faces?.length > 1 && !['split', 'flip', 'adventure'].includes(c.layout));
+      if (backs.length) { const r2 = document.createElement('div'); r2.className = 'row'; r2.style.marginTop = '10px'; for (const c of backs) r2.append(cell(renderCard(c, { size, face: 1 }), `${c.faces[1].name} (back)`)); block.append(r2); }
+    }
+    out.append(block);
+  }
+}
+for (const id of ['showBacks', 'labels', 'light', 'only']) document.getElementById(id).onchange = draw;
+// ?perf=N: render N battlefield-size cards and time it (render + first layout/fit, and a forced restyle)
+if (p.has('perf')) {
+  const n = Number(p.get('perf')) || 100;
+  out.replaceChildren();
+  const row = document.createElement('div'); row.className = 'row'; out.append(row);
+  const t0 = performance.now();
+  for (let i = 0; i < n; i++) row.append(renderCard(found[i % found.length], { size: p.get('size') || 'battlefield' }));
+  const t1 = performance.now();
+  void row.offsetHeight; // layout
+  const t2 = performance.now();
+  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  const t3 = performance.now();
+  // frame cost while moving every card (as a drag or re-layout would)
+  const frames = [];
+  for (let f = 0; f < 30; f++) {
+    const a = performance.now();
+    row.style.transform = `translateX(${f % 2}px)`;
+    for (const el of row.children) el.style.transform = `rotate(${(f % 3) * 0.2}deg)`;
+    await new Promise((r) => requestAnimationFrame(r));
+    frames.push(performance.now() - a);
+  }
+  frames.sort((a, b) => a - b);
+  window.__perf = { n, build: +(t1 - t0).toFixed(1), layout: +(t2 - t1).toFixed(1), firstPaint: +(t3 - t0).toFixed(1), frameMedian: +frames[15].toFixed(1), frameP90: +frames[27].toFixed(1) };
+  status.textContent = JSON.stringify(window.__perf);
+} else draw();
+</script>
+</body>
+</html>

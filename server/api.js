@@ -1,0 +1,185 @@
+// HTTP API (everything under /api/ except login): decks, cards, profiles, card data.
+// index.js owns the HTTP server, login gate and WebSockets; this file owns the routes.
+import { Game, MODES } from './game/engine.js';
+import { listDeckObjects, summary, getDeck, saveDeck, deleteDeck, DeckError } from './decks-store.js';
+import { shelfOf } from './decks/shelves.js';
+import { parseDeckText, resolveDeck, exportDeckText } from './decks/text.js';
+import { checkDeck, cleanDeck } from './decks/format.js';
+import { publicCard } from './scryfall/cards.js';
+import { paths as scryPaths } from './scryfall/index.js';
+import { DATA_DIR } from './config.js';
+import { clearCookie } from './auth.js';
+import { publicProfile } from './profiles-store.js';
+
+export function makeApi({ getDb, auth, games, anyoneHere, refreshCards, isImporting, BUILD, json, readBody, serveFile, HttpError }) {
+  let db = getDb();
+function deckForClient(d, who) {
+    const nameOf = (ref) => db.get(ref)?.name || ref;
+    const mode = d.format === 'commander' ? MODES.commander : MODES['1v1'];
+    return { ...d, mine: d.owner === who.player?.id, check: checkDeck(d, mode, db), text: exportDeckText(d, nameOf) };
+  }
+  
+  // What the library and the waiting room show for each deck without opening it: colour identity,
+  // a key card for the thumbnail, legality per mode, and how much of it is scripted. Cached per version.
+  const WUBRG = ['W', 'U', 'B', 'R', 'G'];
+  const RARITY = { mythic: 4, rare: 3, special: 3, uncommon: 2, common: 1 };
+  const libCache = new Map();
+  function librarySummary(d) {
+    const key = `${d.id}:${d.version}:${d.updatedAt}:${db.size}`;
+    const hit = libCache.get(d.id);
+    if (hit?.key === key) return hit.value;
+    const all = [...d.main, ...(d.commander ? [{ card: d.commander, qty: 1 }] : []), ...(d.partner ? [{ card: d.partner, qty: 1 }] : [])];
+    const ident = new Set();
+    let full = 0, keyCard = null, keyScore = -1, lands = 0, creatures = 0;
+    for (const e of all) {
+      const c = db.get(e.card);
+      for (const x of c?.identity || []) ident.add(x);
+      if (c?.status === 'full') full += e.qty;
+      const type = c?.type || '';
+      if (/\bLand\b/.test(type)) { lands += e.qty; continue; }
+      if (/\bCreature\b/.test(type)) creatures += e.qty;
+      const score = (RARITY[c?.rarity] || 0) * 100 + (c?.mv || 0) * 10 + Math.min(e.qty, 4) + (c?.art ? 1000 : 0);
+      if (c && score > keyScore) { keyScore = score; keyCard = c.id; }
+    }
+    const legal = {}, why = {};
+    for (const [id, mode] of Object.entries(MODES)) { const r = checkDeck(d, mode, db); legal[id] = r.ok; if (!r.ok) why[id] = r.errors[0]; }
+    const value = {
+      ...summary(d), identity: WUBRG.filter((x) => ident.has(x)), keyCard: d.commander || keyCard,
+      legal, why, scripted: { full, total: all.reduce((s, e) => s + e.qty, 0) }, lands, creatures,
+    };
+    libCache.set(d.id, { key, value });
+    return value;
+  }
+
+  async function decksApi(req, res, url, who) {
+    const rest = url.pathname.slice('/api/decks'.length).replace(/^\//, '');
+    const [id, sub] = rest.split('/').map(decodeURIComponent);
+    const me = who.player?.id || null;
+    if (!me && req.method !== 'GET') throw new HttpError(403, 'Spectators can only look');
+    if (req.method === 'GET' && !id) return json(res, 200, listDeckObjects().map((d) => ({ ...librarySummary(d), mine: !!me && d.owner === me, shelf: shelfOf(d, me) })));
+    if (req.method === 'POST' && id === 'check') { // legality of an unsaved deck (the deckbuilder, live)
+      const body = await readBody(req);
+      let deck;
+      try { deck = cleanDeck({ ...body, name: 'Unsaved', format: body?.format === 'commander' ? 'commander' : 'constructed', commander: body?.commander || null }); } catch (e) {
+        if (e instanceof DeckError) return json(res, 200, { ok: false, errors: [e.message], warnings: [] });
+        throw e;
+      }
+      const mode = MODES[url.searchParams.get('mode')] || (deck.format === 'commander' ? MODES.commander : MODES['1v1']);
+      return json(res, 200, checkDeck(deck, mode, db));
+    }
+    if (req.method === 'POST' && id === 'parse') { // { text, format? } -> the resolved lists, saving nothing (the builder's "Replace this deck's list")
+      const body = await readBody(req);
+      const parsed = parseDeckText(body?.text);
+      const r = resolveDeck(parsed, db, { format: body?.format || null });
+      if (!r.main.length && !r.commander) throw new DeckError(db.size ? 'No cards found in that list' : 'The card index is empty: run the Scryfall import first');
+      if (r.unknown.length && !body?.allowUnknown) return json(res, 422, { error: `${r.unknown.length} card name${r.unknown.length === 1 ? '' : 's'} not found`, unknown: r.unknown, lineErrors: parsed.errors });
+      return json(res, 200, { name: parsed.name || null, format: body?.format || (r.commander ? 'commander' : 'constructed'), commander: r.commander || null, partner: r.partner || null, main: r.main, sideboard: r.sideboard, unknown: r.unknown });
+    }
+    if (req.method === 'POST' && id === 'import') { // { name, text, format? }
+      const body = await readBody(req);
+      const parsed = parseDeckText(body?.text);
+      const r = resolveDeck(parsed, db, { format: body?.format || null });
+      if (!r.main.length && !r.commander) throw new DeckError(db.size ? 'No cards found in that list' : 'The card index is empty: run the Scryfall import first');
+      if (r.unknown.length && !body?.allowUnknown) return json(res, 422, { error: `${r.unknown.length} card name${r.unknown.length === 1 ? '' : 's'} not found`, unknown: r.unknown, lineErrors: parsed.errors });
+      const format = body?.format || (r.commander ? 'commander' : 'constructed');
+      const saved = saveDeck({ name: body?.name || parsed.name || 'Imported deck', format, commander: r.commander, partner: r.partner, main: r.main, sideboard: r.sideboard, source: 'imported', tags: body?.tags }, { owner: me });
+      return json(res, 201, deckForClient(saved, who));
+    }
+    if (req.method === 'POST' && !id) return json(res, 201, deckForClient(saveDeck({ ...(await readBody(req)), source: 'built' }, { owner: me }), who));
+    const deck = getDeck(id);
+    if (!deck) throw new HttpError(404, 'No such deck');
+    if (req.method === 'GET' && sub === 'check') {
+      const mode = MODES[url.searchParams.get('mode')] || MODES['1v1'];
+      return json(res, 200, checkDeck(deck, mode, db));
+    }
+    if (req.method === 'POST' && sub === 'clone') { // copy any deck you can see into your own decks
+      const body = await readBody(req).catch(() => null);
+      const name = String(body?.name || `${deck.name} (copy)`).slice(0, 60);
+      const { id: _id, owner: _o, version: _v, updatedAt: _u, ...rest } = deck;
+      const copy = saveDeck({ ...rest, name, version: 1, source: 'built', tags: (deck.tags || []).filter((t) => t !== 'baseline' && t !== 'precon'), meta: { ...(deck.meta || {}), copiedFrom: deck.id } }, { owner: me });
+      return json(res, 201, deckForClient(copy, who));
+    }
+    if (req.method === 'GET') return json(res, 200, deckForClient(deck, who));
+    if (req.method === 'PUT') return json(res, 200, deckForClient(saveDeck(await readBody(req), { id, owner: me }), who));
+    if (req.method === 'DELETE') { // deleting decks is host-only
+      if (!who.host) throw new HttpError(403, 'Only the host can delete decks');
+      deleteDeck(id);
+      return json(res, 200, { ok: true });
+    }
+    throw new HttpError(405, 'Method not allowed');
+  }
+  
+  // Search results, best first: for a typed name, an exact name, then names starting with it, then a
+  // word starting with it, then the rest; cards legal in some format (not Un-sets, tokens, art cards)
+  // before the others; then alphabetical (the index order).
+  const norm = (s) => String(s ?? '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  function rankSearch(cards, q) {
+    const words = String(q).replace(/"[^"]*"/g, ' ').split(/\s+/).filter((w) => w && !/^-|[:<>=]/.test(w));
+    const name = norm(words.join(' '));
+    const wordStart = name && new RegExp(`(^|[\\s,'/-])${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`);
+    const score = (c) => {
+      let s = 0;
+      if (name) {
+        const n = norm(c.name), faces = (c.faces || []).map((f) => norm(f.name));
+        s = n === name || faces.includes(name) ? 0 : n.startsWith(name) ? 1 : wordStart.test(n) ? 2 : 3;
+      }
+      return s * 2 + (c.legal?.length ? 0 : 1);
+    };
+    return cards.map((c, i) => [score(c), i, c]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((x) => x[2]);
+  }
+
+  function cardsApi(req, res, url) {
+    const rest = url.pathname.slice('/api/cards'.length).replace(/^\//, '');
+    if (!rest && url.searchParams.has('ids')) { // a batch of cards by id (the deckbuilder's deck list)
+      const ids = url.searchParams.get('ids').split(',').filter(Boolean).slice(0, 300);
+      return json(res, 200, { cards: ids.map((i) => publicCard(db.get(i))).filter(Boolean) });
+    }
+    if (!rest) {
+      const q = url.searchParams.get('q') || '';
+      const limit = Math.max(1, Math.min(200, Math.floor(Number(url.searchParams.get('limit'))) || 60)); // a negative limit would slice off the end, not cap
+      return json(res, 200, { count: db.size, cards: rankSearch(db.search(q, { limit: 4000 }), q).slice(0, limit).map(publicCard) });
+    }
+    if (rest === 'random') { // one random card matching a search (the tavern's decorative hand)
+      const pool = db.search(url.searchParams.get('q') || '', { limit: 1e6 }).filter((c) => !c.faces?.length || c.layout === 'transform' || c.layout === 'modal_dfc');
+      return pool.length ? json(res, 200, publicCard(pool[Math.floor(Math.random() * pool.length)])) : json(res, 404, { error: 'No card matches' });
+    }
+    if (rest === 'named') { const c = db.named(url.searchParams.get('name') || ''); return c ? json(res, 200, publicCard(c)) : json(res, 404, { error: 'No card with that name' }); }
+    const c = db.get(decodeURIComponent(rest));
+    return c ? json(res, 200, publicCard(c)) : json(res, 404, { error: 'No such card' });
+  }
+  
+  
+return async function api(req, res, url, who, token) {
+    db = getDb();
+    const p = url.pathname;
+    if (p === '/api/logout') return json(res, 200, { ok: true }, { 'set-cookie': clearCookie() });
+    if (p === '/api/me') return json(res, 200, { player: who.player, host: who.host, spectator: who.spectator, players: auth.players, build: BUILD, token });
+    if (p === '/api/static') return json(res, 200, { ...Game.staticData(), cards: { count: db.size, ...db.meta } });
+    if (p === '/api/games') { // open tables; 'you' marks one where this account already has a seat (any browser)
+      const mine = (g) => !!who.player && g.game.players.some((x) => x.account === who.player.id);
+      return json(res, 200, [...games.values()].filter((g) => g.game.phase !== 'ended' && (anyoneHere(g) || mine(g)))
+        .map((g) => ({ code: g.game.code, phase: g.game.phase, mode: g.game.options.mode, players: g.game.players.map((x) => x.name), you: mine(g) })));
+    }
+    if (p === '/api/decks' || p.startsWith('/api/decks/')) return decksApi(req, res, url, who);
+    if (p === '/api/cards' || p.startsWith('/api/cards/')) return cardsApi(req, res, url);
+    if (p === '/api/symbols') return serveFile(res, scryPaths(DATA_DIR).symbols);
+    if (p.startsWith('/api/profile/')) { // a player with no finished games yet gets an empty record
+      const id = decodeURIComponent(p.slice('/api/profile/'.length));
+      const prof = publicProfile(id);
+      if (prof) return json(res, 200, prof);
+      const player = auth.players.find((x) => x.id === id);
+      return player ? json(res, 200, { id, name: player.name, games: 0, wins: 0, byDeck: {}, byMode: {}, recent: [] }) : json(res, 404, { error: 'No such player' });
+    }
+    if (p === '/api/scryfall') {
+      if (req.method === 'GET') return json(res, 200, { count: db.size, ...db.meta, importing: isImporting() });
+      if (req.method === 'POST') { // updating card data is host-only
+        if (!who.host) throw new HttpError(403, 'Only the host can update card data');
+        refreshCards({ force: !!url.searchParams.get('force') }).catch((e) => console.error('Scryfall import failed:', e.message));
+        return json(res, 202, { importing: true });
+      }
+    }
+    throw new HttpError(404, 'Not found');
+  }
+  
+  
+}

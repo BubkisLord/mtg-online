@@ -1,0 +1,29 @@
+// Built from The Hobbit (HOB, 2026): the set has no full-size precons, only 40-card welcome decks.
+// Black-red Goblins: amass a Goblin army, sacrifice the small ones, and wake Smaug.
+// Tags: middle-earth, hobbit
+About
+Name The Hobbit: Goblin-town and Smaug
+
+Deck
+4 Goblin-town Flunkies
+3 Bolg's Company
+3 Front Porch Sentries
+3 Stony-Voiced Goblins
+3 Fearsome Goblin Pair
+1 The Great Goblin
+1 Azog, Moria's Ruin
+1 Bolg of the North
+2 Misty Mountains Raider
+2 Gundabad Opportunist
+1 Smaug the Magnificent
+1 Smaug, Wicked Worm
+3 Bilbo's Deadly Slice
+2 Pinecone Strike
+2 Rage into the Valley
+2 Goblin Plate Mail
+1 Gathering of Darkness
+1 Down, Down to Goblin-town
+1 Tidings of War
+4 Goblin-town
+10 Mountain
+9 Swamp

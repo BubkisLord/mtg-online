@@ -1,0 +1,344 @@
+// The sandbox tools that apply to an object or a player, as action lists for the preview strip
+// (preview.js) or the built-in context menu: [{ label, key?, run, danger?, group? }].
+import { keyLabel, cardOf, isLand, isPermanentCard, isCreature, cantAttackReason, cardName, printedPT, COLOR_NAME, clamp } from './util.js';
+import { parseCardText } from './cardtext.js';
+
+export function zoneOf(state, uid) {
+  const z = state.zones;
+  if (z.battlefield.includes(uid)) return 'battlefield';
+  if (z.stack.includes(uid)) return 'stack';
+  if (z.exile.includes(uid)) return 'exile';
+  for (const [pid, pz] of Object.entries(z.byPlayer || {})) {
+    if (pz.hand?.includes(uid)) return 'hand';
+    if (pz.graveyard?.includes(uid)) return 'graveyard';
+    if (pz.command?.includes(uid)) return 'command';
+    if (pz.libraryTop?.includes(uid)) return 'library';
+  }
+  if (state.peek?.uids?.includes(uid)) return state.peek.from === 'hand' ? 'peekHand' : 'library';
+  return state.objects[uid]?.zone || null;
+}
+
+// A spell is paid for: moving a card onto the stack, or a nonland card from hand or the command zone
+// onto the battlefield, is a cast (unless `free`, for effects that skip the cost).
+export function needsCast(ctx, uid, to) {
+  const obj = ctx.state.objects[uid];
+  if (!obj || obj.token) return false;
+  const from = zoneOf(ctx.state, uid);
+  if (to === 'stack') return from !== 'stack';
+  return to === 'battlefield' && (from === 'hand' || from === 'command') && !isLand(cardOf(ctx.state, obj));
+}
+// What the server says I can pay for (hand and command zone); elsewhere the server decides.
+export function canCast(ctx, uid) {
+  const faces = ctx.state.mana?.castable?.[uid];
+  return !faces || faces.some((f) => f.ok && !f.land);
+}
+
+// Cast: pick the half (split cards) and X, optionally pick the mana sources (`manual`), then send it.
+export async function castCard(ctx, uid, { to = 'stack', manual = false } = {}) {
+  const { state, ui } = ctx;
+  const card = cardOf(state, state.objects[uid]);
+  const name = cardName(card);
+  const faces = state.mana?.castable?.[uid];
+  const action = { type: 'cast', uid, to };
+  if (faces) {
+    const spells = faces.filter((f) => !f.land);
+    const ok = spells.filter((f) => f.ok);
+    if (!ok.length) { ui.toast(`Not enough mana for ${name}${spells[0]?.cost ? ` (${spells[0].cost})` : ''}`, { kind: 'error' }); return; }
+    let f = ok[0];
+    if (ok.length > 1) {
+      f = await ui.choose(`Cast which half of ${name}?`, ok.map((o, i) => ({ label: `${o.name} ${o.cost}`, value: o, primary: i === 0 })));
+      if (!f) return;
+    }
+    action.face = f.face;
+    if (to === 'battlefield' && !f.permanent) action.to = 'stack';
+    if (f.hasX) {
+      const r = await ui.form(`Choose X for ${f.name} (at most ${f.maxX})`, [{ name: 'x', label: 'X', type: 'number', value: f.maxX }]);
+      if (!r) return;
+      action.x = clamp(Math.floor(Number(r.x) || 0), 0, f.maxX);
+    }
+  }
+  if (manual) {
+    const pay = await ui.pickMany(`Click the lands and other sources that pay for ${name}`, (u) => !!state.mana?.sources?.[u], 'Cast');
+    if (!pay) return;
+    action.pay = pay;
+  }
+  ctx.send(action);
+}
+
+// Tap (or untap) a permanent. Your land that makes more than one colour asks which.
+export async function tapObj(ctx, uid, { forMana = false } = {}) {
+  const { state } = ctx;
+  const o = state.objects[uid];
+  if (!o) return;
+  const src = !o.tapped && o.controller === ctx.me ? state.mana?.sources?.[uid] : null;
+  if (src && (!src.creature || forMana)) {
+    const multi = src.units.find((u) => u.length > 1);
+    if (multi) {
+      const c = await ctx.ui.choose(`Tap ${cardName(cardOf(state, o))} for which mana?`, [
+        ...multi.map((m, i) => ({ label: `${COLOR_NAME[m] || m} {${m}}`, value: m, primary: i === 0 })),
+        { label: 'No mana', value: 'none' }]);
+      if (!c) return;
+      return ctx.send(c === 'none' ? { type: 'tap', uid, mana: false } : { type: 'tap', uid, mana: c });
+    }
+    if (forMana) return ctx.send({ type: 'tap', uid, mana: src.units[0][0] });
+  }
+  ctx.send({ type: 'tap', uid });
+}
+
+// move with the Commander replacement question
+export async function moveObj(ctx, uid, to, extra = {}) {
+  const { manual, ...rest } = extra;
+  if (!rest.free && needsCast(ctx, uid, to)) return castCard(ctx, uid, { to, manual });
+  extra = rest;
+  const obj = ctx.state.objects[uid];
+  if (obj?.isCommander && ['graveyard', 'exile', 'hand', 'library'].includes(to) && obj.owner === ctx.me) {
+    const choice = await ctx.ui.choose(`Send ${cardName(cardOf(ctx.state, obj))} to the command zone instead?`, [
+      { label: 'Command zone', value: 'command', primary: true }, { label: `No, ${to === 'library' ? 'to the library' : `to ${to}`}`, value: to }]);
+    if (!choice) return;
+    to = choice;
+  }
+  const action = { type: 'move', uid, to, ...extra };
+  if (to !== 'library') delete action.index;
+  ctx.send(action);
+}
+
+export function playFromHand(ctx, uid, { manual = false } = {}) {
+  const obj = ctx.state.objects[uid];
+  const card = cardOf(ctx.state, obj);
+  if (!card) return;
+  if (isLand(card)) moveObj(ctx, uid, 'battlefield');
+  else castCard(ctx, uid, { manual });
+}
+
+// resolve the top of the stack by hand: permanents to the battlefield, the rest to the graveyard
+export function resolveStackObj(ctx, uid) {
+  const card = cardOf(ctx.state, ctx.state.objects[uid]);
+  ctx.send({ type: 'move', uid, to: card && isPermanentCard(card) ? 'battlefield' : 'graveyard' });
+}
+
+export function objectActions(ctx, uid) {
+  const { state, me, send } = ctx;
+  const obj = state.objects[uid];
+  if (!obj || !me) return [];
+  const card = cardOf(state, obj);
+  const zone = zoneOf(state, uid);
+  const mine = obj.controller === me || (obj.controller == null && obj.owner === me);
+  const owned = obj.owner === me;
+  const A = [];
+  const mv = (label, to, extra, key) => A.push({ label, key, group: 'move', submenu: 'Move to…', run: () => moveObj(ctx, uid, to, extra) });
+
+  if (zone === 'battlefield') {
+    if (mine) {
+      A.push({ label: obj.tapped ? 'Untap' : 'Tap', key: keyLabel(ctx.settings?.keybinds?.tapHovered || 'T'), group: 'primary', run: () => tapObj(ctx, uid) });
+      if (!obj.tapped && state.mana?.sources?.[uid]?.creature) A.push({ label: 'Tap for mana', group: 'primary', run: () => tapObj(ctx, uid, { forMana: true }) });
+      if (isCreature(card, obj.face) || obj.attacking) A.push(...combatActions(ctx, uid));
+      A.push({ label: '+1/+1 counter', group: 'counters', run: () => send({ type: 'counter', uid, kind: '+1/+1', delta: 1 }) });
+      for (const [kind, n] of Object.entries(obj.counters || {})) if (n) {
+        A.push({ label: `+1 ${kind}`, group: 'counters', run: () => send({ type: 'counter', uid, kind, delta: 1 }) });
+        A.push({ label: `−1 ${kind}`, group: 'counters', run: () => send({ type: 'counter', uid, kind, delta: -1 }) });
+      }
+      A.push({ label: 'Counter…', group: 'counters', run: async () => {
+        const r = await ctx.ui.form('Counters', [{ name: 'kind', label: 'Kind', value: '+1/+1', list: ['+1/+1', '-1/-1', 'loyalty', 'charge', 'shield', 'stun', 'oil', 'lore', 'time'] }, { name: 'delta', label: 'Add (negative removes)', type: 'number', value: 1 }]);
+        if (r && r.kind && Number(r.delta)) send({ type: 'counter', uid, kind: r.kind.trim(), delta: Number(r.delta) });
+      } });
+      A.push({ label: 'P/T until end of turn…', group: 'other', run: async () => {
+        const base = obj.temp?.pt || printedPT(card, obj.face) || [0, 0];
+        const r = await ctx.ui.form('Until end of turn', [{ name: 'p', label: 'Power', type: 'number', value: base[0] }, { name: 't', label: 'Toughness', type: 'number', value: base[1] }, { name: 'kw', label: 'Gains keywords (comma separated)', value: (obj.temp?.keywords || []).join(', ') }], { extra: obj.temp?.pt ? { label: 'Clear', value: 'clear' } : null });
+        if (r === 'clear') return send({ type: 'pt', uid, pt: null, keywords: [] });
+        if (r) send({ type: 'pt', uid, pt: [Number(r.p), Number(r.t)], keywords: r.kw ? r.kw.split(',').map((s) => s.trim()).filter(Boolean) : [] });
+      } });
+      A.push({ label: obj.faceDown ? 'Turn face up' : 'Turn face down', group: 'other', run: () => send({ type: 'flip', uid }) });
+      if (card?.faces?.length > 1 && !['split', 'adventure', 'flip'].includes(card.layout)) A.push({ label: 'Transform', group: 'other', run: () => send({ type: 'transform', uid }) });
+      if (obj.attachedTo) A.push({ label: 'Detach', group: 'other', run: () => send({ type: 'attach', uid, to: null }) });
+      A.push({ label: 'Attach to…', group: 'other', run: () => ctx.ui.pickTarget('Click the permanent to attach to', (t) => t !== uid && state.zones.battlefield.includes(t), (to) => send({ type: 'attach', uid, to })) });
+      for (const p of state.players) if (p.id !== obj.controller && !p.lost) A.push({ label: `Give control to ${p.name}`, group: 'other', run: () => send({ type: 'control', uid, to: p.id }) });
+      A.push({ label: obj.note ? 'Edit note…' : 'Note…', group: 'other', run: async () => {
+        const r = await ctx.ui.form('Note', [{ name: 'text', label: 'Note (visible to everyone)', value: obj.note || '' }]);
+        if (r) send({ type: 'note', uid, text: r.text });
+      } });
+    } else {
+      for (const p of state.players) if (p.id === me && p.id !== obj.controller) A.push({ label: 'Gain control', group: 'other', run: () => send({ type: 'control', uid, to: me }) });
+      A.push({ label: '+1/+1 counter', group: 'counters', run: () => send({ type: 'counter', uid, kind: '+1/+1', delta: 1 }) });
+    }
+    if (mine) {
+      mv('To hand', 'hand');
+      mv('To graveyard', 'graveyard');
+      mv('Exile', 'exile');
+      mv('Library top', 'library', { index: 0 });
+      mv('Library bottom', 'library', { index: -1 });
+      if (obj.isCommander) mv('To command zone', 'command');
+    }
+  } else if (zone === 'hand' && owned) {
+    if (card && isLand(card)) {
+      A.push({ label: 'Play land', group: 'primary', run: () => playFromHand(ctx, uid) });
+      mv('To battlefield', 'battlefield');
+    } else {
+      const faces = (state.mana?.castable?.[uid] || []).filter((f) => !f.land);
+      const ok = canCast(ctx, uid);
+      const cost = faces.length === 1 && faces[0].cost ? ` ${faces[0].cost}` : '';
+      A.push({ label: ok ? `Cast${cost}` : `Cast${cost} (not enough mana)`, group: 'primary', disabled: !ok, run: () => castCard(ctx, uid) });
+      A.push({ label: 'Cast, choosing the mana…', group: 'primary', disabled: !ok, run: () => castCard(ctx, uid, { manual: true }) });
+      mv('To stack without paying', 'stack', { free: true });
+      mv('To battlefield without paying', 'battlefield', { free: true });
+    }
+    mv('Face down to battlefield', 'battlefield', { faceDown: true, free: true });
+    mv('Discard', 'graveyard');
+    mv('Exile', 'exile');
+    mv('Library top', 'library', { index: 0 });
+    mv('Library bottom', 'library', { index: -1 });
+    A.push({ label: 'Reveal', group: 'other', run: () => send({ type: 'reveal', uid }) });
+  } else if (zone === 'stack') {
+    if (mine) {
+      A.push({ label: card && isPermanentCard(card) ? 'Resolve (to battlefield)' : 'Resolve (to graveyard)', group: 'primary', run: () => resolveStackObj(ctx, uid) });
+      mv('Countered (to graveyard)', 'graveyard');
+      mv('To hand', 'hand');
+      mv('Exile', 'exile');
+    }
+  } else if (['graveyard', 'exile', 'command', 'library'].includes(zone) && owned) {
+    mv('To hand', 'hand');
+    mv('To battlefield', 'battlefield');
+    if (zone !== 'graveyard') mv('To graveyard', 'graveyard');
+    if (zone !== 'exile') mv('Exile', 'exile');
+    if (zone !== 'library') { mv('Library top', 'library', { index: 0 }); mv('Library bottom', 'library', { index: -1 }); }
+    if (!(card && isLand(card))) {
+      const ok = canCast(ctx, uid);
+      const faces = (state.mana?.castable?.[uid] || []).filter((f) => !f.land);
+      const cost = faces.length === 1 && faces[0].cost ? ` ${faces[0].cost}` : '';
+      A.push({ label: ok ? `Cast${cost}` : `Cast${cost} (not enough mana)`, group: 'primary', disabled: !ok, run: () => castCard(ctx, uid) });
+      A.push({ label: 'Cast, choosing the mana…', group: 'primary', disabled: !ok, run: () => castCard(ctx, uid, { manual: true }) });
+      mv('To stack without paying', 'stack', { free: true });
+      if (zone === 'command') mv('To battlefield without paying', 'battlefield', { free: true });
+    }
+    if (obj.isCommander && zone !== 'command') mv('To command zone', 'command');
+    A.push({ label: 'Reveal', group: 'other', run: () => send({ type: 'reveal', uid }) });
+  }
+  // what the card's own text says to do with a library: "Scry 2 (from Opt)"
+  if (card && ((zone === 'battlefield' || zone === 'stack') && mine || zone === 'hand' && owned)) A.push(...cardTextActions(ctx, card));
+  // primary first, then the card's own text, counters, other tools, and the moves last (preview.js may fold the 'move' group)
+  const ORDER = ['primary', 'card', 'counters', 'other', 'move'];
+  return A.map((a, i) => ({ a, i })).sort((x, y) => (ORDER.indexOf(x.a.group || 'primary') - ORDER.indexOf(y.a.group || 'primary')) || x.i - y.i).map((x) => x.a);
+}
+
+// Attacking and blocking from a creature's menu. In the right step these follow the rules (the server
+// checks); "anyway" / "by hand" versions skip the checks for cards the engine doesn't understand.
+function combatActions(ctx, uid) {
+  const { state, me, send } = ctx;
+  const obj = state.objects[uid];
+  const card = cardOf(state, obj);
+  const c = state.combat, step = state.turn?.step;
+  const opps = state.players.filter((p) => p.id !== me && !p.lost && !p.conceded);
+  const A = [];
+  const choosing = c && step === 'attackers' && !c.declared && state.turn.active === me;
+  if (obj.attacking) {
+    A.push({ label: 'Stop attacking', group: 'primary', run: () => send({ type: 'attack', uid, target: null, ...(choosing ? {} : { force: true }) }) });
+  } else if (choosing) {
+    const why = cantAttackReason(card, obj);
+    for (const p of opps) {
+      const who = opps.length > 1 ? ` ${p.name}` : '';
+      if (!why) A.push({ label: `Attack${who}`, group: 'primary', run: () => { ctx.attackTarget = p.id; send({ type: 'attack', uid, target: p.id }); } });
+      else A.push({ label: `Attack${who} anyway (${why.replace(/^it (has|is) /, '')})`, group: 'primary', run: () => send({ type: 'attack', uid, target: p.id, force: true }) });
+    }
+  } else if (state.phase === 'playing') {
+    for (const p of opps) A.push({ label: `Mark as attacking${opps.length > 1 ? ` ${p.name}` : ''} (by hand)`, group: 'other', run: () => send({ type: 'attack', uid, target: p.id, force: true }) });
+  }
+  const blocking = c && step === 'blockers' && c.declared && c.defenders?.includes(me) && !c.blocksDone?.includes(me);
+  if (blocking && obj.controller === me) {
+    const attackers = state.zones.battlefield.filter((u) => state.objects[u]?.attacking === me);
+    if (obj.blocking) A.push({ label: 'Stop blocking', group: 'primary', run: () => send({ type: 'block', uid, attacker: null }) });
+    else if (attackers.length) {
+      A.push({ label: 'Block…', group: 'primary', run: () => ctx.ui.pickTarget('Click the attacker it blocks', (t) => attackers.includes(t), (t) => send({ type: 'block', uid, attacker: t })) });
+      A.push({ label: 'Block, ignoring the rules…', group: 'other', run: () => ctx.ui.pickTarget('Click the attacker it blocks', (t) => attackers.includes(t), (t) => send({ type: 'block', uid, attacker: t, force: true })) });
+    }
+  }
+  return A;
+}
+
+const living = (state) => state.players.filter((p) => !p.lost && !p.conceded);
+const opponentsOf = (ctx) => living(ctx.state).filter((p) => p.id !== ctx.me);
+
+// One-click library tools from a card's oracle text (all faces). Who a "target player" is gets asked.
+export function cardTextActions(ctx, card) {
+  const { send } = ctx;
+  const texts = [card.text, ...(card.faces || []).map((f) => f.text)];
+  const from = ` (from ${cardName(card)})`;
+  const pick = async (title, players) => {
+    if (players.length <= 1) return players[0]?.id;
+    return ctx.ui.choose(title, players.map((p, i) => ({ label: p.id === ctx.me ? `${p.name} (you)` : p.name, value: p.id, primary: i === 0 })));
+  };
+  return parseCardText(texts).map((r) => {
+    const act = { label: r.label + from, group: 'card' };
+    const verb = r.kind === 'draw' ? 'draw' : 'mill';
+    switch (r.kind) {
+      case 'scry': case 'surveil': case 'look': act.run = () => send({ type: 'peek', n: r.n, reason: r.kind }); break;
+      case 'search': act.run = () => send({ type: 'peek', n: 999, reason: 'search' }); break;
+      case 'shuffle': act.run = () => send({ type: 'shuffle' }); break;
+      default: // draw / mill, for whoever the text names
+        if (r.who === 'you') act.run = () => send({ type: verb, n: r.n });
+        else if (r.who === 'opponents' || r.who === 'all') act.run = () => { for (const p of r.who === 'all' ? living(ctx.state) : opponentsOf(ctx)) send({ type: verb, n: r.n, pid: p.id }); };
+        else act.run = async () => {
+          const players = r.who === 'opponent' ? opponentsOf(ctx) : [...opponentsOf(ctx), ...living(ctx.state).filter((p) => p.id === ctx.me)];
+          const pid = await pick(`Who ${verb}s ${r.n}?`, players);
+          if (pid) send({ type: verb, n: r.n, pid });
+        };
+    }
+    return act;
+  });
+}
+
+export function libraryActions(ctx) {
+  const { send } = ctx;
+  const k = (id, def) => keyLabel(ctx.settings?.keybinds?.[id] || def);
+  return [
+    { label: 'Draw', key: k('draw', 'D'), run: () => send({ type: 'draw', n: 1 }) },
+    { label: 'Draw', stepper: 2, run: (n) => send({ type: 'draw', n }) },
+    { label: 'Mill', stepper: 1, group: 'look', run: (n) => send({ type: 'mill', n }) },
+    { label: 'Scry', stepper: 1, group: 'look', run: (n) => send({ type: 'peek', n, reason: 'scry' }) },
+    { label: 'Surveil', stepper: 1, group: 'look', run: (n) => send({ type: 'peek', n, reason: 'surveil' }) },
+    { label: 'Look at top', stepper: 3, group: 'look', run: (n) => send({ type: 'peek', n, reason: 'look' }) },
+    { label: 'Search library', group: 'search', run: () => send({ type: 'peek', n: 999, reason: 'search' }) },
+    { label: 'Shuffle', key: k('shuffle', 'H'), group: 'search', run: () => send({ type: 'shuffle' }) },
+  ];
+}
+
+// Another player's library: make them draw or mill, look at their top cards, shuffle it.
+export function opponentLibraryActions(ctx, pid) {
+  const { send } = ctx;
+  return [
+    { label: 'Make them draw', stepper: 1, run: (n) => send({ type: 'draw', n, pid }) },
+    { label: 'Mill', stepper: 1, run: (n) => send({ type: 'mill', n, pid }) },
+    { label: 'Look at top', stepper: 1, run: (n) => send({ type: 'peek', zone: 'library', of: pid, n, reason: 'look' }) },
+    { label: 'Shuffle their library', group: 'shuffle', run: () => send({ type: 'shuffle', pid }) },
+  ];
+}
+
+export function playerActions(ctx, pid) {
+  const { send, me, state } = ctx;
+  const p = state.players.find((x) => x.id === pid);
+  if (!p || !me) return [];
+  const A = [
+    { label: 'Life +5', run: () => send({ type: 'life', pid, delta: 5 }) },
+    { label: 'Life −5', run: () => send({ type: 'life', pid, delta: -5 }) },
+    { label: 'Poison +1', run: () => send({ type: 'counter', pid, kind: 'poison', delta: 1 }) },
+    { label: 'Poison −1', run: () => send({ type: 'counter', pid, kind: 'poison', delta: -1 }) },
+    { label: 'Energy +1', run: () => send({ type: 'counter', pid, kind: 'energy', delta: 1 }) },
+    { label: 'Energy −1', run: () => send({ type: 'counter', pid, kind: 'energy', delta: -1 }) },
+    { label: 'Other counter…', run: async () => {
+      const r = await ctx.ui.form(`Counters — ${p.name}`, [{ name: 'kind', label: 'Kind', value: 'experience', list: ['experience', 'energy', 'rad', 'ticket'] }, { name: 'delta', label: 'Add (negative removes)', type: 'number', value: 1 }]);
+      if (r && r.kind && Number(r.delta)) send({ type: 'counter', pid, kind: r.kind.trim(), delta: Number(r.delta) });
+    } },
+  ];
+  if (pid !== me) A.push({ label: 'Look at their hand', run: () => send({ type: 'peek', of: pid }) });
+  // their library (or yours): the same tools as the library piles
+  if (!p.lost && !p.conceded) {
+    if (pid === me) A.push(...libraryActions(ctx).filter((x) => x.stepper != null && x.label !== 'Surveil' && x.label !== 'Look at top').map((x) => ({ ...x, group: 'library' })), { label: 'Shuffle your library', group: 'library', run: () => send({ type: 'shuffle' }) });
+    else A.push(...opponentLibraryActions(ctx, pid).map((x) => ({ ...x, group: 'library' })));
+  }
+  // Gone for a minute or more (the server sets `away`): the others may move their turn on, or take them out.
+  if (pid !== me && p.away && !p.lost && state.phase === 'playing') {
+    if (state.turn?.active === pid) A.push({ label: `End ${p.name}’s turn`, run: () => send({ type: 'endTurn' }) });
+    A.push({ label: `Remove ${p.name} from the game`, danger: true, run: async () => {
+      if (await ctx.ui.confirm(`Remove ${p.name}? They left the table.`, 'Remove', { danger: true, sub: 'They leave the game as if they had conceded, and can’t come back to it.' })) send({ type: 'eliminate', pid });
+    } });
+  }
+  return A;
+}

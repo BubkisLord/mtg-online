@@ -1,0 +1,42 @@
+# MTG Table
+
+A private, browser-based Magic: The Gathering table for three friends, built from a copy of the Clank codebase.
+The design is in [DESIGN.md](DESIGN.md); project conventions are in [CLAUDE.md](CLAUDE.md).
+
+## Run it
+
+```bash
+npm install
+cp config.example.json config.json   # optional: "hosts" lists the usernames that are host (else the first account made)
+npm run scryfall                     # card data: ~25 MB download, builds data/scryfall/index.json
+npm run baselines                    # built decks: decks/baseline/*.txt (the three baselines) and decks/library/*.txt
+npm run precons                      # MTGJSON precons: ~260 MB download once, imports the newest 50 playable decks
+npm run precons -- --picks decks/precon-picks.txt   # exactly the precons listed there
+npm start                            # http://localhost:3000
+```
+
+The server refreshes Scryfall data weekly on its own (`"scryfall": { "autoRefresh": false }` turns that off),
+and the host can force a refresh from the tavern.
+
+## Layout
+
+| Path | What |
+| --- | --- |
+| `server/index.js` | HTTP, login gate, APIs, WebSocket lobbies |
+| `server/auth.js`, `server/accounts-store.js`, `server/config.js` | player accounts, per-tab login tokens, rate limits |
+| `server/game/engine.js` | the game object (lobby only in M0; rules arrive in M1/M2) |
+| `server/scryfall/` | Oracle Cards import, the card index and search, art/symbol/set-icon caches |
+| `server/decks/` | deck JSON format, legality per mode, text import/export |
+| `server/mtgjson/precons.js` | MTGJSON AllDeckFiles import |
+| `public/card-frame.js` | the card frame component; `public/cards-test.html` shows 20 cards at every size |
+| `decks/baseline/` | the baseline decklists, as text |
+| `data/` | everything the host stores (gitignored): card index, art, decks, profiles, secret key |
+
+## Tests
+
+```bash
+npm test
+```
+
+Seeded like Clank's (`SEED=123 node --test test/…` replays a failure). Fixtures in `test/fixtures/` stand in for Scryfall
+and MTGJSON, so tests never touch the network.

@@ -1,0 +1,292 @@
+// Mana: reading mana costs and mana abilities from card text, and paying a cost from the pool and
+// the player's untapped sources (DESIGN.md "Costs, choices and card types").
+// Auto-pay taps the sources that leave the most options open: pool mana first, then plain sources
+// (basics before duals, lands before creatures), keeping the colours the rest of the hand needs.
+import { GameError } from './errors.js';
+
+export const COLORS = ['W', 'U', 'B', 'R', 'G', 'C'];
+const WUBRG = ['W', 'U', 'B', 'R', 'G'];
+const X_MAX = 99;
+
+// ---------- costs ----------
+// '{2}{W/U}{G/P}{X}' -> { generic, x, pips: [{ colors, kind: 'mana' | 'twobrid' | 'phyrexian' | 'snow' }], text }
+export function parseCost(str) {
+  const out = { generic: 0, x: 0, pips: [], text: str || '' };
+  for (const [, raw] of String(str || '').matchAll(/\{([^}]+)\}/g)) {
+    const s = raw.toUpperCase();
+    if (/^\d+$/.test(s)) out.generic += Number(s);
+    else if (s === 'X' || s === 'Y' || s === 'Z') out.x += 1;
+    else if (COLORS.includes(s)) out.pips.push({ kind: 'mana', colors: [s] });
+    else if (s === 'S') out.pips.push({ kind: 'snow', colors: [] });
+    else if (s.includes('/')) {
+      const parts = s.split('/');
+      const colors = parts.filter((c) => COLORS.includes(c));
+      if (parts.includes('P')) out.pips.push({ kind: 'phyrexian', colors });
+      else if (parts[0] === '2' && colors.length === 1) out.pips.push({ kind: 'twobrid', colors });
+      else if (colors.length) out.pips.push({ kind: 'mana', colors });
+    }
+    // anything else ({HW}, {½}…) is too rare to charge for
+  }
+  return out;
+}
+
+export const costText = (cost, x = 0, extraGeneric = 0) => {
+  const n = cost.generic + extraGeneric + cost.x * x;
+  const pip = (p) => `{${p.kind === 'snow' ? 'S' : p.kind === 'twobrid' ? `2/${p.colors[0]}` : p.kind === 'phyrexian' ? `${p.colors.join('/')}/P` : p.colors.join('/')}}`;
+  const s = (n ? `{${n}}` : '') + cost.pips.map(pip).join('');
+  return s || '{0}';
+};
+
+// The ways a card can be cast: one per castable face for split, adventure and modal double-faced cards.
+export function castFaces(card) {
+  if (!card) return [];
+  const faces = card.faces || [];
+  if (['split', 'adventure', 'modal_dfc', 'prepare'].includes(card.layout) && faces.length > 1) {
+    return faces.map((f, i) => ({ face: i, name: f.name, cost: f.cost || '', type: f.type || '' }));
+  }
+  return [{ face: 0, name: card.name, cost: card.cost ?? faces[0]?.cost ?? '', type: card.type || faces[0]?.type || '' }];
+}
+export const isLandType = (type) => /\bLand\b/.test(type || '') && !/\bCreature\b/.test(type || '');
+export const isPermanentType = (type) => /\b(Creature|Artifact|Enchantment|Planeswalker|Land|Battle)\b/.test(type || '');
+
+// ---------- mana abilities ----------
+// Plain "{T}: Add …" lines only; anything with another cost (sacrifice, pay life, {1}) stays manual.
+// -> [{ choices: [['G'], ['R']] (pick one), extra: 'This land deals 1 damage to you.' }]
+export function parseManaAbilities(text) {
+  const out = [];
+  for (let line of String(text || '').split('\n')) {
+    line = line.trim().replace(/^\((.*)\)$/, '$1');
+    const m = /^\{T\}: Add ([^.]+)\.\s*(.*)$/.exec(line);
+    if (!m) continue;
+    const what = m[1].trim();
+    const syms = [...what.matchAll(/\{([WUBRGC])\}/g)].map((x) => x[1]);
+    let choices = null;
+    if (/^(\{[WUBRGC]\})+$/.test(what)) choices = [syms];
+    else if (syms.length > 1 && what.replace(/\{[WUBRGC]\}/g, '').replace(/,|\bor\b|\s/g, '') === '') choices = syms.map((c) => [c]);
+    else if (/^one mana of any colou?r$/i.test(what)) choices = WUBRG.map((c) => [c]);
+    if (choices) out.push({ choices, extra: m[2].trim() });
+  }
+  return out;
+}
+
+const BASIC = { Plains: 'W', Island: 'U', Swamp: 'B', Mountain: 'R', Forest: 'G' };
+
+// What an object on the battlefield can tap for: its current face's text (tokens: their own text).
+export function manaAbilitiesOf(game, o) {
+  if (o.faceDown) return [];
+  const card = game.card(o.card);
+  const face = card?.faces?.[o.face || 0];
+  const text = o.token ? o.token.text : (o.face && face ? face.text : card?.text ?? face?.text);
+  const type = o.token ? o.token.types : (o.face && face ? face.type : card?.type ?? face?.type) || '';
+  const abilities = parseManaAbilities(text);
+  if (!abilities.length) { // a custom basic with no reminder text still taps for its colour
+    const colors = Object.entries(BASIC).filter(([t]) => new RegExp(`\\b${t}\\b`).test(type)).map(([, c]) => c);
+    if (colors.length && /\bLand\b/.test(type)) abilities.push({ choices: colors.map((c) => [c]), extra: '' });
+  }
+  return abilities.map((a) => ({ ...a, type }));
+}
+
+const hasHaste = (game, o) => (game.card(o.card)?.keywords || []).includes('Haste') || (o.temp?.keywords || []).some((k) => /^haste$/i.test(k));
+
+// The untapped permanents a player can tap for mana right now.
+export function manaSources(game, pid) {
+  const out = [];
+  for (const uid of game.zones.battlefield) {
+    const o = game.objects.get(uid);
+    if (o.controller !== pid || o.tapped) continue;
+    const abilities = manaAbilitiesOf(game, o);
+    if (!abilities.length) continue;
+    const type = abilities[0].type;
+    const creature = /\bCreature\b/.test(type);
+    if (creature && o.summoningSick && !hasHaste(game, o)) continue;
+    // One ability per source: the first all-single-mana one merges into one flexible unit; otherwise the first.
+    const singles = abilities.filter((a) => a.choices.every((c) => c.length === 1));
+    const units = singles.length
+      ? [[...new Set(singles.flatMap((a) => a.choices.map((c) => c[0])))]]
+      : abilities[0].choices[0].map((c) => [c]);
+    const extra = (singles.length ? singles : abilities).map((a) => a.extra).filter(Boolean)[0] || '';
+    out.push({ uid, units, creature, snow: /\bSnow\b/.test(type), extra, name: game.cardName(o) });
+  }
+  return out;
+}
+
+// ---------- paying ----------
+// Min-cost assignment (Hungarian algorithm) of n slots to m >= n units. cost[i][j] = Infinity when not allowed.
+function assign(cost, n, m) {
+  const INF = 1e15, u = new Array(n + 1).fill(0), v = new Array(m + 1).fill(0), p = new Array(m + 1).fill(0), way = new Array(m + 1).fill(0);
+  for (let i = 1; i <= n; i++) {
+    p[0] = i;
+    let j0 = 0;
+    const minv = new Array(m + 1).fill(INF), used = new Array(m + 1).fill(false);
+    do {
+      used[j0] = true;
+      const i0 = p[j0];
+      let delta = INF, j1 = -1;
+      for (let j = 1; j <= m; j++) {
+        if (used[j]) continue;
+        const c = cost[i0 - 1][j - 1];
+        const cur = (c === Infinity ? INF : c) - u[i0] - v[j];
+        if (cur < minv[j]) { minv[j] = cur; way[j] = j0; }
+        if (minv[j] < delta) { delta = minv[j]; j1 = j; }
+      }
+      if (j1 < 0) return null;
+      for (let j = 0; j <= m; j++) { if (used[j]) { u[p[j]] += delta; v[j] -= delta; } else minv[j] -= delta; }
+      j0 = j1;
+    } while (p[j0] !== 0);
+    do { const j1 = way[j0]; p[j0] = p[j1]; j0 = j1; } while (j0);
+  }
+  const match = new Array(n).fill(-1);
+  for (let j = 1; j <= m; j++) if (p[j]) match[p[j] - 1] = j - 1;
+  for (let i = 0; i < n; i++) if (match[i] < 0 || cost[i][match[i]] === Infinity) return null;
+  return match;
+}
+
+// How much tapping a source costs us later: more colours, a creature, or a colour the rest of the
+// hand wants all make it dearer. demand: { W: pips still wanted, … }
+function sourceWeight(src, demand) {
+  const colors = new Set(src.units.flat());
+  const want = Math.max(0, ...[...colors].map((c) => demand[c] || 0));
+  return 10 + 4 * (colors.size - 1) + (src.creature ? 8 : 0) + Math.min(want, 6);
+}
+
+// Can `cost` (with X = x and extra generic) be paid from `pool` and `sources`? Returns the cheapest
+// payment { tap: [{ uid, made: ['G'], name, extra }], fromPool: { G: 1 }, float: { C: 1 }, life } or null.
+export function solve(cost, { pool, sources, life = 0, x = 0, extraGeneric = 0, demand = {} }) {
+  const twobrids = cost.pips.map((p, i) => (p.kind === 'twobrid' ? i : -1)).filter((i) => i >= 0);
+  let best = null;
+  const combos = 1 << Math.min(twobrids.length, 6);
+  for (let mask = 0; mask < combos; mask++) {
+    const slots = []; // { colors: [...] | null (any), snow, phyrexian }
+    let generic = cost.generic + extraGeneric + cost.x * x;
+    cost.pips.forEach((p, i) => {
+      const t = twobrids.indexOf(i);
+      if (t >= 0 && mask & (1 << t)) { generic += 2; return; }
+      if (p.kind === 'snow') slots.push({ colors: null, snow: true });
+      else slots.push({ colors: p.colors, phyrexian: p.kind === 'phyrexian' });
+    });
+    for (let i = 0; i < generic; i++) slots.push({ colors: null });
+    const r = solveSlots(slots, { pool, sources, life, demand });
+    if (r && (!best || r.score < best.score)) best = r;
+  }
+  return best;
+}
+
+function solveSlots(slots, { pool, sources, life, demand }) {
+  if (!slots.length) return { score: 0, tap: [], fromPool: {}, float: {}, life: 0 };
+  const units = []; // { colors, snow, cost, pool?: color, src?: index, life? }
+  for (const c of COLORS) for (let i = 0; i < (pool[c] || 0); i++) units.push({ colors: [c], cost: 0, pool: c });
+  sources.forEach((s, si) => {
+    const w = sourceWeight(s, demand) / s.units.length;
+    for (const u of s.units) units.push({ colors: u, snow: s.snow, cost: w, src: si });
+  });
+  const phyrexian = slots.filter((s) => s.phyrexian).length;
+  for (let i = 0; i < Math.min(phyrexian, Math.floor(life / 2)); i++) units.push({ life: true, cost: 1000 });
+  if (units.length < slots.length) return null;
+  const cost = slots.map((s) => units.map((u) => {
+    if (u.life) return s.phyrexian ? u.cost : Infinity;
+    if (s.snow && !u.snow) return Infinity;
+    if (s.colors && !u.colors.some((c) => s.colors.includes(c))) return Infinity;
+    // a flexible unit spent on generic costs a little more than a plain one
+    return u.cost + (s.colors ? 0 : (u.colors.length - 1) * 0.5);
+  }));
+  const match = assign(cost, slots.length, units.length);
+  if (!match) return null;
+  const res = { score: 0, tap: [], fromPool: {}, float: {}, life: 0 };
+  const made = new Map(); // source index -> colours used
+  match.forEach((j, i) => {
+    const u = units[j], s = slots[i];
+    res.score += cost[i][j];
+    if (u.life) { res.life += 2; return; }
+    const color = s.colors ? u.colors.find((c) => s.colors.includes(c)) : leastWanted(u.colors, demand);
+    if (u.pool) res.fromPool[u.pool] = (res.fromPool[u.pool] || 0) + 1;
+    else { if (!made.has(u.src)) made.set(u.src, []); made.get(u.src).push(color); }
+  });
+  for (const [si, used] of made) {
+    const s = sources[si];
+    res.tap.push({ uid: s.uid, made: used, name: s.name, extra: s.extra });
+    // a source that makes more than was needed (Sol Ring for {1}) leaves the rest in the pool
+    const rest = s.units.map((u) => u[0]);
+    for (const c of used) { const k = rest.indexOf(c); if (k >= 0) rest.splice(k, 1); else rest.pop(); }
+    for (const c of rest) res.float[c] = (res.float[c] || 0) + 1;
+  }
+  return res;
+}
+const leastWanted = (colors, demand) => [...colors].sort((a, b) => (demand[a] || 0) - (demand[b] || 0))[0];
+
+// ---------- game-aware ----------
+// Commander tax for casting this object now.
+export const taxFor = (game, o) => (o.zone === 'command' && o.isCommander ? 2 * (game.playerById(o.owner)?.commanderCasts || 0) : 0);
+
+// Coloured pips the player's other cards in hand and command zone still want.
+function demandFor(game, pid, exceptUid) {
+  const demand = {};
+  const z = game.zones.byPlayer[pid];
+  for (const uid of [...(z?.hand || []), ...(z?.command || [])]) {
+    if (uid === exceptUid) continue;
+    for (const f of castFaces(game.card(game.objects.get(uid)?.card))) {
+      for (const p of parseCost(f.cost).pips) for (const c of p.colors) demand[c] = (demand[c] || 0) + 1;
+    }
+  }
+  return demand;
+}
+
+// The sources a manual payment may use: the listed uids, each an untapped mana source of yours.
+function pickSources(game, pid, pay) {
+  const all = manaSources(game, pid);
+  if (pay == null) return all;
+  if (!Array.isArray(pay) || pay.length > 100) throw new GameError('Bad list of mana sources');
+  const want = new Set(pay);
+  for (const uid of want) if (!all.some((s) => s.uid === uid)) throw new GameError('You can only tap your own untapped mana sources');
+  return all.filter((s) => want.has(s.uid));
+}
+
+// The payment for casting object o (face, X): null when it can't be paid.
+export function paymentFor(game, p, o, { face = 0, x = 0, pay = null } = {}) {
+  const f = castFaces(game.card(o.card))[face];
+  const cost = parseCost(f?.cost);
+  const sources = pickSources(game, p.id, pay);
+  return {
+    cost, face: f, tax: taxFor(game, o),
+    payment: solve(cost, { pool: p.manaPool, sources, life: p.life, x, extraGeneric: taxFor(game, o), demand: demandFor(game, p.id, o.uid) }),
+  };
+}
+
+// The largest X this face can be cast with (0 when there is no X, -1 when it can't be cast at all).
+export function maxX(game, p, o, face = 0) {
+  const f = castFaces(game.card(o.card))[face];
+  const cost = parseCost(f?.cost);
+  const args = { pool: p.manaPool, sources: manaSources(game, p.id), life: p.life, extraGeneric: taxFor(game, o) };
+  if (!solve(cost, { ...args, x: 0 })) return -1;
+  if (!cost.x) return 0;
+  let x = 0;
+  while (x < X_MAX && solve(cost, { ...args, x: x + 1 })) x++;
+  return x;
+}
+
+// For the client: which of my cards in hand and the command zone can be cast now, per face.
+// { uid: [{ face, name, cost, ok, maxX, land }] }
+export function castableFor(game, pid) {
+  const p = game.playerById(pid);
+  const z = game.zones.byPlayer[pid];
+  if (!p || !z || game.phase !== 'playing' || p.lost) return {};
+  const out = {};
+  for (const uid of [...z.hand, ...z.command]) {
+    const o = game.objects.get(uid);
+    const faces = castFaces(game.card(o.card));
+    if (!faces.length) continue;
+    out[uid] = faces.map((f) => {
+      if (isLandType(f.type)) return { face: f.face, name: f.name, land: true, ok: true };
+      const mx = maxX(game, p, o, f.face);
+      return { face: f.face, name: f.name, cost: costText(parseCost(f.cost), 0, taxFor(game, o)), ok: mx >= 0, maxX: Math.max(0, mx), hasX: parseCost(f.cost).x > 0, permanent: isPermanentType(f.type) };
+    });
+  }
+  return out;
+}
+
+// Take the payment: mana out of the pool, sources tapped, life paid, extra mana left floating.
+export function applyPayment(game, p, payment) {
+  for (const [c, n] of Object.entries(payment.fromPool)) p.manaPool[c] -= n;
+  for (const [c, n] of Object.entries(payment.float)) p.manaPool[c] += n;
+  for (const t of payment.tap) game.objects.get(t.uid).tapped = true;
+  if (payment.life) p.life -= payment.life;
+}

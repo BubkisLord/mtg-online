@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#15120f">
+<title>The Table · Log in</title>
+<!-- only login.html, login.js and style.css load before logging in, so the icon is inline -->
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='31' fill='%231d1813'/%3E%3Ccircle cx='32' cy='32' r='28' fill='none' stroke='%23d8b56f' stroke-width='2.5'/%3E%3Ccircle cx='32' cy='11' r='5' fill='%23d8b56f'/%3E%3Ccircle cx='51.97' cy='25.51' r='5' fill='%23d8b56f'/%3E%3Ccircle cx='44.34' cy='48.99' r='5' fill='%23d8b56f'/%3E%3Ccircle cx='19.66' cy='48.99' r='5' fill='%23d8b56f'/%3E%3Ccircle cx='12.03' cy='25.51' r='5' fill='%23d8b56f'/%3E%3Cpath d='M32 21l3 8 8 3-8 3-3 8-3-8-8-3 8-3Z' fill='%23d8b56f'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/fonts.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main class="login">
+  <div class="login-inner">
+    <div class="login-brand">
+      <svg class="sigil" viewBox="0 0 64 64" fill="none" stroke="currentColor" aria-hidden="true"><circle cx="32" cy="32" r="29" stroke-width="1.6"/><circle cx="32" cy="32" r="21" stroke-width=".8" opacity=".55"/><circle cx="32" cy="11" r="4.2" fill="currentColor" stroke="none"/><circle cx="51.97" cy="25.51" r="4.2" fill="currentColor" stroke="none"/><circle cx="44.34" cy="48.99" r="4.2" fill="currentColor" stroke="none"/><circle cx="19.66" cy="48.99" r="4.2" fill="currentColor" stroke="none"/><circle cx="12.03" cy="25.51" r="4.2" fill="currentColor" stroke="none"/><path d="M32 22l2.6 7.4L42 32l-7.4 2.6L32 42l-2.6-7.4L22 32l7.4-2.6Z" fill="currentColor" stroke="none"/></svg>
+      <p class="eyebrow">A private table</p>
+      <h1 class="display">The Table</h1>
+      <p class="lede">Magic: The Gathering, among friends.</p>
+    </div>
+
+    <form id="authForm" class="panel login-card" autocomplete="on">
+      <div class="seg login-tabs" role="tablist">
+        <button type="button" role="tab" id="tabLogin" class="on" aria-selected="true">Log in</button>
+        <button type="button" role="tab" id="tabCreate" aria-selected="false">Create account</button>
+      </div>
+      <label class="field"><span>Username</span>
+        <input id="user" class="input" autocomplete="username" autocapitalize="none" spellcheck="false" required maxlength="24" autofocus>
+      </label>
+      <label class="field hidden" id="nameRow"><span>Display name</span>
+        <input id="name" class="input" autocomplete="nickname" maxlength="20" placeholder="Shown at the table">
+      </label>
+      <label class="field" for="pw"><span>Password</span></label>
+      <div class="pw-row">
+        <div class="pw-field">
+          <input id="pw" class="input" type="password" autocomplete="current-password" required aria-describedby="err help">
+          <button type="button" id="pwShow" class="pw-eye" aria-label="Show password" aria-pressed="false" title="Show password"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button>
+        </div>
+        <button class="btn primary" type="submit" id="go">Enter</button>
+      </div>
+      <p id="err" class="login-msg" role="alert"></p>
+      <p id="help" class="login-help">Each tab can be a different player: open another tab and use “Switch player” there.</p>
+    </form>
+
+    <div class="who-foot">
+      <a id="back" class="link-btn hidden" href="/"></a>
+      <button type="button" id="watch" class="btn ghost"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>Just watch, as a spectator</button>
+    </div>
+  </div>
+</main>
+<script src="session.js"></script>
+<script src="login.js"></script>
+</body>
+</html>

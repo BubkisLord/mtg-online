@@ -1,0 +1,527 @@
+/* The card frame (card-frame.js), drawn in the style of a modern (2015+) printed card, entirely in CSS.
+   Sizes come from --w; everything inside is positioned in container units (1cqw = 1% of the card's
+   width; the card is 139.7cqw tall), so one frame scales from the 100px stack card to the 488px preview.
+   Colours arrive as variables from frameScheme(): --frame/--plate/--box/--pin, each with a "2" twin for
+   the right-hand side of split (hybrid, two-colour, dual land) frames. Texture is one shared SVG noise
+   tile; no filters on the hot path. */
+:root {
+  --card-font: 'Cinzel', 'Trajan Pro', Georgia, serif;
+  --rules-font: 'EB Garamond', 'Garamond', 'Iowan Old Style', Georgia, serif;
+
+  /* palettes: frame / title & type plates / text box / pinline */
+  --cf-w-frame: #e2dccb; --cf-w-plate: #f6f2e6; --cf-w-box: #f1ede2; --cf-w-pin: #c9bd9b;
+  --cf-u-frame: #1b67ad; --cf-u-plate: #c7dcec; --cf-u-box: #d8e5ee; --cf-u-pin: #79a9d6;
+  --cf-b-frame: #2c2724; --cf-b-plate: #c3bbb5; --cf-b-box: #d3ccc6; --cf-b-pin: #8b827b;
+  --cf-r-frame: #c4432c; --cf-r-plate: #f1cbb4; --cf-r-box: #f0dccf; --cf-r-pin: #ea9a79;
+  --cf-g-frame: #1e6a42; --cf-g-plate: #c8d9c2; --cf-g-box: #d9e4d3; --cf-g-pin: #79ae86;
+  --cf-gold-frame: #c9a246; --cf-gold-plate: #f2e1a8; --cf-gold-box: #f3e8c7; --cf-gold-pin: #e9cd75;
+  --cf-a-frame: #8f9ba4; --cf-a-plate: #dbe1e5; --cf-a-box: #e3e7ea; --cf-a-pin: #c4ccd2;
+  --cf-c-frame: #cdc8c1; --cf-c-plate: #efece7; --cf-c-box: #efedea; --cf-c-pin: #f8f6f2;
+  --cf-l-frame: #8a6c4e; --cf-l-plate: #e4d8c5; --cf-l-box: #e8dece; --cf-l-pin: #b8976f;
+
+  /* one shared grain tile (dark speckle) and a soft mottle for frames and parchment */
+  --cf-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 2.6 0 0 0 -1.15'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)' opacity='.4'/%3E%3C/svg%3E");
+  --cf-mottle: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='m'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.018' numOctaves='3' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 3 0 0 0 -1.45'/%3E%3C/filter%3E%3Crect width='200' height='200' filter='url(%23m)' opacity='.45'/%3E%3C/svg%3E");
+  --cf-stars: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='100' height='100' fill='%23fff'%3E%3Ccircle cx='7' cy='12' r='.7'/%3E%3Ccircle cx='23' cy='41' r='.45'/%3E%3Ccircle cx='38' cy='9' r='.5'/%3E%3Ccircle cx='52' cy='33' r='.9'/%3E%3Ccircle cx='71' cy='17' r='.45'/%3E%3Ccircle cx='88' cy='6' r='.6'/%3E%3Ccircle cx='93' cy='44' r='.45'/%3E%3Ccircle cx='64' cy='58' r='.55'/%3E%3Ccircle cx='15' cy='70' r='.5'/%3E%3Ccircle cx='33' cy='88' r='.75'/%3E%3Ccircle cx='47' cy='73' r='.4'/%3E%3Ccircle cx='79' cy='81' r='.8'/%3E%3Ccircle cx='96' cy='94' r='.4'/%3E%3Ccircle cx='5' cy='96' r='.45'/%3E%3Ccircle cx='59' cy='96' r='.45'/%3E%3Cpath d='M82 30l.6 2 2 .6-2 .6-.6 2-.6-2-2-.6 2-.6z'/%3E%3Cpath d='M27 59l.5 1.6 1.6.5-1.6.5-.5 1.6-.5-1.6-1.6-.5 1.6-.5z'/%3E%3C/svg%3E");
+  /* shapes drawn as masks so they can take the card's colours */
+  --cf-crown-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 16' preserveAspectRatio='none'%3E%3Cpath d='M2.2 14.6V5.2Q2.2 1.1 6.3 1.1H36.4C38.6 1.1 39.8.2 42 .2H58C60.2.2 61.4 1.1 63.6 1.1H93.7Q97.8 1.1 97.8 5.2V14.6H95.4V7.3Q95.4 5 93.1 5H6.9Q4.6 5 4.6 7.3V14.6Z'/%3E%3C/svg%3E");
+  --cf-shield-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath d='M50 0 100 10 97 62C95 80 76 92 50 100 24 92 5 80 3 62L0 10Z'/%3E%3C/svg%3E");
+  --cf-up-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath d='M50 0 100 34V100H0V34Z'/%3E%3C/svg%3E");
+  --cf-down-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath d='M0 0H100V66L50 100 0 66Z'/%3E%3C/svg%3E");
+  --cf-zero-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath d='M10 0H90L100 50 90 100H10L0 50Z'/%3E%3C/svg%3E");
+  --cf-def-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath d='M0 8 14 0H86L100 8V58C100 78 76 92 50 100 24 92 0 78 0 58Z'/%3E%3C/svg%3E");
+}
+
+/* ---------- the card and its black border ---------- */
+.mtg-card {
+  --frame: var(--cf-c-frame); --frame2: var(--frame);
+  --plate: var(--cf-c-plate); --plate2: var(--plate);
+  --box: var(--cf-c-box); --box2: var(--box);
+  --pin: var(--cf-c-pin); --pin2: var(--pin);
+  --split: 47%, 53%;
+  width: var(--w, 180px);
+  aspect-ratio: 63 / 88;
+  container-type: inline-size;
+  position: relative;
+  flex: none;
+  /* the card's own box can't use cqw (that would measure its parent): scale from --w instead */
+  border-radius: calc(var(--w, 180px) * .047);
+  background: radial-gradient(120% 70% at 30% 0%, #23211e, #0b0a09 60%), #0b0a09;
+  box-shadow: inset 0 0 0 calc(var(--w, 180px) * .004) rgba(255, 255, 255, .07), 0 1px 2px rgba(0, 0, 0, .5), 0 3px 8px rgba(0, 0, 0, .35);
+  user-select: none;
+  color: #141210;
+  box-sizing: border-box;
+  overflow: hidden;
+  contain: layout style paint;
+}
+.mtg-card > * { position: absolute; box-sizing: border-box; }
+
+/* the coloured frame: base colour (split for hybrid/dual), sheen, mottle and grain */
+.cf-frame {
+  inset: 3.5cqw 3.5cqw 7.3cqw;
+  border-radius: 1.7cqw 1.7cqw 1cqw 1cqw;
+  background:
+    var(--cf-grain) 0 0 / 34cqw,
+    linear-gradient(160deg, rgba(255, 255, 255, .26), rgba(255, 255, 255, 0) 32%, rgba(0, 0, 0, 0) 62%, rgba(0, 0, 0, .22)),
+    var(--cf-mottle) 0 0 / 90cqw,
+    linear-gradient(90deg, var(--frame) 0 var(--split), var(--frame2) 0);
+  /* hard-edged bevel rings (no blur: blurred inset shadows are costly to paint on 60+ cards) */
+  box-shadow: inset 0 0 0 .3cqw rgba(0, 0, 0, .55), inset .45cqw .45cqw 0 rgba(255, 255, 255, .13), inset -.45cqw -.45cqw 0 rgba(0, 0, 0, .2);
+}
+.fc-split .cf-frame, .fc-split .cf-title, .fc-split .cf-type, .fc-split .cf-text { --split: 40%, 60%; }
+.fc-split .cf-frame { background:
+    var(--cf-grain) 0 0 / 34cqw,
+    linear-gradient(160deg, rgba(255, 255, 255, .26), rgba(255, 255, 255, 0) 32%, rgba(0, 0, 0, 0) 62%, rgba(0, 0, 0, .22)),
+    var(--cf-mottle) 0 0 / 90cqw,
+    linear-gradient(90deg, var(--frame) 40%, var(--frame2) 60%); }
+/* artifact frames: brushed metal */
+.fc-artifact .cf-frame { background:
+    var(--cf-grain) 0 0 / 34cqw,
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, .07) 0 .35cqw, rgba(0, 0, 0, .05) .35cqw .7cqw, rgba(255, 255, 255, 0) .7cqw 1.3cqw),
+    linear-gradient(160deg, rgba(255, 255, 255, .45), rgba(255, 255, 255, 0) 30%, rgba(0, 0, 0, .05) 55%, rgba(255, 255, 255, .18) 70%, rgba(0, 0, 0, .25)),
+    var(--frame); }
+/* colourless (Eldrazi-style): a pale, translucent frame with the art showing through */
+.fc-colorless .cf-frame { background:
+    linear-gradient(160deg, rgba(255, 255, 255, .42), rgba(240, 237, 232, .4) 40%, rgba(196, 191, 184, .5)),
+    var(--art, none) center / cover,
+    var(--frame); }
+/* lands: earthier, with a stronger mottle */
+.fc-land .cf-frame { background:
+    var(--cf-grain) 0 0 / 30cqw,
+    linear-gradient(160deg, rgba(255, 255, 255, .22), rgba(255, 255, 255, 0) 35%, rgba(0, 0, 0, .25)),
+    var(--cf-mottle) 20cqw 10cqw / 60cqw,
+    var(--cf-mottle) 0 0 / 90cqw,
+    linear-gradient(90deg, var(--frame) 40%, var(--frame2) 60%); }
+/* enchantment creatures: a faint starfield over the frame */
+.nyx .cf-frame { background:
+    var(--cf-stars) 0 0 / 30cqw,
+    var(--cf-stars) 13cqw 17cqw / 47cqw,
+    var(--cf-grain) 0 0 / 34cqw,
+    linear-gradient(160deg, rgba(255, 255, 255, .3), rgba(255, 255, 255, 0) 30%, rgba(0, 0, 0, .3)),
+    linear-gradient(90deg, var(--frame) 40%, var(--frame2) 60%); }
+
+/* ---------- title bar and type line: raised plates with pinlines ---------- */
+.cf-title, .cf-type {
+  left: 5.1cqw; right: 5.1cqw; height: 8.5cqw;
+  display: flex; align-items: center; gap: 1.2cqw;
+  padding: 0 1.9cqw 0 2.4cqw;
+  border: .55cqw solid transparent;
+  border-radius: 1.6cqw / 2.4cqw;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, .55), rgba(255, 255, 255, .08) 38%, rgba(0, 0, 0, 0) 60%, rgba(0, 0, 0, .14)) padding-box,
+    var(--cf-grain) 0 0 / 30cqw padding-box,
+    linear-gradient(90deg, var(--plate) 0 var(--split), var(--plate2) 0) padding-box,
+    linear-gradient(180deg, rgba(255, 255, 255, .45), rgba(0, 0, 0, .35)) border-box,
+    linear-gradient(90deg, var(--pin) 0 var(--split), var(--pin2) 0) border-box;
+  background-blend-mode: normal, normal, normal, soft-light, normal;
+  box-shadow: 0 0 0 .22cqw rgba(0, 0, 0, .75), 0 .7cqw .9cqw rgba(0, 0, 0, .45), inset 0 0 0 .2cqw rgba(0, 0, 0, .38), inset 0 -.4cqw .4cqw rgba(0, 0, 0, .1);
+  z-index: 3;
+  min-width: 0;
+}
+.fc-split :is(.cf-title, .cf-type) { background:
+    linear-gradient(180deg, rgba(255, 255, 255, .55), rgba(255, 255, 255, .08) 38%, rgba(0, 0, 0, 0) 60%, rgba(0, 0, 0, .14)) padding-box,
+    var(--cf-grain) 0 0 / 30cqw padding-box,
+    linear-gradient(90deg, var(--plate) 38%, var(--plate2) 62%) padding-box,
+    linear-gradient(180deg, rgba(255, 255, 255, .45), rgba(0, 0, 0, .35)) border-box,
+    linear-gradient(90deg, var(--pin) 38%, var(--pin2) 62%) border-box; }
+.cf-title { top: 5.3cqw; }
+.cf-type { top: 76.4cqw; height: 8.1cqw; }
+.cf-name, .cf-typeline {
+  font-family: var(--card-font); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1;
+  color: #121010; text-shadow: 0 .12cqw 0 rgba(255, 255, 255, .45);
+}
+.cf-name { font-size: 5cqw; font-weight: 700; letter-spacing: .015em; line-height: 1.2; }
+.cf-typeline { font-size: 4.45cqw; font-weight: 700; letter-spacing: .01em; line-height: 1.2; }
+.cf-cost { display: flex; gap: .45cqw; flex: none; align-items: center; margin-right: -.4cqw; margin-left: .5cqw; }
+
+/* double-faced indicator (sun / moon), drawn by us */
+.cf-dfc {
+  flex: none; width: 5.6cqw; height: 5.6cqw; margin-left: -1.2cqw; border-radius: 50%;
+  display: grid; place-items: center; color: #f3efe6;
+  background: radial-gradient(circle at 35% 30%, #5d5853, #1d1b19 70%);
+  box-shadow: 0 0 0 .3cqw rgba(255, 255, 255, .55), 0 .3cqw .4cqw rgba(0, 0, 0, .5);
+}
+.cf-dfc svg { width: 72%; height: 72%; fill: currentColor; }
+.cf-dfc.dfc-back { color: #e7ecf4; background: radial-gradient(circle at 35% 30%, #4b5468, #141821 70%); }
+
+/* legendary crown: an ornamental band over the title, in the frame's colours with a metallic sheen */
+.cf-crown {
+  left: 0; right: 0; top: 0; height: 16cqw; z-index: 2;
+  -webkit-mask: var(--cf-crown-mask) 0 0 / 100% 100% no-repeat; mask: var(--cf-crown-mask) 0 0 / 100% 100% no-repeat;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, .6), rgba(255, 255, 255, .05) 30%, rgba(0, 0, 0, .05) 55%, rgba(0, 0, 0, .45)),
+    var(--cf-grain) 0 0 / 30cqw,
+    linear-gradient(90deg, var(--pin) 0 var(--split), var(--pin2) 0);
+}
+.cf-crown::after {
+  content: ''; position: absolute; inset: 0;
+  -webkit-mask: var(--cf-crown-mask) 0 0 / 100% 100% no-repeat; mask: var(--cf-crown-mask) 0 0 / 100% 100% no-repeat;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .35) 50%, transparent);
+  transform: scale(.985, .8); transform-origin: 50% 40%; opacity: .7;
+}
+.legendary .cf-frame { border-top-left-radius: 3cqw; border-top-right-radius: 3cqw; }
+
+/* ---------- art box ---------- */
+.cf-art {
+  left: 6.9cqw; right: 6.9cqw; top: 13.6cqw; height: 63.1cqw;
+  overflow: hidden; z-index: 1;
+  background: #1a1714;
+  box-shadow: 0 0 0 .3cqw rgba(0, 0, 0, .75), 0 0 0 .6cqw color-mix(in srgb, var(--pin) 60%, transparent);
+}
+.cf-art img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.cf-art::after { content: ''; position: absolute; inset: 0; box-shadow: inset 0 0 1.4cqw rgba(0, 0, 0, .55), inset 0 0 .25cqw rgba(0, 0, 0, .8); pointer-events: none; }
+/* no art (custom cards without an upload): an elegant engraved plate in the frame's colour */
+.cf-noart {
+  background:
+    radial-gradient(60% 55% at 50% 48%, rgba(255, 240, 210, .2), rgba(0, 0, 0, 0) 72%),
+    repeating-linear-gradient(135deg, rgba(255, 255, 255, .035) 0 .3cqw, rgba(0, 0, 0, 0) .3cqw 1.6cqw),
+    var(--cf-grain) 0 0 / 30cqw,
+    radial-gradient(120% 100% at 50% 40%, color-mix(in srgb, var(--frame) 62%, #3a3028), color-mix(in srgb, var(--frame2) 35%, #0c0a08));
+}
+.cf-noart::before {
+  content: ''; position: absolute; inset: 14% 30%;
+  background: center / contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cg fill='none' stroke='%23fff' stroke-opacity='.5'%3E%3Ccircle cx='50' cy='50' r='46' stroke-width='.8'/%3E%3Ccircle cx='50' cy='50' r='40' stroke-width='.5'/%3E%3Ccircle cx='50' cy='50' r='12' stroke-width='.7'/%3E%3Cpath d='M50 6 57 43 94 50 57 57 50 94 43 57 6 50 43 43Z' stroke-width='.8' fill='%23fff' fill-opacity='.12'/%3E%3Cpath d='M50 22 54 46 78 50 54 54 50 78 46 54 22 50 46 46Z' transform='rotate(45 50 50)' stroke-width='.6' fill='%23fff' fill-opacity='.1'/%3E%3C/g%3E%3Ccircle cx='50' cy='50' r='3.5' fill='%23fff' fill-opacity='.55'/%3E%3C/svg%3E");
+  opacity: .75;
+}
+
+/* ---------- text box ---------- */
+.cf-text {
+  left: 6.9cqw; right: 6.9cqw; top: 84.5cqw; bottom: 9.2cqw;
+  padding: 2cqw 3.2cqw 2.2cqw;
+  overflow: hidden;
+  display: flex; flex-direction: column; justify-content: center;
+  border: .4cqw solid transparent;
+  background:
+    radial-gradient(90% 80% at 50% 45%, rgba(255, 255, 255, .32), rgba(255, 255, 255, 0) 75%) padding-box,
+    var(--cf-mottle) 0 0 / 70cqw padding-box,
+    var(--cf-grain) 0 0 / 26cqw padding-box,
+    linear-gradient(90deg, var(--box) 0 var(--split), var(--box2) 0) padding-box,
+    linear-gradient(90deg, var(--pin) 0 var(--split), var(--pin2) 0) border-box;
+  box-shadow: 0 0 0 .22cqw rgba(0, 0, 0, .7), inset 0 0 1.2cqw rgba(0, 0, 0, .12);
+  z-index: 1;
+}
+.fc-split .cf-text { background:
+    radial-gradient(90% 80% at 50% 45%, rgba(255, 255, 255, .32), rgba(255, 255, 255, 0) 75%) padding-box,
+    var(--cf-mottle) 0 0 / 70cqw padding-box,
+    var(--cf-grain) 0 0 / 26cqw padding-box,
+    linear-gradient(90deg, var(--box) 35%, var(--box2) 65%) padding-box,
+    linear-gradient(90deg, var(--pin) 35%, var(--pin2) 65%) border-box; }
+.has-stats:not(.k-planeswalker) > .cf-text:not(.cf-adv) { padding-bottom: 5.4cqw; }
+.cf-text.overflow { justify-content: flex-start; overflow-y: auto; scrollbar-width: none; }
+.cf-rules { font-family: var(--rules-font); font-size: 4.4cqw; line-height: 1.17; color: #15120f; font-kerning: normal; font-variant-numeric: lining-nums; }
+.cf-rules p { margin: 0 0 .4em; }
+.cf-rules.tight { line-height: 1.11; }
+.cf-rules.tight p { margin-bottom: .26em; }
+.cf-rules.tight .flavor { margin-top: .3em; padding-top: .3em; }
+.cf-rules p:last-child { margin-bottom: 0; }
+.cf-rules .reminder { font-style: italic; }
+.cf-rules .flavor .fl-up { font-style: normal; }
+.cf-rules.no-flavor .flavor { display: none; }
+.cf-rules .flavor { font-style: italic; position: relative; padding-top: .5em; margin-top: .55em; }
+.cf-rules .flavor::before {
+  content: ''; position: absolute; left: 4%; right: 4%; top: 0; height: .09em; min-height: 1px;
+  background: linear-gradient(90deg, rgba(0, 0, 0, 0), rgba(0, 0, 0, .5) 20%, rgba(0, 0, 0, .5) 80%, rgba(0, 0, 0, 0));
+}
+.cf-rules p:first-child.flavor { margin-top: 0; padding-top: 0; }
+.cf-rules p:first-child.flavor::before { display: none; }
+.cf-rules .kw { text-decoration: underline; text-decoration-color: rgba(0, 0, 0, .25); text-decoration-thickness: .06em; text-underline-offset: .14em; cursor: help; }
+.no-text .cf-art { height: 70cqw; }
+.no-text .cf-type { top: 83.4cqw; }
+
+/* mana symbols: inline in text; in the cost with the printed drop shadow */
+.mtg-card .ms { width: .92em; height: .92em; vertical-align: -0.1em; display: inline-block; margin: 0 .02em; border-radius: 50%; box-shadow: none; }
+.mtg-card .cf-cost .ms { width: 5.1cqw; height: 5.1cqw; margin: 0; border-radius: 50%; box-shadow: -.28cqw .38cqw 0 rgba(0, 0, 0, .88); }
+.mtg-card .ms-fallback { border-radius: 50%; background: #cbc2b0; color: #222; font: 700 .7em/1.4 sans-serif; text-align: center; min-width: 1.4em; }
+
+/* set symbol in the rarity's colour, with a thin dark outline */
+.set-icon { position: relative; width: 5.6cqw; height: 5.2cqw; flex: none; }
+.set-icon::before, .set-icon::after {
+  content: ''; position: absolute; inset: 0;
+  -webkit-mask: var(--icon) center / contain no-repeat; mask: var(--icon) center / contain no-repeat;
+}
+.set-icon::before { background: #0c0a09; transform: scale(1.16); }
+.set-icon::after { background: #121010; }
+.rarity-common::before { background: rgba(255, 255, 255, .8); transform: scale(1.12); }
+.rarity-uncommon::after { background: linear-gradient(135deg, #4c5c64, #dce8ee 45%, #95a8b1 62%, #4e5f67); }
+.rarity-rare::after { background: linear-gradient(135deg, #7c5d16, #f6dc8e 45%, #c09833 62%, #7a5a14); }
+.rarity-mythic::after { background: linear-gradient(135deg, #9c2c0c, #fbb146 45%, #e0601a 62%, #a1300e); }
+
+/* ---------- P/T, loyalty, defense ---------- */
+.cf-pt {
+  right: 4.4cqw; top: 125.2cqw; height: 9.4cqw; min-width: 19.5cqw;
+  display: grid; place-items: center; padding: 0 2.6cqw;
+  border: .9cqw solid transparent; border-radius: 1.8cqw / 2.8cqw;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, .55), rgba(255, 255, 255, .05) 40%, rgba(0, 0, 0, .15)) padding-box,
+    var(--cf-grain) 0 0 / 30cqw padding-box,
+    linear-gradient(var(--plate2), var(--plate2)) padding-box,
+    linear-gradient(180deg, rgba(255, 255, 255, .5), rgba(255, 255, 255, 0) 45%, rgba(0, 0, 0, .35)) border-box,
+    var(--cf-grain) 0 0 / 30cqw border-box,
+    var(--frame2) border-box;
+  box-shadow: 0 0 0 .22cqw rgba(0, 0, 0, .75), 0 .6cqw .9cqw rgba(0, 0, 0, .45), inset 0 0 0 .2cqw rgba(0, 0, 0, .4);
+  font: 700 6.3cqw/1 var(--card-font); color: #121010; letter-spacing: .02em;
+  z-index: 4;
+}
+.cf-pt span { transform: translateY(.2cqw); white-space: nowrap; }
+/* vehicles: the printed brown box with light numerals */
+.cf-pt.cf-vehicle {
+  color: #f5efe4; text-shadow: 0 .3cqw .2cqw rgba(0, 0, 0, .6);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, .28), rgba(255, 255, 255, 0) 45%, rgba(0, 0, 0, .25)) padding-box,
+    var(--cf-grain) 0 0 / 30cqw padding-box,
+    linear-gradient(#6d4628, #5a3920) padding-box,
+    linear-gradient(180deg, #d2b48a, #5a3a20) border-box;
+}
+/* transform fronts: the back face's P/T in grey, in the reserved strip at the foot of the text box,
+   left of the front's own stat box (or in the corner when the front has none) */
+.has-backpt > .cf-text { padding-bottom: 5.4cqw; }
+.cf-backpt {
+  right: 10.4cqw; bottom: 10.6cqw; z-index: 2;
+  font: 700 3.5cqw/1 var(--card-font); letter-spacing: .03em; color: rgba(28, 24, 20, .5);
+  text-shadow: 0 .1cqw 0 rgba(255, 255, 255, .35);
+}
+.has-stats .cf-backpt { right: 25.6cqw; bottom: 10.9cqw; }
+.has-stats:has(.cf-loyalty, .cf-defense) .cf-backpt { right: 21.6cqw; }
+
+.cf-loyalty, .cf-defense {
+  right: 3.4cqw; top: 122.4cqw; width: 16cqw; height: 14.2cqw;
+  display: grid; place-items: center; z-index: 4;
+  -webkit-mask: var(--cf-shield-mask) 0 0 / 100% 100%; mask: var(--cf-shield-mask) 0 0 / 100% 100%;
+  background: linear-gradient(180deg, #f2f2ef, #8c8a86 55%, #3b3936);
+  font: 700 7cqw/1 var(--card-font); color: #fff;
+}
+.cf-loyalty::before, .cf-defense::before {
+  content: ''; position: absolute; inset: .9cqw;
+  -webkit-mask: var(--cf-shield-mask) 0 0 / 100% 100%; mask: var(--cf-shield-mask) 0 0 / 100% 100%;
+  background: radial-gradient(80% 70% at 40% 25%, #4a4643, #151312 75%);
+}
+.cf-loyalty span, .cf-defense span { position: relative; transform: translateY(-.3cqw); text-shadow: 0 .3cqw .3cqw #000; }
+.cf-defense { -webkit-mask-image: var(--cf-def-mask); mask-image: var(--cf-def-mask); background: linear-gradient(180deg, #f2dcc0, #a06a3e 55%, #4a2a16); }
+.cf-defense::before { -webkit-mask-image: var(--cf-def-mask); mask-image: var(--cf-def-mask); background: radial-gradient(80% 70% at 40% 25%, #8a3b25, #3a120b 75%); }
+
+/* ---------- footer, in the black border ---------- */
+.cf-foot {
+  left: 5.2cqw; right: 5.2cqw; bottom: 1.2cqw; height: 5.6cqw;
+  display: flex; align-items: flex-end; justify-content: space-between; gap: 2cqw;
+  color: #ece6da; z-index: 2;
+}
+.cf-info { display: flex; flex-direction: column; font: 600 2.15cqw/1.22 system-ui, sans-serif; letter-spacing: .06em; min-width: 0; opacity: .88; }
+.cf-info span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cf-artist { font-style: italic; letter-spacing: .03em; }
+.cf-foot .status {
+  font: 700 2.2cqw/1 system-ui, sans-serif; padding: .5cqw 1cqw; border-radius: 1cqw; color: #fff; background: #5e5a55;
+  box-shadow: inset 0 0 0 .15cqw rgba(255, 255, 255, .25); margin-bottom: .1cqw;
+}
+.status-full { background: #2e8b57 !important; }
+.status-partial { background: #c28a12 !important; }
+
+/* ---------- tokens: name centred, taller art, slim text ---------- */
+.token .cf-title { justify-content: center; padding: 0 4cqw; }
+.token .cf-name { flex: none; max-width: 100%; text-align: center; }
+.token:not(.compact) .cf-art { height: 76cqw; }
+.token:not(.compact) .cf-type { top: 89.4cqw; }
+.token:not(.compact) .cf-text { top: 97.5cqw; }
+.token.no-text:not(.compact) .cf-art { height: 102cqw; }
+.token.no-text:not(.compact) .cf-type { top: 115.4cqw; }
+
+/* ---------- planeswalkers: tall art behind a translucent ability box ---------- */
+.k-planeswalker .cf-art { left: 5.1cqw; right: 5.1cqw; height: 117cqw; }
+.k-planeswalker .cf-type { top: 70.4cqw; }
+.k-planeswalker .cf-text {
+  top: 78.4cqw; bottom: 9.6cqw; left: 6.4cqw; right: 6.4cqw; padding: 1.2cqw 2.4cqw 1.2cqw 10cqw;
+  justify-content: space-evenly;
+  border: none;
+  background: var(--cf-grain) 0 0 / 26cqw, linear-gradient(90deg, color-mix(in srgb, var(--box) 88%, transparent), color-mix(in srgb, var(--box2) 88%, transparent));
+  box-shadow: 0 0 0 .3cqw rgba(0, 0, 0, .35);
+}
+.cf-pwtext .cf-rules { display: flex; flex-direction: column; gap: .35em; }
+.pw-row { position: relative; display: flex; align-items: center; min-height: 8.6cqw; padding: .3em 0; }
+.pw-row:nth-child(even)::before { content: ''; position: absolute; inset: 0 -2.4cqw 0 -10cqw; background: rgba(255, 255, 255, .28); z-index: -1; }
+.cf-pwtext .cf-rules { position: relative; z-index: 0; }
+.pw-row p { margin: 0 !important; }
+.pw-static p { padding-right: 9cqw; }
+.pw-row:last-child p { padding-right: 12cqw; }
+.pw-cost {
+  position: absolute; left: -12.4cqw; top: 50%; width: 11cqw; height: 8cqw; margin-top: -4cqw;
+  display: grid; place-items: center;
+  -webkit-mask: var(--m) 0 0 / 100% 100%; mask: var(--m) 0 0 / 100% 100%;
+  background: linear-gradient(180deg, #e9e7e2, #7b7873 60%, #33312e);
+  font: 700 4.6cqw/1 var(--card-font); color: #fff; font-size: 4.6cqw;
+}
+.pw-cost::before { content: ''; position: absolute; inset: .55cqw; -webkit-mask: var(--m) 0 0 / 100% 100%; mask: var(--m) 0 0 / 100% 100%; background: radial-gradient(90% 80% at 40% 25%, #4d4946, #121110 80%); }
+.pw-cost b { position: relative; font-weight: 700; text-shadow: 0 .25cqw .25cqw #000; }
+.pw-up { --m: var(--cf-up-mask); }
+.pw-up b { transform: translateY(.5cqw); }
+.pw-down { --m: var(--cf-down-mask); }
+.pw-down b { transform: translateY(-.6cqw); }
+.pw-zero { --m: var(--cf-zero-mask); }
+.k-planeswalker .cf-loyalty { top: 123.2cqw; }
+
+/* ---------- sagas: chapters on the left, art on the right ---------- */
+.k-saga .cf-art { left: 50.6cqw; top: 14cqw; height: auto; bottom: 18.6cqw; }
+.k-saga .cf-type { top: 121.2cqw; }
+.k-saga .cf-text { top: 14cqw; right: 50.6cqw; bottom: 18.6cqw; left: 6.9cqw; padding: 1.6cqw 1.8cqw 1.6cqw 7.6cqw; justify-content: flex-start; }
+.cf-sagatext .cf-rules { font-size: 4.2cqw; }
+.saga-row { position: relative; padding: .5em 0; }
+/* chapters share the box's height, as printed, rather than bunching at the top */
+.cf-sagatext .cf-rules { flex: 1; display: flex; flex-direction: column; }
+.saga-row:not(.saga-reminder) { flex: 1; display: flex; align-items: center; }
+.saga-row + .saga-row { border-top: .25cqw solid rgba(0, 0, 0, .22); }
+.saga-row p { margin: 0 !important; }
+.saga-reminder { margin-left: -5.8cqw; font-size: .92em; }
+.saga-nums { position: absolute; left: -7.6cqw; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; gap: .5cqw; }
+.saga-num {
+  width: 6.4cqw; height: 6.4cqw; display: grid; place-items: center;
+  clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
+  background: radial-gradient(90% 80% at 40% 25%, #55514d, #141312 80%);
+  font: 700 2.6cqw/1 var(--card-font); color: #f4efe6;
+}
+
+/* ---------- basic lands: one big mana symbol ---------- */
+.cf-basictext { align-items: center; justify-content: center; }
+.mtg-card .cf-basic-sym { width: 20cqw; height: 20cqw; border-radius: 50%; box-shadow: -.4cqw .6cqw 0 rgba(0, 0, 0, .5); }
+
+/* ---------- adventure: the adventure on the left of the text box ---------- */
+.k-adventure .cf-text.cf-advmain { left: 50.6cqw; }
+.cf-adv {
+  right: 50.2cqw; padding: 1.4cqw 1.8cqw 1.6cqw; justify-content: flex-start; gap: .8cqw;
+  background:
+    var(--cf-grain) 0 0 / 26cqw padding-box,
+    linear-gradient(180deg, color-mix(in srgb, var(--box) 82%, #000), color-mix(in srgb, var(--box) 72%, #000)) padding-box,
+    linear-gradient(90deg, var(--pin), var(--pin2)) border-box;
+  z-index: 2;
+}
+.adv-head, .adv-type {
+  display: flex; align-items: center; gap: .8cqw; padding: .5cqw 1.2cqw; border-radius: .8cqw;
+  background: linear-gradient(180deg, #4b4642, #1f1c1a); color: #f2ece2; flex: none;
+  font: 700 3.1cqw/1.15 var(--card-font);
+  box-shadow: inset 0 .2cqw 0 rgba(255, 255, 255, .2);
+}
+.adv-type { font-size: 2.6cqw; font-weight: 600; background: linear-gradient(180deg, #5a5550, #2b2725); }
+.adv-name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.adv-cost { display: flex; gap: .3cqw; flex: none; }
+.mtg-card .adv-cost .ms { width: 3.4cqw; height: 3.4cqw; border-radius: 50%; box-shadow: -.2cqw .25cqw 0 rgba(0, 0, 0, .85); }
+/* both pages of an adventure card share one text size, as printed */
+.cf-adv .cf-rules, .cf-advmain .cf-rules { font-size: 4.1cqw; }
+
+/* ---------- split cards: two complete half-frames stacked ---------- */
+.k-split > .cf-frame { background: #0b0a09; box-shadow: none; }
+.cf-half { left: 3.5cqw; right: 3.5cqw; height: 63.9cqw; }
+.cf-half-0 { top: 3.5cqw; }
+.cf-half-1 { top: 68.4cqw; }
+.cf-half > * { position: absolute; box-sizing: border-box; }
+.cf-half > .cf-frame { inset: 0; border-radius: 1.6cqw; }
+.cf-half .cf-title { top: 1.6cqw; left: 1.6cqw; right: 1.6cqw; height: 7.6cqw; }
+.cf-half .cf-name { font-size: 4.8cqw; }
+.mtg-card .cf-half .cf-cost .ms { width: 4.5cqw; height: 4.5cqw; }
+.cf-half .cf-art { top: 9.4cqw; left: 3.4cqw; right: 3.4cqw; height: 22cqw; }
+.cf-half .cf-art img { width: 200%; max-width: none; }
+.cf-half-1 .cf-art img { margin-left: -100%; }
+.cf-half .cf-type { top: 31.6cqw; left: 1.6cqw; right: 1.6cqw; height: 7cqw; }
+.cf-half .cf-typeline { font-size: 3.9cqw; }
+.cf-half .set-icon { width: 4.6cqw; height: 4.2cqw; }
+.cf-half .cf-text { top: 38.8cqw; left: 3.4cqw; right: 3.4cqw; bottom: 1.8cqw; padding: 1.4cqw 2.6cqw; }
+.cf-half .cf-rules { font-size: 4.4cqw; }
+
+/* ---------- transform back faces: a darker, cooler frame ---------- */
+.dfc-back .cf-frame::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: radial-gradient(130% 90% at 50% 45%, rgba(10, 14, 30, 0) 55%, rgba(10, 14, 30, .4)); pointer-events: none; }
+
+/* ---------- compact sizes (battlefield, stack): name, art, stats and keyword glyphs ---------- */
+/* At 100–120 px the grain and mottle tiles are too fine to see, and dozens of these cards share the
+   screen: drop them and the blurred shadows so a full battlefield stays cheap to paint. */
+.compact { box-shadow: inset 0 0 0 calc(var(--w, 120px) * .004) rgba(255, 255, 255, .07), 0 1px 3px rgba(0, 0, 0, .55); --cf-grain: linear-gradient(transparent, transparent); --cf-mottle: linear-gradient(transparent, transparent); }
+.compact .cf-title { box-shadow: 0 0 0 .3cqw rgba(0, 0, 0, .75), inset 0 0 0 .3cqw rgba(0, 0, 0, .35); }
+.compact .cf-art::after { box-shadow: inset 0 0 0 .4cqw rgba(0, 0, 0, .6); }
+.compact .cf-pt { box-shadow: 0 0 0 .3cqw rgba(0, 0, 0, .75), inset 0 0 0 .3cqw rgba(0, 0, 0, .4); }
+.compact .cf-frame { inset: 3.5cqw; border-radius: 2cqw; }
+.mtg-card.compact > .cf-title { background:
+    linear-gradient(180deg, rgba(255, 255, 255, .45), rgba(255, 255, 255, 0) 45%, rgba(0, 0, 0, .12)) padding-box,
+    linear-gradient(90deg, var(--plate) 38%, var(--plate2) 62%) padding-box,
+    linear-gradient(90deg, var(--pin) 38%, var(--pin2) 62%) border-box; }
+.mtg-card.compact > .cf-pt:not(.cf-vehicle) { background:
+    linear-gradient(180deg, rgba(255, 255, 255, .5), rgba(255, 255, 255, 0) 45%, rgba(0, 0, 0, .14)) padding-box,
+    linear-gradient(var(--plate2), var(--plate2)) padding-box,
+    var(--frame2) border-box; }
+/* one sheen over the base colour: the grain/mottle/brushed layers are invisible at this size but cost paint time */
+.mtg-card.compact:not(.fc-colorless) > .cf-frame { background:
+    linear-gradient(160deg, rgba(255, 255, 255, .24), rgba(255, 255, 255, 0) 35%, rgba(0, 0, 0, .22)),
+    linear-gradient(90deg, var(--frame) 40%, var(--frame2) 60%); }
+.mtg-card.compact.fc-artifact > .cf-frame { background:
+    linear-gradient(160deg, rgba(255, 255, 255, .42), rgba(255, 255, 255, 0) 32%, rgba(255, 255, 255, .14) 70%, rgba(0, 0, 0, .25)),
+    var(--frame); }
+.mtg-card.compact.fc-colorless > .cf-frame { background: linear-gradient(160deg, rgba(255, 255, 255, .5), rgba(196, 191, 184, .6)), var(--art, none) center / cover, var(--frame); }
+.compact .cf-title { top: 5.4cqw; height: 14cqw; padding: 0 2.6cqw; border-width: .8cqw; border-radius: 2.4cqw / 3.6cqw; }
+.compact .cf-name { font-size: 9.2cqw; letter-spacing: 0; }
+.compact .cf-dfc { width: 8cqw; height: 8cqw; margin-left: -1.4cqw; }
+.compact .cf-art { top: 19.2cqw; bottom: 6.4cqw; height: auto; left: 6.4cqw; right: 6.4cqw; }
+.compact .cf-crown { display: none; }
+.compact .cf-pt, .compact .cf-loyalty, .compact .cf-defense { top: auto; bottom: 3.2cqw; right: 3.4cqw; }
+.compact .cf-pt { height: 17cqw; min-width: 34cqw; font-size: 11.5cqw; border-width: .9cqw; border-radius: 2.6cqw / 4cqw; padding: 0 3cqw; }
+.compact .cf-loyalty, .compact .cf-defense { width: 26cqw; height: 23cqw; font-size: 12cqw; }
+.compact .cf-loyalty::before, .compact .cf-defense::before { inset: 1.4cqw; }
+.cf-kwrow { left: 7.8cqw; bottom: 8cqw; display: flex; gap: 1.4cqw; z-index: 3; }
+.kwi {
+  width: 13.5cqw; height: 13.5cqw; border-radius: 50%; display: grid; place-items: center;
+  background: radial-gradient(circle at 35% 30%, rgba(70, 64, 58, .95), rgba(16, 14, 12, .95) 70%);
+  box-shadow: 0 0 0 .5cqw rgba(255, 255, 255, .55), 0 .5cqw .8cqw rgba(0, 0, 0, .6);
+}
+.kwi svg { width: 68%; height: 68%; fill: #f4efe6; }
+.cf-dot {
+  right: 7.4cqw; top: 10.1cqw; width: 4.6cqw; height: 4.6cqw; border-radius: 50%; z-index: 4;
+  background: #6b6b6b; box-shadow: 0 0 0 .5cqw rgba(0, 0, 0, .6), inset 0 .5cqw .4cqw rgba(255, 255, 255, .35);
+}
+.compact .cf-title { padding-right: 7.6cqw; }
+.size-stack .cf-kwrow { display: none; }
+
+/* ---------- card back: our own oxblood-and-brass design ---------- */
+.card-back { background: radial-gradient(120% 70% at 30% 0%, #2a1a14, #0b0807 60%); }
+.cb-field {
+  inset: 3.5cqw; border-radius: 2.4cqw; overflow: hidden;
+  background:
+    var(--cf-grain) 0 0 / 30cqw,
+    repeating-linear-gradient(45deg, rgba(255, 220, 160, .035) 0 .4cqw, rgba(0, 0, 0, 0) .4cqw 2.4cqw),
+    repeating-linear-gradient(-45deg, rgba(255, 220, 160, .035) 0 .4cqw, rgba(0, 0, 0, 0) .4cqw 2.4cqw),
+    radial-gradient(75% 55% at 50% 50%, #7b2a26, #4a1414 55%, #250909);
+  box-shadow: inset 0 0 0 .6cqw #b8924c, inset 0 0 0 1.1cqw #2a0c0b, inset 0 0 0 1.4cqw rgba(217, 181, 106, .7), inset 0 0 9cqw rgba(0, 0, 0, .6);
+}
+.cb-field > * { position: absolute; }
+.cb-sigil { left: 12%; right: 12%; top: 50%; aspect-ratio: 1; transform: translateY(-50%); background: center / contain no-repeat; opacity: .95; }
+.cb-sigil::after { content: ''; position: absolute; inset: -18%; border-radius: 50%; background: radial-gradient(closest-side, rgba(230, 180, 100, .16), rgba(0, 0, 0, 0)); }
+.cb-corner { width: 18cqw; height: 18cqw; background: 0 0 / contain no-repeat; opacity: .85; }
+.cb-c0 { left: 3cqw; top: 3cqw; }
+.cb-c1 { right: 3cqw; top: 3cqw; transform: scaleX(-1); }
+.cb-c2 { left: 3cqw; bottom: 3cqw; transform: scaleY(-1); }
+.cb-c3 { right: 3cqw; bottom: 3cqw; transform: scale(-1, -1); }
+
+/* tokens without art: an engraved medallion and the token's subtype, on a fine guilloché ground */
+.cf-art:not(.cf-emblem) > :is(.cf-emblem-mark, .cf-emblem-label) { display: none; }
+.cf-noart.cf-emblem::before { display: none; }
+.cf-noart.cf-emblem {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2.4cqw;
+  background:
+    radial-gradient(closest-side, rgba(255, 236, 196, .2), rgba(255, 236, 196, 0)) center / 78cqw 78cqw no-repeat,
+    repeating-radial-gradient(circle at 50% 46%, rgba(255, 240, 210, .05) 0 .25cqw, rgba(0, 0, 0, 0) .25cqw 1.5cqw),
+    var(--cf-grain) 0 0 / 30cqw,
+    radial-gradient(120% 100% at 50% 38%, color-mix(in srgb, var(--frame) 58%, #3a3028), color-mix(in srgb, var(--frame2) 30%, #0c0a08));
+}
+.cf-emblem-mark { position: relative; width: min(46cqw, 72%); aspect-ratio: 1; background: center / contain no-repeat; opacity: .9; }
+.cf-emblem-label {
+  position: relative; max-width: 88%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font: 600 3.6cqw/1 var(--card-font); letter-spacing: .32em; text-transform: uppercase; padding-left: .32em;
+  color: rgba(243, 230, 200, .82); text-shadow: 0 .2cqw .3cqw rgba(0, 0, 0, .6);
+}
+.cf-emblem-label::before, .cf-emblem-label::after {
+  content: ''; display: inline-block; vertical-align: middle; width: 2.2em; height: 1px; margin: 0 .9em 0 .6em;
+  background: linear-gradient(90deg, rgba(243, 230, 200, 0), rgba(243, 230, 200, .6));
+}
+.cf-emblem-label::after { margin: 0 .3em 0 .6em; transform: scaleX(-1); }
+.compact .cf-emblem-label { display: none; }
+.compact .cf-emblem-mark { width: 62%; }
+
+/* colour-blind mode: the frame's colours as letters, in the black border under the art (readable sizes only;
+   the table badges battlefield cards itself) */
+:root.colour-blind .mtg-card:not(.compact):not(.card-back)::after {
+  content: attr(data-cb); position: absolute; left: 50%; bottom: 1.2cqw; transform: translateX(-50%); z-index: 5;
+  font: 800 max(2.6cqw, 8.5px)/1 system-ui, sans-serif; letter-spacing: .18em; padding: .2em .25em .2em .4em; border-radius: .3em;
+  color: #fff; background: #111; box-shadow: inset 0 0 0 .2cqw rgba(255, 255, 255, .85);
+}

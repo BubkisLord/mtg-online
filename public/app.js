@@ -1,0 +1,647 @@
+// The app shell: login state, the socket, screen switching, the tavern, the waiting room, and
+// mounting the game table (table/table.js) when a game starts. Decks live in decks.js, player
+// settings and the small shared UI helpers in settings.js.
+import { esc, icon, SIGIL, avatar, pips, dialog, openSettings, getSettings, onSettingsChange } from './settings.js';
+import { initDecks, openLibrary, openBuilder, refreshDecks, getDecks, cardData, deckThumb, groupOf, GROUP_ORDER } from './decks.js';
+
+const $ = (id) => document.getElementById(id);
+window.$ = $; // gamepad.js (a classic script) uses it
+let STATIC = null, ME = null, ws = null, state = null, me = null, serverBuild = null;
+let screen = null;
+let preview = null; // preview.js, once loaded
+
+// ---------------------------------------------------------------- toasts, confirm, banner
+const TOAST_ICON = { error: 'error', ok: 'ok', '': 'info' };
+function toast(text, kind = '') {
+  const el = document.createElement('div');
+  el.className = `toast ${kind}`;
+  el.setAttribute('role', kind === 'error' ? 'alert' : 'status');
+  el.innerHTML = `${icon(TOAST_ICON[kind] || 'info')}<span>${esc(text)}</span>`;
+  const box = $('toasts');
+  box.append(el);
+  while (box.children.length > 3) box.firstElementChild.remove();
+  setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 260); }, kind === 'error' ? 5200 : 3400);
+}
+window.toast = toast;
+
+async function askConfirm(message, { title = 'Are you sure?', ok = 'OK', danger = false, cancel = 'Cancel' } = {}) {
+  const d = dialog({
+    title, body: `<p>${esc(message)}</p>`,
+    foot: `<button class="btn ghost" data-close>${esc(cancel)}</button><button class="btn ${danger ? 'danger solid' : 'primary'}" data-ok>${esc(ok)}</button>`,
+    onOpen: (el, close) => { el.querySelector('[data-ok]').onclick = () => close(true); el.querySelector('[data-ok]').focus(); },
+  });
+  return !!(await d.done);
+}
+
+function banner(text) {
+  const b = $('banner');
+  if (!text) { b.classList.add('hidden'); return; }
+  b.innerHTML = `<span class="spin"></span>${esc(text)}`;
+  b.classList.remove('hidden');
+}
+
+async function api(path, opts = {}) {
+  const r = await fetch(path, { ...opts, headers: { 'content-type': 'application/json', ...(opts.headers || {}) } });
+  if (r.status === 401) { window.Session?.set(null); location.replace('/login.html'); throw new Error('Logged out'); }
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error(data.error || `Error ${r.status}`), { data, status: r.status });
+  return data;
+}
+
+const TITLES = { lobby: 'The Table', waiting: 'Waiting room', table: 'In game', decks: 'Deck library', builder: 'Deckbuilder' };
+function show(name) {
+  if (screen === name) return;
+  screen = name;
+  for (const s of Object.keys(TITLES)) {
+    const el = $(s);
+    const on = s === name;
+    el.classList.toggle('hidden', !on);
+    if (on) { el.classList.remove('enter'); void el.offsetWidth; el.classList.add('enter'); }
+  }
+  document.title = name === 'waiting' && state ? `Table ${state.code} · The Table` : name === 'lobby' ? 'The Table' : `${TITLES[name]} · The Table`;
+  if (name === 'lobby') { refreshOpenGames(); loadRecord(); }
+}
+
+// ---------------------------------------------------------------- seats remembered per game (reconnects)
+const SEAT_TTL = 24 * 3600 * 1000;
+const seats = () => { try { return JSON.parse(localStorage.getItem('mtg.seats') || '{}'); } catch { return {}; } };
+const saveSeat = (code, token) => { const s = seats(); s[code] = { token, at: Date.now() }; localStorage.setItem('mtg.seats', JSON.stringify(s)); };
+const forgetSeat = (code) => { const s = seats(); delete s[code]; localStorage.setItem('mtg.seats', JSON.stringify(s)); };
+function pruneSeats() { const s = seats(); for (const [c, v] of Object.entries(s)) if (Date.now() - v.at > SEAT_TTL) delete s[c]; localStorage.setItem('mtg.seats', JSON.stringify(s)); }
+
+// ---------------------------------------------------------------- socket
+let retry = 0, everConnected = false, wantRoom = false;
+function connect() {
+  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+  ws = new WebSocket(`${proto}://${location.host}`, window.Session?.protocols());
+  ws.onopen = () => {
+    if (everConnected && retry > 0) toast('Reconnected', 'ok');
+    everConnected = true; retry = 0;
+    banner(null); window.Sound?.setOnline?.(true);
+    const code = new URLSearchParams(location.search).get('game') || sessionStorage.getItem('mtg.game');
+    if (code) { wantRoom = true; send({ type: 'join', code, token: seats()[code]?.token }); }
+  };
+  ws.onclose = () => {
+    window.Sound?.setOnline?.(false);
+    if (everConnected) banner('Connection lost. Reconnecting…');
+    const wait = Math.min(8000, 700 * 2 ** retry++);
+    setTimeout(async () => {
+      // Logged out: api() went to the login page. A network error (the server is restarting) keeps retrying.
+      try { await api('/api/me'); } catch (e) { if (e.message === 'Logged out') return; }
+      connect();
+    }, wait);
+  };
+  ws.onmessage = (ev) => {
+    const msg = JSON.parse(ev.data);
+    if (msg.type === 'build') { if (serverBuild && serverBuild !== msg.id) location.reload(); serverBuild = msg.id; return; }
+    if (msg.type === 'joined') {
+      if (me !== msg.playerId) teardownTable();
+      me = msg.playerId;
+      wantRoom = true;
+      sessionStorage.setItem('mtg.game', msg.code);
+      if (msg.token) saveSeat(msg.code, msg.token);
+      if (msg.notice) toast(msg.notice);
+      history.replaceState(null, '', `/?game=${msg.code}`);
+    } else if (msg.type === 'state') {
+      state = msg.state;
+      render(msg.events || []);
+    } else if (msg.type === 'kicked' || msg.type === 'closed') {
+      forgetSeat(msg.code); leaveLocal();
+      toast(msg.type === 'kicked' ? 'The host removed you from that table' : 'That table has closed');
+    } else if (msg.type === 'error') {
+      if (msg.gone) { forgetSeat(msg.gone); if (state?.code === msg.gone || !state) leaveLocal(); }
+      toast(msg.message, 'error');
+    }
+  };
+}
+function send(m) { if (ws?.readyState === 1) ws.send(JSON.stringify(m)); else toast('Not connected to the server yet', 'error'); }
+const act = (action) => send({ type: 'action', action });
+const join = (code, extra = {}) => send({ type: 'join', code, token: seats()[code]?.token, ...extra });
+
+function leaveLocal() {
+  teardownTable();
+  state = null; me = null; wantRoom = false;
+  sessionStorage.removeItem('mtg.game');
+  history.replaceState(null, '', '/');
+  show('lobby');
+}
+
+function render(events) {
+  if (!state) return;
+  const inRoom = ['lobby', 'waiting', 'table'].includes(screen) || wantRoom;
+  if (state.phase === 'lobby') {
+    teardownTable();
+    if (inRoom) { show('waiting'); wantRoom = false; }
+    renderWaiting();
+  } else {
+    if (inRoom) { show('table'); wantRoom = false; }
+    if (screen === 'table') updateTable(events);
+  }
+  renderRejoin();
+}
+
+// ---------------------------------------------------------------- the game table
+let table = null, tableFor = null, tableLoading = null;
+async function loadPreview() {
+  if (preview) return preview;
+  try { preview = await import('./preview.js'); } catch (e) { console.warn('preview.js is not available yet:', e.message); preview = null; }
+  return preview;
+}
+function ensureTable() {
+  const key = `${state.code}:${me}`;
+  if (table && tableFor === key) return Promise.resolve(table);
+  if (tableLoading && tableFor === key) return tableLoading;
+  teardownTable();
+  tableFor = key;
+  const root = $('tableRoot');
+  root.innerHTML = `<div class="loading"><span class="spin"></span>Setting the table…</div>`;
+  tableLoading = (async () => {
+    const pv = await loadPreview();
+    let t;
+    try {
+      const mod = await import('./table/table.js');
+      if (tableFor !== key) return null;
+      root.innerHTML = '';
+      t = mod.mountTable(root, { me, send: (action) => send({ type: 'action', action }), preview: pv, onLeave: leaveTable, settings: { getSettings, onSettingsChange, openSettings } });
+    } catch (e) {
+      console.warn('The table could not be loaded:', e);
+      t = fallbackTable(root, e);
+    }
+    if (tableFor !== key) { t?.destroy?.(); return null; }
+    table = t;
+    return t;
+  })();
+  return tableLoading;
+}
+let pendingEvents = [];
+async function updateTable(events) {
+  pendingEvents.push(...events);
+  const t = await ensureTable();
+  if (!t || !state || state.phase === 'lobby') return;
+  const ev = pendingEvents; pendingEvents = [];
+  try { t.update(state, ev); } catch (e) { console.error('table.update failed:', e); }
+}
+function teardownTable() {
+  if (table) { try { table.destroy?.(); } catch (e) { console.error(e); } }
+  table = null; tableFor = null; tableLoading = null; pendingEvents = [];
+  const root = $('tableRoot'); if (root) root.innerHTML = '';
+}
+// Shown only if table/table.js is missing or fails: who is playing, the log, and a way out.
+function fallbackTable(root, err) {
+  root.innerHTML = `<div class="table-fallback"><div class="panel">
+    <p class="eyebrow">Table <span id="fbCode"></span></p>
+    <h2>The table couldn't be drawn</h2>
+    <p class="muted">The game is running on the server, but this page couldn't load the table${err?.message ? ` (${esc(err.message)})` : ''}. Reloading usually fixes it.</p>
+    <div id="fbPlayers" class="row" style="display:flex;gap:10px;flex-wrap:wrap"></div>
+    <ol id="fbLog"></ol>
+    <div style="display:flex;gap:10px;justify-content:flex-end"><button class="btn ghost" id="fbLeave">${icon('door')}Back to the tavern</button><span style="flex:1"></span><button class="btn danger" id="fbConcede">Concede</button><button class="btn primary" id="fbReload">${icon('refresh')}Reload</button></div>
+  </div></div>`;
+  root.querySelector('#fbReload').onclick = () => location.reload();
+  root.querySelector('#fbLeave').onclick = () => leaveTable();
+  root.querySelector('#fbConcede').onclick = async () => { if (await askConfirm('Concede this game?', { ok: 'Concede', danger: true })) act({ type: 'concede' }); };
+  return {
+    update(s) {
+      root.querySelector('#fbCode').textContent = s.code;
+      root.querySelector('#fbPlayers').innerHTML = s.players.map((p) => `<span class="chip">${avatar(p.name, { cls: 'sm' })}${esc(p.name)}${p.lost ? ' (out)' : ''}</span>`).join('');
+      root.querySelector('#fbLog').innerHTML = (s.log || s.chronicle || []).slice(-30).map((l) => `<li>${esc(l.text)}</li>`).join('');
+      root.querySelector('#fbConcede').classList.toggle('hidden', !!s.spectator || s.phase !== 'playing');
+    },
+    destroy() { root.innerHTML = ''; },
+  };
+}
+// The table draws its own menu (settings, leave, concede) and reaches the app only through events:
+//   window 'mtg:open-settings'  -> open the settings dialog
+//   onLeave() / 'table:leave'   -> leave the table (a confirm first while the game is on)
+//   window 'mtg:settings'       <- dispatched by settings.js on every change, so the table applies it live
+let leaving = false;
+async function leaveTable() {
+  if (leaving || !state) return;
+  leaving = true;
+  try {
+    const playing = state.phase === 'playing' && !state.spectator;
+    if (playing && !(await askConfirm('Your seat stays yours: you can come back from the tavern while the game is on.', { title: 'Leave the table?', ok: 'Leave', cancel: 'Stay' }))) return;
+    send({ type: 'leave' });
+    if (state?.phase === 'ended') forgetSeat(state.code);
+    leaveLocal();
+  } finally { leaving = false; }
+}
+addEventListener('mtg:open-settings', () => openSettings());
+$('tableRoot').addEventListener('table:leave', () => leaveTable());
+
+// ---------------------------------------------------------------- tavern
+const modeName = (id) => STATIC?.modes[id]?.name || id;
+const PHASE_LABEL = { lobby: 'Gathering', playing: 'In play', mulligan: 'Dealing', ended: 'Finished' };
+const phaseLabel = (p) => PHASE_LABEL[p] || 'In play';
+const nameList = (l) => l.join(', ').replace(/, ([^,]*)$/, ' and $1');
+let lastGames = null;
+const seatedAt = (g) => !!(g.you || seats()[g.code]);
+async function refreshOpenGames() {
+  if (screen !== 'lobby' || document.hidden) return;
+  try { lastGames = await api('/api/games'); } catch { if (lastGames === null) $('openGames').innerHTML = `<div class="empty">${icon('wifiOff')}<span>Couldn’t load the tables.<br>Retrying in a moment…</span></div>`; return; }
+  const box = $('openGames');
+  // tables you sit at first, then ones gathering players, then games in play
+  const rank = (g) => (seatedAt(g) ? 0 : g.phase === 'lobby' ? 1 : 2);
+  const list = lastGames.slice().sort((x, y) => rank(x) - rank(y));
+  if (!list.length) {
+    box.innerHTML = `<div class="empty">${icon('table')}<span>No open tables right now.<br>Create one, then share its code.</span></div>`;
+  } else {
+    box.innerHTML = list.map((g) => {
+      const mine = seatedAt(g);
+      const lobby = g.phase === 'lobby';
+      const full = g.players.length >= (STATIC?.modes[g.mode]?.maxPlayers || 4);
+      const canJoin = lobby && !full && ME.player;
+      const label = mine ? 'Return' : canJoin ? 'Join' : 'Watch';
+      const what = `${label} table ${g.code}`;
+      return `<div class="table-row${mine ? ' mine' : ''}">
+        <span class="table-code">${esc(g.code)}</span>
+        <div class="table-meta">
+          <div class="line1"><span class="tag ${lobby ? 'ok' : 'brass'}">${phaseLabel(g.phase)}</span><span class="mode">${esc(modeName(g.mode))}</span>${mine ? '<span class="you-dot" title="You have a seat here"><i class="dot"></i><span>Your seat</span></span>' : ''}${!mine && full && lobby ? '<span class="muted">· Full</span>' : ''}</div>
+          <div class="line2"><span class="stack-av">${g.players.map((n) => avatar(n, { cls: 'sm' })).join('')}</span><span class="names">${esc(nameList(g.players))}</span></div>
+        </div>
+        <button class="btn ${label === 'Watch' ? '' : 'primary'} sm" data-join="${esc(g.code)}" data-watch="${label === 'Watch' ? 1 : ''}" aria-label="${esc(what)}">${label === 'Watch' ? icon('eye') : ''}${label}</button>
+      </div>`;
+    }).join('');
+    for (const b of box.querySelectorAll('[data-join]')) b.onclick = () => { wantRoom = true; join(b.dataset.join, b.dataset.watch ? { spectate: true } : {}); };
+  }
+  moreBelow(box);
+  renderRejoin();
+}
+// A soft fade at the bottom of a scrolling list while there is more below.
+function moreBelow(el) {
+  const check = () => el.classList.toggle('more', el.scrollHeight - el.scrollTop - el.clientHeight > 4);
+  if (!el.dataset.more) { el.dataset.more = '1'; el.addEventListener('scroll', check, { passive: true }); addEventListener('resize', check); }
+  check();
+}
+setInterval(refreshOpenGames, 4000);
+document.addEventListener('visibilitychange', refreshOpenGames);
+
+// "Continue your game": a seat you hold (this browser, or your account on the server) gets the hero's
+// primary action; Create game steps down to a secondary button while it shows.
+function renderRejoin() {
+  const box = $('rejoin');
+  let g = null;
+  if (state && !state.spectator) g = { code: state.code, phase: state.phase, mode: state.options?.mode, players: state.players.map((p) => p.name) };
+  else g = (lastGames || []).find(seatedAt) || null;
+  const show = !!g && screen === 'lobby';
+  $('createBtn').classList.toggle('primary', !show);
+  if (!show) { box.innerHTML = ''; return; }
+  const others = g.players.filter((n) => n !== ME.player?.name);
+  const sig = JSON.stringify(g);
+  if (box.dataset.sig === sig && box.childElementCount) return;
+  box.dataset.sig = sig;
+  box.innerHTML = `<div class="rejoin" role="group" aria-label="Your table">
+    <span class="rejoin-code">${esc(g.code)}</span>
+    <div class="rejoin-meta">
+      <div class="eyebrow">Continue your game</div>
+      <div class="rejoin-line">${esc(modeName(g.mode))} · ${phaseLabel(g.phase).toLowerCase()}${others.length ? ` · with ${esc(nameList(others))}` : ''}</div>
+    </div>
+    <button class="btn primary" id="rejoinBtn">${icon('play')}Return to the table</button>
+  </div>`;
+  $('rejoinBtn').onclick = () => { wantRoom = true; if (state && state.code === g.code) render([]); else join(g.code); };
+}
+
+// Five real cards fanned beside the hero, a fresh random hand on every visit: a planeswalker, a
+// non-legendary card, a legendary creature, another creature and another legendary creature.
+const FAN_SLOTS = [
+  't:planeswalker f:commander',
+  '-t:legendary -t:land -t:creature f:commander',
+  't:legendary t:creature f:commander',
+  't:creature -t:legendary f:commander',
+  't:legendary t:creature f:commander',
+];
+async function renderHeroFan() {
+  const fan = $('heroFan');
+  if (fan.childElementCount) return;
+  const draw = async (q) => { try { const r = await fetch('/api/cards/random?q=' + encodeURIComponent(q)); return r.ok ? r.json() : null; } catch { return null; } };
+  const cards = await Promise.all(FAN_SLOTS.map(draw));
+  if (cards.some((c) => !c) || fan.childElementCount) return;
+  const { renderCard } = await import('./card-frame.js');
+  const order = cards; // left to right, in slot order
+  const mid = (order.length - 1) / 2;
+  const els = order.map((c) => renderCard(c, { size: 'hand', eager: true }));
+  // art not yet cached is fetched from Scryfall on first view: deal the hand once it has loaded (6 s at most)
+  const loaded = (img) => (img.complete ? Promise.resolve() : new Promise((r) => { img.onload = r; img.addEventListener('error', r); }));
+  await Promise.race([Promise.all(els.flatMap((el) => [...el.querySelectorAll('img')].map(loaded))), new Promise((r) => setTimeout(r, 6000))]);
+  if (fan.childElementCount) return;
+  order.forEach((c, i) => {
+    const el = els[i];
+    const k = i - mid;
+    el.classList.add('fan-card');
+    el.style.setProperty('--k', String(k));
+    el.style.setProperty('--k2', String(k * k));
+    el.style.setProperty('--d', `${i * 70}ms`);
+    el.style.setProperty('--w', 'var(--fan-w)');
+    el.dataset.cardRef = c.id;
+    fan.append(el);
+  });
+}
+
+function setupTavern() {
+  $('brandSigil').outerHTML = SIGIL;
+  $('heroSigil').outerHTML = SIGIL;
+  $('settingsBtn').innerHTML = icon('gear');
+  for (const b of document.querySelectorAll('[data-open-settings]')) { b.innerHTML = icon('gear'); b.onclick = () => openSettings(); }
+  $('settingsBtn').onclick = () => openSettings();
+  $('logout').innerHTML = `${icon('door')}Log out`;
+  $('logout').onclick = async () => { await fetch('/api/logout', { method: 'POST' }); window.Session?.set(null); location.replace('/login.html'); };
+  // Another player in this tab only: other tabs keep who they are.
+  $('switchUser').innerHTML = `${icon('refresh')}Switch player`;
+  $('switchUser').onclick = () => location.assign('/login.html?switch=1');
+  const name = ME.player?.name || 'Spectator';
+  $('whoami').innerHTML = `${avatar(name, { key: ME.player?.id || 'spectator' })}<div><div class="who-name">${esc(name)}</div><div class="who-role">${ME.host ? 'Host' : ME.player ? 'Player' : 'Spectator'}</div></div>`;
+  const hour = new Date().getHours();
+  $('greeting').textContent = ME.player ? `${hour < 5 ? 'Good evening' : hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'}, ${name}` : 'Welcome, spectator';
+  $('createBtn').innerHTML = `${icon('plus')}Create game`;
+  $('createBtn').classList.toggle('hidden', !ME.player); // spectators watch; they can't open tables
+  if (!ME.player) $('codeHint').textContent = 'Type a table’s code to watch it';
+  $('createBtn').onclick = () => { wantRoom = true; send({ type: 'create' }); };
+  // codes use letters and the digits 2-9 (server/game/util.js)
+  $('code').oninput = () => {
+    const c = $('code').value.replace(/[^a-z0-9]/gi, '').toUpperCase().slice(0, 4);
+    $('code').value = c;
+    if (c.length === 4) { wantRoom = true; join(c); $('code').value = ''; $('code').blur(); }
+  };
+  $('code').onkeydown = (e) => { if (e.key === 'Escape') { $('code').value = ''; $('code').blur(); } };
+  const tile = (id, ic, title, desc, extra = '') => { $(id).innerHTML = `<span class="tile-icon">${icon(ic)}</span><span class="tile-text"><span class="tile-title">${title}</span><span class="tile-desc">${desc}</span></span>${extra || `<span class="tile-go">${icon('chevron')}</span>`}`; };
+  tile('decksBtn', 'library', 'Deck library', 'Your decks, friends’ decks and precons');
+  tile('builderBtn', 'hammer', 'Deckbuilder', 'Search every card; build, tune and check');
+  tile('editorBtn', 'quill', 'Card editor', 'Design custom cards and sets', '<span class="tag">Soon</span>');
+  tile('reviewsBtn', 'seal', 'Reviews', 'Decks waiting for your approval', '<span class="tag">Soon</span>');
+  $('decksBtn').onclick = () => openLibrary();
+  $('builderBtn').onclick = () => openBuilder(null);
+  $('refreshCards').innerHTML = `${icon('refresh')}Update card data`;
+  $('refreshCards').classList.toggle('hidden', !ME.host);
+  $('refreshCards').onclick = async () => {
+    try { await api('/api/scryfall', { method: 'POST' }); toast('Downloading the latest card data in the background…'); pollCards(); } catch (e) { toast(e.message, 'error'); }
+  };
+}
+
+async function cardStatus() {
+  const s = await api('/api/scryfall');
+  const when = s.source?.updatedAt || s.builtAt;
+  $('cardStatus').innerHTML = s.importing ? '<span class="spin"></span> Updating card data from Scryfall…'
+    : s.count ? `${s.count.toLocaleString()} cards indexed <span class="sep" style="display:inline-block;vertical-align:middle;margin:0 8px"></span> Scryfall data from ${esc(new Date(when).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' }))}`
+      : 'No card data yet: the host needs to update it.';
+  $('refreshCards').disabled = !!s.importing;
+  return s;
+}
+async function pollCards() { const s = await cardStatus().catch(() => null); if (s?.importing) setTimeout(pollCards, 3000); else if (s) refreshDecks().catch(() => {}); }
+
+async function loadRecord() {
+  const box = $('record');
+  if (!ME.player) { box.innerHTML = `<div class="empty">${icon('eye')}<span>Spectators don’t keep a record.<br>Log in as a player to track your games.</span></div>`; return; }
+  let p = null;
+  try { p = await api(`/api/profile/${encodeURIComponent(ME.player.id)}`); } catch (e) { if (e.status !== 404) { box.innerHTML = `<div class="empty">${icon('error')}<span>Couldn’t load your record.<br>${esc(e.message)}</span></div>`; return; } }
+  const games = p?.games || 0, wins = p?.wins || 0;
+  const rate = games ? Math.round((wins / games) * 100) : 0;
+  const decks = Object.entries(p?.byDeck || {}).map(([id, d]) => ({ id, ...d })).sort((a, b) => b.games - a.games).slice(0, 3);
+  const recent = (p?.recent || []).slice(0, 4);
+  const ago = (at) => { const m = (Date.now() - new Date(at)) / 60000; return m < 60 ? `${Math.max(1, Math.round(m))} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`; };
+  box.innerHTML = `
+    <div class="record-stats">
+      <div class="stat"><b class="num">${games}</b><span>Games</span></div>
+      <div class="stat"><b class="num">${wins}</b><span>Wins</span></div>
+      <div class="stat"><b class="num">${games ? `${rate}%` : '–'}</b><span>Win rate</span></div>
+    </div>
+    ${games ? `<div class="record-cols">
+      <div><h3>Recent</h3><ul class="mini-list">${recent.map((r) => `<li><span class="wl ${r.won ? 'w' : 'l'}" title="${r.won ? 'Won' : 'Lost'}">${r.won ? 'W' : 'L'}</span><span class="nm">${esc(r.deck || 'Unknown deck')} <span class="muted small">· ${esc(modeName(r.mode))}</span></span><span class="num">${ago(r.at)}</span></li>`).join('')}</ul></div>
+      <div><h3>Best decks</h3><ul class="mini-list">${decks.map((d) => `<li><span class="nm">${esc(d.name || 'Unknown deck')}</span><span class="bar" title="${Math.round((d.wins / d.games) * 100)}% wins"><i style="width:${Math.round((d.wins / d.games) * 100)}%"></i></span><span class="num">${d.wins}–${d.games - d.wins}</span></li>`).join('')}</ul></div>
+    </div>` : `<p class="record-empty">${icon('seal')}<span>No finished games yet. Your record starts with your first game.</span></p>`}`;
+  moreBelow(box);
+}
+
+// ---------------------------------------------------------------- waiting room
+// The server names the host (it moves on if they leave; seat 0 is the first player after a game).
+const isHost = () => !!me && (state?.host ?? state?.players[0]?.id) === me;
+const mine = () => state?.players.find((p) => p.id === me);
+const MODE_BLURB = {
+  '1v1': 'Head to head. 20 life, 60-card decks; the first player skips their first draw.',
+  ffa: 'Everyone for themselves. Attack anyone; losers leave the game.',
+  commander: '40 life, 100-card singleton, command zone, tax and 21 commander damage.',
+};
+const playersRange = (m) => (m.minPlayers === m.maxPlayers ? `${m.minPlayers}` : `${m.minPlayers}–${m.maxPlayers}`);
+
+function setupWaiting() {
+  $('waitLeave').innerHTML = `${icon('back')}Tavern`;
+  $('waitLeave').onclick = async () => {
+    send({ type: 'leave' }); if (state) forgetSeat(state.code); leaveLocal();
+  };
+  $('copyInvite').innerHTML = `${icon('copy')}Copy invite`;
+  $('copyInvite').onclick = () => copyText($('shareLink').textContent, 'Invite link copied');
+  $('randomDeck').innerHTML = `${icon('dice')}Random`;
+  $('randomDeck').onclick = () => {
+    const list = legalDecks().filter((d) => d.id !== mine()?.deck);
+    if (!list.length) return toast('No other legal deck to pick', 'error');
+    const d = list[Math.floor(Math.random() * list.length)];
+    send({ type: 'deck', id: d.id });
+    toast(`Random deck: ${d.name}`);
+  };
+  $('deckSearch').oninput = () => renderDeckChoices(true);
+  $('readyBtn').onclick = () => { const p = mine(); if (p) act({ type: 'ready', ready: !p.ready }); };
+  $('startBtn').onclick = () => send({ type: 'start' });
+}
+
+async function copyText(text, done) {
+  try { await navigator.clipboard.writeText(text); toast(done, 'ok'); } catch {
+    const t = document.createElement('textarea'); t.value = text; document.body.append(t); t.select();
+    try { document.execCommand('copy'); toast(done, 'ok'); } catch { toast('Copy failed: select the text and copy it yourself', 'error'); } t.remove();
+  }
+}
+
+const deckById = (id) => getDecks().find((d) => d.id === id);
+function legalDecks() {
+  if (!state) return [];
+  return getDecks().filter((d) => d.legal?.[state.options.mode]);
+}
+
+function renderWaiting() {
+  const m = state.mode, o = state.options, host = isHost();
+  $('waitCode').textContent = state.code;
+  $('waitMode').textContent = m.name;
+  $('shareLink').textContent = `${location.origin}/?game=${state.code}`;
+  document.title = `Table ${state.code} · The Table`;
+
+  // seats
+  const n = Math.min(4, Math.max(m.maxPlayers, state.players.length));
+  const seatsHtml = [];
+  for (let i = 0; i < n; i++) {
+    const p = state.players[i];
+    if (!p) { seatsHtml.push(i >= m.maxPlayers ? `<div class="seat open unused">${icon('seat')}<span class="seat-open-t">Not used in ${esc(m.name)}</span></div>` : `<div class="seat open">${icon('seat')}<span class="seat-open-t">Open seat</span><button class="link-btn small" data-copy-invite>Copy the invite</button></div>`); continue; }
+    const d = p.deck && deckById(p.deck);
+    seatsHtml.push(`<div class="seat${p.id === me ? ' you' : ''}${p.ready ? ' ready' : ''}">
+      ${p.id === me ? '<span class="tag brass you-tag">You</span>' : ''}
+      ${host && p.id !== me ? `<button class="icon-btn kick" data-kick="${esc(p.id)}" title="Remove ${esc(p.name)} from the table" aria-label="Remove ${esc(p.name)}">${icon('x')}</button>` : ''}
+      ${avatar(p.name, { cls: 'lg', dot: p.connected ? 'on' : 'away', key: p.account || p.name })}
+      <div class="seat-name">${p.id === (state.host ?? state.players[0]?.id) ? `<span title="Host">${icon('crown')}</span>` : ''}<span>${esc(p.name)}</span></div>
+      <div class="seat-deck${p.deckName ? '' : ' none'}">${p.deckName ? esc(p.deckName) : p.connected ? (p.id === me ? 'Pick a deck below' : 'Choosing a deck…') : 'Away'}</div>
+      ${d ? pips(d.identity) : '<span class="pips-gap"></span>'}
+      <div class="seat-state">${p.ready ? `<span class="tag ok">${icon('check').replace('<svg', '<svg style="width:12px;height:12px;margin-right:4px"')}Ready</span>` : `<span class="tag">${p.connected ? 'Not ready' : 'Disconnected'}</span>`}</div>
+    </div>`);
+  }
+  $('seats').style.gridTemplateColumns = `repeat(${n}, minmax(0, 1fr))`;
+  $('seats').innerHTML = seatsHtml.join('');
+  for (const b of $('seats').querySelectorAll('[data-copy-invite]')) b.onclick = () => copyText($('shareLink').textContent, 'Invite link copied');
+  for (const b of $('seats').querySelectorAll('[data-kick]')) b.onclick = async () => {
+    const p = state.players.find((x) => x.id === b.dataset.kick);
+    if (await askConfirm(`${p?.name || 'They'} will be removed from this table and can't rejoin it.`, { title: 'Remove player?', ok: 'Remove', danger: true })) send({ type: 'kick', playerId: b.dataset.kick });
+  };
+
+  // mode and house rules (only rebuilt when they change, so a slider isn't reset mid-drag)
+  $('hostOnly').classList.toggle('hidden', host);
+  const sig = JSON.stringify([o, host]);
+  if ($('houseRules').dataset.sig !== sig) {
+    $('houseRules').dataset.sig = sig;
+    $('modeCards').innerHTML = Object.values(STATIC.modes).map((x) => `<button class="mode-card${x.id === o.mode ? ' on' : ''}" data-mode="${x.id}" ${host ? '' : 'disabled'} aria-pressed="${x.id === o.mode}"><b class="mode-name">${esc(x.name)}</b><span class="players">${playersRange(x)} players</span><span>${esc(MODE_BLURB[x.id] || '')}</span></button>`).join('');
+    for (const b of $('modeCards').querySelectorAll('[data-mode]')) b.onclick = () => { if (b.dataset.mode !== o.mode) send({ type: 'option', key: 'mode', value: b.dataset.mode }); };
+    const dis = host ? '' : 'disabled';
+    $('houseRules').innerHTML = `
+      <div class="rule-row"><span class="t">Response window</span><span class="val num" id="rwVal">${o.responseWindow} s</span>
+        <input class="range" type="range" min="2" max="8" step="1" value="${o.responseWindow}" id="rwRange" ${dis} aria-label="Response window in seconds">
+        <span class="d">How long everyone else gets to respond to a spell. Closes early when all pass.</span></div>
+      <div class="rule-row"><span class="t">Windows for triggers</span>${sw('triggerWindows', o.triggerWindows === 'always', dis)}<span class="d">Triggered abilities open a window too. Off is faster, but hints at who can respond.</span></div>
+      <div class="rule-row"><span class="t">Sandbox for unscripted cards</span>${sw('sandbox', o.sandbox, dis)}<span class="d">Cards without a script are played by hand. Off: scripted cards only (needed for bots).</span></div>
+      <div class="rule-row"><span class="t">Approved decks only</span>${sw('approvedOnly', o.approvedOnly, dis)}<span class="d">Deck approvals arrive in Milestone 4. Until then every deck counts as approved.</span></div>
+      `;
+    const rw = $('rwRange');
+    const fill = () => rw.style.setProperty('--fill', `${((rw.value - 2) / 6) * 100}%`);
+    fill();
+    rw.oninput = () => { $('rwVal').textContent = `${rw.value} s`; fill(); };
+    rw.onchange = () => send({ type: 'option', key: 'responseWindow', value: Number(rw.value) });
+    for (const c of $('houseRules').querySelectorAll('input[data-opt]')) c.onchange = () => send({ type: 'option', key: c.dataset.opt, value: c.dataset.opt === 'triggerWindows' ? (c.checked ? 'always' : 'canRespond') : c.checked });
+  }
+
+  renderDeckChoices();
+  renderFoot();
+}
+const sw = (key, on, dis) => `<label class="switch"><input type="checkbox" data-opt="${key}" ${on ? 'checked' : ''} ${dis}><span class="track"></span></label>`;
+
+function renderDeckChoices(force = false) {
+  if (!state) return;
+  const p = mine();
+  const q = $('deckSearch').value.trim().toLowerCase();
+  const all = legalDecks();
+  const list = all.filter((d) => !q || d.name.toLowerCase().includes(q) || d.tags?.some((t) => t.includes(q)));
+  const sig = JSON.stringify([state.options.mode, p?.deck, q, getDecks().length, !!state.spectator]);
+  const box = $('deckChoices');
+  $('randomDeck').disabled = !p || !all.length;
+  $('deckSearch').disabled = !p;
+  if (box.dataset.sig !== sig || force) {
+    box.dataset.sig = sig;
+    $('deckCount').textContent = p ? `${all.length} legal for ${state.mode.name}` : '';
+    if (!p) {
+      box.innerHTML = `<div class="empty">${icon('eye')}<span>You're watching this table.<br>Spectators see the board, never a hand.</span></div>`;
+    } else if (!all.length) {
+      box.innerHTML = `<div class="empty">${icon('library')}<span>No decks are legal for ${esc(state.mode.name)} yet.</span><button class="btn sm" id="toLibrary">Open the deck library</button></div>`;
+      $('toLibrary').onclick = () => openLibrary();
+    } else if (!list.length) {
+      box.innerHTML = `<div class="empty">No deck matches “${esc(q)}”.</div>`;
+    } else {
+      // Commander decks are legal 60+ constructed decks too (100 singleton cards), but rarely what you
+      // want outside Commander: in 1v1 and free-for-all they get their own group, last.
+      const CMD = 'Commander decks';
+      const groups = {};
+      for (const d of list) (groups[d.format === 'commander' && state.options.mode !== 'commander' ? CMD : groupOf(d)] ||= []).push(d);
+      const label = (g) => (g === CMD ? `${g} <span class="dp-group-note">100-card singleton, playable as constructed</span>` : esc(g));
+      box.innerHTML = [...GROUP_ORDER, CMD].filter((g) => groups[g]).map((g) => `<div class="dp-group">${label(g)}</div>${groups[g].map((d) => `
+        <button class="deck-row${p.deck === d.id ? ' on' : ''}" data-deck="${esc(d.id)}" aria-pressed="${p.deck === d.id}">
+          ${deckThumb(d)}
+          <span style="min-width:0"><div class="nm">${esc(d.name)}</div><div class="sub">${pips(d.identity)}<span>${d.cards} cards</span></div></span>
+          ${p.deck === d.id ? `<span class="tag brass">${icon('check').replace('<svg', '<svg style="width:12px;height:12px;margin-right:4px"')}Chosen</span>` : ''}
+        </button>`).join('')}`).join('');
+      for (const b of box.querySelectorAll('[data-deck]')) {
+        b.onclick = () => { if (b.dataset.deck !== mine()?.deck) send({ type: 'deck', id: b.dataset.deck }); };
+        b.onmouseenter = () => renderDeckPreview(b.dataset.deck);
+        b.onfocus = () => renderDeckPreview(b.dataset.deck);
+      }
+      box.onmouseleave = () => renderDeckPreview(mine()?.deck);
+    }
+  }
+  renderDeckPreview(p?.deck || null);
+}
+
+let previewFor = null;
+async function renderDeckPreview(id) {
+  const box = $('deckPreview');
+  if (previewFor === id && box.childElementCount) return;
+  previewFor = id;
+  const d = id && deckById(id);
+  if (!d) {
+    box.innerHTML = `<div class="empty" style="height:100%">${icon('cards')}<span>${mine() ? 'Pick a deck to bring to the table.<br>Hover one to preview it here.' : 'No deck: you’re watching.'}</span></div>`;
+    return;
+  }
+  const auto = d.scripted || { full: 0, total: d.cards };
+  box.innerHTML = `<div id="dpCard"></div>
+    <h3>${esc(d.name)}</h3>
+    <div class="facts">${pips(d.identity)}<span>${d.cards} cards</span><span>·</span><span>${d.format === 'commander' ? 'Commander' : 'Constructed'}</span></div>
+    <div class="facts"><span>${auto.full ? `${auto.full} of ${auto.total} cards automated` : 'Played by hand, in the sandbox'}</span></div>
+    <button class="btn sm ghost" id="dpOpen">${icon('cards')}See the full list</button>`;
+  const open = box.querySelector('#dpOpen'); if (open) open.onclick = () => openBuilder(d.id);
+  if (d.keyCard) {
+    const c = await cardData(d.keyCard);
+    if (previewFor !== id || !c) return;
+    const { renderCard } = await import('./card-frame.js');
+    const el = renderCard(c, { size: 'hover' });
+    el.dataset.cardRef = d.keyCard;
+    box.querySelector('#dpCard')?.replaceChildren(el);
+  }
+}
+
+function renderFoot() {
+  const m = state.mode, host = isHost(), p = mine();
+  const players = state.players;
+  const notReady = players.filter((x) => !x.ready);
+  const noDeck = players.filter((x) => !x.deck);
+  const away = players.filter((x) => !x.bot && x.connected === false);
+  const names = (l) => l.map((x) => (x.id === me ? 'you' : x.name)).join(', ').replace(/, ([^,]*)$/, ' and $1');
+  let reason = '';
+  if (players.length < m.minPlayers) reason = `${m.name} needs ${m.minPlayers === m.maxPlayers ? '' : 'at least '}${m.minPlayers} players. Waiting for ${m.minPlayers - players.length} more: share the invite.`;
+  else if (players.length > m.maxPlayers) reason = `${m.name} is for ${playersRange(m)} players, and ${players.length} are seated. ${host ? 'Pick another mode.' : 'The host needs to pick another mode.'}`;
+  else if (away.length) reason = `${names(away)} ${away.length === 1 ? 'is' : 'are'} not at the table. ${host ? 'Wait for them, or remove them.' : 'Waiting for them to come back.'}`;
+  else if (noDeck.length) reason = `Waiting for ${names(noDeck)} to choose a deck.`;
+  else if (notReady.length) reason = `Waiting for ${names(notReady)} to be ready.`;
+  const ok = !reason;
+  $('waitStatus').className = `wait-status${ok ? ' ok' : ''}`;
+  $('waitStatus').innerHTML = `${icon(ok ? 'ok' : 'info')}<span>${esc(ok ? (host ? 'Everyone is ready. Start when you like.' : 'Everyone is ready. Waiting for the host to start.') : reason)}</span>`;
+  $('readyBtn').classList.toggle('hidden', !p);
+  if (p) {
+    $('readyBtn').classList.toggle('on', !!p.ready);
+    $('readyBtn').innerHTML = `<span class="box">${icon('check')}</span>${p.ready ? 'Ready' : 'Ready?'}`;
+    $('readyBtn').disabled = !p.deck;
+    $('readyBtn').title = p.deck ? (p.ready ? 'Click to stand down' : 'Tell the table you are ready') : 'Pick a deck first';
+    $('readyBtn').setAttribute('aria-pressed', String(!!p.ready));
+  }
+  $('startBtn').classList.toggle('hidden', !host);
+  $('startBtn').disabled = !ok;
+  $('startBtn').title = ok ? 'Shuffle up and deal' : reason;
+}
+
+// ---------------------------------------------------------------- start
+async function loadPreviewHandlers() {
+  const pv = await loadPreview();
+  try { pv?.installPreviewHandlers?.(); } catch (e) { console.warn('preview handlers failed:', e); }
+}
+
+(async () => {
+  try {
+    ME = await api('/api/me');
+    STATIC = await api('/api/static');
+  } catch (e) {
+    if (e.message !== 'Logged out') { document.body.insertAdjacentHTML('beforeend', `<div class="banner">${esc(e.message)}</div>`); }
+    return;
+  }
+  setupTavern();
+  setupWaiting();
+  initDecks({ api, toast, askConfirm, show, ME, getPreview: () => preview, onDecksChanged: () => { if (state?.phase === 'lobby') renderWaiting(); }, backToTavern: () => show(state && state.phase === 'lobby' ? 'waiting' : 'lobby'), backLabel: () => (state && state.phase === 'lobby' ? `Table ${state.code}` : 'Tavern') });
+  pruneSeats();
+  show('lobby');
+  refreshDecks().catch(() => {});
+  renderHeroFan();
+  cardStatus().catch(() => {});
+  loadPreviewHandlers();
+  connect();
+})();
+
+// keyboard: Esc from the deck screens goes back
+addEventListener('keydown', (e) => {
+  if (e.key === '/' && screen === 'lobby' && document.activeElement === document.body) { e.preventDefault(); $('code').focus(); }
+});

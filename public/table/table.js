@@ -1,0 +1,1282 @@
+// The game table (Milestone 1: the sandbox). See docs/table-spec.md for the contract.
+//
+//   const table = mountTable(rootEl, { me, send, preview, onLeave });
+//   table.update(state, events);  table.destroy();
+//
+// Rendering is keyed: every visible object has one node per uid (ctx.nodes) that is moved, not
+// rebuilt; plates, piles and panels re-render only the parts whose content changed.
+import { renderCard } from '../card-frame.js';
+import { h, esc, readSettings, keyName, keyLabel, store, cardOf, isLand, isInstantSpeed, isPermanentCard, isCreature, cantAttackReason, effectivePT, cardName, playerColour, initials, ICON, manaPipHTML, cardBack, STEPS, STEP_LABEL, COLORS, COLOR_NAME, plural, clamp } from './util.js';
+import { makeObjNode, fillObjNode } from './cards.js';
+import { makeUI } from './ui.js';
+import { makeDrag } from './drag.js';
+import { layoutSeat, fitWidth } from './field.js';
+import { orderedHand, saveHandOrder, layoutHand, gapIndex } from './hand.js';
+import { objectActions, libraryActions, opponentLibraryActions, playerActions, moveObj, tapObj, needsCast, canCast, playFromHand, resolveStackObj, zoneOf } from './actions.js';
+import { snapshot, playEvents, finishAll } from './anim.js';
+import { renderOverlays } from './overlays.js';
+
+export function mountTable(host, { me, send, preview, onLeave, settings: settingsApi } = {}) {
+  const root = h('div.tb-root', { tabindex: '-1' });
+  host.append(root);
+  const ctx = {
+    root, me, preview: preview || null, state: null, nodes: new Map(), settingsApi: settingsApi || null, settings: readSettings(settingsApi?.getSettings?.()),
+    hoverUid: null, hoverPile: null, handHover: null, handGap: null, zoomPid: null, lifePending: new Map(),
+    logOpen: store.get('mtg.table.logOpen', true), seen: { coin: false, lastPhase: null }, dismissed: {},
+    onLeave: onLeave || (() => root.dispatchEvent(new CustomEvent('table:leave', { bubbles: true }))),
+  };
+  ctx.send = (action) => { try { send?.(action); } catch (e) { console.error(e); } };
+  if (!ctx.preview) import('../preview.js').then((m) => { if (m?.openPreview) { ctx.preview = m; m.primeCards?.(ctx.cardCache || {}); } }).catch(() => { /* not built yet: built-in fallback */ });
+
+  // ---------- skeleton ----------
+  const el = {
+    felt: h('div.tb-felt'),
+    opps: h('div.tb-opps'),
+    mid: h('div.tb-mid', {}, h('div.tb-midline'), h('div.tb-turnchip')),
+    myField: h('div.tb-myfield', { dataset: { drop: 'battlefield' } }),
+    bf: h('div.tb-bflayer'),
+    ladder: h('div.tb-ladder'),
+    rail: h('div.tb-rail'),
+    plate: h('div.tb-myplate'),
+    handZone: h('div.tb-handzone', { dataset: { drop: 'hand' } }),
+    hand: h('div.tb-handlayer'),
+    over: h('div.tb-overlays'),
+  };
+  el.log = h('section.tb-logbox', {},
+    h('button.tb-loghead', { type: 'button', dataset: { act: 'toggle-log' } }, h('span.tb-logtitle', { text: 'Log' }), h('span.tb-logticker'), h('span.tb-chev', { html: ICON.chevron })),
+    h('div.tb-logbody', {}, h('div.tb-loglist'),
+      h('div.tb-emotes', {}, ...[['nice', 'Nice'], ['thinking', 'Thinking'], ['oops', 'Oops'], ['gg', 'Good game']].map(([k, l]) => h('button.tb-emote', { type: 'button', dataset: { act: 'emote', kind: k }, text: l }))),
+      h('form.tb-chat', {}, h('input.tb-chatin', { placeholder: 'Say something…', maxlength: '200', 'aria-label': 'Chat' }), h('button.tb-chatsend', { type: 'submit', html: ICON.send, 'aria-label': 'Send' }))));
+  el.stack = h('section.tb-stack', { dataset: { drop: 'stack' } }, h('div.tb-stackhead', {}, h('span', { text: 'Stack' }), h('span.tb-stackn')), h('div.tb-stacklist'), h('div.tb-stackdrop', { text: 'Cast — drop here' }));
+  el.piles = h('section.tb-mypiles');
+  el.action = h('section.tb-actions', {},
+    h('div.tb-tools', {},
+      h('button.tb-tool', { type: 'button', dataset: { act: 'token' }, title: 'Create a token', html: `${ICON.token}<span>Token</span>` }),
+      h('button.tb-tool', { type: 'button', dataset: { act: 'untapAll' }, title: 'Untap all (U)', html: `${ICON.untap}<span>Untap all</span>` }),
+      h('button.tb-tool.tb-endturn', { type: 'button', dataset: { act: 'endTurn' }, title: 'End turn', html: '<span>End turn</span><kbd></kbd>' })),
+    h('button.tb-btn.small.tb-adjdmg', { type: 'button', dataset: { act: 'adjust-damage' }, hidden: true, 'aria-label': 'Adjust damage', title: 'Change how much damage each creature and player took, until combat moves on', text: 'Adjust damage' }),
+    h('button.tb-actbtn', { type: 'button', dataset: { act: 'primary' } }, h('span.tb-act-main'), h('span.tb-act-sub')));
+  el.railhead = h('header.tb-railhead', {},
+    h('div.tb-tablename', {}, h('span.tb-tn-k', { text: 'Table' }), h('span.tb-tn-code')),
+    h('button.tb-iconbtn', { type: 'button', dataset: { act: 'settings' }, title: 'Settings', 'aria-label': 'Settings', html: ICON.gear }),
+    h('button.tb-iconbtn', { type: 'button', dataset: { act: 'table-menu' }, title: 'Menu', 'aria-label': 'Table menu', html: ICON.dots }));
+  el.rail.append(el.railhead, el.log, el.stack, el.piles, el.action);
+  root.append(el.felt, el.opps, el.mid, el.myField, el.bf, el.ladder, el.plate, el.handZone, el.hand, el.rail, el.over);
+  ctx.el = el;
+
+  const ui = makeUI(ctx);
+  ctx.ui = ui;
+  ctx.closeTransient = () => { ui.closeMenu(); ctx.preview?.closePreviews?.(); hideFallbackPreview(); };
+
+  // ---------- drag and drop ----------
+  const drag = makeDrag(ctx, {
+    accepts(payload, t) {
+      const zone = t.dataset.drop;
+      if (!ctx.me) return false;
+      if (t.dataset.owner && t.dataset.owner !== ctx.me) return false;
+      if (zone === payload.from && zone !== 'hand' && zone !== 'peek') return false;
+      if (zone === 'peek') return payload.from === 'peek';
+      if (zone === 'command') return !!ctx.state.objects[payload.uid]?.isCommander;
+      return true;
+    },
+    onOver(payload, t, e) {
+      if (payload.from === 'hand') {
+        const gap = t?.dataset.drop === 'hand' ? gapIndex(e.clientX, ctx.handGeom || {}, handUids().length - 1) : null;
+        if (gap !== ctx.handGap) { ctx.handGap = gap; layoutHandNodes(); }
+      }
+      if (payload.from === 'peek') ctx.overlays?.peekOver?.(payload, t, e);
+    },
+    onEnd() { if (ctx.handGap != null) { ctx.handGap = null; layoutHandNodes(); } },
+    onDrop(payload, t, info, e) {
+      const zone = t.dataset.drop;
+      const { uid } = payload;
+      if (zone === 'hand' && payload.from === 'hand') {
+        const order = handUids().filter((u) => u !== uid);
+        const i = gapIndex(e.clientX, ctx.handGeom || {}, order.length);
+        order.splice(i, 0, uid);
+        saveHandOrder(ctx, order);
+        ctx.handGap = null;
+        layoutHandNodes();
+        return true;
+      }
+      if (zone === 'peek') return ctx.overlays?.peekDrop?.(payload, t, e);
+      if (payload.from === 'peek') ctx.overlays?.peekForget?.(uid);
+      if (zone === 'library') { moveObj(ctx, uid, 'library', { index: info.index ?? 0 }); return true; }
+      // an instant or sorcery dropped on the battlefield is cast: it goes on the stack
+      let to = zone;
+      if (zone === 'battlefield' && payload.from !== 'battlefield') {
+        const c = cardOf(ctx.state, ctx.state.objects[uid]);
+        if (c && !ctx.state.objects[uid]?.token && !isPermanentCard(c) && !c.isToken) to = 'stack';
+      }
+      // a spell you can't pay for goes back to your hand
+      if (needsCast(ctx, uid, to) && !canCast(ctx, uid)) { ctx.ui.toast(`Not enough mana for ${cardName(cardOf(ctx.state, ctx.state.objects[uid]))}`, { kind: 'error' }); return false; }
+      moveObj(ctx, uid, to, { manual: e.shiftKey });
+      return true;
+    },
+  });
+  ctx.drag = drag;
+
+  // ---------- previews ----------
+  let fbPrev = null, fbTimer = null;
+  function hideFallbackPreview() { clearTimeout(fbTimer); fbPrev?.remove(); fbPrev = null; }
+  function upgradeHover(node) {
+    if (!node._pv && node._getCard && ctx.preview?.attachHoverPreview) { node._pv = true; ctx.preview.attachHoverPreview(node, node._getCard); }
+  }
+  function hoverPreview(node, getCard) {
+    node._getCard = getCard;
+    upgradeHover(node);
+    node.addEventListener('pointerenter', () => {
+      if (node._pv || drag.active || root.classList.contains('pv-hover-off')) return;
+      clearTimeout(fbTimer);
+      fbTimer = setTimeout(() => {
+        if (drag.active || ui.menuOpen) return;
+        const c = getCard(); if (!c) return;
+        hideFallbackPreview();
+        const r = node.getBoundingClientRect();
+        fbPrev = h('div.tb-hoverprev');
+        const card = renderCard(c, { size: 'hover', face: ctx.state.objects[node.dataset.uid]?.face || 0 });
+        fbPrev.append(card);
+        root.append(fbPrev);
+        const w = card.getBoundingClientRect();
+        const x = r.right + 12 + w.width < innerWidth ? r.right + 12 : r.left - w.width - 12;
+        fbPrev.style.left = `${x}px`; fbPrev.style.top = `${clamp(r.top + r.height / 2 - w.height / 2, 8, innerHeight - w.height - 8)}px`;
+      }, 300);
+    });
+    node.addEventListener('pointerleave', hideFallbackPreview);
+    node.addEventListener('pointerdown', hideFallbackPreview);
+  }
+
+  function openCardMenu(uid, anchor) {
+    const obj = ctx.state.objects[uid];
+    const card = cardOf(ctx.state, obj);
+    const actions = objectActions(ctx, uid);
+    hideFallbackPreview();
+    const shown = card && !(obj.faceDown && obj.controller !== ctx.me && obj.owner !== ctx.me) ? card : null;
+    if (shown && ctx.preview?.openPreview) {
+      ctx.preview.openPreview(shown, { anchor, face: obj.face || 0, actions });
+      return;
+    }
+    if (!actions.length && !shown) return;
+    const prev = shown ? renderCard(shown, { size: 'hover', face: obj.face || 0 }) : null;
+    ui.openMenu(actions, anchor, { title: shown ? cardName(shown, obj.face || 0) : 'Face-down card', card: prev });
+  }
+  ctx.openCardMenu = openCardMenu;
+
+  // ---------- keyed nodes ----------
+  function ensureNode(uid, zone) {
+    let n = ctx.nodes.get(uid);
+    if (!n) {
+      n = makeObjNode(ctx, uid);
+      n.dataset.zone = zone;
+      ctx.nodes.set(uid, n);
+      n.addEventListener('pointerenter', () => { ctx.hoverUid = uid; if (n.dataset.zone === 'hand') setHandHover(uid); else if (n._group) setPileHover(n._group); });
+      n.addEventListener('pointerleave', () => { if (ctx.hoverUid === uid) ctx.hoverUid = null; if (n.dataset.zone === 'hand') setHandHover(null, uid); else if (n._group) setPileHover(null, n._group); });
+      n.addEventListener('click', (e) => { if (e.button === 0) clickNode(uid, n, e); });
+      n.addEventListener('dblclick', (e) => { if (n.dataset.zone === 'hand' && ctx.me) playFromHand(ctx, uid, { manual: e.shiftKey }); });
+      n.addEventListener('contextmenu', (e) => { e.preventDefault(); openCardMenu(uid, n.querySelector('.tb-face') || n); });
+      drag.bind(n, () => {
+        const o = ctx.state.objects[uid];
+        if (!o || !ctx.me) return null;
+        const z = n.dataset.zone;
+        if (z === 'hand') return { uid, from: 'hand' };
+        if ((z === 'battlefield' || z === 'stack') && (o.controller === ctx.me)) return { uid, from: z };
+        return null;
+      });
+      if (zone === 'battlefield' || zone === 'stack') hoverPreview(n, () => { const o = ctx.state.objects[uid]; return o && !(o.faceDown && o.controller !== ctx.me) ? cardOf(ctx.state, o) : null; });
+    }
+    n.dataset.zone = zone;
+    return n;
+  }
+
+  function clickNode(uid, n) {
+    const st = ctx.state;
+    const o = st.objects[uid];
+    if (!o || !ctx.me || n.dataset.zone !== 'battlefield') return;
+    const c = st.combat, step = st.turn?.step;
+    const creature = isCreature(cardOf(st, o), o.face);
+    // declare attackers: click your creatures to toggle them
+    if (c && step === 'attackers' && !c.declared && st.turn.active === ctx.me && o.controller === ctx.me && creature) return toggleAttack(uid);
+    // declare blockers: click one of your creatures, then the attacker it blocks
+    if (c && step === 'blockers' && c.declared && c.defenders?.includes(ctx.me) && !c.blocksDone?.includes(ctx.me)) {
+      if (o.controller === ctx.me && creature) {
+        if (o.blocking) { ctx.blockPick = null; ctx.send({ type: 'block', uid, attacker: null }); return; }
+        if (o.tapped) { ui.toast('A tapped creature can’t block', { kind: 'error' }); return; }
+        ctx.blockPick = ctx.blockPick === uid ? null : uid;
+        markCombat();
+        drawCombatLines();
+        return;
+      }
+      if (o.attacking === ctx.me) {
+        if (!ctx.blockPick) { ui.toast('Click one of your creatures first, then the attacker it blocks'); return; }
+        const blocker = ctx.blockPick;
+        ctx.blockPick = null;
+        ctx.send({ type: 'block', uid: blocker, attacker: uid });
+        return;
+      }
+    }
+    // otherwise: tap or untap your own (a pile taps its top untapped member)
+    if (o.controller === ctx.me) tapObj(ctx, uid);
+  }
+
+  // ---------- combat ----------
+  const livingOpps = () => ctx.state.players.filter((p) => p.id !== ctx.me && !p.lost && !p.conceded);
+  async function toggleAttack(uid, { force = false } = {}) {
+    const st = ctx.state, o = st.objects[uid];
+    // shown at once (the server's state follows), so a quick second click toggles it back
+    const show = (target) => { o.attacking = target; ctx.nodes.get(uid)?.classList.toggle('attacking', !!target); markCombat(); renderAction(); layoutField(); drawCombatLines(); };
+    if (o.attacking) { show(null); return ctx.send({ type: 'attack', uid, target: null }); }
+    const why = cantAttackReason(cardOf(st, o), o);
+    if (why && !force) { ui.toast(`${cardName(cardOf(st, o), o.face)} can’t attack: ${why}. Right-click it to attack anyway.`, { kind: 'error', ms: 3600 }); return undefined; }
+    const opps = livingOpps();
+    let target = opps.length === 1 ? opps[0].id : (opps.some((p) => p.id === ctx.attackTarget) ? ctx.attackTarget : null);
+    if (!target) {
+      target = await ui.choose('Attack whom?', opps.map((p, i) => ({ label: p.name, value: p.id, primary: i === 0 })), { sub: 'Your next attackers go at the same player; pick another from a creature’s menu.' });
+      if (!target) return undefined;
+      ctx.attackTarget = target;
+    }
+    show(target);
+    return ctx.send({ type: 'attack', uid, target, ...(force ? { force: true } : {}) });
+  }
+  ctx.toggleAttack = toggleAttack;
+
+  // Highlights for the combat step in progress: who can attack, the blocker picked, what can be blocked.
+  function markCombat() {
+    const st = ctx.state, c = st.combat, step = st.turn?.step;
+    const choosingAttackers = !!(c && step === 'attackers' && !c.declared && st.turn.active === ctx.me);
+    const blocking = !!(c && step === 'blockers' && c.declared && c.defenders?.includes(ctx.me) && !c.blocksDone?.includes(ctx.me));
+    if (ctx.blockPick && (!blocking || !st.objects[ctx.blockPick])) ctx.blockPick = null;
+    root.classList.toggle('tb-choose-attackers', choosingAttackers);
+    root.classList.toggle('tb-choose-blockers', blocking);
+    root.classList.toggle('tb-block-armed', blocking && !!ctx.blockPick);
+    root.classList.toggle('pv-hover-off', blocking && !!ctx.blockPick);
+    for (const uid of st.zones.battlefield) {
+      const n = ctx.nodes.get(uid), o = st.objects[uid];
+      if (!n || !o) continue;
+      const card = cardOf(st, o);
+      const mineCreature = o.controller === ctx.me && !o.faceDown && isCreature(card, o.face);
+      const why = choosingAttackers && mineCreature && !o.attacking ? cantAttackReason(card, o) : null;
+      n.classList.toggle('can-attack', choosingAttackers && mineCreature && !o.attacking && !why);
+      n.classList.toggle('cant-attack', !!why);
+      if (why) n.title = `Can’t attack: ${why}`; else if (n.title.startsWith('Can’t attack')) n.title = '';
+      n.classList.toggle('block-pick', ctx.blockPick === uid);
+      n.classList.toggle('can-block', blocking && mineCreature && !o.tapped && !o.blocking && !ctx.blockPick);
+      n.classList.toggle('block-target', blocking && !!ctx.blockPick && o.attacking === ctx.me);
+    }
+  }
+
+  // Block arrows: a curved arrow from each blocker to the attacker it blocks, in the blocker's seat
+  // colour fading to brass, with a shield on the blocker. While a blocker is picked, a live arrow
+  // follows the pointer (and snaps to an attacker it could block). Drawn where the cards are headed.
+  const SVGNS = 'http://www.w3.org/2000/svg';
+  el.lines = document.createElementNS(SVGNS, 'svg');
+  el.lines.classList.add('tb-combatlines');
+  el.lines.innerHTML = '<g class="tb-arrows"></g><g class="tb-aimlayer"></g>';
+  const [arrowLayer, aimLayer] = el.lines.children;
+  el.bf.append(el.lines);
+  const RATIO = 88 / 63;
+  // a card's footprint now: centre and half sizes (a tapped card lies sideways; an attacker is slid forward)
+  function footprint(n) {
+    const m = /translate\(([-\d.]+)px, ([-\d.]+)px\)/.exec(n.style.transform || '');
+    if (!m) return null;
+    const cw = parseFloat(n.style.getPropertyValue('--cw')) || 0;
+    const ch = cw * RATIO;
+    const lift = n.classList.contains('attacking') ? (n.classList.contains('mirror') ? 0.26 : -0.26) * cw : 0;
+    const tapped = n.classList.contains('tapped');
+    return { x: Number(m[1]) + cw / 2, y: Number(m[2]) + ch / 2 + lift, hw: (tapped ? ch : cw) / 2, hh: (tapped ? cw : ch) / 2 };
+  }
+  // where the line from a footprint's centre towards (tx, ty) leaves its edge, plus a gap
+  function edgeToward(f, tx, ty, gap) {
+    const dx = tx - f.x, dy = ty - f.y;
+    const len = Math.hypot(dx, dy) || 1;
+    const t = Math.min(dx ? f.hw / Math.abs(dx) : Infinity, dy ? f.hh / Math.abs(dy) : Infinity);
+    const k = Math.min(t, 1);
+    return { x: f.x + dx * k + (dx / len) * gap, y: f.y + dy * k + (dy / len) * gap };
+  }
+  const fx = (v) => v.toFixed(1);
+  // one arrow from a to b, bowed by `bow` (a fraction of its length; sign picks the side)
+  function arrowSvg(id, a, b, colour, bow, { ghost = false } = {}) {
+    const dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy);
+    if (len < 24) return '';
+    const nx = -dy / len, ny = dx / len;
+    const c = { x: (a.x + b.x) / 2 + nx * len * bow, y: (a.y + b.y) / 2 + ny * len * bow };
+    // the head sits on the curve's end tangent; the shaft stops inside it
+    const tx = b.x - c.x, ty = b.y - c.y, tl = Math.hypot(tx, ty) || 1;
+    const ux = tx / tl, uy = ty / tl, px = -uy, py = ux;
+    const L = 17, W = 10, notch = 0.55;
+    const base = { x: b.x - ux * L * notch, y: b.y - uy * L * notch };
+    const head = [[b.x, b.y], [b.x - ux * L + px * W, b.y - uy * L + py * W], [base.x, base.y], [b.x - ux * L - px * W, b.y - uy * L - py * W]].map(([x, y]) => `${fx(x)},${fx(y)}`).join(' ');
+    const d = `M${fx(a.x)} ${fx(a.y)} Q${fx(c.x)} ${fx(c.y)} ${fx(base.x)} ${fx(base.y)}`;
+    return `<g class="tb-arrow${ghost ? ' ghost' : ''}" style="--seat:${colour}">`
+      + `<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${fx(a.x)}" y1="${fx(a.y)}" x2="${fx(b.x)}" y2="${fx(b.y)}"><stop offset="0" stop-color="${colour}"/><stop offset=".55" stop-color="${colour}"/><stop offset="1" stop-color="#ecd08a"/></linearGradient>`
+      + `<path class="glow" d="${d}"/><path class="case" d="${d}"/><path class="body" d="${d}" stroke="url(#${id})"/><path class="flow" d="${d}"/>`
+      + `<polygon class="headcase" points="${head}"/><polygon class="head" points="${head}"/>`
+      + `<g class="badge" transform="translate(${fx(a.x)} ${fx(a.y)})"><circle r="10.5"/><path d="M0 -5.6 L4.6 -3.9 V0.4 C4.6 3.4 2.3 5.3 0 6.1 C-2.3 5.3 -4.6 3.4 -4.6 0.4 V-3.9 Z"/></g>`
+      + '</g>';
+  }
+  function drawCombatLines() {
+    const st = ctx.state;
+    const byAttacker = new Map();
+    for (const uid of st.zones.battlefield) {
+      const o = st.objects[uid];
+      if (!o?.blocking) continue;
+      if (!byAttacker.has(o.blocking)) byAttacker.set(o.blocking, []);
+      byAttacker.get(o.blocking).push(o);
+    }
+    let svg = '';
+    let i = 0;
+    for (const [auid, blockers] of byAttacker) {
+      const an = ctx.nodes.get(auid);
+      const af = an && !an.classList.contains('parked') && footprint(an);
+      if (!af) continue;
+      blockers.sort((x, y) => (x.blockOrder || 0) - (y.blockOrder || 0));
+      blockers.forEach((o, k) => {
+        const bn = ctx.nodes.get(o.uid);
+        const bf = bn && !bn.classList.contains('parked') && footprint(bn);
+        if (!bf) return;
+        // several blockers on one attacker fan out; one alone bows gently
+        const spread = blockers.length > 1 ? (k - (blockers.length - 1) / 2) * 0.16 : 0.1;
+        const a = edgeToward(bf, af.x, af.y, 4);
+        const b = edgeToward(af, bf.x, bf.y, 3);
+        svg += arrowSvg(`tbArrow${i++}`, a, b, playerColour(st, o.controller), spread);
+      });
+    }
+    el.lines.classList.toggle('still', !ctx.settings.duration);
+    if (arrowLayer._h !== svg) { arrowLayer.innerHTML = svg; arrowLayer._h = svg; }
+    drawAim();
+  }
+  // aiming: the picked blocker to the pointer, or snapped to the attacker under it
+  function drawAim() {
+    const st = ctx.state;
+    let svg = '';
+    const pick = ctx.blockPick && ctx.nodes.get(ctx.blockPick);
+    const pf = pick && aim && footprint(pick);
+    if (pf) {
+      const over = aim.target && ctx.nodes.get(aim.target);
+      const of = over && footprint(over);
+      const end = of ? edgeToward(of, pf.x, pf.y, 3) : { x: aim.x, y: aim.y };
+      const a = edgeToward(pf, end.x, end.y, 4);
+      svg += arrowSvg('tbArrowAim', a, end, playerColour(st, ctx.me), 0.1, { ghost: !of });
+    }
+    aimLayer.classList.toggle('snapped', svg !== '' && !svg.includes(' ghost'));
+    if (aimLayer._h !== svg) { aimLayer.innerHTML = svg; aimLayer._h = svg; }
+  }
+  let aim = null;
+  root.addEventListener('pointermove', (e) => {
+    if (!ctx.blockPick) { if (aim) { aim = null; drawAim(); } return; }
+    const r = el.bf.getBoundingClientRect();
+    const node = e.target.closest?.('.tb-obj.block-target');
+    aim = { x: e.clientX - r.left, y: e.clientY - r.top, target: node?.dataset.uid || null };
+    drawAim();
+  });
+
+  // The attacking player picks how damage is dealt once blocks are in.
+  async function chooseDamage() {
+    const c = ctx.state.combat;
+    const v = await ui.choose('Combat damage', [
+      { label: 'Assign it myself', value: 'manual' },
+      { label: 'Auto-calculate', value: 'auto', primary: true },
+    ], { sub: 'Auto-calculated damage is dealt at once. Until combat moves on, anyone can still adjust it.' });
+    if (v === 'auto') ctx.send({ type: 'combatDamage' });
+    else if (v === 'manual') damagePanel(c?.suggested, { first: true });
+  }
+
+  // Damage per player and creature in this combat, to deal (first) or to change.
+  async function damagePanel(start, { first = false } = {}) {
+    const st = ctx.state, c = st.combat;
+    if (!c) return;
+    const from = start || { players: {}, creatures: {} };
+    const players = [...new Set([...(c.defenders || []), ...Object.keys(from.players || {})])].map((pid) => st.players.find((p) => p.id === pid)).filter((p) => p && !p.lost);
+    const inCombat = st.zones.battlefield.filter((u) => { const o = st.objects[u]; return o && (o.attacking || o.blocking || from.creatures?.[u] != null); });
+    const r = await ui.modal('tb-dmgpanel', (box, done) => {
+      box.append(h('h3.tb-dlg-title', { text: first ? 'Assign combat damage' : 'Adjust combat damage' }));
+      box.append(h('p.tb-dlg-sub', { text: first ? 'Filled in with the automatic numbers. Change any, then deal it.' : 'Life and damage move by the difference. Creatures with lethal damage die when the damage step ends.' }));
+      const f = h('form.tb-dlg-form.tb-dmgform');
+      const row = (label, sub, name, value) => f.append(h('label.tb-dmgrow', {}, h('span.tb-dmgname', {}, h('b', { text: label }), sub ? h('small', { text: sub }) : null), h('input.tb-input', { type: 'number', min: 0, max: 999, step: 1, name, value: value ?? 0 })));
+      if (players.length) f.append(h('div.tb-dmghead', { text: 'Players' }));
+      for (const p of players) row(p.name, `life ${p.life}`, `p:${p.id}`, from.players?.[p.id] || 0);
+      if (inCombat.length) f.append(h('div.tb-dmghead', { text: 'Creatures' }));
+      for (const uid of inCombat) {
+        const o = st.objects[uid], card = cardOf(st, o);
+        const pt = card ? effectivePT(card, o) : null;
+        const role = o.attacking ? 'attacking' : o.blocking ? `blocking ${cardName(cardOf(st, st.objects[o.blocking]), st.objects[o.blocking]?.face)}` : '';
+        const whose = st.players.find((p) => p.id === o.controller)?.name || '';
+        row(cardName(card, o.face), `${whose} · ${pt ? `${pt.p}/${pt.t}` : '?'} · ${role}`, `c:${uid}`, from.creatures?.[uid] || 0);
+      }
+      const btns = h('div.tb-dlg-row', {}, h('button.tb-btn', { type: 'button', text: 'Cancel', on: { click: () => done(null) } }), h('button.tb-btn.primary', { type: 'submit', text: first ? 'Deal damage' : 'Apply' }));
+      f.append(btns);
+      f.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const assign = { players: {}, creatures: {} };
+        for (const [k, v] of new FormData(f)) {
+          const n = Math.max(0, Math.min(999, Math.round(Number(v) || 0)));
+          const [kind, id] = [k.slice(0, 1), k.slice(2)];
+          if (kind === 'p') assign.players[id] = n; else assign.creatures[id] = n;
+        }
+        done(assign);
+      });
+      box.append(f);
+    });
+    if (r) ctx.send({ type: 'combatDamage', assign: r });
+  }
+
+  let handHoverTimer = null;
+  function setHandHover(uid, leaving) {
+    clearTimeout(handHoverTimer);
+    if (drag.active) return;
+    if (uid == null) {
+      handHoverTimer = setTimeout(() => { if (ctx.handHover === leaving) { ctx.handHover = null; layoutHandNodes(); } }, 70);
+      return;
+    }
+    if (ctx.handHover !== uid) { ctx.handHover = uid; layoutHandNodes(); }
+  }
+  let pileTimer = null;
+  function setPileHover(key, leaving) {
+    clearTimeout(pileTimer);
+    if (drag.active) return;
+    if (key == null) { pileTimer = setTimeout(() => { if (ctx.hoverPile === leaving) { ctx.hoverPile = null; layoutField(); } }, 120); return; }
+    if (ctx.hoverPile !== key) { ctx.hoverPile = key; layoutField(); }
+  }
+
+  // ---------- seats ----------
+  const seatEls = new Map(); // opponent pid -> { seat, bar, field, plate parts }
+  function selfId() { return ctx.me && ctx.state.players.some((p) => p.id === ctx.me) ? ctx.me : ctx.state.players[0]?.id; }
+  function opponents() {
+    const ps = ctx.state.players, me0 = selfId();
+    const i = ps.findIndex((p) => p.id === me0);
+    return [...ps.slice(i + 1), ...ps.slice(0, Math.max(0, i))].filter((p) => p.id !== me0);
+  }
+  const isCommander = () => !!(ctx.state.mode?.commander || ctx.state.options?.mode === 'commander');
+
+  function buildPlate(pid, mine) {
+    const plate = h(`div.tb-plate${mine ? '.mine' : '.opp'}`, { dataset: { pid } });
+    const portrait = h('button.tb-portrait', { type: 'button', dataset: { act: 'player-menu', pid }, title: 'Player tools' }, h('span.tb-mono'), h('span.tb-ring'));
+    const name = h('div.tb-pname');
+    const life = h('div.tb-life', { dataset: { pid } },
+      h('button.tb-lifebtn.minus', { type: 'button', dataset: { act: 'life', pid, d: '-1' }, 'aria-label': 'Lose 1 life', text: '−' }),
+      h('span.tb-life-n'),
+      h('button.tb-lifebtn.plus', { type: 'button', dataset: { act: 'life', pid, d: '1' }, 'aria-label': 'Gain 1 life', text: '+' }),
+      h('span.tb-life-delta'));
+    const chips = h('div.tb-chips');
+    const info = h('div.tb-pinfo', {}, name, chips);
+    plate.append(portrait, life, info);
+    const parts = { plate, portrait, name, life, chips };
+    if (!mine) {
+      parts.handbacks = h('div.tb-handbacks', { dataset: { pile: 'hand', pid }, title: 'Cards in hand' });
+      parts.minipiles = h('div.tb-minipiles');
+      for (const z of ['library', 'graveyard', 'exile', 'command']) parts.minipiles.append(makePile(pid, z, true));
+      plate.append(parts.handbacks, parts.minipiles);
+    } else {
+      parts.mana = h('div.tb-mana');
+      plate.append(parts.mana);
+    }
+    return parts;
+  }
+
+  const PILE_LABEL = { library: 'Library', graveyard: 'Graveyard', exile: 'Exile', command: 'Command' };
+  const PILE_ICON = { library: ICON.library, graveyard: ICON.grave, exile: ICON.exile, command: ICON.crown };
+  function makePile(pid, zone, mini) {
+    const p = h(`div.tb-pile${mini ? '.mini' : ''}`, { dataset: { pile: zone, pid, drop: zone, owner: pid } },
+      h('div.tb-pile-card', {}, h('span.tb-pile-glyph', { html: PILE_ICON[zone] }), h('div.tb-pile-top'), h('span.tb-pile-n')),
+      mini ? null : h('div.tb-pile-cap', { text: PILE_LABEL[zone] }));
+    p.dataset.act = 'pile';
+    p.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      const top = pileUids(pid, zone).at(zone === 'graveyard' ? -1 : 0);
+      if (zone === 'library') { openLibraryMenu(pid, p); return; }
+      if (top) openCardMenu(top, p);
+    });
+    // drag the top card of your own graveyard / exile / command pile
+    drag.bind(p, () => {
+      if (pid !== ctx.me || zone === 'library') return null;
+      const top = pileUids(pid, zone).at(zone === 'graveyard' ? -1 : 0);
+      return top ? { uid: top, from: zone } : null;
+    });
+    return p;
+  }
+
+  function pileUids(pid, zone) {
+    const z = ctx.state.zones;
+    if (zone === 'exile') return z.exile.filter((u) => ctx.state.objects[u]?.owner === pid);
+    return z.byPlayer?.[pid]?.[zone] || [];
+  }
+
+  function updatePile(p, pid, zone) {
+    const pl = ctx.state.players.find((x) => x.id === pid);
+    const uids = zone === 'library' ? (ctx.state.zones.byPlayer?.[pid]?.libraryTop || []) : pileUids(pid, zone);
+    const n = zone === 'library' ? (pl?.counts?.library ?? 0) : uids.length;
+    const top = zone === 'graveyard' ? uids.at(-1) : uids[0];
+    const box = p.querySelector('.tb-pile-top');
+    const depth = Math.min(6, Math.ceil(n / 8));
+    const sig = `${zone}|${top || ''}|${n > 0}`;
+    p.style.setProperty('--depth', depth);
+    if (box._sig !== sig) {
+      box._sig = sig;
+      box.replaceChildren();
+      const obj = top && ctx.state.objects[top];
+      const c = obj && cardOf(ctx.state, obj);
+      if (n > 0 && c && !obj.faceDown) {
+        const cn = renderCard(c, { size: 'stack', face: obj.face || 0 });
+        cn.style.setProperty('--w', 'var(--pw)');
+        box.append(cn);
+      } else if (n > 0) box.append(cardBack());
+      p.classList.toggle('revealed', zone === 'library' && !!c);
+    }
+    p.classList.toggle('is-empty', n === 0);
+    p.querySelector('.tb-pile-n').textContent = n;
+    let tax = '';
+    if (zone === 'command' && pl?.commanderCasts) tax = ` · tax +${pl.commanderCasts * 2}`;
+    p.title = `${PILE_LABEL[zone]}: ${plural(n, 'card')}${tax}${pid === ctx.me ? (zone === 'library' ? ' · click for draw, mill, scry…' : ' · click to open, drag the top card out') : ''}`;
+    p.classList.toggle('taxed', !!tax);
+    p.dataset.tax = tax ? `+${pl.commanderCasts * 2}` : '';
+    p.hidden = zone === 'command' && !isCommander();
+    if (p.classList.contains('mini') && (zone === 'exile' || zone === 'command')) p.hidden = n === 0 && !(zone === 'command' && isCommander());
+  }
+
+  function updatePlate(parts, p) {
+    const { state } = ctx;
+    const active = state.turn?.active === p.id;
+    parts.plate.style.setProperty('--seat', playerColour(state, p.id));
+    parts.plate.classList.toggle('active', active && state.phase === 'playing');
+    parts.plate.classList.toggle('out', !!(p.lost || p.conceded));
+    parts.plate.classList.toggle('offline', p.connected === false);
+    parts.portrait.querySelector('.tb-mono').textContent = initials(p.name);
+    const nameHtml = `<span class="tb-pn">${esc(p.name)}</span>${p.id === ctx.me ? '' : ''}${p.connected === false ? '<span class="tb-tag">away</span>' : ''}${p.lost || p.conceded ? `<span class="tb-tag">${p.conceded ? 'conceded' : 'out'}</span>` : ''}${state.suggestLoss?.pid === p.id && p.id !== ctx.me && !p.lost && !p.conceded ? `<span class="tb-tag danger" title="${esc(state.suggestLoss.text || '')}">${{ life: 'no life', poison: 'poisoned', commanderDamage: 'cmdr dmg', emptyLibrary: 'decked' }[state.suggestLoss.reason] || 'lost?'}</span>` : ''}`;
+    if (parts.name._h !== nameHtml) { parts.name.innerHTML = nameHtml; parts.name._h = nameHtml; }
+    const pend = ctx.lifePending.get(p.id);
+    const lifeN = parts.life.querySelector('.tb-life-n');
+    const lv = p.life + (pend?.delta || 0);
+    if (lifeN.textContent !== String(lv)) {
+      const was = Number(lifeN.textContent);
+      lifeN.textContent = lv;
+      if (lifeN.textContent && !Number.isNaN(was) && ctx.settings.duration) lifeN.animate([{ transform: 'scale(1.18)', color: lv < was ? '#ff9b85' : '#b9f0c4' }, { transform: 'none' }], { duration: 380, easing: 'ease-out' });
+    }
+    parts.life.classList.toggle('low', lv <= 5);
+    const d = parts.life.querySelector('.tb-life-delta');
+    d.textContent = pend?.delta ? (pend.delta > 0 ? `+${pend.delta}` : `${pend.delta}`) : '';
+    d.classList.toggle('show', !!pend?.delta);
+    d.classList.toggle('neg', (pend?.delta || 0) < 0);
+    // chips: poison, counters, commander damage
+    let ch = '';
+    if (p.poison) ch += `<span class="tb-chip poison" title="Poison counters" data-act="poison" data-pid="${esc(p.id)}">${ICON.poison}${p.poison}</span>`;
+    for (const [k, v] of Object.entries(p.counters || {})) if (v && k !== 'poison') ch += `<span class="tb-chip" title="${esc(k)}">${esc(k[0].toUpperCase() + k.slice(1))} ${v}</span>`;
+    if (isCommander()) {
+      for (const src of commanderSources(p.id)) {
+        const n = p.commanderDamage?.[src.uid] || 0;
+        if (!n && p.id !== selfId()) continue; // opponents' plates: only damage they have actually taken
+        ch += `<button type="button" class="tb-chip cmd${n >= 15 ? ' hot' : ''}" style="--src:${src.colour}" data-act="cmd" data-pid="${esc(p.id)}" data-from="${esc(src.uid)}" title="Commander damage from ${esc(src.name)} (click +1, right-click −1)">${ICON.sword}<b>${n}</b></button>`;
+      }
+    }
+    if (parts.chips._h !== ch) { parts.chips.innerHTML = ch; parts.chips._h = ch; }
+    if (parts.handbacks) {
+      const n = p.counts?.hand ?? 0;
+      const hb = `${Array.from({ length: Math.min(n, 9) }, (_, i) => `<i style="--i:${i - (Math.min(n, 9) - 1) / 2}"></i>`).join('')}<b>${n}</b>`;
+      if (parts.handbacks._h !== hb) { parts.handbacks.innerHTML = hb; parts.handbacks._h = hb; }
+      parts.handbacks.title = `${plural(n, 'card')} in hand`;
+    }
+    if (parts.minipiles) for (const pile of parts.minipiles.children) updatePile(pile, p.id, pile.dataset.pile);
+    if (parts.mana) {
+      const pool = p.manaPool || {};
+      const mh = COLORS.map((c) => `<button type="button" class="tb-mana-pip${pool[c] ? ' on' : ''}" data-act="mana" data-c="${c}" title="${COLOR_NAME[c]} mana: ${pool[c] || 0} (click +1, right-click −1)">${manaPipHTML(c)}<b>${pool[c] || 0}</b></button>`).join('');
+      if (parts.mana._h !== mh) { parts.mana.innerHTML = mh; parts.mana._h = mh; }
+    }
+  }
+
+  // commander damage is keyed by the stable commanderId ('cmd-<pid>-<n>'), not the uid
+  function commanderSources(pid) {
+    const out = new Map();
+    for (const o of Object.values(ctx.state.objects)) {
+      if (!o.isCommander || !o.commanderId || o.owner === pid || out.has(o.commanderId)) continue;
+      const c = cardOf(ctx.state, o);
+      out.set(o.commanderId, { uid: o.commanderId, name: c ? cardName(c) : 'their commander', colour: playerColour(ctx.state, o.owner), owner: o.owner });
+    }
+    const p = ctx.state.players.find((x) => x.id === pid);
+    for (const k of Object.keys(p?.commanderDamage || {})) if (!out.has(k)) {
+      const owner = /^cmd-(.+)-\d+$/.exec(k)?.[1];
+      const on = ctx.state.players.find((x) => x.id === owner);
+      out.set(k, { uid: k, name: on ? `${on.name}’s commander` : 'a commander', colour: owner ? playerColour(ctx.state, owner) : '#9a8f80', owner });
+    }
+    return [...out.values()];
+  }
+
+  // ---------- layout (positions only) ----------
+  function scaleUnit() {
+    const r = root.getBoundingClientRect();
+    return { u: Math.min(r.width / 1920, r.height / 1080), W: r.width, H: r.height };
+  }
+
+  function applyScale() {
+    const { u, W, H } = scaleUnit();
+    ctx.u = u;
+    // chrome (text, buttons, panels) keeps a readable floor on small screens; cards follow u exactly
+    const uc = Math.max(u, Math.min(0.8, W / 1600, H / 900));
+    ctx.uc = uc;
+    root.style.setProperty('--u', `${uc}px`);
+    root.style.setProperty('--tb-card', `${u * ctx.settings.cardScale}px`);
+    // the resting hand shows ~64% of each card; my battlefield ends just above it
+    const handCh = 180 * u * ctx.settings.cardScale * 88 / 63;
+    ctx.handShow = 0.64;
+    const myb = Math.round(handCh * ctx.handShow + 6 * u);
+    root.style.setProperty('--myb', `${myb}px`);
+    // the midline sits where both battlefields get the same height
+    let oppTop = (seatEls.size > 1 ? 100 : 96) * uc;
+    const firstPlate = seatEls.size ? [...seatEls.values()][0].parts.plate : null;
+    if (firstPlate?.isConnected) { const pr = firstPlate.getBoundingClientRect(), rr = root.getBoundingClientRect(); if (pr.height) oppTop = pr.bottom - rr.top + 6 * uc; }
+    root.style.setProperty('--opptop', `${oppTop}px`);
+    root.style.setProperty('--mid', `${Math.round((H - myb + oppTop) / 2)}px`);
+    root.classList.toggle('tb-narrow', W / H < 1.6);
+    root.classList.toggle('tb-cb', !!ctx.settings.colourBlind);
+    root.classList.toggle('tb-reduce', !!ctx.settings.reduce || ctx.settings.animation === 'off');
+    root.style.setProperty('--tb-dur', `${ctx.settings.reduce ? 0 : ctx.settings.duration}ms`);
+  }
+
+  function layoutField() {
+    if (!ctx.state) return;
+    const rootR = root.getBoundingClientRect();
+    const rel = (r) => ({ x: r.left - rootR.left, y: r.top - rootR.top, w: r.width, h: r.height });
+    const k = ctx.settings.cardScale;
+    const maxW = 156 * ctx.u * k, minW = 44 * ctx.u;
+    const bf = ctx.state.zones.battlefield;
+    // attachments that sit on someone else's permanent are laid out with their host
+    const foreign = new Map();
+    for (const uid of bf) {
+      const o = ctx.state.objects[uid];
+      const host = o?.attachedTo && ctx.state.objects[o.attachedTo];
+      if (host && bf.includes(host.uid) && host.controller !== o.controller) {
+        if (!foreign.has(host.uid)) foreign.set(host.uid, []);
+        foreign.get(host.uid).push(uid);
+      }
+    }
+    const foreignSet = new Set([...foreign.values()].flat());
+    const seats = [{ pid: selfId(), field: el.myField, mirror: false }];
+    for (const [pid, s] of seatEls) seats.push({ pid, field: s.field, mirror: true, hidden: s.seat.classList.contains('collapsed') });
+    for (const seat of seats) seat.rect = rel(seat.field.getBoundingClientRect());
+    // a duel shares one card size between both halves so the table reads as balanced
+    const duel = seats.length === 2;
+    const shared = duel ? Math.min(...seats.map((x) => fitWidth(x.rect.h))) : null;
+    const seatUids = (pid) => bf.filter((u) => ctx.state.objects[u]?.controller === pid && !foreignSet.has(u));
+    // side-by-side opponent strips share one card size (the most crowded strip sets it), so the top
+    // half reads as one even row of boards rather than a patchwork of scales
+    let stripW = null;
+    const strips = seats.filter((x) => x.mirror && !x.hidden && x.rect.h >= 20);
+    if (strips.length > 1) {
+      stripW = Math.min(...strips.map((x) => layoutSeat(ctx.state, x.rect, seatUids(x.pid), { cw: Math.min(maxW, fitWidth(x.rect.h)), minW, mirror: true, foreignAttachments: foreign }).cw));
+    }
+    el.myField.classList.toggle('is-empty', !!ctx.me && ctx.state.phase === 'playing' && !seatUids(selfId()).length);
+    for (const seat of seats) {
+      const uids = seatUids(seat.pid);
+      const rect = seat.rect;
+      if (seat.hidden || rect.h < 20) {
+        // collapsed strip: park its cards at the bar, invisible
+        for (const uid of uids) { const n = ctx.nodes.get(uid); if (n) n.classList.add('parked'); }
+        continue;
+      }
+      const want = Math.min(maxW, seat.mirror && stripW ? stripW : (shared ?? fitWidth(rect.h)));
+      const { placements, cw } = layoutSeat(ctx.state, rect, uids, { cw: want, minW, mirror: seat.mirror, hoverKey: ctx.hoverPile, foreignAttachments: foreign });
+      seat.field.style.setProperty('--fcw', `${cw}px`);
+      for (const pl of placements) {
+        const n = ctx.nodes.get(pl.uid);
+        if (!n) continue;
+        n.classList.remove('parked');
+        n.style.setProperty('--cw', `${pl.cw.toFixed(1)}px`);
+        n.style.transform = `translate(${pl.x.toFixed(1)}px, ${pl.y.toFixed(1)}px)`;
+        n.style.zIndex = pl.z;
+        n._group = pl.group && ctx.state.objects[pl.uid] ? pl.group : null;
+        n.classList.toggle('mirror', seat.mirror);
+        n.classList.toggle('attachment', !!pl.attachment);
+        n.classList.toggle('small', pl.cw < 92 * ctx.u);
+        if (pl.pile) n.dataset.pile = pl.pile; else delete n.dataset.pile;
+      }
+    }
+  }
+
+  function handUids() {
+    const mine = ctx.me && ctx.state.zones.byPlayer?.[ctx.me]?.hand;
+    return mine ? orderedHand(ctx, mine) : [];
+  }
+
+  function layoutHandNodes() {
+    if (!ctx.state) return;
+    const rootR = root.getBoundingClientRect();
+    const u = ctx.u, cw = 180 * u * ctx.settings.cardScale;
+    const left = el.plate.getBoundingClientRect().right - rootR.left + 20 * ctx.uc;
+    const right = el.rail.getBoundingClientRect().left - rootR.left - 20 * ctx.uc;
+    const uids = handUids();
+    const dragging = drag.payload?.from === 'hand' ? drag.payload.uid : null;
+    const list = dragging && ctx.handGap != null ? uids.filter((x) => x !== dragging) : uids;
+    const geom = layoutHand(list, { left, right, bottom: rootR.height, cw, show: ctx.handShow || 0.64, hover: ctx.handHover, gapAt: ctx.handGap, dragging: !!dragging });
+    ctx.handGeom = geom;
+    const playable = playableSet();
+    for (const pl of geom.placements) {
+      const n = ctx.nodes.get(pl.uid);
+      if (!n) continue;
+      n.style.setProperty('--cw', `${pl.cw}px`);
+      n.style.transform = `translate(${pl.x.toFixed(1)}px, ${pl.y.toFixed(1)}px) rotate(${pl.rot.toFixed(2)}deg) scale(${pl.scale})`;
+      n.style.zIndex = pl.z;
+      n.classList.toggle('lifted', pl.scale > 1);
+      n.classList.toggle('playable', playable.has(pl.uid));
+    }
+    // the drop zone covers the resting hand
+    const zr = { left, right, top: rootR.height - geom.ch * (ctx.handShow || 0.64) - 10 * u };
+    Object.assign(el.handZone.style, { left: `${zr.left}px`, width: `${Math.max(0, zr.right - zr.left)}px`, top: `${zr.top}px` });
+  }
+
+  function playableSet() {
+    const s = new Set();
+    const st = ctx.state, mine = ctx.me;
+    if (!mine || st.phase !== 'playing') return s;
+    const p = st.players.find((x) => x.id === mine);
+    if (!p || p.lost || p.conceded) return s;
+    const myTurn = st.turn?.active === mine;
+    const main = st.turn?.step === 'main1' || st.turn?.step === 'main2';
+    for (const uid of st.zones.byPlayer?.[mine]?.hand || []) {
+      const c = cardOf(st, st.objects[uid]);
+      if (!c) continue;
+      if (isLand(c)) { if (myTurn && main && !(p?.landsPlayed > 0) && !st.zones.stack.length) s.add(uid); }
+      else if ((isInstantSpeed(c) || (myTurn && main && !st.zones.stack.length)) && st.mana?.castable?.[uid]?.some((f) => f.ok && !f.land)) s.add(uid);
+    }
+    return s;
+  }
+
+  function layout() {
+    if (!ctx.state) return;
+    applyScale();
+    layoutSeatsCss();
+    layoutField();
+    layoutHandNodes();
+    drawCombatLines();
+  }
+
+  function layoutSeatsCss() {
+    const n = seatEls.size;
+    root.classList.toggle('ffa', n > 1);
+    root.classList.toggle('duel', n <= 1);
+    el.opps.dataset.n = n;
+    for (const [pid, s] of seatEls) {
+      s.seat.classList.toggle('zoomed', ctx.zoomPid === pid);
+      s.seat.classList.toggle('collapsed', !!ctx.zoomPid && ctx.zoomPid !== pid);
+    }
+  }
+
+  // ---------- render ----------
+  function render(events) {
+    const { state } = ctx;
+    const before = events?.length ? snapshot(ctx) : null;
+    root.dataset.phase = state.phase;
+    el.railhead.querySelector('.tb-tn-code').textContent = state.code || '';
+    root.classList.toggle('spectator', !ctx.me);
+
+    // opponent seats
+    const opps = opponents();
+    for (const [pid, s] of seatEls) if (!opps.some((p) => p.id === pid)) { ro.unobserve(s.field); s.seat.remove(); seatEls.delete(pid); if (ctx.zoomPid === pid) ctx.zoomPid = null; }
+    opps.forEach((p, i) => {
+      let s = seatEls.get(p.id);
+      if (!s) {
+        const parts = buildPlate(p.id, false);
+        const field = h('div.tb-field', { dataset: { pid: p.id } });
+        const seat = h('section.tb-seat', { dataset: { pid: p.id } }, parts.plate, field, h('button.tb-zoom', { type: 'button', dataset: { act: 'zoom', pid: p.id }, title: 'Zoom (Esc to return)', html: '<svg viewBox="0 0 24 24" class="tb-ico"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>' }));
+        s = { seat, field, parts };
+        seatEls.set(p.id, s);
+        ro.observe(field); // strips resize (zoom, players leaving) without the window changing
+      }
+      if (el.opps.children[i] !== s.seat) el.opps.insertBefore(s.seat, el.opps.children[i] || null);
+      s.seat.style.setProperty('--seat', playerColour(state, p.id));
+      s.seat.classList.toggle('active', state.turn?.active === p.id);
+      updatePlate(s.parts, p);
+    });
+
+    // my plate + piles
+    const selfP = state.players.find((p) => p.id === selfId());
+    if (selfP) {
+      if (!ctx.myParts || ctx.myParts.pid !== selfP.id) {
+        ctx.myParts = { ...buildPlate(selfP.id, true), pid: selfP.id };
+        el.plate.replaceChildren(ctx.myParts.plate);
+        el.piles.replaceChildren(...['library', 'graveyard', 'exile', 'command'].map((z) => makePile(selfP.id, z, false)));
+      }
+      updatePlate(ctx.myParts, selfP);
+      for (const pile of el.piles.children) updatePile(pile, selfP.id, pile.dataset.pile);
+      el.piles.classList.toggle('cmdr', isCommander());
+    }
+
+    // permanents
+    const live = new Set();
+    for (const uid of state.zones.battlefield) {
+      const o = state.objects[uid];
+      if (!o) continue;
+      const n = ensureNode(uid, 'battlefield');
+      fillObjNode(ctx, n, o, 'battlefield');
+      n.style.setProperty('--seat', playerColour(state, o.controller));
+      upgradeHover(n);
+      if (n.parentNode !== el.bf) el.bf.append(n);
+      live.add(uid);
+    }
+    // hand
+    for (const uid of handUids()) {
+      const o = state.objects[uid];
+      if (!o) continue;
+      const n = ensureNode(uid, 'hand');
+      fillObjNode(ctx, n, o, 'hand');
+      n.classList.toggle('revealed', !!o.revealedTo?.length);
+      if (n.parentNode !== el.hand) el.hand.append(n);
+      live.add(uid);
+    }
+    // stack
+    renderStack(live);
+    // drop nodes that left
+    // a card that leaves while hovered takes its hover preview with it (a removed node gets no mouseleave)
+    for (const [uid, n] of ctx.nodes) if (!live.has(uid)) {
+      if (ctx.hoverUid === uid) { ctx.hoverUid = null; hideFallbackPreview(); n.dispatchEvent(new MouseEvent('mouseleave')); }
+      n.remove(); ctx.nodes.delete(uid);
+    }
+    if (ctx.handHover && !live.has(ctx.handHover)) ctx.handHover = null;
+
+    markCombat();
+    renderLadder();
+    renderAction();
+    renderLog(events);
+    layout();
+    renderOverlays(ctx);
+    if (before) playEvents(ctx, before, events, { pileRect });
+    if (events?.length) eventEffects(events);
+  }
+
+  function renderStack(live) {
+    const list = el.stack.querySelector('.tb-stacklist');
+    const uids = [...ctx.state.zones.stack].reverse(); // top first
+    el.stack.classList.toggle('is-empty', uids.length === 0);
+    el.stack.querySelector('.tb-stackn').textContent = uids.length ? uids.length : '';
+    const want = [];
+    uids.forEach((uid, i) => {
+      const o = ctx.state.objects[uid];
+      if (!o) return;
+      const n = ensureNode(uid, 'stack');
+      fillObjNode(ctx, n, o, 'stack');
+      n.style.setProperty('--cw', 'calc(var(--u) * 84)');
+      n.style.transform = '';
+      n.style.zIndex = '';
+      const c = cardOf(ctx.state, o);
+      let row = n.parentNode?.classList.contains('tb-stackitem') ? n.parentNode : null;
+      if (!row) {
+        row = h('div.tb-stackitem', {}, n, h('div.tb-stackmeta'));
+      }
+      const pl = ctx.state.players.find((p) => p.id === o.controller);
+      const meta = row.querySelector('.tb-stackmeta');
+      const mh = `<div class="tb-sname">${esc(c ? cardName(c, o.face || 0) : 'Face-down spell')}</div><div class="tb-sby" style="--seat:${playerColour(ctx.state, o.controller)}">${esc(pl?.name || '')}</div>${i === 0 && o.controller === ctx.me ? `<button type="button" class="tb-btn small primary" data-act="resolve" data-uid="${esc(uid)}">Resolve</button>` : ''}`;
+      if (meta._h !== mh) { meta.innerHTML = mh; meta._h = mh; }
+      row.classList.toggle('top', i === 0);
+      row.style.setProperty('--seat', playerColour(ctx.state, o.controller));
+      want.push(row);
+      live.add(uid);
+    });
+    want.forEach((row, i) => { if (list.children[i] !== row) list.insertBefore(row, list.children[i] || null); });
+    while (list.children.length > want.length) list.lastChild.remove();
+  }
+
+  const STOP_DEFAULT = ['main1', 'main2', 'blockers'];
+  const LADDER = [['Beginning', ['untap', 'upkeep', 'draw']], ['', ['main1']], ['Combat', ['beginCombat', 'attackers', 'blockers', 'damage', 'endCombat']], ['', ['main2']], ['Ending', ['end', 'cleanup']]];
+  const LADDER_LABEL = { ...STEP_LABEL, beginCombat: 'Begin combat', main1: 'Main phase 1', main2: 'Main phase 2' };
+  function renderLadder() {
+    const st = ctx.state;
+    const stops = new Set(store.get(`mtg.stops.${ctx.me || 'spectator'}`, STOP_DEFAULT));
+    const activeP = st.players.find((p) => p.id === st.turn?.active);
+    const mine = st.turn?.active === ctx.me;
+    const cur = st.turn?.step;
+    const curI = STEPS.indexOf(cur);
+    const playing = st.phase === 'playing';
+    const html = `<div class="tb-ladhead" style="--seat:${activeP ? playerColour(st, activeP.id) : 'var(--tb-brass)'}"><span class="tb-turnno">Turn ${st.turn?.number ?? 0}</span><span class="tb-whose">${playing ? (mine ? 'Your turn' : `${esc(activeP?.name || '')}’s turn`) : st.phase === 'mulligan' ? 'Mulligans' : ''}</span></div>`
+      + LADDER.map(([name, g]) => `<div class="tb-ladgroup${g.includes(cur) ? ' here' : ''}">${name ? `<span class="tb-ladname">${name}</span>` : ''}${g.map((s) => `<button type="button" class="tb-step${playing && s === cur ? ' cur' : ''}${playing && STEPS.indexOf(s) < curI ? ' past' : ''}${stops.has(s) ? ' stop' : ''}" data-act="stop" data-step="${s}" title="${LADDER_LABEL[s]} · click to ${stops.has(s) ? 'remove the' : 'set a'} stop"><i class="tb-stopdot"></i><span>${STEP_LABEL[s]}</span></button>`).join('')}</div>`).join('')
+      + '<div class="tb-ladkey"><i class="tb-stopdot"></i>Stop</div>';
+    if (el.ladder._h !== html) { el.ladder.innerHTML = html; el.ladder._h = html; }
+    el.ladder.classList.toggle('mine', mine);
+    el.ladder.style.setProperty('--seat', activeP ? playerColour(st, activeP.id) : 'var(--tb-brass)');
+    // midline chip
+    const chip = el.mid.querySelector('.tb-turnchip');
+    const ch = playing ? `<span class="tb-dot" style="--seat:${activeP ? playerColour(st, activeP.id) : '#888'}"></span>${mine ? 'Your turn' : `${esc(activeP?.name || '')}’s turn`}<span class="tb-sep">·</span><span class="tb-chipstep">${LADDER_LABEL[cur] || ''}</span>` : '';
+    if (chip._h !== ch) { chip.innerHTML = ch; chip._h = ch; }
+    el.mid.classList.toggle('mine', mine);
+    el.mid.style.setProperty('--seat', activeP ? playerColour(st, activeP.id) : 'var(--tb-brass)');
+  }
+
+  function nextStepName() {
+    const st = ctx.state;
+    const i = STEPS.indexOf(st.turn?.step);
+    if (i < 0 || i >= STEPS.length - 1) return 'Next turn';
+    return STEP_LABEL[STEPS[i + 1]];
+  }
+
+  // What the big button does during combat (null: the usual Next step).
+  function combatAction() {
+    const st = ctx.state, c = st.combat, step = st.turn?.step;
+    if (st.phase !== 'playing' || !ctx.me || selfPlayer()?.lost) return null;
+    const mine = st.turn?.active === ctx.me;
+    const myCount = (f) => st.zones.battlefield.filter((u) => { const o = st.objects[u]; return o && o.controller === ctx.me && f(o); }).length;
+    if (mine && step === 'main1') return { main: 'To combat', sub: 'choose attackers', mode: 'combat' };
+    if (mine && step === 'attackers' && c && !c.declared) {
+      const n = myCount((o) => o.attacking);
+      return n ? { main: `Attack with ${n}`, sub: 'confirm attackers', mode: 'attack' } : { main: 'No attacks', sub: 'skip to end of combat', mode: 'attack' };
+    }
+    if (step === 'blockers' && c?.declared && c.defenders?.includes(ctx.me) && !c.blocksDone?.includes(ctx.me)) {
+      const n = myCount((o) => o.blocking);
+      return { main: n ? `Block with ${n}` : 'No blocks', sub: 'done blocking', mode: 'block' };
+    }
+    if (mine && step === 'blockers' && c?.declared) {
+      const waiting = (c.waiting || []).map((pid) => st.players.find((p) => p.id === pid)?.name).filter(Boolean);
+      if (waiting.length) return { main: 'Waiting for blocks', sub: waiting.join(', '), mode: 'off' };
+      return { main: 'Combat damage', sub: 'auto or by hand', mode: 'damage' };
+    }
+    return null;
+  }
+
+  function renderAction() {
+    const st = ctx.state;
+    const btn = el.action.querySelector('.tb-actbtn');
+    const mine = st.turn?.active === ctx.me;
+    let main = '', sub = '', mode = 'idle';
+    if (!ctx.me) { main = 'Spectating'; mode = 'off'; }
+    else if (st.phase === 'mulligan') { main = 'Mulligans'; sub = 'Choose your hand'; mode = 'off'; }
+    else if (st.phase === 'ended') { main = 'Game over'; sub = 'Results'; mode = 'results'; }
+    else if (st.phase !== 'playing') { main = 'Waiting'; mode = 'off'; }
+    else if (combatAction()) ({ main, sub, mode } = combatAction());
+    else if (mine) { main = st.turn?.step === 'cleanup' ? 'End turn' : 'Next step'; sub = `to ${nextStepName()}`; mode = 'next'; }
+    else { const a = st.players.find((p) => p.id === st.turn?.active); main = `${a?.name || 'Their'}’s turn`; sub = 'Waiting'; mode = 'off'; }
+    btn.querySelector('.tb-act-main').textContent = main;
+    btn.querySelector('.tb-act-sub').textContent = sub;
+    btn.dataset.mode = mode;
+    btn.disabled = mode === 'off';
+    el.action.classList.toggle('mine', mine && st.phase === 'playing');
+    const et = el.action.querySelector('.tb-endturn');
+    et.disabled = !(mine && st.phase === 'playing');
+    et.querySelector('kbd').textContent = kb('endTurn');
+    et.title = `End turn (${kb('endTurn')})`;
+    el.action.querySelector('[data-act="untapAll"]').title = `Untap all (${kb('untapAll')})`;
+    btn.title = mode !== 'off' && mode !== 'results' ? `${main} (${kb('nextStep')})` : '';
+    const c = st.combat;
+    el.action.querySelector('.tb-adjdmg').hidden = !(ctx.me && st.phase === 'playing' && st.turn?.step === 'damage' && c?.damage && !c.damage.final && !selfPlayer()?.lost);
+    const out = !!(selfPlayer()?.lost || selfPlayer()?.conceded);
+    for (const b of el.action.querySelectorAll('.tb-tool:not(.tb-endturn)')) b.disabled = !ctx.me || st.phase !== 'playing' || out;
+    root.classList.toggle('tb-out', out && st.phase === 'playing');
+    if (out && st.phase === 'playing') { btn.querySelector('.tb-act-sub').textContent = 'You are out · watching'; }
+  }
+
+  // ---------- log & chat ----------
+  let logSeen = 0;
+  function renderLog() {
+    const st = ctx.state;
+    const list = el.log.querySelector('.tb-loglist');
+    const items = [...(st.log || [])];
+    if (!items.some((e) => e.type === 'chat')) for (const c of st.chat || []) items.push({ type: 'chat', by: c.pid, message: c.text, text: c.text, at: c.at, seq: (c.at || 0) });
+    const keyOf = (e) => `${e.seq}|${e.type}|${e.text}`;
+    const sig = items.map(keyOf).join('\n');
+    if (list._sig !== sig) {
+      list._sig = sig;
+      const atBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 40;
+      list.innerHTML = items.slice(-100).map((e) => {
+        const who = st.players.find((p) => p.id === e.by);
+        const col = who ? playerColour(st, who.id) : '#8a7d6b';
+        if (e.type === 'chat') return `<div class="tb-logline chat" style="--seat:${col}"><b>${esc(who?.name || '?')}</b> ${esc(e.message ?? e.text)}</div>`;
+        if (e.type === 'emote') return `<div class="tb-logline emote" style="--seat:${col}"><b>${esc(who?.name || '?')}</b> <i>${esc(EMOTE_TEXT[e.kind] || e.text || '')}</i></div>`;
+        const cardRef = e.card && st.cards?.[e.card] ? ` data-card="${esc(e.card)}"` : '';
+        return `<div class="tb-logline${e.type === 'turn' ? ' turn' : ''}${e.manual ? ' manual' : ''}" style="--seat:${col}"${cardRef}>${esc(e.text || e.type)}</div>`;
+      }).join('');
+      if (atBottom || !ctx.logInit) { list.scrollTop = list.scrollHeight; requestAnimationFrame(() => { list.scrollTop = list.scrollHeight; }); }
+      ctx.logInit = true;
+    }
+    const last = items.at(-1);
+    el.log.querySelector('.tb-logticker').textContent = last ? (last.type === 'chat' ? `${st.players.find((p) => p.id === last.by)?.name || ''}: ${last.message ?? last.text}` : last.text || '') : '';
+    el.log.classList.toggle('open', !!ctx.logOpen);
+    const unseen = items.length - logSeen;
+    if (ctx.logOpen) logSeen = items.length;
+    el.log.classList.toggle('unread', !ctx.logOpen && unseen > 0 && logSeen > 0);
+  }
+  const EMOTE_TEXT = { nice: 'Nice!', thinking: 'Thinking…', oops: 'Oops', gg: 'Good game' };
+
+  el.log.querySelector('.tb-chat').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const inp = el.log.querySelector('.tb-chatin');
+    const text = inp.value.trim().slice(0, 200);
+    if (text) ctx.send({ type: 'chat', text });
+    inp.value = '';
+  });
+  // right-click a log line with a card: preview it
+  el.log.querySelector('.tb-loglist').addEventListener('contextmenu', (e) => {
+    const line = e.target.closest('[data-card]');
+    if (!line) return;
+    e.preventDefault();
+    const c = ctx.state.cards[line.dataset.card];
+    if (c && ctx.preview?.openPreview) ctx.preview.openPreview(c, { anchor: line });
+    else if (c) ui.openMenu([], line, { title: cardName(c), card: renderCard(c, { size: 'hover' }) });
+  });
+
+  // ---------- event side effects (bubbles, banners) ----------
+  function eventEffects(events) {
+    for (const ev of events) {
+      if (ev.type === 'emote' || ev.type === 'chat') bubble(ev.by, ev.type === 'emote' ? (EMOTE_TEXT[ev.kind] || ev.text) : (ev.message ?? ev.text));
+      if (ev.type === 'turn' && ev.active === ctx.me) ui.toast('Your turn', { ms: 1400, kind: 'turn' });
+      if (ev.type === 'reveal') {
+        const c = ev.card && ctx.state.cards?.[ev.card];
+        if (c) revealPop(c, ev.by);
+      }
+    }
+  }
+  function plateFor(pid) { return pid === selfId() ? el.plate : seatEls.get(pid)?.parts.plate; }
+  function bubble(pid, text) {
+    const p = plateFor(pid);
+    if (!p || !text) return;
+    const r = p.getBoundingClientRect();
+    const b = h('div.tb-bubble', { text: String(text).slice(0, 80) });
+    b.style.left = `${r.left + 24 * ctx.u}px`;
+    if (pid === selfId()) { b.style.bottom = `${innerHeight - r.top + 8}px`; } else { b.style.top = `${r.bottom + 8}px`; b.classList.add('down'); }
+    b.style.setProperty('--seat', playerColour(ctx.state, pid));
+    root.append(b);
+    setTimeout(() => b.classList.add('out'), 2800);
+    setTimeout(() => b.remove(), 3300);
+  }
+  function revealPop(card, pid) {
+    const who = ctx.state.players.find((p) => p.id === pid);
+    const box = h('div.tb-reveal', {}, h('div.tb-reveal-cap', { text: `${who?.name || 'Someone'} reveals` }));
+    const c = renderCard(card, { size: 'hover' });
+    box.append(c);
+    root.append(box);
+    setTimeout(() => box.classList.add('out'), 2800);
+    setTimeout(() => box.remove(), 3300);
+  }
+
+  function pileRect(pid, zone) {
+    if (!zone) return null;
+    if (zone === 'battlefield') return (pid === selfId() ? el.myField : seatEls.get(pid)?.field)?.getBoundingClientRect() || null;
+    if (zone === 'stack') return el.stack.getBoundingClientRect();
+    if (zone === 'hand') {
+      if (pid === selfId()) { const r = el.handZone.getBoundingClientRect(); return new DOMRect(r.left + r.width / 2 - 40, r.top, 80, 112); }
+      return seatEls.get(pid)?.parts.handbacks?.getBoundingClientRect() || null;
+    }
+    const pile = root.querySelector(`.tb-pile[data-pid="${CSS.escape(pid || '')}"][data-pile="${zone}"]`);
+    if (pile && !pile.hidden) return (pile.querySelector('.tb-pile-card') || pile).getBoundingClientRect();
+    return plateFor(pid)?.getBoundingClientRect() || null;
+  }
+  ctx.pileRect = pileRect;
+
+  // ---------- clicks (delegated) ----------
+  root.addEventListener('click', (e) => {
+    const t = e.target.closest('[data-act]');
+    if (!t || !root.contains(t)) return;
+    const act = t.dataset.act;
+    const st = ctx.state;
+    switch (act) {
+      case 'life': return bumpLife(t.dataset.pid, Number(t.dataset.d) * (e.shiftKey ? 5 : 1));
+      case 'cmd': return ctx.me && ctx.send({ type: 'cmdDamage', pid: t.dataset.pid, from: t.dataset.from, delta: 1 });
+      case 'mana': return ctx.me && ctx.send({ type: 'mana', color: t.dataset.c, delta: 1 });
+      case 'poison': return ctx.me && ctx.send({ type: 'counter', pid: t.dataset.pid, kind: 'poison', delta: 1 });
+      case 'player-menu': return ctx.me && ui.openMenu(playerActions(ctx, t.dataset.pid), t, { title: st.players.find((p) => p.id === t.dataset.pid)?.name });
+      case 'pile': return clickPile(t);
+      case 'toggle-log': { ctx.logOpen = !ctx.logOpen; store.set('mtg.table.logOpen', ctx.logOpen); renderLog(); const l = el.log.querySelector('.tb-loglist'); l.scrollTop = l.scrollHeight; return; }
+      case 'emote': return ctx.send({ type: 'emote', kind: t.dataset.kind });
+      case 'token': return ctx.overlays?.tokenDialog();
+      case 'untapAll': return ctx.send({ type: 'untapAll' });
+      case 'endTurn': return ctx.send({ type: 'endTurn' });
+      case 'primary': return primary();
+      case 'adjust-damage': return damagePanel(st.combat?.damage);
+      case 'resolve': return resolveStackObj(ctx, t.dataset.uid);
+      case 'stop': { const k = `mtg.stops.${ctx.me || 'spectator'}`; const s = new Set(store.get(k, STOP_DEFAULT)); s.has(t.dataset.step) ? s.delete(t.dataset.step) : s.add(t.dataset.step); store.set(k, [...s]); renderLadder(); return; }
+      case 'zoom': ctx.zoomPid = ctx.zoomPid === t.dataset.pid ? null : t.dataset.pid; layout(); return;
+      case 'settings': return openSettings();
+      case 'table-menu': return ui.openMenu([
+        { label: 'Settings', icon: ICON.gear, run: () => openSettings() },
+        { label: 'Keyboard shortcuts', icon: ICON.keys, key: '?', run: () => shortcutsHelp() },
+        ...(ctx.me && st.phase === 'playing' && !selfPlayer()?.lost && !selfPlayer()?.conceded ? [{ label: 'Concede', icon: ICON.flag, danger: true, group: 'end', run: async () => { if (await ui.confirm('Concede this game?', 'Concede', { danger: true, sub: st.players.length > 2 ? 'The others play on; you can stay and watch.' : 'Your opponent wins the game.' })) ctx.send({ type: 'concede' }); } }] : []),
+        { label: st.phase === 'playing' && ctx.me ? 'Leave table' : 'Back to the tavern', icon: ICON.door, group: 'end', run: () => ctx.onLeave() },
+      ], t, { title: `Table ${st.code || ''}`, align: 'end' });
+      default: return undefined;
+    }
+  });
+  root.addEventListener('contextmenu', (e) => {
+    const t = e.target.closest('[data-act]');
+    if (!t || !ctx.me) return;
+    if (t.dataset.act === 'cmd') { e.preventDefault(); ctx.send({ type: 'cmdDamage', pid: t.dataset.pid, from: t.dataset.from, delta: -1 }); }
+    if (t.dataset.act === 'mana') { e.preventDefault(); ctx.send({ type: 'mana', color: t.dataset.c, delta: -1 }); }
+    if (t.dataset.act === 'poison') { e.preventDefault(); ctx.send({ type: 'counter', pid: t.dataset.pid, kind: 'poison', delta: -1 }); }
+    if (t.dataset.act === 'life') { e.preventDefault(); bumpLife(t.dataset.pid, -Number(t.dataset.d)); }
+    if (t.dataset.act === 'player-menu') { e.preventDefault(); if (ctx.me) ui.openMenu(playerActions(ctx, t.dataset.pid), t); }
+  });
+  // click on an opponent strip's empty field zooms it (free-for-all)
+  el.opps.addEventListener('click', (e) => {
+    if (seatEls.size < 2 || e.target.closest('[data-act], .tb-obj')) return;
+    const seat = e.target.closest('.tb-seat');
+    if (seat && e.target.closest('.tb-field')) { ctx.zoomPid = ctx.zoomPid === seat.dataset.pid ? null : seat.dataset.pid; layout(); }
+  });
+  // the bf layer sits above the fields: route clicks on empty felt through
+  el.bf.addEventListener('click', (e) => { if (e.target === el.bf) { /* nothing */ } });
+
+  function clickPile(p) {
+    const { pid, pile: zone } = p.dataset;
+    if (zone === 'library') { openLibraryMenu(pid, p); return; }
+    ctx.overlays?.openPile(pid, zone);
+  }
+
+  // your library: draw, mill, scry…; another living player's: make them draw, mill, look, shuffle
+  function openLibraryMenu(pid, anchor) {
+    if (!ctx.me || ctx.state.phase !== 'playing') return;
+    const pl = ctx.state.players.find((x) => x.id === pid);
+    if (!pl) return;
+    const n = pl.counts?.library ?? 0;
+    if (pid === ctx.me) return ui.openMenu(libraryActions(ctx), anchor, { title: `Library · ${n}` });
+    if (pl.lost || pl.conceded || selfPlayer()?.lost) return;
+    ui.openMenu(opponentLibraryActions(ctx, pid), anchor, { title: `${pl.name}’s library · ${n}` });
+  }
+
+  function bumpLife(pid, d) {
+    if (!ctx.me || !d) return;
+    const cur = ctx.lifePending.get(pid) || { delta: 0 };
+    clearTimeout(cur.timer);
+    cur.delta += d;
+    cur.timer = setTimeout(() => {
+      const v = ctx.lifePending.get(pid);
+      ctx.lifePending.delete(pid);
+      if (v?.delta) ctx.send({ type: 'life', pid, delta: v.delta });
+      refreshPlates();
+    }, 1100);
+    ctx.lifePending.set(pid, cur);
+    refreshPlates();
+  }
+  function refreshPlates() {
+    for (const [pid, s] of seatEls) { const p = ctx.state.players.find((x) => x.id === pid); if (p) updatePlate(s.parts, p); }
+    const sp = ctx.state.players.find((x) => x.id === selfId());
+    if (sp && ctx.myParts) updatePlate(ctx.myParts, sp);
+  }
+
+  function primary() {
+    const st = ctx.state;
+    if (st.phase === 'ended') { ctx.dismissed.results = false; renderOverlays(ctx); return; }
+    if (st.phase !== 'playing') return;
+    switch (el.action.querySelector('.tb-actbtn').dataset.mode) {
+      case 'combat': return ctx.send({ type: 'nextStep', to: 'attackers' });
+      case 'attack': return ctx.send({ type: 'declareAttackers' });
+      case 'block': return ctx.send({ type: 'declareBlockers' });
+      case 'damage': return chooseDamage();
+      case 'next': return ctx.send({ type: st.turn.step === 'cleanup' ? 'endTurn' : 'nextStep' });
+      default: return undefined;
+    }
+  }
+
+  function openSettings() {
+    if (ctx.settingsApi?.openSettings) ctx.settingsApi.openSettings();
+    else window.dispatchEvent(new CustomEvent('mtg:open-settings'));
+  }
+  const selfPlayer = () => ctx.state?.players.find((p) => p.id === ctx.me);
+  const kb = (id) => keyLabel(ctx.settings.keybinds?.[id]);
+
+  function shortcutsHelp() {
+    ui.modal('tb-help', (box, done) => {
+      box.append(h('h3.tb-dlg-title', { text: 'Keyboard and mouse' }));
+      const rows = [[kb('nextStep'), 'Next step · confirm'], [kb('endTurn'), 'End turn'], [kb('draw'), 'Draw a card'], [kb('mill'), 'Mill a card'], [kb('scry'), 'Scry 1'], [kb('shuffle'), 'Shuffle your library'], [kb('untapAll'), 'Untap all'], [kb('tapHovered'), 'Tap or untap the card under the mouse'], [kb('close'), 'Close overlays · zoom out'], ['Click', 'Tap or untap your permanent'], ['Double-click', 'Play a card from your hand (paying with your lands)'], ['Shift + double-click', 'Cast, picking which lands pay'], ['Drag', 'Move a card between zones'], ['Right-click', 'Read a card · its tools'], ['Shift-click ±', 'Life ±5']];
+      box.append(h('div.tb-keys', { html: rows.map(([k, v]) => `<kbd>${esc(k)}</kbd><span>${esc(v)}</span>`).join('') }));
+      box.append(h('div.tb-dlg-row', {}, h('button.tb-btn', { type: 'button', text: 'Rebind keys…', on: { click: () => { done(); openSettings(); } } }), h('button.tb-btn.primary', { type: 'button', text: 'Close', on: { click: () => done() } })));
+    });
+  }
+
+  // ---------- keyboard ----------
+  function onKey(e) {
+    if (!ctx.state || e.metaKey) return;
+    if (e.target.closest?.('input, textarea, select, [contenteditable]')) { if (e.key === 'Escape') e.target.blur(); return; }
+    if (!root.isConnected || document.querySelector('dialog[open]')) return;
+    if (ctx.preview?.isPreviewOpen?.() && e.key !== 'Escape') return;
+    const st = ctx.state;
+    const name = keyName(e);
+    if (!name) return;
+    const binds = ctx.settings.keybinds || {};
+    const is = (id) => binds[id] === name;
+    if (is('close') || e.key === 'Escape') {
+      if (ui.escape()) return;
+      if (ctx.overlays?.escape()) return;
+      if (ctx.zoomPid) { ctx.zoomPid = null; layout(); return; }
+      ctx.preview?.closePreviews?.();
+      return;
+    }
+    if (e.key === '?' && !document.querySelector('.tb-scrim')) { shortcutsHelp(); return; }
+    if (document.querySelector('.tb-scrim')) return;
+    if (is('nextStep')) {
+      e.preventDefault();
+      if (ctx.overlays?.confirm()) return;
+      if (st.phase === 'playing') primary();
+      return;
+    }
+    if (!ctx.me || st.phase !== 'playing' || e.ctrlKey || e.altKey) return;
+    if (is('endTurn')) { if (st.turn?.active === ctx.me) { e.preventDefault(); ctx.send({ type: 'endTurn' }); } }
+    else if (is('draw')) { e.preventDefault(); ctx.send({ type: 'draw', n: 1 }); }
+    else if (is('mill')) { e.preventDefault(); ctx.send({ type: 'mill', n: 1 }); }
+    else if (is('scry')) { e.preventDefault(); ctx.send({ type: 'peek', n: 1, reason: 'scry' }); }
+    else if (is('shuffle')) { e.preventDefault(); ctx.send({ type: 'shuffle' }); }
+    else if (is('untapAll')) { e.preventDefault(); ctx.send({ type: 'untapAll' }); }
+    else if (is('tapHovered') && ctx.hoverUid && st.zones.battlefield.includes(ctx.hoverUid) && st.objects[ctx.hoverUid]?.controller === ctx.me) { e.preventDefault(); tapObj(ctx, ctx.hoverUid); }
+  }
+  document.addEventListener('keydown', onKey);
+  root.addEventListener('pointerdown', (e) => { if (!e.target.closest('.tb-menu')) ui.closeMenu(); finishAll(); }, true);
+
+  // ---------- settings & resize ----------
+  const onSettings = (fresh) => {
+    ctx.settings = readSettings(fresh && typeof fresh === 'object' && !(fresh instanceof Event) ? fresh : ctx.settingsApi?.getSettings?.());
+    if (ctx.state) { layout(); renderAction(); }
+  };
+  window.addEventListener('storage', onSettings);
+  window.addEventListener('mtg:settings', onSettings);
+  let unsubSettings = null;
+  if (ctx.settingsApi?.onSettingsChange) unsubSettings = ctx.settingsApi.onSettingsChange(onSettings);
+  else import('../settings.js').then((m) => { if (!destroyed && m?.onSettingsChange) { ctx.settingsApi = { ...m, ...ctx.settingsApi }; unsubSettings = m.onSettingsChange(onSettings); } }).catch(() => { /* standalone */ });
+  let destroyed = false;
+  let roFrame = 0;
+  const ro = new ResizeObserver(() => { if (!ctx.state || roFrame) return; roFrame = requestAnimationFrame(() => { roFrame = 0; layout(); }); });
+  ro.observe(root);
+  // the table never scrolls: a focus or scroll-into-view can still shift an overflow-hidden box
+  root.addEventListener('scroll', () => { if (root.scrollTop || root.scrollLeft) root.scrollTo(0, 0); });
+
+  // ---------- public API ----------
+  function update(state, events = []) {
+    const prevPhase = ctx.state?.phase;
+    // the state says who we are: a spectator has no seat even if the socket gave us an id
+    if (state.spectator) ctx.me = null;
+    else if (state.you) ctx.me = state.you;
+    ctx.cardCache = Object.assign(ctx.cardCache || {}, state.cards || {});
+    ctx.state = normalise(state);
+    ctx.state.cards = ctx.cardCache;
+    try { ctx.preview?.primeCards?.(state.cards || {}); } catch { /* optional */ }
+    ctx.settings = readSettings(ctx.settingsApi?.getSettings?.());
+    applyScale();
+    render(events);
+    // coin flip announcement at the start
+    const st = ctx.state;
+    if (!ctx.seen.coin && (st.phase === 'mulligan' || (st.phase === 'playing' && st.turn?.number === 1 && prevPhase === 'mulligan'))) {
+      ctx.seen.coin = true;
+      const fp = st.players.find((p) => p.id === st.firstPlayer);
+      if (fp) ui.banner(fp.id === ctx.me ? 'You go first' : `${fp.name} goes first`, 'The coin has spoken', { coin: true, ms: 2300 });
+    }
+    if (prevPhase && prevPhase !== 'playing' && st.phase === 'playing') ui.toast(st.turn?.active === ctx.me ? 'Your turn — good luck' : 'The game begins', { ms: 1800, kind: 'turn' });
+  }
+
+  function destroy() {
+    document.removeEventListener('keydown', onKey);
+    window.removeEventListener('storage', onSettings);
+    window.removeEventListener('mtg:settings', onSettings);
+    destroyed = true;
+    unsubSettings?.();
+    ro.disconnect();
+    cancelAnimationFrame(roFrame);
+    clearTimeout(handHoverTimer); clearTimeout(pileTimer); hideFallbackPreview();
+    ui.cancelPick(); ui.closeMenu();
+    ctx.preview?.closePreviews?.();
+    for (const v of ctx.lifePending.values()) clearTimeout(v.timer);
+    root.remove();
+  }
+
+  return { update, destroy, get ctx() { return ctx; } };
+}
+
+// fill in anything optional so the renderer can assume the shape
+function normalise(s) {
+  const st = { ...s };
+  st.objects = s.objects || {};
+  st.cards = s.cards || {};
+  st.players = s.players || [];
+  const z = s.zones || {};
+  st.zones = { battlefield: z.battlefield || [], stack: z.stack || [], exile: z.exile || [], byPlayer: z.byPlayer || {} };
+  st.turn = s.turn || { number: 0, active: null, step: null };
+  for (const [uid, o] of Object.entries(st.objects)) if (o && !o.uid) o.uid = uid;
+  return st;
+}

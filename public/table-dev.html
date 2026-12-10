@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Table dev</title>
+<link rel="icon" href="favicon.svg">
+<link rel="stylesheet" href="fonts.css">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="card-frame.css">
+<link rel="stylesheet" href="preview.css">
+<link rel="stylesheet" href="table.css">
+<style>
+  body { background: #120d0a; overflow: hidden; }
+  #devbar { position: fixed; left: 64px; top: 18px; z-index: 40; display: flex; gap: 4px; font: 12px/1 system-ui, sans-serif; opacity: .35; transition: opacity .15s; }
+  #devbar:hover { opacity: 1; }
+  #devbar a { color: #d9c9a8; text-decoration: none; padding: 5px 8px; border-radius: 999px; border: 1px solid rgba(201,164,90,.3); background: rgba(20,15,11,.8); }
+  #devbar a.on { border-color: #c9a45a; color: #fff; }
+</style>
+</head>
+<body>
+<div id="devbar"></div>
+<div id="root"></div>
+<script type="module">
+import { mountTable } from './table/table.js';
+import * as preview from './preview.js';
+import { loadMock, applyMock } from './table/mock.js';
+
+const q = new URLSearchParams(location.search);
+const kind = q.get('mock') || '1v1';
+if (!q.has('bare')) document.getElementById('devbar').innerHTML = ['1v1', 'ffa', 'mulligan', 'peek', 'results'].map((k) => `<a href="?mock=${k}" class="${k === kind ? 'on' : ''}">${k}</a>`).join('');
+else document.getElementById('devbar').remove();
+
+const world = await loadMock(kind);
+const table = mountTable(document.getElementById('root'), {
+  me: world.state.you,
+  preview,
+  send(action) {
+    console.debug('send', action);
+    const events = applyMock(world, action);
+    table.update(structuredClone(world.state), events);
+  },
+  onLeave() { location.href = '/'; },
+});
+table.update(structuredClone(world.state), []);
+window.__table = table; window.__world = world;
+</script>
+</body>
+</html>

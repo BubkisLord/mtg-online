@@ -1,0 +1,373 @@
+// The Game: the lobby (seats, modes, house rules), the start of a game (seats, coin flip, libraries,
+// opening hands) and the dispatch of every action. M1 is the sandbox table: zones and turns are
+// tracked by the server, card effects are carried out by hand (sandbox.js). Rules arrive in M2
+// behind the same act / stateFor shape.
+import crypto from 'node:crypto';
+import { shuffle, mulberry, randomSeed, isSeeded } from './util.js';
+import { GameError } from './errors.js';
+import { emptyPlayerZones, newObject, zoneList, ZONES, SHARED_ZONES, PLAYER_ZONES, STEPS } from './zones.js';
+import { dealOpeningHands, mulligan, keep, bottom, maybeBeginPlay } from './mulligan.js';
+import { SANDBOX, SOCIAL } from './sandbox.js';
+import { playerLeaves } from './turns.js';
+import { stateFor, eventsFor, compactCard, lossReasons, LOSS_TEXT } from './view.js';
+
+export { GameError };
+export { STEPS } from './zones.js';
+
+// A mode is a small settings object: 1v1 and free-for-all share the engine, Commander adds its rules on top.
+export const MODES = {
+  '1v1': { id: '1v1', name: '1v1', minPlayers: 2, maxPlayers: 2, life: 20, deckMin: 60, deckExact: null, maxCopies: 4, firstPlayerDraws: false, commander: false },
+  ffa: { id: 'ffa', name: 'Free-for-all', minPlayers: 3, maxPlayers: 4, life: 20, deckMin: 60, deckExact: null, maxCopies: 4, firstPlayerDraws: true, commander: false },
+  commander: { id: 'commander', name: 'Commander', minPlayers: 2, maxPlayers: 4, life: 40, deckMin: 100, deckExact: 100, maxCopies: 1, firstPlayerDraws: true, commander: true, commanderDamage: 21, freeMulligan: true },
+};
+
+const DEFAULT_OPTIONS = {
+  mode: '1v1',
+  responseWindow: 4,       // seconds, 2-8
+  triggerWindows: 'always', // 'always' (uniform, leaks nothing) or 'canRespond' (faster, leaks a little)
+  sandbox: true,           // false: scripted cards only (needed for bots)
+  approvedOnly: true,      // only approved decks, unless everyone ticks "allow unapproved"
+};
+
+export const SAVE_SCHEMA = 1;
+const MAX_EVENTS = 500;
+const cleanName = (n) => String(n ?? '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 20) || 'Player';
+const MANA = () => ({ W: 0, U: 0, B: 0, R: 0, G: 0, C: 0 });
+
+// Fields a player gets for a game, reset at every start (and rematch).
+const freshPlayerState = (life) => ({
+  life, poison: 0, commanderDamage: {}, counters: {}, manaPool: MANA(), landsPlayed: 0, commanderCasts: 0,
+  mulligans: 0, kept: false, toBottom: 0, lost: false, conceded: false, drewFromEmpty: false, peek: null,
+  lossReason: null /* why they are out: 'concede' | 'left' */, lossHint: null /* the loss last announced (view.js lossReasons) */,
+});
+
+export class Game {
+  // db: the CardDB (names for the log and card data for clients). Not saved; given again on load.
+  constructor(code, { db = null } = {}) {
+    this.code = code;
+    this.phase = 'lobby'; // lobby -> mulligan -> playing -> ended
+    this.players = [];
+    this.options = { ...DEFAULT_OPTIONS };
+    this.hostId = null;
+    this.db = db;
+    this.resetTable();
+    this.events = [];
+    this.eventSeq = 0;
+    this.chat = [];
+    this.actor = null; // the player whose action is running: the `by` of its events
+  }
+
+  resetTable() {
+    this.objects = new Map();
+    this.zones = { battlefield: [], stack: [], exile: [], byPlayer: {} };
+    this.turn = null;
+    this.combat = null;
+    this.firstPlayer = null;
+    this.winner = null;
+    this.results = null;
+    this.seed = null;
+    this.rngState = 0;
+    this.uidCounter = 0;
+    this.cardNames = {}; // card ref -> name from the deck file, for refs missing from the index (custom cards)
+    this.statsRecorded = false;
+  }
+
+  static staticData() { return { modes: MODES, options: DEFAULT_OPTIONS }; }
+
+  get mode() { return MODES[this.options.mode]; }
+
+  // ---------- small helpers used by the other game modules ----------
+  // Shuffles use the OS's secure random source in real games (a 32-bit seeded generator could be
+  // brute-forced from a known opening hand), and the replayable seeded one under seedRandom (tests).
+  random() {
+    if (this.secureRng) return crypto.randomInt(2 ** 48 - 1) / (2 ** 48 - 1);
+    const [v, s] = mulberry(this.rngState); this.rngState = s; return v;
+  }
+  shuffle(arr) { return shuffle(arr, () => this.random()); }
+  // Unguessable and never reused within a game (the counter survives save and load). The random part
+  // never comes from the shuffle's generator, so uids say nothing about library order.
+  newUid() { this.uidCounter += 1; return `o${this.uidCounter.toString(36)}${crypto.randomBytes(3).readUIntBE(0, 3).toString(36).padStart(5, '0')}`; }
+  card(ref) { return (ref && this.db?.get(ref)) || null; }
+  // Compact card data is the same every time: cached per card DB (a Scryfall refresh swaps the DB).
+  compactCardByRef(ref) {
+    if (this._cardCache?.db !== this.db) this._cardCache = { db: this.db, map: new Map() };
+    let c = this._cardCache.map.get(ref);
+    if (!c) this._cardCache.map.set(ref, c = compactCard(this.card(ref)) || { id: ref, name: this.cardNames[ref] || 'Unknown card', unknown: true });
+    return c;
+  }
+  cardNameByRef(ref) { return this.card(ref)?.name || this.cardNames[ref] || 'a card'; }
+  cardName(o) { return o.token ? `${o.token.name} token` : this.cardNameByRef(o.card); }
+  commanderRef(cid) { for (const o of this.objects.values()) if (o.commanderId === cid) return o.card; return null; }
+  playerName(pid) { return this.playerById(pid)?.name || 'Someone'; }
+  playerById(id) { return this.players.find((p) => p.id === id) || null; }
+
+  // Every change is an event with a human `text`. `priv` parts ({ to: [pid], fields }) override the
+  // public fields for those receivers only (card names in a draw, the uid of a card in hand…).
+  emit(type, fields = {}, { by = this.actor, priv = null, manual = !!this.actor } = {}) {
+    const ev = { seq: ++this.eventSeq, at: Date.now(), type, by, manual, ...fields };
+    if (priv?.length) ev._priv = priv;
+    this.events.push(ev);
+    if (this.events.length > MAX_EVENTS) this.events.splice(0, this.events.length - MAX_EVENTS);
+    return ev;
+  }
+  log(text) { this.emit('info', { text }, { by: null, manual: false }); }
+
+  // ---------- lobby ----------
+  addPlayer(name, { bot = false, account = null } = {}) {
+    if (this.phase !== 'lobby') throw new GameError('The game has already started');
+    if (this.players.length >= 4) throw new GameError('The table is full');
+    const p = {
+      id: `p${crypto.randomBytes(4).toString('hex')}`,
+      token: crypto.randomBytes(12).toString('hex'),
+      name: cleanName(name), bot, account, connected: !bot, disconnectedAt: 0,
+      deck: null, deckName: null, ready: false,
+      ...freshPlayerState(this.mode.life),
+    };
+    this.players.push(p);
+    this.hostId ||= p.id;
+    this.log(`${p.name} sat down.`);
+    return p;
+  }
+
+  removePlayer(pid, reason = 'left') {
+    const i = this.players.findIndex((p) => p.id === pid);
+    if (i < 0) return;
+    const [p] = this.players.splice(i, 1);
+    if (this.hostId === pid) this.hostId = this.players[0]?.id || null;
+    this.log(`${p.name} ${reason}.`);
+  }
+
+  setOption(key, value) {
+    if (this.phase !== 'lobby') throw new GameError('Options are fixed once the game starts');
+    switch (key) {
+      case 'mode':
+        if (!MODES[value]) throw new GameError('No such mode');
+        this.options.mode = value;
+        for (const p of this.players) p.ready = false; // a deck legal before may not be now
+        break;
+      case 'responseWindow': {
+        const n = Math.round(Number(value));
+        if (!(n >= 2 && n <= 8)) throw new GameError('The response window is 2 to 8 seconds');
+        this.options.responseWindow = n;
+        break;
+      }
+      case 'triggerWindows':
+        if (!['always', 'canRespond'].includes(value)) throw new GameError('Bad trigger window setting');
+        this.options.triggerWindows = value;
+        break;
+      case 'sandbox': case 'approvedOnly':
+        this.options[key] = !!value;
+        break;
+      default: throw new GameError('Unknown option');
+    }
+  }
+
+  // The deck a player brings: a summary only (the full list is passed to start()).
+  chooseDeck(pid, deck) {
+    const p = this.playerById(pid);
+    if (!p) throw new GameError('Not in this game');
+    if (this.phase !== 'lobby') throw new GameError('Decks are fixed once the game starts');
+    p.deck = deck?.id || null;
+    p.deckName = deck?.name || null;
+    p.ready = false;
+  }
+
+  setReady(pid, ready) {
+    const p = this.playerById(pid);
+    if (!p) throw new GameError('Not in this game');
+    if (ready && !p.deck) throw new GameError('Pick a deck first');
+    p.ready = !!ready;
+  }
+
+  // decks: { [pid]: deck object (decks/format.js) }. Seats are shuffled, a coin flip picks who goes
+  // first (they take seat 0), libraries are built and shuffled, commanders go to the command zone,
+  // and everyone is dealt 7 for mulligans. With no cards at all (lobby tests) play begins at once.
+  start(decks = {}, { db } = {}) {
+    if (this.phase !== 'lobby') throw new GameError('Already started');
+    const m = this.mode;
+    if (this.players.length < m.minPlayers || this.players.length > m.maxPlayers) {
+      throw new GameError(`${m.name} needs ${m.minPlayers === m.maxPlayers ? m.minPlayers : `${m.minPlayers}–${m.maxPlayers}`} players`);
+    }
+    if (this.players.some((p) => !p.ready)) throw new GameError('Everyone must be ready');
+    if (db) this.db = db;
+    this.resetTable();
+    this.seed = randomSeed();
+    this.rngState = this.seed;
+    this.secureRng = !isSeeded();
+    shuffle(this.players, () => this.random()); // seat order is random
+    const first = Math.floor(this.random() * this.players.length);
+    this.players.push(...this.players.splice(0, first)); // the first player sits in seat 0
+    this.firstPlayer = this.players[0].id;
+    for (const p of this.players) {
+      Object.assign(p, freshPlayerState(m.life));
+      this.zones.byPlayer[p.id] = emptyPlayerZones();
+      this.buildLibrary(p, decks[p.id]);
+    }
+    this.phase = 'mulligan';
+    this.log(`The game begins: ${m.name}. Seats: ${this.players.map((p) => p.name).join(', ')}.`);
+    this.log(this.players.length === 2
+      ? `Coin flip: ${this.players[0].name} won the toss and plays first.`
+      : `Random pick: ${this.players[0].name} plays first.`);
+    if (this.players.every((p) => !zoneList(this, 'library', p.id).length)) {
+      for (const p of this.players) p.kept = true;
+      return maybeBeginPlay(this);
+    }
+    dealOpeningHands(this);
+  }
+
+  buildLibrary(p, deck) {
+    if (!deck) return;
+    const refs = [];
+    for (const e of deck.main || []) {
+      if (e.name) this.cardNames[e.card] = e.name;
+      for (let i = 0; i < e.qty; i++) refs.push(e.card);
+    }
+    this.shuffle(refs); // shuffled before uids are handed out, so uid order says nothing about the deck list
+    const lib = zoneList(this, 'library', p.id);
+    for (const card of refs) lib.push(newObject(this, { card, owner: p.id, zone: 'library' }).uid);
+    if (!this.mode.commander) return;
+    [deck.commander, deck.partner].filter(Boolean).forEach((card, i) => {
+      const o = newObject(this, { card, owner: p.id, zone: 'command', isCommander: true, commanderId: `cmd-${p.id}-${i}` });
+      zoneList(this, 'command', p.id).push(o.uid);
+    });
+  }
+
+  // ---------- actions ----------
+  // One action, all or nothing: if it throws (a refusal or a bug), the game is put back exactly as
+  // it was, so a bad message can never leave a half-done move behind.
+  act(pid, action) {
+    const p = this.playerById(pid);
+    if (!p) throw new GameError('Not in this game');
+    if (!action || typeof action !== 'object' || Array.isArray(action)) throw new GameError('Bad action');
+    const type = action.type;
+    if (typeof type !== 'string' || type.length > 32) throw new GameError('Bad action');
+    const snap = this.snapshot();
+    this.actor = pid;
+    try {
+      this.dispatch(p, type, action);
+      this.announceLosses();
+    } catch (e) {
+      this.restore(snap);
+      throw e;
+    } finally { this.actor = null; }
+  }
+
+  // State-based losses are offered, not forced (the sandbox trusts the table): the first time a player
+  // hits one, it is logged; the state carries `suggestLoss` so the table can offer them "Concede?".
+  announceLosses() {
+    if (this.phase !== 'playing') return;
+    for (const p of this.players) {
+      const [reason = null] = lossReasons(this, p);
+      if (reason === p.lossHint) continue;
+      p.lossHint = reason;
+      if (reason) this.emit('lossHint', { pid: p.id, reason, text: `${p.name} ${LOSS_TEXT[reason]}: by the rules they lose the game (they may concede).` }, { by: null, manual: false });
+    }
+  }
+
+  // Everything an action can change, deep-copied (the event log only grows, so a copy of the list is enough).
+  snapshot() {
+    const { players, objects, zones, turn, combat, phase, firstPlayer, winner, results, rngState, uidCounter, hostId, statsRecorded } = this;
+    return {
+      state: structuredClone({ players, objects, zones, turn, combat, phase, firstPlayer, winner, results, rngState, uidCounter, hostId, statsRecorded }),
+      events: [...this.events], eventSeq: this.eventSeq, chat: [...this.chat],
+    };
+  }
+  restore(snap) {
+    const { players, ...rest } = snap.state;
+    // Player objects keep their identity (the server holds on to them): refill them in place.
+    for (const saved of players) { const live = this.playerById(saved.id); if (live) { for (const k of Object.keys(live)) delete live[k]; Object.assign(live, saved); } }
+    Object.assign(this, rest, { events: snap.events, eventSeq: snap.eventSeq, chat: snap.chat });
+  }
+
+  dispatch(p, type, action) {
+    if (Object.hasOwn(SOCIAL, type)) return SOCIAL[type](this, p, action);
+    switch (this.phase) {
+      case 'lobby':
+        if (type === 'ready') return this.setReady(p.id, action.ready);
+        throw new GameError('The game has not started');
+      case 'mulligan':
+        if (p.lost) throw new GameError('You are out of this game');
+        if (type === 'keep') return keep(this, p);
+        if (type === 'mulligan') return mulligan(this, p);
+        if (type === 'bottom') return bottom(this, p, action.uids);
+        if (type === 'concede') return SANDBOX.concede(this, p, action);
+        throw new GameError('Finish mulligans first');
+      case 'playing':
+        if (p.lost) throw new GameError('You are out of this game');
+        if (!Object.hasOwn(SANDBOX, type)) throw new GameError('Unknown action');
+        return SANDBOX[type](this, p, action);
+      case 'ended':
+        if (type === 'rematch') return this.rematch(p);
+        throw new GameError('The game is over');
+      default: throw new GameError('Bad game phase');
+    }
+  }
+
+  // Back to the waiting room with the same players and decks; ready to start again.
+  rematch(p) {
+    this.phase = 'lobby';
+    this.resetTable();
+    // Only those still at the table stay ready: someone who left (or lost the connection) must come back
+    // and ready up again, so the host can't start a game with an empty seat.
+    for (const x of this.players) Object.assign(x, freshPlayerState(this.mode.life), { ready: !!x.deck && (x.bot || x.connected) });
+    this.emit('rematch', { text: `${p.name} asked for a rematch: back to the table.` }, { by: p.id });
+  }
+
+  // A player who loses for a reason the table agrees on (not used by the sandbox itself).
+  eliminate(pid, reason = 'lost') {
+    const p = this.playerById(pid);
+    if (!p || p.lost || (this.phase !== 'playing' && this.phase !== 'mulligan')) return;
+    playerLeaves(this, p, reason);
+  }
+
+  // ---------- views ----------
+  stateFor(pid, opts) { return stateFor(this, pid, opts); }
+  eventsFor(pid, sinceSeq = 0) { return eventsFor(this, pid, sinceSeq); }
+
+  // ---------- persistence: plain JSON (Maps as arrays); the db is not part of it ----------
+  toJSON() {
+    const { db, actor, objects, _cardCache, ...rest } = this;
+    return { ...rest, objects: [...objects.entries()] };
+  }
+
+  static fromJSON(data, { db = null } = {}) {
+    checkSaved(data);
+    const g = new Game(data.code, { db });
+    const { objects, _cardCache, ...rest } = data;
+    Object.assign(g, rest, { objects: new Map(objects), db, actor: null });
+    for (const p of g.players) { p.connected = !!p.bot; p.disconnectedAt = Date.now(); } // everyone rejoins after a restart
+    return g;
+  }
+}
+
+// A save file that doesn't hold together is refused whole (games-store skips it with a warning)
+// rather than loaded into a game that would throw on every message.
+function checkSaved(d) {
+  const bad = (what) => { throw new Error(`bad save: ${what}`); };
+  if (!d || typeof d !== 'object') bad('not an object');
+  if (typeof d.code !== 'string' || !['lobby', 'mulligan', 'playing', 'ended'].includes(d.phase)) bad('code or phase');
+  if (!MODES[d.options?.mode]) bad('mode');
+  if (!Array.isArray(d.players) || !Array.isArray(d.objects) || !Array.isArray(d.events) || !Array.isArray(d.chat)) bad('lists');
+  const pids = new Set();
+  for (const p of d.players) {
+    if (!p || typeof p.id !== 'string' || typeof p.token !== 'string' || !p.manaPool || typeof p.life !== 'number') bad('player');
+    pids.add(p.id);
+  }
+  const z = d.zones;
+  if (!z || !SHARED_ZONES.every((k) => Array.isArray(z[k])) || !z.byPlayer) bad('zones');
+  const objs = new Map(d.objects);
+  const placed = new Set();
+  const place = (uid, zone, owner) => {
+    const o = objs.get(uid);
+    if (!o || o.zone !== zone || (owner && o.owner !== owner) || placed.has(uid)) bad(`object ${uid} in ${zone}`);
+    placed.add(uid);
+  };
+  for (const k of SHARED_ZONES) for (const uid of z[k]) place(uid, k);
+  for (const pid of Object.keys(z.byPlayer)) {
+    if (!pids.has(pid)) bad('zones of a player not in the game');
+    for (const k of PLAYER_ZONES) { if (!Array.isArray(z.byPlayer[pid][k])) bad('player zones'); for (const uid of z.byPlayer[pid][k]) place(uid, k, pid); }
+  }
+  if (placed.size !== objs.size) bad('objects outside any zone');
+  for (const o of objs.values()) if (!ZONES.includes(o.zone) || !pids.has(o.owner) || !o.counters || !o.temp) bad('object');
+  if ((d.phase === 'playing') && (!d.turn || !pids.has(d.turn.active) || !STEPS.includes(d.turn.step))) bad('turn');
+}

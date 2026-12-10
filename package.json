@@ -1,0 +1,19 @@
+{
+  "name": "mtg-online",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A private browser table for Magic: The Gathering, built on the Clank codebase",
+  "type": "module",
+  "main": "server/index.js",
+  "scripts": {
+    "start": "node server/index.js",
+    "test": "node --test test/",
+    "scryfall": "node scripts/scryfall.mjs",
+    "precons": "node scripts/import-precons.mjs",
+    "baselines": "node scripts/import-baselines.mjs"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  },
+  "license": "UNLICENSED"
+}

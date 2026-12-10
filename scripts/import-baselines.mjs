@@ -1,0 +1,37 @@
+// Import (or re-import) the built decks:
+//   decks/baseline/*.txt -> data/decks/baseline-*.json (the three baselines, tagged baseline)
+//   decks/library/*.txt  -> data/decks/library-*.json  (built library decks, e.g. sets with no full precons)
+// A "// Tags: a, b" comment line in a list adds those tags (e.g. middle-earth puts it on that shelf).
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { DATA_DIR } from '../server/config.js';
+import { CardDB } from '../server/scryfall/cards.js';
+import { parseDeckText, resolveDeck } from '../server/decks/text.js';
+import { checkDeck } from '../server/decks/format.js';
+import { saveDeck, readDeck, deleteDeck } from '../server/decks-store.js';
+import { MODES } from '../server/game/engine.js';
+
+const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'decks');
+const db = CardDB.load(DATA_DIR);
+if (!db.size) { console.error('The card index is empty: run `npm run scryfall` first.'); process.exit(1); }
+const tagsOf = (text) => (/^\/\/\s*Tags:\s*(.+)$/im.exec(text)?.[1] || '').split(',').map((t) => t.trim().toLowerCase()).filter(Boolean);
+let bad = 0;
+for (const [sub, prefix, baseTags] of [['baseline', 'baseline', ['baseline']], ['library', 'library', ['library']]]) {
+  const dir = path.join(root, sub);
+  if (!fs.existsSync(dir)) continue;
+  for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.txt')).sort()) {
+    const id = `${prefix}-${f.replace(/\.txt$/, '')}`;
+    const text = fs.readFileSync(path.join(dir, f), 'utf8');
+    const parsed = parseDeckText(text);
+    const r = resolveDeck(parsed, db, { format: 'constructed' });
+    if (r.unknown.length) { console.error(`${sub}/${f}: unknown cards: ${r.unknown.join(', ')}`); bad++; continue; }
+    const prev = readDeck(id);
+    if (prev) deleteDeck(id);
+    const deck = saveDeck({ name: parsed.name || id, owner: 'library', format: 'constructed', main: r.main, sideboard: r.sideboard, tags: [...new Set([...baseTags, ...tagsOf(text)])], source: 'built', version: (prev?.version || 0) + 1 }, { id, create: true });
+    const check = checkDeck(deck, MODES['1v1'], db);
+    console.log(`${id}: ${deck.main.reduce((s, e) => s + e.qty, 0)} cards${check.ok ? '' : `, NOT LEGAL: ${check.errors.join('; ')}`}`);
+    if (!check.ok) bad++;
+  }
+}
+process.exit(bad ? 1 : 0);

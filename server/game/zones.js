@@ -1,0 +1,153 @@
+// Objects and zones: where every card is, who may see it, and moving it (with a new uid, rule 400.7).
+// Nothing here checks permissions; sandbox.js does that before calling in.
+
+export const STEPS = ['untap', 'upkeep', 'draw', 'main1', 'beginCombat', 'attackers', 'blockers', 'damage', 'endCombat', 'main2', 'end', 'cleanup'];
+export const SHARED_ZONES = ['battlefield', 'stack', 'exile'];
+export const PLAYER_ZONES = ['library', 'hand', 'graveyard', 'command'];
+export const ZONES = [...SHARED_ZONES, ...PLAYER_ZONES];
+const HIDDEN_ZONES = new Set(['library', 'hand']);
+export const isHiddenZone = (z) => HIDDEN_ZONES.has(z);
+// Face-down only means something where the card is in view; elsewhere a card is simply hidden or not.
+const FACE_DOWN_ZONES = new Set(['battlefield', 'exile', 'stack']);
+
+export const emptyPlayerZones = () => ({ library: [], hand: [], graveyard: [], command: [] });
+
+export function zoneList(game, zone, pid) {
+  if (SHARED_ZONES.includes(zone)) return game.zones[zone];
+  const z = game.zones.byPlayer[pid];
+  if (!z || !PLAYER_ZONES.includes(zone)) throw new Error(`no zone ${zone} for ${pid}`);
+  return z[zone];
+}
+export const listOf = (game, obj) => zoneList(game, obj.zone, obj.owner);
+
+export function newObject(game, { card = null, owner, controller = owner, zone, faceDown = false, token = null, isCommander = false, commanderId = null }) {
+  const obj = {
+    uid: game.newUid(), card, owner, controller, zone,
+    tapped: false, faceDown: !!faceDown, face: 0, counters: {},
+    attachedTo: null, damage: 0, summoningSick: zone === 'battlefield', isCommander, commanderId,
+    token, temp: { pt: null, keywords: [] }, revealedTo: [], revealUntil: 0, attacking: null, blocking: null, blocked: false, blockOrder: 0, note: '', madeMana: null,
+  };
+  game.objects.set(obj.uid, obj);
+  return obj;
+}
+
+// Who may know what a card is. `pid` null is a spectator, which is also "everyone".
+export function canSee(game, obj, pid) {
+  if (obj.revealUntil > Date.now()) return true;
+  if (pid && obj.revealedTo.includes(pid)) return true;
+  if (pid && game.playerById(pid)?.peek?.uids.includes(obj.uid)) return true;
+  if (obj.zone === 'hand') return pid === obj.owner;
+  if (obj.zone === 'library') return false;
+  if (obj.faceDown) return pid != null && (pid === obj.owner || pid === obj.controller);
+  return true;
+}
+// Players (not spectators) who may see it: used to address the private half of an event.
+export const seersOf = (game, obj) => game.players.filter((p) => canSee(game, obj, p.id)).map((p) => p.id);
+
+// Remove an object from wherever it is. Anything attached to it falls off.
+export function removeObject(game, obj) {
+  const list = listOf(game, obj);
+  const i = list.indexOf(obj.uid);
+  if (i >= 0) list.splice(i, 1);
+  game.objects.delete(obj.uid);
+  for (const o of game.objects.values()) if (o.attachedTo === obj.uid) o.attachedTo = null;
+}
+
+function insert(list, uid, zone, index) {
+  if (zone === 'library') {
+    // 0 = top; -1 (or past the end) = bottom
+    if (index == null || index === 0) return list.unshift(uid);
+    if (index < 0 || index >= list.length) return list.push(uid);
+    return list.splice(index, 0, uid);
+  }
+  list.push(uid); // graveyard top is last; the stack's top is last
+}
+
+// Move a card to another zone. It becomes a new object (new uid) with fresh state, except tokens
+// leaving the battlefield, which cease to exist. Returns { obj (new or null), old }.
+export function moveObject(game, old, to, { index = null, faceDown = false, controller = null, by = null, quiet = false } = {}) {
+  const from = old.zone;
+  const visibleBefore = { public: canSee(game, old, null), seers: seersOf(game, old) };
+  removeObject(game, old);
+  let obj = null;
+  if (!(old.token && to !== 'battlefield')) {
+    const intoPlay = to === 'battlefield' || to === 'stack';
+    obj = newObject(game, {
+      card: old.card, owner: old.owner, zone: to,
+      controller: intoPlay ? (controller || (from === 'battlefield' || from === 'stack' ? old.controller : old.owner)) : old.owner,
+      faceDown: FACE_DOWN_ZONES.has(to) && !!faceDown,
+      token: old.token, isCommander: old.isCommander, commanderId: old.commanderId,
+    });
+    insert(zoneList(game, to, obj.owner), obj.uid, to, index);
+  }
+  if (!quiet) emitZoneChange(game, old, obj, from, to, visibleBefore, by);
+  return { obj, old };
+}
+
+// One zoneChange event, with the card's identity and uids only for those who could see it
+// on the side they could see it.
+function emitZoneChange(game, old, obj, from, to, before, by) {
+  const g = game;
+  const after = obj ? { public: canSee(g, obj, null), seers: seersOf(g, obj) } : { public: false, seers: [] };
+  const whose = g.playerName(old.owner);
+  const where = (z) => (z === 'library' ? `${whose}'s library` : z === 'hand' ? `${whose}'s hand` : z === 'graveyard' ? `${whose}'s graveyard` : z === 'command' ? 'the command zone' : z === 'battlefield' ? 'the battlefield' : z === 'stack' ? 'the stack' : 'exile');
+  const pos = to === 'library' ? (obj && zoneList(g, 'library', obj.owner)[0] === obj.uid ? 'the top of ' : 'the bottom of ') : '';
+  const line = (name) => `${g.playerName(by)} moved ${name} from ${where(from)} to ${pos}${where(to)}${obj ? '' : ' (a token: it ceases to exist)'}${obj?.faceDown ? ' face down' : ''}.`;
+  const name = g.cardName(old);
+  const cardPublic = before.public || after.public;
+  const fields = { from, to, owner: old.owner };
+  const priv = [];
+  if (cardPublic) Object.assign(fields, { card: old.card, token: old.token ? old.token.name : undefined, text: line(name) });
+  else {
+    fields.text = line(obj?.faceDown ? 'a face-down card' : 'a card');
+    const seers = [...new Set([...before.seers, ...after.seers])];
+    if (seers.length) priv.push({ to: seers, fields: { card: old.card, text: line(name) } });
+  }
+  if (before.public) fields.uid = old.uid; else if (before.seers.length) priv.push({ to: before.seers, fields: { uid: old.uid } });
+  if (obj) { if (after.public) fields.newUid = obj.uid; else if (after.seers.length) priv.push({ to: after.seers, fields: { newUid: obj.uid } }); }
+  else fields.newUid = null;
+  g.emit('zoneChange', fields, { by, priv });
+}
+
+// Hidden-zone order is secret, so after a shuffle every card gets a fresh uid (old peeks and reveals
+// of library cards point at nothing).
+export function shuffleLibrary(game, pid) {
+  const lib = zoneList(game, 'library', pid);
+  const fresh = lib.map((uid) => {
+    const o = game.objects.get(uid);
+    game.objects.delete(uid);
+    o.uid = game.newUid(); o.revealedTo = []; o.revealUntil = 0;
+    game.objects.set(o.uid, o);
+    return o.uid;
+  });
+  game.shuffle(fresh);
+  lib.splice(0, lib.length, ...fresh);
+}
+
+// Draw n: top of library to hand. The drawer is told which cards; everyone else only how many.
+export function drawCards(game, pid, n, { by = pid, quiet = false } = {}) {
+  const lib = zoneList(game, 'library', pid);
+  const drawn = [];
+  for (let i = 0; i < n; i++) {
+    if (!lib.length) { game.playerById(pid).drewFromEmpty = true; break; }
+    const { obj } = moveObject(game, game.objects.get(lib[0]), 'hand', { by, quiet: true });
+    drawn.push(obj);
+  }
+  if (!quiet) {
+    const who = game.playerName(pid);
+    const short = (drawn.length < n ? ` (the library ran out after ${drawn.length})` : '') + (by && by !== pid ? ` (${game.playerName(by)}'s doing)` : '');
+    const text = `${who} drew ${drawn.length === 1 ? 'a card' : `${drawn.length} cards`}${short}.`;
+    game.emit('draw', { pid, n: drawn.length, text }, {
+      by, priv: [{ to: [pid], fields: { uids: drawn.map((o) => o.uid), cards: drawn.map((o) => o.card), text: `${who} drew ${drawn.map((o) => game.cardName(o)).join(', ') || 'nothing'}${short}.` } }],
+    });
+  }
+  return drawn;
+}
+
+// A fresh-state reset for permanents at a turn boundary: damage and until-end-of-turn effects wear off.
+export function clearEndOfTurn(game) {
+  for (const uid of game.zones.battlefield) {
+    const o = game.objects.get(uid);
+    o.damage = 0; o.temp = { pt: null, keywords: [] }; o.attacking = null; o.blocking = null; o.blocked = false; o.blockOrder = 0;
+  }
+}

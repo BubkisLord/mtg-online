@@ -1,0 +1,24 @@
+/* Cinzel (names, type lines) and EB Garamond (rules text), bundled under public/fonts/ so the table
+   works offline. Both are variable fonts (latin subset from Google Fonts), SIL Open Font License 1.1:
+   see fonts/OFL-Cinzel.txt and fonts/OFL-EBGaramond.txt. */
+@font-face {
+  font-family: 'Cinzel';
+  font-style: normal;
+  font-weight: 400 900;
+  font-display: swap;
+  src: url('fonts/cinzel-latin.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'EB Garamond';
+  font-style: normal;
+  font-weight: 400 800;
+  font-display: swap;
+  src: url('fonts/ebgaramond-latin.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'EB Garamond';
+  font-style: italic;
+  font-weight: 400 800;
+  font-display: swap;
+  src: url('fonts/ebgaramond-italic-latin.woff2') format('woff2');
+}

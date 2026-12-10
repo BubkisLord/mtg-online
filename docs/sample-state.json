@@ -1,0 +1,1427 @@
+{
+  "code": "DEMO",
+  "phase": "playing",
+  "options": {
+    "mode": "1v1",
+    "responseWindow": 4,
+    "triggerWindows": "always",
+    "sandbox": true,
+    "approvedOnly": true
+  },
+  "mode": {
+    "id": "1v1",
+    "name": "1v1",
+    "minPlayers": 2,
+    "maxPlayers": 2,
+    "life": 20,
+    "deckMin": 60,
+    "deckExact": null,
+    "maxCopies": 4,
+    "firstPlayerDraws": false,
+    "commander": false
+  },
+  "host": "pf35166d1",
+  "you": "pf36cfa80",
+  "spectator": false,
+  "turn": {
+    "number": 6,
+    "active": "pf35166d1",
+    "step": "main1"
+  },
+  "firstPlayer": "pf36cfa80",
+  "winner": null,
+  "results": null,
+  "players": [
+    {
+      "id": "pf36cfa80",
+      "name": "Sam",
+      "bot": false,
+      "account": "sam",
+      "connected": true,
+      "deck": "baseline-wu-control",
+      "deckName": "White-Blue Control",
+      "ready": true,
+      "life": 18,
+      "poison": 0,
+      "commanderDamage": {},
+      "counters": {},
+      "manaPool": {
+        "W": 0,
+        "U": 0,
+        "B": 0,
+        "R": 0,
+        "G": 0,
+        "C": 0
+      },
+      "landsPlayed": 0,
+      "commanderCasts": 0,
+      "mulligans": 0,
+      "kept": true,
+      "toBottom": 0,
+      "lost": false,
+      "conceded": false,
+      "counts": {
+        "library": 51,
+        "hand": 6,
+        "graveyard": 0,
+        "exile": 0,
+        "command": 0
+      }
+    },
+    {
+      "id": "pf35166d1",
+      "name": "Mitchell",
+      "bot": false,
+      "account": "mitchell",
+      "connected": true,
+      "deck": "baseline-red-aggro",
+      "deckName": "Mono-Red Aggro",
+      "ready": true,
+      "life": 20,
+      "poison": 0,
+      "commanderDamage": {},
+      "counters": {},
+      "manaPool": {
+        "W": 0,
+        "U": 0,
+        "B": 0,
+        "R": 0,
+        "G": 0,
+        "C": 0
+      },
+      "landsPlayed": 0,
+      "commanderCasts": 0,
+      "mulligans": 0,
+      "kept": true,
+      "toBottom": 0,
+      "lost": false,
+      "conceded": false,
+      "counts": {
+        "library": 50,
+        "hand": 5,
+        "graveyard": 1,
+        "exile": 0,
+        "command": 0
+      }
+    }
+  ],
+  "objects": {
+    "o3ld3n": {
+      "uid": "o3ld3n",
+      "card": "46665089-aa3d-44c3-964d-6638dfbb5782",
+      "owner": "pf36cfa80",
+      "controller": "pf36cfa80",
+      "zone": "library",
+      "tapped": false,
+      "faceDown": false,
+      "face": 0,
+      "counters": {},
+      "attachedTo": null,
+      "damage": 0,
+      "summoningSick": false,
+      "isCommander": false,
+      "commanderId": null,
+      "token": null,
+      "temp": {
+        "pt": null,
+        "keywords": []
+      },
+      "revealedTo": [],
+      "attacking": null,
+      "note": "",
+      "revealed": false
+    },
+    "o42zq5": {
+      "uid": "o42zq5",
+      "card": "b2c6aa39-2d2a-459c-a555-fb48ba993373",
+      "owner": "pf36cfa80",
+      "controller": "pf36cfa80",
+      "zone": "library",
+      "tapped": false,
+      "faceDown": false,
+      "face": 0,
+      "counters": {},
+      "attachedTo": null,
+      "damage": 0,
+      "summoningSick": false,
+      "isCommander": false,
+      "commanderId": null,
+      "token": null,
+      "temp": {
+        "pt": null,
+        "keywords": []
+      },
+      "revealedTo": [],
+      "attacking": null,
+      "note": "",
+      "revealed": false
+    },
+    "o51bxl": {
+      "uid": "o51bxl",
+      "card": "dfbd3afc-9905-4cff-a4f4-df08a4d0a7fa",
+      "owner": "pf36cfa80",
+      "controller": "pf36cfa80",
+      "zone": "hand",
+      "tapped": false,
+      "faceDown": false,
+      "face": 0,
+      "counters": {},
+      "attachedTo": null,
+      "damage": 0,
+      "summoningSick": false,
+      "isCommander": false,
+      "commanderId": null,
+      "token": null,
+      "temp": {
+        "pt": null,
+        "keywords": []
+      },
+      "revealedTo": [],
+      "attacking": null,
+      "note": "",
+      "revealed": false
+    },
+    "o522jy": {
+      "uid": "o522jy",
+      "card": "46665089-aa3d-44c3-964d-6638dfbb5782",
+      "owner": "pf36cfa80",
+      "controller": "pf36cfa80",
+      "zone": "hand",
+      "tapped": false,
+      "faceDown": false,
+      "face": 0,
+      "counters": {},
+      "attachedTo": null,
+      "damage": 0,
+      "summoningSick": false,
+      "isCommander": false,
+      "commanderId": null,
+      "token": null,
+      "temp": {
+        "pt": null,
+        "keywords": []
+      },
+      "revealedTo": [],
+      "attacking": null,
+      "note": "",
+      "revealed": false
+    },
+    "o557lf": {
+      "uid": "o557lf",
+      "card": "4b7ac066-e5c7-43e6-9e7e-2739b24a905d",
+      "owner": "pf36cfa80",
+      "controller": "pf36cfa80",
+      "zone": "hand",
+      "tapped": false,
+      "faceDown": false,
+      "face": 0,
+      "counters": {},
+      "attachedTo": null,
+      "damage": 0,
+      "summoningSick": false,
+      "isCommander": false,
+      "commanderId": null,
+      "token": null,
+      "temp": {
+        "pt": null,
+        "keywords": []
+      },
+      "revealedTo": [],
+      "attacking": null,
+      "note": "",
+      "revealed": false
+    },
+    "o5725v": {
+      "uid": "o5725v",
+      "card": "0230de18-8d15-4cfa-9d42-7ccddd9f9570",
+      "owner": "pf36cfa80",
+      "controller": "pf36cfa80",
+      "zone": "hand",
+      "tapped": false,
+      "faceDown": false,
+      "face": 0,
+      "counters": {},
+      "attachedTo": null,
+      "damage": 0,
+      "summoningSick": false,
+      "isCommander": false,
+      "commanderId": null,
+      "token": null,
+      "temp": {
+        "pt": null,
+        "keywords": []
+      },
+      "revealedTo": [],
+      "attacking": null,
+      "note": "",
+      "revealed": false
+    },
+    "o73d89": {
+      "uid": "o73d89",
+      "card": "bc71ebf6-2056-41f7-be35-b2e5c34afa99",
+      "owner": "pf36cfa80",
+      "controller": "pf36cfa80",
+      "zone": "battlefield",
+      "tapped": false,
+      "faceDown": false,
+      "face": 0,
+      "counters": {},
+      "attachedTo": null,
+      "damage": 0,
+      "summoningSick": false,
+      "isCommander": false,
+      "commanderId": null,
+      "token": null,
+      "temp": {
+        "pt": null,
+        "keywords": []
+      },
+      "revealedTo": [],
+      "attacking": null,
+      "note": "",
+      "revealed": false
+    },
+    "o75i25": {
+      "uid": "o75i25",
+      "card": "a3fb7228-e76b-4e96-a40e-20b5fed75685",
+      "owner": "pf35166d1",
+      "controller": "pf35166d1",
+      "zone": "battlefield",
+      "tapped": false,
+      "faceDown": false,
+      "face": 0,
+      "counters": {},
+      "attachedTo": null,
+      "damage": 0,
+      "summoningSick": false,
+      "isCommander": false,
+      "commanderId": null,
+      "token": null,
+      "temp": {
+        "pt": null,
+        "keywords": []
+      },
+      "revealedTo": [],
+      "attacking": null,
+      "note": "",
+      "revealed": false
+    },
+    "o7763a": {
+      "uid": "o7763a",
+      "card": "ab9f03b4-eb67-4709-904d-abf4d491f0ee",
+      "owner": "pf35166d1",
+      "controller": "pf35166d1",
+      "zone": "battlefield",
+      "tapped": false,
+      "faceDown": false,
+      "face": 0,
+      "counters": {
+        "+1/+1": 1
+      },
+      "attachedTo": null,
+      "damage": 0,
+      "summoningSick": false,
+      "isCommander": false,
+      "commanderId": null,
+      "token": null,
+      "temp": {
+        "pt": null,
+        "keywords": []
+      },
+      "revealedTo": [],
+      "attacking": null,
+      "note": "",
+      "revealed": false
+    },
+    "o78us9": {
+      "uid": "o78us9",
+      "card": "027dd013-baa7-4111-b3c9-f4d1414e9c45",
+      "owner": "pf36cfa80",
+      "controller": "pf36cfa80",
+      "zone": "hand",
+      "tapped": false,
+      "faceDown": false,
+      "face": 0,
+      "counters": {},
+      "attachedTo": null,
+      "damage": 0,
+      "summoningSick": false,
+      "isCommander": false,
+      "commanderId": null,
+      "token": null,
+      "temp": {
+        "pt": null,
+        "keywords": []
+      },
+      "revealedTo": [],
+      "attacking": null,
+      "note": "",
+      "revealed": false
+    },
+    "o798fa": {
+      "uid": "o798fa",
+      "card": "b2c6aa39-2d2a-459c-a555-fb48ba993373",
+      "owner": "pf36cfa80",
+      "controller": "pf36cfa80",
+      "zone": "battlefield",
+      "tapped": false,
+      "faceDown": false,
+      "face": 0,
+      "counters": {},
+      "attachedTo": null,
+      "damage": 0,
+      "summoningSick": false,
+      "isCommander": false,
+      "commanderId": null,
+      "token": null,
+      "temp": {
+        "pt": null,
+        "keywords": []
+      },
+      "revealedTo": [],
+      "attacking": null,
+      "note": "",
+      "revealed": false
+    },
+    "o7bjgh": {
+      "uid": "o7bjgh",
+      "card": "a3fb7228-e76b-4e96-a40e-20b5fed75685",
+      "owner": "pf35166d1",
+      "controller": "pf35166d1",
+      "zone": "battlefield",
+      "tapped": false,
+      "faceDown": false,
+      "face": 0,
+      "counters": {},
+      "attachedTo": null,
+      "damage": 0,
+      "summoningSick": false,
+      "isCommander": false,
+      "commanderId": null,
+      "token": null,
+      "temp": {
+        "pt": null,
+        "keywords": []
+      },
+      "revealedTo": [],
+      "attacking": null,
+      "note": "",
+      "revealed": false
+    },
+    "o7dr2b": {
+      "uid": "o7dr2b",
+      "card": "ab9f03b4-eb67-4709-904d-abf4d491f0ee",
+      "owner": "pf35166d1",
+      "controller": "pf35166d1",
+      "zone": "battlefield",
+      "tapped": false,
+      "faceDown": false,
+      "face": 0,
+      "counters": {},
+      "attachedTo": null,
+      "damage": 0,
+      "summoningSick": false,
+      "isCommander": false,
+      "commanderId": null,
+      "token": null,
+      "temp": {
+        "pt": null,
+        "keywords": []
+      },
+      "revealedTo": [],
+      "attacking": null,
+      "note": "",
+      "revealed": false
+    },
+    "o7fiy3": {
+      "uid": "o7fiy3",
+      "card": "aafd44c1-74a9-4aa7-a4a2-67eb39a07478",
+      "owner": "pf35166d1",
+      "controller": "pf35166d1",
+      "zone": "graveyard",
+      "tapped": false,
+      "faceDown": false,
+      "face": 0,
+      "counters": {},
+      "attachedTo": null,
+      "damage": 0,
+      "summoningSick": false,
+      "isCommander": false,
+      "commanderId": null,
+      "token": null,
+      "temp": {
+        "pt": null,
+        "keywords": []
+      },
+      "revealedTo": [],
+      "attacking": null,
+      "note": "",
+      "revealed": false
+    },
+    "o7gr0j": {
+      "uid": "o7gr0j",
+      "card": null,
+      "owner": "pf35166d1",
+      "controller": "pf35166d1",
+      "zone": "battlefield",
+      "tapped": false,
+      "faceDown": false,
+      "face": 0,
+      "counters": {},
+      "attachedTo": null,
+      "damage": 0,
+      "summoningSick": false,
+      "isCommander": false,
+      "commanderId": null,
+      "token": {
+        "name": "Soldier",
+        "pt": [
+          "1",
+          "1"
+        ],
+        "colors": [
+          "W"
+        ],
+        "types": "Token Creature — Soldier",
+        "text": ""
+      },
+      "temp": {
+        "pt": null,
+        "keywords": []
+      },
+      "revealedTo": [],
+      "attacking": null,
+      "note": "",
+      "revealed": false
+    },
+    "o7heih": {
+      "uid": "o7heih",
+      "card": "bc71ebf6-2056-41f7-be35-b2e5c34afa99",
+      "owner": "pf36cfa80",
+      "controller": "pf36cfa80",
+      "zone": "hand",
+      "tapped": false,
+      "faceDown": false,
+      "face": 0,
+      "counters": {},
+      "attachedTo": null,
+      "damage": 0,
+      "summoningSick": false,
+      "isCommander": false,
+      "commanderId": null,
+      "token": null,
+      "temp": {
+        "pt": null,
+        "keywords": []
+      },
+      "revealedTo": [],
+      "attacking": null,
+      "note": "",
+      "revealed": false
+    },
+    "o7i731": {
+      "uid": "o7i731",
+      "card": "b2c6aa39-2d2a-459c-a555-fb48ba993373",
+      "owner": "pf36cfa80",
+      "controller": "pf36cfa80",
+      "zone": "battlefield",
+      "tapped": false,
+      "faceDown": false,
+      "face": 0,
+      "counters": {},
+      "attachedTo": null,
+      "damage": 0,
+      "summoningSick": true,
+      "isCommander": false,
+      "commanderId": null,
+      "token": null,
+      "temp": {
+        "pt": null,
+        "keywords": []
+      },
+      "revealedTo": [],
+      "attacking": null,
+      "note": "",
+      "revealed": false
+    }
+  },
+  "zones": {
+    "battlefield": [
+      "o73d89",
+      "o75i25",
+      "o7763a",
+      "o798fa",
+      "o7bjgh",
+      "o7dr2b",
+      "o7gr0j",
+      "o7i731"
+    ],
+    "stack": [],
+    "exile": [],
+    "byPlayer": {
+      "pf36cfa80": {
+        "hand": [
+          "o51bxl",
+          "o522jy",
+          "o557lf",
+          "o5725v",
+          "o78us9",
+          "o7heih"
+        ],
+        "graveyard": [],
+        "command": [],
+        "libraryTop": [
+          "o42zq5",
+          "o3ld3n"
+        ]
+      },
+      "pf35166d1": {
+        "hand": null,
+        "graveyard": [
+          "o7fiy3"
+        ],
+        "command": [],
+        "libraryTop": []
+      }
+    }
+  },
+  "cards": {
+    "46665089-aa3d-44c3-964d-6638dfbb5782": {
+      "id": "46665089-aa3d-44c3-964d-6638dfbb5782",
+      "name": "Essence Scatter",
+      "cost": "{1}{U}",
+      "mv": 2,
+      "colors": [
+        "U"
+      ],
+      "identity": [
+        "U"
+      ],
+      "type": "Instant",
+      "text": "Counter target creature spell.",
+      "flavor": "\"Venturing beyond campus means learning how to deal with creatures not bound by university rules.\"\n—Emil, Vastlands roamer",
+      "layout": "normal",
+      "set": "sos",
+      "setName": "Secrets of Strixhaven",
+      "rarity": "common",
+      "artist": "Elliot Lang",
+      "art": "https://cards.scryfall.io/art_crop/front/3/2/32840097-0531-4c43-b6a8-e76c17420b04.jpg?1783903696",
+      "image": "https://cards.scryfall.io/normal/front/3/2/32840097-0531-4c43-b6a8-e76c17420b04.jpg?1783903696"
+    },
+    "b2c6aa39-2d2a-459c-a555-fb48ba993373": {
+      "id": "b2c6aa39-2d2a-459c-a555-fb48ba993373",
+      "name": "Island",
+      "mv": 0,
+      "identity": [
+        "U"
+      ],
+      "type": "Basic Land — Island",
+      "text": "({T}: Add {U}.)",
+      "flavor": "\"The Dream Dimension. A benevolent fountain of ideals, the source of humanity's collective inspiration, and the home of the muses themselves. Its wonder never ceases to amaze me.\"\n—Doctor Strange",
+      "produces": [
+        "U"
+      ],
+      "layout": "normal",
+      "set": "mdd",
+      "setName": "Marvel: Darkhold Destiny",
+      "rarity": "common",
+      "artist": "Eren Arik",
+      "art": "https://cards.scryfall.io/art_crop/front/1/3/1335d293-3dd2-4f13-bd2c-22181f4528ee.jpg?1791578424",
+      "image": "https://cards.scryfall.io/normal/front/1/3/1335d293-3dd2-4f13-bd2c-22181f4528ee.jpg?1791578424"
+    },
+    "dfbd3afc-9905-4cff-a4f4-df08a4d0a7fa": {
+      "id": "dfbd3afc-9905-4cff-a4f4-df08a4d0a7fa",
+      "name": "Restoration Angel",
+      "cost": "{3}{W}",
+      "mv": 4,
+      "colors": [
+        "W"
+      ],
+      "identity": [
+        "W"
+      ],
+      "type": "Creature — Angel",
+      "text": "Flash\nFlying\nWhen this creature enters, you may exile target non-Angel creature you control, then return that card to the battlefield under your control.",
+      "pt": [
+        "3",
+        "4"
+      ],
+      "keywords": [
+        "Flying",
+        "Flash"
+      ],
+      "layout": "normal",
+      "set": "inr",
+      "setName": "Innistrad Remastered",
+      "rarity": "rare",
+      "artist": "Johannes Voss",
+      "art": "https://cards.scryfall.io/art_crop/front/f/1/f17f85d3-58e5-4128-90c5-98b524256af8.jpg?1783908175",
+      "image": "https://cards.scryfall.io/normal/front/f/1/f17f85d3-58e5-4128-90c5-98b524256af8.jpg?1783908175"
+    },
+    "4b7ac066-e5c7-43e6-9e7e-2739b24a905d": {
+      "id": "4b7ac066-e5c7-43e6-9e7e-2739b24a905d",
+      "name": "Serra Angel",
+      "cost": "{3}{W}{W}",
+      "mv": 5,
+      "colors": [
+        "W"
+      ],
+      "identity": [
+        "W"
+      ],
+      "type": "Creature — Angel",
+      "text": "Flying\nVigilance (Attacking doesn't cause this creature to tap.)",
+      "flavor": "Follow the light. In its absence, follow her.",
+      "pt": [
+        "4",
+        "4"
+      ],
+      "keywords": [
+        "Flying",
+        "Vigilance"
+      ],
+      "layout": "normal",
+      "set": "fdn",
+      "setName": "Foundations",
+      "rarity": "uncommon",
+      "artist": "Greg Staples",
+      "art": "https://cards.scryfall.io/art_crop/front/b/8/b8c5e74c-96e7-4a1f-93b7-14d776fe4b2d.jpg?1787563091",
+      "image": "https://cards.scryfall.io/normal/front/b/8/b8c5e74c-96e7-4a1f-93b7-14d776fe4b2d.jpg?1787563091"
+    },
+    "0230de18-8d15-4cfa-9d42-7ccddd9f9570": {
+      "id": "0230de18-8d15-4cfa-9d42-7ccddd9f9570",
+      "name": "Supreme Verdict",
+      "cost": "{1}{W}{W}{U}",
+      "mv": 4,
+      "colors": [
+        "U",
+        "W"
+      ],
+      "identity": [
+        "U",
+        "W"
+      ],
+      "type": "Sorcery",
+      "text": "This spell can't be countered.\nDestroy all creatures.",
+      "flavor": "\"If you can't take a little bloody nose, maybe you ought to go back home and crawl under your bed. It's not safe out here! It's wondrous, with treasures to satiate desires both subtle and gross, but it's not for the timid.\"",
+      "layout": "normal",
+      "set": "trc",
+      "setName": "Star Trek Commander",
+      "rarity": "rare",
+      "artist": "David Robert Hovey",
+      "art": "https://cards.scryfall.io/art_crop/front/0/0/000cdcf7-fb26-4abc-970d-c39086b2eff2.jpg?1793111927",
+      "image": "https://cards.scryfall.io/normal/front/0/0/000cdcf7-fb26-4abc-970d-c39086b2eff2.jpg?1793111927"
+    },
+    "bc71ebf6-2056-41f7-be35-b2e5c34afa99": {
+      "id": "bc71ebf6-2056-41f7-be35-b2e5c34afa99",
+      "name": "Plains",
+      "mv": 0,
+      "identity": [
+        "W"
+      ],
+      "type": "Basic Land — Plains",
+      "text": "({T}: Add {W}.)",
+      "flavor": "\"Asgard is my home, my kingdom, and my pride. Its splendor, like the gods, shall be everlasting.\"\n—Thor",
+      "produces": [
+        "W"
+      ],
+      "layout": "normal",
+      "set": "mdd",
+      "setName": "Marvel: Darkhold Destiny",
+      "rarity": "common",
+      "artist": "Shahab Alizadeh",
+      "art": "https://cards.scryfall.io/art_crop/front/0/9/09ac862f-0a51-44dd-b86f-9412b8218b13.jpg?1791578423",
+      "image": "https://cards.scryfall.io/normal/front/0/9/09ac862f-0a51-44dd-b86f-9412b8218b13.jpg?1791578423"
+    },
+    "a3fb7228-e76b-4e96-a40e-20b5fed75685": {
+      "id": "a3fb7228-e76b-4e96-a40e-20b5fed75685",
+      "name": "Mountain",
+      "mv": 0,
+      "identity": [
+        "R"
+      ],
+      "type": "Basic Land — Mountain",
+      "text": "({T}: Add {R}.)",
+      "flavor": "\"No matter how hard I try, I always seem to return to this wicked world of Limbo. But this time will be different. This time, Belasco's soul will be mine to sunder. Come, my friends, for we have a battle to win.\"\n—Magik, Illyana Rasputin",
+      "produces": [
+        "R"
+      ],
+      "layout": "normal",
+      "set": "mdd",
+      "setName": "Marvel: Darkhold Destiny",
+      "rarity": "common",
+      "artist": "VEN",
+      "art": "https://cards.scryfall.io/art_crop/front/8/5/85177bd7-6c50-48da-b692-ae5fe7bd357c.jpg?1791578439",
+      "image": "https://cards.scryfall.io/normal/front/8/5/85177bd7-6c50-48da-b692-ae5fe7bd357c.jpg?1791578439"
+    },
+    "ab9f03b4-eb67-4709-904d-abf4d491f0ee": {
+      "id": "ab9f03b4-eb67-4709-904d-abf4d491f0ee",
+      "name": "Ash Zealot",
+      "cost": "{R}{R}",
+      "mv": 2,
+      "colors": [
+        "R"
+      ],
+      "identity": [
+        "R"
+      ],
+      "type": "Creature — Human Warrior",
+      "text": "First strike, haste\nWhenever a player casts a spell from a graveyard, this creature deals 3 damage to that player.",
+      "flavor": "\"Smarter than death? Let's see you outsmart my mace, necromancer!\"",
+      "pt": [
+        "2",
+        "2"
+      ],
+      "keywords": [
+        "First strike",
+        "Haste"
+      ],
+      "layout": "normal",
+      "set": "rtr",
+      "setName": "Return to Ravnica",
+      "rarity": "rare",
+      "artist": "Eric Deschamps",
+      "art": "https://cards.scryfall.io/art_crop/front/1/f/1f61b1a3-4b3b-4490-a9dc-17aac258cbda.jpg?1783940358",
+      "image": "https://cards.scryfall.io/normal/front/1/f/1f61b1a3-4b3b-4490-a9dc-17aac258cbda.jpg?1783940358"
+    },
+    "027dd013-baa7-4111-b3c9-f4d1414e9c45": {
+      "id": "027dd013-baa7-4111-b3c9-f4d1414e9c45",
+      "name": "Glacial Fortress",
+      "mv": 0,
+      "identity": [
+        "U",
+        "W"
+      ],
+      "type": "Land",
+      "text": "This land enters tapped unless you control a Plains or an Island.\n{T}: Add {W} or {U}.",
+      "flavor": "There is no escape from Tars Lamora, the brutal prison colony where slaves toil under the ironfisted rule of the Diviner.",
+      "produces": [
+        "U",
+        "W"
+      ],
+      "layout": "normal",
+      "set": "trc",
+      "setName": "Star Trek Commander",
+      "rarity": "rare",
+      "artist": "Nadia Hurianova",
+      "art": "https://cards.scryfall.io/art_crop/front/d/3/d306154a-7adb-4b35-b0cf-9c8d2fc1f72f.jpg?1793021313",
+      "image": "https://cards.scryfall.io/normal/front/d/3/d306154a-7adb-4b35-b0cf-9c8d2fc1f72f.jpg?1793021313"
+    },
+    "aafd44c1-74a9-4aa7-a4a2-67eb39a07478": {
+      "id": "aafd44c1-74a9-4aa7-a4a2-67eb39a07478",
+      "name": "Searing Spear",
+      "cost": "{1}{R}",
+      "mv": 2,
+      "colors": [
+        "R"
+      ],
+      "identity": [
+        "R"
+      ],
+      "type": "Instant",
+      "text": "Searing Spear deals 3 damage to any target.",
+      "flavor": "Sometimes you die a glorious death with your sword held high. Sometimes you're just target practice.",
+      "layout": "normal",
+      "set": "e01",
+      "setName": "Archenemy: Nicol Bolas",
+      "rarity": "common",
+      "artist": "Chris Rahn",
+      "art": "https://cards.scryfall.io/art_crop/front/4/4/44c5f884-d071-40c2-bb2c-925dc2197ea3.jpg?1783936148",
+      "image": "https://cards.scryfall.io/normal/front/4/4/44c5f884-d071-40c2-bb2c-925dc2197ea3.jpg?1783936148"
+    }
+  },
+  "log": [
+    {
+      "seq": 1,
+      "at": 1796829718190,
+      "type": "info",
+      "by": null,
+      "manual": false,
+      "text": "Mitchell sat down."
+    },
+    {
+      "seq": 2,
+      "at": 1796829718190,
+      "type": "info",
+      "by": null,
+      "manual": false,
+      "text": "Sam sat down."
+    },
+    {
+      "seq": 3,
+      "at": 1796829718191,
+      "type": "info",
+      "by": null,
+      "manual": false,
+      "text": "The game begins: 1v1. Seats: Sam, Mitchell."
+    },
+    {
+      "seq": 4,
+      "at": 1796829718191,
+      "type": "info",
+      "by": null,
+      "manual": false,
+      "text": "Coin flip: Sam won the toss and plays first."
+    },
+    {
+      "seq": 5,
+      "at": 1796829718192,
+      "type": "info",
+      "by": null,
+      "manual": false,
+      "text": "Opening hands are dealt: keep or mulligan."
+    },
+    {
+      "seq": 6,
+      "at": 1796829718192,
+      "type": "keep",
+      "by": "pf36cfa80",
+      "manual": true,
+      "pid": "pf36cfa80",
+      "text": "Sam keeps 7."
+    },
+    {
+      "seq": 7,
+      "at": 1796829718192,
+      "type": "keep",
+      "by": "pf35166d1",
+      "manual": true,
+      "pid": "pf35166d1",
+      "text": "Mitchell keeps 7."
+    },
+    {
+      "seq": 8,
+      "at": 1796829718192,
+      "type": "turn",
+      "by": "pf35166d1",
+      "manual": true,
+      "number": 1,
+      "active": "pf36cfa80",
+      "text": "Turn 1: Sam."
+    },
+    {
+      "seq": 9,
+      "at": 1796829718192,
+      "type": "step",
+      "by": "pf35166d1",
+      "manual": true,
+      "step": "main1",
+      "active": "pf36cfa80",
+      "text": "Sam: first main phase."
+    },
+    {
+      "seq": 10,
+      "at": 1796829718193,
+      "type": "zoneChange",
+      "by": "pf36cfa80",
+      "manual": true,
+      "from": "hand",
+      "to": "battlefield",
+      "owner": "pf36cfa80",
+      "card": "bc71ebf6-2056-41f7-be35-b2e5c34afa99",
+      "text": "Sam moved Plains from Sam's hand to the battlefield.",
+      "newUid": "o73d89",
+      "uid": "o53u2w"
+    },
+    {
+      "seq": 11,
+      "at": 1796829718193,
+      "type": "turn",
+      "by": "pf35166d1",
+      "manual": true,
+      "number": 2,
+      "active": "pf35166d1",
+      "text": "Turn 2: Mitchell."
+    },
+    {
+      "seq": 12,
+      "at": 1796829718193,
+      "type": "step",
+      "by": "pf35166d1",
+      "manual": true,
+      "step": "upkeep",
+      "active": "pf35166d1",
+      "text": "Mitchell: upkeep."
+    },
+    {
+      "seq": 13,
+      "at": 1796829718193,
+      "type": "step",
+      "by": "pf35166d1",
+      "manual": true,
+      "step": "draw",
+      "active": "pf35166d1",
+      "text": "Mitchell: draw step."
+    },
+    {
+      "seq": 14,
+      "at": 1796829718193,
+      "type": "draw",
+      "by": "pf35166d1",
+      "manual": true,
+      "pid": "pf35166d1",
+      "n": 1,
+      "text": "Mitchell drew a card."
+    },
+    {
+      "seq": 15,
+      "at": 1796829718193,
+      "type": "step",
+      "by": "pf35166d1",
+      "manual": true,
+      "step": "main1",
+      "active": "pf35166d1",
+      "text": "Mitchell: first main phase."
+    },
+    {
+      "seq": 16,
+      "at": 1796829718193,
+      "type": "zoneChange",
+      "by": "pf35166d1",
+      "manual": true,
+      "from": "hand",
+      "to": "battlefield",
+      "owner": "pf35166d1",
+      "card": "a3fb7228-e76b-4e96-a40e-20b5fed75685",
+      "text": "Mitchell moved Mountain from Mitchell's hand to the battlefield.",
+      "newUid": "o75i25"
+    },
+    {
+      "seq": 17,
+      "at": 1796829718193,
+      "type": "zoneChange",
+      "by": "pf35166d1",
+      "manual": true,
+      "from": "hand",
+      "to": "stack",
+      "owner": "pf35166d1",
+      "card": "ab9f03b4-eb67-4709-904d-abf4d491f0ee",
+      "text": "Mitchell moved Ash Zealot from Mitchell's hand to the stack.",
+      "newUid": "o76m7f"
+    },
+    {
+      "seq": 18,
+      "at": 1796829718193,
+      "type": "zoneChange",
+      "by": "pf35166d1",
+      "manual": true,
+      "from": "stack",
+      "to": "battlefield",
+      "owner": "pf35166d1",
+      "card": "ab9f03b4-eb67-4709-904d-abf4d491f0ee",
+      "text": "Mitchell moved Ash Zealot from the stack to the battlefield.",
+      "uid": "o76m7f",
+      "newUid": "o7763a"
+    },
+    {
+      "seq": 19,
+      "at": 1796829718193,
+      "type": "turn",
+      "by": "pf36cfa80",
+      "manual": true,
+      "number": 3,
+      "active": "pf36cfa80",
+      "text": "Turn 3: Sam."
+    },
+    {
+      "seq": 20,
+      "at": 1796829718193,
+      "type": "step",
+      "by": "pf36cfa80",
+      "manual": true,
+      "step": "upkeep",
+      "active": "pf36cfa80",
+      "text": "Sam: upkeep."
+    },
+    {
+      "seq": 21,
+      "at": 1796829718193,
+      "type": "step",
+      "by": "pf36cfa80",
+      "manual": true,
+      "step": "draw",
+      "active": "pf36cfa80",
+      "text": "Sam: draw step."
+    },
+    {
+      "seq": 22,
+      "at": 1796829718193,
+      "type": "draw",
+      "by": "pf36cfa80",
+      "manual": true,
+      "pid": "pf36cfa80",
+      "n": 1,
+      "text": "Sam drew Glacial Fortress.",
+      "uids": [
+        "o78us9"
+      ],
+      "cards": [
+        "027dd013-baa7-4111-b3c9-f4d1414e9c45"
+      ]
+    },
+    {
+      "seq": 23,
+      "at": 1796829718193,
+      "type": "step",
+      "by": "pf36cfa80",
+      "manual": true,
+      "step": "main1",
+      "active": "pf36cfa80",
+      "text": "Sam: first main phase."
+    },
+    {
+      "seq": 24,
+      "at": 1796829718193,
+      "type": "zoneChange",
+      "by": "pf36cfa80",
+      "manual": true,
+      "from": "hand",
+      "to": "battlefield",
+      "owner": "pf36cfa80",
+      "card": "b2c6aa39-2d2a-459c-a555-fb48ba993373",
+      "text": "Sam moved Island from Sam's hand to the battlefield.",
+      "newUid": "o798fa",
+      "uid": "o54qz7"
+    },
+    {
+      "seq": 25,
+      "at": 1796829718193,
+      "type": "turn",
+      "by": "pf35166d1",
+      "manual": true,
+      "number": 4,
+      "active": "pf35166d1",
+      "text": "Turn 4: Mitchell."
+    },
+    {
+      "seq": 26,
+      "at": 1796829718193,
+      "type": "step",
+      "by": "pf35166d1",
+      "manual": true,
+      "step": "upkeep",
+      "active": "pf35166d1",
+      "text": "Mitchell: upkeep."
+    },
+    {
+      "seq": 27,
+      "at": 1796829718193,
+      "type": "step",
+      "by": "pf35166d1",
+      "manual": true,
+      "step": "draw",
+      "active": "pf35166d1",
+      "text": "Mitchell: draw step."
+    },
+    {
+      "seq": 28,
+      "at": 1796829718193,
+      "type": "draw",
+      "by": "pf35166d1",
+      "manual": true,
+      "pid": "pf35166d1",
+      "n": 1,
+      "text": "Mitchell drew a card."
+    },
+    {
+      "seq": 29,
+      "at": 1796829718193,
+      "type": "step",
+      "by": "pf35166d1",
+      "manual": true,
+      "step": "main1",
+      "active": "pf35166d1",
+      "text": "Mitchell: first main phase."
+    },
+    {
+      "seq": 30,
+      "at": 1796829718193,
+      "type": "zoneChange",
+      "by": "pf35166d1",
+      "manual": true,
+      "from": "hand",
+      "to": "battlefield",
+      "owner": "pf35166d1",
+      "card": "a3fb7228-e76b-4e96-a40e-20b5fed75685",
+      "text": "Mitchell moved Mountain from Mitchell's hand to the battlefield.",
+      "newUid": "o7bjgh"
+    },
+    {
+      "seq": 31,
+      "at": 1796829718193,
+      "type": "zoneChange",
+      "by": "pf35166d1",
+      "manual": true,
+      "from": "hand",
+      "to": "stack",
+      "owner": "pf35166d1",
+      "card": "ab9f03b4-eb67-4709-904d-abf4d491f0ee",
+      "text": "Mitchell moved Ash Zealot from Mitchell's hand to the stack.",
+      "newUid": "o7cdui"
+    },
+    {
+      "seq": 32,
+      "at": 1796829718193,
+      "type": "zoneChange",
+      "by": "pf35166d1",
+      "manual": true,
+      "from": "stack",
+      "to": "battlefield",
+      "owner": "pf35166d1",
+      "card": "ab9f03b4-eb67-4709-904d-abf4d491f0ee",
+      "text": "Mitchell moved Ash Zealot from the stack to the battlefield.",
+      "uid": "o7cdui",
+      "newUid": "o7dr2b"
+    },
+    {
+      "seq": 33,
+      "at": 1796829718194,
+      "type": "tap",
+      "by": "pf35166d1",
+      "manual": true,
+      "uid": "o7763a",
+      "tapped": true,
+      "text": "Mitchell tapped Ash Zealot."
+    },
+    {
+      "seq": 34,
+      "at": 1796829718194,
+      "type": "attack",
+      "by": "pf35166d1",
+      "manual": true,
+      "uid": "o7763a",
+      "target": "pf36cfa80",
+      "text": "Ash Zealot attacks Sam."
+    },
+    {
+      "seq": 35,
+      "at": 1796829718194,
+      "type": "life",
+      "by": "pf35166d1",
+      "manual": true,
+      "pid": "pf36cfa80",
+      "delta": -2,
+      "life": 18,
+      "text": "Mitchell: Sam -2 life (18)."
+    },
+    {
+      "seq": 36,
+      "at": 1796829718194,
+      "type": "zoneChange",
+      "by": "pf35166d1",
+      "manual": true,
+      "from": "hand",
+      "to": "stack",
+      "owner": "pf35166d1",
+      "card": "aafd44c1-74a9-4aa7-a4a2-67eb39a07478",
+      "text": "Mitchell moved Searing Spear from Mitchell's hand to the stack.",
+      "newUid": "o7eeiu"
+    },
+    {
+      "seq": 37,
+      "at": 1796829718194,
+      "type": "zoneChange",
+      "by": "pf35166d1",
+      "manual": true,
+      "from": "stack",
+      "to": "graveyard",
+      "owner": "pf35166d1",
+      "card": "aafd44c1-74a9-4aa7-a4a2-67eb39a07478",
+      "text": "Mitchell moved Searing Spear from the stack to Mitchell's graveyard.",
+      "uid": "o7eeiu",
+      "newUid": "o7fiy3"
+    },
+    {
+      "seq": 38,
+      "at": 1796829718194,
+      "type": "counter",
+      "by": "pf35166d1",
+      "manual": true,
+      "uid": "o7763a",
+      "kind": "+1/+1",
+      "delta": 1,
+      "text": "Mitchell: Ash Zealot +1 +1/+1 (1)."
+    },
+    {
+      "seq": 39,
+      "at": 1796829718194,
+      "type": "token",
+      "by": "pf35166d1",
+      "manual": true,
+      "uid": "o7gr0j",
+      "uids": [
+        "o7gr0j"
+      ],
+      "card": null,
+      "text": "Mitchell created a Soldier 1/1 token."
+    },
+    {
+      "seq": 40,
+      "at": 1796829718194,
+      "type": "turn",
+      "by": "pf36cfa80",
+      "manual": true,
+      "number": 5,
+      "active": "pf36cfa80",
+      "text": "Turn 5: Sam."
+    },
+    {
+      "seq": 41,
+      "at": 1796829718194,
+      "type": "step",
+      "by": "pf36cfa80",
+      "manual": true,
+      "step": "upkeep",
+      "active": "pf36cfa80",
+      "text": "Sam: upkeep."
+    },
+    {
+      "seq": 42,
+      "at": 1796829718194,
+      "type": "step",
+      "by": "pf36cfa80",
+      "manual": true,
+      "step": "draw",
+      "active": "pf36cfa80",
+      "text": "Sam: draw step."
+    },
+    {
+      "seq": 43,
+      "at": 1796829718194,
+      "type": "draw",
+      "by": "pf36cfa80",
+      "manual": true,
+      "pid": "pf36cfa80",
+      "n": 1,
+      "text": "Sam drew Plains.",
+      "uids": [
+        "o7heih"
+      ],
+      "cards": [
+        "bc71ebf6-2056-41f7-be35-b2e5c34afa99"
+      ]
+    },
+    {
+      "seq": 44,
+      "at": 1796829718194,
+      "type": "step",
+      "by": "pf36cfa80",
+      "manual": true,
+      "step": "main1",
+      "active": "pf36cfa80",
+      "text": "Sam: first main phase."
+    },
+    {
+      "seq": 45,
+      "at": 1796829718194,
+      "type": "zoneChange",
+      "by": "pf36cfa80",
+      "manual": true,
+      "from": "hand",
+      "to": "battlefield",
+      "owner": "pf36cfa80",
+      "card": "b2c6aa39-2d2a-459c-a555-fb48ba993373",
+      "text": "Sam moved Island from Sam's hand to the battlefield.",
+      "newUid": "o7i731",
+      "uid": "o56add"
+    },
+    {
+      "seq": 46,
+      "at": 1796829718194,
+      "type": "turn",
+      "by": "pf35166d1",
+      "manual": true,
+      "number": 6,
+      "active": "pf35166d1",
+      "text": "Turn 6: Mitchell."
+    },
+    {
+      "seq": 47,
+      "at": 1796829718194,
+      "type": "step",
+      "by": "pf35166d1",
+      "manual": true,
+      "step": "upkeep",
+      "active": "pf35166d1",
+      "text": "Mitchell: upkeep."
+    },
+    {
+      "seq": 48,
+      "at": 1796829718194,
+      "type": "step",
+      "by": "pf35166d1",
+      "manual": true,
+      "step": "draw",
+      "active": "pf35166d1",
+      "text": "Mitchell: draw step."
+    },
+    {
+      "seq": 49,
+      "at": 1796829718194,
+      "type": "draw",
+      "by": "pf35166d1",
+      "manual": true,
+      "pid": "pf35166d1",
+      "n": 1,
+      "text": "Mitchell drew a card."
+    },
+    {
+      "seq": 50,
+      "at": 1796829718194,
+      "type": "step",
+      "by": "pf35166d1",
+      "manual": true,
+      "step": "main1",
+      "active": "pf35166d1",
+      "text": "Mitchell: first main phase."
+    },
+    {
+      "seq": 51,
+      "at": 1796829718194,
+      "type": "chat",
+      "by": "pf35166d1",
+      "manual": true,
+      "pid": "pf35166d1",
+      "message": "gl hf",
+      "text": "Mitchell: gl hf"
+    },
+    {
+      "seq": 52,
+      "at": 1796829718194,
+      "type": "emote",
+      "by": "pf36cfa80",
+      "manual": true,
+      "pid": "pf36cfa80",
+      "kind": "thinking",
+      "text": "Sam: Thinking…"
+    },
+    {
+      "seq": 53,
+      "at": 1796829718194,
+      "type": "peek",
+      "by": "pf36cfa80",
+      "manual": true,
+      "pid": "pf36cfa80",
+      "of": "pf36cfa80",
+      "from": "library",
+      "n": 2,
+      "text": "Sam looks at the top 2 cards of their library (scry 2)."
+    }
+  ],
+  "chat": [
+    {
+      "pid": "pf35166d1",
+      "text": "gl hf",
+      "at": 1796829718194
+    }
+  ],
+  "peek": {
+    "uids": [
+      "o42zq5",
+      "o3ld3n"
+    ],
+    "from": "library",
+    "of": "pf36cfa80",
+    "reason": "scry 2"
+  }
+}

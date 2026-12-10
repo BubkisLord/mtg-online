@@ -1,0 +1,386 @@
+// Full-screen and panel overlays driven by state: mulligan, peek (scry / look / search / a hand),
+// pile viewer, token creator, results. renderOverlays(ctx) is called after every update.
+import { renderCard } from '../card-frame.js';
+import { h, esc, cardOf, cardName, playerColour, initials, plural, ICON, tokenCard, clamp } from './util.js';
+import { cardEl } from './cards.js';
+import { moveObj } from './actions.js';
+
+const COMMON_TOKENS = [
+  { name: 'Soldier', pt: [1, 1], colors: ['W'], types: 'Creature — Soldier', text: '' },
+  { name: 'Spirit', pt: [1, 1], colors: ['W'], types: 'Creature — Spirit', text: 'Flying' },
+  { name: 'Goblin', pt: [1, 1], colors: ['R'], types: 'Creature — Goblin', text: '' },
+  { name: 'Zombie', pt: [2, 2], colors: ['B'], types: 'Creature — Zombie', text: '' },
+  { name: 'Beast', pt: [3, 3], colors: ['G'], types: 'Creature — Beast', text: '' },
+  { name: 'Saproling', pt: [1, 1], colors: ['G'], types: 'Creature — Saproling', text: '' },
+  { name: 'Thopter', pt: [1, 1], colors: [], types: 'Artifact Creature — Thopter', text: 'Flying' },
+  { name: 'Treasure', colors: [], types: 'Artifact — Treasure', text: '{T}, Sacrifice this artifact: Add one mana of any color.' },
+  { name: 'Food', colors: [], types: 'Artifact — Food', text: '{2}, {T}, Sacrifice this artifact: You gain 3 life.' },
+  { name: 'Clue', colors: [], types: 'Artifact — Clue', text: '{2}, Sacrifice this artifact: Draw a card.' },
+];
+
+export function renderOverlays(ctx) {
+  if (!ctx.overlays) ctx.overlays = makeOverlays(ctx);
+  ctx.overlays.render();
+}
+
+function makeOverlays(ctx) {
+  const host = ctx.el.over;
+  let pile = null; // { pid, zone, el }
+  let peek = null; // { key, rows, el, mode }
+  let mull = null; // { el, sig, selected: [] }
+  let results = null;
+  let tokenOpen = null;
+
+  const U = (n) => n * ctx.u;
+
+  // ---------- pile viewer ----------
+  function openPile(pid, zone) {
+    closePile();
+    const el = h('div.tb-sheet.tb-pileview', { role: 'dialog' });
+    el.addEventListener('pointerdown', (e) => { if (e.target === el) closePile(); });
+    host.append(el);
+    pile = { pid, zone, el, sig: '' };
+    renderPile();
+    if (ctx.settings.duration) el.querySelector('.tb-sheet-panel')?.animate([{ opacity: 0, transform: 'translateY(16px)' }, { opacity: 1, transform: 'none' }], { duration: 200, easing: 'ease-out' });
+  }
+  function closePile() { pile?.el.remove(); pile = null; }
+  function pileList(pid, zone) {
+    const z = ctx.state.zones;
+    if (zone === 'exile') return z.exile.filter((u) => ctx.state.objects[u]?.owner === pid);
+    const l = z.byPlayer?.[pid]?.[zone] || [];
+    return zone === 'graveyard' ? [...l].reverse() : l; // newest first
+  }
+  function renderPile() {
+    if (!pile) return;
+    const { pid, zone, el } = pile;
+    const uids = pileList(pid, zone);
+    const owner = ctx.state.players.find((p) => p.id === pid);
+    const sig = `${uids.join(',')}|${ctx.u}`;
+    if (sig === pile.sig) return;
+    pile.sig = sig;
+    const label = { graveyard: 'Graveyard', exile: 'Exile', command: 'Command zone' }[zone] || zone;
+    const panel = h('div.tb-sheet-panel', {},
+      h('header.tb-sheet-head', {}, h('h3', {}, h('span.tb-seatdot', { style: { '--seat': playerColour(ctx.state, pid) } }), `${label}`, h('span.tb-sheet-sub', { text: ` · ${owner?.id === ctx.me ? 'yours' : owner?.name || ''} · ${plural(uids.length, 'card')}` })),
+        h('span.tb-sheet-hint', { text: pid === ctx.me ? 'Drag a card out to move it · right-click for tools' : 'Right-click to read a card' }),
+        h('button.tb-iconbtn', { type: 'button', html: ICON.close, 'aria-label': 'Close', on: { click: closePile } })));
+    const grid = h('div.tb-sheet-grid');
+    if (!uids.length) grid.append(h('div.tb-empty', { text: 'Empty' }));
+    for (const uid of uids) {
+      const o = ctx.state.objects[uid];
+      if (!o) continue;
+      const c = cardEl(ctx, o, 'hand');
+      c.style.setProperty('--cw', `${U(150) * ctx.settings.cardScale}px`);
+      c.addEventListener('contextmenu', (e) => { e.preventDefault(); ctx.openCardMenu(uid, c); });
+      if (pid === ctx.me) {
+        ctx.drag.bind(c, () => ({ uid, from: zone }));
+        c.addEventListener('dblclick', () => moveObj(ctx, uid, 'hand'));
+      }
+      grid.append(c);
+    }
+    panel.append(grid);
+    el.replaceChildren(panel);
+  }
+
+  // ---------- peek (scry / look at top N / search / look at a hand) ----------
+  function renderPeek() {
+    const pk = ctx.state.peek;
+    if (!pk || !pk.uids?.length || !ctx.me) { peek?.el.remove(); peek = null; return; }
+    const key = pk.uids.join(',');
+    const fromHand = pk.from === 'hand';
+    const theirs = !fromHand && pk.of && pk.of !== ctx.me; // the top of another player's library
+    const search = !fromHand && !theirs && (pk.reason === 'search' || pk.uids.length > 12);
+    if (!peek) {
+      peek = { key: '', rows: { top: [], bottom: [], graveyard: [] }, el: h('div.tb-sheet.tb-peek', { role: 'dialog' }) };
+      host.append(peek.el);
+    }
+    if (peek.key !== key) {
+      const set = new Set(pk.uids);
+      for (const r of Object.keys(peek.rows)) peek.rows[r] = peek.rows[r].filter((u) => set.has(u));
+      const known = new Set(Object.values(peek.rows).flat());
+      for (const u of pk.uids) if (!known.has(u)) peek.rows.top.push(u);
+      peek.key = key;
+    }
+    // scry: top or bottom; surveil: top or graveyard; look (and theirs): any of the three
+    peek.mode = fromHand ? 'hand' : search ? 'search' : theirs ? 'look' : pk.reason === 'scry' || pk.reason === 'surveil' ? pk.reason : 'look';
+    drawPeek();
+  }
+  function drawPeek() {
+    const pk = ctx.state.peek;
+    const of = ctx.state.players.find((p) => p.id === pk.of);
+    const theirs = pk.of && pk.of !== ctx.me;
+    const n = pk.uids.length;
+    const m = peek.mode;
+    const whose = theirs ? `${of?.name || 'their'}’s library` : 'your library';
+    const title = m === 'hand' ? `${of?.name || 'Their'}’s hand` : m === 'search' ? 'Your library'
+      : m === 'scry' ? `Scry ${n}` : m === 'surveil' ? `Surveil ${n}` : `Top ${plural(n, 'card')} of ${whose}`;
+    const other = m === 'scry' ? 'bottom' : m === 'surveil' ? 'graveyard' : null; // where a click sends a card
+    const hint = m === 'hand' ? 'Only you can see this.'
+      : m === 'search' ? 'Drag a card to your hand or the battlefield. Right-click for more.'
+        : m === 'scry' ? 'Click a card to send it to the bottom (or back). Drag to reorder: the left of “Top” is the top.'
+          : m === 'surveil' ? 'Click a card to put it into your graveyard (or back). Drag to reorder: the left of “Top” is the top.'
+            : `Only you can see these. Drag cards between the rows: the left of “Top” is the top of ${whose}.`;
+    const panel = h(`div.tb-sheet-panel.wide.tb-peek-${m}`, {}, h('header.tb-sheet-head', {}, h('h3', { text: title }), h('span.tb-sheet-hint', { text: hint })));
+    const cw = U(m === 'search' ? 132 : 168) * ctx.settings.cardScale;
+    const row = (name, label, uids, cls = '') => {
+      const r = h(`div.tb-peekrow${cls}`, { dataset: { drop: 'peek', row: name } }, h('div.tb-peekrow-label', {}, h('b', { text: label }), h('span', { text: uids.length ? '' : 'drop here' })));
+      const cards = h('div.tb-peekcards');
+      uids.forEach((uid, i) => {
+        const o = ctx.state.objects[uid];
+        if (!o) return;
+        const c = cardEl(ctx, o, 'hand');
+        c.style.setProperty('--cw', `${cw}px`);
+        c.dataset.peekIndex = i;
+        c.addEventListener('contextmenu', (e) => { e.preventDefault(); ctx.openCardMenu(uid, c); });
+        if (m !== 'hand') ctx.drag.bind(c, () => ({ uid, from: 'peek' }));
+        if (other) {
+          c.title = name === 'top' ? `Click: to the ${other}` : 'Click: back on top';
+          c.addEventListener('click', () => {
+            peekForget(uid);
+            peek.rows[name === 'top' ? other : 'top'].push(uid);
+            drawPeek();
+          });
+        }
+        if (name === 'top' && m !== 'hand' && m !== 'search' && i === 0) c.classList.add('tb-topmost');
+        cards.append(c);
+      });
+      r.append(cards);
+      return r;
+    };
+    if (m === 'hand') panel.append(row('top', '', pk.uids));
+    else if (m === 'search') panel.append(row('top', 'Library', peek.rows.top), h('div.tb-peek-split', {}, row('bottom', 'Bottom', peek.rows.bottom), row('graveyard', 'Graveyard', peek.rows.graveyard)));
+    else if (m === 'scry') panel.append(row('top', 'Top', peek.rows.top), row('bottom', 'Bottom', peek.rows.bottom, '.tb-peek-dest'));
+    else if (m === 'surveil') panel.append(row('top', 'Top', peek.rows.top), row('graveyard', 'Graveyard', peek.rows.graveyard, '.tb-peek-dest'));
+    else panel.append(row('top', 'Top', peek.rows.top), h('div.tb-peek-split', {}, row('bottom', 'Bottom', peek.rows.bottom), row('graveyard', 'Graveyard', peek.rows.graveyard)));
+    const btns = h('div.tb-sheet-foot');
+    if (m === 'search') btns.append(h('button.tb-btn', { type: 'button', text: 'Done', on: { click: () => peekDone(false) } }), h('button.tb-btn.primary', { type: 'button', text: 'Shuffle and close', on: { click: () => peekDone(true) } }));
+    else {
+      if (other) {
+        const all = peek.rows.top.length > 0;
+        btns.append(h('button.tb-btn', { type: 'button', text: all ? `All to the ${other}` : 'All on top', on: { click: () => {
+          const uids = [...peek.rows.top, ...peek.rows[other]];
+          peek.rows.top = all ? [] : uids; peek.rows[other] = all ? uids : [];
+          drawPeek();
+        } } }));
+      }
+      btns.append(h('button.tb-btn.primary', { type: 'button', on: { click: () => peekDone(false) } }, m === 'hand' ? 'Close' : 'Done', h('kbd', { text: 'Space' })));
+    }
+    panel.append(btns);
+    peek.el.replaceChildren(panel);
+  }
+  function peekDone(shuffle) {
+    if (!peek) return;
+    const rows = peek.mode === 'hand' ? { top: [], bottom: [], graveyard: [] } : peek.rows;
+    ctx.send({ type: 'peekDone', top: rows.top, bottom: rows.bottom, graveyard: rows.graveyard });
+    if (shuffle) ctx.send({ type: 'shuffle' });
+    peek?.el.remove(); peek = null;
+  }
+  function peekDrop(payload, t, e) {
+    if (!peek) return false;
+    const { uid } = payload;
+    for (const r of Object.keys(peek.rows)) peek.rows[r] = peek.rows[r].filter((u) => u !== uid);
+    const rowName = t.dataset.row;
+    const cards = [...t.querySelectorAll('.tb-obj')].filter((c) => c.dataset.uid !== uid);
+    let idx = cards.length;
+    for (let i = 0; i < cards.length; i++) { const r = cards[i].getBoundingClientRect(); if (e.clientX < r.left + r.width / 2) { idx = i; break; } }
+    const list = peek.rows[rowName];
+    const before = cards[idx]?.dataset.uid;
+    const at = before ? list.indexOf(before) : list.length;
+    list.splice(at < 0 ? list.length : at, 0, uid);
+    drawPeek();
+    return true;
+  }
+  function peekForget(uid) { if (peek) for (const r of Object.keys(peek.rows)) peek.rows[r] = peek.rows[r].filter((u) => u !== uid); }
+
+  // ---------- mulligan ----------
+  function renderMulligan() {
+    const st = ctx.state;
+    if (st.phase !== 'mulligan' || !ctx.me) { mull?.el.remove(); mull = null; return; }
+    const me = st.players.find((p) => p.id === ctx.me);
+    if (!me) return;
+    const hand = st.zones.byPlayer?.[ctx.me]?.hand || [];
+    if (!mull) {
+      mull = { el: h('div.tb-mulligan'), sig: '', selected: [] };
+      host.append(mull.el);
+      if (ctx.settings.duration) mull.el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300, easing: 'ease-out' });
+    }
+    mull.selected = mull.selected.filter((u) => hand.includes(u));
+    const stage = !me.kept ? 'decide' : me.toBottom > 0 ? 'bottom' : 'wait';
+    const sig = `${stage}|${hand.join(',')}|${me.mulligans}|${me.toBottom}|${mull.selected.join(',')}|${st.players.map((p) => `${p.id}:${p.kept}:${p.mulligans}:${p.toBottom}`).join(';')}|${ctx.u}`;
+    if (sig === mull.sig) return;
+    mull.sig = sig;
+    const free = !!(st.mode?.freeMulligan || st.mode?.commander);
+    const n = me.mulligans || 0;
+    const bottomCount = free ? Math.max(0, n - 1) : n;
+    const fp = st.players.find((p) => p.id === st.firstPlayer);
+    const head = h('div.tb-mull-head',
+      {}, h('div.tb-mull-kicker', { text: fp ? (fp.id === ctx.me ? 'You go first' : `${fp.name} goes first`) : 'Opening hand' }),
+      h('h2.tb-mull-title', { text: stage === 'decide' ? (n ? `Mulligan ${n}` : 'Your opening hand') : stage === 'bottom' ? `Put ${plural(me.toBottom, 'card')} on the bottom` : 'Hand kept' }),
+      h('p.tb-mull-sub', { text: stage === 'decide' ? (n ? `Keeping means putting ${plural(bottomCount, 'card')} on the bottom.${free && n === 1 ? ' Your first mulligan is free.' : ''}` : free ? 'Commander: your first mulligan is free.' : 'Keep these seven, or shuffle and draw a new seven.') : stage === 'bottom' ? `Click ${me.toBottom === 1 ? 'the card' : 'cards'} to send to the bottom, in order.` : 'Waiting for the others to decide…' }));
+    const cw = clamp((innerWidth - U(240)) / Math.max(7, hand.length) - U(14), U(120), U(224)) * ctx.settings.cardScale;
+    const row = h('div.tb-mull-cards');
+    hand.forEach((uid, i) => {
+      const o = st.objects[uid];
+      if (!o) return;
+      const c = cardEl(ctx, o, 'hover');
+      c.style.setProperty('--cw', `${cw}px`);
+      c.style.setProperty('--i', i);
+      const sel = mull.selected.indexOf(uid);
+      if (sel >= 0) { c.classList.add('chosen'); c.dataset.order = me.toBottom > 1 ? sel + 1 : ''; }
+      c.addEventListener('contextmenu', (e) => { e.preventDefault(); const card = cardOf(st, o); if (card && ctx.preview?.openPreview) ctx.preview.openPreview(card, { anchor: c }); });
+      if (stage === 'bottom') c.addEventListener('click', () => {
+        const k = mull.selected.indexOf(uid);
+        if (k >= 0) mull.selected.splice(k, 1); else if (mull.selected.length < me.toBottom) mull.selected.push(uid);
+        mull.sig = ''; renderMulligan();
+      });
+      row.append(c);
+    });
+    row.classList.toggle('picking', stage === 'bottom');
+    const foot = h('div.tb-mull-foot');
+    if (stage === 'decide') {
+      foot.append(
+        h('button.tb-btn.big', { type: 'button', on: { click: () => ctx.send({ type: 'mulligan' }) } }, 'Mulligan', h('small', { text: ` to ${Math.max(0, 7 - (free ? n : n + 1))}` })),
+        h('button.tb-btn.big.primary', { type: 'button', on: { click: () => ctx.send({ type: 'keep' }) } }, `Keep ${7 - bottomCount}`, h('kbd', { text: 'Space' })));
+    } else if (stage === 'bottom') {
+      foot.append(h('button.tb-btn.big.primary', { type: 'button', disabled: mull.selected.length !== me.toBottom, on: { click: () => ctx.send({ type: 'bottom', uids: mull.selected.slice() }) } }, `Put ${mull.selected.length}/${me.toBottom} on the bottom`));
+    }
+    const others = h('div.tb-mull-players', {}, ...st.players.map((p) => h('div.tb-mull-p', { style: { '--seat': playerColour(st, p.id) }, class: p.kept ? 'kept' : '' },
+      h('span.tb-mono-s', { text: initials(p.name) }), h('span', { text: p.id === ctx.me ? 'You' : p.name }),
+      h('em', { text: p.kept ? (p.toBottom ? 'choosing bottom…' : `kept ${7 - (free ? Math.max(0, (p.mulligans || 0) - 1) : (p.mulligans || 0))}`) : p.mulligans ? `mulligan ${p.mulligans}…` : 'deciding…' }))));
+    mull.el.replaceChildren(h('div.tb-mull-inner', {}, head, row, foot, others));
+    if (ctx.settings.duration && stage === 'decide' && !mull.dealt?.includes(hand.join(','))) {
+      mull.dealt = (mull.dealt || '') + hand.join(',') + ';';
+      [...row.children].forEach((c, i) => c.animate([{ opacity: 0, transform: 'translateY(40px) scale(.94)' }, { opacity: 1, transform: 'none' }], { duration: 320, delay: i * 55, easing: 'cubic-bezier(.2,.7,.3,1)', fill: 'backwards' }));
+    }
+  }
+
+  // ---------- results ----------
+  function renderResults() {
+    const st = ctx.state;
+    if (st.phase !== 'ended' || ctx.dismissed.results) { results?.el.remove(); results = null; return; }
+    const sig = `${st.winner}|${st.players.map((p) => `${p.life}${p.lost}${p.conceded}`).join()}`;
+    if (results?.sig === sig) return;
+    results?.el.remove();
+    const win = st.winner && st.winner === ctx.me;
+    const winner = st.players.find((p) => p.id === st.winner);
+    const title = !st.winner ? 'Draw' : ctx.me ? (win ? 'Victory' : 'Defeat') : `${winner?.name} wins`;
+    const modeName = { '1v1': 'Duel', ffa: 'Free-for-all', commander: 'Commander' }[st.options?.mode || st.mode?.id] || st.mode?.name || '';
+    const sub = st.winner ? `${ctx.me && !win ? `${winner?.name} wins · ` : ''}Turn ${st.turn?.number ?? '?'}${modeName ? ` · ${modeName}` : ''}` : 'No one is left standing';
+    const lifeHist = st.results?.life || st.results?.lifeHistory || null;
+    const el = h(`div.tb-results${win ? '.win' : ''}`, {},
+      h('div.tb-res-inner', {},
+        h('div.tb-res-crest', { html: win ? ICON.crown : ICON.sword }),
+        h('h2.tb-res-title', { text: title }),
+        h('p.tb-res-sub', { text: sub }),
+        h('div.tb-res-players', {}, ...[...st.players].sort((a, b) => (b.id === st.winner) - (a.id === st.winner)).map((p) => h(`div.tb-res-p${p.id === st.winner ? '.winner' : ''}`, { style: { '--seat': playerColour(st, p.id) } },
+          h('span.tb-res-mono', { text: initials(p.name) }),
+          h('div.tb-res-who', {}, h('b', { text: p.id === ctx.me ? `${p.name} (you)` : p.name }), h('span', { text: p.deckName || '' })),
+          lifeHist?.[p.id] ? sparkline(lifeHist[p.id]) : h('span'),
+          h('div.tb-res-life', {}, h('b', { text: p.life }), h('span', { text: p.id === st.winner ? 'winner' : p.conceded ? 'conceded' : p.lossReason === 'left' ? 'left' : p.poison >= 10 ? 'poisoned' : 'life' })),
+        ))),
+        h('div.tb-res-foot', {},
+          h('button.tb-btn', { type: 'button', text: 'View board', on: { click: () => { ctx.dismissed.results = true; renderResults(); } } }),
+          h('button.tb-btn', { type: 'button', text: 'Back to lobby', on: { click: () => ctx.onLeave() } }),
+          ctx.me ? h('button.tb-btn.primary.big', { type: 'button', text: 'Rematch', on: { click: () => ctx.send({ type: 'rematch' }) } }) : null)));
+    host.append(el);
+    results = { el, sig };
+    if (ctx.settings.duration) el.querySelector('.tb-res-inner').animate([{ opacity: 0, transform: 'translateY(24px) scale(.98)' }, { opacity: 1, transform: 'none' }], { duration: 420, easing: 'cubic-bezier(.2,.7,.3,1)' });
+  }
+  function sparkline(vals) {
+    const w = 120, hgt = 30, max = Math.max(...vals, 1), min = Math.min(...vals, 0);
+    const pts = vals.map((v, i) => `${(i / Math.max(1, vals.length - 1)) * w},${hgt - ((v - min) / Math.max(1, max - min)) * hgt}`).join(' ');
+    return h('span.tb-spark', { html: `<svg viewBox="0 0 ${w} ${hgt}" preserveAspectRatio="none"><polyline points="${pts}" fill="none" stroke="currentColor" stroke-width="2"/></svg>` });
+  }
+
+  // ---------- token creator ----------
+  function tokenDialog() {
+    if (tokenOpen) return;
+    let count = 1;
+    tokenOpen = ctx.ui.modal('tb-tokens', (box, done) => {
+      box.classList.add('wide');
+      const countEl = h('b.tb-count-n', { text: '1' });
+      const setCount = (d) => { count = clamp(count + d, 1, 20); countEl.textContent = count; };
+      box.append(h('header.tb-dlg-head', {}, h('h3.tb-dlg-title', { text: 'Create tokens' }),
+        h('div.tb-counter', {}, h('span', { text: 'How many' }), h('button.tb-step-btn', { type: 'button', text: '−', on: { click: () => setCount(-1) } }), countEl, h('button.tb-step-btn', { type: 'button', text: '+', on: { click: () => setCount(1) } }))));
+      const grid = h('div.tb-tokgrid');
+      for (const t of COMMON_TOKENS) {
+        const card = tokenCard({ uid: `preview-${t.name}`, token: t });
+        const node = renderCard(card, { size: 'stack' });
+        node.style.setProperty('--w', `${U(104)}px`);
+        grid.append(h('button.tb-tok', { type: 'button', title: `${t.name}${t.pt ? ` ${t.pt.join('/')}` : ''}`, on: { click: () => { ctx.send({ type: 'token', ...t, count }); done(true); } } }, node, h('span', { text: `${t.pt ? `${t.pt.join('/')} ` : ''}${t.name}` })));
+      }
+      box.append(grid);
+      const colours = new Set();
+      const f = h('form.tb-tokform');
+      const name = h('input.tb-input', { name: 'name', placeholder: 'Name', required: true, autocomplete: 'off' });
+      const p = h('input.tb-input.num', { name: 'p', type: 'number', value: '1', 'aria-label': 'Power' });
+      const tt = h('input.tb-input.num', { name: 't', type: 'number', value: '1', 'aria-label': 'Toughness' });
+      const types = h('input.tb-input', { name: 'types', placeholder: 'Creature — Elf Warrior', autocomplete: 'off' });
+      const text = h('input.tb-input', { name: 'text', placeholder: 'Rules text (optional)', autocomplete: 'off' });
+      const cbtns = h('div.tb-colourpick', {}, ...['W', 'U', 'B', 'R', 'G'].map((c) => h('button.tb-cpick', { type: 'button', dataset: { c }, title: c, on: { click: (e) => { colours.has(c) ? colours.delete(c) : colours.add(c); e.currentTarget.classList.toggle('on', colours.has(c)); } } }, h('img', { src: `/symbols/${c}.svg`, alt: c, draggable: 'false' }))));
+      f.append(h('div.tb-tokform-title', { text: 'Custom token' }), h('div.tb-tokform-row', {}, name, p, h('span.tb-slash', { text: '/' }), tt, cbtns), h('div.tb-tokform-row', {}, types, text, h('button.tb-btn.primary', { type: 'submit', text: 'Create' })));
+      f.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const nm = name.value.trim();
+        if (!nm) return;
+        const ty = types.value.trim() || `Creature — ${nm}`;
+        const isCre = /creature/i.test(ty);
+        ctx.send({ type: 'token', name: nm, pt: isCre ? [Number(p.value) || 0, Number(tt.value) || 0] : undefined, colors: [...colours], types: ty, text: text.value.trim(), count });
+        done(true);
+      });
+      box.append(f);
+    }).then(() => { tokenOpen = null; });
+  }
+
+  // ---------- "Concede?" when the engine sees you have lost (life, poison, commander damage, decking) ----------
+  let loss = null;
+  const LOSS_TITLE = { life: 'You are out of life', poison: 'Ten poison counters', commanderDamage: '21 commander damage', emptyLibrary: 'Your library is empty' };
+  const LOSS_SUB = { life: 'At 0 or less life you lose the game.', poison: 'With 10 or more poison counters you lose the game.', commanderDamage: 'You have taken 21 or more combat damage from one commander.', emptyLibrary: 'You tried to draw from an empty library.' };
+  function renderLoss() {
+    const sl = ctx.state.suggestLoss;
+    const mine = sl && ctx.me && sl.pid === ctx.me && ctx.state.phase === 'playing';
+    if (!sl) ctx.dismissed.loss = null; // offer again if it happens again
+    const key = mine ? `${sl.reason}` : null;
+    if (!mine || ctx.dismissed.loss === key) { loss?.el.remove(); loss = null; return; }
+    if (loss?.key === key) return;
+    loss?.el.remove();
+    const el = h('div.tb-losscard', { role: 'alertdialog', 'aria-label': 'Concede?' },
+      h('div.tb-loss-crest', { html: ICON.flag }),
+      h('div.tb-loss-text', {}, h('b', { text: LOSS_TITLE[sl.reason] || 'You have lost' }), h('span', { text: `${LOSS_SUB[sl.reason] || sl.text || ''} Concede, or keep playing if something will save you.` })),
+      h('div.tb-loss-btns', {},
+        h('button.tb-btn', { type: 'button', text: 'Keep playing', on: { click: () => { ctx.dismissed.loss = key; renderLoss(); } } }),
+        h('button.tb-btn.danger', { type: 'button', text: 'Concede', on: { click: () => { ctx.dismissed.loss = key; ctx.send({ type: 'concede' }); renderLoss(); } } })));
+    host.append(el);
+    loss = { el, key };
+    if (ctx.settings.duration) el.animate([{ opacity: 0, transform: 'translate(-50%, 16px)' }, { opacity: 1, transform: 'translate(-50%, 0)' }], { duration: 260, easing: 'cubic-bezier(.2,.7,.3,1)' });
+  }
+
+  function render() {
+    renderLoss();
+    renderMulligan();
+    renderPeek();
+    renderPile();
+    renderResults();
+    ctx.root.classList.toggle('tb-has-sheet', !!(pile || peek));
+  }
+
+  return {
+    render, openPile, tokenDialog, peekDrop, peekForget,
+    peekOver() { /* rows highlight via drop-hot */ },
+    escape() {
+      if (pile) { closePile(); return true; }
+      if (results) { ctx.dismissed.results = true; renderResults(); return true; }
+      return false;
+    },
+    confirm() {
+      const st = ctx.state;
+      if (peek) { peekDone(false); return true; }
+      if (st.phase === 'mulligan' && ctx.me) {
+        const me = st.players.find((p) => p.id === ctx.me);
+        if (me && !me.kept) { ctx.send({ type: 'keep' }); return true; }
+        if (me?.toBottom && mull?.selected.length === me.toBottom) { ctx.send({ type: 'bottom', uids: mull.selected.slice() }); return true; }
+        return true;
+      }
+      return false;
+    },
+  };
+}

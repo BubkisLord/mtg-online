@@ -1,0 +1,747 @@
+// Right-click previews and the keyword glossary chain (DESIGN.md "Previews and the keyword glossary").
+//
+//   openPreview(card | ref, { anchor, face, actions, from })  pinned 488×680 card preview, board dims
+//   openGlossary(term, { from, anchor })                        glossary panel, chained right of `from`
+//   attachHoverPreview(element, () => card | ref | Promise)     300 ms hover: quick, unpinned; returns detach()
+//   closePreviews()                                             close the whole chain (and the hover)
+//   installPreviewHandlers(root = document)                     delegated right-click for [data-card-ref],
+//                                                               .mtg-card[data-card] and .kw[data-term]; returns uninstall()
+//   getCardData(ref) / getCardByName(name) / primeCards(map)    cached card lookups (/api/cards)
+//   findTokenCard(card) / withTokenArt(card)                    a real token printing for an art-less token
+//   isPreviewOpen()
+//
+// The chain is a row of panels, oldest on the left. Opening something *from* a panel (`from` = an element
+// inside it) drops any panels to its right and appends the new one; opening without `from` starts a new
+// chain. A term or card already in the chain flashes instead of opening twice, so loops can't happen.
+// When the row is wider than the screen, the oldest panels fold into thin tabs; clicking a tab jumps
+// back to it (closing the panels after it). Esc closes the newest panel; clicking the dimmed board closes all.
+
+import { renderCard, symbolsHTML } from './card-frame.js';
+import { findTerm, TERM_PATTERN } from './glossary-data.js';
+
+const MARGIN = 16, GAP = 14, TAB_W = 40, TERM_W = 384, HOVER_W = 300, HOVER_DELAY = 300;
+const KIND_LABEL = { keyword: 'Keyword ability', action: 'Keyword action', game: 'Game term' };
+const RELATED_LABEL = { token: 'Token', meld_part: 'Melds with', meld_result: 'Melds into' };
+// Game words too common to underline inside card text (they are still linked inside glossary panels).
+const CARD_TEXT_SKIP = new Set(['spell', 'permanent', 'target', 'library', 'graveyard', 'battlefield', 'hand', 'life', 'draw', 'cast',
+  'activate', 'attack', 'block', 'owner', 'enters', 'dies', 'tap', 'copy', 'reveal', 'search', 'shuffle', 'mana', 'mana cost',
+  'instant', 'sorcery', 'counters', 'upkeep', 'end step', 'cleanup', 'combat damage', 'triggered ability', 'activated ability',
+  'static ability', 'untap step', 'the stack', 'priority', 'commander', 'attach', 'create']);
+
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+
+export function reducedMotion() {
+  if (document.documentElement.classList.contains('reduce-motion')) return true;
+  try {
+    const s = JSON.parse(localStorage.getItem('mtg.settings') || '{}') || {};
+    if (s.reduceMotion != null) return !!s.reduceMotion;
+    if (s.animation === 'off') return true;
+  } catch { /* no settings */ }
+  return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+// ── Card data (in-memory cache of /api/cards lookups) ─────────────────────────────────────────
+const cardCache = new Map();
+function cachedFetch(key, url) {
+  if (!cardCache.has(key)) {
+    cardCache.set(key, fetch(url, { credentials: 'same-origin' })
+      .then((r) => (r.ok ? r.json() : null))
+      .catch(() => null)
+      .then((c) => { if (!c) cardCache.delete(key); else if (c.id) cardCache.set(`ref:${c.id}`, Promise.resolve(c)); return c; }));
+  }
+  return cardCache.get(key);
+}
+export function getCardData(ref) {
+  if (ref && typeof ref === 'object') return Promise.resolve(ref);
+  if (!ref || String(ref).startsWith('token:')) return Promise.resolve(null);
+  return cachedFetch(`ref:${ref}`, `/api/cards/${encodeURIComponent(ref)}`);
+}
+export function getCardByName(name) {
+  return cachedFetch(`name:${String(name).toLowerCase()}`, `/api/cards/named?name=${encodeURIComponent(name)}`);
+}
+// Tokens made in the sandbox (or named by a card's related parts) often have no card ref, so no art.
+// findTokenCard looks up a real token printing in the card index by exact name, preferring the same
+// P/T, colours and type; withTokenArt lends that printing's art (and set/artist) to a token without art.
+const isTokenCard = (c) => !!(c && (c.token || c.isToken || c.layout === 'token' || /\bToken\b/.test(c.type || c.types || '')));
+const hasArt = (c) => !!(c.art || c.customArt || c.faces?.some((f) => f.art));
+const tokenLookups = new Map();
+const sameSet = (a = [], b = []) => a.length === b.length && a.every((x) => b.includes(x));
+export function findTokenCard(card) {
+  const name = String(card?.name || '').trim();
+  if (!name || name.length > 60) return Promise.resolve(null);
+  const pt = card.pt ? card.pt.map(String).join('/') : '';
+  const colors = card.colors || [];
+  const key = `${name.toLowerCase()}|${pt}|${colors.join('')}`;
+  if (!tokenLookups.has(key)) {
+    const q = `is:token ${name.replace(/[^\p{L}\p{N}' ]+/gu, ' ')}`;
+    tokenLookups.set(key, fetch(`/api/cards?q=${encodeURIComponent(q)}&limit=80`, { credentials: 'same-origin' })
+      .then((r) => (r.ok ? r.json() : null)).catch(() => null)
+      .then((res) => {
+        const want = name.toLowerCase();
+        const type = String(card.type || card.types || '').replace(/\bToken\s*/g, '').trim().toLowerCase();
+        let best = null, bestScore = -1;
+        for (const c of res?.cards || []) {
+          if (String(c.name).toLowerCase() !== want || !c.art) continue;
+          const score = (pt && c.pt?.join('/') === pt ? 4 : 0) + (sameSet(c.colors || [], colors) ? 3 : 0)
+            + (type && String(c.type || '').replace(/\bToken\s*/g, '').trim().toLowerCase() === type ? 2 : 0);
+          if (score > bestScore) { best = c; bestScore = score; }
+        }
+        if (!best) tokenLookups.delete(key);
+        return best;
+      }));
+  }
+  return tokenLookups.get(key);
+}
+export async function withTokenArt(card) {
+  if (!isTokenCard(card) || hasArt(card)) return card;
+  const t = await findTokenCard(card);
+  if (!t) return card;
+  return { ...card, id: t.id, art: t.art, set: card.set || t.set, setName: card.setName || t.setName, rarity: card.rarity || t.rarity, artist: card.artist || t.artist, token: true };
+}
+
+// Seed the cache with cards the caller already has (e.g. state.cards from the server): { ref: card }.
+export function primeCards(cards) {
+  for (const [ref, c] of Object.entries(cards || {})) if (c) cardCache.set(`ref:${ref}`, Promise.resolve(c));
+}
+
+// ── Text with glossary links ──────────────────────────────────────────────────────────────────
+const kwSpan = (entry, shown) => `<span class="kw" data-term="${esc(entry.term)}" role="button" tabindex="0" aria-label="${esc(shown)}: open glossary">${esc(shown)}</span>`;
+
+// Plain text -> HTML with mana symbols and every glossary term as a clickable span (except `self`).
+export function linkTerms(text, self = null) {
+  let out = '', last = 0;
+  for (const m of String(text ?? '').matchAll(TERM_PATTERN)) {
+    out += symbolsHTML(text.slice(last, m.index));
+    const e = findTerm(m[1]);
+    out += e && e !== self ? kwSpan(e, m[1]) : esc(m[1]);
+    last = m.index + m[0].length;
+  }
+  return out + symbolsHTML(text.slice(last));
+}
+
+// Inside a rendered card: make the frame's own .kw spans focusable, and link further glossary terms
+// the frame doesn't know about (keyword actions and less common keywords).
+function enhanceCardText(cardEl) {
+  for (const kw of cardEl.querySelectorAll('.kw[data-term]')) {
+    // the frame links every "counter"; on cards it is usually a marker, not countering a spell
+    if (kw.dataset.term === 'counter') {
+      const before = kw.previousSibling?.nodeType === 3 ? kw.previousSibling.nodeValue : '';
+      const after = kw.nextSibling?.nodeType === 3 ? kw.nextSibling.nodeValue : '';
+      if (/[+-]\d+\/[+-]\d+\s*$/.test(before)) kw.dataset.term = '+1/+1 counter';
+      else if (/^s?\s+(on|of|from)\b/.test(after) || /\b(a|an|another|each|that|no)\s+$/i.test(before) && !/^\s+target/.test(after)) kw.dataset.term = 'counters';
+    }
+    kw.setAttribute('role', 'button'); kw.tabIndex = 0;
+    kw.setAttribute('aria-label', `${kw.textContent}: open glossary`);
+  }
+  const nodes = [];
+  for (const box of cardEl.querySelectorAll('.cf-text')) {
+    const walker = document.createTreeWalker(box, NodeFilter.SHOW_TEXT, {
+      acceptNode: (n) => (n.parentElement.closest('.kw, .flavor, .adv-head, .adv-type, .pw-cost, .saga-nums') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
+    });
+    while (walker.nextNode()) nodes.push(walker.currentNode);
+  }
+  for (const node of nodes) {
+    const text = node.nodeValue;
+    let html = '', last = 0, changed = false;
+    for (const m of text.matchAll(TERM_PATTERN)) {
+      const e = findTerm(m[1]);
+      if (!e || CARD_TEXT_SKIP.has(e.term)) continue;
+      html += esc(text.slice(last, m.index)) + kwSpan(e, m[1]);
+      last = m.index + m[0].length; changed = true;
+    }
+    if (!changed) continue;
+    const tpl = document.createElement('template');
+    tpl.innerHTML = html + esc(text.slice(last));
+    node.replaceWith(tpl.content);
+  }
+}
+
+// ── The pinned chain ──────────────────────────────────────────────────────────────────────────
+let layer = null; // { el, backdrop, chain, live, panels: [{ key, kind, el, width, title, actions }], anchor, restore }
+
+export const isPreviewOpen = () => !!layer?.panels.length;
+
+function ensureLayer() {
+  if (layer) return layer;
+  const el = document.createElement('div');
+  el.className = 'pv-layer';
+  if (reducedMotion()) el.classList.add('pv-still');
+  el.innerHTML = '<div class="pv-backdrop" aria-hidden="true"></div><div class="pv-chain"></div><div class="pv-live" aria-live="polite"></div>';
+  document.body.append(el);
+  layer = { el, backdrop: el.firstElementChild, chain: el.children[1], live: el.children[2], panels: [], anchor: null, restore: document.activeElement };
+  layer.backdrop.addEventListener('click', () => closePreviews());
+  layer.backdrop.addEventListener('contextmenu', (e) => { e.preventDefault(); closePreviews(); });
+  el.addEventListener('click', onLayerClick);
+  el.addEventListener('contextmenu', onLayerContext);
+  document.addEventListener('keydown', onKey, true);
+  addEventListener('resize', onResize);
+  requestAnimationFrame(() => el.classList.add('pv-open'));
+  return layer;
+}
+
+function onResize() { closeMore(); if (layer) { for (const p of layer.panels) if (p.kind === 'card') sizeCardPanel(p); layout(); } }
+
+function panelIndexOf(node) {
+  if (!layer || !node || !node.nodeType) return -1;
+  const el = node.closest?.('.pv-panel');
+  return el ? layer.panels.findIndex((p) => p.el === el) : -1;
+}
+
+function truncate(n) { // keep the first n panels
+  if (!layer) return;
+  if (moreMenu && layer.panels.slice(n).some((p) => p.el.contains(moreMenu.btn))) closeMore();
+  for (const p of layer.panels.splice(n)) removePanel(p.el);
+}
+function removePanel(el) {
+  if (reducedMotion()) return el.remove();
+  el.classList.add('pv-leaving');
+  setTimeout(() => el.remove(), 180);
+}
+
+function flash(i) {
+  const el = layer.panels[i].el;
+  el.classList.remove('pv-flash');
+  void el.offsetWidth; // restart the animation
+  el.classList.add('pv-flash');
+  setTimeout(() => el.classList.remove('pv-flash'), 1000);
+  if (!el.classList.contains('pv-folded')) el.focus({ preventScroll: true });
+}
+
+function anchorRect(anchor) {
+  if (!anchor) return null;
+  if (anchor.getBoundingClientRect) return anchor.getBoundingClientRect();
+  if (typeof anchor.x === 'number') return { left: anchor.x, right: anchor.x, top: anchor.y, bottom: anchor.y, width: 0, height: 0 };
+  return null;
+}
+
+// Start a new chain or extend the existing one after the panel containing `from`.
+// Returns false when the key is already open (it flashed instead).
+function placeInChain(key, from, anchor) {
+  const fromIdx = panelIndexOf(from);
+  if (fromIdx < 0 || !layer) {
+    const restore = layer ? layer.restore : document.activeElement;
+    if (layer) { truncate(0); } // a fresh chain
+    ensureLayer();
+    layer.restore = restore;
+    layer.anchor = anchorRect(anchor) || anchorRect(from?.nodeType && from.isConnected && !from.closest('.pv-layer') ? from : null);
+    return true;
+  }
+  const existing = layer.panels.findIndex((p) => p.key === key);
+  if (existing >= 0 && existing <= fromIdx) { flash(existing); return false; }
+  if (existing > fromIdx && existing === fromIdx + 1) { truncate(existing + 1); flash(existing); layout(); return false; }
+  truncate(fromIdx + 1);
+  return true;
+}
+
+function addPanel(p) {
+  hideHover();
+  layer.panels.push(p);
+  layer.chain.append(p.el);
+  if (p.kind === 'card') sizeCardPanel(p);
+  else p.el.style.width = `${Math.min(p.width, innerWidth - 2 * MARGIN)}px`;
+  layout();
+  layer.live.textContent = `${p.title} opened`;
+  requestAnimationFrame(() => { p.el.classList.add('pv-in'); p.el.focus({ preventScroll: true }); });
+  return p.el;
+}
+
+function panelShell(kind, title, label) {
+  const el = document.createElement('section');
+  el.className = `pv-panel pv-${kind}`;
+  el.tabIndex = -1;
+  el.setAttribute('role', 'dialog');
+  el.setAttribute('aria-label', label);
+  // shown only when the panel is folded into a tab
+  const tab = document.createElement('button');
+  tab.type = 'button';
+  tab.className = 'pv-tab';
+  tab.title = `Back to ${title}`;
+  tab.setAttribute('aria-label', `Back to ${title}`);
+  tab.innerHTML = `<span>${esc(title)}</span>`;
+  el.append(tab);
+  return el;
+}
+
+function closeButton(label) {
+  return `<button type="button" class="pv-close" aria-label="${esc(label)}" title="Close (Esc)">×</button>`;
+}
+
+// ── Card panel ────────────────────────────────────────────────────────────────────────────────
+const hasFaces = (card) => card.faces?.length > 1 && !['split', 'flip', 'adventure'].includes(card.layout);
+
+export async function openPreview(card, { anchor, face = 0, actions = [], from } = {}) {
+  if (typeof card === 'string') card = await getCardData(card);
+  if (!card) return null;
+  const key = `card:${card.id || card.name}`;
+  card = await withTokenArt(card);
+  if (!placeInChain(key, from, anchor)) return null;
+  const title = (hasFaces(card) ? card.faces[face]?.name : null) || card.name || 'Card';
+  const el = panelShell('card', title, `Card preview: ${title}`);
+  const p = { key, kind: 'card', el, title, card, face, actions: actions || [] };
+  const body = document.createElement('div');
+  body.className = 'pv-body';
+  body.innerHTML = `${closeButton(`Close ${title}`)}<div class="pv-cardholder"></div><div class="pv-under"></div>`;
+  el.append(body);
+  const under = body.querySelector('.pv-under');
+
+  // tools row: flip + related parts
+  const tools = document.createElement('div');
+  tools.className = 'pv-tools';
+  if (hasFaces(card)) {
+    const flip = document.createElement('button');
+    flip.type = 'button'; flip.className = 'pv-flip';
+    flip.innerHTML = '<span aria-hidden="true">⟲</span> <span class="pv-flip-label"></span>';
+    flip.addEventListener('click', () => { p.face = (p.face + 1) % card.faces.length; drawCard(p); });
+    tools.append(flip);
+    p.flipBtn = flip;
+  }
+  const seen = new Set();
+  for (const r of card.related || []) {
+    if (!RELATED_LABEL[r.component] || seen.has(r.name) || r.name === card.name) continue;
+    seen.add(r.name);
+    const a = document.createElement('button');
+    a.type = 'button'; a.className = 'pv-related';
+    a.innerHTML = `<span class="pv-related-kind">${esc(RELATED_LABEL[r.component])}</span> ${esc(r.name)}`;
+    a.title = `Preview ${r.name}`;
+    a.addEventListener('click', async () => {
+      a.classList.add('pv-busy');
+      const c = (r.component === 'token' && await findTokenCard({ name: r.name })) || await getCardByName(r.name);
+      a.classList.remove('pv-busy');
+      if (c) openPreview(c, { from: a });
+      else { a.classList.add('pv-missing'); a.title = `${r.name} is not in the card index`; }
+    });
+    tools.append(a);
+  }
+  if (tools.childElementCount) under.append(tools);
+
+  // action strip (sandbox tools from the table)
+  if (p.actions.length) under.append(actionStrip(p, title));
+  if (!under.childElementCount) under.remove();
+  drawCard(p);
+  return addPanel(p);
+}
+
+function runAction(act) {
+  closeMore();
+  let r;
+  try { r = act.run?.(); } catch (e) { console.warn('preview action failed', e); }
+  if (r !== false) closePreviews();
+}
+
+// ── Action strip ──────────────────────────────────────────────────────────────────────────────
+// Actions carry a `group`: none or 'primary' -> buttons on the first row (at most PRIMARY_MAX, the rest
+// spill into "More…"); 'move' -> one compact segmented row ("Move to: Hand · Graveyard · Exile · Top ·
+// Bottom"); anything else ('counters', 'tools', 'other', …) -> the "More…" popover, under a heading per
+// group. Keyboard shortcuts (`key`) work wherever the action is shown, and are hinted with <kbd>.
+const PRIMARY_MAX = 4;
+const GROUP_LABEL = { primary: 'Actions', card: 'From the card', counters: 'Counters', tools: 'Tools', other: 'Other', move: 'Move' };
+// 'card' (what the card's own text says: "Scry 2 (from Opt)") rides on the first row after the primary actions
+const isPrimary = (a) => !a.group || a.group === 'primary' || a.group === 'card';
+
+// "To graveyard" -> "Graveyard", "Library top" -> "Top", "Countered (to graveyard)" -> "Countered"
+function shortMove(label) {
+  const l = String(label);
+  if (/^library top$/i.test(l)) return 'Top';
+  if (/^library bottom$/i.test(l)) return 'Bottom';
+  if (/^face down to battlefield$/i.test(l)) return 'Face down';
+  if (/^to command zone$/i.test(l)) return 'Command';
+  if (/^to (stack|battlefield) without paying$/i.test(l)) return `${/stack/i.test(l) ? 'Stack' : 'Field'}, free`;
+  return cap(l.replace(/\s*\([^)]*\)\s*$/, '').replace(/^to (the )?/i, ''));
+}
+
+const kbdHTML = (act) => (act.key ? `<kbd>${esc(act.key)}</kbd>` : '');
+function actionButton(act, cls, label = act.label) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = `${cls}${act.danger ? ' pv-danger' : ''}`;
+  b.innerHTML = `${act.icon ? `<span class="pv-icon" aria-hidden="true">${esc(act.icon)}</span>` : ''}<span class="pv-txt">${esc(label)}</span>${kbdHTML(act)}`;
+  if (label !== act.label) { b.title = act.label; b.setAttribute('aria-label', act.label); }
+  if (act.key) b.setAttribute('aria-keyshortcuts', act.key);
+  if (act.disabled) b.disabled = true;
+  b.addEventListener('click', () => runAction(act));
+  return b;
+}
+
+function actionStrip(p, title) {
+  const strip = document.createElement('div');
+  strip.className = 'pv-actions';
+  strip.setAttribute('role', 'toolbar');
+  strip.setAttribute('aria-label', `Actions for ${title}`);
+  const primary = p.actions.filter(isPrimary);
+  const moves = p.actions.filter((a) => a.group === 'move');
+  const more = [...primary.slice(PRIMARY_MAX).map((a) => ({ ...a, group: a.group || 'primary' })), ...p.actions.filter((a) => !isPrimary(a) && a.group !== 'move')];
+
+  const row = document.createElement('div');
+  row.className = 'pv-primary';
+  for (const act of primary.slice(0, PRIMARY_MAX)) row.append(actionButton(act, 'pv-action'));
+  if (more.length) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'pv-action pv-more';
+    btn.setAttribute('aria-haspopup', 'menu');
+    btn.setAttribute('aria-expanded', 'false');
+    btn.innerHTML = `<span class="pv-txt">More</span><span class="pv-more-count">${more.length}</span><svg class="pv-chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5 9 4.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+    btn.addEventListener('click', (e) => { e.stopPropagation(); if (moreMenu?.btn === btn) closeMore(); else openMore(btn, more); });
+    row.append(btn);
+  }
+  if (row.childElementCount) strip.append(row);
+
+  if (moves.length) {
+    const seg = document.createElement('div');
+    seg.className = 'pv-move';
+    seg.setAttribute('role', 'group');
+    seg.setAttribute('aria-label', 'Move to');
+    seg.innerHTML = '<span class="pv-move-label" aria-hidden="true">Move to</span><div class="pv-segs"></div>';
+    const segs = seg.lastElementChild;
+    const cols = moves.length <= 4 ? moves.length : Math.ceil(moves.length / 2);
+    segs.style.setProperty('--cols', cols);
+    // the last segment fills out a short last row, so the control stays a clean rectangle
+    segs.style.setProperty('--last-span', cols * Math.ceil(moves.length / cols) - moves.length + 1);
+    for (const act of moves) segs.append(actionButton(act, 'pv-seg', shortMove(act.label)));
+    strip.append(seg);
+  }
+  return strip;
+}
+
+// The "More…" popover: fixed to the viewport, beside its button, scrolling if the screen is short.
+let moreMenu = null; // { el, btn }
+function openMore(btn, acts) {
+  closeMore();
+  const el = document.createElement('div');
+  el.className = 'pv-menu';
+  el.setAttribute('role', 'menu');
+  let group;
+  for (const act of acts) {
+    if (act.group !== group) {
+      group = act.group;
+      el.append(Object.assign(document.createElement('div'), { className: 'pv-menu-head', textContent: GROUP_LABEL[group] || cap(String(group || 'Other')) }));
+    }
+    const b = actionButton(act, 'pv-menu-item');
+    b.setAttribute('role', 'menuitem');
+    el.append(b);
+  }
+  el.addEventListener('keydown', (e) => {
+    const items = [...el.querySelectorAll('.pv-menu-item:not(:disabled)')];
+    const i = items.indexOf(document.activeElement);
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault(); e.stopPropagation();
+      items[(i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]?.focus();
+    } else if (e.key === 'Tab') closeMore();
+  });
+  (layer?.el || document.body).append(el);
+  moreMenu = { el, btn };
+  btn.setAttribute('aria-expanded', 'true');
+  btn.classList.add('pv-on');
+  // place: above the button if there is room, else below; right-aligned to it; never off screen
+  const r = btn.getBoundingClientRect();
+  const w = Math.max(220, Math.min(300, innerWidth - 2 * MARGIN));
+  el.style.width = `${w}px`;
+  const above = r.top - MARGIN - 6, below = innerHeight - r.bottom - MARGIN - 6;
+  const up = above >= Math.min(el.scrollHeight, 360) || above > below;
+  el.style.maxHeight = `${Math.max(120, up ? above : below)}px`;
+  const h = Math.min(el.scrollHeight, parseFloat(el.style.maxHeight));
+  el.style.left = `${Math.round(Math.max(MARGIN, Math.min(r.right - w, innerWidth - MARGIN - w)))}px`;
+  el.style.top = `${Math.round(up ? r.top - 6 - h : r.bottom + 6)}px`;
+  el.classList.toggle('pv-menu-up', up);
+  requestAnimationFrame(() => { el.classList.add('pv-in'); el.querySelector('.pv-menu-item:not(:disabled)')?.focus({ preventScroll: true }); });
+}
+function closeMore(refocus = false) {
+  if (!moreMenu) return false;
+  const { el, btn } = moreMenu;
+  moreMenu = null;
+  el.remove();
+  btn.setAttribute('aria-expanded', 'false');
+  btn.classList.remove('pv-on');
+  if (refocus && btn.isConnected) btn.focus({ preventScroll: true });
+  return true;
+}
+
+function drawCard(p) {
+  const holder = p.el.querySelector('.pv-cardholder');
+  const cardEl = renderCard(p.card, { size: 'preview', face: p.face });
+  if (p.cardW) cardEl.style.setProperty('--w', `${p.cardW}px`);
+  holder.replaceChildren(cardEl);
+  enhanceCardText(cardEl);
+  if (p.flipBtn) {
+    const other = p.card.faces[(p.face + 1) % p.card.faces.length]?.name || 'other face';
+    p.flipBtn.querySelector('.pv-flip-label').textContent = `Flip to ${other}`;
+    p.flipBtn.setAttribute('aria-label', `Show the other face: ${other}`);
+    p.title = p.card.faces[p.face]?.name || p.title;
+    p.el.setAttribute('aria-label', `Card preview: ${p.title}`);
+    p.el.querySelector('.pv-tab span').textContent = p.title;
+  }
+}
+
+// The card is 488 px wide unless the screen is too short (or narrow) for it plus its tool rows.
+// The tool rows are as wide as the card, so a narrower card can make them wrap taller: settle in a few passes.
+function sizeCardPanel(p) {
+  const under = p.el.querySelector('.pv-under');
+  let w = 488;
+  for (let i = 0; i < 3; i++) {
+    p.el.style.setProperty('--pv-card-w', `${w}px`);
+    const extra = under ? under.offsetHeight + 10 : 0;
+    const byH = Math.floor((innerHeight - 2 * MARGIN - extra) * 63 / 88);
+    const next = Math.max(240, Math.min(488, byH, innerWidth - 2 * MARGIN));
+    if (next === w) break;
+    w = next;
+  }
+  p.cardW = w;
+  p.width = w;
+  p.el.style.setProperty('--pv-card-w', `${w}px`);
+  p.el.querySelector('.mtg-card')?.style.setProperty('--w', `${w}px`);
+}
+
+// ── Glossary panel ────────────────────────────────────────────────────────────────────────────
+export function openGlossary(term, { from, anchor } = {}) {
+  const entry = findTerm(term);
+  const name = entry ? entry.term : String(term || '').trim().toLowerCase();
+  if (!name) return null;
+  const key = `term:${name}`;
+  if (!placeInChain(key, from, anchor)) return null;
+  const title = cap(name);
+  const el = panelShell('term', title, `Glossary: ${title}`);
+  const headId = `pv-h-${Math.random().toString(36).slice(2, 8)}`;
+  el.removeAttribute('aria-label');
+  el.setAttribute('aria-labelledby', headId);
+  const body = document.createElement('div');
+  body.className = 'pv-body';
+  if (entry) {
+    const related = [...new Set([...(entry.related || []), ...[...`${entry.text} ${entry.example}`.matchAll(TERM_PATTERN)].map((m) => findTerm(m[1])?.term)])]
+      .filter((t) => t && t !== entry.term).slice(0, 8);
+    body.innerHTML = `
+      <header class="pv-head">
+        <div class="pv-kind">${esc(KIND_LABEL[entry.kind] || 'Term')}</div>
+        <h2 id="${headId}" class="pv-title">${esc(title)}</h2>
+        ${closeButton(`Close ${title}`)}
+      </header>
+      <div class="pv-rule-hair" aria-hidden="true"></div>
+      <p class="pv-text">${linkTerms(entry.text, entry)}</p>
+      <figure class="pv-example"><figcaption>Example</figcaption><p>${linkTerms(entry.example, entry)}</p></figure>
+      ${related.length ? `<div class="pv-relterms"><div class="pv-label">Related terms</div><div class="pv-chips">${related.map((t) => `<button type="button" class="kw pv-chip" data-term="${esc(t)}">${esc(cap(t))}</button>`).join('')}</div></div>` : ''}
+      <footer class="pv-cr">Comprehensive Rules <span>${esc(entry.rule)}</span>${entry.aliases.length ? `<span class="pv-aka">also: ${entry.aliases.slice(0, 3).map(esc).join(', ')}</span>` : ''}</footer>`;
+  } else {
+    body.innerHTML = `
+      <header class="pv-head"><div class="pv-kind">Term</div><h2 id="${headId}" class="pv-title">${esc(title)}</h2>${closeButton(`Close ${title}`)}</header>
+      <div class="pv-rule-hair" aria-hidden="true"></div>
+      <p class="pv-text pv-none">There is no glossary entry for this term yet.</p>`;
+  }
+  el.append(body);
+  return addPanel({ key, kind: 'term', el, title, width: TERM_W });
+}
+
+// ── Layout: left to right, folding the oldest panels into tabs when the row is too wide ─────────
+function layout() {
+  if (!layer) return;
+  const { panels } = layer;
+  if (!panels.length) return;
+  const vw = innerWidth, vh = innerHeight, avail = vw - 2 * MARGIN;
+  const widths = panels.map((p) => Math.min(p.width || TERM_W, avail));
+  const rowWidth = (k) => k * (TAB_W + GAP) + widths.slice(k).reduce((a, b) => a + b, 0) + GAP * (panels.length - k - 1);
+  let folded = 0;
+  while (folded < panels.length - 1 && rowWidth(folded) > avail) folded++;
+  const total = rowWidth(folded);
+
+  // the root's height decides the row's vertical position
+  // (measured while unfolded and remembered, since a folded panel has no body to measure)
+  const root = panels[0];
+  const body = root.el.querySelector('.pv-body');
+  if (!root.el.classList.contains('pv-folded') && body.offsetHeight) root.height = body.offsetHeight;
+  const rootH = Math.min(root.height || 560, vh - 2 * MARGIN);
+  const a = layer.anchor;
+  let top, x0;
+  const firstW = folded ? TAB_W : widths[0];
+  if (a) {
+    top = (a.top + a.bottom) / 2 - rootH / 2;
+    if (a.right + GAP + firstW <= vw - MARGIN) x0 = a.right + GAP;
+    else if (a.left - GAP - firstW >= MARGIN) x0 = a.left - GAP - firstW;
+    else x0 = (vw - total) / 2;
+  } else { top = (vh - rootH) / 2; x0 = (vw - total) / 2; }
+  top = Math.round(Math.max(MARGIN, Math.min(top, vh - MARGIN - rootH)));
+  x0 = Math.round(Math.max(MARGIN, Math.min(x0, vw - MARGIN - total)));
+
+  let x = x0;
+  panels.forEach((p, i) => {
+    const isFolded = i < folded;
+    p.el.classList.toggle('pv-folded', isFolded);
+    const w = isFolded ? TAB_W : widths[i];
+    p.el.style.left = `${x}px`;
+    p.el.style.top = `${top}px`;
+    p.el.style.width = `${w}px`;
+    p.el.style.setProperty('--pv-row-h', `${rootH}px`);
+    p.el.style.maxHeight = `${vh - top - MARGIN}px`;
+    x += w + GAP;
+  });
+  layer.el.classList.toggle('pv-has-folds', folded > 0);
+}
+
+// ── Events inside the layer ───────────────────────────────────────────────────────────────────
+function termFromEvent(e) {
+  const kw = e.target.closest?.('.kw[data-term]');
+  return kw && layer?.el.contains(kw) ? kw : null;
+}
+
+function onLayerClick(e) {
+  if (moreMenu && !moreMenu.el.contains(e.target) && !moreMenu.btn.contains(e.target)) closeMore();
+  const tab = e.target.closest('.pv-tab');
+  if (tab) {
+    const i = panelIndexOf(tab);
+    if (i >= 0) { truncate(i + 1); layout(); layer.panels[i].el.focus({ preventScroll: true }); }
+    return;
+  }
+  if (e.target.closest('.pv-close')) {
+    const i = panelIndexOf(e.target);
+    if (i <= 0) closePreviews(); else { truncate(i); layout(); layer.panels[i - 1].el.focus({ preventScroll: true }); }
+    return;
+  }
+  const kw = termFromEvent(e);
+  if (kw) { e.preventDefault(); openGlossary(kw.dataset.term, { from: kw }); }
+}
+
+function onLayerContext(e) {
+  e.preventDefault(); // no browser menu over previews
+  const kw = termFromEvent(e);
+  if (kw) openGlossary(kw.dataset.term, { from: kw });
+}
+
+function onKey(e) {
+  if (!layer?.panels.length) { if (e.key === 'Escape' && hover.el?.classList.contains('pv-show')) hideHover(); return; }
+  if (e.key === 'Escape') {
+    e.preventDefault(); e.stopPropagation();
+    if (closeMore(true)) return;
+    closeNewest();
+    return;
+  }
+  const kw = (e.key === 'Enter' || e.key === ' ') ? termFromEvent(e) : null;
+  if (kw) { e.preventDefault(); e.stopPropagation(); openGlossary(kw.dataset.term, { from: kw }); return; }
+  if (e.ctrlKey || e.metaKey || e.altKey || e.key.length !== 1 || e.target.closest?.('input, textarea, select, [contenteditable]')) return;
+  const acts = layer.panels.find((p) => p.kind === 'card' && p.actions.length)?.actions || [];
+  const act = acts.find((a) => a.key && !a.disabled && a.key.toLowerCase() === e.key.toLowerCase());
+  if (act) { e.preventDefault(); e.stopPropagation(); runAction(act); }
+}
+
+function closeNewest() {
+  if (!layer) return;
+  if (layer.panels.length <= 1) return closePreviews();
+  truncate(layer.panels.length - 1);
+  layout();
+  layer.panels.at(-1).el.focus({ preventScroll: true });
+}
+
+export function closePreviews() {
+  closeMore();
+  hideHover();
+  if (!layer) return;
+  const { el, restore } = layer;
+  document.removeEventListener('keydown', onKey, true);
+  removeEventListener('resize', onResize);
+  layer = null;
+  el.classList.remove('pv-open');
+  el.classList.add('pv-closing');
+  setTimeout(() => el.remove(), reducedMotion() ? 0 : 200);
+  if (restore?.isConnected && typeof restore.focus === 'function') restore.focus({ preventScroll: true });
+}
+
+// ── Hover quick preview ───────────────────────────────────────────────────────────────────────
+const hover = { el: null, timer: 0, owner: null, pos: { x: 0, y: 0 } };
+
+function hideHover() {
+  clearTimeout(hover.timer);
+  hover.owner = null;
+  if (hover.el) hover.el.classList.remove('pv-show');
+}
+
+function placeHover() {
+  const el = hover.el; if (!el) return;
+  // beside the hovered element (so it never covers it), level with the cursor
+  const w = el.offsetWidth, h = el.offsetHeight, { y } = hover.pos;
+  const r = hover.owner?.getBoundingClientRect?.() || { left: hover.pos.x, right: hover.pos.x };
+  let left = r.right + GAP;
+  if (left + w > innerWidth - MARGIN) left = r.left - GAP - w;
+  if (left < MARGIN) left = Math.min(innerWidth - MARGIN - w, hover.pos.x + 28);
+  left = Math.max(MARGIN, left);
+  const top = Math.max(MARGIN, Math.min(y - h / 2, innerHeight - MARGIN - h));
+  el.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
+}
+
+async function showHover(owner, getCard, face) {
+  let card = getCard();
+  card = await (typeof card === 'string' ? getCardData(card) : card);
+  if (card) card = await withTokenArt(card);
+  if (!card || hover.owner !== owner || !owner.isConnected || isPreviewOpen()) return;
+  if (!hover.el) {
+    hover.el = document.createElement('div');
+    hover.el.className = 'pv-hover';
+    hover.el.setAttribute('aria-hidden', 'true');
+    document.body.append(hover.el);
+  }
+  const cardEl = renderCard(card, { size: 'hover', face });
+  cardEl.style.setProperty('--w', `${HOVER_W}px`);
+  hover.el.replaceChildren(cardEl);
+  hover.el.classList.toggle('pv-still', reducedMotion());
+  placeHover();
+  hover.el.classList.add('pv-show');
+}
+
+export function attachHoverPreview(element, getCard, { delay = HOVER_DELAY, face } = {}) {
+  const enter = (e) => {
+    // a page can hold hover previews back for a while (the table does, while aiming a blocker)
+    if (isPreviewOpen() || e.buttons || element.closest('.pv-hover-off')) return;
+    clearTimeout(hover.timer);
+    hover.owner = element;
+    hover.pos = { x: e.clientX, y: e.clientY };
+    const f = face ?? (Number(element.dataset.face) || 0);
+    hover.timer = setTimeout(() => showHover(element, getCard, f), delay);
+  };
+  const move = (e) => {
+    if (hover.owner !== element) return;
+    hover.pos = { x: e.clientX, y: e.clientY };
+    if (hover.el?.classList.contains('pv-show')) placeHover();
+  };
+  const leave = () => { if (hover.owner === element) hideHover(); };
+  element.addEventListener('mouseenter', enter);
+  element.addEventListener('mousemove', move);
+  element.addEventListener('mouseleave', leave);
+  element.addEventListener('mousedown', leave);
+  element.addEventListener('contextmenu', leave);
+  element.addEventListener('dragstart', leave);
+  return () => {
+    leave();
+    element.removeEventListener('mouseenter', enter);
+    element.removeEventListener('mousemove', move);
+    element.removeEventListener('mouseleave', leave);
+    element.removeEventListener('mousedown', leave);
+    element.removeEventListener('contextmenu', leave);
+    element.removeEventListener('dragstart', leave);
+  };
+}
+
+// ── Delegated handlers for any screen ─────────────────────────────────────────────────────────
+// Right-click [data-card-ref] (optional data-face) or .mtg-card[data-card] -> pinned preview.
+// Right-click (or click, outside a card) a .kw[data-term] -> glossary panel.
+// Elements inside the preview layer are handled by the layer itself.
+export function installPreviewHandlers(root = document) {
+  const cardTarget = (t) => t.closest?.('[data-card-ref], .mtg-card[data-card]');
+  const onContext = (e) => {
+    if (e.defaultPrevented || layer?.el.contains(e.target) || hover.el?.contains(e.target)) return;
+    const cardEl = cardTarget(e.target);
+    const kw = e.target.closest?.('.kw[data-term]');
+    if (kw && !cardEl) { e.preventDefault(); openGlossary(kw.dataset.term, { from: kw }); return; }
+    if (!cardEl) return;
+    const ref = cardEl.dataset.cardRef || cardEl.dataset.card;
+    if (!ref) return;
+    e.preventDefault();
+    hideHover();
+    getCardData(ref).then((c) => { if (c) openPreview(c, { anchor: cardEl, face: Number(cardEl.dataset.face) || 0 }); });
+  };
+  const onClick = (e) => {
+    if (e.defaultPrevented || e.button !== 0 || layer?.el.contains(e.target)) return;
+    const kw = e.target.closest?.('.kw[data-term]');
+    if (!kw || cardTarget(kw)) return; // on a card, left click belongs to the card
+    e.preventDefault();
+    openGlossary(kw.dataset.term, { from: kw });
+  };
+  root.addEventListener('contextmenu', onContext);
+  root.addEventListener('click', onClick);
+  return () => { root.removeEventListener('contextmenu', onContext); root.removeEventListener('click', onClick); };
+}

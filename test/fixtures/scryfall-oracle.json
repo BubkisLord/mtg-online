@@ -1,0 +1,576 @@
+[
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-8000-000000000001",
+  "layout": "normal",
+  "cmc": 1,
+  "colors": [
+   "R"
+  ],
+  "color_identity": [
+   "R"
+  ],
+  "keywords": [],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "not_legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "common",
+  "artist": "Someone",
+  "image_uris": {
+   "art_crop": "https://cards.scryfall.io/art_crop/front/x/LightningBolt.jpg",
+   "normal": "https://cards.scryfall.io/normal/front/x/LightningBolt.jpg"
+  },
+  "name": "Lightning Bolt",
+  "mana_cost": "{R}",
+  "type_line": "Instant",
+  "oracle_text": "Lightning Bolt deals 3 damage to any target.",
+  "flavor_text": "The sparkmage shrieked."
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-8000-000000000002",
+  "layout": "normal",
+  "cmc": 1,
+  "colors": [
+   "G"
+  ],
+  "color_identity": [
+   "G"
+  ],
+  "keywords": [],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "not_legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "common",
+  "artist": "Someone",
+  "image_uris": {
+   "art_crop": "https://cards.scryfall.io/art_crop/front/x/LlanowarElves.jpg",
+   "normal": "https://cards.scryfall.io/normal/front/x/LlanowarElves.jpg"
+  },
+  "name": "Llanowar Elves",
+  "mana_cost": "{G}",
+  "type_line": "Creature \u2014 Elf Druid",
+  "oracle_text": "{T}: Add {G}.",
+  "power": "1",
+  "toughness": "1",
+  "produced_mana": [
+   "G"
+  ]
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-8000-000000000003",
+  "layout": "normal",
+  "cmc": 2,
+  "colors": [
+   "U"
+  ],
+  "color_identity": [
+   "U"
+  ],
+  "keywords": [],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "not_legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "uncommon",
+  "artist": "Someone",
+  "image_uris": {
+   "art_crop": "https://cards.scryfall.io/art_crop/front/x/Counterspell.jpg",
+   "normal": "https://cards.scryfall.io/normal/front/x/Counterspell.jpg"
+  },
+  "name": "Counterspell",
+  "mana_cost": "{U}{U}",
+  "type_line": "Instant",
+  "oracle_text": "Counter target spell."
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-8000-000000000004",
+  "layout": "normal",
+  "cmc": 5,
+  "colors": [
+   "W"
+  ],
+  "color_identity": [
+   "W"
+  ],
+  "keywords": [
+   "Flying",
+   "Vigilance"
+  ],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "not_legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "uncommon",
+  "artist": "Someone",
+  "image_uris": {
+   "art_crop": "https://cards.scryfall.io/art_crop/front/x/SerraAngel.jpg",
+   "normal": "https://cards.scryfall.io/normal/front/x/SerraAngel.jpg"
+  },
+  "name": "Serra Angel",
+  "mana_cost": "{3}{W}{W}",
+  "type_line": "Creature \u2014 Angel",
+  "oracle_text": "Flying, vigilance",
+  "power": "4",
+  "toughness": "4"
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-8000-000000000005",
+  "layout": "normal",
+  "cmc": 0,
+  "colors": [],
+  "color_identity": [
+   "R"
+  ],
+  "keywords": [],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "not_legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "common",
+  "artist": "Someone",
+  "image_uris": {
+   "art_crop": "https://cards.scryfall.io/art_crop/front/x/Mountain.jpg",
+   "normal": "https://cards.scryfall.io/normal/front/x/Mountain.jpg"
+  },
+  "name": "Mountain",
+  "type_line": "Basic Land \u2014 Mountain",
+  "oracle_text": "({T}: Add {R}.)",
+  "produced_mana": [
+   "R"
+  ]
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-8000-000000000006",
+  "layout": "normal",
+  "cmc": 0,
+  "colors": [],
+  "color_identity": [
+   "G"
+  ],
+  "keywords": [],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "not_legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "common",
+  "artist": "Someone",
+  "image_uris": {
+   "art_crop": "https://cards.scryfall.io/art_crop/front/x/Forest.jpg",
+   "normal": "https://cards.scryfall.io/normal/front/x/Forest.jpg"
+  },
+  "name": "Forest",
+  "type_line": "Basic Land \u2014 Forest",
+  "oracle_text": "({T}: Add {G}.)",
+  "produced_mana": [
+   "G"
+  ]
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-8000-000000000007",
+  "layout": "normal",
+  "cmc": 0,
+  "colors": [],
+  "color_identity": [
+   "U"
+  ],
+  "keywords": [],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "not_legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "common",
+  "artist": "Someone",
+  "image_uris": {
+   "art_crop": "https://cards.scryfall.io/art_crop/front/x/Island.jpg",
+   "normal": "https://cards.scryfall.io/normal/front/x/Island.jpg"
+  },
+  "name": "Island",
+  "type_line": "Basic Land \u2014 Island",
+  "oracle_text": "({T}: Add {U}.)",
+  "produced_mana": [
+   "U"
+  ]
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-8000-000000000008",
+  "layout": "normal",
+  "cmc": 3,
+  "colors": [
+   "B"
+  ],
+  "color_identity": [
+   "B"
+  ],
+  "keywords": [],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "not_legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "uncommon",
+  "artist": "Someone",
+  "image_uris": {
+   "art_crop": "https://cards.scryfall.io/art_crop/front/x/RelentlessRats.jpg",
+   "normal": "https://cards.scryfall.io/normal/front/x/RelentlessRats.jpg"
+  },
+  "name": "Relentless Rats",
+  "mana_cost": "{1}{B}{B}",
+  "type_line": "Creature \u2014 Rat",
+  "oracle_text": "Relentless Rats gets +1/+1 for each other creature on the battlefield named Relentless Rats.\nA deck can have any number of cards named Relentless Rats.",
+  "power": "2",
+  "toughness": "2"
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-8000-000000000009",
+  "layout": "normal",
+  "cmc": 4,
+  "colors": [
+   "B",
+   "G",
+   "U",
+   "W"
+  ],
+  "color_identity": [
+   "B",
+   "G",
+   "U",
+   "W"
+  ],
+  "keywords": [
+   "Flying",
+   "Vigilance",
+   "Deathtouch",
+   "Lifelink",
+   "Proliferate"
+  ],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "not_legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "mythic",
+  "artist": "Someone",
+  "image_uris": {
+   "art_crop": "https://cards.scryfall.io/art_crop/front/x/AtraxaPraetorsVoice.jpg",
+   "normal": "https://cards.scryfall.io/normal/front/x/AtraxaPraetorsVoice.jpg"
+  },
+  "name": "Atraxa, Praetors' Voice",
+  "mana_cost": "{G}{W}{U}{B}",
+  "type_line": "Legendary Creature \u2014 Phyrexian Angel Horror",
+  "oracle_text": "Flying, vigilance, deathtouch, lifelink\nAt the beginning of your end step, proliferate.",
+  "power": "4",
+  "toughness": "4"
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-8000-000000000010",
+  "layout": "transform",
+  "cmc": 1,
+  "colors": [
+   "U"
+  ],
+  "color_identity": [
+   "U"
+  ],
+  "keywords": [],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "not_legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "common",
+  "artist": "Someone",
+  "name": "Delver of Secrets // Insectile Aberration",
+  "type_line": "Creature \u2014 Human Wizard // Creature \u2014 Human Insect",
+  "card_faces": [
+   {
+    "name": "Delver of Secrets",
+    "mana_cost": "{U}",
+    "type_line": "Creature \u2014 Human Wizard",
+    "oracle_text": "At the beginning of your upkeep, look at the top card of your library. You may reveal that card. If an instant or sorcery card is revealed this way, transform Delver of Secrets.",
+    "power": "1",
+    "toughness": "1",
+    "colors": [
+     "U"
+    ],
+    "image_uris": {
+     "art_crop": "https://cards.scryfall.io/art_crop/front/x/delver.jpg",
+     "normal": "https://cards.scryfall.io/normal/front/x/delver.jpg"
+    }
+   },
+   {
+    "name": "Insectile Aberration",
+    "mana_cost": "",
+    "type_line": "Creature \u2014 Human Insect",
+    "oracle_text": "Flying",
+    "power": "3",
+    "toughness": "2",
+    "colors": [
+     "U"
+    ],
+    "image_uris": {
+     "art_crop": "https://cards.scryfall.io/art_crop/front/x/insectile.jpg",
+     "normal": "https://cards.scryfall.io/normal/front/x/insectile.jpg"
+    }
+   }
+  ]
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-8000-000000000011",
+  "layout": "split",
+  "cmc": 4,
+  "colors": [
+   "R",
+   "U"
+  ],
+  "color_identity": [
+   "R",
+   "U"
+  ],
+  "keywords": [],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "not_legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "uncommon",
+  "artist": "Someone",
+  "image_uris": {
+   "art_crop": "https://cards.scryfall.io/art_crop/front/x/FireIce.jpg",
+   "normal": "https://cards.scryfall.io/normal/front/x/FireIce.jpg"
+  },
+  "name": "Fire // Ice",
+  "mana_cost": "{1}{R} // {1}{U}",
+  "type_line": "Instant // Instant",
+  "card_faces": [
+   {
+    "name": "Fire",
+    "mana_cost": "{1}{R}",
+    "type_line": "Instant",
+    "oracle_text": "Fire deals 2 damage divided as you choose among one or two targets."
+   },
+   {
+    "name": "Ice",
+    "mana_cost": "{1}{U}",
+    "type_line": "Instant",
+    "oracle_text": "Tap target permanent.\nDraw a card."
+   }
+  ]
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-8000-000000000012",
+  "layout": "normal",
+  "cmc": 2,
+  "colors": [
+   "B",
+   "U"
+  ],
+  "color_identity": [
+   "B",
+   "U"
+  ],
+  "keywords": [],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "not_legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "common",
+  "artist": "Someone",
+  "image_uris": {
+   "art_crop": "https://cards.scryfall.io/art_crop/front/x/LimDlsVault.jpg",
+   "normal": "https://cards.scryfall.io/normal/front/x/LimDlsVault.jpg"
+  },
+  "name": "Lim-D\u00fbl's Vault",
+  "mana_cost": "{U}{B}",
+  "type_line": "Instant",
+  "oracle_text": "Look at the top five cards of your library. As many times as you choose, you may pay 1 life, put those cards on the bottom of your library in any order, then look at the top five cards of your library. Then shuffle and put the last cards you looked at this way on top in any order."
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-8000-000000000013",
+  "layout": "token",
+  "cmc": 0,
+  "colors": [
+   "W"
+  ],
+  "color_identity": [],
+  "keywords": [],
+  "legalities": {},
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "common",
+  "artist": "Someone",
+  "image_uris": {
+   "art_crop": "https://cards.scryfall.io/art_crop/front/x/Soldier.jpg",
+   "normal": "https://cards.scryfall.io/normal/front/x/Soldier.jpg"
+  },
+  "name": "Soldier",
+  "type_line": "Token Creature \u2014 Soldier",
+  "oracle_text": "",
+  "power": "1",
+  "toughness": "1"
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-8000-000000000014",
+  "layout": "normal",
+  "cmc": 0,
+  "colors": [],
+  "color_identity": [],
+  "keywords": [],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "not_legal",
+   "modern": "not_legal",
+   "legacy": "banned",
+   "vintage": "restricted",
+   "commander": "banned",
+   "pauper": "not_legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "rare",
+  "artist": "Someone",
+  "image_uris": {
+   "art_crop": "https://cards.scryfall.io/art_crop/front/x/BlackLotus.jpg",
+   "normal": "https://cards.scryfall.io/normal/front/x/BlackLotus.jpg"
+  },
+  "name": "Black Lotus",
+  "mana_cost": "{0}",
+  "type_line": "Artifact",
+  "oracle_text": "{T}, Sacrifice Black Lotus: Add three mana of any one color."
+ },
+ {
+  "object": "card",
+  "layout": "art_series",
+  "name": "Art Card",
+  "oracle_id": "00000000-0000-4000-8000-000000000015",
+  "legalities": {}
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-8000-000000000099",
+  "layout": "prepare",
+  "name": "Practice Swing // Lightning Bolt",
+  "mana_cost": "{1}{R} // {R}",
+  "cmc": 2,
+  "colors": [
+   "R"
+  ],
+  "color_identity": [
+   "R"
+  ],
+  "type_line": "Creature \u2014 Goblin // Instant",
+  "legalities": {},
+  "set": "tst",
+  "rarity": "common",
+  "card_faces": [
+   {
+    "name": "Practice Swing",
+    "mana_cost": "{1}{R}",
+    "type_line": "Creature \u2014 Goblin",
+    "oracle_text": "",
+    "power": "2",
+    "toughness": "1"
+   },
+   {
+    "name": "Lightning Bolt",
+    "mana_cost": "{R}",
+    "type_line": "Instant",
+    "oracle_text": "Deal 3."
+   }
+  ]
+ }
+]

@@ -1,0 +1,105 @@
+// The card database the server uses: the compact Scryfall index, looked up by oracle id or name,
+// and searched with a small subset of Scryfall's syntax.
+import fs from 'node:fs';
+import { paths } from './index.js';
+
+// Lowercase, accents off, curly quotes straightened: "Lim-Dûl's Vault" ~ "lim-dul's vault".
+export const normName = (s) => String(s ?? '').normalize('NFKD').replace(/[̀-ͯ]/g, '')
+  .replace(/[’‘]/g, "'").replace(/\s+/g, ' ').trim().toLowerCase();
+
+// a real card wins over a token of the same name
+function add(map, name, card) {
+  const k = normName(name);
+  const had = map.get(k);
+  if (!had || (had.token && !card.token)) map.set(k, card);
+}
+
+export class CardDB {
+  constructor(index = { cards: [] }) {
+    this.meta = { builtAt: index.builtAt || null, source: index.source || null };
+    this.cards = index.cards || [];
+    this.byId = new Map();
+    this.byName = new Map();   // full card names
+    this.byFace = new Map();   // face and half names ("Fire", "Insectile Aberration"): only when no card has that full name
+    for (const c of this.cards) {
+      this.byId.set(c.id, c);
+      add(this.byName, c.name, c);
+      const parts = new Set([...(c.name.includes(' // ') ? c.name.split(' // ') : []), ...(c.faces || []).map((f) => f.name)]);
+      for (const part of parts) if (part !== c.name) add(this.byFace, part, c);
+    }
+  }
+
+  static load(dataDir) {
+    try { return new CardDB(JSON.parse(fs.readFileSync(paths(dataDir).index, 'utf8'))); } catch { return new CardDB(); }
+  }
+
+  get size() { return this.cards.length; }
+  get(id) { return this.byId.get(id) || null; }
+  named(name) { const k = normName(name); return this.byName.get(k) || this.byFace.get(k) || null; }
+
+  search(q, { limit = 60 } = {}) {
+    const terms = parseQuery(q);
+    if (!terms.length) return [];
+    const out = [];
+    for (const c of this.cards) {
+      if (c.token && !terms.some((t) => t.key === 'is' && t.value === 'token')) continue;
+      if (terms.every((t) => t.neg !== matches(c, t))) { out.push(c); if (out.length >= limit) break; }
+    }
+    return out;
+  }
+}
+
+// 'c:ug t:creature mv<=3 o:"draw a card" -t:legendary elf' -> terms
+export function parseQuery(q) {
+  const terms = [];
+  const re = /(-?)(?:(\w+)(:|<=|>=|!=|=|<|>))?(?:"([^"]*)"|(\S+))/g;
+  let m;
+  while ((m = re.exec(String(q ?? ''))) !== null) {
+    const [, neg, key, op, quoted, bare] = m;
+    const value = (quoted ?? bare ?? '').toLowerCase();
+    if (!value && !key) continue;
+    terms.push({ neg: !!neg, key: key ? key.toLowerCase() : 'name', op: op || ':', value });
+  }
+  return terms;
+}
+
+const COLOR_WORDS = { white: 'w', blue: 'u', black: 'b', red: 'r', green: 'g', colorless: 'c', multicolor: 'm' };
+const cmp = (a, op, b) => ({ ':': a === b, '=': a === b, '!=': a !== b, '<': a < b, '>': a > b, '<=': a <= b, '>=': a >= b }[op]);
+const allText = (c, key) => [c[key], ...(c.faces || []).map((f) => f[key])].filter(Boolean).join('\n').toLowerCase();
+
+function matches(c, { key, op, value }) {
+  switch (key) {
+    case 'name': return normName(c.name).includes(normName(value));
+    case 't': case 'type': return allText(c, 'type').includes(value);
+    case 'o': case 'oracle': return allText(c, 'text').includes(value.replace(/~/g, c.name.toLowerCase()));
+    case 'mv': case 'cmc': { const n = Number(value); return !Number.isNaN(n) && cmp(c.mv, op, n); }
+    case 'c': case 'color': case 'id': case 'identity': case 'ci': {
+      const have = new Set(((key.startsWith('c') && key !== 'ci' ? c.colors : c.identity) || []).map((x) => x.toLowerCase()));
+      const v = COLOR_WORDS[value] || value;
+      if (v === 'c') return have.size === 0;
+      if (v === 'm') return have.size > 1;
+      const want = new Set(v.split('').filter((x) => 'wubrg'.includes(x)));
+      if (key === 'id' || key === 'identity' || key === 'ci') { // identity: within the given colours
+        if (op === ':' || op === '<=') return [...have].every((x) => want.has(x));
+      }
+      const sub = [...want].every((x) => have.has(x));
+      if (op === '=') return sub && have.size === want.size;
+      if (op === '<=') return [...have].every((x) => want.has(x));
+      return sub; // ':' and '>=': at least these colours
+    }
+    case 'r': case 'rarity': return (c.rarity || '').startsWith(value);
+    case 'f': case 'format': case 'legal': return (c.legal || []).includes(value);
+    case 'k': case 'keyword': return (c.keywords || []).some((k) => k.toLowerCase() === value);
+    case 'is': return value === 'token' ? !!c.token : value === 'commander' ? /legendary/i.test(c.type || '') && /creature|planeswalker/i.test(c.type || '') : false;
+    case 'pow': case 'power': { const n = Number(c.pt?.[0]); return !Number.isNaN(n) && cmp(n, op, Number(value)); }
+    case 'tou': case 'toughness': { const n = Number(c.pt?.[1]); return !Number.isNaN(n) && cmp(n, op, Number(value)); }
+    default: return normName(c.name).includes(normName(`${key}${op}${value}`));
+  }
+}
+
+// What the client needs to draw a card frame (drops legality and set lists).
+export function publicCard(c) {
+  if (!c) return null;
+  const { restricted, related, ...rest } = c;
+  return { ...rest, related };
+}

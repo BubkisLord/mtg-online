@@ -1,0 +1,307 @@
+// Player settings (per browser, never sent to the server) and the settings dialog.
+//   getSettings()          -> the current settings object (read-only copy)
+//   onSettingsChange(fn)   -> fn(settings) after every change; returns an unsubscribe function
+//   openSettings()         -> shows the dialog (tavern gear, in-game gear)
+// Stored in localStorage 'mtg.settings'. Applied to the page as CSS: --card-scale on :root,
+// html.reduce-motion, html.colour-blind, html[data-animation]. Sound volumes go to window.Sound.
+//
+// This module is self-contained on purpose (the table may import it on its own), so it also hosts the
+// small shared UI helpers the lobby screens use: esc, icons, monogram avatars, mana pips, dialogs.
+
+// ---------------------------------------------------------------- shared UI helpers
+export const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+
+const P = {
+  gear: '<path d="M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4Z"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/>',
+  back: '<path d="M15 18l-6-6 6-6"/>',
+  chevron: '<path d="M9 6l6 6-6 6"/>',
+  swap: '<path d="M4 8h14l-3.5-3.5M20 16H6l3.5 3.5"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  minus: '<path d="M5 12h14"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>',
+  copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/>',
+  crown: '<path d="M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5L3 8Z"/>',
+  check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+  x: '<path d="M6 6l12 12M18 6L6 18"/>',
+  alert: '<path d="M12 3.5 2.8 19.5h18.4L12 3.5Z"/><path d="M12 10v4.5M12 17.2v.3"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.3"/>',
+  ok: '<circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.8 2.8L16.5 9.5"/>',
+  error: '<circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.2v.3"/>',
+  users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5"/><path d="M16 4.7a3.5 3.5 0 0 1 0 6.6M18 14.8c2 .7 3.2 2.4 3.6 5.2"/>',
+  library: '<rect x="3" y="5" width="12" height="15" rx="2"/><path d="M7 5V3.5A1.5 1.5 0 0 1 8.5 2h10A1.5 1.5 0 0 1 20 3.5v14a1.5 1.5 0 0 1-1.5 1.5H15"/>',
+  hammer: '<path d="M14.5 5.5 18.5 9.5"/><path d="M12 3l9 9-2.5 2.5-9-9L12 3Z"/><path d="M11 9 3.5 16.5a2 2 0 0 0 2.8 2.8L13.8 11.8"/>',
+  quill: '<path d="M20 4C11 5 6 11 5 20"/><path d="M20 4c0 7-5 12-11 12"/><path d="M5 20l3-3"/>',
+  seal: '<circle cx="12" cy="9" r="6"/><path d="M8.5 13.8 7 21l5-2.5 5 2.5-1.5-7.2"/><path d="M9.5 9l1.8 1.8L14.5 7.5"/>',
+  dice: '<rect x="3.5" y="3.5" width="17" height="17" rx="3.5"/><circle cx="8.5" cy="8.5" r="1.2" fill="currentColor"/><circle cx="15.5" cy="15.5" r="1.2" fill="currentColor"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/>',
+  upload: '<path d="M12 15V4M7.5 8.5 12 4l4.5 4.5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/>',
+  download: '<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/>',
+  trash: '<path d="M4 7h16M9.5 7V4.5h5V7M6 7l1 13h10l1-13"/>',
+  save: '<path d="M5 3h11l3 3v13a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V3Z"/><path d="M8 3v5h7V3M8 21v-6h8v6"/>',
+  sound: '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4v-5Z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/>',
+  keyboard: '<rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 10h.01M9.5 10h.01M13 10h.01M16.5 10h.01M7 14h10"/>',
+  eye: '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>',
+  motion: '<path d="M3 12h4l3-7 4 14 3-7h4"/>',
+  play: '<path d="M7 4.5v15L19.5 12 7 4.5Z"/>',
+  door: '<path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4"/><path d="M10 16.5 14.5 12 10 7.5M14.5 12H3.5"/>',
+  link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
+  wifiOff: '<path d="M2 2l20 20"/><path d="M8.5 16.5a5 5 0 0 1 7 0M5 13a10 10 0 0 1 5.2-2.8M19 13a10 10 0 0 0-2.4-1.7M2 8.8a15 15 0 0 1 4.4-2.9M22 8.8A15 15 0 0 0 10.7 5"/><path d="M12 20h.01"/>',
+  table: '<ellipse cx="12" cy="9" rx="9" ry="4"/><path d="M3 9v2c0 2.2 4 4 9 4s9-1.8 9-4V9M7 14.5V20M17 14.5V20"/>',
+  wand: '<path d="M4 20 15 9M13.5 4.5v2M18.5 9.5h2M17 6l1.5-1.5M10 4.5l.5 1.5M18 13l1.5.5"/>',
+  cards: '<rect x="7" y="3" width="12" height="16" rx="2" transform="rotate(8 13 11)"/><rect x="4" y="5" width="12" height="16" rx="2"/>',
+  edit: '<path d="M4 20h4L19 9l-4-4L4 16v4Z"/><path d="M13.5 6.5l4 4"/>',
+  help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6M12 17v.3"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4"/>',
+  lock: '<rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/>',
+  refresh: '<path d="M20 11a8 8 0 0 0-14.3-4.3L4 9"/><path d="M4 4v5h5M4 13a8 8 0 0 0 14.3 4.3L20 15"/><path d="M20 20v-5h-5"/>',
+  seat: '<circle cx="12" cy="8" r="3.5"/><path d="M5 20c.8-4 3.6-6 7-6s6.2 2 7 6"/>',
+};
+export const icon = (name, cls = '') => `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[name] || ''}</svg>`;
+
+// The table's sigil: a ring with five mana pips around a four-pointed star. Used as logo and favicon.
+export const SIGIL = `<svg class="sigil" viewBox="0 0 64 64" fill="none" stroke="currentColor" aria-hidden="true"><circle cx="32" cy="32" r="29" stroke-width="1.6"/><circle cx="32" cy="32" r="21" stroke-width=".8" opacity=".55"/>${[0, 72, 144, 216, 288].map((a) => { const r = (a - 90) * Math.PI / 180; return `<circle cx="${(32 + 21 * Math.cos(r)).toFixed(2)}" cy="${(32 + 21 * Math.sin(r)).toFixed(2)}" r="4.2" fill="currentColor" stroke="none"/>`; }).join('')}<path d="M32 22l2.6 7.4L42 32l-7.4 2.6L32 42l-2.6-7.4L22 32l7.4-2.6Z" fill="currentColor" stroke="none" opacity=".9"/></svg>`;
+
+const hueOf = (s) => { let h = 0; for (const ch of String(s)) h = (h * 31 + ch.codePointAt(0)) % 360; return [28, 205, 350, 140, 265, 45, 180, 10][h % 8]; };
+export const initials = (name) => { const w = String(name || '?').trim().split(/\s+/); return (w.length > 1 && /\d/.test(w[1]) ? w[0][0] + w[1] : w.length > 1 ? w[0][0] + w[1][0] : w[0].slice(0, 1)).toUpperCase(); };
+export const avatar = (name, { cls = '', dot = null, key = name } = {}) => `<span class="avatar ${cls}" style="--h:${hueOf(key)}" aria-hidden="true">${esc(initials(name))}${dot ? `<i class="dot ${dot}"></i>` : ''}</span>`;
+const WUBRG = ['W', 'U', 'B', 'R', 'G'];
+export const sym = (s, title = s) => `<img class="ms" src="/symbols/${encodeURIComponent(s)}.svg" alt="${esc(title)}" title="${esc(title)}" draggable="false">`;
+export const pips = (colours = []) => `<span class="pips">${(colours.length ? WUBRG.filter((c) => colours.includes(c)) : ['C']).map((c) => sym(c, COLOUR_NAME[c])).join('')}</span>`;
+export const COLOUR_NAME = { W: 'White', U: 'Blue', B: 'Black', R: 'Red', G: 'Green', C: 'Colourless' };
+
+// A <dialog> built from parts. Resolves with the value passed to close(), or null on Esc / backdrop.
+export function dialog({ title, body = '', foot = '', cls = '', onOpen } = {}) {
+  const d = document.createElement('dialog');
+  d.className = `dlg ${cls}`;
+  d.innerHTML = `${title ? `<div class="dlg-head"><h2>${esc(title)}</h2><button class="icon-btn" data-close aria-label="Close">${icon('x')}</button></div>` : ''}<div class="dlg-body">${body}</div>${foot ? `<div class="dlg-foot">${foot}</div>` : ''}`;
+  document.body.append(d);
+  let result = null;
+  const done = new Promise((resolve) => d.addEventListener('close', () => { resolve(result); d.remove(); }));
+  const close = (v = null) => { result = v; if (d.open) d.close(); };
+  d.addEventListener('click', (e) => { if (e.target === d) close(null); if (e.target.closest('[data-close]')) close(null); });
+  d.showModal();
+  onOpen?.(d, close);
+  return { el: d, close, done };
+}
+
+// ---------------------------------------------------------------- settings store
+const KEY = 'mtg.settings';
+export const KEY_ACTIONS = [
+  { id: 'nextStep', label: 'Next step / confirm', def: 'Space' },
+  { id: 'endTurn', label: 'End turn', def: 'E' },
+  { id: 'draw', label: 'Draw a card', def: 'D' },
+  { id: 'mill', label: 'Mill a card', def: 'M' },
+  { id: 'scry', label: 'Scry 1', def: 'Y' },
+  { id: 'shuffle', label: 'Shuffle your library', def: 'H' },
+  { id: 'untapAll', label: 'Untap all', def: 'U' },
+  { id: 'tapHovered', label: 'Tap or untap the hovered card', def: 'T' },
+  { id: 'close', label: 'Close / cancel', def: 'Escape' },
+];
+export const DEFAULTS = Object.freeze({
+  animation: 'normal',            // 'off' | 'fast' | 'normal'
+  cardScale: 100,                 // 80-130 (%)
+  colourBlind: false,
+  reduceMotion: null,             // null: follow the system; true / false: forced
+  sound: { master: 80, effects: 80, alerts: 90, chime: true, muted: false },
+  autoPay: true,
+  autoOrder: true,
+  keybinds: Object.fromEntries(KEY_ACTIONS.map((a) => [a.id, a.def])),
+});
+const clone = (o) => JSON.parse(JSON.stringify(o));
+function load() {
+  let s = {};
+  try { s = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch { /* reset */ }
+  const out = { ...clone(DEFAULTS), ...s, sound: { ...DEFAULTS.sound, ...(s.sound || {}) }, keybinds: { ...DEFAULTS.keybinds, ...(s.keybinds || {}) } };
+  out.cardScale = Math.min(130, Math.max(80, Number(out.cardScale) || 100));
+  if (!['off', 'fast', 'normal'].includes(out.animation)) out.animation = 'normal';
+  return out;
+}
+let settings = load();
+const listeners = new Set();
+const systemReduced = matchMedia('(prefers-reduced-motion: reduce)');
+
+export const getSettings = () => clone(settings);
+export function onSettingsChange(fn) { listeners.add(fn); return () => listeners.delete(fn); }
+export const reducedMotion = () => settings.animation === 'off' || (settings.reduceMotion ?? systemReduced.matches);
+
+export function setSetting(path, value) {
+  const keys = path.split('.');
+  let o = settings;
+  for (const k of keys.slice(0, -1)) o = o[k];
+  o[keys.at(-1)] = value;
+  localStorage.setItem(KEY, JSON.stringify(settings));
+  apply();
+  notify();
+}
+function resetAll() {
+  settings = clone(DEFAULTS);
+  localStorage.setItem(KEY, JSON.stringify(settings));
+  apply();
+  notify();
+}
+// Listeners in this page, then a window 'mtg:settings' event (detail: the settings) so the table,
+// which coordinates only through events, applies changes live.
+function notify() {
+  const copy = getSettings();
+  for (const fn of listeners) { try { fn(copy); } catch (e) { console.error(e); } }
+  window.dispatchEvent(new CustomEvent('mtg:settings', { detail: getSettings() }));
+}
+
+export function apply() {
+  const root = document.documentElement;
+  root.style.setProperty('--card-scale', String(settings.cardScale / 100));
+  root.classList.toggle('reduce-motion', reducedMotion());
+  root.classList.toggle('motion-ok', settings.reduceMotion === false && settings.animation !== 'off');
+  root.classList.toggle('colour-blind', !!settings.colourBlind);
+  root.dataset.animation = settings.animation;
+  const s = settings.sound;
+  window.Sound?.setVolumes?.({ master: s.muted ? 0 : s.master / 100, effects: s.effects / 100, alerts: s.alerts / 100, chime: s.chime });
+}
+systemReduced.addEventListener?.('change', apply);
+apply();
+
+// 'Space', 'E', 'Shift+D', 'Escape' from a keydown
+export function keyName(e) {
+  const k = e.key === ' ' ? 'Space' : e.key.length === 1 ? e.key.toUpperCase() : e.key;
+  if (['Shift', 'Control', 'Alt', 'Meta'].includes(k)) return null;
+  return `${e.ctrlKey ? 'Ctrl+' : ''}${e.altKey ? 'Alt+' : ''}${e.shiftKey && k.length > 1 ? 'Shift+' : ''}${k}`;
+}
+const keyLabel = (k) => ({ Escape: 'Esc', ' ': 'Space', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→' }[k] || k);
+
+// ---------------------------------------------------------------- the dialog
+const TABS = [
+  { id: 'gameplay', label: 'Gameplay', icon: 'play' },
+  { id: 'display', label: 'Display', icon: 'eye' },
+  { id: 'motion', label: 'Motion', icon: 'motion' },
+  { id: 'sound', label: 'Sound', icon: 'sound' },
+  { id: 'keys', label: 'Keybinds', icon: 'keyboard' },
+];
+const sw = (path, on) => `<label class="switch"><input type="checkbox" data-set="${path}" ${on ? 'checked' : ''}><span class="track"></span></label>`;
+const row = (t, d, ctl) => `<div class="set-row"><div class="t">${t}</div>${d ? `<div class="d">${d}</div>` : ''}<div class="ctl">${ctl}</div></div>`;
+const range = (path, v, min, max, step, unit = '', label = path) => `<input class="range" type="range" min="${min}" max="${max}" step="${step}" value="${v}" data-set="${path}" data-unit="${unit}" aria-label="${esc(label)}"><span class="val num">${v}${unit}</span>`;
+const seg = (path, value, opts) => `<div class="seg" role="radiogroup">${opts.map(([v, l]) => `<button type="button" role="radio" aria-checked="${String(v) === String(value)}" class="${String(v) === String(value) ? 'on' : ''}" data-seg="${path}" data-val="${v}">${l}</button>`).join('')}</div>`;
+
+function pane(tab) {
+  const s = settings;
+  switch (tab) {
+    case 'gameplay': return `<div class="set-group">
+      ${row('Auto-pay mana', 'Tap the right lands for you when you cast. Off: always pick them yourself.', sw('autoPay', s.autoPay))}
+      ${row('Auto-order triggers', 'Put your simultaneous triggers on the stack in a sensible order. Off: always ask.', sw('autoOrder', s.autoOrder))}
+      ${row('Phase stops', 'Choose where the game stops for you by clicking steps on the phase ladder, on the left of the table. Defaults: your Main 1, Main 2 and declare blockers.', `<span class="tag">In game</span>`)}
+      <p class="muted small" style="margin-top:12px">Settings are kept in this browser only and never change the rules for anyone else.</p></div>`;
+    case 'display': return `<div class="set-group">
+      ${row('Card size', 'Scales cards on the table and in the deckbuilder, from 80% to 130%.', range('cardScale', s.cardScale, 80, 130, 5, '%', 'Card size'))}
+      <figure class="scale-sample"><div id="scaleSample"></div><figcaption>In your hand · on the battlefield</figcaption></figure>
+      ${row('Colour-blind mode', 'Frames get a letter badge (W, U, B, R, G), and tapped cards get a pattern as well as the turn.', sw('colourBlind', s.colourBlind))}</div>`;
+    case 'motion': return `<div class="set-group">
+      ${row('Animation speed', 'How quickly cards move, flip and slide.', seg('animation', s.animation, [['off', 'Off'], ['fast', 'Fast'], ['normal', 'Normal']]))}
+      ${row('Reduce motion', `No tilts, slides or screen shake. Your system currently ${systemReduced.matches ? 'asks for reduced motion' : 'allows motion'}.`, seg('reduceMotion', s.reduceMotion === null ? 'system' : s.reduceMotion ? 'on' : 'off', [['system', 'System'], ['on', 'On'], ['off', 'Off']]))}</div>`;
+    case 'sound': return `<div class="set-group">
+      ${row('Sound', 'All game sound on or off.', sw('sound.muted', !s.sound.muted).replace('data-set="sound.muted"', 'data-set="sound.muted" data-invert'))}
+      ${row('Master volume', '', range('sound.master', s.sound.master, 0, 100, 5, '%', 'Master volume'))}
+      ${row('Effects', 'Cards, combat, life changes.', range('sound.effects', s.sound.effects, 0, 100, 5, '%', 'Effects volume'))}
+      ${row('Alerts', 'Your turn, and anything that needs you.', range('sound.alerts', s.sound.alerts, 0, 100, 5, '%', 'Alerts volume'))}
+      ${row('Response chime', 'A short, distinct chime when a response window opens and you have a legal response.', `<button class="btn sm ghost" data-test-sound="turn">${icon('play')} Test</button>${sw('sound.chime', s.sound.chime)}`)}</div>`;
+    case 'keys': return `<div class="set-group"><div class="keys">
+      ${KEY_ACTIONS.map((a) => `<div class="key-row"><span>${esc(a.label)}</span><button class="key-btn" data-bind="${a.id}" title="Click, then press a key">${esc(keyLabel(s.keybinds[a.id]))}</button><button class="icon-btn" data-unbind="${a.id}" title="Back to ${esc(keyLabel(a.def))}" aria-label="Reset">${icon('refresh')}</button></div>`).join('')}
+      </div><p class="muted small" style="margin-top:12px">Click a key, then press the new one. Esc cancels. A gamepad works too, as in Clank.</p></div>`;
+    default: return '';
+  }
+}
+
+let open = null;
+export function openSettings({ tab = 'gameplay' } = {}) {
+  if (open) return open;
+  const dlg = dialog({
+    title: 'Settings', cls: 'wide settings-dlg',
+    body: `<div class="settings"><nav role="tablist" aria-label="Settings sections" aria-orientation="vertical">${TABS.map((t) => `<button type="button" role="tab" id="setTab-${t.id}" aria-controls="setPane" data-tab="${t.id}">${icon(t.icon)}${t.label}</button>`).join('')}</nav><div class="settings-pane" id="setPane" role="tabpanel"></div></div>`,
+    foot: `<button class="btn ghost" data-reset>Reset to defaults</button><span class="spacer"></span><button class="btn primary" data-close>Done</button>`,
+  });
+  const el = dlg.el;
+  el.querySelector('.dlg-body').style.padding = '6px 0 0';
+  let current = tab, capturing = null;
+  const paneEl = el.querySelector('#setPane');
+  function show(t) {
+    current = t;
+    for (const b of el.querySelectorAll('[data-tab]')) { const on = b.dataset.tab === t; b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; }
+    paneEl.setAttribute('aria-labelledby', `setTab-${t}`);
+    paneEl.innerHTML = pane(t);
+    for (const r of paneEl.querySelectorAll('input[type=range]')) fill(r);
+    if (t === 'display') sample();
+    markClashes();
+  }
+  const fill = (r) => r.style.setProperty('--fill', `${((r.value - r.min) / (r.max - r.min)) * 100}%`);
+  async function sample() {
+    const box = paneEl.querySelector('#scaleSample');
+    if (!box) return;
+    try {
+      const { renderCard } = await import('./card-frame.js');
+      const r = await fetch('/api/cards/named?name=' + encodeURIComponent('Llanowar Elves'));
+      if (!r.ok) throw new Error();
+      const card = await r.json();
+      const c = renderCard(card, { size: 'hand' });
+      c.style.setProperty('--w', `calc(120px * var(--card-scale))`);
+      const c2 = renderCard(card, { size: 'battlefield' });
+      c2.style.setProperty('--w', `calc(84px * var(--card-scale))`);
+      box.replaceChildren(c, c2);
+    } catch { box.innerHTML = '<span class="muted small">Card data unavailable for the preview.</span>'; }
+  }
+  function markClashes() {
+    const seen = {};
+    for (const b of paneEl.querySelectorAll('[data-bind]')) { const k = settings.keybinds[b.dataset.bind]; (seen[k] ||= []).push(b); }
+    for (const list of Object.values(seen)) for (const b of list) { b.classList.toggle('clash', list.length > 1); b.title = list.length > 1 ? 'Two actions share this key' : 'Click, then press a key'; }
+  }
+  el.addEventListener('click', (e) => {
+    const t = e.target.closest('[data-tab]'); if (t) return show(t.dataset.tab);
+    const sg = e.target.closest('[data-seg]');
+    if (sg) {
+      const path = sg.dataset.seg, v = sg.dataset.val;
+      setSetting(path, path === 'reduceMotion' ? (v === 'system' ? null : v === 'on') : v);
+      return show(current);
+    }
+    const b = e.target.closest('[data-bind]');
+    if (b) { capturing?.classList.remove('capturing'); capturing = b; b.classList.add('capturing'); b.textContent = 'Press a key…'; return; }
+    const u = e.target.closest('[data-unbind]');
+    if (u) { const a = KEY_ACTIONS.find((x) => x.id === u.dataset.unbind); setSetting(`keybinds.${a.id}`, a.def); return show(current); }
+    const ts = e.target.closest('[data-test-sound]');
+    if (ts) { window.Sound?.alert?.(ts.dataset.testSound); return; }
+    if (e.target.closest('[data-reset]')) { resetAll(); show(current); }
+  });
+  // arrow keys move between the section tabs
+  el.querySelector('[role=tablist]').addEventListener('keydown', (e) => {
+    const i = TABS.findIndex((x) => x.id === current);
+    const j = e.key === 'ArrowDown' ? i + 1 : e.key === 'ArrowUp' ? i - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? TABS.length - 1 : null;
+    if (j === null) return;
+    e.preventDefault();
+    const t = TABS[(j + TABS.length) % TABS.length].id;
+    show(t);
+    el.querySelector(`[data-tab="${t}"]`).focus();
+  });
+  el.addEventListener('input', (e) => {
+    const r = e.target.closest('input[type=range][data-set]');
+    if (!r) return;
+    fill(r);
+    r.nextElementSibling.textContent = `${r.value}${r.dataset.unit || ''}`;
+    setSetting(r.dataset.set, Number(r.value));
+  });
+  el.addEventListener('change', (e) => {
+    const c = e.target.closest('input[type=checkbox][data-set]');
+    if (c) setSetting(c.dataset.set, 'invert' in c.dataset ? !c.checked : c.checked);
+  });
+  // key capture (before the dialog's own Esc handling)
+  el.addEventListener('keydown', (e) => {
+    if (!capturing) return;
+    e.preventDefault(); e.stopPropagation();
+    const id = capturing.dataset.bind;
+    capturing.classList.remove('capturing');
+    capturing = null;
+    if (e.key !== 'Escape' || id === 'close') { const k = keyName(e); if (k) setSetting(`keybinds.${id}`, k); }
+    show(current);
+  }, true);
+  el.addEventListener('cancel', (e) => { if (capturing) e.preventDefault(); });
+  show(tab);
+  open = dlg;
+  dlg.done.then(() => { open = null; });
+  return dlg;
+}
+
+window.MTGSettings = { getSettings, onSettingsChange, openSettings };

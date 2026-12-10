@@ -1,0 +1,29 @@
+// Built from The Hobbit (HOB, 2026): the set has no full-size precons, only 40-card welcome decks.
+// Red-white Dwarves: equipment, first strike and a storied company of legends.
+// Tags: middle-earth, hobbit
+About
+Name The Hobbit: Thorin's Company
+
+Deck
+4 Iron Hills Blacksmith
+3 Dwarven Mauler
+4 Dáin's Company
+2 Dwalin, Weaponmaster
+2 Nori, Teller of Tales
+2 Thorin Oakenshield
+2 Dori, Bearer of Friends
+2 Kíli the Resourceful
+1 Fíli the Pathfinder
+1 Dáin Ironfoot
+1 Thorin, Mountain-king
+2 Iron Hills Stalwart
+3 Dwarven Shortsword
+2 Dwarven Mattock
+1 Orcrist, Goblin-cleaver
+2 Vow to Erebor
+2 Pinecone Strike
+1 Stone by Sunlight
+1 The Lonely Mountain
+4 Iron Hills
+9 Mountain
+9 Plains

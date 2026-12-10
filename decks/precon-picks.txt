@@ -1,0 +1,26 @@
+# Precons imported into the shared library with `npm run precons -- --picks decks/precon-picks.txt`.
+# One per line: "SET | Deck name", as MTGJSON names them. Add a line and re-run to grow the library.
+
+# Middle-earth: The Lord of the Rings (the Hobbit decks are built ones, in decks/library/)
+LTC | Riders of Rohan
+LTC | Food and Fellowship
+LTC | Elven Council
+LTC | The Hosts of Mordor
+LTR | Gondor: Green-White
+LTR | Mordor: Black-Red
+
+# Commander precons, Magic's own worlds
+CMM | Sliver Swarm
+CMM | Eldrazi Unbound
+C17 | Draconic Domination
+LCC | Veloci-Ramp-Tor
+WOC | Virtue and Valor
+MKC | Deep Clue Sea
+
+# 60-card decks for 1v1 and free-for-all
+EVG | Elves
+EVG | Goblins
+Q07 | Rakdos Vampires
+Q08 | Izzet Phoenix
+Q05 | Mono-Green Stompy
+Q08 | Dimir Control

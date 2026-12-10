@@ -1,0 +1,17 @@
+// DRAFT: swap any card you don't own for a same-role card you do, then run `npm run baselines`.
+// Tests: haste, first strike, prowess, targeting players, attack triggers, combat maths.
+About
+Name Mono-Red Aggro
+
+Deck
+4 Monastery Swiftspear
+4 Goblin Guide
+4 Fervent Champion
+4 Ash Zealot
+4 Hellrider
+4 Lightning Bolt
+4 Lava Spike
+4 Shock
+4 Searing Spear
+4 Skewer the Critics
+20 Mountain

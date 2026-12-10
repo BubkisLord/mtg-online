@@ -1,0 +1,21 @@
+// DRAFT: swap any card you don't own for a same-role card you do, then run `npm run baselines`.
+// Tests: deathtouch, lifelink, +1/+1 counters, enters and dies triggers, the graveyard, sacrifice, library search, mana creatures.
+About
+Name Black-Green Midrange
+
+Deck
+4 Llanowar Elves
+4 Elvish Visionary
+4 Typhoid Rats
+3 Gifted Aetherborn
+2 Vampire Nighthawk
+3 Sakura-Tribe Elder
+2 Rishkar, Peema Renegade
+3 Ravenous Chupacabra
+2 Gravedigger
+2 Pelakka Wurm
+3 Doom Blade
+2 Village Rites
+2 Hunger of the Howlpack
+12 Swamp
+12 Forest

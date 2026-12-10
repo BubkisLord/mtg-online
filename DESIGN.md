@@ -1,0 +1,702 @@
+# MTG Online: Design Doc
+
+Dec 9, 2026 · @Mitchell
+
+## Overview
+
+MTG Online is a private, browser-based Magic: The Gathering table for three friends. It's built on the Clank codebase and hosted on one person's machine. It runs the rules automatically wherever a card is scripted. Where a card isn't scripted, it falls back to a manual tabletop, so any card can be played from day one.
+
+**Who it's for:** three players who already own and play paper Magic. It's personal use only and not distributed.
+
+**Design pillars**
+
+1. **Automate the boring, never block the fun.** Mana, steps, combat damage and the stack run on their own. A card the engine doesn't understand never stops the game.
+2. **Instant speed feels instant.** Responding with a counter is one click in a short window, and the window looks the same whether or not you hold anything.
+3. **Fair by agreement.** Custom cards and decks are allowed, but only once every player has approved them.
+4. **Looks like Magic.** It uses an MTGA-style table with large cards framed like real ones. A right-click explains any card or keyword.
+5. **Small, testable steps.** Each milestone is playable on its own, and the rules have tests in the same style as Clank's `node --test` suite.
+
+**Out of scope for v1:** full Comprehensive Rules coverage, ranked matchmaking, mobile-first layout, and drafting.
+
+## Architecture
+
+The game starts as a copy of the Clank repo in a new repo, not a shared library; with three users, copying is simpler than keeping two games in step. Clank's server, lobbies, storage, profiles and controller support carry over almost unchanged. The rules engine, table UI and card rendering are new.
+
+```text
+Browser client                Node server (host PC)                Disk on the host
+- Table UI (new)        <->   - WebSocket server (reused)    <->   - Decks, profiles (reused)
+- Cards + previews (new)      - Rules engine (new)                 - Custom sets (new)
+- Deckbuilder, editor         - Effects + keywords (extended)      - Card index + art (new)  <- Scryfall weekly bulk
+- Gamepad + sound (reused)    - Response timers (new)              - Saved games (new)
+                              - Bots + sims (extended)
+```
+
+The browser and server talk over one WebSocket: players send actions, and the server sends back filtered events. The server is the only place rules run, and it reads and writes plain JSON files on the host's disk.
+
+**Module map (server)**
+
+| File | Job | Source |
+| --- | --- | --- |
+| `server/index.js` | HTTP, WebSocket, lobbies, bot scheduling | Clank, lightly changed |
+| `game/engine.js` | turns, priority, stack, state-based actions | new (Clank's `act` / `stateFor` shape kept) |
+| `game/effects.js` | runs effect objects | Clank's interpreter, extended |
+| `game/layers.js` | computes power, toughness, types and abilities | new |
+| `game/combat.js` | attackers, blockers, damage | new |
+| `game/windows.js` | response windows and timers | new |
+| `game/keywords.js` + `glossary.js` | keyword rules and glossary text | new |
+| `cards/` | card definitions, one file per set | Clank's layout |
+| `scryfall/` | bulk import, search index, art cache | new |
+| `ai.js`, `scripts/simulate.mjs` | bots and sims | Clank's pattern, new heuristics |
+
+## Game state model
+
+The server holds one authoritative `Game` object. Every client gets a filtered copy of it after each change, using the same `stateFor(playerId)` pattern Clank uses. Nothing the client sends is trusted beyond "I want to do X."
+
+**Objects.** Every card in a game is an *object* with a unique `uid`, an `oracleId` that points at its card definition, an `owner` and a `controller`. A card that changes zones becomes a new object with a new `uid`, as the real rules say. That makes "exile it, then return it" and "target becomes illegal" fall out naturally.
+
+**Zones**
+
+| Zone | Per player? | Ordered? | Who can see it |
+| --- | --- | --- | --- |
+| Library | yes | yes | nobody (count only) |
+| Hand | yes | no | owner (others see count) |
+| Battlefield | shared | no | everyone |
+| Graveyard | yes | yes | everyone |
+| Exile | shared | no | everyone (face-down cards: owner only) |
+| Stack | shared | yes | everyone |
+| Command | yes | no | everyone (Commander mode) |
+
+**Permanent state** on the battlefield: tapped, summoning-sick, face-down, attached to (auras and equipment), damage marked this turn, and counters as a map (`{ "+1/+1": 2, "loyalty": 3 }`).
+
+**Player state:** life, poison counters, mana pool (by colour plus colourless), lands played this turn, a `lost` flag, and per-turn flags such as "drew from an empty library."
+
+**Computed characteristics.** Power, toughness, types, colours and abilities are never stored on the object. They are computed on read: printed values, then continuous effects applied in timestamp order. v1 uses a simplified layer order: copy, then control, then type, then abilities, then power/toughness setting, then modifications, then counters. That covers nearly every card three friends will play.
+
+**Event log.** Every change emits an event (`zoneChange`, `damage`, `lifeChange`, `tap`, `counterAdded`, and so on). Triggers listen to events, the UI animates from them, and the game log is built from them. Clank already has a game log; this turns it into structured data.
+
+## Turn structure, priority and the stack
+
+The engine runs the real turn structure, but players only see a step when they can do something in it. Everything else passes automatically, the same way MTGA works.
+
+**Turn steps**
+
+1. **Untap:** untap your permanents. No priority.
+2. **Upkeep:** "at the beginning of your upkeep" triggers.
+3. **Draw:** draw a card. The first player skips this on turn 1 in 1v1.
+4. **Main 1:** play a land (one per turn) and cast sorcery-speed spells.
+5. **Combat:** beginning of combat, declare attackers, declare blockers, damage, end of combat (see Combat).
+6. **Main 2:** as Main 1.
+7. **End step:** "at the beginning of the end step" triggers.
+8. **Cleanup:** discard down to 7, remove damage, and end "until end of turn" effects.
+
+**Priority.** After any spell or ability is put on the stack, and at the start of each step, players get priority in turn order starting with the active player. The top of the stack resolves only when every player has passed in a row. Then the active player gets priority again.
+
+**Auto-pass rules** (the part that saves time)
+
+- A player with no legal action passes instantly. "Legal action" means a castable instant or flash card, an activatable ability, or a mana ability that would enable one.
+- A player who can act gets a response window (see the next section) instead of a blocking prompt.
+- **Phase stops:** each player can tick the steps where they always want to stop, such as an opponent's end step. These are saved per player, like MTGA's phase ladder.
+- **Full control** (toggle, `F`): stop at every priority, for tricky turns.
+- **Pass until…** (`Space` held): skip ahead to the next turn or the next time something goes on the stack.
+
+**The stack** is an ordered list of spell and ability objects. Each one holds its source, its controller, its chosen targets, X and modes, and the paid costs. When it resolves, the engine re-checks its targets. If every target is now illegal, it "fizzles," as the rules say.
+
+**State-based actions** run before anyone gets priority: a player at 0 life or 10 poison loses, a creature with lethal damage or 0 toughness dies, the legend rule applies, and auras with no legal object fall off.
+
+## Counterspells and response windows
+
+When an opponent casts a spell, every other player gets the same short response window. A player holding a counter they can afford sees a glowing Counter button and wins the race with one click. Everyone else sees the same timer with only a Pass button, so the pause never reveals who is holding something.
+
+**How a window works**
+
+1. A spell goes on the stack. The server opens a window for every player except its caster, lasting 4 seconds by default (a lobby setting from 2 to 8).
+2. Each player's client shows a timer bar over the stack. The Counter button shows only if that player has a legal response: the card in hand, enough mana from untapped sources, and a valid target.
+3. The window closes when the timer runs out, or early once **every** player in it has clicked Pass. It never closes early just because someone has no response, so clicking is the only shortcut.
+4. **Hold** (`H`) freezes the timer for that player, up to 30 seconds, for reading the card. Everyone sees "Mitchell is thinking."
+
+**What Counter does in one click**
+
+- **Target:** if one spell is on the stack, it's picked automatically. If there are several, the client asks you to click one; the top one is pre-selected.
+- **Mana:** the engine pays for you. It taps the sources that leave the most of your other spells castable, the same choice MTGA's auto-pay makes. Shift-click opens manual payment.
+- **Choice:** if you hold more than one response, the button opens a small fan of them.
+
+**Counter wars.** Your counter is a spell too, so it opens a new window for everyone else, including the original caster. Windows nest until nobody responds, then the stack resolves from the top. Each layer shows as a card stacked in the stack panel, with arrows to its target.
+
+**Conditional counters** ("counter target spell unless its controller pays 3," for example) prompt the affected player with "Pay 3?" and a cost preview. If they can't pay, the prompt is skipped.
+
+**Multiplayer.** In free-for-all, every non-caster gets the window at the same time. If two players respond, both spells go on the stack in turn order (active player first), which is how the real rules order simultaneous actions.
+
+**Other instant-speed actions** (combat tricks, removal, activated abilities) use the same window, which is why it's called a response window rather than a counter window. Triggered abilities get the same uniform window by default, so they never leak information either. A lobby setting switches them to open only when someone can respond, which is faster but leaks a little.
+
+## Combat
+
+Combat is fully automated: players choose attackers and blockers by clicking, and the engine works out the damage, including first strike, trample and deathtouch.
+
+**Declaring attackers**
+
+- Click your creatures to toggle them as attackers. An attacking creature slides forward and tilts, like MTGA.
+- In free-for-all, dragging an attacker onto an opponent's portrait (or one of their planeswalkers) picks what it attacks. **Attack all** sends everything at the player you last chose.
+- Creatures that can't attack (summoning sick, tapped, "can't attack") are greyed out. Hovering one shows why. Their menu still offers **Attack anyway**, for cards the engine doesn't understand (the log says so).
+- Confirm with **Attack** (`Space`): attackers tap (not with vigilance) and play moves to declare blockers. Confirming with no attackers skips straight to end of combat (rule 508.8). Attack costs and "whenever attacks" triggers then happen, with a response window.
+
+**Declaring blockers**
+
+- The defending player clicks one of their creatures, then the attacker it blocks. A line joins them.
+- Several blockers on one attacker are fine. The attacker's controller then orders them for damage; the default puts lethal on each in turn.
+- The engine checks evasion (flying, reach, menace, "can't be blocked") as you go and refuses illegal blocks with a reason.
+- **Auto-block** is off by default. It would suggest blocks but never confirm them for you.
+- Each defending player confirms with **Done blocking**. Once every defending player has, the attacking player chooses how damage is dealt.
+
+**Damage**
+
+- Once blocks are in, the attacking player picks **Auto-calculate damage** or **Assign it myself**. Assigning by hand opens the damage panel filled in with the automatic numbers, to change before applying.
+- Auto-calculated damage is dealt at once. Until combat moves on, any player can open **Adjust damage** to change how much each creature and player took; life moves by the difference. Lifelink and commander damage come from the automatic numbers and are fixed by hand if an adjustment changes them.
+- Creatures with lethal damage die when the damage step ends, so an adjustment can still save them.
+- A player brought to 0 life (or 21 commander damage) by combat damage loses at once, and the damage is final: no adjusting after that.
+- First strike and double strike get their own damage step only when a creature in combat has one of them.
+- Damage goes out at once. Trample assigns lethal to blockers first (1 per blocker with deathtouch), then the rest to the player. Lifelink and deathtouch apply as damage lands.
+- Tricks between blocks and damage use the normal response window.
+
+**Skipping empty combat steps**
+
+- If no creatures are declared as attackers, the declare blockers and combat damage steps are skipped (rule 508.8). End of combat still happens, so its triggers fire. Judge this when attackers are declared, never earlier: a creature can still be flashed in, made or untapped during beginning of combat.
+- Every other combat step always happens, even with no possible blockers or no damage to deal: declare blockers is the main window for combat tricks, and power can change right up until damage. Those steps go by through auto-pass instead: when nobody has a stop there, the step passes in a blink, but a stop or a possible response still gets its window.
+
+**On the creatures.** Every creature shows its health, toughness minus damage taken, in a small marker that turns red once it is hurt. A summoning-sick creature shows a sleeping marker until it can attack; a creature with haste never shows it.
+
+**Multiplayer specifics.** You may attack different opponents with different creatures. Only the player being attacked can block those creatures. Every player not in a fight still gets response windows for tricks.
+
+**Sandbox override.** Any player can right-click a creature and choose **Adjust combat** to fix damage by hand if an unscripted card changes the maths. The change is logged.
+
+## Costs, choices and card types
+
+Casting follows the real order: announce, choose modes and X, choose targets, pay costs, then put the spell on the stack. The client walks you through only the choices a card actually has, so a plain creature is one drag and done.
+
+**Mana**
+
+- Lands and mana creatures are tapped automatically when you cast, using the same "leave the most options open" rule as Counter. Clicking a land yourself first adds its mana to your pool, which empties at the end of each step.
+- Supported cost symbols: generic, coloured, colourless (`{C}`), hybrid, Phyrexian (pay 2 life instead), snow, and `{X}`.
+- For **X**, a slider appears, capped at the most you can pay.
+
+**Other choices**
+
+- **Modal spells** ("choose one—"): a small menu of the modes before targeting.
+- **Additional and alternative costs** (kicker, flashback, discard or sacrifice as a cost): a toggle on the cast menu, which opens when the card has more than one way to cast it.
+- **Order of simultaneous triggers:** you get a drag-to-order list only when you control two or more triggers that matter; otherwise the engine orders them.
+- **"May" abilities:** a yes/no toast with an "always yes for this card" tick box.
+
+**Card types and layouts**
+
+| Type or layout | v1 handling |
+| --- | --- |
+| Creatures, instants, sorceries, artifacts, enchantments, lands | full |
+| Planeswalkers | full: loyalty counters, one activation per turn at sorcery speed, attackable |
+| Tokens and copies | full: tokens are objects with no card; copies use the copy layer |
+| Auras and equipment | full: attach, equip cost, fall off when illegal |
+| Double-faced (transform, modal) | full: right-click shows both faces; a flip button for modal cards when casting |
+| Sagas, classes, battles | partial: lore counters automatic, chapters scripted per card |
+| Split, adventure, flip and meld cards | sandbox at first |
+| Emblems | full: a small badge by the player's portrait |
+
+**Replacement and prevention effects** ("if this would die, exile it instead," "prevent the next 3 damage") are scripted as hooks on events, checked before the event happens. When two apply to the same event, the affected player picks the order. These are the hardest part of the rules, so each one is scripted per card, never generically.
+
+**Hidden zones**
+
+- **Search your library:** a private grid of the library, filtered to legal choices, then an automatic shuffle.
+- **Scry and surveil:** the top cards in a strip; drag each to top or bottom (or graveyard), and reorder.
+- **Reveal:** the card shows to everyone for 3 seconds and goes in the log.
+- **Look at an opponent's hand:** a private overlay for the looking player.
+
+**Misclick takeback.** Until anyone else has had priority, you can undo your own last action with `Z` (casting the wrong card, tapping the wrong land). Once someone else has seen and passed on it, it's locked in. That keeps takebacks fair and response windows honest.
+
+## Card scripting
+
+Cards are plain data, as in Clank: a definition object plus a list of effects that one interpreter (`effects.js`) knows how to run. Adding a card never means touching the engine. The MTG version adds four things Clank doesn't have: targets, triggers, static abilities and keywords.
+
+**A card definition**
+
+```js
+{
+  id: 'counterspell', name: 'Counterspell',
+  cost: '{U}{U}', types: ['Instant'],
+  text: 'Counter target spell.',
+  spell: [{ target: 'spell', do: [{ counter: 'target' }] }],
+}
+{
+  id: 'llanowar_elves', name: 'Llanowar Elves',
+  cost: '{G}', types: ['Creature'], subtypes: ['Elf', 'Druid'], pt: [1, 1],
+  abilities: [{ activated: { cost: '{T}', mana: true }, do: [{ addMana: '{G}' }] }],
+}
+{
+  id: 'custom_lightsaber_duel', name: 'Lightsaber Duel', custom: true,
+  cost: '{1}{R}', types: ['Instant'],
+  text: 'Target creature you control fights target creature you don’t control. It gains first strike until end of turn.',
+  spell: [{ targets: ['creature.you', 'creature.notYou'],
+            do: [{ grant: 'first strike', to: 't0', until: 'eot' }, { fight: ['t0', 't1'] }] }],
+}
+```
+
+**Building blocks**
+
+| Block | What it covers | Examples |
+| --- | --- | --- |
+| Targets | Who or what an effect picks, checked on cast and again on resolve | `creature`, `player`, `spell`, `permanent.nonland`, `any` |
+| Effects | One action each, run in order | `damage`, `draw`, `destroy`, `exile`, `counter`, `addMana`, `createToken`, `pump`, `fight`, `search`, `mill` |
+| Triggers | Listen to the event log | `etb`, `dies`, `attacks`, `upkeep`, `castSpell`, `dealsCombatDamage` |
+| Statics | Continuous effects, fed into the layer system | `anthem` (+1/+1), `costReduction`, `cantBlock`, `hexproof` |
+| Conditions | Gates on any of the above | `ifYouControl`, `kicked`, `life <= 10` |
+| Escape hatch | A JavaScript function for the odd card, as Clank's `fn` effects already allow | one-off mechanics |
+
+**Keywords** live in one registry. Each entry has its rules (as statics or triggers) and the glossary text that right-click shows. v1 ships about 30 evergreen and common keywords: flying, reach, first strike, double strike, deathtouch, lifelink, trample, vigilance, haste, menace, defender, hexproof, indestructible, flash, ward, prowess and so on.
+
+**Script status per card.** Each card is marked **full** (the engine runs everything), **partial** (some abilities are scripted and the rest are flagged manual) or **manual** (sandbox only). The deckbuilder shows this as a small badge, and the game can count how much of a deck runs on its own.
+
+**Parsing help.** A script generator reads Scryfall oracle text and drafts definitions for simple templated cards ("Draw two cards," "deals 3 damage to any target"). Every draft is reviewed and tested before it's marked full. Everything else starts as manual.
+
+## Sandbox fallback
+
+A card the engine can't run still gets played: it goes on the stack and resolves like any other spell, but its text is carried out by hand with sandbox tools. Mana, timing and the response window still work for it, so only the card's effect is manual.
+
+**When a manual effect resolves,** the caster gets a banner reading "Do what this card says," with the card enlarged beside it. They use the tools below, then click **Done**. Everyone sees each action in the log, tagged as manual.
+
+**Sandbox tools** (right-click any object, or drag)
+
+- Move a card to any zone: hand, battlefield, graveyard, exile, top or bottom of library.
+- Tap or untap, flip face-down, attach to another permanent, change controller.
+- Add or remove counters of any named kind.
+- Create a token: from a list of common tokens, or a quick custom one (name, P/T, colours).
+- Change life, poison or mana pool. Draw, mill, shuffle, scry X, reveal.
+- Set a temporary P/T or keyword change until end of turn, which goes through the layer system like a scripted effect.
+
+**Partial cards** run what they can. For example, a creature with a scripted flying ability and an unscripted triggered ability flies on its own, and when the trigger fires the banner appears just for that ability.
+
+**Trust and undo.** Sandbox actions are trusted, because the three of you are friends. Any player can open **Request undo** on the last manual action. It rolls back if the acting player accepts, using the event log to restore the state. Scripted actions can't be undone this way, so the engine stays the source of truth.
+
+## Game modes
+
+The host picks a mode in the waiting room. A mode is a small settings object, so 1v1 and free-for-all share all the same engine code, and Commander, which is in the first version too, only adds its extra rules on top.
+
+| Setting | 1v1 | Free-for-all | Commander |
+| --- | --- | --- | --- |
+| Players | 2 | 3–4 | 2–4 |
+| Starting life | 20 | 20 | 40 |
+| Deck size | 60+ | 60+ | exactly 100, singleton |
+| Max copies | 4 | 4 | 1 |
+| First-turn draw | skipped by first player | everyone draws | everyone draws |
+| Who you attack | the opponent | any opponent, per creature | any opponent, per creature |
+| Mulligan | London (draw 7, bottom 1 per mulligan) | London | London, first one free |
+| Extra rules | none | turn order random; a player who loses leaves the game with their cards | command zone, commander tax, 21 commander damage |
+
+**Commander in v1.** The engine handles Commander's extra rules automatically: the command zone; commander tax (2 more mana for each earlier cast from the command zone); the owner's choice to send the commander to the command zone instead of the graveyard, exile, hand or library; losing to 21 combat damage from one commander; and deck checks for exactly 100 cards, singleton and colour identity. Partner commanders are sandbox-only at first.
+
+**Best of three** is a 1v1 option. Between games, the loser chooses who plays first, and the score shows in the corner.
+
+**Leaving a free-for-all.** When a player loses, everything they own leaves the game, and spells and abilities they control on the stack go away. The other players keep going, and the loser can stay to spectate.
+
+**House rules** are lobby toggles rather than separate modes: the response window length, triggered-ability windows on or off, the sandbox allowed or scripted-only (needed for bots), and whether only approved decks may be used.
+
+## Lobby and game flow
+
+A game goes tavern → waiting room → mulligans → play → results → rematch, all on screens Clank already has, restyled. The host's choices are saved as the defaults for next time.
+
+**Tavern (main menu):** open games, Create game, Deckbuilder, Card editor, Deck library, Reviews (decks waiting for your approval, with a count badge), and Your record.
+
+**Waiting room**
+
+1. The host picks the mode and house rules. Everyone sees the settings live.
+2. Each player picks a deck. The list is filtered to decks legal for the mode, and approved decks only unless playtest is ticked. A random-deck button picks from the library.
+3. Each player clicks Ready, and the host clicks Start once everyone is ready. Bots can be added to empty seats (scripted decks only).
+
+**Starting the game**
+
+- Seat order is random. In 1v1 a virtual coin flip decides who chooses play or draw; in best of three, the loser of the last game chooses.
+- **Mulligans** happen at the same time for everyone: you see your 7, then click Keep or Mulligan. After keeping, you put one card on the bottom per mulligan taken, by dragging. Commander's first mulligan is free.
+- Opening-hand actions (such as leylines) are offered before the first turn as a yes/no.
+
+**During the game:** **Concede** is in the menu with a confirm step. In free-for-all, a player who concedes leaves as if they'd lost. A disconnected player's turn plays out as passes after the timeout.
+
+**Results screen:** the winner, life totals, a turn-by-turn life graph, MVP cards (most damage, most cards drawn), and buttons for **Rematch** (same decks and seats), **Swap decks** and **Back to lobby**.
+
+**Spectators** can join from the share link with "Watch." They see the board and the stack but no hands, as in Clank.
+
+**Communication.** Voice chat is left to Discord. In game there are quick emotes (Nice, Thinking, Oops, Good game) and a short text chat in the log panel, both mutable.
+
+## Table UI
+
+The table copies MTGA's layout because it already solves "lots of cards, one screen": you at the bottom, opponents at the top, the stack on the right, and your hand fanned below everything. The wireframe is on the [MTG Game Plan whiteboard](https://claude.ai/artifact/8zDrtD4ik7mxUn4Jjw9Buc).
+
+**Regions (1v1, 16:9 screen)**
+
+| Region | Position | Contents |
+| --- | --- | --- |
+| Opponent bar | top edge | portrait, life, hand count (card backs), library and graveyard piles |
+| Opponent battlefield | upper middle | lands in a back row, creatures and other permanents in front |
+| Your battlefield | lower middle | creatures and other permanents in front, lands in a back row |
+| Hand | bottom edge, overlapping the board | fanned cards, about 30% of each card hidden below the screen |
+| Stack panel | right edge, middle | spells and abilities top-down, the response timer, Counter and Pass |
+| Phase ladder | left edge | the steps; the current one lit; click a step to set a stop |
+| Action button | bottom right | context-sensitive: Pass, Attack, Block, Next, End turn |
+| Log | collapsible, right edge | the event log with card names you can hover |
+
+**Free-for-all layout.** You stay at the bottom. Up to three opponents share the top half as side-by-side strips, each with its own mini bar and battlefield. Clicking a strip zooms it to full width; pressing `Esc` zooms back out.
+
+**The hand fan**
+
+- Cards sit on an arc, rotated up to ±12° at the ends, overlapping more as the hand grows. Up to 7 cards fit without overlap on a 1080p screen.
+- Hovering a card lifts it straight up to full size with no rotation, and its neighbours spread apart.
+- Playable cards glow blue. Cards you can't play are slightly dimmed, never hidden.
+- Drag a card onto the battlefield to cast it, or double-click it. Targets are chosen afterwards by clicking, with an arrow following the cursor.
+- The hand can be re-ordered by dragging, and the order is remembered.
+
+**Battlefield rules**
+
+- Identical permanents stack into one pile with a ×N badge (lands, tokens), as MTGA does. Hovering the pile fans it out.
+- Tapped cards rotate 90°. Attacking creatures slide forward. Counters show as badges on the card's bottom edge.
+- Auras and equipment tuck under the card they're attached to, with a corner showing.
+
+**Controls:** mouse first, with keyboard shortcuts (`Space` pass or confirm, `F` full control, `H` hold, `Z` undo your last action), and Clank's gamepad layer reused for controllers.
+
+**Feel:** short animations (150–250 ms) for draws, casts and damage, played from the event log. They can be skipped, and they never delay a response window. Sound effects reuse Clank's `sound.js`.
+
+## Card rendering
+
+Every card, real or custom, is drawn by one frame component in HTML and CSS, so custom cards look exactly as polished as real ones. Real cards fill the frame with Scryfall's text and art crop; custom cards use art the creator uploads.
+
+**Anatomy** (top to bottom, at the real card's 63:88 ratio)
+
+1. **Title bar:** card name on the left, mana cost as symbol icons on the right.
+2. **Art box:** Scryfall's `art_crop` image, or the uploaded art, cropped to fit.
+3. **Type line:** for example, "Creature — Elf Druid," with the set icon on the right. Custom cards get the custom set's own icon (see Custom cards).
+4. **Text box:** rules text with inline mana and tap symbols, keywords underlined faintly so they read as right-clickable, and flavour text in italics.
+5. **Footer:** power/toughness box (creatures), loyalty (planeswalkers), and a small script-status badge (full, partial or manual).
+
+**Frame colour** follows the card's colours: white, blue, black, red, green, gold for multicolour, silver-grey for artifacts, and a split gradient for hybrid. Land frames take the colour of the mana they make. Legendary cards get a crown trim.
+
+**Sizes (1080p; everything scales with the window)**
+
+| Where | Size (px) | Versus Clank | Shows |
+| --- | --- | --- | --- |
+| Hand, at rest | 180 × 251 | about 1.5× larger | full card, lower third under the edge of the screen |
+| Hand, hovered | 244 × 340 | — | full card, lifted |
+| Battlefield | 120 × 168 | about 1.3× larger | full frame; text replaced by P/T and counters when it's too small to read |
+| Stack panel | 100 × 140 | — | name, art, target arrows |
+| Right-click preview | 488 × 680 | — | full card, readable text |
+
+**Icons.** Mana and tap symbols are SVGs from Scryfall's symbology endpoint, cached locally on first use. Set icons come from the same place. For custom sets, the editor offers a small built-in icon set (a star, a sword, a skull, and so on) plus SVG upload.
+
+**Fonts:** an open serif display face for names and type lines (such as Cinzel) and EB Garamond for rules text. Both are bundled, so the game needs no internet once cards are cached.
+
+**Performance:** cards render as cached DOM templates. Art loads lazily and is stored on the host under `data/art/`, so every player's client fetches it from the host instead of from Scryfall.
+
+## Previews and the keyword glossary
+
+Right-click opens a pinned preview of anything, and right-clicking a term inside a preview opens that term beside it. Previews chain as deep as you like, left to right, like browser tabs for rules.
+
+**What you can right-click**
+
+- Any card anywhere: hand, battlefield, stack, graveyard, exile, the log, and the deckbuilder.
+- Any glossary term inside a preview: keywords (flying, ward), keyword actions (scry, mill, fight), and game words (counter, exile, token, sacrifice, mana value, summoning sickness).
+- Card names inside rules text, such as tokens ("create a 1/1 Soldier token") and named cards. Related parts from Scryfall (transform back faces, tokens a card makes) appear as links under the preview.
+
+**How the chain behaves**
+
+1. Right-click a card: a 488 × 680 preview opens next to it, and the board dims slightly.
+2. Right-click "ward" in that preview: a glossary panel opens to its right. It has a plain-English explanation, a one-line example, and the rule number it comes from.
+3. Right-click "counter" inside the ward panel: another panel opens to the right. When the chain is wider than the screen, earlier panels fold into thin tabs on the left.
+4. Clicking a folded tab jumps back to it. `Esc` closes the newest panel, and clicking the dimmed board closes them all.
+5. A term already open in the chain doesn't open twice; its panel flashes instead, so loops (counter → spell → counter) can't happen.
+
+**Hover versus right-click.** Hovering a battlefield card for 300 ms shows a quick, unpinned preview that vanishes when the mouse moves off. Right-click pins it so you can read and chain. In the hand, the hover lift is already the quick preview.
+
+**Response windows still win.** If a response window opens while previews are up, the stack panel and its buttons stay on top and clickable, and the timer isn't paused. Use Hold for that.
+
+**Glossary source.** Every keyword in the scripting registry carries its glossary text, so scripted keywords and the glossary can never disagree. Game words that aren't keywords live in a separate `glossary.js` file. Custom keywords from custom sets get their entries from the card editor.
+
+## Settings and accessibility
+
+Settings are per player and saved in the browser, like Clank's profile key. Nothing here changes the rules, so each player can tune their own screen without asking the others.
+
+| Setting | Options | Default |
+| --- | --- | --- |
+| Keybinds | rebind every shortcut; gamepad map as in Clank | `Space`, `F`, `H`, `Z`, `Esc` |
+| Animation speed | off, fast, normal | normal |
+| Sound | master, effects and alerts volumes; a separate "response window opened" chime | on |
+| Card size | 80% to 130% of the default sizes | 100% |
+| Auto-pay mana | on, or always pick manually | on |
+| Auto-order triggers | on, or always ask | on |
+| Phase stops | per step, for your turn and opponents' turns | your Main 1, Main 2 and declare blockers |
+| Colour-blind mode | frame colours get a letter badge (W, U, B, R, G), and tapped cards get a pattern as well as the rotation | off |
+| Reduce motion | no tilts, slides or screen shake | follows the system setting |
+
+**Readability.** Rules text never goes below 13 px at the default card size. The preview always shows text at full size, so small battlefield cards are never the only way to read a card.
+
+**The response chime** matters most: when a window opens and you have a legal response, a short distinct sound plays, so you notice it even when looking at something else.
+
+## Deckbuilding
+
+Decks are built in a workshop grown from Clank's deck editor. There are three ways to start one: paste a list, auto-generate, or build from your collection. The card data comes from Scryfall and is cached on the host, so search stays fast and works offline after first use.
+
+**Card data**
+
+- The host downloads Scryfall's *Oracle Cards* bulk file (one entry per card) once, then refreshes it weekly. The server reduces it to a compact index: name, cost, mana value, colours, types, oracle text, P/T, legalities, and image URLs.
+- Art and symbols are fetched on demand and cached in `data/art/`.
+- Search uses a small subset of Scryfall syntax: `c:ug`, `t:creature`, `mv<=3`, `o:"draw a card"`, plus a free-text name search.
+
+**The editor**
+
+- A searchable card grid on the left, and the deck as a list grouped by type on the right.
+- A live stats panel shows the mana curve, colour pips against land sources, the creature count, and how much of the deck is scripted ("52 of 60 cards fully automated").
+- Warnings, not errors, for things like "17 lands is light for this curve" or "no green sources for 6 green cards."
+- Import and export in the standard text format (`4 Lightning Bolt`), so lists from Moxfield or MTGA paste straight in.
+
+**Auto-generate**
+
+1. Pick colours (or "surprise me"), an archetype (aggro, midrange, control, tempo, ramp) and optionally a theme word ("elves," "artifacts," "Star Wars set").
+2. The generator fills a template curve for that archetype. For aggro in 60 cards: 23 lands; 1-, 2- and 3-drop creatures at about 8, 10 and 6; then removal and tricks.
+3. It scores candidates by archetype fit, theme synergy (shared types and keywords), and whether they're scripted. Bot decks require fully scripted cards.
+4. It adds basic lands split by colour pips, plus any dual lands that match.
+5. The result opens in the editor for tweaking, and **Reroll** keeps locked cards.
+
+**Collection mode.** Import what you own, either a CSV from a collection app or a text list. Search can then be limited to cards you own, the generator can be limited to them, and owned counts show on every card.
+
+**Commander decks** get a commander slot in the editor, and the stats panel checks the 100-card count, singleton and colour identity as you build.
+
+**Baseline decks.** Three 60-card decks are built and fully scripted first, chosen so that together they exercise most of the rules engine. They're also the sim baselines for custom-deck review and the bots' first decks. The exact lists are drafted from cards you own in M0.
+
+| Deck | Game plan | What it tests |
+| --- | --- | --- |
+| Mono-red aggro | fast creatures and burn | haste, first strike, targeting players, combat maths |
+| White-blue control | counters, flyers, card draw | response windows, flash, the stack, board wipes |
+| Black-green midrange | trades and recursion | deathtouch, +1/+1 counters, enters and dies triggers, the graveyard, sacrifice |
+
+**Bulk deck library.** Once the baselines work, the host imports preconstructed decks in bulk from MTGJSON's [AllDeckFiles](https://mtgjson.com/downloads/all-files) download, including Commander precons with their commanders marked. Every deck lands in a shared library, tagged by format and colours, with its scripted share shown. Scripting then works through the cards that appear most across the library, so each newly scripted card upgrades many decks at once. Which precons are imported is listed in `decks/precon-picks.txt` (`npm run precons -- --picks decks/precon-picks.txt`); sets with no full-size precons (The Hobbit) get built lists in `decks/library/`, imported with `npm run baselines`. The library is split into shelves (yours, friends', baselines, Middle-earth, Commander precons, 60-card precons, Universes Beyond); shelves fold away, and big ones show their first few decks until you ask for all.
+
+**Storage.** Decks are saved as JSON files under `data/decks/`, as Clank does now. Each deck has an owner, a version number and an approval record (see Custom cards and approval).
+
+## Custom cards and approval
+
+Anyone can design cards, such as a whole Star Wars set. A deck containing custom cards becomes playable in normal games only after every other player approves that exact version of it. Changing any card in it sends it back for review.
+
+**Custom sets.** Custom cards belong to a named set ("Star Wars") with its own icon, colour accent and optional custom keywords. A custom keyword, such as "Force 2 (this gets +2/+2 while you control another Jedi)," is defined once in the set with its rules and glossary text. It then works in previews like any real keyword.
+
+**The card editor**
+
+- A form on the left (name, cost, types, P/T, rules text, flavour, art upload and crop) and the live card frame on the right, at preview size.
+- A scripting panel under the form. Pick effects from menus to build the definition (target → effect → amount); the JSON view is there for power users. The script status badge updates as you go.
+- **Test bench:** drop the card into a solo sandbox game against a dummy board to check it does what the text says.
+- **Power hints:** the editor compares the card with real cards that have the same mana value and type. For example: "3 mana 4/4 flying is above every real common or uncommon. Closest real card: Serra Angel, 5 mana." These are hints for the reviewers, not limits.
+
+**Approval flow**
+
+1. **Draft:** the owner builds the deck. Only they can see it.
+2. **Submit:** the deck is locked at version N, and the other players get a notification in the tavern.
+3. **Review:** each reviewer sees the decklist with custom cards highlighted, each one's power hints, and a **Sim report**: win rate over 200 bot-vs-bot games against three baseline decks. The report appears only if the deck is fully scripted.
+4. **Verdict:** each reviewer clicks **Approve** or **Request changes** with a comment, which can be attached to a specific card.
+5. **Approved:** once every reviewer has approved version N, it's playable in any game.
+6. **Changes requested:** the deck goes back to Draft, and the comments stay attached to the cards.
+
+**Rules that keep it fair**
+
+- Approval is per deck version. Editing a custom card bumps the version of every deck using it, and all of them go back to review.
+- Real cards in a deck need no approval; only custom cards trigger review. The lobby can still require approval for every deck.
+- **Playtest games:** an unapproved deck can still be played if every player at the table ticks "Allow unapproved decks" for that game. Those games are marked in the stats.
+- Version history is kept, so a reviewer can see exactly what changed since they last approved.
+
+## Bots (optional)
+
+Bots come last and are optional. They play only decks made entirely of fully scripted cards, because a bot can't follow "do what this card says." Their main jobs are filling a seat when a friend is away and running the sims that rate custom decks.
+
+**How a bot decides.** It reuses the shape of Clank's `ai.js`: list the legal actions, score each one, add a little noise for difficulty, and pick the best. The MTG scoring adds these heuristics:
+
+- **Board value:** the sum of creature stats and abilities, with evasion weighted up and the bot's life total weighted up when it's low.
+- **Mana use:** play a land every turn, then spend the most mana possible on the best-scoring spells.
+- **Attacks:** attack when the expected trade is favourable, judged by simulating the opponent's best blocks one level deep.
+- **Blocks:** chump-block only when the damage would be lethal or near-lethal.
+- **Counters:** counter a spell when its score is above a threshold that depends on the bot's style; control bots counter more.
+- **Targets:** pick the highest-value legal target.
+
+**Levels and styles** reuse Clank's settings: easy, medium and hard change the noise and lookahead, and styles (aggressive, careful, balanced) change the weights.
+
+**Bots and response windows.** Bots never answer instantly. A bot waits a random time inside the window (0.8–2.5 seconds) before passing or countering, so its timing doesn't reveal its hand any more than a person's does.
+
+**Simulation mode** runs bot-vs-bot games headless at full speed, using Clank's `simulate.mjs` and `fastForward` pattern. It produces the win-rate reports used in deck review.
+
+## Networking, hidden information and persistence
+
+Networking stays exactly as Clank does it: one Node server on the host's machine, WebSockets with `ws`, game codes and share links, LAN or port-forwarding. Two changes are needed for Magic: the server sends changes instead of the whole state, and the response timer is kept by the server.
+
+**Messages**
+
+| Direction | Message | Purpose |
+| --- | --- | --- |
+| Client → server | `act { type, … }` | every player intent: cast, activate, attack, block, pass, counter, sandbox action |
+| Client → server | `hold` / `pass` | response-window controls |
+| Server → client | `state` | full filtered state, on join and reconnect |
+| Server → client | `events […]` | filtered event batch after each action; the client applies it and animates |
+| Server → client | `window { id, endsAt, canRespond }` | opens a response window; `canRespond` is sent only to that player |
+| Server → client | `error { msg }` | an illegal action, with the reason shown as a toast |
+
+**Why events instead of full state.** Clank sends the whole state after every change, which is fine for Clank's size. A Magic board with 40 permanents and a long log is much bigger, and events also drive the animations. The server still sends a full `state` every 50 events, so a client that drifts heals itself.
+
+**Hidden information.** The server never sends what a player can't see: opponents' hands, library order, or face-down cards. `stateFor` and an `eventsFor` filter strip them, as Clank already does for the dragon's knowledge. Your own `canRespond` flag is sent only to you, so a modified client can't tell who holds a counter.
+
+**Timing.** The server owns every timer. The client shows a countdown to `endsAt` and corrects for clock skew measured when it connects. A counter that arrives after the window closed is refused, and the refusal says so.
+
+**Reconnects** keep the seat for the browser tab, as in Clank. While a player is disconnected, their response windows still run and time out as passes, so the game never freezes. After 2 minutes away, the others can vote to pause.
+
+**Persistence**
+
+- `data/decks/`, `data/sets/` (custom sets) and `data/profiles/` are JSON files, as in Clank.
+- Games in progress are written to `data/games/` after every turn, so a server restart resumes them.
+- Game records feed Clank's profile pages: win rate by deck, most-played cards, and how often counters resolved.
+
+## Hosting and security
+
+The game runs on one PC with port-forwarding, which puts it on the open internet. There is no server password: each player makes an account, the API and the socket need a login, and anything a stranger could abuse is rate-limited.
+
+**Access**
+
+- **Accounts:** anyone who reaches the server can create one (username, display name, password, scrypt-hashed in `data/accounts.json`). The username is the profile id, so profiles and approvals belong to known people rather than random browser keys. Spectators can watch without an account.
+- **Per-tab logins:** a login gives a signed token kept in the tab's `sessionStorage` and sent as an `Authorization` header (and a WebSocket subprotocol), so each tab can be a different player. A cookie only lets a new tab start as whoever last logged in; "Switch player" changes one tab without touching the others.
+- **Hosts:** `config.json` may list `"hosts"` (usernames); with none, the first account made is the host.
+- **Host-only actions:** updating card data, deleting decks and changing server settings need the host's token.
+
+**Hardening**
+
+- Rate-limit logins and sign-ups (10 a minute per IP), WebSocket messages (50 a second per connection) and uploads.
+- Uploads accept images only (PNG, JPEG, WebP, at most 5 MB). They're re-encoded with `sharp` before saving, and SVG set icons are sanitised.
+- Every message is checked against a schema, as Clank's `cleanName` already does for names, and card text is shown as text, never HTML.
+- Use a non-default port, and forward only that port.
+
+**HTTPS (recommended).** A free dynamic-DNS name plus a Let's Encrypt certificate (Caddy in front of Node does both automatically) means passwords never cross the internet in plain text. Without it, the game still works over plain HTTP, but set it up before sharing the address.
+
+**Backups.** The `data/` folder is zipped nightly into `backups/`, and the last 14 copies are kept. Custom sets and decks are the only things that can't be re-downloaded, and they're small.
+
+**Updates.** The host runs `git pull && npm install && npm start`. Games in progress are saved per turn, so a restart costs at most one turn of play.
+
+## Data formats
+
+Everything saved is a readable JSON file under `data/`, so decks and custom sets can be backed up, diffed in git and shared by copying a file. Each file has a `schema` version number, so old files can be upgraded when a format changes.
+
+**Deck** (`data/decks/<id>.json`)
+
+```json
+{
+  "schema": 1, "id": "red-aggro", "name": "Red Aggro", "owner": "mitchell",
+  "format": "constructed", "version": 3,
+  "commander": null,
+  "main": [{ "card": "lightning-bolt", "qty": 4 }],
+  "sideboard": [],
+  "tags": ["baseline"], "source": "built", "updatedAt": "2026-12-09T14:00:00Z"
+}
+```
+
+`card` is either a Scryfall oracle ID for a real card or `set/card-id` for a custom one. `source` is `built`, `generated` or `imported`.
+
+**Custom set** (`data/sets/<set-id>/set.json`, art beside it)
+
+```json
+{
+  "schema": 1, "id": "star-wars", "name": "Star Wars", "owner": "mitchell",
+  "icon": "icon.svg", "accent": "#d4a017",
+  "keywords": [{ "name": "Force", "param": "N", "glossary": "…", "rules": [ … ] }],
+  "cards": [{ "id": "lightsaber-duel", "version": 2, "art": "lightsaber-duel.webp", … }]
+}
+```
+
+Card entries use the same definition shape as in Card scripting, plus a version number per card.
+
+**Approval record** (`data/approvals/<deck-id>.json`)
+
+```json
+{
+  "deck": "star-wars-jedi", "version": 4, "status": "in-review",
+  "cardVersions": { "star-wars/lightsaber-duel": 2 },
+  "verdicts": [{ "by": "friend1", "verdict": "approve", "at": "…" }],
+  "comments": [{ "by": "friend2", "card": "star-wars/lightsaber-duel", "text": "…" }],
+  "sim": { "games": 200, "winRate": { "red-aggro": 0.52, "wu-control": 0.47 } }
+}
+```
+
+Approval is valid only while every `cardVersions` entry still matches the set's current versions, which is how editing a card reopens review.
+
+**Saved game** (`data/games/<code>.json`): the seed, the mode and settings, the decks as they were at the start, and the list of player actions. Loading replays the actions from the seed, which also gives free replays and makes bug reports reproducible. A snapshot every 10 turns keeps loading fast.
+
+## Roadmap
+
+Build the manual sandbox table first, so the three of you can play real games by milestone 1. Then automate from there, so every later milestone makes game night faster rather than unlocking it.
+
+| Milestone | Scope | Gate |
+| --- | --- | --- |
+| M0 Foundation | Copy Clank into a new repo, strip the Clank engine. Scryfall index, card frame, deck import. | Any card renders; a deck imports |
+| M1 Sandbox table | MTGA layout, hand fan, previews; 1v1, free-for-all and Commander. Every action manual. | First game night, all by hand |
+| M2 Core rules | Turn steps, mana, casting, stack, priority, auto-pass, response windows, combat. | Vanilla creatures and Counterspell run alone |
+| M3 Scripting | Targets, triggers, statics, layers, about 30 keywords, glossary. Script 3 baseline decks, then bulk-import precons. | Baselines fully scripted; precon library imported |
+| M4 Custom cards | Card editor, custom sets and keywords, approval flow, power hints, version history. | First custom set approved by all |
+| M5 Bots and extras | Bots, sim reports, best of three, saved games. Deck library keeps growing. | A bot finishes a game with no errors |
+
+Each milestone ends at its gate (the diamond): a test you can actually play. Nothing starts until the gate before it passes.
+
+**Why this order**
+
+- **Sandbox first:** it's the cheapest way to get a working game, and it stays as the fallback forever, so none of it is throwaway.
+- **Rules before scripting:** the stack, priority and response windows touch everything. Building them on a few simple cards (vanilla creatures, Lightning Bolt, Counterspell) proves the core before the card count grows.
+- **Baselines, then breadth:** script the three baseline decks completely, then import a large precon library and script its most common cards first.
+- **Custom cards after scripting:** the editor builds on the same effect blocks, so it needs them to exist.
+- **Bots last:** they need fully scripted decks and are optional.
+
+**Tests.** Every rule gets a `node --test` case in Clank's style, with seeded shuffles from `test/seed.js`. Each card script gets a test that casts it and checks the result. Before each merge, the sim script plays thousands of bot games to catch crashes.
+
+**First tasks.** Milestones 0 and 1 broken into tasks of about an evening each, in order. Tick them off as they land.
+
+*M0 · Foundation*
+
+- [x] Create the new repo from a copy of Clank; delete Clank's rules engine, cards and tutorial, and keep the server, lobbies, profiles, gamepad and sound.
+- [x] Add the server password, named players and the login page. (Later replaced: player-made accounts, per-tab logins, no server password.)
+- [x] Write the Scryfall importer: download Oracle Cards, build the compact index, and cache the symbol SVGs.
+- [x] Build the card frame component, and render 20 varied real cards at every size in a test page.
+- [x] Write the deck text importer (`4 Lightning Bolt`) and the deck JSON format, with the Commander slot.
+- [x] Write the MTGJSON precon importer, and import the first 50 decks to test it.
+- [ ] Draft the three baseline decklists from cards you own. *(Drafted in `decks/baseline/`; still to be checked against the cards you actually own.)*
+
+*M1 · Sandbox table*
+
+- [x] Build the game state model: objects, zones, players, the event log and `stateFor` / `eventsFor`.
+- [x] Build the table layout for 1v1, with the hand fan, battlefield rows and piles.
+- [x] Add drag-and-drop between zones, tap/untap, counters, life and tokens.
+- [x] Add right-click previews and the first 30 glossary entries.
+- [x] Add the free-for-all layout with opponent strips and zoom.
+- [x] Add the Commander command zone, 40 life and the commander damage tracker (manual for now).
+- [x] Add mulligans, the coin flip, concede and the results screen.
+- [x] Add per-turn saves and reconnects.
+- [ ] Play game nights by hand and fix annoyances as they come up. *(Iterative: runs alongside M2, see the decision of 11 December 2026.)*
+
+*Pulled forward from M2*
+
+- [x] Mana payment (`server/game/mana.js`): a spell is cast only if it can be paid for, everywhere a card can be cast (hand, command zone with tax, graveyard, exile, library). Auto-pay taps the sources that leave the most options open; shift-click (or "Cast, choosing the mana…") picks them by hand. Tapping a land adds its mana to the pool. Mana abilities are read from plain `{T}: Add …` lines; anything with another cost stays manual (the pool buttons). Effects that skip the cost use "To stack / battlefield without paying", which the log calls out. Not yet: alternative and additional costs (spectacle, kicker, flashback), cost reductions, and timing (sorcery speed).
+- [x] Combat (`server/game/combat.js`): click to declare attackers (summoning sickness, haste, defender, tapped and vigilance checked; no attackers skips to end of combat), click a blocker then an attacker to block (flying, reach and menace checked), drawn as curved block arrows in the blocker's seat colour. Then the attacking player picks auto-calculated damage (first and double strike, trample, deathtouch, lifelink, commander damage) or assigns it by hand; anyone can adjust it until the damage step ends, when creatures with lethal damage die. Combat damage to 0 life ends the game for that player at once. Creatures show their health and a summoning-sickness marker. Every check has an "anyway" / "by hand" escape for cards the engine doesn't understand. Not yet: planeswalkers and battles as attack targets, damage assignment order chosen by the attacker, "can't block" and other card-specific restrictions, and response windows.
+
+## Risks and decisions
+
+The biggest risk is the rules engine growing without end. Two rules contain it: anything hard goes to the sandbox, and cards are only scripted once someone has a deck that wants them.
+
+| Risk | Why it matters | Mitigation |
+| --- | --- | --- |
+| Rules creep | Layers, replacement effects and copy effects can eat months | Simplified layers; replacement effects are scripted only per card; unknowns go to the sandbox |
+| Scripting backlog | A real decklist has 30+ unique cards to script | Script your three actual decks first; the oracle-text drafter handles simple cards |
+| Response windows feel slow | A 4 s pause on every spell adds up | Pass ends a window early once everyone has clicked; the length is a lobby setting |
+| Desync or cheating | Clients could be modified | Server-authoritative state, hidden info never sent, server-side timers |
+| Scryfall changes | The bulk data format or image URLs could change | Everything is cached locally; the index builder is the only code that reads Scryfall's format |
+| Custom cards break balance | One busted card ruins game night | Approval per version, power hints, sim reports, playtest games |
+
+**Decisions (9 December 2026)**
+
+- Commander is in the first version, alongside 1v1 and free-for-all.
+- Response windows default to 4 seconds.
+- Triggered abilities get a response window by default.
+- The game is hosted on one PC with port-forwarding.
+- Three baseline decks come first (red aggro, white-blue control, black-green midrange), then a bulk precon library.
+
+**Decisions (11 December 2026)**
+
+- M2 work starts before M1's game-night gate has passed. Annoyances from real games are found and fixed as they come up, alongside M2, rather than listed all at once first.

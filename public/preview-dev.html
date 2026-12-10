@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Preview chain — dev</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="fonts.css">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="card-frame.css">
+<link rel="stylesheet" href="preview.css">
+<style>
+  body { padding: 28px 36px; overflow: auto; background: radial-gradient(ellipse at 50% 30%, #2c2219, #120e0b 75%); }
+  h1 { font: 700 26px/1.2 var(--card-font); color: var(--gold); margin: 0 0 4px; }
+  .hint { color: var(--muted); margin: 0 0 18px; max-width: 900px; }
+  .tools { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 22px; }
+  #row { display: flex; gap: 18px; flex-wrap: wrap; align-items: flex-start; }
+  .slot { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+  .slot small { color: var(--muted); font-size: 13px; }
+  .inline { margin-top: 26px; color: var(--text); }
+  .inline .kw { text-decoration: underline dotted; cursor: pointer; color: var(--gold); }
+</style>
+</head>
+<body>
+<h1>Preview chain</h1>
+<p class="hint">Right-click a card to pin its preview; right-click (or click) an underlined term inside it to open the glossary beside it, and keep going.
+Hover a card for 300 ms for the quick preview. Esc closes the newest panel, clicking the dimmed board closes all.</p>
+<div class="tools">
+  <button id="deepChain">Deep chain (Atraxa → … → counter)</button>
+  <button id="chain2">Atraxa + ward</button>
+  <button id="withActions">Preview with actions</button>
+  <button id="dfc">Delver (flip)</button>
+  <button id="related">Hangarback (related token)</button>
+  <button id="sbToken">Sandbox token (Goblin, no ref)</button>
+  <button id="loose">Glossary alone: mana value</button>
+</div>
+<div id="row"></div>
+<p class="inline">Glossary links outside cards work too: <span class="kw" data-term="summoning sickness">summoning sickness</span>,
+  <span class="kw" data-term="commander tax">commander tax</span>, <span class="kw" data-term="state-based actions">state-based actions</span>.</p>
+<script type="module">
+import { renderCard } from './card-frame.js';
+import { openPreview, openGlossary, attachHoverPreview, installPreviewHandlers, getCardByName, closePreviews } from './preview.js';
+
+const NAMES = ["Atraxa, Praetors' Voice", 'Questing Beast', 'Delver of Secrets', 'Jace, the Mind Sculptor', 'Lightning Bolt',
+  'Bonecrusher Giant', "Smuggler's Copter", 'Hangarback Walker'];
+const row = document.getElementById('row');
+const cards = (await Promise.all(NAMES.map(getCardByName))).filter(Boolean);
+const byName = {};
+for (const c of cards) {
+  byName[c.name.split(' // ')[0]] = c;
+  const slot = document.createElement('div');
+  slot.className = 'slot';
+  const el = renderCard(c, { size: 'hand' });
+  attachHoverPreview(el, () => c);
+  slot.append(el, Object.assign(document.createElement('small'), { textContent: c.name.split(' // ')[0] }));
+  row.append(slot);
+}
+installPreviewHandlers();
+
+const cardEl = (name) => [...row.querySelectorAll('.mtg-card')].find((el) => el.dataset.card === byName[name]?.id);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const atraxa = "Atraxa, Praetors' Voice";
+
+async function chain(card, terms, opts = {}) {
+  let from = await openPreview(card, { anchor: cardEl(card.name.split(' // ')[0]), ...opts });
+  for (const t of terms) { await sleep(60); from = openGlossary(t, { from }) || from; }
+  return from;
+}
+// a busy battlefield object, shaped like table/actions.js objectActions(): primary (no group), 'counters',
+// 'tools' and 'move' groups, with three opponents
+const log = (m) => () => console.log(m);
+const SAMPLE_ACTIONS = [
+  { label: 'Tap', key: 'T', icon: '↻', run: log('tap') },
+  { label: 'Attack Alice', run: log('attack') }, { label: 'Attack Bob', run: log('attack') }, { label: 'Attack Carol', run: log('attack') },
+  { label: '+1/+1 counter', group: 'counters', run: () => { console.log('counter'); return false; } },
+  { label: '+1 +1/+1', group: 'counters', run: log('c') }, { label: '−1 +1/+1', group: 'counters', run: log('c') },
+  { label: 'Counter…', group: 'counters', run: log('c') },
+  { label: 'P/T until end of turn…', group: 'tools', run: log('pt') },
+  { label: 'Turn face down', group: 'tools', run: log('fd') },
+  { label: 'Transform', group: 'tools', run: log('t'), disabled: true },
+  { label: 'Attach to…', group: 'tools', run: log('a') },
+  { label: 'Give control to Alice', group: 'tools', run: log('g') }, { label: 'Give control to Bob', group: 'tools', run: log('g') },
+  { label: 'Note…', group: 'other', run: log('n') },
+  { label: 'To hand', group: 'move', key: 'H', run: log('m') }, { label: 'To graveyard', group: 'move', key: 'G', run: log('m') },
+  { label: 'Exile', group: 'move', key: 'X', danger: true, run: log('m') }, { label: 'Library top', group: 'move', run: log('m') },
+  { label: 'Library bottom', group: 'move', run: log('m') }, { label: 'To command zone', group: 'move', run: log('m') },
+];
+document.getElementById('deepChain').onclick = () => chain(byName[atraxa], ['deathtouch', 'destroy', 'indestructible', 'sacrifice', 'dies', 'graveyard', 'flashback', 'spell', 'counter']);
+document.getElementById('chain2').onclick = () => chain(byName[atraxa], ['ward']);
+document.getElementById('withActions').onclick = () => chain(byName['Questing Beast'], ['haste'], { actions: SAMPLE_ACTIONS });
+document.getElementById('dfc').onclick = () => chain(byName['Delver of Secrets'], []);
+document.getElementById('related').onclick = () => chain(byName['Hangarback Walker'], []);
+document.getElementById('sbToken').onclick = () => { closePreviews(); openPreview({ id: 'token:t9', name: 'Goblin', cost: '', colors: ['R'], type: 'Token Creature — Goblin', text: '', pt: ['1', '1'], keywords: [], layout: 'token', status: 'manual', isToken: true }, { anchor: document.getElementById('sbToken'), actions: SAMPLE_ACTIONS.slice(0, 2) }); };
+document.getElementById('loose').onclick = () => { closePreviews(); openGlossary('mana value', { anchor: document.getElementById('loose') }); };
+// for scripted screenshots
+window.__pv = { openPreview, openGlossary, closePreviews, byName, cardEl, chain, sleep };
+</script>
+</body>
+</html>
