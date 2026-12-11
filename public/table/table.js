@@ -6,13 +6,13 @@
 // Rendering is keyed: every visible object has one node per uid (ctx.nodes) that is moved, not
 // rebuilt; plates, piles and panels re-render only the parts whose content changed.
 import { renderCard } from '../card-frame.js';
-import { h, esc, readSettings, keyName, keyLabel, store, cardOf, isLand, isInstantSpeed, isPermanentCard, isCreature, cantAttackReason, effectivePT, cardName, playerColour, initials, ICON, manaPipHTML, cardBack, STEPS, STEP_LABEL, COLORS, COLOR_NAME, plural, clamp } from './util.js';
+import { h, esc, readSettings, keyName, keyLabel, store, cardOf, isLand, isPermanentCard, isCreature, cantAttackReason, effectivePT, cardName, playerColour, initials, ICON, manaPipHTML, cardBack, STEPS, STEP_LABEL, COLORS, COLOR_NAME, plural, clamp } from './util.js';
 import { makeObjNode, fillObjNode } from './cards.js';
 import { makeUI } from './ui.js';
 import { makeDrag } from './drag.js';
 import { layoutSeat, fitWidth } from './field.js';
 import { orderedHand, saveHandOrder, layoutHand, gapIndex } from './hand.js';
-import { objectActions, libraryActions, opponentLibraryActions, playerActions, moveObj, tapObj, needsCast, canCast, playFromHand, resolveStackObj, zoneOf } from './actions.js';
+import { objectActions, libraryActions, opponentLibraryActions, playerActions, moveObj, tapObj, needsCast, canCast, whyNotCast, landNow, playFromHand, resolveStackObj, zoneOf } from './actions.js';
 import { snapshot, playEvents, finishAll } from './anim.js';
 import { renderOverlays } from './overlays.js';
 
@@ -47,7 +47,7 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     h('div.tb-logbody', {}, h('div.tb-loglist'),
       h('div.tb-emotes', {}, ...[['nice', 'Nice'], ['thinking', 'Thinking'], ['oops', 'Oops'], ['gg', 'Good game']].map(([k, l]) => h('button.tb-emote', { type: 'button', dataset: { act: 'emote', kind: k }, text: l }))),
       h('form.tb-chat', {}, h('input.tb-chatin', { placeholder: 'Say something…', maxlength: '200', 'aria-label': 'Chat' }), h('button.tb-chatsend', { type: 'submit', html: ICON.send, 'aria-label': 'Send' }))));
-  el.stack = h('section.tb-stack', { dataset: { drop: 'stack' } }, h('div.tb-stackhead', {}, h('span', { text: 'Stack' }), h('span.tb-stackn')), h('div.tb-window', { hidden: true }, h('div.tb-wbar', {}, h('i')), h('div.tb-wrow', {}, h('span.tb-wtext'), h('button.tb-btn.small.tb-whold', { type: 'button', dataset: { act: 'hold' }, text: 'Hold' }), h('button.tb-btn.small.primary.tb-wpass', { type: 'button', dataset: { act: 'pass' }, text: 'Pass' }))), h('div.tb-stacklist'), h('div.tb-stackdrop', { text: 'Cast — drop here' }));
+  el.stack = h('section.tb-stack', { dataset: { drop: 'stack' } }, h('div.tb-stackhead', {}, h('span', { text: 'Stack' }), h('span.tb-stackn')), h('div.tb-window', { hidden: true }, h('div.tb-wbar', {}, h('i')), h('div.tb-wrow', {}, h('span.tb-wtext'), h('button.tb-btn.small.tb-wcounter', { type: 'button', dataset: { act: 'counter' }, text: 'Counter', hidden: true }), h('button.tb-btn.small.tb-whold', { type: 'button', dataset: { act: 'hold' }, text: 'Hold' }), h('button.tb-btn.small.primary.tb-wpass', { type: 'button', dataset: { act: 'pass' }, text: 'Pass' }))), h('div.tb-stacklist'), h('div.tb-stackdrop', { text: 'Cast — drop here' }));
   el.piles = h('section.tb-mypiles');
   el.action = h('section.tb-actions', {},
     h('div.tb-tools', {},
@@ -108,8 +108,19 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
         const c = cardOf(ctx.state, ctx.state.objects[uid]);
         if (c && !ctx.state.objects[uid]?.token && !isPermanentCard(c) && !c.isToken) to = 'stack';
       }
+      // a land you can't play now goes back to your hand (Shift-drag: put it there by an effect)
+      if (to === 'battlefield' && payload.from === 'hand' && isLand(cardOf(ctx.state, ctx.state.objects[uid]))) {
+        if (e.shiftKey) { moveObj(ctx, uid, 'battlefield', { free: true }); return true; }
+        const l = landNow(ctx, uid);
+        if (!l.ok) { ctx.ui.toast(`Lands are played ${l.why} (right-click: Play anyway; Shift-drag: put it there by an effect)`, { kind: 'error' }); return false; }
+      }
       // a spell you can't pay for goes back to your hand
-      if (needsCast(ctx, uid, to) && !canCast(ctx, uid)) { ctx.ui.toast(`Not enough mana for ${cardName(cardOf(ctx.state, ctx.state.objects[uid]))}`, { kind: 'error' }); return false; }
+      if (needsCast(ctx, uid, to) && !canCast(ctx, uid)) {
+        const name = cardName(cardOf(ctx.state, ctx.state.objects[uid]));
+        const why = whyNotCast(ctx, uid);
+        ctx.ui.toast(why?.timing ? `${name} can be cast ${why.text} (right-click: Cast anyway)` : `Not enough mana for ${name}`, { kind: 'error' });
+        return false;
+      }
       moveObj(ctx, uid, to, { manual: e.shiftKey });
       return true;
     },
@@ -726,13 +737,12 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     if (!mine || st.phase !== 'playing') return s;
     const p = st.players.find((x) => x.id === mine);
     if (!p || p.lost || p.conceded) return s;
-    const myTurn = st.turn?.active === mine;
-    const main = st.turn?.step === 'main1' || st.turn?.step === 'main2';
+    // the server's castable list knows the rules: timing, flash, instant halves, one land a turn
     for (const uid of st.zones.byPlayer?.[mine]?.hand || []) {
       const c = cardOf(st, st.objects[uid]);
       if (!c) continue;
-      if (isLand(c)) { if (myTurn && main && !(p?.landsPlayed > 0) && !st.zones.stack.length) s.add(uid); }
-      else if ((isInstantSpeed(c) || (myTurn && main && !st.zones.stack.length)) && st.mana?.castable?.[uid]?.some((f) => f.ok && !f.land)) s.add(uid);
+      if (isLand(c)) { if (st.mana?.castable?.[uid]?.some((f) => f.land && f.now !== false)) s.add(uid); }
+      else if (st.mana?.castable?.[uid]?.some((f) => f.ok && f.now !== false && !f.land)) s.add(uid);
     }
     return s;
   }
@@ -860,7 +870,8 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
       }
       const pl = ctx.state.players.find((p) => p.id === o.controller);
       const meta = row.querySelector('.tb-stackmeta');
-      const mh = `<div class="tb-sname">${esc(c ? cardName(c, o.face || 0) : 'Face-down spell')}</div><div class="tb-sby" style="--seat:${playerColour(ctx.state, o.controller)}">${esc(pl?.name || '')}</div>`;
+      const aim = (o.targets || []).map((t) => (ctx.state.objects[t] ? spellName(t) : null)).filter(Boolean);
+      const mh = `<div class="tb-sname">${esc(c ? cardName(c, o.face || 0) : 'Face-down spell')}</div><div class="tb-sby" style="--seat:${playerColour(ctx.state, o.controller)}">${esc(pl?.name || '')}</div>${aim.length ? `<div class="tb-starget">→ ${esc(aim.join(', '))}</div>` : ''}`;
       if (meta._h !== mh) { meta.innerHTML = mh; meta._h = mh; }
       row.classList.toggle('top', i === 0);
       row.style.setProperty('--seat', playerColour(ctx.state, o.controller));
@@ -880,11 +891,13 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     const box = el.stack.querySelector('.tb-window');
     box.hidden = !pr;
     el.stack.classList.toggle('responding', !!pr?.mine);
+    el.stack.classList.toggle('has-window', !!pr);
     if (!pr) { box._key = null; return; }
     const name = (pid) => (pid === ctx.me ? 'You' : st.players.find((p) => p.id === pid)?.name || 'Someone');
     const waiting = pr.players.filter((pid) => !pr.passed.includes(pid));
     const holding = pr.holding.filter((pid) => waiting.includes(pid));
     const text = holding.length ? `${holding.map(name).join(', ')} ${holding.length === 1 && holding[0] !== ctx.me ? 'is' : 'are'} thinking…`
+      : pr.mine && pr.step ? `${LADDER_LABEL[pr.step] || 'This step'}: act, or pass to move on`
       : pr.mine ? 'Respond, or pass to let it resolve'
       : pr.players.includes(ctx.me) ? `You passed · waiting on ${waiting.map(name).join(', ')}`
       : `Waiting on ${waiting.map(name).join(', ')}`;
@@ -892,6 +905,15 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     const pass = box.querySelector('.tb-wpass');
     const hold = box.querySelector('.tb-whold');
     pass.hidden = !pr.mine; hold.hidden = !pr.mine || pr.holding.includes(ctx.me);
+    // Counter: only for a player in the window holding a counter they can cast now (the server sends
+    // this list to that player alone, so it says nothing to anyone else).
+    const counter = box.querySelector('.tb-wcounter');
+    const counters = pr.mine ? counterResponses() : [];
+    counter.hidden = !counters.length;
+    box.classList.toggle('can-counter', counters.length > 0);
+    const one = counters.length === 1 && counters[0].targets.length === 1;
+    counter.textContent = counters.length && !one ? 'Counter…' : 'Counter';
+    counter.title = one ? `Cast ${counters[0].name} (${counters[0].cost}) on ${spellName(counters[0].targets[0])} · Shift-click to pick the mana` : 'Choose a counter and its target · Shift-click to pick the mana';
     pass.title = `Pass (${kb('nextStep')})`; hold.title = `Hold the timer up to 30 seconds (${kb('hold')})`;
     box.classList.toggle('held', holding.length > 0);
     // the bar runs from what is left down to nothing; restarted whenever the server's numbers change
@@ -904,20 +926,60 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     box._anim = bar.animate([{ transform: `scaleX(${from})` }, { transform: 'scaleX(0)' }], { duration: Math.max(1, pr.endsIn), fill: 'forwards', easing: 'linear' });
   }
 
-  const STOP_DEFAULT = ['main1', 'main2', 'blockers'];
+  const counterResponses = () => (ctx.state.mana?.responses || []).filter((r) => r.counter);
+  const spellName = (uid) => { const o = ctx.state.objects[uid]; const c = o && cardOf(ctx.state, o); return c ? cardName(c, o.face || 0) : 'a face-down spell'; };
+
+  // One click: the top spell is the target and the engine pays. With several counters, or several
+  // spells to aim at, a short list asks which (top first, pre-selected); Shift picks the mana.
+  async function counterNow(manual = false) {
+    const opts = counterResponses().flatMap((r) => r.targets.map((t) => ({ r, t })));
+    if (!opts.length) return;
+    let pick = opts[0];
+    if (opts.length > 1) {
+      pick = await ctx.ui.choose('Counter which spell?', opts.map((o, i) => ({ label: `${o.r.name} ${o.r.cost} → ${spellName(o.t)}`, value: o, primary: i === 0 })));
+      if (!pick) return;
+    }
+    const action = { type: 'cast', uid: pick.r.uid, face: pick.r.face, targets: [pick.t] };
+    if (manual) {
+      const pay = await ctx.ui.pickMany(`Click the lands and other sources that pay for ${pick.r.name}`, (u) => !!ctx.state.mana?.sources?.[u], 'Cast');
+      if (!pay) return;
+      action.pay = pay;
+    }
+    ctx.send(action);
+  }
+
+  // Phase stops live on the server (turns.js): on my turn the ladder edits where the game waits for
+  // me (main phases always do); on anyone else's, where I get a window to respond.
+  const ALWAYS_STOP = ['main1', 'main2'];
+  const stopCtx = () => (ctx.state.turn?.active === ctx.me && ctx.state.phase === 'playing' ? 'mine' : 'theirs');
+  function toggleStop(step) {
+    const st = ctx.state.stops;
+    if (!st || step === 'untap') return;
+    const which = stopCtx();
+    if (which === 'mine' && ALWAYS_STOP.includes(step)) { ctx.ui.toast('Your main phases always stop for you'); return; }
+    const s = new Set(st[which]);
+    s.has(step) ? s.delete(step) : s.add(step);
+    ctx.send({ type: 'stops', [which]: [...s] });
+  }
+  const toggleFull = () => { if (ctx.state.stops) ctx.send({ type: 'stops', full: !ctx.state.stops.full }); };
   const LADDER = [['Beginning', ['untap', 'upkeep', 'draw']], ['', ['main1']], ['Combat', ['beginCombat', 'attackers', 'blockers', 'damage', 'endCombat']], ['', ['main2']], ['Ending', ['end', 'cleanup']]];
   const LADDER_LABEL = { ...STEP_LABEL, beginCombat: 'Begin combat', main1: 'Main phase 1', main2: 'Main phase 2' };
   function renderLadder() {
     const st = ctx.state;
-    const stops = new Set(store.get(`mtg.stops.${ctx.me || 'spectator'}`, STOP_DEFAULT));
+    const my = st.stops;
+    const which = stopCtx();
+    const stops = new Set(my ? (my.full ? STEPS : which === 'mine' ? [...ALWAYS_STOP, ...my.mine] : my.theirs) : []);
+    const fixed = (s) => which === 'mine' && ALWAYS_STOP.includes(s);
+    const stopTitle = (s) => (!my ? LADDER_LABEL[s] : s === 'untap' ? `${LADDER_LABEL[s]} · no one gets to act here` : fixed(s) ? `${LADDER_LABEL[s]} · your main phases always stop`
+      : `${LADDER_LABEL[s]} · click to ${stops.has(s) ? 'remove the' : 'set a'} stop ${which === 'mine' ? 'on your turn' : 'on other players’ turns'}`);
     const activeP = st.players.find((p) => p.id === st.turn?.active);
     const mine = st.turn?.active === ctx.me;
     const cur = st.turn?.step;
     const curI = STEPS.indexOf(cur);
     const playing = st.phase === 'playing';
     const html = `<div class="tb-ladhead" style="--seat:${activeP ? playerColour(st, activeP.id) : 'var(--tb-brass)'}"><span class="tb-turnno">Turn ${st.turn?.number ?? 0}</span><span class="tb-whose">${playing ? (mine ? 'Your turn' : `${esc(activeP?.name || '')}’s turn`) : st.phase === 'mulligan' ? 'Mulligans' : ''}</span></div>`
-      + LADDER.map(([name, g]) => `<div class="tb-ladgroup${g.includes(cur) ? ' here' : ''}">${name ? `<span class="tb-ladname">${name}</span>` : ''}${g.map((s) => `<button type="button" class="tb-step${playing && s === cur ? ' cur' : ''}${playing && STEPS.indexOf(s) < curI ? ' past' : ''}${stops.has(s) ? ' stop' : ''}" data-act="stop" data-step="${s}" title="${LADDER_LABEL[s]} · click to ${stops.has(s) ? 'remove the' : 'set a'} stop"><i class="tb-stopdot"></i><span>${STEP_LABEL[s]}</span></button>`).join('')}</div>`).join('')
-      + '<div class="tb-ladkey"><i class="tb-stopdot"></i>Stop</div>';
+      + LADDER.map(([name, g]) => `<div class="tb-ladgroup${g.includes(cur) ? ' here' : ''}">${name ? `<span class="tb-ladname">${name}</span>` : ''}${g.map((s) => `<button type="button" class="tb-step${playing && s === cur ? ' cur' : ''}${playing && STEPS.indexOf(s) < curI ? ' past' : ''}${stops.has(s) ? ' stop' : ''}${fixed(s) ? ' fixed' : ''}" data-act="stop" data-step="${s}" title="${esc(stopTitle(s))}"><i class="tb-stopdot"></i><span>${STEP_LABEL[s]}</span></button>`).join('')}</div>`).join('')
+      + (my ? `<div class="tb-ladkey"><i class="tb-stopdot"></i><span class="tb-ladfor">${which === 'mine' ? 'Your turn' : 'Their turns'}</span><button type="button" class="tb-fullctl${my.full ? ' on' : ''}" data-act="fullControl" title="Full control: stop at every step (${kb('fullControl')})">Full control</button></div>` : '');
     if (el.ladder._h !== html) { el.ladder.innerHTML = html; el.ladder._h = html; }
     el.ladder.classList.toggle('mine', mine);
     el.ladder.style.setProperty('--seat', activeP ? playerColour(st, activeP.id) : 'var(--tb-brass)');
@@ -929,11 +991,14 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     el.mid.style.setProperty('--seat', activeP ? playerColour(st, activeP.id) : 'var(--tb-brass)');
   }
 
+  // Where Next step will stop: the next of my stops this turn (others' windows and combat may stop it sooner).
   function nextStepName() {
     const st = ctx.state;
     const i = STEPS.indexOf(st.turn?.step);
     if (i < 0 || i >= STEPS.length - 1) return 'Next turn';
-    return STEP_LABEL[STEPS[i + 1]];
+    const my = st.stops;
+    const next = STEPS.slice(i + 1).find((s) => !my || my.full || ALWAYS_STOP.includes(s) || my.mine.includes(s));
+    return next ? STEP_LABEL[next] : 'Next turn';
   }
 
   // What the big button does during combat (null: the usual Next step).
@@ -968,7 +1033,8 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     else if (st.phase === 'mulligan') { main = 'Mulligans'; sub = 'Choose your hand'; mode = 'off'; }
     else if (st.phase === 'ended') { main = 'Game over'; sub = 'Results'; mode = 'results'; }
     else if (st.phase !== 'playing') { main = 'Waiting'; mode = 'off'; }
-    else if (st.priority?.mine) { main = 'Pass'; sub = 'let it resolve'; mode = 'pass'; }
+    else if (st.priority?.mine) { main = 'Pass'; sub = st.priority.step ? 'move on' : 'let it resolve'; mode = 'pass'; }
+    else if (st.priority?.step) { const w = st.priority.players.filter((id) => !st.priority.passed.includes(id)).map((id) => st.players.find((p) => p.id === id)?.name).filter(Boolean); main = 'Waiting'; sub = `on ${w.join(', ')}`; mode = 'off'; }
     else if (st.zones.stack.length) { main = 'Stack'; sub = 'resolving…'; mode = 'off'; }
     else if (combatAction()) ({ main, sub, mode } = combatAction());
     else if (mine) { main = st.turn?.step === 'cleanup' ? 'End turn' : 'Next step'; sub = `to ${nextStepName()}`; mode = 'next'; }
@@ -1112,7 +1178,9 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
       case 'resolve': return resolveStackObj(ctx, t.dataset.uid);
       case 'pass': return ctx.send({ type: 'pass' });
       case 'hold': return ctx.send({ type: 'hold' });
-      case 'stop': { const k = `mtg.stops.${ctx.me || 'spectator'}`; const s = new Set(store.get(k, STOP_DEFAULT)); s.has(t.dataset.step) ? s.delete(t.dataset.step) : s.add(t.dataset.step); store.set(k, [...s]); renderLadder(); return; }
+      case 'counter': return counterNow(e?.shiftKey);
+      case 'stop': return toggleStop(t.dataset.step);
+      case 'fullControl': return toggleFull();
       case 'zoom': ctx.zoomPid = ctx.zoomPid === t.dataset.pid ? null : t.dataset.pid; layout(); return;
       case 'settings': return openSettings();
       case 'table-menu': return ui.openMenu([
@@ -1204,7 +1272,7 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
   function shortcutsHelp() {
     ui.modal('tb-help', (box, done) => {
       box.append(h('h3.tb-dlg-title', { text: 'Keyboard and mouse' }));
-      const rows = [[kb('nextStep'), 'Next step · confirm'], [kb('endTurn'), 'End turn'], [kb('draw'), 'Draw a card'], [kb('mill'), 'Mill a card'], [kb('scry'), 'Scry 1'], [kb('shuffle'), 'Shuffle your library'], [kb('untapAll'), 'Untap all'], [kb('tapHovered'), 'Tap or untap the card under the mouse'], [kb('hold'), 'Hold the response timer'], [kb('close'), 'Close overlays · zoom out'], ['Click', 'Tap or untap your permanent'], ['Double-click', 'Play a card from your hand (paying with your lands)'], ['Shift + double-click', 'Cast, picking which lands pay'], ['Drag', 'Move a card between zones'], ['Right-click', 'Read a card · its tools'], ['Shift-click ±', 'Life ±5']];
+      const rows = [[kb('nextStep'), 'Next step · confirm'], [kb('endTurn'), 'End turn'], [kb('draw'), 'Draw a card'], [kb('mill'), 'Mill a card'], [kb('scry'), 'Scry 1'], [kb('shuffle'), 'Shuffle your library'], [kb('untapAll'), 'Untap all'], [kb('tapHovered'), 'Tap or untap the card under the mouse'], [kb('hold'), 'Hold the response timer'], [kb('fullControl'), 'Full control: stop at every step'], [kb('close'), 'Close overlays · zoom out'], ['Click', 'Tap or untap your permanent'], ['Double-click', 'Play a card from your hand (paying with your lands)'], ['Shift + double-click', 'Cast, picking which lands pay'], ['Drag', 'Move a card between zones'], ['Right-click', 'Read a card · its tools'], ['Shift-click ±', 'Life ±5']];
       box.append(h('div.tb-keys', { html: rows.map(([k, v]) => `<kbd>${esc(k)}</kbd><span>${esc(v)}</span>`).join('') }));
       box.append(h('div.tb-dlg-row', {}, h('button.tb-btn', { type: 'button', text: 'Rebind keys…', on: { click: () => { done(); openSettings(); } } }), h('button.tb-btn.primary', { type: 'button', text: 'Close', on: { click: () => done() } })));
     });
@@ -1239,6 +1307,7 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     }
     if (!ctx.me || st.phase !== 'playing' || e.ctrlKey || e.altKey) return;
     if (is('hold') && st.priority?.mine) { e.preventDefault(); ctx.send({ type: 'hold' }); return; }
+    if (is('fullControl')) { e.preventDefault(); toggleFull(); return; }
     if (is('endTurn')) { if (st.turn?.active === ctx.me) { e.preventDefault(); ctx.send({ type: 'endTurn' }); } }
     else if (is('draw')) { e.preventDefault(); ctx.send({ type: 'draw', n: 1 }); }
     else if (is('mill')) { e.preventDefault(); ctx.send({ type: 'mill', n: 1 }); }

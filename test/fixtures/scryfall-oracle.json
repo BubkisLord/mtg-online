@@ -541,6 +541,350 @@
  },
  {
   "object": "card",
+  "oracle_id": "00000000-0000-4000-8000-000000000016",
+  "layout": "normal",
+  "cmc": 0,
+  "colors": [],
+  "color_identity": [
+   "W"
+  ],
+  "keywords": [],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "not_legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "common",
+  "artist": "Someone",
+  "image_uris": {
+   "art_crop": "https://cards.scryfall.io/art_crop/front/x/Plains.jpg",
+   "normal": "https://cards.scryfall.io/normal/front/x/Plains.jpg"
+  },
+  "name": "Plains",
+  "type_line": "Basic Land \u2014 Plains",
+  "oracle_text": "({T}: Add {W}.)",
+  "produced_mana": [
+   "W"
+  ]
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-8000-000000000017",
+  "layout": "normal",
+  "cmc": 2,
+  "colors": [
+   "U"
+  ],
+  "color_identity": [
+   "U"
+  ],
+  "keywords": [],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "not_legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "common",
+  "artist": "Someone",
+  "image_uris": {
+   "art_crop": "https://cards.scryfall.io/art_crop/front/x/EssenceScatter.jpg",
+   "normal": "https://cards.scryfall.io/normal/front/x/EssenceScatter.jpg"
+  },
+  "name": "Essence Scatter",
+  "mana_cost": "{1}{U}",
+  "type_line": "Instant",
+  "oracle_text": "Counter target creature spell."
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-8000-000000000018",
+  "layout": "normal",
+  "cmc": 2,
+  "colors": [
+   "U"
+  ],
+  "color_identity": [
+   "U"
+  ],
+  "keywords": [],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "not_legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "common",
+  "artist": "Someone",
+  "image_uris": {
+   "art_crop": "https://cards.scryfall.io/art_crop/front/x/Negate.jpg",
+   "normal": "https://cards.scryfall.io/normal/front/x/Negate.jpg"
+  },
+  "name": "Negate",
+  "mana_cost": "{1}{U}",
+  "type_line": "Instant",
+  "oracle_text": "Counter target noncreature spell."
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-8000-000000000019",
+  "layout": "normal",
+  "cmc": 3,
+  "colors": [
+   "U",
+   "W"
+  ],
+  "color_identity": [
+   "U",
+   "W"
+  ],
+  "keywords": [],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "not_legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "rare",
+  "artist": "Someone",
+  "image_uris": {
+   "art_crop": "https://cards.scryfall.io/art_crop/front/x/Absorb.jpg",
+   "normal": "https://cards.scryfall.io/normal/front/x/Absorb.jpg"
+  },
+  "name": "Absorb",
+  "mana_cost": "{W}{U}{U}",
+  "type_line": "Instant",
+  "oracle_text": "Counter target spell. You gain 3 life."
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-8000-000000000020",
+  "layout": "normal",
+  "cmc": 3,
+  "colors": [
+   "U"
+  ],
+  "color_identity": [
+   "U"
+  ],
+  "keywords": [
+   "Scry"
+  ],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "not_legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "common",
+  "artist": "Someone",
+  "image_uris": {
+   "art_crop": "https://cards.scryfall.io/art_crop/front/x/Dissolve.jpg",
+   "normal": "https://cards.scryfall.io/normal/front/x/Dissolve.jpg"
+  },
+  "name": "Dissolve",
+  "mana_cost": "{1}{U}{U}",
+  "type_line": "Instant",
+  "oracle_text": "Counter target spell. Scry 1. (Look at the top card of your library. You may put that card on the bottom.)"
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-8000-000000000021",
+  "layout": "normal",
+  "cmc": 1,
+  "colors": [
+   "G"
+  ],
+  "color_identity": [
+   "G"
+  ],
+  "keywords": [],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "not_legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "rare",
+  "artist": "Someone",
+  "image_uris": {
+   "art_crop": "https://cards.scryfall.io/art_crop/front/x/Exploration.jpg",
+   "normal": "https://cards.scryfall.io/normal/front/x/Exploration.jpg"
+  },
+  "name": "Exploration",
+  "mana_cost": "{G}",
+  "type_line": "Enchantment",
+  "oracle_text": "You may play an additional land on each of your turns."
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-8000-000000000022",
+  "layout": "normal",
+  "cmc": 3,
+  "colors": [
+   "G"
+  ],
+  "color_identity": [
+   "G"
+  ],
+  "keywords": [],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "not_legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "rare",
+  "artist": "Someone",
+  "image_uris": {
+   "art_crop": "https://cards.scryfall.io/art_crop/front/x/AzusaLostbutSeeking.jpg",
+   "normal": "https://cards.scryfall.io/normal/front/x/AzusaLostbutSeeking.jpg"
+  },
+  "name": "Azusa, Lost but Seeking",
+  "mana_cost": "{2}{G}",
+  "type_line": "Legendary Creature \u2014 Human Monk",
+  "oracle_text": "You may play two additional lands on each of your turns.",
+  "power": "1",
+  "toughness": "2"
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-8000-000000000023",
+  "layout": "normal",
+  "cmc": 3,
+  "colors": [],
+  "color_identity": [],
+  "keywords": [],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "not_legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "rare",
+  "artist": "Someone",
+  "image_uris": {
+   "art_crop": "https://cards.scryfall.io/art_crop/front/x/CrucibleofWorlds.jpg",
+   "normal": "https://cards.scryfall.io/normal/front/x/CrucibleofWorlds.jpg"
+  },
+  "name": "Crucible of Worlds",
+  "mana_cost": "{3}",
+  "type_line": "Artifact",
+  "oracle_text": "You may play lands from your graveyard."
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-8000-000000000024",
+  "layout": "normal",
+  "cmc": 4,
+  "colors": [
+   "G"
+  ],
+  "color_identity": [
+   "G"
+  ],
+  "keywords": [],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "not_legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "rare",
+  "artist": "Someone",
+  "image_uris": {
+   "art_crop": "https://cards.scryfall.io/art_crop/front/x/OracleofMulDaya.jpg",
+   "normal": "https://cards.scryfall.io/normal/front/x/OracleofMulDaya.jpg"
+  },
+  "name": "Oracle of Mul Daya",
+  "mana_cost": "{3}{G}",
+  "type_line": "Creature \u2014 Elf Shaman",
+  "oracle_text": "You may play an additional land on each of your turns.\nPlay with the top card of your library revealed.\nYou may play lands from the top of your library.",
+  "power": "2",
+  "toughness": "2"
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-8000-000000000025",
+  "layout": "normal",
+  "cmc": 2,
+  "colors": [
+   "G"
+  ],
+  "color_identity": [
+   "G"
+  ],
+  "keywords": [],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "not_legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "common",
+  "artist": "Someone",
+  "image_uris": {
+   "art_crop": "https://cards.scryfall.io/art_crop/front/x/Explore.jpg",
+   "normal": "https://cards.scryfall.io/normal/front/x/Explore.jpg"
+  },
+  "name": "Explore",
+  "mana_cost": "{1}{G}",
+  "type_line": "Sorcery",
+  "oracle_text": "You may play an additional land this turn.\nDraw a card."
+ },
+ {
+  "object": "card",
   "oracle_id": "00000000-0000-4000-8000-000000000099",
   "layout": "prepare",
   "name": "Practice Swing // Lightning Bolt",

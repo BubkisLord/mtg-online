@@ -3,6 +3,7 @@
 // Auto-pay taps the sources that leave the most options open: pool mana first, then plain sources
 // (basics before duals, lands before creatures), keeping the colours the rest of the hand needs.
 import { GameError } from './errors.js';
+import { landsAllowed, landsFromSource } from './statics.js';
 
 export const COLORS = ['W', 'U', 'B', 'R', 'G', 'C'];
 const WUBRG = ['W', 'U', 'B', 'R', 'G'];
@@ -48,6 +49,64 @@ export function castFaces(card) {
 }
 export const isLandType = (type) => /\bLand\b/.test(type || '') && !/\bCreature\b/.test(type || '');
 export const isPermanentType = (type) => /\b(Creature|Artifact|Enchantment|Planeswalker|Land|Battle)\b/.test(type || '');
+
+// ---------- timing ----------
+// Instants and cards with flash can be cast any time you could respond; everything else only at
+// sorcery speed: your own turn, a main phase, and an empty stack. Returns why not, or null.
+// Playing a land: your own turn, a main phase, an empty stack, and one a turn plus any extra land
+// drops (rule 305.2; statics.js). Returns why not, or null. A land put onto the battlefield by an
+// effect isn't played.
+export function landProblem(game, pid) {
+  const t = game.turn;
+  if (t?.active !== pid) return 'only on your own turn';
+  if (t.step !== 'main1' && t.step !== 'main2') return 'only in one of your main phases';
+  if (game.zones.stack.length) return 'only while the stack is empty';
+  const n = game.playerById(pid)?.landsPlayed || 0;
+  const allowed = landsAllowed(game, pid);
+  if (n >= allowed) return allowed === 1 ? 'once a turn, and you have played one' : `${allowed} times a turn, and you have played ${n}`;
+  return null;
+}
+
+// Where a land is played from: 'hand', or another zone a static allows ('graveyard' with Crucible of
+// Worlds, 'libraryTop' with Oracle of Mul Daya). Returns the zone key, or null if this isn't a place
+// lands can be played from (exile, a library card that isn't on top, no permission).
+export function landPlayFrom(game, pid, o) {
+  if (o.owner !== pid) return null;
+  if (o.zone === 'hand') return 'hand';
+  if (o.zone === 'graveyard') return landsFromSource(game, pid, 'graveyard') ? 'graveyard' : null;
+  if (o.zone === 'library') return game.zones.byPlayer[pid].library[0] === o.uid && landsFromSource(game, pid, 'libraryTop') ? 'libraryTop' : null;
+  return null;
+}
+
+// For the client: lands in my graveyard and on top of my library that I may play (now or later this
+// turn). { uid: { now, late, from, via } }
+export function landsElsewhereFor(game, pid) {
+  const z = game.zones.byPlayer[pid];
+  const p = game.playerById(pid);
+  if (!z || !p || p.lost || game.phase !== 'playing') return {};
+  const out = {};
+  const late = landProblem(game, pid);
+  const consider = (uid) => {
+    const o = game.objects.get(uid);
+    const card = game.card(o.card);
+    if (!card || !isLandType(card.type)) return;
+    const from = landPlayFrom(game, pid, o);
+    if (!from) return;
+    out[uid] = { now: !late, late, from, via: game.cardName(game.objects.get(landsFromSource(game, pid, from).source)) };
+  };
+  for (const uid of z.graveyard) consider(uid);
+  if (z.library[0]) consider(z.library[0]);
+  return out;
+}
+export const hasFlash = (card) => (card?.keywords || []).some((k) => /^flash$/i.test(k));
+export function timingProblem(game, pid, card, f) {
+  if (!card || !f || /\bInstant\b/.test(f.type) || hasFlash(card)) return null;
+  const t = game.turn;
+  if (t?.active !== pid) return 'only on your own turn';
+  if (t.step !== 'main1' && t.step !== 'main2') return 'only in one of your main phases';
+  if (game.zones.stack.length) return 'only while the stack is empty';
+  return null;
+}
 
 // ---------- mana abilities ----------
 // Plain "{T}: Add …" lines only; anything with another cost (sacrifice, pay life, {1}) stays manual.
@@ -264,7 +323,7 @@ export function maxX(game, p, o, face = 0) {
 }
 
 // For the client: which of my cards in hand and the command zone can be cast now, per face.
-// { uid: [{ face, name, cost, ok, maxX, land }] }
+// ok: the mana is there; now: the timing allows it (late: why not). { uid: [{ face, name, cost, ok, now, late, maxX, land }] }
 export function castableFor(game, pid) {
   const p = game.playerById(pid);
   const z = game.zones.byPlayer[pid];
@@ -275,9 +334,10 @@ export function castableFor(game, pid) {
     const faces = castFaces(game.card(o.card));
     if (!faces.length) continue;
     out[uid] = faces.map((f) => {
-      if (isLandType(f.type)) return { face: f.face, name: f.name, land: true, ok: true };
+      if (isLandType(f.type)) { const late = landProblem(game, pid); return { face: f.face, name: f.name, land: true, ok: true, now: !late, late }; }
       const mx = maxX(game, p, o, f.face);
-      return { face: f.face, name: f.name, cost: costText(parseCost(f.cost), 0, taxFor(game, o)), ok: mx >= 0, maxX: Math.max(0, mx), hasX: parseCost(f.cost).x > 0, permanent: isPermanentType(f.type) };
+      const late = timingProblem(game, pid, game.card(o.card), f);
+      return { face: f.face, name: f.name, cost: costText(parseCost(f.cost), 0, taxFor(game, o)), ok: mx >= 0, now: !late, late, maxX: Math.max(0, mx), hasX: parseCost(f.cost).x > 0, permanent: isPermanentType(f.type) };
     });
   }
   return out;

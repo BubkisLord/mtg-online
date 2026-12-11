@@ -5,11 +5,14 @@
 // resolves by itself and the next object (if any) gets its own window.
 //
 // The engine only keeps `game.priority` ({ uid, players, passed, holding, endsAt, baseEndsAt }) and
-// timestamps; the server owns the clock and calls `game.tick()` when a window is due.
+// timestamps; the server owns the clock and calls `game.tick()` when a window is due. A window with
+// `step` instead of a `uid` is a phase-stop window on an empty stack (turns.js): when it closes, play
+// moves on to the next step.
 import { GameError } from './errors.js';
 import { moveObject } from './zones.js';
-import { isAway } from './turns.js';
+import { isAway, resumeAdvance } from './turns.js';
 import { isPermanentType, castFaces } from './mana.js';
+import { scriptFor, resolveScripted } from './effects.js';
 
 export const HOLD_MS = 30000;
 const MAX_RESOLVES = 100; // a guard: nothing at the table should resolve more than this in one go
@@ -27,7 +30,7 @@ export function syncStack(game, now = Date.now()) {
   if (game.phase !== 'playing') { game.priority = null; return; }
   for (let i = 0; i < MAX_RESOLVES; i++) {
     const uid = top(game);
-    if (!uid) { game.priority = null; return; }
+    if (!uid) { if (!game.priority?.step) game.priority = null; return; } // a step window (turns.js) stays open
     if (game.priority?.uid === uid) return;
     const o = game.objects.get(uid);
     const players = windowPlayers(game, o, now);
@@ -39,9 +42,9 @@ export function syncStack(game, now = Date.now()) {
   game.priority = null;
 }
 
-// The top object resolves. Card effects are not scripted yet (M3), so a permanent spell enters the
-// battlefield and anything else goes to its owner's graveyard; the log says when an effect is left
-// to the table.
+// The top object resolves. A permanent spell enters the battlefield; a scripted instant or sorcery
+// runs its effects (effects.js); anything else goes to its owner's graveyard and the log says its
+// effect is left to the table.
 export function resolveTop(game) {
   const uid = top(game);
   if (!uid) return;
@@ -51,6 +54,8 @@ export function resolveTop(game) {
   const type = face?.type ?? card?.type ?? o.token?.types?.join(' ') ?? '';
   const permanent = o.faceDown || isPermanentType(type);
   const name = o.faceDown ? 'A face-down spell' : (face?.name || game.cardName(o));
+  const script = !permanent ? scriptFor(game, o) : null;
+  if (script && resolveScripted(game, o, script, name)) return;
   game.priority = null;
   const { obj } = moveObject(game, o, permanent ? 'battlefield' : 'graveyard', { by: null, quiet: true, faceDown: o.faceDown });
   if (obj && o.face) obj.face = o.face;
@@ -63,6 +68,7 @@ export function resolveTop(game) {
 export function tickStack(game, now = Date.now()) {
   const pr = game.priority;
   if (!pr || now < pr.endsAt) return false;
+  if (pr.step) { resumeAdvance(game, pr); syncStack(game, now); return true; }
   if (top(game) === pr.uid) resolveTop(game);
   syncStack(game, now);
   return true;
@@ -71,6 +77,7 @@ export function tickStack(game, now = Date.now()) {
 function inWindow(game, p) {
   const pr = game.priority;
   if (!pr) throw new GameError('Nothing is waiting on the stack');
+  if (pr.step && !pr.players.includes(p.id)) throw new GameError('You are not in this window');
   if (!pr.players.includes(p.id)) throw new GameError('You are not responding to this');
   return pr;
 }
@@ -82,7 +89,9 @@ export const STACK = {
     if (!pr.passed.includes(p.id)) pr.passed.push(p.id);
     pr.holding = pr.holding.filter((id) => id !== p.id);
     if (!pr.holding.length) pr.endsAt = pr.baseEndsAt; // no one is reading any more: the normal timer again
-    if (pr.players.every((id) => pr.passed.includes(id))) { resolveTop(game); syncStack(game); }
+    if (!pr.players.every((id) => pr.passed.includes(id))) return;
+    if (pr.step) resumeAdvance(game, pr); else resolveTop(game);
+    syncStack(game);
   },
   // "Let me read that": the timer stops running out for up to 30 seconds. Everyone sees who is thinking.
   hold(game, p) {

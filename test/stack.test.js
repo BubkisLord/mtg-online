@@ -37,7 +37,7 @@ function toHand(g, pid, name) {
   g.act(pid, { type: 'peekDone', hand: [lib.find((u) => obj(g, u).card === ref(name))] });
   return zone(g, pid, 'hand').at(-1);
 }
-const lands = (g, pid, ...names) => names.map((nm) => { g.act(pid, { type: 'move', uid: toHand(g, pid, nm), to: 'battlefield' }); return g.zones.battlefield.at(-1); });
+const lands = (g, pid, ...names) => names.map((nm) => { g.act(pid, { type: 'move', uid: toHand(g, pid, nm), to: 'battlefield', free: true }); return g.zones.battlefield.at(-1); });
 const cast = (g, pid, name) => { g.act(pid, { type: 'cast', uid: toHand(g, pid, name) }); return g.zones.stack.at(-1); };
 const names = (g, uids) => uids.map((u) => g.cardNameByRef(obj(g, u).card));
 
@@ -84,13 +84,25 @@ test('a response gets its own window, the stack resolves from the top, each laye
   const counter = cast(g, b.id, 'Counterspell'); // in response: now the caster of the bolt gets the window
   assert.equal(g.priority.uid, counter);
   assert.deepEqual(g.priority.players, [a.id]);
+  assert.deepEqual(obj(g, counter).targets, [bolt]);
   g.act(a.id, { type: 'pass' });
+  // Counterspell is scripted: it counters the bolt by itself, and the stack is empty again
   assert.deepEqual(names(g, zone(g, b.id, 'graveyard')), ['Counterspell']);
-  assert.equal(g.priority.uid, bolt); // the next layer down waits through its own window
-  assert.deepEqual(g.priority.players, [b.id]);
-  // the counter's effect is done by hand: the bolt goes to the graveyard, and the window goes with it
-  g.act(b.id, { type: 'move', uid: bolt, to: 'graveyard' });
+  assert.deepEqual(names(g, zone(g, a.id, 'graveyard')), ['Lightning Bolt']);
+  assert.equal(g.zones.stack.length, 0);
   assert.equal(g.priority, null);
+});
+
+test('an unscripted response gets its own window and the next layer down waits its turn', () => {
+  const { g, a, b } = playing();
+  lands(g, a.id, 'Forest');
+  lands(g, b.id, 'Mountain');
+  const elves = cast(g, a.id, 'Llanowar Elves');
+  cast(g, b.id, 'Lightning Bolt');
+  g.act(a.id, { type: 'pass' });
+  assert.deepEqual(names(g, zone(g, b.id, 'graveyard')), ['Lightning Bolt']);
+  assert.equal(g.priority.uid, elves);
+  assert.deepEqual(g.priority.players, [b.id]);
 });
 
 test('Hold stops the timer running out for up to 30 seconds; passing lets it go again', () => {

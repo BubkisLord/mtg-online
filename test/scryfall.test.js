@@ -54,15 +54,15 @@ test('name lookups ignore case, accents and curly quotes', () => {
 test('search understands c:, t:, mv, o:, quotes, negation and free text', () => {
   const db = fixtureDb();
   const names = (q) => db.search(q).map((c) => c.name).sort();
-  assert.deepEqual(names('t:creature c:g'), ["Atraxa, Praetors' Voice", 'Llanowar Elves'], 'c: means at least these colours');
-  assert.deepEqual(names('t:creature c=g'), ['Llanowar Elves']);
+  assert.deepEqual(names('t:creature c:g'), ["Atraxa, Praetors' Voice", 'Azusa, Lost but Seeking', 'Llanowar Elves', 'Oracle of Mul Daya'], 'c: means at least these colours');
+  assert.deepEqual(names('t:creature c=g'), ['Azusa, Lost but Seeking', 'Llanowar Elves', 'Oracle of Mul Daya']);
   assert.deepEqual(names('mv<=1 t:instant'), ['Lightning Bolt']);
-  assert.deepEqual(names('o:"counter target spell"'), ['Counterspell']);
+  assert.deepEqual(names('o:"counter target spell"').sort(), ['Absorb', 'Counterspell', 'Dissolve']);
   assert.ok(names('c:u').includes('Fire // Ice'));
   assert.ok(!names('c:u -t:creature').includes('Delver of Secrets // Insectile Aberration'));
   assert.deepEqual(names('bolt'), ['Lightning Bolt', 'Practice Swing // Lightning Bolt']);
   assert.deepEqual(names('c=r t:instant -t:creature'), ['Lightning Bolt']);
-  assert.deepEqual(names('id<=ub t:instant'), ['Counterspell', "Lim-Dûl's Vault"]);
+  assert.deepEqual(names('id<=ub t:instant'), ['Counterspell', 'Dissolve', 'Essence Scatter', "Lim-Dûl's Vault", 'Negate']);
   assert.deepEqual(names('k:flying t:legendary'), ["Atraxa, Praetors' Voice"]);
   assert.deepEqual(names('soldier'), [], 'tokens are hidden unless asked for');
   assert.deepEqual(names('is:token'), ['Soldier']);

@@ -8,7 +8,7 @@ import { GameError } from './errors.js';
 import { emptyPlayerZones, newObject, zoneList, ZONES, SHARED_ZONES, PLAYER_ZONES, STEPS } from './zones.js';
 import { dealOpeningHands, mulligan, keep, bottom, maybeBeginPlay } from './mulligan.js';
 import { SANDBOX, SOCIAL } from './sandbox.js';
-import { playerLeaves } from './turns.js';
+import { playerLeaves, setStops, defaultStops } from './turns.js';
 import { STACK, syncStack, tickStack } from './stack.js';
 import { stateFor, eventsFor, compactCard, lossReasons, LOSS_TEXT } from './view.js';
 
@@ -37,7 +37,7 @@ const MANA = () => ({ W: 0, U: 0, B: 0, R: 0, G: 0, C: 0 });
 
 // Fields a player gets for a game, reset at every start (and rematch).
 const freshPlayerState = (life) => ({
-  life, poison: 0, commanderDamage: {}, counters: {}, manaPool: MANA(), landsPlayed: 0, commanderCasts: 0,
+  life, poison: 0, commanderDamage: {}, counters: {}, manaPool: MANA(), landsPlayed: 0, extraLandsThisTurn: 0, commanderCasts: 0,
   mulligans: 0, kept: false, toBottom: 0, lost: false, conceded: false, drewFromEmpty: false, peek: null,
   lossReason: null /* why they are out: 'concede' | 'left' */, lossHint: null /* the loss last announced (view.js lossReasons) */,
 });
@@ -122,7 +122,7 @@ export class Game {
       id: `p${crypto.randomBytes(4).toString('hex')}`,
       token: crypto.randomBytes(12).toString('hex'),
       name: cleanName(name), bot, account, connected: !bot, disconnectedAt: 0,
-      deck: null, deckName: null, ready: false,
+      deck: null, deckName: null, ready: false, stops: defaultStops(),
       ...freshPlayerState(this.mode.life),
     };
     this.players.push(p);
@@ -296,6 +296,7 @@ export class Game {
 
   dispatch(p, type, action) {
     if (Object.hasOwn(SOCIAL, type)) return SOCIAL[type](this, p, action);
+    if (type === 'stops') return setStops(this, p, action); // phase stops: any time, even when out
     switch (this.phase) {
       case 'lobby':
         if (type === 'ready') return this.setReady(p.id, action.ready);
@@ -351,7 +352,7 @@ export class Game {
     const g = new Game(data.code, { db });
     const { objects, _cardCache, ...rest } = data;
     Object.assign(g, rest, { objects: new Map(objects), db, actor: null });
-    for (const p of g.players) { p.connected = !!p.bot; p.disconnectedAt = Date.now(); } // everyone rejoins after a restart
+    for (const p of g.players) { p.connected = !!p.bot; p.disconnectedAt = Date.now(); p.stops ||= defaultStops(); } // everyone rejoins after a restart
     return g;
   }
 }

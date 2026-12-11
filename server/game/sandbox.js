@@ -6,11 +6,16 @@ import { ZONES, isHiddenZone, zoneList, newObject, moveObject, drawCards, shuffl
 import { nextStep, endTurn, playerLeaves, isAway, AWAY_MS, untapPermanents } from './turns.js';
 import { maybeBeginPlay } from './mulligan.js';
 import { COMBAT } from './combat.js';
-import { castFaces, isLandType, isPermanentType, paymentFor, applyPayment, costText, manaSources } from './mana.js';
+import { castFaces, isLandType, isPermanentType, paymentFor, applyPayment, costText, manaSources, timingProblem, landProblem, landPlayFrom } from './mana.js';
+import { scriptFor, chooseTargets } from './effects.js';
 
 const COLORS = ['W', 'U', 'B', 'R', 'G', 'C'];
 // The game moves on only once the stack has resolved (its windows take a few seconds at most).
-const stackEmpty = (game) => { if (game.zones.stack.length) throw new GameError('Wait for the stack to resolve first'); };
+const stackEmpty = (game) => {
+  if (game.zones.stack.length) throw new GameError('Wait for the stack to resolve first');
+  const pr = game.priority;
+  if (pr?.step) throw new GameError(`Waiting for ${pr.players.filter((id) => !pr.passed.includes(id)).map((id) => game.playerName(id)).join(' and ')} to pass`);
+};
 const EMOTES = { nice: 'Nice!', thinking: 'Thinking…', oops: 'Oops.', gg: 'Good game.' };
 // Strings from the client: control characters and angle brackets out, length capped. Only strings
 // and numbers count as text (an object would otherwise become "[object Object]").
@@ -88,6 +93,21 @@ export const SANDBOX = {
     const castLike = (to === 'stack' && o.zone !== 'stack')
       || (to === 'battlefield' && (o.zone === 'hand' || o.zone === 'command') && !o.token && !(card && isLandType(card.type)));
     if (castLike && !a.free) throw new GameError(`Cast ${nameFor(game, o, p.id)} to pay for it, or put it there without paying its mana cost`);
+    // A land from your hand onto the battlefield is your land for the turn, unless an effect puts it
+    // there (`free`: Growth Spiral and the like). From another zone it is a play only when asked
+    // (`play`), and only where a static allows it (Crucible of Worlds: the graveyard). `anyway`: the
+    // escape for an unscripted card that allows it (an extra land drop, an impulse-draw exile).
+    const isLandCard = !o.token && !a.faceDown && !!card && isLandType(card.type);
+    const landPlay = to === 'battlefield' && isLandCard && !a.free && (o.zone === 'hand' || (!!a.play && o.zone !== 'battlefield'));
+    if (a.play && !landPlay) throw new GameError('Only a land card is played onto the battlefield');
+    const fromOk = !landPlay || o.zone === 'hand' || !!landPlayFrom(game, p.id, o);
+    if (!fromOk && !a.anyway) {
+      throw new GameError(o.zone === 'library' ? 'Lands are played from the top of your library only when a card lets you (Oracle of Mul Daya)'
+        : o.zone === 'graveyard' ? 'Lands are played from your graveyard only when a card lets you (Crucible of Worlds)'
+          : `Lands are played from ${o.zone === 'exile' ? 'exile' : 'there'} only when a card lets you`);
+    }
+    const late = landPlay ? landProblem(game, p.id) : null;
+    if (late && !a.anyway) throw new GameError(`Lands are played ${late}`);
     // Only casting (command zone -> stack) counts for commander tax; putting it straight onto the battlefield is not a cast.
     const fromCommand = o.zone === 'command' && o.isCommander && to === 'stack';
     const { obj } = moveObject(game, o, to, { index, faceDown: !!a.faceDown, controller, by: p.id });
@@ -96,13 +116,19 @@ export const SANDBOX = {
       owner.commanderCasts += 1;
       game.emit('commanderCast', { pid: owner.id, uid: obj.uid, casts: owner.commanderCasts, text: `${owner.name} has cast their commander ${owner.commanderCasts === 1 ? 'once' : `${owner.commanderCasts} times`} (tax now {${2 * owner.commanderCasts}}).` }, { by: p.id });
     }
-    if (to === 'battlefield' && obj && o.zone === 'hand' && /\bLand\b/.test(game.card(o.card)?.type || '')) game.playerById(obj.controller).landsPlayed += 1;
+    if (landPlay && obj) {
+      game.playerById(obj.controller).landsPlayed += 1;
+      if (o.zone !== 'hand') game.emit('landPlay', { uid: obj.uid, from: o.zone, text: `${p.name} played ${game.cardName(obj)} from ${o.zone === 'library' ? 'the top of their library' : o.zone === 'graveyard' ? 'their graveyard' : o.zone}.` }, { by: p.id });
+      if (late || !fromOk) game.emit('extraLand', { uid: obj.uid, text: `${p.name} played ${game.cardName(obj)} outside the usual land rule${late ? ` (lands are played ${late})` : ''}.` }, { by: p.id });
+    }
+    if (isLandCard && to === 'battlefield' && o.zone === 'hand' && obj && a.free) emitAbout(game, p, 'free', { uid: obj.uid }, [obj], (n) => `${p.name} put ${n} onto the battlefield without playing it (not their land for the turn).`);
     if (castLike && obj) emitAbout(game, p, 'free', { uid: obj.uid }, [obj], (n) => `${p.name} put ${n} ${to === 'stack' ? 'on the stack' : 'onto the battlefield'} without paying its mana cost.`);
   },
 
   // Cast a spell: pay its cost (plus commander tax) from the pool and by tapping sources, then put it
   // on the stack (or straight onto the battlefield for a permanent, the sandbox's shortcut).
-  // { uid, face?, x?, pay?: [source uids] (manual payment: only these), to?: 'stack' | 'battlefield' }
+  // { uid, face?, x?, pay?: [source uids] (manual payment: only these), to?: 'stack' | 'battlefield',
+  //   targets?: [uid] (scripted spells), anyway?: true (ignore sorcery-speed timing; the log says so) }
   cast(game, p, a) {
     const o = touchable(game, p, a.uid);
     if (!['hand', 'command', 'graveyard', 'exile', 'library'].includes(o.zone)) throw new GameError('Cast cards from a hand, the command zone, a graveyard, exile or a library');
@@ -117,6 +143,13 @@ export const SANDBOX = {
     if (to === 'battlefield' && f && !isPermanentType(f.type)) throw new GameError('Only a permanent spell can go onto the battlefield');
     const x = a.x == null ? 0 : int(a.x, 'X', 0, 99);
     const name = f?.name || game.cardName(o);
+    // Timing: sorcery-speed spells wait for your main phase and an empty stack. `anyway` is the escape
+    // for cards that change the rules (flash from another card, "cast as though it had flash").
+    const late = timingProblem(game, p.id, card, f);
+    if (late && !a.anyway) throw new GameError(`${name} can be cast ${late}`);
+    // A scripted spell with a target picks it now: the one named, or the top legal one.
+    const script = to === 'stack' ? scriptFor(game, o, face) : null;
+    const targets = script ? chooseTargets(game, o, script, a.targets ?? null) : null;
     let paid = 'its cost is unknown, so nothing was paid';
     let reminders = [];
     if (card) {
@@ -133,9 +166,11 @@ export const SANDBOX = {
       reminders = payment.tap.filter((t) => t.extra).map((t) => `${t.name}: ${t.extra}`);
     }
     const fromCommand = o.zone === 'command' && o.isCommander;
-    game.emit('cast', { card: o.card, face, x, text: `${p.name} cast ${name}${x ? ` with X = ${x}` : ''}: ${paid}.${reminders.length ? ` Remember: ${reminders.join(' ')}` : ''}` }, { by: p.id });
+    const aimed = targets ? ` targeting ${targets.map((t) => (game.objects.get(t).faceDown ? 'a face-down spell' : game.cardName(game.objects.get(t)))).join(', ')}` : '';
+    game.emit('cast', { card: o.card, face, x, targets, text: `${p.name} cast ${name}${x ? ` with X = ${x}` : ''}${aimed}: ${paid}.${late ? ` Cast outside its timing (${late.replace(/^only /, 'normally only ')}).` : ''}${reminders.length ? ` Remember: ${reminders.join(' ')}` : ''}` }, { by: p.id });
     const { obj } = moveObject(game, o, to, { by: p.id, controller: p.id });
     if (obj && face && card?.layout === 'modal_dfc') obj.face = face;
+    if (obj && targets) obj.targets = targets;
     if (fromCommand) {
       p.commanderCasts += 1;
       game.emit('commanderCast', { pid: p.id, uid: obj.uid, casts: p.commanderCasts, text: `${p.name} has cast their commander ${p.commanderCasts === 1 ? 'once' : `${p.commanderCasts} times`} (tax now {${2 * p.commanderCasts}}).` }, { by: p.id });

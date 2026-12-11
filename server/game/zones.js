@@ -1,5 +1,6 @@
 // Objects and zones: where every card is, who may see it, and moving it (with a new uid, rule 400.7).
 // Nothing here checks permissions; sandbox.js does that before calling in.
+import { revealsTop } from './statics.js';
 
 export const STEPS = ['untap', 'upkeep', 'draw', 'main1', 'beginCombat', 'attackers', 'blockers', 'damage', 'endCombat', 'main2', 'end', 'cleanup'];
 export const SHARED_ZONES = ['battlefield', 'stack', 'exile'];
@@ -37,7 +38,8 @@ export function canSee(game, obj, pid) {
   if (pid && obj.revealedTo.includes(pid)) return true;
   if (pid && game.playerById(pid)?.peek?.uids.includes(obj.uid)) return true;
   if (obj.zone === 'hand') return pid === obj.owner;
-  if (obj.zone === 'library') return false;
+  // a library is hidden, except a top card revealed by a static (Oracle of Mul Daya, Courser of Kruphix)
+  if (obj.zone === 'library') return game.zones.byPlayer[obj.owner]?.library[0] === obj.uid && revealsTop(game, obj.owner);
   if (obj.faceDown) return pid != null && (pid === obj.owner || pid === obj.controller);
   return true;
 }

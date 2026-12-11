@@ -89,7 +89,7 @@ test('card search ranks a typed name: exact, then starts-with, then word-start, 
   assert.equal((await names('lightning bolt'))[0], 'Lightning Bolt');
   assert.equal((await names('ice'))[0], 'Fire // Ice', 'a face name counts as exact');
   // non-name terms still filter and keep index order
-  assert.deepEqual(await names('t:basic t:land'), ['Forest', 'Island', 'Mountain']);
+  assert.deepEqual(await names('t:basic t:land'), ['Forest', 'Island', 'Mountain', 'Plains']);
 });
 
 test('random card endpoint returns a card matching the search, or 404', async () => {

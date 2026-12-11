@@ -37,7 +37,7 @@ const lastEvent = (g) => g.events.at(-1);
 const throwsGame = (fn, re) => assert.throws(fn, (e) => e instanceof GameError && (!re || re.test(e.message)));
 // Put a matching card from my hand onto the battlefield: returns its new uid. If the hand has none,
 // fetch one from the library first, the sandbox way (look at the library, take it into the hand).
-function play(g, pid, pick = () => true) {
+function play(g, pid, pick = () => true, opts = {}) {
   let uid = zone(g, pid, 'hand').find((u) => pick(obj(g, u)));
   if (!uid) {
     const lib = zone(g, pid, 'library');
@@ -45,7 +45,7 @@ function play(g, pid, pick = () => true) {
     g.act(pid, { type: 'peekDone', hand: [lib.find((u) => pick(obj(g, u)))] });
     uid = zone(g, pid, 'hand').at(-1);
   }
-  g.act(pid, { type: 'move', uid, to: 'battlefield', free: true });
+  g.act(pid, { type: 'move', uid, to: 'battlefield', free: !opts.play }); // play: a real land play (the land for the turn)
   return g.zones.battlefield.at(-1);
 }
 const isCard = (name) => (o) => o.card === ref(name);
@@ -121,9 +121,8 @@ test('1v1: the first player skips the turn-1 draw; the second player draws', () 
   const { g, players: [a, b] } = playing();
   assert.equal(zone(g, a.id, 'hand').length, 7);
   g.act(a.id, { type: 'endTurn' });
-  assert.deepEqual([g.turn.number, g.turn.active, g.turn.step], [2, b.id, 'upkeep']);
-  g.act(b.id, { type: 'nextStep' });
-  assert.equal(g.turn.step, 'draw');
+  // upkeep and draw pass by themselves (no stops there): b has drawn and waits in main 1
+  assert.deepEqual([g.turn.number, g.turn.active, g.turn.step], [2, b.id, 'main1']);
   assert.equal(zone(g, b.id, 'hand').length, 8);
 });
 
@@ -134,7 +133,7 @@ test('free-for-all: the first player draws on turn 1', () => {
 
 test('nextStep: untap, draw and cleanup happen by themselves; mana empties; only the active player advances', () => {
   const { g, players: [a, b] } = playing();
-  const land = play(g, a.id, isLand);
+  const land = play(g, a.id, isLand, { play: true });
   assert.equal(a.landsPlayed, 1);
   g.act(a.id, { type: 'tap', uid: land });
   g.act(a.id, { type: 'mana', color: 'R', delta: 1 });
@@ -144,22 +143,22 @@ test('nextStep: untap, draw and cleanup happen by themselves; mana empties; only
   obj(g, elf).damage = 1;
   throwsGame(() => g.act(b.id, { type: 'nextStep' }), /active player/);
   throwsGame(() => g.act(b.id, { type: 'endTurn' }), /active player/);
-  g.act(a.id, { type: 'nextStep' });
+  g.act(a.id, { type: 'nextStep', to: 'beginCombat' });
   assert.equal(g.turn.step, 'beginCombat');
   assert.equal(a.manaPool.R, 0, 'mana empties between steps');
-  while (g.turn.step !== 'cleanup') g.act(a.id, { type: 'nextStep' });
+  g.act(a.id, { type: 'nextStep', to: 'cleanup' });
+  assert.equal(g.turn.step, 'cleanup');
   assert.equal(obj(g, elf).damage, 0);
   assert.equal(obj(g, elf).temp.pt, null);
-  g.act(a.id, { type: 'nextStep' }); // past cleanup: the next turn
-  assert.equal(g.turn.active, b.id);
+  g.act(a.id, { type: 'nextStep' }); // past cleanup: the next turn, on to its first main phase
+  assert.deepEqual([g.turn.active, g.turn.step], [b.id, 'main1']);
   assert.equal(obj(g, land).tapped, true, "the opponent's untap step doesn't untap my things");
   g.act(b.id, { type: 'endTurn' });
   assert.equal(g.turn.number, 3);
   assert.equal(obj(g, land).tapped, false);
   assert.equal(obj(g, elf).summoningSick, false);
   assert.equal(a.landsPlayed, 0);
-  g.act(a.id, { type: 'nextStep' });
-  assert.equal(zone(g, a.id, 'hand').length, handBefore + 1);
+  assert.equal(zone(g, a.id, 'hand').length, handBefore + 1, 'the draw step drew on the way to main 1');
 });
 
 test('untap step: a tapped permanent with stun counters stays tapped and loses one; Untap all obeys it too', () => {
@@ -484,7 +483,7 @@ test('hidden information: an opponent and a spectator never see a hand, a librar
   g.act(owner, { type: 'tap', uid: fd });
   g.act(owner, { type: 'peek', n: 2 });
   g.act(owner, { type: 'shuffle' });
-  for (let t = 0; t < 3; t++) { const x = g.turn.active; g.act(x, { type: 'nextStep' }); g.act(x, { type: 'nextStep' }); g.act(x, { type: 'endTurn' }); }
+  for (let t = 0; t < 3; t++) { const x = g.turn.active; g.act(x, { type: 'nextStep', to: 'beginCombat' }); g.act(x, { type: 'endTurn' }); }
   const b = g.players.find((p) => p.id !== owner);
   for (const [label, view, events] of [
     ['opponent state', g.stateFor(b.id), g.eventsFor(b.id, 0)],

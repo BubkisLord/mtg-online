@@ -95,6 +95,7 @@ export const KEY_ACTIONS = [
   { id: 'untapAll', label: 'Untap all', def: 'U' },
   { id: 'tapHovered', label: 'Tap or untap the hovered card', def: 'T' },
   { id: 'hold', label: 'Hold the response timer (read the card)', def: 'R' },
+  { id: 'fullControl', label: 'Full control: stop at every step', def: 'F' },
   { id: 'close', label: 'Close / cancel', def: 'Escape' },
 ];
 export const DEFAULTS = Object.freeze({
@@ -187,7 +188,7 @@ function pane(tab) {
     case 'gameplay': return `<div class="set-group">
       ${row('Auto-pay mana', 'Tap the right lands for you when you cast. Off: always pick them yourself.', sw('autoPay', s.autoPay))}
       ${row('Auto-order triggers', 'Put your simultaneous triggers on the stack in a sensible order. Off: always ask.', sw('autoOrder', s.autoOrder))}
-      ${row('Phase stops', 'Choose where the game stops for you by clicking steps on the phase ladder, on the left of the table. Defaults: your Main 1, Main 2 and declare blockers.', `<span class="tag">In game</span>`)}
+      ${row('Phase stops', 'Steps where nobody stops pass by themselves. Click steps on the phase ladder, on the left of the table: on your turn they mark where the game waits for you (your main phases always do); on other turns, where you get a window to respond (only when you have something to cast). Default: their end step. Full control (F) stops everywhere. Kept with your seat for the game.', `<span class="tag">In game</span>`)}
       <p class="muted small" style="margin-top:12px">Settings are kept in this browser only and never change the rules for anyone else.</p></div>`;
     case 'display': return `<div class="set-group">
       ${row('Card size', 'Scales cards on the table and in the deckbuilder, from 80% to 130%.', range('cardScale', s.cardScale, 80, 130, 5, '%', 'Card size'))}

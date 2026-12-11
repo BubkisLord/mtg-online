@@ -37,7 +37,7 @@ function toHand(g, pid, name) {
   return zone(g, pid, 'hand').at(-1);
 }
 // Lands onto my battlefield, untapped: their uids.
-const lands = (g, pid, ...names) => names.map((n) => { g.act(pid, { type: 'move', uid: toHand(g, pid, n), to: 'battlefield' }); return g.zones.battlefield.at(-1); });
+const lands = (g, pid, ...names) => names.map((n) => { g.act(pid, { type: 'move', uid: toHand(g, pid, n), to: 'battlefield', free: true }); return g.zones.battlefield.at(-1); });
 const emptyPool = (p) => { for (const k of Object.keys(p.manaPool)) p.manaPool[k] = 0; };
 
 test('costs: generic, coloured, hybrid, twobrid, Phyrexian, snow and X', () => {

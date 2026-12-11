@@ -2,9 +2,11 @@
 // leaves the server, so it is where hidden information is stripped: other players' hands, every
 // library's order and contents, face-down identities, seat tokens, and other players' peeks.
 import { canSee, isHiddenZone } from './zones.js';
-import { isAway } from './turns.js';
-import { castableFor, manaSources } from './mana.js';
+import { isAway, stopsOf } from './turns.js';
+import { castableFor, manaSources, landsElsewhereFor } from './mana.js';
+import { landsAllowed } from './statics.js';
 import { autoDamage, combatWaitingOn } from './combat.js';
+import { responsesFor } from './effects.js';
 
 // The card data a client needs to draw a frame (legality and set lists stay on the server).
 export function compactCard(c) {
@@ -56,7 +58,7 @@ function playerView(game, p) {
     id: p.id, name: p.name, bot: p.bot, account: p.account, connected: p.connected,
     deck: p.deck, deckName: p.deckName, ready: p.ready,
     life: p.life, poison: p.poison, commanderDamage: p.commanderDamage, counters: p.counters,
-    manaPool: p.manaPool, landsPlayed: p.landsPlayed, commanderCasts: p.commanderCasts,
+    manaPool: p.manaPool, landsPlayed: p.landsPlayed, landsAllowed: game.phase === 'playing' ? landsAllowed(game, p.id) : 1, commanderCasts: p.commanderCasts,
     mulligans: p.mulligans, kept: p.kept, toBottom: p.toBottom, lost: !!p.lost, conceded: !!p.conceded,
     lossReason: p.lossReason || null, lossHint: lossReasons(game, p)[0] || null, away: isAway(p) /* gone long enough that the others may 'eliminate' them */,
     counts: z ? { library: z.library.length, hand: z.hand.length, graveyard: z.graveyard.length, exile, command: z.command.length } : null,
@@ -68,7 +70,7 @@ function priorityView(game, me) {
   const pr = game.priority;
   if (!pr) return null;
   return {
-    uid: pr.uid, players: [...pr.players], passed: [...pr.passed], holding: [...pr.holding],
+    uid: pr.uid, step: pr.step || null, players: [...pr.players], passed: [...pr.passed], holding: [...pr.holding],
     endsIn: Math.max(0, pr.endsAt - Date.now()), length: (game.options.responseWindow || 4) * 1000,
     mine: !!me && pr.players.includes(me) && !pr.passed.includes(me),
   };
@@ -120,10 +122,15 @@ export function stateFor(game, pid, { spectator = false } = {}) {
     chat: game.chat.slice(-50),
     peek,
     suggestLoss,
+    stops: mine ? stopsOf(mine) : null, // my phase stops (turns.js)
     // Mine only: what I can cast now, and what each of my untapped mana sources makes.
     mana: mine && game.phase === 'playing' ? {
       castable: castableFor(game, me),
       sources: Object.fromEntries(manaSources(game, me).map((s) => [s.uid, { units: s.units, creature: s.creature }])),
+      // What I could respond with right now (the Counter button); never sent to anyone else.
+      responses: responsesFor(game, me),
+      // Lands in my graveyard or on top of my library that a static lets me play.
+      landsElsewhere: landsElsewhereFor(game, me),
     } : null,
   };
 }

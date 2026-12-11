@@ -27,23 +27,54 @@ export function needsCast(ctx, uid, to) {
   if (to === 'stack') return from !== 'stack';
   return to === 'battlefield' && (from === 'hand' || from === 'command') && !isLand(cardOf(ctx.state, obj));
 }
-// What the server says I can pay for (hand and command zone); elsewhere the server decides.
+// What the server says I can pay for and cast now (hand and command zone); elsewhere the server decides.
 export function canCast(ctx, uid) {
   const faces = ctx.state.mana?.castable?.[uid];
-  return !faces || faces.some((f) => f.ok && !f.land);
+  return !faces || faces.some((f) => f.ok && f.now !== false && !f.land);
+}
+// A land in my hand: can I play it now? (The server says: own turn, main phase, empty stack, once a turn.)
+export function landNow(ctx, uid) {
+  const f = (ctx.state.mana?.castable?.[uid] || []).find((x) => x.land);
+  return f ? { ok: f.now !== false, why: f.late || null } : { ok: true, why: null };
+}
+// Why it can't be cast now, for a toast or a menu label: no mana, or sorcery-speed timing.
+export function whyNotCast(ctx, uid) {
+  const spells = (ctx.state.mana?.castable?.[uid] || []).filter((f) => !f.land);
+  if (!spells.length || spells.some((f) => f.ok && f.now !== false)) return null;
+  const paid = spells.find((f) => f.ok);
+  return paid ? { timing: true, text: paid.late } : { timing: false, text: 'not enough mana' };
+}
+// The cast menu items for a card in hand or another zone: Cast, Cast choosing the mana, and Cast
+// anyway (ignoring timing) when only the timing is in the way.
+function castItems(ctx, uid) {
+  const faces = (ctx.state.mana?.castable?.[uid] || []).filter((f) => !f.land);
+  const ok = canCast(ctx, uid);
+  const why = whyNotCast(ctx, uid);
+  const cost = faces.length === 1 && faces[0].cost ? ` ${faces[0].cost}` : '';
+  const out = [
+    { label: ok ? `Cast${cost}` : `Cast${cost} (${why?.text || 'not now'})`, group: 'primary', disabled: !ok, run: () => castCard(ctx, uid) },
+    { label: 'Cast, choosing the mana…', group: 'primary', disabled: !ok, run: () => castCard(ctx, uid, { manual: true }) },
+  ];
+  if (why?.timing) out.push({ label: 'Cast anyway (ignore timing)', group: 'primary', run: () => castCard(ctx, uid, { anyway: true }) });
+  return out;
 }
 
 // Cast: pick the half (split cards) and X, optionally pick the mana sources (`manual`), then send it.
-export async function castCard(ctx, uid, { to = 'stack', manual = false } = {}) {
+export async function castCard(ctx, uid, { to = 'stack', manual = false, anyway = false } = {}) {
   const { state, ui } = ctx;
   const card = cardOf(state, state.objects[uid]);
   const name = cardName(card);
   const faces = state.mana?.castable?.[uid];
   const action = { type: 'cast', uid, to };
+  if (anyway) action.anyway = true;
   if (faces) {
     const spells = faces.filter((f) => !f.land);
-    const ok = spells.filter((f) => f.ok);
-    if (!ok.length) { ui.toast(`Not enough mana for ${name}${spells[0]?.cost ? ` (${spells[0].cost})` : ''}`, { kind: 'error' }); return; }
+    const ok = spells.filter((f) => f.ok && (anyway || f.now !== false));
+    if (!ok.length) {
+      const late = spells.find((f) => f.ok && f.now === false);
+      ui.toast(late ? `${late.name} can be cast ${late.late}` : `Not enough mana for ${name}${spells[0]?.cost ? ` (${spells[0].cost})` : ''}`, { kind: 'error' });
+      return;
+    }
     let f = ok[0];
     if (ok.length > 1) {
       f = await ui.choose(`Cast which half of ${name}?`, ok.map((o, i) => ({ label: `${o.name} ${o.cost}`, value: o, primary: i === 0 })));
@@ -56,6 +87,14 @@ export async function castCard(ctx, uid, { to = 'stack', manual = false } = {}) 
       if (!r) return;
       action.x = clamp(Math.floor(Number(r.x) || 0), 0, f.maxX);
     }
+  }
+  // A scripted spell with a target: the server picks the top legal one; with several, ask (top first).
+  const resp = to === 'stack' && state.mana?.responses?.find((r) => r.uid === uid && r.face === (action.face ?? 0));
+  if (resp && resp.targets.length > 1) {
+    const label = (t) => { const o = state.objects[t]; const c = o && cardOf(state, o); return c ? cardName(c, o.face || 0) : 'a face-down spell'; };
+    const t = await ui.choose(`${resp.name}: target which spell?`, resp.targets.map((u, i) => ({ label: label(u), value: u, primary: i === 0 })));
+    if (!t) return;
+    action.targets = [t];
   }
   if (manual) {
     const pay = await ui.pickMany(`Click the lands and other sources that pay for ${name}`, (u) => !!state.mana?.sources?.[u], 'Cast');
@@ -106,7 +145,11 @@ export function playFromHand(ctx, uid, { manual = false } = {}) {
   const obj = ctx.state.objects[uid];
   const card = cardOf(ctx.state, obj);
   if (!card) return;
-  if (isLand(card)) moveObj(ctx, uid, 'battlefield');
+  if (isLand(card)) {
+    const l = landNow(ctx, uid);
+    if (!l.ok) { ctx.ui.toast(`Lands are played ${l.why} (right-click: Play anyway)`, { kind: 'error' }); return; }
+    moveObj(ctx, uid, 'battlefield');
+  }
   else castCard(ctx, uid, { manual });
 }
 
@@ -170,14 +213,12 @@ export function objectActions(ctx, uid) {
     }
   } else if (zone === 'hand' && owned) {
     if (card && isLand(card)) {
-      A.push({ label: 'Play land', group: 'primary', run: () => playFromHand(ctx, uid) });
-      mv('To battlefield', 'battlefield');
+      const l = landNow(ctx, uid);
+      A.push({ label: l.ok ? 'Play land' : `Play land (${l.why})`, group: 'primary', disabled: !l.ok, run: () => playFromHand(ctx, uid) });
+      if (!l.ok) A.push({ label: 'Play anyway (extra land drop)', group: 'primary', run: () => moveObj(ctx, uid, 'battlefield', { anyway: true }) });
+      mv('To battlefield, not played (an effect)', 'battlefield', { free: true });
     } else {
-      const faces = (state.mana?.castable?.[uid] || []).filter((f) => !f.land);
-      const ok = canCast(ctx, uid);
-      const cost = faces.length === 1 && faces[0].cost ? ` ${faces[0].cost}` : '';
-      A.push({ label: ok ? `Cast${cost}` : `Cast${cost} (not enough mana)`, group: 'primary', disabled: !ok, run: () => castCard(ctx, uid) });
-      A.push({ label: 'Cast, choosing the mana…', group: 'primary', disabled: !ok, run: () => castCard(ctx, uid, { manual: true }) });
+      A.push(...castItems(ctx, uid));
       mv('To stack without paying', 'stack', { free: true });
       mv('To battlefield without paying', 'battlefield', { free: true });
     }
@@ -195,17 +236,19 @@ export function objectActions(ctx, uid) {
       mv('Exile', 'exile');
     }
   } else if (['graveyard', 'exile', 'command', 'library'].includes(zone) && owned) {
+    // a land here: played if a card lets me (Crucible of Worlds, Oracle of Mul Daya), else by hand
+    if (card && isLand(card) && zone !== 'command') {
+      const l = state.mana?.landsElsewhere?.[uid];
+      if (l) A.push({ label: l.now ? `Play land (${l.via})` : `Play land (${l.late})`, group: 'primary', disabled: !l.now, run: () => moveObj(ctx, uid, 'battlefield', { play: true }) });
+      else A.push({ label: 'Play land anyway (a card lets me)', group: 'primary', run: () => moveObj(ctx, uid, 'battlefield', { play: true, anyway: true }) });
+    }
     mv('To hand', 'hand');
-    mv('To battlefield', 'battlefield');
+    mv(card && isLand(card) ? 'To battlefield, not played (an effect)' : 'To battlefield', 'battlefield');
     if (zone !== 'graveyard') mv('To graveyard', 'graveyard');
     if (zone !== 'exile') mv('Exile', 'exile');
     if (zone !== 'library') { mv('Library top', 'library', { index: 0 }); mv('Library bottom', 'library', { index: -1 }); }
     if (!(card && isLand(card))) {
-      const ok = canCast(ctx, uid);
-      const faces = (state.mana?.castable?.[uid] || []).filter((f) => !f.land);
-      const cost = faces.length === 1 && faces[0].cost ? ` ${faces[0].cost}` : '';
-      A.push({ label: ok ? `Cast${cost}` : `Cast${cost} (not enough mana)`, group: 'primary', disabled: !ok, run: () => castCard(ctx, uid) });
-      A.push({ label: 'Cast, choosing the mana…', group: 'primary', disabled: !ok, run: () => castCard(ctx, uid, { manual: true }) });
+      A.push(...castItems(ctx, uid));
       mv('To stack without paying', 'stack', { free: true });
       if (zone === 'command') mv('To battlefield without paying', 'battlefield', { free: true });
     }
