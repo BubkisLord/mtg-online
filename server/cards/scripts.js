@@ -94,4 +94,50 @@ export const SCRIPTS = {
   'Sakura-Tribe Elder': { status: 'full', activated: [{ cost: 'sacrifice', text: 'Sacrifice: search for a basic land, put it onto the battlefield tapped.', do: [{ search: { type: 'Basic Land', to: 'battlefield', tapped: true } }] }] },
   'Village Rites': { status: 'full', additional: { sacrifice: 'creature.you' }, spell: [{ do: [{ draw: 2 }] }] },
   'Hunger of the Howlpack': { status: 'full', spell: [{ target: 'creature', do: [{ addCounter: { n: 1, morbid: 3 } }] }] },
+
+  // ---- Precon staples (most common across the imported precon library)
+  // Mana rocks and lands that tap for the commander's colours or an opponent's (mana.js reads their text).
+  'Arcane Signet': { status: 'full' },
+  'Command Tower': { status: 'full' },
+  'Exotic Orchard': { status: 'full' },
+  'Fellwar Stone': { status: 'full' },
+  'Temple of the False God': { status: 'full' }, // "five or more lands": mana.js
+  'Path of Ancestry': { status: 'partial', entersTapped: true }, // the scry when the mana casts a creature: by hand
+  "Commander's Sphere": { status: 'full', activated: [{ cost: 'sacrifice', text: 'Sacrifice: draw a card.', do: [{ draw: 1 }] }] },
+  'Mind Stone': { status: 'full', activated: [{ cost: '{1}, {T}, sacrifice', text: '{1}, {T}, Sacrifice: draw a card.', do: [{ draw: 1 }] }] },
+  'Reliquary Tower': { status: 'full', static: [{ noMaxHandSize: true }] },
+  "Rogue's Passage": { status: 'full', activated: [{ cost: '{4}, {T}', target: 'creature', text: "{4}, {T}: Target creature can't be blocked this turn.", do: [{ grantKeyword: 'unblockable' }] }] },
+  // Fetch a basic land
+  'Evolving Wilds': { status: 'full', activated: [{ cost: '{T}, sacrifice', text: '{T}, Sacrifice: search for a basic land, onto the battlefield tapped.', do: [{ search: { type: 'Basic Land', to: 'battlefield', tapped: true } }] }] },
+  'Terramorphic Expanse': { status: 'full', activated: [{ cost: '{T}, sacrifice', text: '{T}, Sacrifice: search for a basic land, onto the battlefield tapped.', do: [{ search: { type: 'Basic Land', to: 'battlefield', tapped: true } }] }] },
+  'Fabled Passage': { status: 'full', activated: [{ cost: '{T}, sacrifice', text: '{T}, Sacrifice: search for a basic land, onto the battlefield tapped (untapped with four or more lands).', do: [{ search: { type: 'Basic Land', to: 'battlefield', tapped: true, untapIfLands: 4 } }] }] },
+  Cultivate: { status: 'full', spell: [{ do: [{ search: { type: 'Basic Land', n: 2, to: ['battlefield', 'hand'], tapped: true } }] }] },
+  Farseek: { status: 'full', spell: [{ do: [{ search: { type: 'Land', anyOf: ['Plains', 'Island', 'Swamp', 'Mountain'], to: 'battlefield', tapped: true } }] }] },
+  // Check lands: tapped unless you control one of the two types
+  'Sulfur Falls': { status: 'full', entersTapped: { unlessControl: ['Island', 'Mountain'] } },
+  'Clifftop Retreat': { status: 'full', entersTapped: { unlessControl: ['Mountain', 'Plains'] } },
+  'Isolated Chapel': { status: 'full', entersTapped: { unlessControl: ['Plains', 'Swamp'] } },
+  'Hinterland Harbor': { status: 'full', entersTapped: { unlessControl: ['Forest', 'Island'] } },
+  'Drowned Catacomb': { status: 'full', entersTapped: { unlessControl: ['Island', 'Swamp'] } },
+  'Sunpetal Grove': { status: 'full', entersTapped: { unlessControl: ['Forest', 'Plains'] } },
+  'Dragonskull Summit': { status: 'full', entersTapped: { unlessControl: ['Swamp', 'Mountain'] } },
+  'Woodland Cemetery': { status: 'full', entersTapped: { unlessControl: ['Swamp', 'Forest'] } },
+  'Rootbound Crag': { status: 'full', entersTapped: { unlessControl: ['Mountain', 'Forest'] } },
+  // Battle lands: tapped unless you control two or more basic lands
+  'Prairie Stream': { status: 'full', entersTapped: { unlessBasics: 2 } },
+  'Canopy Vista': { status: 'full', entersTapped: { unlessBasics: 2 } },
+  'Smoldering Marsh': { status: 'full', entersTapped: { unlessBasics: 2 } },
+  'Sunken Hollow': { status: 'full', entersTapped: { unlessBasics: 2 } },
+  'Cinder Glade': { status: 'full', entersTapped: { unlessBasics: 2 } },
+  // Tapped lands
+  'Seaside Citadel': { status: 'full', entersTapped: true },
+  'Irrigated Farmland': { status: 'partial', entersTapped: true }, // cycling: by hand
+  // Equipment
+  'Lightning Greaves': { status: 'full', static: [{ grant: ['haste', 'shroud'], filter: 'creature.equipped' }] }, // equip {0}: keywords.js
+  'Swiftfoot Boots': { status: 'full', static: [{ grant: ['hexproof', 'haste'], filter: 'creature.equipped' }] },
+  // Spells
+  'Path to Exile': { status: 'full', spell: [{ target: 'creature', do: [{ exile: true }, { search: { type: 'Basic Land', to: 'battlefield', tapped: true, who: 'targetController' } }] }] },
+  Harmonize: { status: 'full', spell: [{ do: [{ draw: 3 }] }] },
+  "Night's Whisper": { status: 'full', spell: [{ do: [{ draw: 2 }, { loseLife: 2 }] }] },
+  'Beast Within': { status: 'full', spell: [{ target: 'permanent', do: [{ destroy: true }, { createToken: { name: 'Beast', pt: [3, 3], colors: ['G'], types: 'Token Creature — Beast' }, to: 'targetController' }] }] },
 };

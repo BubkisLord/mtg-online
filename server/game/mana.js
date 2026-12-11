@@ -126,6 +126,9 @@ export function parseManaAbilities(text) {
     if (/^(\{[WUBRGC]\})+$/.test(what)) choices = [syms];
     else if (syms.length > 1 && what.replace(/\{[WUBRGC]\}/g, '').replace(/,|\bor\b|\s/g, '') === '') choices = syms.map((c) => [c]);
     else if (/^one mana of any colou?r$/i.test(what)) choices = WUBRG.map((c) => [c]);
+    // worked out on the battlefield (manaAbilitiesOf): the commander's colours, an opponent's lands'
+    else if (/^one mana of any colou?r in your commanders?'s? colou?r identity$/i.test(what)) choices = 'identity';
+    else if (/^one mana of any colou?r that a land an opponent controls could produce$/i.test(what)) choices = 'opponentLands';
     if (choices) out.push({ choices, extra: m[2].trim() });
   }
   return out;
@@ -151,7 +154,38 @@ export function manaAbilitiesOf(game, o) {
       if (st.grantMana && matches(game, st.filter || 'creature.you', o, { controller: st.controller, source: st.source })) abilities.push({ choices: [[...st.grantMana]], extra: '' });
     }
   }
-  return abilities.map((a) => ({ ...a, type }));
+  return abilities.map((a) => {
+    let { choices } = a;
+    // "Any colour in your commander's colour identity" (Arcane Signet, Command Tower): none without one.
+    if (choices === 'identity') {
+      const ids = new Set();
+      for (const x of game.objects.values()) if (x.isCommander && x.owner === o.controller) for (const c of game.card(x.card)?.identity || []) ids.add(c);
+      choices = WUBRG.filter((c) => ids.has(c)).map((c) => [c]);
+    }
+    // "Any colour a land an opponent controls could produce" (Exotic Orchard, Fellwar Stone).
+    if (choices === 'opponentLands') {
+      const ids = new Set();
+      for (const u of game.zones.battlefield) {
+        const x = game.objects.get(u);
+        if (x.controller === o.controller || !/\bLand\b/.test(game.card(x.card)?.type || x.token?.types || '')) continue;
+        const card = game.card(x.card);
+        for (const ab of parseManaAbilities(card?.text || '')) if (Array.isArray(ab.choices)) for (const ch of ab.choices) for (const c of ch) if (c !== 'C') ids.add(c);
+        for (const [t, c] of Object.entries(BASIC)) if (new RegExp(`\\b${t}\\b`).test(card?.type || '')) ids.add(c);
+      }
+      choices = WUBRG.filter((c) => ids.has(c)).map((c) => [c]);
+    }
+    return { ...a, choices, type };
+  }).filter((a) => {
+    if (!a.choices.length) return false;
+    // "Activate only if you control five or more lands." (Temple of the False God)
+    const need = /Activate only if you control (\w+) or more lands/i.exec(a.extra || '');
+    if (need) {
+      const n = { two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7 }[need[1].toLowerCase()] ?? Number(need[1]);
+      const lands = game.zones.battlefield.filter((u) => { const x = game.objects.get(u); return x.controller === o.controller && /\bLand\b/.test(game.card(x.card)?.type || ''); }).length;
+      if (lands < n) return false;
+    }
+    return true;
+  });
 }
 
 const hasHaste = (game, o) => hasKeyword(game, o, 'haste');

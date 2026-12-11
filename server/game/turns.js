@@ -7,6 +7,7 @@ import { beginCombat, leaveDamageStep, endCombat, combatNextStep, cantAttack, is
 import { castableFor } from './mana.js';
 import { hasTargetsFor } from './effects.js';
 import { settle, record } from './triggers.js';
+import { allStatics } from './layers.js';
 
 const STEP_NAMES = { untap: 'untap', upkeep: 'upkeep', draw: 'draw step', main1: 'first main phase', beginCombat: 'beginning of combat', attackers: 'declare attackers', blockers: 'declare blockers', damage: 'combat damage', endCombat: 'end of combat', main2: 'second main phase', end: 'end step', cleanup: 'cleanup' };
 export const stepName = (s) => STEP_NAMES[s] || s;
@@ -127,7 +128,9 @@ const anyAttacker = (game, pid) => game.zones.battlefield.some((uid) => {
 
 // Cleanup: the active player discards down to their maximum hand size (rule 514.1).
 export const MAX_HAND = 7;
-export const toDiscard = (game) => (game.turn?.step === 'cleanup' ? Math.max(0, zoneList(game, 'hand', game.turn.active).length - MAX_HAND) : 0);
+// Seven, or no limit with a "You have no maximum hand size" permanent (Reliquary Tower).
+export const handLimit = (game, pid) => (allStatics(game).some((st) => st.noMaxHandSize && st.controller === pid) ? Infinity : MAX_HAND);
+export const toDiscard = (game) => (game.turn?.step === 'cleanup' ? Math.max(0, zoneList(game, 'hand', game.turn.active).length - handLimit(game, game.turn.active)) : 0);
 
 // Why play waits at the current step: 'active' (the active player acts, or has a stop here),
 // { window: [pids] } (other players' stops), or null (move on by itself).
@@ -218,7 +221,7 @@ export function endTurn(game, p) {
   requireActive(game, p, 'end the turn');
   if (game.turn.step === 'damage') leaveDamageStep(game);
   // Too many cards: the turn stops in cleanup for the discard (discard() then passes the turn).
-  if (zoneList(game, 'hand', game.turn.active).length > MAX_HAND) {
+  if (zoneList(game, 'hand', game.turn.active).length > handLimit(game, game.turn.active)) {
     if (game.turn.step !== 'cleanup') { game.combat = null; enterStep(game, 'cleanup'); }
     return;
   }

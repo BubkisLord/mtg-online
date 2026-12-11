@@ -99,12 +99,14 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
   return { obj, old };
 }
 
-// "This enters tapped unless you control a Plains or an Island" (a script's `entersTapped`).
+// "This enters tapped unless you control a Plains or an Island" (a script's `entersTapped`):
+// true, { unlessControl: [types] }, or { unlessBasics: 2 } ("two or more basic lands").
 function entersTapped(game, o) {
   const rule = scriptOf(game, o)?.entersTapped;
   if (!rule) return false;
   if (rule === true) return true;
   const others = game.zones.battlefield.filter((u) => u !== o.uid).map((u) => game.objects.get(u)).filter((x) => x.controller === o.controller);
+  if (rule.unlessBasics) return others.filter((x) => /\bBasic\b.*\bLand\b/.test(characteristics(game, x).type)).length < rule.unlessBasics;
   return !(rule.unlessControl || []).some((t) => others.some((x) => new RegExp(`\\b${t}\\b`).test(characteristics(game, x).type)));
 }
 

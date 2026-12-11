@@ -11,7 +11,7 @@
 // An effect that needs a choice while resolving (scry, search) pauses resolution: the spell stays
 // on the stack, its controller chooses (triggers.js `choose`, or the scry look's peekDone), and
 // resolution carries on from that effect.
-import { moveObject, zoneList, drawCards, shuffleLibrary, removeObject } from './zones.js';
+import { moveObject, zoneList, drawCards, shuffleLibrary, removeObject, newObject } from './zones.js';
 import { castFaces, maxX, costText, parseCost, taxFor, timingProblem, manaSources, solve, applyPayment } from './mana.js';
 import { SCRIPTS } from '../cards/scripts.js';
 import { characteristics, hasKeyword } from './layers.js';
@@ -231,28 +231,77 @@ const EFFECTS = {
   },
   // Search your library for a card with these type words and put it somewhere, then shuffle.
   // { search: { type: 'Basic Land', to: 'battlefield', tapped: true } }
+  //   type: words its type line must all have · anyOf: ['Plains', 'Island'] (any one of them)
+  //   n: up to N cards · to: a zone, or one zone per card found (Cultivate: ['battlefield', 'hand'])
+  //   who: 'targetController' (Path to Exile) · untapIfLands: N (Fabled Passage)
   search(game, ctx, spec) {
-    const p = pl(game, ctx.controller);
+    const pid = spec.who === 'targetController' ? (ctx.targetControllers?.[0] ?? null) : ctx.controller;
+    const p = pl(game, pid);
     if (!p) return null;
     const lib = zoneList(game, 'library', p.id);
+    const n = spec.n || 1;
+    const what = spec.anyOf ? spec.anyOf.join(', ').replace(/, ([^,]+)$/, ' or $1') : String(spec.type || 'card').toLowerCase();
     if (!ctx.answer) {
       const words = String(spec.type || '').split(/\s+/).filter(Boolean);
-      const fits = lib.filter((u) => { const line = game.card(game.objects.get(u).card)?.type || ''; return words.every((w) => new RegExp(`\\b${w}\\b`).test(line)); });
-      const seen = new Set();
-      const options = fits.filter((u) => { const c = game.objects.get(u).card; if (seen.has(c)) return false; seen.add(c); return true; })
+      const fits = lib.filter((u) => {
+        const line = game.card(game.objects.get(u).card)?.type || '';
+        return words.every((w) => new RegExp(`\\b${w}\\b`).test(line)) && (!spec.anyOf || spec.anyOf.some((w) => new RegExp(`\\b${w}\\b`).test(line)));
+      });
+      // one option per copy up to N of each card (two Forests for Cultivate), named once per copy
+      const seen = new Map();
+      const options = fits.filter((u) => { const c = game.objects.get(u).card; const k = seen.get(c) || 0; if (k >= n) return false; seen.set(c, k + 1); return true; })
         .map((u) => ({ value: u, label: game.cardName(game.objects.get(u)), card: game.objects.get(u).card }));
-      return { wait: { pid: p.id, kind: 'resolve', private: true, prompt: `Search your library for a ${String(spec.type).toLowerCase()} card`, options, min: 0, max: Math.min(1, options.length) } };
+      const where = Array.isArray(spec.to) ? ` (the first onto the battlefield${spec.tapped ? ' tapped' : ''}, the next into your hand)` : '';
+      return { wait: { pid: p.id, kind: 'resolve', private: true, prompt: `Search your library for ${n > 1 ? `up to ${n} ${what} cards` : `a ${what} card`}${where}`, options, min: 0, max: Math.min(n, options.length) } };
     }
-    let said = `${p.name} searched their library and found nothing`;
-    const uid = ctx.answer[0];
-    const o = uid && game.objects.get(uid);
-    if (o && o.zone === 'library' && o.owner === p.id) {
-      const { obj } = moveObject(game, o, spec.to || 'hand', { by: null, quiet: true, controller: p.id });
-      if (obj && spec.tapped) obj.tapped = true;
-      said = `${p.name} searched their library for ${game.cardName(o)}${spec.to === 'battlefield' ? ` and put it onto the battlefield${spec.tapped ? ' tapped' : ''}` : ''}`;
-    }
+    const found = [];
+    (ctx.answer || []).slice(0, n).forEach((uid, i) => {
+      const o = uid && game.objects.get(uid);
+      if (!o || o.zone !== 'library' || o.owner !== p.id) return;
+      const to = Array.isArray(spec.to) ? spec.to[Math.min(i, spec.to.length - 1)] : spec.to || 'hand';
+      const { obj } = moveObject(game, o, to, { by: null, quiet: true, controller: p.id });
+      if (obj && to === 'battlefield' && spec.tapped) obj.tapped = true;
+      if (obj && to === 'battlefield' && spec.untapIfLands) {
+        const lands = game.zones.battlefield.filter((u) => { const x = game.objects.get(u); return x.controller === p.id && /\bLand\b/.test(characteristics(game, x).type); }).length;
+        if (lands >= spec.untapIfLands) obj.tapped = false;
+      }
+      found.push(`${game.cardName(o)}${to === 'battlefield' ? ` onto the battlefield${obj?.tapped ? ' tapped' : ''}` : to === 'hand' ? ' into their hand' : ''}`);
+    });
     shuffleLibrary(game, p.id);
-    return said;
+    return found.length ? `${p.name} searched their library: ${found.join(', ')}` : `${p.name} searched their library and found nothing`;
+  },
+  // You lose N life (Night's Whisper).
+  loseLife(game, ctx, n, eff) {
+    const out = [];
+    for (const t of who(game, ctx, eff.to)) {
+      const p = pl(game, t);
+      if (!p) continue;
+      p.life -= n;
+      out.push(`${p.name} lost ${n} life (${p.life})`);
+    }
+    return out.join(', ') || null;
+  },
+  // Create a token: { createToken: { name, pt, types, colors, text }, to: 'targetController' | 'you' }.
+  createToken(game, ctx, spec, eff) {
+    const pid = eff.to === 'targetController' ? ctx.targetControllers?.[0] : ctx.controller;
+    const p = pl(game, pid);
+    if (!p) return null;
+    const o = newObject(game, { card: null, owner: p.id, controller: p.id, zone: 'battlefield', token: { name: spec.name, pt: spec.pt || null, colors: spec.colors || [], types: spec.types || 'Token Creature', text: spec.text || '' } });
+    game.zones.battlefield.push(o.uid);
+    o.summoningSick = true;
+    (game.trig ||= []).push({ type: 'move', from: null, to: 'battlefield', oldUid: null, newUid: o.uid, card: null, face: 0, controller: p.id, owner: p.id, token: true, creature: /\bCreature\b/.test(o.token.types), land: false, keywords: [], counters: {} });
+    return `${p.name} created a ${spec.pt ? `${spec.pt.join('/')} ` : ''}${spec.name} token`;
+  },
+  // Until end of turn, the target has a keyword: { grantKeyword: 'unblockable' } (Rogue's Passage).
+  grantKeyword(game, ctx, k, eff) {
+    const out = [];
+    for (const t of who(game, ctx, eff.to)) {
+      const o = objOf(game, t);
+      if (!o || o.zone !== 'battlefield') continue;
+      o.temp.keywords = [...new Set([...(o.temp.keywords || []), k])];
+      out.push(k === 'unblockable' ? `${game.cardName(o)} can't be blocked this turn` : `${game.cardName(o)} gains ${k} until end of turn`);
+    }
+    return out.join(', ') || null;
   },
   // Sacrifice the permanent this ability belongs to.
   sacrifice(game, ctx) {
@@ -325,7 +374,9 @@ export function resolveScripted(game, o, script, spellName, { ask }) {
     }
     const legal = part ? (o.targets || []).filter((t) => legalTargets(game, o, part, o.controller).includes(t)) : [];
     const fizzled = !!part && (o.targets || []).length > 0 && !legal.length;
-    o.resolving = { part: 0, eff: 0, targets: legal, fizzled, done: [], answer: null };
+    // who controlled each target as it resolves starts (still known once it has been exiled)
+    const targetControllers = legal.map((t) => game.objects.get(t)?.controller ?? (game.playerById(t) ? t : null));
+    o.resolving = { part: 0, eff: 0, targets: legal, targetControllers, fizzled, done: [], answer: null };
   }
   const r = o.resolving;
   game.priority = null;
@@ -339,7 +390,7 @@ export function resolveScripted(game, o, script, spellName, { ask }) {
         const eff = p.do[r.eff];
         const kind = Object.keys(eff).find((k) => k !== 'to');
         if (!EFFECTS[kind]) throw new Error(`Unknown effect ${kind} in the script for ${spellName}`);
-        const said = EFFECTS[kind](game, { ...ctx, part: p, targets: p.target ? r.targets : [], answer: r.answer }, eff[kind], eff);
+        const said = EFFECTS[kind](game, { ...ctx, part: p, targets: p.target ? r.targets : [], targetControllers: r.targetControllers || [], answer: r.answer }, eff[kind], eff);
         r.answer = null;
         if (said && typeof said === 'object') {
           if (said.wait) ask(game, { ...said.wait, resume: { uid: o.uid } });
