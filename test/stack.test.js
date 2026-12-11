@@ -38,7 +38,8 @@ function toHand(g, pid, name) {
   return zone(g, pid, 'hand').at(-1);
 }
 const lands = (g, pid, ...names) => names.map((nm) => { g.act(pid, { type: 'move', uid: toHand(g, pid, nm), to: 'battlefield', free: true }); return g.zones.battlefield.at(-1); });
-const cast = (g, pid, name) => { g.act(pid, { type: 'cast', uid: toHand(g, pid, name) }); return g.zones.stack.at(-1); };
+// Lightning Bolt aims at the other player unless told otherwise (it needs a target now).
+const cast = (g, pid, name, extra = {}) => { g.act(pid, { type: 'cast', uid: toHand(g, pid, name), ...(name === 'Lightning Bolt' && { targets: [g.players.find((x) => x.id !== pid).id] }), ...extra }); return g.zones.stack.at(-1); };
 const names = (g, uids) => uids.map((u) => g.cardNameByRef(obj(g, u).card));
 
 test('casting opens a response window for everyone but the caster; the timer resolves it', () => {
@@ -72,7 +73,7 @@ test('a window closes early only once everyone in it has passed; instants go to 
   g.act(c.id, { type: 'pass' });
   assert.equal(g.zones.stack.length, 0);
   assert.deepEqual(names(g, zone(g, a.id, 'graveyard')), ['Lightning Bolt']);
-  assert.match(g.events.at(-1).text, /Carry out its effect by hand/);
+  assert.match(g.events.at(-1).text, /Lightning Bolt resolved \(3 damage to P\d \(17\)\)/); // scripted now (M3)
   throwsGame(() => g.act(b.id, { type: 'pass' }), /Nothing is waiting/);
 });
 

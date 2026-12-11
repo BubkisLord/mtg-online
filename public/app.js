@@ -466,14 +466,17 @@ function renderWaiting() {
   const seatsHtml = [];
   for (let i = 0; i < n; i++) {
     const p = state.players[i];
-    if (!p) { seatsHtml.push(i >= m.maxPlayers ? `<div class="seat open unused">${icon('seat')}<span class="seat-open-t">Not used in ${esc(m.name)}</span></div>` : `<div class="seat open">${icon('seat')}<span class="seat-open-t">Open seat</span><button class="link-btn small" data-copy-invite>Copy the invite</button></div>`); continue; }
+    if (!p) { seatsHtml.push(i >= m.maxPlayers ? `<div class="seat open unused">${icon('seat')}<span class="seat-open-t">Not used in ${esc(m.name)}</span></div>` : `<div class="seat open">${icon('seat')}<span class="seat-open-t">Open seat</span><button class="link-btn small" data-copy-invite>Copy the invite</button>${host ? '<button class="link-btn small" data-add-bot title="A rudimentary bot: plays lands and creatures, aims burn and removal, attacks, blocks and counters. Plays a baseline deck unless you pick another.">Add a bot</button>' : ''}</div>`); continue; }
     const d = p.deck && deckById(p.deck);
     seatsHtml.push(`<div class="seat${p.id === me ? ' you' : ''}${p.ready ? ' ready' : ''}">
       ${p.id === me ? '<span class="tag brass you-tag">You</span>' : ''}
       ${host && p.id !== me ? `<button class="icon-btn kick" data-kick="${esc(p.id)}" title="Remove ${esc(p.name)} from the table" aria-label="Remove ${esc(p.name)}">${icon('x')}</button>` : ''}
       ${avatar(p.name, { cls: 'lg', dot: p.connected ? 'on' : 'away', key: p.account || p.name })}
       <div class="seat-name">${p.id === (state.host ?? state.players[0]?.id) ? `<span title="Host">${icon('crown')}</span>` : ''}<span>${esc(p.name)}</span></div>
-      <div class="seat-deck${p.deckName ? '' : ' none'}">${p.deckName ? esc(p.deckName) : p.connected ? (p.id === me ? 'Pick a deck below' : 'Choosing a deck…') : 'Away'}</div>
+      ${p.bot ? '<span class="tag bot-tag" title="Played by the server: lands, creatures, attacks, blocks and counters">Bot</span>' : ''}
+      ${p.bot && host
+    ? `<select class="seat-bot-deck" data-bot-deck="${esc(p.id)}" aria-label="${esc(p.name)}'s deck">${(legalDecks().some((x) => x.id === p.deck) ? [] : [{ id: p.deck || '', name: p.deckName || 'No deck' }]).concat(legalDecks()).map((x) => `<option value="${esc(x.id)}"${x.id === p.deck ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select>`
+    : `<div class="seat-deck${p.deckName ? '' : ' none'}">${p.deckName ? esc(p.deckName) : p.connected ? (p.id === me ? 'Pick a deck below' : 'Choosing a deck…') : 'Away'}</div>`}
       ${d ? pips(d.identity) : '<span class="pips-gap"></span>'}
       <div class="seat-state">${p.ready ? `<span class="tag ok">${icon('check').replace('<svg', '<svg style="width:12px;height:12px;margin-right:4px"')}Ready</span>` : `<span class="tag">${p.connected ? 'Not ready' : 'Disconnected'}</span>`}</div>
     </div>`);
@@ -481,9 +484,11 @@ function renderWaiting() {
   $('seats').style.gridTemplateColumns = `repeat(${n}, minmax(0, 1fr))`;
   $('seats').innerHTML = seatsHtml.join('');
   for (const b of $('seats').querySelectorAll('[data-copy-invite]')) b.onclick = () => copyText($('shareLink').textContent, 'Invite link copied');
+  for (const b of $('seats').querySelectorAll('[data-add-bot]')) b.onclick = () => send({ type: 'addBot' });
+  for (const sel of $('seats').querySelectorAll('[data-bot-deck]')) sel.onchange = () => send({ type: 'botDeck', playerId: sel.dataset.botDeck, id: sel.value });
   for (const b of $('seats').querySelectorAll('[data-kick]')) b.onclick = async () => {
     const p = state.players.find((x) => x.id === b.dataset.kick);
-    if (await askConfirm(`${p?.name || 'They'} will be removed from this table and can't rejoin it.`, { title: 'Remove player?', ok: 'Remove', danger: true })) send({ type: 'kick', playerId: b.dataset.kick });
+    if (p?.bot || await askConfirm(`${p?.name || 'They'} will be removed from this table and can't rejoin it.`, { title: 'Remove player?', ok: 'Remove', danger: true })) send({ type: 'kick', playerId: b.dataset.kick });
   };
 
   // mode and house rules (only rebuilt when they change, so a slider isn't reset mid-drag)

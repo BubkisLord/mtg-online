@@ -2,6 +2,9 @@
 // the player's untapped sources (DESIGN.md "Costs, choices and card types").
 // Auto-pay taps the sources that leave the most options open: pool mana first, then plain sources
 // (basics before duals, lands before creatures), keeping the colours the rest of the hand needs.
+import { hasKeyword, allStatics } from './layers.js';
+import { matches } from './targets-filter.js';
+import { KEYWORDS } from '../cards/keywords.js';
 import { GameError } from './errors.js';
 import { landsAllowed, landsFromSource } from './statics.js';
 
@@ -142,10 +145,16 @@ export function manaAbilitiesOf(game, o) {
     const colors = Object.entries(BASIC).filter(([t]) => new RegExp(`\\b${t}\\b`).test(type)).map(([, c]) => c);
     if (colors.length && /\bLand\b/.test(type)) abilities.push({ choices: colors.map((c) => [c]), extra: '' });
   }
+  // Granted by a static ("Each creature you control with a counter on it has '{T}: Add {G}.'").
+  if (o.zone === 'battlefield') {
+    for (const st of allStatics(game)) {
+      if (st.grantMana && matches(game, st.filter || 'creature.you', o, { controller: st.controller, source: st.source })) abilities.push({ choices: [[...st.grantMana]], extra: '' });
+    }
+  }
   return abilities.map((a) => ({ ...a, type }));
 }
 
-const hasHaste = (game, o) => (game.card(o.card)?.keywords || []).includes('Haste') || (o.temp?.keywords || []).some((k) => /^haste$/i.test(k));
+const hasHaste = (game, o) => hasKeyword(game, o, 'haste');
 
 // The untapped permanents a player can tap for mana right now.
 export function manaSources(game, pid) {
@@ -300,9 +309,9 @@ function pickSources(game, pid, pay) {
 }
 
 // The payment for casting object o (face, X): null when it can't be paid.
-export function paymentFor(game, p, o, { face = 0, x = 0, pay = null } = {}) {
+export function paymentFor(game, p, o, { face = 0, x = 0, pay = null, cost: costStr = null } = {}) {
   const f = castFaces(game.card(o.card))[face];
-  const cost = parseCost(f?.cost);
+  const cost = parseCost(costStr ?? f?.cost);
   const sources = pickSources(game, p.id, pay);
   return {
     cost, face: f, tax: taxFor(game, o),
@@ -311,15 +320,30 @@ export function paymentFor(game, p, o, { face = 0, x = 0, pay = null } = {}) {
 }
 
 // The largest X this face can be cast with (0 when there is no X, -1 when it can't be cast at all).
-export function maxX(game, p, o, face = 0) {
+export function maxX(game, p, o, face = 0, costStr = null) {
   const f = castFaces(game.card(o.card))[face];
-  const cost = parseCost(f?.cost);
+  const cost = parseCost(costStr ?? f?.cost);
   const args = { pool: p.manaPool, sources: manaSources(game, p.id), life: p.life, extraGeneric: taxFor(game, o) };
   if (!solve(cost, { ...args, x: 0 })) return -1;
   if (!cost.x) return 0;
   let x = 0;
   while (x < X_MAX && solve(cost, { ...args, x: x + 1 })) x++;
   return x;
+}
+
+// Alternative costs a card has from its keywords (flashback, evoke, spectacle), read from its text:
+// [{ alt, cost, from?: 'graveyard', ok: whether its condition holds now }].
+export function altCostsFor(game, pid, card) {
+  if (!card) return [];
+  const out = [];
+  for (const k of (card.keywords || []).map((w) => w.toLowerCase())) {
+    const def = KEYWORDS[k];
+    const alt = def?.alt?.(card.text || '');
+    if (!alt) continue;
+    const ok = def.if !== 'opponentLostLife' || game.players.some((x) => x.id !== pid && !x.lost && x.lostLifeThisTurn);
+    out.push({ alt: k, cost: alt.cost, from: def.from || 'hand', ok });
+  }
+  return out;
 }
 
 // For the client: which of my cards in hand and the command zone can be cast now, per face.
@@ -337,8 +361,20 @@ export function castableFor(game, pid) {
       if (isLandType(f.type)) { const late = landProblem(game, pid); return { face: f.face, name: f.name, land: true, ok: true, now: !late, late }; }
       const mx = maxX(game, p, o, f.face);
       const late = timingProblem(game, pid, game.card(o.card), f);
-      return { face: f.face, name: f.name, cost: costText(parseCost(f.cost), 0, taxFor(game, o)), ok: mx >= 0, now: !late, late, maxX: Math.max(0, mx), hasX: parseCost(f.cost).x > 0, permanent: isPermanentType(f.type) };
+      const alts = altCostsFor(game, pid, game.card(o.card)).filter((a) => a.from === 'hand').map((a) => ({ ...a, met: a.ok, ok: a.ok && maxX(game, p, o, f.face, a.cost) >= 0 })); // met: its condition (spectacle)
+      return { face: f.face, name: f.name, cost: costText(parseCost(f.cost), 0, taxFor(game, o)), ok: mx >= 0 || alts.some((a) => a.ok), now: !late, late, maxX: Math.max(0, mx), hasX: parseCost(f.cost).x > 0, permanent: isPermanentType(f.type), ...(alts.length && { alts, normal: mx >= 0 }) };
     });
+  }
+  // Cards in my graveyard with flashback: castable from there for that cost.
+  for (const uid of z.graveyard) {
+    const o = game.objects.get(uid);
+    const card = game.card(o.card);
+    const fb = altCostsFor(game, pid, card).filter((a) => a.from === 'graveyard');
+    if (!fb.length) continue;
+    const f = castFaces(card)[0];
+    const late = timingProblem(game, pid, card, f);
+    const alts = fb.map((a) => ({ ...a, met: true, ok: maxX(game, p, o, 0, a.cost) >= 0 }));
+    out[uid] = [{ face: 0, name: f.name, cost: alts[0].cost, ok: alts.some((a) => a.ok), now: !late, late, maxX: 0, hasX: false, permanent: isPermanentType(f.type), alts, normal: false, from: 'graveyard' }];
   }
   return out;
 }

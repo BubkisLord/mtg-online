@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Game, GameError } from '../server/game/engine.js';
 import { timingProblem } from '../server/game/mana.js';
-import { fixtureDb, deckOf } from './helpers.js';
+import { fixtureDb, deckOf, endTurn } from './helpers.js';
 
 const db = fixtureDb();
 const ref = (name) => db.named(name).id;
@@ -64,18 +64,18 @@ test('nothing at sorcery speed while the stack holds a spell; instants are fine'
   toStep(g, 'main1');
   land(g, a.id, 'Forest'); land(g, a.id, 'Mountain');
   land(g, b.id, 'Mountain');
-  g.act(a.id, { type: 'cast', uid: toHand(g, a.id, 'Lightning Bolt') });
+  g.act(a.id, { type: 'cast', targets: [g.players.find((x) => x.id !== a.id).id], uid: toHand(g, a.id, 'Lightning Bolt') });
   const elves = toHand(g, a.id, 'Llanowar Elves');
   throwsGame(() => g.act(a.id, { type: 'cast', uid: elves }), /only while the stack is empty/);
   // the opponent answers with an instant on the active player's turn
-  g.act(b.id, { type: 'cast', uid: toHand(g, b.id, 'Lightning Bolt') });
+  g.act(b.id, { type: 'cast', targets: [g.players.find((x) => x.id !== b.id).id], uid: toHand(g, b.id, 'Lightning Bolt') });
   assert.equal(g.zones.stack.length, 2);
   // an instant in the opponent's upkeep, with nothing on the stack
   g.tick(g.priority.endsAt); g.tick(g.priority.endsAt);
-  g.act(a.id, { type: 'endTurn' });
+  endTurn(g, a.id);
   assert.equal(g.turn.active, b.id);
   land(g, a.id, 'Mountain');
-  g.act(a.id, { type: 'cast', uid: toHand(g, a.id, 'Lightning Bolt') });
+  g.act(a.id, { type: 'cast', targets: [g.players.find((x) => x.id !== a.id).id], uid: toHand(g, a.id, 'Lightning Bolt') });
   assert.equal(g.zones.stack.length, 1);
 });
 

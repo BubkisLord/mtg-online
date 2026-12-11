@@ -440,6 +440,8 @@ button.chip:hover { border-color: var(--line-3); color: var(--text); }
 .seat .kick { position: absolute; top: 6px; right: 6px; width: 28px; height: 28px; opacity: 0; }
 .seat:hover .kick, .seat .kick:focus-visible { opacity: 1; }
 .seat .you-tag { position: absolute; top: 10px; left: 10px; }
+.seat .bot-tag { position: absolute; top: 10px; left: 10px; }
+.seat-bot-deck { max-width: 100%; font: 14px/1.2 var(--font-text); color: var(--text-2); background: rgba(10, 8, 6, .45); border: 1px solid var(--line-2); border-radius: var(--r-sm, 6px); padding: 3px 6px; }
 
 .deck-pick { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .deck-pick .panel-head { flex-wrap: wrap; }

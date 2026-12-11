@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Game, GameError } from '../server/game/engine.js';
 import { AWAY_MS } from '../server/game/turns.js';
-import { fixtureDb, deckOf } from './helpers.js';
+import { fixtureDb, deckOf, endTurn, discardDown } from './helpers.js';
 
 const db = fixtureDb();
 const ref = (name) => db.named(name).id;
@@ -71,11 +71,11 @@ test('a creature that can attack: the game waits in declare attackers', () => {
 test('End turn runs to the next player\'s main 1 (they drew); your own upkeep stop holds it there', () => {
   const { g, a, b } = playing();
   noInstants(g, a.id);
-  g.act(a.id, { type: 'endTurn' });
+  endTurn(g, a.id);
   assert.deepEqual([g.turn.active, g.turn.step], [b.id, 'main1']);
   assert.equal(zone(g, b.id, 'hand').length, 8);
   g.act(a.id, { type: 'stops', mine: ['upkeep'] });
-  g.act(b.id, { type: 'endTurn' });
+  endTurn(g, b.id);
   assert.deepEqual([g.turn.active, g.turn.step], [a.id, 'upkeep']);
   const hand = zone(g, a.id, 'hand').length;
   g.act(a.id, { type: 'nextStep' }); // the draw, and on to main 1
@@ -87,13 +87,14 @@ test("an opponent's end-step stop opens a window only when they could cast somet
   noInstants(g, b.id);
   g.act(a.id, { type: 'nextStep', to: 'main2' });
   g.act(a.id, { type: 'nextStep' }); // b has a stop at the end step (the default) but nothing to cast
+  discardDown(g);
   assert.deepEqual([g.turn.active, g.turn.step], [b.id, 'main1']);
   assert.equal(g.priority, null);
   // now b holds a Bolt and an untapped Mountain
   land(g, b.id, 'Mountain');
   fetch(g, b.id, 'Lightning Bolt');
   noInstants(g, a.id);
-  g.act(b.id, { type: 'endTurn' });
+  endTurn(g, b.id);
   g.act(a.id, { type: 'nextStep', to: 'main2' });
   g.act(a.id, { type: 'nextStep' });
   assert.equal(g.turn.step, 'end');
@@ -103,6 +104,7 @@ test("an opponent's end-step stop opens a window only when they could cast somet
   throwsGame(() => g.act(a.id, { type: 'endTurn' }), /Waiting for/);
   throwsGame(() => g.act(a.id, { type: 'pass' }), /not in this window/);
   g.act(b.id, { type: 'pass' });
+  discardDown(g);
   assert.deepEqual([g.turn.active, g.turn.step], [b.id, 'main1']);
   assert.equal(g.priority, null);
 });
@@ -116,16 +118,18 @@ test('a step window runs out on its own, and a spell cast in it leaves play at t
   g.act(a.id, { type: 'nextStep' });
   assert.equal(g.priority.step, 'end');
   assert.equal(g.tick(g.priority.endsAt), true); // timed out: on to b's turn
+  discardDown(g);
   assert.deepEqual([g.turn.active, g.turn.step], [b.id, 'main1']);
-  g.act(b.id, { type: 'endTurn' });
+  endTurn(g, b.id);
   g.act(a.id, { type: 'nextStep', to: 'main2' });
   g.act(a.id, { type: 'nextStep' });
   assert.equal(g.priority.step, 'end');
-  g.act(b.id, { type: 'cast', uid: zone(g, b.id, 'hand').find((u) => obj(g, u).card === ref('Lightning Bolt')) });
+  g.act(b.id, { type: 'cast', targets: [g.players.find((x) => x.id !== b.id).id], uid: zone(g, b.id, 'hand').find((u) => obj(g, u).card === ref('Lightning Bolt')) });
   assert.equal(g.priority.uid, g.zones.stack[0]); // the spell's own window replaces the step's
   g.act(a.id, { type: 'pass' });
   assert.deepEqual([g.turn.active, g.turn.step, g.priority], [a.id, 'end', null]);
   g.act(a.id, { type: 'nextStep' }); // the active player carries on
+  discardDown(g);
   assert.equal(g.turn.active, b.id);
 });
 
@@ -134,7 +138,7 @@ test('full control stops at every step, on your turn and on theirs', () => {
   g.act(a.id, { type: 'stops', full: true });
   g.act(a.id, { type: 'nextStep' });
   assert.equal(g.turn.step, 'beginCombat');
-  g.act(a.id, { type: 'endTurn' });
+  endTurn(g, a.id);
   assert.equal(g.turn.active, b.id);
   assert.deepEqual({ step: g.priority.step, players: g.priority.players }, { step: 'upkeep', players: [a.id] });
   g.act(a.id, { type: 'pass' });
@@ -158,3 +162,34 @@ test('an away player holds nothing up; stops are checked, private and saved', ()
   assert.deepEqual(g2.playerById(b.id).stops, { mine: ['upkeep', 'end'], theirs: [], full: false });
   assert.equal(g2.priority.step, 'end');
 });
+
+test('cleanup: more than seven cards stops the turn for a discard down to seven', () => {
+  const { g, a, b } = playing();
+  noInstants(g, a.id); noInstants(g, b.id);
+  while (zone(g, a.id, 'hand').length < 9) fetch(g, a.id, 'Forest');
+  g.act(a.id, { type: 'nextStep', to: 'main2' });
+  g.act(a.id, { type: 'nextStep' }); // auto-pass runs on, but stops at cleanup
+  assert.deepEqual([g.turn.active, g.turn.step], [a.id, 'cleanup']);
+  assert.equal(g.stateFor(a.id).discard, 2);
+  assert.equal(g.stateFor(b.id).discard, 2, 'everyone sees that the turn waits for a discard');
+  throwsGame(() => g.act(a.id, { type: 'nextStep' }), /Discard 2 cards first \(down to 7\)/);
+  g.act(a.id, { type: 'endTurn' }); // End turn doesn't skip it either
+  assert.deepEqual([g.turn.active, g.turn.step], [a.id, 'cleanup']);
+  const hand = zone(g, a.id, 'hand');
+  throwsGame(() => g.act(b.id, { type: 'discardToHand', uids: hand.slice(0, 2) }), /active player/);
+  throwsGame(() => g.act(a.id, { type: 'discardToHand', uids: hand.slice(0, 1) }), /Choose 2 cards/);
+  throwsGame(() => g.act(a.id, { type: 'discardToHand', uids: [hand[0], hand[0]] }), /Choose 2 cards/);
+  const gone = hand.slice(0, 2);
+  g.act(a.id, { type: 'discardToHand', uids: gone });
+  assert.equal(zone(g, a.id, 'hand').length, 7);
+  assert.equal(zone(g, a.id, 'graveyard').length, 2);
+  assert.match(g.events.find((e) => e.type === 'discard').text, /discarded .* down to 7 cards/);
+  assert.deepEqual([g.turn.active, g.turn.step], [b.id, 'main1']);
+  assert.equal(g.stateFor(a.id).discard, 0);
+  throwsGame(() => g.act(b.id, { type: 'discardToHand', uids: [] }), /nothing to discard/);
+  // End turn with seven or fewer just passes the turn
+  while (zone(g, b.id, 'hand').length > 7) g.act(b.id, { type: 'move', uid: zone(g, b.id, 'hand')[0], to: 'library', index: -1 });
+  g.act(b.id, { type: 'endTurn' });
+  assert.equal(g.turn.active, a.id);
+});
+

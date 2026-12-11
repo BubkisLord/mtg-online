@@ -12,7 +12,7 @@ import { makeUI } from './ui.js';
 import { makeDrag } from './drag.js';
 import { layoutSeat, fitWidth } from './field.js';
 import { orderedHand, saveHandOrder, layoutHand, gapIndex } from './hand.js';
-import { objectActions, libraryActions, opponentLibraryActions, playerActions, moveObj, tapObj, needsCast, canCast, whyNotCast, landNow, playFromHand, resolveStackObj, zoneOf } from './actions.js';
+import { objectActions, libraryActions, opponentLibraryActions, playerActions, moveObj, tapObj, needsCast, canCast, whyNotCast, landNow, playFromHand, resolveStackObj, zoneOf, targetLabel } from './actions.js';
 import { snapshot, playEvents, finishAll } from './anim.js';
 import { renderOverlays } from './overlays.js';
 
@@ -870,8 +870,11 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
       }
       const pl = ctx.state.players.find((p) => p.id === o.controller);
       const meta = row.querySelector('.tb-stackmeta');
-      const aim = (o.targets || []).map((t) => (ctx.state.objects[t] ? spellName(t) : null)).filter(Boolean);
-      const mh = `<div class="tb-sname">${esc(c ? cardName(c, o.face || 0) : 'Face-down spell')}</div><div class="tb-sby" style="--seat:${playerColour(ctx.state, o.controller)}">${esc(pl?.name || '')}</div>${aim.length ? `<div class="tb-starget">→ ${esc(aim.join(', '))}</div>` : ''}`;
+      const aim = (o.targets || []).filter((t) => ctx.state.objects[t] || ctx.state.players.some((p) => p.id === t)).map((t) => targetLabel(ctx.state, t, ctx.me));
+      const ab = o.ability;
+      const title = ab ? `${ab.name} · ${ab.kind === 'trigger' ? 'trigger' : 'ability'}` : c ? cardName(c, o.face || 0) : 'Face-down spell';
+      const mh = `<div class="tb-sname">${esc(title)}</div>${ab?.text ? `<div class="tb-stext">${esc(ab.text)}</div>` : ''}<div class="tb-sby" style="--seat:${playerColour(ctx.state, o.controller)}">${esc(pl?.name || '')}${o.resolving ? ' · resolving…' : ''}</div>${aim.length ? `<div class="tb-starget">→ ${esc(aim.join(', '))}</div>` : ''}`;
+      row.classList.toggle('is-ability', !!ab);
       if (meta._h !== mh) { meta.innerHTML = mh; meta._h = mh; }
       row.classList.toggle('top', i === 0);
       row.style.setProperty('--seat', playerColour(ctx.state, o.controller));
@@ -881,6 +884,35 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     want.forEach((row, i) => { if (list.children[i] !== row) list.insertBefore(row, list.children[i] || null); });
     while (list.children.length > want.length) list.lastChild.remove();
     renderWindow();
+    renderChoice();
+  }
+
+  // A choice the engine is waiting on (a trigger's target, a search, the legend rule): the chooser gets
+  // the dialog once by itself and a button to reopen it; everyone else sees who is choosing.
+  function renderChoice() {
+    const c = ctx.state.phase === 'playing' ? ctx.state.choice : null;
+    let box = el.stack.querySelector('.tb-choice');
+    if (!box) {
+      box = h('div.tb-choice', { hidden: true }, h('span.tb-ctext'), h('button.tb-btn.small.primary.tb-cbtn', { type: 'button', text: 'Choose…', on: { click: () => openChoice() } }));
+      el.stack.querySelector('.tb-window').before(box);
+    }
+    box.hidden = !c;
+    if (!c) { choiceShown = null; return; }
+    const who = ctx.state.players.find((p) => p.id === c.pid)?.name || 'Someone';
+    box.querySelector('.tb-ctext').textContent = c.mine ? c.prompt : `${who} is choosing: ${c.prompt}`;
+    box.querySelector('.tb-cbtn').hidden = !c.mine;
+    box.classList.toggle('mine', !!c.mine);
+    if (c.mine && choiceShown !== c.id) { choiceShown = c.id; openChoice(); }
+  }
+  let choiceShown = null;
+  async function openChoice() {
+    const c = ctx.state.choice;
+    if (!c?.mine) return;
+    const opts = c.options.map((o) => ({ value: o.value, label: o.label || targetLabel(ctx.state, o.value, ctx.me) }));
+    const min = c.min ?? 1, max = c.max ?? 1;
+    const picked = await ctx.ui.pickList(c.prompt, opts, { min, max, okLabel: min === 0 ? 'Done (none is fine)' : 'Done' });
+    if (!picked || ctx.state.choice?.id !== c.id) return; // cancelled: the Choose… button reopens it
+    ctx.send({ type: 'choose', id: c.id, values: picked });
   }
 
   // The response window on the top of the stack: one timer bar for everyone (so the pause never says
@@ -1036,6 +1068,7 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     else if (st.priority?.mine) { main = 'Pass'; sub = st.priority.step ? 'move on' : 'let it resolve'; mode = 'pass'; }
     else if (st.priority?.step) { const w = st.priority.players.filter((id) => !st.priority.passed.includes(id)).map((id) => st.players.find((p) => p.id === id)?.name).filter(Boolean); main = 'Waiting'; sub = `on ${w.join(', ')}`; mode = 'off'; }
     else if (st.zones.stack.length) { main = 'Stack'; sub = 'resolving…'; mode = 'off'; }
+    else if (mine && st.discard > 0) { main = `Discard ${st.discard}`; sub = 'down to 7 cards'; mode = 'discard'; }
     else if (combatAction()) ({ main, sub, mode } = combatAction());
     else if (mine) { main = st.turn?.step === 'cleanup' ? 'End turn' : 'Next step'; sub = `to ${nextStepName()}`; mode = 'next'; }
     else { const a = st.players.find((p) => p.id === st.turn?.active); main = `${a?.name || 'Their'}’s turn`; sub = 'Waiting'; mode = 'off'; }
@@ -1177,6 +1210,7 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
       case 'adjust-damage': return damagePanel(st.combat?.damage);
       case 'resolve': return resolveStackObj(ctx, t.dataset.uid);
       case 'pass': return ctx.send({ type: 'pass' });
+      case 'discard': return discardDown();
       case 'hold': return ctx.send({ type: 'hold' });
       case 'counter': return counterNow(e?.shiftKey);
       case 'stop': return toggleStop(t.dataset.step);
@@ -1257,9 +1291,21 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
       case 'block': return ctx.send({ type: 'declareBlockers' });
       case 'damage': return chooseDamage();
       case 'pass': return ctx.send({ type: 'pass' });
+      case 'discard': return discardDown();
       case 'next': return ctx.send({ type: st.turn.step === 'cleanup' ? 'endTurn' : 'nextStep' });
       default: return undefined;
     }
+  }
+
+  // Cleanup with more than seven cards: click the cards to discard (the turn waits for it).
+  async function discardDown() {
+    const n = ctx.state.discard;
+    if (!(n > 0) || ctx.state.turn?.active !== ctx.me) return;
+    const hand = () => ctx.state.zones.byPlayer[ctx.me]?.hand || [];
+    const picked = await ui.pickMany(`Hand size is 7: click ${n === 1 ? 'the card' : `${n} cards`} to discard`, (u) => hand().includes(u), 'Discard');
+    if (!picked) return;
+    if (picked.length !== n) { ui.toast(`Choose exactly ${n === 1 ? 'one card' : `${n} cards`}`); discardDown(); return; }
+    ctx.send({ type: 'discardToHand', uids: picked });
   }
 
   function openSettings() {
@@ -1356,6 +1402,9 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
       const fp = st.players.find((p) => p.id === st.firstPlayer);
       if (fp) ui.banner(fp.id === ctx.me ? 'You go first' : `${fp.name} goes first`, 'The coin has spoken', { coin: true, ms: 2300 });
     }
+    // the discard prompt opens by itself once per cleanup that needs it
+    const dkey = st.discard > 0 && st.turn?.active === ctx.me ? `${st.turn.number}` : null;
+    if (dkey && ctx.seen.discard !== dkey) { ctx.seen.discard = dkey; discardDown(); }
     if (prevPhase && prevPhase !== 'playing' && st.phase === 'playing') ui.toast(st.turn?.active === ctx.me ? 'Your turn — good luck' : 'The game begins', { ms: 1800, kind: 'turn' });
   }
 

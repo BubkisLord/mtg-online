@@ -1,12 +1,16 @@
 // The sandbox tools: every manual action a player can take at the table (docs/table-spec.md).
 // Trust is high (three friends), so anyone may handle anything in view; the server only enforces
 // what keeps hidden information hidden and the turn order honest. Every action is logged.
+import { resolveTop } from './stack.js';
 import { GameError } from './errors.js';
 import { ZONES, isHiddenZone, zoneList, newObject, moveObject, drawCards, shuffleLibrary, canSee } from './zones.js';
-import { nextStep, endTurn, playerLeaves, isAway, AWAY_MS, untapPermanents } from './turns.js';
+import { nextStep, endTurn, playerLeaves, isAway, AWAY_MS, untapPermanents, discardToHandSize } from './turns.js';
 import { maybeBeginPlay } from './mulligan.js';
 import { COMBAT } from './combat.js';
-import { castFaces, isLandType, isPermanentType, paymentFor, applyPayment, costText, manaSources, timingProblem, landProblem, landPlayFrom } from './mana.js';
+import { castFaces, isLandType, isPermanentType, paymentFor, applyPayment, costText, manaSources, timingProblem, landProblem, landPlayFrom, altCostsFor } from './mana.js';
+import { record } from './triggers.js';
+import { matches } from './targets-filter.js';
+import { targetName } from './targets.js';
 import { scriptFor, chooseTargets } from './effects.js';
 
 const COLORS = ['W', 'U', 'B', 'R', 'G', 'C'];
@@ -147,13 +151,30 @@ export const SANDBOX = {
     // for cards that change the rules (flash from another card, "cast as though it had flash").
     const late = timingProblem(game, p.id, card, f);
     if (late && !a.anyway) throw new GameError(`${name} can be cast ${late}`);
-    // A scripted spell with a target picks it now: the one named, or the top legal one.
+    // An alternative cost (flashback from a graveyard, evoke, spectacle): named, or flashback by
+    // itself for a card cast from a graveyard that has it.
+    const alts = altCostsFor(game, p.id, card);
+    let alt = null;
+    if (a.alt != null || (o.zone === 'graveyard' && alts.some((x) => x.from === 'graveyard'))) {
+      alt = alts.find((x) => x.alt === (a.alt ?? 'flashback'));
+      if (!alt) throw new GameError(`${name} has no ${a.alt} cost`);
+      if ((alt.from === 'graveyard') !== (o.zone === 'graveyard')) throw new GameError(alt.from === 'graveyard' ? `${name} is cast with ${alt.alt} from your graveyard` : `${name} is cast for its ${alt.alt} cost from your hand`);
+      if (!alt.ok) throw new GameError(`${name}'s ${alt.alt} cost can be paid only if an opponent lost life this turn`);
+    }
+    // A scripted spell with a target picks it now: the one named, or the only choice (a counter: the top spell).
     const script = to === 'stack' ? scriptFor(game, o, face) : null;
-    const targets = script ? chooseTargets(game, o, script, a.targets ?? null) : null;
+    const targets = script ? chooseTargets(game, o, script, a.targets ?? null, p.id) : null;
+    // An additional cost: sacrifice a creature (Village Rites).
+    let sacrificed = null;
+    if (script?.additional?.sacrifice) {
+      const s = a.sacrifice != null ? game.objects.get(a.sacrifice) : null;
+      if (!s || !matches(game, script.additional.sacrifice, s, { controller: p.id, source: o.uid })) throw new GameError(`Choose a creature you control to sacrifice for ${name}`);
+      sacrificed = s;
+    }
     let paid = 'its cost is unknown, so nothing was paid';
     let reminders = [];
     if (card) {
-      const { cost, payment, tax } = paymentFor(game, p, o, { face, x, pay: a.pay ?? null });
+      const { cost, payment, tax } = paymentFor(game, p, o, { face, x, pay: a.pay ?? null, cost: alt?.cost ?? null });
       const price = costText(cost, x, tax);
       if (!payment) throw new GameError(`Not enough mana to cast ${name} (${price}${a.pay != null ? ' from the sources you picked' : ''})`);
       applyPayment(game, p, payment);
@@ -162,15 +183,26 @@ export const SANDBOX = {
         Object.keys(payment.fromPool).length && `${Object.entries(payment.fromPool).map(([c, n]) => `{${c}}`.repeat(n)).join('')} from the pool`,
         payment.life && `${payment.life} life`,
       ].filter(Boolean);
-      paid = `paid ${price}${how.length ? ` (${how.join('; ')})` : ''}`;
+      paid = `paid ${price}${alt ? ` (${alt.alt})` : ''}${how.length ? ` (${how.join('; ')})` : ''}`;
       reminders = payment.tap.filter((t) => t.extra).map((t) => `${t.name}: ${t.extra}`);
     }
     const fromCommand = o.zone === 'command' && o.isCommander;
-    const aimed = targets ? ` targeting ${targets.map((t) => (game.objects.get(t).faceDown ? 'a face-down spell' : game.cardName(game.objects.get(t)))).join(', ')}` : '';
+    const aimed = targets?.length ? ` targeting ${targets.map((t) => targetName(game, t)).join(', ')}` : '';
     game.emit('cast', { card: o.card, face, x, targets, text: `${p.name} cast ${name}${x ? ` with X = ${x}` : ''}${aimed}: ${paid}.${late ? ` Cast outside its timing (${late.replace(/^only /, 'normally only ')}).` : ''}${reminders.length ? ` Remember: ${reminders.join(' ')}` : ''}` }, { by: p.id });
+    if (sacrificed) {
+      moveObject(game, sacrificed, 'graveyard', { by: p.id, quiet: true });
+      game.emit('sacrifice', { uid: sacrificed.uid, text: `${p.name} sacrificed ${game.cardName(sacrificed)} to cast ${name}.` }, { by: p.id });
+    }
+    const from = o.zone;
     const { obj } = moveObject(game, o, to, { by: p.id, controller: p.id });
     if (obj && face && card?.layout === 'modal_dfc') obj.face = face;
     if (obj && targets) obj.targets = targets;
+    if (obj && alt?.alt === 'flashback') obj.flashback = true;
+    if (obj && alt?.alt === 'evoke') obj.evoked = true;
+    if (obj && to === 'stack') {
+      record(game, { type: 'cast', uid: obj.uid, pid: p.id, from, noncreature: !/\bCreature\b/.test(f?.type || '') });
+      for (const t of targets || []) if (game.objects.get(t)?.zone === 'battlefield') record(game, { type: 'targeted', uid: t, by: p.id, spell: obj.uid });
+    }
     if (fromCommand) {
       p.commanderCasts += 1;
       game.emit('commanderCast', { pid: p.id, uid: obj.uid, casts: p.commanderCasts, text: `${p.name} has cast their commander ${p.commanderCasts === 1 ? 'once' : `${p.commanderCasts} times`} (tax now {${2 * p.commanderCasts}}).` }, { by: p.id });
@@ -386,6 +418,7 @@ export const SANDBOX = {
       if (listed) throw new GameError('You are not looking at anything');
       return;
     }
+    if (peek.resume && ['graveyard', 'hand', 'exile'].some((k) => Array.isArray(lists[k]) && lists[k].length)) throw new GameError('Scry puts cards on the top or the bottom of your library');
     if (peek.from !== 'library') {
       p.peek = null;
       return game.emit('peekDone', { pid: p.id, text: `${p.name} is done looking.` }, { by: p.id });
@@ -414,6 +447,9 @@ export const SANDBOX = {
     const parts = [lists.top.length && `${lists.top.length} on top`, lists.bottom.length && `${lists.bottom.length} on the bottom`].filter(Boolean);
     const whose = (peek.of ?? p.id) === p.id ? '' : ` at ${game.playerName(peek.of)}'s library`;
     game.emit('peekDone', { pid: p.id, of: peek.of ?? p.id, top: lists.top.length, bottom: lists.bottom.length, text: `${p.name} is done looking${whose}${parts.length ? `: ${parts.join(', ')}` : ''}.` }, { by: p.id });
+    // A scry from a resolving spell (Opt, Dissolve): the spell carries on now.
+    const waiting = peek.resume && game.objects.get(peek.resume);
+    if (waiting?.zone === 'stack' && waiting.resolving) { waiting.resolving.answer = ['done']; resolveTop(game, waiting.uid); }
   },
 
   // Everyone sees it for a few seconds (the client shows it from the event; later states drop it).
@@ -455,6 +491,7 @@ export const SANDBOX = {
 
   nextStep(game, p, a) { stackEmpty(game); nextStep(game, p, typeof a?.to === 'string' ? a.to : null); },
   endTurn(game, p) { stackEmpty(game); endTurn(game, p); },
+  discardToHand(game, p, a) { stackEmpty(game); discardToHandSize(game, p, a.uids); },
 
   // A player who has been gone a while (closed the tab, lost the connection) can be taken out of the
   // game by the others, so a free-for-all isn't stuck waiting for them. They can't come back to it.

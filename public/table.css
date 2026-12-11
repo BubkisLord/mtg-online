@@ -638,3 +638,13 @@
 .tb-starget { font-size: calc(var(--u) * 11); color: var(--tb-blue, #9cc4ff); opacity: .9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tb-stack.responding:is(:not(.is-empty), .has-window) { border-color: var(--tb-brass-hi); box-shadow: 0 0 calc(var(--u) * 34) rgba(236,208,138,.28); }
 .tb-actbtn[data-mode="pass"] { background: linear-gradient(180deg, #9c7a34, #5e4419); }
+
+/* M3: abilities on the stack, the open choice, multi-pick dialogs */
+.tb-stext { font-size: calc(var(--u) * 11); opacity: .8; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.tb-stackitem.is-ability .tb-sname { font-style: italic; }
+.tb-choice { display: flex; align-items: center; gap: calc(var(--u) * 8); padding: calc(var(--u) * 6) calc(var(--u) * 8); border-radius: calc(var(--u) * 6); background: rgba(255,255,255,.06); font-size: calc(var(--u) * 12); }
+.tb-choice[hidden] { display: none; }
+.tb-choice.mine { background: rgba(180,122,48,.25); box-shadow: inset 0 0 0 1px rgba(236,208,138,.5); }
+.tb-choice .tb-ctext { flex: 1; }
+.tb-dlg-wrap { flex-wrap: wrap; justify-content: flex-start; }
+.tb-btn.tb-toggle.on { background: linear-gradient(180deg, #4d7bb8, #2d4f80); border-color: rgba(188,216,255,.7); color: #fff; }

@@ -1,0 +1,18 @@
+// The M2 gate deck (DESIGN.md Roadmap): vanilla creatures, basic lands and Counterspell, so every
+// card runs on the rules alone with no by-hand step. test/gate.test.js plays these lists.
+// Tags: gate
+About
+Name Gate: Green-Blue Vanilla
+
+Deck
+4 Fugitive Wizard
+4 Grizzly Bears
+4 Balduvian Bears
+4 Coral Eel
+4 Lumengrid Warden
+4 Trained Armodon
+4 Horned Turtle
+4 Craw Wurm
+4 Counterspell
+12 Forest
+12 Island

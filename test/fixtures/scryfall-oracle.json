@@ -885,6 +885,440 @@
  },
  {
   "object": "card",
+  "oracle_id": "00000000-0000-4000-8000-000000000026",
+  "layout": "normal",
+  "cmc": 2,
+  "colors": [
+   "G"
+  ],
+  "color_identity": [
+   "G"
+  ],
+  "keywords": [],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "not_legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "common",
+  "artist": "Someone",
+  "image_uris": {
+   "art_crop": "https://cards.scryfall.io/art_crop/front/x/GrizzlyBears.jpg",
+   "normal": "https://cards.scryfall.io/normal/front/x/GrizzlyBears.jpg"
+  },
+  "name": "Grizzly Bears",
+  "mana_cost": "{1}{G}",
+  "type_line": "Creature \u2014 Bear",
+  "oracle_text": "",
+  "power": "2",
+  "toughness": "2"
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-8000-000000000027",
+  "layout": "normal",
+  "cmc": 2,
+  "colors": [
+   "G"
+  ],
+  "color_identity": [
+   "G"
+  ],
+  "keywords": [],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "not_legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "common",
+  "artist": "Someone",
+  "image_uris": {
+   "art_crop": "https://cards.scryfall.io/art_crop/front/x/BalduvianBears.jpg",
+   "normal": "https://cards.scryfall.io/normal/front/x/BalduvianBears.jpg"
+  },
+  "name": "Balduvian Bears",
+  "mana_cost": "{1}{G}",
+  "type_line": "Creature \u2014 Bear",
+  "oracle_text": "",
+  "power": "2",
+  "toughness": "2"
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-8000-000000000028",
+  "layout": "normal",
+  "cmc": 3,
+  "colors": [
+   "G"
+  ],
+  "color_identity": [
+   "G"
+  ],
+  "keywords": [],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "not_legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "common",
+  "artist": "Someone",
+  "image_uris": {
+   "art_crop": "https://cards.scryfall.io/art_crop/front/x/TrainedArmodon.jpg",
+   "normal": "https://cards.scryfall.io/normal/front/x/TrainedArmodon.jpg"
+  },
+  "name": "Trained Armodon",
+  "mana_cost": "{1}{G}{G}",
+  "type_line": "Creature \u2014 Elephant",
+  "oracle_text": "",
+  "power": "3",
+  "toughness": "3"
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-8000-000000000029",
+  "layout": "normal",
+  "cmc": 6,
+  "colors": [
+   "G"
+  ],
+  "color_identity": [
+   "G"
+  ],
+  "keywords": [],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "not_legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "common",
+  "artist": "Someone",
+  "image_uris": {
+   "art_crop": "https://cards.scryfall.io/art_crop/front/x/CrawWurm.jpg",
+   "normal": "https://cards.scryfall.io/normal/front/x/CrawWurm.jpg"
+  },
+  "name": "Craw Wurm",
+  "mana_cost": "{4}{G}{G}",
+  "type_line": "Creature \u2014 Wurm",
+  "oracle_text": "",
+  "power": "6",
+  "toughness": "4"
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-8000-000000000030",
+  "layout": "normal",
+  "cmc": 4,
+  "colors": [
+   "R"
+  ],
+  "color_identity": [
+   "R"
+  ],
+  "keywords": [],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "not_legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "common",
+  "artist": "Someone",
+  "image_uris": {
+   "art_crop": "https://cards.scryfall.io/art_crop/front/x/HillGiant.jpg",
+   "normal": "https://cards.scryfall.io/normal/front/x/HillGiant.jpg"
+  },
+  "name": "Hill Giant",
+  "mana_cost": "{3}{R}",
+  "type_line": "Creature \u2014 Giant",
+  "oracle_text": "",
+  "power": "3",
+  "toughness": "3"
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-8000-000000000031",
+  "layout": "normal",
+  "cmc": 3,
+  "colors": [
+   "R"
+  ],
+  "color_identity": [
+   "R"
+  ],
+  "keywords": [],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "not_legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "common",
+  "artist": "Someone",
+  "image_uris": {
+   "art_crop": "https://cards.scryfall.io/art_crop/front/x/GrayOgre.jpg",
+   "normal": "https://cards.scryfall.io/normal/front/x/GrayOgre.jpg"
+  },
+  "name": "Gray Ogre",
+  "mana_cost": "{2}{R}",
+  "type_line": "Creature \u2014 Ogre",
+  "oracle_text": "",
+  "power": "2",
+  "toughness": "2"
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-8000-000000000032",
+  "layout": "normal",
+  "cmc": 2,
+  "colors": [
+   "U"
+  ],
+  "color_identity": [
+   "U"
+  ],
+  "keywords": [],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "not_legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "common",
+  "artist": "Someone",
+  "image_uris": {
+   "art_crop": "https://cards.scryfall.io/art_crop/front/x/CoralEel.jpg",
+   "normal": "https://cards.scryfall.io/normal/front/x/CoralEel.jpg"
+  },
+  "name": "Coral Eel",
+  "mana_cost": "{1}{U}",
+  "type_line": "Creature \u2014 Fish",
+  "oracle_text": "",
+  "power": "2",
+  "toughness": "1"
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-8000-000000000033",
+  "layout": "normal",
+  "cmc": 3,
+  "colors": [
+   "U"
+  ],
+  "color_identity": [
+   "U"
+  ],
+  "keywords": [],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "not_legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "common",
+  "artist": "Someone",
+  "image_uris": {
+   "art_crop": "https://cards.scryfall.io/art_crop/front/x/HornedTurtle.jpg",
+   "normal": "https://cards.scryfall.io/normal/front/x/HornedTurtle.jpg"
+  },
+  "name": "Horned Turtle",
+  "mana_cost": "{2}{U}",
+  "type_line": "Creature \u2014 Turtle",
+  "oracle_text": "",
+  "power": "1",
+  "toughness": "4"
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-8000-000000000034",
+  "layout": "normal",
+  "cmc": 1,
+  "colors": [
+   "U"
+  ],
+  "color_identity": [
+   "U"
+  ],
+  "keywords": [],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "not_legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "common",
+  "artist": "Someone",
+  "image_uris": {
+   "art_crop": "https://cards.scryfall.io/art_crop/front/x/FugitiveWizard.jpg",
+   "normal": "https://cards.scryfall.io/normal/front/x/FugitiveWizard.jpg"
+  },
+  "name": "Fugitive Wizard",
+  "mana_cost": "{U}",
+  "type_line": "Creature \u2014 Human Wizard",
+  "oracle_text": "",
+  "power": "1",
+  "toughness": "1"
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-8000-000000000035",
+  "layout": "normal",
+  "cmc": 1,
+  "colors": [
+   "U"
+  ],
+  "color_identity": [
+   "U"
+  ],
+  "keywords": [],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "not_legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "common",
+  "artist": "Someone",
+  "image_uris": {
+   "art_crop": "https://cards.scryfall.io/art_crop/front/x/MerfolkofthePearlTrident.jpg",
+   "normal": "https://cards.scryfall.io/normal/front/x/MerfolkofthePearlTrident.jpg"
+  },
+  "name": "Merfolk of the Pearl Trident",
+  "mana_cost": "{U}",
+  "type_line": "Creature \u2014 Merfolk",
+  "oracle_text": "",
+  "power": "1",
+  "toughness": "1"
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-8000-000000000036",
+  "layout": "normal",
+  "cmc": 2,
+  "colors": [
+   "U"
+  ],
+  "color_identity": [
+   "U"
+  ],
+  "keywords": [],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "not_legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "common",
+  "artist": "Someone",
+  "image_uris": {
+   "art_crop": "https://cards.scryfall.io/art_crop/front/x/LumengridWarden.jpg",
+   "normal": "https://cards.scryfall.io/normal/front/x/LumengridWarden.jpg"
+  },
+  "name": "Lumengrid Warden",
+  "mana_cost": "{1}{U}",
+  "type_line": "Creature \u2014 Human Wizard",
+  "oracle_text": "",
+  "power": "1",
+  "toughness": "3"
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-8000-000000000037",
+  "layout": "normal",
+  "cmc": 3,
+  "colors": [
+   "U"
+  ],
+  "color_identity": [
+   "U"
+  ],
+  "keywords": [
+   "Flying"
+  ],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "not_legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "common",
+  "artist": "Someone",
+  "image_uris": {
+   "art_crop": "https://cards.scryfall.io/art_crop/front/x/WindDrake.jpg",
+   "normal": "https://cards.scryfall.io/normal/front/x/WindDrake.jpg"
+  },
+  "name": "Wind Drake",
+  "mana_cost": "{2}{U}",
+  "type_line": "Creature \u2014 Drake",
+  "oracle_text": "Flying",
+  "power": "2",
+  "toughness": "2"
+ },
+ {
+  "object": "card",
   "oracle_id": "00000000-0000-4000-8000-000000000099",
   "layout": "prepare",
   "name": "Practice Swing // Lightning Bolt",
@@ -916,5 +1350,1548 @@
     "oracle_text": "Deal 3."
    }
   ]
+ },
+ {
+  "object": "card",
+  "oracle_id": "ab9f03b4-eb67-4709-904d-abf4d491f0ee",
+  "layout": "normal",
+  "cmc": 2.0,
+  "colors": [
+   "R"
+  ],
+  "color_identity": [
+   "R"
+  ],
+  "keywords": [
+   "First strike",
+   "Haste"
+  ],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "not_legal"
+  },
+  "set": "rtr",
+  "set_name": "Return to Ravnica",
+  "rarity": "rare",
+  "artist": "Eric Deschamps",
+  "image_uris": {
+   "art_crop": "https://cards.scryfall.io/art_crop/front/1/f/1f61b1a3-4b3b-4490-a9dc-17aac258cbda.jpg?1783940358",
+   "normal": "https://cards.scryfall.io/normal/front/1/f/1f61b1a3-4b3b-4490-a9dc-17aac258cbda.jpg?1783940358"
+  },
+  "name": "Ash Zealot",
+  "mana_cost": "{R}{R}",
+  "type_line": "Creature \u2014 Human Warrior",
+  "oracle_text": "First strike, haste\nWhenever a player casts a spell from a graveyard, this creature deals 3 damage to that player.",
+  "power": "2",
+  "toughness": "2",
+  "flavor_text": "\"Smarter than death? Let's see you outsmart my mace, necromancer!\""
+ },
+ {
+  "object": "card",
+  "oracle_id": "916cb70f-3b06-48ed-972d-75f805aa0892",
+  "layout": "normal",
+  "cmc": 2.0,
+  "colors": [
+   "U"
+  ],
+  "color_identity": [
+   "U"
+  ],
+  "keywords": [
+   "Flash"
+  ],
+  "legalities": {
+   "standard": "legal",
+   "pioneer": "legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "not_legal"
+  },
+  "set": "fdn",
+  "set_name": "Foundations",
+  "rarity": "uncommon",
+  "artist": "Caio Monteiro",
+  "image_uris": {
+   "art_crop": "https://cards.scryfall.io/art_crop/front/a/c/acf7aafb-931f-49e5-8691-eab8cb34b05e.jpg?1783909081",
+   "normal": "https://cards.scryfall.io/normal/front/a/c/acf7aafb-931f-49e5-8691-eab8cb34b05e.jpg?1783909081"
+  },
+  "name": "Brineborn Cutthroat",
+  "mana_cost": "{1}{U}",
+  "type_line": "Creature \u2014 Merfolk Pirate",
+  "oracle_text": "Flash (You may cast this spell any time you could cast an instant.)\nWhenever you cast a spell during an opponent's turn, put a +1/+1 counter on this creature.",
+  "power": "2",
+  "toughness": "1",
+  "flavor_text": "\"I always attack from where their spyglasses can't see.\""
+ },
+ {
+  "object": "card",
+  "oracle_id": "273b339c-964b-4a18-8eb5-ceb8abcdfd9e",
+  "layout": "normal",
+  "cmc": 3.0,
+  "colors": [
+   "U"
+  ],
+  "color_identity": [
+   "U"
+  ],
+  "keywords": [],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "legal"
+  },
+  "set": "m19",
+  "set_name": "Core Set 2019",
+  "rarity": "common",
+  "artist": "Willian Murai",
+  "image_uris": {
+   "art_crop": "https://cards.scryfall.io/art_crop/front/c/b/cb3b35b8-f321-46d8-a441-6b9a6efa9021.jpg?1783934590",
+   "normal": "https://cards.scryfall.io/normal/front/c/b/cb3b35b8-f321-46d8-a441-6b9a6efa9021.jpg?1783934590"
+  },
+  "name": "Divination",
+  "mana_cost": "{2}{U}",
+  "type_line": "Sorcery",
+  "oracle_text": "Draw two cards.",
+  "flavor_text": "\"The stars mark your destiny. May you accept the fate thus divulged.\""
+ },
+ {
+  "object": "card",
+  "oracle_id": "59e7f2ae-4535-4191-98be-3e65b6b2befa",
+  "layout": "normal",
+  "cmc": 2.0,
+  "colors": [
+   "B"
+  ],
+  "color_identity": [
+   "B"
+  ],
+  "keywords": [],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "legal"
+  },
+  "set": "msc",
+  "set_name": "Marvel Super Heroes Commander",
+  "rarity": "uncommon",
+  "artist": "Bachzim",
+  "image_uris": {
+   "art_crop": "https://cards.scryfall.io/art_crop/front/5/d/5dcd0c4e-4047-47a2-8969-c62616d457c2.jpg?1783903090",
+   "normal": "https://cards.scryfall.io/normal/front/5/d/5dcd0c4e-4047-47a2-8969-c62616d457c2.jpg?1783903090"
+  },
+  "name": "Doom Blade",
+  "mana_cost": "{1}{B}",
+  "type_line": "Instant",
+  "oracle_text": "Destroy target nonblack creature.",
+  "flavor_text": "\"Doom has found diversion in the thrust and parry of our storied struggle. But you have fallen behind, Richards. Now you shall fall asunder!\""
+ },
+ {
+  "object": "card",
+  "oracle_id": "c6a3a882-a127-4590-93d7-679ef4313efe",
+  "layout": "normal",
+  "cmc": 2.0,
+  "colors": [
+   "G"
+  ],
+  "color_identity": [
+   "G"
+  ],
+  "keywords": [],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "legal"
+  },
+  "set": "hoc",
+  "set_name": "The Hobbit Eternal",
+  "rarity": "common",
+  "artist": "Zuzanna Wu\u017cyk",
+  "image_uris": {
+   "art_crop": "https://cards.scryfall.io/art_crop/front/6/d/6d2f4a37-453f-4a2c-bfba-2d1227394c90.jpg?1785497604",
+   "normal": "https://cards.scryfall.io/normal/front/6/d/6d2f4a37-453f-4a2c-bfba-2d1227394c90.jpg?1785497604"
+  },
+  "name": "Elvish Visionary",
+  "mana_cost": "{1}{G}",
+  "type_line": "Creature \u2014 Elf Shaman",
+  "oracle_text": "When this creature enters, draw a card.",
+  "power": "1",
+  "toughness": "1",
+  "flavor_text": "\"Do not think that only by singing amid the trees, nor even by the slender arrows of Elven-bows, is this land of Lothl\u00f3rien maintained and defended against its Enemy.\"\n\u2014Galadriel"
+ },
+ {
+  "object": "card",
+  "oracle_id": "8de50bda-1ef6-4ccf-9efc-fab10b7eb2e5",
+  "layout": "normal",
+  "cmc": 1.0,
+  "colors": [
+   "R"
+  ],
+  "color_identity": [
+   "R"
+  ],
+  "keywords": [
+   "First strike",
+   "Haste"
+  ],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "not_legal"
+  },
+  "set": "eld",
+  "set_name": "Throne of Eldraine",
+  "rarity": "rare",
+  "artist": "Steve Argyle",
+  "image_uris": {
+   "art_crop": "https://cards.scryfall.io/art_crop/front/c/5/c52d66db-5570-48a1-99cf-e0417517747b.jpg?1783932624",
+   "normal": "https://cards.scryfall.io/normal/front/c/5/c52d66db-5570-48a1-99cf-e0417517747b.jpg?1783932624"
+  },
+  "name": "Fervent Champion",
+  "mana_cost": "{R}",
+  "type_line": "Creature \u2014 Human Knight",
+  "oracle_text": "First strike, haste\nWhenever this creature attacks, another target attacking Knight you control gets +1/+0 until end of turn.\nEquip abilities you activate that target this creature cost {3} less to activate.",
+  "power": "1",
+  "toughness": "1",
+  "flavor_text": "2018 World Champion Javier Dom\u00ednguez"
+ },
+ {
+  "object": "card",
+  "oracle_id": "0c6a6587-2b3f-40d1-a5f2-06128da0d52e",
+  "layout": "normal",
+  "cmc": 2.0,
+  "colors": [
+   "B"
+  ],
+  "color_identity": [
+   "B"
+  ],
+  "keywords": [
+   "Lifelink",
+   "Deathtouch"
+  ],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "not_legal"
+  },
+  "set": "jmp",
+  "set_name": "Jumpstart",
+  "rarity": "uncommon",
+  "artist": "Ryan Yee",
+  "image_uris": {
+   "art_crop": "https://cards.scryfall.io/art_crop/front/8/6/8644d4d1-8499-40a8-a01f-68172c82bf58.jpg?1783930423",
+   "normal": "https://cards.scryfall.io/normal/front/8/6/8644d4d1-8499-40a8-a01f-68172c82bf58.jpg?1783930423"
+  },
+  "name": "Gifted Aetherborn",
+  "mana_cost": "{B}{B}",
+  "type_line": "Creature \u2014 Aetherborn Vampire",
+  "oracle_text": "Deathtouch, lifelink",
+  "power": "2",
+  "toughness": "3",
+  "flavor_text": "A few aetherborn have discovered a way to sustain their own existences at the cost of an insatiable hunger for the life essence of other beings."
+ },
+ {
+  "object": "card",
+  "oracle_id": "027dd013-baa7-4111-b3c9-f4d1414e9c45",
+  "layout": "normal",
+  "cmc": 0.0,
+  "colors": [],
+  "color_identity": [
+   "U",
+   "W"
+  ],
+  "keywords": [],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "not_legal"
+  },
+  "set": "trc",
+  "set_name": "Star Trek Commander",
+  "rarity": "rare",
+  "artist": "Nadia Hurianova",
+  "image_uris": {
+   "art_crop": "https://cards.scryfall.io/art_crop/front/d/3/d306154a-7adb-4b35-b0cf-9c8d2fc1f72f.jpg?1793021313",
+   "normal": "https://cards.scryfall.io/normal/front/d/3/d306154a-7adb-4b35-b0cf-9c8d2fc1f72f.jpg?1793021313"
+  },
+  "name": "Glacial Fortress",
+  "mana_cost": "",
+  "type_line": "Land",
+  "oracle_text": "This land enters tapped unless you control a Plains or an Island.\n{T}: Add {W} or {U}.",
+  "produced_mana": [
+   "U",
+   "W"
+  ],
+  "flavor_text": "There is no escape from Tars Lamora, the brutal prison colony where slaves toil under the ironfisted rule of the Diviner."
+ },
+ {
+  "object": "card",
+  "oracle_id": "51d9564b-44fc-4de1-9119-09d7b4089378",
+  "layout": "normal",
+  "cmc": 1.0,
+  "colors": [
+   "R"
+  ],
+  "color_identity": [
+   "R"
+  ],
+  "keywords": [
+   "Haste"
+  ],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "not_legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "not_legal"
+  },
+  "set": "2xm",
+  "set_name": "Double Masters",
+  "rarity": "rare",
+  "artist": "Filip Burburan",
+  "image_uris": {
+   "art_crop": "https://cards.scryfall.io/art_crop/front/3/c/3c0f5411-1940-410f-96ce-6f92513f753a.jpg?1783930165",
+   "normal": "https://cards.scryfall.io/normal/front/3/c/3c0f5411-1940-410f-96ce-6f92513f753a.jpg?1783930165"
+  },
+  "name": "Goblin Guide",
+  "mana_cost": "{R}",
+  "type_line": "Creature \u2014 Goblin Scout",
+  "oracle_text": "Haste\nWhenever this creature attacks, defending player reveals the top card of their library. If it's a land card, that player puts it into their hand.",
+  "power": "2",
+  "toughness": "2",
+  "flavor_text": "\"I've been all over this world. I even remember some of those places.\""
+ },
+ {
+  "object": "card",
+  "oracle_id": "1a2030cc-d7ee-4059-b2d7-fb95ea8e267b",
+  "layout": "normal",
+  "cmc": 4.0,
+  "colors": [
+   "B"
+  ],
+  "color_identity": [
+   "B"
+  ],
+  "keywords": [],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "legal"
+  },
+  "set": "j25",
+  "set_name": "Foundations Jumpstart",
+  "rarity": "common",
+  "artist": "Dermot Power",
+  "image_uris": {
+   "art_crop": "https://cards.scryfall.io/art_crop/front/8/8/883989d7-0efd-4f17-8eaa-cdcf51c09d04.jpg?1783908722",
+   "normal": "https://cards.scryfall.io/normal/front/8/8/883989d7-0efd-4f17-8eaa-cdcf51c09d04.jpg?1783908722"
+  },
+  "name": "Gravedigger",
+  "mana_cost": "{3}{B}",
+  "type_line": "Creature \u2014 Zombie",
+  "oracle_text": "When this creature enters, you may return target creature card from your graveyard to your hand.",
+  "power": "2",
+  "toughness": "2",
+  "flavor_text": "A full coffin is like a full coffer\u2014both are attractive to thieves."
+ },
+ {
+  "object": "card",
+  "oracle_id": "f02557b0-f422-48cb-875e-2c814c39967d",
+  "layout": "normal",
+  "cmc": 4.0,
+  "colors": [
+   "R"
+  ],
+  "color_identity": [
+   "R"
+  ],
+  "keywords": [
+   "Haste"
+  ],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "not_legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "not_legal"
+  },
+  "set": "jmp",
+  "set_name": "Jumpstart",
+  "rarity": "rare",
+  "artist": "Svetlin Velinov",
+  "image_uris": {
+   "art_crop": "https://cards.scryfall.io/art_crop/front/7/b/7bbfd905-8c71-4389-9174-6e84bcbcf05c.jpg?1783930388",
+   "normal": "https://cards.scryfall.io/normal/front/7/b/7bbfd905-8c71-4389-9174-6e84bcbcf05c.jpg?1783930388"
+  },
+  "name": "Hellrider",
+  "mana_cost": "{2}{R}{R}",
+  "type_line": "Creature \u2014 Devil",
+  "oracle_text": "Haste\nWhenever a creature you control attacks, this creature deals 1 damage to the player or planeswalker it's attacking.",
+  "power": "3",
+  "toughness": "3",
+  "flavor_text": "\"Behind every devil's mayhem lurks a demon's scheme.\"\n\u2014Rem Karolus, Blade of the Inquisitors"
+ },
+ {
+  "object": "card",
+  "oracle_id": "296dee6b-6ec1-4ea4-8dc3-23080dd37646",
+  "layout": "normal",
+  "cmc": 1.0,
+  "colors": [
+   "G"
+  ],
+  "color_identity": [
+   "G"
+  ],
+  "keywords": [
+   "Morbid"
+  ],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "not_legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "legal"
+  },
+  "set": "cns",
+  "set_name": "Conspiracy",
+  "rarity": "common",
+  "artist": "Nils Hamm",
+  "image_uris": {
+   "art_crop": "https://cards.scryfall.io/art_crop/front/2/3/23676697-2b84-4e9f-9e38-4fd58085a698.jpg?1783939343",
+   "normal": "https://cards.scryfall.io/normal/front/2/3/23676697-2b84-4e9f-9e38-4fd58085a698.jpg?1783939343"
+  },
+  "name": "Hunger of the Howlpack",
+  "mana_cost": "{G}",
+  "type_line": "Instant",
+  "oracle_text": "Put a +1/+1 counter on target creature.\nMorbid \u2014 Put three +1/+1 counters on that creature instead if a creature died this turn.",
+  "flavor_text": "\"Werewolves are an unholy mix of a predator's instinct and a human's hatred.\"\n\u2014Alena, trapper of Kessig"
+ },
+ {
+  "object": "card",
+  "oracle_id": "2837888c-bfa8-4955-9334-0605ad409f7e",
+  "layout": "normal",
+  "cmc": 1.0,
+  "colors": [
+   "R"
+  ],
+  "color_identity": [
+   "R"
+  ],
+  "keywords": [],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "not_legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "legal"
+  },
+  "set": "uma",
+  "set_name": "Ultimate Masters",
+  "rarity": "uncommon",
+  "artist": "Igor Kieryluk",
+  "image_uris": {
+   "art_crop": "https://cards.scryfall.io/art_crop/front/7/9/79c21c1f-eaa4-454d-a1c7-b41466d0a428.jpg?1783933803",
+   "normal": "https://cards.scryfall.io/normal/front/7/9/79c21c1f-eaa4-454d-a1c7-b41466d0a428.jpg?1783933803"
+  },
+  "name": "Lava Spike",
+  "mana_cost": "{R}",
+  "type_line": "Sorcery \u2014 Arcane",
+  "oracle_text": "Lava Spike deals 3 damage to target player or planeswalker.",
+  "flavor_text": "It's not the most subtle incantation, but it gets the point across."
+ },
+ {
+  "object": "card",
+  "oracle_id": "dafd2713-d1bc-474b-b390-d2ff20b5375e",
+  "layout": "normal",
+  "cmc": 1.0,
+  "colors": [
+   "R"
+  ],
+  "color_identity": [
+   "R"
+  ],
+  "keywords": [
+   "Prowess",
+   "Haste"
+  ],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "banned"
+  },
+  "set": "bro",
+  "set_name": "The Brothers' War",
+  "rarity": "uncommon",
+  "artist": "Gabor Szikszai",
+  "image_uris": {
+   "art_crop": "https://cards.scryfall.io/art_crop/front/d/6/d6bfa227-4309-40ed-952c-279595eab17e.jpg?1783920066",
+   "normal": "https://cards.scryfall.io/normal/front/d/6/d6bfa227-4309-40ed-952c-279595eab17e.jpg?1783920066"
+  },
+  "name": "Monastery Swiftspear",
+  "mana_cost": "{R}",
+  "type_line": "Creature \u2014 Human Monk",
+  "oracle_text": "Haste\nProwess (Whenever you cast a noncreature spell, this creature gets +1/+1 until end of turn.)",
+  "power": "1",
+  "toughness": "2",
+  "flavor_text": "She focused her mind on the volcano's fury, and hers erupted in kind."
+ },
+ {
+  "object": "card",
+  "oracle_id": "24d0f5e7-0d9e-4b76-900e-a7274e80312d",
+  "layout": "normal",
+  "cmc": 5.0,
+  "colors": [
+   "U"
+  ],
+  "color_identity": [
+   "U"
+  ],
+  "keywords": [
+   "Flying",
+   "Evoke"
+  ],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "not_legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "legal"
+  },
+  "set": "ecc",
+  "set_name": "Lorwyn Eclipsed Commander",
+  "rarity": "uncommon",
+  "artist": "Eric Fortune",
+  "image_uris": {
+   "art_crop": "https://cards.scryfall.io/art_crop/front/3/d/3de308cc-14ac-407e-99e7-568572ecd0e7.jpg?1783904564",
+   "normal": "https://cards.scryfall.io/normal/front/3/d/3de308cc-14ac-407e-99e7-568572ecd0e7.jpg?1783904564"
+  },
+  "name": "Mulldrifter",
+  "mana_cost": "{4}{U}",
+  "type_line": "Creature \u2014 Elemental",
+  "oracle_text": "Flying\nWhen this creature enters, draw two cards.\nEvoke {2}{U} (You may cast this spell for its evoke cost. If you do, it's sacrificed when it enters.)",
+  "power": "2",
+  "toughness": "2"
+ },
+ {
+  "object": "card",
+  "oracle_id": "713332c1-5bd8-400f-bfff-c1ca0697a043",
+  "layout": "normal",
+  "cmc": 1.0,
+  "colors": [
+   "U"
+  ],
+  "color_identity": [
+   "U"
+  ],
+  "keywords": [
+   "Scry"
+  ],
+  "legalities": {
+   "standard": "legal",
+   "pioneer": "legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "legal"
+  },
+  "set": "tdc",
+  "set_name": "Tarkir: Dragonstorm Commander",
+  "rarity": "common",
+  "artist": "Craig J Spearing",
+  "image_uris": {
+   "art_crop": "https://cards.scryfall.io/art_crop/front/b/b/bbc99a51-1501-4525-a3cc-f48249b64bed.jpg?1783907102",
+   "normal": "https://cards.scryfall.io/normal/front/b/b/bbc99a51-1501-4525-a3cc-f48249b64bed.jpg?1783907102"
+  },
+  "name": "Opt",
+  "mana_cost": "{U}",
+  "type_line": "Instant",
+  "oracle_text": "Scry 1. (Look at the top card of your library. You may put that card on the bottom.)\nDraw a card.",
+  "flavor_text": "\"It's easy to anticipate Captain Storm's orders: take the more dangerous route.\""
+ },
+ {
+  "object": "card",
+  "oracle_id": "d36075c2-de66-4202-9217-b1102a2bc14b",
+  "layout": "normal",
+  "cmc": 7.0,
+  "colors": [
+   "G"
+  ],
+  "color_identity": [
+   "G"
+  ],
+  "keywords": [
+   "Trample"
+  ],
+  "legalities": {
+   "standard": "legal",
+   "pioneer": "legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "not_legal"
+  },
+  "set": "fdn",
+  "set_name": "Foundations",
+  "rarity": "uncommon",
+  "artist": "Daniel Ljunggren",
+  "image_uris": {
+   "art_crop": "https://cards.scryfall.io/art_crop/front/3/0/304c635c-de4d-46ee-8ab0-e5c4d55b61b3.jpg?1787562509",
+   "normal": "https://cards.scryfall.io/normal/front/3/0/304c635c-de4d-46ee-8ab0-e5c4d55b61b3.jpg?1787562509"
+  },
+  "name": "Pelakka Wurm",
+  "mana_cost": "{4}{G}{G}{G}",
+  "type_line": "Creature \u2014 Wurm",
+  "oracle_text": "Trample (This creature can deal excess combat damage to the player or planeswalker it's attacking.)\nWhen this creature enters, you gain 7 life.\nWhen this creature dies, draw a card.",
+  "power": "7",
+  "toughness": "7",
+  "flavor_text": "It eats what it wants to eat\u2014which is anything that moves."
+ },
+ {
+  "object": "card",
+  "oracle_id": "7b459306-149b-4f43-abc1-2dd70c748c0e",
+  "layout": "normal",
+  "cmc": 4.0,
+  "colors": [
+   "B"
+  ],
+  "color_identity": [
+   "B"
+  ],
+  "keywords": [],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "not_legal"
+  },
+  "set": "mkc",
+  "set_name": "Murders at Karlov Manor Commander",
+  "rarity": "uncommon",
+  "artist": "Daarken",
+  "image_uris": {
+   "art_crop": "https://cards.scryfall.io/art_crop/front/a/4/a4dfbac0-1849-41c5-853a-1fee108d0b01.jpg?1783913009",
+   "normal": "https://cards.scryfall.io/normal/front/a/4/a4dfbac0-1849-41c5-853a-1fee108d0b01.jpg?1783913009"
+  },
+  "name": "Ravenous Chupacabra",
+  "mana_cost": "{2}{B}{B}",
+  "type_line": "Creature \u2014 Beast Horror",
+  "oracle_text": "When this creature enters, destroy target creature an opponent controls.",
+  "power": "2",
+  "toughness": "2",
+  "flavor_text": "Opening Orazca unleashed more horrors than just the Immortal Sun."
+ },
+ {
+  "object": "card",
+  "oracle_id": "dfbd3afc-9905-4cff-a4f4-df08a4d0a7fa",
+  "layout": "normal",
+  "cmc": 4.0,
+  "colors": [
+   "W"
+  ],
+  "color_identity": [
+   "W"
+  ],
+  "keywords": [
+   "Flying",
+   "Flash"
+  ],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "not_legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "not_legal"
+  },
+  "set": "inr",
+  "set_name": "Innistrad Remastered",
+  "rarity": "rare",
+  "artist": "Johannes Voss",
+  "image_uris": {
+   "art_crop": "https://cards.scryfall.io/art_crop/front/f/1/f17f85d3-58e5-4128-90c5-98b524256af8.jpg?1783908175",
+   "normal": "https://cards.scryfall.io/normal/front/f/1/f17f85d3-58e5-4128-90c5-98b524256af8.jpg?1783908175"
+  },
+  "name": "Restoration Angel",
+  "mana_cost": "{3}{W}",
+  "type_line": "Creature \u2014 Angel",
+  "oracle_text": "Flash\nFlying\nWhen this creature enters, you may exile target non-Angel creature you control, then return that card to the battlefield under your control.",
+  "power": "3",
+  "toughness": "4"
+ },
+ {
+  "object": "card",
+  "oracle_id": "761021ce-4559-464e-aa03-85c2fe78e267",
+  "layout": "normal",
+  "cmc": 3.0,
+  "colors": [
+   "G"
+  ],
+  "color_identity": [
+   "G"
+  ],
+  "keywords": [],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "not_legal"
+  },
+  "set": "j25",
+  "set_name": "Foundations Jumpstart",
+  "rarity": "rare",
+  "artist": "Todd Lockwood",
+  "image_uris": {
+   "art_crop": "https://cards.scryfall.io/art_crop/front/e/8/e81eddc2-8311-4618-849d-3717cdf83681.jpg?1783908624",
+   "normal": "https://cards.scryfall.io/normal/front/e/8/e81eddc2-8311-4618-849d-3717cdf83681.jpg?1783908624"
+  },
+  "name": "Rishkar, Peema Renegade",
+  "mana_cost": "{2}{G}",
+  "type_line": "Legendary Creature \u2014 Elf Druid",
+  "oracle_text": "When Rishkar enters, put a +1/+1 counter on each of up to two target creatures.\nEach creature you control with a counter on it has \"{T}: Add {G}.\"",
+  "power": "2",
+  "toughness": "2",
+  "produced_mana": [
+   "G"
+  ],
+  "flavor_text": "\"Aether is the soul of Kaladesh, and all souls should be free.\""
+ },
+ {
+  "object": "card",
+  "oracle_id": "e3afc704-220f-498f-9eaa-0821b17dc24c",
+  "layout": "normal",
+  "cmc": 2.0,
+  "colors": [
+   "G"
+  ],
+  "color_identity": [
+   "G"
+  ],
+  "keywords": [],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "not_legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "legal"
+  },
+  "set": "soc",
+  "set_name": "Secrets of Strixhaven Commander",
+  "rarity": "common",
+  "artist": "Anastasia Ovchinnikova",
+  "image_uris": {
+   "art_crop": "https://cards.scryfall.io/art_crop/front/7/a/7a8b1c49-8594-426d-b585-41140235bb0e.jpg?1783903761",
+   "normal": "https://cards.scryfall.io/normal/front/7/a/7a8b1c49-8594-426d-b585-41140235bb0e.jpg?1783903761"
+  },
+  "name": "Sakura-Tribe Elder",
+  "mana_cost": "{1}{G}",
+  "type_line": "Creature \u2014 Snake Shaman",
+  "oracle_text": "Sacrifice this creature: Search your library for a basic land card, put that card onto the battlefield tapped, then shuffle.",
+  "power": "1",
+  "toughness": "1",
+  "flavor_text": "He'd chosen a sunlit clearing with open skies and an ample brook. All that remained was to find a worthy sapling."
+ },
+ {
+  "object": "card",
+  "oracle_id": "aafd44c1-74a9-4aa7-a4a2-67eb39a07478",
+  "layout": "normal",
+  "cmc": 2.0,
+  "colors": [
+   "R"
+  ],
+  "color_identity": [
+   "R"
+  ],
+  "keywords": [],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "not_legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "legal"
+  },
+  "set": "e01",
+  "set_name": "Archenemy: Nicol Bolas",
+  "rarity": "common",
+  "artist": "Chris Rahn",
+  "image_uris": {
+   "art_crop": "https://cards.scryfall.io/art_crop/front/4/4/44c5f884-d071-40c2-bb2c-925dc2197ea3.jpg?1783936148",
+   "normal": "https://cards.scryfall.io/normal/front/4/4/44c5f884-d071-40c2-bb2c-925dc2197ea3.jpg?1783936148"
+  },
+  "name": "Searing Spear",
+  "mana_cost": "{1}{R}",
+  "type_line": "Instant",
+  "oracle_text": "Searing Spear deals 3 damage to any target.",
+  "flavor_text": "Sometimes you die a glorious death with your sword held high. Sometimes you're just target practice."
+ },
+ {
+  "object": "card",
+  "oracle_id": "a9d288b8-cdc1-4e55-a0c9-d6edfc95e65d",
+  "layout": "normal",
+  "cmc": 1.0,
+  "colors": [
+   "R"
+  ],
+  "color_identity": [
+   "R"
+  ],
+  "keywords": [],
+  "legalities": {
+   "standard": "legal",
+   "pioneer": "legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "legal"
+  },
+  "set": "msc",
+  "set_name": "Marvel Super Heroes Commander",
+  "rarity": "common",
+  "artist": "Piotr Dura",
+  "image_uris": {
+   "art_crop": "https://cards.scryfall.io/art_crop/front/b/2/b23900fb-efe9-43ab-9f67-4545dd01fb9c.jpg?1783903007",
+   "normal": "https://cards.scryfall.io/normal/front/b/2/b23900fb-efe9-43ab-9f67-4545dd01fb9c.jpg?1783903007"
+  },
+  "name": "Shock",
+  "mana_cost": "{R}",
+  "type_line": "Instant",
+  "oracle_text": "Shock deals 2 damage to any target.",
+  "flavor_text": "If you're going to have a gimmick, embrace it."
+ },
+ {
+  "object": "card",
+  "oracle_id": "c43b616e-ef87-4c12-810b-a1a3260168fa",
+  "layout": "normal",
+  "cmc": 3.0,
+  "colors": [
+   "R"
+  ],
+  "color_identity": [
+   "R"
+  ],
+  "keywords": [
+   "Spectacle"
+  ],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "legal"
+  },
+  "set": "rvr",
+  "set_name": "Ravnica Remastered",
+  "rarity": "common",
+  "artist": "Heonhwa",
+  "image_uris": {
+   "art_crop": "https://cards.scryfall.io/art_crop/front/4/3/43ca8f80-e9ed-483f-a8a7-ad6149811df9.jpg?1783913309",
+   "normal": "https://cards.scryfall.io/normal/front/4/3/43ca8f80-e9ed-483f-a8a7-ad6149811df9.jpg?1783913309"
+  },
+  "name": "Skewer the Critics",
+  "mana_cost": "{2}{R}",
+  "type_line": "Sorcery",
+  "oracle_text": "Spectacle {R} (You may cast this spell for its spectacle cost rather than its mana cost if an opponent lost life this turn.)\nSkewer the Critics deals 3 damage to any target.",
+  "flavor_text": "Going to a Rakdos show is dangerous. Trying to leave early can be fatal."
+ },
+ {
+  "object": "card",
+  "oracle_id": "0230de18-8d15-4cfa-9d42-7ccddd9f9570",
+  "layout": "normal",
+  "cmc": 4.0,
+  "colors": [
+   "U",
+   "W"
+  ],
+  "color_identity": [
+   "U",
+   "W"
+  ],
+  "keywords": [],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "not_legal"
+  },
+  "set": "trc",
+  "set_name": "Star Trek Commander",
+  "rarity": "rare",
+  "artist": "David Robert Hovey",
+  "image_uris": {
+   "art_crop": "https://cards.scryfall.io/art_crop/front/0/0/000cdcf7-fb26-4abc-970d-c39086b2eff2.jpg?1793111927",
+   "normal": "https://cards.scryfall.io/normal/front/0/0/000cdcf7-fb26-4abc-970d-c39086b2eff2.jpg?1793111927"
+  },
+  "name": "Supreme Verdict",
+  "mana_cost": "{1}{W}{W}{U}",
+  "type_line": "Sorcery",
+  "oracle_text": "This spell can't be countered.\nDestroy all creatures.",
+  "flavor_text": "\"If you can't take a little bloody nose, maybe you ought to go back home and crawl under your bed. It's not safe out here! It's wondrous, with treasures to satiate desires both subtle and gross, but it's not for the timid.\""
+ },
+ {
+  "object": "card",
+  "oracle_id": "56719f6a-1a6c-4c0a-8d21-18f7d7350b68",
+  "layout": "normal",
+  "cmc": 0.0,
+  "colors": [],
+  "color_identity": [
+   "B"
+  ],
+  "keywords": [],
+  "legalities": {
+   "standard": "legal",
+   "pioneer": "legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "legal"
+  },
+  "set": "mdd",
+  "set_name": "Marvel: Darkhold Destiny",
+  "rarity": "common",
+  "artist": "Maojin Lee",
+  "image_uris": {
+   "art_crop": "https://cards.scryfall.io/art_crop/front/b/2/b233b117-9369-45c1-80c5-cc857386b6be.jpg?1791578437",
+   "normal": "https://cards.scryfall.io/normal/front/b/2/b233b117-9369-45c1-80c5-cc857386b6be.jpg?1791578437"
+  },
+  "name": "Swamp",
+  "mana_cost": "",
+  "type_line": "Basic Land \u2014 Swamp",
+  "oracle_text": "({T}: Add {B}.)",
+  "produced_mana": [
+   "B"
+  ],
+  "flavor_text": "\"Svartalfheim is the realm of the Dark Elves, so keep your wits about you, heroes. They battle with foul magic and poisoned blades, and they care not if they win. They care only that we lose.\"\n\u2014Sif"
+ },
+ {
+  "object": "card",
+  "oracle_id": "b1544f21-7e98-461b-aed5-e748b0168c52",
+  "layout": "normal",
+  "cmc": 1.0,
+  "colors": [
+   "W"
+  ],
+  "color_identity": [
+   "W"
+  ],
+  "keywords": [],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "not_legal",
+   "modern": "not_legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "not_legal"
+  },
+  "set": "trc",
+  "set_name": "Star Trek Commander",
+  "rarity": "uncommon",
+  "artist": "Pablo Mendoza",
+  "image_uris": {
+   "art_crop": "https://cards.scryfall.io/art_crop/front/4/6/4645eebf-c9fc-4ee7-b646-61dc1205b4b0.jpg?1793111861",
+   "normal": "https://cards.scryfall.io/normal/front/4/6/4645eebf-c9fc-4ee7-b646-61dc1205b4b0.jpg?1793111861"
+  },
+  "name": "Swords to Plowshares",
+  "mana_cost": "{W}",
+  "type_line": "Instant",
+  "oracle_text": "Exile target creature. Its controller gains life equal to its power.",
+  "flavor_text": "\"It is possible to commit no mistakes and still lose. That is not a weakness. That is life.\""
+ },
+ {
+  "object": "card",
+  "oracle_id": "fa85c5a2-8e83-4624-a35a-a0bbf17ecbb4",
+  "layout": "normal",
+  "cmc": 2.0,
+  "colors": [
+   "U"
+  ],
+  "color_identity": [
+   "U"
+  ],
+  "keywords": [
+   "Flashback"
+  ],
+  "legalities": {
+   "standard": "legal",
+   "pioneer": "legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "legal"
+  },
+  "set": "msc",
+  "set_name": "Marvel Super Heroes Commander",
+  "rarity": "common",
+  "artist": "Riccardo Federici",
+  "image_uris": {
+   "art_crop": "https://cards.scryfall.io/art_crop/front/8/5/85835de4-66ea-4ba1-87ca-6bcec2a8660a.jpg?1783903015",
+   "normal": "https://cards.scryfall.io/normal/front/8/5/85835de4-66ea-4ba1-87ca-6bcec2a8660a.jpg?1783903015"
+  },
+  "name": "Think Twice",
+  "mana_cost": "{1}{U}",
+  "type_line": "Instant",
+  "oracle_text": "Draw a card.\nFlashback {2}{U} (You may cast this card from your graveyard for its flashback cost. Then exile it.)",
+  "flavor_text": "\"You have long tried to eliminate me from your timeline, Kang. And yet I remain. We are forever bound. We are one.\"\n\u2014Immortus"
+ },
+ {
+  "object": "card",
+  "oracle_id": "d6ee6cc1-902d-4f56-afa5-6fa4813bfbbc",
+  "layout": "normal",
+  "cmc": 1.0,
+  "colors": [
+   "B"
+  ],
+  "color_identity": [
+   "B"
+  ],
+  "keywords": [
+   "Deathtouch"
+  ],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "legal"
+  },
+  "set": "j25",
+  "set_name": "Foundations Jumpstart",
+  "rarity": "common",
+  "artist": "Dave Kendall",
+  "image_uris": {
+   "art_crop": "https://cards.scryfall.io/art_crop/front/6/c/6c37f680-770b-4d0e-8bf7-44ba3449d419.jpg?1783908707",
+   "normal": "https://cards.scryfall.io/normal/front/6/c/6c37f680-770b-4d0e-8bf7-44ba3449d419.jpg?1783908707"
+  },
+  "name": "Typhoid Rats",
+  "mana_cost": "{B}",
+  "type_line": "Creature \u2014 Rat",
+  "oracle_text": "Deathtouch (Any amount of damage this deals to a creature is enough to destroy it.)",
+  "power": "1",
+  "toughness": "1",
+  "flavor_text": "When Tasigur sent his ambassadors to the Abzan outpost, the true envoys were not the naga but the infectious rats they carried with them."
+ },
+ {
+  "object": "card",
+  "oracle_id": "feb244f8-bcb1-44cf-9940-2719221a7309",
+  "layout": "normal",
+  "cmc": 3.0,
+  "colors": [
+   "B"
+  ],
+  "color_identity": [
+   "B"
+  ],
+  "keywords": [
+   "Deathtouch",
+   "Flying",
+   "Lifelink"
+  ],
+  "legalities": {
+   "standard": "legal",
+   "pioneer": "legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "not_legal"
+  },
+  "set": "fdn",
+  "set_name": "Foundations",
+  "rarity": "uncommon",
+  "artist": "Jason Chan",
+  "image_uris": {
+   "art_crop": "https://cards.scryfall.io/art_crop/front/7/a/7aff07f9-9528-4149-9af0-f4e3c66c9dc5.jpg?1787562825",
+   "normal": "https://cards.scryfall.io/normal/front/7/a/7aff07f9-9528-4149-9af0-f4e3c66c9dc5.jpg?1787562825"
+  },
+  "name": "Vampire Nighthawk",
+  "mana_cost": "{1}{B}{B}",
+  "type_line": "Creature \u2014 Vampire Shaman",
+  "oracle_text": "Flying\nDeathtouch (Any amount of damage this deals to a creature is enough to destroy it.)\nLifelink (Damage dealt by this creature also causes you to gain that much life.)",
+  "power": "2",
+  "toughness": "3"
+ },
+ {
+  "object": "card",
+  "oracle_id": "365548fb-5acc-4a8a-b20b-26d28b7d029f",
+  "layout": "normal",
+  "cmc": 1.0,
+  "colors": [
+   "B"
+  ],
+  "color_identity": [
+   "B"
+  ],
+  "keywords": [],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "legal"
+  },
+  "set": "inr",
+  "set_name": "Innistrad Remastered",
+  "rarity": "common",
+  "artist": "Bud Cook",
+  "image_uris": {
+   "art_crop": "https://cards.scryfall.io/art_crop/front/4/2/42ed35e9-51cd-468a-86a9-9412553cf50d.jpg?1783908135",
+   "normal": "https://cards.scryfall.io/normal/front/4/2/42ed35e9-51cd-468a-86a9-9412553cf50d.jpg?1783908135"
+  },
+  "name": "Village Rites",
+  "mana_cost": "{B}",
+  "type_line": "Instant",
+  "oracle_text": "As an additional cost to cast this spell, sacrifice a creature.\nDraw two cards.",
+  "flavor_text": "\"You were so eager to take and consume. Yet when asked to give, you refuse?\""
+ },
+ {
+  "object": "card",
+  "oracle_id": "34515b16-c9a4-4f98-8c77-416a7a523407",
+  "layout": "normal",
+  "cmc": 4.0,
+  "colors": [
+   "W"
+  ],
+  "color_identity": [
+   "W"
+  ],
+  "keywords": [],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "not_legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "not_legal"
+  },
+  "set": "trc",
+  "set_name": "Star Trek Commander",
+  "rarity": "rare",
+  "artist": "Pablo Mendoza",
+  "image_uris": {
+   "art_crop": "https://cards.scryfall.io/art_crop/front/1/e/1eac116d-bc78-4585-8b97-2775c3d0bdb4.jpg?1793281330",
+   "normal": "https://cards.scryfall.io/normal/front/1/e/1eac116d-bc78-4585-8b97-2775c3d0bdb4.jpg?1793281330"
+  },
+  "name": "Wrath of God",
+  "mana_cost": "{2}{W}{W}",
+  "type_line": "Sorcery",
+  "oracle_text": "Destroy all creatures. They can't be regenerated.",
+  "flavor_text": "\"Once, I stretched out my hand, and Earth trembled.\"\n\u2014Apollo"
+ },
+ {
+  "object": "card",
+  "oracle_id": "f640a102-7ee8-4605-9e15-09938fb229b2",
+  "layout": "normal",
+  "cmc": 4.0,
+  "colors": [
+   "R"
+  ],
+  "color_identity": [
+   "R"
+  ],
+  "keywords": [
+   "Intimidate"
+  ],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "legal"
+  },
+  "set": "jou",
+  "set_name": "Journey into Nyx",
+  "rarity": "common",
+  "artist": "Sam Burley",
+  "image_uris": {
+   "art_crop": "https://cards.scryfall.io/art_crop/front/5/f/5f157fb0-81ac-4108-aafc-7ee81df965a9.jpg?1783939427",
+   "normal": "https://cards.scryfall.io/normal/front/5/f/5f157fb0-81ac-4108-aafc-7ee81df965a9.jpg?1783939427"
+  },
+  "name": "Bladetusk Boar",
+  "mana_cost": "{3}{R}",
+  "type_line": "Creature \u2014 Boar",
+  "oracle_text": "Intimidate (This creature can't be blocked except by artifact creatures and/or creatures that share a color with it.)",
+  "power": "3",
+  "toughness": "2",
+  "flavor_text": "Deathbellow Canyon is home to minotaurs and many other creatures that share a love for the taste of human flesh."
+ },
+ {
+  "object": "card",
+  "oracle_id": "452e3f5f-ce17-4682-966b-5cc100210aee",
+  "layout": "normal",
+  "cmc": 1.0,
+  "colors": [],
+  "color_identity": [],
+  "keywords": [
+   "Equip"
+  ],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "not_legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "legal"
+  },
+  "set": "cmr",
+  "set_name": "Commander Legends",
+  "rarity": "common",
+  "artist": "Darrell Riche",
+  "image_uris": {
+   "art_crop": "https://cards.scryfall.io/art_crop/front/6/9/690972a8-72df-4050-a353-16e45589167c.jpg?1783928693",
+   "normal": "https://cards.scryfall.io/normal/front/6/9/690972a8-72df-4050-a353-16e45589167c.jpg?1783928693"
+  },
+  "name": "Bonesplitter",
+  "mana_cost": "{1}",
+  "type_line": "Artifact \u2014 Equipment",
+  "oracle_text": "Equipped creature gets +2/+0.\nEquip {1}",
+  "flavor_text": "\"It puts an end to what ails you.\"\n\u2014Jeorg, Valla battlemaster"
+ },
+ {
+  "object": "card",
+  "oracle_id": "f90fe86c-5cca-483b-93c2-6e856fa01c88",
+  "layout": "normal",
+  "cmc": 3.0,
+  "colors": [],
+  "color_identity": [],
+  "keywords": [
+   "Indestructible"
+  ],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "not_legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "not_legal"
+  },
+  "set": "som",
+  "set_name": "Scars of Mirrodin",
+  "rarity": "uncommon",
+  "artist": "Randis Albion",
+  "image_uris": {
+   "art_crop": "https://cards.scryfall.io/art_crop/front/0/f/0f5712cf-c6a9-4a2e-90db-8ca17c621724.jpg?1783941710",
+   "normal": "https://cards.scryfall.io/normal/front/0/f/0f5712cf-c6a9-4a2e-90db-8ca17c621724.jpg?1783941710"
+  },
+  "name": "Darksteel Myr",
+  "mana_cost": "{3}",
+  "type_line": "Artifact Creature \u2014 Myr",
+  "oracle_text": "Indestructible (Damage and effects that say \"destroy\" don't destroy this creature. If its toughness is 0 or less, it still dies.)",
+  "power": "0",
+  "toughness": "1"
+ },
+ {
+  "object": "card",
+  "oracle_id": "385c1208-bfea-44e2-b236-4f38bc90db9f",
+  "layout": "normal",
+  "cmc": 1.0,
+  "colors": [
+   "G"
+  ],
+  "color_identity": [
+   "G"
+  ],
+  "keywords": [
+   "Hexproof"
+  ],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "legal"
+  },
+  "set": "m14",
+  "set_name": "Magic 2014",
+  "rarity": "common",
+  "artist": "Allen Williams",
+  "image_uris": {
+   "art_crop": "https://cards.scryfall.io/art_crop/front/e/1/e112d77d-f019-4709-b31a-b02952df0e35.jpg?1783939904",
+   "normal": "https://cards.scryfall.io/normal/front/e/1/e112d77d-f019-4709-b31a-b02952df0e35.jpg?1783939904"
+  },
+  "name": "Gladecover Scout",
+  "mana_cost": "{G}",
+  "type_line": "Creature \u2014 Elf Scout",
+  "oracle_text": "Hexproof (This creature can't be the target of spells or abilities your opponents control.)",
+  "power": "1",
+  "toughness": "1",
+  "flavor_text": "\"The forest is my cover and I hold it close. In such a tight embrace, there is no room for wickedness.\""
+ },
+ {
+  "object": "card",
+  "oracle_id": "0fae1c73-fd34-433e-8989-fbd80e3b1c70",
+  "layout": "normal",
+  "cmc": 3.0,
+  "colors": [
+   "G"
+  ],
+  "color_identity": [
+   "G"
+  ],
+  "keywords": [
+   "Shroud"
+  ],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "not_legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "legal"
+  },
+  "set": "10e",
+  "set_name": "Tenth Edition",
+  "rarity": "common",
+  "artist": "Stephen Daniele",
+  "image_uris": {
+   "art_crop": "https://cards.scryfall.io/art_crop/front/4/8/48484372-325a-4bef-ae86-a7f61816fd65.jpg?1783942996",
+   "normal": "https://cards.scryfall.io/normal/front/4/8/48484372-325a-4bef-ae86-a7f61816fd65.jpg?1783942996"
+  },
+  "name": "Pincher Beetles",
+  "mana_cost": "{2}{G}",
+  "type_line": "Creature \u2014 Insect",
+  "oracle_text": "Shroud (This creature can't be the target of spells or abilities.)",
+  "power": "3",
+  "toughness": "1",
+  "flavor_text": "\"No fair! Since when does a bug get ta munch on *me*?\"\n\u2014Squee, goblin cabin hand"
+ },
+ {
+  "object": "card",
+  "oracle_id": "68ca91ba-31fb-47e0-9b32-e4f3504cbbca",
+  "layout": "normal",
+  "cmc": 2.0,
+  "colors": [
+   "G",
+   "W"
+  ],
+  "color_identity": [
+   "G",
+   "W"
+  ],
+  "keywords": [
+   "Persist"
+  ],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "not_legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "legal"
+  },
+  "set": "uma",
+  "set_name": "Ultimate Masters",
+  "rarity": "common",
+  "artist": "Jesper Ejsing",
+  "image_uris": {
+   "art_crop": "https://cards.scryfall.io/art_crop/front/d/0/d049f233-7fcb-49cb-897b-a12d57692fe0.jpg?1783933768",
+   "normal": "https://cards.scryfall.io/normal/front/d/0/d049f233-7fcb-49cb-897b-a12d57692fe0.jpg?1783933768"
+  },
+  "name": "Safehold Elite",
+  "mana_cost": "{1}{G/W}",
+  "type_line": "Creature \u2014 Elf Scout",
+  "oracle_text": "Persist (When this creature dies, if it had no -1/-1 counters on it, return it to the battlefield under its owner's control with a -1/-1 counter on it.)",
+  "power": "2",
+  "toughness": "2",
+  "flavor_text": "Not even death will keep her from her mission."
+ },
+ {
+  "object": "card",
+  "oracle_id": "34a8a658-a5f6-406f-99d8-c32ea2e26202",
+  "layout": "normal",
+  "cmc": 3.0,
+  "colors": [
+   "B"
+  ],
+  "color_identity": [
+   "B"
+  ],
+  "keywords": [
+   "Fear"
+  ],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "not_legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "legal"
+  },
+  "set": "10e",
+  "set_name": "Tenth Edition",
+  "rarity": "common",
+  "artist": "Dany Orizio",
+  "image_uris": {
+   "art_crop": "https://cards.scryfall.io/art_crop/front/8/2/82633f38-5af1-429e-8c9d-db536af85309.jpg?1783943028",
+   "normal": "https://cards.scryfall.io/normal/front/8/2/82633f38-5af1-429e-8c9d-db536af85309.jpg?1783943028"
+  },
+  "name": "Severed Legion",
+  "mana_cost": "{1}{B}{B}",
+  "type_line": "Creature \u2014 Zombie",
+  "oracle_text": "Fear (This creature can't be blocked except by artifact creatures and/or black creatures.)",
+  "power": "2",
+  "toughness": "2",
+  "flavor_text": "No one in Aphetto answers a knock at the door after sundown."
+ },
+ {
+  "object": "card",
+  "oracle_id": "736026b2-84d4-4452-ae0d-5d1b0af0a400",
+  "layout": "normal",
+  "cmc": 4.0,
+  "colors": [
+   "U"
+  ],
+  "color_identity": [
+   "U"
+  ],
+  "keywords": [
+   "Flying",
+   "Ward"
+  ],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "legal"
+  },
+  "set": "stx",
+  "set_name": "Strixhaven: School of Mages",
+  "rarity": "common",
+  "artist": "Lie Setiawan",
+  "image_uris": {
+   "art_crop": "https://cards.scryfall.io/art_crop/front/7/b/7bc6966c-18d9-4675-9594-6f0b2d11c405.jpg?1783927372",
+   "normal": "https://cards.scryfall.io/normal/front/7/b/7bc6966c-18d9-4675-9594-6f0b2d11c405.jpg?1783927372"
+  },
+  "name": "Waterfall Aerialist",
+  "mana_cost": "{3}{U}",
+  "type_line": "Creature \u2014 Djinn Wizard",
+  "oracle_text": "Flying\nWard {2} (Whenever this creature becomes the target of a spell or ability an opponent controls, counter it unless that player pays {2}.)",
+  "power": "3",
+  "toughness": "1",
+  "flavor_text": "Form and function in perfect unity."
+ },
+ {
+  "object": "card",
+  "oracle_id": "8b492764-10b6-4506-be11-22daa9220a91",
+  "layout": "normal",
+  "cmc": 1.0,
+  "colors": [
+   "G"
+  ],
+  "color_identity": [
+   "G"
+  ],
+  "keywords": [
+   "Undying"
+  ],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "not_legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "legal"
+  },
+  "set": "inr",
+  "set_name": "Innistrad Remastered",
+  "rarity": "common",
+  "artist": "Ryan Pancoast",
+  "image_uris": {
+   "art_crop": "https://cards.scryfall.io/art_crop/front/e/d/ed2ca825-b029-495f-83fc-54366229d417.jpg?1783908083",
+   "normal": "https://cards.scryfall.io/normal/front/e/d/ed2ca825-b029-495f-83fc-54366229d417.jpg?1783908083"
+  },
+  "name": "Young Wolf",
+  "mana_cost": "{G}",
+  "type_line": "Creature \u2014 Wolf",
+  "oracle_text": "Undying (When this creature dies, if it had no +1/+1 counters on it, return it to the battlefield under its owner's control with a +1/+1 counter on it.)",
+  "power": "1",
+  "toughness": "1",
+  "flavor_text": "The Ulvenwald makes no allowances for youth. Today's newborn is either tomorrow's hunter or tomorrow's lunch."
  }
 ]

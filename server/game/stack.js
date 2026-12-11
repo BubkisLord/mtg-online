@@ -13,6 +13,7 @@ import { moveObject } from './zones.js';
 import { isAway, resumeAdvance } from './turns.js';
 import { isPermanentType, castFaces } from './mana.js';
 import { scriptFor, resolveScripted } from './effects.js';
+import { settle, ask } from './triggers.js';
 
 export const HOLD_MS = 30000;
 const MAX_RESOLVES = 100; // a guard: nothing at the table should resolve more than this in one go
@@ -29,6 +30,10 @@ function windowPlayers(game, o, now) {
 export function syncStack(game, now = Date.now()) {
   if (game.phase !== 'playing') { game.priority = null; return; }
   for (let i = 0; i < MAX_RESOLVES; i++) {
+    settle(game); // state-based actions, and triggers onto the stack
+    if (game.phase !== 'playing') { game.priority = null; return; }
+    // Someone is choosing (a target for a trigger, a card from a search, a scry): everything waits.
+    if (game.choices?.length || resolvingWait(game)) { if (!game.priority?.step) game.priority = null; return; }
     const uid = top(game);
     if (!uid) { if (!game.priority?.step) game.priority = null; return; } // a step window (turns.js) stays open
     if (game.priority?.uid === uid) return;
@@ -42,23 +47,27 @@ export function syncStack(game, now = Date.now()) {
   game.priority = null;
 }
 
+// A spell partway through resolving that waits on its controller (a scry look still open).
+const resolvingWait = (game) => { const o = game.objects.get(top(game)); return !!o?.resolving; };
+
 // The top object resolves. A permanent spell enters the battlefield; a scripted instant or sorcery
 // runs its effects (effects.js); anything else goes to its owner's graveyard and the log says its
 // effect is left to the table.
-export function resolveTop(game) {
-  const uid = top(game);
-  if (!uid) return;
+export function resolveTop(game, uid = top(game)) {
+  if (!uid || uid !== top(game)) return;
   const o = game.objects.get(uid);
+  if (o.ability) { resolveScripted(game, o, scriptFor(game, o), o.ability.name, { ask }); return; }
   const card = game.card(o.card);
   const face = castFaces(card)[o.face || 0];
   const type = face?.type ?? card?.type ?? o.token?.types?.join(' ') ?? '';
   const permanent = o.faceDown || isPermanentType(type);
   const name = o.faceDown ? 'A face-down spell' : (face?.name || game.cardName(o));
   const script = !permanent ? scriptFor(game, o) : null;
-  if (script && resolveScripted(game, o, script, name)) return;
+  if (script && resolveScripted(game, o, script, name, { ask })) return;
   game.priority = null;
   const { obj } = moveObject(game, o, permanent ? 'battlefield' : 'graveyard', { by: null, quiet: true, faceDown: o.faceDown });
   if (obj && o.face) obj.face = o.face;
+  if (obj && o.evoked) obj.evoked = true;
   const where = permanent ? 'onto the battlefield' : obj ? `into ${game.playerName(o.owner)}'s graveyard` : '(a copy: it ceases to exist)';
   const effect = !permanent && card ? ' Carry out its effect by hand.' : '';
   game.emit('resolve', { uid, newUid: obj?.uid ?? null, to: permanent ? 'battlefield' : 'graveyard', text: `${name} resolved ${where}.${effect}` }, { by: null, manual: false });

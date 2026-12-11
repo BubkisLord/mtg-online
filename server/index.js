@@ -10,7 +10,8 @@ import { randomCode } from './game/util.js';
 import { loadConfig, ConfigError, DATA_DIR } from './config.js';
 import { makeAuth, loadSecret, tokenOf, authCookie, rateLimiter } from './auth.js';
 import { makeAccounts, AccountError } from './accounts-store.js';
-import { getDeck, DeckError } from './decks-store.js';
+import { getDeck, listDeckObjects, DeckError } from './decks-store.js';
+import { decide as botDecide } from './game/bot.js';
 import { checkDeck } from './decks/format.js';
 import { CardDB } from './scryfall/cards.js';
 import { importScryfall, indexAge, paths as scryPaths, REFRESH_MS } from './scryfall/index.js';
@@ -184,6 +185,7 @@ const anyoneHere = (entry) => entry.game.players.some((p) => !p.bot && p.connect
 function broadcast(entry) {
   const { game, sockets } = entry;
   armClock(entry);
+  runBots(entry);
   if (game.phase === 'ended') recordGame(game);
   const since = entry.sentSeq ?? game.eventSeq;
   entry.sentSeq = game.eventSeq;
@@ -242,6 +244,7 @@ function attachSpectator(ws, entry, notice = null) {
 }
 function closeGame(entry) {
   clearTimeout(entry.closeTimer);
+  clearTimeout(entry.botTimer);
   clearTimeout(entry.clock);
   if (games.get(entry.game.code) !== entry) return;
   games.delete(entry.game.code);
@@ -275,6 +278,82 @@ function detach(ws) {
   entry.lastActivity = Date.now();
   broadcast(entry);
   closeIfEmpty(entry);
+}
+
+// ---------------- bots ----------------
+// A bot (game/bot.js) acts on a timer, one action at a time, and only while a person is at the
+// table. It takes a moment over each action so people can follow it, and answers a response window
+// 0.8–2.5 s in (always inside the window), like a person would.
+const BOT_PACE = Number(process.env.BOT_PACE ?? 1); // tests run bots faster
+const between = (lo, hi) => (lo + Math.random() * (hi - lo)) * BOT_PACE;
+function botDelay(game) {
+  if (game.phase === 'mulligan') return between(700, 1400);
+  const pr = game.priority;
+  if (pr) return Math.max(0, Math.min(between(800, 2500), pr.endsAt - Date.now() - 300));
+  return between(450, 900);
+}
+function botMove(entry, p) {
+  if (entry.botStuck?.[p.id] === entry.game.eventSeq) return null; // nothing has changed since it got stuck
+  try { return botDecide(entry.game, p.id); } catch (e) { console.error(`game ${entry.game.code}: bot ${p.name} could not decide:`, e); return null; }
+}
+function runBots(entry) {
+  const { game } = entry;
+  if (entry.botTimer || !(game.phase === 'mulligan' || game.phase === 'playing') || !anyoneHere(entry)) return;
+  if (!game.players.some((p) => p.bot && !p.lost && botMove(entry, p))) return;
+  entry.botTimer = setTimeout(() => botStep(entry), botDelay(game));
+  entry.botTimer.unref?.();
+}
+function botStep(entry) {
+  entry.botTimer = null;
+  if (games.get(entry.game.code) !== entry) return;
+  const { game } = entry;
+  const before = `${game.phase}:${game.turn?.number}`;
+  let acted = false;
+  for (const p of game.players) {
+    if (!p.bot || p.lost) continue;
+    const a = botMove(entry, p);
+    if (!a) continue;
+    try { game.act(p.id, a); acted = true; } catch (e) {
+      if (!(e instanceof GameError)) console.error(`game ${game.code}: bot ${p.name} broke the game with ${JSON.stringify(a)}:`, e);
+      // A refused move: try the plain ways on (pass, next step) before giving up until something changes.
+      for (const f of [{ type: 'pass' }, { type: 'nextStep' }]) {
+        if (f.type === a.type) continue;
+        try { game.act(p.id, f); acted = true; break; } catch { /* try the next */ }
+      }
+      if (!acted) {
+        game.log(`${p.name} (bot) is stuck: “${e.message}” when it tried ${a.type}. It tries again when something changes.`);
+        (entry.botStuck ||= {})[p.id] = game.eventSeq;
+        acted = true; // the log line is news
+      }
+    }
+    break; // one action per step
+  }
+  if (!acted) return;
+  if (`${game.phase}:${game.turn?.number}` !== before) persist(entry);
+  broadcast(entry);
+}
+
+// The host seats a bot with a deck: the one named, else a baseline deck (fully scripted: what the bot
+// plays best), else a gate deck, else any legal deck. A bot is always ready.
+function legalDeckIds(game) {
+  return listDeckObjects().filter((d) => checkDeck(d, game.mode, db).ok).map((d) => d.id);
+}
+function seatBot(game, p, deckId = null) {
+  let deck = deckId ? getDeck(String(deckId)) : null;
+  if (deckId && !deck) throw new GameError('No such deck');
+  if (deck) {
+    const check = checkDeck(deck, game.mode, db);
+    if (!check.ok) throw new GameError(`That deck isn't legal for ${game.mode.name}: ${check.errors[0]}`);
+  } else {
+    const ids = legalDeckIds(game);
+    const best = ids.filter((id) => id.startsWith('baseline-'));
+    const gate = ids.filter((id) => id.startsWith('gate-'));
+    const pick = (l) => l[Math.floor(Math.random() * l.length)];
+    deck = getDeck((best.length ? pick(best) : gate.length ? pick(gate) : pick(ids)) || '');
+    if (!deck) throw new GameError(`No deck is legal for ${game.mode.name} yet: add one to the library first`);
+  }
+  game.chooseDeck(p.id, deck);
+  game.setReady(p.id, true);
 }
 
 function hostOnly(entry, ws, what) { if ((entry.game.hostId || entry.game.players[0]?.id) !== ws.playerId) throw new GameError(`Only the table's host can ${what}`); }
@@ -335,6 +414,36 @@ wss.on('connection', (ws, req) => {
           const entry = gameOf(ws);
           hostOnly(entry, ws, 'change the settings');
           entry.game.setOption(String(msg.key), msg.value);
+          // A bot stays ready across a mode change: same deck if still legal, else another one.
+          for (const p of entry.game.players) {
+            if (!p.bot) continue;
+            const deck = p.deck && getDeck(p.deck);
+            try { seatBot(entry.game, p, deck && checkDeck(deck, entry.game.mode, db).ok ? p.deck : null); } catch { /* no legal deck: it waits */ }
+          }
+          broadcast(entry);
+          break;
+        }
+        case 'addBot': {
+          const entry = gameOf(ws);
+          const { game } = entry;
+          hostOnly(entry, ws, 'add bots');
+          if (game.phase !== 'lobby') throw new GameError('Bots can only join before the game starts');
+          if (game.players.length >= game.mode.maxPlayers) throw new GameError(`${game.mode.name} has no open seat`);
+          let n = 1;
+          while (game.players.some((x) => x.name === `Bot ${n}`)) n++;
+          const p = game.addPlayer(`Bot ${n}`, { bot: true });
+          try { seatBot(game, p, msg.deck || null); } catch (e) { game.removePlayer(p.id, 'could not sit down'); throw e; }
+          broadcast(entry);
+          break;
+        }
+        case 'botDeck': { // the host picks a bot's deck
+          const entry = gameOf(ws);
+          const { game } = entry;
+          hostOnly(entry, ws, "pick a bot's deck");
+          const p = game.playerById(msg.playerId);
+          if (!p?.bot) throw new GameError('No such bot');
+          if (game.phase !== 'lobby') throw new GameError('Decks are fixed once the game starts');
+          seatBot(game, p, String(msg.id || ''));
           broadcast(entry);
           break;
         }

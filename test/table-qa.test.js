@@ -14,7 +14,7 @@ import { Game, GameError } from '../server/game/engine.js';
 import { SANDBOX } from '../server/game/sandbox.js';
 import { canSee, isHiddenZone } from '../server/game/zones.js';
 import { buildIndex, paths } from '../server/scryfall/index.js';
-import { fixtureDb, deckOf, tempDir, oracleFixture, signUp } from './helpers.js';
+import { fixtureDb, deckOf, tempDir, oracleFixture, signUp, endTurn } from './helpers.js';
 import { rand } from './seed.js';
 
 const db = fixtureDb();
@@ -103,7 +103,7 @@ test('every malformed or out-of-range action is refused with a GameError and cha
   }
   // only the active player moves the turn on, and a second end-turn in a row is not theirs any more
   assert.throws(() => g.act(b.id, { type: 'nextStep' }), GameError);
-  g.act(a.id, { type: 'endTurn' });
+  endTurn(g, a.id);
   assert.throws(() => g.act(a.id, { type: 'endTurn' }), /active player/);
 });
 

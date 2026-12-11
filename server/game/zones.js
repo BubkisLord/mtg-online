@@ -2,6 +2,8 @@
 // Nothing here checks permissions; sandbox.js does that before calling in.
 import { revealsTop } from './statics.js';
 
+import { characteristics, scriptOf } from './layers.js';
+
 export const STEPS = ['untap', 'upkeep', 'draw', 'main1', 'beginCombat', 'attackers', 'blockers', 'damage', 'endCombat', 'main2', 'end', 'cleanup'];
 export const SHARED_ZONES = ['battlefield', 'stack', 'exile'];
 export const PLAYER_ZONES = ['library', 'hand', 'graveyard', 'command'];
@@ -69,6 +71,9 @@ function insert(list, uid, zone, index) {
 // leaving the battlefield, which cease to exist. Returns { obj (new or null), old }.
 export function moveObject(game, old, to, { index = null, faceDown = false, controller = null, by = null, quiet = false } = {}) {
   const from = old.zone;
+  // What it was, for triggers ("when this dies") and morbid: read before it leaves.
+  const was = (from === 'battlefield' || to === 'battlefield') && !old.ability ? characteristics(game, old) : null;
+  if (old.ability) { removeObject(game, old); return { obj: null, old }; } // an ability leaving the stack just ends
   const visibleBefore = { public: canSee(game, old, null), seers: seersOf(game, old) };
   removeObject(game, old);
   let obj = null;
@@ -81,9 +86,26 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
       token: old.token, isCommander: old.isCommander, commanderId: old.commanderId,
     });
     insert(zoneList(game, to, obj.owner), obj.uid, to, index);
+    if (to === 'battlefield' && entersTapped(game, obj)) obj.tapped = true;
+  }
+  if (was && from !== to) {
+    const now = obj && to === 'battlefield' ? characteristics(game, obj) : was;
+    const creature = to === 'battlefield' ? now.creature : was.creature;
+    if (from === 'battlefield' && to === 'graveyard' && was.creature && game.turn) game.turn.creatureDied = true;
+    (game.trig ||= []).push({ type: 'move', from, to, oldUid: old.uid, newUid: obj?.uid ?? null, card: old.card, face: old.face || 0, controller: obj && to === 'battlefield' ? obj.controller : old.controller, owner: old.owner,
+      token: !!old.token, creature, land: /\bLand\b/.test(now.type), keywords: [...was.keywords], counters: { ...old.counters } });
   }
   if (!quiet) emitZoneChange(game, old, obj, from, to, visibleBefore, by);
   return { obj, old };
+}
+
+// "This enters tapped unless you control a Plains or an Island" (a script's `entersTapped`).
+function entersTapped(game, o) {
+  const rule = scriptOf(game, o)?.entersTapped;
+  if (!rule) return false;
+  if (rule === true) return true;
+  const others = game.zones.battlefield.filter((u) => u !== o.uid).map((u) => game.objects.get(u)).filter((x) => x.controller === o.controller);
+  return !(rule.unlessControl || []).some((t) => others.some((x) => new RegExp(`\\b${t}\\b`).test(characteristics(game, x).type)));
 }
 
 // One zoneChange event, with the card's identity and uids only for those who could see it
@@ -150,6 +172,6 @@ export function drawCards(game, pid, n, { by = pid, quiet = false } = {}) {
 export function clearEndOfTurn(game) {
   for (const uid of game.zones.battlefield) {
     const o = game.objects.get(uid);
-    o.damage = 0; o.temp = { pt: null, keywords: [] }; o.attacking = null; o.blocking = null; o.blocked = false; o.blockOrder = 0;
+    o.damage = 0; o.deathtouched = false; o.temp = { pt: null, keywords: [] }; o.attacking = null; o.blocking = null; o.blocked = false; o.blockOrder = 0;
   }
 }

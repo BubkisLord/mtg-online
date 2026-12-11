@@ -50,26 +50,62 @@ function castItems(ctx, uid) {
   const faces = (ctx.state.mana?.castable?.[uid] || []).filter((f) => !f.land);
   const ok = canCast(ctx, uid);
   const why = whyNotCast(ctx, uid);
-  const cost = faces.length === 1 && faces[0].cost ? ` ${faces[0].cost}` : '';
-  const out = [
-    { label: ok ? `Cast${cost}` : `Cast${cost} (${why?.text || 'not now'})`, group: 'primary', disabled: !ok, run: () => castCard(ctx, uid) },
-    { label: 'Cast, choosing the mana…', group: 'primary', disabled: !ok, run: () => castCard(ctx, uid, { manual: true }) },
-  ];
+  const fromYard = faces.some((f) => f.from === 'graveyard');
+  const cost = faces.length === 1 && faces[0].cost && !fromYard ? ` ${faces[0].cost}` : '';
+  const out = [];
+  if (!fromYard) {
+    const normal = !faces.length || faces.some((f) => f.normal !== false && f.ok && f.now !== false);
+    const late = faces.find((f) => f.now === false)?.late;
+    out.push({ label: normal ? `Cast${cost}` : `Cast${cost} (${late || why?.text || 'not enough mana'})`, group: 'primary', disabled: !normal, run: () => castCard(ctx, uid) });
+    out.push({ label: 'Cast, choosing the mana…', group: 'primary', disabled: !normal, run: () => castCard(ctx, uid, { manual: true }) });
+  }
+  // alternative costs: flashback (from a graveyard), evoke, spectacle
+  for (const f of faces) {
+    for (const a of f.alts || []) {
+      const can = a.ok && f.now !== false;
+      const why2 = a.met === false ? 'no opponent lost life this turn' : !a.ok ? 'not enough mana' : f.now === false ? f.late : '';
+      out.push({ label: `Cast with ${a.alt} ${a.cost}${why2 ? ` (${why2})` : ''}`, group: 'primary', disabled: !can, run: () => castCard(ctx, uid, { alt: a.alt }) });
+    }
+  }
   if (why?.timing) out.push({ label: 'Cast anyway (ignore timing)', group: 'primary', run: () => castCard(ctx, uid, { anyway: true }) });
   return out;
 }
 
+// Name what a target is: a player, a card, or a face-down one.
+export function targetLabel(state, t, me) {
+  const p = state.players.find((x) => x.id === t);
+  if (p) return p.id === me ? `${p.name} (you)` : p.name;
+  const o = state.objects[t];
+  const c = o && cardOf(state, o);
+  if (!c || o.faceDown) return o?.zone === 'stack' ? 'a face-down spell' : 'a face-down card';
+  const owner = state.players.find((x) => x.id === o.controller);
+  const where = o.zone === 'stack' ? ' (spell)' : o.zone === 'graveyard' ? ' (graveyard)' : owner && o.controller !== me ? ` (${owner.name}'s)` : '';
+  return `${cardName(c, o.face || 0)}${where}`;
+}
+
+// Choose targets: none when there is no choice to make, else a list (opponents and theirs first, as the
+// server orders them). Resolves to the target list, [] for none, or null if cancelled.
+export async function chooseTargets(ctx, title, t) {
+  if (!t) return [];
+  const { legal, min = 1, max = 1 } = t;
+  if (legal.length < min) { ctx.ui.toast(`${title}: no legal target`, { kind: 'error' }); return null; }
+  if (min === max && legal.length === min) return legal.slice();
+  return ctx.ui.pickList(title, legal.map((u) => ({ value: u, label: targetLabel(ctx.state, u, ctx.me) })), { min, max });
+}
+
 // Cast: pick the half (split cards) and X, optionally pick the mana sources (`manual`), then send it.
-export async function castCard(ctx, uid, { to = 'stack', manual = false, anyway = false } = {}) {
+export async function castCard(ctx, uid, { to = 'stack', manual = false, anyway = false, alt = null } = {}) {
   const { state, ui } = ctx;
   const card = cardOf(state, state.objects[uid]);
   const name = cardName(card);
   const faces = state.mana?.castable?.[uid];
   const action = { type: 'cast', uid, to };
   if (anyway) action.anyway = true;
+  if (alt) action.alt = alt;
+  let chosen = null;
   if (faces) {
-    const spells = faces.filter((f) => !f.land);
-    const ok = spells.filter((f) => f.ok && (anyway || f.now !== false));
+    const spells = faces.filter((f) => !f.land && (!alt || f.alts?.some((a) => a.alt === alt)));
+    const ok = spells.filter((f) => (alt ? f.alts.find((a) => a.alt === alt).ok : f.ok) && (anyway || f.now !== false));
     if (!ok.length) {
       const late = spells.find((f) => f.ok && f.now === false);
       ui.toast(late ? `${late.name} can be cast ${late.late}` : `Not enough mana for ${name}${spells[0]?.cost ? ` (${spells[0].cost})` : ''}`, { kind: 'error' });
@@ -81,6 +117,7 @@ export async function castCard(ctx, uid, { to = 'stack', manual = false, anyway 
       if (!f) return;
     }
     action.face = f.face;
+    chosen = f;
     if (to === 'battlefield' && !f.permanent) action.to = 'stack';
     if (f.hasX) {
       const r = await ui.form(`Choose X for ${f.name} (at most ${f.maxX})`, [{ name: 'x', label: 'X', type: 'number', value: f.maxX }]);
@@ -88,13 +125,18 @@ export async function castCard(ctx, uid, { to = 'stack', manual = false, anyway 
       action.x = clamp(Math.floor(Number(r.x) || 0), 0, f.maxX);
     }
   }
-  // A scripted spell with a target: the server picks the top legal one; with several, ask (top first).
-  const resp = to === 'stack' && state.mana?.responses?.find((r) => r.uid === uid && r.face === (action.face ?? 0));
-  if (resp && resp.targets.length > 1) {
-    const label = (t) => { const o = state.objects[t]; const c = o && cardOf(state, o); return c ? cardName(c, o.face || 0) : 'a face-down spell'; };
-    const t = await ui.choose(`${resp.name}: target which spell?`, resp.targets.map((u, i) => ({ label: label(u), value: u, primary: i === 0 })));
-    if (!t) return;
-    action.targets = [t];
+  // A scripted spell with targets: picked here (by itself when there is only the one).
+  if (chosen?.targets && action.to === 'stack') {
+    const ts = await chooseTargets(ctx, `${chosen.name}: choose ${chosen.targets.max > 1 ? 'targets' : 'a target'}`, chosen.targets);
+    if (!ts) return;
+    action.targets = ts;
+  }
+  // An additional cost: sacrifice a creature (Village Rites).
+  if (chosen?.sacrifice) {
+    if (!chosen.sacrifice.length) { ui.toast(`${chosen.name} needs a creature to sacrifice`, { kind: 'error' }); return; }
+    const s = await ui.pickList(`Sacrifice which creature to cast ${chosen.name}?`, chosen.sacrifice.map((u) => ({ value: u, label: targetLabel(state, u, ctx.me) })));
+    if (!s) return;
+    action.sacrifice = s[0];
   }
   if (manual) {
     const pay = await ui.pickMany(`Click the lands and other sources that pay for ${name}`, (u) => !!state.mana?.sources?.[u], 'Cast');
@@ -102,6 +144,18 @@ export async function castCard(ctx, uid, { to = 'stack', manual = false, anyway 
     action.pay = pay;
   }
   ctx.send(action);
+}
+
+// Activate an ability of a permanent I control (equip, Sakura-Tribe Elder): targets first, then send.
+export async function activateAbility(ctx, uid, ab) {
+  const t = ab.targets ? await chooseTargets(ctx, ab.text, { legal: ab.targets, min: ab.upTo != null ? 0 : 1, max: ab.upTo ?? 1 }) : [];
+  if (!t) return;
+  ctx.send({ type: 'activate', uid, index: ab.index, ...(t.length && { targets: t }) });
+}
+function abilityItems(ctx, uid) {
+  return (ctx.state.mana?.abilities?.[uid] || []).map((ab) => ({
+    label: ab.ok ? ab.text : `${ab.text} (${ab.why || 'can\'t pay'})`, group: 'primary', disabled: !ab.ok, run: () => activateAbility(ctx, uid, ab),
+  }));
 }
 
 // Tap (or untap) a permanent. Your land that makes more than one colour asks which.
@@ -172,6 +226,7 @@ export function objectActions(ctx, uid) {
 
   if (zone === 'battlefield') {
     if (mine) {
+      A.push(...abilityItems(ctx, uid));
       A.push({ label: obj.tapped ? 'Untap' : 'Tap', key: keyLabel(ctx.settings?.keybinds?.tapHovered || 'T'), group: 'primary', run: () => tapObj(ctx, uid) });
       if (!obj.tapped && state.mana?.sources?.[uid]?.creature) A.push({ label: 'Tap for mana', group: 'primary', run: () => tapObj(ctx, uid, { forMana: true }) });
       if (isCreature(card, obj.face) || obj.attacking) A.push(...combatActions(ctx, uid));

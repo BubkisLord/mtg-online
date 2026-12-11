@@ -6,7 +6,7 @@ import './seed.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Game, GameError } from '../server/game/engine.js';
-import { fixtureDb, deckOf } from './helpers.js';
+import { fixtureDb, deckOf, endTurn } from './helpers.js';
 
 const db = fixtureDb();
 const ref = (name) => db.named(name).id;
@@ -46,8 +46,8 @@ test('one land a turn from your hand; the next turn gives another', () => {
   assert.deepEqual(g.stateFor(a.id).mana.castable[second][0], { face: 0, name: 'Forest', land: true, ok: true, now: false, late: 'once a turn, and you have played one' });
   throwsGame(() => play(g, a.id, second), /Lands are played once a turn, and you have played one/);
   assert.equal(obj(g, second).zone, 'hand');
-  g.act(a.id, { type: 'endTurn' });
-  g.act(b.id, { type: 'endTurn' });
+  endTurn(g, a.id);
+  endTurn(g, b.id);
   assert.equal(a.landsPlayed, 0);
   assert.equal(g.stateFor(a.id).mana.castable[second][0].now, true);
   play(g, a.id, second);
@@ -58,7 +58,7 @@ test('not on an opponent\'s turn, not in combat, not with a spell on the stack',
   const { g, a, b } = playing();
   throwsGame(() => play(g, b.id, fetch(g, b.id, 'Forest')), /only on your own turn/);
   play(g, a.id, fetch(g, a.id, 'Mountain'), { anyway: true }); // (an extra drop, to have mana)
-  g.act(a.id, { type: 'cast', uid: fetch(g, a.id, 'Lightning Bolt') });
+  g.act(a.id, { type: 'cast', targets: [g.players.find((x) => x.id !== a.id).id], uid: fetch(g, a.id, 'Lightning Bolt') });
   throwsGame(() => play(g, a.id, fetch(g, a.id, 'Forest')), /only while the stack is empty/);
   g.tick(g.priority.endsAt);
   g.act(a.id, { type: 'nextStep', to: 'beginCombat' });
@@ -116,7 +116,7 @@ test('Explore: one more land this turn, and a card; the extra drop ends with the
   assert.match(g.events.filter((e) => e.type === 'resolve').at(-1).text, /Explore resolved \(.* may play an additional land this turn, .* drew a card\)/);
   play(g, a.id, fetch(g, a.id, 'Mountain'));
   assert.equal(a.landsPlayed, 2);
-  g.act(a.id, { type: 'endTurn' }); g.act(b.id, { type: 'endTurn' });
+  endTurn(g, a.id); endTurn(g, b.id);
   assert.equal(a.extraLandsThisTurn, 0);
   play(g, a.id, fetch(g, a.id, 'Mountain'));
   throwsGame(() => play(g, a.id, fetch(g, a.id, 'Forest')), /once a turn/);

@@ -81,15 +81,18 @@ test('open tables mark the one where you already have a seat', async () => {
 });
 
 test('card search ranks a typed name: exact, then starts-with, then word-start, then the rest', async () => {
-  const names = async (q) => (await (await call(`/api/cards?q=${encodeURIComponent(q)}&limit=10`, BO)).json()).cards.map((c) => c.name);
-  // alphabetically "Delver of Secrets // …" (contains "el") comes first; "Llanowar Elves" has a word starting with it
+  const names = async (q) => (await (await call(`/api/cards?q=${encodeURIComponent(q)}&limit=100`, BO)).json()).cards.map((c) => c.name);
+  // "Elvish Visionary" starts with "el"; "Llanowar Elves" has a word starting with it; "Delver of
+  // Secrets // …" only contains it (and comes first alphabetically)
   const el = await names('el');
-  assert.equal(el[0], 'Llanowar Elves');
+  assert.equal(el[0], 'Elvish Visionary');
+  const llanowar = el.indexOf('Llanowar Elves'), delver = el.indexOf('Delver of Secrets // Insectile Aberration');
+  assert.ok(llanowar > 0 && (delver < 0 || delver > llanowar), 'a word start beats a plain contains');
   assert.ok(el.indexOf('Serra Angel') > 0);
   assert.equal((await names('lightning bolt'))[0], 'Lightning Bolt');
   assert.equal((await names('ice'))[0], 'Fire // Ice', 'a face name counts as exact');
   // non-name terms still filter and keep index order
-  assert.deepEqual(await names('t:basic t:land'), ['Forest', 'Island', 'Mountain', 'Plains']);
+  assert.deepEqual(await names('t:basic t:land'), ['Forest', 'Island', 'Mountain', 'Plains', 'Swamp']);
 });
 
 test('random card endpoint returns a card matching the search, or 404', async () => {

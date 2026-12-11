@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Game, GameError } from '../server/game/engine.js';
 import { autoDamage } from '../server/game/combat.js';
-import { fixtureDb, deckOf } from './helpers.js';
+import { fixtureDb, deckOf, endTurn } from './helpers.js';
 
 const db = fixtureDb();
 const DECK = { Mountain: 30, 'Llanowar Elves': 10, 'Serra Angel': 20 };
@@ -241,7 +241,7 @@ test('ending the turn in the damage step still kills creatures with lethal damag
   g.act(b.id, { type: 'block', uid: y, attacker: x });
   g.act(b.id, { type: 'declareBlockers' });
   g.act(a.id, { type: 'combatDamage' });
-  g.act(a.id, { type: 'endTurn' });
+  endTurn(g, a.id);
   assert.equal(g.objects.has(x), false);
   assert.equal(g.objects.has(y), false);
   assert.equal(g.combat, null);

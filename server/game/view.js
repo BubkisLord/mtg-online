@@ -2,17 +2,22 @@
 // leaves the server, so it is where hidden information is stripped: other players' hands, every
 // library's order and contents, face-down identities, seat tokens, and other players' peeks.
 import { canSee, isHiddenZone } from './zones.js';
-import { isAway, stopsOf } from './turns.js';
+import { isAway, stopsOf, toDiscard } from './turns.js';
 import { castableFor, manaSources, landsElsewhereFor } from './mana.js';
 import { landsAllowed } from './statics.js';
 import { autoDamage, combatWaitingOn } from './combat.js';
-import { responsesFor } from './effects.js';
+import { responsesFor, castTargetsFor, scriptFor } from './effects.js';
+import { abilitiesFor } from './triggers.js';
+import { characteristics } from './layers.js';
+import { legalTargets } from './targets.js';
+import { matches } from './targets-filter.js';
+import { scriptStatus } from '../cards/status.js';
 
 // The card data a client needs to draw a frame (legality and set lists stay on the server).
 export function compactCard(c) {
   if (!c) return null;
   const { legal, restricted, ...rest } = c;
-  return rest;
+  return { ...rest, status: scriptStatus(c) }; // how much the engine runs: the frame's F / P / M badge
 }
 
 // Merge the private halves of an event addressed to this receiver; drop the bookkeeping.
@@ -45,10 +50,41 @@ export function lossReasons(game, p) {
 
 function clientObj(game, o, pid) {
   const seen = canSee(game, o, pid);
-  const { revealUntil, ...rest } = o;
+  const { revealUntil, resolving, ...rest } = o;
   const out = { ...rest, revealed: revealUntil > Date.now() };
   if (!seen) Object.assign(out, { card: null, token: o.token && null, face: 0, isCommander: false, commanderId: null });
+  // What it is right now, after counters, pumps, anthems and granted keywords (layers.js).
+  if (o.zone === 'battlefield' && seen) {
+    const c = characteristics(game, o);
+    out.live = { power: c.power, toughness: c.toughness, keywords: [...c.keywords] };
+  }
+  if (resolving) out.resolving = true;
   return out;
+}
+
+// My castable cards, with what each face would target and any additional cost to choose.
+function castInfo(game, me) {
+  const out = castableFor(game, me);
+  for (const [uid, faces] of Object.entries(out)) {
+    const o = game.objects.get(uid);
+    for (const f of faces) {
+      if (f.land) continue;
+      const t = castTargetsFor(game, o, f.face, me);
+      if (t) f.targets = t;
+      const add = scriptFor(game, o, f.face)?.additional;
+      if (add?.sacrifice) f.sacrifice = game.zones.battlefield.filter((u) => matches(game, add.sacrifice, game.objects.get(u), { controller: me, source: uid }));
+    }
+  }
+  return out;
+}
+
+// The open choice: all of it for the one choosing, only who and what for everyone else.
+function choiceView(game, me) {
+  const list = game.choices || [];
+  const mine = list.find((c) => c.pid === me);
+  if (mine) { const { resume, ...rest } = mine; return { ...rest, mine: true }; }
+  const c = list[0];
+  return c ? { id: c.id, pid: c.pid, kind: c.kind, prompt: c.prompt, mine: false } : null;
 }
 
 function playerView(game, p) {
@@ -123,9 +159,12 @@ export function stateFor(game, pid, { spectator = false } = {}) {
     peek,
     suggestLoss,
     stops: mine ? stopsOf(mine) : null, // my phase stops (turns.js)
+    discard: toDiscard(game), // cards the active player must discard at cleanup (hand size 7)
+    choice: game.phase === 'playing' ? choiceView(game, me) : null, // someone choosing a target, a card…
     // Mine only: what I can cast now, and what each of my untapped mana sources makes.
     mana: mine && game.phase === 'playing' ? {
-      castable: castableFor(game, me),
+      castable: castInfo(game, me),
+      abilities: abilitiesFor(game, me), // my permanents' activated abilities (not mana ones)
       sources: Object.fromEntries(manaSources(game, me).map((s) => [s.uid, { units: s.units, creature: s.creature }])),
       // What I could respond with right now (the Counter button); never sent to anyone else.
       responses: responsesFor(game, me),

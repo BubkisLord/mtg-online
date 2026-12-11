@@ -104,6 +104,29 @@ export function makeUI(ctx) {
     });
   }
 
+  // pick from a list: one (click it) or several, between min and max (toggle, then Done). Resolves to
+  // the chosen values, or null if cancelled. options: [{ value, label, sub? }]
+  function pickList(title, options, { min = 1, max = 1, sub, okLabel = 'Done', cancel = true } = {}) {
+    if (max === 1 && min === 1) {
+      return choose(title, [...options.map((o, i) => ({ label: o.label, value: o.value, primary: i === 0 })), ...(cancel ? [{ label: 'Cancel', value: null }] : [])], { sub }).then((v) => (v == null ? null : [v]));
+    }
+    return modal('tb-choose', (box, done) => {
+      const chosen = new Set();
+      box.append(h('h3.tb-dlg-title', { text: title }));
+      box.append(h('p.tb-dlg-sub', { text: sub || (min === max ? `Choose ${max}.` : min ? `Choose ${min} to ${max}.` : `Choose up to ${max}.`) }));
+      const row = h('div.tb-dlg-row.tb-dlg-wrap');
+      const ok = h('button.tb-btn.primary', { type: 'button', text: okLabel, on: { click: () => done([...chosen]) } });
+      const sync = () => { ok.disabled = chosen.size < min || chosen.size > max; for (const b of row.children) b.classList.toggle('on', chosen.has(b._v)); };
+      for (const o of options) {
+        const b = h('button.tb-btn.tb-toggle', { type: 'button', text: o.label, on: { click: () => { if (chosen.has(o.value)) chosen.delete(o.value); else if (chosen.size < max) chosen.add(o.value); sync(); } } });
+        b._v = o.value;
+        row.append(b);
+      }
+      box.append(row, h('div.tb-dlg-row', {}, ...(cancel ? [h('button.tb-btn', { type: 'button', text: 'Cancel', on: { click: () => done(null) } })] : []), ok));
+      sync();
+    });
+  }
+
   // click a permanent on the battlefield
   function pickTarget(prompt, filter, cb) {
     cancelPick();
@@ -171,7 +194,7 @@ export function makeUI(ctx) {
   }
 
   return {
-    layer, openMenu, closeMenu, choose, confirm, form, pickTarget, pickMany, cancelPick, toast, banner, modal,
+    layer, openMenu, closeMenu, choose, confirm, form, pickTarget, pickMany, pickList, cancelPick, toast, banner, modal,
     get menuOpen() { return !!menu; },
     escape() { if (cancelPick()) return true; if (menu) { closeMenu(); return true; } return false; },
     esc,

@@ -1,6 +1,7 @@
 // Import (or re-import) the built decks:
 //   decks/baseline/*.txt -> data/decks/baseline-*.json (the three baselines, tagged baseline)
 //   decks/library/*.txt  -> data/decks/library-*.json  (built library decks, e.g. sets with no full precons)
+//   decks/gate/*.txt     -> data/decks/gate-*.json     (the M2 gate decks: vanilla creatures and Counterspell)
 // A "// Tags: a, b" comment line in a list adds those tags (e.g. middle-earth puts it on that shelf).
 import fs from 'node:fs';
 import path from 'node:path';
@@ -17,7 +18,7 @@ const db = CardDB.load(DATA_DIR);
 if (!db.size) { console.error('The card index is empty: run `npm run scryfall` first.'); process.exit(1); }
 const tagsOf = (text) => (/^\/\/\s*Tags:\s*(.+)$/im.exec(text)?.[1] || '').split(',').map((t) => t.trim().toLowerCase()).filter(Boolean);
 let bad = 0;
-for (const [sub, prefix, baseTags] of [['baseline', 'baseline', ['baseline']], ['library', 'library', ['library']]]) {
+for (const [sub, prefix, baseTags] of [['baseline', 'baseline', ['baseline']], ['library', 'library', ['library']], ['gate', 'gate', ['gate']]]) {
   const dir = path.join(root, sub);
   if (!fs.existsSync(dir)) continue;
   for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.txt')).sort()) {

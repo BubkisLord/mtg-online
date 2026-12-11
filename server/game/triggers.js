@@ -1,0 +1,380 @@
+// Triggers, choices and state-based actions (DESIGN.md "Card scripting"): what happens between
+// actions without anyone clicking.
+//
+// Things that can trigger something are recorded as they happen in `game.trig` (zones.js records
+// moves onto and off the battlefield; casting, attacking and steps record themselves). `settle()`
+// runs after every action, every resolution and every step:
+//   1. state-based actions: creatures with lethal damage or 0 toughness die, planeswalkers with no
+//      loyalty go, the legend rule, Auras with nothing to enchant;
+//   2. the recorded events are matched against triggered abilities (card scripts and keywords), and
+//      each trigger goes on the stack as an ability object, active player's first (so theirs
+//      resolve last). A trigger that needs a choice (which target, "you may") asks its controller.
+// While anyone has a choice to make, the stack waits and the turn doesn't move.
+//
+// A choice: { id, pid, kind, prompt, options: [{ value, label, card? }], min, max, resume }.
+// Its controller answers with the `choose` action.
+import { GameError } from './errors.js';
+import { moveObject, newObject, removeObject, zoneList } from './zones.js';
+import { characteristics, scriptOf, faceOf, hasKeyword } from './layers.js';
+import { legalTargets, targetCount, targetName, targetWord, pickTargets } from './targets.js';
+import { matches } from './targets-filter.js';
+import { KEYWORDS } from '../cards/keywords.js';
+import { SCRIPTS } from '../cards/scripts.js';
+import { parseCost, solve, manaSources, applyPayment, costText } from './mana.js';
+
+const MAX_SETTLE = 50;
+export const record = (game, ev) => { (game.trig ||= []).push(ev); };
+
+// ---------------- the scripts of an object ----------------
+// Triggered abilities of a permanent (from its card and its keywords) or of a card by name (a card
+// that just died: its last known face).
+export function triggersOf(game, o) {
+  const out = [];
+  const script = scriptOf(game, o);
+  for (const t of script?.triggers || []) out.push({ ...t, from: 'card' });
+  if (o.zone === 'battlefield') for (const k of characteristics(game, o).keywords) for (const t of KEYWORDS[k]?.triggers || []) out.push({ ...t, from: k });
+  return out;
+}
+function triggersOfCard(game, cardRef, face = 0) {
+  const card = game.card(cardRef);
+  if (!card) return [];
+  const name = card.faces?.[face]?.name || card.name;
+  return (SCRIPTS[name] || SCRIPTS[card.name])?.triggers || [];
+}
+
+// ---------------- state-based actions ----------------
+function sba(game) {
+  let changed = false;
+  const dead = [];
+  const gone = [];
+  // Combat damage can still be adjusted until the damage step ends (combat.js): those creatures die
+  // when it does (leaveDamageStep), not before.
+  const d = game.combat?.damage;
+  const adjustable = game.turn?.step === 'damage' && d && !d.final ? d.creatures : {};
+  for (const uid of [...game.zones.battlefield]) {
+    const o = game.objects.get(uid);
+    const c = characteristics(game, o);
+    if (c.creature && c.toughness != null) {
+      if (c.toughness <= 0) { gone.push([o, 'has 0 toughness']); continue; }
+      if (!adjustable[uid] && (o.damage >= c.toughness || (o.deathtouched && o.damage > 0)) && !c.keywords.has('indestructible')) { dead.push(o); continue; }
+    }
+    if (/\bPlaneswalker\b/.test(c.type) && (o.counters.loyalty || 0) <= 0 && o.loyaltySet) { gone.push([o, 'has no loyalty left']); continue; }
+    if (/\bAura\b/.test(c.type) && o.attachedTo && !game.zones.battlefield.includes(o.attachedTo)) { gone.push([o, 'is attached to nothing']); continue; }
+    if (o.attachedTo && !game.zones.battlefield.includes(o.attachedTo)) { o.attachedTo = null; changed = true; }
+  }
+  if (dead.length) {
+    const names = dead.map((o) => game.cardName(o));
+    for (const o of dead) moveObject(game, o, 'graveyard', { by: null, quiet: true });
+    game.emit('dies', { uids: dead.map((o) => o.uid), text: `${names.join(', ')} ${dead.length === 1 ? 'dies' : 'die'} (lethal damage).` }, { by: null, manual: false });
+    changed = true;
+  }
+  for (const [o, why] of gone) {
+    moveObject(game, o, 'graveyard', { by: null, quiet: true });
+    game.emit('sba', { uid: o.uid, text: `${game.cardName(o)} ${why}, so it goes to the graveyard.` }, { by: null, manual: false });
+    changed = true;
+  }
+  // The legend rule: two legendary permanents with one name and one controller: they keep one.
+  if (!game.choices?.some((c) => c.kind === 'legend')) {
+    const seen = new Map();
+    for (const uid of game.zones.battlefield) {
+      const o = game.objects.get(uid);
+      const c = characteristics(game, o);
+      if (!/\bLegendary\b/.test(c.type) || o.faceDown) continue;
+      const key = `${o.controller}|${c.name}`;
+      seen.set(key, [...(seen.get(key) || []), uid]);
+    }
+    for (const [key, uids] of seen) {
+      if (uids.length < 2) continue;
+      const pid = key.split('|')[0];
+      ask(game, { pid, kind: 'legend', prompt: `Legend rule: keep which ${game.cardName(game.objects.get(uids[0]))}? The other goes to the graveyard.`, options: uids.map((u) => ({ value: u, label: game.cardName(game.objects.get(u)) })), min: 1, max: 1, resume: { uids } });
+      changed = true;
+      break;
+    }
+  }
+  return changed;
+}
+
+// Life lost this turn (spectacle) and creatures died this turn (morbid), read from what changed.
+function track(game) {
+  if (game.phase !== 'playing') return;
+  for (const p of game.players) {
+    if (p.lastLife != null && p.life < p.lastLife) p.lostLifeThisTurn = true;
+    p.lastLife = p.life;
+  }
+}
+
+// ---------------- matching events to triggers ----------------
+const turnOf = (game) => game.turn?.active;
+
+function collect(game, ev) {
+  const out = [];
+  const add = (src, card, controller, t, event) => out.push({ source: src, card, controller, def: t, event });
+  const field = game.zones.battlefield.map((u) => game.objects.get(u));
+  const each = (on, fn) => {
+    for (const o of field) for (const t of triggersOf(game, o)) if (t.on === on && fn(o, t)) add(o.uid, o.card, o.controller, t, ev);
+  };
+  if (ev.type === 'move') {
+    if (ev.to === 'battlefield') {
+      const o = game.objects.get(ev.newUid);
+      // "When this enters": from its own script, even if it has already left again.
+      const own = o ? triggersOf(game, o) : triggersOfCard(game, ev.card, ev.face);
+      for (const t of own) if (t.on === 'etb') add(ev.newUid, ev.card, ev.controller, t, ev);
+      each('landYouControlEnters', (x) => ev.land && x.controller === ev.controller);
+      each('creatureEnters', (x, t) => ev.creature && (!t.filter || t.filter !== 'you' || x.controller === ev.controller));
+    }
+    if (ev.from === 'battlefield' && ev.to === 'graveyard' && ev.creature) {
+      for (const t of triggersOfCard(game, ev.card, ev.face)) if (t.on === 'dies') add(ev.oldUid, ev.card, ev.controller, t, ev);
+      for (const k of ev.keywords || []) for (const t of KEYWORDS[k]?.dies || []) add(ev.oldUid, ev.card, ev.controller, t, ev);
+      each('creatureYouControlDies', (x) => x.controller === ev.controller && x.uid !== ev.oldUid);
+    }
+  }
+  if (ev.type === 'attack') {
+    const a = game.objects.get(ev.uid);
+    if (a) for (const t of triggersOf(game, a)) if (t.on === 'attacks') add(a.uid, a.card, a.controller, t, ev);
+    each('creatureYouControlAttacks', (x) => x.controller === ev.controller);
+  }
+  if (ev.type === 'cast') {
+    each('youCastNoncreature', (x) => x.controller === ev.pid && ev.noncreature);
+    each('youCast', (x) => x.controller === ev.pid);
+    each('youCastOnOpponentsTurn', (x) => x.controller === ev.pid && turnOf(game) !== ev.pid);
+    each('anyoneCastsFromGraveyard', () => ev.from === 'graveyard');
+  }
+  if (ev.type === 'step') {
+    each('yourUpkeep', (x) => ev.step === 'upkeep' && x.controller === ev.active);
+    each('eachUpkeep', () => ev.step === 'upkeep');
+    each('yourEndStep', (x) => ev.step === 'end' && x.controller === ev.active);
+  }
+  if (ev.type === 'targeted') {
+    // Ward: whenever this becomes the target of a spell or ability an opponent controls.
+    const o = game.objects.get(ev.uid);
+    if (o && o.zone === 'battlefield' && ev.by !== o.controller) {
+      for (const t of triggersOf(game, o)) if (t.on === 'becomesTargetOfOpponent') add(o.uid, o.card, o.controller, t, ev);
+    }
+  }
+  // Conditions on the trigger itself (Mulldrifter's evoke sacrifice).
+  return out.filter((t) => checkIf(game, t.def.if, { source: t.source, controller: t.controller, event: t.event }));
+}
+
+// Conditions ("intervening if" clauses and riders).
+export function checkIf(game, cond, ctx) {
+  if (!cond) return true;
+  if (cond === 'evoked') return !!game.objects.get(ctx.source)?.evoked;
+  if (cond === 'morbid') return !!game.turn?.creatureDied;
+  if (cond === 'noPlusCounters') return !(ctx.event?.counters?.['+1/+1'] > 0);
+  if (cond === 'noMinusCounters') return !(ctx.event?.counters?.['-1/-1'] > 0);
+  if (cond === 'opponentLostLife') return game.players.some((p) => p.id !== ctx.controller && p.lostLifeThisTurn);
+  throw new Error(`Unknown condition ${cond}`);
+}
+
+// ---------------- putting triggers on the stack ----------------
+// The text a trigger shows on the stack.
+function triggerText(game, t) {
+  const name = game.card(t.card)?.name || 'A permanent';
+  return t.def.text || `${name}: ${t.def.on === 'etb' ? 'enters' : t.def.on === 'dies' ? 'dies' : 'triggered ability'}`;
+}
+
+export function putAbility(game, { source, card, controller, def, event = null, targets = null, kind = 'trigger', name = null }) {
+  const o = newObject(game, { card, owner: controller, controller, zone: 'stack' });
+  const nm = name || game.card(card)?.name || 'An ability';
+  o.ability = { source, kind, def, event: event && slimEvent(event), name: nm, text: def.text || null };
+  if (targets) o.targets = targets;
+  game.zones.stack.push(o.uid);
+  const aim = targets?.length ? ` targeting ${targets.map((t) => targetName(game, t)).join(', ')}` : '';
+  game.emit('trigger', { uid: o.uid, card, pid: controller, kind, text: `${nm}'s ${kind === 'trigger' ? 'triggered' : 'activated'} ability goes on the stack${aim}${def.text ? `: ${def.text.replace(/\.$/, '')}` : ''}.` }, { by: null, manual: false });
+  for (const t of targets || []) if (game.objects.get(t)) record(game, { type: 'targeted', uid: t, by: controller, spell: o.uid });
+  return o;
+}
+const slimEvent = (ev) => { const { type, player, uid, oldUid, newUid, pid, controller, defender, spell } = ev; return { type, player: player ?? defender ?? pid ?? null, uid: uid ?? newUid ?? oldUid ?? null, controller: controller ?? pid ?? null, spell: spell ?? null }; };
+
+// One trigger: straight onto the stack, or a choice first. Returns false when it waits on a choice.
+function place(game, t) {
+  const def = t.def;
+  const name = game.card(t.card)?.name || 'A permanent';
+  if (!def.target) { putAbility(game, { ...t, name }); return true; }
+  const src = { uid: null, sourceUid: t.source, controller: t.controller };
+  const legal = legalTargets(game, src, def, t.controller);
+  const [min, max] = targetCount(def);
+  const optional = def.may || min === 0;
+  if (!legal.length) {
+    game.emit('trigger', { card: t.card, pid: t.controller, text: `${name}'s ability has no ${targetWord(def.target)} to target, so it does nothing.` }, { by: null, manual: false });
+    return true;
+  }
+  if (!optional && legal.length === min) { putAbility(game, { ...t, name, targets: legal.slice(0, min) }); return true; }
+  ask(game, {
+    pid: t.controller, kind: 'trigger',
+    prompt: `${name}: ${def.text || 'choose'}${optional ? ' (or choose none)' : ''}`,
+    options: legal.map((v) => ({ value: v, label: targetName(game, v), card: game.objects.get(v)?.card })),
+    min: optional ? 0 : min, max: Math.max(1, max),
+    resume: { trigger: { ...t, event: slimEvent(t.event) } },
+  });
+  return false;
+}
+
+// ---------------- choices ----------------
+export function ask(game, c) {
+  game.choiceSeq = (game.choiceSeq || 0) + 1;
+  const choice = { id: `c${game.choiceSeq}`, ...c };
+  (game.choices ||= []).push(choice);
+  game.emit('choice', { pid: c.pid, text: `${game.playerName(c.pid)} is choosing: ${c.prompt}` }, { by: null, manual: false });
+  return choice;
+}
+export const choiceFor = (game, pid) => (game.choices || []).find((c) => c.pid === pid) || null;
+export const waitingOnChoice = (game) => (game.choices || [])[0] || null;
+
+// The `choose` action: { id, values: [...] } (a subset of the option values, min..max of them).
+export function choose(game, p, a, { resolveTop }) {
+  const c = (game.choices || []).find((x) => x.id === a.id);
+  if (!c) throw new GameError('That choice is no longer open');
+  if (c.pid !== p.id) throw new GameError('That choice is not yours');
+  const values = Array.isArray(a.values) ? a.values : [];
+  if (new Set(values).size !== values.length || values.some((v) => !c.options.some((o) => o.value === v))) throw new GameError('Choose from the options given');
+  if (values.length < c.min || values.length > c.max) throw new GameError(c.min === c.max ? `Choose ${c.min}` : `Choose ${c.min} to ${c.max}`);
+  game.choices = game.choices.filter((x) => x !== c);
+  if (c.kind === 'trigger') {
+    const t = c.resume.trigger;
+    const name = game.card(t.card)?.name || 'A permanent';
+    // Targets may have changed while they chose: keep the legal ones.
+    const src = { uid: null, sourceUid: t.source, controller: t.controller };
+    const legal = legalTargets(game, src, t.def, t.controller);
+    const keep = values.filter((v) => legal.includes(v));
+    if (!keep.length && (t.def.may || targetCount(t.def)[0] === 0 || !values.length)) {
+      game.emit('trigger', { card: t.card, pid: t.controller, text: `${p.name} chose no target for ${name}'s ability.` }, { by: p.id });
+    } else putAbility(game, { ...t, name, targets: keep });
+  } else if (c.kind === 'legend') {
+    for (const uid of c.resume.uids) {
+      const o = game.objects.get(uid);
+      if (o && o.zone === 'battlefield' && uid !== values[0]) moveObject(game, o, 'graveyard', { by: null });
+    }
+  } else if (c.kind === 'resolve') {
+    const o = game.objects.get(c.resume.uid);
+    if (o && o.zone === 'stack') { o.resolving.answer = values; resolveTop(game, o.uid); }
+  }
+}
+
+// ---------------- settle ----------------
+// Run state-based actions and put waiting triggers on the stack, until nothing more happens.
+export function settle(game) {
+  if (game.phase !== 'playing') { game.trig = []; return; }
+  for (let i = 0; i < MAX_SETTLE; i++) {
+    track(game);
+    const changed = sba(game);
+    if (game.choices?.length) return;
+    const evs = game.trig || [];
+    game.trig = [];
+    const found = evs.flatMap((ev) => collect(game, ev));
+    // APNAP: the active player's triggers go on first (and so resolve last), then each other player
+    // in turn order. Within one player, the order they triggered in.
+    const order = playersFrom(game, game.turn?.active);
+    found.sort((a, b) => order.indexOf(a.controller) - order.indexOf(b.controller));
+    game.pendingTriggers = [...(game.pendingTriggers || []), ...found];
+    while (game.pendingTriggers.length) {
+      const t = game.pendingTriggers.shift();
+      if (!place(game, t)) return;
+    }
+    if (!changed && !evs.length && !(game.trig || []).length) return;
+  }
+}
+const playersFrom = (game, pid) => {
+  const i = Math.max(0, game.players.findIndex((p) => p.id === pid));
+  return [...game.players.slice(i), ...game.players.slice(0, i)].map((p) => p.id);
+};
+
+// ---------------- activated abilities ----------------
+// An object's activated abilities other than mana abilities: from its script and its keywords
+// (equip). [{ index, def, text }]
+export function activatedOf(game, o) {
+  if (o.zone !== 'battlefield' || o.faceDown) return [];
+  const out = [];
+  const script = scriptOf(game, o);
+  for (const def of script?.activated || []) out.push(def);
+  const text = faceOf(game, o).text;
+  for (const k of characteristics(game, o).keywords) {
+    const make = KEYWORDS[k]?.activated;
+    if (make) for (const def of [].concat(make(text) || [])) out.push(def);
+  }
+  return out.map((def, index) => ({ index, def, text: def.text || costLabel(def.cost) }));
+}
+const costLabel = (cost) => String(cost || '');
+
+// Split a cost string: mana symbols, {T}, "sacrifice" (this permanent).
+export function parseAbilityCost(cost) {
+  const s = String(cost || '');
+  const tap = /\{T\}/.test(s);
+  const sacrifice = /\bsacrifice\b/i.test(s);
+  const mana = s.replace(/\{T\}/g, '').replace(/,?\s*sacrifice( this)?( \w+)?/ig, '').trim();
+  return { tap, sacrifice, mana: mana || '' };
+}
+
+// Why this ability can't be activated now (null: it can). Doesn't check targets.
+export function activationProblem(game, p, o, def) {
+  if (o.controller !== p.id) return 'it is not yours';
+  const c = parseAbilityCost(def.cost);
+  if (c.tap && o.tapped) return 'it is tapped';
+  if (c.tap && characteristics(game, o).creature && o.summoningSick && !hasKeyword(game, o, 'haste')) return 'it has summoning sickness';
+  if (def.speed === 'sorcery') {
+    if (game.turn?.active !== p.id || !['main1', 'main2'].includes(game.turn?.step) || game.zones.stack.length) return 'only as a sorcery (your main phase, empty stack)';
+  }
+  if (def.oncePerTurn && o.activatedTurn === game.turn?.number) return 'only once each turn';
+  return null;
+}
+
+// Mana for an ability, with discounts (Fervent Champion's equip discount).
+function abilityManaCost(game, o, def, targets) {
+  const cost = parseCost(parseAbilityCost(def.cost).mana);
+  if (def.equip && targets?.[0]) {
+    const t = game.objects.get(targets[0]);
+    const less = (scriptOf(game, t)?.static || []).reduce((n, s) => n + (s.equipCostLess || 0), 0);
+    cost.generic = Math.max(0, cost.generic - less);
+  }
+  return cost;
+}
+
+// The `activate` action: { uid, index, targets? }. Costs are paid (mana auto-paid, tap, sacrifice),
+// then the ability goes on the stack.
+export function activate(game, p, a) {
+  const o = game.objects.get(a.uid);
+  if (!o || o.zone !== 'battlefield') throw new GameError('Activate abilities of permanents on the battlefield');
+  const ab = activatedOf(game, o)[a.index | 0];
+  if (!ab) throw new GameError('No such ability');
+  const why = activationProblem(game, p, o, ab.def);
+  if (why) throw new GameError(`Can't activate that: ${why}`);
+  const name = game.cardName(o);
+  const src = { uid: null, sourceUid: o.uid, controller: p.id };
+  const targets = ab.def.target ? pickTargets(game, src, ab.def, a.targets ?? null, { name }) : null;
+  const c = parseAbilityCost(ab.def.cost);
+  const cost = abilityManaCost(game, o, ab.def, targets);
+  const sources = manaSources(game, p.id).filter((s) => !(c.tap && s.uid === o.uid));
+  const payment = solve(cost, { pool: p.manaPool, sources, life: p.life, x: 0 });
+  if (!payment) throw new GameError(`Not enough mana to activate that (${costText(cost)})`);
+  applyPayment(game, p, payment);
+  if (c.tap) o.tapped = true;
+  o.activatedTurn = game.turn?.number;
+  const card = o.card;
+  if (c.sacrifice) moveObject(game, o, 'graveyard', { by: p.id, quiet: true });
+  game.emit('activate', { uid: o.uid, pid: p.id, text: `${p.name} activated ${name}'s ability${c.sacrifice ? ' (sacrificing it)' : ''}${ab.def.text ? `: ${ab.def.text}` : ''}.` }, { by: p.id });
+  putAbility(game, { source: o.uid, card, controller: p.id, def: ab.def, kind: 'activated', targets, name });
+}
+
+// For the view: my permanents' activated abilities and whether each can be activated now.
+export function abilitiesFor(game, pid) {
+  const p = game.playerById(pid);
+  if (!p || p.lost || game.phase !== 'playing') return {};
+  const out = {};
+  for (const uid of game.zones.battlefield) {
+    const o = game.objects.get(uid);
+    if (o.controller !== pid) continue;
+    const list = activatedOf(game, o);
+    if (!list.length) continue;
+    out[uid] = list.map((ab) => {
+      const why = activationProblem(game, p, o, ab.def);
+      const src = { uid: null, sourceUid: o.uid, controller: pid };
+      const targets = ab.def.target ? legalTargets(game, src, ab.def, pid) : null;
+      const cost = abilityManaCost(game, o, ab.def, null);
+      const pay = solve(cost, { pool: p.manaPool, sources: manaSources(game, pid).filter((s) => s.uid !== o.uid || !parseAbilityCost(ab.def.cost).tap), life: p.life, x: 0 });
+      return { index: ab.index, text: ab.text, cost: ab.def.cost, ok: !why && !!pay && (!targets || targets.length >= targetCount(ab.def)[0]), why, targets, upTo: ab.def.upTo ?? null };
+    });
+  }
+  return out;
+}
+
+export { removeObject, zoneList };

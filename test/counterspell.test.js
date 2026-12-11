@@ -5,7 +5,7 @@ import './seed.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Game, GameError } from '../server/game/engine.js';
-import { fixtureDb, deckOf } from './helpers.js';
+import { fixtureDb, deckOf, discardDown } from './helpers.js';
 
 const db = fixtureDb();
 const ref = (name) => db.named(name).id;
@@ -38,7 +38,8 @@ function toHand(g, pid, name, { fresh = false } = {}) {
   return zone(g, pid, 'hand').at(-1);
 }
 const lands = (g, pid, ...ns) => ns.map((nm) => { g.act(pid, { type: 'move', uid: toHand(g, pid, nm, { fresh: true }), to: 'battlefield', free: true }); return g.zones.battlefield.at(-1); });
-const cast = (g, pid, name, extra = {}) => { g.act(pid, { type: 'cast', uid: toHand(g, pid, name), ...extra }); return g.zones.stack.at(-1); };
+// Lightning Bolt aims at the other player unless told otherwise (it needs a target now).
+const cast = (g, pid, name, extra = {}) => { g.act(pid, { type: 'cast', uid: toHand(g, pid, name), ...(name === 'Lightning Bolt' && { targets: [g.players.find((x) => x.id !== pid).id] }), ...extra }); return g.zones.stack.at(-1); };
 const responses = (g, pid) => g.stateFor(pid).mana.responses;
 
 test('Counterspell counters a creature spell with no by-hand step', () => {
@@ -115,7 +116,7 @@ test('a named target lower in the stack; Counterspell does nothing once its targ
   toHand(g, b.id, 'Counterspell');
   assert.deepEqual(responses(g, b.id).find((r) => r.name === 'Counterspell').targets, [bolt, elves]); // top first
   throwsGame(() => cast(g, b.id, 'Counterspell', { targets: ['nope'] }), /can't target/);
-  throwsGame(() => cast(g, b.id, 'Counterspell', { targets: [elves, bolt] }), /Bad target/);
+  throwsGame(() => cast(g, b.id, 'Counterspell', { targets: [elves, bolt] }), /takes 1 target/);
   const cs = cast(g, b.id, 'Counterspell', { targets: [elves] });
   assert.deepEqual(obj(g, cs).targets, [elves]);
   // the elves leave the stack another way (the table moves them by hand), so the counter fizzles
@@ -216,14 +217,33 @@ test('Dissolve counters the spell, then its caster scries 1 and chooses', () => 
   lands(g, a.id, 'Mountain');
   lands(g, b.id, 'Island', 'Island', 'Island');
   cast(g, a.id, 'Lightning Bolt');
-  cast(g, b.id, 'Dissolve');
+  const dissolve = cast(g, b.id, 'Dissolve');
   g.tick(g.priority.endsAt);
   assert.deepEqual(names(g, zone(g, a.id, 'graveyard')), ['Lightning Bolt']);
   const top = zone(g, b.id, 'library')[0];
-  assert.deepEqual(g.stateFor(b.id).peek, { uids: [top], from: 'library', of: b.id, reason: 'scry' });
+  assert.deepEqual(g.stateFor(b.id).peek, { uids: [top], from: 'library', of: b.id, reason: 'scry', resume: dissolve });
+  // Dissolve waits on the stack while they choose; nothing else moves on.
+  assert.deepEqual(g.zones.stack, [dissolve]);
+  assert.equal(g.priority, null);
+  throwsGame(() => g.act(b.id, { type: 'peekDone', graveyard: [top] }), /top or the bottom/);
   assert.equal(g.stateFor(a.id).peek, null);
   assert.ok(g.events.some((e) => e.type === 'peek' && /scries 1\./.test(e.text)));
   g.act(b.id, { type: 'peekDone', bottom: [top] });
   assert.equal(zone(g, b.id, 'library').at(-1), top);
   assert.equal(g.playerById(b.id).peek, null);
+  assert.deepEqual(g.zones.stack, []);
+  assert.deepEqual(names(g, zone(g, b.id, 'graveyard')), ['Dissolve']);
+});
+
+test('holding only a counter, with no spell to counter, opens no window at a step', () => {
+  const { g, a, b } = playing();
+  for (const u of [...zone(g, b.id, 'hand')]) if (obj(g, u).card === ref('Lightning Bolt')) g.act(b.id, { type: 'move', uid: u, to: 'library', index: -1 });
+  lands(g, b.id, 'Island', 'Island');
+  toHand(g, b.id, 'Counterspell');
+  assert.equal(responses(g, b.id).length, 0, 'nothing on the stack to counter');
+  g.act(a.id, { type: 'nextStep', to: 'main2' });
+  g.act(a.id, { type: 'nextStep' }); // b's end-step stop: Counterspell is castable but has no target
+  discardDown(g);
+  assert.equal(g.priority, null);
+  assert.deepEqual([g.turn.active, g.turn.step], [b.id, 'main1']);
 });

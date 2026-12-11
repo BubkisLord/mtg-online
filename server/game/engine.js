@@ -9,7 +9,11 @@ import { emptyPlayerZones, newObject, zoneList, ZONES, SHARED_ZONES, PLAYER_ZONE
 import { dealOpeningHands, mulligan, keep, bottom, maybeBeginPlay } from './mulligan.js';
 import { SANDBOX, SOCIAL } from './sandbox.js';
 import { playerLeaves, setStops, defaultStops } from './turns.js';
-import { STACK, syncStack, tickStack } from './stack.js';
+import { STACK, syncStack, tickStack, resolveTop } from './stack.js';
+import { choose, activate } from './triggers.js';
+
+// Actions that wait while anyone has a choice open (the sandbox's by-hand tools don't).
+const WAIT_FOR_CHOICE = new Set(['cast', 'activate', 'pass', 'hold', 'nextStep', 'endTurn', 'attack', 'declareAttackers', 'block', 'declareBlockers', 'combatDamage', 'discardToHand']);
 import { stateFor, eventsFor, compactCard, lossReasons, LOSS_TEXT } from './view.js';
 
 export { GameError };
@@ -72,6 +76,10 @@ export class Game {
     this.uidCounter = 0;
     this.cardNames = {}; // card ref -> name from the deck file, for refs missing from the index (custom cards)
     this.statsRecorded = false;
+    this.choices = []; // open choices (triggers.js): { id, pid, kind, prompt, options, min, max, resume }
+    this.choiceSeq = 0;
+    this.trig = []; // what happened since triggers were last checked (triggers.js)
+    this.pendingTriggers = []; // triggers waiting to go on the stack behind a choice
   }
 
   static staticData() { return { modes: MODES, options: DEFAULT_OPTIONS }; }
@@ -281,9 +289,9 @@ export class Game {
 
   // Everything an action can change, deep-copied (the event log only grows, so a copy of the list is enough).
   snapshot() {
-    const { players, objects, zones, turn, combat, priority, phase, firstPlayer, winner, results, rngState, uidCounter, hostId, statsRecorded } = this;
+    const { players, objects, zones, turn, combat, priority, phase, firstPlayer, winner, results, rngState, uidCounter, hostId, statsRecorded, choices, choiceSeq, trig, pendingTriggers } = this;
     return {
-      state: structuredClone({ players, objects, zones, turn, combat, priority, phase, firstPlayer, winner, results, rngState, uidCounter, hostId, statsRecorded }),
+      state: structuredClone({ players, objects, zones, turn, combat, priority, phase, firstPlayer, winner, results, rngState, uidCounter, hostId, statsRecorded, choices, choiceSeq, trig, pendingTriggers }),
       events: [...this.events], eventSeq: this.eventSeq, chat: [...this.chat],
     };
   }
@@ -310,6 +318,12 @@ export class Game {
         throw new GameError('Finish mulligans first');
       case 'playing':
         if (p.lost) throw new GameError('You are out of this game');
+        if (type === 'choose') return choose(this, p, action, { resolveTop });
+        if (this.choices?.length && WAIT_FOR_CHOICE.has(type)) {
+          const c = this.choices[0];
+          throw new GameError(c.pid === p.id ? `Choose first: ${c.prompt}` : `Waiting for ${this.playerName(c.pid)} to choose`);
+        }
+        if (type === 'activate') return activate(this, p, action);
         if (Object.hasOwn(STACK, type)) return STACK[type](this, p, action);
         if (!Object.hasOwn(SANDBOX, type)) throw new GameError('Unknown action');
         return SANDBOX[type](this, p, action);

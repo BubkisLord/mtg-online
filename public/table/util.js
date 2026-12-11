@@ -129,6 +129,14 @@ export function cantAttackReason(card, obj) {
 // effective P/T from printed + counters + temp
 export function effectivePT(card, obj) {
   const base = printedPT(card, obj.face || 0);
+  // the server's figure for a permanent: counters, pumps, anthems (layers.js)
+  if (obj.live && obj.live.power != null && (base || obj.temp?.pt)) {
+    const [bp, bt] = base || [];
+    const p = obj.live.power, t = obj.live.toughness;
+    const changed = p !== bp || t !== bt;
+    const dir = !changed || typeof bp !== 'number' ? (changed ? 1 : 0) : (p + t < bp + (bt || 0) ? -1 : 1);
+    return { p, t, changed, dir };
+  }
   if (!base && !obj.temp?.pt) return null;
   let [p, t] = obj.temp?.pt ? obj.temp.pt.slice() : base;
   const c = obj.counters || {};

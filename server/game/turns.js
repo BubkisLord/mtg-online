@@ -2,9 +2,11 @@
 // cleanup), auto-pass through steps where nobody stops (DESIGN.md "Auto-pass rules"), and players
 // leaving the game.
 import { GameError } from './errors.js';
-import { STEPS, drawCards, clearEndOfTurn, removeObject } from './zones.js';
+import { STEPS, drawCards, clearEndOfTurn, removeObject, moveObject, zoneList } from './zones.js';
 import { beginCombat, leaveDamageStep, endCombat, combatNextStep, cantAttack, isCreature } from './combat.js';
 import { castableFor } from './mana.js';
+import { hasTargetsFor } from './effects.js';
+import { settle, record } from './triggers.js';
 
 const STEP_NAMES = { untap: 'untap', upkeep: 'upkeep', draw: 'draw step', main1: 'first main phase', beginCombat: 'beginning of combat', attackers: 'declare attackers', blockers: 'declare blockers', damage: 'combat damage', endCombat: 'end of combat', main2: 'second main phase', end: 'end step', cleanup: 'cleanup' };
 export const stepName = (s) => STEP_NAMES[s] || s;
@@ -48,7 +50,7 @@ export function untapPermanents(game, pid, { untapStep = false } = {}) {
 export function beginPlay(game) {
   game.phase = 'playing';
   game.turn = { number: 1, active: game.firstPlayer, step: 'main1' };
-  for (const p of game.players) p.landsPlayed = 0;
+  for (const p of game.players) { p.landsPlayed = 0; p.lastLife = p.life; p.lostLifeThisTurn = false; }
   game.emit('turn', { number: 1, active: game.firstPlayer, text: `Turn 1: ${game.playerName(game.firstPlayer)}.` });
   if (game.mode.firstPlayerDraws) drawCards(game, game.firstPlayer, 1, { by: game.firstPlayer });
   game.emit('step', { step: 'main1', active: game.firstPlayer, text: `${game.playerName(game.firstPlayer)}: ${stepName('main1')}.` });
@@ -61,6 +63,7 @@ function enterStep(game, step) {
   turn.step = step;
   const who = game.playerName(turn.active);
   game.emit('step', { step, active: turn.active, text: `${who}: ${stepName(step)}.` }, { by: turn.active });
+  record(game, { type: 'step', step, active: turn.active });
   if (step === 'draw') {
     const skip = turn.number === 1 && turn.active === game.firstPlayer && !game.mode.firstPlayerDraws;
     if (!skip) drawCards(game, turn.active, 1, { by: turn.active });
@@ -75,7 +78,8 @@ function beginTurn(game, pid) {
   turn.number += 1;
   turn.active = pid;
   game.combat = null;
-  for (const p of game.players) { p.landsPlayed = 0; p.extraLandsThisTurn = 0; p.drewFromEmpty = false; }
+  for (const p of game.players) { p.landsPlayed = 0; p.extraLandsThisTurn = 0; p.drewFromEmpty = false; p.lostLifeThisTurn = false; p.lastLife = p.life; }
+  turn.creatureDied = false;
   emptyPools(game);
   game.emit('turn', { number: turn.number, active: pid, text: `Turn ${turn.number}: ${game.playerName(pid)}.` }, { by: pid });
   // The untap step has no priority, so it happens and play moves straight on to upkeep.
@@ -112,7 +116,8 @@ export function setStops(game, p, a) {
 
 // Anything to do at instant speed right now (a castable instant or flash card): who an opponent's stop
 // opens a window for. No play, no window (DESIGN.md: a player with no legal action passes at once).
-const canActNow = (game, pid) => Object.values(castableFor(game, pid)).some((faces) => faces.some((f) => f.ok && f.now && !f.land));
+const canActNow = (game, pid) => Object.entries(castableFor(game, pid))
+  .some(([uid, faces]) => faces.some((f) => f.ok && f.now && !f.land && hasTargetsFor(game, game.objects.get(uid), f.face)));
 
 // Could the active player attack with anything? If not, combat goes by with no stop.
 const anyAttacker = (game, pid) => game.zones.battlefield.some((uid) => {
@@ -120,12 +125,20 @@ const anyAttacker = (game, pid) => game.zones.battlefield.some((uid) => {
   return o.controller === pid && isCreature(game, o) && !cantAttack(game, o);
 });
 
+// Cleanup: the active player discards down to their maximum hand size (rule 514.1).
+export const MAX_HAND = 7;
+export const toDiscard = (game) => (game.turn?.step === 'cleanup' ? Math.max(0, zoneList(game, 'hand', game.turn.active).length - MAX_HAND) : 0);
+
 // Why play waits at the current step: 'active' (the active player acts, or has a stop here),
 // { window: [pids] } (other players' stops), or null (move on by itself).
 function pauseAt(game, { skipOwnStops = false } = {}) {
   const { turn } = game;
   const step = turn.step;
+  settle(game); // triggers from this step (upkeep, attacks) go on the stack first
+  if (game.phase !== 'playing') return 'active';
+  if (game.choices?.length) return 'active';
   if (game.zones.stack.length) return 'active';
+  if (toDiscard(game)) return 'active'; // even past a target: nobody skips the discard
   const active = game.playerById(turn.active);
   const c = game.combat;
   if (step === 'attackers' && c && !c.declared) return anyAttacker(game, active.id) ? 'active' : 'noAttackers';
@@ -190,6 +203,8 @@ export function resumeAdvance(game, pr) {
 // attackers, say), passing your own stops on the way.
 export function nextStep(game, p, to = null) {
   requireActive(game, p, 'move to the next step');
+  const n = toDiscard(game);
+  if (n) throw new GameError(`Discard ${n === 1 ? 'a card' : `${n} cards`} first (down to ${MAX_HAND})`);
   if (to != null && !(STEPS.indexOf(to) > STEPS.indexOf(game.turn.step))) throw new GameError('That step is not later in this turn');
   const turnNo = game.turn.number;
   stepOnce(game, p);
@@ -202,7 +217,33 @@ export function goToStep(game, step) { enterStep(game, step); }
 export function endTurn(game, p) {
   requireActive(game, p, 'end the turn');
   if (game.turn.step === 'damage') leaveDamageStep(game);
+  // Too many cards: the turn stops in cleanup for the discard (discard() then passes the turn).
+  if (zoneList(game, 'hand', game.turn.active).length > MAX_HAND) {
+    if (game.turn.step !== 'cleanup') { game.combat = null; enterStep(game, 'cleanup'); }
+    return;
+  }
   if (game.turn.step !== 'cleanup') clearEndOfTurn(game);
+  game.combat = null;
+  passTurn(game);
+  advance(game);
+}
+
+// The cleanup discard: exactly the cards over seven, chosen by the active player; then the turn ends.
+export function discardToHandSize(game, p, uids) {
+  const n = toDiscard(game);
+  if (!n) throw new GameError('There is nothing to discard now');
+  requireActive(game, p, 'discard at cleanup');
+  const hand = zoneList(game, 'hand', game.turn.active);
+  if (!Array.isArray(uids) || uids.length !== n || new Set(uids).size !== n || uids.some((u) => !hand.includes(u))) {
+    throw new GameError(`Choose ${n === 1 ? 'one card' : `${n} cards`} from your hand to discard`);
+  }
+  const names = [];
+  for (const uid of uids) {
+    const o = game.objects.get(uid);
+    names.push(game.cardName(o));
+    moveObject(game, o, 'graveyard', { by: p.id, quiet: true });
+  }
+  game.emit('discard', { pid: game.turn.active, n, text: `${game.playerName(game.turn.active)} discarded ${names.join(', ')} down to ${MAX_HAND} cards.` }, { by: p.id });
   game.combat = null;
   passTurn(game);
   advance(game);
