@@ -6,7 +6,7 @@ import './seed.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { table } from './table.js';
-import { dbWith } from './helpers.js';
+import { dbWith, endTurn } from './helpers.js';
 import { draftScript } from '../server/cards/drafter.js';
 import { scriptStatus } from '../server/cards/status.js';
 import { characteristics } from '../server/game/layers.js';
@@ -19,6 +19,7 @@ const EXTRA = [
   ['Zap Test', '{R}', 'Instant', 'Kicker {4} (You may pay an additional {4} as you cast this spell.)\nThis spell deals 2 damage to any target. If this spell was kicked, it deals 4 damage instead.'],
   ['Whack Test', '{R}', 'Creature — Goblin', 'Kicker {R}\nWhen this creature enters, if it was kicked, creatures you control get +1/+0 and gain haste until end of turn.', '1/1'],
   ['Chalice Test', '{2}', 'Artifact', 'Multikicker {2}\nThis artifact enters with a charge counter on it for each time it was kicked.'],
+  ['Copter Test', '{2}', 'Artifact — Vehicle', 'Flying\nWhenever this Vehicle attacks, you gain 2 life.\nCrew 2 (Tap any number of untapped creatures you control with total power 2 or more: This Vehicle becomes an artifact creature until end of turn.)', '3/3', ['Flying', 'Crew']],
   ['Revue Test', '{B}{R}', 'Creature — Human Shaman', 'When this creature dies, it deals damage equal to its power to any target.', '2/2'],
 ];
 const db = dbWith(EXTRA);
@@ -140,4 +141,24 @@ test('kicker on a permanent: an enters trigger that checks it, and multikicker c
   cast(g, a.id, 'Chalice Test', { kicked: 2 });
   resolveAll(g);
   assert.equal(obj(g, onField(g, 'Chalice Test')[0]).counters.charge, 2);
+});
+
+test('crew: tap creatures with enough power and the Vehicle is an artifact creature until end of turn', () => {
+  const { g, a } = playing();
+  const copter = put(g, a.id, 'Copter Test');
+  const isCreature = () => characteristics(g, obj(g, copter)).creature;
+  assert.equal(isCreature(), false);
+  const ab = () => g.stateFor(a.id).mana.abilities[copter].find((x) => x.crew);
+  assert.equal(ab().ok, false, 'nothing to crew with');
+  const bears = put(g, a.id, 'Grizzly Bears');
+  assert.equal(ab().ok, true);
+  assert.deepEqual(ab().crew.creatures.map((c) => c.uid), [bears]);
+  throwsGame(() => g.act(a.id, { type: 'activate', uid: copter, index: ab().index, crew: [] }), /power/);
+  g.act(a.id, { type: 'activate', uid: copter, index: ab().index, crew: [bears] });
+  resolveAll(g);
+  assert.equal(obj(g, bears).tapped, true);
+  assert.equal(isCreature(), true);
+  assert.match(characteristics(g, obj(g, copter)).type, /Artifact Creature/);
+  endTurn(g, a.id);
+  assert.equal(isCreature(), false, 'wears off at end of turn');
 });

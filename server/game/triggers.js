@@ -428,6 +428,10 @@ function abilityManaCost(game, o, def, targets) {
   return cost;
 }
 
+// Crew: an untapped creature you control other than the Vehicle; their total power.
+const crewable = (game, x, pid, vehicle) => !!x && x.zone === 'battlefield' && x.controller === pid && !x.tapped && x.uid !== vehicle.uid && characteristics(game, x).creature;
+const crewPower = (game, xs) => xs.reduce((n, x) => n + Math.max(0, characteristics(game, x).power || 0), 0);
+
 // The `activate` action: { uid, index, targets? }. Costs are paid (mana auto-paid, tap, sacrifice),
 // then the ability goes on the stack.
 export function activate(game, p, a) {
@@ -453,12 +457,20 @@ export function activate(game, p, a) {
     discard = a.discard != null ? game.objects.get(a.discard) : null;
     if (!discard || discard.zone !== 'hand' || discard.owner !== p.id || discard.uid === o.uid) throw new GameError(`Choose a card to discard for ${name}'s ability`);
   }
+  // Crew N: the untapped creatures named, other than this, with total power N or more
+  let crew = null;
+  if (ab.def.crew) {
+    crew = [...new Set(Array.isArray(a.crew) ? a.crew : [])].map((u) => game.objects.get(u));
+    if (crew.some((x) => !crewable(game, x, p.id, o))) throw new GameError('Crew with untapped creatures you control');
+    if (crewPower(game, crew) < ab.def.crew) throw new GameError(`Crew ${ab.def.crew}: tap creatures with total power ${ab.def.crew} or more`);
+  }
   const cost = abilityManaCost(game, o, ab.def, targets);
   const sources = sourcesFor(game, manaSources(game, p.id), null).filter((s) => !(c.tap && s.uid === o.uid));
   const payment = solve(cost, { pool: p.manaPool, sources, life: p.life, x: 0 });
   if (!payment) throw new GameError(`Not enough mana to activate that (${costText(cost)})`);
   applyPayment(game, p, payment);
   if (c.tap) o.tapped = true;
+  for (const x of crew || []) x.tapped = true;
   o.activatedTurn = game.turn?.number;
   const card = o.card;
   if (c.sacrifice) moveObject(game, o, 'graveyard', { by: p.id, quiet: true });
@@ -467,7 +479,7 @@ export function activate(game, p, a) {
   const discardName = discard && game.cardName(discard);
   if (discard) { moveObject(game, discard, 'graveyard', { by: p.id, quiet: true }); record(game, { type: 'discard', pid: p.id, card: discard.card }); }
   if (c.discard) { moveObject(game, o, 'graveyard', { by: p.id, quiet: true }); record(game, { type: 'discard', pid: p.id, card }); }
-  game.emit('activate', { uid: o.uid, pid: p.id, text: `${p.name} ${c.discard ? `discarded ${name}` : `activated ${name}'s ability`}${c.sacrifice ? ' (sacrificing it)' : ''}${fodder ? ` (sacrificing ${fodderName})` : ''}${discard ? ` (discarding ${discardName})` : ''}${ab.def.text ? `: ${ab.def.text}` : ''}.` }, { by: p.id });
+  game.emit('activate', { uid: o.uid, pid: p.id, text: `${p.name} ${c.discard ? `discarded ${name}` : `activated ${name}'s ability`}${c.sacrifice ? ' (sacrificing it)' : ''}${fodder ? ` (sacrificing ${fodderName})` : ''}${discard ? ` (discarding ${discardName})` : ''}${crew ? ` (tapping ${crew.map((x) => game.cardName(x)).join(', ')})` : ''}${ab.def.text ? `: ${ab.def.text}` : ''}.` }, { by: p.id });
   putAbility(game, { source: o.uid, card, controller: p.id, def: ab.def, kind: 'activated', targets, name });
 }
 
@@ -489,8 +501,10 @@ export function abilitiesFor(game, pid) {
       const pay = solve(cost, { pool: p.manaPool, sources: sourcesFor(game, manaSources(game, pid), null).filter((s) => s.uid !== o.uid || !parseAbilityCost(ab.def.cost).tap), life: p.life, x: 0 });
       const sacrifice = ab.def.sacrificeCost ? game.zones.battlefield.filter((u) => matches(game, ab.def.sacrificeCost, game.objects.get(u), { controller: pid, source: o.uid })) : null;
       const hand = ab.def.discardCost ? (game.zones.byPlayer[pid]?.hand || []).filter((u) => u !== o.uid) : null;
-      const why2 = why || (sacrifice && !sacrifice.length ? 'nothing to sacrifice' : null) || (hand && !hand.length ? 'no card to discard' : null);
-      return { index: ab.index, text: ab.text, cost: ab.def.cost, ok: !why2 && !!pay && (!targets || canTarget(game, src, ab.def, pid)), why: why2, targets, upTo: ab.def.upTo ?? null, ...(sacrifice && { sacrifice }), ...(hand && { discard: hand }) };
+      const crew = ab.def.crew ? game.zones.battlefield.map((u) => game.objects.get(u)).filter((x) => crewable(game, x, pid, o)) : null;
+      const why2 = why || (sacrifice && !sacrifice.length ? 'nothing to sacrifice' : null) || (hand && !hand.length ? 'no card to discard' : null) || (crew && crewPower(game, crew) < ab.def.crew ? `not enough power to crew ${ab.def.crew}` : null);
+      return { index: ab.index, text: ab.text, cost: ab.def.cost, ok: !why2 && !!pay && (!targets || canTarget(game, src, ab.def, pid)), why: why2, targets, upTo: ab.def.upTo ?? null, ...(sacrifice && { sacrifice }), ...(hand && { discard: hand }),
+        ...(crew && { crew: { n: ab.def.crew, creatures: crew.map((x) => ({ uid: x.uid, power: Math.max(0, characteristics(game, x).power || 0) })) } }) };
     });
   }
   return out;

@@ -248,6 +248,7 @@ export function sentence(s, ctx = {}) {
   if ((m = new RegExp(`^${EXTRA}$`, 'i').exec(s)) && /additional combat/i.test(s)) return { effects: [extra(m[1])] };
   if ((m = new RegExp(`^untap (all creatures you control|all attacking creatures(?: you control)?|all creatures(?: you control)? that attacked this turn)(?:,)? and ${EXTRA}$`, 'i').exec(s))) return { effects: [{ untapAll: UNTAP[m[1].toLowerCase()] }, extra(m[2])] };
   if (/^you become the monarch$/i.test(s)) return { effects: [{ monarch: true }] };
+  if (/^(?:~|it) becomes an artifact creature until end of turn$/i.test(s)) return { effects: [{ becomeCreature: 'self' }] };
   if (ctx.on?.length && /^sacrifice ~$/i.test(s)) return { effects: [{ sacrifice: 'self' }] };
   if ((m = new RegExp(`^mill ${N} cards?$`, 'i').exec(s))) return { effects: [{ mill: num(m[1]) }] };
   if ((m = new RegExp(`^(target player|target opponent|each opponent|each player) mills ${N} cards?$`, 'i').exec(s))) {
@@ -428,7 +429,7 @@ export function partOf(text, ctx0 = {}) {
   return out.do.length ? out : null;
 }
 
-const SKIP_TYPES = /\b(Planeswalker|Saga|Class|Case|Room|Battle|Vehicle)\b/;
+const SKIP_TYPES = /\b(Planeswalker|Saga|Class|Case|Room|Battle)\b/;
 
 // Triggered abilities: the trigger words -> engine events (triggers.js).
 const TRIGGER = /^((?:[A-Z][A-Za-z' ]+ — )?(?:When|Whenever|At) [^,]+), (.+)$/;
@@ -622,7 +623,7 @@ export function draftScript(card) {
   if (!lines.length) return null;
   const script = { status: 'full', drafted: true };
   const spell = /\b(Instant|Sorcery)\b/.test(type);
-  const selfWords = /\b(this (?:creature|land|artifact|enchantment|spell|Equipment|Aura|token)|this)\b(?= (?:deals|enters|dies|attacks|gets|gains|leaves|has|can't|is the chosen type))|(?<=Sacrifice )this (?:creature|land|artifact|enchantment)|(?<=(?:counters?|counter) on )this (?:creature|artifact)/gi;
+  const selfWords = /\b(this (?:creature|land|artifact|enchantment|spell|Equipment|Aura|Vehicle|token)|this)\b(?= (?:deals|enters|dies|attacks|gets|gains|leaves|has|can't|is the chosen type))|(?<=Sacrifice )this (?:creature|land|artifact|enchantment|Vehicle)|(?<=(?:counters?|counter) on )this (?:creature|artifact)/gi;
   let did = false, manual = false, spellLines = null;
   // "Choose one —" then "• …" lines: a modal spell, each mode a part
   const HEAD = /^Choose (one|two|one or more|one or both)(?: —|\. If you control a commander as you cast (?:this spell|~|[^,]+), you may choose both instead\.)$/;
@@ -709,6 +710,7 @@ export function draftScript(card) {
     if (/^(Flashback|Spectacle) (\{[^}]+\})+$/.test(line)) continue; // alternative costs: keywords.js
     if (!spell && /^Evoke (\{[^}]+\})+$/.test(line)) { (script.triggers ||= []).push({ on: 'etb', if: 'evoked', text: 'Evoked: sacrifice it.', do: [{ sacrifice: 'self' }] }); continue; }
     if (!spell && /^Equip (\{[^}]+\})+$/.test(line) && /\bEquipment\b/.test(type)) continue; // keywords.js
+    if (!spell && /^Crew \d+$/.test(line) && /\bVehicle\b/.test(type)) { did = true; continue; } // keywords.js
     // Oblivion Ring's older wording: the exile on entering lasts until it leaves.
     if (!spell && /^When ~ leaves the battlefield, return the exiled (card|permanent) to the battlefield under its owner's control\.$/.test(line)) {
       const ex = script.triggers?.find((t) => t.on === 'etb' && t.do.some((e) => e.exile === true));

@@ -579,6 +579,12 @@ const EFFECTS = {
     if (/\bLand\b/.test(card?.type || '')) { moveObject(game, top, 'hand', { by: null, quiet: true }); return `${name} explored: ${card.name} went to ${p.name}'s hand`; }
     return { wait: { pid: p.id, kind: 'resolve', prompt: `${name} explores: ${card?.name || 'the revealed card'} — keep it on top, or put it into your graveyard?`, options: [{ value: 'top', label: 'Keep it on top' }, { value: 'graveyard', label: 'Into the graveyard', card: top.card }], min: 1, max: 1 } };
   },
+  // "~ becomes an artifact creature until end of turn" (crew): { becomeCreature: 'self' }
+  becomeCreature(game, ctx, to) {
+    const os = who(game, ctx, to === true ? 'self' : to).map((x) => objOf(game, x)).filter((o) => o && o.zone === 'battlefield');
+    for (const o of os) o.temp = { ...o.temp, creature: true };
+    return os.length ? `${os.map((o) => game.cardName(o)).join(', ')} became an artifact creature until end of turn` : null;
+  },
   // Fight: two creatures each deal damage equal to their power to the other. { fight: 'targets' } (the
   // part's two targets), 'self' or 'eventObject' (that creature fights the target). Nothing happens
   // unless both are still creatures on the battlefield.

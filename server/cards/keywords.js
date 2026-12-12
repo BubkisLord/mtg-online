@@ -53,6 +53,15 @@ export const KEYWORDS = {
       return m ? { cost: m[1], speed: 'sorcery', equip: true, target: 'creature.you', text: `Equip ${m[1]}`, do: [{ attach: true }] } : null;
     },
   },
+  // Crew N: tap creatures you control with total power N or more: this Vehicle becomes an artifact
+  // creature until end of turn (the tapped creatures are the `crew` of the activate action).
+  crew: {
+    glossary: 'crew', rules: 'activated',
+    activated: (text) => {
+      const m = /^Crew (\d+)/m.exec(text || '');
+      return m ? { cost: '', crew: Number(m[1]), text: `Crew ${m[1]}`, do: [{ becomeCreature: 'self' }] } : null;
+    },
+  },
   flashback: { glossary: 'flashback', rules: 'casting', alt: (text) => altCost(text, 'Flashback'), from: 'graveyard' },
   evoke: { glossary: 'evoke', rules: 'casting', alt: (text) => altCost(text, 'Evoke') },
   spectacle: { glossary: 'spectacle', rules: 'casting', alt: (text) => altCost(text, 'Spectacle'), if: 'opponentLostLife' },

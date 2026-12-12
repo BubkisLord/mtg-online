@@ -212,10 +212,19 @@ export async function activateAbility(ctx, uid, ab) {
     if (!d) return;
     discard = d[0];
   }
+  // Crew N: tap creatures with total power N or more
+  let crew = null;
+  if (ab.crew) {
+    const opts = ab.crew.creatures.map((c) => ({ value: c.uid, label: `${targetLabel(ctx.state, c.uid, ctx.me)} (power ${c.power})` }));
+    crew = await ctx.ui.pickList(`${ab.text}: tap creatures with total power ${ab.crew.n} or more`, opts, { min: 1, max: opts.length });
+    if (!crew) return;
+    const total = crew.reduce((n, u) => n + (ab.crew.creatures.find((c) => c.uid === u)?.power || 0), 0);
+    if (total < ab.crew.n) { ctx.ui.toast(`Those have total power ${total}; ${ab.text} needs ${ab.crew.n}`, { kind: 'error' }); return; }
+  }
   const legal = ab.targets && sacrifice ? ab.targets.filter((u) => u !== sacrifice) : ab.targets;
   const t = ab.targets ? await chooseTargets(ctx, ab.text, { legal, min: ab.upTo != null ? 0 : 1, max: ab.upTo ?? 1 }) : [];
   if (!t) return;
-  ctx.send({ type: 'activate', uid, index: ab.index, ...(t.length && { targets: t }), ...(sacrifice && { sacrifice }), ...(discard && { discard }) });
+  ctx.send({ type: 'activate', uid, index: ab.index, ...(t.length && { targets: t }), ...(sacrifice && { sacrifice }), ...(discard && { discard }), ...(crew && { crew }) });
 }
 function abilityItems(ctx, uid) {
   return (ctx.state.mana?.abilities?.[uid] || []).map((ab) => ({
