@@ -39,7 +39,13 @@ function canAttack(st, o) {
   return isCreature(st, o) && !o.tapped && !o.attacking && !has(st, o, 'defender') && (!o.summoningSick || has(st, o, 'haste'));
 }
 // Could this creature block that attacker? (flying needs flying or reach)
-const canBlock = (st, b, atk) => isCreature(st, b) && !b.tapped && (!has(st, atk, 'flying') || has(st, b, 'flying') || has(st, b, 'reach'));
+// (fear: artifact or black; intimidate: artifact or a shared colour; can't be blocked at all)
+const colors = (st, o) => st.cards[o.card]?.colors || o.token?.colors || [];
+const isArtifact = (st, o) => /\bArtifact\b/.test(o.live?.type || typeOf(st, o));
+const canBlock = (st, b, atk) => isCreature(st, b) && !b.tapped && !has(st, b, 'cantblock') && !has(st, atk, 'unblockable')
+  && (!has(st, atk, 'flying') || has(st, b, 'flying') || has(st, b, 'reach'))
+  && (!has(st, atk, 'fear') || isArtifact(st, b) || colors(st, b).includes('B'))
+  && (!has(st, atk, 'intimidate') || isArtifact(st, b) || colors(st, b).some((x) => colors(st, atk).includes(x)));
 
 export function decide(game, pid, rng = Math.random) {
   const st = game.stateFor(pid);
@@ -97,7 +103,8 @@ export function decide(game, pid, rng = Math.random) {
       if (mine.some((b) => b.blocking === atk.uid)) continue;
       if (has(st, atk, 'menace')) continue; // one blocker can't; the bot doesn't double-block
       const [ap, at] = pt(st, atk);
-      const free = mine.filter((x) => !used.has(x.uid) && !x.blocking && canBlock(st, x, atk));
+      const legal = st.mana?.blocks; // the server's word on what may block what (fear, intimidate…)
+      const free = mine.filter((x) => !used.has(x.uid) && !x.blocking && (legal ? !!legal[x.uid]?.includes(atk.uid) : canBlock(st, x, atk)));
       const b = free.find((x) => pt(st, x)[1] > ap) // survives
         || free.find((x) => pt(st, x)[0] >= at && rng() < 0.6) // trades
         || (incoming >= me.life ? free[0] : null); // chump to live
@@ -122,7 +129,7 @@ export function decide(game, pid, rng = Math.random) {
     const creatureFace = (o) => castable[o.uid]?.find((f) => f.ok && f.now && f.normal !== false && /\bCreature\b/.test(st.cards[o.card]?.faces?.[f.face || 0]?.type || st.cards[o.card]?.type || ''));
     const spells = hand.filter((o) => isCreature(st, o) && creatureFace(o))
       .sort((x, y) => mv(st, y) - mv(st, x));
-    if (spells.length) return { type: 'cast', uid: spells[0].uid, face: creatureFace(spells[0]).face };
+    if (spells.length) { const f = creatureFace(spells[0]); return { type: 'cast', uid: spells[0].uid, face: f.face, ...kick(f) }; }
     const other = spellPlay(st, pid, opp, hand, castable, step);
     if (other) return other;
     // Equip: the biggest creature that has nothing on it yet.
@@ -154,6 +161,9 @@ export function decide(game, pid, rng = Math.random) {
 // (or their face, for burn), a pump on its own best creature, card draw in the second main phase, a
 // board wipe when it is behind on creatures. Counters stay in hand; additional and alternative costs
 // are left alone.
+// Kicker: paid whenever it can be (as many times as it can, for multikicker).
+const kick = (f) => (f?.kicker?.max > 0 ? { kicked: f.kicker.multi ? f.kicker.max : true } : {});
+
 function spellPlay(st, pid, opp, hand, castable, step) {
   const oppCreatures = battlefield(st, opp.id).filter((o) => isCreature(st, o));
   const myCreatures = battlefield(st, pid).filter((o) => isCreature(st, o));
@@ -171,7 +181,7 @@ function spellPlay(st, pid, opp, hand, castable, step) {
       if (!m) continue;
       modes = [m.index]; t = m.targets; text = m.text;
     }
-    const cast = (targets) => ({ type: 'cast', uid: o.uid, face: f.face, targets, ...(modes && { modes }) });
+    const cast = (targets) => ({ type: 'cast', uid: o.uid, face: f.face, targets, ...(modes && { modes }), ...kick(f) });
     if (t) {
       if (t.spell) continue; // a counter: for the opponent's turn
       // two targets (a fight or bite): my biggest creature at something of theirs it kills
@@ -182,7 +192,8 @@ function spellPlay(st, pid, opp, hand, castable, step) {
         if (prey) return cast([mine.uid, prey.uid]);
         continue;
       }
-      const dmg = Number(/deals (\d+) damage/.exec(text)?.[1] || 0);
+      const kickedDmg = f.kicker?.max > 0 && /kicked, it deals (\d+) damage instead/.exec(text)?.[1];
+      const dmg = Number(kickedDmg || /deals (\d+) damage/.exec(text)?.[1] || 0);
       if (helps(text)) {
         const best = t.legal.map((u) => st.objects[u]).filter((x) => x && x.controller === pid && isCreature(st, x)).sort((x, y) => pt(st, y)[0] - pt(st, x)[0])[0];
         if (best && step === 'main1') return cast([best.uid]);
@@ -196,10 +207,10 @@ function spellPlay(st, pid, opp, hand, castable, step) {
     }
     if (modes) continue;
     if (/destroy all creatures/i.test(text)) {
-      if (oppCreatures.length >= myCreatures.length + 2) return { type: 'cast', uid: o.uid, face: f.face };
+      if (oppCreatures.length >= myCreatures.length + 2) return { type: 'cast', uid: o.uid, face: f.face, ...kick(f) };
       continue;
     }
-    if (/draw|scry/i.test(text) && step === 'main2') return { type: 'cast', uid: o.uid, face: f.face };
+    if (/draw|scry/i.test(text) && step === 'main2') return { type: 'cast', uid: o.uid, face: f.face, ...kick(f) };
   }
   return null;
 }

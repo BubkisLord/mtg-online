@@ -6,7 +6,7 @@ import { modeCount } from './sandbox.js';
 import { isAway, stopsOf, toDiscard } from './turns.js';
 import { castableFor, manaSources, landsElsewhereFor } from './mana.js';
 import { landsAllowed } from './statics.js';
-import { autoDamage, combatWaitingOn } from './combat.js';
+import { autoDamage, combatWaitingOn, legalBlocks } from './combat.js';
 import { responsesFor, castTargetsFor, scriptFor, modesFor } from './effects.js';
 import { abilitiesFor } from './triggers.js';
 import { characteristics } from './layers.js';
@@ -181,6 +181,8 @@ export function stateFor(game, pid, { spectator = false } = {}) {
       landsElsewhere: landsElsewhereFor(game, me),
       // The creature types my cards have most, for "choose a creature type"
       creatureTypes: creatureTypesOf(game, me).slice(0, 12),
+      // Defending: which attackers each of my creatures may block (flying, fear, intimidate…)
+      blocks: legalBlocks(game, me),
     } : null,
   };
 }

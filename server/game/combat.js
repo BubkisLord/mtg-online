@@ -46,6 +46,22 @@ function cantBlock(game, o, attacker) {
   return null;
 }
 
+// Which attackers each of my untapped creatures may block now ({ blockerUid: [attackerUid] }): the
+// same rules as declaring a block (flying, fear, intimidate, "can't be blocked"…), for the bot.
+export function legalBlocks(game, pid) {
+  const c = game.combat;
+  if (!c?.declared || !c.defenders?.includes(pid)) return null;
+  const attackers = game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => o?.attacking);
+  const out = {};
+  for (const u of game.zones.battlefield) {
+    const o = game.objects.get(u);
+    if (o?.controller !== pid || cantBlock(game, o, null)) continue;
+    const ok = attackers.filter((a) => !cantBlock(game, o, a)).map((a) => a.uid);
+    if (ok.length) out[u] = ok;
+  }
+  return out;
+}
+
 // ---------- lifecycle (called from turns.js) ----------
 export function beginCombat(game) {
   game.combat = { declared: false, defenders: [], blocksDone: [], blockSeq: 0, damage: null };
