@@ -8,6 +8,7 @@
 //          ability word that scripts test with `if`)
 //   triggers: [trigger defs]  added to every permanent with the keyword (DESIGN.md trigger format)
 //   activated(text) -> def | [def]   abilities read from the card's text (equip's cost)
+//   fromHand(text) -> def   an ability its owner activates from their hand (cycling)
 //   alt(text) -> { cost }   an alternative cost to cast the card, read from its text
 export const KEYWORDS = {
   flying: { glossary: 'flying', rules: 'combat' },
@@ -53,10 +54,20 @@ export const KEYWORDS = {
   flashback: { glossary: 'flashback', rules: 'casting', alt: (text) => altCost(text, 'Flashback'), from: 'graveyard' },
   evoke: { glossary: 'evoke', rules: 'casting', alt: (text) => altCost(text, 'Evoke') },
   spectacle: { glossary: 'spectacle', rules: 'casting', alt: (text) => altCost(text, 'Spectacle'), if: 'opponentLostLife' },
+  // Abilities a card has in its owner's hand: pay, discard it, then draw (or search for a land).
+  cycling: { glossary: 'cycling', rules: 'activated', fromHand: (text) => cycle(text, 'Cycling', { draw: 1 }, 'Draw a card.') },
+  'basic landcycling': { glossary: 'landcycling', rules: 'activated', fromHand: (text) => cycle(text, 'Basic landcycling', { search: { type: 'Basic Land', to: 'hand' } }, 'Search for a basic land card, put it into your hand.') },
+  landcycling: { glossary: 'landcycling', rules: 'activated', fromHand: (text) => cycle(text, 'Landcycling', { search: { type: 'Land', to: 'hand' } }, 'Search for a land card, put it into your hand.') },
+  ...Object.fromEntries(['Plains', 'Island', 'Swamp', 'Mountain', 'Forest'].map((t) => [`${t.toLowerCase()}cycling`, { glossary: 'landcycling', rules: 'activated', fromHand: (text) => cycle(text, `${t}cycling`, { search: { type: t, to: 'hand' } }, `Search for a ${t} card, put it into your hand.`) }])),
   morbid: { glossary: 'morbid', rules: 'condition' },
   landfall: { glossary: 'landfall', rules: 'condition' },
   scry: { glossary: 'scry', rules: 'action' },
 };
+
+function cycle(text, word, effect, what) {
+  const m = new RegExp(`^${word} ((?:\\{[^}]+\\})+)`, 'm').exec(text || '');
+  return m ? { cost: `${m[1]}, discard`, from: 'hand', text: `${word} ${m[1]}: ${what}`, do: [effect] } : null;
+}
 
 function altCost(text, word) {
   const m = new RegExp(`^${word}[ —]*((?:\\{[^}]+\\})+)`, 'm').exec(text || '');

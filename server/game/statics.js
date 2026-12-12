@@ -6,7 +6,7 @@
 //   { revealTop: true }            play with the top card of your library revealed
 // The layer system for P/T and type changes comes later (M3); these only answer questions the rules ask.
 import { castFaces } from './mana.js';
-import { SCRIPTS } from '../cards/scripts.js';
+import { scriptByName } from '../cards/registry.js';
 
 // Every static ability of the permanents a player controls: [{ ...ability, source: uid, name }].
 export function staticsOf(game, pid) {
@@ -18,7 +18,7 @@ export function staticsOf(game, pid) {
     if (!card) continue;
     const faces = card.faces?.length > 1 ? card.faces.map((f) => f.name) : castFaces(card).map((f) => f.name);
     const name = faces[o.face || 0] || card.name;
-    for (const ab of (SCRIPTS[name] || SCRIPTS[card.name])?.static || []) out.push({ ...ab, source: uid, name });
+    for (const ab of (scriptByName(name, card) || scriptByName(card.name, card))?.static || []) out.push({ ...ab, source: uid, name });
   }
   return out;
 }

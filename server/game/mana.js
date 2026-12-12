@@ -2,7 +2,7 @@
 // the player's untapped sources (DESIGN.md "Costs, choices and card types").
 // Auto-pay taps the sources that leave the most options open: pool mana first, then plain sources
 // (basics before duals, lands before creatures), keeping the colours the rest of the hand needs.
-import { hasKeyword, allStatics } from './layers.js';
+import { hasKeyword, allStatics, scriptOf, characteristics } from './layers.js';
 import { matches } from './targets-filter.js';
 import { KEYWORDS } from '../cards/keywords.js';
 import { GameError } from './errors.js';
@@ -10,6 +10,7 @@ import { landsAllowed, landsFromSource } from './statics.js';
 
 export const COLORS = ['W', 'U', 'B', 'R', 'G', 'C'];
 const WUBRG = ['W', 'U', 'B', 'R', 'G'];
+const PAIN = /deals (\d+) damage to you/i;
 const X_MAX = 99;
 
 // ---------- costs ----------
@@ -137,6 +138,23 @@ export function parseManaAbilities(text) {
 const BASIC = { Plains: 'W', Island: 'U', Swamp: 'B', Mountain: 'R', Forest: 'G' };
 
 // What an object on the battlefield can tap for: its current face's text (tokens: their own text).
+// Filter mana: "{1}, {T}: Add {G}{W}." (signets, filter lands) or "{R/W}, {T}: Add {R}{R}, {R}{W}, or
+// {W}{W}." -> { cost: null (one generic) | ['R', 'W'] (one hybrid pip), units: [[...], [...]] } or null.
+const FILTER = /^\{(1|[WUBRG]\/[WUBRG])\}, \{T\}: Add ((?:\{[WUBRGC]\})+(?:(?:, | or |, or )(?:\{[WUBRGC]\})+)*)\.$/m;
+export const isFilterLine = (line) => { const m = FILTER.exec(line); return !!m && m[2].split(/, or |, | or /).every((x, _, all) => x.match(/[WUBRGC]/g).length === all[0].match(/[WUBRGC]/g).length); };
+export function filterAbilityOf(game, o) {
+  if (o.faceDown || o.token) return null;
+  const card = game.card(o.card);
+  const face = card?.faces?.[o.face || 0];
+  const text = (o.face && face ? face.text : card?.text ?? face?.text) || '';
+  const m = FILTER.exec(text.replace(/\s*\([^)]*\)/g, ''));
+  if (!m) return null;
+  const combos = m[2].split(/, or |, | or /).map((x) => x.match(/[WUBRGC]/g));
+  if (!combos.every((c) => c.length === combos[0].length)) return null;
+  const units = combos[0].map((_, i) => [...new Set(combos.map((c) => c[i]))]);
+  return { cost: m[1] === '1' ? null : m[1].split('/'), units };
+}
+
 export function manaAbilitiesOf(game, o) {
   if (o.faceDown) return [];
   const card = game.card(o.card);
@@ -151,7 +169,7 @@ export function manaAbilitiesOf(game, o) {
   // Granted by a static ("Each creature you control with a counter on it has '{T}: Add {G}.'").
   if (o.zone === 'battlefield') {
     for (const st of allStatics(game)) {
-      if (st.grantMana && matches(game, st.filter || 'creature.you', o, { controller: st.controller, source: st.source })) abilities.push({ choices: [[...st.grantMana]], extra: '' });
+      if (st.grantMana && matches(game, st.filter || 'creature.you', o, { controller: st.controller, source: st.source })) abilities.push({ choices: st.grantMana === 'any' ? WUBRG.map((c) => [c]) : [[...st.grantMana]], extra: '' });
     }
   }
   return abilities.map((a) => {
@@ -197,17 +215,22 @@ export function manaSources(game, pid) {
     const o = game.objects.get(uid);
     if (o.controller !== pid || o.tapped) continue;
     const abilities = manaAbilitiesOf(game, o);
-    if (!abilities.length) continue;
-    const type = abilities[0].type;
+    const filter = filterAbilityOf(game, o);
+    if (!abilities.length && !filter) continue;
+    const type = abilities[0]?.type || game.card(o.card)?.type || '';
     const creature = /\bCreature\b/.test(type);
     if (creature && o.summoningSick && !hasHaste(game, o)) continue;
+    if (!abilities.length) { out.push({ uid, units: [], filter, creature, snow: /\bSnow\b/.test(type), extra: '', pain: {}, name: game.cardName(o) }); continue; }
     // One ability per source: the first all-single-mana one merges into one flexible unit; otherwise the first.
     const singles = abilities.filter((a) => a.choices.every((c) => c.length === 1));
     const units = singles.length
       ? [[...new Set(singles.flatMap((a) => a.choices.map((c) => c[0])))]]
       : abilities[0].choices[0].map((c) => [c]);
-    const extra = (singles.length ? singles : abilities).map((a) => a.extra).filter(Boolean)[0] || '';
-    out.push({ uid, units, creature, snow: /\bSnow\b/.test(type), extra, name: game.cardName(o) });
+    // Pain: "This land deals 1 damage to you." for the colours of that ability (Battlefield Forge, talismans).
+    const pain = {};
+    for (const a of abilities) { const m = PAIN.exec(a.extra || ''); if (m) for (const ch of a.choices) for (const c of ch) pain[c] = Math.max(pain[c] || 0, Number(m[1])); }
+    const extra = (singles.length ? singles : abilities).map((a) => a.extra).filter((x) => x && !PAIN.test(x) && !/^Activate only if/i.test(x))[0] || '';
+    out.push({ uid, units, creature, snow: /\bSnow\b/.test(type), extra, pain, name: game.cardName(o), ...(filter && { filter }) });
   }
   return out;
 }
@@ -267,8 +290,16 @@ export function solve(cost, { pool, sources, life = 0, x = 0, extraGeneric = 0, 
       else slots.push({ colors: p.colors, phyrexian: p.kind === 'phyrexian' });
     });
     for (let i = 0; i < generic; i++) slots.push({ colors: null });
-    const r = solveSlots(slots, { pool, sources, life, demand });
-    if (r && (!best || r.score < best.score)) best = r;
+    // Filter sources (signets, filter lands): try tapping each subset of them for their two mana,
+    // each adding a slot for its own activation cost that it can't pay itself.
+    const filters = sources.map((s, i) => (s.filter ? i : -1)).filter((i) => i >= 0).slice(0, 5);
+    for (let fm = 0; fm < 1 << filters.length; fm++) {
+      const use = new Set(filters.filter((_, k) => fm & (1 << k)));
+      const srcs = sources.map((s, i) => (use.has(i) ? { ...s, units: s.filter.units, extra: '', pain: {}, filtered: true } : s)).filter((s) => s.units.length);
+      const extra = [...use].map((i) => ({ colors: sources[i].filter.cost, notSrc: srcs.findIndex((s) => s.uid === sources[i].uid) }));
+      const r = solveSlots([...slots, ...extra], { pool, sources: srcs, life, demand });
+      if (r && (!best || r.score < best.score)) best = r;
+    }
   }
   return best;
 }
@@ -279,7 +310,7 @@ function solveSlots(slots, { pool, sources, life, demand }) {
   for (const c of COLORS) for (let i = 0; i < (pool[c] || 0); i++) units.push({ colors: [c], cost: 0, pool: c });
   sources.forEach((s, si) => {
     const w = sourceWeight(s, demand) / s.units.length;
-    for (const u of s.units) units.push({ colors: u, snow: s.snow, cost: w, src: si });
+    for (const u of s.units) units.push({ colors: u, snow: s.snow, cost: w, src: si, pain: s.pain || {} });
   });
   const phyrexian = slots.filter((s) => s.phyrexian).length;
   for (let i = 0; i < Math.min(phyrexian, Math.floor(life / 2)); i++) units.push({ life: true, cost: 1000 });
@@ -288,6 +319,10 @@ function solveSlots(slots, { pool, sources, life, demand }) {
     if (u.life) return s.phyrexian ? u.cost : Infinity;
     if (s.snow && !u.snow) return Infinity;
     if (s.colors && !u.colors.some((c) => s.colors.includes(c))) return Infinity;
+    if (s.notSrc != null && u.src === s.notSrc) return Infinity;
+    // a colour that hurts (a pain land's coloured mana) only when nothing painless will do
+    const ok = s.colors ? u.colors.filter((c) => s.colors.includes(c)) : u.colors;
+    if (u.pain && ok.every((c) => u.pain[c])) return u.cost + 3 + (s.colors ? 0 : (u.colors.length - 1) * 0.5);
     // a flexible unit spent on generic costs a little more than a plain one
     return u.cost + (s.colors ? 0 : (u.colors.length - 1) * 0.5);
   }));
@@ -299,13 +334,16 @@ function solveSlots(slots, { pool, sources, life, demand }) {
     const u = units[j], s = slots[i];
     res.score += cost[i][j];
     if (u.life) { res.life += 2; return; }
-    const color = s.colors ? u.colors.find((c) => s.colors.includes(c)) : leastWanted(u.colors, demand);
+    const free = (cs) => (u.pain ? cs.filter((c) => !u.pain[c]) : cs);
+    const fits = s.colors ? u.colors.filter((c) => s.colors.includes(c)) : u.colors;
+    const color = s.colors ? (free(fits)[0] ?? fits[0]) : leastWanted(free(u.colors).length ? free(u.colors) : u.colors, demand);
     if (u.pool) res.fromPool[u.pool] = (res.fromPool[u.pool] || 0) + 1;
     else { if (!made.has(u.src)) made.set(u.src, []); made.get(u.src).push(color); }
   });
   for (const [si, used] of made) {
     const s = sources[si];
-    res.tap.push({ uid: s.uid, made: used, name: s.name, extra: s.extra });
+    const hurt = painOf(s.pain, used);
+    res.tap.push({ uid: s.uid, made: used, name: s.name, extra: hurt ? `it dealt ${hurt} damage to you` : s.extra, hurt });
     // a source that makes more than was needed (Sol Ring for {1}) leaves the rest in the pool
     const rest = s.units.map((u) => u[0]);
     for (const c of used) { const k = rest.indexOf(c); if (k >= 0) rest.splice(k, 1); else rest.pop(); }
@@ -343,9 +381,17 @@ function pickSources(game, pid, pay) {
 }
 
 // The payment for casting object o (face, X): null when it can't be paid.
+// "This spell costs {1} less to cast for each creature on the battlefield" (a script's `costLess`).
+function reduced(game, o, cost) {
+  const rule = scriptOf(game, o)?.costLess;
+  if (!rule) return cost;
+  const n = rule === 'perCreature' ? game.zones.battlefield.filter((u) => /\bCreature\b/.test(characteristics(game, game.objects.get(u)).type)).length : Number(rule) || 0;
+  return { ...cost, generic: Math.max(0, cost.generic - n) };
+}
+
 export function paymentFor(game, p, o, { face = 0, x = 0, pay = null, cost: costStr = null } = {}) {
   const f = castFaces(game.card(o.card))[face];
-  const cost = parseCost(costStr ?? f?.cost);
+  const cost = reduced(game, o, parseCost(costStr ?? f?.cost));
   const sources = pickSources(game, p.id, pay);
   return {
     cost, face: f, tax: taxFor(game, o),
@@ -356,7 +402,7 @@ export function paymentFor(game, p, o, { face = 0, x = 0, pay = null, cost: cost
 // The largest X this face can be cast with (0 when there is no X, -1 when it can't be cast at all).
 export function maxX(game, p, o, face = 0, costStr = null) {
   const f = castFaces(game.card(o.card))[face];
-  const cost = parseCost(costStr ?? f?.cost);
+  const cost = reduced(game, o, parseCost(costStr ?? f?.cost));
   const args = { pool: p.manaPool, sources: manaSources(game, p.id), life: p.life, extraGeneric: taxFor(game, o) };
   if (!solve(cost, { ...args, x: 0 })) return -1;
   if (!cost.x) return 0;
@@ -419,4 +465,7 @@ export function applyPayment(game, p, payment) {
   for (const [c, n] of Object.entries(payment.float)) p.manaPool[c] += n;
   for (const t of payment.tap) game.objects.get(t.uid).tapped = true;
   if (payment.life) p.life -= payment.life;
+  for (const t of payment.tap) if (t.hurt) p.life -= t.hurt;
 }
+// Damage a pain source deals to its controller for the colours it made.
+export const painOf = (pain, colors) => colors.reduce((n, c) => n + ((pain || {})[c] || 0), 0);

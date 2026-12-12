@@ -96,16 +96,34 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
       token: !!old.token, creature, land: /\bLand\b/.test(now.type), keywords: [...was.keywords], counters: { ...old.counters } });
   }
   if (!quiet) emitZoneChange(game, old, obj, from, to, visibleBefore, by);
+  // "Exile ... until this leaves the battlefield" (Oblivion Ring): those cards come back now.
+  if (from === 'battlefield' && to !== 'battlefield') {
+    for (const uid of [...game.zones.exile]) {
+      const x = game.objects.get(uid);
+      if (x?.exiledUntil === old.uid) moveObject(game, x, 'battlefield', { by: null, controller: x.owner });
+    }
+  }
   return { obj, old };
 }
 
 // "This enters tapped unless you control a Plains or an Island" (a script's `entersTapped`):
-// true, { unlessControl: [types] }, or { unlessBasics: 2 } ("two or more basic lands").
+// true, { unlessControl: [types] }, { unlessBasics: 2 } ("two or more basic lands"), { unlessLands: 2 }
+// ("two or more other lands"), { unlessOpponents: 2 } or { unlessReveal: [types] } (snarls).
 function entersTapped(game, o) {
   const rule = scriptOf(game, o)?.entersTapped;
   if (!rule) return false;
   if (rule === true) return true;
   const others = game.zones.battlefield.filter((u) => u !== o.uid).map((u) => game.objects.get(u)).filter((x) => x.controller === o.controller);
+  // Snarls: "you may reveal a Forest or Plains card from your hand. If you don't, this enters tapped."
+  // (Revealed by itself when there is one.)
+  if (rule.unlessOpponents) return game.players.filter((p) => !p.lost && p.id !== o.controller).length < rule.unlessOpponents;
+  if (rule.unlessLands) return others.filter((x) => /\bLand\b/.test(characteristics(game, x).type)).length < rule.unlessLands;
+  if (rule.unlessReveal) {
+    const hand = zoneList(game, 'hand', o.controller).map((u) => game.objects.get(u));
+    const has = hand.find((x) => rule.unlessReveal.some((t) => new RegExp(`\\b${t}\\b`).test(game.card(x.card)?.type || '')));
+    if (has) { game.emit('reveal', { uid: has.uid, card: has.card, pid: o.controller, text: `${game.playerName(o.controller)} revealed ${game.cardName(has)} so ${game.cardName(o)} enters untapped.` }, { by: null, manual: false }); return false; }
+    return true;
+  }
   if (rule.unlessBasics) return others.filter((x) => /\bBasic\b.*\bLand\b/.test(characteristics(game, x).type)).length < rule.unlessBasics;
   return !(rule.unlessControl || []).some((t) => others.some((x) => new RegExp(`\\b${t}\\b`).test(characteristics(game, x).type)));
 }

@@ -17,6 +17,7 @@ export function targetWord(filter) {
   if (kind === 'spell' && q.includes('creature')) return 'creature spell';
   if (kind === 'spell' && q.includes('noncreature')) return 'noncreature spell';
   if (kind === 'card' && q.includes('creature')) return 'creature card in your graveyard';
+  if (kind.includes('|')) return kind.split('|').map((k) => WORD[k] || k).join(' or ');
   return WORD[kind] || kind;
 }
 

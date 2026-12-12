@@ -1,7 +1,8 @@
 // Filters: which objects or players a script's words mean. A filter is a dot-separated string, read
 // left to right: a kind, then qualifiers that must all hold.
 //
-//   kinds:      any (creature, player or planeswalker) · player · opponent · creature · permanent ·
+//   kinds:      either of two: artifact|enchantment, creature|planeswalker ·
+//               any (creature, player or planeswalker) · player · opponent · creature · permanent ·
 //               planeswalker · land · artifact · enchantment · spell · card (in a graveyard)
 //   qualifiers: you / notYou (controlled by the source's controller, or not) · other (not the source) ·
 //               attacking · tapped · untapped · withCounter · basic · yourGraveyard ·
@@ -25,6 +26,8 @@ const colorsOf = (game, o) => (o.faceDown ? [] : faceOf(game, o).colors || []);
 
 export function matches(game, filter, target, ctx = {}) {
   const [kind, ...quals] = String(filter).split('.');
+  // "artifact|enchantment.notYou": either kind, with the same qualifiers
+  if (kind.includes('|')) return kind.split('|').some((k) => matches(game, [k, ...quals].join('.'), target, ctx));
   const isPlayer = typeof target === 'string';
   if (isPlayer) {
     const p = game.playerById(target);

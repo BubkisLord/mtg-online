@@ -95,6 +95,7 @@ export function decide(game, pid, rng = Math.random) {
     const incoming = attackers.filter((a) => !mine.some((b) => b.blocking === a.uid)).reduce((n, a) => n + pt(st, a)[0], 0);
     for (const atk of attackers) {
       if (mine.some((b) => b.blocking === atk.uid)) continue;
+      if (has(st, atk, 'menace')) continue; // one blocker can't; the bot doesn't double-block
       const [ap, at] = pt(st, atk);
       const free = mine.filter((x) => !used.has(x.uid) && !x.blocking && canBlock(st, x, atk));
       const b = free.find((x) => pt(st, x)[1] > ap) // survives
@@ -117,9 +118,11 @@ export function decide(game, pid, rng = Math.random) {
     const land = hand.find((o) => isLand(st, o) && castable[o.uid]?.some((f) => f.land && f.now));
     if (land) return { type: 'move', uid: land.uid, to: 'battlefield' };
     // Cast the biggest creature it can; hold counters for the opponent's turn.
-    const spells = hand.filter((o) => isCreature(st, o) && castable[o.uid]?.some((f) => f.ok && f.now && f.normal !== false))
+    // (the creature face itself: an adventure's cheaper spell half doesn't count)
+    const creatureFace = (o) => castable[o.uid]?.find((f) => f.ok && f.now && f.normal !== false && /\bCreature\b/.test(st.cards[o.card]?.faces?.[f.face || 0]?.type || st.cards[o.card]?.type || ''));
+    const spells = hand.filter((o) => isCreature(st, o) && creatureFace(o))
       .sort((x, y) => mv(st, y) - mv(st, x));
-    if (spells.length) return { type: 'cast', uid: spells[0].uid };
+    if (spells.length) return { type: 'cast', uid: spells[0].uid, face: creatureFace(spells[0]).face };
     const other = spellPlay(st, pid, opp, hand, castable, step);
     if (other) return other;
     // Equip: the biggest creature that has nothing on it yet.

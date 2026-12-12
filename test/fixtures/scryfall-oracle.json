@@ -4239,5 +4239,1842 @@
    "G"
   ],
   "flavor_text": "\"They never found the body of young Josu, or that of his murderous sister.\"\n\u2014\"The Fall of the House of Vess\""
+ },
+ {
+  "object": "card",
+  "oracle_id": "00c0543c-2a1f-4425-8283-4062d74a1637",
+  "layout": "normal",
+  "cmc": 4.0,
+  "colors": [],
+  "color_identity": [],
+  "keywords": [],
+  "legalities": {
+   "standard": "legal",
+   "pioneer": "legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "not_legal"
+  },
+  "set": "msc",
+  "set_name": "Marvel Super Heroes Commander",
+  "rarity": "rare",
+  "artist": "Flavio Greco Paglia",
+  "image_uris": {
+   "normal": "https://cards.scryfall.io/normal/front/d/a/daafd816-f7c1-4630-9e5c-a1e5db570a35.jpg?1783903212",
+   "art_crop": "https://cards.scryfall.io/art_crop/front/d/a/daafd816-f7c1-4630-9e5c-a1e5db570a35.jpg?1783903212"
+  },
+  "name": "Solemn Simulacrum",
+  "mana_cost": "{4}",
+  "type_line": "Artifact Creature \u2014 Golem",
+  "oracle_text": "When this creature enters, you may search your library for a basic land card, put that card onto the battlefield tapped, then shuffle.\nWhen this creature dies, you may draw a card.",
+  "power": "2",
+  "toughness": "2"
+ },
+ {
+  "object": "card",
+  "oracle_id": "00e35322-1a9a-41e3-9ce1-359c8eaa3bc7",
+  "layout": "normal",
+  "cmc": 2.0,
+  "colors": [],
+  "color_identity": [
+   "U",
+   "W"
+  ],
+  "keywords": [],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "not_legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "not_legal"
+  },
+  "set": "trc",
+  "set_name": "Star Trek Commander",
+  "rarity": "uncommon",
+  "artist": "Racrufi",
+  "image_uris": {
+   "normal": "https://cards.scryfall.io/normal/front/5/f/5fd601c4-44a9-45d0-a2a4-03a2eca700c7.jpg?1793021219",
+   "art_crop": "https://cards.scryfall.io/art_crop/front/5/f/5fd601c4-44a9-45d0-a2a4-03a2eca700c7.jpg?1793021219"
+  },
+  "name": "Talisman of Progress",
+  "mana_cost": "{2}",
+  "type_line": "Artifact",
+  "oracle_text": "{T}: Add {C}.\n{T}: Add {W} or {U}. This artifact deals 1 damage to you.",
+  "flavor_text": "IDIC\u2014Infinite Diversity in Infinite Combinations\u2014is a cornerstone of Vulcan philosophy."
+ },
+ {
+  "object": "card",
+  "oracle_id": "04b7362d-0490-4cb0-b5d7-2a7732f659ce",
+  "layout": "normal",
+  "cmc": 0.0,
+  "colors": [],
+  "color_identity": [
+   "B"
+  ],
+  "keywords": [],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "not_legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "legal"
+  },
+  "set": "soc",
+  "set_name": "Secrets of Strixhaven Commander",
+  "rarity": "common",
+  "artist": "Howard Lyon",
+  "image_uris": {
+   "normal": "https://cards.scryfall.io/normal/front/5/5/55b5b094-9d2d-4d96-b90c-78fecdae725a.jpg?1783903734",
+   "art_crop": "https://cards.scryfall.io/art_crop/front/5/5/55b5b094-9d2d-4d96-b90c-78fecdae725a.jpg?1783903734"
+  },
+  "name": "Bojuka Bog",
+  "mana_cost": "",
+  "type_line": "Land",
+  "oracle_text": "This land enters tapped.\nWhen this land enters, exile target player's graveyard.\n{T}: Add {B}."
+ },
+ {
+  "object": "card",
+  "oracle_id": "054a0193-861e-4644-ab0a-8aa33407abc8",
+  "layout": "normal",
+  "cmc": 2.0,
+  "colors": [
+   "W"
+  ],
+  "color_identity": [
+   "W"
+  ],
+  "keywords": [
+   "Flying"
+  ],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "not_legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "legal"
+  },
+  "set": "mm3",
+  "set_name": "Modern Masters 2017",
+  "rarity": "common",
+  "artist": "Dan Murayama Scott",
+  "image_uris": {
+   "normal": "https://cards.scryfall.io/normal/front/d/7/d7501662-1216-4e08-bd2b-e0a459057942.jpg?1783936681",
+   "art_crop": "https://cards.scryfall.io/art_crop/front/d/7/d7501662-1216-4e08-bd2b-e0a459057942.jpg?1783936681"
+  },
+  "name": "Kor Skyfisher",
+  "mana_cost": "{1}{W}",
+  "type_line": "Creature \u2014 Kor Soldier",
+  "oracle_text": "Flying\nWhen this creature enters, return a permanent you control to its owner's hand.",
+  "flavor_text": "\"Sometimes I snare the unexpected, but I know its purpose will be revealed in time.\"",
+  "power": "2",
+  "toughness": "3"
+ },
+ {
+  "object": "card",
+  "oracle_id": "07a0cba9-8768-4fd9-a3d5-b0f83b4bf8e8",
+  "layout": "normal",
+  "cmc": 3.0,
+  "colors": [
+   "R"
+  ],
+  "color_identity": [
+   "R"
+  ],
+  "keywords": [],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "not_legal",
+   "modern": "not_legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "not_legal"
+  },
+  "set": "mbc",
+  "set_name": "Mystery Booster Commander Edition",
+  "rarity": "rare",
+  "artist": "Trevor Claxton",
+  "image_uris": {
+   "normal": "https://cards.scryfall.io/normal/front/f/b/fb8d8106-b9bd-405c-886e-72fc301c65e1.jpg?1787743253",
+   "art_crop": "https://cards.scryfall.io/art_crop/front/f/b/fb8d8106-b9bd-405c-886e-72fc301c65e1.jpg?1787743253"
+  },
+  "name": "Chaos Warp",
+  "mana_cost": "{2}{R}",
+  "type_line": "Instant",
+  "oracle_text": "The owner of target permanent shuffles it into their library, then reveals the top card of their library. If it's a permanent card, they put it onto the battlefield."
+ },
+ {
+  "object": "card",
+  "oracle_id": "086b2564-9114-4ba2-94fd-b490f98f38a7",
+  "layout": "normal",
+  "cmc": 4.0,
+  "colors": [
+   "R"
+  ],
+  "color_identity": [
+   "R"
+  ],
+  "keywords": [],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "not_legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "not_legal"
+  },
+  "set": "trc",
+  "set_name": "Star Trek Commander",
+  "rarity": "rare",
+  "artist": "Leon Tukker",
+  "image_uris": {
+   "normal": "https://cards.scryfall.io/normal/front/b/8/b829eace-9765-4e9a-939b-25b97baa8b76.jpg?1793111895",
+   "art_crop": "https://cards.scryfall.io/art_crop/front/b/8/b829eace-9765-4e9a-939b-25b97baa8b76.jpg?1793111895"
+  },
+  "name": "Chain Reaction",
+  "mana_cost": "{2}{R}{R}",
+  "type_line": "Sorcery",
+  "oracle_text": "Chain Reaction deals X damage to each creature, where X is the number of creatures on the battlefield.",
+  "flavor_text": "\"Mister Worf, photon torpedoes. Maximum yield, full spread.\"\n\u2014Captain Jean-Luc Picard"
+ },
+ {
+  "object": "card",
+  "oracle_id": "31f15274-301b-47c5-ba19-0ced04520878",
+  "layout": "normal",
+  "cmc": 1.0,
+  "colors": [],
+  "color_identity": [],
+  "keywords": [],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "not_legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "legal"
+  },
+  "set": "trc",
+  "set_name": "Star Trek Commander",
+  "rarity": "common",
+  "artist": "David \u00c1lvarez",
+  "image_uris": {
+   "normal": "https://cards.scryfall.io/normal/front/7/c/7ccf086d-6ea2-4222-a7c1-325c22587ed6.jpg?1793021232",
+   "art_crop": "https://cards.scryfall.io/art_crop/front/7/c/7ccf086d-6ea2-4222-a7c1-325c22587ed6.jpg?1793021232"
+  },
+  "name": "Wayfarer's Bauble",
+  "mana_cost": "{1}",
+  "type_line": "Artifact",
+  "oracle_text": "{2}, {T}, Sacrifice this artifact: Search your library for a basic land card, put that card onto the battlefield tapped, then shuffle.",
+  "flavor_text": "The Borg transwarp coil uses triquantum waves to open conduits through subspace. Within the corridor, ships can travel outside the normal constraints of relativity."
+ },
+ {
+  "object": "card",
+  "oracle_id": "33d405ea-7a9a-4970-b70f-9c05d90dd6f0",
+  "layout": "normal",
+  "cmc": 1.0,
+  "colors": [
+   "B"
+  ],
+  "color_identity": [
+   "B"
+  ],
+  "keywords": [],
+  "legalities": {
+   "standard": "legal",
+   "pioneer": "legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "legal"
+  },
+  "set": "fdn",
+  "set_name": "Foundations",
+  "rarity": "common",
+  "artist": "PINDURSKI",
+  "image_uris": {
+   "normal": "https://cards.scryfall.io/normal/front/3/4/34c3a894-ee75-4db9-a69f-711bb3cc150a.jpg?1783908930",
+   "art_crop": "https://cards.scryfall.io/art_crop/front/3/4/34c3a894-ee75-4db9-a69f-711bb3cc150a.jpg?1783908930"
+  },
+  "name": "Duress",
+  "mana_cost": "{B}",
+  "type_line": "Sorcery",
+  "oracle_text": "Target opponent reveals their hand. You choose a noncreature, nonland card from it. That player discards that card.",
+  "flavor_text": "\"Give of yourself, for *compleation* awaits the cleansed.\"\n\u2014Nokar, priest of Sheoldred"
+ },
+ {
+  "object": "card",
+  "oracle_id": "38f3b157-0df4-409b-89cc-086e1531cd5b",
+  "layout": "normal",
+  "cmc": 5.0,
+  "colors": [
+   "B"
+  ],
+  "color_identity": [
+   "B"
+  ],
+  "keywords": [],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "legal"
+  },
+  "set": "dsc",
+  "set_name": "Duskmourn: House of Horror Commander",
+  "rarity": "uncommon",
+  "artist": "Scott Murphy",
+  "image_uris": {
+   "normal": "https://cards.scryfall.io/normal/front/0/0/00d001d0-fd29-4b7c-9d0e-9131b995f910.jpg?1783909617",
+   "art_crop": "https://cards.scryfall.io/art_crop/front/0/0/00d001d0-fd29-4b7c-9d0e-9131b995f910.jpg?1783909617"
+  },
+  "name": "Gray Merchant of Asphodel",
+  "mana_cost": "{3}{B}{B}",
+  "type_line": "Creature \u2014 Zombie",
+  "oracle_text": "When this creature enters, each opponent loses X life, where X is your devotion to black. You gain life equal to the life lost this way. (Each {B} in the mana costs of permanents you control counts toward your devotion to black.)",
+  "power": "2",
+  "toughness": "4"
+ },
+ {
+  "object": "card",
+  "oracle_id": "4bb4844c-2678-45c7-8f5e-9cf185fd484b",
+  "layout": "normal",
+  "cmc": 2.0,
+  "colors": [
+   "B"
+  ],
+  "color_identity": [
+   "B"
+  ],
+  "keywords": [
+   "Flying"
+  ],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "not_legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "legal"
+  },
+  "set": "tsb",
+  "set_name": "Time Spiral Timeshifted",
+  "rarity": "special",
+  "artist": "Nicola Leonard",
+  "image_uris": {
+   "normal": "https://cards.scryfall.io/normal/front/4/5/450800c5-28e0-4eeb-9164-db9fdebc595f.jpg?1783943274",
+   "art_crop": "https://cards.scryfall.io/art_crop/front/4/5/450800c5-28e0-4eeb-9164-db9fdebc595f.jpg?1783943274"
+  },
+  "name": "Swamp Mosquito",
+  "mana_cost": "{1}{B}",
+  "type_line": "Creature \u2014 Insect",
+  "oracle_text": "Flying\nWhenever this creature attacks and isn't blocked, defending player gets a poison counter. (A player with ten or more poison counters loses the game.)",
+  "power": "0",
+  "toughness": "1"
+ },
+ {
+  "object": "card",
+  "oracle_id": "539f5396-d99a-417d-a84c-dff7930b5900",
+  "layout": "normal",
+  "cmc": 3.0,
+  "colors": [],
+  "color_identity": [],
+  "keywords": [],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "not_legal"
+  },
+  "set": "mbc",
+  "set_name": "Mystery Booster Commander Edition",
+  "rarity": "rare",
+  "artist": "Jung Park",
+  "image_uris": {
+   "normal": "https://cards.scryfall.io/normal/front/9/b/9b29492a-8bdd-4806-8d1b-3058ed277cc1.jpg?1787743253",
+   "art_crop": "https://cards.scryfall.io/art_crop/front/9/b/9b29492a-8bdd-4806-8d1b-3058ed277cc1.jpg?1787743253"
+  },
+  "name": "Chromatic Lantern",
+  "mana_cost": "{3}",
+  "type_line": "Artifact",
+  "oracle_text": "Lands you control have \"{T}: Add one mana of any color.\"\n{T}: Add one mana of any color.",
+  "flavor_text": "By guild tradition, any puddle of multicolored light on the cobblestones can serve as neutral ground."
+ },
+ {
+  "object": "card",
+  "oracle_id": "56f1a16a-9f41-41fb-b580-c200bca27cd6",
+  "layout": "normal",
+  "cmc": 0.0,
+  "colors": [],
+  "color_identity": [
+   "G",
+   "W"
+  ],
+  "keywords": [],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "not_legal"
+  },
+  "set": "trc",
+  "set_name": "Star Trek Commander",
+  "rarity": "rare",
+  "artist": "Nadia Hurianova",
+  "image_uris": {
+   "normal": "https://cards.scryfall.io/normal/front/b/0/b0a062a6-fec2-48f8-9e13-f2126791c768.jpg?1793281454",
+   "art_crop": "https://cards.scryfall.io/art_crop/front/b/0/b0a062a6-fec2-48f8-9e13-f2126791c768.jpg?1793281454"
+  },
+  "name": "Fortified Village",
+  "mana_cost": "",
+  "type_line": "Land",
+  "oracle_text": "As this land enters, you may reveal a Forest or Plains card from your hand. If you don't, this land enters tapped.\n{T}: Add {G} or {W}.",
+  "flavor_text": "The Betans were a strict society, obedient to the will of the computer Landru, set loose at the Red Hour to indulge their basest instincts."
+ },
+ {
+  "object": "card",
+  "oracle_id": "5748ebf1-24e3-499d-ab7c-c2cebd462a24",
+  "layout": "normal",
+  "cmc": 1.0,
+  "colors": [
+   "G"
+  ],
+  "color_identity": [
+   "G"
+  ],
+  "keywords": [],
+  "legalities": {
+   "standard": "legal",
+   "pioneer": "legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "legal"
+  },
+  "set": "msh",
+  "set_name": "Marvel Super Heroes",
+  "rarity": "common",
+  "artist": "Andreia Ugrai",
+  "image_uris": {
+   "normal": "https://cards.scryfall.io/normal/front/f/d/fd1f95bf-48ea-455a-8a6c-0249b11c8900.jpg?1783902918",
+   "art_crop": "https://cards.scryfall.io/art_crop/front/f/d/fd1f95bf-48ea-455a-8a6c-0249b11c8900.jpg?1783902918"
+  },
+  "name": "Giant Growth",
+  "mana_cost": "{G}",
+  "type_line": "Instant",
+  "oracle_text": "Target creature gets +3/+3 until end of turn.",
+  "flavor_text": "\"Cap called for Giant-Man, not Ant-Man. Something big must be going down.\""
+ },
+ {
+  "object": "card",
+  "oracle_id": "58257464-278e-45fa-8e0b-bcd9a7500bc1",
+  "layout": "normal",
+  "cmc": 0.0,
+  "colors": [],
+  "color_identity": [],
+  "keywords": [
+   "Landcycling",
+   "Basic landcycling",
+   "Typecycling",
+   "Cycling"
+  ],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "not_legal",
+   "modern": "not_legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "legal"
+  },
+  "set": "tmc",
+  "set_name": "Teenage Mutant Ninja Turtles Eternal",
+  "rarity": "common",
+  "artist": "Lucas Staniec",
+  "image_uris": {
+   "normal": "https://cards.scryfall.io/normal/front/e/8/e8510205-4baa-4f1c-bf64-5d931e2ddf48.jpg?1783904155",
+   "art_crop": "https://cards.scryfall.io/art_crop/front/e/8/e8510205-4baa-4f1c-bf64-5d931e2ddf48.jpg?1783904155"
+  },
+  "name": "Ash Barrens",
+  "mana_cost": "",
+  "type_line": "Land",
+  "oracle_text": "{T}: Add {C}.\nBasic landcycling {1} ({1}, Discard this card: Search your library for a basic land card, reveal it, put it into your hand, then shuffle.)",
+  "flavor_text": "Many interstellar civilizations have dumped their unwanted elements on Planet Morbus, from toxins to lowlifes."
+ },
+ {
+  "object": "card",
+  "oracle_id": "5b2364d7-a811-4595-a1b4-224c70555ffa",
+  "layout": "normal",
+  "cmc": 2.0,
+  "colors": [
+   "W"
+  ],
+  "color_identity": [
+   "W"
+  ],
+  "keywords": [],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "legal"
+  },
+  "set": "j25",
+  "set_name": "Foundations Jumpstart",
+  "rarity": "common",
+  "artist": "Slawomir Maniak",
+  "image_uris": {
+   "normal": "https://cards.scryfall.io/normal/front/8/1/81d3e5c5-6531-48e7-9dd6-2db519dd61b1.jpg?1783908838",
+   "art_crop": "https://cards.scryfall.io/art_crop/front/8/1/81d3e5c5-6531-48e7-9dd6-2db519dd61b1.jpg?1783908838"
+  },
+  "name": "Raise the Alarm",
+  "mana_cost": "{1}{W}",
+  "type_line": "Instant",
+  "oracle_text": "Create two 1/1 white Soldier creature tokens.",
+  "flavor_text": "The city of Drannith danced to the music of the siege. Four bells meant a breach of the north wall. A horn blast meant all hands to arms. Additional gongs and tones indicated fire, poison, air raids, and more."
+ },
+ {
+  "object": "card",
+  "oracle_id": "5f5e0b10-c8cf-450c-bfd3-bcb0528ec330",
+  "layout": "normal",
+  "cmc": 2.0,
+  "colors": [
+   "W"
+  ],
+  "color_identity": [
+   "W"
+  ],
+  "keywords": [
+   "Enchant"
+  ],
+  "legalities": {
+   "standard": "legal",
+   "pioneer": "legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "legal"
+  },
+  "set": "msc",
+  "set_name": "Marvel Super Heroes Commander",
+  "rarity": "common",
+  "artist": "Myles Wohl",
+  "image_uris": {
+   "normal": "https://cards.scryfall.io/normal/front/4/3/433eed50-81af-4a59-b624-57b6f5f1bb0f.jpg?1783903091",
+   "art_crop": "https://cards.scryfall.io/art_crop/front/4/3/433eed50-81af-4a59-b624-57b6f5f1bb0f.jpg?1783903091"
+  },
+  "name": "Pacifism",
+  "mana_cost": "{1}{W}",
+  "type_line": "Enchantment \u2014 Aura",
+  "oracle_text": "Enchant creature\nEnchanted creature can't attack or block.",
+  "flavor_text": "\"You wish to get up, brother? It is very simple! All you have to do is be worthy!\"\n\u2014Thor"
+ },
+ {
+  "object": "card",
+  "oracle_id": "651dea9c-2375-4e44-8e65-ba8e40f0c0ef",
+  "layout": "normal",
+  "cmc": 0.0,
+  "colors": [],
+  "color_identity": [
+   "R",
+   "W"
+  ],
+  "keywords": [],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "not_legal"
+  },
+  "set": "trc",
+  "set_name": "Star Trek Commander",
+  "rarity": "rare",
+  "artist": "Bastien Grivet",
+  "image_uris": {
+   "normal": "https://cards.scryfall.io/normal/front/b/e/be47f44a-ff02-40a3-afe4-b57071eb75d6.jpg?1793112013",
+   "art_crop": "https://cards.scryfall.io/art_crop/front/b/e/be47f44a-ff02-40a3-afe4-b57071eb75d6.jpg?1793112013"
+  },
+  "name": "Furycalm Snarl",
+  "mana_cost": "",
+  "type_line": "Land",
+  "oracle_text": "As this land enters, you may reveal a Mountain or Plains card from your hand. If you don't, this land enters tapped.\n{T}: Add {R} or {W}.",
+  "flavor_text": "\"I acknowledge that the solar wormhole flares only every four years, but I'd prefer we observe it from a safer distance.\"\n\u2014Captain Hinata Takachio"
+ },
+ {
+  "object": "card",
+  "oracle_id": "6b75b94e-83b7-457e-ac41-7ca90b5a59aa",
+  "layout": "normal",
+  "cmc": 0.0,
+  "colors": [],
+  "color_identity": [
+   "R",
+   "W"
+  ],
+  "keywords": [],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "not_legal"
+  },
+  "set": "trc",
+  "set_name": "Star Trek Commander",
+  "rarity": "rare",
+  "artist": "Dofresh",
+  "image_uris": {
+   "normal": "https://cards.scryfall.io/normal/front/8/d/8df9b92c-7d6b-4ded-a025-6db9750b70a7.jpg?1793111972",
+   "art_crop": "https://cards.scryfall.io/art_crop/front/8/d/8df9b92c-7d6b-4ded-a025-6db9750b70a7.jpg?1793111972"
+  },
+  "name": "Battlefield Forge",
+  "mana_cost": "",
+  "type_line": "Land",
+  "oracle_text": "{T}: Add {C}.\n{T}: Add {R} or {W}. This land deals 1 damage to you.",
+  "flavor_text": "\"Expertise aplenty,\" Mister Scott confirmed. \"But we'll see if they've got the heart.\""
+ },
+ {
+  "object": "card",
+  "oracle_id": "78826359-fe63-44ad-adc4-a17ffcd710e4",
+  "layout": "normal",
+  "cmc": 2.0,
+  "colors": [
+   "G"
+  ],
+  "color_identity": [
+   "G"
+  ],
+  "keywords": [],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "not_legal",
+   "modern": "not_legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "legal"
+  },
+  "set": "trc",
+  "set_name": "Star Trek Commander",
+  "rarity": "uncommon",
+  "artist": "Monztre",
+  "image_uris": {
+   "normal": "https://cards.scryfall.io/normal/front/6/a/6a55cafa-cb5c-482c-b3c9-1b1f4f0c698d.jpg?1793281413",
+   "art_crop": "https://cards.scryfall.io/art_crop/front/6/a/6a55cafa-cb5c-482c-b3c9-1b1f4f0c698d.jpg?1793281413"
+  },
+  "name": "Nature's Lore",
+  "mana_cost": "{1}{G}",
+  "type_line": "Sorcery",
+  "oracle_text": "Search your library for a Forest card, put that card onto the battlefield, then shuffle.",
+  "flavor_text": "The Preservers uprooted countless civilizations and cast them across new worlds. Now only their monoliths offer any clue as to why."
+ },
+ {
+  "object": "card",
+  "oracle_id": "7a2484a9-04fd-41a0-8224-610c1c07ed10",
+  "layout": "normal",
+  "cmc": 9.0,
+  "colors": [
+   "R"
+  ],
+  "color_identity": [
+   "R"
+  ],
+  "keywords": [],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "not_legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "not_legal"
+  },
+  "set": "msc",
+  "set_name": "Marvel Super Heroes Commander",
+  "rarity": "rare",
+  "artist": "Immanuela Crovius",
+  "image_uris": {
+   "normal": "https://cards.scryfall.io/normal/front/7/d/7d4b1d44-126e-4987-9a9f-f0f9627a09cb.jpg?1783903234",
+   "art_crop": "https://cards.scryfall.io/art_crop/front/7/d/7d4b1d44-126e-4987-9a9f-f0f9627a09cb.jpg?1783903234"
+  },
+  "name": "Blasphemous Act",
+  "mana_cost": "{8}{R}",
+  "type_line": "Sorcery",
+  "oracle_text": "This spell costs {1} less to cast for each creature on the battlefield.\nBlasphemous Act deals 13 damage to each creature.",
+  "flavor_text": "\"Now watch as I do what you could not.\"\n\u2014Namor the Sub-Mariner"
+ },
+ {
+  "object": "card",
+  "oracle_id": "7d00fb28-ea6c-49a9-b4af-ffb38860a9a7",
+  "layout": "normal",
+  "cmc": 3.0,
+  "colors": [
+   "U"
+  ],
+  "color_identity": [
+   "U"
+  ],
+  "keywords": [],
+  "legalities": {
+   "standard": "legal",
+   "pioneer": "legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "legal"
+  },
+  "set": "fdn",
+  "set_name": "Foundations",
+  "rarity": "common",
+  "artist": "Mathias Kollros",
+  "image_uris": {
+   "normal": "https://cards.scryfall.io/normal/front/4/7/475bff39-220a-4490-9c2e-d311e306a6db.jpg?1783908966",
+   "art_crop": "https://cards.scryfall.io/art_crop/front/4/7/475bff39-220a-4490-9c2e-d311e306a6db.jpg?1783908966"
+  },
+  "name": "Cancel",
+  "mana_cost": "{1}{U}{U}",
+  "type_line": "Instant",
+  "oracle_text": "Counter target spell.",
+  "flavor_text": "\"I decide what stands in my way.\""
+ },
+ {
+  "object": "card",
+  "oracle_id": "837182db-1bf3-4a2c-bd01-1af9d9873561",
+  "layout": "normal",
+  "cmc": 1.0,
+  "colors": [
+   "U"
+  ],
+  "color_identity": [
+   "U"
+  ],
+  "keywords": [],
+  "legalities": {
+   "standard": "legal",
+   "pioneer": "legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "legal"
+  },
+  "set": "fra",
+  "set_name": "Reality Fracture",
+  "rarity": "common",
+  "artist": "Ioannis Fiore",
+  "image_uris": {
+   "normal": "https://cards.scryfall.io/normal/front/d/d/ddad9f16-52d5-49de-82b0-b1a5294a9c44.jpg?1789556722",
+   "art_crop": "https://cards.scryfall.io/art_crop/front/d/d/ddad9f16-52d5-49de-82b0-b1a5294a9c44.jpg?1789556722"
+  },
+  "name": "Unsummon",
+  "mana_cost": "{U}",
+  "type_line": "Instant",
+  "oracle_text": "Return target creature to its owner's hand.",
+  "flavor_text": "\"The Multiverse is a work in progress. There will need to be revisions.\"\n\u2014The Theorist, Jace Beleren"
+ },
+ {
+  "object": "card",
+  "oracle_id": "8539f295-5d58-4436-a73a-b9277c4c7795",
+  "layout": "normal",
+  "cmc": 2.0,
+  "colors": [
+   "G"
+  ],
+  "color_identity": [
+   "G"
+  ],
+  "keywords": [],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "not_legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "legal"
+  },
+  "set": "trc",
+  "set_name": "Star Trek Commander",
+  "rarity": "common",
+  "artist": "Raymond Bonilla",
+  "image_uris": {
+   "normal": "https://cards.scryfall.io/normal/front/0/9/099c081d-06ae-4ca5-ab3b-f70d01509258.jpg?1793281421",
+   "art_crop": "https://cards.scryfall.io/art_crop/front/0/9/099c081d-06ae-4ca5-ab3b-f70d01509258.jpg?1793281421"
+  },
+  "name": "Rampant Growth",
+  "mana_cost": "{1}{G}",
+  "type_line": "Sorcery",
+  "oracle_text": "Search your library for a basic land card, put that card onto the battlefield tapped, then shuffle.",
+  "flavor_text": "\"It's an amazing talent, bringing dead worlds to life. But humility and common sense aren't part of the job description.\"\n\u2014Lieutenant Commander Jadzia Dax"
+ },
+ {
+  "object": "card",
+  "oracle_id": "938b4e2c-88d9-4637-bc00-e228920c9a78",
+  "layout": "normal",
+  "cmc": 3.0,
+  "colors": [
+   "B"
+  ],
+  "color_identity": [
+   "B"
+  ],
+  "keywords": [],
+  "legalities": {
+   "standard": "legal",
+   "pioneer": "legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "legal"
+  },
+  "set": "j25",
+  "set_name": "Foundations Jumpstart",
+  "rarity": "common",
+  "artist": "Allen Williams",
+  "image_uris": {
+   "normal": "https://cards.scryfall.io/normal/front/1/f/1f29d9e4-3100-43cb-9723-7d5c23f89b12.jpg?1783908723",
+   "art_crop": "https://cards.scryfall.io/art_crop/front/1/f/1f29d9e4-3100-43cb-9723-7d5c23f89b12.jpg?1783908723"
+  },
+  "name": "Murder",
+  "mana_cost": "{1}{B}{B}",
+  "type_line": "Instant",
+  "oracle_text": "Destroy target creature.",
+  "flavor_text": "\"By fate or by will, every reign must come to an end.\"\n\u2014Kethis, the Hidden Hand"
+ },
+ {
+  "object": "card",
+  "oracle_id": "96cf2810-35b8-437e-b609-f9765604b8cf",
+  "layout": "normal",
+  "cmc": 4.0,
+  "colors": [
+   "W"
+  ],
+  "color_identity": [
+   "W"
+  ],
+  "keywords": [],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "legal"
+  },
+  "set": "cmr",
+  "set_name": "Commander Legends",
+  "rarity": "common",
+  "artist": "Chris Rahn",
+  "image_uris": {
+   "normal": "https://cards.scryfall.io/normal/front/1/2/1287d422-d6b0-43eb-8e89-3d6a0201100d.jpg?1783928883",
+   "art_crop": "https://cards.scryfall.io/art_crop/front/1/2/1287d422-d6b0-43eb-8e89-3d6a0201100d.jpg?1783928883"
+  },
+  "name": "Inspiring Roar",
+  "mana_cost": "{3}{W}",
+  "type_line": "Sorcery",
+  "oracle_text": "Put a +1/+1 counter on each creature you control.",
+  "flavor_text": "\"This is about more than aether or inventions. Tezzeret's schemes must be stopped!\"\n\u2014Ajani Goldmane"
+ },
+ {
+  "object": "card",
+  "oracle_id": "98fa5a06-0553-40fd-999c-bc31c9b3f4db",
+  "layout": "normal",
+  "cmc": 2.0,
+  "colors": [
+   "R"
+  ],
+  "color_identity": [
+   "R"
+  ],
+  "keywords": [],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "not_legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "legal"
+  },
+  "set": "9ed",
+  "set_name": "Ninth Edition",
+  "rarity": "common",
+  "artist": "Ben Thompson",
+  "image_uris": {
+   "normal": "https://cards.scryfall.io/normal/front/9/d/9db3f454-4aeb-4e48-b961-bea760ea8ddf.jpg?1783943943",
+   "art_crop": "https://cards.scryfall.io/art_crop/front/9/d/9db3f454-4aeb-4e48-b961-bea760ea8ddf.jpg?1783943943"
+  },
+  "name": "Volcanic Hammer",
+  "mana_cost": "{1}{R}",
+  "type_line": "Sorcery",
+  "oracle_text": "Volcanic Hammer deals 3 damage to any target.",
+  "flavor_text": "Fire finds its form in the heat of the forge."
+ },
+ {
+  "object": "card",
+  "oracle_id": "9965d9c5-2ebf-4a6c-930e-55c5890979be",
+  "layout": "normal",
+  "cmc": 2.0,
+  "colors": [],
+  "color_identity": [],
+  "keywords": [],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "not_legal",
+   "modern": "not_legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "legal"
+  },
+  "set": "trc",
+  "set_name": "Star Trek Commander",
+  "rarity": "uncommon",
+  "artist": "Leesha Hannigan",
+  "image_uris": {
+   "normal": "https://cards.scryfall.io/normal/front/d/f/df44b703-e025-480d-9c7b-55873407bdf4.jpg?1793111967",
+   "art_crop": "https://cards.scryfall.io/art_crop/front/d/f/df44b703-e025-480d-9c7b-55873407bdf4.jpg?1793111967"
+  },
+  "name": "Thought Vessel",
+  "mana_cost": "{2}",
+  "type_line": "Artifact",
+  "oracle_text": "You have no maximum hand size.\n{T}: Add {C}.",
+  "flavor_text": "\"I have an ultimate storage capacity of eight hundred quadrillion bits. My total linear computational speed has been rated at sixty trillion operations per second.\"\n\u2014Lieutenant Commander Data"
+ },
+ {
+  "object": "card",
+  "oracle_id": "a7e97fa9-4b72-4548-b854-5be5f18a6f1a",
+  "layout": "normal",
+  "cmc": 2.0,
+  "colors": [
+   "W"
+  ],
+  "color_identity": [
+   "W"
+  ],
+  "keywords": [],
+  "legalities": {
+   "standard": "legal",
+   "pioneer": "legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "legal"
+  },
+  "set": "fdn",
+  "set_name": "Foundations",
+  "rarity": "common",
+  "artist": "Richard Kane Ferguson",
+  "image_uris": {
+   "normal": "https://cards.scryfall.io/normal/front/7/a/7ac43e16-8b14-46f2-877a-600ea918766b.jpg?1783908940",
+   "art_crop": "https://cards.scryfall.io/art_crop/front/7/a/7ac43e16-8b14-46f2-877a-600ea918766b.jpg?1783908940"
+  },
+  "name": "Disenchant",
+  "mana_cost": "{1}{W}",
+  "type_line": "Instant",
+  "oracle_text": "Destroy target artifact or enchantment.",
+  "flavor_text": "Even millennia later, some war machines from the devastating Brothers' War continue to function. Thankfully, the weapons meant to destroy them still work too."
+ },
+ {
+  "object": "card",
+  "oracle_id": "ad44cf74-b717-48fb-9fa2-77512024d76a",
+  "layout": "normal",
+  "cmc": 3.0,
+  "colors": [
+   "B"
+  ],
+  "color_identity": [
+   "B"
+  ],
+  "keywords": [],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "legal"
+  },
+  "set": "m21",
+  "set_name": "Core Set 2021",
+  "rarity": "common",
+  "artist": "Seb McKinnon",
+  "image_uris": {
+   "normal": "https://cards.scryfall.io/normal/front/8/3/833a8604-92d5-443b-9bc0-bd91c973ef07.jpg?1783930701",
+   "art_crop": "https://cards.scryfall.io/art_crop/front/8/3/833a8604-92d5-443b-9bc0-bd91c973ef07.jpg?1783930701"
+  },
+  "name": "Mind Rot",
+  "mana_cost": "{2}{B}",
+  "type_line": "Sorcery",
+  "oracle_text": "Target player discards two cards.",
+  "flavor_text": "Many an inventor has collapsed under the pressure to create a flawless design."
+ },
+ {
+  "object": "card",
+  "oracle_id": "e6e6fce8-0f6a-4b84-865e-d4e4a4182f9f",
+  "layout": "normal",
+  "cmc": 0.0,
+  "colors": [],
+  "color_identity": [
+   "B",
+   "W"
+  ],
+  "keywords": [
+   "Scry"
+  ],
+  "legalities": {
+   "standard": "legal",
+   "pioneer": "legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "not_legal"
+  },
+  "set": "soc",
+  "set_name": "Secrets of Strixhaven Commander",
+  "rarity": "rare",
+  "artist": "Karl Kopinski",
+  "image_uris": {
+   "normal": "https://cards.scryfall.io/normal/front/f/7/f7d3770f-cde6-4e29-8cbf-fe841634a5d7.jpg?1783903716",
+   "art_crop": "https://cards.scryfall.io/art_crop/front/f/7/f7d3770f-cde6-4e29-8cbf-fe841634a5d7.jpg?1783903716"
+  },
+  "name": "Temple of Silence",
+  "mana_cost": "",
+  "type_line": "Land",
+  "oracle_text": "This land enters tapped.\nWhen this land enters, scry 1. (Look at the top card of your library. You may put that card on the bottom.)\n{T}: Add {W} or {B}."
+ },
+ {
+  "object": "card",
+  "oracle_id": "127795e6-3f0e-4318-95ad-ccb1912580ac",
+  "layout": "normal",
+  "cmc": 5.0,
+  "colors": [
+   "R"
+  ],
+  "color_identity": [
+   "R"
+  ],
+  "keywords": [
+   "Evoke"
+  ],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "not_legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "legal"
+  },
+  "set": "ecc",
+  "set_name": "Lorwyn Eclipsed Commander",
+  "rarity": "common",
+  "artist": "Kev Walker",
+  "image_uris": {
+   "normal": "https://cards.scryfall.io/normal/front/c/2/c2086d4e-c202-4677-8dee-ecabd61cf921.jpg?1783904551",
+   "art_crop": "https://cards.scryfall.io/art_crop/front/c/2/c2086d4e-c202-4677-8dee-ecabd61cf921.jpg?1783904551"
+  },
+  "name": "Ingot Chewer",
+  "mana_cost": "{4}{R}",
+  "type_line": "Creature \u2014 Elemental",
+  "oracle_text": "When this creature enters, destroy target artifact.\nEvoke {R} (You may cast this spell for its evoke cost. If you do, it's sacrificed when it enters.)",
+  "flavor_text": "Elementals are ideas given form. This one is the idea of \"smashitude.\"",
+  "power": "3",
+  "toughness": "3"
+ },
+ {
+  "object": "card",
+  "oracle_id": "1593ea18-2f2f-4ab4-83fb-6ccc0bec8a90",
+  "layout": "normal",
+  "cmc": 3.0,
+  "colors": [
+   "G"
+  ],
+  "color_identity": [
+   "G"
+  ],
+  "keywords": [],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "not_legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "legal"
+  },
+  "set": "ecc",
+  "set_name": "Lorwyn Eclipsed Commander",
+  "rarity": "common",
+  "artist": "John Avon",
+  "image_uris": {
+   "normal": "https://cards.scryfall.io/normal/front/9/0/90c423cc-1264-4067-9c50-e7c88c68ef2d.jpg?1783904544",
+   "art_crop": "https://cards.scryfall.io/art_crop/front/9/0/90c423cc-1264-4067-9c50-e7c88c68ef2d.jpg?1783904544"
+  },
+  "name": "Kodama's Reach",
+  "mana_cost": "{2}{G}",
+  "type_line": "Sorcery \u2014 Arcane",
+  "oracle_text": "Search your library for up to two basic land cards, reveal those cards, put one onto the battlefield tapped and the other into your hand, then shuffle.",
+  "flavor_text": "\"The land grows only where the kami will it.\"\n\u2014Dosan the Falling Leaf"
+ },
+ {
+  "object": "card",
+  "oracle_id": "2d3e6549-6cc6-434f-a189-ba3b55e64c34",
+  "layout": "normal",
+  "cmc": 6.0,
+  "colors": [
+   "G"
+  ],
+  "color_identity": [
+   "G"
+  ],
+  "keywords": [
+   "Trample",
+   "Landfall"
+  ],
+  "legalities": {
+   "standard": "legal",
+   "pioneer": "legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "not_legal"
+  },
+  "set": "eoc",
+  "set_name": "Edge of Eternities Commander",
+  "rarity": "rare",
+  "artist": "Steve Prescott",
+  "image_uris": {
+   "normal": "https://cards.scryfall.io/normal/front/8/4/84aa18de-6acc-46cc-8e28-3046790a6751.jpg?1783906033",
+   "art_crop": "https://cards.scryfall.io/art_crop/front/8/4/84aa18de-6acc-46cc-8e28-3046790a6751.jpg?1783906033"
+  },
+  "name": "Rampaging Baloths",
+  "mana_cost": "{4}{G}{G}",
+  "type_line": "Creature \u2014 Beast",
+  "oracle_text": "Trample\nLandfall \u2014 Whenever a land you control enters, create a 4/4 green Beast creature token.",
+  "flavor_text": "\"When the land is angry, so are they.\"\n\u2014Nissa Revane",
+  "power": "6",
+  "toughness": "6"
+ },
+ {
+  "object": "card",
+  "oracle_id": "32263baa-d3f0-463f-92b3-4e9938476add",
+  "layout": "normal",
+  "cmc": 4.0,
+  "colors": [],
+  "color_identity": [],
+  "keywords": [],
+  "legalities": {
+   "standard": "legal",
+   "pioneer": "legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "not_legal"
+  },
+  "set": "trc",
+  "set_name": "Star Trek Commander",
+  "rarity": "uncommon",
+  "artist": "Paolo Puggioni",
+  "image_uris": {
+   "normal": "https://cards.scryfall.io/normal/front/7/1/713ceecc-a3b0-4734-87a8-c235923a8d92.jpg?1793111937",
+   "art_crop": "https://cards.scryfall.io/art_crop/front/7/1/713ceecc-a3b0-4734-87a8-c235923a8d92.jpg?1793111937"
+  },
+  "name": "Hedron Archive",
+  "mana_cost": "{4}",
+  "type_line": "Artifact",
+  "oracle_text": "{T}: Add {C}{C}.\n{2}, {T}, Sacrifice this artifact: Draw two cards.",
+  "flavor_text": "The people of Kataan had been gone a thousand years. If one person remembered who they were and how they lived, then they'll have found life again."
+ },
+ {
+  "object": "card",
+  "oracle_id": "368b4052-174e-4458-a6e6-eaf8093aa0fe",
+  "layout": "normal",
+  "cmc": 3.0,
+  "colors": [
+   "R"
+  ],
+  "color_identity": [
+   "R"
+  ],
+  "keywords": [
+   "Haste"
+  ],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "not_legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "not_legal"
+  },
+  "set": "jmp",
+  "set_name": "Jumpstart",
+  "rarity": "rare",
+  "artist": "Sam Wood",
+  "image_uris": {
+   "normal": "https://cards.scryfall.io/normal/front/8/9/89fcc35b-76fa-4408-8620-a1e11b2caf1f.jpg?1783930390",
+   "art_crop": "https://cards.scryfall.io/art_crop/front/8/9/89fcc35b-76fa-4408-8620-a1e11b2caf1f.jpg?1783930390"
+  },
+  "name": "Goblin Chieftain",
+  "mana_cost": "{1}{R}{R}",
+  "type_line": "Creature \u2014 Goblin",
+  "oracle_text": "Haste (This creature can attack and {T} as soon as it comes under your control.)\nOther Goblin creatures you control get +1/+1 and have haste.",
+  "flavor_text": "\"It's time for the 'Smash, Smash' song!\"",
+  "power": "2",
+  "toughness": "2"
+ },
+ {
+  "object": "card",
+  "oracle_id": "38f7ff90-4cdf-4403-ad10-1400e05c32e9",
+  "layout": "normal",
+  "cmc": 2.0,
+  "colors": [],
+  "color_identity": [],
+  "keywords": [
+   "Flash"
+  ],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "not_legal",
+   "modern": "not_legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "not_legal"
+  },
+  "set": "tmc",
+  "set_name": "Teenage Mutant Ninja Turtles Eternal",
+  "rarity": "uncommon",
+  "artist": "Anthony Devine",
+  "image_uris": {
+   "normal": "https://cards.scryfall.io/normal/front/5/e/5eeb4a0e-20d4-461b-954e-ef65c8612f68.jpg?1783904132",
+   "art_crop": "https://cards.scryfall.io/art_crop/front/5/e/5eeb4a0e-20d4-461b-954e-ef65c8612f68.jpg?1783904132"
+  },
+  "name": "Manhole Cover",
+  "mana_cost": "{2}",
+  "type_line": "Artifact",
+  "oracle_text": "Flash (You may cast this spell any time you could cast an instant.)\nWhen this artifact enters, target creature gains indestructible until end of turn. (Damage and effects that say \"destroy\" don't destroy it.)\n{2}, Sacrifice this artifact: Target player draws a card."
+ },
+ {
+  "object": "card",
+  "oracle_id": "5dd0cc44-4647-4857-ad3b-22494099d08a",
+  "layout": "normal",
+  "cmc": 0.0,
+  "colors": [],
+  "color_identity": [
+   "R",
+   "W"
+  ],
+  "keywords": [],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "not_legal",
+   "modern": "not_legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "not_legal"
+  },
+  "set": "trc",
+  "set_name": "Star Trek Commander",
+  "rarity": "rare",
+  "artist": "Pablo Mendoza",
+  "image_uris": {
+   "normal": "https://cards.scryfall.io/normal/front/2/5/25df36fa-faf2-462f-ac65-1d597ae0d124.jpg?1793112039",
+   "art_crop": "https://cards.scryfall.io/art_crop/front/2/5/25df36fa-faf2-462f-ac65-1d597ae0d124.jpg?1793112039"
+  },
+  "name": "Radiant Summit",
+  "mana_cost": "",
+  "type_line": "Land \u2014 Mountain Plains",
+  "oracle_text": "({T}: Add {R} or {W}.)\nThis land enters tapped unless you control two or more basic lands.",
+  "flavor_text": "The settlers of Tau Cygna V carved a home for themselves out of inhospitable rock, bringing water from distant peaks and adapting to the planet's harsh radiation."
+ },
+ {
+  "object": "card",
+  "oracle_id": "a332e80a-dc51-4dc6-bc85-e114a1c6fdb8",
+  "layout": "normal",
+  "cmc": 8.0,
+  "colors": [
+   "W"
+  ],
+  "color_identity": [
+   "W"
+  ],
+  "keywords": [],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "not_legal"
+  },
+  "set": "trc",
+  "set_name": "Star Trek Commander",
+  "rarity": "rare",
+  "artist": "Tom\u00e1\u0161 Honz",
+  "image_uris": {
+   "normal": "https://cards.scryfall.io/normal/front/3/0/30eda694-b71b-4e89-929f-237ce6e541ba.jpg?1793197475",
+   "art_crop": "https://cards.scryfall.io/art_crop/front/3/0/30eda694-b71b-4e89-929f-237ce6e541ba.jpg?1793197475"
+  },
+  "name": "Vanquish the Horde",
+  "mana_cost": "{6}{W}{W}",
+  "type_line": "Sorcery",
+  "oracle_text": "This spell costs {1} less to cast for each creature on the battlefield.\nDestroy all creatures.",
+  "flavor_text": "\"We were a great society, not so long ago, when honor was earned through integrity and acts of true courage, not senseless bloodshed.\"\n\u2014Advocate Kolos"
+ },
+ {
+  "object": "card",
+  "oracle_id": "ee579a32-a048-4335-b966-231ba731cdea",
+  "layout": "normal",
+  "cmc": 3.0,
+  "colors": [
+   "B"
+  ],
+  "color_identity": [
+   "B"
+  ],
+  "keywords": [],
+  "legalities": {
+   "standard": "legal",
+   "pioneer": "legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "not_legal"
+  },
+  "set": "fdn",
+  "set_name": "Foundations",
+  "rarity": "rare",
+  "artist": "Svetlin Velinov",
+  "image_uris": {
+   "normal": "https://cards.scryfall.io/normal/front/0/7/0784b6f0-9ebf-43d2-ba0f-a6bc93ba0c48.jpg?1783909072",
+   "art_crop": "https://cards.scryfall.io/art_crop/front/0/7/0784b6f0-9ebf-43d2-ba0f-a6bc93ba0c48.jpg?1783909072"
+  },
+  "name": "Phyrexian Arena",
+  "mana_cost": "{1}{B}{B}",
+  "type_line": "Enchantment",
+  "oracle_text": "At the beginning of your upkeep, you draw a card and lose 1 life.",
+  "flavor_text": "A spark of resistance against a tide of corruption."
+ },
+ {
+  "object": "card",
+  "oracle_id": "880793a2-84b0-4ae1-9bb8-6e942e3dc723",
+  "layout": "normal",
+  "cmc": 3.0,
+  "colors": [
+   "R"
+  ],
+  "color_identity": [
+   "R"
+  ],
+  "keywords": [
+   "Menace"
+  ],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "legal"
+  },
+  "set": "j25",
+  "set_name": "Foundations Jumpstart",
+  "rarity": "common",
+  "artist": "Igor Kieryluk",
+  "image_uris": {
+   "normal": "https://cards.scryfall.io/normal/front/9/d/9d0b52b3-2845-449c-a3af-fa471724b7ef.jpg?1783908696",
+   "art_crop": "https://cards.scryfall.io/art_crop/front/9/d/9d0b52b3-2845-449c-a3af-fa471724b7ef.jpg?1783908696"
+  },
+  "name": "Boggart Brute",
+  "mana_cost": "{2}{R}",
+  "type_line": "Creature \u2014 Goblin Warrior",
+  "oracle_text": "Menace (This creature can't be blocked except by two or more creatures.)",
+  "flavor_text": "He has the biggest bashing stick, so it's a safe bet he's the leader.",
+  "power": "3",
+  "toughness": "2"
+ },
+ {
+  "object": "card",
+  "oracle_id": "ab52988f-ffd0-4154-9052-593a9d450d98",
+  "layout": "normal",
+  "cmc": 4.0,
+  "colors": [
+   "R"
+  ],
+  "color_identity": [
+   "R"
+  ],
+  "keywords": [
+   "Dash"
+  ],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "legal"
+  },
+  "set": "frf",
+  "set_name": "Fate Reforged",
+  "rarity": "common",
+  "artist": "Jesper Ejsing",
+  "image_uris": {
+   "normal": "https://cards.scryfall.io/normal/front/5/b/5b3bfeb6-95d6-4f00-8981-c6d3c9c93f67.jpg?1783938691",
+   "art_crop": "https://cards.scryfall.io/art_crop/front/5/b/5b3bfeb6-95d6-4f00-8981-c6d3c9c93f67.jpg?1783938691"
+  },
+  "name": "Goblin Heelcutter",
+  "mana_cost": "{3}{R}",
+  "type_line": "Creature \u2014 Goblin Berserker",
+  "oracle_text": "Whenever this creature attacks, target creature can't block this turn.\nDash {2}{R} (You may cast this spell for its dash cost. If you do, it gains haste, and it's returned from the battlefield to its owner's hand at the beginning of the next end step.)",
+  "power": "3",
+  "toughness": "2"
+ },
+ {
+  "object": "card",
+  "oracle_id": "d6d72f5f-8f5d-4180-b514-f22ff5482902",
+  "layout": "adventure",
+  "cmc": 3.0,
+  "colors": [
+   "R"
+  ],
+  "color_identity": [
+   "R"
+  ],
+  "keywords": [],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "not_legal"
+  },
+  "set": "clb",
+  "set_name": "Commander Legends: Battle for Baldur's Gate",
+  "rarity": "rare",
+  "artist": "Victor Adame Minguez",
+  "image_uris": {
+   "normal": "https://cards.scryfall.io/normal/front/b/5/b5b71cd2-de35-451f-b16e-2e3936169407.jpg?1783922435",
+   "art_crop": "https://cards.scryfall.io/art_crop/front/b/5/b5b71cd2-de35-451f-b16e-2e3936169407.jpg?1783922435"
+  },
+  "name": "Bonecrusher Giant // Stomp",
+  "mana_cost": "{2}{R} // {1}{R}",
+  "type_line": "Creature \u2014 Giant // Instant \u2014 Adventure",
+  "flavor_text": "Not every tale ends in glory.",
+  "card_faces": [
+   {
+    "object": "card_face",
+    "name": "Bonecrusher Giant",
+    "mana_cost": "{2}{R}",
+    "type_line": "Creature \u2014 Giant",
+    "oracle_text": "Whenever this creature becomes the target of a spell, this creature deals 2 damage to that spell's controller.",
+    "power": "4",
+    "toughness": "3",
+    "flavor_text": "Not every tale ends in glory.",
+    "artist": "Victor Adame Minguez",
+    "artist_id": "bd8f7368-5b10-4554-b6b8-d052c6aca89f",
+    "illustration_id": "c7f49422-def6-4502-bc02-38aee9924371"
+   },
+   {
+    "object": "card_face",
+    "name": "Stomp",
+    "mana_cost": "{1}{R}",
+    "type_line": "Instant \u2014 Adventure",
+    "oracle_text": "Damage can't be prevented this turn. Stomp deals 2 damage to any target.",
+    "artist": "Victor Adame Minguez",
+    "artist_id": "bd8f7368-5b10-4554-b6b8-d052c6aca89f"
+   }
+  ]
+ },
+ {
+  "object": "card",
+  "oracle_id": "0a28dff0-2bd6-4105-b73a-b6c4735833fd",
+  "layout": "normal",
+  "cmc": 0.0,
+  "colors": [],
+  "color_identity": [
+   "G",
+   "W"
+  ],
+  "keywords": [],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "not_legal",
+   "modern": "not_legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "not_legal"
+  },
+  "set": "msc",
+  "set_name": "Marvel Super Heroes Commander",
+  "rarity": "rare",
+  "artist": "Pablo Mendoza",
+  "image_uris": {
+   "normal": "https://cards.scryfall.io/normal/front/8/4/841f369e-6532-469c-8565-78094b33a3d9.jpg?1783903191",
+   "art_crop": "https://cards.scryfall.io/art_crop/front/8/4/841f369e-6532-469c-8565-78094b33a3d9.jpg?1783903191"
+  },
+  "name": "Sungrass Prairie",
+  "mana_cost": "",
+  "type_line": "Land",
+  "oracle_text": "{1}, {T}: Add {G}{W}.",
+  "flavor_text": "\"We learn many lessons from nature, my son. See how the panther patiently stalks the herd through the tall grass, waiting for the right moment to strike?\"\n\u2014King T'Chaka, to his young son T'Challa"
+ },
+ {
+  "object": "card",
+  "oracle_id": "1436dd81-496e-42a5-b210-fb5b9cdf073f",
+  "layout": "normal",
+  "cmc": 2.0,
+  "colors": [],
+  "color_identity": [
+   "G",
+   "W"
+  ],
+  "keywords": [],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "not_legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "legal"
+  },
+  "set": "plst",
+  "set_name": "The List",
+  "rarity": "uncommon",
+  "artist": "Greg Hildebrandt",
+  "image_uris": {
+   "normal": "https://cards.scryfall.io/normal/front/4/3/43b5b24f-316a-406d-b30a-0f6252f6590d.jpg?1793497998",
+   "art_crop": "https://cards.scryfall.io/art_crop/front/4/3/43b5b24f-316a-406d-b30a-0f6252f6590d.jpg?1793497998"
+  },
+  "name": "Selesnya Signet",
+  "mana_cost": "{2}",
+  "type_line": "Artifact",
+  "oracle_text": "{1}, {T}: Add {G}{W}.",
+  "flavor_text": "The symbol of the Conclave is one of unity, with tree supporting sun and sun feeding tree."
+ },
+ {
+  "object": "card",
+  "oracle_id": "8e7641e1-e814-4d5a-9cb3-71ad2f4ceee8",
+  "layout": "normal",
+  "cmc": 0.0,
+  "colors": [],
+  "color_identity": [
+   "R",
+   "W"
+  ],
+  "keywords": [],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "not_legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "not_legal"
+  },
+  "set": "soc",
+  "set_name": "Secrets of Strixhaven Commander",
+  "rarity": "rare",
+  "artist": "Fred Fields",
+  "image_uris": {
+   "normal": "https://cards.scryfall.io/normal/front/6/b/6bd21c9e-de16-4ee9-ae16-6e82b490109d.jpg?1783903721",
+   "art_crop": "https://cards.scryfall.io/art_crop/front/6/b/6bd21c9e-de16-4ee9-ae16-6e82b490109d.jpg?1783903721"
+  },
+  "name": "Rugged Prairie",
+  "mana_cost": "",
+  "type_line": "Land",
+  "oracle_text": "{T}: Add {C}.\n{R/W}, {T}: Add {R}{R}, {R}{W}, or {W}{W}.",
+  "flavor_text": "Hobs bury their kin far from home. They believe the dry, open ground keeps hags from stealing the bones and gwyllions from stealing the spirits."
+ },
+ {
+  "object": "card",
+  "oracle_id": "709d2f10-1585-48c3-9058-ddd5f62f0452",
+  "layout": "normal",
+  "cmc": 0.0,
+  "colors": [],
+  "color_identity": [
+   "G",
+   "W"
+  ],
+  "keywords": [],
+  "legalities": {
+   "standard": "legal",
+   "pioneer": "legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "not_legal"
+  },
+  "set": "fra",
+  "set_name": "Reality Fracture",
+  "rarity": "rare",
+  "artist": "Titus Lunter",
+  "image_uris": {
+   "normal": "https://cards.scryfall.io/normal/front/1/7/178e61e4-472f-42cd-9d3b-4880c2acc527.jpg?1788878246",
+   "art_crop": "https://cards.scryfall.io/art_crop/front/1/7/178e61e4-472f-42cd-9d3b-4880c2acc527.jpg?1788878246"
+  },
+  "name": "Overgrown Farmland",
+  "mana_cost": "",
+  "type_line": "Land",
+  "oracle_text": "This land enters tapped unless you control two or more other lands.\n{T}: Add {G} or {W}.",
+  "flavor_text": "Jace remembered the shadows. The inscrutable puzzle, the prisoner in the moon. He remembered how victory could be achieved by choosing not to play."
+ },
+ {
+  "object": "card",
+  "oracle_id": "a0abd957-01a0-4aa9-8fc8-0e6840d21606",
+  "layout": "normal",
+  "cmc": 4.0,
+  "colors": [
+   "G"
+  ],
+  "color_identity": [
+   "G"
+  ],
+  "keywords": [],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "not_legal"
+  },
+  "set": "dsc",
+  "set_name": "Duskmourn: House of Horror Commander",
+  "rarity": "uncommon",
+  "artist": "John Avon",
+  "image_uris": {
+   "normal": "https://cards.scryfall.io/normal/front/8/d/8de3fdf8-d55e-4ffc-8f8b-6314d4d467ce.jpg?1783909606",
+   "art_crop": "https://cards.scryfall.io/art_crop/front/8/d/8de3fdf8-d55e-4ffc-8f8b-6314d4d467ce.jpg?1783909606"
+  },
+  "name": "Explosive Vegetation",
+  "mana_cost": "{3}{G}",
+  "type_line": "Sorcery",
+  "oracle_text": "Search your library for up to two basic land cards, put them onto the battlefield tapped, then shuffle.",
+  "flavor_text": "Torching Krosa would be pointless. It grows faster than it burns."
+ },
+ {
+  "object": "card",
+  "oracle_id": "aa00ae0b-7c0f-427e-8102-ce0e2a6af5df",
+  "layout": "normal",
+  "cmc": 0.0,
+  "colors": [],
+  "color_identity": [
+   "B",
+   "W"
+  ],
+  "keywords": [],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "not_legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "legal"
+  },
+  "set": "dsc",
+  "set_name": "Duskmourn: House of Horror Commander",
+  "rarity": "uncommon",
+  "artist": "John Avon",
+  "image_uris": {
+   "normal": "https://cards.scryfall.io/normal/front/9/c/9c7c08fc-b6ee-498c-8ab6-fd6be27c9d97.jpg?1783909569",
+   "art_crop": "https://cards.scryfall.io/art_crop/front/9/c/9c7c08fc-b6ee-498c-8ab6-fd6be27c9d97.jpg?1783909569"
+  },
+  "name": "Orzhov Basilica",
+  "mana_cost": "",
+  "type_line": "Land",
+  "oracle_text": "This land enters tapped.\nWhen this land enters, return a land you control to its owner's hand.\n{T}: Add {W}{B}."
+ },
+ {
+  "object": "card",
+  "oracle_id": "bd9b9772-f5f9-4c6b-913e-7193bea5d0a7",
+  "layout": "normal",
+  "cmc": 3.0,
+  "colors": [
+   "W"
+  ],
+  "color_identity": [
+   "W"
+  ],
+  "keywords": [],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "not_legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "legal"
+  },
+  "set": "mm2",
+  "set_name": "Modern Masters 2015",
+  "rarity": "uncommon",
+  "artist": "Franz Vohwinkel",
+  "image_uris": {
+   "normal": "https://cards.scryfall.io/normal/front/b/f/bff31eba-8ab3-403e-8d82-37a18b279bec.jpg?1783938424",
+   "art_crop": "https://cards.scryfall.io/art_crop/front/b/f/bff31eba-8ab3-403e-8d82-37a18b279bec.jpg?1783938424"
+  },
+  "name": "Oblivion Ring",
+  "mana_cost": "{2}{W}",
+  "type_line": "Enchantment",
+  "oracle_text": "When this enchantment enters, exile another target nonland permanent.\nWhen this enchantment leaves the battlefield, return the exiled card to the battlefield under its owner's control."
+ },
+ {
+  "object": "card",
+  "oracle_id": "cf6d10ed-85c3-48f2-8ba0-2960e03b408b",
+  "layout": "normal",
+  "cmc": 0.0,
+  "colors": [],
+  "color_identity": [
+   "R",
+   "W"
+  ],
+  "keywords": [],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "not_legal",
+   "modern": "not_legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "not_legal"
+  },
+  "set": "msc",
+  "set_name": "Marvel Super Heroes Commander",
+  "rarity": "rare",
+  "artist": "Pablo Mendoza",
+  "image_uris": {
+   "normal": "https://cards.scryfall.io/normal/front/4/c/4c62dcfc-4bc8-4551-b3c7-9eec26be3362.jpg?1783903192",
+   "art_crop": "https://cards.scryfall.io/art_crop/front/4/c/4c62dcfc-4bc8-4551-b3c7-9eec26be3362.jpg?1783903192"
+  },
+  "name": "Spectator Seating",
+  "mana_cost": "",
+  "type_line": "Land",
+  "oracle_text": "This land enters tapped unless you have two or more opponents.\n{T}: Add {R} or {W}.",
+  "flavor_text": "\"Did you see that? Did you see that? The Wasp waved at *me*!\"\n\u2014Kamala Khan"
+ },
+ {
+  "object": "card",
+  "oracle_id": "f28b21a6-f7ce-437a-8c5b-0423cb55cefb",
+  "layout": "normal",
+  "cmc": 3.0,
+  "colors": [
+   "W"
+  ],
+  "color_identity": [
+   "W"
+  ],
+  "keywords": [],
+  "legalities": {
+   "standard": "legal",
+   "pioneer": "legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "legal"
+  },
+  "set": "hoc",
+  "set_name": "The Hobbit Eternal",
+  "rarity": "uncommon",
+  "artist": "Joseph Meehan",
+  "image_uris": {
+   "normal": "https://cards.scryfall.io/normal/front/d/5/d53c7e49-745d-48ba-bc50-240472a4f039.jpg?1785497352",
+   "art_crop": "https://cards.scryfall.io/art_crop/front/d/5/d53c7e49-745d-48ba-bc50-240472a4f039.jpg?1785497352"
+  },
+  "name": "Banishing Light",
+  "mana_cost": "{2}{W}",
+  "type_line": "Enchantment",
+  "oracle_text": "When this enchantment enters, exile target nonland permanent an opponent controls until this enchantment leaves the battlefield.",
+  "flavor_text": "Before all went Aragorn with the Flame of the West\u2014And\u00faril, like a new fire kindled, Narsil reforged as deadly as of old. And upon his brow was the Star of Elendil."
+ },
+ {
+  "object": "card",
+  "oracle_id": "ffff90c3-63c4-4dee-a21d-6b2b113f4f80",
+  "layout": "normal",
+  "cmc": 2.0,
+  "colors": [
+   "W"
+  ],
+  "color_identity": [
+   "W"
+  ],
+  "keywords": [],
+  "legalities": {
+   "standard": "not_legal",
+   "pioneer": "not_legal",
+   "modern": "legal",
+   "legacy": "legal",
+   "vintage": "legal",
+   "commander": "legal",
+   "pauper": "legal"
+  },
+  "set": "cmm",
+  "set_name": "Commander Masters",
+  "rarity": "common",
+  "artist": "Steven Belledin",
+  "image_uris": {
+   "normal": "https://cards.scryfall.io/normal/front/1/e/1ecc983e-bbe3-4bc1-97e9-e40ead987ef0.jpg?1783915445",
+   "art_crop": "https://cards.scryfall.io/art_crop/front/1/e/1ecc983e-bbe3-4bc1-97e9-e40ead987ef0.jpg?1783915445"
+  },
+  "name": "Sinew Sliver",
+  "mana_cost": "{1}{W}",
+  "type_line": "Creature \u2014 Sliver",
+  "oracle_text": "All Sliver creatures get +1/+1.",
+  "flavor_text": "As the muscle cords of the creature twitched, Hanna saw an unsettling unanimity in the others' rippling flesh. She didn't know what it meant, but she urged Sisay to keep the ship at a safe distance.",
+  "power": "1",
+  "toughness": "1"
  }
 ]

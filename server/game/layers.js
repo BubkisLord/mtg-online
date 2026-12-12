@@ -7,7 +7,7 @@
 //   (o.temp.keywords) and static grants (`grant`). Abilities are worked out before anthems, so an
 //   anthem may ask about them.
 // Every rules question (combat, mana, targeting, the view sent to players) asks here.
-import { SCRIPTS } from '../cards/scripts.js';
+import { scriptByName } from '../cards/registry.js';
 import { matches } from './targets-filter.js';
 
 export const KEYWORD_WORDS = ['flying', 'reach', 'haste', 'vigilance', 'trample', 'deathtouch', 'lifelink', 'first strike', 'double strike', 'menace', 'defender', 'hexproof', 'shroud', 'indestructible', 'flash', 'prowess'];
@@ -34,7 +34,7 @@ export function scriptOf(game, o) {
   const card = game.card(o.card);
   if (!card) return null;
   const f = faceOf(game, o);
-  return SCRIPTS[f.name] || SCRIPTS[card.name] || null;
+  return scriptByName(f.name, card) || scriptByName(card.name, card);
 }
 
 // Every static ability on the battlefield: [{ ...ability, source: uid, controller }].

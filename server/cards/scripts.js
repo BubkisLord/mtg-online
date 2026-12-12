@@ -131,7 +131,7 @@ export const SCRIPTS = {
   'Cinder Glade': { status: 'full', entersTapped: { unlessBasics: 2 } },
   // Tapped lands
   'Seaside Citadel': { status: 'full', entersTapped: true },
-  'Irrigated Farmland': { status: 'partial', entersTapped: true }, // cycling: by hand
+  'Irrigated Farmland': { status: 'full', entersTapped: true }, // cycling: keywords.js
   // Equipment
   'Lightning Greaves': { status: 'full', static: [{ grant: ['haste', 'shroud'], filter: 'creature.equipped' }] }, // equip {0}: keywords.js
   'Swiftfoot Boots': { status: 'full', static: [{ grant: ['hexproof', 'haste'], filter: 'creature.equipped' }] },
@@ -140,4 +140,27 @@ export const SCRIPTS = {
   Harmonize: { status: 'full', spell: [{ do: [{ draw: 3 }] }] },
   "Night's Whisper": { status: 'full', spell: [{ do: [{ draw: 2 }, { loseLife: 2 }] }] },
   'Beast Within': { status: 'full', spell: [{ target: 'permanent', do: [{ destroy: true }, { createToken: { name: 'Beast', pt: [3, 3], colors: ['G'], types: 'Token Creature — Beast' }, to: 'targetController' }] }] },
+
+  // ---- Precon staples, second batch
+  'Blasphemous Act': { status: 'full', costLess: 'perCreature', spell: [{ do: [{ damageAll: 13 }] }] },
+  'Chain Reaction': { status: 'full', spell: [{ do: [{ damageAll: 'creatureCount' }] }] },
+  'Chaos Warp': { status: 'full', spell: [{ target: 'permanent', do: [{ chaosWarp: true }] }] },
+  'Chromatic Lantern': { status: 'full', static: [{ grantMana: 'any', filter: 'land.you' }] },
+  "Kodama's Reach": { status: 'full', spell: [{ do: [{ search: { type: 'Basic Land', n: 2, to: ['battlefield', 'hand'], tapped: true } }] }] }, // as Cultivate
+  "Nature's Lore": { status: 'full', spell: [{ do: [{ search: { type: 'Forest', to: 'battlefield' } }] }] },
+  "Wayfarer's Bauble": { status: 'full', activated: [{ cost: '{2}, {T}, sacrifice', text: '{2}, {T}, Sacrifice: search for a basic land, onto the battlefield tapped.', do: [{ search: { type: 'Basic Land', to: 'battlefield', tapped: true } }] }] },
+  'Solemn Simulacrum': {
+    status: 'full',
+    triggers: [
+      { on: 'etb', text: 'You may search for a basic land card, onto the battlefield tapped.', do: [{ search: { type: 'Basic Land', to: 'battlefield', tapped: true } }] },
+      { on: 'dies', text: 'You may draw a card.', do: [{ draw: 1 }] },
+    ],
+  },
+  'Bojuka Bog': { status: 'full', entersTapped: true, triggers: [{ on: 'etb', target: 'player', text: "Exile target player's graveyard.", do: [{ exileGraveyard: true }] }] },
+  'Thought Vessel': { status: 'full', static: [{ noMaxHandSize: true }] },
+  // Snarls: tapped unless you reveal one of the two types from your hand
+  'Fortified Village': { status: 'full', entersTapped: { unlessReveal: ['Forest', 'Plains'] } },
+  'Furycalm Snarl': { status: 'full', entersTapped: { unlessReveal: ['Mountain', 'Plains'] } },
+  'Port Town': { status: 'full', entersTapped: { unlessReveal: ['Plains', 'Island'] } },
+  'Frostboil Snarl': { status: 'full', entersTapped: { unlessReveal: ['Island', 'Mountain'] } },
 };

@@ -7,7 +7,7 @@ import { ZONES, isHiddenZone, zoneList, newObject, moveObject, drawCards, shuffl
 import { nextStep, endTurn, playerLeaves, isAway, AWAY_MS, untapPermanents, discardToHandSize } from './turns.js';
 import { maybeBeginPlay } from './mulligan.js';
 import { COMBAT } from './combat.js';
-import { castFaces, isLandType, isPermanentType, paymentFor, applyPayment, costText, manaSources, timingProblem, landProblem, landPlayFrom, altCostsFor } from './mana.js';
+import { castFaces, isLandType, isPermanentType, paymentFor, applyPayment, costText, manaSources, timingProblem, landProblem, landPlayFrom, altCostsFor, painOf } from './mana.js';
 import { record } from './triggers.js';
 import { matches } from './targets-filter.js';
 import { targetName } from './targets.js';
@@ -213,13 +213,31 @@ export const SANDBOX = {
   // names the colour when it can make more than one, and `mana: false` taps it for nothing.
   // Untapping it again in the same step takes back mana it made that is still in the pool.
   tap(game, p, a) {
+    const WUBRG_ORDER = ['W', 'U', 'B', 'R', 'G'];
     const o = onBattlefield(game, p, a.uid);
     const was = o.tapped;
     const src = !was && o.controller === p.id && a.mana !== false ? manaSources(game, p.id).find((s) => s.uid === o.uid) : null;
     const stamp = `${game.turn?.number}:${game.turn?.step}`;
     o.tapped = a.tapped == null ? !o.tapped : !!a.tapped;
     let made = '';
-    if (src && o.tapped && (isLandType(game.card(o.card)?.type) || o.token?.types?.includes('Land') || a.mana)) {
+    const filtering = src?.filter && o.tapped && (!src.units.length || (typeof a.mana === 'string' && a.mana.length === 2));
+    if (filtering) {
+      // Signets and filter lands: pay the activation from the pool, then add both mana.
+      const f = src.filter;
+      const want = typeof a.mana === 'string' ? a.mana.toUpperCase().split('') : [];
+      const colors = f.units.map((u, i) => {
+        if (u.length === 1) return u[0];
+        if (!want[i] || !u.includes(want[i])) { o.tapped = was; throw new GameError(`Choose what ${src.name} adds (${u.join(' or ')} for each)`); }
+        return want[i];
+      });
+      const payable = f.cost || ['C', ...WUBRG_ORDER];
+      const paid = payable.find((c) => p.manaPool[c] > 0);
+      if (!paid) { o.tapped = was; throw new GameError(`${src.name} needs {${f.cost ? f.cost.join('/') : 1}} in your mana pool first`); }
+      p.manaPool[paid] -= 1;
+      for (const c of colors) p.manaPool[c] = Math.min(LIMITS.mana, p.manaPool[c] + 1);
+      o.madeMana = { at: stamp, colors, paid };
+      made = ` paying {${paid}} for ${colors.map((c) => `{${c}}`).join('')}`;
+    } else if (src && src.units.length && o.tapped && (isLandType(game.card(o.card)?.type) || o.token?.types?.includes('Land') || a.mana)) {
       const want = typeof a.mana === 'string' ? a.mana.toUpperCase() : null;
       const colors = src.units.map((u) => {
         if (u.length === 1) return u[0];
@@ -228,10 +246,12 @@ export const SANDBOX = {
         return want;
       });
       for (const c of colors) p.manaPool[c] = Math.min(LIMITS.mana, p.manaPool[c] + 1);
-      o.madeMana = { at: stamp, colors };
-      made = ` for ${colors.map((c) => `{${c}}`).join('')}${src.extra ? ` (${src.extra})` : ''}`;
+      const hurt = painOf(src.pain, colors);
+      if (hurt) p.life -= hurt;
+      o.madeMana = { at: stamp, colors, hurt };
+      made = ` for ${colors.map((c) => `{${c}}`).join('')}${hurt ? ` (it dealt ${hurt} damage to ${p.name}: ${p.life})` : src.extra ? ` (${src.extra})` : ''}`;
     } else if (was && !o.tapped && o.madeMana) {
-      if (o.madeMana.at === stamp) for (const c of o.madeMana.colors) p.manaPool[c] = Math.max(0, p.manaPool[c] - 1);
+      if (o.madeMana.at === stamp) { for (const c of o.madeMana.colors) p.manaPool[c] = Math.max(0, p.manaPool[c] - 1); if (o.madeMana.hurt) p.life += o.madeMana.hurt; if (o.madeMana.paid) p.manaPool[o.madeMana.paid] += 1; }
       o.madeMana = null;
     }
     emitAbout(game, p, 'tap', { uid: o.uid, tapped: o.tapped }, [o], (n) => `${p.name} ${o.tapped ? 'tapped' : 'untapped'} ${n}${made}.`);

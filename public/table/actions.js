@@ -274,6 +274,7 @@ export function objectActions(ctx, uid) {
       mv('To battlefield, not played (an effect)', 'battlefield', { free: true });
     } else {
       A.push(...castItems(ctx, uid));
+      A.push(...abilityItems(ctx, uid)); // cycling, landcycling
       mv('To stack without paying', 'stack', { free: true });
       mv('To battlefield without paying', 'battlefield', { free: true });
     }

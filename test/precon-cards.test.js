@@ -63,8 +63,8 @@ const toAttackers = (g, p) => g.act(p.id, { type: 'nextStep', to: 'attackers' })
 const sources = (g, pid) => g.stateFor(pid).mana.sources;
 const abilities = (g, pid, uid) => g.stateFor(pid).mana.abilities[uid];
 
-test('the precon staples are scripted (Path of Ancestry and Irrigated Farmland partly)', () => {
-  for (const n of NEW) assert.equal(scriptStatus(db.named(n)), /Path of Ancestry|Irrigated Farmland/.test(n) ? 'partial' : 'full', n);
+test('the precon staples are scripted (Path of Ancestry partly)', () => {
+  for (const n of NEW) assert.equal(scriptStatus(db.named(n)), /Path of Ancestry/.test(n) ? 'partial' : 'full', n);
 });
 
 test("Command Tower and Arcane Signet tap for the commander's colours, and for nothing without one", () => {

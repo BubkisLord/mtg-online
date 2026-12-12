@@ -10,7 +10,8 @@
     "test": "node --test test/",
     "scryfall": "node scripts/scryfall.mjs",
     "precons": "node scripts/import-precons.mjs",
-    "baselines": "node scripts/import-baselines.mjs"
+    "baselines": "node scripts/import-baselines.mjs",
+    "coverage": "node scripts/script-coverage.mjs"
   },
   "dependencies": {
     "ws": "^8.18.0"
