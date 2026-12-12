@@ -10,7 +10,7 @@
 //               a colour word (black, white…) · nonX (nonblack, nonland, noncreature, nonAngel) ·
 //               a capitalised word is a type or subtype (Knight, Angel, Land) ·
 //               token · commander · a keyword (flying, deathtouch…) · powerN / toughN / mvN (N or greater) ·
-//               powerLeN / toughLeN / mvLeN (N or less) · noCounters
+//               powerLeN / toughLeN / mvLeN (N or less) · noCounters · chosenType / notChosenType (the source's chosen creature type)
 //
 //   matches(game, filter, target, ctx) -> boolean
 //     target: an object, or a player id; ctx: { source: uid, controller: pid }
@@ -43,6 +43,7 @@ function live(game, o) {
 }
 // Changeling counts as every creature type, not as a card type or supertype
 const isSubtype = (w) => !/^(Creature|Land|Artifact|Enchantment|Planeswalker|Instant|Sorcery|Battle|Legendary|Basic|Snow|Token|Equipment|Aura|Vehicle)$/.test(w);
+const isChangeling = (game, o, line) => hasType(line, 'Creature') && (faceOf(game, o).keywords || []).some((k) => /^changeling$/i.test(k));
 const colorsOf = (game, o) => (o.faceDown ? [] : faceOf(game, o).colors || []);
 
 export function matches(game, filter, target, ctx = {}) {
@@ -108,10 +109,38 @@ export function matches(game, filter, target, ctx = {}) {
       if (st[2] ? v > Number(st[3]) : v < Number(st[3])) return false;
       continue;
     }
+    // "of the chosen type": the source's chosen creature type (Herald's Horn, Patchwork Banner; a spell's
+    // own choice, Kindred Dominance); notChosenType: "that aren't of the chosen type"
+    if (q === 'chosenType' || q === 'notChosenType') {
+      const t = game.objects.get(ctx.stackUid)?.chosenType || game.objects.get(ctx.source)?.chosenType;
+      const is = !!t && (hasType(line, t) || isChangeling(game, o, line));
+      if (is !== (q === 'chosenType')) return false;
+      continue;
+    }
     if (q === 'noCounters') { if (Object.values(o.counters || {}).some((n) => n > 0)) return false; continue; }
-    if (/^[A-Z]/.test(q)) { if (!hasType(line, q) && !(isSubtype(q) && hasType(line, 'Creature') && new Set((faceOf(game, o).keywords || []).map((k) => String(k).toLowerCase())).has('changeling'))) return false; continue; }
+    if (/^[A-Z]/.test(q)) { if (!hasType(line, q) && !(isSubtype(q) && isChangeling(game, o, line))) return false; continue; }
     if (TYPE_WORDS.includes(q)) { if (!hasType(line, q)) return false; continue; }
     throw new Error(`Unknown filter word "${q}" in ${filter}`);
   }
   return true;
+}
+
+// "for each creature you control", "equal to the number of cards in your hand": a count spec ->
+// a number. spec: a filter (permanents on the battlefield, or cards in graveyards with the `card` kind),
+// 'hand' (cards in the controller's hand) or 'opponents'.
+export function countOf(game, spec, ctx = {}) {
+  if (spec === 'hand') return game.zones.byPlayer[ctx.controller]?.hand?.length || 0;
+  if (spec === 'opponents') return game.players.filter((p) => !p.lost && p.id !== ctx.controller).length;
+  let n = 0;
+  for (const o of game.objects.values()) if ((o.zone === 'battlefield' || o.zone === 'graveyard') && !o.ability && matches(game, spec, o, ctx)) n++;
+  return n;
+}
+// A value with counts in it ({ forEach: spec, times?, plus? }, anywhere inside arrays and objects) -> numbers.
+export function withAmounts(game, v, ctx = {}) {
+  if (Array.isArray(v)) return v.map((x) => withAmounts(game, x, ctx));
+  if (v && typeof v === 'object') {
+    if ('forEach' in v) return countOf(game, v.forEach, ctx) * (v.times ?? 1) + (v.plus || 0);
+    return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, withAmounts(game, x, ctx)]));
+  }
+  return v;
 }

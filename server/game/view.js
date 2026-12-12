@@ -1,7 +1,7 @@
 // What one receiver is sent: stateFor(pid) and the event filter. This is the only place game state
 // leaves the server, so it is where hidden information is stripped: other players' hands, every
 // library's order and contents, face-down identities, seat tokens, and other players' peeks.
-import { canSee, isHiddenZone, zoneList } from './zones.js';
+import { canSee, isHiddenZone, zoneList, creatureTypesOf } from './zones.js';
 import { modeCount } from './sandbox.js';
 import { isAway, stopsOf, toDiscard } from './turns.js';
 import { castableFor, manaSources, landsElsewhereFor } from './mana.js';
@@ -174,6 +174,8 @@ export function stateFor(game, pid, { spectator = false } = {}) {
       responses: responsesFor(game, me),
       // Lands in my graveyard or on top of my library that a static lets me play.
       landsElsewhere: landsElsewhereFor(game, me),
+      // The creature types my cards have most, for "choose a creature type"
+      creatureTypes: creatureTypesOf(game, me).slice(0, 12),
     } : null,
   };
 }

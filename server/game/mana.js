@@ -114,6 +114,37 @@ export function timingProblem(game, pid, card, f) {
 }
 
 // ---------- mana abilities ----------
+// "Spend this mana only to cast a creature spell (of the chosen type)", "…an instant or sorcery spell",
+// "…a Dragon creature spell", "…Ninja or Turtle spell" -> { alts: [['Dragon', 'Creature'], …], chosen }
+// (any one alternative, all its words on the spell's type line); null when it isn't one we read.
+const TYPE_WORD = /^(artifact|creature|enchantment|instant|sorcery|planeswalker|legendary|[A-Z][a-z]+)$/;
+export function spendOnly(extra) {
+  const m = /^Spend this mana only to cast (?:an? )?(.+?) spells?( of the chosen type)?(?: or (?:to )?activate .+)?\.?$/.exec(String(extra || '').trim());
+  if (!m) return null;
+  const alts = m[1].split(/ or |, /).map((alt) => alt.split(' '));
+  if (!alts.every((ws) => ws.every((w) => TYPE_WORD.test(w)))) return null;
+  return { alts: alts.map((ws) => ws.map((w) => w[0].toUpperCase() + w.slice(1))), chosen: !!m[2] };
+}
+// Can mana with this restriction pay for that spell? (type: the face's type line; changeling: every creature type)
+export function spendOk(only, spell, chosenType = null) {
+  if (!only) return true;
+  if (!spell) return false; // abilities: only for spells here
+  const has = (w) => new RegExp(`\\b${w}\\b`).test(spell.type) || (spell.changeling && /\bCreature\b/.test(spell.type) && !/^(Creature|Artifact|Enchantment|Instant|Sorcery|Planeswalker|Legendary|Land)$/.test(w));
+  if (only.chosen && !(chosenType && has(chosenType))) return false;
+  return only.alts.some((ws) => ws.every(has));
+}
+// The sources as they can pay for this spell ({ type, changeling }) or, with null, an ability:
+// colours only a restricted ability makes are dropped where the restriction doesn't allow them.
+export function sourcesFor(game, sources, spell) {
+  return sources.flatMap((s) => {
+    if (!s.only || spendOk(s.only, spell, game.objects.get(s.uid)?.chosenType)) return [s];
+    const units = s.units.map((u) => u.filter((c) => !s.only.colors.includes(c))).filter((u) => u.length);
+    return units.length || s.filter ? [{ ...s, units }] : [];
+  });
+}
+// What a spell is, for restricted mana: its face's type line and whether it has changeling.
+export const spellOf = (game, o, face = 0) => { const f = castFaces(game.card(o.card))[face]; return { type: f?.type || '', changeling: (f?.keywords || game.card(o.card)?.keywords || []).some((k) => /^changeling$/i.test(k)) }; };
+
 // Plain "{T}: Add …" lines only; anything with another cost (sacrifice, pay life, {1}) stays manual.
 // -> [{ choices: [['G'], ['R']] (pick one), extra: 'This land deals 1 damage to you.' }]
 export function parseManaAbilities(text) {
@@ -167,7 +198,7 @@ export function manaAbilitiesOf(game, o) {
   const text = o.token ? o.token.text : (o.face && face ? face.text : card?.text ?? face?.text);
   const type = o.token ? o.token.types : (o.face && face ? face.type : card?.type ?? face?.type) || '';
   // Powerstone, Vibranium: {C} that only casts artifact spells
-  if (scriptOf(game, o)?.manaOnlyArtifact) return [{ choices: [['C']], extra: '', onlyArtifact: true, type }];
+  if (scriptOf(game, o)?.manaOnlyArtifact) return [{ choices: [['C']], extra: '', only: { alts: [['Artifact']], chosen: false }, type }];
   // Treasure and Gold: sacrifice it for one mana of any colour (cards/tokens.js)
   const sac = scriptOf(game, o)?.manaSac;
   if (sac) return [{ choices: WUBRG.map((c) => [c]), extra: '', sacrifice: true, tap: sac.tap !== false, type }];
@@ -203,7 +234,8 @@ export function manaAbilitiesOf(game, o) {
       }
       choices = WUBRG.filter((c) => ids.has(c)).map((c) => [c]);
     }
-    return { ...a, choices, type };
+    const only = a.only || spendOnly(a.extra);
+    return { ...a, choices, type, ...(only && { only, extra: '' }) };
   }).filter((a) => {
     if (!a.choices.length) return false;
     if (a.counter && !(o.counters?.[a.counter] > 0)) return false;
@@ -240,6 +272,11 @@ export function manaSources(game, pid) {
       ? [[...new Set(singles.flatMap((a) => a.choices.map((c) => c[0])))]]
       : abilities[0].choices[0].map((c) => [c]);
     // Pain: "This land deals 1 damage to you." for the colours of that ability (Battlefield Forge, talismans).
+    // Colours only a restricted ability makes ("Spend this mana only to cast a creature spell"):
+    // sourcesFor drops them where the restriction doesn't allow them.
+    const restricted = singles.filter((a) => a.only);
+    const open = new Set(singles.filter((a) => !a.only).flatMap((a) => a.choices.map((c) => c[0])));
+    const only = restricted.length ? { ...restricted[0].only, colors: [...new Set(restricted.flatMap((a) => a.choices.map((c) => c[0])))].filter((c) => !open.has(c)) } : (!singles.length && abilities[0].only ? { ...abilities[0].only, colors: COLORS } : null);
     const pain = {};
     for (const a of abilities) { const m = PAIN.exec(a.extra || ''); if (m) for (const ch of a.choices) for (const c of ch) pain[c] = Math.max(pain[c] || 0, Number(m[1])); }
     // Colours only a counter-costing ability makes (Vivid lands): taking one removes a counter.
@@ -247,7 +284,7 @@ export function manaSources(game, pid) {
     const costly = singles.find((a) => a.counter);
     const counterCost = costly ? { kind: costly.counter, colors: WUBRG.filter((c) => !free.has(c)) } : null;
     const extra = (singles.length ? singles : abilities).map((a) => a.extra).filter((x) => x && !PAIN.test(x) && !/^Activate only if/i.test(x))[0] || '';
-    out.push({ uid, units, creature, snow: /\bSnow\b/.test(type), extra, pain, name: game.cardName(o), ...(filter && { filter }), ...(abilities[0].sacrifice && { sacrifice: true, extra: 'sacrificed it' }), ...(abilities[0].onlyArtifact && { onlyArtifact: true }), ...(counterCost?.colors.length && { counterCost }) });
+    out.push({ uid, units, creature, snow: /\bSnow\b/.test(type), extra, pain, name: game.cardName(o), ...(filter && { filter }), ...(abilities[0].sacrifice && { sacrifice: true, extra: 'sacrificed it' }), ...(only?.colors.length && { only }), ...(counterCost?.colors.length && { counterCost }) });
   }
   return out;
 }
@@ -411,7 +448,10 @@ function reduced(game, o, cost, face = 0) {
     n += game.zones.battlefield.filter((u) => { const x = game.objects.get(u); return x.controller === (o.controller ?? o.owner) && /\bArtifact\b/.test(characteristics(game, x).type); }).length;
   }
   for (const st of staticsOf(game, o.controller ?? o.owner)) {
-    if (st.costLess && st.spells && new RegExp(`\\b${st.spells}\\b`).test(type)) n += st.costLess;
+    if (!st.costLess || !st.spells || !new RegExp(`\\b${st.spells}\\b`).test(type)) continue;
+    // "Creature spells you cast of the chosen type" (Herald's Horn)
+    if (st.chosen && !spendOk({ alts: [['Creature']], chosen: true }, spellOf(game, o, face), game.objects.get(st.source)?.chosenType)) continue;
+    n += st.costLess;
   }
   return n ? { ...cost, less: (cost.less || 0) + n } : cost; // taken off the generic part, X included
 }
@@ -419,8 +459,7 @@ function reduced(game, o, cost, face = 0) {
 export function paymentFor(game, p, o, { face = 0, x = 0, pay = null, cost: costStr = null } = {}) {
   const f = castFaces(game.card(o.card))[face];
   const cost = reduced(game, o, parseCost(costStr ?? f?.cost), face);
-  const artifact = /\bArtifact\b/.test(f?.type || '');
-  const sources = pickSources(game, p.id, pay).filter((s) => artifact || !s.onlyArtifact);
+  const sources = sourcesFor(game, pickSources(game, p.id, pay), spellOf(game, o, face));
   return {
     cost, face: f, tax: taxFor(game, o),
     payment: solve(cost, { pool: p.manaPool, sources, life: p.life, x, extraGeneric: taxFor(game, o), demand: demandFor(game, p.id, o.uid) }),
@@ -431,8 +470,7 @@ export function paymentFor(game, p, o, { face = 0, x = 0, pay = null, cost: cost
 export function maxX(game, p, o, face = 0, costStr = null) {
   const f = castFaces(game.card(o.card))[face];
   const cost = reduced(game, o, parseCost(costStr ?? f?.cost), face);
-  const artifact = /\bArtifact\b/.test(f?.type || '');
-  const args = { pool: p.manaPool, sources: manaSources(game, p.id).filter((s) => artifact || !s.onlyArtifact), life: p.life, extraGeneric: taxFor(game, o) };
+  const args = { pool: p.manaPool, sources: sourcesFor(game, manaSources(game, p.id), spellOf(game, o, face)), life: p.life, extraGeneric: taxFor(game, o) };
   if (!solve(cost, { ...args, x: 0 })) return -1;
   if (!cost.x) return 0;
   let x = 0;

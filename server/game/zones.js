@@ -2,7 +2,8 @@
 // Nothing here checks permissions; sandbox.js does that before calling in.
 import { revealsTop } from './statics.js';
 
-import { characteristics, scriptOf } from './layers.js';
+import { characteristics, scriptOf, allStatics } from './layers.js';
+import { matches } from './targets-filter.js';
 
 export const STEPS = ['untap', 'upkeep', 'draw', 'main1', 'beginCombat', 'attackers', 'blockers', 'damage', 'endCombat', 'main2', 'end', 'cleanup'];
 export const SHARED_ZONES = ['battlefield', 'stack', 'exile'];
@@ -28,7 +29,7 @@ export function newObject(game, { card = null, owner, controller = owner, zone, 
     uid: game.newUid(), card, owner, controller, zone,
     tapped: false, faceDown: !!faceDown, face: 0, counters: {},
     attachedTo: null, damage: 0, summoningSick: zone === 'battlefield', isCommander, commanderId,
-    token, temp: { pt: null, keywords: [] }, revealedTo: [], revealUntil: 0, attacking: null, blocking: null, blocked: false, blockOrder: 0, note: '', madeMana: null, chosenColor: null,
+    token, temp: { pt: null, keywords: [] }, revealedTo: [], revealUntil: 0, attacking: null, blocking: null, blocked: false, blockOrder: 0, note: '', madeMana: null, chosenColor: null, chosenType: null, addTypes: null,
   };
   game.objects.set(obj.uid, obj);
   return obj;
@@ -89,6 +90,7 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
     insert(zoneList(game, to, obj.owner), obj.uid, to, index);
     if (to === 'battlefield') {
       chooseColorOnEntry(game, obj, enter);
+      chooseTypeOnEntry(game, obj, enter);
       if (entersTapped(game, obj, enter)) obj.tapped = true;
     }
     // "enters with N +1/+1 counters on it" (a script's `entersWith: { kind: n }`)
@@ -96,6 +98,11 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
       for (const [kind, v] of Object.entries(scriptOf(game, obj)?.entersWith || {})) {
         const n = v === 'X' ? (from === 'stack' ? old.x || 0 : 0) : v;
         if (n) obj.counters[kind] = (obj.counters[kind] || 0) + n;
+      }
+      // "Each other creature you control enters with an additional +1/+1 counter on it" (a static's `entersWith`)
+      for (const st of allStatics(game)) {
+        if (!st.entersWith || st.controller !== obj.controller || !matches(game, st.filter, obj, { source: st.source, controller: st.controller })) continue;
+        for (const [kind, n] of Object.entries(st.entersWith)) obj.counters[kind] = (obj.counters[kind] || 0) + n;
       }
     }
   }
@@ -178,6 +185,32 @@ function chooseColorOnEntry(game, o, enter) {
   }
   o.chosenColor = color;
   game.emit('chooseColor', { uid: o.uid, color, text: `${game.playerName(o.controller)} chose ${COLOR_WORD[color]} for ${game.cardName(o)}.` }, { by: null, manual: false });
+}
+
+// "As this enters, choose a creature type." (a script's `chooseType`; `isChosenType`: "This creature is
+// the chosen type in addition to its other types"): the player's pick (`enter.type`), else the
+// creature type their cards have most.
+const NOT_SUBTYPE = /^(Creature|Artifact|Enchantment|Land|Planeswalker|Instant|Sorcery|Battle|Legendary|Basic|Snow|Token|Tribal|Kindred|World)$/;
+export function creatureTypesOf(game, pid) {
+  const count = new Map();
+  for (const z of ['library', 'hand', 'battlefield', 'graveyard', 'command', 'exile']) {
+    for (const u of zoneList(game, z, pid)) {
+      const card = game.card(game.objects.get(u)?.card);
+      const line = String(card?.faces?.[0]?.type ?? card?.type ?? '');
+      if (!/\bCreature\b/.test(line) || !line.includes('—')) continue;
+      for (const w of line.split('—')[1].trim().split(/\s+/)) if (w && !NOT_SUBTYPE.test(w)) count.set(w, (count.get(w) || 0) + 1);
+    }
+  }
+  return [...count.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([t]) => t);
+}
+export const cleanType = (t) => { const w = String(t || '').trim(); return /^[A-Za-z][A-Za-z'-]{0,24}$/.test(w) && !NOT_SUBTYPE.test(w[0].toUpperCase() + w.slice(1)) ? w[0].toUpperCase() + w.slice(1) : null; };
+function chooseTypeOnEntry(game, o, enter) {
+  const s = scriptOf(game, o);
+  if (!s?.chooseType) return;
+  const type = cleanType(enter?.type) || creatureTypesOf(game, o.controller)[0] || 'Human';
+  o.chosenType = type;
+  if (s.isChosenType) o.addTypes = [type];
+  game.emit('chooseType', { uid: o.uid, type, text: `${game.playerName(o.controller)} chose ${type} for ${game.cardName(o)}.` }, { by: null, manual: false });
 }
 
 // One zoneChange event, with the card's identity and uids only for those who could see it

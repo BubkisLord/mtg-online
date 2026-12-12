@@ -77,7 +77,8 @@ test('sentence templates', () => {
   assert.deepEqual([tok.n, tok.name, tok.pt, tok.colors], [2, 'Soldier', [1, 1], ['W']]);
   const flier = sentence('Create a 1/1 white Spirit creature token with flying').effects[0].createToken;
   assert.deepEqual(flier.keywords, ['flying']);
-  for (const s of ['Draw a card for each opponent you have', 'Target player shuffles their graveyard into their library', 'Destroy target creature. Its controller gains 3 life', 'Counter target creature']) assert.equal(sentence(s), null, s);
+  for (const s of ['Target player shuffles their graveyard into their library', 'Destroy target creature. Its controller gains 3 life', 'Counter target creature']) assert.equal(sentence(s), null, s);
+  assert.deepEqual(sentence('Draw a card for each opponent you have'), { effects: [{ draw: { forEach: 'opponents', times: 1 } }] });
 });
 
 test('whole cards: spells, triggers, enters tapped, and refusals', () => {

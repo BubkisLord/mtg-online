@@ -10,7 +10,7 @@
 // blocked: the attacker deals damage to its blockers in that order), blocked (stays true once blocked).
 import { GameError } from './errors.js';
 import { staticsOf } from './statics.js';
-import { parseCost, solve, manaSources, applyPayment } from './mana.js';
+import { parseCost, solve, manaSources, sourcesFor, applyPayment } from './mana.js';
 import { moveObject } from './zones.js';
 import { record } from './triggers.js';
 import { goToStep, playerLeaves, isAway } from './turns.js';
@@ -310,7 +310,7 @@ function declareAttackers(game, p) {
   let paidTax = '';
   if (tax) {
     const cost = parseCost(`{${tax}}`);
-    const pay = solve(cost, { pool: p.manaPool, sources: manaSources(game, p.id), life: p.life, x: 0 });
+    const pay = solve(cost, { pool: p.manaPool, sources: sourcesFor(game, manaSources(game, p.id), null), life: p.life, x: 0 });
     if (!pay) throw new GameError(`Attacking costs ${taxed.join(' and ')}: not enough mana. Take some attackers back.`);
     applyPayment(game, p, pay);
     paidTax = ` ${p.name} paid ${taxed.join(' and ')}.`;

@@ -20,7 +20,7 @@ import { legalTargets, targetCount, targetName, targetWord, pickTargets } from '
 import { matches } from './targets-filter.js';
 import { KEYWORDS } from '../cards/keywords.js';
 import { scriptByName } from '../cards/registry.js';
-import { parseCost, solve, manaSources, applyPayment, costText } from './mana.js';
+import { parseCost, solve, manaSources, sourcesFor, applyPayment, costText } from './mana.js';
 
 const MAX_SETTLE = 50;
 export const record = (game, ev) => { (game.trig ||= []).push(ev); };
@@ -179,6 +179,9 @@ function collect(game, ev) {
     if (game.turn) { game.turn.spellsCast = { ...(game.turn.spellsCast || {}), [ev.pid]: ((game.turn.spellsCast || {})[ev.pid] || 0) + 1 }; if (ev.noncreature) game.turn.noncreatureCast = { ...(game.turn.noncreatureCast || {}), [ev.pid]: true }; }
     each('youCastNoncreature', (x) => x.controller === ev.pid && ev.noncreature);
     each('youCast', (x) => x.controller === ev.pid);
+    // "Whenever you cast a creature spell (of the chosen type)", "… an instant or sorcery spell"
+    const spell = game.objects.get(ev.uid);
+    each('youCastSpell', (x, t) => x.controller === ev.pid && !!spell && [].concat(t.spell).some((f) => matches(game, f, spell, { source: x.uid, controller: x.controller })));
     // Path of Ancestry: its mana cast a creature that shares a type with your commander
     each('manaCastsCommanderType', (x) => x.controller === ev.pid && ev.commanderType && (ev.paidBy || []).includes(x.uid));
     each('youCastOnOpponentsTurn', (x) => x.controller === ev.pid && turnOf(game) !== ev.pid);
@@ -448,7 +451,7 @@ export function activate(game, p, a) {
     if (!discard || discard.zone !== 'hand' || discard.owner !== p.id || discard.uid === o.uid) throw new GameError(`Choose a card to discard for ${name}'s ability`);
   }
   const cost = abilityManaCost(game, o, ab.def, targets);
-  const sources = manaSources(game, p.id).filter((s) => !(c.tap && s.uid === o.uid));
+  const sources = sourcesFor(game, manaSources(game, p.id), null).filter((s) => !(c.tap && s.uid === o.uid));
   const payment = solve(cost, { pool: p.manaPool, sources, life: p.life, x: 0 });
   if (!payment) throw new GameError(`Not enough mana to activate that (${costText(cost)})`);
   applyPayment(game, p, payment);
@@ -480,7 +483,7 @@ export function abilitiesFor(game, pid) {
       const src = { uid: null, sourceUid: o.uid, controller: pid };
       const targets = ab.def.target ? legalTargets(game, src, ab.def, pid) : null;
       const cost = abilityManaCost(game, o, ab.def, null);
-      const pay = solve(cost, { pool: p.manaPool, sources: manaSources(game, pid).filter((s) => s.uid !== o.uid || !parseAbilityCost(ab.def.cost).tap), life: p.life, x: 0 });
+      const pay = solve(cost, { pool: p.manaPool, sources: sourcesFor(game, manaSources(game, pid), null).filter((s) => s.uid !== o.uid || !parseAbilityCost(ab.def.cost).tap), life: p.life, x: 0 });
       const sacrifice = ab.def.sacrificeCost ? game.zones.battlefield.filter((u) => matches(game, ab.def.sacrificeCost, game.objects.get(u), { controller: pid, source: o.uid })) : null;
       const hand = ab.def.discardCost ? (game.zones.byPlayer[pid]?.hand || []).filter((u) => u !== o.uid) : null;
       const why2 = why || (sacrifice && !sacrifice.length ? 'nothing to sacrifice' : null) || (hand && !hand.length ? 'no card to discard' : null);

@@ -157,6 +157,12 @@ export async function castCard(ctx, uid, { to = 'stack', manual = false, anyway 
     if (!s) return;
     action.sacrifice = s[0];
   }
+  // "As this enters, choose a creature type" (Herald's Horn, Unclaimed Territory)
+  if (card?.scripting?.enters?.chooseType) {
+    const t = await chooseCreatureType(ctx, name);
+    if (!t) return;
+    action.chooseType = t;
+  }
   if (manual) {
     const pay = await ui.pickMany(`Click the lands and other sources that pay for ${name}`, (u) => !!state.mana?.sources?.[u], 'Cast');
     if (!pay) return;
@@ -261,6 +267,11 @@ async function entersChoices(ctx, obj) {
     if (!color) return null;
     out.color = color;
   }
+  if (enters.chooseType) {
+    const t = await chooseCreatureType(ctx, name);
+    if (!t) return null;
+    out.chooseType = t;
+  }
   if (enters.payLife) {
     const life = ctx.state.players.find((p) => p.id === ctx.me)?.life ?? 0;
     const pay = await ctx.ui.choose(`${name}: pay ${enters.payLife} life to have it enter untapped?`, [
@@ -270,6 +281,17 @@ async function entersChoices(ctx, obj) {
     out.payLife = pay === 'pay';
   }
   return out;
+}
+
+// A creature type: the ones my cards have most, or any other typed in.
+async function chooseCreatureType(ctx, name) {
+  const types = ctx.state.mana?.creatureTypes || [];
+  const pick = await ctx.ui.choose(`${name}: choose a creature type`, [...types.map((t, i) => ({ label: t, value: t, primary: i === 0 })), { label: 'Another type…', value: '' }, { label: 'Cancel', value: null }]);
+  if (pick == null) return null;
+  if (pick) return pick;
+  const r = await ctx.ui.form(`${name}: which creature type?`, [{ name: 'type', label: 'Creature type', type: 'text', value: '' }]);
+  const t = String(r?.type || '').trim();
+  return t || null;
 }
 
 export function playFromHand(ctx, uid, { manual = false } = {}) {

@@ -75,12 +75,12 @@ export function resolveTop(game, uid = top(game)) {
       game.emit('resolve', { uid, newUid: obj?.uid ?? null, to: 'graveyard', fizzled: true, text: `${name} has nothing legal to enchant, so it goes to ${game.playerName(o.owner)}'s graveyard.` }, { by: null, manual: false });
       return;
     }
-    const { obj } = moveObject(game, o, 'battlefield', { by: null, quiet: true });
+    const { obj } = moveObject(game, o, 'battlefield', { by: null, quiet: true, enter: o.enter || null });
     if (obj) obj.attachedTo = host;
     game.emit('resolve', { uid, newUid: obj?.uid ?? null, to: 'battlefield', scripted: true, text: `${name} resolved onto the battlefield, attached to ${game.cardName(game.objects.get(host))}.` }, { by: null, manual: false });
     return;
   }
-  const { obj } = moveObject(game, o, permanent ? 'battlefield' : 'graveyard', { by: null, quiet: true, faceDown: o.faceDown });
+  const { obj } = moveObject(game, o, permanent ? 'battlefield' : 'graveyard', { by: null, quiet: true, faceDown: o.faceDown, enter: o.enter || null });
   if (obj && o.face) obj.face = o.face;
   if (obj && o.evoked) obj.evoked = true;
   const where = permanent ? 'onto the battlefield' : obj ? `into ${game.playerName(o.owner)}'s graveyard` : '(a copy: it ceases to exist)';

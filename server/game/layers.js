@@ -8,7 +8,7 @@
 //   anthem may ask about them.
 // Every rules question (combat, mana, targeting, the view sent to players) asks here.
 import { scriptByName } from '../cards/registry.js';
-import { matches } from './targets-filter.js';
+import { matches, withAmounts } from './targets-filter.js';
 import { checkIf } from './triggers.js';
 
 export const KEYWORD_WORDS = ['flying', 'reach', 'haste', 'vigilance', 'trample', 'deathtouch', 'lifelink', 'first strike', 'double strike', 'menace', 'defender', 'hexproof', 'shroud', 'indestructible', 'flash', 'prowess'];
@@ -21,7 +21,7 @@ export function faceOf(game, o) {
   return {
     card,
     name: o.token ? o.token.name : (f && !split ? f.name : card?.name) || '',
-    type: (f?.type && !split ? f.type : card?.type) || o.token?.types?.join?.(' ') || o.token?.types || '',
+    type: ((f?.type && !split ? f.type : card?.type) || o.token?.types?.join?.(' ') || o.token?.types || '') + (o.addTypes?.length ? ` ${o.addTypes.join(' ')}` : ''),
     pt: o.token?.pt || (f && !split ? f.pt : null) || card?.pt || null,
     keywords: card?.keywords || o.token?.keywords || [],
     text: o.token ? o.token.text || '' : (f && !split ? f.text : card?.text) || '',
@@ -79,7 +79,7 @@ function compute(game, o) {
   const add = (dp, dt) => { if (p != null) p += dp; if (t != null) t += dt; };
   add((o.counters?.['+1/+1'] || 0) - (o.counters?.['-1/-1'] || 0), (o.counters?.['+1/+1'] || 0) - (o.counters?.['-1/-1'] || 0));
   for (const [dp, dt] of o.temp?.pump || []) add(dp, dt);
-  for (const s of statics) if (s.anthem && matches(game, s.filter || 'creature.you', o, s)) add(s.anthem[0], s.anthem[1]);
+  for (const s of statics) if (s.anthem && matches(game, s.filter || 'creature.you', o, s)) { const [dp, dt] = withAmounts(game, s.anthem, s); add(dp, dt); }
   c.power = p; c.toughness = t;
   return c;
 }

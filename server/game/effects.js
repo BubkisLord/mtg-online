@@ -11,13 +11,13 @@
 // An effect that needs a choice while resolving (scry, search) pauses resolution: the spell stays
 // on the stack, its controller chooses (triggers.js `choose`, or the scry look's peekDone), and
 // resolution carries on from that effect.
-import { moveObject, zoneList, drawCards, shuffleLibrary, removeObject, newObject } from './zones.js';
-import { castFaces, maxX, costText, parseCost, taxFor, timingProblem, manaSources, solve, applyPayment } from './mana.js';
+import { moveObject, zoneList, drawCards, shuffleLibrary, removeObject, newObject, creatureTypesOf, cleanType } from './zones.js';
+import { castFaces, maxX, costText, parseCost, taxFor, timingProblem, manaSources, sourcesFor, solve, applyPayment } from './mana.js';
 import { scriptByName } from '../cards/registry.js';
 import { characteristics, hasKeyword } from './layers.js';
 import { legalTargets, pickTargets, targetName, targetCount } from './targets.js';
 import { checkIf } from './triggers.js';
-import { matches } from './targets-filter.js';
+import { matches, withAmounts } from './targets-filter.js';
 import { tokenSpec } from '../cards/tokens.js';
 
 // The script for an object as it would be cast (face: which half), or null when it is manual.
@@ -550,7 +550,7 @@ const EFFECTS = {
     if (!spell || spell.zone !== 'stack') return null;
     const p = game.playerById(spell.controller);
     if (m && p) {
-      const pay = solve(parseCost(m[1]), { pool: p.manaPool, sources: manaSources(game, p.id), life: p.life, x: 0 });
+      const pay = solve(parseCost(m[1]), { pool: p.manaPool, sources: sourcesFor(game, manaSources(game, p.id), null), life: p.life, x: 0 });
       if (pay) { applyPayment(game, p, pay); return `${p.name} paid ${m[1]} for ward`; }
     }
     return EFFECTS.counter(game, { ...ctx, targets: [spell.uid] });
@@ -575,6 +575,42 @@ const EFFECTS = {
     game.emit('reveal', { pid: p.id, card: top.card, text: `${p.name} revealed ${card?.name || 'a card'} (explore).` }, { by: null, manual: false });
     if (/\bLand\b/.test(card?.type || '')) { moveObject(game, top, 'hand', { by: null, quiet: true }); return `${name} explored: ${card.name} went to ${p.name}'s hand`; }
     return { wait: { pid: p.id, kind: 'resolve', prompt: `${name} explores: ${card?.name || 'the revealed card'} — keep it on top, or put it into your graveyard?`, options: [{ value: 'top', label: 'Keep it on top' }, { value: 'graveyard', label: 'Into the graveyard', card: top.card }], min: 1, max: 1 } };
+  },
+  // "Choose a creature type." (Kindred Dominance, Distant Melody): the controller picks; the spell (or
+  // ability) keeps it for its later effects ("of the chosen type", "that aren't of the chosen type").
+  chooseType(game, ctx) {
+    const o = game.objects.get(ctx.stackUid);
+    if (!o) return null;
+    if (ctx.answer) {
+      o.chosenType = cleanType([].concat(ctx.answer)[0]) || creatureTypesOf(game, ctx.controller)[0] || 'Human';
+      return `${game.playerName(ctx.controller)} chose ${o.chosenType}`;
+    }
+    const types = creatureTypesOf(game, ctx.controller).slice(0, 12);
+    if (types.length <= 1) { o.chosenType = types[0] || 'Human'; return `${game.playerName(ctx.controller)} chose ${o.chosenType}`; }
+    return { wait: { pid: ctx.controller, kind: 'resolve', prompt: `${ctx.name}: choose a creature type`, options: types.map((t) => ({ value: t, label: t })), min: 1, max: 1 } };
+  },
+  // "Return all creatures that aren't of the chosen type to their owners' hands": { bounceAll: filter }
+  bounceAll(game, ctx, filter) {
+    const all = game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => matches(game, filter, o, ctx));
+    for (const o of all) moveObject(game, o, 'hand', { by: null, quiet: true });
+    return all.length ? `returned ${all.map((o) => game.cardName(o)).join(', ')} to their owners' hands` : 'nothing to return';
+  },
+  // "Look at the top card of your library. If it's a creature card of the chosen type, you may reveal
+  // it and put it into your hand." (Herald's Horn): { topToHandIf: filter-words } — the card's type
+  // line has every word (chosenType: the source's chosen type); taken when it does.
+  topToHandIf(game, ctx, words) {
+    const p = pl(game, ctx.controller);
+    const top = p && game.objects.get(zoneList(game, 'library', p.id)[0]);
+    if (!top) return null;
+    const card = game.card(top.card);
+    const type = String(card?.faces?.[0]?.type ?? card?.type ?? '');
+    const changeling = (card?.keywords || []).some((k) => /^changeling$/i.test(k)) && /\bCreature\b/.test(type);
+    const chosen = game.objects.get(ctx.source)?.chosenType;
+    const ok = [].concat(words).every((w) => (w === 'chosenType' ? !!chosen && (new RegExp(`\\b${chosen}\\b`).test(type) || changeling) : new RegExp(`\\b${w}\\b`).test(type)));
+    if (!ok) return `${p.name} looked at the top card of their library and left it there`;
+    game.emit('reveal', { pid: p.id, card: top.card, text: `${p.name} revealed ${card?.name || 'a card'} and put it into their hand.` }, { by: null, manual: false });
+    moveObject(game, top, 'hand', { by: null, quiet: true });
+    return `${p.name} put ${card?.name || 'a card'} into their hand`;
   },
   // Exile the top N cards of your library; you may play them this turn (Junk token, impulse draw).
   impulse(game, ctx, n) {
@@ -682,7 +718,9 @@ export function resolveScripted(game, o, script, spellName, { ask }) {
         const eff = p.do[r.eff];
         const kind = Object.keys(eff).find((k) => k !== 'to');
         if (!EFFECTS[kind]) throw new Error(`Unknown effect ${kind} in the script for ${spellName}`);
-        const said = EFFECTS[kind](game, { ...ctx, part: p, targets: p.target ? r.targets : [], targetControllers: r.targetControllers || [], answer: r.answer }, eff[kind], eff);
+        // counts ("for each creature you control") are read as the effect happens
+        const e = withAmounts(game, eff, ctx);
+        const said = EFFECTS[kind](game, { ...ctx, part: p, targets: p.target ? r.targets : [], targetControllers: r.targetControllers || [], answer: r.answer }, e[kind], e);
         r.answer = null;
         if (said && typeof said === 'object') {
           if (said.wait) ask(game, { ...said.wait, resume: { uid: o.uid } });

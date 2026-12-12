@@ -27,6 +27,6 @@ export function scriptInfo(card) {
   if (!card) return { status };
   const s = scriptByName(card.name, card);
   // What the player picks as it enters the battlefield (shock lands' life, a Thriving land's colour)
-  const enters = { ...(s?.entersTapped?.payLife && { payLife: s.entersTapped.payLife }), ...(s?.chooseColor && { chooseColor: s.chooseColor === true ? {} : s.chooseColor }) };
+  const enters = { ...(s?.entersTapped?.payLife && { payLife: s.entersTapped.payLife }), ...(s?.chooseColor && { chooseColor: s.chooseColor === true ? {} : s.chooseColor }), ...(s?.chooseType && { chooseType: true }) };
   return { status, ...(s?.drafted && { drafted: true }), ...(s?.manual?.length && { manual: s.manual }), ...(Object.keys(enters).length && { enters }) };
 }
