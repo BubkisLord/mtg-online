@@ -25,6 +25,7 @@ const EXTRA = [
   ['Analysis Test', '{3}{U}', 'Sorcery', 'Target player draws two cards.\nFlashback—{1}{U}, Pay 3 life. (You may cast this card from your graveyard for its flashback cost. Then exile it.)', null, ['Flashback']],
   ['Reckoning Test', '{4}{W}{W}', 'Sorcery', 'Convoke (Your creatures can help cast this spell.)\nDestroy all nontoken creatures.', null, ['Convoke']],
   ['Cruise Test', '{7}{U}', 'Sorcery', 'Delve (Each card you exile from your graveyard while casting this spell pays for {1}.)\nDraw three cards.', null, ['Delve']],
+  ['Bastion Test', '', 'Land', '{T}: Add {C}.\n{4}, {T}: Proliferate. (Choose any number of permanents and/or players, then give each another counter of each kind already there.)'],
   ['Revue Test', '{B}{R}', 'Creature — Human Shaman', 'When this creature dies, it deals damage equal to its power to any target.', '2/2'],
 ];
 const db = dbWith(EXTRA);
@@ -249,4 +250,24 @@ test('convoke taps creatures to help pay (a coloured pip by colour, else {1}); d
   resolveAll(g);
   assert.equal(g.zones.byPlayer[a.id].hand.length, hand - 1 + 3, 'drew three');
   assert.ok(five.every((u) => !gy.includes(u)));
+});
+
+test('proliferate: another counter of each kind on the permanents chosen', () => {
+  assert.equal(scriptStatus(db.named('Bastion Test')), 'full');
+  const { g, a, b } = playing();
+  const giant = put(g, a.id, 'Hill Giant');
+  const bears = put(g, b.id, 'Grizzly Bears');
+  obj(g, giant).counters['+1/+1'] = 2;
+  obj(g, bears).counters['-1/-1'] = 1;
+  const bastion = put(g, a.id, 'Bastion Test');
+  lands(g, a.id, 'Forest', 'Forest', 'Forest', 'Forest');
+  const ab = g.stateFor(a.id).mana.abilities[bastion].find((x) => /Proliferate/.test(x.text));
+  g.act(a.id, { type: 'activate', uid: bastion, index: ab.index });
+  resolveAll(g);
+  const c = choiceOf(g, a.id);
+  assert.deepEqual(c.options.map((o) => o.value).sort(), [giant, bears].sort());
+  choose(g, a.id, [giant, bears]);
+  resolveAll(g);
+  assert.equal(obj(g, giant).counters['+1/+1'], 3);
+  assert.equal(obj(g, bears), undefined, 'the Bears got a second -1/-1 counter and died');
 });

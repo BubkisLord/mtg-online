@@ -621,6 +621,28 @@ const EFFECTS = {
     if (types.length <= 1) { o.chosenType = types[0] || 'Human'; return `${game.playerName(ctx.controller)} chose ${o.chosenType}`; }
     return { wait: { pid: ctx.controller, kind: 'resolve', prompt: `${ctx.name}: choose a creature type`, options: types.map((t) => ({ value: t, label: t })), min: 1, max: 1 } };
   },
+  // Proliferate: choose any number of permanents and players with counters; each gets another
+  // counter of each kind already there. { proliferate: n } (n times; default once)
+  proliferate(game, ctx, n) {
+    const objs = game.zones.battlefield.filter((u) => Object.values(game.objects.get(u).counters || {}).some((k) => k > 0));
+    const pls = game.players.filter((p) => !p.lost && (p.poison > 0 || Object.values(p.counters || {}).some((k) => k > 0))).map((p) => p.id);
+    const opts = [...objs, ...pls];
+    if (!opts.length) return 'nothing to proliferate';
+    if (!ctx.answer) {
+      return { wait: { pid: ctx.controller, kind: 'resolve', prompt: `${ctx.name}: proliferate${Number(n) > 1 ? ` (${n} times)` : ''}: choose permanents and players to get another counter of each kind`, options: opts.map((u) => ({ value: u, label: targetName(game, u), card: game.objects.get(u)?.card })), min: 0, max: opts.length } };
+    }
+    const times = Math.max(1, Number(n) || 1);
+    const chosen = [].concat(ctx.answer).filter((u) => opts.includes(u));
+    for (let i = 0; i < times; i++) {
+      for (const u of chosen) {
+        const p = game.playerById(u);
+        if (p) { if (p.poison > 0) p.poison += 1; for (const k of Object.keys(p.counters || {})) if (p.counters[k] > 0) p.counters[k] += 1; continue; }
+        const o = game.objects.get(u);
+        if (o?.zone === 'battlefield') for (const k of Object.keys(o.counters)) if (o.counters[k] > 0) o.counters[k] += 1;
+      }
+    }
+    return chosen.length ? `proliferated ${chosen.map((u) => targetName(game, u)).join(', ')}${times > 1 ? ` ${times} times` : ''}` : 'proliferated nothing';
+  },
   // "Return all creatures that aren't of the chosen type to their owners' hands": { bounceAll: filter }
   bounceAll(game, ctx, filter) {
     const all = game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => matches(game, filter, o, ctx));
