@@ -15,9 +15,12 @@ const EXTRA = [
   ['Fear Test', '{1}{B}', 'Creature — Zombie', 'Fear (This creature can\'t be blocked except by artifact creatures and/or black creatures.)', '2/2', ['Fear']],
   ['Bully Test', '{1}{R}', 'Creature — Goblin', 'Intimidate (This creature can\'t be blocked except by artifact creatures and/or creatures that share a color with it.)', '2/2', ['Intimidate']],
   ['Wall Test', '{1}{W}', 'Creature — Wall', 'Defender', '0/5', ['Defender']],
+  ['Knight Test', '{W}{W}', 'Creature — Human Knight', 'Protection from white', '2/2', ['Protection']],
+  ['Skulk Test', '{1}{B}', 'Creature — Spirit', 'Skulk (This creature can\'t be blocked by creatures with greater power.)', '1/1', ['Skulk']],
+  ['Walker Test', '{1}{U}', 'Creature — Merfolk', 'Islandwalk (This creature can\'t be blocked as long as defending player controls an Island.)', '2/2', ['Landwalk', 'Islandwalk']],
 ];
 const db = dbWith(EXTRA);
-const T = table({ 'Fight Test': 3, 'Zap Test': 3, 'Wolf Test': 3, 'Fear Test': 3, 'Bully Test': 3, 'Wall Test': 3, 'Hill Giant': 3, 'Grizzly Bears': 3, 'Mountain': 15, 'Forest': 15, 'Plains': 6, 'Swamp': 6 }, db);
+const T = table({ 'Knight Test': 3, 'Skulk Test': 3, 'Walker Test': 3, 'Island': 6, 'Fight Test': 3, 'Zap Test': 3, 'Wolf Test': 3, 'Fear Test': 3, 'Bully Test': 3, 'Wall Test': 3, 'Hill Giant': 3, 'Grizzly Bears': 3, 'Mountain': 15, 'Forest': 15, 'Plains': 6, 'Swamp': 6 }, db);
 const { playing, put, lands, toHand, zone } = T;
 const emptyHand = (g, pid) => { for (const u of [...zone(g, pid, 'hand')]) g.act(pid, { type: 'move', uid: u, to: 'library' }); };
 
@@ -80,4 +83,21 @@ test('the bot does not block a fear or intimidate attacker with a creature that 
   const act = decide(g, b.id, () => 0.5);
   assert.deepEqual([act.type, act.uid], ['block', z]);
   g.act(b.id, act);
+});
+
+test('blocks the rules forbid: protection, skulk, landwalk; the bot keeps to the legal ones', () => {
+  for (const [name, setup] of [['Knight Test', () => {}], ['Skulk Test', () => {}], ['Walker Test', (g, b) => lands(g, b.id, 'Island')]]) {
+    const { g, a, b } = playing();
+    const atk = put(g, a.id, name);
+    const wall = put(g, b.id, 'Wall Test'); // white, power 0 (skulk: Hill Giant below)
+    const giant = put(g, b.id, 'Hill Giant');
+    setup(g, b);
+    attackWith(g, a, atk, b);
+    const bad = name === 'Skulk Test' ? giant : name === 'Knight Test' ? wall : giant;
+    assert.throws(() => g.act(b.id, { type: 'block', uid: bad, attacker: atk }), new RegExp(name === 'Skulk Test' ? 'skulk' : name === 'Knight Test' ? 'protection' : 'islandwalk'), name);
+    g.playerById(b.id).life = 1;
+    const act = decide(g, b.id, () => 0.5);
+    if (act.type === 'block') assert.notEqual(act.uid, bad, name);
+    g.act(b.id, act);
+  }
 });

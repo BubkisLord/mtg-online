@@ -708,11 +708,13 @@ function renderStats() {
   const total = entries.reduce((s, e) => s + e.qty, 0);
   const curve = Array.from({ length: 8 }, () => ({ cre: 0, other: 0 }));
   let lands = 0, creatures = 0, spells = 0, mvSum = 0, mvN = 0, full = 0, partial = 0;
+  const byHand = new Map(); // name -> { qty, status, manual }: the cards the table plays by hand (or partly)
   const pipsBy = {}, cardsBy = {}, sources = {};
   for (const e of entries) {
     const c = known.get(e.card);
     if (c?.status === 'full') full += e.qty; else if (c?.status === 'partial') partial += e.qty;
     if (!c) continue;
+    if (c.status !== 'full' && !isBasic(c)) { const x = byHand.get(c.name) || { qty: 0, status: c.status, manual: c.scripting?.manual || [] }; x.qty += e.qty; byHand.set(c.name, x); }
     if (isLand(c)) {
       lands += e.qty;
       for (const x of c.produces || []) if (WUBRG.includes(x)) sources[x] = (sources[x] || 0) + e.qty;
@@ -772,9 +774,20 @@ function renderStats() {
     <div class="stats-sec"><h3>Automation</h3><div class="auto-meter">
       <span class="bar"><i style="width:${total ? (full / total) * 100 : 0}%"></i></span>
       <p>${full || partial ? `<b>${full} of ${total}</b> cards fully automated${partial ? `, ${partial} partly` : ''}. The rest play in the sandbox, by hand.` : total ? 'No card in this deck is scripted yet: every card plays in the sandbox, by hand.' : 'Scripted cards play themselves; the rest play in the sandbox, by hand.'}</p>
-    </div></div>
+    </div>${byHandList(byHand)}</div>
     ${checks}`;
+  $('bStats').querySelector('.by-hand')?.addEventListener('toggle', (ev) => { B.byHandOpen = ev.target.open; });
   if (!B.check) scheduleCheck();
+}
+
+// The cards in the deck that play by hand (all of it, or the lines the engine doesn't run), partly
+// automated ones after, each with what is left to do by hand.
+function byHandList(byHand) {
+  if (!byHand.size) return '';
+  const rows = [...byHand.entries()].sort((a, b) => (a[1].status === 'partial') - (b[1].status === 'partial') || a[0].localeCompare(b[0]));
+  const n = rows.reduce((s, [, x]) => s + x.qty, 0);
+  const row = ([name, x]) => `<li class="${x.status === 'partial' ? 'partly' : 'manual'}"><span class="q num">${x.qty}</span><span class="nm">${esc(name)}</span><span class="tag">${x.status === 'partial' ? 'Partly' : 'By hand'}</span>${x.status === 'partial' && x.manual.length ? `<ul class="left">${x.manual.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}</li>`;
+  return `<details class="by-hand"${B.byHandOpen ? ' open' : ''}><summary>${n} card${n === 1 ? '' : 's'} to play by hand (${byHand.size} different)</summary><ul class="by-hand-list">${rows.map(row).join('')}</ul></details>`;
 }
 
 // ---------------------------------------------------------------- save, copy, delete

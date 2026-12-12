@@ -43,6 +43,37 @@ function cantBlock(game, o, attacker) {
   if (attacker && hasKeyword(game, attacker, 'flying') && !hasKeyword(game, o, 'flying') && !hasKeyword(game, o, 'reach')) return `${game.cardName(attacker)} has flying`;
   if (attacker && hasKeyword(game, attacker, 'fear') && !isArtifact(game, o) && !colorsOf(game, o).includes('B')) return `${game.cardName(attacker)} has fear (only artifact or black creatures block it)`;
   if (attacker && hasKeyword(game, attacker, 'intimidate') && !isArtifact(game, o) && !colorsOf(game, o).some((c) => colorsOf(game, attacker).includes(c))) return `${game.cardName(attacker)} has intimidate (only artifact creatures or ones that share a colour block it)`;
+  if (attacker) { const why = evasion(game, o, attacker); if (why) return `${game.cardName(attacker)} ${why}`; }
+  return null;
+}
+
+// More evasion: protection (from a colour, creatures, artifacts, everything), skulk, shadow,
+// horsemanship, landwalk, and "can't be blocked by creatures with power N or less/greater".
+const COLOUR_WORD = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' };
+function evasion(game, o, atk) {
+  const text = characteristics(game, atk).text || '';
+  for (const [, list] of text.matchAll(/\b[Pp]rotection from ([a-z, ]+?(?:and from [a-z]+)?)(?=[.\n(]|$)/g)) {
+    for (const w of list.split(/,\s*|\s+and from\s+|\s+and\s+/).map((x) => x.trim())) {
+      if (w === 'everything' || w === 'creatures' || (w === 'artifacts' && isArtifact(game, o))
+        || (COLOUR_WORD[w] && colorsOf(game, o).includes(COLOUR_WORD[w]))
+        || (w === 'multicolored' && colorsOf(game, o).length > 1)) return `has protection from ${w}`;
+    }
+  }
+  const bp = ptOf(game, o).power ?? 0;
+  if (hasKeyword(game, atk, 'skulk') && bp > (ptOf(game, atk).power ?? 0)) return 'has skulk (no creature with greater power blocks it)';
+  if (hasKeyword(game, atk, 'shadow') && !hasKeyword(game, o, 'shadow')) return 'has shadow (only creatures with shadow block it)';
+  if (!hasKeyword(game, atk, 'shadow') && hasKeyword(game, o, 'shadow')) return 'has no shadow (a creature with shadow blocks only those)';
+  if (hasKeyword(game, atk, 'horsemanship') && !hasKeyword(game, o, 'horsemanship')) return 'has horsemanship';
+  for (const k of keywordsOf(game, atk)) {
+    const m = /^(plains|island|swamp|mountain|forest|desert)walk$/.exec(k);
+    if (!m) continue;
+    const t = m[1][0].toUpperCase() + m[1].slice(1);
+    if (game.zones.battlefield.some((u) => { const x = game.objects.get(u); return x?.controller === o.controller && new RegExp(`\\b${t}\\b`).test(characteristics(game, x).type); })) return `has ${k} (you control a ${t})`;
+  }
+  let m = /can't be blocked by creatures with power (\d+) or (less|greater)/.exec(text);
+  if (m && (m[2] === 'less' ? bp <= +m[1] : bp >= +m[1])) return `can't be blocked by creatures with power ${m[1]} or ${m[2]}`;
+  m = /can't be blocked except by creatures with (flying|reach|defender)(?: and\/or (flying|reach|defender))?/.exec(text);
+  if (m && ![m[1], m[2]].filter(Boolean).some((k) => hasKeyword(game, o, k))) return `can be blocked only by creatures with ${[m[1], m[2]].filter(Boolean).join(' or ')}`;
   return null;
 }
 
