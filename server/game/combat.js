@@ -30,6 +30,7 @@ export function cantAttack(game, o) {
   if (!isCreature(game, o)) return 'it is not a creature';
   if (o.tapped) return 'it is tapped';
   if (hasKeyword(game, o, 'defender')) return 'it has defender';
+  if (hasKeyword(game, o, 'cantAttack')) return "it can't attack";
   if (o.summoningSick && !hasKeyword(game, o, 'haste')) return 'it has summoning sickness';
   return null;
 }

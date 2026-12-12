@@ -400,6 +400,7 @@ export function parseAbilityCost(cost) {
 export function activationProblem(game, p, o, def) {
   if (def.from === 'hand') return o.zone === 'hand' && o.owner === p.id ? null : 'only from your hand';
   if (o.controller !== p.id) return 'it is not yours';
+  if (o.zone === 'battlefield' && hasKeyword(game, o, 'noActivate')) return "its activated abilities can't be activated";
   const c = parseAbilityCost(def.cost);
   if (c.tap && o.tapped) return 'it is tapped';
   if (c.tap && characteristics(game, o).creature && o.summoningSick && !hasKeyword(game, o, 'haste')) return 'it has summoning sickness';

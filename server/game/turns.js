@@ -7,7 +7,7 @@ import { beginCombat, leaveDamageStep, endCombat, combatNextStep, cantAttack, is
 import { castableFor } from './mana.js';
 import { hasTargetsFor } from './effects.js';
 import { settle, record } from './triggers.js';
-import { allStatics } from './layers.js';
+import { allStatics, hasKeyword } from './layers.js';
 
 const STEP_NAMES = { untap: 'untap', upkeep: 'upkeep', draw: 'draw step', main1: 'first main phase', beginCombat: 'beginning of combat', attackers: 'declare attackers', blockers: 'declare blockers', damage: 'combat damage', endCombat: 'end of combat', main2: 'second main phase', end: 'end step', cleanup: 'cleanup' };
 export const stepName = (s) => STEP_NAMES[s] || s;
@@ -30,6 +30,7 @@ export function untapPermanents(game, pid, { untapStep = false } = {}) {
     if (o.controller !== pid) continue;
     if (untapStep) o.summoningSick = false; // continuously controlled since the start of this turn
     if (!o.tapped) continue;
+    if (untapStep && hasKeyword(game, o, 'doesntUntap')) continue; // "doesn't untap during its controller's untap step"
     if (o.counters.stun > 0) {
       o.counters.stun -= 1;
       if (!o.counters.stun) delete o.counters.stun;

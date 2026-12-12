@@ -258,8 +258,7 @@ export function sentence(s, ctx = {}) {
   }
   if (ctx.on?.length && (m = /^~ deals (\d+) damage to (?:that player|defending player)$/i.exec(s))) return { effects: [{ damage: num(m[1]), to: 'eventPlayer' }] };
   if ((m = /^counter (.+)$/i.exec(s)) && t(m[1])?.filter.startsWith('spell')) return { target: t(m[1]), effects: [{ counter: 'target' }] };
-  if ((m = /^tap (.+)$/i.exec(s)) && t(m[1])) return { target: t(m[1]), effects: [{ tap: true }] };
-  if ((m = /^untap (.+)$/i.exec(s)) && t(m[1])) return { target: t(m[1]), effects: [{ tap: false }] };
+  if ((m = /^(tap|untap) (.+)$/i.exec(s)) && (t(m[2]) || /^(enchanted|equipped) creature$/i.test(m[2]))) return aimed(r(m[2]), [{ tap: m[1].toLowerCase() === 'tap' }]);
   if ((m = /^(.+?) gets? ([+-]\d+)\/([+-]\d+) until end of turn$/i.exec(s))) {
     if (m[1] === '~') return { effects: [{ pump: [Number(m[2]), Number(m[3])], to: 'self' }] };
     if (t(m[1])) return { target: t(m[1]), effects: [{ pump: [Number(m[2]), Number(m[3])] }] };
@@ -338,7 +337,7 @@ export function partOf(text, ctx0 = {}) {
   return out.do.length ? out : null;
 }
 
-const SKIP_TYPES = /\b(Planeswalker|Saga|Aura|Class|Case|Room|Battle|Vehicle)\b/;
+const SKIP_TYPES = /\b(Planeswalker|Saga|Class|Case|Room|Battle|Vehicle)\b/;
 
 // Triggered abilities: the trigger words -> engine events (triggers.js).
 const TRIGGER = /^((?:[A-Z][A-Za-z' ]+ — )?(?:When|Whenever|At) [^,]+), (.+)$/;
@@ -443,6 +442,12 @@ export function conditionOf(s) {
 const GRANTABLE = '(cantBlock|unblockable|flying|haste|vigilance|trample|lifelink|deathtouch|reach|menace|first strike|double strike|indestructible|hexproof|shroud)';
 const SINGULAR = (w) => ({ Elves: 'Elf', Dwarves: 'Dwarf', Wolves: 'Wolf', Werewolves: 'Werewolf', Thieves: 'Thief', Mice: 'Mouse', Octopi: 'Octopus', Harpies: 'Harpy', Allies: 'Ally', Fungi: 'Fungus', Sphinxes: 'Sphinx', Foxes: 'Fox', Lynxes: 'Lynx', Mercenaries: 'Mercenary', Homunculi: 'Homunculus', Djinn: 'Djinn', Phoenixes: 'Phoenix' }[w] || w.replace(/s$/, ''));
 function staticLine(line) {
+  // Pacifism and friends: "Enchanted creature can't attack or block", "… doesn't untap during its controller's untap step"
+  const pac = /^Enchanted (creature|permanent|land|artifact) (can't attack or block|can't attack|can't block|doesn't untap during its controller's untap step)(?:, and (?:it )?(can't block|doesn't untap during its controller's untap step|its activated abilities can't be activated))?\.$/.exec(line);
+  if (pac) {
+    const G = { "can't attack or block": ['cantAttack', 'cantBlock'], "can't attack": ['cantAttack'], "can't block": ['cantBlock'], "doesn't untap during its controller's untap step": ['doesntUntap'], "its activated abilities can't be activated": ['noActivate'] };
+    return [{ grant: [...G[pac[2]], ...(pac[3] ? G[pac[3]] : [])], filter: `${pac[1]}.enchanted` }];
+  }
   // "~ gets +2/+2 as long as you control a Dragon", "As long as it's your turn, ~ has first strike", "~ can't block"
   let q = /^(?:As long as ([^,]+), )?~ (gets [+-]\d+\/[+-]\d+|has .+?|can't block|can't be blocked)(?: and (has .+?|can't block|can't be blocked))?(?: as long as (.+?))?\.$/.exec(line);
   if (q && !(q[1] && q[4])) {
@@ -462,7 +467,7 @@ function staticLine(line) {
   let filter;
   if (m && m[2] && /^(Nontoken|Token|Commander|Legendary|Nonlegendary|Attacking|Tapped|Untapped)$/.test(m[2])) return null;
   if (m) filter = ['creature', 'you', m[1] ? 'other' : null, m[2] && !COLOR[m[2].toLowerCase()] ? m[2] : m[2] ? m[2].toLowerCase() : null].filter(Boolean).join('.');
-  else if ((m = /^()()Equipped creature (gets [+-]\d+\/[+-]\d+|has .+?)(?: and (has .+?))?\.$/.exec(line))) filter = 'creature.equipped';
+  else if ((m = /^()()(Equipped|Enchanted) creature (gets [+-]\d+\/[+-]\d+|has .+?)(?: and (has .+?))?\.$/.exec(line))) { filter = `creature.${m[3].toLowerCase()}`; m = [m[0], m[1], m[2], m[4], m[5]]; }
   else return null;
   return staticBits([m[3], m[4]], filter);
 }
@@ -507,7 +512,7 @@ export function draftScript(card) {
   if (!lines.length) return null;
   const script = { status: 'full', drafted: true };
   const spell = /\b(Instant|Sorcery)\b/.test(type);
-  const selfWords = /\b(this (?:creature|land|artifact|enchantment|spell|Equipment|token)|this)\b(?= (?:deals|enters|dies|attacks|gets|gains|leaves|has|can't))|(?<=Sacrifice )this (?:creature|land|artifact|enchantment)|(?<=(?:counters?|counter) on )this (?:creature|artifact)/gi;
+  const selfWords = /\b(this (?:creature|land|artifact|enchantment|spell|Equipment|Aura|token)|this)\b(?= (?:deals|enters|dies|attacks|gets|gains|leaves|has|can't))|(?<=Sacrifice )this (?:creature|land|artifact|enchantment)|(?<=(?:counters?|counter) on )this (?:creature|artifact)/gi;
   let did = false, manual = false, spellLines = null;
   // "Choose one —" then "• …" lines: a modal spell, each mode a part
   const HEAD = /^Choose (one|two|one or more|one or both)(?: —|\. If you control a commander as you cast (?:this spell|~|[^,]+), you may choose both instead\.)$/;
@@ -535,6 +540,15 @@ export function draftScript(card) {
     else if (kind === 'one or both') { script.choose = 2; script.chooseMin = 1; }
     else if (/commander/.test(lines[ci])) script.commanderBoth = true;
     lines.splice(ci, j - ci);
+    did = true;
+  }
+  // An Aura: "Enchant creature" is the target it's cast with (stack.js attaches it as it resolves).
+  if (/\bAura\b/.test(type)) {
+    const ei = lines.findIndex((l) => /^Enchant /.test(l));
+    const tp = ei >= 0 && targetPhrase(`target ${stripReminder(lines[ei]).replace(/^Enchant /, '')}`);
+    if (!tp || tp.upTo) return null;
+    script.aura = tp.filter;
+    lines.splice(ei, 1);
     did = true;
   }
   for (const raw of lines) {

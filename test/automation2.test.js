@@ -5,9 +5,10 @@ import './seed.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { table } from './table.js';
-import { dbWith } from './helpers.js';
+import { dbWith, endTurn } from './helpers.js';
 import { draftScript } from '../server/cards/drafter.js';
 import { characteristics, hasKeyword } from '../server/game/layers.js';
+import { cantAttack } from '../server/game/combat.js';
 
 const EXTRA = [
   ['Edict Test', '{1}{B}', 'Sorcery', 'Each opponent sacrifices a creature of their choice.'],
@@ -22,10 +23,12 @@ const EXTRA = [
   ['Smith Test', '{1}{R}', 'Creature — Dwarf', 'This creature gets +1/+1 and has trample as long as you control an artifact.', '2/2'],
   ['Sky Captain', '{2}{W}', 'Creature — Bird', 'Flying\nCreatures you control with flying get +1/+1.', '1/1', ['Flying']],
   ['Faithless Looting', '{R}', 'Sorcery', 'Draw two cards, then discard two cards.\nFlashback {2}{R} (You may cast this card from your graveyard for its flashback cost. Then exile it.)', null, ['Flashback']],
+  ['Claustrophobia', '{1}{U}{U}', 'Enchantment — Aura', "Enchant creature\nWhen this Aura enters, tap enchanted creature.\nEnchanted creature doesn't untap during its controller's untap step."],
+  ['Holy Strength', '{W}', 'Enchantment — Aura', 'Enchant creature\nEnchanted creature gets +1/+2.'],
   ['Ball Lightning', '{R}{R}{R}', 'Creature — Elemental', 'Trample, haste\nAt the beginning of the end step, sacrifice Ball Lightning.', '6/1', ['Trample', 'Haste']],
 ];
 const db = dbWith(EXTRA);
-const NAMES = [...EXTRA.map((c) => c[0]), 'Grizzly Bears', 'Serra Angel', 'Ornithopter', 'Hill Giant'];
+const NAMES = [...EXTRA.map((c) => c[0]), 'Grizzly Bears', 'Serra Angel', 'Ornithopter', 'Hill Giant', 'Pacifism', 'Lightning Bolt'];
 const T = table(Object.fromEntries(NAMES.map((n) => [n, 2]).concat([['Plains', 10], ['Island', 10], ['Swamp', 10], ['Mountain', 10], ['Forest', 10]])), db);
 const { playing, zone, obj, toHand, put, lands, cast, resolveAll, choiceOf, choose, life, onField, tokens } = T;
 
@@ -168,4 +171,44 @@ test('Faithless Looting: two chosen cards are discarded; Ball Lightning goes at 
   for (let i = 0; i < 12 && g.turn.step !== 'end'; i++) { g.act(a.id, { type: 'nextStep' }); settleAll(g); if (g.turn.step === 'attackers' && g.combat && !g.combat.declared) g.act(a.id, { type: 'declareAttackers' }); }
   settleAll(g);
   assert.ok(!g.zones.battlefield.includes(ball), 'sacrificed');
+});
+
+test('Auras: cast at a creature, attached as they resolve; Pacifism, Claustrophobia, Holy Strength', () => {
+  const { g, a, b } = playing();
+  const giant = put(g, b.id, 'Hill Giant');
+  const bears = put(g, b.id, 'Grizzly Bears');
+  const mine = put(g, a.id, 'Grizzly Bears');
+  lands(g, a.id, 'Plains', 'Plains', 'Island', 'Island', 'Island', 'Plains');
+  T.throwsGame(() => cast(g, a.id, 'Pacifism', { targets: [b.id] }));
+  cast(g, a.id, 'Pacifism', { targets: [giant] });
+  resolveAll(g);
+  const pac = onField(g, 'Pacifism')[0];
+  assert.equal(obj(g, pac).attachedTo, giant);
+  cast(g, a.id, 'Claustrophobia', { targets: [bears] });
+  resolveAll(g);
+  settleAll(g);
+  assert.equal(obj(g, onField(g, 'Claustrophobia')[0]).attachedTo, bears);
+  assert.ok(obj(g, bears).tapped, 'tapped as it entered');
+  lands(g, a.id, 'Plains');
+  cast(g, a.id, 'Holy Strength', { targets: [mine] });
+  resolveAll(g);
+  assert.deepEqual([characteristics(g, obj(g, mine)).power, characteristics(g, obj(g, mine)).toughness], [3, 4]);
+  endTurn(g, a.id);
+  settleAll(g);
+  assert.equal(g.turn.active, b.id);
+  assert.ok(obj(g, bears).tapped, "doesn't untap");
+  assert.equal(cantAttack(g, obj(g, giant)), "it can't attack");
+});
+
+test('an Aura whose creature is gone as it resolves goes to the graveyard', () => {
+  const { g, a, b } = playing();
+  const bears = put(g, b.id, 'Grizzly Bears');
+  lands(g, a.id, 'Plains', 'Plains');
+  lands(g, b.id, 'Mountain');
+  cast(g, a.id, 'Pacifism', { targets: [bears] });
+  g.act(b.id, { type: 'cast', uid: toHand(g, b.id, 'Lightning Bolt'), targets: [bears] });
+  resolveAll(g);
+  settleAll(g);
+  assert.equal(onField(g, 'Pacifism').length, 0);
+  assert.ok(cardIn(g, a.id, 'graveyard', 'Pacifism'));
 });

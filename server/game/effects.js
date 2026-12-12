@@ -51,7 +51,8 @@ export function modesFor(game, o, face, pid) {
 }
 
 // The one targeted part of a script (v1 scripts have at most one).
-export const targetedPart = (script) => script?.spell?.find((part) => part.target) || null;
+// An Aura's "Enchant creature" is its target as it's cast ({ aura: filter }).
+export const targetedPart = (script) => script?.spell?.find((part) => part.target) || (script?.aura ? { target: script.aura, do: [] } : null);
 
 // On cast: the targets the caster named (checked), or the only possible choice. A part that
 // targets spells picks the top one when none is named (the one-click Counter).

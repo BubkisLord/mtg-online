@@ -90,7 +90,7 @@ test('whole cards: spells, triggers, enters tapped, and refusals', () => {
   const elf = draftScript(card('Test Elf', 'Creature — Elf', 'Flying\nWhen this creature enters, you may draw a card.\nWhen Test Elf dies, each opponent loses 1 life.'));
   assert.deepEqual(elf.triggers.map((t) => [t.on, t.may ?? false, t.do]), [['etb', true, [{ draw: 1 }]], ['dies', false, [{ loseLife: 1, to: 'eachOpponent' }]]]);
   assert.equal(draftScript(card('Test', 'Creature — Elf', 'Flying\nWhenever a player sacrifices a permanent, draw a card.')), null, 'an unknown line drafts nothing');
-  assert.equal(draftScript(card('Test', 'Enchantment — Aura', 'Enchant creature\nEnchanted creature gets +1/+1.')), null);
+  assert.deepEqual(draftScript(card('Test', 'Enchantment — Aura', 'Enchant creature\nEnchanted creature gets +1/+1.')).aura, 'creature', 'an Aura targets what it enchants');
   assert.equal(draftScript(card('Vanilla', 'Creature — Bear', '')), null, 'nothing to draft');
   assert.equal(draftScript({ ...card('A // B', 'Instant // Instant', ''), layout: 'split' }), null);
 });

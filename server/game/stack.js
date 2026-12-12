@@ -12,7 +12,8 @@ import { GameError } from './errors.js';
 import { moveObject } from './zones.js';
 import { isAway, resumeAdvance } from './turns.js';
 import { isPermanentType, castFaces } from './mana.js';
-import { scriptFor, resolveScripted } from './effects.js';
+import { scriptFor, resolveScripted, targetedPart } from './effects.js';
+import { legalTargets } from './targets.js';
 import { settle, ask } from './triggers.js';
 
 export const HOLD_MS = 30000;
@@ -65,6 +66,20 @@ export function resolveTop(game, uid = top(game)) {
   const script = !permanent ? scriptFor(game, o) : null;
   if (script && resolveScripted(game, o, script, name, { ask })) return;
   game.priority = null;
+  // An Aura spell enters attached to what it targeted; with that gone it goes to the graveyard.
+  const aura = permanent && !o.faceDown ? scriptFor(game, o)?.aura : null;
+  if (aura && o.targets?.length) {
+    const host = o.targets.find((t) => legalTargets(game, o, targetedPart({ aura }), o.controller).includes(t));
+    if (!host) {
+      const { obj } = moveObject(game, o, 'graveyard', { by: null, quiet: true });
+      game.emit('resolve', { uid, newUid: obj?.uid ?? null, to: 'graveyard', fizzled: true, text: `${name} has nothing legal to enchant, so it goes to ${game.playerName(o.owner)}'s graveyard.` }, { by: null, manual: false });
+      return;
+    }
+    const { obj } = moveObject(game, o, 'battlefield', { by: null, quiet: true });
+    if (obj) obj.attachedTo = host;
+    game.emit('resolve', { uid, newUid: obj?.uid ?? null, to: 'battlefield', scripted: true, text: `${name} resolved onto the battlefield, attached to ${game.cardName(game.objects.get(host))}.` }, { by: null, manual: false });
+    return;
+  }
   const { obj } = moveObject(game, o, permanent ? 'battlefield' : 'graveyard', { by: null, quiet: true, faceDown: o.faceDown });
   if (obj && o.face) obj.face = o.face;
   if (obj && o.evoked) obj.evoked = true;
