@@ -10,7 +10,7 @@ import { TOKENS } from './tokens.js';
 
 export const stripReminder = (line) => line.replace(/\s*\([^)]*\)/g, '').trim();
 // "Flying, vigilance" or "Ward {2}": every word a keyword the engine runs by itself.
-export const KEYWORD_LINE = (line) => stripReminder(line).split(/,\s*/).every((w) => { const k = KEYWORDS[w.replace(/\s*(\{[^}]+\})+$/, '').toLowerCase()]; return !!k && !k.alt && !k.activated && k.rules !== 'condition'; });
+export const KEYWORD_LINE = (line) => stripReminder(line).replace(/^Ward—(?:\{[^}]+\})*(?:,? ?Pay \d+ life)?\.?$/, 'Ward').split(/,\s*/).every((w) => { const k = KEYWORDS[w.replace(/\s*(\{[^}]+\})+$/, '').toLowerCase()]; return !!k && !k.alt && !k.activated && k.rules !== 'condition'; });
 // A mana ability the engine taps for (mana.js), with pain damage or "only with N lands" riders.
 export const MANA_LINE = (line) => {
   const l = stripReminder(line);
@@ -209,6 +209,8 @@ export function sentence(s, ctx = {}) {
   if ((m = /^(.+?) deals damage equal to the number of (.+?) to (.+)$/i.exec(s)) && countPhrase(m[2])) { const r = scaled(sentence(`${m[1]} deals 1 damage to ${m[3]}`, ctx), countPhrase(m[2])); if (r) return r; }
   if ((m = /^(.+?) gains? life equal to the number of (.+)$/i.exec(s)) && countPhrase(m[2])) { const r = scaled(sentence(`${m[1]} gain 1 life`, ctx), countPhrase(m[2])); if (r) return r; }
   if ((m = /^(you )?draw cards equal to the number of (.+)$/i.exec(s)) && countPhrase(m[2])) { const r = scaled(sentence('draw a card', ctx), countPhrase(m[2])); if (r) return r; }
+  // "At the beginning of your first main phase, add {G}{G}" (a trigger only: mana abilities are elsewhere)
+  if (ctx.on && (m = /^add ((?:\{[WUBRGC]\})+)$/i.exec(s))) return { effects: [{ addMana: m[1] }] };
   const t = (phrase) => targetPhrase(phrase);
   const r = (phrase) => recipient(phrase, ctx);
   // Fights and bites. "Target creature you control fights target creature you don't control" (two
@@ -619,6 +621,38 @@ function activatedLine(line, name) {
   return { cost, ...(sacrificeCost && { sacrificeCost }), ...(/Activate only as a sorcery\.$/.test(line) ? { speed: 'sorcery' } : {}), ...part, text: line.replace(/~/g, name) };
 }
 
+// What a Clone may copy and its exceptions ("it's an artifact in addition to its other types", "it
+// enters with X additional +1/+1 counters on it", "it isn't legendary", "his name is …"); null when
+// any part isn't understood.
+const CLONE_WHAT = {
+  'any creature on the battlefield': 'creature', 'any artifact or creature on the battlefield': 'artifact|creature',
+  'a creature you control': 'creature.you', 'a creature or planeswalker you control': 'creature|planeswalker.you',
+  'a permanent you control': 'permanent.you', 'any artifact on the battlefield': 'artifact', 'any enchantment on the battlefield': 'enchantment',
+};
+function cloneOf(what, except) {
+  let filter = CLONE_WHAT[what];
+  const pw = /^a creature you control with power (\d+) or greater$/.exec(what);
+  if (pw) filter = `creature.you.power${pw[1]}`;
+  if (!filter) return null;
+  const c = { filter };
+  let rest = (except || '').trim();
+  const WORD = { an: 1, a: 1, one: 1, two: 2, three: 3, X: 'X' };
+  const take = (re, fn) => { const mm = re.exec(rest); if (!mm) return false; fn(mm); rest = rest.slice(mm[0].length).replace(/^(?:,? and,? |, )/, ''); return true; };
+  for (let guard = 0; rest && guard < 8; guard++) {
+    const ok = take(/^(?:it|he|she) (?:is|isn't|'s|’s) (?:not )?legendary(?=,|$| and)/, () => { c.notLegendary = true; })
+      || take(/^it isn't legendary/, () => { c.notLegendary = true; })
+      || take(/^(?:it's|it is) an? (artifact|enchantment) in addition to its other types/, (mm) => { c.front = [...(c.front || []), mm[1][0].toUpperCase() + mm[1].slice(1)]; })
+      || take(/^(?:it's|it is) legendary and snow in addition to its other types/, () => { c.front = [...(c.front || []), 'Legendary', 'Snow']; })
+      || take(/^(?:it's|it is) an? ([A-Z][a-z]+) in addition to its other types/, (mm) => { c.sub = [...(c.sub || []), mm[1]]; })
+      || take(/^(?:his|her|its|their) name is ([^,]+?)(?=,|$)/, (mm) => { c.name = mm[1] === '~' ? true : mm[1]; })
+      || take(/^(?:it|he|she) has (flying|haste|changeling|menace|trample|vigilance)/, (mm) => { (c.keywords ||= []).push({ word: mm[1] }); })
+      || take(/^(?:it )?enters with (an|a|one|two|three|X) additional (\+1\/\+1|loyalty) counters? on it(?: if it's an? (creature|planeswalker))?/, (mm) => { (c.counters ||= []).push({ kind: mm[2], n: WORD[mm[1]], ...(mm[3] && { if: mm[3][0].toUpperCase() + mm[3].slice(1) }) }); })
+      || take(/^if it's a creature, it enters with (an|a|one|two|three|X) additional \+1\/\+1 counters? on it and has (changeling|flying|haste)/, (mm) => { (c.counters ||= []).push({ kind: '+1/+1', n: WORD[mm[1]], if: 'Creature' }); (c.keywords ||= []).push({ word: mm[2], if: 'Creature' }); });
+    if (!ok) return null;
+  }
+  return c;
+}
+
 export function draftScript(card) {
   if (!card || card.layout !== 'normal' || card.faces?.length > 1) return null;
   const type = String(card.type || '');
@@ -629,7 +663,7 @@ export function draftScript(card) {
   if (!lines.length) return null;
   const script = { status: 'full', drafted: true };
   const spell = /\b(Instant|Sorcery)\b/.test(type);
-  const selfWords = /\b(this (?:creature|land|artifact|enchantment|spell|Equipment|Aura|Vehicle|token)|this)\b(?= (?:deals|enters|dies|attacks|gets|gains|leaves|has|can't|is the chosen type))|(?<=Sacrifice )this (?:creature|land|artifact|enchantment|Vehicle)|(?<=(?:counters?|counter) on )this (?:creature|artifact)/gi;
+  const selfWords = /\b(this (?:creature|land|artifact|enchantment|spell|Equipment|Aura|Vehicle|token)|this)\b(?= (?:deals|enters|dies|attacks|gets|gains|leaves|has|can't|is the chosen type|enter as a copy))|(?<=Sacrifice )this (?:creature|land|artifact|enchantment|Vehicle)|(?<=(?:counters?|counter) on )this (?:creature|artifact)/gi;
   let did = false, manual = false, spellLines = null;
   // "Choose one —" then "• …" lines: a modal spell, each mode a part
   const HEAD = /^Choose (one|two|one or more|one or both)(?: —|\. If you control a commander as you cast (?:this spell|~|[^,]+), you may choose both instead\.)$/;
@@ -701,6 +735,7 @@ export function draftScript(card) {
     let m;
     // Kicker and multikicker: paid as it's cast (mana.js kickerOf); what it does is in the other lines.
     if (/^(?:Multi)?[Kk]icker (?:\{[^}]+\})+$/.test(line)) { script.kicker = true; continue; }
+    if (/^(?:This spell|~) can't be countered\.$/.test(line)) { script.uncounterable = true; did = true; continue; }
     if (!spell && (m = /^~ enters with an? (charge|\+1\/\+1) counter on (?:it|him|her|them) for each time (?:it|he|she|they) (?:was|were) kicked\.$/.exec(line))) { (script.entersWith ||= {})[m[1]] = 'kicked'; did = true; continue; }
     if (!spell && /^~ enters tapped\.$/.test(line)) { script.entersTapped = true; did = true; continue; }
     if (!spell && /^~ enters tapped unless you control two or more basic lands\.$/.test(line)) { script.entersTapped = { unlessBasics: 2 }; did = true; continue; }
@@ -727,6 +762,11 @@ export function draftScript(card) {
       const phrase = /^[A-Z][a-z]+ (?:creatures? )?you control/.test(m[2]) && !/^(Nontoken|Token|Creatures?)\b/.test(m[2]) ? m[2] : m[2][0].toLowerCase() + m[2].slice(1);
       const f = filterOf(phrase) || filterOf(singularPhrase(phrase));
       if (f && /\.you\b/.test(f)) { (script.static ||= []).push({ entersWith: { [m[3]]: 1 }, filter: m[1] ? `${f}.other` : f }); did = true; continue; }
+    }
+    // Clone: "You may have ~ enter as a copy of any creature on the battlefield[, except …]."
+    if (!spell && (m = /^(?:Strange new worlds — )?You may have ~ enter as a copy of (.+?)(?:, except (.+))?\.$/.exec(line))) {
+      const c = cloneOf(m[1], m[2]);
+      if (c) { script.clone = c; did = true; continue; }
     }
     // Choosing a creature type as it enters, and what the choice does
     if (!spell && /^As ~ enters, choose a creature type\.$/.test(line)) { script.chooseType = true; did = true; continue; }

@@ -106,7 +106,7 @@ export class Game {
     return c;
   }
   cardNameByRef(ref) { return this.card(ref)?.name || this.cardNames[ref] || 'a card'; }
-  cardName(o) { return o.token ? `${o.token.name} token` : this.cardNameByRef(o.card); }
+  cardName(o) { if (o.copied) return `${o.copied.name || (o.copied.token ? o.copied.token.name : this.cardNameByRef(o.copied.card))} (${this.cardNameByRef(o.card)})`; return o.token ? `${o.token.name} token` : this.cardNameByRef(o.card); }
   commanderRef(cid) { for (const o of this.objects.values()) if (o.commanderId === cid) return o.card; return null; }
   playerName(pid) { return this.playerById(pid)?.name || 'Someone'; }
   playerById(id) { return this.players.find((p) => p.id === id) || null; }

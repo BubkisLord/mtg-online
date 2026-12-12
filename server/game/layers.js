@@ -15,6 +15,7 @@ export const KEYWORD_WORDS = ['flying', 'reach', 'haste', 'vigilance', 'trample'
 
 // The face an object shows: its type line, printed P/T, keywords and text.
 export function faceOf(game, o) {
+  if (o.copied) return copiedFace(game, o);
   const card = game.card(o.card);
   const f = card?.faces?.[o.face || 0];
   const split = card?.layout === 'split';
@@ -29,9 +30,23 @@ export function faceOf(game, o) {
   };
 }
 
+// A permanent that entered as a copy of another (Clone, `o.copied`): the copied card's (or token's)
+// face, with the clone's exceptions: another name, types added in front ("an artifact in addition
+// to its other types") or as subtypes ("a Dragon"), not legendary, keywords it also has.
+function copiedFace(game, o) {
+  const c = o.copied;
+  const f = faceOf(game, { card: c.card, token: c.token, face: c.face || 0, addTypes: o.addTypes });
+  let type = String(f.type);
+  if (c.notLegendary) type = type.replace(/\bLegendary\s+/, '');
+  for (const t of [...(c.front || [])].reverse()) if (!new RegExp(`\\b${t}\\b`).test(type)) type = `${t} ${type}`;
+  for (const t of c.sub || []) if (!new RegExp(`\\b${t}\\b`).test(type)) type = type.includes('—') ? `${type} ${t}` : `${type} — ${t}`;
+  return { ...f, name: c.name || f.name, type, keywords: [...f.keywords, ...(c.keywords || [])] };
+}
+
 // The script of what an object shows (a token's own, if it has one; a face-down card none).
 export function scriptOf(game, o) {
   if (!o || o.faceDown) return null;
+  if (o.copied) return scriptOf(game, { card: o.copied.card, token: o.copied.token, face: o.copied.face || 0 });
   if (o.token && !o.token.spellCopy) return o.token.script || null;
   const card = game.card(o.card);
   if (!card) return null;
@@ -68,7 +83,7 @@ function compute(game, o) {
   const f = faceOf(game, o);
   if (o.faceDown) return { name: 'Face-down', type: 'Creature', creature: true, power: 2, toughness: 2, keywords: new Set(), colors: [], text: '' };
   const keywords = new Set(f.keywords.map((k) => String(k).toLowerCase()));
-  if (o.token) for (const k of KEYWORD_WORDS) if (new RegExp(`(^|[\\s,.])${k}([\\s,.]|$)`, 'i').test(f.text)) keywords.add(k);
+  if (o.token || o.copied?.token) for (const k of KEYWORD_WORDS) if (new RegExp(`(^|[\\s,.])${k}([\\s,.]|$)`, 'i').test(f.text)) keywords.add(k);
   for (const k of o.temp?.keywords || []) keywords.add(String(k).toLowerCase());
   const c = { name: f.name, type: String(f.type), creature: isCreatureType(String(f.type)), keywords, colors: f.colors, text: f.text, power: null, toughness: null };
   // a crewed Vehicle (or anything that "becomes an artifact creature until end of turn")

@@ -1,7 +1,7 @@
 // What one receiver is sent: stateFor(pid) and the event filter. This is the only place game state
 // leaves the server, so it is where hidden information is stripped: other players' hands, every
 // library's order and contents, face-down identities, seat tokens, and other players' peeks.
-import { canSee, isHiddenZone, zoneList, creatureTypesOf } from './zones.js';
+import { canSee, isHiddenZone, zoneList, creatureTypesOf, cloneOptions } from './zones.js';
 import { modeCount } from './sandbox.js';
 import { isAway, stopsOf, toDiscard } from './turns.js';
 import { castableFor, manaSources, landsElsewhereFor } from './mana.js';
@@ -58,6 +58,8 @@ function clientObj(game, o, pid) {
   if (o.zone === 'battlefield' && seen) {
     const c = characteristics(game, o);
     out.live = { power: c.power, toughness: c.toughness, keywords: [...c.keywords] };
+    // a Clone shows the card it copies (the frame), and remembers what it really is
+    if (o.copied?.card) Object.assign(out, { card: o.copied.card, face: o.copied.face || 0, cloneOf: o.card, live: { ...out.live, name: c.name, type: c.type } });
   }
   if (resolving) out.resolving = true;
   return out;
@@ -77,6 +79,9 @@ function castInfo(game, me) {
       const add = scriptFor(game, o, f.face)?.additional;
       if (add?.discard) f.discard = zoneList(game, 'hand', me).filter((u) => u !== uid);
       if (add?.sacrifice) f.sacrifice = game.zones.battlefield.filter((u) => matches(game, add.sacrifice, game.objects.get(u), { controller: me, source: uid }));
+      // "You may have this creature enter as a copy of …": what it could copy right now
+      const clone = scriptFor(game, o, f.face)?.clone;
+      if (clone) f.clone = cloneOptions(game, me, o)(clone);
     }
   }
   return out;
@@ -126,7 +131,7 @@ export function stateFor(game, pid, { spectator = false } = {}) {
     if (isHiddenZone(o.zone) && !canSee(game, o, me)) continue;
     const c = clientObj(game, o, me);
     objects[o.uid] = c;
-    addCard(c.card);
+    addCard(c.card); addCard(c.cloneOf);
   }
   const visible = (uids) => uids.filter((u) => objects[u]);
   const byPlayer = {};

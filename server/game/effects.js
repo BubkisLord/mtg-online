@@ -548,13 +548,19 @@ const EFFECTS = {
   // (paid automatically when they can; the log says so).
   ward(game, ctx) {
     const src = game.objects.get(ctx.source);
-    const m = /Ward\s*((?:\{[^}]+\})+)/.exec(src ? characteristics(game, src).text : '');
+    // "Ward {2}", "Ward—Pay 3 life.", "Ward—{2}, Pay 2 life."
+    const m = /Ward(?:—|\s+)((?:\{[^}]+\})*)(?:,? ?Pay (\d+) life)?/.exec(src ? characteristics(game, src).text : '');
     const spell = ctx.event?.spell && game.objects.get(ctx.event.spell);
     if (!spell || spell.zone !== 'stack') return null;
     const p = game.playerById(spell.controller);
-    if (m && p) {
-      const pay = solve(parseCost(m[1]), { pool: p.manaPool, sources: sourcesFor(game, manaSources(game, p.id), null), life: p.life, x: 0 });
-      if (pay) { applyPayment(game, p, pay); return `${p.name} paid ${m[1]} for ward`; }
+    if (m && p && (m[1] || m[2])) {
+      const life = Number(m[2] || 0);
+      const pay = m[1] ? solve(parseCost(m[1]), { pool: p.manaPool, sources: sourcesFor(game, manaSources(game, p.id), null), life: p.life, x: 0 }) : {};
+      if (pay && p.life >= life) {
+        if (m[1]) applyPayment(game, p, pay);
+        if (life) p.life -= life;
+        return `${p.name} paid ${[m[1], life && `${life} life`].filter(Boolean).join(' and ')} for ward`;
+      }
     }
     return EFFECTS.counter(game, { ...ctx, targets: [spell.uid] });
   },
@@ -698,6 +704,13 @@ const EFFECTS = {
       out.push(`${p.name} created ${n > 1 ? `${n} tokens that are copies` : 'a token that is a copy'} of ${c.name}`);
     }
     return out.join(', ') || null;
+  },
+  // A triggered ability that adds mana ("At the beginning of your first main phase, add {G}{G}")
+  addMana(game, ctx, cost) {
+    const p = pl(game, ctx.controller);
+    if (!p) return null;
+    for (const [, c] of String(cost).matchAll(/\{([WUBRGC])\}/g)) p.manaPool[c] = (p.manaPool[c] || 0) + 1;
+    return `${p.name} added ${cost}`;
   },
   // Prevent all combat damage that would be dealt this turn (Fog).
   preventCombatDamage(game) {

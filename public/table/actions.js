@@ -181,6 +181,13 @@ export async function castCard(ctx, uid, { to = 'stack', manual = false, anyway 
     if (!s) return;
     action.sacrifice = s[0];
   }
+  // "You may have this creature enter as a copy of …" (Clone): picked now, checked as it resolves
+  if (chosen?.clone?.length) {
+    const opts = chosen.clone.map((u, i) => ({ value: u, label: targetLabel(state, u, ctx.me), primary: i === 0 }));
+    const c = await ui.choose(`${name}: enter as a copy of what?`, [...opts, { value: 'none', label: `Enter as ${name}` }, { value: null, label: 'Cancel' }]);
+    if (c == null) return;
+    action.copy = c;
+  }
   // "As this enters, choose a creature type" (Herald's Horn, Unclaimed Territory)
   if (card?.scripting?.enters?.chooseType) {
     const t = await chooseCreatureType(ctx, name);

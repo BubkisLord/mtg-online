@@ -3,7 +3,7 @@
 import { revealsTop } from './statics.js';
 
 import { characteristics, scriptOf, allStatics } from './layers.js';
-import { matches } from './targets-filter.js';
+import { matches, manaValueOf } from './targets-filter.js';
 
 export const STEPS = ['untap', 'upkeep', 'draw', 'main1', 'beginCombat', 'attackers', 'blockers', 'damage', 'endCombat', 'main2', 'end', 'cleanup'];
 export const SHARED_ZONES = ['battlefield', 'stack', 'exile'];
@@ -90,6 +90,7 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
     insert(zoneList(game, to, obj.owner), obj.uid, to, index);
     if (to === 'battlefield' && from === 'stack' && old.kicked) obj.kicked = old.kicked; // "if it was kicked"
     if (to === 'battlefield') {
+      cloneOnEntry(game, obj, enter, from === 'stack' ? old.x || 0 : 0);
       chooseColorOnEntry(game, obj, enter);
       chooseTypeOnEntry(game, obj, enter);
       if (entersTapped(game, obj, enter)) obj.tapped = true;
@@ -186,6 +187,30 @@ function chooseColorOnEntry(game, o, enter) {
   }
   o.chosenColor = color;
   game.emit('chooseColor', { uid: o.uid, color, text: `${game.playerName(o.controller)} chose ${COLOR_WORD[color]} for ${game.cardName(o)}.` }, { by: null, manual: false });
+}
+
+// "You may have this creature enter as a copy of any creature on the battlefield, except …" (a script's
+// `clone`: { filter, front, sub, notLegendary, name, keywords, counters: [{ kind, n ('X' too), if }] }).
+// The player's pick (`enter.copy`: a uid, or 'none' to enter as itself), else the biggest one it may copy.
+export function cloneOptions(game, pid, self = null) {
+  return (spec) => game.zones.battlefield.filter((u) => u !== self?.uid && matches(game, spec.filter, game.objects.get(u), { controller: pid, source: self?.uid }));
+}
+function cloneOnEntry(game, o, enter, x) {
+  const spec = scriptOf(game, o)?.clone;
+  if (!spec || enter?.copy === 'none') return;
+  const opts = cloneOptions(game, o.controller, o)(spec);
+  const value = (u) => { const c = characteristics(game, game.objects.get(u)); return (c.power || 0) * 2 + (c.toughness || 0) + manaValueOf(game, game.objects.get(u)); };
+  const pick = opts.includes(enter?.copy) ? enter.copy : [...opts].sort((a, b) => value(b) - value(a))[0];
+  if (!pick) return;
+  const src = game.objects.get(pick);
+  const base = src.copied ? structuredClone(src.copied) : { card: src.card, token: src.token ? structuredClone(src.token) : null, face: src.face || 0 };
+  const srcName = characteristics(game, src).name;
+  o.copied = { ...base, front: [...(base.front || []), ...(spec.front || [])], sub: [...(base.sub || []), ...(spec.sub || [])], notLegendary: base.notLegendary || !!spec.notLegendary, ...(spec.name && { name: spec.name }) };
+  const isA = (t) => new RegExp(`\\b${t}\\b`).test(characteristics(game, o).type);
+  const kw = (spec.keywords || []).filter((k) => !k.if || isA(k.if)).map((k) => k.word);
+  if (kw.length) o.copied.keywords = [...(o.copied.keywords || []), ...kw];
+  for (const c of spec.counters || []) if (!c.if || isA(c.if)) { const n = c.n === 'X' ? x : c.n; if (n) o.counters[c.kind] = (o.counters[c.kind] || 0) + n; }
+  game.emit('clone', { uid: o.uid, text: `${game.playerName(o.controller)}'s ${game.cardNameByRef(o.card)} entered as a copy of ${srcName}.` }, { by: null, manual: false });
 }
 
 // "As this enters, choose a creature type." (a script's `chooseType`; `isChosenType`: "This creature is
