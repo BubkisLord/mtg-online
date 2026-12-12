@@ -99,6 +99,8 @@ function track(game) {
   if (game.phase !== 'playing') return;
   for (const p of game.players) {
     if (p.lastLife != null && p.life < p.lastLife) p.lostLifeThisTurn = true;
+    // "Whenever you gain life": a rise since the last look (lifelink, gain effects)
+    if (p.lastLife != null && p.life > p.lastLife && !p.lost) { p.lifeGainedThisTurn = (p.lifeGainedThisTurn || 0) + (p.life - p.lastLife); record(game, { type: 'lifeGain', pid: p.id, n: p.life - p.lastLife }); }
     p.lastLife = p.life;
   }
 }
@@ -113,38 +115,86 @@ function collect(game, ev) {
   const each = (on, fn) => {
     for (const o of field) for (const t of triggersOf(game, o)) if (t.on === on && fn(o, t)) add(o.uid, o.card, o.controller, t, ev);
   };
+  // "Whenever another Dragon you control enters", "Whenever equipped creature dies", "Whenever a
+  // creature you control deals combat damage to a player": a trigger with `who` (a filter read from
+  // the trigger's permanent, or 'equipped' / 'enchanted') watches other objects; with `orSelf` ("~
+  // or another Zombie") its own too. `x` is what the event is about (for "dies": how it was).
+  const watchers = (on, x, attached = null) => {
+    for (const o of field) {
+      if (o.uid === x.uid) continue; // its own triggers: below
+      for (const t of triggersOf(game, o)) {
+        if (t.on !== on || !t.who) continue;
+        const hit = t.who === 'equipped' || t.who === 'enchanted'
+          ? (attached ? attached.includes(o.uid) : o.attachedTo === x.uid)
+          : matches(game, t.who, x, { controller: o.controller, source: o.uid });
+        if (hit) add(o.uid, o.card, o.controller, t, { ...ev, subject: x.uid, subjectController: x.controller });
+      }
+    }
+  };
+  const own = (t) => !t.who || t.orSelf;
   if (ev.type === 'move') {
     if (ev.to === 'battlefield') {
       const o = game.objects.get(ev.newUid);
       // "When this enters": from its own script, even if it has already left again.
-      const own = o ? triggersOf(game, o) : triggersOfCard(game, ev.card, ev.face);
-      for (const t of own) if (t.on === 'etb') add(ev.newUid, ev.card, ev.controller, t, ev);
+      const mine = o ? triggersOf(game, o) : triggersOfCard(game, ev.card, ev.face);
+      for (const t of mine) if (t.on === 'etb' && own(t)) add(ev.newUid, ev.card, ev.controller, t, { ...ev, subject: ev.newUid });
+      if (o) watchers('etb', o);
       each('landYouControlEnters', (x) => ev.land && x.controller === ev.controller);
       each('creatureEnters', (x, t) => ev.creature && (!t.filter || t.filter !== 'you' || x.controller === ev.controller));
     }
     if (ev.from === 'battlefield' && ev.to === 'graveyard' && ev.creature) {
-      for (const t of ev.token ? ev.tokenScript?.triggers || [] : triggersOfCard(game, ev.card, ev.face)) if (t.on === 'dies') add(ev.oldUid, ev.card, ev.controller, t, ev);
+      for (const t of ev.token ? ev.tokenScript?.triggers || [] : triggersOfCard(game, ev.card, ev.face)) if (t.on === 'dies' && own(t)) add(ev.oldUid, ev.card, ev.controller, t, { ...ev, subject: ev.oldUid });
       for (const k of ev.keywords || []) for (const t of KEYWORDS[k]?.dies || []) add(ev.oldUid, ev.card, ev.controller, t, ev);
       each('creatureYouControlDies', (x) => x.controller === ev.controller && x.uid !== ev.oldUid);
+      if (ev.snap) watchers('dies', ev.snap, ev.attached);
     }
   }
   if (ev.type === 'attack') {
     const a = game.objects.get(ev.uid);
-    if (a) for (const t of triggersOf(game, a)) if (t.on === 'attacks') add(a.uid, a.card, a.controller, t, ev);
+    if (a) {
+      for (const t of triggersOf(game, a)) if (t.on === 'attacks' && own(t)) add(a.uid, a.card, a.controller, t, { ...ev, subject: a.uid });
+      watchers('attacks', a);
+    }
     each('creatureYouControlAttacks', (x) => x.controller === ev.controller);
   }
+  if (ev.type === 'block') {
+    const b = game.objects.get(ev.uid);
+    if (b) {
+      for (const t of triggersOf(game, b)) if (t.on === 'blocks' && own(t)) add(b.uid, b.card, b.controller, t, { ...ev, subject: b.uid });
+      watchers('blocks', b);
+    }
+  }
+  // "Whenever you attack": once per combat, for the attacking player's permanents.
+  if (ev.type === 'attackers') each('youAttack', (x) => x.controller === ev.controller && ev.uids.length >= 1);
+  // "Whenever ~ deals combat damage to a player" (and its watchers)
+  if (ev.type === 'combatDamagePlayer') {
+    const s = game.objects.get(ev.uid);
+    if (s) {
+      for (const t of triggersOf(game, s)) if (t.on === 'combatDamagePlayer' && own(t)) add(s.uid, s.card, s.controller, t, { ...ev, subject: s.uid });
+      watchers('combatDamagePlayer', s);
+    }
+  }
+  if (ev.type === 'lifeGain') each('youGainLife', (x) => x.controller === ev.pid);
   if (ev.type === 'cast') {
+    if (game.turn) { game.turn.spellsCast = { ...(game.turn.spellsCast || {}), [ev.pid]: ((game.turn.spellsCast || {})[ev.pid] || 0) + 1 }; if (ev.noncreature) game.turn.noncreatureCast = { ...(game.turn.noncreatureCast || {}), [ev.pid]: true }; }
     each('youCastNoncreature', (x) => x.controller === ev.pid && ev.noncreature);
     each('youCast', (x) => x.controller === ev.pid);
-    // Path of Ancestry: its mana cast a creature that shares a creature type with your commander
+    // Path of Ancestry: its mana cast a creature that shares a type with your commander
     each('manaCastsCommanderType', (x) => x.controller === ev.pid && ev.commanderType && (ev.paidBy || []).includes(x.uid));
     each('youCastOnOpponentsTurn', (x) => x.controller === ev.pid && turnOf(game) !== ev.pid);
     each('anyoneCastsFromGraveyard', () => ev.from === 'graveyard');
+    each('opponentCasts', (x) => x.controller !== ev.pid);
   }
   if (ev.type === 'step') {
     each('yourUpkeep', (x) => ev.step === 'upkeep' && x.controller === ev.active);
     each('eachUpkeep', () => ev.step === 'upkeep');
+    each('opponentUpkeep', (x) => ev.step === 'upkeep' && x.controller !== ev.active);
+    each('yourDrawStep', (x) => ev.step === 'draw' && x.controller === ev.active);
+    each('yourCombat', (x) => ev.step === 'beginCombat' && x.controller === ev.active);
+    each('eachCombat', () => ev.step === 'beginCombat');
     each('yourEndStep', (x) => ev.step === 'end' && x.controller === ev.active);
+    each('eachEndStep', () => ev.step === 'end');
+    each('yourPrecombatMain', (x) => ev.step === 'main1' && x.controller === ev.active);
   }
   if (ev.type === 'targeted') {
     // Ward: whenever this becomes the target of a spell or ability an opponent controls.
@@ -153,13 +203,15 @@ function collect(game, ev) {
       for (const t of triggersOf(game, o)) if (t.on === 'becomesTargetOfOpponent') add(o.uid, o.card, o.controller, t, ev);
     }
   }
-  // Conditions on the trigger itself (Mulldrifter's evoke sacrifice).
+  // Conditions on the trigger itself (Mulldrifter's evoke sacrifice, "if you control an artifact").
   return out.filter((t) => checkIf(game, t.def.if, { source: t.source, controller: t.controller, event: t.event }));
 }
 
 // Conditions ("intervening if" clauses and riders).
 export function checkIf(game, cond, ctx) {
   if (!cond) return true;
+  if (Array.isArray(cond)) return cond.every((c) => checkIf(game, c, ctx));
+  if (typeof cond === 'object') return checkObjectIf(game, cond, ctx);
   if (cond === 'evoked') return !!game.objects.get(ctx.source)?.evoked;
   if (cond === 'morbid') return !!game.turn?.creatureDied;
   if (cond === 'selfUntapped') return game.objects.get(ctx.source)?.tapped === false; // "When this land enters untapped
@@ -167,6 +219,26 @@ export function checkIf(game, cond, ctx) {
   if (cond === 'noMinusCounters') return !(ctx.event?.counters?.['-1/-1'] > 0);
   if (cond === 'opponentLostLife') return game.players.some((p) => p.id !== ctx.controller && p.lostLifeThisTurn);
   throw new Error(`Unknown condition ${cond}`);
+}
+
+// Object conditions, read on the controller's side:
+//   { control: filter, n }   you control N or more of them (n defaults to 1) ("if you control an artifact")
+//   { controlNone: filter }  you control none ("if you control no Snakes")
+//   { gainedLife: n }        you gained N or more life this turn
+//   { castNoncreature: true } you've cast a noncreature spell this turn
+//   { yourTurn: true }, { mainPhase: true }, { monarch: true } (you're the monarch)
+//   { opponentsHaveMoreLife }… not yet
+function checkObjectIf(game, c, ctx) {
+  const me = ctx.controller;
+  const count = (f) => game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => matches(game, f, o, { controller: me, source: ctx.source })).length;
+  if (c.control) return count(c.control) >= (c.n ?? 1);
+  if (c.controlNone) return count(c.controlNone) === 0;
+  if (c.gainedLife != null) return (game.playerById(me)?.lifeGainedThisTurn || 0) >= c.gainedLife;
+  if (c.castNoncreature) return !!game.turn?.noncreatureCast?.[me];
+  if (c.yourTurn) return game.turn?.active === me;
+  if (c.mainPhase) return game.turn?.active === me && ['main1', 'main2'].includes(game.turn?.step);
+  if (c.monarch) return game.monarch === me;
+  throw new Error(`Unknown condition ${JSON.stringify(c)}`);
 }
 
 // ---------------- putting triggers on the stack ----------------
@@ -187,7 +259,7 @@ export function putAbility(game, { source, card, controller, def, event = null, 
   for (const t of targets || []) if (game.objects.get(t)) record(game, { type: 'targeted', uid: t, by: controller, spell: o.uid });
   return o;
 }
-const slimEvent = (ev) => { const { type, player, uid, oldUid, newUid, pid, controller, defender, spell } = ev; return { type, player: player ?? defender ?? pid ?? null, uid: uid ?? newUid ?? oldUid ?? null, controller: controller ?? pid ?? null, spell: spell ?? null }; };
+const slimEvent = (ev) => { const { type, player, uid, oldUid, newUid, pid, controller, defender, spell, subject, n } = ev; return { type, player: player ?? defender ?? pid ?? null, uid: uid ?? newUid ?? oldUid ?? null, controller: controller ?? pid ?? null, spell: spell ?? null, subject: subject ?? null, n: n ?? null }; };
 
 // One trigger: straight onto the stack, or a choice first. Returns false when it waits on a choice.
 function place(game, t) {

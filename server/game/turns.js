@@ -70,6 +70,11 @@ function enterStep(game, step) {
     if (!skip) drawCards(game, turn.active, 1, { by: turn.active });
   }
   if (step === 'beginCombat') beginCombat(game);
+  // The monarch draws a card at the beginning of their end step.
+  if (step === 'end' && game.monarch === turn.active) {
+    game.emit('monarchDraw', { pid: turn.active, text: `${who} draws a card (the monarch).` }, { by: null, manual: false });
+    drawCards(game, turn.active, 1, { by: turn.active });
+  }
   if (step === 'endCombat') endCombat(game);
   if (step === 'cleanup') clearEndOfTurn(game);
 }
@@ -79,9 +84,10 @@ function beginTurn(game, pid) {
   turn.number += 1;
   turn.active = pid;
   game.combat = null;
-  for (const p of game.players) { p.landsPlayed = 0; p.extraLandsThisTurn = 0; p.drewFromEmpty = false; p.lostLifeThisTurn = false; p.lastLife = p.life; }
+  for (const p of game.players) { p.landsPlayed = 0; p.extraLandsThisTurn = 0; p.drewFromEmpty = false; p.lostLifeThisTurn = false; p.lifeGainedThisTurn = 0; p.lastLife = p.life; }
   turn.creatureDied = false;
   turn.preventCombat = false;
+  turn.extraCombats = 0; turn.spellsCast = {}; turn.noncreatureCast = {};
   emptyPools(game);
   game.emit('turn', { number: turn.number, active: pid, text: `Turn ${turn.number}: ${game.playerName(pid)}.` }, { by: pid });
   // The untap step has no priority, so it happens and play moves straight on to upkeep.
@@ -161,6 +167,14 @@ function pauseAt(game, { skipOwnStops = false } = {}) {
 function stepOnce(game, p) {
   if (combatNextStep(game, p)) return;
   const i = STEPS.indexOf(game.turn.step);
+  // "After this phase, there is an additional combat phase"
+  if (game.turn.step === 'endCombat' && game.turn.extraCombats > 0) {
+    game.turn.extraCombats -= 1;
+    game.emit('extraCombat', { text: `${game.playerName(game.turn.active)}: an additional combat phase.` }, { by: null, manual: false });
+    game.turn.freshCombat = true; // a "go to main 2" on the way doesn't skip it
+    enterStep(game, 'beginCombat');
+    return;
+  }
   if (i >= STEPS.length - 1) passTurn(game);
   else enterStep(game, STEPS[i + 1]);
 }
@@ -171,6 +185,7 @@ function stepOnce(game, p) {
 export function advance(game, { target = null, turnNo = game.turn?.number } = {}) {
   for (let guard = 0; guard < 4 * STEPS.length; guard++) {
     if (game.phase !== 'playing') return;
+    if (game.turn.freshCombat) { game.turn.freshCombat = false; target = null; }
     let t = target != null && game.turn.number === turnNo ? target : null;
     const noAttack = game.turn.step === 'attackers' && game.combat && !game.combat.declared && !anyAttacker(game, game.turn.active);
     if (t === game.turn.step && !noAttack) return;

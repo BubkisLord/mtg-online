@@ -12,6 +12,8 @@
 //   alt(text) -> { cost }   an alternative cost to cast the card, read from its text
 export const KEYWORDS = {
   flying: { glossary: 'flying', rules: 'combat' },
+  changeling: { glossary: 'changeling', rules: 'targeting' }, // every creature type (targets-filter.js)
+  'affinity for artifacts': { glossary: 'affinity', rules: 'casting' }, // {1} less per artifact you control (mana.js)
   reach: { glossary: 'reach', rules: 'combat' },
   'first strike': { glossary: 'first strike', rules: 'combat' },
   'double strike': { glossary: 'double strike', rules: 'combat' },

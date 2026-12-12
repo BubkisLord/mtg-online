@@ -34,6 +34,10 @@ export const TOKENS = {
     types: 'Token Artifact — Vibranium', text: "Indestructible\n{T}: Add {C}. This mana can't be spent to cast a nonartifact spell.", keywords: ['indestructible'],
     script: { manaOnlyArtifact: true },
   },
+  Mutagen: {
+    types: 'Token Artifact — Mutagen', text: '{1}, {T}, Sacrifice this token: Put a +1/+1 counter on target creature. Activate only as a sorcery.',
+    script: { activated: [{ cost: '{1}, {T}, sacrifice', speed: 'sorcery', target: 'creature', text: '{1}, {T}, Sacrifice: Put a +1/+1 counter on target creature.', do: [{ addCounter: 1 }] }] },
+  },
   Clue: {
     types: 'Token Artifact — Clue', text: '{2}, Sacrifice this token: Draw a card.',
     script: { activated: [{ cost: '{2}, sacrifice', text: '{2}, Sacrifice: Draw a card.', do: [{ draw: 1 }] }] },

@@ -73,11 +73,18 @@ function who(game, ctx, to) {
     case 'self': { const s = game.objects.get(ctx.source); return s && s.zone === 'battlefield' ? [s] : []; }
     case 'you': return [ctx.controller];
     case 'eventPlayer': return ctx.event?.player ? [ctx.event.player] : [];
+    // "it": what the trigger is about (the creature that entered, attacked or dealt damage)
+    case 'eventObject': { const s = game.objects.get(ctx.event?.subject ?? ctx.event?.uid); return s && s.zone === 'battlefield' ? [s] : []; }
+    // what the source is attached to ("equipped creature gets +1/+1 until end of turn")
+    case 'attached': { const s = game.objects.get(game.objects.get(ctx.source)?.attachedTo); return s && s.zone === 'battlefield' ? [s] : []; }
     case 'target': return ctx.targets;
     case 'targetController': return (ctx.targetControllers || []).filter(Boolean);
     case 'eachOpponent': return game.players.filter((p) => !p.lost && p.id !== ctx.controller).map((p) => p.id);
     case 'eachPlayer': return game.players.filter((p) => !p.lost).map((p) => p.id);
-    default: throw new Error(`Unknown effect target ${to}`);
+    default:
+      // 'all:creature.you': every permanent the filter matches ("creatures you control get +1/+1")
+      if (String(to).startsWith('all:')) return game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => matches(game, to.slice(4), o, { controller: ctx.controller, source: ctx.source }));
+      throw new Error(`Unknown effect target ${to}`);
   }
 }
 
@@ -211,11 +218,37 @@ const EFFECTS = {
     return out.join(', ') || null;
   },
   // Destroy every permanent of a type ("Destroy all creatures").
+  // { destroyAll: 'Creature' } (a type word) or { destroyAll: { filter } } ("creatures with mana value 3 or less")
   destroyAll(game, ctx, type) {
-    const all = game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => new RegExp(`\\b${type}\\b`, 'i').test(characteristics(game, o).type));
+    const all = game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => (typeof type === 'object' ? matches(game, type.filter, o, { controller: ctx.controller, source: ctx.source }) : new RegExp(`\\b${type}\\b`, 'i').test(characteristics(game, o).type)));
     const gone = all.filter((o) => !hasKeyword(game, o, 'indestructible'));
     for (const o of gone) moveObject(game, o, 'graveyard', { by: null, quiet: true });
     return gone.length ? `destroyed ${gone.map((o) => game.cardName(o)).join(', ')}` : 'nothing to destroy';
+  },
+  // "Exile all artifacts": { exileAll: { filter } }
+  exileAll(game, ctx, { filter }) {
+    const all = game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => matches(game, filter, o, { controller: ctx.controller, source: ctx.source }));
+    for (const o of all) moveObject(game, o, 'exile', { by: null, quiet: true });
+    return all.length ? `exiled ${all.map((o) => game.cardName(o)).join(', ')}` : 'nothing to exile';
+  },
+  // "Discard N cards" (you, or `to`: target player / each opponent): each chooses from their hand.
+  discard(game, ctx, n, eff) {
+    const pids = who(game, ctx, eff.to || 'you').filter((t) => isPlayerId(game, t));
+    if (ctx.answer) {
+      const by = pids[0];
+      const p = pl(game, by);
+      if (!p) return null;
+      const hand = zoneList(game, 'hand', by);
+      const picked = (ctx.answer || []).filter((u) => hand.includes(u)).slice(0, n);
+      for (const u of picked) moveObject(game, game.objects.get(u), 'graveyard', { by, quiet: true });
+      return `${p.name} discarded ${picked.map((u) => game.cardName(game.objects.get(u)) || 'a card').join(', ') || 'nothing'}`;
+    }
+    const pid = pids[0];
+    const hand = pid ? zoneList(game, 'hand', pid) : [];
+    if (!hand.length) return null;
+    const k = Math.min(n, hand.length);
+    if (hand.length <= k) { for (const u of [...hand]) moveObject(game, game.objects.get(u), 'graveyard', { by: pid, quiet: true }); return `${game.playerName(pid)} discarded their hand (${hand.length})`; }
+    return { wait: { pid, kind: 'resolve', prompt: `${ctx.name}: discard ${k === 1 ? 'a card' : `${k} cards`}`, options: hand.map((u) => ({ value: u, label: game.cardName(game.objects.get(u)), card: game.objects.get(u).card })), min: k, max: k } };
   },
   // Exile; { exile: 'untilSourceLeaves' } (Oblivion Ring) returns it when the source leaves the
   // battlefield, and does nothing if the source already has.
@@ -382,7 +415,7 @@ const EFFECTS = {
   // may carry its own `script` (an Equipment token's static, a creature token's trigger).
   createToken(game, ctx, raw, eff) {
     const spec = tokenSpec(raw);
-    const pid = eff.to === 'targetController' ? ctx.targetControllers?.[0] : ctx.controller;
+    const pid = eff.to === 'targetController' ? ctx.targetControllers?.[0] : eff.to === 'target' ? ctx.targets?.find((t) => isPlayerId(game, t)) : ctx.controller;
     const p = pl(game, pid);
     if (!p) return null;
     const n = spec.n || 1;
@@ -403,6 +436,40 @@ const EFFECTS = {
       if (!o || o.zone !== 'battlefield') continue;
       o.temp.keywords = [...new Set([...(o.temp.keywords || []), k])];
       out.push(k === 'unblockable' ? `${game.cardName(o)} can't be blocked this turn` : `${game.cardName(o)} gains ${k} until end of turn`);
+    }
+    return out.join(', ') || null;
+  },
+  // "After this phase, there is an additional combat phase."
+  extraCombat(game, ctx, n) {
+    if (!game.turn) return null;
+    game.turn.extraCombats = (game.turn.extraCombats || 0) + (n || 1);
+    return `${game.playerName(game.turn.active)} gets an additional combat phase`;
+  },
+  // "Untap all creatures you control" ({ untapAll: 'creature.you' }); with `to`, those (target, it).
+  untapAll(game, ctx, filter, eff) {
+    const list = eff.to ? who(game, ctx, eff.to).map((t) => objOf(game, t)) : game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => matches(game, filter, o, { controller: ctx.controller, source: ctx.source }));
+    let n = 0;
+    for (const o of list) if (o?.tapped) { o.tapped = false; n++; }
+    return n ? `untapped ${n === 1 ? game.cardName(list.find((o) => !o.tapped)) : `${n} permanents`}` : null;
+  },
+  // "You become the monarch": you draw at the beginning of your end step; combat damage to you passes it on.
+  monarch(game, ctx) {
+    const p = pl(game, ctx.controller);
+    if (!p) return null;
+    if (game.monarch === p.id) return `${p.name} stays the monarch`;
+    game.monarch = p.id;
+    return `${p.name} becomes the monarch`;
+  },
+  // "Mill N cards" (you, or `to`: target player / each opponent)
+  mill(game, ctx, n, eff) {
+    const out = [];
+    for (const pid of who(game, ctx, eff.to || 'you')) {
+      const p = pl(game, pid);
+      if (!p) continue;
+      const lib = zoneList(game, 'library', p.id);
+      const uids = lib.slice(0, n);
+      for (const u of uids) moveObject(game, game.objects.get(u), 'graveyard', { by: null, quiet: true });
+      out.push(`${p.name} milled ${uids.length}`);
     }
     return out.join(', ') || null;
   },

@@ -127,11 +127,11 @@ export async function castCard(ctx, uid, { to = 'stack', manual = false, anyway 
   }
   // A modal spell: choose its mode(s) first; the targets are then the chosen mode's.
   if (chosen?.modes && action.to === 'stack') {
-    const n = chosen.choose || 1;
+    const n = chosen.choose || 1, least = chosen.chooseMin ?? n;
     const opts = chosen.modes.map((m) => ({ value: m.index, label: m.text || `Mode ${m.index + 1}`, disabled: !m.ok, sub: m.ok ? null : 'no legal target' }));
     const picked = n === 1
       ? await ui.choose(`${chosen.name}: choose one`, [...opts, { label: 'Cancel', value: null }], { sub: 'Hide this with “See the board” to look before you choose.' }).then((v) => (v == null ? null : [v]))
-      : await ui.pickList(`${chosen.name}: choose ${n}`, opts.filter((o) => !o.disabled), { min: n, max: n });
+      : await ui.pickList(`${chosen.name}: choose ${least === n ? n : least === 1 && n === 2 ? 'one or both' : `${least} or more`}`, opts.filter((o) => !o.disabled), { min: least, max: n, sub: 'Only one of the modes you pick can have targets.' });
     if (!picked) return;
     action.modes = picked;
     const aimed = picked.map((i) => chosen.modes[i]).find((m) => m.targets);
@@ -142,6 +142,13 @@ export async function castCard(ctx, uid, { to = 'stack', manual = false, anyway 
     const ts = await chooseTargets(ctx, `${chosen.name}: choose ${chosen.targets.max > 1 ? 'targets' : 'a target'}`, chosen.targets);
     if (!ts) return;
     action.targets = ts;
+  }
+  // An additional cost: discard a card.
+  if (chosen?.discard) {
+    if (!chosen.discard.length) { ui.toast(`${chosen.name} needs another card in your hand to discard`, { kind: 'error' }); return; }
+    const d = await ui.pickList(`Discard which card to cast ${chosen.name}?`, chosen.discard.map((u) => ({ value: u, label: targetLabel(state, u, ctx.me) })));
+    if (!d) return;
+    action.discard = d[0];
   }
   // An additional cost: sacrifice a creature (Village Rites).
   if (chosen?.sacrifice) {

@@ -110,6 +110,7 @@ export function autoDamage(game) {
   const toPlayer = (src, pid, n) => {
     if (n <= 0) return;
     out.players[pid] = (out.players[pid] || 0) + n;
+    (out.bySource ||= []).push({ uid: src.uid, controller: src.controller, player: pid, n });
     if (src.isCommander && src.commanderId) { out.cmd[pid] ||= {}; out.cmd[pid][src.commanderId] = (out.cmd[pid][src.commanderId] || 0) + n; }
     dealt(src, n);
   };
@@ -207,6 +208,14 @@ function applyDamage(game, p, next, { mode, first }) {
     for (const [pid, by] of Object.entries(next.cmd)) {
       const t = game.playerById(pid);
       if (t) for (const [cid, n] of Object.entries(by)) t.commanderDamage[cid] = (t.commanderDamage[cid] || 0) + n;
+    }
+    // "Whenever ~ deals combat damage to a player"; and the monarch passes to whoever hit them
+    for (const d of next.bySource || []) {
+      record(game, { type: 'combatDamagePlayer', uid: d.uid, controller: d.controller, player: d.player, n: d.n });
+      if (game.monarch === d.player && d.controller !== d.player) {
+        game.monarch = d.controller;
+        game.emit('monarch', { pid: d.controller, text: `${game.playerName(d.controller)} becomes the monarch.` }, { by: null, manual: false });
+      }
     }
     const ll = Object.entries(next.lifelink).map(([pid, n]) => `${game.playerName(pid)} gains ${n} (lifelink)`);
     if (ll.length) extra = ` ${ll.join(', ')}.`;
@@ -311,6 +320,7 @@ function declareAttackers(game, p) {
   }
   for (const o of atk) if (!hasKeyword(game, o, 'vigilance')) o.tapped = true;
   for (const o of atk) record(game, { type: 'attack', uid: o.uid, defender: o.attacking, controller: o.controller });
+  record(game, { type: 'attackers', controller: p.id, uids: atk.map((o) => o.uid) }); // "whenever you attack"
   c.defenders = [...new Set(atk.map((o) => o.attacking))];
   const by = c.defenders.map((pid) => `${atk.filter((o) => o.attacking === pid).map((o) => game.cardName(o)).join(', ')} at ${game.playerName(pid)}`);
   game.emit('declareAttackers', { uids: atk.map((o) => o.uid), text: `${p.name} attacks with ${plural(atk.length, 'creature')}: ${by.join('; ')}.${paidTax}` }, { by: p.id });
@@ -353,6 +363,7 @@ function declareBlockers(game, p, a) {
   }
   c.blocksDone.push(p.id);
   for (const b of mine) { const at = game.objects.get(b.blocking); if (at) at.blocked = true; }
+  for (const b of mine) record(game, { type: 'block', uid: b.uid, controller: b.controller, attacker: b.blocking }); // "whenever ~ blocks"
   const text = mine.length
     ? `${p.name} blocks: ${mine.map((b) => `${game.cardName(b)} blocks ${game.cardName(game.objects.get(b.blocking))}`).join(', ')}.`
     : `${p.name} doesn't block.`;

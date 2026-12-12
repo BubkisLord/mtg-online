@@ -62,6 +62,13 @@ function touchable(game, p, uid) {
   if (!canSee(game, o, p.id) && o.zone !== 'battlefield' && o.zone !== 'exile' && o.zone !== 'stack') throw new GameError('You cannot see that card');
   return o;
 }
+// How many modes a modal spell takes: [least, most]. "Choose one. If you control a commander as you
+// cast this spell, you may choose both instead." takes two only with a commander on your side.
+export function modeCount(game, script, pid) {
+  let most = script.choose || 1;
+  if (script.commanderBoth && game.zones.battlefield.some((u) => { const x = game.objects.get(u); return x.isCommander && x.controller === pid; })) most = 2;
+  return [script.chooseMin ?? (script.commanderBoth ? 1 : most), most];
+}
 function onBattlefield(game, p, uid) {
   const o = touchable(game, p, uid);
   if (o.zone !== 'battlefield') throw new GameError('That card is not on the battlefield');
@@ -181,17 +188,23 @@ export const SANDBOX = {
     // A modal spell: the modes chosen ({ modes: [i…] }), as many as it says, at most one that targets.
     let modes = null;
     if (script?.modes) {
-      const want = script.choose || 1;
+      const [least, want] = modeCount(game, script, p.id);
       const raw = Array.isArray(a.modes) ? a.modes : a.mode != null ? [a.mode] : null;
-      if (!raw) throw new GameError(`Choose ${want === 1 ? 'a mode' : `${want} modes`} for ${name}`);
+      if (!raw) throw new GameError(`Choose ${want === 1 ? 'a mode' : `${least === want ? want : `${least} to ${want}`} modes`} for ${name}`);
       modes = [...new Set(raw.map((m) => int(m, 'mode', 0, script.modes.length - 1)))];
-      if (modes.length !== want) throw new GameError(`${name}: choose ${want === 1 ? 'one mode' : `${want} different modes`}`);
+      if (modes.length < least || modes.length > want) throw new GameError(`${name}: choose ${want === 1 ? 'one mode' : least === want ? `${want} different modes` : `${least} to ${want} different modes`}`);
       if (modes.filter((i) => script.modes[i].target).length > 1) throw new GameError(`${name}: only one of the modes chosen can target`);
       script = withModes(script, modes);
     }
     const targets = script ? chooseTargets(game, o, script, a.targets ?? null, p.id) : null;
     // An additional cost: sacrifice a creature (Village Rites).
-    let sacrificed = null;
+    let sacrificed = null, discarded = null;
+    // An additional cost: discard a card (another card in your hand).
+    if (script?.additional?.discard) {
+      const d = a.discard != null ? game.objects.get(a.discard) : null;
+      if (!d || d.zone !== 'hand' || d.owner !== p.id || d.uid === o.uid) throw new GameError(`Choose a card in your hand to discard for ${name}`);
+      discarded = d;
+    }
     if (script?.additional?.sacrifice) {
       const s = a.sacrifice != null ? game.objects.get(a.sacrifice) : null;
       if (!s || !matches(game, script.additional.sacrifice, s, { controller: p.id, source: o.uid })) throw new GameError(`Choose a creature you control to sacrifice for ${name}`);
@@ -223,6 +236,10 @@ export const SANDBOX = {
     const aimed = targets?.length ? ` targeting ${targets.map((t) => targetName(game, t)).join(', ')}` : '';
     const chose = modes ? ` choosing “${modes.map((i) => script.modes[i].text || `mode ${i + 1}`).join('” and “')}”` : '';
     game.emit('cast', { card: o.card, face, x, targets, modes, text: `${p.name} cast ${name}${x ? ` with X = ${x}` : ''}${chose}${aimed}: ${paid}.${late ? ` Cast outside its timing (${late.replace(/^only /, 'normally only ')}).` : ''}${reminders.length ? ` Remember: ${reminders.join(' ')}` : ''}` }, { by: p.id });
+    if (discarded) {
+      moveObject(game, discarded, 'graveyard', { by: p.id, quiet: true });
+      game.emit('discard', { uid: discarded.uid, text: `${p.name} discarded ${game.cardName(discarded)} to cast ${name}.` }, { by: p.id });
+    }
     if (sacrificed) {
       moveObject(game, sacrificed, 'graveyard', { by: p.id, quiet: true });
       game.emit('sacrifice', { uid: sacrificed.uid, text: `${p.name} sacrificed ${game.cardName(sacrificed)} to cast ${name}.` }, { by: p.id });

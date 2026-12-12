@@ -8,11 +8,13 @@
 //               attacking · tapped · untapped · withCounter · basic · yourGraveyard ·
 //               equipped / enchanted (what the source is attached to) ·
 //               a colour word (black, white…) · nonX (nonblack, nonland, noncreature, nonAngel) ·
-//               a capitalised word is a type or subtype (Knight, Angel, Land)
+//               a capitalised word is a type or subtype (Knight, Angel, Land) ·
+//               token · commander · a keyword (flying, deathtouch…) · powerN / toughN / mvN (N or greater) ·
+//               powerLeN / toughLeN / mvLeN (N or less) · noCounters
 //
 //   matches(game, filter, target, ctx) -> boolean
 //     target: an object, or a player id; ctx: { source: uid, controller: pid }
-import { faceOf } from './layers.js';
+import { faceOf, characteristics, KEYWORD_WORDS } from './layers.js';
 
 const COLOR = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' };
 const TYPE_WORDS = ['creature', 'land', 'artifact', 'enchantment', 'planeswalker', 'instant', 'sorcery', 'battle'];
@@ -22,6 +24,24 @@ function typeLine(game, o) {
   return String(faceOf(game, o).type || '');
 }
 const hasType = (line, word) => new RegExp(`\\b${word}\\b`, 'i').test(line);
+// Mana value from the face's cost ({X} counts 0, a hybrid one, {2/W} two)
+export const manaValueOf = (game, o) => {
+  if (o.faceDown || o.token && !o.card) return 0;
+  const cost = String(faceOf(game, o).cost || '');
+  let n = 0;
+  for (const m of cost.matchAll(/\{([^}]+)\}/g)) { const s = m[1]; n += /^\d+$/.test(s) ? Number(s) : s === 'X' ? 0 : s.startsWith('2/') ? 2 : 1; }
+  return n;
+};
+// Inside a filter, characteristics (which run statics, whose filters come back here) are read once:
+// a nested look uses the printed face and until-end-of-turn changes only.
+let depth = 0;
+function live(game, o) {
+  if (depth > 0) { const f = faceOf(game, o); const pt = (f.pt || []).map((x) => Number(x) || 0); return { keywords: new Set([...(f.keywords || []), ...(o.temp?.keywords || [])].map((k) => String(k).toLowerCase())), power: pt[0] ?? null, toughness: pt[1] ?? null }; }
+  depth++;
+  try { return characteristics(game, o); } finally { depth--; }
+}
+// Changeling counts as every creature type, not as a card type or supertype
+const isSubtype = (w) => !/^(Creature|Land|Artifact|Enchantment|Planeswalker|Instant|Sorcery|Battle|Legendary|Basic|Snow|Token|Equipment|Aura|Vehicle)$/.test(w);
 const colorsOf = (game, o) => (o.faceDown ? [] : faceOf(game, o).colors || []);
 
 export function matches(game, filter, target, ctx = {}) {
@@ -72,7 +92,21 @@ export function matches(game, filter, target, ctx = {}) {
       if (hasType(line, w)) return false;
       continue;
     }
-    if (/^[A-Z]/.test(q)) { if (!hasType(line, q)) return false; continue; }
+    if (q === 'token') { if (!o.token) return false; continue; }
+    if (q === 'commander') { if (!o.isCommander) return false; continue; }
+    if (KEYWORD_WORDS.includes(q)) { if (!live(game, o).keywords.has(q)) return false; continue; }
+    const pw = /^power(\d+)$/.exec(q);
+    if (pw) { if (!((live(game, o).power ?? 0) >= Number(pw[1]))) return false; continue; }
+    // powerLe2, tough4 (4 or greater), toughLe2, mv4 (mana value 4 or greater), mvLe3, noCounters
+    const st = /^(power|tough|mv)(Le)?(\d+)$/.exec(q);
+    if (st) {
+      const c = st[1] === 'mv' ? null : live(game, o);
+      const v = st[1] === 'mv' ? manaValueOf(game, o) : st[1] === 'power' ? c.power ?? 0 : c.toughness ?? 0;
+      if (st[2] ? v > Number(st[3]) : v < Number(st[3])) return false;
+      continue;
+    }
+    if (q === 'noCounters') { if (Object.values(o.counters || {}).some((n) => n > 0)) return false; continue; }
+    if (/^[A-Z]/.test(q)) { if (!hasType(line, q) && !(isSubtype(q) && hasType(line, 'Creature') && new Set((faceOf(game, o).keywords || []).map((k) => String(k).toLowerCase())).has('changeling'))) return false; continue; }
     if (TYPE_WORDS.includes(q)) { if (!hasType(line, q)) return false; continue; }
     throw new Error(`Unknown filter word "${q}" in ${filter}`);
   }

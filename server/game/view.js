@@ -1,7 +1,8 @@
 // What one receiver is sent: stateFor(pid) and the event filter. This is the only place game state
 // leaves the server, so it is where hidden information is stripped: other players' hands, every
 // library's order and contents, face-down identities, seat tokens, and other players' peeks.
-import { canSee, isHiddenZone } from './zones.js';
+import { canSee, isHiddenZone, zoneList } from './zones.js';
+import { modeCount } from './sandbox.js';
 import { isAway, stopsOf, toDiscard } from './turns.js';
 import { castableFor, manaSources, landsElsewhereFor } from './mana.js';
 import { landsAllowed } from './statics.js';
@@ -72,8 +73,9 @@ function castInfo(game, me) {
       const t = castTargetsFor(game, o, f.face, me);
       if (t) f.targets = t;
       const modes = modesFor(game, o, f.face, me);
-      if (modes) { f.modes = modes; f.choose = scriptFor(game, o, f.face)?.choose || 1; }
+      if (modes) { const [least, most] = modeCount(game, scriptFor(game, o, f.face), me); f.modes = modes; f.choose = most; f.chooseMin = least; }
       const add = scriptFor(game, o, f.face)?.additional;
+      if (add?.discard) f.discard = zoneList(game, 'hand', me).filter((u) => u !== uid);
       if (add?.sacrifice) f.sacrifice = game.zones.battlefield.filter((u) => matches(game, add.sacrifice, game.objects.get(u), { controller: me, source: uid }));
     }
   }

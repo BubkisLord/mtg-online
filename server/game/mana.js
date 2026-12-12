@@ -406,6 +406,10 @@ function reduced(game, o, cost, face = 0) {
   const rule = scriptOf(game, o)?.costLess;
   let n = !rule ? 0 : rule === 'perCreature' ? game.zones.battlefield.filter((u) => /\bCreature\b/.test(characteristics(game, game.objects.get(u)).type)).length : Number(rule) || 0;
   const type = castFaces(game.card(o.card))[face]?.type || '';
+  // Affinity for artifacts: {1} less for each artifact you control
+  if ((castFaces(game.card(o.card))[face]?.keywords || game.card(o.card)?.keywords || []).some((k) => /^affinity/i.test(k)) && /Affinity for artifacts/.test(castFaces(game.card(o.card))[face]?.text || game.card(o.card)?.text || '')) {
+    n += game.zones.battlefield.filter((u) => { const x = game.objects.get(u); return x.controller === (o.controller ?? o.owner) && /\bArtifact\b/.test(characteristics(game, x).type); }).length;
+  }
   for (const st of staticsOf(game, o.controller ?? o.owner)) {
     if (st.costLess && st.spells && new RegExp(`\\b${st.spells}\\b`).test(type)) n += st.costLess;
   }

@@ -75,6 +75,7 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
   const was = (from === 'battlefield' || to === 'battlefield') && !old.ability ? characteristics(game, old) : null;
   if (old.ability) { removeObject(game, old); return { obj: null, old }; } // an ability leaving the stack just ends
   const visibleBefore = { public: canSee(game, old, null), seers: seersOf(game, old) };
+  const attachedBefore = from === 'battlefield' ? game.zones.battlefield.filter((u) => game.objects.get(u)?.attachedTo === old.uid) : [];
   removeObject(game, old);
   let obj = null;
   if (!(old.token && to !== 'battlefield')) {
@@ -103,7 +104,9 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
     const creature = to === 'battlefield' ? now.creature : was.creature;
     if (from === 'battlefield' && to === 'graveyard' && was.creature && game.turn) game.turn.creatureDied = true;
     (game.trig ||= []).push({ type: 'move', from, to, oldUid: old.uid, newUid: obj?.uid ?? null, card: old.card, face: old.face || 0, controller: obj && to === 'battlefield' ? obj.controller : old.controller, owner: old.owner,
-      token: !!old.token, tokenScript: old.token?.script || null, creature, land: /\bLand\b/.test(now.type), keywords: [...was.keywords], counters: { ...old.counters } });
+      token: !!old.token, tokenScript: old.token?.script || null, creature, land: /\bLand\b/.test(now.type), keywords: [...was.keywords], counters: { ...old.counters },
+      // what left the battlefield, as it was (a "whenever a Zombie you control dies" filter reads it), and what was attached to it
+      ...(from === 'battlefield' && { snap: { ...old, zone: 'battlefield', counters: { ...old.counters } }, attached: attachedBefore }) });
   }
   if (!quiet) emitZoneChange(game, old, obj, from, to, visibleBefore, by);
   // "Exile ... until this leaves the battlefield" (Oblivion Ring): those cards come back now.
