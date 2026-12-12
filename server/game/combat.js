@@ -9,6 +9,8 @@
 // On objects: attacking (the player attacked), blocking (the attacker's uid), blockOrder (when it
 // blocked: the attacker deals damage to its blockers in that order), blocked (stays true once blocked).
 import { GameError } from './errors.js';
+import { staticsOf } from './statics.js';
+import { parseCost, solve, manaSources, applyPayment } from './mana.js';
 import { moveObject } from './zones.js';
 import { record } from './triggers.js';
 import { goToStep, playerLeaves, isAway } from './turns.js';
@@ -80,6 +82,8 @@ export function endCombat(game) {
 // trample); deathtouch makes 1 lethal; lifelink gains its controller that much; a commander's damage
 // to a player counts as commander damage.
 export function autoDamage(game) {
+  // Fog: "Prevent all combat damage that would be dealt this turn"
+  if (game.turn?.preventCombat) return { players: {}, creatures: {}, lifelink: {}, cmd: {}, deathtouch: [] };
   const atk = [], blockersOf = new Map();
   for (const uid of game.zones.battlefield) {
     const o = game.objects.get(uid);
@@ -215,9 +219,9 @@ function applyDamage(game, p, next, { mode, first }) {
     deathtouch: (first ? next.deathtouch || [] : prev.deathtouch).filter((u) => next.creatures[u] > 0),
     final: false,
   };
-  const how = first ? (mode === 'auto' ? 'Combat damage (worked out automatically)' : `Combat damage (assigned by ${p.name})`) : `${p.name} adjusted combat damage`;
+  const how = first && mode === 'auto' && game.turn?.preventCombat ? 'Combat damage (all of it prevented this turn)' : first ? (mode === 'auto' ? 'Combat damage (worked out automatically)' : `Combat damage (assigned by ${p.name})`) : `${p.name} adjusted combat damage`;
   const life = Object.keys(next.players).map((pid) => `${game.playerName(pid)} at ${game.playerById(pid).life}`).join(', ');
-  game.emit('combatDamage', { damage: c.damage, text: `${how}: ${totalLine(game, c.damage)}.${extra}${life ? ` Life: ${life}.` : ''}` }, { by: p.id });
+  game.emit('combatDamage', { damage: c.damage, adjusted: !first, text: `${how}: ${totalLine(game, c.damage)}.${extra}${life ? ` Life: ${life}.` : ''}` }, { by: p.id });
   // A player brought to 0 life (or lethal commander damage) loses now, and the damage is final.
   const lethal = game.mode?.commanderDamage;
   for (const t of game.players) {
@@ -280,6 +284,25 @@ function declareAttackers(game, p) {
   if (game.turn.step !== 'attackers' || !c) throw new GameError('Attackers are declared in the declare attackers step');
   if (c.declared) throw new GameError('Attackers have already been declared');
   const atk = game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => o.attacking);
+  // Propaganda, Ghostly Prison: {N} for each creature attacking that player, paid now or no attack
+  let tax = 0;
+  const taxed = [];
+  for (const pid of new Set(atk.map((o) => o.attacking))) {
+    if (!game.playerById(pid)) continue;
+    const each = staticsOf(game, pid).reduce((n, st) => n + (st.attackTax || 0), 0);
+    if (!each) continue;
+    const k = atk.filter((o) => o.attacking === pid).length;
+    tax += each * k;
+    taxed.push(`{${each * k}} to attack ${game.playerName(pid)}`);
+  }
+  let paidTax = '';
+  if (tax) {
+    const cost = parseCost(`{${tax}}`);
+    const pay = solve(cost, { pool: p.manaPool, sources: manaSources(game, p.id), life: p.life, x: 0 });
+    if (!pay) throw new GameError(`Attacking costs ${taxed.join(' and ')}: not enough mana. Take some attackers back.`);
+    applyPayment(game, p, pay);
+    paidTax = ` ${p.name} paid ${taxed.join(' and ')}.`;
+  }
   c.declared = true;
   if (!atk.length) {
     game.emit('declareAttackers', { uids: [], text: `${p.name} attacks with nothing: no blockers or combat damage this turn.` }, { by: p.id });
@@ -290,7 +313,7 @@ function declareAttackers(game, p) {
   for (const o of atk) record(game, { type: 'attack', uid: o.uid, defender: o.attacking, controller: o.controller });
   c.defenders = [...new Set(atk.map((o) => o.attacking))];
   const by = c.defenders.map((pid) => `${atk.filter((o) => o.attacking === pid).map((o) => game.cardName(o)).join(', ')} at ${game.playerName(pid)}`);
-  game.emit('declareAttackers', { uids: atk.map((o) => o.uid), text: `${p.name} attacks with ${plural(atk.length, 'creature')}: ${by.join('; ')}.` }, { by: p.id });
+  game.emit('declareAttackers', { uids: atk.map((o) => o.uid), text: `${p.name} attacks with ${plural(atk.length, 'creature')}: ${by.join('; ')}.${paidTax}` }, { by: p.id });
   goToStep(game, 'blockers');
 }
 

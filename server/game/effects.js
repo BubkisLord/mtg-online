@@ -18,6 +18,7 @@ import { characteristics, hasKeyword } from './layers.js';
 import { legalTargets, pickTargets, targetName, targetCount } from './targets.js';
 import { checkIf } from './triggers.js';
 import { matches } from './targets-filter.js';
+import { tokenSpec } from '../cards/tokens.js';
 
 // The script for an object as it would be cast (face: which half), or null when it is manual.
 // An ability on the stack is its own one-part script.
@@ -27,7 +28,26 @@ export function scriptFor(game, o, face = o?.face || 0) {
   const card = game.card(o.card);
   if (!card) return null;
   const name = castFaces(card)[face]?.name || card.name;
-  return scriptByName(name, card);
+  return withModes(scriptByName(name, card), o.modes);
+}
+
+// A modal spell ("Choose one —"): { modes: [part…], choose: n }. Once its modes are chosen (on cast)
+// the chosen parts are its spell; before that it has none.
+export function withModes(script, modes) {
+  if (!script?.modes || !Array.isArray(modes)) return script;
+  return { ...script, spell: modes.map((i) => script.modes[i]).filter(Boolean) };
+}
+
+// For the cast menu: each mode, what it would target and whether it can be chosen now.
+export function modesFor(game, o, face, pid) {
+  const script = scriptFor(game, { ...o, modes: null }, face);
+  if (!script?.modes) return null;
+  return script.modes.map((part, index) => {
+    if (!part.target) return { index, text: part.text, ok: true, targets: null };
+    const [min, max] = targetCount(part);
+    const legal = legalTargets(game, { ...o, controller: pid }, part, pid);
+    return { index, text: part.text, ok: legal.length >= min, targets: { legal, min, max, spell: String(part.target).startsWith('spell') } };
+  });
 }
 
 // The one targeted part of a script (v1 scripts have at most one).
@@ -87,6 +107,19 @@ export function dealDamage(game, srcObj, t, n, { controller }) {
   }
   if (lifelink) { const me = pl(game, controller); if (me) { me.life += n; said += `, ${me.name} gains ${n} (lifelink)`; } }
   return said;
+}
+
+// Scry / surveil: a look at the top N that the resolving spell waits on.
+function look(game, ctx, n, reason) {
+  const p = pl(game, ctx.controller);
+  if (!p) return null;
+  const past = reason === 'scry' ? 'scried' : 'surveilled';
+  if (ctx.answer) return `${p.name} ${past} ${n}`;
+  const uids = zoneList(game, 'library', p.id).slice(0, n);
+  if (!uids.length) return null;
+  p.peek = { uids, from: 'library', of: p.id, reason, resume: ctx.stackUid };
+  game.emit('peek', { pid: p.id, of: p.id, from: 'library', n: uids.length, text: `${p.name} ${reason === 'scry' ? 'scries' : 'surveils'} ${uids.length}.` }, { by: null, manual: false });
+  return { waitPeek: true };
 }
 
 const EFFECTS = {
@@ -240,16 +273,9 @@ const EFFECTS = {
   },
   // Scry N: the controller looks at the top N and puts any of them on the bottom. Resolution waits
   // for them (the table's own top-or-bottom look, finished with peekDone).
-  scry(game, ctx, n) {
-    const p = pl(game, ctx.controller);
-    if (!p) return null;
-    if (ctx.answer) return `${p.name} scried ${n}`;
-    const uids = zoneList(game, 'library', p.id).slice(0, n);
-    if (!uids.length) return null;
-    p.peek = { uids, from: 'library', of: p.id, reason: 'scry', resume: ctx.stackUid };
-    game.emit('peek', { pid: p.id, of: p.id, from: 'library', n: uids.length, text: `${p.name} scries ${uids.length}.` }, { by: null, manual: false });
-    return { waitPeek: true };
-  },
+  scry(game, ctx, n) { return look(game, ctx, n, 'scry'); },
+  // Surveil N: the same look, but cards go to the graveyard instead of the bottom.
+  surveil(game, ctx, n) { return look(game, ctx, n, 'surveil'); },
   // Counters: { addCounter: n } or { addCounter: { n, kind, morbid: n } } (morbid: that many instead
   // if a creature died this turn).
   addCounter(game, ctx, v, eff) {
@@ -352,18 +378,22 @@ const EFFECTS = {
     return out.join(', ') || null;
   },
   // Create a token: { createToken: { name, pt, types, colors, text }, to: 'targetController' | 'you' }.
-  createToken(game, ctx, spec, eff) {
+  // { createToken: { kind: 'Treasure', n, tapped } } for a predefined token (cards/tokens.js); a token
+  // may carry its own `script` (an Equipment token's static, a creature token's trigger).
+  createToken(game, ctx, raw, eff) {
+    const spec = tokenSpec(raw);
     const pid = eff.to === 'targetController' ? ctx.targetControllers?.[0] : ctx.controller;
     const p = pl(game, pid);
     if (!p) return null;
     const n = spec.n || 1;
     for (let i = 0; i < n; i++) {
-      const o = newObject(game, { card: null, owner: p.id, controller: p.id, zone: 'battlefield', token: { name: spec.name, pt: spec.pt || null, colors: spec.colors || [], types: spec.types || 'Token Creature', text: spec.text || '', keywords: spec.keywords || [] } });
+      const o = newObject(game, { card: null, owner: p.id, controller: p.id, zone: 'battlefield', token: { name: spec.name, pt: spec.pt || null, colors: spec.colors || [], types: spec.types || 'Token Creature', text: spec.text || '', keywords: spec.keywords || [], ...(spec.script && { script: spec.script }) } });
       game.zones.battlefield.push(o.uid);
       o.summoningSick = true;
+      if (spec.tapped) o.tapped = true;
       (game.trig ||= []).push({ type: 'move', from: null, to: 'battlefield', oldUid: null, newUid: o.uid, card: null, face: 0, controller: p.id, owner: p.id, token: true, creature: /\bCreature\b/.test(o.token.types), land: false, keywords: spec.keywords || [], counters: {} });
     }
-    return `${p.name} created ${n === 1 ? 'a' : n} ${spec.pt ? `${spec.pt.join('/')} ` : ''}${spec.name} token${n === 1 ? '' : 's'}`;
+    return `${p.name} created ${n === 1 ? 'a' : n}${spec.tapped ? ' tapped' : ''} ${spec.pt ? `${spec.pt.join('/')} ` : ''}${spec.name} token${n === 1 ? '' : 's'}`;
   },
   // Until end of turn, the target has a keyword: { grantKeyword: 'unblockable' } (Rogue's Passage).
   grantKeyword(game, ctx, k, eff) {
@@ -417,6 +447,65 @@ const EFFECTS = {
       if (pay) { applyPayment(game, p, pay); return `${p.name} paid ${m[1]} for ward`; }
     }
     return EFFECTS.counter(game, { ...ctx, targets: [spell.uid] });
+  },
+  // Explore (a Map token): reveal the top card; a land goes to hand, otherwise a +1/+1 counter on the
+  // creature and its controller may put the revealed card into their graveyard.
+  explore(game, ctx, _v, eff) {
+    const o = objOf(game, who(game, ctx, eff.to ?? (ctx.part.target ? 'target' : 'self'))[0]);
+    if (!o || o.zone !== 'battlefield') return null;
+    const p = pl(game, o.controller);
+    if (!p) return null;
+    const top = game.objects.get(zoneList(game, 'library', p.id)[0]);
+    const name = game.cardName(o);
+    if (ctx.answer) {
+      o.counters['+1/+1'] = (o.counters['+1/+1'] || 0) + 1;
+      const toYard = ctx.answer[0] === 'graveyard' && top;
+      if (toYard) moveObject(game, top, 'graveyard', { by: null, quiet: true });
+      return `${name} explored: a +1/+1 counter${toYard ? `, and ${game.cardName(top)} went to the graveyard` : ', the card stays on top'}`;
+    }
+    if (!top) { o.counters['+1/+1'] = (o.counters['+1/+1'] || 0) + 1; return `${name} explored (empty library): a +1/+1 counter`; }
+    const card = game.card(top.card);
+    game.emit('reveal', { pid: p.id, card: top.card, text: `${p.name} revealed ${card?.name || 'a card'} (explore).` }, { by: null, manual: false });
+    if (/\bLand\b/.test(card?.type || '')) { moveObject(game, top, 'hand', { by: null, quiet: true }); return `${name} explored: ${card.name} went to ${p.name}'s hand`; }
+    return { wait: { pid: p.id, kind: 'resolve', prompt: `${name} explores: ${card?.name || 'the revealed card'} — keep it on top, or put it into your graveyard?`, options: [{ value: 'top', label: 'Keep it on top' }, { value: 'graveyard', label: 'Into the graveyard', card: top.card }], min: 1, max: 1 } };
+  },
+  // Exile the top N cards of your library; you may play them this turn (Junk token, impulse draw).
+  impulse(game, ctx, n) {
+    const p = pl(game, ctx.controller);
+    if (!p) return null;
+    const names = [];
+    for (const u of zoneList(game, 'library', p.id).slice(0, n)) {
+      const { obj } = moveObject(game, game.objects.get(u), 'exile', { by: null, quiet: true });
+      if (obj) { obj.playableBy = { pid: p.id, turn: game.turn?.number }; names.push(game.cardName(obj)); }
+    }
+    return names.length ? `${p.name} exiled ${names.join(', ')} and may play ${names.length === 1 ? 'it' : 'them'} this turn` : null;
+  },
+  // A token that's a copy of the target (or of the source): { copyToken: n } or { copyToken: n, to: 'self' }.
+  copyToken(game, ctx, n, eff) {
+    const out = [];
+    const p = pl(game, ctx.controller);
+    if (!p) return null;
+    for (const t of who(game, ctx, eff.to)) {
+      const src = objOf(game, t);
+      if (!src || src.zone !== 'battlefield' || isPlayerId(game, t)) continue;
+      const c = characteristics(game, src);
+      const card = src.card ? game.card(src.card) : null;
+      const script = src.token ? src.token.script : card ? scriptByName(c.name, card) : null;
+      const token = src.token && !src.card ? { ...src.token } : { name: c.name, pt: card?.pt ? null : src.token?.pt || null, colors: [...(c.colors || [])], types: `Token ${c.type}`, text: c.text || '', keywords: [...(card?.keywords || src.token?.keywords || [])], copy: true, ...(script && { script }) };
+      for (let i = 0; i < (n || 1); i++) {
+        const o = newObject(game, { card: src.card || null, owner: p.id, controller: p.id, zone: 'battlefield', token: structuredClone(token) });
+        game.zones.battlefield.push(o.uid);
+        o.summoningSick = true;
+        (game.trig ||= []).push({ type: 'move', from: null, to: 'battlefield', oldUid: null, newUid: o.uid, card: o.card, face: 0, controller: p.id, owner: p.id, token: true, creature: c.creature, land: /\bLand\b/.test(c.type), keywords: [...c.keywords], counters: {} });
+      }
+      out.push(`${p.name} created ${n > 1 ? `${n} tokens that are copies` : 'a token that is a copy'} of ${c.name}`);
+    }
+    return out.join(', ') || null;
+  },
+  // Prevent all combat damage that would be dealt this turn (Fog).
+  preventCombatDamage(game) {
+    if (game.turn) game.turn.preventCombat = true;
+    return 'all combat damage this turn will be prevented';
   },
   // Undying / persist: the card that died returns to the battlefield with a counter.
   returnFromGraveyard(game, ctx, kind) {
@@ -492,6 +581,8 @@ export function resolveScripted(game, o, script, spellName, { ask }) {
 // Could this face be cast for its targets right now? (An untargeted or manual spell: yes; a scripted
 // targeted one only with enough legal targets. Counterspell on an empty stack can't be cast.)
 export function hasTargetsFor(game, o, face = 0, pid = o.controller ?? o.owner) {
+  const modes = modesFor(game, o, face, pid);
+  if (modes) return modes.filter((m) => m.ok).length >= (scriptFor(game, o, face)?.choose || 1);
   const part = targetedPart(scriptFor(game, o, face));
   return !part || legalTargets(game, { ...o, controller: pid }, part, pid).length >= targetCount(part)[0];
 }

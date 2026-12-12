@@ -184,7 +184,9 @@ test('statics: anthems, granted keywords, equipment; activated abilities', () =>
   assert.deepEqual(act, [{ cost: '{2}, {T}, sacrifice', do: [{ draw: 2 }], text: '{2}, {T}, Sacrifice Test Rock: Draw two cards.' }]);
   const cover = draftScript(card('Cover', 'Artifact', '{2}, Sacrifice this artifact: Target player draws a card.')).activated[0];
   assert.deepEqual([cover.target, cover.do], ['player', [{ draw: 1, to: 'target' }]]);
-  assert.equal(draftScript(card('Test', 'Artifact', '{1}, Sacrifice a creature: Draw a card.')), null, 'sacrificing something else is not a template');
+  assert.deepEqual(draftScript(card('Test', 'Artifact', '{1}, Sacrifice a creature: Draw a card.')).activated[0], { cost: '{1}', sacrificeCost: 'creature.you', do: [{ draw: 1 }], text: '{1}, Sacrifice a creature: Draw a card.' });
+  assert.equal(draftScript(card('Test', 'Creature — Ogre', 'Sacrifice another Goblin: This creature gets +2/+0 until end of turn.')).activated[0].sacrificeCost, 'permanent.you.other.Goblin');
+  assert.equal(draftScript(card('Test', 'Artifact', '{1}, Sacrifice two creatures: Draw a card.')), null, 'two at once is not a template');
   assert.equal(draftScript(card('Test', 'Creature — Myr', 'When this creature dies, return another target artifact card from your graveyard to your hand.')), null);
   const tok = sentence('Create a 1/1 colorless Thopter artifact creature token with flying').effects[0].createToken;
   assert.equal(tok.types, 'Token Artifact Creature — Thopter');

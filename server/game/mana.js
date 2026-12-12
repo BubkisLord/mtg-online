@@ -6,7 +6,8 @@ import { hasKeyword, allStatics, scriptOf, characteristics } from './layers.js';
 import { matches } from './targets-filter.js';
 import { KEYWORDS } from '../cards/keywords.js';
 import { GameError } from './errors.js';
-import { landsAllowed, landsFromSource } from './statics.js';
+import { moveObject } from './zones.js';
+import { landsAllowed, landsFromSource, staticsOf } from './statics.js';
 
 export const COLORS = ['W', 'U', 'B', 'R', 'G', 'C'];
 const WUBRG = ['W', 'U', 'B', 'R', 'G'];
@@ -36,7 +37,7 @@ export function parseCost(str) {
 }
 
 export const costText = (cost, x = 0, extraGeneric = 0) => {
-  const n = cost.generic + extraGeneric + cost.x * x;
+  const n = Math.max(0, cost.generic + extraGeneric + cost.x * x - (cost.less || 0));
   const pip = (p) => `{${p.kind === 'snow' ? 'S' : p.kind === 'twobrid' ? `2/${p.colors[0]}` : p.kind === 'phyrexian' ? `${p.colors.join('/')}/P` : p.colors.join('/')}}`;
   const s = (n ? `{${n}}` : '') + cost.pips.map(pip).join('');
   return s || '{0}';
@@ -127,11 +128,15 @@ export function parseManaAbilities(text) {
     if (/^(\{[WUBRGC]\})+$/.test(what)) choices = [syms];
     else if (syms.length > 1 && what.replace(/\{[WUBRGC]\}/g, '').replace(/,|\bor\b|\s/g, '') === '') choices = syms.map((c) => [c]);
     else if (/^one mana of any colou?r$/i.test(what)) choices = WUBRG.map((c) => [c]);
+    // "Add {G} or one mana of the chosen color." (Thriving lands, Valgavoth's Lair): worked out on the battlefield
+    else if (/^(?:((?:\{[WUBRG]\})) or )?one mana of the chosen colou?r$/i.test(what)) choices = { chosen: syms };
     // worked out on the battlefield (manaAbilitiesOf): the commander's colours, an opponent's lands'
     else if (/^one mana of any colou?r in your commanders?'s? colou?r identity$/i.test(what)) choices = 'identity';
     else if (/^one mana of any colou?r that a land an opponent controls could produce$/i.test(what)) choices = 'opponentLands';
     if (choices) out.push({ choices, extra: m[2].trim() });
   }
+  // "{T}, Remove a charge counter from this land: Add one mana of any color." (Vivid lands)
+  for (const m of String(text || '').matchAll(/^\{T\}, Remove an? (\w+) counter from [^:]+: Add one mana of any colou?r\.$/gm)) out.push({ choices: WUBRG.map((c) => [c]), extra: '', counter: m[1] });
   return out;
 }
 
@@ -161,6 +166,11 @@ export function manaAbilitiesOf(game, o) {
   const face = card?.faces?.[o.face || 0];
   const text = o.token ? o.token.text : (o.face && face ? face.text : card?.text ?? face?.text);
   const type = o.token ? o.token.types : (o.face && face ? face.type : card?.type ?? face?.type) || '';
+  // Powerstone, Vibranium: {C} that only casts artifact spells
+  if (scriptOf(game, o)?.manaOnlyArtifact) return [{ choices: [['C']], extra: '', onlyArtifact: true, type }];
+  // Treasure and Gold: sacrifice it for one mana of any colour (cards/tokens.js)
+  const sac = scriptOf(game, o)?.manaSac;
+  if (sac) return [{ choices: WUBRG.map((c) => [c]), extra: '', sacrifice: true, tap: sac.tap !== false, type }];
   const abilities = parseManaAbilities(text);
   if (!abilities.length) { // a custom basic with no reminder text still taps for its colour
     const colors = Object.entries(BASIC).filter(([t]) => new RegExp(`\\b${t}\\b`).test(type)).map(([, c]) => c);
@@ -175,6 +185,7 @@ export function manaAbilitiesOf(game, o) {
   return abilities.map((a) => {
     let { choices } = a;
     // "Any colour in your commander's colour identity" (Arcane Signet, Command Tower): none without one.
+    if (choices?.chosen) choices = [...new Set([...choices.chosen, ...(o.chosenColor ? [o.chosenColor] : [])])].map((c) => [c]);
     if (choices === 'identity') {
       const ids = new Set();
       for (const x of game.objects.values()) if (x.isCommander && x.owner === o.controller) for (const c of game.card(x.card)?.identity || []) ids.add(c);
@@ -195,6 +206,7 @@ export function manaAbilitiesOf(game, o) {
     return { ...a, choices, type };
   }).filter((a) => {
     if (!a.choices.length) return false;
+    if (a.counter && !(o.counters?.[a.counter] > 0)) return false;
     // "Activate only if you control five or more lands." (Temple of the False God)
     const need = /Activate only if you control (\w+) or more lands/i.exec(a.extra || '');
     if (need) {
@@ -213,8 +225,9 @@ export function manaSources(game, pid) {
   const out = [];
   for (const uid of game.zones.battlefield) {
     const o = game.objects.get(uid);
-    if (o.controller !== pid || o.tapped) continue;
+    if (o.controller !== pid) continue;
     const abilities = manaAbilitiesOf(game, o);
+    if (o.tapped && !(abilities[0]?.sacrifice && !abilities[0].tap)) continue; // Gold needs no untapping
     const filter = filterAbilityOf(game, o);
     if (!abilities.length && !filter) continue;
     const type = abilities[0]?.type || game.card(o.card)?.type || '';
@@ -229,8 +242,12 @@ export function manaSources(game, pid) {
     // Pain: "This land deals 1 damage to you." for the colours of that ability (Battlefield Forge, talismans).
     const pain = {};
     for (const a of abilities) { const m = PAIN.exec(a.extra || ''); if (m) for (const ch of a.choices) for (const c of ch) pain[c] = Math.max(pain[c] || 0, Number(m[1])); }
+    // Colours only a counter-costing ability makes (Vivid lands): taking one removes a counter.
+    const free = new Set(singles.filter((a) => !a.counter).flatMap((a) => a.choices.map((c) => c[0])));
+    const costly = singles.find((a) => a.counter);
+    const counterCost = costly ? { kind: costly.counter, colors: WUBRG.filter((c) => !free.has(c)) } : null;
     const extra = (singles.length ? singles : abilities).map((a) => a.extra).filter((x) => x && !PAIN.test(x) && !/^Activate only if/i.test(x))[0] || '';
-    out.push({ uid, units, creature, snow: /\bSnow\b/.test(type), extra, pain, name: game.cardName(o), ...(filter && { filter }) });
+    out.push({ uid, units, creature, snow: /\bSnow\b/.test(type), extra, pain, name: game.cardName(o), ...(filter && { filter }), ...(abilities[0].sacrifice && { sacrifice: true, extra: 'sacrificed it' }), ...(abilities[0].onlyArtifact && { onlyArtifact: true }), ...(counterCost?.colors.length && { counterCost }) });
   }
   return out;
 }
@@ -271,7 +288,7 @@ function assign(cost, n, m) {
 function sourceWeight(src, demand) {
   const colors = new Set(src.units.flat());
   const want = Math.max(0, ...[...colors].map((c) => demand[c] || 0));
-  return 10 + 4 * (colors.size - 1) + (src.creature ? 8 : 0) + Math.min(want, 6);
+  return 10 + 4 * (colors.size - 1) + (src.creature ? 8 : 0) + (src.sacrifice ? 40 : 0) + Math.min(want, 6);
 }
 
 // Can `cost` (with X = x and extra generic) be paid from `pool` and `sources`? Returns the cheapest
@@ -282,7 +299,7 @@ export function solve(cost, { pool, sources, life = 0, x = 0, extraGeneric = 0, 
   const combos = 1 << Math.min(twobrids.length, 6);
   for (let mask = 0; mask < combos; mask++) {
     const slots = []; // { colors: [...] | null (any), snow, phyrexian }
-    let generic = cost.generic + extraGeneric + cost.x * x;
+    let generic = Math.max(0, cost.generic + extraGeneric + cost.x * x - (cost.less || 0));
     cost.pips.forEach((p, i) => {
       const t = twobrids.indexOf(i);
       if (t >= 0 && mask & (1 << t)) { generic += 2; return; }
@@ -343,7 +360,8 @@ function solveSlots(slots, { pool, sources, life, demand }) {
   for (const [si, used] of made) {
     const s = sources[si];
     const hurt = painOf(s.pain, used);
-    res.tap.push({ uid: s.uid, made: used, name: s.name, extra: hurt ? `it dealt ${hurt} damage to you` : s.extra, hurt });
+    const counter = s.counterCost && used.some((c) => s.counterCost.colors.includes(c)) ? s.counterCost.kind : null;
+    res.tap.push({ uid: s.uid, made: used, name: s.name, extra: hurt ? `it dealt ${hurt} damage to you` : counter ? `removed a ${counter} counter` : s.extra, hurt, ...(s.sacrifice && { sacrifice: true }), ...(counter && { counter }) });
     // a source that makes more than was needed (Sol Ring for {1}) leaves the rest in the pool
     const rest = s.units.map((u) => u[0]);
     for (const c of used) { const k = rest.indexOf(c); if (k >= 0) rest.splice(k, 1); else rest.pop(); }
@@ -382,17 +400,23 @@ function pickSources(game, pid, pay) {
 
 // The payment for casting object o (face, X): null when it can't be paid.
 // "This spell costs {1} less to cast for each creature on the battlefield" (a script's `costLess`).
-function reduced(game, o, cost) {
+// "Dragon spells you cast cost {1} less to cast" (a static { costLess: n, spells: 'Dragon' } on a
+// permanent the caster controls): the type line of the face being cast has that word.
+function reduced(game, o, cost, face = 0) {
   const rule = scriptOf(game, o)?.costLess;
-  if (!rule) return cost;
-  const n = rule === 'perCreature' ? game.zones.battlefield.filter((u) => /\bCreature\b/.test(characteristics(game, game.objects.get(u)).type)).length : Number(rule) || 0;
-  return { ...cost, generic: Math.max(0, cost.generic - n) };
+  let n = !rule ? 0 : rule === 'perCreature' ? game.zones.battlefield.filter((u) => /\bCreature\b/.test(characteristics(game, game.objects.get(u)).type)).length : Number(rule) || 0;
+  const type = castFaces(game.card(o.card))[face]?.type || '';
+  for (const st of staticsOf(game, o.controller ?? o.owner)) {
+    if (st.costLess && st.spells && new RegExp(`\\b${st.spells}\\b`).test(type)) n += st.costLess;
+  }
+  return n ? { ...cost, less: (cost.less || 0) + n } : cost; // taken off the generic part, X included
 }
 
 export function paymentFor(game, p, o, { face = 0, x = 0, pay = null, cost: costStr = null } = {}) {
   const f = castFaces(game.card(o.card))[face];
-  const cost = reduced(game, o, parseCost(costStr ?? f?.cost));
-  const sources = pickSources(game, p.id, pay);
+  const cost = reduced(game, o, parseCost(costStr ?? f?.cost), face);
+  const artifact = /\bArtifact\b/.test(f?.type || '');
+  const sources = pickSources(game, p.id, pay).filter((s) => artifact || !s.onlyArtifact);
   return {
     cost, face: f, tax: taxFor(game, o),
     payment: solve(cost, { pool: p.manaPool, sources, life: p.life, x, extraGeneric: taxFor(game, o), demand: demandFor(game, p.id, o.uid) }),
@@ -402,8 +426,9 @@ export function paymentFor(game, p, o, { face = 0, x = 0, pay = null, cost: cost
 // The largest X this face can be cast with (0 when there is no X, -1 when it can't be cast at all).
 export function maxX(game, p, o, face = 0, costStr = null) {
   const f = castFaces(game.card(o.card))[face];
-  const cost = reduced(game, o, parseCost(costStr ?? f?.cost));
-  const args = { pool: p.manaPool, sources: manaSources(game, p.id), life: p.life, extraGeneric: taxFor(game, o) };
+  const cost = reduced(game, o, parseCost(costStr ?? f?.cost), face);
+  const artifact = /\bArtifact\b/.test(f?.type || '');
+  const args = { pool: p.manaPool, sources: manaSources(game, p.id).filter((s) => artifact || !s.onlyArtifact), life: p.life, extraGeneric: taxFor(game, o) };
   if (!solve(cost, { ...args, x: 0 })) return -1;
   if (!cost.x) return 0;
   let x = 0;
@@ -442,8 +467,20 @@ export function castableFor(game, pid) {
       const mx = maxX(game, p, o, f.face);
       const late = timingProblem(game, pid, game.card(o.card), f);
       const alts = altCostsFor(game, pid, game.card(o.card)).filter((a) => a.from === 'hand').map((a) => ({ ...a, met: a.ok, ok: a.ok && maxX(game, p, o, f.face, a.cost) >= 0 })); // met: its condition (spectacle)
-      return { face: f.face, name: f.name, cost: costText(parseCost(f.cost), 0, taxFor(game, o)), ok: mx >= 0 || alts.some((a) => a.ok), now: !late, late, maxX: Math.max(0, mx), hasX: parseCost(f.cost).x > 0, permanent: isPermanentType(f.type), ...(alts.length && { alts, normal: mx >= 0 }) };
+      return { face: f.face, name: f.name, cost: costText(reduced(game, o, parseCost(f.cost), f.face), 0, taxFor(game, o)), ok: mx >= 0 || alts.some((a) => a.ok), now: !late, late, maxX: Math.max(0, mx), hasX: parseCost(f.cost).x > 0, permanent: isPermanentType(f.type), ...(alts.length && { alts, normal: mx >= 0 }) };
     });
+  }
+  // Cards exiled that I may play this turn (Junk tokens, impulse draw): cast from exile.
+  for (const uid of game.zones.exile || []) {
+    const o = game.objects.get(uid);
+    if (o?.playableBy?.pid !== pid || o.playableBy.turn !== game.turn?.number) continue;
+    const faces = castFaces(game.card(o.card));
+    out[uid] = faces.filter((f) => !isLandType(f.type)).map((f) => {
+      const mx = maxX(game, p, o, f.face);
+      const late = timingProblem(game, pid, game.card(o.card), f);
+      return { face: f.face, name: f.name, cost: costText(reduced(game, o, parseCost(f.cost), f.face), 0, 0), ok: mx >= 0, now: !late, late, maxX: Math.max(0, mx), hasX: parseCost(f.cost).x > 0, permanent: isPermanentType(f.type), from: 'exile' };
+    });
+    if (!out[uid].length) delete out[uid];
   }
   // Cards in my graveyard with flashback: castable from there for that cost.
   for (const uid of z.graveyard) {
@@ -463,7 +500,12 @@ export function castableFor(game, pid) {
 export function applyPayment(game, p, payment) {
   for (const [c, n] of Object.entries(payment.fromPool)) p.manaPool[c] -= n;
   for (const [c, n] of Object.entries(payment.float)) p.manaPool[c] += n;
-  for (const t of payment.tap) game.objects.get(t.uid).tapped = true;
+  for (const t of payment.tap) {
+    const o = game.objects.get(t.uid);
+    if (t.sacrifice) moveObject(game, o, 'graveyard', { by: p.id, quiet: true }); // Treasure
+    else o.tapped = true;
+    if (t.counter && o.counters?.[t.counter] > 0) o.counters[t.counter] -= 1; // Vivid lands
+  }
   if (payment.life) p.life -= payment.life;
   for (const t of payment.tap) if (t.hurt) p.life -= t.hurt;
 }

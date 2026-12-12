@@ -25,7 +25,13 @@ export function table(deck, db = fixtureDb()) {
   function toHand(g, pid, name) {
     const lib = zone(g, pid, 'library');
     const uid = lib.find((u) => obj(g, u).card === ref(name));
-    assert.ok(uid, `${name} is in the library`);
+    if (!uid) { // drawn already (the seeded opening hand): use that copy, moved to the end of the hand
+      const hand = zone(g, pid, 'hand');
+      const inHand = hand.find((u) => obj(g, u).card === ref(name));
+      assert.ok(inHand, `${name} is in the library or the hand`);
+      hand.splice(hand.indexOf(inHand), 1); hand.push(inHand);
+      return inHand;
+    }
     g.act(pid, { type: 'peek', n: lib.length });
     g.act(pid, { type: 'peekDone', hand: [uid] });
     return zone(g, pid, 'hand').at(-1);

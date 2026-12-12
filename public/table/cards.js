@@ -7,7 +7,7 @@
 //         .mtg-card | .tb-back, .tb-flags
 //       .tb-upright  (counters and the P/T plate: follow the card's footprint but never rotate)
 import { renderCard } from '../card-frame.js';
-import { h, cardOf, cardBack, effectivePT, esc, ICON, cardName, isCreature, isSick } from './util.js';
+import { h, cardOf, cardBack, effectivePT, printedPT, esc, ICON, cardName, isCreature, isSick } from './util.js';
 
 const COUNTER_SHORT = { '+1/+1': '+1/+1', '-1/-1': '−1/−1', loyalty: '', charge: 'Charge', time: 'Time', lore: 'Lore', shield: 'Shield', stun: 'Stun', oil: 'Oil', fade: 'Fade', age: 'Age' };
 
@@ -18,8 +18,8 @@ export function objSignature(state, obj, size) {
 
 // width expression for a card: px string or CSS var expression
 export function makeObjNode(ctx, uid) {
-  const el = h('div.tb-obj', { dataset: { uid } },
-    h('div.tb-fly', {}, h('div.tb-tilt', {}, h('div.tb-face'), h('div.tb-flags'), h('div.tb-cbtag')), h('div.tb-upright', {}, h('div.tb-badges'), h('div.tb-ptmod'), h('div.tb-hp'), h('div.tb-zzz', { title: 'Summoning sickness: it can’t attack or use {T} abilities this turn', text: 'z' }))));
+  const el = h('div.tb-obj', { dataset: { uid, drop: 'card' } },
+    h('div.tb-fly', {}, h('div.tb-tilt', {}, h('div.tb-face'), h('div.tb-flags'), h('div.tb-cbtag')), h('div.tb-upright', {}, h('div.tb-badges'), h('div.tb-ptmod'), h('div.tb-zzz', { title: 'Summoning sickness: it can’t attack or use {T} abilities this turn', text: 'z' }))));
   el._sig = '';
   return el;
 }
@@ -67,26 +67,38 @@ export function fillObjNode(ctx, el, obj, size, { showOwnFaceDown = true } = {})
   }
   if (obj.damage && !creature) html += `<span class="tb-badge dmg" title="${obj.damage} damage">${obj.damage} dmg</span>`;
   if (badges._html !== html) { badges.innerHTML = html; badges._html = html; }
-  // modified P/T plate
-  const ptEl = el.querySelector('.tb-ptmod');
+  // P/T on the card's own box: the numbers it has now. Toughness shows what is left after damage;
+  // a number below the printed one is red, above it green. (Previews keep the printed numbers.)
   const pt = card && !obj.faceDown ? effectivePT(card, obj) : null;
-  const ptHtml = pt && pt.changed ? `<span class="${pt.dir < 0 ? 'down' : 'up'}">${esc(pt.p)}/${esc(pt.t)}</span>` : '';
-  if (ptEl._html !== ptHtml) { ptEl.innerHTML = ptHtml; ptEl._html = ptHtml; }
-  // health: toughness left after damage
-  const hpEl = el.querySelector('.tb-hp');
-  let hpHtml = '';
-  if (creature && pt && typeof pt.t === 'number') {
-    const left = pt.t - (obj.damage || 0);
-    const cls = obj.damage ? (left <= 0 ? 'dead' : 'hurt') : '';
-    const title = obj.damage ? `Health ${left} of ${pt.t} (${obj.damage} damage this turn)` : `Health ${pt.t}`;
-    hpHtml = `<span class="tb-hpv ${cls}" title="${title}">${ICON.heart || ''}<b>${left}</b></span>`;
+  const box = el.querySelector('.tb-face .cf-pt span');
+  const ptEl = el.querySelector('.tb-ptmod');
+  let ptHtml = '';
+  if (pt && (pt.changed || obj.damage)) {
+    const [bp, bt] = printedPT(card, obj.face || 0) || [];
+    const left = typeof pt.t === 'number' ? pt.t - (obj.damage || 0) : pt.t;
+    const cmp = (now, was) => (typeof now !== 'number' || typeof was !== 'number' || now === was ? '' : now < was ? 'down' : 'up');
+    const tCls = obj.damage ? (left <= 0 ? 'down dead' : 'down') : cmp(left, bt);
+    const title = obj.damage ? `${pt.p}/${pt.t} with ${obj.damage} damage: ${left} toughness left` : `${pt.p}/${pt.t} (printed ${bp}/${bt})`;
+    ptHtml = `<b class="${cmp(pt.p, bp)}">${esc(pt.p)}</b>/<b class="${tCls}" title="${esc(title)}">${esc(left)}</b>`;
   }
-  if (hpEl._html !== hpHtml) { hpEl.innerHTML = hpHtml; hpEl._html = hpHtml; }
+  if (box) {
+    // the frame's box (rebuilt when the card is re-rendered, so set it each time it differs)
+    if (box._printed == null) box._printed = box.innerHTML;
+    const want = ptHtml || box._printed;
+    if (box.innerHTML !== want) box.innerHTML = want;
+    box.parentElement.classList.toggle('tb-ptlive', !!ptHtml);
+    if (ptEl._html) { ptEl.innerHTML = ''; ptEl._html = ''; }
+  } else {
+    // no P/T box on the frame (a card that became a creature): a small plate instead
+    const plate = ptHtml ? `<span>${ptHtml}</span>` : '';
+    if (ptEl._html !== plate) { ptEl.innerHTML = plate; ptEl._html = plate; }
+  }
   // small flags: note, revealed, temporary keywords
   const flags = el.querySelector('.tb-flags');
   let fh = '';
   if (obj.note) fh += `<span class="tb-flag" title="${esc(obj.note)}">${ICON.note}</span>`;
   if (obj.revealedTo?.length && ctx.state.zones?.battlefield?.indexOf(obj.uid) < 0) fh += `<span class="tb-flag" title="Revealed">${ICON.eye}</span>`;
+  if (obj.chosenColor) fh += `<span class="tb-flag kw" title="The colour chosen as it entered">${{ W: 'White', U: 'Blue', B: 'Black', R: 'Red', G: 'Green' }[obj.chosenColor] || ''}</span>`;
   if (obj.temp?.keywords?.length) fh += `<span class="tb-flag kw" title="Until end of turn">${esc(obj.temp.keywords.join(', '))}</span>`;
   if (flags._html !== fh) { flags.innerHTML = fh; flags._html = fh; }
   return el;

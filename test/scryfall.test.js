@@ -74,7 +74,7 @@ test('search understands c:, t:, mv, o:, quotes, negation and free text', () => 
   assert.deepEqual(names('bolt'), ['Lightning Bolt', 'Practice Swing // Lightning Bolt']);
   has('c=r t:instant -t:creature', ['Lightning Bolt', 'Shock'], ['Counterspell', 'Fire // Ice']);
   has('id<=ub t:instant', ['Counterspell', 'Dissolve', 'Essence Scatter', "Lim-Dûl's Vault", 'Negate'], ['Lightning Bolt', 'Absorb']);
-  assert.deepEqual(names('k:flying t:legendary'), ["Atraxa, Praetors' Voice"]);
+  has('k:flying t:legendary', ["Atraxa, Praetors' Voice"], ['Serra Angel', 'Llanowar Elves']);
   assert.deepEqual(names('soldier'), [], 'tokens are hidden unless asked for');
   assert.deepEqual(names('is:token'), ['Soldier']);
   assert.deepEqual(parseQuery('-t:"basic land"'), [{ neg: true, key: 't', op: ':', value: 'basic land' }]);

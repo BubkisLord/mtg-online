@@ -55,7 +55,9 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
       h('button.tb-tool', { type: 'button', dataset: { act: 'untapAll' }, title: 'Untap all (U)', html: `${ICON.untap}<span>Untap all</span>` }),
       h('button.tb-tool.tb-endturn', { type: 'button', dataset: { act: 'endTurn' }, title: 'End turn', html: '<span>End turn</span><kbd></kbd>' })),
     h('button.tb-btn.small.tb-adjdmg', { type: 'button', dataset: { act: 'adjust-damage' }, hidden: true, 'aria-label': 'Adjust damage', title: 'Change how much damage each creature and player took, until combat moves on', text: 'Adjust damage' }),
-    h('button.tb-actbtn', { type: 'button', dataset: { act: 'primary' } }, h('span.tb-act-main'), h('span.tb-act-sub')));
+    h('div.tb-actrow', {},
+      h('button.tb-actbtn.tb-allattack', { type: 'button', dataset: { act: 'allAttack', mode: 'attack' }, hidden: true }, h('span.tb-act-main', { text: 'All attack' }), h('span.tb-act-sub')),
+      h('button.tb-actbtn', { type: 'button', dataset: { act: 'primary' } }, h('span.tb-act-main'), h('span.tb-act-sub'))));
   el.railhead = h('header.tb-railhead', {},
     h('div.tb-tablename', {}, h('span.tb-tn-k', { text: 'Table' }), h('span.tb-tn-code')),
     h('button.tb-iconbtn', { type: 'button', dataset: { act: 'settings' }, title: 'Settings', 'aria-label': 'Settings', html: ICON.gear }),
@@ -77,6 +79,8 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
       if (zone === payload.from && zone !== 'hand' && zone !== 'peek') return false;
       if (zone === 'peek') return payload.from === 'peek';
       if (zone === 'command') return !!ctx.state.objects[payload.uid]?.isCommander;
+      // a card on the battlefield is a target only for equipment dragged onto a creature it can equip
+      if (zone === 'card') return !!equipFor(payload, t.dataset.uid);
       return true;
     },
     onOver(payload, t, e) {
@@ -97,6 +101,13 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
         saveHandOrder(ctx, order);
         ctx.handGap = null;
         layoutHandNodes();
+        return true;
+      }
+      if (zone === 'card') {
+        const ab = equipFor(payload, t.dataset.uid);
+        if (!ab) return false;
+        if (!ab.ok) { ctx.ui.toast(`Can't equip now: ${ab.why || `not enough mana for ${ab.cost}`}`, { kind: 'error' }); return false; }
+        ctx.send({ type: 'activate', uid, index: ab.index, targets: [t.dataset.uid] });
         return true;
       }
       if (zone === 'peek') return ctx.overlays?.peekDrop?.(payload, t, e);
@@ -126,6 +137,12 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     },
   });
   ctx.drag = drag;
+  // The Equip ability of a dragged permanent that can target this creature (or null).
+  function equipFor(payload, target) {
+    if (payload.from !== 'battlefield' || !target || target === payload.uid) return null;
+    const abs = ctx.state.mana?.abilities?.[payload.uid] || [];
+    return abs.find((ab) => /^Equip\b/.test(ab.text) && ab.targets?.includes(target)) || null;
+  }
 
   // ---------- previews ----------
   let fbPrev = null, fbTimer = null;
@@ -249,6 +266,29 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     return ctx.send({ type: 'attack', uid, target, ...(force ? { force: true } : {}) });
   }
   ctx.toggleAttack = toggleAttack;
+
+  // my creatures that could attack and aren't yet
+  function readyAttackers() {
+    const st = ctx.state;
+    return st.zones.battlefield.filter((u) => {
+      const o = st.objects[u];
+      return o && o.controller === ctx.me && !o.attacking && !cantAttackReason(cardOf(st, o), o);
+    });
+  }
+  // "All attack": every creature that can attack goes at one opponent, and attackers are declared
+  async function allAttack() {
+    const st = ctx.state, uids = readyAttackers();
+    if (!uids.length) return;
+    const opps = livingOpps();
+    let target = opps.length === 1 ? opps[0].id : null;
+    if (!target) {
+      target = await ui.choose('Attack whom?', opps.map((p, i) => ({ label: p.name, value: p.id, primary: p.id === ctx.attackTarget || (!ctx.attackTarget && i === 0) })), { sub: `All ${plural(uids.length, 'creature')} attack this player.` });
+      if (!target || ctx.state !== st) return;
+      ctx.attackTarget = target;
+    }
+    for (const uid of uids) { st.objects[uid].attacking = target; ctx.send({ type: 'attack', uid, target }); }
+    ctx.send({ type: 'declareAttackers' });
+  }
 
   // Highlights for the combat step in progress: who can attack, the blocker picked, what can be blocked.
   function markCombat() {
@@ -845,7 +885,8 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     renderLog(events);
     layout();
     renderOverlays(ctx);
-    if (before) playEvents(ctx, before, events, { pileRect });
+    if (before) playEvents(ctx, before, events, { pileRect, playerRect: (pid) => plateFor(pid)?.getBoundingClientRect() || null });
+    ctx.shownState = state;
     if (events?.length) eventEffects(events);
   }
 
@@ -1042,7 +1083,7 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     if (mine && step === 'main1') return { main: 'To combat', sub: 'choose attackers', mode: 'combat' };
     if (mine && step === 'attackers' && c && !c.declared) {
       const n = myCount((o) => o.attacking);
-      return n ? { main: `Attack with ${n}`, sub: 'confirm attackers', mode: 'attack' } : { main: 'No attacks', sub: 'skip to end of combat', mode: 'attack' };
+      return n ? { main: `Attack with ${n}`, sub: 'confirm attackers', mode: 'attack' } : { main: 'No attacks', sub: 'skip combat', mode: 'attack' };
     }
     if (step === 'blockers' && c?.declared && c.defenders?.includes(ctx.me) && !c.blocksDone?.includes(ctx.me)) {
       const n = myCount((o) => o.blocking);
@@ -1058,7 +1099,7 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
 
   function renderAction() {
     const st = ctx.state;
-    const btn = el.action.querySelector('.tb-actbtn');
+    const btn = el.action.querySelector('[data-act="primary"]');
     const mine = st.turn?.active === ctx.me;
     let main = '', sub = '', mode = 'idle';
     if (!ctx.me) { main = 'Spectating'; mode = 'off'; }
@@ -1076,6 +1117,11 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     btn.querySelector('.tb-act-sub').textContent = sub;
     btn.dataset.mode = mode;
     btn.disabled = mode === 'off';
+    // declaring attackers: "All attack" beside the confirm / "No attacks" button
+    const all = el.action.querySelector('.tb-allattack');
+    const ready = mode === 'attack' && st.turn?.step === 'attackers' ? readyAttackers() : [];
+    all.hidden = !ready.length;
+    if (ready.length) all.querySelector('.tb-act-sub').textContent = `${plural(ready.length + st.zones.battlefield.filter((u) => st.objects[u]?.controller === ctx.me && st.objects[u].attacking).length, 'creature')}`;
     el.action.classList.toggle('mine', mine && st.phase === 'playing');
     const et = el.action.querySelector('.tb-endturn');
     et.disabled = !(mine && st.phase === 'playing');
@@ -1152,6 +1198,17 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     }
   }
   function plateFor(pid) { return pid === selfId() ? el.plate : seatEls.get(pid)?.parts.plate; }
+  // a player hit by combat damage: their plate shakes and a red number floats up
+  ctx.hitPlayer = (pid, n, delay) => {
+    const p = plateFor(pid);
+    if (!p) return;
+    p.animate([{ transform: 'none' }, { transform: 'translateX(-6px)', filter: 'brightness(1.5)', offset: 0.2 }, { transform: 'translateX(5px)', offset: 0.45 }, { transform: 'translateX(-2px)', offset: 0.7 }, { transform: 'none' }], { duration: 380, delay });
+    const r = p.getBoundingClientRect();
+    const f = h('div.tb-dmgfloat', { text: `−${n}` });
+    f.style.left = `${r.left + r.width / 2}px`; f.style.top = `${r.top + r.height / 2}px`;
+    root.append(f);
+    f.animate([{ opacity: 0, transform: 'translate(-50%, -50%) scale(.6)' }, { opacity: 1, transform: 'translate(-50%, -90%) scale(1.25)', offset: 0.25 }, { opacity: 0, transform: 'translate(-50%, -220%) scale(1)' }], { duration: 1100, delay, easing: 'ease-out', fill: 'both' }).onfinish = () => f.remove();
+  };
   function bubble(pid, text) {
     const p = plateFor(pid);
     if (!p || !text) return;
@@ -1207,6 +1264,7 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
       case 'untapAll': return ctx.send({ type: 'untapAll' });
       case 'endTurn': return ctx.send({ type: 'endTurn' });
       case 'primary': return primary();
+      case 'allAttack': return allAttack();
       case 'adjust-damage': return damagePanel(st.combat?.damage);
       case 'resolve': return resolveStackObj(ctx, t.dataset.uid);
       case 'pass': return ctx.send({ type: 'pass' });
@@ -1285,7 +1343,7 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     const st = ctx.state;
     if (st.phase === 'ended') { ctx.dismissed.results = false; renderOverlays(ctx); return; }
     if (st.phase !== 'playing') return;
-    switch (el.action.querySelector('.tb-actbtn').dataset.mode) {
+    switch (el.action.querySelector('[data-act="primary"]').dataset.mode) {
       case 'combat': return ctx.send({ type: 'nextStep', to: 'attackers' });
       case 'attack': return ctx.send({ type: 'declareAttackers' });
       case 'block': return ctx.send({ type: 'declareBlockers' });

@@ -19,3 +19,14 @@ export function scriptStatus(card) {
   if (per.every((x) => x === 'manual')) return 'manual';
   return 'partial';
 }
+
+// For the card preview: how much runs, whether the drafter read it from the text, and the lines the
+// table still does by hand (when the drafter knows them).
+export function scriptInfo(card) {
+  const status = scriptStatus(card);
+  if (!card) return { status };
+  const s = scriptByName(card.name, card);
+  // What the player picks as it enters the battlefield (shock lands' life, a Thriving land's colour)
+  const enters = { ...(s?.entersTapped?.payLife && { payLife: s.entersTapped.payLife }), ...(s?.chooseColor && { chooseColor: s.chooseColor === true ? {} : s.chooseColor }) };
+  return { status, ...(s?.drafted && { drafted: true }), ...(s?.manual?.length && { manual: s.manual }), ...(Object.keys(enters).length && { enters }) };
+}

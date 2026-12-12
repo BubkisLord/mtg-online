@@ -2,7 +2,7 @@
 // and searched with a small subset of Scryfall's syntax.
 import fs from 'node:fs';
 import { paths } from './index.js';
-import { scriptStatus } from '../cards/status.js';
+import { scriptStatus, scriptInfo } from '../cards/status.js';
 
 // Lowercase, accents off, curly quotes straightened: "Lim-Dûl's Vault" ~ "lim-dul's vault".
 export const normName = (s) => String(s ?? '').normalize('NFKD').replace(/[̀-ͯ]/g, '')
@@ -102,5 +102,5 @@ function matches(c, { key, op, value }) {
 export function publicCard(c) {
   if (!c) return null;
   const { restricted, related, ...rest } = c;
-  return { ...rest, related, status: scriptStatus(c) }; // the frame's F / P / M badge
+  return { ...rest, related, status: scriptStatus(c), scripting: scriptInfo(c) }; // the frame's F / P / M badge
 }

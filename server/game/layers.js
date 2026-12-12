@@ -28,9 +28,10 @@ export function faceOf(game, o) {
   };
 }
 
-// The script of what an object shows (a token has none, a face-down card none).
+// The script of what an object shows (a token's own, if it has one; a face-down card none).
 export function scriptOf(game, o) {
-  if (!o || o.faceDown || o.token) return null;
+  if (!o || o.faceDown) return null;
+  if (o.token) return o.token.script || null;
   const card = game.card(o.card);
   if (!card) return null;
   const f = faceOf(game, o);

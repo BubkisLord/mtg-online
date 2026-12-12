@@ -13,7 +13,8 @@ export function staticsOf(game, pid) {
   const out = [];
   for (const uid of game.zones.battlefield) {
     const o = game.objects.get(uid);
-    if (o.controller !== pid || o.faceDown || o.token) continue;
+    if (o.controller !== pid || o.faceDown) continue;
+    if (o.token) { for (const ab of o.token.script?.static || []) out.push({ ...ab, source: uid, name: o.token.name }); continue; }
     const card = game.card(o.card);
     if (!card) continue;
     const faces = card.faces?.length > 1 ? card.faces.map((f) => f.name) : castFaces(card).map((f) => f.name);

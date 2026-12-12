@@ -58,10 +58,21 @@ export function makeUI(ctx) {
     return new Promise((resolve) => {
       const scrim = h(`div.tb-scrim.${cls}`);
       const box = h('div.tb-dialog');
-      const done = (v) => { scrim.remove(); document.removeEventListener('keydown', key, true); resolve(v); };
-      const key = (e) => { if (e.key === 'Escape') { e.stopPropagation(); done(null); } };
+      // "See the board": the dialog folds away to a pill, so you can look (and right-click cards to
+      // read them) before choosing; the pill brings it back.
+      let pill = null;
+      const restore = () => { pill?.remove(); pill = null; scrim.hidden = false; box.querySelector('input, button.primary, button:not(.tb-dlg-min)')?.focus(); };
+      const minimise = () => {
+        scrim.hidden = true;
+        const title = box.querySelector('.tb-dlg-title')?.textContent || 'your choice';
+        pill = h('button.tb-restore', { type: 'button', title: 'Bring the choice back (Esc)', on: { click: restore } }, h('span.tb-restore-k', { text: 'Choosing' }), h('span.tb-restore-t', { text: title }), h('span.tb-restore-go', { text: 'Back to choice ▴' }));
+        layer.append(pill);
+      };
+      const done = (v) => { pill?.remove(); scrim.remove(); document.removeEventListener('keydown', key, true); resolve(v); };
+      const key = (e) => { if (e.key === 'Escape') { e.stopPropagation(); if (pill) restore(); else done(null); } };
       document.addEventListener('keydown', key, true);
       scrim.addEventListener('pointerdown', (e) => { if (e.target === scrim) done(null); });
+      box.append(h('button.tb-dlg-min', { type: 'button', title: 'Hide this to look at the board, then bring it back', on: { click: minimise } }, h('span', { text: 'See the board' }), h('span', { text: '▾' })));
       build(box, done);
       scrim.append(box);
       layer.append(scrim);
@@ -74,7 +85,9 @@ export function makeUI(ctx) {
       box.append(h('h3.tb-dlg-title', { text: title }));
       if (sub) box.append(h('p.tb-dlg-sub', { text: sub }));
       const row = h('div.tb-dlg-row');
-      for (const o of options) row.append(h(`button.tb-btn${o.primary ? '.primary' : ''}${o.danger ? '.danger' : ''}`, { type: 'button', text: o.label, on: { click: () => done(o.value) } }));
+      const long = options.some((o) => String(o.label).length > 28);
+      if (long) row.classList.add('tb-dlg-col');
+      for (const o of options) row.append(h(`button.tb-btn${o.primary ? '.primary' : ''}${o.danger ? '.danger' : ''}`, { type: 'button', disabled: !!o.disabled, title: o.sub || '', text: o.sub ? `${o.label} (${o.sub})` : o.label, on: { click: () => done(o.value) } }));
       box.append(row);
     });
   }
@@ -106,12 +119,12 @@ export function makeUI(ctx) {
 
   // pick from a list: one (click it) or several, between min and max (toggle, then Done). Resolves to
   // the chosen values, or null if cancelled. options: [{ value, label, sub? }]
-  function pickList(title, options, { min = 1, max = 1, sub, okLabel = 'Done', cancel = true } = {}) {
-    if (max === 1 && min === 1) {
+  function pickList(title, options, { min = 1, max = 1, sub, okLabel = 'Done', cancel = true, selected = [] } = {}) {
+    if (max === 1 && min === 1 && !selected.length) {
       return choose(title, [...options.map((o, i) => ({ label: o.label, value: o.value, primary: i === 0 })), ...(cancel ? [{ label: 'Cancel', value: null }] : [])], { sub }).then((v) => (v == null ? null : [v]));
     }
     return modal('tb-choose', (box, done) => {
-      const chosen = new Set();
+      const chosen = new Set(options.filter((o) => selected.includes(o.value)).map((o) => o.value));
       box.append(h('h3.tb-dlg-title', { text: title }));
       box.append(h('p.tb-dlg-sub', { text: sub || (min === max ? `Choose ${max}.` : min ? `Choose ${min} to ${max}.` : `Choose up to ${max}.`) }));
       const row = h('div.tb-dlg-row.tb-dlg-wrap');

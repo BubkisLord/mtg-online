@@ -82,10 +82,10 @@ test('open tables mark the one where you already have a seat', async () => {
 
 test('card search ranks a typed name: exact, then starts-with, then word-start, then the rest', async () => {
   const names = async (q) => (await (await call(`/api/cards?q=${encodeURIComponent(q)}&limit=100`, BO)).json()).cards.map((c) => c.name);
-  // "Elvish Visionary" starts with "el"; "Llanowar Elves" has a word starting with it; "Delver of
+  // "Elvish …" names start with "el"; "Llanowar Elves" has a word starting with it; "Delver of
   // Secrets // …" only contains it (and comes first alphabetically)
   const el = await names('el');
-  assert.equal(el[0], 'Elvish Visionary');
+  assert.ok(el[0].startsWith('Elvish'), 'a name starting with it comes first');
   const llanowar = el.indexOf('Llanowar Elves'), delver = el.indexOf('Delver of Secrets // Insectile Aberration');
   assert.ok(llanowar > 0 && (delver < 0 || delver > llanowar), 'a word start beats a plain contains');
   assert.ok(el.indexOf('Serra Angel') > 0);

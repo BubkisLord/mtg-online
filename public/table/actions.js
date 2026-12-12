@@ -125,6 +125,18 @@ export async function castCard(ctx, uid, { to = 'stack', manual = false, anyway 
       action.x = clamp(Math.floor(Number(r.x) || 0), 0, f.maxX);
     }
   }
+  // A modal spell: choose its mode(s) first; the targets are then the chosen mode's.
+  if (chosen?.modes && action.to === 'stack') {
+    const n = chosen.choose || 1;
+    const opts = chosen.modes.map((m) => ({ value: m.index, label: m.text || `Mode ${m.index + 1}`, disabled: !m.ok, sub: m.ok ? null : 'no legal target' }));
+    const picked = n === 1
+      ? await ui.choose(`${chosen.name}: choose one`, [...opts, { label: 'Cancel', value: null }], { sub: 'Hide this with “See the board” to look before you choose.' }).then((v) => (v == null ? null : [v]))
+      : await ui.pickList(`${chosen.name}: choose ${n}`, opts.filter((o) => !o.disabled), { min: n, max: n });
+    if (!picked) return;
+    action.modes = picked;
+    const aimed = picked.map((i) => chosen.modes[i]).find((m) => m.targets);
+    if (aimed) chosen = { ...chosen, targets: aimed.targets };
+  }
   // A scripted spell with targets: picked here (by itself when there is only the one).
   if (chosen?.targets && action.to === 'stack') {
     const ts = await chooseTargets(ctx, `${chosen.name}: choose ${chosen.targets.max > 1 ? 'targets' : 'a target'}`, chosen.targets);
@@ -146,11 +158,38 @@ export async function castCard(ctx, uid, { to = 'stack', manual = false, anyway 
   ctx.send(action);
 }
 
+// Keywords until end of turn, toggled by hand (a card's "has flying as long as…"); the rules the
+// engine runs (flying, menace, trample…) then apply to it.
+const GRANTABLE = [['flying', 'Flying'], ['menace', 'Menace'], ['trample', 'Trample'], ['haste', 'Haste'], ['vigilance', 'Vigilance'], ['lifelink', 'Lifelink'], ['deathtouch', 'Deathtouch'], ['first strike', 'First strike'], ['double strike', 'Double strike'], ['reach', 'Reach'], ['hexproof', 'Hexproof'], ['indestructible', 'Indestructible'], ['unblockable', 'Can’t be blocked'], ['defender', 'Defender']];
+export async function grantKeywords(ctx, uid) {
+  const obj = ctx.state.objects[uid];
+  if (!obj) return;
+  const now = (obj.temp?.keywords || []).map((k) => String(k).toLowerCase());
+  const extra = now.filter((k) => !GRANTABLE.some(([v]) => v === k)).map((k) => [k, k[0].toUpperCase() + k.slice(1)]);
+  const name = cardName(cardOf(ctx.state, obj), obj.face || 0);
+  const picked = await ctx.ui.pickList(`${name}: keywords until end of turn`, [...GRANTABLE, ...extra].map(([value, label]) => ({ value, label })), { min: 0, max: GRANTABLE.length + extra.length, selected: now, okLabel: 'Apply', sub: 'Toggle what it has this turn (from a card’s condition). They wear off at end of turn.' });
+  if (!picked) return;
+  ctx.send({ type: 'keywords', uid, keywords: picked });
+}
+
 // Activate an ability of a permanent I control (equip, Sakura-Tribe Elder): targets first, then send.
 export async function activateAbility(ctx, uid, ab) {
-  const t = ab.targets ? await chooseTargets(ctx, ab.text, { legal: ab.targets, min: ab.upTo != null ? 0 : 1, max: ab.upTo ?? 1 }) : [];
+  let sacrifice = null;
+  if (ab.sacrifice) {
+    const s = await ctx.ui.pickList(`${ab.text}: sacrifice which?`, ab.sacrifice.map((u) => ({ value: u, label: targetLabel(ctx.state, u, ctx.me) })));
+    if (!s) return;
+    sacrifice = s[0];
+  }
+  let discard = null;
+  if (ab.discard) {
+    const d = await ctx.ui.pickList(`${ab.text}: discard which card?`, ab.discard.map((u) => ({ value: u, label: targetLabel(ctx.state, u, ctx.me) })));
+    if (!d) return;
+    discard = d[0];
+  }
+  const legal = ab.targets && sacrifice ? ab.targets.filter((u) => u !== sacrifice) : ab.targets;
+  const t = ab.targets ? await chooseTargets(ctx, ab.text, { legal, min: ab.upTo != null ? 0 : 1, max: ab.upTo ?? 1 }) : [];
   if (!t) return;
-  ctx.send({ type: 'activate', uid, index: ab.index, ...(t.length && { targets: t }) });
+  ctx.send({ type: 'activate', uid, index: ab.index, ...(t.length && { targets: t }), ...(sacrifice && { sacrifice }), ...(discard && { discard }) });
 }
 function abilityItems(ctx, uid) {
   return (ctx.state.mana?.abilities?.[uid] || []).map((ab) => ({
@@ -192,7 +231,38 @@ export async function moveObj(ctx, uid, to, extra = {}) {
   }
   const action = { type: 'move', uid, to, ...extra };
   if (to !== 'library') delete action.index;
+  if (to === 'battlefield' && obj?.zone !== 'battlefield') {
+    const asks = await entersChoices(ctx, obj);
+    if (!asks) return;
+    Object.assign(action, asks);
+  }
   ctx.send(action);
+}
+
+// What a card asks as it enters: "you may pay 2 life; if you don't, it enters tapped" (shock lands),
+// "choose a color" (Thriving lands). null: the player cancelled.
+const COLOR_OPTS = [['W', 'White'], ['U', 'Blue'], ['B', 'Black'], ['R', 'Red'], ['G', 'Green']];
+async function entersChoices(ctx, obj) {
+  const card = cardOf(ctx.state, obj);
+  const enters = card?.scripting?.enters;
+  if (!enters) return {};
+  const out = {};
+  const name = cardName(card, obj.face || 0);
+  if (enters.chooseColor) {
+    const opts = COLOR_OPTS.filter(([c]) => c !== enters.chooseColor.not).map(([value, label]) => ({ value, label }));
+    const color = await ctx.ui.choose(`${name}: choose a colour`, opts);
+    if (!color) return null;
+    out.color = color;
+  }
+  if (enters.payLife) {
+    const life = ctx.state.players.find((p) => p.id === ctx.me)?.life ?? 0;
+    const pay = await ctx.ui.choose(`${name}: pay ${enters.payLife} life to have it enter untapped?`, [
+      { label: `Pay ${enters.payLife} life (${life} → ${life - enters.payLife})`, value: 'pay', primary: true, disabled: life < 1 },
+      { label: 'Enter tapped', value: 'tapped' }]);
+    if (!pay) return null;
+    out.payLife = pay === 'pay';
+  }
+  return out;
 }
 
 export function playFromHand(ctx, uid, { manual = false } = {}) {
@@ -239,6 +309,7 @@ export function objectActions(ctx, uid) {
         const r = await ctx.ui.form('Counters', [{ name: 'kind', label: 'Kind', value: '+1/+1', list: ['+1/+1', '-1/-1', 'loyalty', 'charge', 'shield', 'stun', 'oil', 'lore', 'time'] }, { name: 'delta', label: 'Add (negative removes)', type: 'number', value: 1 }]);
         if (r && r.kind && Number(r.delta)) send({ type: 'counter', uid, kind: r.kind.trim(), delta: Number(r.delta) });
       } });
+      A.push({ label: obj.temp?.keywords?.length ? `Keywords this turn (${obj.temp.keywords.join(', ')})…` : 'Give keywords this turn…', group: 'other', run: () => grantKeywords(ctx, uid) });
       A.push({ label: 'P/T until end of turn…', group: 'other', run: async () => {
         const base = obj.temp?.pt || printedPT(card, obj.face) || [0, 0];
         const r = await ctx.ui.form('Until end of turn', [{ name: 'p', label: 'Power', type: 'number', value: base[0] }, { name: 't', label: 'Toughness', type: 'number', value: base[1] }, { name: 'kw', label: 'Gains keywords (comma separated)', value: (obj.temp?.keywords || []).join(', ') }], { extra: obj.temp?.pt ? { label: 'Clear', value: 'clear' } : null });

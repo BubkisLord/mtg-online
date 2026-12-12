@@ -6,18 +6,18 @@ import { isAway, stopsOf, toDiscard } from './turns.js';
 import { castableFor, manaSources, landsElsewhereFor } from './mana.js';
 import { landsAllowed } from './statics.js';
 import { autoDamage, combatWaitingOn } from './combat.js';
-import { responsesFor, castTargetsFor, scriptFor } from './effects.js';
+import { responsesFor, castTargetsFor, scriptFor, modesFor } from './effects.js';
 import { abilitiesFor } from './triggers.js';
 import { characteristics } from './layers.js';
 import { legalTargets } from './targets.js';
 import { matches } from './targets-filter.js';
-import { scriptStatus } from '../cards/status.js';
+import { scriptStatus, scriptInfo } from '../cards/status.js';
 
 // The card data a client needs to draw a frame (legality and set lists stay on the server).
 export function compactCard(c) {
   if (!c) return null;
   const { legal, restricted, ...rest } = c;
-  return { ...rest, status: scriptStatus(c) }; // how much the engine runs: the frame's F / P / M badge
+  return { ...rest, status: scriptStatus(c), scripting: scriptInfo(c) }; // how much the engine runs: the frame's F / P / M badge
 }
 
 // Merge the private halves of an event addressed to this receiver; drop the bookkeeping.
@@ -71,6 +71,8 @@ function castInfo(game, me) {
       if (f.land) continue;
       const t = castTargetsFor(game, o, f.face, me);
       if (t) f.targets = t;
+      const modes = modesFor(game, o, f.face, me);
+      if (modes) { f.modes = modes; f.choose = scriptFor(game, o, f.face)?.choose || 1; }
       const add = scriptFor(game, o, f.face)?.additional;
       if (add?.sacrifice) f.sacrifice = game.zones.battlefield.filter((u) => matches(game, add.sacrifice, game.objects.get(u), { controller: me, source: uid }));
     }

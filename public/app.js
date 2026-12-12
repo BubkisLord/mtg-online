@@ -20,7 +20,7 @@ function toast(text, kind = '') {
   const box = $('toasts');
   box.append(el);
   while (box.children.length > 3) box.firstElementChild.remove();
-  setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 260); }, kind === 'error' ? 5200 : 3400);
+  setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 260); }, kind === 'error' ? 5200 : kind === 'warn' ? 7000 : 3400);
 }
 window.toast = toast;
 
@@ -449,6 +449,14 @@ async function copyText(text, done) {
 }
 
 const deckById = (id) => getDecks().find((d) => d.id === id);
+// A bot's deck that isn't fully automated: a warning under its seat (the bot can't use those cards well).
+function botDeckWarning(id) {
+  const s = id && deckById(id)?.scripted;
+  if (!s || s.full >= s.total) return '';
+  const pct = Math.round((100 * s.full) / Math.max(1, s.total));
+  return `<div class="seat-botwarn" title="Bots only understand the cards the table runs by itself. ${s.total - s.full} of this deck's ${s.total} cards need playing by hand, so the bot will play them badly or not at all, and won't use the deck as well as it otherwise could.">⚠ ${pct}% automated: the bot will play it less well</div>`;
+}
+
 function legalDecks() {
   if (!state) return [];
   return getDecks().filter((d) => d.legal?.[state.options.mode]);
@@ -477,6 +485,7 @@ function renderWaiting() {
       ${p.bot && host
     ? `<select class="seat-bot-deck" data-bot-deck="${esc(p.id)}" aria-label="${esc(p.name)}'s deck">${(legalDecks().some((x) => x.id === p.deck) ? [] : [{ id: p.deck || '', name: p.deckName || 'No deck' }]).concat(legalDecks()).map((x) => `<option value="${esc(x.id)}"${x.id === p.deck ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select>`
     : `<div class="seat-deck${p.deckName ? '' : ' none'}">${p.deckName ? esc(p.deckName) : p.connected ? (p.id === me ? 'Pick a deck below' : 'Choosing a deck…') : 'Away'}</div>`}
+      ${p.bot ? botDeckWarning(p.deck) : ''}
       ${d ? pips(d.identity) : '<span class="pips-gap"></span>'}
       <div class="seat-state">${p.ready ? `<span class="tag ok">${icon('check').replace('<svg', '<svg style="width:12px;height:12px;margin-right:4px"')}Ready</span>` : `<span class="tag">${p.connected ? 'Not ready' : 'Disconnected'}</span>`}</div>
     </div>`);
@@ -485,7 +494,11 @@ function renderWaiting() {
   $('seats').innerHTML = seatsHtml.join('');
   for (const b of $('seats').querySelectorAll('[data-copy-invite]')) b.onclick = () => copyText($('shareLink').textContent, 'Invite link copied');
   for (const b of $('seats').querySelectorAll('[data-add-bot]')) b.onclick = () => send({ type: 'addBot' });
-  for (const sel of $('seats').querySelectorAll('[data-bot-deck]')) sel.onchange = () => send({ type: 'botDeck', playerId: sel.dataset.botDeck, id: sel.value });
+  for (const sel of $('seats').querySelectorAll('[data-bot-deck]')) sel.onchange = () => {
+    send({ type: 'botDeck', playerId: sel.dataset.botDeck, id: sel.value });
+    const s = deckById(sel.value)?.scripted;
+    if (s && s.full < s.total) toast(`Bots can play this deck, but ${s.total - s.full} of its ${s.total} cards aren't automated: the bot plays those as best it can (often not at all), so it won't use the deck as well as it could.`, 'warn');
+  };
   for (const b of $('seats').querySelectorAll('[data-kick]')) b.onclick = async () => {
     const p = state.players.find((x) => x.id === b.dataset.kick);
     if (p?.bot || await askConfirm(`${p?.name || 'They'} will be removed from this table and can't rejoin it.`, { title: 'Remove player?', ok: 'Remove', danger: true })) send({ type: 'kick', playerId: b.dataset.kick });
@@ -504,7 +517,7 @@ function renderWaiting() {
         <input class="range" type="range" min="2" max="8" step="1" value="${o.responseWindow}" id="rwRange" ${dis} aria-label="Response window in seconds">
         <span class="d">How long everyone else gets to respond to a spell. Closes early when all pass.</span></div>
       <div class="rule-row"><span class="t">Windows for triggers</span>${sw('triggerWindows', o.triggerWindows === 'always', dis)}<span class="d">Triggered abilities open a window too. Off is faster, but hints at who can respond.</span></div>
-      <div class="rule-row"><span class="t">Sandbox for unscripted cards</span>${sw('sandbox', o.sandbox, dis)}<span class="d">Cards without a script are played by hand. Off: scripted cards only (needed for bots).</span></div>
+      <div class="rule-row"><span class="t">Sandbox for unscripted cards</span>${sw('sandbox', o.sandbox, dis)}<span class="d">Cards without a script are played by hand. Off: scripted cards only.</span></div>
       <div class="rule-row"><span class="t">Approved decks only</span>${sw('approvedOnly', o.approvedOnly, dis)}<span class="d">Deck approvals arrive in Milestone 4. Until then every deck counts as approved.</span></div>
       `;
     const rw = $('rwRange');

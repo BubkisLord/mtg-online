@@ -5,7 +5,19 @@ import { h } from './util.js';
 export function snapshot(ctx) {
   const rects = new Map();
   for (const [uid, el] of ctx.nodes) if (el.isConnected) rects.set(uid, { rect: visRect(el), el });
+  rects.combat = combatLinks(ctx.shownState || ctx.state);
   return rects;
+}
+
+// who attacks whom and who blocks whom, from a state (kept from before, since dead creatures leave it)
+function combatLinks(st) {
+  const attacks = new Map(), blocks = new Map();
+  for (const [uid, o] of Object.entries(st?.objects || {})) {
+    if (o.zone !== 'battlefield') continue;
+    if (o.attacking) attacks.set(uid, o.attacking);
+    if (o.blocking) blocks.set(uid, o.blocking);
+  }
+  return { attacks, blocks };
 }
 
 function visRect(el) {
@@ -43,7 +55,7 @@ function popIn(ctx, el, delay = 0) {
 }
 
 // a ghost for a card that vanished into a hidden zone (library, opponent's hand) or a pile
-function ghostTo(ctx, oldEl, from, to) {
+function ghostTo(ctx, oldEl, from, to, { delay = 0, hit = false } = {}) {
   if (!from || !to) return;
   const g = h('div.tb-flyghost');
   const vis = oldEl.querySelector('.tb-face')?.cloneNode(true);
@@ -55,14 +67,16 @@ function ghostTo(ctx, oldEl, from, to) {
   const s = Math.max(0.2, to.width / from.width);
   const dx = (to.left + to.width / 2) - (from.left + from.width / 2);
   const dy = (to.top + to.height / 2) - (from.top + from.height / 2);
-  const a = track(g.animate([{ transform: 'none', opacity: 1 }, { transform: `translate(${dx}px, ${dy}px) scale(${s})`, opacity: 0.2 }], { duration: ctx.settings.duration + 60, easing: 'cubic-bezier(.4,.1,.6,1)' }));
+  if (hit) track(vis.animate(HIT, { duration: HIT_MS, delay: Math.max(0, delay - HIT_MS) }));
+  const a = track(g.animate([{ transform: 'none', opacity: 1 }, { transform: `translate(${dx}px, ${dy}px) scale(${s})`, opacity: 0.2 }], { duration: ctx.settings.duration + 60, delay, easing: 'cubic-bezier(.4,.1,.6,1)' }));
   a.addEventListener('finish', () => g.remove());
   a.addEventListener('cancel', () => g.remove());
 }
 
 // before: snapshot(); call after the DOM reflects the new state
-export function playEvents(ctx, before, events, { pileRect }) {
+export function playEvents(ctx, before, events, { pileRect, playerRect }) {
   if (!ctx.settings.duration || !before) return;
+  const fight = ctx.settings.reduce ? 0 : combat(ctx, before, events, playerRect);
   const zc = new Map(); // newUid -> event
   const gone = new Map(); // old uid -> event
   for (const ev of events || []) {
@@ -87,6 +101,99 @@ export function playEvents(ctx, before, events, { pileRect }) {
     if (!ev) continue;
     if (ev.newUid && ctx.nodes.get(ev.newUid)?.isConnected) continue; // flew to its new node already
     const to = pileRect(ev.owner ?? ev.by, ev.to);
-    ghostTo(ctx, el, rect, to);
+    ghostTo(ctx, el, rect, to, fight && ev.from === 'battlefield' ? { delay: fight, hit: true } : {});
   }
+}
+
+// ---------- combat ----------
+// A struck card flashes red and shakes; a struck player's plate does the same.
+const HIT_MS = 360;
+const HIT = [
+  { transform: 'none', filter: 'none' },
+  { transform: 'translateX(-5%) rotate(-3deg)', filter: 'brightness(1.6) sepia(1) saturate(4) hue-rotate(-30deg)', offset: 0.2 },
+  { transform: 'translateX(4%) rotate(2deg)', offset: 0.45 },
+  { transform: 'translateX(-2%)', offset: 0.7 },
+  { transform: 'none', filter: 'none' },
+];
+// how far toward its target a fighting card lunges (part of the way, then back)
+const LUNGE = 0.42;
+
+function centre(r) { return [r.left + r.width / 2, r.top + r.height / 2]; }
+
+// Wind back, strike toward `to`, return. `at` ms in.
+function lunge(fly, from, to, at, ms) {
+  const [fx, fy] = centre(from), [tx, ty] = centre(to);
+  const dx = (tx - fx) * LUNGE, dy = (ty - fy) * LUNGE;
+  return track(fly.animate([
+    { transform: 'none' },
+    { transform: `translate(${-dx * 0.12}px, ${-dy * 0.12}px) scale(1.06)`, offset: 0.3, easing: 'cubic-bezier(.5,0,.9,.5)' },
+    { transform: `translate(${dx}px, ${dy}px) scale(1.1)`, offset: 0.55, easing: 'cubic-bezier(.2,.7,.3,1)' },
+    { transform: 'none' },
+  ], { duration: ms, delay: at, easing: 'linear' }));
+}
+// keep a lunging card above its neighbours while it fights
+function raise(fly, ms) {
+  const obj = fly.parentElement;
+  if (!obj) return;
+  obj.classList.add('tb-fighting');
+  setTimeout(() => obj.classList.remove('tb-fighting'), ms);
+}
+
+// Plays what combat events show; returns how long the fight takes (deaths wait for it), or 0.
+function combat(ctx, before, events, playerRect) {
+  const now = ctx.nodes;
+  const fly = (uid) => (now.get(uid)?.isConnected ? now.get(uid).querySelector('.tb-fly') : null);
+  const rectOf = (uid) => before.get(uid)?.rect || (now.get(uid)?.isConnected ? visRect(now.get(uid)) : null);
+  const d = Math.max(240, ctx.settings.duration);
+  let fight = 0;
+  for (const ev of events || []) {
+    // declaring an attacker: it rears up as it slides forward
+    if (ev.type === 'attack' && ev.target) {
+      const f = fly(ev.uid);
+      if (f) track(f.animate([{ transform: 'none' }, { transform: 'scale(1.12) rotate(-2deg)', offset: 0.4 }, { transform: 'none' }], { duration: d + 120, easing: 'cubic-bezier(.3,.6,.3,1)' }));
+    }
+    // all attackers declared: they surge together
+    if (ev.type === 'declareAttackers') {
+      (ev.uids || []).forEach((uid, i) => {
+        const f = fly(uid);
+        if (f) track(f.animate([{ transform: 'none' }, { transform: 'scale(1.08)', offset: 0.5 }, { transform: 'none' }], { duration: d, delay: i * 50, easing: 'ease-in-out' }));
+      });
+    }
+    // a blocker steps out toward the attacker it blocks, and comes back to guard
+    if (ev.type === 'block' && ev.attacker) {
+      const f = fly(ev.uid), a = rectOf(ev.attacker), b = rectOf(ev.uid);
+      if (f && a && b) {
+        const [bx, by] = centre(b), [ax, ay] = centre(a);
+        const dx = (ax - bx) * 0.25, dy = (ay - by) * 0.25;
+        track(f.animate([{ transform: 'none' }, { transform: `translate(${dx}px, ${dy}px) scale(1.08)`, offset: 0.45 }, { transform: 'none' }], { duration: d + 160, easing: 'cubic-bezier(.3,.6,.3,1)' }));
+      }
+    }
+    // combat damage: each attacker strikes its blocker (or the player), each blocker strikes back,
+    // then everything that took damage flashes
+    if (ev.type === 'combatDamage' && !ev.adjusted) {
+      const { attacks, blocks } = before.combat || { attacks: new Map(), blocks: new Map() };
+      const dmg = ev.damage || { players: {}, creatures: {} };
+      const ms = d + 220, hitAt = Math.round(ms * 0.55);
+      const blockersOf = new Map();
+      for (const [b, a] of blocks) { if (!blockersOf.has(a)) blockersOf.set(a, []); blockersOf.get(a).push(b); }
+      let i = 0;
+      for (const [a, target] of attacks) {
+        const at = i++ * 70;
+        const f = fly(a) || before.get(a)?.el?.querySelector('.tb-fly');
+        const from = rectOf(a);
+        const bl = blockersOf.get(a);
+        const to = bl?.length ? rectOf(bl[0]) : (rectOf(target) || playerRect(target));
+        if (f && from && to && now.get(a)?.isConnected) { lunge(f, from, to, at, ms); raise(f, at + ms); }
+        for (const b of bl || []) { const fb = fly(b), rb = rectOf(b); if (fb && rb && from) { lunge(fb, rb, from, at + 40, ms); raise(fb, at + 40 + ms); } }
+      }
+      const hitDelay = hitAt + Math.max(0, i - 1) * 70;
+      for (const [uid, n] of Object.entries(dmg.creatures || {})) {
+        const f = n > 0 && fly(uid);
+        if (f) track(f.querySelector('.tb-face').animate(HIT, { duration: HIT_MS, delay: hitDelay }));
+      }
+      for (const [pid, n] of Object.entries(dmg.players || {})) if (n > 0) ctx.hitPlayer?.(pid, n, hitDelay);
+      fight = Math.max(fight, hitDelay + HIT_MS);
+    }
+  }
+  return fight;
 }

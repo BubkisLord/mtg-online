@@ -123,7 +123,7 @@ function collect(game, ev) {
       each('creatureEnters', (x, t) => ev.creature && (!t.filter || t.filter !== 'you' || x.controller === ev.controller));
     }
     if (ev.from === 'battlefield' && ev.to === 'graveyard' && ev.creature) {
-      for (const t of triggersOfCard(game, ev.card, ev.face)) if (t.on === 'dies') add(ev.oldUid, ev.card, ev.controller, t, ev);
+      for (const t of ev.token ? ev.tokenScript?.triggers || [] : triggersOfCard(game, ev.card, ev.face)) if (t.on === 'dies') add(ev.oldUid, ev.card, ev.controller, t, ev);
       for (const k of ev.keywords || []) for (const t of KEYWORDS[k]?.dies || []) add(ev.oldUid, ev.card, ev.controller, t, ev);
       each('creatureYouControlDies', (x) => x.controller === ev.controller && x.uid !== ev.oldUid);
     }
@@ -136,6 +136,8 @@ function collect(game, ev) {
   if (ev.type === 'cast') {
     each('youCastNoncreature', (x) => x.controller === ev.pid && ev.noncreature);
     each('youCast', (x) => x.controller === ev.pid);
+    // Path of Ancestry: its mana cast a creature that shares a creature type with your commander
+    each('manaCastsCommanderType', (x) => x.controller === ev.pid && ev.commanderType && (ev.paidBy || []).includes(x.uid));
     each('youCastOnOpponentsTurn', (x) => x.controller === ev.pid && turnOf(game) !== ev.pid);
     each('anyoneCastsFromGraveyard', () => ev.from === 'graveyard');
   }
@@ -160,6 +162,7 @@ export function checkIf(game, cond, ctx) {
   if (!cond) return true;
   if (cond === 'evoked') return !!game.objects.get(ctx.source)?.evoked;
   if (cond === 'morbid') return !!game.turn?.creatureDied;
+  if (cond === 'selfUntapped') return game.objects.get(ctx.source)?.tapped === false; // "When this land enters untapped
   if (cond === 'noPlusCounters') return !(ctx.event?.counters?.['+1/+1'] > 0);
   if (cond === 'noMinusCounters') return !(ctx.event?.counters?.['-1/-1'] > 0);
   if (cond === 'opponentLostLife') return game.players.some((p) => p.id !== ctx.controller && p.lostLifeThisTurn);
@@ -350,6 +353,18 @@ export function activate(game, p, a) {
   const src = { uid: null, sourceUid: o.uid, controller: p.id };
   const targets = ab.def.target ? pickTargets(game, src, ab.def, a.targets ?? null, { name }) : null;
   const c = parseAbilityCost(ab.def.cost);
+  // "Sacrifice a Goblin": the permanent named, one the filter allows
+  let fodder = null;
+  if (ab.def.sacrificeCost) {
+    fodder = a.sacrifice != null ? game.objects.get(a.sacrifice) : null;
+    if (!fodder || !matches(game, ab.def.sacrificeCost, fodder, { controller: p.id, source: o.uid })) throw new GameError(`Choose what to sacrifice for ${name}'s ability`);
+  }
+  // "Discard a card" (a Blood token): the card named, from your hand
+  let discard = null;
+  if (ab.def.discardCost) {
+    discard = a.discard != null ? game.objects.get(a.discard) : null;
+    if (!discard || discard.zone !== 'hand' || discard.owner !== p.id || discard.uid === o.uid) throw new GameError(`Choose a card to discard for ${name}'s ability`);
+  }
   const cost = abilityManaCost(game, o, ab.def, targets);
   const sources = manaSources(game, p.id).filter((s) => !(c.tap && s.uid === o.uid));
   const payment = solve(cost, { pool: p.manaPool, sources, life: p.life, x: 0 });
@@ -359,8 +374,12 @@ export function activate(game, p, a) {
   o.activatedTurn = game.turn?.number;
   const card = o.card;
   if (c.sacrifice) moveObject(game, o, 'graveyard', { by: p.id, quiet: true });
+  const fodderName = fodder && game.cardName(fodder);
+  if (fodder) moveObject(game, fodder, 'graveyard', { by: p.id, quiet: true });
+  const discardName = discard && game.cardName(discard);
+  if (discard) { moveObject(game, discard, 'graveyard', { by: p.id, quiet: true }); record(game, { type: 'discard', pid: p.id, card: discard.card }); }
   if (c.discard) { moveObject(game, o, 'graveyard', { by: p.id, quiet: true }); record(game, { type: 'discard', pid: p.id, card }); }
-  game.emit('activate', { uid: o.uid, pid: p.id, text: `${p.name} ${c.discard ? `discarded ${name}` : `activated ${name}'s ability`}${c.sacrifice ? ' (sacrificing it)' : ''}${ab.def.text ? `: ${ab.def.text}` : ''}.` }, { by: p.id });
+  game.emit('activate', { uid: o.uid, pid: p.id, text: `${p.name} ${c.discard ? `discarded ${name}` : `activated ${name}'s ability`}${c.sacrifice ? ' (sacrificing it)' : ''}${fodder ? ` (sacrificing ${fodderName})` : ''}${discard ? ` (discarding ${discardName})` : ''}${ab.def.text ? `: ${ab.def.text}` : ''}.` }, { by: p.id });
   putAbility(game, { source: o.uid, card, controller: p.id, def: ab.def, kind: 'activated', targets, name });
 }
 
@@ -380,7 +399,10 @@ export function abilitiesFor(game, pid) {
       const targets = ab.def.target ? legalTargets(game, src, ab.def, pid) : null;
       const cost = abilityManaCost(game, o, ab.def, null);
       const pay = solve(cost, { pool: p.manaPool, sources: manaSources(game, pid).filter((s) => s.uid !== o.uid || !parseAbilityCost(ab.def.cost).tap), life: p.life, x: 0 });
-      return { index: ab.index, text: ab.text, cost: ab.def.cost, ok: !why && !!pay && (!targets || targets.length >= targetCount(ab.def)[0]), why, targets, upTo: ab.def.upTo ?? null };
+      const sacrifice = ab.def.sacrificeCost ? game.zones.battlefield.filter((u) => matches(game, ab.def.sacrificeCost, game.objects.get(u), { controller: pid, source: o.uid })) : null;
+      const hand = ab.def.discardCost ? (game.zones.byPlayer[pid]?.hand || []).filter((u) => u !== o.uid) : null;
+      const why2 = why || (sacrifice && !sacrifice.length ? 'nothing to sacrifice' : null) || (hand && !hand.length ? 'no card to discard' : null);
+      return { index: ab.index, text: ab.text, cost: ab.def.cost, ok: !why2 && !!pay && (!targets || targets.length >= targetCount(ab.def)[0]), why: why2, targets, upTo: ab.def.upTo ?? null, ...(sacrifice && { sacrifice }), ...(hand && { discard: hand }) };
     });
   }
   return out;

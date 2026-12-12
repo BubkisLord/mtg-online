@@ -81,6 +81,7 @@ function beginTurn(game, pid) {
   game.combat = null;
   for (const p of game.players) { p.landsPlayed = 0; p.extraLandsThisTurn = 0; p.drewFromEmpty = false; p.lostLifeThisTurn = false; p.lastLife = p.life; }
   turn.creatureDied = false;
+  turn.preventCombat = false;
   emptyPools(game);
   game.emit('turn', { number: turn.number, active: pid, text: `Turn ${turn.number}: ${game.playerName(pid)}.` }, { by: pid });
   // The untap step has no priority, so it happens and play moves straight on to upkeep.

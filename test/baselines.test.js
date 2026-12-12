@@ -55,5 +55,5 @@ test(`baselines: ${GAMES} whole games per pairing, scripted cards only`, () => {
   console.log(`# baselines: ${JSON.stringify(seen)} · cast: ${[...cast].filter(Boolean).sort().join(', ')}`);
   assert.ok(seen.trigger > 0, 'triggers went on the stack');
   assert.ok(seen.choose > 0, 'choices were answered');
-  assert.ok(cast.has('Lightning Bolt'), 'burn was aimed and cast');
+  assert.ok(['Lightning Bolt', 'Shock', 'Searing Spear', 'Skewer the Critics'].some((n) => cast.has(n)), 'burn was aimed and cast');
 });

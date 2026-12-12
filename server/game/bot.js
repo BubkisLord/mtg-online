@@ -69,7 +69,7 @@ export function decide(game, pid, rng = Math.random) {
   if (st.peek?.resume) {
     const lands = battlefield(st, pid).filter((o) => isLand(st, o)).length;
     const bottom = st.peek.uids.filter((u) => isLand(st, st.objects[u]) && lands >= 5);
-    return { type: 'peekDone', bottom };
+    return st.peek.reason === 'surveil' ? { type: 'peekDone', graveyard: bottom } : { type: 'peekDone', bottom };
   }
   const pr = st.priority;
   if (pr?.mine) {
@@ -116,7 +116,7 @@ export function decide(game, pid, rng = Math.random) {
   const castable = st.mana?.castable || {};
   if (step === 'main1' || step === 'main2') {
     const land = hand.find((o) => isLand(st, o) && castable[o.uid]?.some((f) => f.land && f.now));
-    if (land) return { type: 'move', uid: land.uid, to: 'battlefield' };
+    if (land) return { type: 'move', uid: land.uid, to: 'battlefield', ...(st.cards[land.card]?.scripting?.enters?.payLife && { payLife: (st.players.find((p) => p.id === pid)?.life ?? 0) > 10 }) };
     // Cast the biggest creature it can; hold counters for the opponent's turn.
     // (the creature face itself: an adventure's cheaper spell half doesn't count)
     const creatureFace = (o) => castable[o.uid]?.find((f) => f.ok && f.now && f.normal !== false && /\bCreature\b/.test(st.cards[o.card]?.faces?.[f.face || 0]?.type || st.cards[o.card]?.type || ''));
@@ -161,22 +161,32 @@ function spellPlay(st, pid, opp, hand, castable, step) {
     if (isCreature(st, o) || isLand(st, o)) continue;
     const f = castable[o.uid]?.find((x) => !x.land && x.ok && x.now && x.normal !== false && !x.sacrifice);
     if (!f) continue;
-    const text = textOf(st, o);
-    const t = f.targets;
+    let text = textOf(st, o);
+    let t = f.targets;
+    let modes;
+    // a modal spell: the first mode that removes or burns something of the opponent's
+    if (f.modes) {
+      if ((f.choose || 1) !== 1) continue;
+      const m = f.modes.find((x) => x.ok && x.targets && !x.targets.spell && /destroy|exile|damage/i.test(x.text || '') && x.targets.legal.some((u) => st.objects[u]?.controller === opp.id));
+      if (!m) continue;
+      modes = [m.index]; t = m.targets; text = m.text;
+    }
+    const cast = (targets) => ({ type: 'cast', uid: o.uid, face: f.face, targets, ...(modes && { modes }) });
     if (t) {
       if (t.spell) continue; // a counter: for the opponent's turn
       const dmg = Number(/deals (\d+) damage/.exec(text)?.[1] || 0);
       if (helps(text)) {
         const best = t.legal.map((u) => st.objects[u]).filter((x) => x && x.controller === pid && isCreature(st, x)).sort((x, y) => pt(st, y)[0] - pt(st, x)[0])[0];
-        if (best && step === 'main1') return { type: 'cast', uid: o.uid, face: f.face, targets: [best.uid] };
+        if (best && step === 'main1') return cast([best.uid]);
         continue;
       }
       const kill = t.legal.map((u) => st.objects[u]).filter((x) => x && x.controller === opp.id && isCreature(st, x) && (!dmg || pt(st, x)[1] <= dmg))
         .sort((x, y) => pt(st, y)[0] - pt(st, x)[0])[0];
-      if (kill) return { type: 'cast', uid: o.uid, face: f.face, targets: [kill.uid] };
-      if (dmg && t.legal.includes(opp.id)) return { type: 'cast', uid: o.uid, face: f.face, targets: [opp.id] };
+      if (kill) return cast([kill.uid]);
+      if (dmg && t.legal.includes(opp.id)) return cast([opp.id]);
       continue;
     }
+    if (modes) continue;
     if (/destroy all creatures/i.test(text)) {
       if (oppCreatures.length >= myCreatures.length + 2) return { type: 'cast', uid: o.uid, face: f.face };
       continue;
