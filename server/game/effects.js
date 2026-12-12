@@ -28,7 +28,8 @@ export function scriptFor(game, o, face = o?.face || 0) {
   const card = game.card(o.card);
   if (!card) return null;
   const name = castFaces(card)[face]?.name || card.name;
-  return withModes(scriptByName(name, card), o.modes);
+  const script = withModes(scriptByName(name, card), o.modes);
+  return o.overloaded && script?.overload ? { ...script, spell: script.overload } : script; // cast for its overload cost
 }
 
 // A modal spell ("Choose one —"): { modes: [part…], choose: n }. Once its modes are chosen (on cast)

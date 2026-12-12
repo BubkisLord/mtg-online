@@ -149,6 +149,7 @@ export const spellOf = (game, o, face = 0) => { const f = castFaces(game.card(o.
 // -> [{ choices: [['G'], ['R']] (pick one), extra: 'This land deals 1 damage to you.' }]
 export function parseManaAbilities(text) {
   const out = [];
+  let m2;
   for (let line of String(text || '').split('\n')) {
     line = line.trim().replace(/^\((.*)\)$/, '$1');
     const m = /^\{T\}: Add ([^.]+)\.\s*(.*)$/.exec(line);
@@ -164,6 +165,9 @@ export function parseManaAbilities(text) {
     // worked out on the battlefield (manaAbilitiesOf): the commander's colours, an opponent's lands'
     else if (/^one mana of any colou?r in your commanders?'s? colou?r identity$/i.test(what)) choices = 'identity';
     else if (/^one mana of any colou?r that a land an opponent controls could produce$/i.test(what)) choices = 'opponentLands';
+    // "Add {C} for each charge counter on this artifact" (Everflowing Chalice), "{G} for each +1/+1
+    // counter on this creature" (Gyre Sage): worked out on the battlefield
+    else if (syms.length === 1 && (m2 = /^\{[WUBRGC]\} for each (\S+) counter on (?:~|this \w+)$/i.exec(what))) choices = { perCounter: m2[1], sym: syms[0] };
     if (choices) out.push({ choices, extra: m[2].trim() });
   }
   // "{T}, Remove a charge counter from this land: Add one mana of any color." (Vivid lands)
@@ -216,6 +220,7 @@ export function manaAbilitiesOf(game, o) {
   return abilities.map((a) => {
     let { choices } = a;
     // "Any colour in your commander's colour identity" (Arcane Signet, Command Tower): none without one.
+    if (choices?.perCounter) { const n = o.counters?.[choices.perCounter] || 0; choices = n ? [Array(n).fill(choices.sym)] : []; }
     if (choices?.chosen) choices = [...new Set([...choices.chosen, ...(o.chosenColor ? [o.chosenColor] : [])])].map((c) => [c]);
     if (choices === 'identity') {
       const ids = new Set();

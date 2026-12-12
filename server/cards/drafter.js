@@ -302,6 +302,8 @@ export function sentence(s, ctx = {}) {
     const x = sentence(m[1], ctx), y = x && sentence(m[2], x.target ? { ...ctx, it: 'target' } : ctx);
     if (x && y && !(x.target && y.target)) return { target: x.target || y.target, effects: [...x.effects, ...y.effects] };
   }
+  // after a targeted sentence: "Tap target creature. … exile that creature."
+  if (ctx.it === 'target' && (m = /^(destroy|exile|tap|untap|return) (?:it|that creature|that permanent)( to its owner's hand)?$/i.exec(s)) && (m[1].toLowerCase() === 'return') === !!m[2]) return { effects: [{ [{ destroy: 'destroy', exile: 'exile', tap: 'tap', untap: 'untap', return: 'toHand' }[m[1].toLowerCase()]]: true }] };
   if ((m = /^destroy (.+)$/i.exec(s)) && t(m[1])) return { target: t(m[1]), effects: [{ destroy: true }] };
   if ((m = /^exile (.+) until ~ leaves the battlefield$/i.exec(s)) && t(m[1]) && !t(m[1]).filter.startsWith('spell')) return { target: t(m[1]), effects: [{ exile: 'untilSourceLeaves' }] };
   if ((m = /^exile (.+)$/i.exec(s)) && t(m[1]) && !t(m[1]).filter.startsWith('spell')) return { target: t(m[1]), effects: [{ exile: true }] };
@@ -314,7 +316,7 @@ export function sentence(s, ctx = {}) {
   }
   // Bounce lands: "return a land you control to its owner's hand" (chosen as a target here)
   if (/^return a land you control to its owner's hand$/i.test(s)) return { target: { filter: 'land.you' }, effects: [{ toHand: true }] };
-  if (/^(it|they) can't be regenerated$/i.test(s)) return { effects: [] };
+  if (/^(?:it|they|(?:a )?creatures? destroyed this way) can't be regenerated$/i.test(s)) return { effects: [] };
   if ((m = /^return (.+?) to (?:its owner's|their owners'|your) hand$/i.exec(s)) && t(m[1])) return { target: t(m[1]), effects: [{ toHand: true }] };
   // "When ~ dies, return it to its owner's hand / to the battlefield (tapped) under its owner's control"
   if (ctx.on?.length && ctx.on.every((o) => o === 'dies') && ctx.it === 'self' && (m = /^return (?:it|~|that card) to (its owner's hand|the battlefield( tapped)?(?: under (?:its owner's|your) control)?)$/i.exec(s))) return { effects: [{ returnDied: /hand/.test(m[1]) ? 'hand' : m[2] ? 'battlefieldTapped' : 'battlefield' }] };
@@ -666,6 +668,15 @@ function cloneOf(what, except) {
   return c;
 }
 
+// Overload's text: "target" becomes "each" ("each creature"), or reads as "all creatures" where
+// the drafter knows the mass form ("Destroy all artifacts you don't control").
+const PLURAL = (w) => (/(ch|sh|s|x)$/.test(w) ? `${w}es` : /[^aeiou]y$/.test(w) ? `${w.slice(0, -1)}ies` : `${w}s`);
+function overloaded(text, how) {
+  const kinds = '(creature|artifact|enchantment|permanent|land|planeswalker|player|opponent)';
+  let out = text.replace(new RegExp(`\\btarget ((?:[a-z'-]+ )*?)${kinds}\\b`, 'g'), (_, q, k) => (how === 'each' ? `each ${q}${k}` : `all ${q}${PLURAL(k)}`));
+  if (how === 'all') out = out.replace(/to its owner's hand/g, "to their owners' hands");
+  return out;
+}
 export function draftScript(card) {
   if (!card || card.layout !== 'normal' || card.faces?.length > 1) return null;
   const type = String(card.type || '');
@@ -677,7 +688,7 @@ export function draftScript(card) {
   const script = { status: 'full', drafted: true };
   const spell = /\b(Instant|Sorcery)\b/.test(type);
   const selfWords = /\b(this (?:creature|land|artifact|enchantment|spell|Equipment|Aura|Vehicle|token)|this)\b(?= (?:deals|enters|dies|attacks|gets|gains|leaves|has|can't|is the chosen type|enter as a copy))|(?<=Sacrifice )this (?:creature|land|artifact|enchantment|Vehicle)|(?<=(?:counters?|counter) on )this (?:creature|artifact)/gi;
-  let did = false, manual = false, spellLines = null;
+  let did = false, manual = false, spellLines = null, overload = false;
   // "Choose one —" then "• …" lines: a modal spell, each mode a part
   const HEAD = /^Choose (one|two|one or more|one or both)(?: —|\. If you control a commander as you cast (?:this spell|~|[^,]+), you may choose both instead\.)$/;
   const ci = lines.findIndex((l) => HEAD.test(l));
@@ -769,6 +780,9 @@ export function draftScript(card) {
     }
     if (!spell && (m = new RegExp(`^~ enters tapped with ${N} (charge|\\+1/\\+1|oil|stun) counters? on it\\.$`).exec(line))) { script.entersTapped = true; (script.entersWith ||= {})[m[2]] = num(m[1]); did = true; continue; }
     if (spell && /^This spell costs \{1\} less to cast for each creature on the battlefield\.$/.test(line)) { script.costLess = 'perCreature'; did = true; continue; }
+    // "As an additional cost to cast this spell, sacrifice a land" (Harrow, Deadly Dispute)
+    const sacCost = (m = /^As an additional cost to cast (?:~|this spell), sacrifice an? ([a-z ]+?)\.$/.exec(line)) && targetPhrase(`target ${m[1]} you control`);
+    if (sacCost && !sacCost.upTo) { script.additional = { ...script.additional, sacrifice: sacCost.filter }; did = true; continue; }
     if (/^As an additional cost to cast (?:~|this spell), discard a card\.$/.test(line)) { script.additional = { ...script.additional, discard: 1 }; did = true; continue; }
     // "Each other creature you control of the chosen type enters with an additional +1/+1 counter on it"
     if (!spell && (m = /^(?:Each (other )?)?(.+?) enters? with an additional ([+-]1\/[+-]1) counter on it\.$/.exec(line))) {
@@ -792,6 +806,7 @@ export function draftScript(card) {
     if (!spell && (m = /^~ enters with X \+1\/\+1 counters on it\.$/.exec(line))) { (script.entersWith ||= {})['+1/+1'] = 'X'; did = true; continue; }
     if (!spell && (m = /^Creatures can't attack you unless their controller pays \{(\d+)\} for each creature they control that's attacking you\.$/.exec(line))) { (script.static ||= []).push({ attackTax: Number(m[1]) }); did = true; continue; }
     if (!spell && /^You have no maximum hand size\.$/.test(line)) { (script.static ||= []).push({ noMaxHandSize: true }); did = true; continue; }
+    if (spell && /^Overload (\{[^}]+\})+$/.test(line)) { overload = true; continue; }
     if (/^(Flashback|Spectacle)(?: |—)(\{[^}]+\})+(?:, [Pp]ay \d+ life)?\.?$/.test(line)) continue; // alternative costs: keywords.js
     if (!spell && /^Evoke (\{[^}]+\})+$/.test(line)) { (script.triggers ||= []).push({ on: 'etb', if: 'evoked', text: 'Evoked: sacrifice it.', do: [{ sacrifice: 'self' }] }); continue; }
     if (!spell && /^Equip (\{[^}]+\})+$/.test(line) && /\bEquipment\b/.test(type)) continue; // keywords.js
@@ -829,10 +844,28 @@ export function draftScript(card) {
     (script.manual ||= []).push(stripReminder(raw));
   }
   if (spellLines) {
-    const part = partOf(spellLines.map((l) => l.replace(/\.$/, '')).join('. '));
-    if (!part) return null;
-    script.spell = [part];
-  }
+    // a last line that runs only if something holds: "Metalcraft — If you control three or more
+    // artifacts, exile that creature." It is a part of its own, on the same target.
+    let extra = null;
+    const iff = spellLines.length > 1 && /^(?:[A-Z][a-z]+(?: [a-z]+)? — )?If ([^,]+), (.+?)\.?$/.exec(spellLines.at(-1));
+    const cond = iff && conditionOf(iff[1]);
+    if (cond) {
+      const first = partOf(spellLines.slice(0, -1).map((l) => l.replace(/\.$/, '')).join('. '));
+      const then = first && partOf(iff[2][0].toUpperCase() + iff[2].slice(1), first.target ? { it: 'target' } : {});
+      if (!first || !then || then.target) return null;
+      extra = [first, { if: cond, ...(first.target && { target: first.target, ...(first.upTo && { upTo: first.upTo }) }), do: then.do }];
+    }
+    const part = !extra && partOf(spellLines.map((l) => l.replace(/\.$/, '')).join('. '));
+    if (!extra && !part) return null;
+    script.spell = extra || [part];
+    // Overload: the same text with "target" changed to "each" ("Destroy each artifact you don't control")
+    if (overload) {
+      const text = spellLines.map((l) => l.replace(/\.$/, '')).join('. ');
+      const each = !extra && (partOf(overloaded(text, 'each')) || partOf(overloaded(text, 'all')));
+      if (!each || each.target) return null;
+      script.overload = [each];
+    }
+  } else if (overload) return null;
   if (!did) return null;
   if (manual) script.status = 'partial';
   return script;

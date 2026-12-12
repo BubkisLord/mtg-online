@@ -69,6 +69,8 @@ export const KEYWORDS = {
   delve: { glossary: 'delve', rules: 'casting' },
   flashback: { glossary: 'flashback', rules: 'casting', alt: (text) => altCost(text, 'Flashback'), from: 'graveyard' },
   evoke: { glossary: 'evoke', rules: 'casting', alt: (text) => altCost(text, 'Evoke') },
+  // Overload: cast for this cost, "target" reads "each" (the script's overload part, effects.js scriptFor)
+  overload: { glossary: 'overload', rules: 'casting', alt: (text) => altCost(text, 'Overload') },
   spectacle: { glossary: 'spectacle', rules: 'casting', alt: (text) => altCost(text, 'Spectacle'), if: 'opponentLostLife' },
   // Abilities a card has in its owner's hand: pay, discard it, then draw (or search for a land).
   cycling: { glossary: 'cycling', rules: 'activated', fromHand: (text) => cycle(text, 'Cycling', { draw: 1 }, 'Draw a card.') },

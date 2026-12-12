@@ -185,6 +185,7 @@ export const SANDBOX = {
     }
     // A scripted spell with a target picks it now: the one named, or the only choice (a counter: the top spell).
     let script = to === 'stack' ? scriptFor(game, o, face) : null;
+    if (script?.overload && alt?.alt === 'overload') script = { ...script, spell: script.overload }; // "each", no targets
     // A modal spell: the modes chosen ({ modes: [i…] }), as many as it says, at most one that targets.
     let modes = null;
     if (script?.modes) {
@@ -207,7 +208,7 @@ export const SANDBOX = {
     }
     if (script?.additional?.sacrifice) {
       const s = a.sacrifice != null ? game.objects.get(a.sacrifice) : null;
-      if (!s || !matches(game, script.additional.sacrifice, s, { controller: p.id, source: o.uid })) throw new GameError(`Choose a creature you control to sacrifice for ${name}`);
+      if (!s || !matches(game, script.additional.sacrifice, s, { controller: p.id, source: o.uid })) throw new GameError(`Choose a permanent you control to sacrifice for ${name}`);
       sacrificed = s;
     }
     // Kicker paid as it's cast ({ kicked: true } or a count for multikicker)
@@ -271,6 +272,7 @@ export const SANDBOX = {
     if (obj && kicked) obj.kicked = kicked;
     if (obj && alt?.alt === 'flashback') obj.flashback = true;
     if (obj && alt?.alt === 'evoke') obj.evoked = true;
+    if (obj && alt?.alt === 'overload') obj.overloaded = true;
     // Storm: a copy for each spell cast before it this turn, on top, with the same targets and modes
     // (copies aren't cast; each ceases to exist as it leaves the stack).
     if (obj && to === 'stack' && (card?.keywords || []).some((k) => /^storm$/i.test(k))) {

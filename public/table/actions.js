@@ -59,7 +59,7 @@ function castItems(ctx, uid) {
     out.push({ label: normal ? `Cast${cost}` : `Cast${cost} (${late || why?.text || 'not enough mana'})`, group: 'primary', disabled: !normal, run: () => castCard(ctx, uid) });
     out.push({ label: 'Cast, choosing the mana…', group: 'primary', disabled: !normal, run: () => castCard(ctx, uid, { manual: true }) });
   }
-  // alternative costs: flashback (from a graveyard), evoke, spectacle
+  // alternative costs: flashback (from a graveyard), evoke, spectacle, overload
   for (const f of faces) {
     for (const a of f.alts || []) {
       const can = a.ok && f.now !== false;
@@ -162,7 +162,7 @@ export async function castCard(ctx, uid, { to = 'stack', manual = false, anyway 
     if (aimed) chosen = { ...chosen, targets: aimed.targets };
   }
   // A scripted spell with targets: picked here (by itself when there is only the one).
-  if (chosen?.targets && action.to === 'stack') {
+  if (chosen?.targets && action.to === 'stack' && alt !== 'overload') { // overloaded: "each", no targets
     const ts = await chooseTargets(ctx, `${chosen.name}: choose ${chosen.targets.max > 1 ? 'targets' : 'a target'}`, chosen.targets);
     if (!ts) return;
     action.targets = ts;
@@ -176,8 +176,8 @@ export async function castCard(ctx, uid, { to = 'stack', manual = false, anyway 
   }
   // An additional cost: sacrifice a creature (Village Rites).
   if (chosen?.sacrifice) {
-    if (!chosen.sacrifice.length) { ui.toast(`${chosen.name} needs a creature to sacrifice`, { kind: 'error' }); return; }
-    const s = await ui.pickList(`Sacrifice which creature to cast ${chosen.name}?`, chosen.sacrifice.map((u) => ({ value: u, label: targetLabel(state, u, ctx.me) })));
+    if (!chosen.sacrifice.length) { ui.toast(`${chosen.name} needs something of yours to sacrifice`, { kind: 'error' }); return; }
+    const s = await ui.pickList(`Sacrifice which permanent to cast ${chosen.name}?`, chosen.sacrifice.map((u) => ({ value: u, label: targetLabel(state, u, ctx.me) })));
     if (!s) return;
     action.sacrifice = s[0];
   }
