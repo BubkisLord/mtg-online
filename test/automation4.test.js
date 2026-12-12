@@ -20,6 +20,7 @@ const EXTRA = [
   ['Whack Test', '{R}', 'Creature — Goblin', 'Kicker {R}\nWhen this creature enters, if it was kicked, creatures you control get +1/+0 and gain haste until end of turn.', '1/1'],
   ['Chalice Test', '{2}', 'Artifact', 'Multikicker {2}\nThis artifact enters with a charge counter on it for each time it was kicked.'],
   ['Copter Test', '{2}', 'Artifact — Vehicle', 'Flying\nWhenever this Vehicle attacks, you gain 2 life.\nCrew 2 (Tap any number of untapped creatures you control with total power 2 or more: This Vehicle becomes an artifact creature until end of turn.)', '3/3', ['Flying', 'Crew']],
+  ['Mode Test', '{2}{G}', 'Creature — Beast', 'When this creature enters, choose one —\n• You gain 3 life.\n• Draw a card.\n• Destroy target artifact.', '2/2'],
   ['Revue Test', '{B}{R}', 'Creature — Human Shaman', 'When this creature dies, it deals damage equal to its power to any target.', '2/2'],
 ];
 const db = dbWith(EXTRA);
@@ -161,4 +162,27 @@ test('crew: tap creatures with enough power and the Vehicle is an artifact creat
   assert.match(characteristics(g, obj(g, copter)).type, /Artifact Creature/);
   endTurn(g, a.id);
   assert.equal(isCreature(), false, 'wears off at end of turn');
+});
+
+test('a modal trigger: choose one as it triggers, from the modes that can be chosen', () => {
+  const d = draftScript(db.named('Mode Test'));
+  assert.equal(d.triggers[0].modes.length, 3);
+  const { g, a, b } = playing();
+  lands(g, a.id, 'Forest', 'Forest', 'Forest');
+  cast(g, a.id, 'Mode Test');
+  resolveAll(g);
+  const c = choiceOf(g, a.id);
+  assert.deepEqual(c.options.map((o) => o.label), ['You gain 3 life', 'Draw a card'], 'no artifact to destroy');
+  const before = life(g, a);
+  choose(g, a.id, ['0']);
+  resolveAll(g);
+  assert.equal(life(g, a), before + 3);
+  const copter = put(g, b.id, 'Copter Test');
+  lands(g, a.id, 'Forest', 'Forest', 'Forest');
+  cast(g, a.id, 'Mode Test');
+  resolveAll(g);
+  assert.equal(choiceOf(g, a.id).options.length, 3);
+  choose(g, a.id, ['2']);
+  resolveAll(g);
+  assert.equal(obj(g, copter), undefined, 'the artifact was destroyed');
 });

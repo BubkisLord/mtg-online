@@ -271,6 +271,22 @@ const slimEvent = (ev) => { const { type, player, uid, oldUid, newUid, pid, cont
 function place(game, t) {
   const def = t.def;
   const name = game.card(t.card)?.name || 'A permanent';
+  // "choose one —": the mode first (only those with something to target), then it's that mode's trigger
+  if (def.modes) {
+    const src = { uid: null, sourceUid: t.source, controller: t.controller };
+    const ok = def.modes.map((m, i) => ({ m, i })).filter(({ m }) => !m.target || canTarget(game, src, m, t.controller));
+    if (!ok.length) {
+      game.emit('trigger', { card: t.card, pid: t.controller, text: `${name}'s ability has no mode that can be chosen, so it does nothing.` }, { by: null, manual: false });
+      return true;
+    }
+    if (ok.length === 1) return place(game, withMode(t, ok[0].i));
+    ask(game, {
+      pid: t.controller, kind: 'triggerMode', prompt: `${name}: choose one`,
+      options: ok.map(({ m, i }) => ({ value: String(i), label: m.text || `Mode ${i + 1}` })),
+      min: 1, max: 1, resume: { trigger: { ...t, event: slimEvent(t.event) } },
+    });
+    return false;
+  }
   if (!def.target) { putAbility(game, { ...t, name }); return true; }
   const src = { uid: null, sourceUid: t.source, controller: t.controller };
   const legal = legalTargets(game, src, def, t.controller);
@@ -289,6 +305,13 @@ function place(game, t) {
     resume: { trigger: { ...t, event: slimEvent(t.event) } },
   });
   return false;
+}
+
+// A modal trigger with its mode chosen: that mode's part in place of the modes.
+function withMode(t, i) {
+  const { modes, ...rest } = t.def;
+  const m = modes[i];
+  return { ...t, def: { ...rest, ...m, text: `${rest.text ? `${rest.text}: ` : ''}${m.text || ''}` } };
 }
 
 // ---------------- choices ----------------
@@ -322,6 +345,8 @@ export function choose(game, p, a, { resolveTop }) {
     if (!keep.length && (t.def.may || targetCount(t.def)[0] === 0 || !values.length)) {
       game.emit('trigger', { card: t.card, pid: t.controller, text: `${p.name} chose no target for ${name}'s ability.` }, { by: p.id });
     } else putAbility(game, { ...t, name, targets: keep });
+  } else if (c.kind === 'triggerMode') {
+    place(game, withMode(c.resume.trigger, Number(values[0])));
   } else if (c.kind === 'legend') {
     for (const uid of c.resume.uids) {
       const o = game.objects.get(uid);

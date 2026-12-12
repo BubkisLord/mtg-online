@@ -653,6 +653,30 @@ export function draftScript(card) {
     lines.splice(ci, j - ci);
     did = true;
   }
+  // A modal trigger: "Whenever ~ attacks or blocks, choose one —" then "• …" lines. Its controller
+  // picks the mode as it triggers (triggers.js); a line the drafter can't read leaves it manual.
+  for (let ti = lines.findIndex((l) => !spell && / choose one —$/.test(l)); ti >= 0; ti = lines.findIndex((l, i) => i > ti && !spell && / choose one —$/.test(l))) {
+    let j = ti + 1;
+    const bullets = [];
+    for (; j < lines.length && lines[j].startsWith('•'); j++) bullets.push(lines[j].replace(/^•\s*/, ''));
+    const head = stripReminder(lines[ti]).split(name).join('~').replace(selfWords, '~');
+    const m = TRIGGER.exec(head.replace(/, choose one —$/, ', X'));
+    const ons = m && triggerOn(m[1]);
+    if (!ons || bullets.length < 2) continue;
+    const self = ons.every((o) => !o.who) ? 'self' : 'eventObject';
+    const modes = bullets.map((b0) => {
+      const b = b0.replace(/^[A-Z][^—.]{0,40} — /, '');
+      let line = stripReminder(b).split(name).join('~');
+      if (short.length > 3 && short !== name) line = line.split(short).join('~');
+      const part = partOf(line.replace(selfWords, '~'), { it: self, on: ons.map((o) => o.on) });
+      return part && { ...part, text: b.replace(/\.$/, '') };
+    });
+    if (modes.some((x) => !x)) continue;
+    for (const o of ons) (script.triggers ||= []).push({ ...o, modes, text: `${m[1].replace(/~/g, name)}, choose one` });
+    lines.splice(ti, j - ti);
+    did = true;
+    ti -= 1;
+  }
   // An Aura: "Enchant creature" is the target it's cast with (stack.js attaches it as it resolves).
   if (/\bAura\b/.test(type)) {
     const ei = lines.findIndex((l) => /^Enchant /.test(l));
