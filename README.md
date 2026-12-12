@@ -18,6 +18,9 @@ npm start                            # http://localhost:3000
 The server refreshes Scryfall data weekly on its own (`"scryfall": { "autoRefresh": false }` turns that off),
 and the host can force a refresh from the tavern.
 
+To add one official precon without the bulk download, open the deck library and press **Official decks**: it browses
+every deck MTGJSON lists and imports the one you pick (fetching any cards the index lacks from Scryfall).
+
 ## Layout
 
 | Path | What |
@@ -28,6 +31,7 @@ and the host can force a refresh from the tavern.
 | `server/scryfall/` | Oracle Cards import, the card index and search, art/symbol/set-icon caches |
 | `server/decks/` | deck JSON format, legality per mode, text import/export |
 | `server/mtgjson/precons.js` | MTGJSON AllDeckFiles import |
+| `server/mtgjson/catalog.js`, `server/official-api.js`, `public/official.js` | the official deck browser: MTGJSON's deck list, one-click import |
 | `public/card-frame.js` | the card frame component; `public/cards-test.html` shows 20 cards at every size |
 | `decks/baseline/` | the baseline decklists, as text |
 | `data/` | everything the host stores (gitignored): card index, art, decks, profiles, secret key |

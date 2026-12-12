@@ -1,5 +1,5 @@
 // The deck library and the deckbuilder (DESIGN.md "Deckbuilding").
-//   initDecks(ctx)        ctx: { api, toast, askConfirm, show, ME, getPreview, onDecksChanged, backToTavern }
+//   initDecks(ctx)        ctx: { api, toast, askConfirm, show, ME, getPreview, onDecksChanged, backToTavern, openOfficial }
 //   openLibrary()         the library screen (#decks)
 //   openBuilder(id|null)  the editor (#builder); null starts a new deck
 //   refreshDecks()        reload the deck list (GET /api/decks: summaries with identity, key card, legality)
@@ -76,7 +76,7 @@ function pipCounts(cost = '') {
 
 // ---------------------------------------------------------------- hover large frame + right-click fallback
 let hoverEl = null, hoverTimer = null;
-function hoverCard(target, ref, side = 'auto') {
+export function hoverCard(target, ref, side = 'auto') {
   clearTimeout(hoverTimer);
   hoverTimer = setTimeout(async () => {
     const c = known.get(ref) || await cardData(ref);
@@ -95,7 +95,7 @@ function hoverCard(target, ref, side = 'auto') {
     hoverEl.style.top = `${Math.max(8, Math.min(innerHeight - h - 8, r.top + r.height / 2 - h / 2))}px`;
   }, 320);
 }
-function hideHover() { clearTimeout(hoverTimer); hoverEl?.remove(); hoverEl = null; }
+export function hideHover() { clearTimeout(hoverTimer); hoverEl?.remove(); hoverEl = null; }
 addEventListener('scroll', hideHover, true);
 // right-click: preview.js handles .mtg-card[data-card] and [data-card-ref] once installed; this is the fallback
 document.addEventListener('contextmenu', async (e) => {
@@ -133,6 +133,7 @@ function buildLibrary() {
       <button class="btn ghost back" id="libBack">${icon('back')}Tavern</button>
       <div class="appbar-title"><h1>Deck library</h1><span class="muted small ui" id="libCount"></span></div>
       <span class="spacer"></span>
+      <button class="btn" id="libOfficial" title="Browse every official precon and import one in a click">${icon('library')}Official decks</button>
       <button class="btn" id="libImport">${icon('upload')}Import a list</button>
       <button class="btn primary" id="libNew">${icon('plus')}New deck</button>
       <button class="icon-btn gear" id="libGear" aria-label="Settings" title="Settings">${icon('gear')}</button>
@@ -150,6 +151,7 @@ function buildLibrary() {
   $('libGear').onclick = () => import('./settings.js').then((m) => m.openSettings());
   $('libNew').onclick = () => openBuilder(null);
   $('libImport').onclick = () => importDialog();
+  $('libOfficial').onclick = () => ctx.openOfficial?.();
   $('libSearch').oninput = () => { lib.q = $('libSearch').value.trim().toLowerCase(); renderLibrary(); };
   for (const b of $('decks').querySelectorAll('[data-colour]')) b.onclick = () => {
     const c = b.dataset.colour;

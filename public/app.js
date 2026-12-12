@@ -2,7 +2,8 @@
 // mounting the game table (table/table.js) when a game starts. Decks live in decks.js, player
 // settings and the small shared UI helpers in settings.js.
 import { esc, icon, SIGIL, avatar, pips, dialog, openSettings, getSettings, onSettingsChange } from './settings.js';
-import { initDecks, openLibrary, openBuilder, refreshDecks, getDecks, cardData, deckThumb, groupOf, GROUP_ORDER } from './decks.js';
+import { initDecks, openLibrary, openBuilder, refreshDecks, getDecks, cardData, deckThumb, groupOf, GROUP_ORDER, hoverCard, hideHover } from './decks.js';
+import { initOfficial, openOfficial } from './official.js';
 
 const $ = (id) => document.getElementById(id);
 window.$ = $; // gamepad.js (a classic script) uses it
@@ -48,7 +49,7 @@ async function api(path, opts = {}) {
   return data;
 }
 
-const TITLES = { lobby: 'The Table', waiting: 'Waiting room', table: 'In game', decks: 'Deck library', builder: 'Deckbuilder' };
+const TITLES = { lobby: 'The Table', waiting: 'Waiting room', table: 'In game', decks: 'Deck library', builder: 'Deckbuilder', official: 'Official decks' };
 function show(name) {
   if (screen === name) return;
   screen = name;
@@ -649,7 +650,8 @@ async function loadPreviewHandlers() {
   }
   setupTavern();
   setupWaiting();
-  initDecks({ api, toast, askConfirm, show, ME, getPreview: () => preview, onDecksChanged: () => { if (state?.phase === 'lobby') renderWaiting(); }, backToTavern: () => show(state && state.phase === 'lobby' ? 'waiting' : 'lobby'), backLabel: () => (state && state.phase === 'lobby' ? `Table ${state.code}` : 'Tavern') });
+  initDecks({ api, toast, askConfirm, show, ME, getPreview: () => preview, onDecksChanged: () => { if (state?.phase === 'lobby') renderWaiting(); }, backToTavern: () => show(state && state.phase === 'lobby' ? 'waiting' : 'lobby'), backLabel: () => (state && state.phase === 'lobby' ? `Table ${state.code}` : 'Tavern'), openOfficial: () => openOfficial() });
+  initOfficial({ api, toast, show, ME, openLibrary, openBuilder, refreshDecks, cardData, hoverCard, hideHover });
   pruneSeats();
   show('lobby');
   refreshDecks().catch(() => {});

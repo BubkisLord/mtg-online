@@ -556,6 +556,51 @@ button.chip:hover { border-color: var(--line-3); color: var(--text); }
 .lib-start-text { flex: 1; min-width: 0; display: grid; gap: 4px; }
 .lib-start-text b { font: 600 17px/1.2 var(--font-display); letter-spacing: .03em; }
 .lib-start-text span { color: var(--muted); font-size: 15px; }
+
+/* ---------------------------------------------------------------- official deck browser (official.js) */
+.official .off-set { width: 230px; height: 38px; }
+.off-note { width: min(1600px, 100% - 48px); margin: 0 auto; }
+.off-note:not(:empty) { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; padding: 9px 14px; border-radius: var(--r-md); border: 1px solid var(--line); background: rgba(10, 8, 6, .3); font: 13.5px/1.35 var(--font-ui); color: var(--text-2); }
+.off-note svg { width: 17px; height: 17px; flex: none; color: var(--brass); }
+.off-more { display: flex; justify-content: center; padding: 18px 0 0; }
+.off-tile .art .off-have { left: auto; right: 10px; gap: 4px; }
+.off-tile .art .off-have svg { width: 12px; height: 12px; }
+.off-tile .art .off-pending { position: absolute; z-index: 1; left: 12px; bottom: 12px; }
+.off-tile .nm { min-height: 0; }
+.off-cmd { font: italic 14px/1.2 var(--font-text); color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.off-tile .meta > span:not(.off-salt) { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.off-type { font: 600 10.5px/1 var(--font-ui); letter-spacing: .08em; text-transform: uppercase; color: var(--faint, var(--muted)); }
+.off-seticon { width: 16px; height: 16px; flex: none; filter: invert(84%) sepia(12%) saturate(400%) hue-rotate(5deg); opacity: .8; vertical-align: -3px; margin-right: 4px; }
+.off-salt { margin-left: auto; flex: none; display: inline-flex; align-items: center; height: 19px; padding: 0 7px; border-radius: var(--r-pill); font: 600 11px/1 var(--font-ui); letter-spacing: .04em; border: 1px solid var(--line-2); color: var(--text-2); }
+.off-salt.mild { color: var(--ok); border-color: rgba(134, 195, 154, .35); background: rgba(134, 195, 154, .08); }
+.off-salt.spicy { color: var(--brass-hi); border-color: rgba(232, 205, 143, .4); background: rgba(200, 163, 90, .1); }
+.off-salt.salty { color: var(--err); border-color: rgba(234, 133, 113, .4); background: rgba(234, 133, 113, .08); }
+dialog.dlg.off-dlg { width: min(1040px, 100vw - 32px); }
+.off-dlg .dlg-body { gap: 18px; }
+.off-detail { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 22px; align-items: start; }
+.off-face { display: grid; place-items: center; min-width: 244px; min-height: 120px; }
+.off-face:empty { display: none; }
+.off-face .mtg-card { box-shadow: 0 10px 30px rgba(0, 0, 0, .55); }
+.off-side { display: grid; gap: 12px; align-content: start; }
+.off-facts { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 16px; font: 13.5px/1.2 var(--font-ui); color: var(--muted); }
+.off-facts .pips img.ms { --ms: 20px; }
+.off-pop { margin: 0; font-size: 16px; color: var(--text-2); }
+.off-pop b { color: var(--text); font-weight: 600; }
+.off-pop .off-salt { margin: 0 4px 0 0; vertical-align: 1px; }
+.off-legal { display: flex; gap: 6px; flex-wrap: wrap; }
+.off-legal .tag { gap: 4px; cursor: help; }
+.off-legal .tag svg { width: 12px; height: 12px; }
+.off-callout { border-color: rgba(232, 205, 143, .3); background: rgba(200, 163, 90, .07); }
+.off-callout b { color: var(--brass-hi); }
+.off-list { columns: 3 220px; column-gap: 26px; padding-bottom: 8px; }
+.off-group { break-inside: avoid; margin-bottom: 14px; }
+.off-group h4 { font: 600 11px/1 var(--font-ui); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); margin: 0 0 6px; padding-bottom: 5px; border-bottom: 1px solid var(--line); }
+.off-line { display: flex; gap: 8px; padding: 2px 4px; border-radius: 5px; font: 14.5px/1.3 var(--font-ui); color: var(--text-2); }
+.off-line[data-card-ref] { cursor: default; }
+.off-line[data-card-ref]:hover { background: rgba(255, 235, 200, .06); color: var(--text); }
+.off-line .q { width: 1.6em; flex: none; text-align: right; color: var(--muted); }
+.off-line.missing .n { color: var(--brass-hi); font-style: italic; }
+@media (max-width: 720px) { .off-detail { grid-template-columns: 1fr; } .official .off-set { width: 100%; } }
 .deck-tile.new { align-items: center; justify-content: center; gap: 10px; min-height: 196px; border-style: dashed; border-color: var(--line-2); background: rgba(10, 8, 6, .2); color: var(--muted); box-shadow: none; font: 600 15px/1 var(--font-display); letter-spacing: .04em; }
 .deck-tile.new svg { width: 30px; height: 30px; color: var(--brass); }
 .deck-tile.new:hover { color: var(--text); }
