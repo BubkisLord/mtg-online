@@ -110,8 +110,9 @@ function renderTools() {
   $('official').querySelector('.colour-filter').classList.toggle('any', st.colours.size > 0);
   $('offAll').classList.toggle('on', st.all); $('offAll').setAttribute('aria-pressed', String(st.all));
   const sel = $('offSet');
-  const want = `<option value="">Every set</option>${st.sets.map((s) => `<option value="${esc(s.code)}">${esc(s.name)} (${esc(s.code)}, ${year(s.date)})</option>`).join('')}`;
-  if (sel.dataset.n !== String(st.sets.length)) { sel.innerHTML = want; sel.dataset.n = String(st.sets.length); }
+  const want = `<option value="">Every set</option>${st.sets.map((s) => `<option value="${esc(s.code)}">${esc(s.name)}${s.code === 'mixed' ? ` (${s.count})` : ` (${esc(s.code)}, ${year(s.date)})`}</option>`).join('')}`;
+  const key = st.sets.map((s) => `${s.code}:${s.count}`).join();
+  if (sel.dataset.key !== key) { sel.innerHTML = want; sel.dataset.key = key; }
   sel.value = st.set;
   const filtered = !!(st.q || st.set || st.format !== 'all' || st.colours.size || st.sort !== 'new' || st.all);
   $('offClear').classList.toggle('hidden', !filtered);
@@ -128,6 +129,13 @@ function renderTools() {
   $('offNote').innerHTML = note;
 }
 
+// Where a deck is filed: the set most of its cards are from (the server's home), or "Mixed sets".
+const setIcon = (code) => (code
+  ? `<img class="off-seticon" src="/seticons/${encodeURIComponent(code.toLowerCase())}.svg" alt="" draggable="false">`
+  : `<span class="off-seticon off-mixed" aria-hidden="true">${icon('cards')}</span>`);
+const homeLabel = (d) => (d.home ? d.homeName || d.home : 'Mixed sets');
+const releasedNote = (d) => (d.home && d.home.toUpperCase() === d.code.toUpperCase() ? '' : `Released with ${d.setName || d.code}`);
+
 const tileHTML = (d) => {
   const s = d.summary;
   const key = s?.keyCard;
@@ -142,7 +150,7 @@ const tileHTML = (d) => {
     <span class="info">
       <span class="nm">${esc(d.name)}</span>
       ${cmd ? `<span class="off-cmd">${esc(cmd)}</span>` : ''}
-      <span class="meta"><img class="off-seticon" src="/seticons/${encodeURIComponent(d.code.toLowerCase())}.svg" alt="" draggable="false"><span title="${esc(d.setName || d.code)}">${esc(d.setName || d.code)} · ${year(d.releaseDate)}</span>
+      <span class="meta">${setIcon(d.home)}<span title="${esc([homeLabel(d), releasedNote(d)].filter(Boolean).join('. '))}">${esc(homeLabel(d))} · ${year(d.releaseDate)}</span>
         ${s?.saltWord ? `<span class="off-salt ${s.saltWord.toLowerCase()}" title="${esc(SALT_NOTE)} (${s.salt})">${s.saltWord}</span>` : ''}</span>
       <span class="off-type">${esc(d.type)}</span>
     </span>
@@ -173,6 +181,7 @@ async function fillSummaries(list) {
       if (!d) continue;
       d.summary = s || { colours: [], cards: '?', commanders: [], failed: true };
       if (s) d.format = s.format;
+      if (r.homes?.[f]) Object.assign(d, r.homes[f]);
       const el = $('offGrid').querySelector(`[data-file="${CSS.escape(f)}"]`);
       if (el) el.outerHTML = tileHTML(d);
     }
@@ -228,14 +237,19 @@ async function openDeck(fileName) {
     return;
   }
   if (!d.el.open) return;
-  if (row) { row.summary = deck.summary; row.inLibrary = deck.inLibrary; }
+  if (row) { row.summary = deck.summary; row.inLibrary = deck.inLibrary; row.home = deck.home; row.homeName = deck.homeName; }
   const s = deck.summary;
   const missing = new Set(deck.missing);
   const legal = Object.entries(deck.legal).map(([m, r]) => `<span class="tag ${r.ok ? 'ok' : 'err'}" title="${esc(r.ok ? `Legal for ${MODE_NAME[m]}` : r.error || '')}">${r.ok ? icon('check') : icon('x')}${MODE_NAME[m]}</span>`).join('');
   const facts = [
-    `<img class="off-seticon" src="/seticons/${encodeURIComponent(deck.code.toLowerCase())}.svg" alt="">${esc(deck.setName || deck.code)}`,
+    `${setIcon(deck.home)}${esc(homeLabel(deck))}`,
     esc(deck.releaseDate || ''), esc(deck.type), `${s.cards} cards${s.sideboard ? ` + ${s.sideboard} sideboard` : ''}`,
   ].map((f) => `<span>${f}</span>`).join('');
+  // a deck filed away from the release it came with says so, and where its cards are from
+  const pct = (x) => `${Math.round(x.share * 100)}%`;
+  const from = releasedNote(deck) && deck.cardSets?.length
+    ? `<p class="off-pop">${esc(releasedNote(deck))}, but its cards come from ${deck.cardSets.slice(0, 3).map((x) => `${esc(x.name)} (${pct(x)})`).join(', ')}${deck.cardSets.length > 3 ? ' and others' : ''}.</p>`
+    : '';
   const pop = s.popularity ? `<p class="off-pop">${s.commanders.length > 1 ? 'Its most played commander' : 'Its commander'} ranks <b>#${fmtNum(s.popularity)}</b> among cards on EDHREC (lower is more popular).</p>` : '';
   const salt = s.saltWord ? `<p class="off-pop"><span class="off-salt ${s.saltWord.toLowerCase()}">${s.saltWord}</span> salt (${s.salt})${s.saltiest?.length ? `: the cards people most dislike facing here are ${s.saltiest.map(esc).join(', ')}.` : '. Nothing in it is widely disliked.'}</p>` : '';
   const miss = deck.missing.length
@@ -247,7 +261,7 @@ async function openDeck(fileName) {
       <div class="off-side">
         <div class="off-facts">${pips(s.colours)}${facts}</div>
         ${deck.commanders.length ? `<p class="off-pop">Commander${deck.commanders.length > 1 ? 's' : ''}: ${deck.commanders.map((c) => `<b${c.id ? ` data-card-ref="${esc(c.id)}"` : ''}>${esc(c.name)}</b>`).join(' & ')}</p>` : ''}
-        ${pop}${salt}
+        ${from}${pop}${salt}
         <div class="off-legal">${legal}</div>
         ${miss}
         ${deck.legal && !Object.values(deck.legal).some((r) => r.ok) ? `<p class="muted small ui">Not legal for any mode as it stands${deck.missing.length ? ' (the missing cards are counted once imported)' : ''}; it can still be imported and edited.</p>` : ''}

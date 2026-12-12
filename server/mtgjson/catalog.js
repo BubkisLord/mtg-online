@@ -4,7 +4,7 @@
 //   MTGJSON  https://mtgjson.com/api/v5/DeckList.json      every deck: set code, name, type, release date
 //            https://mtgjson.com/api/v5/decks/<file>.json  one deck in full (cards with oracle ids,
 //                                                          EDHREC rank and saltiness)
-//   Scryfall https://api.scryfall.com/sets                 set names
+//   Scryfall https://api.scryfall.com/sets                 set names and kinds
 //            POST https://api.scryfall.com/cards/collection  cards the index is missing (75 per call)
 //
 // Everything fetched is cached under data/mtgjson/: the list for a day, set names for a week, deck files
@@ -19,7 +19,7 @@ import { normName } from '../scryfall/cards.js';
 
 export const MTGJSON_BASE = process.env.MTG_MTGJSON_BASE || 'https://mtgjson.com/api/v5';
 export const SCRYFALL_BASE = process.env.MTG_SCRYFALL_API || 'https://api.scryfall.com';
-const SUMMARY_SCHEMA = 1;
+const SUMMARY_SCHEMA = 2; // 2: adds sets (where the cards come from)
 const LIST_TTL = 24 * 3600e3;
 const SETS_TTL = 7 * 864e5;
 const FILE_RE = /^[\p{L}\p{N}_.-]{1,120}$/u; // MTGJSON file names keep accents (JakubŠlemr…)
@@ -31,6 +31,30 @@ export const HIDDEN_TYPES = new Set([
   'Secret Lair Drop', 'Jumpstart', 'MTGO Redemption', 'Bundle Land Pack', 'Booster Battle Pack Packet', 'Welcome Booster',
   'Halfdeck', 'San Diego Comic Con Promos', 'Arena Promotional Deck', "Deck Builder's Toolkit", 'Demo Deck', 'Shandalar Enemy Deck',
 ]);
+
+// A deck's "set" in MTGJSON is the release it came out with, not always where its cards are from: the
+// Arena starter decks given away with The Lord of the Rings are March of the Machine and Brothers' War
+// cards, Historic Brawl precons are cards from everywhere. So the browser files a deck under its home set:
+//   - the set it came out with, when at least HOME_OWN of its cards (basic lands aside) are from it, or when
+//     that "set" is a product of its own (Challenger Decks 2022, Game Night: Scryfall's box, starter, ...);
+//   - otherwise the set most of its cards come from, when that's at least HOME_TOP of them;
+//   - otherwise none: "Mixed sets".
+// Until a deck's file has been read, Arena-only products released with a card set count as mixed.
+const HOME_OWN = 0.3, HOME_TOP = 0.5;
+export const CARD_SET_TYPES = new Set(['expansion', 'core', 'draft_innovation', 'masters', 'alchemy', 'eternal', 'funny']);
+export const ARENA_TYPES = new Set(['Arena Starter Deck', 'Arena Starter Kit', 'Historic Brawl Precon Deck']);
+export const MIXED = 'mixed';
+export function homeSet(entry, setTypes = {}) {
+  const code = entry.code;
+  const own = String(code || '').toLowerCase();
+  const cardSet = CARD_SET_TYPES.has(setTypes[own]);
+  const sets = entry.summary?.sets;
+  if (!Array.isArray(sets)) return cardSet && ARENA_TYPES.has(entry.type) ? null : code;
+  if (!sets.length || !cardSet) return code;
+  const share = (c) => sets.find((x) => x.code.toLowerCase() === c)?.share || 0;
+  if (share(own) >= HOME_OWN) return code;
+  return sets[0].share >= HOME_TOP ? sets[0].code : null;
+}
 
 // The two shapes the table plays: Commander (100 cards) or a 60-card deck (1v1 and free-for-all).
 export const formatOfType = (type) => (/commander/i.test(type || '') && !/brawl/i.test(type || '') ? 'commander' : 'constructed');
@@ -63,8 +87,19 @@ export function summarizeDeck(json) {
   const highlights = nonland.filter((c) => ['rare', 'mythic'].includes(c.rarity) && !(d.commander || []).includes(c))
     .sort((a, b) => (a.edhrecRank ?? 1e9) - (b.edhrecRank ?? 1e9)).slice(0, 4)
     .map((c) => ({ name: c.name, id: c.identifiers?.scryfallOracleId || null }));
+  // where the cards come from: the four biggest sets by share of the deck, basic lands aside
+  const bySet = new Map();
+  let counted = 0;
+  for (const c of cards) {
+    if (!c.setCode || (c.supertypes || []).includes('Basic')) continue;
+    const n = c.count || 1;
+    bySet.set(c.setCode, (bySet.get(c.setCode) || 0) + n);
+    counted += n;
+  }
+  const sets = [...bySet].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 4)
+    .map(([code, n]) => ({ code, share: Math.round((n / counted) * 100) / 100 }));
   return {
-    schema: SUMMARY_SCHEMA, format, commanders,
+    schema: SUMMARY_SCHEMA, format, commanders, sets,
     colours: WUBRG.filter((x) => identity.has(x)),
     cards: cards.reduce((s, c) => s + (c.count || 1), 0),
     sideboard: (d.sideBoard || []).reduce((s, c) => s + (c.count || 1), 0),
@@ -82,12 +117,16 @@ export const saltWord = (s) => (s == null ? null : s < 0.72 ? 'Mild' : s < 0.88 
 // Filter and sort the catalogue. entries: DeckList rows with { summary?, inLibrary? }. Pure.
 //   q (name, commander or set), set (code), format ('commander'|'constructed'|'all'), colours ('WU': the deck
 //   has every one of these; 'C': colourless), all (show every kind), sort ('new'|'popular'|'salt'|'name')
-export function filterCatalog(entries, { q = '', set = '', format = 'all', colours = '', all = false, sort = 'new', setNames = {} } = {}) {
+//   set is a home set code (see homeSet) or 'mixed'.
+export function filterCatalog(entries, { q = '', set = '', format = 'all', colours = '', all = false, sort = 'new', setNames = {}, setTypes = {} } = {}) {
   const needle = normName(q);
   const want = String(colours || '').toUpperCase().split('').filter((c) => [...WUBRG, 'C'].includes(c));
   const out = entries.filter((e) => {
     if (!all && HIDDEN_TYPES.has(e.type)) return false;
-    if (set && e.code.toUpperCase() !== String(set).toUpperCase()) return false;
+    if (set) {
+      const home = homeSet(e, setTypes);
+      if (String(set).toLowerCase() === MIXED ? home !== null : home?.toUpperCase() !== String(set).toUpperCase()) return false;
+    }
     const fmt = e.summary?.format || formatOfType(e.type);
     if (format !== 'all' && fmt !== format) return false;
     if (want.length) {
@@ -96,7 +135,9 @@ export function filterCatalog(entries, { q = '', set = '', format = 'all', colou
       if (want.includes('C') ? id.length : !want.every((c) => id.includes(c))) return false;
     }
     if (needle) {
-      const hay = [e.name, e.code, setNames[e.code.toLowerCase()] || '', ...(e.summary?.commanders || []).map((c) => c.name)].map(normName).join('\n');
+      const home = homeSet(e, setTypes);
+      const hay = [e.name, e.code, setNames[e.code.toLowerCase()] || '', home || '', (home && setNames[home.toLowerCase()]) || '',
+        ...(e.summary?.commanders || []).map((c) => c.name)].map(normName).join('\n');
       if (!needle.split(' ').every((w) => hay.includes(w))) return false;
     }
     return true;
@@ -147,7 +188,7 @@ export class DeckCatalog {
     this.dir = path.join(dataDir, 'mtgjson');
     this.deckDir = path.join(this.dir, 'decks');
     this.list = null;          // { version, fetchedAt, decks: [...] }
-    this.sets = null;          // { fetchedAt, names: { code: name } }
+    this.sets = null;          // { fetchedAt, names: { code: name }, types: { code: Scryfall set_type } }
     this.summaries = this.#readJson('deck-summaries.json')?.schema === SUMMARY_SCHEMA ? this.#readJson('deck-summaries.json') : { schema: SUMMARY_SCHEMA, decks: {} };
     this.inflight = new Map();
     this.rating = null;        // { done, total, failed } while rateAll runs
@@ -204,18 +245,24 @@ export class DeckCatalog {
   }
 
   // Set code (lower case) -> name, from Scryfall, refreshed weekly. Never fails: names are a nicety.
-  async setNames() {
+  async setNames() { return (await this.setInfo()).names; }
+  // { names, types }: types are Scryfall's set_type (expansion, core, box, starter, ...), for homeSet().
+  async setInfo() {
     if (!this.sets) this.sets = this.#readJson('sets.json');
-    if (this.sets && Date.now() - (this.sets.fetchedAt || 0) < SETS_TTL) return this.sets.names;
+    if (this.sets?.types && Date.now() - (this.sets.fetchedAt || 0) < SETS_TTL) return { names: this.sets.names, types: this.sets.types };
     return this.#once('sets', async () => {
       try {
         const json = await this.#getJson(`${this.scryfall}/sets`);
-        const names = {};
-        for (const s of json.data || []) if (s.code && s.name) names[s.code.toLowerCase()] = s.name;
-        this.sets = { fetchedAt: Date.now(), names };
+        const names = {}, types = {};
+        for (const s of json.data || []) {
+          if (!s.code) continue;
+          if (s.name) names[s.code.toLowerCase()] = s.name;
+          if (s.set_type) types[s.code.toLowerCase()] = s.set_type;
+        }
+        this.sets = { fetchedAt: Date.now(), names, types };
         this.#writeJson(path.join(this.dir, 'sets.json'), this.sets);
       } catch (e) { this.log(`Scryfall sets: ${e.message}`); }
-      return this.sets?.names || {};
+      return { names: this.sets?.names || {}, types: this.sets?.types || {} };
     });
   }
 

@@ -571,6 +571,8 @@ button.chip:hover { border-color: var(--line-3); color: var(--text); }
 .off-tile .meta > span:not(.off-salt) { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .off-type { font: 600 10.5px/1 var(--font-ui); letter-spacing: .08em; text-transform: uppercase; color: var(--faint, var(--muted)); }
 .off-seticon { width: 16px; height: 16px; flex: none; filter: invert(84%) sepia(12%) saturate(400%) hue-rotate(5deg); opacity: .8; vertical-align: -3px; margin-right: 4px; }
+.off-seticon.off-mixed { filter: none; display: inline-grid; place-items: center; color: var(--text-2); }
+.off-seticon.off-mixed svg { width: 15px; height: 15px; }
 .off-salt { margin-left: auto; flex: none; display: inline-flex; align-items: center; height: 19px; padding: 0 7px; border-radius: var(--r-pill); font: 600 11px/1 var(--font-ui); letter-spacing: .04em; border: 1px solid var(--line-2); color: var(--text-2); }
 .off-salt.mild { color: var(--ok); border-color: rgba(134, 195, 154, .35); background: rgba(134, 195, 154, .08); }
 .off-salt.spicy { color: var(--brass-hi); border-color: rgba(232, 205, 143, .4); background: rgba(200, 163, 90, .1); }
