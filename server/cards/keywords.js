@@ -77,6 +77,15 @@ export const KEYWORDS = {
   'basic landcycling': { glossary: 'landcycling', rules: 'activated', fromHand: (text) => cycle(text, 'Basic landcycling', { search: { type: 'Basic Land', to: 'hand' } }, 'Search for a basic land card, put it into your hand.') },
   landcycling: { glossary: 'landcycling', rules: 'activated', fromHand: (text) => cycle(text, 'Landcycling', { search: { type: 'Land', to: 'hand' } }, 'Search for a land card, put it into your hand.') },
   ...Object.fromEntries(['Plains', 'Island', 'Swamp', 'Mountain', 'Forest'].map((t) => [`${t.toLowerCase()}cycling`, { glossary: 'landcycling', rules: 'activated', fromHand: (text) => cycle(text, `${t}cycling`, { search: { type: t, to: 'hand' } }, `Search for a ${t} card, put it into your hand.`) }])),
+  // Encore {cost}: from your graveyard, exile it: a token copy for each opponent that attacks them
+  // this turn, with haste, sacrificed at the next end step (effects.js encore). Sorcery speed.
+  encore: {
+    glossary: 'encore', rules: 'activated',
+    fromGraveyard: (text) => {
+      const m = /^Encore ((?:\{[^}]+\})+)/m.exec(text || '');
+      return m ? { cost: `${m[1]}, exile`, from: 'graveyard', speed: 'sorcery', text: `Encore ${m[1]}: for each opponent, a token copy with haste that attacks them this turn; sacrifice them at the next end step.`, do: [{ encore: true }] } : null;
+    },
+  },
   morbid: { glossary: 'morbid', rules: 'condition' },
   landfall: { glossary: 'landfall', rules: 'condition' },
   scry: { glossary: 'scry', rules: 'action' },

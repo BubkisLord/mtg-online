@@ -432,6 +432,7 @@ export function objectActions(ctx, uid) {
       mv('Exile', 'exile');
     }
   } else if (['graveyard', 'exile', 'command', 'library'].includes(zone) && owned) {
+    if (zone === 'graveyard') A.push(...abilityItems(ctx, uid)); // encore
     // a land here: played if a card lets me (Crucible of Worlds, Oracle of Mul Daya), else by hand
     if (card && isLand(card) && zone !== 'command') {
       const l = state.mana?.landsElsewhere?.[uid];

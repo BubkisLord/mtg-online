@@ -17,10 +17,11 @@ const EXTRA = [
   ['Wall Test', '{1}{W}', 'Creature — Wall', 'Defender', '0/5', ['Defender']],
   ['Knight Test', '{W}{W}', 'Creature — Human Knight', 'Protection from white', '2/2', ['Protection']],
   ['Skulk Test', '{1}{B}', 'Creature — Spirit', 'Skulk (This creature can\'t be blocked by creatures with greater power.)', '1/1', ['Skulk']],
+  ['Hound Test', '{2}{R}', 'Creature — Dog', 'As an additional cost to cast this spell, discard a card.', '4/4'],
   ['Walker Test', '{1}{U}', 'Creature — Merfolk', 'Islandwalk (This creature can\'t be blocked as long as defending player controls an Island.)', '2/2', ['Landwalk', 'Islandwalk']],
 ];
 const db = dbWith(EXTRA);
-const T = table({ 'Knight Test': 3, 'Skulk Test': 3, 'Walker Test': 3, 'Island': 6, 'Fight Test': 3, 'Zap Test': 3, 'Wolf Test': 3, 'Fear Test': 3, 'Bully Test': 3, 'Wall Test': 3, 'Hill Giant': 3, 'Grizzly Bears': 3, 'Mountain': 15, 'Forest': 15, 'Plains': 6, 'Swamp': 6 }, db);
+const T = table({ 'Hound Test': 3, 'Knight Test': 3, 'Skulk Test': 3, 'Walker Test': 3, 'Island': 6, 'Fight Test': 3, 'Zap Test': 3, 'Wolf Test': 3, 'Fear Test': 3, 'Bully Test': 3, 'Wall Test': 3, 'Hill Giant': 3, 'Grizzly Bears': 3, 'Mountain': 15, 'Forest': 15, 'Plains': 6, 'Swamp': 6 }, db);
 const { playing, put, lands, toHand, zone } = T;
 const emptyHand = (g, pid) => { for (const u of [...zone(g, pid, 'hand')]) g.act(pid, { type: 'move', uid: u, to: 'library' }); };
 
@@ -100,4 +101,18 @@ test('blocks the rules forbid: protection, skulk, landwalk; the bot keeps to the
     if (act.type === 'block') assert.notEqual(act.uid, bad, name);
     g.act(b.id, act);
   }
+});
+
+test('the bot pays an additional cost to discard with its cheapest card, and skips it with nothing to discard', () => {
+  const { g, a } = playing();
+  emptyHand(g, a.id);
+  lands(g, a.id, 'Mountain', 'Mountain', 'Mountain');
+  const hound = toHand(g, a.id, 'Hound Test');
+  let act = decide(g, a.id, () => 0.5);
+  assert.notEqual(act.uid, hound, 'no other card in hand: it does not cast the Hound');
+  toHand(g, a.id, 'Hill Giant');
+  const zap = toHand(g, a.id, 'Zap Test');
+  act = decide(g, a.id, () => 0.5);
+  assert.deepEqual([act.type, act.uid, act.discard], ['cast', hound, zap]);
+  g.act(a.id, act);
 });

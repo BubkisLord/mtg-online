@@ -209,6 +209,8 @@ export function sentence(s, ctx = {}) {
   if ((m = /^(.+?) deals damage equal to the number of (.+?) to (.+)$/i.exec(s)) && countPhrase(m[2])) { const r = scaled(sentence(`${m[1]} deals 1 damage to ${m[3]}`, ctx), countPhrase(m[2])); if (r) return r; }
   if ((m = /^(.+?) gains? life equal to the number of (.+)$/i.exec(s)) && countPhrase(m[2])) { const r = scaled(sentence(`${m[1]} gain 1 life`, ctx), countPhrase(m[2])); if (r) return r; }
   if ((m = /^(you )?draw cards equal to the number of (.+)$/i.exec(s)) && countPhrase(m[2])) { const r = scaled(sentence('draw a card', ctx), countPhrase(m[2])); if (r) return r; }
+  if (ctx.on?.length && (m = /^attach (?:this Equipment|this|~) to (it|that token|the amassed Army)$/i.exec(s))) return { effects: [{ attachSelf: /amassed/i.test(m[1]) ? 'amassed' : 'created' }] };
+  if ((m = /^DIG (\d+) (hand|battlefield|battlefieldTapped) (graveyard|bottom|anyOrder) :: (.+)$/.exec(s))) return { effects: [{ dig: { n: Number(m[1]), kinds: digKinds(m[4]), to: m[2] === 'hand' ? 'hand' : 'battlefield', ...(m[2] === 'battlefieldTapped' && { tapped: true }), rest: m[3] === 'graveyard' ? 'graveyard' : 'bottom', ...(m[3] === 'anyOrder' && { order: 'any' }) } }] };
   // "Target player draws two cards, then discards two cards": the rest is about the player targeted
   if (ctx.it === 'target' && (m = new RegExp(`^(?:that player |they )?(draws|discards) (a card|${N} cards)$`, 'i').exec(s))) return { effects: [{ [m[1].toLowerCase() === 'draws' ? 'draw' : 'discard']: m[2] === 'a card' ? 1 : num(m[3]), to: 'target' }] };
   // "you lose 1 life and amass Zombies 1"
@@ -298,7 +300,7 @@ export function sentence(s, ctx = {}) {
   if ((m = new RegExp(`^target (player|opponent) draws ${N} cards?$`, 'i').exec(s))) return { target: { filter: m[1].toLowerCase() }, effects: [{ draw: num(m[2]), to: 'target' }] };
   if ((m = /^target (player|opponent) creates (.+)$/i.exec(s))) { const tok = parseCreate(m[2]); return tok ? { target: { filter: m[1].toLowerCase() }, effects: [{ createToken: tok, to: 'target' }] } : null; }
   // "draw two cards, then discard a card"
-  if ((m = /^(.+?), then ((?:discards?|draws?|scry|surveil|mills?|you gain|create|put|proliferate) .+)$/i.exec(s)) && !/shuffle$/i.test(s)) {
+  if ((m = /^(.+?), then ((?:discards?|draws?|scry|surveil|mills?|you gain|create|put|proliferate|attach) .+)$/i.exec(s)) && !/shuffle$/i.test(s)) {
     const x = sentence(m[1], ctx), y = x && sentence(m[2], x.target ? { ...ctx, it: 'target' } : ctx);
     if (x && y && !(x.target && y.target)) return { target: x.target || y.target, effects: [...x.effects, ...y.effects] };
   }
@@ -410,6 +412,10 @@ export function partOf(text, ctx0 = {}) {
   body = body.replace(new RegExp(`Exile the top (card|${N} cards) of your library\\. (?:You may play (?:that card|them|those cards) this turn|Until end of turn, you may play (?:that card|them|those cards))(?=\\.|$)`, 'i'), (_, w, k) => `IMPULSE ${w === 'card' ? 1 : num(k)}`);
   // Ponder: "Look at the top three cards of your library, then put them back in any order. You may shuffle."
   body = body.replace(new RegExp(`^Look at the top ${N} cards of your library, then put them back in any order(\\. You may shuffle(?: your library)?)?(?=\\.|$)`, 'i'), (_, k, sh) => `ARRANGE ${num(k)}${sh ? ' SHUFFLE' : ''}`);
+  // Digging: "Look at the top four cards of your library. You may reveal an artifact card from among
+  // them and put it into your hand. Put the rest on the bottom of your library in a random order."
+  body = body.replace(new RegExp(`(?:Look at|Reveal) the top ${N} cards of your library\\. You may (?:reveal|put) an? ([A-Za-z ,'-]+?) card from among them (?:and put (?:it|that card) )?(into your hand|onto the battlefield(?: tapped)?)\\. Put the rest (on the bottom of your library in (?:any|a random) order|into your graveyard)(?=\\.|$)`, 'i'),
+    (all, k, kinds, to, rest) => (digKinds(kinds) ? `DIG ${num(k)} ${to.startsWith('into') ? 'hand' : /tapped/.test(to) ? 'battlefieldTapped' : 'battlefield'} ${/graveyard/.test(rest) ? 'graveyard' : /any order/.test(rest) ? 'anyOrder' : 'bottom'} :: ${kinds}` : all));
   // Herald's Horn: "Look at the top card of your library. If it's a … card, you may reveal it and put it into your hand."
   body = body.replace(/^(Look at the top card of your library)\. (If it's an? [^.]+? card(?: of the chosen type)?, (?:you may )?(?:reveal it and )?put it into your hand)$/i, (_, a, b) => `${a}; ${b}`);
   // Kicker's "instead": "~ deals 2 damage to any target. If this spell was kicked, it deals 4 damage
@@ -668,6 +674,14 @@ function cloneOf(what, except) {
   return c;
 }
 
+// "artifact or Pirate", "Elemental, Island, or Mountain", "land or legendary Turtle" -> [['Artifact'],
+// ['Pirate']] (each alternative: type-line words it must all have), or null.
+const DIG_WORD = /^(artifact|creature|enchantment|land|instant|sorcery|planeswalker|permanent|legendary|basic|snow|[A-Z][a-z]+)$/;
+export function digKinds(phrase) {
+  const alts = phrase.split(/,? or |, /).map((a) => a.trim().split(/\s+/));
+  if (!alts.every((ws) => ws.length && ws.every((w) => DIG_WORD.test(w)))) return null;
+  return alts.map((ws) => ws.map((w) => w[0].toUpperCase() + w.slice(1)));
+}
 // Overload's text: "target" becomes "each" ("each creature"), or reads as "all creatures" where
 // the drafter knows the mass form ("Destroy all artifacts you don't control").
 const PLURAL = (w) => (/(ch|sh|s|x)$/.test(w) ? `${w}es` : /[^aeiou]y$/.test(w) ? `${w.slice(0, -1)}ies` : `${w}s`);
@@ -751,6 +765,12 @@ export function draftScript(card) {
     did = true;
   }
   for (const raw of lines) {
+    // Living weapon: as it enters, a 0/0 black Phyrexian Germ token carries it
+    if (/^Living weapon$/i.test(stripReminder(raw)) && /\bEquipment\b/.test(type)) {
+      (script.triggers ||= []).push({ on: 'etb', do: [{ createToken: { name: 'Phyrexian Germ', pt: [0, 0], colors: ['B'], types: 'Token Creature — Phyrexian Germ', keywords: [], text: '' } }, { attachSelf: 'created' }], text: 'Living weapon: create a 0/0 black Phyrexian Germ token, then attach this to it.' });
+      did = true;
+      continue;
+    }
     if (KEYWORD_LINE(raw) || MANA_LINE(raw)) continue;
     let line = stripReminder(raw).split(name).join('~');
     if (short.length > 3 && short !== name) line = line.split(short).join('~');

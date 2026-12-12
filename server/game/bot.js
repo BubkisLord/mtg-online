@@ -130,7 +130,8 @@ export function decide(game, pid, rng = Math.random) {
     if (land) return { type: 'move', uid: land.uid, to: 'battlefield', ...(st.cards[land.card]?.scripting?.enters?.payLife && { payLife: (st.players.find((p) => p.id === pid)?.life ?? 0) > 10 }) };
     // Cast the biggest creature it can; hold counters for the opponent's turn.
     // (the creature face itself: an adventure's cheaper spell half doesn't count)
-    const creatureFace = (o) => castable[o.uid]?.find((f) => f.ok && f.now && f.normal !== false && /\bCreature\b/.test(st.cards[o.card]?.faces?.[f.face || 0]?.type || st.cards[o.card]?.type || ''));
+    pickFrom = (uids) => [...uids].sort((x, y) => (isLand(st, st.objects[y]) - isLand(st, st.objects[x])) || (mv(st, st.objects[x]) - mv(st, st.objects[y])))[0];
+    const creatureFace = (o) => castable[o.uid]?.find((f) => f.ok && f.now && f.normal !== false && payable(f) && /\bCreature\b/.test(st.cards[o.card]?.faces?.[f.face || 0]?.type || st.cards[o.card]?.type || ''));
     const spells = hand.filter((o) => isCreature(st, o) && creatureFace(o))
       .sort((x, y) => mv(st, y) - mv(st, x));
     if (spells.length) { const f = creatureFace(spells[0]); return { type: 'cast', uid: spells[0].uid, face: f.face, ...kick(f) }; }
@@ -166,14 +167,21 @@ export function decide(game, pid, rng = Math.random) {
 // board wipe when it is behind on creatures. Counters stay in hand; additional and alternative costs
 // are left alone.
 // Kicker: paid whenever it can be (as many times as it can, for multikicker).
-const kick = (f) => (f?.kicker?.max > 0 ? { kicked: f.kicker.multi ? f.kicker.max : true } : {});
+// An additional cost to discard a card: a land if it holds one, else its cheapest card.
+let pickFrom = null;
+const kick = (f) => ({
+  ...(f?.kicker?.max > 0 && { kicked: f.kicker.multi ? f.kicker.max : true }),
+  ...(f?.discard?.length && pickFrom && { discard: pickFrom(f.discard) }),
+});
+// Whether the bot can pay a spell's additional costs (it never sacrifices for one).
+const payable = (f) => !f.sacrifice && (!f.discard || f.discard.length > 0);
 
 function spellPlay(st, pid, opp, hand, castable, step) {
   const oppCreatures = battlefield(st, opp.id).filter((o) => isCreature(st, o));
   const myCreatures = battlefield(st, pid).filter((o) => isCreature(st, o));
   for (const o of hand) {
     if (isCreature(st, o) || isLand(st, o)) continue;
-    const f = castable[o.uid]?.find((x) => !x.land && x.ok && x.now && x.normal !== false && !x.sacrifice);
+    const f = castable[o.uid]?.find((x) => !x.land && x.ok && x.now && x.normal !== false && payable(x));
     if (!f) continue;
     let text = textOf(st, o);
     let t = f.targets;

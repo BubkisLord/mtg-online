@@ -398,10 +398,11 @@ const playersFrom = (game, pid) => {
 // An object's activated abilities other than mana abilities: from its script and its keywords
 // (equip). [{ index, def, text }]
 export function activatedOf(game, o) {
-  if (o.zone === 'hand' && !o.faceDown) {
+  if ((o.zone === 'hand' || o.zone === 'graveyard') && !o.faceDown) {
     const f = faceOf(game, o);
     const out = [];
-    for (const k of f.keywords.map((w) => w.toLowerCase())) { const make = KEYWORDS[k]?.fromHand; const def = make && make(f.text); if (def) out.push(def); }
+    const from = o.zone === 'hand' ? 'fromHand' : 'fromGraveyard'; // cycling; encore
+    for (const k of f.keywords.map((w) => w.toLowerCase())) { const make = KEYWORDS[k]?.[from]; const def = make && make(f.text); if (def) out.push(def); }
     return out.map((def, index) => ({ index, def, text: def.text || costLabel(def.cost) }));
   }
   if (o.zone !== 'battlefield' || o.faceDown) return [];
@@ -423,14 +424,16 @@ export function parseAbilityCost(cost) {
   const tap = /\{T\}/.test(s);
   const sacrifice = /\bsacrifice\b/i.test(s);
   const discard = /\bdiscard\b/i.test(s);
-  const mana = s.replace(/\{T\}/g, '').replace(/,?\s*sacrifice( this)?( \w+)?/ig, '').replace(/,?\s*discard( this)?( \w+)?/ig, '').replace(/^,\s*|,\s*$/g, '').trim();
-  return { tap, sacrifice, discard, mana: mana || '' };
+  const exile = /\bexile\b/i.test(s); // exile it from your graveyard (encore)
+  const mana = s.replace(/\{T\}/g, '').replace(/,?\s*sacrifice( this)?( \w+)?/ig, '').replace(/,?\s*discard( this)?( \w+)?/ig, '').replace(/,?\s*exile( this)?( \w+)?/ig, '').replace(/^,\s*|,\s*$/g, '').trim();
+  return { tap, sacrifice, discard, exile, mana: mana || '' };
 }
 
 // Why this ability can't be activated now (null: it can). Doesn't check targets.
 export function activationProblem(game, p, o, def) {
   if (def.from === 'hand') return o.zone === 'hand' && o.owner === p.id ? null : 'only from your hand';
-  if (o.controller !== p.id) return 'it is not yours';
+  if (def.from === 'graveyard' && !(o.zone === 'graveyard' && o.owner === p.id)) return 'only from your graveyard';
+  if (def.from !== 'graveyard' && o.controller !== p.id) return 'it is not yours';
   if (o.zone === 'battlefield' && hasKeyword(game, o, 'noActivate')) return "its activated abilities can't be activated";
   const c = parseAbilityCost(def.cost);
   if (c.tap && o.tapped) return 'it is tapped';
@@ -461,7 +464,7 @@ const crewPower = (game, xs) => xs.reduce((n, x) => n + Math.max(0, characterist
 // then the ability goes on the stack.
 export function activate(game, p, a) {
   const o = game.objects.get(a.uid);
-  if (!o || (o.zone !== 'battlefield' && o.zone !== 'hand')) throw new GameError('Activate abilities of permanents on the battlefield');
+  if (!o || !['battlefield', 'hand', 'graveyard'].includes(o.zone)) throw new GameError('Activate abilities of permanents on the battlefield');
   const ab = activatedOf(game, o)[a.index | 0];
   if (!ab) throw new GameError('No such ability');
   const why = activationProblem(game, p, o, ab.def);
@@ -504,7 +507,8 @@ export function activate(game, p, a) {
   const discardName = discard && game.cardName(discard);
   if (discard) { moveObject(game, discard, 'graveyard', { by: p.id, quiet: true }); record(game, { type: 'discard', pid: p.id, card: discard.card }); }
   if (c.discard) { moveObject(game, o, 'graveyard', { by: p.id, quiet: true }); record(game, { type: 'discard', pid: p.id, card }); }
-  game.emit('activate', { uid: o.uid, pid: p.id, text: `${p.name} ${c.discard ? `discarded ${name}` : `activated ${name}'s ability`}${c.sacrifice ? ' (sacrificing it)' : ''}${fodder ? ` (sacrificing ${fodderName})` : ''}${discard ? ` (discarding ${discardName})` : ''}${crew ? ` (tapping ${crew.map((x) => game.cardName(x)).join(', ')})` : ''}${ab.def.text ? `: ${ab.def.text}` : ''}.` }, { by: p.id });
+  if (c.exile && o.zone === 'graveyard') moveObject(game, o, 'exile', { by: p.id, quiet: true });
+  game.emit('activate', { uid: o.uid, pid: p.id, text: `${p.name} ${c.discard ? `discarded ${name}` : c.exile ? `exiled ${name} from their graveyard` : `activated ${name}'s ability`}${c.sacrifice ? ' (sacrificing it)' : ''}${fodder ? ` (sacrificing ${fodderName})` : ''}${discard ? ` (discarding ${discardName})` : ''}${crew ? ` (tapping ${crew.map((x) => game.cardName(x)).join(', ')})` : ''}${ab.def.text ? `: ${ab.def.text}` : ''}.` }, { by: p.id });
   putAbility(game, { source: o.uid, card, controller: p.id, def: ab.def, kind: 'activated', targets, name });
 }
 
@@ -513,7 +517,7 @@ export function abilitiesFor(game, pid) {
   const p = game.playerById(pid);
   if (!p || p.lost || game.phase !== 'playing') return {};
   const out = {};
-  for (const uid of [...game.zones.battlefield, ...(game.zones.byPlayer[pid]?.hand || [])]) {
+  for (const uid of [...game.zones.battlefield, ...(game.zones.byPlayer[pid]?.hand || []), ...(game.zones.byPlayer[pid]?.graveyard || [])]) {
     const o = game.objects.get(uid);
     if (o.zone === 'battlefield' && o.controller !== pid) continue;
     const list = activatedOf(game, o);

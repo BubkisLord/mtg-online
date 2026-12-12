@@ -19,6 +19,7 @@ import { legalTargets, pickTargets, targetName, targetCount, slotsStillLegal, ca
 import { checkIf } from './triggers.js';
 import { matches, withAmounts } from './targets-filter.js';
 import { tokenSpec } from '../cards/tokens.js';
+import { shuffle } from './util.js';
 
 // The script for an object as it would be cast (face: which half), or null when it is manual.
 // An ability on the stack is its own one-part script.
@@ -446,6 +447,46 @@ const EFFECTS = {
     shuffleLibrary(game, p.id);
     return found.length ? `${p.name} searched their library: ${found.join(', ')}` : `${p.name} searched their library and found nothing`;
   },
+  // "Look at the top four cards of your library. You may reveal an artifact or Pirate card from among
+  // them and put it into your hand. Put the rest on the bottom of your library in a random order."
+  // { dig: { n, kinds: [['Artifact'], ['Pirate']], to: 'hand' | 'battlefield', tapped?, rest: 'bottom' | 'graveyard' } }
+  // kinds: alternatives, each a list of type-line words it must all have ('Permanent': not an instant
+  // or sorcery; [] any card).
+  dig(game, ctx, spec) {
+    const p = pl(game, ctx.controller);
+    if (!p) return null;
+    const lib = zoneList(game, 'library', p.id);
+    const top = lib.slice(0, withAmounts(game, spec.n, ctx));
+    if (!top.length) return null;
+    const what = (spec.kinds || []).map((ws) => ws.join(' ').toLowerCase()).join(' or ') || 'any';
+    const fits = (u) => {
+      const line = game.card(game.objects.get(u).card)?.type || '';
+      return !spec.kinds?.length || spec.kinds.some((ws) => ws.every((w) => (w === 'Permanent' ? !/\b(Instant|Sorcery)\b/.test(line) : new RegExp(`\\b${w}\\b`, 'i').test(line))));
+    };
+    const where = spec.to === 'battlefield' ? `onto the battlefield${spec.tapped ? ' tapped' : ''}` : 'into your hand';
+    if (!ctx.answer) {
+      const options = top.filter(fits).map((u) => ({ value: u, label: game.cardName(game.objects.get(u)), card: game.objects.get(u).card }));
+      if (options.length) {
+        const seen = top.map((u) => game.cardName(game.objects.get(u))).join(', ');
+        return { wait: { pid: p.id, kind: 'resolve', private: true, prompt: `${ctx.name}: the top ${top.length} cards are ${seen}. You may put a ${what} card from among them ${where}.`, options, min: 0, max: 1 } };
+      }
+    }
+    const pick = (ctx.answer || []).find((u) => top.includes(u) && fits(u));
+    let got = '';
+    if (pick) {
+      const o = game.objects.get(pick);
+      const { obj } = moveObject(game, o, spec.to === 'battlefield' ? 'battlefield' : 'hand', { by: null, quiet: true, controller: p.id });
+      if (obj && spec.to === 'battlefield' && spec.tapped) obj.tapped = true;
+      got = `${game.cardName(o)} ${spec.to === 'battlefield' ? 'onto the battlefield' : 'into their hand'}`;
+    }
+    const rest = top.filter((u) => u !== pick && game.objects.get(u)?.zone === 'library');
+    if (spec.rest === 'graveyard') for (const u of rest) moveObject(game, game.objects.get(u), 'graveyard', { by: null, quiet: true });
+    else {
+      for (const u of rest) lib.splice(lib.indexOf(u), 1);
+      lib.push(...(spec.order === 'any' ? rest : shuffle([...rest])));
+    }
+    return `${p.name} looked at the top ${top.length}: ${got || 'took nothing'}, the rest ${spec.rest === 'graveyard' ? 'into their graveyard' : 'on the bottom'}`;
+  },
   // You lose N life (Night's Whisper).
   loseLife(game, ctx, n, eff) {
     const out = [];
@@ -472,6 +513,7 @@ const EFFECTS = {
       o.summoningSick = true;
       if (spec.tapped) o.tapped = true;
       (game.trig ||= []).push({ type: 'move', from: null, to: 'battlefield', oldUid: null, newUid: o.uid, card: null, face: 0, controller: p.id, owner: p.id, token: true, creature: /\bCreature\b/.test(o.token.types), land: false, keywords: spec.keywords || [], counters: {} });
+      if (ctx.stackUid) { const st = game.objects.get(ctx.stackUid); if (st) st.created = o.uid; } // "…, then attach this Equipment to it"
     }
     return `${p.name} created ${n === 1 ? 'a' : n}${spec.tapped ? ' tapped' : ''} ${spec.pt ? `${spec.pt.join('/')} ` : ''}${spec.name} token${n === 1 ? '' : 's'}`;
   },
@@ -569,6 +611,16 @@ const EFFECTS = {
     const eq = game.objects.get(ctx.source);
     const t = objOf(game, ctx.targets[0]);
     if (!eq || eq.zone !== 'battlefield' || !t || t.zone !== 'battlefield') return null;
+    eq.attachedTo = t.uid;
+    return `${game.cardName(eq)} is now attached to ${game.cardName(t)}`;
+  },
+  // "Create a 1/1 Ninja token, then attach this Equipment to it", living weapon, "amass Goblins 1,
+  // then attach this Equipment to the amassed Army": { attachSelf: 'created' | 'amassed' }
+  attachSelf(game, ctx, which) {
+    const eq = game.objects.get(ctx.source);
+    const st = ctx.stackUid && game.objects.get(ctx.stackUid);
+    const t = st && game.objects.get(st[which]);
+    if (!eq || eq.zone !== 'battlefield' || !t || t.zone !== 'battlefield' || !isCreature(game, t)) return null;
     eq.attachedTo = t.uid;
     return `${game.cardName(eq)} is now attached to ${game.cardName(t)}`;
   },
@@ -732,6 +784,27 @@ const EFFECTS = {
       out.push(`${p.name} created ${n > 1 ? `${n} tokens that are copies` : 'a token that is a copy'} of ${c.name}`);
     }
     return out.join(', ') || null;
+  },
+  // Encore: for each opponent, a token copy of the exiled card that attacks that player this turn if
+  // able, with haste; each is sacrificed at the beginning of the next end step. { encore: true }
+  encore(game, ctx) {
+    const p = pl(game, ctx.controller);
+    const st = ctx.stackUid && game.objects.get(ctx.stackUid);
+    const card = st && game.card(st.card);
+    if (!p || !card) return null;
+    const script = scriptByName(card.name, card);
+    const sac = { on: 'eachEndStep', do: [{ sacrifice: 'self' }], text: 'Encore: sacrifice it at the beginning of the end step.' };
+    const out = [];
+    for (const opp of game.players.filter((x) => x.id !== p.id && !x.lost)) {
+      const o = newObject(game, { card: card.id, owner: p.id, controller: p.id, zone: 'battlefield', token: { name: card.name, pt: null, colors: [...(card.colors || [])], types: `Token ${card.type}`, text: card.text || '', keywords: [...(card.keywords || [])], copy: true, script: { ...(script || {}), triggers: [...(script?.triggers || []), sac] } } });
+      game.zones.battlefield.push(o.uid);
+      o.summoningSick = true;
+      o.temp.keywords = ['haste'];
+      o.attacks = opp.id; // it attacks that player this turn if able (the table enforces it by hand)
+      (game.trig ||= []).push({ type: 'move', from: null, to: 'battlefield', oldUid: null, newUid: o.uid, card: card.id, face: 0, controller: p.id, owner: p.id, token: true, creature: /\bCreature\b/.test(card.type), land: false, keywords: [...(card.keywords || [])], counters: {} });
+      out.push(opp.name);
+    }
+    return out.length ? `${p.name} encored ${card.name}: a token copy with haste attacks ${out.join(', ')} this turn` : null;
   },
   // A triggered ability that adds mana ("At the beginning of your first main phase, add {G}{G}")
   addMana(game, ctx, cost) {
