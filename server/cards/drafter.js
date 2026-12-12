@@ -209,6 +209,16 @@ export function sentence(s, ctx = {}) {
   if ((m = /^(.+?) deals damage equal to the number of (.+?) to (.+)$/i.exec(s)) && countPhrase(m[2])) { const r = scaled(sentence(`${m[1]} deals 1 damage to ${m[3]}`, ctx), countPhrase(m[2])); if (r) return r; }
   if ((m = /^(.+?) gains? life equal to the number of (.+)$/i.exec(s)) && countPhrase(m[2])) { const r = scaled(sentence(`${m[1]} gain 1 life`, ctx), countPhrase(m[2])); if (r) return r; }
   if ((m = /^(you )?draw cards equal to the number of (.+)$/i.exec(s)) && countPhrase(m[2])) { const r = scaled(sentence('draw a card', ctx), countPhrase(m[2])); if (r) return r; }
+  // "Target player draws two cards, then discards two cards": the rest is about the player targeted
+  if (ctx.it === 'target' && (m = new RegExp(`^(?:that player |they )?(draws|discards) (a card|${N} cards)$`, 'i').exec(s))) return { effects: [{ [m[1].toLowerCase() === 'draws' ? 'draw' : 'discard']: m[2] === 'a card' ? 1 : num(m[3]), to: 'target' }] };
+  // "you lose 1 life and amass Zombies 1"
+  if ((m = /^(.+?) and (amass [A-Z][a-z]+ \S+)$/i.exec(s))) { const x = sentence(m[1], ctx), y = sentence(m[2], ctx); if (x && y && !x.target && !y.target) return { effects: [...x.effects, ...y.effects] }; }
+  // Amass Orcs 2 (an Army token with +1/+1 counters)
+  if ((m = new RegExp(`^amass ([A-Z][a-z]+?)s ${N}$`, 'i').exec(s))) return { effects: [{ amass: { type: m[1][0].toUpperCase() + m[1].slice(1), n: num(m[2]) } }] };
+  if ((m = /^amass ([A-Z][a-z]+?)s X$/i.exec(s))) return { effects: [{ amass: { type: m[1][0].toUpperCase() + m[1].slice(1), n: 'X' } }] };
+  // Connive: draw a card, then discard a card; a nonland discarded puts a +1/+1 counter on it
+  if (/^(?:~|it|he|she|they) connives?$/i.test(s)) return { effects: [{ draw: 1 }, { discard: 1, connive: 'self' }] };
+  if ((m = /^ARRANGE (\d+)( SHUFFLE)?$/.exec(s))) return { effects: [{ arrange: Number(m[1]), ...(m[2] && { mayShuffle: true }) }] };
   // "At the beginning of your first main phase, add {G}{G}" (a trigger only: mana abilities are elsewhere)
   if (ctx.on && (m = /^add ((?:\{[WUBRGC]\})+)$/i.exec(s))) return { effects: [{ addMana: m[1] }] };
   const t = (phrase) => targetPhrase(phrase);
@@ -285,10 +295,11 @@ export function sentence(s, ctx = {}) {
   if (/^exile each opponent's graveyard$/i.test(s)) return { effects: [{ exileGraveyard: true, to: 'eachOpponent' }] };
   if ((m = new RegExp(`^discard ${N} cards?$`, 'i').exec(s))) return { effects: [{ discard: num(m[1]) }] };
   if ((m = new RegExp(`^(each opponent|target opponent|target player) discards ${N} cards?$`, 'i').exec(s))) return /^each/i.test(m[1]) ? { effects: [{ discard: num(m[2]), to: 'eachOpponent' }] } : { target: { filter: m[1].split(' ')[1].toLowerCase() }, effects: [{ discard: num(m[2]), to: 'target' }] };
+  if ((m = new RegExp(`^target (player|opponent) draws ${N} cards?$`, 'i').exec(s))) return { target: { filter: m[1].toLowerCase() }, effects: [{ draw: num(m[2]), to: 'target' }] };
   if ((m = /^target (player|opponent) creates (.+)$/i.exec(s))) { const tok = parseCreate(m[2]); return tok ? { target: { filter: m[1].toLowerCase() }, effects: [{ createToken: tok, to: 'target' }] } : null; }
   // "draw two cards, then discard a card"
-  if ((m = /^(.+?), then ((?:discard|draw|scry|surveil|mill|you gain|create|put|proliferate) .+)$/i.exec(s)) && !/shuffle$/i.test(s)) {
-    const x = sentence(m[1], ctx), y = sentence(m[2], ctx);
+  if ((m = /^(.+?), then ((?:discards?|draws?|scry|surveil|mills?|you gain|create|put|proliferate) .+)$/i.exec(s)) && !/shuffle$/i.test(s)) {
+    const x = sentence(m[1], ctx), y = x && sentence(m[2], x.target ? { ...ctx, it: 'target' } : ctx);
     if (x && y && !(x.target && y.target)) return { target: x.target || y.target, effects: [...x.effects, ...y.effects] };
   }
   if ((m = /^destroy (.+)$/i.exec(s)) && t(m[1])) return { target: t(m[1]), effects: [{ destroy: true }] };
@@ -395,6 +406,8 @@ export function partOf(text, ctx0 = {}) {
   // "Draw a card, then discard a card" etc are not templates; split on ". " and on ", then "
   // impulse draw: "Exile the top card of your library. You may play that card this turn."
   body = body.replace(new RegExp(`Exile the top (card|${N} cards) of your library\\. (?:You may play (?:that card|them|those cards) this turn|Until end of turn, you may play (?:that card|them|those cards))(?=\\.|$)`, 'i'), (_, w, k) => `IMPULSE ${w === 'card' ? 1 : num(k)}`);
+  // Ponder: "Look at the top three cards of your library, then put them back in any order. You may shuffle."
+  body = body.replace(new RegExp(`^Look at the top ${N} cards of your library, then put them back in any order(\\. You may shuffle(?: your library)?)?(?=\\.|$)`, 'i'), (_, k, sh) => `ARRANGE ${num(k)}${sh ? ' SHUFFLE' : ''}`);
   // Herald's Horn: "Look at the top card of your library. If it's a … card, you may reveal it and put it into your hand."
   body = body.replace(/^(Look at the top card of your library)\. (If it's an? [^.]+? card(?: of the chosen type)?, (?:you may )?(?:reveal it and )?put it into your hand)$/i, (_, a, b) => `${a}; ${b}`);
   // Kicker's "instead": "~ deals 2 damage to any target. If this spell was kicked, it deals 4 damage

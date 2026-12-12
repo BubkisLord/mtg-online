@@ -101,7 +101,7 @@ function makeOverlays(ctx) {
       peek.key = key;
     }
     // scry: top or bottom; surveil: top or graveyard; look (and theirs): any of the three
-    peek.mode = fromHand ? 'hand' : search ? 'search' : theirs ? 'look' : pk.reason === 'scry' || pk.reason === 'surveil' ? pk.reason : 'look';
+    peek.mode = fromHand ? 'hand' : search ? 'search' : theirs ? 'look' : pk.reason === 'scry' || pk.reason === 'surveil' || (pk.reason === 'arrange' && pk.resume) ? pk.reason : 'look';
     drawPeek();
   }
   function drawPeek() {
@@ -112,12 +112,13 @@ function makeOverlays(ctx) {
     const m = peek.mode;
     const whose = theirs ? `${of?.name || 'their'}’s library` : 'your library';
     const title = m === 'hand' ? `${of?.name || 'Their'}’s hand` : m === 'search' ? 'Your library'
-      : m === 'scry' ? `Scry ${n}` : m === 'surveil' ? `Surveil ${n}` : `Top ${plural(n, 'card')} of ${whose}`;
+      : m === 'scry' ? `Scry ${n}` : m === 'surveil' ? `Surveil ${n}` : m === 'arrange' ? `Put the top ${plural(n, 'card')} back in any order` : `Top ${plural(n, 'card')} of ${whose}`;
     const other = m === 'scry' ? 'bottom' : m === 'surveil' ? 'graveyard' : null; // where a click sends a card
     const hint = m === 'hand' ? 'Only you can see this.'
       : m === 'search' ? 'Drag a card to your hand or the battlefield. Right-click for more.'
         : m === 'scry' ? 'Click a card to send it to the bottom (or back). Drag to reorder: the left of “Top” is the top.'
           : m === 'surveil' ? 'Click a card to put it into your graveyard (or back). Drag to reorder: the left of “Top” is the top.'
+            : m === 'arrange' ? 'Drag to reorder: the left is the top of your library.'
             : `Only you can see these. Drag cards between the rows: the left of “Top” is the top of ${whose}.`;
     const panel = h(`div.tb-sheet-panel.wide.tb-peek-${m}`, {}, h('header.tb-sheet-head', {}, h('h3', { text: title }), h('span.tb-sheet-hint', { text: hint })));
     const cw = U(m === 'search' ? 132 : 168) * ctx.settings.cardScale;
@@ -149,6 +150,7 @@ function makeOverlays(ctx) {
     if (m === 'hand') panel.append(row('top', '', pk.uids));
     else if (m === 'search') panel.append(row('top', 'Library', peek.rows.top), h('div.tb-peek-split', {}, row('bottom', 'Bottom', peek.rows.bottom), row('graveyard', 'Graveyard', peek.rows.graveyard)));
     else if (m === 'scry') panel.append(row('top', 'Top', peek.rows.top), row('bottom', 'Bottom', peek.rows.bottom, '.tb-peek-dest'));
+    else if (m === 'arrange') panel.append(row('top', 'Top', peek.rows.top));
     else if (m === 'surveil') panel.append(row('top', 'Top', peek.rows.top), row('graveyard', 'Graveyard', peek.rows.graveyard, '.tb-peek-dest'));
     else panel.append(row('top', 'Top', peek.rows.top), h('div.tb-peek-split', {}, row('bottom', 'Bottom', peek.rows.bottom), row('graveyard', 'Graveyard', peek.rows.graveyard)));
     const btns = h('div.tb-sheet-foot');
@@ -162,15 +164,16 @@ function makeOverlays(ctx) {
           drawPeek();
         } } }));
       }
+      if (m === 'arrange' && pk.mayShuffle) btns.append(h('button.tb-btn', { type: 'button', text: 'Shuffle your library', on: { click: () => peekDone(false, true) } }));
       btns.append(h('button.tb-btn.primary', { type: 'button', on: { click: () => peekDone(false) } }, m === 'hand' ? 'Close' : 'Done', h('kbd', { text: 'Space' })));
     }
     panel.append(btns);
     peek.el.replaceChildren(panel);
   }
-  function peekDone(shuffle) {
+  function peekDone(shuffle, mayShuffle = false) {
     if (!peek) return;
     const rows = peek.mode === 'hand' ? { top: [], bottom: [], graveyard: [] } : peek.rows;
-    ctx.send({ type: 'peekDone', top: rows.top, bottom: rows.bottom, graveyard: rows.graveyard });
+    ctx.send({ type: 'peekDone', top: rows.top, bottom: rows.bottom, graveyard: rows.graveyard, ...(mayShuffle && { shuffle: true }) });
     if (shuffle) ctx.send({ type: 'shuffle' });
     peek?.el.remove(); peek = null;
   }

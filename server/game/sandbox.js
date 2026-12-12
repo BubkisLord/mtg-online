@@ -526,6 +526,7 @@ export const SANDBOX = {
     }
     const used = (ks) => ks.some((k) => Array.isArray(lists[k]) && lists[k].length);
     if (peek.resume && peek.reason === 'surveil' && used(['bottom', 'hand', 'exile'])) throw new GameError('Surveil puts cards on top of your library or into your graveyard');
+    if (peek.resume && peek.reason === 'arrange' && used(['bottom', 'graveyard', 'hand', 'exile'])) throw new GameError('Those cards go back on top, in any order');
     if (peek.resume && peek.reason !== 'surveil' && used(['graveyard', 'hand', 'exile'])) throw new GameError('Scry puts cards on the top or the bottom of your library');
     if (peek.from !== 'library') {
       p.peek = null;
@@ -555,6 +556,8 @@ export const SANDBOX = {
     const parts = [lists.top.length && `${lists.top.length} on top`, lists.bottom.length && `${lists.bottom.length} on the bottom`, lists.graveyard.length && `${lists.graveyard.length} into the graveyard`].filter(Boolean);
     const whose = (peek.of ?? p.id) === p.id ? '' : ` at ${game.playerName(peek.of)}'s library`;
     game.emit('peekDone', { pid: p.id, of: peek.of ?? p.id, top: lists.top.length, bottom: lists.bottom.length, text: `${p.name} is done looking${whose}${parts.length ? `: ${parts.join(', ')}` : ''}.` }, { by: p.id });
+    // "You may shuffle" (Ponder): before the spell goes on to draw
+    if (peek.mayShuffle && a.shuffle === true) shuffleLibrary(game, peek.of ?? p.id);
     // A scry from a resolving spell (Opt, Dissolve): the spell carries on now.
     const waiting = peek.resume && game.objects.get(peek.resume);
     if (waiting?.zone === 'stack' && waiting.resolving) { waiting.resolving.answer = ['done']; resolveTop(game, waiting.uid); }

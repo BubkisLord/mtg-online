@@ -75,6 +75,10 @@ export function decide(game, pid, rng = Math.random) {
   if (st.peek?.resume) {
     const lands = battlefield(st, pid).filter((o) => isLand(st, o)).length;
     const bottom = st.peek.uids.filter((u) => isLand(st, st.objects[u]) && lands >= 5);
+    if (st.peek.reason === 'arrange') { // spells first, then lands; shuffle away a top of only lands when it has plenty
+      const order = [...st.peek.uids].sort((x, y) => isLand(st, st.objects[x]) - isLand(st, st.objects[y]));
+      return { type: 'peekDone', top: order, ...(st.peek.mayShuffle && lands >= 5 && order.every((u) => isLand(st, st.objects[u])) && { shuffle: true }) };
+    }
     return st.peek.reason === 'surveil' ? { type: 'peekDone', graveyard: bottom } : { type: 'peekDone', bottom };
   }
   const pr = st.priority;

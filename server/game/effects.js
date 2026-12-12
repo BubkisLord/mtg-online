@@ -14,7 +14,7 @@
 import { moveObject, zoneList, drawCards, shuffleLibrary, removeObject, newObject, creatureTypesOf, cleanType } from './zones.js';
 import { castFaces, maxX, costText, parseCost, taxFor, timingProblem, manaSources, sourcesFor, solve, applyPayment } from './mana.js';
 import { scriptByName } from '../cards/registry.js';
-import { characteristics, hasKeyword } from './layers.js';
+import { characteristics, hasKeyword, isCreature } from './layers.js';
 import { legalTargets, pickTargets, targetName, targetCount, slotsStillLegal, canTarget } from './targets.js';
 import { checkIf } from './triggers.js';
 import { matches, withAmounts } from './targets-filter.js';
@@ -122,15 +122,15 @@ export function dealDamage(game, srcObj, t, n, { controller }) {
 }
 
 // Scry / surveil: a look at the top N that the resolving spell waits on.
-function look(game, ctx, n, reason) {
+function look(game, ctx, n, reason, opts = {}) {
   const p = pl(game, ctx.controller);
   if (!p) return null;
-  const past = reason === 'scry' ? 'scried' : 'surveilled';
+  const past = reason === 'scry' ? 'scried' : reason === 'arrange' ? 'put the top cards back' : 'surveilled';
   if (ctx.answer) return `${p.name} ${past} ${n}`;
   const uids = zoneList(game, 'library', p.id).slice(0, n);
   if (!uids.length) return null;
-  p.peek = { uids, from: 'library', of: p.id, reason, resume: ctx.stackUid };
-  game.emit('peek', { pid: p.id, of: p.id, from: 'library', n: uids.length, text: `${p.name} ${reason === 'scry' ? 'scries' : 'surveils'} ${uids.length}.` }, { by: null, manual: false });
+  p.peek = { uids, from: 'library', of: p.id, reason, resume: ctx.stackUid, ...(opts.mayShuffle && { mayShuffle: true }) };
+  game.emit('peek', { pid: p.id, of: p.id, from: 'library', n: uids.length, text: `${p.name} ${reason === 'scry' ? 'scries' : reason === 'arrange' ? 'looks at the top' : 'surveils'} ${uids.length}.` }, { by: null, manual: false });
   return { waitPeek: true };
 }
 
@@ -270,7 +270,11 @@ const EFFECTS = {
       prompt: (k) => `${ctx.name}: discard ${k === 1 ? 'a card' : `${k} cards`}`,
       apply: (pid, picked, all) => {
         const names = picked.map((u) => game.cardName(game.objects.get(u)) || 'a card');
+        const nonland = picked.some((u) => !/\bLand\b/.test(characteristics(game, game.objects.get(u)).type));
         for (const u of picked) moveObject(game, game.objects.get(u), 'graveyard', { by: pid, quiet: true });
+        // connive: a nonland card discarded puts a +1/+1 counter on the creature that connived
+        const src = eff.connive && game.objects.get(ctx.source);
+        if (src?.zone === 'battlefield' && nonland) { src.counters['+1/+1'] = (src.counters['+1/+1'] || 0) + 1; return `${game.playerName(pid)} discarded ${names.join(', ')} and ${game.cardName(src)} got a +1/+1 counter`; }
         return all && picked.length > 1 ? `${game.playerName(pid)} discarded their hand (${picked.length})` : `${game.playerName(pid)} discarded ${names.join(', ') || 'nothing'}`;
       },
     });
@@ -346,6 +350,9 @@ const EFFECTS = {
   // Scry N: the controller looks at the top N and puts any of them on the bottom. Resolution waits
   // for them (the table's own top-or-bottom look, finished with peekDone).
   scry(game, ctx, n) { return look(game, ctx, n, 'scry'); },
+  // "Look at the top three cards of your library, then put them back in any order. You may shuffle."
+  // (Ponder, Index): { arrange: 3, mayShuffle: true }
+  arrange(game, ctx, n, eff) { return look(game, ctx, n, 'arrange', { mayShuffle: !!eff.mayShuffle }); },
   // Surveil N: the same look, but cards go to the graveyard instead of the bottom.
   surveil(game, ctx, n) { return look(game, ctx, n, 'surveil'); },
   // Counters: { addCounter: n } or { addCounter: { n, kind, morbid: n } } (morbid: that many instead
@@ -466,6 +473,26 @@ const EFFECTS = {
       (game.trig ||= []).push({ type: 'move', from: null, to: 'battlefield', oldUid: null, newUid: o.uid, card: null, face: 0, controller: p.id, owner: p.id, token: true, creature: /\bCreature\b/.test(o.token.types), land: false, keywords: spec.keywords || [], counters: {} });
     }
     return `${p.name} created ${n === 1 ? 'a' : n}${spec.tapped ? ' tapped' : ''} ${spec.pt ? `${spec.pt.join('/')} ` : ''}${spec.name} token${n === 1 ? '' : 's'}`;
+  },
+  // Amass Zombies N: put N +1/+1 counters on an Army you control; with none, first create a 0/0 black
+  // Zombie Army token. { amass: { type: 'Zombie', n } }
+  amass(game, ctx, v) {
+    const p = pl(game, ctx.controller);
+    if (!p) return null;
+    const n = withAmounts(game, v.n, ctx);
+    let army = game.zones.battlefield.map((u) => game.objects.get(u)).find((o) => o.controller === p.id && /\bArmy\b/.test(characteristics(game, o).type) && isCreature(game, o));
+    let made = '';
+    if (!army) {
+      army = newObject(game, { card: null, owner: p.id, controller: p.id, zone: 'battlefield', token: { name: `${v.type} Army`, pt: ['0', '0'], colors: ['B'], types: `Token Creature — ${v.type} Army`, text: '', keywords: [] } });
+      game.zones.battlefield.push(army.uid);
+      army.summoningSick = true;
+      made = ` (a new ${v.type} Army token)`;
+    }
+    else if (!new RegExp(`\\b${v.type}\\b`).test(characteristics(game, army).type)) army.addTypes = [...(army.addTypes || []), v.type]; // "It's also a Zombie"
+    army.counters['+1/+1'] = (army.counters['+1/+1'] || 0) + n;
+    if (made) (game.trig ||= []).push({ type: 'move', from: null, to: 'battlefield', oldUid: null, newUid: army.uid, card: null, face: 0, controller: p.id, owner: p.id, token: true, creature: true, land: false, keywords: [], counters: { ...army.counters } });
+    if (ctx.stackUid) { const s = game.objects.get(ctx.stackUid); if (s) s.amassed = army.uid; }
+    return `${p.name} amassed ${v.type}s ${n}${made}`;
   },
   // Until end of turn, the target has a keyword: { grantKeyword: 'unblockable' } (Rogue's Passage).
   grantKeyword(game, ctx, k, eff) {
