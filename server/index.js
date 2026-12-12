@@ -19,6 +19,7 @@ import { cachedArt, cachedSetIcon } from './scryfall/art.js';
 import { recordGame } from './profiles-store.js';
 import { makeApi } from './api.js';
 import { saveGame, loadGame, loadAllGames, deleteGame, inProgress } from './games-store.js';
+import { syncLibrary } from './decks/library-sync.js';
 
 let config;
 try { config = loadConfig(); } catch (e) {
@@ -551,4 +552,6 @@ server.listen(PORT, HOST, () => {
   console.log(`MTG table listening on http://localhost:${PORT}  (${db.size} cards indexed, ${auth.players.length} accounts)`);
   for (const ip of ifaces) console.log(`  LAN: http://${ip}:${PORT}`);
   console.log('  For play over the internet, forward TCP port', PORT, 'on your router to this machine (HTTPS via Caddy recommended).');
+  // New deck lists from a pull: import them without a manual step (skipped while the card index is empty).
+  if (db.size && process.env.LIBRARY_SYNC !== '0') syncLibrary({ dataDir: DATA_DIR }).catch((e) => console.error('Library sync failed:', e.message));
 });

@@ -31,7 +31,7 @@ before(async () => {
     fs.writeFileSync(path.join(dataDir, 'decks', `${d.id}.json`), JSON.stringify(d));
   }
   proc = spawn(process.execPath, [path.join(ROOT, 'server/index.js')], {
-    env: { ...process.env, MTG_CONFIG: path.join(dataDir, 'config.json'), MTG_DATA: dataDir, PORT: String(PORT), HOST: '127.0.0.1', CLOSE_GRACE: '0' },
+    env: { ...process.env, MTG_CONFIG: path.join(dataDir, 'config.json'), MTG_DATA: dataDir, LIBRARY_SYNC: '0', PORT: String(PORT), HOST: '127.0.0.1', CLOSE_GRACE: '0' },
     stdio: ['ignore', 'pipe', 'inherit'],
   });
   await new Promise((resolve, reject) => {
