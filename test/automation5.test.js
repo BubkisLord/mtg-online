@@ -23,7 +23,7 @@ const EXTRA = [
 ];
 const db = dbWith(EXTRA);
 const NAMES = [...EXTRA.map((c) => c[0]), 'Grizzly Bears', 'Hill Giant', 'Lightning Bolt'];
-const T = table(Object.fromEntries(NAMES.map((n) => [n, 3]).concat([['Mountain', 10], ['Forest', 6], ['Swamp', 4], ['Island', 14], ['Plains', 6]])), db);
+const T = table(Object.fromEntries(NAMES.map((n) => [n, 3]).concat([['Mountain', 10], ['Forest', 6], ['Swamp', 4], ['Island', 22], ['Plains', 6]])), db);
 const { playing, obj, put, lands, cast, resolveAll, life } = T;
 const ch = (g, u) => characteristics(g, obj(g, u));
 
@@ -81,7 +81,7 @@ test('exceptions: an artifact too, X counters, not legendary, a Dragon with flyi
   const giant = put(g, b.id, 'Hill Giant');
   const healer = put(g, a.id, 'Healer Test');
   resolveAll(g);
-  lands(g, a.id, ...Array(12).fill('Island'), 'Plains', 'Plains', 'Plains', 'Plains', 'Swamp');
+  lands(g, a.id, ...Array(18).fill('Island'));
   cast(g, a.id, 'Metamorph Test', { copy: giant });
   resolveAll(g);
   const meta = g.zones.battlefield.find((u) => obj(g, u).copied && ch(g, u).name === 'Hill Giant');
