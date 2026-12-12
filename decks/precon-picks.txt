@@ -24,3 +24,23 @@ Q07 | Rakdos Vampires
 Q08 | Izzet Phoenix
 Q05 | Mono-Green Stompy
 Q08 | Dimir Control
+
+# Adventures in the Forgotten Realms (2021): the four Commander precons
+AFC | Aura of Courage
+AFC | Draconic Rage
+AFC | Dungeons of Death
+AFC | Planar Portal
+
+# Adventures in the Forgotten Realms: MTG Arena's 60-card starter decks and starter kit
+AFR | Armed and Dangerous
+AFR | Avalanche!
+AFR | Control Center
+AFR | Dungeon Delving
+AFR | Fireworks
+AFR | Growing Hunger
+AFR | Lifeline
+AFR | Savage Lands
+AFR | Sky Patrol
+AFR | Treasure Hunt
+AFR | Rough and Tumble
+AFR | Sneak Attack

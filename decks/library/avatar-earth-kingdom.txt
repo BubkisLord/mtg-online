@@ -1,0 +1,89 @@
+// Built Commander deck from Avatar: The Last Airbender (TLA, TLE, 2025). The set has no Commander
+// precons, so this is built from its cards.
+// Green-red Earth Kingdom: ramp, turn lands into creatures with earthbending, and Toph gives every
+// land creature double strike.
+// Tags: universes-beyond, avatar
+About
+Name Avatar: The Earth Kingdom
+
+Commander
+1 Toph, Greatest Earthbender
+
+Deck
+1 Sol Ring
+1 Arcane Signet
+1 Cultivate
+1 Kodama's Reach
+1 Rampant Growth
+1 Farseek
+1 Beast Within
+1 Chaos Warp
+1 Harmonize
+1 Lightning Greaves
+1 Rishkar's Expertise
+1 Return of the Wildspeaker
+1 Heroic Intervention
+1 Many Partings
+1 Pillar Launch
+1 Seismic Sense
+1 Badgermole Cub
+1 Animal Attendant
+1 Great Divide Guide
+1 Haru, Hidden Talent
+1 Origin of Metalbending
+1 Raucous Audience
+1 Rebellious Captives
+1 Rocky Rebuke
+1 Shared Roots
+1 Explore
+1 Earthbender Ascension
+1 Earthbending Student
+1 Cycle of Renewal
+1 Rockalanche
+1 Toph, the Blind Bandit
+1 Walltop Sentries
+1 Ostrich-Horse
+1 Crystalline Armor
+1 Earth Kingdom General
+1 Earth Rumble
+1 Earthbending Lesson
+1 Kyoshi Warrior Exemplars
+1 Solid Ground
+1 The Boulder, Ready to Rumble
+1 The Earth King
+1 Toph, Earthbending Master
+1 Badgermole
+1 Bumi, Eclectic Earthbender
+1 Cracked Earth Technique
+1 Elemental Teachings
+1 Invasion Tactics
+1 Bumi, King of Three Trials
+1 Flopsie, Bumi's Buddy
+1 The Legend of Kyoshi
+1 Avatar Kyoshi, Earthbender
+1 Saber-Tooth Moose-Lion
+1 Hog-Monkey Rampage
+1 Bitter Work
+1 Uncle Iroh
+1 Earth Rumble Wrestlers
+1 Toph, Hardheaded Teacher
+1 Bumi, Unleashed
+1 Bumi Bash
+1 Explosive Shot
+1 The Cave of Two Lovers
+1 Founding of Omashu
+1 Roku's Mastery
+1 Omashu City
+1 Ba Sing Se
+1 Command Tower
+1 Rootbound Crag
+1 Cinder Glade
+1 Karplusan Forest
+1 Game Trail
+1 Temple of Abandon
+1 Rockfall Vale
+1 Evolving Wilds
+1 Terramorphic Expanse
+1 Fabled Passage
+16 Forest
+8 Mountain
