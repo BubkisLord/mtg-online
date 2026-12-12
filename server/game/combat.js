@@ -37,6 +37,7 @@ function cantBlock(game, o, attacker) {
   if (o.zone !== 'battlefield') return 'it is not on the battlefield';
   if (!isCreature(game, o)) return 'it is not a creature';
   if (o.tapped) return 'it is tapped';
+  if (hasKeyword(game, o, 'cantBlock')) return "it can't block";
   if (attacker && hasKeyword(game, attacker, 'unblockable')) return `${game.cardName(attacker)} can't be blocked this turn`;
   if (attacker && hasKeyword(game, attacker, 'flying') && !hasKeyword(game, o, 'flying') && !hasKeyword(game, o, 'reach')) return `${game.cardName(attacker)} has flying`;
   if (attacker && hasKeyword(game, attacker, 'fear') && !isArtifact(game, o) && !colorsOf(game, o).includes('B')) return `${game.cardName(attacker)} has fear (only artifact or black creatures block it)`;

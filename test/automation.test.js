@@ -260,6 +260,7 @@ test('discard: Merfolk Looter, Mind Rot, and Tormenting Voice\'s discard as a co
   if (cb) { choose(g, b.id, cb.options.slice(0, 2).map((o) => o.value)); resolveAll(g); }
   assert.equal(zone(g, b.id, 'hand').length, bHand - 2);
   // Tormenting Voice: refused without a card to discard; with one, it goes and two are drawn
+  lands(g, a.id, 'Mountain', 'Mountain');
   const voice = toHand(g, a.id, 'Tormenting Voice');
   T.throwsGame(() => g.act(a.id, { type: 'cast', uid: voice }), /discard/);
   const other = zone(g, a.id, 'hand').find((u) => u !== voice);

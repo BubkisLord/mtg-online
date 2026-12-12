@@ -72,7 +72,8 @@ function who(game, ctx, to) {
   switch (to ?? (ctx.part.target ? 'target' : 'you')) {
     case 'self': { const s = game.objects.get(ctx.source); return s && s.zone === 'battlefield' ? [s] : []; }
     case 'you': return [ctx.controller];
-    case 'eventPlayer': return ctx.event?.player ? [ctx.event.player] : [];
+    // the defending player when a planeswalker was attacked: its controller
+    case 'eventPlayer': { const v = ctx.event?.player; if (!v) return []; return [game.playerById(v) ? v : game.objects.get(v)?.controller].filter(Boolean); }
     // "it": what the trigger is about (the creature that entered, attacked or dealt damage)
     case 'eventObject': { const s = game.objects.get(ctx.event?.subject ?? ctx.event?.uid); return s && s.zone === 'battlefield' ? [s] : []; }
     // what the source is attached to ("equipped creature gets +1/+1 until end of turn")
@@ -127,6 +128,30 @@ function look(game, ctx, n, reason) {
   p.peek = { uids, from: 'library', of: p.id, reason, resume: ctx.stackUid };
   game.emit('peek', { pid: p.id, of: p.id, from: 'library', n: uids.length, text: `${p.name} ${reason === 'scry' ? 'scries' : 'surveils'} ${uids.length}.` }, { by: null, manual: false });
   return { waitPeek: true };
+}
+
+// Players in turn pick N of their own things (discard, sacrifice): one ask at a time, the rest
+// carried on the resolving object. A player with N or fewer picks nothing: all of them go.
+function eachPlayerPicks(game, ctx, pids, n, { options, prompt, apply }) {
+  const r = game.objects.get(ctx.stackUid)?.resolving;
+  const key = r ? `${r.part}:${r.eff}` : '-';
+  const st = r ? ((r.each ||= {})[key] ||= { i: 0, said: [] }) : { i: 0, said: [] };
+  if (ctx.answer && st.i < pids.length) {
+    const opts = options(pids[st.i]);
+    st.said.push(apply(pids[st.i], [].concat(ctx.answer).filter((u) => opts.includes(u)).slice(0, n), false));
+    st.i++;
+  }
+  for (; st.i < pids.length; st.i++) {
+    const pid = pids[st.i];
+    if (!pl(game, pid)) continue;
+    const opts = options(pid);
+    const k = Math.min(n, opts.length);
+    if (!k) continue;
+    if (opts.length <= k) { st.said.push(apply(pid, [...opts], true)); continue; }
+    return { wait: { pid, kind: 'resolve', prompt: prompt(k), options: opts.map((u) => ({ value: u, label: game.cardName(game.objects.get(u)), card: game.objects.get(u).card })), min: k, max: k } };
+  }
+  if (r?.each) delete r.each[key];
+  return st.said.filter(Boolean).join(', ') || null;
 }
 
 const EFFECTS = {
@@ -232,24 +257,33 @@ const EFFECTS = {
     return all.length ? `exiled ${all.map((o) => game.cardName(o)).join(', ')}` : 'nothing to exile';
   },
   // "Discard N cards" (you, or `to`: target player / each opponent): each chooses from their hand.
+  // Discard N: you, or `to` (target player, each opponent, the player dealt damage). Each player picks
+  // their own; a hand no bigger than N is discarded whole.
   discard(game, ctx, n, eff) {
     const pids = who(game, ctx, eff.to || 'you').filter((t) => isPlayerId(game, t));
-    if (ctx.answer) {
-      const by = pids[0];
-      const p = pl(game, by);
-      if (!p) return null;
-      const hand = zoneList(game, 'hand', by);
-      const picked = (ctx.answer || []).filter((u) => hand.includes(u)).slice(0, n);
-      const names = picked.map((u) => game.cardName(game.objects.get(u)) || 'a card');
-      for (const u of picked) moveObject(game, game.objects.get(u), 'graveyard', { by, quiet: true });
-      return `${p.name} discarded ${names.join(', ') || 'nothing'}`;
-    }
-    const pid = pids[0];
-    const hand = pid ? zoneList(game, 'hand', pid) : [];
-    if (!hand.length) return null;
-    const k = Math.min(n, hand.length);
-    if (hand.length <= k) { const all = hand.length; for (const u of [...hand]) moveObject(game, game.objects.get(u), 'graveyard', { by: pid, quiet: true }); return `${game.playerName(pid)} discarded their hand (${all})`; }
-    return { wait: { pid, kind: 'resolve', prompt: `${ctx.name}: discard ${k === 1 ? 'a card' : `${k} cards`}`, options: hand.map((u) => ({ value: u, label: game.cardName(game.objects.get(u)), card: game.objects.get(u).card })), min: k, max: k } };
+    return eachPlayerPicks(game, ctx, pids, n, {
+      options: (pid) => zoneList(game, 'hand', pid),
+      prompt: (k) => `${ctx.name}: discard ${k === 1 ? 'a card' : `${k} cards`}`,
+      apply: (pid, picked, all) => {
+        const names = picked.map((u) => game.cardName(game.objects.get(u)) || 'a card');
+        for (const u of picked) moveObject(game, game.objects.get(u), 'graveyard', { by: pid, quiet: true });
+        return all && picked.length > 1 ? `${game.playerName(pid)} discarded their hand (${picked.length})` : `${game.playerName(pid)} discarded ${names.join(', ') || 'nothing'}`;
+      },
+    });
+  },
+  // "Each opponent sacrifices a creature" (an edict): { sacrificeEach: { filter, n } } with `to`
+  // eachOpponent / eachPlayer / target. Each player picks from what they control.
+  sacrificeEach(game, ctx, spec, eff) {
+    const pids = who(game, ctx, eff.to || 'eachOpponent').filter((t) => isPlayerId(game, t));
+    return eachPlayerPicks(game, ctx, pids, spec.n || 1, {
+      options: (pid) => game.zones.battlefield.filter((u) => { const o = game.objects.get(u); return o.controller === pid && matches(game, spec.filter, o, { controller: pid, source: ctx.source }); }),
+      prompt: (k) => `${ctx.name}: sacrifice ${k === 1 ? `a ${spec.label || 'permanent'}` : `${k} ${spec.label || 'permanent'}s`}`,
+      apply: (pid, picked) => {
+        const names = picked.map((u) => game.cardName(game.objects.get(u)));
+        for (const u of picked) moveObject(game, game.objects.get(u), 'graveyard', { by: pid, quiet: true });
+        return `${game.playerName(pid)} sacrificed ${names.join(', ')}`;
+      },
+    });
   },
   // Exile; { exile: 'untilSourceLeaves' } (Oblivion Ring) returns it when the source leaves the
   // battlefield, and does nothing if the source already has.
@@ -578,6 +612,29 @@ const EFFECTS = {
   preventCombatDamage(game) {
     if (game.turn) game.turn.preventCombat = true;
     return 'all combat damage this turn will be prevented';
+  },
+  // "When ~ dies, return it to its owner's hand" / "… to the battlefield": { returnDied: 'hand' |
+  // 'battlefield' | 'battlefieldTapped' }; nothing if the card has left the graveyard.
+  returnDied(game, ctx, where) {
+    const o = game.objects.get(ctx.event?.uid);
+    if (!o || o.zone !== 'graveyard') return null;
+    const to = where === 'hand' ? 'hand' : 'battlefield';
+    const { obj } = moveObject(game, o, to, { by: null, quiet: true, ...(to === 'battlefield' && { controller: o.owner }) });
+    if (obj && where === 'battlefieldTapped') obj.tapped = true;
+    return `${game.cardName(o)} returned to ${to === 'hand' ? `${game.playerName(o.owner)}'s hand` : 'the battlefield'}`;
+  },
+  // "Return target creature card from your graveyard to the battlefield" (under your control):
+  // { reanimate: true } or { reanimate: 'tapped' }.
+  reanimate(game, ctx, v, eff) {
+    const out = [];
+    for (const t of who(game, ctx, eff.to)) {
+      const o = objOf(game, t);
+      if (!o || o.zone !== 'graveyard') continue;
+      const { obj } = moveObject(game, o, 'battlefield', { by: null, quiet: true, controller: ctx.controller });
+      if (obj && v === 'tapped') obj.tapped = true;
+      out.push(`returned ${game.cardName(o)} to the battlefield`);
+    }
+    return out.join(', ') || null;
   },
   // Undying / persist: the card that died returns to the battlefield with a counter.
   returnFromGraveyard(game, ctx, kind) {

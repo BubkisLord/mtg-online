@@ -78,6 +78,7 @@ export function matches(game, filter, target, ctx = {}) {
     if (q === 'you') { if (o.controller !== ctx.controller) return false; continue; }
     if (q === 'notYou') { if (o.controller === ctx.controller) return false; continue; }
     if (q === 'other') { if (o.uid === ctx.source) return false; continue; }
+    if (q === 'self') { if (o.uid !== ctx.source) return false; continue; }
     if (q === 'attacking') { if (!o.attacking) return false; continue; }
     if (q === 'attackedThisTurn') { if (!o.temp?.attacked) return false; continue; }
     if (q === 'tapped') { if (!o.tapped) return false; continue; }

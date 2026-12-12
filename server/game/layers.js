@@ -9,6 +9,7 @@
 // Every rules question (combat, mana, targeting, the view sent to players) asks here.
 import { scriptByName } from '../cards/registry.js';
 import { matches } from './targets-filter.js';
+import { checkIf } from './triggers.js';
 
 export const KEYWORD_WORDS = ['flying', 'reach', 'haste', 'vigilance', 'trample', 'deathtouch', 'lifelink', 'first strike', 'double strike', 'menace', 'defender', 'hexproof', 'shroud', 'indestructible', 'flash', 'prowess'];
 
@@ -39,13 +40,23 @@ export function scriptOf(game, o) {
 }
 
 // Every static ability on the battlefield: [{ ...ability, source: uid, controller }].
+// A static with a condition ("as long as you control an artifact") counts only while it holds. Its
+// condition is read with conditional statics switched off, so a condition can't loop through itself.
+let readingIf = false;
 export function allStatics(game) {
   const out = [];
   for (const uid of game.zones.battlefield) {
     const o = game.objects.get(uid);
-    for (const ab of scriptOf(game, o)?.static || []) out.push({ ...ab, source: uid, controller: o.controller });
+    for (const ab of scriptOf(game, o)?.static || []) {
+      if (ab.if && (readingIf || !holds(game, ab.if, uid, o.controller))) continue;
+      out.push({ ...ab, source: uid, controller: o.controller });
+    }
   }
   return out;
+}
+function holds(game, cond, source, controller) {
+  readingIf = true;
+  try { return checkIf(game, cond, { source, controller }); } finally { readingIf = false; }
 }
 
 const num = (v) => (/^-?\d+$/.test(String(v)) ? Number(v) : null);

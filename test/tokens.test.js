@@ -26,7 +26,8 @@ test('token wording: predefined, creature tokens with keywords, named tokens wit
   assert.deepEqual(axe.script.static, [{ anthem: [1, 0], filter: 'creature.equipped' }]);
   assert.deepEqual(parseCreate('a Map token'), { kind: 'Map' });
   assert.deepEqual(parseCreate('two tapped Vibranium tokens'), { kind: 'Vibranium', n: 2, tapped: true });
-  for (const s of ['a Mystery token', 'X 1/1 red Goblin creature tokens', 'a 1/1 black Rat creature token with "This creature can\'t block."', 'a token that\'s a copy of target creature']) assert.equal(parseCreate(s), null, s);
+  assert.deepEqual(parseCreate('a 1/1 black Rat creature token with "This creature can\'t block."').script.static, [{ grant: ['cantBlock'], filter: 'creature.self' }]);
+  for (const s of ['a Mystery token', 'X 1/1 red Goblin creature tokens', 'a token that\'s a copy of target creature']) assert.equal(parseCreate(s), null, s);
 });
 
 test('a permanent with lines the drafter does not know still runs the ones it does (partial)', () => {
