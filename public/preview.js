@@ -16,6 +16,7 @@
 // When the row is wider than the screen, the oldest panels fold into thin tabs; clicking a tab jumps
 // back to it (closing the panels after it). Esc closes the newest panel; clicking the dimmed board closes all.
 
+import { raise } from './top-layer.js';
 import { renderCard, symbolsHTML } from './card-frame.js';
 import { findTerm, TERM_PATTERN } from './glossary-data.js';
 
@@ -168,7 +169,7 @@ function ensureLayer() {
   el.className = 'pv-layer';
   if (reducedMotion()) el.classList.add('pv-still');
   el.innerHTML = '<div class="pv-backdrop" aria-hidden="true"></div><div class="pv-chain"></div><div class="pv-live" aria-live="polite"></div>';
-  document.body.append(el);
+  raise(el);
   layer = { el, backdrop: el.firstElementChild, chain: el.children[1], live: el.children[2], panels: [], anchor: null, restore: document.activeElement };
   layer.backdrop.addEventListener('click', () => closePreviews());
   layer.backdrop.addEventListener('contextmenu', (e) => { e.preventDefault(); closePreviews(); });
@@ -236,6 +237,7 @@ function placeInChain(key, from, anchor) {
 
 function addPanel(p) {
   hideHover();
+  raise(layer.el); // a dialog may have opened (or closed) since the chain began
   layer.panels.push(p);
   layer.chain.append(p.el);
   if (p.kind === 'card') sizeCardPanel(p);
@@ -625,6 +627,7 @@ function onLayerContext(e) {
 }
 
 function onKey(e) {
+  if (layer && !layer.el.isConnected) { closePreviews(); return; } // its dialog closed underneath it
   if (!layer?.panels.length) { if (e.key === 'Escape' && hover.el?.classList.contains('pv-show')) hideHover(); return; }
   if (e.key === 'Escape') {
     e.preventDefault(); e.stopPropagation();
@@ -693,8 +696,8 @@ async function showHover(owner, getCard, face) {
     hover.el = document.createElement('div');
     hover.el.className = 'pv-hover';
     hover.el.setAttribute('aria-hidden', 'true');
-    document.body.append(hover.el);
   }
+  raise(hover.el); // above an open dialog and its blur
   const cardEl = renderCard(card, { size: 'hover', face });
   cardEl.style.setProperty('--w', `${HOVER_W}px`);
   hover.el.replaceChildren(cardEl);

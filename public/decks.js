@@ -4,6 +4,7 @@
 //   openBuilder(id|null)  the editor (#builder); null starts a new deck
 //   refreshDecks()        reload the deck list (GET /api/decks: summaries with identity, key card, legality)
 //   getDecks(), cardData(ref), deckThumb(deck), groupOf(deck), GROUP_ORDER: shared with the waiting room
+import { raise } from './top-layer.js';
 import { esc, icon, avatar, pips, sym, dialog, COLOUR_NAME } from './settings.js';
 import { renderCard, symbolsHTML } from './card-frame.js';
 
@@ -88,7 +89,7 @@ export function hoverCard(target, ref, side = 'auto') {
     hoverEl = document.createElement('div');
     hoverEl.className = 'hover-card';
     hoverEl.append(el);
-    document.body.append(hoverEl);
+    raise(hoverEl); // above an open dialog and its blur
     const r = target.getBoundingClientRect(), h = w * 88 / 63;
     const left = side === 'left' || (side === 'auto' && r.left > innerWidth / 2) ? r.left - w - 18 : r.right + 18;
     hoverEl.style.left = `${Math.max(8, Math.min(innerWidth - w - 8, left))}px`;

@@ -722,6 +722,9 @@ dialog.dlg.off-dlg { width: min(1040px, 100vw - 32px); }
 .notes li.err svg { color: var(--err); } .notes li.warn svg { color: var(--warn); } .notes li.ok svg { color: var(--ok); }
 
 .hover-card { position: fixed; z-index: 90; pointer-events: none; filter: drop-shadow(0 18px 40px rgba(0, 0, 0, .65)); animation: pop-in var(--dur) var(--ease) both; }
+/* raise() (top-layer.js) shows floating previews as popovers while a modal dialog is open, so they
+   sit above the dialog and its blur: undo the browser's popover box (centred, bordered, opaque) */
+.top-layer:popover-open { inset: auto; width: auto; height: auto; margin: 0; padding: 0; border: 0; background: transparent; color: inherit; overflow: visible; }
 @keyframes pop-in { from { opacity: 0; transform: scale(.97); } }
 
 /* syntax help */

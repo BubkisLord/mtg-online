@@ -29,6 +29,7 @@
 }
 
 .pv-layer { position: fixed; inset: 0; z-index: var(--z-preview); pointer-events: none; }
+.pv-layer.top-layer:popover-open { inset: 0; }
 .pv-backdrop {
   position: absolute; inset: 0; pointer-events: auto; cursor: zoom-out;
   background: radial-gradient(ellipse at 50% 40%, rgba(12, 9, 6, .30), rgba(8, 6, 4, .52));
@@ -266,6 +267,7 @@
   position: fixed; left: 0; top: 0; z-index: var(--z-preview-hover); pointer-events: none;
   opacity: 0; transition: opacity 150ms var(--pv-ease);
 }
+.pv-hover.top-layer:popover-open { left: 0; top: 0; }
 /* a box-shadow on the card itself (not a filter on the wrapper): cheaper to paint while it follows the mouse */
 .pv-hover .mtg-card { box-shadow: 0 0 0 1px rgba(0, 0, 0, .6), 0 4px 10px rgba(0, 0, 0, .45), 0 16px 36px rgba(0, 0, 0, .5); }
 .pv-hover.pv-show { opacity: 1; }
