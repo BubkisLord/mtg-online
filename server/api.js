@@ -10,9 +10,11 @@ import { paths as scryPaths } from './scryfall/index.js';
 import { DATA_DIR } from './config.js';
 import { clearCookie } from './auth.js';
 import { publicProfile } from './profiles-store.js';
+import { makeOfficialApi } from './official-api.js';
 
 export function makeApi({ getDb, auth, games, anyoneHere, refreshCards, isImporting, BUILD, json, readBody, serveFile, HttpError }) {
   let db = getDb();
+  const officialApi = makeOfficialApi({ dataDir: DATA_DIR, getDb: () => db, json, readBody, HttpError });
 function deckForClient(d, who) {
     const nameOf = (ref) => db.get(ref)?.name || ref;
     const mode = d.format === 'commander' ? MODES.commander : MODES['1v1'];
@@ -162,6 +164,7 @@ return async function api(req, res, url, who, token) {
     }
     if (p === '/api/decks' || p.startsWith('/api/decks/')) return decksApi(req, res, url, who);
     if (p === '/api/cards' || p.startsWith('/api/cards/')) return cardsApi(req, res, url);
+    if (p === '/api/official' || p.startsWith('/api/official/')) return officialApi(req, res, url, who);
     if (p === '/api/symbols') return serveFile(res, scryPaths(DATA_DIR).symbols);
     if (p.startsWith('/api/profile/')) { // a player with no finished games yet gets an empty record
       const id = decodeURIComponent(p.slice('/api/profile/'.length));
