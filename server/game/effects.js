@@ -15,7 +15,7 @@ import { moveObject, zoneList, drawCards, shuffleLibrary, removeObject, newObjec
 import { castFaces, maxX, costText, parseCost, taxFor, timingProblem, manaSources, sourcesFor, solve, applyPayment } from './mana.js';
 import { scriptByName } from '../cards/registry.js';
 import { characteristics, hasKeyword } from './layers.js';
-import { legalTargets, pickTargets, targetName, targetCount } from './targets.js';
+import { legalTargets, pickTargets, targetName, targetCount, slotsStillLegal, canTarget } from './targets.js';
 import { checkIf } from './triggers.js';
 import { matches, withAmounts } from './targets-filter.js';
 import { tokenSpec } from '../cards/tokens.js';
@@ -46,7 +46,7 @@ export function modesFor(game, o, face, pid) {
     if (!part.target) return { index, text: part.text, ok: true, targets: null };
     const [min, max] = targetCount(part);
     const legal = legalTargets(game, { ...o, controller: pid }, part, pid);
-    return { index, text: part.text, ok: legal.length >= min, targets: { legal, min, max, spell: String(part.target).startsWith('spell') } };
+    return { index, text: part.text, ok: canTarget(game, { ...o, controller: pid }, part, pid), targets: { legal, min, max, spell: String(part.target).startsWith('spell') } };
   });
 }
 
@@ -79,7 +79,10 @@ function who(game, ctx, to) {
     case 'eventObject': { const s = game.objects.get(ctx.event?.subject ?? ctx.event?.uid); return s && s.zone === 'battlefield' ? [s] : []; }
     // what the source is attached to ("equipped creature gets +1/+1 until end of turn")
     case 'attached': { const s = game.objects.get(game.objects.get(ctx.source)?.attachedTo); return s && s.zone === 'battlefield' ? [s] : []; }
-    case 'target': return ctx.targets;
+    case 'target': return ctx.targets.filter((t) => t != null);
+    // a two-target part's first or second target
+    case 'target1': return [ctx.targets[0]].filter((t) => t != null);
+    case 'target2': return [ctx.targets[1]].filter((t) => t != null);
     case 'targetController': return (ctx.targetControllers || []).filter(Boolean);
     case 'eachOpponent': return game.players.filter((p) => !p.lost && p.id !== ctx.controller).map((p) => p.id);
     case 'eachPlayer': return game.players.filter((p) => !p.lost).map((p) => p.id);
@@ -576,6 +579,29 @@ const EFFECTS = {
     if (/\bLand\b/.test(card?.type || '')) { moveObject(game, top, 'hand', { by: null, quiet: true }); return `${name} explored: ${card.name} went to ${p.name}'s hand`; }
     return { wait: { pid: p.id, kind: 'resolve', prompt: `${name} explores: ${card?.name || 'the revealed card'} — keep it on top, or put it into your graveyard?`, options: [{ value: 'top', label: 'Keep it on top' }, { value: 'graveyard', label: 'Into the graveyard', card: top.card }], min: 1, max: 1 } };
   },
+  // Fight: two creatures each deal damage equal to their power to the other. { fight: 'targets' } (the
+  // part's two targets), 'self' or 'eventObject' (that creature fights the target). Nothing happens
+  // unless both are still creatures on the battlefield.
+  fight(game, ctx, from) {
+    const [a, b] = from === 'targets' ? [ctx.targets[0], ctx.targets[1]].map((t) => objOf(game, t)) : [who(game, ctx, from)[0], objOf(game, who(game, ctx, 'target')[0])].map((x) => (typeof x === 'string' ? objOf(game, x) : x));
+    const live = (x) => x && x.zone === 'battlefield' && characteristics(game, x).creature;
+    if (!live(a) || !live(b) || a.uid === b.uid) return null;
+    const pa = Math.max(0, characteristics(game, a).power || 0), pb = Math.max(0, characteristics(game, b).power || 0);
+    dealDamage(game, a, b.uid, pa, { controller: a.controller });
+    dealDamage(game, b, a.uid, pb, { controller: b.controller });
+    return `${game.cardName(a)} fought ${game.cardName(b)}`;
+  },
+  // "deals damage equal to its power": { bite: 'targets' } (the first target to the second), or
+  // 'self' / 'eventObject' / 'target1' (that creature to `to`, the target by default).
+  bite(game, ctx, from, eff) {
+    let src = from === 'targets' ? objOf(game, ctx.targets[0]) : (() => { const x = who(game, ctx, from)[0]; return typeof x === 'string' ? objOf(game, x) : x; })();
+    // it left the battlefield ("When Juri dies, it deals damage equal to its power"): as it last was
+    if (!src && from !== 'targets' && ctx.event?.snap && [ctx.source, ctx.event.subject].includes(ctx.event.snap.uid)) src = ctx.event.snap;
+    if (!src || src.zone !== 'battlefield') return null;
+    const n = Math.max(0, characteristics(game, src).power || 0);
+    const victims = from === 'targets' ? [ctx.targets[1]].filter((t) => t != null) : who(game, ctx, eff.to);
+    return victims.map((t) => dealDamage(game, src, typeof t === "string" ? t : t.uid, n, { controller: src.controller })).filter(Boolean).join(', ') || null;
+  },
   // "Choose a creature type." (Kindred Dominance, Distant Melody): the controller picks; the spell (or
   // ability) keeps it for its later effects ("of the chosen type", "that aren't of the chosen type").
   chooseType(game, ctx) {
@@ -700,10 +726,11 @@ export function resolveScripted(game, o, script, spellName, { ask }) {
       game.emit('resolve', { uid: o.uid, newUid: null, text: `${spellName}'s ability has no targets and does nothing.` }, { by: null, manual: false });
       return true;
     }
-    const legal = part ? (o.targets || []).filter((t) => legalTargets(game, o, part, o.controller).includes(t)) : [];
-    const fizzled = !!part && (o.targets || []).length > 0 && !legal.length;
+    // two targets: each slot keeps its place (null once illegal)
+    const legal = !part ? [] : part.target2 ? slotsStillLegal(game, o, part, o.targets || [], o.controller) : (o.targets || []).filter((t) => legalTargets(game, o, part, o.controller).includes(t));
+    const fizzled = !!part && (o.targets || []).length > 0 && !legal.some((t) => t != null);
     // who controlled each target as it resolves starts (still known once it has been exiled)
-    const targetControllers = legal.map((t) => game.objects.get(t)?.controller ?? (game.playerById(t) ? t : null));
+    const targetControllers = legal.map((t) => (t == null ? null : game.objects.get(t)?.controller ?? (game.playerById(t) ? t : null)));
     o.resolving = { part: 0, eff: 0, targets: legal, targetControllers, fizzled, done: [], answer: null };
   }
   const r = o.resolving;
@@ -752,7 +779,7 @@ export function hasTargetsFor(game, o, face = 0, pid = o.controller ?? o.owner) 
   const modes = modesFor(game, o, face, pid);
   if (modes) return modes.filter((m) => m.ok).length >= (scriptFor(game, o, face)?.choose || 1);
   const part = targetedPart(scriptFor(game, o, face));
-  return !part || legalTargets(game, { ...o, controller: pid }, part, pid).length >= targetCount(part)[0];
+  return !part || canTarget(game, { ...o, controller: pid }, part, pid);
 }
 
 // For a cast menu: the legal targets of a scripted face (null when it takes none).

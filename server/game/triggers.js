@@ -16,7 +16,7 @@
 import { GameError } from './errors.js';
 import { moveObject, newObject, removeObject, zoneList } from './zones.js';
 import { characteristics, scriptOf, faceOf, hasKeyword } from './layers.js';
-import { legalTargets, targetCount, targetName, targetWord, pickTargets } from './targets.js';
+import { legalTargets, targetCount, targetName, targetWord, pickTargets, slotTargets, canTarget } from './targets.js';
 import { matches } from './targets-filter.js';
 import { KEYWORDS } from '../cards/keywords.js';
 import { scriptByName } from '../cards/registry.js';
@@ -263,7 +263,7 @@ export function putAbility(game, { source, card, controller, def, event = null, 
   for (const t of targets || []) if (game.objects.get(t)) record(game, { type: 'targeted', uid: t, by: controller, spell: o.uid });
   return o;
 }
-const slimEvent = (ev) => { const { type, player, uid, oldUid, newUid, pid, controller, defender, spell, subject, n } = ev; return { type, player: player ?? defender ?? pid ?? null, uid: uid ?? newUid ?? oldUid ?? null, controller: controller ?? pid ?? null, spell: spell ?? null, subject: subject ?? null, n: n ?? null }; };
+const slimEvent = (ev) => { const { type, player, uid, oldUid, newUid, pid, controller, defender, spell, subject, n } = ev; return { type, player: player ?? defender ?? pid ?? null, uid: uid ?? newUid ?? oldUid ?? null, controller: controller ?? pid ?? null, spell: spell ?? null, subject: subject ?? null, n: n ?? null, ...(ev.snap && { snap: ev.snap }) }; };
 
 // One trigger: straight onto the stack, or a choice first. Returns false when it waits on a choice.
 function place(game, t) {
@@ -278,7 +278,7 @@ function place(game, t) {
     game.emit('trigger', { card: t.card, pid: t.controller, text: `${name}'s ability has no ${targetWord(def.target)} to target, so it does nothing.` }, { by: null, manual: false });
     return true;
   }
-  if (!optional && legal.length === min) { putAbility(game, { ...t, name, targets: legal.slice(0, min) }); return true; }
+  if (!optional && legal.length === min && !def.target2) { putAbility(game, { ...t, name, targets: legal.slice(0, min) }); return true; }
   ask(game, {
     pid: t.controller, kind: 'trigger',
     prompt: `${name}: ${def.text || 'choose'}${optional ? ' (or choose none)' : ''}`,
@@ -315,7 +315,8 @@ export function choose(game, p, a, { resolveTop }) {
     // Targets may have changed while they chose: keep the legal ones.
     const src = { uid: null, sourceUid: t.source, controller: t.controller };
     const legal = legalTargets(game, src, t.def, t.controller);
-    const keep = values.filter((v) => legal.includes(v));
+    let keep = values.filter((v) => legal.includes(v));
+    if (t.def.target2) keep = slotTargets(game, src, t.def, keep, t.controller) || [];
     if (!keep.length && (t.def.may || targetCount(t.def)[0] === 0 || !values.length)) {
       game.emit('trigger', { card: t.card, pid: t.controller, text: `${p.name} chose no target for ${name}'s ability.` }, { by: p.id });
     } else putAbility(game, { ...t, name, targets: keep });
@@ -487,7 +488,7 @@ export function abilitiesFor(game, pid) {
       const sacrifice = ab.def.sacrificeCost ? game.zones.battlefield.filter((u) => matches(game, ab.def.sacrificeCost, game.objects.get(u), { controller: pid, source: o.uid })) : null;
       const hand = ab.def.discardCost ? (game.zones.byPlayer[pid]?.hand || []).filter((u) => u !== o.uid) : null;
       const why2 = why || (sacrifice && !sacrifice.length ? 'nothing to sacrifice' : null) || (hand && !hand.length ? 'no card to discard' : null);
-      return { index: ab.index, text: ab.text, cost: ab.def.cost, ok: !why2 && !!pay && (!targets || targets.length >= targetCount(ab.def)[0]), why: why2, targets, upTo: ab.def.upTo ?? null, ...(sacrifice && { sacrifice }), ...(hand && { discard: hand }) };
+      return { index: ab.index, text: ab.text, cost: ab.def.cost, ok: !why2 && !!pay && (!targets || canTarget(game, src, ab.def, pid)), why: why2, targets, upTo: ab.def.upTo ?? null, ...(sacrifice && { sacrifice }), ...(hand && { discard: hand }) };
     });
   }
   return out;

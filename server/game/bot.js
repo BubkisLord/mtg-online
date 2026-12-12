@@ -174,6 +174,14 @@ function spellPlay(st, pid, opp, hand, castable, step) {
     const cast = (targets) => ({ type: 'cast', uid: o.uid, face: f.face, targets, ...(modes && { modes }) });
     if (t) {
       if (t.spell) continue; // a counter: for the opponent's turn
+      // two targets (a fight or bite): my biggest creature at something of theirs it kills
+      if (t.min > 1 || t.max > 1) {
+        const mine = t.legal.map((u) => st.objects[u]).filter((x) => x && x.controller === pid && isCreature(st, x)).sort((x, y) => pt(st, y)[0] - pt(st, x)[0])[0];
+        const prey = mine && t.legal.map((u) => st.objects[u]).filter((x) => x && x.controller === opp.id && isCreature(st, x) && pt(st, x)[1] <= pt(st, mine)[0])
+          .sort((x, y) => pt(st, y)[0] - pt(st, x)[0])[0];
+        if (prey) return cast([mine.uid, prey.uid]);
+        continue;
+      }
       const dmg = Number(/deals (\d+) damage/.exec(text)?.[1] || 0);
       if (helps(text)) {
         const best = t.legal.map((u) => st.objects[u]).filter((x) => x && x.controller === pid && isCreature(st, x)).sort((x, y) => pt(st, y)[0] - pt(st, x)[0])[0];

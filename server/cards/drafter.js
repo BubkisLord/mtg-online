@@ -211,6 +211,21 @@ export function sentence(s, ctx = {}) {
   if ((m = /^(you )?draw cards equal to the number of (.+)$/i.exec(s)) && countPhrase(m[2])) { const r = scaled(sentence('draw a card', ctx), countPhrase(m[2])); if (r) return r; }
   const t = (phrase) => targetPhrase(phrase);
   const r = (phrase) => recipient(phrase, ctx);
+  // Fights and bites. "Target creature you control fights target creature you don't control" (two
+  // targets); "Target creature you control deals damage equal to its power to target creature …";
+  // "~ fights up to one target creature …"; "It fights target creature …" after a targeted sentence
+  // (the second target, { second }).
+  const anyT = (p) => (/^any target$/i.test(p) ? { filter: 'any' } : t(p));
+  if ((m = /^(target .+?) (fights|deals damage equal to its power to) ((?:up to one |another )?target .+|any target)$/i.exec(s)) && t(m[1]) && anyT(m[3]) && (m[2] !== 'fights' || anyT(m[3]).filter !== 'any')) {
+    return { target: t(m[1]), target2: anyT(m[3]), effects: [m[2] === 'fights' ? { fight: 'targets' } : { bite: 'targets' }] };
+  }
+  if ((m = /^(~|it|that creature) (fights|deals damage equal to its power to) ((?:up to one |another )?target .+|any target)$/i.exec(s)) && anyT(m[3]) && r(m[1])) {
+    const who = r(m[1]).to;
+    const fight = m[2] === 'fights';
+    if (fight && anyT(m[3]).filter === 'any') return null;
+    if (who === 'target') return { second: anyT(m[3]), effects: [fight ? { fight: 'targets' } : { bite: 'targets' }] };
+    return { target: anyT(m[3]), effects: [fight ? { fight: who } : { bite: who, to: 'target' }] };
+  }
   // "R gets +1/+1 and gains trample until end of turn", "R gain flying and haste until end of turn"
   if ((m = new RegExp(`^(.+?) (?:gets?|get) ([+-]\\d+)/([+-]\\d+)(?: and gains? ${KW_RE}(?:,? and ${KW_RE})?)? until end of turn$`, 'i').exec(s)) && r(m[1])) {
     return aimed(r(m[1]), [{ pump: [Number(m[2]), Number(m[3])] }, ...[m[4], m[5]].filter(Boolean).map((k) => ({ grantKeyword: k.toLowerCase() }))]);
@@ -379,13 +394,22 @@ export function partOf(text, ctx0 = {}) {
   body = body.replace(/^(Look at the top card of your library)\. (If it's an? [^.]+? card(?: of the chosen type)?, (?:you may )?(?:reveal it and )?put it into your hand)$/i, (_, a, b) => `${a}; ${b}`);
   const parts = splitSentences(body);
   for (const p of parts) {
-    const r = sentence(p.trim(), ctx);
+    const r = sentence(p.trim().replace(/^then,? (?=\S)/i, ''), ctx);
     if (!r) return null;
     if (r.target) {
       if (out.target) return null;
       out.target = r.target.filter;
       if (r.target.upTo) out.upTo = r.target.upTo;
       ctx.it = 'target'; // "Put a +1/+1 counter on target creature. It gains trample…"
+    }
+    // a second target: "Target creature you control fights target creature …", or "It fights target
+    // creature …" after a targeted sentence (what came before acts on the first)
+    const second = r.target2 || r.second;
+    if (second) {
+      if (!out.target || out.target2 || out.upTo) return null;
+      if (r.second) out.do = out.do.map((e) => (!('to' in e) || e.to === 'target' ? { ...e, to: 'target1' } : e));
+      out.target2 = second.filter;
+      if (second.upTo) out.upTo2 = true;
     }
     out.do.push(...r.effects);
   }

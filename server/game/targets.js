@@ -33,7 +33,11 @@ function targetable(game, t, ctrl) {
 // Every legal target for this part. src: the spell or ability doing the targeting (never itself).
 // The order is the suggestion order: spells top of the stack first; players opponents first; then
 // permanents, the opponents' first.
+// A part with two targets ({ target, target2 }: "Target creature you control fights target creature
+// you don't control"): each slot has its own filter; the legal targets are either slot's.
+const slot = (part, i) => ({ target: i ? part.target2 : part.target });
 export function legalTargets(game, src, part, controller = src.controller) {
+  if (part.target2) return [...new Set([...legalTargets(game, src, slot(part, 0), controller), ...legalTargets(game, src, slot(part, 1), controller)])];
   const filter = part.target;
   if (!filter) return [];
   const ctx = { source: src.sourceUid || src.ability?.source || src.uid, controller };
@@ -63,7 +67,28 @@ export function legalTargets(game, src, part, controller = src.controller) {
 export const isLegalTarget = (game, src, part, t, controller = src.controller) => legalTargets(game, src, part, controller).includes(t);
 
 // How many targets a part takes: [min, max].
-export const targetCount = (part) => (part.upTo != null ? [0, part.upTo] : [part.count || 1, part.count || 1]);
+export const targetCount = (part) => (part.target2 ? [part.upTo2 ? 1 : 2, 2] : part.upTo != null ? [0, part.upTo] : [part.count || 1, part.count || 1]);
+
+// Two-target parts: the chosen targets put in their slots, in either order -> [first, second?] or null.
+export function slotTargets(game, src, part, ts, controller = src.controller) {
+  const l1 = legalTargets(game, src, slot(part, 0), controller), l2 = legalTargets(game, src, slot(part, 1), controller);
+  const [x, y] = ts;
+  if (ts.length === 1) return part.upTo2 && l1.includes(x) ? [x] : null;
+  if (ts.length !== 2 || x === y) return null;
+  if (l1.includes(x) && l2.includes(y)) return [x, y];
+  if (l1.includes(y) && l2.includes(x)) return [y, x];
+  return null;
+}
+// Whether a part has enough targets to be cast or put on the stack.
+export function canTarget(game, src, part, controller = src.controller) {
+  if (!part.target2) return legalTargets(game, src, part, controller).length >= targetCount(part)[0];
+  const l1 = legalTargets(game, src, slot(part, 0), controller), l2 = legalTargets(game, src, slot(part, 1), controller);
+  return part.upTo2 ? l1.length > 0 : l1.some((x) => l2.some((y) => y !== x));
+}
+// Two-target parts as they resolve: each slot's target if still legal, else null.
+export function slotsStillLegal(game, src, part, ts, controller = src.controller) {
+  return ts.map((t, i) => (t != null && legalTargets(game, src, slot(part, i), controller).includes(t) ? t : null));
+}
 
 // Targets named by a player for this part: checked, or the only legal choice when there is exactly
 // one way to choose. Throws when the choice is missing or wrong. `auto`: pick the first legal ones
@@ -71,6 +96,18 @@ export const targetCount = (part) => (part.upTo != null ? [0, part.upTo] : [part
 export function pickTargets(game, src, part, wanted, { name = 'It', controller = src.controller, auto = false } = {}) {
   const legal = legalTargets(game, src, part, controller);
   const [min, max] = targetCount(part);
+  if (part.target2) {
+    if (wanted == null) {
+      const l1 = legalTargets(game, src, slot(part, 0), controller), l2 = legalTargets(game, src, slot(part, 1), controller).filter((t) => t !== l1[0]);
+      if (!l1.length || (!l2.length && !part.upTo2)) throw new GameError(`${name} needs ${!l1.length ? `a ${targetWord(part.target)}` : `a ${targetWord(part.target2)}`} to target`);
+      if (l1.length === 1 && l2.length <= 1) return l2.length ? [l1[0], l2[0]] : [l1[0]];
+      throw new GameError(`Choose the targets for ${name}`);
+    }
+    if (!Array.isArray(wanted) || wanted.some((t) => typeof t !== 'string')) throw new GameError('Bad target');
+    const ordered = slotTargets(game, src, part, wanted, controller);
+    if (!ordered) throw new GameError(`${name} needs a ${targetWord(part.target)} and a ${targetWord(part.target2)}${part.upTo2 ? ' (or just the first)' : ''}`);
+    return ordered;
+  }
   if (wanted == null) {
     if (legal.length < min) throw new GameError(`${name} needs a ${targetWord(part.target)} to target`);
     if (auto || (legal.length === min && min > 0) || max === 0) return legal.slice(0, min || (auto ? Math.min(1, max) : 0));
