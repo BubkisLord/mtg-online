@@ -88,6 +88,7 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
       token: old.token, isCommander: old.isCommander, commanderId: old.commanderId,
     });
     insert(zoneList(game, to, obj.owner), obj.uid, to, index);
+    if (to === 'battlefield' && from === 'stack' && old.kicked) obj.kicked = old.kicked; // "if it was kicked"
     if (to === 'battlefield') {
       chooseColorOnEntry(game, obj, enter);
       chooseTypeOnEntry(game, obj, enter);
@@ -96,7 +97,7 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
     // "enters with N +1/+1 counters on it" (a script's `entersWith: { kind: n }`)
     if (to === 'battlefield') {
       for (const [kind, v] of Object.entries(scriptOf(game, obj)?.entersWith || {})) {
-        const n = v === 'X' ? (from === 'stack' ? old.x || 0 : 0) : v;
+        const n = v === 'X' ? (from === 'stack' ? old.x || 0 : 0) : v === 'kicked' ? (from === 'stack' ? old.kicked || 0 : 0) : v;
         if (n) obj.counters[kind] = (obj.counters[kind] || 0) + n;
       }
       // "Each other creature you control enters with an additional +1/+1 counter on it" (a static's `entersWith`)

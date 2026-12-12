@@ -1,7 +1,7 @@
 // Card automation, sixth round: spells and abilities with two targets — fights ("Target creature you
 // control fights target creature you don't control") and bites ("deals damage equal to its power
 // to …"), including "Then it fights …" after a targeted sentence and a creature that fights as it
-// enters or bites as it dies.
+// enters or bites as it dies; and kicker (and multikicker) with what it changes.
 import './seed.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -9,12 +9,16 @@ import { table } from './table.js';
 import { dbWith } from './helpers.js';
 import { draftScript } from '../server/cards/drafter.js';
 import { scriptStatus } from '../server/cards/status.js';
+import { characteristics } from '../server/game/layers.js';
 
 const EXTRA = [
   ['Fight Test', '{1}{G}', 'Sorcery', "Target creature you control fights target creature you don't control."],
   ['Bite Test', '{G}', 'Instant', "Target creature you control deals damage equal to its power to target creature or planeswalker you don't control."],
   ['Throne Test', '{1}{G}', 'Sorcery', 'Put a +1/+1 counter on target creature you control. Then it fights target creature an opponent controls.'],
   ['Brawler Test', '{3}{G}', 'Creature — Beast', "When this creature enters, it fights up to one target creature you don't control.", '3/3'],
+  ['Zap Test', '{R}', 'Instant', 'Kicker {4} (You may pay an additional {4} as you cast this spell.)\nThis spell deals 2 damage to any target. If this spell was kicked, it deals 4 damage instead.'],
+  ['Whack Test', '{R}', 'Creature — Goblin', 'Kicker {R}\nWhen this creature enters, if it was kicked, creatures you control get +1/+0 and gain haste until end of turn.', '1/1'],
+  ['Chalice Test', '{2}', 'Artifact', 'Multikicker {2}\nThis artifact enters with a charge counter on it for each time it was kicked.'],
   ['Revue Test', '{B}{R}', 'Creature — Human Shaman', 'When this creature dies, it deals damage equal to its power to any target.', '2/2'],
 ];
 const db = dbWith(EXTRA);
@@ -94,4 +98,46 @@ test('a creature that fights as it enters, and one that bites as it dies', () =>
   choose(g, a.id, [b.id]);
   resolveAll(g);
   assert.equal(life(g, b), before - 2);
+});
+
+test('kicker: the cost goes up, and "if it was kicked" / "instead" read it', () => {
+  const d = (name) => draftScript(db.named(name));
+  assert.deepEqual(d('Zap Test').spell[0].do, [{ damage: { forEach: 'kicked', times: 2, plus: 2 } }]);
+  assert.deepEqual(d('Whack Test').triggers[0].if, { kicked: true });
+  assert.deepEqual(d('Chalice Test').entersWith, { charge: 'kicked' });
+  const { g, a, b } = playing();
+  const castable = (name) => Object.entries(g.stateFor(a.id).mana.castable).find(([u]) => obj(g, u).card === T.ref(name));
+  lands(g, a.id, 'Mountain');
+  const start = life(g, b);
+  cast(g, a.id, 'Zap Test', { targets: [b.id] });
+  resolveAll(g);
+  assert.equal(life(g, b), start - 2, 'not kicked');
+  lands(g, a.id, 'Mountain', 'Mountain', 'Mountain', 'Mountain', 'Mountain');
+  T.toHand(g, a.id, 'Zap Test');
+  assert.equal(castable('Zap Test')[1][0].kicker.max, 1);
+  cast(g, a.id, 'Zap Test', { targets: [b.id], kicked: true });
+  resolveAll(g);
+  assert.equal(life(g, b), start - 6, 'kicked: 4');
+  // with nothing left to pay the kicker, asking for it fails
+  throwsGame(() => cast(g, a.id, 'Zap Test', { targets: [b.id], kicked: true }), /mana/);
+});
+
+test('kicker on a permanent: an enters trigger that checks it, and multikicker counters', () => {
+  const { g, a } = playing();
+  const giant = put(g, a.id, 'Hill Giant');
+  lands(g, a.id, 'Mountain');
+  cast(g, a.id, 'Whack Test');
+  resolveAll(g);
+  assert.equal(obj(g, giant).damage || 0, 0);
+  const pow = (u) => characteristics(g, obj(g, u)).power;
+  assert.equal(pow(giant), 3, 'not kicked: no pump');
+  lands(g, a.id, 'Mountain', 'Mountain');
+  cast(g, a.id, 'Whack Test', { kicked: true });
+  resolveAll(g);
+  resolveAll(g);
+  assert.equal(pow(giant), 4, 'kicked: +1/+0');
+  lands(g, a.id, 'Forest', 'Forest', 'Forest', 'Forest', 'Forest', 'Forest');
+  cast(g, a.id, 'Chalice Test', { kicked: 2 });
+  resolveAll(g);
+  assert.equal(obj(g, onField(g, 'Chalice Test')[0]).counters.charge, 2);
 });

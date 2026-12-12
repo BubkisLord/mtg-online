@@ -7,7 +7,7 @@ import { ZONES, isHiddenZone, zoneList, newObject, moveObject, drawCards, shuffl
 import { nextStep, endTurn, playerLeaves, isAway, AWAY_MS, untapPermanents, discardToHandSize } from './turns.js';
 import { maybeBeginPlay } from './mulligan.js';
 import { COMBAT } from './combat.js';
-import { castFaces, isLandType, isPermanentType, paymentFor, applyPayment, costText, manaSources, timingProblem, landProblem, landPlayFrom, altCostsFor, painOf } from './mana.js';
+import { castFaces, isLandType, isPermanentType, paymentFor, applyPayment, costText, manaSources, timingProblem, landProblem, landPlayFrom, altCostsFor, painOf, kickerOf, kickedCost } from './mana.js';
 import { record } from './triggers.js';
 import { matches } from './targets-filter.js';
 import { targetName } from './targets.js';
@@ -210,12 +210,15 @@ export const SANDBOX = {
       if (!s || !matches(game, script.additional.sacrifice, s, { controller: p.id, source: o.uid })) throw new GameError(`Choose a creature you control to sacrifice for ${name}`);
       sacrificed = s;
     }
+    // Kicker paid as it's cast ({ kicked: true } or a count for multikicker)
+    const kicker = card ? kickerOf(card, face) : null;
+    const kicked = !kicker || !a.kicked ? 0 : a.kicked === true ? 1 : int(a.kicked, 'kicked', 0, kicker.multi ? 20 : 1);
     let paid = 'its cost is unknown, so nothing was paid';
     // the permanents whose mana paid for it: tapped now, or tapped this step for mana now spent from the pool
     let spentFrom = [];
     let reminders = [];
     if (card) {
-      const { cost, payment, tax } = paymentFor(game, p, o, { face, x, pay: a.pay ?? null, cost: alt?.cost ?? null });
+      const { cost, payment, tax } = paymentFor(game, p, o, { face, x, pay: a.pay ?? null, cost: kicked ? kickedCost(alt?.cost ?? f?.cost, kicker, kicked) : alt?.cost ?? null });
       const price = costText(cost, x, tax);
       if (!payment) throw new GameError(`Not enough mana to cast ${name} (${price}${a.pay != null ? ' from the sources you picked' : ''})`);
       applyPayment(game, p, payment);
@@ -229,7 +232,7 @@ export const SANDBOX = {
         Object.keys(payment.fromPool).length && `${Object.entries(payment.fromPool).map(([c, n]) => `{${c}}`.repeat(n)).join('')} from the pool`,
         payment.life && `${payment.life} life`,
       ].filter(Boolean);
-      paid = `paid ${price}${alt ? ` (${alt.alt})` : ''}${how.length ? ` (${how.join('; ')})` : ''}`;
+      paid = `paid ${price}${alt ? ` (${alt.alt})` : ''}${kicked ? ` (kicked${kicked > 1 ? ` ${kicked} times` : ''})` : ''}${how.length ? ` (${how.join('; ')})` : ''}`;
       reminders = payment.tap.filter((t) => t.extra).map((t) => `${t.name}: ${t.extra}`);
     }
     const fromCommand = o.zone === 'command' && o.isCommander;
@@ -253,6 +256,7 @@ export const SANDBOX = {
     if (obj && targets) obj.targets = targets;
     if (obj && modes) obj.modes = modes;
     if (obj && x) obj.x = x;
+    if (obj && kicked) obj.kicked = kicked;
     if (obj && alt?.alt === 'flashback') obj.flashback = true;
     if (obj && alt?.alt === 'evoke') obj.evoked = true;
     if (obj && to === 'stack') {

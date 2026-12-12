@@ -392,6 +392,17 @@ export function partOf(text, ctx0 = {}) {
   body = body.replace(new RegExp(`Exile the top (card|${N} cards) of your library\\. (?:You may play (?:that card|them|those cards) this turn|Until end of turn, you may play (?:that card|them|those cards))(?=\\.|$)`, 'i'), (_, w, k) => `IMPULSE ${w === 'card' ? 1 : num(k)}`);
   // Herald's Horn: "Look at the top card of your library. If it's a … card, you may reveal it and put it into your hand."
   body = body.replace(/^(Look at the top card of your library)\. (If it's an? [^.]+? card(?: of the chosen type)?, (?:you may )?(?:reveal it and )?put it into your hand)$/i, (_, a, b) => `${a}; ${b}`);
+  // Kicker's "instead": "~ deals 2 damage to any target. If this spell was kicked, it deals 4 damage
+  // instead." -> 2 + 2 for each time it was kicked; "… create five of those tokens instead".
+  let ki = /^(.+?)\. If this spell was kicked, (?:it deals (\w+) damage(?: to that (?:permanent|creature|player|permanent or player))?|create (\w+) of those tokens) instead$/i.exec(body);
+  if (ki) {
+    const base = partOf(ki[1], ctx0);
+    const key = ki[2] ? 'damage' : 'copyToken';
+    const was = base?.do.filter((e) => typeof e[key] === 'number');
+    if (!base || was.length !== 1) return null;
+    const n = num(ki[2] || ki[3]);
+    return { ...base, do: base.do.map((e) => (e === was[0] ? { ...e, [key]: { forEach: 'kicked', times: n - e[key], plus: e[key] } } : e)) };
+  }
   const parts = splitSentences(body);
   for (const p of parts) {
     const r = sentence(p.trim().replace(/^then,? (?=\S)/i, ''), ctx);
@@ -523,6 +534,7 @@ export function conditionOf(s) {
   if (/^it's your turn$/.test(s)) return { yourTurn: true };
   if (/^(?:it's|this is) the first combat phase (?:of|this) (?:the )?turn$/.test(s)) return { firstCombat: true };
   if (/^you're the monarch$/.test(s)) return { monarch: true };
+  if (/^(?:it|he|she|they|~) (?:was|were) kicked$/.test(s)) return { kicked: true };
   return null;
 }
 
@@ -656,6 +668,9 @@ export function draftScript(card) {
     line = line.replace(selfWords, '~').replace(/\bput (?:it|that card) onto\b/, 'put it onto');
     if (!line) continue;
     let m;
+    // Kicker and multikicker: paid as it's cast (mana.js kickerOf); what it does is in the other lines.
+    if (/^(?:Multi)?[Kk]icker (?:\{[^}]+\})+$/.test(line)) { script.kicker = true; continue; }
+    if (!spell && (m = /^~ enters with an? (charge|\+1\/\+1) counter on (?:it|him|her|them) for each time (?:it|he|she|they) (?:was|were) kicked\.$/.exec(line))) { (script.entersWith ||= {})[m[1]] = 'kicked'; did = true; continue; }
     if (!spell && /^~ enters tapped\.$/.test(line)) { script.entersTapped = true; did = true; continue; }
     if (!spell && /^~ enters tapped unless you control two or more basic lands\.$/.test(line)) { script.entersTapped = { unlessBasics: 2 }; did = true; continue; }
     if (!spell && /^~ enters tapped unless you control two or more other lands\.$/.test(line)) { script.entersTapped = { unlessLands: 2 }; did = true; continue; }

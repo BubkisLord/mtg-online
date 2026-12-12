@@ -230,6 +230,7 @@ export function checkIf(game, cond, ctx) {
 //   { gainedLife: n }        you gained N or more life this turn
 //   { castNoncreature: true } you've cast a noncreature spell this turn
 //   { yourTurn: true }, { mainPhase: true }, { monarch: true } (you're the monarch)
+//   { kicked: true }         the permanent (or spell) was kicked
 //   { opponentsHaveMoreLife }… not yet
 function checkObjectIf(game, c, ctx) {
   const me = ctx.controller;
@@ -242,6 +243,7 @@ function checkObjectIf(game, c, ctx) {
   if (c.mainPhase) return game.turn?.active === me && ['main1', 'main2'].includes(game.turn?.step);
   if (c.monarch) return game.monarch === me;
   if (c.firstCombat) return (game.turn?.combats || 0) <= 1;
+  if (c.kicked) return (game.objects.get(ctx.source)?.kicked || 0) > 0; // "if it was kicked"
   throw new Error(`Unknown condition ${JSON.stringify(c)}`);
 }
 

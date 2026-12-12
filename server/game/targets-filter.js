@@ -131,6 +131,8 @@ export function matches(game, filter, target, ctx = {}) {
 export function countOf(game, spec, ctx = {}) {
   if (spec === 'hand') return game.zones.byPlayer[ctx.controller]?.hand?.length || 0;
   if (spec === 'opponents') return game.players.filter((p) => !p.lost && p.id !== ctx.controller).length;
+  // how many times the spell (or the permanent it became) was kicked
+  if (spec === 'kicked') return (game.objects.get(ctx.stackUid)?.kicked ?? game.objects.get(ctx.source)?.kicked) || 0;
   let n = 0;
   for (const o of game.objects.values()) if ((o.zone === 'battlefield' || o.zone === 'graveyard') && !o.ability && matches(game, spec, o, ctx)) n++;
   return n;

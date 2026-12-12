@@ -478,6 +478,15 @@ export function maxX(game, p, o, face = 0, costStr = null) {
   return x;
 }
 
+// Kicker: an optional additional cost ("Kicker {4}", "Multikicker {2}": any number of times) -> { cost, multi } | null.
+export function kickerOf(card, face = 0) {
+  const text = (card?.faces?.length > 1 ? card.faces[face]?.text : null) ?? card?.text ?? card?.faces?.[0]?.text ?? '';
+  const m = /^(Multi)?[Kk]icker ((?:\{[^}]+\})+)(?: \(|$)/m.exec(text);
+  return m ? { cost: m[2], multi: !!m[1] } : null;
+}
+// The cost with kicker paid `times` times on top.
+export const kickedCost = (base, kicker, times) => (times > 0 && kicker ? `${base || ''}${kicker.cost.repeat(times)}` : base);
+
 // Alternative costs a card has from its keywords (flashback, evoke, spectacle), read from its text:
 // [{ alt, cost, from?: 'graveyard', ok: whether its condition holds now }].
 export function altCostsFor(game, pid, card) {
@@ -509,7 +518,11 @@ export function castableFor(game, pid) {
       const mx = maxX(game, p, o, f.face);
       const late = timingProblem(game, pid, game.card(o.card), f);
       const alts = altCostsFor(game, pid, game.card(o.card)).filter((a) => a.from === 'hand').map((a) => ({ ...a, met: a.ok, ok: a.ok && maxX(game, p, o, f.face, a.cost) >= 0 })); // met: its condition (spectacle)
-      return { face: f.face, name: f.name, cost: costText(reduced(game, o, parseCost(f.cost), f.face), 0, taxFor(game, o)), ok: mx >= 0 || alts.some((a) => a.ok), now: !late, late, maxX: Math.max(0, mx), hasX: parseCost(f.cost).x > 0, permanent: isPermanentType(f.type), ...(alts.length && { alts, normal: mx >= 0 }) };
+      // kicker: the cost and how many times it can be paid now
+      const k = kickerOf(game.card(o.card), f.face);
+      let kick = null;
+      if (k && mx >= 0) { let n = 0; while (n < (k.multi ? 9 : 1) && maxX(game, p, o, f.face, kickedCost(f.cost, k, n + 1)) >= 0) n++; kick = { cost: k.cost, multi: k.multi, max: n }; }
+      return { face: f.face, name: f.name, cost: costText(reduced(game, o, parseCost(f.cost), f.face), 0, taxFor(game, o)), ok: mx >= 0 || alts.some((a) => a.ok), now: !late, late, maxX: Math.max(0, mx), hasX: parseCost(f.cost).x > 0, permanent: isPermanentType(f.type), ...(alts.length && { alts, normal: mx >= 0 }), ...(kick && { kicker: kick }) };
     });
   }
   // Cards exiled that I may play this turn (Junk tokens, impulse draw): cast from exile.
