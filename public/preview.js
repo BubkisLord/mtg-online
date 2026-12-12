@@ -270,6 +270,23 @@ function closeButton(label) {
 // ── Card panel ────────────────────────────────────────────────────────────────────────────────
 const hasFaces = (card) => card.faces?.length > 1 && !['split', 'flip', 'adventure'].includes(card.layout);
 
+const SCRIPTING = {
+  full: ['Runs by itself', 'The table plays this card for you: its abilities, triggers and targets.'],
+  partial: ['Partly automatic', 'Some of this card runs by itself; the rest you do by hand.'],
+  manual: ['By hand', 'The table doesn’t run this card: carry out what it says yourself.'],
+};
+function scriptingNote(card) {
+  const info = card.scripting || (card.status && { status: card.status });
+  if (!info?.status || card.isToken && info.status === 'full') return null;
+  const [label, sub] = SCRIPTING[info.status] || SCRIPTING.manual;
+  const el = document.createElement('div');
+  el.className = `pv-scripting pv-sc-${info.status}`;
+  const lines = (info.manual || []).map((l) => `<li>${symbolsHTML(l)}</li>`).join('');
+  el.innerHTML = `<div class="pv-sc-head"><span class="pv-sc-dot"></span><b>${esc(label)}</b>${info.drafted ? '<span class="pv-sc-tag" title="Read from the card’s text by the drafter: check it does what the card says">read from its text</span>' : ''}</div>`
+    + `<div class="pv-sc-sub">${esc(sub)}</div>${lines ? `<div class="pv-sc-sub">By hand:</div><ul class="pv-sc-lines">${lines}</ul>` : ''}`;
+  return el;
+}
+
 export async function openPreview(card, { anchor, face = 0, actions = [], from } = {}) {
   if (typeof card === 'string') card = await getCardData(card);
   if (!card) return null;
@@ -315,6 +332,9 @@ export async function openPreview(card, { anchor, face = 0, actions = [], from }
   }
   if (tools.childElementCount) under.append(tools);
 
+  // how much of it the table runs (kept off the cards themselves, so the board stays clean)
+  const sc = scriptingNote(card);
+  if (sc) under.prepend(sc);
   // action strip (sandbox tools from the table)
   if (p.actions.length) under.append(actionStrip(p, title));
   if (!under.childElementCount) under.remove();

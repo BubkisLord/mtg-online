@@ -9,42 +9,20 @@
 // On objects: attacking (the player attacked), blocking (the attacker's uid), blockOrder (when it
 // blocked: the attacker deals damage to its blockers in that order), blocked (stays true once blocked).
 import { GameError } from './errors.js';
+import { staticsOf } from './statics.js';
+import { parseCost, solve, manaSources, applyPayment } from './mana.js';
 import { moveObject } from './zones.js';
+import { record } from './triggers.js';
 import { goToStep, playerLeaves, isAway } from './turns.js';
 
 const MAX_DAMAGE = 999;
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
-// ---------- what a creature is ----------
-function faceOf(game, o) {
-  const card = game.card(o.card);
-  const f = card?.faces?.[o.face || 0];
-  return { card, type: (f?.type && card.layout !== 'split' ? f.type : card?.type) || o.token?.types || '', pt: o.token?.pt || f?.pt || card?.pt || null, keywords: card?.keywords || [], text: o.token?.text || '' };
-}
-export const isCreature = (game, o) => /\bCreature\b/.test(faceOf(game, o).type);
-
-// Keywords from the card, until-end-of-turn changes (the P/T dialog) and a token's text.
-export function keywordsOf(game, o) {
-  const f = faceOf(game, o);
-  const set = new Set([...f.keywords, ...(o.temp?.keywords || [])].map((k) => String(k).toLowerCase()));
-  for (const k of ['flying', 'reach', 'haste', 'vigilance', 'trample', 'deathtouch', 'lifelink', 'first strike', 'double strike', 'menace', 'defender']) {
-    if (new RegExp(`(^|[\\s,.])${k}([\\s,.]|$)`, 'i').test(f.text)) set.add(k);
-  }
-  return set;
-}
-export const hasKeyword = (game, o, k) => keywordsOf(game, o).has(k);
-
-const num = (v) => (/^-?\d+$/.test(String(v)) ? Number(v) : null);
-// Power and toughness now: printed (or a token's), replaced by an until-end-of-turn P/T, plus counters.
-// A star or other non-number counts as unknown (null): the damage panel lets the table fix it.
-export function ptOf(game, o) {
-  const base = faceOf(game, o).pt;
-  let [p, t] = o.temp?.pt ? o.temp.pt : (base ? base.map(num) : [null, null]);
-  const plus = (o.counters?.['+1/+1'] || 0) - (o.counters?.['-1/-1'] || 0);
-  if (p != null) p += plus;
-  if (t != null) t += plus;
-  return { power: p, toughness: t };
-}
+// ---------- what a creature is: asked of the layers (layers.js) ----------
+import { isCreature, keywordsOf, hasKeyword, ptOf, characteristics } from './layers.js';
+const isArtifact = (game, o) => /\bArtifact\b/.test(characteristics(game, o).type);
+const colorsOf = (game, o) => characteristics(game, o).colors || [];
+export { isCreature, keywordsOf, hasKeyword, ptOf };
 
 // Why a creature can't attack right now (null: it can). Unknown cards fall back on `force`.
 export function cantAttack(game, o) {
@@ -59,7 +37,10 @@ function cantBlock(game, o, attacker) {
   if (o.zone !== 'battlefield') return 'it is not on the battlefield';
   if (!isCreature(game, o)) return 'it is not a creature';
   if (o.tapped) return 'it is tapped';
+  if (attacker && hasKeyword(game, attacker, 'unblockable')) return `${game.cardName(attacker)} can't be blocked this turn`;
   if (attacker && hasKeyword(game, attacker, 'flying') && !hasKeyword(game, o, 'flying') && !hasKeyword(game, o, 'reach')) return `${game.cardName(attacker)} has flying`;
+  if (attacker && hasKeyword(game, attacker, 'fear') && !isArtifact(game, o) && !colorsOf(game, o).includes('B')) return `${game.cardName(attacker)} has fear (only artifact or black creatures block it)`;
+  if (attacker && hasKeyword(game, attacker, 'intimidate') && !isArtifact(game, o) && !colorsOf(game, o).some((c) => colorsOf(game, attacker).includes(c))) return `${game.cardName(attacker)} has intimidate (only artifact creatures or ones that share a colour block it)`;
   return null;
 }
 
@@ -101,6 +82,8 @@ export function endCombat(game) {
 // trample); deathtouch makes 1 lethal; lifelink gains its controller that much; a commander's damage
 // to a player counts as commander damage.
 export function autoDamage(game) {
+  // Fog: "Prevent all combat damage that would be dealt this turn"
+  if (game.turn?.preventCombat) return { players: {}, creatures: {}, lifelink: {}, cmd: {}, deathtouch: [] };
   const atk = [], blockersOf = new Map();
   for (const uid of game.zones.battlefield) {
     const o = game.objects.get(uid);
@@ -236,9 +219,9 @@ function applyDamage(game, p, next, { mode, first }) {
     deathtouch: (first ? next.deathtouch || [] : prev.deathtouch).filter((u) => next.creatures[u] > 0),
     final: false,
   };
-  const how = first ? (mode === 'auto' ? 'Combat damage (worked out automatically)' : `Combat damage (assigned by ${p.name})`) : `${p.name} adjusted combat damage`;
+  const how = first && mode === 'auto' && game.turn?.preventCombat ? 'Combat damage (all of it prevented this turn)' : first ? (mode === 'auto' ? 'Combat damage (worked out automatically)' : `Combat damage (assigned by ${p.name})`) : `${p.name} adjusted combat damage`;
   const life = Object.keys(next.players).map((pid) => `${game.playerName(pid)} at ${game.playerById(pid).life}`).join(', ');
-  game.emit('combatDamage', { damage: c.damage, text: `${how}: ${totalLine(game, c.damage)}.${extra}${life ? ` Life: ${life}.` : ''}` }, { by: p.id });
+  game.emit('combatDamage', { damage: c.damage, adjusted: !first, text: `${how}: ${totalLine(game, c.damage)}.${extra}${life ? ` Life: ${life}.` : ''}` }, { by: p.id });
   // A player brought to 0 life (or lethal commander damage) loses now, and the damage is final.
   const lethal = game.mode?.commanderDamage;
   for (const t of game.players) {
@@ -301,6 +284,25 @@ function declareAttackers(game, p) {
   if (game.turn.step !== 'attackers' || !c) throw new GameError('Attackers are declared in the declare attackers step');
   if (c.declared) throw new GameError('Attackers have already been declared');
   const atk = game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => o.attacking);
+  // Propaganda, Ghostly Prison: {N} for each creature attacking that player, paid now or no attack
+  let tax = 0;
+  const taxed = [];
+  for (const pid of new Set(atk.map((o) => o.attacking))) {
+    if (!game.playerById(pid)) continue;
+    const each = staticsOf(game, pid).reduce((n, st) => n + (st.attackTax || 0), 0);
+    if (!each) continue;
+    const k = atk.filter((o) => o.attacking === pid).length;
+    tax += each * k;
+    taxed.push(`{${each * k}} to attack ${game.playerName(pid)}`);
+  }
+  let paidTax = '';
+  if (tax) {
+    const cost = parseCost(`{${tax}}`);
+    const pay = solve(cost, { pool: p.manaPool, sources: manaSources(game, p.id), life: p.life, x: 0 });
+    if (!pay) throw new GameError(`Attacking costs ${taxed.join(' and ')}: not enough mana. Take some attackers back.`);
+    applyPayment(game, p, pay);
+    paidTax = ` ${p.name} paid ${taxed.join(' and ')}.`;
+  }
   c.declared = true;
   if (!atk.length) {
     game.emit('declareAttackers', { uids: [], text: `${p.name} attacks with nothing: no blockers or combat damage this turn.` }, { by: p.id });
@@ -308,9 +310,10 @@ function declareAttackers(game, p) {
     return;
   }
   for (const o of atk) if (!hasKeyword(game, o, 'vigilance')) o.tapped = true;
+  for (const o of atk) record(game, { type: 'attack', uid: o.uid, defender: o.attacking, controller: o.controller });
   c.defenders = [...new Set(atk.map((o) => o.attacking))];
   const by = c.defenders.map((pid) => `${atk.filter((o) => o.attacking === pid).map((o) => game.cardName(o)).join(', ')} at ${game.playerName(pid)}`);
-  game.emit('declareAttackers', { uids: atk.map((o) => o.uid), text: `${p.name} attacks with ${plural(atk.length, 'creature')}: ${by.join('; ')}.` }, { by: p.id });
+  game.emit('declareAttackers', { uids: atk.map((o) => o.uid), text: `${p.name} attacks with ${plural(atk.length, 'creature')}: ${by.join('; ')}.${paidTax}` }, { by: p.id });
   goToStep(game, 'blockers');
 }
 
@@ -320,6 +323,7 @@ function block(game, p, a) {
   const o = battlefieldObj(game, a.uid);
   const force = !!a.force;
   if (o.controller !== p.id) throw new GameError('You can only block with your own creatures');
+  if (game.zones.stack.length) throw new GameError('Wait for the stack to resolve before blocking');
   if (game.turn.step !== 'blockers' || !c?.declared) throw new GameError('Blockers are chosen in the declare blockers step');
   if (!c.defenders.includes(p.id)) throw new GameError('Nothing is attacking you');
   if (c.blocksDone.includes(p.id)) throw new GameError('You have already declared your blockers');

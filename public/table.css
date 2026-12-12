@@ -243,6 +243,12 @@
 .tb-step.cur .tb-stopdot { background: rgba(30, 20, 12, .3); border-color: rgba(30, 20, 12, .55); }
 .tb-step.cur.stop .tb-stopdot { background: #3a230f; border-color: #3a230f; box-shadow: none; }
 .tb-ladkey { display: flex; align-items: center; gap: calc(var(--u) * 7); padding: calc(var(--u) * 6) 0 0 calc(var(--u) * 9); font: 500 calc(var(--u) * 10.5) / 1 var(--tb-sans); color: var(--tb-dim); letter-spacing: .04em; }
+.tb-ladfor { white-space: nowrap; }
+.tb-step.fixed { cursor: default; }
+.tb-step.fixed .tb-stopdot { opacity: .75; }
+.tb-fullctl { margin-left: auto; margin-right: calc(var(--u) * 6); padding: calc(var(--u) * 2) calc(var(--u) * 6); border-radius: 99px; border: 1px solid var(--tb-line); background: none; color: var(--tb-dim); font: 500 calc(var(--u) * 10) / 1.2 var(--tb-sans); cursor: pointer; }
+.tb-fullctl:hover { color: var(--tb-ink); border-color: var(--tb-brass); }
+.tb-fullctl.on { color: #1e140c; background: #e2a24f; border-color: #ffd890; }
 .tb-ladkey .tb-stopdot { width: calc(var(--u) * 6); height: calc(var(--u) * 6); background: #e2a24f; border-color: #ffd890; }
 
 /* ---------- my plate (bottom left) ---------- */
@@ -299,7 +305,7 @@
 .tb-chatsend { width: calc(var(--u) * 32); height: calc(var(--u) * 32); padding: 0 !important; border-radius: 50% !important; border: 1px solid var(--tb-line) !important; background: rgba(255,255,255,.04) !important; color: var(--tb-brass) !important; font-size: calc(var(--u) * 15) !important; display: grid; place-items: center; }
 
 .tb-stack { flex: none; min-height: 0; max-height: 50%; display: flex; flex-direction: column; gap: calc(var(--u) * 8); border-radius: calc(var(--u) * 14); transition: background .15s, border-color .15s; border: 1px solid transparent; }
-.tb-stack:not(.is-empty) { background: var(--tb-glass); border-color: var(--tb-line-2); padding: calc(var(--u) * 10); box-shadow: 0 0 calc(var(--u) * 28) rgba(201,164,90,.12); }
+.tb-stack:not(.is-empty), .tb-stack.has-window { background: var(--tb-glass); border-color: var(--tb-line-2); padding: calc(var(--u) * 10); box-shadow: 0 0 calc(var(--u) * 28) rgba(201,164,90,.12); }
 .tb-stackhead { display: flex; justify-content: space-between; font: 600 calc(var(--u) * 12) / 1 var(--tb-disp); letter-spacing: .12em; text-transform: uppercase; color: var(--tb-brass); }
 .tb-stack.is-empty .tb-stackhead, .tb-stack.is-empty .tb-stacklist { display: none; }
 .tb-stacklist { display: flex; flex-direction: column; gap: calc(var(--u) * 8); overflow-y: auto; min-height: 0; scrollbar-width: none; }
@@ -351,9 +357,11 @@
 .tb-flyghost > .tb-face { position: absolute; inset: 0; z-index: 0; }
 .tb-flyghost .mtg-card, .tb-flyghost .tb-back { --w: var(--cw); width: var(--cw); }
 .tb-dragging, .tb-dragging * { cursor: grabbing !important; }
-.tb-dragging .tb-obj:not(.tb-drag-src) { pointer-events: none; }
+.tb-dragging .tb-obj:not(.tb-drag-src):not(.drop-ok) { pointer-events: none; }
 .tb-dragging .tb-myfield.drop-ok { background: rgba(236, 208, 138, .025); box-shadow: inset 0 0 0 1px rgba(236, 208, 138, .14); }
 .tb-dragging .drop-hot.tb-myfield { background: rgba(236, 208, 138, .07); box-shadow: inset 0 0 0 calc(var(--u) * 2) rgba(236, 208, 138, .5), inset 0 0 calc(var(--u) * 60) rgba(236, 208, 138, .08); }
+.tb-dragging .tb-obj.drop-ok .tb-face > * { box-shadow: 0 0 0 calc(var(--u) * 2) rgba(236,208,138,.45); }
+.tb-dragging .tb-obj.drop-hot .tb-face > * { box-shadow: 0 0 0 calc(var(--u) * 3) var(--tb-brass-hi), 0 0 calc(var(--u) * 24) rgba(236,208,138,.7); }
 .tb-dragging .tb-pile.drop-ok .tb-pile-card { box-shadow: 0 0 0 calc(var(--u) * 2) rgba(236,208,138,.35); border-radius: calc(var(--pw) * .06); }
 .tb-dragging .tb-pile.drop-hot .tb-pile-card { box-shadow: 0 0 0 calc(var(--u) * 3) var(--tb-brass-hi), 0 0 calc(var(--u) * 24) rgba(236,208,138,.6); transform: scale(1.06); }
 .tb-pile.drop-top::after, .tb-pile.drop-bottom::after { position: absolute; left: 50%; transform: translateX(-50%); font: 700 calc(var(--u) * 11) / 1 var(--tb-sans); background: var(--tb-brass-hi); color: #1a120c; padding: calc(var(--u) * 3) calc(var(--u) * 7); border-radius: 999px; z-index: 3; white-space: nowrap; }
@@ -566,12 +574,12 @@
 .tb-dragging .tb-myfield.is-empty::after { color: rgba(236, 208, 138, .6); }
 
 /* ---------- combat ---------- */
-/* health: toughness left after damage (bottom left), summoning sickness (top right) */
-.tb-hp { position: absolute; left: calc(var(--cw) * .035); bottom: calc(var(--cw) * .045); pointer-events: auto; z-index: 2; }
-.tb-hpv { display: inline-flex; align-items: center; gap: calc(var(--cw) * .02); font: 800 calc(max(var(--cw) * .12, var(--u) * 11)) / 1 var(--tb-disp); padding: calc(var(--cw) * .025) calc(var(--cw) * .05); border-radius: calc(var(--cw) * .04); background: #1d1814; color: #f1e6cf; border: 1px solid rgba(236, 208, 138, .45); box-shadow: 0 1px 4px rgba(0,0,0,.6); }
-.tb-hpv .tb-ico { width: 1em; height: 1em; color: #d9776a; }
-.tb-hpv.hurt { color: #ffd0c4; border-color: #c25a48; background: #4a1c15; }
-.tb-hpv.dead { color: #fff; border-color: #ff8a73; background: #8a2416; }
+/* live P/T on the card's own box (cards.js): lower than printed or damaged in red, higher in green */
+.tb-face .cf-pt b { font-weight: inherit; }
+.tb-face .cf-pt b.down { color: #c0261a; }
+.tb-face .cf-pt b.up { color: #1f7a3c; }
+.tb-face .cf-pt b.dead { text-decoration: line-through; }
+/* summoning sickness (top right) */
 .tb-zzz { display: none; position: absolute; right: calc(var(--cw) * .04); top: calc(var(--cw) * .2); width: calc(var(--cw) * .2); height: calc(var(--cw) * .2); border-radius: 50%; place-items: center; font: italic 800 calc(var(--cw) * .12) / 1 var(--tb-sans); color: #bcd3ff; background: rgba(20, 24, 40, .88); border: 1px solid rgba(127, 180, 255, .55); pointer-events: auto; z-index: 2; }
 .tb-zzz::after { content: 'z'; font-size: .7em; margin: -.6em 0 0 -.05em; }
 .tb-obj.sick .tb-zzz { display: grid; }
@@ -605,6 +613,10 @@
 .tb-adjdmg { align-self: stretch; justify-content: center; margin-bottom: calc(var(--u) * 6); }
 .tb-adjdmg[hidden] { display: none; }
 .tb-actbtn[data-mode="attack"], .tb-actbtn[data-mode="combat"] { background: linear-gradient(180deg, #a8452f, #6e2618); }
+.tb-actrow { display: flex; gap: calc(var(--u) * 8); }
+.tb-actrow > .tb-actbtn { flex: 1 1 0; min-width: 0; }
+.tb-actrow > .tb-actbtn[hidden] { display: none; }
+.tb-allattack { background: linear-gradient(180deg, #c4512f, #7f2414); }
 .tb-actbtn[data-mode="block"] { background: linear-gradient(180deg, #3d5f94, #22385e); }
 .tb-dmgform { display: grid; gap: calc(var(--u) * 6); min-width: min(90vw, calc(var(--u) * 420)); max-height: 60vh; overflow: auto; }
 .tb-dmghead { font: 700 calc(var(--u) * 11) / 1 var(--tb-sans); text-transform: uppercase; letter-spacing: .08em; opacity: .6; margin-top: calc(var(--u) * 6); }
@@ -622,5 +634,45 @@
 .tb-wrow { display: flex; align-items: center; gap: calc(var(--u) * 6); }
 .tb-wtext { flex: 1; min-width: 0; font-size: calc(var(--u) * 12); color: var(--tb-muted); line-height: 1.25; }
 .tb-wrow .tb-btn[hidden] { display: none; }
-.tb-stack.responding:not(.is-empty) { border-color: var(--tb-brass-hi); box-shadow: 0 0 calc(var(--u) * 34) rgba(236,208,138,.28); }
+.tb-window.can-counter .tb-wrow { flex-wrap: wrap; }
+.tb-window.can-counter .tb-wtext { flex: 1 1 100%; }
+.tb-window.can-counter .tb-wcounter { flex: 1 1 auto; }
+.tb-wcounter { background: linear-gradient(180deg, #4f8fe0, #2c5fa8); border-color: #9cc4ff; color: #fff; font-weight: 600; animation: tb-counterglow 1.2s ease-in-out infinite alternate; }
+.tb-wcounter:hover { filter: brightness(1.12); }
+@keyframes tb-counterglow { from { box-shadow: 0 0 calc(var(--u) * 4) rgba(127,180,255,.45); } to { box-shadow: 0 0 calc(var(--u) * 16) rgba(127,180,255,.95); } }
+@media (prefers-reduced-motion: reduce) { .tb-wcounter { animation: none; box-shadow: 0 0 calc(var(--u) * 10) rgba(127,180,255,.8); } }
+.tb-starget { font-size: calc(var(--u) * 11); color: var(--tb-blue, #9cc4ff); opacity: .9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tb-stack.responding:is(:not(.is-empty), .has-window) { border-color: var(--tb-brass-hi); box-shadow: 0 0 calc(var(--u) * 34) rgba(236,208,138,.28); }
 .tb-actbtn[data-mode="pass"] { background: linear-gradient(180deg, #9c7a34, #5e4419); }
+
+/* M3: abilities on the stack, the open choice, multi-pick dialogs */
+.tb-stext { font-size: calc(var(--u) * 11); opacity: .8; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.tb-stackitem.is-ability .tb-sname { font-style: italic; }
+.tb-choice { display: flex; align-items: center; gap: calc(var(--u) * 8); padding: calc(var(--u) * 6) calc(var(--u) * 8); border-radius: calc(var(--u) * 6); background: rgba(255,255,255,.06); font-size: calc(var(--u) * 12); }
+.tb-choice[hidden] { display: none; }
+.tb-choice.mine { background: rgba(180,122,48,.25); box-shadow: inset 0 0 0 1px rgba(236,208,138,.5); }
+.tb-choice .tb-ctext { flex: 1; }
+.tb-dlg-wrap { flex-wrap: wrap; justify-content: flex-start; }
+.tb-btn.tb-toggle.on { background: linear-gradient(180deg, #4d7bb8, #2d4f80); border-color: rgba(188,216,255,.7); color: #fff; }
+
+/* combat: damage to a player floats up from their plate */
+.tb-dmgfloat { position: fixed; z-index: 46; pointer-events: none; font: 800 calc(var(--u) * 34) / 1 var(--tb-disp); color: #ff6b55; text-shadow: 0 2px 0 #3a0d06, 0 0 calc(var(--u) * 18) rgba(255, 80, 50, .8); }
+.tb-obj.tb-fighting { z-index: 40 !important; }
+.tb-actrow:has(.tb-allattack:not([hidden])) .tb-act-main { font-size: calc(var(--u) * 15); letter-spacing: .03em; white-space: nowrap; }
+.tb-actrow:has(.tb-allattack:not([hidden])) .tb-act-sub { font-size: calc(var(--u) * 10.5); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; padding: 0 calc(var(--u) * 6); }
+
+/* a dialog folded away to look at the board */
+.tb-dialog { position: relative; }
+.tb-dlg-min { position: absolute; right: calc(var(--u) * 10); top: calc(var(--u) * 10); display: inline-flex; gap: calc(var(--u) * 5); align-items: center; padding: calc(var(--u) * 4) calc(var(--u) * 9); border-radius: calc(var(--u) * 20); border: 1px solid var(--tb-line-2); background: rgba(0,0,0,.25); color: var(--tb-muted); font: 600 calc(var(--u) * 11) / 1 var(--tb-sans); cursor: pointer; }
+.tb-dlg-min:hover { color: var(--tb-brass-hi); border-color: var(--tb-brass); }
+.tb-dialog > .tb-dlg-title { padding-right: calc(var(--u) * 120); }
+.tb-restore { position: fixed; left: 50%; bottom: calc(var(--u) * 150); transform: translateX(-50%); z-index: 60; display: flex; align-items: center; gap: calc(var(--u) * 10); max-width: 70vw; padding: calc(var(--u) * 10) calc(var(--u) * 18); border-radius: calc(var(--u) * 30); border: 1px solid var(--tb-brass); background: linear-gradient(180deg, #3a2d20, #231a12); color: #fff6e3; box-shadow: 0 calc(var(--u) * 10) calc(var(--u) * 30) rgba(0,0,0,.6), 0 0 calc(var(--u) * 20) rgba(236,208,138,.35); cursor: pointer; animation: tb-pop .2s ease-out; }
+.tb-restore:hover { filter: brightness(1.12); }
+.tb-restore-k { font: 700 calc(var(--u) * 10) / 1 var(--tb-sans); letter-spacing: .12em; text-transform: uppercase; color: var(--tb-brass-hi); }
+.tb-restore-t { font: 600 calc(var(--u) * 14) / 1.2 var(--tb-sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tb-restore-go { font: 700 calc(var(--u) * 12) / 1 var(--tb-sans); padding: calc(var(--u) * 6) calc(var(--u) * 10); border-radius: calc(var(--u) * 16); background: var(--tb-brass); color: #2a1d0f; white-space: nowrap; }
+.tb-dlg-row.tb-dlg-col { flex-direction: column; align-items: stretch; }
+.tb-dlg-row.tb-dlg-col .tb-btn { text-align: left; white-space: normal; line-height: 1.35; padding-top: calc(var(--u) * 9); padding-bottom: calc(var(--u) * 9); }
+/* the F / P / M scripting badge lives in the card preview, not on the board */
+.tb-root .mtg-card .status, .tb-root .mtg-card .cf-dot { display: none; }
+.tb-scrim[hidden] { display: none !important; }

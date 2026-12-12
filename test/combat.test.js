@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Game, GameError } from '../server/game/engine.js';
 import { autoDamage } from '../server/game/combat.js';
-import { fixtureDb, deckOf } from './helpers.js';
+import { fixtureDb, deckOf, endTurn } from './helpers.js';
 
 const db = fixtureDb();
 const DECK = { Mountain: 30, 'Llanowar Elves': 10, 'Serra Angel': 20 };
@@ -155,7 +155,7 @@ test('damage: first strike kills first, trample carries over, deathtouch makes 1
   g.act(a.id, { type: 'nextStep' });
   for (const uid of [b1, b2, b3, dt]) assert.equal(g.objects.has(uid), false, 'lethal damage (or deathtouch) kills when the step ends');
   assert.ok(g.objects.has(fs) && g.objects.has(tr));
-  assert.equal(g.turn.step, 'endCombat');
+  assert.equal(g.turn.step, 'main2', 'end of combat passes by itself (no stop there)');
   assert.equal(g.combat, null);
 });
 
@@ -180,7 +180,7 @@ test('adjusting: anyone may change the damage until the step ends; life and dama
   throwsGame(() => g.act(b.id, { type: 'combatDamage' }), /Give the damage/);
   g.act(a.id, { type: 'nextStep' });
   assert.ok(g.objects.has(y), 'the adjustment saved it');
-  assert.equal(g.turn.step, 'endCombat');
+  assert.equal(g.turn.step, 'main2');
   throwsGame(() => g.act(b.id, { type: 'combatDamage', assign: { players: { [b.id]: 0 } } }), /no combat damage/);
 });
 
@@ -241,7 +241,7 @@ test('ending the turn in the damage step still kills creatures with lethal damag
   g.act(b.id, { type: 'block', uid: y, attacker: x });
   g.act(b.id, { type: 'declareBlockers' });
   g.act(a.id, { type: 'combatDamage' });
-  g.act(a.id, { type: 'endTurn' });
+  endTurn(g, a.id);
   assert.equal(g.objects.has(x), false);
   assert.equal(g.objects.has(y), false);
   assert.equal(g.combat, null);

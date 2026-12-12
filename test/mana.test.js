@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Game, GameError } from '../server/game/engine.js';
 import { parseCost, parseManaAbilities, solve, costText } from '../server/game/mana.js';
-import { fixtureDb, deckOf } from './helpers.js';
+import { fixtureDb, deckOf, endTurn } from './helpers.js';
 
 const db = fixtureDb();
 const ref = (name) => db.named(name).id;
@@ -37,7 +37,7 @@ function toHand(g, pid, name) {
   return zone(g, pid, 'hand').at(-1);
 }
 // Lands onto my battlefield, untapped: their uids.
-const lands = (g, pid, ...names) => names.map((n) => { g.act(pid, { type: 'move', uid: toHand(g, pid, n), to: 'battlefield' }); return g.zones.battlefield.at(-1); });
+const lands = (g, pid, ...names) => names.map((n) => { g.act(pid, { type: 'move', uid: toHand(g, pid, n), to: 'battlefield', free: true }); return g.zones.battlefield.at(-1); });
 const emptyPool = (p) => { for (const k of Object.keys(p.manaPool)) p.manaPool[k] = 0; };
 
 test('costs: generic, coloured, hybrid, twobrid, Phyrexian, snow and X', () => {
@@ -90,7 +90,7 @@ test('auto-pay leaves options open: pool first, then the source whose colour not
 test('a spell is cast only when it can be paid for: no lands, no Lightning Bolt', () => {
   const { g, a } = playing();
   const bolt = toHand(g, a.id, 'Lightning Bolt');
-  throwsGame(() => g.act(a.id, { type: 'cast', uid: bolt }), /Not enough mana to cast Lightning Bolt \(\{R\}\)/);
+  throwsGame(() => g.act(a.id, { type: 'cast', targets: [g.players.find((x) => x.id !== a.id).id], uid: bolt }), /Not enough mana to cast Lightning Bolt \(\{R\}\)/);
   assert.equal(obj(g, bolt).zone, 'hand');
   // and a plain move doesn't get round it
   throwsGame(() => g.act(a.id, { type: 'move', uid: bolt, to: 'stack' }), /Cast Lightning Bolt to pay for it/);
@@ -103,13 +103,13 @@ test('casting taps the right land and puts the spell on the stack', () => {
   const [forest, mountain] = lands(g, a.id, 'Forest', 'Mountain');
   toHand(g, a.id, 'Llanowar Elves'); // green is wanted: keep the Forest
   const bolt = toHand(g, a.id, 'Lightning Bolt');
-  g.act(a.id, { type: 'cast', uid: bolt });
+  g.act(a.id, { type: 'cast', uid: bolt, targets: [g.players.find((x) => x.id !== a.id).id] });
   assert.equal(obj(g, mountain).tapped, true);
   assert.equal(obj(g, forest).tapped, false);
   assert.equal(obj(g, g.zones.stack.at(-1)).card, ref('Lightning Bolt'));
-  assert.match(g.events.findLast((e) => e.type === 'cast').text, /P\d cast Lightning Bolt: paid \{R\} \(tapped Mountain\)\./);
+  assert.match(g.events.findLast((e) => e.type === 'cast').text, /P\d cast Lightning Bolt targeting P\d: paid \{R\} \(tapped Mountain\)\./);
   // the next Bolt has nothing left to pay with
-  throwsGame(() => g.act(a.id, { type: 'cast', uid: toHand(g, a.id, 'Lightning Bolt') }), /Not enough mana/);
+  throwsGame(() => g.act(a.id, { type: 'cast', targets: [g.players.find((x) => x.id !== a.id).id], uid: toHand(g, a.id, 'Lightning Bolt') }), /Not enough mana/);
   // the wrong colours don't pay for Counterspell
   throwsGame(() => g.act(a.id, { type: 'cast', uid: toHand(g, a.id, 'Counterspell') }), /\{U\}\{U\}/);
 });
@@ -131,7 +131,7 @@ test('tapping a land adds its mana; untapping in the same step takes it back; ca
   g.act(a.id, { type: 'tap', uid: mountain });
   assert.equal(a.manaPool.R, 0, 'a misclick gives nothing for free');
   g.act(a.id, { type: 'tap', uid: mountain });
-  g.act(a.id, { type: 'cast', uid: toHand(g, a.id, 'Lightning Bolt') });
+  g.act(a.id, { type: 'cast', targets: [g.players.find((x) => x.id !== a.id).id], uid: toHand(g, a.id, 'Lightning Bolt') });
   assert.equal(a.manaPool.R, 0);
   assert.equal(obj(g, forest).tapped, false);
   assert.match(g.events.findLast((e) => e.type === 'cast').text, /\{R\} from the pool/);
@@ -145,8 +145,8 @@ test('a creature with summoning sickness is not a mana source; next turn it is',
   lands(g, a.id, 'Forest');
   g.act(a.id, { type: 'cast', uid: toHand(g, a.id, 'Llanowar Elves'), to: 'battlefield' });
   emptyPool(a);
-  g.act(a.id, { type: 'endTurn' });
-  g.act(b.id, { type: 'endTurn' });
+  endTurn(g, a.id);
+  endTurn(g, b.id);
   // turn 3: Forest + Elves = {G}{G}, enough for nothing red but two green pips' worth of generic
   const fire = toHand(g, a.id, 'Fire // Ice');
   throwsGame(() => g.act(a.id, { type: 'cast', uid: fire }), /\{1\}\{R\}/);
@@ -170,11 +170,11 @@ test('manual payment uses only the sources picked', () => {
   const { g, a } = playing();
   const [m1, m2] = lands(g, a.id, 'Mountain', 'Mountain');
   const bolt = toHand(g, a.id, 'Lightning Bolt');
-  g.act(a.id, { type: 'cast', uid: bolt, pay: [m2] });
+  g.act(a.id, { type: 'cast', uid: bolt, pay: [m2], targets: [g.players.find((x) => x.id !== a.id).id] });
   assert.deepEqual([obj(g, m1).tapped, obj(g, m2).tapped], [false, true]);
   const [forest] = lands(g, a.id, 'Forest');
-  throwsGame(() => g.act(a.id, { type: 'cast', uid: toHand(g, a.id, 'Lightning Bolt'), pay: [forest] }), /from the sources you picked/);
-  throwsGame(() => g.act(a.id, { type: 'cast', uid: toHand(g, a.id, 'Lightning Bolt'), pay: [m2] }), /untapped mana sources/);
+  throwsGame(() => g.act(a.id, { type: 'cast', targets: [g.players.find((x) => x.id !== a.id).id], uid: toHand(g, a.id, 'Lightning Bolt'), pay: [forest] }), /from the sources you picked/);
+  throwsGame(() => g.act(a.id, { type: 'cast', targets: [g.players.find((x) => x.id !== a.id).id], uid: toHand(g, a.id, 'Lightning Bolt'), pay: [m2] }), /untapped mana sources/);
 });
 
 test('a free move is allowed for effects, and the log says so', () => {

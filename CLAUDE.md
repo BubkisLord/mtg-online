@@ -21,7 +21,7 @@ if code and design disagree, ask before changing the design.
   and each browser tab logs in separately, so one browser can sit several players.
 - Baseline decks: mono-red aggro, white-blue control, black-green midrange (60 cards, fully scripted first).
   Then bulk-import precons from MTGJSON AllDeckFiles.
-- Bots are optional and come last (M5); they only play fully scripted decks.
+- Bots are optional and come last (M5); they may play any deck, with a warning when it isn't fully scripted (decided 12 Dec 2026).
 
 ## Conventions (inherited from Clank)
 
@@ -36,3 +36,7 @@ if code and design disagree, ask before changing the design.
 
 Milestone 0, using the "First tasks" checklist at the end of the Roadmap section in `DESIGN.md`.
 Tick items off in `DESIGN.md` as they land.
+
+## Ending Your Response
+
+List the next few uncompleted options in the DESIGN.md roadmap asking whether you should work on that next. If there's something specific not included in the roadmap, ask that as well. Finally, if there is nothing in the roadmap then make suggestions for things that can be added to roadmap and worked on next.

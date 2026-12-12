@@ -1,0 +1,79 @@
+// What a permanent is right now (DESIGN.md "Statics": continuous effects fed into the layer system).
+// v1 uses the simplified layers the design allows, applied in this order:
+//   types and printed P/T (the face it shows; a token's own) ·
+//   7b: a P/T set by the table's P/T dialog (o.temp.pt) ·
+//   7c: +1/+1 and -1/-1 counters, then until-end-of-turn pumps (o.temp.pump) and static anthems ·
+//   abilities: printed keywords, keyword words in a token's text, until-end-of-turn grants
+//   (o.temp.keywords) and static grants (`grant`). Abilities are worked out before anthems, so an
+//   anthem may ask about them.
+// Every rules question (combat, mana, targeting, the view sent to players) asks here.
+import { scriptByName } from '../cards/registry.js';
+import { matches } from './targets-filter.js';
+
+export const KEYWORD_WORDS = ['flying', 'reach', 'haste', 'vigilance', 'trample', 'deathtouch', 'lifelink', 'first strike', 'double strike', 'menace', 'defender', 'hexproof', 'shroud', 'indestructible', 'flash', 'prowess'];
+
+// The face an object shows: its type line, printed P/T, keywords and text.
+export function faceOf(game, o) {
+  const card = game.card(o.card);
+  const f = card?.faces?.[o.face || 0];
+  const split = card?.layout === 'split';
+  return {
+    card,
+    name: o.token ? o.token.name : (f && !split ? f.name : card?.name) || '',
+    type: (f?.type && !split ? f.type : card?.type) || o.token?.types?.join?.(' ') || o.token?.types || '',
+    pt: o.token?.pt || (f && !split ? f.pt : null) || card?.pt || null,
+    keywords: card?.keywords || o.token?.keywords || [],
+    text: o.token ? o.token.text || '' : (f && !split ? f.text : card?.text) || '',
+    colors: o.token?.colors || f?.colors || card?.colors || [],
+  };
+}
+
+// The script of what an object shows (a token's own, if it has one; a face-down card none).
+export function scriptOf(game, o) {
+  if (!o || o.faceDown) return null;
+  if (o.token) return o.token.script || null;
+  const card = game.card(o.card);
+  if (!card) return null;
+  const f = faceOf(game, o);
+  return scriptByName(f.name, card) || scriptByName(card.name, card);
+}
+
+// Every static ability on the battlefield: [{ ...ability, source: uid, controller }].
+export function allStatics(game) {
+  const out = [];
+  for (const uid of game.zones.battlefield) {
+    const o = game.objects.get(uid);
+    for (const ab of scriptOf(game, o)?.static || []) out.push({ ...ab, source: uid, controller: o.controller });
+  }
+  return out;
+}
+
+const num = (v) => (/^-?\d+$/.test(String(v)) ? Number(v) : null);
+const isCreatureType = (type) => /\bCreature\b/.test(type);
+
+export function characteristics(game, o) { return compute(game, o); }
+
+function compute(game, o) {
+  const f = faceOf(game, o);
+  if (o.faceDown) return { name: 'Face-down', type: 'Creature', creature: true, power: 2, toughness: 2, keywords: new Set(), colors: [], text: '' };
+  const keywords = new Set(f.keywords.map((k) => String(k).toLowerCase()));
+  if (o.token) for (const k of KEYWORD_WORDS) if (new RegExp(`(^|[\\s,.])${k}([\\s,.]|$)`, 'i').test(f.text)) keywords.add(k);
+  for (const k of o.temp?.keywords || []) keywords.add(String(k).toLowerCase());
+  const c = { name: f.name, type: String(f.type), creature: isCreatureType(String(f.type)), keywords, colors: f.colors, text: f.text, power: null, toughness: null };
+  const onField = o.zone === 'battlefield';
+  const statics = onField ? allStatics(game) : [];
+  // Abilities first (grants), so anthems can ask about them.
+  for (const s of statics) if (s.grant && matches(game, s.filter || 'creature.you', o, s)) for (const k of [].concat(s.grant)) keywords.add(k);
+  let [p, t] = o.temp?.pt ? o.temp.pt : (f.pt ? f.pt.map(num) : [null, null]);
+  const add = (dp, dt) => { if (p != null) p += dp; if (t != null) t += dt; };
+  add((o.counters?.['+1/+1'] || 0) - (o.counters?.['-1/-1'] || 0), (o.counters?.['+1/+1'] || 0) - (o.counters?.['-1/-1'] || 0));
+  for (const [dp, dt] of o.temp?.pump || []) add(dp, dt);
+  for (const s of statics) if (s.anthem && matches(game, s.filter || 'creature.you', o, s)) add(s.anthem[0], s.anthem[1]);
+  c.power = p; c.toughness = t;
+  return c;
+}
+
+export const ptOf = (game, o) => { const c = characteristics(game, o); return { power: c.power, toughness: c.toughness }; };
+export const keywordsOf = (game, o) => characteristics(game, o).keywords;
+export const hasKeyword = (game, o, k) => keywordsOf(game, o).has(k);
+export const isCreature = (game, o) => characteristics(game, o).creature;

@@ -1,8 +1,13 @@
-// Turns and steps in the sandbox: whose turn it is, what each step does by itself (untap, draw,
-// end-of-turn cleanup), and players leaving the game. Everything else at the table is manual.
+// Turns and steps: whose turn it is, what each step does by itself (untap, draw, end-of-turn
+// cleanup), auto-pass through steps where nobody stops (DESIGN.md "Auto-pass rules"), and players
+// leaving the game.
 import { GameError } from './errors.js';
-import { STEPS, drawCards, clearEndOfTurn, removeObject } from './zones.js';
-import { beginCombat, leaveDamageStep, endCombat, combatNextStep } from './combat.js';
+import { STEPS, drawCards, clearEndOfTurn, removeObject, moveObject, zoneList } from './zones.js';
+import { beginCombat, leaveDamageStep, endCombat, combatNextStep, cantAttack, isCreature } from './combat.js';
+import { castableFor } from './mana.js';
+import { hasTargetsFor } from './effects.js';
+import { settle, record } from './triggers.js';
+import { allStatics } from './layers.js';
 
 const STEP_NAMES = { untap: 'untap', upkeep: 'upkeep', draw: 'draw step', main1: 'first main phase', beginCombat: 'beginning of combat', attackers: 'declare attackers', blockers: 'declare blockers', damage: 'combat damage', endCombat: 'end of combat', main2: 'second main phase', end: 'end step', cleanup: 'cleanup' };
 export const stepName = (s) => STEP_NAMES[s] || s;
@@ -46,7 +51,7 @@ export function untapPermanents(game, pid, { untapStep = false } = {}) {
 export function beginPlay(game) {
   game.phase = 'playing';
   game.turn = { number: 1, active: game.firstPlayer, step: 'main1' };
-  for (const p of game.players) p.landsPlayed = 0;
+  for (const p of game.players) { p.landsPlayed = 0; p.lastLife = p.life; p.lostLifeThisTurn = false; }
   game.emit('turn', { number: 1, active: game.firstPlayer, text: `Turn 1: ${game.playerName(game.firstPlayer)}.` });
   if (game.mode.firstPlayerDraws) drawCards(game, game.firstPlayer, 1, { by: game.firstPlayer });
   game.emit('step', { step: 'main1', active: game.firstPlayer, text: `${game.playerName(game.firstPlayer)}: ${stepName('main1')}.` });
@@ -59,6 +64,7 @@ function enterStep(game, step) {
   turn.step = step;
   const who = game.playerName(turn.active);
   game.emit('step', { step, active: turn.active, text: `${who}: ${stepName(step)}.` }, { by: turn.active });
+  record(game, { type: 'step', step, active: turn.active });
   if (step === 'draw') {
     const skip = turn.number === 1 && turn.active === game.firstPlayer && !game.mode.firstPlayerDraws;
     if (!skip) drawCards(game, turn.active, 1, { by: turn.active });
@@ -73,7 +79,9 @@ function beginTurn(game, pid) {
   turn.number += 1;
   turn.active = pid;
   game.combat = null;
-  for (const p of game.players) { p.landsPlayed = 0; p.drewFromEmpty = false; }
+  for (const p of game.players) { p.landsPlayed = 0; p.extraLandsThisTurn = 0; p.drewFromEmpty = false; p.lostLifeThisTurn = false; p.lastLife = p.life; }
+  turn.creatureDied = false;
+  turn.preventCombat = false;
   emptyPools(game);
   game.emit('turn', { number: turn.number, active: pid, text: `Turn ${turn.number}: ${game.playerName(pid)}.` }, { by: pid });
   // The untap step has no priority, so it happens and play moves straight on to upkeep.
@@ -90,21 +98,121 @@ const requireActive = (game, p, what) => {
   throw new GameError(`Only the active player can ${what}`);
 };
 
-// `to`: keep going, step by step, until that later step of this turn (main 1 straight to declare
-// attackers, say). A combat step waiting on something (attackers to confirm, blocks, damage) stops there.
+// ---------- phase stops and auto-pass ----------
+// Each player's stops: steps of their own turn where the game waits for them (both main phases always
+// do), steps of other players' turns where they want a window to respond, and full control (stop
+// everywhere). Kept on the player, so they last for the game and its rematches.
+export const STOP_STEPS = STEPS.filter((s) => s !== 'untap');
+export const ALWAYS_STOP = ['main1', 'main2'];
+export const defaultStops = () => ({ mine: [], theirs: ['end'], full: false });
+export const stopsOf = (p) => p.stops || defaultStops();
+export function setStops(game, p, a) {
+  const list = (v, what) => {
+    if (v == null) return null;
+    if (!Array.isArray(v) || v.length > STOP_STEPS.length || v.some((s) => !STOP_STEPS.includes(s))) throw new GameError(`Bad list of ${what} stops`);
+    return [...new Set(v)];
+  };
+  const cur = stopsOf(p);
+  p.stops = { mine: list(a.mine, 'your-turn') ?? cur.mine, theirs: list(a.theirs, 'their-turn') ?? cur.theirs, full: a.full == null ? cur.full : !!a.full };
+}
+
+// Anything to do at instant speed right now (a castable instant or flash card): who an opponent's stop
+// opens a window for. No play, no window (DESIGN.md: a player with no legal action passes at once).
+const canActNow = (game, pid) => Object.entries(castableFor(game, pid))
+  .some(([uid, faces]) => faces.some((f) => f.ok && f.now && !f.land && hasTargetsFor(game, game.objects.get(uid), f.face)));
+
+// Could the active player attack with anything? If not, combat goes by with no stop.
+const anyAttacker = (game, pid) => game.zones.battlefield.some((uid) => {
+  const o = game.objects.get(uid);
+  return o.controller === pid && isCreature(game, o) && !cantAttack(game, o);
+});
+
+// Cleanup: the active player discards down to their maximum hand size (rule 514.1).
+export const MAX_HAND = 7;
+// Seven, or no limit with a "You have no maximum hand size" permanent (Reliquary Tower).
+export const handLimit = (game, pid) => (allStatics(game).some((st) => st.noMaxHandSize && st.controller === pid) ? Infinity : MAX_HAND);
+export const toDiscard = (game) => (game.turn?.step === 'cleanup' ? Math.max(0, zoneList(game, 'hand', game.turn.active).length - handLimit(game, game.turn.active)) : 0);
+
+// Why play waits at the current step: 'active' (the active player acts, or has a stop here),
+// { window: [pids] } (other players' stops), or null (move on by itself).
+function pauseAt(game, { skipOwnStops = false } = {}) {
+  const { turn } = game;
+  const step = turn.step;
+  settle(game); // triggers from this step (upkeep, attacks) go on the stack first
+  if (game.phase !== 'playing') return 'active';
+  if (game.choices?.length) return 'active';
+  if (game.zones.stack.length) return 'active';
+  if (toDiscard(game)) return 'active'; // even past a target: nobody skips the discard
+  const active = game.playerById(turn.active);
+  const c = game.combat;
+  if (step === 'attackers' && c && !c.declared) return anyAttacker(game, active.id) ? 'active' : 'noAttackers';
+  if ((step === 'blockers' || step === 'damage') && c?.declared) return 'active';
+  const own = stopsOf(active);
+  if (!skipOwnStops && (ALWAYS_STOP.includes(step) || own.full || own.mine.includes(step))) return 'active';
+  const now = Date.now();
+  const others = game.players.filter((x) => !x.lost && x.id !== active.id && !isAway(x, now)).filter((x) => {
+    const st = stopsOf(x);
+    return st.full || (st.theirs.includes(step) && canActNow(game, x.id));
+  }).map((x) => x.id);
+  return others.length ? { window: others } : null;
+}
+
+// One step on: combat's own move (confirm attackers, deal damage), or the next step, or the next turn.
+function stepOnce(game, p) {
+  if (combatNextStep(game, p)) return;
+  const i = STEPS.indexOf(game.turn.step);
+  if (i >= STEPS.length - 1) passTurn(game);
+  else enterStep(game, STEPS[i + 1]);
+}
+
+// Keep moving through steps where nobody stops. `target`: a step of this turn to go to (passing the
+// active player's own stops on the way). A step with other players' stops opens a response window
+// (stack.js); when it closes, `resumeAdvance` carries on.
+export function advance(game, { target = null, turnNo = game.turn?.number } = {}) {
+  for (let guard = 0; guard < 4 * STEPS.length; guard++) {
+    if (game.phase !== 'playing') return;
+    let t = target != null && game.turn.number === turnNo ? target : null;
+    const noAttack = game.turn.step === 'attackers' && game.combat && !game.combat.declared && !anyAttacker(game, game.turn.active);
+    if (t === game.turn.step && !noAttack) return;
+    if (t != null && STEPS.indexOf(game.turn.step) > STEPS.indexOf(t)) t = target = null; // jumped past it (no attackers): the usual stops again
+    const why = pauseAt(game, { skipOwnStops: t != null });
+    if (why === 'active') return;
+    if (why?.window) { openStepWindow(game, why.window, { target: t, turnNo }); return; }
+    const active = game.playerById(game.turn.active);
+    if (why === 'noAttackers') { // nothing could attack: combat goes by, said in the log
+      const prev = game.actor;
+      game.actor = active.id;
+      try { combatNextStep(game, active); } finally { game.actor = prev; }
+      continue;
+    }
+    stepOnce(game, active);
+  }
+}
+
+function openStepWindow(game, players, resume) {
+  const endsAt = Date.now() + (game.options.responseWindow || 4) * 1000;
+  game.priority = { uid: null, step: game.turn.step, players, passed: [], holding: [], endsAt, baseEndsAt: endsAt, resume };
+}
+
+// A step window closed with nothing cast: on to the next step, and onwards.
+export function resumeAdvance(game, pr) {
+  game.priority = null;
+  if (game.phase !== 'playing' || game.turn.step !== pr.step) return;
+  stepOnce(game, game.playerById(game.turn.active));
+  advance(game, pr.resume || {});
+}
+
+// The active player moves on: one step (confirming attackers, dealing damage…), then on by itself
+// through steps where nobody stops. `to`: a later step of this turn (main 1 straight to declare
+// attackers, say), passing your own stops on the way.
 export function nextStep(game, p, to = null) {
   requireActive(game, p, 'move to the next step');
-  const target = to == null ? null : STEPS.indexOf(to);
-  if (to != null && !(target > STEPS.indexOf(game.turn.step))) throw new GameError('That step is not later in this turn');
-  for (let guard = 0; guard < STEPS.length; guard++) {
-    if (!combatNextStep(game, p)) {
-      const i = STEPS.indexOf(game.turn.step);
-      if (i >= STEPS.length - 1) return passTurn(game);
-      enterStep(game, STEPS[i + 1]);
-    }
-    if (target == null || STEPS.indexOf(game.turn.step) >= target || game.phase !== 'playing') return;
-    if (['attackers', 'blockers'].includes(game.turn.step)) return;
-  }
+  const n = toDiscard(game);
+  if (n) throw new GameError(`Discard ${n === 1 ? 'a card' : `${n} cards`} first (down to ${MAX_HAND})`);
+  if (to != null && !(STEPS.indexOf(to) > STEPS.indexOf(game.turn.step))) throw new GameError('That step is not later in this turn');
+  const turnNo = game.turn.number;
+  stepOnce(game, p);
+  advance(game, { target: to, turnNo });
 }
 
 // Straight to a step, leaving out the ones between (no attackers: blockers and damage are skipped).
@@ -113,9 +221,36 @@ export function goToStep(game, step) { enterStep(game, step); }
 export function endTurn(game, p) {
   requireActive(game, p, 'end the turn');
   if (game.turn.step === 'damage') leaveDamageStep(game);
+  // Too many cards: the turn stops in cleanup for the discard (discard() then passes the turn).
+  if (zoneList(game, 'hand', game.turn.active).length > handLimit(game, game.turn.active)) {
+    if (game.turn.step !== 'cleanup') { game.combat = null; enterStep(game, 'cleanup'); }
+    return;
+  }
   if (game.turn.step !== 'cleanup') clearEndOfTurn(game);
   game.combat = null;
   passTurn(game);
+  advance(game);
+}
+
+// The cleanup discard: exactly the cards over seven, chosen by the active player; then the turn ends.
+export function discardToHandSize(game, p, uids) {
+  const n = toDiscard(game);
+  if (!n) throw new GameError('There is nothing to discard now');
+  requireActive(game, p, 'discard at cleanup');
+  const hand = zoneList(game, 'hand', game.turn.active);
+  if (!Array.isArray(uids) || uids.length !== n || new Set(uids).size !== n || uids.some((u) => !hand.includes(u))) {
+    throw new GameError(`Choose ${n === 1 ? 'one card' : `${n} cards`} from your hand to discard`);
+  }
+  const names = [];
+  for (const uid of uids) {
+    const o = game.objects.get(uid);
+    names.push(game.cardName(o));
+    moveObject(game, o, 'graveyard', { by: p.id, quiet: true });
+  }
+  game.emit('discard', { pid: game.turn.active, n, text: `${game.playerName(game.turn.active)} discarded ${names.join(', ')} down to ${MAX_HAND} cards.` }, { by: p.id });
+  game.combat = null;
+  passTurn(game);
+  advance(game);
 }
 
 // To the next player in seat order who is still in the game.
@@ -142,7 +277,7 @@ export function playerLeaves(game, p, reason) {
     else if (o.controller === p.id && o.owner !== p.id) o.controller = o.owner;
     if (o.attacking === p.id) { o.attacking = null; o.blocked = false; }
   }
-  if (game.phase === 'playing' && game.turn.active === p.id) { clearEndOfTurn(game); passTurn(game); }
+  if (game.phase === 'playing' && game.turn.active === p.id) { clearEndOfTurn(game); passTurn(game); advance(game); }
 }
 
 export function gameOver(game, winner, reason) {

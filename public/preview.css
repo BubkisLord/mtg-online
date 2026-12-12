@@ -281,3 +281,14 @@
 }
 .pv-still .pv-panel { transform: none; }
 .pv-still .pv-panel.pv-flash > .pv-body, .pv-still .pv-panel.pv-flash > .pv-tab { outline: 2px solid var(--pv-brass); outline-offset: 3px; }
+
+/* how much of the card the table runs */
+.pv-scripting { display: flex; flex-direction: column; gap: 3px; padding: 7px 10px; border-radius: 8px; border: 1px solid rgba(201, 165, 90, .22); background: rgba(0, 0, 0, .22); font: 500 12px/1.35 system-ui, sans-serif; color: rgba(255, 240, 215, .8); }
+.pv-sc-head { display: flex; align-items: center; gap: 7px; font-size: 13px; color: #fff6e3; }
+.pv-sc-dot { width: 9px; height: 9px; border-radius: 50%; background: #6fbf73; box-shadow: 0 0 6px currentColor; flex: none; }
+.pv-sc-partial .pv-sc-dot { background: #e0b04c; }
+.pv-sc-manual .pv-sc-dot { background: #c96a5a; }
+.pv-sc-tag { margin-left: auto; font-size: 10.5px; letter-spacing: .04em; padding: 2px 7px; border-radius: 10px; border: 1px solid rgba(201, 165, 90, .4); color: #e8cd8c; }
+.pv-sc-lines { margin: 0; padding-left: 18px; color: rgba(255, 240, 215, .7); font-style: italic; }
+.pv-scripting + .pv-tools, .pv-scripting + .pv-actions { border-top: 1px solid rgba(201, 165, 90, .18); padding-top: 8px; }
+.pv-sc-lines .ms { width: 1.05em; height: 1.05em; vertical-align: -.15em; }

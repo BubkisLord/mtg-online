@@ -1,0 +1,623 @@
+// The effect interpreter (DESIGN.md "Card scripting"): targets chosen on cast and checked again on
+// resolve, then each effect run in order. Scripts are data (server/cards/scripts.js); a card without
+// one stays manual and the stack resolves it with a "carry out its effect by hand" note.
+//
+// A spell's script: { spell: [part…] }; a triggered or activated ability is one part. A part:
+//   { target?: <filter>, upTo?: n, count?: n, may?: true, if?: <condition>, do: [<effect>…] }
+// Effects act on the part's targets unless they say otherwise with `to`:
+//   'self' (the permanent the ability belongs to) · 'you' (the controller) · 'eventPlayer' (the player
+//   in what triggered it: the one attacked, the one who cast) · 'target' (the default)
+//
+// An effect that needs a choice while resolving (scry, search) pauses resolution: the spell stays
+// on the stack, its controller chooses (triggers.js `choose`, or the scry look's peekDone), and
+// resolution carries on from that effect.
+import { moveObject, zoneList, drawCards, shuffleLibrary, removeObject, newObject } from './zones.js';
+import { castFaces, maxX, costText, parseCost, taxFor, timingProblem, manaSources, solve, applyPayment } from './mana.js';
+import { scriptByName } from '../cards/registry.js';
+import { characteristics, hasKeyword } from './layers.js';
+import { legalTargets, pickTargets, targetName, targetCount } from './targets.js';
+import { checkIf } from './triggers.js';
+import { matches } from './targets-filter.js';
+import { tokenSpec } from '../cards/tokens.js';
+
+// The script for an object as it would be cast (face: which half), or null when it is manual.
+// An ability on the stack is its own one-part script.
+export function scriptFor(game, o, face = o?.face || 0) {
+  if (o?.ability) return { spell: [o.ability.def], ability: true };
+  if (!o || o.faceDown || o.token) return null;
+  const card = game.card(o.card);
+  if (!card) return null;
+  const name = castFaces(card)[face]?.name || card.name;
+  return withModes(scriptByName(name, card), o.modes);
+}
+
+// A modal spell ("Choose one —"): { modes: [part…], choose: n }. Once its modes are chosen (on cast)
+// the chosen parts are its spell; before that it has none.
+export function withModes(script, modes) {
+  if (!script?.modes || !Array.isArray(modes)) return script;
+  return { ...script, spell: modes.map((i) => script.modes[i]).filter(Boolean) };
+}
+
+// For the cast menu: each mode, what it would target and whether it can be chosen now.
+export function modesFor(game, o, face, pid) {
+  const script = scriptFor(game, { ...o, modes: null }, face);
+  if (!script?.modes) return null;
+  return script.modes.map((part, index) => {
+    if (!part.target) return { index, text: part.text, ok: true, targets: null };
+    const [min, max] = targetCount(part);
+    const legal = legalTargets(game, { ...o, controller: pid }, part, pid);
+    return { index, text: part.text, ok: legal.length >= min, targets: { legal, min, max, spell: String(part.target).startsWith('spell') } };
+  });
+}
+
+// The one targeted part of a script (v1 scripts have at most one).
+export const targetedPart = (script) => script?.spell?.find((part) => part.target) || null;
+
+// On cast: the targets the caster named (checked), or the only possible choice. A part that
+// targets spells picks the top one when none is named (the one-click Counter).
+export function chooseTargets(game, o, script, wanted, controller = o.controller) {
+  const part = targetedPart(script);
+  if (!part) return null;
+  const name = castFaces(game.card(o.card))[o.face || 0]?.name || game.cardName(o);
+  return pickTargets(game, { ...o, controller }, part, wanted, { name, controller, auto: String(part.target).startsWith('spell') });
+}
+
+// ---------------- effects ----------------
+const pl = (game, pid) => { const p = game.playerById(pid); return p && !p.lost ? p : null; };
+const isPlayerId = (game, t) => typeof t === 'string' && !!game.playerById(t);
+const objOf = (game, t) => (typeof t === 'string' ? game.objects.get(t) : t);
+
+// The objects or players an effect acts on.
+function who(game, ctx, to) {
+  switch (to ?? (ctx.part.target ? 'target' : 'you')) {
+    case 'self': { const s = game.objects.get(ctx.source); return s && s.zone === 'battlefield' ? [s] : []; }
+    case 'you': return [ctx.controller];
+    case 'eventPlayer': return ctx.event?.player ? [ctx.event.player] : [];
+    case 'target': return ctx.targets;
+    case 'targetController': return (ctx.targetControllers || []).filter(Boolean);
+    case 'eachOpponent': return game.players.filter((p) => !p.lost && p.id !== ctx.controller).map((p) => p.id);
+    case 'eachPlayer': return game.players.filter((p) => !p.lost).map((p) => p.id);
+    default: throw new Error(`Unknown effect target ${to}`);
+  }
+}
+
+// Damage from a source (a permanent, or null for a spell) to a player or a permanent.
+export function dealDamage(game, srcObj, t, n, { controller }) {
+  if (n <= 0) return null;
+  const lifelink = srcObj && srcObj.zone === 'battlefield' && hasKeyword(game, srcObj, 'lifelink');
+  const deathtouch = srcObj && srcObj.zone === 'battlefield' && hasKeyword(game, srcObj, 'deathtouch');
+  let said;
+  if (isPlayerId(game, t)) {
+    const p = pl(game, t);
+    if (!p) return null;
+    p.life -= n;
+    said = `${n} damage to ${p.name} (${p.life})`;
+  } else {
+    const o = objOf(game, t);
+    if (!o || o.zone !== 'battlefield') return null;
+    const c = characteristics(game, o);
+    if (/\bPlaneswalker\b/.test(c.type) && !c.creature) {
+      o.counters.loyalty = Math.max(0, (o.counters.loyalty || 0) - n);
+      o.loyaltySet = true;
+    } else {
+      o.damage = (o.damage || 0) + n;
+      if (deathtouch) o.deathtouched = true;
+    }
+    said = `${n} damage to ${game.cardName(o)}`;
+  }
+  if (lifelink) { const me = pl(game, controller); if (me) { me.life += n; said += `, ${me.name} gains ${n} (lifelink)`; } }
+  return said;
+}
+
+// Scry / surveil: a look at the top N that the resolving spell waits on.
+function look(game, ctx, n, reason) {
+  const p = pl(game, ctx.controller);
+  if (!p) return null;
+  const past = reason === 'scry' ? 'scried' : 'surveilled';
+  if (ctx.answer) return `${p.name} ${past} ${n}`;
+  const uids = zoneList(game, 'library', p.id).slice(0, n);
+  if (!uids.length) return null;
+  p.peek = { uids, from: 'library', of: p.id, reason, resume: ctx.stackUid };
+  game.emit('peek', { pid: p.id, of: p.id, from: 'library', n: uids.length, text: `${p.name} ${reason === 'scry' ? 'scries' : 'surveils'} ${uids.length}.` }, { by: null, manual: false });
+  return { waitPeek: true };
+}
+
+const EFFECTS = {
+  // Counter target spell: it leaves the stack for its owner's graveyard (a copy ceases to exist; a
+  // flashback spell is exiled). A spell that can't be countered stays. An ability just goes.
+  counter(game, ctx) {
+    const out = [];
+    for (const uid of ctx.targets) {
+      const t = game.objects.get(uid);
+      if (!t || t.zone !== 'stack') continue;
+      const name = t.faceDown ? 'a face-down spell' : game.cardName(t);
+      if (!t.ability && scriptFor(game, t)?.uncounterable) { out.push(`${name} can't be countered`); continue; }
+      if (t.ability) { removeObject(game, t); out.push(`countered ${name}'s ability`); continue; }
+      const { obj } = moveObject(game, t, t.flashback ? 'exile' : 'graveyard', { by: null, quiet: true });
+      game.emit('countered', { uid: t.uid, newUid: obj?.uid ?? null, card: t.faceDown ? undefined : t.card, by: ctx.controller,
+        text: `${game.playerName(t.controller)}'s ${name} was countered by ${ctx.name}${obj ? ` and went to ${t.flashback ? 'exile' : `${game.playerName(t.owner)}'s graveyard`}` : ' (a copy: it ceases to exist)'}.` }, { by: null, manual: false });
+      out.push(`countered ${name}`);
+    }
+    return out.join(', ') || null;
+  },
+  damage(game, ctx, n, eff) {
+    const src = game.objects.get(ctx.source);
+    return who(game, ctx, eff.to).map((t) => dealDamage(game, src?.zone === 'battlefield' ? src : null, t, n, ctx)).filter(Boolean).join(', ') || null;
+  },
+  // Destroy: to the graveyard, unless indestructible.
+  destroy(game, ctx, _v, eff) {
+    const out = [];
+    for (const t of who(game, ctx, eff.to)) {
+      const o = objOf(game, t);
+      if (!o || o.zone !== 'battlefield') continue;
+      if (hasKeyword(game, o, 'indestructible')) { out.push(`${game.cardName(o)} is indestructible`); continue; }
+      moveObject(game, o, 'graveyard', { by: null, quiet: true });
+      out.push(`destroyed ${game.cardName(o)}`);
+    }
+    return out.join(', ') || null;
+  },
+  // Damage to each creature (or each matching permanent): { damageAll: 13 } or { damageAll: 'creatureCount' }
+  // (Chain Reaction), with an optional `filter` (default 'creature').
+  damageAll(game, ctx, n, eff) {
+    const src = game.objects.get(ctx.source);
+    const all = game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => matches(game, eff.filter || 'creature', o, { controller: ctx.controller, source: ctx.source }));
+    const amount = n === 'creatureCount' ? game.zones.battlefield.filter((u) => characteristics(game, game.objects.get(u)).creature).length : n;
+    for (const o of all) dealDamage(game, src?.zone === 'battlefield' ? src : null, o.uid, amount, ctx);
+    return `${amount} damage to ${all.length === 1 ? 'one creature' : `each of ${all.length} creatures`}`;
+  },
+  // Tap or untap the target: { tap: true } / { tap: false }.
+  tap(game, ctx, v, eff) {
+    const out = [];
+    for (const t of who(game, ctx, eff.to)) {
+      const o = objOf(game, t);
+      if (!o || o.zone !== 'battlefield') continue;
+      o.tapped = v !== false;
+      out.push(`${v === false ? 'untapped' : 'tapped'} ${game.cardName(o)}`);
+    }
+    return out.join(', ') || null;
+  },
+  // Exile a player's graveyard (Bojuka Bog).
+  exileGraveyard(game, ctx, _v, eff) {
+    const out = [];
+    for (const t of who(game, ctx, eff.to)) {
+      const p = pl(game, t);
+      if (!p) continue;
+      const yard = [...zoneList(game, 'graveyard', p.id)];
+      for (const u of yard) moveObject(game, game.objects.get(u), 'exile', { by: null, quiet: true });
+      out.push(`exiled ${p.name}'s graveyard (${yard.length} card${yard.length === 1 ? '' : 's'})`);
+    }
+    return out.join(', ') || null;
+  },
+  // Chaos Warp: the owner shuffles the target into their library, then reveals the top card; a
+  // permanent card goes onto the battlefield.
+  chaosWarp(game, ctx) {
+    const out = [];
+    for (const t of ctx.targets) {
+      const o = objOf(game, t);
+      if (!o || o.zone !== 'battlefield') continue;
+      const owner = o.owner;
+      const name = game.cardName(o);
+      moveObject(game, o, 'library', { by: null, quiet: true });
+      shuffleLibrary(game, owner);
+      const top = game.objects.get(zoneList(game, 'library', owner)[0]);
+      const card = top && game.card(top.card);
+      let said = `${name} was shuffled into ${game.playerName(owner)}'s library`;
+      if (card) {
+        said += `; they revealed ${card.name}`;
+        if (/\b(Artifact|Creature|Enchantment|Land|Planeswalker|Battle)\b/.test(card.type || '')) { moveObject(game, top, 'battlefield', { by: null, quiet: true, controller: owner }); said += ' and put it onto the battlefield'; }
+      }
+      out.push(said);
+    }
+    return out.join(', ') || null;
+  },
+  // Destroy every permanent of a type ("Destroy all creatures").
+  destroyAll(game, ctx, type) {
+    const all = game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => new RegExp(`\\b${type}\\b`, 'i').test(characteristics(game, o).type));
+    const gone = all.filter((o) => !hasKeyword(game, o, 'indestructible'));
+    for (const o of gone) moveObject(game, o, 'graveyard', { by: null, quiet: true });
+    return gone.length ? `destroyed ${gone.map((o) => game.cardName(o)).join(', ')}` : 'nothing to destroy';
+  },
+  // Exile; { exile: 'untilSourceLeaves' } (Oblivion Ring) returns it when the source leaves the
+  // battlefield, and does nothing if the source already has.
+  exile(game, ctx, v, eff) {
+    const out = [];
+    const until = v === 'untilSourceLeaves';
+    if (until && game.objects.get(ctx.source)?.zone !== 'battlefield') return 'its source is gone: nothing is exiled';
+    for (const t of who(game, ctx, eff.to)) {
+      const o = objOf(game, t);
+      if (!o || isPlayerId(game, t)) continue;
+      const { obj } = moveObject(game, o, 'exile', { by: null, quiet: true });
+      if (until && obj && !o.token) obj.exiledUntil = ctx.source;
+      out.push(`exiled ${game.cardName(o)}${until ? ` until ${game.cardName(game.objects.get(ctx.source))} leaves the battlefield` : ''}`);
+    }
+    return out.join(', ') || null;
+  },
+  // You gain N life; { amount: 'targetPower', who: 'targetController' } (Swords to Plowshares).
+  gainLife(game, ctx, v) {
+    const spec = typeof v === 'object' ? v : { amount: v };
+    const out = [];
+    const gain = (pid, n) => {
+      const p = pl(game, pid);
+      if (!p || n <= 0) return;
+      p.life += n;
+      out.push(`${p.name} gained ${n} life`);
+      game.emit('life', { pid: p.id, delta: n, life: p.life, text: `${p.name} gains ${n} life (${p.life}).` }, { by: null, manual: false });
+    };
+    if (spec.who === 'targetController') {
+      for (const t of ctx.targets) {
+        const o = objOf(game, t);
+        if (o && !isPlayerId(game, t)) gain(o.controller, spec.amount === 'targetPower' ? Math.max(0, characteristics(game, o).power || 0) : spec.amount);
+      }
+    } else gain(ctx.controller, spec.amount);
+    return out.join(', ') || null;
+  },
+  // Draw: you by default; `to: 'target'` (Deep Analysis: "Target player draws two cards"),
+  // 'eventPlayer', 'eachPlayer' or 'eachOpponent'.
+  draw(game, ctx, n, eff) {
+    const pids = eff.to && eff.to !== 'you' ? who(game, ctx, eff.to).filter((t) => isPlayerId(game, t)) : [ctx.controller];
+    const out = [];
+    for (const pid of pids) {
+      const p = pl(game, pid);
+      if (!p) continue;
+      drawCards(game, p.id, n, { by: null });
+      out.push(`${p.name} drew ${n === 1 ? 'a card' : `${n} cards`}`);
+    }
+    return out.join(', ') || null;
+  },
+  // You may play N additional lands this turn (Explore).
+  extraLand(game, ctx, n) {
+    const p = pl(game, ctx.controller);
+    if (!p) return null;
+    p.extraLandsThisTurn = (p.extraLandsThisTurn || 0) + n;
+    return `${p.name} may play ${n === 1 ? 'an additional land' : `${n} additional lands`} this turn`;
+  },
+  // Scry N: the controller looks at the top N and puts any of them on the bottom. Resolution waits
+  // for them (the table's own top-or-bottom look, finished with peekDone).
+  scry(game, ctx, n) { return look(game, ctx, n, 'scry'); },
+  // Surveil N: the same look, but cards go to the graveyard instead of the bottom.
+  surveil(game, ctx, n) { return look(game, ctx, n, 'surveil'); },
+  // Counters: { addCounter: n } or { addCounter: { n, kind, morbid: n } } (morbid: that many instead
+  // if a creature died this turn).
+  addCounter(game, ctx, v, eff) {
+    const spec = typeof v === 'object' ? v : { n: v };
+    const kind = spec.kind || '+1/+1';
+    const n = spec.morbid != null && game.turn?.creatureDied ? spec.morbid : spec.n;
+    const out = [];
+    for (const t of who(game, ctx, eff.to)) {
+      const o = objOf(game, t);
+      if (!o || o.zone !== 'battlefield') continue;
+      o.counters[kind] = (o.counters[kind] || 0) + n;
+      out.push(`${n} ${kind} counter${n === 1 ? '' : 's'} on ${game.cardName(o)}`);
+    }
+    return out.join(', ') || null;
+  },
+  // +X/+Y until end of turn.
+  pump(game, ctx, [dp, dt], eff) {
+    const out = [];
+    for (const t of who(game, ctx, eff.to)) {
+      const o = objOf(game, t);
+      if (!o || o.zone !== 'battlefield') continue;
+      (o.temp.pump ||= []).push([dp, dt]);
+      out.push(`${game.cardName(o)} gets ${dp >= 0 ? '+' : ''}${dp}/${dt >= 0 ? '+' : ''}${dt} until end of turn`);
+    }
+    return out.join(', ') || null;
+  },
+  // Return target card from a graveyard to its owner's hand.
+  toHand(game, ctx, _v, eff) {
+    const out = [];
+    for (const t of who(game, ctx, eff.to)) {
+      const o = objOf(game, t);
+      if (!o || isPlayerId(game, t)) continue;
+      moveObject(game, o, 'hand', { by: null, quiet: true });
+      out.push(`${game.cardName(o)} returned to ${game.playerName(o.owner)}'s hand`);
+    }
+    return out.join(', ') || null;
+  },
+  // Exile target permanent, then return it to the battlefield under your control (Restoration Angel).
+  blink(game, ctx) {
+    const out = [];
+    for (const t of ctx.targets) {
+      const o = objOf(game, t);
+      if (!o || o.zone !== 'battlefield') continue;
+      const { obj } = moveObject(game, o, 'exile', { by: null, quiet: true });
+      if (obj) moveObject(game, obj, 'battlefield', { by: null, quiet: true, controller: ctx.controller });
+      out.push(`${game.cardName(o)} was exiled and returned`);
+    }
+    return out.join(', ') || null;
+  },
+  // Search your library for a card with these type words and put it somewhere, then shuffle.
+  // { search: { type: 'Basic Land', to: 'battlefield', tapped: true } }
+  //   type: words its type line must all have · anyOf: ['Plains', 'Island'] (any one of them)
+  //   n: up to N cards · to: a zone, or one zone per card found (Cultivate: ['battlefield', 'hand'])
+  //   who: 'targetController' (Path to Exile) · untapIfLands: N (Fabled Passage)
+  search(game, ctx, spec) {
+    const pid = spec.who === 'targetController' ? (ctx.targetControllers?.[0] ?? null) : ctx.controller;
+    const p = pl(game, pid);
+    if (!p) return null;
+    const lib = zoneList(game, 'library', p.id);
+    const n = spec.n || 1;
+    const what = spec.anyOf ? spec.anyOf.join(', ').replace(/, ([^,]+)$/, ' or $1') : String(spec.type || 'card').toLowerCase();
+    if (!ctx.answer) {
+      const words = String(spec.type || '').split(/\s+/).filter(Boolean);
+      const fits = lib.filter((u) => {
+        const line = game.card(game.objects.get(u).card)?.type || '';
+        return words.every((w) => new RegExp(`\\b${w}\\b`).test(line)) && (!spec.anyOf || spec.anyOf.some((w) => new RegExp(`\\b${w}\\b`).test(line)));
+      });
+      // one option per copy up to N of each card (two Forests for Cultivate), named once per copy
+      const seen = new Map();
+      const options = fits.filter((u) => { const c = game.objects.get(u).card; const k = seen.get(c) || 0; if (k >= n) return false; seen.set(c, k + 1); return true; })
+        .map((u) => ({ value: u, label: game.cardName(game.objects.get(u)), card: game.objects.get(u).card }));
+      const where = Array.isArray(spec.to) ? ` (the first onto the battlefield${spec.tapped ? ' tapped' : ''}, the next into your hand)` : '';
+      return { wait: { pid: p.id, kind: 'resolve', private: true, prompt: `Search your library for ${n > 1 ? `up to ${n} ${what} cards` : `a ${what} card`}${where}`, options, min: 0, max: Math.min(n, options.length) } };
+    }
+    const found = [];
+    (ctx.answer || []).slice(0, n).forEach((uid, i) => {
+      const o = uid && game.objects.get(uid);
+      if (!o || o.zone !== 'library' || o.owner !== p.id) return;
+      const to = Array.isArray(spec.to) ? spec.to[Math.min(i, spec.to.length - 1)] : spec.to || 'hand';
+      const { obj } = moveObject(game, o, to, { by: null, quiet: true, controller: p.id });
+      if (obj && to === 'battlefield' && spec.tapped) obj.tapped = true;
+      if (obj && to === 'battlefield' && spec.untapIfLands) {
+        const lands = game.zones.battlefield.filter((u) => { const x = game.objects.get(u); return x.controller === p.id && /\bLand\b/.test(characteristics(game, x).type); }).length;
+        if (lands >= spec.untapIfLands) obj.tapped = false;
+      }
+      found.push(`${game.cardName(o)}${to === 'battlefield' ? ` onto the battlefield${obj?.tapped ? ' tapped' : ''}` : to === 'hand' ? ' into their hand' : ''}`);
+    });
+    shuffleLibrary(game, p.id);
+    return found.length ? `${p.name} searched their library: ${found.join(', ')}` : `${p.name} searched their library and found nothing`;
+  },
+  // You lose N life (Night's Whisper).
+  loseLife(game, ctx, n, eff) {
+    const out = [];
+    for (const t of who(game, ctx, eff.to)) {
+      const p = pl(game, t);
+      if (!p) continue;
+      p.life -= n;
+      out.push(`${p.name} lost ${n} life (${p.life})`);
+    }
+    return out.join(', ') || null;
+  },
+  // Create a token: { createToken: { name, pt, types, colors, text }, to: 'targetController' | 'you' }.
+  // { createToken: { kind: 'Treasure', n, tapped } } for a predefined token (cards/tokens.js); a token
+  // may carry its own `script` (an Equipment token's static, a creature token's trigger).
+  createToken(game, ctx, raw, eff) {
+    const spec = tokenSpec(raw);
+    const pid = eff.to === 'targetController' ? ctx.targetControllers?.[0] : ctx.controller;
+    const p = pl(game, pid);
+    if (!p) return null;
+    const n = spec.n || 1;
+    for (let i = 0; i < n; i++) {
+      const o = newObject(game, { card: null, owner: p.id, controller: p.id, zone: 'battlefield', token: { name: spec.name, pt: spec.pt || null, colors: spec.colors || [], types: spec.types || 'Token Creature', text: spec.text || '', keywords: spec.keywords || [], ...(spec.script && { script: spec.script }) } });
+      game.zones.battlefield.push(o.uid);
+      o.summoningSick = true;
+      if (spec.tapped) o.tapped = true;
+      (game.trig ||= []).push({ type: 'move', from: null, to: 'battlefield', oldUid: null, newUid: o.uid, card: null, face: 0, controller: p.id, owner: p.id, token: true, creature: /\bCreature\b/.test(o.token.types), land: false, keywords: spec.keywords || [], counters: {} });
+    }
+    return `${p.name} created ${n === 1 ? 'a' : n}${spec.tapped ? ' tapped' : ''} ${spec.pt ? `${spec.pt.join('/')} ` : ''}${spec.name} token${n === 1 ? '' : 's'}`;
+  },
+  // Until end of turn, the target has a keyword: { grantKeyword: 'unblockable' } (Rogue's Passage).
+  grantKeyword(game, ctx, k, eff) {
+    const out = [];
+    for (const t of who(game, ctx, eff.to)) {
+      const o = objOf(game, t);
+      if (!o || o.zone !== 'battlefield') continue;
+      o.temp.keywords = [...new Set([...(o.temp.keywords || []), k])];
+      out.push(k === 'unblockable' ? `${game.cardName(o)} can't be blocked this turn` : `${game.cardName(o)} gains ${k} until end of turn`);
+    }
+    return out.join(', ') || null;
+  },
+  // Sacrifice the permanent this ability belongs to.
+  sacrifice(game, ctx) {
+    const o = game.objects.get(ctx.source);
+    if (!o || o.zone !== 'battlefield' || o.controller !== ctx.controller) return null;
+    moveObject(game, o, 'graveyard', { by: null, quiet: true });
+    return `${game.cardName(o)} was sacrificed`;
+  },
+  // The defending player reveals the top card of their library; a land goes to their hand (Goblin Guide).
+  revealTopLandToHand(game, ctx) {
+    const p = pl(game, ctx.event?.player);
+    if (!p) return null;
+    const top = zoneList(game, 'library', p.id)[0];
+    if (!top) return `${p.name} has no library to reveal`;
+    const o = game.objects.get(top);
+    const name = game.cardName(o);
+    const land = /\bLand\b/.test(game.card(o.card)?.type || '');
+    game.emit('reveal', { pid: p.id, card: o.card, text: `${p.name} revealed ${name} from the top of their library.` }, { by: null, manual: false });
+    if (land) moveObject(game, o, 'hand', { by: null, quiet: true });
+    return `${p.name} revealed ${name}${land ? ' and put it into their hand' : ''}`;
+  },
+  // Attach the source (an Equipment) to the target.
+  attach(game, ctx) {
+    const eq = game.objects.get(ctx.source);
+    const t = objOf(game, ctx.targets[0]);
+    if (!eq || eq.zone !== 'battlefield' || !t || t.zone !== 'battlefield') return null;
+    eq.attachedTo = t.uid;
+    return `${game.cardName(eq)} is now attached to ${game.cardName(t)}`;
+  },
+  // Ward: counter the spell or ability that targeted this, unless its controller pays the ward cost
+  // (paid automatically when they can; the log says so).
+  ward(game, ctx) {
+    const src = game.objects.get(ctx.source);
+    const m = /Ward\s*((?:\{[^}]+\})+)/.exec(src ? characteristics(game, src).text : '');
+    const spell = ctx.event?.spell && game.objects.get(ctx.event.spell);
+    if (!spell || spell.zone !== 'stack') return null;
+    const p = game.playerById(spell.controller);
+    if (m && p) {
+      const pay = solve(parseCost(m[1]), { pool: p.manaPool, sources: manaSources(game, p.id), life: p.life, x: 0 });
+      if (pay) { applyPayment(game, p, pay); return `${p.name} paid ${m[1]} for ward`; }
+    }
+    return EFFECTS.counter(game, { ...ctx, targets: [spell.uid] });
+  },
+  // Explore (a Map token): reveal the top card; a land goes to hand, otherwise a +1/+1 counter on the
+  // creature and its controller may put the revealed card into their graveyard.
+  explore(game, ctx, _v, eff) {
+    const o = objOf(game, who(game, ctx, eff.to ?? (ctx.part.target ? 'target' : 'self'))[0]);
+    if (!o || o.zone !== 'battlefield') return null;
+    const p = pl(game, o.controller);
+    if (!p) return null;
+    const top = game.objects.get(zoneList(game, 'library', p.id)[0]);
+    const name = game.cardName(o);
+    if (ctx.answer) {
+      o.counters['+1/+1'] = (o.counters['+1/+1'] || 0) + 1;
+      const toYard = ctx.answer[0] === 'graveyard' && top;
+      if (toYard) moveObject(game, top, 'graveyard', { by: null, quiet: true });
+      return `${name} explored: a +1/+1 counter${toYard ? `, and ${game.cardName(top)} went to the graveyard` : ', the card stays on top'}`;
+    }
+    if (!top) { o.counters['+1/+1'] = (o.counters['+1/+1'] || 0) + 1; return `${name} explored (empty library): a +1/+1 counter`; }
+    const card = game.card(top.card);
+    game.emit('reveal', { pid: p.id, card: top.card, text: `${p.name} revealed ${card?.name || 'a card'} (explore).` }, { by: null, manual: false });
+    if (/\bLand\b/.test(card?.type || '')) { moveObject(game, top, 'hand', { by: null, quiet: true }); return `${name} explored: ${card.name} went to ${p.name}'s hand`; }
+    return { wait: { pid: p.id, kind: 'resolve', prompt: `${name} explores: ${card?.name || 'the revealed card'} — keep it on top, or put it into your graveyard?`, options: [{ value: 'top', label: 'Keep it on top' }, { value: 'graveyard', label: 'Into the graveyard', card: top.card }], min: 1, max: 1 } };
+  },
+  // Exile the top N cards of your library; you may play them this turn (Junk token, impulse draw).
+  impulse(game, ctx, n) {
+    const p = pl(game, ctx.controller);
+    if (!p) return null;
+    const names = [];
+    for (const u of zoneList(game, 'library', p.id).slice(0, n)) {
+      const { obj } = moveObject(game, game.objects.get(u), 'exile', { by: null, quiet: true });
+      if (obj) { obj.playableBy = { pid: p.id, turn: game.turn?.number }; names.push(game.cardName(obj)); }
+    }
+    return names.length ? `${p.name} exiled ${names.join(', ')} and may play ${names.length === 1 ? 'it' : 'them'} this turn` : null;
+  },
+  // A token that's a copy of the target (or of the source): { copyToken: n } or { copyToken: n, to: 'self' }.
+  copyToken(game, ctx, n, eff) {
+    const out = [];
+    const p = pl(game, ctx.controller);
+    if (!p) return null;
+    for (const t of who(game, ctx, eff.to)) {
+      const src = objOf(game, t);
+      if (!src || src.zone !== 'battlefield' || isPlayerId(game, t)) continue;
+      const c = characteristics(game, src);
+      const card = src.card ? game.card(src.card) : null;
+      const script = src.token ? src.token.script : card ? scriptByName(c.name, card) : null;
+      const token = src.token && !src.card ? { ...src.token } : { name: c.name, pt: card?.pt ? null : src.token?.pt || null, colors: [...(c.colors || [])], types: `Token ${c.type}`, text: c.text || '', keywords: [...(card?.keywords || src.token?.keywords || [])], copy: true, ...(script && { script }) };
+      for (let i = 0; i < (n || 1); i++) {
+        const o = newObject(game, { card: src.card || null, owner: p.id, controller: p.id, zone: 'battlefield', token: structuredClone(token) });
+        game.zones.battlefield.push(o.uid);
+        o.summoningSick = true;
+        (game.trig ||= []).push({ type: 'move', from: null, to: 'battlefield', oldUid: null, newUid: o.uid, card: o.card, face: 0, controller: p.id, owner: p.id, token: true, creature: c.creature, land: /\bLand\b/.test(c.type), keywords: [...c.keywords], counters: {} });
+      }
+      out.push(`${p.name} created ${n > 1 ? `${n} tokens that are copies` : 'a token that is a copy'} of ${c.name}`);
+    }
+    return out.join(', ') || null;
+  },
+  // Prevent all combat damage that would be dealt this turn (Fog).
+  preventCombatDamage(game) {
+    if (game.turn) game.turn.preventCombat = true;
+    return 'all combat damage this turn will be prevented';
+  },
+  // Undying / persist: the card that died returns to the battlefield with a counter.
+  returnFromGraveyard(game, ctx, kind) {
+    const uid = ctx.event?.uid;
+    const o = uid && game.objects.get(uid);
+    if (!o || o.zone !== 'graveyard') return null;
+    const { obj } = moveObject(game, o, 'battlefield', { by: null, quiet: true, controller: o.owner });
+    if (obj) obj.counters[kind] = 1;
+    return `${game.cardName(o)} returned with a ${kind} counter`;
+  },
+};
+export const EFFECT_KINDS = Object.keys(EFFECTS);
+
+// ---------------- resolving ----------------
+// Resolve a scripted spell or ability on top of the stack: check its targets again, run its effects
+// (pausing for choices), then a spell goes to its owner's graveyard (exile for flashback) and an
+// ability ceases to exist. Returns false when the script can't run (cast for free with no targets):
+// the stack then leaves it to the table. Returns 'wait' while a choice is open.
+export function resolveScripted(game, o, script, spellName, { ask }) {
+  const parts = script.spell || [];
+  const part = targetedPart(script);
+  if (!o.resolving) {
+    if (part && !o.targets?.length && targetCount(part)[0] > 0) {
+      if (!o.ability) return false;
+      removeObject(game, o);
+      game.emit('resolve', { uid: o.uid, newUid: null, text: `${spellName}'s ability has no targets and does nothing.` }, { by: null, manual: false });
+      return true;
+    }
+    const legal = part ? (o.targets || []).filter((t) => legalTargets(game, o, part, o.controller).includes(t)) : [];
+    const fizzled = !!part && (o.targets || []).length > 0 && !legal.length;
+    // who controlled each target as it resolves starts (still known once it has been exiled)
+    const targetControllers = legal.map((t) => game.objects.get(t)?.controller ?? (game.playerById(t) ? t : null));
+    o.resolving = { part: 0, eff: 0, targets: legal, targetControllers, fizzled, done: [], answer: null };
+  }
+  const r = o.resolving;
+  game.priority = null;
+  if (!r.fizzled) {
+    const ab = o.ability;
+    const ctx = { stackUid: o.uid, source: ab ? ab.source : o.uid, controller: o.controller, event: ab?.event || null, name: spellName };
+    for (; r.part < parts.length; r.part++, r.eff = 0) {
+      const p = parts[r.part];
+      if (r.eff === 0 && !checkIf(game, p.if, ctx)) continue;
+      for (; r.eff < (p.do || []).length; r.eff++) {
+        const eff = p.do[r.eff];
+        const kind = Object.keys(eff).find((k) => k !== 'to');
+        if (!EFFECTS[kind]) throw new Error(`Unknown effect ${kind} in the script for ${spellName}`);
+        const said = EFFECTS[kind](game, { ...ctx, part: p, targets: p.target ? r.targets : [], targetControllers: r.targetControllers || [], answer: r.answer }, eff[kind], eff);
+        r.answer = null;
+        if (said && typeof said === 'object') {
+          if (said.wait) ask(game, { ...said.wait, resume: { uid: o.uid } });
+          return 'wait';
+        }
+        if (said) r.done.push(said);
+      }
+    }
+  }
+  const done = r.done;
+  delete o.resolving;
+  if (o.ability) {
+    removeObject(game, o);
+    game.emit('resolve', { uid: o.uid, newUid: null, scripted: true, text: `${spellName}'s ability resolved${done.length ? ` (${done.join(', ')})` : ''}.` }, { by: null, manual: false });
+    return true;
+  }
+  const to = o.flashback ? 'exile' : 'graveyard';
+  const { obj } = moveObject(game, o, to, { by: null, quiet: true });
+  const where = obj ? (to === 'exile' ? 'into exile (flashback)' : `into ${game.playerName(o.owner)}'s graveyard`) : '(a copy: it ceases to exist)';
+  const text = r.fizzled ? `${spellName} has no legal target left, so it does nothing and goes ${where}.`
+    : `${spellName} resolved${done.length ? ` (${done.join(', ')})` : ''} and went ${where}.`;
+  game.emit('resolve', { uid: o.uid, newUid: obj?.uid ?? null, to, scripted: true, fizzled: r.fizzled, text }, { by: null, manual: false });
+  return true;
+}
+
+// Could this face be cast for its targets right now? (An untargeted or manual spell: yes; a scripted
+// targeted one only with enough legal targets. Counterspell on an empty stack can't be cast.)
+export function hasTargetsFor(game, o, face = 0, pid = o.controller ?? o.owner) {
+  const modes = modesFor(game, o, face, pid);
+  if (modes) return modes.filter((m) => m.ok).length >= (scriptFor(game, o, face)?.choose || 1);
+  const part = targetedPart(scriptFor(game, o, face));
+  return !part || legalTargets(game, { ...o, controller: pid }, part, pid).length >= targetCount(part)[0];
+}
+
+// For a cast menu: the legal targets of a scripted face (null when it takes none).
+export function castTargetsFor(game, o, face, pid) {
+  const part = targetedPart(scriptFor(game, o, face));
+  if (!part) return null;
+  const [min, max] = targetCount(part);
+  return { legal: legalTargets(game, { ...o, controller: pid }, part, pid), min, max, spell: String(part.target).startsWith('spell') };
+}
+
+// For the response window, sent only to this player: the scripted counters in hand or the command
+// zone they can cast right now with a legal target, one per card name (two Counterspells are one
+// choice). [{ uid, face, name, cost, counter, targets: [uid…] }]
+export function responsesFor(game, pid) {
+  const p = game.playerById(pid);
+  const z = game.zones.byPlayer[pid];
+  if (!p || !z || p.lost || game.phase !== 'playing' || !game.zones.stack.length) return [];
+  const out = [];
+  const seen = new Set();
+  for (const uid of [...z.hand, ...z.command]) {
+    const o = game.objects.get(uid);
+    castFaces(game.card(o.card)).forEach((f) => {
+      const key = `${f.name}|${taxFor(game, o)}`;
+      if (seen.has(key)) return;
+      const part = targetedPart(scriptFor(game, o, f.face));
+      if (!part || !String(part.target).startsWith('spell')) return;
+      const targets = legalTargets(game, { ...o, controller: pid }, part, pid);
+      if (!targets.length || timingProblem(game, pid, game.card(o.card), f) || maxX(game, p, o, f.face) < 0) return;
+      seen.add(key);
+      out.push({ uid, face: f.face, name: f.name, cost: costText(parseCost(f.cost), 0, taxFor(game, o)), counter: part.do.some((e) => 'counter' in e), targets });
+    });
+  }
+  return out;
+}
+
+export { targetName };

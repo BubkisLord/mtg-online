@@ -124,7 +124,10 @@ test('two players start a game over WebSocket and each sees only their own hand'
   const err = await them.next((m) => m.type === 'error');
   assert.match(err.message, /active player/);
 
+  // eight cards: End turn stops at cleanup for the discard, then the turn passes
   me.act({ type: 'endTurn' });
+  const cleanup = await me.state((s) => s.turn?.step === 'cleanup' && s.discard === 1);
+  me.act({ type: 'discardToHand', uids: [cleanup.state.zones.byPlayer[cleanup.state.you].hand[0]] });
   await them.state((s) => s.turn?.number === 2);
   const saved = JSON.parse(fs.readFileSync(path.join(dataDir, 'games', `${code}.json`), 'utf8'));
   assert.equal(saved.schema, 1);

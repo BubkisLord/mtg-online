@@ -54,16 +54,27 @@ test('name lookups ignore case, accents and curly quotes', () => {
 test('search understands c:, t:, mv, o:, quotes, negation and free text', () => {
   const db = fixtureDb();
   const names = (q) => db.search(q).map((c) => c.name).sort();
-  assert.deepEqual(names('t:creature c:g'), ["Atraxa, Praetors' Voice", 'Llanowar Elves'], 'c: means at least these colours');
-  assert.deepEqual(names('t:creature c=g'), ['Llanowar Elves']);
-  assert.deepEqual(names('mv<=1 t:instant'), ['Lightning Bolt']);
-  assert.deepEqual(names('o:"counter target spell"'), ['Counterspell']);
+  // c: means at least these colours (multicoloured Atraxa counts); c= means exactly (it doesn't)
+  const atLeast = names('t:creature c:g'), exactly = names('t:creature c=g');
+  assert.ok(atLeast.includes("Atraxa, Praetors' Voice") && atLeast.includes('Llanowar Elves'), 'c: means at least these colours');
+  assert.ok(exactly.includes('Llanowar Elves') && !exactly.includes("Atraxa, Praetors' Voice"));
+  const multi = atLeast.filter((n) => !exactly.includes(n));
+  assert.ok(multi.includes("Atraxa, Praetors' Voice") && multi.every((n) => db.named(n).colors.length > 1), 'only multicoloured cards differ');
+  assert.ok(!exactly.includes('Coral Eel') && !exactly.includes('Lightning Bolt'), 'only green creatures');
+  // The fixture grows with every scripted card: check what must and must not match, not whole lists.
+  const has = (q, yes, no = []) => {
+    const got = names(q);
+    for (const n of yes) assert.ok(got.includes(n), `${q} finds ${n}`);
+    for (const n of no) assert.ok(!got.includes(n), `${q} skips ${n}`);
+  };
+  has('mv<=1 t:instant', ['Lightning Bolt', 'Opt'], ['Counterspell', 'Negate']);
+  has('o:"counter target spell"', ['Absorb', 'Counterspell', 'Dissolve'], ['Negate', 'Essence Scatter']);
   assert.ok(names('c:u').includes('Fire // Ice'));
   assert.ok(!names('c:u -t:creature').includes('Delver of Secrets // Insectile Aberration'));
   assert.deepEqual(names('bolt'), ['Lightning Bolt', 'Practice Swing // Lightning Bolt']);
-  assert.deepEqual(names('c=r t:instant -t:creature'), ['Lightning Bolt']);
-  assert.deepEqual(names('id<=ub t:instant'), ['Counterspell', "Lim-Dûl's Vault"]);
-  assert.deepEqual(names('k:flying t:legendary'), ["Atraxa, Praetors' Voice"]);
+  has('c=r t:instant -t:creature', ['Lightning Bolt', 'Shock'], ['Counterspell', 'Fire // Ice']);
+  has('id<=ub t:instant', ['Counterspell', 'Dissolve', 'Essence Scatter', "Lim-Dûl's Vault", 'Negate'], ['Lightning Bolt', 'Absorb']);
+  has('k:flying t:legendary', ["Atraxa, Praetors' Voice"], ['Serra Angel', 'Llanowar Elves']);
   assert.deepEqual(names('soldier'), [], 'tokens are hidden unless asked for');
   assert.deepEqual(names('is:token'), ['Soldier']);
   assert.deepEqual(parseQuery('-t:"basic land"'), [{ neg: true, key: 't', op: ':', value: 'basic land' }]);

@@ -1,16 +1,25 @@
 // The sandbox tools: every manual action a player can take at the table (docs/table-spec.md).
 // Trust is high (three friends), so anyone may handle anything in view; the server only enforces
 // what keeps hidden information hidden and the turn order honest. Every action is logged.
+import { resolveTop } from './stack.js';
 import { GameError } from './errors.js';
 import { ZONES, isHiddenZone, zoneList, newObject, moveObject, drawCards, shuffleLibrary, canSee } from './zones.js';
-import { nextStep, endTurn, playerLeaves, isAway, AWAY_MS, untapPermanents } from './turns.js';
+import { nextStep, endTurn, playerLeaves, isAway, AWAY_MS, untapPermanents, discardToHandSize } from './turns.js';
 import { maybeBeginPlay } from './mulligan.js';
 import { COMBAT } from './combat.js';
-import { castFaces, isLandType, isPermanentType, paymentFor, applyPayment, costText, manaSources } from './mana.js';
+import { castFaces, isLandType, isPermanentType, paymentFor, applyPayment, costText, manaSources, timingProblem, landProblem, landPlayFrom, altCostsFor, painOf } from './mana.js';
+import { record } from './triggers.js';
+import { matches } from './targets-filter.js';
+import { targetName } from './targets.js';
+import { scriptFor, chooseTargets, withModes } from './effects.js';
 
 const COLORS = ['W', 'U', 'B', 'R', 'G', 'C'];
 // The game moves on only once the stack has resolved (its windows take a few seconds at most).
-const stackEmpty = (game) => { if (game.zones.stack.length) throw new GameError('Wait for the stack to resolve first'); };
+const stackEmpty = (game) => {
+  if (game.zones.stack.length) throw new GameError('Wait for the stack to resolve first');
+  const pr = game.priority;
+  if (pr?.step) throw new GameError(`Waiting for ${pr.players.filter((id) => !pr.passed.includes(id)).map((id) => game.playerName(id)).join(' and ')} to pass`);
+};
 const EMOTES = { nice: 'Nice!', thinking: 'Thinking…', oops: 'Oops.', gg: 'Good game.' };
 // Strings from the client: control characters and angle brackets out, length capped. Only strings
 // and numbers count as text (an object would otherwise become "[object Object]").
@@ -26,6 +35,20 @@ export const LIMITS = { objects: 2000, counterKinds: 30, counter: 9999, life: 99
 const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const signed = (n) => (n > 0 ? `+${n}` : String(n));
+
+// Does a creature spell with this type line share a creature type with one of the player's commanders?
+function sharesCommanderType(game, pid, typeLine) {
+  if (!/\bCreature\b/.test(typeLine || '')) return false;
+  const subs = (t) => (String(t || '').split('—')[1] || '').trim().split(/\s+/).filter(Boolean);
+  const mine = subs(typeLine);
+  if (!mine.length) return false;
+  for (const o of game.objects.values()) {
+    if (o.owner !== pid || !o.isCommander) continue;
+    const card = game.card(o.card);
+    if (subs(card?.type).some((t) => mine.includes(t))) return true;
+  }
+  return false;
+}
 
 function objectOf(game, uid) {
   const o = typeof uid === 'string' ? game.objects.get(uid) : null;
@@ -88,21 +111,43 @@ export const SANDBOX = {
     const castLike = (to === 'stack' && o.zone !== 'stack')
       || (to === 'battlefield' && (o.zone === 'hand' || o.zone === 'command') && !o.token && !(card && isLandType(card.type)));
     if (castLike && !a.free) throw new GameError(`Cast ${nameFor(game, o, p.id)} to pay for it, or put it there without paying its mana cost`);
+    // A land from your hand onto the battlefield is your land for the turn, unless an effect puts it
+    // there (`free`: Growth Spiral and the like). From another zone it is a play only when asked
+    // (`play`), and only where a static allows it (Crucible of Worlds: the graveyard). `anyway`: the
+    // escape for an unscripted card that allows it (an extra land drop, an impulse-draw exile).
+    const isLandCard = !o.token && !a.faceDown && !!card && isLandType(card.type);
+    const landPlay = to === 'battlefield' && isLandCard && !a.free && (o.zone === 'hand' || (!!a.play && o.zone !== 'battlefield'));
+    if (a.play && !landPlay) throw new GameError('Only a land card is played onto the battlefield');
+    const fromOk = !landPlay || o.zone === 'hand' || !!landPlayFrom(game, p.id, o);
+    if (!fromOk && !a.anyway) {
+      throw new GameError(o.zone === 'library' ? 'Lands are played from the top of your library only when a card lets you (Oracle of Mul Daya)'
+        : o.zone === 'graveyard' ? 'Lands are played from your graveyard only when a card lets you (Crucible of Worlds)'
+          : `Lands are played from ${o.zone === 'exile' ? 'exile' : 'there'} only when a card lets you`);
+    }
+    const late = landPlay ? landProblem(game, p.id) : null;
+    if (late && !a.anyway) throw new GameError(`Lands are played ${late}`);
     // Only casting (command zone -> stack) counts for commander tax; putting it straight onto the battlefield is not a cast.
     const fromCommand = o.zone === 'command' && o.isCommander && to === 'stack';
-    const { obj } = moveObject(game, o, to, { index, faceDown: !!a.faceDown, controller, by: p.id });
+    const enter = to === 'battlefield' ? { payLife: a.payLife === true, color: typeof a.color === 'string' ? a.color.slice(0, 1) : null } : null;
+    const { obj } = moveObject(game, o, to, { index, faceDown: !!a.faceDown, controller, by: p.id, enter });
     if (fromCommand) {
       const owner = game.playerById(o.owner);
       owner.commanderCasts += 1;
       game.emit('commanderCast', { pid: owner.id, uid: obj.uid, casts: owner.commanderCasts, text: `${owner.name} has cast their commander ${owner.commanderCasts === 1 ? 'once' : `${owner.commanderCasts} times`} (tax now {${2 * owner.commanderCasts}}).` }, { by: p.id });
     }
-    if (to === 'battlefield' && obj && o.zone === 'hand' && /\bLand\b/.test(game.card(o.card)?.type || '')) game.playerById(obj.controller).landsPlayed += 1;
+    if (landPlay && obj) {
+      game.playerById(obj.controller).landsPlayed += 1;
+      if (o.zone !== 'hand') game.emit('landPlay', { uid: obj.uid, from: o.zone, text: `${p.name} played ${game.cardName(obj)} from ${o.zone === 'library' ? 'the top of their library' : o.zone === 'graveyard' ? 'their graveyard' : o.zone}.` }, { by: p.id });
+      if (late || !fromOk) game.emit('extraLand', { uid: obj.uid, text: `${p.name} played ${game.cardName(obj)} outside the usual land rule${late ? ` (lands are played ${late})` : ''}.` }, { by: p.id });
+    }
+    if (isLandCard && to === 'battlefield' && o.zone === 'hand' && obj && a.free) emitAbout(game, p, 'free', { uid: obj.uid }, [obj], (n) => `${p.name} put ${n} onto the battlefield without playing it (not their land for the turn).`);
     if (castLike && obj) emitAbout(game, p, 'free', { uid: obj.uid }, [obj], (n) => `${p.name} put ${n} ${to === 'stack' ? 'on the stack' : 'onto the battlefield'} without paying its mana cost.`);
   },
 
   // Cast a spell: pay its cost (plus commander tax) from the pool and by tapping sources, then put it
   // on the stack (or straight onto the battlefield for a permanent, the sandbox's shortcut).
-  // { uid, face?, x?, pay?: [source uids] (manual payment: only these), to?: 'stack' | 'battlefield' }
+  // { uid, face?, x?, pay?: [source uids] (manual payment: only these), to?: 'stack' | 'battlefield',
+  //   targets?: [uid] (scripted spells), anyway?: true (ignore sorcery-speed timing; the log says so) }
   cast(game, p, a) {
     const o = touchable(game, p, a.uid);
     if (!['hand', 'command', 'graveyard', 'exile', 'library'].includes(o.zone)) throw new GameError('Cast cards from a hand, the command zone, a graveyard, exile or a library');
@@ -117,25 +162,83 @@ export const SANDBOX = {
     if (to === 'battlefield' && f && !isPermanentType(f.type)) throw new GameError('Only a permanent spell can go onto the battlefield');
     const x = a.x == null ? 0 : int(a.x, 'X', 0, 99);
     const name = f?.name || game.cardName(o);
+    // Timing: sorcery-speed spells wait for your main phase and an empty stack. `anyway` is the escape
+    // for cards that change the rules (flash from another card, "cast as though it had flash").
+    const late = timingProblem(game, p.id, card, f);
+    if (late && !a.anyway) throw new GameError(`${name} can be cast ${late}`);
+    // An alternative cost (flashback from a graveyard, evoke, spectacle): named, or flashback by
+    // itself for a card cast from a graveyard that has it.
+    const alts = altCostsFor(game, p.id, card);
+    let alt = null;
+    if (a.alt != null || (o.zone === 'graveyard' && alts.some((x) => x.from === 'graveyard'))) {
+      alt = alts.find((x) => x.alt === (a.alt ?? 'flashback'));
+      if (!alt) throw new GameError(`${name} has no ${a.alt} cost`);
+      if ((alt.from === 'graveyard') !== (o.zone === 'graveyard')) throw new GameError(alt.from === 'graveyard' ? `${name} is cast with ${alt.alt} from your graveyard` : `${name} is cast for its ${alt.alt} cost from your hand`);
+      if (!alt.ok) throw new GameError(`${name}'s ${alt.alt} cost can be paid only if an opponent lost life this turn`);
+    }
+    // A scripted spell with a target picks it now: the one named, or the only choice (a counter: the top spell).
+    let script = to === 'stack' ? scriptFor(game, o, face) : null;
+    // A modal spell: the modes chosen ({ modes: [i…] }), as many as it says, at most one that targets.
+    let modes = null;
+    if (script?.modes) {
+      const want = script.choose || 1;
+      const raw = Array.isArray(a.modes) ? a.modes : a.mode != null ? [a.mode] : null;
+      if (!raw) throw new GameError(`Choose ${want === 1 ? 'a mode' : `${want} modes`} for ${name}`);
+      modes = [...new Set(raw.map((m) => int(m, 'mode', 0, script.modes.length - 1)))];
+      if (modes.length !== want) throw new GameError(`${name}: choose ${want === 1 ? 'one mode' : `${want} different modes`}`);
+      if (modes.filter((i) => script.modes[i].target).length > 1) throw new GameError(`${name}: only one of the modes chosen can target`);
+      script = withModes(script, modes);
+    }
+    const targets = script ? chooseTargets(game, o, script, a.targets ?? null, p.id) : null;
+    // An additional cost: sacrifice a creature (Village Rites).
+    let sacrificed = null;
+    if (script?.additional?.sacrifice) {
+      const s = a.sacrifice != null ? game.objects.get(a.sacrifice) : null;
+      if (!s || !matches(game, script.additional.sacrifice, s, { controller: p.id, source: o.uid })) throw new GameError(`Choose a creature you control to sacrifice for ${name}`);
+      sacrificed = s;
+    }
     let paid = 'its cost is unknown, so nothing was paid';
+    // the permanents whose mana paid for it: tapped now, or tapped this step for mana now spent from the pool
+    let spentFrom = [];
     let reminders = [];
     if (card) {
-      const { cost, payment, tax } = paymentFor(game, p, o, { face, x, pay: a.pay ?? null });
+      const { cost, payment, tax } = paymentFor(game, p, o, { face, x, pay: a.pay ?? null, cost: alt?.cost ?? null });
       const price = costText(cost, x, tax);
       if (!payment) throw new GameError(`Not enough mana to cast ${name} (${price}${a.pay != null ? ' from the sources you picked' : ''})`);
       applyPayment(game, p, payment);
+      spentFrom = payment.tap.map((t) => t.uid);
+      if (Object.keys(payment.fromPool).length) {
+        const stamp = `${game.turn?.number}:${game.turn?.step}`;
+        for (const u of game.zones.battlefield) { const x = game.objects.get(u); if (x.controller === p.id && x.madeMana?.at === stamp && x.madeMana.colors.some((c) => payment.fromPool[c])) spentFrom.push(u); }
+      }
       const how = [
         payment.tap.length && `tapped ${payment.tap.map((t) => t.name).join(', ')}`,
         Object.keys(payment.fromPool).length && `${Object.entries(payment.fromPool).map(([c, n]) => `{${c}}`.repeat(n)).join('')} from the pool`,
         payment.life && `${payment.life} life`,
       ].filter(Boolean);
-      paid = `paid ${price}${how.length ? ` (${how.join('; ')})` : ''}`;
+      paid = `paid ${price}${alt ? ` (${alt.alt})` : ''}${how.length ? ` (${how.join('; ')})` : ''}`;
       reminders = payment.tap.filter((t) => t.extra).map((t) => `${t.name}: ${t.extra}`);
     }
     const fromCommand = o.zone === 'command' && o.isCommander;
-    game.emit('cast', { card: o.card, face, x, text: `${p.name} cast ${name}${x ? ` with X = ${x}` : ''}: ${paid}.${reminders.length ? ` Remember: ${reminders.join(' ')}` : ''}` }, { by: p.id });
+    const aimed = targets?.length ? ` targeting ${targets.map((t) => targetName(game, t)).join(', ')}` : '';
+    const chose = modes ? ` choosing “${modes.map((i) => script.modes[i].text || `mode ${i + 1}`).join('” and “')}”` : '';
+    game.emit('cast', { card: o.card, face, x, targets, modes, text: `${p.name} cast ${name}${x ? ` with X = ${x}` : ''}${chose}${aimed}: ${paid}.${late ? ` Cast outside its timing (${late.replace(/^only /, 'normally only ')}).` : ''}${reminders.length ? ` Remember: ${reminders.join(' ')}` : ''}` }, { by: p.id });
+    if (sacrificed) {
+      moveObject(game, sacrificed, 'graveyard', { by: p.id, quiet: true });
+      game.emit('sacrifice', { uid: sacrificed.uid, text: `${p.name} sacrificed ${game.cardName(sacrificed)} to cast ${name}.` }, { by: p.id });
+    }
+    const from = o.zone;
     const { obj } = moveObject(game, o, to, { by: p.id, controller: p.id });
     if (obj && face && card?.layout === 'modal_dfc') obj.face = face;
+    if (obj && targets) obj.targets = targets;
+    if (obj && modes) obj.modes = modes;
+    if (obj && x) obj.x = x;
+    if (obj && alt?.alt === 'flashback') obj.flashback = true;
+    if (obj && alt?.alt === 'evoke') obj.evoked = true;
+    if (obj && to === 'stack') {
+      record(game, { type: 'cast', uid: obj.uid, pid: p.id, from, noncreature: !/\bCreature\b/.test(f?.type || ''), paidBy: spentFrom, commanderType: sharesCommanderType(game, p.id, f?.type) });
+      for (const t of targets || []) if (game.objects.get(t)?.zone === 'battlefield') record(game, { type: 'targeted', uid: t, by: p.id, spell: obj.uid });
+    }
     if (fromCommand) {
       p.commanderCasts += 1;
       game.emit('commanderCast', { pid: p.id, uid: obj.uid, casts: p.commanderCasts, text: `${p.name} has cast their commander ${p.commanderCasts === 1 ? 'once' : `${p.commanderCasts} times`} (tax now {${2 * p.commanderCasts}}).` }, { by: p.id });
@@ -146,13 +249,31 @@ export const SANDBOX = {
   // names the colour when it can make more than one, and `mana: false` taps it for nothing.
   // Untapping it again in the same step takes back mana it made that is still in the pool.
   tap(game, p, a) {
+    const WUBRG_ORDER = ['W', 'U', 'B', 'R', 'G'];
     const o = onBattlefield(game, p, a.uid);
     const was = o.tapped;
     const src = !was && o.controller === p.id && a.mana !== false ? manaSources(game, p.id).find((s) => s.uid === o.uid) : null;
     const stamp = `${game.turn?.number}:${game.turn?.step}`;
     o.tapped = a.tapped == null ? !o.tapped : !!a.tapped;
     let made = '';
-    if (src && o.tapped && (isLandType(game.card(o.card)?.type) || o.token?.types?.includes('Land') || a.mana)) {
+    const filtering = src?.filter && o.tapped && (!src.units.length || (typeof a.mana === 'string' && a.mana.length === 2));
+    if (filtering) {
+      // Signets and filter lands: pay the activation from the pool, then add both mana.
+      const f = src.filter;
+      const want = typeof a.mana === 'string' ? a.mana.toUpperCase().split('') : [];
+      const colors = f.units.map((u, i) => {
+        if (u.length === 1) return u[0];
+        if (!want[i] || !u.includes(want[i])) { o.tapped = was; throw new GameError(`Choose what ${src.name} adds (${u.join(' or ')} for each)`); }
+        return want[i];
+      });
+      const payable = f.cost || ['C', ...WUBRG_ORDER];
+      const paid = payable.find((c) => p.manaPool[c] > 0);
+      if (!paid) { o.tapped = was; throw new GameError(`${src.name} needs {${f.cost ? f.cost.join('/') : 1}} in your mana pool first`); }
+      p.manaPool[paid] -= 1;
+      for (const c of colors) p.manaPool[c] = Math.min(LIMITS.mana, p.manaPool[c] + 1);
+      o.madeMana = { at: stamp, colors, paid };
+      made = ` paying {${paid}} for ${colors.map((c) => `{${c}}`).join('')}`;
+    } else if (src && src.units.length && o.tapped && (isLandType(game.card(o.card)?.type) || o.token?.types?.includes('Land') || a.mana)) {
       const want = typeof a.mana === 'string' ? a.mana.toUpperCase() : null;
       const colors = src.units.map((u) => {
         if (u.length === 1) return u[0];
@@ -161,13 +282,18 @@ export const SANDBOX = {
         return want;
       });
       for (const c of colors) p.manaPool[c] = Math.min(LIMITS.mana, p.manaPool[c] + 1);
-      o.madeMana = { at: stamp, colors };
-      made = ` for ${colors.map((c) => `{${c}}`).join('')}${src.extra ? ` (${src.extra})` : ''}`;
+      const hurt = painOf(src.pain, colors);
+      if (hurt) p.life -= hurt;
+      const counter = src.counterCost && colors.some((c) => src.counterCost.colors.includes(c)) ? src.counterCost.kind : null;
+      if (counter) o.counters[counter] -= 1; // Vivid lands
+      o.madeMana = { at: stamp, colors, hurt, counter };
+      made = ` for ${colors.map((c) => `{${c}}`).join('')}${hurt ? ` (it dealt ${hurt} damage to ${p.name}: ${p.life})` : counter ? ` (removing a ${counter} counter)` : src.extra ? ` (${src.extra})` : ''}`;
     } else if (was && !o.tapped && o.madeMana) {
-      if (o.madeMana.at === stamp) for (const c of o.madeMana.colors) p.manaPool[c] = Math.max(0, p.manaPool[c] - 1);
+      if (o.madeMana.at === stamp) { for (const c of o.madeMana.colors) p.manaPool[c] = Math.max(0, p.manaPool[c] - 1); if (o.madeMana.hurt) p.life += o.madeMana.hurt; if (o.madeMana.paid) p.manaPool[o.madeMana.paid] += 1; if (o.madeMana.counter) o.counters[o.madeMana.counter] = (o.counters[o.madeMana.counter] || 0) + 1; }
       o.madeMana = null;
     }
     emitAbout(game, p, 'tap', { uid: o.uid, tapped: o.tapped }, [o], (n) => `${p.name} ${o.tapped ? 'tapped' : 'untapped'} ${n}${made}.`);
+    if (src?.sacrifice && made && o.zone === 'battlefield') moveObject(game, o, 'graveyard', { by: p.id }); // Treasure: sacrificed for its mana
   },
 
   untapAll(game, p) {
@@ -351,6 +477,9 @@ export const SANDBOX = {
       if (listed) throw new GameError('You are not looking at anything');
       return;
     }
+    const used = (ks) => ks.some((k) => Array.isArray(lists[k]) && lists[k].length);
+    if (peek.resume && peek.reason === 'surveil' && used(['bottom', 'hand', 'exile'])) throw new GameError('Surveil puts cards on top of your library or into your graveyard');
+    if (peek.resume && peek.reason !== 'surveil' && used(['graveyard', 'hand', 'exile'])) throw new GameError('Scry puts cards on the top or the bottom of your library');
     if (peek.from !== 'library') {
       p.peek = null;
       return game.emit('peekDone', { pid: p.id, text: `${p.name} is done looking.` }, { by: p.id });
@@ -376,9 +505,12 @@ export const SANDBOX = {
         moved.push(moveObject(game, game.objects.get(uid), zone, { by: p.id }));
       }
     }
-    const parts = [lists.top.length && `${lists.top.length} on top`, lists.bottom.length && `${lists.bottom.length} on the bottom`].filter(Boolean);
+    const parts = [lists.top.length && `${lists.top.length} on top`, lists.bottom.length && `${lists.bottom.length} on the bottom`, lists.graveyard.length && `${lists.graveyard.length} into the graveyard`].filter(Boolean);
     const whose = (peek.of ?? p.id) === p.id ? '' : ` at ${game.playerName(peek.of)}'s library`;
     game.emit('peekDone', { pid: p.id, of: peek.of ?? p.id, top: lists.top.length, bottom: lists.bottom.length, text: `${p.name} is done looking${whose}${parts.length ? `: ${parts.join(', ')}` : ''}.` }, { by: p.id });
+    // A scry from a resolving spell (Opt, Dissolve): the spell carries on now.
+    const waiting = peek.resume && game.objects.get(peek.resume);
+    if (waiting?.zone === 'stack' && waiting.resolving) { waiting.resolving.answer = ['done']; resolveTop(game, waiting.uid); }
   },
 
   // Everyone sees it for a few seconds (the client shows it from the event; later states drop it).
@@ -404,9 +536,22 @@ export const SANDBOX = {
     if (a.pt != null && !pt) throw new GameError('Power and toughness are two numbers');
     if (a.keywords != null && !Array.isArray(a.keywords)) throw new GameError('Keywords are a list');
     const keywords = Array.isArray(a.keywords) ? [...new Set(a.keywords.slice(0, 50).map((k) => clean(k, 30)).filter(Boolean))].slice(0, 10) : o.temp.keywords;
-    o.temp = { pt, keywords };
+    o.temp = { ...o.temp, pt, keywords };
     const what = [pt && pt.join('/'), keywords.length && keywords.join(', ')].filter(Boolean).join(', ') || 'no changes';
     emitAbout(game, p, 'pt', { uid: o.uid, pt, keywords }, [o], (n) => `${p.name}: ${n} is ${what} until end of turn.`);
+  },
+
+  // Keywords a permanent has until end of turn, set by hand (a card's "gains flying as long as…"):
+  // { uid, keywords: [...] } replaces the list; the rest of its until-end-of-turn changes stay.
+  keywords(game, p, a) {
+    const o = onBattlefield(game, p, a.uid);
+    if (!Array.isArray(a.keywords)) throw new GameError('Keywords are a list');
+    const keywords = [...new Set(a.keywords.slice(0, 50).map((k) => clean(k, 30).toLowerCase()).filter(Boolean))].slice(0, 15);
+    const was = o.temp.keywords || [];
+    o.temp = { ...o.temp, keywords };
+    const gained = keywords.filter((k) => !was.includes(k)), lost = was.filter((k) => !keywords.includes(k));
+    const what = [gained.length && `gains ${gained.join(', ')}`, lost.length && `loses ${lost.join(', ')}`].filter(Boolean).join(' and ') || 'is unchanged';
+    emitAbout(game, p, 'keywords', { uid: o.uid, keywords }, [o], (n) => `${p.name}: ${n} ${what} until end of turn.`);
   },
 
   // Combat (combat.js): attack, declareAttackers, block, declareBlockers, combatDamage.
@@ -420,6 +565,7 @@ export const SANDBOX = {
 
   nextStep(game, p, a) { stackEmpty(game); nextStep(game, p, typeof a?.to === 'string' ? a.to : null); },
   endTurn(game, p) { stackEmpty(game); endTurn(game, p); },
+  discardToHand(game, p, a) { stackEmpty(game); discardToHandSize(game, p, a.uids); },
 
   // A player who has been gone a while (closed the tab, lost the connection) can be taken out of the
   // game by the others, so a free-for-all isn't stuck waiting for them. They can't come back to it.

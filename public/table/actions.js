@@ -27,29 +27,97 @@ export function needsCast(ctx, uid, to) {
   if (to === 'stack') return from !== 'stack';
   return to === 'battlefield' && (from === 'hand' || from === 'command') && !isLand(cardOf(ctx.state, obj));
 }
-// What the server says I can pay for (hand and command zone); elsewhere the server decides.
+// What the server says I can pay for and cast now (hand and command zone); elsewhere the server decides.
 export function canCast(ctx, uid) {
   const faces = ctx.state.mana?.castable?.[uid];
-  return !faces || faces.some((f) => f.ok && !f.land);
+  return !faces || faces.some((f) => f.ok && f.now !== false && !f.land);
+}
+// A land in my hand: can I play it now? (The server says: own turn, main phase, empty stack, once a turn.)
+export function landNow(ctx, uid) {
+  const f = (ctx.state.mana?.castable?.[uid] || []).find((x) => x.land);
+  return f ? { ok: f.now !== false, why: f.late || null } : { ok: true, why: null };
+}
+// Why it can't be cast now, for a toast or a menu label: no mana, or sorcery-speed timing.
+export function whyNotCast(ctx, uid) {
+  const spells = (ctx.state.mana?.castable?.[uid] || []).filter((f) => !f.land);
+  if (!spells.length || spells.some((f) => f.ok && f.now !== false)) return null;
+  const paid = spells.find((f) => f.ok);
+  return paid ? { timing: true, text: paid.late } : { timing: false, text: 'not enough mana' };
+}
+// The cast menu items for a card in hand or another zone: Cast, Cast choosing the mana, and Cast
+// anyway (ignoring timing) when only the timing is in the way.
+function castItems(ctx, uid) {
+  const faces = (ctx.state.mana?.castable?.[uid] || []).filter((f) => !f.land);
+  const ok = canCast(ctx, uid);
+  const why = whyNotCast(ctx, uid);
+  const fromYard = faces.some((f) => f.from === 'graveyard');
+  const cost = faces.length === 1 && faces[0].cost && !fromYard ? ` ${faces[0].cost}` : '';
+  const out = [];
+  if (!fromYard) {
+    const normal = !faces.length || faces.some((f) => f.normal !== false && f.ok && f.now !== false);
+    const late = faces.find((f) => f.now === false)?.late;
+    out.push({ label: normal ? `Cast${cost}` : `Cast${cost} (${late || why?.text || 'not enough mana'})`, group: 'primary', disabled: !normal, run: () => castCard(ctx, uid) });
+    out.push({ label: 'Cast, choosing the mana…', group: 'primary', disabled: !normal, run: () => castCard(ctx, uid, { manual: true }) });
+  }
+  // alternative costs: flashback (from a graveyard), evoke, spectacle
+  for (const f of faces) {
+    for (const a of f.alts || []) {
+      const can = a.ok && f.now !== false;
+      const why2 = a.met === false ? 'no opponent lost life this turn' : !a.ok ? 'not enough mana' : f.now === false ? f.late : '';
+      out.push({ label: `Cast with ${a.alt} ${a.cost}${why2 ? ` (${why2})` : ''}`, group: 'primary', disabled: !can, run: () => castCard(ctx, uid, { alt: a.alt }) });
+    }
+  }
+  if (why?.timing) out.push({ label: 'Cast anyway (ignore timing)', group: 'primary', run: () => castCard(ctx, uid, { anyway: true }) });
+  return out;
+}
+
+// Name what a target is: a player, a card, or a face-down one.
+export function targetLabel(state, t, me) {
+  const p = state.players.find((x) => x.id === t);
+  if (p) return p.id === me ? `${p.name} (you)` : p.name;
+  const o = state.objects[t];
+  const c = o && cardOf(state, o);
+  if (!c || o.faceDown) return o?.zone === 'stack' ? 'a face-down spell' : 'a face-down card';
+  const owner = state.players.find((x) => x.id === o.controller);
+  const where = o.zone === 'stack' ? ' (spell)' : o.zone === 'graveyard' ? ' (graveyard)' : owner && o.controller !== me ? ` (${owner.name}'s)` : '';
+  return `${cardName(c, o.face || 0)}${where}`;
+}
+
+// Choose targets: none when there is no choice to make, else a list (opponents and theirs first, as the
+// server orders them). Resolves to the target list, [] for none, or null if cancelled.
+export async function chooseTargets(ctx, title, t) {
+  if (!t) return [];
+  const { legal, min = 1, max = 1 } = t;
+  if (legal.length < min) { ctx.ui.toast(`${title}: no legal target`, { kind: 'error' }); return null; }
+  if (min === max && legal.length === min) return legal.slice();
+  return ctx.ui.pickList(title, legal.map((u) => ({ value: u, label: targetLabel(ctx.state, u, ctx.me) })), { min, max });
 }
 
 // Cast: pick the half (split cards) and X, optionally pick the mana sources (`manual`), then send it.
-export async function castCard(ctx, uid, { to = 'stack', manual = false } = {}) {
+export async function castCard(ctx, uid, { to = 'stack', manual = false, anyway = false, alt = null } = {}) {
   const { state, ui } = ctx;
   const card = cardOf(state, state.objects[uid]);
   const name = cardName(card);
   const faces = state.mana?.castable?.[uid];
   const action = { type: 'cast', uid, to };
+  if (anyway) action.anyway = true;
+  if (alt) action.alt = alt;
+  let chosen = null;
   if (faces) {
-    const spells = faces.filter((f) => !f.land);
-    const ok = spells.filter((f) => f.ok);
-    if (!ok.length) { ui.toast(`Not enough mana for ${name}${spells[0]?.cost ? ` (${spells[0].cost})` : ''}`, { kind: 'error' }); return; }
+    const spells = faces.filter((f) => !f.land && (!alt || f.alts?.some((a) => a.alt === alt)));
+    const ok = spells.filter((f) => (alt ? f.alts.find((a) => a.alt === alt).ok : f.ok) && (anyway || f.now !== false));
+    if (!ok.length) {
+      const late = spells.find((f) => f.ok && f.now === false);
+      ui.toast(late ? `${late.name} can be cast ${late.late}` : `Not enough mana for ${name}${spells[0]?.cost ? ` (${spells[0].cost})` : ''}`, { kind: 'error' });
+      return;
+    }
     let f = ok[0];
     if (ok.length > 1) {
       f = await ui.choose(`Cast which half of ${name}?`, ok.map((o, i) => ({ label: `${o.name} ${o.cost}`, value: o, primary: i === 0 })));
       if (!f) return;
     }
     action.face = f.face;
+    chosen = f;
     if (to === 'battlefield' && !f.permanent) action.to = 'stack';
     if (f.hasX) {
       const r = await ui.form(`Choose X for ${f.name} (at most ${f.maxX})`, [{ name: 'x', label: 'X', type: 'number', value: f.maxX }]);
@@ -57,12 +125,76 @@ export async function castCard(ctx, uid, { to = 'stack', manual = false } = {}) 
       action.x = clamp(Math.floor(Number(r.x) || 0), 0, f.maxX);
     }
   }
+  // A modal spell: choose its mode(s) first; the targets are then the chosen mode's.
+  if (chosen?.modes && action.to === 'stack') {
+    const n = chosen.choose || 1;
+    const opts = chosen.modes.map((m) => ({ value: m.index, label: m.text || `Mode ${m.index + 1}`, disabled: !m.ok, sub: m.ok ? null : 'no legal target' }));
+    const picked = n === 1
+      ? await ui.choose(`${chosen.name}: choose one`, [...opts, { label: 'Cancel', value: null }], { sub: 'Hide this with “See the board” to look before you choose.' }).then((v) => (v == null ? null : [v]))
+      : await ui.pickList(`${chosen.name}: choose ${n}`, opts.filter((o) => !o.disabled), { min: n, max: n });
+    if (!picked) return;
+    action.modes = picked;
+    const aimed = picked.map((i) => chosen.modes[i]).find((m) => m.targets);
+    if (aimed) chosen = { ...chosen, targets: aimed.targets };
+  }
+  // A scripted spell with targets: picked here (by itself when there is only the one).
+  if (chosen?.targets && action.to === 'stack') {
+    const ts = await chooseTargets(ctx, `${chosen.name}: choose ${chosen.targets.max > 1 ? 'targets' : 'a target'}`, chosen.targets);
+    if (!ts) return;
+    action.targets = ts;
+  }
+  // An additional cost: sacrifice a creature (Village Rites).
+  if (chosen?.sacrifice) {
+    if (!chosen.sacrifice.length) { ui.toast(`${chosen.name} needs a creature to sacrifice`, { kind: 'error' }); return; }
+    const s = await ui.pickList(`Sacrifice which creature to cast ${chosen.name}?`, chosen.sacrifice.map((u) => ({ value: u, label: targetLabel(state, u, ctx.me) })));
+    if (!s) return;
+    action.sacrifice = s[0];
+  }
   if (manual) {
     const pay = await ui.pickMany(`Click the lands and other sources that pay for ${name}`, (u) => !!state.mana?.sources?.[u], 'Cast');
     if (!pay) return;
     action.pay = pay;
   }
   ctx.send(action);
+}
+
+// Keywords until end of turn, toggled by hand (a card's "has flying as long as…"); the rules the
+// engine runs (flying, menace, trample…) then apply to it.
+const GRANTABLE = [['flying', 'Flying'], ['menace', 'Menace'], ['trample', 'Trample'], ['haste', 'Haste'], ['vigilance', 'Vigilance'], ['lifelink', 'Lifelink'], ['deathtouch', 'Deathtouch'], ['first strike', 'First strike'], ['double strike', 'Double strike'], ['reach', 'Reach'], ['hexproof', 'Hexproof'], ['indestructible', 'Indestructible'], ['unblockable', 'Can’t be blocked'], ['defender', 'Defender']];
+export async function grantKeywords(ctx, uid) {
+  const obj = ctx.state.objects[uid];
+  if (!obj) return;
+  const now = (obj.temp?.keywords || []).map((k) => String(k).toLowerCase());
+  const extra = now.filter((k) => !GRANTABLE.some(([v]) => v === k)).map((k) => [k, k[0].toUpperCase() + k.slice(1)]);
+  const name = cardName(cardOf(ctx.state, obj), obj.face || 0);
+  const picked = await ctx.ui.pickList(`${name}: keywords until end of turn`, [...GRANTABLE, ...extra].map(([value, label]) => ({ value, label })), { min: 0, max: GRANTABLE.length + extra.length, selected: now, okLabel: 'Apply', sub: 'Toggle what it has this turn (from a card’s condition). They wear off at end of turn.' });
+  if (!picked) return;
+  ctx.send({ type: 'keywords', uid, keywords: picked });
+}
+
+// Activate an ability of a permanent I control (equip, Sakura-Tribe Elder): targets first, then send.
+export async function activateAbility(ctx, uid, ab) {
+  let sacrifice = null;
+  if (ab.sacrifice) {
+    const s = await ctx.ui.pickList(`${ab.text}: sacrifice which?`, ab.sacrifice.map((u) => ({ value: u, label: targetLabel(ctx.state, u, ctx.me) })));
+    if (!s) return;
+    sacrifice = s[0];
+  }
+  let discard = null;
+  if (ab.discard) {
+    const d = await ctx.ui.pickList(`${ab.text}: discard which card?`, ab.discard.map((u) => ({ value: u, label: targetLabel(ctx.state, u, ctx.me) })));
+    if (!d) return;
+    discard = d[0];
+  }
+  const legal = ab.targets && sacrifice ? ab.targets.filter((u) => u !== sacrifice) : ab.targets;
+  const t = ab.targets ? await chooseTargets(ctx, ab.text, { legal, min: ab.upTo != null ? 0 : 1, max: ab.upTo ?? 1 }) : [];
+  if (!t) return;
+  ctx.send({ type: 'activate', uid, index: ab.index, ...(t.length && { targets: t }), ...(sacrifice && { sacrifice }), ...(discard && { discard }) });
+}
+function abilityItems(ctx, uid) {
+  return (ctx.state.mana?.abilities?.[uid] || []).map((ab) => ({
+    label: ab.ok ? ab.text : `${ab.text} (${ab.why || 'can\'t pay'})`, group: 'primary', disabled: !ab.ok, run: () => activateAbility(ctx, uid, ab),
+  }));
 }
 
 // Tap (or untap) a permanent. Your land that makes more than one colour asks which.
@@ -99,14 +231,49 @@ export async function moveObj(ctx, uid, to, extra = {}) {
   }
   const action = { type: 'move', uid, to, ...extra };
   if (to !== 'library') delete action.index;
+  if (to === 'battlefield' && obj?.zone !== 'battlefield') {
+    const asks = await entersChoices(ctx, obj);
+    if (!asks) return;
+    Object.assign(action, asks);
+  }
   ctx.send(action);
+}
+
+// What a card asks as it enters: "you may pay 2 life; if you don't, it enters tapped" (shock lands),
+// "choose a color" (Thriving lands). null: the player cancelled.
+const COLOR_OPTS = [['W', 'White'], ['U', 'Blue'], ['B', 'Black'], ['R', 'Red'], ['G', 'Green']];
+async function entersChoices(ctx, obj) {
+  const card = cardOf(ctx.state, obj);
+  const enters = card?.scripting?.enters;
+  if (!enters) return {};
+  const out = {};
+  const name = cardName(card, obj.face || 0);
+  if (enters.chooseColor) {
+    const opts = COLOR_OPTS.filter(([c]) => c !== enters.chooseColor.not).map(([value, label]) => ({ value, label }));
+    const color = await ctx.ui.choose(`${name}: choose a colour`, opts);
+    if (!color) return null;
+    out.color = color;
+  }
+  if (enters.payLife) {
+    const life = ctx.state.players.find((p) => p.id === ctx.me)?.life ?? 0;
+    const pay = await ctx.ui.choose(`${name}: pay ${enters.payLife} life to have it enter untapped?`, [
+      { label: `Pay ${enters.payLife} life (${life} → ${life - enters.payLife})`, value: 'pay', primary: true, disabled: life < 1 },
+      { label: 'Enter tapped', value: 'tapped' }]);
+    if (!pay) return null;
+    out.payLife = pay === 'pay';
+  }
+  return out;
 }
 
 export function playFromHand(ctx, uid, { manual = false } = {}) {
   const obj = ctx.state.objects[uid];
   const card = cardOf(ctx.state, obj);
   if (!card) return;
-  if (isLand(card)) moveObj(ctx, uid, 'battlefield');
+  if (isLand(card)) {
+    const l = landNow(ctx, uid);
+    if (!l.ok) { ctx.ui.toast(`Lands are played ${l.why} (right-click: Play anyway)`, { kind: 'error' }); return; }
+    moveObj(ctx, uid, 'battlefield');
+  }
   else castCard(ctx, uid, { manual });
 }
 
@@ -129,6 +296,7 @@ export function objectActions(ctx, uid) {
 
   if (zone === 'battlefield') {
     if (mine) {
+      A.push(...abilityItems(ctx, uid));
       A.push({ label: obj.tapped ? 'Untap' : 'Tap', key: keyLabel(ctx.settings?.keybinds?.tapHovered || 'T'), group: 'primary', run: () => tapObj(ctx, uid) });
       if (!obj.tapped && state.mana?.sources?.[uid]?.creature) A.push({ label: 'Tap for mana', group: 'primary', run: () => tapObj(ctx, uid, { forMana: true }) });
       if (isCreature(card, obj.face) || obj.attacking) A.push(...combatActions(ctx, uid));
@@ -141,6 +309,7 @@ export function objectActions(ctx, uid) {
         const r = await ctx.ui.form('Counters', [{ name: 'kind', label: 'Kind', value: '+1/+1', list: ['+1/+1', '-1/-1', 'loyalty', 'charge', 'shield', 'stun', 'oil', 'lore', 'time'] }, { name: 'delta', label: 'Add (negative removes)', type: 'number', value: 1 }]);
         if (r && r.kind && Number(r.delta)) send({ type: 'counter', uid, kind: r.kind.trim(), delta: Number(r.delta) });
       } });
+      A.push({ label: obj.temp?.keywords?.length ? `Keywords this turn (${obj.temp.keywords.join(', ')})…` : 'Give keywords this turn…', group: 'other', run: () => grantKeywords(ctx, uid) });
       A.push({ label: 'P/T until end of turn…', group: 'other', run: async () => {
         const base = obj.temp?.pt || printedPT(card, obj.face) || [0, 0];
         const r = await ctx.ui.form('Until end of turn', [{ name: 'p', label: 'Power', type: 'number', value: base[0] }, { name: 't', label: 'Toughness', type: 'number', value: base[1] }, { name: 'kw', label: 'Gains keywords (comma separated)', value: (obj.temp?.keywords || []).join(', ') }], { extra: obj.temp?.pt ? { label: 'Clear', value: 'clear' } : null });
@@ -170,14 +339,13 @@ export function objectActions(ctx, uid) {
     }
   } else if (zone === 'hand' && owned) {
     if (card && isLand(card)) {
-      A.push({ label: 'Play land', group: 'primary', run: () => playFromHand(ctx, uid) });
-      mv('To battlefield', 'battlefield');
+      const l = landNow(ctx, uid);
+      A.push({ label: l.ok ? 'Play land' : `Play land (${l.why})`, group: 'primary', disabled: !l.ok, run: () => playFromHand(ctx, uid) });
+      if (!l.ok) A.push({ label: 'Play anyway (extra land drop)', group: 'primary', run: () => moveObj(ctx, uid, 'battlefield', { anyway: true }) });
+      mv('To battlefield, not played (an effect)', 'battlefield', { free: true });
     } else {
-      const faces = (state.mana?.castable?.[uid] || []).filter((f) => !f.land);
-      const ok = canCast(ctx, uid);
-      const cost = faces.length === 1 && faces[0].cost ? ` ${faces[0].cost}` : '';
-      A.push({ label: ok ? `Cast${cost}` : `Cast${cost} (not enough mana)`, group: 'primary', disabled: !ok, run: () => castCard(ctx, uid) });
-      A.push({ label: 'Cast, choosing the mana…', group: 'primary', disabled: !ok, run: () => castCard(ctx, uid, { manual: true }) });
+      A.push(...castItems(ctx, uid));
+      A.push(...abilityItems(ctx, uid)); // cycling, landcycling
       mv('To stack without paying', 'stack', { free: true });
       mv('To battlefield without paying', 'battlefield', { free: true });
     }
@@ -195,17 +363,19 @@ export function objectActions(ctx, uid) {
       mv('Exile', 'exile');
     }
   } else if (['graveyard', 'exile', 'command', 'library'].includes(zone) && owned) {
+    // a land here: played if a card lets me (Crucible of Worlds, Oracle of Mul Daya), else by hand
+    if (card && isLand(card) && zone !== 'command') {
+      const l = state.mana?.landsElsewhere?.[uid];
+      if (l) A.push({ label: l.now ? `Play land (${l.via})` : `Play land (${l.late})`, group: 'primary', disabled: !l.now, run: () => moveObj(ctx, uid, 'battlefield', { play: true }) });
+      else A.push({ label: 'Play land anyway (a card lets me)', group: 'primary', run: () => moveObj(ctx, uid, 'battlefield', { play: true, anyway: true }) });
+    }
     mv('To hand', 'hand');
-    mv('To battlefield', 'battlefield');
+    mv(card && isLand(card) ? 'To battlefield, not played (an effect)' : 'To battlefield', 'battlefield');
     if (zone !== 'graveyard') mv('To graveyard', 'graveyard');
     if (zone !== 'exile') mv('Exile', 'exile');
     if (zone !== 'library') { mv('Library top', 'library', { index: 0 }); mv('Library bottom', 'library', { index: -1 }); }
     if (!(card && isLand(card))) {
-      const ok = canCast(ctx, uid);
-      const faces = (state.mana?.castable?.[uid] || []).filter((f) => !f.land);
-      const cost = faces.length === 1 && faces[0].cost ? ` ${faces[0].cost}` : '';
-      A.push({ label: ok ? `Cast${cost}` : `Cast${cost} (not enough mana)`, group: 'primary', disabled: !ok, run: () => castCard(ctx, uid) });
-      A.push({ label: 'Cast, choosing the mana…', group: 'primary', disabled: !ok, run: () => castCard(ctx, uid, { manual: true }) });
+      A.push(...castItems(ctx, uid));
       mv('To stack without paying', 'stack', { free: true });
       if (zone === 'command') mv('To battlefield without paying', 'battlefield', { free: true });
     }

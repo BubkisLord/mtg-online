@@ -1,5 +1,8 @@
 // Objects and zones: where every card is, who may see it, and moving it (with a new uid, rule 400.7).
 // Nothing here checks permissions; sandbox.js does that before calling in.
+import { revealsTop } from './statics.js';
+
+import { characteristics, scriptOf } from './layers.js';
 
 export const STEPS = ['untap', 'upkeep', 'draw', 'main1', 'beginCombat', 'attackers', 'blockers', 'damage', 'endCombat', 'main2', 'end', 'cleanup'];
 export const SHARED_ZONES = ['battlefield', 'stack', 'exile'];
@@ -25,7 +28,7 @@ export function newObject(game, { card = null, owner, controller = owner, zone, 
     uid: game.newUid(), card, owner, controller, zone,
     tapped: false, faceDown: !!faceDown, face: 0, counters: {},
     attachedTo: null, damage: 0, summoningSick: zone === 'battlefield', isCommander, commanderId,
-    token, temp: { pt: null, keywords: [] }, revealedTo: [], revealUntil: 0, attacking: null, blocking: null, blocked: false, blockOrder: 0, note: '', madeMana: null,
+    token, temp: { pt: null, keywords: [] }, revealedTo: [], revealUntil: 0, attacking: null, blocking: null, blocked: false, blockOrder: 0, note: '', madeMana: null, chosenColor: null,
   };
   game.objects.set(obj.uid, obj);
   return obj;
@@ -37,7 +40,8 @@ export function canSee(game, obj, pid) {
   if (pid && obj.revealedTo.includes(pid)) return true;
   if (pid && game.playerById(pid)?.peek?.uids.includes(obj.uid)) return true;
   if (obj.zone === 'hand') return pid === obj.owner;
-  if (obj.zone === 'library') return false;
+  // a library is hidden, except a top card revealed by a static (Oracle of Mul Daya, Courser of Kruphix)
+  if (obj.zone === 'library') return game.zones.byPlayer[obj.owner]?.library[0] === obj.uid && revealsTop(game, obj.owner);
   if (obj.faceDown) return pid != null && (pid === obj.owner || pid === obj.controller);
   return true;
 }
@@ -65,8 +69,11 @@ function insert(list, uid, zone, index) {
 
 // Move a card to another zone. It becomes a new object (new uid) with fresh state, except tokens
 // leaving the battlefield, which cease to exist. Returns { obj (new or null), old }.
-export function moveObject(game, old, to, { index = null, faceDown = false, controller = null, by = null, quiet = false } = {}) {
+export function moveObject(game, old, to, { index = null, faceDown = false, controller = null, by = null, quiet = false, enter = null } = {}) {
   const from = old.zone;
+  // What it was, for triggers ("when this dies") and morbid: read before it leaves.
+  const was = (from === 'battlefield' || to === 'battlefield') && !old.ability ? characteristics(game, old) : null;
+  if (old.ability) { removeObject(game, old); return { obj: null, old }; } // an ability leaving the stack just ends
   const visibleBefore = { public: canSee(game, old, null), seers: seersOf(game, old) };
   removeObject(game, old);
   let obj = null;
@@ -79,9 +86,95 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
       token: old.token, isCommander: old.isCommander, commanderId: old.commanderId,
     });
     insert(zoneList(game, to, obj.owner), obj.uid, to, index);
+    if (to === 'battlefield') {
+      chooseColorOnEntry(game, obj, enter);
+      if (entersTapped(game, obj, enter)) obj.tapped = true;
+    }
+    // "enters with N +1/+1 counters on it" (a script's `entersWith: { kind: n }`)
+    if (to === 'battlefield') {
+      for (const [kind, v] of Object.entries(scriptOf(game, obj)?.entersWith || {})) {
+        const n = v === 'X' ? (from === 'stack' ? old.x || 0 : 0) : v;
+        if (n) obj.counters[kind] = (obj.counters[kind] || 0) + n;
+      }
+    }
+  }
+  if (was && from !== to) {
+    const now = obj && to === 'battlefield' ? characteristics(game, obj) : was;
+    const creature = to === 'battlefield' ? now.creature : was.creature;
+    if (from === 'battlefield' && to === 'graveyard' && was.creature && game.turn) game.turn.creatureDied = true;
+    (game.trig ||= []).push({ type: 'move', from, to, oldUid: old.uid, newUid: obj?.uid ?? null, card: old.card, face: old.face || 0, controller: obj && to === 'battlefield' ? obj.controller : old.controller, owner: old.owner,
+      token: !!old.token, tokenScript: old.token?.script || null, creature, land: /\bLand\b/.test(now.type), keywords: [...was.keywords], counters: { ...old.counters } });
   }
   if (!quiet) emitZoneChange(game, old, obj, from, to, visibleBefore, by);
+  // "Exile ... until this leaves the battlefield" (Oblivion Ring): those cards come back now.
+  if (from === 'battlefield' && to !== 'battlefield') {
+    for (const uid of [...game.zones.exile]) {
+      const x = game.objects.get(uid);
+      if (x?.exiledUntil === old.uid) moveObject(game, x, 'battlefield', { by: null, controller: x.owner });
+    }
+  }
   return { obj, old };
+}
+
+// "This enters tapped unless you control a Plains or an Island" (a script's `entersTapped`):
+//   true                              always
+//   { unlessControl: [types] }        a Mountain / a Plains or an Island / an Equipment / a Dragon
+//   { unlessCount: { type, n } }      three or more other Swamps
+//   { unlessBasics: 2 }               two or more basic lands
+//   { unlessLands: 2 }                two or more other lands (slow lands)
+//   { maxLands: 2 }                   untapped only with two or fewer other lands (fast lands, Den of the Bugbear: 1)
+//   { unlessOppLands: 8 }             your opponents control eight or more lands (Turbulent lands)
+//   { unlessOpponents: 2 }            two or more opponents
+//   { unlessReveal: [types], orControl?: [types] }  reveal one from your hand (snarls, Gilt-Leaf Palace)
+//   { payLife: 2 }                    you may pay 2 life (shock lands): `enter.payLife` says whether you do
+// `enter` is what the player chose as it entered ({ payLife, color }); without it, the default.
+function entersTapped(game, o, enter) {
+  const rule = scriptOf(game, o)?.entersTapped;
+  if (!rule) return false;
+  if (rule === true) return true;
+  const typeOf = (x) => characteristics(game, x).type;
+  const has = (x, t) => new RegExp(`\\b${t}s?\\b`).test(typeOf(x));
+  const others = game.zones.battlefield.filter((u) => u !== o.uid).map((u) => game.objects.get(u)).filter((x) => x.controller === o.controller);
+  const lands = (xs) => xs.filter((x) => /\bLand\b/.test(typeOf(x))).length;
+  if (rule.payLife) {
+    const p = game.playerById(o.controller);
+    if (!enter?.payLife || p.life < 1) return true;
+    p.life -= rule.payLife;
+    game.emit('life', { pid: p.id, delta: -rule.payLife, life: p.life, text: `${p.name} paid ${rule.payLife} life so ${game.cardName(o)} enters untapped (${p.life}).` }, { by: null, manual: false });
+    return false;
+  }
+  if (rule.unlessOpponents) return game.players.filter((p) => !p.lost && p.id !== o.controller).length < rule.unlessOpponents;
+  if (rule.unlessLands) return lands(others) < rule.unlessLands;
+  if (rule.maxLands != null) return lands(others) > rule.maxLands;
+  if (rule.unlessOppLands) return lands(game.zones.battlefield.map((u) => game.objects.get(u)).filter((x) => x.controller !== o.controller)) < rule.unlessOppLands;
+  if (rule.unlessCount) return others.filter((x) => has(x, rule.unlessCount.type)).length < rule.unlessCount.n;
+  if (rule.unlessReveal) {
+    if ((rule.orControl || []).some((t) => others.some((x) => has(x, t)))) return false;
+    // Revealed by itself when there is one.
+    const hand = zoneList(game, 'hand', o.controller).map((u) => game.objects.get(u));
+    const shown = hand.find((x) => rule.unlessReveal.some((t) => new RegExp(`\\b${t}\\b`).test(game.card(x.card)?.type || '')));
+    if (shown) { game.emit('reveal', { uid: shown.uid, card: shown.card, pid: o.controller, text: `${game.playerName(o.controller)} revealed ${game.cardName(shown)} so ${game.cardName(o)} enters untapped.` }, { by: null, manual: false }); return false; }
+    return true;
+  }
+  if (rule.unlessBasics) return others.filter((x) => /\bBasic\b.*\bLand\b/.test(typeOf(x))).length < rule.unlessBasics;
+  return !(rule.unlessControl || []).some((t) => others.some((x) => has(x, t)));
+}
+
+// "As this land enters, choose a color (other than green)." (a script's `chooseColor: true | { not }`):
+// the player's pick (`enter.color`), else the colour their deck wants most.
+const COLOR_WORD = { W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green' };
+function chooseColorOnEntry(game, o, enter) {
+  const rule = scriptOf(game, o)?.chooseColor;
+  if (!rule) return;
+  const allowed = ['W', 'U', 'B', 'R', 'G'].filter((c) => c !== rule.not);
+  let color = String(enter?.color || '').toUpperCase();
+  if (!allowed.includes(color)) {
+    const count = Object.fromEntries(allowed.map((c) => [c, 0]));
+    for (const z of ['hand', 'library']) for (const u of zoneList(game, z, o.controller)) for (const m of (game.card(game.objects.get(u).card)?.cost || '').matchAll(/\{([WUBRG])\}/g)) if (m[1] in count) count[m[1]] += 1;
+    color = allowed.reduce((best, c) => (count[c] > count[best] ? c : best), allowed[0]);
+  }
+  o.chosenColor = color;
+  game.emit('chooseColor', { uid: o.uid, color, text: `${game.playerName(o.controller)} chose ${COLOR_WORD[color]} for ${game.cardName(o)}.` }, { by: null, manual: false });
 }
 
 // One zoneChange event, with the card's identity and uids only for those who could see it
@@ -148,6 +241,6 @@ export function drawCards(game, pid, n, { by = pid, quiet = false } = {}) {
 export function clearEndOfTurn(game) {
   for (const uid of game.zones.battlefield) {
     const o = game.objects.get(uid);
-    o.damage = 0; o.temp = { pt: null, keywords: [] }; o.attacking = null; o.blocking = null; o.blocked = false; o.blockOrder = 0;
+    o.damage = 0; o.deathtouched = false; o.temp = { pt: null, keywords: [] }; o.attacking = null; o.blocking = null; o.blocked = false; o.blockOrder = 0;
   }
 }

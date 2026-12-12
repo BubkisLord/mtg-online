@@ -1,0 +1,40 @@
+// Static abilities (DESIGN.md "Card scripting"): rules that hold while a permanent is on the
+// battlefield, read from its script's `static` list. v1 covers the land rules:
+//   { extraLands: n }              you may play n additional lands on each of your turns
+//   { playLandsFrom: 'graveyard' } you may play lands from your graveyard (Crucible of Worlds)
+//   { playLandsFrom: 'libraryTop' } you may play lands from the top of your library
+//   { revealTop: true }            play with the top card of your library revealed
+// The layer system for P/T and type changes comes later (M3); these only answer questions the rules ask.
+import { castFaces } from './mana.js';
+import { scriptByName } from '../cards/registry.js';
+
+// Every static ability of the permanents a player controls: [{ ...ability, source: uid, name }].
+export function staticsOf(game, pid) {
+  const out = [];
+  for (const uid of game.zones.battlefield) {
+    const o = game.objects.get(uid);
+    if (o.controller !== pid || o.faceDown) continue;
+    if (o.token) { for (const ab of o.token.script?.static || []) out.push({ ...ab, source: uid, name: o.token.name }); continue; }
+    const card = game.card(o.card);
+    if (!card) continue;
+    const faces = card.faces?.length > 1 ? card.faces.map((f) => f.name) : castFaces(card).map((f) => f.name);
+    const name = faces[o.face || 0] || card.name;
+    for (const ab of (scriptByName(name, card) || scriptByName(card.name, card))?.static || []) out.push({ ...ab, source: uid, name });
+  }
+  return out;
+}
+
+// How many lands this player may play this turn: one, plus each "additional land" static, plus any
+// one-shot extra for this turn (Explore).
+export function landsAllowed(game, pid) {
+  const p = game.playerById(pid);
+  return 1 + staticsOf(game, pid).reduce((n, s) => n + (s.extraLands || 0), 0) + (p?.extraLandsThisTurn || 0);
+}
+
+// The permanent that lets this player play lands from `from` ('graveyard' | 'libraryTop'), or null.
+export function landsFromSource(game, pid, from) {
+  return staticsOf(game, pid).find((s) => s.playLandsFrom === from) || null;
+}
+
+// Is the top card of this player's library revealed to everyone (Oracle of Mul Daya, Courser)?
+export const revealsTop = (game, pid) => staticsOf(game, pid).some((s) => s.revealTop);
