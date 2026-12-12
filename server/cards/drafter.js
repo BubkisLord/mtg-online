@@ -176,9 +176,15 @@ export function sentence(s, ctx = {}) {
     const n = num(m[1]);
     return aimed(r(m[3]), [{ addCounter: m[2] === '+1/+1' ? n : { n, kind: m[2] } }]);
   }
-  if ((m = /^untap (all creatures you control|all attacking creatures|all creatures that attacked this turn|those creatures)$/i.exec(s))) return { effects: [{ untapAll: /attack/i.test(m[1]) ? 'creature.attacking' : 'creature.you' }] };
-  if (/^(?:after this (?:main |combat )?phase, there is an additional combat phase(?: followed by an additional main phase)?|there is an additional combat phase after this phase)$/i.test(s)) return { effects: [{ extraCombat: 1 }] };
-  if ((m = /^untap all (attacking creatures|creatures you control) and after this phase, there is an additional combat phase$/i.exec(s))) return { effects: [{ untapAll: /attack/.test(m[1]) ? 'creature.attacking' : 'creature.you' }, { extraCombat: 1 }] };
+  // "Untap all creatures that attacked this turn. After this main phase, there is an additional combat
+  // phase followed by an additional main phase." (Relentless Assault); "… and there is an additional
+  // combat phase after this phase" (Hellkite Charger)
+  const UNTAP = { 'all creatures you control': 'creature.you', 'all attacking creatures': 'creature.attacking', 'all attacking creatures you control': 'creature.you.attacking', 'all creatures that attacked this turn': 'creature.attackedThisTurn', 'all creatures you control that attacked this turn': 'creature.you.attackedThisTurn', 'those creatures': 'creature.you.attacking' };
+  const EXTRA = '(?:after this (?:main |combat )?phase, )?there is an additional combat phase( followed by an additional main phase)?(?: after this (?:main |combat )?phase)?';
+  const extra = (x) => ({ extraCombat: x ? { n: 1, main: true } : 1 });
+  if ((m = /^untap (all creatures you control|all attacking creatures(?: you control)?|all creatures(?: you control)? that attacked this turn|those creatures)$/i.exec(s))) return { effects: [{ untapAll: UNTAP[m[1].toLowerCase()] }] };
+  if ((m = new RegExp(`^${EXTRA}$`, 'i').exec(s)) && /additional combat/i.test(s)) return { effects: [extra(m[1])] };
+  if ((m = new RegExp(`^untap (all creatures you control|all attacking creatures(?: you control)?|all creatures(?: you control)? that attacked this turn)(?:,)? and ${EXTRA}$`, 'i').exec(s))) return { effects: [{ untapAll: UNTAP[m[1].toLowerCase()] }, extra(m[2])] };
   if (/^you become the monarch$/i.test(s)) return { effects: [{ monarch: true }] };
   if ((m = new RegExp(`^mill ${N} cards?$`, 'i').exec(s))) return { effects: [{ mill: num(m[1]) }] };
   if ((m = new RegExp(`^(target player|target opponent|each opponent|each player) mills ${N} cards?$`, 'i').exec(s))) {
@@ -320,13 +326,32 @@ const FIXED = {
   'Whenever an opponent casts a spell': 'opponentCasts',
   'Whenever another creature you control dies': 'creatureYouControlDies',
   'Whenever you attack': 'youAttack', 'Whenever you gain life': 'youGainLife',
+  'Whenever one or more creatures you control attack': 'youAttack', 'Whenever you attack with one or more creatures': 'youAttack',
 };
 const EVENT = { enters: 'etb', 'enters the battlefield': 'etb', dies: 'dies', attacks: 'attacks', blocks: 'blocks', 'deals combat damage to a player': 'combatDamagePlayer' };
+// "creatures you control" -> "creature you control", "nontoken Elves you control" -> "nontoken Elf you control"
+function singularPhrase(p) {
+  const m = /^(.*?)([A-Za-z]+)( you control| an opponent controls| your opponents control)?$/.exec(p);
+  if (!m) return p;
+  const w = m[2];
+  const one = KIND[w.toLowerCase()] && w === w.toLowerCase() ? w.replace(/s$/, '') : SINGULAR(w);
+  return `${m[1]}${one}${(m[3] || '').replace('your opponents control', 'an opponent controls')}`;
+}
 // "When ~ enters", "Whenever another Dragon you control enters or attacks", "Whenever equipped
 // creature dies" -> [{ on, who?, orSelf? }] or null.
 export function triggerOn(words) {
   const w = words.replace(/^[A-Z][A-Za-z' ]+ — /, '');
   if (FIXED[w]) return [{ on: FIXED[w] }];
+  // "Whenever ~ attacks for the first time each turn" (Aurelia)
+  if (w === 'Whenever ~ attacks for the first time each turn') return [{ on: 'attacks', first: true }];
+  // "Whenever one or more other creatures you control enter / die / deal combat damage to a player":
+  // once for all of them together (batch)
+  let b = /^Whenever one or more (other )?(.+?) (enter|die|deal combat damage to a player|attack)$/.exec(w);
+  if (b) {
+    const subj = subjectOf(`${b[1] ? 'another' : 'a'} ${singularPhrase(b[2])}`);
+    const on = { enter: 'etb', die: 'dies', 'deal combat damage to a player': 'combatDamagePlayer', attack: 'attacks' }[b[3]];
+    return subj ? [{ on, ...subj, batch: true }] : null;
+  }
   const m = /^When(?:ever)? (.+?) ((?:enters(?: the battlefield)?|dies|attacks|blocks|deals combat damage to a player)(?: or (?:enters|dies|attacks|blocks))?)$/.exec(w);
   if (!m) return null;
   const ons = m[2].split(' or ').map((e) => EVENT[e]);
@@ -382,6 +407,7 @@ export function conditionOf(s) {
   if (/^you've cast a noncreature spell this turn$/.test(s)) return { castNoncreature: true };
   if (/^it's your (?:main phase|precombat main phase)$/.test(s)) return { mainPhase: true };
   if (/^it's your turn$/.test(s)) return { yourTurn: true };
+  if (/^(?:it's|this is) the first combat phase (?:of|this) (?:the )?turn$/.test(s)) return { firstCombat: true };
   if (/^you're the monarch$/.test(s)) return { monarch: true };
   return null;
 }
@@ -445,7 +471,7 @@ export function draftScript(card) {
   const script = { status: 'full', drafted: true };
   const spell = /\b(Instant|Sorcery)\b/.test(type);
   const selfWords = /\b(this (?:creature|land|artifact|enchantment|spell|Equipment|token)|this)\b(?= (?:deals|enters|dies|attacks|gets|gains|leaves))|(?<=Sacrifice )this (?:creature|land|artifact|enchantment)|(?<=(?:counters?|counter) on )this (?:creature|artifact)/gi;
-  let did = false, manual = false;
+  let did = false, manual = false, spellLines = null;
   // "Choose one —" then "• …" lines: a modal spell, each mode a part
   const HEAD = /^Choose (one|two|one or more|one or both)(?: —|\. If you control a commander as you cast (?:this spell|~|[^,]+), you may choose both instead\.)$/;
   const ci = lines.findIndex((l) => HEAD.test(l));
@@ -500,7 +526,7 @@ export function draftScript(card) {
     }
     if (!spell && (m = new RegExp(`^~ enters tapped with ${N} (charge|\\+1/\\+1|oil|stun) counters? on it\\.$`).exec(line))) { script.entersTapped = true; (script.entersWith ||= {})[m[2]] = num(m[1]); did = true; continue; }
     if (spell && /^This spell costs \{1\} less to cast for each creature on the battlefield\.$/.test(line)) { script.costLess = 'perCreature'; did = true; continue; }
-    if (/^As an additional cost to cast ~, discard a card\.$/.test(line)) { script.additional = { ...script.additional, discard: 1 }; did = true; continue; }
+    if (/^As an additional cost to cast (?:~|this spell), discard a card\.$/.test(line)) { script.additional = { ...script.additional, discard: 1 }; did = true; continue; }
     if (!spell && (m = /^([A-Z][a-z]+) spells you cast cost \{(\d)\} less to cast\.$/.exec(line)) && !/^(Noncreature|Multicolored|Colorless|White|Blue|Black|Red|Green)$/.test(m[1])) { (script.static ||= []).push({ costLess: Number(m[2]), spells: m[1] }); did = true; continue; }
     if (!spell && (m = new RegExp(`^~ enters with ${N} (\\+1/\\+1|-1/-1|loyalty|charge|oil|shield|stun) counters? on it\\.$`).exec(line))) { (script.entersWith ||= {})[m[2]] = num(m[1]); did = true; continue; }
     if (!spell && (m = /^~ enters with X \+1\/\+1 counters on it\.$/.exec(line))) { (script.entersWith ||= {})['+1/+1'] = 'X'; did = true; continue; }
@@ -533,18 +559,18 @@ export function draftScript(card) {
       did = true;
       continue;
     }
-    if (spell && !script.spell && !script.modes) {
-      const part = partOf(line);
-      if (!part) return null;
-      script.spell = [part];
-      did = true;
-      continue;
-    }
+    // A spell's lines run in order as one part ("Target player mills two cards." then "Draw a card.")
+    if (spell && !script.modes) { (spellLines ||= []).push(line); did = true; continue; }
     // A permanent's line the drafter doesn't understand stays manual; the rest still runs
     // (status partial). A spell is all or nothing.
     if (spell) return null;
     manual = true;
     (script.manual ||= []).push(stripReminder(raw));
+  }
+  if (spellLines) {
+    const part = partOf(spellLines.map((l) => l.replace(/\.$/, '')).join('. '));
+    if (!part) return null;
+    script.spell = [part];
   }
   if (!did) return null;
   if (manual) script.status = 'partial';

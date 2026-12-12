@@ -87,7 +87,7 @@ function beginTurn(game, pid) {
   for (const p of game.players) { p.landsPlayed = 0; p.extraLandsThisTurn = 0; p.drewFromEmpty = false; p.lostLifeThisTurn = false; p.lifeGainedThisTurn = 0; p.lastLife = p.life; }
   turn.creatureDied = false;
   turn.preventCombat = false;
-  turn.extraCombats = 0; turn.spellsCast = {}; turn.noncreatureCast = {};
+  turn.extraPhases = []; turn.queue = []; turn.resumeTo = null; turn.combats = 0; turn.spellsCast = {}; turn.noncreatureCast = {};
   emptyPools(game);
   game.emit('turn', { number: turn.number, active: pid, text: `Turn ${turn.number}: ${game.playerName(pid)}.` }, { by: pid });
   // The untap step has no priority, so it happens and play moves straight on to upkeep.
@@ -163,18 +163,41 @@ function pauseAt(game, { skipOwnStops = false } = {}) {
   return others.length ? { window: others } : null;
 }
 
+// Additional phases ("After this phase, there is an additional combat phase", "… followed by an
+// additional main phase"): the extraCombat effect queues them on the turn as { after: 'combat' |
+// 'main', main } (after the phase it resolved in). Leaving the end of a combat or a main phase, the
+// due ones are played first (a combat runs beginCombat..endCombat; an additional main phase shows as
+// main2), then the turn goes on where it would have. Returns the step to enter, or null.
+const COMBAT_STEPS = ['beginCombat', 'attackers', 'blockers', 'damage', 'endCombat'];
+export const phaseKind = (step) => (COMBAT_STEPS.includes(step) ? 'combat' : step === 'main1' || step === 'main2' ? 'main' : 'other');
+function extraPhaseNext(game) {
+  const t = game.turn;
+  const step = t.step;
+  const kind = step === 'endCombat' ? 'combat' : step === 'main1' || step === 'main2' ? 'main' : null;
+  if (!kind) return null;
+  t.queue ||= [];
+  const due = (t.extraPhases || []).filter((e) => e.after === kind);
+  if (due.length) {
+    t.extraPhases = t.extraPhases.filter((e) => e.after !== kind);
+    if (t.resumeTo == null) t.resumeTo = STEPS[STEPS.indexOf(step) + 1];
+    t.queue.unshift(...due.flatMap((e) => (e.main ? ['combat', 'main'] : ['combat'])));
+  }
+  if (t.queue.length) {
+    const ph = t.queue.shift();
+    game.emit('extraPhase', { phase: ph, text: `${game.playerName(t.active)}: an additional ${ph === 'combat' ? 'combat' : 'main'} phase.` }, { by: null, manual: false });
+    t.freshCombat = true; // a "go to main 2" on the way doesn't skip it
+    return ph === 'combat' ? 'beginCombat' : 'main2';
+  }
+  if (t.resumeTo != null) { const r = t.resumeTo; t.resumeTo = null; return r; }
+  return null;
+}
+
 // One step on: combat's own move (confirm attackers, deal damage), or the next step, or the next turn.
 function stepOnce(game, p) {
   if (combatNextStep(game, p)) return;
   const i = STEPS.indexOf(game.turn.step);
-  // "After this phase, there is an additional combat phase"
-  if (game.turn.step === 'endCombat' && game.turn.extraCombats > 0) {
-    game.turn.extraCombats -= 1;
-    game.emit('extraCombat', { text: `${game.playerName(game.turn.active)}: an additional combat phase.` }, { by: null, manual: false });
-    game.turn.freshCombat = true; // a "go to main 2" on the way doesn't skip it
-    enterStep(game, 'beginCombat');
-    return;
-  }
+  const extra = extraPhaseNext(game);
+  if (extra) { enterStep(game, extra); return; }
   if (i >= STEPS.length - 1) passTurn(game);
   else enterStep(game, STEPS[i + 1]);
 }
@@ -224,6 +247,8 @@ export function nextStep(game, p, to = null) {
   requireActive(game, p, 'move to the next step');
   const n = toDiscard(game);
   if (n) throw new GameError(`Discard ${n === 1 ? 'a card' : `${n} cards`} first (down to ${MAX_HAND})`);
+  // in an additional phase the steps don't run in their usual order: just move on
+  if (to != null && (game.turn.queue?.length || game.turn.resumeTo != null)) to = null;
   if (to != null && !(STEPS.indexOf(to) > STEPS.indexOf(game.turn.step))) throw new GameError('That step is not later in this turn');
   const turnNo = game.turn.number;
   stepOnce(game, p);

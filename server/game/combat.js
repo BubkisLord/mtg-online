@@ -47,6 +47,7 @@ function cantBlock(game, o, attacker) {
 // ---------- lifecycle (called from turns.js) ----------
 export function beginCombat(game) {
   game.combat = { declared: false, defenders: [], blocksDone: [], blockSeq: 0, damage: null };
+  if (game.turn) game.turn.combats = (game.turn.combats || 0) + 1; // "if it's the first combat phase this turn"
 }
 
 // Leaving the damage step: creatures with lethal damage die (rule 704.5g/h), and the damage is final.
@@ -319,6 +320,7 @@ function declareAttackers(game, p) {
     return;
   }
   for (const o of atk) if (!hasKeyword(game, o, 'vigilance')) o.tapped = true;
+  for (const o of atk) { o.temp.attacked = true; o.temp.attacks = (o.temp.attacks || 0) + 1; } // "creatures that attacked this turn", "for the first time each turn"
   for (const o of atk) record(game, { type: 'attack', uid: o.uid, defender: o.attacking, controller: o.controller });
   record(game, { type: 'attackers', controller: p.id, uids: atk.map((o) => o.uid) }); // "whenever you attack"
   c.defenders = [...new Set(atk.map((o) => o.attacking))];

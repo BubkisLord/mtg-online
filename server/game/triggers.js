@@ -152,7 +152,7 @@ function collect(game, ev) {
   if (ev.type === 'attack') {
     const a = game.objects.get(ev.uid);
     if (a) {
-      for (const t of triggersOf(game, a)) if (t.on === 'attacks' && own(t)) add(a.uid, a.card, a.controller, t, { ...ev, subject: a.uid });
+      for (const t of triggersOf(game, a)) if (t.on === 'attacks' && own(t) && !(t.first && (a.temp?.attacks || 0) > 1)) add(a.uid, a.card, a.controller, t, { ...ev, subject: a.uid });
       watchers('attacks', a);
     }
     each('creatureYouControlAttacks', (x) => x.controller === ev.controller);
@@ -238,6 +238,7 @@ function checkObjectIf(game, c, ctx) {
   if (c.yourTurn) return game.turn?.active === me;
   if (c.mainPhase) return game.turn?.active === me && ['main1', 'main2'].includes(game.turn?.step);
   if (c.monarch) return game.monarch === me;
+  if (c.firstCombat) return (game.turn?.combats || 0) <= 1;
   throw new Error(`Unknown condition ${JSON.stringify(c)}`);
 }
 
@@ -336,7 +337,15 @@ export function settle(game) {
     if (game.choices?.length) return;
     const evs = game.trig || [];
     game.trig = [];
-    const found = evs.flatMap((ev) => collect(game, ev));
+    // "Whenever one or more …": a batch trigger fires once for everything that happened together
+    const seen = new Set();
+    const found = evs.flatMap((ev) => collect(game, ev)).filter((t) => {
+      if (!t.def.batch) return true;
+      const key = `${t.source}|${t.def.on}|${t.def.who}|${t.def.text}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
     // APNAP: the active player's triggers go on first (and so resolve last), then each other player
     // in turn order. Within one player, the order they triggered in.
     const order = playersFrom(game, game.turn?.active);

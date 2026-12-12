@@ -37,7 +37,7 @@ test('a permanent with lines the drafter does not know still runs the ones it do
   assert.equal(scriptStatus(T.db.named('Siege-Gang Commander')), 'full', 'its Goblins and "Sacrifice a Goblin" both run');
   assert.equal(scriptStatus(T.db.named('Rapacious Dragon')), 'full');
   assert.equal(scriptStatus(T.db.named('Iron Hills Blacksmith')), 'full');
-  assert.equal(draftScript({ name: 'Spell', type: 'Sorcery', layout: 'normal', text: 'Create a Treasure token.\nMill three cards.' }), null, 'a spell is all or nothing');
+  assert.equal(draftScript({ name: 'Spell', type: 'Sorcery', layout: 'normal', text: 'Create a Treasure token.\nEach player shuffles their hand into their library.' }), null, 'a spell is all or nothing');
 });
 
 test('Treasure: auto-pay uses it last and sacrifices it; tapped by hand it is sacrificed for a colour', () => {

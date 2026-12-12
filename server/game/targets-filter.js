@@ -5,7 +5,7 @@
 //               any (creature, player or planeswalker) · player · opponent · creature · permanent ·
 //               planeswalker · land · artifact · enchantment · spell · card (in a graveyard)
 //   qualifiers: you / notYou (controlled by the source's controller, or not) · other (not the source) ·
-//               attacking · tapped · untapped · withCounter · basic · yourGraveyard ·
+//               attacking · attackedThisTurn · tapped · untapped · withCounter · basic · yourGraveyard ·
 //               equipped / enchanted (what the source is attached to) ·
 //               a colour word (black, white…) · nonX (nonblack, nonland, noncreature, nonAngel) ·
 //               a capitalised word is a type or subtype (Knight, Angel, Land) ·
@@ -27,7 +27,8 @@ const hasType = (line, word) => new RegExp(`\\b${word}\\b`, 'i').test(line);
 // Mana value from the face's cost ({X} counts 0, a hybrid one, {2/W} two)
 export const manaValueOf = (game, o) => {
   if (o.faceDown || o.token && !o.card) return 0;
-  const cost = String(faceOf(game, o).cost || '');
+  const card = game.card(o.card);
+  const cost = String(card?.faces?.[o.face || 0]?.cost ?? card?.cost ?? '');
   let n = 0;
   for (const m of cost.matchAll(/\{([^}]+)\}/g)) { const s = m[1]; n += /^\d+$/.test(s) ? Number(s) : s === 'X' ? 0 : s.startsWith('2/') ? 2 : 1; }
   return n;
@@ -78,6 +79,7 @@ export function matches(game, filter, target, ctx = {}) {
     if (q === 'notYou') { if (o.controller === ctx.controller) return false; continue; }
     if (q === 'other') { if (o.uid === ctx.source) return false; continue; }
     if (q === 'attacking') { if (!o.attacking) return false; continue; }
+    if (q === 'attackedThisTurn') { if (!o.temp?.attacked) return false; continue; }
     if (q === 'tapped') { if (!o.tapped) return false; continue; }
     if (q === 'untapped') { if (o.tapped) return false; continue; }
     if (q === 'equipped' || q === 'enchanted') { if (game.objects.get(ctx.source)?.attachedTo !== o.uid) return false; continue; }

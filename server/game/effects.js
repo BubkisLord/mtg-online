@@ -240,14 +240,15 @@ const EFFECTS = {
       if (!p) return null;
       const hand = zoneList(game, 'hand', by);
       const picked = (ctx.answer || []).filter((u) => hand.includes(u)).slice(0, n);
+      const names = picked.map((u) => game.cardName(game.objects.get(u)) || 'a card');
       for (const u of picked) moveObject(game, game.objects.get(u), 'graveyard', { by, quiet: true });
-      return `${p.name} discarded ${picked.map((u) => game.cardName(game.objects.get(u)) || 'a card').join(', ') || 'nothing'}`;
+      return `${p.name} discarded ${names.join(', ') || 'nothing'}`;
     }
     const pid = pids[0];
     const hand = pid ? zoneList(game, 'hand', pid) : [];
     if (!hand.length) return null;
     const k = Math.min(n, hand.length);
-    if (hand.length <= k) { for (const u of [...hand]) moveObject(game, game.objects.get(u), 'graveyard', { by: pid, quiet: true }); return `${game.playerName(pid)} discarded their hand (${hand.length})`; }
+    if (hand.length <= k) { const all = hand.length; for (const u of [...hand]) moveObject(game, game.objects.get(u), 'graveyard', { by: pid, quiet: true }); return `${game.playerName(pid)} discarded their hand (${all})`; }
     return { wait: { pid, kind: 'resolve', prompt: `${ctx.name}: discard ${k === 1 ? 'a card' : `${k} cards`}`, options: hand.map((u) => ({ value: u, label: game.cardName(game.objects.get(u)), card: game.objects.get(u).card })), min: k, max: k } };
   },
   // Exile; { exile: 'untilSourceLeaves' } (Oblivion Ring) returns it when the source leaves the
@@ -440,10 +441,14 @@ const EFFECTS = {
     return out.join(', ') || null;
   },
   // "After this phase, there is an additional combat phase."
-  extraCombat(game, ctx, n) {
+  // { extraCombat: 1 } or { extraCombat: { n, main: true } } ("… followed by an additional main
+  // phase"): queued after the phase this resolves in (turns.js plays them).
+  extraCombat(game, ctx, v) {
     if (!game.turn) return null;
-    game.turn.extraCombats = (game.turn.extraCombats || 0) + (n || 1);
-    return `${game.playerName(game.turn.active)} gets an additional combat phase`;
+    const { n = 1, main = false } = typeof v === 'object' ? v : { n: v || 1 };
+    const after = ['beginCombat', 'attackers', 'blockers', 'damage', 'endCombat'].includes(game.turn.step) ? 'combat' : 'main';
+    for (let i = 0; i < n; i++) (game.turn.extraPhases ||= []).push({ after, main });
+    return `${game.playerName(game.turn.active)} gets an additional combat phase${main ? ' and main phase' : ''}`;
   },
   // "Untap all creatures you control" ({ untapAll: 'creature.you' }); with `to`, those (target, it).
   untapAll(game, ctx, filter, eff) {
