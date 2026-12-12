@@ -1,0 +1,90 @@
+// Built Commander deck (Gruul). Xenagos, God of Revels: ramp into huge creatures, then give one
+// haste and double its power every combat.
+// Tags: commander-built
+About
+Name Xenagos's Big Stompy
+
+Commander
+1 Xenagos, God of Revels
+
+Deck
+1 Sol Ring
+1 Arcane Signet
+1 Gruul Signet
+1 Talisman of Impulse
+1 Cultivate
+1 Kodama's Reach
+1 Rampant Growth
+1 Farseek
+1 Sakura-Tribe Elder
+1 Llanowar Elves
+1 Elvish Mystic
+1 Wood Elves
+1 Harmonize
+1 Garruk's Uprising
+1 Rishkar's Expertise
+1 Colossal Majesty
+1 Elemental Bond
+1 Return of the Wildspeaker
+1 Zendikar Resurgent
+1 Beast Within
+1 Chaos Warp
+1 Domri's Ambush
+1 Ram Through
+1 Rabid Bite
+1 Nature's Claim
+1 Thrashing Brontodon
+1 Vandalblast
+1 Mizzium Mortars
+1 Lightning Greaves
+1 Swiftfoot Boots
+1 Rhythm of the Wild
+1 Heroic Intervention
+1 Greater Good
+1 Ghalta, Primal Hunger
+1 Pelakka Wurm
+1 Terastodon
+1 Krosan Tusker
+1 Thragtusk
+1 Carnage Tyrant
+1 Hornet Queen
+1 Worldspine Wurm
+1 Verdant Force
+1 Avenger of Zendikar
+1 Inferno Titan
+1 Thundermaw Hellkite
+1 Moldgraf Monstrosity
+1 Gigantosaurus
+1 Colossal Dreadmaw
+1 Pathbreaker Ibex
+1 End-Raze Forerunners
+1 Rampaging Baloths
+1 Regisaur Alpha
+1 Etali, Primal Storm
+1 Ilharg, the Raze-Boar
+1 Old Gnawbone
+1 Goreclaw, Terror of Qal Sisma
+1 Surrak, the Hunt Caller
+1 Garruk's Packleader
+1 Stonehoof Chieftain
+1 Dragonlord Atarka
+1 Bane of Progress
+1 Siege Behemoth
+1 Drumhunter
+1 Savage Ventmaw
+1 Command Tower
+1 Exotic Orchard
+1 Rootbound Crag
+1 Cinder Glade
+1 Karplusan Forest
+1 Game Trail
+1 Gruul Turf
+1 Rockfall Vale
+1 Temple of Abandon
+1 Kessig Wolf Run
+1 Evolving Wilds
+1 Terramorphic Expanse
+1 Fabled Passage
+1 Rugged Highlands
+12 Forest
+9 Mountain

@@ -1,0 +1,90 @@
+// Built Commander deck (Rakdos). Judith, the Scourge Diva: make lots of small bodies, sacrifice them,
+// and drain the table with Blood Artist and friends.
+// Tags: commander-built
+About
+Name Judith's Blood Opera
+
+Commander
+1 Judith, the Scourge Diva
+
+Deck
+1 Sol Ring
+1 Arcane Signet
+1 Rakdos Signet
+1 Talisman of Indulgence
+1 Mind Stone
+1 Fellwar Stone
+1 Commander's Sphere
+1 Wayfarer's Bauble
+1 Thought Vessel
+1 Viscera Seer
+1 Carrion Feeder
+1 Goblin Bombardment
+1 Ashnod's Altar
+1 Phyrexian Altar
+1 Yahenni, Undying Partisan
+1 Blood Artist
+1 Zulaport Cutthroat
+1 Falkenrath Noble
+1 Bastion of Remembrance
+1 Mayhem Devil
+1 Vindictive Vampire
+1 Pitiless Plunderer
+1 Midnight Reaper
+1 Butcher of Malakir
+1 Bitterblossom
+1 Siege-Gang Commander
+1 Goblin Instigator
+1 Beetleback Chief
+1 Mogg War Marshal
+1 Dragon Fodder
+1 Krenko's Command
+1 Hordeling Outburst
+1 Young Pyromancer
+1 Pia and Kiran Nalaar
+1 Gravecrawler
+1 Bloodghast
+1 Reassembling Skeleton
+1 Nether Traitor
+1 Doomed Dissenter
+1 Dreadhorde Butcher
+1 Hellrider
+1 Gravedigger
+1 Ravenous Chupacabra
+1 Murderous Rider
+1 Plaguecrafter
+1 Fleshbag Marauder
+1 Morbid Opportunist
+1 Grim Haruspex
+1 Skullclamp
+1 Night's Whisper
+1 Village Rites
+1 Deadly Dispute
+1 Read the Bones
+1 Phyrexian Arena
+1 Terminate
+1 Bedevil
+1 Doom Blade
+1 Lightning Bolt
+1 Infernal Grasp
+1 Chaos Warp
+1 Blasphemous Act
+1 Gray Merchant of Asphodel
+1 Massacre Wurm
+1 Dictate of Erebos
+1 Command Tower
+1 Exotic Orchard
+1 Path of Ancestry
+1 Dragonskull Summit
+1 Smoldering Marsh
+1 Sulfurous Springs
+1 Foreboding Ruins
+1 Haunted Ridge
+1 Temple of Malice
+1 Rakdos Carnarium
+1 Evolving Wilds
+1 Terramorphic Expanse
+1 Fabled Passage
+1 Bojuka Bog
+11 Swamp
+10 Mountain
