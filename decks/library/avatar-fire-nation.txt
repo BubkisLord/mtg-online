@@ -1,0 +1,88 @@
+// Built Commander deck from Avatar: The Last Airbender (TLA, TLE, 2025). The set has no Commander
+// precons, only 20-card Jumpstart packs and Beginner Box halves, so this is built from its cards.
+// Black-red Fire Nation: firebending mana on the attack, sacrifice for value, and Ozai to finish.
+// Tags: universes-beyond, avatar
+About
+Name Avatar: The Fire Nation
+
+Commander
+1 Ozai, the Phoenix King
+
+Deck
+1 Sol Ring
+1 Arcane Signet
+1 Callous Inspector
+1 Corrupt Court Official
+1 Dai Li Censor
+1 Joo Dee, One of Many
+1 June, Bounty Hunter
+1 Mai, Scornful Striker
+1 Azula, Ruthless Firebender
+1 Boiling Rock Rioter
+1 Fire Nation Engineer
+1 Fire Navy Trebuchet
+1 Pirate Peddlers
+1 Raven Eagle
+1 Azula, On the Hunt
+1 Buzzard-Wasp Colony
+1 Lion Vulture
+1 Beetle-Headed Merchants
+1 Fire Nation Salvagers
+1 Fire Nation Sentinels
+1 Lo and Li, Twin Tutors
+1 Koh, the Face Stealer
+1 Cat-Gator
+1 Canyon Crawler
+1 Zuko, Conflicted
+1 Vindictive Warden
+1 Zuko, Seeking Honor
+1 Fire Lord Ozai
+1 Zhao, Ruthless Admiral
+1 Cruel Administrator
+1 Fire Sages
+1 Firebending Student
+1 Mai, Jaded Edge
+1 Ty Lee, Artful Acrobat
+1 Fire Nation Archers
+1 Fire Nation Raider
+1 Zuko, Exiled Prince
+1 Combustion Man
+1 Rough Rhino Cavalry
+1 Zuko, Avatar Hunter
+1 Ran and Shaw
+1 Mongoose Lizard
+1 Deadly Precision
+1 Zuko's Conviction
+1 Azula Always Lies
+1 Epic Downfall
+1 Feed the Swarm
+1 Heartless Act
+1 Sold Out
+1 Firebending Lesson
+1 Combustion Technique
+1 Explosive Shot
+1 Fiery Confluence
+1 Fire Nation Attacks
+1 Sozin's Comet
+1 Diresight
+1 Bastion of Remembrance
+1 Fire Nation Occupation
+1 Firebender Ascension
+1 Fire Nation's Conquest
+1 Phoenix Fleet Airship
+1 The Fire Nation Drill
+1 War Balloon
+1 The Rise of Sozin
+1 Boiling Rock Prison
+1 Realm of Koh
+1 Fire Nation Palace
+1 Command Tower
+1 Dragonskull Summit
+1 Smoldering Marsh
+1 Sulfurous Springs
+1 Foreboding Ruins
+1 Temple of Malice
+1 Rakdos Carnarium
+1 Evolving Wilds
+12 Swamp
+12 Mountain

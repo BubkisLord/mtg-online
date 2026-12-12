@@ -1,6 +1,7 @@
 // Import (or re-import) the built decks:
 //   decks/baseline/*.txt -> data/decks/baseline-*.json (the three baselines, tagged baseline)
-//   decks/library/*.txt  -> data/decks/library-*.json  (built library decks, e.g. sets with no full precons)
+//   decks/library/*.txt  -> data/decks/library-*.json  (built library decks, e.g. sets with no full precons;
+//                           a list with a "Commander" section is saved as a Commander deck)
 //   decks/gate/*.txt     -> data/decks/gate-*.json     (the M2 gate decks: vanilla creatures and Counterspell)
 // A "// Tags: a, b" comment line in a list adds those tags (e.g. middle-earth puts it on that shelf).
 import fs from 'node:fs';
@@ -25,13 +26,15 @@ for (const [sub, prefix, baseTags] of [['baseline', 'baseline', ['baseline']], [
     const id = `${prefix}-${f.replace(/\.txt$/, '')}`;
     const text = fs.readFileSync(path.join(dir, f), 'utf8');
     const parsed = parseDeckText(text);
-    const r = resolveDeck(parsed, db, { format: 'constructed' });
+    const format = parsed.commander.length ? 'commander' : 'constructed';
+    const r = resolveDeck(parsed, db, { format });
     if (r.unknown.length) { console.error(`${sub}/${f}: unknown cards: ${r.unknown.join(', ')}`); bad++; continue; }
     const prev = readDeck(id);
     if (prev) deleteDeck(id);
-    const deck = saveDeck({ name: parsed.name || id, owner: 'library', format: 'constructed', main: r.main, sideboard: r.sideboard, tags: [...new Set([...baseTags, ...tagsOf(text)])], source: 'built', version: (prev?.version || 0) + 1 }, { id, create: true });
-    const check = checkDeck(deck, MODES['1v1'], db);
-    console.log(`${id}: ${deck.main.reduce((s, e) => s + e.qty, 0)} cards${check.ok ? '' : `, NOT LEGAL: ${check.errors.join('; ')}`}`);
+    const deck = saveDeck({ name: parsed.name || id, owner: 'library', format, commander: r.commander, main: r.main, sideboard: r.sideboard, tags: [...new Set([...baseTags, ...tagsOf(text)])], source: 'built', version: (prev?.version || 0) + 1 }, { id, create: true });
+    const check = checkDeck(deck, MODES[format === 'commander' ? 'commander' : '1v1'], db);
+    const total = deck.main.reduce((s, e) => s + e.qty, 0) + (deck.commander ? 1 : 0);
+    console.log(`${id}: ${total} cards${check.ok ? '' : `, NOT LEGAL: ${check.errors.join('; ')}`}${check.warnings.length ? ` (${check.warnings.join('; ')})` : ''}`);
     if (!check.ok) bad++;
   }
 }
