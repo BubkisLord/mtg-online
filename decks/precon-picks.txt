@@ -44,3 +44,24 @@ AFR | Sky Patrol
 AFR | Treasure Hunt
 AFR | Rough and Tumble
 AFR | Sneak Attack
+
+# More Commander precons, picked for a clear theme that's fun on both sides of the table
+# (no stax, land destruction, infinite combos or extra-turn decks, and no bland "good stuff" lists)
+TDC | Mardu Surge
+TDC | Abzan Armor
+TDC | Temur Roar
+BLC | Animated Army
+BLC | Family Matters
+BLC | Squirreled Away
+FDC | Keen Engineering
+KHC | Phantom Premonition
+C21 | Lorehold Legacies
+DSC | Death Toll
+C13 | Power Hungry
+C17 | Vampiric Bloodlust
+C17 | Arcane Wizardry
+C15 | Swell the Host
+NEC | Buckle Up
+MIC | Undead Unleashed
+PIP | Scrappy Survivors
+TRC | Klingon Fury
