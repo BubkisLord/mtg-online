@@ -25,7 +25,7 @@ before(async () => {
   const cfg = path.join(dataDir, 'config.json');
   fs.writeFileSync(cfg, JSON.stringify({ players: [{ id: 'ann', name: 'Ann', host: true }, { id: 'bo', name: 'Bo' }], scryfall: { autoRefresh: false } }));
   proc = spawn(process.execPath, [path.join(ROOT, 'server/index.js')], {
-    env: { ...process.env, MTG_CONFIG: cfg, MTG_DATA: dataDir, PORT: String(PORT), HOST: '127.0.0.1', MTG_MTGJSON_BASE: `${remote.base}/api/v5`, MTG_SCRYFALL_API: remote.base },
+    env: { ...process.env, MTG_CONFIG: cfg, MTG_DATA: dataDir, LIBRARY_SYNC: '0', PORT: String(PORT), HOST: '127.0.0.1', MTG_MTGJSON_BASE: `${remote.base}/api/v5`, MTG_SCRYFALL_API: remote.base },
     stdio: ['ignore', 'pipe', 'inherit'],
   });
   await new Promise((resolve, reject) => {
