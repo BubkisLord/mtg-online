@@ -23,11 +23,13 @@ const EXTRA = [
   ['Mode Test', '{2}{G}', 'Creature — Beast', 'When this creature enters, choose one —\n• You gain 3 life.\n• Draw a card.\n• Destroy target artifact.', '2/2'],
   ['Storm Test', '{1}{R}', 'Sorcery', 'This spell deals 1 damage to any target.\nStorm (When you cast this spell, copy it for each spell cast before it this turn. You may choose new targets for the copies.)', null, ['Storm']],
   ['Analysis Test', '{3}{U}', 'Sorcery', 'Target player draws two cards.\nFlashback—{1}{U}, Pay 3 life. (You may cast this card from your graveyard for its flashback cost. Then exile it.)', null, ['Flashback']],
+  ['Reckoning Test', '{4}{W}{W}', 'Sorcery', 'Convoke (Your creatures can help cast this spell.)\nDestroy all nontoken creatures.', null, ['Convoke']],
+  ['Cruise Test', '{7}{U}', 'Sorcery', 'Delve (Each card you exile from your graveyard while casting this spell pays for {1}.)\nDraw three cards.', null, ['Delve']],
   ['Revue Test', '{B}{R}', 'Creature — Human Shaman', 'When this creature dies, it deals damage equal to its power to any target.', '2/2'],
 ];
 const db = dbWith(EXTRA);
 const NAMES = [...EXTRA.map((c) => c[0]), 'Grizzly Bears', 'Hill Giant', 'Serra Angel', 'Lightning Bolt'];
-const T = table(Object.fromEntries(NAMES.map((n) => [n, 3]).concat([['Mountain', 10], ['Forest', 14], ['Swamp', 4], ['Island', 6]])), db);
+const T = table(Object.fromEntries(NAMES.map((n) => [n, 3]).concat([['Mountain', 10], ['Forest', 14], ['Swamp', 4], ['Island', 6], ['Plains', 6]])), db);
 const { playing, obj, put, lands, cast, resolveAll, choiceOf, choose, onField, life, throwsGame } = T;
 
 test('the drafts', () => {
@@ -220,4 +222,31 @@ test('flashback that also costs life', () => {
   resolveAll(g);
   assert.equal(life(g, a), before - 3);
   assert.ok(g.zones.exile.some((u) => obj(g, u).card === T.ref('Analysis Test')), 'exiled after flashback');
+});
+
+test('convoke taps creatures to help pay (a coloured pip by colour, else {1}); delve exiles graveyard cards', () => {
+  for (const n of ['Reckoning Test', 'Cruise Test']) assert.equal(scriptStatus(db.named(n)), 'full', n);
+  const { g, a } = playing();
+  const bears = put(g, a.id, 'Grizzly Bears'); // green: pays {1}
+  const angel = put(g, a.id, 'Serra Angel'); // white: pays {W}
+  lands(g, a.id, 'Plains', 'Plains', 'Plains', 'Plains');
+  T.toHand(g, a.id, 'Reckoning Test');
+  const castable = (name) => Object.entries(g.stateFor(a.id).mana.castable).find(([u]) => obj(g, u).card === T.ref(name))[1][0];
+  assert.equal(castable('Reckoning Test').ok, true, 'castable with help');
+  assert.deepEqual(castable('Reckoning Test').help.creatures.sort(), [bears, angel].sort());
+  throwsGame(() => cast(g, a.id, 'Reckoning Test'), /mana/);
+  cast(g, a.id, 'Reckoning Test', { convoke: [bears, angel] });
+  resolveAll(g);
+  assert.equal(onField(g, 'Grizzly Bears').length + onField(g, 'Serra Angel').length, 0);
+  // delve: five cards in the graveyard and three Islands pay {7}{U}
+  const gy = g.zones.byPlayer[a.id].graveyard;
+  lands(g, a.id, 'Island', 'Island', 'Island');
+  for (const n of ['Hill Giant', 'Hill Giant', 'Lightning Bolt', 'Lightning Bolt', 'Fight Test']) g.act(a.id, { type: 'move', uid: T.toHand(g, a.id, n), to: 'graveyard' });
+  const five = gy.slice(-5);
+  const cruise = T.toHand(g, a.id, 'Cruise Test');
+  const hand = g.zones.byPlayer[a.id].hand.length;
+  cast(g, a.id, 'Cruise Test', { uid: cruise, delve: five });
+  resolveAll(g);
+  assert.equal(g.zones.byPlayer[a.id].hand.length, hand - 1 + 3, 'drew three');
+  assert.ok(five.every((u) => !gy.includes(u)));
 });

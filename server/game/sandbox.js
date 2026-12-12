@@ -7,7 +7,7 @@ import { ZONES, isHiddenZone, zoneList, newObject, moveObject, drawCards, shuffl
 import { nextStep, endTurn, playerLeaves, isAway, AWAY_MS, untapPermanents, discardToHandSize } from './turns.js';
 import { maybeBeginPlay } from './mulligan.js';
 import { COMBAT } from './combat.js';
-import { castFaces, isLandType, isPermanentType, paymentFor, applyPayment, costText, manaSources, timingProblem, landProblem, landPlayFrom, altCostsFor, painOf, kickerOf, kickedCost } from './mana.js';
+import { castFaces, isLandType, isPermanentType, paymentFor, applyPayment, costText, manaSources, timingProblem, landProblem, landPlayFrom, altCostsFor, painOf, kickerOf, kickedCost, helpAvailable, helpFrom } from './mana.js';
 import { record } from './triggers.js';
 import { matches } from './targets-filter.js';
 import { targetName } from './targets.js';
@@ -213,17 +213,26 @@ export const SANDBOX = {
     // Kicker paid as it's cast ({ kicked: true } or a count for multikicker)
     const kicker = card ? kickerOf(card, face) : null;
     const kicked = !kicker || !a.kicked ? 0 : a.kicked === true ? 1 : int(a.kicked, 'kicked', 0, kicker.multi ? 20 : 1);
+    // Convoke (creatures tapped to help pay) and delve (graveyard cards exiled to help pay)
+    const av = helpAvailable(game, p.id, o);
+    const convoke = [...new Set(Array.isArray(a.convoke) ? a.convoke : [])];
+    const delve = [...new Set(Array.isArray(a.delve) ? a.delve : [])];
+    if (convoke.some((u) => !av.creatures.includes(u))) throw new GameError(`Convoke ${name} with untapped creatures you control`);
+    if (delve.some((u) => !av.graveyard.includes(u))) throw new GameError(`Delve ${name} with other cards from your graveyard`);
+    const help = convoke.length || delve.length ? { ...helpFrom(game, convoke, delve), tapped: convoke } : null;
     let paid = 'its cost is unknown, so nothing was paid';
     // the permanents whose mana paid for it: tapped now, or tapped this step for mana now spent from the pool
     let spentFrom = [];
     let reminders = [];
     if (card) {
-      const { cost, payment, tax } = paymentFor(game, p, o, { face, x, pay: a.pay ?? null, cost: kicked ? kickedCost(alt?.cost ?? f?.cost, kicker, kicked) : alt?.cost ?? null });
+      const { cost, payment, tax } = paymentFor(game, p, o, { face, x, pay: a.pay ?? null, cost: kicked ? kickedCost(alt?.cost ?? f?.cost, kicker, kicked) : alt?.cost ?? null, help });
       const price = costText(cost, x, tax);
       if (!payment) throw new GameError(`Not enough mana to cast ${name} (${price}${a.pay != null ? ' from the sources you picked' : ''})`);
       applyPayment(game, p, payment);
       // "Flashback—{1}{U}, Pay 3 life" (checked with the alternative cost above)
       if (alt?.life) p.life -= alt.life;
+      for (const u of convoke) game.objects.get(u).tapped = true;
+      for (const u of delve) moveObject(game, game.objects.get(u), 'exile', { by: p.id, quiet: true });
       spentFrom = payment.tap.map((t) => t.uid);
       if (Object.keys(payment.fromPool).length) {
         const stamp = `${game.turn?.number}:${game.turn?.step}`;
@@ -234,7 +243,7 @@ export const SANDBOX = {
         Object.keys(payment.fromPool).length && `${Object.entries(payment.fromPool).map(([c, n]) => `{${c}}`.repeat(n)).join('')} from the pool`,
         payment.life && `${payment.life} life`,
       ].filter(Boolean);
-      paid = `paid ${price}${alt?.life ? ` and ${alt.life} life` : ''}${alt ? ` (${alt.alt})` : ''}${kicked ? ` (kicked${kicked > 1 ? ` ${kicked} times` : ''})` : ''}${how.length ? ` (${how.join('; ')})` : ''}`;
+      paid = `paid ${price}${alt?.life ? ` and ${alt.life} life` : ''}${alt ? ` (${alt.alt})` : ''}${kicked ? ` (kicked${kicked > 1 ? ` ${kicked} times` : ''})` : ''}${convoke.length ? ` (convoking ${convoke.map((u) => game.cardName(game.objects.get(u))).join(', ')})` : ''}${delve.length ? ` (delving ${delve.length} card${delve.length > 1 ? 's' : ''})` : ''}${how.length ? ` (${how.join('; ')})` : ''}`;
       reminders = payment.tap.filter((t) => t.extra).map((t) => `${t.name}: ${t.extra}`);
     }
     const fromCommand = o.zone === 'command' && o.isCommander;

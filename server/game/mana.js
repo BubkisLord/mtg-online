@@ -459,10 +459,39 @@ function reduced(game, o, cost, face = 0) {
   return n ? { ...cost, less: (cost.less || 0) + n } : cost; // taken off the generic part, X included
 }
 
-export function paymentFor(game, p, o, { face = 0, x = 0, pay = null, cost: costStr = null } = {}) {
+// Convoke and delve: what tapped creatures / exiled graveyard cards pay for. help = { colors: [[…]…]
+// (each convoking creature's colours), delve: n } -> the cost left. A creature pays a coloured pip of
+// one of its colours if there is one left, else {1}; each delved card pays {1}.
+export function helped(cost, help) {
+  if (!help) return cost;
+  const out = { ...cost, pips: [...cost.pips] };
+  let less = help.delve || 0;
+  for (const cs of help.colors || []) {
+    const i = out.pips.findIndex((pp) => pp.kind === 'mana' && pp.colors.some((c) => cs.includes(c)));
+    if (i >= 0) out.pips.splice(i, 1); else less++;
+  }
+  return less ? { ...out, less: (out.less || 0) + less } : out;
+}
+// Whether a card can be cast with convoke / delve -> { convoke, delve } (keywords).
+export function castHelpOf(card) {
+  const ks = (card?.keywords || []).map((k) => k.toLowerCase());
+  return { convoke: ks.includes('convoke'), delve: ks.includes('delve') };
+}
+// Everything that could help pay for o: my untapped creatures (convoke), my other graveyard cards (delve).
+export function helpAvailable(game, pid, o) {
+  const h = castHelpOf(game.card(o.card));
+  return {
+    creatures: h.convoke ? game.zones.battlefield.filter((u) => { const x = game.objects.get(u); return x.controller === pid && !x.tapped && characteristics(game, x).creature; }) : [],
+    graveyard: h.delve ? (game.zones.byPlayer[pid]?.graveyard || []).filter((u) => u !== o.uid) : [],
+  };
+}
+export const helpFrom = (game, creatures, graveyard) => ((creatures?.length || graveyard?.length) ? { colors: (creatures || []).map((u) => characteristics(game, game.objects.get(u)).colors || []), delve: (graveyard || []).length } : null);
+
+export function paymentFor(game, p, o, { face = 0, x = 0, pay = null, cost: costStr = null, help = null } = {}) {
   const f = castFaces(game.card(o.card))[face];
-  const cost = reduced(game, o, parseCost(costStr ?? f?.cost), face);
-  const sources = sourcesFor(game, pickSources(game, p.id, pay), spellOf(game, o, face));
+  const cost = helped(reduced(game, o, parseCost(costStr ?? f?.cost), face), help);
+  const busy = new Set(help?.tapped || []);
+  const sources = sourcesFor(game, pickSources(game, p.id, pay), spellOf(game, o, face)).filter((s) => !busy.has(s.uid));
   return {
     cost, face: f, tax: taxFor(game, o),
     payment: solve(cost, { pool: p.manaPool, sources, life: p.life, x, extraGeneric: taxFor(game, o), demand: demandFor(game, p.id, o.uid) }),
@@ -470,10 +499,12 @@ export function paymentFor(game, p, o, { face = 0, x = 0, pay = null, cost: cost
 }
 
 // The largest X this face can be cast with (0 when there is no X, -1 when it can't be cast at all).
-export function maxX(game, p, o, face = 0, costStr = null) {
+export function maxX(game, p, o, face = 0, costStr = null, help = null) {
   const f = castFaces(game.card(o.card))[face];
-  const cost = reduced(game, o, parseCost(costStr ?? f?.cost), face);
-  const args = { pool: p.manaPool, sources: sourcesFor(game, manaSources(game, p.id), spellOf(game, o, face)), life: p.life, extraGeneric: taxFor(game, o) };
+  const cost = helped(reduced(game, o, parseCost(costStr ?? f?.cost), face), help);
+  // convoke creatures also tap for mana: leave out the ones that help
+  const busy = new Set(help?.tapped || []);
+  const args = { pool: p.manaPool, sources: sourcesFor(game, manaSources(game, p.id), spellOf(game, o, face)).filter((s) => !busy.has(s.uid)), life: p.life, extraGeneric: taxFor(game, o) };
   if (!solve(cost, { ...args, x: 0 })) return -1;
   if (!cost.x) return 0;
   let x = 0;
@@ -521,11 +552,18 @@ export function castableFor(game, pid) {
       const mx = maxX(game, p, o, f.face);
       const late = timingProblem(game, pid, game.card(o.card), f);
       const alts = altCostsFor(game, pid, game.card(o.card)).filter((a) => a.from === 'hand').map((a) => ({ ...a, met: a.ok, ok: a.ok && maxX(game, p, o, f.face, a.cost) >= 0 })); // met: its condition (spectacle)
+      // convoke / delve: with every creature and graveyard card helping, can it be cast?
+      const av = helpAvailable(game, pid, o);
+      let help = null;
+      if (av.creatures.length || av.graveyard.length) {
+        const all = { ...helpFrom(game, av.creatures, av.graveyard), tapped: av.creatures };
+        help = { creatures: av.creatures, graveyard: av.graveyard, ok: maxX(game, p, o, f.face, null, all) >= 0 };
+      }
       // kicker: the cost and how many times it can be paid now
       const k = kickerOf(game.card(o.card), f.face);
       let kick = null;
       if (k && mx >= 0) { let n = 0; while (n < (k.multi ? 9 : 1) && maxX(game, p, o, f.face, kickedCost(f.cost, k, n + 1)) >= 0) n++; kick = { cost: k.cost, multi: k.multi, max: n }; }
-      return { face: f.face, name: f.name, cost: costText(reduced(game, o, parseCost(f.cost), f.face), 0, taxFor(game, o)), ok: mx >= 0 || alts.some((a) => a.ok), now: !late, late, maxX: Math.max(0, mx), hasX: parseCost(f.cost).x > 0, permanent: isPermanentType(f.type), ...(alts.length && { alts, normal: mx >= 0 }), ...(kick && { kicker: kick }) };
+      return { face: f.face, name: f.name, cost: costText(reduced(game, o, parseCost(f.cost), f.face), 0, taxFor(game, o)), ok: mx >= 0 || alts.some((a) => a.ok) || !!help?.ok, now: !late, late, maxX: Math.max(0, mx), hasX: parseCost(f.cost).x > 0, permanent: isPermanentType(f.type), ...(alts.length && { alts, normal: mx >= 0 }), ...(kick && { kicker: kick }), ...(help && { help }) };
     });
   }
   // Cards exiled that I may play this turn (Junk tokens, impulse draw): cast from exile.

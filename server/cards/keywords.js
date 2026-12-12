@@ -64,6 +64,9 @@ export const KEYWORDS = {
   },
   // Storm: copies of the spell for each spell cast before it this turn (sandbox.js, as it's cast).
   storm: { glossary: 'storm', rules: 'trigger' },
+  // Convoke and delve: help paying as it's cast (mana.js helped; the cast action's convoke / delve).
+  convoke: { glossary: 'convoke', rules: 'casting' },
+  delve: { glossary: 'delve', rules: 'casting' },
   flashback: { glossary: 'flashback', rules: 'casting', alt: (text) => altCost(text, 'Flashback'), from: 'graveyard' },
   evoke: { glossary: 'evoke', rules: 'casting', alt: (text) => altCost(text, 'Evoke') },
   spectacle: { glossary: 'spectacle', rules: 'casting', alt: (text) => altCost(text, 'Spectacle'), if: 'opponentLostLife' },

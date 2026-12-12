@@ -124,6 +124,17 @@ export async function castCard(ctx, uid, { to = 'stack', manual = false, anyway 
       if (!r) return;
       action.x = clamp(Math.floor(Number(r.x) || 0), 0, f.maxX);
     }
+    // Convoke / delve: which creatures to tap and which graveyard cards to exile to help pay.
+    if (f.help?.creatures?.length && !alt) {
+      const c = await ui.pickList(`Convoke ${f.name}: tap which creatures to help pay? (each pays {1} or one mana of its colour)`, f.help.creatures.map((u) => ({ value: u, label: targetLabel(state, u, ctx.me) })), { min: 0, max: f.help.creatures.length, okLabel: 'Continue' });
+      if (!c) return;
+      if (c.length) action.convoke = c;
+    }
+    if (f.help?.graveyard?.length && !alt) {
+      const d = await ui.pickList(`Delve ${f.name}: exile which cards from your graveyard to help pay? (each pays {1})`, f.help.graveyard.map((u) => ({ value: u, label: targetLabel(state, u, ctx.me) })), { min: 0, max: f.help.graveyard.length, okLabel: 'Continue' });
+      if (!d) return;
+      if (d.length) action.delve = d;
+    }
     // Kicker: pay it or not (multikicker: how many times), when there's mana for it.
     if (f.kicker?.max > 0 && !alt) {
       if (f.kicker.multi) {
