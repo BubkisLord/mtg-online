@@ -21,11 +21,13 @@ const EXTRA = [
   ['Chalice Test', '{2}', 'Artifact', 'Multikicker {2}\nThis artifact enters with a charge counter on it for each time it was kicked.'],
   ['Copter Test', '{2}', 'Artifact — Vehicle', 'Flying\nWhenever this Vehicle attacks, you gain 2 life.\nCrew 2 (Tap any number of untapped creatures you control with total power 2 or more: This Vehicle becomes an artifact creature until end of turn.)', '3/3', ['Flying', 'Crew']],
   ['Mode Test', '{2}{G}', 'Creature — Beast', 'When this creature enters, choose one —\n• You gain 3 life.\n• Draw a card.\n• Destroy target artifact.', '2/2'],
+  ['Storm Test', '{1}{R}', 'Sorcery', 'This spell deals 1 damage to any target.\nStorm (When you cast this spell, copy it for each spell cast before it this turn. You may choose new targets for the copies.)', null, ['Storm']],
+  ['Analysis Test', '{3}{U}', 'Sorcery', 'Target player draws two cards.\nFlashback—{1}{U}, Pay 3 life. (You may cast this card from your graveyard for its flashback cost. Then exile it.)', null, ['Flashback']],
   ['Revue Test', '{B}{R}', 'Creature — Human Shaman', 'When this creature dies, it deals damage equal to its power to any target.', '2/2'],
 ];
 const db = dbWith(EXTRA);
 const NAMES = [...EXTRA.map((c) => c[0]), 'Grizzly Bears', 'Hill Giant', 'Serra Angel', 'Lightning Bolt'];
-const T = table(Object.fromEntries(NAMES.map((n) => [n, 3]).concat([['Mountain', 10], ['Forest', 14], ['Swamp', 4]])), db);
+const T = table(Object.fromEntries(NAMES.map((n) => [n, 3]).concat([['Mountain', 10], ['Forest', 14], ['Swamp', 4], ['Island', 6]])), db);
 const { playing, obj, put, lands, cast, resolveAll, choiceOf, choose, onField, life, throwsGame } = T;
 
 test('the drafts', () => {
@@ -185,4 +187,37 @@ test('a modal trigger: choose one as it triggers, from the modes that can be cho
   choose(g, a.id, ['2']);
   resolveAll(g);
   assert.equal(obj(g, copter), undefined, 'the artifact was destroyed');
+});
+
+test('storm: a copy for each spell cast before it this turn', () => {
+  assert.equal(scriptStatus(db.named('Storm Test')), 'full');
+  const { g, a, b } = playing();
+  lands(g, a.id, 'Mountain', 'Mountain', 'Mountain', 'Mountain');
+  const start = life(g, b);
+  cast(g, a.id, 'Lightning Bolt', { targets: [b.id] });
+  resolveAll(g);
+  cast(g, a.id, 'Lightning Bolt', { targets: [b.id] });
+  resolveAll(g);
+  cast(g, a.id, 'Storm Test', { targets: [b.id] });
+  assert.equal(g.zones.stack.length, 3, 'the spell and two copies');
+  assert.ok(g.stateFor(a.id), 'the view copes with copies on the stack');
+  resolveAll(g);
+  assert.equal(life(g, b), start - 6 - 3);
+  assert.equal(g.zones.stack.length, 0);
+  assert.equal(g.zones.byPlayer[a.id].graveyard.filter((u) => obj(g, u).card === T.ref('Storm Test')).length, 1, 'only the card itself goes to the graveyard');
+});
+
+test('flashback that also costs life', () => {
+  assert.equal(scriptStatus(db.named('Analysis Test')), 'full');
+  const { g, a } = playing();
+  lands(g, a.id, 'Island', 'Island', 'Island', 'Island');
+  cast(g, a.id, 'Analysis Test', { targets: [a.id] });
+  resolveAll(g);
+  const gy = g.zones.byPlayer[a.id].graveyard.find((u) => obj(g, u).card === T.ref('Analysis Test'));
+  lands(g, a.id, 'Island', 'Island');
+  const before = life(g, a);
+  g.act(a.id, { type: 'cast', uid: gy, targets: [a.id] });
+  resolveAll(g);
+  assert.equal(life(g, a), before - 3);
+  assert.ok(g.zones.exile.some((u) => obj(g, u).card === T.ref('Analysis Test')), 'exiled after flashback');
 });

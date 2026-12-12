@@ -62,6 +62,8 @@ export const KEYWORDS = {
       return m ? { cost: '', crew: Number(m[1]), text: `Crew ${m[1]}`, do: [{ becomeCreature: 'self' }] } : null;
     },
   },
+  // Storm: copies of the spell for each spell cast before it this turn (sandbox.js, as it's cast).
+  storm: { glossary: 'storm', rules: 'trigger' },
   flashback: { glossary: 'flashback', rules: 'casting', alt: (text) => altCost(text, 'Flashback'), from: 'graveyard' },
   evoke: { glossary: 'evoke', rules: 'casting', alt: (text) => altCost(text, 'Evoke') },
   spectacle: { glossary: 'spectacle', rules: 'casting', alt: (text) => altCost(text, 'Spectacle'), if: 'opponentLostLife' },
@@ -81,8 +83,8 @@ function cycle(text, word, effect, what) {
 }
 
 function altCost(text, word) {
-  const m = new RegExp(`^${word}[ —]*((?:\\{[^}]+\\})+)`, 'm').exec(text || '');
-  return m ? { cost: m[1] } : null;
+  const m = new RegExp(`^${word}[ —]*((?:\\{[^}]+\\})+)(?:, [Pp]ay (\\d+) life)?`, 'm').exec(text || '');
+  return m ? { cost: m[1], ...(m[2] && { life: Number(m[2]) }) } : null;
 }
 
 export const keywordNames = () => Object.keys(KEYWORDS);

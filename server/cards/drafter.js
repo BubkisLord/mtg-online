@@ -527,6 +527,10 @@ export function conditionOf(s) {
   let m;
   if ((m = new RegExp(`^you control ${N} or more (.+)$`).exec(s))) { const f = filterOf(`${m[2].replace(/s$/, '')} you control`) || filterOf(`${SINGULAR(m[2])} you control`); return f ? { control: f, n: num(m[1]) } : null; }
   if ((m = /^you control no (.+)$/.exec(s))) { const f = filterOf(`${SINGULAR(m[1])} you control`) || filterOf(`${m[1].replace(/s$/, '')} you control`); return f ? { controlNone: f } : null; }
+  if ((m = /^you control (?:an?|another) (.+?) with (power|toughness|mana value) (\d+) or (greater|less)$/.exec(s))) {
+    const f = filterOf(`${m[1]} you control`);
+    return f ? { control: `${f}.${{ power: 'power', toughness: 'tough', 'mana value': 'mv' }[m[2]]}${m[4] === 'less' ? 'Le' : ''}${m[3]}` } : null;
+  }
   if ((m = /^you control (?:an?|another) (.+)$/.exec(s))) { const f = filterOf(`${m[1]} you control`); return f ? { control: f } : null; }
   if (/^you gained life this turn$/.test(s)) return { gainedLife: 1 };
   if ((m = /^you(?:'ve)? gained (\d+) or more life this turn$/.exec(s))) return { gainedLife: Number(m[1]) };
@@ -727,11 +731,13 @@ export function draftScript(card) {
     if (!spell && /^~ is the chosen type in addition to its other types\.$/.test(line)) { script.isChosenType = true; did = true; continue; }
     if (!spell && (m = /^Creature spells you cast of the chosen type cost \{(\d)\} less to cast\.$/.exec(line))) { (script.static ||= []).push({ costLess: Number(m[1]), spells: 'Creature', chosen: true }); did = true; continue; }
     if (!spell && (m = /^([A-Z][a-z]+) spells you cast cost \{(\d)\} less to cast\.$/.exec(line)) && !/^(Noncreature|Multicolored|Colorless|White|Blue|Black|Red|Green)$/.test(m[1])) { (script.static ||= []).push({ costLess: Number(m[2]), spells: m[1] }); did = true; continue; }
+    if (!spell && (m = /^(White|Blue|Black|Red|Green) (creature |noncreature )?spells you cast cost \{(\d)\} less to cast\.$/.exec(line))) { (script.static ||= []).push({ costLess: Number(m[3]), color: { White: 'W', Blue: 'U', Black: 'B', Red: 'R', Green: 'G' }[m[1]], ...(m[2] && { spells: m[2] === 'creature ' ? 'Creature' : '!Creature' }) }); did = true; continue; }
+    if (!spell && (m = /^Noncreature spells you cast cost \{(\d)\} less to cast\.$/.exec(line))) { (script.static ||= []).push({ costLess: Number(m[1]), spells: '!Creature' }); did = true; continue; }
     if (!spell && (m = new RegExp(`^~ enters with ${N} (\\+1/\\+1|-1/-1|loyalty|charge|oil|shield|stun) counters? on it\\.$`).exec(line))) { (script.entersWith ||= {})[m[2]] = num(m[1]); did = true; continue; }
     if (!spell && (m = /^~ enters with X \+1\/\+1 counters on it\.$/.exec(line))) { (script.entersWith ||= {})['+1/+1'] = 'X'; did = true; continue; }
     if (!spell && (m = /^Creatures can't attack you unless their controller pays \{(\d+)\} for each creature they control that's attacking you\.$/.exec(line))) { (script.static ||= []).push({ attackTax: Number(m[1]) }); did = true; continue; }
     if (!spell && /^You have no maximum hand size\.$/.test(line)) { (script.static ||= []).push({ noMaxHandSize: true }); did = true; continue; }
-    if (/^(Flashback|Spectacle) (\{[^}]+\})+$/.test(line)) continue; // alternative costs: keywords.js
+    if (/^(Flashback|Spectacle)(?: |—)(\{[^}]+\})+(?:, [Pp]ay \d+ life)?\.?$/.test(line)) continue; // alternative costs: keywords.js
     if (!spell && /^Evoke (\{[^}]+\})+$/.test(line)) { (script.triggers ||= []).push({ on: 'etb', if: 'evoked', text: 'Evoked: sacrifice it.', do: [{ sacrifice: 'self' }] }); continue; }
     if (!spell && /^Equip (\{[^}]+\})+$/.test(line) && /\bEquipment\b/.test(type)) continue; // keywords.js
     if (!spell && /^Crew \d+$/.test(line) && /\bVehicle\b/.test(type)) { did = true; continue; } // keywords.js

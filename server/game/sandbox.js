@@ -222,6 +222,8 @@ export const SANDBOX = {
       const price = costText(cost, x, tax);
       if (!payment) throw new GameError(`Not enough mana to cast ${name} (${price}${a.pay != null ? ' from the sources you picked' : ''})`);
       applyPayment(game, p, payment);
+      // "Flashback—{1}{U}, Pay 3 life" (checked with the alternative cost above)
+      if (alt?.life) p.life -= alt.life;
       spentFrom = payment.tap.map((t) => t.uid);
       if (Object.keys(payment.fromPool).length) {
         const stamp = `${game.turn?.number}:${game.turn?.step}`;
@@ -232,7 +234,7 @@ export const SANDBOX = {
         Object.keys(payment.fromPool).length && `${Object.entries(payment.fromPool).map(([c, n]) => `{${c}}`.repeat(n)).join('')} from the pool`,
         payment.life && `${payment.life} life`,
       ].filter(Boolean);
-      paid = `paid ${price}${alt ? ` (${alt.alt})` : ''}${kicked ? ` (kicked${kicked > 1 ? ` ${kicked} times` : ''})` : ''}${how.length ? ` (${how.join('; ')})` : ''}`;
+      paid = `paid ${price}${alt?.life ? ` and ${alt.life} life` : ''}${alt ? ` (${alt.alt})` : ''}${kicked ? ` (kicked${kicked > 1 ? ` ${kicked} times` : ''})` : ''}${how.length ? ` (${how.join('; ')})` : ''}`;
       reminders = payment.tap.filter((t) => t.extra).map((t) => `${t.name}: ${t.extra}`);
     }
     const fromCommand = o.zone === 'command' && o.isCommander;
@@ -259,6 +261,17 @@ export const SANDBOX = {
     if (obj && kicked) obj.kicked = kicked;
     if (obj && alt?.alt === 'flashback') obj.flashback = true;
     if (obj && alt?.alt === 'evoke') obj.evoked = true;
+    // Storm: a copy for each spell cast before it this turn, on top, with the same targets and modes
+    // (copies aren't cast; each ceases to exist as it leaves the stack).
+    if (obj && to === 'stack' && (card?.keywords || []).some((k) => /^storm$/i.test(k))) {
+      const before = Object.values(game.turn?.spellsCast || {}).reduce((n, k) => n + k, 0);
+      for (let i = 0; i < before; i++) {
+        const cp = newObject(game, { card: obj.card, owner: obj.owner, controller: obj.controller, zone: 'stack', token: { spellCopy: true, name, text: card?.text || '' } });
+        Object.assign(cp, { face: obj.face, targets: obj.targets ? [...obj.targets] : undefined, modes: obj.modes, x: obj.x, kicked: obj.kicked });
+        game.zones.stack.push(cp.uid);
+      }
+      if (before) game.emit('storm', { uid: obj.uid, text: `Storm: ${before} ${before === 1 ? 'copy' : 'copies'} of ${name}${targets?.length ? ', with the same targets' : ''}.` }, { by: null, manual: false });
+    }
     if (obj && to === 'stack') {
       record(game, { type: 'cast', uid: obj.uid, pid: p.id, from, noncreature: !/\bCreature\b/.test(f?.type || ''), paidBy: spentFrom, commanderType: sharesCommanderType(game, p.id, f?.type) });
       for (const t of targets || []) if (game.objects.get(t)?.zone === 'battlefield') record(game, { type: 'targeted', uid: t, by: p.id, spell: obj.uid });

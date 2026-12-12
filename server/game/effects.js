@@ -24,7 +24,7 @@ import { tokenSpec } from '../cards/tokens.js';
 // An ability on the stack is its own one-part script.
 export function scriptFor(game, o, face = o?.face || 0) {
   if (o?.ability) return { spell: [o.ability.def], ability: true };
-  if (!o || o.faceDown || o.token) return null;
+  if (!o || o.faceDown || (o.token && !o.token.spellCopy)) return null; // a storm copy runs the card's script
   const card = game.card(o.card);
   if (!card) return null;
   const name = castFaces(card)[face]?.name || card.name;

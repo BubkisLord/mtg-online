@@ -32,7 +32,7 @@ export function faceOf(game, o) {
 // The script of what an object shows (a token's own, if it has one; a face-down card none).
 export function scriptOf(game, o) {
   if (!o || o.faceDown) return null;
-  if (o.token) return o.token.script || null;
+  if (o.token && !o.token.spellCopy) return o.token.script || null;
   const card = game.card(o.card);
   if (!card) return null;
   const f = faceOf(game, o);

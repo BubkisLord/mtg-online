@@ -448,7 +448,10 @@ function reduced(game, o, cost, face = 0) {
     n += game.zones.battlefield.filter((u) => { const x = game.objects.get(u); return x.controller === (o.controller ?? o.owner) && /\bArtifact\b/.test(characteristics(game, x).type); }).length;
   }
   for (const st of staticsOf(game, o.controller ?? o.owner)) {
-    if (!st.costLess || !st.spells || !new RegExp(`\\b${st.spells}\\b`).test(type)) continue;
+    if (!st.costLess || (!st.spells && !st.color)) continue;
+    // "Black creature spells", "Noncreature spells" (spells: '!Creature'), "Red spells" (color only)
+    if (st.spells && (st.spells.startsWith('!') ? new RegExp(`\\b${st.spells.slice(1)}\\b`).test(type) : !new RegExp(`\\b${st.spells}\\b`).test(type))) continue;
+    if (st.color && !(game.card(o.card)?.colors || []).includes(st.color)) continue;
     // "Creature spells you cast of the chosen type" (Herald's Horn)
     if (st.chosen && !spendOk({ alts: [['Creature']], chosen: true }, spellOf(game, o, face), game.objects.get(st.source)?.chosenType)) continue;
     n += st.costLess;
@@ -496,8 +499,8 @@ export function altCostsFor(game, pid, card) {
     const def = KEYWORDS[k];
     const alt = def?.alt?.(card.text || '');
     if (!alt) continue;
-    const ok = def.if !== 'opponentLostLife' || game.players.some((x) => x.id !== pid && !x.lost && x.lostLifeThisTurn);
-    out.push({ alt: k, cost: alt.cost, from: def.from || 'hand', ok });
+    const ok = (def.if !== 'opponentLostLife' || game.players.some((x) => x.id !== pid && !x.lost && x.lostLifeThisTurn)) && (!alt.life || (game.playerById(pid)?.life ?? 0) >= alt.life);
+    out.push({ alt: k, cost: alt.cost, from: def.from || 'hand', ok, ...(alt.life && { life: alt.life }) });
   }
   return out;
 }
