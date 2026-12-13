@@ -13,7 +13,7 @@ const COUNTER_SHORT = { '+1/+1': '+1/+1', '-1/-1': '−1/−1', loyalty: '', cha
 
 export function objSignature(state, obj, size) {
   const c = cardOf(state, obj);
-  return `${size}|${obj.card || ''}|${obj.token ? JSON.stringify(obj.token) : ''}|${obj.faceDown ? 1 : 0}|${obj.face || 0}|${c ? c.id : 'x'}`;
+  return `${size}|${obj.card || ''}|${obj.token ? JSON.stringify(obj.token) : ''}|${obj.faceDown ? 1 : 0}|${obj.face || 0}|${c ? `${c.id}${c.artId ? `@${c.artId}` : ''}` : 'x'}`;
 }
 
 // width expression for a card: px string or CSS var expression

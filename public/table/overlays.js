@@ -1,6 +1,7 @@
 // Full-screen and panel overlays driven by state: mulligan, peek (scry / look / search / a hand),
 // pile viewer, token creator, results. renderOverlays(ctx) is called after every update.
 import { renderCard } from '../card-frame.js';
+import { withTokenArt } from '../token-art.js';
 import { h, esc, cardOf, cardName, playerColour, initials, plural, ICON, tokenCard, clamp } from './util.js';
 import { cardEl } from './cards.js';
 import { moveObj } from './actions.js';
@@ -309,6 +310,12 @@ function makeOverlays(ctx) {
         const card = tokenCard({ uid: `preview-${t.name}`, token: t });
         const node = renderCard(card, { size: 'stack' });
         node.style.setProperty('--w', `${U(104)}px`);
+        if (!card.art) withTokenArt(card).then((c) => { // swap in the printing's art once it is found
+          if (!c.art || !node.isConnected) return;
+          const n2 = renderCard(c, { size: 'stack' });
+          n2.style.setProperty('--w', `${U(104)}px`);
+          node.replaceWith(n2);
+        });
         grid.append(h('button.tb-tok', { type: 'button', title: `${t.name}${t.pt ? ` ${t.pt.join('/')}` : ''}`, on: { click: () => { ctx.send({ type: 'token', ...t, count }); done(true); } } }, node, h('span', { text: `${t.pt ? `${t.pt.join('/')} ` : ''}${t.name}` })));
       }
       box.append(grid);

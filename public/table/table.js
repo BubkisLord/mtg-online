@@ -8,6 +8,7 @@
 import { renderCard } from '../card-frame.js';
 import { h, esc, readSettings, keyName, keyLabel, store, cardOf, isLand, isPermanentCard, isCreature, cantAttackReason, effectivePT, cardName, playerColour, initials, ICON, manaPipHTML, cardBack, STEPS, STEP_LABEL, COLORS, COLOR_NAME, plural, clamp } from './util.js';
 import { makeObjNode, fillObjNode } from './cards.js';
+import { onTokenArt } from '../token-art.js';
 import { makeUI } from './ui.js';
 import { makeDrag } from './drag.js';
 import { layoutSeat, fitWidth } from './field.js';
@@ -1435,6 +1436,9 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
   else import('../settings.js').then((m) => { if (!destroyed && m?.onSettingsChange) { ctx.settingsApi = { ...m, ...ctx.settingsApi }; unsubSettings = m.onSettingsChange(onSettings); } }).catch(() => { /* standalone */ });
   let destroyed = false;
   let roFrame = 0;
+  // a token's art lookup landed: redraw so tokens on the board swap the placeholder for the art
+  let artFrame = 0;
+  const unsubTokenArt = onTokenArt(() => { if (destroyed || !ctx.state || artFrame) return; artFrame = requestAnimationFrame(() => { artFrame = 0; if (!destroyed && ctx.state) render(); }); });
   const ro = new ResizeObserver(() => { if (!ctx.state || roFrame) return; roFrame = requestAnimationFrame(() => { roFrame = 0; layout(); }); });
   ro.observe(root);
   // the table never scrolls: a focus or scroll-into-view can still shift an overflow-hidden box
@@ -1474,6 +1478,7 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     unsubSettings?.();
     ro.disconnect();
     cancelAnimationFrame(roFrame);
+    cancelAnimationFrame(artFrame); unsubTokenArt();
     clearTimeout(handHoverTimer); clearTimeout(pileTimer); hideFallbackPreview();
     ui.cancelPick(); ui.closeMenu();
     ctx.preview?.closePreviews?.();

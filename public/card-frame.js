@@ -147,7 +147,8 @@ export function frameColour(face, card) {
 // Which face to draw: transform/modal cards have per-face data; split, flip and adventure cards draw as one card.
 export function faceOf(card, i = 0) {
   const f = card.faces?.[i];
-  const cardArt = card.art || card.faces?.[0]?.art ? `/art/${card.id}.jpg` : card.customArt;
+  const artId = card.artId || card.id; // a token borrowing a printing's art keeps its own id
+  const cardArt = card.art || card.faces?.[0]?.art ? `/art/${artId}.jpg` : card.customArt;
   if (!f || card.layout === 'split' || card.layout === 'flip' || card.layout === 'adventure') {
     const main = card.layout === 'adventure' ? card.faces?.[0] : null;
     return {
@@ -157,7 +158,7 @@ export function faceOf(card, i = 0) {
       colors: card.colors, artUrl: cardArt, face: null,
     };
   }
-  return { ...f, artUrl: f.art ? `/art/${card.id}-${i}.jpg` : (card.art ? `/art/${card.id}.jpg` : card.customArt), face: i, colors: f.colors ?? card.colors };
+  return { ...f, artUrl: f.art ? `/art/${artId}-${i}.jpg` : (card.art ? `/art/${artId}.jpg` : card.customArt), face: i, colors: f.colors ?? card.colors };
 }
 
 /* ---------- shared SVG artwork (our own drawings) ---------- */
@@ -443,7 +444,7 @@ export function renderCard(card, { size = 'hand', face = 0, status = card.status
 function splitHalfHTML(card, h, i) {
   const hf = { ...h, colors: h.colors ?? coloursIn(h.cost), artUrl: null };
   const { cls, s } = frameScheme(hf, card);
-  const art = card.art || card.faces?.[0]?.art ? `/art/${card.id}.jpg` : card.customArt;
+  const art = card.art || card.faces?.[0]?.art ? `/art/${card.artId || card.id}.jpg` : card.customArt;
   return `<div class="cf-half cf-half-${i} ${cls.join(' ')}" style="${schemeStyle(s)}">
     <div class="cf-frame"></div>${titleHTML(h, card)}
     <div class="cf-art${art ? '' : ' cf-noart'}">${art ? `<img src="${esc(art)}" alt="" loading="lazy" draggable="false" onerror="this.parentNode.classList.add('cf-noart');this.remove()">` : ''}</div>
