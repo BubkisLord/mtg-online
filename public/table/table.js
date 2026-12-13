@@ -420,27 +420,16 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     drawAim();
   });
 
-  // The attacking player picks how damage is dealt once blocks are in.
-  async function chooseDamage() {
-    const c = ctx.state.combat;
-    const v = await ui.choose('Combat damage', [
-      { label: 'Assign it myself', value: 'manual' },
-      { label: 'Auto-calculate', value: 'auto', primary: true },
-    ], { sub: 'Auto-calculated damage is dealt at once. Until combat moves on, anyone can still adjust it.' });
-    if (v === 'auto') ctx.send({ type: 'combatDamage' });
-    else if (v === 'manual') damagePanel(c?.suggested, { first: true });
-  }
-
-  // Damage per player and creature in this combat, to deal (first) or to change.
-  async function damagePanel(start, { first = false } = {}) {
+  // Change the combat damage already dealt (it is always worked out automatically first).
+  async function damagePanel(start) {
     const st = ctx.state, c = st.combat;
     if (!c) return;
     const from = start || { players: {}, creatures: {} };
     const players = [...new Set([...(c.defenders || []), ...Object.keys(from.players || {})])].map((pid) => st.players.find((p) => p.id === pid)).filter((p) => p && !p.lost);
     const inCombat = st.zones.battlefield.filter((u) => { const o = st.objects[u]; return o && (o.attacking || o.blocking || from.creatures?.[u] != null); });
     const r = await ui.modal('tb-dmgpanel', (box, done) => {
-      box.append(h('h3.tb-dlg-title', { text: first ? 'Assign combat damage' : 'Adjust combat damage' }));
-      box.append(h('p.tb-dlg-sub', { text: first ? 'Filled in with the automatic numbers. Change any, then deal it.' : 'Life and damage move by the difference. Creatures with lethal damage die when the damage step ends.' }));
+      box.append(h('h3.tb-dlg-title', { text: 'Adjust combat damage' }));
+      box.append(h('p.tb-dlg-sub', { text: 'Life and damage move by the difference. Creatures with lethal damage die when the damage step ends.' }));
       const f = h('form.tb-dlg-form.tb-dmgform');
       const row = (label, sub, name, value) => f.append(h('label.tb-dmgrow', {}, h('span.tb-dmgname', {}, h('b', { text: label }), sub ? h('small', { text: sub }) : null), h('input.tb-input', { type: 'number', min: 0, max: 999, step: 1, name, value: value ?? 0 })));
       if (players.length) f.append(h('div.tb-dmghead', { text: 'Players' }));
@@ -453,7 +442,7 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
         const whose = st.players.find((p) => p.id === o.controller)?.name || '';
         row(cardName(card, o.face), `${whose} · ${pt ? `${pt.p}/${pt.t}` : '?'} · ${role}`, `c:${uid}`, from.creatures?.[uid] || 0);
       }
-      const btns = h('div.tb-dlg-row', {}, h('button.tb-btn', { type: 'button', text: 'Cancel', on: { click: () => done(null) } }), h('button.tb-btn.primary', { type: 'submit', text: first ? 'Deal damage' : 'Apply' }));
+      const btns = h('div.tb-dlg-row', {}, h('button.tb-btn', { type: 'button', text: 'Cancel', on: { click: () => done(null) } }), h('button.tb-btn.primary', { type: 'submit', text: 'Apply' }));
       f.append(btns);
       f.addEventListener('submit', (e) => {
         e.preventDefault();
@@ -1105,7 +1094,7 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     if (mine && step === 'blockers' && c?.declared) {
       const waiting = (c.waiting || []).map((pid) => st.players.find((p) => p.id === pid)?.name).filter(Boolean);
       if (waiting.length) return { main: 'Waiting for blocks', sub: waiting.join(', '), mode: 'off' };
-      return { main: 'Combat damage', sub: 'auto or by hand', mode: 'damage' };
+      return { main: 'Deal damage', sub: 'worked out for you', mode: 'damage' };
     }
     return null;
   }
@@ -1360,7 +1349,7 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
       case 'combat': return ctx.send({ type: 'nextStep', to: 'attackers' });
       case 'attack': return ctx.send({ type: 'declareAttackers' });
       case 'block': return ctx.send({ type: 'declareBlockers' });
-      case 'damage': return chooseDamage();
+      case 'damage': return ctx.send({ type: 'combatDamage' });
       case 'pass': return ctx.send({ type: 'pass' });
       case 'discard': return discardDown();
       case 'next': return ctx.send({ type: st.turn.step === 'cleanup' ? 'endTurn' : 'nextStep' });

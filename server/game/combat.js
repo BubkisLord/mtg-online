@@ -1,10 +1,9 @@
 // Combat (pulled forward from M2): declaring attackers and blockers with the rules checked, then
-// combat damage, either worked out by the engine or assigned by hand, and adjustable until the damage
-// step ends. Creatures with lethal damage die when it does.
+// combat damage, always worked out by the engine and adjustable by hand until the damage step ends. Creatures with lethal damage die when it does.
 //
 // game.combat (null outside combat):
 //   { declared, defenders: [pid], blocksDone: [pid], blockSeq,
-//     damage: null | { mode: 'auto' | 'manual', players: { pid: n }, creatures: { uid: n },
+//     damage: null | { mode: 'auto', players: { pid: n }, creatures: { uid: n },
 //                      lifelink: { pid: n }, cmd: { pid: { cid: n } }, deathtouch: [uid], final } }
 // On objects: attacking (the player attacked), blocking (the attacker's uid), blockOrder (when it
 // blocked: the attacker deals damage to its blockers in that order), blocked (stays true once blocked).
@@ -421,9 +420,10 @@ function declareBlockers(game, p, a) {
   game.emit('declareBlockers', { pid: p.id, uids: mine.map((b) => b.uid), text }, { by: p.id });
 }
 
-// Combat damage. From declare blockers (the attacking player, once every defender has blocked): no
-// `assign` = worked out by the engine; with `assign` = the numbers given. In the damage step, before
-// it ends and while nobody has lost to it, any player may re-send `assign` to adjust.
+// Combat damage. From declare blockers (the attacking player, once every defender has blocked) it is
+// always worked out by the engine. In the damage step, before it ends and while nobody has lost to
+// it, any player may send `assign` (the numbers each player and creature should have taken) to adjust.
+// An `assign` sent with the first deal is checked first, then applied on top as an adjustment.
 function combatDamage(game, p, a) {
   const c = game.combat;
   if (!c?.declared) throw new GameError('There is no combat damage to deal');
@@ -431,14 +431,21 @@ function combatDamage(game, p, a) {
     requireActive(game, p);
     const waiting = waitingOn(game);
     if (waiting.length) throw new GameError(`Waiting for ${waiting.map((pid) => game.playerName(pid)).join(' and ')} to declare blockers`);
+    const adjust = a.assign == null ? null : readAssign(game, a.assign);
     goToStep(game, 'damage');
-    const next = a.assign == null ? autoDamage(game) : readAssign(game, a.assign);
-    return applyDamage(game, p, next, { mode: a.assign == null ? 'auto' : 'manual', first: true });
+    applyDamage(game, p, autoDamage(game), { mode: 'auto', first: true });
+    if (adjust && game.phase === 'playing' && !c.damage.final) applyDamage(game, p, adjust, { mode: 'auto', first: false });
+    return;
   }
   if (game.turn.step !== 'damage') throw new GameError('Combat damage is dealt in the combat damage step');
   if (c.damage?.final) throw new GameError('That combat damage is final');
-  if (a.assign == null) throw new GameError('Give the damage to adjust');
-  applyDamage(game, p, readAssign(game, a.assign), { mode: 'manual', first: !c.damage });
+  if (c.damage && a.assign == null) throw new GameError('Give the damage to adjust');
+  const adjust = a.assign == null ? null : readAssign(game, a.assign);
+  if (!c.damage) { // the damage step with nothing dealt yet: work it out first
+    applyDamage(game, p, autoDamage(game), { mode: 'auto', first: true });
+    if (!adjust || game.phase !== 'playing' || c.damage.final) return;
+  }
+  applyDamage(game, p, adjust, { mode: 'auto', first: false });
 }
 
 // Moving on from a combat step with the Next step button does what the step is waiting for.
