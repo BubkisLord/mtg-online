@@ -99,6 +99,9 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
     }
     // "enters with N +1/+1 counters on it" (a script's `entersWith: { kind: n }`)
     if (to === 'battlefield') {
+      // a planeswalker enters with its printed loyalty
+      const printed = game.card(obj.card);
+      if (/\bPlaneswalker\b/.test(printed?.type || '') && /^\d+$/.test(String(printed.loyalty ?? ''))) { obj.counters.loyalty = Number(printed.loyalty); obj.loyaltySet = true; }
       for (const [kind, v] of Object.entries(scriptOf(game, obj)?.entersWith || {})) {
         const n = v === 'X' ? (from === 'stack' ? old.x || 0 : 0) : v === 'kicked' ? (from === 'stack' ? old.kicked || 0 : 0) : v;
         if (n) obj.counters[kind] = (obj.counters[kind] || 0) + n;

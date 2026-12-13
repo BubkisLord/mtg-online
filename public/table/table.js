@@ -599,6 +599,7 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     // chips: poison, counters, commander damage
     let ch = '';
     if (p.poison) ch += `<span class="tb-chip poison" title="Poison counters" data-act="poison" data-pid="${esc(p.id)}">${ICON.poison}${p.poison}</span>`;
+    for (const e of p.emblems || []) ch += `<span class="tb-chip emblem" title="${esc(`Emblem from ${e.from}: ${e.text}`)}">Emblem</span>`;
     for (const [k, v] of Object.entries(p.counters || {})) if (v && k !== 'poison') ch += `<span class="tb-chip" title="${esc(k)}">${esc(k[0].toUpperCase() + k.slice(1))} ${v}</span>`;
     if (isCommander()) {
       for (const src of commanderSources(p.id)) {

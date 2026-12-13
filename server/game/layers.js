@@ -68,6 +68,7 @@ export function allStatics(game) {
       out.push({ ...ab, source: uid, controller: o.controller });
     }
   }
+  for (const p of game.players || []) for (const em of (p.lost ? [] : p.emblems || [])) for (const ab of em.static || []) out.push({ ...ab, source: null, controller: p.id, emblem: true });
   return out;
 }
 function holds(game, cond, source, controller) {

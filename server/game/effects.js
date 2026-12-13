@@ -190,6 +190,15 @@ const EFFECTS = {
   },
   // Destroy: to the graveyard, unless indestructible.
   // "If that creature would die this turn, exile it instead" (zones.js moveObject reads the mark)
+  // "You get an emblem with …": a static ability for the rest of the game, kept on the player
+  emblem(game, ctx, v) {
+    const p = game.playerById(ctx.controller);
+    if (!p) return;
+    const so = game.objects.get(ctx.source);
+    const from = ctx.name || (so ? game.cardName(so) : 'an ability');
+    (p.emblems ||= []).push({ from, text: v.text, static: v.static });
+    game.emit('emblem', { pid: p.id, text: `${p.name} gets an emblem from ${from}: "${v.text}"` }, { by: null, manual: false });
+  },
   exileIfDies(game, ctx, _v, eff) {
     for (const t of who(game, ctx, eff.to)) { const o = objOf(game, t); if (o?.zone === 'battlefield') { o.temp ||= {}; o.temp.exileIfDies = true; } }
     return null;

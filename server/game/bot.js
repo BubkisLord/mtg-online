@@ -138,6 +138,16 @@ export function decide(game, pid, rng = Math.random) {
     if (spells.length) { const f = creatureFace(spells[0]); return { type: 'cast', uid: spells[0].uid, face: f.face, ...kick(f) }; }
     const other = spellPlay(st, pid, opp, hand, castable, step);
     if (other) return other;
+    // A planeswalker: its plus (or zero) ability each turn, aimed at an opponent's permanent when it targets.
+    for (const [uid, list] of Object.entries(st.mana?.abilities || {})) {
+      const abs = list.filter((ab) => ab.ok && ab.loyalty != null && ab.loyalty >= 0).sort((x, y) => y.loyalty - x.loyalty);
+      for (const ab of abs) {
+        if (!ab.targets) return { type: 'activate', uid, index: ab.index };
+        const t = ab.targets.find((u) => (st.objects[u] ? st.objects[u].controller !== pid : u !== pid));
+        if (t) return { type: 'activate', uid, index: ab.index, targets: [t] };
+        if (ab.upTo) return { type: 'activate', uid, index: ab.index, targets: [] };
+      }
+    }
     // Equip: the biggest creature that has nothing on it yet.
     for (const [uid, list] of Object.entries(st.mana?.abilities || {})) {
       for (const ab of list) {
@@ -175,7 +185,7 @@ const kick = (f) => ({
   ...(f?.discard?.length && pickFrom && { discard: pickFrom(f.discard) }),
 });
 // Whether the bot can pay a spell's additional costs (it never sacrifices for one).
-const payable = (f) => !f.sacrifice && (!f.discard || f.discard.length > 0);
+const payable = (f) => !f.sacrifice && (!f.discard || f.discard.length > 0) && !f.needsHelp; // convoke / delve: not yet
 
 function spellPlay(st, pid, opp, hand, castable, step) {
   const oppCreatures = battlefield(st, opp.id).filter((o) => isCreature(st, o));

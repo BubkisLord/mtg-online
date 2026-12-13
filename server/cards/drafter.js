@@ -203,6 +203,8 @@ function scaled(res, count) {
 // One sentence (no final period, card name as "~") -> { effects, target? } or null.
 export function sentence(s, ctx = {}) {
   let m;
+  // An emblem: 'You get an emblem with "Creatures you control get +2/+2 and have flying."' (static only)
+  if ((m = /^You get an emblem with "(.+)"$/.exec(s))) { const t = m[1].endsWith('.') ? m[1] : `${m[1]}.`; const st = staticLine(t); return st ? { effects: [{ emblem: { static: st, text: t } }] } : null; }
   // Counted amounts: "Draw a card for each creature you control", "~ deals damage equal to the number
   // of Goblins you control to any target", "Target creature gets +X/+X until end of turn, where X is …"
   if ((m = /^(.+?) for each (.+)$/i.exec(s)) && countPhrase(m[2])) { const r = scaled(sentence(m[1], ctx), countPhrase(m[2])); if (r) return r; }
@@ -478,7 +480,7 @@ export function partOf(text, ctx0 = {}) {
   return out.do.length ? out : null;
 }
 
-const SKIP_TYPES = /\b(Planeswalker|Saga|Class|Case|Room|Battle)\b/;
+const SKIP_TYPES = /\b(Saga|Class|Case|Room|Battle)\b/;
 
 // Triggered abilities: the trigger words -> engine events (triggers.js).
 const TRIGGER = /^((?:[A-Z][A-Za-z' ]+ — )?(?:When|Whenever|At) [^,]+), (.+)$/;
@@ -953,6 +955,13 @@ export function draftScript(card) {
       ex.do = ex.do.map((e) => (e.exile === true ? { ...e, exile: 'untilSourceLeaves' } : e));
       continue;
     }
+    // A planeswalker's loyalty ability: "+1: …", "−3: …", "0: …" (sorcery speed, one each turn)
+    if (!spell && /\bPlaneswalker\b/.test(type) && (m = /^([+−-]?)(\d+|X): (.+)$/.exec(line))) {
+      const part = m[2] !== 'X' && partOf(m[3]);
+      if (part) { (script.activated ||= []).push({ cost: '', loyalty: (m[1] && m[1] !== '+' ? -1 : 1) * Number(m[2]), speed: 'sorcery', ...part, text: raw.replace(/\.$/, '') }); did = true; } else { manual = true; (script.manual ||= []).push(stripReminder(raw)); }
+      continue;
+    }
+    if (!spell && /\bPlaneswalker\b/.test(type) && /^~ can be your commander\.$/.test(line)) continue;
     if (!spell && (m = staticLine(line))) { (script.static ||= []).push(...m); did = true; continue; }
     if (!spell && (m = activatedLine(line, name))) { (script.activated ||= []).push(m); did = true; continue; }
     if (!spell && (m = TRIGGER.exec(line))) {
