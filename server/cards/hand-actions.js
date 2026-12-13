@@ -9,7 +9,7 @@
 // manual lines for a partly drafted card, every line otherwise. An amount the text can't give ("X,
 // where X is that creature's power", "that many") is null: the player says how many. The sandbox's
 // byHand action (game/sandbox.js) looks the list up again on the server and runs the chosen one.
-import { stripReminder, parseCreate, recipient } from './drafter.js';
+import { stripReminder, parseCreate, recipient, targetPhrase } from './drafter.js';
 import { TOKENS } from './tokens.js';
 
 const WORDS = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, twice: 2 };
@@ -117,6 +117,30 @@ function damageTo(phrase) {
   return null;
 }
 
+// A permanent to click ("target creature an opponent controls") or every match ("each creature"),
+// from the readings of a phrase, longest first: { on: 'pick', filter, what } or { on: 'all:…', what }.
+function permanentsOf(phrases, { self = false } = {}) {
+  for (const p of phrases.map((x) => x.trim())) {
+    if (self && /^(~|it|itself)$/i.test(p)) return { on: 'self', what: '~' };
+    if (/^permanents you control$/i.test(p)) return { on: 'all:permanent.you', what: p };
+    const opp = /^(?:each |all )?(creatures?|nonland permanents?|permanents?|artifacts?) (?:your opponents control|an opponent controls)$/i.exec(p);
+    if (opp) return { on: `all:${opp[1].toLowerCase().replace(/s$/, '').replace('nonland permanent', 'permanent.nonland')}.notYou`, what: p };
+    const r = !/\btarget\b/i.test(p) && recipient(p);
+    if (r?.to?.startsWith('all:')) return { on: r.to, what: p };
+    if (/graveyard|spell|target (player|opponent)|any target/i.test(p)) continue;
+    const q = p.replace(/^(?:up to (?:one|two|three) )?other target /i, 'another target ');
+    const t = /^(?:up to (?:one|two|three) |another )?target /i.test(q) && targetPhrase(q);
+    if (t?.filter) return { on: 'pick', filter: t.filter, what: q.replace(/^another target /i, 'another ').replace(/^(?:up to (?:one|two|three) )?target /i, 'a ').replace(/\b(permanent|creature|artifact|enchantment|land|planeswalker)s\b/g, '$1').replace(/^a ([aeiou])/i, 'an $1') };
+  }
+  return null;
+}
+const KW = '(flying|haste|trample|lifelink|deathtouch|vigilance|first strike|double strike|indestructible|hexproof|menace|reach)';
+const cap = (s) => s[0].toUpperCase() + s.slice(1);
+const ask = (where) => (where.on === 'pick' ? '…' : '');
+// "~ gets" / "Creatures you control get"
+const verbFor = (where, v) => (where.on.startsWith('all:') ? v : `${v}s`);
+const subj = (where) => (where.on === 'self' ? '~' : cap(where.what));
+
 export function handActions(card, info = null) {
   const out = [];
   const seen = new Set();
@@ -185,6 +209,47 @@ export function handActions(card, info = null) {
       if (!to) continue;
       const what = { pick: 'any target', pickPlayer: 'a player', pickCreature: 'a creature', opponents: 'each opponent', all: 'each player' }[to] || cuts(m[2]).find((s) => damageTo(s));
       found.push([m.index, { kind: 'damage', n: null, to, label: `X damage to ${what}…` }]);
+    }
+    // Removal and the like: "destroy target creature", "exile target nonland permanent", "return
+    // target creature to its owner's hand", "tap up to one target creature", "destroy all creatures"
+    for (m of text.matchAll(/\b(destroy|exile|tap|untap) (.+)$/gi)) {
+      const verb = m[1].toLowerCase();
+      if (/^(the top|cards?|your|it|that|them|those|all cards)\b/i.test(m[2])) continue;
+      const where = permanentsOf(cuts(m[2]));
+      if (where) found.push([m.index, { kind: verb, ...where, label: `${cap(verb)} ${where.what}${ask(where)}` }]);
+    }
+    for (m of text.matchAll(/\breturn (.+?) to (?:its|their) owners?'s? hands?\b/gi)) {
+      const where = permanentsOf([m[1]]);
+      if (where) found.push([m.index, { kind: 'bounce', ...where, label: `Return ${where.what} to its owner's hand${ask(where)}` }]);
+    }
+    // "target creature gets +2/+2 and gains trample until end of turn", "creatures you control get +1/+0"
+    for (m of text.matchAll(new RegExp(`(?:^|[,.] |\\bthen |\\band )([^,.]*?) (?:gets?|get) ([+-](?:\\d+|X))/([+-](?:\\d+|X))(?: and gains? ${KW}(?:,? and ${KW})?)? until end of turn`, 'gi'))) {
+      const where = permanentsOf([m[1].replace(/^.*: /, '').replace(/^(?:then |and |you may have )/i, '')], { self: true });
+      if (!where) continue;
+      const keywords = [m[4], m[5]].filter(Boolean).map((k) => k.toLowerCase());
+      const x = /X/.test(m[2] + m[3]);
+      const ptOf = (v) => (/X/.test(v) ? (v[0] === '-' ? '-X' : 'X') : Number(v));
+      found.push([m.index, { kind: 'pump', ...where, pt: [ptOf(m[2]), ptOf(m[3])], keywords, ...(x && { n: null }), label: `${subj(where)} ${verbFor(where, 'get')} ${m[2]}/${m[3]}${keywords.length ? ` and ${keywords.join(', ')}` : ''} this turn${x ? '…' : ask(where)}` }]);
+    }
+    for (m of text.matchAll(new RegExp(`(?:^|[,.] |\\bthen |\\band )([^,.]*?) gains? ${KW}(?:,? (?:and )?${KW})?(?:,? and ${KW})? until end of turn`, 'gi'))) {
+      if (/ gets? [+-]/.test(m[1])) continue;
+      const where = permanentsOf([m[1].replace(/^.*: /, '').replace(/^(?:then |and |you may have )/i, '')], { self: true });
+      if (!where) continue;
+      const keywords = [m[2], m[3], m[4]].filter(Boolean).map((k) => k.toLowerCase());
+      found.push([m.index, { kind: 'pump', ...where, pt: null, keywords, label: `${subj(where)} ${verbFor(where, 'gain')} ${keywords.join(', ')} this turn${ask(where)}` }]);
+    }
+    // "creatures you control gain trample and get +X/+X until end of turn" (Craterhoof)
+    for (m of text.matchAll(new RegExp(`(?:^|[,.:] |\\bthen |\\band )([^,.:]*?) gains? ${KW} and gets? ([+-](?:\\d+|X))/([+-](?:\\d+|X)) until end of turn`, 'gi'))) {
+      const where = permanentsOf([m[1].replace(/^(?:then |and |you may have )/i, '')], { self: true });
+      if (!where) continue;
+      const x = /X/.test(m[3] + m[4]);
+      const ptOf = (v) => (/X/.test(v) ? (v[0] === '-' ? '-X' : 'X') : Number(v));
+      found.push([m.index, { kind: 'pump', ...where, pt: [ptOf(m[3]), ptOf(m[4])], keywords: [m[2].toLowerCase()], ...(x && { n: null }), label: `${subj(where)} ${verbFor(where, 'get')} ${m[3]}/${m[4]} and ${m[2].toLowerCase()} this turn${x ? '…' : ask(where)}` }]);
+    }
+    if ((m = /\bproliferate\b/i.exec(text))) found.push([m.index, { kind: 'proliferate', label: 'Proliferate…' }]);
+    for (m of text.matchAll(/\bgoad (.+)$/gi)) {
+      const where = permanentsOf(cuts(m[1]));
+      if (where) found.push([m.index, { kind: 'goad', ...where, label: `Goad ${where.what}${ask(where)}` }]);
     }
     if (/\byou become the monarch\b/i.test(text)) found.push([text.search(/\byou become the monarch\b/i), { kind: 'monarch', label: 'Become the monarch' }]);
     for (const [, a] of found.sort((x, y) => x[0] - y[0])) add(a);

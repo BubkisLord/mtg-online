@@ -553,14 +553,29 @@ export function byHandActions(ctx, uid, card) {
     ctx.ui.pickTarget(prompt, (t) => state.zones.battlefield.includes(t) && test(t), resolve);
   });
   const creatureOrWalker = (t) => { const c = cardOf(state, state.objects[t]); return !c || isCreature(c, state.objects[t].face) || /Planeswalker/.test(c.type || ''); };
+  // A rough look at a filter ("creature|enchantment.notYou") so a click on the wrong kind of permanent
+  // does nothing; the server checks the whole filter.
+  const fits = (filter) => (t) => {
+    const o = state.objects[t];
+    const c = cardOf(state, o);
+    const [kinds, ...quals] = String(filter || 'permanent').split('.');
+    const type = o?.faceDown ? 'Creature' : String(c?.type || (o?.token ? 'Token Creature' : ''));
+    const kindOk = kinds.split('|').some((k) => k === 'permanent' || k === 'any' || (k === 'creature' ? isCreature(c, o?.face) || /\bCreature\b/i.test(type) : new RegExp(`\\b${k}\\b`, 'i').test(type)));
+    const mine = (o?.controller ?? o?.owner) === ctx.me;
+    return kindOk && !(quals.includes('you') && !mine) && !(quals.includes('notYou') && mine) && !(quals.includes('other') && t === uid);
+  };
+  const withCounters = () => [
+    ...state.zones.battlefield.filter((u) => Object.values(state.objects[u]?.counters || {}).some((k) => k > 0)).map((u) => ({ value: u, label: cardName(cardOf(state, state.objects[u])) || 'Token' })),
+    ...living(state).filter((p) => p.poison > 0 || Object.values(p.counters || {}).some((k) => k > 0)).map((p) => ({ value: p.id, label: p.id === ctx.me ? `${p.name} (you)` : p.name })),
+  ];
   return list.map((a, i) => ({
     label: `${a.label} (by hand)`,
     group: 'card',
     run: async () => {
       const act = { type: 'byHand', uid, i, kind: a.kind };
-      const n = await amount(a);
-      if (n == null) return;
-      if (a.n == null) act.n = n;
+      const n = 'n' in a ? await amount(a) : null;
+      if ('n' in a && n == null) return;
+      if ('n' in a && a.n == null) act.n = n;
       if (a.kind === 'amass' && a.who === 'choose') {
         const pid = await ctx.ui.choose(`${name}: whose Army gets the counters?`, [...living(state).map((p, k) => ({ label: p.id === ctx.me ? `${p.name} (you)` : p.name, value: p.id, primary: k === 0 && p.id === ctx.me })), { label: 'Cancel', value: null }]);
         if (!pid) return;
@@ -586,6 +601,18 @@ export function byHandActions(ctx, uid, card) {
         }
         if (!t) return;
         act.targets = [t];
+      }
+      if (['destroy', 'exile', 'bounce', 'tap', 'untap', 'pump', 'goad'].includes(a.kind) && a.on === 'pick') {
+        const t = await onTable(`${name}: click ${a.what}`, fits(a.filter));
+        if (!t) return;
+        act.targets = [t];
+      }
+      if (a.kind === 'proliferate') {
+        const opts = withCounters();
+        if (!opts.length) { ctx.ui.toast?.('Nothing has counters to proliferate'); return; }
+        const chosen = await ctx.ui.pickList(`${name}: proliferate`, opts, { min: 0, max: opts.length, sub: 'Each one you choose gets another counter of each kind it already has.', okLabel: 'Proliferate' });
+        if (!chosen) return;
+        act.targets = chosen;
       }
       send(act);
     },

@@ -483,7 +483,7 @@ export const SANDBOX = {
     const card = game.card(o.card);
     const act = card && Number.isInteger(a.i) ? handActions(card, scriptInfo(card))[a.i] : null;
     if (!act || act.kind !== a.kind) throw new GameError('That card does not say to do that');
-    const n = act.n ?? int(a.n, 'amount', 0, 99);
+    const n = 'n' in act ? act.n ?? int(a.n, 'amount', 0, 99) : null;
     const ctx = { controller: p.id, source: o.uid, name: card.name };
     const players = (list) => list.map((id) => livingPlayer(game, id).id);
     const picked = () => {
@@ -543,6 +543,39 @@ export const SANDBOX = {
         break;
       }
       case 'monarch': said = runEffect(game, { monarch: true }, ctx); break;
+      // Removal, tapping, pumps and goad act on the card itself, every permanent a filter matches
+      // ("creatures you control"), or one clicked permanent the card's words allow.
+      case 'destroy': case 'exile': case 'bounce': case 'tap': case 'untap': case 'pump': case 'goad': {
+        let to = act.on;
+        let targets = [];
+        if (act.on === 'self') onField(o.uid, 'it');
+        else if (act.on === 'pick') {
+          const t = onField(picked(), act.what);
+          if (!matches(game, act.filter, t, { controller: p.id, source: o.uid })) throw new GameError(`Choose ${act.what}`);
+          targets = [t.uid];
+          to = 'target';
+        }
+        const c = { ...ctx, targets };
+        if (act.kind === 'destroy') said = runEffect(game, { destroy: true, to }, c);
+        else if (act.kind === 'exile') said = runEffect(game, { exile: true, to }, c);
+        else if (act.kind === 'bounce') said = runEffect(game, { toHand: true, to }, c);
+        else if (act.kind === 'tap' || act.kind === 'untap') said = runEffect(game, { tap: act.kind === 'tap', to }, c);
+        else if (act.kind === 'pump') {
+          const v = (x) => (x === 'X' ? n : x === '-X' ? -n : x);
+          said = [act.pt && runEffect(game, { pump: act.pt.map(v), to }, c), ...act.keywords.map((k) => runEffect(game, { grantKeyword: k, to }, c))].filter(Boolean).join(', ');
+        } else {
+          // No goad rules yet: a visible note on each goaded creature, kept until someone clears it
+          const list = to === 'self' ? [o] : to === 'target' ? targets.map((u) => game.objects.get(u)) : game.zones.battlefield.map((u) => game.objects.get(u)).filter((x) => matches(game, to.slice(4), x, { controller: p.id, source: o.uid }));
+          for (const x of list) x.note = clean([x.note, `Goaded by ${p.name}`].filter(Boolean).join('; '), 100);
+          said = list.length ? `goaded ${list.map((x) => game.cardName(x)).join(', ')}` : null;
+        }
+        break;
+      }
+      case 'proliferate': {
+        if (!Array.isArray(a.targets) || a.targets.length > 200) throw new GameError('Choose what to proliferate');
+        said = runEffect(game, { proliferate: 1 }, { ...ctx, answer: a.targets.map(String) });
+        break;
+      }
       default: throw new GameError('That card does not say to do that');
     }
     game.emit('byHand', { uid: o.uid, kind: act.kind, text: `${p.name}, by hand for ${card.name}: ${said || `${act.label.replace(/…$/, '')} (nothing happened)`}.` }, { by: p.id });
