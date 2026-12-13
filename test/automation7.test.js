@@ -37,10 +37,11 @@ test('the drafts', () => {
 test('dig: only matching cards are offered; the pick goes to hand, the rest to the graveyard', () => {
   const { g, a } = playing();
   lands(g, a.id, 'Swamp', 'Forest');
+  const uid = T.toHand(g, a.id, 'Salvage Test'); // before reading the top five: it may come from the library
   const lib = zone(g, a.id, 'library');
   const top5 = lib.slice(0, 5).map((u) => obj(g, u).card);
   const gy = zone(g, a.id, 'graveyard').length;
-  cast(g, a.id, 'Salvage Test');
+  cast(g, a.id, 'Salvage Test', { uid });
   resolveAll(g);
   const c = choiceOf(g, a.id);
   const kinds = top5.filter((id) => /Creature|Land/.test(g.card(id).type)).length;
