@@ -576,6 +576,11 @@ export function castableFor(game, pid) {
   // Cards exiled that I may play this turn (or until the end of my next turn) (Junk tokens, impulse draw): cast from exile.
   for (const uid of game.zones.exile || []) {
     const o = game.objects.get(uid);
+    if (reboundNow(game, o, pid)) {
+      const f = castFaces(game.card(o.card))[0];
+      if (f) out[uid] = [{ face: 0, name: f.name, cost: '{0}', ok: true, now: true, late: null, maxX: 0, hasX: false, permanent: false, from: 'exile', free: true, via: 'rebound' }];
+      continue;
+    }
     if (!playableFromExile(game, o, pid)) continue;
     const faces = castFaces(game.card(o.card));
     out[uid] = faces.filter((f) => !isLandType(f.type)).map((f) => {
@@ -614,6 +619,14 @@ export function applyPayment(game, p, payment) {
 }
 // Damage a pain source deals to its controller for the colours it made.
 export const painOf = (pain, colors) => colors.reduce((n, c) => n + ((pain || {})[c] || 0), 0);
+
+// Rebound: a spell cast from hand and exiled as it resolved may be cast free from exile during its
+// controller's next upkeep (effects.js marks it reboundBy { pid, after: turn number }).
+export function reboundNow(game, o, pid) {
+  const r = o?.reboundBy;
+  const t = game.turn;
+  return !!r && r.pid === pid && o.zone === 'exile' && t?.active === pid && t.step === 'upkeep' && t.number > r.after;
+}
 
 // May this player play this exiled card now? (impulse draw: this turn, or until the end of their next turn)
 export function playableFromExile(game, o, pid) {

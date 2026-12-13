@@ -776,6 +776,7 @@ const EFFECTS = {
       const card = src.card ? game.card(src.card) : null;
       const script = src.token ? src.token.script : card ? scriptByName(c.name, card) : null;
       const token = src.token && !src.card ? { ...src.token } : { name: c.name, pt: card?.pt ? null : src.token?.pt || null, colors: [...(c.colors || [])], types: `Token ${c.type}`, text: c.text || '', keywords: [...(card?.keywords || src.token?.keywords || [])], copy: true, ...(script && { script }) };
+      if (eff.notLegendary) { token.types = String(token.types).replace(/\bLegendary\s+/, ''); token.notLegendary = true; } // "except it isn't legendary"
       for (let i = 0; i < (n || 1); i++) {
         const o = newObject(game, { card: src.card || null, owner: p.id, controller: p.id, zone: 'battlefield', token: structuredClone(token) });
         game.zones.battlefield.push(o.uid);
@@ -916,9 +917,10 @@ export function resolveScripted(game, o, script, spellName, { ask }) {
     game.emit('resolve', { uid: o.uid, newUid: null, scripted: true, text: `${spellName}'s ability resolved${done.length ? ` (${done.join(', ')})` : ''}.` }, { by: null, manual: false });
     return true;
   }
-  const to = o.flashback ? 'exile' : 'graveyard';
+  const to = o.flashback || o.rebound ? 'exile' : 'graveyard';
   const { obj } = moveObject(game, o, to, { by: null, quiet: true });
-  const where = obj ? (to === 'exile' ? 'into exile (flashback)' : `into ${game.playerName(o.owner)}'s graveyard`) : '(a copy: it ceases to exist)';
+  if (obj && o.rebound && !o.flashback) obj.reboundBy = { pid: o.controller, after: game.turn?.number ?? 0 };
+  const where = obj ? (to === 'exile' ? `into exile (${o.flashback ? 'flashback' : 'rebound: castable free in the next upkeep'})` : `into ${game.playerName(o.owner)}'s graveyard`) : '(a copy: it ceases to exist)';
   const text = r.fizzled ? `${spellName} has no legal target left, so it does nothing and goes ${where}.`
     : `${spellName} resolved${done.length ? ` (${done.join(', ')})` : ''} and went ${where}.`;
   game.emit('resolve', { uid: o.uid, newUid: obj?.uid ?? null, to, scripted: true, fizzled: r.fizzled, text }, { by: null, manual: false });

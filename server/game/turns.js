@@ -4,7 +4,7 @@
 import { GameError } from './errors.js';
 import { STEPS, drawCards, clearEndOfTurn, removeObject, moveObject, zoneList } from './zones.js';
 import { beginCombat, leaveDamageStep, endCombat, combatNextStep, cantAttack, isCreature } from './combat.js';
-import { castableFor } from './mana.js';
+import { castableFor, reboundNow } from './mana.js';
 import { hasTargetsFor } from './effects.js';
 import { settle, record } from './triggers.js';
 import { allStatics, hasKeyword, scriptOf } from './layers.js';
@@ -164,6 +164,8 @@ function pauseAt(game, { skipOwnStops = false } = {}) {
   if (game.zones.stack.length) return 'active';
   if (toDiscard(game)) return 'active'; // even past a target: nobody skips the discard
   const active = game.playerById(turn.active);
+  // Rebound: the upkeep waits while a card of theirs may be cast from exile
+  if (step === 'upkeep' && !skipOwnStops && (game.zones.exile || []).some((u) => reboundNow(game, game.objects.get(u), active.id))) return 'active';
   const c = game.combat;
   if (step === 'attackers' && c && !c.declared) return anyAttacker(game, active.id) ? 'active' : 'noAttackers';
   if ((step === 'blockers' || step === 'damage') && c?.declared) return 'active';

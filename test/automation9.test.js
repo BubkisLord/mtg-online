@@ -7,11 +7,17 @@ import { dbWith, endTurn } from './helpers.js';
 import { draftScript } from '../server/cards/drafter.js';
 import { scriptStatus } from '../server/cards/status.js';
 import { characteristics, hasKeyword } from '../server/game/layers.js';
+import { castableFor } from '../server/game/mana.js';
 
 const EXTRA = [
   ['Ship Test', '{3}{G}', 'Artifact — Spacecraft', "Station (Tap another creature you control: Put charge counters equal to its power on this Spacecraft. Station only as a sorcery. It's an artifact creature at 8+.)\n3+ | You may play an additional land on each of your turns.\n8+ | Flying", '4/4', ['Station']],
   ['Saga Test', '{1}{G}', 'Enchantment — Saga', '(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI — Draw a card.\nII, III — You gain 3 life.'],
   ['Summon Test', '{2}{R}', 'Enchantment Creature — Saga Ox', '(As this Saga enters and after your draw step, add a lore counter. Sacrifice after II.)\nI — Lightning — This creature deals 2 damage to any target.\nII — Create a 1/1 red Goblin creature token.\nTrample, haste', '3/3', ['Trample', 'Haste']],
+  ['Rebound Test', '{1}{G}', 'Sorcery', 'You gain 2 life.\nRebound (If you cast this spell from your hand, exile it as it resolves. At the beginning of your next upkeep, you may cast this card from exile without paying its mana cost.)', null, ['Rebound']],
+  ['Field Test', '{G}', 'Instant', 'Up to four target permanents you control gain indestructible until end of turn.'],
+  ['Recall Test', '{G}', 'Sorcery', 'Return target instant or sorcery card from your graveyard to your hand.'],
+  ['Misalign Test', '{G}', 'Sorcery', "Create a token that's a copy of target creature you control, except it isn't legendary."],
+  ['Legend Test', '{G}', 'Legendary Creature — Human', '', '2/2'],
   ['Staff Test', '{2}', 'Artifact — Equipment', 'Job select (When this Equipment enters, create a 1/1 colorless Hero creature token, then attach this to it.)\nEquipped creature gets +1/+1.\nMagic Staff — Equip {3}', null, ['Job select', 'Equip']],
 ];
 const db = dbWith(EXTRA);
@@ -141,4 +147,63 @@ test('a Saga creature: chapter I deals damage, it has its keywords', () => {
   if (c) T.choose(g, a.id, [b.id]);
   resolveAll(g);
   assert.equal(g.playerById(b.id).life, 18);
+});
+
+test('rebound: exiled as it resolves, then cast free from exile in the next upkeep, then the graveyard', () => {
+  assert.equal(scriptStatus(db.named('Rebound Test')), 'full');
+  const { g, a, b } = playing();
+  lands(g, a.id, 'Forest', 'Forest');
+  const life = () => g.playerById(a.id).life;
+  const l0 = life();
+  cast(g, a.id, 'Rebound Test');
+  resolveAll(g);
+  assert.equal(life(), l0 + 2);
+  const ex = g.zones.exile.find((u) => ch(g, u).name === 'Rebound Test');
+  assert.ok(ex, 'in exile');
+  assert.ok(!castableFor(g, a.id)[ex], 'not castable before the upkeep');
+  endTurn(g, a.id);
+  endTurn(g, b.id);
+  assert.equal(g.turn.active, a.id);
+  assert.equal(g.turn.step, 'upkeep', 'the upkeep waits for it');
+  assert.equal(castableFor(g, a.id)[ex]?.[0].free, true);
+  g.act(a.id, { type: 'cast', uid: ex });
+  resolveAll(g);
+  assert.equal(life(), l0 + 4, 'free, and it resolves again');
+  assert.ok(g.zones.byPlayer[a.id].graveyard.some((u) => ch(g, u).name === 'Rebound Test'), 'then to the graveyard');
+});
+
+test('rebound: not cast in the upkeep, it stays in exile', () => {
+  const { g, a, b } = playing();
+  lands(g, a.id, 'Forest', 'Forest');
+  cast(g, a.id, 'Rebound Test');
+  resolveAll(g);
+  const ex = g.zones.exile.find((u) => ch(g, u).name === 'Rebound Test');
+  endTurn(g, a.id);
+  endTurn(g, b.id);
+  assert.equal(g.turn.step, 'upkeep');
+  g.act(a.id, { type: 'nextStep' });
+  assert.notEqual(g.turn.step, 'upkeep');
+  assert.ok(!castableFor(g, a.id)[ex], 'no longer free to cast');
+  assert.ok(g.zones.exile.includes(ex));
+});
+
+test('up to four target permanents; an instant or sorcery card back; a copy that is not legendary', () => {
+  const { g, a } = playing();
+  const bears = put(g, a.id, 'Grizzly Bears');
+  const legend = put(g, a.id, 'Legend Test');
+  lands(g, a.id, 'Forest', 'Forest', 'Forest', 'Forest');
+  cast(g, a.id, 'Field Test', { targets: [bears, legend] });
+  resolveAll(g);
+  assert.equal(hasKeyword(g, obj(g, bears), 'indestructible'), true);
+  assert.equal(hasKeyword(g, obj(g, legend), 'indestructible'), true);
+  const field = g.zones.byPlayer[a.id].graveyard.find((u) => ch(g, u).name === 'Field Test');
+  cast(g, a.id, 'Recall Test', { targets: [field] });
+  resolveAll(g);
+  assert.equal(obj(g, field)?.zone === 'graveyard', false, 'Field Test went back to hand');
+  assert.ok(g.zones.byPlayer[a.id].hand.some((u) => ch(g, u).name === 'Field Test'));
+  cast(g, a.id, 'Misalign Test', { targets: [legend] });
+  resolveAll(g);
+  const legends = g.zones.battlefield.filter((u) => ch(g, u).name === 'Legend Test');
+  assert.equal(legends.length, 2, 'no legend rule: the copy is not legendary');
+  assert.ok(legends.some((u) => !/Legendary/.test(ch(g, u).type)));
 });

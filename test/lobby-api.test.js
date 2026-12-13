@@ -52,7 +52,7 @@ test('the deck list carries colour identity, a key card, legality per mode and t
   assert.equal(d.keyCard, ref('Lightning Bolt'));
   assert.deepEqual(d.legal, { '1v1': true, ffa: true, commander: false });
   assert.match(d.why.commander, /exactly 100/);
-  assert.deepEqual(d.scripted, { full: 0, total: 60 });
+  assert.deepEqual(d.scripted, { full: 60, total: 60 }, 'Lightning Bolt and Mountains are fully automated (this read 0 before)');
   assert.equal(d.lands, 56);
   assert.equal(d.mine, false);
 });

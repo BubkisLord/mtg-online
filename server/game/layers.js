@@ -22,7 +22,7 @@ export function faceOf(game, o) {
   return {
     card,
     name: o.token ? o.token.name : (f && !split ? f.name : card?.name) || '',
-    type: ((f?.type && !split ? f.type : card?.type) || o.token?.types?.join?.(' ') || o.token?.types || '') + (o.addTypes?.length ? ` ${o.addTypes.join(' ')}` : ''),
+    type: ((o.token?.notLegendary ? String((f?.type && !split ? f.type : card?.type) || '').replace(/\bLegendary\s+/, '') : null) || (f?.type && !split ? f.type : card?.type) || o.token?.types?.join?.(' ') || o.token?.types || '') + (o.addTypes?.length ? ` ${o.addTypes.join(' ')}` : ''),
     pt: o.token?.pt || (f && !split ? f.pt : null) || card?.pt || null,
     keywords: card?.keywords || o.token?.keywords || [],
     text: o.token ? o.token.text || '' : (f && !split ? f.text : card?.text) || '',

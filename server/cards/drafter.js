@@ -28,7 +28,7 @@ const KIND = { creature: 'creature', creatures: 'creature', artifact: 'artifact'
 
 // "target creature an opponent controls" -> { filter: 'creature.notYou', upTo }; null if not understood.
 export function targetPhrase(s) {
-  let m = /^(?:(up to (one|two|three)) )?(?:another )?target (.+)$/i.exec(s.trim());
+  let m = /^(?:(up to (one|two|three|four|five)) )?(?:another )?target (.+)$/i.exec(s.trim());
   if (/^any target$/i.test(s.trim())) return { filter: 'any' };
   if (!m) return null;
   const upTo = m[1] ? num(m[2]) : null;
@@ -44,8 +44,8 @@ export function targetPhrase(s) {
   else if ((m = /^(.+?) you control$/.exec(rest))) { rest = m[1]; quals.push('you'); }
   if (/^cards? from a graveyard$/.test(rest)) return { filter: 'card', upTo };
   if ((m = /^(creature|artifact|instant or sorcery)? ?cards? (?:from|in) your graveyard$/.exec(rest))) {
-    if (m[1] === 'instant or sorcery' || other) return null;
-    return { filter: ['card', m[1] || null, 'yourGraveyard'].filter(Boolean).join('.'), upTo };
+    if (other) return null;
+    return { filter: ['card', m[1] === 'instant or sorcery' ? 'instantOrSorcery' : m[1] || null, 'yourGraveyard'].filter(Boolean).join('.'), upTo };
   }
   const words = rest.split(' ');
   // "artifact or enchantment", "creature or planeswalker"
@@ -360,8 +360,9 @@ export function sentence(s, ctx = {}) {
     if (m[2] === '~') return { effects: [{ addCounter: num(m[1]), to: 'self' }] };
     if (t(m[2])) return { target: t(m[2]), effects: [{ addCounter: num(m[1]) }] };
   }
-  if ((m = new RegExp(`^create ${N} tokens? that's a copy of (.+)$`, 'i').exec(s))) {
+  if ((m = new RegExp(`^create ${N} tokens? that's a copy of (.+?)(, except it isn't legendary)?$`, 'i').exec(s))) {
     const n = num(m[1]);
+    if (m[3]) { const tp = t(m[2]); return tp && /^creature(\.you)?$/.test(tp.filter) && !tp.upTo ? { target: tp, effects: [{ copyToken: n, notLegendary: true }] } : null; }
     if (m[2] === '~') return { effects: [{ copyToken: n, to: 'self' }] };
     const tp = t(m[2]);
     if (tp && /^(creature|artifact|permanent|artifact\|creature|creature\|artifact)(\.(you|other|nonlegendary))*$/.test(tp.filter) && !tp.upTo) return { target: tp, effects: [{ copyToken: n }] };
@@ -818,7 +819,9 @@ export function draftScript(card) {
     let j = ti + 1;
     const bullets = [];
     for (; j < lines.length && lines[j].startsWith('•'); j++) bullets.push(lines[j].replace(/^•\s*/, ''));
-    const head = stripReminder(lines[ti]).split(name).join('~').replace(selfWords, '~');
+    let head = stripReminder(lines[ti]).split(name).join('~');
+    if (short.length > 3 && short !== name) head = head.split(short).join('~'); // "When Atsushi dies, choose one —"
+    head = head.replace(selfWords, '~');
     const m = TRIGGER.exec(head.replace(/, choose one —$/, ', X'));
     const ons = m && triggerOn(m[1]);
     if (!ons || bullets.length < 2) continue;
