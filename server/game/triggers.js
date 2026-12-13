@@ -192,6 +192,7 @@ function collect(game, ev) {
   // a lore counter added to a Saga: each chapter it reaches
   if (ev.type === 'lore') each('chapter', (x, t) => x.uid === ev.uid && t.chapter > ev.from && t.chapter <= ev.to);
   if (ev.type === 'lifeGain') each('youGainLife', (x) => x.controller === ev.pid);
+  if (ev.type === 'discards') each('youDiscard', (x) => x.controller === ev.pid && ev.n > 0); // "one or more cards": once per discard
   if (ev.type === 'cast') {
     if (game.turn) { game.turn.spellsCast = { ...(game.turn.spellsCast || {}), [ev.pid]: ((game.turn.spellsCast || {})[ev.pid] || 0) + 1 }; if (ev.noncreature) game.turn.noncreatureCast = { ...(game.turn.noncreatureCast || {}), [ev.pid]: true }; }
     each('youCastNoncreature', (x) => x.controller === ev.pid && ev.noncreature);
@@ -237,6 +238,8 @@ export function checkIf(game, cond, ctx) {
   if (cond === 'selfUntapped') return game.objects.get(ctx.source)?.tapped === false; // "When this land enters untapped
   if (cond === 'noPlusCounters') return !(ctx.event?.counters?.['+1/+1'] > 0);
   if (cond === 'noMinusCounters') return !(ctx.event?.counters?.['-1/-1'] > 0);
+  // Coven: three or more creatures you control with different powers
+  if (cond === 'coven') return new Set(game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => o.controller === ctx.controller && characteristics(game, o).creature).map((o) => characteristics(game, o).power)).size >= 3;
   if (cond === 'opponentLostLife') return game.players.some((p) => p.id !== ctx.controller && p.lostLifeThisTurn);
   throw new Error(`Unknown condition ${cond}`);
 }
@@ -538,8 +541,8 @@ export function activate(game, p, a) {
   const fodderName = fodder && game.cardName(fodder);
   if (fodder) moveObject(game, fodder, 'graveyard', { by: p.id, quiet: true });
   const discardName = discard && game.cardName(discard);
-  if (discard) { moveObject(game, discard, 'graveyard', { by: p.id, quiet: true }); record(game, { type: 'discard', pid: p.id, card: discard.card }); }
-  if (c.discard) { moveObject(game, o, 'graveyard', { by: p.id, quiet: true }); record(game, { type: 'discard', pid: p.id, card }); }
+  if (discard) { moveObject(game, discard, 'graveyard', { by: p.id, quiet: true }); record(game, { type: 'discard', pid: p.id, card: discard.card }); record(game, { type: 'discards', pid: p.id, n: 1 }); }
+  if (c.discard) { moveObject(game, o, 'graveyard', { by: p.id, quiet: true }); record(game, { type: 'discard', pid: p.id, card }); record(game, { type: 'discards', pid: p.id, n: 1 }); }
   if (c.exile && o.zone === 'graveyard') moveObject(game, o, 'exile', { by: p.id, quiet: true });
   game.emit('activate', { uid: o.uid, pid: p.id, text: `${p.name} ${c.discard ? `discarded ${name}` : c.exile ? `exiled ${name} from their graveyard` : `activated ${name}'s ability`}${c.sacrifice ? ' (sacrificing it)' : ''}${fodder ? ` (sacrificing ${fodderName})` : ''}${discard ? ` (discarding ${discardName})` : ''}${crew ? ` (tapping ${crew.map((x) => game.cardName(x)).join(', ')})` : ''}${ab.def.text ? `: ${ab.def.text}` : ''}.` }, { by: p.id });
   const st = putAbility(game, { source: o.uid, card, controller: p.id, def: ab.def, kind: 'activated', targets, name });

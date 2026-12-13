@@ -7,7 +7,7 @@ import { matches } from './targets-filter.js';
 import { KEYWORDS } from '../cards/keywords.js';
 import { GameError } from './errors.js';
 import { moveObject } from './zones.js';
-import { landsAllowed, landsFromSource, staticsOf } from './statics.js';
+import { landsAllowed, landsFromSource, staticsOf, castFromTopStatics } from './statics.js';
 
 export const COLORS = ['W', 'U', 'B', 'R', 'G', 'C'];
 const WUBRG = ['W', 'U', 'B', 'R', 'G'];
@@ -590,6 +590,18 @@ export function castableFor(game, pid) {
     });
     if (!out[uid].length) delete out[uid];
   }
+  // The top card of my library, when a static lets me cast it (Realmwalker, Thundermane Dragon).
+  const top = z.library[0] && game.objects.get(z.library[0]);
+  const via = top && castFromTopBy(game, pid, top);
+  if (via) {
+    const faces = castFaces(game.card(top.card)).filter((f) => !isLandType(f.type));
+    const list = faces.map((f) => {
+      const mx = maxX(game, p, top, f.face);
+      const late = timingProblem(game, pid, game.card(top.card), f);
+      return { face: f.face, name: f.name, cost: costText(reduced(game, top, parseCost(f.cost), f.face), 0, 0), ok: mx >= 0, now: !late, late, maxX: Math.max(0, mx), hasX: parseCost(f.cost).x > 0, permanent: isPermanentType(f.type), from: 'library', via: game.cardName(game.objects.get(via.source)) };
+    });
+    if (list.length) out[top.uid] = list;
+  }
   // Cards in my graveyard with flashback: castable from there for that cost.
   for (const uid of z.graveyard) {
     const o = game.objects.get(uid);
@@ -629,6 +641,24 @@ export function reboundNow(game, o, pid) {
 }
 
 // May this player play this exiled card now? (impulse draw: this turn, or until the end of their next turn)
+// The static that lets this player cast this card from the top of their library, or null.
+export function castFromTopBy(game, pid, o) {
+  if (!o || o.zone !== 'library' || game.zones.byPlayer[pid]?.library[0] !== o.uid) return null;
+  const card = game.card(o.card);
+  if (!card) return null;
+  return castFromTopStatics(game, pid).find((s) => {
+    const want = s.castFromTop;
+    if (want.creature && !/\bCreature\b/.test(card.type || '')) return false;
+    if (want.minPower != null && !(Number(card.pt?.[0]) >= want.minPower)) return false;
+    if (want.chosenType) {
+      const t = game.objects.get(s.source)?.chosenType;
+      const changeling = (card.keywords || []).some((k) => /^changeling$/i.test(k));
+      if (!t || !(changeling || new RegExp(`—.*\\b${t}\\b`).test(card.type || ''))) return false;
+    }
+    return true;
+  }) || null;
+}
+
 export function playableFromExile(game, o, pid) {
   const pb = o?.playableBy;
   if (!pb || pb.pid !== pid) return false;

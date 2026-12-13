@@ -303,6 +303,7 @@ export function discardToHandSize(game, p, uids) {
     names.push(game.cardName(o));
     moveObject(game, o, 'graveyard', { by: p.id, quiet: true });
   }
+  if (uids.length) record(game, { type: 'discards', pid: p.id, n: uids.length });
   game.emit('discard', { pid: game.turn.active, n, text: `${game.playerName(game.turn.active)} discarded ${names.join(', ')} down to ${MAX_HAND} cards.` }, { by: p.id });
   game.combat = null;
   passTurn(game);

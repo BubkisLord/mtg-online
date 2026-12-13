@@ -131,6 +131,7 @@ export function matches(game, filter, target, ctx = {}) {
 // 'hand' (cards in the controller's hand) or 'opponents'.
 export function countOf(game, spec, ctx = {}) {
   if (spec === 'hand') return game.zones.byPlayer[ctx.controller]?.hand?.length || 0;
+  if (spec === 'eventN') return ctx.event?.n || 0; // "that many": the trigger's count (cards discarded)
   if (spec === 'opponents') return game.players.filter((p) => !p.lost && p.id !== ctx.controller).length;
   // how many times the spell (or the permanent it became) was kicked
   if (spec === 'kicked') return (game.objects.get(ctx.stackUid)?.kicked ?? game.objects.get(ctx.source)?.kicked) || 0;

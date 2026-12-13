@@ -259,6 +259,7 @@ export const SANDBOX = {
     game.emit('cast', { card: o.card, face, x, targets, modes, text: `${p.name} cast ${name}${x ? ` with X = ${x}` : ''}${chose}${aimed}: ${paid}.${late ? ` Cast outside its timing (${late.replace(/^only /, 'normally only ')}).` : ''}${reminders.length ? ` Remember: ${reminders.join(' ')}` : ''}` }, { by: p.id });
     if (discarded) {
       moveObject(game, discarded, 'graveyard', { by: p.id, quiet: true });
+      record(game, { type: 'discards', pid: p.id, n: 1 });
       game.emit('discard', { uid: discarded.uid, text: `${p.name} discarded ${game.cardName(discarded)} to cast ${name}.` }, { by: p.id });
     }
     if (sacrificed) {

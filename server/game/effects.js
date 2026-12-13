@@ -294,6 +294,7 @@ const EFFECTS = {
         const names = picked.map((u) => game.cardName(game.objects.get(u)) || 'a card');
         const nonland = picked.some((u) => !/\bLand\b/.test(characteristics(game, game.objects.get(u)).type));
         for (const u of picked) moveObject(game, game.objects.get(u), 'graveyard', { by: pid, quiet: true });
+        if (picked.length) (game.trig ||= []).push({ type: 'discards', pid, n: picked.length });
         // connive: a nonland card discarded puts a +1/+1 counter on the creature that connived
         const src = eff.connive && game.objects.get(ctx.source);
         if (src?.zone === 'battlefield' && nonland) { src.counters['+1/+1'] = (src.counters['+1/+1'] || 0) + 1; return `${game.playerName(pid)} discarded ${names.join(', ')} and ${game.cardName(src)} got a +1/+1 counter`; }
@@ -777,6 +778,8 @@ const EFFECTS = {
   impulse(game, ctx, n, eff) {
     const p = pl(game, ctx.controller);
     if (!p) return null;
+    // "until your next end step": this turn on your own turn, else through your next turn
+    if (eff?.untilEndStep) eff = { ...eff, untilNext: game.turn?.active !== p.id };
     const names = [];
     for (const u of zoneList(game, 'library', p.id).slice(0, n)) {
       const { obj } = moveObject(game, game.objects.get(u), 'exile', { by: null, quiet: true });

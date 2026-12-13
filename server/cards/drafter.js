@@ -389,7 +389,9 @@ export function sentence(s, ctx = {}) {
   if ((m = /^(target creature you control) explores$/i.exec(s))) return { target: t(m[1]), effects: [{ explore: true }] };
   // "You may play an additional land this turn" (Explore, Escape to the Wilds)
   if ((m = new RegExp(`^you may play (an|${N}) additional lands? this turn$`, 'i').exec(s))) return { effects: [{ extraLand: /^an$/i.test(m[1]) ? 1 : num(m[2] || m[1]) }] };
-  if ((m = /^IMPULSE (\d+)( NEXT)?$/.exec(s))) return { effects: [{ impulse: Number(m[1]), ...(m[2] && { untilNext: true }) }] };
+  if ((m = /^IMPULSE (\d+)( NEXT| ENDSTEP)?$/.exec(s))) return { effects: [{ impulse: Number(m[1]), ...(m[2] === ' NEXT' && { untilNext: true }), ...(m[2] === ' ENDSTEP' && { untilEndStep: true }) }] };
+  // "Put that many +1/+1 counters on ~" (the number from the trigger's event: cards discarded)
+  if (/^put that many \+1\/\+1 counters on ~$/i.test(s)) return { effects: [{ addCounter: { forEach: 'eventN', times: 1 }, to: 'self' }] };
   if ((m = /^investigate( twice)?$/i.exec(s))) return { effects: [{ createToken: { kind: 'Clue', n: m[1] ? 2 : 1 } }] };
   // "you lose 1 life and create a 1/1 …" (Bitterblossom): both halves templates, one target at most
   if ((m = /^(.+?) and ((?:create|draw|scry|surveil|investigate|you gain|you lose|mill|put|untap|after this) .+)$/i.exec(s))) {
@@ -428,7 +430,7 @@ export function partOf(text, ctx0 = {}) {
   if (/^you may /i.test(body)) { may = true; body = body.replace(/^you may /i, ''); body = body[0].toUpperCase() + body.slice(1); }
   // "Draw a card, then discard a card" etc are not templates; split on ". " and on ", then "
   // impulse draw: "Exile the top card of your library. You may play that card this turn."
-  body = body.replace(new RegExp(`Exile the top (card|${N} cards) of your library\\. (?:You may play (?:that card|them|those cards|it|cards exiled this way) (this turn|until the end of your next turn)|(Until end of turn|Until the end of your next turn), you may play (?:that card|them|those cards|it|cards exiled this way))(?=\\.|$)`, 'i'), (_, w, k, a, b) => `IMPULSE ${w === 'card' ? 1 : num(k)}${/next turn/i.test(a || b || '') ? ' NEXT' : ''}`);
+  body = body.replace(new RegExp(`Exile the top (card|${N} cards) of your library\\. (?:You may play (?:that card|them|those cards|it|cards exiled this way) (this turn|until the end of your next turn|until your next end step)|(Until end of turn|Until the end of your next turn), you may play (?:that card|them|those cards|it|cards exiled this way))(?=\\.|$)`, 'i'), (_, w, k, a, b) => `IMPULSE ${w === 'card' ? 1 : num(k)}${/next turn/i.test(a || b || '') ? ' NEXT' : /next end step/i.test(a || '') ? ' ENDSTEP' : ''}`);
   // Ponder: "Look at the top three cards of your library, then put them back in any order. You may shuffle."
   body = body.replace(new RegExp(`^Look at the top ${N} cards of your library, then put them back in any order(\\. You may shuffle(?: your library)?)?(?=\\.|$)`, 'i'), (_, k, sh) => `ARRANGE ${num(k)}${sh ? ' SHUFFLE' : ''}`);
   // Digging: "Look at the top four cards of your library. You may reveal an artifact card from among
@@ -494,7 +496,7 @@ const FIXED = {
   'Whenever you cast a noncreature spell': 'youCastNoncreature', 'Whenever you cast a spell': 'youCast',
   'Whenever an opponent casts a spell': 'opponentCasts',
   'Whenever another creature you control dies': 'creatureYouControlDies',
-  'Whenever you attack': 'youAttack', 'Whenever you gain life': 'youGainLife',
+  'Whenever you attack': 'youAttack', 'Whenever you gain life': 'youGainLife', 'Whenever you discard one or more cards': 'youDiscard',
   'Whenever one or more creatures you control attack': 'youAttack', 'Whenever you attack with one or more creatures': 'youAttack',
 };
 const EVENT = { enters: 'etb', 'enters the battlefield': 'etb', dies: 'dies', attacks: 'attacks', blocks: 'blocks', 'deals combat damage to a player': 'combatDamagePlayer' };
@@ -953,6 +955,16 @@ export function draftScript(card) {
       const ex = script.triggers?.find((t) => t.on === 'etb' && t.do.some((e) => e.exile === true));
       if (!ex) { manual = true; (script.manual ||= []).push(stripReminder(raw)); continue; }
       ex.do = ex.do.map((e) => (e.exile === true ? { ...e, exile: 'untilSourceLeaves' } : e));
+      continue;
+    }
+    // The top of your library: look at it any time, play lands from it, cast creature spells from it
+    if (!spell && /^You may look at the top card of your library any time\.$/.test(line)) { (script.static ||= []).push({ seeTop: true }); did = true; continue; }
+    if (!spell && /^You may play lands from the top of your library\.$/.test(line)) { (script.static ||= []).push({ playLandsFrom: 'libraryTop' }); did = true; continue; }
+    if (!spell && /^Play with the top card of your library revealed\.$/.test(line)) { (script.static ||= []).push({ revealTop: true }); did = true; continue; }
+    if (!spell && /^Coven — As long as you control three or more creatures with different powers, you may cast creature spells from the top of your library\.$/.test(line)) { (script.static ||= []).push({ castFromTop: { creature: true }, if: 'coven' }); did = true; continue; }
+    if (!spell && (m = /^You may cast creature spells( of the chosen type| with power (\d+) or greater)? from the top of your library\.( If you cast a creature spell this way, it gains haste until end of turn\.)?$/.exec(line))) {
+      (script.static ||= []).push({ castFromTop: { creature: true, ...(m[1] === ' of the chosen type' && { chosenType: true }), ...(m[2] && { minPower: Number(m[2]) }) } });
+      if (m[3]) { manual = true; (script.manual ||= []).push(m[3].trim()); } else did = true;
       continue;
     }
     // A planeswalker's loyalty ability: "+1: …", "−3: …", "0: …" (sorcery speed, one each turn)

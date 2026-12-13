@@ -12,10 +12,17 @@ const EXTRA = [
   ['Champion Test', '{G}{G}', 'Legendary Planeswalker — Elspeth', '+1: Create three 1/1 white Soldier creature tokens.\n−3: Destroy all creatures with power 4 or greater.\n−7: You get an emblem with "Creatures you control get +2/+2 and have flying."', '4'],
   ['Half Test', '{G}', 'Legendary Planeswalker — Test', '+1: You gain 1 life.\n−2: Return all creature cards from your graveyard to your hand and they gain a random ability.', '2'],
   ['Big Test', '{G}', 'Creature — Beast', '', '4/4'],
+  ['Mako Test', '{G}', 'Creature — Shark', 'Whenever you discard one or more cards, put that many +1/+1 counters on this creature.', '1/1'],
+  ['Loot Test', '{G}', 'Sorcery', 'Draw two cards, then discard two cards.'],
+  ['Inti Test', '{G}', 'Creature — Knight', 'Whenever you discard one or more cards, exile the top card of your library. You may play that card until your next end step.', '2/2'],
+  ['Walker Test', '{G}', 'Creature — Shapeshifter', 'As this creature enters, choose a creature type.\nYou may look at the top card of your library any time.\nYou may cast creature spells of the chosen type from the top of your library.', '2/3'],
+  ['Thunder Test', '{G}', 'Creature — Dragon', 'You may look at the top card of your library any time.\nYou may cast creature spells with power 4 or greater from the top of your library. If you cast a creature spell this way, it gains haste until end of turn.', '4/4'],
 ];
 const db = dbWith(EXTRA);
 const T = table(Object.fromEntries([...EXTRA.map((c) => [c[0], 2]), ['Grizzly Bears', 6], ['Forest', 20]]), db);
-const { playing, obj, put, throwsGame } = T;
+const { playing, obj, put, throwsGame, cast, choiceOf, choose, lands, zone } = T;
+import { castableFor } from '../server/game/mana.js';
+import { canSee, moveObject } from '../server/game/zones.js';
 const ch = (g, u) => characteristics(g, obj(g, u));
 const field = (g, name) => g.zones.battlefield.filter((u) => ch(g, u).name === name);
 const abilities = (g, pid, uid) => g.stateFor(pid).mana.abilities[uid] || [];
@@ -82,4 +89,57 @@ test('a partly scripted planeswalker still has its scripted abilities', () => {
   use(g, a.id, pw, 1);
   resolve(g);
   assert.equal(obj(g, pw).counters.loyalty, 3);
+});
+
+test('"whenever you discard one or more cards": one trigger per discard, "that many" counters', () => {
+  const { g, a } = playing();
+  const mako = put(g, a.id, 'Mako Test');
+  lands(g, a.id, 'Forest');
+  cast(g, a.id, 'Loot Test');
+  resolve(g);
+  const c = choiceOf(g, a.id);
+  choose(g, a.id, c.options.slice(0, 2).map((o) => o.value));
+  resolve(g);
+  assert.equal(obj(g, mako).counters['+1/+1'], 2, 'one trigger for both cards');
+  assert.equal(g.zones.stack.length, 0);
+});
+
+test('"you may play that card until your next end step": this turn on your own turn', () => {
+  const { g, a } = playing();
+  put(g, a.id, 'Inti Test');
+  lands(g, a.id, 'Forest');
+  cast(g, a.id, 'Loot Test');
+  resolve(g);
+  choose(g, a.id, choiceOf(g, a.id).options.slice(0, 2).map((o) => o.value));
+  resolve(g);
+  const ex = g.zones.exile.map((u) => obj(g, u)).filter((o) => o.playableBy?.pid === a.id);
+  assert.equal(ex.length, 1);
+  assert.equal(!!ex[0].playableBy.untilNext, false);
+});
+
+test('the top of your library: you see it, and cast creature spells of the chosen type or power 4+ from it', () => {
+  const { g, a, b } = playing();
+  const lib = zone(g, a.id, 'library');
+  const topIs = (name) => { const i = lib.findIndex((u) => ch(g, u).name === name); const [u] = lib.splice(i, 1); lib.unshift(u); return u; };
+  const big = topIs('Big Test');
+  assert.equal(canSee(g, obj(g, big), a.id), false);
+  const thunder = put(g, a.id, 'Thunder Test');
+  assert.equal(canSee(g, obj(g, big), a.id), true, 'the owner may look');
+  assert.equal(canSee(g, obj(g, big), b.id), false, 'the opponent may not');
+  assert.ok(castableFor(g, a.id)[big], 'a 4/4 from the top');
+  const bears = topIs('Grizzly Bears');
+  assert.equal(castableFor(g, a.id)[bears], undefined, 'a 2/2 is not');
+  lands(g, a.id, 'Forest', 'Forest');
+  moveObject(g, obj(g, thunder), 'graveyard', { by: null, quiet: true });
+  const walker = put(g, a.id, 'Walker Test');
+  obj(g, walker).chosenType = 'Bear';
+  assert.ok(castableFor(g, a.id)[bears], 'a Bear with Bear chosen');
+  g.act(a.id, { type: 'cast', uid: bears });
+  resolve(g);
+  assert.equal(field(g, 'Grizzly Bears').length, 1);
+});
+
+test('the drafts for discard triggers and the top of the library', () => {
+  for (const n of ['Mako Test', 'Inti Test', 'Walker Test']) assert.equal(scriptStatus(db.named(n)), 'full', n);
+  assert.equal(scriptStatus(db.named('Thunder Test')), 'partial', 'the haste rider is by hand');
 });

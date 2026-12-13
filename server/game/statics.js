@@ -4,6 +4,8 @@
 //   { playLandsFrom: 'graveyard' } you may play lands from your graveyard (Crucible of Worlds)
 //   { playLandsFrom: 'libraryTop' } you may play lands from the top of your library
 //   { revealTop: true }            play with the top card of your library revealed
+//   { seeTop: true }               you may look at the top card of your library any time
+//   { castFromTop: { creature, chosenType?, minPower? } } you may cast such spells from the top of your library
 // The layer system for P/T and type changes comes later (M3); these only answer questions the rules ask.
 import { castFaces } from './mana.js';
 import { scriptByName } from '../cards/registry.js';
@@ -39,6 +41,12 @@ export function landsAllowed(game, pid) {
 export function landsFromSource(game, pid, from) {
   return staticsOf(game, pid).find((s) => s.playLandsFrom === from) || null;
 }
+
+// May this player look at the top card of their library any time (Augur of Autumn, Realmwalker)?
+export const seesTop = (game, pid) => staticsOf(game, pid).some((s) => s.seeTop);
+// "You may cast creature spells [of the chosen type | with power 4 or greater] from the top of your library":
+// the statics that let this player cast their top card (each { castFromTop: { creature?, chosenType?, minPower? }, source }).
+export const castFromTopStatics = (game, pid) => staticsOf(game, pid).filter((s) => s.castFromTop);
 
 // Is the top card of this player's library revealed to everyone (Oracle of Mul Daya, Courser)?
 export const revealsTop = (game, pid) => staticsOf(game, pid).some((s) => s.revealTop);
