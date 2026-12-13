@@ -260,6 +260,9 @@ function checkObjectIf(game, c, ctx) {
   if (c.gainedLife != null) return (game.playerById(me)?.lifeGainedThisTurn || 0) >= c.gainedLife;
   if (c.castNoncreature) return !!game.turn?.noncreatureCast?.[me];
   if (c.yourTurn) return game.turn?.active === me;
+  if (c.totalPower != null) return game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => o.controller === me && characteristics(game, o).creature).reduce((n, o) => n + Math.max(0, characteristics(game, o).power || 0), 0) >= c.totalPower;
+  if (c.opponentDealt != null) return game.players.some((p) => p.id !== me && (p.damageThisTurn || 0) >= c.opponentDealt);
+  if (c.attackedWith != null) return game.turn?.active === me && (game.turn?.attackedWith || 0) >= c.attackedWith;
   if (c.mainPhase) return game.turn?.active === me && ['main1', 'main2'].includes(game.turn?.step);
   if (c.monarch) return game.monarch === me;
   if (c.firstCombat) return (game.turn?.combats || 0) <= 1;

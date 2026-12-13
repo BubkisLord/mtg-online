@@ -111,6 +111,7 @@ export function dealDamage(game, srcObj, t, n, { controller }) {
     const p = pl(game, t);
     if (!p) return null;
     p.life -= n;
+    p.damageThisTurn = (p.damageThisTurn || 0) + n;
     said = `${n} damage to ${p.name} (${p.life})`;
   } else {
     const o = objOf(game, t);
@@ -190,6 +191,16 @@ const EFFECTS = {
   },
   // Destroy: to the graveyard, unless indestructible.
   // "If that creature would die this turn, exile it instead" (zones.js moveObject reads the mark)
+  // Hideaway's second half: "You may play the exiled card without paying its mana cost if …": the card
+  // turns face up for its owner and may be played free this turn (the condition is checked as it resolves).
+  playHidden(game, ctx, v) {
+    const src = game.objects.get(ctx.source);
+    const o = src?.hideaway && game.objects.get(src.hideaway);
+    if (!o || o.zone !== 'exile') return `${ctx.name}: no exiled card`;
+    if (v?.if && !checkIf(game, v.if, ctx)) return `${ctx.name}: the condition isn't met`;
+    o.playableBy = { pid: ctx.controller, turn: game.turn?.number, free: true };
+    return `${game.playerName(ctx.controller)} may play ${game.cardName(o)} free this turn`;
+  },
   // "You get an emblem with …": a static ability for the rest of the game, kept on the player
   emblem(game, ctx, v) {
     const p = game.playerById(ctx.controller);
@@ -484,17 +495,23 @@ const EFFECTS = {
       const line = game.card(game.objects.get(u).card)?.type || '';
       return !spec.kinds?.length || spec.kinds.some((ws) => ws.every((w) => (w === 'Permanent' ? !/\b(Instant|Sorcery)\b/.test(line) : new RegExp(`\\b${w}\\b`, 'i').test(line))));
     };
+    const hide = spec.to === 'hideaway'; // Hideaway: one of them exiled face down, kept for the source
     const where = spec.to === 'battlefield' ? `onto the battlefield${spec.tapped ? ' tapped' : ''}` : 'into your hand';
     if (!ctx.answer) {
       const options = top.filter(fits).map((u) => ({ value: u, label: game.cardName(game.objects.get(u)), card: game.objects.get(u).card }));
       if (options.length) {
         const seen = top.map((u) => game.cardName(game.objects.get(u))).join(', ');
-        return { wait: { pid: p.id, kind: 'resolve', private: true, prompt: `${ctx.name}: the top ${top.length} cards are ${seen}. You may put a ${what} card from among them ${where}.`, options, min: 0, max: 1 } };
+        return { wait: { pid: p.id, kind: 'resolve', private: true, prompt: hide ? `${ctx.name}: the top ${top.length} cards are ${seen}. Exile one face down (you may play it later); the rest go to the bottom.` : `${ctx.name}: the top ${top.length} cards are ${seen}. You may put a ${what} card from among them ${where}.`, options, min: hide ? 1 : 0, max: 1 } };
       }
     }
-    const pick = (ctx.answer || []).find((u) => top.includes(u) && fits(u));
+    const pick = (ctx.answer || []).find((u) => top.includes(u) && fits(u)) || (hide ? top[0] : undefined);
     let got = '';
-    if (pick) {
+    if (pick && hide) {
+      const { obj } = moveObject(game, game.objects.get(pick), 'exile', { by: null, quiet: true, faceDown: true });
+      const src = game.objects.get(ctx.source);
+      if (obj) { obj.hiddenBy = ctx.source; if (src) src.hideaway = obj.uid; }
+      got = 'one card exiled face down';
+    } else if (pick) {
       const o = game.objects.get(pick);
       const { obj } = moveObject(game, o, spec.to === 'battlefield' ? 'battlefield' : 'hand', { by: null, quiet: true, controller: p.id });
       if (obj && spec.to === 'battlefield' && spec.tapped) obj.tapped = true;

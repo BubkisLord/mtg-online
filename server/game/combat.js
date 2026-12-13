@@ -245,6 +245,7 @@ function applyDamage(game, p, next, { mode, first }) {
     const t = game.playerById(pid);
     if (!t || t.lost) continue;
     t.life -= (next.players[pid] || 0) - (prev.players[pid] || 0);
+    t.damageThisTurn = Math.max(0, (t.damageThisTurn || 0) + (next.players[pid] || 0) - (prev.players[pid] || 0)); // Spinerock Knoll
   }
   for (const uid of new Set([...Object.keys(prev.creatures), ...Object.keys(next.creatures)])) {
     const o = game.objects.get(uid);
@@ -370,6 +371,7 @@ function declareAttackers(game, p) {
   for (const o of atk) if (!hasKeyword(game, o, 'vigilance')) o.tapped = true;
   for (const o of atk) { o.temp.attacked = true; o.temp.attacks = (o.temp.attacks || 0) + 1; } // "creatures that attacked this turn", "for the first time each turn"
   for (const o of atk) record(game, { type: 'attack', uid: o.uid, defender: o.attacking, controller: o.controller });
+  if (game.turn) game.turn.attackedWith = (game.turn.attackedWith || 0) + atk.length; // "if you attacked with three or more creatures this turn"
   record(game, { type: 'attackers', controller: p.id, uids: atk.map((o) => o.uid) }); // "whenever you attack"
   c.defenders = [...new Set(atk.map((o) => o.attacking))];
   const by = c.defenders.map((pid) => `${atk.filter((o) => o.attacking === pid).map((o) => game.cardName(o)).join(', ')} at ${game.playerName(pid)}`);

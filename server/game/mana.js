@@ -582,6 +582,11 @@ export function castableFor(game, pid) {
       continue;
     }
     if (!playableFromExile(game, o, pid)) continue;
+    if (o.playableBy.free) { // Hideaway: free, during resolution in the rules (so not held to its timing here)
+      const list = castFaces(game.card(o.card)).filter((f) => !isLandType(f.type)).map((f) => ({ face: f.face, name: f.name, cost: '{0}', ok: true, now: true, late: null, maxX: 0, hasX: false, permanent: isPermanentType(f.type), from: 'exile', free: true, via: 'hideaway' }));
+      if (list.length) out[uid] = list;
+      continue;
+    }
     const faces = castFaces(game.card(o.card));
     out[uid] = faces.filter((f) => !isLandType(f.type)).map((f) => {
       const mx = maxX(game, p, o, f.face);
@@ -634,6 +639,8 @@ export const painOf = (pain, colors) => colors.reduce((n, c) => n + ((pain || {}
 
 // Rebound: a spell cast from hand and exiled as it resolved may be cast free from exile during its
 // controller's next upkeep (effects.js marks it reboundBy { pid, after: turn number }).
+// A card exiled with Hideaway that its ability let this player play free this turn.
+export const freeFromExile = (game, o, pid) => o?.zone === 'exile' && !!o.playableBy?.free && playableFromExile(game, o, pid);
 export function reboundNow(game, o, pid) {
   const r = o?.reboundBy;
   const t = game.turn;

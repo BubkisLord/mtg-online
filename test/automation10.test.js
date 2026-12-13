@@ -17,9 +17,10 @@ const EXTRA = [
   ['Inti Test', '{G}', 'Creature — Knight', 'Whenever you discard one or more cards, exile the top card of your library. You may play that card until your next end step.', '2/2'],
   ['Walker Test', '{G}', 'Creature — Shapeshifter', 'As this creature enters, choose a creature type.\nYou may look at the top card of your library any time.\nYou may cast creature spells of the chosen type from the top of your library.', '2/3'],
   ['Thunder Test', '{G}', 'Creature — Dragon', 'You may look at the top card of your library any time.\nYou may cast creature spells with power 4 or greater from the top of your library. If you cast a creature spell this way, it gains haste until end of turn.', '4/4'],
+  ['Bridge Test', '', 'Land', 'Hideaway 4 (When this land enters, look at the top four cards of your library, exile one face down, then put the rest on the bottom in a random order.)\n{T}: Add {G}.\n{G}, {T}: You may play the exiled card without paying its mana cost if creatures you control have total power 10 or greater.'],
 ];
 const db = dbWith(EXTRA);
-const T = table(Object.fromEntries([...EXTRA.map((c) => [c[0], 2]), ['Grizzly Bears', 6], ['Forest', 20]]), db);
+const T = table(Object.fromEntries([...EXTRA.map((c) => [c[0], 2]), ['Big Test', 5], ['Grizzly Bears', 6], ['Forest', 20]]), db);
 const { playing, obj, put, throwsGame, cast, choiceOf, choose, lands, zone } = T;
 import { castableFor } from '../server/game/mana.js';
 import { canSee, moveObject } from '../server/game/zones.js';
@@ -142,4 +143,45 @@ test('the top of your library: you see it, and cast creature spells of the chose
 test('the drafts for discard triggers and the top of the library', () => {
   for (const n of ['Mako Test', 'Inti Test', 'Walker Test']) assert.equal(scriptStatus(db.named(n)), 'full', n);
   assert.equal(scriptStatus(db.named('Thunder Test')), 'partial', 'the haste rider is by hand');
+});
+
+test('Hideaway: one of the top four exiled face down; its ability plays it free once the condition holds', () => {
+  const { g, a, b } = playing();
+  const lib = zone(g, a.id, 'library');
+  const bridge = put(g, a.id, 'Bridge Test'); // its trigger waits; the library is read after the card left it
+  const i = lib.findIndex((u) => ch(g, u).name === 'Big Test');
+  lib.unshift(...lib.splice(i, 1));
+  const top4 = lib.slice(0, 4);
+  resolve(g);
+  const c = choiceOf(g, a.id);
+  assert.equal(c.options.length, 4);
+  assert.equal(c.min, 1);
+  choose(g, a.id, [top4[0]]);
+  resolve(g);
+  const hidden = obj(g, bridge).hideaway;
+  assert.equal(obj(g, hidden).zone, 'exile');
+  assert.equal(obj(g, hidden).faceDown, true);
+  assert.equal(canSee(g, obj(g, hidden), a.id), true);
+  assert.equal(canSee(g, obj(g, hidden), b.id), false);
+  assert.deepEqual(zone(g, a.id, 'library').slice(-3).sort(), top4.slice(1).sort(), 'the rest on the bottom');
+  lands(g, a.id, 'Forest');
+  const ab = () => abilities(g, a.id, bridge).find((x) => /exiled card/.test(x.text));
+  g.act(a.id, { type: 'activate', uid: bridge, index: ab().index });
+  resolve(g);
+  assert.equal(castableFor(g, a.id)[hidden], undefined, 'total power under 10: nothing');
+  endTurn(g, a.id); endTurn(g, b.id);
+  for (let k = 0; k < 3; k++) put(g, a.id, 'Big Test');
+  lands(g, a.id, 'Forest');
+  g.act(a.id, { type: 'activate', uid: bridge, index: ab().index });
+  resolve(g);
+  const f = castableFor(g, a.id)[hidden]?.[0];
+  assert.ok(f?.ok && f.free && f.cost === '{0}');
+  const before = field(g, 'Big Test').length;
+  g.act(a.id, { type: 'cast', uid: hidden });
+  resolve(g);
+  assert.equal(field(g, 'Big Test').length, before + 1, 'played free');
+});
+
+test('Hideaway drafts', () => {
+  assert.equal(scriptStatus(db.named('Bridge Test')), 'full');
 });
