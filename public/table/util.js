@@ -1,6 +1,7 @@
 // Shared helpers for the table: DOM building, settings, card lookup, icons.
 import * as frame from '../card-frame.js';
 import { counterPT } from '../counters.js';
+import { tokenWithArtNow } from '../token-art.js';
 
 const frameBack = typeof frame.renderCardBack === 'function' ? frame.renderCardBack : null;
 
@@ -78,10 +79,11 @@ export const store = {
 export function tokenCard(obj) {
   const t = obj.token || {};
   const types = t.types || 'Creature';
-  return {
+  // tokenWithArtNow: a real token printing's art once the lookup has found one (the table redraws then)
+  return tokenWithArtNow({
     id: `token:${obj.uid}`, name: t.name || 'Token', cost: '', colors: t.colors || [], type: /token/i.test(types) ? types : `Token ${types}`,
     text: t.text || '', pt: t.pt ? t.pt.map(String) : undefined, keywords: [], layout: 'token', status: 'manual', isToken: true,
-  };
+  });
 }
 
 // the card data for an object, or null when it is hidden (face-down and not ours)
@@ -90,7 +92,7 @@ export function cardOf(state, obj) {
   if (obj.token && !obj.card) return tokenCard(obj);
   if (!obj.card) return null;
   const c = state.cards?.[obj.card];
-  if (c) return obj.token ? { ...c, isToken: true } : c;
+  if (c) return obj.token ? tokenWithArtNow({ ...c, isToken: true }) : c;
   if (obj.token) return tokenCard(obj);
   return { id: String(obj.card), name: String(obj.card), type: '', text: '', status: 'manual' };
 }

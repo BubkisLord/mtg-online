@@ -61,45 +61,9 @@ export function getCardData(ref) {
 export function getCardByName(name) {
   return cachedFetch(`name:${String(name).toLowerCase()}`, `/api/cards/named?name=${encodeURIComponent(name)}`);
 }
-// Tokens made in the sandbox (or named by a card's related parts) often have no card ref, so no art.
-// findTokenCard looks up a real token printing in the card index by exact name, preferring the same
-// P/T, colours and type; withTokenArt lends that printing's art (and set/artist) to a token without art.
-const isTokenCard = (c) => !!(c && (c.token || c.isToken || c.layout === 'token' || /\bToken\b/.test(c.type || c.types || '')));
-const hasArt = (c) => !!(c.art || c.customArt || c.faces?.some((f) => f.art));
-const tokenLookups = new Map();
-const sameSet = (a = [], b = []) => a.length === b.length && a.every((x) => b.includes(x));
-export function findTokenCard(card) {
-  const name = String(card?.name || '').trim();
-  if (!name || name.length > 60) return Promise.resolve(null);
-  const pt = card.pt ? card.pt.map(String).join('/') : '';
-  const colors = card.colors || [];
-  const key = `${name.toLowerCase()}|${pt}|${colors.join('')}`;
-  if (!tokenLookups.has(key)) {
-    const q = `is:token ${name.replace(/[^\p{L}\p{N}' ]+/gu, ' ')}`;
-    tokenLookups.set(key, fetch(`/api/cards?q=${encodeURIComponent(q)}&limit=80`, { credentials: 'same-origin' })
-      .then((r) => (r.ok ? r.json() : null)).catch(() => null)
-      .then((res) => {
-        const want = name.toLowerCase();
-        const type = String(card.type || card.types || '').replace(/\bToken\s*/g, '').trim().toLowerCase();
-        let best = null, bestScore = -1;
-        for (const c of res?.cards || []) {
-          if (String(c.name).toLowerCase() !== want || !c.art) continue;
-          const score = (pt && c.pt?.join('/') === pt ? 4 : 0) + (sameSet(c.colors || [], colors) ? 3 : 0)
-            + (type && String(c.type || '').replace(/\bToken\s*/g, '').trim().toLowerCase() === type ? 2 : 0);
-          if (score > bestScore) { best = c; bestScore = score; }
-        }
-        if (!best) tokenLookups.delete(key);
-        return best;
-      }));
-  }
-  return tokenLookups.get(key);
-}
-export async function withTokenArt(card) {
-  if (!isTokenCard(card) || hasArt(card)) return card;
-  const t = await findTokenCard(card);
-  if (!t) return card;
-  return { ...card, id: t.id, art: t.art, set: card.set || t.set, setName: card.setName || t.setName, rarity: card.rarity || t.rarity, artist: card.artist || t.artist, token: true };
-}
+// Tokens without art borrow a real token printing's (token-art.js, shared with the table).
+export { findTokenCard, withTokenArt } from './token-art.js';
+import { findTokenCard, withTokenArt } from './token-art.js';
 
 // Seed the cache with cards the caller already has (e.g. state.cards from the server): { ref: card }.
 export function primeCards(cards) {
