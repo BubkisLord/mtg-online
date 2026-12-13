@@ -49,7 +49,7 @@ export const KEYWORDS = {
   equip: {
     glossary: 'equip', rules: 'activated',
     activated: (text) => {
-      const m = /^Equip(?: [^{\n]*)?((?:\{[^}]+\})+)/m.exec(text || '');
+      const m = /^(?:[^—\n]{1,40} — )?Equip(?: [^{\n]*)?((?:\{[^}]+\})+)/m.exec(text || '');
       return m ? { cost: m[1], speed: 'sorcery', equip: true, target: 'creature.you', text: `Equip ${m[1]}`, do: [{ attach: true }] } : null;
     },
   },
@@ -62,8 +62,17 @@ export const KEYWORDS = {
       return m ? { cost: '', crew: Number(m[1]), text: `Crew ${m[1]}`, do: [{ becomeCreature: 'self' }] } : null;
     },
   },
+  // Station: tap another creature you control: put charge counters equal to its power on this
+  // Spacecraft, as a sorcery (the tapped creature is the `crew` of the activate action). Its "N+ |"
+  // abilities, and being a creature, count once it has N charge counters (drafter.js, layers.js).
+  station: {
+    glossary: 'station', rules: 'activated',
+    activated: () => ({ cost: '', station: true, speed: 'sorcery', text: 'Station: tap another creature you control to put charge counters equal to its power on this', do: [{ station: true }] }),
+  },
   // Storm: copies of the spell for each spell cast before it this turn (sandbox.js, as it's cast).
   storm: { glossary: 'storm', rules: 'trigger' },
+  // Rebound: exiled as it resolves (cast from a hand), then free from exile in the next upkeep (mana.js reboundNow)
+  rebound: { glossary: 'rebound', rules: 'casting' },
   // Convoke and delve: help paying as it's cast (mana.js helped; the cast action's convoke / delve).
   convoke: { glossary: 'convoke', rules: 'casting' },
   delve: { glossary: 'delve', rules: 'casting' },

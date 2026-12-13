@@ -2,7 +2,7 @@
 // v1 uses the simplified layers the design allows, applied in this order:
 //   types and printed P/T (the face it shows; a token's own) ·
 //   7b: a P/T set by the table's P/T dialog (o.temp.pt) ·
-//   7c: +1/+1 and -1/-1 counters, then until-end-of-turn pumps (o.temp.pump) and static anthems ·
+//   7c: P/T counters (+1/+1, -1/-1, +2/+1, -0/-1 …), then until-end-of-turn pumps (o.temp.pump) and static anthems ·
 //   abilities: printed keywords, keyword words in a token's text, until-end-of-turn grants
 //   (o.temp.keywords) and static grants (`grant`). Abilities are worked out before anthems, so an
 //   anthem may ask about them.
@@ -10,6 +10,7 @@
 import { scriptByName } from '../cards/registry.js';
 import { matches, withAmounts } from './targets-filter.js';
 import { checkIf } from './triggers.js';
+import { counterPT } from '../../public/counters.js';
 
 export const KEYWORD_WORDS = ['flying', 'reach', 'haste', 'vigilance', 'trample', 'deathtouch', 'lifelink', 'first strike', 'double strike', 'menace', 'defender', 'hexproof', 'shroud', 'indestructible', 'flash', 'prowess'];
 
@@ -22,7 +23,7 @@ export function faceOf(game, o) {
   return {
     card,
     name: o.token ? o.token.name : (f && !split ? f.name : card?.name) || '',
-    type: ((f?.type && !split ? f.type : card?.type) || o.token?.types?.join?.(' ') || o.token?.types || '') + (o.addTypes?.length ? ` ${o.addTypes.join(' ')}` : ''),
+    type: ((o.token?.notLegendary ? String((f?.type && !split ? f.type : card?.type) || '').replace(/\bLegendary\s+/, '') : null) || (f?.type && !split ? f.type : card?.type) || o.token?.types?.join?.(' ') || o.token?.types || '') + (o.addTypes?.length ? ` ${o.addTypes.join(' ')}` : ''),
     pt: o.token?.pt || (f && !split ? f.pt : null) || card?.pt || null,
     keywords: card?.keywords || o.token?.keywords || [],
     text: o.token ? o.token.text || '' : (f && !split ? f.text : card?.text) || '',
@@ -87,6 +88,9 @@ function compute(game, o) {
   for (const k of o.temp?.keywords || []) keywords.add(String(k).toLowerCase());
   const c = { name: f.name, type: String(f.type), creature: isCreatureType(String(f.type)), keywords, colors: f.colors, text: f.text, power: null, toughness: null };
   // a crewed Vehicle (or anything that "becomes an artifact creature until end of turn")
+  // a Spacecraft is an artifact creature once it has enough charge counters ("It's an artifact creature at 8+")
+  const station = o.zone === 'battlefield' && scriptOf(game, o)?.station;
+  if (station?.creatureAt != null && !c.creature && (o.counters?.charge || 0) >= station.creatureAt) { c.creature = true; c.type = c.type.replace(/\bArtifact\b/, 'Artifact Creature'); }
   if (o.temp?.creature && !c.creature) { c.creature = true; c.type = c.type.replace(/^((?:Legendary )?(?:Artifact ))?/, (x) => `${x || 'Artifact '}Creature `).replace(/\s+/g, ' '); }
   const onField = o.zone === 'battlefield';
   const statics = onField ? allStatics(game) : [];
@@ -94,7 +98,7 @@ function compute(game, o) {
   for (const s of statics) if (s.grant && matches(game, s.filter || 'creature.you', o, s)) for (const k of [].concat(s.grant)) keywords.add(k);
   let [p, t] = o.temp?.pt ? o.temp.pt : (f.pt ? f.pt.map(num) : [null, null]);
   const add = (dp, dt) => { if (p != null) p += dp; if (t != null) t += dt; };
-  add((o.counters?.['+1/+1'] || 0) - (o.counters?.['-1/-1'] || 0), (o.counters?.['+1/+1'] || 0) - (o.counters?.['-1/-1'] || 0));
+  add(...counterPT(o.counters)); // +1/+1, -1/-1, +2/+1, -0/-1 …
   for (const [dp, dt] of o.temp?.pump || []) add(dp, dt);
   for (const s of statics) if (s.anthem && matches(game, s.filter || 'creature.you', o, s)) { const [dp, dt] = withAmounts(game, s.anthem, s); add(dp, dt); }
   c.power = p; c.toughness = t;

@@ -7,6 +7,7 @@
 // The layer system for P/T and type changes comes later (M3); these only answer questions the rules ask.
 import { castFaces } from './mana.js';
 import { scriptByName } from '../cards/registry.js';
+import { checkIf } from './triggers.js';
 
 // Every static ability of the permanents a player controls: [{ ...ability, source: uid, name }].
 export function staticsOf(game, pid) {
@@ -19,7 +20,10 @@ export function staticsOf(game, pid) {
     if (!card) continue;
     const faces = card.faces?.length > 1 ? card.faces.map((f) => f.name) : castFaces(card).map((f) => f.name);
     const name = faces[o.face || 0] || card.name;
-    for (const ab of (scriptByName(name, card) || scriptByName(card.name, card))?.static || []) out.push({ ...ab, source: uid, name });
+    for (const ab of (scriptByName(name, card) || scriptByName(card.name, card))?.static || []) {
+      if (ab.if && !checkIf(game, ab.if, { source: uid, controller: pid })) continue; // e.g. a Spacecraft's "3+ |" line
+      out.push({ ...ab, source: uid, name });
+    }
   }
   return out;
 }

@@ -11,6 +11,7 @@
 // one ("you may", "up to") takes its own things, a forced one the opponent's.
 //
 //   decide(game, pid, rng) -> an action, or null (nothing to do: waiting on someone else)
+import { counterPT } from '../../public/counters.js';
 
 const typeOf = (st, o) => {
   const c = o && st.cards[o.card];
@@ -23,8 +24,8 @@ function pt(st, o) {
   if (o.live?.power != null) return [num(o.live.power), num(o.live.toughness)];
   const c = st.cards[o.card];
   const base = o.temp?.pt || c?.faces?.[o.face || 0]?.pt || c?.pt || [0, 0];
-  const plus = (o.counters?.['+1/+1'] || 0) - (o.counters?.['-1/-1'] || 0);
-  return [num(base[0]) + plus, num(base[1]) + plus];
+  const [dp, dt] = counterPT(o.counters);
+  return [num(base[0]) + dp, num(base[1]) + dt];
 }
 const keywords = (st, o) => (o.live?.keywords || [...(st.cards[o.card]?.keywords || []), ...(o.temp?.keywords || [])]).map((k) => k.toLowerCase());
 const textOf = (st, o) => { const c = o && st.cards[o.card]; return c ? (c.faces?.[o.face || 0]?.text || c.text || '') : ''; };
