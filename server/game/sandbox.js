@@ -7,7 +7,7 @@ import { ZONES, isHiddenZone, zoneList, newObject, moveObject, drawCards, shuffl
 import { nextStep, endTurn, playerLeaves, isAway, AWAY_MS, untapPermanents, discardToHandSize } from './turns.js';
 import { maybeBeginPlay } from './mulligan.js';
 import { COMBAT } from './combat.js';
-import { castFaces, isLandType, isPermanentType, paymentFor, applyPayment, costText, manaSources, timingProblem, landProblem, landPlayFrom, altCostsFor, painOf, kickerOf, kickedCost, helpAvailable, helpFrom } from './mana.js';
+import { castFaces, isLandType, isPermanentType, paymentFor, applyPayment, costText, manaSources, timingProblem, landProblem, landPlayFrom, altCostsFor, painOf, kickerOf, kickedCost, helpAvailable, helpFrom, reboundNow } from './mana.js';
 import { record } from './triggers.js';
 import { matches } from './targets-filter.js';
 import { targetName } from './targets.js';
@@ -171,7 +171,9 @@ export const SANDBOX = {
     const name = f?.name || game.cardName(o);
     // Timing: sorcery-speed spells wait for your main phase and an empty stack. `anyway` is the escape
     // for cards that change the rules (flash from another card, "cast as though it had flash").
-    const late = timingProblem(game, p.id, card, f);
+    // Rebound: cast from exile in its controller's upkeep, without paying its mana cost
+    const rebound = o.zone === 'exile' && reboundNow(game, o, p.id);
+    const late = rebound ? null : timingProblem(game, p.id, card, f);
     if (late && !a.anyway) throw new GameError(`${name} can be cast ${late}`);
     // An alternative cost (flashback from a graveyard, evoke, spectacle): named, or flashback by
     // itself for a card cast from a graveyard that has it.
@@ -226,7 +228,7 @@ export const SANDBOX = {
     let spentFrom = [];
     let reminders = [];
     if (card) {
-      const { cost, payment, tax } = paymentFor(game, p, o, { face, x, pay: a.pay ?? null, cost: kicked ? kickedCost(alt?.cost ?? f?.cost, kicker, kicked) : alt?.cost ?? null, help });
+      const { cost, payment, tax } = paymentFor(game, p, o, { face, x, pay: a.pay ?? null, cost: rebound ? '{0}' : kicked ? kickedCost(alt?.cost ?? f?.cost, kicker, kicked) : alt?.cost ?? null, help });
       const price = costText(cost, x, tax);
       if (!payment) throw new GameError(`Not enough mana to cast ${name} (${price}${a.pay != null ? ' from the sources you picked' : ''})`);
       applyPayment(game, p, payment);
@@ -271,6 +273,8 @@ export const SANDBOX = {
     if (obj && x) obj.x = x;
     if (obj && kicked) obj.kicked = kicked;
     if (obj && alt?.alt === 'flashback') obj.flashback = true;
+    // Rebound: cast from a hand, it's exiled as it resolves (effects.js / stack.js)
+    if (obj && to === 'stack' && from === 'hand' && (card?.keywords || []).some((k) => /^rebound$/i.test(k))) obj.rebound = true;
     if (obj && alt?.alt === 'evoke') obj.evoked = true;
     if (obj && alt?.alt === 'overload') obj.overloaded = true;
     // Storm: a copy for each spell cast before it this turn, on top, with the same targets and modes

@@ -80,6 +80,7 @@ export function landPlayFrom(game, pid, o) {
   if (o.zone === 'hand') return 'hand';
   if (o.zone === 'graveyard') return landsFromSource(game, pid, 'graveyard') ? 'graveyard' : null;
   if (o.zone === 'library') return game.zones.byPlayer[pid].library[0] === o.uid && landsFromSource(game, pid, 'libraryTop') ? 'libraryTop' : null;
+  if (o.zone === 'exile') return playableFromExile(game, o, pid) ? 'exile' : null; // impulse draw
   return null;
 }
 
@@ -97,10 +98,11 @@ export function landsElsewhereFor(game, pid) {
     if (!card || !isLandType(card.type)) return;
     const from = landPlayFrom(game, pid, o);
     if (!from) return;
-    out[uid] = { now: !late, late, from, via: game.cardName(game.objects.get(landsFromSource(game, pid, from).source)) };
+    out[uid] = { now: !late, late, from, via: from === 'exile' ? 'impulse draw' : game.cardName(game.objects.get(landsFromSource(game, pid, from).source)) };
   };
   for (const uid of z.graveyard) consider(uid);
   if (z.library[0]) consider(z.library[0]);
+  for (const uid of game.zones.exile || []) consider(uid);
   return out;
 }
 export const hasFlash = (card) => (card?.keywords || []).some((k) => /^flash$/i.test(k));
@@ -571,10 +573,15 @@ export function castableFor(game, pid) {
       return { face: f.face, name: f.name, cost: costText(reduced(game, o, parseCost(f.cost), f.face), 0, taxFor(game, o)), ok: mx >= 0 || alts.some((a) => a.ok) || !!help?.ok, now: !late, late, maxX: Math.max(0, mx), hasX: parseCost(f.cost).x > 0, permanent: isPermanentType(f.type), ...(alts.length && { alts, normal: mx >= 0 }), ...(kick && { kicker: kick }), ...(help && { help }) };
     });
   }
-  // Cards exiled that I may play this turn (Junk tokens, impulse draw): cast from exile.
+  // Cards exiled that I may play this turn (or until the end of my next turn) (Junk tokens, impulse draw): cast from exile.
   for (const uid of game.zones.exile || []) {
     const o = game.objects.get(uid);
-    if (o?.playableBy?.pid !== pid || o.playableBy.turn !== game.turn?.number) continue;
+    if (reboundNow(game, o, pid)) {
+      const f = castFaces(game.card(o.card))[0];
+      if (f) out[uid] = [{ face: 0, name: f.name, cost: '{0}', ok: true, now: true, late: null, maxX: 0, hasX: false, permanent: false, from: 'exile', free: true, via: 'rebound' }];
+      continue;
+    }
+    if (!playableFromExile(game, o, pid)) continue;
     const faces = castFaces(game.card(o.card));
     out[uid] = faces.filter((f) => !isLandType(f.type)).map((f) => {
       const mx = maxX(game, p, o, f.face);
@@ -612,3 +619,19 @@ export function applyPayment(game, p, payment) {
 }
 // Damage a pain source deals to its controller for the colours it made.
 export const painOf = (pain, colors) => colors.reduce((n, c) => n + ((pain || {})[c] || 0), 0);
+
+// Rebound: a spell cast from hand and exiled as it resolved may be cast free from exile during its
+// controller's next upkeep (effects.js marks it reboundBy { pid, after: turn number }).
+export function reboundNow(game, o, pid) {
+  const r = o?.reboundBy;
+  const t = game.turn;
+  return !!r && r.pid === pid && o.zone === 'exile' && t?.active === pid && t.step === 'upkeep' && t.number > r.after;
+}
+
+// May this player play this exiled card now? (impulse draw: this turn, or until the end of their next turn)
+export function playableFromExile(game, o, pid) {
+  const pb = o?.playableBy;
+  if (!pb || pb.pid !== pid) return false;
+  const n = game.turn?.number;
+  return n === pb.turn || (!!pb.untilNext && n > pb.turn && (pb.last == null || n <= pb.last));
+}

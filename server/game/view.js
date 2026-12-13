@@ -146,6 +146,8 @@ export function stateFor(game, pid, { spectator = false } = {}) {
   }
   const log = eventsFor(game, me, 0, 100);
   for (const e of log) { addCard(e.card); for (const r of e.cards || []) addCard(r); }
+  // what my open choice offers (a library search): its cards, so the choice can show them
+  for (const o of (game.choices || []).find((c) => c.pid === me)?.options || []) addCard(o.card);
   const mine = game.playerById(me);
   let peek = null;
   if (mine?.peek) peek = { ...mine.peek, uids: mine.peek.uids.filter((u) => objects[u]) };

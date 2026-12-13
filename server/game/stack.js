@@ -80,7 +80,8 @@ export function resolveTop(game, uid = top(game)) {
     game.emit('resolve', { uid, newUid: obj?.uid ?? null, to: 'battlefield', scripted: true, text: `${name} resolved onto the battlefield, attached to ${game.cardName(game.objects.get(host))}.` }, { by: null, manual: false });
     return;
   }
-  const { obj } = moveObject(game, o, permanent ? 'battlefield' : 'graveyard', { by: null, quiet: true, faceDown: o.faceDown, enter: o.enter || null });
+  const { obj } = moveObject(game, o, permanent ? 'battlefield' : o.rebound ? 'exile' : 'graveyard', { by: null, quiet: true, faceDown: o.faceDown, enter: o.enter || null });
+  if (obj && o.rebound && !permanent) obj.reboundBy = { pid: o.controller, after: game.turn?.number ?? 0 };
   if (obj && o.face) obj.face = o.face;
   if (obj && o.evoked) obj.evoked = true;
   const where = permanent ? 'onto the battlefield' : obj ? `into ${game.playerName(o.owner)}'s graveyard` : '(a copy: it ceases to exist)';

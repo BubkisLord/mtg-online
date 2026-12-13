@@ -4,10 +4,10 @@
 import { GameError } from './errors.js';
 import { STEPS, drawCards, clearEndOfTurn, removeObject, moveObject, zoneList } from './zones.js';
 import { beginCombat, leaveDamageStep, endCombat, combatNextStep, cantAttack, isCreature } from './combat.js';
-import { castableFor } from './mana.js';
+import { castableFor, reboundNow } from './mana.js';
 import { hasTargetsFor } from './effects.js';
 import { settle, record } from './triggers.js';
-import { allStatics, hasKeyword } from './layers.js';
+import { allStatics, hasKeyword, scriptOf } from './layers.js';
 
 const STEP_NAMES = { untap: 'untap', upkeep: 'upkeep', draw: 'draw step', main1: 'first main phase', beginCombat: 'beginning of combat', attackers: 'declare attackers', blockers: 'declare blockers', damage: 'combat damage', endCombat: 'end of combat', main2: 'second main phase', end: 'end step', cleanup: 'cleanup' };
 export const stepName = (s) => STEP_NAMES[s] || s;
@@ -66,6 +66,17 @@ function enterStep(game, step) {
   const who = game.playerName(turn.active);
   game.emit('step', { step, active: turn.active, text: `${who}: ${stepName(step)}.` }, { by: turn.active });
   record(game, { type: 'step', step, active: turn.active });
+  // As the precombat main phase begins, the active player adds a lore counter to each Saga (714.3b)
+  if (step === 'main1') {
+    for (const uid of game.zones.battlefield) {
+      const o = game.objects.get(uid);
+      if (o.controller !== turn.active || !scriptOf(game, o)?.saga) continue;
+      const from = o.counters.lore || 0;
+      o.counters.lore = from + 1;
+      game.emit('counters', { uid, text: `${game.cardName(o)} gets a lore counter (${from + 1}).` }, { by: null, manual: false });
+      record(game, { type: 'lore', uid, from, to: from + 1 });
+    }
+  }
   if (step === 'draw') {
     const skip = turn.number === 1 && turn.active === game.firstPlayer && !game.mode.firstPlayerDraws;
     if (!skip) drawCards(game, turn.active, 1, { by: turn.active });
@@ -90,6 +101,8 @@ function beginTurn(game, pid) {
   turn.preventCombat = false;
   turn.extraPhases = []; turn.queue = []; turn.resumeTo = null; turn.combats = 0; turn.spellsCast = {}; turn.noncreatureCast = {};
   emptyPools(game);
+  // "until the end of your next turn": this is that next turn, the last one it may be played in
+  for (const u of game.zones.exile || []) { const pb = game.objects.get(u)?.playableBy; if (pb?.untilNext && pb.pid === pid && pb.last == null && turn.number > pb.turn) pb.last = turn.number; }
   game.emit('turn', { number: turn.number, active: pid, text: `Turn ${turn.number}: ${game.playerName(pid)}.` }, { by: pid });
   // The untap step has no priority, so it happens and play moves straight on to upkeep.
   turn.step = 'untap';
@@ -151,6 +164,8 @@ function pauseAt(game, { skipOwnStops = false } = {}) {
   if (game.zones.stack.length) return 'active';
   if (toDiscard(game)) return 'active'; // even past a target: nobody skips the discard
   const active = game.playerById(turn.active);
+  // Rebound: the upkeep waits while a card of theirs may be cast from exile
+  if (step === 'upkeep' && !skipOwnStops && (game.zones.exile || []).some((u) => reboundNow(game, game.objects.get(u), active.id))) return 'active';
   const c = game.combat;
   if (step === 'attackers' && c && !c.declared) return anyAttacker(game, active.id) ? 'active' : 'noAttackers';
   if ((step === 'blockers' || step === 'damage') && c?.declared) return 'active';

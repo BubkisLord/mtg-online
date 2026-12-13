@@ -90,7 +90,7 @@ export async function chooseTargets(ctx, title, t) {
   const { legal, min = 1, max = 1 } = t;
   if (legal.length < min) { ctx.ui.toast(`${title}: no legal target`, { kind: 'error' }); return null; }
   if (min === max && legal.length === min) return legal.slice();
-  return ctx.ui.pickList(title, legal.map((u) => ({ value: u, label: targetLabel(ctx.state, u, ctx.me) })), { min, max });
+  return ctx.ui.pickOnTable(title, legal.map((u) => ({ value: u, label: targetLabel(ctx.state, u, ctx.me) })), { min, max });
 }
 
 // Cast: pick the half (split cards) and X, optionally pick the mana sources (`manual`), then send it.
@@ -126,12 +126,12 @@ export async function castCard(ctx, uid, { to = 'stack', manual = false, anyway 
     }
     // Convoke / delve: which creatures to tap and which graveyard cards to exile to help pay.
     if (f.help?.creatures?.length && !alt) {
-      const c = await ui.pickList(`Convoke ${f.name}: tap which creatures to help pay? (each pays {1} or one mana of its colour)`, f.help.creatures.map((u) => ({ value: u, label: targetLabel(state, u, ctx.me) })), { min: 0, max: f.help.creatures.length, okLabel: 'Continue' });
+      const c = await ui.pickOnTable(`Convoke ${f.name}: click the creatures to tap to help pay (each pays {1} or one of its colour)`, f.help.creatures.map((u) => ({ value: u, label: targetLabel(state, u, ctx.me) })), { min: 0, max: f.help.creatures.length, okLabel: 'Continue' });
       if (!c) return;
       if (c.length) action.convoke = c;
     }
     if (f.help?.graveyard?.length && !alt) {
-      const d = await ui.pickList(`Delve ${f.name}: exile which cards from your graveyard to help pay? (each pays {1})`, f.help.graveyard.map((u) => ({ value: u, label: targetLabel(state, u, ctx.me) })), { min: 0, max: f.help.graveyard.length, okLabel: 'Continue' });
+      const d = await ui.pickOnTable(`Delve ${f.name}: exile which cards from your graveyard to help pay? (each pays {1})`, f.help.graveyard.map((u) => ({ value: u, label: targetLabel(state, u, ctx.me) })), { min: 0, max: f.help.graveyard.length, okLabel: 'Continue' });
       if (!d) return;
       if (d.length) action.delve = d;
     }
@@ -170,23 +170,23 @@ export async function castCard(ctx, uid, { to = 'stack', manual = false, anyway 
   // An additional cost: discard a card.
   if (chosen?.discard) {
     if (!chosen.discard.length) { ui.toast(`${chosen.name} needs another card in your hand to discard`, { kind: 'error' }); return; }
-    const d = await ui.pickList(`Discard which card to cast ${chosen.name}?`, chosen.discard.map((u) => ({ value: u, label: targetLabel(state, u, ctx.me) })));
+    const d = await ui.pickOnTable(`${chosen.name}: click a card in your hand to discard`, chosen.discard.map((u) => ({ value: u, label: targetLabel(state, u, ctx.me) })));
     if (!d) return;
     action.discard = d[0];
   }
   // An additional cost: sacrifice a creature (Village Rites).
   if (chosen?.sacrifice) {
     if (!chosen.sacrifice.length) { ui.toast(`${chosen.name} needs something of yours to sacrifice`, { kind: 'error' }); return; }
-    const s = await ui.pickList(`Sacrifice which permanent to cast ${chosen.name}?`, chosen.sacrifice.map((u) => ({ value: u, label: targetLabel(state, u, ctx.me) })));
+    const s = await ui.pickOnTable(`${chosen.name}: click the permanent to sacrifice`, chosen.sacrifice.map((u) => ({ value: u, label: targetLabel(state, u, ctx.me) })));
     if (!s) return;
     action.sacrifice = s[0];
   }
   // "You may have this creature enter as a copy of …" (Clone): picked now, checked as it resolves
   if (chosen?.clone?.length) {
-    const opts = chosen.clone.map((u, i) => ({ value: u, label: targetLabel(state, u, ctx.me), primary: i === 0 }));
-    const c = await ui.choose(`${name}: enter as a copy of what?`, [...opts, { value: 'none', label: `Enter as ${name}` }, { value: null, label: 'Cancel' }]);
-    if (c == null) return;
-    action.copy = c;
+    const opts = chosen.clone.map((u) => ({ value: u, label: targetLabel(state, u, ctx.me) }));
+    const c = await ui.pickOnTable(`${name}: click what it enters as a copy of`, opts, { extras: [{ value: 'none', label: `Enter as ${name}` }] });
+    if (!c) return;
+    action.copy = c[0];
   }
   // "As this enters, choose a creature type" (Herald's Horn, Unclaimed Territory)
   if (card?.scripting?.enters?.chooseType) {
@@ -220,13 +220,13 @@ export async function grantKeywords(ctx, uid) {
 export async function activateAbility(ctx, uid, ab) {
   let sacrifice = null;
   if (ab.sacrifice) {
-    const s = await ctx.ui.pickList(`${ab.text}: sacrifice which?`, ab.sacrifice.map((u) => ({ value: u, label: targetLabel(ctx.state, u, ctx.me) })));
+    const s = await ctx.ui.pickOnTable(`${ab.text}: click what to sacrifice`, ab.sacrifice.map((u) => ({ value: u, label: targetLabel(ctx.state, u, ctx.me) })));
     if (!s) return;
     sacrifice = s[0];
   }
   let discard = null;
   if (ab.discard) {
-    const d = await ctx.ui.pickList(`${ab.text}: discard which card?`, ab.discard.map((u) => ({ value: u, label: targetLabel(ctx.state, u, ctx.me) })));
+    const d = await ctx.ui.pickOnTable(`${ab.text}: click a card in your hand to discard`, ab.discard.map((u) => ({ value: u, label: targetLabel(ctx.state, u, ctx.me) })));
     if (!d) return;
     discard = d[0];
   }
@@ -234,7 +234,9 @@ export async function activateAbility(ctx, uid, ab) {
   let crew = null;
   if (ab.crew) {
     const opts = ab.crew.creatures.map((c) => ({ value: c.uid, label: `${targetLabel(ctx.state, c.uid, ctx.me)} (power ${c.power})` }));
-    crew = await ctx.ui.pickList(`${ab.text}: tap creatures with total power ${ab.crew.n} or more`, opts, { min: 1, max: opts.length });
+    crew = ab.crew.one
+      ? await ctx.ui.pickOnTable(`${ab.text}: click another untapped creature to tap`, opts, { min: 1, max: 1 })
+      : await ctx.ui.pickOnTable(`${ab.text}: click creatures with total power ${ab.crew.n} or more to tap`, opts, { min: 1, max: opts.length });
     if (!crew) return;
     const total = crew.reduce((n, u) => n + (ab.crew.creatures.find((c) => c.uid === u)?.power || 0), 0);
     if (total < ab.crew.n) { ctx.ui.toast(`Those have total power ${total}; ${ab.text} needs ${ab.crew.n}`, { kind: 'error' }); return; }
