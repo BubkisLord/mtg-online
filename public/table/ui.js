@@ -1,5 +1,7 @@
 // Small UI primitives for the table: popover menus, dialogs, forms, choose, target picking, toasts.
-import { h, esc, clamp } from './util.js';
+import { h, esc, clamp, cardOf } from './util.js';
+import { renderCard } from '../card-frame.js';
+import { cardEl } from './cards.js';
 
 export function makeUI(ctx) {
   const layer = h('div.tb-ui');
@@ -181,6 +183,132 @@ export function makeUI(ctx) {
       picking = { bar, onClick, cancel: () => { finish(); resolve(null); } };
     });
   }
+  // ---------- choosing on the table ----------
+  // Cards and players are chosen where they are: a permanent, a card in your hand or a spell on the
+  // stack, a player's plate. Each option on the table glows; clicking one picks it (one pick ends the
+  // choice, several toggle, then Done). A few options that aren't on the table (a card in a graveyard,
+  // a mode) sit on the bar as buttons; when most of the choice isn't on the table (a library search),
+  // it opens as a sheet of cards instead. Resolves to the chosen values, or null if cancelled.
+  // extras: [{ label, value }] buttons that end a single pick with that value (Clone's "enter as itself").
+  function tableEl(v) {
+    if (v == null) return null;
+    const n = ctx.nodes?.get(v);
+    const visible = (e) => e && e.isConnected && e.getClientRects().length > 0;
+    if (n && ['battlefield', 'hand', 'stack'].includes(n.dataset.zone) && visible(n)) return n;
+    if (ctx.state?.players?.some((p) => p.id === v)) {
+      for (const e of ctx.root.querySelectorAll(`.tb-plate[data-pid="${CSS.escape(String(v))}"]`)) if (visible(e)) return e;
+    }
+    return null;
+  }
+  function pickOnTable(prompt, options, { min = 1, max = 1, okLabel = 'Done', cancel = true, extras = [], sub } = {}) {
+    min = Math.min(min, options.length); max = Math.max(min, Math.min(max, options.length));
+    const on = options.filter((o) => tableEl(o.value));
+    const off = options.filter((o) => !tableEl(o.value));
+    if (!on.length || off.length > 6) return pickCards(prompt, options, { min, max, okLabel, cancel, extras, sub });
+    cancelPick(); closeMenu();
+    return new Promise((resolve) => {
+      const single = min === 1 && max === 1;
+      const values = new Set(options.map((o) => o.value));
+      const chosen = new Set();
+      const count = h('span.tb-pickcount');
+      const ok = h('button.tb-btn.small.primary', { type: 'button', text: okLabel, on: { click: () => end([...chosen]) } });
+      const offBtns = off.map((o) => { const b = h('button.tb-btn.small.tb-toggle', { type: 'button', text: o.label, on: { click: () => toggle(o.value) } }); b._v = o.value; return b; });
+      const extraBtns = extras.map((x) => h('button.tb-btn.small', { type: 'button', text: x.label, on: { click: () => end([x.value]) } }));
+      const list = h('button.tb-btn.small.ghost', { type: 'button', text: 'List', title: 'Choose from a list instead', on: { click: () => { const keep = [...chosen]; finish(); pickList(prompt, [...options, ...extras], { min, max, okLabel, sub, selected: keep }).then(resolve); } } });
+      const stop = h('button.tb-btn.small.ghost', { type: 'button', text: 'Cancel', on: { click: () => end(null) } });
+      const bar = h('div.tb-pickbar.tb-choosebar', {}, h('span.tb-pickprompt', { text: prompt }), ...(single ? [] : [count]), ...offBtns, ...extraBtns, ...(single ? [] : [ok]), list, ...(cancel ? [stop] : []));
+      if (sub) bar.title = sub;
+      function toggle(v) {
+        if (!values.has(v)) return;
+        if (single) { end([v]); return; }
+        if (chosen.has(v)) chosen.delete(v);
+        else if (chosen.size < max) chosen.add(v);
+        else if (max === 1) { chosen.clear(); chosen.add(v); }
+        mark();
+      }
+      function mark() {
+        for (const n of ctx.root.querySelectorAll('.tb-pickable, .tb-picked')) n.classList.remove('tb-pickable', 'tb-picked');
+        if (!picking || picking.bar !== bar) return;
+        for (const o of options) { const e = tableEl(o.value); if (e) { e.classList.add('tb-pickable'); e.classList.toggle('tb-picked', chosen.has(o.value)); } }
+        for (const b of offBtns) b.classList.toggle('on', chosen.has(b._v));
+        const n = chosen.size;
+        count.textContent = min === max ? `${n} of ${max}` : min ? `${n} chosen (${min} to ${max})` : `${n} chosen (up to ${max})`;
+        ok.disabled = n < min || n > max;
+      }
+      const onClick = (e) => {
+        if (bar.contains(e.target)) return;
+        const t = e.target.closest('.tb-obj[data-uid], .tb-plate[data-pid]');
+        if (!t) return;
+        const v = t.dataset.uid ?? t.dataset.pid;
+        if (t.classList.contains('tb-plate') && !values.has(v)) return; // life buttons still work when a player isn't an option
+        e.stopPropagation(); e.preventDefault();
+        toggle(v);
+      };
+      function finish() {
+        if (picking?.bar !== bar) return;
+        bar.remove();
+        ctx.root.removeEventListener('click', onClick, true);
+        ctx.root.classList.remove('tb-picking', 'tb-choosing');
+        picking = null;
+        mark();
+      }
+      function end(v) { if (picking?.bar !== bar) return; finish(); resolve(v); }
+      layer.append(bar);
+      ctx.root.classList.add('tb-picking', 'tb-choosing');
+      ctx.root.addEventListener('click', onClick, true);
+      picking = { bar, onClick, cancel: () => end(null), refresh: mark };
+      mark();
+    });
+  }
+  // The same choice as a sheet of cards, for options that aren't on the table; without any cards to
+  // show, a plain list.
+  function cardFor(o) {
+    const st = ctx.state;
+    const obj = st?.objects?.[o.value];
+    if (obj && cardOf(st, obj) && !(obj.faceDown && obj.controller !== ctx.me)) return cardEl(ctx, obj, 'hand');
+    const c = o.card && st?.cards?.[o.card];
+    return c ? renderCard(c, { size: 'hand' }) : null;
+  }
+  function pickCards(title, options, { min = 1, max = 1, okLabel = 'Done', cancel = true, extras = [], sub } = {}) {
+    const all = [...options, ...extras];
+    const els = all.map(cardFor);
+    if (!els.some(Boolean)) return pickList(title, all, { min, max, okLabel, cancel, sub });
+    const single = min === 1 && max === 1;
+    return modal('tb-choose.tb-cardpick', (box, done) => {
+      box.classList.add('wide');
+      const chosen = new Set();
+      box.append(h('h3.tb-dlg-title', { text: title }));
+      box.append(h('p.tb-dlg-sub', { text: sub || (single ? 'Click a card.' : min === max ? `Click ${max}.` : min ? `Click ${min} to ${max}.` : `Click up to ${max}.`) }));
+      const grid = h('div.tb-sheet-grid.tb-pickgrid');
+      const ok = h('button.tb-btn.primary', { type: 'button', text: okLabel, on: { click: () => done([...chosen]) } });
+      const tiles = [];
+      const sync = () => { ok.disabled = chosen.size < min || chosen.size > max; for (const t of tiles) t.classList.toggle('on', chosen.has(t._v)); };
+      all.forEach((o, i) => {
+        const isExtra = i >= options.length;
+        const el = els[i];
+        if (el) {
+          if (el.classList.contains('tb-obj')) el.style.setProperty('--cw', `${150 * (ctx.u || 1) * (ctx.settings?.cardScale || 1)}px`);
+          else el.style.setProperty('--w', `${150 * (ctx.u || 1) * (ctx.settings?.cardScale || 1)}px`);
+        }
+        const tile = h('button.tb-cardtile', { type: 'button', title: o.label, on: { click: () => {
+          if (single || isExtra) { done([o.value]); return; }
+          if (chosen.has(o.value)) chosen.delete(o.value); else if (chosen.size < max) chosen.add(o.value);
+          sync();
+        } } }, el || h('span.tb-cardtile-text', { text: o.label }), h('span.tb-cardtile-cap', { text: o.label }));
+        tile._v = o.value;
+        tiles.push(tile);
+        grid.append(tile);
+      });
+      box.append(grid);
+      const row = h('div.tb-dlg-row');
+      if (cancel) row.append(h('button.tb-btn', { type: 'button', text: 'Cancel', on: { click: () => done(null) } }));
+      if (!single) row.append(ok);
+      box.append(row);
+      sync();
+    });
+  }
+  function refreshPick() { picking?.refresh?.(); }
+
   function cancelPick() {
     if (picking?.cancel) { picking.cancel(); return true; }
     if (!picking) return false;
@@ -207,7 +335,7 @@ export function makeUI(ctx) {
   }
 
   return {
-    layer, openMenu, closeMenu, choose, confirm, form, pickTarget, pickMany, pickList, cancelPick, toast, banner, modal,
+    layer, openMenu, closeMenu, choose, confirm, form, pickTarget, pickMany, pickList, pickOnTable, pickCards, refreshPick, cancelPick, toast, banner, modal,
     get menuOpen() { return !!menu; },
     escape() { if (cancelPick()) return true; if (menu) { closeMenu(); return true; } return false; },
     esc,

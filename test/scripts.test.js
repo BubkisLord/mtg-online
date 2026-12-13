@@ -361,6 +361,8 @@ test('Sakura-Tribe Elder: sacrifice it to search for a basic land, put onto the 
   const c = choiceOf(g, a.id);
   assert.ok(c.options.length >= 5 && c.options.every((o) => /Plains|Island|Swamp|Mountain|Forest/.test(o.label)), 'one option per basic land name');
   assert.ok(!g.stateFor(g.players[1].id).choice?.options, 'the library stays hidden from the others');
+  const mine = g.stateFor(a.id);
+  assert.ok(mine.choice.options.every((o) => o.card && mine.cards[o.card]), 'the chooser gets each offered card, to show it');
   const forest = c.options.find((o) => o.label === 'Forest').value;
   choose(g, a.id, [forest]);
   resolveAll(g);

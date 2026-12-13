@@ -6,6 +6,7 @@ import { shelfOf } from './decks/shelves.js';
 import { parseDeckText, resolveDeck, exportDeckText } from './decks/text.js';
 import { checkDeck, cleanDeck } from './decks/format.js';
 import { publicCard } from './scryfall/cards.js';
+import { scriptStatus } from './cards/status.js';
 import { paths as scryPaths } from './scryfall/index.js';
 import { DATA_DIR } from './config.js';
 import { clearCookie } from './auth.js';
@@ -36,7 +37,7 @@ function deckForClient(d, who) {
     for (const e of all) {
       const c = db.get(e.card);
       for (const x of c?.identity || []) ident.add(x);
-      if (c?.status === 'full') full += e.qty;
+      if (c && scriptStatus(c) === 'full') full += e.qty; // the raw card has no status field: ask the scripts
       const type = c?.type || '';
       if (/\bLand\b/.test(type)) { lands += e.qty; continue; }
       if (/\bCreature\b/.test(type)) creatures += e.qty;

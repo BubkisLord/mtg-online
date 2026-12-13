@@ -753,16 +753,17 @@ const EFFECTS = {
     moveObject(game, top, 'hand', { by: null, quiet: true });
     return `${p.name} put ${card?.name || 'a card'} into their hand`;
   },
-  // Exile the top N cards of your library; you may play them this turn (Junk token, impulse draw).
-  impulse(game, ctx, n) {
+  // Exile the top N cards of your library; you may play them this turn (Junk token, impulse draw),
+  // or until the end of your next turn: { impulse: n, untilNext: true }.
+  impulse(game, ctx, n, eff) {
     const p = pl(game, ctx.controller);
     if (!p) return null;
     const names = [];
     for (const u of zoneList(game, 'library', p.id).slice(0, n)) {
       const { obj } = moveObject(game, game.objects.get(u), 'exile', { by: null, quiet: true });
-      if (obj) { obj.playableBy = { pid: p.id, turn: game.turn?.number }; names.push(game.cardName(obj)); }
+      if (obj) { obj.playableBy = { pid: p.id, turn: game.turn?.number, ...(eff?.untilNext && { untilNext: true }) }; names.push(game.cardName(obj)); }
     }
-    return names.length ? `${p.name} exiled ${names.join(', ')} and may play ${names.length === 1 ? 'it' : 'them'} this turn` : null;
+    return names.length ? `${p.name} exiled ${names.join(', ')} and may play ${names.length === 1 ? 'it' : 'them'} ${eff?.untilNext ? 'until the end of their next turn' : 'this turn'}` : null;
   },
   // A token that's a copy of the target (or of the source): { copyToken: n } or { copyToken: n, to: 'self' }.
   copyToken(game, ctx, n, eff) {
@@ -776,6 +777,7 @@ const EFFECTS = {
       const card = src.card ? game.card(src.card) : null;
       const script = src.token ? src.token.script : card ? scriptByName(c.name, card) : null;
       const token = src.token && !src.card ? { ...src.token } : { name: c.name, pt: card?.pt ? null : src.token?.pt || null, colors: [...(c.colors || [])], types: `Token ${c.type}`, text: c.text || '', keywords: [...(card?.keywords || src.token?.keywords || [])], copy: true, ...(script && { script }) };
+      if (eff.notLegendary) { token.types = String(token.types).replace(/\bLegendary\s+/, ''); token.notLegendary = true; } // "except it isn't legendary"
       for (let i = 0; i < (n || 1); i++) {
         const o = newObject(game, { card: src.card || null, owner: p.id, controller: p.id, zone: 'battlefield', token: structuredClone(token) });
         game.zones.battlefield.push(o.uid);
@@ -806,6 +808,15 @@ const EFFECTS = {
       out.push(opp.name);
     }
     return out.length ? `${p.name} encored ${card.name}: a token copy with haste attacks ${out.join(', ')} this turn` : null;
+  },
+  // Station: charge counters on this equal to the tapped creature's power (triggers.js records it).
+  station(game, ctx) {
+    const st = ctx.stackUid && game.objects.get(ctx.stackUid);
+    const o = game.objects.get(ctx.source);
+    const n = st?.stationPower || 0;
+    if (!o || o.zone !== 'battlefield') return null;
+    if (n > 0) o.counters.charge = (o.counters.charge || 0) + n;
+    return `${game.cardName(o)} got ${n} charge counter${n === 1 ? '' : 's'} (${o.counters.charge || 0} in all)`;
   },
   // A triggered ability that adds mana ("At the beginning of your first main phase, add {G}{G}")
   addMana(game, ctx, cost) {
@@ -907,9 +918,10 @@ export function resolveScripted(game, o, script, spellName, { ask }) {
     game.emit('resolve', { uid: o.uid, newUid: null, scripted: true, text: `${spellName}'s ability resolved${done.length ? ` (${done.join(', ')})` : ''}.` }, { by: null, manual: false });
     return true;
   }
-  const to = o.flashback ? 'exile' : 'graveyard';
+  const to = o.flashback || o.rebound ? 'exile' : 'graveyard';
   const { obj } = moveObject(game, o, to, { by: null, quiet: true });
-  const where = obj ? (to === 'exile' ? 'into exile (flashback)' : `into ${game.playerName(o.owner)}'s graveyard`) : '(a copy: it ceases to exist)';
+  if (obj && o.rebound && !o.flashback) obj.reboundBy = { pid: o.controller, after: game.turn?.number ?? 0 };
+  const where = obj ? (to === 'exile' ? `into exile (${o.flashback ? 'flashback' : 'rebound: castable free in the next upkeep'})` : `into ${game.playerName(o.owner)}'s graveyard`) : '(a copy: it ceases to exist)';
   const text = r.fizzled ? `${spellName} has no legal target left, so it does nothing and goes ${where}.`
     : `${spellName} resolved${done.length ? ` (${done.join(', ')})` : ''} and went ${where}.`;
   game.emit('resolve', { uid: o.uid, newUid: obj?.uid ?? null, to, scripted: true, fizzled: r.fizzled, text }, { by: null, manual: false });
