@@ -1,6 +1,7 @@
 // Objects and zones: where every card is, who may see it, and moving it (with a new uid, rule 400.7).
 // Nothing here checks permissions; sandbox.js does that before calling in.
 import { revealsTop, seesTop } from './statics.js';
+import { putCounters } from './counters.js';
 
 import { characteristics, scriptOf, allStatics } from './layers.js';
 import { matches, manaValueOf } from './targets-filter.js';
@@ -91,6 +92,7 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
     });
     insert(zoneList(game, to, obj.owner), obj.uid, to, index);
     if (to === 'battlefield' && from === 'stack' && old.kicked) obj.kicked = old.kicked; // "if it was kicked"
+    if (to === 'battlefield' && from === 'stack' && old.x) obj.x = old.x; // "When ~ enters, create X tokens"
     if (to === 'battlefield') {
       cloneOnEntry(game, obj, enter, from === 'stack' ? old.x || 0 : 0);
       chooseColorOnEntry(game, obj, enter);
@@ -104,12 +106,12 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
       if (/\bPlaneswalker\b/.test(printed?.type || '') && /^\d+$/.test(String(printed.loyalty ?? ''))) { obj.counters.loyalty = Number(printed.loyalty); obj.loyaltySet = true; }
       for (const [kind, v] of Object.entries(scriptOf(game, obj)?.entersWith || {})) {
         const n = v === 'X' ? (from === 'stack' ? old.x || 0 : 0) : v === 'kicked' ? (from === 'stack' ? old.kicked || 0 : 0) : v;
-        if (n) obj.counters[kind] = (obj.counters[kind] || 0) + n;
+        if (n) putCounters(game, obj, kind, n, obj.controller);
       }
       // "Each other creature you control enters with an additional +1/+1 counter on it" (a static's `entersWith`)
       for (const st of allStatics(game)) {
         if (!st.entersWith || st.controller !== obj.controller || !matches(game, st.filter, obj, { source: st.source, controller: st.controller })) continue;
-        for (const [kind, n] of Object.entries(st.entersWith)) obj.counters[kind] = (obj.counters[kind] || 0) + n;
+        for (const [kind, n] of Object.entries(st.entersWith)) putCounters(game, obj, kind, n, obj.controller);
       }
     }
   }
@@ -214,7 +216,7 @@ function cloneOnEntry(game, o, enter, x) {
   const isA = (t) => new RegExp(`\\b${t}\\b`).test(characteristics(game, o).type);
   const kw = (spec.keywords || []).filter((k) => !k.if || isA(k.if)).map((k) => k.word);
   if (kw.length) o.copied.keywords = [...(o.copied.keywords || []), ...kw];
-  for (const c of spec.counters || []) if (!c.if || isA(c.if)) { const n = c.n === 'X' ? x : c.n; if (n) o.counters[c.kind] = (o.counters[c.kind] || 0) + n; }
+  for (const c of spec.counters || []) if (!c.if || isA(c.if)) { const n = c.n === 'X' ? x : c.n; if (n) putCounters(game, o, c.kind, n, o.controller); }
   game.emit('clone', { uid: o.uid, text: `${game.playerName(o.controller)}'s ${game.cardNameByRef(o.card)} entered as a copy of ${srcName}.` }, { by: null, manual: false });
 }
 

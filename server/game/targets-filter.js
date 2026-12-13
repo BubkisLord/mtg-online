@@ -131,6 +131,8 @@ export function matches(game, filter, target, ctx = {}) {
 // 'hand' (cards in the controller's hand) or 'opponents'.
 export function countOf(game, spec, ctx = {}) {
   if (spec === 'hand') return game.zones.byPlayer[ctx.controller]?.hand?.length || 0;
+  // X: the value chosen as the spell was cast or the ability activated (or the permanent was cast with)
+  if (spec === 'X') { const st = game.objects.get(ctx.stackUid); return (st?.x ?? game.objects.get(ctx.source)?.x) || 0; }
   if (spec === 'eventN') return ctx.event?.n || 0; // "that many": the trigger's count (cards discarded)
   if (spec === 'opponents') return game.players.filter((p) => !p.lost && p.id !== ctx.controller).length;
   // how many times the spell (or the permanent it became) was kicked

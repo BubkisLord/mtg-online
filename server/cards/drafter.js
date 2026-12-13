@@ -201,8 +201,26 @@ function scaled(res, count) {
 }
 
 // One sentence (no final period, card name as "~") -> { effects, target? } or null.
+// While drafting a card whose cost has {X} (or an ability whose cost has {X}): "Draw X cards", "~ deals
+// X damage to any target", "Put X +1/+1 counters on target creature" read X as the value chosen.
+let xFromCost = false;
+const SENTINEL = 7777;
+function withX(v) {
+  if (v === SENTINEL) return { forEach: 'X' };
+  if (v === -SENTINEL) return { forEach: 'X', times: -1 };
+  if (typeof v === 'string') { if (v.includes(String(SENTINEL))) throw new Error('X in text'); return v; }
+  if (Array.isArray(v)) return v.map(withX);
+  if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, withX(x)]));
+  return v;
+}
 export function sentence(s, ctx = {}) {
   let m;
+  // a bare X from the cost (not "where X is …", not an X/X token)
+  if (xFromCost && /\bX\b/.test(s) && !/\bwhere X is\b|\bX\/X\b|\btwice X\b|\bX or (?:less|greater|more)\b/.test(s)) {
+    const r = sentence(s.replace(/\bX\b/g, String(SENTINEL)), ctx);
+    if (!r) return null;
+    try { return withX(r); } catch { return null; }
+  }
   // An emblem: 'You get an emblem with "Creatures you control get +2/+2 and have flying."' (static only)
   if ((m = /^You get an emblem with "(.+)"$/.exec(s))) { const t = m[1].endsWith('.') ? m[1] : `${m[1]}.`; const st = staticLine(t); return st ? { effects: [{ emblem: { static: st, text: t } }] } : null; }
   // Counted amounts: "Draw a card for each creature you control", "~ deals damage equal to the number
@@ -502,6 +520,8 @@ const FIXED = {
 const EVENT = { enters: 'etb', 'enters the battlefield': 'etb', dies: 'dies', attacks: 'attacks', blocks: 'blocks', 'deals combat damage to a player': 'combatDamagePlayer' };
 // "creatures you control" -> "creature you control", "nontoken Elves you control" -> "nontoken Elf you control"
 function singularPhrase(p) {
+  const wi = /^(.+?)( with .+)$/.exec(p);
+  if (wi) return singularPhrase(wi[1]) + wi[2];
   const m = /^(.*?)([A-Za-z]+)( you control| an opponent controls| your opponents control)?$/.exec(p);
   if (!m) return p;
   const w = m[2];
@@ -513,6 +533,16 @@ function singularPhrase(p) {
 export function triggerOn(words) {
   const w = words.replace(/^[A-Z][A-Za-z' ]+ — /, '');
   if (FIXED[w]) return [{ on: FIXED[w] }];
+  // Counters: "Whenever you put one or more +1/+1 counters on ~", "Whenever one or more -1/-1 counters
+  // are put on a creature", "Whenever a +1/+1 counter is put on ~" (once for each batch put together)
+  const ct = /^Whenever (?:(you) put one or more ((?:[+-]\d\/[+-]\d|[a-z]+) )?counters on|one or more ((?:[+-]\d\/[+-]\d|[a-z]+) )?counters are put on|an? ((?:[+-]\d\/[+-]\d|[a-z]+) )?counter is put on) (.+)$/.exec(w);
+  if (ct) {
+    const kind = (ct[2] || ct[3] || ct[4] || '').trim() || null;
+    const base = { on: 'countersPut', ...(kind && { kind }), ...(ct[1] && { byYou: true }) };
+    if (ct[5] === '~' || ct[5] === 'this creature') return [base];
+    const subj = /^(an?|another) /.test(ct[5]) ? subjectOf(ct[5]) : null;
+    return subj && subj.who ? [{ ...base, ...subj }] : null;
+  }
   // "Whenever ~ attacks for the first time each turn" (Aurelia)
   if (w === 'Whenever ~ attacks for the first time each turn') return [{ on: 'attacks', first: true }];
   // "Whenever one or more other creatures you control enter / die / deal combat damage to a player":
@@ -557,6 +587,9 @@ export function filterOf(phrase) {
   let m;
   if ((m = /^(.+?) of the chosen type$/.exec(rest))) { rest = m[1]; quals.push('chosenType'); }
   if ((m = /^(.+?) with power (\d+) or greater$/.exec(rest))) { rest = m[1]; quals.push(`power${m[2]}`); }
+  else if ((m = /^(.+?) with (power|toughness|mana value) (\d+) or (less|greater)$/.exec(rest))) {
+    rest = m[1]; quals.push(`${{ power: 'power', toughness: 'tough', 'mana value': 'mv' }[m[2]]}${m[4] === 'less' ? 'Le' : ''}${m[3]}`);
+  }
   if ((m = /^(.+?) with (flying|deathtouch|lifelink|trample|haste|vigilance|menace|reach|first strike|double strike|defender)$/.exec(rest))) { rest = m[1]; if (m[2].includes(' ')) return null; quals.push(m[2]); }
   if ((m = /^(.+?) (?:an opponent controls|your opponents control|you don't control)$/.exec(rest))) { rest = m[1]; quals.push('notYou'); }
   else if ((m = /^(.+?) you control$/.exec(rest))) { rest = m[1]; quals.push('you'); }
@@ -600,6 +633,16 @@ export function conditionOf(s) {
 const GRANTABLE = '(cantBlock|unblockable|flying|haste|vigilance|trample|lifelink|deathtouch|reach|menace|first strike|double strike|indestructible|hexproof|shroud)';
 const SINGULAR = (w) => ({ Elves: 'Elf', Dwarves: 'Dwarf', Wolves: 'Wolf', Werewolves: 'Werewolf', Thieves: 'Thief', Mice: 'Mouse', Octopi: 'Octopus', Harpies: 'Harpy', Allies: 'Ally', Fungi: 'Fungus', Sphinxes: 'Sphinx', Foxes: 'Fox', Lynxes: 'Lynx', Mercenaries: 'Mercenary', Homunculi: 'Homunculus', Djinn: 'Djinn', Phoenixes: 'Phoenix' }[w] || w.replace(/s$/, ''));
 function staticLine(line) {
+  // Hardened Scales, Branching Evolution: "If one or more +1/+1 counters would be put on a creature you
+  // control, that many plus one (twice that many) +1/+1 counters are put on it instead."
+  const hs = /^If one or more ((?:[+-]\d\/[+-]\d|[a-z]+) )?counters would be put on (an? |another )(.+?), (that many plus one|twice that many) (?:[+-]\d\/[+-]\d |[a-z]+ )?counters are put on (?:it|that permanent|that creature) instead\.$/.exec(line);
+  if (hs) {
+    const alts = hs[3].replace(/ you control$/, '').split(' or ');
+    const f = alts.map((a) => (a === 'permanent' ? 'permanent.you' : filterOf(`${a} you control`))).filter(Boolean);
+    if (f.length !== alts.length) return null;
+    const filter = (f.length > 1 ? `${f.map((x) => x.split('.')[0]).join('|')}.you` : f[0]) + (hs[2] === 'another ' ? '.other' : '');
+    return [{ counterMore: { ...(hs[1] && { kind: hs[1].trim() }), ...(hs[4] === 'twice that many' ? { double: true } : { plus: 1 }) }, filter }];
+  }
   // Pacifism and friends: "Enchanted creature can't attack or block", "… doesn't untap during its controller's untap step"
   const pac = /^Enchanted (creature|permanent|land|artifact) (can't attack or block|can't attack|can't block|doesn't untap during its controller's untap step)(?:, and (?:it )?(can't block|doesn't untap during its controller's untap step|its activated abilities can't be activated))?\.$/.exec(line);
   if (pac) {
@@ -652,6 +695,8 @@ function staticBits(bits, filter) {
 
 // Activated abilities: "{2}, {T}, Sacrifice ~: Draw a card." (mana, tap and sacrificing itself only).
 function activatedLine(line, name) {
+  const once = / Activate only once each turn\.$/.test(line);
+  if (once) line = line.replace(/ Activate only once each turn\.$/, '');
   const m = /^((?:\{[^}]+\}|, )*(?:, )?(?:Sacrifice ~|Sacrifice (?:a|an|another) [A-Za-z]+)?): (.+?)(?: Activate only as a sorcery\.)?$/.exec(line);
   if (!m || !m[1] || /\bAdd\b/.test(m[2])) return null;
   // "Sacrifice a Goblin", "Sacrifice another creature": a cost paid with one of your permanents
@@ -664,10 +709,16 @@ function activatedLine(line, name) {
     sacrificeCost = [kind || 'permanent', 'you', sm[1] === 'another' ? 'other' : null, kind ? null : w].filter(Boolean).join('.');
   }
   const cost = m[1].replace(/Sacrifice ~/, 'sacrifice').replace(/,?\s*Sacrifice (a|an|another) [A-Za-z]+$/, '').replace(/,\s*$/, '');
-  if (/\{(X|Q|E)\}/.test(cost) || !/^((\{[^}]+\}(, )?)+(sacrifice)?|)$/.test(cost)) return null;
-  const part = partOf(m[2]);
+  if (/\{(Q|E)\}/.test(cost) || !/^((\{[^}]+\}(, )?)+(sacrifice)?|)$/.test(cost)) return null;
+  // {X} in the cost: X in the text is the value paid
+  const hasX = /\{X\}/.test(cost);
+  if (hasX && !/\bX\b/.test(m[2])) return null;
+  const was = xFromCost;
+  xFromCost = hasX;
+  let part;
+  try { part = partOf(m[2]); } finally { xFromCost = was; }
   if (!part) return null;
-  return { cost, ...(sacrificeCost && { sacrificeCost }), ...(/Activate only as a sorcery\.$/.test(line) ? { speed: 'sorcery' } : {}), ...part, text: line.replace(/~/g, name) };
+  return { cost, ...(sacrificeCost && { sacrificeCost }), ...(/Activate only as a sorcery\.$/.test(line) ? { speed: 'sorcery' } : {}), ...(once && { oncePerTurn: true }), ...part, text: line.replace(/~/g, name) };
 }
 
 // What a Clone may copy and its exceptions ("it's an artifact in addition to its other types", "it
@@ -797,6 +848,11 @@ function draftSaga(card) {
 }
 
 export function draftScript(card) {
+  const was = xFromCost;
+  xFromCost = /\{X\}/.test(card?.cost || '');
+  try { return draftScriptX(card); } finally { xFromCost = was; }
+}
+function draftScriptX(card) {
   if (!card || !['normal', 'saga'].includes(card.layout) || card.faces?.length > 1) return null;
   if (/\bSpacecraft\b/.test(card.type || '') && /^Station\b/m.test(card.text || '')) return draftStation(card);
   if (/\bSaga\b/.test(card.type || '') && /^I — /m.test(card.text || '')) return draftSaga(card);
@@ -942,7 +998,7 @@ export function draftScript(card) {
     if (!spell && (m = /^(White|Blue|Black|Red|Green) (creature |noncreature )?spells you cast cost \{(\d)\} less to cast\.$/.exec(line))) { (script.static ||= []).push({ costLess: Number(m[3]), color: { White: 'W', Blue: 'U', Black: 'B', Red: 'R', Green: 'G' }[m[1]], ...(m[2] && { spells: m[2] === 'creature ' ? 'Creature' : '!Creature' }) }); did = true; continue; }
     if (!spell && (m = /^Noncreature spells you cast cost \{(\d)\} less to cast\.$/.exec(line))) { (script.static ||= []).push({ costLess: Number(m[1]), spells: '!Creature' }); did = true; continue; }
     if (!spell && (m = new RegExp(`^~ enters with ${N} (\\+1/\\+1|-1/-1|loyalty|charge|oil|shield|stun) counters? on it\\.$`).exec(line))) { (script.entersWith ||= {})[m[2]] = num(m[1]); did = true; continue; }
-    if (!spell && (m = /^~ enters with X \+1\/\+1 counters on it\.$/.exec(line))) { (script.entersWith ||= {})['+1/+1'] = 'X'; did = true; continue; }
+    if (!spell && (m = /^~ enters with X (\+1\/\+1|[a-z]+) counters on it\.$/.exec(line))) { (script.entersWith ||= {})[m[1]] = 'X'; did = true; continue; }
     if (!spell && (m = /^Creatures can't attack you unless their controller pays \{(\d+)\} for each creature they control that's attacking you\.$/.exec(line))) { (script.static ||= []).push({ attackTax: Number(m[1]) }); did = true; continue; }
     if (!spell && /^You have no maximum hand size\.$/.test(line)) { (script.static ||= []).push({ noMaxHandSize: true }); did = true; continue; }
     if (spell && /^Overload (\{[^}]+\})+$/.test(line)) { overload = true; continue; }
@@ -995,6 +1051,10 @@ export function draftScript(card) {
       const untapped = / enters untapped$/.test(m[1]);
       const ons = triggerOn(untapped ? m[1].replace(/ untapped$/, '') : m[1]);
       let rest = m[2], cond = untapped ? 'selfUntapped' : null;
+      // "This ability triggers only once each turn." / "Do this only once each turn." (the second is
+      // read the same way: once it has triggered this turn, it doesn't again)
+      const once = / (?:This ability triggers|Do this) only once each turn\.$/.test(rest);
+      if (once) rest = rest.replace(/ (?:This ability triggers|Do this) only once each turn\.$/, '');
       // an intervening "if": "At the beginning of your upkeep, if you control an artifact, create …"
       const iff = /^if ([^,]+), (.+)$/.exec(rest);
       if (iff && !untapped) { cond = conditionOf(iff[1]); rest = iff[2]; }
@@ -1002,7 +1062,7 @@ export function draftScript(card) {
       const self = ons && ons.every((o) => !o.who) ? 'self' : 'eventObject';
       const part = ons && (!iff || cond) && partOf(body, { it: self, on: ons.map((o) => o.on) });
       if (!part || (cond && part.if)) { manual = true; (script.manual ||= []).push(stripReminder(raw)); continue; }
-      for (const o of ons) (script.triggers ||= []).push({ ...o, ...part, ...(cond && { if: cond }), text: body.replace(/~/g, name) });
+      for (const o of ons) (script.triggers ||= []).push({ ...o, ...part, ...(cond && { if: cond }), ...(once && { oncePerTurn: true }), text: body.replace(/~/g, name) + (once ? ' (Once each turn.)' : '') });
       did = true;
       continue;
     }

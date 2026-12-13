@@ -192,6 +192,16 @@ function collect(game, ev) {
   // a lore counter added to a Saga: each chapter it reaches
   if (ev.type === 'lore') each('chapter', (x, t) => x.uid === ev.uid && t.chapter > ev.from && t.chapter <= ev.to);
   if (ev.type === 'lifeGain') each('youGainLife', (x) => x.controller === ev.pid);
+  // "Whenever you put one or more +1/+1 counters on ~ / on a creature you control"
+  if (ev.type === 'countersPut') {
+    const x = game.objects.get(ev.uid);
+    const fits = (o, t) => t.on === 'countersPut' && (!t.kind || t.kind === ev.kind) && (!t.byYou || ev.by === o.controller);
+    for (const o of field) for (const t of triggersOf(game, o)) {
+      if (!fits(o, t)) continue;
+      const hit = t.who ? x && (o.uid !== x.uid || t.orSelf) && matches(game, t.who, x, { controller: o.controller, source: o.uid }) : o.uid === ev.uid;
+      if (hit) add(o.uid, o.card, o.controller, t, { ...ev, subject: ev.uid, subjectController: x?.controller });
+    }
+  }
   if (ev.type === 'discards') each('youDiscard', (x) => x.controller === ev.pid && ev.n > 0); // "one or more cards": once per discard
   if (ev.type === 'cast') {
     if (game.turn) { game.turn.spellsCast = { ...(game.turn.spellsCast || {}), [ev.pid]: ((game.turn.spellsCast || {})[ev.pid] || 0) + 1 }; if (ev.noncreature) game.turn.noncreatureCast = { ...(game.turn.noncreatureCast || {}), [ev.pid]: true }; }
@@ -395,6 +405,15 @@ export function settle(game) {
     // "Whenever one or more …": a batch trigger fires once for everything that happened together
     const seen = new Set();
     const found = evs.flatMap((ev) => collect(game, ev)).filter((t) => {
+      // "This ability triggers only once each turn."
+      if (t.def.oncePerTurn) {
+        const o = game.objects.get(t.source), n = game.turn?.number;
+        if (o) {
+          const once = (o.onceTurns ||= {});
+          if (once[t.def.text] === n) return false;
+          once[t.def.text] = n;
+        }
+      }
       if (!t.def.batch) return true;
       const key = `${t.source}|${t.def.on}|${t.def.who}|${t.def.text}`;
       if (seen.has(key)) return false;
@@ -528,7 +547,9 @@ export function activate(game, p, a) {
   }
   const cost = abilityManaCost(game, o, ab.def, targets);
   const sources = sourcesFor(game, manaSources(game, p.id), null).filter((s) => !(c.tap && s.uid === o.uid));
-  const payment = solve(cost, { pool: p.manaPool, sources, life: p.life, x: 0 });
+  // {X}: the value chosen (a.x)
+  const x = cost.x ? Math.max(0, Math.min(99, Math.floor(Number(a.x) || 0))) : 0;
+  const payment = solve(cost, { pool: p.manaPool, sources, life: p.life, x });
   if (!payment) throw new GameError(`Not enough mana to activate that (${costText(cost)})`);
   applyPayment(game, p, payment);
   if (c.tap) o.tapped = true;
@@ -549,6 +570,7 @@ export function activate(game, p, a) {
   if (c.exile && o.zone === 'graveyard') moveObject(game, o, 'exile', { by: p.id, quiet: true });
   game.emit('activate', { uid: o.uid, pid: p.id, text: `${p.name} ${c.discard ? `discarded ${name}` : c.exile ? `exiled ${name} from their graveyard` : `activated ${name}'s ability`}${c.sacrifice ? ' (sacrificing it)' : ''}${fodder ? ` (sacrificing ${fodderName})` : ''}${discard ? ` (discarding ${discardName})` : ''}${crew ? ` (tapping ${crew.map((x) => game.cardName(x)).join(', ')})` : ''}${ab.def.text ? `: ${ab.def.text}` : ''}.` }, { by: p.id });
   const st = putAbility(game, { source: o.uid, card, controller: p.id, def: ab.def, kind: 'activated', targets, name });
+  if (cost.x) st.x = x;
   if (ab.def.station) st.stationPower = Math.max(0, characteristics(game, crew[0]).power || 0);
 }
 
@@ -567,12 +589,15 @@ export function abilitiesFor(game, pid) {
       const src = { uid: null, sourceUid: o.uid, controller: pid };
       const targets = ab.def.target ? legalTargets(game, src, ab.def, pid) : null;
       const cost = abilityManaCost(game, o, ab.def, null);
-      const pay = solve(cost, { pool: p.manaPool, sources: sourcesFor(game, manaSources(game, pid), null).filter((s) => s.uid !== o.uid || !parseAbilityCost(ab.def.cost).tap), life: p.life, x: 0 });
+      const paySources = sourcesFor(game, manaSources(game, pid), null).filter((s) => s.uid !== o.uid || !parseAbilityCost(ab.def.cost).tap);
+      const pay = solve(cost, { pool: p.manaPool, sources: paySources, life: p.life, x: 0 });
+      let maxX = 0; // {X}: the most it can pay
+      if (cost.x && pay) while (maxX < 20 && solve(cost, { pool: p.manaPool, sources: paySources, life: p.life, x: maxX + 1 })) maxX++;
       const sacrifice = ab.def.sacrificeCost ? game.zones.battlefield.filter((u) => matches(game, ab.def.sacrificeCost, game.objects.get(u), { controller: pid, source: o.uid })) : null;
       const hand = ab.def.discardCost ? (game.zones.byPlayer[pid]?.hand || []).filter((u) => u !== o.uid) : null;
       const crew = ab.def.crew || ab.def.station ? game.zones.battlefield.map((u) => game.objects.get(u)).filter((x) => crewable(game, x, pid, o)) : null;
       const why2 = why || (sacrifice && !sacrifice.length ? 'nothing to sacrifice' : null) || (hand && !hand.length ? 'no card to discard' : null) || (crew && crewPower(game, crew) < (ab.def.crew || 0) ? `not enough power to crew ${ab.def.crew}` : null) || (ab.def.station && !crew.length ? 'no other untapped creature to tap' : null);
-      return { index: ab.index, text: ab.text, cost: ab.def.cost, ...(ab.def.loyalty != null && { loyalty: ab.def.loyalty }), ok: !why2 && !!pay && (!targets || canTarget(game, src, ab.def, pid)), why: why2, targets, upTo: ab.def.upTo ?? null, ...(sacrifice && { sacrifice }), ...(hand && { discard: hand }),
+      return { index: ab.index, text: ab.text, cost: ab.def.cost, ...(cost.x && { hasX: true, maxX }), ...(ab.def.loyalty != null && { loyalty: ab.def.loyalty }), ok: !why2 && !!pay && (!targets || canTarget(game, src, ab.def, pid)), why: why2, targets, upTo: ab.def.upTo ?? null, ...(sacrifice && { sacrifice }), ...(hand && { discard: hand }),
         ...(crew && { crew: { n: ab.def.crew || 0, ...(ab.def.station && { one: true }), creatures: crew.map((x) => ({ uid: x.uid, power: Math.max(0, characteristics(game, x).power || 0) })) } }) };
     });
   }

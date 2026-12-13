@@ -21,6 +21,7 @@ import { matches, withAmounts } from './targets-filter.js';
 import { tokenSpec } from '../cards/tokens.js';
 import { shuffle } from './util.js';
 import { normCounterKind } from '../../public/counters.js';
+import { putCounters } from './counters.js';
 
 // The script for an object as it would be cast (face: which half), or null when it is manual.
 // An ability on the stack is its own one-part script.
@@ -308,7 +309,7 @@ const EFFECTS = {
         if (picked.length) (game.trig ||= []).push({ type: 'discards', pid, n: picked.length });
         // connive: a nonland card discarded puts a +1/+1 counter on the creature that connived
         const src = eff.connive && game.objects.get(ctx.source);
-        if (src?.zone === 'battlefield' && nonland) { src.counters['+1/+1'] = (src.counters['+1/+1'] || 0) + 1; return `${game.playerName(pid)} discarded ${names.join(', ')} and ${game.cardName(src)} got a +1/+1 counter`; }
+        if (src?.zone === 'battlefield' && nonland) { putCounters(game, src, '+1/+1', 1, ctx.controller); return `${game.playerName(pid)} discarded ${names.join(', ')} and ${game.cardName(src)} got a +1/+1 counter`; }
         return all && picked.length > 1 ? `${game.playerName(pid)} discarded their hand (${picked.length})` : `${game.playerName(pid)} discarded ${names.join(', ') || 'nothing'}`;
       },
     });
@@ -399,8 +400,8 @@ const EFFECTS = {
     for (const t of who(game, ctx, eff.to)) {
       const o = objOf(game, t);
       if (!o || o.zone !== 'battlefield') continue;
-      o.counters[kind] = (o.counters[kind] || 0) + n;
-      out.push(`${n} ${kind} counter${n === 1 ? '' : 's'} on ${game.cardName(o)}`);
+      const put = putCounters(game, o, kind, n, ctx.controller);
+      out.push(`${put} ${kind} counter${put === 1 ? '' : 's'} on ${game.cardName(o)}`);
     }
     return out.join(', ') || null;
   },
@@ -570,7 +571,7 @@ const EFFECTS = {
       made = ` (a new ${v.type} Army token)`;
     }
     else if (!new RegExp(`\\b${v.type}\\b`).test(characteristics(game, army).type)) army.addTypes = [...(army.addTypes || []), v.type]; // "It's also a Zombie"
-    army.counters['+1/+1'] = (army.counters['+1/+1'] || 0) + n;
+    putCounters(game, army, '+1/+1', n, ctx.controller);
     if (made) (game.trig ||= []).push({ type: 'move', from: null, to: 'battlefield', oldUid: null, newUid: army.uid, card: null, face: 0, controller: p.id, owner: p.id, token: true, creature: true, land: false, keywords: [], counters: { ...army.counters } });
     if (ctx.stackUid) { const s = game.objects.get(ctx.stackUid); if (s) s.amassed = army.uid; }
     return `${p.name} amassed ${v.type}s ${n}${made}`;
@@ -692,12 +693,12 @@ const EFFECTS = {
     const top = game.objects.get(zoneList(game, 'library', p.id)[0]);
     const name = game.cardName(o);
     if (ctx.answer) {
-      o.counters['+1/+1'] = (o.counters['+1/+1'] || 0) + 1;
+      putCounters(game, o, '+1/+1', 1, o.controller);
       const toYard = ctx.answer[0] === 'graveyard' && top;
       if (toYard) moveObject(game, top, 'graveyard', { by: null, quiet: true });
       return `${name} explored: a +1/+1 counter${toYard ? `, and ${game.cardName(top)} went to the graveyard` : ', the card stays on top'}`;
     }
-    if (!top) { o.counters['+1/+1'] = (o.counters['+1/+1'] || 0) + 1; return `${name} explored (empty library): a +1/+1 counter`; }
+    if (!top) { putCounters(game, o, '+1/+1', 1, o.controller); return `${name} explored (empty library): a +1/+1 counter`; }
     const card = game.card(top.card);
     game.emit('reveal', { pid: p.id, card: top.card, text: `${p.name} revealed ${card?.name || 'a card'} (explore).` }, { by: null, manual: false });
     if (/\bLand\b/.test(card?.type || '')) { moveObject(game, top, 'hand', { by: null, quiet: true }); return `${name} explored: ${card.name} went to ${p.name}'s hand`; }
@@ -762,7 +763,7 @@ const EFFECTS = {
         const p = game.playerById(u);
         if (p) { if (p.poison > 0) p.poison += 1; for (const k of Object.keys(p.counters || {})) if (p.counters[k] > 0) p.counters[k] += 1; continue; }
         const o = game.objects.get(u);
-        if (o?.zone === 'battlefield') for (const k of Object.keys(o.counters)) if (o.counters[k] > 0) o.counters[k] += 1;
+        if (o?.zone === 'battlefield') for (const k of Object.keys(o.counters)) if (o.counters[k] > 0) putCounters(game, o, k, 1, ctx.controller);
       }
     }
     return chosen.length ? `proliferated ${chosen.map((u) => targetName(game, u)).join(', ')}${times > 1 ? ` ${times} times` : ''}` : 'proliferated nothing';

@@ -242,10 +242,17 @@ export async function activateAbility(ctx, uid, ab) {
     const total = crew.reduce((n, u) => n + (ab.crew.creatures.find((c) => c.uid === u)?.power || 0), 0);
     if (total < ab.crew.n) { ctx.ui.toast(`Those have total power ${total}; ${ab.text} needs ${ab.crew.n}`, { kind: 'error' }); return; }
   }
+  // {X} in the cost
+  let x = null;
+  if (ab.hasX) {
+    const r = await ctx.ui.form(`Choose X for ${ab.text} (at most ${ab.maxX})`, [{ name: 'x', label: 'X', type: 'number', value: ab.maxX }]);
+    if (!r) return;
+    x = Math.max(0, Math.min(ab.maxX, Math.floor(Number(r.x) || 0)));
+  }
   const legal = ab.targets && sacrifice ? ab.targets.filter((u) => u !== sacrifice) : ab.targets;
   const t = ab.targets ? await chooseTargets(ctx, ab.text, { legal, min: ab.upTo != null ? 0 : 1, max: ab.upTo ?? 1 }) : [];
   if (!t) return;
-  ctx.send({ type: 'activate', uid, index: ab.index, ...(t.length && { targets: t }), ...(sacrifice && { sacrifice }), ...(discard && { discard }), ...(crew && { crew }) });
+  ctx.send({ type: 'activate', uid, index: ab.index, ...(t.length && { targets: t }), ...(sacrifice && { sacrifice }), ...(discard && { discard }), ...(crew && { crew }), ...(x != null && { x }) });
 }
 function abilityItems(ctx, uid) {
   return (ctx.state.mana?.abilities?.[uid] || []).map((ab) => ({
