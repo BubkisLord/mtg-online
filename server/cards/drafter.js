@@ -957,6 +957,21 @@ export function draftScript(card) {
       ex.do = ex.do.map((e) => (e.exile === true ? { ...e, exile: 'untilSourceLeaves' } : e));
       continue;
     }
+    // Hideaway N: as it enters, look at the top N, exile one face down, the rest on the bottom; its ability
+    // later lets you play that card free if a condition holds.
+    if (!spell && (m = /^Hideaway (\d+)$/.exec(stripReminder(raw).replace(/~/g, '')))) {
+      (script.triggers ||= []).push({ on: 'etb', do: [{ dig: { n: Number(m[1]), to: 'hideaway', rest: 'bottom' } }], text: `Hideaway ${m[1]}: look at the top ${m[1]} cards of your library, exile one face down, then put the rest on the bottom in a random order.` });
+      did = true; continue;
+    }
+    if (!spell && (m = /^((?:\{[^}]+\}, )*\{T\}): You may play the exiled card without paying its mana cost if (.+)\.$/.exec(line))) {
+      const HIDE_IF = {
+        'creatures you control have total power 10 or greater': { totalPower: 10 },
+        'an opponent was dealt 7 or more damage this turn': { opponentDealt: 7 },
+        'you attacked with three or more creatures this turn': { attackedWith: 3 },
+      };
+      const cond = HIDE_IF[m[2]];
+      if (cond) { (script.activated ||= []).push({ cost: m[1], do: [{ playHidden: { if: cond } }], text: raw }); did = true; continue; }
+    }
     // The top of your library: look at it any time, play lands from it, cast creature spells from it
     if (!spell && /^You may look at the top card of your library any time\.$/.test(line)) { (script.static ||= []).push({ seeTop: true }); did = true; continue; }
     if (!spell && /^You may play lands from the top of your library\.$/.test(line)) { (script.static ||= []).push({ playLandsFrom: 'libraryTop' }); did = true; continue; }
