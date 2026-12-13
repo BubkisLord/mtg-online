@@ -386,6 +386,15 @@ export function choose(game, p, a, { resolveTop }) {
       const o = game.objects.get(uid);
       if (o && o.zone === 'battlefield' && uid !== values[0]) moveObject(game, o, 'graveyard', { by: null });
     }
+  } else if (c.kind === 'byHand') {
+    // a player's own pick for a by-hand discard or sacrifice (sandbox.js byHand): what is still there goes
+    const { act, source } = c.resume;
+    const ok = (o) => (act === 'discard' ? o?.zone === 'hand' && o.owner === p.id : o?.zone === 'battlefield' && o.controller === p.id);
+    const picks = values.map((u) => game.objects.get(u)).filter(ok);
+    const names = picks.map((o) => game.cardName(o));
+    for (const o of picks) moveObject(game, o, 'graveyard', { by: p.id, quiet: true });
+    if (act === 'discard' && picks.length) (game.trig ||= []).push({ type: 'discards', pid: p.id, n: picks.length });
+    game.emit('byHand', { text: `${p.name} ${act === 'discard' ? 'discarded' : 'sacrificed'} ${names.join(', ') || 'nothing'} for ${source}.` }, { by: p.id });
   } else if (c.kind === 'resolve') {
     const o = game.objects.get(c.resume.uid);
     if (o && o.zone === 'stack') { o.resolving.answer = values; resolveTop(game, o.uid); }

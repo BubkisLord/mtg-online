@@ -284,7 +284,7 @@ export function handActions(card, info = null) {
       const n = hand ? 'hand' : num(m[2]);
       if (n === undefined) continue;
       const amount = hand ? (who === 'you' ? 'your hand' : 'their hand') : (n === 1 ? 'a card' : `${NUMBER_WORD[n] && n > 1 ? NUMBER_WORD[n] : n ?? 'X'} cards`);
-      found.push([m.index, { kind: 'discard', n: hand ? 'hand' : n, who, random: !!m[4], label: who === 'you' ? `Discard ${amount}${m[4] ? ' at random' : ''}${n == null ? '…' : ''}` : `${WHO_SUBJECT[who]}discards ${amount}${m[4] ? ' at random' : ''} (they choose)${n == null || who === 'pick' ? '…' : ''}` }]);
+      found.push([m.index, { kind: 'discard', n: hand ? 'hand' : n, who, random: !!m[4], label: who === 'you' ? `Discard ${amount}${m[4] ? ' at random' : ''}${n == null ? '…' : ''}` : `${WHO_SUBJECT[who]}discards ${amount}${m[4] ? ' at random' : ''}${m[4] ? '' : ' (they choose)'}${n == null || who === 'pick' ? '…' : ''}` }]);
     }
     // Sacrifice: the card itself, or one of your permanents to click; another player is asked to
     for (m of text.matchAll(new RegExp(`\\b${SUBJECT}sacrifices? (~|it|(?:a|an|another|one|two|three) [a-z ]+?)(?=[,.:]|$| and | then | unless | with | of )`, 'gi'))) {
@@ -302,7 +302,7 @@ export function handActions(card, info = null) {
       if (!t?.filter) continue;
       const one = what.replace(/^(one|two|three) /i, 'a ').replace(/s$/, '').replace(/^a ([aeiou])/i, 'an $1');
       if (who === 'you') found.push([m.index, { kind: 'sacrifice', on: 'pick', filter: `${t.filter}.you`, n, what: one, label: `Sacrifice ${n > 1 ? what : one}…` }]);
-      else found.push([m.index, { kind: 'sacrifice', on: 'ask', who, n, what, label: `${WHO_SUBJECT[who]}sacrifices ${what} (they choose)${who === 'pick' ? '…' : ''}` }]);
+      else found.push([m.index, { kind: 'sacrifice', on: 'ask', filter: t.filter, who, n, what, label: `${WHO_SUBJECT[who]}sacrifices ${what} (they choose)${who === 'pick' ? '…' : ''}` }]);
     }
     // Back from a graveyard: "return target creature card from your graveyard to your hand", "return
     // ~ from your graveyard to the battlefield tapped", "put target creature card from a graveyard
