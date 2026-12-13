@@ -97,6 +97,7 @@ export function matches(game, filter, target, ctx = {}) {
       continue;
     }
     if (q === 'token') { if (!o.token) return false; continue; }
+    if (q === 'instantOrSorcery') { if (!hasType(line, 'Instant') && !hasType(line, 'Sorcery')) return false; continue; }
     if (q === 'commander') { if (!o.isCommander) return false; continue; }
     if (KEYWORD_WORDS.includes(q)) { if (!live(game, o).keywords.has(q)) return false; continue; }
     const pw = /^power(\d+)$/.exec(q);
