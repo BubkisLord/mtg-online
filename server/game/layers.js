@@ -87,6 +87,9 @@ function compute(game, o) {
   for (const k of o.temp?.keywords || []) keywords.add(String(k).toLowerCase());
   const c = { name: f.name, type: String(f.type), creature: isCreatureType(String(f.type)), keywords, colors: f.colors, text: f.text, power: null, toughness: null };
   // a crewed Vehicle (or anything that "becomes an artifact creature until end of turn")
+  // a Spacecraft is an artifact creature once it has enough charge counters ("It's an artifact creature at 8+")
+  const station = o.zone === 'battlefield' && scriptOf(game, o)?.station;
+  if (station?.creatureAt != null && !c.creature && (o.counters?.charge || 0) >= station.creatureAt) { c.creature = true; c.type = c.type.replace(/\bArtifact\b/, 'Artifact Creature'); }
   if (o.temp?.creature && !c.creature) { c.creature = true; c.type = c.type.replace(/^((?:Legendary )?(?:Artifact ))?/, (x) => `${x || 'Artifact '}Creature `).replace(/\s+/g, ' '); }
   const onField = o.zone === 'battlefield';
   const statics = onField ? allStatics(game) : [];

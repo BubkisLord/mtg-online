@@ -807,6 +807,15 @@ const EFFECTS = {
     }
     return out.length ? `${p.name} encored ${card.name}: a token copy with haste attacks ${out.join(', ')} this turn` : null;
   },
+  // Station: charge counters on this equal to the tapped creature's power (triggers.js records it).
+  station(game, ctx) {
+    const st = ctx.stackUid && game.objects.get(ctx.stackUid);
+    const o = game.objects.get(ctx.source);
+    const n = st?.stationPower || 0;
+    if (!o || o.zone !== 'battlefield') return null;
+    if (n > 0) o.counters.charge = (o.counters.charge || 0) + n;
+    return `${game.cardName(o)} got ${n} charge counter${n === 1 ? '' : 's'} (${o.counters.charge || 0} in all)`;
+  },
   // A triggered ability that adds mana ("At the beginning of your first main phase, add {G}{G}")
   addMana(game, ctx, cost) {
     const p = pl(game, ctx.controller);

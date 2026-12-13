@@ -693,8 +693,45 @@ function overloaded(text, how) {
   if (how === 'all') out = out.replace(/to its owner's hand/g, "to their owners' hands");
   return out;
 }
+// A Spacecraft: "Station" and its "N+ | …" sections, each section's abilities counting once it has N
+// charge counters. The lines before the first section draft as usual.
+function draftStation(card) {
+  const lines = String(card.text || '').split('\n').map((l) => l.trim()).filter(Boolean);
+  const si = lines.findIndex((l) => /^Station\b/.test(l));
+  const creatureAt = Number(/artifact creature at (\d+)\+/.exec(lines[si])?.[1]) || null;
+  const base = lines.filter((l, i) => i !== si && !lines.slice(0, i + 1).some((x) => /^\d+\+ \|/.test(x)));
+  const sections = [];
+  for (const l of lines) {
+    const m = /^(\d+)\+ \| (.*)$/.exec(l);
+    if (m) sections.push({ n: Number(m[1]), lines: [m[2]] });
+    else if (sections.length) sections.at(-1).lines.push(l);
+  }
+  const at = creatureAt ?? (card.pt && sections.length ? Math.max(...sections.map((x) => x.n)) : null);
+  const script = { status: 'full', drafted: true, station: { creatureAt: at } };
+  const manual = [];
+  const merge = (s, cond) => {
+    for (const k of ['static', 'triggers', 'activated']) for (const ab of s[k] || []) (script[k] ||= []).push(cond ? { ...ab, if: ab.if ? [].concat(ab.if, cond) : cond } : ab);
+    for (const k of ['entersWith', 'entersTapped']) if (s[k]) script[k] = s[k];
+    if (s.manual) manual.push(...s.manual);
+    if (s.status === 'partial' && !s.manual) manual.push('(part of this card)');
+  };
+  if (base.length) { const s = draftScript({ ...card, text: base.join('\n') }); if (s) merge(s); else manual.push(...base); }
+  for (const sec of sections) {
+    const cond = { selfCounters: { kind: 'charge', n: sec.n } };
+    const rest = [];
+    for (const l of sec.lines) {
+      if (KEYWORD_LINE(l)) (script.static ||= []).push({ grant: stripReminder(l).split(/,\s*/).map((w) => w.toLowerCase()), filter: 'permanent.self', if: cond });
+      else rest.push(l);
+    }
+    if (rest.length) { const s = draftScript({ ...card, type: card.type, text: rest.join('\n') }); if (s) merge(s, cond); else manual.push(...rest.map((l) => `${sec.n}+ | ${l}`)); }
+  }
+  if (manual.length) { script.status = 'partial'; script.manual = manual; }
+  return script;
+}
+
 export function draftScript(card) {
   if (!card || card.layout !== 'normal' || card.faces?.length > 1) return null;
+  if (/\bSpacecraft\b/.test(card.type || '') && /^Station\b/m.test(card.text || '')) return draftStation(card);
   const type = String(card.type || '');
   if (SKIP_TYPES.test(type)) return null;
   const name = card.name;
@@ -703,7 +740,7 @@ export function draftScript(card) {
   if (!lines.length) return null;
   const script = { status: 'full', drafted: true };
   const spell = /\b(Instant|Sorcery)\b/.test(type);
-  const selfWords = /\b(this (?:creature|land|artifact|enchantment|spell|Equipment|Aura|Vehicle|token)|this)\b(?= (?:deals|enters|dies|attacks|gets|gains|leaves|has|can't|is the chosen type|enter as a copy))|(?<=Sacrifice )this (?:creature|land|artifact|enchantment|Vehicle)|(?<=(?:counters?|counter) on )this (?:creature|artifact)/gi;
+  const selfWords = /\b(this (?:creature|land|artifact|enchantment|spell|Equipment|Aura|Vehicle|Spacecraft|token)|this)\b(?= (?:deals|enters|dies|attacks|gets|gains|leaves|has|can't|is the chosen type|enter as a copy))|(?<=Sacrifice )this (?:creature|land|artifact|enchantment|Vehicle|Spacecraft)|(?<=(?:counters?|counter) on )this (?:creature|artifact|Spacecraft)/gi;
   let did = false, manual = false, spellLines = null, overload = false;
   // "Choose one —" then "• …" lines: a modal spell, each mode a part
   const HEAD = /^Choose (one|two|one or more|one or both)(?: —|\. If you control a commander as you cast (?:this spell|~|[^,]+), you may choose both instead\.)$/;
@@ -773,6 +810,14 @@ export function draftScript(card) {
       did = true;
       continue;
     }
+    // Job select: as it enters, a 1/1 colorless Hero token carries it
+    if (/^Job select$/i.test(stripReminder(raw)) && /\bEquipment\b/.test(type)) {
+      (script.triggers ||= []).push({ on: 'etb', do: [{ createToken: { name: 'Hero', pt: [1, 1], colors: [], types: 'Token Creature — Hero', keywords: [], text: '' } }, { attachSelf: 'created' }], text: 'Job select: create a 1/1 colorless Hero token, then attach this to it.' });
+      did = true;
+      continue;
+    }
+    // a named equip ability ("Diana — Equip {2}"): the equip keyword (keywords.js)
+    if (/^[^—\n]{1,40} — Equip ((?:\{[^}]+\})+)$/.test(stripReminder(raw).trim()) && /\bEquipment\b/.test(type)) continue;
     if (KEYWORD_LINE(raw) || MANA_LINE(raw)) continue;
     let line = stripReminder(raw).split(name).join('~');
     if (short.length > 3 && short !== name) line = line.split(short).join('~');
@@ -821,6 +866,8 @@ export function draftScript(card) {
     if (!spell && /^As ~ enters, choose a creature type\.$/.test(line)) { script.chooseType = true; did = true; continue; }
     if (!spell && /^~ is the chosen type in addition to its other types\.$/.test(line)) { script.isChosenType = true; did = true; continue; }
     if (!spell && (m = /^Creature spells you cast of the chosen type cost \{(\d)\} less to cast\.$/.exec(line))) { (script.static ||= []).push({ costLess: Number(m[1]), spells: 'Creature', chosen: true }); did = true; continue; }
+    // "You may play an additional land on each of your turns." (Exploration, Azusa: two)
+    if (!spell && (m = new RegExp(`^You may play (an|${N}) additional lands? on each of your turns\\.$`).exec(line))) { (script.static ||= []).push({ extraLands: m[1] === 'an' ? 1 : num(m[2]) }); did = true; continue; }
     if (!spell && (m = /^([A-Z][a-z]+) spells you cast cost \{(\d)\} less to cast\.$/.exec(line)) && !/^(Noncreature|Multicolored|Colorless|White|Blue|Black|Red|Green)$/.test(m[1])) { (script.static ||= []).push({ costLess: Number(m[2]), spells: m[1] }); did = true; continue; }
     if (!spell && (m = /^(White|Blue|Black|Red|Green) (creature |noncreature )?spells you cast cost \{(\d)\} less to cast\.$/.exec(line))) { (script.static ||= []).push({ costLess: Number(m[3]), color: { White: 'W', Blue: 'U', Black: 'B', Red: 'R', Green: 'G' }[m[1]], ...(m[2] && { spells: m[2] === 'creature ' ? 'Creature' : '!Creature' }) }); did = true; continue; }
     if (!spell && (m = /^Noncreature spells you cast cost \{(\d)\} less to cast\.$/.exec(line))) { (script.static ||= []).push({ costLess: Number(m[1]), spells: '!Creature' }); did = true; continue; }

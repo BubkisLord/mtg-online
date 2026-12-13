@@ -244,6 +244,7 @@ function checkObjectIf(game, c, ctx) {
   if (c.monarch) return game.monarch === me;
   if (c.firstCombat) return (game.turn?.combats || 0) <= 1;
   if (c.kicked) return (game.objects.get(ctx.source)?.kicked || 0) > 0; // "if it was kicked"
+  if (c.selfCounters) return (game.objects.get(ctx.source)?.counters?.[c.selfCounters.kind] || 0) >= c.selfCounters.n; // station "N+"
   throw new Error(`Unknown condition ${JSON.stringify(c)}`);
 }
 
@@ -442,6 +443,7 @@ export function activationProblem(game, p, o, def) {
     if (game.turn?.active !== p.id || !['main1', 'main2'].includes(game.turn?.step) || game.zones.stack.length) return 'only as a sorcery (your main phase, empty stack)';
   }
   if (def.oncePerTurn && o.activatedTurn === game.turn?.number) return 'only once each turn';
+  if (def.if && !checkIf(game, def.if, { source: o.uid, controller: p.id })) return 'its condition is not met'; // a Spacecraft's "N+" ability
   return null;
 }
 
@@ -487,6 +489,10 @@ export function activate(game, p, a) {
   }
   // Crew N: the untapped creatures named, other than this, with total power N or more
   let crew = null;
+  if (ab.def.station) { // Station: exactly one other untapped creature
+    crew = [...new Set(Array.isArray(a.crew) ? a.crew : [])].map((u) => game.objects.get(u));
+    if (crew.length !== 1 || !crewable(game, crew[0], p.id, o)) throw new GameError('Station: choose another untapped creature you control to tap');
+  }
   if (ab.def.crew) {
     crew = [...new Set(Array.isArray(a.crew) ? a.crew : [])].map((u) => game.objects.get(u));
     if (crew.some((x) => !crewable(game, x, p.id, o))) throw new GameError('Crew with untapped creatures you control');
@@ -509,7 +515,8 @@ export function activate(game, p, a) {
   if (c.discard) { moveObject(game, o, 'graveyard', { by: p.id, quiet: true }); record(game, { type: 'discard', pid: p.id, card }); }
   if (c.exile && o.zone === 'graveyard') moveObject(game, o, 'exile', { by: p.id, quiet: true });
   game.emit('activate', { uid: o.uid, pid: p.id, text: `${p.name} ${c.discard ? `discarded ${name}` : c.exile ? `exiled ${name} from their graveyard` : `activated ${name}'s ability`}${c.sacrifice ? ' (sacrificing it)' : ''}${fodder ? ` (sacrificing ${fodderName})` : ''}${discard ? ` (discarding ${discardName})` : ''}${crew ? ` (tapping ${crew.map((x) => game.cardName(x)).join(', ')})` : ''}${ab.def.text ? `: ${ab.def.text}` : ''}.` }, { by: p.id });
-  putAbility(game, { source: o.uid, card, controller: p.id, def: ab.def, kind: 'activated', targets, name });
+  const st = putAbility(game, { source: o.uid, card, controller: p.id, def: ab.def, kind: 'activated', targets, name });
+  if (ab.def.station) st.stationPower = Math.max(0, characteristics(game, crew[0]).power || 0);
 }
 
 // For the view: my permanents' activated abilities and whether each can be activated now.
@@ -530,10 +537,10 @@ export function abilitiesFor(game, pid) {
       const pay = solve(cost, { pool: p.manaPool, sources: sourcesFor(game, manaSources(game, pid), null).filter((s) => s.uid !== o.uid || !parseAbilityCost(ab.def.cost).tap), life: p.life, x: 0 });
       const sacrifice = ab.def.sacrificeCost ? game.zones.battlefield.filter((u) => matches(game, ab.def.sacrificeCost, game.objects.get(u), { controller: pid, source: o.uid })) : null;
       const hand = ab.def.discardCost ? (game.zones.byPlayer[pid]?.hand || []).filter((u) => u !== o.uid) : null;
-      const crew = ab.def.crew ? game.zones.battlefield.map((u) => game.objects.get(u)).filter((x) => crewable(game, x, pid, o)) : null;
-      const why2 = why || (sacrifice && !sacrifice.length ? 'nothing to sacrifice' : null) || (hand && !hand.length ? 'no card to discard' : null) || (crew && crewPower(game, crew) < ab.def.crew ? `not enough power to crew ${ab.def.crew}` : null);
+      const crew = ab.def.crew || ab.def.station ? game.zones.battlefield.map((u) => game.objects.get(u)).filter((x) => crewable(game, x, pid, o)) : null;
+      const why2 = why || (sacrifice && !sacrifice.length ? 'nothing to sacrifice' : null) || (hand && !hand.length ? 'no card to discard' : null) || (crew && crewPower(game, crew) < (ab.def.crew || 0) ? `not enough power to crew ${ab.def.crew}` : null) || (ab.def.station && !crew.length ? 'no other untapped creature to tap' : null);
       return { index: ab.index, text: ab.text, cost: ab.def.cost, ok: !why2 && !!pay && (!targets || canTarget(game, src, ab.def, pid)), why: why2, targets, upTo: ab.def.upTo ?? null, ...(sacrifice && { sacrifice }), ...(hand && { discard: hand }),
-        ...(crew && { crew: { n: ab.def.crew, creatures: crew.map((x) => ({ uid: x.uid, power: Math.max(0, characteristics(game, x).power || 0) })) } }) };
+        ...(crew && { crew: { n: ab.def.crew || 0, ...(ab.def.station && { one: true }), creatures: crew.map((x) => ({ uid: x.uid, power: Math.max(0, characteristics(game, x).power || 0) })) } }) };
     });
   }
   return out;
