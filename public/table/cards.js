@@ -7,6 +7,7 @@
 //         .mtg-card | .tb-back, .tb-flags
 //       .tb-upright  (counters and the P/T plate: follow the card's footprint but never rotate)
 import { renderCard } from '../card-frame.js';
+import { ptCounter } from '../counters.js';
 import { h, cardOf, cardBack, effectivePT, printedPT, esc, ICON, cardName, isCreature, isSick } from './util.js';
 
 const COUNTER_SHORT = { '+1/+1': '+1/+1', '-1/-1': '−1/−1', loyalty: '', charge: 'Charge', time: 'Time', lore: 'Lore', shield: 'Shield', stun: 'Stun', oil: 'Oil', fade: 'Fade', age: 'Age' };
@@ -63,6 +64,12 @@ export function fillObjNode(ctx, el, obj, size, { showOwnFaceDown = true } = {})
   for (const [kind, n] of counters) {
     if (kind === 'loyalty') { html += `<span class="tb-badge loyalty" title="Loyalty ${n}">${n}</span>`; continue; }
     if (kind === '+1/+1' || kind === '-1/-1') { html += `<span class="tb-badge ${kind === '+1/+1' ? 'plus' : 'minus'}" title="${n} ${esc(kind)} counter${n > 1 ? 's' : ''}">${kind === '+1/+1' ? '+' : '−'}${n}/${kind === '+1/+1' ? '+' : '−'}${n}</span>`; continue; }
+    const pt = ptCounter(kind);
+    if (pt) { // +2/+1, -0/-1, +1/+0 …: the counter as printed, and how many when more than one
+      const tone = pt[0] + pt[1] > 0 ? 'plus' : pt[0] + pt[1] < 0 || kind.includes('-') ? 'minus' : '';
+      html += `<span class="tb-badge ${tone}" title="${n} ${esc(kind)} counter${n > 1 ? 's' : ''}">${esc(kind.replace(/-/g, '−'))}${n > 1 ? ` ×${n}` : ''}</span>`;
+      continue;
+    }
     html += `<span class="tb-badge" title="${n} ${esc(kind)} counter${n > 1 ? 's' : ''}">${esc(COUNTER_SHORT[kind] ?? kind)} ${n}</span>`;
   }
   if (obj.damage && !creature) html += `<span class="tb-badge dmg" title="${obj.damage} damage">${obj.damage} dmg</span>`;

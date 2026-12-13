@@ -1,5 +1,6 @@
 // Shared helpers for the table: DOM building, settings, card lookup, icons.
 import * as frame from '../card-frame.js';
+import { counterPT } from '../counters.js';
 
 const frameBack = typeof frame.renderCardBack === 'function' ? frame.renderCardBack : null;
 
@@ -139,11 +140,10 @@ export function effectivePT(card, obj) {
   }
   if (!base && !obj.temp?.pt) return null;
   let [p, t] = obj.temp?.pt ? obj.temp.pt.slice() : base;
-  const c = obj.counters || {};
-  const plus = (c['+1/+1'] || 0) - (c['-1/-1'] || 0);
-  if (typeof p === 'number') p += plus;
-  if (typeof t === 'number') t += plus;
-  const changed = !!obj.temp?.pt || plus !== 0;
+  const [dp, dt] = counterPT(obj.counters);
+  if (typeof p === 'number') p += dp;
+  if (typeof t === 'number') t += dt;
+  const changed = !!obj.temp?.pt || dp !== 0 || dt !== 0;
   const dir = !changed ? 0 : (typeof p === 'number' && typeof base?.[0] === 'number' && (p + (t || 0)) < (base[0] + (base[1] || 0))) ? -1 : 1;
   return { p, t, changed, dir };
 }

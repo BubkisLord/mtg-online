@@ -885,6 +885,7 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     renderLog(events);
     layout();
     renderOverlays(ctx);
+    ui.refreshPick(); // nodes made or moved this update keep their glow while a choice is open
     if (before) playEvents(ctx, before, events, { pileRect, playerRect: (pid) => plateFor(pid)?.getBoundingClientRect() || null });
     ctx.shownState = state;
     if (events?.length) eventEffects(events);
@@ -938,6 +939,8 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
       el.stack.querySelector('.tb-window').before(box);
     }
     box.hidden = !c;
+    // the choice moved on (answered elsewhere, or a new one): drop its picker
+    if (choicePicking && (!c?.mine || c.id !== choicePicking)) { choicePicking = null; ctx.ui.cancelPick(); }
     if (!c) { choiceShown = null; return; }
     const who = ctx.state.players.find((p) => p.id === c.pid)?.name || 'Someone';
     box.querySelector('.tb-ctext').textContent = c.mine ? c.prompt : `${who} is choosing: ${c.prompt}`;
@@ -946,12 +949,17 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     if (c.mine && choiceShown !== c.id) { choiceShown = c.id; openChoice(); }
   }
   let choiceShown = null;
+  let choicePicking = null; // the id of the choice whose cards are being clicked on the table
+  // Cards and players are clicked where they are (a target, a card to discard or sacrifice); what
+  // isn't on the table (a library search, a mode) opens as a sheet of cards or a list.
   async function openChoice() {
     const c = ctx.state.choice;
     if (!c?.mine) return;
-    const opts = c.options.map((o) => ({ value: o.value, label: o.label || targetLabel(ctx.state, o.value, ctx.me) }));
+    const opts = c.options.map((o) => ({ value: o.value, label: o.label || targetLabel(ctx.state, o.value, ctx.me), card: o.card }));
     const min = c.min ?? 1, max = c.max ?? 1;
-    const picked = await ctx.ui.pickList(c.prompt, opts, { min, max, okLabel: min === 0 ? 'Done (none is fine)' : 'Done' });
+    choicePicking = c.id;
+    const picked = await ctx.ui.pickOnTable(c.prompt, opts, { min, max, okLabel: min === 0 ? 'Done (none is fine)' : 'Done' });
+    if (choicePicking === c.id) choicePicking = null;
     if (!picked || ctx.state.choice?.id !== c.id) return; // cancelled: the Choose… button reopens it
     ctx.send({ type: 'choose', id: c.id, values: picked });
   }
@@ -1008,7 +1016,12 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     const opts = counterResponses().flatMap((r) => r.targets.map((t) => ({ r, t })));
     if (!opts.length) return;
     let pick = opts[0];
-    if (opts.length > 1) {
+    if (opts.length > 1 && opts.every((o) => o.r === opts[0].r)) {
+      // one counterspell, several spells it could hit: click the spell on the stack
+      const t = await ctx.ui.pickOnTable(`${opts[0].r.name}: click the spell to counter`, opts.map((o) => ({ value: o.t, label: spellName(o.t) })));
+      if (!t) return;
+      pick = opts.find((o) => o.t === t[0]);
+    } else if (opts.length > 1) {
       pick = await ctx.ui.choose('Counter which spell?', opts.map((o, i) => ({ label: `${o.r.name} ${o.r.cost} → ${spellName(o.t)}`, value: o, primary: i === 0 })));
       if (!pick) return;
     }
@@ -1360,7 +1373,8 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     const n = ctx.state.discard;
     if (!(n > 0) || ctx.state.turn?.active !== ctx.me) return;
     const hand = () => ctx.state.zones.byPlayer[ctx.me]?.hand || [];
-    const picked = await ui.pickMany(`Hand size is 7: click ${n === 1 ? 'the card' : `${n} cards`} to discard`, (u) => hand().includes(u), 'Discard');
+    const opts = hand().map((u) => ({ value: u, label: targetLabel(ctx.state, u, ctx.me) }));
+    const picked = await ui.pickOnTable(`Hand size is 7: click ${n === 1 ? 'the card' : `${n} cards`} in your hand to discard`, opts, { min: n, max: n, okLabel: 'Discard' });
     if (!picked) return;
     if (picked.length !== n) { ui.toast(`Choose exactly ${n === 1 ? 'one card' : `${n} cards`}`); discardDown(); return; }
     ctx.send({ type: 'discardToHand', uids: picked });

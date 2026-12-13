@@ -20,6 +20,7 @@ import { checkIf } from './triggers.js';
 import { matches, withAmounts } from './targets-filter.js';
 import { tokenSpec } from '../cards/tokens.js';
 import { shuffle } from './util.js';
+import { normCounterKind } from '../../public/counters.js';
 
 // The script for an object as it would be cast (face: which half), or null when it is manual.
 // An ability on the stack is its own one-part script.
@@ -371,7 +372,7 @@ const EFFECTS = {
   // if a creature died this turn).
   addCounter(game, ctx, v, eff) {
     const spec = typeof v === 'object' ? v : { n: v };
-    const kind = spec.kind || '+1/+1';
+    const kind = normCounterKind(spec.kind || '+1/+1');
     const n = spec.morbid != null && game.turn?.creatureDied ? spec.morbid : spec.n;
     const out = [];
     for (const t of who(game, ctx, eff.to)) {

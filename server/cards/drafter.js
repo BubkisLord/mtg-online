@@ -261,7 +261,7 @@ export function sentence(s, ctx = {}) {
     return aimed(r(m[1]), [m[2], m[3], m[4]].filter(Boolean).map((k) => ({ grantKeyword: k.toLowerCase() })));
   }
   if ((m = /^(.+?) can't be blocked this turn$/i.exec(s)) && r(m[1])) return aimed(r(m[1]), [{ grantKeyword: 'unblockable' }]);
-  if ((m = new RegExp(`^put ${N} (\\+1/\\+1|-1/-1) counters? on (.+)$`, 'i').exec(s)) && r(m[3])) {
+  if ((m = new RegExp(`^put ${N} ([+-]\\d+/[+-]\\d+) counters? on (.+)$`, 'i').exec(s)) && r(m[3])) {
     const n = num(m[1]);
     return aimed(r(m[3]), [{ addCounter: m[2] === '+1/+1' ? n : { n, kind: m[2] } }]);
   }
@@ -369,9 +369,10 @@ export function sentence(s, ctx = {}) {
     if (m[1] === '~') return { effects: [{ grantKeyword: m[2].toLowerCase(), to: 'self' }] };
     if (t(m[1])) return { target: t(m[1]), effects: [{ grantKeyword: m[2].toLowerCase() }] };
   }
-  if ((m = new RegExp(`^put ${N} \\+1/\\+1 counters? on (.+)$`, 'i').exec(s))) {
-    if (m[2] === '~') return { effects: [{ addCounter: num(m[1]), to: 'self' }] };
-    if (t(m[2])) return { target: t(m[2]), effects: [{ addCounter: num(m[1]) }] };
+  if ((m = new RegExp(`^put ${N} ([+-]\\d+/[+-]\\d+) counters? on (.+)$`, 'i').exec(s))) {
+    const add = m[2] === '+1/+1' ? num(m[1]) : { n: num(m[1]), kind: m[2] };
+    if (m[3] === '~') return { effects: [{ addCounter: add, to: 'self' }] };
+    if (t(m[3])) return { target: t(m[3]), effects: [{ addCounter: add }] };
   }
   if ((m = new RegExp(`^create ${N} tokens? that's a copy of (.+?)(, except it isn't legendary)?$`, 'i').exec(s))) {
     const n = num(m[1]);

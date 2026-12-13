@@ -12,6 +12,7 @@ import { record } from './triggers.js';
 import { matches } from './targets-filter.js';
 import { targetName } from './targets.js';
 import { scriptFor, chooseTargets, withModes } from './effects.js';
+import { normCounterKind } from '../../public/counters.js';
 
 const COLORS = ['W', 'U', 'B', 'R', 'G', 'C'];
 // The game moves on only once the stack has resolved (its windows take a few seconds at most).
@@ -405,7 +406,7 @@ export const SANDBOX = {
   },
 
   counter(game, p, a) {
-    const kind = clean(a.kind, 24).toLowerCase();
+    const kind = normCounterKind(clean(a.kind, 32));
     if (!kind || kind === '__proto__') throw new GameError('Name the kind of counter');
     const delta = int(a.delta, 'counter change', -99, 99);
     if (a.pid != null) {
