@@ -90,6 +90,11 @@ function who(game, ctx, to) {
     case 'eachPlayer': return game.players.filter((p) => !p.lost).map((p) => p.id);
     default:
       // 'all:creature.you': every permanent the filter matches ("creatures you control get +1/+1")
+      // 'theirs:creature': the permanents the targeted player controls ("each creature target player controls")
+      if (String(to).startsWith('theirs:')) {
+        const pids = ctx.targets.filter((t) => typeof t === 'string' && game.playerById(t));
+        return game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => pids.includes(o.controller) && matches(game, `${to.slice(7)}.you`, o, { controller: o.controller, source: ctx.source }));
+      }
       if (String(to).startsWith('all:')) return game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => matches(game, to.slice(4), o, { controller: ctx.controller, source: ctx.source }));
       throw new Error(`Unknown effect target ${to}`);
   }
@@ -183,6 +188,11 @@ const EFFECTS = {
     return who(game, ctx, eff.to).map((t) => dealDamage(game, src?.zone === 'battlefield' ? src : null, t, n, ctx)).filter(Boolean).join(', ') || null;
   },
   // Destroy: to the graveyard, unless indestructible.
+  // "If that creature would die this turn, exile it instead" (zones.js moveObject reads the mark)
+  exileIfDies(game, ctx, _v, eff) {
+    for (const t of who(game, ctx, eff.to)) { const o = objOf(game, t); if (o?.zone === 'battlefield') { o.temp ||= {}; o.temp.exileIfDies = true; } }
+    return null;
+  },
   destroy(game, ctx, _v, eff) {
     const out = [];
     for (const t of who(game, ctx, eff.to)) {

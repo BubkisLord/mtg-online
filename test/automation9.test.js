@@ -18,6 +18,10 @@ const EXTRA = [
   ['Recall Test', '{G}', 'Sorcery', 'Return target instant or sorcery card from your graveyard to your hand.'],
   ['Misalign Test', '{G}', 'Sorcery', "Create a token that's a copy of target creature you control, except it isn't legendary."],
   ['Legend Test', '{G}', 'Legendary Creature — Human', '', '2/2'],
+  ['Dragonfire Test', '{1}{R}', 'Instant', 'Dragonfire Test deals 3 damage to target creature. If that creature would die this turn, exile it instead.'],
+  ['Effort Test', '{G}', 'Sorcery', 'Put a +1/+1 counter on each creature target player controls.'],
+  ['Insight Test', '{G}', 'Sorcery', 'Target player draws a card and loses 1 life.'],
+  ['Shatter Test', '{R}', 'Instant', 'Destroy target artifact token.'],
   ['Staff Test', '{2}', 'Artifact — Equipment', 'Job select (When this Equipment enters, create a 1/1 colorless Hero creature token, then attach this to it.)\nEquipped creature gets +1/+1.\nMagic Staff — Equip {3}', null, ['Job select', 'Equip']],
 ];
 const db = dbWith(EXTRA);
@@ -206,4 +210,27 @@ test('up to four target permanents; an instant or sorcery card back; a copy that
   const legends = g.zones.battlefield.filter((u) => ch(g, u).name === 'Legend Test');
   assert.equal(legends.length, 2, 'no legend rule: the copy is not legendary');
   assert.ok(legends.some((u) => !/Legendary/.test(ch(g, u).type)));
+});
+
+test('exile instead of dying; counters on each creature a target player controls; draws and loses life; artifact token', () => {
+  for (const n of ['Dragonfire Test', 'Effort Test', 'Insight Test', 'Shatter Test']) assert.equal(scriptStatus(db.named(n)), 'full', n);
+  assert.equal(draftScript(db.named('Shatter Test')).spell[0].target, 'artifact.token');
+  const { g, a, b } = playing();
+  const theirs = put(g, b.id, 'Grizzly Bears');
+  const mine = put(g, a.id, 'Grizzly Bears');
+  lands(g, a.id, 'Mountain', 'Mountain', 'Forest', 'Forest');
+  cast(g, a.id, 'Effort Test', { targets: [b.id] });
+  resolveAll(g);
+  assert.equal(obj(g, theirs).counters['+1/+1'], 1);
+  assert.ok(!obj(g, mine).counters['+1/+1'], 'only the target player\'s creatures');
+  const hand = g.zones.byPlayer[b.id].hand.length, life = g.playerById(b.id).life;
+  cast(g, a.id, 'Insight Test', { targets: [b.id] });
+  resolveAll(g);
+  assert.equal(g.zones.byPlayer[b.id].hand.length, hand + 1);
+  assert.equal(g.playerById(b.id).life, life - 1);
+  cast(g, a.id, 'Dragonfire Test', { targets: [mine] });
+  resolveAll(g);
+  assert.ok(!g.zones.battlefield.includes(mine));
+  assert.ok(g.zones.exile.some((u) => ch(g, u).name === 'Grizzly Bears'), 'exiled, not put into the graveyard');
+  assert.ok(!g.zones.byPlayer[a.id].graveyard.some((u) => ch(g, u).name === 'Grizzly Bears'));
 });

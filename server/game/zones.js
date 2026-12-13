@@ -72,6 +72,8 @@ function insert(list, uid, zone, index) {
 // leaving the battlefield, which cease to exist. Returns { obj (new or null), old }.
 export function moveObject(game, old, to, { index = null, faceDown = false, controller = null, by = null, quiet = false, enter = null } = {}) {
   const from = old.zone;
+  // "If that creature would die this turn, exile it instead" (effects.js exileIfDies, until end of turn)
+  if (from === 'battlefield' && to === 'graveyard' && old.temp?.exileIfDies) to = 'exile';
   // What it was, for triggers ("when this dies") and morbid: read before it leaves.
   const was = (from === 'battlefield' || to === 'battlefield') && !old.ability ? characteristics(game, old) : null;
   if (old.ability) { removeObject(game, old); return { obj: null, old }; } // an ability leaving the stack just ends

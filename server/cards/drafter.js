@@ -50,6 +50,7 @@ export function targetPhrase(s) {
   const words = rest.split(' ');
   // "artifact or enchantment", "creature or planeswalker"
   let kind;
+  if (words.length > 1 && /^tokens?$/.test(words[words.length - 1])) { words.pop(); quals.push('token'); } // "target artifact token"
   const last = words.pop();
   if (words.length >= 2 && words[words.length - 1] === 'or' && KIND[words[words.length - 2]] && KIND[last]) {
     kind = `${KIND[words[words.length - 2]]}|${KIND[last]}`; words.splice(-2);
@@ -211,6 +212,18 @@ export function sentence(s, ctx = {}) {
   if ((m = /^(you )?draw cards equal to the number of (.+)$/i.exec(s)) && countPhrase(m[2])) { const r = scaled(sentence('draw a card', ctx), countPhrase(m[2])); if (r) return r; }
   if (ctx.on?.length && (m = /^attach (?:this Equipment|this|~) to (it|that token|the amassed Army)$/i.exec(s))) return { effects: [{ attachSelf: /amassed/i.test(m[1]) ? 'amassed' : 'created' }] };
   if ((m = /^DIG (\d+) (hand|battlefield|battlefieldTapped) (graveyard|bottom|anyOrder) :: (.+)$/.exec(s))) return { effects: [{ dig: { n: Number(m[1]), kinds: digKinds(m[4]), to: m[2] === 'hand' ? 'hand' : 'battlefield', ...(m[2] === 'battlefieldTapped' && { tapped: true }), rest: m[3] === 'graveyard' ? 'graveyard' : 'bottom', ...(m[3] === 'anyOrder' && { order: 'any' }) } }] };
+  // "Target player draws a card and loses 1 life"
+  if ((m = new RegExp(`^target (player|opponent) draws (a card|${N} cards) and loses ${N} life$`, 'i').exec(s))) return { target: { filter: m[1].toLowerCase() }, effects: [{ draw: m[2] === 'a card' ? 1 : num(m[3]), to: 'target' }, { loseLife: num(m[4]), to: 'target' }] };
+  // "Put a +1/+1 counter on each creature target player controls", "Target player puts a +1/+1 counter
+  // on each creature they control", "Destroy each creature target player controls": the permanents of
+  // the player targeted
+  if ((m = new RegExp(`^(?:put ${N} \\+1/\\+1 counters? on each (creature|artifact|permanent) target (player|opponent) controls|target (player|opponent) puts ${N} \\+1/\\+1 counters? on each (creature|artifact|permanent) they control)$`, 'i').exec(s))) {
+    return { target: { filter: (m[3] || m[4]).toLowerCase() }, effects: [{ addCounter: num(m[1] || m[5]), to: `theirs:${m[2] || m[6]}` }] };
+  }
+  if ((m = /^destroy (?:each|all) (creatures?|artifacts?|enchantments?|nonland permanents?) target (player|opponent) controls$/i.exec(s))) {
+    const kind = m[1].toLowerCase().replace(/s$/, '');
+    return { target: { filter: m[2].toLowerCase() }, effects: [{ destroy: true, to: kind === 'nonland permanent' ? 'theirs:permanent.nonland' : `theirs:${kind}` }] };
+  }
   // "Target player draws two cards, then discards two cards": the rest is about the player targeted
   if (ctx.it === 'target' && (m = new RegExp(`^(?:that player |they )?(draws|discards) (a card|${N} cards)$`, 'i').exec(s))) return { effects: [{ [m[1].toLowerCase() === 'draws' ? 'draw' : 'discard']: m[2] === 'a card' ? 1 : num(m[3]), to: 'target' }] };
   // "you lose 1 life and amass Zombies 1"
@@ -431,6 +444,13 @@ export function partOf(text, ctx0 = {}) {
     if (!base || was.length !== 1) return null;
     const n = num(ki[2] || ki[3]);
     return { ...base, do: base.do.map((e) => (e === was[0] ? { ...e, [key]: { forEach: 'kicked', times: n - e[key], plus: e[key] } } : e)) };
+  }
+  // "~ deals 3 damage to target creature. If that creature would die this turn, exile it instead."
+  const exi = /^(.+?)\. If (?:that|the) (?:creature|permanent|creature or planeswalker) would die this turn, exile it instead$/i.exec(body);
+  if (exi) {
+    const base = partOf(exi[1], ctx0);
+    if (!base?.target || base.target2 || base.may) return null;
+    return { ...base, do: [{ exileIfDies: true }, ...base.do] };
   }
   const parts = splitSentences(body);
   for (const p of parts) {
