@@ -8,7 +8,7 @@ import { nextStep, endTurn, playerLeaves, isAway, AWAY_MS, untapPermanents, disc
 import { maybeBeginPlay } from './mulligan.js';
 import { COMBAT } from './combat.js';
 import { castFaces, isLandType, isPermanentType, paymentFor, applyPayment, costText, manaSources, timingProblem, landProblem, landPlayFrom, altCostsFor, painOf, kickerOf, kickedCost, helpAvailable, helpFrom, reboundNow, freeFromExile } from './mana.js';
-import { record } from './triggers.js';
+import { record, ask } from './triggers.js';
 import { matches } from './targets-filter.js';
 import { targetName } from './targets.js';
 import { scriptFor, chooseTargets, withModes, runEffect } from './effects.js';
@@ -616,7 +616,12 @@ export const SANDBOX = {
           else if (pid === p.id) {
             picks = Array.isArray(a.cards) ? [...new Set(a.cards.map(String))] : [];
             if (picks.length !== k || picks.some((u) => !hand.includes(u))) throw new GameError(`Choose ${k === 1 ? 'a card' : `${k} cards`} from your hand`);
-          } else { out.push(`${game.playerName(pid)} is to discard ${k === 1 ? 'a card' : `${k} cards`}`); continue; }
+          } else {
+            // another player chooses from their own hand: a prompt only they see the cards of
+            if (k) ask(game, { pid, kind: 'byHand', prompt: `${card.name}: discard ${k === 1 ? 'a card' : `${k} cards`}`, options: hand.map((u) => ({ value: u, label: game.cardName(game.objects.get(u)), card: game.objects.get(u).card })), min: k, max: k, resume: { act: 'discard', source: card.name } });
+            out.push(k ? `${game.playerName(pid)} chooses ${k === 1 ? 'a card' : `${k} cards`} to discard` : `${game.playerName(pid)} has no cards to discard`);
+            continue;
+          }
           const names = picks.map((u) => game.cardName(game.objects.get(u)));
           for (const u of picks) moveObject(game, game.objects.get(u), 'graveyard', { by: pid, quiet: true });
           if (picks.length) (game.trig ||= []).push({ type: 'discards', pid, n: picks.length });
@@ -627,7 +632,25 @@ export const SANDBOX = {
       }
       case 'sacrifice': {
         if (act.on === 'self') { said = runEffect(game, { sacrifice: true }, { ...ctx, source: onField(o.uid, 'it').uid }); break; }
-        if (act.on === 'ask') { said = whoOf(act.who).map((pid) => `${game.playerName(pid)} is to sacrifice ${act.what}`).join(', '); break; }
+        if (act.on === 'ask') {
+          // each of them picks from what they control (all of it goes when they have no more than asked)
+          const out = [];
+          for (const pid of whoOf(act.who)) {
+            const opts = game.zones.battlefield.filter((u) => { const t = game.objects.get(u); return t.controller === pid && matches(game, act.filter, t, { controller: pid, source: o.uid }); });
+            const k = Math.min(act.n, opts.length);
+            if (!k) { out.push(`${game.playerName(pid)} has nothing to sacrifice`); continue; }
+            if (opts.length <= k) {
+              const names = opts.map((u) => game.cardName(game.objects.get(u)));
+              for (const u of opts) moveObject(game, game.objects.get(u), 'graveyard', { by: pid, quiet: true });
+              out.push(`${game.playerName(pid)} sacrificed ${names.join(', ')}`);
+              continue;
+            }
+            ask(game, { pid, kind: 'byHand', prompt: `${card.name}: sacrifice ${k === 1 ? act.what : `${k} of them (${act.what})`}`, options: opts.map((u) => ({ value: u, label: game.cardName(game.objects.get(u)), card: game.objects.get(u).card })), min: k, max: k, resume: { act: 'sacrifice', source: card.name } });
+            out.push(`${game.playerName(pid)} chooses what to sacrifice`);
+          }
+          said = out.join(', ');
+          break;
+        }
         const list = Array.isArray(a.targets) ? [...new Set(a.targets.map(String))] : [];
         if (list.length !== act.n) throw new GameError(`Choose ${act.n === 1 ? act.what : `${act.n} of them`}`);
         const objs = list.map((u) => onField(u, act.what));

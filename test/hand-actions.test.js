@@ -20,11 +20,12 @@ const EXTRA = [
   ['Test Necro', '{3}{B}', 'Creature — Human Cleric', 'Whenever you cast your second spell each turn, return target creature card from your graveyard to your hand and each opponent sacrifices a creature.', '2/3'],
   ['Test Looter', '{1}{U}', 'Creature — Merfolk Rogue', 'Whenever you cast your second spell each turn, draw X cards, where X is the number of Elves you control, then discard two cards.', '1/2'],
   ['Test Bomber', '{4}{R}', 'Creature — Dragon', 'Whenever you cast your second spell each turn, Test Bomber deals 4 damage divided as you choose among any number of targets. Then sacrifice a creature.', '4/4'],
+  ['Test Taxer', '{1}{B}', 'Creature — Human Rogue', 'Whenever you cast your second spell each turn, target opponent discards two cards.', '2/1'],
   ['Test Grower', '{1}{G}', 'Creature — Elf', 'Whenever another Elf you control dies during your turn, put a +1/+1 counter on target creature you control and each opponent loses 1 life.', '1/1'],
 ];
 const db = dbWith(EXTRA);
-const T = table({ 'Azog, Moria\'s Ruin': 4, 'Test Rogue Maker': 4, 'Test Siege Cannon': 4, 'Test Grower': 4, 'Test Remover': 2, 'Test Trickster': 2, 'Test Rallier': 2, 'Test Pumper': 2, 'Test Raiser': 2, 'Test Necro': 2, 'Test Looter': 2, 'Test Bomber': 2, 'Grizzly Bears': 4, Swamp: 20, Mountain: 20 }, db);
-const { playing, put, obj, tokens, throwsGame, zone } = T;
+const T = table({ 'Azog, Moria\'s Ruin': 4, 'Test Rogue Maker': 4, 'Test Siege Cannon': 4, 'Test Grower': 4, 'Test Remover': 2, 'Test Trickster': 2, 'Test Rallier': 2, 'Test Pumper': 2, 'Test Raiser': 2, 'Test Necro': 2, 'Test Looter': 2, 'Test Bomber': 2, 'Test Taxer': 2, 'Grizzly Bears': 4, Swamp: 20, Mountain: 20 }, db);
+const { playing, put, obj, tokens, throwsGame, zone, choiceOf } = T;
 const acts = (name) => handActions(db.named(name), scriptInfo(db.named(name)));
 const index = (name, kind) => acts(name).findIndex((a) => a.kind === kind);
 
@@ -213,9 +214,20 @@ test('third round: draw X, discard, sacrifice, back from a graveyard and divided
   throwsGame(() => g.act(a.id, { type: 'byHand', uid: necro, i: 0, kind: 'fromGraveyard', targets: [zone(g, b.id, 'graveyard')[0]] }), /your graveyard/);
   g.act(a.id, { type: 'byHand', uid: necro, i: 0, kind: 'fromGraveyard', targets: [dead] });
   assert.ok(hand().some((u) => obj(g, u).card === db.named('Grizzly Bears').id), 'the Bears are back in hand');
+  const theirs3 = put(g, b.id, 'Grizzly Bears');
   g.act(a.id, { type: 'byHand', uid: necro, i: 1, kind: 'sacrifice' });
-  assert.match(g.events.at(-1).text, new RegExp(`${b.name} is to sacrifice a creature`));
-  assert.ok(obj(g, theirs2), 'their creature stays until they choose');
+  assert.ok(obj(g, theirs2) && obj(g, theirs3), 'their creatures stay until they choose');
+  const c = choiceOf(g, b.id);
+  assert.deepEqual([c.kind, c.min, c.max, c.options.map((x) => x.value).sort()], ['byHand', 1, 1, [theirs2, theirs3].sort()]);
+  assert.equal(g.stateFor(a.id).choice.options, undefined, 'the other player sees only who is choosing');
+  throwsGame(() => g.act(a.id, { type: 'choose', id: c.id, values: [theirs2] }), /not yours/);
+  g.act(b.id, { type: 'choose', id: c.id, values: [theirs3] });
+  assert.equal(obj(g, theirs3), undefined);
+  assert.ok(obj(g, theirs2));
+  assert.match(g.events.at(-1).text, new RegExp(`${b.name} sacrificed Grizzly Bears for Test Necro`));
+  g.act(a.id, { type: 'byHand', uid: necro, i: 1, kind: 'sacrifice' });
+  assert.equal(obj(g, theirs2), undefined, 'only one left: it goes without a prompt');
+  assert.equal(choiceOf(g, b.id), undefined);
 
   // Reassembling-Skeleton style: the button is on the card in the graveyard
   const raiser = put(g, a.id, 'Test Raiser');
@@ -253,4 +265,21 @@ test('third round on the table: the discard asks which cards, the graveyard card
     const all = objectActions({ state, me: a.id, ui, send: () => {} }, inYard);
     assert.ok(all.some((x) => /Return ~ from your graveyard/.test(x.label)), 'in the graveyard card\'s menu');
   }
+});
+
+test('another player discards: they get a prompt with their own hand, the caster sees no cards', () => {
+  const { g, a, b } = playing();
+  const taxer = put(g, a.id, 'Test Taxer');
+  assert.deepEqual(acts('Test Taxer').map((x) => x.label), ['A player discards two cards (they choose)…']);
+  throwsGame(() => g.act(a.id, { type: 'byHand', uid: taxer, i: 0, kind: 'discard' }));
+  const hand = [...zone(g, b.id, 'hand')];
+  g.act(a.id, { type: 'byHand', uid: taxer, i: 0, kind: 'discard', pid: b.id });
+  const c = choiceOf(g, b.id);
+  assert.deepEqual([c.min, c.max, c.options.length], [2, 2, hand.length]);
+  assert.equal(g.stateFor(a.id).choice.options, undefined);
+  throwsGame(() => g.act(b.id, { type: 'choose', id: c.id, values: hand.slice(0, 1) }), /Choose 2/);
+  g.act(b.id, { type: 'choose', id: c.id, values: hand.slice(0, 2) });
+  assert.deepEqual(zone(g, b.id, 'hand'), hand.slice(2));
+  assert.ok(hand.slice(0, 2).every((u) => !zone(g, b.id, 'hand').includes(u)));
+  assert.match(g.events.at(-1).text, new RegExp(`${b.name} discarded .* for Test Taxer`));
 });
