@@ -43,6 +43,15 @@ function triggersOfCard(game, cardRef, face = 0) {
 }
 
 // ---------------- state-based actions ----------------
+// A Saga's chapter ability that hasn't resolved yet: on the stack, waiting to go there, or a
+// lore event not yet looked at.
+function sagaBusy(game, uid) {
+  if (game.zones.stack.some((u) => { const s = game.objects.get(u); return s?.ability?.source === uid && s.ability.def?.on === 'chapter'; })) return true;
+  if ((game.pendingTriggers || []).some((t) => t.source === uid)) return true;
+  if ((game.trig || []).some((ev) => (ev.type === 'lore' && ev.uid === uid) || (ev.type === 'move' && ev.newUid === uid))) return true;
+  return (game.choices || []).some((c) => JSON.stringify(c.resume || {}).includes(uid));
+}
+
 function sba(game) {
   let changed = false;
   const dead = [];
@@ -59,6 +68,10 @@ function sba(game) {
       if (!adjustable[uid] && (o.damage >= c.toughness || (o.deathtouched && o.damage > 0)) && !c.keywords.has('indestructible')) { dead.push(o); continue; }
     }
     if (/\bPlaneswalker\b/.test(c.type) && (o.counters.loyalty || 0) <= 0 && o.loyaltySet) { gone.push([o, 'has no loyalty left']); continue; }
+    // a Saga with as many lore counters as its last chapter, and no chapter ability of its own
+    // waiting or on the stack, is sacrificed (rule 714.4)
+    const saga = scriptOf(game, o)?.saga;
+    if (saga && (o.counters?.lore || 0) >= saga.last && !sagaBusy(game, o.uid)) { gone.push([o, 'has finished its last chapter']); continue; }
     if (/\bAura\b/.test(c.type) && o.attachedTo && !game.zones.battlefield.includes(o.attachedTo)) { gone.push([o, 'is attached to nothing']); continue; }
     if (o.attachedTo && !game.zones.battlefield.includes(o.attachedTo)) { o.attachedTo = null; changed = true; }
   }
@@ -138,6 +151,8 @@ function collect(game, ev) {
       // "When this enters": from its own script, even if it has already left again.
       const mine = o ? triggersOf(game, o) : triggersOfCard(game, ev.card, ev.face);
       for (const t of mine) if (t.on === 'etb' && own(t)) add(ev.newUid, ev.card, ev.controller, t, { ...ev, subject: ev.newUid });
+      // a Saga enters with a lore counter: its chapter I (and any it starts past)
+      if (o) for (const t of mine) if (t.on === 'chapter' && t.chapter <= (o.counters?.lore || 0)) add(ev.newUid, ev.card, ev.controller, t, { ...ev, subject: ev.newUid });
       if (o) watchers('etb', o);
       each('landYouControlEnters', (x) => ev.land && x.controller === ev.controller);
       each('creatureEnters', (x, t) => ev.creature && (!t.filter || t.filter !== 'you' || x.controller === ev.controller));
@@ -174,6 +189,8 @@ function collect(game, ev) {
       watchers('combatDamagePlayer', s);
     }
   }
+  // a lore counter added to a Saga: each chapter it reaches
+  if (ev.type === 'lore') each('chapter', (x, t) => x.uid === ev.uid && t.chapter > ev.from && t.chapter <= ev.to);
   if (ev.type === 'lifeGain') each('youGainLife', (x) => x.controller === ev.pid);
   if (ev.type === 'cast') {
     if (game.turn) { game.turn.spellsCast = { ...(game.turn.spellsCast || {}), [ev.pid]: ((game.turn.spellsCast || {})[ev.pid] || 0) + 1 }; if (ev.noncreature) game.turn.noncreatureCast = { ...(game.turn.noncreatureCast || {}), [ev.pid]: true }; }

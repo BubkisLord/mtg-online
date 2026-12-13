@@ -7,7 +7,7 @@ import { beginCombat, leaveDamageStep, endCombat, combatNextStep, cantAttack, is
 import { castableFor } from './mana.js';
 import { hasTargetsFor } from './effects.js';
 import { settle, record } from './triggers.js';
-import { allStatics, hasKeyword } from './layers.js';
+import { allStatics, hasKeyword, scriptOf } from './layers.js';
 
 const STEP_NAMES = { untap: 'untap', upkeep: 'upkeep', draw: 'draw step', main1: 'first main phase', beginCombat: 'beginning of combat', attackers: 'declare attackers', blockers: 'declare blockers', damage: 'combat damage', endCombat: 'end of combat', main2: 'second main phase', end: 'end step', cleanup: 'cleanup' };
 export const stepName = (s) => STEP_NAMES[s] || s;
@@ -66,6 +66,17 @@ function enterStep(game, step) {
   const who = game.playerName(turn.active);
   game.emit('step', { step, active: turn.active, text: `${who}: ${stepName(step)}.` }, { by: turn.active });
   record(game, { type: 'step', step, active: turn.active });
+  // As the precombat main phase begins, the active player adds a lore counter to each Saga (714.3b)
+  if (step === 'main1') {
+    for (const uid of game.zones.battlefield) {
+      const o = game.objects.get(uid);
+      if (o.controller !== turn.active || !scriptOf(game, o)?.saga) continue;
+      const from = o.counters.lore || 0;
+      o.counters.lore = from + 1;
+      game.emit('counters', { uid, text: `${game.cardName(o)} gets a lore counter (${from + 1}).` }, { by: null, manual: false });
+      record(game, { type: 'lore', uid, from, to: from + 1 });
+    }
+  }
   if (step === 'draw') {
     const skip = turn.number === 1 && turn.active === game.firstPlayer && !game.mode.firstPlayerDraws;
     if (!skip) drawCards(game, turn.active, 1, { by: turn.active });

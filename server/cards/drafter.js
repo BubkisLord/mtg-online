@@ -729,9 +729,51 @@ function draftStation(card) {
   return script;
 }
 
+// A Saga: "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)"
+// then "I — …", "II, III — …" lines. Each chapter is a trigger on the lore counter reaching it
+// (triggers.js); it enters with one lore counter, gets one more as its controller's precombat main
+// phase begins (turns.js), and is sacrificed once its last chapter has left the stack (sba). Other
+// lines (an Enchantment Creature Saga's keywords) draft as usual. "Read ahead" stays manual.
+const ROMAN = { I: 1, II: 2, III: 3, IV: 4, V: 5, VI: 6 };
+function draftSaga(card) {
+  const lines = String(card.text || '').split('\n').map((l) => l.trim()).filter(Boolean);
+  if (lines.some((l) => /^Read ahead\b/.test(l))) return null;
+  const name = card.name;
+  const script = { status: 'full', drafted: true, entersWith: { lore: 1 } };
+  const manual = [];
+  const rest = [];
+  let last = 0;
+  for (const l of lines) {
+    if (/^\(As this Saga enters/.test(l)) continue;
+    const m = /^((?:I|II|III|IV|V|VI)(?:, (?:I|II|III|IV|V|VI))*) — (.+)$/.exec(l);
+    if (!m) { if (!KEYWORD_LINE(l)) rest.push(l); continue; } // keywords work from the card itself
+    const ns = m[1].split(', ').map((r) => ROMAN[r]);
+    last = Math.max(last, ...ns);
+    const body0 = m[2].replace(/^[A-Z][^—.]{0,40} — /, ''); // a named chapter: "Aerospark — …"
+    let line = stripReminder(body0).split(name).join('~').replace(/\bthis (?:Saga|creature|enchantment)\b/gi, '~');
+    line = line[0].toUpperCase() + line.slice(1);
+    const part = partOf(line, { it: 'self', on: ['chapter'] });
+    if (!part) { manual.push(l); continue; }
+    for (const n of ns) (script.triggers ||= []).push({ on: 'chapter', chapter: n, ...part, text: `${m[1]} — ${stripReminder(body0).replace(/~/g, name)}` });
+  }
+  if (!last) return null;
+  script.saga = { last };
+  if (rest.length) {
+    const s = draftScript({ ...card, type: String(card.type).replace(/\s*\bSaga\b/, ''), text: rest.join('\n') });
+    if (s) {
+      for (const k of ['static', 'triggers', 'activated']) for (const ab of s[k] || []) (script[k] ||= []).push(ab);
+      if (s.manual) manual.push(...s.manual);
+    } else manual.push(...rest);
+  }
+  if (manual.length) { script.status = manual.length === lines.length ? 'manual' : 'partial'; script.manual = manual; }
+  if (!script.triggers?.length && !script.static?.length) return null;
+  return script;
+}
+
 export function draftScript(card) {
-  if (!card || card.layout !== 'normal' || card.faces?.length > 1) return null;
+  if (!card || !['normal', 'saga'].includes(card.layout) || card.faces?.length > 1) return null;
   if (/\bSpacecraft\b/.test(card.type || '') && /^Station\b/m.test(card.text || '')) return draftStation(card);
+  if (/\bSaga\b/.test(card.type || '') && /^I — /m.test(card.text || '')) return draftSaga(card);
   const type = String(card.type || '');
   if (SKIP_TYPES.test(type)) return null;
   const name = card.name;
