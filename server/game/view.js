@@ -6,7 +6,7 @@ import { modeCount } from './sandbox.js';
 import { isAway, stopsOf, toDiscard } from './turns.js';
 import { castableFor, manaSources, landsElsewhereFor } from './mana.js';
 import { landsAllowed } from './statics.js';
-import { autoDamage, combatWaitingOn, legalBlocks } from './combat.js';
+import { combatWaitingOn, legalBlocks } from './combat.js';
 import { responsesFor, castTargetsFor, scriptFor, modesFor } from './effects.js';
 import { abilitiesFor } from './triggers.js';
 import { characteristics } from './layers.js';
@@ -189,12 +189,10 @@ export function stateFor(game, pid, { spectator = false } = {}) {
   };
 }
 
-// The combat as everyone sees it (nothing in it is hidden), plus who is still choosing blockers and,
-// once everyone has, the engine's damage numbers (the "assign it myself" panel starts from them).
+// The combat as everyone sees it (nothing in it is hidden), plus who is still choosing blockers.
 function combatView(game) {
   const c = game.combat;
   if (!c) return null;
   const waiting = c.declared ? combatWaitingOn(game) : [];
-  const ready = c.declared && game.turn?.step === 'blockers' && !waiting.length;
-  return { ...c, waiting, suggested: ready ? autoDamage(game) : null };
+  return { ...c, waiting };
 }
