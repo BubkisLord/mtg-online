@@ -676,3 +676,29 @@
 /* the F / P / M scripting badge lives in the card preview, not on the board */
 .tb-root .mtg-card .status, .tb-root .mtg-card .cf-dot { display: none; }
 .tb-scrim[hidden] { display: none !important; }
+
+/* Choosing cards and players on the table (ui.pickOnTable): options glow, the rest dim, picked ones light up */
+.tb-choosebar { flex-wrap: wrap; justify-content: center; max-width: min(92vw, calc(var(--u) * 1100)); border-radius: calc(var(--u) * 26); row-gap: calc(var(--u) * 8); z-index: 6; }
+.tb-pickprompt { max-width: calc(var(--u) * 560); line-height: 1.3; }
+.tb-pickcount { color: #a9c6f0; font-weight: 500; white-space: nowrap; }
+.tb-choosing .tb-obj:not(.tb-pickable):not(.tb-static) .tb-face > * { filter: brightness(.55) saturate(.7); transition: filter .15s; }
+.tb-choosing .tb-obj:not(.tb-pickable) { cursor: default; }
+.tb-choosing .tb-bflayer .tb-obj:not(.tb-pickable):hover .tb-face > * { box-shadow: none; }
+.tb-obj.tb-pickable { cursor: pointer; }
+.tb-obj.tb-pickable .tb-face > * { box-shadow: 0 0 0 calc(var(--u) * 2) rgba(127, 180, 255, .7), 0 0 calc(var(--u) * 16) rgba(127, 180, 255, .45); animation: tb-pickpulse 1.6s ease-in-out infinite; }
+.tb-obj.tb-pickable:hover .tb-face > * { box-shadow: 0 0 0 calc(var(--u) * 3) var(--tb-blue), 0 0 calc(var(--u) * 22) rgba(127, 180, 255, .75); animation: none; }
+.tb-obj.tb-pickable.tb-picked .tb-face > * { box-shadow: 0 0 0 calc(var(--u) * 4) #9fd0ff, 0 0 calc(var(--u) * 28) rgba(159, 208, 255, .95); animation: none; }
+.tb-plate.tb-pickable { cursor: pointer; box-shadow: 0 0 0 calc(var(--u) * 2) rgba(127, 180, 255, .75), 0 0 calc(var(--u) * 18) rgba(127, 180, 255, .45); }
+.tb-plate.tb-pickable:hover { box-shadow: 0 0 0 calc(var(--u) * 3) var(--tb-blue), 0 0 calc(var(--u) * 24) rgba(127, 180, 255, .75); }
+.tb-plate.tb-pickable.tb-picked { box-shadow: 0 0 0 calc(var(--u) * 4) #9fd0ff, 0 0 calc(var(--u) * 28) rgba(159, 208, 255, .95); }
+@keyframes tb-pickpulse { 50% { box-shadow: 0 0 0 calc(var(--u) * 2) rgba(127, 180, 255, .4), 0 0 calc(var(--u) * 8) rgba(127, 180, 255, .2); } }
+@media (prefers-reduced-motion: reduce) { .tb-obj.tb-pickable .tb-face > * { animation: none; } }
+
+/* the same choice as a sheet of cards (a library search, cards in a graveyard) */
+.tb-pickgrid { max-height: 62vh; }
+.tb-cardtile { display: flex; flex-direction: column; align-items: center; gap: calc(var(--u) * 6); padding: calc(var(--u) * 6); border-radius: calc(var(--u) * 12); border: 1px solid transparent; background: none; color: var(--tb-ink); cursor: pointer; font: 500 calc(var(--u) * 12) / 1.2 var(--tb-sans); }
+.tb-cardtile:hover { background: rgba(127, 180, 255, .1); border-color: rgba(127, 180, 255, .4); }
+.tb-cardtile.on { background: rgba(127, 180, 255, .18); border-color: #9fd0ff; box-shadow: 0 0 calc(var(--u) * 16) rgba(159, 208, 255, .5); }
+.tb-cardtile .tb-obj { pointer-events: none; }
+.tb-cardtile-cap { max-width: calc(var(--u) * 150); text-align: center; }
+.tb-cardtile-text { display: grid; place-items: center; min-width: calc(var(--u) * 150); min-height: calc(var(--u) * 80); padding: calc(var(--u) * 10); border-radius: calc(var(--u) * 10); border: 1px solid var(--tb-line-2); font-weight: 600; }
