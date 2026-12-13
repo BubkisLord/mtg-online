@@ -90,6 +90,8 @@ function beginTurn(game, pid) {
   turn.preventCombat = false;
   turn.extraPhases = []; turn.queue = []; turn.resumeTo = null; turn.combats = 0; turn.spellsCast = {}; turn.noncreatureCast = {};
   emptyPools(game);
+  // "until the end of your next turn": this is that next turn, the last one it may be played in
+  for (const u of game.zones.exile || []) { const pb = game.objects.get(u)?.playableBy; if (pb?.untilNext && pb.pid === pid && pb.last == null && turn.number > pb.turn) pb.last = turn.number; }
   game.emit('turn', { number: turn.number, active: pid, text: `Turn ${turn.number}: ${game.playerName(pid)}.` }, { by: pid });
   // The untap step has no priority, so it happens and play moves straight on to upkeep.
   turn.step = 'untap';

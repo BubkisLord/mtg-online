@@ -752,16 +752,17 @@ const EFFECTS = {
     moveObject(game, top, 'hand', { by: null, quiet: true });
     return `${p.name} put ${card?.name || 'a card'} into their hand`;
   },
-  // Exile the top N cards of your library; you may play them this turn (Junk token, impulse draw).
-  impulse(game, ctx, n) {
+  // Exile the top N cards of your library; you may play them this turn (Junk token, impulse draw),
+  // or until the end of your next turn: { impulse: n, untilNext: true }.
+  impulse(game, ctx, n, eff) {
     const p = pl(game, ctx.controller);
     if (!p) return null;
     const names = [];
     for (const u of zoneList(game, 'library', p.id).slice(0, n)) {
       const { obj } = moveObject(game, game.objects.get(u), 'exile', { by: null, quiet: true });
-      if (obj) { obj.playableBy = { pid: p.id, turn: game.turn?.number }; names.push(game.cardName(obj)); }
+      if (obj) { obj.playableBy = { pid: p.id, turn: game.turn?.number, ...(eff?.untilNext && { untilNext: true }) }; names.push(game.cardName(obj)); }
     }
-    return names.length ? `${p.name} exiled ${names.join(', ')} and may play ${names.length === 1 ? 'it' : 'them'} this turn` : null;
+    return names.length ? `${p.name} exiled ${names.join(', ')} and may play ${names.length === 1 ? 'it' : 'them'} ${eff?.untilNext ? 'until the end of their next turn' : 'this turn'}` : null;
   },
   // A token that's a copy of the target (or of the source): { copyToken: n } or { copyToken: n, to: 'self' }.
   copyToken(game, ctx, n, eff) {
