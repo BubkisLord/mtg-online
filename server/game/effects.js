@@ -12,7 +12,7 @@
 // on the stack, its controller chooses (triggers.js `choose`, or the scry look's peekDone), and
 // resolution carries on from that effect.
 import { moveObject, zoneList, drawCards, shuffleLibrary, removeObject, newObject, creatureTypesOf, cleanType } from './zones.js';
-import { castFaces, maxX, costText, parseCost, taxFor, timingProblem, manaSources, sourcesFor, solve, applyPayment } from './mana.js';
+import { afterSpell, castFaces, maxX, costText, parseCost, taxFor, timingProblem, manaSources, sourcesFor, solve, applyPayment } from './mana.js';
 import { scriptByName } from '../cards/registry.js';
 import { characteristics, hasKeyword, isCreature } from './layers.js';
 import { legalTargets, pickTargets, targetName, targetCount, slotsStillLegal, canTarget } from './targets.js';
@@ -390,6 +390,17 @@ const EFFECTS = {
   arrange(game, ctx, n, eff) { return look(game, ctx, n, 'arrange', { mayShuffle: !!eff.mayShuffle }); },
   // Surveil N: the same look, but cards go to the graveyard instead of the bottom.
   surveil(game, ctx, n) { return look(game, ctx, n, 'surveil'); },
+  // A prepare card becomes prepared: its controller may cast a copy of its spell half (sandbox.js cast).
+  prepare(game, ctx, _v, eff) {
+    const out = [];
+    for (const t of who(game, ctx, eff.to || 'self')) {
+      const o = objOf(game, t);
+      if (!o || o.zone !== 'battlefield' || game.card(o.card)?.layout !== 'prepare') continue;
+      o.prepared = true;
+      out.push(`${game.cardName(o)} becomes prepared`);
+    }
+    return out.join(', ') || null;
+  },
   // Counters: { addCounter: n } or { addCounter: { n, kind, morbid: n } } (morbid: that many instead
   // if a creature died this turn).
   addCounter(game, ctx, v, eff) {
@@ -967,10 +978,13 @@ export function resolveScripted(game, o, script, spellName, { ask }) {
     game.emit('resolve', { uid: o.uid, newUid: null, scripted: true, text: `${spellName}'s ability resolved${done.length ? ` (${done.join(', ')})` : ''}.` }, { by: null, manual: false });
     return true;
   }
-  const to = o.flashback || o.rebound ? 'exile' : 'graveyard';
+  const after = !o.flashback && !r.fizzled ? afterSpell(game, o) : null; // an Adventure: exiled; an Omen: shuffled in
+  const to = o.flashback || o.rebound ? 'exile' : after || 'graveyard';
   const { obj } = moveObject(game, o, to, { by: null, quiet: true });
   if (obj && o.rebound && !o.flashback) obj.reboundBy = { pid: o.controller, after: game.turn?.number ?? 0 };
-  const where = obj ? (to === 'exile' ? `into exile (${o.flashback ? 'flashback' : 'rebound: castable free in the next upkeep'})` : `into ${game.playerName(o.owner)}'s graveyard`) : '(a copy: it ceases to exist)';
+  if (obj && after === 'exile') obj.adventureBy = o.owner;
+  if (obj && after === 'library') shuffleLibrary(game, o.owner);
+  const where = obj ? (after === 'exile' ? 'into exile on an adventure (its creature can be cast from there)' : after === 'library' ? `into ${game.playerName(o.owner)}'s library, shuffled` : to === 'exile' ? `into exile (${o.flashback ? 'flashback' : 'rebound: castable free in the next upkeep'})` : `into ${game.playerName(o.owner)}'s graveyard`) : '(a copy: it ceases to exist)';
   const text = r.fizzled ? `${spellName} has no legal target left, so it does nothing and goes ${where}.`
     : `${spellName} resolved${done.length ? ` (${done.join(', ')})` : ''} and went ${where}.`;
   game.emit('resolve', { uid: o.uid, newUid: obj?.uid ?? null, to, scripted: true, fizzled: r.fizzled, text }, { by: null, manual: false });

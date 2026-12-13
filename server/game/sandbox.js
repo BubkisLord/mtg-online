@@ -162,8 +162,12 @@ export const SANDBOX = {
   //   targets?: [uid] (scripted spells), anyway?: true (ignore sorcery-speed timing; the log says so) }
   cast(game, p, a) {
     const o = touchable(game, p, a.uid);
-    if (!['hand', 'command', 'graveyard', 'exile', 'library'].includes(o.zone)) throw new GameError('Cast cards from a hand, the command zone, a graveyard, exile or a library');
+    // A prepared creature (prepare cards): cast a copy of its spell half; doing so unprepares it
+    const copyOf = o.zone === 'battlefield' ? o : null;
+    if (copyOf && !(o.prepared && o.controller === p.id && !o.token && a.face === 1 && game.card(o.card)?.layout === 'prepare')) throw new GameError('Only a prepared creature’s spell can be cast from the battlefield');
+    if (!copyOf && !['hand', 'command', 'graveyard', 'exile', 'library'].includes(o.zone)) throw new GameError('Cast cards from a hand, the command zone, a graveyard, exile or a library');
     if (o.token) throw new GameError('Tokens are not cast');
+    if (o.zone === 'exile' && o.adventureBy && (a.face ?? 0) !== 0) throw new GameError('A card on an adventure is cast as its creature');
     const card = game.card(o.card);
     const faces = castFaces(card);
     const face = a.face == null ? 0 : int(a.face, 'face', 0, Math.max(0, faces.length - 1));
@@ -204,7 +208,7 @@ export const SANDBOX = {
       if (modes.filter((i) => script.modes[i].target).length > 1) throw new GameError(`${name}: only one of the modes chosen can target`);
       script = withModes(script, modes);
     }
-    const targets = script ? chooseTargets(game, o, script, a.targets ?? null, p.id) : null;
+    const targets = script ? chooseTargets(game, { ...o, face }, script, a.targets ?? null, p.id) : null;
     // An additional cost: sacrifice a creature (Village Rites).
     let sacrificed = null, discarded = null;
     // An additional cost: discard a card (another card in your hand).
@@ -274,9 +278,14 @@ export const SANDBOX = {
     // What it chooses as it enters ("choose a creature type"): kept on the spell until it resolves.
     const copy = typeof a.copy === 'string' ? a.copy.slice(0, 40) : null; // Clone: what it enters as a copy of ('none': itself)
     const enter = typeof a.chooseType === 'string' && cleanType(a.chooseType) ? { type: cleanType(a.chooseType), copy } : copy ? { copy } : null;
-    const { obj } = moveObject(game, o, to, { by: p.id, controller: p.id, enter: to === 'battlefield' ? enter : null });
+    let obj;
+    if (copyOf) { // the copy goes on the stack; the creature stays
+      obj = newObject(game, { card: o.card, owner: p.id, controller: p.id, zone: 'stack', token: { spellCopy: true, name, text: card?.faces?.[face]?.text || '' } });
+      game.zones.stack.push(obj.uid);
+      copyOf.prepared = false;
+    } else ({ obj } = moveObject(game, o, to, { by: p.id, controller: p.id, enter: to === 'battlefield' ? enter : null }));
     if (obj && enter && to === 'stack') obj.enter = enter;
-    if (obj && face && card?.layout === 'modal_dfc') obj.face = face;
+    if (obj && face && ['modal_dfc', 'adventure', 'prepare', 'split'].includes(card?.layout)) obj.face = face;
     if (obj && targets) obj.targets = targets;
     if (obj && modes) obj.modes = modes;
     if (obj && x) obj.x = x;
@@ -805,6 +814,14 @@ export const SANDBOX = {
     const gained = keywords.filter((k) => !was.includes(k)), lost = was.filter((k) => !keywords.includes(k));
     const what = [gained.length && `gains ${gained.join(', ')}`, lost.length && `loses ${lost.join(', ')}`].filter(Boolean).join(' and ') || 'is unchanged';
     emitAbout(game, p, 'keywords', { uid: o.uid, keywords }, [o], (n) => `${p.name}: ${n} ${what} until end of turn.`);
+  },
+
+  // Prepared (prepare cards), set by hand when the card's condition isn't scripted: { uid, on }
+  prepare(game, p, a) {
+    const o = onBattlefield(game, p, a.uid);
+    if (o.controller !== p.id || game.card(o.card)?.layout !== 'prepare') throw new GameError('Only a prepare card you control can be prepared');
+    o.prepared = !!a.on;
+    emitAbout(game, p, 'prepare', { uid: o.uid, on: o.prepared }, [o], (n) => `${p.name}: ${n} ${o.prepared ? 'becomes prepared' : 'is no longer prepared'}.`);
   },
 
   // Combat (combat.js): attack, declareAttackers, block, declareBlockers, combatDamage.

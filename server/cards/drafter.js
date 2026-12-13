@@ -215,6 +215,8 @@ function withX(v) {
 }
 export function sentence(s, ctx = {}) {
   let m;
+  // prepare cards: "this creature becomes prepared" (its spell can then be cast as a copy)
+  if (/^(?:~|[Tt]his creature) becomes prepared$/.test(s)) return { effects: [{ prepare: true, to: 'self' }] };
   // a bare X from the cost (not "where X is …", not an X/X token)
   if (xFromCost && /\bX\b/.test(s) && !/\bwhere X is\b|\bX\/X\b|\btwice X\b|\bX or (?:less|greater|more)\b/.test(s)) {
     const r = sentence(s.replace(/\bX\b/g, String(SENTINEL)), ctx);
@@ -999,6 +1001,7 @@ function draftScriptX(card) {
     if (!spell && (m = /^(White|Blue|Black|Red|Green) (creature |noncreature )?spells you cast cost \{(\d)\} less to cast\.$/.exec(line))) { (script.static ||= []).push({ costLess: Number(m[3]), color: { White: 'W', Blue: 'U', Black: 'B', Red: 'R', Green: 'G' }[m[1]], ...(m[2] && { spells: m[2] === 'creature ' ? 'Creature' : '!Creature' }) }); did = true; continue; }
     if (!spell && (m = /^Noncreature spells you cast cost \{(\d)\} less to cast\.$/.exec(line))) { (script.static ||= []).push({ costLess: Number(m[1]), spells: '!Creature' }); did = true; continue; }
     if (!spell && (m = new RegExp(`^~ enters with ${N} (\\+1/\\+1|-1/-1|loyalty|charge|oil|shield|stun) counters? on it\\.$`).exec(line))) { (script.entersWith ||= {})[m[2]] = num(m[1]); did = true; continue; }
+    if (!spell && /^(?:~|This creature) enters prepared\.$/.test(line)) { script.entersPrepared = true; did = true; continue; }
     if (!spell && (m = /^~ enters with X (\+1\/\+1|[a-z]+) counters on it\.$/.exec(line))) { (script.entersWith ||= {})[m[1]] = 'X'; did = true; continue; }
     if (!spell && (m = /^Creatures can't attack you unless their controller pays \{(\d+)\} for each creature they control that's attacking you\.$/.exec(line))) { (script.static ||= []).push({ attackTax: Number(m[1]) }); did = true; continue; }
     if (!spell && /^You have no maximum hand size\.$/.test(line)) { (script.static ||= []).push({ noMaxHandSize: true }); did = true; continue; }

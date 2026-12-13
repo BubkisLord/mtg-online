@@ -375,6 +375,10 @@ export function objectActions(ctx, uid) {
 
   if (zone === 'battlefield') {
     if (mine) {
+      // a prepared creature: cast a copy of its spell; prepare it by hand
+      const prep = (state.mana?.castable?.[uid] || []).find((f) => f.via === 'prepared');
+      if (prep) A.push({ label: `Cast ${prep.name} ${prep.cost}${prep.ok && prep.now !== false ? '' : ` (${prep.late || 'not enough mana'})`}`, group: 'primary', disabled: !(prep.ok && prep.now !== false), run: () => castCard(ctx, uid) });
+      if (card?.layout === 'prepare') A.push({ label: obj.prepared ? 'Unprepare' : 'Prepare', group: 'other', run: () => send({ type: 'prepare', uid, on: !obj.prepared }) });
       A.push(...abilityItems(ctx, uid));
       A.push({ label: obj.tapped ? 'Untap' : 'Tap', key: keyLabel(ctx.settings?.keybinds?.tapHovered || 'T'), group: 'primary', run: () => tapObj(ctx, uid) });
       if (!obj.tapped && state.mana?.sources?.[uid]?.creature) A.push({ label: 'Tap for mana', group: 'primary', run: () => tapObj(ctx, uid, { forMana: true }) });
@@ -397,7 +401,7 @@ export function objectActions(ctx, uid) {
         if (r) send({ type: 'pt', uid, pt: [Number(r.p), Number(r.t)], keywords: r.kw ? r.kw.split(',').map((s) => s.trim()).filter(Boolean) : [] });
       } });
       A.push({ label: obj.faceDown ? 'Turn face up' : 'Turn face down', group: 'other', run: () => send({ type: 'flip', uid }) });
-      if (card?.faces?.length > 1 && !['split', 'adventure', 'flip'].includes(card.layout)) A.push({ label: 'Transform', group: 'other', run: () => send({ type: 'transform', uid }) });
+      if (card?.faces?.length > 1 && !['split', 'adventure', 'flip', 'prepare'].includes(card.layout)) A.push({ label: 'Transform', group: 'other', run: () => send({ type: 'transform', uid }) });
       if (obj.attachedTo) A.push({ label: 'Detach', group: 'other', run: () => send({ type: 'attach', uid, to: null }) });
       A.push({ label: 'Attach to…', group: 'other', run: () => ctx.ui.pickTarget('Click the permanent to attach to', (t) => t !== uid && state.zones.battlefield.includes(t), (to) => send({ type: 'attach', uid, to })) });
       for (const p of state.players) if (p.id !== obj.controller && !p.lost) A.push({ label: `Give control to ${p.name}`, group: 'other', run: () => send({ type: 'control', uid, to: p.id }) });
