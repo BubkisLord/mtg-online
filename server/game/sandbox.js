@@ -11,8 +11,11 @@ import { castFaces, isLandType, isPermanentType, paymentFor, applyPayment, costT
 import { record } from './triggers.js';
 import { matches } from './targets-filter.js';
 import { targetName } from './targets.js';
-import { scriptFor, chooseTargets, withModes } from './effects.js';
+import { scriptFor, chooseTargets, withModes, runEffect } from './effects.js';
 import { normCounterKind } from '../../public/counters.js';
+import { handActions } from '../cards/hand-actions.js';
+import { scriptInfo } from '../cards/status.js';
+import { characteristics } from './layers.js';
 
 const COLORS = ['W', 'U', 'B', 'R', 'G', 'C'];
 // The game moves on only once the stack has resolved (its windows take a few seconds at most).
@@ -466,6 +469,83 @@ export const SANDBOX = {
       made.push(o.uid);
     }
     game.emit('token', { uid: made[0], uids: made, card: ref?.id || null, text: `${p.name} created ${count === 1 ? 'a' : count} ${token.name}${token.pt ? ` ${token.pt.join('/')}` : ''} token${count === 1 ? '' : 's'}.` }, { by: p.id });
+  },
+
+  // Carry out by hand one thing an unscripted card says (cards/hand-actions.js): { uid, i, kind, n?,
+  // pid?, targets? }. `i` picks the action in the card's list, `kind` must match it (the list is
+  // read again here, so a client can only ask for what the card's text says). An amount the text
+  // can't give ("amass Goblins X, where X is that creature's power") comes in `n`.
+  byHand(game, p, a) {
+    const o = objectOf(game, a.uid);
+    if (!['battlefield', 'stack', 'command'].includes(o.zone)) throw new GameError('Use that card from the battlefield or the stack');
+    if ((o.controller ?? o.owner) !== p.id) throw new GameError('That is not your card');
+    if (o.faceDown) throw new GameError('Turn it face up first');
+    const card = game.card(o.card);
+    const act = card && Number.isInteger(a.i) ? handActions(card, scriptInfo(card))[a.i] : null;
+    if (!act || act.kind !== a.kind) throw new GameError('That card does not say to do that');
+    const n = act.n ?? int(a.n, 'amount', 0, 99);
+    const ctx = { controller: p.id, source: o.uid, name: card.name };
+    const players = (list) => list.map((id) => livingPlayer(game, id).id);
+    const picked = () => {
+      if (!Array.isArray(a.targets) || a.targets.length !== 1) throw new GameError('Choose one target');
+      return a.targets[0];
+    };
+    const onField = (uid, what) => {
+      const t = game.objects.get(uid);
+      if (!t || t.zone !== 'battlefield') throw new GameError(`Choose ${what} on the battlefield`);
+      return t;
+    };
+    let said;
+    switch (act.kind) {
+      case 'amass': {
+        const pid = act.who === 'choose' && a.pid != null ? livingPlayer(game, a.pid).id : p.id;
+        said = n ? runEffect(game, { amass: { type: act.type, n } }, { ...ctx, controller: pid }) : null;
+        break;
+      }
+      case 'token': {
+        if (!n) break;
+        if (game.objects.size + n > LIMITS.objects) throw new GameError('There are too many objects in this game already');
+        said = runEffect(game, { createToken: { ...act.spec, n } }, ctx);
+        break;
+      }
+      case 'counters': {
+        let to = act.on;
+        let targets = [];
+        if (act.on === 'self') { onField(o.uid, 'it'); }
+        else if (act.on === 'pick') { targets = [onField(picked(), 'a permanent').uid]; to = 'target'; }
+        said = n ? runEffect(game, { addCounter: { n, kind: act.counter }, to }, { ...ctx, targets }) : null;
+        break;
+      }
+      case 'life': {
+        const who = act.who === 'you' ? [p.id] : act.who === 'opponents' ? game.players.filter((x) => !x.lost && x.id !== p.id).map((x) => x.id)
+          : act.who === 'all' ? game.players.filter((x) => !x.lost).map((x) => x.id) : players([picked()]);
+        if (!n) break;
+        said = act.gain ? who.map((pid) => runEffect(game, { gainLife: n }, { ...ctx, controller: pid })).filter(Boolean).join(', ')
+          : runEffect(game, { loseLife: n, to: 'target' }, { ...ctx, targets: who });
+        break;
+      }
+      case 'damage': {
+        let to = act.to;
+        let targets = [];
+        if (act.to.startsWith('pick')) {
+          const t = picked();
+          if (game.playerById(t)) { if (act.to === 'pickCreature') throw new GameError('Choose a creature'); targets = players([t]); }
+          else {
+            if (act.to === 'pickPlayer') throw new GameError('Choose a player');
+            const c = characteristics(game, onField(t, 'a creature or planeswalker'));
+            if (!c.creature && !/\bPlaneswalker\b/.test(c.type)) throw new GameError('Choose a creature or planeswalker');
+            targets = [t];
+          }
+          to = 'target';
+        } else if (act.to === 'opponents') to = 'eachOpponent';
+        else if (act.to === 'all') to = 'eachPlayer';
+        said = n ? runEffect(game, { damage: n, to }, { ...ctx, targets }) : null;
+        break;
+      }
+      case 'monarch': said = runEffect(game, { monarch: true }, ctx); break;
+      default: throw new GameError('That card does not say to do that');
+    }
+    game.emit('byHand', { uid: o.uid, kind: act.kind, text: `${p.name}, by hand for ${card.name}: ${said || `${act.label.replace(/…$/, '')} (nothing happened)`}.` }, { by: p.id });
   },
 
   // Draw, mill and shuffle act on your own library, or on another living player's (`pid`): "target

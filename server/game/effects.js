@@ -875,6 +875,15 @@ const EFFECTS = {
 };
 export const EFFECT_KINDS = Object.keys(EFFECTS);
 
+// One effect run outside a spell: a player carrying out by hand what an unscripted card says
+// (sandbox.js byHand). ctx: { controller, source, name, targets? }. Returns what happened, or null.
+export function runEffect(game, eff, ctx) {
+  const kind = Object.keys(eff).find((k) => k !== 'to');
+  if (!EFFECTS[kind]) throw new Error(`Unknown effect ${kind}`);
+  const said = EFFECTS[kind](game, { targets: [], targetControllers: [], part: {}, event: null, ...ctx }, eff[kind], eff);
+  return typeof said === 'string' ? said : null;
+}
+
 // ---------------- resolving ----------------
 // Resolve a scripted spell or ability on top of the stack: check its targets again, run its effects
 // (pausing for choices), then a spell goes to its owner's graveyard (exile for flashback) and an
