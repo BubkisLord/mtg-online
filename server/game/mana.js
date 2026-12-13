@@ -570,7 +570,7 @@ export function castableFor(game, pid) {
       const k = kickerOf(game.card(o.card), f.face);
       let kick = null;
       if (k && mx >= 0) { let n = 0; while (n < (k.multi ? 9 : 1) && maxX(game, p, o, f.face, kickedCost(f.cost, k, n + 1)) >= 0) n++; kick = { cost: k.cost, multi: k.multi, max: n }; }
-      return { face: f.face, name: f.name, cost: costText(reduced(game, o, parseCost(f.cost), f.face), 0, taxFor(game, o)), ok: mx >= 0 || alts.some((a) => a.ok) || !!help?.ok, now: !late, late, maxX: Math.max(0, mx), hasX: parseCost(f.cost).x > 0, permanent: isPermanentType(f.type), ...(alts.length && { alts, normal: mx >= 0 }), ...(kick && { kicker: kick }), ...(help && { help }) };
+      return { face: f.face, name: f.name, cost: costText(reduced(game, o, parseCost(f.cost), f.face), 0, taxFor(game, o)), ok: mx >= 0 || alts.some((a) => a.ok) || !!help?.ok, now: !late, late, maxX: Math.max(0, mx), hasX: parseCost(f.cost).x > 0, permanent: isPermanentType(f.type), ...(alts.length && { alts, normal: mx >= 0 }), ...(kick && { kicker: kick }), ...(help && { help }), ...(mx < 0 && !alts.some((a) => a.ok) && help?.ok && { needsHelp: true }) };
     });
   }
   // Cards exiled that I may play this turn (or until the end of my next turn) (Junk tokens, impulse draw): cast from exile.

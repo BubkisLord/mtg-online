@@ -460,6 +460,11 @@ export function activationProblem(game, p, o, def) {
     if (game.turn?.active !== p.id || !['main1', 'main2'].includes(game.turn?.step) || game.zones.stack.length) return 'only as a sorcery (your main phase, empty stack)';
   }
   if (def.oncePerTurn && o.activatedTurn === game.turn?.number) return 'only once each turn';
+  // a planeswalker's loyalty ability: one each turn per planeswalker, and a minus cost it can pay
+  if (def.loyalty != null) {
+    if (o.loyaltyTurn === game.turn?.number) return 'only one loyalty ability each turn';
+    if (def.loyalty < 0 && (o.counters?.loyalty || 0) < -def.loyalty) return 'not enough loyalty';
+  }
   if (def.if && !checkIf(game, def.if, { source: o.uid, controller: p.id })) return 'its condition is not met'; // a Spacecraft's "N+" ability
   return null;
 }
@@ -523,6 +528,11 @@ export function activate(game, p, a) {
   if (c.tap) o.tapped = true;
   for (const x of crew || []) x.tapped = true;
   o.activatedTurn = game.turn?.number;
+  if (ab.def.loyalty != null) { // the loyalty cost: put on or remove loyalty counters
+    o.counters.loyalty = Math.max(0, (o.counters.loyalty || 0) + ab.def.loyalty);
+    o.loyaltySet = true;
+    o.loyaltyTurn = game.turn?.number;
+  }
   const card = o.card;
   if (c.sacrifice) moveObject(game, o, 'graveyard', { by: p.id, quiet: true });
   const fodderName = fodder && game.cardName(fodder);
@@ -556,7 +566,7 @@ export function abilitiesFor(game, pid) {
       const hand = ab.def.discardCost ? (game.zones.byPlayer[pid]?.hand || []).filter((u) => u !== o.uid) : null;
       const crew = ab.def.crew || ab.def.station ? game.zones.battlefield.map((u) => game.objects.get(u)).filter((x) => crewable(game, x, pid, o)) : null;
       const why2 = why || (sacrifice && !sacrifice.length ? 'nothing to sacrifice' : null) || (hand && !hand.length ? 'no card to discard' : null) || (crew && crewPower(game, crew) < (ab.def.crew || 0) ? `not enough power to crew ${ab.def.crew}` : null) || (ab.def.station && !crew.length ? 'no other untapped creature to tap' : null);
-      return { index: ab.index, text: ab.text, cost: ab.def.cost, ok: !why2 && !!pay && (!targets || canTarget(game, src, ab.def, pid)), why: why2, targets, upTo: ab.def.upTo ?? null, ...(sacrifice && { sacrifice }), ...(hand && { discard: hand }),
+      return { index: ab.index, text: ab.text, cost: ab.def.cost, ...(ab.def.loyalty != null && { loyalty: ab.def.loyalty }), ok: !why2 && !!pay && (!targets || canTarget(game, src, ab.def, pid)), why: why2, targets, upTo: ab.def.upTo ?? null, ...(sacrifice && { sacrifice }), ...(hand && { discard: hand }),
         ...(crew && { crew: { n: ab.def.crew || 0, ...(ab.def.station && { one: true }), creatures: crew.map((x) => ({ uid: x.uid, power: Math.max(0, characteristics(game, x).power || 0) })) } }) };
     });
   }

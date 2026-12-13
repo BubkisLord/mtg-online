@@ -103,7 +103,7 @@ function playerView(game, p) {
     id: p.id, name: p.name, bot: p.bot, account: p.account, connected: p.connected,
     deck: p.deck, deckName: p.deckName, ready: p.ready,
     life: p.life, poison: p.poison, commanderDamage: p.commanderDamage, counters: p.counters,
-    manaPool: p.manaPool, landsPlayed: p.landsPlayed, landsAllowed: game.phase === 'playing' ? landsAllowed(game, p.id) : 1, commanderCasts: p.commanderCasts,
+    manaPool: p.manaPool, landsPlayed: p.landsPlayed, emblems: (p.emblems || []).map((e) => ({ from: e.from, text: e.text })), landsAllowed: game.phase === 'playing' ? landsAllowed(game, p.id) : 1, commanderCasts: p.commanderCasts,
     mulligans: p.mulligans, kept: p.kept, toBottom: p.toBottom, lost: !!p.lost, conceded: !!p.conceded,
     lossReason: p.lossReason || null, lossHint: lossReasons(game, p)[0] || null, away: isAway(p) /* gone long enough that the others may 'eliminate' them */,
     counts: z ? { library: z.library.length, hand: z.hand.length, graveyard: z.graveyard.length, exile, command: z.command.length } : null,

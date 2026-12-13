@@ -42,7 +42,7 @@ const MANA = () => ({ W: 0, U: 0, B: 0, R: 0, G: 0, C: 0 });
 // Fields a player gets for a game, reset at every start (and rematch).
 const freshPlayerState = (life) => ({
   life, poison: 0, commanderDamage: {}, counters: {}, manaPool: MANA(), landsPlayed: 0, extraLandsThisTurn: 0, commanderCasts: 0,
-  mulligans: 0, kept: false, toBottom: 0, lost: false, conceded: false, drewFromEmpty: false, peek: null,
+  mulligans: 0, kept: false, toBottom: 0, lost: false, emblems: [] /* { from, text, static } */, conceded: false, drewFromEmpty: false, peek: null,
   lossReason: null /* why they are out: 'concede' | 'left' */, lossHint: null /* the loss last announced (view.js lossReasons) */,
 });
 
