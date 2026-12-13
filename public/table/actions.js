@@ -121,7 +121,7 @@ export async function castCard(ctx, uid, { to = 'stack', manual = false, anyway 
     chosen = f;
     if (to === 'battlefield' && !f.permanent) action.to = 'stack';
     if (f.hasX) {
-      const r = await ui.form(`Choose X for ${f.name} (at most ${f.maxX})`, [{ name: 'x', label: 'X', type: 'number', value: f.maxX }]);
+      const r = await ui.form(f.xLife ? `${f.name}: pay X life (at most ${f.maxX})` : `Choose X for ${f.name} (at most ${f.maxX})`, [{ name: 'x', label: 'X', type: 'number', value: f.maxX }]);
       if (!r) return;
       action.x = clamp(Math.floor(Number(r.x) || 0), 0, f.maxX);
     }

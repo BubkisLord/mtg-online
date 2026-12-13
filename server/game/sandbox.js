@@ -213,6 +213,8 @@ export const SANDBOX = {
       if (!d || d.zone !== 'hand' || d.owner !== p.id || d.uid === o.uid) throw new GameError(`Choose a card in your hand to discard for ${name}`);
       discarded = d;
     }
+    // "As an additional cost to cast this spell, pay X life." (Toxic Deluge)
+    if (script?.additional?.xLife && x > p.life) throw new GameError(`You can't pay ${x} life for ${name}`);
     if (script?.additional?.sacrifice) {
       const s = a.sacrifice != null ? game.objects.get(a.sacrifice) : null;
       if (!s || !matches(game, script.additional.sacrifice, s, { controller: p.id, source: o.uid })) throw new GameError(`Choose a permanent you control to sacrifice for ${name}`);
@@ -239,6 +241,7 @@ export const SANDBOX = {
       applyPayment(game, p, payment);
       // "Flashback—{1}{U}, Pay 3 life" (checked with the alternative cost above)
       if (alt?.life) p.life -= alt.life;
+      if (script?.additional?.xLife && x) p.life -= x;
       for (const u of convoke) game.objects.get(u).tapped = true;
       for (const u of delve) moveObject(game, game.objects.get(u), 'exile', { by: p.id, quiet: true });
       spentFrom = payment.tap.map((t) => t.uid);

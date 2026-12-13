@@ -21,6 +21,7 @@ const EXTRA = [
   ['Army X Test', '{X}{G}', 'Enchantment', 'When this enchantment enters, create X 1/1 white Soldier creature tokens.'],
   ['Battery Test', '{X}', 'Artifact', 'This artifact enters with X charge counters on it.'],
   ['Forge Test', '{G}', 'Creature — Elf', '{X}, {T}: Put X +1/+1 counters on target creature.', '1/1'],
+  ['Deluge Test', '{G}', 'Sorcery', 'As an additional cost to cast this spell, pay X life.\nAll creatures get -X/-X until end of turn.'],
   ['Wrath Test', '{G}', 'Sorcery', 'Destroy all creatures.'],
 ];
 const db = dbWith(EXTRA);
@@ -139,4 +140,19 @@ test('an {X} ability: X is chosen as it is activated and paid for', () => {
   assert.equal(g.stateFor(a.id).mana.abilities[forge][0].ok, false, 'tapped and no mana left');
   endTurn(g, a.id);
   void b;
+});
+
+test('"As an additional cost to cast this spell, pay X life": X is paid in life', () => {
+  const { g, a, b } = playing();
+  forests(g, a.id, 1);
+  const deluge = toHand(g, a.id, 'Deluge Test');
+  const f = g.stateFor(a.id).mana.castable[deluge][0];
+  assert.equal(f.hasX, true);
+  assert.equal(f.maxX, g.playerById(a.id).life);
+  const theirs = put(g, b.id, 'Grizzly Bears');
+  const life = g.playerById(a.id).life;
+  cast(g, a.id, 'Deluge Test', { uid: deluge, x: 2 });
+  assert.equal(g.playerById(a.id).life, life - 2);
+  resolve(g);
+  assert.ok(!g.zones.battlefield.includes(theirs));
 });

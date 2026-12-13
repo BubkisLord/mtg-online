@@ -849,7 +849,7 @@ function draftSaga(card) {
 
 export function draftScript(card) {
   const was = xFromCost;
-  xFromCost = /\{X\}/.test(card?.cost || '');
+  xFromCost = /\{X\}/.test(card?.cost || '') || /^As an additional cost to cast (?:~|this spell), pay X life\.$/m.test(card?.text || '');
   try { return draftScriptX(card); } finally { xFromCost = was; }
 }
 function draftScriptX(card) {
@@ -976,6 +976,7 @@ function draftScriptX(card) {
     // "As an additional cost to cast this spell, sacrifice a land" (Harrow, Deadly Dispute)
     const sacCost = (m = /^As an additional cost to cast (?:~|this spell), sacrifice an? ([a-z ]+?)\.$/.exec(line)) && targetPhrase(`target ${m[1]} you control`);
     if (sacCost && !sacCost.upTo) { script.additional = { ...script.additional, sacrifice: sacCost.filter }; did = true; continue; }
+    if (spell && /^As an additional cost to cast (?:~|this spell), pay X life\.$/.test(line)) { script.additional = { ...script.additional, xLife: true }; did = true; continue; }
     if (/^As an additional cost to cast (?:~|this spell), discard a card\.$/.test(line)) { script.additional = { ...script.additional, discard: 1 }; did = true; continue; }
     // "Each other creature you control of the chosen type enters with an additional +1/+1 counter on it"
     if (!spell && (m = /^(?:Each (other )?)?(.+?) enters? with an additional ([+-]1\/[+-]1) counter on it\.$/.exec(line))) {

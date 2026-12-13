@@ -183,7 +183,7 @@ let pickFrom = null;
 const kick = (f) => ({
   ...(f?.kicker?.max > 0 && { kicked: f.kicker.multi ? f.kicker.max : true }),
   ...(f?.discard?.length && pickFrom && { discard: pickFrom(f.discard) }),
-  ...(f?.hasX && f.maxX > 0 && !(f?.kicker?.max > 0) && { x: f.maxX }), // X spells: as big as it can pay
+  ...(f?.hasX && !f.xLife && f.maxX > 0 && !(f?.kicker?.max > 0) && { x: f.maxX }), // X spells: as big as it can pay
 });
 // Whether the bot can pay a spell's additional costs (it never sacrifices for one).
 const payable = (f) => !f.sacrifice && (!f.discard || f.discard.length > 0) && !f.needsHelp; // convoke / delve: not yet
