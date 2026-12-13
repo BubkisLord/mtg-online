@@ -16,6 +16,7 @@ import { normCounterKind } from '../../public/counters.js';
 import { handActions } from '../cards/hand-actions.js';
 import { scriptInfo } from '../cards/status.js';
 import { characteristics } from './layers.js';
+import { rand } from './util.js';
 
 const COLORS = ['W', 'U', 'B', 'R', 'G', 'C'];
 // The game moves on only once the stack has resolved (its windows take a few seconds at most).
@@ -478,13 +479,18 @@ export const SANDBOX = {
   // can't give ("amass Goblins X, where X is that creature's power") comes in `n`.
   byHand(game, p, a) {
     const o = objectOf(game, a.uid);
-    if (!['battlefield', 'stack', 'command'].includes(o.zone)) throw new GameError('Use that card from the battlefield or the stack');
-    if ((o.controller ?? o.owner) !== p.id) throw new GameError('That is not your card');
-    if (o.faceDown) throw new GameError('Turn it face up first');
     const card = game.card(o.card);
     const act = card && Number.isInteger(a.i) ? handActions(card, scriptInfo(card))[a.i] : null;
+    // "Return ~ from your graveyard to the battlefield" is used from the graveyard, the rest in play
+    const fromYard = act?.kind === 'fromGraveyard' && act.self;
+    if (fromYard ? o.zone !== 'graveyard' : !['battlefield', 'stack', 'command'].includes(o.zone)) throw new GameError(fromYard ? 'That card is not in your graveyard' : 'Use that card from the battlefield or the stack');
+    if ((fromYard ? o.owner : o.controller ?? o.owner) !== p.id) throw new GameError('That is not your card');
+    if (o.faceDown) throw new GameError('Turn it face up first');
     if (!act || act.kind !== a.kind) throw new GameError('That card does not say to do that');
     const n = 'n' in act ? act.n ?? int(a.n, 'amount', 0, 99) : null;
+    // whom a draw, mill, discard or sacrifice is for: you, each opponent, everyone, or a chosen player
+    const whoOf = (w) => (w === 'you' ? [p.id] : w === 'opponents' ? game.players.filter((x) => !x.lost && x.id !== p.id).map((x) => x.id)
+      : w === 'all' ? game.players.filter((x) => !x.lost).map((x) => x.id) : [livingPlayer(game, a.pid).id]);
     const ctx = { controller: p.id, source: o.uid, name: card.name };
     const players = (list) => list.map((id) => livingPlayer(game, id).id);
     const picked = () => {
@@ -570,6 +576,79 @@ export const SANDBOX = {
           for (const x of list) x.note = clean([x.note, `Goaded by ${p.name}`].filter(Boolean).join('; '), 100);
           said = list.length ? `goaded ${list.map((x) => game.cardName(x)).join(', ')}` : null;
         }
+        break;
+      }
+      // Draw or mill X (the amount asked), scry or surveil X (the usual look at the top cards)
+      case 'draw': case 'mill': {
+        if (!n) break;
+        const pids = whoOf(act.who);
+        for (const pid of pids) SANDBOX[act.kind](game, p, { n, pid });
+        said = `${pids.map((pid) => game.playerName(pid)).join(', ')} ${act.kind === 'draw' ? 'drew' : 'milled'} ${n}`;
+        break;
+      }
+      case 'scry': case 'surveil': {
+        if (!n) break;
+        SANDBOX.peek(game, p, { n, reason: act.kind });
+        said = `${act.kind} ${n}`;
+        break;
+      }
+      // Discard: your own picks (`cards`), a random one, or a note asking the other player to choose
+      case 'discard': {
+        const out = [];
+        for (const pid of whoOf(act.who)) {
+          const hand = zoneList(game, 'hand', pid);
+          const k = act.n === 'hand' ? hand.length : Math.min(n ?? 0, hand.length);
+          let picks;
+          if (act.n === 'hand') picks = [...hand];
+          else if (act.random) { const left = [...hand]; picks = []; while (picks.length < k) picks.push(left.splice(Math.floor(rand() * left.length), 1)[0]); }
+          else if (pid === p.id) {
+            picks = Array.isArray(a.cards) ? [...new Set(a.cards.map(String))] : [];
+            if (picks.length !== k || picks.some((u) => !hand.includes(u))) throw new GameError(`Choose ${k === 1 ? 'a card' : `${k} cards`} from your hand`);
+          } else { out.push(`${game.playerName(pid)} is to discard ${k === 1 ? 'a card' : `${k} cards`}`); continue; }
+          const names = picks.map((u) => game.cardName(game.objects.get(u)));
+          for (const u of picks) moveObject(game, game.objects.get(u), 'graveyard', { by: pid, quiet: true });
+          if (picks.length) (game.trig ||= []).push({ type: 'discards', pid, n: picks.length });
+          out.push(`${game.playerName(pid)} discarded ${names.join(', ') || 'nothing'}`);
+        }
+        said = out.join(', ');
+        break;
+      }
+      case 'sacrifice': {
+        if (act.on === 'self') { said = runEffect(game, { sacrifice: true }, { ...ctx, source: onField(o.uid, 'it').uid }); break; }
+        if (act.on === 'ask') { said = whoOf(act.who).map((pid) => `${game.playerName(pid)} is to sacrifice ${act.what}`).join(', '); break; }
+        const list = Array.isArray(a.targets) ? [...new Set(a.targets.map(String))] : [];
+        if (list.length !== act.n) throw new GameError(`Choose ${act.n === 1 ? act.what : `${act.n} of them`}`);
+        const objs = list.map((u) => onField(u, act.what));
+        if (objs.some((t) => t.controller !== p.id || !matches(game, act.filter, t, { controller: p.id, source: o.uid }))) throw new GameError(`Choose ${act.what} you control`);
+        for (const t of objs) moveObject(game, t, 'graveyard', { by: p.id, quiet: true });
+        said = `sacrificed ${objs.map((t) => game.cardName(t)).join(', ')}`;
+        break;
+      }
+      case 'fromGraveyard': {
+        let t = o;
+        if (!act.self) {
+          t = game.objects.get(picked());
+          if (!t || t.zone !== 'graveyard' || !matches(game, act.filter, t, { controller: p.id, source: o.uid })) throw new GameError(`Choose ${act.what} in ${/yourGraveyard/.test(act.filter) ? 'your' : 'a'} graveyard`);
+        }
+        const name = game.cardName(t);
+        const { obj } = moveObject(game, t, act.to, { by: p.id, quiet: true, ...(act.to === 'battlefield' && { controller: p.id }) });
+        if (obj && act.tapped) obj.tapped = true;
+        said = `returned ${name} to ${act.to === 'hand' ? `${game.playerName(t.owner)}'s hand` : `the battlefield${act.tapped ? ' tapped' : ''}`}`;
+        break;
+      }
+      // "N damage divided as you choose": `split` is [{ t, n }], one at least each, adding up to N
+      case 'divided': {
+        const split = Array.isArray(a.split) ? a.split : [];
+        if (!split.length || split.length > 20) throw new GameError('Choose the targets');
+        const parts = split.map((x) => ({ t: String(x?.t), n: int(x?.n, 'damage', 1, 99) }));
+        if (new Set(parts.map((x) => x.t)).size !== parts.length) throw new GameError('Choose each target once');
+        if (parts.reduce((k, x) => k + x.n, 0) !== n) throw new GameError(`Divide exactly ${n} damage`);
+        for (const x of parts) {
+          if (game.playerById(x.t)) { if (act.creatures) throw new GameError('Choose creatures or planeswalkers'); livingPlayer(game, x.t); continue; }
+          const c = characteristics(game, onField(x.t, 'a creature or planeswalker'));
+          if (!c.creature && !/\bPlaneswalker\b/.test(c.type)) throw new GameError('Choose creatures or planeswalkers');
+        }
+        said = parts.map((x) => runEffect(game, { damage: x.n, to: 'target' }, { ...ctx, targets: [x.t] })).filter(Boolean).join(', ');
         break;
       }
       case 'proliferate': {

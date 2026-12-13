@@ -460,6 +460,8 @@ export function objectActions(ctx, uid) {
   if (card && ((zone === 'battlefield' || zone === 'stack') && mine || zone === 'hand' && owned)) A.push(...cardTextActions(ctx, card));
   // what else the card says that the table doesn't run: "Amass Goblins…", "Create a Food token"
   if (card && !obj.faceDown && (zone === 'battlefield' || zone === 'stack') && mine) A.push(...byHandActions(ctx, uid, card));
+  // "Return ~ from your graveyard to the battlefield" (Bloodghast): from the graveyard
+  if (card && zone === 'graveyard' && owned) A.push(...byHandActions(ctx, uid, card, { graveyard: true }));
   // primary first, then the card's own text, counters, other tools, and the moves last (preview.js may fold the 'move' group)
   const ORDER = ['primary', 'card', 'counters', 'other', 'move'];
   return A.map((a, i) => ({ a, i })).sort((x, y) => (ORDER.indexOf(x.a.group || 'primary') - ORDER.indexOf(y.a.group || 'primary')) || x.i - y.i).map((x) => x.a);
@@ -534,7 +536,7 @@ export function cardTextActions(ctx, card) {
 // Buttons for what an unscripted card says (server/cards/hand-actions.js, sent as card.scripting.byHand):
 // the server runs each one ('byHand') and logs it. An amount the text doesn't give is asked for; a
 // target is clicked on the table (a player is picked from a list).
-export function byHandActions(ctx, uid, card) {
+export function byHandActions(ctx, uid, card, { graveyard = false } = {}) {
   const list = card.scripting?.byHand || [];
   const { state, send } = ctx;
   const name = cardName(card);
@@ -568,7 +570,15 @@ export function byHandActions(ctx, uid, card) {
     ...state.zones.battlefield.filter((u) => Object.values(state.objects[u]?.counters || {}).some((k) => k > 0)).map((u) => ({ value: u, label: cardName(cardOf(state, state.objects[u])) || 'Token' })),
     ...living(state).filter((p) => p.poison > 0 || Object.values(p.counters || {}).some((k) => k > 0)).map((p) => ({ value: p.id, label: p.id === ctx.me ? `${p.name} (you)` : p.name })),
   ];
-  return list.map((a, i) => ({
+  const nameOf = (u) => cardName(cardOf(state, state.objects[u])) || 'a card';
+  const mineZone = (z) => state.zones.byPlayer?.[ctx.me]?.[z] || [];
+  // "card.creature.yourGraveyard": the type words a graveyard card must have (the server checks it all)
+  const cardFits = (filter) => (u) => {
+    const type = String(cardOf(state, state.objects[u])?.type || '');
+    return String(filter).split('.').slice(1).every((q) => (q === 'instantOrSorcery' ? /\b(Instant|Sorcery)\b/.test(type) : /^(creature|artifact|enchantment|land|planeswalker|instant|sorcery|permanent)$/.test(q) ? (q === 'permanent' ? !/\b(Instant|Sorcery)\b/.test(type) : new RegExp(`\\b${q}\\b`, 'i').test(type)) : true));
+  };
+  const selfYard = (a) => a.kind === 'fromGraveyard' && a.self;
+  return list.map((a, i) => [a, i]).filter(([a]) => (graveyard ? selfYard(a) : !selfYard(a))).map(([a, i]) => ({
     label: `${a.label} (by hand)`,
     group: 'card',
     run: async () => {
@@ -606,6 +616,44 @@ export function byHandActions(ctx, uid, card) {
         const t = await onTable(`${name}: click ${a.what}`, fits(a.filter));
         if (!t) return;
         act.targets = [t];
+      }
+      if ((['draw', 'mill', 'discard'].includes(a.kind) || a.kind === 'sacrifice' && a.on === 'ask') && a.who === 'pick') {
+        const pid = await playerPick(`${name}: which player?`);
+        if (!pid) return;
+        act.pid = pid;
+      }
+      if (a.kind === 'discard' && a.who === 'you' && !a.random && a.n !== 'hand') {
+        const hand = mineZone('hand');
+        const k = Math.min(n, hand.length);
+        if (k) {
+          const cards = await ctx.ui.pickList(`${name}: discard ${k === 1 ? 'a card' : `${k} cards`}`, hand.map((u) => ({ value: u, label: nameOf(u) })), { min: k, max: k, okLabel: 'Discard' });
+          if (!cards) return;
+          act.cards = cards;
+        } else act.cards = [];
+      }
+      if (a.kind === 'sacrifice' && a.on === 'pick') {
+        const picks = a.n === 1 ? [await onTable(`${name}: click ${a.what} to sacrifice`, fits(a.filter))] : await ctx.ui.pickMany(`${name}: click ${a.n} to sacrifice`, fits(a.filter), 'Sacrifice');
+        if (!picks || !picks[0]) return;
+        act.targets = picks;
+      }
+      if (a.kind === 'fromGraveyard' && !a.self) {
+        const mineOnly = /yourGraveyard/.test(a.filter);
+        const yards = mineOnly ? mineZone('graveyard') : Object.values(state.zones.byPlayer || {}).flatMap((z) => z.graveyard || []);
+        const opts = yards.filter(cardFits(a.filter)).map((u) => ({ value: u, label: nameOf(u) }));
+        if (!opts.length) { ctx.ui.toast?.(`No ${a.what} in ${mineOnly ? 'your graveyard' : 'any graveyard'}`); return; }
+        const t = await ctx.ui.pickList(`${name}: return which card?`, opts);
+        if (!t?.[0]) return;
+        act.targets = [t[0]];
+      }
+      if (a.kind === 'divided') {
+        const people = a.creatures ? [] : living(state).map((p) => ({ value: p.id, label: p.id === ctx.me ? `${p.name} (you)` : p.name }));
+        const things = state.zones.battlefield.filter(creatureOrWalker).map((u) => ({ value: u, label: nameOf(u) }));
+        const chosen = await ctx.ui.pickList(`${name}: divide ${n} damage among…`, [...people, ...things], { min: 1, max: Math.min(n, people.length + things.length), okLabel: 'Next' });
+        if (!chosen?.length) return;
+        const label = (t) => [...people, ...things].find((o) => o.value === t)?.label || t;
+        const r = chosen.length === 1 ? { 0: n } : await ctx.ui.form(`${name}: ${n} damage, at least 1 each`, chosen.map((t, k) => ({ name: String(k), label: label(t), type: 'number', value: Math.floor(n / chosen.length) + (k < n % chosen.length ? 1 : 0) })));
+        if (!r) return;
+        act.split = chosen.map((t, k) => ({ t, n: Math.round(Number(r[k])) }));
       }
       if (a.kind === 'proliferate') {
         const opts = withCounters();

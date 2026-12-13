@@ -141,6 +141,26 @@ const ask = (where) => (where.on === 'pick' ? '…' : '');
 const verbFor = (where, v) => (where.on.startsWith('all:') ? v : `${v}s`);
 const subj = (where) => (where.on === 'self' ? '~' : cap(where.what));
 
+// Is the words at `i` a condition ("Whenever you draw a card", "if you would discard") rather than
+// something to do? Looks at the start of the clause it sits in.
+function isCondition(text, i) {
+  const before = text.slice(0, i);
+  const start = Math.max(before.lastIndexOf('. '), before.lastIndexOf(', '), before.lastIndexOf(': '), before.lastIndexOf('\n'));
+  const clause = before.slice(start + 1).trim();
+  return /^(whenever|when|if|as long as|each time|unless|the first|for each|at the beginning|as)\b/i.test(clause) || /\bwould\s*$/i.test(clause) || /\b(cards? (you|they)|you've|they've|each card)\s*$/i.test(clause);
+}
+// The subject of draws / mills / discards / sacrifices.
+const SUBJECT = '(?:(each player|each opponent|target player|target opponent|that player|its controller|defending player|you|they) )?';
+function playerWho(subject) {
+  const s = (subject || 'you').toLowerCase();
+  if (s === 'you') return 'you';
+  if (s === 'each opponent') return 'opponents';
+  if (s === 'each player') return 'all';
+  return 'pick';
+}
+const WHO_SUBJECT = { you: '', opponents: 'Each opponent ', all: 'Each player ', pick: 'A player ' };
+const the = (w) => (w ? `${w[0].toUpperCase()}${w.slice(1)}` : w);
+
 export function handActions(card, info = null) {
   const out = [];
   const seen = new Set();
@@ -245,6 +265,68 @@ export function handActions(card, info = null) {
       const x = /X/.test(m[3] + m[4]);
       const ptOf = (v) => (/X/.test(v) ? (v[0] === '-' ? '-X' : 'X') : Number(v));
       found.push([m.index, { kind: 'pump', ...where, pt: [ptOf(m[3]), ptOf(m[4])], keywords: [m[2].toLowerCase()], ...(x && { n: null }), label: `${subj(where)} ${verbFor(where, 'get')} ${m[3]}/${m[4]} and ${m[2].toLowerCase()} this turn${x ? '…' : ask(where)}` }]);
+    }
+    // Draw and mill an amount the text can't give ("draw cards equal to …", "mill X cards"); fixed
+    // amounts already have the library shortcuts (public/table/cardtext.js).
+    for (m of text.matchAll(new RegExp(`\\b${SUBJECT}(draws?|mills?) (X|that many) cards?\\b|\\b${SUBJECT}(draws?|mills?) cards equal to\\b`, 'gi'))) {
+      if (isCondition(text, m.index)) continue;
+      const verb = (m[2] || m[5]).toLowerCase().replace(/s$/, '');
+      const who = playerWho(m[1] ?? m[4]);
+      found.push([m.index, { kind: verb, n: null, who, label: who === 'you' ? `${the(verb)} X cards…` : `${WHO_SUBJECT[who]}${verb}s X cards…` }]);
+    }
+    for (m of text.matchAll(/\b(scry|surveil) X\b/gi)) found.push([m.index, { kind: m[1].toLowerCase(), n: null, label: `${the(m[1].toLowerCase())} X…` }]);
+    // Discard: you pick from your own hand; anyone else is asked to (their hand is hidden)
+    for (m of text.matchAll(new RegExp(`\\b${SUBJECT}discards? (${COUNT.slice(1, -1)}|their hand|your hand)( cards?)?( at random)?\\b`, 'gi'))) {
+      if (isCondition(text, m.index)) continue;
+      if (/^(a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+|X|that many|a number of)$/i.test(m[2]) && !m[3]) continue;
+      const who = playerWho(m[1]);
+      const hand = /hand$/i.test(m[2]);
+      const n = hand ? 'hand' : num(m[2]);
+      if (n === undefined) continue;
+      const amount = hand ? (who === 'you' ? 'your hand' : 'their hand') : (n === 1 ? 'a card' : `${NUMBER_WORD[n] && n > 1 ? NUMBER_WORD[n] : n ?? 'X'} cards`);
+      found.push([m.index, { kind: 'discard', n: hand ? 'hand' : n, who, random: !!m[4], label: who === 'you' ? `Discard ${amount}${m[4] ? ' at random' : ''}${n == null ? '…' : ''}` : `${WHO_SUBJECT[who]}discards ${amount}${m[4] ? ' at random' : ''} (they choose)${n == null || who === 'pick' ? '…' : ''}` }]);
+    }
+    // Sacrifice: the card itself, or one of your permanents to click; another player is asked to
+    for (m of text.matchAll(new RegExp(`\\b${SUBJECT}sacrifices? (~|it|(?:a|an|another|one|two|three) [a-z ]+?)(?=[,.:]|$| and | then | unless | with | of )`, 'gi'))) {
+      if (isCondition(text, m.index)) continue;
+      const who = playerWho(m[1]);
+      const what = m[2];
+      if (/^(~|it)$/i.test(what)) {
+        if (who !== 'you' || /^it$/i.test(what) && !/^sacrifice it/i.test(m[0])) continue;
+        found.push([m.index, { kind: 'sacrifice', on: 'self', label: 'Sacrifice ~' }]);
+        continue;
+      }
+      const n = num(what.split(' ')[0]) || 1;
+      const rest = what.replace(/^(a|an|one|two|three) /i, '').replace(/^another /i, 'another ');
+      const t = targetPhrase(`${/^another /i.test(rest) ? 'another target' : 'target'} ${rest.replace(/^another /i, '')}`);
+      if (!t?.filter) continue;
+      const one = what.replace(/^(one|two|three) /i, 'a ').replace(/s$/, '').replace(/^a ([aeiou])/i, 'an $1');
+      if (who === 'you') found.push([m.index, { kind: 'sacrifice', on: 'pick', filter: `${t.filter}.you`, n, what: one, label: `Sacrifice ${n > 1 ? what : one}…` }]);
+      else found.push([m.index, { kind: 'sacrifice', on: 'ask', who, n, what, label: `${WHO_SUBJECT[who]}sacrifices ${what} (they choose)${who === 'pick' ? '…' : ''}` }]);
+    }
+    // Back from a graveyard: "return target creature card from your graveyard to your hand", "return
+    // ~ from your graveyard to the battlefield tapped", "put target creature card from a graveyard
+    // onto the battlefield under your control"
+    for (m of text.matchAll(/\b(?:return|put) (~|this card|it|(?:up to one )?target [a-z ,]+?card|an? [a-z ,]+?card) from (your|a|their|an opponent's) graveyard (?:to|onto|into) (your hand|its owner's hand|their owner's hand|the battlefield|your library)( tapped)?( under your control)?/gi)) {
+      const self = /^(~|this card|it)$/i.test(m[1]);
+      if (/^it$/i.test(m[1]) && !/\b~|this card\b/.test(text.slice(0, m.index))) continue;
+      const to = /hand/i.test(m[3]) ? 'hand' : /library/i.test(m[3]) ? 'library' : 'battlefield';
+      if (to === 'library') continue;
+      const where = to === 'hand' ? 'hand' : `battlefield${m[4] ? ' tapped' : ''}`;
+      if (self) { found.push([m.index, { kind: 'fromGraveyard', self: true, to, tapped: !!m[4], label: `Return ~ from your graveyard to the ${where === 'hand' ? 'your hand' : where}`.replace('the your hand', 'your hand') }]); continue; }
+      const kind = m[1].replace(/^(?:up to one )?target |^an? /i, '');
+      const t = targetPhrase(`target ${kind} from your graveyard`);
+      if (!t?.filter) continue;
+      const filter = m[2].toLowerCase() === 'your' ? t.filter : t.filter.replace('.yourGraveyard', '');
+      const whose = m[2].toLowerCase() === 'your' ? 'your graveyard' : 'a graveyard';
+      found.push([m.index, { kind: 'fromGraveyard', to, tapped: !!m[4], filter, what: `${/^[aeiou]/i.test(kind) ? 'an' : 'a'} ${kind}`, label: `Return ${/^[aeiou]/i.test(kind) ? 'an' : 'a'} ${kind} from ${whose} to ${to === 'hand' ? 'your hand' : `the ${where}`}…` }]);
+    }
+    // "~ deals 5 damage divided as you choose among any number of targets"
+    for (m of text.matchAll(/(?<![\w'])(~|it) deals (\w+) damage divided as you choose among (.+?)(?:\.|$)/g)) {
+      const n = num(m[2]);
+      if (n === undefined) continue;
+      const creatures = !/\btargets\b/.test(m[3]);
+      found.push([m.index, { kind: 'divided', n, creatures, label: `${n ?? 'X'} damage divided among ${creatures ? 'creatures and planeswalkers' : 'any targets'}…` }]);
     }
     if ((m = /\bproliferate\b/i.exec(text))) found.push([m.index, { kind: 'proliferate', label: 'Proliferate…' }]);
     for (m of text.matchAll(/\bgoad (.+)$/gi)) {
