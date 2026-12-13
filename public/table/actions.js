@@ -454,6 +454,8 @@ export function objectActions(ctx, uid) {
   }
   // what the card's own text says to do with a library: "Scry 2 (from Opt)"
   if (card && ((zone === 'battlefield' || zone === 'stack') && mine || zone === 'hand' && owned)) A.push(...cardTextActions(ctx, card));
+  // what else the card says that the table doesn't run: "Amass Goblins…", "Create a Food token"
+  if (card && !obj.faceDown && (zone === 'battlefield' || zone === 'stack') && mine) A.push(...byHandActions(ctx, uid, card));
   // primary first, then the card's own text, counters, other tools, and the moves last (preview.js may fold the 'move' group)
   const ORDER = ['primary', 'card', 'counters', 'other', 'move'];
   return A.map((a, i) => ({ a, i })).sort((x, y) => (ORDER.indexOf(x.a.group || 'primary') - ORDER.indexOf(y.a.group || 'primary')) || x.i - y.i).map((x) => x.a);
@@ -523,6 +525,67 @@ export function cardTextActions(ctx, card) {
     }
     return act;
   });
+}
+
+// Buttons for what an unscripted card says (server/cards/hand-actions.js, sent as card.scripting.byHand):
+// the server runs each one ('byHand') and logs it. An amount the text doesn't give is asked for; a
+// target is clicked on the table (a player is picked from a list).
+export function byHandActions(ctx, uid, card) {
+  const list = card.scripting?.byHand || [];
+  const { state, send } = ctx;
+  const name = cardName(card);
+  const amount = async (a) => {
+    if (a.n != null) return a.n;
+    const r = await ctx.ui.form(`${name}: ${a.label.replace(/…$/, '')}: how many?`, [{ name: 'n', label: 'Amount', type: 'number', value: 1 }]);
+    const n = r && Math.round(Number(r.n));
+    return Number.isInteger(n) && n >= 0 && n <= 99 ? n : null;
+  };
+  const playerPick = (title, opps = false) => {
+    const players = opps ? opponentsOf(ctx) : [...opponentsOf(ctx), ...living(state).filter((p) => p.id === ctx.me)];
+    if (players.length === 1) return Promise.resolve(players[0].id);
+    return ctx.ui.choose(title, [...players.map((p, i) => ({ label: p.id === ctx.me ? `${p.name} (you)` : p.name, value: p.id, primary: i === 0 })), { label: 'Cancel', value: null }]);
+  };
+  const onTable = (prompt, test) => new Promise((resolve) => {
+    ctx.ui.pickTarget(prompt, (t) => state.zones.battlefield.includes(t) && test(t), resolve);
+  });
+  const creatureOrWalker = (t) => { const c = cardOf(state, state.objects[t]); return !c || isCreature(c, state.objects[t].face) || /Planeswalker/.test(c.type || ''); };
+  return list.map((a, i) => ({
+    label: `${a.label} (by hand)`,
+    group: 'card',
+    run: async () => {
+      const act = { type: 'byHand', uid, i, kind: a.kind };
+      const n = await amount(a);
+      if (n == null) return;
+      if (a.n == null) act.n = n;
+      if (a.kind === 'amass' && a.who === 'choose') {
+        const pid = await ctx.ui.choose(`${name}: whose Army gets the counters?`, [...living(state).map((p, k) => ({ label: p.id === ctx.me ? `${p.name} (you)` : p.name, value: p.id, primary: k === 0 && p.id === ctx.me })), { label: 'Cancel', value: null }]);
+        if (!pid) return;
+        act.pid = pid;
+      }
+      if (a.kind === 'counters' && a.on === 'pick') {
+        const t = await onTable(`${name}: click the permanent to put the counters on`, () => true);
+        if (!t) return;
+        act.targets = [t];
+      }
+      if (a.kind === 'life' && a.who === 'pick') {
+        const pid = await playerPick(`${name}: which player ${a.gain ? 'gains' : 'loses'} ${n} life?`);
+        if (!pid) return;
+        act.targets = [pid];
+      }
+      if (a.kind === 'damage' && a.to.startsWith('pick')) {
+        let t = null;
+        if (a.to === 'pickPlayer') t = await playerPick(`${name}: ${n} damage to which player?`);
+        else if (a.to === 'pickCreature') t = await onTable(`${name}: click the creature to deal ${n} damage to`, creatureOrWalker);
+        else {
+          const who = await ctx.ui.choose(`${name}: ${n} damage to…`, [...living(state).map((p, k) => ({ label: p.id === ctx.me ? `${p.name} (you)` : p.name, value: p.id, primary: k === 0 && p.id !== ctx.me })), { label: 'A creature or planeswalker…', value: 'board' }, { label: 'Cancel', value: null }]);
+          t = who === 'board' ? await onTable(`${name}: click the creature or planeswalker`, creatureOrWalker) : who;
+        }
+        if (!t) return;
+        act.targets = [t];
+      }
+      send(act);
+    },
+  }));
 }
 
 export function libraryActions(ctx) {

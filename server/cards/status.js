@@ -5,6 +5,7 @@
 import { scriptByName } from './registry.js';
 
 import { KEYWORD_LINE, MANA_LINE, stripReminder } from './drafter.js';
+import { handActions } from './hand-actions.js';
 
 export function scriptStatus(card) {
   if (!card) return 'manual';
@@ -28,5 +29,8 @@ export function scriptInfo(card) {
   const s = scriptByName(card.name, card);
   // What the player picks as it enters the battlefield (shock lands' life, a Thriving land's colour)
   const enters = { ...(s?.entersTapped?.payLife && { payLife: s.entersTapped.payLife }), ...(s?.chooseColor && { chooseColor: s.chooseColor === true ? {} : s.chooseColor }), ...(s?.chooseType && { chooseType: true }) };
-  return { status, ...(s?.drafted && { drafted: true }), ...(s?.manual?.length && { manual: s.manual }), ...(Object.keys(enters).length && { enters }) };
+  const info = { status, ...(s?.drafted && { drafted: true }), ...(s?.manual?.length && { manual: s.manual }), ...(Object.keys(enters).length && { enters }) };
+  // buttons for what the table does by hand: "Amass Goblins…", "Create a Food token" (hand-actions.js)
+  const byHand = handActions(card, info);
+  return byHand.length ? { ...info, byHand: byHand.map(({ spec, ...a }) => a) } : info;
 }
