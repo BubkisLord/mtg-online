@@ -2,6 +2,7 @@
 // (preview.js) or the built-in context menu: [{ label, key?, run, danger?, group? }].
 import { keyLabel, cardOf, isLand, isPermanentCard, isCreature, cantAttackReason, cardName, printedPT, COLOR_NAME, clamp } from './util.js';
 import { parseCardText } from './cardtext.js';
+import { ptCounter } from '../counters.js';
 
 export function zoneOf(state, uid) {
   const z = state.zones;
@@ -371,11 +372,12 @@ export function objectActions(ctx, uid) {
       if (isCreature(card, obj.face) || obj.attacking) A.push(...combatActions(ctx, uid));
       A.push({ label: '+1/+1 counter', group: 'counters', run: () => send({ type: 'counter', uid, kind: '+1/+1', delta: 1 }) });
       for (const [kind, n] of Object.entries(obj.counters || {})) if (n) {
-        A.push({ label: `+1 ${kind}`, group: 'counters', run: () => send({ type: 'counter', uid, kind, delta: 1 }) });
-        A.push({ label: `−1 ${kind}`, group: 'counters', run: () => send({ type: 'counter', uid, kind, delta: -1 }) });
+        const pt = ptCounter(kind); // '+1 +2/+1' reads badly: say "Add a +2/+1 counter (2)"
+        A.push({ label: pt ? `Add a ${kind} counter (${n})` : `+1 ${kind}`, group: 'counters', run: () => send({ type: 'counter', uid, kind, delta: 1 }) });
+        A.push({ label: pt ? `Remove a ${kind} counter` : `−1 ${kind}`, group: 'counters', run: () => send({ type: 'counter', uid, kind, delta: -1 }) });
       }
       A.push({ label: 'Counter…', group: 'counters', run: async () => {
-        const r = await ctx.ui.form('Counters', [{ name: 'kind', label: 'Kind', value: '+1/+1', list: ['+1/+1', '-1/-1', 'loyalty', 'charge', 'shield', 'stun', 'oil', 'lore', 'time'] }, { name: 'delta', label: 'Add (negative removes)', type: 'number', value: 1 }]);
+        const r = await ctx.ui.form('Counters', [{ name: 'kind', label: 'Kind', value: '+1/+1', list: ['+1/+1', '-1/-1', '+1/+0', '+0/+1', '+2/+2', '-0/-1', 'loyalty', 'charge', 'shield', 'stun', 'oil', 'lore', 'time'] }, { name: 'delta', label: 'Add (negative removes)', type: 'number', value: 1 }]);
         if (r && r.kind && Number(r.delta)) send({ type: 'counter', uid, kind: r.kind.trim(), delta: Number(r.delta) });
       } });
       A.push({ label: obj.temp?.keywords?.length ? `Keywords this turn (${obj.temp.keywords.join(', ')})…` : 'Give keywords this turn…', group: 'other', run: () => grantKeywords(ctx, uid) });

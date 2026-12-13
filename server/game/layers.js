@@ -2,7 +2,7 @@
 // v1 uses the simplified layers the design allows, applied in this order:
 //   types and printed P/T (the face it shows; a token's own) ·
 //   7b: a P/T set by the table's P/T dialog (o.temp.pt) ·
-//   7c: +1/+1 and -1/-1 counters, then until-end-of-turn pumps (o.temp.pump) and static anthems ·
+//   7c: P/T counters (+1/+1, -1/-1, +2/+1, -0/-1 …), then until-end-of-turn pumps (o.temp.pump) and static anthems ·
 //   abilities: printed keywords, keyword words in a token's text, until-end-of-turn grants
 //   (o.temp.keywords) and static grants (`grant`). Abilities are worked out before anthems, so an
 //   anthem may ask about them.
@@ -10,6 +10,7 @@
 import { scriptByName } from '../cards/registry.js';
 import { matches, withAmounts } from './targets-filter.js';
 import { checkIf } from './triggers.js';
+import { counterPT } from '../../public/counters.js';
 
 export const KEYWORD_WORDS = ['flying', 'reach', 'haste', 'vigilance', 'trample', 'deathtouch', 'lifelink', 'first strike', 'double strike', 'menace', 'defender', 'hexproof', 'shroud', 'indestructible', 'flash', 'prowess'];
 
@@ -94,7 +95,7 @@ function compute(game, o) {
   for (const s of statics) if (s.grant && matches(game, s.filter || 'creature.you', o, s)) for (const k of [].concat(s.grant)) keywords.add(k);
   let [p, t] = o.temp?.pt ? o.temp.pt : (f.pt ? f.pt.map(num) : [null, null]);
   const add = (dp, dt) => { if (p != null) p += dp; if (t != null) t += dt; };
-  add((o.counters?.['+1/+1'] || 0) - (o.counters?.['-1/-1'] || 0), (o.counters?.['+1/+1'] || 0) - (o.counters?.['-1/-1'] || 0));
+  add(...counterPT(o.counters)); // +1/+1, -1/-1, +2/+1, -0/-1 …
   for (const [dp, dt] of o.temp?.pump || []) add(dp, dt);
   for (const s of statics) if (s.anthem && matches(game, s.filter || 'creature.you', o, s)) { const [dp, dt] = withAmounts(game, s.anthem, s); add(dp, dt); }
   c.power = p; c.toughness = t;
