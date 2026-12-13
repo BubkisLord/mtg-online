@@ -235,8 +235,8 @@ export async function activateAbility(ctx, uid, ab) {
   if (ab.crew) {
     const opts = ab.crew.creatures.map((c) => ({ value: c.uid, label: `${targetLabel(ctx.state, c.uid, ctx.me)} (power ${c.power})` }));
     crew = ab.crew.one
-      ? await ctx.ui.pickList(`${ab.text}: tap another untapped creature`, opts, { min: 1, max: 1 })
-      : await ctx.ui.pickList(`${ab.text}: tap creatures with total power ${ab.crew.n} or more`, opts, { min: 1, max: opts.length });
+      ? await ctx.ui.pickOnTable(`${ab.text}: click another untapped creature to tap`, opts, { min: 1, max: 1 })
+      : await ctx.ui.pickOnTable(`${ab.text}: click creatures with total power ${ab.crew.n} or more to tap`, opts, { min: 1, max: opts.length });
     if (!crew) return;
     const total = crew.reduce((n, u) => n + (ab.crew.creatures.find((c) => c.uid === u)?.power || 0), 0);
     if (total < ab.crew.n) { ctx.ui.toast(`Those have total power ${total}; ${ab.text} needs ${ab.crew.n}`, { kind: 'error' }); return; }
