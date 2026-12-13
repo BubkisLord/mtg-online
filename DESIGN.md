@@ -149,8 +149,8 @@ Combat is fully automated: players choose attackers and blockers by clicking, an
 
 **Damage**
 
-- Once blocks are in, the attacking player picks **Auto-calculate damage** or **Assign it myself**. Assigning by hand opens the damage panel filled in with the automatic numbers, to change before applying.
-- Auto-calculated damage is dealt at once. Until combat moves on, any player can open **Adjust damage** to change how much each creature and player took; life moves by the difference. Lifelink and commander damage come from the automatic numbers and are fixed by hand if an adjustment changes them.
+- Once blocks are in, the attacking player presses **Deal damage** (or Next step) and the game always works the damage out itself (decided 13 Dec 2026: no choice between automatic and by hand).
+- The damage is dealt at once. Until combat moves on, any player can open **Adjust damage** to change how much each creature and player took; life moves by the difference. Lifelink and commander damage come from the automatic numbers and are fixed by hand if an adjustment changes them.
 - Creatures with lethal damage die when the damage step ends, so an adjustment can still save them.
 - A player brought to 0 life (or 21 commander damage) by combat damage loses at once, and the damage is final: no adjusting after that.
 - First strike and double strike get their own damage step only when a creature in combat has one of them.

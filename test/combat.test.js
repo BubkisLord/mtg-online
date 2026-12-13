@@ -184,7 +184,7 @@ test('adjusting: anyone may change the damage until the step ends; life and dama
   throwsGame(() => g.act(b.id, { type: 'combatDamage', assign: { players: { [b.id]: 0 } } }), /no combat damage/);
 });
 
-test('assigning damage by hand: the numbers given are dealt, without lifelink or commander damage', () => {
+test('combat damage is always worked out automatically; numbers sent with it adjust it afterwards', () => {
   const { g, a, b } = playing();
   const x = creature(g, a.id, [3, 3], { keywords: ['Lifelink'] });
   toAttackers(g, a);
@@ -192,10 +192,12 @@ test('assigning damage by hand: the numbers given are dealt, without lifelink or
   declare(g, a);
   g.act(b.id, { type: 'declareBlockers' });
   throwsGame(() => g.act(b.id, { type: 'combatDamage', assign: { players: { [b.id]: 1 } } }), /attacking player/);
+  throwsGame(() => g.act(a.id, { type: 'combatDamage', assign: { players: { [b.id]: -1 } } }), /whole number/);
+  assert.equal(g.turn.step, 'blockers', 'a bad assignment deals nothing');
   g.act(a.id, { type: 'combatDamage', assign: { players: { [b.id]: 1 } } });
-  assert.equal(b.life, 19);
-  assert.equal(a.life, 20);
-  assert.equal(g.combat.damage.mode, 'manual');
+  assert.equal(b.life, 19, 'adjusted from the automatic 3 down to 1');
+  assert.equal(a.life, 23, 'lifelink from the automatic numbers');
+  assert.equal(g.combat.damage.mode, 'auto');
 });
 
 test('combat damage to 0 life ends the game at once, and the damage is final', () => {
