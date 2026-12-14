@@ -18,6 +18,23 @@ const COUNT = '(a|an|one|two|three|four|five|six|seven|eight|nine|ten|\\d+|X|tha
 const COLOR = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' };
 const NUMBER_WORD = ['', 'a', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
 const ANIM_WORDS = ['flying', 'haste', 'trample', 'lifelink', 'deathtouch', 'vigilance', 'first strike', 'double strike', 'indestructible', 'hexproof', 'menace', 'reach', 'defender'];
+// What a library search looks for, as type-line words: "basic land" -> Basic Land, "Elf" -> Elf,
+// "basic Forest or Island" -> Basic + one of Forest, Island, "Lesson or Noble" -> one of them. Null when
+// it names a card or asks something the type line can't tell ("with mana value 3 or less" is left to you).
+const TYPE_WORD = { basic: 'Basic', snow: 'Snow', legendary: 'Legendary', land: 'Land', creature: 'Creature', artifact: 'Artifact', enchantment: 'Enchantment', instant: 'Instant', sorcery: 'Sorcery', planeswalker: 'Planeswalker', equipment: 'Equipment', aura: 'Aura' };
+function searchSpec(phrase) {
+  const words = phrase.trim().replace(/,$/, '');
+  if (!words) return { type: '' };
+  if (/\bnamed\b/.test(words)) return null;
+  const alts = words.split(/,? or |, /);
+  const fixed = alts.length > 1 ? alts[0].split(' ').slice(0, -1) : alts[0].split(' ');
+  if (alts.length > 1) alts[0] = alts[0].split(' ').at(-1);
+  const norm = (w) => TYPE_WORD[w.toLowerCase()] || (/^[A-Z][a-z-]+$/.test(w) ? w : null);
+  const type = fixed.map(norm);
+  const anyOf = alts.length > 1 ? alts.map((a) => (a.includes(' ') ? null : norm(a))) : null;
+  if (type.some((w) => !w) || anyOf?.some((w) => !w)) return null;
+  return { type: type.join(' '), ...(anyOf && { anyOf }) };
+}
 // Where a phrase ends inside a longer sentence: "… tokens, then …", "… counters on it for each …"
 const ENDS = [', then ', ' for each ', ', where ', ' where ', ' that ', ' tapped and attacking', ' under ', ' attached to ', ' equal to ', ' and ', ', '];
 
@@ -383,6 +400,17 @@ export function handActions(card, info = null) {
       if (isCondition(text, m.index)) continue;
       const n = m[1] === 'X' ? null : Number(m[1]);
       found.push([m.index, { kind: 'earthbend', n, filter: 'land.you', label: `Earthbend ${m[1]}: a land you control becomes a creature with haste and ${m[1]} +1/+1 counters…` }]);
+    }
+    // "search your library for a basic land card, put it onto the battlefield tapped, then shuffle",
+    // "… for an Elf card, reveal it, then shuffle and put that card on top"
+    for (m of text.matchAll(/\bsearch your library for (up to (?:one|two|three|four|five) |an? )?((?:[A-Za-z-]+(?:,? or |, | ))*?)cards?(?: with [^,]+?)?(?: and reveal (?:it|them))?(?:, | and )(?:reveal (?:it|them|that card|those cards), )?(?:(then shuffle and put (?:that card|it|them|those cards) on top)|put (?:it|them|that card|those cards) (into your hand|onto the battlefield( tapped)?))/gi)) {
+      if (isCondition(text, m.index)) continue;
+      const spec = searchSpec(m[2]);
+      if (!spec) continue;
+      const n = /^up to /i.test(m[1] || '') ? num(m[1].replace(/^up to /i, '').trim()) : 1;
+      const to = m[3] ? 'top' : /hand/i.test(m[4]) ? 'hand' : 'battlefield';
+      const where = `put ${n > 1 ? 'them' : 'it'} ${to === 'top' ? 'on top of your library' : to === 'hand' ? 'into your hand' : `onto the battlefield${m[5] ? ' tapped' : ''}`}`;
+      found.push([m.index, { kind: 'search', spec: { ...spec, ...(n > 1 && { n }), to, ...(m[5] && { tapped: true }) }, label: `Search your library for ${n > 1 ? `up to ${n} ` : `${/^[aeiou]/i.test(m[2].trim() || 'card') ? 'an' : 'a'} `}${m[2].trim() ? `${m[2].trim()} ` : ''}card${n > 1 ? 's' : ''}, ${where}…` }]);
     }
     if (/\byou become the monarch\b/i.test(text)) found.push([text.search(/\byou become the monarch\b/i), { kind: 'monarch', label: 'Become the monarch' }]);
     for (const [, a] of found.sort((x, y) => x[0] - y[0])) add(a);
