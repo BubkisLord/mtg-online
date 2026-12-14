@@ -8,7 +8,7 @@
 //   anthem may ask about them.
 // Every rules question (combat, mana, targeting, the view sent to players) asks here.
 import { scriptByName } from '../cards/registry.js';
-import { matches, withAmounts } from './targets-filter.js';
+import { matches, withAmounts, countOf } from './targets-filter.js';
 import { checkIf } from './triggers.js';
 import { counterPT } from '../../public/counters.js';
 
@@ -92,6 +92,7 @@ const num = (v) => (/^-?\d+$/.test(String(v)) ? Number(v) : null);
 const isCreatureType = (type) => /\bCreature\b/.test(type);
 
 export function characteristics(game, o) { return compute(game, o); }
+const cdaReading = new Set();
 
 function compute(game, o) {
   const f = faceOf(game, o);
@@ -122,6 +123,14 @@ function compute(game, o) {
   // keyword counters (rule 122.1b): a flying counter gives flying, and so on
   if (onField) for (const k of KEYWORD_WORDS) if (o.counters?.[k] > 0) keywords.add(k);
   let [p, t] = o.temp?.pt ? o.temp.pt : anim?.pt ? [...anim.pt] : (f.pt ? f.pt.map(num) : [null, null]);
+  // a characteristic-defining P/T ("~'s power and toughness are each equal to the number of artifacts
+  // you control", layer 7a); while it's being counted, it reads as 0 (a count can include itself)
+  const cda = !o.temp?.pt && !anim?.pt && !o.copied && scriptOf(game, o)?.cdaPt;
+  if (cda) {
+    let n = 0;
+    if (!cdaReading.has(o.uid)) { cdaReading.add(o.uid); try { n = countOf(game, cda.count, { controller: o.controller, source: o.uid }); } finally { cdaReading.delete(o.uid); } }
+    p = n; if (!cda.powerOnly) t = n; else if (t == null) t = 0;
+  }
   const add = (dp, dt) => { if (p != null) p += dp; if (t != null) t += dt; };
   add(...counterPT(o.counters)); // +1/+1, -1/-1, +2/+1, -0/-1 …
   for (const [dp, dt] of o.temp?.pump || []) add(dp, dt);
