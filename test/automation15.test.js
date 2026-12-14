@@ -1,5 +1,5 @@
-// Card automation, fifteenth round: modal spells with several targeted modes ("Choose two —",
-// "Choose one or more —"), escalate, "tap all creatures your opponents control" and countering abilities.
+// Card automation, thirteenth and fourteenth rounds: modal spells with several targeted modes ("Choose two —",
+// "Choose one or more —"), escalate, "tap all creatures your opponents control", countering abilities, Converge and Storied.
 import './seed.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -140,4 +140,47 @@ test('Epiphany: only an ability is the ability mode target; counter a spell and 
   resolve(g);
   assert.equal(zone(g, a.id, 'hand').length, hand + 1);
   assert.ok(zone(g, a.id, 'graveyard').some((u) => ch(g, u).name === 'Command Test'));
+});
+
+// ---- Converge and Storied ----
+const EXTRA2 = [
+  ['Truths Test', '{2}{B}', 'Sorcery', 'Converge — You draw X cards and lose X life, where X is the number of colors of mana spent to cast this spell.'],
+  ['Crawler Test', '{4}', 'Artifact Creature — Construct', 'Converge — This creature enters with a +1/+1 counter on it for each color of mana spent to cast it.', '0/0'],
+  ['Story Test', '{3}{W}', 'Legendary Creature — Dwarf Scout', 'Storied (If you control three or more artifacts, legendaries, and/or Sagas, you have an enduring story for the rest of the game.)\nAs long as you have an enduring story, creatures you control get +1/+1.', '3/3'],
+];
+const db2 = dbWith([...EXTRA, ...EXTRA2]);
+const T2 = table({ 'Truths Test': 2, 'Crawler Test': 2, 'Story Test': 2, 'Grizzly Bears': 6, Ornithopter: 4, Plains: 10, Swamp: 10, Forest: 10, Island: 10, Mountain: 10 }, db2);
+
+test('Converge: X is the number of colors of mana spent', () => {
+  const { g, a } = T2.playing();
+  T2.lands(g, a.id, 'Swamp', 'Island', 'Forest');
+  const truths = T2.toHand(g, a.id, 'Truths Test');
+  assert.equal(scriptStatus(db2.named('Truths Test')), 'full');
+  const hand = T2.zone(g, a.id, 'hand').length, life = a.life;
+  g.act(a.id, { type: 'cast', uid: truths });
+  resolve(g);
+  assert.equal(T2.zone(g, a.id, 'hand').length, hand - 1 + 3);
+  assert.equal(a.life, life - 3);
+});
+
+test('Converge: a creature enters with a counter for each color spent', () => {
+  const { g, a } = T2.playing();
+  T2.lands(g, a.id, 'Swamp', 'Swamp', 'Forest', 'Plains');
+  const crawler = T2.toHand(g, a.id, 'Crawler Test');
+  g.act(a.id, { type: 'cast', uid: crawler });
+  resolve(g);
+  const c = g.zones.battlefield.find((u) => characteristics(g, T2.obj(g, u)).name === 'Crawler Test');
+  assert.equal(T2.obj(g, c).counters['+1/+1'], 3);
+});
+
+test('Storied: the anthem starts at three artifacts/legendaries and stays for the game', () => {
+  const { g, a } = T2.playing();
+  const story = T2.put(g, a.id, 'Story Test'), bears = T2.put(g, a.id, 'Grizzly Bears');
+  const thopter = T2.put(g, a.id, 'Ornithopter');
+  assert.equal(characteristics(g, T2.obj(g, bears)).power, 2); // two: the Dwarf and one artifact
+  const thopter2 = T2.put(g, a.id, 'Ornithopter');
+  assert.equal(characteristics(g, T2.obj(g, bears)).power, 3);
+  assert.equal(characteristics(g, T2.obj(g, story)).power, 4);
+  for (const u of [thopter, thopter2]) g.act(a.id, { type: 'move', uid: u, to: 'graveyard' });
+  assert.equal(characteristics(g, T2.obj(g, bears)).power, 3); // an enduring story, for the rest of the game
 });

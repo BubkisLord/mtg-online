@@ -139,6 +139,8 @@ export function countOf(game, spec, ctx = {}) {
   if (spec === 'commanderCasts') return game.playerById(ctx.controller)?.commanderCasts || 0; // "the number of times it's been cast from the command zone"
   if (spec === 'opponents') return game.players.filter((p) => !p.lost && p.id !== ctx.controller).length;
   // how many times the spell (or the permanent it became) was kicked
+  // Converge: the colors of mana spent to cast the spell (or the permanent it became)
+  if (spec === 'colorsSpent') return (game.objects.get(ctx.stackUid)?.colorsSpent ?? game.objects.get(ctx.source)?.colorsSpent) || 0;
   if (spec === 'kicked') return (game.objects.get(ctx.stackUid)?.kicked ?? game.objects.get(ctx.source)?.kicked) || 0;
   let n = 0;
   for (const o of game.objects.values()) if ((o.zone === 'battlefield' || o.zone === 'graveyard') && !o.ability && matches(game, spec, o, ctx)) n++;

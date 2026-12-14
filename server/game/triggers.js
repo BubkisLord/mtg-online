@@ -251,6 +251,15 @@ export function checkIf(game, cond, ctx) {
   if (cond === 'noMinusCounters') return !(ctx.event?.counters?.['-1/-1'] > 0);
   // Coven: three or more creatures you control with different powers
   if (cond === 'coven') return new Set(game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => o.controller === ctx.controller && characteristics(game, o).creature).map((o) => characteristics(game, o).power)).size >= 3;
+  // Storied: "If you control three or more artifacts, legendaries, and/or Sagas, you have an enduring story for the rest of the game."
+  if (cond === 'storied') {
+    const p = game.playerById(ctx.controller);
+    if (!p) return false;
+    if (p.enduringStory) return true;
+    const n = game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => o.controller === p.id && /\b(Artifact|Legendary|Saga)\b/.test(characteristics(game, o).type)).length;
+    if (n >= 3) p.enduringStory = true;
+    return n >= 3;
+  }
   if (cond === 'opponentLostLife') return game.players.some((p) => p.id !== ctx.controller && p.lostLifeThisTurn);
   throw new Error(`Unknown condition ${cond}`);
 }

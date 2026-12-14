@@ -248,7 +248,7 @@ export const SANDBOX = {
     const help = convoke.length || delve.length ? { ...helpFrom(game, convoke, delve), tapped: convoke } : null;
     let paid = 'its cost is unknown, so nothing was paid';
     // the permanents whose mana paid for it: tapped now, or tapped this step for mana now spent from the pool
-    let spentFrom = [];
+    let spentFrom = [], colorsSpent = 0;
     let reminders = [];
     if (card) {
       let costStr = rebound ? '{0}' : kicked ? kickedCost(alt?.cost ?? f?.cost, kicker, kicked) : alt?.cost ?? null;
@@ -265,6 +265,8 @@ export const SANDBOX = {
       for (const u of convoke) game.objects.get(u).tapped = true;
       for (const u of delve) moveObject(game, game.objects.get(u), 'exile', { by: p.id, quiet: true });
       spentFrom = payment.tap.map((t) => t.uid);
+      // Converge: how many colors of mana paid for it
+      colorsSpent = new Set([...payment.tap.flatMap((t) => t.made || []), ...Object.keys(payment.fromPool)].filter((c) => 'WUBRG'.includes(c))).size;
       if (Object.keys(payment.fromPool).length) {
         const stamp = `${game.turn?.number}:${game.turn?.step}`;
         for (const u of game.zones.battlefield) { const x = game.objects.get(u); if (x.controller === p.id && x.madeMana?.at === stamp && x.madeMana.colors.some((c) => payment.fromPool[c])) spentFrom.push(u); }
@@ -312,6 +314,7 @@ export const SANDBOX = {
     if (obj && modes) obj.modes = modes;
     if (obj && modeTargets) obj.modeTargets = modeTargets;
     if (obj && x) obj.x = x;
+    if (obj && colorsSpent) obj.colorsSpent = colorsSpent;
     if (obj && kicked) obj.kicked = kicked;
     if (obj && alt?.alt === 'flashback') obj.flashback = true;
     // Rebound: cast from a hand, it's exiled as it resolves (effects.js / stack.js)

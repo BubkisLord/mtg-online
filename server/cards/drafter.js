@@ -173,6 +173,7 @@ export function countPhrase(phrase) {
   let p = phrase.trim().replace(/^the number of /, '').replace(/ of that type$/, ' of the chosen type');
   if (/^cards? in your hand$/.test(p)) return 'hand';
   if (/^opponents? you have$/.test(p)) return 'opponents';
+  if (/^colors? of mana spent to cast (?:this spell|it|~|this creature)$/.test(p)) return 'colorsSpent'; // Converge
   let m = /^((?:[a-z]+ )*?)cards? in your graveyard$/.exec(p);
   if (m) {
     const quals = [];
@@ -191,8 +192,12 @@ export function countPhrase(phrase) {
 }
 // A drafted sentence whose one amount is 1, scaled by a count: { forEach, times } in place of the 1
 // (pump: both numbers). null if it has no single amount to scale.
-function scaled(res, count) {
-  if (!res || res.effects.length !== 1) return null;
+function scaled(res, count, many = 1) {
+  if (!res || (res.effects.length !== 1 && res.effects.length !== many)) return null;
+  if (res.effects.length > 1) { // "You draw X cards and lose X life, where X is …": each amount scaled
+    const each = res.effects.map((e) => scaled({ ...res, effects: [e] }, count));
+    return each.every(Boolean) ? { ...res, effects: each.map((r) => r.effects[0]) } : null;
+  }
   const e = { ...res.effects[0] };
   const by = (v) => ({ forEach: count, times: v });
   const k = Object.keys(e).find((x) => x !== 'to');
@@ -245,7 +250,7 @@ export function sentence(s, ctx = {}) {
   // Counted amounts: "Draw a card for each creature you control", "~ deals damage equal to the number
   // of Goblins you control to any target", "Target creature gets +X/+X until end of turn, where X is …"
   if ((m = /^(.+?) for each (.+)$/i.exec(s)) && countPhrase(m[2])) { const r = scaled(sentence(m[1], ctx), countPhrase(m[2])); if (r) return r; }
-  if ((m = /^(.+?), where X is the number of (.+)$/i.exec(s)) && countPhrase(m[2]) && /\bX\b/.test(m[1])) { const r = scaled(sentence(m[1].replace(/\bX\b/g, '1'), ctx), countPhrase(m[2])); if (r) return r; }
+  if ((m = /^(.+?), where X is the number of (.+)$/i.exec(s)) && countPhrase(m[2]) && /\bX\b/.test(m[1])) { const r = scaled(sentence(m[1].replace(/\bX\b/g, '1'), ctx), countPhrase(m[2]), m[1].match(/\bX\b/g).length); if (r) return r; }
   if ((m = /^(.+?) deals damage equal to the number of (.+?) to (.+)$/i.exec(s)) && countPhrase(m[2])) { const r = scaled(sentence(`${m[1]} deals 1 damage to ${m[3]}`, ctx), countPhrase(m[2])); if (r) return r; }
   if ((m = /^(.+?) gains? life equal to the number of (.+)$/i.exec(s)) && countPhrase(m[2])) { const r = scaled(sentence(`${m[1]} gain 1 life`, ctx), countPhrase(m[2])); if (r) return r; }
   if ((m = /^(you )?draw cards equal to the number of (.+)$/i.exec(s)) && countPhrase(m[2])) { const r = scaled(sentence('draw a card', ctx), countPhrase(m[2])); if (r) return r; }
@@ -658,6 +663,7 @@ export function conditionOf(s) {
     return f ? { control: `${f}.${{ power: 'power', toughness: 'tough', 'mana value': 'mv' }[m[2]]}${m[4] === 'less' ? 'Le' : ''}${m[3]}` } : null;
   }
   if ((m = /^you control (?:an?|another) (.+)$/.exec(s))) { const f = filterOf(`${m[1]} you control`); return f ? { control: f } : null; }
+  if (/^you have an enduring story$/.test(s)) return 'storied'; // Storied (triggers.js checkIf)
   if (/^you gained life this turn$/.test(s)) return { gainedLife: 1 };
   if ((m = /^you(?:'ve)? gained (\d+) or more life this turn$/.exec(s))) return { gainedLife: Number(m[1]) };
   if (/^you've cast a noncreature spell this turn$/.test(s)) return { castNoncreature: true };
@@ -674,6 +680,13 @@ export function conditionOf(s) {
 const GRANTABLE = '(cantBlock|unblockable|flying|haste|vigilance|trample|lifelink|deathtouch|reach|menace|first strike|double strike|indestructible|hexproof|shroud)';
 const SINGULAR = (w) => ({ Elves: 'Elf', Dwarves: 'Dwarf', Wolves: 'Wolf', Werewolves: 'Werewolf', Thieves: 'Thief', Mice: 'Mouse', Octopi: 'Octopus', Harpies: 'Harpy', Allies: 'Ally', Fungi: 'Fungus', Sphinxes: 'Sphinx', Foxes: 'Fox', Lynxes: 'Lynx', Mercenaries: 'Mercenary', Homunculi: 'Homunculus', Djinn: 'Djinn', Phoenixes: 'Phoenix' }[w] || w.replace(/s$/, ''));
 function staticLine(line) {
+  // "As long as you have an enduring story, creatures you control get +1/+1.": any static below, with a condition
+  const al = /^As long as ([^,]+), (?!~ )(.+)$/.exec(line);
+  if (al) {
+    const cond = conditionOf(al[1]);
+    const inner = cond && staticLine(al[2][0].toUpperCase() + al[2].slice(1));
+    if (inner) return inner.map((b) => ({ ...b, if: b.if ? [b.if, cond] : cond }));
+  }
   // Hardened Scales, Branching Evolution: "If one or more +1/+1 counters would be put on a creature you
   // control, that many plus one (twice that many) +1/+1 counters are put on it instead."
   const hs = /^If one or more ((?:[+-]\d\/[+-]\d|[a-z]+) )?counters would be put on (an? |another )(.+?), (that many plus one|twice that many) (?:[+-]\d\/[+-]\d |[a-z]+ )?counters are put on (?:it|that permanent|that creature) instead\.$/.exec(line);
@@ -1007,7 +1020,7 @@ function draftScriptX(card) {
     // a named equip ability ("Diana — Equip {2}"): the equip keyword (keywords.js)
     if (/^[^—\n]{1,40} — Equip ((?:\{[^}]+\})+)$/.test(stripReminder(raw).trim()) && /\bEquipment\b/.test(type)) continue;
     if (KEYWORD_LINE(raw) || MANA_LINE(raw)) continue;
-    let line = stripReminder(raw).split(name).join('~');
+    let line = stripReminder(raw).replace(/^Converge — /, '').split(name).join('~');
     if (short.length > 3 && short !== name) line = line.split(short).join('~');
     line = line.replace(selfWords, '~').replace(/\bput (?:it|that card) onto\b/, 'put it onto');
     if (!line) continue;
@@ -1020,6 +1033,8 @@ function draftScriptX(card) {
       did = true;
       continue;
     }
+    // Storied: an enduring story once you control three artifacts, legendaries and/or Sagas (checkIf 'storied')
+    if (/^Storied$/.test(line)) continue;
     if (/^(?:This spell|~) can't be countered\.$/.test(line)) { script.uncounterable = true; did = true; continue; }
     if (!spell && (m = /^~ enters with an? (charge|\+1\/\+1) counter on (?:it|him|her|them) for each time (?:it|he|she|they) (?:was|were) kicked\.$/.exec(line))) { (script.entersWith ||= {})[m[1]] = 'kicked'; did = true; continue; }
     if (!spell && /^~ enters tapped\.$/.test(line)) { script.entersTapped = true; did = true; continue; }
@@ -1068,6 +1083,8 @@ function draftScriptX(card) {
     if (!spell && (m = /^Noncreature spells you cast cost \{(\d)\} less to cast\.$/.exec(line))) { (script.static ||= []).push({ costLess: Number(m[1]), spells: '!Creature' }); did = true; continue; }
     if (!spell && (m = new RegExp(`^~ enters with ${N} (\\+1/\\+1|-1/-1|loyalty|charge|oil|shield|stun) counters? on it\\.$`).exec(line))) { (script.entersWith ||= {})[m[2]] = num(m[1]); did = true; continue; }
     if (!spell && /^(?:~|This creature) enters prepared\.$/.test(line)) { script.entersPrepared = true; did = true; continue; }
+    // Converge: "This creature enters with a +1/+1 counter on it for each color of mana spent to cast it."
+    if (!spell && (m = /^~ enters with an? (\+1\/\+1|[a-z]+) counter on it for each color of mana spent to cast it\.$/.exec(line))) { (script.entersWith ||= {})[m[1]] = 'colorsSpent'; did = true; continue; }
     if (!spell && (m = /^~ enters with X (\+1\/\+1|[a-z]+) counters on it\.$/.exec(line))) { (script.entersWith ||= {})[m[1]] = 'X'; did = true; continue; }
     if (!spell && (m = /^Creatures can't attack you unless their controller pays \{(\d+)\} for each creature they control that's attacking you\.$/.exec(line))) { (script.static ||= []).push({ attackTax: Number(m[1]) }); did = true; continue; }
     if (!spell && /^You have no maximum hand size\.$/.test(line)) { (script.static ||= []).push({ noMaxHandSize: true }); did = true; continue; }
