@@ -121,6 +121,15 @@ function who(game, ctx, to) {
   }
 }
 
+// A shield counter (rule 122.1c): if the permanent would be dealt damage or destroyed, one shield
+// counter comes off instead. True when it did.
+export function shieldStops(game, o) {
+  if (!(o?.counters?.shield > 0)) return false;
+  o.counters.shield -= 1;
+  if (!o.counters.shield) delete o.counters.shield;
+  return true;
+}
+
 // Damage from a source (a permanent, or null for a spell) to a player or a permanent.
 export function dealDamage(game, srcObj, t, n, { controller }) {
   if (n <= 0) return null;
@@ -136,6 +145,7 @@ export function dealDamage(game, srcObj, t, n, { controller }) {
   } else {
     const o = objOf(game, t);
     if (!o || o.zone !== 'battlefield') return null;
+    if (shieldStops(game, o)) return `a shield counter came off ${game.cardName(o)} instead of ${n} damage`;
     const c = characteristics(game, o);
     if (/\bPlaneswalker\b/.test(c.type) && !c.creature) {
       o.counters.loyalty = Math.max(0, (o.counters.loyalty || 0) - n);
@@ -294,6 +304,7 @@ const EFFECTS = {
       const o = objOf(game, t);
       if (!o || o.zone !== 'battlefield') continue;
       if (hasKeyword(game, o, 'indestructible')) { out.push(`${game.cardName(o)} is indestructible`); continue; }
+      if (shieldStops(game, o)) { out.push(`a shield counter came off ${game.cardName(o)} instead`); continue; }
       moveObject(game, o, 'graveyard', { by: null, quiet: true });
       out.push(`destroyed ${game.cardName(o)}`);
     }
@@ -359,7 +370,7 @@ const EFFECTS = {
     // a spell's "all other creatures": other than the tokens it just made (Martial Coup)
     const made = typeof type === 'object' && /\bother\b/.test(type.filter) ? game.objects.get(ctx.stackUid)?.createdAll || [] : [];
     const all = game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => !made.includes(o.uid) && (typeof type === 'object' ? matches(game, type.filter, o, { controller: ctx.controller, source: ctx.source }) : new RegExp(`\\b${type}\\b`, 'i').test(characteristics(game, o).type)));
-    const gone = all.filter((o) => !hasKeyword(game, o, 'indestructible'));
+    const gone = all.filter((o) => !hasKeyword(game, o, 'indestructible') && !shieldStops(game, o));
     for (const o of gone) moveObject(game, o, 'graveyard', { by: null, quiet: true });
     return gone.length ? `destroyed ${gone.map((o) => game.cardName(o)).join(', ')}` : 'nothing to destroy';
   },
@@ -375,6 +386,16 @@ const EFFECTS = {
   // "Put two cards from your hand on top of your library in any order." (Brainstorm): the first picked ends on top
   putBack(game, ctx, n, eff) {
     const pids = who(game, ctx, eff.to || 'you').filter((t) => isPlayerId(game, t));
+    if (n === 'hand') { // "Discard your hand": all of it, no choice
+      const out = [];
+      for (const pid of pids) {
+        const hand = [...zoneList(game, 'hand', pid)];
+        for (const u of hand) moveObject(game, game.objects.get(u), 'graveyard', { by: pid, quiet: true });
+        if (hand.length) (game.trig ||= []).push({ type: 'discards', pid, n: hand.length });
+        out.push(`${game.playerName(pid)} discarded their hand (${hand.length})`);
+      }
+      return out.join(', ') || null;
+    }
     return eachPlayerPicks(game, ctx, pids, n, {
       options: (pid) => zoneList(game, 'hand', pid),
       prompt: (k) => `${ctx.name}: put ${k === 1 ? 'a card' : `${k} cards`} from your hand on top of your library (the first you pick ends on top)`,
@@ -386,6 +407,16 @@ const EFFECTS = {
   },
   discard(game, ctx, n, eff) {
     const pids = who(game, ctx, eff.to || 'you').filter((t) => isPlayerId(game, t));
+    if (n === 'hand') { // "Discard your hand": all of it, no choice
+      const out = [];
+      for (const pid of pids) {
+        const hand = [...zoneList(game, 'hand', pid)];
+        for (const u of hand) moveObject(game, game.objects.get(u), 'graveyard', { by: pid, quiet: true });
+        if (hand.length) (game.trig ||= []).push({ type: 'discards', pid, n: hand.length });
+        out.push(`${game.playerName(pid)} discarded their hand (${hand.length})`);
+      }
+      return out.join(', ') || null;
+    }
     return eachPlayerPicks(game, ctx, pids, n, {
       options: (pid) => zoneList(game, 'hand', pid),
       prompt: (k) => `${ctx.name}: discard ${k === 1 ? 'a card' : `${k} cards`}`,
@@ -431,7 +462,7 @@ const EFFECTS = {
     return out.join(', ') || null;
   },
   // You gain N life; { amount: 'targetPower', who: 'targetController' } (Swords to Plowshares).
-  gainLife(game, ctx, v) {
+  gainLife(game, ctx, v, eff = {}) {
     const spec = typeof v === 'object' ? v : { amount: v };
     const out = [];
     const gain = (pid, n) => {
@@ -446,6 +477,8 @@ const EFFECTS = {
         const o = objOf(game, t);
         if (o && !isPlayerId(game, t)) gain(o.controller, spec.amount === 'targetPower' ? Math.max(0, characteristics(game, o).power || 0) : spec.amount);
       }
+    } else if (eff.to && eff.to !== 'you') {
+      for (const t of who(game, ctx, eff.to)) if (isPlayerId(game, t)) gain(t, spec.amount);
     } else gain(ctx.controller, spec.amount);
     return out.join(', ') || null;
   },

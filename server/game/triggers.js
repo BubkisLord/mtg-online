@@ -65,7 +65,9 @@ function sba(game) {
     const c = characteristics(game, o);
     if (c.creature && c.toughness != null) {
       if (c.toughness <= 0) { gone.push([o, 'has 0 toughness']); continue; }
-      if (!adjustable[uid] && (o.damage >= c.toughness || (o.deathtouched && o.damage > 0)) && !c.keywords.has('indestructible')) { dead.push(o); continue; }
+      if (!adjustable[uid] && (o.damage >= c.toughness || (o.deathtouched && o.damage > 0)) && !c.keywords.has('indestructible')) {
+        if (o.counters?.shield > 0) { o.counters.shield -= 1; if (!o.counters.shield) delete o.counters.shield; } else { dead.push(o); continue; }
+      }
     }
     if (/\bPlaneswalker\b/.test(c.type) && (o.counters.loyalty || 0) <= 0 && o.loyaltySet) { gone.push([o, 'has no loyalty left']); continue; }
     // a Saga with as many lore counters as its last chapter, and no chapter ability of its own

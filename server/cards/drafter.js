@@ -129,7 +129,9 @@ export function massFilter(phrase) {
   if ((m = /^(.+?) of the chosen type$/.exec(rest))) { rest = m[1]; quals.push('chosenType'); }
   if ((m = /^(.+?) (?:your opponents control|you don't control)$/.exec(rest))) { rest = m[1]; quals.push('notYou'); }
   else if ((m = /^(.+?) you control$/.exec(rest))) { rest = m[1]; quals.push('you'); }
-  const KINDS = { creatures: 'creature', artifacts: 'artifact', enchantments: 'enchantment', lands: 'land', planeswalkers: 'planeswalker', permanents: 'permanent' };
+  const KINDS = { creatures: 'creature', artifacts: 'artifact', enchantments: 'enchantment', lands: 'land', planeswalkers: 'planeswalker', permanents: 'permanent', battles: 'battle' };
+  // "creature tokens", "artifact tokens": tokens of that kind
+  if ((m = /^(.*?)(creature|artifact|enchantment) tokens$/.exec(rest))) { rest = `${m[1]}token ${m[2]}s`; }
   if ((m = /^(artifacts|creatures|enchantments) and (artifacts|creatures|enchantments)$/.exec(rest))) return [`${KINDS[m[1]]}|${KINDS[m[2]]}`, ...quals].join('.');
   const words = rest.split(' ');
   const kind = KINDS[words.pop()];
@@ -187,7 +189,7 @@ export function countPhrase(phrase) {
   if ((m = /^([A-Z][a-z]+) cards? in your graveyard$/.exec(p))) return `card.yourGraveyard.${SINGULAR(m[1])}`;
   const other = /^other /.test(p);
   p = p.replace(/^other /, '');
-  const f = filterOf(p) || filterOf(singularPhrase(p));
+  const f = filterOf(p) || filterOf(singularPhrase(p)) || massFilter(p) || massFilter(`${p}s`);
   return f ? (other ? `${f}.other` : f) : null;
 }
 // A drafted sentence whose one amount is 1, scaled by a count: { forEach, times } in place of the 1
@@ -233,6 +235,12 @@ export function sentence(s, ctx = {}) {
   if (/\beach of (?:up to )?(?:one|two|three|four|five|X|7777) targets?\b/.test(s)) return sentence(s.replace(/\beach of ((?:up to )?(?:one|two|three|four|five|X|7777) targets?)\b/, '$1'), ctx);
   // prepare cards: "this creature becomes prepared" (its spell can then be cast as a copy)
   if (/^(?:~|[Tt]his creature) becomes prepared$/.test(s)) return { effects: [{ prepare: true, to: 'self' }] };
+  // "twice X" (Drown in Dreams: "Target player mills twice X cards")
+  if (xFromCost && /\btwice X\b/.test(s) && !/^Create twice X /.test(s) && !/\bwhere X is\b|\bX\/X\b/.test(s)) {
+    const r = sentence(s.replace(/\btwice X\b/g, String(SENTINEL + 1)).replace(/\bX\b/g, String(SENTINEL)), ctx);
+    if (!r) return null;
+    try { return withX(r); } catch { return null; }
+  }
   // a bare X from the cost (not "where X is …", not an X/X token)
   if (xFromCost && /\bX\b/.test(s) && !/\bwhere X is\b|\bX\/X\b|\btwice X\b|\bX or (?:less|greater|more)\b/.test(s)) {
     const r = sentence(s.replace(/\bX\b/g, String(SENTINEL)), ctx);
@@ -305,7 +313,7 @@ export function sentence(s, ctx = {}) {
     return aimed(r(m[1]), [m[2], m[3], m[4]].filter(Boolean).map((k) => ({ grantKeyword: k.toLowerCase() })));
   }
   if ((m = /^(.+?) can't be blocked this turn$/i.exec(s)) && r(m[1])) return aimed(r(m[1]), [{ grantKeyword: 'unblockable' }]);
-  if ((m = new RegExp(`^put ${N} ([+-]\\d+/[+-]\\d+) counters? on (.+)$`, 'i').exec(s)) && r(m[3])) {
+  if ((m = new RegExp(`^put ${N} ((?:[+-]\\d+/[+-]\\d+|shield|stun|flying|first strike|deathtouch|lifelink|vigilance|trample|hexproof|menace|reach|indestructible|haste)) counters? on (.+)$`, 'i').exec(s)) && r(m[3])) {
     const n = num(m[1]);
     return aimed(r(m[3]), [{ addCounter: m[2] === '+1/+1' ? n : { n, kind: m[2] } }]);
   }
@@ -339,6 +347,13 @@ export function sentence(s, ctx = {}) {
   if ((m = new RegExp(`^(?:you )?draw ${N} cards? and (?:you )?gain (\\d+) life$`, 'i').exec(s))) return { effects: [{ draw: num(m[1]) }, { gainLife: num(m[2]) }] };
   if ((m = new RegExp(`^you draw ${N} cards?$`, 'i').exec(s))) return { effects: [{ draw: num(m[1]) }] };
   if ((m = /^you gain (\d+) life$/i.exec(s))) return { effects: [{ gainLife: num(m[1]) }] };
+  // "Target player gains 5 life"
+  if ((m = /^target (player|opponent) gains (\d+) life$/i.exec(s))) return { target: { filter: m[1].toLowerCase() }, effects: [{ gainLife: num(m[2]), to: 'target' }] };
+  // "Exile target player's graveyard"
+  if ((m = /^exile target (player|opponent)'s graveyard$/i.exec(s))) return { target: { filter: m[1].toLowerCase() }, effects: [{ exileGraveyard: true, to: 'target' }] };
+  // "Discard your hand, then draw four cards" (wheel for one)
+  if ((m = new RegExp(`^discard your hand(?:,)? then draw ${N} cards?$`, 'i').exec(s))) return { effects: [{ discard: 'hand' }, { draw: num(m[1]) }] };
+  if (/^discard your hand$/i.test(s)) return { effects: [{ discard: 'hand' }] };
   if ((m = /^you lose (\d+) life$/i.exec(s))) return { effects: [{ loseLife: num(m[1]), to: 'you' }] };
   if ((m = /^each opponent loses (\d+) life$/i.exec(s))) return { effects: [{ loseLife: num(m[1]), to: 'eachOpponent' }] };
   if ((m = /^each opponent loses (\d+) life and you gain (\d+) life$/i.exec(s))) return { effects: [{ loseLife: num(m[1]), to: 'eachOpponent' }, { gainLife: num(m[2]) }] };
@@ -424,7 +439,7 @@ export function sentence(s, ctx = {}) {
     if (m[1] === '~') return { effects: [{ grantKeyword: m[2].toLowerCase(), to: 'self' }] };
     if (t(m[1])) return { target: t(m[1]), effects: [{ grantKeyword: m[2].toLowerCase() }] };
   }
-  if ((m = new RegExp(`^put ${N} ([+-]\\d+/[+-]\\d+) counters? on (.+)$`, 'i').exec(s))) {
+  if ((m = new RegExp(`^put ${N} ((?:[+-]\\d+/[+-]\\d+|shield|stun|flying|first strike|deathtouch|lifelink|vigilance|trample|hexproof|menace|reach|indestructible|haste)) counters? on (.+)$`, 'i').exec(s))) {
     const add = m[2] === '+1/+1' ? num(m[1]) : { n: num(m[1]), kind: m[2] };
     if (m[3] === '~') return { effects: [{ addCounter: add, to: 'self' }] };
     if (t(m[3])) return { target: t(m[3]), effects: [{ addCounter: add }] };
