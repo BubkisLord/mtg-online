@@ -344,6 +344,7 @@ export function sentence(s, ctx = {}) {
   if ((m = /^~ deals (\d+) damage to each creature (?:your opponents control|you don't control)$/i.exec(s))) return { effects: [{ damageAll: num(m[1]), filter: 'creature.notYou' }] };
   if ((m = /^~ deals (\d+) damage to (.+)$/i.exec(s)) && t(m[2])) return { target: t(m[2]), effects: [{ damage: num(m[1]) }] };
   if ((m = /^destroy all (creatures|artifacts|enchantments)$/i.exec(s))) return { effects: [{ destroyAll: TYPES[m[1].toLowerCase()] }] };
+  if ((m = /^tap all (.+)$/i.exec(s)) && massFilter(m[1])) return { effects: [{ tap: true, to: `all:${massFilter(m[1])}` }] };
   if ((m = /^(destroy|exile) all (.+)$/i.exec(s)) && massFilter(m[2])) return { effects: [m[1].toLowerCase() === 'destroy' ? { destroyAll: { filter: massFilter(m[2]) } } : { exileAll: { filter: massFilter(m[2]) } }] };
   if (/^exile all graveyards$/i.test(s)) return { effects: [{ exileGraveyard: true, to: 'eachPlayer' }] };
   if (/^exile each opponent's graveyard$/i.test(s)) return { effects: [{ exileGraveyard: true, to: 'eachOpponent' }] };
@@ -398,6 +399,7 @@ export function sentence(s, ctx = {}) {
     return { effects: [{ mill: num(m[4]), to: 'eventPlayer' }] };
   }
   if (ctx.on?.length && (m = /^~ deals (\d+) damage to (?:that player|defending player)$/i.exec(s))) return { effects: [{ damage: num(m[1]), to: 'eventPlayer' }] };
+  if ((m = /^counter target (activated or triggered ability|spell, activated ability, or triggered ability)$/i.exec(s))) return { target: { filter: /^spell/i.test(m[1]) ? 'spell.orAbility' : 'spell.ability' }, effects: [{ counter: 'target' }] };
   if ((m = /^counter (.+)$/i.exec(s)) && t(m[1])?.filter.startsWith('spell')) return { target: t(m[1]), effects: [{ counter: 'target' }] };
   if ((m = /^(tap|untap) (.+)$/i.exec(s)) && (t(m[2]) || /^(enchanted|equipped) creature$/i.test(m[2]))) return aimed(r(m[2]), [{ tap: m[1].toLowerCase() === 'tap' }]);
   if ((m = /^(.+?) gets? ([+-]\d+)\/([+-]\d+) until end of turn$/i.exec(s))) {
@@ -973,6 +975,12 @@ function draftScriptX(card) {
     let m;
     // Kicker and multikicker: paid as it's cast (mana.js kickerOf); what it does is in the other lines.
     if (/^(?:Multi)?[Kk]icker (?:\{[^}]+\})+$/.test(line)) { script.kicker = true; continue; }
+    // Escalate: paid for each mode chosen beyond the first (sandbox.js): mana, tapping a creature, a discard or life
+    if (script.modes && (m = /^Escalate(?: ((?:\{[^}]+\})+)|—(Tap an untapped creature you control|Discard a card|Pay (\d+) life))\.?$/.exec(line))) {
+      script.escalate = m[1] ? { mana: m[1] } : m[3] ? { life: Number(m[3]) } : /^Tap/.test(m[2]) ? { tap: 'creature' } : { discard: 1 };
+      did = true;
+      continue;
+    }
     if (/^(?:This spell|~) can't be countered\.$/.test(line)) { script.uncounterable = true; did = true; continue; }
     if (!spell && (m = /^~ enters with an? (charge|\+1\/\+1) counter on (?:it|him|her|them) for each time (?:it|he|she|they) (?:was|were) kicked\.$/.exec(line))) { (script.entersWith ||= {})[m[1]] = 'kicked'; did = true; continue; }
     if (!spell && /^~ enters tapped\.$/.test(line)) { script.entersTapped = true; did = true; continue; }

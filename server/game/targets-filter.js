@@ -69,13 +69,15 @@ export function matches(game, filter, target, ctx = {}) {
     case 'any': if (o.zone !== 'battlefield' || !(hasType(line, 'Creature') || hasType(line, 'Planeswalker'))) return false; break;
     case 'player': case 'opponent': return false;
     case 'permanent': if (o.zone !== 'battlefield') return false; break;
-    case 'spell': if (o.zone !== 'stack' || o.ability) return false; break;
+    // 'spell.ability': an activated or triggered ability on the stack (Sublime Epiphany); 'spell.orAbility': either
+    case 'spell': if (o.zone !== 'stack' || (!quals.includes('orAbility') && !o.ability !== !quals.includes('ability'))) return false; break;
     case 'card': if (o.zone !== 'graveyard') return false; break;
     default:
       if (!TYPE_WORDS.includes(kind)) return false;
       if (o.zone !== 'battlefield' || !hasType(line, kind)) return false;
   }
   for (const q of quals) {
+    if (q === 'ability' || q === 'orAbility') continue;
     if (q === 'you') { if (o.controller !== ctx.controller) return false; continue; }
     if (q === 'notYou') { if (o.controller === ctx.controller) return false; continue; }
     if (q === 'other') { if (o.uid === ctx.source) return false; continue; }
