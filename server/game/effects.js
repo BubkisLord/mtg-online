@@ -98,6 +98,13 @@ function who(game, ctx, to) {
     case 'you': return [ctx.controller];
     // the defending player when a planeswalker was attacked: its controller
     case 'eventPlayer': { const v = ctx.event?.player; if (!v) return []; return [game.playerById(v) ? v : game.objects.get(v)?.controller].filter(Boolean); }
+    // "the player or planeswalker it's attacking": the attacked planeswalker or battle (none if it has
+    // left the battlefield), else the defending player
+    case 'eventDefender': {
+      const perm = ctx.event?.defenderPerm;
+      if (perm) { const o = game.objects.get(perm); return o && o.zone === 'battlefield' ? [o] : []; }
+      const v = ctx.event?.player; return v && game.playerById(v) ? [v] : [];
+    }
     // "it": what the trigger is about (the creature that entered, attacked or dealt damage)
     case 'eventObject': { const s = game.objects.get(ctx.event?.subject ?? ctx.event?.uid); return s && s.zone === 'battlefield' ? [s] : []; }
     // what the source is attached to ("equipped creature gets +1/+1 until end of turn")
@@ -150,6 +157,9 @@ export function dealDamage(game, srcObj, t, n, { controller }) {
     if (/\bPlaneswalker\b/.test(c.type) && !c.creature) {
       o.counters.loyalty = Math.max(0, (o.counters.loyalty || 0) - n);
       o.loyaltySet = true;
+    } else if (/\bBattle\b/.test(c.type) && !c.creature) { // damage to a battle takes off defence counters
+      o.counters.defense = Math.max(0, (o.counters.defense || 0) - n);
+      o.defenseSet = true;
     } else if (srcObj && srcObj.zone === 'battlefield' && hasKeyword(game, srcObj, 'wither')) {
       o.counters['-1/-1'] = (o.counters['-1/-1'] || 0) + n; // wither: -1/-1 counters instead of damage
       if (deathtouch) o.deathtouched = true;

@@ -48,7 +48,7 @@ export const SCRIPTS = {
   'Skewer the Critics': { status: 'full', spell: [{ target: 'any', do: [{ damage: 3 }] }] }, // spectacle: keywords.js
   'Lava Spike': { status: 'full', spell: [{ target: 'player', do: [{ damage: 3 }] }] }, // "or planeswalker": players only for now
   'Goblin Guide': { status: 'full', triggers: [{ on: 'attacks', text: 'Defending player reveals the top card of their library; a land goes to their hand.', do: [{ revealTopLandToHand: true }] }] },
-  Hellrider: { status: 'full', triggers: [{ on: 'creatureYouControlAttacks', text: 'Hellrider deals 1 damage to the player it is attacking.', do: [{ damage: 1, to: 'eventPlayer' }] }] },
+  Hellrider: { status: 'full', triggers: [{ on: 'creatureYouControlAttacks', text: 'Hellrider deals 1 damage to the player or planeswalker it is attacking.', do: [{ damage: 1, to: 'eventDefender' }] }] },
   'Ash Zealot': { status: 'full', triggers: [{ on: 'anyoneCastsFromGraveyard', text: 'Ash Zealot deals 3 damage to the player who cast a spell from a graveyard.', do: [{ damage: 3, to: 'eventPlayer' }] }] },
   'Fervent Champion': {
     status: 'full',

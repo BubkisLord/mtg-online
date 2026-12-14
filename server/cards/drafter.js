@@ -483,6 +483,8 @@ export function sentence(s, ctx = {}) {
     return { effects: [{ mill: num(m[4]), to: 'eventPlayer' }] };
   }
   if (ctx.on?.length && (m = /^~ deals (\d+) damage to (?:that player|defending player)$/i.exec(s))) return { effects: [{ damage: num(m[1]), to: 'eventPlayer' }] };
+  // Hellrider: "~ deals 1 damage to the player or planeswalker it's attacking" (or battle): what was attacked
+  if (ctx.on?.length && (m = /^~ deals (\d+) damage to the player(?:,? or planeswalker|, planeswalker,? or battle) (?:it|that creature)['’]s attacking$/i.exec(s))) return { effects: [{ damage: num(m[1]), to: 'eventDefender' }] };
   if ((m = /^counter target (activated or triggered ability|spell, activated ability, or triggered ability)$/i.exec(s))) return { target: { filter: /^spell/i.test(m[1]) ? 'spell.orAbility' : 'spell.ability' }, effects: [{ counter: 'target' }] };
   if ((m = /^counter (.+) unless its controller pays ((?:\{[0-9WUBRGC]\})+)$/i.exec(s)) && t(m[1])?.filter.startsWith('spell')) return { target: t(m[1]), effects: [{ counterUnless: m[2] }] };
   if ((m = /^counter (.+)$/i.exec(s)) && t(m[1])?.filter.startsWith('spell')) return { target: t(m[1]), effects: [{ counter: 'target' }] };
