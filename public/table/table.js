@@ -735,6 +735,11 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     const uc = Math.max(u, Math.min(0.8, W / 1600, H / 900));
     ctx.uc = uc;
     root.style.setProperty('--u', `${uc}px`);
+    // text has its own unit: it shrinks less than the layout on a laptop (at most to 92% of the
+    // 1080p size, before each rule's own floor in px) and follows the Text size setting
+    const ut = Math.max(uc, 0.92) * (ctx.settings.textScale || 1);
+    ctx.ut = ut;
+    root.style.setProperty('--ut', `${ut}px`);
     root.style.setProperty('--tb-card', `${u * ctx.settings.cardScale}px`);
     // the resting hand shows ~64% of each card; my battlefield ends just above it
     const handCh = 180 * u * ctx.settings.cardScale * 88 / 63;
@@ -960,7 +965,7 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     layout();
     renderOverlays(ctx);
     ui.refreshPick(); // nodes made or moved this update keep their glow while a choice is open
-    if (before) playEvents(ctx, before, events, { pileRect, playerRect: (pid) => plateFor(pid)?.getBoundingClientRect() || null });
+    if (before) playEvents(ctx, before, events, { pileRect, pileBump, playerRect: (pid) => plateFor(pid)?.getBoundingClientRect() || null });
     if (before) {
       const fought = events.some((e) => e.type === 'combatDamage' && !e.adjusted);
       playFeedback(ctx, diffState(ctx.shownState, state, { me: ctx.me, events }), { plateFor, delay: fought ? 420 : 0 });
@@ -1336,6 +1341,13 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     return plateFor(pid)?.getBoundingClientRect() || null;
   }
   ctx.pileRect = pileRect;
+  // a pile takes a card: it bumps as the card lands on it
+  function pileBump(pid, zone, delay = 0) {
+    if (ctx.settings.reduce) return;
+    const pile = root.querySelector(`.tb-pile[data-pid="${CSS.escape(pid || '')}"][data-pile="${zone}"]`);
+    if (!pile || pile.hidden) return;
+    pile.animate([{ transform: 'none', filter: 'none' }, { transform: 'scale(1.1)', filter: 'brightness(1.5)', offset: 0.35 }, { transform: 'none', filter: 'none' }], { duration: 300, delay: Math.max(0, delay - 40), easing: 'ease-out' });
+  }
 
   // ---------- clicks (delegated) ----------
   root.addEventListener('click', (e) => {
