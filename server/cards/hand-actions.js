@@ -17,6 +17,7 @@ const num = (w) => (/^\d+$/.test(w) ? Number(w) : WORDS[String(w).toLowerCase()]
 const COUNT = '(a|an|one|two|three|four|five|six|seven|eight|nine|ten|\\d+|X|that many|a number of)';
 const COLOR = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' };
 const NUMBER_WORD = ['', 'a', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
+const ANIM_WORDS = ['flying', 'haste', 'trample', 'lifelink', 'deathtouch', 'vigilance', 'first strike', 'double strike', 'indestructible', 'hexproof', 'menace', 'reach', 'defender'];
 // Where a phrase ends inside a longer sentence: "… tokens, then …", "… counters on it for each …"
 const ENDS = [', then ', ' for each ', ', where ', ' where ', ' that ', ' tapped and attacking', ' under ', ' attached to ', ' equal to ', ' and ', ', '];
 
@@ -258,6 +259,13 @@ export function handActions(card, info = null) {
       const keywords = [m[2], m[3], m[4]].filter(Boolean).map((k) => k.toLowerCase());
       found.push([m.index, { kind: 'pump', ...where, pt: null, keywords, label: `${subj(where)} ${verbFor(where, 'gain')} ${keywords.join(', ')} this turn${ask(where)}` }]);
     }
+    // "target creature can't block this turn", "~ can't attack or block this turn"
+    for (m of text.matchAll(/(?:^|[,.] |\bthen |\band |: )([^,.]*?) can't (attack or block|block|attack) this turn/gi)) {
+      const where = permanentsOf([m[1].replace(/^(?:then |and |you may have )/i, '')], { self: true });
+      if (!where) continue;
+      const keywords = [/attack/i.test(m[2]) && 'cantAttack', /block/i.test(m[2]) && 'cantBlock'].filter(Boolean);
+      found.push([m.index, { kind: 'pump', ...where, pt: null, keywords, label: `${subj(where)} can't ${m[2].toLowerCase()} this turn${ask(where)}` }]);
+    }
     // "creatures you control gain trample and get +X/+X until end of turn" (Craterhoof)
     for (m of text.matchAll(new RegExp(`(?:^|[,.:] |\\bthen |\\band )([^,.:]*?) gains? ${KW} and gets? ([+-](?:\\d+|X))/([+-](?:\\d+|X)) until end of turn`, 'gi'))) {
       const where = permanentsOf([m[1].replace(/^(?:then |and |you may have )/i, '')], { self: true });
@@ -355,6 +363,26 @@ export function handActions(card, info = null) {
       if (isCondition(text, m.index)) continue;
       const dice = m[1].toLowerCase() === 'two' ? 2 : 1;
       found.push([m.index, { kind: 'roll', sides: Number(m[2]), dice, ...(m[3] && { add: m[3].replace(/^ and add /i, '') }), label: `Roll ${dice === 2 ? 'two' : 'a'} d${m[2]}${m[3] ? '…' : ''}` }]);
+    }
+    // Manlands, Keyrunes, earthbend: "~ becomes a 3/3 red Elemental creature with haste until end of
+    // turn", "target land you control becomes an X/X Elemental creature …", "earthbend 2"
+    for (m of text.matchAll(/(?<![\w'])(?:have )?(~|[Tt]arget [a-z ]+? you control|[Ee]ach [a-z ]+? you control) becomes? an? (\d+|X)\/(\d+|X) ((?:(?:white|blue|black|red|green|colorless)(?:,? and |, | ))*)((?:[A-Z][A-Za-z-]+ )*)(artifact )?creatures?(?: with ((?:[a-z]+(?: strike)?(?:,? and |, )?)+))?([^.]*)/g)) {
+      if (isCondition(text, m.index)) continue;
+      const where = permanentsOf([m[1].replace(/^T/, 't').replace(/^E/, 'e').replace(/\bsnow /, '')], { self: true });
+      if (!where) continue;
+      const x = m[2] === 'X' || m[3] === 'X';
+      const pt = [m[2] === 'X' ? 'X' : Number(m[2]), m[3] === 'X' ? 'X' : Number(m[3])];
+      const colors = m[4].trim() ? m[4].split(/,? and |, | /).filter(Boolean).map((w) => ({ white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' })[w.toLowerCase()]).filter(Boolean) : null;
+      const keywords = (m[7] || '').split(/,? and |, /).map((k) => k.trim().toLowerCase()).filter((k) => ANIM_WORDS.includes(k));
+      const lasting = !/until end of turn/i.test(m[8] + text.slice(0, m.index).split(/\. |: |\n/).pop());
+      const types = m[5].trim() ? m[5].trim().split(' ') : null;
+      found.push([m.index, { kind: 'animate', ...where, pt, ...(x && { n: null }), ...(types && { types }), ...(colors && { colors }), ...(keywords.length && { keywords }), ...(m[6] && { artifact: true }), ...(lasting && { lasting: true }),
+        label: `Make ${where.on === 'self' ? '~' : where.what} a ${pt.join('/')} ${types ? `${types.join(' ')} ` : ''}creature${lasting ? '' : ' until end of turn'}${ask(where)}` }]);
+    }
+    for (m of text.matchAll(/\bearthbend (\d+|X)\b/gi)) {
+      if (isCondition(text, m.index)) continue;
+      const n = m[1] === 'X' ? null : Number(m[1]);
+      found.push([m.index, { kind: 'earthbend', n, filter: 'land.you', label: `Earthbend ${m[1]}: a land you control becomes a creature with haste and ${m[1]} +1/+1 counters…` }]);
     }
     if (/\byou become the monarch\b/i.test(text)) found.push([text.search(/\byou become the monarch\b/i), { kind: 'monarch', label: 'Become the monarch' }]);
     for (const [, a] of found.sort((x, y) => x[0] - y[0])) add(a);

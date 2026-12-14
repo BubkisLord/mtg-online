@@ -150,6 +150,9 @@ export function massFilter(phrase) {
 // before), "equipped creature", "creatures you control", "other Elves you control", or a target.
 // -> { to } | { target } | null
 const KW_RE = '(flying|haste|trample|lifelink|deathtouch|vigilance|first strike|double strike|indestructible|hexproof|menace|reach)';
+const ANIMATE = /^([Uu]ntil end of turn, )?(~|[Tt]his (?:land|artifact|Equipment|Vehicle)|[Tt]arget [a-z ]+? you control|[Ee]ach [a-z ]+? you control) becomes? an? (\d+)\/(\d+) ((?:(?:white|blue|black|red|green|colorless)(?:,? and |, | ))*)((?:[A-Z][A-Za-z-]+ )*)(artifact )?creatures?(?: with ([a-z ,]+?))?( until end of turn)?(?:,? that's still an? land)?$/;
+const COLOR_LETTER = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G', colorless: false };
+const ANIM_KW = new Set(['flying', 'haste', 'trample', 'lifelink', 'deathtouch', 'vigilance', 'first strike', 'double strike', 'indestructible', 'hexproof', 'menace', 'reach', 'defender']);
 export function recipient(phrase, ctx = {}) {
   const p = phrase.trim();
   if (p === '~') return { to: 'self' };
@@ -313,6 +316,12 @@ export function sentence(s, ctx = {}) {
     return aimed(r(m[1]), [m[2], m[3], m[4]].filter(Boolean).map((k) => ({ grantKeyword: k.toLowerCase() })));
   }
   if ((m = /^(.+?) can't be blocked this turn$/i.exec(s)) && r(m[1])) return aimed(r(m[1]), [{ grantKeyword: 'unblockable' }]);
+  if ((m = /^(.+?) can't (attack or block|block|attack) this turn$/i.exec(s)) && r(m[1])) return aimed(r(m[1]), [...(/attack/i.test(m[2]) ? [{ grantKeyword: 'cantAttack' }] : []), ...(/block/i.test(m[2]) ? [{ grantKeyword: 'cantBlock' }] : [])]);
+  // Goad: "goad target creature", "goad all creatures you don't control" (combat.js goadProblem)
+  if ((m = /^goad (.+)$/i.exec(s))) {
+    const rec = /^(?:all|each) creatures? (?:you don't control|your opponents control)$/i.test(m[1]) ? { to: 'all:creature.notYou' } : r(m[1]);
+    if (rec && (rec.target || rec.to === 'all:creature.notYou' || rec.to === 'target')) return aimed(rec, [{ goad: true }]);
+  }
   if ((m = new RegExp(`^put ${N} ((?:[+-]\\d+/[+-]\\d+|shield|stun|flying|first strike|deathtouch|lifelink|vigilance|trample|hexproof|menace|reach|indestructible|haste)) counters? on (.+)$`, 'i').exec(s)) && r(m[3])) {
     const n = num(m[1]);
     return aimed(r(m[3]), [{ addCounter: m[2] === '+1/+1' ? n : { n, kind: m[2] } }]);
@@ -330,6 +339,19 @@ export function sentence(s, ctx = {}) {
   if (/^proliferate$/i.test(s)) return { effects: [{ proliferate: 1 }] };
   if ((m = /^proliferate (twice|three times)$/i.exec(s))) return { effects: [{ proliferate: m[1] === 'twice' ? 2 : 3 }] };
   if (/^(?:~|it) becomes an artifact creature until end of turn$/i.test(s)) return { effects: [{ becomeCreature: 'self' }] };
+  // manlands and Keyrunes: "Until end of turn, this land becomes a 3/3 red and green Elemental creature
+  // with hexproof" + "It's still a land."; earthbend N (a land you control becomes a lasting 0/0 haste creature)
+  if ((m = ANIMATE.exec(s)) && (m[1] || m[9])) {
+    const rec = /^(?:~|this )/i.test(m[2]) ? { to: 'self' } : r(m[2]);
+    const colors = m[5].trim() ? m[5].split(/,? and |, | /).filter(Boolean).map((w) => COLOR_LETTER[w.toLowerCase()]) : null;
+    const keywords = m[8] ? m[8].split(/,? and |, /).map((k) => k.trim().toLowerCase()) : [];
+    if (!rec || colors?.some((x) => x === undefined) || keywords.some((k) => !ANIM_KW.has(k))) return null;
+    ctx.animated = true;
+    const spec = { pt: [Number(m[3]), Number(m[4])], ...(m[6].trim() && { types: m[6].trim().split(' ') }), ...(colors && { colors: colors.filter(Boolean) }), ...(keywords.length && { keywords }), ...(m[7] && { artifact: true }) };
+    return aimed(rec, [{ animate: spec }]);
+  }
+  if (/^it's still an? (?:land|artifact)$/i.test(s) && ctx.animated) return { effects: [] };
+  if ((m = /^earthbend (\d+)$/i.exec(s))) return { target: { filter: targetPhrase('target land you control').filter }, effects: [{ earthbend: Number(m[1]) }] };
   if (ctx.on?.length && /^sacrifice ~$/i.test(s)) return { effects: [{ sacrifice: 'self' }] };
   if ((m = new RegExp(`^mill ${N} cards?$`, 'i').exec(s))) return { effects: [{ mill: num(m[1]) }] };
   if ((m = new RegExp(`^(target player|target opponent|each opponent|each player) mills ${N} cards?$`, 'i').exec(s))) {
@@ -705,9 +727,13 @@ export function conditionOf(s) {
 }
 
 // Static abilities: anthems and granted keywords, for your creatures or the equipped one.
-const GRANTABLE = '(cantBlock|unblockable|flying|haste|vigilance|trample|lifelink|deathtouch|reach|menace|first strike|double strike|indestructible|hexproof|shroud)';
+const GRANTABLE = '(cantBlock|attacksEachCombat|unblockable|flying|haste|vigilance|trample|lifelink|deathtouch|reach|menace|first strike|double strike|indestructible|hexproof|shroud)';
 const SINGULAR = (w) => ({ Elves: 'Elf', Dwarves: 'Dwarf', Wolves: 'Wolf', Werewolves: 'Werewolf', Thieves: 'Thief', Mice: 'Mouse', Octopi: 'Octopus', Harpies: 'Harpy', Allies: 'Ally', Fungi: 'Fungus', Sphinxes: 'Sphinx', Foxes: 'Fox', Lynxes: 'Lynx', Mercenaries: 'Mercenary', Homunculi: 'Homunculus', Djinn: 'Djinn', Phoenixes: 'Phoenix' }[w] || w.replace(/s$/, ''));
 function staticLine(line) {
+  // "~ attacks each combat if able", "Juggernauts you control attack each combat if able"
+  let ae = /^~ attacks each combat if able\.$/.exec(line);
+  if (ae) return [{ grant: ['attacksEachCombat'], filter: 'creature.self' }];
+  if ((ae = /^(Other )?([A-Z][a-z]+) you control attack each combat if able\.$/.exec(line)) && !/^(Creatures|Artifacts|Tokens)$/.test(ae[2])) return [{ grant: ['attacksEachCombat'], filter: ['creature', 'you', ae[1] ? 'other' : null, SINGULAR(ae[2])].filter(Boolean).join('.') }];
   // "As long as you have an enduring story, creatures you control get +1/+1.": any static below, with a condition
   const al = /^As long as ([^,]+), (?!~ )(.+)$/.exec(line);
   if (al) {
@@ -781,6 +807,7 @@ function attachedBits(pred, filter) {
       if (!kws.every((w) => new RegExp(`^${GRANTABLE}$`).test(w))) return null;
       out.push({ grant: kws, filter });
     } else if (bit === "can't block") out.push({ grant: ['cantBlock'], filter });
+    else if (bit === 'attacks each combat if able') out.push({ grant: ['attacksEachCombat'], filter });
     else if (bit === 'is goaded') out.push({ goad: true, filter });
     else if ((k = /^is an? ([A-Z][a-z]+) in addition to its other types$/.exec(bit))) out.push({ addSubtype: k[1], filter });
     else return null;

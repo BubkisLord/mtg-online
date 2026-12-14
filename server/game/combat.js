@@ -357,6 +357,8 @@ export function goadProblem(game, pid) {
   for (const uid of game.zones.battlefield) {
     const o = game.objects.get(uid);
     const goaders = o.controller === pid ? goadersOf(game, o) : [];
+    // "~ attacks each combat if able" (Juggernaut): at anyone, unless attacking would cost something
+    if (!goaders.length && o.controller === pid && !o.attacking && hasKeyword(game, o, 'attacksEachCombat') && !cantAttack(game, o) && opps.some((t) => !taxed(t))) return `${game.cardName(o)} attacks each combat if able`;
     if (!goaders.length || !isCreature(game, o)) continue;
     const others = opps.filter((t) => !goaders.includes(t));
     const allowed = (others.length ? others : opps).filter((t) => !taxed(t));

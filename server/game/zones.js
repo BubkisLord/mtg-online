@@ -138,6 +138,11 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
       if (x?.exiledUntil === old.uid) moveObject(game, x, x.exiledReturn || 'battlefield', { by: null, controller: x.owner }); // a card taken from a hand (Kitesail Freebooter) goes back there
     }
   }
+  // An earthbent land: "When it dies or is exiled, return it to the battlefield tapped."
+  if (from === 'battlefield' && old.earthbent && obj && (to === 'graveyard' || to === 'exile')) {
+    const back = moveObject(game, obj, 'battlefield', { by: null, controller: obj.owner }).obj;
+    if (back) back.tapped = true;
+  }
   return { obj, old };
 }
 

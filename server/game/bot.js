@@ -37,7 +37,7 @@ const mv = (st, o) => st.cards[o.card]?.mv ?? 0;
 const battlefield = (st, pid) => st.zones.battlefield.map((u) => st.objects[u]).filter((o) => o && o.controller === pid);
 
 function canAttack(st, o) {
-  return isCreature(st, o) && !o.tapped && !o.attacking && !has(st, o, 'defender') && (!o.summoningSick || has(st, o, 'haste'));
+  return isCreature(st, o) && !o.tapped && !o.attacking && !has(st, o, 'defender') && !has(st, o, 'cantattack') && (!o.summoningSick || has(st, o, 'haste'));
 }
 // Could this creature block that attacker? (flying needs flying or reach)
 // (fear: artifact or black; intimidate: artifact or a shared colour; can't be blocked at all)
@@ -159,11 +159,11 @@ export function decide(game, pid, rng = Math.random) {
     return step === 'main1' ? { type: 'nextStep', to: 'attackers' } : { type: 'nextStep' };
   }
   if (step === 'attackers' && c && !c.declared) {
-    // Goaded creatures attack first, at a player who didn't goad them where there is one.
+    // Goaded creatures (and ones that attack each combat if able) attack first, at a player who didn't goad them where there is one.
     for (const o of battlefield(st, pid)) {
-      if (!o.goadedBy?.length || !canAttack(st, o)) continue;
+      if (!(o.goadedBy?.length || has(st, o, 'attackseachcombat')) || !canAttack(st, o)) continue;
       const opps = st.players.filter((x) => x.id !== pid && !x.lost);
-      const others = opps.filter((x) => !o.goadedBy.includes(x.id));
+      const others = opps.filter((x) => !(o.goadedBy || []).includes(x.id));
       const t = (others.length ? others : opps)[0];
       if (t) return { type: 'attack', uid: o.uid, target: t.id };
     }

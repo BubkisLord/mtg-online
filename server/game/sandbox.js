@@ -589,6 +589,27 @@ export const SANDBOX = {
         break;
       }
       case 'monarch': said = runEffect(game, { monarch: true }, ctx); break;
+      // A land or artifact that becomes a creature (until end of turn, or for good), and earthbend
+      case 'animate': {
+        let to = act.on;
+        let targets = [];
+        if (act.on === 'self') onField(o.uid, 'it');
+        else if (act.on === 'pick') {
+          const t = onField(picked(), act.what);
+          if (!matches(game, act.filter, t, { controller: p.id, source: o.uid })) throw new GameError(`Choose ${act.what}`);
+          targets = [t.uid];
+          to = 'target';
+        }
+        const spec = { pt: act.pt.map((v) => (v === 'X' ? n ?? 0 : v)), ...(act.types && { types: act.types }), ...(act.colors && { colors: act.colors }), ...(act.keywords && { keywords: act.keywords }), ...(act.artifact && { artifact: true }), ...(act.lasting && { lasting: true }) };
+        said = runEffect(game, { animate: spec, to }, { ...ctx, targets });
+        break;
+      }
+      case 'earthbend': {
+        const t = onField(picked(), 'a land you control');
+        if (!matches(game, 'land.you', t, { controller: p.id, source: o.uid })) throw new GameError('Choose a land you control');
+        said = runEffect(game, { earthbend: n ?? 0, to: 'target' }, { ...ctx, targets: [t.uid] });
+        break;
+      }
       // "Roll a d20" / "roll two d8": the dice are rolled and the card's results row is named
       case 'roll': {
         SOCIAL.roll(game, p, { sides: act.sides, n: act.dice, uid: o.uid, die: true, add: act.add ? int(a.add ?? 0, 'amount to add', -99, 99) : 0 });
