@@ -9,9 +9,9 @@
 // `step` instead of a `uid` is a phase-stop window on an empty stack (turns.js): when it closes, play
 // moves on to the next step.
 import { GameError } from './errors.js';
-import { moveObject } from './zones.js';
+import { moveObject, shuffleLibrary } from './zones.js';
 import { isAway, resumeAdvance } from './turns.js';
-import { isPermanentType, castFaces } from './mana.js';
+import { isPermanentType, castFaces, afterSpell } from './mana.js';
 import { scriptFor, resolveScripted, targetedPart } from './effects.js';
 import { legalTargets } from './targets.js';
 import { settle, ask } from './triggers.js';
@@ -80,13 +80,16 @@ export function resolveTop(game, uid = top(game)) {
     game.emit('resolve', { uid, newUid: obj?.uid ?? null, to: 'battlefield', scripted: true, text: `${name} resolved onto the battlefield, attached to ${game.cardName(game.objects.get(host))}.` }, { by: null, manual: false });
     return;
   }
-  const { obj } = moveObject(game, o, permanent ? 'battlefield' : o.rebound ? 'exile' : 'graveyard', { by: null, quiet: true, faceDown: o.faceDown, enter: o.enter || null });
+  const after = !permanent ? afterSpell(game, o) : null; // an Adventure: exiled; an Omen: shuffled in
+  const { obj } = moveObject(game, o, permanent ? 'battlefield' : after || (o.rebound ? 'exile' : 'graveyard'), { by: null, quiet: true, faceDown: o.faceDown, enter: o.enter || null });
   if (obj && o.rebound && !permanent) obj.reboundBy = { pid: o.controller, after: game.turn?.number ?? 0 };
-  if (obj && o.face) obj.face = o.face;
+  if (obj && after === 'exile') obj.adventureBy = o.owner;
+  if (obj && after === 'library') shuffleLibrary(game, o.owner);
+  if (obj && o.face && !after) obj.face = o.face;
   if (obj && o.evoked) obj.evoked = true;
-  const where = permanent ? 'onto the battlefield' : obj ? `into ${game.playerName(o.owner)}'s graveyard` : '(a copy: it ceases to exist)';
+  const where = permanent ? 'onto the battlefield' : !obj ? '(a copy: it ceases to exist)' : after === 'exile' ? 'into exile on an adventure (its creature can be cast from there)' : after === 'library' ? `into ${game.playerName(o.owner)}'s library, shuffled` : `into ${game.playerName(o.owner)}'s graveyard`;
   const effect = !permanent && card ? ' Carry out its effect by hand.' : '';
-  game.emit('resolve', { uid, newUid: obj?.uid ?? null, to: permanent ? 'battlefield' : 'graveyard', text: `${name} resolved ${where}.${effect}` }, { by: null, manual: false });
+  game.emit('resolve', { uid, newUid: obj?.uid ?? null, to: permanent ? 'battlefield' : after || 'graveyard', text: `${name} resolved ${where}.${effect}` }, { by: null, manual: false });
 }
 
 // The server's clock: resolve the window that has run out. Returns whether anything changed.

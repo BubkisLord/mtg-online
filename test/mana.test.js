@@ -157,12 +157,12 @@ test('a creature with summoning sickness is not a mana source; next turn it is',
 
 test('split cards: each half has its own cost', () => {
   const { g, a } = playing();
-  lands(g, a.id, 'Island', 'Forest');
+  const [island] = lands(g, a.id, 'Island', 'Forest');
   const fire = toHand(g, a.id, 'Fire // Ice');
-  throwsGame(() => g.act(a.id, { type: 'cast', uid: fire, face: 0 }), /Not enough mana to cast Fire \(\{1\}\{R\}\)/);
+  throwsGame(() => g.act(a.id, { type: 'cast', uid: fire, face: 0, targets: [g.players.find((x) => x.id !== a.id).id] }), /Not enough mana to cast Fire \(\{1\}\{R\}\)/);
   const view = g.stateFor(a.id).mana.castable[fire];
   assert.deepEqual(view.map((f) => [f.name, f.ok]), [['Fire', false], ['Ice', true]]);
-  g.act(a.id, { type: 'cast', uid: fire, face: 1 });
+  g.act(a.id, { type: 'cast', uid: fire, face: 1, targets: [island] }); // Ice is scripted: tap target permanent
   assert.match(g.events.findLast((e) => e.type === 'cast').text, /cast Ice/);
 });
 

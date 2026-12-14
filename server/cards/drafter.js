@@ -215,6 +215,8 @@ function withX(v) {
 }
 export function sentence(s, ctx = {}) {
   let m;
+  // prepare cards: "this creature becomes prepared" (its spell can then be cast as a copy)
+  if (/^(?:~|[Tt]his creature) becomes prepared$/.test(s)) return { effects: [{ prepare: true, to: 'self' }] };
   // a bare X from the cost (not "where X is …", not an X/X token)
   if (xFromCost && /\bX\b/.test(s) && !/\bwhere X is\b|\bX\/X\b|\btwice X\b|\bX or (?:less|greater|more)\b/.test(s)) {
     const r = sentence(s.replace(/\bX\b/g, String(SENTINEL)), ctx);
@@ -626,6 +628,7 @@ export function conditionOf(s) {
   if (/^(?:it's|this is) the first combat phase (?:of|this) (?:the )?turn$/.test(s)) return { firstCombat: true };
   if (/^you're the monarch$/.test(s)) return { monarch: true };
   if (/^(?:it|he|she|they|~) (?:was|were) kicked$/.test(s)) return { kicked: true };
+  if ((m = /^X is (\d+) or (?:more|greater)$/.exec(s))) return { xAtLeast: Number(m[1]) }; // Martial Coup
   return null;
 }
 
@@ -999,6 +1002,7 @@ function draftScriptX(card) {
     if (!spell && (m = /^(White|Blue|Black|Red|Green) (creature |noncreature )?spells you cast cost \{(\d)\} less to cast\.$/.exec(line))) { (script.static ||= []).push({ costLess: Number(m[3]), color: { White: 'W', Blue: 'U', Black: 'B', Red: 'R', Green: 'G' }[m[1]], ...(m[2] && { spells: m[2] === 'creature ' ? 'Creature' : '!Creature' }) }); did = true; continue; }
     if (!spell && (m = /^Noncreature spells you cast cost \{(\d)\} less to cast\.$/.exec(line))) { (script.static ||= []).push({ costLess: Number(m[1]), spells: '!Creature' }); did = true; continue; }
     if (!spell && (m = new RegExp(`^~ enters with ${N} (\\+1/\\+1|-1/-1|loyalty|charge|oil|shield|stun) counters? on it\\.$`).exec(line))) { (script.entersWith ||= {})[m[2]] = num(m[1]); did = true; continue; }
+    if (!spell && /^(?:~|This creature) enters prepared\.$/.test(line)) { script.entersPrepared = true; did = true; continue; }
     if (!spell && (m = /^~ enters with X (\+1\/\+1|[a-z]+) counters on it\.$/.exec(line))) { (script.entersWith ||= {})[m[1]] = 'X'; did = true; continue; }
     if (!spell && (m = /^Creatures can't attack you unless their controller pays \{(\d+)\} for each creature they control that's attacking you\.$/.exec(line))) { (script.static ||= []).push({ attackTax: Number(m[1]) }); did = true; continue; }
     if (!spell && /^You have no maximum hand size\.$/.test(line)) { (script.static ||= []).push({ noMaxHandSize: true }); did = true; continue; }
@@ -1076,6 +1080,9 @@ function draftScriptX(card) {
     (script.manual ||= []).push(stripReminder(raw));
   }
   if (spellLines) {
+    // one line whose last sentence is the condition: "Create X 1/1 white Soldier creature tokens. If X is
+    // 5 or more, destroy all other creatures." -> two lines
+    if (spellLines.length === 1) { const sp = /^(.+?[."]) (If [^,.]+, [^.]+\.)$/.exec(spellLines[0].replace(/\s*\([^)]*\)$/, '')); if (sp && conditionOf(/^If ([^,]+),/.exec(sp[2])[1])) spellLines = [sp[1], sp[2]]; }
     // a last line that runs only if something holds: "Metalcraft — If you control three or more
     // artifacts, exile that creature." It is a part of its own, on the same target.
     let extra = null;

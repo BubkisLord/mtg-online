@@ -52,6 +52,19 @@ export function castFaces(card) {
   }
   return [{ face: 0, name: card.name, cost: card.cost ?? faces[0]?.cost ?? '', type: card.type || faces[0]?.type || '' }];
 }
+// Where a resolved spell goes instead of the graveyard: an Adventure (cast as its Adventure half) is
+// exiled, and its owner may cast the creature later from exile; an Omen is shuffled into its owner's
+// library. null: the usual place.
+export function afterSpell(game, o) {
+  const card = !o?.token && game.card(o?.card);
+  if (!card || !(o.face > 0) || !['adventure'].includes(card.layout)) return null;
+  const type = card.faces?.[o.face]?.type || '';
+  if (/\bAdventure\b/.test(type)) return 'exile';
+  if (/\bOmen\b/.test(type)) return 'library';
+  return null;
+}
+// A card on an adventure: its owner may cast the creature half from exile.
+export const onAdventure = (game, o, pid) => o?.zone === 'exile' && o.adventureBy === pid;
 export const isLandType = (type) => /\bLand\b/.test(type || '') && !/\bCreature\b/.test(type || '');
 export const isPermanentType = (type) => /\b(Creature|Artifact|Enchantment|Planeswalker|Land|Battle)\b/.test(type || '');
 
@@ -80,7 +93,7 @@ export function landPlayFrom(game, pid, o) {
   if (o.zone === 'hand') return 'hand';
   if (o.zone === 'graveyard') return landsFromSource(game, pid, 'graveyard') ? 'graveyard' : null;
   if (o.zone === 'library') return game.zones.byPlayer[pid].library[0] === o.uid && landsFromSource(game, pid, 'libraryTop') ? 'libraryTop' : null;
-  if (o.zone === 'exile') return playableFromExile(game, o, pid) ? 'exile' : null; // impulse draw
+  if (o.zone === 'exile') return playableFromExile(game, o, pid) || onAdventure(game, o, pid) ? 'exile' : null; // impulse draw, an adventure
   return null;
 }
 
@@ -581,6 +594,13 @@ export function castableFor(game, pid) {
       if (f) out[uid] = [{ face: 0, name: f.name, cost: '{0}', ok: true, now: true, late: null, maxX: 0, hasX: false, permanent: false, from: 'exile', free: true, via: 'rebound' }];
       continue;
     }
+    if (onAdventure(game, o, pid)) { // the creature half, at its cost and timing
+      const f = castFaces(game.card(o.card))[0];
+      const mx = maxX(game, p, o, 0);
+      const late = timingProblem(game, pid, game.card(o.card), f);
+      out[uid] = [{ face: 0, name: f.name, cost: costText(reduced(game, o, parseCost(f.cost), 0), 0, 0), ok: mx >= 0, now: !late, late, maxX: Math.max(0, mx), hasX: parseCost(f.cost).x > 0, permanent: true, from: 'exile', via: 'adventure' }];
+      continue;
+    }
     if (!playableFromExile(game, o, pid)) continue;
     if (o.playableBy.free) { // Hideaway: free, during resolution in the rules (so not held to its timing here)
       const list = castFaces(game.card(o.card)).filter((f) => !isLandType(f.type)).map((f) => ({ face: f.face, name: f.name, cost: '{0}', ok: true, now: true, late: null, maxX: 0, hasX: false, permanent: isPermanentType(f.type), from: 'exile', free: true, via: 'hideaway' }));
@@ -594,6 +614,16 @@ export function castableFor(game, pid) {
       return { face: f.face, name: f.name, cost: costText(reduced(game, o, parseCost(f.cost), f.face), 0, 0), ok: mx >= 0, now: !late, late, maxX: Math.max(0, mx), hasX: parseCost(f.cost).x > 0, permanent: isPermanentType(f.type), from: 'exile' };
     });
     if (!out[uid].length) delete out[uid];
+  }
+  // A prepared creature of mine: a copy of its spell half
+  for (const uid of game.zones.battlefield) {
+    const o = game.objects.get(uid);
+    if (!o.prepared || o.controller !== pid || o.token || game.card(o.card)?.layout !== 'prepare') continue;
+    const f = castFaces(game.card(o.card))[1];
+    if (!f) continue;
+    const mx = maxX(game, p, o, 1);
+    const late = timingProblem(game, pid, game.card(o.card), f);
+    out[uid] = [{ face: 1, name: f.name, cost: costText(reduced(game, o, parseCost(f.cost), 1), 0, 0), ok: mx >= 0, now: !late, late, maxX: Math.max(0, mx), hasX: parseCost(f.cost).x > 0, permanent: false, from: 'battlefield', via: 'prepared' }];
   }
   // The top card of my library, when a static lets me cast it (Realmwalker, Thundermane Dragon).
   const top = z.library[0] && game.objects.get(z.library[0]);

@@ -5,6 +5,8 @@ import { putCounters } from './counters.js';
 
 import { characteristics, scriptOf, allStatics } from './layers.js';
 import { matches, manaValueOf } from './targets-filter.js';
+import { cascadeEnds } from './cascade.js';
+
 
 export const STEPS = ['untap', 'upkeep', 'draw', 'main1', 'beginCombat', 'attackers', 'blockers', 'damage', 'endCombat', 'main2', 'end', 'cleanup'];
 export const SHARED_ZONES = ['battlefield', 'stack', 'exile'];
@@ -81,6 +83,7 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
   const visibleBefore = { public: canSee(game, old, null), seers: seersOf(game, old) };
   const attachedBefore = from === 'battlefield' ? game.zones.battlefield.filter((u) => game.objects.get(u)?.attachedTo === old.uid) : [];
   removeObject(game, old);
+  if (from === 'stack' && old.cascadeHits) cascadeEnds(game, old); // a cascade hit nobody cast: to the bottom
   let obj = null;
   if (!(old.token && to !== 'battlefield')) {
     const intoPlay = to === 'battlefield' || to === 'stack';
@@ -104,6 +107,7 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
       // a planeswalker enters with its printed loyalty
       const printed = game.card(obj.card);
       if (/\bPlaneswalker\b/.test(printed?.type || '') && /^\d+$/.test(String(printed.loyalty ?? ''))) { obj.counters.loyalty = Number(printed.loyalty); obj.loyaltySet = true; }
+      if (scriptOf(game, obj)?.entersPrepared) obj.prepared = true; // "This creature enters prepared."
       for (const [kind, v] of Object.entries(scriptOf(game, obj)?.entersWith || {})) {
         const n = v === 'X' ? (from === 'stack' ? old.x || 0 : 0) : v === 'kicked' ? (from === 'stack' ? old.kicked || 0 : 0) : v;
         if (n) putCounters(game, obj, kind, n, obj.controller);

@@ -11,6 +11,7 @@ import { SANDBOX, SOCIAL } from './sandbox.js';
 import { playerLeaves, setStops, defaultStops } from './turns.js';
 import { STACK, syncStack, tickStack, resolveTop } from './stack.js';
 import { choose, activate } from './triggers.js';
+import { cascadeChose } from './cascade.js';
 
 // Actions that wait while anyone has a choice open (the sandbox's by-hand tools don't).
 const WAIT_FOR_CHOICE = new Set(['cast', 'activate', 'pass', 'hold', 'nextStep', 'endTurn', 'attack', 'declareAttackers', 'block', 'declareBlockers', 'combatDamage', 'discardToHand']);
@@ -318,7 +319,7 @@ export class Game {
         throw new GameError('Finish mulligans first');
       case 'playing':
         if (p.lost) throw new GameError('You are out of this game');
-        if (type === 'choose') return choose(this, p, action, { resolveTop });
+        if (type === 'choose') return choose(this, p, action, { resolveTop, cascade: (pl, c, values) => cascadeChose(this, pl, c, values, (pp, act) => SANDBOX.cast(this, pp, act)) });
         if (this.choices?.length && WAIT_FOR_CHOICE.has(type)) {
           const c = this.choices[0];
           throw new GameError(c.pid === p.id ? `Choose first: ${c.prompt}` : `Waiting for ${this.playerName(c.pid)} to choose`);
