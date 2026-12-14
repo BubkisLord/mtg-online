@@ -123,7 +123,7 @@ export function makeUI(ctx) {
   // the chosen values, or null if cancelled. options: [{ value, label, sub? }]
   function pickList(title, options, { min = 1, max = 1, sub, okLabel = 'Done', cancel = true, selected = [] } = {}) {
     if (max === 1 && min === 1 && !selected.length) {
-      return choose(title, [...options.map((o, i) => ({ label: o.label, value: o.value, primary: i === 0 })), ...(cancel ? [{ label: 'Cancel', value: null }] : [])], { sub }).then((v) => (v == null ? null : [v]));
+      return choose(title, [...options.map((o, i) => ({ label: o.label, value: o.value, primary: i === options.findIndex((x) => !x.disabled), disabled: o.disabled })), ...(cancel ? [{ label: 'Cancel', value: null }] : [])], { sub }).then((v) => (v == null ? null : [v]));
     }
     return modal('tb-choose', (box, done) => {
       const chosen = new Set(options.filter((o) => selected.includes(o.value)).map((o) => o.value));
@@ -133,7 +133,7 @@ export function makeUI(ctx) {
       const ok = h('button.tb-btn.primary', { type: 'button', text: okLabel, on: { click: () => done([...chosen]) } });
       const sync = () => { ok.disabled = chosen.size < min || chosen.size > max; for (const b of row.children) b.classList.toggle('on', chosen.has(b._v)); };
       for (const o of options) {
-        const b = h('button.tb-btn.tb-toggle', { type: 'button', text: o.label, on: { click: () => { if (chosen.has(o.value)) chosen.delete(o.value); else if (chosen.size < max) chosen.add(o.value); sync(); } } });
+        const b = h('button.tb-btn.tb-toggle', { type: 'button', text: o.label, disabled: !!o.disabled, on: { click: () => { if (chosen.has(o.value)) chosen.delete(o.value); else if (chosen.size < max) chosen.add(o.value); sync(); } } });
         b._v = o.value;
         row.append(b);
       }
@@ -202,6 +202,8 @@ export function makeUI(ctx) {
   }
   function pickOnTable(prompt, options, { min = 1, max = 1, okLabel = 'Done', cancel = true, extras = [], sub } = {}) {
     min = Math.min(min, options.length); max = Math.max(min, Math.min(max, options.length));
+    // greyed options (a revealed hand's cards that don't fit) only make sense on a sheet
+    if (options.some((o) => o.disabled)) return pickCards(prompt, options, { min, max, okLabel, cancel, extras, sub });
     const on = options.filter((o) => tableEl(o.value));
     const off = options.filter((o) => !tableEl(o.value));
     if (!on.length || off.length > 6) return pickCards(prompt, options, { min, max, okLabel, cancel, extras, sub });
@@ -290,7 +292,8 @@ export function makeUI(ctx) {
           if (el.classList.contains('tb-obj')) el.style.setProperty('--cw', `${150 * (ctx.u || 1) * (ctx.settings?.cardScale || 1)}px`);
           else el.style.setProperty('--w', `${150 * (ctx.u || 1) * (ctx.settings?.cardScale || 1)}px`);
         }
-        const tile = h('button.tb-cardtile', { type: 'button', title: o.label, on: { click: () => {
+        const tile = h('button.tb-cardtile', { type: 'button', title: o.disabled ? `${o.label} (can't be chosen)` : o.label, disabled: !!o.disabled, on: { click: () => {
+          if (o.disabled) return;
           if (single || isExtra) { done([o.value]); return; }
           if (chosen.has(o.value)) chosen.delete(o.value); else if (chosen.size < max) chosen.add(o.value);
           sync();

@@ -133,7 +133,7 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
   if (from === 'battlefield' && to !== 'battlefield') {
     for (const uid of [...game.zones.exile]) {
       const x = game.objects.get(uid);
-      if (x?.exiledUntil === old.uid) moveObject(game, x, 'battlefield', { by: null, controller: x.owner });
+      if (x?.exiledUntil === old.uid) moveObject(game, x, x.exiledReturn || 'battlefield', { by: null, controller: x.owner }); // a card taken from a hand (Kitesail Freebooter) goes back there
     }
   }
   return { obj, old };

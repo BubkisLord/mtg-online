@@ -409,6 +409,12 @@ export function sentence(s, ctx = {}) {
   if ((m = /^(target creature you control) explores$/i.exec(s))) return { target: t(m[1]), effects: [{ explore: true }] };
   // "You may play an additional land this turn" (Explore, Escape to the Wilds)
   if ((m = new RegExp(`^you may play (an|${N}) additional lands? this turn$`, 'i').exec(s))) return { effects: [{ extraLand: /^an$/i.test(m[1]) ? 1 : num(m[2] || m[1]) }] };
+  if ((m = /^HANDPICK (target-opponent|target-player|each-opponent|that-player|defending-player) (look|reveal) (\d+) (\d+)( exile| exileUntil)? :: (.+)$/.exec(s))) {
+    const pick = { handPick: { cards: JSON.parse(m[6]), min: Number(m[3]), max: Number(m[4]), ...(m[2] === 'look' && { look: true }), ...(m[5] && { then: m[5].trim() }) } };
+    if (m[1] === 'each-opponent') return { effects: [{ ...pick, to: 'eachOpponent' }] };
+    if (m[1] === 'that-player' || m[1] === 'defending-player') return ctx.on?.length ? { effects: [{ ...pick, to: 'eventPlayer' }] } : null;
+    return { target: { filter: m[1] === 'target-opponent' ? 'opponent' : 'player' }, effects: [{ ...pick, to: 'target' }] };
+  }
   if ((m = /^IMPULSE (\d+)( NEXT| ENDSTEP)?$/.exec(s))) return { effects: [{ impulse: Number(m[1]), ...(m[2] === ' NEXT' && { untilNext: true }), ...(m[2] === ' ENDSTEP' && { untilEndStep: true }) }] };
   // "Put that many +1/+1 counters on ~" (the number from the trigger's event: cards discarded)
   if (/^put that many \+1\/\+1 counters on ~$/i.test(s)) return { effects: [{ addCounter: { forEach: 'eventN', times: 1 }, to: 'self' }] };
@@ -457,6 +463,18 @@ export function partOf(text, ctx0 = {}) {
   // them and put it into your hand. Put the rest on the bottom of your library in a random order."
   body = body.replace(new RegExp(`(?:Look at|Reveal) the top ${N} cards of your library\\. You may (?:reveal|put) an? ([A-Za-z ,'-]+?) card from among them (?:and put (?:it|that card) )?(into your hand|onto the battlefield(?: tapped)?)\\. Put the rest (on the bottom of your library in (?:any|a random) order|into your graveyard)(?=\\.|$)`, 'i'),
     (all, k, kinds, to, rest) => (digKinds(kinds) ? `DIG ${num(k)} ${to.startsWith('into') ? 'hand' : /tapped/.test(to) ? 'battlefieldTapped' : 'battlefield'} ${/graveyard/.test(rest) ? 'graveyard' : /any order/.test(rest) ? 'anyOrder' : 'bottom'} :: ${kinds}` : all));
+  // Thoughtseize / Duress: "Target opponent reveals their hand. You choose a nonland card from it. That
+  // player discards that card." (or "Look at target opponent's hand. You may choose …")
+  body = body.replace(/(?:^|(?<=\. ))(?:(target opponent|target player|each opponent|that player|defending player) reveals (?:their|his or her) hand|look at (target opponent|target player)'s hand)(?:\. You|,? and you) (may )?choose (a|an|one|two|three|up to (?:one|two|three)) ((?:[a-z-]+(?:,| or)? )*?)cards?(?: with mana value (\d+) or (less|greater))? from (?:it|among them)(?: with mana value (\d+) or (less|greater))?(\. (?:That player|They|That opponent) discards? (?:that card|those cards|it|them)|(?: and exile|\. Exile) (?:that card|it) until ~ leaves the battlefield| and exile (?:that card|it|them|those cards)|\. Exile (?:that card|it|them|those cards)|\. If you do, (?:that player |they )?(?:discards? (?:that card|it)|exiles? (?:that card|it)))(?=\.|$)/i,
+    (all, who1, who2, may, n, kinds, mv1, lg1, mv2, lg2, then) => {
+      const cards = handCards(kinds);
+      if (!cards) return all;
+      const mv = mv1 || mv2, lg = lg1 || lg2;
+      if (mv) cards[lg.toLowerCase() === 'less' ? 'mvLe' : 'mvGe'] = Number(mv);
+      const up = /^up to /i.test(n);
+      const k = num(n.replace(/^up to /i, '').replace(/^an?$/i, 'one'));
+      return `HANDPICK ${(who1 || who2).toLowerCase().replace(' ', '-')} ${who2 ? 'look' : 'reveal'} ${may || up ? 0 : k} ${k}${/until/i.test(then) ? ' exileUntil' : /exile/i.test(then) ? ' exile' : ''} :: ${JSON.stringify(cards)}`;
+    });
   // Herald's Horn: "Look at the top card of your library. If it's a … card, you may reveal it and put it into your hand."
   body = body.replace(/^(Look at the top card of your library)\. (If it's an? [^.]+? card(?: of the chosen type)?, (?:you may )?(?:reveal it and )?put it into your hand)$/i, (_, a, b) => `${a}; ${b}`);
   // Kicker's "instead": "~ deals 2 damage to any target. If this spell was kicked, it deals 4 damage
@@ -758,6 +776,27 @@ function cloneOf(what, except) {
 
 // "artifact or Pirate", "Elemental, Island, or Mountain", "land or legendary Turtle" -> [['Artifact'],
 // ['Pirate']] (each alternative: type-line words it must all have), or null.
+// "noncreature, nonland ", "artifact or creature ", "" -> { types, non, colors } for a card in a hand
+const HAND_TYPES = ['creature', 'land', 'artifact', 'enchantment', 'planeswalker', 'instant', 'sorcery', 'battle', 'basic', 'legendary', 'snow'];
+const HAND_COLORS = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' };
+const PERMANENT = ['artifact', 'creature', 'enchantment', 'land', 'planeswalker', 'battle'];
+export function handCards(phrase) {
+  const out = {};
+  const words = String(phrase || '').trim().split(/,?\s+(?:or\s+)?|,/).filter(Boolean);
+  for (let i = 0; i < words.length; i++) {
+    const w = words[i], lw = w.toLowerCase();
+    const non = /^non-?([a-z]+)$/i.exec(w);
+    // "nonland permanent", "nonbasic land": the last word is the kind, the "non" words narrow it
+    const kind = (k) => (k === 'permanent' ? PERMANENT : [HAND_TYPES.includes(k) ? k : null]);
+    if (non && (HAND_TYPES.includes(non[1].toLowerCase()) || /^[A-Z]/.test(non[1]))) (out.non ||= []).push(non[1].toLowerCase());
+    else if (lw === 'permanent' || HAND_TYPES.includes(lw)) (out.types ||= []).push(...kind(lw));
+    else if (HAND_COLORS[lw]) (out.colors ||= []).push(HAND_COLORS[lw]);
+    else if (/^[A-Z][a-z]+$/.test(w)) (out.types ||= []).push(w); // a subtype: Spirit, Arcane
+    else return null;
+  }
+  // "green or white creature card": colours and a kind together
+  return out;
+}
 const DIG_WORD = /^(artifact|creature|enchantment|land|instant|sorcery|planeswalker|permanent|legendary|basic|snow|[A-Z][a-z]+)$/;
 export function digKinds(phrase) {
   const alts = phrase.split(/,? or |, /).map((a) => a.trim().split(/\s+/));
@@ -1017,6 +1056,11 @@ function draftScriptX(card) {
       if (!ex) { manual = true; (script.manual ||= []).push(stripReminder(raw)); continue; }
       ex.do = ex.do.map((e) => (e.exile === true ? { ...e, exile: 'untilSourceLeaves' } : e));
       continue;
+    }
+    // Tidehollow Sculler: "… Exile that card." then "When ~ leaves the battlefield, return the exiled card to its owner's hand."
+    if (!spell && /^When ~ leaves the battlefield, return the exiled card to its owner's hand\.$/.test(line)) {
+      const ex = script.triggers?.find((t) => t.on === 'etb' && t.do.some((e) => e.handPick?.then === 'exile'));
+      if (ex) { ex.do = ex.do.map((e) => (e.handPick?.then === 'exile' ? { ...e, handPick: { ...e.handPick, then: 'exileUntil' } } : e)); continue; }
     }
     // Hideaway N: as it enters, look at the top N, exile one face down, the rest on the bottom; its ability
     // later lets you play that card free if a condition holds.

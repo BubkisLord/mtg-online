@@ -17,7 +17,7 @@ import { GameError } from './errors.js';
 import { moveObject, newObject, removeObject, zoneList } from './zones.js';
 import { characteristics, scriptOf, faceOf, hasKeyword } from './layers.js';
 import { legalTargets, targetCount, targetName, targetWord, pickTargets, slotTargets, canTarget } from './targets.js';
-import { matches, countOf } from './targets-filter.js';
+import { matches, countOf, handCardFits } from './targets-filter.js';
 import { KEYWORDS } from '../cards/keywords.js';
 import { scriptByName } from '../cards/registry.js';
 import { parseCost, solve, manaSources, sourcesFor, applyPayment, costText } from './mana.js';
@@ -367,7 +367,7 @@ export function choose(game, p, a, { resolveTop, cascade }) {
   if (!c) throw new GameError('That choice is no longer open');
   if (c.pid !== p.id) throw new GameError('That choice is not yours');
   const values = Array.isArray(a.values) ? a.values : [];
-  if (new Set(values).size !== values.length || values.some((v) => !c.options.some((o) => o.value === v))) throw new GameError('Choose from the options given');
+  if (new Set(values).size !== values.length || values.some((v) => !c.options.some((o) => o.value === v && !o.disabled))) throw new GameError('Choose from the options given');
   if (values.length < c.min || values.length > c.max) throw new GameError(c.min === c.max ? `Choose ${c.min}` : `Choose ${c.min} to ${c.max}`);
   game.choices = game.choices.filter((x) => x !== c);
   if (c.kind === 'trigger') {
@@ -391,6 +391,16 @@ export function choose(game, p, a, { resolveTop, cascade }) {
   } else if (c.kind === 'byHand') {
     // a player's own pick for a by-hand discard or sacrifice (sandbox.js byHand): what is still there goes
     const { act, source } = c.resume;
+    if (act === 'handPick') {
+      // your pick from another player's hand: what is still there and fits is discarded or exiled
+      const { of, cards, then } = c.resume;
+      const picks = values.map((u) => game.objects.get(u)).filter((o) => o?.zone === 'hand' && o.owner === of && handCardFits(game, o, cards));
+      const names = picks.map((o) => game.cardName(o));
+      for (const o of picks) moveObject(game, o, then === 'exile' ? 'exile' : 'graveyard', { by: then === 'exile' ? p.id : of, quiet: true });
+      if (then !== 'exile' && picks.length) (game.trig ||= []).push({ type: 'discards', pid: of, n: picks.length });
+      game.emit('byHand', { text: names.length ? `${p.name} chose ${names.join(', ')} from ${game.playerName(of)}'s hand: ${then === 'exile' ? 'exiled' : 'discarded'} (${source}).` : `${p.name} chose nothing from ${game.playerName(of)}'s hand (${source}).` }, { by: p.id });
+      return;
+    }
     const ok = (o) => (act === 'discard' ? o?.zone === 'hand' && o.owner === p.id : o?.zone === 'battlefield' && o.controller === p.id);
     const picks = values.map((u) => game.objects.get(u)).filter(ok);
     const names = picks.map((o) => game.cardName(o));

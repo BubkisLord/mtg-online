@@ -9,7 +9,7 @@ import { maybeBeginPlay } from './mulligan.js';
 import { COMBAT } from './combat.js';
 import { castFaces, isLandType, isPermanentType, paymentFor, applyPayment, costText, manaSources, timingProblem, landProblem, landPlayFrom, altCostsFor, painOf, kickerOf, kickedCost, helpAvailable, helpFrom, reboundNow, freeFromExile } from './mana.js';
 import { record, ask } from './triggers.js';
-import { matches } from './targets-filter.js';
+import { matches, handCardFits, handCardWords } from './targets-filter.js';
 import { targetName } from './targets.js';
 import { scriptFor, chooseTargets, withModes, runEffect } from './effects.js';
 import { normCounterKind } from '../../public/counters.js';
@@ -564,6 +564,30 @@ export const SANDBOX = {
         break;
       }
       case 'monarch': said = runEffect(game, { monarch: true }, ctx); break;
+      // Thoughtseize by hand: the hand is shown (to the table, or to you alone for a look), then you
+      // pick what fits with the table's usual choice prompt; the rest of the hand shows greyed
+      case 'handPick': {
+        const out = [];
+        for (const pid of whoOf(act.who)) {
+          const t = livingPlayer(game, pid);
+          const hand = zoneList(game, 'hand', pid);
+          if (!act.look) for (const x of game.players) if (x.id !== pid && x.id !== p.id && !x.lost && hand.length) x.peek = { uids: [...hand], from: 'hand', of: pid, reason: card.name };
+          const names = hand.map((u) => game.cardName(game.objects.get(u)));
+          game.emit(act.look ? 'peek' : 'revealHand', { pid: act.look ? p.id : pid, of: pid, from: 'hand', ...(!act.look && { cards: hand.map((u) => game.objects.get(u).card) }),
+            text: act.look ? `${p.name} looks at ${t.name}'s hand (${card.name}).` : hand.length ? `${t.name} revealed their hand (${card.name}): ${names.join(', ')}.` : `${t.name} revealed an empty hand (${card.name}).` }, { by: p.id, manual: true });
+          const ok = hand.filter((u) => handCardFits(game, game.objects.get(u), act.cards));
+          const max = Math.min(act.max, ok.length);
+          const words = handCardWords(act.cards);
+          if (!max) { out.push(`${t.name} has no ${words}`); continue; }
+          const min = Math.min(act.min, max);
+          ask(game, { pid: p.id, kind: 'byHand', prompt: `${card.name}: choose ${max === 1 ? `a ${words}` : `${min < max ? `up to ${max}` : max} ${words}s`} from ${t.name}'s hand to ${act.then}`,
+            options: hand.map((u) => { const c = game.objects.get(u); return { value: u, label: game.cardName(c), card: c.card, ...(!ok.includes(u) && { disabled: true }) }; }),
+            min, max, resume: { act: 'handPick', of: pid, cards: act.cards, then: act.then, source: card.name } });
+          out.push(`${p.name} chooses from ${t.name}'s hand`);
+        }
+        said = out.join(', ');
+        break;
+      }
       // Removal, tapping, pumps and goad act on the card itself, every permanent a filter matches
       // ("creatures you control"), or one clicked permanent the card's words allow.
       case 'destroy': case 'exile': case 'bounce': case 'tap': case 'untap': case 'pump': case 'goad': {

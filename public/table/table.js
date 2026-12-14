@@ -952,7 +952,7 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
   async function openChoice() {
     const c = ctx.state.choice;
     if (!c?.mine) return;
-    const opts = c.options.map((o) => ({ value: o.value, label: o.label || targetLabel(ctx.state, o.value, ctx.me), card: o.card }));
+    const opts = c.options.map((o) => ({ value: o.value, label: o.label || targetLabel(ctx.state, o.value, ctx.me), card: o.card, disabled: o.disabled }));
     const min = c.min ?? 1, max = c.max ?? 1;
     choicePicking = c.id;
     const picked = await ctx.ui.pickOnTable(c.prompt, opts, { min, max, okLabel: min === 0 ? 'Done (none is fine)' : 'Done' });

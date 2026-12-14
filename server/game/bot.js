@@ -67,7 +67,7 @@ export function decide(game, pid, rng = Math.random) {
   if (ch?.mine) {
     const ownerOf = (v) => st.objects[v]?.controller ?? (st.players.some((p) => p.id === v) ? v : null);
     const mineFirst = (ch.min ?? 1) === 0 || ch.kind === 'legend';
-    const sorted = [...ch.options].sort((x, y) => ((ownerOf(x.value) === pid) === mineFirst ? -1 : 1) - ((ownerOf(y.value) === pid) === mineFirst ? -1 : 1));
+    const sorted = ch.options.filter((o) => !o.disabled).sort((x, y) => ((ownerOf(x.value) === pid) === mineFirst ? -1 : 1) - ((ownerOf(y.value) === pid) === mineFirst ? -1 : 1));
     const take = sorted.filter((o) => ch.kind !== 'trigger' || (ch.min ?? 1) > 0 || ownerOf(o.value) === pid || ownerOf(o.value) == null).slice(0, ch.max ?? 1);
     return { type: 'choose', id: ch.id, values: take.slice(0, Math.max(ch.min ?? 1, take.length)).map((o) => o.value) };
   }
