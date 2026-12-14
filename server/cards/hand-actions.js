@@ -358,6 +358,33 @@ export function handActions(card, info = null) {
       const where = permanentsOf(cuts(m[1]));
       if (where) found.push([m.index, { kind: 'goad', ...where, label: `Goad ${where.what}${ask(where)}` }]);
     }
+    // Threaten and friends: "gain control of target creature until end of turn. Untap that creature. It
+    // gains haste until end of turn."; "… for as long as you control ~"; for good
+    for (m of text.matchAll(/\bgain control of ((?:up to one )?target [^.;]+?|all [a-z ]+? (?:that player|target opponent|target player|your opponents) controls?)(?: (until end of turn|for as long as (?:you control ~|~ remains on the battlefield)))?(?=[.;]|$|, (?:untap|it|they|and)\b| and )/gi)) {
+      if (isCondition(text, m.index) && !/^(?:when|whenever)\b/i.test(text.slice(0, m.index).split(/\. |\n/).pop())) continue;
+      // "all creatures target opponent controls": every one that player controls (the player is picked)
+      const each = /^all (.+?) (that player|target opponent|target player|your opponents) controls?$/i.exec(m[1]);
+      let where;
+      if (each && !/your opponents/i.test(each[2])) {
+        const w = permanentsOf([`all ${each[1]} your opponents control`]);
+        if (!w?.on.startsWith('all:')) continue;
+        where = { on: 'player', filter: w.on.slice(4).replace(/\.notYou$/, ''), what: `all ${each[1]} a player controls` };
+      } else {
+        // "with mana value 3 or less", "with power less than or equal to …": the player checks that
+        const phrase = m[1].replace(/ with (?:mana value|power|toughness) .+$/i, '').replace(/ (?:that player|target opponent) controls$/i, ' an opponent controls');
+        where = permanentsOf([phrase]);
+      }
+      if (!where || where.on === 'self') continue;
+      const many = where.on !== 'pick';
+      const before = text.slice(0, m.index).split(/\. |\n/).pop();
+      const until = m[2] ? (/^until/i.test(m[2]) ? 'eot' : 'source') : /\buntil end of turn, $/i.test(before) ? 'eot' : null;
+      const after = text.slice(m.index + m[0].length).split(/\n/)[0].replace(/^[.,]\s*/, '').split(/\. (?=[A-Z])/).slice(0, 2).join('. ');
+      const untap = /^(?:and )?untap (?:that creature|that permanent|it|those creatures|them)\b/i.test(after);
+      const haste = /\b(?:gains?|have|has) (?:[a-z0-9 ,]*?)\bhaste\b/i.test(after);
+      const extras = [untap && (many ? 'untap them' : 'untap it'), haste && (many ? 'they gain haste' : 'it gains haste')].filter(Boolean);
+      found.push([m.index, { kind: 'control', ...where, until, untap, haste,
+        label: `Gain control of ${where.what}${until === 'eot' ? ' until end of turn' : until === 'source' ? ' while you control ~' : ''}${extras.length ? ` (${extras.join(', ')})` : ''}${where.on === 'pick' || where.on === 'player' ? '…' : ''}` }]);
+    }
     // Thoughtseize-style: "target opponent reveals their hand. You choose a nonland card from it. That
     // player discards that card" (or exile it): pick the player, see the hand, choose what fits
     for (m of text.matchAll(/\b(?:(target opponent|target player|each opponent|that player|defending player) reveals (?:their|his or her) hand|look at (target opponent|target player|that player)'s hand)(?:\. You|,? and you) (may )?choose (a|an|one|two|three|up to one|up to two) ((?:[a-z-]+(?:,| or)? )*?)cards?(?: with mana value (\d+) or (less|greater))? from (?:it|among them)(?: with mana value (\d+) or (less|greater))?([^]*)/gi)) {

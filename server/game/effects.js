@@ -11,7 +11,7 @@
 // An effect that needs a choice while resolving (scry, search) pauses resolution: the spell stays
 // on the stack, its controller chooses (triggers.js `choose`, or the scry look's peekDone), and
 // resolution carries on from that effect.
-import { moveObject, zoneList, drawCards, shuffleLibrary, removeObject, newObject, creatureTypesOf, cleanType, searchOptions, searchPut, searchWords } from './zones.js';
+import { moveObject, zoneList, drawCards, shuffleLibrary, removeObject, newObject, creatureTypesOf, cleanType, searchOptions, searchPut, searchWords, setController } from './zones.js';
 import { afterSpell, castFaces, maxX, costText, parseCost, taxFor, timingProblem, manaSources, sourcesFor, solve, applyPayment } from './mana.js';
 import { scriptByName } from '../cards/registry.js';
 import { characteristics, hasKeyword, isCreature } from './layers.js';
@@ -321,6 +321,20 @@ const EFFECTS = {
     const amount = n === 'creatureCount' ? game.zones.battlefield.filter((u) => characteristics(game, game.objects.get(u)).creature).length : n;
     for (const o of all) dealDamage(game, src?.zone === 'battlefield' ? src : null, o.uid, amount, ctx);
     return `${amount} damage to ${all.length === 1 ? 'one creature' : `each of ${all.length} creatures`}`;
+  },
+  // "Gain control of target creature": { gainControl: true } for good, 'eot' until end of turn, 'source'
+  // for as long as you control the source (nothing happens if you no longer do).
+  gainControl(game, ctx, v, eff) {
+    const src = game.objects.get(ctx.source);
+    if (v === 'source' && !(src?.zone === 'battlefield' && src.controller === ctx.controller)) return null;
+    const out = [];
+    for (const t of who(game, ctx, eff.to)) {
+      const o = objOf(game, t);
+      if (!o || o.zone !== 'battlefield') continue;
+      if (!setController(game, o, ctx.controller, { until: v === 'eot' ? 'eot' : null, link: v === 'source' ? src.uid : null })) continue;
+      out.push(`gained control of ${game.cardName(o)}${v === 'eot' ? ' until end of turn' : v === 'source' ? ` while they control ${game.cardName(src)}` : ''}`);
+    }
+    return out.join(', ') || null;
   },
   // Tap or untap the target: { tap: true } / { tap: false }.
   tap(game, ctx, v, eff) {

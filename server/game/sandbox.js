@@ -3,7 +3,7 @@
 // what keeps hidden information hidden and the turn order honest. Every action is logged.
 import { resolveTop } from './stack.js';
 import { GameError } from './errors.js';
-import { ZONES, isHiddenZone, zoneList, newObject, moveObject, drawCards, shuffleLibrary, canSee, cleanType, searchOptions, searchWords } from './zones.js';
+import { ZONES, isHiddenZone, zoneList, newObject, moveObject, drawCards, shuffleLibrary, canSee, cleanType, searchOptions, searchWords, setController } from './zones.js';
 import { nextStep, endTurn, playerLeaves, isAway, AWAY_MS, untapPermanents, discardToHandSize } from './turns.js';
 import { maybeBeginPlay } from './mulligan.js';
 import { COMBAT } from './combat.js';
@@ -443,9 +443,7 @@ export const SANDBOX = {
     if (o.zone !== 'battlefield' && o.zone !== 'stack') throw new GameError('Only permanents and spells have a controller');
     const t = livingPlayer(game, a.to);
     if (o.controller === t.id) throw new GameError(`${t.name} already controls it`);
-    o.controller = t.id;
-    o.summoningSick = o.zone === 'battlefield';
-    o.attacking = null; o.blocking = null; o.blocked = false;
+    setController(game, o, t.id);
     emitAbout(game, p, 'control', { uid: o.uid, to: t.id }, [o], (n) => `${p.name} gave control of ${n} to ${t.name}.`);
   },
 
@@ -669,6 +667,34 @@ export const SANDBOX = {
           const v = (x) => (x === 'X' ? n : x === '-X' ? -n : x);
           said = [act.pt && runEffect(game, { pump: act.pt.map(v), to }, c), ...act.keywords.map((k) => runEffect(game, { grantKeyword: k, to }, c))].filter(Boolean).join(', ');
         } else said = runEffect(game, { goad: true, to }, c);
+        break;
+      }
+      // Gain control: one clicked permanent, everything a filter matches, or all of one player's
+      // ("all creatures target opponent controls"); until end of turn, while you control ~, or for good
+      case 'control': {
+        let to = act.on;
+        let targets = [];
+        if (act.until === 'source' && !(o.zone === 'battlefield' && o.controller === p.id)) throw new GameError(`${card.name} must be on the battlefield under your control`);
+        if (act.on === 'pick') {
+          const t = onField(picked(), act.what);
+          if (!matches(game, act.filter, t, { controller: p.id, source: o.uid })) throw new GameError(`Choose ${act.what}`);
+          if (t.controller === p.id) throw new GameError('You already control it');
+          targets = [t.uid];
+          to = 'target';
+        } else if (act.on === 'player') {
+          const t = livingPlayer(game, a.pid);
+          if (t.id === p.id) throw new GameError('Choose another player');
+          targets = game.zones.battlefield.filter((u) => { const x = game.objects.get(u); return x.controller === t.id && matches(game, act.filter, x, { controller: p.id, source: o.uid }); });
+          to = 'target';
+        }
+        const c = { ...ctx, targets };
+        if (to !== 'target') targets.push(...game.zones.battlefield.filter((u) => { const x = game.objects.get(u); return x.controller !== p.id && matches(game, to.slice(4), x, { controller: p.id, source: o.uid }); }));
+        const v = act.until === 'eot' ? 'eot' : act.until === 'source' ? 'source' : true;
+        said = runEffect(game, { gainControl: v, to: 'target' }, c);
+        if (act.untap) runEffect(game, { tap: false, to: 'target' }, c);
+        if (act.haste) runEffect(game, { grantKeyword: 'haste', to: 'target' }, c);
+        if (said && (act.untap || act.haste)) said += ` (${[act.untap && 'untapped', act.haste && 'haste'].filter(Boolean).join(', ')})`;
+        if (!said) said = 'nothing to gain control of';
         break;
       }
       // Draw or mill X (the amount asked), scry or surveil X (the usual look at the top cards)

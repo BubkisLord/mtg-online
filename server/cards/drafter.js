@@ -413,7 +413,7 @@ export function sentence(s, ctx = {}) {
     if (x && y && !(x.target && y.target)) return { target: x.target || y.target, effects: [...x.effects, ...y.effects] };
   }
   // after a targeted sentence: "Tap target creature. … exile that creature."
-  if (ctx.it === 'target' && (m = /^(destroy|exile|tap|untap|return) (?:it|that creature|that permanent)( to its owner's hand)?$/i.exec(s)) && (m[1].toLowerCase() === 'return') === !!m[2]) return { effects: [{ [{ destroy: 'destroy', exile: 'exile', tap: 'tap', untap: 'untap', return: 'toHand' }[m[1].toLowerCase()]]: true }] };
+  if (ctx.it === 'target' && (m = /^(destroy|exile|tap|untap|return) (?:it|that creature|that permanent)( to its owner's hand)?$/i.exec(s)) && (m[1].toLowerCase() === 'return') === !!m[2]) return { effects: [m[1].toLowerCase() === 'untap' ? { tap: false } : { [{ destroy: 'destroy', exile: 'exile', tap: 'tap', return: 'toHand' }[m[1].toLowerCase()]]: true }] };
   if ((m = /^destroy (.+)$/i.exec(s)) && t(m[1])) return { target: t(m[1]), effects: [{ destroy: true }] };
   if ((m = /^exile (.+) until ~ leaves the battlefield$/i.exec(s)) && t(m[1]) && !t(m[1]).filter.startsWith('spell')) return { target: t(m[1]), effects: [{ exile: 'untilSourceLeaves' }] };
   if ((m = /^exile (.+)$/i.exec(s)) && t(m[1]) && !t(m[1]).filter.startsWith('spell')) return { target: t(m[1]), effects: [{ exile: true }] };
@@ -471,6 +471,11 @@ export function sentence(s, ctx = {}) {
   if ((m = /^counter target (activated or triggered ability|spell, activated ability, or triggered ability)$/i.exec(s))) return { target: { filter: /^spell/i.test(m[1]) ? 'spell.orAbility' : 'spell.ability' }, effects: [{ counter: 'target' }] };
   if ((m = /^counter (.+) unless its controller pays ((?:\{[0-9WUBRGC]\})+)$/i.exec(s)) && t(m[1])?.filter.startsWith('spell')) return { target: t(m[1]), effects: [{ counterUnless: m[2] }] };
   if ((m = /^counter (.+)$/i.exec(s)) && t(m[1])?.filter.startsWith('spell')) return { target: t(m[1]), effects: [{ counter: 'target' }] };
+  // Threaten: "gain control of target creature until end of turn"; Mind Flayer: "… for as long as you control ~"
+  if ((m = /^(?:until end of turn, )?gain control of (.+?)(?: (until end of turn)| for as long as you control ~)?$/i.exec(s)) && t(m[1]) && !/\b(?:each|all|up to)\b/i.test(m[1])) {
+    const eot = m[2] || /^until end of turn, /i.test(s);
+    return { target: t(m[1]), effects: [{ gainControl: eot ? 'eot' : / for as long as /i.test(s) ? 'source' : true }] };
+  }
   if ((m = /^(tap|untap) (.+)$/i.exec(s)) && (t(m[2]) || /^(enchanted|equipped) creature$/i.test(m[2]))) return aimed(r(m[2]), [{ tap: m[1].toLowerCase() === 'tap' }]);
   if ((m = /^(.+?) (?:has|have) base power and toughness (\d+)\/(\d+) until end of turn$/i.exec(s)) && r(m[1])) return aimed(r(m[1]), [{ basePt: [Number(m[2]), Number(m[3])] }]);
   if ((m = /^(.+?) gets? ([+-]\d+)\/([+-]\d+) until end of turn$/i.exec(s))) {
