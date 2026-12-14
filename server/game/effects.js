@@ -150,6 +150,9 @@ export function dealDamage(game, srcObj, t, n, { controller }) {
     if (/\bPlaneswalker\b/.test(c.type) && !c.creature) {
       o.counters.loyalty = Math.max(0, (o.counters.loyalty || 0) - n);
       o.loyaltySet = true;
+    } else if (srcObj && srcObj.zone === 'battlefield' && hasKeyword(game, srcObj, 'wither')) {
+      o.counters['-1/-1'] = (o.counters['-1/-1'] || 0) + n; // wither: -1/-1 counters instead of damage
+      if (deathtouch) o.deathtouched = true;
     } else {
       o.damage = (o.damage || 0) + n;
       if (deathtouch) o.deathtouched = true;
@@ -995,6 +998,13 @@ const EFFECTS = {
       out.push(opp.name);
     }
     return out.length ? `${p.name} encored ${card.name}: a token copy with haste attacks ${out.join(', ')} this turn` : null;
+  },
+  // A delayed trigger: { delayed: { step: 'upkeep' | 'end', nextTurn, do }, to } — the players `to`
+  // names do `do` at the beginning of that step (the next turn's, with nextTurn). triggers.js collects it.
+  delayed(game, ctx, spec, eff) {
+    const pids = who(game, ctx, eff.to || 'you').filter((x) => typeof x === 'string' && game.playerById(x));
+    for (const pid of pids) (game.delayed ||= []).push({ step: spec.step, afterTurn: spec.nextTurn ? game.turn?.number ?? 0 : -1, controller: pid, card: game.objects.get(ctx.stackUid)?.card ?? null, do: structuredClone(spec.do), text: `${ctx.name || 'A delayed ability'}: at the beginning of the ${spec.nextTurn ? "next turn's upkeep" : 'next end step'}` });
+    return pids.length ? `${pids.map((x) => game.playerName(x)).join(' and ')} will ${spec.do.map((d) => (d.draw ? `draw ${d.draw}` : 'act')).join(', ')} at the beginning of the ${spec.nextTurn ? "next turn's upkeep" : 'next end step'}` : null;
   },
   // Embalm / eternalize: a token copy of the exiled card, with its colours and P/T changed and Zombie
   // added to its types, and no mana cost. { graveyardCopy: { colors, pt?, addType } }

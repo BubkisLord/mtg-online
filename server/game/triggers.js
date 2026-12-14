@@ -236,6 +236,12 @@ function collect(game, ev) {
     each('yourEndStep', (x) => ev.step === 'end' && x.controller === ev.active);
     each('eachEndStep', () => ev.step === 'end');
     each('yourPrecombatMain', (x) => ev.step === 'main1' && x.controller === ev.active);
+    // delayed triggers (effects.js delayed): "at the beginning of the next turn's upkeep"
+    if (game.delayed?.length) {
+      const due = game.delayed.filter((d) => d.step === ev.step && (game.turn?.number ?? 0) > d.afterTurn);
+      game.delayed = game.delayed.filter((d) => !due.includes(d));
+      for (const d of due) add(null, d.card, d.controller, { on: 'delayed', do: d.do, text: d.text }, ev);
+    }
   }
   if (ev.type === 'targeted') {
     // Ward: whenever this becomes the target of a spell or ability an opponent controls.
