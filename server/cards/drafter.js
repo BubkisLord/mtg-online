@@ -28,10 +28,15 @@ const KIND = { creature: 'creature', creatures: 'creature', artifact: 'artifact'
 
 // "target creature an opponent controls" -> { filter: 'creature.notYou', upTo }; null if not understood.
 export function targetPhrase(s) {
-  let m = /^(?:(up to (one|two|three|four|five)) )?(?:another )?target (.+)$/i.exec(s.trim());
+  // "up to two target …", "two target …", "X target …" / "up to X target …" (X: the sentinel, while drafting)
+  let m = /^(?:(up to (one|two|three|four|five|7777)) |(two|three|four|five|7777) )?(?:another )?target (.+)$/i.exec(s.trim());
   if (/^any target$/i.test(s.trim())) return { filter: 'any' };
   if (!m) return null;
-  const upTo = m[1] ? num(m[2]) : null;
+  const cnt = (w) => (w === '7777' ? 'X' : num(w));
+  const upTo = m[1] ? cnt(m[2]) : null;
+  const count = m[3] ? cnt(m[3]) : null;
+  if (count != null) { const r = targetPhrase(s.trim().replace(/^\S+ /, '')); return r && !r.upTo ? { ...r, filter: r.filter.replace(/(^|\|)(creature|artifact|enchantment|land|permanent|planeswalker|player)s\b/g, '$1$2'), count } : null; }
+  m = [m[0], m[1], m[2], m[4]];
   const other = /\banother target\b/i.test(s);
   let rest = m[3].toLowerCase();
   const quals = [];
@@ -52,7 +57,7 @@ export function targetPhrase(s) {
   let kind;
   if (words.length > 1 && /^tokens?$/.test(words[words.length - 1])) { words.pop(); quals.push('token'); } // "target artifact token"
   const last = words.pop();
-  if (words.length >= 2 && words[words.length - 1] === 'or' && KIND[words[words.length - 2]] && KIND[last]) {
+  if (words.length >= 2 && (words[words.length - 1] === 'or' || words[words.length - 1] === 'and/or') && KIND[words[words.length - 2]] && KIND[last]) {
     kind = `${KIND[words[words.length - 2]]}|${KIND[last]}`; words.splice(-2);
   } else if (KIND[last]) kind = KIND[last];
   else return null;
@@ -208,6 +213,7 @@ const SENTINEL = 7777;
 function withX(v) {
   if (v === SENTINEL) return { forEach: 'X' };
   if (v === -SENTINEL) return { forEach: 'X', times: -1 };
+  if (v === SENTINEL + 1) return { forEach: 'X', times: 2 }; // twice X
   if (typeof v === 'string') { if (v.includes(String(SENTINEL))) throw new Error('X in text'); return v; }
   if (Array.isArray(v)) return v.map(withX);
   if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, withX(x)]));
@@ -215,11 +221,22 @@ function withX(v) {
 }
 export function sentence(s, ctx = {}) {
   let m;
+  // "Put a +1/+1 counter on each of up to two target creatures", "deals 3 damage to each of up to two
+  // target creatures": the same as "… up to two target creatures" (each target gets it)
+  // Support N: "Put a +1/+1 counter on each of up to N other target creatures."
+  if ((m = /^support (one|two|three|four|five|\d+|7777)$/i.exec(s))) return { target: { filter: 'creature.other', upTo: m[1] === '7777' ? 'X' : num(m[1]) }, effects: [{ addCounter: 1 }] };
+  if (/\beach of (?:up to )?(?:one|two|three|four|five|X|7777) targets?\b/.test(s)) return sentence(s.replace(/\beach of ((?:up to )?(?:one|two|three|four|five|X|7777) targets?)\b/, '$1'), ctx);
   // prepare cards: "this creature becomes prepared" (its spell can then be cast as a copy)
   if (/^(?:~|[Tt]his creature) becomes prepared$/.test(s)) return { effects: [{ prepare: true, to: 'self' }] };
   // a bare X from the cost (not "where X is …", not an X/X token)
   if (xFromCost && /\bX\b/.test(s) && !/\bwhere X is\b|\bX\/X\b|\btwice X\b|\bX or (?:less|greater|more)\b/.test(s)) {
     const r = sentence(s.replace(/\bX\b/g, String(SENTINEL)), ctx);
+    if (!r) return null;
+    try { return withX(r); } catch { return null; }
+  }
+  // "Create twice X 1/1 … tokens"
+  if (xFromCost && /^Create twice X /.test(s)) {
+    const r = sentence(s.replace(/^Create twice X /, `Create ${SENTINEL + 1} `), ctx);
     if (!r) return null;
     try { return withX(r); } catch { return null; }
   }
@@ -398,10 +415,10 @@ export function sentence(s, ctx = {}) {
   }
   if ((m = new RegExp(`^create ${N} tokens? that's a copy of (.+?)(, except it isn't legendary)?$`, 'i').exec(s))) {
     const n = num(m[1]);
-    if (m[3]) { const tp = t(m[2]); return tp && /^creature(\.you)?$/.test(tp.filter) && !tp.upTo ? { target: tp, effects: [{ copyToken: n, notLegendary: true }] } : null; }
+    if (m[3]) { const tp = t(m[2]); return tp && /^creature(\.you)?$/.test(tp.filter) && !tp.upTo && !tp.count ? { target: tp, effects: [{ copyToken: n, notLegendary: true }] } : null; }
     if (m[2] === '~') return { effects: [{ copyToken: n, to: 'self' }] };
     const tp = t(m[2]);
-    if (tp && /^(creature|artifact|permanent|artifact\|creature|creature\|artifact)(\.(you|other|nonlegendary))*$/.test(tp.filter) && !tp.upTo) return { target: tp, effects: [{ copyToken: n }] };
+    if (tp && /^(creature|artifact|permanent|artifact\|creature|creature\|artifact)(\.(you|other|nonlegendary))*$/.test(tp.filter) && !tp.upTo && !tp.count) return { target: tp, effects: [{ copyToken: n }] };
     return null;
   }
   if ((m = /^create (.+)$/i.exec(s))) { const tok = parseCreate(m[1]); return tok ? { effects: [{ createToken: tok }] } : null; }
@@ -503,13 +520,14 @@ export function partOf(text, ctx0 = {}) {
       if (out.target) return null;
       out.target = r.target.filter;
       if (r.target.upTo) out.upTo = r.target.upTo;
+      if (r.target.count) out.count = r.target.count; // "two target creatures", "X target creatures"
       ctx.it = 'target'; // "Put a +1/+1 counter on target creature. It gains trample…"
     }
     // a second target: "Target creature you control fights target creature …", or "It fights target
     // creature …" after a targeted sentence (what came before acts on the first)
     const second = r.target2 || r.second;
     if (second) {
-      if (!out.target || out.target2 || out.upTo) return null;
+      if (!out.target || out.target2 || out.upTo || out.count || second.count) return null;
       if (r.second) out.do = out.do.map((e) => (!('to' in e) || e.to === 'target' ? { ...e, to: 'target1' } : e));
       out.target2 = second.filter;
       if (second.upTo) out.upTo2 = true;
@@ -966,7 +984,7 @@ function draftScriptX(card) {
   if (/\bAura\b/.test(type)) {
     const ei = lines.findIndex((l) => /^Enchant /.test(l));
     const tp = ei >= 0 && targetPhrase(`target ${stripReminder(lines[ei]).replace(/^Enchant /, '')}`);
-    if (!tp || tp.upTo) return null;
+    if (!tp || tp.upTo || tp.count) return null;
     script.aura = tp.filter;
     lines.splice(ei, 1);
     did = true;
@@ -1017,7 +1035,7 @@ function draftScriptX(card) {
     if (spell && /^This spell costs \{1\} less to cast for each creature on the battlefield\.$/.test(line)) { script.costLess = 'perCreature'; did = true; continue; }
     // "As an additional cost to cast this spell, sacrifice a land" (Harrow, Deadly Dispute)
     const sacCost = (m = /^As an additional cost to cast (?:~|this spell), sacrifice an? ([a-z ]+?)\.$/.exec(line)) && targetPhrase(`target ${m[1]} you control`);
-    if (sacCost && !sacCost.upTo) { script.additional = { ...script.additional, sacrifice: sacCost.filter }; did = true; continue; }
+    if (sacCost && !sacCost.upTo && !sacCost.count) { script.additional = { ...script.additional, sacrifice: sacCost.filter }; did = true; continue; }
     if (spell && /^As an additional cost to cast (?:~|this spell), pay X life\.$/.test(line)) { script.additional = { ...script.additional, xLife: true }; did = true; continue; }
     if (/^As an additional cost to cast (?:~|this spell), discard a card\.$/.test(line)) { script.additional = { ...script.additional, discard: 1 }; did = true; continue; }
     // "Each other creature you control of the chosen type enters with an additional +1/+1 counter on it"
@@ -1136,7 +1154,7 @@ function draftScriptX(card) {
       const first = partOf(spellLines.slice(0, -1).map((l) => l.replace(/\.$/, '')).join('. '));
       const then = first && partOf(iff[2][0].toUpperCase() + iff[2].slice(1), first.target ? { it: 'target' } : {});
       if (!first || !then || then.target) return null;
-      extra = [first, { if: cond, ...(first.target && { target: first.target, ...(first.upTo && { upTo: first.upTo }) }), do: then.do }];
+      extra = [first, { if: cond, ...(first.target && { target: first.target, ...(first.upTo && { upTo: first.upTo }), ...(first.count && { count: first.count }) }), do: then.do }];
     }
     const part = !extra && partOf(spellLines.map((l) => l.replace(/\.$/, '')).join('. '));
     if (!extra && !part) return null;

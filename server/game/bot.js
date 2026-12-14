@@ -216,6 +216,13 @@ function spellPlay(st, pid, opp, hand, castable, step) {
     const cast = (targets) => ({ type: 'cast', uid: o.uid, face: f.face, targets, ...(modes && { modes }), ...kick(f) });
     if (t) {
       if (t.spell) continue; // a counter: for the opponent's turn
+      // "X target creatures": as many of the opponent's (or, helping, its own) as X can pay for
+      if (t.x) {
+        const pool = t.legal.map((u) => st.objects[u]).filter((x) => x && (helps(text) ? x.controller === pid : x.controller !== pid)).map((x) => x.uid);
+        const n = Math.min(pool.length, f.maxX || 0);
+        if (!n || (helps(text) && step !== 'main1')) continue;
+        return { ...cast(pool.slice(0, n)), x: n };
+      }
       // two targets (a fight or bite): my biggest creature at something of theirs it kills
       if (t.min > 1 || t.max > 1) {
         const mine = t.legal.map((u) => st.objects[u]).filter((x) => x && x.controller === pid && isCreature(st, x)).sort((x, y) => pt(st, y)[0] - pt(st, x)[0])[0];

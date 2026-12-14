@@ -326,7 +326,9 @@ function place(game, t) {
   if (!def.target) { putAbility(game, { ...t, name }); return true; }
   const src = { uid: null, sourceUid: t.source, controller: t.controller };
   const legal = legalTargets(game, src, def, t.controller);
-  const [min, max] = targetCount(def);
+  const [min0, max] = targetCount(def, game.objects.get(t.source)?.x ?? 0);
+  const min = Math.min(min0, legal.length); // "tap X target creatures" with fewer there: all of them
+  if (max === 0) { game.emit('trigger', { card: t.card, pid: t.controller, text: `${name}'s ability has X = 0 targets, so it does nothing.` }, { by: null, manual: false }); return true; }
   const optional = def.may || min === 0;
   if (!legal.length) {
     game.emit('trigger', { card: t.card, pid: t.controller, text: `${name}'s ability has no ${targetWord(def.target)} to target, so it does nothing.` }, { by: null, manual: false });

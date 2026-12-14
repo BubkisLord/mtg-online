@@ -163,6 +163,13 @@ export async function castCard(ctx, uid, { to = 'stack', manual = false, anyway 
     if (aimed) chosen = { ...chosen, targets: aimed.targets };
   }
   // A scripted spell with targets: picked here (by itself when there is only the one).
+  // "X target creatures" / "up to X target …": as many as the X chosen
+  if (chosen?.targets?.x) {
+    const n = Math.min(action.x || 0, chosen.targets.legal.length);
+    if (chosen.targets.x === 'exactly' && (action.x || 0) > chosen.targets.legal.length) { ui.toast(`${chosen.name} needs ${action.x} targets, and there are only ${chosen.targets.legal.length}`, { kind: 'error' }); return; }
+    chosen = { ...chosen, targets: { ...chosen.targets, min: chosen.targets.x === 'exactly' ? n : 0, max: n } };
+    if (n === 0) chosen = { ...chosen, targets: null };
+  }
   if (chosen?.targets && action.to === 'stack' && alt !== 'overload') { // overloaded: "each", no targets
     const ts = await chooseTargets(ctx, `${chosen.name}: choose ${chosen.targets.max > 1 ? 'targets' : 'a target'}`, chosen.targets);
     if (!ts) return;

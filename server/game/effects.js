@@ -15,7 +15,7 @@ import { moveObject, zoneList, drawCards, shuffleLibrary, removeObject, newObjec
 import { afterSpell, castFaces, maxX, costText, parseCost, taxFor, timingProblem, manaSources, sourcesFor, solve, applyPayment } from './mana.js';
 import { scriptByName } from '../cards/registry.js';
 import { characteristics, hasKeyword, isCreature } from './layers.js';
-import { legalTargets, pickTargets, targetName, targetCount, slotsStillLegal, canTarget } from './targets.js';
+import { legalTargets, pickTargets, targetName, targetCount, xTargets, slotsStillLegal, canTarget } from './targets.js';
 import { checkIf } from './triggers.js';
 import { matches, withAmounts, handCardFits, handCardWords } from './targets-filter.js';
 import { tokenSpec } from '../cards/tokens.js';
@@ -50,7 +50,7 @@ export function modesFor(game, o, face, pid) {
     if (!part.target) return { index, text: part.text, ok: true, targets: null };
     const [min, max] = targetCount(part);
     const legal = legalTargets(game, { ...o, controller: pid }, part, pid);
-    return { index, text: part.text, ok: canTarget(game, { ...o, controller: pid }, part, pid), targets: { legal, min, max, spell: String(part.target).startsWith('spell') } };
+    return { index, text: part.text, ok: canTarget(game, { ...o, controller: pid }, part, pid), targets: { legal, min, max, spell: String(part.target).startsWith('spell'), ...(xTargets(part) && { x: part.count === 'X' ? 'exactly' : 'upTo' }) } };
   });
 }
 
@@ -1002,7 +1002,7 @@ export function resolveScripted(game, o, script, spellName, { ask }) {
   const parts = script.spell || [];
   const part = targetedPart(script);
   if (!o.resolving) {
-    if (part && !o.targets?.length && targetCount(part)[0] > 0) {
+    if (part && !o.targets?.length && targetCount(part, o.x ?? 0)[0] > 0) {
       if (!o.ability) return false;
       removeObject(game, o);
       game.emit('resolve', { uid: o.uid, newUid: null, text: `${spellName}'s ability has no targets and does nothing.` }, { by: null, manual: false });
@@ -1073,7 +1073,7 @@ export function castTargetsFor(game, o, face, pid) {
   const part = targetedPart(scriptFor(game, o, face));
   if (!part) return null;
   const [min, max] = targetCount(part);
-  return { legal: legalTargets(game, { ...o, controller: pid }, part, pid), min, max, spell: String(part.target).startsWith('spell') };
+  return { legal: legalTargets(game, { ...o, controller: pid }, part, pid), min, max, spell: String(part.target).startsWith('spell'), ...(xTargets(part) && { x: part.count === 'X' ? 'exactly' : 'upTo' }) };
 }
 
 // For the response window, sent only to this player: the scripted counters in hand or the command
