@@ -996,6 +996,21 @@ const EFFECTS = {
     }
     return out.length ? `${p.name} encored ${card.name}: a token copy with haste attacks ${out.join(', ')} this turn` : null;
   },
+  // Embalm / eternalize: a token copy of the exiled card, with its colours and P/T changed and Zombie
+  // added to its types, and no mana cost. { graveyardCopy: { colors, pt?, addType } }
+  graveyardCopy(game, ctx, spec) {
+    const p = pl(game, ctx.controller);
+    const st = ctx.stackUid && game.objects.get(ctx.stackUid);
+    const card = st && game.card(st.card);
+    if (!p || !card) return null;
+    const script = scriptByName(card.name, card);
+    const o = newObject(game, { card: card.id, owner: p.id, controller: p.id, zone: 'battlefield', token: { name: card.name, pt: spec.pt || null, colors: [...spec.colors], types: `Token ${card.type}`, text: card.text || '', keywords: [...(card.keywords || [])], copy: true, noCost: true, ...(script && { script }) } });
+    if (spec.addType && !new RegExp(`\\b${spec.addType}\\b`).test(card.type)) o.addTypes = [spec.addType];
+    game.zones.battlefield.push(o.uid);
+    o.summoningSick = true;
+    (game.trig ||= []).push({ type: 'move', from: null, to: 'battlefield', oldUid: null, newUid: o.uid, card: card.id, face: 0, controller: p.id, owner: p.id, token: true, creature: /\bCreature\b/.test(card.type), land: false, keywords: [...(card.keywords || [])], counters: {} });
+    return `${p.name} created a token copy of ${card.name} (a Zombie)`;
+  },
   // Station: charge counters on this equal to the tapped creature's power (triggers.js records it).
   station(game, ctx) {
     const st = ctx.stackUid && game.objects.get(ctx.stackUid);

@@ -129,7 +129,7 @@ export async function castCard(ctx, uid, { to = 'stack', manual = false, anyway 
     }
     // Convoke / delve: which creatures to tap and which graveyard cards to exile to help pay.
     if (f.help?.creatures?.length && !alt) {
-      const c = await ui.pickOnTable(`Convoke ${f.name}: click the creatures to tap to help pay (each pays {1} or one of its colour)`, f.help.creatures.map((u) => ({ value: u, label: targetLabel(state, u, ctx.me) })), { min: 0, max: f.help.creatures.length, okLabel: 'Continue' });
+      const c = await ui.pickOnTable(f.help.improvise && !f.help.convoke ? `Improvise ${f.name}: click the artifacts to tap to help pay (each pays {1})` : `Convoke ${f.name}: click the creatures to tap to help pay (each pays {1} or one of its colour)`, f.help.creatures.map((u) => ({ value: u, label: targetLabel(state, u, ctx.me) })), { min: 0, max: f.help.creatures.length, okLabel: 'Continue' });
       if (!c) return;
       if (c.length) action.convoke = c;
     }

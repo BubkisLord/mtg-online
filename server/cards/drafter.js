@@ -491,7 +491,7 @@ export function sentence(s, ctx = {}) {
   if ((m = /^investigate( twice)?$/i.exec(s))) return { effects: [{ createToken: { kind: 'Clue', n: m[1] ? 2 : 1 } }] };
   // "you lose 1 life and create a 1/1 …" (Bitterblossom): both halves templates, one target at most
   if ((m = /^(.+?) and ((?:create|draw|scry|surveil|investigate|you gain|you lose|mill|put|untap|after this) .+)$/i.exec(s))) {
-    const x = sentence(m[1], ctx), y = sentence(m[2][0].toUpperCase() + m[2].slice(1), ctx);
+    const x = sentence(m[1], ctx), y = sentence(m[2][0].toUpperCase() + m[2].slice(1), x?.target ? { ...ctx, it: 'target' } : ctx);
     if (x && y && !(x.target && y.target)) return { target: x.target || y.target, effects: [...x.effects, ...y.effects] };
   }
   if ((m = SEARCH.exec(s))) {
@@ -579,7 +579,7 @@ export function partOf(text, ctx0 = {}) {
       if (r.target.upTo) out.upTo = r.target.upTo;
       if (r.target.count) out.count = r.target.count; // "two target creatures", "X target creatures"
       ctx.it = 'target'; // "Put a +1/+1 counter on target creature. It gains trample…"
-    }
+    } else if (r.effects.length && r.effects.every((e) => e.to === 'self')) ctx.it = 'self'; // "Put a +1/+1 counter on ~. It can't be blocked this turn."
     // a second target: "Target creature you control fights target creature …", or "It fights target
     // creature …" after a targeted sentence (what came before acts on the first)
     const second = r.target2 || r.second;
@@ -1017,7 +1017,7 @@ function draftScriptX(card) {
   if (!lines.length) return null;
   const script = { status: 'full', drafted: true };
   const spell = /\b(Instant|Sorcery)\b/.test(type);
-  const selfWords = /\b(this (?:creature|land|artifact|enchantment|spell|Equipment|Aura|Vehicle|Spacecraft|token)|this)\b(?= (?:deals|enters|dies|attacks|gets|gains|leaves|has|can't|is the chosen type|enter as a copy))|(?<=Sacrifice )this (?:creature|land|artifact|enchantment|Vehicle|Spacecraft)|(?<=(?:counters?|counter) on )this (?:creature|artifact|Spacecraft)/gi;
+  const selfWords = /\b(this (?:creature|land|artifact|enchantment|spell|Equipment|Aura|Vehicle|Spacecraft|token)|this)\b(?= (?:deals|enters|dies|attacks|gets|gains|leaves|has|can't|is the chosen type|enter as a copy|or another))|(?<=Sacrifice )this (?:creature|land|artifact|enchantment|Vehicle|Spacecraft)|(?<=(?:counters?|counter) on )this (?:creature|artifact|Spacecraft)/gi;
   let did = false, manual = false, spellLines = null, overload = false;
   // "Choose one —" then "• …" lines: a modal spell, each mode a part
   const HEAD = /^Choose (one|two|one or more|one or both)(?: —|\. If you control a commander as you cast (?:this spell|~|[^,]+), you may choose both instead\.)$/;

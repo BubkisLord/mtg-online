@@ -78,6 +78,8 @@ export const KEYWORDS = {
   // Convoke and delve: help paying as it's cast (mana.js helped; the cast action's convoke / delve).
   convoke: { glossary: 'convoke', rules: 'casting' },
   delve: { glossary: 'delve', rules: 'casting' },
+  // Improvise: tap artifacts to help pay, each paying {1} (the same convoke action)
+  improvise: { glossary: 'improvise', rules: 'casting' },
   flashback: { glossary: 'flashback', rules: 'casting', alt: (text) => altCost(text, 'Flashback'), from: 'graveyard' },
   evoke: { glossary: 'evoke', rules: 'casting', alt: (text) => altCost(text, 'Evoke') },
   // Overload: cast for this cost, "target" reads "each" (the script's overload part, effects.js scriptFor)
@@ -97,11 +99,19 @@ export const KEYWORDS = {
       return m ? { cost: `${m[1]}, exile`, from: 'graveyard', speed: 'sorcery', text: `Encore ${m[1]}: for each opponent, a token copy with haste that attacks them this turn; sacrifice them at the next end step.`, do: [{ encore: true }] } : null;
     },
   },
+  // Embalm / Eternalize {cost}: from your graveyard, exile it: a token copy that's a Zombie too, white
+  // (embalm) or a black 4/4 (eternalize), with no mana cost (effects.js graveyardCopy). Sorcery speed.
+  embalm: { glossary: 'embalm', rules: 'activated', fromGraveyard: (text) => zombieCopy(text, 'Embalm', { colors: ['W'] }, "a token copy that's white and a Zombie") },
+  eternalize: { glossary: 'eternalize', rules: 'activated', fromGraveyard: (text) => zombieCopy(text, 'Eternalize', { colors: ['B'], pt: [4, 4] }, "a token copy that's a 4/4 black Zombie") },
   morbid: { glossary: 'morbid', rules: 'condition' },
   landfall: { glossary: 'landfall', rules: 'condition' },
   scry: { glossary: 'scry', rules: 'action' },
 };
 
+function zombieCopy(text, word, spec, what) {
+  const m = new RegExp(`^${word} ((?:\\{[^}]+\\})+)`, 'm').exec(text || '');
+  return m ? { cost: `${m[1]}, exile`, from: 'graveyard', speed: 'sorcery', text: `${word} ${m[1]}: ${what}.`, do: [{ graveyardCopy: { ...spec, addType: 'Zombie' } }] } : null;
+}
 function cycle(text, word, effect, what) {
   const m = new RegExp(`^${word} ((?:\\{[^}]+\\})+)`, 'm').exec(text || '');
   return m ? { cost: `${m[1]}, discard`, from: 'hand', text: `${word} ${m[1]}: ${what}`, do: [effect] } : null;

@@ -506,17 +506,26 @@ export function helped(cost, help) {
 // Whether a card can be cast with convoke / delve -> { convoke, delve } (keywords).
 export function castHelpOf(card) {
   const ks = (card?.keywords || []).map((k) => k.toLowerCase());
-  return { convoke: ks.includes('convoke'), delve: ks.includes('delve') };
+  const improvise = ks.includes('improvise') || /^Improvise\b/m.test(card?.text || '');
+  return { convoke: ks.includes('convoke'), delve: ks.includes('delve'), improvise };
 }
-// Everything that could help pay for o: my untapped creatures (convoke), my other graveyard cards (delve).
+// Everything that could help pay for o: my untapped creatures (convoke) or artifacts (improvise: each
+// pays {1}), my other graveyard cards (delve).
 export function helpAvailable(game, pid, o) {
   const h = castHelpOf(game.card(o.card));
   return {
-    creatures: h.convoke ? game.zones.battlefield.filter((u) => { const x = game.objects.get(u); return x.controller === pid && !x.tapped && characteristics(game, x).creature; }) : [],
+    creatures: h.convoke || h.improvise ? game.zones.battlefield.filter((u) => { const x = game.objects.get(u); const c = characteristics(game, x); return x.controller === pid && !x.tapped && ((h.convoke && c.creature) || (h.improvise && /\bArtifact\b/.test(c.type))); }) : [],
+    ...(h.improvise && { improvise: true, convoke: h.convoke }),
     graveyard: h.delve ? (game.zones.byPlayer[pid]?.graveyard || []).filter((u) => u !== o.uid) : [],
   };
 }
-export const helpFrom = (game, creatures, graveyard) => ((creatures?.length || graveyard?.length) ? { colors: (creatures || []).map((u) => characteristics(game, game.objects.get(u)).colors || []), delve: (graveyard || []).length } : null);
+// Each tapped helper pays {1} or one of its colours (convoke; an artifact tapped to improvise pays {1}).
+export const helpFrom = (game, creatures, graveyard, card = null) => {
+  if (!creatures?.length && !graveyard?.length) return null;
+  const h = card ? castHelpOf(card) : { convoke: true };
+  const colorsOf = (u) => { const c = characteristics(game, game.objects.get(u)); return h.convoke && c.creature ? c.colors || [] : []; };
+  return { colors: (creatures || []).map(colorsOf), delve: (graveyard || []).length };
+};
 
 export function paymentFor(game, p, o, { face = 0, x = 0, pay = null, cost: costStr = null, help = null } = {}) {
   const f = castFaces(game.card(o.card))[face];
@@ -587,8 +596,8 @@ export function castableFor(game, pid) {
       const av = helpAvailable(game, pid, o);
       let help = null;
       if (av.creatures.length || av.graveyard.length) {
-        const all = { ...helpFrom(game, av.creatures, av.graveyard), tapped: av.creatures };
-        help = { creatures: av.creatures, graveyard: av.graveyard, ok: maxX(game, p, o, f.face, null, all) >= 0 };
+        const all = { ...helpFrom(game, av.creatures, av.graveyard, game.card(o.card)), tapped: av.creatures };
+        help = { creatures: av.creatures, graveyard: av.graveyard, ok: maxX(game, p, o, f.face, null, all) >= 0, ...(av.improvise && { improvise: true, convoke: !!av.convoke }) };
       }
       // kicker: the cost and how many times it can be paid now
       const k = kickerOf(game.card(o.card), f.face);
