@@ -13,6 +13,7 @@ import { raise } from './top-layer.js';
 import { renderCard, symbolsHTML } from './card-frame.js';
 import { searchWiki, resolveLink, browse, entryByKey, KINDS } from './wiki-data.js';
 import { TUTORIALS, GROUPS } from './tutorial-data.js';
+import { LESSONS, lessonsDone } from './lesson-data.js';
 
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -426,7 +427,20 @@ function learnWelcome() {
     <p class="wk-lede">Short, skippable guides. Start with the basics if you're new, or jump to whatever you need.</p>
     <p class="wk-progress-line">${done.size} of ${TUTORIALS.length} finished.</p>
     ${next ? `<p><a href="#" class="wk-link wk-big" data-open="tutorial:${esc(next.id)}">${done.size ? 'Next up' : 'Start'}: ${esc(next.title)} ${I.next}</a></p>` : '<p>You\'ve finished them all. Search the wiki any time for the details.</p>'}
-    ${practiceBox()}`, null);
+    ${practiceBox()}
+    ${lessonsBox()}`, null);
+}
+
+// Lessons (public/lesson-data.js): one-turn puzzles on a set-up board. app.js starts one from
+// data-lesson. Offered out of a game, and in a practice game (it only leaves the practice table).
+function lessonsBox() {
+  if (inGame() && !document.querySelector('.tb-coach')) return '';
+  const done = lessonsDone();
+  return `<section class="wk-lessons"><h3>Lessons</h3>
+    <p class="wk-rsum">Short puzzles against the bot, each on a board set up to teach one idea. Win in one turn. ${done.size} of ${LESSONS.length} won.</p>
+    <ol class="wk-lesson-list">${LESSONS.map((l, i) => `<li><button type="button" class="wk-lesson${done.has(l.id) ? ' done' : ''}" data-lesson="${esc(l.id)}">
+      <span class="wk-lesson-n">${done.has(l.id) ? I.check : i + 1}</span>
+      <span class="wk-lesson-txt"><b>${esc(l.title)}</b><small>${esc(l.blurb)}</small></span>${I.next}</button></li>`).join('')}</ol></section>`;
 }
 
 // A practice game against a bot, with tips on the table (app.js starts it from data-practice).
@@ -475,7 +489,7 @@ function finishTutorial() {
     <p class="wk-lede">That's “${esc(t.title)}” done. ${done.size} of ${TUTORIALS.length} tutorials finished.</p>
     ${next ? `<p><a href="#" class="wk-link wk-big" data-open="tutorial:${esc(next.id)}">Next: ${esc(next.title)} ${I.next}</a></p><p class="wk-rsum">${esc(next.blurb)}</p>` : '<p>That was the last one. Press <kbd>' + esc(WIKI_KEY) + '</kbd> whenever you want to look something up.</p>'}
     <p><a href="#" class="wk-link" data-open="tutorial:${esc(t.id)}">Read it again</a></p>
-    ${t.group === 'start' ? practiceBox() : ''}`, `done:${t.id}`);
+    ${t.group === 'start' ? practiceBox() + lessonsBox() : ''}`, `done:${t.id}`);
   listTutorials();
 }
 

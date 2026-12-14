@@ -4,6 +4,11 @@
 // coachTip(state, me) -> { id, title, text, wiki? } or null. `id` names the situation (the same tip
 // for the same moment), `text` may use **bold**, and `wiki` is a wiki key ("article:…", "term:…",
 // "tutorial:…") for "Read more".
+//
+// In a lesson (state.lesson, public/lesson-data.js) the tip is the lesson's own: its brief while it runs,
+// with `lesson` { id, state: 'playing' | 'won' | 'failed', goal, hint, takeaway, next } and `step` (the
+// usual tip for this moment, as a line under it); then the result, with what comes next.
+import { lessonById, lessonResult, nextLesson } from '../lesson-data.js';
 
 const isType = (card, t) => new RegExp(`\\b${t}\\b`).test(card?.type || card?.faces?.[0]?.type || '');
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
@@ -18,6 +23,22 @@ const canAttack = (o) => !o.tapped && (!o.summoningSick || hasKw(o, 'haste')) &&
 
 export function coachTip(st, me) {
   if (!st || !me || !st.practice) return null;
+  const lesson = st.lesson && lessonById(st.lesson);
+  return lesson ? lessonTip(st, me, lesson) : gameTip(st, me);
+}
+
+function lessonTip(st, me, l) {
+  const result = lessonResult(st, me);
+  const n = nextLesson(l.id);
+  const lesson = { id: l.id, state: result, goal: l.goal, hint: l.hint, takeaway: l.takeaway, next: n ? { id: n.id, title: n.title } : null };
+  if (result === 'won') return { id: `lesson-won:${l.id}`, title: 'Lesson won!', text: l.takeaway, wiki: l.wiki, lesson };
+  if (result === 'failed') return { id: `lesson-failed:${l.id}`, title: 'Not this time', text: `The turn ended with the bot still in the game. **Try again** sets the same board up. ${l.hint}`, wiki: l.wiki, lesson };
+  if (!result) return null;
+  const step = gameTip(st, me);
+  return { id: `lesson:${l.id}:${step?.id || ''}`, title: l.title, text: l.brief, wiki: l.wiki, lesson, step: step ? step.text : null };
+}
+
+function gameTip(st, me) {
   const meP = st.players?.find((p) => p.id === me);
   const opp = st.players?.find((p) => p.id !== me);
   if (!meP) return null;
@@ -38,7 +59,7 @@ export function coachTip(st, me) {
   if (st.phase === 'ended') {
     const won = st.winner === me || (meP && !meP.lost && opp?.lost);
     return won
-      ? { id: 'won', title: 'You won!', text: `That's a whole game of Magic. Try another practice game from the Learn tab, read the Free-for-all and Commander guides, or set up a real table with friends.`, wiki: 'tutorial:ffa' }
+      ? { id: 'won', title: 'You won!', text: `That's a whole game of Magic. Try a lesson or another practice game from the Learn tab, read the Free-for-all and Commander guides, or set up a real table with friends.`, wiki: 'tutorial:ffa' }
       : { id: 'lost', title: 'Good game', text: 'The bot won this one. Have another go from the Learn tab: attack when the bot has no good blocks, and keep Lightning Bolt for a flier.', wiki: 'tutorial:basics' };
   }
   if (st.phase !== 'playing') return null;

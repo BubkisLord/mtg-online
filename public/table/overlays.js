@@ -5,6 +5,7 @@ import { withTokenArt } from '../token-art.js';
 import { h, esc, cardOf, cardName, playerColour, initials, plural, ICON, tokenCard, clamp } from './util.js';
 import { cardEl } from './cards.js';
 import { moveObj } from './actions.js';
+import { nextLesson } from '../lesson-data.js';
 
 const COMMON_TOKENS = [
   { name: 'Soldier', pt: [1, 1], colors: ['W'], types: 'Creature — Soldier', text: '' },
@@ -284,10 +285,19 @@ function makeOverlays(ctx) {
         h('div.tb-res-foot', {},
           h('button.tb-btn', { type: 'button', text: 'View board', on: { click: () => { ctx.dismissed.results = true; renderResults(); } } }),
           h('button.tb-btn', { type: 'button', text: 'Back to lobby', on: { click: () => ctx.onLeave() } }),
-          ctx.me ? h('button.tb-btn.primary.big', { type: 'button', text: 'Rematch', on: { click: () => ctx.send({ type: 'rematch' }) } }) : null)));
+          ...(ctx.me && st.lesson ? lessonButtons(st, win) // a lesson: on to the next one, or the same board again (app.js, data-lesson)
+            : [ctx.me ? h('button.tb-btn.primary.big', { type: 'button', text: 'Rematch', on: { click: () => ctx.send({ type: 'rematch' }) } }) : null]))));
     host.append(el);
     results = { el, sig };
     if (ctx.settings.duration) el.querySelector('.tb-res-inner').animate([{ opacity: 0, transform: 'translateY(24px) scale(.98)' }, { opacity: 1, transform: 'none' }], { duration: 420, easing: 'cubic-bezier(.2,.7,.3,1)' });
+  }
+  function lessonButtons(st, win) {
+    const next = win && nextLesson(st.lesson);
+    return [
+      h('button.tb-btn', { type: 'button', 'data-lesson': st.lesson, text: win ? 'Play it again' : 'Try again' }),
+      next ? h('button.tb-btn.primary.big', { type: 'button', 'data-lesson': next.id, text: `Next lesson: ${next.title}` })
+        : h('button.tb-btn.primary.big', { type: 'button', 'data-wiki': 'learn', text: win ? 'Back to Learn' : 'All lessons' }),
+    ];
   }
   function sparkline(vals) {
     const w = 120, hgt = 30, max = Math.max(...vals, 1), min = Math.min(...vals, 0);

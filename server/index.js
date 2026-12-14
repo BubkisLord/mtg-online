@@ -20,7 +20,8 @@ import { recordGame, readStops, saveStops } from './profiles-store.js';
 import { makeApi } from './api.js';
 import { saveGame, loadGame, loadAllGames, deleteGame, inProgress } from './games-store.js';
 import { syncLibrary } from './decks/library-sync.js';
-import { practiceDecks, practiceDeck } from './practice.js';
+import { practiceDecks, practiceDeck, setupLesson } from './practice.js';
+import { lessonById } from '../public/lesson-data.js';
 
 let config;
 try { config = loadConfig(); } catch (e) {
@@ -403,6 +404,17 @@ wss.on('connection', (ws, req) => {
         case 'practice': { // a practice game: me against a bot, fixed decks, I play first, the coach's tips on
           if (who.spectator) throw new GameError('Spectators can only watch');
           const decks = practiceDecks(db);
+          // Out of a practice game into another (Try again, Next lesson): the old one has nobody else in
+          // it, so it goes for good instead of waiting to be cleaned up.
+          const old = games.get(ws.gameCode);
+          if (old?.game.practice && old.game.playerById(ws.playerId) && !old.game.players.some((x) => !x.bot && x.id !== ws.playerId)) {
+            detach(ws); ws.gameCode = null;
+            if (![...old.sockets.keys()].some((k) => !isSpectator(k))) {
+              clearTimeout(old.closeTimer); clearTimeout(old.botTimer); clearTimeout(old.clock);
+              games.delete(old.game.code); deleteGame(old.game.code);
+              for (const [, set] of old.sockets) for (const sock of set) { send(sock, { type: 'closed', code: old.game.code }); sock.gameCode = null; sock.playerId = null; }
+            }
+          }
           let code = randomCode();
           while (games.has(code)) code = randomCode();
           const game = new Game(code, { db });
@@ -412,7 +424,13 @@ wss.on('connection', (ws, req) => {
           game.setOption('responseWindow', 6); // a little longer to read what's on the stack
           game.chooseDeck(p.id, decks.you); game.setReady(p.id, true);
           game.chooseDeck(bot.id, decks.bot); game.setReady(bot.id, true);
-          game.start({ [p.id]: decks.you, [bot.id]: decks.bot }, { db, first: p.id });
+          // A lesson (msg.lesson, public/lesson-data.js): a board set up for one idea instead of a whole game.
+          const lesson = typeof msg.lesson === 'string' ? lessonById(msg.lesson) : null;
+          if (msg.lesson && !lesson) throw new GameError('No such lesson');
+          if (lesson) {
+            game.start({}, { db, first: p.id });
+            setupLesson(game, db, lesson, { you: p.id, bot: bot.id });
+          } else game.start({ [p.id]: decks.you, [bot.id]: decks.bot }, { db, first: p.id });
           const entry = newEntry(game);
           games.set(code, entry);
           persist(entry);
