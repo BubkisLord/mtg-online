@@ -175,8 +175,11 @@ export function parseManaAbilities(text) {
   let m2;
   for (let line of String(text || '').split('\n')) {
     line = line.trim().replace(/^\((.*)\)$/, '$1');
-    const m = /^\{T\}: Add ([^.]+)\.\s*(.*)$/.exec(line);
+    // "{T}, Pay 1 life: Add one mana of any color." (Spire of Industry): the life is paid like pain
+    const m = /^\{T\}(?:, Pay (\d+) life)?: Add ([^.]+)\.\s*(.*)$/.exec(line);
     if (!m) continue;
+    const lifeCost = m[1] ? Number(m[1]) : 0;
+    m.splice(1, 1);
     const what = m[1].trim();
     const syms = [...what.matchAll(/\{([WUBRGC])\}/g)].map((x) => x[1]);
     let choices = null;
@@ -194,7 +197,7 @@ export function parseManaAbilities(text) {
     // "Add {C} for each charge counter on this artifact" (Everflowing Chalice), "{G} for each +1/+1
     // counter on this creature" (Gyre Sage): worked out on the battlefield
     else if (syms.length === 1 && (m2 = /^\{[WUBRGC]\} for each (\S+) counter on (?:~|this \w+)$/i.exec(what))) choices = { perCounter: m2[1], sym: syms[0] };
-    if (choices) out.push({ choices, extra: m[2].trim() });
+    if (choices) out.push({ choices, extra: m[2].trim(), ...(lifeCost && { lifeCost }) });
   }
   // "{T}, Remove a charge counter from this land: Add one mana of any color." (Vivid lands)
   for (const m of String(text || '').matchAll(/^\{T\}, Remove an? (\w+) counter from [^:]+: Add one mana of any colou?r\.$/gm)) out.push({ choices: WUBRG.map((c) => [c]), extra: '', counter: m[1] });
@@ -206,8 +209,10 @@ const BASIC = { Plains: 'W', Island: 'U', Swamp: 'B', Mountain: 'R', Forest: 'G'
 // What an object on the battlefield can tap for: its current face's text (tokens: their own text).
 // Filter mana: "{1}, {T}: Add {G}{W}." (signets, filter lands) or "{R/W}, {T}: Add {R}{R}, {R}{W}, or
 // {W}{W}." -> { cost: null (one generic) | ['R', 'W'] (one hybrid pip), units: [[...], [...]] } or null.
-const FILTER = /^\{(1|[WUBRG]\/[WUBRG])\}, \{T\}: Add ((?:\{[WUBRGC]\})+(?:(?:, | or |, or )(?:\{[WUBRGC]\})+)*)\.$/m;
-export const isFilterLine = (line) => { const m = FILTER.exec(line); return !!m && m[2].split(/, or |, | or /).every((x, _, all) => x.match(/[WUBRGC]/g).length === all[0].match(/[WUBRGC]/g).length); };
+// "{1}, {T}: Add one mana of any color." (Heap Gate, H.E.R.B.I.E.) filters too.
+const FILTER = /^\{(1|[WUBRG]\/[WUBRG])\}, \{T\}: Add ((?:\{[WUBRGC]\})+(?:(?:, | or |, or )(?:\{[WUBRGC]\})+)*|one mana of any colou?r)\.$/m;
+const filterCombos = (what) => (/^one mana/.test(what) ? WUBRG.map((c) => [c]) : what.split(/, or |, | or /).map((x) => x.match(/[WUBRGC]/g)));
+export const isFilterLine = (line) => { const m = FILTER.exec(line); return !!m && filterCombos(m[2]).every((x, _, all) => x.length === all[0].length); };
 export function filterAbilityOf(game, o) {
   if (o.faceDown || o.token) return null;
   const card = game.card(o.card);
@@ -215,7 +220,7 @@ export function filterAbilityOf(game, o) {
   const text = (o.face && face ? face.text : card?.text ?? face?.text) || '';
   const m = FILTER.exec(text.replace(/\s*\([^)]*\)/g, ''));
   if (!m) return null;
-  const combos = m[2].split(/, or |, | or /).map((x) => x.match(/[WUBRGC]/g));
+  const combos = filterCombos(m[2]);
   if (!combos.every((c) => c.length === combos[0].length)) return null;
   const units = combos[0].map((_, i) => [...new Set(combos.map((c) => c[i]))]);
   return { cost: m[1] === '1' ? null : m[1].split('/'), units };
@@ -271,6 +276,9 @@ export function manaAbilitiesOf(game, o) {
     if (!a.choices.length) return false;
     if (a.counter && !(o.counters?.[a.counter] > 0)) return false;
     // "Activate only if you control five or more lands." (Temple of the False God)
+    // "Activate only if you control an artifact." (Spire of Industry)
+    const kind = /Activate only if you control an? (artifact|creature|enchantment|[A-Z][a-z]+)\b/i.exec(a.extra || '');
+    if (kind && !game.zones.battlefield.some((u) => { const x = game.objects.get(u); return x.controller === o.controller && new RegExp(`\\b${kind[1]}\\b`, 'i').test(characteristics(game, x).type); })) return false;
     const need = /Activate only if you control (\w+) or more lands/i.exec(a.extra || '');
     if (need) {
       const n = { two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7 }[need[1].toLowerCase()] ?? Number(need[1]);
@@ -309,13 +317,14 @@ export function manaSources(game, pid) {
     const open = new Set(singles.filter((a) => !a.only).flatMap((a) => a.choices.map((c) => c[0])));
     const only = restricted.length ? { ...restricted[0].only, colors: [...new Set(restricted.flatMap((a) => a.choices.map((c) => c[0])))].filter((c) => !open.has(c)) } : (!singles.length && abilities[0].only ? { ...abilities[0].only, colors: COLORS } : null);
     const pain = {};
-    for (const a of abilities) { const m = PAIN.exec(a.extra || ''); if (m) for (const ch of a.choices) for (const c of ch) pain[c] = Math.max(pain[c] || 0, Number(m[1])); }
+    for (const a of abilities) { const m = PAIN.exec(a.extra || ''); const n = a.lifeCost || (m ? Number(m[1]) : 0); if (n) for (const ch of a.choices) for (const c of ch) pain[c] = Math.max(pain[c] || 0, n); }
+    const lifePaid = abilities.some((a) => a.lifeCost);
     // Colours only a counter-costing ability makes (Vivid lands): taking one removes a counter.
     const free = new Set(singles.filter((a) => !a.counter).flatMap((a) => a.choices.map((c) => c[0])));
     const costly = singles.find((a) => a.counter);
     const counterCost = costly ? { kind: costly.counter, colors: WUBRG.filter((c) => !free.has(c)) } : null;
     const extra = (singles.length ? singles : abilities).map((a) => a.extra).filter((x) => x && !PAIN.test(x) && !/^Activate only if/i.test(x))[0] || '';
-    out.push({ uid, units, creature, snow: /\bSnow\b/.test(type), extra, pain, name: game.cardName(o), ...(filter && { filter }), ...(abilities[0].sacrifice && { sacrifice: true, extra: 'sacrificed it' }), ...(only?.colors.length && { only }), ...(counterCost?.colors.length && { counterCost }) });
+    out.push({ uid, units, creature, snow: /\bSnow\b/.test(type), extra, pain, ...(lifePaid && { lifePaid }), name: game.cardName(o), ...(filter && { filter }), ...(abilities[0].sacrifice && { sacrifice: true, extra: 'sacrificed it' }), ...(only?.colors.length && { only }), ...(counterCost?.colors.length && { counterCost }) });
   }
   return out;
 }
@@ -429,7 +438,7 @@ function solveSlots(slots, { pool, sources, life, demand }) {
     const s = sources[si];
     const hurt = painOf(s.pain, used);
     const counter = s.counterCost && used.some((c) => s.counterCost.colors.includes(c)) ? s.counterCost.kind : null;
-    res.tap.push({ uid: s.uid, made: used, name: s.name, extra: hurt ? `it dealt ${hurt} damage to you` : counter ? `removed a ${counter} counter` : s.extra, hurt, ...(s.sacrifice && { sacrifice: true }), ...(counter && { counter }) });
+    res.tap.push({ uid: s.uid, made: used, name: s.name, extra: hurt ? (s.lifePaid ? `you paid ${hurt} life` : `it dealt ${hurt} damage to you`) : counter ? `removed a ${counter} counter` : s.extra, hurt, ...(s.sacrifice && { sacrifice: true }), ...(counter && { counter }) });
     // a source that makes more than was needed (Sol Ring for {1}) leaves the rest in the pool
     const rest = s.units.map((u) => u[0]);
     for (const c of used) { const k = rest.indexOf(c); if (k >= 0) rest.splice(k, 1); else rest.pop(); }

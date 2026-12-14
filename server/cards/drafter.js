@@ -16,7 +16,7 @@ export const MANA_LINE = (line) => {
   const l = stripReminder(line);
   if (isFilterLine(l)) return true; // signets and filter lands: mana.js
   const ab = parseManaAbilities(l);
-  if (ab.length === 1 && (!ab[0].extra || spendOnly(ab[0].extra) || /deals \d+ damage to you\.?$|^Activate only if you control \w+ or more lands\.?$/i.test(ab[0].extra))) return true;
+  if (ab.length === 1 && (!ab[0].extra || spendOnly(ab[0].extra) || /deals \d+ damage to you\.?$|^Activate only if you control \w+ or more lands\.?$|^Activate only if you control an? (?:artifact|creature|enchantment|[A-Z][a-z]+)\.?$/i.test(ab[0].extra))) return true;
   return /^\{T\}: Add (\{[WUBRGC]\})+( or \{[WUBRGC]\})*\.$/.test(l) || /^\{T\}: Add (\{[WUBRGC]\}, )*\{[WUBRGC]\},? or \{[WUBRGC]\}\.$/.test(l);
 };
 
@@ -166,6 +166,11 @@ export function recipient(phrase, ctx = {}) {
     if (f) return { to: `all:${f}${m[2] ? '.other' : ''}${m[3] ? '.attacking' : ''}` };
   }
   if ((m = /^(each|all) (other )?(attacking )?creatures?$/i.exec(p))) return { to: `all:creature${m[2] ? '.other' : ''}${m[3] ? '.attacking' : ''}` };
+  // "each nonblack creature", "each creature your opponents control", "each other non-Vampire creature"
+  if ((m = /^(each|all) (other )?(.+)$/i.exec(p)) && !/\b(target|you control)\b/.test(m[3])) {
+    const f = massFilter(/s$/.test(m[3]) ? m[3] : `${m[3]}s`) || massFilter(m[3]);
+    if (f && /^(creature|artifact|enchantment|land|permanent|planeswalker)\b/.test(f)) return { to: `all:${f}${m[2] ? '.other' : ''}` };
+  }
   const tp = targetPhrase(p);
   return tp ? { target: tp } : null;
 }
@@ -435,6 +440,12 @@ export function sentence(s, ctx = {}) {
     const eff = { sacrificeEach: { filter, n, label: m[3].toLowerCase() } };
     if (/^each/i.test(m[1])) return { effects: [{ ...eff, to: /player/i.test(m[1]) ? 'eachPlayer' : 'eachOpponent' }] };
     return { target: { filter: m[1].split(' ')[1].toLowerCase() }, effects: [{ ...eff, to: 'target' }] };
+  }
+  // a delayed trigger: "Its controller may draw up to two cards at the beginning of the next turn's
+  // upkeep", "You draw a card at the beginning of the next turn's upkeep" (Arcane Denial)
+  if ((m = new RegExp(`^(you|its controller)(?: may)? draws? (?:up to )?${N} cards? at the beginning of the next (turn's upkeep|end step)$`, 'i').exec(s))) {
+    if (/^its/i.test(m[1]) && ctx.it !== 'target') return null;
+    return { effects: [{ delayed: { step: /upkeep/.test(m[3]) ? 'upkeep' : 'end', nextTurn: /upkeep/.test(m[3]), do: [{ draw: num(m[2]) }] }, to: /^you$/i.test(m[1]) ? 'you' : 'targetController' }] };
   }
   // the controller of what was targeted: "Its controller creates a 3/3 green Ape creature token",
   // "Its controller loses 2 life", "Its controller gains life equal to its power"
@@ -829,6 +840,10 @@ function staticBits(bits, filter) {
 function activatedLine(line, name) {
   const once = / Activate only once each turn\.$/.test(line);
   if (once) line = line.replace(/ Activate only once each turn\.$/, '');
+  // "Activate only if you control a creature with power 4 or greater." (Bonders' Enclave)
+  let onlyIf = null;
+  const oi = / Activate only if ([^.]+)\.$/.exec(line);
+  if (oi) { onlyIf = conditionOf(oi[1]); if (!onlyIf) return null; line = line.slice(0, oi.index); }
   const m = /^((?:\{[^}]+\}|, )*(?:, )?(?:Sacrifice ~|Sacrifice (?:a|an|another) [A-Za-z]+)?): (.+?)(?: Activate only as a sorcery\.)?$/.exec(line);
   if (!m || !m[1] || /\bAdd\b/.test(m[2])) return null;
   // "Sacrifice a Goblin", "Sacrifice another creature": a cost paid with one of your permanents
@@ -850,7 +865,7 @@ function activatedLine(line, name) {
   let part;
   try { part = partOf(m[2]); } finally { xFromCost = was; }
   if (!part) return null;
-  return { cost, ...(sacrificeCost && { sacrificeCost }), ...(/Activate only as a sorcery\.$/.test(line) ? { speed: 'sorcery' } : {}), ...(once && { oncePerTurn: true }), ...part, text: line.replace(/~/g, name) };
+  return { cost, ...(sacrificeCost && { sacrificeCost }), ...(/Activate only as a sorcery\.$/.test(line) ? { speed: 'sorcery' } : {}), ...(once && { oncePerTurn: true }), ...part, ...(onlyIf && { if: part.if ? [part.if, onlyIf] : onlyIf }), text: (oi ? `${line}${oi[0]}` : line).replace(/~/g, name) };
 }
 
 // What a Clone may copy and its exceptions ("it's an artifact in addition to its other types", "it

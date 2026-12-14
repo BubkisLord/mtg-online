@@ -154,6 +154,7 @@ export function autoDamage(game) {
     out.creatures[o.uid] = (out.creatures[o.uid] || 0) + n;
     taken.set(o.uid, (taken.get(o.uid) || 0) + n);
     if (kw.get(src.uid).has('deathtouch')) touched.add(o.uid);
+    if (kw.get(src.uid).has('wither')) (out.wither ||= {})[o.uid] = (out.wither[o.uid] || 0) + n; // as -1/-1 counters
     dealt(src, n);
   };
   const toPlayer = (src, pid, n) => {
@@ -259,7 +260,11 @@ function applyDamage(game, p, next, { mode, first }) {
       c.shielded[uid] = true;
     }
     if (c.shielded[uid]) continue;
-    o.damage = Math.max(0, o.damage + delta);
+    // wither: that part is -1/-1 counters, moved by its own difference on a re-deal
+    const w = (d, wd) => Math.min(wd?.[uid] || 0, d.creatures[uid] || 0);
+    const dw = w(next, first ? next.wither : prev.wither) - w(prev, prev.wither);
+    if (dw) { o.counters['-1/-1'] = Math.max(0, (o.counters['-1/-1'] || 0) + dw); if (!o.counters['-1/-1']) delete o.counters['-1/-1']; }
+    o.damage = Math.max(0, o.damage + delta - dw);
   }
   let extra = '';
   if (first && mode === 'auto') {
@@ -281,7 +286,7 @@ function applyDamage(game, p, next, { mode, first }) {
   }
   c.damage = {
     mode: first ? mode : prev.mode,
-    players: { ...next.players }, creatures: { ...next.creatures },
+    players: { ...next.players }, creatures: { ...next.creatures }, ...((first ? next.wither : prev.wither) && { wither: { ...(first ? next.wither : prev.wither) } }),
     lifelink: first ? (mode === 'auto' ? next.lifelink : {}) : prev.lifelink,
     cmd: first ? (mode === 'auto' ? next.cmd : {}) : prev.cmd,
     deathtouch: (first ? next.deathtouch || [] : prev.deathtouch).filter((u) => next.creatures[u] > 0),

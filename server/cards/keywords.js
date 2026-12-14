@@ -18,6 +18,7 @@ export const KEYWORDS = {
   'first strike': { glossary: 'first strike', rules: 'combat' },
   'double strike': { glossary: 'double strike', rules: 'combat' },
   deathtouch: { glossary: 'deathtouch', rules: 'damage' },
+  wither: { glossary: 'wither', rules: 'damage' }, // damage to creatures as -1/-1 counters (combat.js, effects.js)
   lifelink: { glossary: 'lifelink', rules: 'damage' },
   trample: { glossary: 'trample', rules: 'combat' },
   vigilance: { glossary: 'vigilance', rules: 'combat' },
