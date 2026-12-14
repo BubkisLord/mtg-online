@@ -259,6 +259,13 @@ export function handActions(card, info = null) {
       const keywords = [m[2], m[3], m[4]].filter(Boolean).map((k) => k.toLowerCase());
       found.push([m.index, { kind: 'pump', ...where, pt: null, keywords, label: `${subj(where)} ${verbFor(where, 'gain')} ${keywords.join(', ')} this turn${ask(where)}` }]);
     }
+    // "target creature can't block this turn", "~ can't attack or block this turn"
+    for (m of text.matchAll(/(?:^|[,.] |\bthen |\band |: )([^,.]*?) can't (attack or block|block|attack) this turn/gi)) {
+      const where = permanentsOf([m[1].replace(/^(?:then |and |you may have )/i, '')], { self: true });
+      if (!where) continue;
+      const keywords = [/attack/i.test(m[2]) && 'cantAttack', /block/i.test(m[2]) && 'cantBlock'].filter(Boolean);
+      found.push([m.index, { kind: 'pump', ...where, pt: null, keywords, label: `${subj(where)} can't ${m[2].toLowerCase()} this turn${ask(where)}` }]);
+    }
     // "creatures you control gain trample and get +X/+X until end of turn" (Craterhoof)
     for (m of text.matchAll(new RegExp(`(?:^|[,.:] |\\bthen |\\band )([^,.:]*?) gains? ${KW} and gets? ([+-](?:\\d+|X))/([+-](?:\\d+|X)) until end of turn`, 'gi'))) {
       const where = permanentsOf([m[1].replace(/^(?:then |and |you may have )/i, '')], { self: true });

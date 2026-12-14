@@ -316,6 +316,12 @@ export function sentence(s, ctx = {}) {
     return aimed(r(m[1]), [m[2], m[3], m[4]].filter(Boolean).map((k) => ({ grantKeyword: k.toLowerCase() })));
   }
   if ((m = /^(.+?) can't be blocked this turn$/i.exec(s)) && r(m[1])) return aimed(r(m[1]), [{ grantKeyword: 'unblockable' }]);
+  if ((m = /^(.+?) can't (attack or block|block|attack) this turn$/i.exec(s)) && r(m[1])) return aimed(r(m[1]), [...(/attack/i.test(m[2]) ? [{ grantKeyword: 'cantAttack' }] : []), ...(/block/i.test(m[2]) ? [{ grantKeyword: 'cantBlock' }] : [])]);
+  // Goad: "goad target creature", "goad all creatures you don't control" (combat.js goadProblem)
+  if ((m = /^goad (.+)$/i.exec(s))) {
+    const rec = /^(?:all|each) creatures? (?:you don't control|your opponents control)$/i.test(m[1]) ? { to: 'all:creature.notYou' } : r(m[1]);
+    if (rec && (rec.target || rec.to === 'all:creature.notYou' || rec.to === 'target')) return aimed(rec, [{ goad: true }]);
+  }
   if ((m = new RegExp(`^put ${N} ((?:[+-]\\d+/[+-]\\d+|shield|stun|flying|first strike|deathtouch|lifelink|vigilance|trample|hexproof|menace|reach|indestructible|haste)) counters? on (.+)$`, 'i').exec(s)) && r(m[3])) {
     const n = num(m[1]);
     return aimed(r(m[3]), [{ addCounter: m[2] === '+1/+1' ? n : { n, kind: m[2] } }]);
@@ -721,9 +727,13 @@ export function conditionOf(s) {
 }
 
 // Static abilities: anthems and granted keywords, for your creatures or the equipped one.
-const GRANTABLE = '(cantBlock|unblockable|flying|haste|vigilance|trample|lifelink|deathtouch|reach|menace|first strike|double strike|indestructible|hexproof|shroud)';
+const GRANTABLE = '(cantBlock|attacksEachCombat|unblockable|flying|haste|vigilance|trample|lifelink|deathtouch|reach|menace|first strike|double strike|indestructible|hexproof|shroud)';
 const SINGULAR = (w) => ({ Elves: 'Elf', Dwarves: 'Dwarf', Wolves: 'Wolf', Werewolves: 'Werewolf', Thieves: 'Thief', Mice: 'Mouse', Octopi: 'Octopus', Harpies: 'Harpy', Allies: 'Ally', Fungi: 'Fungus', Sphinxes: 'Sphinx', Foxes: 'Fox', Lynxes: 'Lynx', Mercenaries: 'Mercenary', Homunculi: 'Homunculus', Djinn: 'Djinn', Phoenixes: 'Phoenix' }[w] || w.replace(/s$/, ''));
 function staticLine(line) {
+  // "~ attacks each combat if able", "Juggernauts you control attack each combat if able"
+  let ae = /^~ attacks each combat if able\.$/.exec(line);
+  if (ae) return [{ grant: ['attacksEachCombat'], filter: 'creature.self' }];
+  if ((ae = /^(Other )?([A-Z][a-z]+) you control attack each combat if able\.$/.exec(line)) && !/^(Creatures|Artifacts|Tokens)$/.test(ae[2])) return [{ grant: ['attacksEachCombat'], filter: ['creature', 'you', ae[1] ? 'other' : null, SINGULAR(ae[2])].filter(Boolean).join('.') }];
   // "As long as you have an enduring story, creatures you control get +1/+1.": any static below, with a condition
   const al = /^As long as ([^,]+), (?!~ )(.+)$/.exec(line);
   if (al) {
@@ -797,6 +807,7 @@ function attachedBits(pred, filter) {
       if (!kws.every((w) => new RegExp(`^${GRANTABLE}$`).test(w))) return null;
       out.push({ grant: kws, filter });
     } else if (bit === "can't block") out.push({ grant: ['cantBlock'], filter });
+    else if (bit === 'attacks each combat if able') out.push({ grant: ['attacksEachCombat'], filter });
     else if (bit === 'is goaded') out.push({ goad: true, filter });
     else if ((k = /^is an? ([A-Z][a-z]+) in addition to its other types$/.exec(bit))) out.push({ addSubtype: k[1], filter });
     else return null;

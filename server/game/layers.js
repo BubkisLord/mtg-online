@@ -12,6 +12,8 @@ import { matches, withAmounts } from './targets-filter.js';
 import { checkIf } from './triggers.js';
 import { counterPT } from '../../public/counters.js';
 
+// rules words the engine spells in camel case ("can't block" until end of turn, set by hand or by a card)
+const CAMEL = { cantblock: 'cantBlock', cantattack: 'cantAttack', attackseachcombat: 'attacksEachCombat' };
 export const KEYWORD_WORDS = ['flying', 'reach', 'haste', 'vigilance', 'trample', 'deathtouch', 'lifelink', 'first strike', 'double strike', 'menace', 'defender', 'hexproof', 'shroud', 'indestructible', 'flash', 'prowess'];
 
 // The face an object shows: its type line, printed P/T, keywords and text.
@@ -96,7 +98,7 @@ function compute(game, o) {
   if (o.faceDown) return { name: 'Face-down', type: 'Creature', creature: true, power: 2, toughness: 2, keywords: new Set(), colors: [], text: '' };
   const keywords = new Set(f.keywords.map((k) => String(k).toLowerCase()));
   if (o.token || o.copied?.token) for (const k of KEYWORD_WORDS) if (new RegExp(`(^|[\\s,.])${k}([\\s,.]|$)`, 'i').test(f.text)) keywords.add(k);
-  for (const k of o.temp?.keywords || []) keywords.add(String(k).toLowerCase());
+  for (const k of o.temp?.keywords || []) keywords.add(CAMEL[String(k).toLowerCase()] || String(k).toLowerCase());
   const c = { name: f.name, type: String(f.type), creature: isCreatureType(String(f.type)), keywords, colors: f.colors, text: f.text, power: null, toughness: null };
   // a crewed Vehicle (or anything that "becomes an artifact creature until end of turn")
   // a Spacecraft is an artifact creature once it has enough charge counters ("It's an artifact creature at 8+")
