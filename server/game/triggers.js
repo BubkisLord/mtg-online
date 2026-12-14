@@ -14,7 +14,7 @@
 // A choice: { id, pid, kind, prompt, options: [{ value, label, card? }], min, max, resume }.
 // Its controller answers with the `choose` action.
 import { GameError } from './errors.js';
-import { moveObject, newObject, removeObject, zoneList, searchPut } from './zones.js';
+import { moveObject, newObject, removeObject, zoneList, searchPut, graveyardPut } from './zones.js';
 import { characteristics, scriptOf, faceOf, hasKeyword } from './layers.js';
 import { legalTargets, targetCount, targetName, targetWord, pickTargets, slotTargets, canTarget } from './targets.js';
 import { matches, countOf, handCardFits } from './targets-filter.js';
@@ -361,7 +361,7 @@ function place(game, t) {
   }
   if (!optional && legal.length === min && !def.target2) { putAbility(game, { ...t, name, targets: legal.slice(0, min) }); return true; }
   ask(game, {
-    pid: t.controller, kind: 'trigger',
+    pid: t.controller, kind: 'trigger', source: t.source, // the table draws its aiming arrow from it
     prompt: `${name}: ${def.text || 'choose'}${optional ? ' (or choose none)' : ''}`,
     options: legal.map((v) => ({ value: v, label: targetName(game, v), card: game.objects.get(v)?.card })),
     min: optional ? 0 : min, max: Math.max(1, max),
@@ -418,6 +418,10 @@ export function choose(game, p, a, { resolveTop, cascade }) {
   } else if (c.kind === 'byHand') {
     // a player's own pick for a by-hand discard or sacrifice (sandbox.js byHand): what is still there goes
     const { act, source } = c.resume;
+    if (act === 'graveyard') {
+      game.emit('byHand', { text: `${graveyardPut(game, p.id, c.resume.spec, values)} (${source}).` }, { by: p.id });
+      return;
+    }
     if (act === 'search') {
       game.emit('byHand', { text: `${searchPut(game, p.id, c.resume.spec, values)} (${source}).` }, { by: p.id });
       return;

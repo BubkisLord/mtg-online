@@ -56,14 +56,45 @@ export function makeUI(ctx) {
     return el;
   }
 
-  function modal(cls, build) {
+  // The card a dialog is about, shown beside it (a uid on the table or in a zone, or a card record).
+  function dialogCard(card) {
+    if (!card) return null;
+    const st = ctx.state;
+    if (typeof card === 'string') {
+      const obj = st?.objects?.[card];
+      if (!obj || (obj.faceDown && obj.controller !== ctx.me)) return null;
+      const c = cardOf(st, obj);
+      return c ? renderCard(c, { size: 'hover' }) : null;
+    }
+    return card.name ? renderCard(card, { size: 'hover' }) : null;
+  }
+  // The first thing to focus: an input, else the main button, else the first button that answers
+  // (never "See the board", or Enter would fold the dialog away).
+  const FOCUS = 'input, button.primary:not(:disabled), .tb-dlg-row button:not(:disabled), .tb-cardtile:not(:disabled)';
+  // Keys 1-9 answer the nth button that carries a key hint.
+  function numberKey(e, box) {
+    if (e.ctrlKey || e.altKey || e.metaKey || !/^[1-9]$/.test(e.key) || e.target.closest?.('input, textarea, select')) return false;
+    const b = box.querySelectorAll('[data-key]')[Number(e.key) - 1];
+    if (!b || b.disabled) return false;
+    e.preventDefault();
+    b.click();
+    b.classList.add('tb-keyhit');
+    return true;
+  }
+  const keyHint = (el, i) => { if (i < 9) { el.dataset.key = String(i + 1); el.prepend(h('kbd.tb-key', { text: String(i + 1), 'aria-hidden': 'true' })); } return el; };
+
+  function modal(cls, build, { card } = {}) {
     return new Promise((resolve) => {
       const scrim = h(`div.tb-scrim.${cls}`);
-      const box = h('div.tb-dialog');
+      const shell = h('div.tb-dialog');
+      const pic = dialogCard(card);
+      // with a card, it stands on the left and the choice sits beside it
+      const box = pic ? h('div.tb-dlg-body') : shell;
+      if (pic) { shell.classList.add('has-card'); shell.append(h('div.tb-dlg-card', {}, pic), box); }
       // "See the board": the dialog folds away to a pill, so you can look (and right-click cards to
       // read them) before choosing; the pill brings it back.
       let pill = null;
-      const restore = () => { pill?.remove(); pill = null; scrim.hidden = false; box.querySelector('input, button.primary, button:not(.tb-dlg-min)')?.focus(); };
+      const restore = () => { pill?.remove(); pill = null; scrim.hidden = false; box.querySelector(FOCUS)?.focus(); };
       const minimise = () => {
         scrim.hidden = true;
         const title = box.querySelector('.tb-dlg-title')?.textContent || 'your choice';
@@ -71,35 +102,43 @@ export function makeUI(ctx) {
         layer.append(pill);
       };
       const done = (v) => { pill?.remove(); scrim.remove(); document.removeEventListener('keydown', key, true); resolve(v); };
-      const key = (e) => { if (e.key === 'Escape') { e.stopPropagation(); if (pill) restore(); else done(null); } };
+      const key = (e) => {
+        if (e.key === 'Escape') { e.stopPropagation(); if (pill) restore(); else done(null); return; }
+        if (!pill && numberKey(e, box)) e.stopPropagation();
+      };
       document.addEventListener('keydown', key, true);
       scrim.addEventListener('pointerdown', (e) => { if (e.target === scrim) done(null); });
-      box.append(h('button.tb-dlg-min', { type: 'button', title: 'Hide this to look at the board, then bring it back', on: { click: minimise } }, h('span', { text: 'See the board' }), h('span', { text: '▾' })));
+      shell.prepend(h('button.tb-dlg-min', { type: 'button', title: 'Hide this to look at the board, then bring it back', on: { click: minimise } }, h('span', { text: 'See the board' }), h('span', { text: '▾' })));
       build(box, done);
-      scrim.append(box);
+      scrim.append(shell);
       layer.append(scrim);
-      box.querySelector('input, button.primary, button')?.focus();
+      box.querySelector(FOCUS)?.focus();
     });
   }
 
-  function choose(title, options, { sub } = {}) {
+  function choose(title, options, { sub, card } = {}) {
     return modal('tb-choose', (box, done) => {
       box.append(h('h3.tb-dlg-title', { text: title }));
       if (sub) box.append(h('p.tb-dlg-sub', { text: sub }));
       const row = h('div.tb-dlg-row');
       const long = options.some((o) => String(o.label).length > 28);
       if (long) row.classList.add('tb-dlg-col');
-      for (const o of options) row.append(h(`button.tb-btn${o.primary ? '.primary' : ''}${o.danger ? '.danger' : ''}`, { type: 'button', disabled: !!o.disabled, title: o.sub || '', text: o.sub ? `${o.label} (${o.sub})` : o.label, on: { click: () => done(o.value) } }));
+      let k = 0;
+      for (const o of options) {
+        const b = h(`button.tb-btn${o.primary ? '.primary' : ''}${o.danger ? '.danger' : ''}`, { type: 'button', disabled: !!o.disabled, title: o.sub || '', text: o.sub ? `${o.label} (${o.sub})` : o.label, on: { click: () => done(o.value) } });
+        // a key for each real answer; Cancel keeps Esc
+        row.append(o.value == null || o.value === false || o.disabled ? b : keyHint(b, k++));
+      }
       box.append(row);
-    });
+    }, { card });
   }
 
-  function confirm(title, okLabel = 'OK', { danger, sub } = {}) {
-    return choose(title, [{ label: 'Cancel', value: false }, { label: okLabel, value: true, primary: !danger, danger }], { sub }).then((v) => !!v);
+  function confirm(title, okLabel = 'OK', { danger, sub, card } = {}) {
+    return choose(title, [{ label: 'Cancel', value: false }, { label: okLabel, value: true, primary: !danger, danger }], { sub, card }).then((v) => !!v);
   }
 
   // fields: [{ name, label, type?, value?, list? }]
-  function form(title, fields, { extra } = {}) {
+  function form(title, fields, { extra, card } = {}) {
     return modal('tb-form', (box, done) => {
       box.append(h('h3.tb-dlg-title', { text: title }));
       const f = h('form.tb-dlg-form');
@@ -116,14 +155,14 @@ export function makeUI(ctx) {
       f.addEventListener('submit', (e) => { e.preventDefault(); done(Object.fromEntries(new FormData(f))); });
       box.append(f);
       setTimeout(() => f.querySelector('input')?.select(), 0);
-    });
+    }, { card });
   }
 
   // pick from a list: one (click it) or several, between min and max (toggle, then Done). Resolves to
   // the chosen values, or null if cancelled. options: [{ value, label, sub? }]
-  function pickList(title, options, { min = 1, max = 1, sub, okLabel = 'Done', cancel = true, selected = [] } = {}) {
+  function pickList(title, options, { min = 1, max = 1, sub, okLabel = 'Done', cancel = true, selected = [], card } = {}) {
     if (max === 1 && min === 1 && !selected.length) {
-      return choose(title, [...options.map((o, i) => ({ label: o.label, value: o.value, primary: i === options.findIndex((x) => !x.disabled), disabled: o.disabled })), ...(cancel ? [{ label: 'Cancel', value: null }] : [])], { sub }).then((v) => (v == null ? null : [v]));
+      return choose(title, [...options.map((o, i) => ({ label: o.label, value: o.value, primary: i === options.findIndex((x) => !x.disabled), disabled: o.disabled })), ...(cancel ? [{ label: 'Cancel', value: null }] : [])], { sub, card }).then((v) => (v == null ? null : [v]));
     }
     return modal('tb-choose', (box, done) => {
       const chosen = new Set(options.filter((o) => selected.includes(o.value)).map((o) => o.value));
@@ -132,14 +171,15 @@ export function makeUI(ctx) {
       const row = h('div.tb-dlg-row.tb-dlg-wrap');
       const ok = h('button.tb-btn.primary', { type: 'button', text: okLabel, on: { click: () => done([...chosen]) } });
       const sync = () => { ok.disabled = chosen.size < min || chosen.size > max; for (const b of row.children) b.classList.toggle('on', chosen.has(b._v)); };
+      let k = 0;
       for (const o of options) {
         const b = h('button.tb-btn.tb-toggle', { type: 'button', text: o.label, disabled: !!o.disabled, on: { click: () => { if (chosen.has(o.value)) chosen.delete(o.value); else if (chosen.size < max) chosen.add(o.value); sync(); } } });
         b._v = o.value;
-        row.append(b);
+        row.append(o.disabled ? b : keyHint(b, k++));
       }
       box.append(row, h('div.tb-dlg-row', {}, ...(cancel ? [h('button.tb-btn', { type: 'button', text: 'Cancel', on: { click: () => done(null) } })] : []), ok));
       sync();
-    });
+    }, { card });
   }
 
   // click a permanent on the battlefield
@@ -200,7 +240,9 @@ export function makeUI(ctx) {
     }
     return null;
   }
-  function pickOnTable(prompt, options, { min = 1, max = 1, okLabel = 'Done', cancel = true, extras = [], sub } = {}) {
+  // source: the uid of the card doing the choosing (a spell being cast, an ability's permanent): while
+  // its options are on the table, an arrow runs from it to the pointer and snaps to an option under it.
+  function pickOnTable(prompt, options, { min = 1, max = 1, okLabel = 'Done', cancel = true, extras = [], sub, source = null } = {}) {
     min = Math.min(min, options.length); max = Math.max(min, Math.min(max, options.length));
     // greyed options (a revealed hand's cards that don't fit) only make sense on a sheet
     if (options.some((o) => o.disabled)) return pickCards(prompt, options, { min, max, okLabel, cancel, extras, sub });
@@ -252,6 +294,8 @@ export function makeUI(ctx) {
         ctx.root.removeEventListener('click', onClick, true);
         ctx.root.classList.remove('tb-picking', 'tb-choosing');
         picking = null;
+        ctx.aimSource = null;
+        ctx.drawAim?.();
         mark();
       }
       function end(v) { if (picking?.bar !== bar) return; finish(); resolve(v); }
@@ -259,6 +303,8 @@ export function makeUI(ctx) {
       ctx.root.classList.add('tb-picking', 'tb-choosing');
       ctx.root.addEventListener('click', onClick, true);
       picking = { bar, onClick, cancel: () => end(null), refresh: mark };
+      ctx.aimSource = source && ctx.nodes?.get(source)?.isConnected ? source : null;
+      ctx.drawAim?.();
       mark();
     });
   }
@@ -299,6 +345,7 @@ export function makeUI(ctx) {
           sync();
         } } }, el || h('span.tb-cardtile-text', { text: o.label }), h('span.tb-cardtile-cap', { text: o.label }));
         tile._v = o.value;
+        if (!o.disabled) keyHint(tile, tiles.filter((t) => !t.disabled).length);
         tiles.push(tile);
         grid.append(tile);
       });

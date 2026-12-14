@@ -719,10 +719,31 @@
 .tb-spot-cap span { font-family: var(--tb-disp); color: var(--tb-brass-hi); }
 
 /* target arrows from the stack */
-.tb-targetlines { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; z-index: 6; }
+.tb-targetlines { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; z-index: 8; }
 .tb-targetlines .tb-arrow { animation: tb-fade .18s ease-out; }
 .tb-arrow.target .body { stroke-dasharray: 10 6; }
 .tb-arrow.target .glow { opacity: .35; }
 .tb-arrow .badge .ring { fill: none; stroke: #ecd08a; stroke-width: 1.6; filter: none; }
 .tb-arrow.target .badge path { fill: none; stroke: #ecd08a; stroke-width: 1.6; stroke-linecap: round; }
 .tb-targetlines.still .flow { animation: none; }
+.tb-arrow.aim .body { stroke-dasharray: none; }
+.tb-arrow.aim.snapped .glow { opacity: .6; stroke-width: 16; }
+.tb-arrow.aim.snapped .head { fill: #fff3d4; }
+/* the card doing the choosing glows while its arrow is out */
+.tb-obj.tb-aimsrc .tb-face > * { box-shadow: 0 0 0 calc(var(--u) * 3) #ecd08a, 0 0 calc(var(--u) * 26) rgba(236, 208, 138, .8) !important; filter: none !important; }
+
+/* Dialogs about a card show the card beside the choice; answers carry 1-9 key hints */
+.tb-dialog.has-card { display: flex; align-items: flex-start; gap: calc(var(--u) * 22); max-width: min(94vw, calc(var(--u) * 980)); }
+.tb-dlg-card { flex: none; filter: drop-shadow(0 calc(var(--u) * 10) calc(var(--u) * 20) rgba(0,0,0,.55)); animation: tb-dlgcard .26s cubic-bezier(.2,.9,.3,1.2); }
+.tb-dlg-card .mtg-card { --w: calc(var(--tb-card) * 230) !important; }
+.tb-dlg-body { flex: 1; min-width: calc(var(--u) * 320); display: flex; flex-direction: column; }
+.tb-dlg-body > .tb-dlg-title { padding-right: calc(var(--u) * 120); }
+@keyframes tb-dlgcard { from { opacity: 0; transform: translateX(calc(var(--u) * -24)) rotate(-4deg) scale(.94); } }
+.tb-key { display: inline-grid; place-items: center; min-width: calc(var(--u) * 17); height: calc(var(--u) * 17); padding: 0 calc(var(--u) * 3); border-radius: calc(var(--u) * 5); border: 1px solid rgba(236,208,138,.35); background: rgba(0,0,0,.35); color: var(--tb-brass-hi); font: 700 calc(var(--u) * 10.5) / 1 var(--tb-sans); flex: none; box-shadow: inset 0 -1px 0 rgba(0,0,0,.4); }
+.tb-btn .tb-key { margin-right: calc(var(--u) * 2); }
+.tb-dlg-col .tb-btn { justify-content: flex-start; }
+.tb-cardtile { position: relative; }
+.tb-cardtile > .tb-key { position: absolute; left: calc(var(--u) * 10); top: calc(var(--u) * 10); z-index: 2; }
+.tb-keyhit { animation: tb-keyhit .18s ease-out; }
+@keyframes tb-keyhit { 50% { transform: scale(.95); filter: brightness(1.35); } }
+@media (hover: none) { .tb-key { display: none; } }
