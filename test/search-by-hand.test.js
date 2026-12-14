@@ -22,6 +22,11 @@ const { playing, obj, zone, put, choiceOf } = T;
 const acts = (n) => handActions(db.named(n), scriptInfo(db.named(n)));
 const search = (n) => acts(n).find((x) => x.kind === 'search');
 const names = (g, pid, z) => zone(g, pid, z).map((u) => g.cardName(obj(g, u)));
+// the seeded opening hand may hold the cards a search looks for: put them back in the library first
+const backToLibrary = (g, pid, name) => {
+  const hand = zone(g, pid, 'hand');
+  for (const u of hand.filter((x) => g.cardName(obj(g, x)) === name)) { hand.splice(hand.indexOf(u), 1); zone(g, pid, 'library').push(u); obj(g, u).zone = 'library'; }
+};
 
 test('the button reads what to look for and where it goes', () => {
   assert.deepEqual(search('Matron Test'), { kind: 'search', spec: { type: 'Goblin', to: 'hand' }, label: 'Search your library for a Goblin card, put it into your hand…' });
@@ -33,6 +38,7 @@ test('the button reads what to look for and where it goes', () => {
 test('by hand: only the cards that fit are offered, and the one picked goes where the card says', () => {
   const { g, a, b } = playing();
   const matron = put(g, a.id, 'Matron Test');
+  backToLibrary(g, a.id, 'Goblin Guide');
   g.act(a.id, { type: 'byHand', uid: matron, i: acts('Matron Test').findIndex((x) => x.kind === 'search'), kind: 'search' });
   const ch = choiceOf(g, a.id);
   assert.ok(ch && ch.options.length, 'a choice of library cards');
@@ -55,6 +61,7 @@ test('by hand: onto the battlefield tapped, and on top of the library after the 
   assert.equal(plains[0].tapped, true);
 
   const harb = put(g, a.id, 'Harbinger Test');
+  backToLibrary(g, a.id, 'Elf Test');
   g.act(a.id, { type: 'byHand', uid: harb, i: acts('Harbinger Test').findIndex((x) => x.kind === 'search'), kind: 'search' });
   ch = choiceOf(g, a.id);
   assert.ok(ch.options.every((o) => o.label === 'Elf Test'));
