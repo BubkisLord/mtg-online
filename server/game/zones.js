@@ -109,13 +109,14 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
       // a planeswalker enters with its printed loyalty
       const printed = game.card(obj.card);
       if (/\bPlaneswalker\b/.test(printed?.type || '') && /^\d+$/.test(String(printed.loyalty ?? ''))) { obj.counters.loyalty = Number(printed.loyalty); obj.loyaltySet = true; }
-      // a battle enters with its printed defence, protected by an opponent (rule 310.11): the next one
-      // in turn order (choosing another is not yet offered)
+      // a battle enters with its printed defence, protected by an opponent its controller chooses
+      // (rule 310.11a; `enter.protector`, picked as it's cast), else the next one in turn order
       if (/\bBattle\b/.test(printed?.type || '') && /^\d+$/.test(String(printed.defense ?? ''))) {
         obj.counters.defense = Number(printed.defense); obj.defenseSet = true;
         const seats = game.players.filter((x) => !x.lost);
         const at = seats.findIndex((x) => x.id === obj.controller);
-        const prot = at < 0 ? null : [...seats.slice(at + 1), ...seats.slice(0, at)][0];
+        const opps = at < 0 ? [] : [...seats.slice(at + 1), ...seats.slice(0, at)];
+        const prot = opps.find((x) => x.id === enter?.protector) || opps[0];
         if (prot) {
           obj.protector = prot.id;
           game.emit('protector', { uid: obj.uid, pid: prot.id, text: `${game.playerName(prot.id)} protects ${game.cardName(obj)}.` }, { by: null, manual: false });
