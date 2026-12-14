@@ -790,6 +790,18 @@
 .tb-coach-foot { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: max(12px, calc(var(--ut) * 13)); color: var(--tb-muted); }
 .tb-coach-more { color: var(--tb-brass-hi); text-decoration: underline; text-underline-offset: 2px; }
 .tb-coach-more[hidden] { display: none; }
+.tb-coach-goal, .tb-coach-step, .tb-coach-hinttext { margin: 0 0 8px; }
+.tb-coach-goal b { color: var(--tb-brass-hi); }
+.tb-coach-step { padding-top: 8px; border-top: 1px solid var(--tb-line, rgba(255,255,255,.08)); color: var(--tb-muted); font-size: .94em; }
+.tb-coach-step b, .tb-coach-hinttext b { color: #fff6e2; }
+.tb-coach-hintbox { margin: 0 0 8px; }
+.tb-coach-hintbtn { border: 0; background: none; padding: 0; color: var(--tb-brass-hi); text-decoration: underline; text-underline-offset: 2px; font: inherit; cursor: pointer; }
+.tb-coach-hinttext { padding: 8px 10px; border-radius: 8px; background: rgba(201,164,90,.1); }
+.tb-coach-acts { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 10px; }
+.tb-coach-btn { border: 1px solid var(--tb-line-2); background: rgba(255,255,255,.04); color: var(--tb-ink); border-radius: 8px; padding: 7px 12px; font: 600 max(13px, calc(var(--ut) * 14)) var(--tb-sans); cursor: pointer; }
+.tb-coach-btn:hover { background: rgba(255,255,255,.09); }
+.tb-coach-btn.primary { background: linear-gradient(180deg, #e2c27e, #b48b40); border-color: transparent; color: #20170b; }
+.tb-coach [hidden] { display: none !important; }
 .tb-coach-pill { display: none; }
 .tb-coach.folded { width: auto; min-width: 0; padding: 0; background: none; border: 0; box-shadow: none; }
 .tb-coach.folded > :not(.tb-coach-pill) { display: none; }

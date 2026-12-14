@@ -6,6 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseDeckText, resolveDeck } from './decks/text.js';
 import { GameError } from './game/engine.js';
+import { newObject, moveObject, zoneList } from './game/zones.js';
 
 const DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'decks', 'practice');
 export const PRACTICE_DECKS = { you: 'practice-you', bot: 'practice-bot' };
@@ -34,4 +35,34 @@ export function practiceDeck(db, id) {
   if (!isPracticeDeck(id)) return null;
   const d = practiceDecks(db);
   return id === PRACTICE_DECKS.you ? d.you : d.bot;
+}
+
+// A lesson game (public/lesson-data.js): the same two players, but a board set up for one idea and the
+// learner's turn 1 already under way. Call it right after game.start() with no decks, which skips the
+// mulligans. Both libraries get basic lands, so nobody loses by drawing from an empty library.
+const FILLER = 10;
+export function setupLesson(game, db, lesson, { you, bot }) {
+  const ref = (name) => {
+    const c = db.named(name);
+    if (!c) throw new GameError(`Lessons need the card index to have ${name}: run \`npm run scryfall\` on the host`);
+    game.cardNames[c.id] = c.name;
+    return c.id;
+  };
+  for (const [pid, side] of [[you, lesson.you], [bot, lesson.bot]]) {
+    const p = game.playerById(pid);
+    p.life = p.lastLife = side.life;
+    for (const [zone, names] of [['battlefield', side.battlefield], ['hand', side.hand]]) {
+      for (const name of names) {
+        const o = newObject(game, { card: ref(name), owner: pid, zone: 'library' });
+        zoneList(game, 'library', pid).push(o.uid);
+        const { obj } = moveObject(game, o, zone, { quiet: true });
+        if (obj && zone === 'battlefield') obj.summoningSick = false; // it has been there since an earlier turn
+      }
+    }
+    const basic = side.battlefield.find((n) => /^(Plains|Island|Swamp|Mountain|Forest)$/.test(n)) || 'Plains';
+    for (let i = 0; i < FILLER; i++) zoneList(game, 'library', pid).push(newObject(game, { card: ref(basic), owner: pid, zone: 'library' }).uid);
+  }
+  game.trig = []; // setting the board up is not a game event: nothing triggers on it
+  game.lesson = lesson.id;
+  game.log(`Lesson: ${lesson.title}. ${lesson.goal}`);
 }

@@ -683,16 +683,17 @@ async function loadPreviewHandlers() {
 })();
 
 // A practice game (server 'practice'): me against a bot, with the coach's tips. Anything marked
-// data-practice starts one (the lobby's nudge, the wiki's Learn tab), but never out of a game in play.
+// data-practice starts one (the lobby's nudge, the wiki's Learn tab), and data-lesson="<id>" a lesson
+// (public/lesson-data.js), but never out of a real game in play: out of a practice game is fine.
 document.addEventListener('click', (e) => {
-  const b = e.target.closest?.('[data-practice]');
+  const b = e.target.closest?.('[data-practice], [data-lesson]');
   if (!b) return;
   e.preventDefault();
   if (!ME?.player) { toast('Log in as a player to play a practice game', 'error'); return; }
-  if (state && me && (state.phase === 'playing' || state.phase === 'mulligan') && !state.spectator) { toast('Finish or leave this game first', 'error'); return; }
+  if (state && me && (state.phase === 'playing' || state.phase === 'mulligan') && !state.spectator && !state.practice) { toast('Finish or leave this game first', 'error'); return; }
   closeWiki();
   wantRoom = true;
-  send({ type: 'practice' });
+  send(b.dataset.lesson ? { type: 'practice', lesson: b.dataset.lesson } : { type: 'practice' });
 });
 
 // keyboard: Esc from the deck screens goes back

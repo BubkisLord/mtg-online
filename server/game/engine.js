@@ -56,6 +56,7 @@ export class Game {
     this.options = { ...DEFAULT_OPTIONS };
     this.hostId = null;
     this.practice = false; // a practice game against a bot, with the coach's tips (index.js 'practice')
+    this.lesson = null; // a lesson game's id (public/lesson-data.js): a set-up board, see server/practice.js
     this.db = db;
     this.resetTable();
     this.events = [];
@@ -340,6 +341,7 @@ export class Game {
   // Back to the waiting room with the same players and decks; ready to start again.
   rematch(p) {
     this.phase = 'lobby';
+    this.lesson = null; // a rematch of a lesson is a whole practice game
     this.resetTable();
     // Only those still at the table stay ready: someone who left (or lost the connection) must come back
     // and ready up again, so the host can't start a game with an empty seat.
