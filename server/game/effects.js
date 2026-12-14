@@ -372,6 +372,18 @@ const EFFECTS = {
   // "Discard N cards" (you, or `to`: target player / each opponent): each chooses from their hand.
   // Discard N: you, or `to` (target player, each opponent, the player dealt damage). Each player picks
   // their own; a hand no bigger than N is discarded whole.
+  // "Put two cards from your hand on top of your library in any order." (Brainstorm): the first picked ends on top
+  putBack(game, ctx, n, eff) {
+    const pids = who(game, ctx, eff.to || 'you').filter((t) => isPlayerId(game, t));
+    return eachPlayerPicks(game, ctx, pids, n, {
+      options: (pid) => zoneList(game, 'hand', pid),
+      prompt: (k) => `${ctx.name}: put ${k === 1 ? 'a card' : `${k} cards`} from your hand on top of your library (the first you pick ends on top)`,
+      apply: (pid, picked) => {
+        for (const u of [...picked].reverse()) moveObject(game, game.objects.get(u), 'library', { index: 0, by: pid, quiet: true });
+        return `${game.playerName(pid)} put ${picked.length === 1 ? 'a card' : `${picked.length} cards`} from their hand on top of their library`;
+      },
+    });
+  },
   discard(game, ctx, n, eff) {
     const pids = who(game, ctx, eff.to || 'you').filter((t) => isPlayerId(game, t));
     return eachPlayerPicks(game, ctx, pids, n, {

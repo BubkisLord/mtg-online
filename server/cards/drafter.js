@@ -328,6 +328,7 @@ export function sentence(s, ctx = {}) {
     const who = { 'target player': null, 'target opponent': null, 'each opponent': 'eachOpponent', 'each player': 'eachPlayer' }[m[1].toLowerCase()];
     return who ? { effects: [{ mill: num(m[2]), to: who }] } : { target: { filter: m[1].split(' ')[1].toLowerCase() }, effects: [{ mill: num(m[2]), to: 'target' }] };
   }
+  if ((m = new RegExp(`^you and target (opponent|player) each draw ${N} cards?$`, 'i').exec(s))) return { target: { filter: m[1].toLowerCase() }, effects: [{ draw: num(m[2]), to: 'you' }, { draw: num(m[2]), to: 'target' }] };
   if ((m = new RegExp(`^each (player|opponent) draws ${N} cards?$`, 'i').exec(s))) return { effects: [{ draw: num(m[2]), to: m[1] === 'player' ? 'eachPlayer' : 'eachOpponent' }] };
   if ((m = /^(it|that creature) deals (\d+) damage to (.+)$/i.exec(s))) return sentence(`~ deals ${m[2]} damage to ${m[3]}`, ctx);
   if ((m = /^you lose (\d+) life and you gain (\d+) life$/i.exec(s))) return null;
@@ -382,6 +383,14 @@ export function sentence(s, ctx = {}) {
   if (ctx.on?.length && ctx.on.every((o) => o === 'dies') && ctx.it === 'self' && (m = /^return (?:it|~|that card) to (its owner's hand|the battlefield( tapped)?(?: under (?:its owner's|your) control)?)$/i.exec(s))) return { effects: [{ returnDied: /hand/.test(m[1]) ? 'hand' : m[2] ? 'battlefieldTapped' : 'battlefield' }] };
   // reanimation: "Return target creature card from your graveyard to the battlefield (tapped)"
   if ((m = /^return (.+?) to the battlefield( tapped)?(?: under your control)?$/i.exec(s)) && t(m[1])?.filter.startsWith('card') && /yourGraveyard|^card$/.test(t(m[1]).filter)) return { target: t(m[1]), effects: [{ reanimate: m[2] ? 'tapped' : true }] };
+  // Brainstorm: "Draw three cards, then put two cards from your hand on top of your library in any order"
+  if ((m = new RegExp(`^draw ${N} cards?, then put ${N} cards? from your hand on top of your library in any order$`, 'i').exec(s))) return { effects: [{ draw: num(m[1]) }, { putBack: num(m[2]) }] };
+  if ((m = new RegExp(`^put ${N} cards? from your hand on top of your library in any order$`, 'i').exec(s))) return { effects: [{ putBack: num(m[1]) }] };
+  // "Sacrifice two lands." (Lotus Field): you sacrifice them
+  if ((m = new RegExp(`^sacrifice (?:a|an|${N}) (creature|artifact|enchantment|land|permanent|nonland permanent)s?$`, 'i').exec(s))) {
+    const k = m[2].toLowerCase();
+    return { effects: [{ sacrificeEach: { filter: k === 'nonland permanent' ? 'permanent.nonland' : k, n: m[1] ? num(m[1]) : 1, label: k }, to: 'you' }] };
+  }
   // edicts: "Each opponent sacrifices a creature (of their choice)", "Target player sacrifices an artifact"
   if ((m = new RegExp(`^(each opponent|each player|target opponent|target player) sacrifices (?:a|an|${N}) (creature|artifact|enchantment|land|planeswalker|permanent|nonland permanent|creature or planeswalker|artifact or creature)s?(?: of their choice)?$`, 'i').exec(s))) {
     const filter = { 'nonland permanent': 'permanent.nonland', 'creature or planeswalker': 'creature|planeswalker', 'artifact or creature': 'artifact|creature' }[m[3].toLowerCase()] || m[3].toLowerCase();
@@ -1080,6 +1089,8 @@ function draftScriptX(card) {
     if (!spell && (m = new RegExp(`^You may play (an|${N}) additional lands? on each of your turns\\.$`).exec(line))) { (script.static ||= []).push({ extraLands: m[1] === 'an' ? 1 : num(m[2]) }); did = true; continue; }
     if (!spell && (m = /^([A-Z][a-z]+) spells you cast cost \{(\d)\} less to cast\.$/.exec(line)) && !/^(Noncreature|Multicolored|Colorless|White|Blue|Black|Red|Green)$/.test(m[1])) { (script.static ||= []).push({ costLess: Number(m[2]), spells: m[1] }); did = true; continue; }
     if (!spell && (m = /^(White|Blue|Black|Red|Green) (creature |noncreature )?spells you cast cost \{(\d)\} less to cast\.$/.exec(line))) { (script.static ||= []).push({ costLess: Number(m[3]), color: { White: 'W', Blue: 'U', Black: 'B', Red: 'R', Green: 'G' }[m[1]], ...(m[2] && { spells: m[2] === 'creature ' ? 'Creature' : '!Creature' }) }); did = true; continue; }
+    // "Instant and sorcery spells you cast cost {1} less to cast." (spells: 'Instant|Sorcery')
+    if (!spell && (m = /^(Instant|Artifact|Enchantment|Creature) and (sorcery|enchantment|artifact|instant) spells you cast cost \{(\d)\} less to cast\.$/.exec(line))) { (script.static ||= []).push({ costLess: Number(m[3]), spells: `${m[1]}|${m[2][0].toUpperCase()}${m[2].slice(1)}` }); did = true; continue; }
     if (!spell && (m = /^Noncreature spells you cast cost \{(\d)\} less to cast\.$/.exec(line))) { (script.static ||= []).push({ costLess: Number(m[1]), spells: '!Creature' }); did = true; continue; }
     if (!spell && (m = new RegExp(`^~ enters with ${N} (\\+1/\\+1|-1/-1|loyalty|charge|oil|shield|stun) counters? on it\\.$`).exec(line))) { (script.entersWith ||= {})[m[2]] = num(m[1]); did = true; continue; }
     if (!spell && /^(?:~|This creature) enters prepared\.$/.test(line)) { script.entersPrepared = true; did = true; continue; }
