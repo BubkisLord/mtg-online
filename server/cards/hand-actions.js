@@ -152,6 +152,24 @@ function permanentsOf(phrases, { self = false } = {}) {
   }
   return null;
 }
+// "Vampire or Wizard creature" -> { any: ['Vampire', 'Wizard'], all: ['creature'] }; "instant or sorcery" ->
+// { any: ['instant', 'sorcery'] }; "nonland permanent" -> { any: [the permanent types], non: ['land'] }
+const CARD_TYPES = ['artifact', 'creature', 'enchantment', 'land', 'planeswalker', 'battle', 'instant', 'sorcery'];
+function graveyardCards(phrase) {
+  const out = { any: [], all: [], non: [] };
+  const subs = [], kinds = [];
+  for (const w of phrase.split(/,? or |, | /).filter(Boolean)) {
+    const lw = w.toLowerCase(), non = /^non-?([a-z]+)$/i.exec(w);
+    if (non) out.non.push(non[1].toLowerCase());
+    else if (lw === 'permanent') kinds.push(...CARD_TYPES.slice(0, 6));
+    else if (CARD_TYPES.includes(lw) || lw === 'legendary' || lw === 'basic') kinds.push(lw);
+    else if (/^[A-Z][a-z-]+$/.test(w)) subs.push(w);
+    else return null;
+  }
+  if (subs.length) { out.any = subs; out.all = kinds.filter((k) => k !== 'legendary' && k !== 'basic').length === 1 ? kinds : []; if (kinds.includes('legendary')) out.all.push('legendary'); }
+  else { out.any = kinds.filter((k) => k !== 'legendary' && k !== 'basic'); out.all = kinds.filter((k) => k === 'legendary' || k === 'basic'); }
+  return out;
+}
 const KW = '(flying|haste|trample|lifelink|deathtouch|vigilance|first strike|double strike|indestructible|hexproof|menace|reach)';
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
 const ask = (where) => (where.on === 'pick' ? '…' : '');
@@ -345,6 +363,25 @@ export function handActions(card, info = null) {
       const filter = m[2].toLowerCase() === 'your' ? t.filter : t.filter.replace('.yourGraveyard', '');
       const whose = m[2].toLowerCase() === 'your' ? 'your graveyard' : 'a graveyard';
       found.push([m.index, { kind: 'fromGraveyard', to, tapped: !!m[4], filter, what: `${/^[aeiou]/i.test(kind) ? 'an' : 'a'} ${kind}`, label: `Return ${/^[aeiou]/i.test(kind) ? 'an' : 'a'} ${kind} from ${whose} to ${to === 'hand' ? 'your hand' : `the ${where}`}…` }]);
+    }
+    // What the click-a-card version above can't read ("target permanent card with mana value 3 or less",
+    // "target Vampire or Wizard creature card", "up to two target cards", "all artifact cards", "on top
+    // of your library"): the graveyard's cards that fit come up in the table's choice prompt
+    const gyDone = new Set(found.filter(([, x]) => x.kind === 'fromGraveyard').map(([i]) => i));
+    for (m of text.matchAll(/\b(?:return|put) (all |up to (?:one|two|three|four|five) |any number of |one |two |three )?(?:target )?((?:[A-Za-z-]+(?:,? and\/or |,? or |, | ))*?)cards?( with mana value (\d+) or less)? from (your|a|their|an opponent's) graveyard (?:to|onto|into|on) (your hand|its owner's hand|their owner's hand|the battlefield|top of your library)( tapped)?( under your control)?/gi)) {
+      if (gyDone.has(m.index) || isCondition(text, m.index) && !/^(?:when|whenever|at the beginning)\b/i.test(text.slice(0, m.index).split(/\. |\n/).pop())) continue;
+      const kinds = m[2].replace(/\band\/or\b/g, 'or').trim();
+      const cards = graveyardCards(kinds);
+      if (!cards) continue;
+      if (m[4]) cards.mvLe = Number(m[4]);
+      const all = /^all /i.test(m[1] || '');
+      const n = all ? 99 : /^any number/i.test(m[1] || '') ? 99 : num((m[1] || 'one').replace(/^up to /i, '').trim()) || 1;
+      const to = /hand/i.test(m[6]) ? 'hand' : /library/i.test(m[6]) ? 'top' : 'battlefield';
+      const whose = m[5].toLowerCase() === 'your' ? 'you' : 'any';
+      const words = `${kinds ? `${kinds} ` : ''}card${m[4] ? ` with mana value ${m[4]} or less` : ''}`;
+      const where = to === 'hand' ? 'your hand' : to === 'top' ? 'top of your library' : `the battlefield${m[7] ? ' tapped' : ''}`;
+      found.push([m.index, { kind: 'graveyard', cards, n, all, to, tapped: !!m[7], whose,
+        label: `${to === 'top' ? 'Put' : 'Return'} ${all ? `all ${words}s` : n === 99 ? `any number of ${words}s` : n > 1 ? `up to ${NUMBER_WORD[n]} ${words}s` : `${/^[aeiou]/i.test(words) ? 'an' : 'a'} ${words}`} from ${whose === 'you' ? 'your graveyard' : 'a graveyard'} ${to === 'top' ? 'on' : 'to'} ${where}${all ? '' : '…'}` }]);
     }
     // "~ deals 5 damage divided as you choose among any number of targets"
     for (m of text.matchAll(/(?<![\w'])(~|it) deals (\w+) damage divided as you choose among (.+?)(?:\.|$)/g)) {

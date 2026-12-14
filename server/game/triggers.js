@@ -14,7 +14,7 @@
 // A choice: { id, pid, kind, prompt, options: [{ value, label, card? }], min, max, resume }.
 // Its controller answers with the `choose` action.
 import { GameError } from './errors.js';
-import { moveObject, newObject, removeObject, zoneList, searchPut } from './zones.js';
+import { moveObject, newObject, removeObject, zoneList, searchPut, graveyardPut } from './zones.js';
 import { characteristics, scriptOf, faceOf, hasKeyword } from './layers.js';
 import { legalTargets, targetCount, targetName, targetWord, pickTargets, slotTargets, canTarget } from './targets.js';
 import { matches, countOf, handCardFits } from './targets-filter.js';
@@ -32,7 +32,7 @@ export function triggersOf(game, o) {
   const out = [];
   const script = scriptOf(game, o);
   for (const t of script?.triggers || []) out.push({ ...t, from: 'card' });
-  if (o.zone === 'battlefield') for (const k of characteristics(game, o).keywords) for (const t of KEYWORDS[k]?.triggers || []) out.push({ ...t, from: k });
+  if (o.zone === 'battlefield') for (const k of characteristics(game, o).keywords) for (const t of (KEYWORDS[k] || KEYWORDS[k.replace(/ \{.*$/, '')])?.triggers || []) out.push({ ...t, from: k }); // 'ward {2}' granted by an Aura
   return out;
 }
 function triggersOfCard(game, cardRef, face = 0) {
@@ -153,13 +153,14 @@ function collect(game, ev) {
       for (const t of triggersOfCard(game, left.card, left.face)) if (t.on === on && (t.who === 'equipped' || t.who === 'enchanted')) add(left.newUid || u, left.card, left.controller, t, { ...ev, subject: x.uid, subjectController: x.controller });
     }
   };
-  const own = (t) => !t.who || t.orSelf;
+  // "Whenever your commander enters" on the commander itself: only when it is a commander
+  const own = (t, x) => !t.who || (t.orSelf && (t.orSelf !== 'commander' || !!x?.isCommander));
   if (ev.type === 'move') {
     if (ev.to === 'battlefield') {
       const o = game.objects.get(ev.newUid);
       // "When this enters": from its own script, even if it has already left again.
       const mine = o ? triggersOf(game, o) : triggersOfCard(game, ev.card, ev.face);
-      for (const t of mine) if (t.on === 'etb' && own(t)) add(ev.newUid, ev.card, ev.controller, t, { ...ev, subject: ev.newUid });
+      for (const t of mine) if (t.on === 'etb' && own(t, o)) add(ev.newUid, ev.card, ev.controller, t, { ...ev, subject: ev.newUid });
       // a Saga enters with a lore counter: its chapter I (and any it starts past)
       if (o) for (const t of mine) if (t.on === 'chapter' && t.chapter <= (o.counters?.lore || 0)) add(ev.newUid, ev.card, ev.controller, t, { ...ev, subject: ev.newUid });
       if (o) watchers('etb', o);
@@ -167,7 +168,7 @@ function collect(game, ev) {
       each('creatureEnters', (x, t) => ev.creature && (!t.filter || t.filter !== 'you' || x.controller === ev.controller));
     }
     if (ev.from === 'battlefield' && ev.to === 'graveyard' && ev.creature) {
-      for (const t of ev.token ? ev.tokenScript?.triggers || [] : triggersOfCard(game, ev.card, ev.face)) if (t.on === 'dies' && own(t)) add(ev.oldUid, ev.card, ev.controller, t, { ...ev, subject: ev.oldUid });
+      for (const t of ev.token ? ev.tokenScript?.triggers || [] : triggersOfCard(game, ev.card, ev.face)) if (t.on === 'dies' && own(t, { isCommander: ev.isCommander ?? game.objects.get(ev.newUid)?.isCommander })) add(ev.oldUid, ev.card, ev.controller, t, { ...ev, subject: ev.oldUid });
       for (const k of ev.keywords || []) for (const t of KEYWORDS[k]?.dies || []) add(ev.oldUid, ev.card, ev.controller, t, ev);
       each('creatureYouControlDies', (x) => x.controller === ev.controller && x.uid !== ev.oldUid);
       if (ev.snap) watchers('dies', ev.snap, ev.attached);
@@ -176,7 +177,7 @@ function collect(game, ev) {
   if (ev.type === 'attack') {
     const a = game.objects.get(ev.uid);
     if (a) {
-      for (const t of triggersOf(game, a)) if (t.on === 'attacks' && own(t) && !(t.first && (a.temp?.attacks || 0) > 1)) add(a.uid, a.card, a.controller, t, { ...ev, subject: a.uid });
+      for (const t of triggersOf(game, a)) if (t.on === 'attacks' && own(t, a) && !(t.first && (a.temp?.attacks || 0) > 1)) add(a.uid, a.card, a.controller, t, { ...ev, subject: a.uid });
       watchers('attacks', a);
     }
     each('creatureYouControlAttacks', (x) => x.controller === ev.controller);
@@ -184,7 +185,7 @@ function collect(game, ev) {
   if (ev.type === 'block') {
     const b = game.objects.get(ev.uid);
     if (b) {
-      for (const t of triggersOf(game, b)) if (t.on === 'blocks' && own(t)) add(b.uid, b.card, b.controller, t, { ...ev, subject: b.uid });
+      for (const t of triggersOf(game, b)) if (t.on === 'blocks' && own(t, b)) add(b.uid, b.card, b.controller, t, { ...ev, subject: b.uid });
       watchers('blocks', b);
     }
   }
@@ -194,7 +195,7 @@ function collect(game, ev) {
   if (ev.type === 'combatDamagePlayer') {
     const s = game.objects.get(ev.uid);
     if (s) {
-      for (const t of triggersOf(game, s)) if (t.on === 'combatDamagePlayer' && own(t)) add(s.uid, s.card, s.controller, t, { ...ev, subject: s.uid });
+      for (const t of triggersOf(game, s)) if (t.on === 'combatDamagePlayer' && own(t, s)) add(s.uid, s.card, s.controller, t, { ...ev, subject: s.uid });
       watchers('combatDamagePlayer', s);
     }
   }
@@ -225,6 +226,9 @@ function collect(game, ev) {
     each('youCastOnOpponentsTurn', (x) => x.controller === ev.pid && turnOf(game) !== ev.pid);
     each('anyoneCastsFromGraveyard', () => ev.from === 'graveyard');
     each('opponentCasts', (x) => x.controller !== ev.pid);
+    // "Whenever an opponent casts an instant or sorcery spell" (Arasta), "Whenever a player casts a creature spell"
+    each('opponentCastSpell', (x, t) => x.controller !== ev.pid && !!spell && [].concat(t.spell).some((f) => matches(game, f, spell, { source: x.uid, controller: ev.pid })));
+    each('anyoneCastSpell', (x, t) => !!spell && [].concat(t.spell).some((f) => matches(game, f, spell, { source: x.uid, controller: ev.pid })));
   }
   if (ev.type === 'step') {
     each('yourUpkeep', (x) => ev.step === 'upkeep' && x.controller === ev.active);
@@ -417,6 +421,10 @@ export function choose(game, p, a, { resolveTop, cascade }) {
   } else if (c.kind === 'byHand') {
     // a player's own pick for a by-hand discard or sacrifice (sandbox.js byHand): what is still there goes
     const { act, source } = c.resume;
+    if (act === 'graveyard') {
+      game.emit('byHand', { text: `${graveyardPut(game, p.id, c.resume.spec, values)} (${source}).` }, { by: p.id });
+      return;
+    }
     if (act === 'search') {
       game.emit('byHand', { text: `${searchPut(game, p.id, c.resume.spec, values)} (${source}).` }, { by: p.id });
       return;
@@ -546,8 +554,18 @@ export function activationProblem(game, p, o, def) {
     if (o.loyaltyTurn === game.turn?.number) return 'only one loyalty ability each turn';
     if (def.loyalty < 0 && (o.counters?.loyalty || 0) < -def.loyalty) return 'not enough loyalty';
   }
+  if (def.lifeCost != null && p.life < lifeCostOf(game, p, def)) return `you need ${lifeCostOf(game, p, def)} life to pay`;
+  if (def.removeCounters && (o.counters?.[def.removeCounters.kind] || 0) < def.removeCounters.n) return `it needs ${def.removeCounters.n === 1 ? `a ${def.removeCounters.kind} counter` : `${def.removeCounters.n} ${def.removeCounters.kind} counters`}`;
   if (def.if && !checkIf(game, def.if, { source: o.uid, controller: p.id })) return 'its condition is not met'; // a Spacecraft's "N+" ability
   return null;
+}
+
+// Life paid for an ability: a number, or the colors in your commanders' color identity (War Room)
+export function lifeCostOf(game, p, def) {
+  if (def.lifeCost !== 'commanderColors') return Number(def.lifeCost) || 0;
+  const colors = new Set();
+  for (const o of game.objects.values()) if (o.isCommander && o.owner === p.id && !o.token) for (const c of game.card(o.card)?.identity || []) colors.add(c);
+  return colors.size;
 }
 
 // Mana for an ability, with discounts (Fervent Champion's equip discount).
@@ -609,6 +627,8 @@ export function activate(game, p, a) {
   if (!payment) throw new GameError(`Not enough mana to activate that (${costText(cost)})`);
   applyPayment(game, p, payment);
   if (c.tap) o.tapped = true;
+  if (ab.def.lifeCost != null) p.life -= lifeCostOf(game, p, ab.def);
+  if (ab.def.removeCounters) { const { kind, n } = ab.def.removeCounters; o.counters[kind] = (o.counters[kind] || 0) - n; if (o.counters[kind] <= 0) delete o.counters[kind]; }
   for (const x of crew || []) x.tapped = true;
   o.activatedTurn = game.turn?.number;
   if (ab.def.loyalty != null) { // the loyalty cost: put on or remove loyalty counters

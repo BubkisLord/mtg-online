@@ -116,14 +116,14 @@ export async function castCard(ctx, uid, { to = 'stack', manual = false, anyway 
     }
     let f = ok[0];
     if (ok.length > 1) {
-      f = await ui.choose(`Cast which half of ${name}?`, ok.map((o, i) => ({ label: `${o.name} ${o.cost}`, value: o, primary: i === 0 })));
+      f = await ui.choose(`Cast which half of ${name}?`, ok.map((o, i) => ({ label: `${o.name} ${o.cost}`, value: o, primary: i === 0 })), { card: uid });
       if (!f) return;
     }
     action.face = f.face;
     chosen = f;
     if (to === 'battlefield' && !f.permanent) action.to = 'stack';
     if (f.hasX) {
-      const r = await ui.form(f.xLife ? `${f.name}: pay X life (at most ${f.maxX})` : `Choose X for ${f.name} (at most ${f.maxX})`, [{ name: 'x', label: 'X', type: 'number', value: f.maxX }]);
+      const r = await ui.form(f.xLife ? `${f.name}: pay X life (at most ${f.maxX})` : `Choose X for ${f.name} (at most ${f.maxX})`, [{ name: 'x', label: 'X', type: 'number', value: f.maxX }], { card: uid });
       if (!r) return;
       action.x = clamp(Math.floor(Number(r.x) || 0), 0, f.maxX);
     }
@@ -141,12 +141,12 @@ export async function castCard(ctx, uid, { to = 'stack', manual = false, anyway 
     // Kicker: pay it or not (multikicker: how many times), when there's mana for it.
     if (f.kicker?.max > 0 && !alt) {
       if (f.kicker.multi) {
-        const r = await ui.form(`Multikicker ${f.kicker.cost} for ${f.name}: how many times? (at most ${f.kicker.max})`, [{ name: 'n', label: 'Times', type: 'number', value: f.kicker.max }]);
+        const r = await ui.form(`Multikicker ${f.kicker.cost} for ${f.name}: how many times? (at most ${f.kicker.max})`, [{ name: 'n', label: 'Times', type: 'number', value: f.kicker.max }], { card: uid });
         if (!r) return;
         const n = clamp(Math.floor(Number(r.n) || 0), 0, f.kicker.max);
         if (n) action.kicked = n;
       } else {
-        const k = await ui.choose(`Kick ${f.name}?`, [{ label: `Kicked (+${f.kicker.cost})`, value: 'yes', primary: true }, { label: 'Not kicked', value: 'no' }, { label: 'Cancel', value: null }]);
+        const k = await ui.choose(`Kick ${f.name}?`, [{ label: `Kicked (+${f.kicker.cost})`, value: 'yes', primary: true }, { label: 'Not kicked', value: 'no' }, { label: 'Cancel', value: null }], { card: uid });
         if (!k) return;
         if (k === 'yes') action.kicked = true;
       }
@@ -157,8 +157,8 @@ export async function castCard(ctx, uid, { to = 'stack', manual = false, anyway 
     const n = chosen.choose || 1, least = chosen.chooseMin ?? n;
     const opts = chosen.modes.map((m) => ({ value: m.index, label: m.text || `Mode ${m.index + 1}`, disabled: !m.ok, sub: m.ok ? null : 'no legal target' }));
     const picked = n === 1
-      ? await ui.choose(`${chosen.name}: choose one`, [...opts, { label: 'Cancel', value: null }], { sub: 'Hide this with “See the board” to look before you choose.' }).then((v) => (v == null ? null : [v]))
-      : await ui.pickList(`${chosen.name}: choose ${least === n ? n : least === 1 && n === 2 ? 'one or both' : `${least} or more`}`, opts.filter((o) => !o.disabled), { min: least, max: n, sub: chosen.escalate ? `Escalate (${escalateText(chosen.escalate)}): paid once for each mode beyond the first.` : null });
+      ? await ui.choose(`${chosen.name}: choose one`, [...opts, { label: 'Cancel', value: null }], { sub: 'Hide this with “See the board” to look before you choose.', card: uid }).then((v) => (v == null ? null : [v]))
+      : await ui.pickList(`${chosen.name}: choose ${least === n ? n : least === 1 && n === 2 ? 'one or both' : `${least} or more`}`, opts.filter((o) => !o.disabled), { min: least, max: n, card: uid, sub: chosen.escalate ? `Escalate (${escalateText(chosen.escalate)}): paid once for each mode beyond the first.` : null });
     if (!picked) return;
     picked.sort((a, b) => a - b); // carried out in printed order
     action.modes = picked;
@@ -274,7 +274,7 @@ export async function activateAbility(ctx, uid, ab) {
   // {X} in the cost
   let x = null;
   if (ab.hasX) {
-    const r = await ctx.ui.form(`Choose X for ${ab.text} (at most ${ab.maxX})`, [{ name: 'x', label: 'X', type: 'number', value: ab.maxX }]);
+    const r = await ctx.ui.form(`Choose X for ${ab.text} (at most ${ab.maxX})`, [{ name: 'x', label: 'X', type: 'number', value: ab.maxX }], { card: uid });
     if (!r) return;
     x = Math.max(0, Math.min(ab.maxX, Math.floor(Number(r.x) || 0)));
   }
@@ -300,7 +300,7 @@ export async function tapObj(ctx, uid, { forMana = false } = {}) {
     if (multi) {
       const c = await ctx.ui.choose(`Tap ${cardName(cardOf(state, o))} for which mana?`, [
         ...multi.map((m, i) => ({ label: `${COLOR_NAME[m] || m} {${m}}`, value: m, primary: i === 0 })),
-        { label: 'No mana', value: 'none' }]);
+        { label: 'No mana', value: 'none' }], { card: uid });
       if (!c) return;
       return ctx.send(c === 'none' ? { type: 'tap', uid, mana: false } : { type: 'tap', uid, mana: c });
     }
@@ -317,7 +317,7 @@ export async function moveObj(ctx, uid, to, extra = {}) {
   const obj = ctx.state.objects[uid];
   if (obj?.isCommander && ['graveyard', 'exile', 'hand', 'library'].includes(to) && obj.owner === ctx.me) {
     const choice = await ctx.ui.choose(`Send ${cardName(cardOf(ctx.state, obj))} to the command zone instead?`, [
-      { label: 'Command zone', value: 'command', primary: true }, { label: `No, ${to === 'library' ? 'to the library' : `to ${to}`}`, value: to }]);
+      { label: 'Command zone', value: 'command', primary: true }, { label: `No, ${to === 'library' ? 'to the library' : `to ${to}`}`, value: to }], { card: uid });
     if (!choice) return;
     to = choice;
   }
@@ -342,12 +342,12 @@ async function entersChoices(ctx, obj) {
   const name = cardName(card, obj.face || 0);
   if (enters.chooseColor) {
     const opts = COLOR_OPTS.filter(([c]) => c !== enters.chooseColor.not).map(([value, label]) => ({ value, label }));
-    const color = await ctx.ui.choose(`${name}: choose a colour`, opts);
+    const color = await ctx.ui.choose(`${name}: choose a colour`, opts, { card });
     if (!color) return null;
     out.color = color;
   }
   if (enters.chooseType) {
-    const t = await chooseCreatureType(ctx, name);
+    const t = await chooseCreatureType(ctx, name, card);
     if (!t) return null;
     out.chooseType = t;
   }
@@ -355,7 +355,7 @@ async function entersChoices(ctx, obj) {
     const life = ctx.state.players.find((p) => p.id === ctx.me)?.life ?? 0;
     const pay = await ctx.ui.choose(`${name}: pay ${enters.payLife} life to have it enter untapped?`, [
       { label: `Pay ${enters.payLife} life (${life} → ${life - enters.payLife})`, value: 'pay', primary: true, disabled: life < 1 },
-      { label: 'Enter tapped', value: 'tapped' }]);
+      { label: 'Enter tapped', value: 'tapped' }], { card });
     if (!pay) return null;
     out.payLife = pay === 'pay';
   }
@@ -363,12 +363,12 @@ async function entersChoices(ctx, obj) {
 }
 
 // A creature type: the ones my cards have most, or any other typed in.
-async function chooseCreatureType(ctx, name) {
+async function chooseCreatureType(ctx, name, card = null) {
   const types = ctx.state.mana?.creatureTypes || [];
-  const pick = await ctx.ui.choose(`${name}: choose a creature type`, [...types.map((t, i) => ({ label: t, value: t, primary: i === 0 })), { label: 'Another type…', value: '' }, { label: 'Cancel', value: null }]);
+  const pick = await ctx.ui.choose(`${name}: choose a creature type`, [...types.map((t, i) => ({ label: t, value: t, primary: i === 0 })), { label: 'Another type…', value: '' }, { label: 'Cancel', value: null }], { card });
   if (pick == null) return null;
   if (pick) return pick;
-  const r = await ctx.ui.form(`${name}: which creature type?`, [{ name: 'type', label: 'Creature type', type: 'text', value: '' }]);
+  const r = await ctx.ui.form(`${name}: which creature type?`, [{ name: 'type', label: 'Creature type', type: 'text', value: '' }], { card });
   const t = String(r?.type || '').trim();
   return t || null;
 }

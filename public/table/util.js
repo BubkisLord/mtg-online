@@ -44,7 +44,7 @@ export const initials = (name = '?') => {
 
 // ---- settings (settings.js owns the UI and the store; we only read) ----
 export const KEY_DEFAULTS = { nextStep: 'Space', endTurn: 'E', draw: 'D', mill: 'M', scry: 'Y', shuffle: 'H', untapAll: 'U', tapHovered: 'T', hold: 'R', fullControl: 'F', close: 'Escape' };
-const DEFAULT_SETTINGS = { animation: 'normal', cardScale: 100, colourBlind: false, reduceMotion: null };
+const DEFAULT_SETTINGS = { animation: 'normal', cardScale: 100, textScale: 100, colourBlind: false, reduceMotion: null };
 // src: a settings object (from settings.js getSettings()) or nothing (read localStorage)
 export function readSettings(src) {
   let s = src;
@@ -54,6 +54,7 @@ export function readSettings(src) {
   let k = Number(out.cardScale) || 100;
   if (k <= 3) k *= 100;
   out.cardScale = Math.min(1.3, Math.max(0.8, k / 100));
+  out.textScale = Math.min(1.5, Math.max(0.9, (Number(out.textScale) || 100) / 100));
   const sysReduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
   out.reduce = out.reduceMotion == null ? sysReduce : !!out.reduceMotion;
   if (out.animation === 'off') out.reduce = true;
