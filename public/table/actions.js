@@ -657,7 +657,12 @@ export function byHandActions(ctx, uid, card, { graveyard = false } = {}) {
         if (!t) return;
         act.targets = [t];
       }
-      if (['destroy', 'exile', 'bounce', 'tap', 'untap', 'pump', 'goad', 'animate'].includes(a.kind) && a.on === 'pick') {
+      if (a.kind === 'control' && a.on === 'player') {
+        const pid = await playerPick(`${name}: gain control of ${a.what.replace(/ a player controls$/, '')} which player controls?`);
+        if (!pid) return;
+        act.pid = pid;
+      }
+      if (['destroy', 'exile', 'bounce', 'tap', 'untap', 'pump', 'goad', 'animate', 'control'].includes(a.kind) && a.on === 'pick') {
         const t = await onTable(`${name}: click ${a.what}`, fits(a.filter));
         if (!t) return;
         act.targets = [t];
