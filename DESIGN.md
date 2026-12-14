@@ -740,6 +740,12 @@ Each milestone ends at its gate (the diamond): a test you can actually play. Not
 
 Simplifications, for now: attack triggers resolve before blockers are declared (blocks wait for an empty stack); ward is paid by itself when the caster can pay it; Lava Spike targets players only.
 
+*Table feel (UI polish, alongside M3)*
+
+- [x] Feedback read from state changes (`public/table/feedback.js`, `test/table-feedback.test.js`), so it shows whatever caused the change (a scripted spell, a trigger, lifelink, a by-hand button): life gained or lost flashes the player's plate green or red with a floating +N or −N; damage marked on a creature outside combat shakes it with a floating −N; counters put on or taken off float off the card ("+1/+1 ×2", "−1 loyalty") and pulse its badges. Combat damage keeps its own animation, and my own life buttons keep their running total.
+- [x] An opponent's spell is shown large beside the stack for a moment as it lands there, with who cast it (never takes clicks; the next one replaces it; off with animations off).
+- [x] Target arrows from the stack: the top spell or ability (or the one hovered in the stack panel) draws a dashed arrow with a crosshair to each permanent, spell or player it targets, in its controller's colour.
+
 ## Risks and decisions
 
 The biggest risk is the rules engine growing without end. Two rules contain it: anything hard goes to the sandbox, and cards are only scripted once someone has a deck that wants them.
