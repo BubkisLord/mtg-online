@@ -294,3 +294,10 @@
 .pv-sc-lines { margin: 0; padding-left: 18px; color: rgba(255, 240, 215, .7); font-style: italic; }
 .pv-scripting + .pv-tools, .pv-scripting + .pv-actions { border-top: 1px solid rgba(201, 165, 90, .18); padding-top: 8px; }
 .pv-sc-lines .ms { width: 1.05em; height: 1.05em; vertical-align: -.15em; }
+
+/* links into the rules wiki (wiki.js): under a card, and at the foot of a glossary panel */
+.pv-wiki { border-top: 1px solid rgba(201, 165, 90, .16); padding-top: 8px; }
+.pv-wiki .pv-label { font-size: 11.5px; }
+.pv-layer .pv-wikichip { font-size: 14px !important; padding: 5px 11px 6px; }
+.pv-wikilink { display: inline-block; margin-top: 10px; font: 600 13px/1.2 var(--pv-ui); color: var(--pv-brass) !important; text-decoration: underline; text-underline-offset: 2px; }
+.pv-wikilink:hover { color: #ecd49a !important; }

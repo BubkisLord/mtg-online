@@ -19,6 +19,7 @@
 import { raise } from './top-layer.js';
 import { renderCard, symbolsHTML } from './card-frame.js';
 import { findTerm, TERM_PATTERN } from './glossary-data.js';
+import { wikiLinksForCard } from './wiki-data.js';
 
 const MARGIN = 16, GAP = 14, TAB_W = 40, TERM_W = 384, HOVER_W = 300, HOVER_DELAY = 300;
 const KIND_LABEL = { keyword: 'Keyword ability', action: 'Keyword action', game: 'Game term' };
@@ -297,6 +298,14 @@ export async function openPreview(card, { anchor, face = 0, actions = [], from }
     tools.append(a);
   }
   if (tools.childElementCount) under.append(tools);
+  // the rules wiki's pages for what this card is and does (wiki.js opens them from data-wiki)
+  const links = wikiLinksForCard(card);
+  if (links.length) {
+    const w = document.createElement('div');
+    w.className = 'pv-wiki';
+    w.innerHTML = `<div class="pv-label">In the rules wiki</div><div class="pv-chips">${links.map((l) => `<button type="button" class="pv-chip pv-wikichip" data-wiki="${esc(l.key)}">${esc(l.title)}</button>`).join('')}</div>`;
+    under.append(w);
+  }
 
   // how much of it the table runs (kept off the cards themselves, so the board stays clean)
   const sc = scriptingNote(card);
@@ -505,7 +514,8 @@ export function openGlossary(term, { from, anchor } = {}) {
       <p class="pv-text">${linkTerms(entry.text, entry)}</p>
       <figure class="pv-example"><figcaption>Example</figcaption><p>${linkTerms(entry.example, entry)}</p></figure>
       ${related.length ? `<div class="pv-relterms"><div class="pv-label">Related terms</div><div class="pv-chips">${related.map((t) => `<button type="button" class="kw pv-chip" data-term="${esc(t)}">${esc(cap(t))}</button>`).join('')}</div></div>` : ''}
-      <footer class="pv-cr">Comprehensive Rules <span>${esc(entry.rule)}</span>${entry.aliases.length ? `<span class="pv-aka">also: ${entry.aliases.slice(0, 3).map(esc).join(', ')}</span>` : ''}</footer>`;
+      <footer class="pv-cr">Comprehensive Rules <span>${esc(entry.rule)}</span>${entry.aliases.length ? `<span class="pv-aka">also: ${entry.aliases.slice(0, 3).map(esc).join(', ')}</span>` : ''}</footer>
+      <a href="#" class="pv-wikilink" data-wiki="term:${esc(entry.term)}">Open in the rules wiki</a>`;
   } else {
     body.innerHTML = `
       <header class="pv-head"><div class="pv-kind">Term</div><h2 id="${headId}" class="pv-title">${esc(title)}</h2>${closeButton(`Close ${title}`)}</header>
@@ -580,6 +590,8 @@ function onLayerClick(e) {
     if (i <= 0) closePreviews(); else { truncate(i); layout(); layer.panels[i - 1].el.focus({ preventScroll: true }); }
     return;
   }
+  // a link into the rules wiki: the previews close, and wiki.js opens the page (data-wiki)
+  if (e.target.closest('[data-wiki]')) { closePreviews(); return; }
   const kw = termFromEvent(e);
   if (kw) { e.preventDefault(); openGlossary(kw.dataset.term, { from: kw }); }
 }

@@ -4,7 +4,7 @@
 import { esc, icon, SIGIL, avatar, pips, dialog, openSettings, getSettings, onSettingsChange } from './settings.js';
 import { initDecks, openLibrary, openBuilder, refreshDecks, getDecks, cardData, deckThumb, groupOf, GROUP_ORDER, hoverCard, hideHover } from './decks.js';
 import { initOfficial, openOfficial } from './official.js';
-import { installWiki, tutorialsDone, WIKI_KEY } from './wiki.js';
+import { installWiki, tutorialsDone, WIKI_KEY, closeWiki } from './wiki.js';
 
 const $ = (id) => document.getElementById(id);
 window.$ = $; // gamepad.js (a classic script) uses it
@@ -387,10 +387,11 @@ function renderLearnNudge() {
   let dismissed = false;
   try { dismissed = !!localStorage.getItem('mtg.learn.nudged'); } catch { /* blocked */ }
   if (dismissed || tutorialsDone().size || !ME.player) { box.innerHTML = ''; return; }
-  box.innerHTML = `<div class="learn-nudge">${icon('help')}<span><b>New to Magic, or to this table?</b> Short tutorials cover the rules and the buttons.</span><span class="spacer"></span><button class="btn sm primary" data-wiki="tutorial:basics">Start</button><button class="btn ghost sm" data-nudge-off>Not now</button></div>`;
+  box.innerHTML = `<div class="learn-nudge">${icon('help')}<span><b>New to Magic, or to this table?</b> Short tutorials cover the rules and the buttons.</span><span class="spacer"></span><button class="btn sm primary" data-wiki="tutorial:basics">Start the basics</button><button class="btn sm" data-practice>Practice game</button><button class="btn ghost sm" data-nudge-off>Not now</button></div>`;
   const off = () => { try { localStorage.setItem('mtg.learn.nudged', '1'); } catch { /* blocked */ } box.innerHTML = ''; };
   box.querySelector('[data-nudge-off]').onclick = off;
   box.querySelector('[data-wiki]').addEventListener('click', off);
+  box.querySelector('[data-practice]').addEventListener('click', off);
 }
 
 async function cardStatus() {
@@ -680,6 +681,19 @@ async function loadPreviewHandlers() {
   installWiki();
   connect();
 })();
+
+// A practice game (server 'practice'): me against a bot, with the coach's tips. Anything marked
+// data-practice starts one (the lobby's nudge, the wiki's Learn tab), but never out of a game in play.
+document.addEventListener('click', (e) => {
+  const b = e.target.closest?.('[data-practice]');
+  if (!b) return;
+  e.preventDefault();
+  if (!ME?.player) { toast('Log in as a player to play a practice game', 'error'); return; }
+  if (state && me && (state.phase === 'playing' || state.phase === 'mulligan') && !state.spectator) { toast('Finish or leave this game first', 'error'); return; }
+  closeWiki();
+  wantRoom = true;
+  send({ type: 'practice' });
+});
 
 // keyboard: Esc from the deck screens goes back
 addEventListener('keydown', (e) => {

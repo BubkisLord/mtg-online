@@ -430,6 +430,10 @@ A rules wiki opens anywhere with `Ctrl+K` (`⌘K` on a Mac), the **Rules** butto
 
 Tutorials are pages with Back and Next (`←` `→`); where you got to and which ones you finished are kept in the browser. A new player sees a small "New to Magic?" nudge in the lobby until they finish one or dismiss it, and the waiting room links the guide for the chosen mode.
 
+**Practice game.** The Learn tab (and the lobby's "New to Magic?" nudge, and the finish screen of the two starting tutorials) has **Play a practice game**: one message (`practice`) makes a 1v1 table with the learner and a bot, fixed decks from `decks/practice/` (a red-green deck of plain creatures, Lightning Bolt, Giant Growth and Bonesplitter against white-blue creatures and Divination, no counterspells; every card runs on the engine), a 6 s response window, and the learner going first with no coin flip. The decks are built from the card index (`server/practice.js`) and never enter the library; a rematch keeps them. While `state.practice` is set the table shows a **coach** panel (`public/table/coach.js`, tips from `coach-data.js`, which reads only the learner's own state): one tip for the moment (count your lands at the mulligan, play a land, what you can cast, To combat, choose attackers, how to block, the bot's spell on the stack and the instants that could answer it, discard to seven, won or lost), each with a Read more link into the wiki. It folds to a Tips pill, remembered in the browser. Not offered during a game in play.
+
+**From a preview.** A card's preview has an **In the rules wiki** row (`wikiLinksForCard`): its types, what kind of effect it is (burn, removal, ramp, card draw…), then its keywords and keyword actions, everyday words (target, spell) left out, eight at most. A glossary panel ends with **Open in the rules wiki**. Following either closes the previews.
+
 Data: `public/wiki-data.js` (articles, search, links), `public/tutorial-data.js`, glossary terms from `public/glossary-data.js`; UI in `public/wiki.js` and `public/wiki.css`; tests in `test/wiki.test.js` (every link resolves, search puts the obvious answer first).
 
 ## Settings and accessibility
@@ -785,7 +789,9 @@ Simplifications, for now: attack triggers resolve before blockers are declared (
 
 - [x] A rules wiki on `Ctrl+K` / `⌘K` (and a button in the lobby and on the table): search keywords, terms, card types, effects, modes, the app's own features and every card, in an overlay that doesn't stop the game (see Rules wiki and tutorials).
 - [x] Tutorials in our own words: how to play Magic, using the table (by-hand buttons, giving keywords, counters and tokens), free-for-all and Commander and how they differ, and optional deep dives on combat, the stack, abilities, card types, keywords, mana and counters.
-- [ ] Next: interactive tutorial games on the real table (scripted opponent, a guided first game), and a "what does this do?" link from a card's preview to the wiki entries its text uses.
+- [x] A guided practice game on the real table: the learner against a bot with fixed, fully scripted decks, going first, with a coach panel that gives one tip for each moment of the game (`test/practice.test.js` plays whole games and checks a tip is there at every step).
+- [x] Links from a card's preview (and from a glossary panel) to the wiki pages for its types, effect and keywords.
+- [ ] Next: scripted lesson games (a set-up board for one idea: blocking, the stack, an aura), and tips for the deeper rules (first strike, trample) when they come up in a practice game.
 
 ## Risks and decisions
 

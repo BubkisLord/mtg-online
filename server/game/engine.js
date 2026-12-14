@@ -55,6 +55,7 @@ export class Game {
     this.players = [];
     this.options = { ...DEFAULT_OPTIONS };
     this.hostId = null;
+    this.practice = false; // a practice game against a bot, with the coach's tips (index.js 'practice')
     this.db = db;
     this.resetTable();
     this.events = [];
@@ -193,7 +194,8 @@ export class Game {
   // decks: { [pid]: deck object (decks/format.js) }. Seats are shuffled, a coin flip picks who goes
   // first (they take seat 0), libraries are built and shuffled, commanders go to the command zone,
   // and everyone is dealt 7 for mulligans. With no cards at all (lobby tests) play begins at once.
-  start(decks = {}, { db } = {}) {
+  // `first`: a player who plays first without the coin flip (a practice game puts the learner first).
+  start(decks = {}, { db, first = null } = {}) {
     if (this.phase !== 'lobby') throw new GameError('Already started');
     const m = this.mode;
     if (this.players.length < m.minPlayers || this.players.length > m.maxPlayers) {
@@ -206,8 +208,8 @@ export class Game {
     this.rngState = this.seed;
     this.secureRng = !isSeeded();
     shuffle(this.players, () => this.random()); // seat order is random
-    const first = Math.floor(this.random() * this.players.length);
-    this.players.push(...this.players.splice(0, first)); // the first player sits in seat 0
+    const pick = first && this.players.some((p) => p.id === first) ? this.players.findIndex((p) => p.id === first) : Math.floor(this.random() * this.players.length);
+    this.players.push(...this.players.splice(0, pick)); // the first player sits in seat 0
     this.firstPlayer = this.players[0].id;
     for (const p of this.players) {
       Object.assign(p, freshPlayerState(m.life));
@@ -216,7 +218,7 @@ export class Game {
     }
     this.phase = 'mulligan';
     this.log(`The game begins: ${m.name}. Seats: ${this.players.map((p) => p.name).join(', ')}.`);
-    this.log(this.players.length === 2
+    this.log(first === this.players[0].id ? `${this.players[0].name} plays first.` : this.players.length === 2
       ? `Coin flip: ${this.players[0].name} won the toss and plays first.`
       : `Random pick: ${this.players[0].name} plays first.`);
     if (this.players.every((p) => !zoneList(this, 'library', p.id).length)) {

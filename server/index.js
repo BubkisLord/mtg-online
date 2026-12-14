@@ -20,6 +20,7 @@ import { recordGame } from './profiles-store.js';
 import { makeApi } from './api.js';
 import { saveGame, loadGame, loadAllGames, deleteGame, inProgress } from './games-store.js';
 import { syncLibrary } from './decks/library-sync.js';
+import { practiceDecks, practiceDeck } from './practice.js';
 
 let config;
 try { config = loadConfig(); } catch (e) {
@@ -341,11 +342,13 @@ function botStep(entry) {
 
 // The host seats a bot with a deck: the one named, else a baseline deck (fully scripted: what the bot
 // plays best), else a gate deck, else any legal deck. A bot is always ready.
+// A deck by id: the library's, or a practice game's (practice.js; a rematch keeps the same decks).
+const findDeck = (id) => practiceDeck(db, id) || getDeck(id);
 function legalDeckIds(game) {
   return listDeckObjects().filter((d) => checkDeck(d, game.mode, db).ok).map((d) => d.id);
 }
 function seatBot(game, p, deckId = null) {
-  let deck = deckId ? getDeck(String(deckId)) : null;
+  let deck = deckId ? findDeck(String(deckId)) : null;
   if (deckId && !deck) throw new GameError('No such deck');
   if (deck) {
     const check = checkDeck(deck, game.mode, db);
@@ -391,6 +394,25 @@ wss.on('connection', (ws, req) => {
           attach(ws, entry, entry.game.addPlayer(name, { account: who.player.id }));
           break;
         }
+        case 'practice': { // a practice game: me against a bot, fixed decks, I play first, the coach's tips on
+          if (who.spectator) throw new GameError('Spectators can only watch');
+          const decks = practiceDecks(db);
+          let code = randomCode();
+          while (games.has(code)) code = randomCode();
+          const game = new Game(code, { db });
+          game.practice = true;
+          const p = game.addPlayer(name, { account: who.player.id });
+          const bot = game.addPlayer('Practice bot', { bot: true });
+          game.setOption('responseWindow', 6); // a little longer to read what's on the stack
+          game.chooseDeck(p.id, decks.you); game.setReady(p.id, true);
+          game.chooseDeck(bot.id, decks.bot); game.setReady(bot.id, true);
+          game.start({ [p.id]: decks.you, [bot.id]: decks.bot }, { db, first: p.id });
+          const entry = newEntry(game);
+          games.set(code, entry);
+          persist(entry);
+          attach(ws, entry, p);
+          break;
+        }
         case 'join': {
           const code = (typeof msg.code === 'string' ? msg.code : '').toUpperCase().trim().slice(0, 8);
           let entry = games.get(code);
@@ -423,7 +445,7 @@ wss.on('connection', (ws, req) => {
           // A bot stays ready across a mode change: same deck if still legal, else another one.
           for (const p of entry.game.players) {
             if (!p.bot) continue;
-            const deck = p.deck && getDeck(p.deck);
+            const deck = p.deck && findDeck(p.deck);
             try { seatBot(entry.game, p, deck && checkDeck(deck, entry.game.mode, db).ok ? p.deck : null); } catch { /* no legal deck: it waits */ }
           }
           broadcast(entry);
@@ -472,7 +494,7 @@ wss.on('connection', (ws, req) => {
           if (away.length) throw new GameError(`${away.map((p) => p.name).join(' and ')} ${away.length === 1 ? 'is' : 'are'} not at the table: wait for them, or remove them`);
           const decks = {};
           for (const p of entry.game.players) {
-            const deck = p.deck && getDeck(p.deck);
+            const deck = p.deck && findDeck(p.deck);
             if (!deck) throw new GameError(`${p.name}'s deck is gone: pick another`);
             // Checked again: the deck may have been edited, or the mode changed, since it was picked (a rematch keeps decks).
             const check = checkDeck(deck, entry.game.mode, db);

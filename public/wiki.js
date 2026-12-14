@@ -425,7 +425,15 @@ function learnWelcome() {
   setRead(`<header class="wk-rhead"><div class="wk-kind">Learn</div><h2>Tutorials</h2></header>
     <p class="wk-lede">Short, skippable guides. Start with the basics if you're new, or jump to whatever you need.</p>
     <p class="wk-progress-line">${done.size} of ${TUTORIALS.length} finished.</p>
-    ${next ? `<p><a href="#" class="wk-link wk-big" data-open="tutorial:${esc(next.id)}">${done.size ? 'Next up' : 'Start'}: ${esc(next.title)} ${I.next}</a></p>` : '<p>You\'ve finished them all. Search the wiki any time for the details.</p>'}`, null);
+    ${next ? `<p><a href="#" class="wk-link wk-big" data-open="tutorial:${esc(next.id)}">${done.size ? 'Next up' : 'Start'}: ${esc(next.title)} ${I.next}</a></p>` : '<p>You\'ve finished them all. Search the wiki any time for the details.</p>'}
+    ${practiceBox()}`, null);
+}
+
+// A practice game against a bot, with tips on the table (app.js starts it from data-practice).
+// Not offered during a game: it would take you away from that table.
+function practiceBox() {
+  if (inGame()) return '';
+  return `<div class="wk-learnbox wk-practice"><div>${I.cap}</div><div><b>Try it for real.</b> Play a practice game against a bot, with a tip at every step. You go first, with a simple red-green deck.<br><button type="button" class="wk-btn primary" data-practice>Play a practice game ${I.next}</button></div></div>`;
 }
 
 let curTut = null;
@@ -466,7 +474,8 @@ function finishTutorial() {
     <div class="wk-finish">${I.check}</div>
     <p class="wk-lede">That's “${esc(t.title)}” done. ${done.size} of ${TUTORIALS.length} tutorials finished.</p>
     ${next ? `<p><a href="#" class="wk-link wk-big" data-open="tutorial:${esc(next.id)}">Next: ${esc(next.title)} ${I.next}</a></p><p class="wk-rsum">${esc(next.blurb)}</p>` : '<p>That was the last one. Press <kbd>' + esc(WIKI_KEY) + '</kbd> whenever you want to look something up.</p>'}
-    <p><a href="#" class="wk-link" data-open="tutorial:${esc(t.id)}">Read it again</a></p>`, `done:${t.id}`);
+    <p><a href="#" class="wk-link" data-open="tutorial:${esc(t.id)}">Read it again</a></p>
+    ${t.group === 'start' ? practiceBox() : ''}`, `done:${t.id}`);
   listTutorials();
 }
 

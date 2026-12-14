@@ -17,6 +17,7 @@ import { objectActions, libraryActions, opponentLibraryActions, playerActions, m
 import { snapshot, playEvents, finishAll } from './anim.js';
 import { renderOverlays } from './overlays.js';
 import { diffState, playFeedback, stackTargetLinks, dismissSpotlight } from './feedback.js';
+import { mountCoach } from './coach.js';
 
 export function mountTable(host, { me, send, preview, onLeave, settings: settingsApi } = {}) {
   const root = h('div.tb-root', { tabindex: '-1' });
@@ -67,6 +68,7 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     h('button.tb-iconbtn', { type: 'button', dataset: { act: 'table-menu' }, title: 'Menu', 'aria-label': 'Table menu', html: ICON.dots }));
   el.rail.append(el.railhead, el.log, el.stack, el.piles, el.action);
   root.append(el.felt, el.opps, el.mid, el.myField, el.bf, el.ladder, el.plate, el.handZone, el.hand, el.rail, el.over);
+  const coach = mountCoach(root); // a practice game's tips (coach-data.js)
   ctx.el = el;
 
   const ui = makeUI(ctx);
@@ -1635,12 +1637,13 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     ctx.settings = readSettings(ctx.settingsApi?.getSettings?.());
     applyScale();
     render(events);
+    try { coach.update(ctx.state, ctx.me); } catch (e) { console.error(e); }
     // coin flip announcement at the start
     const st = ctx.state;
     if (!ctx.seen.coin && (st.phase === 'mulligan' || (st.phase === 'playing' && st.turn?.number === 1 && prevPhase === 'mulligan'))) {
       ctx.seen.coin = true;
       const fp = st.players.find((p) => p.id === st.firstPlayer);
-      if (fp) ui.banner(fp.id === ctx.me ? 'You go first' : `${fp.name} goes first`, 'The coin has spoken', { coin: true, ms: 2300 });
+      if (fp) ui.banner(fp.id === ctx.me ? 'You go first' : `${fp.name} goes first`, st.practice ? 'Practice game: tips appear on the right' : 'The coin has spoken', { coin: !st.practice, ms: 2300 });
     }
     // the discard prompt opens by itself once per cleanup that needs it
     const dkey = st.discard > 0 && st.turn?.active === ctx.me ? `${st.turn.number}` : null;
@@ -1649,6 +1652,7 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
   }
 
   function destroy() {
+    coach.destroy();
     document.removeEventListener('keydown', onKey);
     document.removeEventListener('keyup', onShiftUp);
     window.removeEventListener('blur', onBlurSel);

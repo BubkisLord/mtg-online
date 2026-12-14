@@ -1,0 +1,16 @@
+// The bot's deck in a practice game: creatures (some with flying) and card draw, no counterspells,
+// so a new player's spells always resolve.
+About
+Name Practice: White-Blue
+
+Deck
+4 Merfolk of the Pearl Trident
+4 Fugitive Wizard
+4 Coral Eel
+4 Horned Turtle
+4 Lumengrid Warden
+4 Wind Drake
+4 Serra Angel
+4 Divination
+14 Plains
+14 Island

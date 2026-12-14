@@ -1,7 +1,7 @@
 // The Ctrl+K rules wiki and the tutorials (public/wiki-data.js, public/tutorial-data.js).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ARTICLES, KINDS, ENTRIES, resolveLink, entryByKey, searchWiki, browse, blocksText } from '../public/wiki-data.js';
+import { ARTICLES, KINDS, ENTRIES, resolveLink, entryByKey, searchWiki, browse, blocksText, wikiLinksForCard } from '../public/wiki-data.js';
 import { TUTORIALS, GROUPS } from '../public/tutorial-data.js';
 import { GLOSSARY } from '../public/glossary-data.js';
 
@@ -115,4 +115,20 @@ test('browse lists one kind, alphabetically', () => {
 test('blocksText flattens rich text for searching', () => {
   const s = blocksText(['Play **[[land|a land]]** with `Space`', { list: ['[[card:Lightning Bolt]]'] }, { keys: [['K', 'wiki']] }, { table: { head: ['A'], rows: [['[[flying]]']] } }]);
   assert.equal(s, 'Play a land with Space Lightning Bolt K wiki A flying');
+});
+
+test("a card's links into the wiki: its types, its effect, then its keywords and terms", () => {
+  const keys = (c) => wikiLinksForCard(c).map((x) => x.key);
+  assert.deepEqual(keys({ name: 'Serra Angel', type: 'Creature — Angel', text: 'Flying, vigilance', keywords: ['Flying', 'Vigilance'] }), ['article:creature', 'term:flying', 'term:vigilance']);
+  assert.deepEqual(keys({ name: 'Lightning Bolt', type: 'Instant', text: 'Lightning Bolt deals 3 damage to any target.' }), ['term:instant', 'article:burn']);
+  assert.ok(keys({ name: 'Cultivate', type: 'Sorcery', text: 'Search your library for up to two basic land cards, reveal those cards, put one onto the battlefield tapped and the other into your hand, then shuffle.' }).includes('article:ramp'));
+  assert.ok(keys({ name: 'Cultivate', type: 'Sorcery', text: 'Search your library for a basic land card.' }).every((k) => k !== 'article:tutor'), 'ramp, not a tutor');
+  assert.deepEqual(keys({ name: 'Bonesplitter', type: 'Artifact — Equipment', text: 'Equipped creature gets +2/+0.\nEquip {1}' }), ['article:artifact', 'article:equipment', 'term:equip']);
+  assert.deepEqual(keys({ name: 'Forest', type: 'Basic Land — Forest', text: '' }), ['article:basic land', 'article:land']);
+  // reminder text and everyday words are left out; every key opens a page
+  assert.ok(!keys({ name: 'X', type: 'Creature', text: 'Target creature (it can be any creature on the battlefield) gets +1/+1 until end of turn.' }).includes('term:target'));
+  const all = wikiLinksForCard({ name: 'Y', type: 'Legendary Snow Artifact Creature — Equipment Vehicle', text: 'Flying, trample, deathtouch, lifelink, haste. When this enters, destroy target creature. Draw two cards. You gain 3 life.' });
+  assert.equal(all.length, 8, 'at most eight');
+  for (const l of all) assert.ok(entryByKey(l.key), l.key);
+  assert.deepEqual(wikiLinksForCard(null), []);
 });

@@ -21,7 +21,7 @@
 // All text is our own words, written for this table; rule numbers are left to the glossary.
 // No DOM here: the node tests import this module.
 
-import { GLOSSARY, findTerm, normTerm } from './glossary-data.js';
+import { GLOSSARY, findTerm, normTerm, TERM_PATTERN } from './glossary-data.js';
 import { TUTORIALS } from './tutorial-data.js';
 
 export const KINDS = {
@@ -513,12 +513,13 @@ export const ARTICLES = [
       'Press `Ctrl+K` (`Cmd+K` on a Mac) any time to search this wiki for keywords, cards, card types and rules.',
     ],
     related: ['rules wiki', 'automation status'] },
-  { id: 'rules wiki', title: 'This rules wiki', kind: 'app', aliases: ['wiki', 'ctrl+k', 'cmd+k', 'search', 'help', 'tutorials'],
+  { id: 'rules wiki', title: 'This rules wiki', kind: 'app', aliases: ['wiki', 'ctrl+k', 'cmd+k', 'search', 'help', 'tutorials', 'practice game', 'practice', 'coach'],
     summary: 'Ctrl+K (Cmd+K on a Mac) opens a search over keywords, game terms, card types, effects, modes, cards and tutorials.',
     body: [
       'Type a few letters and use the arrow keys and Enter, or click. Links inside an article open the next article; Back returns. Cards open in a full preview.',
       'In a game, the book button at the top of the right rail opens it too. It doesn\'t pause the game: the response window keeps running beside it.',
-      'The Learn tab has the tutorials: the basics of Magic, using this table, free-for-all, Commander and deeper dives.',
+      'The Learn tab has the tutorials: the basics of Magic, using this table, free-for-all, Commander and deeper dives. It also starts a **practice game**: you against a bot with a fixed, simple deck, going first, with a tip on the table for each step (fold it away with its arrow).',
+      'A card\'s preview lists its pages here under **In the rules wiki**: its types, the kind of effect it is, and its keywords. A glossary panel has an **Open in the rules wiki** link.',
     ],
     related: ['tutorial:basics', 'tutorial:app', 'previews'] },
   { id: 'automation status', title: 'What runs by itself', kind: 'app', aliases: ['scripted', 'automated', 'automation', 'runs by itself', 'partly', 'coverage'],
@@ -643,4 +644,49 @@ export function searchWiki(query, { limit = 40, kinds = null } = {}) {
 export function browse(kind) {
   const list = ENTRIES.filter((e) => e.kind === kind);
   return kind === 'tutorial' ? list : list.sort((a, b) => a.title.localeCompare(b.title));
+}
+
+// ── A card's way into the wiki ──────────────────────────────────────────────────────────────
+// What the preview's "In the rules wiki" row links to: the card's types, the glossary terms in its
+// text, and the kind of effect it is (removal, card draw…). [{ key, title }], at most `limit`.
+const TYPE_ARTICLES = { creature: 'creature', land: 'land', basic: 'basic land', artifact: 'artifact', enchantment: 'enchantment', planeswalker: 'planeswalker', battle: 'battle', kindred: 'kindred', tribal: 'kindred', legendary: 'legendary', snow: 'snow', aura: 'aura', equipment: 'equipment', vehicle: 'vehicle', saga: 'saga' };
+// words nearly every card uses: no help as links
+const EVERYDAY = new Set(['target', 'spell', 'battlefield', 'hand', 'library', 'card', 'tap', 'untap', 'player', 'opponent', 'creature', 'permanent', 'mana']);
+const EFFECTS = [
+  [/\bcounter target\b[^.]*\bspell\b/i, 'counterspell'],
+  [/\b(destroy|exile) (target|another target|up to one target)\b/i, 'removal'],
+  [/\b(destroy|exile) all\b|\beach creature\b[^.]*\b(dies|gets -)/i, 'board wipe'],
+  [/\bdeals? \d+ damage to (any target|target (player|opponent|creature))/i, 'burn'],
+  [/\bsearch your library for\b[^.]*\bland/i, 'ramp'],
+  [/\bsearch your library for\b/i, 'tutor'],
+  [/\bdraws? (a card|two cards|three cards|cards|x cards)\b/i, 'card draw'],
+  [/\breturn\b[^.]*\bfrom (your|a) graveyard to the battlefield\b/i, 'reanimation'],
+  [/\breturn target\b[^.]*\bto (its|their) owner's hand\b/i, 'bounce'],
+  [/\bgets? \+\d+\/\+\d+ until end of turn\b/i, 'pump'],
+  [/\b(you )?gain \d+ life\b/i, 'lifegain'],
+  [/\badditional combat phase\b/i, 'extra combat'],
+];
+export function wikiLinksForCard(card, { limit = 8 } = {}) {
+  if (!card) return [];
+  const out = [];
+  const seen = new Set();
+  const add = (hit) => { if (hit && !seen.has(hit.key)) { seen.add(hit.key); out.push({ key: hit.key, title: hit.type === 'term' ? cap(hit.entry.term) : hit.entry.title }); } };
+  const faces = card.faces?.length ? card.faces : [card];
+  const typeLines = [card.type, ...faces.map((f) => f.type)].filter(Boolean).join(' ');
+  for (const w of typeLines.split(/[\s—\-/]+/)) {
+    const k = normTerm(w);
+    if (TYPE_ARTICLES[k]) add(resolveLink(TYPE_ARTICLES[k]));
+    else if (k === 'instant' || k === 'sorcery') add(resolveLink(k));
+  }
+  if (card.layout === 'adventure') add(resolveLink('adventure'));
+  if (['split', 'modal_dfc', 'transform', 'flip'].includes(card.layout)) add(resolveLink('split card'));
+  const text = [card.text, ...faces.map((f) => f.text)].filter(Boolean).join('\n').replace(/\([^)]*\)/g, ''); // reminder text aside
+  for (const [re, id] of EFFECTS) if (re.test(text)) { add(resolveLink(id)); if (id === 'ramp') break; }
+  // glossary terms: keywords first, then keyword actions, then game words (the everyday ones left out)
+  const terms = new Map();
+  for (const k of card.keywords || []) { const g = findTerm(k); if (g) terms.set(g.term, g); }
+  for (const m of text.matchAll(TERM_PATTERN)) { const g = findTerm(m[1]); if (g && !EVERYDAY.has(g.term)) terms.set(g.term, g); }
+  const order = { keyword: 0, action: 1, game: 2 };
+  for (const g of [...terms.values()].sort((a, b) => (order[a.kind] ?? 3) - (order[b.kind] ?? 3))) add({ type: 'term', entry: g, key: `term:${g.term}` });
+  return out.slice(0, limit);
 }

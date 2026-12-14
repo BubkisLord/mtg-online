@@ -89,7 +89,7 @@ export const TUTORIALS = [
           'Stuck on a word? Press `Ctrl+K` (`Cmd+K` on a Mac) and search for it.',
           'Next, read [[tutorial:app|Using the table]] for the buttons and shortcuts.',
           'Playing with three or four? See [[tutorial:ffa|Free-for-all]] or [[tutorial:commander|Commander]].',
-          'Want a practice game? Ask the host to add a bot to an empty seat.',
+          'Want to try it? Press Finish, then **Play a practice game**: you against a bot, with a tip at every step.',
         ] },
       ] },
     ] },
