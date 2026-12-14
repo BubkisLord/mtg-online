@@ -156,7 +156,7 @@ test('an away player holds nothing up; stops are checked, private and saved', ()
   throwsGame(() => g.act(a.id, { type: 'stops', mine: ['untap'] }), /Bad list/);
   throwsGame(() => g.act(a.id, { type: 'stops', theirs: 'end' }), /Bad list/);
   g.act(b.id, { type: 'stops', mine: ['upkeep', 'end'], theirs: [] });
-  assert.deepEqual(g.stateFor(b.id).stops, { mine: ['upkeep', 'end'], theirs: [], full: false, skip: true });
+  assert.deepEqual(g.stateFor(b.id).stops, { mine: ['upkeep', 'end'], theirs: [], full: false, skip: true, passing: false });
   assert.equal(JSON.stringify(g.stateFor(a.id)).includes('"upkeep","end"'), false);
   const g2 = Game.fromJSON(JSON.parse(JSON.stringify(g)), { db });
   assert.deepEqual(g2.playerById(b.id).stops, { mine: ['upkeep', 'end'], theirs: [], full: false, skip: true });
@@ -290,4 +290,44 @@ test('an attacker holding an instant gets the Deal damage button after blocks', 
   assert.equal(g.combat.damage, null);
   g.act(a.id, { type: 'nextStep' });
   assert.equal(g.turn.step, 'damage');
+});
+
+test('"Pass until…": no windows for you until your turn comes round; a spell on the stack ends it', () => {
+  const { g, a, b } = playing();
+  g.act(b.id, { type: 'stops', full: true }); // b would stop everywhere...
+  g.act(b.id, { type: 'stops', passing: true }); // ...but passes until their turn
+  assert.equal(g.stateFor(b.id).stops.passing, true);
+  assert.equal(JSON.stringify(g.stateFor(a.id)).includes('passing":true'), false, 'private');
+  g.act(a.id, { type: 'nextStep', to: 'main2' });
+  assert.equal(g.priority, null);
+  endTurn(g, a.id);
+  assert.equal(g.turn.active, b.id);
+  assert.equal(g.stateFor(b.id).stops.passing, false, 'their turn: it is over');
+  // on a's turn again: b passes, until a casts something b could answer
+  g.act(b.id, { type: 'stops', full: false });
+  land(g, b.id, 'Mountain'); fetch(g, b.id, 'Lightning Bolt');
+  endTurn(g, b.id);
+  assert.equal(g.turn.active, a.id);
+  g.act(b.id, { type: 'stops', passing: true });
+  land(g, a.id, 'Mountain');
+  g.act(a.id, { type: 'cast', uid: fetch(g, a.id, 'Lightning Bolt'), targets: [b.id] });
+  assert.deepEqual(g.priority.players, [b.id]);
+  assert.equal(g.stateFor(b.id).stops.passing, false);
+});
+
+test('"Pass until…" leaves out the damage window but not the blockers prompt', () => {
+  const { g, a, b } = playing();
+  const elf = land(g, a.id, 'Llanowar Elves');
+  obj(g, elf).summoningSick = false;
+  const theirs = land(g, b.id, 'Llanowar Elves');
+  noInstants(g, a.id); noInstants(g, b.id);
+  g.act(b.id, { type: 'stops', passing: true });
+  g.act(a.id, { type: 'nextStep', to: 'attackers' });
+  g.act(a.id, { type: 'attack', uid: elf, target: b.id });
+  g.act(a.id, { type: 'declareAttackers' });
+  assert.deepEqual(g.combat.blocksDone, [], 'b could block, so b is asked');
+  g.act(b.id, { type: 'declareBlockers' });
+  assert.equal(g.turn.step, 'damage');
+  assert.deepEqual(g.priority?.players, [a.id], 'the damage window leaves b out');
+  assert.ok(theirs);
 });

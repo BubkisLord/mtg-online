@@ -1222,7 +1222,7 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     const playing = st.phase === 'playing';
     const html = `<div class="tb-ladhead" style="--seat:${activeP ? playerColour(st, activeP.id) : 'var(--tb-brass)'}"><span class="tb-turnno">Turn ${st.turn?.number ?? 0}</span><span class="tb-whose">${playing ? (mine ? 'Your turn' : `${esc(activeP?.name || '')}’s turn`) : st.phase === 'mulligan' ? 'Mulligans' : ''}</span></div>`
       + LADDER.map(([name, g]) => `<div class="tb-ladgroup${g.includes(cur) ? ' here' : ''}">${name ? `<span class="tb-ladname">${name}</span>` : ''}${g.map((s) => `<button type="button" class="tb-step${playing && s === cur ? ' cur' : ''}${playing && STEPS.indexOf(s) < curI ? ' past' : ''}${stops.has(s) ? ' stop' : ''}${fixed(s) ? ' fixed' : ''}" data-act="stop" data-step="${s}" title="${esc(stopTitle(s))}"><i class="tb-stopdot"></i><span>${STEP_LABEL[s]}</span></button>`).join('')}</div>`).join('')
-      + (my ? `<div class="tb-ladkey"><i class="tb-stopdot"></i><span class="tb-ladfor">${which === 'mine' ? 'Your turn' : 'Their turns'}</span><button type="button" class="tb-fullctl${my.full ? ' on' : ''}" data-act="fullControl" title="Full control: stop at every step (${kb('fullControl')})">Full control</button><button type="button" class="tb-fullctl tb-autoskip${my.skip ? ' on' : ''}" data-act="autoSkip" title="Auto-skip: main phases with nothing to play, blocks with nothing that can block, and the deal-damage prompt go by on their own">Auto-skip</button></div>` : '');
+      + (my ? `<div class="tb-ladkey"><i class="tb-stopdot"></i><span class="tb-ladfor">${which === 'mine' ? 'Your turn' : 'Their turns'}</span><button type="button" class="tb-fullctl${my.full ? ' on' : ''}" data-act="fullControl" title="Full control: stop at every step (${kb('fullControl')})">Full control</button><button type="button" class="tb-fullctl tb-autoskip${my.skip ? ' on' : ''}" data-act="autoSkip" title="Auto-skip: main phases with nothing to play, blocks with nothing that can block, and the deal-damage prompt go by on their own">Auto-skip</button>${my.passing ? `<button type="button" class="tb-fullctl tb-passing on" data-act="stopPassing" title="Passing until your next turn, or until a spell or ability goes on the stack. Click (or tap ${esc(kb('nextStep'))}) to stop.">Passing · stop</button>` : ''}</div>` : '');
     if (el.ladder._h !== html) { el.ladder.innerHTML = html; el.ladder._h = html; }
     el.ladder.classList.toggle('mine', mine);
     el.ladder.style.setProperty('--seat', activeP ? playerColour(st, activeP.id) : 'var(--tb-brass)');
@@ -1482,6 +1482,7 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
       case 'stop': return toggleStop(t.dataset.step);
       case 'fullControl': return toggleFull();
       case 'autoSkip': return toggleSkip();
+      case 'stopPassing': return ctx.send({ type: 'stops', passing: false });
       case 'zoom': ctx.zoomPid = ctx.zoomPid === t.dataset.pid ? null : t.dataset.pid; layout(); return;
       case 'settings': return openSettings();
       case 'table-menu': return ui.openMenu([
@@ -1588,7 +1589,7 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
   function shortcutsHelp() {
     ui.modal('tb-help', (box, done) => {
       box.append(h('h3.tb-dlg-title', { text: 'Keyboard and mouse' }));
-      const rows = [[kb('nextStep'), 'Next step · confirm'], [kb('endTurn'), 'End turn'], [kb('draw'), 'Draw a card'], [kb('mill'), 'Mill a card'], [kb('scry'), 'Scry 1'], [kb('shuffle'), 'Shuffle your library'], [kb('untapAll'), 'Untap all'], [kb('tapHovered'), 'Tap or untap the card under the mouse'], [kb('hold'), 'Hold the response timer'], [kb('fullControl'), 'Full control: stop at every step'], [kb('close'), 'Close overlays · zoom out'], [/Mac|iPhone|iPad/.test(navigator.platform || '') ? '⌘K' : 'Ctrl+K', 'Search the rules wiki and tutorials'], ['Click', 'Tap or untap your permanent'], ['Double-click', 'Play a card from your hand (paying with your lands)'], ['Shift + double-click', 'Cast, picking which lands pay'], ['Drag', 'Move a card between zones'], ['Right-click', 'Read a card · its tools'], ['Shift-click ±', 'Life ±5']];
+      const rows = [[kb('nextStep'), 'Next step · confirm'], [`Hold ${kb('nextStep')}`, 'Pass until your next turn (a spell or ability stops it)'], [kb('endTurn'), 'End turn'], [kb('draw'), 'Draw a card'], [kb('mill'), 'Mill a card'], [kb('scry'), 'Scry 1'], [kb('shuffle'), 'Shuffle your library'], [kb('untapAll'), 'Untap all'], [kb('tapHovered'), 'Tap or untap the card under the mouse'], [kb('hold'), 'Hold the response timer'], [kb('fullControl'), 'Full control: stop at every step'], [kb('close'), 'Close overlays · zoom out'], [/Mac|iPhone|iPad/.test(navigator.platform || '') ? '⌘K' : 'Ctrl+K', 'Search the rules wiki and tutorials'], ['Click', 'Tap or untap your permanent'], ['Double-click', 'Play a card from your hand (paying with your lands)'], ['Shift + double-click', 'Cast, picking which lands pay'], ['Drag', 'Move a card between zones'], ['Right-click', 'Read a card · its tools'], ['Shift-click ±', 'Life ±5']];
       box.append(h('div.tb-keys', { html: rows.map(([k, v]) => `<kbd>${esc(k)}</kbd><span>${esc(v)}</span>`).join('') }));
       box.append(h('div.tb-dlg-row', {}, h('button.tb-btn', { type: 'button', text: 'Rebind keys…', on: { click: () => { done(); openSettings(); } } }), h('button.tb-btn.primary', { type: 'button', text: 'Close', on: { click: () => done() } })));
     });
@@ -1616,6 +1617,10 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     if (document.querySelector('.tb-scrim')) return;
     if (is('nextStep')) {
       e.preventDefault();
+      // held down: "Pass until…" your next turn (your own turn ends first), or until something goes on the stack
+      if (!e.repeat) ctx.passHeld = false;
+      if (e.repeat) { if (!ctx.passHeld && st.phase === 'playing' && ctx.me && !st.players.find((p) => p.id === ctx.me)?.lost) startPassing(); return; }
+      if (st.phase === 'playing' && st.stops?.passing) { ctx.send({ type: 'stops', passing: false }); ui.toast('Stopped passing'); return; }
       if (ctx.overlays?.confirm()) return;
       if (st.phase === 'playing' && st.priority?.mine) { ctx.send({ type: 'pass' }); return; }
       if (st.phase === 'playing') primary();
@@ -1633,6 +1638,15 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     else if (is('tapHovered') && ctx.hoverUid && st.zones.battlefield.includes(ctx.hoverUid) && st.objects[ctx.hoverUid]?.controller === ctx.me) { e.preventDefault(); tapObj(ctx, ctx.hoverUid); }
   }
   document.addEventListener('keydown', onKey);
+  function startPassing() {
+    ctx.passHeld = true;
+    const st = ctx.state;
+    if (st.turn?.active === ctx.me && !st.discard) ctx.send({ type: 'endTurn' });
+    ctx.send({ type: 'stops', passing: true });
+    ui.toast('Passing until your next turn. A spell or ability on the stack stops it; tap Space to stop sooner.', { ms: 3600 });
+  }
+  const onKeyUp = (e) => { if (ctx.passHeld && keyName(e) === (ctx.settings.keybinds || {}).nextStep) ctx.passHeld = false; };
+  document.addEventListener('keyup', onKeyUp);
   root.addEventListener('pointerdown', (e) => { if (!e.target.closest('.tb-menu')) ui.closeMenu(); finishAll(); }, true);
 
   // ---------- settings & resize ----------
@@ -1685,6 +1699,7 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
   function destroy() {
     coach.destroy();
     document.removeEventListener('keydown', onKey);
+    document.removeEventListener('keyup', onKeyUp);
     document.removeEventListener('keyup', onShiftUp);
     window.removeEventListener('blur', onBlurSel);
     window.removeEventListener('storage', onSettings);

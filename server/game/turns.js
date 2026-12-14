@@ -98,6 +98,8 @@ function beginTurn(game, pid) {
   turn.number += 1;
   turn.active = pid;
   game.combat = null;
+  const me = game.playerById(pid);
+  if (me) me.passUntil = null; // "Pass until…" ends when your turn comes round
   for (const p of game.players) { p.landsPlayed = 0; p.extraLandsThisTurn = 0; p.drewFromEmpty = false; p.lostLifeThisTurn = false; p.lifeGainedThisTurn = 0; p.damageThisTurn = 0; p.lastLife = p.life; }
   turn.creatureDied = false;
   turn.preventCombat = false;
@@ -133,12 +135,16 @@ export const ALWAYS_STOP = ['main1', 'main2'];
 export const defaultStops = () => ({ mine: [], theirs: ['end'], full: false, skip: true });
 export const stopsOf = (p) => ({ ...defaultStops(), ...(p.stops || {}) });
 const skips = (p) => { const st = stopsOf(p); return st.skip && !st.full; };
+const passing = (p) => !!p.passUntil;
 export function setStops(game, p, a) {
   const list = (v, what) => {
     if (v == null) return null;
     if (!Array.isArray(v) || v.length > STOP_STEPS.length || v.some((s) => !STOP_STEPS.includes(s))) throw new GameError(`Bad list of ${what} stops`);
     return [...new Set(v)];
   };
+  // "Pass until…" (Space held): no windows for this player until their next turn begins or something
+  // goes on the stack (stack.js); a prompt that needs them, such as blocks, still waits for them.
+  if (a.passing != null) p.passUntil = a.passing ? { since: game.turn?.number ?? 0 } : null;
   const cur = stopsOf(p);
   p.stops = { mine: list(a.mine, 'your-turn') ?? cur.mine, theirs: list(a.theirs, 'their-turn') ?? cur.theirs, full: a.full == null ? cur.full : !!a.full, skip: a.skip == null ? cur.skip : !!a.skip };
 }
@@ -226,12 +232,12 @@ function pauseAt(game, { skipOwnStops = false } = {}) {
     const dealt = [...Object.values(d.players), ...Object.values(d.creatures)].some((n) => n > 0);
     if (!dealt) return null;
     c.damageWindow = true;
-    const all = game.players.filter((x) => !x.lost && !isAway(x, now)).map((x) => x.id);
+    const all = game.players.filter((x) => !x.lost && !isAway(x, now) && !passing(x)).map((x) => x.id);
     return all.length ? { window: all } : null;
   }
   if (!skipOwnStops && (own.full || own.mine.includes(step))) return 'active';
   if (!skipOwnStops && ALWAYS_STOP.includes(step) && !(skips(active) && !mainPhasePlay(game, active.id))) return 'active';
-  const others = game.players.filter((x) => !x.lost && x.id !== active.id && !isAway(x, now)).filter((x) => {
+  const others = game.players.filter((x) => !x.lost && x.id !== active.id && !isAway(x, now) && !passing(x)).filter((x) => {
     const st = stopsOf(x);
     return st.full || (st.theirs.includes(step) && canActNow(game, x.id));
   }).map((x) => x.id);

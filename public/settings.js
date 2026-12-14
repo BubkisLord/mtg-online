@@ -86,7 +86,7 @@ export function dialog({ title, body = '', foot = '', cls = '', onOpen } = {}) {
 // ---------------------------------------------------------------- settings store
 const KEY = 'mtg.settings';
 export const KEY_ACTIONS = [
-  { id: 'nextStep', label: 'Next step / confirm', def: 'Space' },
+  { id: 'nextStep', label: 'Next step / confirm (hold: pass until your turn)', def: 'Space' },
   { id: 'endTurn', label: 'End turn', def: 'E' },
   { id: 'draw', label: 'Draw a card', def: 'D' },
   { id: 'mill', label: 'Mill a card', def: 'M' },

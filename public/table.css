@@ -251,6 +251,10 @@
 .tb-fullctl.on { color: #1e140c; background: #e2a24f; border-color: #ffd890; }
 .tb-fullctl.tb-autoskip { margin-left: 0; }
 .tb-fullctl.tb-autoskip.on { background: #8fc6a0; border-color: #c7f0d2; }
+.tb-fullctl.tb-passing { margin-left: 0; }
+.tb-fullctl.tb-passing.on { background: #e2a24f; border-color: #f6d39a; animation: tbPassPulse 1.6s ease-in-out infinite; }
+@keyframes tbPassPulse { 50% { filter: brightness(1.18); } }
+.tb-reduce .tb-fullctl.tb-passing.on { animation: none; }
 .tb-ladkey .tb-stopdot { width: calc(var(--u) * 6); height: calc(var(--u) * 6); background: #e2a24f; border-color: #ffd890; }
 
 /* ---------- my plate (bottom left) ---------- */
