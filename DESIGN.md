@@ -97,6 +97,7 @@ The engine runs the real turn structure, but players only see a step when they c
 - A player who can act gets a response window (see the next section) instead of a blocking prompt.
 - **Phase stops:** each player can tick the steps where they always want to stop, such as an opponent's end step. These are saved per player, like MTGA's phase ladder.
 - **Full control** (toggle, `F`): stop at every priority, for tricky turns.
+- **Auto-skip** (toggle beside Full control, on by default): steps and prompts that offer no choice go by on their own. Your main phase is skipped when you have nothing to play (no land, castable card, ready ability or unscripted permanent with an ability); declare blockers is answered "no blocks" for a defender with no legal blocker and nothing to cast; and when the attacker also has nothing to do there, damage is dealt without a "Deal damage" click. Damage dealt that way opens one short window for every player, the attacker included, so anyone can still Adjust it (opening Adjust holds the window). A stop you set on a step still stops there. Turned off, play waits in every main phase and combat prompt as before.
 - **Pass until…** (`Space` held): skip ahead to the next turn or the next time something goes on the stack.
 
 **The stack** is an ordered list of spell and ability objects. Each one holds its source, its controller, its chosen targets, X and modes, and the paid costs. When it resolves, the engine re-checks its targets. If every target is now illegal, it "fizzles," as the rules say.
@@ -136,6 +137,7 @@ Combat is fully automated: players choose attackers and blockers by clicking, an
 
 - Click your creatures to toggle them as attackers. An attacking creature slides forward and tilts, like MTGA.
 - In free-for-all, dragging an attacker onto an opponent's portrait (or one of their planeswalkers) picks what it attacks. **Attack all** sends everything at the player you last chose.
+- With more than one opponent to attack, clicking an attacker always asks which one it attacks (the last pick is preselected). Hold **Shift** and click several creatures, then release Shift, to send that group at one opponent with a single question. Goaded creatures are offered only the opponents they may attack.
 - Creatures that can't attack (summoning sick, tapped, "can't attack") are greyed out. Hovering one shows why. Their menu still offers **Attack anyway**, for cards the engine doesn't understand (the log says so).
 - Confirm with **Attack** (`Space`): attackers tap (not with vigilance) and play moves to declare blockers. Confirming with no attackers skips straight to end of combat (rule 508.8). Attack costs and "whenever attacks" triggers then happen, with a response window.
 
@@ -550,6 +552,7 @@ Networking stays exactly as Clank does it: one Node server on the host's machine
 
 - `data/decks/`, `data/sets/` (custom sets) and `data/profiles/` are JSON files, as in Clank.
 - Games in progress are written to `data/games/` after every turn, so a server restart resumes them.
+- A lobby or game with no connected players for 10 minutes (`EMPTY_GAME_MS`) is removed, save and all. Each save carries a generation number (`GAMES_GEN` in `server/games-store.js`); raising it removes every older save at the next start, which is how games from before a breaking change are cleared out.
 - Game records feed Clank's profile pages: win rate by deck, most-played cards, and how often counters resolved.
 
 ## Hosting and security
@@ -671,6 +674,7 @@ Each milestone ends at its gate (the diamond): a test you can actually play. Not
 - [x] Add the Commander command zone, 40 life and the commander damage tracker (manual for now).
 - [x] Add mulligans, the coin flip, concede and the results screen.
 - [x] Add per-turn saves and reconnects.
+- [x] Game-night fixes, 14 December 2026: Auto-skip of steps and prompts with no choice (see the auto-pass rules), a per-creature attack target with Shift for groups, and removal of games nobody has been in for 10 minutes (all older saves cleared once).
 - [ ] Play game nights by hand and fix annoyances as they come up. *(Iterative: runs alongside M2, see the decision of 11 December 2026.)*
 
 *Pulled forward from M2*
