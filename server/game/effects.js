@@ -434,6 +434,31 @@ const EFFECTS = {
       }
       return out.join(', ') || null;
     }
+    // "Then discard two cards unless you discard an artifact card" (Thirst for Knowledge): first asked
+    // for one card of that type (they may skip it), else the usual discard of n
+    if (eff.unless && pids.length === 1) {
+      const pid = pids[0];
+      const r = game.objects.get(ctx.stackUid)?.resolving;
+      const st = r ? ((r.each ||= {})[`${r.part}:${r.eff}:unless`] ||= {}) : {};
+      const fits = zoneList(game, 'hand', pid).filter((u) => characteristics(game, game.objects.get(u)).type.includes(eff.unless));
+      if (!st.done) {
+        if (st.asked && ctx.answer) {
+          const u = [].concat(ctx.answer).find((x) => fits.includes(x));
+          st.done = true;
+          ctx = { ...ctx, answer: undefined };
+          if (u) {
+            const name = game.cardName(game.objects.get(u));
+            moveObject(game, game.objects.get(u), 'graveyard', { by: pid, quiet: true });
+            (game.trig ||= []).push({ type: 'discards', pid, n: 1 });
+            if (r?.each) delete r.each[`${r.part}:${r.eff}:unless`];
+            return `${game.playerName(pid)} discarded ${name}`;
+          }
+        } else if (fits.length && pl(game, pid)) {
+          st.asked = true;
+          return { wait: { pid, kind: 'resolve', prompt: `${ctx.name}: discard ${/^[AEIOU]/.test(eff.unless) ? 'an' : 'a'} ${eff.unless.toLowerCase()} card, or skip to discard ${n === 1 ? 'a card' : `${n} cards`}`, options: fits.map((u) => ({ value: u, label: game.cardName(game.objects.get(u)), card: game.objects.get(u).card })), min: 0, max: 1 } };
+        } else st.done = true;
+      }
+    }
     return eachPlayerPicks(game, ctx, pids, n, {
       options: (pid) => zoneList(game, 'hand', pid),
       prompt: (k) => `${ctx.name}: discard ${k === 1 ? 'a card' : `${k} cards`}`,
@@ -804,7 +829,9 @@ const EFFECTS = {
   ward(game, ctx) {
     const src = game.objects.get(ctx.source);
     // "Ward {2}", "Ward—Pay 3 life.", "Ward—{2}, Pay 2 life."
-    const m = /Ward(?:—|\s+)((?:\{[^}]+\})*)(?:,? ?Pay (\d+) life)?/.exec(src ? characteristics(game, src).text : '');
+    // a granted ward carries its cost in the keyword ("ward {2}", Sheltered by Ghosts)
+    const granted = src && [...characteristics(game, src).keywords].find((k) => /^ward \{/.test(k));
+    const m = /Ward(?:—|\s+)((?:\{[^}]+\})*)(?:,? ?Pay (\d+) life)?/i.exec(granted || (src ? characteristics(game, src).text : ''));
     const spell = ctx.event?.spell && game.objects.get(ctx.event.spell);
     if (!spell || spell.zone !== 'stack') return null;
     const p = game.playerById(spell.controller);
