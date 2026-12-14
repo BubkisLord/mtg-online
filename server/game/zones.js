@@ -58,7 +58,8 @@ export function removeObject(game, obj) {
   const i = list.indexOf(obj.uid);
   if (i >= 0) list.splice(i, 1);
   game.objects.delete(obj.uid);
-  for (const o of game.objects.values()) if (o.attachedTo === obj.uid) o.attachedTo = null;
+  // an Aura keeps pointing at what's gone, so the state-based check puts it into the graveyard (rule 704.5m)
+  for (const o of game.objects.values()) if (o.attachedTo === obj.uid && !(o.zone === 'battlefield' && /\bAura\b/.test(game.card(o.card)?.type || ''))) o.attachedTo = null;
 }
 
 function insert(list, uid, zone, index) {

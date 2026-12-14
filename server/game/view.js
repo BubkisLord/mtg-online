@@ -58,6 +58,7 @@ function clientObj(game, o, pid) {
   if (o.zone === 'battlefield' && seen) {
     const c = characteristics(game, o);
     out.live = { power: c.power, toughness: c.toughness, keywords: [...c.keywords] };
+    if (c.goaders) out.goadedBy = [...new Set([...(o.goadedBy || []), ...c.goaders])]; // goaded by an Aura too
     // a Clone shows the card it copies (the frame), and remembers what it really is
     if (o.copied?.card) Object.assign(out, { card: o.copied.card, face: o.copied.face || 0, cloneOf: o.card, live: { ...out.live, name: c.name, type: c.type } });
   }
