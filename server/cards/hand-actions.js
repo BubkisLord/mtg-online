@@ -350,6 +350,12 @@ export function handActions(card, info = null) {
       found.push([m.index, { kind: 'handPick', who: each ? 'opponents' : 'pick', cards, min: m[3] || /^up to/i.test(m[4]) ? 0 : k, max: k, look: !!m[2], then: exile ? 'exile' : 'discard',
         label: `${m[2] ? 'Look at' : 'Reveal'} ${each ? "each opponent's hand" : "a player's hand"} and choose ${what} to ${exile ? 'exile' : 'discard'}…` }]);
     }
+    // Dice: "roll a d20", "roll two d8 and choose one result", "roll a d20 and add the number of …"
+    for (m of text.matchAll(/\b(?:you )?rolls? (a|two) d(\d+)( and add [^.]+)?/gi)) {
+      if (isCondition(text, m.index)) continue;
+      const dice = m[1].toLowerCase() === 'two' ? 2 : 1;
+      found.push([m.index, { kind: 'roll', sides: Number(m[2]), dice, ...(m[3] && { add: m[3].replace(/^ and add /i, '') }), label: `Roll ${dice === 2 ? 'two' : 'a'} d${m[2]}${m[3] ? '…' : ''}` }]);
+    }
     if (/\byou become the monarch\b/i.test(text)) found.push([text.search(/\byou become the monarch\b/i), { kind: 'monarch', label: 'Become the monarch' }]);
     for (const [, a] of found.sort((x, y) => x[0] - y[0])) add(a);
   }

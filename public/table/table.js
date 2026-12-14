@@ -1201,6 +1201,7 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     for (const ev of events) {
       if (ev.type === 'emote' || ev.type === 'chat') bubble(ev.by, ev.type === 'emote' ? (EMOTE_TEXT[ev.kind] || ev.text) : (ev.message ?? ev.text));
       if (ev.type === 'turn' && ev.active === ctx.me) ui.toast('Your turn', { ms: 1400, kind: 'turn' });
+      if (ev.type === 'roll') bubble(ev.by, ev.sides === 2 && ev.results.length === 1 && !/rolled/.test(ev.text) ? (ev.results[0] === 1 ? 'Heads' : 'Tails') : `d${ev.sides}: ${ev.results.join(' and ')}${ev.add ? ` ${ev.add > 0 ? '+' : '−'} ${Math.abs(ev.add)}` : ''}`);
       if (ev.type === 'reveal') {
         const c = ev.card && ctx.state.cards?.[ev.card];
         if (c) revealPop(c, ev.by);

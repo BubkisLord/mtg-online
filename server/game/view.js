@@ -9,7 +9,7 @@ import { landsAllowed } from './statics.js';
 import { combatWaitingOn, legalBlocks } from './combat.js';
 import { responsesFor, castTargetsFor, scriptFor, modesFor } from './effects.js';
 import { abilitiesFor } from './triggers.js';
-import { characteristics, isCreature } from './layers.js';
+import { characteristics, isCreature, withStaticsMemo } from './layers.js';
 import { legalTargets } from './targets.js';
 import { matches } from './targets-filter.js';
 import { scriptStatus, scriptInfo } from '../cards/status.js';
@@ -125,7 +125,8 @@ function priorityView(game, me) {
   };
 }
 
-export function stateFor(game, pid, { spectator = false } = {}) {
+export function stateFor(game, pid, opts = {}) { return withStaticsMemo(game, () => readState(game, pid, opts)); }
+function readState(game, pid, { spectator = false } = {}) {
   const me = spectator ? null : pid;
   const objects = {};
   const cards = {};

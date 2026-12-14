@@ -59,7 +59,17 @@ export function scriptOf(game, o) {
 // A static with a condition ("as long as you control an artifact") counts only while it holds. Its
 // condition is read with conditional statics switched off, so a condition can't loop through itself.
 let readingIf = false;
+let staticsMemo = null; // { game, list } while a read-only pass (the view) runs: the statics are worked out once
+export function withStaticsMemo(game, fn) {
+  const prev = staticsMemo;
+  staticsMemo = { game, list: null };
+  try { return fn(); } finally { staticsMemo = prev; }
+}
 export function allStatics(game) {
+  if (!readingIf && staticsMemo?.game === game) return (staticsMemo.list ??= readStatics(game));
+  return readStatics(game);
+}
+function readStatics(game) {
   const out = [];
   for (const uid of game.zones.battlefield) {
     const o = game.objects.get(uid);

@@ -589,6 +589,11 @@ export const SANDBOX = {
         break;
       }
       case 'monarch': said = runEffect(game, { monarch: true }, ctx); break;
+      // "Roll a d20" / "roll two d8": the dice are rolled and the card's results row is named
+      case 'roll': {
+        SOCIAL.roll(game, p, { sides: act.sides, n: act.dice, uid: o.uid, die: true, add: act.add ? int(a.add ?? 0, 'amount to add', -99, 99) : 0 });
+        return; // the roll's own log line names the card and the result row
+      }
       // Thoughtseize by hand: the hand is shown (to the table, or to you alone for a look), then you
       // pick what fits with the table's usual choice prompt; the rest of the hand shows greyed
       case 'handPick': {
@@ -935,6 +940,22 @@ export const SOCIAL = {
     if (game.chat.length > 100) game.chat.shift();
     game.emit('chat', { pid: p.id, message: text, text: `${p.name}: ${text}` }, { by: p.id });
   },
+  // Roll a die (or two, keeping both) or flip a coin, for a card the engine doesn't run. `card`: the
+  // card's text is read for a results table ("1—9 | …") and the row the total lands on is logged.
+  roll(game, p, a) {
+    const sides = int(a.sides, 'die', 2, 100);
+    const n = int(a.n ?? 1, 'number of dice', 1, 4);
+    const add = int(a.add ?? 0, 'amount to add', -99, 99);
+    const results = Array.from({ length: n }, () => 1 + Math.floor(rand() * sides));
+    const src = a.uid != null ? game.objects.get(a.uid) : null;
+    const name = src && !src.faceDown && canSee(game, src, p.id) ? game.cardName(src) : null;
+    const total = Math.max(...results) + add; // two dice: the higher one (the card says which to keep)
+    const row = name ? resultRow(game.card(src.card)?.text, total) : null;
+    const what = sides === 2 && !a.die ? 'flipped a coin' : `rolled ${n === 1 ? 'a' : NUM_WORDS[n] || n} d${sides}`;
+    const shown = sides === 2 && !a.die ? (results[0] === 1 ? 'heads' : 'tails') : results.join(' and ');
+    game.emit('roll', { pid: p.id, sides, results, add, text: `${p.name} ${what}${name ? ` for ${name}` : ''}: ${shown}${add ? ` ${add > 0 ? '+' : '−'} ${Math.abs(add)} = ${total}` : ''}${row ? ` (${row})` : ''}.` }, { by: p.id });
+    return results;
+  },
   emote(game, p, a) {
     if (typeof a.kind !== 'string' || !Object.hasOwn(EMOTES, a.kind)) throw new GameError('No such emote');
     game.emit('emote', { pid: p.id, kind: a.kind, text: `${p.name}: ${EMOTES[a.kind]}` }, { by: p.id });
@@ -947,4 +968,16 @@ function bump(map, kind, delta) {
   if (!Object.hasOwn(map, kind) && delta > 0 && Object.keys(map).length >= LIMITS.counterKinds) throw new GameError('Too many kinds of counters on that');
   const n = clamp((Object.hasOwn(map, kind) ? map[kind] : 0) + delta, 0, LIMITS.counter);
   if (n) map[kind] = n; else delete map[kind];
+}
+
+const NUM_WORDS = ['', 'a', 'two', 'three', 'four'];
+// "1—9 | Draw two cards." lines on a card: the one a total falls in ("20 | …", "15+ | …", "1—14 | …").
+export function resultRow(text, total) {
+  for (const line of String(text || '').split('\n')) {
+    const m = /^(\d+)(?:\s*[—–-]\s*(\d+)|(\+))?\s*\|\s*(.+)$/.exec(line.trim());
+    if (!m) continue;
+    const lo = Number(m[1]), hi = m[3] ? Infinity : m[2] ? Number(m[2]) : lo;
+    if (total >= lo && total <= hi) return `${m[1]}${m[2] ? `—${m[2]}` : m[3] ? '+' : ''}: ${m[4]}`;
+  }
+  return null;
 }
