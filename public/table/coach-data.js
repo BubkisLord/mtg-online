@@ -19,6 +19,35 @@ function creatures(st, pid) {
   return (st.zones?.battlefield || []).map((u) => st.objects?.[u]).filter((o) => o && o.controller === pid && isType(st.cards?.[o.card], 'Creature'));
 }
 const hasKw = (o, k) => (o.live?.keywords || []).some((x) => String(x).toLowerCase() === k);
+// One line for a keyword that matters in this fight, on the creature that has it. Two at most, so a
+// tip stays short; the first time a keyword shows up in a game is the one worth explaining.
+const KEYWORD_NOTES = {
+  flying: (n, mine) => (mine ? `**${n}** has flying: only fliers and reach creatures can block it.` : `**${n}** has flying: only your fliers or reach creatures can block it.`),
+  reach: (n) => `**${n}** has reach: it can block fliers.`,
+  vigilance: (n) => `**${n}** has vigilance: attacking doesn't tap it, so it can still block next turn.`,
+  'first strike': (n) => `**${n}** has first strike: it deals combat damage before creatures without it.`,
+  'double strike': (n) => `**${n}** has double strike: it deals combat damage twice, first and then again.`,
+  trample: (n) => `**${n}** has trample: damage beyond what its blocker needs goes through to the player.`,
+  deathtouch: (n) => `**${n}** has deathtouch: any damage it deals destroys a creature.`,
+  lifelink: (n) => `**${n}** has lifelink: its damage also gains its controller that much life.`,
+  menace: (n) => `**${n}** has menace: it can only be blocked by two or more creatures.`,
+  defender: (n) => `**${n}** has defender: it can block but never attack.`,
+  prowess: (n) => `**${n}** has prowess: it gets +1/+1 until end of turn whenever its controller casts a noncreature spell.`,
+};
+function keywordNotes(st, objs, me, max = 2) {
+  const out = [], seen = new Set();
+  for (const o of objs) {
+    for (const k of (o.live?.keywords || []).map((x) => String(x).toLowerCase())) {
+      if (!KEYWORD_NOTES[k] || seen.has(k)) continue;
+      seen.add(k);
+      out.push(KEYWORD_NOTES[k](nameOf(st, o), o.controller === me));
+      if (out.length >= max) return out;
+    }
+  }
+  return out;
+}
+const notes = (st, objs, me) => { const n = keywordNotes(st, objs, me); return n.length ? ` ${n.join(' ')}` : ''; };
+
 const canAttack = (o) => !o.tapped && (!o.summoningSick || hasKw(o, 'haste')) && !hasKw(o, 'defender');
 
 export function coachTip(st, me) {
@@ -99,12 +128,13 @@ function gameTip(st, me) {
     if ((step === 'main1' || step === 'main2') && spells.length) {
       const names = [...new Set(spells.map((f) => f.name))];
       const creature = spells.some((f) => f.permanent);
-      return { id: `cast:${st.turn.number}:${step}:${names.join(',')}`, title: 'Cast a spell', text: `You have the mana for **${list(names)}**. Double-click it in your hand: the table taps your lands to pay.${creature ? ' A new creature has summoning sickness, so it can attack from your next turn.' : ''}${step === 'main1' && ready.length ? ' Or go **To combat** first.' : ''}`, wiki: 'article:playing cards' };
+      const prowess = spells.some((f) => !f.permanent) ? notes(st, myCreatures.filter((o) => hasKw(o, 'prowess')), me) : '';
+      return { id: `cast:${st.turn.number}:${step}:${names.join(',')}`, title: 'Cast a spell', text: `You have the mana for **${list(names)}**. Double-click it in your hand: the table taps your lands to pay.${creature ? ' A new creature has summoning sickness, so it can attack from your next turn.' : ''}${step === 'main1' && ready.length ? ' Or go **To combat** first.' : ''}${prowess}`, wiki: 'article:playing cards' };
     }
     if (step === 'main1' && ready.length) return { id: `tocombat:${st.turn.number}`, title: 'Time to attack?', text: `${plural(ready.length, 'creature')} can attack. Press **To combat** to choose attackers.`, wiki: 'article:combat phase' };
     if (step === 'attackers' && st.combat && !st.combat.declared) {
       const blockers = creatures(st, opp?.id).filter((o) => !o.tapped);
-      return { id: `attack:${st.turn.number}`, title: 'Choose attackers', text: `Click each creature you want to attack with, then press **Attack**. ${blockers.length ? `The bot has ${plural(blockers.length, 'untapped creature')} that could block: a blocked attacker fights the blocker instead of hitting the bot.` : 'The bot has nothing to block with, so every attacker hits.'}${sick.length ? ` Creatures that arrived this turn can't attack yet.` : ''}`, wiki: 'article:attacking in the app' };
+      return { id: `attack:${st.turn.number}`, title: 'Choose attackers', text: `Click each creature you want to attack with, then press **Attack**. ${blockers.length ? `The bot has ${plural(blockers.length, 'untapped creature')} that could block: a blocked attacker fights the blocker instead of hitting the bot.` : 'The bot has nothing to block with, so every attacker hits.'}${sick.length ? ` Creatures that arrived this turn can't attack yet.` : ''}${notes(st, [...ready, ...blockers], me)}`, wiki: 'article:attacking in the app' };
     }
     if (step === 'blockers' && st.combat?.declared && st.combat.waiting?.length) return { id: `waitblocks:${st.turn.number}`, title: 'The bot is blocking', text: 'The bot is choosing which of its creatures block yours.', wiki: 'term:block' };
     if (step === 'blockers' && st.combat?.declared) return { id: `dealing:${st.turn.number}`, title: 'Combat damage', text: 'Blocks are in. Press **Deal damage**: every creature deals damage equal to its power, unblocked attackers to the bot.', wiki: 'term:combat damage' };
@@ -117,7 +147,8 @@ function gameTip(st, me) {
   if (step === 'blockers' && c?.declared && c.defenders?.includes(me) && !c.blocksDone?.includes(me)) {
     const attackers = (st.zones?.battlefield || []).map((u) => st.objects?.[u]).filter((o) => o?.attacking);
     const blockers = myCreatures.filter((o) => !o.tapped);
-    return { id: `block:${st.turn.number}`, title: 'You are being attacked', text: `${plural(attackers.length, 'creature')} attack${attackers.length === 1 ? 's' : ''} you. ${blockers.length ? 'To block, click one of your untapped creatures, then the attacker it should block. A creature with flying can only be blocked by flying or reach. Then press **Block** (or **No blocks** to take the damage).' : 'You have nothing untapped to block with: press **No blocks**.'}`, wiki: 'term:block' };
+    const kw = keywordNotes(st, [...attackers, ...blockers], me);
+    return { id: `block:${st.turn.number}`, title: 'You are being attacked', text: `${plural(attackers.length, 'creature')} attack${attackers.length === 1 ? 's' : ''} you. ${blockers.length ? `To block, click one of your untapped creatures, then the attacker it should block.${kw.length ? '' : ' A creature with flying can only be blocked by flying or reach.'} Then press **Block** (or **No blocks** to take the damage).` : 'You have nothing untapped to block with: press **No blocks**.'}${kw.length ? ` ${kw.join(' ')}` : ''}`, wiki: 'term:block' };
   }
   return { id: `theirs:${st.turn?.number}`, title: "The bot's turn", text: 'Watch what it plays. When it casts a spell or attacks, you get a short window to answer with an instant such as Lightning Bolt or Giant Growth.', wiki: 'article:turn flow' };
 }

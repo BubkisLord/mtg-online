@@ -120,6 +120,31 @@ test('blocking advice when the bot attacks', () => {
   assert.equal(tip.id, 'block:4');
   assert.match(tip.text, /1 creature attacks you/);
   assert.match(tip.text, /click one of your untapped creatures/);
+  assert.match(tip.text, /A creature with flying can only be blocked/, 'no keywords on the board: the general reminder');
+  // with keywords in the fight, the coach explains those instead (two at most)
+  st.objects.a.live = { keywords: ['Flying'] };
+  st.objects.b.live = { keywords: [] };
+  const kw = coachTip(st, 'me');
+  assert.match(kw.text, /\*\*Wind Drake\*\* has flying: only your fliers or reach creatures can block it\./);
+  assert.doesNotMatch(kw.text, /A creature with flying can only/);
+});
+
+test('attack advice names the keywords that matter, two at most', () => {
+  const st = {
+    practice: true, phase: 'playing', turn: { number: 5, active: 'me', step: 'attackers' }, combat: { declared: false },
+    players: [{ id: 'me' }, { id: 'bot' }],
+    cards: { S: { name: 'Serra Angel', type: 'Creature — Angel' }, M: { name: 'Monastery Swiftspear', type: 'Creature — Human Monk' } },
+    objects: {
+      a: { uid: 'a', card: 'S', controller: 'bot', tapped: false, live: { keywords: ['Flying', 'Vigilance'] } },
+      m: { uid: 'm', card: 'M', controller: 'me', tapped: false, live: { keywords: ['Haste', 'Prowess'] } },
+    },
+    zones: { battlefield: ['a', 'm'], stack: [] },
+  };
+  const tip = coachTip(st, 'me');
+  assert.equal(tip.id, 'attack:5');
+  assert.match(tip.text, /\*\*Monastery Swiftspear\*\* has prowess/);
+  assert.match(tip.text, /\*\*Serra Angel\*\* has flying/);
+  assert.doesNotMatch(tip.text, /vigilance/, 'two notes at most');
 });
 
 // ---------- over the server ----------

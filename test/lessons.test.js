@@ -93,6 +93,20 @@ const LINES = {
     g.act(me, { type: 'block', uid: bears, attacker: named(bot, 'Grizzly Bears')[0] });
     g.act(me, { type: 'declareBlockers' });
   },
+  'first-strike': ({ g, me, bot, named }) => {
+    g.act(me, { type: 'block', uid: named(me, 'Ash Zealot')[0], attacker: named(bot, 'Grizzly Bears')[0] });
+    g.act(me, { type: 'declareBlockers' });
+  },
+  deathtouch: ({ g, me, bot, named }) => {
+    g.act(me, { type: 'block', uid: named(me, 'Typhoid Rats')[0], attacker: named(bot, 'Craw Wurm')[0] });
+    g.act(me, { type: 'declareBlockers' });
+  },
+  'the-stack': ({ g, me, bot, named }) => {
+    const bolt = g.zones.stack.at(-1);
+    assert.equal(g.cardName(g.objects.get(bolt)), 'Lightning Bolt');
+    assert.ok(g.priority.endsAt - Date.now() > 60000, 'the window waits for the learner');
+    g.act(me, { type: 'cast', uid: named(me, 'Counterspell', 'hand')[0], targets: [bolt] });
+  },
   burn: ({ g, me, bot, named }) => g.act(me, { type: 'cast', uid: named(me, 'Lightning Bolt', 'hand')[0], targets: [bot] }),
   equipment: ({ g, me, bot, named }) => {
     const [eq] = named(me, 'Bonesplitter'), [bears] = named(me, 'Grizzly Bears');
@@ -141,7 +155,11 @@ test('a lesson starts on its board: turn 1 under way, no mulligans, nothing summ
     const st = g.stateFor(me);
     assert.equal(st.phase, 'playing');
     assert.equal(st.lesson, l.id);
-    if (l.defend) { // the bot's turn 1, its attackers declared, waiting for the learner's blocks
+    if (l.bot.cast) { // the bot's turn 1, its spell on the stack, the learner's window open
+      assert.deepEqual([st.turn.number, st.turn.active, st.turn.step], [1, bot, 'main1']);
+      assert.equal(g.zones.stack.length, 1);
+      assert.equal(st.priority.mine, true);
+    } else if (l.defend) { // the bot's turn 1, its attackers declared, waiting for the learner's blocks
       assert.deepEqual([st.turn.number, st.turn.active, st.turn.step], [1, bot, 'blockers']);
       assert.deepEqual(st.combat.waiting, [me]);
       assert.equal(g.zones.battlefield.filter((u) => g.objects.get(u).attacking === me).length, l.bot.attack.length);
@@ -150,8 +168,9 @@ test('a lesson starts on its board: turn 1 under way, no mulligans, nothing summ
     for (const [pid, side] of [[me, l.you], [bot, l.bot]]) {
       const field = g.zones.battlefield.map((u) => g.objects.get(u)).filter((o) => o.controller === pid);
       assert.deepEqual(field.map((o) => g.cardName(o)).sort(), [...side.battlefield].sort(), `${l.id}: battlefield`);
-      assert.ok(field.every((o) => !o.summoningSick && (!o.tapped || o.attacking)), `${l.id}: ready to go`);
-      assert.deepEqual(g.zones.byPlayer[pid].hand.map((u) => g.cardName(g.objects.get(u))).sort(), [...side.hand].sort(), `${l.id}: hand`);
+      assert.ok(field.every((o) => !o.summoningSick && (!o.tapped || o.attacking || (pid === bot && l.bot.cast))), `${l.id}: ready to go`); // (the bot paid for its spell)
+      const cast = pid === bot && l.bot.cast ? [l.bot.cast.name] : [];
+      assert.deepEqual(g.zones.byPlayer[pid].hand.map((u) => g.cardName(g.objects.get(u))).sort(), side.hand.filter((n) => !cast.includes(n)).sort(), `${l.id}: hand`);
       assert.equal(g.zones.byPlayer[pid].library.length, 10, 'basic lands to draw');
     }
     assert.equal(lessonResult(st, me), 'playing');
@@ -204,6 +223,16 @@ test('ending the turn without winning fails the lesson, and the coach offers it 
   assert.equal(finish(d.g, d.me, d.bot), 'failed');
   assert.equal(coachTip(d.g.stateFor(d.me), d.me).id, 'lesson-failed:blocking');
   assert.match(coachTip(d.g.stateFor(d.me), d.me).text, /^Too much damage got through/);
+  // First strike: blocking with the other Bears trades them, which misses the goal
+  const f = lessonGame('first-strike');
+  f.g.act(f.me, { type: 'block', uid: f.named(f.me, 'Grizzly Bears')[0], attacker: f.named(f.bot, 'Grizzly Bears')[0] });
+  f.g.act(f.me, { type: 'declareBlockers' });
+  assert.equal(finish(f.g, f.me, f.bot), 'failed');
+  assert.ok(f.g.playerById(f.me).life > 0, 'alive, but a Bears short');
+  // The stack: passing lets the Bolt resolve
+  const k = lessonGame('the-stack');
+  assert.equal(finish(k.g, k.me, k.bot), 'failed');
+  assert.equal(coachTip(k.g.stateFor(k.me), k.me).id, 'lesson-failed:the-stack');
   // Haste: the Bears can't attack the turn they arrive
   const h = lessonGame('haste');
   h.g.act(h.me, { type: 'cast', uid: h.named(h.me, 'Grizzly Bears', 'hand')[0] });

@@ -41,6 +41,7 @@ export function practiceDeck(db, id) {
 // turn 1 already under way (the learner's, or for a defending lesson the bot's, mid-attack). Call it
 // right after game.start() with no decks, which skips the mulligans; `lessonFirst` says who starts. Both libraries get basic lands, so nobody loses by drawing from an empty library.
 const FILLER = 10;
+const LESSON_WINDOW_MS = 10 * 60 * 1000; // a lesson's opening window: time to read the brief
 export const lessonFirst = (lesson, { you, bot }) => (lesson.defend ? bot : you);
 export function setupLesson(game, db, lesson, { you, bot }) {
   const ref = (name) => {
@@ -75,6 +76,14 @@ export function setupLesson(game, db, lesson, { you, bot }) {
       game.act(bot, { type: 'attack', uid, target: you });
     }
     game.act(bot, { type: 'declareAttackers' });
+  }
+  // …or it has just cast a spell at the learner, and the window to answer it waits for them.
+  if (lesson.bot.cast) {
+    const { name, target } = lesson.bot.cast;
+    const uid = game.zones.byPlayer[bot].hand.find((u) => game.cardName(game.objects.get(u)) === name);
+    game.act(bot, { type: 'cast', uid, targets: [target === 'you' ? you : target] });
+    const pr = game.priority;
+    if (pr) pr.endsAt = pr.baseEndsAt = Date.now() + LESSON_WINDOW_MS;
   }
   game.log(`Lesson: ${lesson.title}. ${lesson.goal}`);
 }
