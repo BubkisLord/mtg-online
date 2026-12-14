@@ -9,7 +9,7 @@
 // manual lines for a partly drafted card, every line otherwise. An amount the text can't give ("X,
 // where X is that creature's power", "that many") is null: the player says how many. The sandbox's
 // byHand action (game/sandbox.js) looks the list up again on the server and runs the chosen one.
-import { stripReminder, parseCreate, recipient, targetPhrase } from './drafter.js';
+import { stripReminder, parseCreate, recipient, targetPhrase, handCards } from './drafter.js';
 import { TOKENS } from './tokens.js';
 
 const WORDS = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, twice: 2 };
@@ -332,6 +332,23 @@ export function handActions(card, info = null) {
     for (m of text.matchAll(/\bgoad (.+)$/gi)) {
       const where = permanentsOf(cuts(m[1]));
       if (where) found.push([m.index, { kind: 'goad', ...where, label: `Goad ${where.what}${ask(where)}` }]);
+    }
+    // Thoughtseize-style: "target opponent reveals their hand. You choose a nonland card from it. That
+    // player discards that card" (or exile it): pick the player, see the hand, choose what fits
+    for (m of text.matchAll(/\b(?:(target opponent|target player|each opponent|that player|defending player) reveals (?:their|his or her) hand|look at (target opponent|target player|that player)'s hand)(?:\. You|,? and you) (may )?choose (a|an|one|two|three|up to one|up to two) ((?:[a-z-]+(?:,| or)? )*?)cards?(?: with mana value (\d+) or (less|greater))? from (?:it|among them)(?: with mana value (\d+) or (less|greater))?([^]*)/gi)) {
+      const cards = handCards(m[5]);
+      if (!cards) continue;
+      const mv = m[6] || m[8], lg = m[7] || m[9];
+      if (mv) cards[lg.toLowerCase() === 'less' ? 'mvLe' : 'mvGe'] = Number(mv);
+      const rest = m[10].split(/\. (?=[A-Z])/).slice(0, 2).join('. ');
+      const exile = /^(?: and exile|\.? ?(?:If you do, )?(?:that player |they )?exiles?)\b/i.test(rest.replace(/^\.\s*/, '. ').replace(/^\. /, ''));
+      if (!exile && !/discards? (?:that card|those cards|it|them)/i.test(rest)) continue;
+      const k = num(m[4].replace(/^up to /i, ''));
+      const each = /^each/i.test(m[1] || '');
+      const kinds = m[5].trim().replace(/\s+$/, '');
+      const what = `${k === 1 ? (/^[aeiou]/i.test(kinds || 'card') ? 'an' : 'a') : k} ${kinds ? `${kinds} ` : ''}card${k > 1 ? 's' : ''}${mv ? ` with mana value ${mv} or ${lg.toLowerCase()}` : ''}`;
+      found.push([m.index, { kind: 'handPick', who: each ? 'opponents' : 'pick', cards, min: m[3] || /^up to/i.test(m[4]) ? 0 : k, max: k, look: !!m[2], then: exile ? 'exile' : 'discard',
+        label: `${m[2] ? 'Look at' : 'Reveal'} ${each ? "each opponent's hand" : "a player's hand"} and choose ${what} to ${exile ? 'exile' : 'discard'}…` }]);
     }
     if (/\byou become the monarch\b/i.test(text)) found.push([text.search(/\byou become the monarch\b/i), { kind: 'monarch', label: 'Become the monarch' }]);
     for (const [, a] of found.sort((x, y) => x[0] - y[0])) add(a);

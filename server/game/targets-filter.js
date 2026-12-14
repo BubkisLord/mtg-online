@@ -153,3 +153,25 @@ export function withAmounts(game, v, ctx = {}) {
   }
   return v;
 }
+
+// Which cards in a hand fit "a noncreature, nonland card", "an artifact or creature card", "a nonland
+// card with mana value 3 or less": { types?: any of, non?: none of, colors?: any of, mvLe?, mvGe? }.
+export function handCardFits(game, o, spec = {}) {
+  if (!o) return false;
+  const f = faceOf(game, o);
+  const line = String(f.type || '');
+  const has = (w) => new RegExp(`\\b${w}\\b`, 'i').test(line);
+  if (spec.types?.length && !spec.types.some(has)) return false;
+  if (spec.non?.some(has)) return false;
+  if (spec.colors?.length && !spec.colors.some((c) => (f.colors || []).includes(c))) return false;
+  const mv = spec.mvLe != null || spec.mvGe != null ? manaValueOf(game, o) : 0;
+  if (spec.mvLe != null && mv > spec.mvLe) return false;
+  if (spec.mvGe != null && mv < spec.mvGe) return false;
+  return true;
+}
+export function handCardWords(spec = {}) {
+  const C = { W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green' };
+  const w = [...(spec.non || []).map((t) => `non${t}`), [...(spec.colors || []).map((c) => C[c]), ...(spec.types || [])].join(' or ')].filter(Boolean).join(', ');
+  const mv = spec.mvLe != null ? ` with mana value ${spec.mvLe} or less` : spec.mvGe != null ? ` with mana value ${spec.mvGe} or more` : '';
+  return `${w ? `${w} ` : ''}card${mv}`;
+}

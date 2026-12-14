@@ -657,7 +657,7 @@ export function byHandActions(ctx, uid, card, { graveyard = false } = {}) {
         if (!t) return;
         act.targets = [t];
       }
-      if ((['draw', 'mill', 'discard'].includes(a.kind) || a.kind === 'sacrifice' && a.on === 'ask') && a.who === 'pick') {
+      if ((['draw', 'mill', 'discard', 'handPick'].includes(a.kind) || a.kind === 'sacrifice' && a.on === 'ask') && a.who === 'pick') {
         const pid = await playerPick(`${name}: which player?`);
         if (!pid) return;
         act.pid = pid;

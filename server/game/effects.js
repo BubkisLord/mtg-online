@@ -17,7 +17,7 @@ import { scriptByName } from '../cards/registry.js';
 import { characteristics, hasKeyword, isCreature } from './layers.js';
 import { legalTargets, pickTargets, targetName, targetCount, xTargets, slotsStillLegal, canTarget } from './targets.js';
 import { checkIf } from './triggers.js';
-import { matches, withAmounts } from './targets-filter.js';
+import { matches, withAmounts, handCardFits, handCardWords } from './targets-filter.js';
 import { tokenSpec } from '../cards/tokens.js';
 import { shuffle } from './util.js';
 import { normCounterKind } from '../../public/counters.js';
@@ -188,6 +188,60 @@ function eachPlayerPicks(game, ctx, pids, n, { options, prompt, apply }) {
 }
 
 const EFFECTS = {
+  // "Target opponent reveals their hand. You choose a nonland card from it. That player discards that
+  // card." { handPick: { cards, min?, max?, look?, then? }, to }: each player's hand is shown (revealed
+  // to the table, or with `look` only to the controller), the controller picks from the cards that fit
+  // (the rest of the hand shows greyed), and those are discarded (`then: 'exile'`: exiled).
+  handPick(game, ctx, spec, eff) {
+    const pids = who(game, ctx, eff.to || 'target').filter((t) => isPlayerId(game, t));
+    const r = game.objects.get(ctx.stackUid)?.resolving;
+    const key = r ? `${r.part}:${r.eff}` : '-';
+    const st = r ? ((r.each ||= {})[key] ||= { i: 0, said: [] }) : { i: 0, said: [] };
+    const words = handCardWords(spec.cards);
+    const fits = (pid) => zoneList(game, 'hand', pid).filter((u) => handCardFits(game, game.objects.get(u), spec.cards));
+    const exile = spec.then === 'exile' || spec.then === 'exileUntil';
+    const src = game.objects.get(ctx.source);
+    const until = spec.then === 'exileUntil';
+    const apply = (pid, picked) => {
+      // "until this creature leaves the battlefield": if it already has, nothing is exiled
+      if (until && src?.zone !== 'battlefield') return `${game.cardName(src) || ctx.name} has left the battlefield: nothing is exiled`;
+      const names = picked.map((u) => game.cardName(game.objects.get(u)) || 'a card');
+      for (const u of picked) {
+        const { obj } = moveObject(game, game.objects.get(u), exile ? 'exile' : 'graveyard', { by: exile ? null : pid, quiet: true });
+        if (until && obj) Object.assign(obj, { exiledUntil: src.uid, exiledReturn: 'hand' });
+      }
+      if (picked.length && !exile) (game.trig ||= []).push({ type: 'discards', pid, n: picked.length });
+      return picked.length ? `${game.playerName(pid)} ${exile ? 'had' : 'discarded'} ${names.join(', ')}${exile ? ` exiled${until ? ` until ${game.cardName(src)} leaves the battlefield` : ''}` : ''}` : `${game.playerName(ctx.controller)} chose nothing from ${game.playerName(pid)}'s hand`;
+    };
+    if (ctx.answer && st.i < pids.length) {
+      const ok = fits(pids[st.i]);
+      st.said.push(apply(pids[st.i], [].concat(ctx.answer).filter((u) => ok.includes(u)).slice(0, spec.max ?? 1)));
+      st.i++;
+    }
+    const me = pl(game, ctx.controller);
+    for (; st.i < pids.length; st.i++) {
+      const pid = pids[st.i];
+      const t = pl(game, pid);
+      if (!t) continue;
+      const hand = zoneList(game, 'hand', pid);
+      // Revealed: everyone else gets the look at it (the table's own look-at-a-hand panel); looked
+      // at: only the controller, whose pick shows the whole hand anyway.
+      const lookers = spec.look ? [] : game.players.filter((x) => x.id !== pid && x.id !== ctx.controller && !x.lost);
+      for (const x of lookers) if (hand.length) x.peek = { uids: [...hand], from: 'hand', of: pid, reason: ctx.name };
+      const names = hand.map((u) => game.cardName(game.objects.get(u)));
+      if (spec.look) game.emit('peek', { pid: ctx.controller, of: pid, from: 'hand', text: `${game.playerName(ctx.controller)} looks at ${t.name}'s hand (${ctx.name}).` }, { by: null, manual: false });
+      else game.emit('revealHand', { pid, cards: hand.map((u) => game.objects.get(u).card), text: hand.length ? `${t.name} revealed their hand (${ctx.name}): ${names.join(', ')}.` : `${t.name} revealed an empty hand (${ctx.name}).` }, { by: null, manual: false });
+      const ok = fits(pid);
+      const max = Math.min(spec.max ?? 1, ok.length);
+      if (!max || !me) { st.said.push(`${t.name} had no ${words} to choose`); continue; }
+      const min = Math.min(spec.min ?? 1, max);
+      return { wait: { pid: ctx.controller, kind: 'resolve',
+        prompt: `${ctx.name}: choose ${max === 1 ? `a ${words}` : `${min < max ? `up to ${max}` : max} ${words}s`} from ${t.name}'s hand${exile ? ' to exile' : ' for them to discard'}`,
+        options: hand.map((u) => { const o = game.objects.get(u); return { value: u, label: game.cardName(o), card: o.card, ...(!ok.includes(u) && { disabled: true }) }; }), min, max } };
+    }
+    if (r?.each) delete r.each[key];
+    return st.said.filter(Boolean).join(', ') || null;
+  },
   // Counter target spell: it leaves the stack for its owner's graveyard (a copy ceases to exist; a
   // flashback spell is exiled). A spell that can't be countered stays. An ability just goes.
   counter(game, ctx) {
