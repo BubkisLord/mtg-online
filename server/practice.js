@@ -37,10 +37,11 @@ export function practiceDeck(db, id) {
   return id === PRACTICE_DECKS.you ? d.you : d.bot;
 }
 
-// A lesson game (public/lesson-data.js): the same two players, but a board set up for one idea and the
-// learner's turn 1 already under way. Call it right after game.start() with no decks, which skips the
-// mulligans. Both libraries get basic lands, so nobody loses by drawing from an empty library.
+// A lesson game (public/lesson-data.js): the same two players, but a board set up for one idea and
+// turn 1 already under way (the learner's, or for a defending lesson the bot's, mid-attack). Call it
+// right after game.start() with no decks, which skips the mulligans; `lessonFirst` says who starts. Both libraries get basic lands, so nobody loses by drawing from an empty library.
 const FILLER = 10;
+export const lessonFirst = (lesson, { you, bot }) => (lesson.defend ? bot : you);
 export function setupLesson(game, db, lesson, { you, bot }) {
   const ref = (name) => {
     const c = db.named(name);
@@ -64,5 +65,16 @@ export function setupLesson(game, db, lesson, { you, bot }) {
   }
   game.trig = []; // setting the board up is not a game event: nothing triggers on it
   game.lesson = lesson.id;
+  // A defending lesson: the bot (playing first) is already attacking with its `attack` creatures.
+  if (lesson.bot.attack?.length) {
+    game.act(bot, { type: 'nextStep', to: 'attackers' });
+    const used = new Set();
+    for (const name of lesson.bot.attack) {
+      const uid = game.zones.battlefield.find((u) => !used.has(u) && game.objects.get(u).controller === bot && game.cardName(game.objects.get(u)) === name);
+      used.add(uid);
+      game.act(bot, { type: 'attack', uid, target: you });
+    }
+    game.act(bot, { type: 'declareAttackers' });
+  }
   game.log(`Lesson: ${lesson.title}. ${lesson.goal}`);
 }

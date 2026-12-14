@@ -12,7 +12,7 @@ import WebSocket from 'ws';
 import { Game } from '../server/game/engine.js';
 import { decide } from '../server/game/bot.js';
 import { scriptStatus } from '../server/cards/status.js';
-import { practiceDecks, setupLesson } from '../server/practice.js';
+import { practiceDecks, setupLesson, lessonFirst } from '../server/practice.js';
 import { LESSONS, lessonById, nextLesson, lessonResult } from '../public/lesson-data.js';
 import { coachTip } from '../public/table/coach-data.js';
 import { entryByKey } from '../public/wiki-data.js';
@@ -29,7 +29,7 @@ function lessonGame(id) {
   const b = g.addPlayer('Practice bot', { bot: true });
   g.chooseDeck(me.id, you); g.setReady(me.id, true);
   g.chooseDeck(b.id, bot); g.setReady(b.id, true);
-  g.start({}, { db, first: me.id });
+  g.start({}, { db, first: lessonFirst(lessonById(id), { you: me.id, bot: b.id }) });
   setupLesson(g, db, lessonById(id), { you: me.id, bot: b.id });
   const named = (pid, name, zone = 'battlefield') => {
     const list = zone === 'battlefield' ? g.zones.battlefield : g.zones.byPlayer[pid][zone];
@@ -66,6 +66,33 @@ const LINES = {
     attackWith(g, me, bot, named(me, 'Monastery Swiftspear'));
   },
   flying: ({ g, me, bot, named }) => attackWith(g, me, bot, named(me, 'Wind Drake')),
+  menace: ({ g, me, bot, named }) => {
+    attackWith(g, me, bot, named(me, 'Boggart Brute'));
+    // the Turtle alone can't block it (tried on a copy of the board)
+    const t = lessonGame('menace');
+    attackWith(t.g, t.me, t.bot, t.named(t.me, 'Boggart Brute'));
+    assert.throws(() => { t.g.act(t.bot, { type: 'block', uid: t.named(t.bot, 'Horned Turtle')[0], attacker: t.named(t.me, 'Boggart Brute')[0] }); t.g.act(t.bot, { type: 'declareBlockers' }); }, /menace/);
+  },
+  trample: ({ g, me, bot, named }) => {
+    attackWith(g, me, bot, named(me, 'Rampaging Baloths'));
+    g.act(bot, { type: 'block', uid: named(bot, 'Horned Turtle')[0], attacker: named(me, 'Rampaging Baloths')[0] }); // the bot's best try: a chump block
+    g.act(bot, { type: 'declareBlockers' });
+  },
+  aura: ({ g, me, bot, named }) => {
+    const [angel] = named(bot, 'Serra Angel');
+    g.act(me, { type: 'cast', uid: named(me, 'Pacifism', 'hand')[0], targets: [angel] });
+    resolveStack(g);
+    assert.equal(g.objects.get(named(me, 'Pacifism')[0]).attachedTo, angel);
+    attackWith(g, me, bot, [...named(me, 'Grizzly Bears'), ...named(me, 'Gray Ogre')]);
+    assert.throws(() => g.act(bot, { type: 'block', uid: angel, attacker: named(me, 'Gray Ogre')[0] }), undefined, 'the Angel can\'t block');
+  },
+  blocking: ({ g, me, bot, named }) => {
+    const [turtle] = named(me, 'Horned Turtle'), [bears] = named(me, 'Grizzly Bears');
+    assert.throws(() => g.act(me, { type: 'block', uid: turtle, attacker: named(bot, 'Wind Drake')[0] }), /flying/i, 'no blocking the flier');
+    g.act(me, { type: 'block', uid: turtle, attacker: named(bot, 'Gray Ogre')[0] });
+    g.act(me, { type: 'block', uid: bears, attacker: named(bot, 'Grizzly Bears')[0] });
+    g.act(me, { type: 'declareBlockers' });
+  },
   burn: ({ g, me, bot, named }) => g.act(me, { type: 'cast', uid: named(me, 'Lightning Bolt', 'hand')[0], targets: [bot] }),
   equipment: ({ g, me, bot, named }) => {
     const [eq] = named(me, 'Bonesplitter'), [bears] = named(me, 'Grizzly Bears');
@@ -108,18 +135,22 @@ test('the lessons: unique ids, a winning line each, real wiki pages, cards the e
   assert.equal(lessonById('nope'), null);
 });
 
-test('a lesson starts on its board: the learner\'s turn 1, no mulligans, nothing summoning sick', () => {
+test('a lesson starts on its board: turn 1 under way, no mulligans, nothing summoning sick', () => {
   for (const l of LESSONS) {
     const { g, me, bot } = lessonGame(l.id);
     const st = g.stateFor(me);
     assert.equal(st.phase, 'playing');
     assert.equal(st.lesson, l.id);
-    assert.deepEqual([st.turn.number, st.turn.active, st.turn.step], [1, me, 'main1']);
-    assert.deepEqual(st.players.map((p) => p.life), [l.you.life, l.bot.life]);
+    if (l.defend) { // the bot's turn 1, its attackers declared, waiting for the learner's blocks
+      assert.deepEqual([st.turn.number, st.turn.active, st.turn.step], [1, bot, 'blockers']);
+      assert.deepEqual(st.combat.waiting, [me]);
+      assert.equal(g.zones.battlefield.filter((u) => g.objects.get(u).attacking === me).length, l.bot.attack.length);
+    } else assert.deepEqual([st.turn.number, st.turn.active, st.turn.step], [1, me, 'main1']);
+    assert.deepEqual([me, bot].map((id) => st.players.find((p) => p.id === id).life), [l.you.life, l.bot.life]);
     for (const [pid, side] of [[me, l.you], [bot, l.bot]]) {
       const field = g.zones.battlefield.map((u) => g.objects.get(u)).filter((o) => o.controller === pid);
       assert.deepEqual(field.map((o) => g.cardName(o)).sort(), [...side.battlefield].sort(), `${l.id}: battlefield`);
-      assert.ok(field.every((o) => !o.summoningSick && !o.tapped), `${l.id}: ready to go`);
+      assert.ok(field.every((o) => !o.summoningSick && (!o.tapped || o.attacking)), `${l.id}: ready to go`);
       assert.deepEqual(g.zones.byPlayer[pid].hand.map((u) => g.cardName(g.objects.get(u))).sort(), [...side.hand].sort(), `${l.id}: hand`);
       assert.equal(g.zones.byPlayer[pid].library.length, 10, 'basic lands to draw');
     }
@@ -148,7 +179,7 @@ test('each lesson is won by its line, with the coach on the lesson all the way',
     assert.equal(first.lesson.goal, l.goal);
     LINES[l.id](run);
     assert.equal(finish(g, me, bot, look), 'won', `${l.id}: ${g.events.slice(-25).map((e) => e.text).join(' / ')}`);
-    assert.equal(g.turn.number, 1, `${l.id}: won on turn 1`);
+    assert.equal(g.turn.number, l.defend ? 2 : 1, `${l.id}: won on turn ${l.defend ? 2 : 1}`);
     const end = coachTip(g.stateFor(me), me);
     assert.equal(end.id, `lesson-won:${l.id}`);
     assert.equal(end.text, l.takeaway);
@@ -167,6 +198,12 @@ test('ending the turn without winning fails the lesson, and the coach offers it 
   assert.equal(tip.id, 'lesson-failed:first-attack');
   assert.equal(tip.lesson.state, 'failed');
   assert.match(tip.text, /Try again/);
+  // Blocking: no blocks, and 6 damage at 3 life loses
+  const d = lessonGame('blocking');
+  d.g.act(d.me, { type: 'declareBlockers' });
+  assert.equal(finish(d.g, d.me, d.bot), 'failed');
+  assert.equal(coachTip(d.g.stateFor(d.me), d.me).id, 'lesson-failed:blocking');
+  assert.match(coachTip(d.g.stateFor(d.me), d.me).text, /^Too much damage got through/);
   // Haste: the Bears can't attack the turn they arrive
   const h = lessonGame('haste');
   h.g.act(h.me, { type: 'cast', uid: h.named(h.me, 'Grizzly Bears', 'hand')[0] });
@@ -239,5 +276,14 @@ test('the practice message with a lesson starts it, and the next lesson replaces
   // the first lesson's game is gone, not left waiting to be cleaned up
   ws.send(JSON.stringify({ type: 'join', code: one.code }));
   assert.match((await next((m) => m.type === 'error')).message, new RegExp(`No game with code ${one.code}`));
+
+  // a defending lesson: the bot's turn, its attack declared, waiting for the learner's blocks
+  ws.send(JSON.stringify({ type: 'practice', lesson: 'blocking' }));
+  const three = await next((m) => m.type === 'joined');
+  const s3 = await next((m) => m.type === 'state' && m.state.code === three.code);
+  assert.equal(s3.state.lesson, 'blocking');
+  assert.notEqual(s3.state.turn.active, three.playerId);
+  assert.equal(s3.state.turn.step, 'blockers');
+  assert.deepEqual(s3.state.combat.waiting, [three.playerId]);
   ws.close();
 });
