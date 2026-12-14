@@ -23,6 +23,11 @@ const EXTRA = [
   ['Banshee Test', '{3}{B}{B}{B}', 'Creature — Spirit', 'Wither\nAt the beginning of your upkeep, put a -1/-1 counter on each nonblack creature.', '5/5', ['Wither']],
   ['Rock Test', '{1}', 'Artifact', ''],
   ['Giant Test', '{4}{G}', 'Creature — Giant', '', '4/4'],
+  ['Hills Test', '', 'Land', '{T}: Add {R}.\n{2}{R}, {T}, Sacrifice this land: Put two +1/+1 counters on target Goblin or Orc you control. Activate only as a sorcery.'],
+  ['Orc Test', '{1}{R}', 'Creature — Orc Warrior', '', '2/2'],
+  ['Swap Test', '{2}{W}', 'Tribal Instant — Shapeshifter', 'Changeling\nExile target creature. Its controller creates a 1/1 colorless Shapeshifter creature token with changeling.', null, ['Changeling']],
+  ['Etherium Test', '{2}{U}', 'Artifact Creature — Vedalken Wizard', "Etherium Test's power and toughness are each equal to the number of artifacts you control.\nOther artifact creatures you control get +1/+1.", '*/*'],
+  ['Djinn Test', '{1}{U}{U}', 'Creature — Djinn', "Flying\nDjinn Test's power is equal to the number of instant and sorcery cards in your graveyard.", '*/4', ['Flying']],
   ['Bolt Test', '{R}', 'Instant', 'Bolt Test deals 3 damage to any target.'],
 ];
 const db = dbWith(EXTRA);
@@ -122,4 +127,42 @@ test('Midnight Banshee: a -1/-1 counter on each nonblack creature at upkeep', ()
   endTurn(g, a.id); resolve(g); endTurn(g, b.id); resolve(g);
   assert.equal(obj(g, bears).counters['-1/-1'], 1);
   assert.ok(!obj(g, w).counters['-1/-1'], 'the black one has none');
+});
+
+test('a subtype target: "target Goblin or Orc you control" from a land', () => {
+  const { g, a } = playing(2);
+  const hills = put(g, a.id, 'Hills Test');
+  lands(g, a.id, 'Mountain', 'Mountain', 'Mountain');
+  const bears = put(g, a.id, 'Grizzly Bears');
+  const orc = put(g, a.id, 'Orc Test');
+  T.throwsGame(() => g.act(a.id, { type: 'activate', uid: hills, index: 0, targets: [bears] }));
+  g.act(a.id, { type: 'activate', uid: hills, index: 0, targets: [orc] });
+  resolve(g);
+  assert.equal(obj(g, orc).counters['+1/+1'], 2);
+  assert.ok(!g.zones.battlefield.includes(hills), 'sacrificed');
+});
+
+test('Crib Swap: its controller gets a 1/1 changeling', () => {
+  const { g, a, b } = playing(2);
+  lands(g, a.id, 'Plains', 'Plains', 'Plains');
+  const giant = put(g, b.id, 'Hill Giant');
+  g.act(a.id, { type: 'cast', uid: toHand(g, a.id, 'Swap Test'), targets: [giant] });
+  resolve(g);
+  const tok = g.zones.battlefield.map((u) => obj(g, u)).find((o) => o.token?.name === 'Shapeshifter');
+  assert.ok(tok && tok.controller === b.id);
+  assert.ok(tok.token.keywords.includes('changeling'));
+});
+
+test('P/T equal to a count: artifacts you control; power equal to instants and sorceries in the graveyard', () => {
+  const { g, a } = playing(2);
+  const e = put(g, a.id, 'Etherium Test');
+  assert.deepEqual([ch(g, e).power, ch(g, e).toughness], [1, 1], 'counts itself');
+  put(g, a.id, 'Rock Test');
+  assert.deepEqual([ch(g, e).power, ch(g, e).toughness], [2, 2]);
+  const d = put(g, a.id, 'Djinn Test');
+  assert.deepEqual([ch(g, d).power, ch(g, d).toughness], [0, 4]);
+  lands(g, a.id, 'Mountain');
+  g.act(a.id, { type: 'cast', uid: toHand(g, a.id, 'Bolt Test'), targets: [g.players[1].id] });
+  resolve(g);
+  assert.deepEqual([ch(g, d).power, ch(g, d).toughness], [1, 4]);
 });

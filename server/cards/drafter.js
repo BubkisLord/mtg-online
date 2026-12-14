@@ -38,6 +38,12 @@ export function targetPhrase(s) {
   if (count != null) { const r = targetPhrase(s.trim().replace(/^\S+ /, '')); return r && !r.upTo ? { ...r, filter: r.filter.replace(/(^|\|)(creature|artifact|enchantment|land|permanent|planeswalker|player)s\b/g, '$1$2'), count } : null; }
   m = [m[0], m[1], m[2], m[4]];
   const other = /\banother target\b/i.test(s);
+  // "target Dwarf you control", "target Goblin or Orc you control", "target Elf": a creature type
+  const sub = /^([A-Z][a-z]+)(?: or ([A-Z][a-z]+))?( you control| an opponent controls| you don't control)?$/.exec(m[3]);
+  const NOT_CREATURE_TYPE = /^(Plains|Island|Swamp|Mountain|Forest|Desert|Gate|Locus|Lair|Cave|Sphere|Town|Equipment|Aura|Vehicle|Treasure|Clue|Food|Blood|Map|Powerstone|Incubator|Saga|Shrine|Curse|Room|Class|Case|Role|Spacecraft|Planet|Cartouche|Fortification|Contraption|Attraction|Lesson|Adventure|Trap|Arcane|Battle|Siege)$/;
+  if (sub && ![sub[1], sub[2]].some((w) => w && (KIND[w.toLowerCase()] || NOT_CREATURE_TYPE.test(w)))) {
+    return { filter: ['creature', sub[2] ? `${sub[1]}/${sub[2]}` : sub[1], sub[3] ? (/ you control/.test(sub[3]) ? 'you' : 'notYou') : null, other ? 'other' : null].filter(Boolean).join('.'), upTo };
+  }
   let rest = m[3].toLowerCase();
   const quals = [];
   // "with power 4 or greater", "with mana value 3 or less", "with no counters on it"
@@ -80,7 +86,7 @@ const SEARCH = /^search your library for (a basic land card|a basic (Plains|Isla
 // "a 1/1 white Soldier creature token with flying", "two tapped Treasure tokens", "a colorless
 // Equipment artifact token named Axe with "Equipped creature gets +1/+0" and equip {2}" -> a
 // createToken spec, or null. Quoted abilities are drafted like a card's text and must all be understood.
-const TOKEN_KEYWORDS = ['flying', 'haste', 'vigilance', 'lifelink', 'deathtouch', 'trample', 'reach', 'menace', 'first strike', 'double strike', 'indestructible', 'hexproof', 'defender'];
+const TOKEN_KEYWORDS = ['changeling', 'flying', 'haste', 'vigilance', 'lifelink', 'deathtouch', 'trample', 'reach', 'menace', 'first strike', 'double strike', 'indestructible', 'hexproof', 'defender'];
 export function parseCreate(s) {
   const quotes = [];
   const body = s.replace(/"([^"]*)"/g, (_, q) => `Q${quotes.push(q) - 1}`).trim();
@@ -182,6 +188,7 @@ const aimed = (r, effects) => (r.target ? { target: r.target, effects } : { effe
 export function countPhrase(phrase) {
   let p = phrase.trim().replace(/^the number of /, '').replace(/ of that type$/, ' of the chosen type');
   if (/^cards? in your hand$/.test(p)) return 'hand';
+  if (/^instant and(?:\/or)? sorcery cards in your graveyard$/.test(p)) return 'card.yourGraveyard.instantOrSorcery';
   if (/^opponents? you have$/.test(p)) return 'opponents';
   if (/^colors? of mana spent to cast (?:this spell|it|~|this creature)$/.test(p)) return 'colorsSpent'; // Converge
   let m = /^((?:[a-z]+ )*?)cards? in your graveyard$/.exec(p);
@@ -803,7 +810,8 @@ function staticLine(line) {
   if (m && !COLOR[m[1].toLowerCase()]) return staticBits([m[2], m[3]], `creature.${m[1]}`);
   m = /^(Other )?[Cc]reatures you control with (flying|haste|vigilance|trample|lifelink|deathtouch|reach|menace|first strike|defender) (get [+-]\d+\/[+-]\d+|have .+?)(?: and (have .+?))?\.$/.exec(line);
   if (m) return staticBits([m[3], m[4]], ['creature', 'you', m[1] ? 'other' : null, m[2]].filter(Boolean).join('.'));
-  m = /^(Other )?(?:([A-Z][a-z]+) )?[Cc]reatures you control (get [+-]\d+\/[+-]\d+|have .+?)(?: and (have .+?))?\.$/.exec(line);
+  m = /^(Other )?(?:([A-Z][a-z]+|artifact|enchantment|legendary|nontoken|token|white|blue|black|red|green) )?[Cc]reatures you control (get [+-]\d+\/[+-]\d+|have .+?)(?: and (have .+?))?\.$/.exec(line);
+  if (m?.[2]) m[2] = m[2][0].toUpperCase() + m[2].slice(1);
   let filter;
   if (m && m[2] && /^(Nontoken|Token|Commander|Legendary|Nonlegendary|Attacking|Tapped|Untapped)$/.test(m[2])) return null;
   if (m) filter = ['creature', 'you', m[1] ? 'other' : null, m[2] && !COLOR[m[2].toLowerCase()] ? m[2] : m[2] ? m[2].toLowerCase() : null].filter(Boolean).join('.');
@@ -1153,6 +1161,11 @@ function draftScriptX(card) {
       did = true; continue;
     }
     if (!spell && (m = new RegExp(`^~ enters tapped with ${N} (charge|\\+1/\\+1|oil|stun) counters? on it\\.$`).exec(line))) { script.entersTapped = true; (script.entersWith ||= {})[m[2]] = num(m[1]); did = true; continue; }
+    // "~'s power and toughness are each equal to the number of artifacts you control." (a CDA, layers.js)
+    if (!spell && (m = /^~'s (power and toughness are each|power is) equal to (?:the number of (.+)|(your life total))\.$/.exec(line))) {
+      const count = m[3] ? 'life' : countPhrase(m[2]);
+      if (count) { script.cdaPt = { count, ...(/^power is/.test(m[1]) && { powerOnly: true }) }; did = true; continue; }
+    }
     if (spell && /^This spell costs \{1\} less to cast for each creature on the battlefield\.$/.test(line)) { script.costLess = 'perCreature'; did = true; continue; }
     // "As an additional cost to cast this spell, sacrifice a land" (Harrow, Deadly Dispute)
     const sacCost = (m = /^As an additional cost to cast (?:~|this spell), sacrifice an? ([a-z ]+?)\.$/.exec(line)) && targetPhrase(`target ${m[1]} you control`);

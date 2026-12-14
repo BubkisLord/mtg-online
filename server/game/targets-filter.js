@@ -121,6 +121,7 @@ export function matches(game, filter, target, ctx = {}) {
       continue;
     }
     if (q === 'noCounters') { if (Object.values(o.counters || {}).some((n) => n > 0)) return false; continue; }
+    if (/^[A-Z]\w*\//.test(q)) { if (!q.split('/').some((t) => hasType(line, t) || (isSubtype(t) && isChangeling(game, o, line)))) return false; continue; } // "Goblin or Orc"
     if (/^[A-Z]/.test(q)) { if (!hasType(line, q) && !(isSubtype(q) && isChangeling(game, o, line))) return false; continue; }
     if (TYPE_WORDS.includes(q)) { if (!hasType(line, q)) return false; continue; }
     throw new Error(`Unknown filter word "${q}" in ${filter}`);
@@ -132,6 +133,7 @@ export function matches(game, filter, target, ctx = {}) {
 // a number. spec: a filter (permanents on the battlefield, or cards in graveyards with the `card` kind),
 // 'hand' (cards in the controller's hand) or 'opponents'.
 export function countOf(game, spec, ctx = {}) {
+  if (spec === 'life') return game.playerById(ctx.controller)?.life || 0; // "equal to your life total"
   if (spec === 'hand') return game.zones.byPlayer[ctx.controller]?.hand?.length || 0;
   // X: the value chosen as the spell was cast or the ability activated (or the permanent was cast with)
   if (spec === 'X') { const st = game.objects.get(ctx.stackUid); return (st?.x ?? game.objects.get(ctx.source)?.x) || 0; }
