@@ -243,9 +243,9 @@ export const SANDBOX = {
     const av = helpAvailable(game, p.id, o);
     const convoke = [...new Set(Array.isArray(a.convoke) ? a.convoke : [])];
     const delve = [...new Set(Array.isArray(a.delve) ? a.delve : [])];
-    if (convoke.some((u) => !av.creatures.includes(u))) throw new GameError(`Convoke ${name} with untapped creatures you control`);
+    if (convoke.some((u) => !av.creatures.includes(u))) throw new GameError(av.improvise ? `Improvise ${name} with untapped artifacts you control${av.convoke ? ' (or convoke with creatures)' : ''}` : `Convoke ${name} with untapped creatures you control`);
     if (delve.some((u) => !av.graveyard.includes(u))) throw new GameError(`Delve ${name} with other cards from your graveyard`);
-    const help = convoke.length || delve.length ? { ...helpFrom(game, convoke, delve), tapped: convoke } : null;
+    const help = convoke.length || delve.length ? { ...helpFrom(game, convoke, delve, card), tapped: convoke } : null;
     let paid = 'its cost is unknown, so nothing was paid';
     // the permanents whose mana paid for it: tapped now, or tapped this step for mana now spent from the pool
     let spentFrom = [], colorsSpent = 0;
@@ -276,7 +276,7 @@ export const SANDBOX = {
         Object.keys(payment.fromPool).length && `${Object.entries(payment.fromPool).map(([c, n]) => `{${c}}`.repeat(n)).join('')} from the pool`,
         payment.life && `${payment.life} life`,
       ].filter(Boolean);
-      paid = `paid ${price}${alt?.life ? ` and ${alt.life} life` : ''}${alt ? ` (${alt.alt})` : ''}${kicked ? ` (kicked${kicked > 1 ? ` ${kicked} times` : ''})` : ''}${esc ? ` (escalated ${esc.times === 1 ? 'once' : `${esc.times} times`}${esc.tap ? `, tapping ${escalated.map((u) => game.cardName(game.objects.get(u))).join(', ')}` : ''})` : ''}${convoke.length ? ` (convoking ${convoke.map((u) => game.cardName(game.objects.get(u))).join(', ')})` : ''}${delve.length ? ` (delving ${delve.length} card${delve.length > 1 ? 's' : ''})` : ''}${how.length ? ` (${how.join('; ')})` : ''}`;
+      paid = `paid ${price}${alt?.life ? ` and ${alt.life} life` : ''}${alt ? ` (${alt.alt})` : ''}${kicked ? ` (kicked${kicked > 1 ? ` ${kicked} times` : ''})` : ''}${esc ? ` (escalated ${esc.times === 1 ? 'once' : `${esc.times} times`}${esc.tap ? `, tapping ${escalated.map((u) => game.cardName(game.objects.get(u))).join(', ')}` : ''})` : ''}${convoke.length ? ` (${av.improvise && !av.convoke ? 'improvising with' : 'convoking'} ${convoke.map((u) => game.cardName(game.objects.get(u))).join(', ')})` : ''}${delve.length ? ` (delving ${delve.length} card${delve.length > 1 ? 's' : ''})` : ''}${how.length ? ` (${how.join('; ')})` : ''}`;
       reminders = payment.tap.filter((t) => t.extra).map((t) => `${t.name}: ${t.extra}`);
     }
     const fromCommand = o.zone === 'command' && o.isCommander;

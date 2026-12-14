@@ -26,10 +26,15 @@ const EXTRA = [
   ['Impetus Test', '{2}{R}', 'Enchantment — Aura', 'Enchant creature\nEnchanted creature gets +2/+2 and is goaded.\nWhenever enchanted creature attacks, you create a Treasure token.'],
   ['Destiny Test', '{2}{W}{W}', 'Enchantment — Aura', "Enchant creature\nEnchanted creature gets +4/+4, has flying and first strike, and is an Angel in addition to its other types.\nWhen enchanted creature dies, return this card to its owner's hand."],
   ['Armor Test', '{W}', 'Enchantment — Aura', 'Enchant creature\nEnchanted creature gets +1/+1 for each enchantment you control and has first strike.'],
+  ['Improv Test', '{4}{U}', 'Sorcery', "Improvise (Your artifacts can help cast this spell. Each artifact you tap after you're done activating mana abilities pays for {1}.)\nDraw two cards.", null, ['Improvise']],
+  ['Rock Test', '{1}', 'Artifact', ''],
+  ['Cannon Test', '{5}{U}', 'Artifact Creature — Turtle Warrior', "Whenever this creature or another artifact you control enters, put a +1/+1 counter on this creature. It can't be blocked this turn.", '4/4'],
+  ['Embalm Test', '{1}{W}', 'Creature — Human Cleric', 'When this creature enters, you gain 2 life.\nEmbalm {3}{W} ({3}{W}, Exile this card from your graveyard: Create a token that\'s a copy of it, except it\'s a white Zombie Human Cleric with no mana cost. Embalm only as a sorcery.)', '2/2', ['Embalm']],
+  ['Eternal Test', '{2}{U}', 'Creature — Human Wizard', 'When this creature enters, draw a card.\nEternalize {5}{U}{U} ({5}{U}{U}, Exile this card from your graveyard: Create a token that\'s a copy of it, except it\'s a 4/4 black Zombie Human Wizard with no mana cost. Eternalize only as a sorcery.)', '1/1', ['Eternalize']],
   ['Mode Test', '{1}{W}{U}', 'Instant', 'Choose one —\n• Target player gains 5 life.\n• Draw a card for each attacking creature.'],
 ];
 const db = dbWith(EXTRA);
-const T = table(Object.fromEntries([...EXTRA.map((c) => [c[0], 2]), ['Grizzly Bears', 4], ['Plains', 10], ['Island', 10], ['Swamp', 10], ['Mountain', 10]]), db);
+const T = table(Object.fromEntries([...EXTRA.map((c) => [c[0], 2]), ['Grizzly Bears', 4], ['Rock Test', 6], ['Embalm Test', 2], ['Plains', 10], ['Island', 10], ['Swamp', 10], ['Mountain', 10]]), db);
 const { playing, obj, lands, put, toHand, zone, throwsGame } = T;
 const ch = (g, u) => characteristics(g, obj(g, u));
 function resolve(g) { for (let i = 0; i < 20 && g.zones.stack.length; i++) for (const p of g.players) if (g.zones.stack.length) { try { g.act(p.id, { type: 'pass' }); } catch { /* not theirs */ } } }
@@ -158,4 +163,50 @@ test('Ethereal Armor-style: +1/+1 for each enchantment you control, and first st
   cast(g, a.id, 'Armor Test', { targets: [bear] });
   assert.deepEqual([ch(g, bear).power, ch(g, bear).toughness], [6, 6]);
   assert.ok(ch(g, bear).keywords.has('first strike'));
+});
+
+test('improvise: tapped artifacts pay {1} each', () => {
+  const { g, a } = playing();
+  lands(g, a.id, 'Island', 'Island');
+  const rocks = [put(g, a.id, 'Rock Test'), put(g, a.id, 'Rock Test'), put(g, a.id, 'Rock Test')];
+  const hand = zone(g, a.id, 'hand').length;
+  const spell = toHand(g, a.id, 'Improv Test');
+  throwsGame(() => g.act(a.id, { type: 'cast', uid: spell, convoke: [lands(g, a.id, 'Island')[0]] }), /Improvise/);
+  g.act(a.id, { type: 'cast', uid: spell, convoke: rocks });
+  resolve(g);
+  assert.ok(rocks.every((u) => obj(g, u).tapped));
+  assert.equal(zone(g, a.id, 'hand').length, hand + 2);
+});
+
+test('"this creature or another artifact you control enters": a counter on it, and "it" is this creature', () => {
+  const { g, a } = playing();
+  const cannon = put(g, a.id, 'Cannon Test');
+  resolve(g);
+  assert.equal(obj(g, cannon).counters['+1/+1'], 1);
+  put(g, a.id, 'Rock Test');
+  resolve(g);
+  assert.equal(obj(g, cannon).counters['+1/+1'], 2);
+  assert.ok(ch(g, cannon).keywords.has('unblockable'));
+});
+
+test('Embalm and eternalize: a Zombie token copy from the graveyard, with its enter trigger', () => {
+  const { g, a } = playing(2);
+  lands(g, a.id, 'Plains', 'Plains', 'Plains', 'Plains', 'Island', 'Island', 'Island', 'Island', 'Island', 'Island', 'Island');
+  for (const [name, gain] of [['Embalm Test', true], ['Eternal Test', false]]) {
+    const uid = toHand(g, a.id, name);
+    g.act(a.id, { type: 'move', uid, to: 'graveyard', free: true });
+    const gy = zone(g, a.id, 'graveyard').at(-1);
+    const abs = T.abilities(g, a.id, gy);
+    assert.ok(abs?.length, `${name} shows an ability from the graveyard`);
+    const life = a.life, hand = zone(g, a.id, 'hand').length;
+    g.act(a.id, { type: 'activate', uid: gy, index: abs[0].index });
+    assert.ok(!zone(g, a.id, 'graveyard').includes(gy), 'exiled as a cost');
+    resolve(g);
+    const tok = g.zones.battlefield.map((u) => obj(g, u)).find((o) => o.token && o.card === T.ref(name));
+    assert.ok(tok, `${name} made a token copy`);
+    const c = characteristics(g, tok);
+    assert.match(c.type, /Zombie/);
+    if (gain) { assert.deepEqual(c.colors, ['W']); assert.equal(a.life, life + 2); assert.deepEqual([c.power, c.toughness], [2, 2]); }
+    else { assert.deepEqual(c.colors, ['B']); assert.deepEqual([c.power, c.toughness], [4, 4]); assert.equal(zone(g, a.id, 'hand').length, hand + 1); }
+  }
 });
