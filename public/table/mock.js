@@ -136,7 +136,7 @@ export function applyMock(world, a) {
     case 'reveal': E('reveal', { uid: a.uid, card: o?.card, text: `${P(me).name} reveals ${name(a.uid)}.` }); break;
     case 'mana': { const p = P(me); p.manaPool[a.color] = Math.max(0, (p.manaPool[a.color] || 0) + a.delta); break; }
     case 'pt': if (o) o.temp = { pt: a.pt, keywords: a.keywords || [] }; break;
-    case 'attack': if (o) { o.attacking = a.target; if (a.target) o.tapped = true; } break;
+    case 'attack': if (o) { o.attacking = a.target; o.attackPerm = a.target ? a.at || null : null; if (a.target) o.tapped = true; } break;
     case 'note': if (o) o.note = a.text; break;
     case 'nextStep': {
       const S = ['untap', 'upkeep', 'draw', 'main1', 'beginCombat', 'attackers', 'blockers', 'damage', 'endCombat', 'main2', 'end', 'cleanup'];

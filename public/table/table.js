@@ -6,7 +6,7 @@
 // Rendering is keyed: every visible object has one node per uid (ctx.nodes) that is moved, not
 // rebuilt; plates, piles and panels re-render only the parts whose content changed.
 import { renderCard } from '../card-frame.js';
-import { h, esc, readSettings, keyName, keyLabel, store, cardOf, isLand, isPermanentCard, isCreature, cantAttackReason, effectivePT, cardName, playerColour, initials, ICON, manaPipHTML, cardBack, STEPS, STEP_LABEL, COLORS, COLOR_NAME, plural, clamp } from './util.js';
+import { h, esc, readSettings, keyName, keyLabel, store, cardOf, isLand, isPermanentCard, isCreature, typeOf, cantAttackReason, effectivePT, cardName, playerColour, initials, ICON, manaPipHTML, cardBack, STEPS, STEP_LABEL, COLORS, COLOR_NAME, plural, clamp } from './util.js';
 import { makeObjNode, fillObjNode } from './cards.js';
 import { onTokenArt } from '../token-art.js';
 import { makeUI } from './ui.js';
@@ -256,34 +256,52 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     if (!o.goadedBy?.includes(target)) return target;
     return livingOpps().find((p) => !o.goadedBy.includes(p.id))?.id || target;
   };
-  // Who this creature may attack: every opponent, or (goaded) those who didn't goad it, where there are any.
-  const attackOptions = (o) => {
-    const opps = livingOpps();
-    const others = opps.filter((p) => !o.goadedBy?.includes(p.id));
-    return others.length ? others : opps;
-  };
-  // Ask who to attack when there is more than one choice, every time (the last pick is the default).
-  async function askAttackTarget(opps, title, sub) {
-    if (opps.length === 1) return opps[0].id;
-    const def = opps.some((p) => p.id === ctx.attackTarget) ? ctx.attackTarget : opps[0].id;
-    const target = await ui.choose(title, opps.map((p) => ({ label: p.name, value: p.id, primary: p.id === def })), { sub });
-    if (target) ctx.attackTarget = target;
-    return target || null;
+  // What a creature may attack (o null: any creature): every opponent, or (goaded) those who didn't goad
+  // it, where there are any; then, unless it is goaded, opponents' planeswalkers and the battles it
+  // doesn't protect. Each choice: { key, label, sub?, target (the defending player), at? (the permanent) }.
+  function attackOptions(o) {
+    const st = ctx.state, opps = livingOpps();
+    const goaded = !!o?.goadedBy?.length;
+    const others = opps.filter((p) => !o?.goadedBy?.includes(p.id));
+    const out = (goaded && others.length ? others : opps).map((p) => ({ key: p.id, label: p.name, target: p.id }));
+    if (goaded) return out; // a goaded creature has to attack a player if it can
+    for (const uid of st.zones.battlefield) {
+      const x = st.objects[uid];
+      if (!x || x.faceDown) continue;
+      const type = typeOf(cardOf(st, x), x.face);
+      const pw = /\bPlaneswalker\b/.test(type), battle = !pw && /\bBattle\b/.test(type);
+      const d = pw ? x.controller : battle ? x.protector : null;
+      const who = d && d !== ctx.me && opps.find((p) => p.id === d);
+      if (!who) continue;
+      out.push({ key: uid, label: cardName(cardOf(st, x), x.face), sub: pw ? `${who.name}’s planeswalker, ${x.counters?.loyalty ?? 0} loyalty` : `battle, ${x.counters?.defense ?? 0} defence, ${who.name} protects it`, target: d, at: uid });
+    }
+    return out;
   }
-  const showAttack = (uid, target) => { const o = ctx.state.objects[uid]; if (!o) return; o.attacking = target; ctx.nodes.get(uid)?.classList.toggle('attacking', !!target); };
+  ctx.attackOptions = attackOptions;
+  const attackMsg = (uid, t, extra = {}) => ({ type: 'attack', uid, target: t.target, ...(t.at ? { at: t.at } : {}), ...extra });
+  // a goaded creature sent with a group goes at a player who didn't goad it instead, where it must
+  const goadChoice = (o, t) => (o.goadedBy?.length && (t.at || o.goadedBy.includes(t.target)) ? { target: goadTarget(o, t.target) } : t);
+  // Ask what to attack when there is more than one choice, every time (the last pick is the default).
+  async function askAttackTarget(opts, title, sub) {
+    if (opts.length === 1) return opts[0];
+    const def = opts.some((t) => t.key === ctx.attackTarget) ? ctx.attackTarget : opts[0].key;
+    const key = await ui.choose(title, opts.map((t) => ({ label: t.label, sub: t.sub, value: t.key, primary: t.key === def })), { sub });
+    if (key) ctx.attackTarget = key;
+    return opts.find((t) => t.key === key) || null;
+  }
+  const showAttack = (uid, target, at = null) => { const o = ctx.state.objects[uid]; if (!o) return; o.attacking = target; o.attackPerm = target ? at : null; ctx.nodes.get(uid)?.classList.toggle('attacking', !!target); };
   const redrawCombat = () => { markCombat(); renderAction(); layoutField(); drawCombatLines(); };
   async function toggleAttack(uid, { force = false } = {}) {
     const st = ctx.state, o = st.objects[uid];
     // shown at once (the server's state follows), so a quick second click toggles it back
-    const show = (target) => { showAttack(uid, target); redrawCombat(); };
+    const show = (target, at) => { showAttack(uid, target, at); redrawCombat(); };
     if (o.attacking) { show(null); return ctx.send({ type: 'attack', uid, target: null }); }
     const why = cantAttackReason(cardOf(st, o), o);
     if (why && !force) { ui.toast(`${cardName(cardOf(st, o), o.face)} can’t attack: ${why}. Right-click it to attack anyway.`, { kind: 'error', ms: 3600 }); return undefined; }
-    const opps = force ? livingOpps() : attackOptions(o);
-    const target = await askAttackTarget(opps, `Attack whom with ${cardName(cardOf(st, o), o.face)}?`, 'Hold Shift and click several creatures to send them at one player together.');
-    if (!target || ctx.state.combat?.declared) return undefined;
-    show(target);
-    return ctx.send({ type: 'attack', uid, target, ...(force ? { force: true } : {}) });
+    const t = await askAttackTarget(attackOptions(force ? null : o), `Attack what with ${cardName(cardOf(st, o), o.face)}?`, 'Hold Shift and click several creatures to send them at one target together.');
+    if (!t || ctx.state.combat?.declared) return undefined;
+    show(t.target, t.at);
+    return ctx.send(attackMsg(uid, t, force ? { force: true } : {}));
   }
   ctx.toggleAttack = toggleAttack;
 
@@ -295,9 +313,9 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     if (o.attacking) return toggleAttack(uid);
     const why = cantAttackReason(cardOf(st, o), o);
     if (why) { ui.toast(`${cardName(cardOf(st, o), o.face)} can’t attack: ${why}.`, { kind: 'error', ms: 3000 }); return undefined; }
-    if (livingOpps().length === 1) return toggleAttack(uid);
+    if (attackOptions(null).length === 1) return toggleAttack(uid);
     if (ctx.attackSel.has(uid)) ctx.attackSel.delete(uid); else ctx.attackSel.add(uid);
-    if (ctx.attackSel.size === 1 && !ctx.attackSelHinted) { ctx.attackSelHinted = true; ui.toast('Let go of Shift to choose who they attack'); }
+    if (ctx.attackSel.size === 1 && !ctx.attackSelHinted) { ctx.attackSelHinted = true; ui.toast('Let go of Shift to choose what they attack'); }
     markSel();
     return undefined;
   }
@@ -306,9 +324,9 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     const uids = [...ctx.attackSel].filter((u) => { const o = st.objects[u]; return o && !o.attacking && o.controller === ctx.me; });
     ctx.attackSel.clear(); markSel();
     if (!uids.length || !c || c.declared || st.turn?.step !== 'attackers') return;
-    const target = await askAttackTarget(livingOpps(), `Attack whom with ${plural(uids.length, 'creature')}?`, 'They all attack this player (a goaded one goes at someone else if it must).');
-    if (!target || ctx.state.combat?.declared) return;
-    for (const uid of uids) { const o = ctx.state.objects[uid]; if (!o) continue; const t = goadTarget(o, target); showAttack(uid, t); ctx.send({ type: 'attack', uid, target: t }); }
+    const pick = await askAttackTarget(attackOptions(null), `Attack what with ${plural(uids.length, 'creature')}?`, 'They all attack this (a goaded one goes at another player if it must).');
+    if (!pick || ctx.state.combat?.declared) return;
+    for (const uid of uids) { const o = ctx.state.objects[uid]; if (!o) continue; const t = goadChoice(o, pick); showAttack(uid, t.target, t.at); ctx.send(attackMsg(uid, t)); }
     redrawCombat();
   }
   const onShiftUp = (e) => { if (e.key === 'Shift' && ctx.attackSel.size) sendAttackGroup(); };
@@ -328,9 +346,9 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
   async function allAttack() {
     const st = ctx.state, uids = readyAttackers();
     if (!uids.length) return;
-    const target = await askAttackTarget(livingOpps(), 'Attack whom?', `All ${plural(uids.length, 'creature')} attack this player.`);
-    if (!target || ctx.state !== st) return;
-    for (const uid of uids) { const t = goadTarget(st.objects[uid], target); st.objects[uid].attacking = t; ctx.send({ type: 'attack', uid, target: t }); }
+    const pick = await askAttackTarget(attackOptions(null), 'Attack what?', `All ${plural(uids.length, 'creature')} attack this.`);
+    if (!pick || ctx.state !== st) return;
+    for (const uid of uids) { const t = goadChoice(st.objects[uid], pick); showAttack(uid, t.target, t.at); ctx.send(attackMsg(uid, t)); }
     ctx.send({ type: 'declareAttackers' });
   }
 
@@ -344,9 +362,14 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     root.classList.toggle('tb-choose-blockers', blocking);
     root.classList.toggle('tb-block-armed', blocking && !!ctx.blockPick);
     root.classList.toggle('pv-hover-off', blocking && !!ctx.blockPick);
+    // planeswalkers and battles under attack glow red, with how many creatures attack each
+    const underAttack = new Map();
+    for (const u of st.zones.battlefield) { const x = st.objects[u]; if (x?.attacking && x.attackPerm) underAttack.set(x.attackPerm, (underAttack.get(x.attackPerm) || 0) + 1); }
     for (const uid of st.zones.battlefield) {
       const n = ctx.nodes.get(uid), o = st.objects[uid];
       if (!n || !o) continue;
+      n.classList.toggle('under-attack', underAttack.has(uid));
+      if (underAttack.has(uid)) n.dataset.attackers = underAttack.get(uid); else delete n.dataset.attackers;
       const card = cardOf(st, o);
       const mineCreature = o.controller === ctx.me && !o.faceDown && isCreature(card, o.face);
       const why = choosingAttackers && mineCreature && !o.attacking ? cantAttackReason(card, o) : null;
@@ -546,6 +569,8 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     const from = start || { players: {}, creatures: {} };
     const players = [...new Set([...(c.defenders || []), ...Object.keys(from.players || {})])].map((pid) => st.players.find((p) => p.id === pid)).filter((p) => p && !p.lost);
     const inCombat = st.zones.battlefield.filter((u) => { const o = st.objects[u]; return o && (o.attacking || o.blocking || from.creatures?.[u] != null); });
+    const attacked = new Set(inCombat.map((u) => st.objects[u].attacking && st.objects[u].attackPerm).filter(Boolean));
+    const walkers = st.zones.battlefield.filter((u) => attacked.has(u) || from.permanents?.[u] != null);
     const r = await ui.modal('tb-dmgpanel', (box, done) => {
       box.append(h('h3.tb-dlg-title', { text: 'Adjust combat damage' }));
       box.append(h('p.tb-dlg-sub', { text: 'Life and damage move by the difference. Creatures with lethal damage die when the damage step ends.' }));
@@ -561,15 +586,21 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
         const whose = st.players.find((p) => p.id === o.controller)?.name || '';
         row(cardName(card, o.face), `${whose} · ${pt ? `${pt.p}/${pt.t}` : '?'} · ${role}`, `c:${uid}`, from.creatures?.[uid] || 0);
       }
+      if (walkers.length) f.append(h('div.tb-dmghead', { text: 'Planeswalkers and battles' }));
+      for (const uid of walkers) {
+        const o = st.objects[uid], card = cardOf(st, o);
+        const battle = !/\bPlaneswalker\b/.test(typeOf(card, o.face));
+        row(cardName(card, o.face), battle ? `${o.counters?.defense ?? 0} defence` : `${o.counters?.loyalty ?? 0} loyalty`, `w:${uid}`, from.permanents?.[uid] || 0);
+      }
       const btns = h('div.tb-dlg-row', {}, h('button.tb-btn', { type: 'button', text: 'Cancel', on: { click: () => done(null) } }), h('button.tb-btn.primary', { type: 'submit', text: 'Apply' }));
       f.append(btns);
       f.addEventListener('submit', (e) => {
         e.preventDefault();
-        const assign = { players: {}, creatures: {} };
+        const assign = { players: {}, creatures: {}, permanents: {} };
         for (const [k, v] of new FormData(f)) {
           const n = Math.max(0, Math.min(999, Math.round(Number(v) || 0)));
           const [kind, id] = [k.slice(0, 1), k.slice(2)];
-          if (kind === 'p') assign.players[id] = n; else assign.creatures[id] = n;
+          if (kind === 'p') assign.players[id] = n; else if (kind === 'w') assign.permanents[id] = n; else assign.creatures[id] = n;
         }
         done(assign);
       });

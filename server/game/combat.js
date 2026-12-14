@@ -3,10 +3,13 @@
 //
 // game.combat (null outside combat):
 //   { declared, defenders: [pid], blocksDone: [pid], blockSeq,
-//     damage: null | { mode: 'auto', players: { pid: n }, creatures: { uid: n },
+//     damage: null | { mode: 'auto', players: { pid: n }, creatures: { uid: n }, permanents: { uid: n },
 //                      lifelink: { pid: n }, cmd: { pid: { cid: n } }, deathtouch: [uid], final } }
-// On objects: attacking (the player attacked), blocking (the attacker's uid), blockOrder (when it
-// blocked: the attacker deals damage to its blockers in that order), blocked (stays true once blocked).
+// On objects: attacking (the defending player), attackPerm (the planeswalker or battle it attacks, if
+// any: then `attacking` is that permanent's controller or protector), blocking (the attacker's uid),
+// blockOrder (when it blocked: the attacker deals damage to its blockers in that order), blocked
+// (stays true once blocked). `permanents` is damage to planeswalkers and battles, taken off their
+// loyalty or defence counters.
 import { GameError } from './errors.js';
 import { staticsOf } from './statics.js';
 import { parseCost, solve, manaSources, sourcesFor, applyPayment } from './mana.js';
@@ -22,6 +25,30 @@ import { isCreature, keywordsOf, hasKeyword, ptOf, characteristics } from './lay
 const isArtifact = (game, o) => /\bArtifact\b/.test(characteristics(game, o).type);
 const colorsOf = (game, o) => characteristics(game, o).colors || [];
 export { isCreature, keywordsOf, hasKeyword, ptOf };
+
+// Planeswalkers and battles can be attacked (rule 506.1): a planeswalker by anyone but its controller,
+// a battle by anyone but its protector. The defending player is that controller or protector.
+export const isPlaneswalker = (game, o) => /\bPlaneswalker\b/.test(characteristics(game, o).type || '');
+export const isBattle = (game, o) => /\bBattle\b/.test(characteristics(game, o).type || '');
+export function defenderOf(game, o) {
+  if (!o || o.zone !== 'battlefield') return null;
+  const pid = isPlaneswalker(game, o) ? o.controller : isBattle(game, o) ? o.protector : null;
+  const p = pid && game.playerById(pid);
+  return p && !p.lost ? p.id : null;
+}
+// What `pid`'s creatures may attack besides players: [{ uid, defender }].
+export function attackablePermanents(game, pid) {
+  const out = [];
+  for (const uid of game.zones.battlefield) {
+    const o = game.objects.get(uid);
+    const d = defenderOf(game, o);
+    if (d && d !== pid) out.push({ uid, defender: d });
+  }
+  return out;
+}
+const permLabel = (game, o) => isBattle(game, o)
+  ? `${game.cardName(o)} (a battle ${game.playerName(o.protector)} protects)`
+  : `${game.cardName(o)} (${game.playerName(o.controller)}'s planeswalker)`;
 
 // Why a creature can't attack right now (null: it can). Unknown cards fall back on `force`.
 export function cantAttack(game, o) {
@@ -132,7 +159,7 @@ export function endCombat(game) {
 // to a player counts as commander damage.
 export function autoDamage(game) {
   // Fog: "Prevent all combat damage that would be dealt this turn"
-  if (game.turn?.preventCombat) return { players: {}, creatures: {}, lifelink: {}, cmd: {}, deathtouch: [] };
+  if (game.turn?.preventCombat) return { players: {}, creatures: {}, permanents: {}, lifelink: {}, cmd: {}, deathtouch: [] };
   const atk = [], blockersOf = new Map();
   for (const uid of game.zones.battlefield) {
     const o = game.objects.get(uid);
@@ -145,7 +172,7 @@ export function autoDamage(game) {
   for (const list of blockersOf.values()) list.sort((a, b) => (a.blockOrder || 0) - (b.blockOrder || 0));
   const all = [...atk, ...[...blockersOf.values()].flat()];
   const kw = new Map(all.map((o) => [o.uid, keywordsOf(game, o)]));
-  const out = { players: {}, creatures: {}, lifelink: {}, cmd: {}, deathtouch: [] };
+  const out = { players: {}, creatures: {}, permanents: {}, lifelink: {}, cmd: {}, deathtouch: [] };
   const taken = new Map(); // damage marked this combat, for lethal maths in the second pass
   const touched = new Set();
   const dealt = (src, n) => { if (n > 0 && kw.get(src.uid).has('lifelink')) out.lifelink[src.controller] = (out.lifelink[src.controller] || 0) + n; };
@@ -163,6 +190,22 @@ export function autoDamage(game) {
     (out.bySource ||= []).push({ uid: src.uid, controller: src.controller, player: pid, n });
     if (src.isCommander && src.commanderId) { out.cmd[pid] ||= {}; out.cmd[pid][src.commanderId] = (out.cmd[pid][src.commanderId] || 0) + n; }
     dealt(src, n);
+  };
+  const toPermanent = (src, o, n) => {
+    if (n <= 0) return;
+    out.permanents[o.uid] = (out.permanents[o.uid] || 0) + n;
+    dealt(src, n);
+  };
+  // what an unblocked (or trampling) attacker hits: the player, or the planeswalker or battle it
+  // attacks; one that has left the battlefield takes nothing (rule 506.4)
+  const hit = (src, n) => {
+    if (src.attackPerm) {
+      const t = game.objects.get(src.attackPerm);
+      if (t && defenderOf(game, t)) toPermanent(src, t, n);
+      return;
+    }
+    const target = game.playerById(src.attacking);
+    if (target && !target.lost) toPlayer(src, target.id, n);
   };
   const dead = (o) => {
     const { toughness } = ptOf(game, o);
@@ -187,10 +230,9 @@ export function autoDamage(game) {
       if (gone.has(a.uid) || !strikes(a, pass)) continue;
       const power = ptOf(game, a).power || 0;
       if (power <= 0) continue;
-      const target = game.playerById(a.attacking);
       const blockers = blockersOf.get(a.uid).filter((b) => !gone.has(b.uid) && b.zone === 'battlefield');
-      if (!a.blocked) { if (target && !target.lost) toPlayer(a, target.id, power); continue; }
-      if (!blockers.length) { if (kw.get(a.uid).has('trample') && target && !target.lost) toPlayer(a, target.id, power); continue; }
+      if (!a.blocked) { hit(a, power); continue; }
+      if (!blockers.length) { if (kw.get(a.uid).has('trample')) hit(a, power); continue; }
       let left = power;
       blockers.forEach((b, i) => {
         const last = i === blockers.length - 1;
@@ -198,7 +240,7 @@ export function autoDamage(game) {
         toCreature(a, b, n);
         left -= n;
       });
-      if (left > 0 && target && !target.lost) toPlayer(a, target.id, left);
+      if (left > 0) hit(a, left);
     }
     for (const list of blockersOf.values()) for (const b of list) {
       if (gone.has(b.uid) || !strikes(b, pass)) continue;
@@ -215,15 +257,17 @@ const totalLine = (game, d) => {
   const parts = [
     ...Object.entries(d.players).filter(([, n]) => n).map(([pid, n]) => `${game.playerName(pid)} takes ${n}`),
     ...Object.entries(d.creatures).filter(([, n]) => n).map(([uid, n]) => `${game.objects.get(uid) ? game.cardName(game.objects.get(uid)) : 'a creature'} takes ${n}`),
+    ...Object.entries(d.permanents || {}).filter(([, n]) => n).map(([uid, n]) => `${game.objects.get(uid) ? game.cardName(game.objects.get(uid)) : 'a planeswalker'} takes ${n}`),
   ];
   return parts.length ? parts.join(', ') : 'no damage is dealt';
 };
 
-// Read a hand-made assignment: { players: { pid: n }, creatures: { uid: n } }, whole numbers 0..999.
+// Read a hand-made assignment: { players: { pid: n }, creatures: { uid: n }, permanents: { uid: n } },
+// whole numbers 0..999. Without `permanents`, damage to planeswalkers and battles stays as it was.
 function readAssign(game, a) {
   if (!a || typeof a !== 'object' || Array.isArray(a)) throw new GameError('Bad damage assignment');
-  const out = { players: {}, creatures: {} };
-  for (const [k, list] of [['players', a.players || {}], ['creatures', a.creatures || {}]]) {
+  const out = { players: {}, creatures: {}, ...(a.permanents != null && { permanents: {} }) };
+  for (const [k, list] of [['players', a.players || {}], ['creatures', a.creatures || {}], ['permanents', a.permanents || {}]]) {
     if (typeof list !== 'object' || Array.isArray(list)) throw new GameError('Bad damage assignment');
     const keys = Object.keys(list);
     if (keys.length > 200) throw new GameError('Bad damage assignment');
@@ -231,7 +275,8 @@ function readAssign(game, a) {
       const n = list[id];
       if (!Number.isInteger(n) || n < 0 || n > MAX_DAMAGE) throw new GameError('Damage is a whole number from 0 to 999');
       if (k === 'players') { const p = game.playerById(id); if (!p || p.lost) throw new GameError('No such player in the game'); }
-      else { const o = game.objects.get(id); if (!o || o.zone !== 'battlefield' || !isCreature(game, o)) throw new GameError('Damage goes to creatures on the battlefield'); }
+      else if (k === 'creatures') { const o = game.objects.get(id); if (!o || o.zone !== 'battlefield' || !isCreature(game, o)) throw new GameError('Damage goes to creatures on the battlefield'); }
+      else { const o = game.objects.get(id); if (!o || o.zone !== 'battlefield' || !(isPlaneswalker(game, o) || isBattle(game, o))) throw new GameError('That damage goes to a planeswalker or battle on the battlefield'); }
       out[k][id] = n;
     }
   }
@@ -241,7 +286,18 @@ function readAssign(game, a) {
 // Deal (or re-deal) combat damage: everything moves by the difference from what was dealt before.
 function applyDamage(game, p, next, { mode, first }) {
   const c = game.combat;
-  const prev = c.damage || { players: {}, creatures: {}, lifelink: {}, cmd: {}, deathtouch: [] };
+  const prev = c.damage || { players: {}, creatures: {}, permanents: {}, lifelink: {}, cmd: {}, deathtouch: [] };
+  const nextPerm = next.permanents ?? prev.permanents ?? {};
+  // planeswalkers and battles: damage takes loyalty or defence counters off (and a re-deal puts them back)
+  for (const uid of new Set([...Object.keys(prev.permanents || {}), ...Object.keys(nextPerm)])) {
+    const o = game.objects.get(uid);
+    if (!o || o.zone !== 'battlefield') continue;
+    const delta = (nextPerm[uid] || 0) - ((prev.permanents || {})[uid] || 0);
+    if (!delta) continue;
+    const kind = isBattle(game, o) && !isPlaneswalker(game, o) ? 'defense' : 'loyalty';
+    o.counters[kind] = Math.max(0, (o.counters[kind] || 0) - delta);
+    o[`${kind}Set`] = true;
+  }
   if (!c.damage) c.shielded = {}; // a new damage step
   for (const pid of new Set([...Object.keys(prev.players), ...Object.keys(next.players)])) {
     const t = game.playerById(pid);
@@ -286,7 +342,7 @@ function applyDamage(game, p, next, { mode, first }) {
   }
   c.damage = {
     mode: first ? mode : prev.mode,
-    players: { ...next.players }, creatures: { ...next.creatures }, ...((first ? next.wither : prev.wither) && { wither: { ...(first ? next.wither : prev.wither) } }),
+    players: { ...next.players }, creatures: { ...next.creatures }, permanents: { ...nextPerm }, ...((first ? next.wither : prev.wither) && { wither: { ...(first ? next.wither : prev.wither) } }),
     lifelink: first ? (mode === 'auto' ? next.lifelink : {}) : prev.lifelink,
     cmd: first ? (mode === 'auto' ? next.cmd : {}) : prev.cmd,
     deathtouch: (first ? next.deathtouch || [] : prev.deathtouch).filter((u) => next.creatures[u] > 0),
@@ -330,6 +386,16 @@ const waitingOn = (game) => (game.combat?.defenders || []).filter((pid) => !game
 function attack(game, p, a) {
   const o = battlefieldObj(game, a.uid);
   const force = !!a.force;
+  // attacking a planeswalker or battle (`at`): the defending player is its controller or protector
+  let perm = null;
+  if (a.at != null) {
+    perm = battlefieldObj(game, a.at);
+    const d = defenderOf(game, perm);
+    if (!d) throw new GameError(`${game.cardName(perm)} can't be attacked: it isn't a planeswalker or a battle with a protector`);
+    if (d === o.controller) throw new GameError(isBattle(game, perm) && !isPlaneswalker(game, perm) ? `You protect ${game.cardName(perm)}, so your creatures can't attack it` : `A creature can't attack its controller's planeswalker`);
+    if (a.target != null && a.target !== d) throw new GameError(`${game.cardName(perm)} belongs to ${game.playerName(d)}'s side`);
+    a = { ...a, target: d };
+  }
   if (a.target != null) {
     const t = game.playerById(a.target);
     if (!t || t.lost) throw new GameError('No such player in the game');
@@ -346,9 +412,10 @@ function attack(game, p, a) {
   let target = a.target ?? null;
   if (target === undefined) target = null;
   o.attacking = target;
+  o.attackPerm = target && perm ? perm.uid : null;
   if (!target) { o.blocked = false; for (const b of game.objects.values()) if (b.blocking === o.uid) b.blocking = null; }
   const note = force ? ' (by hand, ignoring the rules)' : '';
-  game.emit('attack', { uid: o.uid, target, text: target ? `${game.cardName(o)} attacks ${game.playerName(target)}${note}.` : `${game.cardName(o)} is no longer attacking${note}.` }, { by: p.id });
+  game.emit('attack', { uid: o.uid, target, ...(o.attackPerm && { at: o.attackPerm }), text: target ? `${game.cardName(o)} attacks ${perm ? permLabel(game, perm) : game.playerName(target)}${note}.` : `${game.cardName(o)} is no longer attacking${note}.` }, { by: p.id });
 }
 
 // Goad (rule 701.15): a goaded creature attacks each combat if able, and attacks a player other than
@@ -368,8 +435,9 @@ export function goadProblem(game, pid) {
     const others = opps.filter((t) => !goaders.includes(t));
     const allowed = (others.length ? others : opps).filter((t) => !taxed(t));
     const names = (list) => list.map((t) => game.playerName(t)).join(' or ');
-    if (!o.attacking) {
-      if (!allowed.length || cantAttack(game, o)) continue;
+    // attacking a planeswalker or battle isn't attacking a player (rule 701.15b)
+    if (!o.attacking || o.attackPerm) {
+      if (!allowed.length || (!o.attacking && cantAttack(game, o))) continue;
       return `${game.cardName(o)} is goaded: it must attack ${names(allowed)} this combat`;
     }
     if (others.length && !others.includes(o.attacking) && allowed.some((t) => others.includes(t))) return `${game.cardName(o)} is goaded by ${names(goaders)}: it must attack ${names(allowed.filter((t) => others.includes(t)))} instead`;
@@ -395,11 +463,11 @@ function declareAttackers(game, p) {
   // Propaganda, Ghostly Prison: {N} for each creature attacking that player, paid now or no attack
   let tax = 0;
   const taxed = [];
-  for (const pid of new Set(atk.map((o) => o.attacking))) {
+  for (const pid of new Set(atk.filter((o) => !o.attackPerm).map((o) => o.attacking))) {
     if (!game.playerById(pid)) continue;
     const each = staticsOf(game, pid).reduce((n, st) => n + (st.attackTax || 0), 0);
     if (!each) continue;
-    const k = atk.filter((o) => o.attacking === pid).length;
+    const k = atk.filter((o) => o.attacking === pid && !o.attackPerm).length;
     tax += each * k;
     taxed.push(`{${each * k}} to attack ${game.playerName(pid)}`);
   }
@@ -419,11 +487,12 @@ function declareAttackers(game, p) {
   }
   for (const o of atk) if (!hasKeyword(game, o, 'vigilance')) o.tapped = true;
   for (const o of atk) { o.temp.attacked = true; o.temp.attacks = (o.temp.attacks || 0) + 1; } // "creatures that attacked this turn", "for the first time each turn"
-  for (const o of atk) record(game, { type: 'attack', uid: o.uid, defender: o.attacking, controller: o.controller });
+  for (const o of atk) record(game, { type: 'attack', uid: o.uid, defender: o.attacking, ...(o.attackPerm && { defenderPerm: o.attackPerm }), controller: o.controller });
   if (game.turn) game.turn.attackedWith = (game.turn.attackedWith || 0) + atk.length; // "if you attacked with three or more creatures this turn"
   record(game, { type: 'attackers', controller: p.id, uids: atk.map((o) => o.uid) }); // "whenever you attack"
   c.defenders = [...new Set(atk.map((o) => o.attacking))];
-  const by = c.defenders.map((pid) => `${atk.filter((o) => o.attacking === pid).map((o) => game.cardName(o)).join(', ')} at ${game.playerName(pid)}`);
+  const at = (o) => { const t = o.attackPerm && game.objects.get(o.attackPerm); return t ? game.cardName(t) : game.playerName(o.attacking); };
+  const by = [...new Set(atk.map((o) => o.attackPerm || o.attacking))].map((key) => { const list = atk.filter((o) => (o.attackPerm || o.attacking) === key); return `${list.map((o) => game.cardName(o)).join(', ')} at ${at(list[0])}`; });
   game.emit('declareAttackers', { uids: atk.map((o) => o.uid), text: `${p.name} attacks with ${plural(atk.length, 'creature')}: ${by.join('; ')}.${paidTax}` }, { by: p.id });
   goToStep(game, 'blockers');
 }
