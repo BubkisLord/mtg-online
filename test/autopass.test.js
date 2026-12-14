@@ -156,10 +156,10 @@ test('an away player holds nothing up; stops are checked, private and saved', ()
   throwsGame(() => g.act(a.id, { type: 'stops', mine: ['untap'] }), /Bad list/);
   throwsGame(() => g.act(a.id, { type: 'stops', theirs: 'end' }), /Bad list/);
   g.act(b.id, { type: 'stops', mine: ['upkeep', 'end'], theirs: [] });
-  assert.deepEqual(g.stateFor(b.id).stops, { mine: ['upkeep', 'end'], theirs: [], full: false });
+  assert.deepEqual(g.stateFor(b.id).stops, { mine: ['upkeep', 'end'], theirs: [], full: false, skip: true });
   assert.equal(JSON.stringify(g.stateFor(a.id)).includes('"upkeep","end"'), false);
   const g2 = Game.fromJSON(JSON.parse(JSON.stringify(g)), { db });
-  assert.deepEqual(g2.playerById(b.id).stops, { mine: ['upkeep', 'end'], theirs: [], full: false });
+  assert.deepEqual(g2.playerById(b.id).stops, { mine: ['upkeep', 'end'], theirs: [], full: false, skip: true });
   assert.equal(g2.priority.step, 'end');
 });
 
@@ -193,3 +193,101 @@ test('cleanup: more than seven cards stops the turn for a discard down to seven'
   assert.equal(g.turn.active, a.id);
 });
 
+
+// ---------- stepping through what has no choice in it (game night, 14 Dec 2026) ----------
+// Put a player's whole hand back in the library: nothing to play.
+const emptyHand = (g, pid) => { for (const u of [...zone(g, pid, 'hand')]) g.act(pid, { type: 'move', uid: u, to: 'library', index: -1 }); };
+// A creature of a's that can attack now.
+function attacker(g, a) {
+  const uid = land(g, a.id, 'Llanowar Elves');
+  obj(g, uid).summoningSick = false;
+  return uid;
+}
+
+test('a main phase with nothing to play goes by: an empty turn runs on to the next player', () => {
+  const { g, a, b } = playing();
+  emptyHand(g, a.id); noInstants(g, b.id);
+  const seq = g.eventSeq;
+  g.act(a.id, { type: 'nextStep' });
+  discardDown(g);
+  assert.equal(g.turn.active, b.id, 'main 2 with nothing to play went by too');
+  assert.ok(steps(g, seq).includes('main2'));
+  // the skip setting off: main 2 waits for them again
+  emptyHand(g, b.id); noInstants(g, a.id);
+  g.act(b.id, { type: 'stops', skip: false });
+  g.act(b.id, { type: 'nextStep' });
+  assert.deepEqual([g.turn.active, g.turn.step], [b.id, 'main2']);
+});
+
+test('a main phase still waits with a land to play, and when the main phase is one of your stops', () => {
+  const { g, a, b } = playing();
+  noInstants(g, b.id);
+  emptyHand(g, a.id);
+  fetch(g, a.id, 'Forest');
+  g.act(a.id, { type: 'nextStep' });
+  assert.equal(g.turn.step, 'main2', 'the Forest can still be played');
+  g.act(a.id, { type: 'move', uid: zone(g, a.id, 'hand')[0], to: 'battlefield' });
+  g.act(a.id, { type: 'stops', mine: ['main2'] });
+  endTurn(g, a.id); emptyHand(g, b.id); endTurn(g, b.id);
+  emptyHand(g, a.id);
+  g.act(a.id, { type: 'nextStep' });
+  assert.deepEqual([g.turn.active, g.turn.step], [a.id, 'main2'], 'main 2 ticked as a stop: it waits');
+});
+
+test('no creature that can block and nothing to cast: no blockers prompt, damage is dealt, a short window, then on', () => {
+  const { g, a, b } = playing();
+  noInstants(g, a.id); noInstants(g, b.id);
+  const elf = attacker(g, a);
+  const life = b.life;
+  g.act(a.id, { type: 'nextStep', to: 'attackers' });
+  g.act(a.id, { type: 'attack', uid: elf, target: b.id });
+  g.act(a.id, { type: 'nextStep' });
+  assert.equal(g.turn.step, 'damage');
+  assert.equal(b.life, life - 1);
+  assert.ok(g.events.some((e) => e.type === 'declareBlockers' && e.auto && e.pid === b.id));
+  assert.deepEqual({ step: g.priority.step, players: g.priority.players }, { step: 'damage', players: [a.id, b.id] });
+  // anyone may still adjust while the window is open
+  g.act(b.id, { type: 'combatDamage', assign: { players: { [b.id]: 0 } } });
+  assert.equal(b.life, life);
+  g.act(a.id, { type: 'pass' }); g.act(b.id, { type: 'pass' });
+  assert.notEqual(g.turn.step, 'damage');
+});
+
+test('a defender who could block, or cast an instant, still gets the blockers prompt', () => {
+  const { g, a, b } = playing();
+  noInstants(g, a.id); noInstants(g, b.id);
+  const elf = attacker(g, a);
+  land(g, b.id, 'Llanowar Elves'); // untapped: it can block
+  g.act(a.id, { type: 'nextStep', to: 'attackers' });
+  g.act(a.id, { type: 'attack', uid: elf, target: b.id });
+  g.act(a.id, { type: 'nextStep' });
+  assert.equal(g.turn.step, 'blockers');
+  assert.deepEqual(g.combat.blocksDone, []);
+  g.act(b.id, { type: 'declareBlockers' });
+  assert.equal(g.turn.step, 'damage', 'the last blocks in: damage is dealt without a click');
+
+  const t = playing();
+  noInstants(t.g, t.a.id);
+  const elf2 = attacker(t.g, t.a);
+  land(t.g, t.b.id, 'Mountain'); fetch(t.g, t.b.id, 'Lightning Bolt'); // no creature, but a Bolt
+  t.g.act(t.a.id, { type: 'nextStep', to: 'attackers' });
+  t.g.act(t.a.id, { type: 'attack', uid: elf2, target: t.b.id });
+  t.g.act(t.a.id, { type: 'nextStep' });
+  assert.equal(t.g.turn.step, 'blockers');
+  assert.equal(t.g.combat.blocksDone.length, 0);
+});
+
+test('an attacker holding an instant gets the Deal damage button after blocks', () => {
+  const { g, a, b } = playing();
+  noInstants(g, b.id); noInstants(g, a.id);
+  const elf = attacker(g, a);
+  land(g, a.id, 'Mountain'); fetch(g, a.id, 'Lightning Bolt');
+  g.act(a.id, { type: 'nextStep', to: 'attackers' });
+  g.act(a.id, { type: 'attack', uid: elf, target: b.id });
+  g.act(a.id, { type: 'nextStep' });
+  assert.equal(g.turn.step, 'blockers');
+  assert.deepEqual(g.combat.blocksDone, [b.id], 'b had nothing: no prompt');
+  assert.equal(g.combat.damage, null);
+  g.act(a.id, { type: 'nextStep' });
+  assert.equal(g.turn.step, 'damage');
+});

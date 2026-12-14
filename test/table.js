@@ -6,7 +6,9 @@ import { fixtureDb, deckOf } from './helpers.js';
 
 export function table(deck, db = fixtureDb()) {
   const ref = (name) => db.named(name).id;
-  function playing(n = 2) {
+  // skip: step through prompts with no choice in them (turns.js). Off by default here, so card tests
+  // walk combat one prompt at a time; the auto-pass tests turn it on.
+  function playing(n = 2, { skip = false } = {}) {
     const g = new Game('TEST', { db });
     if (n > 2) g.setOption('mode', 'ffa');
     const byPid = {};
@@ -18,6 +20,7 @@ export function table(deck, db = fixtureDb()) {
     }
     g.start(byPid);
     for (const p of g.players) if (!p.kept) g.act(p.id, { type: 'keep' });
+    if (!skip) for (const p of g.players) g.act(p.id, { type: 'stops', skip: false });
     return { g, a: g.players[0], b: g.players[1], c: g.players[2] };
   }
   const zone = (g, pid, z) => g.zones.byPlayer[pid][z];

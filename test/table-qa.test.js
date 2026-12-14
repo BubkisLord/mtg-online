@@ -348,12 +348,12 @@ async function setUpServer() {
   const broken = playing(); broken.code = 'BRKN';
   const raw = JSON.parse(JSON.stringify(broken));
   raw.zones.battlefield.push('o-missing');
-  fs.writeFileSync(path.join(gamesDir, 'BRKN.json'), JSON.stringify({ schema: 1, savedAt: new Date().toISOString(), game: raw }));
+  fs.writeFileSync(path.join(gamesDir, 'BRKN.json'), JSON.stringify({ schema: 1, gen: 2, savedAt: new Date().toISOString(), game: raw }));
   const done = playing(); done.code = 'DONE';
   done.act(done.players[0].id, { type: 'concede' });
-  fs.writeFileSync(path.join(gamesDir, 'DONE.json'), JSON.stringify({ schema: 1, savedAt: new Date().toISOString(), game: done }));
+  fs.writeFileSync(path.join(gamesDir, 'DONE.json'), JSON.stringify({ schema: 1, gen: 2, savedAt: new Date().toISOString(), game: done }));
   const fine = playing(); fine.code = 'FINE';
-  fs.writeFileSync(path.join(gamesDir, 'FINE.json'), JSON.stringify({ schema: 1, savedAt: new Date().toISOString(), game: fine }));
+  fs.writeFileSync(path.join(gamesDir, 'FINE.json'), JSON.stringify({ schema: 1, gen: 2, savedAt: new Date().toISOString(), game: fine }));
   await startServer();
   for (const who of ['ann', 'bo', 'cy']) {
     cookies[who] = await signUp(BASE, who);
