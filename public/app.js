@@ -4,6 +4,7 @@
 import { esc, icon, SIGIL, avatar, pips, dialog, openSettings, getSettings, onSettingsChange } from './settings.js';
 import { initDecks, openLibrary, openBuilder, refreshDecks, getDecks, cardData, deckThumb, groupOf, GROUP_ORDER, hoverCard, hideHover } from './decks.js';
 import { initOfficial, openOfficial } from './official.js';
+import { installWiki, tutorialsDone, WIKI_KEY } from './wiki.js';
 
 const $ = (id) => document.getElementById(id);
 window.$ = $; // gamepad.js (a classic script) uses it
@@ -368,6 +369,9 @@ function setupTavern() {
   tile('builderBtn', 'hammer', 'Deckbuilder', 'Search every card; build, tune and check');
   tile('editorBtn', 'quill', 'Card editor', 'Design custom cards and sets', '<span class="tag">Soon</span>');
   tile('reviewsBtn', 'seal', 'Reviews', 'Decks waiting for your approval', '<span class="tag">Soon</span>');
+  tile('learnBtn', 'help', 'Learn to play', 'Tutorials, and a rules wiki on ' + WIKI_KEY);
+  $('wikiBtn').innerHTML = `${icon('help')}Rules <kbd>${esc(WIKI_KEY)}</kbd>`;
+  renderLearnNudge();
   $('decksBtn').onclick = () => openLibrary();
   $('builderBtn').onclick = () => openBuilder(null);
   $('refreshCards').innerHTML = `${icon('refresh')}Update card data`;
@@ -375,6 +379,18 @@ function setupTavern() {
   $('refreshCards').onclick = async () => {
     try { await api('/api/scryfall', { method: 'POST' }); toast('Downloading the latest card data in the background…'); pollCards(); } catch (e) { toast(e.message, 'error'); }
   };
+}
+
+// First visit: offer the basics tutorial until it's started, finished or dismissed.
+function renderLearnNudge() {
+  const box = $('learnNudge');
+  let dismissed = false;
+  try { dismissed = !!localStorage.getItem('mtg.learn.nudged'); } catch { /* blocked */ }
+  if (dismissed || tutorialsDone().size || !ME.player) { box.innerHTML = ''; return; }
+  box.innerHTML = `<div class="learn-nudge">${icon('help')}<span><b>New to Magic, or to this table?</b> Short tutorials cover the rules and the buttons.</span><span class="spacer"></span><button class="btn sm primary" data-wiki="tutorial:basics">Start</button><button class="btn ghost sm" data-nudge-off>Not now</button></div>`;
+  const off = () => { try { localStorage.setItem('mtg.learn.nudged', '1'); } catch { /* blocked */ } box.innerHTML = ''; };
+  box.querySelector('[data-nudge-off]').onclick = off;
+  box.querySelector('[data-wiki]').addEventListener('click', off);
 }
 
 async function cardStatus() {
@@ -511,6 +527,9 @@ function renderWaiting() {
   if ($('houseRules').dataset.sig !== sig) {
     $('houseRules').dataset.sig = sig;
     $('modeCards').innerHTML = Object.values(STATIC.modes).map((x) => `<button class="mode-card${x.id === o.mode ? ' on' : ''}" data-mode="${x.id}" ${host ? '' : 'disabled'} aria-pressed="${x.id === o.mode}"><b class="mode-name">${esc(x.name)}</b><span class="players">${playersRange(x)} players</span><span>${esc(MODE_BLURB[x.id] || '')}</span></button>`).join('');
+    const howto = { '1v1': ['tutorial:basics', 'New to Magic? How to play'], ffa: ['tutorial:ffa', 'How free-for-all differs from a duel'], commander: ['tutorial:commander', 'How Commander works'] }[o.mode];
+    $('modeHowto').classList.toggle('hidden', !howto);
+    if (howto) { $('modeHowto').dataset.wiki = howto[0]; $('modeHowto').textContent = howto[1]; }
     for (const b of $('modeCards').querySelectorAll('[data-mode]')) b.onclick = () => { if (b.dataset.mode !== o.mode) send({ type: 'option', key: 'mode', value: b.dataset.mode }); };
     const dis = host ? '' : 'disabled';
     $('houseRules').innerHTML = `
@@ -658,6 +677,7 @@ async function loadPreviewHandlers() {
   renderHeroFan();
   cardStatus().catch(() => {});
   loadPreviewHandlers();
+  installWiki();
   connect();
 })();
 
