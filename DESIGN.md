@@ -412,6 +412,24 @@ Right-click opens a pinned preview of anything, and right-clicking a term inside
 
 **Glossary source.** Every keyword in the scripting registry carries its glossary text, so scripted keywords and the glossary can never disagree. Game words that aren't keywords live in a separate `glossary.js` file. Custom keywords from custom sets get their entries from the card editor.
 
+## Rules wiki and tutorials
+
+A rules wiki opens anywhere with `Ctrl+K` (`⌘K` on a Mac), the **Rules** button in the lobby's top bar, or the book button on the table's rail. One search box covers keywords, keyword actions, game terms, card types, common effects (removal, ramp, tutors…), the game modes, how this table works, the tutorials and every card in the index (cards come from `/api/cards` a moment after the wiki's own results). With an empty box it browses by topic. Articles link to each other, to glossary terms and to cards; clicking a card opens the usual preview chain, which sits above the wiki.
+
+**In a game** the wiki is a panel, not a modal: no dimming, it keeps clear of the right rail (stack, timer, Pass), and the game keeps running. Keys typed in it never reach the table's shortcuts. `Esc` clears the search, then closes; arrows and `Enter` move through results.
+
+**Tutorials** live on the wiki's Learn tab, and in the lobby's **Learn to play** tile. All text is our own words.
+
+| Group | Tutorials |
+| --- | --- |
+| Start here | How to play Magic (10 pages), Using the table (8 pages: layout, casting and paying, the response window, combat, by-hand buttons, giving keywords, counters and tokens) |
+| Game modes | Free-for-all, Commander (what differs from 1v1, and why) |
+| Deeper dives (optional) | Combat, the stack, abilities, card types, keywords, mana, counters |
+
+Tutorials are pages with Back and Next (`←` `→`); where you got to and which ones you finished are kept in the browser. A new player sees a small "New to Magic?" nudge in the lobby until they finish one or dismiss it, and the waiting room links the guide for the chosen mode.
+
+Data: `public/wiki-data.js` (articles, search, links), `public/tutorial-data.js`, glossary terms from `public/glossary-data.js`; UI in `public/wiki.js` and `public/wiki.css`; tests in `test/wiki.test.js` (every link resolves, search puts the obvious answer first).
+
 ## Settings and accessibility
 
 Settings are per player and saved in the browser, like Clank's profile key. Nothing here changes the rules, so each player can tune their own screen without asking the others.
@@ -758,6 +776,12 @@ Simplifications, for now: attack triggers resolve before blockers are declared (
 - [x] Zone moves with character (`public/table/anim.js`): cards travel in an arc that rises and tips toward where they're going; a permanent arriving on the battlefield lands with a small bounce and a ring of light; a token materialises out of a flash; a drawn card turns face up on its way to the hand; a card going to the graveyard greys and tips over, to exile flares white and burns away, to the library turns face down; the pile it lands on bumps. All plain fades with reduced motion.
 - [x] Leaving the stack: a resolving spell sends out a ring in its controller's colour and then flies to where it goes (a permanent lands on the battlefield, not just pops in); a resolved ability swells and fades; a fizzled one gets a grey ring and "Fizzled"; a countered spell jolts, drains of colour and cracks under "Countered" before it falls into the graveyard. Read from the `resolve` and `countered` events, since the server moves those cards quietly.
 - [x] Turn sweep: each new turn a band in the active player's colour sweeps across the middle of the table with "Your turn" (bold) or "Sam's turn" (quieter) and the turn number, in place of the small toast; never takes clicks; a toast again with animations off.
+
+*Learning (game-night feedback, 14 Dec 2026)*
+
+- [x] A rules wiki on `Ctrl+K` / `⌘K` (and a button in the lobby and on the table): search keywords, terms, card types, effects, modes, the app's own features and every card, in an overlay that doesn't stop the game (see Rules wiki and tutorials).
+- [x] Tutorials in our own words: how to play Magic, using the table (by-hand buttons, giving keywords, counters and tokens), free-for-all and Commander and how they differ, and optional deep dives on combat, the stack, abilities, card types, keywords, mana and counters.
+- [ ] Next: interactive tutorial games on the real table (scripted opponent, a guided first game), and a "what does this do?" link from a card's preview to the wiki entries its text uses.
 
 ## Risks and decisions
 
