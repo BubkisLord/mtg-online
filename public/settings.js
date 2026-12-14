@@ -101,6 +101,7 @@ export const KEY_ACTIONS = [
 export const DEFAULTS = Object.freeze({
   animation: 'normal',            // 'off' | 'fast' | 'normal'
   cardScale: 100,                 // 80-130 (%)
+  textScale: 100,                 // 90-150 (%): text, buttons and panels on the table
   colourBlind: false,
   reduceMotion: null,             // null: follow the system; true / false: forced
   sound: { master: 80, effects: 80, alerts: 90, chime: true, muted: false },
@@ -114,6 +115,7 @@ function load() {
   try { s = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch { /* reset */ }
   const out = { ...clone(DEFAULTS), ...s, sound: { ...DEFAULTS.sound, ...(s.sound || {}) }, keybinds: { ...DEFAULTS.keybinds, ...(s.keybinds || {}) } };
   out.cardScale = Math.min(130, Math.max(80, Number(out.cardScale) || 100));
+  out.textScale = Math.min(150, Math.max(90, Number(out.textScale) || 100));
   if (!['off', 'fast', 'normal'].includes(out.animation)) out.animation = 'normal';
   return out;
 }
@@ -193,6 +195,7 @@ function pane(tab) {
     case 'display': return `<div class="set-group">
       ${row('Card size', 'Scales cards on the table and in the deckbuilder, from 80% to 130%.', range('cardScale', s.cardScale, 80, 130, 5, '%', 'Card size'))}
       <figure class="scale-sample"><div id="scaleSample"></div><figcaption>In your hand · on the battlefield</figcaption></figure>
+      ${row('Text size', 'Scales the writing on the table (names, life, buttons, the log, dialogs), from 90% to 150%. Raise it if the table reads small on a laptop.', range('textScale', s.textScale, 90, 150, 10, '%', 'Text size'))}
       ${row('Colour-blind mode', 'Frames get a letter badge (W, U, B, R, G), and tapped cards get a pattern as well as the turn.', sw('colourBlind', s.colourBlind))}</div>`;
     case 'motion': return `<div class="set-group">
       ${row('Animation speed', 'How quickly cards move, flip and slide.', seg('animation', s.animation, [['off', 'Off'], ['fast', 'Fast'], ['normal', 'Normal']]))}
