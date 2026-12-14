@@ -889,8 +889,8 @@ const EFFECTS = {
     }
     return out.join(', ') || null;
   },
-  // "Counter target spell unless its controller pays {2}" (Mana Leak style): paid automatically when
-  // they can, like ward (the log says so). { counterUnless: '{2}' }
+  // "Counter target spell unless its controller pays {2}" (Mana Leak style), and ward: when they can
+  // pay, the spell's controller is asked whether to (the log says what they chose). { counterUnless: '{2}' }
   counterUnless(game, ctx, cost) {
     const out = [];
     for (const uid of ctx.targets) {
@@ -898,7 +898,13 @@ const EFFECTS = {
       if (!spell || spell.zone !== 'stack') continue;
       const p = game.playerById(spell.controller);
       const pay = p && solve(parseCost(cost), { pool: p.manaPool, sources: sourcesFor(game, manaSources(game, p.id), null), life: p.life, x: 0 });
-      if (pay) { applyPayment(game, p, pay); out.push(`${p.name} paid ${cost} so ${game.cardName(spell)} isn't countered`); continue; }
+      // one spell: its controller chooses whether to pay (they may keep their mana); several: paid when they can
+      if (pay && ctx.targets.length === 1 && !ctx.answer) {
+        const nm = game.cardName(spell);
+        return { wait: { pid: p.id, kind: 'resolve', private: false, prompt: `${ctx.name}: pay ${cost} so ${nm} isn't countered?`, options: [{ value: 'pay', label: `Pay ${cost}`, primary: true }, { value: 'no', label: `Don't pay (${nm} is countered)` }], min: 1, max: 1 } };
+      }
+      if (pay && (ctx.targets.length > 1 || [].concat(ctx.answer)[0] === 'pay')) { applyPayment(game, p, pay); out.push(`${p.name} paid ${cost} so ${game.cardName(spell)} isn't countered`); continue; }
+      if (pay) out.push(`${p.name} chose not to pay ${cost}`);
       out.push(EFFECTS.counter(game, { ...ctx, targets: [uid] }));
     }
     return out.filter(Boolean).join(', ') || null;
