@@ -159,6 +159,14 @@ export function decide(game, pid, rng = Math.random) {
     return step === 'main1' ? { type: 'nextStep', to: 'attackers' } : { type: 'nextStep' };
   }
   if (step === 'attackers' && c && !c.declared) {
+    // Goaded creatures attack first, at a player who didn't goad them where there is one.
+    for (const o of battlefield(st, pid)) {
+      if (!o.goadedBy?.length || !canAttack(st, o)) continue;
+      const opps = st.players.filter((x) => x.id !== pid && !x.lost);
+      const others = opps.filter((x) => !o.goadedBy.includes(x.id));
+      const t = (others.length ? others : opps)[0];
+      if (t) return { type: 'attack', uid: o.uid, target: t.id };
+    }
     // Attack with each creature that no untapped opposing creature can block and kill while surviving.
     const blockers = battlefield(st, opp.id).filter((o) => isCreature(st, o) && !o.tapped);
     for (const o of battlefield(st, pid)) {

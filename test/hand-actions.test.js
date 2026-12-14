@@ -4,7 +4,8 @@ import './seed.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { table } from './table.js';
-import { dbWith } from './helpers.js';
+import { dbWith, endTurn } from './helpers.js';
+import { decide } from '../server/game/bot.js';
 import { handActions } from '../server/cards/hand-actions.js';
 import { scriptInfo } from '../server/cards/status.js';
 
@@ -147,8 +148,8 @@ test('destroy, bounce, goad, pumps and proliferate by hand', () => {
   const theirs2 = put(g, b.id, 'Grizzly Bears');
   const theirs3 = put(g, b.id, 'Grizzly Bears');
   g.act(a.id, { type: 'byHand', uid: trickster, i: 1, kind: 'goad' });
-  assert.equal(obj(g, theirs2).note, `Goaded by ${a.name}`, 'goad: a note on each of their creatures');
-  assert.ok(!obj(g, mine).note, 'not on your own');
+  assert.deepEqual(obj(g, theirs2).goadedBy, [a.id], 'goad: each of their creatures');
+  assert.equal(obj(g, mine).goadedBy, undefined, 'not your own');
   g.act(a.id, { type: 'byHand', uid: trickster, i: 0, kind: 'bounce', targets: [theirs3] });
   assert.ok(!g.zones.battlefield.includes(theirs3));
   assert.match(g.events.at(-1).text, /Grizzly Bears returned to .*'s hand/);
@@ -282,4 +283,42 @@ test('another player discards: they get a prompt with their own hand, the caster
   assert.deepEqual(zone(g, b.id, 'hand'), hand.slice(2));
   assert.ok(hand.slice(0, 2).every((u) => !zone(g, b.id, 'hand').includes(u)));
   assert.match(g.events.at(-1).text, new RegExp(`${b.name} discarded .* for Test Taxer`));
+});
+
+test('goad: the goaded creature attacks each combat, at someone other than the goader, until the goader\'s next turn', () => {
+  const { g, a, b, c } = playing(3);
+  const trickster = put(g, a.id, 'Test Trickster');
+  const bears = put(g, b.id, 'Grizzly Bears');
+  g.act(a.id, { type: 'byHand', uid: trickster, i: index('Test Trickster', 'goad'), kind: 'goad' });
+  assert.deepEqual(obj(g, bears).goadedBy, [a.id]);
+  assert.ok(g.stateFor(c.id).objects[bears].goadedBy, 'everyone sees it is goaded');
+  endTurn(g, a.id);
+  assert.equal(g.turn.active, b.id);
+  g.act(b.id, { type: 'nextStep', to: 'attackers' });
+  throwsGame(() => g.act(b.id, { type: 'declareAttackers' }), /goaded: it must attack/);
+  assert.deepEqual(decide(g, b.id, () => 0.5), { type: 'attack', uid: bears, target: c.id }, 'a bot attacks with it, not at the goader');
+  g.act(b.id, { type: 'attack', uid: bears, target: a.id });
+  throwsGame(() => g.act(b.id, { type: 'declareAttackers' }), new RegExp(`must attack ${c.name} instead`));
+  g.act(b.id, { type: 'attack', uid: bears, target: c.id });
+  g.act(b.id, { type: 'declareAttackers' });
+  assert.equal(g.turn.step, 'blockers');
+  endTurn(g, b.id);
+  endTurn(g, c.id);
+  assert.equal(g.turn.active, a.id);
+  assert.equal(obj(g, bears).goadedBy, undefined, 'it ends as the goader\'s next turn begins');
+});
+
+test('goad with only the goader to attack: it attacks the goader; a tapped goaded creature need not', () => {
+  const { g, a, b } = playing();
+  const trickster = put(g, a.id, 'Test Trickster');
+  const bears = put(g, b.id, 'Grizzly Bears');
+  const bears2 = put(g, b.id, 'Grizzly Bears');
+  g.act(a.id, { type: 'byHand', uid: trickster, i: index('Test Trickster', 'goad'), kind: 'goad' });
+  endTurn(g, a.id);
+  g.act(b.id, { type: 'nextStep', to: 'attackers' });
+  obj(g, bears2).tapped = true;
+  throwsGame(() => g.act(b.id, { type: 'declareAttackers' }), /Grizzly Bears is goaded/);
+  g.act(b.id, { type: 'attack', uid: bears, target: a.id });
+  g.act(b.id, { type: 'declareAttackers' });
+  assert.equal(g.turn.step, 'blockers');
 });

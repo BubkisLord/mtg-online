@@ -337,12 +337,41 @@ function attack(game, p, a) {
   game.emit('attack', { uid: o.uid, target, text: target ? `${game.cardName(o)} attacks ${game.playerName(target)}${note}.` : `${game.cardName(o)} is no longer attacking${note}.` }, { by: p.id });
 }
 
+// Goad (rule 701.15): a goaded creature attacks each combat if able, and attacks a player other than
+// one who goaded it if able, until that player's next turn (turns.js clears it). A required attack
+// that would cost something (Propaganda) isn't required. Null when the attackers chosen are fine.
+export function goadProblem(game, pid) {
+  const opps = opponentsOf(game, pid).map((x) => x.id);
+  const taxed = (t) => staticsOf(game, t).some((st) => st.attackTax);
+  for (const uid of game.zones.battlefield) {
+    const o = game.objects.get(uid);
+    if (o.controller !== pid || !o.goadedBy?.length || !isCreature(game, o)) continue;
+    const others = opps.filter((t) => !o.goadedBy.includes(t));
+    const allowed = (others.length ? others : opps).filter((t) => !taxed(t));
+    const names = (list) => list.map((t) => game.playerName(t)).join(' or ');
+    if (!o.attacking) {
+      if (!allowed.length || cantAttack(game, o)) continue;
+      return `${game.cardName(o)} is goaded: it must attack ${names(allowed)} this combat`;
+    }
+    if (others.length && !others.includes(o.attacking) && allowed.some((t) => others.includes(t))) return `${game.cardName(o)} is goaded by ${names(o.goadedBy)}: it must attack ${names(allowed.filter((t) => others.includes(t)))} instead`;
+  }
+  return null;
+}
+export const goadedTargets = (game, o) => {
+  const opps = opponentsOf(game, o.controller).map((x) => x.id);
+  const others = opps.filter((t) => !(o.goadedBy || []).includes(t));
+  return others.length ? others : opps;
+};
+
 function declareAttackers(game, p) {
   requireActive(game, p);
   const c = game.combat;
   if (game.turn.step !== 'attackers' || !c) throw new GameError('Attackers are declared in the declare attackers step');
   if (c.declared) throw new GameError('Attackers have already been declared');
   const atk = game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => o.attacking);
+  // an away player's turn goes by without their goaded creatures (nobody is there to declare them)
+  const goad = p.id === game.turn.active && !isAway(p) && goadProblem(game, p.id);
+  if (goad) throw new GameError(goad);
   // Propaganda, Ghostly Prison: {N} for each creature attacking that player, paid now or no attack
   let tax = 0;
   const taxed = [];
