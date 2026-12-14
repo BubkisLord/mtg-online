@@ -3,7 +3,7 @@
 // what keeps hidden information hidden and the turn order honest. Every action is logged.
 import { resolveTop } from './stack.js';
 import { GameError } from './errors.js';
-import { ZONES, isHiddenZone, zoneList, newObject, moveObject, drawCards, shuffleLibrary, canSee, cleanType, searchOptions, searchWords, setController } from './zones.js';
+import { ZONES, isHiddenZone, zoneList, newObject, moveObject, drawCards, shuffleLibrary, canSee, cleanType, searchOptions, searchWords, setController, graveyardOptions, graveyardPut } from './zones.js';
 import { afterBlocks, nextStep, endTurn, playerLeaves, isAway, AWAY_MS, untapPermanents, discardToHandSize } from './turns.js';
 import { maybeBeginPlay } from './mulligan.js';
 import { COMBAT } from './combat.js';
@@ -789,6 +789,14 @@ export const SANDBOX = {
         if (objs.some((t) => t.controller !== p.id || !matches(game, act.filter, t, { controller: p.id, source: o.uid }))) throw new GameError(`Choose ${act.what} you control`);
         for (const t of objs) moveObject(game, t, 'graveyard', { by: p.id, quiet: true });
         said = `sacrificed ${objs.map((t) => game.cardName(t)).join(', ')}`;
+        break;
+      }
+      case 'graveyard': {
+        const options = graveyardOptions(game, p.id, act.cards, act.whose);
+        if (!options.length) { said = `found no ${act.label.replace(/^(Return|Put) (all |any number of |up to \w+ |an? )?/, '').replace(/ from .*/, '')} in ${act.whose === 'you' ? 'their graveyard' : 'any graveyard'}`; break; }
+        if (act.all) { said = graveyardPut(game, p.id, { ...act, n: 999 }, options.map((x) => x.value)); break; }
+        ask(game, { pid: p.id, kind: 'byHand', prompt: `${card.name}: ${act.label.replace(/…$/, '').replace(/^\w/, (x) => x.toLowerCase())}`, options, min: 0, max: Math.min(act.n || 1, options.length), resume: { act: 'graveyard', spec: { cards: act.cards, whose: act.whose, n: act.n, to: act.to, tapped: act.tapped }, source: card.name } });
+        said = `${p.name} chooses from ${act.whose === 'you' ? 'their graveyard' : 'the graveyards'}`;
         break;
       }
       case 'fromGraveyard': {

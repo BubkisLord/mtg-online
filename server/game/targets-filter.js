@@ -99,6 +99,7 @@ export function matches(game, filter, target, ctx = {}) {
       continue;
     }
     if (q === 'token') { if (!o.token) return false; continue; }
+    if (q === 'permanentCard') { if (hasType(line, 'Instant') || hasType(line, 'Sorcery')) return false; continue; }
     if (q === 'instantOrSorcery') { if (!hasType(line, 'Instant') && !hasType(line, 'Sorcery')) return false; continue; }
     if (q === 'commander') { if (!o.isCommander) return false; continue; }
     if (KEYWORD_WORDS.includes(q)) { if (!live(game, o).keywords.has(q)) return false; continue; }
@@ -137,6 +138,12 @@ export function countOf(game, spec, ctx = {}) {
   if (spec === 'hand') return game.zones.byPlayer[ctx.controller]?.hand?.length || 0;
   // X: the value chosen as the spell was cast or the ability activated (or the permanent was cast with)
   if (spec === 'X') { const st = game.objects.get(ctx.stackUid); return (st?.x ?? game.objects.get(ctx.source)?.x) || 0; }
+  // "for each +1/+1 counter on ~": its counters, or as it last existed (a dies trigger's event)
+  if (String(spec).startsWith('selfCounters:')) {
+    const kind = spec.slice('selfCounters:'.length);
+    const src = game.objects.get(ctx.source);
+    return (src?.zone === 'battlefield' ? src.counters?.[kind] : (ctx.event?.counters || ctx.event?.snap?.counters)?.[kind]) || 0;
+  }
   if (spec === 'eventN') return ctx.event?.n || 0; // "that many": the trigger's count (cards discarded)
   if (spec === 'commanderCasts') return game.playerById(ctx.controller)?.commanderCasts || 0; // "the number of times it's been cast from the command zone"
   if (spec === 'opponents') return game.players.filter((p) => !p.lost && p.id !== ctx.controller).length;

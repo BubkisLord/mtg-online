@@ -409,3 +409,36 @@ export function searchPut(game, pid, spec, answer) {
   }
   return found.length ? `${p.name} searched their library: ${found.join(', ')}` : `${p.name} searched their library and found nothing`;
 }
+
+// Graveyard cards by hand ("return target permanent card with mana value 3 or less from your graveyard
+// to the battlefield", "return all Zombie creature cards …"): { any, all, non, mvLe } read from the
+// card's type line (hand-actions.js graveyardCards), from your graveyard or every graveyard.
+export function graveyardOptions(game, pid, spec, whose = 'you') {
+  const pids = whose === 'you' ? [pid] : game.players.map((x) => x.id);
+  const has = (line, w) => new RegExp(`\\b${w}\\b`, 'i').test(line);
+  return pids.flatMap((id) => zoneList(game, 'graveyard', id)).filter((u) => {
+    const o = game.objects.get(u);
+    const c = game.card(o.card);
+    const line = String(c?.faces?.[0]?.type || c?.type || '');
+    if (spec.any?.length && !spec.any.some((w) => has(line, w))) return false;
+    if (spec.all?.some((w) => !has(line, w))) return false;
+    if (spec.non?.some((w) => has(line, w))) return false;
+    if (spec.mvLe != null && (c?.mv ?? 0) > spec.mvLe) return false;
+    return true;
+  }).map((u) => ({ value: u, label: game.cardName(game.objects.get(u)), card: game.objects.get(u).card }));
+}
+export function graveyardPut(game, pid, act, picks) {
+  const ok = new Set(graveyardOptions(game, pid, act.cards, act.whose).map((x) => x.value));
+  const names = [];
+  for (const u of picks.slice(0, act.n || 1)) {
+    const o = game.objects.get(u);
+    if (!o || !ok.has(u)) continue;
+    const name = game.cardName(o);
+    if (act.to === 'top') { moveObject(game, o, 'library', { by: pid, quiet: true, index: 0 }); names.push(name); continue; }
+    const { obj } = moveObject(game, o, act.to, { by: pid, quiet: true, ...(act.to === 'battlefield' && { controller: pid }) });
+    if (obj && act.tapped) obj.tapped = true;
+    names.push(name);
+  }
+  const where = act.to === 'hand' ? 'to their hand' : act.to === 'top' ? 'on top of their library' : `onto the battlefield${act.tapped ? ' tapped' : ''}`;
+  return names.length ? `${game.playerName(pid)} put ${names.join(', ')} from a graveyard ${where}` : `${game.playerName(pid)} took nothing from the graveyard`;
+}

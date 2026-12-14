@@ -771,6 +771,11 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     const uc = Math.max(u, Math.min(0.8, W / 1600, H / 900));
     ctx.uc = uc;
     root.style.setProperty('--u', `${uc}px`);
+    // text has its own unit: it shrinks less than the layout on a laptop (at most to 92% of the
+    // 1080p size, before each rule's own floor in px) and follows the Text size setting
+    const ut = Math.max(uc, 0.92) * (ctx.settings.textScale || 1);
+    ctx.ut = ut;
+    root.style.setProperty('--ut', `${ut}px`);
     root.style.setProperty('--tb-card', `${u * ctx.settings.cardScale}px`);
     // the resting hand shows ~64% of each card; my battlefield ends just above it
     const handCh = 180 * u * ctx.settings.cardScale * 88 / 63;
@@ -996,7 +1001,7 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     layout();
     renderOverlays(ctx);
     ui.refreshPick(); // nodes made or moved this update keep their glow while a choice is open
-    if (before) playEvents(ctx, before, events, { pileRect, playerRect: (pid) => plateFor(pid)?.getBoundingClientRect() || null });
+    if (before) playEvents(ctx, before, events, { pileRect, pileBump, playerRect: (pid) => plateFor(pid)?.getBoundingClientRect() || null });
     if (before) {
       const fought = events.some((e) => e.type === 'combatDamage' && !e.adjusted);
       playFeedback(ctx, diffState(ctx.shownState, state, { me: ctx.me, events }), { plateFor, delay: fought ? 420 : 0 });
@@ -1318,10 +1323,40 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
   });
 
   // ---------- event side effects (bubbles, banners) ----------
+  // A new turn: a band in the active player's colour sweeps across the middle of the table with whose
+  // turn it is (bold for mine, quieter for others). Never takes clicks; animations off: a toast.
+  let sweepEl = null;
+  function turnSweep(pid, number) {
+    const st = ctx.state;
+    const p = st?.players?.find((x) => x.id === pid);
+    if (!p) return;
+    const mine = pid === ctx.me;
+    if (!ctx.settings.duration) { if (mine) ui.toast('Your turn', { ms: 1400, kind: 'turn' }); return; }
+    sweepEl?.remove();
+    const band = h(`div.tb-sweep${mine ? '.mine' : ''}`, { style: `--seat:${playerColour(st, pid)}` },
+      h('div.tb-sweep-band'),
+      h('div.tb-sweep-text', {}, h('span.tb-sweep-title', { text: mine ? 'Your turn' : `${p.name}’s turn` }), h('span.tb-sweep-sub', { text: (number ?? st.turn?.number) === 1 ? 'Turn 1 · the game begins' : `Turn ${number ?? st.turn?.number ?? ''}` })));
+    root.append(band);
+    sweepEl = band;
+    const hold = mine ? 1100 : 750;
+    const ms = hold + 700;
+    const reduce = ctx.settings.reduce;
+    const bandAnim = band.querySelector('.tb-sweep-band').animate(reduce
+      ? [{ opacity: 0 }, { opacity: 1, offset: 0.2 }, { opacity: 1, offset: 0.8 }, { opacity: 0 }]
+      : [{ transform: 'scaleX(0)', transformOrigin: 'left', opacity: 0 }, { transform: 'scaleX(1)', transformOrigin: 'left', opacity: 1, offset: 0.2 },
+        { transform: 'scaleX(1)', transformOrigin: 'right', opacity: 1, offset: 0.78 }, { transform: 'scaleX(0)', transformOrigin: 'right', opacity: 0 }], { duration: ms, easing: 'cubic-bezier(.3,.7,.3,1)' });
+    band.querySelector('.tb-sweep-text').animate(reduce
+      ? [{ opacity: 0 }, { opacity: 1, offset: 0.2 }, { opacity: 1, offset: 0.8 }, { opacity: 0 }]
+      : [{ opacity: 0, transform: 'translateX(-14%)', letterSpacing: '.3em' }, { opacity: 1, transform: 'none', letterSpacing: '.12em', offset: 0.24 },
+        { opacity: 1, transform: 'translateX(2%)', offset: 0.78 }, { opacity: 0, transform: 'translateX(14%)' }], { duration: ms, easing: 'cubic-bezier(.3,.7,.3,1)' });
+    const rm = () => { band.remove(); if (sweepEl === band) sweepEl = null; };
+    bandAnim.addEventListener('finish', rm);
+    bandAnim.addEventListener('cancel', rm);
+  }
   function eventEffects(events) {
     for (const ev of events) {
       if (ev.type === 'emote' || ev.type === 'chat') bubble(ev.by, ev.type === 'emote' ? (EMOTE_TEXT[ev.kind] || ev.text) : (ev.message ?? ev.text));
-      if (ev.type === 'turn' && ev.active === ctx.me) ui.toast('Your turn', { ms: 1400, kind: 'turn' });
+      if (ev.type === 'turn') turnSweep(ev.active, ev.number);
       if (ev.type === 'roll') bubble(ev.by, ev.sides === 2 && ev.results.length === 1 && !/rolled/.test(ev.text) ? (ev.results[0] === 1 ? 'Heads' : 'Tails') : `d${ev.sides}: ${ev.results.join(' and ')}${ev.add ? ` ${ev.add > 0 ? '+' : '−'} ${Math.abs(ev.add)}` : ''}`);
       if (ev.type === 'reveal') {
         const c = ev.card && ctx.state.cards?.[ev.card];
@@ -1376,6 +1411,13 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     return plateFor(pid)?.getBoundingClientRect() || null;
   }
   ctx.pileRect = pileRect;
+  // a pile takes a card: it bumps as the card lands on it
+  function pileBump(pid, zone, delay = 0) {
+    if (ctx.settings.reduce) return;
+    const pile = root.querySelector(`.tb-pile[data-pid="${CSS.escape(pid || '')}"][data-pile="${zone}"]`);
+    if (!pile || pile.hidden) return;
+    pile.animate([{ transform: 'none', filter: 'none' }, { transform: 'scale(1.1)', filter: 'brightness(1.5)', offset: 0.35 }, { transform: 'none', filter: 'none' }], { duration: 300, delay: Math.max(0, delay - 40), easing: 'ease-out' });
+  }
 
   // ---------- clicks (delegated) ----------
   root.addEventListener('click', (e) => {
@@ -1600,7 +1642,7 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     // the discard prompt opens by itself once per cleanup that needs it
     const dkey = st.discard > 0 && st.turn?.active === ctx.me ? `${st.turn.number}` : null;
     if (dkey && ctx.seen.discard !== dkey) { ctx.seen.discard = dkey; discardDown(); }
-    if (prevPhase && prevPhase !== 'playing' && st.phase === 'playing') ui.toast(st.turn?.active === ctx.me ? 'Your turn — good luck' : 'The game begins', { ms: 1800, kind: 'turn' });
+    if (prevPhase && prevPhase !== 'playing' && st.phase === 'playing' && !ctx.settings.duration) ui.toast(st.turn?.active === ctx.me ? 'Your turn — good luck' : 'The game begins', { ms: 1800, kind: 'turn' });
   }
 
   function destroy() {
