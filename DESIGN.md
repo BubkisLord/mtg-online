@@ -751,6 +751,7 @@ Simplifications, for now: attack triggers resolve before blockers are declared (
 - [x] Target arrows from the stack: the top spell or ability (or the one hovered in the stack panel) draws a dashed arrow with a crosshair to each permanent, spell or player it targets, in its controller's colour.
 - [x] Aiming arrow while choosing: when I pick targets (casting, activating, a trigger's targets, the Counter button) a solid arrow runs from the card doing the choosing to the pointer and snaps onto each glowing option under it; the source card glows gold. Trigger target choices now carry their `source` so the table knows where to draw from.
 - [x] Dialogs: a choice about one card (kicker, X, modes, which half, which mana, enters-tapped, colour, creature type, command zone) shows that card large beside it; answers carry 1-9 key hints and the keys pick them (or toggle them in a several-pick list or card sheet); the first answer has focus, so Enter takes it, never "See the board".
+- [x] Readable text on laptops (game-night report: tiny text on a MacBook): table text has its own unit, `--ut`, which shrinks to at most 92% of its 1080p size where the layout goes down to 72-80%, every font size has a px floor (`max(Npx, calc(var(--ut) * N))`, 11px for body text), and Settings > Display has a Text size slider (90-150%).
 
 ## Risks and decisions
 

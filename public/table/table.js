@@ -735,6 +735,11 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     const uc = Math.max(u, Math.min(0.8, W / 1600, H / 900));
     ctx.uc = uc;
     root.style.setProperty('--u', `${uc}px`);
+    // text has its own unit: it shrinks less than the layout on a laptop (at most to 92% of the
+    // 1080p size, before each rule's own floor in px) and follows the Text size setting
+    const ut = Math.max(uc, 0.92) * (ctx.settings.textScale || 1);
+    ctx.ut = ut;
+    root.style.setProperty('--ut', `${ut}px`);
     root.style.setProperty('--tb-card', `${u * ctx.settings.cardScale}px`);
     // the resting hand shows ~64% of each card; my battlefield ends just above it
     const handCh = 180 * u * ctx.settings.cardScale * 88 / 63;
