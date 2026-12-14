@@ -249,6 +249,11 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
 
   // ---------- combat ----------
   const livingOpps = () => ctx.state.players.filter((p) => p.id !== ctx.me && !p.lost && !p.conceded);
+  // a goaded creature goes at someone who didn't goad it, where there is someone
+  const goadTarget = (o, target) => {
+    if (!o.goadedBy?.includes(target)) return target;
+    return livingOpps().find((p) => !o.goadedBy.includes(p.id))?.id || target;
+  };
   async function toggleAttack(uid, { force = false } = {}) {
     const st = ctx.state, o = st.objects[uid];
     // shown at once (the server's state follows), so a quick second click toggles it back
@@ -263,6 +268,7 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
       if (!target) return undefined;
       ctx.attackTarget = target;
     }
+    if (!force) target = goadTarget(o, target);
     show(target);
     return ctx.send({ type: 'attack', uid, target, ...(force ? { force: true } : {}) });
   }
@@ -287,7 +293,7 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
       if (!target || ctx.state !== st) return;
       ctx.attackTarget = target;
     }
-    for (const uid of uids) { st.objects[uid].attacking = target; ctx.send({ type: 'attack', uid, target }); }
+    for (const uid of uids) { const t = goadTarget(st.objects[uid], target); st.objects[uid].attacking = t; ctx.send({ type: 'attack', uid, target: t }); }
     ctx.send({ type: 'declareAttackers' });
   }
 

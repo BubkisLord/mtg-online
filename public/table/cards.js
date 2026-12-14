@@ -106,6 +106,7 @@ export function fillObjNode(ctx, el, obj, size, { showOwnFaceDown = true } = {})
   if (obj.note) fh += `<span class="tb-flag" title="${esc(obj.note)}">${ICON.note}</span>`;
   if (obj.revealedTo?.length && ctx.state.zones?.battlefield?.indexOf(obj.uid) < 0) fh += `<span class="tb-flag" title="Revealed">${ICON.eye}</span>`;
   if (obj.chosenColor) fh += `<span class="tb-flag kw" title="The colour chosen as it entered">${{ W: 'White', U: 'Blue', B: 'Black', R: 'Red', G: 'Green' }[obj.chosenColor] || ''}</span>`;
+  if (obj.goadedBy?.length) fh += `<span class="tb-flag kw" title="Goaded: it attacks each combat if able, and attacks someone other than ${esc(obj.goadedBy.map((id) => ctx.state.players?.find((p) => p.id === id)?.name || 'them').join(' or '))} if able, until their next turn">Goaded</span>`;
   if (obj.temp?.keywords?.length) fh += `<span class="tb-flag kw" title="Until end of turn">${esc(obj.temp.keywords.join(', '))}</span>`;
   if (flags._html !== fh) { flags.innerHTML = fh; flags._html = fh; }
   return el;

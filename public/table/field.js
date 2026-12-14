@@ -10,7 +10,7 @@ const RATIO = 88 / 63;
 export const BACK = 0.8;
 
 function groupKey(state, obj, hosts) {
-  if (obj.isCommander || obj.attacking || obj.blocking || obj.note || obj.damage || obj.temp?.pt || obj.temp?.keywords?.length) return null;
+  if (obj.isCommander || obj.attacking || obj.blocking || obj.note || obj.goadedBy?.length || obj.damage || obj.temp?.pt || obj.temp?.keywords?.length) return null;
   if (Object.values(obj.counters || {}).some(Boolean)) return null;
   if (hosts.has(obj.uid)) return null;
   const id = obj.card ? `c:${obj.card}:${obj.face || 0}` : obj.token ? `t:${JSON.stringify(obj.token)}` : null;

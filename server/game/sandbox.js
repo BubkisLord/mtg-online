@@ -584,12 +584,7 @@ export const SANDBOX = {
         else if (act.kind === 'pump') {
           const v = (x) => (x === 'X' ? n : x === '-X' ? -n : x);
           said = [act.pt && runEffect(game, { pump: act.pt.map(v), to }, c), ...act.keywords.map((k) => runEffect(game, { grantKeyword: k, to }, c))].filter(Boolean).join(', ');
-        } else {
-          // No goad rules yet: a visible note on each goaded creature, kept until someone clears it
-          const list = to === 'self' ? [o] : to === 'target' ? targets.map((u) => game.objects.get(u)) : game.zones.battlefield.map((u) => game.objects.get(u)).filter((x) => matches(game, to.slice(4), x, { controller: p.id, source: o.uid }));
-          for (const x of list) x.note = clean([x.note, `Goaded by ${p.name}`].filter(Boolean).join('; '), 100);
-          said = list.length ? `goaded ${list.map((x) => game.cardName(x)).join(', ')}` : null;
-        }
+        } else said = runEffect(game, { goad: true, to }, c);
         break;
       }
       // Draw or mill X (the amount asked), scry or surveil X (the usual look at the top cards)

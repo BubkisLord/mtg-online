@@ -589,6 +589,18 @@ const EFFECTS = {
     if (ctx.stackUid) { const s = game.objects.get(ctx.stackUid); if (s) s.amassed = army.uid; }
     return `${p.name} amassed ${v.type}s ${n}${made}`;
   },
+  // Goad (701.15): until your next turn, it attacks each combat if able, and attacks a player other
+  // than you if able (combat.js goadProblem; turns.js ends it).
+  goad(game, ctx, _v, eff) {
+    const out = [];
+    for (const t of who(game, ctx, eff.to)) {
+      const o = objOf(game, t);
+      if (!o || o.zone !== 'battlefield' || !characteristics(game, o).creature) continue;
+      o.goadedBy = [...new Set([...(o.goadedBy || []), ctx.controller])];
+      out.push(`goaded ${game.cardName(o)}`);
+    }
+    return out.join(', ') || null;
+  },
   // Until end of turn, the target has a keyword: { grantKeyword: 'unblockable' } (Rogue's Passage).
   grantKeyword(game, ctx, k, eff) {
     const out = [];
