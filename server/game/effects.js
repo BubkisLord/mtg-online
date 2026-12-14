@@ -819,6 +819,31 @@ const EFFECTS = {
     }
     return EFFECTS.counter(game, { ...ctx, targets: [spell.uid] });
   },
+  // "Target creature has base power and toughness 5/5 until end of turn" (layer 7b, cleared at cleanup)
+  basePt(game, ctx, pt, eff) {
+    const out = [];
+    for (const t of who(game, ctx, eff.to)) {
+      const o = objOf(game, t);
+      if (!o || o.zone !== 'battlefield') continue;
+      o.temp = { ...o.temp, pt: [...pt] };
+      out.push(`${game.cardName(o)} has base power and toughness ${pt[0]}/${pt[1]} until end of turn`);
+    }
+    return out.join(', ') || null;
+  },
+  // "Counter target spell unless its controller pays {2}" (Mana Leak style): paid automatically when
+  // they can, like ward (the log says so). { counterUnless: '{2}' }
+  counterUnless(game, ctx, cost) {
+    const out = [];
+    for (const uid of ctx.targets) {
+      const spell = game.objects.get(uid);
+      if (!spell || spell.zone !== 'stack') continue;
+      const p = game.playerById(spell.controller);
+      const pay = p && solve(parseCost(cost), { pool: p.manaPool, sources: sourcesFor(game, manaSources(game, p.id), null), life: p.life, x: 0 });
+      if (pay) { applyPayment(game, p, pay); out.push(`${p.name} paid ${cost} so ${game.cardName(spell)} isn't countered`); continue; }
+      out.push(EFFECTS.counter(game, { ...ctx, targets: [uid] }));
+    }
+    return out.filter(Boolean).join(', ') || null;
+  },
   // Explore (a Map token): reveal the top card; a land goes to hand, otherwise a +1/+1 counter on the
   // creature and its controller may put the revealed card into their graveyard.
   explore(game, ctx, _v, eff) {
@@ -1224,7 +1249,7 @@ export function responsesFor(game, pid) {
       const targets = legalTargets(game, { ...o, controller: pid }, part, pid);
       if (!targets.length || timingProblem(game, pid, game.card(o.card), f) || maxX(game, p, o, f.face) < 0) return;
       seen.add(key);
-      out.push({ uid, face: f.face, name: f.name, cost: costText(parseCost(f.cost), 0, taxFor(game, o)), counter: part.do.some((e) => 'counter' in e), targets });
+      out.push({ uid, face: f.face, name: f.name, cost: costText(parseCost(f.cost), 0, taxFor(game, o)), counter: part.do.some((e) => 'counter' in e || 'counterUnless' in e), targets });
     });
   }
   return out;

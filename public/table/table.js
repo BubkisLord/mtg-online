@@ -457,9 +457,37 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
         svg += arrowSvg(`tbTarget${i}`, a, b, playerColour(st, l.controller), a.y < b.y ? -0.14 : 0.14, { badge: 'aim', cls: 'target' });
       });
     }
+    svg += aimSvg();
     el.targetLines.classList.toggle('still', !ctx.settings.duration);
+    el.targetLines.classList.toggle('aiming', !!ctx.aimSource);
     if (el.targetLines._h !== svg) { el.targetLines.innerHTML = svg; el.targetLines._h = svg; }
   }
+  // Choosing targets on the table: an arrow from the card doing the choosing to the pointer, snapped
+  // to the option under it (the glowing cards and plates), so it reads which card is aiming at what.
+  let aimAt = null; // { x, y, el } in root coordinates; el: the option under the pointer
+  function aimSvg() {
+    const src = ctx.aimSource && ctx.nodes.get(ctx.aimSource);
+    if (!src?.isConnected || !aimAt || !src.getClientRects().length) return '';
+    const sf = src.dataset.zone === 'battlefield' ? footprint(src) : relRect(src);
+    if (!sf) return '';
+    const over = aimAt.el && (aimAt.el.dataset.zone === 'battlefield' ? footprint(aimAt.el) : relRect(aimAt.el));
+    const end = over ? edgeToward(over, sf.x, sf.y, 4) : { x: aimAt.x, y: aimAt.y };
+    const a = edgeToward(sf, end.x, end.y, 2);
+    return arrowSvg('tbAimTarget', a, end, playerColour(ctx.state, ctx.me), 0.12, { badge: 'aim', cls: `target aim${over ? ' snapped' : ''}`, ghost: !over });
+  }
+  ctx.drawAim = () => {
+    if (!ctx.aimSource) aimAt = null;
+    for (const x of root.querySelectorAll('.tb-obj.tb-aimsrc')) if (x.dataset.uid !== ctx.aimSource) x.classList.remove('tb-aimsrc');
+    ctx.nodes.get(ctx.aimSource)?.classList.add('tb-aimsrc');
+    drawTargets();
+  };
+  root.addEventListener('pointermove', (e) => {
+    if (!ctx.aimSource) { if (aimAt) { aimAt = null; drawTargets(); } return; }
+    const rr = root.getBoundingClientRect();
+    const over = e.target.closest?.('.tb-obj.tb-pickable, .tb-plate.tb-pickable') || null;
+    aimAt = { x: e.clientX - rr.left, y: e.clientY - rr.top, el: over };
+    drawTargets();
+  });
   el.stack.addEventListener('pointerover', (e) => {
     const u = e.target.closest?.('.tb-stackitem')?.querySelector('.tb-obj[data-uid]')?.dataset.uid || null;
     if (u !== ctx.stackHover) { ctx.stackHover = u; drawTargets(); }
@@ -1008,7 +1036,7 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     const opts = c.options.map((o) => ({ value: o.value, label: o.label || targetLabel(ctx.state, o.value, ctx.me), card: o.card, disabled: o.disabled }));
     const min = c.min ?? 1, max = c.max ?? 1;
     choicePicking = c.id;
-    const picked = await ctx.ui.pickOnTable(c.prompt, opts, { min, max, okLabel: min === 0 ? 'Done (none is fine)' : 'Done' });
+    const picked = await ctx.ui.pickOnTable(c.prompt, opts, { min, max, okLabel: min === 0 ? 'Done (none is fine)' : 'Done', source: c.source || null });
     if (choicePicking === c.id) choicePicking = null;
     if (!picked || ctx.state.choice?.id !== c.id) return; // cancelled: the Choose… button reopens it
     ctx.send({ type: 'choose', id: c.id, values: picked });
@@ -1068,7 +1096,7 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     let pick = opts[0];
     if (opts.length > 1 && opts.every((o) => o.r === opts[0].r)) {
       // one counterspell, several spells it could hit: click the spell on the stack
-      const t = await ctx.ui.pickOnTable(`${opts[0].r.name}: click the spell to counter`, opts.map((o) => ({ value: o.t, label: spellName(o.t) })));
+      const t = await ctx.ui.pickOnTable(`${opts[0].r.name}: click the spell to counter`, opts.map((o) => ({ value: o.t, label: spellName(o.t) })), { source: opts[0].r.uid });
       if (!t) return;
       pick = opts.find((o) => o.t === t[0]);
     } else if (opts.length > 1) {

@@ -86,12 +86,12 @@ export function targetLabel(state, t, me) {
 
 // Choose targets: none when there is no choice to make, else a list (opponents and theirs first, as the
 // server orders them). Resolves to the target list, [] for none, or null if cancelled.
-export async function chooseTargets(ctx, title, t) {
+export async function chooseTargets(ctx, title, t, { source = null } = {}) {
   if (!t) return [];
   const { legal, min = 1, max = 1 } = t;
   if (legal.length < min) { ctx.ui.toast(`${title}: no legal target`, { kind: 'error' }); return null; }
   if (min === max && legal.length === min) return legal.slice();
-  return ctx.ui.pickOnTable(title, legal.map((u) => ({ value: u, label: targetLabel(ctx.state, u, ctx.me) })), { min, max });
+  return ctx.ui.pickOnTable(title, legal.map((u) => ({ value: u, label: targetLabel(ctx.state, u, ctx.me) })), { min, max, source });
 }
 
 const escalateText = (e) => (e.mana ? e.mana : e.tap ? 'tap an untapped creature you control' : e.discard ? 'discard a card' : `pay ${e.life} life`);
@@ -167,7 +167,7 @@ export async function castCard(ctx, uid, { to = 'stack', manual = false, anyway 
     else if (aimed.length > 1) { // several targeted modes: a list of targets for each
       const lists = [];
       for (const m of aimed) {
-        const ts = await chooseTargets(ctx, `${chosen.name}, “${m.text}”: choose ${m.targets.max > 1 ? 'targets' : 'a target'}`, m.targets);
+        const ts = await chooseTargets(ctx, `${chosen.name}, “${m.text}”: choose ${m.targets.max > 1 ? 'targets' : 'a target'}`, m.targets, { source: uid });
         if (!ts) return;
         lists.push(ts);
       }
@@ -193,7 +193,7 @@ export async function castCard(ctx, uid, { to = 'stack', manual = false, anyway 
     if (n === 0) chosen = { ...chosen, targets: null };
   }
   if (chosen?.targets && action.to === 'stack' && alt !== 'overload') { // overloaded: "each", no targets
-    const ts = await chooseTargets(ctx, `${chosen.name}: choose ${chosen.targets.max > 1 ? 'targets' : 'a target'}`, chosen.targets);
+    const ts = await chooseTargets(ctx, `${chosen.name}: choose ${chosen.targets.max > 1 ? 'targets' : 'a target'}`, chosen.targets, { source: uid });
     if (!ts) return;
     action.targets = ts;
   }
@@ -279,7 +279,7 @@ export async function activateAbility(ctx, uid, ab) {
     x = Math.max(0, Math.min(ab.maxX, Math.floor(Number(r.x) || 0)));
   }
   const legal = ab.targets && sacrifice ? ab.targets.filter((u) => u !== sacrifice) : ab.targets;
-  const t = ab.targets ? await chooseTargets(ctx, ab.text, { legal, min: ab.upTo != null ? 0 : 1, max: ab.upTo ?? 1 }) : [];
+  const t = ab.targets ? await chooseTargets(ctx, ab.text, { legal, min: ab.upTo != null ? 0 : 1, max: ab.upTo ?? 1 }, { source: uid }) : [];
   if (!t) return;
   ctx.send({ type: 'activate', uid, index: ab.index, ...(t.length && { targets: t }), ...(sacrifice && { sacrifice }), ...(discard && { discard }), ...(crew && { crew }), ...(x != null && { x }) });
 }

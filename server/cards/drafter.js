@@ -469,6 +469,7 @@ export function sentence(s, ctx = {}) {
   }
   if (ctx.on?.length && (m = /^~ deals (\d+) damage to (?:that player|defending player)$/i.exec(s))) return { effects: [{ damage: num(m[1]), to: 'eventPlayer' }] };
   if ((m = /^counter target (activated or triggered ability|spell, activated ability, or triggered ability)$/i.exec(s))) return { target: { filter: /^spell/i.test(m[1]) ? 'spell.orAbility' : 'spell.ability' }, effects: [{ counter: 'target' }] };
+  if ((m = /^counter (.+) unless its controller pays ((?:\{[0-9WUBRGC]\})+)$/i.exec(s)) && t(m[1])?.filter.startsWith('spell')) return { target: t(m[1]), effects: [{ counterUnless: m[2] }] };
   if ((m = /^counter (.+)$/i.exec(s)) && t(m[1])?.filter.startsWith('spell')) return { target: t(m[1]), effects: [{ counter: 'target' }] };
   // Threaten: "gain control of target creature until end of turn"; Mind Flayer: "… for as long as you control ~"
   if ((m = /^(?:until end of turn, )?gain control of (.+?)(?: (until end of turn)| for as long as you control ~)?$/i.exec(s)) && t(m[1]) && !/\b(?:each|all|up to)\b/i.test(m[1])) {
@@ -476,6 +477,7 @@ export function sentence(s, ctx = {}) {
     return { target: t(m[1]), effects: [{ gainControl: eot ? 'eot' : / for as long as /i.test(s) ? 'source' : true }] };
   }
   if ((m = /^(tap|untap) (.+)$/i.exec(s)) && (t(m[2]) || /^(enchanted|equipped) creature$/i.test(m[2]))) return aimed(r(m[2]), [{ tap: m[1].toLowerCase() === 'tap' }]);
+  if ((m = /^(.+?) (?:has|have) base power and toughness (\d+)\/(\d+) until end of turn$/i.exec(s)) && r(m[1])) return aimed(r(m[1]), [{ basePt: [Number(m[2]), Number(m[3])] }]);
   if ((m = /^(.+?) gets? ([+-]\d+)\/([+-]\d+) until end of turn$/i.exec(s))) {
     if (m[1] === '~') return { effects: [{ pump: [Number(m[2]), Number(m[3])], to: 'self' }] };
     if (t(m[1])) return { target: t(m[1]), effects: [{ pump: [Number(m[2]), Number(m[3])] }] };
@@ -826,11 +828,13 @@ function attachedBits(pred, filter) {
     let k;
     if ((k = /^gets ([+-]\d+)\/([+-]\d+)$/.exec(bit))) out.push({ anthem: [Number(k[1]), Number(k[2])], filter });
     else if ((k = /^gets ([+-]\d+)\/([+-]\d+) for each (.+)$/.exec(bit)) && countPhrase(k[3])) out.push({ anthem: [{ forEach: countPhrase(k[3]), times: Number(k[1]) }, { forEach: countPhrase(k[3]), times: Number(k[2]) }], filter });
+    else if ((k = /^has base power and toughness (\d+)\/(\d+)$/.exec(bit))) out.push({ basePt: [Number(k[1]), Number(k[2])], filter });
     else if ((k = /^has (.+)$/.exec(bit))) {
       const kws = k[1].split(/, and |, | and /);
       if (!kws.every((w) => new RegExp(`^${GRANTABLE}$`).test(w))) return null;
       out.push({ grant: kws, filter });
-    } else if (bit === "can't block") out.push({ grant: ['cantBlock'], filter });
+    }
+    else if (bit === "can't block") out.push({ grant: ['cantBlock'], filter });
     else if (bit === 'attacks each combat if able') out.push({ grant: ['attacksEachCombat'], filter });
     else if (bit === 'is goaded') out.push({ goad: true, filter });
     else if ((k = /^is an? ([A-Z][a-z]+) in addition to its other types$/.exec(bit))) out.push({ addSubtype: k[1], filter });
@@ -1125,6 +1129,8 @@ function draftScriptX(card) {
     }
     // a named equip ability ("Diana — Equip {2}"): the equip keyword (keywords.js)
     if (/^[^—\n]{1,40} — Equip ((?:\{[^}]+\})+)$/.test(stripReminder(raw).trim()) && /\bEquipment\b/.test(type)) continue;
+    // a restricted equip ability ("Equip Hero {3}", "Equip legendary creature {3}"): also the equip keyword
+    if (/^Equip (?:[A-Z][a-z]+|legendary creature) ((?:\{[^}]+\})+)$/.test(stripReminder(raw).trim()) && /\bEquipment\b/.test(type)) continue;
     if (KEYWORD_LINE(raw) || MANA_LINE(raw)) continue;
     let line = stripReminder(raw).replace(/^Converge — /, '').split(name).join('~');
     if (short.length > 3 && short !== name) line = line.split(short).join('~');

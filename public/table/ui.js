@@ -200,7 +200,9 @@ export function makeUI(ctx) {
     }
     return null;
   }
-  function pickOnTable(prompt, options, { min = 1, max = 1, okLabel = 'Done', cancel = true, extras = [], sub } = {}) {
+  // source: the uid of the card doing the choosing (a spell being cast, an ability's permanent): while
+  // its options are on the table, an arrow runs from it to the pointer and snaps to an option under it.
+  function pickOnTable(prompt, options, { min = 1, max = 1, okLabel = 'Done', cancel = true, extras = [], sub, source = null } = {}) {
     min = Math.min(min, options.length); max = Math.max(min, Math.min(max, options.length));
     // greyed options (a revealed hand's cards that don't fit) only make sense on a sheet
     if (options.some((o) => o.disabled)) return pickCards(prompt, options, { min, max, okLabel, cancel, extras, sub });
@@ -252,6 +254,8 @@ export function makeUI(ctx) {
         ctx.root.removeEventListener('click', onClick, true);
         ctx.root.classList.remove('tb-picking', 'tb-choosing');
         picking = null;
+        ctx.aimSource = null;
+        ctx.drawAim?.();
         mark();
       }
       function end(v) { if (picking?.bar !== bar) return; finish(); resolve(v); }
@@ -259,6 +263,8 @@ export function makeUI(ctx) {
       ctx.root.classList.add('tb-picking', 'tb-choosing');
       ctx.root.addEventListener('click', onClick, true);
       picking = { bar, onClick, cancel: () => end(null), refresh: mark };
+      ctx.aimSource = source && ctx.nodes?.get(source)?.isConnected ? source : null;
+      ctx.drawAim?.();
       mark();
     });
   }

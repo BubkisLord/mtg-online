@@ -49,9 +49,15 @@ export const KEYWORDS = {
   },
   equip: {
     glossary: 'equip', rules: 'activated',
+    // "Equip {3}"; "Equip Hero {3}", "Equip legendary creature {3}": only onto that kind of creature
     activated: (text) => {
-      const m = /^(?:[^—\n]{1,40} — )?Equip(?: [^{\n]*)?((?:\{[^}]+\})+)/m.exec(text || '');
-      return m ? { cost: m[1], speed: 'sorcery', equip: true, target: 'creature.you', text: `Equip ${m[1]}`, do: [{ attach: true }] } : null;
+      const out = [];
+      for (const m of String(text || '').matchAll(/^(?:[^—\n]{1,40} — )?Equip(?: ([^{\n]*?))? ?((?:\{[^}]+\})+)/gm)) {
+        const only = equipOnly(m[1]);
+        if (only === null) continue;
+        out.push({ cost: m[2], speed: 'sorcery', equip: true, target: only ? `creature.you.${only}` : 'creature.you', text: `Equip${m[1] ? ` ${m[1].trim()}` : ''} ${m[2]}`, do: [{ attach: true }] });
+      }
+      return out.length ? out : null;
     },
   },
   // Crew N: tap creatures you control with total power N or more: this Vehicle becomes an artifact
@@ -109,6 +115,14 @@ export const KEYWORDS = {
   scry: { glossary: 'scry', rules: 'action' },
 };
 
+// What an "Equip <kind>" restricts to: '' none, 'Hero', 'Legendary'; null when it isn't understood.
+export function equipOnly(words) {
+  const w = String(words || '').trim();
+  if (!w) return '';
+  if (/^legendary creature$/i.test(w)) return 'Legendary';
+  const m = /^([A-Z][a-z]+)$/.exec(w);
+  return m ? m[1] : null;
+}
 function zombieCopy(text, word, spec, what) {
   const m = new RegExp(`^${word} ((?:\\{[^}]+\\})+)`, 'm').exec(text || '');
   return m ? { cost: `${m[1]}, exile`, from: 'graveyard', speed: 'sorcery', text: `${word} ${m[1]}: ${what}.`, do: [{ graveyardCopy: { ...spec, addType: 'Zombie' } }] } : null;
