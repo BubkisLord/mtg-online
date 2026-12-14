@@ -32,7 +32,7 @@ function lessonTip(st, me, l) {
   const n = nextLesson(l.id);
   const lesson = { id: l.id, state: result, goal: l.goal, hint: l.hint, takeaway: l.takeaway, next: n ? { id: n.id, title: n.title } : null };
   if (result === 'won') return { id: `lesson-won:${l.id}`, title: 'Lesson won!', text: l.takeaway, wiki: l.wiki, lesson };
-  if (result === 'failed') return { id: `lesson-failed:${l.id}`, title: 'Not this time', text: `The turn ended with the bot still in the game. **Try again** sets the same board up. ${l.hint}`, wiki: l.wiki, lesson };
+  if (result === 'failed') return { id: `lesson-failed:${l.id}`, title: 'Not this time', text: `${l.fail || 'The turn ended with the bot still in the game.'} **Try again** sets the same board up. ${l.hint}`, wiki: l.wiki, lesson };
   if (!result) return null;
   const step = gameTip(st, me);
   return { id: `lesson:${l.id}:${step?.id || ''}`, title: l.title, text: l.brief, wiki: l.wiki, lesson, step: step ? step.text : null };

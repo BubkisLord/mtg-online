@@ -3,8 +3,10 @@
 // the table's coach shows the brief, the hint and the result (public/table/coach-data.js). No DOM.
 //
 // A side: { life, battlefield: [card names], hand: [card names] }. Every permanent starts untapped and
-// able to attack; `sick` lists the ones that arrived this turn. Both libraries get basic lands, so no
-// one draws from an empty library. The learner always plays first: turn 1, first main phase.
+// able to attack. Both libraries get basic lands, so no one draws from an empty library. The learner
+// plays first: turn 1, first main phase, and wins by putting the bot out this turn. A `defend` lesson
+// starts on the bot's turn 1 instead, with the bot's `attack` creatures already attacking the learner,
+// and is won by surviving to the learner's turn.
 
 export const LESSONS = [
   {
@@ -41,6 +43,40 @@ export const LESSONS = [
     bot: { life: 2, battlefield: ['Horned Turtle', 'Coral Eel', 'Plains', 'Island'], hand: [] },
   },
   {
+    id: 'menace', title: 'Menace', minutes: 2,
+    blurb: 'One blocker isn\'t enough to stop it.',
+    takeaway: 'A creature with menace can\'t be blocked except by two or more creatures. Against a lone blocker, it gets through.',
+    brief: 'The bot has 3 life and one creature, a Horned Turtle (1/4). Your Boggart Brute has menace: it can only be blocked by two or more creatures at once.',
+    goal: 'Win this turn.',
+    hint: 'Attack with **Boggart Brute**. The Turtle alone can\'t block it, so its 3 damage goes to the bot.',
+    wiki: 'term:menace',
+    you: { life: 20, battlefield: ['Boggart Brute', 'Mountain'], hand: [] },
+    bot: { life: 3, battlefield: ['Horned Turtle', 'Plains', 'Island'], hand: [] },
+  },
+  {
+    id: 'trample', title: 'Trample', minutes: 2,
+    blurb: 'Damage left over after a block goes through.',
+    takeaway: 'A blocked creature with trample deals lethal damage to its blockers and the rest to the player. A small blocker barely slows it down.',
+    brief: 'The bot has 2 life and a Horned Turtle (1/4) to block with. Your Rampaging Baloths (6/6) has trample: when it\'s blocked, whatever damage the blocker doesn\'t need carries on to the bot.',
+    goal: 'Win this turn.',
+    hint: 'Attack with **Rampaging Baloths**. If the Turtle blocks, 4 damage is enough to destroy it and the other 2 trample over to the bot.',
+    wiki: 'term:trample',
+    you: { life: 20, battlefield: ['Rampaging Baloths', 'Forest'], hand: [] },
+    bot: { life: 2, battlefield: ['Horned Turtle', 'Plains', 'Island'], hand: [] },
+  },
+  {
+    id: 'blocking', title: 'Blocking', minutes: 2, defend: true,
+    blurb: 'The bot attacks: choose your blocks to stay alive.',
+    takeaway: 'Blocking costs you nothing but the risk to your creature, and an attacker you block deals its damage to the blocker instead of you. Flying attackers can only be blocked by flying or reach creatures.',
+    brief: 'It\'s the bot\'s turn and it attacks with three creatures, 2 damage each. You have 3 life. Your Horned Turtle (1/4) and Grizzly Bears (2/2) can each block one attacker, but Wind Drake has flying, and neither of yours can block a flier.',
+    goal: 'Survive until your turn.',
+    hint: 'Block **Gray Ogre** with one of your creatures and the bot\'s **Grizzly Bears** with the other. Only the Drake\'s 2 damage gets through, and you\'re left on 1.',
+    fail: 'Too much damage got through.',
+    wiki: 'term:block',
+    you: { life: 3, battlefield: ['Horned Turtle', 'Grizzly Bears', 'Forest', 'Island'], hand: [] },
+    bot: { life: 20, battlefield: ['Gray Ogre', 'Grizzly Bears', 'Wind Drake', 'Mountain', 'Island'], hand: [], attack: ['Gray Ogre', 'Grizzly Bears', 'Wind Drake'] },
+  },
+  {
     id: 'burn', title: 'Burn goes anywhere', minutes: 2,
     blurb: 'Sometimes the right target is the player.',
     takeaway: '"Any target" means a creature, a planeswalker or a player. Late in a game, the player is often the best one.',
@@ -61,6 +97,17 @@ export const LESSONS = [
     wiki: 'article:equipment',
     you: { life: 20, battlefield: ['Grizzly Bears', 'Bonesplitter', 'Mountain'], hand: [] },
     bot: { life: 4, battlefield: ['Plains', 'Island'], hand: [] },
+  },
+  {
+    id: 'aura', title: 'Auras', minutes: 2,
+    blurb: 'Enchant the bot\'s best blocker so it can\'t block.',
+    takeaway: 'An Aura is cast on a target and stays attached to it. Pacifism doesn\'t destroy the creature, it just stops it from attacking or blocking.',
+    brief: 'The bot has 4 life and a Serra Angel (4/4) that will block one of your two creatures. You have Pacifism, an Aura: the creature it enchants can\'t attack or block.',
+    goal: 'Win this turn.',
+    hint: 'Cast **Pacifism** on Serra Angel, then attack with both creatures: 2 + 2 is 4.',
+    wiki: 'article:aura',
+    you: { life: 20, battlefield: ['Grizzly Bears', 'Gray Ogre', 'Plains', 'Plains'], hand: ['Pacifism'] },
+    bot: { life: 4, battlefield: ['Serra Angel', 'Plains', 'Island'], hand: [] },
   },
   {
     id: 'pump-timing', title: 'Pump after blocks', minutes: 3,
@@ -97,6 +144,7 @@ export function lessonResult(st, me) {
   const others = (st.players || []).filter((p) => p.id !== me);
   if (meP?.lost) return 'failed';
   if (others.length && others.every((p) => p.lost)) return 'won';
+  if (lessonById(st.lesson)?.defend) return st.turn?.active === me ? 'won' : 'playing'; // made it to my turn
   if (st.turn && (st.turn.active !== me || st.turn.number > 1)) return 'failed';
   return 'playing';
 }

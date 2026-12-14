@@ -20,7 +20,7 @@ import { recordGame, readStops, saveStops } from './profiles-store.js';
 import { makeApi } from './api.js';
 import { saveGame, loadGame, loadAllGames, deleteGame, inProgress } from './games-store.js';
 import { syncLibrary } from './decks/library-sync.js';
-import { practiceDecks, practiceDeck, setupLesson } from './practice.js';
+import { practiceDecks, practiceDeck, setupLesson, lessonFirst } from './practice.js';
 import { lessonById } from '../public/lesson-data.js';
 
 let config;
@@ -428,7 +428,7 @@ wss.on('connection', (ws, req) => {
           const lesson = typeof msg.lesson === 'string' ? lessonById(msg.lesson) : null;
           if (msg.lesson && !lesson) throw new GameError('No such lesson');
           if (lesson) {
-            game.start({}, { db, first: p.id });
+            game.start({}, { db, first: lessonFirst(lesson, { you: p.id, bot: bot.id }) });
             setupLesson(game, db, lesson, { you: p.id, bot: bot.id });
           } else game.start({ [p.id]: decks.you, [bot.id]: decks.bot }, { db, first: p.id });
           const entry = newEntry(game);
