@@ -131,6 +131,8 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
       ...(from === 'battlefield' && { snap: { ...old, zone: 'battlefield', counters: { ...old.counters } }, attached: attachedBefore }) });
   }
   if (!quiet) emitZoneChange(game, old, obj, from, to, visibleBefore, by);
+  // "Gain control of target creature for as long as you control ~": it goes back when ~ leaves.
+  if (from === 'battlefield' && to !== 'battlefield') releaseControl(game, (x) => x.stolen?.link === old.uid);
   // "Exile ... until this leaves the battlefield" (Oblivion Ring): those cards come back now.
   if (from === 'battlefield' && to !== 'battlefield') {
     for (const uid of [...game.zones.exile]) {
@@ -318,7 +320,40 @@ export function drawCards(game, pid, n, { by = pid, quiet = false } = {}) {
 }
 
 // A fresh-state reset for permanents at a turn boundary: damage and until-end-of-turn effects wear off.
+// A permanent changes controller ("gain control of target creature"). `until`: 'eot' gives it back at
+// end of turn; `link`: the uid of the permanent it stays with ("for as long as you control ~"); neither:
+// for good. It's summoning sick for its new controller, and leaves combat.
+export function setController(game, o, pid, { until = null, link = null } = {}) {
+  if (o.controller === pid) return false;
+  const from = o.stolen?.from ?? o.controller;
+  o.controller = pid;
+  o.summoningSick = true;
+  o.attacking = null; o.blocking = null; o.blocked = false;
+  if (until || link) o.stolen = { from: from === pid ? o.owner : from, until, link };
+  else delete o.stolen;
+  if (o.stolen && o.stolen.from === pid) delete o.stolen;
+  // a creature it stole with "for as long as you control ~" goes back now that ~ changed hands
+  releaseControl(game, (x) => x.stolen?.link === o.uid && x.controller !== pid);
+  return true;
+}
+// Control taken for a while goes back to who had it (or its owner, if they've left the game).
+export function releaseControl(game, which) {
+  for (const uid of [...game.zones.battlefield]) {
+    const x = game.objects.get(uid);
+    if (!x?.stolen || !which(x)) continue;
+    const back = game.playerById(x.stolen.from);
+    delete x.stolen;
+    const to = back && !back.lost ? back.id : x.owner;
+    if (x.controller === to) continue;
+    x.controller = to;
+    x.summoningSick = true;
+    x.attacking = null; x.blocking = null; x.blocked = false;
+    game.emit('control', { uid: x.uid, to, text: `${game.cardName(x)} goes back to ${game.playerName(to)}.` }, { by: null, manual: false });
+  }
+}
+
 export function clearEndOfTurn(game) {
+  releaseControl(game, (x) => x.stolen.until === 'eot');
   for (const uid of game.zones.battlefield) {
     const o = game.objects.get(uid);
     o.damage = 0; o.deathtouched = false; o.temp = { pt: null, keywords: [] }; o.attacking = null; o.blocking = null; o.blocked = false; o.blockOrder = 0;
