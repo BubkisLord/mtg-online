@@ -209,7 +209,7 @@ export const SANDBOX = {
       if (modes.filter((i) => script.modes[i].target).length > 1) throw new GameError(`${name}: only one of the modes chosen can target`);
       script = withModes(script, modes);
     }
-    const targets = script ? chooseTargets(game, { ...o, face }, script, a.targets ?? null, p.id) : null;
+    const targets = script ? chooseTargets(game, { ...o, face, x }, script, a.targets ?? null, p.id) : null;
     // An additional cost: sacrifice a creature (Village Rites).
     let sacrificed = null, discarded = null;
     // An additional cost: discard a card (another card in your hand).

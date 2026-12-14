@@ -67,7 +67,15 @@ export function legalTargets(game, src, part, controller = src.controller) {
 export const isLegalTarget = (game, src, part, t, controller = src.controller) => legalTargets(game, src, part, controller).includes(t);
 
 // How many targets a part takes: [min, max].
-export const targetCount = (part) => (part.target2 ? [part.upTo2 ? 1 : 2, 2] : part.upTo != null ? [0, part.upTo] : [part.count || 1, part.count || 1]);
+// [min, max] targets. "X target creatures" / "up to X": X as chosen (x), or 0 to any number before it is.
+const ANY = 99;
+export const targetCount = (part, x = null) => {
+  if (part.target2) return [part.upTo2 ? 1 : 2, 2];
+  if (part.upTo != null) return [0, part.upTo === 'X' ? x ?? ANY : part.upTo];
+  if (part.count === 'X') return x == null ? [0, ANY] : [x, x];
+  return [part.count || 1, part.count || 1];
+};
+export const xTargets = (part) => part?.count === 'X' || part?.upTo === 'X';
 
 // Two-target parts: the chosen targets put in their slots, in either order -> [first, second?] or null.
 export function slotTargets(game, src, part, ts, controller = src.controller) {
@@ -95,7 +103,7 @@ export function slotsStillLegal(game, src, part, ts, controller = src.controller
 // when nothing was named (counters: the top spell; the table's old one-click Counter).
 export function pickTargets(game, src, part, wanted, { name = 'It', controller = src.controller, auto = false } = {}) {
   const legal = legalTargets(game, src, part, controller);
-  const [min, max] = targetCount(part);
+  const [min, max] = targetCount(part, src.x ?? null);
   if (part.target2) {
     if (wanted == null) {
       const l1 = legalTargets(game, src, slot(part, 0), controller), l2 = legalTargets(game, src, slot(part, 1), controller).filter((t) => t !== l1[0]);
