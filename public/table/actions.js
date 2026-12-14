@@ -218,6 +218,13 @@ export async function castCard(ctx, uid, { to = 'stack', manual = false, anyway 
     if (!c) return;
     action.copy = c[0];
   }
+  // A battle: which opponent protects it (rule 310.11a), when there's more than one to pick from
+  const opps = (state.players || []).filter((p) => p.id !== ctx.me && !p.lost && !p.conceded);
+  if (/\bBattle\b/.test(card?.type || '') && opps.length > 1 && ['stack', 'battlefield'].includes(action.to)) {
+    const prot = await ui.choose(`${name}: which opponent protects it?`, [...opps.map((p, i) => ({ label: p.name, value: p.id, primary: i === 0 })), { label: 'Cancel', value: null }], { sub: 'They defend it, and you attack it to defeat it.', card: uid });
+    if (!prot) return;
+    action.protector = prot;
+  }
   // "As this enters, choose a creature type" (Herald's Horn, Unclaimed Territory)
   if (card?.scripting?.enters?.chooseType) {
     const t = await chooseCreatureType(ctx, name);

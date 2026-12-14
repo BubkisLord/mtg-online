@@ -141,7 +141,7 @@ export const SANDBOX = {
     if (late && !a.anyway) throw new GameError(`Lands are played ${late}`);
     // Only casting (command zone -> stack) counts for commander tax; putting it straight onto the battlefield is not a cast.
     const fromCommand = o.zone === 'command' && o.isCommander && to === 'stack';
-    const enter = to === 'battlefield' ? { payLife: a.payLife === true, color: typeof a.color === 'string' ? a.color.slice(0, 1) : null, type: typeof a.chooseType === 'string' ? a.chooseType : null, copy: typeof a.copy === 'string' ? a.copy.slice(0, 40) : null } : null;
+    const enter = to === 'battlefield' ? { payLife: a.payLife === true, color: typeof a.color === 'string' ? a.color.slice(0, 1) : null, type: typeof a.chooseType === 'string' ? a.chooseType : null, copy: typeof a.copy === 'string' ? a.copy.slice(0, 40) : null, protector: typeof a.protector === 'string' ? a.protector.slice(0, 40) : null } : null;
     const { obj } = moveObject(game, o, to, { index, faceDown: !!a.faceDown, controller, by: p.id, enter });
     if (fromCommand) {
       const owner = game.playerById(o.owner);
@@ -301,7 +301,9 @@ export const SANDBOX = {
     const from = o.zone;
     // What it chooses as it enters ("choose a creature type"): kept on the spell until it resolves.
     const copy = typeof a.copy === 'string' ? a.copy.slice(0, 40) : null; // Clone: what it enters as a copy of ('none': itself)
-    const enter = typeof a.chooseType === 'string' && cleanType(a.chooseType) ? { type: cleanType(a.chooseType), copy } : copy ? { copy } : null;
+    const protector = typeof a.protector === 'string' ? a.protector.slice(0, 40) : null; // a battle: the opponent who protects it
+    const picks = { type: typeof a.chooseType === 'string' && cleanType(a.chooseType) ? cleanType(a.chooseType) : null, copy, protector };
+    const enter = Object.values(picks).some(Boolean) ? Object.fromEntries(Object.entries(picks).filter(([, v]) => v)) : null;
     let obj;
     if (copyOf) { // the copy goes on the stack; the creature stays
       obj = newObject(game, { card: o.card, owner: p.id, controller: p.id, zone: 'stack', token: { spellCopy: true, name, text: card?.faces?.[face]?.text || '' } });
