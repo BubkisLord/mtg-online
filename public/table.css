@@ -719,10 +719,15 @@
 .tb-spot-cap span { font-family: var(--tb-disp); color: var(--tb-brass-hi); }
 
 /* target arrows from the stack */
-.tb-targetlines { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; z-index: 6; }
+.tb-targetlines { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; z-index: 8; }
 .tb-targetlines .tb-arrow { animation: tb-fade .18s ease-out; }
 .tb-arrow.target .body { stroke-dasharray: 10 6; }
 .tb-arrow.target .glow { opacity: .35; }
 .tb-arrow .badge .ring { fill: none; stroke: #ecd08a; stroke-width: 1.6; filter: none; }
 .tb-arrow.target .badge path { fill: none; stroke: #ecd08a; stroke-width: 1.6; stroke-linecap: round; }
 .tb-targetlines.still .flow { animation: none; }
+.tb-arrow.aim .body { stroke-dasharray: none; }
+.tb-arrow.aim.snapped .glow { opacity: .6; stroke-width: 16; }
+.tb-arrow.aim.snapped .head { fill: #fff3d4; }
+/* the card doing the choosing glows while its arrow is out */
+.tb-obj.tb-aimsrc .tb-face > * { box-shadow: 0 0 0 calc(var(--u) * 3) #ecd08a, 0 0 calc(var(--u) * 26) rgba(236, 208, 138, .8) !important; filter: none !important; }

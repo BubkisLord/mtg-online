@@ -360,7 +360,7 @@ function place(game, t) {
   }
   if (!optional && legal.length === min && !def.target2) { putAbility(game, { ...t, name, targets: legal.slice(0, min) }); return true; }
   ask(game, {
-    pid: t.controller, kind: 'trigger',
+    pid: t.controller, kind: 'trigger', source: t.source, // the table draws its aiming arrow from it
     prompt: `${name}: ${def.text || 'choose'}${optional ? ' (or choose none)' : ''}`,
     options: legal.map((v) => ({ value: v, label: targetName(game, v), card: game.objects.get(v)?.card })),
     min: optional ? 0 : min, max: Math.max(1, max),
