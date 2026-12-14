@@ -227,6 +227,9 @@ function collect(game, ev) {
     each('youCastOnOpponentsTurn', (x) => x.controller === ev.pid && turnOf(game) !== ev.pid);
     each('anyoneCastsFromGraveyard', () => ev.from === 'graveyard');
     each('opponentCasts', (x) => x.controller !== ev.pid);
+    // "Whenever an opponent casts an instant or sorcery spell" (Arasta), "Whenever a player casts a creature spell"
+    each('opponentCastSpell', (x, t) => x.controller !== ev.pid && !!spell && [].concat(t.spell).some((f) => matches(game, f, spell, { source: x.uid, controller: ev.pid })));
+    each('anyoneCastSpell', (x, t) => !!spell && [].concat(t.spell).some((f) => matches(game, f, spell, { source: x.uid, controller: ev.pid })));
   }
   if (ev.type === 'step') {
     each('yourUpkeep', (x) => ev.step === 'upkeep' && x.controller === ev.active);
@@ -557,9 +560,18 @@ export function activationProblem(game, p, o, def) {
     if (o.loyaltyTurn === game.turn?.number) return 'only one loyalty ability each turn';
     if (def.loyalty < 0 && (o.counters?.loyalty || 0) < -def.loyalty) return 'not enough loyalty';
   }
+  if (def.lifeCost != null && p.life < lifeCostOf(game, p, def)) return `you need ${lifeCostOf(game, p, def)} life to pay`;
   if (def.removeCounters && (o.counters?.[def.removeCounters.kind] || 0) < def.removeCounters.n) return `it needs ${def.removeCounters.n === 1 ? `a ${def.removeCounters.kind} counter` : `${def.removeCounters.n} ${def.removeCounters.kind} counters`}`;
   if (def.if && !checkIf(game, def.if, { source: o.uid, controller: p.id })) return 'its condition is not met'; // a Spacecraft's "N+" ability
   return null;
+}
+
+// Life paid for an ability: a number, or the colors in your commanders' color identity (War Room)
+export function lifeCostOf(game, p, def) {
+  if (def.lifeCost !== 'commanderColors') return Number(def.lifeCost) || 0;
+  const colors = new Set();
+  for (const o of game.objects.values()) if (o.isCommander && o.owner === p.id && !o.token) for (const c of game.card(o.card)?.identity || []) colors.add(c);
+  return colors.size;
 }
 
 // Mana for an ability, with discounts (Fervent Champion's equip discount).
@@ -621,6 +633,7 @@ export function activate(game, p, a) {
   if (!payment) throw new GameError(`Not enough mana to activate that (${costText(cost)})`);
   applyPayment(game, p, payment);
   if (c.tap) o.tapped = true;
+  if (ab.def.lifeCost != null) p.life -= lifeCostOf(game, p, ab.def);
   if (ab.def.removeCounters) { const { kind, n } = ab.def.removeCounters; o.counters[kind] = (o.counters[kind] || 0) - n; if (o.counters[kind] <= 0) delete o.counters[kind]; }
   for (const x of crew || []) x.tapped = true;
   o.activatedTurn = game.turn?.number;

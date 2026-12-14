@@ -178,7 +178,12 @@ function look(game, ctx, n, reason, opts = {}) {
 
 // Players in turn pick N of their own things (discard, sacrifice): one ask at a time, the rest
 // carried on the resolving object. A player with N or fewer picks nothing: all of them go.
-function eachPlayerPicks(game, ctx, pids, n, { options, prompt, apply }) {
+// "You may sacrifice a land. If you do, …": the cost was paid, so the effects marked ifMarked run
+function markPaid(game, ctx, eff) {
+  const r = eff?.mark && game.objects.get(ctx.stackUid)?.resolving;
+  if (r) (r.marks ||= {})[eff.mark] = true;
+}
+function eachPlayerPicks(game, ctx, pids, n, { options, prompt, apply, optional = false }) {
   const r = game.objects.get(ctx.stackUid)?.resolving;
   const key = r ? `${r.part}:${r.eff}` : '-';
   const st = r ? ((r.each ||= {})[key] ||= { i: 0, said: [] }) : { i: 0, said: [] };
@@ -193,8 +198,9 @@ function eachPlayerPicks(game, ctx, pids, n, { options, prompt, apply }) {
     const opts = options(pid);
     const k = Math.min(n, opts.length);
     if (!k) continue;
-    if (opts.length <= k) { st.said.push(apply(pid, [...opts], true)); continue; }
-    return { wait: { pid, kind: 'resolve', prompt: prompt(k), options: opts.map((u) => ({ value: u, label: game.cardName(game.objects.get(u)), card: game.objects.get(u).card })), min: k, max: k } };
+    if (opts.length <= k && !optional) { st.said.push(apply(pid, [...opts], true)); continue; }
+    // optional: "You may sacrifice a land. If you do, …" (choosing none pays nothing)
+    return { wait: { pid, kind: 'resolve', prompt: prompt(k) + (optional ? ' (or choose none)' : ''), options: opts.map((u) => ({ value: u, label: game.cardName(game.objects.get(u)), card: game.objects.get(u).card })), min: optional ? 0 : k, max: k } };
   }
   if (r?.each) delete r.each[key];
   return st.said.filter(Boolean).join(', ') || null;
@@ -461,12 +467,14 @@ export const EFFECTS = {
     }
     return eachPlayerPicks(game, ctx, pids, n, {
       options: (pid) => zoneList(game, 'hand', pid),
+      optional: !!eff.mark,
       prompt: (k) => `${ctx.name}: discard ${k === 1 ? 'a card' : `${k} cards`}`,
       apply: (pid, picked, all) => {
         const names = picked.map((u) => game.cardName(game.objects.get(u)) || 'a card');
         const nonland = picked.some((u) => !/\bLand\b/.test(characteristics(game, game.objects.get(u)).type));
         for (const u of picked) moveObject(game, game.objects.get(u), 'graveyard', { by: pid, quiet: true });
         if (picked.length) (game.trig ||= []).push({ type: 'discards', pid, n: picked.length });
+        if (picked.length) markPaid(game, ctx, eff);
         // connive: a nonland card discarded puts a +1/+1 counter on the creature that connived
         const src = eff.connive && game.objects.get(ctx.source);
         if (src?.zone === 'battlefield' && nonland) { putCounters(game, src, '+1/+1', 1, ctx.controller); return `${game.playerName(pid)} discarded ${names.join(', ')} and ${game.cardName(src)} got a +1/+1 counter`; }
@@ -480,10 +488,12 @@ export const EFFECTS = {
     const pids = who(game, ctx, eff.to || 'eachOpponent').filter((t) => isPlayerId(game, t));
     return eachPlayerPicks(game, ctx, pids, spec.n || 1, {
       options: (pid) => game.zones.battlefield.filter((u) => { const o = game.objects.get(u); return o.controller === pid && matches(game, spec.filter, o, { controller: pid, source: ctx.source }); }),
+      optional: !!eff.mark,
       prompt: (k) => `${ctx.name}: sacrifice ${k === 1 ? `a ${spec.label || 'permanent'}` : `${k} ${spec.label || 'permanent'}s`}`,
       apply: (pid, picked) => {
         const names = picked.map((u) => game.cardName(game.objects.get(u)));
         for (const u of picked) moveObject(game, game.objects.get(u), 'graveyard', { by: pid, quiet: true });
+        if (picked.length) markPaid(game, ctx, eff);
         return `${game.playerName(pid)} sacrificed ${names.join(', ')}`;
       },
     });
@@ -1116,11 +1126,12 @@ export const EFFECTS = {
     return `${game.cardName(o)} got ${n} charge counter${n === 1 ? '' : 's'} (${o.counters.charge || 0} in all)`;
   },
   // A triggered ability that adds mana ("At the beginning of your first main phase, add {G}{G}")
-  addMana(game, ctx, cost) {
+  addMana(game, ctx, cost, eff) {
     const p = pl(game, ctx.controller);
     if (!p) return null;
-    for (const [, c] of String(cost).matchAll(/\{([WUBRGC])\}/g)) p.manaPool[c] = (p.manaPool[c] || 0) + 1;
-    return `${p.name} added ${cost}`;
+    const times = eff?.times ?? 1; // "for each tapped land your opponents control": counted as it resolves
+    for (let i = 0; i < times; i++) for (const [, c] of String(cost).matchAll(/\{([WUBRGC])\}/g)) p.manaPool[c] = (p.manaPool[c] || 0) + 1;
+    return times === 1 ? `${p.name} added ${cost}` : `${p.name} added ${cost} ×${times}`;
   },
   // Prevent all combat damage that would be dealt this turn (Fog).
   preventCombatDamage(game) {
@@ -1223,7 +1234,8 @@ export function resolveScripted(game, o, script, spellName, { ask }) {
       if (r.eff === 0 && !checkIf(game, p.if, ctx)) continue;
       for (; r.eff < (p.do || []).length; r.eff++) {
         const eff = p.do[r.eff];
-        const kind = Object.keys(eff).find((k) => k !== 'to');
+        if (eff.ifMarked && !r.marks?.[eff.ifMarked]) continue; // "If you do, …": only when it was paid
+        const kind = Object.keys(eff).find((k) => !['to', 'mark', 'ifMarked'].includes(k));
         if (!EFFECTS[kind]) throw new Error(`Unknown effect ${kind} in the script for ${spellName}`);
         // counts ("for each creature you control") are read as the effect happens
         const e = withAmounts(game, eff, ctx);
