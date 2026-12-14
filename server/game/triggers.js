@@ -17,7 +17,7 @@ import { GameError } from './errors.js';
 import { moveObject, newObject, removeObject, zoneList } from './zones.js';
 import { characteristics, scriptOf, faceOf, hasKeyword } from './layers.js';
 import { legalTargets, targetCount, targetName, targetWord, pickTargets, slotTargets, canTarget } from './targets.js';
-import { matches } from './targets-filter.js';
+import { matches, countOf } from './targets-filter.js';
 import { KEYWORDS } from '../cards/keywords.js';
 import { scriptByName } from '../cards/registry.js';
 import { parseCost, solve, manaSources, sourcesFor, applyPayment, costText } from './mana.js';
@@ -211,6 +211,7 @@ function collect(game, ev) {
     const spell = game.objects.get(ev.uid);
     each('youCastSpell', (x, t) => x.controller === ev.pid && !!spell && [].concat(t.spell).some((f) => matches(game, f, spell, { source: x.uid, controller: x.controller })));
     // Path of Ancestry: its mana cast a creature that shares a type with your commander
+    each('manaCastsCommander', (x) => x.controller === ev.pid && ev.from === 'command' && (ev.paidBy || []).includes(x.uid)); // Study Hall
     each('manaCastsCommanderType', (x) => x.controller === ev.pid && ev.commanderType && (ev.paidBy || []).includes(x.uid));
     each('youCastOnOpponentsTurn', (x) => x.controller === ev.pid && turnOf(game) !== ev.pid);
     each('anyoneCastsFromGraveyard', () => ev.from === 'graveyard');
@@ -276,6 +277,7 @@ function checkObjectIf(game, c, ctx) {
   if (c.mainPhase) return game.turn?.active === me && ['main1', 'main2'].includes(game.turn?.step);
   if (c.monarch) return game.monarch === me;
   if (c.firstCombat) return (game.turn?.combats || 0) <= 1;
+  if (c.xAtLeast != null) return countOf(game, 'X', { stackUid: ctx.stackUid, source: ctx.source }) >= c.xAtLeast;
   if (c.kicked) return (game.objects.get(ctx.source)?.kicked || 0) > 0; // "if it was kicked"
   if (c.selfCounters) return (game.objects.get(ctx.source)?.counters?.[c.selfCounters.kind] || 0) >= c.selfCounters.n; // station "N+"
   throw new Error(`Unknown condition ${JSON.stringify(c)}`);
@@ -360,7 +362,7 @@ export const choiceFor = (game, pid) => (game.choices || []).find((c) => c.pid =
 export const waitingOnChoice = (game) => (game.choices || [])[0] || null;
 
 // The `choose` action: { id, values: [...] } (a subset of the option values, min..max of them).
-export function choose(game, p, a, { resolveTop }) {
+export function choose(game, p, a, { resolveTop, cascade }) {
   const c = (game.choices || []).find((x) => x.id === a.id);
   if (!c) throw new GameError('That choice is no longer open');
   if (c.pid !== p.id) throw new GameError('That choice is not yours');
@@ -395,6 +397,8 @@ export function choose(game, p, a, { resolveTop }) {
     for (const o of picks) moveObject(game, o, 'graveyard', { by: p.id, quiet: true });
     if (act === 'discard' && picks.length) (game.trig ||= []).push({ type: 'discards', pid: p.id, n: picks.length });
     game.emit('byHand', { text: `${p.name} ${act === 'discard' ? 'discarded' : 'sacrificed'} ${names.join(', ') || 'nothing'} for ${source}.` }, { by: p.id });
+  } else if (c.kind === 'cascade') {
+    cascade?.(p, c, values);
   } else if (c.kind === 'resolve') {
     const o = game.objects.get(c.resume.uid);
     if (o && o.zone === 'stack') { o.resolving.answer = values; resolveTop(game, o.uid); }

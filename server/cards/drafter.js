@@ -628,6 +628,7 @@ export function conditionOf(s) {
   if (/^(?:it's|this is) the first combat phase (?:of|this) (?:the )?turn$/.test(s)) return { firstCombat: true };
   if (/^you're the monarch$/.test(s)) return { monarch: true };
   if (/^(?:it|he|she|they|~) (?:was|were) kicked$/.test(s)) return { kicked: true };
+  if ((m = /^X is (\d+) or (?:more|greater)$/.exec(s))) return { xAtLeast: Number(m[1]) }; // Martial Coup
   return null;
 }
 
@@ -1079,6 +1080,9 @@ function draftScriptX(card) {
     (script.manual ||= []).push(stripReminder(raw));
   }
   if (spellLines) {
+    // one line whose last sentence is the condition: "Create X 1/1 white Soldier creature tokens. If X is
+    // 5 or more, destroy all other creatures." -> two lines
+    if (spellLines.length === 1) { const sp = /^(.+?[."]) (If [^,.]+, [^.]+\.)$/.exec(spellLines[0].replace(/\s*\([^)]*\)$/, '')); if (sp && conditionOf(/^If ([^,]+),/.exec(sp[2])[1])) spellLines = [sp[1], sp[2]]; }
     // a last line that runs only if something holds: "Metalcraft — If you control three or more
     // artifacts, exile that creature." It is a part of its own, on the same target.
     let extra = null;

@@ -71,6 +71,8 @@ export const KEYWORDS = {
   },
   // Storm: copies of the spell for each spell cast before it this turn (sandbox.js, as it's cast).
   storm: { glossary: 'storm', rules: 'trigger' },
+  // Cascade: exile until a cheaper nonland card, which may be cast free (cascade.js, as it's cast).
+  cascade: { glossary: 'cascade', rules: 'trigger' },
   // Rebound: exiled as it resolves (cast from a hand), then free from exile in the next upkeep (mana.js reboundNow)
   rebound: { glossary: 'rebound', rules: 'casting' },
   // Convoke and delve: help paying as it's cast (mana.js helped; the cast action's convoke / delve).

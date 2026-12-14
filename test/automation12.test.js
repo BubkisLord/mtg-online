@@ -78,11 +78,11 @@ test('adventure: cast as the creature from hand, it is just a creature; a counte
 test('an Omen is shuffled into its owner\'s library', () => {
   const { g, a } = playing();
   forests(g, a.id, 1);
-  const lib = zone(g, a.id, 'library').length;
   const feral = toHand(g, a.id, 'Feral Test // Flush Test');
+  const lib = zone(g, a.id, 'library').length;
   g.act(a.id, { type: 'cast', uid: feral, face: 1 });
   resolve(g);
-  assert.equal(zone(g, a.id, 'library').length, lib - 1 - 1 + 1, 'pulled one to hand, drew one, shuffled the Omen in');
+  assert.equal(zone(g, a.id, 'library').length, lib - 1 + 1, 'drew one, shuffled the Omen in');
   assert.ok(zone(g, a.id, 'library').some((u) => obj(g, u).card === db.named('Feral Test // Flush Test').id));
 });
 

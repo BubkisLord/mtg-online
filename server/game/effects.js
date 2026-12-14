@@ -283,7 +283,9 @@ const EFFECTS = {
   // Destroy every permanent of a type ("Destroy all creatures").
   // { destroyAll: 'Creature' } (a type word) or { destroyAll: { filter } } ("creatures with mana value 3 or less")
   destroyAll(game, ctx, type) {
-    const all = game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => (typeof type === 'object' ? matches(game, type.filter, o, { controller: ctx.controller, source: ctx.source }) : new RegExp(`\\b${type}\\b`, 'i').test(characteristics(game, o).type)));
+    // a spell's "all other creatures": other than the tokens it just made (Martial Coup)
+    const made = typeof type === 'object' && /\bother\b/.test(type.filter) ? game.objects.get(ctx.stackUid)?.createdAll || [] : [];
+    const all = game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => !made.includes(o.uid) && (typeof type === 'object' ? matches(game, type.filter, o, { controller: ctx.controller, source: ctx.source }) : new RegExp(`\\b${type}\\b`, 'i').test(characteristics(game, o).type)));
     const gone = all.filter((o) => !hasKeyword(game, o, 'indestructible'));
     for (const o of gone) moveObject(game, o, 'graveyard', { by: null, quiet: true });
     return gone.length ? `destroyed ${gone.map((o) => game.cardName(o)).join(', ')}` : 'nothing to destroy';
@@ -563,7 +565,7 @@ const EFFECTS = {
       o.summoningSick = true;
       if (spec.tapped) o.tapped = true;
       (game.trig ||= []).push({ type: 'move', from: null, to: 'battlefield', oldUid: null, newUid: o.uid, card: null, face: 0, controller: p.id, owner: p.id, token: true, creature: /\bCreature\b/.test(o.token.types), land: false, keywords: spec.keywords || [], counters: {} });
-      if (ctx.stackUid) { const st = game.objects.get(ctx.stackUid); if (st) st.created = o.uid; } // "…, then attach this Equipment to it"
+      if (ctx.stackUid) { const st = game.objects.get(ctx.stackUid); if (st) { st.created = o.uid; (st.createdAll ||= []).push(o.uid); } } // "…, then attach this Equipment to it"; "destroy all other creatures"
     }
     return `${p.name} created ${n === 1 ? 'a' : n}${spec.tapped ? ' tapped' : ''} ${spec.pt ? `${spec.pt.join('/')} ` : ''}${spec.name} token${n === 1 ? '' : 's'}`;
   },

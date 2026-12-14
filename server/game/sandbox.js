@@ -17,6 +17,7 @@ import { handActions } from '../cards/hand-actions.js';
 import { scriptInfo } from '../cards/status.js';
 import { characteristics } from './layers.js';
 import { rand } from './util.js';
+import { startCascade, cascadeCount } from './cascade.js';
 
 const COLORS = ['W', 'U', 'B', 'R', 'G', 'C'];
 // The game moves on only once the stack has resolved (its windows take a few seconds at most).
@@ -309,6 +310,7 @@ export const SANDBOX = {
     if (obj && to === 'stack') {
       record(game, { type: 'cast', uid: obj.uid, pid: p.id, from, noncreature: !/\bCreature\b/.test(f?.type || ''), paidBy: spentFrom, commanderType: sharesCommanderType(game, p.id, f?.type) });
       for (const t of targets || []) if (game.objects.get(t)?.zone === 'battlefield') record(game, { type: 'targeted', uid: t, by: p.id, spell: obj.uid });
+      if (!obj.token) startCascade(game, p, obj, cascadeCount(card)); // Cascade (cascade.js): a choice that holds the stack
     }
     if (fromCommand) {
       p.commanderCasts += 1;
