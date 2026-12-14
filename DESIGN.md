@@ -797,7 +797,8 @@ Simplifications, for now: attack triggers resolve before blockers are declared (
 - [x] Lessons: one-turn puzzles on a set-up board, one idea each (attack, haste, flying, burn, equipment, a trick after blocks), with a hint, Try again and Next lesson. The attacking player's spells wait until blockers are declared (rule 509.1), which the trick lesson depends on.
 - [x] More lessons: menace, trample, an Aura (Pacifism), and blocking on the bot's turn (a defending lesson).
 - [x] Lessons for first strike, deathtouch and the stack (countering the bot's Lightning Bolt).
-- [ ] Next: coach tips for the deeper rules when they come up in a practice game (a first striker or a flier in combat, a trick on the stack), and a lesson list in the lobby's Learn tile.
+- [x] The coach explains the keywords in a fight (flying, reach, vigilance, first and double strike, trample, deathtouch, lifelink, menace, defender, prowess) on its attack, block and cast tips, two at most. The lobby's Learn tile opens the Learn tab, which lists the lessons.
+- [ ] Try the lessons, the coach and the wiki on screen at the next game night: none of it has been seen in a browser yet (the tests drive the engine and the server only).
 
 ## Risks and decisions
 
