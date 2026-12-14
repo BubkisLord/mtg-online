@@ -791,6 +791,23 @@ export const SANDBOX = {
         said = `sacrificed ${objs.map((t) => game.cardName(t)).join(', ')}`;
         break;
       }
+      // Digging: the top cards in the table's choice prompt (private), then the usual dig
+      case 'dig': {
+        const count = act.n ?? n ?? 0;
+        if (!count) break;
+        const spec = { ...act.spec, n: count };
+        const top = zoneList(game, 'library', p.id).slice(0, count);
+        if (!top.length) { said = 'their library is empty'; break; }
+        const r = runEffect(game, { dig: spec }, { ...ctx, ...(spec.all && { answer: [] }) });
+        if (spec.all) { said = r; break; }
+        const fits = (u) => { const line = game.card(game.objects.get(u).card)?.type || ''; return !spec.kinds?.length || spec.kinds.some((ws) => ws.every((w) => (w === 'Permanent' ? !/\b(Instant|Sorcery)\b/.test(line) : w[0] === '!' ? !new RegExp(`\\b${w.slice(1)}\\b`, 'i').test(line) : new RegExp(`\\b${w}\\b`, 'i').test(line)))); };
+        const options = top.map((u) => { const c = game.objects.get(u); return { value: u, label: game.cardName(c), card: c.card, ...(!fits(u) && { disabled: true }) }; });
+        const ok = options.filter((x) => !x.disabled).length;
+        const most = Math.min(spec.max || 1, ok);
+        ask(game, { pid: p.id, kind: 'byHand', private: true, prompt: `${card.name}: ${act.label.replace(/^Look at the top \S+ cards: /, `the top ${top.length} cards. Put `).replace(/…$/, '')}`, options, min: spec.must && ok ? 1 : 0, max: most, resume: { act: 'dig', spec, source: card.name } });
+        said = `${p.name} looks at the top ${top.length} cards of their library`;
+        break;
+      }
       case 'graveyard': {
         const options = graveyardOptions(game, p.id, act.cards, act.whose);
         if (!options.length) { said = `found no ${act.label.replace(/^(Return|Put) (all |any number of |up to \w+ |an? )?/, '').replace(/ from .*/, '')} in ${act.whose === 'you' ? 'their graveyard' : 'any graveyard'}`; break; }

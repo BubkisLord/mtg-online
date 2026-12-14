@@ -200,7 +200,7 @@ function eachPlayerPicks(game, ctx, pids, n, { options, prompt, apply }) {
   return st.said.filter(Boolean).join(', ') || null;
 }
 
-const EFFECTS = {
+export const EFFECTS = {
   // "Target opponent reveals their hand. You choose a nonland card from it. That player discards that
   // card." { handPick: { cards, min?, max?, look?, then? }, to }: each player's hand is shown (revealed
   // to the table, or with `look` only to the controller), the controller picks from the cards that fit
@@ -615,21 +615,40 @@ const EFFECTS = {
     const lib = zoneList(game, 'library', p.id);
     const top = lib.slice(0, withAmounts(game, spec.n, ctx));
     if (!top.length) return null;
-    const what = (spec.kinds || []).map((ws) => ws.join(' ').toLowerCase()).join(' or ') || 'any';
+    const what = (spec.kinds || []).map((ws) => ws.join(' ').replace(/!/g, 'non').toLowerCase()).join(' or ') || 'any';
     const fits = (u) => {
       const line = game.card(game.objects.get(u).card)?.type || '';
-      return !spec.kinds?.length || spec.kinds.some((ws) => ws.every((w) => (w === 'Permanent' ? !/\b(Instant|Sorcery)\b/.test(line) : new RegExp(`\\b${w}\\b`, 'i').test(line))));
+      return !spec.kinds?.length || spec.kinds.some((ws) => ws.every((w) => (w === 'Permanent' ? !/\b(Instant|Sorcery)\b/.test(line) : w[0] === '!' ? !new RegExp(`\\b${w.slice(1)}\\b`, 'i').test(line) : new RegExp(`\\b${w}\\b`, 'i').test(line))));
     };
     const hide = spec.to === 'hideaway'; // Hideaway: one of them exiled face down, kept for the source
     const where = spec.to === 'battlefield' ? `onto the battlefield${spec.tapped ? ' tapped' : ''}` : 'into your hand';
-    if (!ctx.answer) {
+    // all that fit go (Mulch: "put all land cards revealed this way into your hand"); `must`: one of
+    // them is taken (Sea Gate Oracle); `max`: up to that many (You Meet in a Tavern: any number)
+    const most = spec.all ? 99 : spec.max || 1;
+    if (!ctx.answer && !spec.all) {
       const options = top.filter(fits).map((u) => ({ value: u, label: game.cardName(game.objects.get(u)), card: game.objects.get(u).card }));
       if (options.length) {
         const seen = top.map((u) => game.cardName(game.objects.get(u))).join(', ');
-        return { wait: { pid: p.id, kind: 'resolve', private: true, prompt: hide ? `${ctx.name}: the top ${top.length} cards are ${seen}. Exile one face down (you may play it later); the rest go to the bottom.` : `${ctx.name}: the top ${top.length} cards are ${seen}. You may put a ${what} card from among them ${where}.`, options, min: hide ? 1 : 0, max: 1 } };
+        const words = spec.must ? `Put one of them ${where}` : most > 1 ? `You may put ${most >= 99 ? 'any number of' : `up to ${most}`} ${what === 'any' ? '' : `${what} `}cards from among them ${where}` : `You may put a ${what} card from among them ${where}`;
+        return { wait: { pid: p.id, kind: 'resolve', private: true, prompt: hide ? `${ctx.name}: the top ${top.length} cards are ${seen}. Exile one face down (you may play it later); the rest go to the bottom.` : `${ctx.name}: the top ${top.length} cards are ${seen}. ${words}.`, options, min: hide || spec.must ? 1 : 0, max: Math.min(most, options.length) } };
       }
     }
-    const pick = (ctx.answer || []).find((u) => top.includes(u) && fits(u)) || (hide ? top[0] : undefined);
+    const picks = spec.all ? top.filter(fits) : [...new Set((ctx.answer || []).filter((u) => top.includes(u) && fits(u)))].slice(0, most);
+    if (!picks.length && (hide || spec.must) && top.some(fits)) picks.push(top.find(fits));
+    if (picks.length > 1) {
+      const names = [];
+      for (const u of picks) {
+        const o = game.objects.get(u);
+        const { obj } = moveObject(game, o, spec.to === 'battlefield' ? 'battlefield' : 'hand', { by: null, quiet: true, controller: p.id });
+        if (obj && spec.to === 'battlefield' && spec.tapped) obj.tapped = true;
+        names.push(game.cardName(o));
+      }
+      const rest = top.filter((u) => !picks.includes(u) && game.objects.get(u)?.zone === 'library');
+      if (spec.rest === 'graveyard') for (const u of rest) moveObject(game, game.objects.get(u), 'graveyard', { by: null, quiet: true });
+      else { for (const u of rest) lib.splice(lib.indexOf(u), 1); lib.push(...(spec.order === 'any' ? rest : shuffle([...rest]))); }
+      return `${p.name} looked at the top ${top.length}: ${names.join(', ')} ${spec.to === 'battlefield' ? 'onto the battlefield' : 'into their hand'}, the rest ${spec.rest === 'graveyard' ? 'into their graveyard' : 'on the bottom'}`;
+    }
+    const pick = picks[0];
     let got = '';
     if (pick && hide) {
       const { obj } = moveObject(game, game.objects.get(pick), 'exile', { by: null, quiet: true, faceDown: true });
