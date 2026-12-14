@@ -30,36 +30,110 @@ export function finishAll() { for (const a of [...ourAnims]) { try { a.finish();
 
 function track(anim) { ourAnims.add(anim); anim.onfinish = anim.oncancel = () => ourAnims.delete(anim); return anim; }
 
-// from: DOMRect, el: the new node; animates its .tb-fly from `from` to where it is now
-function flyFrom(ctx, el, from, { fade = false, delay = 0 } = {}) {
+// from: DOMRect, el: the new node; animates its .tb-fly from `from` to where it is now.
+// kind: 'land' (a permanent arriving on the battlefield: it arcs over and lands with a thud),
+// 'draw' (a card turning face up as it comes off the library), or plain (an arc).
+function flyFrom(ctx, el, from, { fade = false, delay = 0, kind = '' } = {}) {
   const fly = el.querySelector('.tb-fly');
-  if (!fly || !from) return;
+  if (!fly || !from) return 0;
   const to = visRect(el);
-  if (!to.width) return;
+  if (!to.width) return 0;
   const s = from.width / to.width;
   const dx = (from.left + from.width / 2) - (to.left + to.width / 2);
   const dy = (from.top + from.height / 2) - (to.top + to.height / 2);
-  if (Math.abs(dx) < 2 && Math.abs(dy) < 2 && Math.abs(s - 1) < 0.02) return;
+  if (Math.abs(dx) < 2 && Math.abs(dy) < 2 && Math.abs(s - 1) < 0.02) return 0;
   const d = ctx.settings.duration;
-  const frames = ctx.settings.reduce
-    ? [{ opacity: 0 }, { opacity: 1 }]
-    : [{ transform: `translate(${dx}px, ${dy}px) scale(${s})`, opacity: fade ? 0.4 : 1 }, { transform: 'none', opacity: 1 }];
-  track(fly.animate(frames, { duration: ctx.settings.reduce ? Math.min(d, 120) : d + 40, delay, easing: 'cubic-bezier(.2,.7,.3,1)', fill: 'backwards' }));
+  if (ctx.settings.reduce) {
+    track(fly.animate([{ opacity: 0 }, { opacity: 1 }], { duration: Math.min(d, 120), delay, fill: 'backwards' }));
+    return 0;
+  }
+  const start = { transform: `translate(${dx}px, ${dy}px) scale(${s})${kind === 'draw' ? ' perspective(900px) rotateY(80deg)' : ''}`, opacity: fade ? 0.4 : 1 };
+  // the arc: halfway along it rises (more for a longer trip) and tips toward where it's going
+  const dist = Math.hypot(dx, dy);
+  const lift = Math.min(90, dist * 0.16);
+  const mid = (sc, extra = '') => ({ transform: `translate(${dx / 2}px, ${dy / 2 - lift}px) scale(${sc})${extra}`, opacity: 1, offset: 0.45 });
+  const midScale = ((s + 1) / 2) * 1.06;
+  const tip = `rotate(${dx > 0 ? -4 : 4}deg)`;
+  let frames, ms = d + 40;
+  if (kind === 'land') {
+    // over, down, a small bounce: it lands on the table
+    frames = [start, mid(midScale * 1.08, ` ${tip}`), { transform: 'scale(1.09)', offset: 0.72 }, { transform: 'scale(.97)', offset: 0.86 }, { transform: 'none' }];
+    ms = d + 190;
+    landRing(ctx, to, delay + Math.round(ms * 0.74));
+  } else if (dist > 120) {
+    frames = [start, mid(midScale, kind === 'draw' ? ' perspective(900px) rotateY(20deg)' : ` ${tip}`), { transform: 'none', opacity: 1 }];
+    ms = d + 90;
+  } else {
+    frames = [start, { transform: 'none', opacity: 1 }];
+  }
+  track(fly.animate(frames, { duration: ms, delay, easing: 'cubic-bezier(.25,.75,.35,1)', fill: 'backwards' }));
+  return ms;
 }
 
+// a ring of light spreading under a card that just landed on (or appeared on) the battlefield
+function landRing(ctx, r, delay = 0) {
+  if (ctx.settings.reduce || !r?.width) return;
+  const ring = h('div.tb-landring');
+  ring.style.left = `${r.left + r.width / 2}px`;
+  ring.style.top = `${r.top + r.height / 2}px`;
+  ring.style.width = `${r.width * 1.1}px`;
+  ring.style.height = `${r.height * 0.9}px`;
+  ctx.root.append(ring);
+  const a = track(ring.animate([{ opacity: 0, transform: 'translate(-50%, -50%) scale(.7)' }, { opacity: 0.85, offset: 0.25 }, { opacity: 0, transform: 'translate(-50%, -50%) scale(1.35)' }], { duration: 520, delay, easing: 'ease-out', fill: 'backwards' }));
+  const rm = () => ring.remove();
+  a.addEventListener('finish', rm);
+  a.addEventListener('cancel', rm);
+}
+
+// a card that appears from nowhere (a token, a card put onto the table by hand): on the battlefield it
+// materialises out of a flash with a ring; elsewhere it fades up
 function popIn(ctx, el, delay = 0) {
   const fly = el.querySelector('.tb-fly');
   if (!fly) return;
   const d = ctx.settings.duration;
-  track(fly.animate(ctx.settings.reduce ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 0, transform: 'scale(.85)' }, { opacity: 1, transform: 'none' }], { duration: d, delay, easing: 'ease-out', fill: 'backwards' }));
+  if (ctx.settings.reduce) { track(fly.animate([{ opacity: 0 }, { opacity: 1 }], { duration: d, delay, fill: 'backwards' })); return; }
+  if (el.dataset.zone === 'battlefield') {
+    track(fly.animate([
+      { opacity: 0, transform: 'scale(.6)', filter: 'brightness(2.6) blur(3px)' },
+      { opacity: 1, transform: 'scale(1.07)', filter: 'brightness(1.6) blur(0)', offset: 0.55 },
+      { opacity: 1, transform: 'none', filter: 'none' },
+    ], { duration: d + 200, delay, easing: 'cubic-bezier(.2,.8,.3,1)', fill: 'backwards' }));
+    landRing(ctx, visRect(el), delay + Math.round((d + 200) * 0.5));
+    return;
+  }
+  track(fly.animate([{ opacity: 0, transform: 'scale(.85)' }, { opacity: 1, transform: 'none' }], { duration: d, delay, easing: 'ease-out', fill: 'backwards' }));
+}
+
+// How a card looks on its way out, by where it's going: to the graveyard it greys and tips over, to
+// exile it flares white and burns away, to the library it turns face down, anywhere else it just goes.
+function leaveFrames(zone, dx, dy, s) {
+  const end = `translate(${dx}px, ${dy}px) scale(${s})`;
+  const half = `translate(${dx / 2}px, ${dy / 2}px) scale(${(s + 1) / 2})`;
+  if (zone === 'graveyard') return [
+    { transform: 'none', opacity: 1, filter: 'none' },
+    { transform: 'scale(1.03) rotate(-3deg)', filter: 'grayscale(.6) brightness(.75)', opacity: 1, offset: 0.22 },
+    { transform: `${end} rotate(${dx > 0 ? 14 : -14}deg)`, filter: 'grayscale(1) brightness(.5)', opacity: 0.25 },
+  ];
+  if (zone === 'exile') return [
+    { transform: 'none', opacity: 1, filter: 'none' },
+    { transform: 'scale(1.06)', filter: 'brightness(2.4) saturate(.3)', opacity: 1, offset: 0.25 },
+    { transform: `${half} scale(1.05)`, filter: 'brightness(3) saturate(0) blur(2px)', opacity: 0.55, offset: 0.6 },
+    { transform: end, filter: 'brightness(3) saturate(0) blur(5px)', opacity: 0 },
+  ];
+  if (zone === 'library') return [
+    { transform: 'none', opacity: 1 },
+    { transform: `${half} perspective(900px) rotateY(60deg)`, opacity: 0.9, offset: 0.6 },
+    { transform: `${end} perspective(900px) rotateY(90deg)`, opacity: 0.3 },
+  ];
+  return [{ transform: 'none', opacity: 1 }, { transform: end, opacity: 0.2 }];
 }
 
 // a ghost for a card that vanished into a hidden zone (library, opponent's hand) or a pile
-function ghostTo(ctx, oldEl, from, to, { delay = 0, hit = false } = {}) {
-  if (!from || !to) return;
+function ghostTo(ctx, oldEl, from, to, { delay = 0, hit = false, zone = '' } = {}) {
+  if (!from || !to) return 0;
   const g = h('div.tb-flyghost');
   const vis = oldEl.querySelector('.tb-face')?.cloneNode(true);
-  if (!vis) return;
+  if (!vis) return 0;
   g.style.setProperty('--cw', `${from.width}px`);
   g.style.left = `${from.left}px`; g.style.top = `${from.top}px`;
   g.append(vis);
@@ -68,13 +142,17 @@ function ghostTo(ctx, oldEl, from, to, { delay = 0, hit = false } = {}) {
   const dx = (to.left + to.width / 2) - (from.left + from.width / 2);
   const dy = (to.top + to.height / 2) - (from.top + from.height / 2);
   if (hit) track(vis.animate(HIT, { duration: HIT_MS, delay: Math.max(0, delay - HIT_MS) }));
-  const a = track(g.animate([{ transform: 'none', opacity: 1 }, { transform: `translate(${dx}px, ${dy}px) scale(${s})`, opacity: 0.2 }], { duration: ctx.settings.duration + 60, delay, easing: 'cubic-bezier(.4,.1,.6,1)' }));
+  const fancy = !ctx.settings.reduce && ['graveyard', 'exile', 'library'].includes(zone);
+  const ms = ctx.settings.duration + (fancy ? 200 : 60);
+  const frames = ctx.settings.reduce ? [{ opacity: 1 }, { opacity: 0 }] : leaveFrames(zone, dx, dy, s);
+  const a = track(g.animate(frames, { duration: ms, delay, easing: fancy ? 'cubic-bezier(.45,.05,.55,1)' : 'cubic-bezier(.4,.1,.6,1)' }));
   a.addEventListener('finish', () => g.remove());
   a.addEventListener('cancel', () => g.remove());
+  return delay + ms;
 }
 
 // before: snapshot(); call after the DOM reflects the new state
-export function playEvents(ctx, before, events, { pileRect, playerRect }) {
+export function playEvents(ctx, before, events, { pileRect, playerRect, pileBump = null }) {
   if (!ctx.settings.duration || !before) return;
   const fight = ctx.settings.reduce ? 0 : combat(ctx, before, events, playerRect);
   const zc = new Map(); // newUid -> event
@@ -83,6 +161,8 @@ export function playEvents(ctx, before, events, { pileRect, playerRect }) {
     if (ev.type === 'zoneChange') { if (ev.newUid) zc.set(ev.newUid, ev); gone.set(ev.uid, ev); }
   }
   const drawFor = new Set((events || []).filter((e) => e.type === 'draw').map((e) => e.pid));
+  const PILES = ['graveyard', 'exile', 'library'];
+  const bump = (ev, at) => { if (pileBump && PILES.includes(ev?.to)) pileBump(ev.owner ?? ev.by, ev.to, at); };
   let stagger = 0;
   for (const [uid, el] of ctx.nodes) {
     if (before.has(uid) || !el.isConnected) continue;
@@ -90,9 +170,15 @@ export function playEvents(ctx, before, events, { pileRect, playerRect }) {
     const zone = el.dataset.zone;
     let from = ev && before.get(ev.uid)?.rect;
     if (!from && ev) from = pileRect(ev.owner ?? ev.by, ev.from);
+    const drawn = zone === 'hand' && (ev ? ev.from === 'library' : drawFor.has(ctx.me));
     if (!from && zone === 'hand' && drawFor.has(ctx.me)) from = pileRect(ctx.me, 'library');
-    if (from) { flyFrom(ctx, el, from, { delay: zone === 'hand' ? stagger : 0 }); if (zone === 'hand') stagger += 60; }
-    else if (events?.length) popIn(ctx, el);
+    const kind = zone === 'battlefield' && ev && ev.from !== 'battlefield' ? 'land' : drawn ? 'draw' : '';
+    if (from) {
+      const delay = zone === 'hand' ? stagger : 0;
+      const ms = flyFrom(ctx, el, from, { delay, kind });
+      if (zone === 'hand') stagger += 60;
+      bump(ev, delay + ms);
+    } else if (events?.length) popIn(ctx, el);
   }
   // cards that left the visible table
   for (const [uid, { rect, el }] of before) {
@@ -101,7 +187,8 @@ export function playEvents(ctx, before, events, { pileRect, playerRect }) {
     if (!ev) continue;
     if (ev.newUid && ctx.nodes.get(ev.newUid)?.isConnected) continue; // flew to its new node already
     const to = pileRect(ev.owner ?? ev.by, ev.to);
-    ghostTo(ctx, el, rect, to, fight && ev.from === 'battlefield' ? { delay: fight, hit: true } : {});
+    const end = ghostTo(ctx, el, rect, to, { ...(fight && ev.from === 'battlefield' ? { delay: fight, hit: true } : {}), zone: ev.to });
+    bump(ev, end);
   }
 }
 
