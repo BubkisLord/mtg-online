@@ -358,6 +358,31 @@ export function handActions(card, info = null) {
       const where = permanentsOf(cuts(m[1]));
       if (where) found.push([m.index, { kind: 'goad', ...where, label: `Goad ${where.what}${ask(where)}` }]);
     }
+    // Token copies: "create a token that's a copy of this creature", "… of target creature you control",
+    // "… of equipped creature, except the token isn't legendary. That token gains haste.", "create a
+    // tapped and attacking token that's a copy of another target attacking creature"; one you click
+    // when the card names what to copy some other way ("that creature", "the sacrificed creature")
+    for (m of text.matchAll(/\bcreate (a|an|one|two|three|four|five|that many|X) (tapped and attacking )?tokens? (?:that's|that are) (?:a copy|copies) of ([^.,;]+?)(?:,? (?:and )?that's tapped and attacking(?: that player[^.)]*)?)?(?=[.,;)]|$| except| at the beginning)/gi)) {
+      if (isCondition(text, m.index) && !/^(?:when|whenever|at the beginning)\b/i.test(text.slice(0, m.index).split(/\. |\n/).pop())) continue;
+      const of = m[3].trim();
+      let where = null;
+      if (/^(~|this (?:creature|artifact|Vehicle|Equipment|enchantment|land|permanent))$/i.test(of)) where = { on: 'self', what: '~' };
+      else if (/^(equipped|enchanted) (creature|artifact|permanent)$/i.test(of)) where = { on: 'attached', what: of.toLowerCase() };
+      else if (/\b(card|graveyard|exiled|from your hand)\b/i.test(of)) continue; // a card, not a permanent on the table
+      else {
+        const t = /\btarget\b/i.test(of) && permanentsOf([of.replace(/^another target attacking creature$/i, 'another target creature')]);
+        where = t?.on === 'pick' ? t : { on: 'pick', filter: /creature/i.test(of) ? 'creature' : 'permanent', what: /creature/i.test(of) ? 'a creature' : 'a permanent' };
+      }
+      const n = /^that many|X$/i.test(m[1]) ? null : num(m[1]) || 1;
+      const rest = text.slice(m.index + m[0].length).split(/\n/)[0];
+      const attacking = !!m[2] || /that's tapped and attacking/i.test(m[0]);
+      const notLegendary = /^,? except (?:it|the tokens?|they) (?:isn't|aren't) legendary/i.test(rest);
+      const haste = /^[^.]*?\. (?:That token|It|They|Those tokens) gains? haste\b/i.test(rest) || /^[^.]*?\. (?:That token|It|They|Those tokens) gains? haste\b/i.test(rest.replace(/^,? except [^.]*/, ''));
+      const extras = [notLegendary && 'not legendary', attacking && 'tapped and attacking', haste && 'with haste'].filter(Boolean);
+      const what = where.on === 'self' ? '~' : where.on === 'attached' ? where.what : where.what;
+      found.push([m.index, { kind: 'copy', ...where, n, attacking, notLegendary, haste,
+        label: `Create ${n === 1 ? 'a token' : n == null ? 'X tokens' : `${NUMBER_WORD[n] || n} tokens`} that ${n === 1 ? "'s a copy" : 'are copies'} of ${what}${extras.length ? ` (${extras.join(', ')})` : ''}${where.on === 'pick' || n == null ? '…' : ''}`.replace("that 's", "that's") }]);
+    }
     // Threaten and friends: "gain control of target creature until end of turn. Untap that creature. It
     // gains haste until end of turn."; "… for as long as you control ~"; for good
     for (m of text.matchAll(/\bgain control of ((?:up to one )?target [^.;]+?|all [a-z ]+? (?:that player|target opponent|target player|your opponents) controls?)(?: (until end of turn|for as long as (?:you control ~|~ remains on the battlefield)))?(?=[.;]|$|, (?:untap|it|they|and)\b| and )/gi)) {
