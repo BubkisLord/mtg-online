@@ -794,7 +794,7 @@ Simplifications, for now: attack triggers resolve before blockers are declared (
 - [x] Tutorials in our own words: how to play Magic, using the table (by-hand buttons, giving keywords, counters and tokens), free-for-all and Commander and how they differ, and optional deep dives on combat, the stack, abilities, card types, keywords, mana and counters.
 - [x] A guided practice game on the real table: the learner against a bot with fixed, fully scripted decks, going first, with a coach panel that gives one tip for each moment of the game (`test/practice.test.js` plays whole games and checks a tip is there at every step).
 - [x] Links from a card's preview (and from a glossary panel) to the wiki pages for its types, effect and keywords.
-- [x] Lessons: one-turn puzzles on a set-up board, one idea each (attack, haste, flying, burn, equipment, a trick after blocks), with a hint, Try again and Next lesson. Instants wait until blockers are declared (rule 509.1), which the trick lesson depends on.
+- [x] Lessons: one-turn puzzles on a set-up board, one idea each (attack, haste, flying, burn, equipment, a trick after blocks), with a hint, Try again and Next lesson. The attacking player's spells wait until blockers are declared (rule 509.1), which the trick lesson depends on.
 - [ ] Next: more lessons (blocking on the bot's turn, the stack and a counterspell, an aura, first strike, trample, deathtouch), and coach tips for the deeper rules when they come up in a practice game.
 
 ## Risks and decisions

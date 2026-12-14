@@ -126,9 +126,10 @@ const blocksPending = (game, now = Date.now()) => (game.combat.defenders || []).
 });
 export const hasFlash = (card) => (card?.keywords || []).some((k) => /^flash$/i.test(k));
 export function timingProblem(game, pid, card, f) {
-  // Blocks are declared before anyone gets priority in the declare blockers step (rule 509.1), so a
-  // trick waits until the defenders have chosen.
-  if (card && f && game.turn?.step === 'blockers' && game.combat?.declared && blocksPending(game)) return 'once blockers are declared';
+  // Blocks are declared before the attacking player gets priority in the declare blockers step (rule
+  // 509.1), so the attacker's trick waits until the defenders have chosen. (A defender may still cast
+  // while choosing blocks: that prompt is their window, see turns.js pauseAt.)
+  if (card && f && pid === game.turn?.active && game.turn.step === 'blockers' && game.combat?.declared && blocksPending(game)) return 'once blockers are declared';
   if (!card || !f || /\bInstant\b/.test(f.type) || hasFlash(card)) return null;
   const t = game.turn;
   if (t?.active !== pid) return 'only on your own turn';

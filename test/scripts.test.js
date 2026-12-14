@@ -417,6 +417,7 @@ test('Fervent Champion pumps another attacking Knight; prowess grows Monastery S
   g.act(a.id, { type: 'declareAttackers' });
   resolveAll(g);
   if (knight) assert.equal(ptOf(g, obj(g, knight)).power, 3);
+  if (g.turn.step === 'blockers' && !g.combat.blocksDone.includes(b.id)) g.act(b.id, { type: 'declareBlockers' }); // the attacker casts once blocks are in (rule 509.1)
   cast(g, a.id, 'Lightning Bolt', { targets: [b.id] });
   assert.equal(g.zones.stack.length, 2, 'prowess triggered');
   resolveAll(g);
