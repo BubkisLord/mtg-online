@@ -16,6 +16,7 @@ import { orderedHand, saveHandOrder, layoutHand, gapIndex } from './hand.js';
 import { objectActions, libraryActions, opponentLibraryActions, playerActions, moveObj, tapObj, needsCast, canCast, whyNotCast, landNow, playFromHand, resolveStackObj, zoneOf, targetLabel } from './actions.js';
 import { snapshot, playEvents, finishAll } from './anim.js';
 import { renderOverlays } from './overlays.js';
+import { diffState, playFeedback, stackTargetLinks, dismissSpotlight } from './feedback.js';
 
 export function mountTable(host, { me, send, preview, onLeave, settings: settingsApi } = {}) {
   const root = h('div.tb-root', { tabindex: '-1' });
@@ -352,7 +353,7 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
   }
   const fx = (v) => v.toFixed(1);
   // one arrow from a to b, bowed by `bow` (a fraction of its length; sign picks the side)
-  function arrowSvg(id, a, b, colour, bow, { ghost = false } = {}) {
+  function arrowSvg(id, a, b, colour, bow, { ghost = false, badge = 'shield', cls = '' } = {}) {
     const dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy);
     if (len < 24) return '';
     const nx = -dy / len, ny = dx / len;
@@ -364,11 +365,14 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     const base = { x: b.x - ux * L * notch, y: b.y - uy * L * notch };
     const head = [[b.x, b.y], [b.x - ux * L + px * W, b.y - uy * L + py * W], [base.x, base.y], [b.x - ux * L - px * W, b.y - uy * L - py * W]].map(([x, y]) => `${fx(x)},${fx(y)}`).join(' ');
     const d = `M${fx(a.x)} ${fx(a.y)} Q${fx(c.x)} ${fx(c.y)} ${fx(base.x)} ${fx(base.y)}`;
-    return `<g class="tb-arrow${ghost ? ' ghost' : ''}" style="--seat:${colour}">`
+    const mark = badge === 'aim'
+      ? '<circle r="10.5"/><circle class="ring" r="5.2"/><path d="M0 -8 V-3 M0 3 V8 M-8 0 H-3 M3 0 H8"/>'
+      : '<circle r="10.5"/><path d="M0 -5.6 L4.6 -3.9 V0.4 C4.6 3.4 2.3 5.3 0 6.1 C-2.3 5.3 -4.6 3.4 -4.6 0.4 V-3.9 Z"/>';
+    return `<g class="tb-arrow${ghost ? ' ghost' : ''}${cls ? ` ${cls}` : ''}" style="--seat:${colour}">`
       + `<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${fx(a.x)}" y1="${fx(a.y)}" x2="${fx(b.x)}" y2="${fx(b.y)}"><stop offset="0" stop-color="${colour}"/><stop offset=".55" stop-color="${colour}"/><stop offset="1" stop-color="#ecd08a"/></linearGradient>`
       + `<path class="glow" d="${d}"/><path class="case" d="${d}"/><path class="body" d="${d}" stroke="url(#${id})"/><path class="flow" d="${d}"/>`
       + `<polygon class="headcase" points="${head}"/><polygon class="head" points="${head}"/>`
-      + `<g class="badge" transform="translate(${fx(a.x)} ${fx(a.y)})"><circle r="10.5"/><path d="M0 -5.6 L4.6 -3.9 V0.4 C4.6 3.4 2.3 5.3 0 6.1 C-2.3 5.3 -4.6 3.4 -4.6 0.4 V-3.9 Z"/></g>`
+      + `<g class="badge" transform="translate(${fx(a.x)} ${fx(a.y)})">${mark}</g>`
       + '</g>';
   }
   function drawCombatLines() {
@@ -418,6 +422,50 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     aimLayer.classList.toggle('snapped', svg !== '' && !svg.includes(' ghost'));
     if (aimLayer._h !== svg) { aimLayer.innerHTML = svg; aimLayer._h = svg; }
   }
+  // Target arrows: from the top spell or ability on the stack (or the one hovered in the stack panel)
+  // to each permanent, spell or player it targets, in its controller's colour, with a crosshair on
+  // the stack end. Drawn above the rail so they leave the stack panel cleanly.
+  el.targetLines = document.createElementNS(SVGNS, 'svg');
+  el.targetLines.classList.add('tb-targetlines');
+  root.insertBefore(el.targetLines, el.over);
+  ctx.stackHover = null;
+  function relRect(node) {
+    const r = node.getBoundingClientRect(), rr = root.getBoundingClientRect();
+    return { x: r.left - rr.left + r.width / 2, y: r.top - rr.top + r.height / 2, hw: r.width / 2, hh: r.height / 2 };
+  }
+  function targetFoot(t) {
+    const n = ctx.nodes.get(t);
+    if (n?.isConnected) {
+      if (n.dataset.zone === 'battlefield') return n.classList.contains('parked') ? null : footprint(n);
+      return n.getClientRects().length ? relRect(n) : null;
+    }
+    const p = plateFor(t);
+    return p?.isConnected && p.getClientRects().length ? relRect(p) : null;
+  }
+  function drawTargets() {
+    const st = ctx.state;
+    let svg = '';
+    if (st?.phase === 'playing') {
+      stackTargetLinks(st, ctx.stackHover).forEach((l, i) => {
+        const src = ctx.nodes.get(l.from);
+        if (!src?.isConnected || !src.getClientRects().length) return;
+        const f = relRect(src);
+        const to = targetFoot(l.to);
+        if (!to) return;
+        const a = { x: f.x - f.hw - 2, y: f.y };
+        const b = edgeToward(to, a.x, a.y, 4);
+        svg += arrowSvg(`tbTarget${i}`, a, b, playerColour(st, l.controller), a.y < b.y ? -0.14 : 0.14, { badge: 'aim', cls: 'target' });
+      });
+    }
+    el.targetLines.classList.toggle('still', !ctx.settings.duration);
+    if (el.targetLines._h !== svg) { el.targetLines.innerHTML = svg; el.targetLines._h = svg; }
+  }
+  el.stack.addEventListener('pointerover', (e) => {
+    const u = e.target.closest?.('.tb-stackitem')?.querySelector('.tb-obj[data-uid]')?.dataset.uid || null;
+    if (u !== ctx.stackHover) { ctx.stackHover = u; drawTargets(); }
+  });
+  el.stack.addEventListener('pointerleave', () => { if (ctx.stackHover) { ctx.stackHover = null; drawTargets(); } });
+
   let aim = null;
   root.addEventListener('pointermove', (e) => {
     if (!ctx.blockPick) { if (aim) { aim = null; drawAim(); } return; }
@@ -791,6 +839,7 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     layoutField();
     layoutHandNodes();
     drawCombatLines();
+    drawTargets();
   }
 
   function layoutSeatsCss() {
@@ -884,6 +933,10 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     renderOverlays(ctx);
     ui.refreshPick(); // nodes made or moved this update keep their glow while a choice is open
     if (before) playEvents(ctx, before, events, { pileRect, playerRect: (pid) => plateFor(pid)?.getBoundingClientRect() || null });
+    if (before) {
+      const fought = events.some((e) => e.type === 'combatDamage' && !e.adjusted);
+      playFeedback(ctx, diffState(ctx.shownState, state, { me: ctx.me, events }), { plateFor, delay: fought ? 420 : 0 });
+    }
     ctx.shownState = state;
     if (events?.length) eventEffects(events);
   }
@@ -1491,7 +1544,7 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     cancelAnimationFrame(roFrame);
     cancelAnimationFrame(artFrame); unsubTokenArt();
     clearTimeout(handHoverTimer); clearTimeout(pileTimer); hideFallbackPreview();
-    ui.cancelPick(); ui.closeMenu();
+    ui.cancelPick(); ui.closeMenu(); dismissSpotlight();
     ctx.preview?.closePreviews?.();
     for (const v of ctx.lifePending.values()) clearTimeout(v.timer);
     root.remove();

@@ -1,0 +1,180 @@
+// Feedback read from what changed between two states, so it shows whatever caused the change (a
+// scripted spell, a trigger, lifelink, a by-hand button, the other player's click):
+//   - life gained or lost: the plate flashes green or red and +N / −N floats up from it
+//   - damage marked on a creature outside combat: it flashes and shakes, −N floats off it
+//   - counters put on or taken off a permanent: +1/+1 ×2 (or −1 loyalty…) floats off it
+//   - a spell an opponent casts: shown large for a moment beside the stack, as it lands there
+// Combat damage keeps its own choreography (anim.js); this skips what combat already showed.
+import { h, cardOf, cardName, playerColour } from './util.js';
+import { renderCard } from '../card-frame.js';
+import { ptCounter } from '../counters.js';
+
+// ---------- what changed (pure; tested in test/table-feedback.test.js) ----------
+// prev, next: two client states of the same game. me: the viewer (null for a spectator).
+// events: the events that came with `next`. Returns lists of changes worth showing.
+export function diffState(prev, next, { me = null, events = [] } = {}) {
+  const out = { life: [], damage: [], counters: [], cast: [] };
+  if (!prev || !next || prev.phase !== 'playing' || next.phase !== 'playing') return out;
+  if (!events?.length) return out; // a resync or a reconnect: nothing happened just now
+  // combat damage is drawn by the combat animation (lunges, the plate's own −N)
+  const combat = events.find((e) => e.type === 'combatDamage' && !e.adjusted);
+  const combatPlayers = new Set(Object.entries(combat?.damage?.players || {}).filter(([, n]) => n > 0).map(([pid]) => pid));
+  const combatCreatures = new Set(Object.entries(combat?.damage?.creatures || {}).filter(([, n]) => n > 0).map(([uid]) => uid));
+  // my own life buttons already show their running total on the plate
+  const byHand = new Set(events.filter((e) => e.type === 'life' && e.by && e.by === me).map((e) => e.pid));
+
+  for (const p of next.players || []) {
+    const was = (prev.players || []).find((x) => x.id === p.id);
+    if (!was || typeof was.life !== 'number' || typeof p.life !== 'number') continue;
+    const delta = p.life - was.life;
+    if (!delta || byHand.has(p.id)) continue;
+    if (delta < 0 && combatPlayers.has(p.id)) continue;
+    out.life.push({ pid: p.id, delta });
+  }
+
+  const wasOnField = new Set(prev.zones?.battlefield || []);
+  for (const uid of next.zones?.battlefield || []) {
+    if (!wasOnField.has(uid)) continue; // new arrivals get their entry animation instead
+    const a = prev.objects?.[uid], b = next.objects?.[uid];
+    if (!a || !b) continue;
+    const dmg = (b.damage || 0) - (a.damage || 0);
+    if (dmg > 0 && !combatCreatures.has(uid)) out.damage.push({ uid, delta: dmg });
+    const kinds = new Set([...Object.keys(a.counters || {}), ...Object.keys(b.counters || {})]);
+    for (const kind of kinds) {
+      const d = (b.counters?.[kind] || 0) - (a.counters?.[kind] || 0);
+      if (d) out.counters.push({ uid, kind, delta: d });
+    }
+  }
+
+  const wasOnStack = new Set(prev.zones?.stack || []);
+  for (const uid of next.zones?.stack || []) {
+    if (wasOnStack.has(uid)) continue;
+    const o = next.objects?.[uid];
+    if (!o || o.ability || o.faceDown || o.controller === me) continue;
+    if (!next.cards?.[o.card]) continue;
+    out.cast.push(uid);
+  }
+  return out;
+}
+
+// Which stack items draw arrows to what they target: the hovered item if there is one, else the top
+// item. A target that left the battlefield and stack (or a player who is out) gets no arrow.
+// Returns [{ from: stack uid, to: uid or pid, controller }].
+export function stackTargetLinks(state, hoverUid = null) {
+  const stack = state?.zones?.stack || [];
+  if (!stack.length) return [];
+  const uid = hoverUid && stack.includes(hoverUid) ? hoverUid : stack.at(-1);
+  const o = state.objects?.[uid];
+  if (!o?.targets?.length) return [];
+  const shown = new Set([...(state.zones.battlefield || []), ...stack]);
+  const out = [];
+  for (const t of new Set(o.targets)) {
+    if (t === uid) continue;
+    const player = (state.players || []).find((p) => p.id === t);
+    if (player ? player.lost || player.conceded : !shown.has(t)) continue;
+    out.push({ from: uid, to: t, controller: o.controller });
+  }
+  return out;
+}
+
+// how a counter change reads: "+1/+1" (one put on), "+1/+1 ×2", "−1 loyalty", "+2 charge"; a P/T
+// counter taken off reads "−1 +1/+1"
+export function counterText(kind, delta) {
+  const n = Math.abs(delta);
+  const shown = String(kind).replace(/-/g, '−');
+  if (ptCounter(kind)) return delta > 0 ? `${shown}${n > 1 ? ` ×${n}` : ''}` : `−${n} ${shown}`;
+  return `${delta > 0 ? '+' : '−'}${n} ${shown}`;
+}
+
+// ---------- showing it ----------
+const HIT = [
+  { transform: 'none', filter: 'none' },
+  { transform: 'translateX(-5%) rotate(-3deg)', filter: 'brightness(1.6) sepia(1) saturate(4) hue-rotate(-30deg)', offset: 0.2 },
+  { transform: 'translateX(4%) rotate(2deg)', offset: 0.45 },
+  { transform: 'translateX(-2%)', offset: 0.7 },
+  { transform: 'none', filter: 'none' },
+];
+
+// text that floats up from the middle of `rect` and fades
+function floatText(ctx, rect, text, cls, { delay = 0, big = false } = {}) {
+  if (!rect?.width) return;
+  const f = h(`div.tb-float.${cls}${big ? '.big' : ''}`, { text });
+  f.style.left = `${rect.left + rect.width / 2}px`;
+  f.style.top = `${rect.top + rect.height / 2}px`;
+  ctx.root.append(f);
+  const reduce = ctx.settings.reduce;
+  const frames = reduce
+    ? [{ opacity: 0, transform: 'translate(-50%, -50%)' }, { opacity: 1, offset: 0.2 }, { opacity: 0, transform: 'translate(-50%, -50%)' }]
+    : [{ opacity: 0, transform: 'translate(-50%, -50%) scale(.6)' }, { opacity: 1, transform: 'translate(-50%, -90%) scale(1.2)', offset: 0.25 }, { opacity: 0, transform: 'translate(-50%, -230%) scale(1)' }];
+  const a = f.animate(frames, { duration: reduce ? 900 : 1150, delay, easing: 'ease-out', fill: 'both' });
+  a.onfinish = a.oncancel = () => f.remove();
+}
+
+// diff: from diffState. plateFor(pid) -> the player's plate element.
+export function playFeedback(ctx, diff, { plateFor, delay = 0 } = {}) {
+  if (!ctx.settings.duration) return;
+  const reduce = ctx.settings.reduce;
+  for (const { pid, delta } of diff.life) {
+    const p = plateFor?.(pid);
+    if (!p?.isConnected) continue;
+    const gain = delta > 0;
+    floatText(ctx, p.getBoundingClientRect(), gain ? `+${delta}` : `−${-delta}`, gain ? 'gain' : 'loss', { delay, big: true });
+    const glow = gain ? 'rgba(120, 220, 140, .85)' : 'rgba(255, 90, 60, .85)';
+    const frames = reduce || gain
+      ? [{ boxShadow: 'none' }, { boxShadow: `0 0 0 2px ${glow}, 0 0 28px ${glow}`, offset: 0.3 }, { boxShadow: 'none' }]
+      : [{ transform: 'none', boxShadow: 'none' }, { transform: 'translateX(-5px)', boxShadow: `0 0 0 2px ${glow}, 0 0 28px ${glow}`, offset: 0.2 }, { transform: 'translateX(4px)', offset: 0.45 }, { transform: 'none', boxShadow: 'none' }];
+    p.animate(frames, { duration: 600, delay, easing: 'ease-out' });
+  }
+  for (const { uid, delta } of diff.damage) {
+    const n = ctx.nodes.get(uid);
+    if (!n?.isConnected) continue;
+    const face = n.querySelector('.tb-face');
+    if (face && !reduce) face.animate(HIT, { duration: 360, delay });
+    floatText(ctx, face?.getBoundingClientRect() || n.getBoundingClientRect(), `−${delta}`, 'loss', { delay });
+  }
+  // counters: one float per card, the kinds joined
+  const byUid = new Map();
+  for (const c of diff.counters) { if (!byUid.has(c.uid)) byUid.set(c.uid, []); byUid.get(c.uid).push(counterText(c.kind, c.delta)); }
+  for (const [uid, texts] of byUid) {
+    const n = ctx.nodes.get(uid);
+    if (!n?.isConnected) continue;
+    const r = (n.querySelector('.tb-face') || n).getBoundingClientRect();
+    floatText(ctx, r, texts.join('  '), 'counter', { delay: delay + 80 });
+    const badges = n.querySelector('.tb-badges');
+    if (badges && !reduce) badges.animate([{ transform: 'scale(1.35)', filter: 'brightness(1.6)' }, { transform: 'none', filter: 'none' }], { duration: 420, delay: delay + 80, easing: 'ease-out' });
+  }
+  if (diff.cast.length) spotlight(ctx, diff.cast.at(-1));
+}
+
+// An opponent's spell, shown large beside the stack for a moment as it lands there. It never takes
+// clicks, and the next spotlight replaces it.
+let current = null;
+export function spotlight(ctx, uid) {
+  const st = ctx.state;
+  const o = st.objects?.[uid];
+  const c = o && cardOf(st, o);
+  if (!c) return;
+  current?.remove();
+  const who = st.players.find((p) => p.id === o.controller);
+  const card = renderCard(c, { size: 'hover', face: o.face || 0 });
+  const box = h('div.tb-spotlight', { 'aria-hidden': 'true', style: { '--seat': playerColour(st, o.controller) } },
+    h('div.tb-spot-cap', {}, h('b', { text: who?.name || 'Someone' }), ' casts ', h('span', { text: cardName(c, o.face || 0) })),
+    card);
+  ctx.root.append(box);
+  current = box;
+  const reduce = ctx.settings.reduce;
+  const hold = 1500;
+  const inMs = reduce ? 120 : 260, outMs = reduce ? 200 : 320;
+  const total = inMs + hold + outMs;
+  const a = box.animate(reduce
+    ? [{ opacity: 0 }, { opacity: 1, offset: inMs / total }, { opacity: 1, offset: (inMs + hold) / total }, { opacity: 0 }]
+    : [
+      { opacity: 0, transform: 'translate(40px, -50%) scale(.82) rotateY(-14deg)' },
+      { opacity: 1, transform: 'translate(0, -50%) scale(1.02) rotateY(0)', offset: inMs / total, easing: 'ease-out' },
+      { opacity: 1, transform: 'translate(0, -50%) scale(1)', offset: (inMs + hold) / total, easing: 'ease-in' },
+      { opacity: 0, transform: 'translate(60px, -50%) scale(.55)' },
+    ], { duration: total, fill: 'both' });
+  a.onfinish = a.oncancel = () => { box.remove(); if (current === box) current = null; };
+  box._anim = a;
+}
+export function dismissSpotlight() { current?._anim?.finish(); }

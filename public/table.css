@@ -703,3 +703,26 @@
 .tb-cardtile .tb-obj { pointer-events: none; }
 .tb-cardtile-cap { max-width: calc(var(--u) * 150); text-align: center; }
 .tb-cardtile-text { display: grid; place-items: center; min-width: calc(var(--u) * 150); min-height: calc(var(--u) * 80); padding: calc(var(--u) * 10); border-radius: calc(var(--u) * 10); border: 1px solid var(--tb-line-2); font-weight: 600; }
+
+/* feedback read from state changes (feedback.js): life, damage and counters float off what changed */
+.tb-float { position: fixed; z-index: 46; pointer-events: none; white-space: nowrap; font: 800 calc(var(--u) * 22) / 1 var(--tb-disp); text-shadow: 0 2px 0 rgba(0,0,0,.75), 0 0 calc(var(--u) * 12) rgba(0,0,0,.6); }
+.tb-float.big { font-size: calc(var(--u) * 34); }
+.tb-float.loss { color: #ff6b55; text-shadow: 0 2px 0 #3a0d06, 0 0 calc(var(--u) * 18) rgba(255, 80, 50, .8); }
+.tb-float.gain { color: #8ff0a4; text-shadow: 0 2px 0 #0b2a12, 0 0 calc(var(--u) * 18) rgba(90, 220, 120, .75); }
+.tb-float.counter { color: #ecd08a; font-size: calc(var(--u) * 18); letter-spacing: .02em; text-shadow: 0 2px 0 #241a08, 0 0 calc(var(--u) * 12) rgba(236, 208, 138, .6); }
+
+/* an opponent's spell, shown large beside the stack as it lands there */
+.tb-spotlight { position: absolute; top: var(--mid); right: calc(var(--rw) + var(--u) * 18); z-index: 24; display: flex; flex-direction: column; align-items: center; gap: calc(var(--u) * 10); pointer-events: none; transform: translateY(-50%); perspective: 900px; }
+.tb-spotlight .mtg-card { --w: calc(var(--tb-card) * 280) !important; box-shadow: 0 calc(var(--u) * 30) calc(var(--u) * 70) rgba(0,0,0,.7), 0 0 0 calc(var(--u) * 2) var(--seat, var(--tb-brass)), 0 0 calc(var(--u) * 40) rgba(236, 208, 138, .35); }
+.tb-spot-cap { font: 600 calc(var(--u) * 14) / 1.2 var(--tb-sans); color: var(--tb-ink); background: rgba(20,15,11,.92); padding: calc(var(--u) * 7) calc(var(--u) * 16); border-radius: 999px; border: 1px solid var(--seat, var(--tb-line-2)); max-width: calc(var(--u) * 340); text-align: center; }
+.tb-spot-cap b { color: var(--seat, var(--tb-brass-hi)); }
+.tb-spot-cap span { font-family: var(--tb-disp); color: var(--tb-brass-hi); }
+
+/* target arrows from the stack */
+.tb-targetlines { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; z-index: 6; }
+.tb-targetlines .tb-arrow { animation: tb-fade .18s ease-out; }
+.tb-arrow.target .body { stroke-dasharray: 10 6; }
+.tb-arrow.target .glow { opacity: .35; }
+.tb-arrow .badge .ring { fill: none; stroke: #ecd08a; stroke-width: 1.6; filter: none; }
+.tb-arrow.target .badge path { fill: none; stroke: #ecd08a; stroke-width: 1.6; stroke-linecap: round; }
+.tb-targetlines.still .flow { animation: none; }
