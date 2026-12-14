@@ -97,6 +97,8 @@ function compute(game, o) {
   const statics = onField ? allStatics(game) : [];
   // Abilities first (grants), so anthems can ask about them.
   for (const s of statics) if (s.grant && matches(game, s.filter || 'creature.you', o, s)) for (const k of [].concat(s.grant)) keywords.add(k);
+  // keyword counters (rule 122.1b): a flying counter gives flying, and so on
+  if (onField) for (const k of KEYWORD_WORDS) if (o.counters?.[k] > 0) keywords.add(k);
   let [p, t] = o.temp?.pt ? o.temp.pt : (f.pt ? f.pt.map(num) : [null, null]);
   const add = (dp, dt) => { if (p != null) p += dp; if (t != null) t += dt; };
   add(...counterPT(o.counters)); // +1/+1, -1/-1, +2/+1, -0/-1 …

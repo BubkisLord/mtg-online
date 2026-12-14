@@ -241,6 +241,7 @@ function readAssign(game, a) {
 function applyDamage(game, p, next, { mode, first }) {
   const c = game.combat;
   const prev = c.damage || { players: {}, creatures: {}, lifelink: {}, cmd: {}, deathtouch: [] };
+  if (!c.damage) c.shielded = {}; // a new damage step
   for (const pid of new Set([...Object.keys(prev.players), ...Object.keys(next.players)])) {
     const t = game.playerById(pid);
     if (!t || t.lost) continue;
@@ -250,7 +251,15 @@ function applyDamage(game, p, next, { mode, first }) {
   for (const uid of new Set([...Object.keys(prev.creatures), ...Object.keys(next.creatures)])) {
     const o = game.objects.get(uid);
     if (!o || o.zone !== 'battlefield') continue;
-    o.damage = Math.max(0, o.damage + (next.creatures[uid] || 0) - (prev.creatures[uid] || 0));
+    const delta = (next.creatures[uid] || 0) - (prev.creatures[uid] || 0);
+    // a shield counter takes the damage instead (once per combat damage step; a re-deal keeps it off)
+    c.shielded ||= {};
+    if (!c.shielded[uid] && delta > 0 && !prev.creatures[uid] && o.counters?.shield > 0) {
+      o.counters.shield -= 1; if (!o.counters.shield) delete o.counters.shield;
+      c.shielded[uid] = true;
+    }
+    if (c.shielded[uid]) continue;
+    o.damage = Math.max(0, o.damage + delta);
   }
   let extra = '';
   if (first && mode === 'auto') {
