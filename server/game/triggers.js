@@ -70,6 +70,9 @@ function sba(game) {
       }
     }
     if (/\bPlaneswalker\b/.test(c.type) && (o.counters.loyalty || 0) <= 0 && o.loyaltySet) { gone.push([o, 'has no loyalty left']); continue; }
+    // a battle with no defence left is defeated; one with no protector goes too (rule 704.5v, 704.5w)
+    if (/\bBattle\b/.test(c.type) && !/\bPlaneswalker\b/.test(c.type) && o.defenseSet && (o.counters.defense || 0) <= 0) { gone.push([o, 'is defeated (cast its back face by hand if it says so)']); continue; }
+    if (/\bBattle\b/.test(c.type) && o.defenseSet && o.protector === null) { gone.push([o, 'has no protector left']); continue; }
     // a Saga with as many lore counters as its last chapter, and no chapter ability of its own
     // waiting or on the stack, is sacrificed (rule 714.4)
     const saga = scriptOf(game, o)?.saga;

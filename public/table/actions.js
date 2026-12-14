@@ -526,6 +526,11 @@ function combatActions(ctx, uid) {
       if (!why) A.push({ label: `Attack${who}`, group: 'primary', run: () => { ctx.attackTarget = p.id; send({ type: 'attack', uid, target: p.id }); } });
       else A.push({ label: `Attack${who} anyway (${why.replace(/^it (has|is) /, '')})`, group: 'primary', run: () => send({ type: 'attack', uid, target: p.id, force: true }) });
     }
+    // opponents' planeswalkers and the battles it doesn't protect
+    for (const t of (ctx.attackOptions?.(null) || []).filter((x) => x.at)) {
+      if (!why) A.push({ label: `Attack ${t.label}`, group: 'primary', run: () => { ctx.attackTarget = t.key; send({ type: 'attack', uid, target: t.target, at: t.at }); } });
+      else A.push({ label: `Attack ${t.label} anyway (${why.replace(/^it (has|is) /, '')})`, group: 'primary', run: () => send({ type: 'attack', uid, target: t.target, at: t.at, force: true }) });
+    }
   } else if (state.phase === 'playing') {
     for (const p of opps) A.push({ label: `Mark as attacking${opps.length > 1 ? ` ${p.name}` : ''} (by hand)`, group: 'other', run: () => send({ type: 'attack', uid, target: p.id, force: true }) });
   }
