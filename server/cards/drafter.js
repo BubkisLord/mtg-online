@@ -10,7 +10,10 @@ import { TOKENS } from './tokens.js';
 
 export const stripReminder = (line) => line.replace(/\s*\([^)]*\)/g, '').trim();
 // "Flying, vigilance" or "Ward {2}": every word a keyword the engine runs by itself.
-export const KEYWORD_LINE = (line) => stripReminder(line).replace(/^Ward—(?:\{[^}]+\})*(?:,? ?Pay \d+ life)?\.?$/, 'Ward').split(/,\s*/).every((w) => { const k = KEYWORDS[w.replace(/\s*(\{[^}]+\})+$/, '').toLowerCase()]; return !!k && !k.alt && !k.activated && k.rules !== 'condition'; });
+// Commander deckbuilding keywords (Partner, Partner—Character select, Partner with X, Friends forever,
+// Choose a Background, Doctor's companion): checked when the deck is built (decks/format.js), nothing in play
+const DECKBUILDING = /^(?:Partner(?:—[A-Za-z' -]+| with [^(]+?)?|Friends forever|Choose a Background|Doctor's companion)$/;
+export const KEYWORD_LINE = (line) => DECKBUILDING.test(stripReminder(line).trim()) || stripReminder(line).replace(/^Ward—(?:\{[^}]+\})*(?:,? ?Pay \d+ life)?\.?$/, 'Ward').split(/,\s*/).every((w) => { const k = KEYWORDS[w.replace(/\s*(\{[^}]+\})+$/, '').toLowerCase()]; return !!k && !k.alt && !k.activated && k.rules !== 'condition'; });
 // A mana ability the engine taps for (mana.js), with pain damage or "only with N lands" riders.
 export const MANA_LINE = (line) => {
   const l = stripReminder(line);
@@ -54,9 +57,11 @@ export function targetPhrase(s) {
   if ((m = /^(.+?) (?:an opponent controls|you don't control|your opponents control)$/.exec(rest))) { rest = m[1]; quals.push('notYou'); }
   else if ((m = /^(.+?) you control$/.exec(rest))) { rest = m[1]; quals.push('you'); }
   if (/^cards? from a graveyard$/.test(rest)) return { filter: 'card', upTo };
-  if ((m = /^(creature|artifact|instant or sorcery)? ?cards? (?:from|in) your graveyard$/.exec(rest))) {
+  if ((m = /^(creature|artifact|enchantment|land|permanent|instant or sorcery)? ?cards? (?:with (power|mana value) (\d+) or (greater|less) )?(?:from|in) your graveyard$/.exec(rest))) {
     if (other) return null;
-    return { filter: ['card', m[1] === 'instant or sorcery' ? 'instantOrSorcery' : m[1] || null, 'yourGraveyard'].filter(Boolean).join('.'), upTo };
+    const kindQ = m[1] === 'instant or sorcery' ? 'instantOrSorcery' : m[1] === 'permanent' ? 'permanentCard' : m[1] || null;
+    const st = m[2] && `${m[2] === 'power' ? 'power' : 'mv'}${m[4] === 'less' ? 'Le' : ''}${m[3]}`;
+    return { filter: ['card', kindQ, 'yourGraveyard', st, ...quals].filter(Boolean).join('.'), upTo };
   }
   const words = rest.split(' ');
   // "artifact or enchantment", "creature or planeswalker"
@@ -190,6 +195,9 @@ export function countPhrase(phrase) {
   if (/^cards? in your hand$/.test(p)) return 'hand';
   if (/^instant and(?:\/or)? sorcery cards in your graveyard$/.test(p)) return 'card.yourGraveyard.instantOrSorcery';
   if (/^opponents? you have$/.test(p)) return 'opponents';
+  // "for each +1/+1 counter on ~" (Hangarback Walker; as it last existed when it has died)
+  let sc = /^((?:[+-]\d\/[+-]\d)|[a-z]+) counters? on ~$/.exec(p);
+  if (sc) return `selfCounters:${sc[1]}`;
   if (/^colors? of mana spent to cast (?:this spell|it|~|this creature)$/.test(p)) return 'colorsSpent'; // Converge
   let m = /^((?:[a-z]+ )*?)cards? in your graveyard$/.exec(p);
   if (m) {
@@ -404,6 +412,8 @@ export function sentence(s, ctx = {}) {
   if (/^exile all graveyards$/i.test(s)) return { effects: [{ exileGraveyard: true, to: 'eachPlayer' }] };
   if (/^exile each opponent's graveyard$/i.test(s)) return { effects: [{ exileGraveyard: true, to: 'eachOpponent' }] };
   if ((m = new RegExp(`^discard ${N} cards?$`, 'i').exec(s))) return { effects: [{ discard: num(m[1]) }] };
+  // "discard two cards unless you discard an artifact card" (Thirst for Knowledge)
+  if ((m = new RegExp(`^(?:then )?discard ${N} cards? unless you discard an? (artifact|creature|land|enchantment|instant|sorcery) card$`, 'i').exec(s))) return { effects: [{ discard: num(m[1]), unless: m[2][0].toUpperCase() + m[2].slice(1).toLowerCase() }] };
   if ((m = new RegExp(`^(each opponent|target opponent|target player) discards ${N} cards?$`, 'i').exec(s))) return /^each/i.test(m[1]) ? { effects: [{ discard: num(m[2]), to: 'eachOpponent' }] } : { target: { filter: m[1].split(' ')[1].toLowerCase() }, effects: [{ discard: num(m[2]), to: 'target' }] };
   if ((m = new RegExp(`^target (player|opponent) draws ${N} cards?$`, 'i').exec(s))) return { target: { filter: m[1].toLowerCase() }, effects: [{ draw: num(m[2]), to: 'target' }] };
   if ((m = /^target (player|opponent) creates (.+)$/i.exec(s))) { const tok = parseCreate(m[2]); return tok ? { target: { filter: m[1].toLowerCase() }, effects: [{ createToken: tok, to: 'target' }] } : null; }
@@ -491,6 +501,8 @@ export function sentence(s, ctx = {}) {
     if (m[3] === '~') return { effects: [{ addCounter: add, to: 'self' }] };
     if (t(m[3])) return { target: t(m[3]), effects: [{ addCounter: add }] };
   }
+  // any other named counter on itself: "put a page counter on ~", "put a charge counter on ~"
+  if ((m = new RegExp(`^put ${N} ([a-z]+) counters? on ~$`, 'i').exec(s)) && !/^(each|that|those|the|another)$/.test(m[2])) return { effects: [{ addCounter: { n: num(m[1]), kind: m[2] }, to: 'self' }] };
   if ((m = new RegExp(`^create ${N} tokens? that's a copy of (.+?)(, except it isn't legendary)?$`, 'i').exec(s))) {
     const n = num(m[1]);
     if (m[3]) { const tp = t(m[2]); return tp && /^creature(\.you)?$/.test(tp.filter) && !tp.upTo && !tp.count ? { target: tp, effects: [{ copyToken: n, notLegendary: true }] } : null; }
@@ -696,7 +708,7 @@ export function subjectOf(phrase) {
   if (m) { const f = filterOf(m[1]); return f ? { who: `${f}.other`, orSelf: true } : null; }
   m = /^(another|an?) (.+)$/.exec(phrase);
   if (m) { const f = filterOf(m[2]); return f ? { who: m[1] === 'another' ? `${f}.other` : f } : null; }
-  if (phrase === 'your commander') return { who: 'permanent.you.commander', orSelf: true };
+  if (phrase === 'your commander') return { who: 'permanent.you.commander', orSelf: 'commander' };
   return null;
 }
 // "creature you control with flying", "nontoken Zombie you control", "Dragon", "creature an opponent
@@ -725,7 +737,7 @@ export function filterOf(phrase) {
     else if (/^[A-Z][a-z]+$/.test(w)) quals.push(SINGULAR(w));
     else return null;
   }
-  if (kind === 'permanent' && !quals.some((q) => /^[A-Z]/.test(q) || ['creature', 'artifact', 'enchantment', 'land', 'chosenType'].includes(q))) return null;
+  if (kind === 'permanent' && !quals.some((q) => /^[A-Z]/.test(q) || ['creature', 'artifact', 'enchantment', 'land', 'chosenType', 'token'].includes(q))) return null;
   return [kind, ...quals].join('.');
 }
 // "if you control an artifact", "if you gained life this turn" -> a condition (triggers.js checkIf), or null.
@@ -831,7 +843,7 @@ function attachedBits(pred, filter) {
     else if ((k = /^has base power and toughness (\d+)\/(\d+)$/.exec(bit))) out.push({ basePt: [Number(k[1]), Number(k[2])], filter });
     else if ((k = /^has (.+)$/.exec(bit))) {
       const kws = k[1].split(/, and |, | and /);
-      if (!kws.every((w) => new RegExp(`^${GRANTABLE}$`).test(w))) return null;
+      if (!kws.every((w) => new RegExp(`^${GRANTABLE}$`).test(w) || /^ward \{\d+\}$/.test(w))) return null;
       out.push({ grant: kws, filter });
     }
     else if (bit === "can't block") out.push({ grant: ['cantBlock'], filter });
@@ -861,6 +873,11 @@ function activatedLine(line, name) {
   let onlyIf = null;
   const oi = / Activate only if ([^.]+)\.$/.exec(line);
   if (oi) { onlyIf = conditionOf(oi[1]); if (!onlyIf) return null; line = line.slice(0, oi.index); }
+  // "{1}, {T}, Remove a page counter from ~: Draw a card." (Tome of Legends): counters off it as a cost
+  let removeCounters = null;
+  const shown = line;
+  const rc = new RegExp(`^([^:]*?),? Remove ${N} ((?:[+-]\\d\\/[+-]\\d)|[a-z]+) counters? from ~(?=:)`).exec(line);
+  if (rc) { removeCounters = { n: num(rc[2]), kind: rc[3] }; line = rc[1] + line.slice(rc[0].length); }
   const m = /^((?:\{[^}]+\}|, )*(?:, )?(?:Sacrifice ~|Sacrifice (?:a|an|another) [A-Za-z]+)?): (.+?)(?: Activate only as a sorcery\.)?$/.exec(line);
   if (!m || !m[1] || /\bAdd\b/.test(m[2])) return null;
   // "Sacrifice a Goblin", "Sacrifice another creature": a cost paid with one of your permanents
@@ -882,7 +899,7 @@ function activatedLine(line, name) {
   let part;
   try { part = partOf(m[2]); } finally { xFromCost = was; }
   if (!part) return null;
-  return { cost, ...(sacrificeCost && { sacrificeCost }), ...(/Activate only as a sorcery\.$/.test(line) ? { speed: 'sorcery' } : {}), ...(once && { oncePerTurn: true }), ...part, ...(onlyIf && { if: part.if ? [part.if, onlyIf] : onlyIf }), text: (oi ? `${line}${oi[0]}` : line).replace(/~/g, name) };
+  return { cost, ...(sacrificeCost && { sacrificeCost }), ...(removeCounters && { removeCounters }), ...(/Activate only as a sorcery\.$/.test(line) ? { speed: 'sorcery' } : {}), ...(once && { oncePerTurn: true }), ...part, ...(onlyIf && { if: part.if ? [part.if, onlyIf] : onlyIf }), text: (oi ? `${shown}${oi[0]}` : shown).replace(/~/g, name) };
 }
 
 // What a Clone may copy and its exceptions ("it's an artifact in addition to its other types", "it
@@ -1049,7 +1066,7 @@ function draftScriptX(card) {
   if (!lines.length) return null;
   const script = { status: 'full', drafted: true };
   const spell = /\b(Instant|Sorcery)\b/.test(type);
-  const selfWords = /\b(this (?:creature|land|artifact|enchantment|spell|Equipment|Aura|Vehicle|Spacecraft|token)|this)\b(?= (?:deals|enters|dies|attacks|gets|gains|leaves|has|can't|is the chosen type|enter as a copy|or another))|(?<=Sacrifice )this (?:creature|land|artifact|enchantment|Vehicle|Spacecraft)|(?<=(?:counters?|counter) on )this (?:creature|artifact|Spacecraft)/gi;
+  const selfWords = /\b(this (?:creature|land|artifact|enchantment|spell|Equipment|Aura|Vehicle|Spacecraft|token)|this)\b(?= (?:deals|enters|dies|attacks|gets|gains|leaves|has|can't|is the chosen type|enter as a copy|or another))|(?<=Sacrifice )this (?:creature|land|artifact|enchantment|Vehicle|Spacecraft)|(?<=(?:counters?|counter) (?:on|from) )this (?:creature|artifact|enchantment|land|Spacecraft)/gi;
   let did = false, manual = false, spellLines = null, overload = false;
   // "Choose one —" then "• …" lines: a modal spell, each mode a part
   const HEAD = /^Choose (one|two|one or more|one or both)(?: —|\. If you control a commander as you cast (?:this spell|~|[^,]+), you may choose both instead\.)$/;
@@ -1200,7 +1217,7 @@ function draftScriptX(card) {
     // "Instant and sorcery spells you cast cost {1} less to cast." (spells: 'Instant|Sorcery')
     if (!spell && (m = /^(Instant|Artifact|Enchantment|Creature) and (sorcery|enchantment|artifact|instant) spells you cast cost \{(\d)\} less to cast\.$/.exec(line))) { (script.static ||= []).push({ costLess: Number(m[3]), spells: `${m[1]}|${m[2][0].toUpperCase()}${m[2].slice(1)}` }); did = true; continue; }
     if (!spell && (m = /^Noncreature spells you cast cost \{(\d)\} less to cast\.$/.exec(line))) { (script.static ||= []).push({ costLess: Number(m[1]), spells: '!Creature' }); did = true; continue; }
-    if (!spell && (m = new RegExp(`^~ enters with ${N} (\\+1/\\+1|-1/-1|loyalty|charge|oil|shield|stun) counters? on it\\.$`).exec(line))) { (script.entersWith ||= {})[m[2]] = num(m[1]); did = true; continue; }
+    if (!spell && (m = new RegExp(`^~ enters with ${N} (\\+1/\\+1|-1/-1|[a-z]+) counters? on it\\.$`).exec(line))) { (script.entersWith ||= {})[m[2]] = num(m[1]); did = true; continue; }
     if (!spell && /^(?:~|This creature) enters prepared\.$/.test(line)) { script.entersPrepared = true; did = true; continue; }
     // Converge: "This creature enters with a +1/+1 counter on it for each color of mana spent to cast it."
     if (!spell && (m = /^~ enters with an? (\+1\/\+1|[a-z]+) counter on it for each color of mana spent to cast it\.$/.exec(line))) { (script.entersWith ||= {})[m[1]] = 'colorsSpent'; did = true; continue; }
