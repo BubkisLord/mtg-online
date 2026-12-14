@@ -98,6 +98,7 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
     if (to === 'battlefield' && from === 'stack' && old.kicked) obj.kicked = old.kicked; // "if it was kicked"
     if (to === 'battlefield' && from === 'stack' && old.x) obj.x = old.x; // "When ~ enters, create X tokens"
     if (to === 'battlefield' && from === 'stack' && old.colorsSpent) obj.colorsSpent = old.colorsSpent; // Converge
+    if (to === 'battlefield' && from === 'stack' && old.face) obj.face = old.face; // the face it was cast as (an MDFC's back, a Siege's)
     if (to === 'battlefield') {
       cloneOnEntry(game, obj, enter, from === 'stack' ? old.x || 0 : 0);
       chooseColorOnEntry(game, obj, enter);
@@ -107,7 +108,8 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
     // "enters with N +1/+1 counters on it" (a script's `entersWith: { kind: n }`)
     if (to === 'battlefield') {
       // a planeswalker enters with its printed loyalty
-      const printed = game.card(obj.card);
+      const card = game.card(obj.card);
+      const printed = card?.faces?.[obj.face || 0] ?? card; // the face it enters as (a battle's loyalty and defence are on its face)
       if (/\bPlaneswalker\b/.test(printed?.type || '') && /^\d+$/.test(String(printed.loyalty ?? ''))) { obj.counters.loyalty = Number(printed.loyalty); obj.loyaltySet = true; }
       // a battle enters with its printed defence, protected by an opponent its controller chooses
       // (rule 310.11a; `enter.protector`, picked as it's cast), else the next one in turn order

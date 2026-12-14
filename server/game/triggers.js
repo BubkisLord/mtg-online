@@ -20,6 +20,10 @@ import { legalTargets, targetCount, targetName, targetWord, pickTargets, slotTar
 import { matches, countOf, handCardFits } from './targets-filter.js';
 import { KEYWORDS } from '../cards/keywords.js';
 import { scriptByName } from '../cards/registry.js';
+
+// A battle with no defence left is defeated (rule 704.5v); a Siege then casts its back face.
+const DEFEATED = 'is defeated';
+export const isSiege = (game, o) => { const c = game.card(o?.card); return !!c && c.faces?.length > 1 && /\bSiege\b/.test(c.faces[0]?.type || c.type || ''); };
 import { parseCost, solve, manaSources, sourcesFor, applyPayment, costText } from './mana.js';
 
 const MAX_SETTLE = 50;
@@ -71,7 +75,7 @@ function sba(game) {
     }
     if (/\bPlaneswalker\b/.test(c.type) && (o.counters.loyalty || 0) <= 0 && o.loyaltySet) { gone.push([o, 'has no loyalty left']); continue; }
     // a battle with no defence left is defeated; one with no protector goes too (rule 704.5v, 704.5w)
-    if (/\bBattle\b/.test(c.type) && !/\bPlaneswalker\b/.test(c.type) && o.defenseSet && (o.counters.defense || 0) <= 0) { gone.push([o, 'is defeated (cast its back face by hand if it says so)']); continue; }
+    if (/\bBattle\b/.test(c.type) && !/\bPlaneswalker\b/.test(c.type) && o.defenseSet && (o.counters.defense || 0) <= 0) { gone.push([o, DEFEATED]); continue; }
     if (/\bBattle\b/.test(c.type) && o.defenseSet && o.protector === null) { gone.push([o, 'has no protector left']); continue; }
     // a Saga with as many lore counters as its last chapter, and no chapter ability of its own
     // waiting or on the stack, is sacrificed (rule 714.4)
@@ -87,8 +91,10 @@ function sba(game) {
     changed = true;
   }
   for (const [o, why] of gone) {
-    moveObject(game, o, 'graveyard', { by: null, quiet: true });
+    const { obj } = moveObject(game, o, 'graveyard', { by: null, quiet: true });
     game.emit('sba', { uid: o.uid, text: `${game.cardName(o)} ${why}, so it goes to the graveyard.` }, { by: null, manual: false });
+    // a Siege: "When it's defeated, exile it, then you may cast it transformed without paying its mana cost"
+    if (obj && why === DEFEATED && isSiege(game, obj)) (game.trig ||= []).push({ type: 'defeated', uid: obj.uid, card: obj.card, controller: o.controller });
     changed = true;
   }
   // The legend rule: two legendary permanents with one name and one controller: they keep one.
@@ -176,6 +182,10 @@ function collect(game, ev) {
       each('creatureYouControlDies', (x) => x.controller === ev.controller && x.uid !== ev.oldUid);
       if (ev.snap) watchers('dies', ev.snap, ev.attached);
     }
+  }
+  if (ev.type === 'defeated') {
+    const nm = game.card(ev.card)?.name || 'The battle';
+    add(ev.uid, ev.card, ev.controller, { on: 'defeated', text: `When ${nm} is defeated, exile it, then you may cast it transformed without paying its mana cost.`, do: [{ castTransformed: true }] }, ev);
   }
   if (ev.type === 'attack') {
     const a = game.objects.get(ev.uid);
@@ -395,7 +405,7 @@ export const choiceFor = (game, pid) => (game.choices || []).find((c) => c.pid =
 export const waitingOnChoice = (game) => (game.choices || [])[0] || null;
 
 // The `choose` action: { id, values: [...] } (a subset of the option values, min..max of them).
-export function choose(game, p, a, { resolveTop, cascade }) {
+export function choose(game, p, a, { resolveTop, cascade, cast }) {
   const c = (game.choices || []).find((x) => x.id === a.id);
   if (!c) throw new GameError('That choice is no longer open');
   if (c.pid !== p.id) throw new GameError('That choice is not yours');
@@ -448,6 +458,13 @@ export function choose(game, p, a, { resolveTop, cascade }) {
     for (const o of picks) moveObject(game, o, 'graveyard', { by: p.id, quiet: true });
     if (act === 'discard' && picks.length) (game.trig ||= []).push({ type: 'discards', pid: p.id, n: picks.length });
     game.emit('byHand', { text: `${p.name} ${act === 'discard' ? 'discarded' : 'sacrificed'} ${names.join(', ') || 'nothing'} for ${source}.` }, { by: p.id });
+  } else if (c.kind === 'castTransformed') {
+    const o = game.objects.get(c.resume.uid);
+    if (!o || o.zone !== 'exile') return;
+    if (values[0] === 'cast') {
+      try { cast?.(p, { uid: o.uid, transformed: true }); } catch (e) { game.emit('cast', { text: `${game.cardName(o)} couldn't be cast transformed (${e.message}); it stays in exile.` }, { by: null, manual: false }); }
+    } else game.emit('cast', { text: `${p.name} didn't cast ${game.card(o.card)?.faces?.[1]?.name || game.cardName(o)}; ${game.cardName(o)} stays in exile.` }, { by: p.id });
+    if (o.zone === 'exile') delete o.castTransformedBy;
   } else if (c.kind === 'cascade') {
     cascade?.(p, c, values);
   } else if (c.kind === 'resolve') {

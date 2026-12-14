@@ -322,7 +322,7 @@ export class Game {
         throw new GameError('Finish mulligans first');
       case 'playing':
         if (p.lost) throw new GameError('You are out of this game');
-        if (type === 'choose') return choose(this, p, action, { resolveTop, cascade: (pl, c, values) => cascadeChose(this, pl, c, values, (pp, act) => SANDBOX.cast(this, pp, act)) });
+        if (type === 'choose') return choose(this, p, action, { resolveTop, cascade: (pl, c, values) => cascadeChose(this, pl, c, values, (pp, act) => SANDBOX.cast(this, pp, act)), cast: (pp, act) => SANDBOX.cast(this, pp, act) });
         if (this.choices?.length && WAIT_FOR_CHOICE.has(type)) {
           const c = this.choices[0];
           throw new GameError(c.pid === p.id ? `Choose first: ${c.prompt}` : `Waiting for ${this.playerName(c.pid)} to choose`);

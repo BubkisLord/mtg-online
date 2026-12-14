@@ -16,7 +16,7 @@ import { afterSpell, castFaces, maxX, costText, parseCost, taxFor, timingProblem
 import { scriptByName } from '../cards/registry.js';
 import { characteristics, hasKeyword, isCreature } from './layers.js';
 import { legalTargets, pickTargets, targetName, targetCount, xTargets, slotsStillLegal, canTarget } from './targets.js';
-import { checkIf } from './triggers.js';
+import { checkIf, ask } from './triggers.js';
 import { matches, withAmounts, handCardFits, handCardWords } from './targets-filter.js';
 import { tokenSpec } from '../cards/tokens.js';
 import { shuffle } from './util.js';
@@ -312,6 +312,18 @@ const EFFECTS = {
     const from = ctx.name || (so ? game.cardName(so) : 'an ability');
     (p.emblems ||= []).push({ from, text: v.text, static: v.static });
     game.emit('emblem', { pid: p.id, text: `${p.name} gets an emblem from ${from}: "${v.text}"` }, { by: null, manual: false });
+  },
+  // a defeated Siege's trigger: exile it from the graveyard, then its controller may cast its back face free
+  castTransformed(game, ctx) {
+    const o = game.objects.get(ctx.event?.uid);
+    if (!o || o.zone !== 'graveyard') return `${ctx.name}: the card has left the graveyard`;
+    const front = game.cardName(o);
+    const { obj } = moveObject(game, o, 'exile', { by: null, quiet: true });
+    const back = game.card(obj?.card)?.faces?.[1];
+    if (!obj || !back) return `${front} is exiled`;
+    obj.castTransformedBy = ctx.controller;
+    ask(game, { pid: ctx.controller, kind: 'castTransformed', private: false, prompt: `Cast ${back.name}, ${front}'s back face, without paying its mana cost?`, options: [{ value: 'cast', label: `Cast ${back.name} free`, card: obj.card }, { value: 'no', label: 'Don\u2019t cast it (it stays in exile)' }], min: 1, max: 1, resume: { uid: obj.uid } });
+    return `${front} is exiled; ${game.playerName(ctx.controller)} may cast ${back.name} free`;
   },
   exileIfDies(game, ctx, _v, eff) {
     for (const t of who(game, ctx, eff.to)) { const o = objOf(game, t); if (o?.zone === 'battlefield') { o.temp ||= {}; o.temp.exileIfDies = true; } }

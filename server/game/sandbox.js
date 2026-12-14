@@ -171,8 +171,11 @@ export const SANDBOX = {
     if (o.zone === 'exile' && o.adventureBy && (a.face ?? 0) !== 0) throw new GameError('A card on an adventure is cast as its creature');
     const card = game.card(o.card);
     const faces = castFaces(card);
-    const face = a.face == null ? 0 : int(a.face, 'face', 0, Math.max(0, faces.length - 1));
-    const f = faces[face];
+    // a defeated Siege, cast transformed (its back face) free from exile as its trigger resolves
+    const transformed = a.transformed === true;
+    if (transformed && !(o.zone === 'exile' && o.castTransformedBy === p.id && card?.faces?.length > 1)) throw new GameError('Only a defeated Siege is cast transformed, as its trigger resolves');
+    const face = transformed ? 1 : a.face == null ? 0 : int(a.face, 'face', 0, Math.max(0, faces.length - 1));
+    const f = transformed ? { face: 1, name: card.faces[1].name, cost: '', type: card.faces[1].type || '' } : faces[face];
     if (f && isLandType(f.type)) throw new GameError('Lands are played, not cast');
     const to = a.to ?? 'stack';
     if (to !== 'stack' && to !== 'battlefield') throw new GameError('A spell goes on the stack');
@@ -182,7 +185,7 @@ export const SANDBOX = {
     // Timing: sorcery-speed spells wait for your main phase and an empty stack. `anyway` is the escape
     // for cards that change the rules (flash from another card, "cast as though it had flash").
     // Rebound: cast from exile in its controller's upkeep, without paying its mana cost
-    const rebound = o.zone === 'exile' && (reboundNow(game, o, p.id) || freeFromExile(game, o, p.id)); // rebound, Hideaway: free
+    const rebound = transformed || (o.zone === 'exile' && (reboundNow(game, o, p.id) || freeFromExile(game, o, p.id))); // rebound, Hideaway, a Siege's back face: free
     const late = rebound ? null : timingProblem(game, p.id, card, f);
     if (late && !a.anyway) throw new GameError(`${name} can be cast ${late}`);
     // An alternative cost (flashback from a graveyard, evoke, spectacle): named, or flashback by
@@ -311,7 +314,7 @@ export const SANDBOX = {
       copyOf.prepared = false;
     } else ({ obj } = moveObject(game, o, to, { by: p.id, controller: p.id, enter: to === 'battlefield' ? enter : null }));
     if (obj && enter && to === 'stack') obj.enter = enter;
-    if (obj && face && ['modal_dfc', 'adventure', 'prepare', 'split'].includes(card?.layout)) obj.face = face;
+    if (obj && face && (transformed || ['modal_dfc', 'adventure', 'prepare', 'split'].includes(card?.layout))) obj.face = face;
     if (obj && targets) obj.targets = targets;
     if (obj && modes) obj.modes = modes;
     if (obj && modeTargets) obj.modeTargets = modeTargets;
