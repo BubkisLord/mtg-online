@@ -4,7 +4,7 @@
 import { resolveTop } from './stack.js';
 import { GameError } from './errors.js';
 import { ZONES, isHiddenZone, zoneList, newObject, moveObject, drawCards, shuffleLibrary, canSee, cleanType, searchOptions, searchWords, setController, graveyardOptions, graveyardPut } from './zones.js';
-import { nextStep, endTurn, playerLeaves, isAway, AWAY_MS, untapPermanents, discardToHandSize } from './turns.js';
+import { afterBlocks, nextStep, endTurn, playerLeaves, isAway, AWAY_MS, untapPermanents, discardToHandSize } from './turns.js';
 import { maybeBeginPlay } from './mulligan.js';
 import { COMBAT } from './combat.js';
 import { castFaces, isLandType, isPermanentType, paymentFor, applyPayment, costText, manaSources, timingProblem, landProblem, landPlayFrom, altCostsFor, painOf, kickerOf, kickedCost, helpAvailable, helpFrom, reboundNow, freeFromExile } from './mana.js';
@@ -989,6 +989,8 @@ export const SANDBOX = {
 
   // Combat (combat.js): attack, declareAttackers, block, declareBlockers, combatDamage.
   ...COMBAT,
+  // the last blocks in: combat moves on by itself when the attacker has nothing left to do first
+  declareBlockers(game, p, a) { COMBAT.declareBlockers(game, p, a); afterBlocks(game); },
 
   note(game, p, a) {
     const o = onBattlefield(game, p, a.uid);

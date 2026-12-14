@@ -219,14 +219,15 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     return n;
   }
 
-  function clickNode(uid, n) {
+  function clickNode(uid, n, e) {
     const st = ctx.state;
     const o = st.objects[uid];
     if (!o || !ctx.me || n.dataset.zone !== 'battlefield') return;
     const c = st.combat, step = st.turn?.step;
     const creature = isCreature(cardOf(st, o), o.face);
     // declare attackers: click your creatures to toggle them
-    if (c && step === 'attackers' && !c.declared && st.turn.active === ctx.me && o.controller === ctx.me && creature) return toggleAttack(uid);
+    // (Shift-click: pick several, then let go of Shift to send them all at one target)
+    if (c && step === 'attackers' && !c.declared && st.turn.active === ctx.me && o.controller === ctx.me && creature) return e?.shiftKey ? selectAttacker(uid) : toggleAttack(uid);
     // declare blockers: click one of your creatures, then the attacker it blocks
     if (c && step === 'blockers' && c.declared && c.defenders?.includes(ctx.me) && !c.blocksDone?.includes(ctx.me)) {
       if (o.controller === ctx.me && creature) {
@@ -256,25 +257,65 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     if (!o.goadedBy?.includes(target)) return target;
     return livingOpps().find((p) => !o.goadedBy.includes(p.id))?.id || target;
   };
+  // Who this creature may attack: every opponent, or (goaded) those who didn't goad it, where there are any.
+  const attackOptions = (o) => {
+    const opps = livingOpps();
+    const others = opps.filter((p) => !o.goadedBy?.includes(p.id));
+    return others.length ? others : opps;
+  };
+  // Ask who to attack when there is more than one choice, every time (the last pick is the default).
+  async function askAttackTarget(opps, title, sub) {
+    if (opps.length === 1) return opps[0].id;
+    const def = opps.some((p) => p.id === ctx.attackTarget) ? ctx.attackTarget : opps[0].id;
+    const target = await ui.choose(title, opps.map((p) => ({ label: p.name, value: p.id, primary: p.id === def })), { sub });
+    if (target) ctx.attackTarget = target;
+    return target || null;
+  }
+  const showAttack = (uid, target) => { const o = ctx.state.objects[uid]; if (!o) return; o.attacking = target; ctx.nodes.get(uid)?.classList.toggle('attacking', !!target); };
+  const redrawCombat = () => { markCombat(); renderAction(); layoutField(); drawCombatLines(); };
   async function toggleAttack(uid, { force = false } = {}) {
     const st = ctx.state, o = st.objects[uid];
     // shown at once (the server's state follows), so a quick second click toggles it back
-    const show = (target) => { o.attacking = target; ctx.nodes.get(uid)?.classList.toggle('attacking', !!target); markCombat(); renderAction(); layoutField(); drawCombatLines(); };
+    const show = (target) => { showAttack(uid, target); redrawCombat(); };
     if (o.attacking) { show(null); return ctx.send({ type: 'attack', uid, target: null }); }
     const why = cantAttackReason(cardOf(st, o), o);
     if (why && !force) { ui.toast(`${cardName(cardOf(st, o), o.face)} can’t attack: ${why}. Right-click it to attack anyway.`, { kind: 'error', ms: 3600 }); return undefined; }
-    const opps = livingOpps();
-    let target = opps.length === 1 ? opps[0].id : (opps.some((p) => p.id === ctx.attackTarget) ? ctx.attackTarget : null);
-    if (!target) {
-      target = await ui.choose('Attack whom?', opps.map((p, i) => ({ label: p.name, value: p.id, primary: i === 0 })), { sub: 'Your next attackers go at the same player; pick another from a creature’s menu.' });
-      if (!target) return undefined;
-      ctx.attackTarget = target;
-    }
-    if (!force) target = goadTarget(o, target);
+    const opps = force ? livingOpps() : attackOptions(o);
+    const target = await askAttackTarget(opps, `Attack whom with ${cardName(cardOf(st, o), o.face)}?`, 'Hold Shift and click several creatures to send them at one player together.');
+    if (!target || ctx.state.combat?.declared) return undefined;
     show(target);
     return ctx.send({ type: 'attack', uid, target, ...(force ? { force: true } : {}) });
   }
   ctx.toggleAttack = toggleAttack;
+
+  // Shift-click: gather attackers, then on letting go of Shift choose one target for all of them.
+  ctx.attackSel = new Set();
+  const markSel = () => { for (const [u, node] of ctx.nodes) node.classList.toggle('attack-sel', ctx.attackSel.has(u)); };
+  function selectAttacker(uid) {
+    const st = ctx.state, o = st.objects[uid];
+    if (o.attacking) return toggleAttack(uid);
+    const why = cantAttackReason(cardOf(st, o), o);
+    if (why) { ui.toast(`${cardName(cardOf(st, o), o.face)} can’t attack: ${why}.`, { kind: 'error', ms: 3000 }); return undefined; }
+    if (livingOpps().length === 1) return toggleAttack(uid);
+    if (ctx.attackSel.has(uid)) ctx.attackSel.delete(uid); else ctx.attackSel.add(uid);
+    if (ctx.attackSel.size === 1 && !ctx.attackSelHinted) { ctx.attackSelHinted = true; ui.toast('Let go of Shift to choose who they attack'); }
+    markSel();
+    return undefined;
+  }
+  async function sendAttackGroup() {
+    const st = ctx.state, c = st.combat;
+    const uids = [...ctx.attackSel].filter((u) => { const o = st.objects[u]; return o && !o.attacking && o.controller === ctx.me; });
+    ctx.attackSel.clear(); markSel();
+    if (!uids.length || !c || c.declared || st.turn?.step !== 'attackers') return;
+    const target = await askAttackTarget(livingOpps(), `Attack whom with ${plural(uids.length, 'creature')}?`, 'They all attack this player (a goaded one goes at someone else if it must).');
+    if (!target || ctx.state.combat?.declared) return;
+    for (const uid of uids) { const o = ctx.state.objects[uid]; if (!o) continue; const t = goadTarget(o, target); showAttack(uid, t); ctx.send({ type: 'attack', uid, target: t }); }
+    redrawCombat();
+  }
+  const onShiftUp = (e) => { if (e.key === 'Shift' && ctx.attackSel.size) sendAttackGroup(); };
+  document.addEventListener('keyup', onShiftUp);
+  const onBlurSel = () => { if (ctx.attackSel.size) { ctx.attackSel.clear(); markSel(); } };
+  window.addEventListener('blur', onBlurSel);
 
   // my creatures that could attack and aren't yet
   function readyAttackers() {
@@ -288,13 +329,8 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
   async function allAttack() {
     const st = ctx.state, uids = readyAttackers();
     if (!uids.length) return;
-    const opps = livingOpps();
-    let target = opps.length === 1 ? opps[0].id : null;
-    if (!target) {
-      target = await ui.choose('Attack whom?', opps.map((p, i) => ({ label: p.name, value: p.id, primary: p.id === ctx.attackTarget || (!ctx.attackTarget && i === 0) })), { sub: `All ${plural(uids.length, 'creature')} attack this player.` });
-      if (!target || ctx.state !== st) return;
-      ctx.attackTarget = target;
-    }
+    const target = await askAttackTarget(livingOpps(), 'Attack whom?', `All ${plural(uids.length, 'creature')} attack this player.`);
+    if (!target || ctx.state !== st) return;
     for (const uid of uids) { const t = goadTarget(st.objects[uid], target); st.objects[uid].attacking = t; ctx.send({ type: 'attack', uid, target: t }); }
     ctx.send({ type: 'declareAttackers' });
   }
@@ -1126,21 +1162,25 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     const st = ctx.state.stops;
     if (!st || step === 'untap') return;
     const which = stopCtx();
-    if (which === 'mine' && ALWAYS_STOP.includes(step)) { ctx.ui.toast('Your main phases always stop for you'); return; }
+    if (which === 'mine' && ALWAYS_STOP.includes(step) && !st.skip) { ctx.ui.toast('Your main phases always stop for you'); return; }
     const s = new Set(st[which]);
     s.has(step) ? s.delete(step) : s.add(step);
     ctx.send({ type: 'stops', [which]: [...s] });
   }
   const toggleFull = () => { if (ctx.state.stops) ctx.send({ type: 'stops', full: !ctx.state.stops.full }); };
+  // Auto-skip (on by default): main phases with nothing to play, blocks with nothing that can block and
+  // the deal-damage prompt go by on their own.
+  const toggleSkip = () => { if (ctx.state.stops) ctx.send({ type: 'stops', skip: !ctx.state.stops.skip }); };
   const LADDER = [['Beginning', ['untap', 'upkeep', 'draw']], ['', ['main1']], ['Combat', ['beginCombat', 'attackers', 'blockers', 'damage', 'endCombat']], ['', ['main2']], ['Ending', ['end', 'cleanup']]];
   const LADDER_LABEL = { ...STEP_LABEL, beginCombat: 'Begin combat', main1: 'Main phase 1', main2: 'Main phase 2' };
   function renderLadder() {
     const st = ctx.state;
     const my = st.stops;
     const which = stopCtx();
-    const stops = new Set(my ? (my.full ? STEPS : which === 'mine' ? [...ALWAYS_STOP, ...my.mine] : my.theirs) : []);
-    const fixed = (s) => which === 'mine' && ALWAYS_STOP.includes(s);
-    const stopTitle = (s) => (!my ? LADDER_LABEL[s] : s === 'untap' ? `${LADDER_LABEL[s]} · no one gets to act here` : fixed(s) ? `${LADDER_LABEL[s]} · your main phases always stop`
+    const stops = new Set(my ? (my.full ? STEPS : which === 'mine' ? [...(my.skip ? [] : ALWAYS_STOP), ...my.mine] : my.theirs) : []);
+    const fixed = (s) => which === 'mine' && ALWAYS_STOP.includes(s) && !my?.skip;
+    const stopTitle = (s) => (!my ? LADDER_LABEL[s] : s === 'untap' ? `${LADDER_LABEL[s]} · no one gets to act here` : fixed(s) ? `${LADDER_LABEL[s]} · your main phases always stop (turn Auto-skip off to keep it so)`
+      : which === 'mine' && ALWAYS_STOP.includes(s) && !stops.has(s) ? `${LADDER_LABEL[s]} · waits when you have something to play · click to always stop here`
       : `${LADDER_LABEL[s]} · click to ${stops.has(s) ? 'remove the' : 'set a'} stop ${which === 'mine' ? 'on your turn' : 'on other players’ turns'}`);
     const activeP = st.players.find((p) => p.id === st.turn?.active);
     const mine = st.turn?.active === ctx.me;
@@ -1149,7 +1189,7 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     const playing = st.phase === 'playing';
     const html = `<div class="tb-ladhead" style="--seat:${activeP ? playerColour(st, activeP.id) : 'var(--tb-brass)'}"><span class="tb-turnno">Turn ${st.turn?.number ?? 0}</span><span class="tb-whose">${playing ? (mine ? 'Your turn' : `${esc(activeP?.name || '')}’s turn`) : st.phase === 'mulligan' ? 'Mulligans' : ''}</span></div>`
       + LADDER.map(([name, g]) => `<div class="tb-ladgroup${g.includes(cur) ? ' here' : ''}">${name ? `<span class="tb-ladname">${name}</span>` : ''}${g.map((s) => `<button type="button" class="tb-step${playing && s === cur ? ' cur' : ''}${playing && STEPS.indexOf(s) < curI ? ' past' : ''}${stops.has(s) ? ' stop' : ''}${fixed(s) ? ' fixed' : ''}" data-act="stop" data-step="${s}" title="${esc(stopTitle(s))}"><i class="tb-stopdot"></i><span>${STEP_LABEL[s]}</span></button>`).join('')}</div>`).join('')
-      + (my ? `<div class="tb-ladkey"><i class="tb-stopdot"></i><span class="tb-ladfor">${which === 'mine' ? 'Your turn' : 'Their turns'}</span><button type="button" class="tb-fullctl${my.full ? ' on' : ''}" data-act="fullControl" title="Full control: stop at every step (${kb('fullControl')})">Full control</button></div>` : '');
+      + (my ? `<div class="tb-ladkey"><i class="tb-stopdot"></i><span class="tb-ladfor">${which === 'mine' ? 'Your turn' : 'Their turns'}</span><button type="button" class="tb-fullctl${my.full ? ' on' : ''}" data-act="fullControl" title="Full control: stop at every step (${kb('fullControl')})">Full control</button><button type="button" class="tb-fullctl tb-autoskip${my.skip ? ' on' : ''}" data-act="autoSkip" title="Auto-skip: main phases with nothing to play, blocks with nothing that can block, and the deal-damage prompt go by on their own">Auto-skip</button></div>` : '');
     if (el.ladder._h !== html) { el.ladder.innerHTML = html; el.ladder._h = html; }
     el.ladder.classList.toggle('mine', mine);
     el.ladder.style.setProperty('--seat', activeP ? playerColour(st, activeP.id) : 'var(--tb-brass)');
@@ -1203,7 +1243,7 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     else if (st.phase === 'mulligan') { main = 'Mulligans'; sub = 'Choose your hand'; mode = 'off'; }
     else if (st.phase === 'ended') { main = 'Game over'; sub = 'Results'; mode = 'results'; }
     else if (st.phase !== 'playing') { main = 'Waiting'; mode = 'off'; }
-    else if (st.priority?.mine) { main = 'Pass'; sub = st.priority.step ? 'move on' : 'let it resolve'; mode = 'pass'; }
+    else if (st.priority?.mine) { main = 'Pass'; sub = st.priority.step === 'damage' ? 'damage dealt · move on' : st.priority.step ? 'move on' : 'let it resolve'; mode = 'pass'; }
     else if (st.priority?.step) { const w = st.priority.players.filter((id) => !st.priority.passed.includes(id)).map((id) => st.players.find((p) => p.id === id)?.name).filter(Boolean); main = 'Waiting'; sub = `on ${w.join(', ')}`; mode = 'off'; }
     else if (st.zones.stack.length) { main = 'Stack'; sub = 'resolving…'; mode = 'off'; }
     else if (mine && st.discard > 0) { main = `Discard ${st.discard}`; sub = 'down to 7 cards'; mode = 'discard'; }
@@ -1400,7 +1440,7 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
       case 'endTurn': return ctx.send({ type: 'endTurn' });
       case 'primary': return primary();
       case 'allAttack': return allAttack();
-      case 'adjust-damage': return damagePanel(st.combat?.damage);
+      case 'adjust-damage': if (st.priority?.mine && st.priority.step) ctx.send({ type: 'hold' }); return damagePanel(st.combat?.damage); // the window waits while you adjust
       case 'resolve': return resolveStackObj(ctx, t.dataset.uid);
       case 'pass': return ctx.send({ type: 'pass' });
       case 'discard': return discardDown();
@@ -1408,6 +1448,7 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
       case 'counter': return counterNow(e?.shiftKey);
       case 'stop': return toggleStop(t.dataset.step);
       case 'fullControl': return toggleFull();
+      case 'autoSkip': return toggleSkip();
       case 'zoom': ctx.zoomPid = ctx.zoomPid === t.dataset.pid ? null : t.dataset.pid; layout(); return;
       case 'settings': return openSettings();
       case 'table-menu': return ui.openMenu([
@@ -1609,6 +1650,8 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
 
   function destroy() {
     document.removeEventListener('keydown', onKey);
+    document.removeEventListener('keyup', onShiftUp);
+    window.removeEventListener('blur', onBlurSel);
     window.removeEventListener('storage', onSettings);
     window.removeEventListener('mtg:settings', onSettings);
     destroyed = true;

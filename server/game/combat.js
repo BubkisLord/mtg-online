@@ -471,6 +471,14 @@ function declareBlockers(game, p, a) {
   game.emit('declareBlockers', { pid: p.id, uids: mine.map((b) => b.uid), text }, { by: p.id });
 }
 
+// A defender with no creature that can block and nothing to cast is done blocking without a prompt.
+export function noBlockers(game, p) {
+  const c = game.combat;
+  if (!c?.declared || !c.defenders.includes(p.id) || c.blocksDone.includes(p.id)) return;
+  c.blocksDone.push(p.id);
+  game.emit('declareBlockers', { pid: p.id, uids: [], auto: true, text: `${p.name} has nothing that can block.` }, { by: null, manual: false });
+}
+
 // Combat damage. From declare blockers (the attacking player, once every defender has blocked) it is
 // always worked out by the engine. In the damage step, before it ends and while nobody has lost to
 // it, any player may send `assign` (the numbers each player and creature should have taken) to adjust.

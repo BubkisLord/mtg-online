@@ -22,6 +22,7 @@ function playing({ mode = '1v1', n = mode === '1v1' ? 2 : 3 } = {}) {
   }
   g.start(byPid);
   for (const p of g.players) g.act(p.id, { type: 'keep' });
+  for (const p of g.players) g.act(p.id, { type: 'stops', skip: false }); // one prompt at a time here
   return { g, a: g.players[0], b: g.players[1], c: g.players[2] };
 }
 const obj = (g, uid) => g.objects.get(uid);

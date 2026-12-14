@@ -43,7 +43,10 @@ let db = CardDB.load(DATA_DIR);
 let importing = null;
 const games = new Map(); // code -> { game, sockets: Map<playerId, Set<ws>>, sentSeq, waiting }
 // kicked: seat tokens and accounts the host removed from the lobby (they may still watch).
-const newEntry = (game) => ({ game, sockets: new Map(), kicked: new Set(), lastActivity: Date.now(), sentSeq: game.eventSeq, waiting: false });
+// emptySince: when the last person left (null while anyone is connected). A game nobody has been in
+// for EMPTY_MS is removed, save and all.
+const newEntry = (game) => ({ game, sockets: new Map(), kicked: new Set(), lastActivity: Date.now(), sentSeq: game.eventSeq, waiting: false, emptySince: Date.now() });
+const EMPTY_MS = Number(process.env.EMPTY_GAME_MS ?? 10 * 60 * 1000);
 
 // A game in progress is saved at every turn, at game over, and whenever everyone has left it,
 // so a restart or a dropped connection never loses more than the current turn.
@@ -226,6 +229,7 @@ function attach(ws, entry, player) {
   entry.sockets.get(player.id).add(ws);
   player.connected = true;
   entry.waiting = false;
+  entry.emptySince = null;
   entry.lastActivity = Date.now();
   clearTimeout(entry.closeTimer); entry.closeTimer = null;
   send(ws, { type: 'joined', code: entry.game.code, playerId: player.id, token: player.token });
@@ -254,6 +258,7 @@ function closeGame(entry) {
   entry.sockets.clear();
 }
 function closeIfEmpty(entry) {
+  if (!anyoneHere(entry)) entry.emptySince ||= Date.now();
   if (anyoneHere(entry) || entry.closeTimer) return;
   // A game in progress waits (saved) for its players to rejoin with their seat tokens.
   if (inProgress(entry.game)) { entry.waiting = true; persist(entry); return; }
@@ -529,6 +534,20 @@ function purgeIdle(now = Date.now()) {
   }
 }
 setInterval(purgeIdle, 600000).unref();
+
+// A game nobody has been in for ten minutes (bots don't count) is removed, its save too: it leaves
+// the open-games list and can't be rejoined.
+function dropEmpty(now = Date.now()) {
+  for (const e of [...games.values()]) {
+    if (anyoneHere(e)) { e.emptySince = null; continue; }
+    e.emptySince ||= now;
+    if (now - e.emptySince < EMPTY_MS) continue;
+    console.log(`Removed game ${e.game.code}: nobody has been in it for ${Math.round(EMPTY_MS / 60000)} minutes.`);
+    closeGame(e);
+    deleteGame(e.game.code);
+  }
+}
+setInterval(dropEmpty, Math.max(250, Math.min(30000, EMPTY_MS / 4))).unref();
 
 // Save every game in progress on the way down, so a restart resumes mid-turn.
 function shutdown() {
