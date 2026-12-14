@@ -399,7 +399,8 @@ export function playerLeaves(game, p, reason) {
   for (const o of [...game.objects.values()]) {
     if (o.owner === p.id && !['library', 'hand', 'graveyard', 'command'].includes(o.zone)) removeObject(game, o);
     else if (o.controller === p.id && o.owner !== p.id) o.controller = o.owner;
-    if (o.attacking === p.id) { o.attacking = null; o.blocked = false; }
+    if (o.attacking === p.id) { o.attacking = null; o.attackPerm = null; o.blocked = false; }
+    if (o.protector === p.id) o.protector = null; // a battle with no protector is put into the graveyard
   }
   if (game.phase === 'playing' && game.turn.active === p.id) { clearEndOfTurn(game); passTurn(game); advance(game); }
 }

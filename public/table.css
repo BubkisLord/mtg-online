@@ -592,6 +592,9 @@
 .tb-obj.cant-attack .tb-face > * { filter: grayscale(.7) brightness(.7); }
 .tb-choose-blockers .tb-obj.can-block .tb-face > * { box-shadow: 0 0 0 calc(var(--u) * 2) rgba(127, 180, 255, .55), 0 calc(var(--cw) * .06) calc(var(--cw) * .16) rgba(0,0,0,.5); cursor: pointer; }
 .tb-obj.attack-sel .tb-face > * { box-shadow: 0 0 0 calc(var(--u) * 3) #e2a24f, 0 0 calc(var(--u) * 24) rgba(226, 162, 79, .8) !important; }
+/* a planeswalker or battle that creatures are attacking */
+.tb-obj.under-attack .tb-face > * { box-shadow: 0 0 0 calc(var(--u) * 3) #d9493b, 0 0 calc(var(--u) * 22) rgba(217, 73, 59, .75) !important; }
+.tb-obj.under-attack::after { content: '⚔ ' attr(data-attackers); position: absolute; top: calc(var(--u) * -10); left: 50%; transform: translateX(-50%); z-index: 5; font: 700 max(11px, calc(var(--ut) * 12)) / 1 var(--tb-sans); padding: calc(var(--u) * 3) calc(var(--u) * 8); border-radius: 999px; background: #d9493b; color: #fff; pointer-events: none; white-space: nowrap; }
 .tb-obj.block-pick .tb-face > * { box-shadow: 0 0 0 calc(var(--u) * 3) var(--tb-blue), 0 0 calc(var(--u) * 24) rgba(127, 180, 255, .8); }
 .tb-obj.block-target .tb-face > * { cursor: crosshair; box-shadow: 0 0 0 calc(var(--u) * 3) #e0735e, 0 0 calc(var(--u) * 24) rgba(224, 115, 94, .75); }
 .tb-obj.blocking .tb-face > * { box-shadow: 0 0 0 calc(var(--u) * 2) var(--tb-blue), 0 0 calc(var(--u) * 18) rgba(127, 180, 255, .55), 0 calc(var(--cw) * .06) calc(var(--cw) * .16) rgba(0,0,0,.5); }

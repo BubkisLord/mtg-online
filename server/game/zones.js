@@ -32,7 +32,7 @@ export function newObject(game, { card = null, owner, controller = owner, zone, 
     uid: game.newUid(), card, owner, controller, zone,
     tapped: false, faceDown: !!faceDown, face: 0, counters: {},
     attachedTo: null, damage: 0, summoningSick: zone === 'battlefield', isCommander, commanderId,
-    token, temp: { pt: null, keywords: [] }, revealedTo: [], revealUntil: 0, attacking: null, blocking: null, blocked: false, blockOrder: 0, note: '', madeMana: null, chosenColor: null, chosenType: null, addTypes: null,
+    token, temp: { pt: null, keywords: [] }, revealedTo: [], revealUntil: 0, attacking: null, attackPerm: null, blocking: null, blocked: false, blockOrder: 0, note: '', madeMana: null, chosenColor: null, chosenType: null, addTypes: null,
   };
   game.objects.set(obj.uid, obj);
   return obj;
@@ -109,6 +109,18 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
       // a planeswalker enters with its printed loyalty
       const printed = game.card(obj.card);
       if (/\bPlaneswalker\b/.test(printed?.type || '') && /^\d+$/.test(String(printed.loyalty ?? ''))) { obj.counters.loyalty = Number(printed.loyalty); obj.loyaltySet = true; }
+      // a battle enters with its printed defence, protected by an opponent (rule 310.11): the next one
+      // in turn order (choosing another is not yet offered)
+      if (/\bBattle\b/.test(printed?.type || '') && /^\d+$/.test(String(printed.defense ?? ''))) {
+        obj.counters.defense = Number(printed.defense); obj.defenseSet = true;
+        const seats = game.players.filter((x) => !x.lost);
+        const at = seats.findIndex((x) => x.id === obj.controller);
+        const prot = at < 0 ? null : [...seats.slice(at + 1), ...seats.slice(0, at)][0];
+        if (prot) {
+          obj.protector = prot.id;
+          game.emit('protector', { uid: obj.uid, pid: prot.id, text: `${game.playerName(prot.id)} protects ${game.cardName(obj)}.` }, { by: null, manual: false });
+        }
+      }
       if (scriptOf(game, obj)?.entersPrepared) obj.prepared = true; // "This creature enters prepared."
       for (const [kind, v] of Object.entries(scriptOf(game, obj)?.entersWith || {})) {
         const n = v === 'X' ? (from === 'stack' ? old.x || 0 : 0) : v === 'kicked' ? (from === 'stack' ? old.kicked || 0 : 0) : v === 'colorsSpent' ? (from === 'stack' ? old.colorsSpent || 0 : 0) : v;
@@ -328,7 +340,7 @@ export function setController(game, o, pid, { until = null, link = null } = {}) 
   const from = o.stolen?.from ?? o.controller;
   o.controller = pid;
   o.summoningSick = true;
-  o.attacking = null; o.blocking = null; o.blocked = false;
+  o.attacking = null; o.attackPerm = null; o.blocking = null; o.blocked = false;
   if (until || link) o.stolen = { from: from === pid ? o.owner : from, until, link };
   else delete o.stolen;
   if (o.stolen && o.stolen.from === pid) delete o.stolen;
@@ -347,7 +359,7 @@ export function releaseControl(game, which) {
     if (x.controller === to) continue;
     x.controller = to;
     x.summoningSick = true;
-    x.attacking = null; x.blocking = null; x.blocked = false;
+    x.attacking = null; x.attackPerm = null; x.blocking = null; x.blocked = false;
     game.emit('control', { uid: x.uid, to, text: `${game.cardName(x)} goes back to ${game.playerName(to)}.` }, { by: null, manual: false });
   }
 }
@@ -356,7 +368,7 @@ export function clearEndOfTurn(game) {
   releaseControl(game, (x) => x.stolen.until === 'eot');
   for (const uid of game.zones.battlefield) {
     const o = game.objects.get(uid);
-    o.damage = 0; o.deathtouched = false; o.temp = { pt: null, keywords: [] }; o.attacking = null; o.blocking = null; o.blocked = false; o.blockOrder = 0;
+    o.damage = 0; o.deathtouched = false; o.temp = { pt: null, keywords: [] }; o.attacking = null; o.attackPerm = null; o.blocking = null; o.blocked = false; o.blockOrder = 0;
   }
 }
 

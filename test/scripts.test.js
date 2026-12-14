@@ -44,6 +44,9 @@ const throwsGame = (fn, re) => assert.throws(fn, (e) => e instanceof GameError &
 function toHand(g, pid, name) {
   const lib = zone(g, pid, 'library');
   const uid = lib.find((u) => obj(g, u).card === ref(name));
+  // every copy already drawn (some shuffles deal them all into the opening hand): use one of those
+  const drawn = !uid && zone(g, pid, 'hand').find((u) => obj(g, u).card === ref(name));
+  if (drawn) return drawn;
   assert.ok(uid, `${name} is in the library`);
   g.act(pid, { type: 'peek', n: lib.length });
   g.act(pid, { type: 'peekDone', hand: [uid] });
