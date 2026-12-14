@@ -750,3 +750,9 @@
 
 /* a card landing on (or appearing on) the battlefield: a ring of light spreads under it */
 .tb-landring { position: fixed; z-index: 3; pointer-events: none; border-radius: 14%; border: calc(var(--u) * 2) solid rgba(255, 236, 190, .75); box-shadow: 0 0 calc(var(--u) * 18) rgba(255, 220, 150, .55), inset 0 0 calc(var(--u) * 14) rgba(255, 220, 150, .35); transform: translate(-50%, -50%); }
+
+/* leaving the stack: a ring where it resolved (its controller's colour), fizzled (grey) or was countered (with a word) */
+.tb-burst { position: fixed; z-index: 45; pointer-events: none; border-radius: 50%; border: calc(var(--u) * 3) solid var(--burst); background: radial-gradient(circle, color-mix(in srgb, var(--burst) 45%, transparent) 0%, transparent 62%); box-shadow: 0 0 calc(var(--u) * 30) var(--burst); transform: translate(-50%, -50%); }
+.tb-burst.fizzled { border-style: dashed; box-shadow: none; }
+.tb-stackword { position: fixed; z-index: 46; pointer-events: none; white-space: nowrap; font: 800 max(18px, calc(var(--ut) * 26)) / 1 var(--tb-disp); letter-spacing: .08em; text-transform: uppercase; color: #dff0ff; text-shadow: 0 0 calc(var(--u) * 14) #4d9cff, 0 2px 0 rgba(0,0,0,.7), 0 0 2px #000; transform: translate(-50%, -50%) rotate(-8deg); }
+.tb-stackword.fizzled { color: #e6e1d8; text-shadow: 0 0 calc(var(--u) * 10) rgba(0,0,0,.6), 0 2px 0 rgba(0,0,0,.7); }
