@@ -853,6 +853,34 @@ const EFFECTS = {
     for (const o of os) o.temp = { ...o.temp, creature: true };
     return os.length ? `${os.map((o) => game.cardName(o)).join(', ')} became an artifact creature until end of turn` : null;
   },
+  // "Until end of turn, this land becomes a 3/3 red and green Elemental creature with hexproof. It's
+  // still a land." { animate: { pt: [3, 3], types: ['Elemental'], colors: ['R', 'G'], keywords: ['hexproof'], artifact? }, to? }
+  animate(game, ctx, spec, eff) {
+    const out = [];
+    for (const t of who(game, ctx, eff.to)) {
+      const o = objOf(game, t);
+      if (!o || o.zone !== 'battlefield') continue;
+      const { lasting, ...anim } = spec;
+      if (lasting) o.animated = { ...anim, pt: [...spec.pt] };
+      else o.temp = { ...o.temp, animate: { ...anim, pt: [...spec.pt] } };
+      out.push(`${game.cardName(o)} became a ${spec.pt.join('/')} creature${lasting ? '' : ' until end of turn'}`);
+    }
+    return out.join('; ') || null;
+  },
+  // Earthbend N: "Target land you control becomes a 0/0 creature with haste that's still a land. Put N
+  // +1/+1 counters on it. When it dies or is exiled, return it to the battlefield tapped." { earthbend: n }
+  earthbend(game, ctx, n, eff) {
+    const out = [];
+    for (const t of who(game, ctx, eff.to)) {
+      const o = objOf(game, t);
+      if (!o || o.zone !== 'battlefield' || !(n >= 0)) continue;
+      o.animated = { pt: [0, 0], keywords: ['haste'] };
+      o.earthbent = true;
+      putCounters(game, o, '+1/+1', n, ctx.controller);
+      out.push(`${game.cardName(o)} was earthbent: a creature with haste and ${n} +1/+1 counter${n === 1 ? '' : 's'}`);
+    }
+    return out.join('; ') || null;
+  },
   // Fight: two creatures each deal damage equal to their power to the other. { fight: 'targets' } (the
   // part's two targets), 'self' or 'eventObject' (that creature fights the target). Nothing happens
   // unless both are still creatures on the battlefield.

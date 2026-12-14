@@ -652,7 +652,12 @@ export function byHandActions(ctx, uid, card, { graveyard = false } = {}) {
         if (!t) return;
         act.targets = [t];
       }
-      if (['destroy', 'exile', 'bounce', 'tap', 'untap', 'pump', 'goad'].includes(a.kind) && a.on === 'pick') {
+      if (a.kind === 'earthbend') {
+        const t = await onTable(`${name}: click a land you control to earthbend`, fits('land.you'));
+        if (!t) return;
+        act.targets = [t];
+      }
+      if (['destroy', 'exile', 'bounce', 'tap', 'untap', 'pump', 'goad', 'animate'].includes(a.kind) && a.on === 'pick') {
         const t = await onTable(`${name}: click ${a.what}`, fits(a.filter));
         if (!t) return;
         act.targets = [t];

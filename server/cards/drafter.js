@@ -150,6 +150,9 @@ export function massFilter(phrase) {
 // before), "equipped creature", "creatures you control", "other Elves you control", or a target.
 // -> { to } | { target } | null
 const KW_RE = '(flying|haste|trample|lifelink|deathtouch|vigilance|first strike|double strike|indestructible|hexproof|menace|reach)';
+const ANIMATE = /^([Uu]ntil end of turn, )?(~|[Tt]his (?:land|artifact|Equipment|Vehicle)|[Tt]arget [a-z ]+? you control|[Ee]ach [a-z ]+? you control) becomes? an? (\d+)\/(\d+) ((?:(?:white|blue|black|red|green|colorless)(?:,? and |, | ))*)((?:[A-Z][A-Za-z-]+ )*)(artifact )?creatures?(?: with ([a-z ,]+?))?( until end of turn)?(?:,? that's still an? land)?$/;
+const COLOR_LETTER = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G', colorless: false };
+const ANIM_KW = new Set(['flying', 'haste', 'trample', 'lifelink', 'deathtouch', 'vigilance', 'first strike', 'double strike', 'indestructible', 'hexproof', 'menace', 'reach', 'defender']);
 export function recipient(phrase, ctx = {}) {
   const p = phrase.trim();
   if (p === '~') return { to: 'self' };
@@ -330,6 +333,19 @@ export function sentence(s, ctx = {}) {
   if (/^proliferate$/i.test(s)) return { effects: [{ proliferate: 1 }] };
   if ((m = /^proliferate (twice|three times)$/i.exec(s))) return { effects: [{ proliferate: m[1] === 'twice' ? 2 : 3 }] };
   if (/^(?:~|it) becomes an artifact creature until end of turn$/i.test(s)) return { effects: [{ becomeCreature: 'self' }] };
+  // manlands and Keyrunes: "Until end of turn, this land becomes a 3/3 red and green Elemental creature
+  // with hexproof" + "It's still a land."; earthbend N (a land you control becomes a lasting 0/0 haste creature)
+  if ((m = ANIMATE.exec(s)) && (m[1] || m[9])) {
+    const rec = /^(?:~|this )/i.test(m[2]) ? { to: 'self' } : r(m[2]);
+    const colors = m[5].trim() ? m[5].split(/,? and |, | /).filter(Boolean).map((w) => COLOR_LETTER[w.toLowerCase()]) : null;
+    const keywords = m[8] ? m[8].split(/,? and |, /).map((k) => k.trim().toLowerCase()) : [];
+    if (!rec || colors?.some((x) => x === undefined) || keywords.some((k) => !ANIM_KW.has(k))) return null;
+    ctx.animated = true;
+    const spec = { pt: [Number(m[3]), Number(m[4])], ...(m[6].trim() && { types: m[6].trim().split(' ') }), ...(colors && { colors: colors.filter(Boolean) }), ...(keywords.length && { keywords }), ...(m[7] && { artifact: true }) };
+    return aimed(rec, [{ animate: spec }]);
+  }
+  if (/^it's still an? (?:land|artifact)$/i.test(s) && ctx.animated) return { effects: [] };
+  if ((m = /^earthbend (\d+)$/i.exec(s))) return { target: { filter: targetPhrase('target land you control').filter }, effects: [{ earthbend: Number(m[1]) }] };
   if (ctx.on?.length && /^sacrifice ~$/i.test(s)) return { effects: [{ sacrifice: 'self' }] };
   if ((m = new RegExp(`^mill ${N} cards?$`, 'i').exec(s))) return { effects: [{ mill: num(m[1]) }] };
   if ((m = new RegExp(`^(target player|target opponent|each opponent|each player) mills ${N} cards?$`, 'i').exec(s))) {

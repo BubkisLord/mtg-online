@@ -104,18 +104,35 @@ function compute(game, o) {
   if (station?.creatureAt != null && !c.creature && (o.counters?.charge || 0) >= station.creatureAt) { c.creature = true; c.type = c.type.replace(/\bArtifact\b/, 'Artifact Creature'); }
   if (o.temp?.creature && !c.creature) { c.creature = true; c.type = c.type.replace(/^((?:Legendary )?(?:Artifact ))?/, (x) => `${x || 'Artifact '}Creature `).replace(/\s+/g, ' '); }
   const onField = o.zone === 'battlefield';
+  // "Until end of turn, this land becomes a 3/3 red and green Elemental creature with hexproof. It's
+  // still a land." (o.temp.animate), and earthbend's lasting 0/0 creature with haste (o.animated)
+  const anim = onField ? o.temp?.animate || o.animated : null;
+  if (anim) animated(c, anim, keywords);
   const statics = onField ? allStatics(game) : [];
   // Abilities first (grants), so anthems can ask about them.
   for (const s of statics) if (s.grant && matches(game, s.filter || 'creature.you', o, s)) for (const k of [].concat(s.grant)) keywords.add(k);
   // keyword counters (rule 122.1b): a flying counter gives flying, and so on
   if (onField) for (const k of KEYWORD_WORDS) if (o.counters?.[k] > 0) keywords.add(k);
-  let [p, t] = o.temp?.pt ? o.temp.pt : (f.pt ? f.pt.map(num) : [null, null]);
+  let [p, t] = o.temp?.pt ? o.temp.pt : anim?.pt ? [...anim.pt] : (f.pt ? f.pt.map(num) : [null, null]);
   const add = (dp, dt) => { if (p != null) p += dp; if (t != null) t += dt; };
   add(...counterPT(o.counters)); // +1/+1, -1/-1, +2/+1, -0/-1 …
   for (const [dp, dt] of o.temp?.pump || []) add(dp, dt);
   for (const s of statics) if (s.anthem && matches(game, s.filter || 'creature.you', o, s)) { const [dp, dt] = withAmounts(game, s.anthem, s); add(dp, dt); }
   c.power = p; c.toughness = t;
   return c;
+}
+
+// An animated permanent: a creature (and an artifact, if it says so) with its other types, the
+// creature types added, its new colours (if any) and keywords.
+function animated(c, anim, keywords) {
+  let [main, sub = ''] = c.type.split(/\s*—\s*/);
+  if (anim.artifact && !/\bArtifact\b/.test(main)) main = main.replace(/^((?:Legendary |Snow |Basic )*)/, '$1Artifact ');
+  if (!/\bCreature\b/.test(main)) main = /\bLand\b/.test(main) ? main.replace(/\bLand\b/, 'Land Creature') : `${main} Creature`;
+  for (const t of anim.types || []) if (!new RegExp(`\\b${t}\\b`).test(sub)) sub = `${sub} ${t}`.trim();
+  c.type = sub ? `${main} — ${sub}` : main;
+  c.creature = true;
+  if (anim.colors) c.colors = [...anim.colors];
+  for (const k of anim.keywords || []) keywords.add(k);
 }
 
 export const ptOf = (game, o) => { const c = characteristics(game, o); return { power: c.power, toughness: c.toughness }; };
