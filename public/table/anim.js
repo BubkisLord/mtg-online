@@ -1,6 +1,6 @@
 // Animations from events, FLIP style: measure where things were, render, then play each moved card
 // from its old place to its new one. Skippable (any click finishes them) and honours the settings.
-import { h } from './util.js';
+import { h, playerColour } from './util.js';
 
 export function snapshot(ctx) {
   const rects = new Map();
@@ -129,7 +129,7 @@ function leaveFrames(zone, dx, dy, s) {
 }
 
 // a ghost for a card that vanished into a hidden zone (library, opponent's hand) or a pile
-function ghostTo(ctx, oldEl, from, to, { delay = 0, hit = false, zone = '' } = {}) {
+function ghostTo(ctx, oldEl, from, to, { delay = 0, hit = false, zone = '', countered = false } = {}) {
   if (!from || !to) return 0;
   const g = h('div.tb-flyghost');
   const vis = oldEl.querySelector('.tb-face')?.cloneNode(true);
@@ -142,6 +142,7 @@ function ghostTo(ctx, oldEl, from, to, { delay = 0, hit = false, zone = '' } = {
   const dx = (to.left + to.width / 2) - (from.left + from.width / 2);
   const dy = (to.top + to.height / 2) - (from.top + from.height / 2);
   if (hit) track(vis.animate(HIT, { duration: HIT_MS, delay: Math.max(0, delay - HIT_MS) }));
+  if (countered && !ctx.settings.reduce) track(vis.animate(COUNTERED, { duration: 380, easing: 'ease-out' }));
   const fancy = !ctx.settings.reduce && ['graveyard', 'exile', 'library'].includes(zone);
   const ms = ctx.settings.duration + (fancy ? 200 : 60);
   const frames = ctx.settings.reduce ? [{ opacity: 1 }, { opacity: 0 }] : leaveFrames(zone, dx, dy, s);
@@ -160,6 +161,23 @@ export function playEvents(ctx, before, events, { pileRect, playerRect, pileBump
   for (const ev of events || []) {
     if (ev.type === 'zoneChange') { if (ev.newUid) zc.set(ev.newUid, ev); gone.set(ev.uid, ev); }
   }
+  // a spell or ability leaving the stack by resolving or being countered: the server moves it quietly,
+  // so read the move from the event itself (and the owner from the state before)
+  const prev = ctx.shownState;
+  const stackFx = [];
+  for (const ev of events || []) {
+    if (ev.type !== 'resolve' && ev.type !== 'countered') continue;
+    const o = prev?.objects?.[ev.uid];
+    if (!o || o.zone !== 'stack') continue;
+    const nu = ev.newUid || null;
+    const to = ev.to || (nu && ctx.state?.objects?.[nu]?.zone) || (nu ? 'graveyard' : null);
+    const move = { type: 'zoneChange', uid: ev.uid, newUid: nu, from: 'stack', to, owner: o.owner, by: o.controller };
+    if (nu && !zc.has(nu)) zc.set(nu, move);
+    if (!gone.has(ev.uid)) gone.set(ev.uid, move);
+    stackFx.push({ kind: ev.type === 'countered' ? 'countered' : ev.fizzled ? 'fizzled' : 'resolved', uid: ev.uid, rect: before.get(ev.uid)?.rect, colour: playerColour(prev, o.controller) });
+  }
+  const counteredUids = new Set(stackFx.filter((f) => f.kind === 'countered').map((f) => f.uid));
+  for (const f of stackFx) stackBurst(ctx, f);
   const drawFor = new Set((events || []).filter((e) => e.type === 'draw').map((e) => e.pid));
   const PILES = ['graveyard', 'exile', 'library'];
   const bump = (ev, at) => { if (pileBump && PILES.includes(ev?.to)) pileBump(ev.owner ?? ev.by, ev.to, at); };
@@ -186,10 +204,66 @@ export function playEvents(ctx, before, events, { pileRect, playerRect, pileBump
     const ev = gone.get(uid);
     if (!ev) continue;
     if (ev.newUid && ctx.nodes.get(ev.newUid)?.isConnected) continue; // flew to its new node already
+    // an ability (or a copy) that resolved: it goes nowhere, so it swells and fades where it was
+    if (!ev.to) { vanish(ctx, el, rect); continue; }
     const to = pileRect(ev.owner ?? ev.by, ev.to);
-    const end = ghostTo(ctx, el, rect, to, { ...(fight && ev.from === 'battlefield' ? { delay: fight, hit: true } : {}), zone: ev.to });
+    const opts = counteredUids.has(uid) ? { delay: 380, countered: true } : fight && ev.from === 'battlefield' ? { delay: fight, hit: true } : {};
+    const end = ghostTo(ctx, el, rect, to, { ...opts, zone: ev.to });
     bump(ev, end);
   }
+}
+
+// ---------- the stack ----------
+// a countered spell is struck: it jolts, drains of colour and cracks before it falls away
+const COUNTERED = [
+  { transform: 'none', filter: 'none' },
+  { transform: 'scale(1.08) rotate(-2deg)', filter: 'brightness(1.8) hue-rotate(180deg) saturate(2)', offset: 0.18 },
+  { transform: 'translateX(-4%) rotate(2deg)', filter: 'grayscale(.8) brightness(.8)', offset: 0.45 },
+  { transform: 'translateX(3%) rotate(-1deg)', filter: 'grayscale(1) brightness(.7)', offset: 0.7 },
+  { transform: 'none', filter: 'grayscale(1) brightness(.7)' },
+];
+
+// where a spell or ability left the stack: resolving sends out a ring of its controller's colour;
+// fizzling, a dull grey one; being countered, a sharp one and a word
+function stackBurst(ctx, { kind, rect, colour }) {
+  if (!rect?.width || ctx.settings.reduce) return;
+  const x = rect.left + rect.width / 2, y = rect.top + rect.height / 2;
+  const b = h(`div.tb-burst.${kind}`);
+  b.style.left = `${x}px`; b.style.top = `${y}px`;
+  b.style.setProperty('--burst', kind === 'fizzled' ? '#9a948a' : kind === 'countered' ? '#8fc8ff' : colour || '#ecd08a');
+  b.style.width = b.style.height = `${Math.max(rect.width, rect.height) * 1.2}px`;
+  ctx.root.append(b);
+  const a = track(b.animate([{ opacity: 0, transform: 'translate(-50%, -50%) scale(.4)' }, { opacity: 1, offset: 0.2 }, { opacity: 0, transform: `translate(-50%, -50%) scale(${kind === 'resolved' ? 1.9 : 1.5})` }], { duration: kind === 'resolved' ? 560 : 480, easing: 'cubic-bezier(.2,.7,.3,1)' }));
+  const rm = () => b.remove();
+  a.addEventListener('finish', rm); a.addEventListener('cancel', rm);
+  if (kind === 'resolved') return;
+  const word = h(`div.tb-stackword.${kind}`, { text: kind === 'countered' ? 'Countered' : 'Fizzled' });
+  word.style.left = `${x}px`; word.style.top = `${y}px`;
+  ctx.root.append(word);
+  const w = track(word.animate([
+    { opacity: 0, transform: 'translate(-50%, -50%) scale(1.6) rotate(-8deg)' },
+    { opacity: 1, transform: 'translate(-50%, -50%) scale(1) rotate(-8deg)', offset: 0.15 },
+    { opacity: 1, transform: 'translate(-50%, -60%) scale(1) rotate(-8deg)', offset: 0.75 },
+    { opacity: 0, transform: 'translate(-50%, -80%) scale(.95) rotate(-8deg)' },
+  ], { duration: 1100, easing: 'ease-out' }));
+  const rw = () => word.remove();
+  w.addEventListener('finish', rw); w.addEventListener('cancel', rw);
+}
+
+// an ability that resolved, or a copy that ceased to exist: it swells, brightens and fades in place
+function vanish(ctx, oldEl, from) {
+  if (!from?.width) return;
+  const vis = oldEl.querySelector('.tb-face')?.cloneNode(true);
+  if (!vis) return;
+  const g = h('div.tb-flyghost');
+  g.style.setProperty('--cw', `${from.width}px`);
+  g.style.left = `${from.left}px`; g.style.top = `${from.top}px`;
+  g.append(vis);
+  ctx.root.append(g);
+  const frames = ctx.settings.reduce ? [{ opacity: 1 }, { opacity: 0 }] : [{ opacity: 1, transform: 'none', filter: 'none' }, { opacity: 0, transform: 'scale(1.18)', filter: 'brightness(2) blur(3px)' }];
+  const a = track(g.animate(frames, { duration: ctx.settings.duration + 160, easing: 'ease-out' }));
+  const rm = () => g.remove();
+  a.addEventListener('finish', rm); a.addEventListener('cancel', rm);
 }
 
 // ---------- combat ----------
