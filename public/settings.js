@@ -86,7 +86,7 @@ export function dialog({ title, body = '', foot = '', cls = '', onOpen } = {}) {
 // ---------------------------------------------------------------- settings store
 const KEY = 'mtg.settings';
 export const KEY_ACTIONS = [
-  { id: 'nextStep', label: 'Next step / confirm', def: 'Space' },
+  { id: 'nextStep', label: 'Next step / confirm (hold: pass until your turn)', def: 'Space' },
   { id: 'endTurn', label: 'End turn', def: 'E' },
   { id: 'draw', label: 'Draw a card', def: 'D' },
   { id: 'mill', label: 'Mill a card', def: 'M' },
@@ -190,7 +190,7 @@ function pane(tab) {
     case 'gameplay': return `<div class="set-group">
       ${row('Auto-pay mana', 'Tap the right lands for you when you cast. Off: always pick them yourself.', sw('autoPay', s.autoPay))}
       ${row('Auto-order triggers', 'Put your simultaneous triggers on the stack in a sensible order. Off: always ask.', sw('autoOrder', s.autoOrder))}
-      ${row('Phase stops', 'Steps where nobody stops pass by themselves. Click steps on the phase ladder, on the left of the table: on your turn they mark where the game waits for you (your main phases always do); on other turns, where you get a window to respond (only when you have something to cast). Default: their end step. Full control (F) stops everywhere. Kept with your seat for the game.', `<span class="tag">In game</span>`)}
+      ${row('Phase stops', 'Steps where nobody stops pass by themselves. Click steps on the phase ladder, on the left of the table: on your turn they mark where the game waits for you (your main phases always do); on other turns, where you get a window to respond (only when you have something to cast). Default: their end step. Full control (F) stops everywhere. Kept on your account, so every game starts with them.', `<span class="tag">In game</span>`)}
       <p class="muted small" style="margin-top:12px">Settings are kept in this browser only and never change the rules for anyone else.</p></div>`;
     case 'display': return `<div class="set-group">
       ${row('Card size', 'Scales cards on the table and in the deckbuilder, from 80% to 130%.', range('cardScale', s.cardScale, 80, 130, 5, '%', 'Card size'))}

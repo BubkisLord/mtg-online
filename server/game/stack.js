@@ -43,6 +43,7 @@ export function syncStack(game, now = Date.now()) {
     if (!players.length) { resolveTop(game); continue; }
     const endsAt = now + (game.options.responseWindow || 4) * 1000;
     game.priority = { uid, players, passed: [], holding: [], endsAt, baseEndsAt: endsAt };
+    for (const pid of players) { const x = game.playerById(pid); if (x) x.passUntil = null; } // something to answer: "Pass until…" ends
     return;
   }
   game.priority = null;

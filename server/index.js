@@ -5,7 +5,7 @@ import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { Game, GameError, MODES } from './game/engine.js';
-import { AWAY_MS } from './game/turns.js';
+import { AWAY_MS, setStops, stopsOf } from './game/turns.js';
 import { randomCode } from './game/util.js';
 import { loadConfig, ConfigError, DATA_DIR } from './config.js';
 import { makeAuth, loadSecret, tokenOf, authCookie, rateLimiter } from './auth.js';
@@ -16,7 +16,7 @@ import { checkDeck } from './decks/format.js';
 import { CardDB } from './scryfall/cards.js';
 import { importScryfall, indexAge, paths as scryPaths, REFRESH_MS } from './scryfall/index.js';
 import { cachedArt, cachedSetIcon } from './scryfall/art.js';
-import { recordGame } from './profiles-store.js';
+import { recordGame, readStops, saveStops } from './profiles-store.js';
 import { makeApi } from './api.js';
 import { saveGame, loadGame, loadAllGames, deleteGame, inProgress } from './games-store.js';
 import { syncLibrary } from './decks/library-sync.js';
@@ -47,6 +47,12 @@ const games = new Map(); // code -> { game, sockets: Map<playerId, Set<ws>>, sen
 // kicked: seat tokens and accounts the host removed from the lobby (they may still watch).
 // emptySince: when the last person left (null while anyone is connected). A game nobody has been in
 // for EMPTY_MS is removed, save and all.
+// A new seat for an account starts with the phase stops it last set (profiles-store.js).
+function seat(p) {
+  const s = p?.account && !p.bot ? readStops(p.account) : null;
+  if (s) { try { setStops(null, p, s); } catch { /* a saved list from an older version: keep the defaults */ } }
+  return p;
+}
 const newEntry = (game) => ({ game, sockets: new Map(), kicked: new Set(), lastActivity: Date.now(), sentSeq: game.eventSeq, waiting: false, emptySince: Date.now() });
 const EMPTY_MS = Number(process.env.EMPTY_GAME_MS ?? 10 * 60 * 1000);
 
@@ -392,7 +398,7 @@ wss.on('connection', (ws, req) => {
           while (games.has(code)) code = randomCode();
           const entry = newEntry(new Game(code, { db }));
           games.set(code, entry);
-          attach(ws, entry, entry.game.addPlayer(name, { account: who.player.id }));
+          attach(ws, entry, seat(entry.game.addPlayer(name, { account: who.player.id })));
           break;
         }
         case 'practice': { // a practice game: me against a bot, fixed decks, I play first, the coach's tips on
@@ -413,7 +419,7 @@ wss.on('connection', (ws, req) => {
           while (games.has(code)) code = randomCode();
           const game = new Game(code, { db });
           game.practice = true;
-          const p = game.addPlayer(name, { account: who.player.id });
+          const p = seat(game.addPlayer(name, { account: who.player.id }));
           const bot = game.addPlayer('Practice bot', { bot: true });
           game.setOption('responseWindow', 6); // a little longer to read what's on the stack
           game.chooseDeck(p.id, decks.you); game.setReady(p.id, true);
@@ -452,7 +458,7 @@ wss.on('connection', (ws, req) => {
             attachSpectator(ws, entry, full && !msg.spectate ? 'That table is full: you are watching it' : null);
             break;
           }
-          if (!p) p = entry.game.addPlayer(name, { account: who.player.id });
+          if (!p) p = seat(entry.game.addPlayer(name, { account: who.player.id }));
           attach(ws, entry, p);
           break;
         }
@@ -546,6 +552,10 @@ wss.on('connection', (ws, req) => {
           const { game } = entry;
           const before = `${game.phase}:${game.turn?.number}`;
           game.act(ws.playerId, msg.action || {});
+          if (msg.action?.type === 'stops') { // your stops come with you to the next game
+            const me = game.playerById(ws.playerId);
+            if (me?.account && !me.bot && ['mine', 'theirs', 'full', 'skip'].some((k) => k in msg.action)) saveStops(me.account, stopsOf(me));
+          }
           if (`${game.phase}:${game.turn?.number}` !== before) { // a new turn, game over, or a rematch
             if (game.phase === 'lobby') deleteGame(game.code); else persist(entry);
           }
