@@ -5,8 +5,9 @@
 // A side: { life, battlefield: [card names], hand: [card names] }. Every permanent starts untapped and
 // able to attack. Both libraries get basic lands, so no one draws from an empty library. The learner
 // plays first: turn 1, first main phase, and wins by putting the bot out this turn. A `defend` lesson
-// starts on the bot's turn 1 instead, with the bot's `attack` creatures already attacking the learner,
-// and is won by surviving to the learner's turn.
+// starts on the bot's turn 1 instead, with the bot's `attack` creatures already attacking the learner
+// (or its `cast` spell on the stack, aimed at the learner), and is won by reaching the learner's turn
+// with none of the bot's `destroy` creatures left and all of the learner's `keep` creatures there.
 
 export const LESSONS = [
   {
@@ -77,6 +78,42 @@ export const LESSONS = [
     bot: { life: 20, battlefield: ['Gray Ogre', 'Grizzly Bears', 'Wind Drake', 'Mountain', 'Island'], hand: [], attack: ['Gray Ogre', 'Grizzly Bears', 'Wind Drake'] },
   },
   {
+    id: 'first-strike', title: 'First strike', minutes: 2, defend: true,
+    blurb: 'Block with the creature that hits first.',
+    takeaway: 'A creature with first strike deals its combat damage before creatures without it. If that damage destroys the other creature, it never gets to hit back.',
+    brief: 'The bot attacks with Grizzly Bears (2/2) and you have 2 life, so you need to block. Your own Grizzly Bears would trade with it: both deal 2, both die. Your Ash Zealot (2/2) has first strike: it deals its combat damage before creatures without first strike.',
+    goal: 'Survive, destroy the attacker and keep both your creatures.',
+    hint: 'Block with **Ash Zealot**. Its 2 damage comes first, the Bears die before they can strike back, and the Zealot is unhurt.',
+    fail: 'Not quite: the goal was to survive, destroy the bot\'s Bears and keep both of yours.',
+    wiki: 'term:first strike',
+    you: { life: 2, battlefield: ['Ash Zealot', 'Grizzly Bears', 'Mountain', 'Forest'], hand: [], keep: ['Ash Zealot', 'Grizzly Bears'] },
+    bot: { life: 20, battlefield: ['Grizzly Bears', 'Forest'], hand: [], attack: ['Grizzly Bears'], destroy: ['Grizzly Bears'] },
+  },
+  {
+    id: 'deathtouch', title: 'Deathtouch', minutes: 2, defend: true,
+    blurb: 'A tiny blocker that takes down a giant.',
+    takeaway: 'Any damage from a creature with deathtouch destroys the creature it hits, however big. Deathtouch creatures make great blockers.',
+    brief: 'The bot attacks with Craw Wurm (6/4) and you have 5 life. Your Typhoid Rats is only 1/1, but it has deathtouch: any amount of damage it deals to a creature is enough to destroy it.',
+    goal: 'Survive and destroy the Craw Wurm.',
+    hint: 'Block the Wurm with **Typhoid Rats**. The Rats die, but so does the Wurm.',
+    fail: 'The Craw Wurm is still around.',
+    wiki: 'term:deathtouch',
+    you: { life: 5, battlefield: ['Typhoid Rats', 'Swamp'], hand: [] },
+    bot: { life: 20, battlefield: ['Craw Wurm', 'Forest'], hand: [], attack: ['Craw Wurm'], destroy: ['Craw Wurm'] },
+  },
+  {
+    id: 'the-stack', title: 'The stack: answer a spell', minutes: 2, defend: true,
+    blurb: 'Counter the bot\'s spell before it happens.',
+    takeaway: 'A spell waits on the stack before it resolves, and that is your chance to answer it. A counterspell removes it from the stack, so it never happens at all.',
+    brief: 'It\'s the bot\'s turn and it has just cast Lightning Bolt at you: 3 damage, and you have 3 life. A spell doesn\'t happen as soon as it is cast: it waits on the stack, and you can answer it. Counterspell counters a spell on the stack. The bot waits for you here.',
+    goal: 'Survive until your turn.',
+    hint: 'While Lightning Bolt is on the stack, press **Counter** next to it (or double-click **Counterspell** in your hand and pick the Bolt). It taps both your Islands.',
+    fail: 'Lightning Bolt resolved.',
+    wiki: 'term:the stack',
+    you: { life: 3, battlefield: ['Island', 'Island'], hand: ['Counterspell'] },
+    bot: { life: 20, battlefield: ['Mountain'], hand: ['Lightning Bolt'], cast: { name: 'Lightning Bolt', target: 'you' } },
+  },
+  {
     id: 'burn', title: 'Burn goes anywhere', minutes: 2,
     blurb: 'Sometimes the right target is the player.',
     takeaway: '"Any target" means a creature, a planeswalker or a player. Late in a game, the player is often the best one.',
@@ -142,9 +179,16 @@ export function lessonResult(st, me) {
   if (st.phase === 'ended') return st.winner === me ? 'won' : 'failed';
   const meP = st.players?.find((p) => p.id === me);
   const others = (st.players || []).filter((p) => p.id !== me);
-  if (meP?.lost) return 'failed';
+  if (meP?.lost || (meP && meP.life <= 0)) return 'failed'; // at 0 life a person may still be asked to concede: the lesson is lost either way
   if (others.length && others.every((p) => p.lost)) return 'won';
-  if (lessonById(st.lesson)?.defend) return st.turn?.active === me ? 'won' : 'playing'; // made it to my turn
+  const l = lessonById(st.lesson);
+  if (l?.defend) { // made it to my turn, with the board as the goal asks
+    if (st.turn?.active !== me) return 'playing';
+    const onField = (pid) => (st.zones?.battlefield || []).map((u) => st.objects?.[u]).filter((o) => o?.controller === pid).map((o) => st.cards?.[o.card]?.name);
+    const mine = onField(me), theirs = others.flatMap((p) => onField(p.id));
+    const ok = (l.bot.destroy || []).every((n) => !theirs.includes(n)) && (l.you.keep || []).every((n) => mine.includes(n));
+    return ok ? 'won' : 'failed';
+  }
   if (st.turn && (st.turn.active !== me || st.turn.number > 1)) return 'failed';
   return 'playing';
 }
