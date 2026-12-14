@@ -756,3 +756,13 @@
 .tb-burst.fizzled { border-style: dashed; box-shadow: none; }
 .tb-stackword { position: fixed; z-index: 46; pointer-events: none; white-space: nowrap; font: 800 max(18px, calc(var(--ut) * 26)) / 1 var(--tb-disp); letter-spacing: .08em; text-transform: uppercase; color: #dff0ff; text-shadow: 0 0 calc(var(--u) * 14) #4d9cff, 0 2px 0 rgba(0,0,0,.7), 0 0 2px #000; transform: translate(-50%, -50%) rotate(-8deg); }
 .tb-stackword.fizzled { color: #e6e1d8; text-shadow: 0 0 calc(var(--u) * 10) rgba(0,0,0,.6), 0 2px 0 rgba(0,0,0,.7); }
+
+/* a new turn: a band in the active player's colour sweeps across the middle of the table */
+.tb-sweep { position: absolute; left: var(--lw, 0px); right: var(--rw, 0px); top: var(--mid, 50%); height: calc(var(--u) * 92); transform: translateY(-50%); z-index: 23; pointer-events: none; display: grid; place-items: center; }
+.tb-sweep:not(.mine) { height: calc(var(--u) * 64); }
+.tb-sweep-band { position: absolute; inset: 0; background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--seat) 55%, rgba(16,12,9,.92)) 18%, color-mix(in srgb, var(--seat) 70%, rgba(16,12,9,.9)) 50%, color-mix(in srgb, var(--seat) 55%, rgba(16,12,9,.92)) 82%, transparent); border-top: 1px solid color-mix(in srgb, var(--seat) 80%, #fff 20%); border-bottom: 1px solid color-mix(in srgb, var(--seat) 80%, #fff 20%); box-shadow: 0 0 calc(var(--u) * 40) color-mix(in srgb, var(--seat) 40%, transparent); }
+.tb-sweep:not(.mine) .tb-sweep-band { opacity: .85; }
+.tb-sweep-text { position: relative; display: flex; flex-direction: column; align-items: center; gap: calc(var(--u) * 4); }
+.tb-sweep-title { font: 800 max(20px, calc(var(--ut) * 40)) / 1 var(--tb-disp); letter-spacing: .12em; text-transform: uppercase; color: #fff8e6; text-shadow: 0 2px 0 rgba(0,0,0,.6), 0 0 calc(var(--u) * 18) color-mix(in srgb, var(--seat) 80%, #fff); }
+.tb-sweep:not(.mine) .tb-sweep-title { font-size: max(16px, calc(var(--ut) * 28)); }
+.tb-sweep-sub { font: italic max(12px, calc(var(--ut) * 15)) / 1 var(--tb-serif); color: rgba(255, 244, 220, .85); }
