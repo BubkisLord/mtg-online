@@ -669,6 +669,31 @@ export const SANDBOX = {
         } else said = runEffect(game, { goad: true, to }, c);
         break;
       }
+      // Token copies of ~, what it's attached to, or a clicked permanent; tapped and attacking (the
+      // player the source or the copied creature attacks), not legendary, with haste
+      case 'copy': {
+        let src;
+        if (act.on === 'self') src = onField(o.uid, '~');
+        else if (act.on === 'attached') { src = o.attachedTo && game.objects.get(o.attachedTo); if (!src || src.zone !== 'battlefield') throw new GameError(`${card.name} isn't attached to anything`); }
+        else {
+          src = onField(picked(), act.what);
+          if (!matches(game, act.filter, src, { controller: p.id, source: o.uid })) throw new GameError(`Choose ${act.what}`);
+        }
+        const count = act.n ?? n ?? 0;
+        if (!count) break;
+        const before = new Set(game.zones.battlefield);
+        said = runEffect(game, { copyToken: count, to: 'target', ...(act.notLegendary && { notLegendary: true }) }, { ...ctx, targets: [src.uid] });
+        const made = game.zones.battlefield.filter((u) => !before.has(u)).map((u) => game.objects.get(u));
+        const foe = (x) => x?.attacking && (game.playerById(x.attacking) || game.objects.get(x.attacking)) ? x.attacking : null;
+        const at = foe(o) || foe(src) || (game.combat ? game.players.find((x) => x.id !== p.id && !x.lost)?.id : null);
+        for (const t of made) {
+          if (act.attacking) { t.tapped = true; if (at) t.attacking = at; }
+          if (act.attacking && at && game.combat?.declared && game.playerById(at) && !game.combat.defenders.includes(at)) game.combat.defenders.push(at);
+          if (act.haste) t.temp.keywords = [...(t.temp.keywords || []), 'haste'];
+        }
+        if (said && (act.attacking || act.haste)) said += ` (${[act.attacking && (at ? `tapped and attacking ${game.playerById(at) ? game.playerName(at) : game.cardName(game.objects.get(at))}` : 'tapped'), act.haste && 'haste'].filter(Boolean).join(', ')})`;
+        break;
+      }
       // Gain control: one clicked permanent, everything a filter matches, or all of one player's
       // ("all creatures target opponent controls"); until end of turn, while you control ~, or for good
       case 'control': {
