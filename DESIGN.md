@@ -751,6 +751,7 @@ Simplifications, for now: attack triggers resolve before blockers are declared (
 - [x] An opponent's spell is shown large beside the stack for a moment as it lands there, with who cast it (never takes clicks; the next one replaces it; off with animations off).
 - [x] Target arrows from the stack: the top spell or ability (or the one hovered in the stack panel) draws a dashed arrow with a crosshair to each permanent, spell or player it targets, in its controller's colour.
 - [x] Aiming arrow while choosing: when I pick targets (casting, activating, a trigger's targets, the Counter button) a solid arrow runs from the card doing the choosing to the pointer and snaps onto each glowing option under it; the source card glows gold. Trigger target choices now carry their `source` so the table knows where to draw from.
+- [x] Dialogs: a choice about one card (kicker, X, modes, which half, which mana, enters-tapped, colour, creature type, command zone) shows that card large beside it; answers carry 1-9 key hints and the keys pick them (or toggle them in a several-pick list or card sheet); the first answer has focus, so Enter takes it, never "See the board".
 
 ## Risks and decisions
 
