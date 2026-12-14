@@ -478,6 +478,10 @@ export function sentence(s, ctx = {}) {
     return { effects: [{ search: { type, to: m[4].startsWith('onto') ? 'battlefield' : 'hand', ...(m[5] ? { tapped: true } : {}) } }] };
   }
   if ((m = /^search your library for up to two basic land cards, (?:reveal them, )?put them (onto the battlefield( tapped)?|into your hand), then shuffle$/i.exec(s))) return { effects: [{ search: { type: 'Basic Land', n: 2, to: m[1].startsWith('onto') ? 'battlefield' : 'hand', ...(m[2] ? { tapped: true } : {}) } }] };
+  // "you create a Treasure token" (a trigger about another creature says who does it)
+  if ((m = /^you (create|draw|scry|surveil|investigate|mill|proliferate) (.+)$/i.exec(s))) return sentence(`${m[1][0].toUpperCase()}${m[1].slice(1).toLowerCase()} ${m[2]}`, ctx);
+  // Angelic Destiny: "When enchanted creature dies, return this card to its owner's hand"
+  if (ctx.on?.length && ctx.on.every((o) => o === 'dies') && ctx.it === 'eventObject' && /^return (?:this card|~) to its owner's hand$/i.test(s)) return { effects: [{ returnSource: 'hand' }] };
   return null;
 }
 
@@ -742,6 +746,11 @@ function staticLine(line) {
     const bits = staticBits([q[2], q[3]].map((b) => b && (b === "can't block" ? 'has cantBlock' : b === "can't be blocked" ? 'has unblockable' : b.replace(/^gets/, 'get'))), 'creature.self');
     return bits && bits.map((b) => (cond ? { ...b, if: cond } : b));
   }
+  // An Aura's or Equipment's creature, several things at once: "Enchanted creature gets +2/+2, has flying
+  // and first strike, and is an Angel in addition to its other types", "… gets +1/+1 and is goaded",
+  // "… gets +1/+1 for each enchantment you control and has first strike"
+  const at = /^(Equipped|Enchanted) creature (.+)\.$/.exec(line);
+  if (at) { const r = attachedBits(at[2], `creature.${at[1].toLowerCase()}`); if (r) return r; }
   // "Creatures you control of the chosen type get +1/+1", "Each other creature you control of the chosen type gets +1/+1"
   let ct = /^(Other |Each other )?[Cc]reatures? you control of the chosen type (gets? [+-]\d+\/[+-]\d+|ha(?:ve|s) .+?)(?: and (ha(?:ve|s) .+?))?\.$/.exec(line);
   if (ct) return staticBits([ct[2], ct[3]], ['creature', 'you', ct[1] ? 'other' : null, 'chosenType'].filter(Boolean).join('.'));
@@ -759,6 +768,24 @@ function staticLine(line) {
   else if ((m = /^()()(Equipped|Enchanted) creature (gets [+-]\d+\/[+-]\d+|has .+?)(?: and (has .+?))?\.$/.exec(line))) { filter = `creature.${m[3].toLowerCase()}`; m = [m[0], m[1], m[2], m[4], m[5]]; }
   else return null;
   return staticBits([m[3], m[4]], filter);
+}
+function attachedBits(pred, filter) {
+  const bits = pred.split(/,? (?:and )?(?=(?:gets|has|is|can't) )/);
+  const out = [];
+  for (const bit of bits) {
+    let k;
+    if ((k = /^gets ([+-]\d+)\/([+-]\d+)$/.exec(bit))) out.push({ anthem: [Number(k[1]), Number(k[2])], filter });
+    else if ((k = /^gets ([+-]\d+)\/([+-]\d+) for each (.+)$/.exec(bit)) && countPhrase(k[3])) out.push({ anthem: [{ forEach: countPhrase(k[3]), times: Number(k[1]) }, { forEach: countPhrase(k[3]), times: Number(k[2]) }], filter });
+    else if ((k = /^has (.+)$/.exec(bit))) {
+      const kws = k[1].split(/, and |, | and /);
+      if (!kws.every((w) => new RegExp(`^${GRANTABLE}$`).test(w))) return null;
+      out.push({ grant: kws, filter });
+    } else if (bit === "can't block") out.push({ grant: ['cantBlock'], filter });
+    else if (bit === 'is goaded') out.push({ goad: true, filter });
+    else if ((k = /^is an? ([A-Z][a-z]+) in addition to its other types$/.exec(bit))) out.push({ addSubtype: k[1], filter });
+    else return null;
+  }
+  return out.length ? out : null;
 }
 function staticBits(bits, filter) {
   const out = [];

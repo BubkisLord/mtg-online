@@ -349,26 +349,30 @@ function attack(game, p, a) {
 // Goad (rule 701.15): a goaded creature attacks each combat if able, and attacks a player other than
 // one who goaded it if able, until that player's next turn (turns.js clears it). A required attack
 // that would cost something (Propaganda) isn't required. Null when the attackers chosen are fine.
+// Who goads it: a goad effect until their next turn, or an Aura that says "Enchanted creature … is goaded".
+export const goadersOf = (game, o) => [...new Set([...(o.goadedBy || []), ...(characteristics(game, o).goaders || [])])];
 export function goadProblem(game, pid) {
   const opps = opponentsOf(game, pid).map((x) => x.id);
   const taxed = (t) => staticsOf(game, t).some((st) => st.attackTax);
   for (const uid of game.zones.battlefield) {
     const o = game.objects.get(uid);
-    if (o.controller !== pid || !o.goadedBy?.length || !isCreature(game, o)) continue;
-    const others = opps.filter((t) => !o.goadedBy.includes(t));
+    const goaders = o.controller === pid ? goadersOf(game, o) : [];
+    if (!goaders.length || !isCreature(game, o)) continue;
+    const others = opps.filter((t) => !goaders.includes(t));
     const allowed = (others.length ? others : opps).filter((t) => !taxed(t));
     const names = (list) => list.map((t) => game.playerName(t)).join(' or ');
     if (!o.attacking) {
       if (!allowed.length || cantAttack(game, o)) continue;
       return `${game.cardName(o)} is goaded: it must attack ${names(allowed)} this combat`;
     }
-    if (others.length && !others.includes(o.attacking) && allowed.some((t) => others.includes(t))) return `${game.cardName(o)} is goaded by ${names(o.goadedBy)}: it must attack ${names(allowed.filter((t) => others.includes(t)))} instead`;
+    if (others.length && !others.includes(o.attacking) && allowed.some((t) => others.includes(t))) return `${game.cardName(o)} is goaded by ${names(goaders)}: it must attack ${names(allowed.filter((t) => others.includes(t)))} instead`;
   }
   return null;
 }
 export const goadedTargets = (game, o) => {
   const opps = opponentsOf(game, o.controller).map((x) => x.id);
-  const others = opps.filter((t) => !(o.goadedBy || []).includes(t));
+  const goaders = goadersOf(game, o);
+  const others = opps.filter((t) => !goaders.includes(t));
   return others.length ? others : opps;
 };
 

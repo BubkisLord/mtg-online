@@ -10,6 +10,8 @@ import { dbWith } from './helpers.js';
 import { scriptStatus } from '../server/cards/status.js';
 import { characteristics } from '../server/game/layers.js';
 import { draftScript } from '../server/cards/drafter.js';
+import { endTurn } from './helpers.js';
+import { decide } from '../server/game/bot.js';
 
 const EXTRA = [
   ['Gift Test', '{W}', 'Instant', 'Target player gains 5 life.'],
@@ -21,11 +23,14 @@ const EXTRA = [
   ['Shock Test', '{R}', 'Instant', 'Shock Test deals 2 damage to any target.'],
   ['Murder Test', '{B}', 'Instant', 'Destroy target creature.'],
   ['Tide Test', '{U}', 'Sorcery', "Return all creature tokens to their owners' hands."],
+  ['Impetus Test', '{2}{R}', 'Enchantment — Aura', 'Enchant creature\nEnchanted creature gets +2/+2 and is goaded.\nWhenever enchanted creature attacks, you create a Treasure token.'],
+  ['Destiny Test', '{2}{W}{W}', 'Enchantment — Aura', "Enchant creature\nEnchanted creature gets +4/+4, has flying and first strike, and is an Angel in addition to its other types.\nWhen enchanted creature dies, return this card to its owner's hand."],
+  ['Armor Test', '{W}', 'Enchantment — Aura', 'Enchant creature\nEnchanted creature gets +1/+1 for each enchantment you control and has first strike.'],
   ['Mode Test', '{1}{W}{U}', 'Instant', 'Choose one —\n• Target player gains 5 life.\n• Draw a card for each attacking creature.'],
 ];
 const db = dbWith(EXTRA);
 const T = table(Object.fromEntries([...EXTRA.map((c) => [c[0], 2]), ['Grizzly Bears', 4], ['Plains', 10], ['Island', 10], ['Swamp', 10], ['Mountain', 10]]), db);
-const { playing, obj, lands, put, toHand, zone } = T;
+const { playing, obj, lands, put, toHand, zone, throwsGame } = T;
 const ch = (g, u) => characteristics(g, obj(g, u));
 function resolve(g) { for (let i = 0; i < 20 && g.zones.stack.length; i++) for (const p of g.players) if (g.zones.stack.length) { try { g.act(p.id, { type: 'pass' }); } catch { /* not theirs */ } } }
 const cast = (g, pid, name, extra = {}) => { g.act(pid, { type: 'cast', uid: toHand(g, pid, name), ...extra }); resolve(g); };
@@ -106,4 +111,51 @@ test('a modal spell whose other mode counts attacking creatures', () => {
   const life = b.life;
   cast(g, a.id, 'Mode Test', { modes: [0], targets: [b.id] });
   assert.equal(b.life, life + 5);
+});
+
+test('an Aura that goads: the creature must attack someone else, and its attack makes a Treasure for the Aura\'s controller', () => {
+  const { g, a, b, c } = playing(3);
+  lands(g, a.id, 'Mountain', 'Mountain', 'Mountain');
+  const bears = put(g, b.id, 'Grizzly Bears');
+  cast(g, a.id, 'Impetus Test', { targets: [bears] });
+  assert.equal(ch(g, bears).power, 4);
+  assert.deepEqual(g.stateFor(c.id).objects[bears].goadedBy, [a.id]);
+  endTurn(g, a.id);
+  if (g.turn.active !== b.id) endTurn(g, g.turn.active);
+  assert.equal(g.turn.active, b.id);
+  obj(g, bears).summoningSick = false;
+  g.act(b.id, { type: 'nextStep', to: 'attackers' });
+  throwsGame(() => g.act(b.id, { type: 'declareAttackers' }), /goaded/);
+  assert.deepEqual(decide(g, b.id, () => 0.5), { type: 'attack', uid: bears, target: c.id });
+  g.act(b.id, { type: 'attack', uid: bears, target: c.id });
+  g.act(b.id, { type: 'declareAttackers' });
+  resolve(g);
+  const treasures = g.zones.battlefield.map((u) => obj(g, u)).filter((o) => o.controller === a.id && /Treasure/.test(ch(g, o.uid).type));
+  assert.equal(treasures.length, 1);
+});
+
+test('Angelic Destiny-style: +4/+4, flying, first strike, an Angel; back to hand when the creature dies', () => {
+  const { g, a } = playing();
+  lands(g, a.id, 'Plains', 'Plains', 'Plains', 'Plains');
+  const bear = put(g, a.id, 'Grizzly Bears');
+  cast(g, a.id, 'Destiny Test', { targets: [bear] });
+  lands(g, a.id, 'Swamp');
+  const c = ch(g, bear);
+  assert.deepEqual([c.power, c.toughness], [6, 6]);
+  assert.ok(c.keywords.has('flying') && c.keywords.has('first strike'));
+  assert.match(c.type, /Bear Angel$/);
+  cast(g, a.id, 'Murder Test', { targets: [bear] });
+  resolve(g);
+  assert.ok(zone(g, a.id, 'hand').some((u) => obj(g, u).card && ch(g, u).name === 'Destiny Test'));
+});
+
+test('Ethereal Armor-style: +1/+1 for each enchantment you control, and first strike', () => {
+  const { g, a } = playing();
+  lands(g, a.id, 'Plains', 'Plains');
+  const bear = put(g, a.id, 'Grizzly Bears');
+  cast(g, a.id, 'Armor Test', { targets: [bear] });
+  assert.deepEqual([ch(g, bear).power, ch(g, bear).toughness], [3, 3]);
+  cast(g, a.id, 'Armor Test', { targets: [bear] });
+  assert.deepEqual([ch(g, bear).power, ch(g, bear).toughness], [6, 6]);
+  assert.ok(ch(g, bear).keywords.has('first strike'));
 });

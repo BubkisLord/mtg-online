@@ -145,6 +145,13 @@ function collect(game, ev) {
         if (hit) add(o.uid, o.card, o.controller, t, { ...ev, subject: x.uid, subjectController: x.controller });
       }
     }
+    // an Aura that went to the graveyard with it, before triggers were looked at (Angelic Destiny):
+    // its "When enchanted creature dies" still triggers (look back in time, rule 603.10a)
+    for (const u of attached || []) {
+      const left = game.leftNow?.get(u);
+      if (!left || game.zones.battlefield.includes(u)) continue;
+      for (const t of triggersOfCard(game, left.card, left.face)) if (t.on === on && (t.who === 'equipped' || t.who === 'enchanted')) add(left.newUid || u, left.card, left.controller, t, { ...ev, subject: x.uid, subjectController: x.controller });
+    }
   };
   const own = (t) => !t.who || t.orSelf;
   if (ev.type === 'move') {
@@ -440,7 +447,10 @@ export function settle(game) {
     game.trig = [];
     // "Whenever one or more …": a batch trigger fires once for everything that happened together
     const seen = new Set();
-    const found = evs.flatMap((ev) => collect(game, ev)).filter((t) => {
+    game.leftNow = new Map(evs.filter((ev) => ev.type === 'move' && ev.from === 'battlefield').map((ev) => [ev.oldUid, ev]));
+    let collected;
+    try { collected = evs.flatMap((ev) => collect(game, ev)); } finally { delete game.leftNow; }
+    const found = collected.filter((t) => {
       // "This ability triggers only once each turn."
       if (t.def.oncePerTurn) {
         const o = game.objects.get(t.source), n = game.turn?.number;

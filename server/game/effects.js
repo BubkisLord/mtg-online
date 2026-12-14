@@ -1015,6 +1015,16 @@ const EFFECTS = {
   },
   // "When ~ dies, return it to its owner's hand" / "… to the battlefield": { returnDied: 'hand' |
   // 'battlefield' | 'battlefieldTapped' }; nothing if the card has left the graveyard.
+  // "return this card to its owner's hand" from a trigger about something else (Angelic Destiny):
+  // the source card, now in a graveyard.
+  returnSource(game, ctx) {
+    const card = game.objects.get(ctx.stackUid)?.card;
+    const src = game.objects.get(ctx.source);
+    const o = src?.zone === 'graveyard' ? src : game.players.flatMap((p) => zoneList(game, 'graveyard', p.id)).map((u) => game.objects.get(u)).filter((x) => x?.card === card).at(-1);
+    if (!o || o.zone !== 'graveyard') return null;
+    moveObject(game, o, 'hand', { by: null, quiet: true });
+    return `${game.cardName(o)} returned to ${game.playerName(o.owner)}'s hand`;
+  },
   returnDied(game, ctx, where) {
     const o = game.objects.get(ctx.event?.uid);
     if (!o || o.zone !== 'graveyard') return null;

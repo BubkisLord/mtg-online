@@ -97,6 +97,12 @@ function compute(game, o) {
   const statics = onField ? allStatics(game) : [];
   // Abilities first (grants), so anthems can ask about them.
   for (const s of statics) if (s.grant && matches(game, s.filter || 'creature.you', o, s)) for (const k of [].concat(s.grant)) keywords.add(k);
+  // "… and is an Angel in addition to its other types" (Angelic Destiny); "… and is goaded" (an Aura):
+  // the goad lasts as long as the static does, by the static's controller.
+  for (const s of statics) {
+    if (s.addSubtype && matches(game, s.filter, o, s) && !new RegExp(`\\b${s.addSubtype}\\b`).test(c.type)) c.type = c.type.includes('—') ? `${c.type} ${s.addSubtype}` : `${c.type} — ${s.addSubtype}`;
+    if (s.goad && matches(game, s.filter, o, s)) (c.goaders ||= []).push(s.controller);
+  }
   // keyword counters (rule 122.1b): a flying counter gives flying, and so on
   if (onField) for (const k of KEYWORD_WORDS) if (o.counters?.[k] > 0) keywords.add(k);
   let [p, t] = o.temp?.pt ? o.temp.pt : (f.pt ? f.pt.map(num) : [null, null]);
