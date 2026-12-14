@@ -3,7 +3,7 @@
 // what keeps hidden information hidden and the turn order honest. Every action is logged.
 import { resolveTop } from './stack.js';
 import { GameError } from './errors.js';
-import { ZONES, isHiddenZone, zoneList, newObject, moveObject, drawCards, shuffleLibrary, canSee, cleanType } from './zones.js';
+import { ZONES, isHiddenZone, zoneList, newObject, moveObject, drawCards, shuffleLibrary, canSee, cleanType, searchOptions, searchWords } from './zones.js';
 import { nextStep, endTurn, playerLeaves, isAway, AWAY_MS, untapPermanents, discardToHandSize } from './turns.js';
 import { maybeBeginPlay } from './mulligan.js';
 import { COMBAT } from './combat.js';
@@ -617,6 +617,15 @@ export const SANDBOX = {
       }
       // Thoughtseize by hand: the hand is shown (to the table, or to you alone for a look), then you
       // pick what fits with the table's usual choice prompt; the rest of the hand shows greyed
+      // A library search by hand: your library's cards that fit, in the table's choice prompt
+      case 'search': {
+        const options = searchOptions(game, p.id, act.spec);
+        const n = act.spec.n || 1;
+        if (!options.length) { shuffleLibrary(game, p.id); said = `${p.name} searched their library for ${searchWords(act.spec)} and found none`; break; }
+        ask(game, { pid: p.id, kind: 'byHand', prompt: `${card.name}: search your library for ${searchWords(act.spec)}`, options, min: 0, max: Math.min(n, options.length), resume: { act: 'search', spec: act.spec, source: card.name } });
+        said = `${p.name} searches their library`;
+        break;
+      }
       case 'handPick': {
         const out = [];
         for (const pid of whoOf(act.who)) {

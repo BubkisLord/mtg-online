@@ -11,7 +11,7 @@
 // An effect that needs a choice while resolving (scry, search) pauses resolution: the spell stays
 // on the stack, its controller chooses (triggers.js `choose`, or the scry look's peekDone), and
 // resolution carries on from that effect.
-import { moveObject, zoneList, drawCards, shuffleLibrary, removeObject, newObject, creatureTypesOf, cleanType } from './zones.js';
+import { moveObject, zoneList, drawCards, shuffleLibrary, removeObject, newObject, creatureTypesOf, cleanType, searchOptions, searchPut, searchWords } from './zones.js';
 import { afterSpell, castFaces, maxX, costText, parseCost, taxFor, timingProblem, manaSources, sourcesFor, solve, applyPayment } from './mana.js';
 import { scriptByName } from '../cards/registry.js';
 import { characteristics, hasKeyword, isCreature } from './layers.js';
@@ -579,37 +579,13 @@ const EFFECTS = {
     const pid = spec.who === 'targetController' ? (ctx.targetControllers?.[0] ?? null) : ctx.controller;
     const p = pl(game, pid);
     if (!p) return null;
-    const lib = zoneList(game, 'library', p.id);
     const n = spec.n || 1;
-    const what = spec.anyOf ? spec.anyOf.join(', ').replace(/, ([^,]+)$/, ' or $1') : String(spec.type || 'card').toLowerCase();
     if (!ctx.answer) {
-      const words = String(spec.type || '').split(/\s+/).filter(Boolean);
-      const fits = lib.filter((u) => {
-        const line = game.card(game.objects.get(u).card)?.type || '';
-        return words.every((w) => new RegExp(`\\b${w}\\b`).test(line)) && (!spec.anyOf || spec.anyOf.some((w) => new RegExp(`\\b${w}\\b`).test(line)));
-      });
-      // one option per copy up to N of each card (two Forests for Cultivate), named once per copy
-      const seen = new Map();
-      const options = fits.filter((u) => { const c = game.objects.get(u).card; const k = seen.get(c) || 0; if (k >= n) return false; seen.set(c, k + 1); return true; })
-        .map((u) => ({ value: u, label: game.cardName(game.objects.get(u)), card: game.objects.get(u).card }));
+      const options = searchOptions(game, p.id, spec);
       const where = Array.isArray(spec.to) ? ` (the first onto the battlefield${spec.tapped ? ' tapped' : ''}, the next into your hand)` : '';
-      return { wait: { pid: p.id, kind: 'resolve', private: true, prompt: `Search your library for ${n > 1 ? `up to ${n} ${what} cards` : `a ${what} card`}${where}`, options, min: 0, max: Math.min(n, options.length) } };
+      return { wait: { pid: p.id, kind: 'resolve', private: true, prompt: `Search your library for ${searchWords(spec)}${where}`, options, min: 0, max: Math.min(n, options.length) } };
     }
-    const found = [];
-    (ctx.answer || []).slice(0, n).forEach((uid, i) => {
-      const o = uid && game.objects.get(uid);
-      if (!o || o.zone !== 'library' || o.owner !== p.id) return;
-      const to = Array.isArray(spec.to) ? spec.to[Math.min(i, spec.to.length - 1)] : spec.to || 'hand';
-      const { obj } = moveObject(game, o, to, { by: null, quiet: true, controller: p.id });
-      if (obj && to === 'battlefield' && spec.tapped) obj.tapped = true;
-      if (obj && to === 'battlefield' && spec.untapIfLands) {
-        const lands = game.zones.battlefield.filter((u) => { const x = game.objects.get(u); return x.controller === p.id && /\bLand\b/.test(characteristics(game, x).type); }).length;
-        if (lands >= spec.untapIfLands) obj.tapped = false;
-      }
-      found.push(`${game.cardName(o)}${to === 'battlefield' ? ` onto the battlefield${obj?.tapped ? ' tapped' : ''}` : to === 'hand' ? ' into their hand' : ''}`);
-    });
-    shuffleLibrary(game, p.id);
-    return found.length ? `${p.name} searched their library: ${found.join(', ')}` : `${p.name} searched their library and found nothing`;
+    return searchPut(game, p.id, spec, ctx.answer);
   },
   // "Look at the top four cards of your library. You may reveal an artifact or Pirate card from among
   // them and put it into your hand. Put the rest on the bottom of your library in a random order."

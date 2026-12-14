@@ -324,3 +324,53 @@ export function clearEndOfTurn(game) {
     o.damage = 0; o.deathtouched = false; o.temp = { pt: null, keywords: [] }; o.attacking = null; o.blocking = null; o.blocked = false; o.blockOrder = 0;
   }
 }
+
+// A library search ({ search: { type, anyOf?, n, to, tapped?, untapIfLands? } }, by hand too): the cards
+// that fit (type: words the type line must all have; anyOf: one of these), one option per copy up to N
+// of each card (two Forests for Cultivate).
+export function searchOptions(game, pid, spec) {
+  const n = spec.n || 1;
+  const words = String(spec.type || '').split(/\s+/).filter(Boolean);
+  const fits = zoneList(game, 'library', pid).filter((u) => {
+    const line = game.card(game.objects.get(u).card)?.type || '';
+    return words.every((w) => new RegExp(`\\b${w}\\b`).test(line)) && (!spec.anyOf || spec.anyOf.some((w) => new RegExp(`\\b${w}\\b`).test(line)));
+  });
+  const seen = new Map();
+  return fits.filter((u) => { const c = game.objects.get(u).card; const k = seen.get(c) || 0; if (k >= n) return false; seen.set(c, k + 1); return true; })
+    .map((u) => ({ value: u, label: game.cardName(game.objects.get(u)), card: game.objects.get(u).card }));
+}
+export const searchWords = (spec) => {
+  const n = spec.n || 1;
+  const what = spec.anyOf ? [String(spec.type || '').toLowerCase(), spec.anyOf.join(', ').replace(/, ([^,]+)$/, ' or $1')].filter(Boolean).join(' ') : String(spec.type || 'card').toLowerCase();
+  return n > 1 ? `up to ${n} ${what} cards` : `${/^[aeiou]/i.test(what) ? 'an' : 'a'} ${what} card`;
+};
+// The cards found go where the search says (to: 'hand', 'battlefield', 'top' of the library after the
+// shuffle, or a list: the first onto the battlefield, the next into the hand); then the library is shuffled.
+export function searchPut(game, pid, spec, answer) {
+  const p = game.playerById(pid);
+  const n = spec.n || 1;
+  const fits = new Set(searchOptions(game, pid, { ...spec, n: 99 }).map((o) => o.value));
+  const picks = (answer || []).slice(0, n).map((u) => u && game.objects.get(u)).filter((o) => o && o.zone === 'library' && o.owner === pid && fits.has(o.uid));
+  const found = [];
+  const top = [];
+  picks.forEach((o, i) => {
+    const to = Array.isArray(spec.to) ? spec.to[Math.min(i, spec.to.length - 1)] : spec.to || 'hand';
+    if (to === 'top') { top.push(o); return; }
+    const { obj } = moveObject(game, o, to, { by: null, quiet: true, controller: pid });
+    if (obj && to === 'battlefield' && spec.tapped) obj.tapped = true;
+    if (obj && to === 'battlefield' && spec.untapIfLands) {
+      const lands = game.zones.battlefield.filter((u) => { const x = game.objects.get(u); return x.controller === pid && /\bLand\b/.test(characteristics(game, x).type); }).length;
+      if (lands >= spec.untapIfLands) obj.tapped = false;
+    }
+    found.push(`${game.cardName(o)}${to === 'battlefield' ? ` onto the battlefield${obj?.tapped ? ' tapped' : ''}` : to === 'hand' ? ' into their hand' : ''}`);
+  });
+  shuffleLibrary(game, pid);
+  // "then shuffle and put that card on top"
+  for (const o of top) {
+    const lib = zoneList(game, 'library', pid);
+    lib.splice(lib.indexOf(o.uid), 1);
+    lib.unshift(o.uid);
+    found.push(`${game.cardName(o)} on top of their library`);
+  }
+  return found.length ? `${p.name} searched their library: ${found.join(', ')}` : `${p.name} searched their library and found nothing`;
+}
