@@ -673,6 +673,11 @@ export function byHandActions(ctx, uid, card, { graveyard = false } = {}) {
         if (!r) return;
         act.split = chosen.map((t, k) => ({ t, n: Math.round(Number(r[k])) }));
       }
+      if (a.kind === 'roll' && a.add) {
+        const r = await ctx.ui.form(`${name}: roll a d${a.sides} and add…`, [{ name: 'add', label: `Add ${a.add}`, type: 'number', value: 0 }]);
+        if (!r) return;
+        act.add = Math.round(Number(r.add)) || 0;
+      }
       if (a.kind === 'proliferate') {
         const opts = withCounters();
         if (!opts.length) { ctx.ui.toast?.('Nothing has counters to proliferate'); return; }
@@ -728,6 +733,13 @@ export function playerActions(ctx, pid) {
     } },
   ];
   if (pid !== me) A.push({ label: 'Look at their hand', run: () => send({ type: 'peek', of: pid }) });
+  if (pid === me) {
+    A.push({ label: 'Roll a die…', group: 'dice', run: async () => {
+      const sides = await ctx.ui.choose('Roll which die?', [...[4, 6, 8, 10, 12, 20].map((d) => ({ label: `d${d}`, value: d, primary: d === 20 })), { label: 'Cancel', value: null }]);
+      if (sides) send({ type: 'roll', sides, die: true });
+    } });
+    A.push({ label: 'Flip a coin', group: 'dice', run: () => send({ type: 'roll', sides: 2 }) });
+  }
   // their library (or yours): the same tools as the library piles
   if (!p.lost && !p.conceded) {
     if (pid === me) A.push(...libraryActions(ctx).filter((x) => x.stepper != null && x.label !== 'Surveil' && x.label !== 'Look at top').map((x) => ({ ...x, group: 'library' })), { label: 'Shuffle your library', group: 'library', run: () => send({ type: 'shuffle' }) });
