@@ -56,4 +56,18 @@ export function recordGame(game) {
   }
 }
 
+// Phase stops (game/turns.js) follow the player from game to game: kept on their profile, and put on
+// each new seat they take. Only the four settings; "Pass until…" is for the game in hand.
+const STOP_KEYS = ['mine', 'theirs', 'full', 'skip'];
+export function readStops(id) {
+  const s = readProfile(id)?.stops;
+  return s && typeof s === 'object' ? Object.fromEntries(STOP_KEYS.filter((k) => k in s).map((k) => [k, s[k]])) : null;
+}
+export function saveStops(id, stops) {
+  if (!ID_RE.test(id || '') || !stops) return;
+  const prof = readProfile(id) || blank(id);
+  prof.stops = Object.fromEntries(STOP_KEYS.map((k) => [k, stops[k]]));
+  try { writeProfile(prof); } catch (e) { console.warn(`could not save the stops of ${id}: ${e.message}`); }
+}
+
 export const publicProfile = readProfile;

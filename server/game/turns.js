@@ -144,7 +144,7 @@ export function setStops(game, p, a) {
   };
   // "Pass until…" (Space held): no windows for this player until their next turn begins or something
   // goes on the stack (stack.js); a prompt that needs them, such as blocks, still waits for them.
-  if (a.passing != null) p.passUntil = a.passing ? { since: game.turn?.number ?? 0 } : null;
+  if (a.passing != null) p.passUntil = a.passing ? { since: game?.turn?.number ?? 0 } : null;
   const cur = stopsOf(p);
   p.stops = { mine: list(a.mine, 'your-turn') ?? cur.mine, theirs: list(a.theirs, 'their-turn') ?? cur.theirs, full: a.full == null ? cur.full : !!a.full, skip: a.skip == null ? cur.skip : !!a.skip };
 }
