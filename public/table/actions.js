@@ -94,6 +94,8 @@ export async function chooseTargets(ctx, title, t) {
   return ctx.ui.pickOnTable(title, legal.map((u) => ({ value: u, label: targetLabel(ctx.state, u, ctx.me) })), { min, max });
 }
 
+const escalateText = (e) => (e.mana ? e.mana : e.tap ? 'tap an untapped creature you control' : e.discard ? 'discard a card' : `pay ${e.life} life`);
+
 // Cast: pick the half (split cards) and X, optionally pick the mana sources (`manual`), then send it.
 export async function castCard(ctx, uid, { to = 'stack', manual = false, anyway = false, alt = null } = {}) {
   const { state, ui } = ctx;
@@ -156,11 +158,31 @@ export async function castCard(ctx, uid, { to = 'stack', manual = false, anyway 
     const opts = chosen.modes.map((m) => ({ value: m.index, label: m.text || `Mode ${m.index + 1}`, disabled: !m.ok, sub: m.ok ? null : 'no legal target' }));
     const picked = n === 1
       ? await ui.choose(`${chosen.name}: choose one`, [...opts, { label: 'Cancel', value: null }], { sub: 'Hide this with “See the board” to look before you choose.' }).then((v) => (v == null ? null : [v]))
-      : await ui.pickList(`${chosen.name}: choose ${least === n ? n : least === 1 && n === 2 ? 'one or both' : `${least} or more`}`, opts.filter((o) => !o.disabled), { min: least, max: n, sub: 'Only one of the modes you pick can have targets.' });
+      : await ui.pickList(`${chosen.name}: choose ${least === n ? n : least === 1 && n === 2 ? 'one or both' : `${least} or more`}`, opts.filter((o) => !o.disabled), { min: least, max: n, sub: chosen.escalate ? `Escalate (${escalateText(chosen.escalate)}): paid once for each mode beyond the first.` : null });
     if (!picked) return;
+    picked.sort((a, b) => a - b); // carried out in printed order
     action.modes = picked;
-    const aimed = picked.map((i) => chosen.modes[i]).find((m) => m.targets);
-    if (aimed) chosen = { ...chosen, targets: aimed.targets };
+    const aimed = picked.map((i) => chosen.modes[i]).filter((m) => m.targets);
+    if (aimed.length === 1) chosen = { ...chosen, targets: aimed[0].targets };
+    else if (aimed.length > 1) { // several targeted modes: a list of targets for each
+      const lists = [];
+      for (const m of aimed) {
+        const ts = await chooseTargets(ctx, `${chosen.name}, “${m.text}”: choose ${m.targets.max > 1 ? 'targets' : 'a target'}`, m.targets);
+        if (!ts) return;
+        lists.push(ts);
+      }
+      action.targets = lists;
+      chosen = { ...chosen, targets: null };
+    }
+    // Escalate: tap creatures or discard cards, one for each mode beyond the first
+    const extra = picked.length - 1;
+    if (extra > 0 && (chosen.escalate?.tap || chosen.escalate?.discard)) {
+      const pool = (chosen.escalate.tap ? chosen.escalate.creatures : chosen.escalate.hand).filter((u) => !(action.convoke || []).includes(u));
+      if (pool.length < extra) { ui.toast(`${chosen.name}: not enough ${chosen.escalate.tap ? 'untapped creatures' : 'cards'} to escalate ${extra} time${extra > 1 ? 's' : ''}`, { kind: 'error' }); return; }
+      const e = await ui.pickOnTable(`Escalate ${chosen.name}: click ${extra} ${chosen.escalate.tap ? `creature${extra > 1 ? 's' : ''} to tap` : `card${extra > 1 ? 's' : ''} to discard`}`, pool.map((u) => ({ value: u, label: targetLabel(state, u, ctx.me) })), { min: extra, max: extra });
+      if (!e) return;
+      action.escalate = e;
+    }
   }
   // A scripted spell with targets: picked here (by itself when there is only the one).
   // "X target creatures" / "up to X target …": as many as the X chosen

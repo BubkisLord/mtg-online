@@ -9,7 +9,7 @@ import { landsAllowed } from './statics.js';
 import { combatWaitingOn, legalBlocks } from './combat.js';
 import { responsesFor, castTargetsFor, scriptFor, modesFor } from './effects.js';
 import { abilitiesFor } from './triggers.js';
-import { characteristics, withStaticsMemo } from './layers.js';
+import { characteristics, isCreature, withStaticsMemo } from './layers.js';
 import { legalTargets } from './targets.js';
 import { matches } from './targets-filter.js';
 import { scriptStatus, scriptInfo } from '../cards/status.js';
@@ -76,6 +76,9 @@ function castInfo(game, me) {
       if (t) f.targets = t;
       const modes = modesFor(game, o, f.face, me);
       if (modes) { const [least, most] = modeCount(game, scriptFor(game, o, f.face), me); f.modes = modes; f.choose = most; f.chooseMin = least; }
+      // Escalate: its cost, and what could pay it (creatures to tap, cards to discard)
+      const esc = modes && scriptFor(game, o, f.face)?.escalate;
+      if (esc) f.escalate = { ...esc, ...(esc.tap && { creatures: game.zones.battlefield.filter((u) => { const c = game.objects.get(u); return c.controller === me && !c.tapped && isCreature(game, c); }) }), ...(esc.discard && { hand: zoneList(game, 'hand', me).filter((u) => u !== uid) }) };
       const add = scriptFor(game, o, f.face)?.additional;
       if (add?.discard) f.discard = zoneList(game, 'hand', me).filter((u) => u !== uid);
       if (add?.sacrifice) f.sacrifice = game.zones.battlefield.filter((u) => matches(game, add.sacrifice, game.objects.get(u), { controller: me, source: uid }));

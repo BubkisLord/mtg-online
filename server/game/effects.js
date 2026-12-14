@@ -21,6 +21,7 @@ import { matches, withAmounts, handCardFits, handCardWords } from './targets-fil
 import { tokenSpec } from '../cards/tokens.js';
 import { shuffle } from './util.js';
 import { normCounterKind } from '../../public/counters.js';
+import { GameError } from './errors.js';
 import { putCounters } from './counters.js';
 
 // The script for an object as it would be cast (face: which half), or null when it is manual.
@@ -57,6 +58,24 @@ export function modesFor(game, o, face, pid) {
 // The one targeted part of a script (v1 scripts have at most one).
 // An Aura's "Enchant creature" is its target as it's cast ({ aura: filter }).
 export const targetedPart = (script) => script?.spell?.find((part) => part.target) || (script?.aura ? { target: script.aura, do: [] } : null);
+
+// The parts of a script that target (a modal spell with several targeted modes chosen has more than one).
+export const targetedParts = (script) => (script?.spell || []).filter((part) => part.target);
+
+// On cast, for a spell with several targeted parts (modes): each part's targets, in the order of its
+// parts (null for a part with none). wanted: one list per targeted part, in order.
+export function chooseModeTargets(game, o, script, wanted, controller = o.controller) {
+  const parts = script.spell || [];
+  const aimed = parts.filter((part) => part.target);
+  if (wanted != null && (!Array.isArray(wanted) || wanted.length !== aimed.length || wanted.some((w) => w != null && !Array.isArray(w)))) throw new GameError(`Choose the targets for each mode (${aimed.length} lists)`);
+  const name = castFaces(game.card(o.card))[o.face || 0]?.name || game.cardName(o);
+  let k = 0;
+  return parts.map((part) => {
+    if (!part.target) return null;
+    const w = wanted ? wanted[k++] : null;
+    return pickTargets(game, { ...o, controller }, part, w, { name: `${name} (“${part.text || 'mode'}”)`, controller, auto: String(part.target).startsWith('spell') });
+  });
+}
 
 // On cast: the targets the caster named (checked), or the only possible choice. A part that
 // targets spells picks the top one when none is named (the one-click Counter).
@@ -353,6 +372,18 @@ const EFFECTS = {
   // "Discard N cards" (you, or `to`: target player / each opponent): each chooses from their hand.
   // Discard N: you, or `to` (target player, each opponent, the player dealt damage). Each player picks
   // their own; a hand no bigger than N is discarded whole.
+  // "Put two cards from your hand on top of your library in any order." (Brainstorm): the first picked ends on top
+  putBack(game, ctx, n, eff) {
+    const pids = who(game, ctx, eff.to || 'you').filter((t) => isPlayerId(game, t));
+    return eachPlayerPicks(game, ctx, pids, n, {
+      options: (pid) => zoneList(game, 'hand', pid),
+      prompt: (k) => `${ctx.name}: put ${k === 1 ? 'a card' : `${k} cards`} from your hand on top of your library (the first you pick ends on top)`,
+      apply: (pid, picked) => {
+        for (const u of [...picked].reverse()) moveObject(game, game.objects.get(u), 'library', { index: 0, by: pid, quiet: true });
+        return `${game.playerName(pid)} put ${picked.length === 1 ? 'a card' : `${picked.length} cards`} from their hand on top of their library`;
+      },
+    });
+  },
   discard(game, ctx, n, eff) {
     const pids = who(game, ctx, eff.to || 'you').filter((t) => isPlayerId(game, t));
     return eachPlayerPicks(game, ctx, pids, n, {
@@ -1008,6 +1039,16 @@ export function resolveScripted(game, o, script, spellName, { ask }) {
       game.emit('resolve', { uid: o.uid, newUid: null, text: `${spellName}'s ability has no targets and does nothing.` }, { by: null, manual: false });
       return true;
     }
+    // several targeted modes: each part's targets checked against that part
+    if (o.modeTargets) {
+      const per = o.modeTargets.map((ts, i) => (!ts || !parts[i] ? null : parts[i].target2 ? slotsStillLegal(game, o, parts[i], ts, o.controller) : ts.filter((t) => legalTargets(game, o, parts[i], o.controller).includes(t))));
+      const had = o.modeTargets.some((ts) => ts?.length);
+      const fizzled = had && !per.some((ts) => ts?.some((t) => t != null));
+      const ctl = (ts) => (ts || []).map((t) => (t == null ? null : game.objects.get(t)?.controller ?? (game.playerById(t) ? t : null)));
+      o.resolving = { part: 0, eff: 0, targets: [], per, perControllers: per.map(ctl), fizzled, done: [], answer: null };
+    }
+  }
+  if (!o.resolving) {
     // two targets: each slot keeps its place (null once illegal)
     const legal = !part ? [] : part.target2 ? slotsStillLegal(game, o, part, o.targets || [], o.controller) : (o.targets || []).filter((t) => legalTargets(game, o, part, o.controller).includes(t));
     const fizzled = !!part && (o.targets || []).length > 0 && !legal.some((t) => t != null);
@@ -1029,7 +1070,9 @@ export function resolveScripted(game, o, script, spellName, { ask }) {
         if (!EFFECTS[kind]) throw new Error(`Unknown effect ${kind} in the script for ${spellName}`);
         // counts ("for each creature you control") are read as the effect happens
         const e = withAmounts(game, eff, ctx);
-        const said = EFFECTS[kind](game, { ...ctx, part: p, targets: p.target ? r.targets : [], targetControllers: r.targetControllers || [], answer: r.answer }, e[kind], e);
+        const ts = !p.target ? [] : r.per ? r.per[r.part] || [] : r.targets;
+        const tcs = r.per ? r.perControllers[r.part] || [] : r.targetControllers || [];
+        const said = EFFECTS[kind](game, { ...ctx, part: p, targets: ts, targetControllers: tcs, answer: r.answer }, e[kind], e);
         r.answer = null;
         if (said && typeof said === 'object') {
           if (said.wait) ask(game, { ...said.wait, resume: { uid: o.uid } });
@@ -1063,7 +1106,7 @@ export function resolveScripted(game, o, script, spellName, { ask }) {
 // targeted one only with enough legal targets. Counterspell on an empty stack can't be cast.)
 export function hasTargetsFor(game, o, face = 0, pid = o.controller ?? o.owner) {
   const modes = modesFor(game, o, face, pid);
-  if (modes) return modes.filter((m) => m.ok).length >= (scriptFor(game, o, face)?.choose || 1);
+  if (modes) { const sc = scriptFor(game, o, face); return modes.filter((m) => m.ok).length >= (sc?.chooseMin ?? sc?.choose ?? 1); }
   const part = targetedPart(scriptFor(game, o, face));
   return !part || canTarget(game, { ...o, controller: pid }, part, pid);
 }

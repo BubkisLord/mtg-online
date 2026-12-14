@@ -69,13 +69,15 @@ export function matches(game, filter, target, ctx = {}) {
     case 'any': if (o.zone !== 'battlefield' || !(hasType(line, 'Creature') || hasType(line, 'Planeswalker'))) return false; break;
     case 'player': case 'opponent': return false;
     case 'permanent': if (o.zone !== 'battlefield') return false; break;
-    case 'spell': if (o.zone !== 'stack' || o.ability) return false; break;
+    // 'spell.ability': an activated or triggered ability on the stack (Sublime Epiphany); 'spell.orAbility': either
+    case 'spell': if (o.zone !== 'stack' || (!quals.includes('orAbility') && !o.ability !== !quals.includes('ability'))) return false; break;
     case 'card': if (o.zone !== 'graveyard') return false; break;
     default:
       if (!TYPE_WORDS.includes(kind)) return false;
       if (o.zone !== 'battlefield' || !hasType(line, kind)) return false;
   }
   for (const q of quals) {
+    if (q === 'ability' || q === 'orAbility') continue;
     if (q === 'you') { if (o.controller !== ctx.controller) return false; continue; }
     if (q === 'notYou') { if (o.controller === ctx.controller) return false; continue; }
     if (q === 'other') { if (o.uid === ctx.source) return false; continue; }
@@ -137,6 +139,8 @@ export function countOf(game, spec, ctx = {}) {
   if (spec === 'commanderCasts') return game.playerById(ctx.controller)?.commanderCasts || 0; // "the number of times it's been cast from the command zone"
   if (spec === 'opponents') return game.players.filter((p) => !p.lost && p.id !== ctx.controller).length;
   // how many times the spell (or the permanent it became) was kicked
+  // Converge: the colors of mana spent to cast the spell (or the permanent it became)
+  if (spec === 'colorsSpent') return (game.objects.get(ctx.stackUid)?.colorsSpent ?? game.objects.get(ctx.source)?.colorsSpent) || 0;
   if (spec === 'kicked') return (game.objects.get(ctx.stackUid)?.kicked ?? game.objects.get(ctx.source)?.kicked) || 0;
   let n = 0;
   for (const o of game.objects.values()) if ((o.zone === 'battlefield' || o.zone === 'graveyard') && !o.ability && matches(game, spec, o, ctx)) n++;

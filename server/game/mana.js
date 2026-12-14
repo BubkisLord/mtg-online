@@ -160,6 +160,14 @@ export function sourcesFor(game, sources, spell) {
 // What a spell is, for restricted mana: its face's type line and whether it has changeling.
 export const spellOf = (game, o, face = 0) => { const f = castFaces(game.card(o.card))[face]; return { type: f?.type || '', changeling: (f?.keywords || game.card(o.card)?.keywords || []).some((k) => /^changeling$/i.test(k)) }; };
 
+const NUMS = { two: 2, three: 3, four: 4, five: 5 };
+// Every way to make n mana in any combination of colours (unordered): [['W','W'], ['W','U'], …]
+function combos(n, from = 0) {
+  if (n === 0) return [[]];
+  const out = [];
+  for (let i = from; i < WUBRG.length; i++) for (const rest of combos(n - 1, i)) out.push([WUBRG[i], ...rest]);
+  return out;
+}
 // Plain "{T}: Add …" lines only; anything with another cost (sacrifice, pay life, {1}) stays manual.
 // -> [{ choices: [['G'], ['R']] (pick one), extra: 'This land deals 1 damage to you.' }]
 export function parseManaAbilities(text) {
@@ -175,6 +183,9 @@ export function parseManaAbilities(text) {
     if (/^(\{[WUBRGC]\})+$/.test(what)) choices = [syms];
     else if (syms.length > 1 && what.replace(/\{[WUBRGC]\}/g, '').replace(/,|\bor\b|\s/g, '') === '') choices = syms.map((c) => [c]);
     else if (/^one mana of any colou?r$/i.test(what)) choices = WUBRG.map((c) => [c]);
+    // "Add three mana of any one color." (Gilded Lotus); "two mana in any combination of colors"
+    else if ((m2 = /^(two|three|four|five) mana of any one colou?r$/i.exec(what))) choices = WUBRG.map((c) => Array(NUMS[m2[1].toLowerCase()]).fill(c));
+    else if ((m2 = /^(two|three) mana in any combination of colou?rs$/i.exec(what))) choices = combos(NUMS[m2[1].toLowerCase()]);
     // "Add {G} or one mana of the chosen color." (Thriving lands, Valgavoth's Lair): worked out on the battlefield
     else if (/^(?:((?:\{[WUBRG]\})) or )?one mana of the chosen colou?r$/i.test(what)) choices = { chosen: syms };
     // worked out on the battlefield (manaAbilitiesOf): the commander's colours, an opponent's lands'
@@ -290,7 +301,7 @@ export function manaSources(game, pid) {
     const singles = abilities.filter((a) => a.choices.every((c) => c.length === 1));
     const units = singles.length
       ? [[...new Set(singles.flatMap((a) => a.choices.map((c) => c[0])))]]
-      : abilities[0].choices[0].map((c) => [c]);
+      : abilities[0].choices[0].map((_, i) => [...new Set(abilities[0].choices.map((c) => c[i]).filter(Boolean))]);
     // Pain: "This land deals 1 damage to you." for the colours of that ability (Battlefield Forge, talismans).
     // Colours only a restricted ability makes ("Spend this mana only to cast a creature spell"):
     // sourcesFor drops them where the restriction doesn't allow them.
@@ -470,7 +481,7 @@ function reduced(game, o, cost, face = 0) {
   for (const st of staticsOf(game, o.controller ?? o.owner)) {
     if (!st.costLess || (!st.spells && !st.color)) continue;
     // "Black creature spells", "Noncreature spells" (spells: '!Creature'), "Red spells" (color only)
-    if (st.spells && (st.spells.startsWith('!') ? new RegExp(`\\b${st.spells.slice(1)}\\b`).test(type) : !new RegExp(`\\b${st.spells}\\b`).test(type))) continue;
+    if (st.spells && (st.spells.startsWith('!') ? new RegExp(`\\b(?:${st.spells.slice(1)})\\b`).test(type) : !new RegExp(`\\b(?:${st.spells})\\b`).test(type))) continue;
     if (st.color && !(game.card(o.card)?.colors || []).includes(st.color)) continue;
     // "Creature spells you cast of the chosen type" (Herald's Horn)
     if (st.chosen && !spendOk({ alts: [['Creature']], chosen: true }, spellOf(game, o, face), game.objects.get(st.source)?.chosenType)) continue;

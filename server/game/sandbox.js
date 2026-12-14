@@ -11,11 +11,11 @@ import { castFaces, isLandType, isPermanentType, paymentFor, applyPayment, costT
 import { record, ask } from './triggers.js';
 import { matches, handCardFits, handCardWords } from './targets-filter.js';
 import { targetName } from './targets.js';
-import { scriptFor, chooseTargets, withModes, runEffect } from './effects.js';
+import { scriptFor, chooseTargets, chooseModeTargets, targetedParts, withModes, runEffect } from './effects.js';
 import { normCounterKind } from '../../public/counters.js';
 import { handActions } from '../cards/hand-actions.js';
 import { scriptInfo } from '../cards/status.js';
-import { characteristics } from './layers.js';
+import { characteristics, isCreature } from './layers.js';
 import { rand } from './util.js';
 import { startCascade, cascadeCount } from './cascade.js';
 
@@ -204,12 +204,13 @@ export const SANDBOX = {
       const [least, want] = modeCount(game, script, p.id);
       const raw = Array.isArray(a.modes) ? a.modes : a.mode != null ? [a.mode] : null;
       if (!raw) throw new GameError(`Choose ${want === 1 ? 'a mode' : `${least === want ? want : `${least} to ${want}`} modes`} for ${name}`);
-      modes = [...new Set(raw.map((m) => int(m, 'mode', 0, script.modes.length - 1)))];
+      modes = [...new Set(raw.map((m) => int(m, 'mode', 0, script.modes.length - 1)))].sort((m, n) => m - n); // carried out in printed order
       if (modes.length < least || modes.length > want) throw new GameError(`${name}: choose ${want === 1 ? 'one mode' : least === want ? `${want} different modes` : `${least} to ${want} different modes`}`);
-      if (modes.filter((i) => script.modes[i].target).length > 1) throw new GameError(`${name}: only one of the modes chosen can target`);
       script = withModes(script, modes);
     }
-    const targets = script ? chooseTargets(game, { ...o, face, x }, script, a.targets ?? null, p.id) : null;
+    // Several targeted modes: a list of targets for each ({ targets: [[…], […]] }); the spell's targets are all of them.
+    const modeTargets = modes && targetedParts(script).length > 1 ? chooseModeTargets(game, { ...o, face, x }, script, a.targets ?? null, p.id) : null;
+    const targets = modeTargets ? [...new Set(modeTargets.flat().filter((t) => t != null))] : script ? chooseTargets(game, { ...o, face, x }, script, Array.isArray(a.targets) && a.targets.length === 1 && Array.isArray(a.targets[0]) ? a.targets[0] : a.targets ?? null, p.id) : null;
     // An additional cost: sacrifice a creature (Village Rites).
     let sacrificed = null, discarded = null;
     // An additional cost: discard a card (another card in your hand).
@@ -225,6 +226,16 @@ export const SANDBOX = {
       if (!s || !matches(game, script.additional.sacrifice, s, { controller: p.id, source: o.uid })) throw new GameError(`Choose a permanent you control to sacrifice for ${name}`);
       sacrificed = s;
     }
+    // Escalate: its cost once for each mode beyond the first ({ escalate: [uid…] }: the creatures to tap or cards to discard)
+    const esc = script?.escalate && modes?.length > 1 ? { ...script.escalate, times: modes.length - 1 } : null;
+    let escalated = [];
+    if (esc?.tap || esc?.discard) {
+      escalated = [...new Set(Array.isArray(a.escalate) ? a.escalate : [])];
+      const ok = (u) => { const e = game.objects.get(u); return !!e && e.uid !== o.uid && (esc.tap ? e.zone === 'battlefield' && e.controller === p.id && !e.tapped && isCreature(game, e) : e.zone === 'hand' && e.owner === p.id); };
+      if (escalated.length !== esc.times || !escalated.every(ok)) throw new GameError(`Escalate ${name}: ${esc.tap ? `tap ${esc.times} untapped creature${esc.times > 1 ? 's' : ''} you control` : `discard ${esc.times} other card${esc.times > 1 ? 's' : ''}`}`);
+      if (esc.tap && Array.isArray(a.convoke) && a.convoke.some((u) => escalated.includes(u))) throw new GameError(`Escalate ${name}: a creature tapped to convoke can't also pay escalate`);
+    }
+    if (esc?.life && esc.life * esc.times > p.life) throw new GameError(`You can't pay ${esc.life * esc.times} life to escalate ${name}`);
     // Kicker paid as it's cast ({ kicked: true } or a count for multikicker)
     const kicker = card ? kickerOf(card, face) : null;
     const kicked = !kicker || !a.kicked ? 0 : a.kicked === true ? 1 : int(a.kicked, 'kicked', 0, kicker.multi ? 20 : 1);
@@ -237,19 +248,25 @@ export const SANDBOX = {
     const help = convoke.length || delve.length ? { ...helpFrom(game, convoke, delve), tapped: convoke } : null;
     let paid = 'its cost is unknown, so nothing was paid';
     // the permanents whose mana paid for it: tapped now, or tapped this step for mana now spent from the pool
-    let spentFrom = [];
+    let spentFrom = [], colorsSpent = 0;
     let reminders = [];
     if (card) {
-      const { cost, payment, tax } = paymentFor(game, p, o, { face, x, pay: a.pay ?? null, cost: rebound ? '{0}' : kicked ? kickedCost(alt?.cost ?? f?.cost, kicker, kicked) : alt?.cost ?? null, help });
+      let costStr = rebound ? '{0}' : kicked ? kickedCost(alt?.cost ?? f?.cost, kicker, kicked) : alt?.cost ?? null;
+      if (esc?.mana) costStr = `${costStr ?? f?.cost ?? ''}${esc.mana.repeat(esc.times)}`;
+      const { cost, payment, tax } = paymentFor(game, p, o, { face, x, pay: a.pay ?? null, cost: costStr, help });
       const price = costText(cost, x, tax);
       if (!payment) throw new GameError(`Not enough mana to cast ${name} (${price}${a.pay != null ? ' from the sources you picked' : ''})`);
       applyPayment(game, p, payment);
       // "Flashback—{1}{U}, Pay 3 life" (checked with the alternative cost above)
       if (alt?.life) p.life -= alt.life;
       if (script?.additional?.xLife && x) p.life -= x;
+      if (esc?.life) p.life -= esc.life * esc.times;
+      if (esc?.tap) for (const u of escalated) game.objects.get(u).tapped = true;
       for (const u of convoke) game.objects.get(u).tapped = true;
       for (const u of delve) moveObject(game, game.objects.get(u), 'exile', { by: p.id, quiet: true });
       spentFrom = payment.tap.map((t) => t.uid);
+      // Converge: how many colors of mana paid for it
+      colorsSpent = new Set([...payment.tap.flatMap((t) => t.made || []), ...Object.keys(payment.fromPool)].filter((c) => 'WUBRG'.includes(c))).size;
       if (Object.keys(payment.fromPool).length) {
         const stamp = `${game.turn?.number}:${game.turn?.step}`;
         for (const u of game.zones.battlefield) { const x = game.objects.get(u); if (x.controller === p.id && x.madeMana?.at === stamp && x.madeMana.colors.some((c) => payment.fromPool[c])) spentFrom.push(u); }
@@ -259,13 +276,19 @@ export const SANDBOX = {
         Object.keys(payment.fromPool).length && `${Object.entries(payment.fromPool).map(([c, n]) => `{${c}}`.repeat(n)).join('')} from the pool`,
         payment.life && `${payment.life} life`,
       ].filter(Boolean);
-      paid = `paid ${price}${alt?.life ? ` and ${alt.life} life` : ''}${alt ? ` (${alt.alt})` : ''}${kicked ? ` (kicked${kicked > 1 ? ` ${kicked} times` : ''})` : ''}${convoke.length ? ` (convoking ${convoke.map((u) => game.cardName(game.objects.get(u))).join(', ')})` : ''}${delve.length ? ` (delving ${delve.length} card${delve.length > 1 ? 's' : ''})` : ''}${how.length ? ` (${how.join('; ')})` : ''}`;
+      paid = `paid ${price}${alt?.life ? ` and ${alt.life} life` : ''}${alt ? ` (${alt.alt})` : ''}${kicked ? ` (kicked${kicked > 1 ? ` ${kicked} times` : ''})` : ''}${esc ? ` (escalated ${esc.times === 1 ? 'once' : `${esc.times} times`}${esc.tap ? `, tapping ${escalated.map((u) => game.cardName(game.objects.get(u))).join(', ')}` : ''})` : ''}${convoke.length ? ` (convoking ${convoke.map((u) => game.cardName(game.objects.get(u))).join(', ')})` : ''}${delve.length ? ` (delving ${delve.length} card${delve.length > 1 ? 's' : ''})` : ''}${how.length ? ` (${how.join('; ')})` : ''}`;
       reminders = payment.tap.filter((t) => t.extra).map((t) => `${t.name}: ${t.extra}`);
     }
     const fromCommand = o.zone === 'command' && o.isCommander;
     const aimed = targets?.length ? ` targeting ${targets.map((t) => targetName(game, t)).join(', ')}` : '';
     const chose = modes ? ` choosing “${modes.map((i) => script.modes[i].text || `mode ${i + 1}`).join('” and “')}”` : '';
     game.emit('cast', { card: o.card, face, x, targets, modes, text: `${p.name} cast ${name}${x ? ` with X = ${x}` : ''}${chose}${aimed}: ${paid}.${late ? ` Cast outside its timing (${late.replace(/^only /, 'normally only ')}).` : ''}${reminders.length ? ` Remember: ${reminders.join(' ')}` : ''}` }, { by: p.id });
+    if (esc?.discard) for (const u of escalated) {
+      const d = game.objects.get(u);
+      moveObject(game, d, 'graveyard', { by: p.id, quiet: true });
+      record(game, { type: 'discards', pid: p.id, n: 1 });
+      game.emit('discard', { uid: d.uid, text: `${p.name} discarded ${game.cardName(d)} to escalate ${name}.` }, { by: p.id });
+    }
     if (discarded) {
       moveObject(game, discarded, 'graveyard', { by: p.id, quiet: true });
       record(game, { type: 'discards', pid: p.id, n: 1 });
@@ -289,7 +312,9 @@ export const SANDBOX = {
     if (obj && face && ['modal_dfc', 'adventure', 'prepare', 'split'].includes(card?.layout)) obj.face = face;
     if (obj && targets) obj.targets = targets;
     if (obj && modes) obj.modes = modes;
+    if (obj && modeTargets) obj.modeTargets = modeTargets;
     if (obj && x) obj.x = x;
+    if (obj && colorsSpent) obj.colorsSpent = colorsSpent;
     if (obj && kicked) obj.kicked = kicked;
     if (obj && alt?.alt === 'flashback') obj.flashback = true;
     // Rebound: cast from a hand, it's exiled as it resolves (effects.js / stack.js)
@@ -302,7 +327,7 @@ export const SANDBOX = {
       const before = Object.values(game.turn?.spellsCast || {}).reduce((n, k) => n + k, 0);
       for (let i = 0; i < before; i++) {
         const cp = newObject(game, { card: obj.card, owner: obj.owner, controller: obj.controller, zone: 'stack', token: { spellCopy: true, name, text: card?.text || '' } });
-        Object.assign(cp, { face: obj.face, targets: obj.targets ? [...obj.targets] : undefined, modes: obj.modes, x: obj.x, kicked: obj.kicked });
+        Object.assign(cp, { face: obj.face, targets: obj.targets ? [...obj.targets] : undefined, modes: obj.modes, modeTargets: obj.modeTargets?.map((ts) => ts && [...ts]), x: obj.x, kicked: obj.kicked });
         game.zones.stack.push(cp.uid);
       }
       if (before) game.emit('storm', { uid: obj.uid, text: `Storm: ${before} ${before === 1 ? 'copy' : 'copies'} of ${name}${targets?.length ? ', with the same targets' : ''}.` }, { by: null, manual: false });
