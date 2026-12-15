@@ -1667,6 +1667,23 @@ export const EFFECTS = {
     for (let i = 0; i < times; i++) for (const [, c] of String(cost).matchAll(/\{([WUBRGC])\}/g)) p.manaPool[c] = (p.manaPool[c] || 0) + 1;
     return times === 1 ? `${p.name} added ${cost}` : `${p.name} added ${cost} ×${times}`;
   },
+  // "Add two mana in any combination of colors" (Sarkhan, Fireblood): { addManaCombo: { n: 2, note } },
+  // one choice among the combinations. The pool has no spending restrictions yet, so a "spend only on …"
+  // rider is shown in the log for the table to keep.
+  addManaCombo(game, ctx, spec) {
+    const p = pl(game, ctx.controller);
+    if (!p) return null;
+    const n = spec?.n ?? 2;
+    const combos = [];
+    const go = (from, acc) => { if (acc.length === n) { combos.push(acc); return; } for (let i = from; i < 5; i++) go(i, acc + 'WUBRG'[i]); };
+    go(0, '');
+    const label = (c) => [...c].map((x) => `{${x}}`).join('');
+    if (!ctx.answer) return { wait: { pid: p.id, kind: 'resolve', prompt: `${ctx.name}: add which mana?`, options: combos.map((c) => ({ value: c, label: `Add ${label(c)}` })), min: 1, max: 1 } };
+    const pick = String([].concat(ctx.answer)[0]);
+    if (!combos.includes(pick)) return null;
+    for (const c of pick) p.manaPool[c] = (p.manaPool[c] || 0) + 1;
+    return `${p.name} added ${label(pick)}${spec?.note ? ` (${spec.note})` : ''}`;
+  },
   // Prevent all combat damage that would be dealt this turn (Fog).
   preventCombatDamage(game) {
     if (game.turn) game.turn.preventCombat = true;
