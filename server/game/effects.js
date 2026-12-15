@@ -17,7 +17,7 @@ import { scriptByName } from '../cards/registry.js';
 import { characteristics, hasKeyword, isCreature } from './layers.js';
 import { legalTargets, pickTargets, targetName, targetCount, xTargets, slotsStillLegal, canTarget } from './targets.js';
 import { checkIf, ask } from './triggers.js';
-import { matches, withAmounts, handCardFits, handCardWords } from './targets-filter.js';
+import { matches, withAmounts, handCardFits, handCardWords, manaValueOf } from './targets-filter.js';
 import { tokenSpec } from '../cards/tokens.js';
 import { shuffle } from './util.js';
 import { normCounterKind } from '../../public/counters.js';
@@ -93,6 +93,7 @@ const objOf = (game, t) => (typeof t === 'string' ? game.objects.get(t) : t);
 
 // The objects or players an effect acts on.
 function who(game, ctx, to) {
+  if (String(to).startsWith('pids:')) return String(to).slice(5).split(',').filter(Boolean); // a set worked out by the effect (Plaguecrafter)
   switch (to ?? (ctx.part.target ? 'target' : 'you')) {
     case 'self': { const s = game.objects.get(ctx.source); return s && s.zone === 'battlefield' ? [s] : []; }
     case 'you': return [ctx.controller];
@@ -317,6 +318,37 @@ const EFFECTS = {
     }
   },
   // a defeated Siege's trigger: exile it from the graveyard, then its controller may cast its back face free
+  // Plaguecrafter: "Each player who can't discards a card." (those who sacrificed nothing just before)
+  discardIfNoSacrifice(game, ctx, n, eff) {
+    const by = game.objects.get(ctx.stackUid)?.sacrificedBy || [];
+    const pids = game.players.filter((x) => !x.lost && !by.includes(x.id)).map((x) => x.id);
+    if (!pids.length) return null;
+    return EFFECTS.discard(game, ctx, n, { ...eff, discard: n, to: `pids:${pids.join(',')}` });
+  },
+  // Rishkar's Expertise: "You may cast a spell with mana value 5 or less from your hand without paying
+  // its mana cost." Asked as the spell finishes (a choice of card, and target when it has one); cast free.
+  castFromHandFree(game, ctx, spec) {
+    const p = pl(game, ctx.controller);
+    if (!p) return null;
+    const options = [], faces = {};
+    for (const uid of zoneList(game, 'hand', p.id)) {
+      const o = game.objects.get(uid);
+      const f = castFaces(game.card(o.card)).find((x) => !/\bLand\b/.test(x.type || '') && manaValueOf(game, { ...o, face: x.face }) <= spec.mvLe);
+      if (!f) continue;
+      faces[uid] = f.face;
+      const script = scriptFor(game, o, f.face);
+      if (script?.modes) continue; // modes: cast by hand
+      const parts = targetedParts(script);
+      if (parts.length > 1 || parts[0]?.target2) continue;
+      if (!parts.length) { options.push({ value: uid, label: `Cast ${f.name} free`, card: o.card }); continue; }
+      const [min, max] = targetCount(parts[0]);
+      if (min !== 1 || max !== 1) continue;
+      for (const t of legalTargets(game, { ...o, zone: 'stack', face: f.face, controller: p.id }, parts[0], p.id)) options.push({ value: `${uid}|${t}`, label: `Cast ${f.name} at ${targetName(game, t)}`, card: o.card });
+    }
+    if (!options.length) return `${p.name} has nothing to cast free`;
+    ask(game, { pid: p.id, kind: 'castFree', private: false, prompt: `${ctx.name}: cast a spell with mana value ${spec.mvLe} or less from your hand free?`, options, min: 0, max: 1, resume: { faces } });
+    return `${p.name} may cast a spell free`;
+  },
   castTransformed(game, ctx) {
     const o = game.objects.get(ctx.event?.uid);
     if (!o || o.zone !== 'graveyard') return `${ctx.name}: the card has left the graveyard`;
@@ -517,6 +549,7 @@ const EFFECTS = {
       prompt: (k) => `${ctx.name}: sacrifice ${k === 1 ? `a ${spec.label || 'permanent'}` : `${k} ${spec.label || 'permanent'}s`}`,
       apply: (pid, picked) => {
         const names = picked.map((u) => game.cardName(game.objects.get(u)));
+        if (picked.length) { const so0 = ctx.stackUid && game.objects.get(ctx.stackUid); if (so0) (so0.sacrificedBy ||= []).push(pid); }
         // what was sacrificed, as it last was ("You gain life equal to that creature's toughness")
         const so = ctx.stackUid && game.objects.get(ctx.stackUid);
         if (so) so.sacrificed = [...(so.sacrificed || []), ...picked.map((u) => { const c = characteristics(game, game.objects.get(u)); return { power: c.power || 0, toughness: c.toughness || 0 }; })];
@@ -1256,7 +1289,9 @@ export function resolveScripted(game, o, script, spellName, { ask }) {
   game.priority = null;
   if (!r.fizzled) {
     const ab = o.ability;
-    const ctx = { stackUid: o.uid, source: ab ? ab.source : o.uid, controller: o.controller, event: ab?.event || null, name: spellName };
+    // last-known mana values of the targets ("that permanent's mana value" after it's destroyed)
+    r.targetMvs ??= (r.targets || []).map((t) => { const x = game.objects.get(t); return x ? manaValueOf(game, x) : 0; });
+    const ctx = { stackUid: o.uid, source: ab ? ab.source : o.uid, controller: o.controller, event: ab?.event || null, name: spellName, targetMvs: r.targetMvs };
     for (; r.part < parts.length; r.part++, r.eff = 0) {
       const p = parts[r.part];
       if (r.eff === 0 && !checkIf(game, p.if, ctx)) continue;
@@ -1266,10 +1301,11 @@ export function resolveScripted(game, o, script, spellName, { ask }) {
         const kind = Object.keys(eff).find((k) => !['to', 'mark', 'ifMarked'].includes(k));
         if (!EFFECTS[kind]) throw new Error(`Unknown effect ${kind} in the script for ${spellName}`);
         // counts ("for each creature you control") are read as the effect happens
-        const e = withAmounts(game, eff, ctx);
         const ts = !p.target ? [] : r.per ? r.per[r.part] || [] : r.targets;
         const tcs = r.per ? r.perControllers[r.part] || [] : r.targetControllers || [];
-        const said = EFFECTS[kind](game, { ...ctx, part: p, targets: ts, targetControllers: tcs, answer: r.answer }, e[kind], e);
+        const ectx = { ...ctx, part: p, targets: ts, targetControllers: tcs, answer: r.answer };
+        const e = withAmounts(game, eff, ectx);
+        const said = EFFECTS[kind](game, ectx, e[kind], e);
         r.answer = null;
         if (said && typeof said === 'object') {
           if (said.wait) ask(game, { ...said.wait, resume: { uid: o.uid } });

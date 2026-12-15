@@ -186,7 +186,8 @@ export const SANDBOX = {
     // Timing: sorcery-speed spells wait for your main phase and an empty stack. `anyway` is the escape
     // for cards that change the rules (flash from another card, "cast as though it had flash").
     // Rebound: cast from exile in its controller's upkeep, without paying its mana cost
-    const rebound = transformed || (o.zone === 'exile' && (reboundNow(game, o, p.id) || freeFromExile(game, o, p.id))); // rebound, Hideaway, a Siege's back face: free
+    const rebound = transformed || (o.zone === 'exile' && (reboundNow(game, o, p.id) || freeFromExile(game, o, p.id))) // rebound, Hideaway, a Siege's back face: free
+      || (o.zone === 'hand' && o.playableBy?.fromHand && o.playableBy.pid === p.id && o.playableBy.turn === game.turn?.number); // Rishkar's Expertise
     const late = rebound ? null : timingProblem(game, p.id, card, f);
     if (late && !a.anyway) throw new GameError(`${name} can be cast ${late}`);
     // An alternative cost (flashback from a graveyard, evoke, spectacle): named, or flashback by
@@ -336,6 +337,7 @@ export const SANDBOX = {
         const cp = newObject(game, { card: obj.card, owner: obj.owner, controller: obj.controller, zone: 'stack', token: { spellCopy: true, name, text: card?.text || '' } });
         Object.assign(cp, { face: obj.face, targets: obj.targets ? [...obj.targets] : undefined, modes: obj.modes, modeTargets: obj.modeTargets?.map((ts) => ts && [...ts]), x: obj.x, kicked: obj.kicked });
         game.zones.stack.push(cp.uid);
+        record(game, { type: 'copySpell', pid: p.id, uid: cp.uid }); // magecraft
       }
       if (before) game.emit('storm', { uid: obj.uid, text: `Storm: ${before} ${before === 1 ? 'copy' : 'copies'} of ${name}${targets?.length ? ', with the same targets' : ''}.` }, { by: null, manual: false });
     }

@@ -173,7 +173,7 @@ export function recipient(phrase, ctx = {}) {
   if (m && !/\btarget\b/.test(p) && (m[1] || /s$/.test(m[4]))) {
     const words = m[4].split(' ').map((w) => (KIND[w.toLowerCase()] || /^(non|token)/i.test(w) || COLOR[w.toLowerCase()] ? w.toLowerCase() : w));
     const head = [...words.slice(0, -1), words.at(-1) === 'creatures' ? 'creature' : SINGULAR(words.at(-1))].join(' ');
-    const f = filterOf(`${head} you control`);
+    const f = head === 'permanent' ? 'permanent.you' : filterOf(`${head} you control`); // "Permanents you control gain hexproof" (Heroic Intervention)
     if (f) return { to: `all:${f}${m[2] ? '.other' : ''}${m[3] ? '.attacking' : ''}` };
   }
   if ((m = /^(each|all) (other )?(attacking )?creatures?$/i.exec(p))) return { to: `all:creature${m[2] ? '.other' : ''}${m[3] ? '.attacking' : ''}` };
@@ -452,6 +452,19 @@ export function sentence(s, ctx = {}) {
     const words = m[1].trim().split(' ').filter(Boolean);
     if (words.every((w) => /^(creature|artifact|enchantment|land|instant|sorcery|planeswalker|legendary)$/.test(w))) return { effects: [{ topToHandIf: [...words.map((w) => w[0].toUpperCase() + w.slice(1)), ...(m[2] ? ['chosenType'] : [])] }] };
   }
+  // "You lose life equal to that permanent's mana value." after a destroy (Feed the Swarm)
+  if (/^you lose life equal to (?:that permanent's|that creature's|its) mana value$/i.test(s)) return { effects: [{ loseLife: { forEach: 'targetMv', times: 1 }, to: 'you' }] };
+  // "Draw cards equal to the greatest power among creatures you control" (Rishkar's Expertise, Return of the Wildspeaker)
+  if ((m = /^draw cards equal to the greatest power among (.+)$/i.exec(s))) {
+    const r0 = recipient(m[1]);
+    if (r0?.to?.startsWith('all:')) return { effects: [{ draw: { forEach: `greatestPower:${r0.to.slice(4)}`, times: 1 } }] };
+  }
+  // "Draw cards equal to the sacrificed creature's power" (Greater Good: the creature sacrificed to pay for it)
+  if ((m = /^draw cards equal to the sacrificed creature's (power|toughness)$/i.exec(s))) return { effects: [{ draw: { forEach: `sacrificed:${m[1].toLowerCase()}`, times: 1 } }] };
+  // "You may cast a spell with mana value 5 or less from your hand without paying its mana cost." (Rishkar's Expertise)
+  if ((m = /^you may cast a spell with mana value (\d+) or less from your hand without paying its mana cost$/i.exec(s))) return { effects: [{ castFromHandFree: { mvLe: Number(m[1]) } }] };
+  // "Each player who can't discards a card." after an edict (Plaguecrafter)
+  if (/^each player who can't discards a card$/i.test(s)) return { effects: [{ discardIfNoSacrifice: 1 }] };
   // "When this Equipment enters, attach it to target Dwarf you control." (Dwarven Mattock)
   if ((m = /^attach (?:it|~) to (target .+)$/i.exec(s)) && t(m[1]) && !t(m[1]).upTo && !t(m[1]).count) return { target: t(m[1]), effects: [{ attach: true }] };
   // "Attach target Aura or Equipment you control to target creature you control." (Codsworth)
@@ -726,6 +739,8 @@ export function triggerOn(words) {
     return subj ? [{ on, ...subj, batch: true }] : null;
   }
   // "Whenever you cast a creature spell of the chosen type", "Whenever you cast an instant or sorcery spell"
+  // Magecraft: "Whenever you cast or copy an instant or sorcery spell" (a copy counts too: Demonstrate, storm)
+  if (w === 'Whenever you cast or copy an instant or sorcery spell') return [{ on: 'youCastSpell', spell: ['spell.Instant', 'spell.Sorcery'] }, { on: 'youCopySpell', spell: ['spell.Instant', 'spell.Sorcery'] }];
   // "Whenever you cast a spell with mana value 5 or greater" (Radagast), "… a creature spell with mana value 4 or less"
   const mvc = /^Whenever (you cast|an opponent casts|a player casts) an? (?:(creature|noncreature|artifact|enchantment|instant|sorcery) )?spell with mana value (\d+) or (greater|less)$/.exec(w);
   if (mvc) return [{ on: { 'you cast': 'youCastSpell', 'an opponent casts': 'opponentCastSpell', 'a player casts': 'anyoneCastSpell' }[mvc[1]], spell: ['spell', mvc[2] && (mvc[2] === 'noncreature' ? mvc[2] : mvc[2][0].toUpperCase() + mvc[2].slice(1)), `mv${mvc[4] === 'less' ? 'Le' : ''}${mvc[3]}`].filter(Boolean).join('.') }];
@@ -779,6 +794,7 @@ export function filterOf(phrase) {
     if (w === 'token' || w === 'nontoken' || w === 'tapped' || w === 'untapped') quals.push(w);
     else if (COLOR[w]) quals.push(w);
     else if (/^non[a-z]+$/.test(w)) quals.push(w);
+    else if (/^non-[a-z]+$/i.test(w)) quals.push(`non${w[4].toUpperCase()}${w.slice(5).toLowerCase()}`); // "non-Human
     else if (KIND[w] && !['player', 'opponent', 'spell', 'permanent'].includes(KIND[w])) quals.push(KIND[w]);
     else if (/^[A-Z][a-z]+$/.test(w)) quals.push(SINGULAR(w));
     else if (/^[A-Z][a-z]+\/[A-Z][a-z]+$/.test(w)) quals.push(w);

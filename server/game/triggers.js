@@ -227,6 +227,11 @@ function collect(game, ev) {
     }
   }
   if (ev.type === 'discards') each('youDiscard', (x) => x.controller === ev.pid && ev.n > 0); // "one or more cards": once per discard
+  // Magecraft: "Whenever you cast or copy an instant or sorcery spell" (a copy: Demonstrate, storm)
+  if (ev.type === 'copySpell') {
+    const spell = game.objects.get(ev.uid);
+    each('youCopySpell', (x, t) => x.controller === ev.pid && !!spell && [].concat(t.spell).some((f) => matches(game, f, spell, { source: x.uid, controller: x.controller })));
+  }
   if (ev.type === 'cast') {
     if (game.turn) { game.turn.spellsCast = { ...(game.turn.spellsCast || {}), [ev.pid]: ((game.turn.spellsCast || {})[ev.pid] || 0) + 1 }; if (ev.noncreature) game.turn.noncreatureCast = { ...(game.turn.noncreatureCast || {}), [ev.pid]: true }; }
     each('youCastNoncreature', (x) => x.controller === ev.pid && ev.noncreature);
@@ -474,6 +479,15 @@ export function choose(game, p, a, { resolveTop, cascade, cast }) {
       try { cast?.(p, { uid: o.uid, transformed: true }); } catch (e) { game.emit('cast', { text: `${game.cardName(o)} couldn't be cast transformed (${e.message}); it stays in exile.` }, { by: null, manual: false }); }
     } else game.emit('cast', { text: `${p.name} didn't cast ${game.card(o.card)?.faces?.[1]?.name || game.cardName(o)}; ${game.cardName(o)} stays in exile.` }, { by: p.id });
     if (o.zone === 'exile') delete o.castTransformedBy;
+  } else if (c.kind === 'castFree') {
+    // "You may cast a spell with mana value N or less from your hand without paying its mana cost"
+    const v = values[0];
+    if (!v) { game.emit('cast', { text: `${p.name} cast nothing free.` }, { by: p.id }); return; }
+    const [uid, target] = v.split('|');
+    const o = game.objects.get(uid);
+    if (!o || o.zone !== 'hand' || o.owner !== p.id) return;
+    o.playableBy = { pid: p.id, turn: game.turn?.number, free: true, fromHand: true };
+    try { cast?.(p, { uid, face: c.resume.faces?.[uid] ?? 0, ...(target && { targets: [target] }) }); } catch (e) { delete o.playableBy; game.emit('cast', { text: `${game.cardName(o)} couldn't be cast (${e.message}).` }, { by: null, manual: false }); }
   } else if (c.kind === 'demonstrate') {
     demonstrated(game, p, c, values);
   } else if (c.kind === 'copyTargets') {
@@ -683,6 +697,7 @@ export function activate(game, p, a) {
   const card = o.card;
   if (c.sacrifice) moveObject(game, o, 'graveyard', { by: p.id, quiet: true });
   const fodderName = fodder && game.cardName(fodder);
+  const fodderWas = fodder && (({ power, toughness }) => ({ power: power || 0, toughness: toughness || 0 }))(characteristics(game, fodder));
   if (fodder) moveObject(game, fodder, 'graveyard', { by: p.id, quiet: true });
   const discardName = discard && game.cardName(discard);
   if (discard) { moveObject(game, discard, 'graveyard', { by: p.id, quiet: true }); record(game, { type: 'discard', pid: p.id, card: discard.card }); record(game, { type: 'discards', pid: p.id, n: 1 }); }
@@ -692,6 +707,7 @@ export function activate(game, p, a) {
   const st = putAbility(game, { source: o.uid, card, controller: p.id, def: ab.def, kind: 'activated', targets, name });
   if (cost.x) st.x = x;
   if (ab.def.loyaltyX) st.x = lx;
+  if (fodderWas) st.sacrificed = [fodderWas]; // "the sacrificed creature's power" (Greater Good)
   if (ab.def.station) st.stationPower = Math.max(0, characteristics(game, crew[0]).power || 0);
 }
 

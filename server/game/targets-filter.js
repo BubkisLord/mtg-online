@@ -139,6 +139,18 @@ export function countOf(game, spec, ctx = {}) {
   // X: the value chosen as the spell was cast or the ability activated (or the permanent was cast with)
   if (spec === 'X') { const st = game.objects.get(ctx.stackUid); return (st?.x ?? game.objects.get(ctx.source)?.x) || 0; }
   // "for each +1/+1 counter on ~": its counters, or as it last existed (a dies trigger's event)
+  // "the greatest power among creatures you control" (Rishkar's Expertise): 'greatestPower:<filter>'
+  if (String(spec).startsWith('greatestPower:')) {
+    const f = spec.slice('greatestPower:'.length);
+    return Math.max(0, ...game.zones.battlefield.map((u) => game.objects.get(u)).filter((x) => matches(game, f, x, ctx)).map((x) => live(game, x).power || 0));
+  }
+  // "the sacrificed creature's power" (Greater Good): what paid for the ability or spell, as it last was
+  if (String(spec).startsWith('sacrificed:')) {
+    const k = spec.slice('sacrificed:'.length);
+    return Math.max(0, (game.objects.get(ctx.stackUid)?.sacrificed || []).reduce((n, x) => n + (x[k] || 0), 0));
+  }
+  // "that permanent's mana value" (Feed the Swarm): the target, as it last was
+  if (spec === 'targetMv') { const t = (ctx.targets || [])[0]; const o = t && game.objects.get(t); return o ? manaValueOf(game, o) : ctx.targetMvs?.[0] ?? 0; }
   // "for each Equipment attached to it" (Bruenor): what is attached to the creature being pumped (ctx.subject)
   if (String(spec).startsWith('attachedToIt:')) {
     const kinds = spec.slice('attachedToIt:'.length).split('/');
