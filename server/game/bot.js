@@ -164,6 +164,8 @@ export function decide(game, pid, rng = Math.random) {
         if (best) return { type: 'activate', uid, index: ab.index, targets: [best.uid] };
       }
     }
+    const used = tokenPlay(st, pid, me, hand, step);
+    if (used) return used;
     return step === 'main1' ? { type: 'nextStep', to: 'attackers' } : { type: 'nextStep' };
   }
   if (step === 'attackers' && c && !c.declared) {
@@ -262,6 +264,45 @@ function spellPlay(st, pid, opp, hand, castable, step) {
       continue;
     }
     if (/draw|scry/i.test(text) && step === 'main2') return { type: 'cast', uid: o.uid, face: f.face, ...kick(f) };
+  }
+  return null;
+}
+
+// Sacrifice-for-value permanents (Food, Clue, Blood, Map, Junk, Mutagen tokens and cards like them):
+// used with mana left over from untapped lands, never by spending a Treasure. Sorcery-speed help
+// (explore, +1/+1 counter, impulse draw) in the first main phase; card draw and life gain in the second.
+// (Treasure and Gold need nothing here: auto-pay sacrifices them for mana when lands fall short.)
+const manaValue = (cost) => (String(cost || '').match(/\{[^}]+\}/g) || []).reduce((n, sym) => n + (/^\{\d+\}$/.test(sym) ? Number(sym.slice(1, -1)) : /^\{[WUBRGC](\/[WUBRGP])?\}$/.test(sym) ? 1 : 0), 0);
+function tokenPlay(st, pid, me, hand, step) {
+  const spare = battlefield(st, pid).filter((o) => isLand(st, o) && !o.tapped).length;
+  const mine = battlefield(st, pid).filter((o) => isCreature(st, o)).sort((x, y) => pt(st, y)[0] - pt(st, x)[0]);
+  const lands = battlefield(st, pid).filter((o) => isLand(st, o)).length;
+  for (const [uid, list] of Object.entries(st.mana?.abilities || {})) {
+    const o = st.objects[uid];
+    if (!o || o.zone !== 'battlefield' || isLand(st, o)) continue;
+    for (const ab of list) {
+      if (!ab.ok || ab.loyalty != null || !/\bsacrifice\b/i.test(ab.cost || '') || ab.sacrifice || ab.crew || ab.hasX) continue; // self-sacrifice only
+      if (manaValue(ab.cost) > spare) continue;
+      const text = ab.text || '';
+      const go = (extra = {}) => ({ type: 'activate', uid, index: ab.index, ...extra });
+      let discard = null;
+      if (ab.discard) { // Blood: rummage away a spare land, or the cheapest card when flooded
+        const extraLand = hand.find((h) => isLand(st, h) && ab.discard.includes(h.uid) && lands >= 4);
+        if (!extraLand) continue;
+        discard = extraLand.uid;
+      }
+      if (ab.targets) {
+        if (step !== 'main1') continue;
+        const t = mine.find((c) => ab.targets.includes(c.uid));
+        if (t && /explore|\+1\/\+1 counter/i.test(text)) return go({ targets: [t.uid] });
+        continue;
+      }
+      if (/exile the top card/i.test(text)) { if (step === 'main1') return go(); continue; }
+      if (step !== 'main2') continue;
+      if (/draw/i.test(text)) return go(discard ? { discard } : {});
+      const life = /gain (\d+) life/i.exec(text);
+      if (life && me.life <= (st.mode?.life || 20) - Number(life[1])) return go();
+    }
   }
   return null;
 }
