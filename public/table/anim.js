@@ -59,7 +59,7 @@ function flyFrom(ctx, el, from, { fade = false, delay = 0, kind = '' } = {}) {
     // over, down, a small bounce: it lands on the table
     frames = [start, mid(midScale * 1.08, ` ${tip}`), { transform: 'scale(1.09)', offset: 0.72 }, { transform: 'scale(.97)', offset: 0.86 }, { transform: 'none' }];
     ms = d + 190;
-    landRing(ctx, to, delay + Math.round(ms * 0.74));
+    landRing(ctx, el, delay + Math.round(ms * 0.74));
   } else if (dist > 120) {
     frames = [start, mid(midScale, kind === 'draw' ? ' perspective(900px) rotateY(20deg)' : ` ${tip}`), { transform: 'none', opacity: 1 }];
     ms = d + 90;
@@ -71,15 +71,25 @@ function flyFrom(ctx, el, from, { fade = false, delay = 0, kind = '' } = {}) {
 }
 
 // a ring of light spreading under a card that just landed on (or appeared on) the battlefield
-function landRing(ctx, r, delay = 0) {
-  if (ctx.settings.reduce || !r?.width) return;
+// Measured when the ring starts, not when the card arrives: a new card is laid out on the battlefield
+// a moment later, and a rectangle taken before that sits at the top-left corner of the screen.
+function landRing(ctx, el, delay = 0) {
+  if (ctx.settings.reduce || !el) return;
+  setTimeout(() => {
+    if (!el.isConnected) return;
+    const r = visRect(el);
+    if (!r.width || !r.height || (r.left < 1 && r.top < 1)) return;
+    showRing(ctx, r);
+  }, delay);
+}
+function showRing(ctx, r) {
   const ring = h('div.tb-landring');
   ring.style.left = `${r.left + r.width / 2}px`;
   ring.style.top = `${r.top + r.height / 2}px`;
   ring.style.width = `${r.width * 1.1}px`;
   ring.style.height = `${r.height * 0.9}px`;
   ctx.root.append(ring);
-  const a = track(ring.animate([{ opacity: 0, transform: 'translate(-50%, -50%) scale(.7)' }, { opacity: 0.85, offset: 0.25 }, { opacity: 0, transform: 'translate(-50%, -50%) scale(1.35)' }], { duration: 520, delay, easing: 'ease-out', fill: 'backwards' }));
+  const a = track(ring.animate([{ opacity: 0, transform: 'translate(-50%, -50%) scale(.7)' }, { opacity: 0.85, offset: 0.25 }, { opacity: 0, transform: 'translate(-50%, -50%) scale(1.35)' }], { duration: 520, easing: 'ease-out', fill: 'backwards' }));
   const rm = () => ring.remove();
   a.addEventListener('finish', rm);
   a.addEventListener('cancel', rm);
@@ -98,7 +108,7 @@ function popIn(ctx, el, delay = 0) {
       { opacity: 1, transform: 'scale(1.07)', filter: 'brightness(1.6) blur(0)', offset: 0.55 },
       { opacity: 1, transform: 'none', filter: 'none' },
     ], { duration: d + 200, delay, easing: 'cubic-bezier(.2,.8,.3,1)', fill: 'backwards' }));
-    landRing(ctx, visRect(el), delay + Math.round((d + 200) * 0.5));
+    landRing(ctx, el, delay + Math.round((d + 200) * 0.5));
     return;
   }
   track(fly.animate([{ opacity: 0, transform: 'scale(.85)' }, { opacity: 1, transform: 'none' }], { duration: d, delay, easing: 'ease-out', fill: 'backwards' }));
