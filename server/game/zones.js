@@ -150,6 +150,11 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
       // what left the battlefield, as it was (a "whenever a Zombie you control dies" filter reads it), and what was attached to it
       ...(from === 'battlefield' && { snap: { ...old, zone: 'battlefield', counters: { ...old.counters } }, attached: attachedBefore }) });
   }
+  // a card put into a graveyard from anywhere else (Tamiyo, the Moon Sage's emblem reads it)
+  else if (to === 'graveyard' && from !== to && from !== 'battlefield' && !old.ability && !old.token && obj) {
+    (game.trig ||= []).push({ type: 'move', from, to, oldUid: old.uid, newUid: obj.uid, card: old.card, face: old.face || 0, controller: old.controller, owner: old.owner, token: false, creature: false, land: false, keywords: [], counters: {} });
+  }
+
   if (!quiet) emitZoneChange(game, old, obj, from, to, visibleBefore, by);
   // "Gain control of target creature for as long as you control ~": it goes back when ~ leaves.
   if (from === 'battlefield' && to !== 'battlefield') releaseControl(game, (x) => x.stolen?.link === old.uid);

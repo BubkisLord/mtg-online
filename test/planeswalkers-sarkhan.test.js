@@ -71,8 +71,6 @@ test('Sarkhan, the Dragonspeaker: −3 deals 4 to a creature; −6 emblem draws 
   use(g2, me2, u2, -6);
   assert.equal(g2.playerById(me2).emblems.length, 1);
   g2.act(me2, { type: 'nextStep', to: 'end' }); resolveAll(g2);
-  const c = choiceOf(g2, me2);
-  if (c) { g2.act(me2, { type: 'choose', id: c.id, values: c.options.map((o) => o.value) }); resolveAll(g2); }
   assert.equal(zone(g2, me2, 'hand').length, 0);
 });
 

@@ -207,3 +207,12 @@ export const ptOf = (game, o) => { const c = characteristics(game, o); return { 
 export const keywordsOf = (game, o) => characteristics(game, o).keywords;
 export const hasKeyword = (game, o, k) => keywordsOf(game, o).has(k);
 export const isCreature = (game, o) => characteristics(game, o).creature;
+
+// "Until your next turn, prevent all damage target permanent would deal" (Gideon of the Trials):
+// o.pacified = { pid, after }, over once that player's next turn begins
+export function pacified(game, o) {
+  const pc = o?.pacified;
+  if (!pc) return false;
+  if (game.turn?.active === pc.pid && (game.turn?.number ?? 0) > pc.after) { delete o.pacified; return false; }
+  return true;
+}

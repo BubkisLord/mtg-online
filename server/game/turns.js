@@ -33,6 +33,7 @@ export function untapPermanents(game, pid, { untapStep = false } = {}) {
     if (o.controller !== pid) continue;
     if (untapStep) o.summoningSick = false; // continuously controlled since the start of this turn
     if (!o.tapped) continue;
+    if (untapStep && o.skipNextUntap) { delete o.skipNextUntap; continue; } // "It doesn't untap during its controller's next untap step"
     if (untapStep && hasKeyword(game, o, 'doesntUntap')) continue; // "doesn't untap during its controller's untap step"
     if (o.counters.stun > 0) {
       o.counters.stun -= 1;

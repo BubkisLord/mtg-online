@@ -12,7 +12,7 @@
 // loyalty or defence counters.
 import { monarchChanged, regenStops } from './effects.js';
 import { GameError } from './errors.js';
-import { staticsOf, lifeGained } from './statics.js';
+import { staticsOf, lifeGained, cantLose } from './statics.js';
 import { parseCost, solve, manaSources, sourcesFor, applyPayment } from './mana.js';
 import { moveObject } from './zones.js';
 import { record } from './triggers.js';
@@ -23,7 +23,7 @@ const MAX_DAMAGE = 999;
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 // ---------- what a creature is: asked of the layers (layers.js) ----------
-import { isCreature, keywordsOf, hasKeyword, ptOf, characteristics, ringBearerOf, scriptOf } from './layers.js';
+import { isCreature, keywordsOf, hasKeyword, ptOf, characteristics, ringBearerOf, scriptOf, pacified } from './layers.js';
 const isArtifact = (game, o) => /\bArtifact\b/.test(characteristics(game, o).type);
 const colorsOf = (game, o) => characteristics(game, o).colors || [];
 export { isCreature, keywordsOf, hasKeyword, ptOf };
@@ -190,6 +190,7 @@ export function endCombat(game) {
 // to a player counts as commander damage.
 // "During your turn, prevent all damage that would be dealt to Frodo": { static: [{ preventDamageToSelf: 'yourTurn' }] }
 export function damageShielded(game, o) {
+  if (o.temp?.shield) return true; // "Prevent all damage that would be dealt to him this turn" (Gideon)
   return (scriptOf(game, o)?.static || []).some((s) => s.preventDamageToSelf === 'yourTurn' && game.turn?.active === o.controller);
 }
 export function autoDamage(game) {
@@ -212,7 +213,7 @@ export function autoDamage(game) {
   const touched = new Set();
   // "Prevent all combat damage that would be dealt this turn by non-Elf creatures" (Galadhrim Ambush)
   const only = game.turn?.preventCombatExcept;
-  const muted = (src) => !!only && !new RegExp(`\\b${only}\\b`).test(characteristics(game, src).type);
+  const muted = (src) => pacified(game, src) || (!!only && !new RegExp(`\\b${only}\\b`).test(characteristics(game, src).type));
   const dealt = (src, n) => { if (n > 0 && kw.get(src.uid).has('lifelink')) out.lifelink[src.controller] = (out.lifelink[src.controller] || 0) + n; };
   const toCreature = (src, o, n) => {
     if (n <= 0 || muted(src) || damageShielded(game, o)) return;
@@ -230,7 +231,7 @@ export function autoDamage(game) {
     dealt(src, n);
   };
   const toPermanent = (src, o, n) => {
-    if (n <= 0 || muted(src)) return;
+    if (n <= 0 || muted(src) || damageShielded(game, o)) return;
     out.permanents[o.uid] = (out.permanents[o.uid] || 0) + n;
     dealt(src, n);
   };
@@ -404,6 +405,7 @@ function applyDamage(game, p, next, { mode, first }) {
   const lethal = game.mode?.commanderDamage;
   for (const t of game.players) {
     if (t.lost) continue;
+    if (cantLose(game, t)) continue;
     const reason = t.life <= 0 ? 'life' : lethal && Object.values(t.commanderDamage).some((n) => n >= lethal) ? 'commanderDamage' : null;
     if (!reason) continue;
     c.damage.final = true;
@@ -472,10 +474,28 @@ function attack(game, p, a) {
 // one who goaded it if able, until that player's next turn (turns.js clears it). A required attack
 // that would cost something (Propaganda) isn't required. Null when the attackers chosen are fine.
 // Who goads it: a goad effect until their next turn, or an Aura that says "Enchanted creature … is goaded".
+// p.lure = { uid, after }: that player's creatures attack the permanent (a planeswalker) during their next turn
+export function activeLure(game, pid) {
+  const lu = game.playerById(pid)?.lure;
+  if (!lu) return null;
+  const o = game.objects.get(lu.uid);
+  const n = game.turn?.number ?? 0;
+  if (!o || o.zone !== 'battlefield' || (lu.on != null && lu.on !== n)) { if (lu.on != null && lu.on !== n) delete game.playerById(pid).lure; return null; }
+  if (game.turn?.active !== pid || n <= lu.after) return null;
+  lu.on = n;
+  return lu;
+}
 export const goadersOf = (game, o) => [...new Set([...(o.goadedBy || []), ...(characteristics(game, o).goaders || [])])];
 export function goadProblem(game, pid) {
   const opps = opponentsOf(game, pid).map((x) => x.id);
   const taxed = (t) => staticsOf(game, t).some((st) => st.attackTax);
+  // "During target opponent's next turn, creatures that player controls attack Gideon Jura if able"
+  const lure = activeLure(game, pid);
+  if (lure) for (const uid of game.zones.battlefield) {
+    const o = game.objects.get(uid);
+    if (o.controller !== pid || !isCreature(game, o) || o.attackPerm === lure.uid || (!o.attacking && cantAttack(game, o))) continue;
+    return `${game.cardName(o)} must attack ${game.cardName(game.objects.get(lure.uid))} this turn`;
+  }
   for (const uid of game.zones.battlefield) {
     const o = game.objects.get(uid);
     const goaders = o.controller === pid ? goadersOf(game, o) : [];
