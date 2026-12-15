@@ -324,7 +324,8 @@ export function drawCards(game, pid, n, { by = pid, quiet = false } = {}) {
     if (!lib.length) { game.playerById(pid).drewFromEmpty = true; break; }
     const { obj } = moveObject(game, game.objects.get(lib[0]), 'hand', { by, quiet: true });
     drawn.push(obj);
-    (game.trig ||= []).push({ type: 'cardDrawn', pid }); // "Whenever a player draws a card" (one each)
+    const nth = game.turn ? ((game.turn.drawn ||= {})[pid] = (game.turn.drawn[pid] || 0) + 1) : 0;
+    (game.trig ||= []).push({ type: 'cardDrawn', pid, nth }); // "Whenever a player draws a card" (one each); nth: their how-manyth this turn
   }
   if (!quiet) {
     const who = game.playerName(pid);

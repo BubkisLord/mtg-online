@@ -265,4 +265,22 @@ export const ME_SCRIPTS = {
   'Arbor Elf': { status: 'full', activated: [{ cost: '{T}', target: 'land.Forest', text: '{T}: Untap target Forest.', do: [{ tap: false, to: 'target' }] }] },
   'Seeds of Renewal': { status: 'partial', spell: [{ target: 'card.yourGraveyard', upTo: 2, do: [{ toHand: true, to: 'target' }, { exileSpell: true }] }] }, // undaunted: by hand
   'Whispersilk Cloak': { status: 'full', static: [{ grant: ['unblockable', 'shroud'], filter: 'creature.equipped' }] }, // equip: keywords.js
+  // ---- Rohan and Gondor, second pass
+  'Denethor, Stone Seer': { status: 'full', triggers: [{ on: 'etb', text: 'When Denethor enters, scry 2.', do: [{ scry: 2 }] }], activated: [
+    { cost: '{3}{R}, {T}, sacrifice', target: 'player', target2: 'any', text: '{3}{R}, {T}, Sacrifice Denethor: Target player becomes the monarch. Denethor deals 3 damage to any target.', do: [{ monarch: true, to: 'target1' }, { damage: 3, to: 'target2' }] },
+  ] },
+  'Weathered Wayfarer': { status: 'full', activated: [
+    { cost: '{W}, {T}', activeIf: { opponentMore: 'land' }, activeIfText: 'only if an opponent controls more lands than you', text: '{W}, {T}: Search your library for a land card, reveal it, put it into your hand, then shuffle. Activate only if an opponent controls more lands than you.', do: [{ search: { type: 'Land', to: 'hand' } }] },
+  ] },
+  'Prince Imrahil the Fair': { status: 'full', triggers: [{ on: 'youDrawSecond', text: 'Whenever you draw your second card each turn, create a 1/1 white Human Soldier creature token.', do: [{ createToken: { name: 'Human Soldier', pt: [1, 1], colors: ['W'], types: 'Token Creature — Human Soldier', keywords: [], text: '' } }] }] },
+  'You Cannot Pass!': { status: 'full', spell: [{ target: 'creature.blockedWithLegend', do: [{ destroy: 'target' }] }] },
+  'Gandalf, White Rider': { status: 'full', triggers: [
+    { on: 'youCast', text: 'Whenever you cast a spell, creatures you control get +1/+0 until end of turn. Scry 1.', do: [{ pump: [1, 0], to: 'all:creature.you' }, { scry: 1 }] },
+    { on: 'dies', text: 'When Gandalf dies, you may put it into its owner\u2019s library fifth from the top.', do: [{ may: { prompt: 'put Gandalf into its owner\u2019s library fifth from the top?', do: [{ tuck: 'fifth', to: 'diedCard' }] } }] },
+  ] },
+  'Palace Jailer': { status: 'full', triggers: [
+    { on: 'etb', text: 'When this creature enters, you become the monarch.', do: [{ monarch: true }] },
+    { on: 'etb', target: 'creature.notYou', text: 'When this creature enters, exile target creature an opponent controls until an opponent becomes the monarch.', do: [{ exileUntilMonarch: true }] },
+  ] },
+  'Visions of Glory': { status: 'partial', spell: [{ do: [{ createToken: { name: 'Human', pt: [1, 1], colors: ['W'], types: 'Token Creature — Human', keywords: [], text: '', n: { forEach: 'creature.you', times: 1 } } }] }] }, // the flashback discount: by hand
 };

@@ -122,6 +122,8 @@ function who(game, ctx, to) {
     case 'target2': return [ctx.targets[1]].filter((t) => t != null);
     case 'targetController': return (ctx.targetControllers || []).filter(Boolean);
     case 'ringBearer': { const u = ringBearerOf(game, ctx.controller); return u ? [game.objects.get(u)] : []; }
+    // the card a dies trigger is about, now in the graveyard ("put it into its owner's library fifth from the top")
+    case 'diedCard': { const o = game.objects.get(ctx.event?.uid); return o && o.zone === 'graveyard' ? [o] : []; }
     case 'voter': return ctx.voter ? [ctx.voter] : [];
     // "each opponent who voted for a choice you voted for" (ctx.event: the finished vote)
     case 'agreedOpponents': case 'youAndAgreed': {
@@ -895,6 +897,7 @@ const EFFECTS = {
     if (!p) return null;
     if (game.monarch === p.id) return `${p.name} stays the monarch`;
     game.monarch = p.id;
+    monarchChanged(game);
     return `${p.name} becomes the monarch`;
   },
   // "Mill N cards" (you, or `to`: target player / each opponent)
@@ -1572,6 +1575,19 @@ const EFFECTS = {
     }
     return out.join(', ') || null;
   },
+  // Palace Jailer: { exileUntilMonarch: true } exiles the target until an opponent becomes the monarch.
+  exileUntilMonarch(game, ctx) {
+    const out = [];
+    for (const t of who(game, ctx, 'target')) {
+      const o = objOf(game, t);
+      if (!o || o.zone !== 'battlefield') continue;
+      const name = game.cardName(o);
+      const { obj } = moveObject(game, o, 'exile', { by: null, quiet: true });
+      if (obj) obj.untilMonarchOpp = { pid: ctx.controller };
+      out.push(`${name} exiled until an opponent becomes the monarch`);
+    }
+    return out.join(', ') || null;
+  },
   // Take an extra turn after this one.
   extraTurn(game, ctx) {
     (game.extraTurns ||= []).unshift(ctx.controller);
@@ -1579,6 +1595,18 @@ const EFFECTS = {
   },
 };
 
+// "Exile target creature an opponent controls until an opponent becomes the monarch" (Palace Jailer):
+// exiled cards marked untilMonarchOpp: { pid } come back once someone other than pid is the monarch.
+export function monarchChanged(game) {
+  for (const u of [...(game.zones.exile || [])]) {
+    const o = game.objects.get(u);
+    const w = o?.untilMonarchOpp;
+    if (!w || !game.monarch || game.monarch === w.pid) continue;
+    delete o.untilMonarchOpp;
+    moveObject(game, o, 'battlefield', { by: null, quiet: true, controller: o.owner });
+    game.emit('move', { text: `${game.cardName(o)} returned from exile: an opponent of ${game.playerName(w.pid)} became the monarch.` }, { by: null, manual: false });
+  }
+}
 // Players from `pid` on in turn order, still in the game ("starting with you, each player …").
 function seatsFrom(game, pid) {
   const seats = game.players.filter((p) => !p.lost);

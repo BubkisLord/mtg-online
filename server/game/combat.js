@@ -10,6 +10,7 @@
 // blockOrder (when it blocked: the attacker deals damage to its blockers in that order), blocked
 // (stays true once blocked). `permanents` is damage to planeswalkers and battles, taken off their
 // loyalty or defence counters.
+import { monarchChanged } from './effects.js';
 import { GameError } from './errors.js';
 import { staticsOf, lifeGained } from './statics.js';
 import { parseCost, solve, manaSources, sourcesFor, applyPayment } from './mana.js';
@@ -352,10 +353,10 @@ function applyDamage(game, p, next, { mode, first }) {
       const nm = game.cardName(game.objects.get(d.uid));
       if (nm) { const hit = ((game.hitByName ||= {})[nm] ||= []); if (!hit.includes(d.player)) hit.push(d.player); }
       if (game.turn?.monarchOnDamage?.[d.controller] && game.monarch !== d.controller && d.controller !== d.player) { // Forth Eorlingas!
-        game.monarch = d.controller;
+        game.monarch = d.controller; monarchChanged(game);
         game.emit('monarch', { pid: d.controller, text: `${game.playerName(d.controller)} becomes the monarch (Forth Eorlingas!).` }, { by: null, manual: false });
       } else if (game.monarch === d.player && d.controller !== d.player) {
-        game.monarch = d.controller;
+        game.monarch = d.controller; monarchChanged(game);
         game.emit('monarch', { pid: d.controller, text: `${game.playerName(d.controller)} becomes the monarch.` }, { by: null, manual: false });
       }
     }
@@ -557,6 +558,9 @@ function declareBlockers(game, p, a) {
   }
   c.blocksDone.push(p.id);
   for (const b of mine) { const at = game.objects.get(b.blocking); if (at) at.blocked = true; }
+  // "a creature that blocked or was blocked by a legendary creature this turn" (You Cannot Pass!)
+  const legend = (o) => /\bLegendary\b/.test(characteristics(game, o).type);
+  for (const b of mine) { const at = game.objects.get(b.blocking); if (!at) continue; const t = (game.turn.blockedWithLegend ||= {}); if (legend(at)) t[b.uid] = true; if (legend(b)) t[at.uid] = true; }
   for (const b of mine) record(game, { type: 'block', uid: b.uid, controller: b.controller, attacker: b.blocking }); // "whenever ~ blocks"
   const text = mine.length
     ? `${p.name} blocks: ${mine.map((b) => `${game.cardName(b)} blocks ${game.cardName(game.objects.get(b.blocking))}`).join(', ')}.`

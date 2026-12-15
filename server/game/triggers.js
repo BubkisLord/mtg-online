@@ -195,7 +195,7 @@ function collect(game, ev) {
     if (ev.from === 'battlefield' && ev.to !== 'battlefield' && game.turn) (game.turn.leftUnder ||= {})[ev.controller] = true;
     if (ev.to === 'battlefield' && game.turn && game.objects.get(ev.newUid)) {
       const line = characteristics(game, game.objects.get(ev.newUid)).type;
-      if (/\bHuman\b/.test(line)) (game.turn.humanEntered ||= {})[ev.controller] = (game.turn.humanEntered?.[ev.controller] || 0) + 1;
+      if (/\bHuman\b/.test(line)) (game.turn.humanEntered ||= {})[ev.controller] = [...(game.turn.humanEntered?.[ev.controller] || []), ev.newUid];
       if (/\bElf\b/.test(line)) (game.turn.elfEntered ||= {})[ev.controller] = [...(game.turn.elfEntered?.[ev.controller] || []), ev.newUid];
     }
     if (ev.to === 'battlefield' && game.turn && game.objects.get(ev.newUid) && /\bFood\b/.test(characteristics(game, game.objects.get(ev.newUid)).type)) (game.turn.foodEntered ||= {})[ev.controller] = true;
@@ -307,6 +307,7 @@ function collect(game, ev) {
   if (ev.type === 'cardDrawn') {
     const fits = (on, controller) => on === 'anyoneDraws' || (on === 'youDraw' && controller === ev.pid) || (on === 'opponentDraws' && controller !== ev.pid);
     for (const on of ['anyoneDraws', 'youDraw', 'opponentDraws']) each(on, (x) => fits(on, x.controller));
+    if (ev.nth === 2) each('youDrawSecond', (x) => x.controller === ev.pid); // "Whenever you draw your second card each turn"
     for (const p of game.players) for (const em of p.lost ? [] : p.emblems || []) for (const t of em.triggers || []) if (fits(t.on, p.id)) add(null, em.card, p.id, { ...t, emblem: em.from }, ev);
   }
   if (ev.type === 'targeted') {
@@ -362,12 +363,12 @@ function checkObjectIf(game, c, ctx) {
   if (c.activeIsMonarch) return !!game.monarch && game.turn?.active === game.monarch;
   // Sunset Revelry: "If an opponent has more life / controls more creatures / has more cards in hand than you"
   if (c.opponentMore) {
-    const of = (pid) => c.opponentMore === 'life' ? game.playerById(pid).life : c.opponentMore === 'hand' ? (game.zones.byPlayer[pid]?.hand.length || 0) : game.zones.battlefield.filter((u) => { const o = game.objects.get(u); return o.controller === pid && characteristics(game, o).creature; }).length;
+    const of = (pid) => c.opponentMore === 'life' ? game.playerById(pid).life : c.opponentMore === 'hand' ? (game.zones.byPlayer[pid]?.hand.length || 0) : game.zones.battlefield.filter((u) => { const o = game.objects.get(u); return o.controller === pid && (c.opponentMore === 'land' ? /\bLand\b/.test(characteristics(game, o).type) : characteristics(game, o).creature); }).length;
     return game.players.some((p) => !p.lost && p.id !== me && of(p.id) > of(me));
   }
   // "if another Elf entered the battlefield under your control this turn" (Galadriel, Elven-Queen)
   if (c.otherElfEntered) return (game.turn?.elfEntered?.[me] || []).some((u) => u !== ctx.source);
-  if (c.humanEntered) return !!game.turn?.humanEntered?.[me]; // "if another Human entered the battlefield under your control this turn"
+  if (c.humanEntered) return (game.turn?.humanEntered?.[me] || []).some((u) => u !== ctx.source); // "if another Human entered the battlefield under your control this turn"
   if (c.defenderMostLife) { const d = game.playerById(ctx.event?.player ?? ctx.event?.defender); return !!d && game.players.every((p) => p.lost || p.life <= d.life); }
   // "if ~ is your Ring-bearer and the Ring has tempted you two or more times this game" (Frodo)
   // "If that creature was a Goblin or Orc" (Uglúk): what the event is about, as it last was
@@ -654,6 +655,7 @@ export function activationProblem(game, p, o, def) {
     if (game.turn?.active !== p.id || !['main1', 'main2'].includes(game.turn?.step) || game.zones.stack.length) return 'only as a sorcery (your main phase, empty stack)';
   }
   if (def.speed === 'yourTurn' && game.turn?.active !== p.id) return 'only during your turn';
+  if (def.activeIf && !checkIf(game, def.activeIf, { controller: p.id, source: o.uid })) return def.activeIfText || 'its condition isn\u2019t met';
   if (def.oncePerTurn && o.activatedTurn === game.turn?.number) return 'only once each turn';
   // a planeswalker's loyalty ability: one each turn per planeswalker, and a minus cost it can pay
   if (def.loyalty != null) {
