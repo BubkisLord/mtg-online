@@ -16,7 +16,7 @@ import { afterSpell, castFaces, maxX, costText, parseCost, taxFor, timingProblem
 import { scriptByName } from '../cards/registry.js';
 import { characteristics, hasKeyword, isCreature, ringBearerOf } from './layers.js';
 import { legalTargets, pickTargets, targetName, targetCount, xTargets, slotsStillLegal, canTarget } from './targets.js';
-import { checkIf, ask } from './triggers.js';
+import { checkIf, ask, record } from './triggers.js';
 import { matches, withAmounts, handCardFits, handCardWords, manaValueOf } from './targets-filter.js';
 import { tokenSpec } from '../cards/tokens.js';
 import { shuffle } from './util.js';
@@ -317,6 +317,7 @@ const EFFECTS = {
       if (!t || t.zone !== 'stack') continue;
       const name = t.faceDown ? 'a face-down spell' : game.cardName(t);
       if (!t.ability && scriptFor(game, t)?.uncounterable) { out.push(`${name} can't be countered`); continue; }
+      if (!t.ability && game.turn?.creaturesUncounterable?.[t.controller] && characteristics(game, t).creature) { out.push(`${name} can't be countered this turn`); continue; } // Domri, Anarch of Bolas
       if (t.ability) { removeObject(game, t); out.push(`countered ${name}'s ability`); continue; }
       const { obj } = moveObject(game, t, t.flashback ? 'exile' : 'graveyard', { by: null, quiet: true });
       game.emit('countered', { uid: t.uid, newUid: obj?.uid ?? null, card: t.faceDown ? undefined : t.card, by: ctx.controller,
@@ -349,8 +350,9 @@ const EFFECTS = {
     for (const pid of eff?.to ? who(game, ctx, eff.to) : [ctx.controller]) {
       const p = pl(game, pid);
       if (!p) continue;
-      (p.emblems ||= []).push({ from, text: v.text, ...(v.static && { static: v.static }), ...(v.triggers && { triggers: v.triggers, card: so?.card ?? ctx.card ?? null }) });
-      game.emit('emblem', { pid: p.id, text: `${p.name} gets an emblem from ${from}: "${v.text}"` }, { by: null, manual: false });
+      // `untilYourTurn`: not an emblem but an effect that lasts until your next turn (shown with the emblems)
+      (p.emblems ||= []).push({ from, text: v.text, ...(v.untilYourTurn && { untilYourTurn: true }), ...(v.static && { static: v.static }), ...(v.triggers && { triggers: v.triggers, card: so?.card ?? ctx.card ?? null }) });
+      game.emit('emblem', { pid: p.id, text: v.untilYourTurn ? `${from}: ${v.text}` : `${p.name} gets an emblem from ${from}: "${v.text}"` }, { by: null, manual: false });
     }
   },
   // a defeated Siege's trigger: exile it from the graveyard, then its controller may cast its back face free
@@ -784,10 +786,11 @@ const EFFECTS = {
       const options = top.filter(fits).map((u) => ({ value: u, label: game.cardName(game.objects.get(u)), card: game.objects.get(u).card }));
       if (options.length) {
         const seen = top.map((u) => game.cardName(game.objects.get(u))).join(', ');
-        return { wait: { pid: p.id, kind: 'resolve', private: true, prompt: hide ? `${ctx.name}: the top ${top.length} cards are ${seen}. Exile one face down (you may play it later); the rest go to the bottom.` : `${ctx.name}: the top ${top.length} cards are ${seen}. You may put a ${what} card from among them ${where}.`, options, min: hide ? 1 : 0, max: 1 } };
+        return { wait: { pid: p.id, kind: 'resolve', private: true, ...(spec.must && { must: true }), prompt: hide ? `${ctx.name}: the top ${top.length} cards are ${seen}. Exile one face down (you may play it later); the rest go to the bottom.` : `${ctx.name}: the top ${top.length} cards are ${seen}. You may put a ${what} card from among them ${where}.`, options, min: hide || spec.must ? 1 : 0, max: 1 } };
       }
     }
-    const pick = (ctx.answer || []).find((u) => top.includes(u) && fits(u)) || (hide ? top[0] : undefined);
+    // `must`: "Put one of them into your hand" (Professor Onyx) — one is always taken
+    const pick = (ctx.answer || []).find((u) => top.includes(u) && fits(u)) || (hide || spec.must ? top.find(fits) : undefined);
     let got = '';
     if (pick && hide) {
       const { obj } = moveObject(game, game.objects.get(pick), 'exile', { by: null, quiet: true, faceDown: true });
@@ -1534,15 +1537,19 @@ const EFFECTS = {
     if (!p) return null;
     const fits = zoneList(game, 'hand', p.id).filter((u) => handCardFits(game, game.objects.get(u), spec.cards));
     if (ctx.answer) {
-      const u = ctx.answer.find((x) => fits.includes(x));
-      if (!u) return `${p.name} put nothing onto the battlefield`;
-      const name = game.cardName(game.objects.get(u));
-      const { obj } = moveObject(game, game.objects.get(u), 'battlefield', { by: p.id, quiet: true, controller: p.id });
-      if (obj && spec.tapped) obj.tapped = true;
-      return `${p.name} put ${name} onto the battlefield`;
+      // `any`: "Put any number of land cards from your hand onto the battlefield tapped" (Wrenn and Seven)
+      const picks = ctx.answer.filter((x) => fits.includes(x)).slice(0, spec.any ? 99 : 1);
+      if (!picks.length) return `${p.name} put nothing onto the battlefield`;
+      const names = [];
+      for (const u of picks) {
+        names.push(game.cardName(game.objects.get(u)));
+        const { obj } = moveObject(game, game.objects.get(u), 'battlefield', { by: p.id, quiet: true, controller: p.id });
+        if (obj && spec.tapped) obj.tapped = true;
+      }
+      return `${p.name} put ${names.join(', ')} onto the battlefield${spec.tapped ? ' tapped' : ''}`;
     }
     if (!fits.length) return null;
-    return { wait: { pid: p.id, kind: 'resolve', private: true, prompt: `${ctx.name}: put ${/^[aeiou]/i.test(handCardWords(spec.cards)) ? 'an' : 'a'} ${handCardWords(spec.cards)} from your hand onto the battlefield? (or choose none)`, options: fits.map((u) => ({ value: u, label: game.cardName(game.objects.get(u)), card: game.objects.get(u).card })), min: 0, max: 1 } };
+    return { wait: { pid: p.id, kind: 'resolve', private: true, prompt: `${ctx.name}: put ${/^[aeiou]/i.test(handCardWords(spec.cards)) ? 'an' : 'a'} ${handCardWords(spec.cards)} from your hand onto the battlefield? (or choose none)`, options: fits.map((u) => ({ value: u, label: game.cardName(game.objects.get(u)), card: game.objects.get(u).card })), min: 0, max: spec.any ? fits.length : 1 } };
   },
   // "For each fellowship vote, the voter chooses a creature they control. You gain control of each
   // creature chosen this way, and they gain 'This creature can't attack its owner.'" (Elrond): { voterGives: true }
@@ -1676,6 +1683,191 @@ const EFFECTS = {
     const said = [`exiled ${n} card${n === 1 ? '' : 's'} from graveyards`];
     if (spec?.spirits && n) said.push(EFFECTS.createToken(game, ctx, { name: 'Spirit', pt: [1, 1], colors: ['W'], types: 'Token Creature — Spirit', keywords: ['flying'], text: 'Flying', n }, {}));
     return said.filter(Boolean).join(', ');
+  },
+  // Domri, Anarch of Bolas: "Creature spells you cast this turn can't be countered."
+  creaturesUncounterable(game, ctx) {
+    if (game.turn) game.turn.creaturesUncounterable = { ...(game.turn.creaturesUncounterable || {}), [ctx.controller]: true };
+    return `${game.playerName(ctx.controller)}'s creature spells can't be countered this turn`;
+  },
+  // "Reveal the top four cards of your library. Put all land cards revealed this way into your hand and the
+  // rest into your graveyard." { revealSplit: { n, kinds: ['Land'], hit: 'hand', miss: 'graveyard' | 'bottom' } }
+  revealSplit(game, ctx, spec) {
+    const p = pl(game, ctx.controller);
+    if (!p) return null;
+    const top = zoneList(game, 'library', p.id).slice(0, spec.n).map((u) => game.objects.get(u));
+    const fit = (o) => spec.kinds.some((w) => new RegExp(`\\b${w}\\b`).test(game.card(o.card)?.type || ''));
+    const hit = top.filter(fit), miss = top.filter((o) => !fit(o));
+    for (const o of hit) moveObject(game, o, spec.hit || 'hand', { by: null, quiet: true });
+    if (spec.miss === 'bottom') { const lib = zoneList(game, 'library', p.id); for (const o of miss) { lib.splice(lib.indexOf(o.uid), 1); lib.push(o.uid); } }
+    else for (const o of miss) moveObject(game, o, spec.miss || 'graveyard', { by: null, quiet: true });
+    game.emit('reveal', { pid: p.id, text: `${p.name} revealed ${top.map((o) => game.cardName(o)).join(', ') || 'nothing'}.` }, { by: null, manual: false });
+    return `${hit.length} into ${spec.hit === 'hand' || !spec.hit ? 'their hand' : spec.hit}, ${miss.length} ${spec.miss === 'bottom' ? 'on the bottom' : 'into their graveyard'}`;
+  },
+  // Grist, the Hunger Tide +1: "Create a 1/1 black and green Insect creature token, then mill a card. If an
+  // Insect card was milled this way, put a loyalty counter on Grist and repeat this process."
+  gristLoop(game, ctx) {
+    const p = pl(game, ctx.controller);
+    if (!p) return null;
+    let tokens = 0, extra = 0;
+    for (let i = 0; i < 200; i++) {
+      EFFECTS.createToken(game, ctx, { name: 'Insect', pt: [1, 1], colors: ['B', 'G'], types: 'Token Creature — Insect', keywords: [], text: '' }, {});
+      tokens++;
+      const top = zoneList(game, 'library', p.id)[0];
+      if (!top) break;
+      const o = game.objects.get(top);
+      const insect = /\bInsect\b/.test(game.card(o.card)?.type || '') || /\bInsect\b/.test(game.card(o.card)?.text || '') && /\bGrist\b/.test(game.card(o.card)?.name || '');
+      moveObject(game, o, 'graveyard', { by: null, quiet: true });
+      if (!insect) break;
+      const src = game.objects.get(ctx.source);
+      if (src?.zone === 'battlefield') { src.counters.loyalty = (src.counters.loyalty || 0) + 1; extra++; }
+    }
+    return `${tokens} Insect token${tokens === 1 ? '' : 's'}${extra ? `, ${extra} loyalty counter${extra === 1 ? '' : 's'} added` : ''}`;
+  },
+  // Professor Onyx −8: "Each opponent may discard a card. If they don't, they lose 3 life. Repeat this
+  // process six more times." { discardOrLose: { times: 7, life: 3 } }: each round, each opponent in turn.
+  discardOrLose(game, ctx, spec) {
+    const r = game.objects.get(ctx.stackUid)?.resolving || {};
+    const st = (r.onyx ||= { round: 0, i: 0, said: [] });
+    const opps = game.players.filter((x) => !x.lost && x.id !== ctx.controller).map((x) => x.id);
+    if (ctx.answer && st.round < spec.times) {
+      const pid = opps[st.i];
+      const card = ctx.answer.find((u) => zoneList(game, 'hand', pid).includes(u));
+      if (card) { moveObject(game, game.objects.get(card), 'graveyard', { by: pid, quiet: true }); record(game, { type: 'discard', pid, card: game.objects.get(card)?.card }); }
+      else { pl(game, pid).life -= spec.life; pl(game, pid).lostLifeThisTurn = true; st.said.push(`${game.playerName(pid)} lost ${spec.life}`); }
+      st.i++;
+    }
+    for (; st.round < spec.times; st.round++, st.i = 0) {
+      for (; st.i < opps.length; st.i++) {
+        const pid = opps[st.i];
+        const hand = zoneList(game, 'hand', pid);
+        if (!hand.length) { pl(game, pid).life -= spec.life; pl(game, pid).lostLifeThisTurn = true; st.said.push(`${game.playerName(pid)} lost ${spec.life}`); continue; }
+        return { wait: { pid, kind: 'resolve', private: true, prompt: `${ctx.name} (${st.round + 1} of ${spec.times}): discard a card, or choose none and lose ${spec.life} life`, options: hand.map((u) => ({ value: u, label: game.cardName(game.objects.get(u)), card: game.objects.get(u).card })), min: 0, max: 1 } };
+      }
+    }
+    delete r.onyx;
+    return st.said.length ? st.said.join(', ') : 'each opponent discarded';
+  },
+  // "Discard up to two cards, then draw that many cards." (Daretti, Jaya Ballard) { discardThenDraw: 2 }
+  discardThenDraw(game, ctx, n) {
+    const p = pl(game, ctx.controller);
+    if (!p) return null;
+    const hand = zoneList(game, 'hand', p.id);
+    if (!ctx.answer) {
+      if (!hand.length) return `${p.name} has no cards to discard`;
+      return { wait: { pid: p.id, kind: 'resolve', private: true, prompt: `${ctx.name}: discard up to ${n} cards, then draw that many`, options: hand.map((u) => ({ value: u, label: game.cardName(game.objects.get(u)), card: game.objects.get(u).card })), min: 0, max: Math.min(n, hand.length) } };
+    }
+    const picks = ctx.answer.filter((u) => hand.includes(u)).slice(0, n);
+    for (const u of picks) { const c = game.objects.get(u).card; moveObject(game, game.objects.get(u), 'graveyard', { by: p.id, quiet: true }); record(game, { type: 'discard', pid: p.id, card: c }); }
+    if (picks.length) record(game, { type: 'discards', pid: p.id, n: picks.length });
+    drawCards(game, p.id, picks.length, { quiet: true });
+    return `${p.name} discarded ${picks.length} and drew ${picks.length}`;
+  },
+  // "Return that card to the battlefield at the beginning of the next end step" (Daretti's emblem): the
+  // card the trigger is about, remembered by uid. { returnAtEndStep: true }
+  returnAtEndStep(game, ctx) {
+    const uid = ctx.event?.newUid ?? ctx.event?.uid;
+    const o = uid && game.objects.get(uid);
+    if (!o || o.zone !== 'graveyard') return null;
+    (game.delayed ||= []).push({ step: 'end', afterTurn: -1, controller: ctx.controller, card: o.card, do: [{ returnUid: uid }], text: `${ctx.name}: return ${game.cardName(o)} to the battlefield` });
+    return `${game.cardName(o)} returns at the beginning of the next end step`;
+  },
+  returnUid(game, ctx, uid) {
+    const o = game.objects.get(uid);
+    if (!o || o.zone !== 'graveyard') return 'it has left the graveyard';
+    moveObject(game, o, 'battlefield', { by: null, quiet: true, controller: o.owner });
+    return `${game.cardName(o)} returned to the battlefield`;
+  },
+  // "Target artifact becomes an artifact creature. If it isn't a Vehicle, it has base power and toughness
+  // 4/4." (Tezzeret, Betrayer of Flesh): for good. { becomeArtifactCreature: [4, 4] }
+  becomeArtifactCreature(game, ctx, pt, eff) {
+    const out = [];
+    for (const o of who(game, ctx, eff.to)) {
+      const x = objOf(game, o);
+      if (!x || x.zone !== 'battlefield') continue;
+      const vehicle = /\bVehicle\b/.test(characteristics(game, x).type);
+      x.animated = { artifact: true, ...(!vehicle && { pt: [...pt] }) };
+      out.push(`${game.cardName(x)} is an artifact creature${vehicle ? '' : ` with base power and toughness ${pt.join('/')}`}`);
+    }
+    return out.join(', ') || null;
+  },
+  // Ugin, the Ineffable +1: "Exile the top card of your library face down and look at it. Create a 2/2
+  // colorless Spirit creature token. When that token leaves the battlefield, put the exiled card into your hand."
+  uginSpirit(game, ctx) {
+    const p = pl(game, ctx.controller);
+    if (!p) return null;
+    const top = zoneList(game, 'library', p.id)[0];
+    let ex = null;
+    if (top) ({ obj: ex } = moveObject(game, game.objects.get(top), 'exile', { by: null, quiet: true, faceDown: true }));
+    if (ex) ex.revealedTo = [p.id];
+    EFFECTS.createToken(game, ctx, { name: 'Spirit', pt: [2, 2], colors: [], types: 'Token Creature — Spirit', keywords: [], text: 'When this token leaves the battlefield, put the exiled card into your hand.',
+      ...(ex && { script: { triggers: [{ on: 'leaves', text: 'Put the exiled card into your hand.', do: [{ exiledToHand: ex.uid }] }] } }) }, {});
+    return `${p.name} exiled the top card of their library face down and created a 2/2 Spirit`;
+  },
+  exiledToHand(game, ctx, uid) {
+    const o = game.objects.get(uid);
+    if (!o || o.zone !== 'exile') return 'the exiled card is gone';
+    const { obj } = moveObject(game, o, 'hand', { by: null, quiet: true });
+    return obj ? `${game.playerName(obj.owner)} put the exiled card into their hand` : null;
+  },
+  // Jace, Architect of Thought −2: "Reveal the top three cards of your library. An opponent separates those
+  // cards into two piles. Put one pile into your hand and the other on the bottom of your library in any order."
+  piles(game, ctx, n) {
+    const p = pl(game, ctx.controller);
+    if (!p) return null;
+    const r = game.objects.get(ctx.stackUid)?.resolving || {};
+    const st = (r.piles ||= { top: zoneList(game, 'library', p.id).slice(0, n), split: null });
+    const label = (u) => game.cardName(game.objects.get(u));
+    const opp = game.players.find((x) => !x.lost && x.id !== p.id);
+    if (!st.split) {
+      if (!ctx.answer && opp && st.top.length) {
+        game.emit('reveal', { pid: p.id, text: `${p.name} revealed ${st.top.map(label).join(', ')}.` }, { by: null, manual: false });
+        return { wait: { pid: opp.id, kind: 'resolve', prompt: `${ctx.name}: separate ${p.name}'s cards into two piles — choose the cards for pile 1 (the rest are pile 2)`, options: st.top.map((u) => ({ value: u, label: label(u), card: game.objects.get(u).card })), min: 0, max: st.top.length } };
+      }
+      const one = (ctx.answer || []).filter((u) => st.top.includes(u));
+      st.split = [one, st.top.filter((u) => !one.includes(u))];
+      ctx = { ...ctx, answer: null };
+    }
+    if (!ctx.answer) {
+      const name = (pile) => (pile.length ? pile.map(label).join(', ') : 'nothing');
+      return { wait: { pid: p.id, kind: 'resolve', prompt: `${ctx.name}: put which pile into your hand? (the other goes on the bottom)`, options: [{ value: '0', label: `Pile 1: ${name(st.split[0])}`, primary: true }, { value: '1', label: `Pile 2: ${name(st.split[1])}` }], min: 1, max: 1 } };
+    }
+    const k = ctx.answer[0] === '1' ? 1 : 0;
+    const [take, rest] = [st.split[k], st.split[1 - k]];
+    for (const u of take) moveObject(game, game.objects.get(u), 'hand', { by: null, quiet: true });
+    const lib = zoneList(game, 'library', p.id);
+    for (const u of rest) { lib.splice(lib.indexOf(u), 1); lib.push(u); }
+    delete r.piles;
+    return `${p.name} put ${take.length} into their hand and ${rest.length} on the bottom`;
+  },
+  // Jace, Architect of Thought −8: "For each player, search that player's library for a nonland card and
+  // exile it, then that player shuffles. You may cast those cards without paying their mana costs."
+  // The cards stay castable free this turn ({ searchEachExileFree: true }).
+  searchEachExileFree(game, ctx) {
+    const r = game.objects.get(ctx.stackUid)?.resolving || {};
+    const st = (r.jace8 ||= { i: 0, said: [] });
+    const pids = game.players.filter((x) => !x.lost).map((x) => x.id);
+    const opts = (pid) => zoneList(game, 'library', pid).filter((u) => !/\bLand\b/.test(game.card(game.objects.get(u).card)?.type || ''));
+    if (ctx.answer && st.i < pids.length) {
+      const pid = pids[st.i];
+      const u = ctx.answer.find((x) => opts(pid).includes(x));
+      if (u) { const { obj } = moveObject(game, game.objects.get(u), 'exile', { by: null, quiet: true }); if (obj) { obj.playableBy = { pid: ctx.controller, turn: game.turn?.number, free: true, castOnly: true }; st.said.push(game.cardName(obj)); } }
+      shuffleLibrary(game, pid);
+      st.i++;
+    }
+    for (; st.i < pids.length; st.i++) {
+      const pid = pids[st.i];
+      const o = opts(pid);
+      if (!o.length) { shuffleLibrary(game, pid); continue; }
+      return { wait: { pid: ctx.controller, kind: 'resolve', private: true, prompt: `${ctx.name}: search ${game.playerName(pid)}'s library for a nonland card to exile`, options: o.map((u) => ({ value: u, label: game.cardName(game.objects.get(u)), card: game.objects.get(u).card })), min: 0, max: 1 } };
+    }
+    delete r.jace8;
+    return st.said.length ? `exiled ${st.said.join(', ')}; ${game.playerName(ctx.controller)} may cast them free this turn` : 'nothing exiled';
+  },
+  // "Return all permanent cards from your graveyard to your hand" (Wrenn and Seven)
+  graveyardToHandAll(game, ctx, spec) {
+    const yard = zoneList(game, 'graveyard', ctx.controller).filter((u) => { const line = game.card(game.objects.get(u).card)?.type || ''; return spec === 'permanent' ? !/\b(Instant|Sorcery)\b/.test(line) : true; });
+    for (const u of [...yard]) moveObject(game, game.objects.get(u), 'hand', { by: null, quiet: true });
+    return `${yard.length} card${yard.length === 1 ? '' : 's'} returned to ${game.playerName(ctx.controller)}'s hand`;
   },
   // Kaya, Geist Hunter: tokens you create this turn are doubled (twice, if done twice). { doubleTokensThisTurn: true }
   doubleTokensThisTurn(game, ctx) {

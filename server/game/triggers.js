@@ -136,6 +136,12 @@ function track(game) {
     if (p.lastLife != null && p.life > p.lastLife && !p.lost) { p.lifeGainedThisTurn = (p.lifeGainedThisTurn || 0) + (p.life - p.lastLife); record(game, { type: 'lifeGain', pid: p.id, n: p.life - p.lastLife }); }
     p.lastLife = p.life;
   }
+  // "Whenever an artifact you control becomes tapped" (Tezzeret, Betrayer of Flesh's emblem): a tap since the last look
+  const wanted = game.players.some((p) => (p.emblems || []).some((em) => (em.triggers || []).some((t) => t.on === 'artifactYouControlTapped')));
+  if (!wanted) { game.tappedArtifacts = null; return; }
+  const now = new Set(game.zones.battlefield.filter((u) => { const o = game.objects.get(u); return o.tapped && /\bArtifact\b/.test(characteristics(game, o).type); }));
+  for (const u of now) if (game.tappedArtifacts && !game.tappedArtifacts.includes(u)) record(game, { type: 'artifactTapped', uid: u, pid: game.objects.get(u).controller });
+  game.tappedArtifacts = [...now];
 }
 
 // ---------------- matching events to triggers ----------------
@@ -199,6 +205,8 @@ function collect(game, ev) {
     }
     // revolt ("if a permanent left the battlefield under your control this turn"); "if a Food entered the battlefield under your control this turn"
     if (ev.from === 'battlefield' && ev.to !== 'battlefield' && game.turn) (game.turn.leftUnder ||= {})[ev.controller] = true;
+    // "Whenever an artifact is put into your graveyard from the battlefield" (Daretti's emblem)
+    if (ev.from === 'battlefield' && ev.to === 'graveyard' && !ev.token && /\bArtifact\b/.test(game.card(ev.card)?.type || '')) each('artifactToYourGraveyard', (x) => x.controller === (ev.owner ?? ev.controller));
     if (ev.to === 'battlefield' && game.turn && game.objects.get(ev.newUid)) {
       const line = characteristics(game, game.objects.get(ev.newUid)).type;
       if (/\bHuman\b/.test(line)) (game.turn.humanEntered ||= {})[ev.controller] = [...(game.turn.humanEntered?.[ev.controller] || []), ev.newUid];
@@ -225,6 +233,7 @@ function collect(game, ev) {
       watchers('attacks', a);
     }
     each('creatureYouControlAttacks', (x) => x.controller === ev.controller);
+    each('opponentCreatureAttacks', (x) => x.controller !== ev.controller); // "Whenever a creature an opponent controls attacks" (Jace, Architect of Thought)
     // "Whenever a creature attacks you or a planeswalker you control" (Revenge of Ravens)
     each('creatureAttacksYou', (x) => x.controller !== ev.controller && (ev.defender === x.controller || (ev.defenderPerm && game.objects.get(ev.defenderPerm)?.controller === x.controller)));
   }
@@ -251,6 +260,7 @@ function collect(game, ev) {
   // a lore counter added to a Saga: each chapter it reaches
   if (ev.type === 'lore') each('chapter', (x, t) => x.uid === ev.uid && t.chapter > ev.from && t.chapter <= ev.to);
   if (ev.type === 'lifeGain') each('youGainLife', (x) => x.controller === ev.pid);
+  if (ev.type === 'artifactTapped') each('artifactYouControlTapped', (x) => x.controller === ev.pid);
   // "Whenever an opponent taps an artifact for mana" (Treasure Nabber)
   if (ev.type === 'manaTap' && ev.artifact) each('opponentTapsArtifactForMana', (x) => x.controller !== ev.pid);
   // "Whenever the Ring tempts you"
@@ -703,6 +713,11 @@ function abilityManaCost(game, o, def, targets) {
   const cost = parseCost(parseAbilityCost(def.cost).mana);
   // Bruenor, Kíli: the first equip ability its controller activates each turn may cost {0}
   if (def.equip && freeEquip(game, o.controller)) return parseCost('');
+  // Tezzeret, Betrayer of Flesh: "The first activated ability of an artifact you activate each turn costs {2} less"
+  if (/\bArtifact\b/.test(characteristics(game, o).type) && game.playerById(o.controller)?.artifactAbilityTurn !== game.turn?.number) {
+    const less = allStatics(game).filter((s) => s.artifactAbilityLess && s.controller === o.controller).reduce((n, s) => n + s.artifactAbilityLess, 0);
+    if (less) cost.generic = Math.max(0, cost.generic - less);
+  }
   if (def.equip && targets?.[0]) {
     const t = game.objects.get(targets[0]);
     const less = (scriptOf(game, t)?.static || []).reduce((n, s) => n + (s.equipCostLess || 0), 0);
@@ -776,6 +791,7 @@ export function activate(game, p, a) {
   if (ab.def.removeCounters) { const { kind, n } = ab.def.removeCounters; o.counters[kind] = (o.counters[kind] || 0) - n; if (o.counters[kind] <= 0) delete o.counters[kind]; }
   for (const x of crew || []) x.tapped = true;
   o.activatedTurn = game.turn?.number;
+  if (/\bArtifact\b/.test(characteristics(game, o).type)) p.artifactAbilityTurn = game.turn?.number;
   if (ab.def.equip) p.equipTurn = game.turn?.number; // only the first equip each turn can be free
   if (ab.def.loyalty != null) { // the loyalty cost: put on or remove loyalty counters
     o.counters.loyalty = Math.max(0, (o.counters.loyalty || 0) + ab.def.loyalty - lx);

@@ -129,6 +129,9 @@ export function matches(game, filter, target, ctx = {}) {
     }
     // "a creature with the least power among creatures they control" (Witch-king)
     if (q === 'leastPower') { const ps = game.zones.battlefield.map((u) => game.objects.get(u)).filter((x) => x.controller === o.controller && hasType(typeLine(game, x), 'Creature')).map((x) => live(game, x).power ?? 0); if ((live(game, o).power ?? 0) > Math.min(...ps)) return false; continue; }
+    // "the greatest power among creatures that player controls" (Professor Onyx): among its controller's
+    if (q === 'greatestPower') { const ps = game.zones.battlefield.map((u) => game.objects.get(u)).filter((x) => x.controller === o.controller && hasType(typeLine(game, x), 'Creature')).map((x) => live(game, x).power ?? 0); if ((live(game, o).power ?? 0) < Math.max(...ps)) return false; continue; }
+    if (q === 'colored') { if (!colorsOf(game, o).length && !(live(game, o).colors || []).length) return false; continue; } // "that's one or more colors"
     if (q === 'noCounters') { if (Object.values(o.counters || {}).some((n) => n > 0)) return false; continue; }
     if (/^[A-Z]\w*\//.test(q)) { if (!q.split('/').some((t) => hasType(line, t) || (isSubtype(t) && isChangeling(game, o, line)))) return false; continue; } // "Goblin or Orc"
     if (/^[A-Z]/.test(q)) { if (!hasType(line, q) && !(isSubtype(q) && isChangeling(game, o, line))) return false; continue; }

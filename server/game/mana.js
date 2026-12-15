@@ -507,7 +507,8 @@ function reduced(game, o, cost, face = 0) {
     if (!st.costLess || (!st.spells && !st.color)) continue;
     // "Black creature spells", "Noncreature spells" (spells: '!Creature'), "Red spells" (color only)
     if (st.spells && (st.spells.startsWith('!') ? new RegExp(`\\b(?:${st.spells.slice(1)})\\b`).test(type) : !new RegExp(`\\b(?:${st.spells})\\b`).test(type))) continue;
-    if (st.color && !(game.card(o.card)?.colors || []).includes(st.color)) continue;
+    // "Colorless spells you cast cost {2} less" (Ugin, the Ineffable): color 'colorless'
+    if (st.color && (st.color === 'colorless' ? (game.card(o.card)?.colors || []).length > 0 : !(game.card(o.card)?.colors || []).includes(st.color))) continue;
     // "Creature spells you cast of the chosen type" (Herald's Horn)
     if (st.chosen && !spendOk({ alts: [['Creature']], chosen: true }, spellOf(game, o, face), game.objects.get(st.source)?.chosenType)) continue;
     n += st.costLess;

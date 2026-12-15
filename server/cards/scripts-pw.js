@@ -131,4 +131,55 @@ export const PW_SCRIPTS = {
     L(-1, '−1: Put a +1/+1 counter on each creature you control. Those creatures gain vigilance until end of turn.', { do: [{ addCounter: 1, to: 'all:creature.you' }, { grantKeyword: 'vigilance', to: 'all:creature.you' }] }),
     L(-6, '−6: Create a white Avatar creature token. It has "This token’s power and toughness are each equal to your life total."', { do: [{ createToken: { name: 'Avatar', pt: [0, 0], colors: ['W'], types: 'Token Creature — Avatar', keywords: [], text: 'This token’s power and toughness are each equal to your life total.', script: { cdaPt: { count: 'life' } } } }] }),
   ] },
+  'Domri, Anarch of Bolas': { status: 'full', static: [{ anthem: [1, 0], filter: 'creature.you' }], activated: [
+    L(1, '+1: Add {R} or {G}. Creature spells you cast this turn can’t be countered.', { do: [{ oneOf: { prompt: 'add {R} or {G}?', options: [{ label: 'Add {R}', do: [{ addMana: '{R}' }] }, { label: 'Add {G}', do: [{ addMana: '{G}' }] }] } }, { creaturesUncounterable: true }] }),
+    L(-2, '−2: Target creature you control fights target creature you don’t control.', { target: 'creature.you', target2: 'creature.notYou', do: [{ fight: 'targets' }] }),
+  ] },
+
+  'Ugin, the Ineffable': { status: 'full', static: [{ costLess: 2, color: 'colorless' }], activated: [
+    L(1, '+1: Exile the top card of your library face down and look at it. Create a 2/2 colorless Spirit creature token. When that token leaves the battlefield, put the exiled card into your hand.', { do: [{ uginSpirit: true }] }),
+    L(-3, '−3: Destroy target permanent that’s one or more colors.', { target: 'permanent.colored', do: [{ destroy: true }] }),
+  ] },
+
+  'Professor Onyx': { status: 'full',
+    triggers: [
+      { on: 'youCastSpell', spell: ['spell.Instant', 'spell.Sorcery'], text: 'Magecraft — Each opponent loses 2 life and you gain 2 life.', do: [{ loseLife: 2, to: 'eachOpponent' }, { gainLife: 2 }] },
+      { on: 'youCopySpell', spell: ['spell.Instant', 'spell.Sorcery'], text: 'Magecraft — Each opponent loses 2 life and you gain 2 life.', do: [{ loseLife: 2, to: 'eachOpponent' }, { gainLife: 2 }] },
+    ],
+    activated: [
+      L(1, '+1: You lose 1 life. Look at the top three cards of your library. Put one of them into your hand and the rest into your graveyard.', { do: [{ loseLife: 1, to: 'you' }, { dig: { n: 3, kinds: [], to: 'hand', rest: 'graveyard', must: true } }] }),
+      L(-3, '−3: Each opponent sacrifices a creature with the greatest power among creatures that player controls.', { do: [{ sacrificeEach: { filter: 'creature.greatestPower', n: 1, label: 'creature with the greatest power' }, to: 'eachOpponent' }] }),
+      L(-8, '−8: Each opponent may discard a card. If they don’t, they lose 3 life. Repeat this process six more times.', { do: [{ discardOrLose: { times: 7, life: 3 } }] }),
+    ] },
+
+  'Wrenn and Seven': { status: 'full', activated: [
+    L(1, '+1: Reveal the top four cards of your library. Put all land cards revealed this way into your hand and the rest into your graveyard.', { do: [{ revealSplit: { n: 4, kinds: ['Land'], hit: 'hand', miss: 'graveyard' } }] }),
+    L(0, '0: Put any number of land cards from your hand onto the battlefield tapped.', { do: [{ putFromHand: { cards: { types: ['Land'] }, tapped: true, any: true } }] }),
+    L(-3, '−3: Create a green Treefolk creature token with reach and "This token’s power and toughness are each equal to the number of lands you control."', { do: [{ createToken: { name: 'Treefolk', pt: [0, 0], colors: ['G'], types: 'Token Creature — Treefolk', keywords: ['reach'], text: 'Reach\nThis token’s power and toughness are each equal to the number of lands you control.', script: { cdaPt: { count: 'land.you' } } } }] }),
+    L(-8, '−8: Return all permanent cards from your graveyard to your hand. You get an emblem with "You have no maximum hand size."', { do: [{ graveyardToHandAll: 'permanent' }, { emblem: { text: 'You have no maximum hand size.', static: [{ noMaxHandSize: true }] } }] }),
+  ] },
+
+  'Grist, the Hunger Tide': { status: 'full', activated: [
+    L(1, '+1: Create a 1/1 black and green Insect creature token, then mill a card. If an Insect card was milled this way, put a loyalty counter on Grist and repeat this process.', { do: [{ gristLoop: true }] }),
+    L(-2, '−2: You may sacrifice a creature. When you do, destroy target creature or planeswalker.', { target: 'creature|planeswalker', do: [{ sacrificeEach: { filter: 'creature', n: 1, label: 'creature' }, to: 'you', mark: 'paid' }, { destroy: true, ifMarked: 'paid' }] }),
+    L(-5, '−5: Each opponent loses life equal to the number of creature cards in your graveyard.', { do: [{ loseLife: { forEach: 'card.creature.yourGraveyard' }, to: 'eachOpponent' }] }),
+  ] },
+
+  'Daretti, Scrap Savant': { status: 'full', activated: [
+    L(2, '+2: Discard up to two cards, then draw that many cards.', { do: [{ discardThenDraw: 2 }] }),
+    L(-2, '−2: Sacrifice an artifact. If you do, return target artifact card from your graveyard to the battlefield.', { target: 'card.artifact.yourGraveyard', do: [{ sacrificeEach: { filter: 'artifact', n: 1, label: 'artifact' }, to: 'you', mark: 'paid' }, { reanimate: true, ifMarked: 'paid' }] }),
+    L(-10, '−10: You get an emblem with "Whenever an artifact is put into your graveyard from the battlefield, return that card to the battlefield at the beginning of the next end step."', { do: [{ emblem: { text: 'Whenever an artifact is put into your graveyard from the battlefield, return that card to the battlefield at the beginning of the next end step.', triggers: [{ on: 'artifactToYourGraveyard', text: 'Return that card to the battlefield at the beginning of the next end step.', do: [{ returnAtEndStep: true }] }] } }] }),
+  ] },
+
+  'Tezzeret, Betrayer of Flesh': { status: 'full', static: [{ artifactAbilityLess: 2 }], activated: [
+    L(1, '+1: Draw two cards. Then discard two cards unless you discard an artifact card.', { do: [{ draw: 2 }, { discard: 2, unless: 'Artifact' }] }),
+    L(-2, '−2: Target artifact becomes an artifact creature. If it isn’t a Vehicle, it has base power and toughness 4/4.', { target: 'artifact', do: [{ becomeArtifactCreature: [4, 4] }] }),
+    L(-6, '−6: You get an emblem with "Whenever an artifact you control becomes tapped, draw a card."', { do: [{ emblem: { text: 'Whenever an artifact you control becomes tapped, draw a card.', triggers: [{ on: 'artifactYouControlTapped', text: 'Draw a card.', do: [{ draw: 1 }] }] } }] }),
+  ] },
+
+  'Jace, Architect of Thought': { status: 'full', activated: [
+    L(1, '+1: Until your next turn, whenever a creature an opponent controls attacks, it gets -1/-0 until end of turn.', { do: [{ emblem: { untilYourTurn: true, text: 'Until your next turn, whenever a creature an opponent controls attacks, it gets −1/−0 until end of turn.', triggers: [{ on: 'opponentCreatureAttacks', text: 'It gets −1/−0 until end of turn.', do: [{ pump: [-1, 0], to: 'eventObject' }] }] } }] }),
+    L(-2, '−2: Reveal the top three cards of your library. An opponent separates those cards into two piles. Put one pile into your hand and the other on the bottom of your library in any order.', { do: [{ piles: 3 }] }),
+    L(-8, '−8: For each player, search that player’s library for a nonland card and exile it, then that player shuffles. You may cast those cards without paying their mana costs.', { do: [{ searchEachExileFree: true }] }),
+  ] },
 };

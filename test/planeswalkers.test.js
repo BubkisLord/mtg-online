@@ -29,7 +29,18 @@ const EXTRA = [
   ["Garruk, Unleashed","{2}{G}{G}","Legendary Planeswalker — Garruk","+1: Up to one target creature gets +3/+3 and gains trample until end of turn.\n−2: Create a 3/3 green Beast creature token. Then if an opponent controls more creatures than you, put a loyalty counter on Garruk.\n−7: You get an emblem with \"At the beginning of your end step, you may search your library for a creature card, put it onto the battlefield, then shuffle.\"","4",[]],
   ["Kaya, Geist Hunter","{1}{W}{B}","Legendary Planeswalker — Kaya","+1: Creatures you control gain deathtouch until end of turn. Put a +1/+1 counter on up to one target creature token you control.\n−2: Until end of turn, if one or more tokens would be created under your control, twice that many of those tokens are created instead.\n−6: Exile all cards from all graveyards, then create a 1/1 white Spirit creature token with flying for each card exiled this way.","3",[]],
   ["Ajani Goldmane","{2}{W}{W}","Legendary Planeswalker — Ajani","+1: You gain 2 life.\n−1: Put a +1/+1 counter on each creature you control. Those creatures gain vigilance until end of turn.\n−6: Create a white Avatar creature token. It has \"This token's power and toughness are each equal to your life total.\"","4",[]],
+  ["Domri, Anarch of Bolas","{1}{R}{G}","Legendary Planeswalker — Domri","Creatures you control get +1/+0.\n+1: Add {R} or {G}. Creature spells you cast this turn can't be countered.\n−2: Target creature you control fights target creature you don't control.","3",["Fight"]],
+  ["Ugin, the Ineffable","{6}","Legendary Planeswalker — Ugin","Colorless spells you cast cost {2} less to cast.\n+1: Exile the top card of your library face down and look at it. Create a 2/2 colorless Spirit creature token. When that token leaves the battlefield, put the exiled card into your hand.\n−3: Destroy target permanent that's one or more colors.","4",[]],
+  ["Professor Onyx","{4}{B}{B}","Legendary Planeswalker — Liliana","Magecraft — Whenever you cast or copy an instant or sorcery spell, each opponent loses 2 life and you gain 2 life.\n+1: You lose 1 life. Look at the top three cards of your library. Put one of them into your hand and the rest into your graveyard.\n−3: Each opponent sacrifices a creature with the greatest power among creatures that player controls.\n−8: Each opponent may discard a card. If they don't, they lose 3 life. Repeat this process six more times.","5",["Magecraft"]],
+  ["Wrenn and Seven","{3}{G}{G}","Legendary Planeswalker — Wrenn","+1: Reveal the top four cards of your library. Put all land cards revealed this way into your hand and the rest into your graveyard.\n0: Put any number of land cards from your hand onto the battlefield tapped.\n−3: Create a green Treefolk creature token with reach and \"This token's power and toughness are each equal to the number of lands you control.\"\n−8: Return all permanent cards from your graveyard to your hand. You get an emblem with \"You have no maximum hand size.\"","5",[]],
+  ["Grist, the Hunger Tide","{1}{B}{G}","Legendary Planeswalker — Grist","As long as Grist isn't on the battlefield, it's a 1/1 Insect creature in addition to its other types.\n+1: Create a 1/1 black and green Insect creature token, then mill a card. If an Insect card was milled this way, put a loyalty counter on Grist and repeat this process.\n−2: You may sacrifice a creature. When you do, destroy target creature or planeswalker.\n−5: Each opponent loses life equal to the number of creature cards in your graveyard.","3",["Mill"]],
+  ["Daretti, Scrap Savant","{3}{R}","Legendary Planeswalker — Daretti","+2: Discard up to two cards, then draw that many cards.\n−2: Sacrifice an artifact. If you do, return target artifact card from your graveyard to the battlefield.\n−10: You get an emblem with \"Whenever an artifact is put into your graveyard from the battlefield, return that card to the battlefield at the beginning of the next end step.\"\nDaretti, Scrap Savant can be your commander.","3",[]],
+  ["Tezzeret, Betrayer of Flesh","{2}{U}{U}","Legendary Planeswalker — Tezzeret","The first activated ability of an artifact you activate each turn costs {2} less to activate.\n+1: Draw two cards. Then discard two cards unless you discard an artifact card.\n−2: Target artifact becomes an artifact creature. If it isn't a Vehicle, it has base power and toughness 4/4.\n−6: You get an emblem with \"Whenever an artifact you control becomes tapped, draw a card.\"","4",[]],
+  ["Jace, Architect of Thought","{2}{U}{U}","Legendary Planeswalker — Jace","+1: Until your next turn, whenever a creature an opponent controls attacks, it gets -1/-0 until end of turn.\n−2: Reveal the top three cards of your library. An opponent separates those cards into two piles. Put one pile into your hand and the other on the bottom of your library in any order.\n−8: For each player, search that player's library for a nonland card and exile it, then that player shuffles. You may cast those cards without paying their mana costs.","4",[]],
   ['Bear Test', '{1}{G}', 'Creature — Bear', '', '2/2'],
+  ['Wurm Test', '{6}', 'Artifact Creature — Wurm', '', '6/6'],
+  ['Bug Test', '{G}', 'Creature — Insect', '', '1/1'],
+  ['Lens Test', '{1}', 'Artifact', '{1}, {T}: Draw a card.', null],
   ['Ogre Test', '{3}{R}', 'Creature — Ogre', '', '4/5'],
   ['Relic Test', '{2}', 'Artifact', '', null],
   ['Shock Test', '{R}', 'Instant', 'Shock Test deals 2 damage to any target.'],
@@ -219,8 +230,8 @@ test('Tezzeret the Seeker: −X finds an artifact with mana value X or less; −
   const u = walker(g, me, 'Tezzeret the Seeker', 10);
   g.act(me, { type: 'activate', uid: u, index: idx(g, u, '−X'), x: 2 }); resolveAll(g);
   const c = choiceOf(g, me);
-  assert.ok(c.options.length && c.options.every((o) => o.label === 'Relic Test'));
-  answer(g, me, [c.options[0].value]); resolveAll(g);
+  assert.ok(c.options.length && c.options.every((o) => ['Relic Test', 'Lens Test'].includes(o.label)), 'not the six-drop Wurm');
+  answer(g, me, [c.options.find((o) => o.label === 'Relic Test').value]); resolveAll(g);
   const relic = g.zones.battlefield.find((x) => obj(g, x).card === T.ref('Relic Test'));
   assert.ok(relic);
   assert.equal(obj(g, u).counters.loyalty, 8);
@@ -334,4 +345,150 @@ test('Ajani Goldmane: −1 counters and vigilance; −6 an Avatar as big as my l
   use(g, me, u, -6);
   const av = tokens(g, 'Avatar')[0];
   assert.equal(characteristics(g, av).power, g.playerById(me).life);
+});
+
+test('Domri, Anarch of Bolas: creatures get +1/+0; +1 adds the mana chosen and creature spells can’t be countered', () => {
+  const { g, me } = start();
+  const u = walker(g, me, 'Domri, Anarch of Bolas');
+  const bear = put(g, me, 'Bear Test');
+  assert.equal(characteristics(g, obj(g, bear)).power, 3);
+  g.act(me, { type: 'activate', uid: u, index: idx(g, u, 1) }); resolveAll(g);
+  answer(g, me, [choiceOf(g, me).options.find((o) => o.label === 'Add {G}').value]); resolveAll(g);
+  assert.equal(g.playerById(me).manaPool.G, 1);
+  assert.ok(g.turn.creaturesUncounterable[me]);
+});
+
+test('Ugin, the Ineffable: colorless spells cost {2} less; +1 Spirit returns the exiled card; −3 destroys a colored permanent', () => {
+  const { g, me, opp } = start();
+  const u = walker(g, me, 'Ugin, the Ineffable', 10);
+  const wurm = toHand(g, me, 'Wurm Test');
+  const cost = g.stateFor(me).mana.castable[wurm]?.[0]?.cost;
+  assert.ok(/4/.test(String(cost)), String(cost));
+  use(g, me, u, 1);
+  const spirit = tokens(g, 'Spirit')[0];
+  assert.ok(spirit);
+  const hand = zone(g, me, 'hand').length;
+  g.act(me, { type: 'move', uid: spirit.uid, to: 'graveyard' }); resolveAll(g);
+  assert.equal(zone(g, me, 'hand').length, hand + 1);
+  g.turn.number++;
+  const bear = put(g, opp, 'Bear Test');
+  const relic = put(g, opp, 'Relic Test');
+  const abs = g.stateFor(me).mana.abilities[u].find((a) => a.loyalty === -3);
+  assert.ok(abs.targets.includes(bear) && !abs.targets.includes(relic));
+});
+
+test('Professor Onyx: +1 keeps one of three; −3 takes the biggest; −8 discard-or-lose seven times', () => {
+  const { g, me, opp } = start();
+  const u = walker(g, me, 'Professor Onyx', 12);
+  const yard = zone(g, me, 'graveyard').length, hand = zone(g, me, 'hand').length;
+  g.act(me, { type: 'activate', uid: u, index: idx(g, u, 1) }); resolveAll(g);
+  answer(g, me, [choiceOf(g, me).options[0].value]); resolveAll(g);
+  assert.equal(zone(g, me, 'hand').length, hand + 1);
+  assert.equal(zone(g, me, 'graveyard').length, yard + 2);
+  g.turn.number++;
+  const small = put(g, opp, 'Bear Test'), big = put(g, opp, 'Ogre Test');
+  use(g, me, u, -3);
+  assert.ok(g.zones.battlefield.includes(small) && !g.zones.battlefield.includes(big));
+  g.turn.number++;
+  for (const x of [...zone(g, opp, 'hand')].slice(2)) g.act(opp, { type: 'move', uid: x, to: 'graveyard' });
+  const life = g.playerById(opp).life;
+  g.act(me, { type: 'activate', uid: u, index: idx(g, u, -8) }); resolveAll(g);
+  answer(g, opp, [choiceOf(g, opp).options[0].value]); resolveAll(g); // discard one
+  answer(g, opp, []); resolveAll(g); // keep the other: lose 3
+  // the hand is down to one card; then empty: the rest are 3 life each
+  for (let i = 0; i < 6 && choiceOf(g, opp); i++) { answer(g, opp, [choiceOf(g, opp).options[0].value]); resolveAll(g); }
+  assert.equal(g.playerById(opp).life, life - 3 * 5);
+});
+
+test('Wrenn and Seven: +1 sorts lands to hand; 0 drops lands tapped; −3 Treefolk as big as my lands', () => {
+  const { g, me } = start();
+  const u = walker(g, me, 'Wrenn and Seven', 10);
+  use(g, me, u, 1);
+  g.turn.number++;
+  const lands = zone(g, me, 'hand').filter((x) => /Land/.test(T.db.get(obj(g, x).card)?.type || ''));
+  g.act(me, { type: 'activate', uid: u, index: idx(g, u, 0) }); resolveAll(g);
+  if (lands.length) { answer(g, me, choiceOf(g, me).options.map((o) => o.value)); resolveAll(g); }
+  const mine = g.zones.battlefield.filter((x) => obj(g, x).controller === me && /Land/.test(characteristics(g, obj(g, x)).type));
+  assert.equal(mine.length, lands.length);
+  assert.ok(mine.every((x) => obj(g, x).tapped));
+  g.turn.number++;
+  use(g, me, u, -3);
+  const tree = tokens(g, 'Treefolk')[0];
+  assert.equal(characteristics(g, tree).power, mine.length);
+});
+
+test('Grist, the Hunger Tide: +1 Insects; −2 sacrifice to destroy; −5 drains by creature cards in my graveyard', () => {
+  const { g, me, opp } = start();
+  const u = walker(g, me, 'Grist, the Hunger Tide', 10);
+  const lib = zone(g, me, 'library');
+  const bug = lib.find((x) => obj(g, x).card === T.ref('Bug Test'));
+  lib.splice(lib.indexOf(bug), 1); lib.unshift(bug);
+  use(g, me, u, 1);
+  assert.ok(tokens(g, 'Insect').length >= 2, 'an Insect milled: again');
+  g.turn.number++;
+  const ogre = put(g, opp, 'Ogre Test');
+  g.act(me, { type: 'activate', uid: u, index: idx(g, u, -2), targets: [ogre] }); resolveAll(g);
+  answer(g, me, [choiceOf(g, me).options[0].value]); resolveAll(g);
+  assert.ok(!g.zones.battlefield.includes(ogre));
+  g.turn.number++;
+  const n = zone(g, me, 'graveyard').filter((x) => /Creature/.test(T.db.get(obj(g, x).card)?.type || '')).length;
+  const life = g.playerById(opp).life;
+  use(g, me, u, -5);
+  assert.equal(g.playerById(opp).life, life - n);
+});
+
+test('Daretti: +2 loots up to two; −2 trades an artifact for one in the graveyard; −10 emblem brings artifacts back', () => {
+  const { g, me } = start();
+  const u = walker(g, me, 'Daretti, Scrap Savant', 12);
+  const hand = zone(g, me, 'hand').length;
+  g.act(me, { type: 'activate', uid: u, index: idx(g, u, 2) }); resolveAll(g);
+  answer(g, me, choiceOf(g, me).options.slice(0, 2).map((o) => o.value)); resolveAll(g);
+  assert.equal(zone(g, me, 'hand').length, hand);
+  g.turn.number++;
+  g.act(me, { type: 'move', uid: toHand(g, me, 'Wurm Test'), to: 'graveyard' });
+  const wurm = zone(g, me, 'graveyard').find((x) => obj(g, x).card === T.ref('Wurm Test'));
+  const relic = put(g, me, 'Relic Test');
+  g.act(me, { type: 'activate', uid: u, index: idx(g, u, -2), targets: [wurm] }); resolveAll(g);
+  if (choiceOf(g, me)) { answer(g, me, [relic]); resolveAll(g); }
+  assert.ok(g.zones.battlefield.some((x) => obj(g, x).card === T.ref('Wurm Test')));
+  assert.ok(!g.zones.battlefield.includes(relic));
+  g.turn.number++;
+  use(g, me, u, -10);
+  const lens = put(g, me, 'Lens Test');
+  g.act(me, { type: 'move', uid: lens, to: 'graveyard' }); resolveAll(g);
+  assert.ok(g.delayed?.some((d) => d.do[0].returnUid));
+});
+
+test('Tezzeret, Betrayer of Flesh: an artifact ability costs {2} less once a turn; −2 makes a 4/4; the emblem draws on taps', () => {
+  const { g, me } = start();
+  const u = walker(g, me, 'Tezzeret, Betrayer of Flesh', 10);
+  const lens = put(g, me, 'Lens Test');
+  const h = zone(g, me, 'hand').length;
+  g.act(me, { type: 'activate', uid: lens, index: 0 }); resolveAll(g); // {1} less {2}: free, with no lands
+  assert.equal(zone(g, me, 'hand').length, h + 1);
+  const relic = put(g, me, 'Relic Test');
+  use(g, me, u, -2, { targets: [relic] });
+  const c = characteristics(g, obj(g, relic));
+  assert.ok(c.creature && c.power === 4);
+  g.turn.number++;
+  use(g, me, u, -6);
+  const h2 = zone(g, me, 'hand').length;
+  obj(g, relic).tapped = true;
+  put(g, me, 'Mountain'); resolveAll(g); // any action: the tap is seen
+  assert.equal(zone(g, me, 'hand').length, h2 + 1);
+});
+
+test('Jace, Architect of Thought: −2 the opponent splits, I pick a pile', () => {
+  const { g, me, opp } = start();
+  const u = walker(g, me, 'Jace, Architect of Thought', 10);
+  const hand = zone(g, me, 'hand').length, lib = zone(g, me, 'library').length;
+  g.act(me, { type: 'activate', uid: u, index: idx(g, u, -2) }); resolveAll(g);
+  const c = choiceOf(g, opp);
+  answer(g, opp, [c.options[0].value]); resolveAll(g);
+  answer(g, me, ['1']); resolveAll(g); // pile 2: two cards
+  assert.equal(zone(g, me, 'hand').length, hand + 2);
+  assert.equal(zone(g, me, 'library').length, lib - 2);
+  g.turn.number++;
+  use(g, me, u, 1);
+  assert.ok(g.playerById(me).emblems.some((e) => e.untilYourTurn));
 });
