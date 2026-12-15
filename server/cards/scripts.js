@@ -22,6 +22,7 @@
 
 import { ME_SCRIPTS } from './scripts-me.js';
 import { PW_SCRIPTS } from './scripts-pw.js';
+import { MARVEL_SCRIPTS } from './scripts-marvel.js';
 
 export const SCRIPTS = {
   // ---- Counters (M2)
@@ -184,4 +185,5 @@ export const SCRIPTS = {
   'Frostboil Snarl': { status: 'full', entersTapped: { unlessReveal: ['Island', 'Mountain'] } },
   ...ME_SCRIPTS, // the Middle-earth decks (scripts-me.js)
   ...PW_SCRIPTS, // planeswalkers (scripts-pw.js)
+  ...MARVEL_SCRIPTS, // the Marvel cards (scripts-marvel.js)
 };
