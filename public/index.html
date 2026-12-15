@@ -5,22 +5,24 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#15120f">
-<title>The Table</title>
+<title>MTG Online</title>
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="fonts.css">
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="card-frame.css">
 <link rel="stylesheet" href="table.css">
 <link rel="stylesheet" href="preview.css">
+<link rel="stylesheet" href="wiki.css">
 </head>
 <body>
 <div id="app">
   <!-- Tavern (main menu) -->
   <section id="lobby" class="screen tavern hidden" aria-label="Tavern">
     <header class="appbar">
-      <a class="brand" href="/" aria-label="The Table"><span id="brandSigil"></span><span class="brand-name">The Table</span></a>
+      <a class="brand" href="/" aria-label="MTG Online"><span id="brandSigil"></span><span class="brand-name">MTG Online</span></a>
       <span class="spacer"></span>
       <div id="whoami" class="who"></div>
+      <button id="wikiBtn" class="icon-btn" data-wiki="search"></button>
       <button id="settingsBtn" class="icon-btn gear" aria-label="Settings" title="Settings"></button>
       <button id="switchUser" class="btn ghost sm" title="Log in as another player in this tab only"></button>
       <button id="logout" class="btn ghost sm"></button>
@@ -30,7 +32,7 @@
         <div class="hero-copy">
           <span id="heroSigil"></span>
           <p class="eyebrow" id="greeting">Welcome</p>
-          <h1 class="display">The Table</h1>
+          <h1 class="display">MTG Online</h1>
           <p class="lede">Magic: The Gathering, among friends. Pull up a chair, shuffle up and play.</p>
           <div class="hero-actions">
             <button id="createBtn" class="btn primary lg"></button>
@@ -41,6 +43,7 @@
             <span id="codeHint" class="code-hint">Type a table’s four-character code, or press <kbd>/</kbd></span>
           </div>
           <div id="rejoin"></div>
+          <div id="learnNudge"></div>
         </div>
         <div id="heroFan" class="hero-fan" aria-hidden="true"></div>
       </section>
@@ -64,6 +67,11 @@
             <button class="tile" id="editorBtn" disabled></button>
             <button class="tile" id="reviewsBtn" disabled></button>
           </nav>
+        </section>
+
+        <section class="panel learn-panel" aria-labelledby="learnTitle">
+          <header class="panel-head"><h2 id="learnTitle">Learn to play</h2></header>
+          <div id="learnBody" class="learn-body"></div>
         </section>
       </div>
     </main>
@@ -98,6 +106,7 @@
       <aside class="panel wait-rules" aria-labelledby="modeTitle">
         <header class="panel-head"><h2 id="modeTitle">Mode</h2><span class="spacer"></span><span id="hostOnly" class="tag" title="Only the host can change these; you see every change live">Set by the host</span></header>
         <div id="modeCards" class="mode-cards"></div>
+        <a href="#" id="modeHowto" class="mode-howto wk-link"></a>
         <header class="panel-head" style="padding-top:20px"><h2>House rules</h2></header>
         <div id="houseRules" class="rules-list"></div>
       </aside>

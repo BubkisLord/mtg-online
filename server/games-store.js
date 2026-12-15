@@ -11,6 +11,9 @@ const CODE_RE = /^[A-Z0-9]{1,8}$/;
 const file = (code) => path.join(dir(), `${code}.json`);
 const STALE_MS = 14 * 24 * 3600 * 1000; // an abandoned save is dropped after two weeks
 export const inProgress = (game) => game.phase === 'mulligan' || game.phase === 'playing';
+// Saves from before this generation are dropped unread (14 Dec 2026: every game started before the
+// empty-game clean-up went, once). Bump it to clear all saved games again.
+export const GAMES_GEN = 2;
 
 export function saveGame(game) {
   if (!CODE_RE.test(game.code)) return;
@@ -18,7 +21,7 @@ export function saveGame(game) {
   const tmp = `${file(game.code)}.${process.pid}.tmp`;
   const fd = fs.openSync(tmp, 'w');
   try {
-    fs.writeSync(fd, JSON.stringify({ schema: SAVE_SCHEMA, savedAt: new Date().toISOString(), game }));
+    fs.writeSync(fd, JSON.stringify({ schema: SAVE_SCHEMA, gen: GAMES_GEN, savedAt: new Date().toISOString(), game }));
     fs.fsyncSync(fd);
   } finally { fs.closeSync(fd); }
   fs.renameSync(tmp, file(game.code));
@@ -39,6 +42,7 @@ export function loadGame(code, { db = null } = {}) {
   try {
     const raw = JSON.parse(text);
     if (raw?.schema !== SAVE_SCHEMA || !raw.game) { console.warn(`saved game ${code}: unknown schema ${raw?.schema}`); return null; }
+    if ((raw.gen || 1) < GAMES_GEN) { console.log(`Removed saved game ${code}: it was started before the last clear-out.`); deleteGame(code); return null; }
     if (Date.now() - Date.parse(raw.savedAt) > STALE_MS) { deleteGame(code); return null; }
     const game = Game.fromJSON(raw.game, { db });
     if (game.code !== code) throw new Error('code does not match the file name');

@@ -3,10 +3,12 @@
 // leaving the game.
 import { GameError } from './errors.js';
 import { STEPS, drawCards, clearEndOfTurn, removeObject, moveObject, zoneList } from './zones.js';
-import { beginCombat, leaveDamageStep, endCombat, combatNextStep, cantAttack, isCreature } from './combat.js';
-import { castableFor, reboundNow } from './mana.js';
+import { beginCombat, leaveDamageStep, endCombat, combatNextStep, cantAttack, isCreature, legalBlocks, combatWaitingOn, noBlockers } from './combat.js';
+import { castableFor, reboundNow, landsElsewhereFor } from './mana.js';
 import { hasTargetsFor } from './effects.js';
-import { settle, record } from './triggers.js';
+import { settle, record, abilitiesFor } from './triggers.js';
+import { scriptByName } from '../cards/registry.js';
+import { KEYWORD_LINE, MANA_LINE } from '../cards/drafter.js';
 import { allStatics, hasKeyword, scriptOf } from './layers.js';
 
 const STEP_NAMES = { untap: 'untap', upkeep: 'upkeep', draw: 'draw step', main1: 'first main phase', beginCombat: 'beginning of combat', attackers: 'declare attackers', blockers: 'declare blockers', damage: 'combat damage', endCombat: 'end of combat', main2: 'second main phase', end: 'end step', cleanup: 'cleanup' };
@@ -96,10 +98,16 @@ function beginTurn(game, pid) {
   turn.number += 1;
   turn.active = pid;
   game.combat = null;
+  const me = game.playerById(pid);
+  if (me) me.passUntil = null; // "Pass until…" ends when your turn comes round
+  // "Until your next turn, …" kept on the player as a lasting effect (Jace, Architect of Thought's +1)
+  if (me?.emblems?.some((e) => e.untilYourTurn)) me.emblems = me.emblems.filter((e) => !e.untilYourTurn);
+  for (const u of game.zones.battlefield) { const o = game.objects.get(u); if (o.cantBlockUntil?.pid === pid) delete o.cantBlockUntil; } // "until your next turn" (Taunt from the Rampart)
   for (const p of game.players) { p.landsPlayed = 0; p.extraLandsThisTurn = 0; p.drewFromEmpty = false; p.lostLifeThisTurn = false; p.lifeGainedThisTurn = 0; p.damageThisTurn = 0; p.lastLife = p.life; }
   turn.creatureDied = false;
-  turn.preventCombat = false;
-  turn.extraPhases = []; turn.queue = []; turn.resumeTo = null; turn.combats = 0; turn.spellsCast = {}; turn.noncreatureCast = {};
+  turn.humanEntered = {}; turn.elfEntered = {}; turn.drawn = {}; turn.blockedWithLegend = {}; // "this turn" trackers
+  turn.preventCombat = false; turn.preventCombatExcept = null;
+  turn.extraPhases = []; turn.queue = []; turn.resumeTo = null; turn.combats = 0; turn.spellsCast = {}; turn.tokenDouble = {}; turn.creaturesUncounterable = {}; turn.noncreatureCast = {};
   emptyPools(game);
   // goad lasts until the goading player's next turn: this is it
   for (const u of game.zones.battlefield) { const o = game.objects.get(u); if (o?.goadedBy?.includes(pid)) { o.goadedBy = o.goadedBy.filter((x) => x !== pid); if (!o.goadedBy.length) delete o.goadedBy; } }
@@ -126,22 +134,60 @@ const requireActive = (game, p, what) => {
 // everywhere). Kept on the player, so they last for the game and its rematches.
 export const STOP_STEPS = STEPS.filter((s) => s !== 'untap');
 export const ALWAYS_STOP = ['main1', 'main2'];
-export const defaultStops = () => ({ mine: [], theirs: ['end'], full: false });
-export const stopsOf = (p) => p.stops || defaultStops();
+// skip: step through what has no choice in it for this player (a main phase with nothing to play,
+// blocks with nothing that can block, the deal-damage prompt): on by default, off in the phase ladder.
+export const defaultStops = () => ({ mine: [], theirs: ['end'], full: false, skip: true });
+export const stopsOf = (p) => ({ ...defaultStops(), ...(p.stops || {}) });
+const skips = (p) => { const st = stopsOf(p); return st.skip && !st.full; };
+const passing = (p) => !!p.passUntil;
 export function setStops(game, p, a) {
   const list = (v, what) => {
     if (v == null) return null;
     if (!Array.isArray(v) || v.length > STOP_STEPS.length || v.some((s) => !STOP_STEPS.includes(s))) throw new GameError(`Bad list of ${what} stops`);
     return [...new Set(v)];
   };
+  // "Pass until…" (Space held): no windows for this player until their next turn begins or something
+  // goes on the stack (stack.js); a prompt that needs them, such as blocks, still waits for them.
+  if (a.passing != null) p.passUntil = a.passing ? { since: game?.turn?.number ?? 0 } : null;
   const cur = stopsOf(p);
-  p.stops = { mine: list(a.mine, 'your-turn') ?? cur.mine, theirs: list(a.theirs, 'their-turn') ?? cur.theirs, full: a.full == null ? cur.full : !!a.full };
+  p.stops = { mine: list(a.mine, 'your-turn') ?? cur.mine, theirs: list(a.theirs, 'their-turn') ?? cur.theirs, full: a.full == null ? cur.full : !!a.full, skip: a.skip == null ? cur.skip : !!a.skip };
 }
 
 // Anything to do at instant speed right now (a castable instant or flash card): who an opponent's stop
 // opens a window for. No play, no window (DESIGN.md: a player with no legal action passes at once).
 const canActNow = (game, pid) => Object.entries(castableFor(game, pid))
   .some(([uid, faces]) => faces.some((f) => f.ok && f.now && !f.land && hasTargetsFor(game, game.objects.get(uid), f.face)));
+
+// Anything at all to do at instant speed: a spell as above, or an activated ability (not a mana one)
+// that can be activated now.
+const canAct = (game, pid) => canActNow(game, pid)
+  || Object.values(abilitiesFor(game, pid)).some((list) => list.some((ab) => ab.ok));
+
+// A permanent the table runs by hand (part or all of it unscripted) with a line that may want its
+// controller's main phase: an activated ability, or an "at the beginning of …" trigger.
+const HANDS_LINE = /^[^"]*\}?:\s|^At the beginning of\b/i;
+function byHandPermanent(game, pid) {
+  return game.zones.battlefield.some((uid) => {
+    const o = game.objects.get(uid);
+    if (o.controller !== pid || o.token || o.faceDown) return false;
+    const card = game.card(o.card);
+    if (!card) return false;
+    const s = scriptByName(card.name, card);
+    if (s && s.status !== 'partial') return false;
+    const lines = s?.manual?.length ? s.manual : String(card.faces?.[o.face || 0]?.text ?? card.text ?? '').split('\n');
+    return lines.some((raw) => { const l = String(raw).replace(/^\d+\+ \| /, '').trim(); return l && !KEYWORD_LINE(l) && !MANA_LINE(l) && HANDS_LINE.test(l); });
+  });
+}
+
+// Anything for the active player to do in their main phase: a land to play, a card to cast (from any
+// zone it may be cast from), an ability to activate, or a permanent of theirs the table runs by hand.
+// With nothing, the main phase goes by (DESIGN.md "Auto-pass rules").
+export function mainPhasePlay(game, pid) {
+  if (Object.values(castableFor(game, pid)).some((faces) => faces.some((f) => f.ok && f.now))) return true;
+  if (Object.values(landsElsewhereFor(game, pid)).some((x) => x.now)) return true;
+  if (Object.values(abilitiesFor(game, pid)).some((list) => list.some((ab) => ab.ok))) return true;
+  return byHandPermanent(game, pid);
+}
 
 // Could the active player attack with anything? If not, combat goes by with no stop.
 const anyAttacker = (game, pid) => game.zones.battlefield.some((uid) => {
@@ -169,14 +215,35 @@ function pauseAt(game, { skipOwnStops = false } = {}) {
   // Rebound: the upkeep waits while a card of theirs may be cast from exile
   if (step === 'upkeep' && !skipOwnStops && (game.zones.exile || []).some((u) => reboundNow(game, game.objects.get(u), active.id))) return 'active';
   const c = game.combat;
-  if (step === 'attackers' && c && !c.declared) return anyAttacker(game, active.id) ? 'active' : 'noAttackers';
-  if ((step === 'blockers' || step === 'damage') && c?.declared) return 'active';
   const own = stopsOf(active);
-  if (!skipOwnStops && (ALWAYS_STOP.includes(step) || own.full || own.mine.includes(step))) return 'active';
   const now = Date.now();
-  const others = game.players.filter((x) => !x.lost && x.id !== active.id && !isAway(x, now)).filter((x) => {
+  if (step === 'attackers' && c && !c.declared) return anyAttacker(game, active.id) ? 'active' : 'noAttackers';
+  if (step === 'blockers' && c?.declared) {
+    // A defender with nothing that can block and nothing to cast doesn't block, without a prompt.
+    for (const pid of combatWaitingOn(game)) {
+      const d = game.playerById(pid);
+      if (skips(d) && !Object.keys(legalBlocks(game, pid) || {}).length && !canAct(game, pid)) noBlockers(game, d);
+    }
+    if (combatWaitingOn(game).length) return 'active';
+    // Blocks are in: damage is dealt at once unless the attacker could still do something first.
+    if (skips(active) && !own.mine.includes('blockers') && !canAct(game, active.id)) return 'dealDamage';
+    return 'active';
+  }
+  if (step === 'damage' && c?.declared) {
+    // Damage is dealt: a short window for everyone (Adjust damage stays open in it), then on.
+    const d = c.damage;
+    if (!d || d.final || !skips(active) || own.mine.includes('damage') || c.damageWindow) return 'active';
+    const dealt = [...Object.values(d.players), ...Object.values(d.creatures)].some((n) => n > 0);
+    if (!dealt) return null;
+    c.damageWindow = true;
+    const all = game.players.filter((x) => !x.lost && !isAway(x, now) && !passing(x)).map((x) => x.id);
+    return all.length ? { window: all } : null;
+  }
+  if (!skipOwnStops && (own.full || own.mine.includes(step))) return 'active';
+  if (!skipOwnStops && ALWAYS_STOP.includes(step) && !(skips(active) && !mainPhasePlay(game, active.id))) return 'active';
+  const others = game.players.filter((x) => !x.lost && x.id !== active.id && !isAway(x, now) && !passing(x)).filter((x) => {
     const st = stopsOf(x);
-    return st.full || (st.theirs.includes(step) && canActNow(game, x.id));
+    return st.full || (st.theirs.includes(step) && canAct(game, x.id));
   }).map((x) => x.id);
   return others.length ? { window: others } : null;
 }
@@ -235,7 +302,7 @@ export function advance(game, { target = null, turnNo = game.turn?.number } = {}
     if (why === 'active') return;
     if (why?.window) { openStepWindow(game, why.window, { target: t, turnNo }); return; }
     const active = game.playerById(game.turn.active);
-    if (why === 'noAttackers') { // nothing could attack: combat goes by, said in the log
+    if (why === 'noAttackers' || why === 'dealDamage') { // nothing could attack (combat goes by, said in the log), or damage is dealt
       const prev = game.actor;
       game.actor = active.id;
       try { combatNextStep(game, active); } finally { game.actor = prev; }
@@ -271,6 +338,14 @@ export function nextStep(game, p, to = null) {
   const turnNo = game.turn.number;
   stepOnce(game, p);
   advance(game, { target: to, turnNo });
+}
+
+// The last defender has declared blockers: play moves on by itself when nobody else has a choice.
+export function afterBlocks(game) {
+  const c = game.combat;
+  if (game.phase !== 'playing' || game.turn.step !== 'blockers' || !c?.declared || game.priority || game.zones.stack.length || game.choices?.length) return;
+  if (combatWaitingOn(game).length) return;
+  advance(game);
 }
 
 // Straight to a step, leaving out the ones between (no attackers: blockers and damage are skipped).
@@ -313,7 +388,12 @@ export function discardToHandSize(game, p, uids) {
 }
 
 // To the next player in seat order who is still in the game.
+// An extra turn ("take an extra turn after this one") comes first: game.extraTurns, newest first.
 function passTurn(game) {
+  while (game.extraTurns?.length) {
+    const pid = game.extraTurns.shift();
+    if (!game.playerById(pid)?.lost) { game.emit('turn', { pid, text: `${game.playerName(pid)} takes an extra turn.` }, { by: null, manual: false }); return beginTurn(game, pid); }
+  }
   const n = game.players.length;
   const at = game.players.findIndex((x) => x.id === game.turn.active);
   for (let k = 1; k <= n; k++) {
@@ -334,7 +414,8 @@ export function playerLeaves(game, p, reason) {
   for (const o of [...game.objects.values()]) {
     if (o.owner === p.id && !['library', 'hand', 'graveyard', 'command'].includes(o.zone)) removeObject(game, o);
     else if (o.controller === p.id && o.owner !== p.id) o.controller = o.owner;
-    if (o.attacking === p.id) { o.attacking = null; o.blocked = false; }
+    if (o.attacking === p.id) { o.attacking = null; o.attackPerm = null; o.blocked = false; }
+    if (o.protector === p.id) o.protector = null; // a battle with no protector is put into the graveyard
   }
   if (game.phase === 'playing' && game.turn.active === p.id) { clearEndOfTurn(game); passTurn(game); advance(game); }
 }

@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Game, GameError, SAVE_SCHEMA } from '../server/game/engine.js';
 import { fixtureDb, deckOf, tempDir, endTurn } from './helpers.js';
+import { STEPS } from '../server/game/zones.js';
 
 const db = fixtureDb();
 const ref = (name) => db.named(name).id;
@@ -483,7 +484,8 @@ test('hidden information: an opponent and a spectator never see a hand, a librar
   g.act(owner, { type: 'tap', uid: fd });
   g.act(owner, { type: 'peek', n: 2 });
   g.act(owner, { type: 'shuffle' });
-  for (let t = 0; t < 3; t++) { const x = g.turn.active; g.act(x, { type: 'nextStep', to: 'beginCombat' }); endTurn(g, x); }
+  // (auto-skip may already have stepped a turn with nothing to do past combat)
+  for (let t = 0; t < 3; t++) { const x = g.turn.active; if (STEPS.indexOf(g.turn.step) < STEPS.indexOf('beginCombat')) g.act(x, { type: 'nextStep', to: 'beginCombat' }); endTurn(g, x); }
   const b = g.players.find((p) => p.id !== owner);
   for (const [label, view, events] of [
     ['opponent state', g.stateFor(b.id), g.eventsFor(b.id, 0)],

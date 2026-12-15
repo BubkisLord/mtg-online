@@ -8,6 +8,9 @@
 //                                                               .mtg-card[data-card] and .kw[data-term]; returns uninstall()
 //   getCardData(ref) / getCardByName(name) / primeCards(map)    cached card lookups (/api/cards)
 //   findTokenCard(card) / withTokenArt(card)                    a real token printing for an art-less token
+//   setRelatedActions(fn)                                      actions for a related card's preview (the table's tokens)
+//   setCustomiser(fn)                                          fn(card) -> a function that opens its looks, or null (no button)
+//   setArtChoices(fn)                                          fn(card) -> my chosen printing id, shown in the preview
 //   isPreviewOpen()
 //
 // The chain is a row of panels, oldest on the left. Opening something *from* a panel (`from` = an element
@@ -19,6 +22,7 @@
 import { raise } from './top-layer.js';
 import { renderCard, symbolsHTML } from './card-frame.js';
 import { findTerm, TERM_PATTERN } from './glossary-data.js';
+import { wikiLinksForCard } from './wiki-data.js';
 
 const MARGIN = 16, GAP = 14, TAB_W = 40, TERM_W = 384, HOVER_W = 300, HOVER_DELAY = 300;
 const KIND_LABEL = { keyword: 'Keyword ability', action: 'Keyword action', game: 'Game term' };
@@ -253,11 +257,24 @@ function scriptingNote(card) {
   return el;
 }
 
+// What a related card's preview can do at the table (a token: "Create", "Amass Orcs 2"). The table
+// sets this while it is mounted: fn({ card, parent, component, name }) -> actions.
+let relatedActions = null;
+export function setRelatedActions(fn) { relatedActions = fn || null; }
+// Who can change this card's looks (the deckbuilder for your own deck; the table for your deck in play).
+let customiser = null;
+export function setCustomiser(fn) { customiser = fn || null; }
+// My art choice for a card (customise.js), drawn in previews that don't already carry one.
+let artFor = null;
+export function setArtChoices(fn) { artFor = fn || null; }
+const PALETTE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 0 0 0 18c1.1 0 1.8-.8 1.8-1.7 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-1 .8-1.7 1.8-1.7H17a4 4 0 0 0 4-4C21 6.6 17 3 12 3Z"/><circle cx="7.5" cy="11" r="1.2" fill="currentColor"/><circle cx="10" cy="7" r="1.2" fill="currentColor"/><circle cx="14.5" cy="7" r="1.2" fill="currentColor"/><circle cx="17" cy="11" r="1.2" fill="currentColor"/></svg>';
+
 export async function openPreview(card, { anchor, face = 0, actions = [], from } = {}) {
   if (typeof card === 'string') card = await getCardData(card);
   if (!card) return null;
   const key = `card:${card.id || card.name}`;
   card = await withTokenArt(card);
+  if (!card.artPrint && !card.isToken && artFor?.(card)) card = { ...card, artPrint: artFor(card) };
   if (!placeInChain(key, from, anchor)) return null;
   const title = (hasFaces(card) ? card.faces[face]?.name : null) || card.name || 'Card';
   const el = panelShell('card', title, `Card preview: ${title}`);
@@ -291,10 +308,36 @@ export async function openPreview(card, { anchor, face = 0, actions = [], from }
       a.classList.add('pv-busy');
       const c = (r.component === 'token' && await findTokenCard({ name: r.name })) || await getCardByName(r.name);
       a.classList.remove('pv-busy');
-      if (c) openPreview(c, { from: a });
+      if (c) openPreview(c, { from: a, actions: relatedActions?.({ card: c, parent: card, component: r.component, name: r.name }) || [] });
       else { a.classList.add('pv-missing'); a.title = `${r.name} is not in the card index`; }
     });
     tools.append(a);
+  }
+  // one small button into the rules wiki, which then lists this card's pages (types, keywords, effects);
+  // the keywords in its text already open their own glossary panels
+  const custom = customiser?.(card);
+  if (custom) {
+    const cz = document.createElement('button');
+    cz.type = 'button'; cz.className = 'pv-wikibtn pv-custombtn';
+    cz.title = `Choose ${title}'s art and your sleeve`;
+    cz.setAttribute('aria-label', cz.title);
+    cz.innerHTML = `${PALETTE}<span>Customise</span>`;
+    cz.addEventListener('click', () => { closePreviews(); custom(); });
+    tools.append(cz);
+  }
+  const links = wikiLinksForCard(card);
+  if (links.length) {
+    const w = document.createElement('button');
+    w.type = 'button'; w.className = 'pv-wikibtn';
+    w.title = `Look up ${title}'s rules in the wiki`;
+    w.setAttribute('aria-label', w.title);
+    w.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5v-15Z"/><path d="M4 20.5A2.5 2.5 0 0 1 6.5 18H20v3H6.5A2.5 2.5 0 0 1 4 20.5Z"/></svg><span>Rules</span>';
+    w.addEventListener('click', async () => {
+      closePreviews();
+      const wiki = await import('./wiki.js');
+      wiki.openWiki({ topics: { title, items: links } });
+    });
+    tools.append(w);
   }
   if (tools.childElementCount) under.append(tools);
 
@@ -321,7 +364,7 @@ function runAction(act) {
 // Bottom"); anything else ('counters', 'tools', 'other', …) -> the "More…" popover, under a heading per
 // group. Keyboard shortcuts (`key`) work wherever the action is shown, and are hinted with <kbd>.
 const PRIMARY_MAX = 4;
-const GROUP_LABEL = { primary: 'Actions', card: 'From the card', counters: 'Counters', tools: 'Tools', other: 'Other', move: 'Move' };
+const GROUP_LABEL = { primary: 'Actions', card: 'From the card', counters: 'Counters', tools: 'Tools', other: 'Other', move: 'Move', create: 'Create more', amass: 'Amass' };
 // 'card' (what the card's own text says: "Scry 2 (from Opt)") rides on the first row after the primary actions
 const isPrimary = (a) => !a.group || a.group === 'primary' || a.group === 'card';
 
@@ -347,6 +390,28 @@ function actionButton(act, cls, label = act.label) {
   if (act.disabled) b.disabled = true;
   b.addEventListener('click', () => runAction(act));
   return b;
+}
+
+// A planeswalker on the battlefield: each loyalty row of the card is a button for that ability
+// (actions carrying `loyalty`: 1, -3, '−X'). Hand-run abilities still pay their loyalty.
+const loyKey = (v) => String(v).replace(/[−-]/g, '-').replace(/^\+/, '');
+function wireLoyaltyRows(p, cardEl) {
+  const acts = p.actions.filter((a) => a.loyalty != null);
+  if (!acts.length) return;
+  for (const row of cardEl.querySelectorAll('.pw-row:not(.pw-static)')) {
+    const cost = row.querySelector('.pw-cost b')?.textContent;
+    const act = cost != null && acts.find((a) => loyKey(a.loyalty) === loyKey(cost));
+    if (!act) continue;
+    row.classList.add('pv-pw-act');
+    row.tabIndex = act.disabled ? -1 : 0;
+    row.setAttribute('role', 'button');
+    row.setAttribute('aria-label', act.label);
+    row.title = act.label;
+    if (act.disabled) { row.classList.add('pv-pw-off'); row.setAttribute('aria-disabled', 'true'); continue; }
+    const go = (e) => { e.preventDefault(); e.stopPropagation(); runAction(act); };
+    row.addEventListener('click', go);
+    row.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') go(e); });
+  }
 }
 
 function actionStrip(p, title) {
@@ -449,6 +514,7 @@ function drawCard(p) {
   if (p.cardW) cardEl.style.setProperty('--w', `${p.cardW}px`);
   holder.replaceChildren(cardEl);
   enhanceCardText(cardEl);
+  wireLoyaltyRows(p, cardEl);
   if (p.flipBtn) {
     const other = p.card.faces[(p.face + 1) % p.card.faces.length]?.name || 'other face';
     p.flipBtn.querySelector('.pv-flip-label').textContent = `Flip to ${other}`;
@@ -461,8 +527,13 @@ function drawCard(p) {
 
 // The card is 488 px wide unless the screen is too short (or narrow) for it plus its tool rows.
 // The tool rows are as wide as the card, so a narrower card can make them wrap taller: settle in a few passes.
+// When the tools under it would squeeze the card below a readable size, they move beside it instead
+// (a scrolling column the card's height), so the card keeps the screen's full height.
+const SIDE_W = 300, READABLE = 430;
 function sizeCardPanel(p) {
   const under = p.el.querySelector('.pv-under');
+  p.el.classList.remove('pv-side');
+  p.el.style.removeProperty('--pv-side-w');
   let w = 488;
   for (let i = 0; i < 3; i++) {
     p.el.style.setProperty('--pv-card-w', `${w}px`);
@@ -472,8 +543,17 @@ function sizeCardPanel(p) {
     if (next === w) break;
     w = next;
   }
+  let total = w;
+  if (under?.childElementCount && w < READABLE) {
+    const tall = Math.max(240, Math.min(488, Math.floor((innerHeight - 2 * MARGIN) * 63 / 88), innerWidth - 2 * MARGIN - SIDE_W - 10));
+    if (tall > w + 24) {
+      w = tall; total = w + SIDE_W + 10;
+      p.el.classList.add('pv-side');
+      p.el.style.setProperty('--pv-side-w', `${SIDE_W}px`);
+    }
+  }
   p.cardW = w;
-  p.width = w;
+  p.width = total;
   p.el.style.setProperty('--pv-card-w', `${w}px`);
   p.el.querySelector('.mtg-card')?.style.setProperty('--w', `${w}px`);
 }
@@ -505,7 +585,8 @@ export function openGlossary(term, { from, anchor } = {}) {
       <p class="pv-text">${linkTerms(entry.text, entry)}</p>
       <figure class="pv-example"><figcaption>Example</figcaption><p>${linkTerms(entry.example, entry)}</p></figure>
       ${related.length ? `<div class="pv-relterms"><div class="pv-label">Related terms</div><div class="pv-chips">${related.map((t) => `<button type="button" class="kw pv-chip" data-term="${esc(t)}">${esc(cap(t))}</button>`).join('')}</div></div>` : ''}
-      <footer class="pv-cr">Comprehensive Rules <span>${esc(entry.rule)}</span>${entry.aliases.length ? `<span class="pv-aka">also: ${entry.aliases.slice(0, 3).map(esc).join(', ')}</span>` : ''}</footer>`;
+      <footer class="pv-cr">Comprehensive Rules <span>${esc(entry.rule)}</span>${entry.aliases.length ? `<span class="pv-aka">also: ${entry.aliases.slice(0, 3).map(esc).join(', ')}</span>` : ''}</footer>
+      <a href="#" class="pv-wikilink" data-wiki="term:${esc(entry.term)}">Open in the rules wiki</a>`;
   } else {
     body.innerHTML = `
       <header class="pv-head"><div class="pv-kind">Term</div><h2 id="${headId}" class="pv-title">${esc(title)}</h2>${closeButton(`Close ${title}`)}</header>
@@ -580,6 +661,8 @@ function onLayerClick(e) {
     if (i <= 0) closePreviews(); else { truncate(i); layout(); layer.panels[i - 1].el.focus({ preventScroll: true }); }
     return;
   }
+  // a link into the rules wiki: the previews close, and wiki.js opens the page (data-wiki)
+  if (e.target.closest('[data-wiki]')) { closePreviews(); return; }
   const kw = termFromEvent(e);
   if (kw) { e.preventDefault(); openGlossary(kw.dataset.term, { from: kw }); }
 }

@@ -24,6 +24,7 @@ export const KEYWORDS = {
   vigilance: { glossary: 'vigilance', rules: 'combat' },
   haste: { glossary: 'haste', rules: 'combat' },
   menace: { glossary: 'menace', rules: 'combat' },
+  dethrone: { glossary: 'dethrone', rules: 'triggered', triggers: [{ on: 'attacks', if: { defenderMostLife: true }, text: 'Dethrone: it attacks the player with the most life, so it gets a +1/+1 counter.', do: [{ addCounter: 1, to: 'self' }] }] },
   defender: { glossary: 'defender', rules: 'combat' },
   fear: { glossary: 'fear', rules: 'combat' },
   intimidate: { glossary: 'intimidate', rules: 'combat' },
@@ -78,6 +79,10 @@ export const KEYWORDS = {
   },
   // Storm: copies of the spell for each spell cast before it this turn (sandbox.js, as it's cast).
   storm: { glossary: 'storm', rules: 'trigger' },
+  // Read ahead: a Saga enters on the chapter chosen (drafter.js draftSaga, zones.js entersWith 'chapter')
+  'read ahead': { glossary: 'read ahead', rules: 'casting' },
+  // Demonstrate: as it's cast, copy it and an opponent copies it too (demonstrate.js)
+  demonstrate: { glossary: 'demonstrate', rules: 'trigger' },
   // Cascade: exile until a cheaper nonland card, which may be cast free (cascade.js, as it's cast).
   cascade: { glossary: 'cascade', rules: 'trigger' },
   // Rebound: exiled as it resolves (cast from a hand), then free from exile in the next upkeep (mana.js reboundNow)

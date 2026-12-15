@@ -44,6 +44,9 @@ const throwsGame = (fn, re) => assert.throws(fn, (e) => e instanceof GameError &
 function toHand(g, pid, name) {
   const lib = zone(g, pid, 'library');
   const uid = lib.find((u) => obj(g, u).card === ref(name));
+  // every copy already drawn (some shuffles deal them all into the opening hand): use one of those
+  const drawn = !uid && zone(g, pid, 'hand').find((u) => obj(g, u).card === ref(name));
+  if (drawn) return drawn;
   assert.ok(uid, `${name} is in the library`);
   g.act(pid, { type: 'peek', n: lib.length });
   g.act(pid, { type: 'peekDone', hand: [uid] });
@@ -414,6 +417,7 @@ test('Fervent Champion pumps another attacking Knight; prowess grows Monastery S
   g.act(a.id, { type: 'declareAttackers' });
   resolveAll(g);
   if (knight) assert.equal(ptOf(g, obj(g, knight)).power, 3);
+  if (g.turn.step === 'blockers' && !g.combat.blocksDone.includes(b.id)) g.act(b.id, { type: 'declareBlockers' }); // the attacker casts once blocks are in (rule 509.1)
   cast(g, a.id, 'Lightning Bolt', { targets: [b.id] });
   assert.equal(g.zones.stack.length, 2, 'prowess triggered');
   resolveAll(g);

@@ -16,11 +16,16 @@
 import { GameError } from './errors.js';
 import { moveObject, newObject, removeObject, zoneList, searchPut, graveyardPut } from './zones.js';
 import { runEffect } from './effects.js';
-import { characteristics, scriptOf, faceOf, hasKeyword } from './layers.js';
+import { characteristics, scriptOf, faceOf, hasKeyword, allStatics, ringBearerOf } from './layers.js';
 import { legalTargets, targetCount, targetName, targetWord, pickTargets, slotTargets, canTarget } from './targets.js';
-import { matches, countOf, handCardFits } from './targets-filter.js';
+import { matches, countOf, handCardFits, withAmounts } from './targets-filter.js';
 import { KEYWORDS } from '../cards/keywords.js';
 import { scriptByName } from '../cards/registry.js';
+import { demonstrated, copyTargeted } from './demonstrate.js';
+
+// A battle with no defence left is defeated (rule 704.5v); a Siege then casts its back face.
+const DEFEATED = 'is defeated';
+export const isSiege = (game, o) => { const c = game.card(o?.card); return !!c && c.faces?.length > 1 && /\bSiege\b/.test(c.faces[0]?.type || c.type || ''); };
 import { parseCost, solve, manaSources, sourcesFor, applyPayment, costText } from './mana.js';
 
 const MAX_SETTLE = 50;
@@ -29,11 +34,19 @@ export const record = (game, ev) => { (game.trig ||= []).push(ev); };
 // ---------------- the scripts of an object ----------------
 // Triggered abilities of a permanent (from its card and its keywords) or of a card by name (a card
 // that just died: its last known face).
+// The Ring's second, third and fourth abilities (the first is in layers.js and combat.js).
+const RING_TRIGGERS = [
+  { on: 'attacks', text: 'Whenever your Ring-bearer attacks, draw a card, then discard a card.', do: [{ draw: 1 }, { discard: 1 }] },
+  { on: 'blockedBy', text: "Whenever your Ring-bearer becomes blocked by a creature, that creature's controller sacrifices it at end of combat.", do: [{ sacrificeAtEndCombat: 'blocker' }] },
+  { on: 'combatDamagePlayer', text: 'Whenever your Ring-bearer deals combat damage to a player, each opponent loses 3 life.', do: [{ loseLife: 3, to: 'eachOpponent' }] },
+];
 export function triggersOf(game, o) {
   const out = [];
   const script = scriptOf(game, o);
   for (const t of script?.triggers || []) out.push({ ...t, from: 'card' });
-  if (o.zone === 'battlefield') for (const k of characteristics(game, o).keywords) for (const t of (KEYWORDS[k] || KEYWORDS[k.replace(/ \{.*$/, '')])?.triggers || []) out.push({ ...t, from: k }); // 'ward {2}' granted by an Aura
+  // the Ring's abilities, on its bearer (RING in effects.js: tempting raises the level)
+  if (o.zone === 'battlefield' && ringBearerOf(game, o.controller) === o.uid) out.push(...RING_TRIGGERS.slice(0, Math.max(0, (game.playerById(o.controller).ring.level || 0) - 1)).map((t) => ({ ...t, from: 'the Ring' })));
+  if (o.zone === 'battlefield') for (const k of characteristics(game, o).keywords) for (const t of (KEYWORDS[k] || KEYWORDS[k.replace(/ \{.*$/, '')])?.triggers || []) out.push({ ...t, from: k, ...(/^ward \{/.test(k) && { do: t.do.map((e) => (e.ward ? { ward: k } : e)) }) }); // 'ward {2}' granted by an Aura
   return out;
 }
 function triggersOfCard(game, cardRef, face = 0) {
@@ -71,6 +84,9 @@ function sba(game) {
       }
     }
     if (/\bPlaneswalker\b/.test(c.type) && (o.counters.loyalty || 0) <= 0 && o.loyaltySet) { gone.push([o, 'has no loyalty left']); continue; }
+    // a battle with no defence left is defeated; one with no protector goes too (rule 704.5v, 704.5w)
+    if (/\bBattle\b/.test(c.type) && !/\bPlaneswalker\b/.test(c.type) && o.defenseSet && (o.counters.defense || 0) <= 0) { gone.push([o, DEFEATED]); continue; }
+    if (/\bBattle\b/.test(c.type) && o.defenseSet && o.protector === null) { gone.push([o, 'has no protector left']); continue; }
     // a Saga with as many lore counters as its last chapter, and no chapter ability of its own
     // waiting or on the stack, is sacrificed (rule 714.4)
     const saga = scriptOf(game, o)?.saga;
@@ -85,8 +101,10 @@ function sba(game) {
     changed = true;
   }
   for (const [o, why] of gone) {
-    moveObject(game, o, 'graveyard', { by: null, quiet: true });
+    const { obj } = moveObject(game, o, 'graveyard', { by: null, quiet: true });
     game.emit('sba', { uid: o.uid, text: `${game.cardName(o)} ${why}, so it goes to the graveyard.` }, { by: null, manual: false });
+    // a Siege: "When it's defeated, exile it, then you may cast it transformed without paying its mana cost"
+    if (obj && why === DEFEATED && isSiege(game, obj)) (game.trig ||= []).push({ type: 'defeated', uid: obj.uid, card: obj.card, controller: o.controller });
     changed = true;
   }
   // The legend rule: two legendary permanents with one name and one controller: they keep one.
@@ -119,6 +137,12 @@ function track(game) {
     if (p.lastLife != null && p.life > p.lastLife && !p.lost) { p.lifeGainedThisTurn = (p.lifeGainedThisTurn || 0) + (p.life - p.lastLife); record(game, { type: 'lifeGain', pid: p.id, n: p.life - p.lastLife }); }
     p.lastLife = p.life;
   }
+  // "Whenever an artifact you control becomes tapped" (Tezzeret, Betrayer of Flesh's emblem): a tap since the last look
+  const wanted = game.players.some((p) => (p.emblems || []).some((em) => (em.triggers || []).some((t) => t.on === 'artifactYouControlTapped')));
+  if (!wanted) { game.tappedArtifacts = null; return; }
+  const now = new Set(game.zones.battlefield.filter((u) => { const o = game.objects.get(u); return o.tapped && /\bArtifact\b/.test(characteristics(game, o).type); }));
+  for (const u of now) if (game.tappedArtifacts && !game.tappedArtifacts.includes(u)) record(game, { type: 'artifactTapped', uid: u, pid: game.objects.get(u).controller });
+  game.tappedArtifacts = [...now];
 }
 
 // ---------------- matching events to triggers ----------------
@@ -128,8 +152,13 @@ function collect(game, ev) {
   const out = [];
   const add = (src, card, controller, t, event) => out.push({ source: src, card, controller, def: t, event });
   const field = game.zones.battlefield.map((u) => game.objects.get(u));
+  // emblems' triggered abilities ("Whenever you cast a spell, this emblem deals 5 damage …"): each acts
+  // as a source with no permanent (uid null), controlled by the player who has it
+  const emblems = [];
+  for (const p of game.players || []) for (const em of p.lost ? [] : p.emblems || []) for (const t of em.triggers || []) emblems.push({ x: { uid: null, controller: p.id, emblem: true }, card: em.card, t: { ...t, emblem: em.from } });
   const each = (on, fn) => {
     for (const o of field) for (const t of triggersOf(game, o)) if (t.on === on && fn(o, t)) add(o.uid, o.card, o.controller, t, ev);
+    for (const e of emblems) if (e.t.on === on && fn(e.x, e.t)) add(null, e.card, e.x.controller, e.t, ev);
   };
   // "Whenever another Dragon you control enters", "Whenever equipped creature dies", "Whenever a
   // creature you control deals combat damage to a player": a trigger with `who` (a filter read from
@@ -146,6 +175,7 @@ function collect(game, ev) {
         if (hit) add(o.uid, o.card, o.controller, t, { ...ev, subject: x.uid, subjectController: x.controller });
       }
     }
+    for (const e of emblems) if (e.t.on === on && e.t.who && !['equipped', 'enchanted'].includes(e.t.who) && matches(game, e.t.who, x, { controller: e.x.controller, source: null })) add(null, e.card, e.x.controller, e.t, { ...ev, subject: x.uid, subjectController: x.controller });
     // an Aura that went to the graveyard with it, before triggers were looked at (Angelic Destiny):
     // its "When enchanted creature dies" still triggers (look back in time, rule 603.10a)
     for (const u of attached || []) {
@@ -162,18 +192,40 @@ function collect(game, ev) {
       // "When this enters": from its own script, even if it has already left again.
       const mine = o ? triggersOf(game, o) : triggersOfCard(game, ev.card, ev.face);
       for (const t of mine) if (t.on === 'etb' && own(t, o)) add(ev.newUid, ev.card, ev.controller, t, { ...ev, subject: ev.newUid });
-      // a Saga enters with a lore counter: its chapter I (and any it starts past)
-      if (o) for (const t of mine) if (t.on === 'chapter' && t.chapter <= (o.counters?.lore || 0)) add(ev.newUid, ev.card, ev.controller, t, { ...ev, subject: ev.newUid });
+      // a Saga enters with a lore counter: its chapter I (and any it starts past; read ahead: only the chapter chosen)
+      if (o) for (const t of mine) if (t.on === 'chapter' && t.chapter <= (o.counters?.lore || 0) && t.chapter >= (o.readAhead || 0)) add(ev.newUid, ev.card, ev.controller, t, { ...ev, subject: ev.newUid });
       if (o) watchers('etb', o);
       each('landYouControlEnters', (x) => ev.land && x.controller === ev.controller);
+      // "Whenever you create a token" (one per token; `filter`: "a Food token")
+      if (ev.from == null && ev.token && o) each('youCreateToken', (x, t) => x.controller === ev.controller && (!t.filter || matches(game, t.filter, o, { controller: x.controller, source: x.uid })));
       each('creatureEnters', (x, t) => ev.creature && (!t.filter || t.filter !== 'you' || x.controller === ev.controller));
     }
+    // "When ~ leaves the battlefield" (its own trigger, read from what it was)
+    if (ev.from === 'battlefield' && ev.to !== 'battlefield') {
+      for (const t of ev.token ? ev.tokenScript?.triggers || [] : triggersOfCard(game, ev.card, ev.face)) if (t.on === 'leaves') add(ev.oldUid, ev.card, ev.controller, t, { ...ev, subject: ev.oldUid });
+    }
+    // revolt ("if a permanent left the battlefield under your control this turn"); "if a Food entered the battlefield under your control this turn"
+    if (ev.from === 'battlefield' && ev.to !== 'battlefield' && game.turn) (game.turn.leftUnder ||= {})[ev.controller] = true;
+    // "Whenever an artifact is put into your graveyard from the battlefield" (Daretti's emblem)
+    if (ev.from === 'battlefield' && ev.to === 'graveyard' && !ev.token && /\bArtifact\b/.test(game.card(ev.card)?.type || '')) each('artifactToYourGraveyard', (x) => x.controller === (ev.owner ?? ev.controller));
+    if (ev.to === 'battlefield' && game.turn && game.objects.get(ev.newUid)) {
+      const line = characteristics(game, game.objects.get(ev.newUid)).type;
+      if (/\bHuman\b/.test(line)) (game.turn.humanEntered ||= {})[ev.controller] = [...(game.turn.humanEntered?.[ev.controller] || []), ev.newUid];
+      if (/\bElf\b/.test(line)) (game.turn.elfEntered ||= {})[ev.controller] = [...(game.turn.elfEntered?.[ev.controller] || []), ev.newUid];
+    }
+    if (ev.to === 'battlefield' && game.turn && game.objects.get(ev.newUid) && /\bFood\b/.test(characteristics(game, game.objects.get(ev.newUid)).type)) (game.turn.foodEntered ||= {})[ev.controller] = true;
+    // "Whenever you sacrifice a Food / a token / a permanent" (`filter` read from what it was)
+    if (ev.sacrificed && ev.snap) each('youSacrifice', (x, t) => x.controller === ev.controller && (!t.filter || matches(game, t.filter, ev.snap, { controller: x.controller, source: x.uid })));
     if (ev.from === 'battlefield' && ev.to === 'graveyard' && ev.creature) {
       for (const t of ev.token ? ev.tokenScript?.triggers || [] : triggersOfCard(game, ev.card, ev.face)) if (t.on === 'dies' && own(t, { isCommander: ev.isCommander ?? game.objects.get(ev.newUid)?.isCommander })) add(ev.oldUid, ev.card, ev.controller, t, { ...ev, subject: ev.oldUid });
       for (const k of ev.keywords || []) for (const t of KEYWORDS[k]?.dies || []) add(ev.oldUid, ev.card, ev.controller, t, ev);
       each('creatureYouControlDies', (x) => x.controller === ev.controller && x.uid !== ev.oldUid);
       if (ev.snap) watchers('dies', ev.snap, ev.attached);
     }
+  }
+  if (ev.type === 'defeated') {
+    const nm = game.card(ev.card)?.name || 'The battle';
+    add(ev.uid, ev.card, ev.controller, { on: 'defeated', text: `When ${nm} is defeated, exile it, then you may cast it transformed without paying its mana cost.`, do: [{ castTransformed: true }] }, ev);
   }
   if (ev.type === 'attack') {
     const a = game.objects.get(ev.uid);
@@ -182,12 +234,18 @@ function collect(game, ev) {
       watchers('attacks', a);
     }
     each('creatureYouControlAttacks', (x) => x.controller === ev.controller);
+    each('opponentCreatureAttacks', (x) => x.controller !== ev.controller); // "Whenever a creature an opponent controls attacks" (Jace, Architect of Thought)
+    // "Whenever a creature attacks you or a planeswalker you control" (Revenge of Ravens)
+    each('creatureAttacksYou', (x) => x.controller !== ev.controller && (ev.defender === x.controller || (ev.defenderPerm && game.objects.get(ev.defenderPerm)?.controller === x.controller)));
   }
   if (ev.type === 'block') {
     const b = game.objects.get(ev.uid);
     if (b) {
       for (const t of triggersOf(game, b)) if (t.on === 'blocks' && own(t, b)) add(b.uid, b.card, b.controller, t, { ...ev, subject: b.uid });
       watchers('blocks', b);
+      // "Whenever ~ becomes blocked by a creature" (the Ring-bearer): once per blocker
+      const atk = game.objects.get(ev.attacker);
+      if (atk) for (const t of triggersOf(game, atk)) if (t.on === 'blockedBy') add(atk.uid, atk.card, atk.controller, t, { ...ev, subject: atk.uid, blocker: b.uid });
     }
   }
   // "Whenever you attack": once per combat, for the attacking player's permanents.
@@ -203,6 +261,12 @@ function collect(game, ev) {
   // a lore counter added to a Saga: each chapter it reaches
   if (ev.type === 'lore') each('chapter', (x, t) => x.uid === ev.uid && t.chapter > ev.from && t.chapter <= ev.to);
   if (ev.type === 'lifeGain') each('youGainLife', (x) => x.controller === ev.pid);
+  if (ev.type === 'artifactTapped') each('artifactYouControlTapped', (x) => x.controller === ev.pid);
+  // "Whenever an opponent taps an artifact for mana" (Treasure Nabber)
+  if (ev.type === 'manaTap' && ev.artifact) each('opponentTapsArtifactForMana', (x) => x.controller !== ev.pid);
+  // "Whenever the Ring tempts you"
+  if (ev.type === 'voted') each('playersVoted', () => true); // "Whenever players finish voting"
+  if (ev.type === 'ringTempts') each('ringTempts', (x) => x.controller === ev.pid);
   // "Whenever you put one or more +1/+1 counters on ~ / on a creature you control"
   if (ev.type === 'countersPut') {
     const x = game.objects.get(ev.uid);
@@ -213,11 +277,20 @@ function collect(game, ev) {
       if (hit) add(o.uid, o.card, o.controller, t, { ...ev, subject: ev.uid, subjectController: x?.controller });
     }
   }
+  if (ev.type === 'scry') each('youScry', (x) => x.controller === ev.pid && ev.n > 0);
   if (ev.type === 'discards') each('youDiscard', (x) => x.controller === ev.pid && ev.n > 0); // "one or more cards": once per discard
+  // Magecraft: "Whenever you cast or copy an instant or sorcery spell" (a copy: Demonstrate, storm)
+  if (ev.type === 'copySpell') {
+    const spell = game.objects.get(ev.uid);
+    each('youCopySpell', (x, t) => x.controller === ev.pid && !!spell && [].concat(t.spell).some((f) => matches(game, f, spell, { source: x.uid, controller: x.controller })));
+  }
   if (ev.type === 'cast') {
     if (game.turn) { game.turn.spellsCast = { ...(game.turn.spellsCast || {}), [ev.pid]: ((game.turn.spellsCast || {})[ev.pid] || 0) + 1 }; if (ev.noncreature) game.turn.noncreatureCast = { ...(game.turn.noncreatureCast || {}), [ev.pid]: true }; }
     each('youCastNoncreature', (x) => x.controller === ev.pid && ev.noncreature);
     each('youCast', (x) => x.controller === ev.pid);
+    // "When you cast this spell" (Sauron, Lord of the Rings)
+    const self = game.objects.get(ev.uid);
+    if (self) for (const t of triggersOf(game, self)) if (t.on === 'castSelf') add(self.uid, self.card, ev.pid, t, { ...ev, subject: self.uid });
     // "Whenever you cast a creature spell (of the chosen type)", "… an instant or sorcery spell"
     const spell = game.objects.get(ev.uid);
     each('youCastSpell', (x, t) => x.controller === ev.pid && !!spell && [].concat(t.spell).some((f) => matches(game, f, spell, { source: x.uid, controller: x.controller })));
@@ -247,6 +320,12 @@ function collect(game, ev) {
       game.delayed = game.delayed.filter((d) => !due.includes(d));
       for (const d of due) add(null, d.card, d.controller, { on: 'delayed', do: d.do, text: d.text }, ev);
     }
+  }
+  // "Whenever a player draws a card" (also on an emblem: Ob Nixilis Reignited's)
+  if (ev.type === 'cardDrawn') {
+    const fits = (on, controller) => on === 'anyoneDraws' || (on === 'youDraw' && controller === ev.pid) || (on === 'opponentDraws' && controller !== ev.pid);
+    for (const on of ['anyoneDraws', 'youDraw', 'opponentDraws']) each(on, (x) => fits(on, x.controller));
+    if (ev.nth === 2) each('youDrawSecond', (x) => x.controller === ev.pid); // "Whenever you draw your second card each turn"
   }
   if (ev.type === 'targeted') {
     // Ward: whenever this becomes the target of a spell or ability an opponent controls.
@@ -297,14 +376,35 @@ function checkObjectIf(game, c, ctx) {
   const count = (f) => game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => matches(game, f, o, { controller: me, source: ctx.source })).length;
   if (c.control) return count(c.control) >= (c.n ?? 1);
   if (c.controlNone) return count(c.controlNone) === 0;
+  if (c.noMonarch) return !game.monarch;
+  if (c.activeIsMonarch) return !!game.monarch && game.turn?.active === game.monarch;
+  // Sunset Revelry: "If an opponent has more life / controls more creatures / has more cards in hand than you"
+  if (c.opponentMore) {
+    const of = (pid) => c.opponentMore === 'life' ? game.playerById(pid).life : c.opponentMore === 'hand' ? (game.zones.byPlayer[pid]?.hand.length || 0) : game.zones.battlefield.filter((u) => { const o = game.objects.get(u); return o.controller === pid && (c.opponentMore === 'land' ? /\bLand\b/.test(characteristics(game, o).type) : characteristics(game, o).creature); }).length;
+    return game.players.some((p) => !p.lost && p.id !== me && of(p.id) > of(me));
+  }
+  // "if another Elf entered the battlefield under your control this turn" (Galadriel, Elven-Queen)
+  if (c.otherElfEntered) return (game.turn?.elfEntered?.[me] || []).some((u) => u !== ctx.source);
+  if (c.humanEntered) return (game.turn?.humanEntered?.[me] || []).some((u) => u !== ctx.source); // "if another Human entered the battlefield under your control this turn"
+  if (c.defenderMostLife) { const d = game.playerById(ctx.event?.player ?? ctx.event?.defender); return !!d && game.players.every((p) => p.lost || p.life <= d.life); }
+  // "if ~ is your Ring-bearer and the Ring has tempted you two or more times this game" (Frodo)
+  // "If that creature was a Goblin or Orc" (Uglúk): what the event is about, as it last was
+  if (c.eventIs || c.eventIsNot) { const x = ctx.event?.snap; const is = !!x && matches(game, c.eventIs || c.eventIsNot, x, { controller: me }); return c.eventIs ? is : !is; }
+  if (c.discardedCreature) return !!game.objects.get(ctx.stackUid)?.discardedCreature;
+  if (c.ringBearerSelf || c.ringTimes != null) return (!c.ringBearerSelf || ringBearerOf(game, me) === ctx.source) && (game.playerById(me)?.ring?.times || 0) >= (c.ringTimes || 0);
+  if (c.eventFirstSpell) return (game.turn?.spellsCast?.[ctx.event?.pid ?? ctx.event?.controller] || 0) === 1; // "their first spell each turn"
+  if (c.revolt) return !!game.turn?.leftUnder?.[me];
+  if (c.foodEntered) return !!game.turn?.foodEntered?.[me];
   if (c.gainedLife != null) return (game.playerById(me)?.lifeGainedThisTurn || 0) >= c.gainedLife;
   if (c.castNoncreature) return !!game.turn?.noncreatureCast?.[me];
   if (c.yourTurn) return game.turn?.active === me;
+  if (c.attackedAlone) return game.zones.battlefield.filter((u) => { const o = game.objects.get(u); return o.attacking && o.controller === me; }).length === 1; // "attacks alone"
   if (c.totalPower != null) return game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => o.controller === me && characteristics(game, o).creature).reduce((n, o) => n + Math.max(0, characteristics(game, o).power || 0), 0) >= c.totalPower;
   if (c.opponentDealt != null) return game.players.some((p) => p.id !== me && (p.damageThisTurn || 0) >= c.opponentDealt);
   if (c.attackedWith != null) return game.turn?.active === me && (game.turn?.attackedWith || 0) >= c.attackedWith;
   if (c.mainPhase) return game.turn?.active === me && ['main1', 'main2'].includes(game.turn?.step);
   if (c.monarch) return game.monarch === me;
+  if (c.lifeAtLeast != null) return (game.playerById(me)?.life ?? 0) >= c.lifeAtLeast; // Bilbo: "Activate only if you have 111 or more life"
   if (c.firstCombat) return (game.turn?.combats || 0) <= 1;
   if (c.xAtLeast != null) return countOf(game, 'X', { stackUid: ctx.stackUid, source: ctx.source }) >= c.xAtLeast;
   if (c.kicked) return (game.objects.get(ctx.source)?.kicked || 0) > 0; // "if it was kicked"
@@ -330,7 +430,7 @@ export function putAbility(game, { source, card, controller, def, event = null, 
   for (const t of targets || []) if (game.objects.get(t)) record(game, { type: 'targeted', uid: t, by: controller, spell: o.uid });
   return o;
 }
-const slimEvent = (ev) => { const { type, player, uid, oldUid, newUid, pid, controller, defender, spell, subject, n } = ev; return { type, player: player ?? defender ?? pid ?? null, uid: uid ?? newUid ?? oldUid ?? null, controller: controller ?? pid ?? null, spell: spell ?? null, subject: subject ?? null, n: n ?? null, ...(ev.snap && { snap: ev.snap }) }; };
+const slimEvent = (ev) => { const { type, player, uid, oldUid, newUid, pid, controller, defender, defenderPerm, spell, subject, n } = ev; return { type, player: player ?? defender ?? pid ?? null, uid: uid ?? newUid ?? oldUid ?? null, controller: controller ?? pid ?? null, spell: spell ?? null, subject: subject ?? null, n: n ?? null, ...(defenderPerm && { defenderPerm }), ...(ev.snap && { snap: ev.snap }), ...(ev.blocker && { blocker: ev.blocker }), ...(defender && { defender }), ...(ev.votes && { votes: ev.votes }) }; };
 
 // One trigger: straight onto the stack, or a choice first. Returns false when it waits on a choice.
 function place(game, t) {
@@ -338,24 +438,25 @@ function place(game, t) {
   const name = game.card(t.card)?.name || 'A permanent';
   // "choose one —": the mode first (only those with something to target), then it's that mode's trigger
   if (def.modes) {
-    const src = { uid: null, sourceUid: t.source, controller: t.controller };
+    const src = { uid: null, sourceUid: t.source, controller: t.controller, event: t.event };
     const ok = def.modes.map((m, i) => ({ m, i })).filter(({ m }) => !m.target || canTarget(game, src, m, t.controller));
     if (!ok.length) {
       game.emit('trigger', { card: t.card, pid: t.controller, text: `${name}'s ability has no mode that can be chosen, so it does nothing.` }, { by: null, manual: false });
       return true;
     }
+    const most = Math.min(def.choose || 1, ok.length); // "choose one or both —" (Storvald)
     if (ok.length === 1) return place(game, withMode(t, ok[0].i));
     ask(game, {
-      pid: t.controller, kind: 'triggerMode', prompt: `${name}: choose one`,
+      pid: t.controller, kind: 'triggerMode', prompt: `${name}: choose ${most > 1 ? 'one or both' : 'one'}`,
       options: ok.map(({ m, i }) => ({ value: String(i), label: m.text || `Mode ${i + 1}` })),
-      min: 1, max: 1, resume: { trigger: { ...t, event: slimEvent(t.event) } },
+      min: 1, max: most, resume: { trigger: { ...t, event: slimEvent(t.event) } },
     });
     return false;
   }
   if (!def.target) { putAbility(game, { ...t, name }); return true; }
-  const src = { uid: null, sourceUid: t.source, controller: t.controller };
+  const src = { uid: null, sourceUid: t.source, controller: t.controller, event: t.event };
   const legal = legalTargets(game, src, def, t.controller);
-  const [min0, max] = targetCount(def, game.objects.get(t.source)?.x ?? 0);
+  const [min0, max] = targetCount(def, def.upTo === 'kicked' ? game.objects.get(t.source)?.kicked || 0 : game.objects.get(t.source)?.x ?? 0); // "up to X, where X is the number of times it was kicked"
   const min = Math.min(min0, legal.length); // "tap X target creatures" with fewer there: all of them
   if (max === 0) { game.emit('trigger', { card: t.card, pid: t.controller, text: `${name}'s ability has X = 0 targets, so it does nothing.` }, { by: null, manual: false }); return true; }
   const optional = def.may || min === 0;
@@ -393,7 +494,7 @@ export const choiceFor = (game, pid) => (game.choices || []).find((c) => c.pid =
 export const waitingOnChoice = (game) => (game.choices || [])[0] || null;
 
 // The `choose` action: { id, values: [...] } (a subset of the option values, min..max of them).
-export function choose(game, p, a, { resolveTop, cascade }) {
+export function choose(game, p, a, { resolveTop, cascade, cast }) {
   const c = (game.choices || []).find((x) => x.id === a.id);
   if (!c) throw new GameError('That choice is no longer open');
   if (c.pid !== p.id) throw new GameError('That choice is not yours');
@@ -405,15 +506,18 @@ export function choose(game, p, a, { resolveTop, cascade }) {
     const t = c.resume.trigger;
     const name = game.card(t.card)?.name || 'A permanent';
     // Targets may have changed while they chose: keep the legal ones.
-    const src = { uid: null, sourceUid: t.source, controller: t.controller };
+    const src = { uid: null, sourceUid: t.source, controller: t.controller, event: t.event };
     const legal = legalTargets(game, src, t.def, t.controller);
     let keep = values.filter((v) => legal.includes(v));
     if (t.def.target2) keep = slotTargets(game, src, t.def, keep, t.controller) || [];
-    if (!keep.length && (t.def.may || targetCount(t.def)[0] === 0 || !values.length)) {
+    // "up to one target" with none chosen: it still resolves, doing what doesn't need a target (Aragorn)
+    if (!keep.length && !values.length && t.def.upTo && !t.def.may && targetCount(t.def)[0] === 0 && t.def.do?.some((e) => e.to && e.to !== 'target')) putAbility(game, { ...t, name, targets: [] });
+    else if (!keep.length && (t.def.may || targetCount(t.def)[0] === 0 || !values.length)) {
       game.emit('trigger', { card: t.card, pid: t.controller, text: `${p.name} chose no target for ${name}'s ability.` }, { by: p.id });
     } else putAbility(game, { ...t, name, targets: keep });
   } else if (c.kind === 'triggerMode') {
-    place(game, withMode(c.resume.trigger, Number(values[0])));
+    // each mode chosen goes on as its own ability, the first printed on top (it resolves first)
+    for (const v of values.map(Number).sort((x, y) => y - x)) place(game, withMode(c.resume.trigger, v));
   } else if (c.kind === 'legend') {
     for (const uid of c.resume.uids) {
       const o = game.objects.get(uid);
@@ -448,9 +552,30 @@ export function choose(game, p, a, { resolveTop, cascade }) {
     const ok = (o) => (act === 'discard' ? o?.zone === 'hand' && o.owner === p.id : o?.zone === 'battlefield' && o.controller === p.id);
     const picks = values.map((u) => game.objects.get(u)).filter(ok);
     const names = picks.map((o) => game.cardName(o));
-    for (const o of picks) moveObject(game, o, 'graveyard', { by: p.id, quiet: true });
+    for (const o of picks) moveObject(game, o, 'graveyard', { by: p.id, quiet: true, sacrifice: act !== 'discard' });
     if (act === 'discard' && picks.length) (game.trig ||= []).push({ type: 'discards', pid: p.id, n: picks.length });
     game.emit('byHand', { text: `${p.name} ${act === 'discard' ? 'discarded' : 'sacrificed'} ${names.join(', ') || 'nothing'} for ${source}.` }, { by: p.id });
+  } else if (c.kind === 'castTransformed') {
+    const o = game.objects.get(c.resume.uid);
+    if (!o || o.zone !== 'exile') return;
+    if (values[0] === 'cast') {
+      try { cast?.(p, { uid: o.uid, transformed: true }); } catch (e) { game.emit('cast', { text: `${game.cardName(o)} couldn't be cast transformed (${e.message}); it stays in exile.` }, { by: null, manual: false }); }
+    } else game.emit('cast', { text: `${p.name} didn't cast ${game.card(o.card)?.faces?.[1]?.name || game.cardName(o)}; ${game.cardName(o)} stays in exile.` }, { by: p.id });
+    if (o.zone === 'exile') delete o.castTransformedBy;
+  } else if (c.kind === 'castFree') {
+    // "You may cast a spell with mana value N or less from your hand without paying its mana cost"
+    const v = values[0];
+    if (!v) { game.emit('cast', { text: `${p.name} cast nothing free.` }, { by: p.id }); return; }
+    const [uid, target] = v.split('|');
+    const o = game.objects.get(uid);
+    const yard = !!c.resume.fromGraveyard;
+    if (!o || o.zone !== (yard ? 'graveyard' : 'hand') || o.owner !== p.id) return;
+    o.playableBy = yard ? { pid: p.id, turn: game.turn?.number, free: true, fromGraveyard: true, exileAfter: !!c.resume.exileAfter } : { pid: p.id, turn: game.turn?.number, free: true, fromHand: true };
+    try { cast?.(p, { uid, face: c.resume.faces?.[uid] ?? 0, ...(target && { targets: [target] }) }); } catch (e) { delete o.playableBy; game.emit('cast', { text: `${game.cardName(o)} couldn't be cast (${e.message}).` }, { by: null, manual: false }); }
+  } else if (c.kind === 'demonstrate') {
+    demonstrated(game, p, c, values);
+  } else if (c.kind === 'copyTargets') {
+    copyTargeted(game, p, c, values);
   } else if (c.kind === 'cascade') {
     cascade?.(p, c, values);
   } else if (c.kind === 'resolve') {
@@ -515,7 +640,8 @@ export function activatedOf(game, o) {
     const f = faceOf(game, o);
     const out = [];
     const from = o.zone === 'hand' ? 'fromHand' : 'fromGraveyard'; // cycling; encore
-    for (const k of f.keywords.map((w) => w.toLowerCase())) { const make = KEYWORDS[k]?.[from]; const def = make && make(f.text); if (def) out.push(def); }
+    const cycled = from === 'fromHand' ? scriptOf(game, o)?.cycled : null; // "When you cycle this card, …"
+    for (const k of f.keywords.map((w) => w.toLowerCase())) { const make = KEYWORDS[k]?.[from]; const def = make && make(f.text); if (def) out.push(cycled && /cycling$/.test(k) ? { ...def, ...(cycled.target && { target: cycled.target, upTo: cycled.upTo }), text: `${def.text} ${cycled.text}`, do: [...def.do, ...cycled.do] } : def); }
     return out.map((def, index) => ({ index, def, text: def.text || costLabel(def.cost) }));
   }
   if (o.zone !== 'battlefield' || o.faceDown) return [];
@@ -526,6 +652,21 @@ export function activatedOf(game, o) {
   for (const k of characteristics(game, o).keywords) {
     const make = KEYWORDS[k]?.activated;
     if (make) for (const def of [].concat(make(text) || [])) out.push(def);
+  }
+  // A planeswalker's printed loyalty abilities that aren't scripted can still be activated: the
+  // loyalty cost is paid (once a turn, as a sorcery) and the player carries out the effect by hand.
+  if (/\bPlaneswalker\b/.test(characteristics(game, o).type || '')) {
+    const have = new Set(out.filter((d) => d.loyalty != null).map((d) => (d.loyaltyX ? 'X' : String(d.loyalty))));
+    for (const line of String(text || '').split('\n')) {
+      const m = /^([+−-]?)(\d+|X):\s*(.+)$/.exec(line.trim());
+      if (!m) continue;
+      const x = m[2] === 'X';
+      const n = x ? 0 : (m[1] === '+' ? 1 : m[1] ? -1 : 1) * Number(m[2]);
+      const key = x ? 'X' : String(n);
+      if (have.has(key)) continue;
+      have.add(key);
+      out.push({ loyalty: n, ...(x && { loyaltyX: true }), manual: true, text: `${m[1].replace('-', '−')}${m[2]}: ${m[3]}`, do: [] });
+    }
   }
   return out.map((def, index) => ({ index, def, text: def.text || costLabel(def.cost) }));
 }
@@ -551,9 +692,11 @@ export function activationProblem(game, p, o, def) {
   const c = parseAbilityCost(def.cost);
   if (c.tap && o.tapped) return 'it is tapped';
   if (c.tap && characteristics(game, o).creature && o.summoningSick && !hasKeyword(game, o, 'haste')) return 'it has summoning sickness';
-  if (def.speed === 'sorcery') {
+  if (def.speed === 'sorcery' || (def.loyalty != null && def.speed !== 'instant')) {
     if (game.turn?.active !== p.id || !['main1', 'main2'].includes(game.turn?.step) || game.zones.stack.length) return 'only as a sorcery (your main phase, empty stack)';
   }
+  if (def.speed === 'yourTurn' && game.turn?.active !== p.id) return 'only during your turn';
+  if (def.activeIf && !checkIf(game, def.activeIf, { controller: p.id, source: o.uid })) return def.activeIfText || 'its condition isn\u2019t met';
   if (def.oncePerTurn && o.activatedTurn === game.turn?.number) return 'only once each turn';
   // a planeswalker's loyalty ability: one each turn per planeswalker, and a minus cost it can pay
   if (def.loyalty != null) {
@@ -577,12 +720,29 @@ export function lifeCostOf(game, p, def) {
 // Mana for an ability, with discounts (Fervent Champion's equip discount).
 function abilityManaCost(game, o, def, targets) {
   const cost = parseCost(parseAbilityCost(def.cost).mana);
+  // Bruenor, Kíli: the first equip ability its controller activates each turn may cost {0}
+  if (def.equip && freeEquip(game, o.controller)) return parseCost('');
+  // Tezzeret, Betrayer of Flesh: "The first activated ability of an artifact you activate each turn costs {2} less"
+  if (/\bArtifact\b/.test(characteristics(game, o).type) && game.playerById(o.controller)?.artifactAbilityTurn !== game.turn?.number) {
+    const less = allStatics(game).filter((s) => s.artifactAbilityLess && s.controller === o.controller).reduce((n, s) => n + s.artifactAbilityLess, 0);
+    if (less) cost.generic = Math.max(0, cost.generic - less);
+  }
+  // "This ability costs {1} less to activate for each legendary creature you control": { less: count }
+  if (def.less != null) cost.generic = Math.max(0, cost.generic - withAmounts(game, def.less, { controller: o.controller, source: o.uid }));
+  // "Equip {4}. This ability costs {3} less to activate if you're the monarch." (Crown of Gondor): { equipLess: count }
+  if (def.equip && scriptOf(game, o)?.equipLess != null) cost.generic = Math.max(0, cost.generic - withAmounts(game, scriptOf(game, o).equipLess, { controller: o.controller, source: o.uid }));
   if (def.equip && targets?.[0]) {
     const t = game.objects.get(targets[0]);
     const less = (scriptOf(game, t)?.static || []).reduce((n, s) => n + (s.equipCostLess || 0), 0);
     cost.generic = Math.max(0, cost.generic - less);
   }
   return cost;
+}
+
+// Is this player's next equip free ("the first equip ability you activate each turn")?
+export function freeEquip(game, pid) {
+  if (game.playerById(pid)?.equipTurn === game.turn?.number) return false;
+  return allStatics(game).some((s) => s.freeEquip && s.controller === pid);
 }
 
 // Crew: an untapped creature you control other than the Vehicle; their total power.
@@ -604,8 +764,13 @@ export function activate(game, p, a) {
   const c = parseAbilityCost(ab.def.cost);
   // "Sacrifice a Goblin": the permanent named, one the filter allows
   let fodder = null;
-  if (ab.def.sacrificeCost) {
-    fodder = a.sacrifice != null ? game.objects.get(a.sacrifice) : null;
+  if (ab.def.sacrificeCost && ab.def.sacrificeN > 1) { // "Sacrifice two Foods": that many different ones
+    const picked = [...new Set([].concat(a.sacrifice ?? []))].map((u) => game.objects.get(u));
+    const fits = (f) => !!f && f.zone === 'battlefield' && matches(game, ab.def.sacrificeCost, f, { controller: p.id, source: o.uid });
+    if (picked.length !== ab.def.sacrificeN || !picked.every(fits)) throw new GameError(`Choose ${ab.def.sacrificeN} to sacrifice for ${name}'s ability`);
+    fodder = picked;
+  } else if (ab.def.sacrificeCost) {
+    fodder = a.sacrifice != null ? game.objects.get([].concat(a.sacrifice)[0]) : null;
     if (!fodder || !matches(game, ab.def.sacrificeCost, fodder, { controller: p.id, source: o.uid })) throw new GameError(`Choose what to sacrifice for ${name}'s ability`);
   }
   // "Discard a card" (a Blood token): the card named, from your hand
@@ -629,6 +794,8 @@ export function activate(game, p, a) {
   const sources = sourcesFor(game, manaSources(game, p.id), null).filter((s) => !(c.tap && s.uid === o.uid));
   // {X}: the value chosen (a.x)
   const x = cost.x ? Math.max(0, Math.min(99, Math.floor(Number(a.x) || 0))) : 0;
+  // "−X": X loyalty counters, at most as many as it has
+  const lx = ab.def.loyaltyX ? Math.max(0, Math.min(o.counters?.loyalty || 0, Math.floor(Number(a.x) || 0))) : 0;
   const payment = solve(cost, { pool: p.manaPool, sources, life: p.life, x });
   if (!payment) throw new GameError(`Not enough mana to activate that (${costText(cost)})`);
   applyPayment(game, p, payment);
@@ -637,22 +804,28 @@ export function activate(game, p, a) {
   if (ab.def.removeCounters) { const { kind, n } = ab.def.removeCounters; o.counters[kind] = (o.counters[kind] || 0) - n; if (o.counters[kind] <= 0) delete o.counters[kind]; }
   for (const x of crew || []) x.tapped = true;
   o.activatedTurn = game.turn?.number;
+  if (/\bArtifact\b/.test(characteristics(game, o).type)) p.artifactAbilityTurn = game.turn?.number;
+  if (ab.def.equip) p.equipTurn = game.turn?.number; // only the first equip each turn can be free
   if (ab.def.loyalty != null) { // the loyalty cost: put on or remove loyalty counters
-    o.counters.loyalty = Math.max(0, (o.counters.loyalty || 0) + ab.def.loyalty);
+    o.counters.loyalty = Math.max(0, (o.counters.loyalty || 0) + ab.def.loyalty - lx);
     o.loyaltySet = true;
     o.loyaltyTurn = game.turn?.number;
   }
   const card = o.card;
-  if (c.sacrifice) moveObject(game, o, 'graveyard', { by: p.id, quiet: true });
-  const fodderName = fodder && game.cardName(fodder);
-  if (fodder) moveObject(game, fodder, 'graveyard', { by: p.id, quiet: true });
+  if (c.sacrifice) moveObject(game, o, 'graveyard', { by: p.id, quiet: true, sacrifice: true });
+  const fodderName = fodder && [].concat(fodder).map((f) => game.cardName(f)).join(', ');
+  const fodderWas = fodder && !Array.isArray(fodder) && (({ power, toughness }) => ({ power: power || 0, toughness: toughness || 0, legendary: /\bLegendary\b/.test(characteristics(game, fodder).type) }))(characteristics(game, fodder));
+  for (const f of [].concat(fodder || [])) moveObject(game, f, 'graveyard', { by: p.id, quiet: true, sacrifice: true });
   const discardName = discard && game.cardName(discard);
   if (discard) { moveObject(game, discard, 'graveyard', { by: p.id, quiet: true }); record(game, { type: 'discard', pid: p.id, card: discard.card }); record(game, { type: 'discards', pid: p.id, n: 1 }); }
   if (c.discard) { moveObject(game, o, 'graveyard', { by: p.id, quiet: true }); record(game, { type: 'discard', pid: p.id, card }); record(game, { type: 'discards', pid: p.id, n: 1 }); }
   if (c.exile && o.zone === 'graveyard') moveObject(game, o, 'exile', { by: p.id, quiet: true });
-  game.emit('activate', { uid: o.uid, pid: p.id, text: `${p.name} ${c.discard ? `discarded ${name}` : c.exile ? `exiled ${name} from their graveyard` : `activated ${name}'s ability`}${c.sacrifice ? ' (sacrificing it)' : ''}${fodder ? ` (sacrificing ${fodderName})` : ''}${discard ? ` (discarding ${discardName})` : ''}${crew ? ` (tapping ${crew.map((x) => game.cardName(x)).join(', ')})` : ''}${ab.def.text ? `: ${ab.def.text}` : ''}.` }, { by: p.id });
+  game.emit('activate', { uid: o.uid, pid: p.id, text: `${p.name} ${c.discard ? `discarded ${name}` : c.exile ? `exiled ${name} from their graveyard` : `activated ${name}'s ability`}${c.sacrifice ? ' (sacrificing it)' : ''}${fodder ? ` (sacrificing ${fodderName})` : ''}${discard ? ` (discarding ${discardName})` : ''}${crew ? ` (tapping ${crew.map((x) => game.cardName(x)).join(', ')})` : ''}${ab.def.text ? `: ${ab.def.text}` : ''}${ab.def.manual ? ' (not automated: carry it out by hand when it resolves)' : ''}.` }, { by: p.id });
   const st = putAbility(game, { source: o.uid, card, controller: p.id, def: ab.def, kind: 'activated', targets, name });
   if (cost.x) st.x = x;
+  if (ab.def.loyaltyX) st.x = lx;
+  if (fodderWas) st.sacrificed = [fodderWas]; // "the sacrificed creature's power" (Greater Good)
+  if (discard) st.discardedCreature = /\bCreature\b/.test(game.card(discard.card)?.type || ''); // "If the discarded card was a creature card" (Moria Scavenger)
   if (ab.def.station) st.stationPower = Math.max(0, characteristics(game, crew[0]).power || 0);
 }
 
@@ -678,8 +851,9 @@ export function abilitiesFor(game, pid) {
       const sacrifice = ab.def.sacrificeCost ? game.zones.battlefield.filter((u) => matches(game, ab.def.sacrificeCost, game.objects.get(u), { controller: pid, source: o.uid })) : null;
       const hand = ab.def.discardCost ? (game.zones.byPlayer[pid]?.hand || []).filter((u) => u !== o.uid) : null;
       const crew = ab.def.crew || ab.def.station ? game.zones.battlefield.map((u) => game.objects.get(u)).filter((x) => crewable(game, x, pid, o)) : null;
-      const why2 = why || (sacrifice && !sacrifice.length ? 'nothing to sacrifice' : null) || (hand && !hand.length ? 'no card to discard' : null) || (crew && crewPower(game, crew) < (ab.def.crew || 0) ? `not enough power to crew ${ab.def.crew}` : null) || (ab.def.station && !crew.length ? 'no other untapped creature to tap' : null);
-      return { index: ab.index, text: ab.text, cost: ab.def.cost, ...(cost.x && { hasX: true, maxX }), ...(ab.def.loyalty != null && { loyalty: ab.def.loyalty }), ok: !why2 && !!pay && (!targets || canTarget(game, src, ab.def, pid)), why: why2, targets, upTo: ab.def.upTo ?? null, ...(sacrifice && { sacrifice }), ...(hand && { discard: hand }),
+      const why2 = why || (sacrifice && sacrifice.length < (ab.def.sacrificeN || 1) ? 'nothing to sacrifice' : null) || (hand && !hand.length ? 'no card to discard' : null) || (crew && crewPower(game, crew) < (ab.def.crew || 0) ? `not enough power to crew ${ab.def.crew}` : null) || (ab.def.station && !crew.length ? 'no other untapped creature to tap' : null);
+      if (ab.def.loyaltyX) maxX = o.counters?.loyalty || 0;
+      return { index: ab.index, text: ab.text, cost: ab.def.cost, ...((cost.x || ab.def.loyaltyX) && { hasX: true, maxX }), ...(ab.def.loyalty != null && { loyalty: ab.def.loyaltyX ? '−X' : ab.def.loyalty }), ...(ab.def.manual && { manual: true }), ok: !why2 && !!pay && (!targets || canTarget(game, src, ab.def, pid)), why: why2, targets, upTo: ab.def.upTo ?? null, ...(ab.def.lifeCost != null && { life: lifeCostOf(game, p, ab.def) }), ...(ab.def.removeCounters && { removeCounters: ab.def.removeCounters }), ...(ab.def.from && { from: ab.def.from }), ...(ab.def.speed && { speed: ab.def.speed }), ...(sacrifice && { sacrifice, ...(ab.def.sacrificeN > 1 && { sacrificeN: ab.def.sacrificeN }) }), ...(hand && { discard: hand }),
         ...(crew && { crew: { n: ab.def.crew || 0, ...(ab.def.station && { one: true }), creatures: crew.map((x) => ({ uid: x.uid, power: Math.max(0, characteristics(game, x).power || 0) })) } }) };
     });
   }

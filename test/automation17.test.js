@@ -169,13 +169,13 @@ test('improvise: tapped artifacts pay {1} each', () => {
   const { g, a } = playing();
   lands(g, a.id, 'Island', 'Island');
   const rocks = [put(g, a.id, 'Rock Test'), put(g, a.id, 'Rock Test'), put(g, a.id, 'Rock Test')];
-  const hand = zone(g, a.id, 'hand').length;
   const spell = toHand(g, a.id, 'Improv Test');
+  const hand = zone(g, a.id, 'hand').length; // counted with the spell in hand (it may have been drawn already)
   throwsGame(() => g.act(a.id, { type: 'cast', uid: spell, convoke: [lands(g, a.id, 'Island')[0]] }), /Improvise/);
   g.act(a.id, { type: 'cast', uid: spell, convoke: rocks });
   resolve(g);
   assert.ok(rocks.every((u) => obj(g, u).tapped));
-  assert.equal(zone(g, a.id, 'hand').length, hand + 2);
+  assert.equal(zone(g, a.id, 'hand').length, hand - 1 + 2);
 });
 
 test('"this creature or another artifact you control enters": a counter on it, and "it" is this creature', () => {

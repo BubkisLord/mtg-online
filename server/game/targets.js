@@ -40,7 +40,7 @@ export function legalTargets(game, src, part, controller = src.controller) {
   if (part.target2) return [...new Set([...legalTargets(game, src, slot(part, 0), controller), ...legalTargets(game, src, slot(part, 1), controller)])];
   const filter = part.target;
   if (!filter) return [];
-  const ctx = { source: src.sourceUid || src.ability?.source || src.uid, controller };
+  const ctx = { source: src.sourceUid || src.ability?.source || src.uid, controller, event: src.event || src.ability?.event };
   const kind = String(filter).split('.')[0];
   const out = [];
   const ok = (t) => matches(game, filter, t, ctx) && targetable(game, t, controller);
@@ -52,7 +52,7 @@ export function legalTargets(game, src, part, controller = src.controller) {
     for (const p of game.players) for (const uid of game.zones.byPlayer[p.id]?.graveyard || []) if (ok(game.objects.get(uid))) out.push(uid);
     return out;
   }
-  if (['any', 'player', 'opponent'].includes(kind)) {
+  if (['any', 'player', 'opponent'].includes(kind) || kind.split('|').some((k) => k === 'player' || k === 'opponent')) { // 'player|planeswalker'
     const players = [...game.players].sort((a, b) => (a.id === controller) - (b.id === controller));
     for (const p of players) if (ok(p.id)) out.push(p.id);
   }
@@ -71,7 +71,7 @@ export const isLegalTarget = (game, src, part, t, controller = src.controller) =
 const ANY = 99;
 export const targetCount = (part, x = null) => {
   if (part.target2) return [part.upTo2 ? 1 : 2, 2];
-  if (part.upTo != null) return [0, part.upTo === 'X' ? x ?? ANY : part.upTo];
+  if (part.upTo != null) return [0, part.upTo === 'X' || part.upTo === 'kicked' ? x ?? ANY : part.upTo];
   if (part.count === 'X') return x == null ? [0, ANY] : [x, x];
   return [part.count || 1, part.count || 1];
 };

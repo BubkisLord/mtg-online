@@ -118,7 +118,7 @@
 
 /* opponent hand: small fanned backs */
 .tb-handbacks { position: relative; display: flex; align-items: center; height: calc(var(--u) * 40); min-width: calc(var(--u) * 56); padding-right: calc(var(--u) * 20); }
-.tb-handbacks i { width: calc(var(--u) * 18); height: calc(var(--u) * 26); margin-left: calc(var(--u) * -9); border-radius: calc(var(--u) * 3); background: linear-gradient(160deg, #6a3324, #2a130c); border: 1px solid rgba(201,164,90,.55); box-shadow: 0 1px 2px rgba(0,0,0,.5); transform: rotate(calc(var(--i) * 6deg)) translateY(calc(var(--i) * var(--i) * var(--u) * .6)); }
+.tb-handbacks i { width: calc(var(--u) * 18); height: calc(var(--u) * 26); margin-left: calc(var(--u) * -9); border-radius: calc(var(--u) * 3); background: linear-gradient(160deg, var(--sl-hi, #6a3324), var(--sl-lo, #2a130c)); border: 1px solid var(--sl-metal, rgba(201,164,90,.55)); box-shadow: 0 1px 2px rgba(0,0,0,.5); transform: rotate(calc(var(--i) * 6deg)) translateY(calc(var(--i) * var(--i) * var(--u) * .6)); }
 .tb-handbacks i:first-child { margin-left: calc(var(--u) * 6); }
 .tb-handbacks b { position: absolute; right: 0; top: 50%; transform: translateY(-50%); font: 700 max(11px, calc(var(--ut) * 14)) / 1 var(--tb-sans); color: var(--tb-ink); }
 
@@ -249,6 +249,12 @@
 .tb-fullctl { margin-left: auto; margin-right: calc(var(--u) * 6); padding: calc(var(--u) * 2) calc(var(--u) * 6); border-radius: 99px; border: 1px solid var(--tb-line); background: none; color: var(--tb-dim); font: 500 max(10px, calc(var(--ut) * 10)) / 1.2 var(--tb-sans); cursor: pointer; }
 .tb-fullctl:hover { color: var(--tb-ink); border-color: var(--tb-brass); }
 .tb-fullctl.on { color: #1e140c; background: #e2a24f; border-color: #ffd890; }
+.tb-fullctl.tb-autoskip { margin-left: 0; }
+.tb-fullctl.tb-autoskip.on { background: #8fc6a0; border-color: #c7f0d2; }
+.tb-fullctl.tb-passing { margin-left: 0; }
+.tb-fullctl.tb-passing.on { background: #e2a24f; border-color: #f6d39a; animation: tbPassPulse 1.6s ease-in-out infinite; }
+@keyframes tbPassPulse { 50% { filter: brightness(1.18); } }
+.tb-reduce .tb-fullctl.tb-passing.on { animation: none; }
 .tb-ladkey .tb-stopdot { width: calc(var(--u) * 6); height: calc(var(--u) * 6); background: #e2a24f; border-color: #ffd890; }
 
 /* ---------- my plate (bottom left) ---------- */
@@ -589,6 +595,10 @@
 .tb-choose-attackers .tb-obj.can-attack .tb-face > * { box-shadow: 0 0 0 calc(var(--u) * 2) rgba(224, 115, 94, .55), 0 calc(var(--cw) * .06) calc(var(--cw) * .16) rgba(0,0,0,.5); cursor: pointer; }
 .tb-obj.cant-attack .tb-face > * { filter: grayscale(.7) brightness(.7); }
 .tb-choose-blockers .tb-obj.can-block .tb-face > * { box-shadow: 0 0 0 calc(var(--u) * 2) rgba(127, 180, 255, .55), 0 calc(var(--cw) * .06) calc(var(--cw) * .16) rgba(0,0,0,.5); cursor: pointer; }
+.tb-obj.attack-sel .tb-face > * { box-shadow: 0 0 0 calc(var(--u) * 3) #e2a24f, 0 0 calc(var(--u) * 24) rgba(226, 162, 79, .8) !important; }
+/* a planeswalker or battle that creatures are attacking */
+.tb-obj.under-attack .tb-face > * { box-shadow: 0 0 0 calc(var(--u) * 3) #d9493b, 0 0 calc(var(--u) * 22) rgba(217, 73, 59, .75) !important; }
+.tb-obj.under-attack::after { content: '⚔ ' attr(data-attackers); position: absolute; top: calc(var(--u) * -10); left: 50%; transform: translateX(-50%); z-index: 5; font: 700 max(11px, calc(var(--ut) * 12)) / 1 var(--tb-sans); padding: calc(var(--u) * 3) calc(var(--u) * 8); border-radius: 999px; background: #d9493b; color: #fff; pointer-events: none; white-space: nowrap; }
 .tb-obj.block-pick .tb-face > * { box-shadow: 0 0 0 calc(var(--u) * 3) var(--tb-blue), 0 0 calc(var(--u) * 24) rgba(127, 180, 255, .8); }
 .tb-obj.block-target .tb-face > * { cursor: crosshair; box-shadow: 0 0 0 calc(var(--u) * 3) #e0735e, 0 0 calc(var(--u) * 24) rgba(224, 115, 94, .75); }
 .tb-obj.blocking .tb-face > * { box-shadow: 0 0 0 calc(var(--u) * 2) var(--tb-blue), 0 0 calc(var(--u) * 18) rgba(127, 180, 255, .55), 0 calc(var(--cw) * .06) calc(var(--cw) * .16) rgba(0,0,0,.5); }
@@ -756,3 +766,79 @@
 .tb-burst.fizzled { border-style: dashed; box-shadow: none; }
 .tb-stackword { position: fixed; z-index: 46; pointer-events: none; white-space: nowrap; font: 800 max(18px, calc(var(--ut) * 26)) / 1 var(--tb-disp); letter-spacing: .08em; text-transform: uppercase; color: #dff0ff; text-shadow: 0 0 calc(var(--u) * 14) #4d9cff, 0 2px 0 rgba(0,0,0,.7), 0 0 2px #000; transform: translate(-50%, -50%) rotate(-8deg); }
 .tb-stackword.fizzled { color: #e6e1d8; text-shadow: 0 0 calc(var(--u) * 10) rgba(0,0,0,.6), 0 2px 0 rgba(0,0,0,.7); }
+
+/* a new turn: a band in the active player's colour sweeps across the middle of the table */
+.tb-sweep { position: absolute; left: var(--lw, 0px); right: var(--rw, 0px); top: var(--mid, 50%); height: calc(var(--u) * 92); transform: translateY(-50%); z-index: 23; pointer-events: none; display: grid; place-items: center; }
+.tb-sweep:not(.mine) { height: calc(var(--u) * 64); }
+.tb-sweep-band { position: absolute; inset: 0; background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--seat) 55%, rgba(16,12,9,.92)) 18%, color-mix(in srgb, var(--seat) 70%, rgba(16,12,9,.9)) 50%, color-mix(in srgb, var(--seat) 55%, rgba(16,12,9,.92)) 82%, transparent); border-top: 1px solid color-mix(in srgb, var(--seat) 80%, #fff 20%); border-bottom: 1px solid color-mix(in srgb, var(--seat) 80%, #fff 20%); box-shadow: 0 0 calc(var(--u) * 40) color-mix(in srgb, var(--seat) 40%, transparent); }
+.tb-sweep:not(.mine) .tb-sweep-band { opacity: .85; }
+.tb-sweep-text { position: relative; display: flex; flex-direction: column; align-items: center; gap: calc(var(--u) * 4); }
+.tb-sweep-title { font: 800 max(20px, calc(var(--ut) * 40)) / 1 var(--tb-disp); letter-spacing: .12em; text-transform: uppercase; color: #fff8e6; text-shadow: 0 2px 0 rgba(0,0,0,.6), 0 0 calc(var(--u) * 18) color-mix(in srgb, var(--seat) 80%, #fff); }
+.tb-sweep:not(.mine) .tb-sweep-title { font-size: max(16px, calc(var(--ut) * 28)); }
+.tb-sweep-sub { font: italic max(12px, calc(var(--ut) * 15)) / 1 var(--tb-serif); color: rgba(255, 244, 220, .85); }
+
+/* ---------- practice game coach (table/coach.js) ---------- */
+.tb-coach { position: absolute; right: calc(var(--rw) + var(--u) * 14); bottom: calc(var(--myb) + var(--u) * 14); z-index: 8; width: min(calc(var(--u) * 360), 34vw); min-width: 240px;
+  padding: calc(var(--u) * 12) calc(var(--u) * 14) calc(var(--u) * 10); border-radius: calc(var(--u) * 14);
+  background: var(--tb-glass-2); border: 1px solid var(--tb-line-2); box-shadow: 0 calc(var(--u) * 10) calc(var(--u) * 30) rgba(0,0,0,.45);
+  font: max(13px, calc(var(--ut) * 16)) / 1.42 var(--tb-sans); color: var(--tb-ink); user-select: text; -webkit-user-select: text; }
+.tb-coach[hidden] { display: none; }
+.tb-coach.fresh { animation: tb-coach-in .32s ease-out; }
+@keyframes tb-coach-in { from { transform: translateY(6px); opacity: .4; } to { transform: none; opacity: 1; } }
+.tb-coach-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.tb-coach-badge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; background: rgba(201,164,90,.16); color: var(--tb-brass-hi); font-size: max(11px, calc(var(--ut) * 12)); letter-spacing: .06em; text-transform: uppercase; }
+.tb-coach-badge svg, .tb-coach-pill svg { width: 1.1em; height: 1.1em; }
+.tb-coach-title { flex: 1; font: 600 max(14px, calc(var(--ut) * 17)) / 1.2 var(--tb-disp); color: var(--tb-brass-hi); }
+.tb-coach-fold { border: 0; background: none; padding: 4px; border-radius: 6px; color: var(--tb-muted); display: inline-flex; }
+.tb-coach-fold:hover { color: var(--tb-ink); background: rgba(255,255,255,.06); }
+.tb-coach-fold svg { width: 16px; height: 16px; }
+.tb-coach-text { margin: 0 0 8px; }
+.tb-coach-text b { color: #fff6e2; }
+.tb-coach-foot { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: max(12px, calc(var(--ut) * 13)); color: var(--tb-muted); }
+.tb-coach-more { color: var(--tb-brass-hi); text-decoration: underline; text-underline-offset: 2px; }
+.tb-coach-more[hidden] { display: none; }
+.tb-coach-goal, .tb-coach-step, .tb-coach-hinttext { margin: 0 0 8px; }
+.tb-coach-goal b { color: var(--tb-brass-hi); }
+.tb-coach-step { padding-top: 8px; border-top: 1px solid var(--tb-line, rgba(255,255,255,.08)); color: var(--tb-muted); font-size: .94em; }
+.tb-coach-step b, .tb-coach-hinttext b { color: #fff6e2; }
+.tb-coach-hintbox { margin: 0 0 8px; }
+.tb-coach-hintbtn { border: 0; background: none; padding: 0; color: var(--tb-brass-hi); text-decoration: underline; text-underline-offset: 2px; font: inherit; cursor: pointer; }
+.tb-coach-hinttext { padding: 8px 10px; border-radius: 8px; background: rgba(201,164,90,.1); }
+.tb-coach-acts { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 10px; }
+.tb-coach-btn { border: 1px solid var(--tb-line-2); background: rgba(255,255,255,.04); color: var(--tb-ink); border-radius: 8px; padding: 7px 12px; font: 600 max(13px, calc(var(--ut) * 14)) var(--tb-sans); cursor: pointer; }
+.tb-coach-btn:hover { background: rgba(255,255,255,.09); }
+.tb-coach-btn.primary { background: linear-gradient(180deg, #e2c27e, #b48b40); border-color: transparent; color: #20170b; }
+.tb-coach [hidden] { display: none !important; }
+.tb-coach-pill { display: none; }
+.tb-coach.folded { width: auto; min-width: 0; padding: 0; background: none; border: 0; box-shadow: none; }
+.tb-coach.folded > :not(.tb-coach-pill) { display: none; }
+.tb-coach.folded .tb-coach-pill { display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; border-radius: 999px; border: 1px solid var(--tb-line-2); background: var(--tb-glass-2); color: var(--tb-brass-hi); font: 600 max(13px, calc(var(--ut) * 14)) var(--tb-sans); box-shadow: 0 calc(var(--u) * 6) calc(var(--u) * 18) rgba(0,0,0,.4); }
+.tb-coach.folded.fresh .tb-coach-pill { animation: tb-coach-pulse 1s ease-out 2; }
+@keyframes tb-coach-pulse { 50% { box-shadow: 0 0 0 6px rgba(236,208,138,.25); } }
+@media (prefers-reduced-motion: reduce) { .tb-coach.fresh, .tb-coach.folded.fresh .tb-coach-pill { animation: none; } }
+.reduce-motion .tb-coach.fresh, .reduce-motion .tb-coach.folded.fresh .tb-coach-pill { animation: none; }
+.tb-coach-count { margin-left: auto; color: var(--tb-muted); font-variant-numeric: tabular-nums; }
+/* the Tutorial's glow on the card or button the coach's tip is about (coach.js) */
+.tb-guide-glow { outline: 2px solid #ecd08a; outline-offset: 3px; border-radius: 10px; animation: tb-guide-glow 1.4s ease-in-out infinite; }
+@keyframes tb-guide-glow { 0%, 100% { box-shadow: 0 0 0 0 rgba(236,208,138,.55), 0 0 18px 2px rgba(236,208,138,.35); } 50% { box-shadow: 0 0 0 6px rgba(236,208,138,0), 0 0 28px 6px rgba(236,208,138,.55); } }
+@media (prefers-reduced-motion: reduce) { .tb-guide-glow { animation: none; box-shadow: 0 0 18px 4px rgba(236,208,138,.5); } }
+.reduce-motion .tb-guide-glow { animation: none; box-shadow: 0 0 18px 4px rgba(236,208,138,.5); }
+
+/* Flashback strip: graveyard cards I can cast, smoky, apart from the hand on its right. */
+.tb-flashback { position: absolute; z-index: 7; pointer-events: none; }
+.tb-fb-item { position: absolute; top: 0; pointer-events: auto; cursor: pointer; transition: transform .19s cubic-bezier(.2,.7,.3,1); transform-origin: 50% 100%; }
+.tb-fb-item .tb-static { position: relative; transform: none !important; }
+.tb-fb-item::after { content: ''; position: absolute; inset: -16% -14% 0; pointer-events: none; border-radius: 40%; z-index: 1; mix-blend-mode: screen;
+  background: radial-gradient(ellipse at 30% 75%, rgba(200,210,225,.45), transparent 55%), radial-gradient(ellipse at 70% 40%, rgba(170,180,200,.35), transparent 50%), radial-gradient(ellipse at 50% 10%, rgba(150,160,180,.3), transparent 45%); filter: blur(8px);
+  animation: tb-smoke 4s ease-in-out infinite alternate; }
+@keyframes tb-smoke { from { transform: translateY(2%) scale(1); opacity: .7; } to { transform: translateY(-5%) scale(1.06); opacity: 1; } }
+.tb-fb-item.ok .tb-static { box-shadow: 0 0 calc(var(--u) * 14) rgba(140,200,255,.55); border-radius: 4%; }
+.tb-fb-item:hover { transform: translateY(-36%) scale(1.36); z-index: 5; }
+.tb-fb-cost { position: absolute; left: 50%; top: 4%; transform: translateX(-50%); white-space: nowrap; z-index: 2;
+  padding: .1em .5em; border-radius: 1em; background: rgba(20,24,32,.9); color: #dfe8f5; border: 1px solid rgba(160,190,230,.5); font-size: max(10px, calc(var(--ut) * 11)); }
+.tb-fb-cost .tb-pip { width: 1.1em; height: 1.1em; }
+.tb-fb-cost span { text-transform: capitalize; opacity: .8; margin-right: .2em; }
+
+/* a planeswalker's shield shows its loyalty now: above printed green, below red */
+.tb-obj .cf-loyalty.tb-loy-up span { color: #9ef0a4; }
+.tb-obj .cf-loyalty.tb-loy-down span { color: #ff9b8a; }

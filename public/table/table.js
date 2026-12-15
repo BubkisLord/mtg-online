@@ -6,17 +6,19 @@
 // Rendering is keyed: every visible object has one node per uid (ctx.nodes) that is moved, not
 // rebuilt; plates, piles and panels re-render only the parts whose content changed.
 import { renderCard } from '../card-frame.js';
-import { h, esc, readSettings, keyName, keyLabel, store, cardOf, isLand, isPermanentCard, isCreature, cantAttackReason, effectivePT, cardName, playerColour, initials, ICON, manaPipHTML, cardBack, STEPS, STEP_LABEL, COLORS, COLOR_NAME, plural, clamp } from './util.js';
-import { makeObjNode, fillObjNode } from './cards.js';
+import { h, esc, readSettings, keyName, keyLabel, store, cardOf, isLand, isPermanentCard, isCreature, typeOf, cantAttackReason, effectivePT, cardName, playerColour, initials, ICON, manaPipHTML, cardBack, STEPS, STEP_LABEL, COLORS, COLOR_NAME, plural, clamp } from './util.js';
+import { makeObjNode, fillObjNode, cardEl } from './cards.js';
 import { onTokenArt } from '../token-art.js';
 import { makeUI } from './ui.js';
 import { makeDrag } from './drag.js';
 import { layoutSeat, fitWidth } from './field.js';
 import { orderedHand, saveHandOrder, layoutHand, gapIndex } from './hand.js';
-import { objectActions, libraryActions, opponentLibraryActions, playerActions, moveObj, tapObj, needsCast, canCast, whyNotCast, landNow, playFromHand, resolveStackObj, zoneOf, targetLabel } from './actions.js';
+import { castCard } from './actions.js';
+import { objectActions, libraryActions, opponentLibraryActions, playerActions, moveObj, tapObj, needsCast, canCast, whyNotCast, landNow, playFromHand, resolveStackObj, zoneOf, targetLabel, tokenActions } from './actions.js';
 import { snapshot, playEvents, finishAll } from './anim.js';
 import { renderOverlays } from './overlays.js';
 import { diffState, playFeedback, stackTargetLinks, dismissSpotlight } from './feedback.js';
+import { mountCoach } from './coach.js';
 
 export function mountTable(host, { me, send, preview, onLeave, settings: settingsApi } = {}) {
   const root = h('div.tb-root', { tabindex: '-1' });
@@ -28,7 +30,10 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     onLeave: onLeave || (() => root.dispatchEvent(new CustomEvent('table:leave', { bubbles: true }))),
   };
   ctx.send = (action) => { try { send?.(action); } catch (e) { console.error(e); } };
-  if (!ctx.preview) import('../preview.js').then((m) => { if (m?.openPreview) { ctx.preview = m; m.primeCards?.(ctx.cardCache || {}); } }).catch(() => { /* not built yet: built-in fallback */ });
+  // a token previewed from a card ("Token: Orc Army") can be created, or amassed, from its preview
+  const relatedActions = (r) => (r.component === 'token' && ctx.state ? tokenActions(ctx, r) : []);
+  ctx.preview?.setRelatedActions?.(relatedActions);
+  if (!ctx.preview) import('../preview.js').then((m) => { if (m?.openPreview) { ctx.preview = m; m.primeCards?.(ctx.cardCache || {}); if (!destroyed) m.setRelatedActions?.(relatedActions); } }).catch(() => { /* not built yet: built-in fallback */ });
 
   // ---------- skeleton ----------
   const el = {
@@ -41,6 +46,7 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     rail: h('div.tb-rail'),
     plate: h('div.tb-myplate'),
     handZone: h('div.tb-handzone', { dataset: { drop: 'hand' } }),
+    flashback: h('div.tb-flashback'),
     hand: h('div.tb-handlayer'),
     over: h('div.tb-overlays'),
   };
@@ -62,10 +68,12 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
       h('button.tb-actbtn', { type: 'button', dataset: { act: 'primary' } }, h('span.tb-act-main'), h('span.tb-act-sub'))));
   el.railhead = h('header.tb-railhead', {},
     h('div.tb-tablename', {}, h('span.tb-tn-k', { text: 'Table' }), h('span.tb-tn-code')),
+    h('button.tb-iconbtn.tb-wikibtn', { type: 'button', dataset: { wiki: 'search' }, title: `Rules wiki (${/Mac|iPhone|iPad/.test(navigator.platform || '') ? '⌘K' : 'Ctrl+K'})`, 'aria-label': 'Rules wiki', html: ICON.book }),
     h('button.tb-iconbtn', { type: 'button', dataset: { act: 'settings' }, title: 'Settings', 'aria-label': 'Settings', html: ICON.gear }),
     h('button.tb-iconbtn', { type: 'button', dataset: { act: 'table-menu' }, title: 'Menu', 'aria-label': 'Table menu', html: ICON.dots }));
   el.rail.append(el.railhead, el.log, el.stack, el.piles, el.action);
-  root.append(el.felt, el.opps, el.mid, el.myField, el.bf, el.ladder, el.plate, el.handZone, el.hand, el.rail, el.over);
+  root.append(el.felt, el.opps, el.mid, el.myField, el.bf, el.ladder, el.plate, el.handZone, el.hand, el.flashback, el.rail, el.over);
+  const coach = mountCoach(root); // a practice game's tips (coach-data.js)
   ctx.el = el;
 
   const ui = makeUI(ctx);
@@ -179,11 +187,15 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
   function openCardMenu(uid, anchor) {
     const obj = ctx.state.objects[uid];
     const card = cardOf(ctx.state, obj);
-    const actions = objectActions(ctx, uid);
+    let actions = objectActions(ctx, uid);
+    // a planeswalker's loyalty abilities replace the loose "Draw 2 (from its text)" helpers
+    if (actions.some((a) => a.loyalty != null)) actions = actions.filter((a) => a.group !== 'card');
     hideFallbackPreview();
     const shown = card && !(obj.faceDown && obj.controller !== ctx.me && obj.owner !== ctx.me) ? card : null;
     if (shown && ctx.preview?.openPreview) {
-      ctx.preview.openPreview(shown, { anchor, face: obj.face || 0, actions });
+      // a permanent's preview shows its loyalty now, in the shield
+      const live = shown && obj.counters?.loyalty != null && ctx.state.zones?.battlefield?.includes(uid) ? { ...shown, loyalty: obj.counters.loyalty } : shown;
+      ctx.preview.openPreview(live, { anchor, face: obj.face || 0, actions });
       return;
     }
     if (!actions.length && !shown) return;
@@ -218,14 +230,15 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     return n;
   }
 
-  function clickNode(uid, n) {
+  function clickNode(uid, n, e) {
     const st = ctx.state;
     const o = st.objects[uid];
     if (!o || !ctx.me || n.dataset.zone !== 'battlefield') return;
     const c = st.combat, step = st.turn?.step;
     const creature = isCreature(cardOf(st, o), o.face);
     // declare attackers: click your creatures to toggle them
-    if (c && step === 'attackers' && !c.declared && st.turn.active === ctx.me && o.controller === ctx.me && creature) return toggleAttack(uid);
+    // (Shift-click: pick several, then let go of Shift to send them all at one target)
+    if (c && step === 'attackers' && !c.declared && st.turn.active === ctx.me && o.controller === ctx.me && creature) return e?.shiftKey ? selectAttacker(uid) : toggleAttack(uid);
     // declare blockers: click one of your creatures, then the attacker it blocks
     if (c && step === 'blockers' && c.declared && c.defenders?.includes(ctx.me) && !c.blocksDone?.includes(ctx.me)) {
       if (o.controller === ctx.me && creature) {
@@ -244,6 +257,8 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
         return;
       }
     }
+    // a planeswalker isn't tapped: clicking it opens it, its loyalty abilities ready to click
+    if (/\bPlaneswalker\b/.test(typeOf(cardOf(st, o), o.face || 0)) && !creature && !o.faceDown) { openCardMenu(uid, n); return; }
     // otherwise: tap or untap your own (a pile taps its top untapped member)
     if (o.controller === ctx.me) tapObj(ctx, uid);
   }
@@ -255,25 +270,84 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     if (!o.goadedBy?.includes(target)) return target;
     return livingOpps().find((p) => !o.goadedBy.includes(p.id))?.id || target;
   };
+  // What a creature may attack (o null: any creature): every opponent, or (goaded) those who didn't goad
+  // it, where there are any; then, unless it is goaded, opponents' planeswalkers and the battles it
+  // doesn't protect. Each choice: { key, label, sub?, target (the defending player), at? (the permanent) }.
+  function attackOptions(o) {
+    const st = ctx.state, opps = livingOpps();
+    const goaded = !!o?.goadedBy?.length;
+    const others = opps.filter((p) => !o?.goadedBy?.includes(p.id));
+    const out = (goaded && others.length ? others : opps).map((p) => ({ key: p.id, label: p.name, target: p.id }));
+    if (goaded) return out; // a goaded creature has to attack a player if it can
+    for (const uid of st.zones.battlefield) {
+      const x = st.objects[uid];
+      if (!x || x.faceDown) continue;
+      const type = typeOf(cardOf(st, x), x.face);
+      const pw = /\bPlaneswalker\b/.test(type), battle = !pw && /\bBattle\b/.test(type);
+      const d = pw ? x.controller : battle ? x.protector : null;
+      const who = d && d !== ctx.me && opps.find((p) => p.id === d);
+      if (!who) continue;
+      out.push({ key: uid, label: cardName(cardOf(st, x), x.face), sub: pw ? `${who.name}’s planeswalker, ${x.counters?.loyalty ?? 0} loyalty` : `battle, ${x.counters?.defense ?? 0} defence, ${who.name} protects it`, target: d, at: uid });
+    }
+    return out;
+  }
+  ctx.attackOptions = attackOptions;
+  const attackMsg = (uid, t, extra = {}) => ({ type: 'attack', uid, target: t.target, ...(t.at ? { at: t.at } : {}), ...extra });
+  // a goaded creature sent with a group goes at a player who didn't goad it instead, where it must
+  const goadChoice = (o, t) => (o.goadedBy?.length && (t.at || o.goadedBy.includes(t.target)) ? { target: goadTarget(o, t.target) } : t);
+  // Ask what to attack when there is more than one choice, every time: on the table, like a spell's
+  // target (click a player's plate, or a planeswalker or battle), with an arrow from the attacker.
+  async function askAttackTarget(opts, title, sub, source = null) {
+    if (opts.length === 1) return opts[0];
+    const picked = await ui.pickOnTable(title, opts.map((t) => ({ value: t.key, label: t.sub ? `${t.label} (${t.sub})` : t.label })), { sub, source });
+    const key = picked?.[0];
+    if (key) ctx.attackTarget = key;
+    return opts.find((t) => t.key === key) || null;
+  }
+  const showAttack = (uid, target, at = null) => { const o = ctx.state.objects[uid]; if (!o) return; o.attacking = target; o.attackPerm = target ? at : null; ctx.nodes.get(uid)?.classList.toggle('attacking', !!target); };
+  const redrawCombat = () => { markCombat(); renderAction(); layoutField(); drawCombatLines(); };
   async function toggleAttack(uid, { force = false } = {}) {
     const st = ctx.state, o = st.objects[uid];
     // shown at once (the server's state follows), so a quick second click toggles it back
-    const show = (target) => { o.attacking = target; ctx.nodes.get(uid)?.classList.toggle('attacking', !!target); markCombat(); renderAction(); layoutField(); drawCombatLines(); };
+    const show = (target, at) => { showAttack(uid, target, at); redrawCombat(); };
     if (o.attacking) { show(null); return ctx.send({ type: 'attack', uid, target: null }); }
     const why = cantAttackReason(cardOf(st, o), o);
     if (why && !force) { ui.toast(`${cardName(cardOf(st, o), o.face)} can’t attack: ${why}. Right-click it to attack anyway.`, { kind: 'error', ms: 3600 }); return undefined; }
-    const opps = livingOpps();
-    let target = opps.length === 1 ? opps[0].id : (opps.some((p) => p.id === ctx.attackTarget) ? ctx.attackTarget : null);
-    if (!target) {
-      target = await ui.choose('Attack whom?', opps.map((p, i) => ({ label: p.name, value: p.id, primary: i === 0 })), { sub: 'Your next attackers go at the same player; pick another from a creature’s menu.' });
-      if (!target) return undefined;
-      ctx.attackTarget = target;
-    }
-    if (!force) target = goadTarget(o, target);
-    show(target);
-    return ctx.send({ type: 'attack', uid, target, ...(force ? { force: true } : {}) });
+    const t = await askAttackTarget(attackOptions(force ? null : o), `${cardName(cardOf(st, o), o.face)}: click what to attack`, 'Hold Shift and click several creatures to send them at one target together.', uid);
+    if (!t || ctx.state.combat?.declared) return undefined;
+    show(t.target, t.at);
+    return ctx.send(attackMsg(uid, t, force ? { force: true } : {}));
   }
   ctx.toggleAttack = toggleAttack;
+
+  // Shift-click: gather attackers, then on letting go of Shift choose one target for all of them.
+  ctx.attackSel = new Set();
+  const markSel = () => { for (const [u, node] of ctx.nodes) node.classList.toggle('attack-sel', ctx.attackSel.has(u)); };
+  function selectAttacker(uid) {
+    const st = ctx.state, o = st.objects[uid];
+    if (o.attacking) return toggleAttack(uid);
+    const why = cantAttackReason(cardOf(st, o), o);
+    if (why) { ui.toast(`${cardName(cardOf(st, o), o.face)} can’t attack: ${why}.`, { kind: 'error', ms: 3000 }); return undefined; }
+    if (attackOptions(null).length === 1) return toggleAttack(uid);
+    if (ctx.attackSel.has(uid)) ctx.attackSel.delete(uid); else ctx.attackSel.add(uid);
+    if (ctx.attackSel.size === 1 && !ctx.attackSelHinted) { ctx.attackSelHinted = true; ui.toast('Let go of Shift to choose what they attack'); }
+    markSel();
+    return undefined;
+  }
+  async function sendAttackGroup() {
+    const st = ctx.state, c = st.combat;
+    const uids = [...ctx.attackSel].filter((u) => { const o = st.objects[u]; return o && !o.attacking && o.controller === ctx.me; });
+    ctx.attackSel.clear(); markSel();
+    if (!uids.length || !c || c.declared || st.turn?.step !== 'attackers') return;
+    const pick = await askAttackTarget(attackOptions(null), `${plural(uids.length, 'creature')}: click what they attack`, 'They all attack this (a goaded one goes at another player if it must).');
+    if (!pick || ctx.state.combat?.declared) return;
+    for (const uid of uids) { const o = ctx.state.objects[uid]; if (!o) continue; const t = goadChoice(o, pick); showAttack(uid, t.target, t.at); ctx.send(attackMsg(uid, t)); }
+    redrawCombat();
+  }
+  const onShiftUp = (e) => { if (e.key === 'Shift' && ctx.attackSel.size) sendAttackGroup(); };
+  document.addEventListener('keyup', onShiftUp);
+  const onBlurSel = () => { if (ctx.attackSel.size) { ctx.attackSel.clear(); markSel(); } };
+  window.addEventListener('blur', onBlurSel);
 
   // my creatures that could attack and aren't yet
   function readyAttackers() {
@@ -287,14 +361,9 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
   async function allAttack() {
     const st = ctx.state, uids = readyAttackers();
     if (!uids.length) return;
-    const opps = livingOpps();
-    let target = opps.length === 1 ? opps[0].id : null;
-    if (!target) {
-      target = await ui.choose('Attack whom?', opps.map((p, i) => ({ label: p.name, value: p.id, primary: p.id === ctx.attackTarget || (!ctx.attackTarget && i === 0) })), { sub: `All ${plural(uids.length, 'creature')} attack this player.` });
-      if (!target || ctx.state !== st) return;
-      ctx.attackTarget = target;
-    }
-    for (const uid of uids) { const t = goadTarget(st.objects[uid], target); st.objects[uid].attacking = t; ctx.send({ type: 'attack', uid, target: t }); }
+    const pick = await askAttackTarget(attackOptions(null), 'All attack: click what they attack', `All ${plural(uids.length, 'creature')} attack this.`);
+    if (!pick || ctx.state !== st) return;
+    for (const uid of uids) { const t = goadChoice(st.objects[uid], pick); showAttack(uid, t.target, t.at); ctx.send(attackMsg(uid, t)); }
     ctx.send({ type: 'declareAttackers' });
   }
 
@@ -308,9 +377,14 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     root.classList.toggle('tb-choose-blockers', blocking);
     root.classList.toggle('tb-block-armed', blocking && !!ctx.blockPick);
     root.classList.toggle('pv-hover-off', blocking && !!ctx.blockPick);
+    // planeswalkers and battles under attack glow red, with how many creatures attack each
+    const underAttack = new Map();
+    for (const u of st.zones.battlefield) { const x = st.objects[u]; if (x?.attacking && x.attackPerm) underAttack.set(x.attackPerm, (underAttack.get(x.attackPerm) || 0) + 1); }
     for (const uid of st.zones.battlefield) {
       const n = ctx.nodes.get(uid), o = st.objects[uid];
       if (!n || !o) continue;
+      n.classList.toggle('under-attack', underAttack.has(uid));
+      if (underAttack.has(uid)) n.dataset.attackers = underAttack.get(uid); else delete n.dataset.attackers;
       const card = cardOf(st, o);
       const mineCreature = o.controller === ctx.me && !o.faceDown && isCreature(card, o.face);
       const why = choosingAttackers && mineCreature && !o.attacking ? cantAttackReason(card, o) : null;
@@ -510,6 +584,8 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     const from = start || { players: {}, creatures: {} };
     const players = [...new Set([...(c.defenders || []), ...Object.keys(from.players || {})])].map((pid) => st.players.find((p) => p.id === pid)).filter((p) => p && !p.lost);
     const inCombat = st.zones.battlefield.filter((u) => { const o = st.objects[u]; return o && (o.attacking || o.blocking || from.creatures?.[u] != null); });
+    const attacked = new Set(inCombat.map((u) => st.objects[u].attacking && st.objects[u].attackPerm).filter(Boolean));
+    const walkers = st.zones.battlefield.filter((u) => attacked.has(u) || from.permanents?.[u] != null);
     const r = await ui.modal('tb-dmgpanel', (box, done) => {
       box.append(h('h3.tb-dlg-title', { text: 'Adjust combat damage' }));
       box.append(h('p.tb-dlg-sub', { text: 'Life and damage move by the difference. Creatures with lethal damage die when the damage step ends.' }));
@@ -525,15 +601,21 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
         const whose = st.players.find((p) => p.id === o.controller)?.name || '';
         row(cardName(card, o.face), `${whose} · ${pt ? `${pt.p}/${pt.t}` : '?'} · ${role}`, `c:${uid}`, from.creatures?.[uid] || 0);
       }
+      if (walkers.length) f.append(h('div.tb-dmghead', { text: 'Planeswalkers and battles' }));
+      for (const uid of walkers) {
+        const o = st.objects[uid], card = cardOf(st, o);
+        const battle = !/\bPlaneswalker\b/.test(typeOf(card, o.face));
+        row(cardName(card, o.face), battle ? `${o.counters?.defense ?? 0} defence` : `${o.counters?.loyalty ?? 0} loyalty`, `w:${uid}`, from.permanents?.[uid] || 0);
+      }
       const btns = h('div.tb-dlg-row', {}, h('button.tb-btn', { type: 'button', text: 'Cancel', on: { click: () => done(null) } }), h('button.tb-btn.primary', { type: 'submit', text: 'Apply' }));
       f.append(btns);
       f.addEventListener('submit', (e) => {
         e.preventDefault();
-        const assign = { players: {}, creatures: {} };
+        const assign = { players: {}, creatures: {}, permanents: {} };
         for (const [k, v] of new FormData(f)) {
           const n = Math.max(0, Math.min(999, Math.round(Number(v) || 0)));
           const [kind, id] = [k.slice(0, 1), k.slice(2)];
-          if (kind === 'p') assign.players[id] = n; else assign.creatures[id] = n;
+          if (kind === 'p') assign.players[id] = n; else if (kind === 'w') assign.permanents[id] = n; else assign.creatures[id] = n;
         }
         done(assign);
       });
@@ -630,7 +712,7 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     const top = zone === 'graveyard' ? uids.at(-1) : uids[0];
     const box = p.querySelector('.tb-pile-top');
     const depth = Math.min(6, Math.ceil(n / 8));
-    const sig = `${zone}|${top || ''}|${n > 0}`;
+    const sig = `${zone}|${top || ''}|${n > 0}|${pl?.sleeve || ''}`;
     p.style.setProperty('--depth', depth);
     if (box._sig !== sig) {
       box._sig = sig;
@@ -641,18 +723,20 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
         const cn = renderCard(c, { size: 'stack', face: obj.face || 0 });
         cn.style.setProperty('--w', 'var(--pw)');
         box.append(cn);
-      } else if (n > 0) box.append(cardBack());
+      } else if (n > 0) box.append(cardBack('', pl?.sleeve));
       p.classList.toggle('revealed', zone === 'library' && !!c);
     }
     p.classList.toggle('is-empty', n === 0);
     p.querySelector('.tb-pile-n').textContent = n;
     let tax = '';
     if (zone === 'command' && pl?.commanderCasts) tax = ` · tax +${pl.commanderCasts * 2}`;
-    p.title = `${PILE_LABEL[zone]}: ${plural(n, 'card')}${tax}${pid === ctx.me ? (zone === 'library' ? ' · click for draw, mill, scry…' : ' · click to open, drag the top card out') : ''}`;
+    const whose = pid === ctx.me ? '' : `${ctx.state.players.find((x) => x.id === pid)?.name || 'Their'}’s `;
+    p.title = `${whose}${whose ? PILE_LABEL[zone].toLowerCase() : PILE_LABEL[zone]}: ${plural(n, 'card')}${tax}${pid === ctx.me ? (zone === 'library' ? ' · click for draw, mill, scry…' : ' · click to open, drag the top card out') : zone === 'library' ? '' : ' · click to open; right-click a card to play it if a card lets you'}`;
     p.classList.toggle('taxed', !!tax);
     p.dataset.tax = tax ? `+${pl.commanderCasts * 2}` : '';
     p.hidden = zone === 'command' && !isCommander();
-    if (p.classList.contains('mini') && (zone === 'exile' || zone === 'command')) p.hidden = n === 0 && !(zone === 'command' && isCommander());
+    // another player's exile stays in view even when empty, so there is always somewhere to look (and click)
+    if (p.classList.contains('mini') && zone === 'command') p.hidden = n === 0 && !isCommander();
   }
 
   function updatePlate(parts, p) {
@@ -681,7 +765,10 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     // chips: poison, counters, commander damage
     let ch = '';
     if (p.poison) ch += `<span class="tb-chip poison" title="Poison counters" data-act="poison" data-pid="${esc(p.id)}">${ICON.poison}${p.poison}</span>`;
-    for (const e of p.emblems || []) ch += `<span class="tb-chip emblem" title="${esc(`Emblem from ${e.from}: ${e.text}`)}">Emblem</span>`;
+    if (state.monarch === p.id) ch += '<span class="tb-chip monarch" title="The monarch: draws a card at the beginning of their end step. Deal combat damage to them to take it.">Monarch</span>';
+    for (const e of p.emblems || []) ch += e.from === 'The Ring' && p.ring
+      ? `<span class="tb-chip emblem ring" title="${esc(`The Ring (tempted ${p.ring.times} time${p.ring.times === 1 ? '' : 's'}; Ring-bearer: ${p.ring.bearer && state.objects[p.ring.bearer] ? cardName(cardOf(state, state.objects[p.ring.bearer])) : 'none'}): ${e.text}`)}">The Ring ${p.ring.level}/4</span>`
+      : `<span class="tb-chip emblem" title="${esc(`Emblem from ${e.from}: ${e.text}`)}">Emblem</span>`;
     for (const [k, v] of Object.entries(p.counters || {})) if (v && k !== 'poison') ch += `<span class="tb-chip" title="${esc(k)}">${esc(k[0].toUpperCase() + k.slice(1))} ${v}</span>`;
     if (isCommander()) {
       for (const src of commanderSources(p.id)) {
@@ -695,6 +782,7 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
       const n = p.counts?.hand ?? 0;
       const hb = `${Array.from({ length: Math.min(n, 9) }, (_, i) => `<i style="--i:${i - (Math.min(n, 9) - 1) / 2}"></i>`).join('')}<b>${n}</b>`;
       if (parts.handbacks._h !== hb) { parts.handbacks.innerHTML = hb; parts.handbacks._h = hb; }
+      parts.handbacks.className = `tb-handbacks${p.sleeve ? ` sleeve-${p.sleeve}` : ''}`;
       parts.handbacks.title = `${plural(n, 'card')} in hand`;
     }
     if (parts.minipiles) for (const pile of parts.minipiles.children) updatePile(pile, p.id, pile.dataset.pile);
@@ -828,7 +916,8 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     const rootR = root.getBoundingClientRect();
     const u = ctx.u, cw = 180 * u * ctx.settings.cardScale;
     const left = el.plate.getBoundingClientRect().right - rootR.left + 20 * ctx.uc;
-    const right = el.rail.getBoundingClientRect().left - rootR.left - 20 * ctx.uc;
+    let right = el.rail.getBoundingClientRect().left - rootR.left - 20 * ctx.uc;
+    right = layoutFlashback(right, rootR, cw);
     const uids = handUids();
     const dragging = drag.payload?.from === 'hand' ? drag.payload.uid : null;
     const list = dragging && ctx.handGap != null ? uids.filter((x) => x !== dragging) : uids;
@@ -847,6 +936,40 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     // the drop zone covers the resting hand
     const zr = { left, right, top: rootR.height - geom.ch * (ctx.handShow || 0.64) - 10 * u };
     Object.assign(el.handZone.style, { left: `${zr.left}px`, width: `${Math.max(0, zr.right - zr.left)}px`, top: `${zr.top}px` });
+  }
+
+  // Cards I can cast from my graveyard (flashback and the like): a smoky strip just right of the hand,
+  // apart from it, each showing its cost, so they aren't forgotten. Click to cast. Returns the hand's new right edge.
+  const costPips = (cost) => String(cost).replace(/\{([^}]+)\}/g, (m, c) => manaPipHTML(c.replace('/', ''))) ;
+  function layoutFlashback(right, rootR, cw) {
+    const st = ctx.state, cast = st.mana?.castable || {};
+    const gy = (ctx.me && st.zones.byPlayer?.[ctx.me]?.graveyard) || [];
+    const items = gy.filter((u) => cast[u]?.some((f) => f.from === 'graveyard'));
+    const key = items.map((u) => { const f = cast[u][0]; return `${u}:${f.cost}:${f.ok && f.now !== false}`; }).join('|');
+    const fw = cw; // hand size
+    if (el.flashback._key !== key) {
+      el.flashback._key = key;
+      el.flashback.replaceChildren();
+      for (const uid of items) {
+        const f = cast[uid][0], a = f.alts?.[0];
+        const ok = !!(a?.ok ?? f.ok) && f.now !== false;
+        const c = cardEl(ctx, st.objects[uid], 'hand');
+        c.style.setProperty('--cw', `${fw}px`);
+        const item = h('div.tb-fb-item', { title: `${a?.alt || 'Cast'} from your graveyard: ${a?.cost || f.cost}${ok ? '' : ` (${f.late || 'not enough mana'})`}` }, c,
+          h('div.tb-fb-cost', { html: `<span>${esc(a?.alt || 'cast')}</span> ${costPips(a?.cost || f.cost || '')}` }));
+        item.classList.toggle('ok', ok);
+        item.addEventListener('click', (e) => { e.stopPropagation(); castCard(ctx, uid, { alt: a?.alt || null }); });
+        item.addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation(); const card = cardOf(st, st.objects[uid]); if (card && ctx.preview?.openPreview) ctx.preview.openPreview(card, { anchor: c }); });
+        el.flashback.append(item);
+      }
+    }
+    if (!items.length) { el.flashback.style.display = 'none'; return right; }
+    el.flashback.style.display = '';
+    const real = el.flashback.firstChild?.firstChild?.offsetWidth || fw; // the card's rendered width
+    const step = real * 1.02, ch = real * 88 / 63, w = real + step * (items.length - 1);
+    Object.assign(el.flashback.style, { left: `${right - w}px`, top: `${rootR.height - ch * (ctx.handShow || 0.64)}px`, width: `${w}px`, height: `${ch}px` });
+    [...el.flashback.children].forEach((n, i) => { n.style.left = `${i * step}px`; });
+    return right - w - real * 1.5; // a card and a half of gap keeps it apart from the hand
   }
 
   function playableSet() {
@@ -1125,21 +1248,25 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     const st = ctx.state.stops;
     if (!st || step === 'untap') return;
     const which = stopCtx();
-    if (which === 'mine' && ALWAYS_STOP.includes(step)) { ctx.ui.toast('Your main phases always stop for you'); return; }
+    if (which === 'mine' && ALWAYS_STOP.includes(step) && !st.skip) { ctx.ui.toast('Your main phases always stop for you'); return; }
     const s = new Set(st[which]);
     s.has(step) ? s.delete(step) : s.add(step);
     ctx.send({ type: 'stops', [which]: [...s] });
   }
   const toggleFull = () => { if (ctx.state.stops) ctx.send({ type: 'stops', full: !ctx.state.stops.full }); };
+  // Auto-skip (on by default): main phases with nothing to play, blocks with nothing that can block and
+  // the deal-damage prompt go by on their own.
+  const toggleSkip = () => { if (ctx.state.stops) ctx.send({ type: 'stops', skip: !ctx.state.stops.skip }); };
   const LADDER = [['Beginning', ['untap', 'upkeep', 'draw']], ['', ['main1']], ['Combat', ['beginCombat', 'attackers', 'blockers', 'damage', 'endCombat']], ['', ['main2']], ['Ending', ['end', 'cleanup']]];
   const LADDER_LABEL = { ...STEP_LABEL, beginCombat: 'Begin combat', main1: 'Main phase 1', main2: 'Main phase 2' };
   function renderLadder() {
     const st = ctx.state;
     const my = st.stops;
     const which = stopCtx();
-    const stops = new Set(my ? (my.full ? STEPS : which === 'mine' ? [...ALWAYS_STOP, ...my.mine] : my.theirs) : []);
-    const fixed = (s) => which === 'mine' && ALWAYS_STOP.includes(s);
-    const stopTitle = (s) => (!my ? LADDER_LABEL[s] : s === 'untap' ? `${LADDER_LABEL[s]} · no one gets to act here` : fixed(s) ? `${LADDER_LABEL[s]} · your main phases always stop`
+    const stops = new Set(my ? (my.full ? STEPS : which === 'mine' ? [...(my.skip ? [] : ALWAYS_STOP), ...my.mine] : my.theirs) : []);
+    const fixed = (s) => which === 'mine' && ALWAYS_STOP.includes(s) && !my?.skip;
+    const stopTitle = (s) => (!my ? LADDER_LABEL[s] : s === 'untap' ? `${LADDER_LABEL[s]} · no one gets to act here` : fixed(s) ? `${LADDER_LABEL[s]} · your main phases always stop (turn Auto-skip off to keep it so)`
+      : which === 'mine' && ALWAYS_STOP.includes(s) && !stops.has(s) ? `${LADDER_LABEL[s]} · waits when you have something to play · click to always stop here`
       : `${LADDER_LABEL[s]} · click to ${stops.has(s) ? 'remove the' : 'set a'} stop ${which === 'mine' ? 'on your turn' : 'on other players’ turns'}`);
     const activeP = st.players.find((p) => p.id === st.turn?.active);
     const mine = st.turn?.active === ctx.me;
@@ -1148,7 +1275,7 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     const playing = st.phase === 'playing';
     const html = `<div class="tb-ladhead" style="--seat:${activeP ? playerColour(st, activeP.id) : 'var(--tb-brass)'}"><span class="tb-turnno">Turn ${st.turn?.number ?? 0}</span><span class="tb-whose">${playing ? (mine ? 'Your turn' : `${esc(activeP?.name || '')}’s turn`) : st.phase === 'mulligan' ? 'Mulligans' : ''}</span></div>`
       + LADDER.map(([name, g]) => `<div class="tb-ladgroup${g.includes(cur) ? ' here' : ''}">${name ? `<span class="tb-ladname">${name}</span>` : ''}${g.map((s) => `<button type="button" class="tb-step${playing && s === cur ? ' cur' : ''}${playing && STEPS.indexOf(s) < curI ? ' past' : ''}${stops.has(s) ? ' stop' : ''}${fixed(s) ? ' fixed' : ''}" data-act="stop" data-step="${s}" title="${esc(stopTitle(s))}"><i class="tb-stopdot"></i><span>${STEP_LABEL[s]}</span></button>`).join('')}</div>`).join('')
-      + (my ? `<div class="tb-ladkey"><i class="tb-stopdot"></i><span class="tb-ladfor">${which === 'mine' ? 'Your turn' : 'Their turns'}</span><button type="button" class="tb-fullctl${my.full ? ' on' : ''}" data-act="fullControl" title="Full control: stop at every step (${kb('fullControl')})">Full control</button></div>` : '');
+      + (my ? `<div class="tb-ladkey"><i class="tb-stopdot"></i><span class="tb-ladfor">${which === 'mine' ? 'Your turn' : 'Their turns'}</span><button type="button" class="tb-fullctl${my.full ? ' on' : ''}" data-act="fullControl" title="Full control: stop at every step (${kb('fullControl')})">Full control</button><button type="button" class="tb-fullctl tb-autoskip${my.skip ? ' on' : ''}" data-act="autoSkip" title="Auto-skip: main phases with nothing to play, blocks with nothing that can block, and the deal-damage prompt go by on their own">Auto-skip</button>${my.passing ? `<button type="button" class="tb-fullctl tb-passing on" data-act="stopPassing" title="Passing until your next turn, or until a spell or ability goes on the stack. Click (or tap ${esc(kb('nextStep'))}) to stop.">Passing · stop</button>` : ''}</div>` : '');
     if (el.ladder._h !== html) { el.ladder.innerHTML = html; el.ladder._h = html; }
     el.ladder.classList.toggle('mine', mine);
     el.ladder.style.setProperty('--seat', activeP ? playerColour(st, activeP.id) : 'var(--tb-brass)');
@@ -1202,7 +1329,7 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     else if (st.phase === 'mulligan') { main = 'Mulligans'; sub = 'Choose your hand'; mode = 'off'; }
     else if (st.phase === 'ended') { main = 'Game over'; sub = 'Results'; mode = 'results'; }
     else if (st.phase !== 'playing') { main = 'Waiting'; mode = 'off'; }
-    else if (st.priority?.mine) { main = 'Pass'; sub = st.priority.step ? 'move on' : 'let it resolve'; mode = 'pass'; }
+    else if (st.priority?.mine) { main = 'Pass'; sub = st.priority.step === 'damage' ? 'damage dealt · move on' : st.priority.step ? 'move on' : 'let it resolve'; mode = 'pass'; }
     else if (st.priority?.step) { const w = st.priority.players.filter((id) => !st.priority.passed.includes(id)).map((id) => st.players.find((p) => p.id === id)?.name).filter(Boolean); main = 'Waiting'; sub = `on ${w.join(', ')}`; mode = 'off'; }
     else if (st.zones.stack.length) { main = 'Stack'; sub = 'resolving…'; mode = 'off'; }
     else if (mine && st.discard > 0) { main = `Discard ${st.discard}`; sub = 'down to 7 cards'; mode = 'discard'; }
@@ -1283,10 +1410,40 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
   });
 
   // ---------- event side effects (bubbles, banners) ----------
+  // A new turn: a band in the active player's colour sweeps across the middle of the table with whose
+  // turn it is (bold for mine, quieter for others). Never takes clicks; animations off: a toast.
+  let sweepEl = null;
+  function turnSweep(pid, number) {
+    const st = ctx.state;
+    const p = st?.players?.find((x) => x.id === pid);
+    if (!p) return;
+    const mine = pid === ctx.me;
+    if (!ctx.settings.duration) { if (mine) ui.toast('Your turn', { ms: 1400, kind: 'turn' }); return; }
+    sweepEl?.remove();
+    const band = h(`div.tb-sweep${mine ? '.mine' : ''}`, { style: `--seat:${playerColour(st, pid)}` },
+      h('div.tb-sweep-band'),
+      h('div.tb-sweep-text', {}, h('span.tb-sweep-title', { text: mine ? 'Your turn' : `${p.name}’s turn` }), h('span.tb-sweep-sub', { text: (number ?? st.turn?.number) === 1 ? 'Turn 1 · the game begins' : `Turn ${number ?? st.turn?.number ?? ''}` })));
+    root.append(band);
+    sweepEl = band;
+    const hold = mine ? 1100 : 750;
+    const ms = hold + 700;
+    const reduce = ctx.settings.reduce;
+    const bandAnim = band.querySelector('.tb-sweep-band').animate(reduce
+      ? [{ opacity: 0 }, { opacity: 1, offset: 0.2 }, { opacity: 1, offset: 0.8 }, { opacity: 0 }]
+      : [{ transform: 'scaleX(0)', transformOrigin: 'left', opacity: 0 }, { transform: 'scaleX(1)', transformOrigin: 'left', opacity: 1, offset: 0.2 },
+        { transform: 'scaleX(1)', transformOrigin: 'right', opacity: 1, offset: 0.78 }, { transform: 'scaleX(0)', transformOrigin: 'right', opacity: 0 }], { duration: ms, easing: 'cubic-bezier(.3,.7,.3,1)' });
+    band.querySelector('.tb-sweep-text').animate(reduce
+      ? [{ opacity: 0 }, { opacity: 1, offset: 0.2 }, { opacity: 1, offset: 0.8 }, { opacity: 0 }]
+      : [{ opacity: 0, transform: 'translateX(-14%)', letterSpacing: '.3em' }, { opacity: 1, transform: 'none', letterSpacing: '.12em', offset: 0.24 },
+        { opacity: 1, transform: 'translateX(2%)', offset: 0.78 }, { opacity: 0, transform: 'translateX(14%)' }], { duration: ms, easing: 'cubic-bezier(.3,.7,.3,1)' });
+    const rm = () => { band.remove(); if (sweepEl === band) sweepEl = null; };
+    bandAnim.addEventListener('finish', rm);
+    bandAnim.addEventListener('cancel', rm);
+  }
   function eventEffects(events) {
     for (const ev of events) {
       if (ev.type === 'emote' || ev.type === 'chat') bubble(ev.by, ev.type === 'emote' ? (EMOTE_TEXT[ev.kind] || ev.text) : (ev.message ?? ev.text));
-      if (ev.type === 'turn' && ev.active === ctx.me) ui.toast('Your turn', { ms: 1400, kind: 'turn' });
+      if (ev.type === 'turn') turnSweep(ev.active, ev.number);
       if (ev.type === 'roll') bubble(ev.by, ev.sides === 2 && ev.results.length === 1 && !/rolled/.test(ev.text) ? (ev.results[0] === 1 ? 'Heads' : 'Tails') : `d${ev.sides}: ${ev.results.join(' and ')}${ev.add ? ` ${ev.add > 0 ? '+' : '−'} ${Math.abs(ev.add)}` : ''}`);
       if (ev.type === 'reveal') {
         const c = ev.card && ctx.state.cards?.[ev.card];
@@ -1369,7 +1526,7 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
       case 'endTurn': return ctx.send({ type: 'endTurn' });
       case 'primary': return primary();
       case 'allAttack': return allAttack();
-      case 'adjust-damage': return damagePanel(st.combat?.damage);
+      case 'adjust-damage': if (st.priority?.mine && st.priority.step) ctx.send({ type: 'hold' }); return damagePanel(st.combat?.damage); // the window waits while you adjust
       case 'resolve': return resolveStackObj(ctx, t.dataset.uid);
       case 'pass': return ctx.send({ type: 'pass' });
       case 'discard': return discardDown();
@@ -1377,11 +1534,14 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
       case 'counter': return counterNow(e?.shiftKey);
       case 'stop': return toggleStop(t.dataset.step);
       case 'fullControl': return toggleFull();
+      case 'autoSkip': return toggleSkip();
+      case 'stopPassing': return ctx.send({ type: 'stops', passing: false });
       case 'zoom': ctx.zoomPid = ctx.zoomPid === t.dataset.pid ? null : t.dataset.pid; layout(); return;
       case 'settings': return openSettings();
       case 'table-menu': return ui.openMenu([
         { label: 'Settings', icon: ICON.gear, run: () => openSettings() },
         { label: 'Keyboard shortcuts', icon: ICON.keys, key: '?', run: () => shortcutsHelp() },
+        { label: 'Rules wiki', icon: ICON.book, key: /Mac|iPhone|iPad/.test(navigator.platform || '') ? '⌘K' : 'Ctrl+K', run: () => import('../wiki.js').then((m) => m.openWiki({ tab: 'search' })) },
         ...(ctx.me && st.phase === 'playing' && !selfPlayer()?.lost && !selfPlayer()?.conceded ? [{ label: 'Concede', icon: ICON.flag, danger: true, group: 'end', run: async () => { if (await ui.confirm('Concede this game?', 'Concede', { danger: true, sub: st.players.length > 2 ? 'The others play on; you can stay and watch.' : 'Your opponent wins the game.' })) ctx.send({ type: 'concede' }); } }] : []),
         { label: st.phase === 'playing' && ctx.me ? 'Leave table' : 'Back to the tavern', icon: ICON.door, group: 'end', run: () => ctx.onLeave() },
       ], t, { title: `Table ${st.code || ''}`, align: 'end' });
@@ -1481,7 +1641,7 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
   function shortcutsHelp() {
     ui.modal('tb-help', (box, done) => {
       box.append(h('h3.tb-dlg-title', { text: 'Keyboard and mouse' }));
-      const rows = [[kb('nextStep'), 'Next step · confirm'], [kb('endTurn'), 'End turn'], [kb('draw'), 'Draw a card'], [kb('mill'), 'Mill a card'], [kb('scry'), 'Scry 1'], [kb('shuffle'), 'Shuffle your library'], [kb('untapAll'), 'Untap all'], [kb('tapHovered'), 'Tap or untap the card under the mouse'], [kb('hold'), 'Hold the response timer'], [kb('fullControl'), 'Full control: stop at every step'], [kb('close'), 'Close overlays · zoom out'], ['Click', 'Tap or untap your permanent'], ['Double-click', 'Play a card from your hand (paying with your lands)'], ['Shift + double-click', 'Cast, picking which lands pay'], ['Drag', 'Move a card between zones'], ['Right-click', 'Read a card · its tools'], ['Shift-click ±', 'Life ±5']];
+      const rows = [[kb('nextStep'), 'Next step · confirm'], [`Hold ${kb('nextStep')}`, 'Pass until your next turn (a spell or ability stops it)'], [kb('endTurn'), 'End turn'], [kb('draw'), 'Draw a card'], [kb('mill'), 'Mill a card'], [kb('scry'), 'Scry 1'], [kb('shuffle'), 'Shuffle your library'], [kb('untapAll'), 'Untap all'], [kb('tapHovered'), 'Tap or untap the card under the mouse'], [kb('hold'), 'Hold the response timer'], [kb('fullControl'), 'Full control: stop at every step'], [kb('close'), 'Close overlays · zoom out'], [/Mac|iPhone|iPad/.test(navigator.platform || '') ? '⌘K' : 'Ctrl+K', 'Search the rules wiki and tutorials'], ['Click', 'Tap or untap your permanent'], ['Double-click', 'Play a card from your hand (paying with your lands)'], ['Shift + double-click', 'Cast, picking which lands pay'], ['Drag', 'Move a card between zones'], ['Right-click', 'Read a card · its tools'], ['Shift-click ±', 'Life ±5']];
       box.append(h('div.tb-keys', { html: rows.map(([k, v]) => `<kbd>${esc(k)}</kbd><span>${esc(v)}</span>`).join('') }));
       box.append(h('div.tb-dlg-row', {}, h('button.tb-btn', { type: 'button', text: 'Rebind keys…', on: { click: () => { done(); openSettings(); } } }), h('button.tb-btn.primary', { type: 'button', text: 'Close', on: { click: () => done() } })));
     });
@@ -1509,6 +1669,10 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     if (document.querySelector('.tb-scrim')) return;
     if (is('nextStep')) {
       e.preventDefault();
+      // held down: "Pass until…" your next turn (your own turn ends first), or until something goes on the stack
+      if (!e.repeat) ctx.passHeld = false;
+      if (e.repeat) { if (!ctx.passHeld && st.phase === 'playing' && ctx.me && !st.players.find((p) => p.id === ctx.me)?.lost) startPassing(); return; }
+      if (st.phase === 'playing' && st.stops?.passing) { ctx.send({ type: 'stops', passing: false }); ui.toast('Stopped passing'); return; }
       if (ctx.overlays?.confirm()) return;
       if (st.phase === 'playing' && st.priority?.mine) { ctx.send({ type: 'pass' }); return; }
       if (st.phase === 'playing') primary();
@@ -1526,6 +1690,15 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     else if (is('tapHovered') && ctx.hoverUid && st.zones.battlefield.includes(ctx.hoverUid) && st.objects[ctx.hoverUid]?.controller === ctx.me) { e.preventDefault(); tapObj(ctx, ctx.hoverUid); }
   }
   document.addEventListener('keydown', onKey);
+  function startPassing() {
+    ctx.passHeld = true;
+    const st = ctx.state;
+    if (st.turn?.active === ctx.me && !st.discard) ctx.send({ type: 'endTurn' });
+    ctx.send({ type: 'stops', passing: true });
+    ui.toast('Passing until your next turn. A spell or ability on the stack stops it; tap Space to stop sooner.', { ms: 3600 });
+  }
+  const onKeyUp = (e) => { if (ctx.passHeld && keyName(e) === (ctx.settings.keybinds || {}).nextStep) ctx.passHeld = false; };
+  document.addEventListener('keyup', onKeyUp);
   root.addEventListener('pointerdown', (e) => { if (!e.target.closest('.tb-menu')) ui.closeMenu(); finishAll(); }, true);
 
   // ---------- settings & resize ----------
@@ -1561,21 +1734,27 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     ctx.settings = readSettings(ctx.settingsApi?.getSettings?.());
     applyScale();
     render(events);
+    try { coach.update(ctx.state, ctx.me); } catch (e) { console.error(e); }
     // coin flip announcement at the start
     const st = ctx.state;
     if (!ctx.seen.coin && (st.phase === 'mulligan' || (st.phase === 'playing' && st.turn?.number === 1 && prevPhase === 'mulligan'))) {
       ctx.seen.coin = true;
       const fp = st.players.find((p) => p.id === st.firstPlayer);
-      if (fp) ui.banner(fp.id === ctx.me ? 'You go first' : `${fp.name} goes first`, 'The coin has spoken', { coin: true, ms: 2300 });
+      if (fp) ui.banner(fp.id === ctx.me ? 'You go first' : `${fp.name} goes first`, st.practice ? 'Practice game: tips appear on the right' : 'The coin has spoken', { coin: !st.practice, ms: 2300 });
     }
     // the discard prompt opens by itself once per cleanup that needs it
     const dkey = st.discard > 0 && st.turn?.active === ctx.me ? `${st.turn.number}` : null;
     if (dkey && ctx.seen.discard !== dkey) { ctx.seen.discard = dkey; discardDown(); }
-    if (prevPhase && prevPhase !== 'playing' && st.phase === 'playing') ui.toast(st.turn?.active === ctx.me ? 'Your turn — good luck' : 'The game begins', { ms: 1800, kind: 'turn' });
+    if (prevPhase && prevPhase !== 'playing' && st.phase === 'playing' && !ctx.settings.duration) ui.toast(st.turn?.active === ctx.me ? 'Your turn — good luck' : 'The game begins', { ms: 1800, kind: 'turn' });
   }
 
   function destroy() {
+    coach.destroy();
+    ctx.preview?.setRelatedActions?.(null);
     document.removeEventListener('keydown', onKey);
+    document.removeEventListener('keyup', onKeyUp);
+    document.removeEventListener('keyup', onShiftUp);
+    window.removeEventListener('blur', onBlurSel);
     window.removeEventListener('storage', onSettings);
     window.removeEventListener('mtg:settings', onSettings);
     destroyed = true;

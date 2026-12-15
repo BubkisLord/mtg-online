@@ -11,6 +11,9 @@ import { castFaces } from './mana.js';
 import { scriptByName } from '../cards/registry.js';
 import { checkIf } from './triggers.js';
 
+// "If you would gain life, you gain that much life plus 1 instead" (Bilbo): the gain after replacements.
+export const lifeGained = (game, pid, n) => (n > 0 ? n + staticsOf(game, pid).reduce((k, s) => k + (s.lifeGainPlus || 0), 0) : n);
+
 // Every static ability of the permanents a player controls: [{ ...ability, source: uid, name }].
 export function staticsOf(game, pid) {
   const out = [];

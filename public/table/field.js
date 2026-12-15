@@ -22,7 +22,9 @@ function rowOf(state, obj) {
   const card = cardOf(state, obj);
   if (!card || obj.faceDown) return 'front';
   if (isLand(card)) return 'lands';
-  if (/\b(Creature|Planeswalker|Battle)\b/.test(typeOf(card, obj.face || 0))) return 'front';
+  const type = typeOf(card, obj.face || 0);
+  if (/\bPlaneswalker\b/.test(type) && !/\bCreature\b/.test(type)) return 'walkers'; // their own column, at the right
+  if (/\b(Creature|Battle)\b/.test(type)) return 'front';
   return 'other';
 }
 
@@ -39,7 +41,7 @@ export function buildRows(state, uids) {
       attached.add(uid);
     }
   }
-  const rows = { front: [], lands: [], other: [] };
+  const rows = { front: [], lands: [], other: [], walkers: [] };
   const byKey = new Map();
   for (const uid of uids) {
     if (attached.has(uid)) continue;
@@ -69,7 +71,10 @@ export function fitWidth(h) { return (h * 0.94) / ((1 + BACK) * RATIO + 0.16); }
 export function layoutSeat(state, rect, uids, { cw: want, minW = 48, mirror, hoverKey, foreignAttachments }) {
   const { rows } = buildRows(state, uids);
   const pad = Math.max(8, rect.w * 0.02);
-  const innerW = rect.w - pad * 2;
+  // planeswalkers stand apart in a column at the right edge (the creatures' rows take what's left)
+  const walkers = rows.walkers;
+  const colK = 1.18; // column width per card width
+  let innerW = rect.w - pad * 2;
 
   const attCount = (g) => g.attachments.length + (foreignAttachments?.get(g.uids[0])?.length || 0);
   // slot width of a group at card width w (fan: the hovered pile spreads out)
@@ -98,7 +103,9 @@ export function layoutSeat(state, rect, uids, { cw: want, minW = 48, mirror, hov
   // back row is the crowded one, they move up beside the creatures instead if that keeps cards larger.
   let front = rows.front, back = [...rows.lands, ...rows.other];
   let sep = rows.lands.length && rows.other.length ? rows.lands.length : -1, frontSep = -1;
+  const full0 = innerW;
   let cw = fit(front, back, sep);
+  if (walkers.length) for (let i = 0; i < 3; i++) { innerW = full0 - cw * colK; cw = fit(front, back, sep); }
   if (rows.other.length && rows.lands.length) {
     const f2 = [...rows.front, ...rows.other], s2 = rows.front.length ? rows.front.length : -1;
     const cw2 = fit(f2, rows.lands, -1, s2);
@@ -152,5 +159,16 @@ export function layoutSeat(state, rect, uids, { cw: want, minW = 48, mirror, hov
   const frontY = mirror ? backY + bh + rowGap : backY - rowGap - ch;
   placeRow(back, backY, 10, sep, bw);
   placeRow(front, frontY, 100, frontSep, cw);
+  if (walkers.length) {
+    // stacked top to bottom over both rows' height; overlapping (name bars showing) when crowded
+    const top = Math.min(frontY, backY), bottom = Math.max(frontY + ch, backY + bh);
+    const span = bottom - top;
+    const n = walkers.length;
+    const step = n > 1 ? Math.min(ch + cw * 0.08, (span - ch) / (n - 1)) : 0;
+    const used = ch + step * (n - 1);
+    let y = top + Math.max(0, (span - used) / 2);
+    const x = rect.x + rect.w - pad - cw * (colK + 1) / 2;
+    walkers.forEach((g, i) => { placeGroup(g, x, y, 300 + i * 4, 1, cw); y += step; });
+  }
   return { placements: out, cw };
 }

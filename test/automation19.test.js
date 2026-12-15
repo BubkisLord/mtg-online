@@ -39,7 +39,7 @@ test('the drafts: every card here is fully scripted', () => {
   assert.deepEqual(draftScript(card('Armor Test')).static.map((s) => Object.keys(s)[0]), ['basePt', 'grant']);
 });
 
-test('counter unless pays: countered when they can\'t pay, paid for them when they can', () => {
+test('counter unless pays: countered when they can\'t pay; when they can, they choose to pay or not', () => {
   const { g, a, b } = playing(2);
   lands(g, a.id, 'Mountain');
   lands(g, b.id, 'Island', 'Island');
@@ -54,7 +54,22 @@ test('counter unless pays: countered when they can\'t pay, paid for them when th
   s.g.act(s.a.id, { type: 'cast', uid: toHand(s.g, s.a.id, 'Bolt Test'), targets: [s.b.id] });
   s.g.act(s.b.id, { type: 'cast', uid: toHand(s.g, s.b.id, 'Tax Test'), targets: [s.g.zones.stack.at(-1)] });
   resolve(s.g);
+  const ask = s.g.choices.find((c) => c.pid === s.a.id);
+  assert.match(ask.prompt, /pay \{3\} so Bolt Test isn't countered/);
+  s.g.act(s.a.id, { type: 'choose', id: ask.id, values: ['pay'] });
+  resolve(s.g);
   assert.equal(s.b.life, 17, 'paid {3}, so it resolves');
+
+  const n = playing(2);
+  lands(n.g, n.a.id, 'Mountain', 'Mountain', 'Mountain', 'Mountain');
+  lands(n.g, n.b.id, 'Island', 'Island');
+  n.g.act(n.a.id, { type: 'cast', uid: toHand(n.g, n.a.id, 'Bolt Test'), targets: [n.b.id] });
+  n.g.act(n.b.id, { type: 'cast', uid: toHand(n.g, n.b.id, 'Tax Test'), targets: [n.g.zones.stack.at(-1)] });
+  resolve(n.g);
+  n.g.act(n.a.id, { type: 'choose', id: n.g.choices.find((c) => c.pid === n.a.id).id, values: ['no'] });
+  resolve(n.g);
+  assert.equal(n.b.life, 20, 'chose not to pay: countered');
+  assert.ok(n.g.events.some((e) => /chose not to pay \{3\}/.test(e.text || '')));
 });
 
 test('base power and toughness until end of turn, counters still apply', () => {

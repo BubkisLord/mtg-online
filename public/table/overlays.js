@@ -5,6 +5,7 @@ import { withTokenArt } from '../token-art.js';
 import { h, esc, cardOf, cardName, playerColour, initials, plural, ICON, tokenCard, clamp } from './util.js';
 import { cardEl } from './cards.js';
 import { moveObj } from './actions.js';
+import { nextLesson } from '../lesson-data.js';
 
 const COMMON_TOKENS = [
   { name: 'Soldier', pt: [1, 1], colors: ['W'], types: 'Creature — Soldier', text: '' },
@@ -62,7 +63,7 @@ function makeOverlays(ctx) {
     const label = { graveyard: 'Graveyard', exile: 'Exile', command: 'Command zone' }[zone] || zone;
     const panel = h('div.tb-sheet-panel', {},
       h('header.tb-sheet-head', {}, h('h3', {}, h('span.tb-seatdot', { style: { '--seat': playerColour(ctx.state, pid) } }), `${label}`, h('span.tb-sheet-sub', { text: ` · ${owner?.id === ctx.me ? 'yours' : owner?.name || ''} · ${plural(uids.length, 'card')}` })),
-        h('span.tb-sheet-hint', { text: pid === ctx.me ? 'Drag a card out to move it · right-click for tools' : 'Right-click to read a card' }),
+        h('span.tb-sheet-hint', { text: pid === ctx.me ? 'Drag a card out to move it · right-click for tools' : zone === 'graveyard' || zone === 'exile' ? 'Right-click to read a card, or play it' : 'Right-click to read a card' }),
         h('button.tb-iconbtn', { type: 'button', html: ICON.close, 'aria-label': 'Close', on: { click: closePile } })));
     const grid = h('div.tb-sheet-grid');
     if (!uids.length) grid.append(h('div.tb-empty', { text: 'Empty' }));
@@ -284,10 +285,19 @@ function makeOverlays(ctx) {
         h('div.tb-res-foot', {},
           h('button.tb-btn', { type: 'button', text: 'View board', on: { click: () => { ctx.dismissed.results = true; renderResults(); } } }),
           h('button.tb-btn', { type: 'button', text: 'Back to lobby', on: { click: () => ctx.onLeave() } }),
-          ctx.me ? h('button.tb-btn.primary.big', { type: 'button', text: 'Rematch', on: { click: () => ctx.send({ type: 'rematch' }) } }) : null)));
+          ...(ctx.me && st.lesson ? lessonButtons(st, win) // a lesson: on to the next one, or the same board again (app.js, data-lesson)
+            : ctx.me && st.tutorial ? [h('button.tb-btn.primary.big', { type: 'button', 'data-tutorial': '', text: 'Play the tutorial again' })] // app.js, data-tutorial
+            : [ctx.me ? h('button.tb-btn.primary.big', { type: 'button', text: 'Rematch', on: { click: () => ctx.send({ type: 'rematch' }) } }) : null]))));
     host.append(el);
     results = { el, sig };
     if (ctx.settings.duration) el.querySelector('.tb-res-inner').animate([{ opacity: 0, transform: 'translateY(24px) scale(.98)' }, { opacity: 1, transform: 'none' }], { duration: 420, easing: 'cubic-bezier(.2,.7,.3,1)' });
+  }
+  function lessonButtons(st, win) {
+    const next = win && nextLesson(st.lesson);
+    return [
+      h('button.tb-btn', { type: 'button', 'data-lesson': st.lesson, text: win ? 'Play it again' : 'Try again' }),
+      next ? h('button.tb-btn.primary.big', { type: 'button', 'data-lesson': next.id, text: `Next: ${next.title}` }) : null,
+    ];
   }
   function sparkline(vals) {
     const w = 120, hgt = 30, max = Math.max(...vals, 1), min = Math.min(...vals, 0);

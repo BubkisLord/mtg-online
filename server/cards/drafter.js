@@ -31,6 +31,8 @@ const KIND = { creature: 'creature', creatures: 'creature', artifact: 'artifact'
 
 // "target creature an opponent controls" -> { filter: 'creature.notYou', upTo }; null if not understood.
 export function targetPhrase(s) {
+  // "target creature you control other than ~": another target creature you control
+  if (/^target .+ other than ~$/i.test(s.trim())) return targetPhrase(s.trim().replace(/^target /i, 'another target ').replace(/ other than ~$/, ''));
   // "up to two target …", "two target …", "X target …" / "up to X target …" (X: the sentinel, while drafting)
   let m = /^(?:(up to (one|two|three|four|five|7777)) |(two|three|four|five|7777) )?(?:another )?target (.+)$/i.exec(s.trim());
   if (/^any target$/i.test(s.trim())) return { filter: 'any' };
@@ -173,7 +175,7 @@ export function recipient(phrase, ctx = {}) {
   if (m && !/\btarget\b/.test(p) && (m[1] || /s$/.test(m[4]))) {
     const words = m[4].split(' ').map((w) => (KIND[w.toLowerCase()] || /^(non|token)/i.test(w) || COLOR[w.toLowerCase()] ? w.toLowerCase() : w));
     const head = [...words.slice(0, -1), words.at(-1) === 'creatures' ? 'creature' : SINGULAR(words.at(-1))].join(' ');
-    const f = filterOf(`${head} you control`);
+    const f = head === 'permanent' ? 'permanent.you' : filterOf(`${head} you control`); // "Permanents you control gain hexproof" (Heroic Intervention)
     if (f) return { to: `all:${f}${m[2] ? '.other' : ''}${m[3] ? '.attacking' : ''}` };
   }
   if ((m = /^(each|all) (other )?(attacking )?creatures?$/i.exec(p))) return { to: `all:creature${m[2] ? '.other' : ''}${m[3] ? '.attacking' : ''}` };
@@ -199,6 +201,8 @@ export function countPhrase(phrase) {
   let sc = /^((?:[+-]\d\/[+-]\d)|[a-z]+) counters? on ~$/.exec(p);
   if (sc) return `selfCounters:${sc[1]}`;
   if (/^colors? of mana spent to cast (?:this spell|it|~|this creature)$/.test(p)) return 'colorsSpent'; // Converge
+  // "for each Equipment attached to it", "for each Aura and Equipment attached to it": on the creature it pumps (layers.js)
+  if ((sc = /^(Equipment|Aura|Aura and Equipment) attached to it$/.exec(p))) return `attachedToIt:${sc[1].split(' and ').join('/')}`;
   let m = /^((?:[a-z]+ )*?)cards? in your graveyard$/.exec(p);
   if (m) {
     const quals = [];
@@ -277,7 +281,21 @@ export function sentence(s, ctx = {}) {
     try { return withX(r); } catch { return null; }
   }
   // An emblem: 'You get an emblem with "Creatures you control get +2/+2 and have flying."' (static only)
-  if ((m = /^You get an emblem with "(.+)"$/.exec(s))) { const t = m[1].endsWith('.') ? m[1] : `${m[1]}.`; const st = staticLine(t); return st ? { effects: [{ emblem: { static: st, text: t } }] } : null; }
+  // …or a triggered ability: 'Target opponent gets an emblem with "Whenever a player draws a card, you lose 2 life."'
+  if ((m = /^(You get|Target (?:player|opponent) gets) an emblem with "(.+)"$/.exec(s))) {
+    const t = m[2].endsWith('.') ? m[2] : `${m[2]}.`;
+    const st = staticLine(t);
+    let tr = null;
+    const tm = !st && TRIGGER.exec(t);
+    const ons = tm && triggerOn(tm[1]);
+    if (ons && ons.every((o) => !o.who)) {
+      const part = partOf(tm[2][0].toUpperCase() + tm[2].slice(1).replace(/\.$/, ''));
+      if (part && !part.target && !part.may) tr = ons.map((o) => ({ ...o, ...part, text: t }));
+    }
+    if (!st && !tr) return null;
+    const emblem = { ...(st && { static: st }), ...(tr && { triggers: tr }), text: t };
+    return /^Target/.test(m[1]) ? { target: { filter: /opponent/.test(m[1]) ? 'opponent' : 'player' }, effects: [{ emblem, to: 'target' }] } : { effects: [{ emblem }] };
+  }
   // Counted amounts: "Draw a card for each creature you control", "~ deals damage equal to the number
   // of Goblins you control to any target", "Target creature gets +X/+X until end of turn, where X is …"
   if ((m = /^(.+?) for each (.+)$/i.exec(s)) && countPhrase(m[2])) { const r = scaled(sentence(m[1], ctx), countPhrase(m[2])); if (r) return r; }
@@ -363,6 +381,7 @@ export function sentence(s, ctx = {}) {
   if ((m = new RegExp(`^${EXTRA}$`, 'i').exec(s)) && /additional combat/i.test(s)) return { effects: [extra(m[1])] };
   if ((m = new RegExp(`^untap (all creatures you control|all attacking creatures(?: you control)?|all creatures(?: you control)? that attacked this turn)(?:,)? and ${EXTRA}$`, 'i').exec(s))) return { effects: [{ untapAll: UNTAP[m[1].toLowerCase()] }, extra(m[2])] };
   if (/^you become the monarch$/i.test(s)) return { effects: [{ monarch: true }] };
+  if (/^the Ring tempts you$/i.test(s)) return { effects: [{ ringTempts: true }] };
   if (/^proliferate$/i.test(s)) return { effects: [{ proliferate: 1 }] };
   if ((m = /^proliferate (twice|three times)$/i.exec(s))) return { effects: [{ proliferate: m[1] === 'twice' ? 2 : 3 }] };
   if (/^(?:~|it) becomes an artifact creature until end of turn$/i.test(s)) return { effects: [{ becomeCreature: 'self' }] };
@@ -441,6 +460,25 @@ export function sentence(s, ctx = {}) {
     const words = m[1].trim().split(' ').filter(Boolean);
     if (words.every((w) => /^(creature|artifact|enchantment|land|instant|sorcery|planeswalker|legendary)$/.test(w))) return { effects: [{ topToHandIf: [...words.map((w) => w[0].toUpperCase() + w.slice(1)), ...(m[2] ? ['chosenType'] : [])] }] };
   }
+  // "You lose life equal to that permanent's mana value." after a destroy (Feed the Swarm)
+  if (/^you lose life equal to (?:that permanent's|that creature's|its) mana value$/i.test(s)) return { effects: [{ loseLife: { forEach: 'targetMv', times: 1 }, to: 'you' }] };
+  // "Draw cards equal to the greatest power among creatures you control" (Rishkar's Expertise, Return of the Wildspeaker)
+  if ((m = /^draw cards equal to the greatest power among (.+)$/i.exec(s))) {
+    const r0 = recipient(m[1]);
+    if (r0?.to?.startsWith('all:')) return { effects: [{ draw: { forEach: `greatestPower:${r0.to.slice(4)}`, times: 1 } }] };
+  }
+  // "Draw cards equal to the sacrificed creature's power" (Greater Good: the creature sacrificed to pay for it)
+  if ((m = /^draw cards equal to the sacrificed creature's (power|toughness)$/i.exec(s))) return { effects: [{ draw: { forEach: `sacrificed:${m[1].toLowerCase()}`, times: 1 } }] };
+  // "You may cast a spell with mana value 5 or less from your hand without paying its mana cost." (Rishkar's Expertise)
+  if ((m = /^you may cast a spell with mana value (\d+) or less from your hand without paying its mana cost$/i.exec(s))) return { effects: [{ castFromHandFree: { mvLe: Number(m[1]) } }] };
+  // "Each player who can't discards a card." after an edict (Plaguecrafter)
+  if (/^each player who can't discards a card$/i.test(s)) return { effects: [{ discardIfNoSacrifice: 1 }] };
+  // "When this Equipment enters, attach it to target Dwarf you control." (Dwarven Mattock)
+  if ((m = /^attach (?:it|~) to (target .+)$/i.exec(s)) && t(m[1]) && !t(m[1]).upTo && !t(m[1]).count) return { target: t(m[1]), effects: [{ attach: true }] };
+  // "Attach target Aura or Equipment you control to target creature you control." (Codsworth)
+  if ((m = /^attach target (Aura|Equipment|Aura or Equipment) you control to target creature you control$/i.exec(s))) return { target: { filter: `permanent.you.${m[1].split(' or ').join('/')}` }, target2: { filter: 'creature.you' }, effects: [{ attachTargets: true }] };
+  // after an edict: "You gain life equal to that creature's toughness." (Consuming Vapors: the sacrificed one)
+  if ((m = /^you gain life equal to (?:that creature's|the sacrificed creature's) (toughness|power)$/i.exec(s))) return { effects: [{ gainLife: { amount: m[1].toLowerCase() === 'power' ? 'sacrificedPower' : 'sacrificedToughness' } }] };
   // Bounce lands: "return a land you control to its owner's hand" (chosen as a target here)
   if (/^return a land you control to its owner's hand$/i.test(s)) return { target: { filter: 'land.you' }, effects: [{ toHand: true }] };
   if (/^(?:it|they|(?:a )?creatures? destroyed this way) can't be regenerated$/i.test(s)) return { effects: [] };
@@ -488,6 +526,8 @@ export function sentence(s, ctx = {}) {
     return { effects: [{ mill: num(m[4]), to: 'eventPlayer' }] };
   }
   if (ctx.on?.length && (m = /^~ deals (\d+) damage to (?:that player|defending player)$/i.exec(s))) return { effects: [{ damage: num(m[1]), to: 'eventPlayer' }] };
+  // Hellrider: "~ deals 1 damage to the player or planeswalker it's attacking" (or battle): what was attacked
+  if (ctx.on?.length && (m = /^~ deals (\d+) damage to the player(?:,? or planeswalker|, planeswalker,? or battle) (?:it|that creature)['’]s attacking$/i.exec(s))) return { effects: [{ damage: num(m[1]), to: 'eventDefender' }] };
   if ((m = /^counter target (activated or triggered ability|spell, activated ability, or triggered ability)$/i.exec(s))) return { target: { filter: /^spell/i.test(m[1]) ? 'spell.orAbility' : 'spell.ability' }, effects: [{ counter: 'target' }] };
   if ((m = /^counter (.+) unless its controller pays ((?:\{[0-9WUBRGC]\})+)$/i.exec(s)) && t(m[1])?.filter.startsWith('spell')) return { target: t(m[1]), effects: [{ counterUnless: m[2] }] };
   if ((m = /^counter (.+)$/i.exec(s)) && t(m[1])?.filter.startsWith('spell')) return { target: t(m[1]), effects: [{ counter: 'target' }] };
@@ -535,6 +575,18 @@ export function sentence(s, ctx = {}) {
   if ((m = /^IMPULSE (\d+)( NEXT| ENDSTEP)?$/.exec(s))) return { effects: [{ impulse: Number(m[1]), ...(m[2] === ' NEXT' && { untilNext: true }), ...(m[2] === ' ENDSTEP' && { untilEndStep: true }) }] };
   // "Put that many +1/+1 counters on ~" (the number from the trigger's event: cards discarded)
   if (/^put that many \+1\/\+1 counters on ~$/i.test(s)) return { effects: [{ addCounter: { forEach: 'eventN', times: 1 }, to: 'self' }] };
+  // the trigger's amount ("Whenever you gain life, …"): "that many", "that much"
+  const tm = /^put that many (\+1\/\+1|[a-z]+) counters on (target .+|~)$/i.exec(s);
+  if (tm) {
+    const n = { forEach: 'eventN', times: 1 };
+    if (tm[2] === '~') return { effects: [{ addCounter: { n, kind: tm[1] }, to: 'self' }] };
+    const tp = targetPhrase(tm[2]);
+    if (tp && !tp.upTo && !tp.count) return { target: tp, effects: [{ addCounter: { n, kind: tm[1] } }] };
+  }
+  // "When ~ leaves the battlefield, target opponent loses life equal to its power." (as it last was)
+  if (ctx.on?.includes('leaves') && (m = /^(target opponent|target player|each opponent) loses life equal to (?:its|~'s) power$/i.exec(s))) return /^each/i.test(m[1]) ? { effects: [{ loseLife: { forEach: 'eventPower', times: 1 }, to: 'eachOpponent' }] } : { target: { filter: m[1].replace(/^target /i, '').toLowerCase() }, effects: [{ loseLife: { forEach: 'eventPower', times: 1 } }] };
+  if ((m = /^(target opponent|target player|each opponent) loses that much life$/i.exec(s))) return /^each/i.test(m[1]) ? { effects: [{ loseLife: { forEach: 'eventN', times: 1 }, to: 'eachOpponent' }] } : { target: { filter: m[1].replace(/^target /i, '').toLowerCase() }, effects: [{ loseLife: { forEach: 'eventN', times: 1 } }] };
+  if (/^you gain that much life$/i.test(s)) return { effects: [{ gainLife: { forEach: 'eventN', times: 1 } }] };
   if ((m = /^investigate( twice)?$/i.exec(s))) return { effects: [{ createToken: { kind: 'Clue', n: m[1] ? 2 : 1 } }] };
   // "you lose 1 life and create a 1/1 …" (Bitterblossom): both halves templates, one target at most
   if ((m = /^(.+?) and ((?:create|draw|scry|surveil|investigate|you gain|you lose|mill|put|untap|after this) .+)$/i.exec(s))) {
@@ -579,6 +631,17 @@ export function partOf(text, ctx0 = {}) {
     if (!inner || inner.may || (pd[1] && !/^discard/i.test(pd[1]) && !kind)) return null;
     const cost = /^discard/i.test(pd[1]) ? { discard: 1, mark: 'paid' } : { sacrificeEach: { filter: `${kind}${pd[2].toLowerCase() === 'another' ? '.other' : ''}`, n: 1, label: kind }, to: 'you', mark: 'paid' };
     return { ...inner, may: true, do: [cost, ...inner.do.map((e) => ({ ...e, ifMarked: 'paid' }))] };
+  }
+  // "You may pay {2}. If you do, draw a card." (Dawn of Hope, Mentor of the Meek): asked as it resolves
+  const pp = /^You may pay (\{\d+\}|\{X\}, where X is less than or equal to the amount of life you gained)\. If you do, (.+)$/i.exec(text.trim());
+  if (pp) {
+    const x = /^\{X\}/.test(pp[1]);
+    const rest = pp[2].replace(/^draw X cards\b/, 'draw 7777 cards');
+    const inner = partOf(rest[0].toUpperCase() + rest.slice(1), ctx0);
+    if (!inner || inner.may || inner.target) return null;
+    const effs = inner.do.map((e) => (x && e.draw === 7777 ? { draw: { forEach: 'paidX', times: 1 } } : e));
+    if (x && !inner.do.some((e) => e.draw === 7777)) return null;
+    return { ...inner, do: [{ mayPay: x ? { xUpTo: { forEach: 'eventN', times: 1 } } : pp[1], mark: 'paid' }, ...effs.map((e) => ({ ...e, ifMarked: 'paid' }))] };
   }
   const ctx = { ...ctx0 };
   const out = { do: [] };
@@ -677,10 +740,11 @@ const FIXED = {
   'Whenever you cast a noncreature spell': 'youCastNoncreature', 'Whenever you cast a spell': 'youCast',
   'Whenever an opponent casts a spell': 'opponentCasts',
   'Whenever another creature you control dies': 'creatureYouControlDies',
+  'Whenever a player draws a card': 'anyoneDraws', 'Whenever you draw a card': 'youDraw', 'Whenever an opponent draws a card': 'opponentDraws',
   'Whenever you attack': 'youAttack', 'Whenever you gain life': 'youGainLife', 'Whenever you discard one or more cards': 'youDiscard',
   'Whenever one or more creatures you control attack': 'youAttack', 'Whenever you attack with one or more creatures': 'youAttack',
 };
-const EVENT = { enters: 'etb', 'enters the battlefield': 'etb', dies: 'dies', attacks: 'attacks', blocks: 'blocks', 'deals combat damage to a player': 'combatDamagePlayer' };
+const EVENT = { 'leaves the battlefield': 'leaves', enters: 'etb', 'enters the battlefield': 'etb', dies: 'dies', attacks: 'attacks', blocks: 'blocks', 'deals combat damage to a player': 'combatDamagePlayer' };
 // "creatures you control" -> "creature you control", "nontoken Elves you control" -> "nontoken Elf you control"
 function singularPhrase(p) {
   const wi = /^(.+?)( with .+)$/.exec(p);
@@ -706,6 +770,16 @@ export function triggerOn(words) {
     const subj = /^(an?|another) /.test(ct[5]) ? subjectOf(ct[5]) : null;
     return subj && subj.who ? [{ ...base, ...subj }] : null;
   }
+  // Tokens and sacrifices: "Whenever you create a token", "Whenever you sacrifice a Food",
+  // "Whenever you create or sacrifice a token" (Mirkwood Bats)
+  if (w === 'Whenever the Ring tempts you') return [{ on: 'ringTempts' }];
+  if (w === 'Whenever you create a token' || w === 'Whenever you create one or more tokens') return [{ on: 'youCreateToken' }];
+  if (w === 'Whenever you create or sacrifice a token') return [{ on: 'youCreateToken' }, { on: 'youSacrifice', filter: 'permanent.token' }];
+  let sx = /^Whenever you sacrifice (?:an?|another) (.+)$/.exec(w);
+  if (sx) {
+    const f = sx[1] === 'token' ? 'permanent.token' : /^[A-Z][a-z]+$/.test(sx[1]) ? `permanent.${sx[1]}` : filterOf(sx[1]);
+    return f ? [{ on: 'youSacrifice', filter: f }] : null;
+  }
   // "Whenever ~ attacks for the first time each turn" (Aurelia)
   if (w === 'Whenever ~ attacks for the first time each turn') return [{ on: 'attacks', first: true }];
   // "Whenever one or more other creatures you control enter / die / deal combat damage to a player":
@@ -717,6 +791,11 @@ export function triggerOn(words) {
     return subj ? [{ on, ...subj, batch: true }] : null;
   }
   // "Whenever you cast a creature spell of the chosen type", "Whenever you cast an instant or sorcery spell"
+  // Magecraft: "Whenever you cast or copy an instant or sorcery spell" (a copy counts too: Demonstrate, storm)
+  if (w === 'Whenever you cast or copy an instant or sorcery spell') return [{ on: 'youCastSpell', spell: ['spell.Instant', 'spell.Sorcery'] }, { on: 'youCopySpell', spell: ['spell.Instant', 'spell.Sorcery'] }];
+  // "Whenever you cast a spell with mana value 5 or greater" (Radagast), "… a creature spell with mana value 4 or less"
+  const mvc = /^Whenever (you cast|an opponent casts|a player casts) an? (?:(creature|noncreature|artifact|enchantment|instant|sorcery) )?spell with mana value (\d+) or (greater|less)$/.exec(w);
+  if (mvc) return [{ on: { 'you cast': 'youCastSpell', 'an opponent casts': 'opponentCastSpell', 'a player casts': 'anyoneCastSpell' }[mvc[1]], spell: ['spell', mvc[2] && (mvc[2] === 'noncreature' ? mvc[2] : mvc[2][0].toUpperCase() + mvc[2].slice(1)), `mv${mvc[4] === 'less' ? 'Le' : ''}${mvc[3]}`].filter(Boolean).join('.') }];
   const c = /^Whenever (you cast|an opponent casts|a player casts) (?:an? )?(.+?) spell( of the chosen type)?$/.exec(w);
   if (c) {
     const alts = c[2].split(' or ').map((a) => a.split(' '));
@@ -724,6 +803,7 @@ export function triggerOn(words) {
     const on = { 'you cast': 'youCastSpell', 'an opponent casts': 'opponentCastSpell', 'a player casts': 'anyoneCastSpell' }[c[1]];
     return [{ on, spell: alts.map((ws) => ['spell', ...ws.map((x) => (x === 'noncreature' ? x : x[0].toUpperCase() + x.slice(1))), ...(c[3] ? ['chosenType'] : [])].join('.')) }];
   }
+  if (w === 'When ~ leaves the battlefield') return [{ on: 'leaves' }];
   const m = /^When(?:ever)? (.+?) ((?:enters(?: the battlefield)?|dies|attacks|blocks|deals combat damage to a player)(?: or (?:enters|dies|attacks|blocks))?)$/.exec(w);
   if (!m) return null;
   const ons = m[2].split(' or ').map((e) => EVENT[e]);
@@ -757,16 +837,21 @@ export function filterOf(phrase) {
   if ((m = /^(.+?) with (flying|deathtouch|lifelink|trample|haste|vigilance|menace|reach|first strike|double strike|defender)$/.exec(rest))) { rest = m[1]; if (m[2].includes(' ')) return null; quals.push(m[2]); }
   if ((m = /^(.+?) (?:an opponent controls|your opponents control|you don't control)$/.exec(rest))) { rest = m[1]; quals.push('notYou'); }
   else if ((m = /^(.+?) you control$/.exec(rest))) { rest = m[1]; quals.push('you'); }
+  // "Dwarf or Equipment you control": either type (the 'Dwarf/Equipment' qualifier)
+  rest = rest.replace(/\b([A-Z][a-z]+) or ([A-Z][a-z]+)$/, (_, a, b) => `${SINGULAR(a)}/${SINGULAR(b)}`);
   const words = rest.split(' ');
   let kind = 'permanent';
   const last = words[words.length - 1];
   if (KIND[last] && !['player', 'opponent', 'spell'].includes(KIND[last])) { kind = KIND[last]; words.pop(); }
   for (const w of words) {
     if (w === 'token' || w === 'nontoken' || w === 'tapped' || w === 'untapped') quals.push(w);
+    else if (w === 'legendary' || w === 'nonlegendary') quals.push(w === 'legendary' ? 'Legendary' : 'nonLegendary');
     else if (COLOR[w]) quals.push(w);
     else if (/^non[a-z]+$/.test(w)) quals.push(w);
+    else if (/^non-[a-z]+$/i.test(w)) quals.push(`non${w[4].toUpperCase()}${w.slice(5).toLowerCase()}`); // "non-Human
     else if (KIND[w] && !['player', 'opponent', 'spell', 'permanent'].includes(KIND[w])) quals.push(KIND[w]);
     else if (/^[A-Z][a-z]+$/.test(w)) quals.push(SINGULAR(w));
+    else if (/^[A-Z][a-z]+\/[A-Z][a-z]+$/.test(w)) quals.push(w);
     else return null;
   }
   if (kind === 'permanent' && !quals.some((q) => /^[A-Z]/.test(q) || ['creature', 'artifact', 'enchantment', 'land', 'chosenType', 'token'].includes(q))) return null;
@@ -784,6 +869,8 @@ export function conditionOf(s) {
   if ((m = /^you control (?:an?|another) (.+)$/.exec(s))) { const f = filterOf(`${m[1]} you control`); return f ? { control: f } : null; }
   if (/^you have an enduring story$/.test(s)) return 'storied'; // Storied (triggers.js checkIf)
   if (/^you gained life this turn$/.test(s)) return { gainedLife: 1 };
+  if (/^a permanent left the battlefield under your control this turn$/.test(s)) return { revolt: true }; // Revolt
+  if (/^a Food entered the battlefield under your control this turn$/.test(s)) return { foodEntered: true };
   if ((m = /^you(?:'ve)? gained (\d+) or more life this turn$/.exec(s))) return { gainedLife: Number(m[1]) };
   if (/^you've cast a noncreature spell this turn$/.test(s)) return { castNoncreature: true };
   if (/^it's your (?:main phase|precombat main phase)$/.test(s)) return { mainPhase: true };
@@ -796,7 +883,7 @@ export function conditionOf(s) {
 }
 
 // Static abilities: anthems and granted keywords, for your creatures or the equipped one.
-const GRANTABLE = '(cantBlock|attacksEachCombat|unblockable|flying|haste|vigilance|trample|lifelink|deathtouch|reach|menace|first strike|double strike|indestructible|hexproof|shroud)';
+const GRANTABLE = '(cantBlock|attacksEachCombat|unblockable|flying|haste|vigilance|trample|lifelink|deathtouch|reach|menace|first strike|double strike|indestructible|hexproof|shroud|ward \\{\\d+\\})';
 const SINGULAR = (w) => ({ Elves: 'Elf', Dwarves: 'Dwarf', Wolves: 'Wolf', Werewolves: 'Werewolf', Thieves: 'Thief', Mice: 'Mouse', Octopi: 'Octopus', Harpies: 'Harpy', Allies: 'Ally', Fungi: 'Fungus', Sphinxes: 'Sphinx', Foxes: 'Fox', Lynxes: 'Lynx', Mercenaries: 'Mercenary', Homunculi: 'Homunculus', Djinn: 'Djinn', Phoenixes: 'Phoenix' }[w] || w.replace(/s$/, ''));
 function staticLine(line) {
   // "~ attacks each combat if able", "Juggernauts you control attack each combat if able"
@@ -810,6 +897,21 @@ function staticLine(line) {
     const inner = cond && staticLine(al[2][0].toUpperCase() + al[2].slice(1));
     if (inner) return inner.map((b) => ({ ...b, if: b.if ? [b.if, cond] : cond }));
   }
+  // Bruenor, Kíli: "You may pay {0} rather than pay the equip cost of the first equip ability you activate each turn."
+  if (/^You may pay \{0\} rather than pay the equip cost of the first equip ability you activate each turn\.$/.test(line)) return [{ freeEquip: 'first' }];
+  // "Artifacts and creatures you control have ward {1}." (Thorin), "Beasts and Birds you control have ward {1}."
+  // (Radagast: either type), "Commanders you control have ward {2}." (Codsworth)
+  const two = /^(Other )?(Artifacts|Creatures|Enchantments|Lands|Planeswalkers|[A-Z][a-z]+) and (artifacts|creatures|enchantments|lands|planeswalkers|[A-Z][a-z]+) you control (have .+?)\.$/.exec(line);
+  if (two) {
+    const KINDS = { Artifacts: 'artifact', Creatures: 'creature', Enchantments: 'enchantment', Lands: 'land', Planeswalkers: 'planeswalker' };
+    const other = two[1] ? '.other' : '';
+    if (/^[a-z]/.test(two[3])) two[3] = two[3][0].toUpperCase() + two[3].slice(1);
+    if (KINDS[two[2]] && KINDS[two[3]]) return staticBits([two[4]], `${KINDS[two[2]]}|${KINDS[two[3]]}.you${other}`);
+    if (!KINDS[two[2]] && !KINDS[two[3]]) return staticBits([two[4]], `permanent.you${other}.${SINGULAR(two[2])}/${SINGULAR(two[3])}`);
+    return null;
+  }
+  const cmd = /^Commanders you control (have .+?)\.$/.exec(line);
+  if (cmd) return staticBits([cmd[1]], 'permanent.you.commander');
   // Hardened Scales, Branching Evolution: "If one or more +1/+1 counters would be put on a creature you
   // control, that many plus one (twice that many) +1/+1 counters are put on it instead."
   const hs = /^If one or more ((?:[+-]\d\/[+-]\d|[a-z]+) )?counters would be put on (an? |another )(.+?), (that many plus one|twice that many) (?:[+-]\d\/[+-]\d |[a-z]+ )?counters are put on (?:it|that permanent|that creature) instead\.$/.exec(line);
@@ -827,10 +929,11 @@ function staticLine(line) {
     return [{ grant: [...G[pac[2]], ...(pac[3] ? G[pac[3]] : [])], filter: `${pac[1]}.enchanted` }];
   }
   // "~ gets +1/+0 for each other creature you control", "Equipped creature gets +1/+1 for each artifact you control"
-  const fe = /^(~|Equipped creature|Enchanted creature|(?:Other )?[Cc]reatures you control) gets? ([+-]\d+)\/([+-]\d+) for each (.+)\.$/.exec(line);
+  // "Each creature you control gets +2/+0 for each Equipment attached to it." (Bruenor: counted per creature)
+  const fe = /^(~|Equipped creature|Enchanted creature|(?:Other )?[Cc]reatures you control|Each (?:other )?creature you control) gets? ([+-]\d+)\/([+-]\d+) for each (.+)\.$/.exec(line);
   if (fe && countPhrase(fe[4])) {
     const c = countPhrase(fe[4]);
-    const filter = fe[1] === '~' ? 'creature.self' : /^Equipped/.test(fe[1]) ? 'creature.equipped' : /^Enchanted/.test(fe[1]) ? 'creature.enchanted' : /^Other/.test(fe[1]) ? 'creature.you.other' : 'creature.you';
+    const filter = fe[1] === '~' ? 'creature.self' : /^Equipped/.test(fe[1]) ? 'creature.equipped' : /^Enchanted/.test(fe[1]) ? 'creature.enchanted' : /^(Other|Each other)/.test(fe[1]) ? 'creature.you.other' : 'creature.you';
     return [{ anthem: [{ forEach: c, times: Number(fe[2]) }, { forEach: c, times: Number(fe[3]) }], filter }];
   }
   // "~ gets +2/+2 as long as you control a Dragon", "As long as it's your turn, ~ has first strike", "~ can't block"
@@ -914,6 +1017,10 @@ function activatedLine(line, name) {
   if (lc) { lifeCost = lc[2] ? Number(lc[2]) : 'commanderColors'; line = lc[1] + line.slice(lc[0].length); }
   const rc = new RegExp(`^([^:]*?),? Remove ${N} ((?:[+-]\\d\\/[+-]\\d)|[a-z]+) counters? from ~(?=:)`).exec(line);
   if (rc) { removeCounters = { n: num(rc[2]), kind: rc[3] }; line = rc[1] + line.slice(rc[0].length); }
+  // "Sacrifice two Foods", "Sacrifice three artifacts": that many, as the cost
+  let sacrificeN = 0;
+  const sn = /(Sacrifice) (two|three|four|five) ([A-Za-z]+?)s(?=:)/.exec(line);
+  if (sn) { sacrificeN = num(sn[2]); line = line.replace(sn[0], `${sn[1]} a ${sn[3]}`); }
   const m = /^((?:\{[^}]+\}|, )*(?:, )?(?:Sacrifice ~|Sacrifice (?:a|an|another) [A-Za-z]+)?): (.+?)(?: Activate only as a sorcery\.)?$/.exec(line);
   if (!m || !m[1] || /\bAdd\b/.test(m[2])) return null;
   // "Sacrifice a Goblin", "Sacrifice another creature": a cost paid with one of your permanents
@@ -935,7 +1042,7 @@ function activatedLine(line, name) {
   let part;
   try { part = partOf(m[2]); } finally { xFromCost = was; }
   if (!part) return null;
-  return { cost, ...(sacrificeCost && { sacrificeCost }), ...(removeCounters && { removeCounters }), ...(lifeCost != null && { lifeCost }), ...(/Activate only as a sorcery\.$/.test(line) ? { speed: 'sorcery' } : {}), ...(once && { oncePerTurn: true }), ...part, ...(onlyIf && { if: part.if ? [part.if, onlyIf] : onlyIf }), text: (oi ? `${shown}${oi[0]}` : shown).replace(/~/g, name) };
+  return { cost, ...(sacrificeCost && { sacrificeCost }), ...(sacrificeN > 1 && { sacrificeN }), ...(removeCounters && { removeCounters }), ...(lifeCost != null && { lifeCost }), ...(/Activate only as a sorcery\.$/.test(line) ? { speed: 'sorcery' } : {}), ...(once && { oncePerTurn: true }), ...part, ...(onlyIf && { if: part.if ? [part.if, onlyIf] : onlyIf }), text: (oi ? `${shown}${oi[0]}` : shown).replace(/~/g, name) };
 }
 
 // What a Clone may copy and its exceptions ("it's an artifact in addition to its other types", "it
@@ -1050,18 +1157,19 @@ function draftStation(card) {
 // then "I — …", "II, III — …" lines. Each chapter is a trigger on the lore counter reaching it
 // (triggers.js); it enters with one lore counter, gets one more as its controller's precombat main
 // phase begins (turns.js), and is sacrificed once its last chapter has left the stack (sba). Other
-// lines (an Enchantment Creature Saga's keywords) draft as usual. "Read ahead" stays manual.
+// lines (an Enchantment Creature Saga's keywords) draft as usual. Read ahead: a chapter chosen as it enters.
 const ROMAN = { I: 1, II: 2, III: 3, IV: 4, V: 5, VI: 6 };
 function draftSaga(card) {
   const lines = String(card.text || '').split('\n').map((l) => l.trim()).filter(Boolean);
-  if (lines.some((l) => /^Read ahead\b/.test(l))) return null;
+  // Read ahead: it enters with as many lore counters as the chapter chosen; lower chapters don't trigger
+  const readAhead = lines.some((l) => /^Read ahead\b/.test(l));
   const name = card.name;
-  const script = { status: 'full', drafted: true, entersWith: { lore: 1 } };
+  const script = { status: 'full', drafted: true, entersWith: { lore: readAhead ? 'chapter' : 1 }, ...(readAhead && { readAhead: true }) };
   const manual = [];
   const rest = [];
   let last = 0;
   for (const l of lines) {
-    if (/^\(As this Saga enters/.test(l)) continue;
+    if (/^\(As this Saga enters/.test(l) || /^Read ahead\b/.test(l)) continue;
     const m = /^((?:I|II|III|IV|V|VI)(?:, (?:I|II|III|IV|V|VI))*) — (.+)$/.exec(l);
     if (!m) { if (!KEYWORD_LINE(l)) rest.push(l); continue; } // keywords work from the card itself
     const ns = m[1].split(', ').map((r) => ROMAN[r]);
@@ -1100,6 +1208,8 @@ function draftScriptX(card) {
   if (SKIP_TYPES.test(type)) return null;
   const name = card.name;
   const short = name.split(/,| of | the /)[0];
+  const first0 = /\bLegendary\b/.test(String(card.type || '')) && !/,/.test(name) ? name.split(' ')[0] : null;
+  const first = first0 && first0.length > 3 && first0 !== short && /^[A-Z][\p{L}'-]+$/u.test(first0) ? first0 : null;
   const lines = String(card.text || '').split('\n').map((l) => l.trim()).filter(Boolean);
   if (!lines.length) return null;
   const script = { status: 'full', drafted: true };
@@ -1136,14 +1246,15 @@ function draftScriptX(card) {
   }
   // A modal trigger: "Whenever ~ attacks or blocks, choose one —" then "• …" lines. Its controller
   // picks the mode as it triggers (triggers.js); a line the drafter can't read leaves it manual.
-  for (let ti = lines.findIndex((l) => !spell && / choose one —$/.test(l)); ti >= 0; ti = lines.findIndex((l, i) => i > ti && !spell && / choose one —$/.test(l))) {
+  for (let ti = lines.findIndex((l) => !spell && / choose (?:one|one or both) —$/.test(l)); ti >= 0; ti = lines.findIndex((l, i) => i > ti && !spell && / choose (?:one|one or both) —$/.test(l))) {
+    const both = / choose one or both —$/.test(lines[ti]);
     let j = ti + 1;
     const bullets = [];
     for (; j < lines.length && lines[j].startsWith('•'); j++) bullets.push(lines[j].replace(/^•\s*/, ''));
     let head = stripReminder(lines[ti]).split(name).join('~');
     if (short.length > 3 && short !== name) head = head.split(short).join('~'); // "When Atsushi dies, choose one —"
     head = head.replace(selfWords, '~');
-    const m = TRIGGER.exec(head.replace(/, choose one —$/, ', X'));
+    const m = TRIGGER.exec(head.replace(/, choose (?:one|one or both) —$/, ', X'));
     const ons = m && triggerOn(m[1]);
     if (!ons || bullets.length < 2) continue;
     const self = ons.every((o) => !o.who) ? 'self' : 'eventObject';
@@ -1155,7 +1266,7 @@ function draftScriptX(card) {
       return part && { ...part, text: b.replace(/\.$/, '') };
     });
     if (modes.some((x) => !x)) continue;
-    for (const o of ons) (script.triggers ||= []).push({ ...o, modes, text: `${m[1].replace(/~/g, name)}, choose one` });
+    for (const o of ons) (script.triggers ||= []).push({ ...o, modes, ...(both && { choose: 2 }), text: `${m[1].replace(/~/g, name)}, choose ${both ? 'one or both' : 'one'}` });
     lines.splice(ti, j - ti);
     did = true;
     ti -= 1;
@@ -1189,6 +1300,8 @@ function draftScriptX(card) {
     if (KEYWORD_LINE(raw) || MANA_LINE(raw)) continue;
     let line = stripReminder(raw).replace(/^Converge — /, '').split(name).join('~');
     if (short.length > 3 && short !== name) line = line.split(short).join('~');
+    // a legendary card goes by its first name ("Legolas Greenleaf": "Legolas can't be blocked…")
+    if (first) line = line.replace(new RegExp(`\\b${first}\\b`, 'g'), '~');
     line = line.replace(selfWords, '~').replace(/\bput (?:it|that card) onto\b/, 'put it onto');
     if (!line) continue;
     let m;
@@ -1203,6 +1316,8 @@ function draftScriptX(card) {
     // Storied: an enduring story once you control three artifacts, legendaries and/or Sagas (checkIf 'storied')
     if (/^Storied$/.test(line)) continue;
     if (/^(?:This spell|~) can't be countered\.$/.test(line)) { script.uncounterable = true; did = true; continue; }
+    // blocking rules read from the text in combat (combat.js evasion, cantBlock, declareBlockers)
+    if (!spell && /^(?:~ can't be blocked by creatures with power \d+ or (?:less|greater)|Creatures with power less than (?:~|this creature)'s power can't block it|~ can't be blocked except by three or more creatures|~ can't block unless you control an? [A-Z][a-z]+(?: or (?:an? )?[A-Z][a-z]+)?)\.$/.test(line)) { did = true; continue; }
     if (!spell && (m = /^~ enters with an? (charge|\+1\/\+1) counter on (?:it|him|her|them) for each time (?:it|he|she|they) (?:was|were) kicked\.$/.exec(line))) { (script.entersWith ||= {})[m[1]] = 'kicked'; did = true; continue; }
     if (!spell && /^~ enters tapped\.$/.test(line)) { script.entersTapped = true; did = true; continue; }
     if (!spell && /^~ enters tapped unless you control two or more basic lands\.$/.test(line)) { script.entersTapped = { unlessBasics: 2 }; did = true; continue; }
@@ -1305,9 +1420,14 @@ function draftScriptX(card) {
       continue;
     }
     // A planeswalker's loyalty ability: "+1: …", "−3: …", "0: …" (sorcery speed, one each turn)
+    // "−X: …": X is chosen as it's activated (that many loyalty counters come off; X in the effect)
     if (!spell && /\bPlaneswalker\b/.test(type) && (m = /^([+−-]?)(\d+|X): (.+)$/.exec(line))) {
-      const part = m[2] !== 'X' && partOf(m[3]);
-      if (part) { (script.activated ||= []).push({ cost: '', loyalty: (m[1] && m[1] !== '+' ? -1 : 1) * Number(m[2]), speed: 'sorcery', ...part, text: raw.replace(/\.$/, '') }); did = true; } else { manual = true; (script.manual ||= []).push(stripReminder(raw)); }
+      const isX = m[2] === 'X';
+      const wasX = xFromCost;
+      xFromCost = isX;
+      let part;
+      try { part = (!isX || (m[1] && m[1] !== '+')) && partOf(m[3]); } finally { xFromCost = wasX; }
+      if (part) { (script.activated ||= []).push({ cost: '', loyalty: isX ? 0 : (m[1] && m[1] !== '+' ? -1 : 1) * Number(m[2]), ...(isX && { loyaltyX: true }), speed: 'sorcery', ...part, text: raw.replace(/\.$/, '') }); did = true; } else { manual = true; (script.manual ||= []).push(stripReminder(raw)); }
       continue;
     }
     if (!spell && /\bPlaneswalker\b/.test(type) && /^~ can be your commander\.$/.test(line)) continue;

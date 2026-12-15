@@ -43,6 +43,7 @@ export function syncStack(game, now = Date.now()) {
     if (!players.length) { resolveTop(game); continue; }
     const endsAt = now + (game.options.responseWindow || 4) * 1000;
     game.priority = { uid, players, passed: [], holding: [], endsAt, baseEndsAt: endsAt };
+    for (const pid of players) { const x = game.playerById(pid); if (x) x.passUntil = null; } // something to answer: "Pass until…" ends
     return;
   }
   game.priority = null;
@@ -59,7 +60,7 @@ export function resolveTop(game, uid = top(game)) {
   const o = game.objects.get(uid);
   if (o.ability) { resolveScripted(game, o, scriptFor(game, o), o.ability.name, { ask }); return; }
   const card = game.card(o.card);
-  const face = castFaces(card)[o.face || 0];
+  const face = castFaces(card)[o.face || 0] ?? (o.face ? { name: card?.faces?.[o.face]?.name, type: card?.faces?.[o.face]?.type } : undefined); // a transformed spell: its back face
   const type = face?.type ?? card?.type ?? o.token?.types?.join(' ') ?? '';
   const permanent = o.faceDown || isPermanentType(type);
   const name = o.faceDown ? 'A face-down spell' : (face?.name || game.cardName(o));

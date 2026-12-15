@@ -4,6 +4,9 @@
 import { esc, icon, SIGIL, avatar, pips, dialog, openSettings, getSettings, onSettingsChange } from './settings.js';
 import { initDecks, openLibrary, openBuilder, refreshDecks, getDecks, cardData, deckThumb, groupOf, GROUP_ORDER, hoverCard, hideHover } from './decks.js';
 import { initOfficial, openOfficial } from './official.js';
+import { installWiki, WIKI_KEY, closeWiki } from './wiki.js';
+import { LESSONS, lessonsDone } from './lesson-data.js';
+import { tutorialGameDone } from './guide-data.js';
 
 const $ = (id) => document.getElementById(id);
 window.$ = $; // gamepad.js (a classic script) uses it
@@ -49,7 +52,7 @@ async function api(path, opts = {}) {
   return data;
 }
 
-const TITLES = { lobby: 'The Table', waiting: 'Waiting room', table: 'In game', decks: 'Deck library', builder: 'Deckbuilder', official: 'Official decks' };
+const TITLES = { lobby: 'MTG Online', waiting: 'Waiting room', table: 'In game', decks: 'Deck library', builder: 'Deckbuilder', official: 'Official decks' };
 function show(name) {
   if (screen === name) return;
   screen = name;
@@ -59,8 +62,8 @@ function show(name) {
     el.classList.toggle('hidden', !on);
     if (on) { el.classList.remove('enter'); void el.offsetWidth; el.classList.add('enter'); }
   }
-  document.title = name === 'waiting' && state ? `Table ${state.code} · The Table` : name === 'lobby' ? 'The Table' : `${TITLES[name]} · The Table`;
-  if (name === 'lobby') { refreshOpenGames(); loadRecord(); }
+  document.title = name === 'waiting' && state ? `Table ${state.code} · MTG Online` : name === 'lobby' ? 'MTG Online' : `${TITLES[name]} · MTG Online`;
+  if (name === 'lobby') { refreshOpenGames(); loadRecord(); renderLearn(); }
 }
 
 // ---------------------------------------------------------------- seats remembered per game (reconnects)
@@ -146,6 +149,14 @@ let table = null, tableFor = null, tableLoading = null;
 async function loadPreview() {
   if (preview) return preview;
   try { preview = await import('./preview.js'); } catch (e) { console.warn('preview.js is not available yet:', e.message); preview = null; }
+  // Customise in any card's preview: my art for that card, in every deck I play (a game in progress
+  // shows it on my copies at once). Custom cards and tokens have no printings to choose from.
+  import('./customise.js').then((cz) => {
+    cz.loadMyArt(api);
+    preview?.setArtChoices?.((card) => cz.myArt()[card.id] || null);
+    preview?.setCustomiser?.((card) => (ME?.player && /^[0-9a-f-]{36}$/.test(card?.id || '') && !card.isToken && !card.token ? () => cz.openCardArt({ api, toast, card }) : null));
+    cz.onArtChange((card, print) => { if (state && state.phase !== 'lobby' && ws?.readyState === 1) send({ type: 'looks', card, print }); });
+  });
   return preview;
 }
 function ensureTable() {
@@ -219,7 +230,7 @@ async function leaveTable() {
   if (leaving || !state) return;
   leaving = true;
   try {
-    const playing = state.phase === 'playing' && !state.spectator;
+    const playing = state.phase === 'playing' && !state.spectator && !state.practice; // a practice game needs no warning
     if (playing && !(await askConfirm('Your seat stays yours: you can come back from the tavern while the game is on.', { title: 'Leave the table?', ok: 'Leave', cancel: 'Stay' }))) return;
     send({ type: 'leave' });
     if (state?.phase === 'ended') forgetSeat(state.code);
@@ -368,6 +379,11 @@ function setupTavern() {
   tile('builderBtn', 'hammer', 'Deckbuilder', 'Search every card; build, tune and check');
   tile('editorBtn', 'quill', 'Card editor', 'Design custom cards and sets', '<span class="tag">Soon</span>');
   tile('reviewsBtn', 'seal', 'Reviews', 'Decks waiting for your approval', '<span class="tag">Soon</span>');
+  $('wikiBtn').innerHTML = icon('help');
+  $('wikiBtn').title = `Rules wiki (${WIKI_KEY})`;
+  $('wikiBtn').setAttribute('aria-label', 'Rules wiki');
+  renderLearn();
+  renderLearnNudge();
   $('decksBtn').onclick = () => openLibrary();
   $('builderBtn').onclick = () => openBuilder(null);
   $('refreshCards').innerHTML = `${icon('refresh')}Update card data`;
@@ -375,6 +391,40 @@ function setupTavern() {
   $('refreshCards').onclick = async () => {
     try { await api('/api/scryfall', { method: 'POST' }); toast('Downloading the latest card data in the background…'); pollCards(); } catch (e) { toast(e.message, 'error'); }
   };
+}
+
+// "Learn to play" on the main screen: the Tutorial game (a whole game, guided step by step:
+// public/guide-data.js) and the short tutorials, one idea each (public/lesson-data.js), ticked when won.
+// app.js starts them from data-tutorial / data-lesson. Drawn again each time the main screen shows.
+function renderLearn() {
+  const box = $('learnBody');
+  if (!box) return;
+  const done = lessonsDone();
+  const played = tutorialGameDone();
+  const n = LESSONS.filter((l) => done.has(l.id)).length;
+  box.innerHTML = `
+    <button type="button" class="learn-hero${played ? ' done' : ''}" data-tutorial>
+      <span class="learn-kicker">Tutorial${played ? ' · finished' : ''}</span>
+      <span class="learn-title">Your first game</span>
+      <span class="learn-desc">A whole game against a bot, one step at a time: lands, spells, attacking and blocking.</span>
+      <span class="btn primary sm learn-go">${played ? 'Play it again' : 'Start the tutorial'}${icon('chevron')}</span>
+    </button>
+    <div class="learn-side">
+      <div class="learn-sub"><span>Short tutorials</span><span class="learn-n">${n ? `${n} of ${LESSONS.length} done` : 'a minute or two each'}</span></div>
+      <div class="learn-list">${LESSONS.map((l) => `<button type="button" class="learn-item${done.has(l.id) ? ' done' : ''}" data-lesson="${esc(l.id)}" title="${esc(l.blurb)}"><span class="learn-tick">${done.has(l.id) ? icon('check') : ''}</span><span class="learn-name">${esc(l.title)}</span></button>`).join('')}</div>
+    </div>`;
+}
+
+// First visit: offer the Tutorial game until it's started or dismissed.
+function renderLearnNudge() {
+  const box = $('learnNudge');
+  let dismissed = false;
+  try { dismissed = !!localStorage.getItem('mtg.learn.nudged'); } catch { /* blocked */ }
+  if (dismissed || tutorialGameDone() || lessonsDone().size || !ME.player) { box.innerHTML = ''; return; }
+  box.innerHTML = `<div class="learn-nudge">${icon('help')}<span><b>New to Magic?</b> The tutorial walks you through a whole game against a bot.</span><span class="spacer"></span><button class="btn sm primary" data-tutorial>Start the tutorial</button><button class="btn ghost sm" data-nudge-off>Not now</button></div>`;
+  const off = () => { try { localStorage.setItem('mtg.learn.nudged', '1'); } catch { /* blocked */ } box.innerHTML = ''; };
+  box.querySelector('[data-nudge-off]').onclick = off;
+  box.querySelector('[data-tutorial]').addEventListener('click', off);
 }
 
 async function cardStatus() {
@@ -458,6 +508,48 @@ function botDeckWarning(id) {
   return `<div class="seat-botwarn" title="Bots only understand the cards the table runs by itself. ${s.total - s.full} of this deck's ${s.total} cards need playing by hand, so the bot will play them badly or not at all, and won't use the deck as well as it otherwise could.">⚠ ${pct}% automated: the bot will play it less well</div>`;
 }
 
+// The host gives a bot a deck (only decks legal in this mode are offered; the server checks again).
+// A deck that isn't fully automated gets a popup saying what that means, with a reroll.
+let botWarnOpen = null;
+function setBotDeck(pid, id) {
+  send({ type: 'botDeck', playerId: pid, id });
+  const d = deckById(id), s = d?.scripted;
+  if (s && s.full < s.total) botDeckPopup(pid, d);
+  else botWarnOpen?.close(null);
+}
+function rerollBotDeck(pid) {
+  const cur = state?.players.find((x) => x.id === pid)?.deck;
+  const list = legalDecks().filter((d) => d.id !== cur);
+  if (!list.length) return toast(`No other deck is legal in ${state.mode.name}`, 'error');
+  const d = list[Math.floor(Math.random() * list.length)];
+  toast(`Rerolled: ${d.name}`);
+  setBotDeck(pid, d.id);
+}
+function botDeckPopup(pid, d) {
+  botWarnOpen?.close(null);
+  const s = d.scripted, hand = s.total - s.full, pct = Math.round((100 * s.full) / Math.max(1, s.total));
+  const bot = state.players.find((x) => x.id === pid);
+  const fullOnes = legalDecks().filter((x) => x.scripted && x.scripted.full >= x.scripted.total && x.id !== d.id);
+  const dlg = dialog({
+    cls: 'botwarn-dlg',
+    title: 'Not fully automated',
+    body: `<div class="botwarn-hero">${icon('alert')}<div><b>${esc(d.name)}</b><span>for ${esc(bot?.name || 'the bot')}</span></div></div>
+      <div class="botwarn-meter" role="meter" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100" aria-label="Automated"><i style="width:${pct}%"></i></div>
+      <div class="botwarn-nums"><span><b>${s.full}</b> automated</span><span><b>${hand}</b> by hand</span><span><b>${pct}%</b></span></div>
+      <p>Bots only understand the cards the table runs by itself. The bot plays the other ${hand} card${hand === 1 ? '' : 's'} as best it can, often not at all, so it won't use this deck as well as it could.</p>
+      ${fullOnes.length ? `<p class="muted">${fullOnes.length} fully automated deck${fullOnes.length === 1 ? ' is' : 's are'} legal in ${esc(state.mode.name)}.</p>` : ''}`,
+    foot: `${fullOnes.length ? '<button class="btn ghost" data-full>Pick a fully automated one</button>' : ''}<button class="btn ghost" data-reroll>${icon('dice')}Reroll</button><button class="btn primary" data-close>Keep it</button>`,
+    onOpen: (el, close) => {
+      el.querySelector('[data-reroll]').onclick = () => { close(null); rerollBotDeck(pid); };
+      const f = el.querySelector('[data-full]');
+      if (f) f.onclick = () => { close(null); const x = fullOnes[Math.floor(Math.random() * fullOnes.length)]; toast(`${bot?.name || 'The bot'} plays ${x.name}`); setBotDeck(pid, x.id); };
+      el.querySelector('.btn.primary').focus();
+    },
+  });
+  botWarnOpen = dlg;
+  dlg.done.then(() => { if (botWarnOpen === dlg) botWarnOpen = null; });
+}
+
 function legalDecks() {
   if (!state) return [];
   return getDecks().filter((d) => d.legal?.[state.options.mode]);
@@ -468,7 +560,7 @@ function renderWaiting() {
   $('waitCode').textContent = state.code;
   $('waitMode').textContent = m.name;
   $('shareLink').textContent = `${location.origin}/?game=${state.code}`;
-  document.title = `Table ${state.code} · The Table`;
+  document.title = `Table ${state.code} · MTG Online`;
 
   // seats
   const n = Math.min(4, Math.max(m.maxPlayers, state.players.length));
@@ -484,7 +576,7 @@ function renderWaiting() {
       <div class="seat-name">${p.id === (state.host ?? state.players[0]?.id) ? `<span title="Host">${icon('crown')}</span>` : ''}<span>${esc(p.name)}</span></div>
       ${p.bot ? '<span class="tag bot-tag" title="Played by the server: lands, creatures, attacks, blocks and counters">Bot</span>' : ''}
       ${p.bot && host
-    ? `<select class="seat-bot-deck" data-bot-deck="${esc(p.id)}" aria-label="${esc(p.name)}'s deck">${(legalDecks().some((x) => x.id === p.deck) ? [] : [{ id: p.deck || '', name: p.deckName || 'No deck' }]).concat(legalDecks()).map((x) => `<option value="${esc(x.id)}"${x.id === p.deck ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select>`
+    ? `<div class="seat-bot-pick"><select class="seat-bot-deck" data-bot-deck="${esc(p.id)}" aria-label="${esc(p.name)}'s deck">${(legalDecks().some((x) => x.id === p.deck) ? [] : [{ id: '', name: 'No legal deck' }]).concat(legalDecks()).map((x) => `<option value="${esc(x.id)}"${x.id === p.deck ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select><button class="icon-btn die-btn" data-bot-reroll="${esc(p.id)}" title="Reroll: another random deck legal in ${esc(m.name)}" aria-label="Reroll ${esc(p.name)}'s deck">${icon('dice')}</button></div>`
     : `<div class="seat-deck${p.deckName ? '' : ' none'}">${p.deckName ? esc(p.deckName) : p.connected ? (p.id === me ? 'Pick a deck below' : 'Choosing a deck…') : 'Away'}</div>`}
       ${p.bot ? botDeckWarning(p.deck) : ''}
       ${d ? pips(d.identity) : '<span class="pips-gap"></span>'}
@@ -495,10 +587,10 @@ function renderWaiting() {
   $('seats').innerHTML = seatsHtml.join('');
   for (const b of $('seats').querySelectorAll('[data-copy-invite]')) b.onclick = () => copyText($('shareLink').textContent, 'Invite link copied');
   for (const b of $('seats').querySelectorAll('[data-add-bot]')) b.onclick = () => send({ type: 'addBot' });
-  for (const sel of $('seats').querySelectorAll('[data-bot-deck]')) sel.onchange = () => {
-    send({ type: 'botDeck', playerId: sel.dataset.botDeck, id: sel.value });
-    const s = deckById(sel.value)?.scripted;
-    if (s && s.full < s.total) toast(`Bots can play this deck, but ${s.total - s.full} of its ${s.total} cards aren't automated: the bot plays those as best it can (often not at all), so it won't use the deck as well as it could.`, 'warn');
+  for (const sel of $('seats').querySelectorAll('[data-bot-deck]')) sel.onchange = () => { if (sel.value) setBotDeck(sel.dataset.botDeck, sel.value); };
+  for (const b of $('seats').querySelectorAll('[data-bot-reroll]')) b.onclick = () => {
+    b.classList.remove('rolling'); void b.offsetWidth; b.classList.add('rolling');
+    rerollBotDeck(b.dataset.botReroll);
   };
   for (const b of $('seats').querySelectorAll('[data-kick]')) b.onclick = async () => {
     const p = state.players.find((x) => x.id === b.dataset.kick);
@@ -511,6 +603,9 @@ function renderWaiting() {
   if ($('houseRules').dataset.sig !== sig) {
     $('houseRules').dataset.sig = sig;
     $('modeCards').innerHTML = Object.values(STATIC.modes).map((x) => `<button class="mode-card${x.id === o.mode ? ' on' : ''}" data-mode="${x.id}" ${host ? '' : 'disabled'} aria-pressed="${x.id === o.mode}"><b class="mode-name">${esc(x.name)}</b><span class="players">${playersRange(x)} players</span><span>${esc(MODE_BLURB[x.id] || '')}</span></button>`).join('');
+    const howto = { '1v1': ['tutorial:basics', 'New to Magic? How to play'], ffa: ['tutorial:ffa', 'How free-for-all differs from a duel'], commander: ['tutorial:commander', 'How Commander works'] }[o.mode];
+    $('modeHowto').classList.toggle('hidden', !howto);
+    if (howto) { $('modeHowto').dataset.wiki = howto[0]; $('modeHowto').textContent = howto[1]; }
     for (const b of $('modeCards').querySelectorAll('[data-mode]')) b.onclick = () => { if (b.dataset.mode !== o.mode) send({ type: 'option', key: 'mode', value: b.dataset.mode }); };
     const dis = host ? '' : 'disabled';
     $('houseRules').innerHTML = `
@@ -658,8 +753,23 @@ async function loadPreviewHandlers() {
   renderHeroFan();
   cardStatus().catch(() => {});
   loadPreviewHandlers();
+  installWiki();
   connect();
 })();
+
+// A practice game (server 'practice'): me against a bot, with the coach's tips. data-tutorial starts
+// the Tutorial game (public/guide-data.js), data-lesson="<id>" a short tutorial (public/lesson-data.js)
+// and data-practice a plain one; never out of a real game in play, but out of a practice game is fine.
+document.addEventListener('click', (e) => {
+  const b = e.target.closest?.('[data-practice], [data-lesson], [data-tutorial]');
+  if (!b) return;
+  e.preventDefault();
+  if (!ME?.player) { toast('Log in as a player to play a practice game', 'error'); return; }
+  if (state && me && (state.phase === 'playing' || state.phase === 'mulligan') && !state.spectator && !state.practice) { toast('Finish or leave this game first', 'error'); return; }
+  closeWiki();
+  wantRoom = true;
+  send(b.dataset.lesson ? { type: 'practice', lesson: b.dataset.lesson } : b.hasAttribute('data-tutorial') ? { type: 'practice', tutorial: true } : { type: 'practice' });
+});
 
 // keyboard: Esc from the deck screens goes back
 addEventListener('keydown', (e) => {

@@ -73,6 +73,13 @@ export function allStatics(game) {
 }
 function readStatics(game) {
   const out = [];
+  // "As long as this card is in your graveyard and you control a Mountain, …" (Anger): `graveyardStatic`
+  for (const p of game.players || []) for (const uid of (p.lost ? [] : game.zones.byPlayer[p.id]?.graveyard || [])) {
+    const o = game.objects.get(uid);
+    const gs = o && scriptOf(game, o)?.graveyardStatic;
+    if (!gs || (gs.ifControl && !game.zones.battlefield.some((u) => { const x = game.objects.get(u); return x.controller === p.id && new RegExp(`\\b${gs.ifControl}\\b`).test(game.card(x.card)?.type || x.token?.types || ''); }))) continue; // printed types: no layers here
+    for (const ab of gs.static) out.push({ ...ab, source: uid, controller: p.id });
+  }
   for (const uid of game.zones.battlefield) {
     const o = game.objects.get(uid);
     for (const ab of scriptOf(game, o)?.static || []) {
@@ -91,7 +98,19 @@ function holds(game, cond, source, controller) {
 const num = (v) => (/^-?\d+$/.test(String(v)) ? Number(v) : null);
 const isCreatureType = (type) => /\bCreature\b/.test(type);
 
-export function characteristics(game, o) { return compute(game, o); }
+export function characteristics(game, o) {
+  const c = compute(game, o);
+  // the Ring's first ability: "Your Ring-bearer is legendary …"
+  if (o.zone === 'battlefield' && ringBearerOf(game, o.controller) === o.uid && !/\bLegendary\b/.test(c.type)) return { ...c, type: `Legendary ${c.type}` };
+  return c;
+}
+// The Ring (the Lord of the Rings cards): a player's Ring-bearer, while it is on the battlefield under their control.
+export function ringBearerOf(game, pid) {
+  const p = game.playerById?.(pid);
+  const u = p?.ring?.bearer;
+  const o = u && game.objects.get(u);
+  return o && o.zone === 'battlefield' && o.controller === pid ? u : null;
+}
 const cdaReading = new Set();
 
 function compute(game, o) {
@@ -100,13 +119,15 @@ function compute(game, o) {
   const keywords = new Set(f.keywords.map((k) => String(k).toLowerCase()));
   if (o.token || o.copied?.token) for (const k of KEYWORD_WORDS) if (new RegExp(`(^|[\\s,.])${k}([\\s,.]|$)`, 'i').test(f.text)) keywords.add(k);
   for (const k of o.temp?.keywords || []) keywords.add(CAMEL[String(k).toLowerCase()] || String(k).toLowerCase());
-  const c = { name: f.name, type: String(f.type), creature: isCreatureType(String(f.type)), keywords, colors: f.colors, text: f.text, power: null, toughness: null };
+  const c = { name: f.name, type: String(f.type), creature: isCreatureType(String(f.type)), keywords, colors: o.addColors?.length ? [...new Set([...(f.colors || []), ...o.addColors])] : f.colors, text: f.text, power: null, toughness: null };
   // a crewed Vehicle (or anything that "becomes an artifact creature until end of turn")
   // a Spacecraft is an artifact creature once it has enough charge counters ("It's an artifact creature at 8+")
   const station = o.zone === 'battlefield' && scriptOf(game, o)?.station;
   if (station?.creatureAt != null && !c.creature && (o.counters?.charge || 0) >= station.creatureAt) { c.creature = true; c.type = c.type.replace(/\bArtifact\b/, 'Artifact Creature'); }
   if (o.temp?.creature && !c.creature) { c.creature = true; c.type = c.type.replace(/^((?:Legendary )?(?:Artifact ))?/, (x) => `${x || 'Artifact '}Creature `).replace(/\s+/g, ' '); }
   const onField = o.zone === 'battlefield';
+  // "becomes an artifact in addition to its other types" until end of turn (Stone by Sunlight)
+  for (const t of (onField && o.temp?.types) || []) if (!new RegExp(`\\b${t}\\b`).test(c.type)) c.type = c.type.replace(/^((?:Legendary |Snow )*)/, `$1${t} `);
   // "Until end of turn, this land becomes a 3/3 red and green Elemental creature with hexproof. It's
   // still a land." (o.temp.animate), and earthbend's lasting 0/0 creature with haste (o.animated)
   const anim = onField ? o.temp?.animate || o.animated : null;
@@ -135,8 +156,10 @@ function compute(game, o) {
   }
   const add = (dp, dt) => { if (p != null) p += dp; if (t != null) t += dt; };
   add(...counterPT(o.counters)); // +1/+1, -1/-1, +2/+1, -0/-1 …
+  // hone counters: "Each hone counter on an Equipment grants +1/+0 to equipped creature"
+  if (onField && c.creature) for (const u of game.zones.battlefield) { const e = game.objects.get(u); if (e.attachedTo === o.uid && e.counters?.hone > 0) add(e.counters.hone, 0); }
   for (const [dp, dt] of o.temp?.pump || []) add(dp, dt);
-  for (const s of statics) if (s.anthem && matches(game, s.filter || 'creature.you', o, s)) { const [dp, dt] = withAmounts(game, s.anthem, s); add(dp, dt); }
+  for (const s of statics) if (s.anthem && matches(game, s.filter || 'creature.you', o, s)) { const [dp, dt] = withAmounts(game, s.anthem, { ...s, subject: o.uid }); add(dp, dt); }
   c.power = p; c.toughness = t;
   return c;
 }

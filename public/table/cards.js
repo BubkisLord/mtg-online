@@ -8,13 +8,13 @@
 //       .tb-upright  (counters and the P/T plate: follow the card's footprint but never rotate)
 import { renderCard } from '../card-frame.js';
 import { ptCounter } from '../counters.js';
-import { h, cardOf, cardBack, effectivePT, printedPT, esc, ICON, cardName, isCreature, isSick } from './util.js';
+import { h, cardOf, cardBack, sleeveOf, effectivePT, printedPT, esc, ICON, cardName, isCreature, isSick } from './util.js';
 
 const COUNTER_SHORT = { '+1/+1': '+1/+1', '-1/-1': '−1/−1', loyalty: '', charge: 'Charge', time: 'Time', lore: 'Lore', shield: 'Shield', stun: 'Stun', oil: 'Oil', fade: 'Fade', age: 'Age' };
 
 export function objSignature(state, obj, size) {
   const c = cardOf(state, obj);
-  return `${size}|${obj.card || ''}|${obj.token ? JSON.stringify(obj.token) : ''}|${obj.faceDown ? 1 : 0}|${obj.face || 0}|${c ? `${c.id}${c.artId ? `@${c.artId}` : ''}` : 'x'}`;
+  return `${size}|${obj.card || ''}|${obj.token ? JSON.stringify(obj.token) : ''}|${obj.faceDown ? 1 : 0}|${obj.face || 0}|${obj.art || ''}|${sleeveOf(state, obj.owner) || ''}|${c ? `${c.id}${c.artId ? `@${c.artId}` : ''}` : 'x'}`;
 }
 
 // width expression for a card: px string or CSS var expression
@@ -34,16 +34,16 @@ export function fillObjNode(ctx, el, obj, size, { showOwnFaceDown = true } = {})
   if (el._sig !== sig) {
     el._sig = sig;
     face.replaceChildren();
-    if (obj.faceDown && !(showOwnFaceDown && card)) face.append(cardBack());
+    if (obj.faceDown && !(showOwnFaceDown && card)) face.append(cardBack('', sleeveOf(state, obj.owner)));
     else if (obj.faceDown && card) {
-      face.append(cardBack('tb-back-own'));
+      face.append(cardBack('tb-back-own', sleeveOf(state, obj.owner)));
       face.append(h('div.tb-peekname', { text: cardName(card, obj.face || 0) }));
     } else if (card) {
       const node = renderCard(card, { size, face: obj.face || 0, status: card.status || 'manual', eager: true });
       node.style.setProperty('--w', 'var(--cw)');
       if (card.isToken) node.classList.add('tb-token');
       face.append(node);
-    } else face.append(cardBack());
+    } else face.append(cardBack('', sleeveOf(state, obj.owner)));
   }
   el.classList.toggle('tapped', !!obj.tapped);
   el.classList.toggle('attacking', !!obj.attacking);
@@ -62,6 +62,7 @@ export function fillObjNode(ctx, el, obj, size, { showOwnFaceDown = true } = {})
   const counters = Object.entries(obj.counters || {}).filter(([, n]) => n);
   let html = '';
   for (const [kind, n] of counters) {
+    if (kind === 'loyalty' && el.querySelector('.tb-face .cf-loyalty span')) continue; // shown in the frame's own shield
     if (kind === 'loyalty') { html += `<span class="tb-badge loyalty" title="Loyalty ${n}">${n}</span>`; continue; }
     if (kind === '+1/+1' || kind === '-1/-1') { html += `<span class="tb-badge ${kind === '+1/+1' ? 'plus' : 'minus'}" title="${n} ${esc(kind)} counter${n > 1 ? 's' : ''}">${kind === '+1/+1' ? '+' : '−'}${n}/${kind === '+1/+1' ? '+' : '−'}${n}</span>`; continue; }
     const pt = ptCounter(kind);
@@ -77,6 +78,17 @@ export function fillObjNode(ctx, el, obj, size, { showOwnFaceDown = true } = {})
   // P/T on the card's own box: the numbers it has now. Toughness shows what is left after damage;
   // a number below the printed one is red, above it green. (Previews keep the printed numbers.)
   const pt = card && !obj.faceDown ? effectivePT(card, obj) : null;
+  // loyalty: the frame's shield shows the counters it has now (green above printed, red below)
+  const shield = el.querySelector('.tb-face .cf-loyalty span');
+  if (shield) {
+    if (shield._printed == null) shield._printed = shield.textContent;
+    const now = obj.counters?.loyalty;
+    const want = onBf && now != null ? String(now) : shield._printed;
+    if (shield.textContent !== want) shield.textContent = want;
+    const was = Number(shield._printed);
+    shield.parentElement.classList.toggle('tb-loy-up', onBf && now != null && now > was);
+    shield.parentElement.classList.toggle('tb-loy-down', onBf && now != null && now < was);
+  }
   const box = el.querySelector('.tb-face .cf-pt span');
   const ptEl = el.querySelector('.tb-ptmod');
   let ptHtml = '';

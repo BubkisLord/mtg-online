@@ -82,6 +82,8 @@ export function matches(game, filter, target, ctx = {}) {
     if (q === 'notYou') { if (o.controller === ctx.controller) return false; continue; }
     if (q === 'other') { if (o.uid === ctx.source) return false; continue; }
     if (q === 'self') { if (o.uid !== ctx.source) return false; continue; }
+    // "target creature defending player controls": the player the attack event names
+    if (q === 'defending') { const d = ctx.event?.defender ?? ctx.event?.player; if (!d || o.controller !== d) return false; continue; }
     if (q === 'attacking') { if (!o.attacking) return false; continue; }
     if (q === 'attackedThisTurn') { if (!o.temp?.attacked) return false; continue; }
     if (q === 'tapped') { if (!o.tapped) return false; continue; }
@@ -95,6 +97,7 @@ export function matches(game, filter, target, ctx = {}) {
     if (non) {
       const w = non[1];
       if (COLOR[w.toLowerCase()]) { if (colorsOf(game, o).includes(COLOR[w.toLowerCase()])) return false; continue; }
+      if (KEYWORD_WORDS.includes(w.toLowerCase())) { if (live(game, o).keywords.has(w.toLowerCase())) return false; continue; } // "without flying": nonflying
       if (hasType(line, w)) return false;
       continue;
     }
@@ -102,6 +105,11 @@ export function matches(game, filter, target, ctx = {}) {
     if (q === 'permanentCard') { if (hasType(line, 'Instant') || hasType(line, 'Sorcery')) return false; continue; }
     if (q === 'instantOrSorcery') { if (!hasType(line, 'Instant') && !hasType(line, 'Sorcery')) return false; continue; }
     if (q === 'commander') { if (!o.isCommander) return false; continue; }
+    if (q === 'historic') { if (!hasType(line, 'Legendary') && !hasType(line, 'Artifact') && !hasType(line, 'Saga')) return false; continue; }
+    if (q === 'withX') { if (!/\{X\}/.test(game.card(o.card)?.cost || '')) return false; continue; } // "a spell with {X} in its mana cost"
+    if (q === 'colorless') { if (colorsOf(game, o).length) return false; continue; }
+    if (q === 'blockedWithLegend') { if (!game.turn?.blockedWithLegend?.[o.uid]) return false; continue; } // You Cannot Pass!
+    if (q === 'notCommander') { if (o.isCommander) return false; continue; }
     if (KEYWORD_WORDS.includes(q)) { if (!live(game, o).keywords.has(q)) return false; continue; }
     const pw = /^power(\d+)$/.exec(q);
     if (pw) { if (!((live(game, o).power ?? 0) >= Number(pw[1]))) return false; continue; }
@@ -121,6 +129,11 @@ export function matches(game, filter, target, ctx = {}) {
       if (is !== (q === 'chosenType')) return false;
       continue;
     }
+    // "a creature with the least power among creatures they control" (Witch-king)
+    if (q === 'leastPower') { const ps = game.zones.battlefield.map((u) => game.objects.get(u)).filter((x) => x.controller === o.controller && hasType(typeLine(game, x), 'Creature')).map((x) => live(game, x).power ?? 0); if ((live(game, o).power ?? 0) > Math.min(...ps)) return false; continue; }
+    // "the greatest power among creatures that player controls" (Professor Onyx): among its controller's
+    if (q === 'greatestPower') { const ps = game.zones.battlefield.map((u) => game.objects.get(u)).filter((x) => x.controller === o.controller && hasType(typeLine(game, x), 'Creature')).map((x) => live(game, x).power ?? 0); if ((live(game, o).power ?? 0) < Math.max(...ps)) return false; continue; }
+    if (q === 'colored') { if (!colorsOf(game, o).length && !(live(game, o).colors || []).length) return false; continue; } // "that's one or more colors"
     if (q === 'noCounters') { if (Object.values(o.counters || {}).some((n) => n > 0)) return false; continue; }
     if (/^[A-Z]\w*\//.test(q)) { if (!q.split('/').some((t) => hasType(line, t) || (isSubtype(t) && isChangeling(game, o, line)))) return false; continue; } // "Goblin or Orc"
     if (/^[A-Z]/.test(q)) { if (!hasType(line, q) && !(isSubtype(q) && isChangeling(game, o, line))) return false; continue; }
@@ -134,16 +147,75 @@ export function matches(game, filter, target, ctx = {}) {
 // a number. spec: a filter (permanents on the battlefield, or cards in graveyards with the `card` kind),
 // 'hand' (cards in the controller's hand) or 'opponents'.
 export function countOf(game, spec, ctx = {}) {
+  // "that card's power" (Mirkwood Elk): the first target's printed power, wherever it went
+  if (spec === 'targetPower') { const o = game.objects.get(ctx.targets?.[0]); const c = o && game.card(o.card); return Math.max(0, parseInt(c?.pt?.[0] ?? c?.power, 10) || 0); }
+  if (spec === 'votes') return ctx.votes || 0; // a vote's outcome: the votes this player or permanent got
+  // "the number of opponents who voted for a choice you didn't vote for" (ctx.event: the finished vote)
+  if (spec === 'disagreedOpponents') {
+    const votes = ctx.event?.votes || [];
+    const mine = new Set(votes.filter(([p]) => p === ctx.controller).map(([, x]) => x));
+    return new Set(votes.filter(([p, x]) => p !== ctx.controller && !mine.has(x)).map(([p]) => p)).size;
+  }
   if (spec === 'life') return game.playerById(ctx.controller)?.life || 0; // "equal to your life total"
   if (spec === 'hand') return game.zones.byPlayer[ctx.controller]?.hand?.length || 0;
   // X: the value chosen as the spell was cast or the ability activated (or the permanent was cast with)
   if (spec === 'X') { const st = game.objects.get(ctx.stackUid); return (st?.x ?? game.objects.get(ctx.source)?.x) || 0; }
   // "for each +1/+1 counter on ~": its counters, or as it last existed (a dies trigger's event)
+  // "the greatest power among creatures you control" (Rishkar's Expertise): 'greatestPower:<filter>'
+  if (String(spec).startsWith('greatestPower:')) {
+    const f = spec.slice('greatestPower:'.length);
+    return Math.max(0, ...game.zones.battlefield.map((u) => game.objects.get(u)).filter((x) => matches(game, f, x, ctx)).map((x) => live(game, x).power || 0));
+  }
+  // "the sacrificed creature's power" (Greater Good): what paid for the ability or spell, as it last was
+  if (String(spec).startsWith('sacrificed:')) {
+    const k = spec.slice('sacrificed:'.length);
+    return Math.max(0, (game.objects.get(ctx.stackUid)?.sacrificed || []).reduce((n, x) => n + (x[k] || 0), 0));
+  }
+  // "that permanent's mana value" (Feed the Swarm): the target, as it last was
+  if (spec === 'targetToughness') { const o = game.objects.get((ctx.targets || [])[0]); return o?.zone === 'battlefield' ? Math.max(0, live(game, o).toughness || 0) : 0; } // "life equal to its toughness" (before it's destroyed)
+  if (spec === 'targetMv') { const t = (ctx.targets || [])[0]; const o = t && game.objects.get(t); return o ? manaValueOf(game, o) : ctx.targetMvs?.[0] ?? 0; }
+  // "for each Equipment attached to it" (Bruenor): what is attached to the creature being pumped (ctx.subject)
+  if (String(spec).startsWith('attachedToIt:')) {
+    const kinds = spec.slice('attachedToIt:'.length).split('/');
+    return game.zones.battlefield.filter((u) => { const x = game.objects.get(u); return ctx.subject && x.attachedTo === ctx.subject && kinds.some((k) => hasType(typeLine(game, x), k)); }).length;
+  }
   if (String(spec).startsWith('selfCounters:')) {
     const kind = spec.slice('selfCounters:'.length);
     const src = game.objects.get(ctx.source);
     return (src?.zone === 'battlefield' ? src.counters?.[kind] : (ctx.event?.counters || ctx.event?.snap?.counters)?.[kind]) || 0;
   }
+  if (spec === 'lifeGainedThisTurn') return game.playerById(ctx.controller)?.lifeGainedThisTurn || 0; // "the amount of life you gained this turn"
+  // "its power" in a leaves-the-battlefield trigger: as it last was
+  if (spec === 'eventPower') { const s = ctx.event?.snap; return s ? Math.max(0, characteristics(game, s).power ?? 0) : 0; }
+  if (spec === 'paidX') return game.objects.get(ctx.stackUid)?.resolving?.paidX || 0; // "pay {X}… If you do, draw X cards"
+  // amass "When you do": the amassed Army's power (Foray of Orcs, Grishnákh)
+  if (spec === 'armyPower') { const u = game.objects.get(ctx.stackUid)?.amassed; const a = u && game.objects.get(u); return a?.zone === 'battlefield' ? Math.max(0, live(game, a).power || 0) : 0; }
+  if (spec === 'sacrificedCount') return (game.objects.get(ctx.stackUid)?.sacrificed || []).length; // "for each creature sacrificed this way"
+  if (spec === 'sacrificedLegendary') return (game.objects.get(ctx.stackUid)?.sacrificed || []).some((x) => x.legendary) ? 1 : 0;
+  // "that spell's mana value" (Saruman): the spell a cast trigger is about
+  if (spec === 'eventMv') { const s = game.objects.get(ctx.event?.uid); return s ? manaValueOf(game, s) : 0; }
+  // "the number of instant and sorcery cards in that player's graveyard" (The Mouth of Sauron): the target player's
+  if (spec === 'targetGraveyardSpells') { const t = (ctx.targets || []).find((x) => game.playerById(x)); return t ? (game.zones.byPlayer[t]?.graveyard || []).filter((u) => /\b(Instant|Sorcery)\b/.test(typeLine(game, game.objects.get(u)))).length : 0; }
+  // "for each artifact that player controls" (Cavern-Hoard Dragon): the player the event is about
+  if (spec === 'eventPlayerArtifacts') { const pid = ctx.event?.player; return game.zones.battlefield.filter((u) => { const o = game.objects.get(u); return o.controller === pid && hasType(typeLine(game, o), 'Artifact'); }).length; }
+  // "equal to the damage dealt to target opponent this turn" (Knollspine Dragon)
+  if (spec === 'targetDamageThisTurn') { const t = (ctx.targets || []).find((x) => game.playerById(x)); return t ? game.playerById(t).damageThisTurn || 0 : 0; }
+  if (spec === 'flashback') return game.objects.get(ctx.stackUid)?.flashback ? 1 : 0; // "If this spell was cast from a graveyard"
+  if (spec === 'selfToughness') { const s = game.objects.get(ctx.source); return s?.zone === 'battlefield' ? Math.max(0, live(game, s).toughness || 0) : 0; }
+  if (spec === 'selfPower') { const s = game.objects.get(ctx.source); return s?.zone === 'battlefield' ? Math.max(0, live(game, s).power || 0) : 0; } // "equal to its power"
+  if (spec === 'isMonarch') return game.monarch === ctx.controller ? 1 : 0;
+  // Shared Animosity: the other attackers sharing a creature type with the creature the event is about
+  if (spec === 'sharedTypeAttackers') {
+    const me = game.objects.get(ctx.event?.uid);
+    if (!me) return 0;
+    const subs = (x) => (typeLine(game, x).split(/\s+[—-]\s+/)[1] || '').split(/\s+/).filter(Boolean);
+    const mine = subs(me);
+    return game.zones.battlefield.map((u) => game.objects.get(u)).filter((x) => x.uid !== me.uid && x.attacking && subs(x).some((t) => mine.includes(t))).length;
+  }
+  if (spec === 'cardsInHands') return game.players.filter((p) => !p.lost).reduce((n, p) => n + (game.zones.byPlayer[p.id]?.hand.length || 0), 0); // "the total number of cards in all players' hands"
+  // "that creature's power" before it's destroyed (Azog); "if you controlled that creature"
+  if (spec === 'targetLivePower') { const o = game.objects.get(ctx.targets?.[0]); return o?.zone === 'battlefield' ? Math.max(0, live(game, o).power || 0) : 0; }
+  if (spec === 'targetYours') { const o = game.objects.get(ctx.targets?.[0]); return o?.zone === 'battlefield' && o.controller === ctx.controller ? 1 : 0; }
   if (spec === 'eventN') return ctx.event?.n || 0; // "that many": the trigger's count (cards discarded)
   if (spec === 'commanderCasts') return game.playerById(ctx.controller)?.commanderCasts || 0; // "the number of times it's been cast from the command zone"
   if (spec === 'opponents') return game.players.filter((p) => !p.lost && p.id !== ctx.controller).length;
@@ -156,11 +228,13 @@ export function countOf(game, spec, ctx = {}) {
   return n;
 }
 // A value with counts in it ({ forEach: spec, times?, plus? }, anywhere inside arrays and objects) -> numbers.
+const NESTED = new Set(['do', 'most', 'each', 'perVoted', 'unvoted']);
 export function withAmounts(game, v, ctx = {}) {
   if (Array.isArray(v)) return v.map((x) => withAmounts(game, x, ctx));
   if (v && typeof v === 'object') {
     if ('forEach' in v) return countOf(game, v.forEach, ctx) * (v.times ?? 1) + (v.plus || 0);
-    return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, withAmounts(game, x, ctx)]));
+    // nested effect lists (a vote's outcomes, "you may …") are worked out when they run
+    return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, NESTED.has(k) ? x : withAmounts(game, x, ctx)]));
   }
   return v;
 }

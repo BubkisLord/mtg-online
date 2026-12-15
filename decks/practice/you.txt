@@ -1,0 +1,17 @@
+// The learner's deck in a practice game (index.js 'practice'): plain creatures, two pump and burn
+// spells and one equipment, every card run by the engine, so the coach's tips always fit.
+About
+Name Practice: Red-Green
+
+Deck
+4 Llanowar Elves
+4 Monastery Swiftspear
+4 Grizzly Bears
+4 Gray Ogre
+4 Trained Armodon
+4 Craw Wurm
+4 Lightning Bolt
+4 Giant Growth
+4 Bonesplitter
+12 Mountain
+12 Forest

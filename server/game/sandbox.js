@@ -4,7 +4,7 @@
 import { resolveTop } from './stack.js';
 import { GameError } from './errors.js';
 import { ZONES, isHiddenZone, zoneList, newObject, moveObject, drawCards, shuffleLibrary, canSee, cleanType, searchOptions, searchWords, setController, graveyardOptions, graveyardPut } from './zones.js';
-import { nextStep, endTurn, playerLeaves, isAway, AWAY_MS, untapPermanents, discardToHandSize } from './turns.js';
+import { afterBlocks, nextStep, endTurn, playerLeaves, isAway, AWAY_MS, untapPermanents, discardToHandSize } from './turns.js';
 import { maybeBeginPlay } from './mulligan.js';
 import { COMBAT } from './combat.js';
 import { castFaces, isLandType, isPermanentType, paymentFor, applyPayment, costText, manaSources, timingProblem, landProblem, landPlayFrom, altCostsFor, painOf, kickerOf, kickedCost, helpAvailable, helpFrom, reboundNow, freeFromExile } from './mana.js';
@@ -18,6 +18,8 @@ import { scriptInfo } from '../cards/status.js';
 import { characteristics, isCreature } from './layers.js';
 import { rand } from './util.js';
 import { startCascade, cascadeCount } from './cascade.js';
+import { startDemonstrate, hasDemonstrate } from './demonstrate.js';
+import { lifeGained } from './statics.js';
 
 const COLORS = ['W', 'U', 'B', 'R', 'G', 'C'];
 // The game moves on only once the stack has resolved (its windows take a few seconds at most).
@@ -141,7 +143,7 @@ export const SANDBOX = {
     if (late && !a.anyway) throw new GameError(`Lands are played ${late}`);
     // Only casting (command zone -> stack) counts for commander tax; putting it straight onto the battlefield is not a cast.
     const fromCommand = o.zone === 'command' && o.isCommander && to === 'stack';
-    const enter = to === 'battlefield' ? { payLife: a.payLife === true, color: typeof a.color === 'string' ? a.color.slice(0, 1) : null, type: typeof a.chooseType === 'string' ? a.chooseType : null, copy: typeof a.copy === 'string' ? a.copy.slice(0, 40) : null } : null;
+    const enter = to === 'battlefield' ? { payLife: a.payLife === true, color: typeof a.color === 'string' ? a.color.slice(0, 1) : null, type: typeof a.chooseType === 'string' ? a.chooseType : null, copy: typeof a.copy === 'string' ? a.copy.slice(0, 40) : null, protector: typeof a.protector === 'string' ? a.protector.slice(0, 40) : null, chapter: Number.isInteger(a.chapter) ? a.chapter : null } : null;
     const { obj } = moveObject(game, o, to, { index, faceDown: !!a.faceDown, controller, by: p.id, enter });
     if (fromCommand) {
       const owner = game.playerById(o.owner);
@@ -171,8 +173,11 @@ export const SANDBOX = {
     if (o.zone === 'exile' && o.adventureBy && (a.face ?? 0) !== 0) throw new GameError('A card on an adventure is cast as its creature');
     const card = game.card(o.card);
     const faces = castFaces(card);
-    const face = a.face == null ? 0 : int(a.face, 'face', 0, Math.max(0, faces.length - 1));
-    const f = faces[face];
+    // a defeated Siege, cast transformed (its back face) free from exile as its trigger resolves
+    const transformed = a.transformed === true;
+    if (transformed && !(o.zone === 'exile' && o.castTransformedBy === p.id && card?.faces?.length > 1)) throw new GameError('Only a defeated Siege is cast transformed, as its trigger resolves');
+    const face = transformed ? 1 : a.face == null ? 0 : int(a.face, 'face', 0, Math.max(0, faces.length - 1));
+    const f = transformed ? { face: 1, name: card.faces[1].name, cost: '', type: card.faces[1].type || '' } : faces[face];
     if (f && isLandType(f.type)) throw new GameError('Lands are played, not cast');
     const to = a.to ?? 'stack';
     if (to !== 'stack' && to !== 'battlefield') throw new GameError('A spell goes on the stack');
@@ -182,14 +187,18 @@ export const SANDBOX = {
     // Timing: sorcery-speed spells wait for your main phase and an empty stack. `anyway` is the escape
     // for cards that change the rules (flash from another card, "cast as though it had flash").
     // Rebound: cast from exile in its controller's upkeep, without paying its mana cost
-    const rebound = o.zone === 'exile' && (reboundNow(game, o, p.id) || freeFromExile(game, o, p.id)); // rebound, Hideaway: free
+    const freeYard = o.zone === 'graveyard' && !!o.playableBy?.fromGraveyard && o.playableBy.pid === p.id && o.playableBy.turn === game.turn?.number;
+    const exileAfterFree = freeYard && !!o.playableBy.exileAfter;
+    const rebound = transformed || (o.zone === 'exile' && (reboundNow(game, o, p.id) || freeFromExile(game, o, p.id))) // rebound, Hideaway, a Siege's back face: free
+      || (o.zone === 'hand' && o.playableBy?.fromHand && o.playableBy.pid === p.id && o.playableBy.turn === game.turn?.number) // Rishkar's Expertise
+      || freeYard; // Goblin Dark-Dwellers: free from a graveyard
     const late = rebound ? null : timingProblem(game, p.id, card, f);
     if (late && !a.anyway) throw new GameError(`${name} can be cast ${late}`);
     // An alternative cost (flashback from a graveyard, evoke, spectacle): named, or flashback by
     // itself for a card cast from a graveyard that has it.
     const alts = altCostsFor(game, p.id, card);
     let alt = null;
-    if (a.alt != null || (o.zone === 'graveyard' && alts.some((x) => x.from === 'graveyard'))) {
+    if (a.alt != null || (o.zone === 'graveyard' && !freeYard && alts.some((x) => x.from === 'graveyard'))) {
       alt = alts.find((x) => x.alt === (a.alt ?? 'flashback'));
       if (!alt) throw new GameError(`${name} has no ${a.alt} cost`);
       if ((alt.from === 'graveyard') !== (o.zone === 'graveyard')) throw new GameError(alt.from === 'graveyard' ? `${name} is cast with ${alt.alt} from your graveyard` : `${name} is cast for its ${alt.alt} cost from your hand`);
@@ -294,14 +303,18 @@ export const SANDBOX = {
       record(game, { type: 'discards', pid: p.id, n: 1 });
       game.emit('discard', { uid: discarded.uid, text: `${p.name} discarded ${game.cardName(discarded)} to cast ${name}.` }, { by: p.id });
     }
+    const sacWas = sacrificed && (({ power, toughness, type }) => ({ power: power || 0, toughness: toughness || 0, legendary: /\bLegendary\b/.test(type) }))(characteristics(game, sacrificed));
     if (sacrificed) {
-      moveObject(game, sacrificed, 'graveyard', { by: p.id, quiet: true });
+      moveObject(game, sacrificed, 'graveyard', { by: p.id, quiet: true, sacrifice: true });
       game.emit('sacrifice', { uid: sacrificed.uid, text: `${p.name} sacrificed ${game.cardName(sacrificed)} to cast ${name}.` }, { by: p.id });
     }
     const from = o.zone;
     // What it chooses as it enters ("choose a creature type"): kept on the spell until it resolves.
     const copy = typeof a.copy === 'string' ? a.copy.slice(0, 40) : null; // Clone: what it enters as a copy of ('none': itself)
-    const enter = typeof a.chooseType === 'string' && cleanType(a.chooseType) ? { type: cleanType(a.chooseType), copy } : copy ? { copy } : null;
+    const protector = typeof a.protector === 'string' ? a.protector.slice(0, 40) : null; // a battle: the opponent who protects it
+    const chapter = Number.isInteger(a.chapter) ? a.chapter : null; // Read ahead: the chapter it enters on
+    const picks = { type: typeof a.chooseType === 'string' && cleanType(a.chooseType) ? cleanType(a.chooseType) : null, copy, protector, chapter };
+    const enter = Object.values(picks).some(Boolean) ? Object.fromEntries(Object.entries(picks).filter(([, v]) => v)) : null;
     let obj;
     if (copyOf) { // the copy goes on the stack; the creature stays
       obj = newObject(game, { card: o.card, owner: p.id, controller: p.id, zone: 'stack', token: { spellCopy: true, name, text: card?.faces?.[face]?.text || '' } });
@@ -309,14 +322,16 @@ export const SANDBOX = {
       copyOf.prepared = false;
     } else ({ obj } = moveObject(game, o, to, { by: p.id, controller: p.id, enter: to === 'battlefield' ? enter : null }));
     if (obj && enter && to === 'stack') obj.enter = enter;
-    if (obj && face && ['modal_dfc', 'adventure', 'prepare', 'split'].includes(card?.layout)) obj.face = face;
+    if (obj && face && (transformed || ['modal_dfc', 'adventure', 'prepare', 'split'].includes(card?.layout))) obj.face = face;
     if (obj && targets) obj.targets = targets;
     if (obj && modes) obj.modes = modes;
     if (obj && modeTargets) obj.modeTargets = modeTargets;
     if (obj && x) obj.x = x;
     if (obj && colorsSpent) obj.colorsSpent = colorsSpent;
     if (obj && kicked) obj.kicked = kicked;
+    if (obj && sacWas && to === 'stack') obj.sacrificed = [sacWas];
     if (obj && alt?.alt === 'flashback') obj.flashback = true;
+    if (obj && exileAfterFree) obj.exileAfter = true; // "If that spell would be put into your graveyard, exile it instead"
     // Rebound: cast from a hand, it's exiled as it resolves (effects.js / stack.js)
     if (obj && to === 'stack' && from === 'hand' && (card?.keywords || []).some((k) => /^rebound$/i.test(k))) obj.rebound = true;
     if (obj && alt?.alt === 'evoke') obj.evoked = true;
@@ -329,9 +344,12 @@ export const SANDBOX = {
         const cp = newObject(game, { card: obj.card, owner: obj.owner, controller: obj.controller, zone: 'stack', token: { spellCopy: true, name, text: card?.text || '' } });
         Object.assign(cp, { face: obj.face, targets: obj.targets ? [...obj.targets] : undefined, modes: obj.modes, modeTargets: obj.modeTargets?.map((ts) => ts && [...ts]), x: obj.x, kicked: obj.kicked });
         game.zones.stack.push(cp.uid);
+        record(game, { type: 'copySpell', pid: p.id, uid: cp.uid }); // magecraft
       }
       if (before) game.emit('storm', { uid: obj.uid, text: `Storm: ${before} ${before === 1 ? 'copy' : 'copies'} of ${name}${targets?.length ? ', with the same targets' : ''}.` }, { by: null, manual: false });
     }
+    // Demonstrate: the caster may copy it, and an opponent they choose copies it too (demonstrate.js)
+    if (obj && to === 'stack' && !obj.token && hasDemonstrate(card)) startDemonstrate(game, p, obj);
     if (obj && to === 'stack') {
       record(game, { type: 'cast', uid: obj.uid, pid: p.id, from, noncreature: !/\bCreature\b/.test(f?.type || ''), paidBy: spentFrom, commanderType: sharesCommanderType(game, p.id, f?.type) });
       for (const t of targets || []) if (game.objects.get(t)?.zone === 'battlefield') record(game, { type: 'targeted', uid: t, by: p.id, spell: obj.uid });
@@ -382,16 +400,19 @@ export const SANDBOX = {
       for (const c of colors) p.manaPool[c] = Math.min(LIMITS.mana, p.manaPool[c] + 1);
       const hurt = painOf(src.pain, colors);
       if (hurt) p.life -= hurt;
+      const gain = src.gain ? lifeGained(game, p.id, src.gain) : 0; // Pristine Talisman
+      if (gain) p.life += gain;
       const counter = src.counterCost && colors.some((c) => src.counterCost.colors.includes(c)) ? src.counterCost.kind : null;
       if (counter) o.counters[counter] -= 1; // Vivid lands
-      o.madeMana = { at: stamp, colors, hurt, counter };
+      o.madeMana = { at: stamp, colors, hurt, counter, gain };
+      record(game, { type: 'manaTap', uid: o.uid, pid: p.id, artifact: /\bArtifact\b/.test(characteristics(game, o).type) });
       made = ` for ${colors.map((c) => `{${c}}`).join('')}${hurt ? ` (it dealt ${hurt} damage to ${p.name}: ${p.life})` : counter ? ` (removing a ${counter} counter)` : src.extra ? ` (${src.extra})` : ''}`;
     } else if (was && !o.tapped && o.madeMana) {
-      if (o.madeMana.at === stamp) { for (const c of o.madeMana.colors) p.manaPool[c] = Math.max(0, p.manaPool[c] - 1); if (o.madeMana.hurt) p.life += o.madeMana.hurt; if (o.madeMana.paid) p.manaPool[o.madeMana.paid] += 1; if (o.madeMana.counter) o.counters[o.madeMana.counter] = (o.counters[o.madeMana.counter] || 0) + 1; }
+      if (o.madeMana.at === stamp) { for (const c of o.madeMana.colors) p.manaPool[c] = Math.max(0, p.manaPool[c] - 1); if (o.madeMana.hurt) p.life += o.madeMana.hurt; if (o.madeMana.gain) p.life -= o.madeMana.gain; if (o.madeMana.paid) p.manaPool[o.madeMana.paid] += 1; if (o.madeMana.counter) o.counters[o.madeMana.counter] = (o.counters[o.madeMana.counter] || 0) + 1; }
       o.madeMana = null;
     }
     emitAbout(game, p, 'tap', { uid: o.uid, tapped: o.tapped }, [o], (n) => `${p.name} ${o.tapped ? 'tapped' : 'untapped'} ${n}${made}.`);
-    if (src?.sacrifice && made && o.zone === 'battlefield') moveObject(game, o, 'graveyard', { by: p.id }); // Treasure: sacrificed for its mana
+    if (src?.sacrifice && made && o.zone === 'battlefield') moveObject(game, o, 'graveyard', { by: p.id, sacrifice: true }); // Treasure: sacrificed for its mana
   },
 
   untapAll(game, p) {
@@ -506,8 +527,21 @@ export const SANDBOX = {
       const o = newObject(game, { card: ref ? ref.id : null, owner: p.id, zone: 'battlefield', token: { ...token } });
       game.zones.battlefield.push(o.uid);
       made.push(o.uid);
+      // made by hand, it is still created: "whenever you create a token" sees it
+      (game.trig ||= []).push({ type: 'move', from: null, to: 'battlefield', oldUid: null, newUid: o.uid, card: o.card, face: 0, controller: p.id, owner: p.id, token: true, creature: /\bCreature\b/.test(token.types), land: /\bLand\b/.test(token.types), keywords: [], counters: {} });
     }
     game.emit('token', { uid: made[0], uids: made, card: ref?.id || null, text: `${p.name} created ${count === 1 ? 'a' : count} ${token.name}${token.pt ? ` ${token.pt.join('/')}` : ''} token${count === 1 ? '' : 's'}.` }, { by: p.id });
+  },
+
+  // Amass by hand (from an Army token's preview): { kind: 'Orc', n }. N +1/+1 counters on your Army,
+  // making a 0/0 black one first if you have none.
+  amass(game, p, a) {
+    const kind = clean(a.kind, 20);
+    if (!/^[A-Z][A-Za-z'-]*$/.test(kind)) throw new GameError('Name a creature type to amass');
+    const n = int(a.n, 'amass amount', 1, 99);
+    if (game.objects.size + 1 > LIMITS.objects) throw new GameError('There are too many objects in this game already');
+    const said = runEffect(game, { amass: { type: kind, n } }, { controller: p.id, source: null, name: 'Amass' });
+    game.emit('byHand', { uid: null, kind: 'amass', text: `${p.name}, by hand: ${said || `amass ${kind}s ${n}`}.` }, { by: p.id });
   },
 
   // Carry out by hand one thing an unscripted card says (cards/hand-actions.js): { uid, i, kind, n?,
@@ -587,6 +621,14 @@ export const SANDBOX = {
         break;
       }
       case 'monarch': said = runEffect(game, { monarch: true }, ctx); break;
+      case 'ring': { // the Ring tempts you: a.targets[0] is the Ring-bearer (none if you control no creature)
+        const t = Array.isArray(a.targets) ? a.targets[0] : undefined;
+        const bearer = t != null ? game.objects.get(t) : null;
+        if (t != null && (!bearer || bearer.zone !== 'battlefield' || bearer.controller !== p.id || !isCreature(game, bearer))) throw new GameError('Choose a creature you control as your Ring-bearer');
+        if (t == null && game.zones.battlefield.some((u) => { const x = game.objects.get(u); return x.controller === p.id && isCreature(game, x); })) throw new GameError('Choose a creature you control as your Ring-bearer');
+        said = runEffect(game, { ringTempts: true }, { ...ctx, answer: t });
+        break;
+      }
       // A land or artifact that becomes a creature (until end of turn, or for good), and earthbend
       case 'animate': {
         let to = act.on;
@@ -1006,6 +1048,8 @@ export const SANDBOX = {
 
   // Combat (combat.js): attack, declareAttackers, block, declareBlockers, combatDamage.
   ...COMBAT,
+  // the last blocks in: combat moves on by itself when the attacker has nothing left to do first
+  declareBlockers(game, p, a) { COMBAT.declareBlockers(game, p, a); afterBlocks(game); },
 
   note(game, p, a) {
     const o = onBattlefield(game, p, a.uid);

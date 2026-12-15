@@ -1,6 +1,6 @@
 // The sandbox tools that apply to an object or a player, as action lists for the preview strip
 // (preview.js) or the built-in context menu: [{ label, key?, run, danger?, group? }].
-import { keyLabel, cardOf, isLand, isPermanentCard, isCreature, cantAttackReason, cardName, printedPT, COLOR_NAME, clamp } from './util.js';
+import { keyLabel, cardOf, isLand, isPermanentCard, isCreature, typeOf, cantAttackReason, cardName, printedPT, COLOR_NAME, clamp } from './util.js';
 import { parseCardText } from './cardtext.js';
 import { ptCounter } from '../counters.js';
 
@@ -218,6 +218,19 @@ export async function castCard(ctx, uid, { to = 'stack', manual = false, anyway 
     if (!c) return;
     action.copy = c[0];
   }
+  // A battle: which opponent protects it (rule 310.11a), when there's more than one to pick from
+  const opps = (state.players || []).filter((p) => p.id !== ctx.me && !p.lost && !p.conceded);
+  if (/\bBattle\b/.test(card?.type || '') && opps.length > 1 && ['stack', 'battlefield'].includes(action.to)) {
+    const prot = await ui.choose(`${name}: which opponent protects it?`, [...opps.map((p, i) => ({ label: p.name, value: p.id, primary: i === 0 })), { label: 'Cancel', value: null }], { sub: 'They defend it, and you attack it to defeat it.', card: uid });
+    if (!prot) return;
+    action.protector = prot;
+  }
+  // Read ahead: the chapter the Saga enters on
+  if (card?.scripting?.enters?.readAhead) {
+    const ch = await chooseChapter(ctx, name, card.scripting.enters.readAhead, uid);
+    if (!ch) return;
+    action.chapter = ch;
+  }
   // "As this enters, choose a creature type" (Herald's Horn, Unclaimed Territory)
   if (card?.scripting?.enters?.chooseType) {
     const t = await chooseCreatureType(ctx, name);
@@ -250,9 +263,10 @@ export async function grantKeywords(ctx, uid) {
 export async function activateAbility(ctx, uid, ab) {
   let sacrifice = null;
   if (ab.sacrifice) {
-    const s = await ctx.ui.pickOnTable(`${ab.text}: click what to sacrifice`, ab.sacrifice.map((u) => ({ value: u, label: targetLabel(ctx.state, u, ctx.me) })));
+    const n = ab.sacrificeN || 1; // "Sacrifice two Foods"
+    const s = await ctx.ui.pickOnTable(`${ab.text}: click ${n === 1 ? 'what' : `the ${n}`} to sacrifice`, ab.sacrifice.map((u) => ({ value: u, label: targetLabel(ctx.state, u, ctx.me) })), { min: n, max: n });
     if (!s) return;
-    sacrifice = s[0];
+    sacrifice = n === 1 ? s[0] : s;
   }
   let discard = null;
   if (ab.discard) {
@@ -285,7 +299,8 @@ export async function activateAbility(ctx, uid, ab) {
 }
 function abilityItems(ctx, uid) {
   return (ctx.state.mana?.abilities?.[uid] || []).map((ab) => ({
-    label: ab.ok ? ab.text : `${ab.text} (${ab.why || 'can\'t pay'})`, group: 'primary', disabled: !ab.ok, run: () => activateAbility(ctx, uid, ab),
+    label: `${ab.text}${ab.manual ? ' (by hand)' : ''}${ab.ok ? '' : ` (${ab.why || 'can\'t pay'})`}`, group: 'primary', disabled: !ab.ok, run: () => activateAbility(ctx, uid, ab),
+    ...(ab.loyalty != null && { loyalty: ab.loyalty }),
   }));
 }
 
@@ -331,6 +346,13 @@ export async function moveObj(ctx, uid, to, extra = {}) {
   ctx.send(action);
 }
 
+// Read ahead: which chapter a Saga enters on (the chapters below it don't happen). null: cancelled.
+const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'];
+async function chooseChapter(ctx, name, last, card) {
+  const opts = Array.from({ length: last }, (_, i) => ({ value: i + 1, label: `Chapter ${ROMAN[i] || i + 1}`, primary: i === 0 }));
+  return ctx.ui.choose(`${name}: read ahead to which chapter?`, opts, { sub: 'It enters with that many lore counters; the chapters before it are skipped.', card });
+}
+
 // What a card asks as it enters: "you may pay 2 life; if you don't, it enters tapped" (shock lands),
 // "choose a color" (Thriving lands). null: the player cancelled.
 const COLOR_OPTS = [['W', 'White'], ['U', 'Blue'], ['B', 'Black'], ['R', 'Red'], ['G', 'Green']];
@@ -350,6 +372,11 @@ async function entersChoices(ctx, obj) {
     const t = await chooseCreatureType(ctx, name, card);
     if (!t) return null;
     out.chooseType = t;
+  }
+  if (enters.readAhead) {
+    const ch = await chooseChapter(ctx, name, enters.readAhead, card);
+    if (!ch) return null;
+    out.chapter = ch;
   }
   if (enters.payLife) {
     const life = ctx.state.players.find((p) => p.id === ctx.me)?.life ?? 0;
@@ -409,7 +436,8 @@ export function objectActions(ctx, uid) {
       if (prep) A.push({ label: `Cast ${prep.name} ${prep.cost}${prep.ok && prep.now !== false ? '' : ` (${prep.late || 'not enough mana'})`}`, group: 'primary', disabled: !(prep.ok && prep.now !== false), run: () => castCard(ctx, uid) });
       if (card?.layout === 'prepare') A.push({ label: obj.prepared ? 'Unprepare' : 'Prepare', group: 'other', run: () => send({ type: 'prepare', uid, on: !obj.prepared }) });
       A.push(...abilityItems(ctx, uid));
-      A.push({ label: obj.tapped ? 'Untap' : 'Tap', key: keyLabel(ctx.settings?.keybinds?.tapHovered || 'T'), group: 'primary', run: () => tapObj(ctx, uid) });
+      const walker = !!card && /\bPlaneswalker\b/.test(typeOf(card, obj.face || 0)) && !isCreature(card, obj.face); // its loyalty abilities come first
+      A.push({ label: obj.tapped ? 'Untap' : 'Tap', key: keyLabel(ctx.settings?.keybinds?.tapHovered || 'T'), group: walker ? 'other' : 'primary', run: () => tapObj(ctx, uid) });
       if (!obj.tapped && state.mana?.sources?.[uid]?.creature) A.push({ label: 'Tap for mana', group: 'primary', run: () => tapObj(ctx, uid, { forMana: true }) });
       if (isCreature(card, obj.face) || obj.attacking) A.push(...combatActions(ctx, uid));
       A.push({ label: '+1/+1 counter', group: 'counters', run: () => send({ type: 'counter', uid, kind: '+1/+1', delta: 1 }) });
@@ -495,6 +523,8 @@ export function objectActions(ctx, uid) {
     }
     if (obj.isCommander && zone !== 'command') mv('To command zone', 'command');
     A.push({ label: 'Reveal', group: 'other', run: () => send({ type: 'reveal', uid }) });
+  } else if ((zone === 'graveyard' || zone === 'exile') && !owned && !obj.faceDown && card && playingSeat(ctx)) {
+    A.push(...theirCardActions(ctx, uid, card, zone));
   }
   // what the card's own text says to do with a library: "Scry 2 (from Opt)"
   if (card && ((zone === 'battlefield' || zone === 'stack') && mine || zone === 'hand' && owned)) A.push(...cardTextActions(ctx, card));
@@ -525,6 +555,11 @@ function combatActions(ctx, uid) {
       const who = opps.length > 1 ? ` ${p.name}` : '';
       if (!why) A.push({ label: `Attack${who}`, group: 'primary', run: () => { ctx.attackTarget = p.id; send({ type: 'attack', uid, target: p.id }); } });
       else A.push({ label: `Attack${who} anyway (${why.replace(/^it (has|is) /, '')})`, group: 'primary', run: () => send({ type: 'attack', uid, target: p.id, force: true }) });
+    }
+    // opponents' planeswalkers and the battles it doesn't protect
+    for (const t of (ctx.attackOptions?.(null) || []).filter((x) => x.at)) {
+      if (!why) A.push({ label: `Attack ${t.label}`, group: 'primary', run: () => { ctx.attackTarget = t.key; send({ type: 'attack', uid, target: t.target, at: t.at }); } });
+      else A.push({ label: `Attack ${t.label} anyway (${why.replace(/^it (has|is) /, '')})`, group: 'primary', run: () => send({ type: 'attack', uid, target: t.target, at: t.at, force: true }) });
     }
   } else if (state.phase === 'playing') {
     for (const p of opps) A.push({ label: `Mark as attacking${opps.length > 1 ? ` ${p.name}` : ''} (by hand)`, group: 'other', run: () => send({ type: 'attack', uid, target: p.id, force: true }) });
@@ -651,6 +686,14 @@ export function byHandActions(ctx, uid, card, { graveyard = false } = {}) {
         }
         if (!t) return;
         act.targets = [t];
+      }
+      if (a.kind === 'ring') { // the Ring tempts you: choose a Ring-bearer (none when you control no creature)
+        const yours = state.zones.battlefield.filter((u) => state.objects[u]?.controller === ctx.me && fits('creature.you')(u));
+        if (yours.length) {
+          const t = await onTable(`${name}: the Ring tempts you. Click your Ring-bearer`, (u) => yours.includes(u));
+          if (!t) return;
+          act.targets = [t];
+        }
       }
       if (a.kind === 'earthbend') {
         const t = await onTable(`${name}: click a land you control to earthbend`, fits('land.you'));
@@ -784,5 +827,61 @@ export function playerActions(ctx, pid) {
       if (await ctx.ui.confirm(`Remove ${p.name}? They left the table.`, 'Remove', { danger: true, sub: 'They leave the game as if they had conceded, and can’t come back to it.' })) send({ type: 'eliminate', pid });
     } });
   }
+  return A;
+}
+
+// A token's preview opened from a card ("Token: Orc Army" under Foray of Orcs): put copies onto the
+// battlefield, or, for an Army, amass with it. The parent's text gives the count ("create two …") and
+// the amass ("Amass Orcs 2"); the other counts are a click away in "More".
+const NUMBER_WORDS = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
+const singular = (w) => String(w).replace(/ies$/, 'y').replace(/(?<!s)s$/, '');
+export function tokenActions(ctx, { card, parent } = {}) {
+  const { state, me, send } = ctx;
+  if (!card || !me || state?.phase !== 'playing' || !state.players?.some((p) => p.id === me && !p.lost && !p.conceded)) return [];
+  const type = String(card.type || card.types || 'Token Creature');
+  const pt = Array.isArray(card.pt) && card.pt.length === 2 ? card.pt.map(String) : null;
+  const token = { name: card.name, types: type, colors: card.colors || [], text: card.text || '', ...(pt && { pt }), ...(card.id && { card: card.id }) };
+  const words = String(parent?.text || '').replace(/\n/g, ' ');
+  const esc = String(card.name).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const said = words.match(new RegExp(`\\bcreates? (a|an|one|two|three|four|five|six|seven|eight|nine|ten|\\d+)\\b[^.]*?\\b${esc} (?:artifact |enchantment |creature )*tokens?`, 'i'));
+  const n0 = said ? NUMBER_WORDS[said[1].toLowerCase()] || Number(said[1]) || 1 : 1;
+  const counts = [...new Set([n0, 1, 2, 3, 4, 5, 6, 8, 10])];
+  const A = counts.map((n, i) => ({
+    label: n === 1 ? 'Create' : `Create ${n}`, group: i < 3 ? 'primary' : 'create',
+    run: () => send({ type: 'token', ...token, count: n }),
+  }));
+  if (/\bArmy\b/.test(type) && /\bCreature\b/i.test(type)) {
+    const am = words.match(/\bAmass (\w+) (\d+)/i);
+    const kind = am ? singular(am[1]) : (type.match(/—\s*(\w+) Army/) || [])[1] || String(card.name).replace(/\s*Army$/, '') || 'Zombie';
+    const ns = [...new Set([...(am ? [Number(am[2])] : []), 1, 2, 3, 4, 5])];
+    ns.forEach((n, i) => A.splice(i === 0 ? 0 : A.length, 0, {
+      label: `Amass ${kind}s ${n}`, group: i === 0 ? 'primary' : 'amass',
+      run: () => send({ type: 'amass', kind, n }),
+    }));
+  }
+  return A;
+}
+
+const playingSeat = (ctx) => ctx.state?.phase === 'playing' && ctx.state.players?.some((p) => p.id === ctx.me && !p.lost && !p.conceded);
+// A card in another player's graveyard or exile: when a card lets me play it (Gonti, Hostage Taker, an
+// opponent's graveyard with Ghoulcaller's-style text, "exile it, you may cast it"), cast it or play it
+// as mine; the table offers what a scripted card allows, the rest "a card lets me". Reanimating it
+// under my control, and exiling it from their graveyard (Scavenging Ooze, Rest in Peace by hand).
+function theirCardActions(ctx, uid, card, zone) {
+  const { state, me } = ctx;
+  const A = [];
+  const mv = (label, to, extra) => A.push({ label, group: 'move', submenu: 'Move to…', run: () => moveObj(ctx, uid, to, extra) });
+  if (isLand(card)) {
+    const l = state.mana?.landsElsewhere?.[uid];
+    if (l) A.push({ label: l.now ? `Play land (${l.via})` : `Play land (${l.late})`, group: 'primary', disabled: !l.now, run: () => moveObj(ctx, uid, 'battlefield', { play: true, controller: me }) });
+    else A.push({ label: 'Play land (a card lets me)', group: 'primary', run: () => moveObj(ctx, uid, 'battlefield', { play: true, anyway: true, controller: me }) });
+  } else {
+    const granted = (state.mana?.castable?.[uid] || []).some((f) => !f.land);
+    const items = castItems(ctx, uid);
+    // nothing scripted allows it: the same buttons, said to be on a card's word
+    A.push(...(granted ? items : items.map((a) => (/^Cast[,(]| anyway/.test(a.label) || / \(/.test(a.label) ? a : { ...a, label: `${a.label} (a card lets me)` }))));
+  }
+  mv(isLand(card) ? 'To battlefield under my control, not played' : 'To battlefield under my control', 'battlefield', { controller: me, free: true });
+  if (zone === 'graveyard') mv('Exile', 'exile');
   return A;
 }

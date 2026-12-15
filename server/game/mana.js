@@ -7,7 +7,7 @@ import { matches } from './targets-filter.js';
 import { KEYWORDS } from '../cards/keywords.js';
 import { GameError } from './errors.js';
 import { moveObject } from './zones.js';
-import { landsAllowed, landsFromSource, staticsOf, castFromTopStatics } from './statics.js';
+import { landsAllowed, landsFromSource, staticsOf, castFromTopStatics, lifeGained } from './statics.js';
 
 export const COLORS = ['W', 'U', 'B', 'R', 'G', 'C'];
 const WUBRG = ['W', 'U', 'B', 'R', 'G'];
@@ -118,8 +118,18 @@ export function landsElsewhereFor(game, pid) {
   for (const uid of game.zones.exile || []) consider(uid);
   return out;
 }
+// Defenders still to declare blockers, as combat.js waitingOn has it (not imported: the modules load
+// each other). A player away for a minute (turns.js AWAY_MS) isn't waited for.
+const blocksPending = (game, now = Date.now()) => (game.combat.defenders || []).some((pid) => {
+  const p = game.playerById(pid);
+  return p && !game.combat.blocksDone.includes(pid) && !p.lost && !(!p.bot && !p.connected && now - (p.disconnectedAt || 0) >= 60000);
+});
 export const hasFlash = (card) => (card?.keywords || []).some((k) => /^flash$/i.test(k));
 export function timingProblem(game, pid, card, f) {
+  // Blocks are declared before the attacking player gets priority in the declare blockers step (rule
+  // 509.1), so the attacker's trick waits until the defenders have chosen. (A defender may still cast
+  // while choosing blocks: that prompt is their window, see turns.js pauseAt.)
+  if (card && f && pid === game.turn?.active && game.turn.step === 'blockers' && game.combat?.declared && blocksPending(game)) return 'once blockers are declared';
   if (!card || !f || /\bInstant\b/.test(f.type) || hasFlash(card)) return null;
   const t = game.turn;
   if (t?.active !== pid) return 'only on your own turn';
@@ -136,7 +146,7 @@ const TYPE_WORD = /^(artifact|creature|enchantment|instant|sorcery|planeswalker|
 export function spendOnly(extra) {
   const m = /^Spend this mana only to cast (?:an? )?(.+?) spells?( of the chosen type)?(?: or (?:to )?activate .+)?\.?$/.exec(String(extra || '').trim());
   if (!m) return null;
-  const alts = m[1].split(/ or |, /).map((alt) => alt.split(' '));
+  const alts = m[1].split(/ and\/or | or |, /).map((alt) => alt.split(' ')); // "Aura and/or Equipment" (Codsworth)
   if (!alts.every((ws) => ws.every((w) => TYPE_WORD.test(w)))) return null;
   return { alts: alts.map((ws) => ws.map((w) => w[0].toUpperCase() + w.slice(1))), chosen: !!m[2] };
 }
@@ -189,6 +199,10 @@ export function parseManaAbilities(text) {
     // "Add three mana of any one color." (Gilded Lotus); "two mana in any combination of colors"
     else if ((m2 = /^(two|three|four|five) mana of any one colou?r$/i.exec(what))) choices = WUBRG.map((c) => Array(NUMS[m2[1].toLowerCase()]).fill(c));
     else if ((m2 = /^(two|three) mana in any combination of colou?rs$/i.exec(what))) choices = combos(NUMS[m2[1].toLowerCase()]);
+    // "Add two mana in any combination of {U}, {B}, and/or {R}." (Relic of Sauron)
+    else if ((m2 = /^(two|three) mana in any combination of ((?:\{[WUBRG]\}(?:,? (?:and\/)?or |, )?)+)$/i.exec(what))) { const only = syms; choices = combos(NUMS[m2[1].toLowerCase()]).filter((c) => c.every((x) => only.includes(x))); }
+    // "Add {G} for each Elf you control." (Elvish Archdruid): worked out on the battlefield
+    else if (syms.length === 1 && (m2 = /^\{[WUBRGC]\} for each ([A-Z][a-z]+) you control$/.exec(what))) choices = { perType: m2[1], sym: syms[0] };
     // "Add {G} or one mana of the chosen color." (Thriving lands, Valgavoth's Lair): worked out on the battlefield
     else if (/^(?:((?:\{[WUBRG]\})) or )?one mana of the chosen colou?r$/i.test(what)) choices = { chosen: syms };
     // worked out on the battlefield (manaAbilitiesOf): the commander's colours, an opponent's lands'
@@ -251,6 +265,7 @@ export function manaAbilitiesOf(game, o) {
   return abilities.map((a) => {
     let { choices } = a;
     // "Any colour in your commander's colour identity" (Arcane Signet, Command Tower): none without one.
+    if (choices?.perType) { const t = choices.perType; const n = game.zones.battlefield.filter((u) => { const x = game.objects.get(u); return x.controller === o.controller && new RegExp(`\\b${t}\\b`).test(characteristics(game, x).type); }).length; choices = n ? [Array(n).fill(choices.sym)] : []; }
     if (choices?.perCounter) { const n = o.counters?.[choices.perCounter] || 0; choices = n ? [Array(n).fill(choices.sym)] : []; }
     if (choices?.chosen) choices = [...new Set([...choices.chosen, ...(o.chosenColor ? [o.chosenColor] : [])])].map((c) => [c]);
     if (choices === 'identity') {
@@ -306,8 +321,10 @@ export function manaSources(game, pid) {
     if (creature && o.summoningSick && !hasHaste(game, o)) continue;
     if (!abilities.length) { out.push({ uid, units: [], filter, creature, snow: /\bSnow\b/.test(type), extra: '', pain: {}, name: game.cardName(o) }); continue; }
     // One ability per source: the first all-single-mana one merges into one flexible unit; otherwise the first.
-    const singles = abilities.filter((a) => a.choices.every((c) => c.length === 1));
-    const units = singles.length
+    // a granted ability that makes more of one fixed kind (Liliana of the Dark Realms' emblem: Swamps tap for {B}{B}{B}{B}) wins
+    const big = abilities.find((a) => a.choices.length === 1 && a.choices[0].length > 1 && !a.only && !a.extra);
+    const singles = big ? [] : abilities.filter((a) => a.choices.every((c) => c.length === 1));
+    const units = big ? big.choices[0].map((c) => [c]) : singles.length
       ? [[...new Set(singles.flatMap((a) => a.choices.map((c) => c[0])))]]
       : abilities[0].choices[0].map((_, i) => [...new Set(abilities[0].choices.map((c) => c[i]).filter(Boolean))]);
     // Pain: "This land deals 1 damage to you." for the colours of that ability (Battlefield Forge, talismans).
@@ -324,7 +341,8 @@ export function manaSources(game, pid) {
     const costly = singles.find((a) => a.counter);
     const counterCost = costly ? { kind: costly.counter, colors: WUBRG.filter((c) => !free.has(c)) } : null;
     const extra = (singles.length ? singles : abilities).map((a) => a.extra).filter((x) => x && !PAIN.test(x) && !/^Activate only if/i.test(x))[0] || '';
-    out.push({ uid, units, creature, snow: /\bSnow\b/.test(type), extra, pain, ...(lifePaid && { lifePaid }), name: game.cardName(o), ...(filter && { filter }), ...(abilities[0].sacrifice && { sacrifice: true, extra: 'sacrificed it' }), ...(only?.colors.length && { only }), ...(counterCost?.colors.length && { counterCost }) });
+    const gain = Number(/^You gain (\d+) life\.$/.exec(extra)?.[1] || 0); // Pristine Talisman
+    out.push({ uid, units, creature, snow: /\bSnow\b/.test(type), extra, pain, ...(gain && { gain }), ...(lifePaid && { lifePaid }), name: game.cardName(o), ...(filter && { filter }), ...(abilities[0].sacrifice && { sacrifice: true, extra: 'sacrificed it' }), ...(only?.colors.length && { only }), ...(counterCost?.colors.length && { counterCost }) });
   }
   return out;
 }
@@ -438,7 +456,7 @@ function solveSlots(slots, { pool, sources, life, demand }) {
     const s = sources[si];
     const hurt = painOf(s.pain, used);
     const counter = s.counterCost && used.some((c) => s.counterCost.colors.includes(c)) ? s.counterCost.kind : null;
-    res.tap.push({ uid: s.uid, made: used, name: s.name, extra: hurt ? (s.lifePaid ? `you paid ${hurt} life` : `it dealt ${hurt} damage to you`) : counter ? `removed a ${counter} counter` : s.extra, hurt, ...(s.sacrifice && { sacrifice: true }), ...(counter && { counter }) });
+    res.tap.push({ uid: s.uid, made: used, name: s.name, extra: hurt ? (s.lifePaid ? `you paid ${hurt} life` : `it dealt ${hurt} damage to you`) : counter ? `removed a ${counter} counter` : s.extra, hurt, ...(s.sacrifice && { sacrifice: true }), ...(counter && { counter }), ...(s.gain && { gain: s.gain }) });
     // a source that makes more than was needed (Sol Ring for {1}) leaves the rest in the pool
     const rest = s.units.map((u) => u[0]);
     for (const c of used) { const k = rest.indexOf(c); if (k >= 0) rest.splice(k, 1); else rest.pop(); }
@@ -481,20 +499,34 @@ function pickSources(game, pid, pay) {
 // permanent the caster controls): the type line of the face being cast has that word.
 function reduced(game, o, cost, face = 0) {
   const rule = scriptOf(game, o)?.costLess;
-  let n = !rule ? 0 : rule === 'perCreature' ? game.zones.battlefield.filter((u) => /\bCreature\b/.test(characteristics(game, game.objects.get(u)).type)).length : Number(rule) || 0;
+  const me = o.controller ?? o.owner;
+  const opps = (game.players || []).filter((p) => !p.lost && p.id !== me);
+  let n = !rule ? 0 : rule === 'perCreature' ? game.zones.battlefield.filter((u) => /\bCreature\b/.test(characteristics(game, game.objects.get(u)).type)).length
+    : rule === 'perOpponent' ? opps.length // undaunted
+    : rule === 'oppArtifactsMax' ? Math.max(0, ...opps.map((p) => game.zones.battlefield.filter((u) => { const x = game.objects.get(u); return x.controller === p.id && /\bArtifact\b/.test(characteristics(game, x).type); }).length)) // Cavern-Hoard Dragon
+    : Number(rule) || 0;
   const type = castFaces(game.card(o.card))[face]?.type || '';
   // Affinity for artifacts: {1} less for each artifact you control
-  if ((castFaces(game.card(o.card))[face]?.keywords || game.card(o.card)?.keywords || []).some((k) => /^affinity/i.test(k)) && /Affinity for artifacts/.test(castFaces(game.card(o.card))[face]?.text || game.card(o.card)?.text || '')) {
-    n += game.zones.battlefield.filter((u) => { const x = game.objects.get(u); return x.controller === (o.controller ?? o.owner) && /\bArtifact\b/.test(characteristics(game, x).type); }).length;
+  // (and "Affinity for Foods": {1} less for each Food)
+  const aff = /Affinity for ([A-Z]?[a-z]+?)s\b/.exec(castFaces(game.card(o.card))[face]?.text || game.card(o.card)?.text || '');
+  if (aff && (castFaces(game.card(o.card))[face]?.keywords || game.card(o.card)?.keywords || []).some((k) => /^affinity/i.test(k))) {
+    const t = aff[1][0].toUpperCase() + aff[1].slice(1);
+    n += game.zones.battlefield.filter((u) => { const x = game.objects.get(u); return x.controller === (o.controller ?? o.owner) && new RegExp(`\\b${t}\\b`).test(characteristics(game, x).type); }).length;
   }
   for (const st of staticsOf(game, o.controller ?? o.owner)) {
     if (!st.costLess || (!st.spells && !st.color)) continue;
     // "Black creature spells", "Noncreature spells" (spells: '!Creature'), "Red spells" (color only)
     if (st.spells && (st.spells.startsWith('!') ? new RegExp(`\\b(?:${st.spells.slice(1)})\\b`).test(type) : !new RegExp(`\\b(?:${st.spells})\\b`).test(type))) continue;
-    if (st.color && !(game.card(o.card)?.colors || []).includes(st.color)) continue;
+    // "Colorless spells you cast cost {2} less" (Ugin, the Ineffable): color 'colorless'
+    if (st.color && (st.color === 'colorless' ? (game.card(o.card)?.colors || []).length > 0 : !(game.card(o.card)?.colors || []).includes(st.color))) continue;
     // "Creature spells you cast of the chosen type" (Herald's Horn)
     if (st.chosen && !spendOk({ alts: [['Creature']], chosen: true }, spellOf(game, o, face), game.objects.get(st.source)?.chosenType)) continue;
     n += st.costLess;
+  }
+  // "mana of any type can be spent to cast that spell" (Lidless Gaze, Hostage Taker): coloured pips become generic
+  if (o.zone === 'exile' && o.playableBy?.anyMana) {
+    const coloured = cost.pips.filter((x) => x.kind === 'mana').length;
+    cost = { ...cost, generic: cost.generic + coloured, pips: cost.pips.filter((x) => x.kind !== 'mana') };
   }
   return n ? { ...cost, less: (cost.less || 0) + n } : cost; // taken off the generic part, X included
 }
@@ -535,6 +567,21 @@ export const helpFrom = (game, creatures, graveyard, card = null) => {
   const colorsOf = (u) => { const c = characteristics(game, game.objects.get(u)); return h.convoke && c.creature ? c.colors || [] : []; };
   return { colors: (creatures || []).map(colorsOf), delve: (graveyard || []).length };
 };
+
+// The fewest helpers that let this face be cast: graveyard cards first (delve), then creatures or
+// artifacts that can't attack anyway (summoning sick), then the smallest. -> { convoke: [uid…], delve: [uid…] }
+export function leastHelp(game, p, o, face, av = helpAvailable(game, p.id, o)) {
+  const card = game.card(o.card);
+  const power = (u) => characteristics(game, game.objects.get(u)).power || 0;
+  const creatures = [...av.creatures].sort((a, b) => (!!game.objects.get(b).summoningSick - !!game.objects.get(a).summoningSick) || (power(a) - power(b)));
+  const order = [...av.graveyard.map((u) => ['delve', u]), ...creatures.map((u) => ['convoke', u])];
+  const pick = { convoke: [], delve: [] };
+  for (const [k, u] of order) {
+    pick[k].push(u);
+    if (maxX(game, p, o, face, null, { ...helpFrom(game, pick.convoke, pick.delve, card), tapped: pick.convoke }) >= 0) return pick;
+  }
+  return null;
+}
 
 export function paymentFor(game, p, o, { face = 0, x = 0, pay = null, cost: costStr = null, help = null } = {}) {
   const f = castFaces(game.card(o.card))[face];
@@ -607,6 +654,7 @@ export function castableFor(game, pid) {
       if (av.creatures.length || av.graveyard.length) {
         const all = { ...helpFrom(game, av.creatures, av.graveyard, game.card(o.card)), tapped: av.creatures };
         help = { creatures: av.creatures, graveyard: av.graveyard, ok: maxX(game, p, o, f.face, null, all) >= 0, ...(av.improvise && { improvise: true, convoke: !!av.convoke }) };
+        if (help.ok && mx < 0) help.least = leastHelp(game, p, o, f.face, av); // the fewest helpers that do it (bots use it)
       }
       // kicker: the cost and how many times it can be paid now
       const k = kickerOf(game.card(o.card), f.face);
@@ -686,12 +734,15 @@ export function applyPayment(game, p, payment) {
   for (const [c, n] of Object.entries(payment.float)) p.manaPool[c] += n;
   for (const t of payment.tap) {
     const o = game.objects.get(t.uid);
-    if (t.sacrifice) moveObject(game, o, 'graveyard', { by: p.id, quiet: true }); // Treasure
+    if (t.sacrifice) moveObject(game, o, 'graveyard', { by: p.id, quiet: true, sacrifice: true }); // Treasure
     else o.tapped = true;
     if (t.counter && o.counters?.[t.counter] > 0) o.counters[t.counter] -= 1; // Vivid lands
   }
   if (payment.life) p.life -= payment.life;
   for (const t of payment.tap) if (t.hurt) p.life -= t.hurt;
+  for (const t of payment.tap) if (t.gain) p.life += lifeGained(game, p.id, t.gain);
+  // "Whenever an opponent taps an artifact for mana" (triggers.js)
+  for (const t of payment.tap) { const o = game.objects.get(t.uid); if (o?.zone === 'battlefield') (game.trig ||= []).push({ type: 'manaTap', uid: o.uid, pid: p.id, artifact: /\bArtifact\b/.test(characteristics(game, o).type) }); }
 }
 // Damage a pain source deals to its controller for the colours it made.
 export const painOf = (pain, colors) => colors.reduce((n, c) => n + ((pain || {})[c] || 0), 0);
@@ -729,5 +780,6 @@ export function playableFromExile(game, o, pid) {
   const pb = o?.playableBy;
   if (!pb || pb.pid !== pid) return false;
   const n = game.turn?.number;
+  if (pb.whileExiled) return true; // "for as long as it remains exiled" (Hostage Taker)
   return n === pb.turn || (!!pb.untilNext && n > pb.turn && (pb.last == null || n <= pb.last));
 }

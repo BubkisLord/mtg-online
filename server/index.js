@@ -5,7 +5,7 @@ import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { Game, GameError, MODES } from './game/engine.js';
-import { AWAY_MS } from './game/turns.js';
+import { AWAY_MS, setStops, stopsOf } from './game/turns.js';
 import { randomCode } from './game/util.js';
 import { loadConfig, ConfigError, DATA_DIR } from './config.js';
 import { makeAuth, loadSecret, tokenOf, authCookie, rateLimiter } from './auth.js';
@@ -16,10 +16,22 @@ import { checkDeck } from './decks/format.js';
 import { CardDB } from './scryfall/cards.js';
 import { importScryfall, indexAge, paths as scryPaths, REFRESH_MS } from './scryfall/index.js';
 import { cachedArt, cachedSetIcon } from './scryfall/art.js';
-import { recordGame } from './profiles-store.js';
+import { cachedPrintArt, cachedPrintStyle } from './scryfall/prints.js';
+import { setPrintStyle } from './game/view.js';
+import { recordGame, readStops, saveStops, readSleeve, readArt } from './profiles-store.js';
+// Looks for the game: a deck with no sleeve of its own takes its player's default,
+// and the player's own card art choices (over any the deck itself names).
+const withSleeve = (deck, p) => {
+  if (!p.account || p.bot) return deck;
+  const c = deck.cosmetics || {};
+  return { ...deck, cosmetics: { ...c, sleeve: c.sleeve || readSleeve(p.account) || undefined, art: { ...(c.art || {}), ...readArt(p.account) } } };
+};
 import { makeApi } from './api.js';
 import { saveGame, loadGame, loadAllGames, deleteGame, inProgress } from './games-store.js';
 import { syncLibrary } from './decks/library-sync.js';
+import { practiceDecks, practiceDeck, setupLesson, lessonFirst, setupTutorial } from './practice.js';
+import { TUTORIAL } from '../public/guide-data.js';
+import { lessonById } from '../public/lesson-data.js';
 
 let config;
 try { config = loadConfig(); } catch (e) {
@@ -38,12 +50,22 @@ const BLANK_SVG = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="
 
 const accounts = makeAccounts({ file: path.join(DATA_DIR, 'accounts.json'), hosts: config.hosts });
 const auth = makeAuth({ secret: loadSecret(DATA_DIR), accounts });
+setPrintStyle((oracleId, printId) => cachedPrintStyle(process.env.MTG_DATA || DATA_DIR, oracleId, printId)); // borderless art on the table
 const loginLimit = rateLimiter(Number(process.env.LOGIN_LIMIT || 10), 60000);
 let db = CardDB.load(DATA_DIR);
 let importing = null;
 const games = new Map(); // code -> { game, sockets: Map<playerId, Set<ws>>, sentSeq, waiting }
 // kicked: seat tokens and accounts the host removed from the lobby (they may still watch).
-const newEntry = (game) => ({ game, sockets: new Map(), kicked: new Set(), lastActivity: Date.now(), sentSeq: game.eventSeq, waiting: false });
+// emptySince: when the last person left (null while anyone is connected). A game nobody has been in
+// for EMPTY_MS is removed, save and all.
+// A new seat for an account starts with the phase stops it last set (profiles-store.js).
+function seat(p) {
+  const s = p?.account && !p.bot ? readStops(p.account) : null;
+  if (s) { try { setStops(null, p, s); } catch { /* a saved list from an older version: keep the defaults */ } }
+  return p;
+}
+const newEntry = (game) => ({ game, sockets: new Map(), kicked: new Set(), lastActivity: Date.now(), sentSeq: game.eventSeq, waiting: false, emptySince: Date.now() });
+const EMPTY_MS = Number(process.env.EMPTY_GAME_MS ?? 10 * 60 * 1000);
 
 // A game in progress is saved at every turn, at game over, and whenever everyone has left it,
 // so a restart or a dropped connection never loses more than the current turn.
@@ -129,6 +151,11 @@ const server = http.createServer(async (req, res) => {
       const who = whoIs(req);
       if (!who) throw new HttpError(401, 'Log in first');
       return await api(req, res, url, who, tokenOf(req));
+    }
+    if (url.pathname.startsWith('/art/p/')) { // an art variation (scryfall/prints.js)
+      const file = await cachedPrintArt(process.env.MTG_DATA || DATA_DIR, url.pathname.slice(7)).catch((e) => { console.warn(e.message); return null; });
+      if (!file) { res.writeHead(404); return res.end(); }
+      return serveFile(res, file, 'public, max-age=604800');
     }
     if (url.pathname.startsWith('/art/')) {
       const file = await cachedArt(DATA_DIR, db, url.pathname.slice(5)).catch((e) => { console.warn(e.message); return null; });
@@ -226,6 +253,7 @@ function attach(ws, entry, player) {
   entry.sockets.get(player.id).add(ws);
   player.connected = true;
   entry.waiting = false;
+  entry.emptySince = null;
   entry.lastActivity = Date.now();
   clearTimeout(entry.closeTimer); entry.closeTimer = null;
   send(ws, { type: 'joined', code: entry.game.code, playerId: player.id, token: player.token });
@@ -254,6 +282,7 @@ function closeGame(entry) {
   entry.sockets.clear();
 }
 function closeIfEmpty(entry) {
+  if (!anyoneHere(entry)) entry.emptySince ||= Date.now();
   if (anyoneHere(entry) || entry.closeTimer) return;
   // A game in progress waits (saved) for its players to rejoin with their seat tokens.
   if (inProgress(entry.game)) { entry.waiting = true; persist(entry); return; }
@@ -336,11 +365,13 @@ function botStep(entry) {
 
 // The host seats a bot with a deck: the one named, else a baseline deck (fully scripted: what the bot
 // plays best), else a gate deck, else any legal deck. A bot is always ready.
+// A deck by id: the library's, or a practice game's (practice.js; a rematch keeps the same decks).
+const findDeck = (id) => practiceDeck(db, id) || getDeck(id);
 function legalDeckIds(game) {
   return listDeckObjects().filter((d) => checkDeck(d, game.mode, db).ok).map((d) => d.id);
 }
 function seatBot(game, p, deckId = null) {
-  let deck = deckId ? getDeck(String(deckId)) : null;
+  let deck = deckId ? findDeck(String(deckId)) : null;
   if (deckId && !deck) throw new GameError('No such deck');
   if (deck) {
     const check = checkDeck(deck, game.mode, db);
@@ -383,7 +414,46 @@ wss.on('connection', (ws, req) => {
           while (games.has(code)) code = randomCode();
           const entry = newEntry(new Game(code, { db }));
           games.set(code, entry);
-          attach(ws, entry, entry.game.addPlayer(name, { account: who.player.id }));
+          attach(ws, entry, seat(entry.game.addPlayer(name, { account: who.player.id })));
+          break;
+        }
+        case 'practice': { // a practice game: me against a bot, fixed decks, I play first, the coach's tips on
+          if (who.spectator) throw new GameError('Spectators can only watch');
+          const decks = practiceDecks(db);
+          // Out of a practice game into another (Try again, Next lesson): the old one has nobody else in
+          // it, so it goes for good instead of waiting to be cleaned up.
+          const old = games.get(ws.gameCode);
+          if (old?.game.practice && old.game.playerById(ws.playerId) && !old.game.players.some((x) => !x.bot && x.id !== ws.playerId)) {
+            detach(ws); ws.gameCode = null;
+            if (![...old.sockets.keys()].some((k) => !isSpectator(k))) {
+              clearTimeout(old.closeTimer); clearTimeout(old.botTimer); clearTimeout(old.clock);
+              games.delete(old.game.code); deleteGame(old.game.code);
+              for (const [, set] of old.sockets) for (const sock of set) { send(sock, { type: 'closed', code: old.game.code }); sock.gameCode = null; sock.playerId = null; }
+            }
+          }
+          let code = randomCode();
+          while (games.has(code)) code = randomCode();
+          const game = new Game(code, { db });
+          game.practice = true;
+          const p = seat(game.addPlayer(name, { account: who.player.id }));
+          const bot = game.addPlayer('Practice bot', { bot: true });
+          game.setOption('responseWindow', msg.tutorial ? 8 : 6); // a little longer to read what's on the stack
+          game.chooseDeck(p.id, decks.you); game.setReady(p.id, true);
+          game.chooseDeck(bot.id, decks.bot); game.setReady(bot.id, true);
+          // A lesson (msg.lesson, public/lesson-data.js): a board set up for one idea instead of a whole game.
+          const lesson = typeof msg.lesson === 'string' ? lessonById(msg.lesson) : null;
+          if (msg.lesson && !lesson) throw new GameError('No such lesson');
+          if (lesson) {
+            game.start({}, { db, first: lessonFirst(lesson, { you: p.id, bot: bot.id }) });
+            setupLesson(game, db, lesson, { you: p.id, bot: bot.id });
+          } else if (msg.tutorial) { // the guided Tutorial game (public/guide-data.js): a whole game from a set start
+            game.start({}, { db, first: p.id });
+            setupTutorial(game, db, TUTORIAL, { you: p.id, bot: bot.id });
+          } else game.start({ [p.id]: decks.you, [bot.id]: decks.bot }, { db, first: p.id });
+          const entry = newEntry(game);
+          games.set(code, entry);
+          persist(entry);
+          attach(ws, entry, p);
           break;
         }
         case 'join': {
@@ -407,7 +477,7 @@ wss.on('connection', (ws, req) => {
             attachSpectator(ws, entry, full && !msg.spectate ? 'That table is full: you are watching it' : null);
             break;
           }
-          if (!p) p = entry.game.addPlayer(name, { account: who.player.id });
+          if (!p) p = seat(entry.game.addPlayer(name, { account: who.player.id }));
           attach(ws, entry, p);
           break;
         }
@@ -418,8 +488,11 @@ wss.on('connection', (ws, req) => {
           // A bot stays ready across a mode change: same deck if still legal, else another one.
           for (const p of entry.game.players) {
             if (!p.bot) continue;
-            const deck = p.deck && getDeck(p.deck);
-            try { seatBot(entry.game, p, deck && checkDeck(deck, entry.game.mode, db).ok ? p.deck : null); } catch { /* no legal deck: it waits */ }
+            const deck = p.deck && findDeck(p.deck);
+            try { seatBot(entry.game, p, deck && checkDeck(deck, entry.game.mode, db).ok ? p.deck : null); } catch {
+              // No deck is legal in this mode: the bot drops its old one and isn't ready until one is.
+              entry.game.chooseDeck(p.id, null);
+            }
           }
           broadcast(entry);
           break;
@@ -467,12 +540,12 @@ wss.on('connection', (ws, req) => {
           if (away.length) throw new GameError(`${away.map((p) => p.name).join(' and ')} ${away.length === 1 ? 'is' : 'are'} not at the table: wait for them, or remove them`);
           const decks = {};
           for (const p of entry.game.players) {
-            const deck = p.deck && getDeck(p.deck);
+            const deck = p.deck && findDeck(p.deck);
             if (!deck) throw new GameError(`${p.name}'s deck is gone: pick another`);
             // Checked again: the deck may have been edited, or the mode changed, since it was picked (a rematch keeps decks).
             const check = checkDeck(deck, entry.game.mode, db);
             if (!check.ok) throw new GameError(`${p.name}'s deck isn't legal for ${entry.game.mode.name}: ${check.errors[0]}`);
-            decks[p.id] = deck;
+            decks[p.id] = withSleeve(deck, p);
           }
           entry.game.start(decks, { db });
           persist(entry);
@@ -501,9 +574,24 @@ wss.on('connection', (ws, req) => {
           const { game } = entry;
           const before = `${game.phase}:${game.turn?.number}`;
           game.act(ws.playerId, msg.action || {});
+          if (msg.action?.type === 'stops') { // your stops come with you to the next game
+            const me = game.playerById(ws.playerId);
+            if (me?.account && !me.bot && ['mine', 'theirs', 'full', 'skip'].some((k) => k in msg.action)) saveStops(me.account, stopsOf(me));
+          }
           if (`${game.phase}:${game.turn?.number}` !== before) { // a new turn, game over, or a rematch
             if (game.phase === 'lobby') deleteGame(game.code); else persist(entry);
           }
+          broadcast(entry);
+          break;
+        }
+        case 'looks': { // my card art changed mid-game: my cards show it now (saved on my profile already)
+          const entry = gameOf(ws);
+          const me = entry.game.playerById(ws.playerId);
+          if (!me?.account || me.bot) break;
+          const UUID = /^[0-9a-f-]{36}$/;
+          if (!UUID.test(msg.card || '')) break;
+          me.art = { ...(me.art || {}) };
+          if (UUID.test(msg.print || '')) me.art[msg.card] = msg.print; else delete me.art[msg.card];
           broadcast(entry);
           break;
         }
@@ -529,6 +617,20 @@ function purgeIdle(now = Date.now()) {
   }
 }
 setInterval(purgeIdle, 600000).unref();
+
+// A game nobody has been in for ten minutes (bots don't count) is removed, its save too: it leaves
+// the open-games list and can't be rejoined.
+function dropEmpty(now = Date.now()) {
+  for (const e of [...games.values()]) {
+    if (anyoneHere(e)) { e.emptySince = null; continue; }
+    e.emptySince ||= now;
+    if (now - e.emptySince < EMPTY_MS) continue;
+    console.log(`Removed game ${e.game.code}: nobody has been in it for ${Math.round(EMPTY_MS / 60000)} minutes.`);
+    closeGame(e);
+    deleteGame(e.game.code);
+  }
+}
+setInterval(dropEmpty, Math.max(250, Math.min(30000, EMPTY_MS / 4))).unref();
 
 // Save every game in progress on the way down, so a restart resumes mid-turn.
 function shutdown() {

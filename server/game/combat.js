@@ -3,12 +3,16 @@
 //
 // game.combat (null outside combat):
 //   { declared, defenders: [pid], blocksDone: [pid], blockSeq,
-//     damage: null | { mode: 'auto', players: { pid: n }, creatures: { uid: n },
+//     damage: null | { mode: 'auto', players: { pid: n }, creatures: { uid: n }, permanents: { uid: n },
 //                      lifelink: { pid: n }, cmd: { pid: { cid: n } }, deathtouch: [uid], final } }
-// On objects: attacking (the player attacked), blocking (the attacker's uid), blockOrder (when it
-// blocked: the attacker deals damage to its blockers in that order), blocked (stays true once blocked).
+// On objects: attacking (the defending player), attackPerm (the planeswalker or battle it attacks, if
+// any: then `attacking` is that permanent's controller or protector), blocking (the attacker's uid),
+// blockOrder (when it blocked: the attacker deals damage to its blockers in that order), blocked
+// (stays true once blocked). `permanents` is damage to planeswalkers and battles, taken off their
+// loyalty or defence counters.
+import { monarchChanged } from './effects.js';
 import { GameError } from './errors.js';
-import { staticsOf } from './statics.js';
+import { staticsOf, lifeGained } from './statics.js';
 import { parseCost, solve, manaSources, sourcesFor, applyPayment } from './mana.js';
 import { moveObject } from './zones.js';
 import { record } from './triggers.js';
@@ -18,10 +22,34 @@ const MAX_DAMAGE = 999;
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 // ---------- what a creature is: asked of the layers (layers.js) ----------
-import { isCreature, keywordsOf, hasKeyword, ptOf, characteristics } from './layers.js';
+import { isCreature, keywordsOf, hasKeyword, ptOf, characteristics, ringBearerOf, scriptOf } from './layers.js';
 const isArtifact = (game, o) => /\bArtifact\b/.test(characteristics(game, o).type);
 const colorsOf = (game, o) => characteristics(game, o).colors || [];
 export { isCreature, keywordsOf, hasKeyword, ptOf };
+
+// Planeswalkers and battles can be attacked (rule 506.1): a planeswalker by anyone but its controller,
+// a battle by anyone but its protector. The defending player is that controller or protector.
+export const isPlaneswalker = (game, o) => /\bPlaneswalker\b/.test(characteristics(game, o).type || '');
+export const isBattle = (game, o) => /\bBattle\b/.test(characteristics(game, o).type || '');
+export function defenderOf(game, o) {
+  if (!o || o.zone !== 'battlefield') return null;
+  const pid = isPlaneswalker(game, o) ? o.controller : isBattle(game, o) ? o.protector : null;
+  const p = pid && game.playerById(pid);
+  return p && !p.lost ? p.id : null;
+}
+// What `pid`'s creatures may attack besides players: [{ uid, defender }].
+export function attackablePermanents(game, pid) {
+  const out = [];
+  for (const uid of game.zones.battlefield) {
+    const o = game.objects.get(uid);
+    const d = defenderOf(game, o);
+    if (d && d !== pid) out.push({ uid, defender: d });
+  }
+  return out;
+}
+const permLabel = (game, o) => isBattle(game, o)
+  ? `${game.cardName(o)} (a battle ${game.playerName(o.protector)} protects)`
+  : `${game.cardName(o)} (${game.playerName(o.controller)}'s planeswalker)`;
 
 // Why a creature can't attack right now (null: it can). Unknown cards fall back on `force`.
 export function cantAttack(game, o) {
@@ -38,6 +66,11 @@ function cantBlock(game, o, attacker) {
   if (!isCreature(game, o)) return 'it is not a creature';
   if (o.tapped) return 'it is tapped';
   if (hasKeyword(game, o, 'cantBlock')) return "it can't block";
+  const cb = o.cantBlockUntil; // "Until your next turn, those creatures can't block"
+  if (cb) return "it can't block until its taunter's next turn";
+  // "This creature can't block unless you control a Goblin or Orc." (Olog-hai Crusher)
+  const ub = /can't block unless you control an? ([A-Z][a-z]+)(?: or (?:an? )?([A-Z][a-z]+))?/.exec(characteristics(game, o).text || '');
+  if (ub && !game.zones.battlefield.some((u) => { const x = game.objects.get(u); return x.controller === o.controller && x.uid !== o.uid && [ub[1], ub[2]].filter(Boolean).some((t) => new RegExp(`\\b${t}\\b`).test(characteristics(game, x).type)); })) return `it can't block unless you control ${[ub[1], ub[2]].filter(Boolean).join(' or ')}`;
   if (attacker && hasKeyword(game, attacker, 'unblockable')) return `${game.cardName(attacker)} can't be blocked this turn`;
   if (attacker && hasKeyword(game, attacker, 'flying') && !hasKeyword(game, o, 'flying') && !hasKeyword(game, o, 'reach')) return `${game.cardName(attacker)} has flying`;
   if (attacker && hasKeyword(game, attacker, 'fear') && !isArtifact(game, o) && !colorsOf(game, o).includes('B')) return `${game.cardName(attacker)} has fear (only artifact or black creatures block it)`;
@@ -60,6 +93,7 @@ function evasion(game, o, atk) {
   }
   const bp = ptOf(game, o).power ?? 0;
   if (hasKeyword(game, atk, 'skulk') && bp > (ptOf(game, atk).power ?? 0)) return 'has skulk (no creature with greater power blocks it)';
+  if (ringBearerOf(game, atk.controller) === atk.uid && bp > (ptOf(game, atk).power ?? 0)) return "is a Ring-bearer (no creature with greater power blocks it)";
   if (hasKeyword(game, atk, 'shadow') && !hasKeyword(game, o, 'shadow')) return 'has shadow (only creatures with shadow block it)';
   if (!hasKeyword(game, atk, 'shadow') && hasKeyword(game, o, 'shadow')) return 'has no shadow (a creature with shadow blocks only those)';
   if (hasKeyword(game, atk, 'horsemanship') && !hasKeyword(game, o, 'horsemanship')) return 'has horsemanship';
@@ -69,6 +103,8 @@ function evasion(game, o, atk) {
     const t = m[1][0].toUpperCase() + m[1].slice(1);
     if (game.zones.battlefield.some((u) => { const x = game.objects.get(u); return x?.controller === o.controller && new RegExp(`\\b${t}\\b`).test(characteristics(game, x).type); })) return `has ${k} (you control a ${t})`;
   }
+  // "Creatures with power less than this creature's power can't block it." (Feasting Hobbit)
+  if (/Creatures with power less than [^.]*?'s power can't block it/.test(text) && bp < (ptOf(game, atk).power ?? 0)) return "can't be blocked by creatures with less power";
   let m = /can't be blocked by creatures with power (\d+) or (less|greater)/.exec(text);
   if (m && (m[2] === 'less' ? bp <= +m[1] : bp >= +m[1])) return `can't be blocked by creatures with power ${m[1]} or ${m[2]}`;
   m = /can't be blocked except by creatures with (flying|reach|defender)(?: and\/or (flying|reach|defender))?/.exec(text);
@@ -118,6 +154,14 @@ export function leaveDamageStep(game) {
 }
 
 export function endCombat(game) {
+  // the Ring's third ability: blockers of a Ring-bearer are sacrificed at end of combat
+  for (const uid of [...game.zones.battlefield]) {
+    const o = game.objects.get(uid);
+    if (o?.sacrificeAtEndCombat && o.sacrificeAtEndCombat === game.turn?.number) {
+      game.emit('ringSacrifice', { uid, text: `${game.playerName(o.controller)} sacrifices ${game.cardName(o)} (it blocked a Ring-bearer).` }, { by: null, manual: false });
+      moveObject(game, o, 'graveyard', { by: o.controller, quiet: true, sacrifice: true });
+    }
+  }
   for (const uid of game.zones.battlefield) {
     const o = game.objects.get(uid);
     o.attacking = null; o.blocking = null; o.blocked = false; o.blockOrder = 0;
@@ -130,9 +174,13 @@ export function endCombat(game) {
 // blocked attacker deals lethal to each blocker in order, the rest to the last (or the player, with
 // trample); deathtouch makes 1 lethal; lifelink gains its controller that much; a commander's damage
 // to a player counts as commander damage.
+// "During your turn, prevent all damage that would be dealt to Frodo": { static: [{ preventDamageToSelf: 'yourTurn' }] }
+export function damageShielded(game, o) {
+  return (scriptOf(game, o)?.static || []).some((s) => s.preventDamageToSelf === 'yourTurn' && game.turn?.active === o.controller);
+}
 export function autoDamage(game) {
   // Fog: "Prevent all combat damage that would be dealt this turn"
-  if (game.turn?.preventCombat) return { players: {}, creatures: {}, lifelink: {}, cmd: {}, deathtouch: [] };
+  if (game.turn?.preventCombat) return { players: {}, creatures: {}, permanents: {}, lifelink: {}, cmd: {}, deathtouch: [] };
   const atk = [], blockersOf = new Map();
   for (const uid of game.zones.battlefield) {
     const o = game.objects.get(uid);
@@ -145,12 +193,15 @@ export function autoDamage(game) {
   for (const list of blockersOf.values()) list.sort((a, b) => (a.blockOrder || 0) - (b.blockOrder || 0));
   const all = [...atk, ...[...blockersOf.values()].flat()];
   const kw = new Map(all.map((o) => [o.uid, keywordsOf(game, o)]));
-  const out = { players: {}, creatures: {}, lifelink: {}, cmd: {}, deathtouch: [] };
+  const out = { players: {}, creatures: {}, permanents: {}, lifelink: {}, cmd: {}, deathtouch: [] };
   const taken = new Map(); // damage marked this combat, for lethal maths in the second pass
   const touched = new Set();
+  // "Prevent all combat damage that would be dealt this turn by non-Elf creatures" (Galadhrim Ambush)
+  const only = game.turn?.preventCombatExcept;
+  const muted = (src) => !!only && !new RegExp(`\\b${only}\\b`).test(characteristics(game, src).type);
   const dealt = (src, n) => { if (n > 0 && kw.get(src.uid).has('lifelink')) out.lifelink[src.controller] = (out.lifelink[src.controller] || 0) + n; };
   const toCreature = (src, o, n) => {
-    if (n <= 0) return;
+    if (n <= 0 || muted(src) || damageShielded(game, o)) return;
     out.creatures[o.uid] = (out.creatures[o.uid] || 0) + n;
     taken.set(o.uid, (taken.get(o.uid) || 0) + n);
     if (kw.get(src.uid).has('deathtouch')) touched.add(o.uid);
@@ -158,11 +209,27 @@ export function autoDamage(game) {
     dealt(src, n);
   };
   const toPlayer = (src, pid, n) => {
-    if (n <= 0) return;
+    if (n <= 0 || muted(src)) return;
     out.players[pid] = (out.players[pid] || 0) + n;
     (out.bySource ||= []).push({ uid: src.uid, controller: src.controller, player: pid, n });
     if (src.isCommander && src.commanderId) { out.cmd[pid] ||= {}; out.cmd[pid][src.commanderId] = (out.cmd[pid][src.commanderId] || 0) + n; }
     dealt(src, n);
+  };
+  const toPermanent = (src, o, n) => {
+    if (n <= 0 || muted(src)) return;
+    out.permanents[o.uid] = (out.permanents[o.uid] || 0) + n;
+    dealt(src, n);
+  };
+  // what an unblocked (or trampling) attacker hits: the player, or the planeswalker or battle it
+  // attacks; one that has left the battlefield takes nothing (rule 506.4)
+  const hit = (src, n) => {
+    if (src.attackPerm) {
+      const t = game.objects.get(src.attackPerm);
+      if (t && defenderOf(game, t)) toPermanent(src, t, n);
+      return;
+    }
+    const target = game.playerById(src.attacking);
+    if (target && !target.lost) toPlayer(src, target.id, n);
   };
   const dead = (o) => {
     const { toughness } = ptOf(game, o);
@@ -187,10 +254,9 @@ export function autoDamage(game) {
       if (gone.has(a.uid) || !strikes(a, pass)) continue;
       const power = ptOf(game, a).power || 0;
       if (power <= 0) continue;
-      const target = game.playerById(a.attacking);
       const blockers = blockersOf.get(a.uid).filter((b) => !gone.has(b.uid) && b.zone === 'battlefield');
-      if (!a.blocked) { if (target && !target.lost) toPlayer(a, target.id, power); continue; }
-      if (!blockers.length) { if (kw.get(a.uid).has('trample') && target && !target.lost) toPlayer(a, target.id, power); continue; }
+      if (!a.blocked) { hit(a, power); continue; }
+      if (!blockers.length) { if (kw.get(a.uid).has('trample')) hit(a, power); continue; }
       let left = power;
       blockers.forEach((b, i) => {
         const last = i === blockers.length - 1;
@@ -198,7 +264,7 @@ export function autoDamage(game) {
         toCreature(a, b, n);
         left -= n;
       });
-      if (left > 0 && target && !target.lost) toPlayer(a, target.id, left);
+      if (left > 0) hit(a, left);
     }
     for (const list of blockersOf.values()) for (const b of list) {
       if (gone.has(b.uid) || !strikes(b, pass)) continue;
@@ -215,15 +281,17 @@ const totalLine = (game, d) => {
   const parts = [
     ...Object.entries(d.players).filter(([, n]) => n).map(([pid, n]) => `${game.playerName(pid)} takes ${n}`),
     ...Object.entries(d.creatures).filter(([, n]) => n).map(([uid, n]) => `${game.objects.get(uid) ? game.cardName(game.objects.get(uid)) : 'a creature'} takes ${n}`),
+    ...Object.entries(d.permanents || {}).filter(([, n]) => n).map(([uid, n]) => `${game.objects.get(uid) ? game.cardName(game.objects.get(uid)) : 'a planeswalker'} takes ${n}`),
   ];
   return parts.length ? parts.join(', ') : 'no damage is dealt';
 };
 
-// Read a hand-made assignment: { players: { pid: n }, creatures: { uid: n } }, whole numbers 0..999.
+// Read a hand-made assignment: { players: { pid: n }, creatures: { uid: n }, permanents: { uid: n } },
+// whole numbers 0..999. Without `permanents`, damage to planeswalkers and battles stays as it was.
 function readAssign(game, a) {
   if (!a || typeof a !== 'object' || Array.isArray(a)) throw new GameError('Bad damage assignment');
-  const out = { players: {}, creatures: {} };
-  for (const [k, list] of [['players', a.players || {}], ['creatures', a.creatures || {}]]) {
+  const out = { players: {}, creatures: {}, ...(a.permanents != null && { permanents: {} }) };
+  for (const [k, list] of [['players', a.players || {}], ['creatures', a.creatures || {}], ['permanents', a.permanents || {}]]) {
     if (typeof list !== 'object' || Array.isArray(list)) throw new GameError('Bad damage assignment');
     const keys = Object.keys(list);
     if (keys.length > 200) throw new GameError('Bad damage assignment');
@@ -231,7 +299,8 @@ function readAssign(game, a) {
       const n = list[id];
       if (!Number.isInteger(n) || n < 0 || n > MAX_DAMAGE) throw new GameError('Damage is a whole number from 0 to 999');
       if (k === 'players') { const p = game.playerById(id); if (!p || p.lost) throw new GameError('No such player in the game'); }
-      else { const o = game.objects.get(id); if (!o || o.zone !== 'battlefield' || !isCreature(game, o)) throw new GameError('Damage goes to creatures on the battlefield'); }
+      else if (k === 'creatures') { const o = game.objects.get(id); if (!o || o.zone !== 'battlefield' || !isCreature(game, o)) throw new GameError('Damage goes to creatures on the battlefield'); }
+      else { const o = game.objects.get(id); if (!o || o.zone !== 'battlefield' || !(isPlaneswalker(game, o) || isBattle(game, o))) throw new GameError('That damage goes to a planeswalker or battle on the battlefield'); }
       out[k][id] = n;
     }
   }
@@ -241,7 +310,18 @@ function readAssign(game, a) {
 // Deal (or re-deal) combat damage: everything moves by the difference from what was dealt before.
 function applyDamage(game, p, next, { mode, first }) {
   const c = game.combat;
-  const prev = c.damage || { players: {}, creatures: {}, lifelink: {}, cmd: {}, deathtouch: [] };
+  const prev = c.damage || { players: {}, creatures: {}, permanents: {}, lifelink: {}, cmd: {}, deathtouch: [] };
+  const nextPerm = next.permanents ?? prev.permanents ?? {};
+  // planeswalkers and battles: damage takes loyalty or defence counters off (and a re-deal puts them back)
+  for (const uid of new Set([...Object.keys(prev.permanents || {}), ...Object.keys(nextPerm)])) {
+    const o = game.objects.get(uid);
+    if (!o || o.zone !== 'battlefield') continue;
+    const delta = (nextPerm[uid] || 0) - ((prev.permanents || {})[uid] || 0);
+    if (!delta) continue;
+    const kind = isBattle(game, o) && !isPlaneswalker(game, o) ? 'defense' : 'loyalty';
+    o.counters[kind] = Math.max(0, (o.counters[kind] || 0) - delta);
+    o[`${kind}Set`] = true;
+  }
   if (!c.damage) c.shielded = {}; // a new damage step
   for (const pid of new Set([...Object.keys(prev.players), ...Object.keys(next.players)])) {
     const t = game.playerById(pid);
@@ -268,7 +348,7 @@ function applyDamage(game, p, next, { mode, first }) {
   }
   let extra = '';
   if (first && mode === 'auto') {
-    for (const [pid, n] of Object.entries(next.lifelink)) { const t = game.playerById(pid); if (t && !t.lost) t.life += n; }
+    for (const [pid, n] of Object.entries(next.lifelink)) { const t = game.playerById(pid); if (t && !t.lost) t.life += lifeGained(game, pid, n); }
     for (const [pid, by] of Object.entries(next.cmd)) {
       const t = game.playerById(pid);
       if (t) for (const [cid, n] of Object.entries(by)) t.commanderDamage[cid] = (t.commanderDamage[cid] || 0) + n;
@@ -276,8 +356,14 @@ function applyDamage(game, p, next, { mode, first }) {
     // "Whenever ~ deals combat damage to a player"; and the monarch passes to whoever hit them
     for (const d of next.bySource || []) {
       record(game, { type: 'combatDamagePlayer', uid: d.uid, controller: d.controller, player: d.player, n: d.n });
-      if (game.monarch === d.player && d.controller !== d.player) {
-        game.monarch = d.controller;
+      // who each named creature has hit this game ("each opponent dealt combat damage this game by a creature named …")
+      const nm = game.cardName(game.objects.get(d.uid));
+      if (nm) { const hit = ((game.hitByName ||= {})[nm] ||= []); if (!hit.includes(d.player)) hit.push(d.player); }
+      if (game.turn?.monarchOnDamage?.[d.controller] && game.monarch !== d.controller && d.controller !== d.player) { // Forth Eorlingas!
+        game.monarch = d.controller; monarchChanged(game);
+        game.emit('monarch', { pid: d.controller, text: `${game.playerName(d.controller)} becomes the monarch (Forth Eorlingas!).` }, { by: null, manual: false });
+      } else if (game.monarch === d.player && d.controller !== d.player) {
+        game.monarch = d.controller; monarchChanged(game);
         game.emit('monarch', { pid: d.controller, text: `${game.playerName(d.controller)} becomes the monarch.` }, { by: null, manual: false });
       }
     }
@@ -286,7 +372,7 @@ function applyDamage(game, p, next, { mode, first }) {
   }
   c.damage = {
     mode: first ? mode : prev.mode,
-    players: { ...next.players }, creatures: { ...next.creatures }, ...((first ? next.wither : prev.wither) && { wither: { ...(first ? next.wither : prev.wither) } }),
+    players: { ...next.players }, creatures: { ...next.creatures }, permanents: { ...nextPerm }, ...((first ? next.wither : prev.wither) && { wither: { ...(first ? next.wither : prev.wither) } }),
     lifelink: first ? (mode === 'auto' ? next.lifelink : {}) : prev.lifelink,
     cmd: first ? (mode === 'auto' ? next.cmd : {}) : prev.cmd,
     deathtouch: (first ? next.deathtouch || [] : prev.deathtouch).filter((u) => next.creatures[u] > 0),
@@ -330,6 +416,16 @@ const waitingOn = (game) => (game.combat?.defenders || []).filter((pid) => !game
 function attack(game, p, a) {
   const o = battlefieldObj(game, a.uid);
   const force = !!a.force;
+  // attacking a planeswalker or battle (`at`): the defending player is its controller or protector
+  let perm = null;
+  if (a.at != null) {
+    perm = battlefieldObj(game, a.at);
+    const d = defenderOf(game, perm);
+    if (!d) throw new GameError(`${game.cardName(perm)} can't be attacked: it isn't a planeswalker or a battle with a protector`);
+    if (d === o.controller) throw new GameError(isBattle(game, perm) && !isPlaneswalker(game, perm) ? `You protect ${game.cardName(perm)}, so your creatures can't attack it` : `A creature can't attack its controller's planeswalker`);
+    if (a.target != null && a.target !== d) throw new GameError(`${game.cardName(perm)} belongs to ${game.playerName(d)}'s side`);
+    a = { ...a, target: d };
+  }
   if (a.target != null) {
     const t = game.playerById(a.target);
     if (!t || t.lost) throw new GameError('No such player in the game');
@@ -342,13 +438,15 @@ function attack(game, p, a) {
     if (game.turn.step !== 'attackers' || !c) throw new GameError('Attackers are chosen in the declare attackers step');
     if (c.declared) throw new GameError('Attackers have already been declared');
     if (a.target != null) { const why = cantAttack(game, o); if (why) throw new GameError(`${game.cardName(o)} can't attack: ${why}`); }
+    if (o.cantAttackOwner && a.target === o.owner) throw new GameError(`${game.cardName(o)} can't attack its owner`); // Elrond of the White Council
   }
   let target = a.target ?? null;
   if (target === undefined) target = null;
   o.attacking = target;
+  o.attackPerm = target && perm ? perm.uid : null;
   if (!target) { o.blocked = false; for (const b of game.objects.values()) if (b.blocking === o.uid) b.blocking = null; }
   const note = force ? ' (by hand, ignoring the rules)' : '';
-  game.emit('attack', { uid: o.uid, target, text: target ? `${game.cardName(o)} attacks ${game.playerName(target)}${note}.` : `${game.cardName(o)} is no longer attacking${note}.` }, { by: p.id });
+  game.emit('attack', { uid: o.uid, target, ...(o.attackPerm && { at: o.attackPerm }), text: target ? `${game.cardName(o)} attacks ${perm ? permLabel(game, perm) : game.playerName(target)}${note}.` : `${game.cardName(o)} is no longer attacking${note}.` }, { by: p.id });
 }
 
 // Goad (rule 701.15): a goaded creature attacks each combat if able, and attacks a player other than
@@ -368,8 +466,9 @@ export function goadProblem(game, pid) {
     const others = opps.filter((t) => !goaders.includes(t));
     const allowed = (others.length ? others : opps).filter((t) => !taxed(t));
     const names = (list) => list.map((t) => game.playerName(t)).join(' or ');
-    if (!o.attacking) {
-      if (!allowed.length || cantAttack(game, o)) continue;
+    // attacking a planeswalker or battle isn't attacking a player (rule 701.15b)
+    if (!o.attacking || o.attackPerm) {
+      if (!allowed.length || (!o.attacking && cantAttack(game, o))) continue;
       return `${game.cardName(o)} is goaded: it must attack ${names(allowed)} this combat`;
     }
     if (others.length && !others.includes(o.attacking) && allowed.some((t) => others.includes(t))) return `${game.cardName(o)} is goaded by ${names(goaders)}: it must attack ${names(allowed.filter((t) => others.includes(t)))} instead`;
@@ -395,11 +494,11 @@ function declareAttackers(game, p) {
   // Propaganda, Ghostly Prison: {N} for each creature attacking that player, paid now or no attack
   let tax = 0;
   const taxed = [];
-  for (const pid of new Set(atk.map((o) => o.attacking))) {
+  for (const pid of new Set(atk.filter((o) => !o.attackPerm).map((o) => o.attacking))) {
     if (!game.playerById(pid)) continue;
     const each = staticsOf(game, pid).reduce((n, st) => n + (st.attackTax || 0), 0);
     if (!each) continue;
-    const k = atk.filter((o) => o.attacking === pid).length;
+    const k = atk.filter((o) => o.attacking === pid && !o.attackPerm).length;
     tax += each * k;
     taxed.push(`{${each * k}} to attack ${game.playerName(pid)}`);
   }
@@ -419,11 +518,12 @@ function declareAttackers(game, p) {
   }
   for (const o of atk) if (!hasKeyword(game, o, 'vigilance')) o.tapped = true;
   for (const o of atk) { o.temp.attacked = true; o.temp.attacks = (o.temp.attacks || 0) + 1; } // "creatures that attacked this turn", "for the first time each turn"
-  for (const o of atk) record(game, { type: 'attack', uid: o.uid, defender: o.attacking, controller: o.controller });
+  for (const o of atk) record(game, { type: 'attack', uid: o.uid, defender: o.attacking, ...(o.attackPerm && { defenderPerm: o.attackPerm }), controller: o.controller });
   if (game.turn) game.turn.attackedWith = (game.turn.attackedWith || 0) + atk.length; // "if you attacked with three or more creatures this turn"
   record(game, { type: 'attackers', controller: p.id, uids: atk.map((o) => o.uid) }); // "whenever you attack"
   c.defenders = [...new Set(atk.map((o) => o.attacking))];
-  const by = c.defenders.map((pid) => `${atk.filter((o) => o.attacking === pid).map((o) => game.cardName(o)).join(', ')} at ${game.playerName(pid)}`);
+  const at = (o) => { const t = o.attackPerm && game.objects.get(o.attackPerm); return t ? game.cardName(t) : game.playerName(o.attacking); };
+  const by = [...new Set(atk.map((o) => o.attackPerm || o.attacking))].map((key) => { const list = atk.filter((o) => (o.attackPerm || o.attacking) === key); return `${list.map((o) => game.cardName(o)).join(', ')} at ${at(list[0])}`; });
   game.emit('declareAttackers', { uids: atk.map((o) => o.uid), text: `${p.name} attacks with ${plural(atk.length, 'creature')}: ${by.join('; ')}.${paidTax}` }, { by: p.id });
   goToStep(game, 'blockers');
 }
@@ -460,15 +560,27 @@ function declareBlockers(game, p, a) {
     for (const at of game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => o.attacking === p.id)) {
       const n = mine.filter((b) => b.blocking === at.uid).length;
       if (n === 1 && hasKeyword(game, at, 'menace')) throw new GameError(`${game.cardName(at)} has menace: block it with two or more creatures, or not at all`);
+      if (n > 0 && n < 3 && /can't be blocked except by three or more creatures/.test(characteristics(game, at).text || '')) throw new GameError(`${game.cardName(at)} can be blocked only by three or more creatures`);
     }
   }
   c.blocksDone.push(p.id);
   for (const b of mine) { const at = game.objects.get(b.blocking); if (at) at.blocked = true; }
+  // "a creature that blocked or was blocked by a legendary creature this turn" (You Cannot Pass!)
+  const legend = (o) => /\bLegendary\b/.test(characteristics(game, o).type);
+  for (const b of mine) { const at = game.objects.get(b.blocking); if (!at) continue; const t = (game.turn.blockedWithLegend ||= {}); if (legend(at)) t[b.uid] = true; if (legend(b)) t[at.uid] = true; }
   for (const b of mine) record(game, { type: 'block', uid: b.uid, controller: b.controller, attacker: b.blocking }); // "whenever ~ blocks"
   const text = mine.length
     ? `${p.name} blocks: ${mine.map((b) => `${game.cardName(b)} blocks ${game.cardName(game.objects.get(b.blocking))}`).join(', ')}.`
     : `${p.name} doesn't block.`;
   game.emit('declareBlockers', { pid: p.id, uids: mine.map((b) => b.uid), text }, { by: p.id });
+}
+
+// A defender with no creature that can block and nothing to cast is done blocking without a prompt.
+export function noBlockers(game, p) {
+  const c = game.combat;
+  if (!c?.declared || !c.defenders.includes(p.id) || c.blocksDone.includes(p.id)) return;
+  c.blocksDone.push(p.id);
+  game.emit('declareBlockers', { pid: p.id, uids: [], auto: true, text: `${p.name} has nothing that can block.` }, { by: null, manual: false });
 }
 
 // Combat damage. From declare blockers (the attacking player, once every defender has blocked) it is

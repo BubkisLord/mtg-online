@@ -9,12 +9,16 @@ import { landsAllowed } from './statics.js';
 import { combatWaitingOn, legalBlocks } from './combat.js';
 import { responsesFor, castTargetsFor, scriptFor, modesFor } from './effects.js';
 import { abilitiesFor } from './triggers.js';
-import { characteristics, isCreature, withStaticsMemo } from './layers.js';
+import { characteristics, isCreature, withStaticsMemo, ringBearerOf } from './layers.js';
 import { legalTargets } from './targets.js';
 import { matches } from './targets-filter.js';
 import { scriptStatus, scriptInfo } from '../cards/status.js';
 
 // The card data a client needs to draw a frame (legality and set lists stay on the server).
+// How a printing is framed (server/scryfall/prints.js cachedPrintStyle), set by the server at start.
+let printStyle = null;
+export const setPrintStyle = (fn) => { printStyle = fn; };
+
 export function compactCard(c) {
   if (!c) return null;
   const { legal, restricted, ...rest } = c;
@@ -63,6 +67,12 @@ function clientObj(game, o, pid) {
     if (o.copied?.card) Object.assign(out, { card: o.copied.card, face: o.copied.face || 0, cloneOf: o.card, live: { ...out.live, name: c.name, type: c.type } });
   }
   if (resolving) out.resolving = true;
+  const art = seen && out.card && game.playerById(o.owner)?.art?.[out.card];
+  if (art) { // the owner's chosen printing, and its frame when that isn't the normal one (borderless, full art…)
+    out.art = art;
+    const style = printStyle?.(out.card, art);
+    if (style && style !== 'normal') out.artStyle = style;
+  }
   return out;
 }
 
@@ -105,9 +115,9 @@ function playerView(game, p) {
   const exile = game.zones.exile.reduce((n, uid) => n + (game.objects.get(uid)?.owner === p.id ? 1 : 0), 0);
   return {
     id: p.id, name: p.name, bot: p.bot, account: p.account, connected: p.connected,
-    deck: p.deck, deckName: p.deckName, ready: p.ready,
+    deck: p.deck, deckName: p.deckName, ready: p.ready, sleeve: p.sleeve || null,
     life: p.life, poison: p.poison, commanderDamage: p.commanderDamage, counters: p.counters,
-    manaPool: p.manaPool, landsPlayed: p.landsPlayed, emblems: (p.emblems || []).map((e) => ({ from: e.from, text: e.text })), landsAllowed: game.phase === 'playing' ? landsAllowed(game, p.id) : 1, commanderCasts: p.commanderCasts,
+    manaPool: p.manaPool, landsPlayed: p.landsPlayed, emblems: (p.emblems || []).map((e) => ({ from: e.from, text: e.text })), ring: p.ring ? { level: p.ring.level, times: p.ring.times, bearer: ringBearerOf(game, p.id) } : null, landsAllowed: game.phase === 'playing' ? landsAllowed(game, p.id) : 1, commanderCasts: p.commanderCasts,
     mulligans: p.mulligans, kept: p.kept, toBottom: p.toBottom, lost: !!p.lost, conceded: !!p.conceded,
     lossReason: p.lossReason || null, lossHint: lossReasons(game, p)[0] || null, away: isAway(p) /* gone long enough that the others may 'eliminate' them */,
     counts: z ? { library: z.library.length, hand: z.hand.length, graveyard: z.graveyard.length, exile, command: z.command.length } : null,
@@ -163,10 +173,10 @@ function readState(game, pid, { spectator = false } = {}) {
     if (reason) { suggestLoss = { pid: p.id, reason, text: `${p.name} ${LOSS_TEXT[reason]}.` }; break; }
   }
   return {
-    code: game.code, phase: game.phase, options: game.options, mode: game.mode, host: game.hostId,
+    code: game.code, phase: game.phase, options: game.options, mode: game.mode, host: game.hostId, practice: !!game.practice, lesson: game.lesson || null, tutorial: !!game.tutorial,
     you: me, spectator,
     turn: game.turn, combat: combatView(game), priority: priorityView(game, me), firstPlayer: game.firstPlayer, winner: game.winner, results: game.results,
-    players: game.players.map((p) => playerView(game, p)),
+    players: game.players.map((p) => playerView(game, p)), monarch: game.monarch || null,
     objects,
     zones: { battlefield: [...game.zones.battlefield], stack: [...game.zones.stack], exile: [...game.zones.exile], byPlayer },
     cards,
@@ -174,7 +184,7 @@ function readState(game, pid, { spectator = false } = {}) {
     chat: game.chat.slice(-50),
     peek,
     suggestLoss,
-    stops: mine ? stopsOf(mine) : null, // my phase stops (turns.js)
+    stops: mine ? { ...stopsOf(mine), passing: !!mine.passUntil } : null, // my phase stops (turns.js), and whether I'm passing until my turn
     discard: toDiscard(game), // cards the active player must discard at cleanup (hand size 7)
     choice: game.phase === 'playing' ? choiceView(game, me) : null, // someone choosing a target, a card…
     // Mine only: what I can cast now, and what each of my untapped mana sources makes.

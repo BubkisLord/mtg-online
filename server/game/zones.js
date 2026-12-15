@@ -4,7 +4,7 @@ import { revealsTop, seesTop } from './statics.js';
 import { putCounters } from './counters.js';
 
 import { characteristics, scriptOf, allStatics } from './layers.js';
-import { matches, manaValueOf } from './targets-filter.js';
+import { matches, manaValueOf, countOf } from './targets-filter.js';
 import { cascadeEnds } from './cascade.js';
 
 
@@ -32,7 +32,7 @@ export function newObject(game, { card = null, owner, controller = owner, zone, 
     uid: game.newUid(), card, owner, controller, zone,
     tapped: false, faceDown: !!faceDown, face: 0, counters: {},
     attachedTo: null, damage: 0, summoningSick: zone === 'battlefield', isCommander, commanderId,
-    token, temp: { pt: null, keywords: [] }, revealedTo: [], revealUntil: 0, attacking: null, blocking: null, blocked: false, blockOrder: 0, note: '', madeMana: null, chosenColor: null, chosenType: null, addTypes: null,
+    token, temp: { pt: null, keywords: [] }, revealedTo: [], revealUntil: 0, attacking: null, attackPerm: null, blocking: null, blocked: false, blockOrder: 0, note: '', madeMana: null, chosenColor: null, chosenType: null, addTypes: null,
   };
   game.objects.set(obj.uid, obj);
   return obj;
@@ -74,7 +74,7 @@ function insert(list, uid, zone, index) {
 
 // Move a card to another zone. It becomes a new object (new uid) with fresh state, except tokens
 // leaving the battlefield, which cease to exist. Returns { obj (new or null), old }.
-export function moveObject(game, old, to, { index = null, faceDown = false, controller = null, by = null, quiet = false, enter = null } = {}) {
+export function moveObject(game, old, to, { index = null, faceDown = false, controller = null, by = null, quiet = false, enter = null, sacrifice = false } = {}) {
   const from = old.zone;
   // "If that creature would die this turn, exile it instead" (effects.js exileIfDies, until end of turn)
   if (from === 'battlefield' && to === 'graveyard' && old.temp?.exileIfDies) to = 'exile';
@@ -98,6 +98,7 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
     if (to === 'battlefield' && from === 'stack' && old.kicked) obj.kicked = old.kicked; // "if it was kicked"
     if (to === 'battlefield' && from === 'stack' && old.x) obj.x = old.x; // "When ~ enters, create X tokens"
     if (to === 'battlefield' && from === 'stack' && old.colorsSpent) obj.colorsSpent = old.colorsSpent; // Converge
+    if (to === 'battlefield' && from === 'stack' && old.face) obj.face = old.face; // the face it was cast as (an MDFC's back, a Siege's)
     if (to === 'battlefield') {
       cloneOnEntry(game, obj, enter, from === 'stack' ? old.x || 0 : 0);
       chooseColorOnEntry(game, obj, enter);
@@ -107,17 +108,33 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
     // "enters with N +1/+1 counters on it" (a script's `entersWith: { kind: n }`)
     if (to === 'battlefield') {
       // a planeswalker enters with its printed loyalty
-      const printed = game.card(obj.card);
+      const card = game.card(obj.card);
+      const printed = card?.faces?.[obj.face || 0] ?? card; // the face it enters as (a battle's loyalty and defence are on its face)
       if (/\bPlaneswalker\b/.test(printed?.type || '') && /^\d+$/.test(String(printed.loyalty ?? ''))) { obj.counters.loyalty = Number(printed.loyalty); obj.loyaltySet = true; }
+      // a battle enters with its printed defence, protected by an opponent its controller chooses
+      // (rule 310.11a; `enter.protector`, picked as it's cast), else the next one in turn order
+      if (/\bBattle\b/.test(printed?.type || '') && /^\d+$/.test(String(printed.defense ?? ''))) {
+        obj.counters.defense = Number(printed.defense); obj.defenseSet = true;
+        const seats = game.players.filter((x) => !x.lost);
+        const at = seats.findIndex((x) => x.id === obj.controller);
+        const opps = at < 0 ? [] : [...seats.slice(at + 1), ...seats.slice(0, at)];
+        const prot = opps.find((x) => x.id === enter?.protector) || opps[0];
+        if (prot) {
+          obj.protector = prot.id;
+          game.emit('protector', { uid: obj.uid, pid: prot.id, text: `${game.playerName(prot.id)} protects ${game.cardName(obj)}.` }, { by: null, manual: false });
+        }
+      }
       if (scriptOf(game, obj)?.entersPrepared) obj.prepared = true; // "This creature enters prepared."
       for (const [kind, v] of Object.entries(scriptOf(game, obj)?.entersWith || {})) {
-        const n = v === 'X' ? (from === 'stack' ? old.x || 0 : 0) : v === 'kicked' ? (from === 'stack' ? old.kicked || 0 : 0) : v === 'colorsSpent' ? (from === 'stack' ? old.colorsSpent || 0 : 0) : v;
+        // Read ahead: the chapter chosen (1 to its last), and the chapters below it never trigger
+        if (v === 'chapter') { const last = scriptOf(game, obj)?.saga?.last || 1; obj.readAhead = Math.max(1, Math.min(last, Number(enter?.chapter) || 1)); putCounters(game, obj, kind, obj.readAhead, obj.controller); continue; }
+        const n = v && typeof v === 'object' ? countOf(game, v.forEach, { controller: obj.controller, source: obj.uid }) * (v.times || 1) : v === 'X' || v === 'X2' ? (from === 'stack' ? (old.x || 0) * (v === 'X2' ? 2 : 1) : 0) : v === 'kicked' ? (from === 'stack' ? old.kicked || 0 : 0) : v === 'colorsSpent' ? (from === 'stack' ? old.colorsSpent || 0 : 0) : v;
         if (n) putCounters(game, obj, kind, n, obj.controller);
       }
       // "Each other creature you control enters with an additional +1/+1 counter on it" (a static's `entersWith`)
       for (const st of allStatics(game)) {
         if (!st.entersWith || st.controller !== obj.controller || !matches(game, st.filter, obj, { source: st.source, controller: st.controller })) continue;
-        for (const [kind, n] of Object.entries(st.entersWith)) putCounters(game, obj, kind, n, obj.controller);
+        for (const [kind, n0] of Object.entries(st.entersWith)) { const n = n0 && typeof n0 === 'object' ? countOf(game, n0.forEach, { controller: st.controller, source: st.source }) * (n0.times ?? 1) : n0; if (n > 0) putCounters(game, obj, kind, n, obj.controller); } // Arwen: "equal to Arwen's toughness"
       }
     }
   }
@@ -126,7 +143,7 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
     const creature = to === 'battlefield' ? now.creature : was.creature;
     if (from === 'battlefield' && to === 'graveyard' && was.creature && game.turn) game.turn.creatureDied = true;
     (game.trig ||= []).push({ type: 'move', from, to, oldUid: old.uid, newUid: obj?.uid ?? null, card: old.card, face: old.face || 0, controller: obj && to === 'battlefield' ? obj.controller : old.controller, owner: old.owner,
-      token: !!old.token, tokenScript: old.token?.script || null, creature, land: /\bLand\b/.test(now.type), keywords: [...was.keywords], counters: { ...old.counters },
+      token: !!old.token, tokenScript: old.token?.script || null, creature, ...(sacrifice && from === 'battlefield' && { sacrificed: true }), land: /\bLand\b/.test(now.type), keywords: [...was.keywords], counters: { ...old.counters },
       // what left the battlefield, as it was (a "whenever a Zombie you control dies" filter reads it), and what was attached to it
       ...(from === 'battlefield' && { snap: { ...old, zone: 'battlefield', counters: { ...old.counters } }, attached: attachedBefore }) });
   }
@@ -303,10 +320,15 @@ export function shuffleLibrary(game, pid) {
 export function drawCards(game, pid, n, { by = pid, quiet = false } = {}) {
   const lib = zoneList(game, 'library', pid);
   const drawn = [];
+  // "Each opponent can't draw more than one card each turn" (Narset, Parter of Veils)
+  const cap = allStatics(game).filter((s) => s.opponentsDrawMax != null && s.controller !== pid).reduce((m, s) => Math.min(m, s.opponentsDrawMax), Infinity);
   for (let i = 0; i < n; i++) {
+    if (cap !== Infinity && (game.turn?.drawn?.[pid] || 0) >= cap) break;
     if (!lib.length) { game.playerById(pid).drewFromEmpty = true; break; }
     const { obj } = moveObject(game, game.objects.get(lib[0]), 'hand', { by, quiet: true });
     drawn.push(obj);
+    const nth = game.turn ? ((game.turn.drawn ||= {})[pid] = (game.turn.drawn[pid] || 0) + 1) : 0;
+    (game.trig ||= []).push({ type: 'cardDrawn', pid, nth }); // "Whenever a player draws a card" (one each); nth: their how-manyth this turn
   }
   if (!quiet) {
     const who = game.playerName(pid);
@@ -328,7 +350,7 @@ export function setController(game, o, pid, { until = null, link = null } = {}) 
   const from = o.stolen?.from ?? o.controller;
   o.controller = pid;
   o.summoningSick = true;
-  o.attacking = null; o.blocking = null; o.blocked = false;
+  o.attacking = null; o.attackPerm = null; o.blocking = null; o.blocked = false;
   if (until || link) o.stolen = { from: from === pid ? o.owner : from, until, link };
   else delete o.stolen;
   if (o.stolen && o.stolen.from === pid) delete o.stolen;
@@ -347,16 +369,16 @@ export function releaseControl(game, which) {
     if (x.controller === to) continue;
     x.controller = to;
     x.summoningSick = true;
-    x.attacking = null; x.blocking = null; x.blocked = false;
+    x.attacking = null; x.attackPerm = null; x.blocking = null; x.blocked = false;
     game.emit('control', { uid: x.uid, to, text: `${game.cardName(x)} goes back to ${game.playerName(to)}.` }, { by: null, manual: false });
   }
 }
 
 export function clearEndOfTurn(game) {
-  releaseControl(game, (x) => x.stolen.until === 'eot');
+  releaseControl(game, (x) => x.stolen.until === 'eot' || (x.stolen.until?.pid === game.turn?.active && (game.turn?.number ?? 0) > x.stolen.until.after)); // 'eot', or { pid, after }: "until the end of your next turn"
   for (const uid of game.zones.battlefield) {
     const o = game.objects.get(uid);
-    o.damage = 0; o.deathtouched = false; o.temp = { pt: null, keywords: [] }; o.attacking = null; o.blocking = null; o.blocked = false; o.blockOrder = 0;
+    o.damage = 0; o.deathtouched = false; o.temp = { pt: null, keywords: [] }; o.attacking = null; o.attackPerm = null; o.blocking = null; o.blocked = false; o.blockOrder = 0;
   }
 }
 
@@ -368,7 +390,8 @@ export function searchOptions(game, pid, spec) {
   const words = String(spec.type || '').split(/\s+/).filter(Boolean);
   const fits = zoneList(game, 'library', pid).filter((u) => {
     const line = game.card(game.objects.get(u).card)?.type || '';
-    return words.every((w) => new RegExp(`\\b${w}\\b`).test(line)) && (!spec.anyOf || spec.anyOf.some((w) => new RegExp(`\\b${w}\\b`).test(line)));
+    return words.every((w) => new RegExp(`\\b${w}\\b`).test(line)) && (!spec.anyOf || spec.anyOf.some((w) => new RegExp(`\\b${w}\\b`).test(line)))
+      && (spec.mvLe == null || manaValueOf(game, game.objects.get(u)) <= spec.mvLe); // "with mana value X or less"
   });
   const seen = new Map();
   return fits.filter((u) => { const c = game.objects.get(u).card; const k = seen.get(c) || 0; if (k >= n) return false; seen.set(c, k + 1); return true; })

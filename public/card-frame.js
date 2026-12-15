@@ -147,8 +147,8 @@ export function frameColour(face, card) {
 // Which face to draw: transform/modal cards have per-face data; split, flip and adventure cards draw as one card.
 export function faceOf(card, i = 0) {
   const f = card.faces?.[i];
-  const artId = card.artId || card.id; // a token borrowing a printing's art keeps its own id
-  const cardArt = card.art || card.faces?.[0]?.art ? `/art/${artId}.jpg` : card.customArt;
+  const base = artBase(card);
+  const cardArt = card.art || card.faces?.[0]?.art ? `${base}.jpg` : card.customArt;
   if (!f || card.layout === 'split' || card.layout === 'flip' || card.layout === 'adventure') {
     const main = card.layout === 'adventure' ? card.faces?.[0] : null;
     return {
@@ -158,8 +158,10 @@ export function faceOf(card, i = 0) {
       colors: card.colors, artUrl: cardArt, face: null,
     };
   }
-  return { ...f, artUrl: f.art ? `/art/${artId}-${i}.jpg` : (card.art ? `/art/${artId}.jpg` : card.customArt), face: i, colors: f.colors ?? card.colors };
+  return { ...f, artUrl: f.art ? `${base}-${i}.jpg` : (card.art ? `${base}.jpg` : card.customArt), face: i, colors: f.colors ?? card.colors };
 }
+// Where a card's art lives: a chosen printing (artPrint, the deck's art variation) or the default one.
+export const artBase = (card) => (card.artPrint && !card.artId ? `/art/p/${card.id}/${card.artPrint}` : `/art/${card.artId || card.id}`);
 
 /* ---------- shared SVG artwork (our own drawings) ---------- */
 
@@ -398,6 +400,12 @@ export function renderCard(card, { size = 'hand', face = 0, status = card.status
   if (dfc) classes.push('dfc-back');
   if (f.pt || f.loyalty != null || f.defense != null) classes.push('has-stats');
   if (extraClass) classes.push(extraClass);
+  // a chosen printing's own frame (server/game/view.js artStyle): borderless and full-art printings have
+  // the art across the whole card; extended art reaches the frame's sides
+  if (f.artUrl && !compact && kind !== 'split') {
+    if (card.artStyle === 'borderless' || card.artStyle === 'fullart') classes.push('full-art');
+    else if (card.artStyle === 'extended') classes.push('ext-art');
+  }
 
   const el = document.createElement('div');
   el.className = classes.join(' ');
@@ -444,7 +452,7 @@ export function renderCard(card, { size = 'hand', face = 0, status = card.status
 function splitHalfHTML(card, h, i) {
   const hf = { ...h, colors: h.colors ?? coloursIn(h.cost), artUrl: null };
   const { cls, s } = frameScheme(hf, card);
-  const art = card.art || card.faces?.[0]?.art ? `/art/${card.artId || card.id}.jpg` : card.customArt;
+  const art = card.art || card.faces?.[0]?.art ? `${artBase(card)}.jpg` : card.customArt;
   return `<div class="cf-half cf-half-${i} ${cls.join(' ')}" style="${schemeStyle(s)}">
     <div class="cf-frame"></div>${titleHTML(h, card)}
     <div class="cf-art${art ? '' : ' cf-noart'}">${art ? `<img src="${esc(art)}" alt="" loading="lazy" draggable="false" onerror="this.parentNode.classList.add('cf-noart');this.remove()">` : ''}</div>
@@ -461,11 +469,12 @@ function adventureHTML(card) {
     <div class="cf-rules">${rulesHTML(a.text, { keywords: card.keywords })}</div></div>`;
 }
 
-// The back of a card, for hands, libraries and face-down cards: our own oxblood-and-brass design.
-export function renderCardBack(size = 'hand', { extraClass = '' } = {}) {
+// The back of a card, for hands, libraries and face-down cards: our own oxblood-and-brass design, or the
+// owner's sleeve (public/sleeves.js; colours in card-frame.css .sleeve-<id>).
+export function renderCardBack(size = 'hand', { extraClass = '', sleeve = null } = {}) {
   const [w] = SIZES[size] || SIZES.hand;
   const el = document.createElement('div');
-  el.className = `mtg-card card-back size-${size}${extraClass ? ` ${extraClass}` : ''}`;
+  el.className = `mtg-card card-back size-${size}${sleeve && /^[a-z]+$/.test(sleeve) ? ` sleeve-${sleeve}` : ''}${extraClass ? ` ${extraClass}` : ''}`;
   el.style.cssText = `--w: ${w}px;`;
   el.innerHTML = `<div class="cb-field"><div class="cb-sigil" style="background-image: url('${SIGIL_BACK}')"></div>${[0, 1, 2, 3].map((i) => `<span class="cb-corner cb-c${i}" style="background-image: url('${BACK_CORNER}')"></span>`).join('')}</div>`;
   return el;
