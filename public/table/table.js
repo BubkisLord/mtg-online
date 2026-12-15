@@ -721,11 +721,13 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     p.querySelector('.tb-pile-n').textContent = n;
     let tax = '';
     if (zone === 'command' && pl?.commanderCasts) tax = ` · tax +${pl.commanderCasts * 2}`;
-    p.title = `${PILE_LABEL[zone]}: ${plural(n, 'card')}${tax}${pid === ctx.me ? (zone === 'library' ? ' · click for draw, mill, scry…' : ' · click to open, drag the top card out') : ''}`;
+    const whose = pid === ctx.me ? '' : `${ctx.state.players.find((x) => x.id === pid)?.name || 'Their'}’s `;
+    p.title = `${whose}${whose ? PILE_LABEL[zone].toLowerCase() : PILE_LABEL[zone]}: ${plural(n, 'card')}${tax}${pid === ctx.me ? (zone === 'library' ? ' · click for draw, mill, scry…' : ' · click to open, drag the top card out') : zone === 'library' ? '' : ' · click to open; right-click a card to play it if a card lets you'}`;
     p.classList.toggle('taxed', !!tax);
     p.dataset.tax = tax ? `+${pl.commanderCasts * 2}` : '';
     p.hidden = zone === 'command' && !isCommander();
-    if (p.classList.contains('mini') && (zone === 'exile' || zone === 'command')) p.hidden = n === 0 && !(zone === 'command' && isCommander());
+    // another player's exile stays in view even when empty, so there is always somewhere to look (and click)
+    if (p.classList.contains('mini') && zone === 'command') p.hidden = n === 0 && !isCommander();
   }
 
   function updatePlate(parts, p) {

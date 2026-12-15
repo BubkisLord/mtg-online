@@ -520,6 +520,8 @@ export function objectActions(ctx, uid) {
     }
     if (obj.isCommander && zone !== 'command') mv('To command zone', 'command');
     A.push({ label: 'Reveal', group: 'other', run: () => send({ type: 'reveal', uid }) });
+  } else if ((zone === 'graveyard' || zone === 'exile') && !owned && !obj.faceDown && card && playingSeat(ctx)) {
+    A.push(...theirCardActions(ctx, uid, card, zone));
   }
   // what the card's own text says to do with a library: "Scry 2 (from Opt)"
   if (card && ((zone === 'battlefield' || zone === 'stack') && mine || zone === 'hand' && owned)) A.push(...cardTextActions(ctx, card));
@@ -846,5 +848,29 @@ export function tokenActions(ctx, { card, parent } = {}) {
       run: () => send({ type: 'amass', kind, n }),
     }));
   }
+  return A;
+}
+
+const playingSeat = (ctx) => ctx.state?.phase === 'playing' && ctx.state.players?.some((p) => p.id === ctx.me && !p.lost && !p.conceded);
+// A card in another player's graveyard or exile: when a card lets me play it (Gonti, Hostage Taker, an
+// opponent's graveyard with Ghoulcaller's-style text, "exile it, you may cast it"), cast it or play it
+// as mine; the table offers what a scripted card allows, the rest "a card lets me". Reanimating it
+// under my control, and exiling it from their graveyard (Scavenging Ooze, Rest in Peace by hand).
+function theirCardActions(ctx, uid, card, zone) {
+  const { state, me } = ctx;
+  const A = [];
+  const mv = (label, to, extra) => A.push({ label, group: 'move', submenu: 'Move to…', run: () => moveObj(ctx, uid, to, extra) });
+  if (isLand(card)) {
+    const l = state.mana?.landsElsewhere?.[uid];
+    if (l) A.push({ label: l.now ? `Play land (${l.via})` : `Play land (${l.late})`, group: 'primary', disabled: !l.now, run: () => moveObj(ctx, uid, 'battlefield', { play: true, controller: me }) });
+    else A.push({ label: 'Play land (a card lets me)', group: 'primary', run: () => moveObj(ctx, uid, 'battlefield', { play: true, anyway: true, controller: me }) });
+  } else {
+    const granted = (state.mana?.castable?.[uid] || []).some((f) => !f.land);
+    const items = castItems(ctx, uid);
+    // nothing scripted allows it: the same buttons, said to be on a card's word
+    A.push(...(granted ? items : items.map((a) => (/^Cast[,(]| anyway/.test(a.label) || / \(/.test(a.label) ? a : { ...a, label: `${a.label} (a card lets me)` }))));
+  }
+  mv(isLand(card) ? 'To battlefield under my control, not played' : 'To battlefield under my control', 'battlefield', { controller: me, free: true });
+  if (zone === 'graveyard') mv('Exile', 'exile');
   return A;
 }
