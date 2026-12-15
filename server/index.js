@@ -11,7 +11,7 @@ import { loadConfig, ConfigError, DATA_DIR } from './config.js';
 import { makeAuth, loadSecret, tokenOf, authCookie, rateLimiter } from './auth.js';
 import { makeAccounts, AccountError } from './accounts-store.js';
 import { getDeck, listDeckObjects, DeckError } from './decks-store.js';
-import { decide as botDecide } from './game/bot.js';
+import { decide as botDecide, flavour as botFlavour, BOT_LEVELS, BOT_STYLES } from './game/bot.js';
 import { checkDeck } from './decks/format.js';
 import { CardDB } from './scryfall/cards.js';
 import { importScryfall, indexAge, paths as scryPaths, REFRESH_MS } from './scryfall/index.js';
@@ -343,7 +343,11 @@ function botStep(entry) {
     if (!p.bot || p.lost) continue;
     const a = botMove(entry, p);
     if (!a) continue;
-    try { game.act(p.id, a); acted = true; } catch (e) {
+    try {
+      game.act(p.id, a); acted = true;
+      const line = botFlavour(game, p.id, a);
+      if (line) game.log(line);
+    } catch (e) {
       if (!(e instanceof GameError)) console.error(`game ${game.code}: bot ${p.name} broke the game with ${JSON.stringify(a)}:`, e);
       // A refused move: try the plain ways on (pass, next step) before giving up until something changes.
       for (const f of [{ type: 'pass' }, { type: 'nextStep' }]) {
@@ -506,7 +510,29 @@ wss.on('connection', (ws, req) => {
           let n = 1;
           while (game.players.some((x) => x.name === `Bot ${n}`)) n++;
           const p = game.addPlayer(`Bot ${n}`, { bot: true });
+          p.botLevel = 'medium'; p.botStyle = 'balanced'; p.autoName = p.name;
           try { seatBot(game, p, msg.deck || null); } catch (e) { game.removePlayer(p.id, 'could not sit down'); throw e; }
+          broadcast(entry);
+          break;
+        }
+        case 'botSettings': { // the host sets a bot's difficulty and personality
+          const entry = gameOf(ws);
+          const { game } = entry;
+          hostOnly(entry, ws, "change a bot's settings");
+          const p = game.playerById(msg.playerId);
+          if (!p?.bot) throw new GameError('No such bot');
+          if (game.phase !== 'lobby') throw new GameError('Bots are set once the game starts');
+          if (msg.level != null) { if (!BOT_LEVELS[msg.level]) throw new GameError('No such difficulty'); p.botLevel = msg.level; }
+          if (msg.style != null) {
+            if (!BOT_STYLES[msg.style]) throw new GameError('No such personality');
+            p.botStyle = msg.style;
+            if (p.name === p.autoName) { // still its own name: take the personality's, kept unique
+              const base = BOT_STYLES[msg.style].name;
+              let name = base, n = 2;
+              while (game.players.some((x) => x !== p && x.name === name)) name = `${base} ${n++}`;
+              p.name = p.autoName = name;
+            }
+          }
           broadcast(entry);
           break;
         }

@@ -115,7 +115,7 @@ function playerView(game, p) {
   const z = game.zones.byPlayer[p.id];
   const exile = game.zones.exile.reduce((n, uid) => n + (game.objects.get(uid)?.owner === p.id ? 1 : 0), 0);
   return {
-    id: p.id, name: p.name, bot: p.bot, account: p.account, connected: p.connected,
+    id: p.id, name: p.name, bot: p.bot, ...(p.bot && { botLevel: p.botLevel || 'medium', botStyle: p.botStyle || 'balanced' }), account: p.account, connected: p.connected,
     deck: p.deck, deckName: p.deckName, ready: p.ready, sleeve: p.sleeve || null,
     life: p.life, poison: p.poison, commanderDamage: p.commanderDamage, counters: p.counters,
     manaPool: p.manaPool, landsPlayed: p.landsPlayed, emblems: (p.emblems || []).map((e) => ({ from: e.from, text: e.text })), ring: p.ring ? { level: p.ring.level, times: p.ring.times, bearer: ringBearerOf(game, p.id) } : null,

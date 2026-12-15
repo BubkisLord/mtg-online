@@ -11,6 +11,15 @@
 // one ("you may", "up to") takes its own things, a forced one the opponent's.
 //
 //   decide(game, pid, rng) -> an action, or null (nothing to do: waiting on someone else)
+//
+// Difficulty (p.botLevel) and personality (p.botStyle) shape every choice (BOT_LEVELS, BOT_STYLES):
+//   easy    keeps any hand, misreads threats, aims at random now and then, forgets attacks, never trades
+//   medium  the full threat maths: focus, lethal checks, crack-back safety, value-based removal and blocks
+//   hard    as medium, plus mulligans bad hands, double-blocks, counters only what matters, and sends
+//           burn at the face when its hand has the reach to finish someone
+// A personality weights the maths: how hard it attacks, how much it holds back, grudges, picking off the
+// weakest, how readily it trades, how picky it is with removal; a chaotic one throws in surprises.
+// It also talks a little (flavour()): a line in the log now and then, in its own voice.
 import { counterPT } from '../../public/counters.js';
 
 const typeOf = (st, o) => {
@@ -49,6 +58,45 @@ const canBlock = (st, b, atk) => isCreature(st, b) && !b.tapped && !has(st, b, '
   && (!has(st, atk, 'intimidate') || isArtifact(st, b) || colors(st, b).some((x) => colors(st, atk).includes(x)))
   && (!has(st, atk, 'skulk') || pt(st, b)[0] <= pt(st, atk)[0]);
 
+
+
+// ---- Difficulty and personality ---------------------------------------------------------------
+export const BOT_LEVELS = {
+  easy: { label: 'Easy', blurb: 'Plays its cards, but misjudges threats, wastes removal, forgets attacks and never trades.' },
+  medium: { label: 'Medium', blurb: 'Weighs threats, finishes off anyone it can, keeps blockers back and aims removal well.' },
+  hard: { label: 'Hard', blurb: 'All of that, plus mulligans, double blocks, saves counters for what matters and burns you out.' },
+};
+// aggression: 0 attacks only where nothing can kill the attacker … 1 swings into trades and with cheap bodies
+// keepHome: how much life it guards against the crack-back · trade: how readily it trades in a block
+// grudge, low, board: threat weights (attacks on it; an opponent close to dying; an opponent's board)
+// removalMin: the least an opposing permanent must be worth to spend removal on it · chaos: random picks
+export const BOT_STYLES = {
+  balanced: { label: 'Balanced', name: 'Bot', blurb: 'Plays the board as it finds it.', aggression: 0.5, keepHome: 1, trade: 0.5, grudge: 2, low: 12, board: 1, removalMin: 5, chaos: 0 },
+  aggro: { label: 'Aggressive', name: 'Brakka', blurb: 'Attacks every turn, trades happily, goes for the throat.', aggression: 1, keepHome: 0.5, trade: 0.9, grudge: 1.5, low: 18, board: 0.8, removalMin: 3, chaos: 0 },
+  control: { label: 'Controlling', name: 'Vesna', blurb: 'Holds back, blocks well, saves removal for real threats.', aggression: 0.15, keepHome: 1.6, trade: 0.3, grudge: 1.5, low: 8, board: 1.3, removalMin: 7, chaos: 0 },
+  vengeful: { label: 'Vengeful', name: 'Grudd', blurb: 'Never forgets who hit it, and hits them back.', aggression: 0.6, keepHome: 0.9, trade: 0.6, grudge: 6, low: 8, board: 0.7, removalMin: 4, chaos: 0 },
+  opportunist: { label: 'Opportunist', name: 'Sly', blurb: 'Picks on whoever is weakest and finishes them off.', aggression: 0.6, keepHome: 1, trade: 0.4, grudge: 1, low: 30, board: 0.5, removalMin: 5, chaos: 0 },
+  chaotic: { label: 'Chaotic', name: 'Pip', blurb: 'Unpredictable: random targets, wild attacks, odd choices.', aggression: 0.8, keepHome: 0.6, trade: 0.7, grudge: 2, low: 12, board: 1, removalMin: 3, chaos: 0.35 },
+};
+let P = { level: 'medium', styleKey: 'balanced', ...BOT_STYLES.balanced }; // this decision's profile (set in decide)
+let ROLL = () => 0.5; // this decision's dice: the same answer for the same question all step
+export function profileOf(game, pid) {
+  const p = game.playerById?.(pid);
+  const level = BOT_LEVELS[p?.botLevel] ? p.botLevel : 'medium';
+  const style = BOT_STYLES[p?.botStyle] ? p.botStyle : 'balanced';
+  return { level, styleKey: style, ...BOT_STYLES[style] };
+}
+// A stable pseudo-random number per question and step: the server's check and its act agree, and so do replays.
+function dice(game, pid) {
+  const base = `${pid}:${game.turn?.number ?? 0}:${game.turn?.step ?? ''}`;
+  return (key) => {
+    let h = 2166136261;
+    for (const ch of `${base}:${key}`) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+    return ((h >>> 0) % 10000) / 10000;
+  };
+}
+const easy = () => P.level === 'easy';
+const hard = () => P.level === 'hard';
 
 // ---- Who and what to aim at ----------------------------------------------------------------
 // worth: how much a permanent matters (a creature's stats and keywords, a planeswalker's loyalty,
@@ -90,7 +138,10 @@ export function threat(st, pid, p, mem) {
   const low = Math.max(0, (startLife(st) - p.life) / startLife(st)) * 12; // nearly dead: worth finishing
   const dealt = Object.entries(st.players.find((x) => x.id === pid)?.commanderDamage || {})
     .reduce((n, [cid, d]) => n + (st.objects[cid]?.controller === p.id ? d : 0), 0);
-  return board + low + 2 * (mem?.grudge[p.id] || 0) + dealt * 0.8;
+  const t = board * P.board + low * (P.low / 12) + P.grudge * (mem?.grudge[p.id] || 0) + dealt * 0.8;
+  // chaotic: a surprise pick now and then; easy: a rough guess
+  const jitter = (P.chaos ? P.chaos * 40 : 0) + (easy() ? 15 : 0);
+  return t + (jitter ? ROLL(`threat:${p.id}`) * jitter : 0);
 }
 const opponents = (st, pid) => st.players.filter((p) => p.id !== pid && !p.lost);
 // How much an opponent's thing is worth removing: its worth, more when its controller is the big threat.
@@ -98,7 +149,8 @@ function aimer(st, pid, mem) {
   const opps = opponents(st, pid);
   const th = Object.fromEntries(opps.map((p) => [p.id, threat(st, pid, p, mem)]));
   const top = Math.max(1, ...Object.values(th));
-  return (o) => worth(st, o) * (0.7 + 0.6 * ((th[o.controller] ?? 0) / top));
+  const noise = (easy() ? 0.8 : 0) + P.chaos;
+  return (o) => worth(st, o) * (0.7 + 0.6 * ((th[o.controller] ?? 0) / top)) * (noise ? 1 - noise / 2 + noise * ROLL(`aim:${o.uid}`) : 1);
 }
 const best = (list, score) => list.reduce((b, x) => (b == null || score(x) > score(b) ? x : b), null);
 const deathtouch = (st, o) => has(st, o, 'deathtouch');
@@ -107,12 +159,21 @@ const eats = (st, b, atk) => { const [bp, bt] = pt(st, b), [ap, at] = pt(st, atk
 
 export function decide(game, pid, rng = Math.random) {
   const st = game.stateFor(pid);
+  P = profileOf(game, pid);
+  ROLL = dice(game, pid);
   fodderFrom = fodderPicker(st, pid);
   const me = st.players.find((p) => p.id === pid);
   if (!me || me.lost) return null;
 
   if (st.phase === 'mulligan') {
-    if (!me.kept) return { type: 'keep' };
+    if (!me.kept) {
+      // medium and hard look at the lands: hard sends back 0-1 or 6-7 landers, medium only 0 or 7 (twice at most)
+      const hand = st.zones.byPlayer[pid].hand.map((u) => st.objects[u]).filter(Boolean);
+      const lands = hand.filter((o) => isLand(st, o)).length;
+      const n = hand.length;
+      const bad = hard() ? lands <= 1 || lands >= n - 1 : P.level === 'medium' ? lands === 0 || lands === n : false;
+      return bad && (me.mulligans || 0) < 2 ? { type: 'mulligan' } : { type: 'keep' };
+    }
     if (me.toBottom > 0) return { type: 'bottom', uids: st.zones.byPlayer[pid].hand.slice(0, me.toBottom) };
     return null;
   }
@@ -154,7 +215,7 @@ export function decide(game, pid, rng = Math.random) {
     const top = st.zones.stack.at(-1);
     const theirs = top && st.objects[top]?.controller !== pid;
     const counter = theirs && (st.mana?.responses || []).find((r) => r.counter && r.targets.includes(top));
-    if (counter) return { type: 'cast', uid: counter.uid, face: counter.face, targets: [top] };
+    if (counter && worthCountering(st, pid, st.objects[top])) return { type: 'cast', uid: counter.uid, face: counter.face, targets: [top] };
     // An opponent's end step with nothing on the stack: crack a Clue, eat a Food with the mana it held up.
     if (!top && st.turn.step === 'end' && st.turn.active !== pid) {
       const hand = st.zones.byPlayer[pid].hand.map((u) => st.objects[u]).filter(Boolean);
@@ -179,7 +240,11 @@ export function decide(game, pid, rng = Math.random) {
     // the most dangerous attackers first; each takes the cheapest blocker that eats it, else a fair trade,
     // else (when the attack would be lethal) the cheapest chump
     for (const atk of [...attackers].sort((x, y) => worth(st, y) - worth(st, x))) {
-      if (mine.some((b) => b.blocking === atk.uid)) continue;
+      if (mine.some((b) => b.blocking === atk.uid)) {
+        const db = mem.doubleBlock;
+        if (db?.atk === atk.uid && db.turn === st.turn.number && mine.some((x) => x.uid === db.second && !x.blocking && !used.has(x.uid))) { mem.doubleBlock = null; return { type: 'block', uid: db.second, attacker: atk.uid }; }
+        continue;
+      }
       if (has(st, atk, 'menace')) continue; // one blocker can't; the bot doesn't double-block
       const [ap, at] = pt(st, atk);
       const legal = st.mana?.blocks; // the server's word on what may block what (fear, intimidate…)
@@ -187,11 +252,20 @@ export function decide(game, pid, rng = Math.random) {
         .sort((x, y) => worth(st, x) - worth(st, y));
       const survives = (x) => pt(st, x)[1] > ap && !deathtouch(st, atk);
       const kills = (x) => pt(st, x)[0] >= at || deathtouch(st, x);
+      const lethal = incoming >= me.life;
+      const tradeOk = (x) => !easy() && worth(st, atk) * (0.6 + P.trade) >= worth(st, x);
       const b = free.find((x) => survives(x) && kills(x))
         || free.find((x) => survives(x) && ap > 0)
-        || free.find((x) => kills(x) && worth(st, atk) >= worth(st, x) - (rng() < 0.5 ? 1 : 0))
-        || (incoming >= me.life ? free[0] : null);
+        || free.find((x) => kills(x) && tradeOk(x))
+        || (lethal && (!easy() || ROLL(`chump:${atk.uid}`) < 0.5) ? free[0] : null);
       if (b) return { type: 'block', uid: b.uid, attacker: atk.uid };
+      // hard: two blockers that kill it together, losing at most the cheaper one
+      if (hard() && !has(st, atk, 'trample') && free.length >= 2 && ap > 0) {
+        const pair = free.flatMap((x, i) => free.slice(i + 1).map((y) => [x, y]))
+          .filter(([x, y]) => pt(st, x)[0] + pt(st, y)[0] >= at && (survives(x) || survives(y)) && worth(st, atk) >= Math.min(worth(st, x), worth(st, y)))
+          .sort((p, q) => (worth(st, p[0]) + worth(st, p[1])) - (worth(st, q[0]) + worth(st, q[1])))[0];
+        if (pair) { mem.doubleBlock = { atk: atk.uid, second: pair[1].uid, turn: st.turn.number }; return { type: 'block', uid: pair[0].uid, attacker: atk.uid }; }
+      }
     }
     return { type: 'declareBlockers' };
   }
@@ -267,6 +341,8 @@ export function decide(game, pid, rng = Math.random) {
       const t = (others.length ? others : opps)[0];
       if (t) return { type: 'attack', uid: o.uid, target: t.id };
     }
+    // easy forgets to attack about a third of the time
+    if (easy() && ROLL('forget') < 0.33 && !battlefield(st, pid).some((o) => o.attacking)) return { type: 'nextStep' };
     const plan = attackPlan(st, pid, me, mem);
     const next = plan.find((x) => !st.objects[x.uid].attacking);
     if (next) return { type: 'attack', uid: next.uid, target: next.target, ...(next.at && { at: next.at }) };
@@ -301,7 +377,7 @@ function attackPlan(st, pid, me, mem) {
     }
     return dmg >= p.life;
   };
-  const killable = opps.filter(lethalOn);
+  const killable = easy() ? [] : opps.filter(lethalOn);
   if (killable.length) {
     const victim = best(killable, (p) => threat(st, pid, p, mem));
     return ready.filter((o) => power(o) > 0 && canAttack(st, o)).map((o) => ({ uid: o.uid, target: victim.id }));
@@ -311,8 +387,9 @@ function attackPlan(st, pid, me, mem) {
   const theirBiggest = opps.flatMap((p) => battlefield(st, p.id).filter((o) => isCreature(st, o))).map(power).sort((x, y) => y - x);
   const home = new Set();
   let left = swing;
+  const guard = me.life / Math.max(0.3, P.keepHome); // a cautious bot guards as if it had less life
   for (const o of [...mine].filter((o) => !has(st, o, 'vigilance') && !o.attacking).sort((x, y) => pt(st, y)[1] - pt(st, x)[1])) {
-    if (left < me.life) break;
+    if (easy() || left < guard) break;
     home.add(o.uid); left -= theirBiggest[home.size - 1] || 0;
   }
   const focus = best(opps, (p) => threat(st, pid, p, mem));
@@ -323,7 +400,14 @@ function attackPlan(st, pid, me, mem) {
     if (o.attacking || home.has(o.uid)) continue;
     const p = power(o);
     if (p <= 0) continue;
-    const safe = (q) => !blockersOf(q).some((b) => canBlock(st, b, o) && eats(st, b, o));
+    // careful bots won't even trade an attacker; aggressive ones send cheap bodies in anyway
+    const kills = (b, x) => (pt(st, b)[0] >= pt(st, x)[1] || deathtouch(st, b));
+    const reckless = P.aggression >= 0.8 && worth(st, o) <= 5 && ROLL(`reckless:${o.uid}`) < P.aggression - 0.3;
+    const safe = (q) => reckless || !blockersOf(q).some((b) => canBlock(st, b, o) && (P.aggression < 0.35 ? kills(b, o) : eats(st, b, o)));
+    if ((easy() || P.chaos) && ROLL(`wild:${o.uid}`) < (easy() ? 0.4 : P.chaos)) { // any opponent at all
+      const q = opps[Math.floor(ROLL(`who:${o.uid}`) * opps.length)];
+      if (q) { plan.push({ uid: o.uid, target: q.id }); continue; }
+    }
     const w = walkers.filter((x) => safe(opps.find((q) => q.id === x.controller)) && (x.counters?.loyalty || 0) - (hitWalker[x.uid] || 0) > 0)
       .sort((x, y) => aim(y) - aim(x))
       .find((x) => p >= (x.counters?.loyalty || 0) - (hitWalker[x.uid] || 0) || (x.counters?.loyalty || 0) >= 5);
@@ -332,6 +416,53 @@ function attackPlan(st, pid, me, mem) {
     if (q) plan.push({ uid: o.uid, target: q.id });
   }
   return plan;
+}
+
+// Is the opponent's spell on top worth a counter? Easy: half the time. Medium: anything. Hard (and a
+// controlling bot): a spell of mana value 3 or more, or one aimed at the bot or its things; a cheap
+// spell is let through so the counter is there for the big one.
+function worthCountering(st, pid, spell) {
+  if (!spell) return false;
+  if (easy()) return ROLL(`counter:${spell.uid}`) < 0.5;
+  if (!hard() && P.styleKey !== 'control') return true;
+  const mv0 = st.cards[spell.card]?.mv ?? 0;
+  const atMe = (spell.targets || []).some((t) => t === pid || st.objects[t]?.controller === pid);
+  return mv0 >= 3 || atMe || isCreature(st, spell) && mv0 >= 2 && P.styleKey === 'control';
+}
+
+// What the bot says, now and then, in its own voice (index.js logs it after a move). At most one line a turn.
+const LINES = {
+  balanced: { attack: ['Attacking.', 'Let’s see what you’ve got.'], removal: ['That one has to go.'], counter: ['Not this time.'], lose: ['Good game.'] },
+  aggro: { attack: ['CHARGE!', 'Everything goes in!', 'No holding back!'], removal: ['Out of my way!'], counter: ['Nope!'], lose: ['Rematch. Now.'] },
+  control: { attack: ['A measured advance.'], removal: ['As planned.', 'That will not do.'], counter: ['Denied.', 'I think not.'], lose: ['A miscalculation.'] },
+  vengeful: { attack: ['You hit me. Remember?', 'This is for last turn.'], removal: ['Payback.'], counter: ['You don’t get that.'], lose: ['I’ll remember this.'] },
+  opportunist: { attack: ['You look tired.', 'Easy pickings.'], removal: ['Mine now… well, gone now.'], counter: ['Heh. No.'], lose: ['Should’ve gone for the other one.'] },
+  chaotic: { attack: ['Wheee!', 'Eeny, meeny, miny… you!', 'Why not?'], removal: ['Boom!', 'Oops. Was that yours?'], counter: ['Ha! Nah.'], lose: ['That was fun!'] },
+};
+const spoken = new WeakMap();
+export function flavour(game, pid, action) {
+  const p = game.playerById?.(pid);
+  if (!p?.bot || !action) return null;
+  const prof = profileOf(game, pid);
+  const kind = action.type === 'attack' ? 'attack' : action.type === 'concede' ? 'lose'
+    : action.type === 'cast' && action.targets?.length && game.objects?.get(action.targets[0])?.zone === 'stack' ? 'counter'
+    : action.type === 'cast' && action.targets?.some((t) => { const o = game.objects?.get(t); return o && o.zone === 'battlefield' && o.controller !== pid; }) ? 'removal' : null;
+  if (!kind) return null;
+  const said = spoken.get(game) || {};
+  const key = `${pid}:${game.turn?.number}`;
+  if (said[key] && kind !== 'lose') return null;
+  const lines = LINES[prof.styleKey][kind];
+  const r = dice(game, pid)(`say:${kind}`);
+  if (kind !== 'lose' && r > (prof.styleKey === 'balanced' ? 0.25 : 0.6)) return null; // not every time
+  said[key] = true; spoken.set(game, said);
+  return `${p.name}: “${lines[Math.floor(r * 1000) % lines.length]}”`;
+}
+
+// Damage the burn spells in hand could send at a player's face.
+function burnInHand(st, pid) {
+  return (st.zones.byPlayer[pid]?.hand || []).map((u) => st.objects[u]).filter(Boolean)
+    .map((o) => textOf(st, o)).filter((t) => /any target|target (?:player|opponent)/i.test(t))
+    .reduce((n, t) => n + (+(t.match(/deals? (\d+) damage/i) || [])[1] || 0), 0);
 }
 
 // A noncreature spell worth casting now: removal or burn at the opponent's biggest creature it kills
@@ -416,9 +547,11 @@ function spellPlay(st, pid, opp, hand, castable, step) {
       const walker = best(objs.filter((x) => isWalker(st, x) && (!dmg || (x.counters?.loyalty || 0) <= dmg)), aim);
       const pick = best([kill, walker].filter(Boolean), aim);
       // removal on a creature too small to matter waits for a better one (unless it is all there is to hit)
-      if (pick && (dmg || aim(pick) >= 5 || !/destroy|exile/i.test(text) || oppCreatures.length <= 1)) return cast([pick.uid]);
+      if (pick && easy() && ROLL(`waste:${o.uid}`) < 0.5) return cast([pick.uid]); // easy fires removal at whatever
+      if (hard() && dmg && t.legal.includes(opp.id) && burnInHand(st, pid) >= opp.life) return cast([opp.id]); // burn them out
+      if (pick && (dmg || aim(pick) >= P.removalMin || !/destroy|exile/i.test(text) || oppCreatures.length <= 1)) return cast([pick.uid]);
       if (dmg && t.legal.includes(opp.id)) return cast([opp.id]);
-      if (pick) return cast([pick.uid]);
+      if (pick && (aim(pick) >= P.removalMin - 2 || oppCreatures.length <= 1)) return cast([pick.uid]);
       // "Target player sacrifices a creature", "… discards two cards", "… loses 3 life": the opponent
       if (!dmg && t.legal.includes(opp.id) && /target (?:player|opponent) (?:sacrifices|discards|loses|mills)/i.test(text)) return cast([opp.id]);
       continue;
