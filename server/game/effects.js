@@ -238,9 +238,6 @@ function eachPlayerPicks(game, ctx, pids, n, { options, prompt, apply, optional 
   return st.said.filter(Boolean).join(', ') || null;
 }
 
-<<<<<<< HEAD
-export const EFFECTS = {
-=======
 // "You gain N life for each …": returns ', X gained N life (L)' for the log, or ''.
 function gainLifeFor(game, pid, n) {
   const p = pl(game, pid);
@@ -257,8 +254,7 @@ const RING_TEXT = [
   'Whenever your Ring-bearer deals combat damage to a player, each opponent loses 3 life.',
 ];
 
-const EFFECTS = {
->>>>>>> origin/master
+export const EFFECTS = {
   // "Target opponent reveals their hand. You choose a nonland card from it. That player discards that
   // card." { handPick: { cards, min?, max?, look?, then? }, to }: each player's hand is shown (revealed
   // to the table, or with `look` only to the controller), the controller picks from the cards that fit
@@ -783,12 +779,8 @@ const EFFECTS = {
     const what = (spec.kinds || []).map((ws) => ws.join(' ').replace(/!/g, 'non').toLowerCase()).join(' or ') || 'any';
     const fits = (u) => {
       const line = game.card(game.objects.get(u).card)?.type || '';
-<<<<<<< HEAD
-      return !spec.kinds?.length || spec.kinds.some((ws) => ws.every((w) => (w === 'Permanent' ? !/\b(Instant|Sorcery)\b/.test(line) : w[0] === '!' ? !new RegExp(`\\b${w.slice(1)}\\b`, 'i').test(line) : new RegExp(`\\b${w}\\b`, 'i').test(line))));
-=======
       // '!Creature': must not have that word ("a noncreature, nonland card")
       return !spec.kinds?.length || spec.kinds.some((ws) => ws.every((w) => (w === 'Permanent' ? !/\b(Instant|Sorcery)\b/.test(line) : w.startsWith('!') ? !new RegExp(`\\b${w.slice(1)}\\b`, 'i').test(line) : new RegExp(`\\b${w}\\b`, 'i').test(line))));
->>>>>>> origin/master
     };
     const hide = spec.to === 'hideaway'; // Hideaway: one of them exiled face down, kept for the source
     const where = spec.to === 'battlefield' ? `onto the battlefield${spec.tapped ? ' tapped' : ''}` : 'into your hand';
@@ -799,9 +791,8 @@ const EFFECTS = {
       const options = top.filter(fits).map((u) => ({ value: u, label: game.cardName(game.objects.get(u)), card: game.objects.get(u).card }));
       if (options.length) {
         const seen = top.map((u) => game.cardName(game.objects.get(u))).join(', ');
-<<<<<<< HEAD
         const words = spec.must ? `Put one of them ${where}` : most > 1 ? `You may put ${most >= 99 ? 'any number of' : `up to ${most}`} ${what === 'any' ? '' : `${what} `}cards from among them ${where}` : `You may put a ${what} card from among them ${where}`;
-        return { wait: { pid: p.id, kind: 'resolve', private: true, prompt: hide ? `${ctx.name}: the top ${top.length} cards are ${seen}. Exile one face down (you may play it later); the rest go to the bottom.` : `${ctx.name}: the top ${top.length} cards are ${seen}. ${words}.`, options, min: hide || spec.must ? 1 : 0, max: Math.min(most, options.length) } };
+        return { wait: { pid: p.id, kind: 'resolve', private: true, ...(spec.must && { must: true }), prompt: hide ? `${ctx.name}: the top ${top.length} cards are ${seen}. Exile one face down (you may play it later); the rest go to the bottom.` : `${ctx.name}: the top ${top.length} cards are ${seen}. ${words}.`, options, min: hide || spec.must ? 1 : 0, max: Math.min(most, options.length) } };
       }
     }
     const picks = spec.all ? top.filter(fits) : [...new Set((ctx.answer || []).filter((u) => top.includes(u) && fits(u)))].slice(0, most);
@@ -820,13 +811,6 @@ const EFFECTS = {
       return `${p.name} looked at the top ${top.length}: ${names.join(', ')} ${spec.to === 'battlefield' ? 'onto the battlefield' : 'into their hand'}, the rest ${spec.rest === 'graveyard' ? 'into their graveyard' : 'on the bottom'}`;
     }
     const pick = picks[0];
-=======
-        return { wait: { pid: p.id, kind: 'resolve', private: true, ...(spec.must && { must: true }), prompt: hide ? `${ctx.name}: the top ${top.length} cards are ${seen}. Exile one face down (you may play it later); the rest go to the bottom.` : `${ctx.name}: the top ${top.length} cards are ${seen}. You may put a ${what} card from among them ${where}.`, options, min: hide || spec.must ? 1 : 0, max: 1 } };
-      }
-    }
-    // `must`: "Put one of them into your hand" (Professor Onyx) — one is always taken
-    const pick = (ctx.answer || []).find((u) => top.includes(u) && fits(u)) || (hide || spec.must ? top.find(fits) : undefined);
->>>>>>> origin/master
     let got = '';
     if (pick && hide) {
       const { obj } = moveObject(game, game.objects.get(pick), 'exile', { by: null, quiet: true, faceDown: true });
