@@ -14,7 +14,7 @@
 import { moveObject, zoneList, drawCards, shuffleLibrary, removeObject, newObject, creatureTypesOf, cleanType, searchOptions, searchPut, searchWords, setController, graveyardOptions, graveyardPut, becomeCopy } from './zones.js';
 import { afterSpell, castFaces, maxX, costText, parseCost, taxFor, timingProblem, manaSources, sourcesFor, solve, applyPayment } from './mana.js';
 import { scriptByName } from '../cards/registry.js';
-import { characteristics, hasKeyword, isCreature, ringBearerOf } from './layers.js';
+import { characteristics, hasKeyword, isCreature, ringBearerOf, pacified } from './layers.js';
 import { legalTargets, pickTargets, targetName, targetCount, xTargets, slotsStillLegal, canTarget } from './targets.js';
 import { checkIf, ask, record } from './triggers.js';
 import { matches, withAmounts, handCardFits, handCardWords, manaValueOf } from './targets-filter.js';
@@ -174,6 +174,7 @@ const noRegenFrom = (game, ctx) => /can['’]t be regenerated/i.test(game.card(g
 const scriptOf0 = (game, o) => (o?.card ? scriptByName(game.card(o.card)?.name, game.card(o.card)) : null);
 export function dealDamage(game, srcObj, t, n, { controller }) {
   if (n <= 0) return null;
+  if (srcObj && pacified(game, srcObj)) return `${game.cardName(srcObj)}'s damage is prevented`;
   const lifelink = srcObj && srcObj.zone === 'battlefield' && hasKeyword(game, srcObj, 'lifelink');
   const deathtouch = srcObj && srcObj.zone === 'battlefield' && hasKeyword(game, srcObj, 'deathtouch');
   let said;
@@ -187,6 +188,7 @@ export function dealDamage(game, srcObj, t, n, { controller }) {
     const o = objOf(game, t);
     if (!o || o.zone !== 'battlefield') return null;
     if ((scriptOf0(game, o)?.static || []).some((s) => s.preventDamageToSelf === 'yourTurn' && game.turn?.active === o.controller)) return `${game.cardName(o)}'s damage is prevented`;
+    if (o.temp?.shield) return `${game.cardName(o)}'s damage is prevented`;
     if (shieldStops(game, o)) return `a shield counter came off ${game.cardName(o)} instead of ${n} damage`;
     const c = characteristics(game, o);
     if (/\bPlaneswalker\b/.test(c.type) && !c.creature) {
@@ -357,6 +359,67 @@ export const EFFECTS = {
       if (n > 0) out.push(dealDamage(game, o, t, n, ctx));
     }
     return out.filter(Boolean).join(', ') || null;
+  },
+  // "you may return it to your hand": the card a cardToYourGraveyard trigger is about { eventCardToHand: true }
+  eventCardToHand(game, ctx) {
+    const o = game.objects.get(ctx.event?.newUid ?? ctx.event?.uid);
+    if (!o || o.zone !== 'graveyard') return null;
+    const name = game.cardName(o);
+    moveObject(game, o, 'hand', { by: ctx.controller, quiet: true });
+    return `${name} returned to ${game.playerName(o.owner)}'s hand`;
+  },
+  // "Prevent all damage that would be dealt to him this turn" (Gideon): { shieldSelf: true } (to: 'self')
+  shieldSelf(game, ctx, _v, eff) {
+    const o = objOf(game, who(game, ctx, eff.to || 'self')[0]);
+    if (!o || o.zone !== 'battlefield') return null;
+    o.temp = { ...o.temp, shield: true };
+    return `all damage that would be dealt to ${game.cardName(o)} this turn will be prevented`;
+  },
+  // "Until your next turn, prevent all damage target permanent would deal" (Gideon of the Trials): { pacify: true }
+  pacify(game, ctx, _v, eff) {
+    const out = [];
+    for (const t of who(game, ctx, eff.to || 'target')) {
+      const o = objOf(game, t);
+      if (!o || o.zone !== 'battlefield') continue;
+      o.pacified = { pid: ctx.controller, after: game.turn?.number ?? 0 };
+      out.push(`${game.cardName(o)} deals no damage until ${game.playerName(ctx.controller)}'s next turn`);
+    }
+    return out.join('; ') || null;
+  },
+  // "It doesn't untap during its controller's next untap step" (Tamiyo): { skipNextUntap: true }
+  skipNextUntap(game, ctx, _v, eff) {
+    const out = [];
+    for (const t of who(game, ctx, eff.to || 'target')) { const o = objOf(game, t); if (o?.zone === 'battlefield') { o.skipNextUntap = true; out.push(`${game.cardName(o)} won't untap next time`); } }
+    return out.join('; ') || null;
+  },
+  // "During target opponent's next turn, creatures that player controls attack ~ if able" (Gideon Jura): { lure: true }
+  lure(game, ctx, _v, eff) {
+    const out = [];
+    for (const t of who(game, ctx, eff.to || 'target')) {
+      const p = pl(game, t);
+      if (!p) continue;
+      p.lure = { uid: ctx.source, after: game.turn?.number ?? 0 };
+      out.push(`${p.name}'s creatures must attack ${ctx.name} during their next turn`);
+    }
+    return out.join('; ') || null;
+  },
+  // "Look at the top card of your library. If it's a land card or a creature card with mana value less
+  // than or equal to the number of loyalty counters on ~, you may put that card onto the battlefield."
+  // (Nissa, Steward of Elements): { topMayPut: { land: true, creatureMvLeLoyalty: true } }
+  topMayPut(game, ctx, spec) {
+    const p = pl(game, ctx.controller);
+    const top = p && zoneList(game, 'library', p.id)[0];
+    if (!top) return 'the library is empty';
+    const o = game.objects.get(top);
+    const type = game.card(o.card)?.type || '';
+    const loyalty = game.objects.get(ctx.source)?.counters?.loyalty ?? 0;
+    const ok = (spec.land && /\bLand\b/.test(type)) || (spec.creatureMvLeLoyalty && /\bCreature\b/.test(type) && manaValueOf(game, o) <= loyalty);
+    if (!ok) return `${p.name} looked at the top card of their library and left it there`;
+    if (!ctx.answer) return { wait: { pid: p.id, kind: 'resolve', private: true, prompt: `${ctx.name}: put ${game.cardName(o)} onto the battlefield?`, options: [{ value: 'yes', label: `Put ${game.cardName(o)} onto the battlefield` }, { value: 'no', label: 'Leave it on top' }], min: 1, max: 1, cards: [o.card] } };
+    if (String([].concat(ctx.answer)[0]) !== 'yes') return `${p.name} left the top card of their library there`;
+    const name = game.cardName(o);
+    moveObject(game, o, 'battlefield', { by: p.id, quiet: true });
+    return `${p.name} put ${name} onto the battlefield`;
   },
   // "Target creature's controller sacrifices it" (Sarkhan the Mad): { sacrificeIt: true, to: 'target' }
   sacrificeIt(game, ctx, _v, eff) {

@@ -217,6 +217,8 @@ function collectNow(game, ev, memo) {
     }
     // revolt ("if a permanent left the battlefield under your control this turn"); "if a Food entered the battlefield under your control this turn"
     if (ev.from === 'battlefield' && ev.to !== 'battlefield' && game.turn) (game.turn.leftUnder ||= {})[ev.controller] = true;
+    // "Whenever a card is put into your graveyard from anywhere" (Tamiyo, the Moon Sage's emblem)
+    if (ev.to === 'graveyard' && !ev.token && ev.newUid) each('cardToYourGraveyard', (x) => x.controller === (ev.owner ?? ev.controller));
     // "Whenever an artifact is put into your graveyard from the battlefield" (Daretti's emblem)
     if (ev.from === 'battlefield' && ev.to === 'graveyard' && !ev.token && /\bArtifact\b/.test(game.card(ev.card)?.type || '')) each('artifactToYourGraveyard', (x) => x.controller === (ev.owner ?? ev.controller));
     if (ev.to === 'battlefield' && game.turn && game.objects.get(ev.newUid)) {

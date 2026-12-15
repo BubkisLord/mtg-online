@@ -106,6 +106,8 @@ export function matches(game, filter, target, ctx = {}) {
       if (hasType(line, w)) return false;
       continue;
     }
+    const anyOf = /^any((?:[A-Z][a-z]+-)+[A-Z][a-z]+)$/.exec(q); // "a Wolf or a Werewolf": anyWolf-Werewolf
+    if (anyOf) { if (!anyOf[1].split('-').some((w) => hasType(line, w))) return false; continue; }
     if (q === 'token') { if (!o.token) return false; continue; }
     if (q === 'mvOdd' || q === 'mvEven') { if ((manaValueOf(game, o) % 2 === 1) !== (q === 'mvOdd')) return false; continue; } // Thanos: "odd or even" (zero is even)
     if (q === 'permanentCard') { if (hasType(line, 'Instant') || hasType(line, 'Sorcery')) return false; continue; }
@@ -226,6 +228,8 @@ export function countOf(game, spec, ctx = {}) {
   if (spec === 'targetYours') { const o = game.objects.get(ctx.targets?.[0]); return o?.zone === 'battlefield' && o.controller === ctx.controller ? 1 : 0; }
   if (spec === 'eventN') return ctx.event?.n || 0; // "that many": the trigger's count (cards discarded)
   if (spec === 'commanderCasts') return game.playerById(ctx.controller)?.commanderCasts || 0; // "the number of times it's been cast from the command zone"
+  // "a card for each tapped creature target player controls" (Tamiyo, the Moon Sage)
+  if (spec === 'targetPlayerTappedCreatures') { const t = (ctx.targets || []).find((x) => typeof x === 'string' && game.playerById(x)); return t ? game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => o.controller === t && o.tapped && live(game, o).creature).length : 0; }
   if (spec === 'opponents') return game.players.filter((p) => !p.lost && p.id !== ctx.controller).length;
   // how many times the spell (or the permanent it became) was kicked
   // Converge: the colors of mana spent to cast the spell (or the permanent it became)
