@@ -1,6 +1,7 @@
 // Smoke test: bots play whole Commander games with real precon decks (data/decks/precon-*), so every
 // scripted and drafted card in them gets exercised. Every intent must be accepted and every game end.
-//   node scripts/precon-games.mjs [games=6] [seed=1]
+//   node scripts/precon-games.mjs [games=6] [seed=1] [deck-file prefix=precon-]
+//   (e.g. `node scripts/precon-games.mjs 16 1 library-commander-` plays the built Commander decks)
 import fs from 'node:fs';
 import path from 'node:path';
 import { CardDB } from '../server/scryfall/cards.js';
@@ -15,7 +16,8 @@ const rng = () => { const t0 = (state += 0x6d2b79f5) >>> 0; let t = t0; t = Math
 seedRandom(Number(process.argv[3] || 1)); // seeded shuffles too
 const db = CardDB.load(DATA);
 const dir = path.join(DATA, 'decks');
-const decks = fs.readdirSync(dir).filter((f) => f.startsWith('precon-')).map((f) => JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'))).filter((d) => d.format === 'commander' && d.commander);
+const prefix = process.argv[4] || 'precon-';
+const decks = fs.readdirSync(dir).filter((f) => f.startsWith(prefix)).map((f) => JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'))).filter((d) => d.format === 'commander' && d.commander);
 const errs = [];
 let ok = 0;
 for (let i = 0; i < games; i++) {

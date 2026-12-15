@@ -1,0 +1,100 @@
+// Built Commander deck (four colours: white, blue, black, green). Atraxa, Praetors' Voice: put
+// +1/+1 counters everywhere, then proliferate every turn until the board is huge.
+// Tags: commander-built
+About
+Name Atraxa's Grand Design
+
+Commander
+1 Atraxa, Praetors' Voice
+
+Deck
+1 Sol Ring
+1 Arcane Signet
+1 Commander's Sphere
+1 Chromatic Lantern
+1 Fellwar Stone
+1 Birds of Paradise
+1 Llanowar Elves
+1 Cultivate
+1 Kodama's Reach
+1 Farseek
+1 Nature's Lore
+1 Three Visits
+1 Rampant Growth
+1 Hardened Scales
+1 Branching Evolution
+1 Evolution Sage
+1 Inexorable Tide
+1 Contentious Plan
+1 Flux Channeler
+1 Thrummingbird
+1 Atomize
+1 Metastatic Evangel
+1 Merfolk Skydiver
+1 Gyre Sage
+1 Walking Ballista
+1 Hangarback Walker
+1 Rishkar, Peema Renegade
+1 Spark Double
+1 Champion of Lambholt
+1 Managorger Hydra
+1 Corpsejack Menace
+1 Fathom Mage
+1 Steelbane Hydra
+1 Avenger of Zendikar
+1 Cathars' Crusade
+1 Kalonian Hydra
+1 Ajani's Pridemate
+1 Archangel of Thune
+1 Tireless Tracker
+1 Ozolith, the Shattered Spire
+1 Swords to Plowshares
+1 Path to Exile
+1 Anguished Unmaking
+1 Assassin's Trophy
+1 Beast Within
+1 Generous Gift
+1 Infernal Grasp
+1 Counterspell
+1 Toxic Deluge
+1 Supreme Verdict
+1 Cyclonic Rift
+1 Heroic Intervention
+1 Lightning Greaves
+1 Swiftfoot Boots
+1 Toski, Bearer of Secrets
+1 Harmonize
+1 Read the Bones
+1 Benevolent Hydra
+1 Generous Patron
+1 Eternal Witness
+1 Solemn Simulacrum
+1 Reclamation Sage
+1 Command Tower
+1 Exotic Orchard
+1 Path of Ancestry
+1 Evolving Wilds
+1 Terramorphic Expanse
+1 Myriad Landscape
+1 Fabled Passage
+1 Hallowed Fountain
+1 Watery Grave
+1 Overgrown Tomb
+1 Temple Garden
+1 Breeding Pool
+1 Godless Shrine
+1 Hinterland Harbor
+1 Sunpetal Grove
+1 Woodland Cemetery
+1 Isolated Chapel
+1 Drowned Catacomb
+1 Glacial Fortress
+1 Sandsteppe Citadel
+1 Opulent Palace
+1 Seaside Citadel
+1 Arcane Sanctum
+1 Karn's Bastion
+4 Forest
+3 Island
+3 Plains
+3 Swamp
