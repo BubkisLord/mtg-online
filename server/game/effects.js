@@ -910,6 +910,16 @@ export const EFFECTS = {
     }
     return out.join(', ') || null;
   },
+  // Manifest: the top card of a library onto the battlefield face down, a 2/2 creature
+  // ('targetController': the controller of what was targeted, Reality Shift). It's turned face up by hand.
+  manifest(game, ctx, v) {
+    const pid = v === 'targetController' ? ctx.targetControllers?.[0] : ctx.controller;
+    if (!pid) return;
+    const top = zoneList(game, 'library', pid)[0];
+    if (!top) return;
+    moveObject(game, game.objects.get(top), 'battlefield', { by: null, faceDown: true, controller: pid, quiet: true });
+    game.emit('move', { text: `${game.playerName(pid)} manifested the top card of their library.` }, { by: null, manual: false });
+  },
   // Create a token: { createToken: { name, pt, types, colors, text }, to: 'targetController' | 'you' }.
   // { createToken: { kind: 'Treasure', n, tapped } } for a predefined token (cards/tokens.js); a token
   // may carry its own `script` (an Equipment token's static, a creature token's trigger).

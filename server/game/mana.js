@@ -345,6 +345,15 @@ export function manaSources(game, pid) {
     const free = new Set(singles.filter((a) => !a.counter).flatMap((a) => a.choices.map((c) => c[0])));
     const costly = singles.find((a) => a.counter);
     const counterCost = costly ? { kind: costly.counter, colors: WUBRG.filter((c) => !free.has(c)) } : null;
+    // Fertile Ground / Wild Growth on this land, Mirari's Wake for its controller: one more mana when it's
+    // tapped (for "any type that land produced", only a land that makes one kind of mana)
+    if (/\bLand\b/.test(type) && !abilities[0].sacrifice) for (const st of allStatics(game)) {
+      if (!st.landManaExtra) continue;
+      if (st.onEnchanted ? game.objects.get(st.source)?.attachedTo !== uid : st.controller !== pid) continue;
+      if (st.landManaExtra === 'any') units.push([...WUBRG]);
+      else if (st.landManaExtra === 'same') { if (units.length === 1 && units[0].length === 1) units.push([units[0][0]]); }
+      else units.push([st.landManaExtra]);
+    }
     const extra = (singles.length ? singles : abilities).map((a) => a.extra).filter((x) => x && !PAIN.test(x) && !/^Activate only if/i.test(x))[0] || '';
     const gain = Number(/^You gain (\d+) life\.$/.exec(extra)?.[1] || 0); // Pristine Talisman
     out.push({ uid, units, creature, snow: /\bSnow\b/.test(type), extra, pain, ...(gain && { gain }), ...(lifePaid && { lifePaid }), ...(mill && { mill: 1, extra: 'milled a card' }), name: game.cardName(o), ...(filter && { filter }), ...(abilities[0].sacrifice && { sacrifice: true, extra: 'sacrificed it' }), ...(only?.colors.length && { only }), ...(counterCost?.colors.length && { counterCost }) });
@@ -502,8 +511,14 @@ function pickSources(game, pid, pay) {
 // "This spell costs {1} less to cast for each creature on the battlefield" (a script's `costLess`).
 // "Dragon spells you cast cost {1} less to cast" (a static { costLess: n, spells: 'Dragon' } on a
 // permanent the caster controls): the type line of the face being cast has that word.
-function reduced(game, o, cost, face = 0) {
+// "costs {2} less to cast if it targets a tapped creature" (costLessTapped): with its targets known
+// (on cast), one of them tapped; before that (can it be cast?), any tapped permanent at all.
+function reduced(game, o, cost, face = 0, targets = null) {
   const rule = scriptOf(game, o)?.costLess;
+  const lessTapped = scriptOf(game, o)?.costLessTapped || 0;
+  const onlyCreature = scriptOf(game, o)?.costLessTappedCreature;
+  const tappedOne = (u) => { const t = game.objects.get(u); return t?.zone === 'battlefield' && t.tapped && (!onlyCreature || /\bCreature\b/.test(characteristics(game, t).type)); };
+  const tappedOk = lessTapped && (targets ? targets.some(tappedOne) : game.zones.battlefield.some(tappedOne));
   const me = o.controller ?? o.owner;
   const opps = (game.players || []).filter((p) => !p.lost && p.id !== me);
   let n = !rule ? 0 : rule === 'perCreature' ? game.zones.battlefield.filter((u) => /\bCreature\b/.test(characteristics(game, game.objects.get(u)).type)).length
@@ -533,6 +548,7 @@ function reduced(game, o, cost, face = 0) {
     const coloured = cost.pips.filter((x) => x.kind === 'mana').length;
     cost = { ...cost, generic: cost.generic + coloured, pips: cost.pips.filter((x) => x.kind !== 'mana') };
   }
+  if (tappedOk) n += lessTapped;
   return n ? { ...cost, less: (cost.less || 0) + n } : cost; // taken off the generic part, X included
 }
 
@@ -588,9 +604,9 @@ export function leastHelp(game, p, o, face, av = helpAvailable(game, p.id, o)) {
   return null;
 }
 
-export function paymentFor(game, p, o, { face = 0, x = 0, pay = null, cost: costStr = null, help = null } = {}) {
+export function paymentFor(game, p, o, { face = 0, x = 0, pay = null, cost: costStr = null, help = null, targets = null } = {}) {
   const f = castFaces(game.card(o.card))[face];
-  const cost = helped(reduced(game, o, parseCost(costStr ?? f?.cost), face), help);
+  const cost = helped(reduced(game, o, parseCost(costStr ?? f?.cost), face, targets), help);
   const busy = new Set(help?.tapped || []);
   const sources = sourcesFor(game, pickSources(game, p.id, pay), spellOf(game, o, face)).filter((s) => !busy.has(s.uid));
   return {
