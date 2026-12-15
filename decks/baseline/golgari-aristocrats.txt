@@ -1,0 +1,19 @@
+// Level 3 (intermediate): sacrifice outlets, death triggers, recursion.
+About
+Name Golgari Aristocrats
+
+Deck
+4 Carrion Feeder
+4 Blood Artist
+4 Zulaport Cutthroat
+4 Viscera Seer
+4 Reassembling Skeleton
+4 Doomed Dissenter
+4 Sakura-Tribe Elder
+4 Village Rites
+4 Eternal Witness
+4 Abrupt Decay
+4 Overgrown Tomb
+4 Woodland Cemetery
+6 Swamp
+6 Forest

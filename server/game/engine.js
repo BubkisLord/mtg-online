@@ -4,6 +4,7 @@
 // behind the same act / stateFor shape.
 import crypto from 'node:crypto';
 import { shuffle, mulberry, randomSeed, isSeeded } from './util.js';
+import { cloneState } from './clone.js';
 import { GameError } from './errors.js';
 import { emptyPlayerZones, newObject, zoneList, ZONES, SHARED_ZONES, PLAYER_ZONES, STEPS } from './zones.js';
 import { dealOpeningHands, mulligan, keep, bottom, maybeBeginPlay } from './mulligan.js';
@@ -110,7 +111,7 @@ export class Game {
     return c;
   }
   cardNameByRef(ref) { return this.card(ref)?.name || this.cardNames[ref] || 'a card'; }
-  cardName(o) { if (o.copied) return `${o.copied.name || (o.copied.token ? o.copied.token.name : this.cardNameByRef(o.copied.card))} (${this.cardNameByRef(o.card)})`; return o.token ? `${o.token.name} token` : this.cardNameByRef(o.card); }
+  cardName(o) { const cp = o.temp?.copied || [...(o.untilTurn || [])].reverse().find((e) => e.copied)?.copied || o.copied; if (cp) return `${cp.name || (cp.token ? cp.token.name : this.cardNameByRef(cp.card))} (${o.token ? `${o.token.name} token` : this.cardNameByRef(o.card)})`; return o.token ? `${o.token.name} token` : this.cardNameByRef(o.card); }
   commanderRef(cid) { for (const o of this.objects.values()) if (o.commanderId === cid) return o.card; return null; }
   playerName(pid) { return this.playerById(pid)?.name || 'Someone'; }
   playerById(id) { return this.players.find((p) => p.id === id) || null; }
@@ -299,7 +300,7 @@ export class Game {
   snapshot() {
     const { players, objects, zones, turn, combat, priority, phase, firstPlayer, winner, results, rngState, uidCounter, hostId, statsRecorded, choices, choiceSeq, trig, pendingTriggers } = this;
     return {
-      state: structuredClone({ players, objects, zones, turn, combat, priority, phase, firstPlayer, winner, results, rngState, uidCounter, hostId, statsRecorded, choices, choiceSeq, trig, pendingTriggers }),
+      state: cloneState({ players, objects, zones, turn, combat, priority, phase, firstPlayer, winner, results, rngState, uidCounter, hostId, statsRecorded, choices, choiceSeq, trig, pendingTriggers }),
       events: [...this.events], eventSeq: this.eventSeq, chat: [...this.chat],
     };
   }

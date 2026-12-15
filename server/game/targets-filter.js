@@ -10,7 +10,7 @@
 //               a colour word (black, white…) · nonX (nonblack, nonland, noncreature, nonAngel) ·
 //               a capitalised word is a type or subtype (Knight, Angel, Land) ·
 //               token · commander · a keyword (flying, deathtouch…) · powerN / toughN / mvN (N or greater) ·
-//               powerLeN / toughLeN / mvLeN (N or less) · noCounters · chosenType / notChosenType (the source's chosen creature type)
+//               powerLeN / toughLeN / mvLeN (N or less) · mvOdd / mvEven · noCounters · chosenType / notChosenType (the source's chosen creature type)
 //
 //   matches(game, filter, target, ctx) -> boolean
 //     target: an object, or a player id; ctx: { source: uid, controller: pid }
@@ -107,6 +107,7 @@ export function matches(game, filter, target, ctx = {}) {
       continue;
     }
     if (q === 'token') { if (!o.token) return false; continue; }
+    if (q === 'mvOdd' || q === 'mvEven') { if ((manaValueOf(game, o) % 2 === 1) !== (q === 'mvOdd')) return false; continue; } // Thanos: "odd or even" (zero is even)
     if (q === 'permanentCard') { if (hasType(line, 'Instant') || hasType(line, 'Sorcery')) return false; continue; }
     if (q === 'instantOrSorcery') { if (!hasType(line, 'Instant') && !hasType(line, 'Sorcery')) return false; continue; }
     if (q === 'commander') { if (!o.isCommander) return false; continue; }
@@ -208,6 +209,8 @@ export function countOf(game, spec, ctx = {}) {
   if (spec === 'flashback') return game.objects.get(ctx.stackUid)?.flashback ? 1 : 0; // "If this spell was cast from a graveyard"
   if (spec === 'selfToughness') { const s = game.objects.get(ctx.source); return s?.zone === 'battlefield' ? Math.max(0, live(game, s).toughness || 0) : 0; }
   if (spec === 'selfPower') { const s = game.objects.get(ctx.source); return s?.zone === 'battlefield' ? Math.max(0, live(game, s).power || 0) : 0; } // "equal to its power"
+  if (spec === 'webSlungMv') { const s = game.objects.get(ctx.source); return s?.webSlung?.mv || 0; } // "the mana value of the returned creature"
+  if (String(spec).startsWith('handShortOf:')) return Math.max(0, Number(spec.slice('handShortOf:'.length)) - (game.zones.byPlayer[ctx.controller]?.hand?.length || 0)); // "draw cards equal to the difference"
   if (spec === 'isMonarch') return game.monarch === ctx.controller ? 1 : 0;
   // Shared Animosity: the other attackers sharing a creature type with the creature the event is about
   if (spec === 'sharedTypeAttackers') {

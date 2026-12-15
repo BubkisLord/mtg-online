@@ -41,3 +41,5 @@ Tick items off in `DESIGN.md` as they land.
 ## Ending Your Response
 
 List the next few uncompleted options in the DESIGN.md roadmap asking whether you should work on that next. If there's something specific not included in the roadmap, ask that as well. Finally, if there is nothing in the roadmap then make suggestions for things that can be added to roadmap and worked on next.
+
+If there are new changes and the requested feature has been complete, then automatically commit, push and merge changes to master. If it is incomplete, or may not have been to expected standard then do not merge until I fix or give go-ahead.

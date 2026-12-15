@@ -11,7 +11,7 @@
 // An effect that needs a choice while resolving (scry, search) pauses resolution: the spell stays
 // on the stack, its controller chooses (triggers.js `choose`, or the scry look's peekDone), and
 // resolution carries on from that effect.
-import { moveObject, zoneList, drawCards, shuffleLibrary, removeObject, newObject, creatureTypesOf, cleanType, searchOptions, searchPut, searchWords, setController, graveyardOptions, graveyardPut } from './zones.js';
+import { moveObject, zoneList, drawCards, shuffleLibrary, removeObject, newObject, creatureTypesOf, cleanType, searchOptions, searchPut, searchWords, setController, graveyardOptions, graveyardPut, becomeCopy } from './zones.js';
 import { afterSpell, castFaces, maxX, costText, parseCost, taxFor, timingProblem, manaSources, sourcesFor, solve, applyPayment } from './mana.js';
 import { scriptByName } from '../cards/registry.js';
 import { characteristics, hasKeyword, isCreature, ringBearerOf } from './layers.js';
@@ -345,6 +345,41 @@ export const EFFECTS = {
     const src = game.objects.get(ctx.source);
     return who(game, ctx, eff.to).map((t) => dealDamage(game, src?.zone === 'battlefield' ? src : null, t, n, ctx)).filter(Boolean).join(', ') || null;
   },
+  // "deals 3 damage divided as you choose among one, two, or three targets" (Inferno Titan): split evenly,
+  // the rest to the targets chosen first (3 among two: 2 to the first, 1 to the second)
+  damageDivided(game, ctx, n) {
+    const src = game.objects.get(ctx.source);
+    const ts = (ctx.targets || []).filter((t) => t != null);
+    const base = Math.floor(n / Math.max(1, ts.length)), extra = n - base * ts.length;
+    return ts.map((t, i) => dealDamage(game, src?.zone === 'battlefield' ? src : null, t, base + (i < extra ? 1 : 0), ctx)).filter(Boolean).join(', ') || null;
+  },
+  // Steel Hellkite: "Destroy each nonland permanent with mana value X whose controller was dealt combat
+  // damage by this creature this turn"
+  destroyHitBy(game, ctx, n) {
+    const src = game.objects.get(ctx.source);
+    const hit = src && src.hitTurn === game.turn?.number ? src.hitPlayers || [] : [];
+    const list = game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => hit.includes(o.controller) && !/\bLand\b/.test(characteristics(game, o).type) && manaValueOf(game, o) === n).map((o) => o.uid);
+    if (!hit.length) return `${ctx.name}: it dealt no combat damage to a player this turn`;
+    return EFFECTS.destroy(game, { ...ctx, targets: list }, null, { to: 'target' }) || `nothing with mana value ${n} to destroy`;
+  },
+  // "Double the number of each kind of counter on each …" (Ultimate Spider-Man): { doubleCounters: '<filter>' }
+  doubleCounters(game, ctx, filter) {
+    let n = 0;
+    for (const u of game.zones.battlefield) {
+      const o = game.objects.get(u);
+      if (!o.counters || !matches(game, filter, o, { controller: ctx.controller, source: ctx.source })) continue;
+      for (const k of Object.keys(o.counters)) if (o.counters[k] > 0) { o.counters[k] *= 2; n++; }
+    }
+    return n ? `doubled the counters on ${n === 1 ? 'one permanent' : 'its permanents'}` : 'no counters to double';
+  },
+  // "Transform ~" (a double-faced card's activated ability): it turns to its other face, staying the same object
+  transformSelf(game, ctx) {
+    const o = game.objects.get(ctx.source);
+    if (!o || o.zone !== 'battlefield' || (game.card(o.card)?.faces?.length || 0) < 2) return null;
+    o.face = o.face ? 0 : 1;
+    game.emit('transform', { uid: o.uid, face: o.face, text: `${ctx.name} transformed into ${game.cardName(o)}.` }, { by: null, manual: false });
+    return `transformed into ${game.cardName(o)}`;
+  },
   // Destroy: to the graveyard, unless indestructible.
   // "If that creature would die this turn, exile it instead" (zones.js moveObject reads the mark)
   // Hideaway's second half: "You may play the exiled card without paying its mana cost if …": the card
@@ -388,6 +423,16 @@ export const EFFECTS = {
     for (const o of list) (o.untilTurn ||= []).push({ pid: ctx.controller, ...spec });
     const what = spec.cantAttack ? "can't attack" : spec.pump ? `gets ${spec.pump[0] >= 0 ? '+' : ''}${spec.pump[0]}/${spec.pump[1] >= 0 ? '+' : ''}${spec.pump[1]}` : 'is affected';
     return list.length ? `${list.map((o) => game.cardName(o)).join(', ')} ${what} until ${game.playerName(ctx.controller)}'s next turn` : null;
+  },
+  // "This artifact becomes a copy of target artifact, creature, enchantment, or land until end of turn"
+  // (Mirage Mirror): { becomeCopy: { until: 'eot' | 'yourTurn' | null, keywords, notLegendary, pt }, to
+  // (what changes, 'self' by default), of (what it copies, 'target' by default; 'target2' for a second target) }.
+  becomeCopy(game, ctx, spec, eff) {
+    const src = objOf(game, who(game, ctx, eff.of || 'target').find((t) => !isPlayerId(game, t)));
+    if (!src || !['battlefield', 'graveyard', 'exile'].includes(src.zone)) return null;
+    const out = who(game, ctx, eff.to || 'self').map((t) => objOf(game, t)).filter((o) => o?.zone === 'battlefield' && o.uid !== src.uid)
+      .map((o) => becomeCopy(game, o, src, spec === true ? {} : spec, ctx.controller));
+    return out.join(', ') || null;
   },
   // Mad Wizard's Lair: "Draw three cards and reveal them. You may cast one of them without paying its mana cost."
   drawCastOneFree(game, ctx, n) {
@@ -909,6 +954,41 @@ export const EFFECTS = {
       lib.push(...(spec.order === 'any' ? rest : shuffle([...rest])));
     }
     return `${p.name} looked at the top ${top.length}: ${got || 'took nothing'}, the rest ${spec.rest === 'graveyard' ? 'into their graveyard' : 'on the bottom'}`;
+  },
+  // Expressive Iteration: "Look at the top three cards of your library. Put one of them into your hand, put
+  // one of them on the bottom of your library, and exile one of them. You may play the exiled card this turn."
+  // Two choices: the card for the hand, then (of the other two) the one to exile.
+  lookHandBottomExile(game, ctx) {
+    const p = pl(game, ctx.controller);
+    if (!p) return null;
+    const st = game.objects.get(ctx.stackUid)?.resolving || {};
+    const lib = zoneList(game, 'library', p.id);
+    const opts = (us) => us.map((u) => ({ value: u, label: game.cardName(game.objects.get(u)), card: game.objects.get(u).card }));
+    if (!st.ei) {
+      const top = lib.slice(0, 3);
+      if (!top.length) return `${p.name}'s library is empty`;
+      st.ei = { top, said: [] };
+      return { wait: { pid: p.id, kind: 'resolve', private: true, must: true, prompt: `${ctx.name}: put one of these into your hand.`, options: opts(top), min: 1, max: 1 } };
+    }
+    const left = st.ei.top.filter((u) => game.objects.get(u)?.zone === 'library');
+    if (!st.ei.handDone) {
+      st.ei.handDone = true;
+      const pick = left.includes(ctx.answer?.[0]) ? ctx.answer[0] : left[0];
+      if (pick) { moveObject(game, game.objects.get(pick), 'hand', { by: null, quiet: true }); st.ei.said.push('one card into their hand'); }
+      const rest = left.filter((u) => u !== pick);
+      if (rest.length >= 2) return { wait: { pid: p.id, kind: 'resolve', private: true, must: true, prompt: `${ctx.name}: exile one (you may play it this turn); the other goes to the bottom.`, options: opts(rest), min: 1, max: 1 } };
+      ctx = { ...ctx, answer: null };
+    }
+    const now = st.ei.top.filter((u) => game.objects.get(u)?.zone === 'library');
+    const ex = now.length >= 2 ? (now.includes(ctx.answer?.[0]) ? ctx.answer[0] : now[0]) : null;
+    if (ex) {
+      const { obj } = moveObject(game, game.objects.get(ex), 'exile', { by: null, quiet: true });
+      if (obj) { obj.playableBy = { pid: p.id, turn: game.turn?.number }; st.ei.said.push(`exiled ${game.cardName(obj)} (playable this turn)`); }
+    }
+    for (const u of now.filter((x) => x !== ex)) { lib.splice(lib.indexOf(u), 1); lib.push(u); st.ei.said.push('one on the bottom'); }
+    const said = st.ei.said;
+    delete st.ei;
+    return `${p.name} looked at the top three: ${said.join(', ')}`;
   },
   // You lose N life (Night's Whisper).
   loseLife(game, ctx, n, eff) {

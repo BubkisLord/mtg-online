@@ -1,0 +1,17 @@
+// SALTY: blow up their lands, then win with whatever is left.
+About
+Name Gruul Land Destruction
+
+Deck
+4 Stone Rain
+4 Ice Storm
+4 Pillage
+4 Mwonvuli Acid-Moss
+4 Ravenous Baloth
+4 Thragtusk
+4 Llanowar Elves
+4 Rampant Growth
+4 Lightning Bolt
+4 Stomping Ground
+11 Forest
+9 Mountain

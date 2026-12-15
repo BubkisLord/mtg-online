@@ -9,7 +9,7 @@ import { maybeBeginPlay } from './mulligan.js';
 import { COMBAT } from './combat.js';
 import { castFaces, isLandType, isPermanentType, paymentFor, applyPayment, costText, manaSources, timingProblem, landProblem, landPlayFrom, altCostsFor, painOf, kickerOf, kickedCost, helpAvailable, helpFrom, reboundNow, freeFromExile } from './mana.js';
 import { record, ask } from './triggers.js';
-import { matches, handCardFits, handCardWords } from './targets-filter.js';
+import { matches, handCardFits, handCardWords, manaValueOf } from './targets-filter.js';
 import { targetName } from './targets.js';
 import { scriptFor, chooseTargets, chooseModeTargets, targetedParts, withModes, runEffect, EFFECTS } from './effects.js';
 import { normCounterKind } from '../../public/counters.js';
@@ -198,7 +198,7 @@ export const SANDBOX = {
     // An alternative cost (flashback from a graveyard, evoke, spectacle): named, or flashback by
     // itself for a card cast from a graveyard that has it.
     const alts = altCostsFor(game, p.id, card);
-    let alt = null;
+    let alt = null, webSlung = null;
     if (a.alt != null || (o.zone === 'graveyard' && !freeYard && alts.some((x) => x.from === 'graveyard'))) {
       alt = alts.find((x) => x.alt === (a.alt ?? 'flashback'));
       if (!alt) throw new GameError(`${name} has no ${a.alt} cost`);
@@ -269,6 +269,14 @@ export const SANDBOX = {
       applyPayment(game, p, payment);
       // "Flashback—{1}{U}, Pay 3 life" (checked with the alternative cost above)
       if (alt?.life) p.life -= alt.life;
+      // web-slinging: return a tapped creature you control (a.webSling, or the cheapest) to its owner's hand
+      if (alt?.alt === 'web-slinging') {
+        const tapped = game.zones.battlefield.map((u) => game.objects.get(u)).filter((x) => x.controller === p.id && x.tapped && /\bCreature\b/.test(characteristics(game, x).type));
+        const back = (a.webSling && tapped.find((x) => x.uid === a.webSling)) || tapped.sort((x, y) => manaValueOf(game, x) - manaValueOf(game, y))[0];
+        if (!back) throw new GameError(`Web-slinging needs a tapped creature you control to return`);
+        webSlung = { mv: back.token ? 0 : manaValueOf(game, back), name: game.cardName(back) };
+        moveObject(game, back, 'hand', { by: p.id });
+      }
       if (script?.additional?.xLife && x) p.life -= x;
       if (esc?.life) p.life -= esc.life * esc.times;
       if (esc?.tap) for (const u of escalated) game.objects.get(u).tapped = true;
@@ -335,6 +343,7 @@ export const SANDBOX = {
     if (obj && exileAfterFree) obj.exileAfter = true; // "If that spell would be put into your graveyard, exile it instead"
     // Rebound: cast from a hand, it's exiled as it resolves (effects.js / stack.js)
     if (obj && to === 'stack' && from === 'hand' && (card?.keywords || []).some((k) => /^rebound$/i.test(k))) obj.rebound = true;
+    if (obj && webSlung) obj.webSlung = webSlung;
     if (obj && alt?.alt === 'evoke') obj.evoked = true;
     if (obj && alt?.alt === 'overload') obj.overloaded = true;
     // Storm: a copy for each spell cast before it this turn, on top, with the same targets and modes

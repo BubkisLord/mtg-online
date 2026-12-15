@@ -3,7 +3,7 @@
 import { revealsTop, seesTop } from './statics.js';
 import { putCounters } from './counters.js';
 
-import { characteristics, scriptOf, allStatics } from './layers.js';
+import { characteristics, scriptOf, allStatics, copyOf } from './layers.js';
 import { matches, manaValueOf, countOf } from './targets-filter.js';
 import { cascadeEnds } from './cascade.js';
 
@@ -95,8 +95,10 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
       token: old.token, isCommander: old.isCommander, commanderId: old.commanderId,
     });
     insert(zoneList(game, to, obj.owner), obj.uid, to, index);
+    if (to === 'battlefield') obj.enteredTurn = game.turn?.number ?? 0; // "if this land entered this turn" (mana.js)
     if (to === 'battlefield' && from === 'stack' && old.kicked) obj.kicked = old.kicked; // "if it was kicked"
-    if (to === 'battlefield' && from === 'stack' && old.x) obj.x = old.x; // "When ~ enters, create X tokens"
+    if (to === 'battlefield' && from === 'stack' && old.x) obj.x = old.x;
+    if (to === 'battlefield' && from === 'stack' && old.webSlung) obj.webSlung = old.webSlung; // "if it was cast using web-slinging" // "When ~ enters, create X tokens"
     if (to === 'battlefield' && from === 'stack' && old.colorsSpent) obj.colorsSpent = old.colorsSpent; // Converge
     if (to === 'battlefield' && from === 'stack' && old.face) obj.face = old.face; // the face it was cast as (an MDFC's back, a Siege's)
     if (to === 'battlefield') {
@@ -241,7 +243,7 @@ function cloneOnEntry(game, o, enter, x) {
   const pick = opts.includes(enter?.copy) ? enter.copy : [...opts].sort((a, b) => value(b) - value(a))[0];
   if (!pick) return;
   const src = game.objects.get(pick);
-  const base = src.copied ? structuredClone(src.copied) : { card: src.card, token: src.token ? structuredClone(src.token) : null, face: src.face || 0 };
+  const base = copyBase(src);
   const srcName = characteristics(game, src).name;
   o.copied = { ...base, front: [...(base.front || []), ...(spec.front || [])], sub: [...(base.sub || []), ...(spec.sub || [])], notLegendary: base.notLegendary || !!spec.notLegendary, ...(spec.name && { name: spec.name }) };
   const isA = (t) => new RegExp(`\\b${t}\\b`).test(characteristics(game, o).type);
@@ -249,6 +251,25 @@ function cloneOnEntry(game, o, enter, x) {
   if (kw.length) o.copied.keywords = [...(o.copied.keywords || []), ...kw];
   for (const c of spec.counters || []) if (!c.if || isA(c.if)) { const n = c.n === 'X' ? x : c.n; if (n) putCounters(game, o, c.kind, n, o.controller); }
   game.emit('clone', { uid: o.uid, text: `${game.playerName(o.controller)}'s ${game.cardNameByRef(o.card)} entered as a copy of ${srcName}.` }, { by: null, manual: false });
+}
+
+// What copying `src` copies: what it is itself a copy of, else its card (or token) and face.
+const copyBase = (src) => (copyOf(src) ? structuredClone(copyOf(src)) : { card: src.card, token: src.token ? structuredClone(src.token) : null, face: src.face || 0 });
+
+// "This artifact becomes a copy of target artifact … until end of turn" (Mirage Mirror), "… until your
+// next turn" (Shapesharer), or for good (Mirrorform): `o` shows what `src` is (a permanent, or a card in a
+// graveyard or exile), with the exceptions: { until: 'eot' | 'yourTurn' | null, keywords, notLegendary,
+// pt: [p, t], name, front: [types added] }.
+export function becomeCopy(game, o, src, spec = {}, pid = o.controller) {
+  const base = copyBase(src);
+  const copy = { ...base, front: [...(base.front || []), ...(spec.front || [])], notLegendary: base.notLegendary || !!spec.notLegendary,
+    ...(spec.keywords?.length && { keywords: [...(base.keywords || []), ...spec.keywords] }), ...(spec.pt && { pt: spec.pt }), ...(spec.name && { name: spec.name }) };
+  const srcName = src.zone === 'battlefield' ? characteristics(game, src).name : game.cardName(src);
+  if (spec.until === 'eot') o.temp.copied = copy;
+  else if (spec.until === 'yourTurn') (o.untilTurn ||= []).push({ pid, copied: copy });
+  else o.copied = copy;
+  const when = spec.until === 'eot' ? ' until end of turn' : spec.until === 'yourTurn' ? ` until ${game.playerName(pid)}'s next turn` : '';
+  return `${game.cardName({ ...o, temp: {}, untilTurn: null, copied: null })} became a copy of ${srcName}${when}`;
 }
 
 // "As this enters, choose a creature type." (a script's `chooseType`; `isChosenType`: "This creature is

@@ -19,7 +19,7 @@ export const MANA_LINE = (line) => {
   const l = stripReminder(line);
   if (isFilterLine(l)) return true; // signets and filter lands: mana.js
   const ab = parseManaAbilities(l);
-  if (ab.length === 1 && (!ab[0].extra || spendOnly(ab[0].extra) || /deals \d+ damage to you\.?$|^Activate only if you control \w+ or more lands\.?$|^Activate only if you control an? (?:artifact|creature|enchantment|[A-Z][a-z]+)\.?$/i.test(ab[0].extra))) return true;
+  if (ab.length === 1 && (!ab[0].extra || spendOnly(ab[0].extra) || /deals \d+ damage to you\.?$|^Activate only if you control \w+ or more lands\.?$|^Activate only if you control an? (?:artifact|creature|enchantment|[A-Z][a-z]+)\.?$|^Activate only if this land entered this turn or if you control a basic land\.?$/i.test(ab[0].extra))) return true;
   return /^\{T\}: Add (\{[WUBRGC]\})+( or \{[WUBRGC]\})*\.$/.test(l) || /^\{T\}: Add (\{[WUBRGC]\}, )*\{[WUBRGC]\},? or \{[WUBRGC]\}\.$/.test(l);
 };
 
@@ -243,8 +243,9 @@ function scaled(res, count, many = 1) {
   const k = Object.keys(e).find((x) => x !== 'to');
   const v = e[k];
   if (k === 'pump') e.pump = v.map(by);
-  else if (['draw', 'damage', 'loseLife', 'mill', 'addCounter'].includes(k) && v === 1) e[k] = by(1);
-  else if (k === 'gainLife' && (v === 1 || v?.amount === 1)) e.gainLife = v === 1 ? by(1) : { ...v, amount: by(1) };
+  // "You gain 4 life for each creature …" (Shamanic Revelation): N times the count
+  else if (['draw', 'damage', 'loseLife', 'mill', 'addCounter'].includes(k) && Number.isInteger(v) && v > 0 && v < SENTINEL) e[k] = by(v);
+  else if (k === 'gainLife' && ((Number.isInteger(v) && v > 0 && v < SENTINEL) || Number.isInteger(v?.amount))) e.gainLife = typeof v === 'number' ? by(v) : { ...v, amount: by(v.amount) };
   else if (k === 'createToken' && typeof v === 'object' && !v.n) e.createToken = { ...v, n: by(1) };
   else return null;
   return { ...res, effects: [e] };
@@ -445,6 +446,9 @@ export function sentence(s, ctx = {}) {
   if ((m = /^target (player|opponent) loses (\d+) life$/i.exec(s))) return { target: { filter: m[1].toLowerCase() }, effects: [{ loseLife: num(m[2]) }] };
   if (/^prevent all combat damage that would be dealt this turn$/i.test(s)) return { effects: [{ preventCombatDamage: true }] };
   if ((m = /^(scry|surveil) (\d+)$/i.exec(s))) return { effects: [{ [m[1].toLowerCase()]: num(m[2]) }] };
+  // "~ deals 3 damage divided as you choose among one, two, or three targets" (Inferno Titan): the order
+  // the targets are chosen in says how it's divided, which covers every split when it's one per target at most
+  if ((m = /^(?:~|it) deals (\d+) damage divided as you choose among one, two, or three targets$/i.exec(s)) && num(m[1]) === 3) return { target: { filter: 'any', upTo: 3 }, effects: [{ damageDivided: 3 }] };
   if ((m = /^~ deals (\d+) damage to each opponent$/i.exec(s))) return { effects: [{ damage: num(m[1]), to: 'eachOpponent' }] };
   // Midnight Reaper: "~ deals 1 damage to you and you draw a card"
   if ((m = /^~ deals (\d+) damage to you(?: and you draw (a|\d+) cards?)?$/i.exec(s))) return { effects: [{ damage: num(m[1]), to: 'you' }, ...(m[2] ? [{ draw: m[2] === 'a' ? 1 : num(m[2]) }] : [])] };
@@ -1099,6 +1103,11 @@ function activatedLine(line, name) {
   if (lc) { lifeCost = lc[2] ? Number(lc[2]) : 'commanderColors'; line = lc[1] + line.slice(lc[0].length); }
   const rc = new RegExp(`^([^:]*?),? Remove ${N} ((?:[+-]\\d\\/[+-]\\d)|[a-z]+) counters? from ~(?=:)`).exec(line);
   if (rc) { removeCounters = { n: num(rc[2]), kind: rc[3] }; line = rc[1] + line.slice(rc[0].length); }
+  // "Tap two untapped artifacts you control:" (Whirler Rogue), "Tap an untapped creature you control,":
+  // that many of your untapped permanents tapped as the cost (chosen for you when not named)
+  let tapCost = null;
+  const tc = new RegExp(`^((?:[^:]*?, )?)Tap ${N} untapped ([a-z]+?)s? you control(?=[,:])`).exec(line);
+  if (tc && ['artifact', 'creature', 'land', 'permanent', 'enchantment'].includes(tc[3])) { tapCost = { filter: `${tc[3]}.you.untapped`, n: /^an?$/.test(tc[2]) ? 1 : num(tc[2]) }; line = (tc[1].replace(/, $/, '') || '') + line.slice(tc[0].length); }
   // "Sacrifice two Foods", "Sacrifice three artifacts": that many, as the cost
   let sacrificeN = 0;
   const sn = /(Sacrifice) (two|three|four|five) ([A-Za-z]+?)s(?=:)/.exec(line);
@@ -1107,16 +1116,9 @@ function activatedLine(line, name) {
   let discardCost = false;
   const dc = /^([^:]*?),? Discard a card(?=:)/.exec(line);
   if (dc) { discardCost = true; line = dc[1] + line.slice(dc[0].length); }
-  // "Tap three untapped Zombies you control: …" (Cryptbreaker, Whirler Rogue): those permanents tapped as the cost
-  let tapCost = null;
-  const tc = new RegExp(`^([^:]*?)(?:, )?Tap ${N} untapped ([A-Za-z]+) you control(?=:)`).exec(line);
-  if (tc) {
-    const w = tc[3].toLowerCase();
-    const kind = KIND[w] && KIND[w] !== 'spell' ? KIND[w] : /^[A-Z]/.test(tc[3]) ? `creature.${SINGULAR(tc[3])}` : null;
-    if (!kind) return null;
-    tapCost = { n: num(tc[2]), filter: `${kind}.you.untapped` };
-    line = tc[1] + line.slice(tc[0].length);
-  }
+  // "Tap three untapped Zombies you control:" (Cryptbreaker): a creature type
+  const tz = !tapCost && new RegExp(`^((?:[^:]*?, )?)Tap ${N} untapped ([A-Z][a-z]+) you control(?=[,:])`).exec(line);
+  if (tz && !KIND[tz[3].toLowerCase()] && !KIND[SINGULAR(tz[3]).toLowerCase()]) { tapCost = { filter: `creature.${SINGULAR(tz[3])}.you.untapped`, n: /^an?$/.test(tz[2]) ? 1 : num(tz[2]) }; line = (tz[1].replace(/, $/, '') || '') + line.slice(tz[0].length); }
   const m = /^((?:\{[^}]+\}|, )*(?:, )?(?:Sacrifice ~|Sacrifice (?:a|an|another) [A-Za-z]+)?): (.+?)(?: Activate only as a sorcery\.)?$/.exec(line);
   if (!m || (!m[1] && !tapCost && !discardCost) || /\bAdd\b/.test(m[2])) return null;
   // "Sacrifice a Goblin", "Sacrifice another creature": a cost paid with one of your permanents
@@ -1306,7 +1308,8 @@ function draftScriptX(card) {
   const short = name.split(/,| of | the /)[0];
   const first0 = /\bLegendary\b/.test(String(card.type || '')) && !/,/.test(name) ? name.split(' ')[0] : null;
   const first = first0 && first0.length > 3 && first0 !== short && /^[A-Z][\p{L}'-]+$/u.test(first0) ? first0 : null;
-  const lines = String(card.text || '').split('\n').map((l) => l.trim()).filter(Boolean);
+  // Ability words carry no rules ("Ferocious — You gain 4 life …", rule 207.2c): read the line without one
+  const lines = String(card.text || '').split('\n').map((l) => l.trim().replace(/^(Ferocious|Morbid|Raid|Revolt|Spell mastery|Delirium|Threshold|Metalcraft|Hellbent|Formidable|Fateful hour|Coven|Domain|Kinship|Lieutenant|Parley|Radiance|Undergrowth|Corrupted|Celebration|Valiant) — (?=[A-Z])/, '')).filter(Boolean);
   if (!lines.length) return null;
   const script = { status: 'full', drafted: true };
   const spell = /\b(Instant|Sorcery)\b/.test(type);
@@ -1480,7 +1483,7 @@ function draftScriptX(card) {
     if (!spell && (m = /^Creatures can't attack you unless their controller pays \{(\d+)\} for each creature they control that's attacking you\.$/.exec(line))) { (script.static ||= []).push({ attackTax: Number(m[1]) }); did = true; continue; }
     if (!spell && /^You have no maximum hand size\.$/.test(line)) { (script.static ||= []).push({ noMaxHandSize: true }); did = true; continue; }
     if (spell && /^Overload (\{[^}]+\})+$/.test(line)) { overload = true; continue; }
-    if (/^(Flashback|Spectacle)(?: |—)(\{[^}]+\})+(?:, [Pp]ay \d+ life)?\.?$/.test(line)) continue; // alternative costs: keywords.js
+    if (/^(Flashback|Spectacle|Web-slinging)(?: |—)(\{[^}]+\})+(?:, [Pp]ay \d+ life)?\.?$/.test(line)) continue; // alternative costs: keywords.js
     if (!spell && /^Evoke (\{[^}]+\})+$/.test(line)) { (script.triggers ||= []).push({ on: 'etb', if: 'evoked', text: 'Evoked: sacrifice it.', do: [{ sacrifice: 'self' }] }); continue; }
     if (!spell && /^Equip (\{[^}]+\})+$/.test(line) && /\bEquipment\b/.test(type)) continue; // keywords.js
     if (!spell && /^Crew \d+$/.test(line) && /\bVehicle\b/.test(type)) { did = true; continue; } // keywords.js

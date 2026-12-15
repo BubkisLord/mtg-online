@@ -22,6 +22,7 @@
 
 import { ME_SCRIPTS } from './scripts-me.js';
 import { PW_SCRIPTS } from './scripts-pw.js';
+import { MARVEL_SCRIPTS } from './scripts-marvel.js';
 
 export const SCRIPTS = {
   // ---- Counters (M2)
@@ -30,6 +31,20 @@ export const SCRIPTS = {
   Negate: { status: 'full', spell: [{ target: 'spell.noncreature', do: [{ counter: 'target' }] }] },
   Absorb: { status: 'full', spell: [{ target: 'spell', do: [{ counter: 'target' }, { gainLife: 3 }] }] },
   Dissolve: { status: 'full', spell: [{ target: 'spell', do: [{ counter: 'target' }, { scry: 1 }] }] },
+
+  // Its two mana abilities come from the text (mana.js); "Dragon creature card or Ugin planeswalker card"
+  'Haven of the Spirit Dragon': { status: 'full', activated: [{ cost: '{2}, {T}, sacrifice', target: 'card.yourGraveyard.Dragon/Ugin', text: '{2}, {T}, Sacrifice this land: Return target Dragon creature card or Ugin planeswalker card from your graveyard to your hand.', do: [{ toHand: true }] }] },
+  'Expressive Iteration': { status: 'full', spell: [{ do: [{ lookHandBottomExile: true }] }] },
+  // "for each opponent who drew a card this way": every opponent is asked to draw
+  'Cut a Deal': { status: 'full', spell: [{ do: [{ draw: 1, to: 'eachOpponent' }, { draw: { forEach: 'opponents', times: 1 } }] }] },
+  'Mirage Mirror': { status: 'full', activated: [{ cost: '{2}', target: 'artifact|creature|enchantment|land', text: '{2}: This artifact becomes a copy of target artifact, creature, enchantment, or land until end of turn.', do: [{ becomeCopy: { until: 'eot' }, of: 'target', to: 'self' }] }] },
+  // Remembers the players it hit this turn (combat.js); {X} reads the value paid
+  'Steel Hellkite': { status: 'full', activated: [
+    { cost: '{2}', text: '{2}: Steel Hellkite gets +1/+0 until end of turn.', do: [{ pump: [1, 0], to: 'self' }] },
+    { cost: '{X}', oncePerTurn: true, text: '{X}: Destroy each nonland permanent with mana value X whose controller was dealt combat damage by this creature this turn. Activate only once each turn.', do: [{ destroyHitBy: { forEach: 'X' } }] },
+  ] },
+  // The second target only when cast in your main phase (targets.js pickTargets)
+  'Return to Dust': { status: 'full', spell: [{ target: 'artifact|enchantment', target2: 'artifact|enchantment', upTo2: true, target2MainPhase: true, do: [{ exile: true, to: 'target1' }, { exile: true, to: 'target2' }] }] },
 
   // ---- Land rules (M2)
   Explore: { status: 'full', spell: [{ do: [{ extraLand: 1 }, { draw: 1 }] }] },
@@ -170,4 +185,5 @@ export const SCRIPTS = {
   'Frostboil Snarl': { status: 'full', entersTapped: { unlessReveal: ['Island', 'Mountain'] } },
   ...ME_SCRIPTS, // the Middle-earth decks (scripts-me.js)
   ...PW_SCRIPTS, // planeswalkers (scripts-pw.js)
+  ...MARVEL_SCRIPTS, // the Marvel cards (scripts-marvel.js)
 };
