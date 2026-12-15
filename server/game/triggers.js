@@ -16,7 +16,7 @@
 import { GameError } from './errors.js';
 import { moveObject, newObject, removeObject, zoneList, searchPut, graveyardPut, exileCountered } from './zones.js';
 import { runEffect, EFFECTS } from './effects.js';
-import { characteristics, scriptOf, faceOf, hasKeyword, allStatics, ringBearerOf } from './layers.js';
+import { characteristics, scriptOf, faceOf, hasKeyword, allStatics, ringBearerOf, withStaticsMemo } from './layers.js';
 import { legalTargets, targetCount, targetName, targetWord, pickTargets, slotTargets, canTarget } from './targets.js';
 import { matches, countOf, handCardFits, withAmounts } from './targets-filter.js';
 import { KEYWORDS } from '../cards/keywords.js';
@@ -40,7 +40,8 @@ const RING_TRIGGERS = [
   { on: 'blockedBy', text: "Whenever your Ring-bearer becomes blocked by a creature, that creature's controller sacrifices it at end of combat.", do: [{ sacrificeAtEndCombat: 'blocker' }] },
   { on: 'combatDamagePlayer', text: 'Whenever your Ring-bearer deals combat damage to a player, each opponent loses 3 life.', do: [{ loseLife: 3, to: 'eachOpponent' }] },
 ];
-export function triggersOf(game, o) {
+export function triggersOf(game, o) { return triggersOfObj(game, o); }
+function triggersOfObj(game, o) {
   const out = [];
   const script = scriptOf(game, o);
   for (const t of script?.triggers || []) out.push({ ...t, from: 'card' });
@@ -74,9 +75,11 @@ function sba(game) {
   // when it does (leaveDamageStep), not before.
   const d = game.combat?.damage;
   const adjustable = game.turn?.step === 'damage' && d && !d.final ? d.creatures : {};
+  // every permanent's characteristics, read with the statics worked out once (nothing below changes them)
+  const chars = withStaticsMemo(game, () => new Map(game.zones.battlefield.map((u) => [u, characteristics(game, game.objects.get(u))])));
   for (const uid of [...game.zones.battlefield]) {
     const o = game.objects.get(uid);
-    const c = characteristics(game, o);
+    const c = chars.get(uid);
     if (c.creature && c.toughness != null) {
       if (c.toughness <= 0) { gone.push([o, 'has 0 toughness']); continue; }
       if (!adjustable[uid] && (o.damage >= c.toughness || (o.deathtouched && o.damage > 0)) && !c.keywords.has('indestructible')) {
@@ -110,13 +113,15 @@ function sba(game) {
   // The legend rule: two legendary permanents with one name and one controller: they keep one.
   if (!game.choices?.some((c) => c.kind === 'legend')) {
     const seen = new Map();
-    for (const uid of game.zones.battlefield) {
-      const o = game.objects.get(uid);
-      const c = characteristics(game, o);
-      if (!/\bLegendary\b/.test(c.type) || o.faceDown) continue;
-      const key = `${o.controller}|${c.name}`;
-      seen.set(key, [...(seen.get(key) || []), uid]);
-    }
+    withStaticsMemo(game, () => {
+      for (const uid of game.zones.battlefield) {
+        const o = game.objects.get(uid);
+        const c = characteristics(game, o);
+        if (!/\bLegendary\b/.test(c.type) || o.faceDown) continue;
+        const key = `${o.controller}|${c.name}`;
+        (seen.get(key) || seen.set(key, []).get(key)).push(uid);
+      }
+    });
     for (const [key, uids] of seen) {
       if (uids.length < 2) continue;
       const pid = key.split('|')[0];
@@ -148,7 +153,11 @@ function track(game) {
 // ---------------- matching events to triggers ----------------
 const turnOf = (game) => game.turn?.active;
 
-function collect(game, ev) {
+// Matching an event to triggers only reads the game, so the statics are worked out once for a batch of events
+// and each permanent's triggered abilities once (2,000 tokens entering used to take minutes).
+function collect(game, ev) { return withStaticsMemo(game, () => collectNow(game, ev, new Map())); }
+function collectNow(game, ev, memo) {
+  const triggersOf = (g, o) => { let t = memo.get(o); if (!t) memo.set(o, (t = triggersOfObj(g, o))); return t; };
   const out = [];
   const add = (src, card, controller, t, event) => out.push({ source: src, card, controller, def: t, event });
   const field = game.zones.battlefield.map((u) => game.objects.get(u));
@@ -618,7 +627,7 @@ export function settle(game) {
     const seen = new Set();
     game.leftNow = new Map(evs.filter((ev) => ev.type === 'move' && ev.from === 'battlefield').map((ev) => [ev.oldUid, ev]));
     let collected;
-    try { collected = evs.flatMap((ev) => collect(game, ev)); } finally { delete game.leftNow; }
+    try { collected = withStaticsMemo(game, () => { const memo = new Map(); return evs.flatMap((ev) => collectNow(game, ev, memo)); }); } finally { delete game.leftNow; }
     const found = collected.filter((t) => {
       // "This ability triggers only once each turn."
       if (t.def.oncePerTurn) {
