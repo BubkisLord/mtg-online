@@ -7,7 +7,68 @@ const L = (loyalty, text, part) => ({ cost: '', loyalty, speed: 'sorcery', text,
 const X = (text, part) => ({ cost: '', loyalty: 0, loyaltyX: true, speed: 'sorcery', text, ...part }); // "−X"
 const token = (name, pt, colors, types, keywords = [], extra = {}) => ({ name, pt, colors, types: `Token ${types}`, keywords, text: keywords.map((k) => k[0].toUpperCase() + k.slice(1)).join(', '), ...extra });
 
+const DRAGON44 = token('Dragon', [4, 4], ['R'], 'Creature — Dragon', ['flying']);
+
 export const PW_SCRIPTS = {
+  'Gideon Jura': { status: 'full', activated: [
+    L(2, '+2: During target opponent’s next turn, creatures that player controls attack Gideon Jura if able.', { target: 'opponent', do: [{ lure: true, to: 'target' }] }),
+    L(-2, '−2: Destroy target tapped creature.', { target: 'creature.tapped', do: [{ destroy: true }] }),
+    L(0, '0: Until end of turn, Gideon Jura becomes a 6/6 Human Soldier creature that’s still a planeswalker. Prevent all damage that would be dealt to him this turn.', { do: [{ animate: { pt: [6, 6], types: ['Human', 'Soldier'] }, to: 'self' }, { shieldSelf: true }] }),
+  ] },
+  'Gideon of the Trials': { status: 'full', activated: [
+    L(1, '+1: Until your next turn, prevent all damage target permanent would deal.', { target: 'permanent', do: [{ pacify: true }] }),
+    L(0, '0: Until end of turn, Gideon becomes a 4/4 Human Soldier creature with indestructible that’s still a planeswalker. Prevent all damage that would be dealt to him this turn.', { do: [{ animate: { pt: [4, 4], types: ['Human', 'Soldier'], keywords: ['indestructible'] }, to: 'self' }, { shieldSelf: true }] }),
+    L(0, '0: You get an emblem with "As long as you control a Gideon planeswalker, you can’t lose the game and your opponents can’t win the game."', { do: [{ emblem: { text: 'As long as you control a Gideon planeswalker, you can’t lose the game and your opponents can’t win the game.', static: [{ cantLoseWith: 'Gideon' }] } }] }),
+  ] },
+  'Garruk, Caller of Beasts': { status: 'full', activated: [
+    L(1, '+1: Reveal the top five cards of your library. Put all creature cards revealed this way into your hand and the rest on the bottom of your library in any order.', { do: [{ dig: { n: 5, kinds: [['Creature']], all: true, to: 'hand', rest: 'bottom' } }] }),
+    L(-3, '−3: You may put a green creature card from your hand onto the battlefield.', { do: [{ putFromHand: { cards: { types: ['Creature'], colors: ['G'] } } }] }),
+    L(-7, '−7: You get an emblem with "Whenever you cast a creature spell, you may search your library for a creature card, put it onto the battlefield, then shuffle."', { do: [{ emblem: { text: 'Whenever you cast a creature spell, you may search your library for a creature card, put it onto the battlefield, then shuffle.', triggers: [{ on: 'youCastSpell', spell: ['spell.Creature'], text: 'You may search your library for a creature card, put it onto the battlefield, then shuffle.', do: [{ search: { type: 'Creature', to: 'battlefield' } }] }] } }] }),
+  ] },
+  'Nissa, Steward of Elements': { status: 'full', entersWith: { loyalty: 'X' }, activated: [
+    L(2, '+2: Scry 2.', { do: [{ scry: 2 }] }),
+    L(0, '0: Look at the top card of your library. If it’s a land card or a creature card with mana value less than or equal to the number of loyalty counters on Nissa, you may put that card onto the battlefield.', { do: [{ topMayPut: { land: true, creatureMvLeLoyalty: true } }] }),
+    L(-6, '−6: Untap up to two target lands you control. They become 5/5 Elemental creatures with flying and haste until end of turn. They’re still lands.', { target: 'land.you', upTo: 2, do: [{ tap: false, to: 'target' }, { animate: { pt: [5, 5], types: ['Elemental'], keywords: ['flying', 'haste'] }, to: 'target' }] }),
+  ] },
+  'Arlinn, Voice of the Pack': { status: 'full',
+    static: [{ entersWith: { '+1/+1': 1 }, filter: 'creature.you.anyWolf-Werewolf' }],
+    activated: [L(-2, '−2: Create a 2/2 green Wolf creature token.', { do: [{ createToken: token('Wolf', [2, 2], ['G'], 'Creature — Wolf') }] })],
+  },
+  'Saheeli, Sublime Artificer': { status: 'full',
+    triggers: [{ on: 'youCastSpell', spell: ['spell.noncreature'], text: 'Whenever you cast a noncreature spell, create a 1/1 colorless Servo artifact creature token.', do: [{ createToken: token('Servo', [1, 1], [], 'Artifact Creature — Servo') }] }],
+    activated: [L(-2, '−2: Target artifact you control becomes a copy of another target artifact or creature you control until end of turn, except it’s an artifact in addition to its other types.', { target: 'artifact.you', target2: 'artifact|creature.you.other', do: [{ becomeCopy: { until: 'eot', front: ['Artifact'] }, to: 'target1', of: 'target2' }] })],
+  },
+  'Tamiyo, the Moon Sage': { status: 'full', activated: [
+    L(1, '+1: Tap target permanent. It doesn’t untap during its controller’s next untap step.', { target: 'permanent', do: [{ tap: true }, { skipNextUntap: true }] }),
+    L(-2, '−2: Draw a card for each tapped creature target player controls.', { target: 'player', do: [{ draw: { forEach: 'targetPlayerTappedCreatures' } }] }),
+    L(-8, '−8: You get an emblem with "You have no maximum hand size" and "Whenever a card is put into your graveyard from anywhere, you may return it to your hand."', { do: [{ emblem: { text: 'You have no maximum hand size. Whenever a card is put into your graveyard from anywhere, you may return it to your hand.', static: [{ noMaxHandSize: true }], triggers: [{ on: 'cardToYourGraveyard', text: 'You may return it to your hand.', do: [{ may: { prompt: 'return that card to your hand?', do: [{ eventCardToHand: true }] } }] }] } }] }),
+  ] },
+
+  'Sarkhan the Masterless': { status: 'full',
+    triggers: [{ on: 'creatureAttacksYou', text: 'Whenever a creature attacks you or a planeswalker you control, each Dragon you control deals 1 damage to that creature.', do: [{ eachDeals: { filter: 'creature.Dragon.you', n: 1 }, to: 'eventObject' }] }],
+    activated: [
+      L(1, '+1: Until end of turn, each planeswalker you control becomes a 4/4 red Dragon creature and gains flying.', { do: [{ animate: { pt: [4, 4], types: ['Dragon'], colors: ['R'], keywords: ['flying'] }, to: 'all:planeswalker.you' }] }),
+      L(-3, '−3: Create a 4/4 red Dragon creature token with flying.', { do: [{ createToken: DRAGON44 }] }),
+    ] },
+  'Sarkhan, the Dragonspeaker': { status: 'full', activated: [
+    L(1, '+1: Until end of turn, Sarkhan becomes a legendary 4/4 red Dragon creature with flying, indestructible, and haste.', { do: [{ animate: { main: 'Legendary Creature', pt: [4, 4], types: ['Dragon'], colors: ['R'], keywords: ['flying', 'indestructible', 'haste'] }, to: 'self' }] }),
+    L(-3, '−3: Sarkhan deals 4 damage to target creature.', { target: 'creature', do: [{ damage: 4 }] }),
+    L(-6, '−6: You get an emblem with "At the beginning of your draw step, draw two additional cards" and "At the beginning of your end step, discard your hand."', { do: [{ emblem: { text: 'At the beginning of your draw step, draw two additional cards. At the beginning of your end step, discard your hand.', triggers: [
+      { on: 'yourDrawStep', text: 'Draw two additional cards.', do: [{ draw: 2 }] },
+      { on: 'yourEndStep', text: 'Discard your hand.', do: [{ discard: 'hand' }] },
+    ] } }] }),
+  ] },
+  'Sarkhan Unbroken': { status: 'full', activated: [
+    L(1, '+1: Draw a card, then add one mana of any color.', { do: [{ draw: 1 }, { addManaCombo: { n: 1 } }] }),
+    L(-2, '−2: Create a 4/4 red Dragon creature token with flying.', { do: [{ createToken: DRAGON44 }] }),
+    L(-8, '−8: Search your library for any number of Dragon creature cards, put them onto the battlefield, then shuffle.', { do: [{ search: { type: 'Creature Dragon', n: 99, to: 'battlefield' } }] }),
+  ] },
+  'Sarkhan the Mad': { status: 'full', activated: [
+    L(0, '0: Reveal the top card of your library and put it into your hand. Sarkhan deals damage to himself equal to that card’s mana value.', { do: [{ topToHandSelfDamage: true }] }),
+    L(-2, '−2: Target creature’s controller sacrifices it, then that player creates a 5/5 red Dragon creature token with flying.', { target: 'creature', do: [{ sacrificeIt: true, to: 'target' }, { createToken: token('Dragon', [5, 5], ['R'], 'Creature — Dragon', ['flying']), to: 'targetController' }] }),
+    L(-4, '−4: Each Dragon creature you control deals damage equal to its power to target player or planeswalker.', { target: 'player|planeswalker', do: [{ eachDeals: { filter: 'creature.Dragon.you' }, to: 'target' }] }),
+  ] },
+
   'Sarkhan, Dragonsoul': { status: 'full', activated: [
     L(2, '+2: Sarkhan, Dragonsoul deals 1 damage to each opponent and each creature your opponents control.', { do: [{ damage: 1, to: 'eachOpponent' }, { damage: 1, to: 'all:creature.notYou' }] }),
     L(-3, '−3: Sarkhan, Dragonsoul deals 4 damage to target player or planeswalker.', { target: 'player|planeswalker', do: [{ damage: 4 }] }),

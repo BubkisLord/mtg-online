@@ -5,7 +5,7 @@ import { canSee, isHiddenZone, zoneList, creatureTypesOf, cloneOptions } from '.
 import { modeCount } from './sandbox.js';
 import { isAway, stopsOf, toDiscard } from './turns.js';
 import { castableFor, manaSources, landsElsewhereFor } from './mana.js';
-import { landsAllowed } from './statics.js';
+import { landsAllowed, cantLose } from './statics.js';
 import { combatWaitingOn, legalBlocks } from './combat.js';
 import { responsesFor, castTargetsFor, scriptFor, modesFor } from './effects.js';
 import { abilitiesFor } from './triggers.js';
@@ -44,7 +44,7 @@ export function eventsFor(game, pid, sinceSeq = 0, limit = Infinity) {
 // State-based losses the table may want to act on (the sandbox only suggests them), most urgent first.
 export const LOSS_TEXT = { life: 'is at 0 or less life', poison: 'has 10 or more poison counters', commanderDamage: 'has taken 21 or more combat damage from one commander', emptyLibrary: 'tried to draw from an empty library' };
 export function lossReasons(game, p) {
-  if (p.lost || game.phase !== 'playing') return [];
+  if (p.lost || game.phase !== 'playing' || cantLose(game, p)) return [];
   const out = [];
   if (p.life <= 0) out.push('life');
   if (p.poison >= 10) out.push('poison');
@@ -120,7 +120,7 @@ function playerView(game, p) {
     id: p.id, name: p.name, bot: p.bot, ...(p.bot && { botLevel: p.botLevel || 'medium', botStyle: p.botStyle || 'balanced' }), account: p.account, connected: p.connected,
     deck: p.deck, deckName: p.deckName, ready: p.ready, sleeve: p.sleeve || null,
     life: p.life, poison: p.poison, commanderDamage: p.commanderDamage, counters: p.counters,
-    manaPool: p.manaPool, landsPlayed: p.landsPlayed, emblems: (p.emblems || []).map((e) => ({ from: e.from, text: e.text })), ring: p.ring ? { level: p.ring.level, times: p.ring.times, bearer: ringBearerOf(game, p.id) } : null,
+    manaPool: p.manaPool, landsPlayed: p.landsPlayed, emblems: (p.emblems || []).map((e) => ({ from: e.from, text: e.text })), lure: p.lure || null, ring: p.ring ? { level: p.ring.level, times: p.ring.times, bearer: ringBearerOf(game, p.id) } : null,
     dungeon: p.dungeon ? { name: p.dungeon.name, room: p.dungeon.room, rooms: DUNGEONS[p.dungeon.name]?.map((r) => ({ name: r.name, text: r.text, leads: r.leads })) || [] } : null, dungeonsDone: p.dungeonsDone || [], landsAllowed: game.phase === 'playing' ? landsAllowed(game, p.id) : 1, commanderCasts: p.commanderCasts,
     mulligans: p.mulligans, kept: p.kept, toBottom: p.toBottom, lost: !!p.lost, conceded: !!p.conceded,
     lossReason: p.lossReason || null, lossHint: lossReasons(game, p)[0] || null, away: isAway(p) /* gone long enough that the others may 'eliminate' them */,

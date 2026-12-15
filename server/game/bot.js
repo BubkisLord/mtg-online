@@ -366,6 +366,9 @@ function attackPlan(st, pid, me, mem) {
   const power = (o) => pt(st, o)[0] * (has(st, o, 'double strike') ? 2 : 1);
   const blockersOf = (p) => battlefield(st, p.id).filter((o) => isCreature(st, o) && !o.tapped);
   const canBeBlockedBy = (o, p) => blockersOf(p).filter((b) => canBlock(st, b, o));
+  // "creatures that player controls attack Gideon Jura if able": everything goes at it
+  const lu = me.lure, luObj = lu && st.objects[lu.uid];
+  if (luObj && (st.turn?.number ?? 0) > lu.after && (lu.on == null || lu.on === st.turn?.number)) return ready.map((o) => ({ uid: o.uid, target: luObj.controller, at: luObj.uid }));
   // lethal: their untapped blockers stop the biggest attackers one each (menace needs two)
   const lethalOn = (p) => {
     const atk = ready.filter((o) => power(o) > 0 && (!o.attacking || o.attacking === p.id)).sort((x, y) => power(y) - power(x));
