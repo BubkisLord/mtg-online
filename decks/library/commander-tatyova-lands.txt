@@ -1,0 +1,90 @@
+// Built Commander deck (Simic: green-blue). Tatyova, Benthic Druid: play extra lands every turn,
+// gain life and draw a card for each one, and finish with landfall threats.
+// Tags: commander-built
+About
+Name Tatyova's Tidal Garden
+
+Commander
+1 Tatyova, Benthic Druid
+
+Deck
+1 Sol Ring
+1 Arcane Signet
+1 Simic Signet
+1 Llanowar Elves
+1 Elvish Mystic
+1 Birds of Paradise
+1 Wood Elves
+1 Cultivate
+1 Kodama's Reach
+1 Farseek
+1 Nature's Lore
+1 Three Visits
+1 Rampant Growth
+1 Explosive Vegetation
+1 Harrow
+1 Crop Rotation
+1 Migration Path
+1 Satyr Wayfinder
+1 Exploration
+1 Azusa, Lost but Seeking
+1 Oracle of Mul Daya
+1 Dryad of the Ilysian Grove
+1 Sporemound
+1 Sakura-Tribe Elder
+1 Growth Spiral
+1 Explore
+1 Tireless Tracker
+1 Evolution Sage
+1 Rampaging Baloths
+1 Avenger of Zendikar
+1 Hydroid Krasis
+1 Tireless Provisioner
+1 Zendikar's Roil
+1 Retreat to Kazandu
+1 Field of the Dead
+1 Ulvenwald Hydra
+1 Aesi, Tyrant of Gyre Strait
+1 Annoyed Altisaur
+1 Chocobo Racetrack
+1 Ramunap Excavator
+1 Crucible of Worlds
+1 Eternal Witness
+1 Reclamation Sage
+1 Beast Within
+1 Decisive Denial
+1 Pongify
+1 Counterspell
+1 Arcane Denial
+1 Cyclonic Rift
+1 Heroic Intervention
+1 Nature's Claim
+1 Rapid Hybridization
+1 Harmonize
+1 Mulldrifter
+1 Return of the Wildspeaker
+1 Urban Evolution
+1 Lightning Greaves
+1 Swiftfoot Boots
+1 Springbloom Druid
+1 Command Tower
+1 Reliquary Tower
+1 Myriad Landscape
+1 Evolving Wilds
+1 Terramorphic Expanse
+1 Fabled Passage
+1 Prismatic Vista
+1 Breeding Pool
+1 Hinterland Harbor
+1 Yavimaya Coast
+1 Simic Growth Chamber
+1 Thriving Grove
+1 Lumbering Falls
+1 Ghost Quarter
+1 Escape Tunnel
+1 Vineglimmer Snarl
+1 Blighted Woodland
+1 Ash Barrens
+1 Zendikar Resurgent
+13 Forest
+8 Island

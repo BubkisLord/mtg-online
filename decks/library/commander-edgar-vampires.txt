@@ -1,0 +1,89 @@
+// Built Commander deck (Orzhov: white-black). Edgar, Charmed Groom: a Vampire tribe that gains
+// life and drains the table, with lords, lifelink and Sanguine Bond style finishers.
+// Tags: commander-built
+About
+Name Edgar's Wedding Feast
+
+Commander
+1 Edgar, Charmed Groom // Edgar Markov's Coffin
+
+Deck
+1 Sol Ring
+1 Arcane Signet
+1 Orzhov Signet
+1 Talisman of Hierarchy
+1 Mind Stone
+1 Fellwar Stone
+1 Thought Vessel
+1 Lightning Greaves
+1 Swiftfoot Boots
+1 Legion Lieutenant
+1 Cordial Vampire
+1 Vampire of the Dire Moon
+1 Indulgent Aristocrat
+1 Gifted Aetherborn
+1 Welcoming Vampire
+1 Vito, Thorn of the Dusk Rose
+1 Drana, Liberator of Malakir
+1 Mavren Fein, Dusk Apostle
+1 Vampire Nighthawk
+1 Sanctum Seeker
+1 Bloodline Keeper // Lord of Lineage
+1 Falkenrath Noble
+1 Indulging Patrician
+1 Cliffhaven Vampire
+1 Drana's Emissary
+1 Champion of Dusk
+1 High-Society Hunter
+1 Bloodthirsty Aerialist
+1 Dusk Legion Zealot
+1 Voldaren Bloodcaster // Bloodbat Summoner
+1 Sanguine Syphoner
+1 Butcher of Malakir
+1 Defiant Bloodlord
+1 Vindictive Vampire
+1 Blood Artist
+1 Cruel Celebrant
+1 Marauding Blight-Priest
+1 Sanguine Bond
+1 Epicure of Blood
+1 Vault of the Archangel
+1 Swords to Plowshares
+1 Path to Exile
+1 Anguished Unmaking
+1 Vindicate
+1 Mortify
+1 Generous Gift
+1 Infernal Grasp
+1 Go for the Throat
+1 Despark
+1 Olivia's Wrath
+1 Vanquish the Horde
+1 Austere Command
+1 Night's Whisper
+1 Read the Bones
+1 Sign in Blood
+1 Phyrexian Arena
+1 Sheltered by Ghosts
+1 Bloodthrone Vampire
+1 Unbreakable Formation
+1 Duty Beyond Death
+1 Fumigate
+1 Command Tower
+1 Exotic Orchard
+1 Path of Ancestry
+1 Godless Shrine
+1 Isolated Chapel
+1 Caves of Koilos
+1 Shambling Vent
+1 Orzhov Basilica
+1 Scoured Barrens
+1 Vault of Champions
+1 Brightclimb Pathway
+1 Evolving Wilds
+1 Terramorphic Expanse
+1 Myriad Landscape
+1 Silent Clearing
+1 Fetid Heath
+11 Plains
+11 Swamp
