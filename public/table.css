@@ -842,3 +842,4 @@
 /* a planeswalker's shield shows its loyalty now: above printed green, below red */
 .tb-obj .cf-loyalty.tb-loy-up span { color: #9ef0a4; }
 .tb-obj .cf-loyalty.tb-loy-down span { color: #ff9b8a; }
+.tb-dmgfloat.creature { font-size: max(16px, calc(var(--ut) * 28)); }

@@ -825,6 +825,7 @@ Simplifications, for now: attack triggers resolve before blockers are declared (
 - [x] Zone moves with character (`public/table/anim.js`): cards travel in an arc that rises and tips toward where they're going; a permanent arriving on the battlefield lands with a small bounce and a ring of light; a token materialises out of a flash; a drawn card turns face up on its way to the hand; a card going to the graveyard greys and tips over, to exile flares white and burns away, to the library turns face down; the pile it lands on bumps. All plain fades with reduced motion.
 - [x] Leaving the stack: a resolving spell sends out a ring in its controller's colour and then flies to where it goes (a permanent lands on the battlefield, not just pops in); a resolved ability swells and fades; a fizzled one gets a grey ring and "Fizzled"; a countered spell jolts, drains of colour and cracks under "Countered" before it falls into the graveyard. Read from the `resolve` and `countered` events, since the server moves those cards quietly.
 - [x] Turn sweep: each new turn a band in the active player's colour sweeps across the middle of the table with "Your turn" (bold) or "Sam's turn" (quieter) and the turn number, in place of the small toast; never takes clicks; a toast again with animations off.
+- [x] Combat damage numbers: each creature that takes combat damage has a red −N pop off it as the blow lands (from where it stood, if it died), as players already did.
 
 *Learning (game-night feedback, 14 Dec 2026)*
 
