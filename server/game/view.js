@@ -62,7 +62,7 @@ function clientObj(game, o, pid) {
   // What it is right now, after counters, pumps, anthems and granted keywords (layers.js).
   if (o.zone === 'battlefield' && seen) {
     const c = characteristics(game, o);
-    out.live = { power: c.power, toughness: c.toughness, keywords: [...c.keywords] };
+    out.live = { power: c.power, toughness: c.toughness, keywords: [...c.keywords], type: c.type, creature: !!c.creature }; // type: a planeswalker that became a Dragon
     if (c.goaders) out.goadedBy = [...new Set([...(o.goadedBy || []), ...c.goaders])]; // goaded by an Aura too
     // a Clone shows the card it copies (the frame), and remembers what it really is
     const cp = copyOf(o);

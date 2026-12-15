@@ -1,6 +1,6 @@
 // The sandbox tools that apply to an object or a player, as action lists for the preview strip
 // (preview.js) or the built-in context menu: [{ label, key?, run, danger?, group? }].
-import { keyLabel, cardOf, isLand, isPermanentCard, isCreature, typeOf, cantAttackReason, cardName, printedPT, COLOR_NAME, clamp } from './util.js';
+import { keyLabel, cardOf, isLand, isPermanentCard, isCreature, isCreatureObj, objType, typeOf, cantAttackReason, cardName, printedPT, COLOR_NAME, clamp } from './util.js';
 import { parseCardText } from './cardtext.js';
 import { ptCounter } from '../counters.js';
 
@@ -443,10 +443,10 @@ export function objectActions(ctx, uid) {
       if (prep) A.push({ label: `Cast ${prep.name} ${prep.cost}${prep.ok && prep.now !== false ? '' : ` (${prep.late || 'not enough mana'})`}`, group: 'primary', disabled: !(prep.ok && prep.now !== false), run: () => castCard(ctx, uid) });
       if (card?.layout === 'prepare') A.push({ label: obj.prepared ? 'Unprepare' : 'Prepare', group: 'other', run: () => send({ type: 'prepare', uid, on: !obj.prepared }) });
       A.push(...abilityItems(ctx, uid));
-      const walker = !!card && /\bPlaneswalker\b/.test(typeOf(card, obj.face || 0)) && !isCreature(card, obj.face); // its loyalty abilities come first
+      const walker = !!card && /\bPlaneswalker\b/.test(objType(card, obj)) && !isCreatureObj(card, obj); // its loyalty abilities come first
       A.push({ label: obj.tapped ? 'Untap' : 'Tap', key: keyLabel(ctx.settings?.keybinds?.tapHovered || 'T'), group: walker ? 'other' : 'primary', run: () => tapObj(ctx, uid) });
       if (!obj.tapped && state.mana?.sources?.[uid]?.creature) A.push({ label: 'Tap for mana', group: 'primary', run: () => tapObj(ctx, uid, { forMana: true }) });
-      if (isCreature(card, obj.face) || obj.attacking) A.push(...combatActions(ctx, uid));
+      if (isCreatureObj(card, obj) || obj.attacking) A.push(...combatActions(ctx, uid));
       A.push({ label: '+1/+1 counter', group: 'counters', run: () => send({ type: 'counter', uid, kind: '+1/+1', delta: 1 }) });
       for (const [kind, n] of Object.entries(obj.counters || {})) if (n) {
         const pt = ptCounter(kind); // '+1 +2/+1' reads badly: say "Add a +2/+1 counter (2)"
@@ -636,7 +636,7 @@ export function byHandActions(ctx, uid, card, { graveyard = false } = {}) {
   const onTable = (prompt, test) => new Promise((resolve) => {
     ctx.ui.pickTarget(prompt, (t) => state.zones.battlefield.includes(t) && test(t), resolve);
   });
-  const creatureOrWalker = (t) => { const c = cardOf(state, state.objects[t]); return !c || isCreature(c, state.objects[t].face) || /Planeswalker/.test(c.type || ''); };
+  const creatureOrWalker = (t) => { const c = cardOf(state, state.objects[t]); return !c || isCreatureObj(c, state.objects[t]) || /Planeswalker/.test(c.type || ''); };
   // A rough look at a filter ("creature|enchantment.notYou") so a click on the wrong kind of permanent
   // does nothing; the server checks the whole filter.
   const fits = (filter) => (t) => {
@@ -644,7 +644,7 @@ export function byHandActions(ctx, uid, card, { graveyard = false } = {}) {
     const c = cardOf(state, o);
     const [kinds, ...quals] = String(filter || 'permanent').split('.');
     const type = o?.faceDown ? 'Creature' : String(c?.type || (o?.token ? 'Token Creature' : ''));
-    const kindOk = kinds.split('|').some((k) => k === 'permanent' || k === 'any' || (k === 'creature' ? isCreature(c, o?.face) || /\bCreature\b/i.test(type) : new RegExp(`\\b${k}\\b`, 'i').test(type)));
+    const kindOk = kinds.split('|').some((k) => k === 'permanent' || k === 'any' || (k === 'creature' ? isCreatureObj(c, o) || /\bCreature\b/i.test(type) : new RegExp(`\\b${k}\\b`, 'i').test(type)));
     const mine = (o?.controller ?? o?.owner) === ctx.me;
     return kindOk && !(quals.includes('you') && !mine) && !(quals.includes('notYou') && mine) && !(quals.includes('other') && t === uid);
   };

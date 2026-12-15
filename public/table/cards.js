@@ -8,7 +8,7 @@
 //       .tb-upright  (counters and the P/T plate: follow the card's footprint but never rotate)
 import { renderCard } from '../card-frame.js';
 import { ptCounter } from '../counters.js';
-import { h, cardOf, cardBack, sleeveOf, effectivePT, printedPT, esc, ICON, cardName, isCreature, isSick } from './util.js';
+import { h, cardOf, cardBack, sleeveOf, effectivePT, printedPT, esc, ICON, cardName, isCreature, isCreatureObj, isSick } from './util.js';
 
 const COUNTER_SHORT = { '+1/+1': '+1/+1', '-1/-1': '−1/−1', loyalty: '', charge: 'Charge', time: 'Time', lore: 'Lore', shield: 'Shield', stun: 'Stun', oil: 'Oil', fade: 'Fade', age: 'Age' };
 
@@ -50,7 +50,7 @@ export function fillObjNode(ctx, el, obj, size, { showOwnFaceDown = true } = {})
   el.classList.toggle('facedown', !!obj.faceDown);
   // creature status on the battlefield: health, summoning sickness, blocking
   const onBf = !!ctx.state.zones?.battlefield?.includes(obj.uid);
-  const creature = onBf && !obj.faceDown && card && isCreature(card, obj.face);
+  const creature = onBf && !obj.faceDown && card && isCreatureObj(card, obj);
   el.classList.toggle('sick', !!(creature && isSick(card, obj)));
   el.classList.toggle('blocking', !!(onBf && obj.blocking));
   el.classList.toggle('blocked', !!(onBf && obj.blocked));

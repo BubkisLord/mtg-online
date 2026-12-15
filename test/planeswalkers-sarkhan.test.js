@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { table } from './table.js';
 import { dbWith } from './helpers.js';
 import { characteristics } from '../server/game/layers.js';
+import { stateFor } from '../server/game/view.js';
 
 const EXTRA = [["Sarkhan the Masterless","{3}{R}{R}","Legendary Planeswalker — Sarkhan","Whenever a creature attacks you or a planeswalker you control, each Dragon you control deals 1 damage to that creature.\n+1: Until end of turn, each planeswalker you control becomes a 4/4 red Dragon creature and gains flying.\n−3: Create a 4/4 red Dragon creature token with flying.","5",[]],
   ["Sarkhan, the Dragonspeaker","{3}{R}{R}","Legendary Planeswalker — Sarkhan","+1: Until end of turn, Sarkhan becomes a legendary 4/4 red Dragon creature with flying, indestructible, and haste. (He doesn't lose loyalty while he's not a planeswalker.)\n−3: Sarkhan deals 4 damage to target creature.\n−6: You get an emblem with \"At the beginning of your draw step, draw two additional cards\" and \"At the beginning of your end step, discard your hand.\"","4",[]],
@@ -58,6 +59,11 @@ test('Sarkhan, the Dragonspeaker: +1 he becomes a legendary 4/4 Dragon, not a pl
   assert.match(c.type, /Legendary Creature — Dragon/);
   for (const k of ['flying', 'indestructible', 'haste']) assert.ok(c.keywords.has(k), k);
   assert.equal(obj(g, u).counters.loyalty, 5);
+  // the client draws, rows and attacks from the live type, so the view must carry it
+  const live = stateFor(g, me).objects[u].live;
+  assert.equal(live.creature, true);
+  assert.match(live.type, /Creature — Dragon/);
+  assert.equal(live.power, 4);
 });
 
 test('Sarkhan, the Dragonspeaker: −3 deals 4 to a creature; −6 emblem draws two more and discards at end step', () => {

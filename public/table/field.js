@@ -2,7 +2,7 @@
 // each seat's field region only supplies a rectangle. Rows: creatures in front (towards the middle),
 // lands at the back left and other permanents at the back right, as MTGA does. Identical untapped
 // (or identically tapped) permanents without counters stack into one pile with a ×N badge.
-import { cardOf, isLand, typeOf } from './util.js';
+import { cardOf, isLand, typeOf, objType } from './util.js';
 
 const RATIO = 88 / 63;
 // the back row (lands, other non-creature permanents) is drawn a little smaller than the front row, as
@@ -22,7 +22,7 @@ function rowOf(state, obj) {
   const card = cardOf(state, obj);
   if (!card || obj.faceDown) return 'front';
   if (isLand(card)) return 'lands';
-  const type = typeOf(card, obj.face || 0);
+  const type = objType(card, obj); // what it is now: a planeswalker that became a Dragon fights in the front row
   if (/\bPlaneswalker\b/.test(type) && !/\bCreature\b/.test(type)) return 'walkers'; // their own column, at the right
   if (/\b(Creature|Battle)\b/.test(type)) return 'front';
   return 'other';
