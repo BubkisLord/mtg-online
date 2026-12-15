@@ -395,6 +395,13 @@ function checkObjectIf(game, c, ctx) {
   // "if another Elf entered the battlefield under your control this turn" (Galadriel, Elven-Queen)
   if (c.otherElfEntered) return (game.turn?.elfEntered?.[me] || []).some((u) => u !== ctx.source);
   if (c.humanEntered) return (game.turn?.humanEntered?.[me] || []).some((u) => u !== ctx.source); // "if another Human entered the battlefield under your control this turn"
+  // Evolve: the creature that entered has greater power or greater toughness than this one
+  if (c.evolve) {
+    const e = game.objects.get(ctx.event?.newUid ?? ctx.event?.uid), me2 = game.objects.get(ctx.source);
+    if (!e || e.zone !== 'battlefield' || !me2 || me2.zone !== 'battlefield') return false;
+    const a = characteristics(game, e), b = characteristics(game, me2);
+    return !!a.creature && ((a.power || 0) > (b.power || 0) || (a.toughness || 0) > (b.toughness || 0));
+  }
   if (c.defenderMostLife) { const d = game.playerById(ctx.event?.player ?? ctx.event?.defender); return !!d && game.players.every((p) => p.lost || p.life <= d.life); }
   // "if ~ is your Ring-bearer and the Ring has tempted you two or more times this game" (Frodo)
   // "If that creature was a Goblin or Orc" (Uglúk): what the event is about, as it last was
@@ -671,12 +678,14 @@ export function activatedOf(game, o) {
     const from = o.zone === 'hand' ? 'fromHand' : 'fromGraveyard'; // cycling; encore
     const cycled = from === 'fromHand' ? scriptOf(game, o)?.cycled : null; // "When you cycle this card, …"
     for (const k of f.keywords.map((w) => w.toLowerCase())) { const make = KEYWORDS[k]?.[from]; const def = make && make(f.text); if (def) out.push(cycled && /cycling$/.test(k) ? { ...def, ...(cycled.target && { target: cycled.target, upTo: cycled.upTo }), text: `${def.text} ${cycled.text}`, do: [...def.do, ...cycled.do] } : def); }
+    // A script's own abilities that work from the graveyard (Reassembling Skeleton) or hand.
+    for (const def of scriptOf(game, o)?.activated || []) if (def.from === o.zone) out.push(def);
     return out.map((def, index) => ({ index, def, text: def.text || costLabel(def.cost) }));
   }
   if (o.zone !== 'battlefield' || o.faceDown) return [];
   const out = [];
   const script = scriptOf(game, o);
-  for (const def of script?.activated || []) out.push(def);
+  for (const def of script?.activated || []) if (!def.from) out.push(def);
   const text = faceOf(game, o).text;
   for (const k of characteristics(game, o).keywords) {
     const make = KEYWORDS[k]?.activated;

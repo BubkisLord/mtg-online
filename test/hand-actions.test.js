@@ -17,7 +17,8 @@ const EXTRA = [
   ['Test Trickster', '{2}{U}', 'Creature — Human Wizard', 'Whenever you cast your second spell each turn, return target nonland permanent to its owner\'s hand. Then goad each creature your opponents control.', '1/3'],
   ['Test Rallier', '{2}{G}', 'Creature — Elf Warrior', 'Whenever you cast your second spell each turn, creatures you control get +1/+1 and gain trample until end of turn. Proliferate.', '2/2'],
   ['Test Pumper', '{R}', 'Land', '{X}: Target creature gets +X/+0 until end of turn. Activate only if you control exactly three Mountains.'],
-  ['Test Raiser', '{B}', 'Creature — Skeleton', '{1}{B}: Return this card from your graveyard to the battlefield tapped.', '1/1'],
+  // an extra cost keeps this one by hand (the plain "{1}{B}: Return this card …" is automated now)
+  ['Test Raiser', '{B}', 'Creature — Skeleton', '{1}{B}, Exile a card from a graveyard: Return this card from your graveyard to the battlefield tapped.', '1/1'],
   ['Test Necro', '{3}{B}', 'Creature — Human Cleric', 'Whenever you cast your second spell each turn, return target creature card from your graveyard to your hand and each opponent sacrifices a creature.', '2/3'],
   ['Test Looter', '{1}{U}', 'Creature — Merfolk Rogue', 'Whenever you cast your second spell each turn, draw X cards, where X is the number of Elves you control, then discard two cards.', '1/2'],
   ['Test Bomber', '{4}{R}', 'Creature — Dragon', 'Whenever you cast your second spell each turn, Test Bomber deals 4 damage divided as you choose among any number of targets. Then sacrifice a creature.', '4/4'],

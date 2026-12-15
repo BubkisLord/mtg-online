@@ -480,6 +480,8 @@ export function sentence(s, ctx = {}) {
   // after an edict: "You gain life equal to that creature's toughness." (Consuming Vapors: the sacrificed one)
   if ((m = /^you gain life equal to (?:that creature's|the sacrificed creature's) (toughness|power)$/i.exec(s))) return { effects: [{ gainLife: { amount: m[1].toLowerCase() === 'power' ? 'sacrificedPower' : 'sacrificedToughness' } }] };
   // Bounce lands: "return a land you control to its owner's hand" (chosen as a target here)
+  // "return ~ to its owner's hand" (Encroaching Dragonstorm, when a Dragon you control enters)
+  if (/^return (?:~|this (?:enchantment|creature|artifact|permanent)) to its owner's hand$/i.test(s)) return { effects: [{ toHand: true, to: 'self' }] };
   if (/^return a land you control to its owner's hand$/i.test(s)) return { target: { filter: 'land.you' }, effects: [{ toHand: true }] };
   if (/^(?:it|they|(?:a )?creatures? destroyed this way) can't be regenerated$/i.test(s)) return { effects: [] };
   if ((m = /^return (.+?) to (?:its owner's|their owners'|your) hand$/i.exec(s)) && t(m[1])) return { target: t(m[1]), effects: [{ toHand: true }] };
@@ -556,7 +558,7 @@ export function sentence(s, ctx = {}) {
   if ((m = new RegExp(`^create ${N} tokens? that's a copy of (.+?)(, except it isn't legendary)?$`, 'i').exec(s))) {
     const n = num(m[1]);
     if (m[3]) { const tp = t(m[2]); return tp && /^creature(\.you)?$/.test(tp.filter) && !tp.upTo && !tp.count ? { target: tp, effects: [{ copyToken: n, notLegendary: true }] } : null; }
-    if (m[2] === '~') return { effects: [{ copyToken: n, to: 'self' }] };
+    if (m[2] === '~' || /^this (?:creature|artifact|enchantment|permanent)$/i.test(m[2])) return { effects: [{ copyToken: n, to: 'self' }] };
     const tp = t(m[2]);
     if (tp && /^(creature|artifact|permanent|artifact\|creature|creature\|artifact)(\.(you|other|nonlegendary))*$/.test(tp.filter) && !tp.upTo && !tp.count) return { target: tp, effects: [{ copyToken: n }] };
     return null;
@@ -595,9 +597,11 @@ export function sentence(s, ctx = {}) {
   }
   if ((m = SEARCH.exec(s))) {
     const type = m[1].toLowerCase() === 'a land card' ? 'Land' : m[2] ? `Basic Land.${m[2]}` : m[3] || 'Basic Land';
-    if (type.includes('.')) return null; // "basic Forest": the search effect matches one type word
+    if (type.includes('.')) return { effects: [{ search: { type: `Basic ${m[2]}`, to: m[4].startsWith('onto') ? 'battlefield' : 'hand', ...(m[5] ? { tapped: true } : {}) } }] }; // "basic Forest": both words on the type line
     return { effects: [{ search: { type, to: m[4].startsWith('onto') ? 'battlefield' : 'hand', ...(m[5] ? { tapped: true } : {}) } }] };
   }
+  // "a basic Plains, Island, or Swamp card" (the Landscapes): one of those basic types
+  if ((m = /^search your library for a basic ((?:Plains|Island|Swamp|Mountain|Forest)(?:, (?:Plains|Island|Swamp|Mountain|Forest))*,? or (?:Plains|Island|Swamp|Mountain|Forest)) card, (?:reveal it, )?put it (onto the battlefield( tapped)?|into your hand), then shuffle$/i.exec(s))) return { effects: [{ search: { type: 'Basic', anyOf: m[1].split(/,? or |, /), to: m[2].startsWith('onto') ? 'battlefield' : 'hand', ...(m[3] ? { tapped: true } : {}) } }] };
   if ((m = /^search your library for up to two basic land cards, (?:reveal them, )?put them (onto the battlefield( tapped)?|into your hand), then shuffle$/i.exec(s))) return { effects: [{ search: { type: 'Basic Land', n: 2, to: m[1].startsWith('onto') ? 'battlefield' : 'hand', ...(m[2] ? { tapped: true } : {}) } }] };
   // "you create a Treasure token" (a trigger about another creature says who does it)
   if ((m = /^you (create|draw|scry|surveil|investigate|mill|proliferate) (.+)$/i.exec(s))) return sentence(`${m[1][0].toUpperCase()}${m[1].slice(1).toLowerCase()} ${m[2]}`, ctx);
@@ -796,6 +800,7 @@ export function triggerOn(words) {
   // "Whenever you cast a spell with mana value 5 or greater" (Radagast), "… a creature spell with mana value 4 or less"
   const mvc = /^Whenever (you cast|an opponent casts|a player casts) an? (?:(creature|noncreature|artifact|enchantment|instant|sorcery) )?spell with mana value (\d+) or (greater|less)$/.exec(w);
   if (mvc) return [{ on: { 'you cast': 'youCastSpell', 'an opponent casts': 'opponentCastSpell', 'a player casts': 'anyoneCastSpell' }[mvc[1]], spell: ['spell', mvc[2] && (mvc[2] === 'noncreature' ? mvc[2] : mvc[2][0].toUpperCase() + mvc[2].slice(1)), `mv${mvc[4] === 'less' ? 'Le' : ''}${mvc[3]}`].filter(Boolean).join('.') }];
+  if (w === 'Whenever a player casts a spell') return [{ on: 'anyoneCastSpell', spell: 'spell' }]; // Forgotten Ancient
   const c = /^Whenever (you cast|an opponent casts|a player casts) (?:an? )?(.+?) spell( of the chosen type)?$/.exec(w);
   if (c) {
     const alts = c[2].split(' or ').map((a) => a.split(' '));
@@ -883,7 +888,7 @@ export function conditionOf(s) {
 }
 
 // Static abilities: anthems and granted keywords, for your creatures or the equipped one.
-const GRANTABLE = '(cantBlock|attacksEachCombat|unblockable|flying|haste|vigilance|trample|lifelink|deathtouch|reach|menace|first strike|double strike|indestructible|hexproof|shroud|ward \\{\\d+\\})';
+const GRANTABLE = '(cantBlock|attacksEachCombat|unblockable|flying|haste|vigilance|trample|lifelink|deathtouch|reach|menace|first strike|double strike|indestructible|hexproof|shroud|melee|myriad|evolve|prowess|ward \\{\\d+\\})';
 const SINGULAR = (w) => ({ Elves: 'Elf', Dwarves: 'Dwarf', Wolves: 'Wolf', Werewolves: 'Werewolf', Thieves: 'Thief', Mice: 'Mouse', Octopi: 'Octopus', Harpies: 'Harpy', Allies: 'Ally', Fungi: 'Fungus', Sphinxes: 'Sphinx', Foxes: 'Fox', Lynxes: 'Lynx', Mercenaries: 'Mercenary', Homunculi: 'Homunculus', Djinn: 'Djinn', Phoenixes: 'Phoenix' }[w] || w.replace(/s$/, ''));
 function staticLine(line) {
   // "~ attacks each combat if able", "Juggernauts you control attack each combat if able"
@@ -1002,6 +1007,9 @@ function staticBits(bits, filter) {
 
 // Activated abilities: "{2}, {T}, Sacrifice ~: Draw a card." (mana, tap and sacrificing itself only).
 function activatedLine(line, name) {
+  // "{1}{B}: Return this card from your graveyard to the battlefield tapped." (Reassembling Skeleton): from the graveyard
+  const gy = /^((?:\{[^}]+\})+): Return (?:this card|~) from your graveyard to (the battlefield( tapped)?|your hand)\.( Activate only as a sorcery\.)?$/.exec(line);
+  if (gy) return { cost: gy[1], from: 'graveyard', ...(gy[4] && { speed: 'sorcery' }), text: line.replace(/~/g, name), do: [{ selfFromGraveyard: gy[2] === 'your hand' ? 'hand' : gy[3] ? 'tapped' : true }] };
   const once = / Activate only once each turn\.$/.test(line);
   if (once) line = line.replace(/ Activate only once each turn\.$/, '');
   // "Activate only if you control a creature with power 4 or greater." (Bonders' Enclave)
