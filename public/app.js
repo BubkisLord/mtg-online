@@ -149,6 +149,14 @@ let table = null, tableFor = null, tableLoading = null;
 async function loadPreview() {
   if (preview) return preview;
   try { preview = await import('./preview.js'); } catch (e) { console.warn('preview.js is not available yet:', e.message); preview = null; }
+  // Customise in any card's preview: my art for that card, in every deck I play (a game in progress
+  // shows it on my copies at once). Custom cards and tokens have no printings to choose from.
+  import('./customise.js').then((cz) => {
+    cz.loadMyArt(api);
+    preview?.setArtChoices?.((card) => cz.myArt()[card.id] || null);
+    preview?.setCustomiser?.((card) => (ME?.player && /^[0-9a-f-]{36}$/.test(card?.id || '') && !card.isToken && !card.token ? () => cz.openCardArt({ api, toast, card }) : null));
+    cz.onArtChange((card, print) => { if (state && state.phase !== 'lobby' && ws?.readyState === 1) send({ type: 'looks', card, print }); });
+  });
   return preview;
 }
 function ensureTable() {

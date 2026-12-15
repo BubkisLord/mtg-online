@@ -16,7 +16,15 @@ import { checkDeck } from './decks/format.js';
 import { CardDB } from './scryfall/cards.js';
 import { importScryfall, indexAge, paths as scryPaths, REFRESH_MS } from './scryfall/index.js';
 import { cachedArt, cachedSetIcon } from './scryfall/art.js';
-import { recordGame, readStops, saveStops } from './profiles-store.js';
+import { cachedPrintArt } from './scryfall/prints.js';
+import { recordGame, readStops, saveStops, readSleeve, readArt } from './profiles-store.js';
+// Looks for the game: a deck with no sleeve of its own takes its player's default,
+// and the player's own card art choices (over any the deck itself names).
+const withSleeve = (deck, p) => {
+  if (!p.account || p.bot) return deck;
+  const c = deck.cosmetics || {};
+  return { ...deck, cosmetics: { ...c, sleeve: c.sleeve || readSleeve(p.account) || undefined, art: { ...(c.art || {}), ...readArt(p.account) } } };
+};
 import { makeApi } from './api.js';
 import { saveGame, loadGame, loadAllGames, deleteGame, inProgress } from './games-store.js';
 import { syncLibrary } from './decks/library-sync.js';
@@ -141,6 +149,11 @@ const server = http.createServer(async (req, res) => {
       const who = whoIs(req);
       if (!who) throw new HttpError(401, 'Log in first');
       return await api(req, res, url, who, tokenOf(req));
+    }
+    if (url.pathname.startsWith('/art/p/')) { // an art variation (scryfall/prints.js)
+      const file = await cachedPrintArt(process.env.MTG_DATA || DATA_DIR, url.pathname.slice(7)).catch((e) => { console.warn(e.message); return null; });
+      if (!file) { res.writeHead(404); return res.end(); }
+      return serveFile(res, file, 'public, max-age=604800');
     }
     if (url.pathname.startsWith('/art/')) {
       const file = await cachedArt(DATA_DIR, db, url.pathname.slice(5)).catch((e) => { console.warn(e.message); return null; });
@@ -530,7 +543,7 @@ wss.on('connection', (ws, req) => {
             // Checked again: the deck may have been edited, or the mode changed, since it was picked (a rematch keeps decks).
             const check = checkDeck(deck, entry.game.mode, db);
             if (!check.ok) throw new GameError(`${p.name}'s deck isn't legal for ${entry.game.mode.name}: ${check.errors[0]}`);
-            decks[p.id] = deck;
+            decks[p.id] = withSleeve(deck, p);
           }
           entry.game.start(decks, { db });
           persist(entry);
@@ -566,6 +579,17 @@ wss.on('connection', (ws, req) => {
           if (`${game.phase}:${game.turn?.number}` !== before) { // a new turn, game over, or a rematch
             if (game.phase === 'lobby') deleteGame(game.code); else persist(entry);
           }
+          broadcast(entry);
+          break;
+        }
+        case 'looks': { // my card art changed mid-game: my cards show it now (saved on my profile already)
+          const entry = gameOf(ws);
+          const me = entry.game.playerById(ws.playerId);
+          if (!me?.account || me.bot) break;
+          const UUID = /^[0-9a-f-]{36}$/;
+          if (!UUID.test(msg.card || '')) break;
+          me.art = { ...(me.art || {}) };
+          if (UUID.test(msg.print || '')) me.art[msg.card] = msg.print; else delete me.art[msg.card];
           broadcast(entry);
           break;
         }

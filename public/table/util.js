@@ -93,7 +93,7 @@ export function cardOf(state, obj) {
   if (obj.token && !obj.card) return tokenCard(obj);
   if (!obj.card) return null;
   const c = state.cards?.[obj.card];
-  if (c) return obj.token ? tokenWithArtNow({ ...c, isToken: true }) : c;
+  if (c) return obj.token ? tokenWithArtNow({ ...c, isToken: true }) : obj.art ? { ...c, artPrint: obj.art } : c;
   if (obj.token) return tokenCard(obj);
   return { id: String(obj.card), name: String(obj.card), type: '', text: '', status: 'manual' };
 }
@@ -193,9 +193,11 @@ export function manaPipHTML(c) {
 }
 
 // a card back of our own design (no WotC assets)
-export function cardBack(extra = '') {
+// The owner's sleeve (public/sleeves.js) for a hidden card of theirs.
+export const sleeveOf = (state, pid) => state?.players?.find((p) => p.id === pid)?.sleeve || null;
+export function cardBack(extra = '', sleeve = null) {
   if (frameBack) {
-    const el = frameBack('hand', { extraClass: `tb-back${extra ? ` ${extra}` : ''}` });
+    const el = frameBack('hand', { extraClass: `tb-back${extra ? ` ${extra}` : ''}`, sleeve });
     el.style.removeProperty('--w');
     return el;
   }

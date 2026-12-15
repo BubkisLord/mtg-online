@@ -9,6 +9,8 @@
 //   getCardData(ref) / getCardByName(name) / primeCards(map)    cached card lookups (/api/cards)
 //   findTokenCard(card) / withTokenArt(card)                    a real token printing for an art-less token
 //   setRelatedActions(fn)                                      actions for a related card's preview (the table's tokens)
+//   setCustomiser(fn)                                          fn(card) -> a function that opens its looks, or null (no button)
+//   setArtChoices(fn)                                          fn(card) -> my chosen printing id, shown in the preview
 //   isPreviewOpen()
 //
 // The chain is a row of panels, oldest on the left. Opening something *from* a panel (`from` = an element
@@ -259,12 +261,20 @@ function scriptingNote(card) {
 // sets this while it is mounted: fn({ card, parent, component, name }) -> actions.
 let relatedActions = null;
 export function setRelatedActions(fn) { relatedActions = fn || null; }
+// Who can change this card's looks (the deckbuilder for your own deck; the table for your deck in play).
+let customiser = null;
+export function setCustomiser(fn) { customiser = fn || null; }
+// My art choice for a card (customise.js), drawn in previews that don't already carry one.
+let artFor = null;
+export function setArtChoices(fn) { artFor = fn || null; }
+const PALETTE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 0 0 0 18c1.1 0 1.8-.8 1.8-1.7 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-1 .8-1.7 1.8-1.7H17a4 4 0 0 0 4-4C21 6.6 17 3 12 3Z"/><circle cx="7.5" cy="11" r="1.2" fill="currentColor"/><circle cx="10" cy="7" r="1.2" fill="currentColor"/><circle cx="14.5" cy="7" r="1.2" fill="currentColor"/><circle cx="17" cy="11" r="1.2" fill="currentColor"/></svg>';
 
 export async function openPreview(card, { anchor, face = 0, actions = [], from } = {}) {
   if (typeof card === 'string') card = await getCardData(card);
   if (!card) return null;
   const key = `card:${card.id || card.name}`;
   card = await withTokenArt(card);
+  if (!card.artPrint && !card.isToken && artFor?.(card)) card = { ...card, artPrint: artFor(card) };
   if (!placeInChain(key, from, anchor)) return null;
   const title = (hasFaces(card) ? card.faces[face]?.name : null) || card.name || 'Card';
   const el = panelShell('card', title, `Card preview: ${title}`);
@@ -305,6 +315,16 @@ export async function openPreview(card, { anchor, face = 0, actions = [], from }
   }
   // one small button into the rules wiki, which then lists this card's pages (types, keywords, effects);
   // the keywords in its text already open their own glossary panels
+  const custom = customiser?.(card);
+  if (custom) {
+    const cz = document.createElement('button');
+    cz.type = 'button'; cz.className = 'pv-wikibtn pv-custombtn';
+    cz.title = `Choose ${title}'s art and your sleeve`;
+    cz.setAttribute('aria-label', cz.title);
+    cz.innerHTML = `${PALETTE}<span>Customise</span>`;
+    cz.addEventListener('click', () => { closePreviews(); custom(); });
+    tools.append(cz);
+  }
   const links = wikiLinksForCard(card);
   if (links.length) {
     const w = document.createElement('button');

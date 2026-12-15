@@ -474,21 +474,36 @@
 .compact .cf-title { padding-right: 7.6cqw; }
 .size-stack .cf-kwrow { display: none; }
 
-/* ---------- card back: our own oxblood-and-brass design ---------- */
-.card-back { background: radial-gradient(120% 70% at 30% 0%, #2a1a14, #0b0807 60%); }
+/* ---------- card back: our own oxblood-and-brass design, recoloured by the owner's sleeve ---------- */
+/* A sleeve (public/sleeves.js) sets these; oxblood is the default. */
+:root, .sleeve-oxblood {
+  --sl-outer: #2a1a14; --sl-hi: #7b2a26; --sl-mid: #4a1414; --sl-lo: #250909;
+  --sl-metal: #b8924c; --sl-metal-soft: rgba(217, 181, 106, .7); --sl-gap: #2a0c0b; --sl-line: rgba(255, 220, 160, .035);
+  --sl-sigil: none; --sl-glow: rgba(230, 180, 100, .16);
+}
+.sleeve-azure { --sl-outer: #0d1a2a; --sl-hi: #1f5a8c; --sl-mid: #123a63; --sl-lo: #071a30; --sl-metal: #c7d3df; --sl-metal-soft: rgba(210, 225, 240, .7); --sl-gap: #061425; --sl-line: rgba(200, 230, 255, .04); --sl-sigil: grayscale(1) brightness(1.5); --sl-glow: rgba(160, 210, 255, .18); }
+.sleeve-verdant { --sl-outer: #12200f; --sl-hi: #3f7a32; --sl-mid: #24501c; --sl-lo: #0c2109; --sl-metal: #d0ad55; --sl-metal-soft: rgba(225, 195, 110, .7); --sl-gap: #0a1a07; --sl-line: rgba(230, 255, 190, .035); --sl-sigil: none; --sl-glow: rgba(220, 200, 110, .16); }
+.sleeve-obsidian { --sl-outer: #0a090d; --sl-hi: #2b2340; --sl-mid: #16121f; --sl-lo: #060509; --sl-metal: #9b84d8; --sl-metal-soft: rgba(170, 150, 230, .6); --sl-gap: #050408; --sl-line: rgba(190, 170, 255, .04); --sl-sigil: hue-rotate(215deg) saturate(1.4); --sl-glow: rgba(160, 130, 255, .2); }
+.sleeve-ivory { --sl-outer: #6d6250; --sl-hi: #f2e8cf; --sl-mid: #d9cba6; --sl-lo: #a8977099; --sl-metal: #a8823a; --sl-metal-soft: rgba(150, 110, 40, .75); --sl-gap: #e9dcbc; --sl-line: rgba(120, 90, 30, .06); --sl-sigil: brightness(.7) saturate(1.3); --sl-glow: rgba(255, 255, 240, .3); }
+.sleeve-ember { --sl-outer: #140d0a; --sl-hi: #e0601c; --sl-mid: #7a2b0d; --sl-lo: #1c0c06; --sl-metal: #ffb35c; --sl-metal-soft: rgba(255, 170, 80, .7); --sl-gap: #120804; --sl-line: rgba(255, 170, 90, .05); --sl-sigil: hue-rotate(-15deg) saturate(1.6) brightness(1.15); --sl-glow: rgba(255, 140, 50, .28); }
+.sleeve-aether { --sl-outer: #0b1b1c; --sl-hi: #1f7d7a; --sl-mid: #114846; --sl-lo: #062221; --sl-metal: #d88c55; --sl-metal-soft: rgba(225, 150, 95, .7); --sl-gap: #041716; --sl-line: rgba(160, 255, 245, .045); --sl-sigil: hue-rotate(-20deg) saturate(1.3); --sl-glow: rgba(110, 230, 220, .2); }
+.sleeve-royal { --sl-outer: #160c20; --sl-hi: #6a2c8f; --sl-mid: #3e1658; --sl-lo: #1a0828; --sl-metal: #e3bd5a; --sl-metal-soft: rgba(235, 200, 110, .75); --sl-gap: #130620; --sl-line: rgba(255, 220, 140, .04); --sl-sigil: none; --sl-glow: rgba(235, 200, 110, .2); }
+.sleeve-storm { --sl-outer: #11161c; --sl-hi: #4a5d72; --sl-mid: #2a3644; --sl-lo: #111821; --sl-metal: #6fd0ff; --sl-metal-soft: rgba(120, 210, 255, .65); --sl-gap: #0b1016; --sl-line: rgba(140, 210, 255, .05); --sl-sigil: hue-rotate(170deg) saturate(1.8) brightness(1.2); --sl-glow: rgba(100, 200, 255, .25); }
+.sleeve-rose { --sl-outer: #1d0f0f; --sl-hi: #6b3a30; --sl-mid: #43221c; --sl-lo: #1f0e0b; --sl-metal: #f2a7b8; --sl-metal-soft: rgba(240, 170, 190, .7); --sl-gap: #170a08; --sl-line: rgba(255, 190, 210, .045); --sl-sigil: hue-rotate(-40deg) saturate(1.2) brightness(1.2); --sl-glow: rgba(255, 170, 200, .2); }
+.card-back { background: radial-gradient(120% 70% at 30% 0%, var(--sl-outer), #0b0807 60%); }
 .cb-field {
   inset: 3.5cqw; border-radius: 2.4cqw; overflow: hidden;
   background:
     var(--cf-grain) 0 0 / 30cqw,
-    repeating-linear-gradient(45deg, rgba(255, 220, 160, .035) 0 .4cqw, rgba(0, 0, 0, 0) .4cqw 2.4cqw),
-    repeating-linear-gradient(-45deg, rgba(255, 220, 160, .035) 0 .4cqw, rgba(0, 0, 0, 0) .4cqw 2.4cqw),
-    radial-gradient(75% 55% at 50% 50%, #7b2a26, #4a1414 55%, #250909);
-  box-shadow: inset 0 0 0 .6cqw #b8924c, inset 0 0 0 1.1cqw #2a0c0b, inset 0 0 0 1.4cqw rgba(217, 181, 106, .7), inset 0 0 9cqw rgba(0, 0, 0, .6);
+    repeating-linear-gradient(45deg, var(--sl-line) 0 .4cqw, rgba(0, 0, 0, 0) .4cqw 2.4cqw),
+    repeating-linear-gradient(-45deg, var(--sl-line) 0 .4cqw, rgba(0, 0, 0, 0) .4cqw 2.4cqw),
+    radial-gradient(75% 55% at 50% 50%, var(--sl-hi), var(--sl-mid) 55%, var(--sl-lo));
+  box-shadow: inset 0 0 0 .6cqw var(--sl-metal), inset 0 0 0 1.1cqw var(--sl-gap), inset 0 0 0 1.4cqw var(--sl-metal-soft), inset 0 0 9cqw rgba(0, 0, 0, .6);
 }
 .cb-field > * { position: absolute; }
-.cb-sigil { left: 12%; right: 12%; top: 50%; aspect-ratio: 1; transform: translateY(-50%); background: center / contain no-repeat; opacity: .95; }
-.cb-sigil::after { content: ''; position: absolute; inset: -18%; border-radius: 50%; background: radial-gradient(closest-side, rgba(230, 180, 100, .16), rgba(0, 0, 0, 0)); }
-.cb-corner { width: 18cqw; height: 18cqw; background: 0 0 / contain no-repeat; opacity: .85; }
+.cb-sigil { left: 12%; right: 12%; top: 50%; aspect-ratio: 1; transform: translateY(-50%); background: center / contain no-repeat; opacity: .95; filter: var(--sl-sigil); }
+.cb-sigil::after { content: ''; position: absolute; inset: -18%; border-radius: 50%; background: radial-gradient(closest-side, var(--sl-glow), rgba(0, 0, 0, 0)); }
+.cb-corner { width: 18cqw; height: 18cqw; background: 0 0 / contain no-repeat; opacity: .85; filter: var(--sl-sigil); }
 .cb-c0 { left: 3cqw; top: 3cqw; }
 .cb-c1 { right: 3cqw; top: 3cqw; transform: scaleX(-1); }
 .cb-c2 { left: 3cqw; bottom: 3cqw; transform: scaleY(-1); }

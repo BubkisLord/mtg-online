@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { DATA_DIR } from './config.js';
+import { sleeveOk } from '../public/sleeves.js';
 
 const dir = () => path.join(process.env.MTG_DATA || DATA_DIR, 'profiles');
 const ID_RE = /^[a-z0-9-]{1,24}$/;
@@ -68,6 +69,33 @@ export function saveStops(id, stops) {
   const prof = readProfile(id) || blank(id);
   prof.stops = Object.fromEntries(STOP_KEYS.map((k) => [k, stops[k]]));
   try { writeProfile(prof); } catch (e) { console.warn(`could not save the stops of ${id}: ${e.message}`); }
+}
+
+// The default sleeve (public/sleeves.js) for a player's decks that don't choose their own.
+export function readSleeve(id) { const s = readProfile(id)?.sleeve; return sleeveOk(s) ? s : null; }
+export function saveSleeve(id, sleeve) {
+  if (!ID_RE.test(id || '')) return null;
+  const prof = readProfile(id) || blank(id);
+  prof.sleeve = sleeveOk(sleeve) ? sleeve : null;
+  writeProfile(prof);
+  return prof.sleeve;
+}
+
+// Card art: the printing a player wants for each card, in every deck they play ({ oracleId: printId }).
+const UUID = /^[0-9a-f-]{36}$/;
+export function readArt(id) {
+  const a = readProfile(id)?.art;
+  return a && typeof a === 'object' ? Object.fromEntries(Object.entries(a).filter(([k, v]) => UUID.test(k) && UUID.test(v))) : {};
+}
+export function saveArt(id, card, print) {
+  if (!ID_RE.test(id || '') || !UUID.test(card || '')) return null;
+  const prof = readProfile(id) || blank(id);
+  const art = { ...readArt(id) };
+  if (UUID.test(print || '')) art[card] = print; else delete art[card];
+  if (Object.keys(art).length > 5000) return readArt(id);
+  prof.art = art;
+  writeProfile(prof);
+  return art;
 }
 
 export const publicProfile = readProfile;

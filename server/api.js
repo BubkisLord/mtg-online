@@ -1,7 +1,9 @@
 // HTTP API (everything under /api/ except login): decks, cards, profiles, card data.
 // index.js owns the HTTP server, login gate and WebSockets; this file owns the routes.
 import { Game, MODES } from './game/engine.js';
-import { listDeckObjects, summary, getDeck, saveDeck, deleteDeck, DeckError } from './decks-store.js';
+import { listDeckObjects, summary, getDeck, saveDeck, saveCosmetics, deleteDeck, DeckError } from './decks-store.js';
+import { printsOf } from './scryfall/prints.js';
+import { readSleeve, saveSleeve, readArt, saveArt } from './profiles-store.js';
 import { shelfOf } from './decks/shelves.js';
 import { parseDeckText, resolveDeck, exportDeckText } from './decks/text.js';
 import { checkDeck, cleanDeck } from './decks/format.js';
@@ -103,6 +105,7 @@ function deckForClient(d, who) {
       return json(res, 201, deckForClient(copy, who));
     }
     if (req.method === 'GET') return json(res, 200, deckForClient(deck, who));
+    if (req.method === 'PUT' && sub === 'cosmetics') return json(res, 200, deckForClient(saveCosmetics(id, await readBody(req), { owner: me }), who));
     if (req.method === 'PUT') return json(res, 200, deckForClient(saveDeck(await readBody(req), { id, owner: me }), who));
     if (req.method === 'DELETE') { // deleting decks is host-only
       if (!who.host) throw new HttpError(403, 'Only the host can delete decks');
@@ -147,6 +150,11 @@ function deckForClient(d, who) {
       return pool.length ? json(res, 200, publicCard(pool[Math.floor(Math.random() * pool.length)])) : json(res, 404, { error: 'No card matches' });
     }
     if (rest === 'named') { const c = db.named(url.searchParams.get('name') || ''); return c ? json(res, 200, publicCard(c)) : json(res, 404, { error: 'No card with that name' }); }
+    const pm = /^([0-9a-f-]{36})\/prints$/.exec(rest);
+    if (pm) { // art variations: every printing with its own art
+      if (!db.get(pm[1])) return json(res, 404, { error: 'No such card' });
+      return printsOf(process.env.MTG_DATA || DATA_DIR, pm[1]).then((prints) => json(res, 200, { prints }), (e) => json(res, 502, { error: `Scryfall: ${e.message}` }));
+    }
     const c = db.get(decodeURIComponent(rest));
     return c ? json(res, 200, publicCard(c)) : json(res, 404, { error: 'No such card' });
   }
@@ -156,7 +164,16 @@ return async function api(req, res, url, who, token) {
     db = getDb();
     const p = url.pathname;
     if (p === '/api/logout') return json(res, 200, { ok: true }, { 'set-cookie': clearCookie() });
-    if (p === '/api/me') return json(res, 200, { player: who.player, host: who.host, spectator: who.spectator, players: auth.players, build: BUILD, token });
+    if (p === '/api/me/art') { // card art choices, one printing per card, for every deck
+      if (!who.player) return json(res, 200, { art: {} });
+      if (req.method === 'PUT') { const b = await readBody(req); return json(res, 200, { art: saveArt(who.player.id, b?.card, b?.print || null) }); }
+      return json(res, 200, { art: readArt(who.player.id) });
+    }
+    if (p === '/api/me/sleeve' && req.method === 'PUT') { // the default sleeve for decks that don't pick one
+      if (!who.player) throw new HttpError(403, 'Spectators have no sleeve');
+      return json(res, 200, { sleeve: saveSleeve(who.player.id, (await readBody(req))?.sleeve) });
+    }
+    if (p === '/api/me') return json(res, 200, { player: who.player, sleeve: who.player ? readSleeve(who.player.id) : null, host: who.host, spectator: who.spectator, players: auth.players, build: BUILD, token });
     if (p === '/api/static') return json(res, 200, { ...Game.staticData(), cards: { count: db.size, ...db.meta } });
     if (p === '/api/games') { // open tables; 'you' marks one where this account already has a seat (any browser)
       const mine = (g) => !!who.player && g.game.players.some((x) => x.account === who.player.id);

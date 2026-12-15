@@ -379,6 +379,7 @@ function buildBuilder() {
       <button class="btn ghost" id="bNew" title="Start a new deck">${icon('plus')}<span class="lbl">New</span></button>
       <button class="btn ghost" id="bImport" title="Import a deck list">${icon('upload')}<span class="lbl">Import</span></button>
       <button class="btn ghost" id="bSample" title="Draw a sample opening hand">${icon('cards')}<span class="lbl">Sample hand</span></button>
+      <button class="btn ghost" id="bLooks" title="Sleeve and card art (save the deck first)">${icon('wand')}<span class="lbl">Customise</span></button>
       <button class="btn ghost" id="bExport" title="Export as text">${icon('download')}<span class="lbl">Export</span></button>
       <button class="btn ghost danger hidden" id="bDelete" title="Delete this deck for everyone">${icon('trash')}<span class="lbl">Delete</span></button>
       <button class="btn primary" id="bSave">${icon('save')}Save</button>
@@ -423,6 +424,14 @@ function buildBuilder() {
   $('bImport').onclick = () => importDialog({ fromBuilder: true });
   $('bExport').onclick = () => exportDialog();
   $('bSample').onclick = () => openSampleHand();
+  $('bLooks').onclick = async () => {
+    if (B.dirty && !(await ctx.askConfirm?.('Save your changes first?', { ok: 'Save' }).catch(() => false))) return;
+    if (B.dirty) await save();
+    if (!B.id || !B.mine) return;
+    const refs = [...new Set([B.deck.commander, B.deck.partner, ...B.deck.main.map((e) => e.card), ...B.deck.sideboard.map((e) => e.card)].filter(Boolean))];
+    const { openCustomise } = await import('./customise.js');
+    openCustomise({ api: ctx.api, toast: ctx.toast, me: ctx.ME, deckId: B.id, cards: refs.map((ref) => ({ ref, data: known.get(ref) })) });
+  };
   $('bDelete').onclick = deleteDeckFlow;
   $('bSave').onclick = save;
   $('bHelp').onclick = (e) => { e.stopPropagation(); toggleHelp(); };
@@ -491,6 +500,7 @@ function renderBuilderChrome() {
   $('bSave').disabled = !canSave || (B.mine && B.id && !B.dirty);
   $('bSave').innerHTML = B.mine || !B.id ? `${icon('save')}${B.id ? 'Save' : 'Save deck'}` : `${icon('copy')}Copy to my decks`;
   $('bDelete').classList.toggle('hidden', !(ctx.ME.host && B.id));
+  $('bLooks').classList.toggle('hidden', !(B.mine && B.id));
   for (const el of $('builder').querySelectorAll('.cmd-only')) el.classList.toggle('hidden', d.format !== 'commander');
 }
 
