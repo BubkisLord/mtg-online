@@ -301,9 +301,20 @@ function tokenPlay(st, pid, me, opp, hand, when) {
   const late = when === 'main2' || when === 'end';
   for (const [uid, list] of Object.entries(st.mana?.abilities || {})) {
     const o = st.objects[uid];
-    if (!o || o.zone !== 'battlefield' || isLand(st, o)) continue;
+    if (!o) continue;
     for (const ab of list) {
-      if (!ab.ok || ab.loyalty != null || !(ab.sacrifice || /\bsacrifice\b/i.test(ab.cost || '')) || ab.crew || ab.hasX) continue;
+      if (!ab.ok || ab.loyalty != null || ab.crew || ab.hasX) continue;
+      // which costs it pays: a sacrifice, life (keeping 8 to spare), counters off the permanent, the card
+      // exiled from its graveyard (encore, embalm, eternalize), or a spare land cycled from hand
+      const fromYard = o.zone === 'graveyard' && ab.from === 'graveyard';
+      const cycling = o.zone === 'hand' && ab.from === 'hand';
+      const onField = o.zone === 'battlefield' && !isLand(st, o);
+      if (!fromYard && !cycling && !onField) continue;
+      if (onField && !(ab.sacrifice || /\bsacrifice\b/i.test(ab.cost || '') || ab.life || ab.removeCounters)) continue;
+      if (ab.life && me.life - ab.life < 8) continue;
+      if (cycling) { // flooded: cycle a land in hand for a fresh card
+        if (!late || !isLand(st, o) || lands < 6 || !/draw|search/i.test(ab.text || '')) continue;
+      }
       if (manaValue(ab.cost) > spare) continue;
       if (/^\s*Equip/.test(ab.text || '')) continue;
       let sacrifice = null;
@@ -335,6 +346,8 @@ function tokenPlay(st, pid, me, opp, hand, when) {
         if (t && /explore|\+1\/\+1 counter/i.test(text)) return go({ targets: [t.uid] });
         continue;
       }
+      if (fromYard) { if (when === 'main1' && /token cop/i.test(text)) return go(); continue; }
+      if (cycling) return go();
       if (/exile the top card/i.test(text)) { if (when === 'main1') return go(); continue; }
       if (!late) continue;
       if (/draw/i.test(text)) return go(discard ? { discard } : {});
