@@ -405,6 +405,7 @@ test('Wrenn and Seven: +1 sorts lands to hand; 0 drops lands tapped; −3 Treefo
   const u = walker(g, me, 'Wrenn and Seven', 10);
   use(g, me, u, 1);
   g.turn.number++;
+  if (!zone(g, me, 'hand').some((x) => /Land/.test(T.db.get(obj(g, x).card)?.type || ''))) toHand(g, me, 'Swamp'); // a 0/0 Treefolk would die
   const lands = zone(g, me, 'hand').filter((x) => /Land/.test(T.db.get(obj(g, x).card)?.type || ''));
   g.act(me, { type: 'activate', uid: u, index: idx(g, u, 0) }); resolveAll(g);
   if (lands.length) { answer(g, me, choiceOf(g, me).options.map((o) => o.value)); resolveAll(g); }
