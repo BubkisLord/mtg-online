@@ -517,6 +517,9 @@ const EFFECTS = {
       prompt: (k) => `${ctx.name}: sacrifice ${k === 1 ? `a ${spec.label || 'permanent'}` : `${k} ${spec.label || 'permanent'}s`}`,
       apply: (pid, picked) => {
         const names = picked.map((u) => game.cardName(game.objects.get(u)));
+        // what was sacrificed, as it last was ("You gain life equal to that creature's toughness")
+        const so = ctx.stackUid && game.objects.get(ctx.stackUid);
+        if (so) so.sacrificed = [...(so.sacrificed || []), ...picked.map((u) => { const c = characteristics(game, game.objects.get(u)); return { power: c.power || 0, toughness: c.toughness || 0 }; })];
         for (const u of picked) moveObject(game, game.objects.get(u), 'graveyard', { by: pid, quiet: true });
         if (picked.length) markPaid(game, ctx, eff);
         return `${game.playerName(pid)} sacrificed ${names.join(', ')}`;
@@ -540,7 +543,12 @@ const EFFECTS = {
   },
   // You gain N life; { amount: 'targetPower', who: 'targetController' } (Swords to Plowshares).
   gainLife(game, ctx, v, eff = {}) {
-    const spec = typeof v === 'object' ? v : { amount: v };
+    const spec = typeof v === 'object' ? { ...v } : { amount: v };
+    // Consuming Vapors: the toughness (or power) of what the edict before it sacrificed
+    if (spec.amount === 'sacrificedToughness' || spec.amount === 'sacrificedPower') {
+      const k = spec.amount === 'sacrificedPower' ? 'power' : 'toughness';
+      spec.amount = Math.max(0, (game.objects.get(ctx.stackUid)?.sacrificed || []).reduce((n, x) => n + x[k], 0));
+    }
     const out = [];
     const gain = (pid, n) => {
       const p = pl(game, pid);
@@ -846,6 +854,13 @@ const EFFECTS = {
     const eq = game.objects.get(ctx.source);
     const t = objOf(game, ctx.targets[0]);
     if (!eq || eq.zone !== 'battlefield' || !t || t.zone !== 'battlefield') return null;
+    eq.attachedTo = t.uid;
+    return `${game.cardName(eq)} is now attached to ${game.cardName(t)}`;
+  },
+  // "Attach target Aura or Equipment you control to target creature you control." (Codsworth)
+  attachTargets(game, ctx) {
+    const [eq, t] = [ctx.targets[0], ctx.targets[1]].map((x) => objOf(game, x));
+    if (!eq || eq.zone !== 'battlefield' || !t || t.zone !== 'battlefield' || !isCreature(game, t) || eq.uid === t.uid) return null;
     eq.attachedTo = t.uid;
     return `${game.cardName(eq)} is now attached to ${game.cardName(t)}`;
   },

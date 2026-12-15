@@ -146,7 +146,7 @@ const TYPE_WORD = /^(artifact|creature|enchantment|instant|sorcery|planeswalker|
 export function spendOnly(extra) {
   const m = /^Spend this mana only to cast (?:an? )?(.+?) spells?( of the chosen type)?(?: or (?:to )?activate .+)?\.?$/.exec(String(extra || '').trim());
   if (!m) return null;
-  const alts = m[1].split(/ or |, /).map((alt) => alt.split(' '));
+  const alts = m[1].split(/ and\/or | or |, /).map((alt) => alt.split(' ')); // "Aura and/or Equipment" (Codsworth)
   if (!alts.every((ws) => ws.every((w) => TYPE_WORD.test(w)))) return null;
   return { alts: alts.map((ws) => ws.map((w) => w[0].toUpperCase() + w.slice(1))), chosen: !!m[2] };
 }

@@ -363,11 +363,12 @@ function place(game, t) {
       game.emit('trigger', { card: t.card, pid: t.controller, text: `${name}'s ability has no mode that can be chosen, so it does nothing.` }, { by: null, manual: false });
       return true;
     }
+    const most = Math.min(def.choose || 1, ok.length); // "choose one or both —" (Storvald)
     if (ok.length === 1) return place(game, withMode(t, ok[0].i));
     ask(game, {
-      pid: t.controller, kind: 'triggerMode', prompt: `${name}: choose one`,
+      pid: t.controller, kind: 'triggerMode', prompt: `${name}: choose ${most > 1 ? 'one or both' : 'one'}`,
       options: ok.map(({ m, i }) => ({ value: String(i), label: m.text || `Mode ${i + 1}` })),
-      min: 1, max: 1, resume: { trigger: { ...t, event: slimEvent(t.event) } },
+      min: 1, max: most, resume: { trigger: { ...t, event: slimEvent(t.event) } },
     });
     return false;
   }
@@ -432,7 +433,8 @@ export function choose(game, p, a, { resolveTop, cascade, cast }) {
       game.emit('trigger', { card: t.card, pid: t.controller, text: `${p.name} chose no target for ${name}'s ability.` }, { by: p.id });
     } else putAbility(game, { ...t, name, targets: keep });
   } else if (c.kind === 'triggerMode') {
-    place(game, withMode(c.resume.trigger, Number(values[0])));
+    // each mode chosen goes on as its own ability, the first printed on top (it resolves first)
+    for (const v of values.map(Number).sort((x, y) => y - x)) place(game, withMode(c.resume.trigger, v));
   } else if (c.kind === 'legend') {
     for (const uid of c.resume.uids) {
       const o = game.objects.get(uid);

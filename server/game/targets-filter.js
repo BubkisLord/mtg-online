@@ -139,6 +139,11 @@ export function countOf(game, spec, ctx = {}) {
   // X: the value chosen as the spell was cast or the ability activated (or the permanent was cast with)
   if (spec === 'X') { const st = game.objects.get(ctx.stackUid); return (st?.x ?? game.objects.get(ctx.source)?.x) || 0; }
   // "for each +1/+1 counter on ~": its counters, or as it last existed (a dies trigger's event)
+  // "for each Equipment attached to it" (Bruenor): what is attached to the creature being pumped (ctx.subject)
+  if (String(spec).startsWith('attachedToIt:')) {
+    const kinds = spec.slice('attachedToIt:'.length).split('/');
+    return game.zones.battlefield.filter((u) => { const x = game.objects.get(u); return ctx.subject && x.attachedTo === ctx.subject && kinds.some((k) => hasType(typeLine(game, x), k)); }).length;
+  }
   if (String(spec).startsWith('selfCounters:')) {
     const kind = spec.slice('selfCounters:'.length);
     const src = game.objects.get(ctx.source);

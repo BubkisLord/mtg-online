@@ -136,7 +136,7 @@ function compute(game, o) {
   const add = (dp, dt) => { if (p != null) p += dp; if (t != null) t += dt; };
   add(...counterPT(o.counters)); // +1/+1, -1/-1, +2/+1, -0/-1 …
   for (const [dp, dt] of o.temp?.pump || []) add(dp, dt);
-  for (const s of statics) if (s.anthem && matches(game, s.filter || 'creature.you', o, s)) { const [dp, dt] = withAmounts(game, s.anthem, s); add(dp, dt); }
+  for (const s of statics) if (s.anthem && matches(game, s.filter || 'creature.you', o, s)) { const [dp, dt] = withAmounts(game, s.anthem, { ...s, subject: o.uid }); add(dp, dt); }
   c.power = p; c.toughness = t;
   return c;
 }

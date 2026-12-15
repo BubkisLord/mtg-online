@@ -199,6 +199,8 @@ export function countPhrase(phrase) {
   let sc = /^((?:[+-]\d\/[+-]\d)|[a-z]+) counters? on ~$/.exec(p);
   if (sc) return `selfCounters:${sc[1]}`;
   if (/^colors? of mana spent to cast (?:this spell|it|~|this creature)$/.test(p)) return 'colorsSpent'; // Converge
+  // "for each Equipment attached to it", "for each Aura and Equipment attached to it": on the creature it pumps (layers.js)
+  if ((sc = /^(Equipment|Aura|Aura and Equipment) attached to it$/.exec(p))) return `attachedToIt:${sc[1].split(' and ').join('/')}`;
   let m = /^((?:[a-z]+ )*?)cards? in your graveyard$/.exec(p);
   if (m) {
     const quals = [];
@@ -450,6 +452,12 @@ export function sentence(s, ctx = {}) {
     const words = m[1].trim().split(' ').filter(Boolean);
     if (words.every((w) => /^(creature|artifact|enchantment|land|instant|sorcery|planeswalker|legendary)$/.test(w))) return { effects: [{ topToHandIf: [...words.map((w) => w[0].toUpperCase() + w.slice(1)), ...(m[2] ? ['chosenType'] : [])] }] };
   }
+  // "When this Equipment enters, attach it to target Dwarf you control." (Dwarven Mattock)
+  if ((m = /^attach (?:it|~) to (target .+)$/i.exec(s)) && t(m[1]) && !t(m[1]).upTo && !t(m[1]).count) return { target: t(m[1]), effects: [{ attach: true }] };
+  // "Attach target Aura or Equipment you control to target creature you control." (Codsworth)
+  if ((m = /^attach target (Aura|Equipment|Aura or Equipment) you control to target creature you control$/i.exec(s))) return { target: { filter: `permanent.you.${m[1].split(' or ').join('/')}` }, target2: { filter: 'creature.you' }, effects: [{ attachTargets: true }] };
+  // after an edict: "You gain life equal to that creature's toughness." (Consuming Vapors: the sacrificed one)
+  if ((m = /^you gain life equal to (?:that creature's|the sacrificed creature's) (toughness|power)$/i.exec(s))) return { effects: [{ gainLife: { amount: m[1].toLowerCase() === 'power' ? 'sacrificedPower' : 'sacrificedToughness' } }] };
   // Bounce lands: "return a land you control to its owner's hand" (chosen as a target here)
   if (/^return a land you control to its owner's hand$/i.test(s)) return { target: { filter: 'land.you' }, effects: [{ toHand: true }] };
   if (/^(?:it|they|(?:a )?creatures? destroyed this way) can't be regenerated$/i.test(s)) return { effects: [] };
@@ -718,6 +726,9 @@ export function triggerOn(words) {
     return subj ? [{ on, ...subj, batch: true }] : null;
   }
   // "Whenever you cast a creature spell of the chosen type", "Whenever you cast an instant or sorcery spell"
+  // "Whenever you cast a spell with mana value 5 or greater" (Radagast), "… a creature spell with mana value 4 or less"
+  const mvc = /^Whenever (you cast|an opponent casts|a player casts) an? (?:(creature|noncreature|artifact|enchantment|instant|sorcery) )?spell with mana value (\d+) or (greater|less)$/.exec(w);
+  if (mvc) return [{ on: { 'you cast': 'youCastSpell', 'an opponent casts': 'opponentCastSpell', 'a player casts': 'anyoneCastSpell' }[mvc[1]], spell: ['spell', mvc[2] && (mvc[2] === 'noncreature' ? mvc[2] : mvc[2][0].toUpperCase() + mvc[2].slice(1)), `mv${mvc[4] === 'less' ? 'Le' : ''}${mvc[3]}`].filter(Boolean).join('.') }];
   const c = /^Whenever (you cast|an opponent casts|a player casts) (?:an? )?(.+?) spell( of the chosen type)?$/.exec(w);
   if (c) {
     const alts = c[2].split(' or ').map((a) => a.split(' '));
@@ -846,10 +857,11 @@ function staticLine(line) {
     return [{ grant: [...G[pac[2]], ...(pac[3] ? G[pac[3]] : [])], filter: `${pac[1]}.enchanted` }];
   }
   // "~ gets +1/+0 for each other creature you control", "Equipped creature gets +1/+1 for each artifact you control"
-  const fe = /^(~|Equipped creature|Enchanted creature|(?:Other )?[Cc]reatures you control) gets? ([+-]\d+)\/([+-]\d+) for each (.+)\.$/.exec(line);
+  // "Each creature you control gets +2/+0 for each Equipment attached to it." (Bruenor: counted per creature)
+  const fe = /^(~|Equipped creature|Enchanted creature|(?:Other )?[Cc]reatures you control|Each (?:other )?creature you control) gets? ([+-]\d+)\/([+-]\d+) for each (.+)\.$/.exec(line);
   if (fe && countPhrase(fe[4])) {
     const c = countPhrase(fe[4]);
-    const filter = fe[1] === '~' ? 'creature.self' : /^Equipped/.test(fe[1]) ? 'creature.equipped' : /^Enchanted/.test(fe[1]) ? 'creature.enchanted' : /^Other/.test(fe[1]) ? 'creature.you.other' : 'creature.you';
+    const filter = fe[1] === '~' ? 'creature.self' : /^Equipped/.test(fe[1]) ? 'creature.equipped' : /^Enchanted/.test(fe[1]) ? 'creature.enchanted' : /^(Other|Each other)/.test(fe[1]) ? 'creature.you.other' : 'creature.you';
     return [{ anthem: [{ forEach: c, times: Number(fe[2]) }, { forEach: c, times: Number(fe[3]) }], filter }];
   }
   // "~ gets +2/+2 as long as you control a Dragon", "As long as it's your turn, ~ has first strike", "~ can't block"
@@ -1154,14 +1166,15 @@ function draftScriptX(card) {
   }
   // A modal trigger: "Whenever ~ attacks or blocks, choose one —" then "• …" lines. Its controller
   // picks the mode as it triggers (triggers.js); a line the drafter can't read leaves it manual.
-  for (let ti = lines.findIndex((l) => !spell && / choose one —$/.test(l)); ti >= 0; ti = lines.findIndex((l, i) => i > ti && !spell && / choose one —$/.test(l))) {
+  for (let ti = lines.findIndex((l) => !spell && / choose (?:one|one or both) —$/.test(l)); ti >= 0; ti = lines.findIndex((l, i) => i > ti && !spell && / choose (?:one|one or both) —$/.test(l))) {
+    const both = / choose one or both —$/.test(lines[ti]);
     let j = ti + 1;
     const bullets = [];
     for (; j < lines.length && lines[j].startsWith('•'); j++) bullets.push(lines[j].replace(/^•\s*/, ''));
     let head = stripReminder(lines[ti]).split(name).join('~');
     if (short.length > 3 && short !== name) head = head.split(short).join('~'); // "When Atsushi dies, choose one —"
     head = head.replace(selfWords, '~');
-    const m = TRIGGER.exec(head.replace(/, choose one —$/, ', X'));
+    const m = TRIGGER.exec(head.replace(/, choose (?:one|one or both) —$/, ', X'));
     const ons = m && triggerOn(m[1]);
     if (!ons || bullets.length < 2) continue;
     const self = ons.every((o) => !o.who) ? 'self' : 'eventObject';
@@ -1173,7 +1186,7 @@ function draftScriptX(card) {
       return part && { ...part, text: b.replace(/\.$/, '') };
     });
     if (modes.some((x) => !x)) continue;
-    for (const o of ons) (script.triggers ||= []).push({ ...o, modes, text: `${m[1].replace(/~/g, name)}, choose one` });
+    for (const o of ons) (script.triggers ||= []).push({ ...o, modes, ...(both && { choose: 2 }), text: `${m[1].replace(/~/g, name)}, choose ${both ? 'one or both' : 'one'}` });
     lines.splice(ti, j - ti);
     did = true;
     ti -= 1;
