@@ -42,7 +42,7 @@
 .wk-row:focus-visible { outline: 2px solid var(--brass, #c8a35a); outline-offset: 1px; }
 .wk-rtitle { display: flex; align-items: center; gap: 7px; font: 600 15.5px/1.25 var(--font-ui, system-ui); color: var(--text, #ede3d0); }
 .wk-rcost { display: inline-flex; gap: 1px; }
-.wk-rcost .ms, .wk-read .ms { width: 1em; height: 1em; vertical-align: -.12em; }
+.wk-rcost .ms, .wk-read .ms:where(:not(.mtg-card *)) { width: 1em; height: 1em; vertical-align: -.12em; }
 .wk-rkind { font: 500 13px/1.2 var(--font-ui, system-ui); color: var(--brass-hi, #e8cd8f); opacity: .85; }
 .wk-rsum { font: 400 13.5px/1.35 var(--font-ui, system-ui); color: var(--muted, #95876f); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .wk-done { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--ok, #86c39a); color: #10200f; }
@@ -54,14 +54,15 @@
 .wk-kind { font: 600 12.5px/1 var(--font-ui, system-ui); letter-spacing: .12em; text-transform: uppercase; color: var(--brass, #c8a35a); margin-bottom: 8px; }
 .wk-read h2 { margin: 0; font: 600 28px/1.15 var(--font-display, serif); letter-spacing: .02em; color: var(--text, #ede3d0); }
 .wk-read h4 { margin: 18px 0 6px; font: 600 17px/1.2 var(--font-display, serif); }
-.wk-read p, .wk-read li { font-size: 17.5px; line-height: 1.55; color: var(--text-2, #cbbda5); }
-.wk-read p { margin: 0 0 12px; }
-.wk-read b { color: var(--text, #ede3d0); font-weight: 600; }
+/* prose only: cards shown in a page keep their own frame text (.mtg-card) */
+.wk-read p:where(:not(.mtg-card *)), .wk-read li:where(:not(.mtg-card *)) { font-size: 17.5px; line-height: 1.55; color: var(--text-2, #cbbda5); }
+.wk-read p:where(:not(.mtg-card *)) { margin: 0 0 12px; }
+.wk-read b:where(:not(.mtg-card *)) { color: var(--text, #ede3d0); font-weight: 600; }
 .wk-lede { font-size: 18.5px !important; color: var(--text, #ede3d0) !important; }
-.wk-read ul, .wk-read ol { margin: 0 0 14px; padding-left: 22px; }
-.wk-read li { margin: 4px 0; }
+.wk-read ul:where(:not(.mtg-card *)), .wk-read ol:where(:not(.mtg-card *)) { margin: 0 0 14px; padding-left: 22px; }
+.wk-read li:where(:not(.mtg-card *)) { margin: 4px 0; }
 .wk-steps li::marker { color: var(--brass, #c8a35a); font: 700 15px var(--font-ui, system-ui); }
-.wk-read kbd, .wk-foot kbd { display: inline-block; min-width: 1.6em; padding: 1px 6px; border-radius: 5px; border: 1px solid var(--line-3, rgba(226, 200, 156, .34)); border-bottom-width: 2px; background: rgba(0, 0, 0, .3); font: 600 .8em/1.5 var(--font-ui, system-ui); color: var(--text, #ede3d0); text-align: center; }
+.wk-read kbd:where(:not(.mtg-card *)), .wk-foot kbd { display: inline-block; min-width: 1.6em; padding: 1px 6px; border-radius: 5px; border: 1px solid var(--line-3, rgba(226, 200, 156, .34)); border-bottom-width: 2px; background: rgba(0, 0, 0, .3); font: 600 .8em/1.5 var(--font-ui, system-ui); color: var(--text, #ede3d0); text-align: center; }
 .wk-link { color: var(--brass-hi, #e8cd8f); text-decoration: underline; text-decoration-color: rgba(232, 205, 143, .4); text-underline-offset: 3px; cursor: pointer; }
 .wk-link:hover { text-decoration-color: currentColor; }
 .wk-cardlink { font-style: italic; }
