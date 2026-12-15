@@ -562,11 +562,17 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     aimAt = { x: e.clientX - rr.left, y: e.clientY - rr.top, el: over };
     drawTargets();
   });
+  // hovering an ability on the stack also lights the permanent it came from
+  function markStackSource() {
+    const src = ctx.stackHover && ctx.state.objects[ctx.stackHover]?.ability?.source;
+    for (const x of root.querySelectorAll('.tb-obj.tb-stacksrc')) if (x.dataset.uid !== src) x.classList.remove('tb-stacksrc');
+    if (src) ctx.nodes.get(src)?.classList.add('tb-stacksrc');
+  }
   el.stack.addEventListener('pointerover', (e) => {
     const u = e.target.closest?.('.tb-stackitem')?.querySelector('.tb-obj[data-uid]')?.dataset.uid || null;
-    if (u !== ctx.stackHover) { ctx.stackHover = u; drawTargets(); }
+    if (u !== ctx.stackHover) { ctx.stackHover = u; drawTargets(); markStackSource(); }
   });
-  el.stack.addEventListener('pointerleave', () => { if (ctx.stackHover) { ctx.stackHover = null; drawTargets(); } });
+  el.stack.addEventListener('pointerleave', () => { if (ctx.stackHover) { ctx.stackHover = null; drawTargets(); markStackSource(); } });
 
   let aim = null;
   root.addEventListener('pointermove', (e) => {
