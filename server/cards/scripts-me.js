@@ -128,7 +128,7 @@ export const ME_SCRIPTS = {
   ] },
   'Fire of Orthanc': { status: 'full', spell: [{ target: 'artifact|land', text: 'Destroy target artifact or land. Creatures without flying can\'t block this turn.', do: [{ destroy: true }, { grantKeyword: 'cantBlock', to: 'all:creature.nonflying' }] }] },
   'The Balrog of Moria': { status: 'partial', cycled: { text: 'When you cycle this card, create two Treasure tokens.', do: [{ createToken: { kind: 'Treasure', n: 2 } }] } }, // its dies trigger: by hand
-  'Cavern-Hoard Dragon': { status: 'partial', triggers: [ // the cost reduction: by hand
+  'Cavern-Hoard Dragon': { status: 'full', costLess: 'oppArtifactsMax', triggers: [
     { on: 'combatDamagePlayer', text: 'Whenever this creature deals combat damage to a player, you create a Treasure token for each artifact that player controls.', do: [{ createToken: { kind: 'Treasure', n: { forEach: 'eventPlayerArtifacts', times: 1 } } }] },
   ] },
   'Fires of Mount Doom': { status: 'partial', triggers: [ // the {2}{R} impulse: by hand
@@ -263,7 +263,6 @@ export const ME_SCRIPTS = {
   'Mirkwood Elk': { status: 'full', triggers: ['etb', 'attacks'].map((on) => ({ on, target: 'card.yourGraveyard.Elf', text: 'Return target Elf card from your graveyard to your hand. You gain life equal to that card\u2019s power.', do: [{ gainLife: { forEach: 'targetPower', times: 1 } }, { toHand: true, to: 'target' }] })) },
   'Elven Farsight': { status: 'full', spell: [{ do: [{ scry: 3 }, { topToHandIf: 'Creature' }] }] },
   'Arbor Elf': { status: 'full', activated: [{ cost: '{T}', target: 'land.Forest', text: '{T}: Untap target Forest.', do: [{ tap: false, to: 'target' }] }] },
-  'Seeds of Renewal': { status: 'partial', spell: [{ target: 'card.yourGraveyard', upTo: 2, do: [{ toHand: true, to: 'target' }, { exileSpell: true }] }] }, // undaunted: by hand
   'Whispersilk Cloak': { status: 'full', static: [{ grant: ['unblockable', 'shroud'], filter: 'creature.equipped' }] }, // equip: keywords.js
   // ---- Rohan and Gondor, second pass
   'Denethor, Stone Seer': { status: 'full', triggers: [{ on: 'etb', text: 'When Denethor enters, scry 2.', do: [{ scry: 2 }] }], activated: [
@@ -289,4 +288,51 @@ export const ME_SCRIPTS = {
   'Mordor Trebuchet': { status: 'full', triggers: [{ on: 'youAttack', if: { control: 'creature.attacking.you.Goblin/Orc' }, text: 'Whenever you attack with one or more Goblins and/or Orcs, create a 2/1 colorless Construct artifact creature token with flying named Ballistic Boulder that\u2019s tapped and attacking. Sacrifice that token at end of combat.',
     do: [{ createToken: { name: 'Ballistic Boulder', pt: [2, 1], colors: [], types: 'Token Artifact Creature — Construct', keywords: ['flying'], text: 'Flying', attacking: true, sacrificeAtEndCombat: true } }] }] },
   'Goblin Dark-Dwellers': { status: 'full', triggers: [{ on: 'etb', target: 'card.yourGraveyard.instantOrSorcery.mvLe3', may: true, text: 'When this creature enters, you may cast target instant or sorcery card with mana value 3 or less from your graveyard without paying its mana cost. If that spell would be put into your graveyard, exile it instead.', do: [{ castFromHandFree: { mvLe: 3, fromTarget: true, exileAfter: true } }] }] },
+  // ---- Round G: the rest of the Middle-earth and Hobbit decks
+  'Tidings of War': { status: 'full', spell: [{ text: 'Amass Goblins 1. If this spell was cast from a graveyard, amass Goblins 3 instead.', do: [{ amass: { type: 'Goblin', n: { forEach: 'flashback', times: 2, plus: 1 } } }] }] }, // flashback: keywords.js
+  'Stone by Sunlight': { status: 'full', modes: [
+    { target: 'creature.power4', text: 'Destroy target creature with power 4 or greater', do: [{ destroy: true }] },
+    { target: 'creature', text: 'Until end of turn, target creature becomes an artifact in addition to its other types and gains indestructible', do: [{ addTypeEot: 'Artifact' }, { grantKeyword: 'indestructible' }] },
+  ] },
+  'Dwarven Mauler': { status: 'full', static: [{ equipCostLess: 2 }] },
+  'Dwalin, Weaponmaster': { status: 'full', triggers: ['etb', 'attacks'].map((on) => ({ on, text: 'Whenever Dwalin enters or attacks, put a hone counter on each Equipment you control.', do: [{ addCounter: { n: 1, kind: 'hone' }, to: 'all:artifact.Equipment.you' }] })) }, // hone counters: layers.js
+  'Iron Hills Stalwart': { status: 'full', triggers: [{ on: 'etb', target: 'permanent.you.Equipment', target2: 'creature.you', text: 'When this creature enters, attach target Equipment you control to up to one target creature you control.', do: [{ attachTargets: true }] }] },
+  'Vow to Erebor': { status: 'full', spell: [{ target: 'creature.you', text: "Untap target creature you control. It gets +2/+2 until end of turn. If it's a Dwarf, you may attach an Equipment you control to it.", do: [{ untapAll: true, to: 'target' }, { pump: [2, 2] }, { mayAttach: 'Dwarf' }] }] },
+  'Galadhrim Ambush': { status: 'full', spell: [{ text: 'Create X 1/1 green Elf Warrior creature tokens, where X is the number of attacking creatures. Prevent all combat damage that would be dealt this turn by non-Elf creatures.', do: [
+    { createToken: { name: 'Elf Warrior', pt: [1, 1], colors: ['G'], types: 'Token Creature — Elf Warrior', keywords: [], text: '', n: { forEach: 'creature.attacking', times: 1 } } }, { preventCombatExcept: 'Elf' }] }] },
+  'Windswift Slice': { status: 'full', spell: [{ target: 'creature.you', target2: 'creature.notYou', text: "Target creature you control deals damage equal to its power to target creature you don't control. Create a number of 1/1 green Elf Warrior creature tokens equal to the amount of excess damage dealt this way.",
+    do: [{ bite: 'targets', excessToken: { name: 'Elf Warrior', pt: [1, 1], colors: ['G'], types: 'Token Creature — Elf Warrior', keywords: [], text: '' } }] }] },
+  'Colossal Whale': { status: 'full', triggers: [{ on: 'attacks', may: true, target: 'creature.defending', text: 'Whenever this creature attacks, you may exile target creature defending player controls until this creature leaves the battlefield.', do: [{ exile: 'untilSourceLeaves' }] }] }, // islandwalk: keywords
+  'Lothlórien Blade': { status: 'full', triggers: [{ on: 'attacks', who: 'equipped', target: 'creature.defending', text: 'Whenever equipped creature attacks, it deals damage equal to its power to target creature defending player controls.', do: [{ bite: 'eventObject' }] }] }, // equip Elf {2}, equip {5}: keywords
+  'Fact or Fiction': { status: 'full', spell: [{ text: 'Reveal the top five cards of your library. An opponent separates those cards into two piles. Put one pile into your hand and the other into your graveyard.', do: [{ piles: 5, rest: 'graveyard' }] }] },
+  'Mirror of Galadriel': { status: 'full', activated: [{ cost: '{5}, {T}', less: { forEach: 'creature.Legendary.you', times: 1 }, text: '{5}, {T}: Scry 1, then draw a card. This ability costs {1} less to activate for each legendary creature you control.', do: [{ scry: 1 }, { draw: 1 }] }] },
+  'The Lonely Mountain': { status: 'full', entersTapped: { unlessControl: ['Equipment'] }, activated: [{ cost: '{4}{R}, {T}', speed: 'sorcery', less: { forEach: 'artifact.Equipment.you', times: 1 }, text: '{4}{R}, {T}: Create a 2/2 red Dwarf creature token. This ability costs {1} less to activate for each Equipment you control. Activate only as a sorcery.', do: [{ createToken: { name: 'Dwarf', pt: [2, 2], colors: ['R'], types: 'Token Creature — Dwarf', keywords: [], text: '' } }] }] },
+  'Paradise Druid': { status: 'full', static: [{ grant: 'hexproof', filter: 'creature.self.untapped' }] }, // its mana ability: mana.js
+  'Elvish Archdruid': { status: 'full', static: [{ anthem: [1, 1], filter: 'creature.you.other.Elf' }] }, // "{G} for each Elf": mana.js
+  'Relic of Sauron': { status: 'full', activated: [{ cost: '{3}, {T}', text: '{3}, {T}: Draw two cards, then discard a card.', do: [{ draw: 2 }, { discard: 1 }] }] }, // its mana ability: mana.js
+  'Song of Eärendil': { status: 'full', entersWith: { lore: 1 }, saga: { last: 3 }, triggers: [
+    { on: 'chapter', chapter: 1, text: 'I — Scry 2, then draw two cards.', do: [{ scry: 2 }, { draw: 2 }] },
+    { on: 'chapter', chapter: 2, text: 'II — Create a Treasure token and a 2/2 blue Bird creature token with flying.', do: [{ createToken: { kind: 'Treasure' } }, { createToken: { name: 'Bird', pt: [2, 2], colors: ['U'], types: 'Token Creature — Bird', keywords: ['flying'], text: 'Flying' } }] },
+    { on: 'chapter', chapter: 3, text: 'III — Put a flying counter on each creature you control without flying.', do: [{ addCounter: { n: 1, kind: 'flying' }, to: 'all:creature.you.nonflying' }] },
+  ] },
+  'Haldir, Lórien Lieutenant': { status: 'full', entersWith: { '+1/+1': 'X' }, activated: [{ cost: '{5}{G}', text: '{5}{G}: Until end of turn, other Elves you control gain vigilance and get +1/+1 for each +1/+1 counter on Haldir.',
+    do: [{ grantKeyword: 'vigilance', to: 'all:creature.you.other.Elf' }, { pump: [{ forEach: 'selfCounters:+1/+1', times: 1 }, { forEach: 'selfCounters:+1/+1', times: 1 }], to: 'all:creature.you.other.Elf' }] }] },
+  'Realm Seekers': { status: 'full', entersWith: { '+1/+1': { forEach: 'cardsInHands', times: 1 } },
+    activated: [{ cost: '{2}{G}', removeCounters: { n: 1, kind: '+1/+1' }, text: '{2}{G}, Remove a +1/+1 counter from Realm Seekers: Search your library for a land card, reveal it, put it into your hand, then shuffle.', do: [{ search: { type: 'Land', to: 'hand' } }] }] },
+  'Smaug the Magnificent': { status: 'full', triggers: [
+    { on: 'attacks', target: 'any', text: 'Whenever Smaug attacks, he deals damage equal to the number of Treasures you control to any target.', do: [{ damage: { forEach: 'artifact.Treasure.you', times: 1 } }] },
+    { on: 'yourUpkeep', text: 'At the beginning of your upkeep, create a Treasure token.', do: [{ createToken: { kind: 'Treasure' } }] },
+  ] },
+  'The Great Goblin': { status: 'full', triggers: [
+    { on: 'countersPut', byYou: true, who: 'creature.you.Goblin/Orc/Army', orSelf: true, target: 'opponent', text: 'Whenever you put one or more counters on a Goblin, Orc, or Army you control, The Great Goblin deals 2 damage to target opponent.', do: [{ damage: 2 }] },
+    { on: 'creatureYouControlDies', if: { eventIs: 'creature.Goblin/Orc/Army' }, text: 'Whenever another Goblin, Orc, or Army you control dies, exile the top card of your library. You may play it until the end of your next turn.', do: [{ impulse: 1, untilNext: true }] },
+  ] },
+  "Azog, Moria's Ruin": { status: 'full', triggers: [{ on: 'etb', target: 'creature.other', upTo: 1, text: "When Azog enters, destroy up to one other target creature. Its controller amasses Goblins X, where X is that creature's power. If you controlled that creature, draw a card.",
+    do: [{ draw: { forEach: 'targetYours', times: 1 } }, { amass: { type: 'Goblin', n: { forEach: 'targetLivePower', times: 1 }, who: 'targetController' } }, { destroy: true }] }] },
+  'Frodo, Determined Hero': { status: 'full', static: [{ preventDamageToSelf: 'yourTurn' }], triggers: ['etb', 'attacks'].map((on) => ({ on, may: true, target: 'permanent.you.Equipment.mv2.mvLe3', text: 'Whenever Frodo enters or attacks, you may attach target Equipment you control with mana value 2 or 3 to Frodo.', do: [{ attachToSelf: true }] })) },
+  "Bilbo's Ring": { status: 'full', static: [{ grant: ['hexproof', 'unblockable'], filter: 'creature.equipped', if: { yourTurn: true } }], triggers: [
+    { on: 'attacks', who: 'equipped', if: { attackedAlone: true }, text: 'Whenever equipped creature attacks alone, you draw a card and you lose 1 life.', do: [{ draw: 1 }, { loseLife: 1, to: 'you' }] },
+  ] }, // equip Halfling {1}, equip {4}: keywords
+  'Arwen, Weaver of Hope': { status: 'full', static: [{ entersWith: { '+1/+1': { forEach: 'selfToughness', times: 1 } }, filter: 'creature.other' }] },
+  'Seeds of Renewal': { status: 'full', costLess: 'perOpponent', spell: [{ target: 'card.yourGraveyard', upTo: 2, do: [{ toHand: true, to: 'target' }, { exileSpell: true }] }] },
 };

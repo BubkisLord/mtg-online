@@ -82,6 +82,8 @@ export function matches(game, filter, target, ctx = {}) {
     if (q === 'notYou') { if (o.controller === ctx.controller) return false; continue; }
     if (q === 'other') { if (o.uid === ctx.source) return false; continue; }
     if (q === 'self') { if (o.uid !== ctx.source) return false; continue; }
+    // "target creature defending player controls": the player the attack event names
+    if (q === 'defending') { const d = ctx.event?.defender ?? ctx.event?.player; if (!d || o.controller !== d) return false; continue; }
     if (q === 'attacking') { if (!o.attacking) return false; continue; }
     if (q === 'attackedThisTurn') { if (!o.temp?.attacked) return false; continue; }
     if (q === 'tapped') { if (!o.tapped) return false; continue; }
@@ -199,6 +201,7 @@ export function countOf(game, spec, ctx = {}) {
   // "equal to the damage dealt to target opponent this turn" (Knollspine Dragon)
   if (spec === 'targetDamageThisTurn') { const t = (ctx.targets || []).find((x) => game.playerById(x)); return t ? game.playerById(t).damageThisTurn || 0 : 0; }
   if (spec === 'flashback') return game.objects.get(ctx.stackUid)?.flashback ? 1 : 0; // "If this spell was cast from a graveyard"
+  if (spec === 'selfToughness') { const s = game.objects.get(ctx.source); return s?.zone === 'battlefield' ? Math.max(0, live(game, s).toughness || 0) : 0; }
   if (spec === 'selfPower') { const s = game.objects.get(ctx.source); return s?.zone === 'battlefield' ? Math.max(0, live(game, s).power || 0) : 0; } // "equal to its power"
   if (spec === 'isMonarch') return game.monarch === ctx.controller ? 1 : 0;
   // Shared Animosity: the other attackers sharing a creature type with the creature the event is about
@@ -209,6 +212,10 @@ export function countOf(game, spec, ctx = {}) {
     const mine = subs(me);
     return game.zones.battlefield.map((u) => game.objects.get(u)).filter((x) => x.uid !== me.uid && x.attacking && subs(x).some((t) => mine.includes(t))).length;
   }
+  if (spec === 'cardsInHands') return game.players.filter((p) => !p.lost).reduce((n, p) => n + (game.zones.byPlayer[p.id]?.hand.length || 0), 0); // "the total number of cards in all players' hands"
+  // "that creature's power" before it's destroyed (Azog); "if you controlled that creature"
+  if (spec === 'targetLivePower') { const o = game.objects.get(ctx.targets?.[0]); return o?.zone === 'battlefield' ? Math.max(0, live(game, o).power || 0) : 0; }
+  if (spec === 'targetYours') { const o = game.objects.get(ctx.targets?.[0]); return o?.zone === 'battlefield' && o.controller === ctx.controller ? 1 : 0; }
   if (spec === 'eventN') return ctx.event?.n || 0; // "that many": the trigger's count (cards discarded)
   if (spec === 'commanderCasts') return game.playerById(ctx.controller)?.commanderCasts || 0; // "the number of times it's been cast from the command zone"
   if (spec === 'opponents') return game.players.filter((p) => !p.lost && p.id !== ctx.controller).length;

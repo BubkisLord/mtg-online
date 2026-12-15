@@ -134,7 +134,7 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
       // "Each other creature you control enters with an additional +1/+1 counter on it" (a static's `entersWith`)
       for (const st of allStatics(game)) {
         if (!st.entersWith || st.controller !== obj.controller || !matches(game, st.filter, obj, { source: st.source, controller: st.controller })) continue;
-        for (const [kind, n] of Object.entries(st.entersWith)) putCounters(game, obj, kind, n, obj.controller);
+        for (const [kind, n0] of Object.entries(st.entersWith)) { const n = n0 && typeof n0 === 'object' ? countOf(game, n0.forEach, { controller: st.controller, source: st.source }) * (n0.times ?? 1) : n0; if (n > 0) putCounters(game, obj, kind, n, obj.controller); } // Arwen: "equal to Arwen's toughness"
       }
     }
   }

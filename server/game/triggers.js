@@ -17,7 +17,7 @@ import { GameError } from './errors.js';
 import { moveObject, newObject, removeObject, zoneList, searchPut, graveyardPut } from './zones.js';
 import { characteristics, scriptOf, faceOf, hasKeyword, allStatics, ringBearerOf } from './layers.js';
 import { legalTargets, targetCount, targetName, targetWord, pickTargets, slotTargets, canTarget } from './targets.js';
-import { matches, countOf, handCardFits } from './targets-filter.js';
+import { matches, countOf, handCardFits, withAmounts } from './targets-filter.js';
 import { KEYWORDS } from '../cards/keywords.js';
 import { scriptByName } from '../cards/registry.js';
 import { demonstrated, copyTargeted } from './demonstrate.js';
@@ -396,6 +396,7 @@ function checkObjectIf(game, c, ctx) {
   if (c.gainedLife != null) return (game.playerById(me)?.lifeGainedThisTurn || 0) >= c.gainedLife;
   if (c.castNoncreature) return !!game.turn?.noncreatureCast?.[me];
   if (c.yourTurn) return game.turn?.active === me;
+  if (c.attackedAlone) return game.zones.battlefield.filter((u) => { const o = game.objects.get(u); return o.attacking && o.controller === me; }).length === 1; // "attacks alone"
   if (c.totalPower != null) return game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => o.controller === me && characteristics(game, o).creature).reduce((n, o) => n + Math.max(0, characteristics(game, o).power || 0), 0) >= c.totalPower;
   if (c.opponentDealt != null) return game.players.some((p) => p.id !== me && (p.damageThisTurn || 0) >= c.opponentDealt);
   if (c.attackedWith != null) return game.turn?.active === me && (game.turn?.attackedWith || 0) >= c.attackedWith;
@@ -434,7 +435,7 @@ function place(game, t) {
   const name = game.card(t.card)?.name || 'A permanent';
   // "choose one —": the mode first (only those with something to target), then it's that mode's trigger
   if (def.modes) {
-    const src = { uid: null, sourceUid: t.source, controller: t.controller };
+    const src = { uid: null, sourceUid: t.source, controller: t.controller, event: t.event };
     const ok = def.modes.map((m, i) => ({ m, i })).filter(({ m }) => !m.target || canTarget(game, src, m, t.controller));
     if (!ok.length) {
       game.emit('trigger', { card: t.card, pid: t.controller, text: `${name}'s ability has no mode that can be chosen, so it does nothing.` }, { by: null, manual: false });
@@ -450,7 +451,7 @@ function place(game, t) {
     return false;
   }
   if (!def.target) { putAbility(game, { ...t, name }); return true; }
-  const src = { uid: null, sourceUid: t.source, controller: t.controller };
+  const src = { uid: null, sourceUid: t.source, controller: t.controller, event: t.event };
   const legal = legalTargets(game, src, def, t.controller);
   const [min0, max] = targetCount(def, game.objects.get(t.source)?.x ?? 0);
   const min = Math.min(min0, legal.length); // "tap X target creatures" with fewer there: all of them
@@ -502,7 +503,7 @@ export function choose(game, p, a, { resolveTop, cascade, cast }) {
     const t = c.resume.trigger;
     const name = game.card(t.card)?.name || 'A permanent';
     // Targets may have changed while they chose: keep the legal ones.
-    const src = { uid: null, sourceUid: t.source, controller: t.controller };
+    const src = { uid: null, sourceUid: t.source, controller: t.controller, event: t.event };
     const legal = legalTargets(game, src, t.def, t.controller);
     let keep = values.filter((v) => legal.includes(v));
     if (t.def.target2) keep = slotTargets(game, src, t.def, keep, t.controller) || [];
@@ -718,6 +719,8 @@ function abilityManaCost(game, o, def, targets) {
     const less = allStatics(game).filter((s) => s.artifactAbilityLess && s.controller === o.controller).reduce((n, s) => n + s.artifactAbilityLess, 0);
     if (less) cost.generic = Math.max(0, cost.generic - less);
   }
+  // "This ability costs {1} less to activate for each legendary creature you control": { less: count }
+  if (def.less != null) cost.generic = Math.max(0, cost.generic - withAmounts(game, def.less, { controller: o.controller, source: o.uid }));
   if (def.equip && targets?.[0]) {
     const t = game.objects.get(targets[0]);
     const less = (scriptOf(game, t)?.static || []).reduce((n, s) => n + (s.equipCostLess || 0), 0);

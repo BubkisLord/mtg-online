@@ -158,6 +158,7 @@ export function shieldStops(game, o) {
 }
 
 // Damage from a source (a permanent, or null for a spell) to a player or a permanent.
+const scriptOf0 = (game, o) => (o?.card ? scriptByName(game.card(o.card)?.name, game.card(o.card)) : null);
 export function dealDamage(game, srcObj, t, n, { controller }) {
   if (n <= 0) return null;
   const lifelink = srcObj && srcObj.zone === 'battlefield' && hasKeyword(game, srcObj, 'lifelink');
@@ -172,6 +173,7 @@ export function dealDamage(game, srcObj, t, n, { controller }) {
   } else {
     const o = objOf(game, t);
     if (!o || o.zone !== 'battlefield') return null;
+    if ((scriptOf0(game, o)?.static || []).some((s) => s.preventDamageToSelf === 'yourTurn' && game.turn?.active === o.controller)) return `${game.cardName(o)}'s damage is prevented`;
     if (shieldStops(game, o)) return `a shield counter came off ${game.cardName(o)} instead of ${n} damage`;
     const c = characteristics(game, o);
     if (/\bPlaneswalker\b/.test(c.type) && !c.creature) {
@@ -848,7 +850,8 @@ const EFFECTS = {
   // Amass Zombies N: put N +1/+1 counters on an Army you control; with none, first create a 0/0 black
   // Zombie Army token. { amass: { type: 'Zombie', n } }
   amass(game, ctx, v) {
-    const p = pl(game, ctx.controller);
+    // "Its controller amasses Goblins X" (Azog): { amass: { …, who: 'targetController' } }
+    const p = pl(game, v.who === 'targetController' ? objOf(game, ctx.targets?.[0])?.controller ?? ctx.controller : ctx.controller);
     if (!p) return null;
     const n = withAmounts(game, v.n, ctx);
     let army = game.zones.battlefield.map((u) => game.objects.get(u)).find((o) => o.controller === p.id && /\bArmy\b/.test(characteristics(game, o).type) && isCreature(game, o));
@@ -860,7 +863,7 @@ const EFFECTS = {
       made = ` (a new ${v.type} Army token)`;
     }
     else if (!new RegExp(`\\b${v.type}\\b`).test(characteristics(game, army).type)) army.addTypes = [...(army.addTypes || []), v.type]; // "It's also a Zombie"
-    putCounters(game, army, '+1/+1', n, ctx.controller);
+    putCounters(game, army, '+1/+1', n, p.id);
     if (made) (game.trig ||= []).push({ type: 'move', from: null, to: 'battlefield', oldUid: null, newUid: army.uid, card: null, face: 0, controller: p.id, owner: p.id, token: true, creature: true, land: false, keywords: [], counters: { ...army.counters } });
     if (ctx.stackUid) { const s = game.objects.get(ctx.stackUid); if (s) s.amassed = army.uid; }
     return `${p.name} amassed ${v.type}s ${n}${made}`;
@@ -1164,6 +1167,15 @@ const EFFECTS = {
     if (!src || src.zone !== 'battlefield') return null;
     const n = Math.max(0, characteristics(game, src).power || 0);
     const victims = from === 'targets' ? [ctx.targets[1]].filter((t) => t != null) : who(game, ctx, eff.to);
+    // "Create a 1/1 Elf Warrior for each 1 of excess damage" (Windswift Slice): { excessToken: spec }
+    if (eff.excessToken) {
+      const v = objOf(game, victims[0]);
+      const left = v?.zone === 'battlefield' && isCreature(game, v) ? Math.max(0, (characteristics(game, v).toughness || 0) - (v.damage || 0)) : 0;
+      const said = dealDamage(game, src, v?.uid ?? victims[0], n, { controller: src.controller });
+      const excess = v && said ? Math.max(0, n - left) : 0;
+      const made = excess ? EFFECTS.createToken(game, ctx, { ...eff.excessToken, n: excess }, {}) : null;
+      return [said, made].filter(Boolean).join('; ') || null;
+    }
     return victims.map((t) => dealDamage(game, src, typeof t === "string" ? t : t.uid, n, { controller: src.controller })).filter(Boolean).join(', ') || null;
   },
   // "Choose a creature type." (Kindred Dominance, Distant Melody): the controller picks; the spell (or
@@ -1811,7 +1823,7 @@ const EFFECTS = {
   },
   // Jace, Architect of Thought −2: "Reveal the top three cards of your library. An opponent separates those
   // cards into two piles. Put one pile into your hand and the other on the bottom of your library in any order."
-  piles(game, ctx, n) {
+  piles(game, ctx, n, eff) {
     const p = pl(game, ctx.controller);
     if (!p) return null;
     const r = game.objects.get(ctx.stackUid)?.resolving || {};
@@ -1829,15 +1841,46 @@ const EFFECTS = {
     }
     if (!ctx.answer) {
       const name = (pile) => (pile.length ? pile.map(label).join(', ') : 'nothing');
-      return { wait: { pid: p.id, kind: 'resolve', prompt: `${ctx.name}: put which pile into your hand? (the other goes on the bottom)`, options: [{ value: '0', label: `Pile 1: ${name(st.split[0])}`, primary: true }, { value: '1', label: `Pile 2: ${name(st.split[1])}` }], min: 1, max: 1 } };
+      return { wait: { pid: p.id, kind: 'resolve', prompt: `${ctx.name}: put which pile into your hand? (the other goes ${eff?.rest === 'graveyard' ? 'into your graveyard' : 'on the bottom'})`, options: [{ value: '0', label: `Pile 1: ${name(st.split[0])}`, primary: true }, { value: '1', label: `Pile 2: ${name(st.split[1])}` }], min: 1, max: 1 } };
     }
     const k = ctx.answer[0] === '1' ? 1 : 0;
     const [take, rest] = [st.split[k], st.split[1 - k]];
     for (const u of take) moveObject(game, game.objects.get(u), 'hand', { by: null, quiet: true });
+    delete r.piles;
+    if (eff?.rest === 'graveyard') { for (const u of rest) moveObject(game, game.objects.get(u), 'graveyard', { by: null, quiet: true }); return `${p.name} put ${take.length} into their hand and ${rest.length} into their graveyard`; }
     const lib = zoneList(game, 'library', p.id);
     for (const u of rest) { lib.splice(lib.indexOf(u), 1); lib.push(u); }
-    delete r.piles;
     return `${p.name} put ${take.length} into their hand and ${rest.length} on the bottom`;
+  },
+  // "Until end of turn, target creature becomes an artifact in addition to its other types": { addTypeEot: 'Artifact' }
+  addTypeEot(game, ctx, type, eff) {
+    const os = who(game, ctx, eff.to).map((x) => objOf(game, x)).filter((o) => o && o.zone === 'battlefield');
+    for (const o of os) o.temp = { ...o.temp, types: [...(o.temp?.types || []), type] };
+    return os.length ? `${os.map((o) => game.cardName(o)).join(', ')} became ${/^[AEIOU]/.test(type) ? 'an' : 'a'} ${type.toLowerCase()} until end of turn` : null;
+  },
+  // "Prevent all combat damage that would be dealt this turn by non-Elf creatures": { preventCombatExcept: 'Elf' }
+  preventCombatExcept(game, _ctx, type) {
+    if (game.turn) game.turn.preventCombatExcept = type;
+    return `combat damage by non-${type} creatures will be prevented this turn`;
+  },
+  // "attach target Equipment you control to Frodo": the target attaches to the source
+  attachToSelf(game, ctx) {
+    const eq = objOf(game, ctx.targets?.[0]), me = game.objects.get(ctx.source);
+    if (!eq || eq.zone !== 'battlefield' || !me || me.zone !== 'battlefield' || !isCreature(game, me)) return null;
+    eq.attachedTo = me.uid;
+    return `${game.cardName(eq)} is now attached to ${game.cardName(me)}`;
+  },
+  // "If it's a Dwarf, you may attach an Equipment you control to it" (Vow to Erebor): { mayAttach: 'Dwarf' }
+  mayAttach(game, ctx, type) {
+    const t = objOf(game, ctx.targets?.[0]);
+    if (!t || t.zone !== 'battlefield' || !new RegExp(`\\b${type}\\b`).test(characteristics(game, t).type)) return null;
+    const eqs = game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => o.controller === ctx.controller && /\bEquipment\b/.test(characteristics(game, o).type) && o.attachedTo !== t.uid);
+    if (!eqs.length) return null;
+    if (!ctx.answer) return { wait: { pid: ctx.controller, kind: 'resolve', prompt: `${ctx.name}: attach an Equipment to ${game.cardName(t)}? (or choose none)`, options: eqs.map((o) => ({ value: o.uid, label: game.cardName(o), card: o.card })), min: 0, max: 1 } };
+    const eq = eqs.find((o) => o.uid === ctx.answer[0]);
+    if (!eq) return null;
+    eq.attachedTo = t.uid;
+    return `${game.cardName(eq)} is now attached to ${game.cardName(t)}`;
   },
   // Jace, Architect of Thought −8: "For each player, search that player's library for a nonland card and
   // exile it, then that player shuffles. You may cast those cards without paying their mana costs."

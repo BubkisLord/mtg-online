@@ -10,7 +10,7 @@ import { handActions } from '../server/cards/hand-actions.js';
 import { scriptInfo } from '../server/cards/status.js';
 
 const EXTRA = [
-  ['Azog, Moria\'s Ruin', '{3}{B}{R}', 'Legendary Creature — Orc Warrior', 'When Azog enters, destroy up to one other target creature. Its controller amasses Goblins X, where X is that creature\'s power. If you controlled that creature, draw a card. (To amass Goblins X, that player puts X +1/+1 counters on an Army they control. It\'s also a Goblin. If they don\'t control an Army, they create a 0/0 black Goblin Army creature token first.)', '5/5'],
+  ['Azog, Test Ruin', '{3}{B}{R}', 'Legendary Creature — Orc Warrior', 'When Azog enters, destroy up to one other target creature. Its controller amasses Goblins X, where X is that creature\'s power. If you controlled that creature, draw a card. (To amass Goblins X, that player puts X +1/+1 counters on an Army they control. It\'s also a Goblin. If they don\'t control an Army, they create a 0/0 black Goblin Army creature token first.)', '5/5'],
   ['Test Rogue Maker', '{2}{U}', 'Creature — Human Rogue', 'Whenever you cast your second spell each turn, create two 1/1 colorless Thopter artifact creature tokens with flying, then shuffle a card from your graveyard into your library.', '2/2'],
   ['Test Siege Cannon', '{3}{R}', 'Artifact', 'Whenever a creature you control leaves the battlefield, if it had counters on it, Test Siege Cannon deals 2 damage to any target and you gain life equal to that creature\'s toughness.'],
   ['Test Remover', '{2}{B}', 'Creature — Human Assassin', 'Whenever you cast your second spell each turn, destroy target creature an opponent controls.', '2/2'],
@@ -25,14 +25,14 @@ const EXTRA = [
   ['Test Grower', '{1}{G}', 'Creature — Elf', 'Whenever another Elf you control dies during your turn, put a +1/+1 counter on target creature you control and each opponent loses 1 life.', '1/1'],
 ];
 const db = dbWith(EXTRA);
-const T = table({ 'Azog, Moria\'s Ruin': 4, 'Test Rogue Maker': 4, 'Test Siege Cannon': 4, 'Test Grower': 4, 'Test Remover': 2, 'Test Trickster': 2, 'Test Rallier': 2, 'Test Pumper': 2, 'Test Raiser': 2, 'Test Necro': 2, 'Test Looter': 2, 'Test Bomber': 2, 'Test Taxer': 2, 'Grizzly Bears': 4, Swamp: 20, Mountain: 20 }, db);
+const T = table({ 'Azog, Test Ruin': 4, 'Test Rogue Maker': 4, 'Test Siege Cannon': 4, 'Test Grower': 4, 'Test Remover': 2, 'Test Trickster': 2, 'Test Rallier': 2, 'Test Pumper': 2, 'Test Raiser': 2, 'Test Necro': 2, 'Test Looter': 2, 'Test Bomber': 2, 'Test Taxer': 2, 'Grizzly Bears': 4, Swamp: 20, Mountain: 20 }, db);
 const { playing, put, obj, tokens, throwsGame, zone, choiceOf } = T;
 const acts = (name) => handActions(db.named(name), scriptInfo(db.named(name)));
 const index = (name, kind) => acts(name).findIndex((a) => a.kind === kind);
 
 test('the buttons read from an unscripted card\'s text', () => {
-  assert.deepEqual(acts('Azog, Moria\'s Ruin').map((a) => a.label), ['Destroy another creature…', 'Amass Goblins…'], 'destroy, then amass with the amount left to the player');
-  assert.equal(acts('Azog, Moria\'s Ruin')[1].who, 'choose', '"its controller amasses": the player says whose Army');
+  assert.deepEqual(acts('Azog, Test Ruin').map((a) => a.label), ['Destroy another creature…', 'Amass Goblins…'], 'destroy, then amass with the amount left to the player');
+  assert.equal(acts('Azog, Test Ruin')[1].who, 'choose', '"its controller amasses": the player says whose Army');
   const thopters = acts('Test Rogue Maker').find((a) => a.kind === 'token');
   assert.equal(thopters.label, 'Create two 1/1 Thopter tokens with flying');
   assert.deepEqual([thopters.n, thopters.spec.keywords, thopters.spec.types], [2, ['flying'], 'Token Artifact Creature — Thopter']);
@@ -44,8 +44,8 @@ test('the buttons read from an unscripted card\'s text', () => {
 
 test('Azog: amass Goblins by hand, a chosen amount, for its controller or another player', () => {
   const { g, a, b } = playing();
-  const azog = put(g, a.id, 'Azog, Moria\'s Ruin');
-  const i = index('Azog, Moria\'s Ruin', 'amass');
+  const azog = put(g, a.id, 'Azog, Test Ruin');
+  const i = index('Azog, Test Ruin', 'amass');
   throwsGame(() => g.act(a.id, { type: 'byHand', uid: azog, i, kind: 'amass' }), /amount/);
   g.act(a.id, { type: 'byHand', uid: azog, i, kind: 'amass', n: 3 });
   const [army] = tokens(g, 'Goblin Army');
@@ -56,14 +56,14 @@ test('Azog: amass Goblins by hand, a chosen amount, for its controller or anothe
   assert.equal(army.counters['+1/+1'], 5);
   g.act(a.id, { type: 'byHand', uid: azog, i, kind: 'amass', n: 4, pid: b.id });
   assert.equal(tokens(g, 'Goblin Army').find((o) => o.controller === b.id).counters['+1/+1'], 4, 'the destroyed creature\'s controller amasses');
-  assert.match(g.events.at(-1).text, /by hand for Azog, Moria's Ruin: .*amassed Goblins 4/);
+  assert.match(g.events.at(-1).text, /by hand for Azog, Test Ruin: .*amassed Goblins 4/);
   assert.equal(g.events.at(-1).manual, true);
 });
 
 test('only the card\'s controller, only what the text says', () => {
   const { g, a, b } = playing();
-  const azog = put(g, a.id, 'Azog, Moria\'s Ruin');
-  const i = index('Azog, Moria\'s Ruin', 'amass');
+  const azog = put(g, a.id, 'Azog, Test Ruin');
+  const i = index('Azog, Test Ruin', 'amass');
   throwsGame(() => g.act(b.id, { type: 'byHand', uid: azog, i, kind: 'amass', n: 2 }), /not your card/);
   throwsGame(() => g.act(a.id, { type: 'byHand', uid: azog, i, kind: 'token', n: 2 }), /does not say/);
   throwsGame(() => g.act(a.id, { type: 'byHand', uid: azog, i: 7, kind: 'amass', n: 2 }), /does not say/);
@@ -101,7 +101,7 @@ test('tokens, counters, life and damage by hand', () => {
 test('the table\'s buttons: Azog asks how many and whose Army, then sends one byHand action', async () => {
   const { byHandActions } = await import('../public/table/actions.js');
   const { g, a, b } = playing();
-  const azog = put(g, a.id, 'Azog, Moria\'s Ruin');
+  const azog = put(g, a.id, 'Azog, Test Ruin');
   const state = g.stateFor(a.id);
   const card = state.cards[state.objects[azog].card];
   const sent = [];
@@ -117,7 +117,7 @@ test('the table\'s buttons: Azog asks how many and whose Army, then sends one by
 test('Azog\'s destroy and amass, both by hand: a click picks the creature, Azog itself can\'t be picked', async () => {
   const { byHandActions } = await import('../public/table/actions.js');
   const { g, a, b } = playing();
-  const azog = put(g, a.id, 'Azog, Moria\'s Ruin');
+  const azog = put(g, a.id, 'Azog, Test Ruin');
   const bears = put(g, b.id, 'Grizzly Bears');
   const state = g.stateFor(a.id);
   const sent = [];
@@ -130,7 +130,7 @@ test('Azog\'s destroy and amass, both by hand: a click picks the creature, Azog 
   throwsGame(() => g.act(a.id, { ...sent[0], targets: [azog] }), /another creature/);
   g.act(a.id, sent[0]);
   assert.equal(obj(g, bears), undefined);
-  assert.match(g.events.at(-1).text, /by hand for Azog, Moria's Ruin: destroyed Grizzly Bears/);
+  assert.match(g.events.at(-1).text, /by hand for Azog, Test Ruin: destroyed Grizzly Bears/);
 });
 
 test('destroy, bounce, goad, pumps and proliferate by hand', () => {

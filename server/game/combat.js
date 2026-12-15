@@ -22,7 +22,7 @@ const MAX_DAMAGE = 999;
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 // ---------- what a creature is: asked of the layers (layers.js) ----------
-import { isCreature, keywordsOf, hasKeyword, ptOf, characteristics, ringBearerOf } from './layers.js';
+import { isCreature, keywordsOf, hasKeyword, ptOf, characteristics, ringBearerOf, scriptOf } from './layers.js';
 const isArtifact = (game, o) => /\bArtifact\b/.test(characteristics(game, o).type);
 const colorsOf = (game, o) => characteristics(game, o).colors || [];
 export { isCreature, keywordsOf, hasKeyword, ptOf };
@@ -174,6 +174,10 @@ export function endCombat(game) {
 // blocked attacker deals lethal to each blocker in order, the rest to the last (or the player, with
 // trample); deathtouch makes 1 lethal; lifelink gains its controller that much; a commander's damage
 // to a player counts as commander damage.
+// "During your turn, prevent all damage that would be dealt to Frodo": { static: [{ preventDamageToSelf: 'yourTurn' }] }
+export function damageShielded(game, o) {
+  return (scriptOf(game, o)?.static || []).some((s) => s.preventDamageToSelf === 'yourTurn' && game.turn?.active === o.controller);
+}
 export function autoDamage(game) {
   // Fog: "Prevent all combat damage that would be dealt this turn"
   if (game.turn?.preventCombat) return { players: {}, creatures: {}, permanents: {}, lifelink: {}, cmd: {}, deathtouch: [] };
@@ -192,9 +196,12 @@ export function autoDamage(game) {
   const out = { players: {}, creatures: {}, permanents: {}, lifelink: {}, cmd: {}, deathtouch: [] };
   const taken = new Map(); // damage marked this combat, for lethal maths in the second pass
   const touched = new Set();
+  // "Prevent all combat damage that would be dealt this turn by non-Elf creatures" (Galadhrim Ambush)
+  const only = game.turn?.preventCombatExcept;
+  const muted = (src) => !!only && !new RegExp(`\\b${only}\\b`).test(characteristics(game, src).type);
   const dealt = (src, n) => { if (n > 0 && kw.get(src.uid).has('lifelink')) out.lifelink[src.controller] = (out.lifelink[src.controller] || 0) + n; };
   const toCreature = (src, o, n) => {
-    if (n <= 0) return;
+    if (n <= 0 || muted(src) || damageShielded(game, o)) return;
     out.creatures[o.uid] = (out.creatures[o.uid] || 0) + n;
     taken.set(o.uid, (taken.get(o.uid) || 0) + n);
     if (kw.get(src.uid).has('deathtouch')) touched.add(o.uid);
@@ -202,14 +209,14 @@ export function autoDamage(game) {
     dealt(src, n);
   };
   const toPlayer = (src, pid, n) => {
-    if (n <= 0) return;
+    if (n <= 0 || muted(src)) return;
     out.players[pid] = (out.players[pid] || 0) + n;
     (out.bySource ||= []).push({ uid: src.uid, controller: src.controller, player: pid, n });
     if (src.isCommander && src.commanderId) { out.cmd[pid] ||= {}; out.cmd[pid][src.commanderId] = (out.cmd[pid][src.commanderId] || 0) + n; }
     dealt(src, n);
   };
   const toPermanent = (src, o, n) => {
-    if (n <= 0) return;
+    if (n <= 0 || muted(src)) return;
     out.permanents[o.uid] = (out.permanents[o.uid] || 0) + n;
     dealt(src, n);
   };

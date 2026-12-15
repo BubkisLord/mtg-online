@@ -126,6 +126,8 @@ function compute(game, o) {
   if (station?.creatureAt != null && !c.creature && (o.counters?.charge || 0) >= station.creatureAt) { c.creature = true; c.type = c.type.replace(/\bArtifact\b/, 'Artifact Creature'); }
   if (o.temp?.creature && !c.creature) { c.creature = true; c.type = c.type.replace(/^((?:Legendary )?(?:Artifact ))?/, (x) => `${x || 'Artifact '}Creature `).replace(/\s+/g, ' '); }
   const onField = o.zone === 'battlefield';
+  // "becomes an artifact in addition to its other types" until end of turn (Stone by Sunlight)
+  for (const t of (onField && o.temp?.types) || []) if (!new RegExp(`\\b${t}\\b`).test(c.type)) c.type = c.type.replace(/^((?:Legendary |Snow )*)/, `$1${t} `);
   // "Until end of turn, this land becomes a 3/3 red and green Elemental creature with hexproof. It's
   // still a land." (o.temp.animate), and earthbend's lasting 0/0 creature with haste (o.animated)
   const anim = onField ? o.temp?.animate || o.animated : null;
@@ -154,6 +156,8 @@ function compute(game, o) {
   }
   const add = (dp, dt) => { if (p != null) p += dp; if (t != null) t += dt; };
   add(...counterPT(o.counters)); // +1/+1, -1/-1, +2/+1, -0/-1 …
+  // hone counters: "Each hone counter on an Equipment grants +1/+0 to equipped creature"
+  if (onField && c.creature) for (const u of game.zones.battlefield) { const e = game.objects.get(u); if (e.attachedTo === o.uid && e.counters?.hone > 0) add(e.counters.hone, 0); }
   for (const [dp, dt] of o.temp?.pump || []) add(dp, dt);
   for (const s of statics) if (s.anthem && matches(game, s.filter || 'creature.you', o, s)) { const [dp, dt] = withAmounts(game, s.anthem, { ...s, subject: o.uid }); add(dp, dt); }
   c.power = p; c.toughness = t;

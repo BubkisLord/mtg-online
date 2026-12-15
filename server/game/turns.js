@@ -106,7 +106,7 @@ function beginTurn(game, pid) {
   for (const p of game.players) { p.landsPlayed = 0; p.extraLandsThisTurn = 0; p.drewFromEmpty = false; p.lostLifeThisTurn = false; p.lifeGainedThisTurn = 0; p.damageThisTurn = 0; p.lastLife = p.life; }
   turn.creatureDied = false;
   turn.humanEntered = {}; turn.elfEntered = {}; turn.drawn = {}; turn.blockedWithLegend = {}; // "this turn" trackers
-  turn.preventCombat = false;
+  turn.preventCombat = false; turn.preventCombatExcept = null;
   turn.extraPhases = []; turn.queue = []; turn.resumeTo = null; turn.combats = 0; turn.spellsCast = {}; turn.tokenDouble = {}; turn.creaturesUncounterable = {}; turn.noncreatureCast = {};
   emptyPools(game);
   // goad lasts until the goading player's next turn: this is it

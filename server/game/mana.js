@@ -199,6 +199,10 @@ export function parseManaAbilities(text) {
     // "Add three mana of any one color." (Gilded Lotus); "two mana in any combination of colors"
     else if ((m2 = /^(two|three|four|five) mana of any one colou?r$/i.exec(what))) choices = WUBRG.map((c) => Array(NUMS[m2[1].toLowerCase()]).fill(c));
     else if ((m2 = /^(two|three) mana in any combination of colou?rs$/i.exec(what))) choices = combos(NUMS[m2[1].toLowerCase()]);
+    // "Add two mana in any combination of {U}, {B}, and/or {R}." (Relic of Sauron)
+    else if ((m2 = /^(two|three) mana in any combination of ((?:\{[WUBRG]\}(?:,? (?:and\/)?or |, )?)+)$/i.exec(what))) { const only = syms; choices = combos(NUMS[m2[1].toLowerCase()]).filter((c) => c.every((x) => only.includes(x))); }
+    // "Add {G} for each Elf you control." (Elvish Archdruid): worked out on the battlefield
+    else if (syms.length === 1 && (m2 = /^\{[WUBRGC]\} for each ([A-Z][a-z]+) you control$/.exec(what))) choices = { perType: m2[1], sym: syms[0] };
     // "Add {G} or one mana of the chosen color." (Thriving lands, Valgavoth's Lair): worked out on the battlefield
     else if (/^(?:((?:\{[WUBRG]\})) or )?one mana of the chosen colou?r$/i.test(what)) choices = { chosen: syms };
     // worked out on the battlefield (manaAbilitiesOf): the commander's colours, an opponent's lands'
@@ -261,6 +265,7 @@ export function manaAbilitiesOf(game, o) {
   return abilities.map((a) => {
     let { choices } = a;
     // "Any colour in your commander's colour identity" (Arcane Signet, Command Tower): none without one.
+    if (choices?.perType) { const t = choices.perType; const n = game.zones.battlefield.filter((u) => { const x = game.objects.get(u); return x.controller === o.controller && new RegExp(`\\b${t}\\b`).test(characteristics(game, x).type); }).length; choices = n ? [Array(n).fill(choices.sym)] : []; }
     if (choices?.perCounter) { const n = o.counters?.[choices.perCounter] || 0; choices = n ? [Array(n).fill(choices.sym)] : []; }
     if (choices?.chosen) choices = [...new Set([...choices.chosen, ...(o.chosenColor ? [o.chosenColor] : [])])].map((c) => [c]);
     if (choices === 'identity') {
@@ -494,7 +499,12 @@ function pickSources(game, pid, pay) {
 // permanent the caster controls): the type line of the face being cast has that word.
 function reduced(game, o, cost, face = 0) {
   const rule = scriptOf(game, o)?.costLess;
-  let n = !rule ? 0 : rule === 'perCreature' ? game.zones.battlefield.filter((u) => /\bCreature\b/.test(characteristics(game, game.objects.get(u)).type)).length : Number(rule) || 0;
+  const me = o.controller ?? o.owner;
+  const opps = (game.players || []).filter((p) => !p.lost && p.id !== me);
+  let n = !rule ? 0 : rule === 'perCreature' ? game.zones.battlefield.filter((u) => /\bCreature\b/.test(characteristics(game, game.objects.get(u)).type)).length
+    : rule === 'perOpponent' ? opps.length // undaunted
+    : rule === 'oppArtifactsMax' ? Math.max(0, ...opps.map((p) => game.zones.battlefield.filter((u) => { const x = game.objects.get(u); return x.controller === p.id && /\bArtifact\b/.test(characteristics(game, x).type); }).length)) // Cavern-Hoard Dragon
+    : Number(rule) || 0;
   const type = castFaces(game.card(o.card))[face]?.type || '';
   // Affinity for artifacts: {1} less for each artifact you control
   // (and "Affinity for Foods": {1} less for each Food)

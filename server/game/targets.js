@@ -40,7 +40,7 @@ export function legalTargets(game, src, part, controller = src.controller) {
   if (part.target2) return [...new Set([...legalTargets(game, src, slot(part, 0), controller), ...legalTargets(game, src, slot(part, 1), controller)])];
   const filter = part.target;
   if (!filter) return [];
-  const ctx = { source: src.sourceUid || src.ability?.source || src.uid, controller };
+  const ctx = { source: src.sourceUid || src.ability?.source || src.uid, controller, event: src.event || src.ability?.event };
   const kind = String(filter).split('.')[0];
   const out = [];
   const ok = (t) => matches(game, filter, t, ctx) && targetable(game, t, controller);
