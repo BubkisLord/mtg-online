@@ -287,11 +287,12 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
   const attackMsg = (uid, t, extra = {}) => ({ type: 'attack', uid, target: t.target, ...(t.at ? { at: t.at } : {}), ...extra });
   // a goaded creature sent with a group goes at a player who didn't goad it instead, where it must
   const goadChoice = (o, t) => (o.goadedBy?.length && (t.at || o.goadedBy.includes(t.target)) ? { target: goadTarget(o, t.target) } : t);
-  // Ask what to attack when there is more than one choice, every time (the last pick is the default).
-  async function askAttackTarget(opts, title, sub) {
+  // Ask what to attack when there is more than one choice, every time: on the table, like a spell's
+  // target (click a player's plate, or a planeswalker or battle), with an arrow from the attacker.
+  async function askAttackTarget(opts, title, sub, source = null) {
     if (opts.length === 1) return opts[0];
-    const def = opts.some((t) => t.key === ctx.attackTarget) ? ctx.attackTarget : opts[0].key;
-    const key = await ui.choose(title, opts.map((t) => ({ label: t.label, sub: t.sub, value: t.key, primary: t.key === def })), { sub });
+    const picked = await ui.pickOnTable(title, opts.map((t) => ({ value: t.key, label: t.sub ? `${t.label} (${t.sub})` : t.label })), { sub, source });
+    const key = picked?.[0];
     if (key) ctx.attackTarget = key;
     return opts.find((t) => t.key === key) || null;
   }
@@ -304,7 +305,7 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     if (o.attacking) { show(null); return ctx.send({ type: 'attack', uid, target: null }); }
     const why = cantAttackReason(cardOf(st, o), o);
     if (why && !force) { ui.toast(`${cardName(cardOf(st, o), o.face)} can’t attack: ${why}. Right-click it to attack anyway.`, { kind: 'error', ms: 3600 }); return undefined; }
-    const t = await askAttackTarget(attackOptions(force ? null : o), `Attack what with ${cardName(cardOf(st, o), o.face)}?`, 'Hold Shift and click several creatures to send them at one target together.');
+    const t = await askAttackTarget(attackOptions(force ? null : o), `${cardName(cardOf(st, o), o.face)}: click what to attack`, 'Hold Shift and click several creatures to send them at one target together.', uid);
     if (!t || ctx.state.combat?.declared) return undefined;
     show(t.target, t.at);
     return ctx.send(attackMsg(uid, t, force ? { force: true } : {}));
@@ -330,7 +331,7 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     const uids = [...ctx.attackSel].filter((u) => { const o = st.objects[u]; return o && !o.attacking && o.controller === ctx.me; });
     ctx.attackSel.clear(); markSel();
     if (!uids.length || !c || c.declared || st.turn?.step !== 'attackers') return;
-    const pick = await askAttackTarget(attackOptions(null), `Attack what with ${plural(uids.length, 'creature')}?`, 'They all attack this (a goaded one goes at another player if it must).');
+    const pick = await askAttackTarget(attackOptions(null), `${plural(uids.length, 'creature')}: click what they attack`, 'They all attack this (a goaded one goes at another player if it must).');
     if (!pick || ctx.state.combat?.declared) return;
     for (const uid of uids) { const o = ctx.state.objects[uid]; if (!o) continue; const t = goadChoice(o, pick); showAttack(uid, t.target, t.at); ctx.send(attackMsg(uid, t)); }
     redrawCombat();
@@ -352,7 +353,7 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
   async function allAttack() {
     const st = ctx.state, uids = readyAttackers();
     if (!uids.length) return;
-    const pick = await askAttackTarget(attackOptions(null), 'Attack what?', `All ${plural(uids.length, 'creature')} attack this.`);
+    const pick = await askAttackTarget(attackOptions(null), 'All attack: click what they attack', `All ${plural(uids.length, 'creature')} attack this.`);
     if (!pick || ctx.state !== st) return;
     for (const uid of uids) { const t = goadChoice(st.objects[uid], pick); showAttack(uid, t.target, t.at); ctx.send(attackMsg(uid, t)); }
     ctx.send({ type: 'declareAttackers' });

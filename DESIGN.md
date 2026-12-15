@@ -137,7 +137,7 @@ Combat is fully automated: players choose attackers and blockers by clicking, an
 
 - Click your creatures to toggle them as attackers. An attacking creature slides forward and tilts, like MTGA.
 - In free-for-all, dragging an attacker onto an opponent's portrait (or one of their planeswalkers) picks what it attacks. **Attack all** sends everything at the player you last chose.
-- With more than one opponent to attack, clicking an attacker always asks which one it attacks (the last pick is preselected). Hold **Shift** and click several creatures, then release Shift, to send that group at one opponent with a single question. Goaded creatures are offered only the opponents they may attack.
+- With more than one thing to attack, clicking an attacker always asks which one it attacks, on the table as a spell's target is chosen: the opponents' plates (and their planeswalkers and battles) light up, an arrow runs from the attacker, and you click one (**List** gives the same choice as a list). Hold **Shift** and click several creatures, then release Shift, to send that group at one opponent with a single question. Goaded creatures are offered only the opponents they may attack.
 - Creatures that can't attack (summoning sick, tapped, "can't attack") are greyed out. Hovering one shows why. Their menu still offers **Attack anyway**, for cards the engine doesn't understand (the log says so).
 - Confirm with **Attack** (`Space`): attackers tap (not with vigilance) and play moves to declare blockers. Confirming with no attackers skips straight to end of combat (rule 508.8). Attack costs and "whenever attacks" triggers then happen, with a response window.
 
