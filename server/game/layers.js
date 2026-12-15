@@ -177,6 +177,7 @@ function compute(game, o) {
   // hone counters: "Each hone counter on an Equipment grants +1/+0 to equipped creature"
   if (onField && c.creature) for (const e of honed(game)) if (e.attachedTo === o.uid) add(e.counters.hone, 0);
   for (const [dp, dt] of o.temp?.pump || []) add(dp, dt);
+  for (const e of o.untilTurn || []) if (e.pump) add(...e.pump); // "until your next turn" (Fungi Cavern)
   for (const s of statics) if (s.anthem && matches(game, s.filter || 'creature.you', o, s)) { const [dp, dt] = withAmounts(game, s.anthem, { ...s, subject: o.uid }); add(dp, dt); }
   c.power = p; c.toughness = t;
   return c;

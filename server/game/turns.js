@@ -102,7 +102,7 @@ function beginTurn(game, pid) {
   if (me) me.passUntil = null; // "Pass until…" ends when your turn comes round
   // "Until your next turn, …" kept on the player as a lasting effect (Jace, Architect of Thought's +1)
   if (me?.emblems?.some((e) => e.untilYourTurn)) me.emblems = me.emblems.filter((e) => !e.untilYourTurn);
-  for (const u of game.zones.battlefield) { const o = game.objects.get(u); if (o.cantBlockUntil?.pid === pid) delete o.cantBlockUntil; } // "until your next turn" (Taunt from the Rampart)
+  for (const u of game.zones.battlefield) { const o = game.objects.get(u); if (o.cantBlockUntil?.pid === pid) delete o.cantBlockUntil; if (o.untilTurn?.some((e) => e.pid === pid)) { o.untilTurn = o.untilTurn.filter((e) => e.pid !== pid); if (!o.untilTurn.length) delete o.untilTurn; } } // "until your next turn" (Taunt from the Rampart)
   for (const p of game.players) { p.landsPlayed = 0; p.extraLandsThisTurn = 0; p.drewFromEmpty = false; p.lostLifeThisTurn = false; p.lifeGainedThisTurn = 0; p.damageThisTurn = 0; p.lastLife = p.life; }
   turn.creatureDied = false;
   turn.humanEntered = {}; turn.elfEntered = {}; turn.drawn = {}; turn.blockedWithLegend = {}; turn.tokenMade = {}; turn.foodEntered = {}; // "this turn" trackers

@@ -385,6 +385,8 @@ export function sentence(s, ctx = {}) {
   if ((m = new RegExp(`^untap (all creatures you control|all attacking creatures(?: you control)?|all creatures(?: you control)? that attacked this turn)(?:,)? and ${EXTRA}$`, 'i').exec(s))) return { effects: [{ untapAll: UNTAP[m[1].toLowerCase()] }, extra(m[2])] };
   if (/^you become the monarch$/i.test(s)) return { effects: [{ monarch: true }] };
   if (/^the Ring tempts you$/i.test(s)) return { effects: [{ ringTempts: true }] };
+  // "Venture into the dungeon." (dungeons.js)
+  if (/^venture into the dungeon$/i.test(s)) return { effects: [{ venture: true }] };
   // "Monstrosity 3." (If this creature isn't monstrous, put three +1/+1 counters on it and it becomes monstrous.)
   if ((m = /^monstrosity (\d+|X)$/i.exec(s))) return { effects: [{ monstrosity: m[1] === 'X' ? 'X' : Number(m[1]) }] };
   if (/^proliferate$/i.test(s)) return { effects: [{ proliferate: 1 }] };
@@ -796,6 +798,7 @@ export function triggerOn(words) {
   // Tokens and sacrifices: "Whenever you create a token", "Whenever you sacrifice a Food",
   // "Whenever you create or sacrifice a token" (Mirkwood Bats)
   if (w === 'Whenever the Ring tempts you') return [{ on: 'ringTempts' }];
+  if (w === 'Whenever you complete a dungeon') return [{ on: 'youCompleteDungeon' }];
   if (/^When (?:~|this creature) becomes monstrous$/.test(w)) return [{ on: 'monstrous' }];
   if (w === 'Whenever you create a token' || w === 'Whenever you create one or more tokens') return [{ on: 'youCreateToken' }];
   if (w === 'Whenever you create or sacrifice a token') return [{ on: 'youCreateToken' }, { on: 'youSacrifice', filter: 'permanent.token' }];
@@ -912,6 +915,8 @@ export function conditionOf(s) {
   if (/^it's your turn$/.test(s)) return { yourTurn: true };
   if (/^(?:it's|this is) the first combat phase (?:of|this) (?:the )?turn$/.test(s)) return { firstCombat: true };
   if (/^you're the monarch$/.test(s)) return { monarch: true };
+  if (/^you've completed a dungeon$/.test(s)) return { completedDungeon: true };
+  if ((m = /^you haven't completed (Tomb of Annihilation|Lost Mine of Phandelver|Dungeon of the Mad Mage)$/.exec(s))) return { notCompletedDungeon: m[1] };
   if (/^(?:it|he|she|they|~) (?:was|were) kicked$/.test(s)) return { kicked: true };
   if ((m = /^X is (\d+) or (?:more|greater)$/.exec(s))) return { xAtLeast: Number(m[1]) }; // Martial Coup
   return null;

@@ -24,6 +24,7 @@ import { normCounterKind } from '../../public/counters.js';
 import { GameError } from './errors.js';
 import { putCounters } from './counters.js';
 import { lifeGained, staticsOf } from './statics.js';
+import { venture as ventureStep } from './dungeons.js';
 
 // The script for an object as it would be cast (face: which half), or null when it is manual.
 // An ability on the stack is its own one-part script.
@@ -371,6 +372,34 @@ export const EFFECTS = {
   },
   // a defeated Siege's trigger: exile it from the graveyard, then its controller may cast its back face free
   // Plaguecrafter: "Each player who can't discards a card." (those who sacrificed nothing just before)
+  // Venture into the dungeon (dungeons.js): a dungeon or a next room to choose, then the room's ability triggers.
+  venture(game, ctx) { return ventureStep(game, ctx.controller, ctx.answer, ctx.name); },
+  // "Until your next turn, target creature can't attack" / "gets -4/-0": kept on the creature, cleared as
+  // your next turn begins (turns.js) and read by combat.js and layers.js.
+  untilYourTurn(game, ctx, spec, eff) {
+    const list = who(game, ctx, eff.to).map((t) => objOf(game, t)).filter((o) => o?.zone === 'battlefield');
+    for (const o of list) (o.untilTurn ||= []).push({ pid: ctx.controller, ...spec });
+    const what = spec.cantAttack ? "can't attack" : spec.pump ? `gets ${spec.pump[0] >= 0 ? '+' : ''}${spec.pump[0]}/${spec.pump[1] >= 0 ? '+' : ''}${spec.pump[1]}` : 'is affected';
+    return list.length ? `${list.map((o) => game.cardName(o)).join(', ')} ${what} until ${game.playerName(ctx.controller)}'s next turn` : null;
+  },
+  // Mad Wizard's Lair: "Draw three cards and reveal them. You may cast one of them without paying its mana cost."
+  drawCastOneFree(game, ctx, n) {
+    const p = pl(game, ctx.controller);
+    if (!p) return null;
+    const before = new Set(zoneList(game, 'hand', p.id));
+    drawCards(game, p.id, n, { by: null });
+    const got = zoneList(game, 'hand', p.id).filter((u) => !before.has(u)); // a card in a new zone is a new object
+    if (got.length) game.emit('reveal', { pid: p.id, text: `${p.name} revealed ${got.map((u) => game.cardName(game.objects.get(u))).join(', ')}.` }, { by: null, manual: false });
+    const free = got.length ? EFFECTS.castFromHandFree(game, ctx, { only: got }) : null;
+    return `${p.name} drew ${n === 1 ? 'a card' : `${n} cards`}${free ? ` and ${free.replace(`${p.name} `, '')}` : ''}`;
+  },
+  // Sandfall Cell: "Each player loses N life unless they sacrifice …": the ones who didn't, after a sacrificeEach.
+  loseIfNoSacrifice(game, ctx, n) {
+    const by = game.objects.get(ctx.stackUid)?.sacrificedBy || [];
+    const pids = game.players.filter((x) => !x.lost && !by.includes(x.id)).map((x) => x.id);
+    for (const pid of pids) { const q = pl(game, pid); q.life -= n; q.lostLifeThisTurn = true; }
+    return pids.length ? `${pids.map((pid) => game.playerName(pid)).join(', ')} lost ${n} life` : null;
+  },
   discardIfNoSacrifice(game, ctx, n, eff) {
     const by = game.objects.get(ctx.stackUid)?.sacrificedBy || [];
     const pids = game.players.filter((x) => !x.lost && !by.includes(x.id)).map((x) => x.id);
@@ -384,10 +413,11 @@ export const EFFECTS = {
     if (!p) return null;
     const options = [], faces = {};
     // `fromTarget`: the targeted card in a graveyard instead (Goblin Dark-Dwellers), exiled after if `exileAfter`
-    const pool = spec.fromTarget ? (ctx.targets || []).filter((u) => game.objects.get(u)?.zone === 'graveyard') : zoneList(game, 'hand', p.id);
+    // `only`: just these cards in hand (Mad Wizard's Lair: one of the three just drawn)
+    const pool = spec.fromTarget ? (ctx.targets || []).filter((u) => game.objects.get(u)?.zone === 'graveyard') : zoneList(game, 'hand', p.id).filter((u) => !spec.only || spec.only.includes(u));
     for (const uid of pool) {
       const o = game.objects.get(uid);
-      const f = castFaces(game.card(o.card)).find((x) => !/\bLand\b/.test(x.type || '') && manaValueOf(game, { ...o, face: x.face }) <= spec.mvLe);
+      const f = castFaces(game.card(o.card)).find((x) => !/\bLand\b/.test(x.type || '') && (spec.mvLe == null || manaValueOf(game, { ...o, face: x.face }) <= spec.mvLe));
       if (!f) continue;
       faces[uid] = f.face;
       const script = scriptFor(game, o, f.face);
@@ -400,7 +430,7 @@ export const EFFECTS = {
       for (const t of legalTargets(game, { ...o, zone: 'stack', face: f.face, controller: p.id }, parts[0], p.id)) options.push({ value: `${uid}|${t}`, label: `Cast ${f.name} at ${targetName(game, t)}`, card: o.card });
     }
     if (!options.length) return `${p.name} has nothing to cast free`;
-    ask(game, { pid: p.id, kind: 'castFree', private: false, prompt: spec.fromTarget ? `${ctx.name}: cast it from your graveyard without paying its mana cost?` : `${ctx.name}: cast a spell with mana value ${spec.mvLe} or less from your hand free?`, options, min: 0, max: 1, resume: { faces, ...(spec.fromTarget && { fromGraveyard: true, exileAfter: !!spec.exileAfter }) } });
+    ask(game, { pid: p.id, kind: 'castFree', private: false, prompt: spec.fromTarget ? `${ctx.name}: cast it from your graveyard without paying its mana cost?` : spec.only ? `${ctx.name}: cast one of them without paying its mana cost?` : `${ctx.name}: cast a spell with mana value ${spec.mvLe} or less from your hand free?`, options, min: 0, max: 1, resume: { faces, ...(spec.fromTarget && { fromGraveyard: true, exileAfter: !!spec.exileAfter }) } });
     return `${p.name} may cast a spell free`;
   },
   castTransformed(game, ctx) {
@@ -1426,9 +1456,9 @@ export const EFFECTS = {
     const tops = eff?.each ? game.players.filter((x) => !x.lost).flatMap((x) => zoneList(game, 'library', x.id).slice(0, n)) : zoneList(game, 'library', p.id).slice(0, n);
     for (const u of tops) {
       const { obj } = moveObject(game, game.objects.get(u), 'exile', { by: null, quiet: true });
-      if (obj) { obj.playableBy = { pid: p.id, turn: game.turn?.number, ...(eff?.untilNext && { untilNext: true }), ...(eff?.anyMana && { anyMana: true }) }; names.push(game.cardName(obj)); }
+      if (obj) { obj.playableBy = { pid: p.id, turn: game.turn?.number, ...(eff?.untilNext && { untilNext: true }), ...(eff?.whileExiled && { whileExiled: true }), ...(eff?.anyMana && { anyMana: true }) }; names.push(game.cardName(obj)); }
     }
-    return names.length ? `${p.name} exiled ${names.join(', ')} and may play ${names.length === 1 ? 'it' : 'them'} ${eff?.untilNext ? 'until the end of their next turn' : 'this turn'}` : null;
+    return names.length ? `${p.name} exiled ${names.join(', ')} and may play ${names.length === 1 ? 'it' : 'them'} ${eff?.whileExiled ? 'for as long as they stay exiled' : eff?.untilNext ? 'until the end of their next turn' : 'this turn'}` : null;
   },
   // A token that's a copy of the target (or of the source): { copyToken: n } or { copyToken: n, to: 'self' }.
   // Melee: +1/+1 for each opponent you attacked with a creature this combat (a planeswalker's or battle's
@@ -1861,7 +1891,9 @@ export const EFFECTS = {
   discardOrLose(game, ctx, spec) {
     const r = game.objects.get(ctx.stackUid)?.resolving || {};
     const st = (r.onyx ||= { round: 0, i: 0, said: [] });
-    const opps = game.players.filter((x) => !x.lost && x.id !== ctx.controller).map((x) => x.id);
+    // `all`: each player, you too, in turn order from you (Veils of Fear)
+    const opps = spec.all ? [...game.players.slice(game.players.findIndex((x) => x.id === ctx.controller)), ...game.players.slice(0, game.players.findIndex((x) => x.id === ctx.controller))].filter((x) => !x.lost).map((x) => x.id)
+      : game.players.filter((x) => !x.lost && x.id !== ctx.controller).map((x) => x.id);
     if (ctx.answer && st.round < spec.times) {
       const pid = opps[st.i];
       const card = ctx.answer.find((u) => zoneList(game, 'hand', pid).includes(u));
@@ -1878,7 +1910,7 @@ export const EFFECTS = {
       }
     }
     delete r.onyx;
-    return st.said.length ? st.said.join(', ') : 'each opponent discarded';
+    return st.said.length ? st.said.join(', ') : spec.all ? 'each player discarded' : 'each opponent discarded';
   },
   // "Discard up to two cards, then draw that many cards." (Daretti, Jaya Ballard) { discardThenDraw: 2 }
   discardThenDraw(game, ctx, n) {

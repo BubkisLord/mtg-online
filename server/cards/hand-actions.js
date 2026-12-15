@@ -423,6 +423,8 @@ export function handActions(card, info = null) {
         : list ? { on: 'pick', filter: 'creature', what: `${/^[AEIOU]/.test(list[1]) ? 'an' : 'a'} ${list[1]}` } : permanentsOf(cuts(m[1]), { self: true });
       if (where) found.push([m.index, { kind: 'regenerate', ...where, label: `Regenerate ${where.what}${ask(where)}` }]);
     }
+    // "Venture into the dungeon": choose a dungeon or the next room; the room's ability triggers
+    if ((m = /\bventure into the dungeon\b/i.exec(text))) found.push([m.index, { kind: 'venture', label: 'Venture into the dungeon…' }]);
     // Monstrosity N: put N +1/+1 counters on ~ and it becomes monstrous (once)
     if ((m = /\bMonstrosity (\d+|X)\b/.exec(text))) found.push([m.index, { kind: 'monstrosity', n: m[1] === 'X' ? null : Number(m[1]), label: `Monstrosity ${m[1]}${m[1] === 'X' ? '…' : ''}` }]);
     // Fights and bites: "Target creature you control fights target creature you don't control", "~ fights
