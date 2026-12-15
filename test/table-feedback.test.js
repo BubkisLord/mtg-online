@@ -88,3 +88,17 @@ test('target arrows come from the top of the stack, or the hovered item', () => 
   assert.deepEqual(stackTargetLinks(st).map((l) => l.to), ['s1']);
   assert.deepEqual(stackTargetLinks({ ...st, zones: { ...st.zones, stack: [] } }), []);
 });
+
+test('a player who goes out while the game goes on is reported once, with why', () => {
+  const three = () => ({ ...base(), players: [{ id: 'me', life: 20 }, { id: 'opp', life: 20 }, { id: 'third', life: 20 }] });
+  const prev = three(), next = three();
+  next.players[1] = { id: 'opp', life: 0, lost: true, lossReason: 'life' };
+  next.players[2] = { id: 'third', life: 20, conceded: true, lost: true, lossReason: 'concede' };
+  assert.deepEqual(diffState(prev, next, { me: 'me', events: ev }).eliminated, [{ pid: 'opp', reason: 'life' }, { pid: 'third', reason: 'concede' }]);
+  // already out before: nothing new
+  assert.deepEqual(diffState(next, next, { me: 'me', events: ev }).eliminated, []);
+  // the game ended: the results screen shows it instead
+  assert.deepEqual(diffState(prev, { ...next, phase: 'over' }, { me: 'me', events: ev }).eliminated, []);
+  // a resync (no events) shows nothing
+  assert.deepEqual(diffState(prev, next, { me: 'me', events: [] }).eliminated, []);
+});

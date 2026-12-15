@@ -830,6 +830,7 @@ Simplifications, for now: attack triggers resolve before blockers are declared (
 - [x] Leaving the stack: a resolving spell sends out a ring in its controller's colour and then flies to where it goes (a permanent lands on the battlefield, not just pops in); a resolved ability swells and fades; a fizzled one gets a grey ring and "Fizzled"; a countered spell jolts, drains of colour and cracks under "Countered" before it falls into the graveyard. Read from the `resolve` and `countered` events, since the server moves those cards quietly.
 - [x] Turn sweep: each new turn a band in the active player's colour sweeps across the middle of the table with "Your turn" (bold) or "Sam's turn" (quieter) and the turn number, in place of the small toast; never takes clicks; a toast again with animations off.
 - [x] Combat damage numbers: each creature that takes combat damage has a red −N pop off it as the blow lands (from where it stood, if it died), as players already did.
+- [x] A player going out while the game goes on (free-for-all, Commander): their plate shakes, a crack runs across it and it greys; a red band says "Cora is out", why (out of life, conceded …) and how many are left, and the next turn's band waits for it. Plate shakes move with `translate` now, so a duel plate keeps its centring (`test/table-feedback.test.js`).
 
 *Learning (game-night feedback, 14 Dec 2026)*
 
