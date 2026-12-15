@@ -16,6 +16,7 @@ import { orderedHand, saveHandOrder, layoutHand, gapIndex } from './hand.js';
 import { castCard } from './actions.js';
 import { objectActions, libraryActions, opponentLibraryActions, playerActions, moveObj, tapObj, needsCast, canCast, whyNotCast, landNow, playFromHand, resolveStackObj, zoneOf, targetLabel, tokenActions } from './actions.js';
 import { snapshot, playEvents, finishAll } from './anim.js';
+import { showRolls } from './dice.js';
 import { renderOverlays } from './overlays.js';
 import { diffState, playFeedback, stackTargetLinks, dismissSpotlight } from './feedback.js';
 import { mountCoach } from './coach.js';
@@ -1122,6 +1123,7 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     }
     ctx.shownState = state;
     if (events?.length) eventEffects(events);
+    if (before && events?.length) showRolls(ctx, events);
   }
 
   function renderStack(live) {
