@@ -899,4 +899,4 @@
 .tb-mp-color { border-color: rgba(var(--mc), .55); background: linear-gradient(180deg, rgba(var(--mc), .22), rgba(var(--mc), .06)); }
 .tb-mp-color:hover:not(:disabled), .tb-mp-color:focus-visible { border-color: rgb(var(--mc)); box-shadow: 0 0 calc(var(--u) * 16) rgba(var(--mc), .55); }
 .tb-mp-slot.on { border-color: rgb(var(--mc)); background: rgba(var(--mc), .25); box-shadow: 0 0 calc(var(--u) * 10) rgba(var(--mc), .45); }
-.tb-mp-color .ms-fallback, .tb-mp-slot .ms-fallback { display: grid; place-items: center; width: calc(var(--u) * 36); height: calc(var(--u) * 36); border-radius: 50%; background: rgb(var(--mc)); color: #1a120c; font: 700 calc(var(--ut) * 15) var(--tb-sans); }
+.tb-mp-color .ms-fallback, .tb-mp-slot .ms-fallback { display: grid; place-items: center; width: calc(var(--u) * 36); height: calc(var(--u) * 36); border-radius: 50%; background: rgb(var(--mc)); color: #1a120c; font: 700 max(12px, calc(var(--ut) * 15)) var(--tb-sans); }
