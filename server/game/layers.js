@@ -28,9 +28,13 @@ function tokenKeywords(text = '') {
   return ks;
 }
 
+// What a permanent is a copy of right now: "becomes a copy of … until end of turn" (o.temp.copied), "…
+// until your next turn" (o.untilTurn), else for good (o.copied: Clone, or "becomes a copy of" with no end).
+export const copyOf = (o) => o?.temp?.copied || [...(o?.untilTurn || [])].reverse().find((e) => e.copied)?.copied || o?.copied || null;
+
 // The face an object shows: its type line, printed P/T, keywords and text.
 export function faceOf(game, o) {
-  if (o.copied) return copiedFace(game, o);
+  if (copyOf(o)) return copiedFace(game, o);
   const card = game.card(o.card);
   const f = card?.faces?.[o.face || 0];
   const split = card?.layout === 'split';
@@ -49,19 +53,20 @@ export function faceOf(game, o) {
 // face, with the clone's exceptions: another name, types added in front ("an artifact in addition
 // to its other types") or as subtypes ("a Dragon"), not legendary, keywords it also has.
 function copiedFace(game, o) {
-  const c = o.copied;
+  const c = copyOf(o);
   const f = faceOf(game, { card: c.card, token: c.token, face: c.face || 0, addTypes: o.addTypes });
   let type = String(f.type);
   if (c.notLegendary) type = type.replace(/\bLegendary\s+/, '');
   for (const t of [...(c.front || [])].reverse()) if (!new RegExp(`\\b${t}\\b`).test(type)) type = `${t} ${type}`;
   for (const t of c.sub || []) if (!new RegExp(`\\b${t}\\b`).test(type)) type = type.includes('—') ? `${type} ${t}` : `${type} — ${t}`;
-  return { ...f, name: c.name || f.name, type, keywords: [...f.keywords, ...(c.keywords || [])] };
+  return { ...f, name: c.name || f.name, type, keywords: [...f.keywords, ...(c.keywords || [])], ...(c.pt && { pt: c.pt }) };
 }
 
 // The script of what an object shows (a token's own, if it has one; a face-down card none).
 export function scriptOf(game, o) {
   if (!o || o.faceDown) return null;
-  if (o.copied) return scriptOf(game, { card: o.copied.card, token: o.copied.token, face: o.copied.face || 0 });
+  const cp = copyOf(o);
+  if (cp) return scriptOf(game, { card: cp.card, token: cp.token, face: cp.face || 0 });
   if (o.token && !o.token.spellCopy) return o.token.script || null;
   const card = game.card(o.card);
   if (!card) return null;
@@ -135,7 +140,7 @@ function compute(game, o) {
   const f = faceOf(game, o);
   if (o.faceDown) return { name: 'Face-down', type: 'Creature', creature: true, power: 2, toughness: 2, keywords: new Set(), colors: [], text: '' };
   const keywords = new Set(f.keywords.map((k) => String(k).toLowerCase()));
-  if (o.token || o.copied?.token) for (const k of tokenKeywords(f.text)) keywords.add(k);
+  if (o.token || copyOf(o)?.token) for (const k of tokenKeywords(f.text)) keywords.add(k);
   for (const k of o.temp?.keywords || []) keywords.add(CAMEL[String(k).toLowerCase()] || String(k).toLowerCase());
   for (const e of o.untilTurn || []) if (e.keyword) keywords.add(e.keyword); // "until your next turn" (Throne of the Dead Three: hexproof)
   const c = { name: f.name, type: String(f.type), creature: isCreatureType(String(f.type)), keywords, colors: o.addColors?.length ? [...new Set([...(f.colors || []), ...o.addColors])] : f.colors, text: f.text, power: null, toughness: null };
@@ -167,7 +172,7 @@ function compute(game, o) {
   if (!o.temp?.pt) for (const s of statics) if (s.basePt && matches(game, s.filter, o, s)) [p, t] = s.basePt;
   // a characteristic-defining P/T ("~'s power and toughness are each equal to the number of artifacts
   // you control", layer 7a); while it's being counted, it reads as 0 (a count can include itself)
-  const cda = !o.temp?.pt && !anim?.pt && !o.copied && scriptOf(game, o)?.cdaPt;
+  const cda = !o.temp?.pt && !anim?.pt && !copyOf(o) && scriptOf(game, o)?.cdaPt;
   if (cda) {
     let n = 0;
     if (!cdaReading.has(o.uid)) { cdaReading.add(o.uid); try { n = countOf(game, cda.count, { controller: o.controller, source: o.uid }); } finally { cdaReading.delete(o.uid); } }
