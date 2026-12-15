@@ -408,7 +408,9 @@ function spellPlay(st, pid, opp, hand, castable, step) {
       }
       // burn: a lethal shot at any opponent first
       if (dmg) { const dead = best(opps.filter((p) => t.legal.includes(p.id) && p.life <= dmg), (p) => -p.life); if (dead) return cast([dead.id]); }
-      const objs = t.legal.map((u) => st.objects[u]).filter(theirs);
+      // "costs {3} less to cast if it targets a tapped creature": only aimed at tapped ones (it may not afford the rest)
+      const tappedOnly = /less to cast if it targets a tapped/i.test(text);
+      const objs = t.legal.map((u) => st.objects[u]).filter((x) => theirs(x) && (!tappedOnly || x.tapped));
       const kill = best(objs.filter((x) => isCreature(st, x) && (!dmg || pt(st, x)[1] <= dmg)), aim);
       const walker = best(objs.filter((x) => isWalker(st, x) && (!dmg || (x.counters?.loyalty || 0) <= dmg)), aim);
       const pick = best([kill, walker].filter(Boolean), aim);
