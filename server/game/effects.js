@@ -1950,16 +1950,20 @@ export const EFFECTS = {
   },
   // "Return that card to the battlefield at the beginning of the next end step" (Daretti's emblem): the
   // card the trigger is about, remembered by uid. { returnAtEndStep: true }
-  returnAtEndStep(game, ctx) {
+  // { returnAtEndStep: 'hand' }: to its owner's hand instead (The Scarab God)
+  returnAtEndStep(game, ctx, how) {
     const uid = ctx.event?.newUid ?? ctx.event?.uid;
     const o = uid && game.objects.get(uid);
     if (!o || o.zone !== 'graveyard') return null;
-    (game.delayed ||= []).push({ step: 'end', afterTurn: -1, controller: ctx.controller, card: o.card, do: [{ returnUid: uid }], text: `${ctx.name}: return ${game.cardName(o)} to the battlefield` });
+    const hand = how === 'hand';
+    (game.delayed ||= []).push({ step: 'end', afterTurn: -1, controller: ctx.controller, card: o.card, do: [{ returnUid: hand ? { uid, to: 'hand' } : uid }], text: `${ctx.name}: return ${game.cardName(o)} to ${hand ? "its owner's hand" : 'the battlefield'}` });
     return `${game.cardName(o)} returns at the beginning of the next end step`;
   },
-  returnUid(game, ctx, uid) {
+  returnUid(game, ctx, v) {
+    const uid = v?.uid ?? v;
     const o = game.objects.get(uid);
     if (!o || o.zone !== 'graveyard') return 'it has left the graveyard';
+    if (v?.to === 'hand') { moveObject(game, o, 'hand', { by: null, quiet: true }); return `${game.cardName(o)} returned to its owner's hand`; }
     moveObject(game, o, 'battlefield', { by: null, quiet: true, controller: o.owner });
     return `${game.cardName(o)} returned to the battlefield`;
   },

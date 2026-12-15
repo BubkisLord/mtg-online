@@ -119,11 +119,11 @@ export function matches(game, filter, target, ctx = {}) {
     const pw = /^power(\d+)$/.exec(q);
     if (pw) { if (!((live(game, o).power ?? 0) >= Number(pw[1]))) return false; continue; }
     // powerLe2, tough4 (4 or greater), toughLe2, mv4 (mana value 4 or greater), mvLe3, noCounters
-    const st = /^(power|tough|mv)(Le)?(\d+)$/.exec(q);
+    const st = /^(power|tough|mv)(Le|Eq)?(\d+)$/.exec(q);
     if (st) {
       const c = st[1] === 'mv' ? null : live(game, o);
       const v = st[1] === 'mv' ? manaValueOf(game, o) : st[1] === 'power' ? c.power ?? 0 : c.toughness ?? 0;
-      if (st[2] ? v > Number(st[3]) : v < Number(st[3])) return false;
+      if (st[2] === 'Eq' ? v !== Number(st[3]) : st[2] ? v > Number(st[3]) : v < Number(st[3])) return false; // mvEq2: exactly (Spell Snare)
       continue;
     }
     // "of the chosen type": the source's chosen creature type (Herald's Horn, Patchwork Banner; a spell's
