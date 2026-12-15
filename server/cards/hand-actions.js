@@ -423,6 +423,27 @@ export function handActions(card, info = null) {
         : list ? { on: 'pick', filter: 'creature', what: `${/^[AEIOU]/.test(list[1]) ? 'an' : 'a'} ${list[1]}` } : permanentsOf(cuts(m[1]), { self: true });
       if (where) found.push([m.index, { kind: 'regenerate', ...where, label: `Regenerate ${where.what}${ask(where)}` }]);
     }
+    // Monstrosity N: put N +1/+1 counters on ~ and it becomes monstrous (once)
+    if ((m = /\bMonstrosity (\d+|X)\b/.exec(text))) found.push([m.index, { kind: 'monstrosity', n: m[1] === 'X' ? null : Number(m[1]), label: `Monstrosity ${m[1]}${m[1] === 'X' ? '…' : ''}` }]);
+    // Fights and bites: "Target creature you control fights target creature you don't control", "~ fights
+    // up to one target creature", "you may have it fight target creature …", "Choose target creature you
+    // control and target creature an opponent controls. … those creatures fight each other"
+    {
+      const two = /\b[Cc]hoose (target creature you control) and (target creature (?:you don't control|an opponent controls))\b/.exec(text);
+      const fm = two && /\bthose creatures fight each other\b/.test(text) ? null : /\b(?:(?:you may )?have )?(target creature you control|~|it|this creature|enchanted creature|equipped creature) (fights?|deals damage equal to its power to) (?:up to one |another )?(target (?:creature|creature or planeswalker)\b[^.,]*?|any target)(?=\.|,|$)/i.exec(text);
+      const first = two ? two[1] : fm?.[1];
+      const second = two ? two[2] : fm?.[3];
+      if (first && second && !(fm && isCondition(text, fm.index) && !/^(?:when|whenever|at the beginning)\b/i.test(text.slice(0, fm.index).split(/\. |\n/).pop()))) {
+        // "it": ~ itself when the sentence is about ~ ("Whenever this creature is dealt damage, it fights …"),
+        // else the creature the trigger is about ("you may have it fight …"), which you click
+        const itSelf = /^it$/i.test(first) && !/^(?:you may )?have /i.test(fm[0]) && /\bthis creature\b|~/i.test(text.slice(0, fm.index).split(/\. |\n/).pop());
+        const one = /^target/i.test(first) ? permanentsOf([first]) : /^(enchanted|equipped)/i.test(first) ? { on: 'attached', what: first.toLowerCase() } : /^(~|this creature)$/i.test(first) || itSelf ? { on: 'self', what: '~' } : { on: 'pick', filter: 'creature', what: 'a creature' };
+        const other = /^any target$/i.test(second) ? { on: 'pick', filter: 'creature|planeswalker', what: 'a creature or planeswalker' } : permanentsOf([second]);
+        const bite = !!fm && /deals damage/i.test(fm[2]);
+        if (one && other) found.push([two ? two.index : fm.index, { kind: 'fight', bite, first: one.on, ...(one.filter && { firstFilter: one.filter }), firstWhat: one.what, filter: other.filter, what: other.what,
+          label: `${one.on === 'self' ? '~' : cap(one.what)} ${bite ? 'deals damage equal to its power to' : 'fights'} ${other.what}…` }]);
+      }
+    }
     for (m of text.matchAll(/\bgoad (.+)$/gi)) {
       const where = permanentsOf(cuts(m[1]));
       if (where) found.push([m.index, { kind: 'goad', ...where, label: `Goad ${where.what}${ask(where)}` }]);

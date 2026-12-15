@@ -276,6 +276,7 @@ function collectNow(game, ev, memo) {
   // "Whenever the Ring tempts you"
   if (ev.type === 'voted') each('playersVoted', () => true); // "Whenever players finish voting"
   if (ev.type === 'ringTempts') each('ringTempts', (x) => x.controller === ev.pid);
+  if (ev.type === 'monstrous') each('monstrous', (x) => x.uid === ev.uid); // "When ~ becomes monstrous"
   // "Whenever you put one or more +1/+1 counters on ~ / on a creature you control"
   if (ev.type === 'countersPut') {
     const x = game.objects.get(ev.uid);

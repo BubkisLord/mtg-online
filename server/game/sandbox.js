@@ -835,6 +835,26 @@ export const SANDBOX = {
         break;
       }
       // Digging: the top cards in the table's choice prompt (private), then the usual dig
+      // Monstrosity N (once): +1/+1 counters on ~, and it becomes monstrous
+      case 'monstrosity': {
+        onField(o.uid, 'it');
+        said = runEffect(game, { monstrosity: n }, ctx);
+        break;
+      }
+      // A fight (each deals damage equal to its power to the other) or a bite (one way): ~, what it's
+      // attached to, or a creature you click, and then the creature you click to fight
+      case 'fight': {
+        const picks = Array.isArray(a.targets) ? a.targets : [];
+        const firstUid = act.first === 'self' ? o.uid : act.first === 'attached' ? o.attachedTo : picks[0];
+        const secondUid = act.first === 'pick' ? picks[1] : picks[0];
+        const one = onField(firstUid, act.firstWhat || 'a creature');
+        const two = onField(secondUid, act.what);
+        if (one.uid === two.uid) throw new GameError('Choose two different creatures');
+        if (act.firstFilter && !matches(game, act.firstFilter, one, { controller: p.id, source: o.uid })) throw new GameError(`Choose ${act.firstWhat}`);
+        if (!matches(game, act.filter, two, { controller: p.id, source: o.uid })) throw new GameError(`Choose ${act.what}`);
+        said = runEffect(game, { [act.bite ? 'bite' : 'fight']: 'targets' }, { ...ctx, targets: [one.uid, two.uid] });
+        break;
+      }
       // Counter a spell (or ability) you click on the stack; "unless its controller pays {3}" asks them
       case 'counterSpell': {
         const t = game.objects.get(picked());

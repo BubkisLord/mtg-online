@@ -700,6 +700,17 @@ export function byHandActions(ctx, uid, card, { graveyard = false } = {}) {
         if (!t) return;
         act.targets = [t];
       }
+      if (a.kind === 'fight') { // the first creature (when it isn't ~ or what ~ is attached to), then the other
+        const targets = [];
+        if (a.first === 'pick') {
+          const t1 = await onTable(`${name}: click ${a.firstWhat}`, fits(a.firstFilter || 'creature'));
+          if (!t1) return;
+          targets.push(t1);
+        }
+        const t2 = await onTable(`${name}: click ${a.what} to ${a.bite ? 'deal the damage to' : 'fight'}`, (t) => fits(a.filter)(t) && !targets.includes(t));
+        if (!t2) return;
+        act.targets = [...targets, t2];
+      }
       if (a.kind === 'counterSpell') { // click the spell (or ability) on the stack
         const spells = (state.zones.stack || []).filter((u) => u !== uid && (a.abilities || !state.objects[u]?.ability)).reverse();
         if (!spells.length) { ctx.ui.toast?.(`${name}: there is no spell to counter`); return; }
