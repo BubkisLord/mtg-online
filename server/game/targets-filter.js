@@ -93,6 +93,8 @@ export function matches(game, filter, target, ctx = {}) {
     // "target equipped creature": any Equipment (or Aura) attached to it
     if (q === 'isEquipped' || q === 'isEnchanted') { const t = q === 'isEquipped' ? 'Equipment' : 'Aura'; if (!game.zones.battlefield.some((u) => { const x = game.objects.get(u); return x?.attachedTo === o.uid && hasType(characteristics(game, x).type, t); })) return false; continue; }
     if (q === 'withCounter') { if (!Object.values(o.counters || {}).some((n) => n > 0)) return false; continue; }
+    if (q === 'withPlusCounter') { if (!(o.counters?.['+1/+1'] > 0)) return false; continue; }
+    if (q === 'attackingOrBlocking') { if (!o.attacking && !o.blocking) return false; continue; }
     if (q === 'basic') { if (!hasType(line, 'Basic')) return false; continue; }
     if (q === 'yourGraveyard') { if (o.zone !== 'graveyard' || o.owner !== ctx.controller) return false; continue; }
     if (COLOR[q]) { if (!colorsOf(game, o).includes(COLOR[q])) return false; continue; }

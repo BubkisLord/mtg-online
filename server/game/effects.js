@@ -921,6 +921,16 @@ export const EFFECTS = {
     }
     return out.join(', ') || null;
   },
+  // "Discard all the cards in your hand, then draw that many cards."
+  wheelHand(game, ctx) {
+    const pid = ctx.controller;
+    const hand = [...zoneList(game, 'hand', pid)];
+    for (const u of hand) moveObject(game, game.objects.get(u), 'graveyard', { by: pid, quiet: true });
+    if (!hand.length) return null;
+    (game.trig ||= []).push({ type: 'discards', pid, n: hand.length });
+    drawCards(game, pid, hand.length);
+    return `${game.playerName(pid)} discarded their hand and drew ${hand.length}`;
+  },
   // "put its counters on target creature you control": each kind the dead creature had (ctx.event.snap)
   countersFromEvent(game, ctx) {
     const had = ctx.event?.snap?.counters || {};

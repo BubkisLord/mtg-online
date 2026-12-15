@@ -28,6 +28,7 @@ export const KEYWORDS = {
   defender: { glossary: 'defender', rules: 'combat' },
   fear: { glossary: 'fear', rules: 'combat' },
   intimidate: { glossary: 'intimidate', rules: 'combat' },
+  skulk: { glossary: 'skulk', rules: 'combat' },
   hexproof: { glossary: 'hexproof', rules: 'targeting' },
   shroud: { glossary: 'shroud', rules: 'targeting' },
   indestructible: { glossary: 'indestructible', rules: 'sba' },
