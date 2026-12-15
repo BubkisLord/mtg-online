@@ -835,6 +835,6 @@
 .tb-fb-item.ok .tb-static { box-shadow: 0 0 calc(var(--u) * 14) rgba(140,200,255,.55); border-radius: 4%; }
 .tb-fb-item:hover { transform: translateY(-36%) scale(1.36); z-index: 5; }
 .tb-fb-cost { position: absolute; left: 50%; top: 4%; transform: translateX(-50%); white-space: nowrap; z-index: 2;
-  padding: .1em .5em; border-radius: 1em; background: rgba(20,24,32,.9); color: #dfe8f5; font-size: calc(var(--u) * 12); border: 1px solid rgba(160,190,230,.5); font-size: calc(var(--u) * 10); }
+  padding: .1em .5em; border-radius: 1em; background: rgba(20,24,32,.9); color: #dfe8f5; border: 1px solid rgba(160,190,230,.5); font-size: max(10px, calc(var(--ut) * 11)); }
 .tb-fb-cost .tb-pip { width: 1.1em; height: 1.1em; }
 .tb-fb-cost span { text-transform: capitalize; opacity: .8; margin-right: .2em; }
