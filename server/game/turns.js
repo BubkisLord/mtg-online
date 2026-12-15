@@ -239,7 +239,7 @@ function pauseAt(game, { skipOwnStops = false } = {}) {
   if (!skipOwnStops && ALWAYS_STOP.includes(step) && !(skips(active) && !mainPhasePlay(game, active.id))) return 'active';
   const others = game.players.filter((x) => !x.lost && x.id !== active.id && !isAway(x, now) && !passing(x)).filter((x) => {
     const st = stopsOf(x);
-    return st.full || (st.theirs.includes(step) && canActNow(game, x.id));
+    return st.full || (st.theirs.includes(step) && canAct(game, x.id));
   }).map((x) => x.id);
   return others.length ? { window: others } : null;
 }

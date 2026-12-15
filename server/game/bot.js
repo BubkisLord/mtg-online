@@ -50,6 +50,7 @@ const canBlock = (st, b, atk) => isCreature(st, b) && !b.tapped && !has(st, b, '
 
 export function decide(game, pid, rng = Math.random) {
   const st = game.stateFor(pid);
+  fodderFrom = fodderPicker(st, pid);
   const me = st.players.find((p) => p.id === pid);
   if (!me || me.lost) return null;
 
@@ -89,6 +90,12 @@ export function decide(game, pid, rng = Math.random) {
     const theirs = top && st.objects[top]?.controller !== pid;
     const counter = theirs && (st.mana?.responses || []).find((r) => r.counter && r.targets.includes(top));
     if (counter) return { type: 'cast', uid: counter.uid, face: counter.face, targets: [top] };
+    // An opponent's end step with nothing on the stack: crack a Clue, eat a Food with the mana it held up.
+    if (!top && st.turn.step === 'end' && st.turn.active !== pid) {
+      const hand = st.zones.byPlayer[pid].hand.map((u) => st.objects[u]).filter(Boolean);
+      const used = tokenPlay(st, pid, me, opp, hand, 'end');
+      if (used) return used;
+    }
     return { type: 'pass' };
   }
   if (pr || st.zones.stack.length) return null;
@@ -164,6 +171,8 @@ export function decide(game, pid, rng = Math.random) {
         if (best) return { type: 'activate', uid, index: ab.index, targets: [best.uid] };
       }
     }
+    const used = tokenPlay(st, pid, me, opp, hand, step);
+    if (used) return used;
     return step === 'main1' ? { type: 'nextStep', to: 'attackers' } : { type: 'nextStep' };
   }
   if (step === 'attackers' && c && !c.declared) {
@@ -186,6 +195,7 @@ export function decide(game, pid, rng = Math.random) {
     return { type: 'nextStep' }; // confirm (no attackers: combat goes by)
   }
   if (step === 'blockers' && c?.declared && c.waiting?.length) return null; // the defender is choosing
+  if (step === 'blockers' && c?.declared) { const pump = combatPump(st, pid); if (pump) return pump; }
   return { type: 'nextStep' };
 }
 
@@ -196,15 +206,27 @@ export function decide(game, pid, rng = Math.random) {
 // Kicker: paid whenever it can be (as many times as it can, for multikicker).
 // An additional cost to discard a card: a land if it holds one, else its cheapest card.
 let pickFrom = null;
+// What it gives up for "Sacrifice a …" costs: tokens only, never a card. Utility tokens first (Food,
+// Clue, Blood…), then mana tokens, then the smallest creature token; nothing when it has none.
+let fodderFrom = () => null;
+function fodderPicker(st, pid) {
+  return (uids, n = 1, not = null) => {
+    const rank = (o) => (isCreature(st, o) ? 20 + pt(st, o)[0] : /Treasure|Gold|Powerstone/.test(o.token?.name || '') ? 10 : 0);
+    const picks = uids.map((u) => st.objects[u]).filter((o) => o && o.token && o.uid !== not && o.controller === pid && !o.isCommander)
+      .sort((x, y) => rank(x) - rank(y)).slice(0, n).map((o) => o.uid);
+    return picks.length < n ? null : n === 1 ? picks[0] : picks;
+  };
+}
 const kick = (f) => ({
   ...(f?.kicker?.max > 0 && { kicked: f.kicker.multi ? f.kicker.max : true }),
   ...(f?.discard?.length && pickFrom && { discard: pickFrom(f.discard) }),
+  ...(f?.sacrifice && fodderFrom(f.sacrifice) && { sacrifice: fodderFrom(f.sacrifice) }),
   ...(f?.hasX && !f.xLife && f.maxX > 0 && !(f?.kicker?.max > 0) && !f.needsHelp && { x: f.maxX }), // X spells: as big as it can pay
   // convoke / delve / improvise: only when mana alone can't, with the fewest helpers (the server's pick)
   ...(f?.needsHelp && f.help?.least && { convoke: f.help.least.convoke, delve: f.help.least.delve }),
 });
-// Whether the bot can pay a spell's additional costs (it never sacrifices for one).
-const payable = (f) => !f.sacrifice && (!f.discard || f.discard.length > 0) && (!f.needsHelp || !!f.help?.least);
+// Whether the bot can pay a spell's additional costs (a sacrifice only with a spare token).
+const payable = (f) => (!f.sacrifice || !!fodderFrom(f.sacrifice)) && (!f.discard || f.discard.length > 0) && (!f.needsHelp || !!f.help?.least);
 
 function spellPlay(st, pid, opp, hand, castable, step) {
   const oppCreatures = battlefield(st, opp.id).filter((o) => isCreature(st, o));
@@ -262,6 +284,102 @@ function spellPlay(st, pid, opp, hand, castable, step) {
       continue;
     }
     if (/draw|scry/i.test(text) && step === 'main2') return { type: 'cast', uid: o.uid, face: f.face, ...kick(f) };
+  }
+  return null;
+}
+
+// Sacrifice-for-value abilities: a permanent that sacrifices itself (Food, Clue, Blood, Map, Junk,
+// Mutagen tokens and cards like them), or one that sacrifices a token it has spare ("Sacrifice a Goblin:
+// 2 damage", "Sacrifice a Food: draw"). Paid with mana left over from untapped lands, never by spending
+// a Treasure. Sorcery-speed help (explore, +1/+1 counter, impulse draw) in the first main phase; card
+// draw, life gain and pings in the second, or at an opponent's end step (`when` 'end').
+// (Treasure and Gold need nothing here: auto-pay sacrifices them for mana when lands fall short.)
+const manaValue = (cost) => (String(cost || '').match(/\{[^}]+\}/g) || []).reduce((n, sym) => n + (/^\{\d+\}$/.test(sym) ? Number(sym.slice(1, -1)) : /^\{[WUBRGC](\/[WUBRGP])?\}$/.test(sym) ? 1 : 0), 0);
+function tokenPlay(st, pid, me, opp, hand, when) {
+  const spare = battlefield(st, pid).filter((o) => isLand(st, o) && !o.tapped).length;
+  const mine = battlefield(st, pid).filter((o) => isCreature(st, o)).sort((x, y) => pt(st, y)[0] - pt(st, x)[0]);
+  const lands = battlefield(st, pid).filter((o) => isLand(st, o)).length;
+  const late = when === 'main2' || when === 'end';
+  for (const [uid, list] of Object.entries(st.mana?.abilities || {})) {
+    const o = st.objects[uid];
+    if (!o) continue;
+    for (const ab of list) {
+      if (!ab.ok || ab.loyalty != null || ab.crew || ab.hasX) continue;
+      // which costs it pays: a sacrifice, life (keeping 8 to spare), counters off the permanent, the card
+      // exiled from its graveyard (encore, embalm, eternalize), or a spare land cycled from hand
+      const fromYard = o.zone === 'graveyard' && ab.from === 'graveyard';
+      const cycling = o.zone === 'hand' && ab.from === 'hand';
+      const onField = o.zone === 'battlefield' && !isLand(st, o);
+      if (!fromYard && !cycling && !onField) continue;
+      if (/gets \+\d+\/\+\d+/i.test(ab.text || '') && !/counter/i.test(ab.text || '')) continue; // pumps: in combat (combatPump)
+      if (ab.life && me.life - ab.life < 8) continue;
+      if (cycling) { // flooded: cycle a land in hand for a fresh card
+        if (!late || !isLand(st, o) || lands < 6 || !/draw|search/i.test(ab.text || '')) continue;
+      }
+      if (manaValue(ab.cost) > spare) continue;
+      if (/^\s*Equip/.test(ab.text || '')) continue;
+      let sacrifice = null;
+      if (ab.sacrifice) { // "Sacrifice a …": a spare token, never the source itself
+        sacrifice = fodderFrom(ab.sacrifice, ab.sacrificeN || 1, uid);
+        if (!sacrifice) continue;
+      }
+      const text = ab.text || '';
+      const go = (extra = {}) => ({ type: 'activate', uid, index: ab.index, ...(sacrifice && { sacrifice }), ...extra });
+      let discard = null;
+      if (ab.discard) { // Blood: rummage away a spare land
+        const extraLand = hand.find((h) => isLand(st, h) && ab.discard.includes(h.uid) && lands >= 4);
+        if (!extraLand) continue;
+        discard = extraLand.uid;
+      }
+      if (ab.targets) {
+        const dmg = Number(/deals? (\d+) damage/i.exec(text)?.[1] || 0);
+        if (dmg) { // a ping: something of theirs it kills, else their face
+          if (!late) continue;
+          const kill = ab.targets.map((u) => st.objects[u]).filter((x) => x && x.controller !== pid && isCreature(st, x) && pt(st, x)[1] <= dmg).sort((x, y) => pt(st, y)[0] - pt(st, x)[0])[0];
+          if (kill) return go({ targets: [kill.uid] });
+          // their face: only with a non-creature token to spare, or for the last points of life
+          const fodderIsBody = sacrifice && isCreature(st, st.objects[[].concat(sacrifice)[0]]);
+          if (opp && ab.targets.includes(opp.id) && (!fodderIsBody || opp.life <= dmg)) return go({ targets: [opp.id] });
+          continue;
+        }
+        if (/destroy|exile/i.test(text) && !/graveyard/i.test(text)) { // removal: their biggest creature
+          if (!late) continue;
+          const t = ab.targets.map((u) => st.objects[u]).filter((x) => x && x.controller !== pid && isCreature(st, x)).sort((x, y) => pt(st, y)[0] - pt(st, x)[0])[0];
+          if (t) return go({ targets: [t.uid] });
+          continue;
+        }
+        if (when !== 'main1') continue;
+        const t = mine.find((c) => ab.targets.includes(c.uid));
+        if (t && /explore|\+1\/\+1 counter/i.test(text)) return go({ targets: [t.uid] });
+        continue;
+      }
+      if (fromYard) { if (when === 'main1' && /token cop/i.test(text)) return go(); continue; }
+      if (cycling) return go();
+      if (/exile the top card/i.test(text)) { if (when === 'main1') return go(); continue; }
+      if (!late) continue;
+      if (/draw/i.test(text)) return go(discard ? { discard } : {});
+      const life = /gain (\d+) life/i.exec(text);
+      if (life && me.life <= (st.mode?.life || 20) - Number(life[1])) return go();
+    }
+  }
+  return null;
+}
+
+// After blocks: pump its unblocked attackers with spare land mana ("{R}: this creature gets +1/+0",
+// Firebreathing; "{1}: target creature gets +1/+1" aimed at one of them).
+function combatPump(st, pid) {
+  const spare = battlefield(st, pid).filter((o) => isLand(st, o) && !o.tapped).length;
+  const all = st.zones.battlefield.map((u) => st.objects[u]).filter(Boolean);
+  const free = battlefield(st, pid).filter((o) => o.attacking && !all.some((b) => b.blocking === o.uid)).sort((x, y) => pt(st, y)[0] - pt(st, x)[0]);
+  if (!free.length) return null;
+  for (const [uid, list] of Object.entries(st.mana?.abilities || {})) {
+    if (st.objects[uid]?.zone !== 'battlefield') continue;
+    for (const ab of list) {
+      if (!ab.ok || ab.loyalty != null || ab.sacrifice || ab.life || ab.hasX || /\{T\}|sacrifice/i.test(ab.cost || '')) continue;
+      if (!/gets \+[1-9]\d*\/\+\d+/i.test(ab.text || '') || manaValue(ab.cost) > spare || manaValue(ab.cost) === 0) continue;
+      if (ab.targets) { const t = free.find((o) => ab.targets.includes(o.uid)); if (t) return { type: 'activate', uid, index: ab.index, targets: [t.uid] }; continue; }
+      if (free.some((o) => o.uid === uid)) return { type: 'activate', uid, index: ab.index };
+    }
   }
   return null;
 }
