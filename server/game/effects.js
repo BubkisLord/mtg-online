@@ -11,7 +11,7 @@
 // An effect that needs a choice while resolving (scry, search) pauses resolution: the spell stays
 // on the stack, its controller chooses (triggers.js `choose`, or the scry look's peekDone), and
 // resolution carries on from that effect.
-import { moveObject, zoneList, drawCards, shuffleLibrary, removeObject, newObject, creatureTypesOf, cleanType, searchOptions, searchPut, searchWords, setController, graveyardOptions, graveyardPut } from './zones.js';
+import { moveObject, zoneList, drawCards, shuffleLibrary, removeObject, newObject, creatureTypesOf, cleanType, searchOptions, searchPut, searchWords, setController, graveyardOptions, graveyardPut, becomeCopy } from './zones.js';
 import { afterSpell, castFaces, maxX, costText, parseCost, taxFor, timingProblem, manaSources, sourcesFor, solve, applyPayment } from './mana.js';
 import { scriptByName } from '../cards/registry.js';
 import { characteristics, hasKeyword, isCreature, ringBearerOf } from './layers.js';
@@ -405,6 +405,16 @@ export const EFFECTS = {
     for (const o of list) (o.untilTurn ||= []).push({ pid: ctx.controller, ...spec });
     const what = spec.cantAttack ? "can't attack" : spec.pump ? `gets ${spec.pump[0] >= 0 ? '+' : ''}${spec.pump[0]}/${spec.pump[1] >= 0 ? '+' : ''}${spec.pump[1]}` : 'is affected';
     return list.length ? `${list.map((o) => game.cardName(o)).join(', ')} ${what} until ${game.playerName(ctx.controller)}'s next turn` : null;
+  },
+  // "This artifact becomes a copy of target artifact, creature, enchantment, or land until end of turn"
+  // (Mirage Mirror): { becomeCopy: { until: 'eot' | 'yourTurn' | null, keywords, notLegendary, pt }, to
+  // (what changes, 'self' by default), of (what it copies, 'target' by default; 'target2' for a second target) }.
+  becomeCopy(game, ctx, spec, eff) {
+    const src = objOf(game, who(game, ctx, eff.of || 'target').find((t) => !isPlayerId(game, t)));
+    if (!src || !['battlefield', 'graveyard', 'exile'].includes(src.zone)) return null;
+    const out = who(game, ctx, eff.to || 'self').map((t) => objOf(game, t)).filter((o) => o?.zone === 'battlefield' && o.uid !== src.uid)
+      .map((o) => becomeCopy(game, o, src, spec === true ? {} : spec, ctx.controller));
+    return out.join(', ') || null;
   },
   // Mad Wizard's Lair: "Draw three cards and reveal them. You may cast one of them without paying its mana cost."
   drawCastOneFree(game, ctx, n) {

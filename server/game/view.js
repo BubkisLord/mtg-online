@@ -9,7 +9,7 @@ import { landsAllowed } from './statics.js';
 import { combatWaitingOn, legalBlocks } from './combat.js';
 import { responsesFor, castTargetsFor, scriptFor, modesFor } from './effects.js';
 import { abilitiesFor } from './triggers.js';
-import { characteristics, isCreature, withStaticsMemo, ringBearerOf } from './layers.js';
+import { characteristics, isCreature, withStaticsMemo, ringBearerOf, copyOf } from './layers.js';
 import { legalTargets } from './targets.js';
 import { matches } from './targets-filter.js';
 import { DUNGEONS } from './dungeons.js';
@@ -65,7 +65,9 @@ function clientObj(game, o, pid) {
     out.live = { power: c.power, toughness: c.toughness, keywords: [...c.keywords] };
     if (c.goaders) out.goadedBy = [...new Set([...(o.goadedBy || []), ...c.goaders])]; // goaded by an Aura too
     // a Clone shows the card it copies (the frame), and remembers what it really is
-    if (o.copied?.card) Object.assign(out, { card: o.copied.card, face: o.copied.face || 0, cloneOf: o.card, live: { ...out.live, name: c.name, type: c.type } });
+    const cp = copyOf(o);
+    if (cp?.card) Object.assign(out, { card: cp.card, face: cp.face || 0, cloneOf: o.card, live: { ...out.live, name: c.name, type: c.type } });
+    else if (cp?.token) Object.assign(out, { card: null, token: cp.token, live: { ...out.live, name: c.name, type: c.type } }); // a copy of a token
   }
   if (resolving) out.resolving = true;
   const art = seen && out.card && game.playerById(o.owner)?.art?.[out.card];
