@@ -876,7 +876,7 @@
 
 /* mana colour picker (pickMana) */
 .tb-manapick .tb-mp-colors { display: flex; gap: calc(var(--u) * 10); justify-content: center; margin-top: calc(var(--u) * 14); }
-.tb-mp-color { display: flex; flex-direction: column; align-items: center; gap: calc(var(--u) * 6); padding: calc(var(--u) * 10) calc(var(--u) * 12); border-radius: calc(var(--u) * 12); border: 1px solid var(--tb-line-2); background: var(--tb-glass-2); color: var(--tb-ink); font: calc(var(--ut) * 13) var(--tb-sans); min-width: calc(var(--u) * 74); transition: transform .12s, border-color .12s, box-shadow .12s; }
+.tb-mp-color { display: flex; flex-direction: column; align-items: center; gap: calc(var(--u) * 6); padding: calc(var(--u) * 10) calc(var(--u) * 12); border-radius: calc(var(--u) * 12); border: 1px solid var(--tb-line-2); background: var(--tb-glass-2); color: var(--tb-ink); font: max(12px, calc(var(--ut) * 13)) var(--tb-sans); min-width: calc(var(--u) * 74); transition: transform .12s, border-color .12s, box-shadow .12s; }
 .tb-mp-color .ms { width: calc(var(--u) * 40); height: calc(var(--u) * 40); }
 .tb-mp-color:hover:not(:disabled), .tb-mp-color:focus-visible { transform: translateY(-2px); border-color: var(--tb-brass-hi); box-shadow: 0 0 calc(var(--u) * 14) rgba(236, 208, 138, .35); }
 .tb-mp-color:disabled { opacity: .4; cursor: default; }
@@ -899,4 +899,4 @@
 .tb-mp-color { border-color: rgba(var(--mc), .55); background: linear-gradient(180deg, rgba(var(--mc), .22), rgba(var(--mc), .06)); }
 .tb-mp-color:hover:not(:disabled), .tb-mp-color:focus-visible { border-color: rgb(var(--mc)); box-shadow: 0 0 calc(var(--u) * 16) rgba(var(--mc), .55); }
 .tb-mp-slot.on { border-color: rgb(var(--mc)); background: rgba(var(--mc), .25); box-shadow: 0 0 calc(var(--u) * 10) rgba(var(--mc), .45); }
-.tb-mp-color .ms-fallback, .tb-mp-slot .ms-fallback { display: grid; place-items: center; width: calc(var(--u) * 36); height: calc(var(--u) * 36); border-radius: 50%; background: rgb(var(--mc)); color: #1a120c; font: 700 calc(var(--ut) * 15) var(--tb-sans); }
+.tb-mp-color .ms-fallback, .tb-mp-slot .ms-fallback { display: grid; place-items: center; width: calc(var(--u) * 36); height: calc(var(--u) * 36); border-radius: 50%; background: rgb(var(--mc)); color: #1a120c; font: 700 max(12px, calc(var(--ut) * 15)) var(--tb-sans); }
