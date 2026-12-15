@@ -521,6 +521,17 @@ export const SANDBOX = {
     game.emit('token', { uid: made[0], uids: made, card: ref?.id || null, text: `${p.name} created ${count === 1 ? 'a' : count} ${token.name}${token.pt ? ` ${token.pt.join('/')}` : ''} token${count === 1 ? '' : 's'}.` }, { by: p.id });
   },
 
+  // Amass by hand (from an Army token's preview): { kind: 'Orc', n }. N +1/+1 counters on your Army,
+  // making a 0/0 black one first if you have none.
+  amass(game, p, a) {
+    const kind = clean(a.kind, 20);
+    if (!/^[A-Z][A-Za-z'-]*$/.test(kind)) throw new GameError('Name a creature type to amass');
+    const n = int(a.n, 'amass amount', 1, 99);
+    if (game.objects.size + 1 > LIMITS.objects) throw new GameError('There are too many objects in this game already');
+    const said = runEffect(game, { amass: { type: kind, n } }, { controller: p.id, source: null, name: 'Amass' });
+    game.emit('byHand', { uid: null, kind: 'amass', text: `${p.name}, by hand: ${said || `amass ${kind}s ${n}`}.` }, { by: p.id });
+  },
+
   // Carry out by hand one thing an unscripted card says (cards/hand-actions.js): { uid, i, kind, n?,
   // pid?, targets? }. `i` picks the action in the card's list, `kind` must match it (the list is
   // read again here, so a client can only ask for what the card's text says). An amount the text

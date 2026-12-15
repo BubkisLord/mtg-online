@@ -816,3 +816,35 @@ export function playerActions(ctx, pid) {
   }
   return A;
 }
+
+// A token's preview opened from a card ("Token: Orc Army" under Foray of Orcs): put copies onto the
+// battlefield, or, for an Army, amass with it. The parent's text gives the count ("create two …") and
+// the amass ("Amass Orcs 2"); the other counts are a click away in "More".
+const NUMBER_WORDS = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
+const singular = (w) => String(w).replace(/ies$/, 'y').replace(/(?<!s)s$/, '');
+export function tokenActions(ctx, { card, parent } = {}) {
+  const { state, me, send } = ctx;
+  if (!card || !me || state?.phase !== 'playing' || !state.players?.some((p) => p.id === me && !p.lost && !p.conceded)) return [];
+  const type = String(card.type || card.types || 'Token Creature');
+  const pt = Array.isArray(card.pt) && card.pt.length === 2 ? card.pt.map(String) : null;
+  const token = { name: card.name, types: type, colors: card.colors || [], text: card.text || '', ...(pt && { pt }), ...(card.id && { card: card.id }) };
+  const words = String(parent?.text || '').replace(/\n/g, ' ');
+  const esc = String(card.name).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const said = words.match(new RegExp(`\\bcreates? (a|an|one|two|three|four|five|six|seven|eight|nine|ten|\\d+)\\b[^.]*?\\b${esc} (?:artifact |enchantment |creature )*tokens?`, 'i'));
+  const n0 = said ? NUMBER_WORDS[said[1].toLowerCase()] || Number(said[1]) || 1 : 1;
+  const counts = [...new Set([n0, 1, 2, 3, 4, 5, 6, 8, 10])];
+  const A = counts.map((n, i) => ({
+    label: n === 1 ? 'Create' : `Create ${n}`, group: i < 3 ? 'primary' : 'create',
+    run: () => send({ type: 'token', ...token, count: n }),
+  }));
+  if (/\bArmy\b/.test(type) && /\bCreature\b/i.test(type)) {
+    const am = words.match(/\bAmass (\w+) (\d+)/i);
+    const kind = am ? singular(am[1]) : (type.match(/—\s*(\w+) Army/) || [])[1] || String(card.name).replace(/\s*Army$/, '') || 'Zombie';
+    const ns = [...new Set([...(am ? [Number(am[2])] : []), 1, 2, 3, 4, 5])];
+    ns.forEach((n, i) => A.splice(i === 0 ? 0 : A.length, 0, {
+      label: `Amass ${kind}s ${n}`, group: i === 0 ? 'primary' : 'amass',
+      run: () => send({ type: 'amass', kind, n }),
+    }));
+  }
+  return A;
+}

@@ -13,7 +13,7 @@ import { makeUI } from './ui.js';
 import { makeDrag } from './drag.js';
 import { layoutSeat, fitWidth } from './field.js';
 import { orderedHand, saveHandOrder, layoutHand, gapIndex } from './hand.js';
-import { objectActions, libraryActions, opponentLibraryActions, playerActions, moveObj, tapObj, needsCast, canCast, whyNotCast, landNow, playFromHand, resolveStackObj, zoneOf, targetLabel } from './actions.js';
+import { objectActions, libraryActions, opponentLibraryActions, playerActions, moveObj, tapObj, needsCast, canCast, whyNotCast, landNow, playFromHand, resolveStackObj, zoneOf, targetLabel, tokenActions } from './actions.js';
 import { snapshot, playEvents, finishAll } from './anim.js';
 import { renderOverlays } from './overlays.js';
 import { diffState, playFeedback, stackTargetLinks, dismissSpotlight } from './feedback.js';
@@ -29,7 +29,10 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     onLeave: onLeave || (() => root.dispatchEvent(new CustomEvent('table:leave', { bubbles: true }))),
   };
   ctx.send = (action) => { try { send?.(action); } catch (e) { console.error(e); } };
-  if (!ctx.preview) import('../preview.js').then((m) => { if (m?.openPreview) { ctx.preview = m; m.primeCards?.(ctx.cardCache || {}); } }).catch(() => { /* not built yet: built-in fallback */ });
+  // a token previewed from a card ("Token: Orc Army") can be created, or amassed, from its preview
+  const relatedActions = (r) => (r.component === 'token' && ctx.state ? tokenActions(ctx, r) : []);
+  ctx.preview?.setRelatedActions?.(relatedActions);
+  if (!ctx.preview) import('../preview.js').then((m) => { if (m?.openPreview) { ctx.preview = m; m.primeCards?.(ctx.cardCache || {}); if (!destroyed) m.setRelatedActions?.(relatedActions); } }).catch(() => { /* not built yet: built-in fallback */ });
 
   // ---------- skeleton ----------
   const el = {
@@ -1697,6 +1700,7 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
 
   function destroy() {
     coach.destroy();
+    ctx.preview?.setRelatedActions?.(null);
     document.removeEventListener('keydown', onKey);
     document.removeEventListener('keyup', onKeyUp);
     document.removeEventListener('keyup', onShiftUp);

@@ -8,6 +8,7 @@
 //                                                               .mtg-card[data-card] and .kw[data-term]; returns uninstall()
 //   getCardData(ref) / getCardByName(name) / primeCards(map)    cached card lookups (/api/cards)
 //   findTokenCard(card) / withTokenArt(card)                    a real token printing for an art-less token
+//   setRelatedActions(fn)                                      actions for a related card's preview (the table's tokens)
 //   isPreviewOpen()
 //
 // The chain is a row of panels, oldest on the left. Opening something *from* a panel (`from` = an element
@@ -254,6 +255,11 @@ function scriptingNote(card) {
   return el;
 }
 
+// What a related card's preview can do at the table (a token: "Create", "Amass Orcs 2"). The table
+// sets this while it is mounted: fn({ card, parent, component, name }) -> actions.
+let relatedActions = null;
+export function setRelatedActions(fn) { relatedActions = fn || null; }
+
 export async function openPreview(card, { anchor, face = 0, actions = [], from } = {}) {
   if (typeof card === 'string') card = await getCardData(card);
   if (!card) return null;
@@ -292,7 +298,7 @@ export async function openPreview(card, { anchor, face = 0, actions = [], from }
       a.classList.add('pv-busy');
       const c = (r.component === 'token' && await findTokenCard({ name: r.name })) || await getCardByName(r.name);
       a.classList.remove('pv-busy');
-      if (c) openPreview(c, { from: a });
+      if (c) openPreview(c, { from: a, actions: relatedActions?.({ card: c, parent: card, component: r.component, name: r.name }) || [] });
       else { a.classList.add('pv-missing'); a.title = `${r.name} is not in the card index`; }
     });
     tools.append(a);
@@ -338,7 +344,7 @@ function runAction(act) {
 // Bottom"); anything else ('counters', 'tools', 'other', …) -> the "More…" popover, under a heading per
 // group. Keyboard shortcuts (`key`) work wherever the action is shown, and are hinted with <kbd>.
 const PRIMARY_MAX = 4;
-const GROUP_LABEL = { primary: 'Actions', card: 'From the card', counters: 'Counters', tools: 'Tools', other: 'Other', move: 'Move' };
+const GROUP_LABEL = { primary: 'Actions', card: 'From the card', counters: 'Counters', tools: 'Tools', other: 'Other', move: 'Move', create: 'Create more', amass: 'Amass' };
 // 'card' (what the card's own text says: "Scry 2 (from Opt)") rides on the first row after the primary actions
 const isPrimary = (a) => !a.group || a.group === 'primary' || a.group === 'card';
 
