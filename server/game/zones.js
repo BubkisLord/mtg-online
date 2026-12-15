@@ -465,3 +465,12 @@ export function graveyardPut(game, pid, act, picks) {
   const where = act.to === 'hand' ? 'to their hand' : act.to === 'top' ? 'on top of their library' : `onto the battlefield${act.tapped ? ' tapped' : ''}`;
   return names.length ? `${game.playerName(pid)} put ${names.join(', ')} from a graveyard ${where}` : `${game.playerName(pid)} took nothing from the graveyard`;
 }
+
+// "If that spell is countered this way, exile it instead of putting it into its owner's graveyard" (Reject):
+// the countered card, now on top of its owner's graveyard, goes to exile
+export function exileCountered(game, spell) {
+  if (spell.ability || game.objects.get(spell.uid)?.zone === 'stack') return;
+  const yard = zoneList(game, 'graveyard', spell.owner);
+  const top = yard.length ? game.objects.get(yard[yard.length - 1]) : null;
+  if (top && top.card === spell.card) moveObject(game, top, 'exile', { by: null, quiet: true });
+}

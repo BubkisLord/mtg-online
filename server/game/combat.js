@@ -10,7 +10,7 @@
 // blockOrder (when it blocked: the attacker deals damage to its blockers in that order), blocked
 // (stays true once blocked). `permanents` is damage to planeswalkers and battles, taken off their
 // loyalty or defence counters.
-import { monarchChanged } from './effects.js';
+import { monarchChanged, regenStops } from './effects.js';
 import { GameError } from './errors.js';
 import { staticsOf, lifeGained } from './statics.js';
 import { parseCost, solve, manaSources, sourcesFor, applyPayment } from './mana.js';
@@ -145,7 +145,11 @@ export function leaveDamageStep(game) {
     if (!o || o.zone !== 'battlefield' || !isCreature(game, o)) continue;
     const { toughness } = ptOf(game, o);
     const lethal = (toughness != null && (toughness <= 0 || o.damage >= toughness)) || (d.deathtouch.includes(uid) && o.damage > 0);
-    if (lethal) dead.push(o);
+    if (!lethal) continue;
+    const destroyed = !(toughness != null && toughness <= 0); // 0 toughness isn't destruction: no indestructible or regeneration
+    if (destroyed && hasKeyword(game, o, 'indestructible')) continue;
+    if (destroyed && regenStops(game, o)) { game.emit('regenerate', { uid, text: `${game.cardName(o)} regenerated (tapped, damage removed, out of combat).` }, { by: null, manual: false }); continue; }
+    dead.push(o);
   }
   if (!dead.length) return;
   const names = dead.map((o) => game.cardName(o));
@@ -160,6 +164,11 @@ export function endCombat(game) {
     if (o?.sacrificeAtEndCombat && o.sacrificeAtEndCombat === game.turn?.number) {
       game.emit('ringSacrifice', { uid, text: `${game.playerName(o.controller)} sacrifices ${game.cardName(o)} (it blocked a Ring-bearer).` }, { by: null, manual: false });
       moveObject(game, o, 'graveyard', { by: o.controller, quiet: true, sacrifice: true });
+    }
+    // Myriad's token copies are exiled at end of combat
+    if (o?.exileAtEndCombat != null && o.exileAtEndCombat === game.turn?.number) {
+      game.emit('myriadExile', { uid, text: `${game.cardName(o)} (a myriad copy) is exiled at end of combat.` }, { by: null, manual: false });
+      moveObject(game, o, 'exile', { by: null, quiet: true });
     }
   }
   for (const uid of game.zones.battlefield) {

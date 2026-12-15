@@ -415,6 +415,14 @@ export function handActions(card, info = null) {
       found.push([m.index, { kind: 'divided', n, creatures, label: `${n ?? 'X'} damage divided among ${creatures ? 'creatures and planeswalkers' : 'any targets'}…` }]);
     }
     if ((m = /\bproliferate\b/i.exec(text))) found.push([m.index, { kind: 'proliferate', label: 'Proliferate…' }]);
+    // "Regenerate ~ / target creature / each creature you control": a shield until end of turn
+    for (m of text.matchAll(/\bregenerate (.+?)(?=\.|$)/gi)) {
+      if (isCondition(text, m.index)) continue;
+      const list = /^target ((?:[A-Z][a-z]+, )+(?:or )?[A-Z][a-z]+)$/.exec(m[1].trim()); // "target Insect, Rat, Spider, or Squirrel"
+      const where = /^(?:it|this creature|this permanent)$/i.test(m[1].trim()) ? { on: 'self', what: '~' }
+        : list ? { on: 'pick', filter: 'creature', what: `${/^[AEIOU]/.test(list[1]) ? 'an' : 'a'} ${list[1]}` } : permanentsOf(cuts(m[1]), { self: true });
+      if (where) found.push([m.index, { kind: 'regenerate', ...where, label: `Regenerate ${where.what}${ask(where)}` }]);
+    }
     for (m of text.matchAll(/\bgoad (.+)$/gi)) {
       const where = permanentsOf(cuts(m[1]));
       if (where) found.push([m.index, { kind: 'goad', ...where, label: `Goad ${where.what}${ask(where)}` }]);
@@ -524,6 +532,23 @@ export function handActions(card, info = null) {
       const to = m[3] ? 'top' : /hand/i.test(m[4]) ? 'hand' : 'battlefield';
       const where = `put ${n > 1 ? 'them' : 'it'} ${to === 'top' ? 'on top of your library' : to === 'hand' ? 'into your hand' : `onto the battlefield${m[5] ? ' tapped' : ''}`}`;
       found.push([m.index, { kind: 'search', spec: { ...spec, ...(n > 1 && { n }), to, ...(m[5] && { tapped: true }) }, label: `Search your library for ${n > 1 ? `up to ${n} ` : `${/^[aeiou]/i.test(m[2].trim() || 'card') ? 'an' : 'a'} `}${m[2].trim() ? `${m[2].trim()} ` : ''}card${n > 1 ? 's' : ''}, ${where}…` }]);
+    }
+    // "Counter target spell.", "Counter target creature or planeswalker spell unless its controller pays
+    // {3}. If that spell is countered this way, exile it instead …" (Reject): you click the spell
+    for (m of text.matchAll(/\bcounter target ((?:[a-z-]+(?:,? or | ))*?)?spell( or ability)?(?: [^.]*?)?(?=\.|$)/gi)) {
+      if (isCondition(text, m.index)) continue;
+      const kinds = m[1] ? graveyardCards(m[1].trim()) : { any: [], all: [], non: [] };
+      const exile = /countered this way, exile it instead/i.test(text);
+      const unless = /\bunless its controller pays (\{\d+\})/i.exec(m[0])?.[1];
+      const an = (w) => (/^[aeiou]/i.test(w) ? 'an' : 'a');
+      found.push([m.index, { kind: 'counterSpell', kinds: kinds || { any: [], all: [], non: [] }, ...(m[2] && { abilities: true }), ...(unless && { unless }), ...(exile && { exile: true }),
+        label: `Counter ${m[1] ? `${an(m[1])} ${m[1].trim()} spell` : 'a spell'}${m[2] ? ' or ability' : ''}${unless ? ` unless its controller pays ${unless}` : ''}${exile ? ' (exile it)' : ''}…` }]);
+    }
+    // "You may put a land card from your hand onto the battlefield (tapped)." (Eureka Moment, Arboreal Grazer)
+    for (m of text.matchAll(/\b(?:you may )?put (a|up to two) land cards? from your hand onto the battlefield( tapped)?/gi)) {
+      if (isCondition(text, m.index) && !/^(?:when|whenever|at the beginning)\b/i.test(text.slice(0, m.index).split(/\. |\n/).pop())) continue;
+      const n = /two/i.test(m[1]) ? 2 : 1;
+      found.push([m.index, { kind: 'landFromHand', max: n, ...(m[2] && { tapped: true }), label: `Put ${n > 1 ? 'up to two land cards' : 'a land card'} from your hand onto the battlefield${m[2] ? ' tapped' : ''}…` }]);
     }
     if (/\bthe Ring tempts you\b/i.test(text)) found.push([text.search(/\bthe Ring tempts you\b/i), { kind: 'ring', label: 'The Ring tempts you' }]);
     if (/\byou become the monarch\b/i.test(text)) found.push([text.search(/\byou become the monarch\b/i), { kind: 'monarch', label: 'Become the monarch' }]);

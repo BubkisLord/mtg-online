@@ -85,8 +85,6 @@ function honed(game) {
   if (staticsMemo?.game === game) return (staticsMemo.honed ??= read());
   return read();
 }
-// something a static's condition may read just changed (spells cast this turn): read the statics again
-export function refreshStatics() { if (staticsMemo) { staticsMemo.list = null; staticsMemo.honed = null; } }
 export function allStatics(game) {
   if (!readingIf && staticsMemo?.game === game) return (staticsMemo.list ??= readStatics(game));
   return readStatics(game);
