@@ -16,6 +16,7 @@ import { staticsOf, lifeGained } from './statics.js';
 import { parseCost, solve, manaSources, sourcesFor, applyPayment } from './mana.js';
 import { moveObject } from './zones.js';
 import { record } from './triggers.js';
+import { takeInitiativeNow } from './dungeons.js';
 import { goToStep, playerLeaves, isAway } from './turns.js';
 
 const MAX_DAMAGE = 999;
@@ -377,6 +378,8 @@ function applyDamage(game, p, next, { mode, first }) {
         game.monarch = d.controller; monarchChanged(game);
         game.emit('monarch', { pid: d.controller, text: `${game.playerName(d.controller)} becomes the monarch.` }, { by: null, manual: false });
       }
+      // the initiative: combat damage to the player who has it, and the attacking player takes it
+      if (game.initiative === d.player && d.controller !== d.player) takeInitiativeNow(game, d.controller);
     }
     const ll = Object.entries(next.lifelink).map(([pid, n]) => `${game.playerName(pid)} gains ${n} (lifelink)`);
     if (ll.length) extra = ` ${ll.join(', ')}.`;

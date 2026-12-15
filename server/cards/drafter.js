@@ -385,6 +385,8 @@ export function sentence(s, ctx = {}) {
   if (/^the Ring tempts you$/i.test(s)) return { effects: [{ ringTempts: true }] };
   // "Venture into the dungeon." (dungeons.js)
   if (/^venture into the dungeon$/i.test(s)) return { effects: [{ venture: true }] };
+  // "You take the initiative." (dungeons.js: you venture into Undercity)
+  if (/^you take the initiative$/i.test(s)) return { effects: [{ initiative: true }] };
   // "Monstrosity 3." (If this creature isn't monstrous, put three +1/+1 counters on it and it becomes monstrous.)
   if ((m = /^monstrosity (\d+|X)$/i.exec(s))) return { effects: [{ monstrosity: m[1] === 'X' ? 'X' : Number(m[1]) }] };
   if (/^proliferate$/i.test(s)) return { effects: [{ proliferate: 1 }] };
@@ -908,6 +910,7 @@ export function conditionOf(s) {
   if (/^(?:it's|this is) the first combat phase (?:of|this) (?:the )?turn$/.test(s)) return { firstCombat: true };
   if (/^you're the monarch$/.test(s)) return { monarch: true };
   if (/^you've completed a dungeon$/.test(s)) return { completedDungeon: true };
+  if (/^you have the initiative$/.test(s)) return { haveInitiative: true };
   if ((m = /^you haven't completed (Tomb of Annihilation|Lost Mine of Phandelver|Dungeon of the Mad Mage)$/.exec(s))) return { notCompletedDungeon: m[1] };
   if (/^(?:it|he|she|they|~) (?:was|were) kicked$/.test(s)) return { kicked: true };
   if ((m = /^X is (\d+) or (?:more|greater)$/.exec(s))) return { xAtLeast: Number(m[1]) }; // Martial Coup

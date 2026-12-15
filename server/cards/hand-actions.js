@@ -425,6 +425,8 @@ export function handActions(card, info = null) {
     }
     // "Venture into the dungeon": choose a dungeon or the next room; the room's ability triggers
     if ((m = /\bventure into the dungeon\b/i.exec(text))) found.push([m.index, { kind: 'venture', label: 'Venture into the dungeon…' }]);
+    // "You take the initiative": you have it, and you venture into Undercity
+    if ((m = /\byou take the initiative\b/i.exec(text))) found.push([m.index, { kind: 'initiative', label: 'Take the initiative' }]);
     // Monstrosity N: put N +1/+1 counters on ~ and it becomes monstrous (once)
     if ((m = /\bMonstrosity (\d+|X)\b/.exec(text))) found.push([m.index, { kind: 'monstrosity', n: m[1] === 'X' ? null : Number(m[1]), label: `Monstrosity ${m[1]}${m[1] === 'X' ? '…' : ''}` }]);
     // Fights and bites: "Target creature you control fights target creature you don't control", "~ fights
