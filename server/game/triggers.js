@@ -15,6 +15,7 @@
 // Its controller answers with the `choose` action.
 import { GameError } from './errors.js';
 import { moveObject, newObject, removeObject, zoneList, searchPut, graveyardPut } from './zones.js';
+import { runEffect } from './effects.js';
 import { characteristics, scriptOf, faceOf, hasKeyword, allStatics, ringBearerOf } from './layers.js';
 import { legalTargets, targetCount, targetName, targetWord, pickTargets, slotTargets, canTarget } from './targets.js';
 import { matches, countOf, handCardFits, withAmounts } from './targets-filter.js';
@@ -525,6 +526,11 @@ export function choose(game, p, a, { resolveTop, cascade, cast }) {
   } else if (c.kind === 'byHand') {
     // a player's own pick for a by-hand discard or sacrifice (sandbox.js byHand): what is still there goes
     const { act, source } = c.resume;
+    if (act === 'dig') {
+      const said = runEffect(game, { dig: c.resume.spec }, { controller: p.id, name: source, answer: values });
+      game.emit('byHand', { text: `${said || `${p.name} took nothing`} (${source}).` }, { by: p.id });
+      return;
+    }
     if (act === 'graveyard') {
       game.emit('byHand', { text: `${graveyardPut(game, p.id, c.resume.spec, values)} (${source}).` }, { by: p.id });
       return;

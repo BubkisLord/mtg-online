@@ -9,7 +9,7 @@
 // manual lines for a partly drafted card, every line otherwise. An amount the text can't give ("X,
 // where X is that creature's power", "that many") is null: the player says how many. The sandbox's
 // byHand action (game/sandbox.js) looks the list up again on the server and runs the chosen one.
-import { stripReminder, parseCreate, recipient, targetPhrase, handCards } from './drafter.js';
+import { stripReminder, parseCreate, recipient, targetPhrase, handCards, digKinds } from './drafter.js';
 import { TOKENS } from './tokens.js';
 
 const WORDS = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, twice: 2 };
@@ -382,6 +382,30 @@ export function handActions(card, info = null) {
       const where = to === 'hand' ? 'your hand' : to === 'top' ? 'top of your library' : `the battlefield${m[7] ? ' tapped' : ''}`;
       found.push([m.index, { kind: 'graveyard', cards, n, all, to, tapped: !!m[7], whose,
         label: `${to === 'top' ? 'Put' : 'Return'} ${all ? `all ${words}s` : n === 99 ? `any number of ${words}s` : n > 1 ? `up to ${NUMBER_WORD[n]} ${words}s` : `${/^[aeiou]/i.test(words) ? 'an' : 'a'} ${words}`} from ${whose === 'you' ? 'your graveyard' : 'a graveyard'} ${to === 'top' ? 'on' : 'to'} ${where}${all ? '' : '…'}` }]);
+    }
+    // Digging by hand where the engine can't ("look at the top X cards, where X is …", Pieces of the Puzzle's
+    // "up to two instant and/or sorcery cards"): the top cards come up in the table's choice prompt
+    for (m of text.matchAll(/\b(?:look at|reveal) the top (one|two|three|four|five|six|seven|eight|nine|ten|X|\d+) cards? of your library(?:, where X is [^.]+)?\. ([^\n]*)/gi)) {
+      const n = /^X$/i.test(m[1]) ? null : num(m[1]);
+      const next = m[2].replace(/\band\/or\b/g, 'or');
+      const rest = /put the rest into your graveyard|the (?:rest|other) into your graveyard/i.test(next) ? 'graveyard' : 'bottom';
+      let d = null;
+      let k;
+      if ((k = /^Put (one|up to two) of them into your hand and the (?:other|rest)/i.exec(next))) d = { kinds: [], ...(/^one$/i.test(k[1]) ? { must: 1 } : { max: 2 }), words: /^one$/i.test(k[1]) ? 'one of them' : 'up to two of them' };
+      else if ((k = /^(?:You may )?(?:reveal|put) (a|an|any number of|up to (?:one|two|three)) ([A-Za-z ,'-]+?) cards? (?:from among them|revealed this way) (?:and put (?:it|them|that card|those cards) )?(into your hand|onto the battlefield( tapped)?)/i.exec(next))) {
+        const kinds = digKinds(k[2]);
+        if (!kinds) continue;
+        const max = /any number/i.test(k[1]) ? 99 : /up to/i.test(k[1]) ? num(k[1].replace(/^up to /i, '')) : 1;
+        d = { kinds, max, to: /battlefield/i.test(k[3]) ? 'battlefield' : 'hand', ...(k[4] && { tapped: true }), words: `${max >= 99 ? 'any number of' : max > 1 ? `up to ${NUMBER_WORD[max]}` : /^[aeiou]/i.test(k[2]) ? 'an' : 'a'} ${k[2]} card${max > 1 ? 's' : ''}` };
+      } else if ((k = /^Put all ([A-Za-z ,'-]+?) cards revealed this way into your hand/i.exec(next))) {
+        const kinds = digKinds(k[1]);
+        if (!kinds) continue;
+        d = { kinds, all: true, words: `all ${k[1]} cards` };
+      }
+      if (!d) continue;
+      const { words, ...spec } = d;
+      found.push([m.index, { kind: 'dig', n, spec: { to: 'hand', rest, ...spec },
+        label: `Look at the top ${n ?? 'X'} cards: ${words} ${spec.to === 'battlefield' ? `onto the battlefield${spec.tapped ? ' tapped' : ''}` : 'into your hand'}, the rest ${rest === 'graveyard' ? 'into your graveyard' : 'on the bottom'}…` }]);
     }
     // "~ deals 5 damage divided as you choose among any number of targets"
     for (m of text.matchAll(/(?<![\w'])(~|it) deals (\w+) damage divided as you choose among (.+?)(?:\.|$)/g)) {
