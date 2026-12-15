@@ -217,6 +217,9 @@ export class Game {
       Object.assign(p, freshPlayerState(m.life));
       this.zones.byPlayer[p.id] = emptyPlayerZones();
       this.buildLibrary(p, decks[p.id]);
+      // looks: the deck's sleeve and art printings (view.js shows art only on cards a viewer can see)
+      p.sleeve = decks[p.id]?.cosmetics?.sleeve || null;
+      p.art = decks[p.id]?.cosmetics?.art || null;
     }
     this.phase = 'mulligan';
     this.log(`The game begins: ${m.name}. Seats: ${this.players.map((p) => p.name).join(', ')}.`);

@@ -63,6 +63,8 @@ function clientObj(game, o, pid) {
     if (o.copied?.card) Object.assign(out, { card: o.copied.card, face: o.copied.face || 0, cloneOf: o.card, live: { ...out.live, name: c.name, type: c.type } });
   }
   if (resolving) out.resolving = true;
+  const art = seen && out.card && game.playerById(o.owner)?.art?.[out.card];
+  if (art) out.art = art; // the owner's chosen printing
   return out;
 }
 
@@ -105,7 +107,7 @@ function playerView(game, p) {
   const exile = game.zones.exile.reduce((n, uid) => n + (game.objects.get(uid)?.owner === p.id ? 1 : 0), 0);
   return {
     id: p.id, name: p.name, bot: p.bot, account: p.account, connected: p.connected,
-    deck: p.deck, deckName: p.deckName, ready: p.ready,
+    deck: p.deck, deckName: p.deckName, ready: p.ready, sleeve: p.sleeve || null,
     life: p.life, poison: p.poison, commanderDamage: p.commanderDamage, counters: p.counters,
     manaPool: p.manaPool, landsPlayed: p.landsPlayed, emblems: (p.emblems || []).map((e) => ({ from: e.from, text: e.text })), ring: p.ring ? { level: p.ring.level, times: p.ring.times, bearer: ringBearerOf(game, p.id) } : null, landsAllowed: game.phase === 'playing' ? landsAllowed(game, p.id) : 1, commanderCasts: p.commanderCasts,
     mulligans: p.mulligans, kept: p.kept, toBottom: p.toBottom, lost: !!p.lost, conceded: !!p.conceded,

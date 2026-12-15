@@ -1,0 +1,77 @@
+// Cosmetics: art variations (Scryfall printings, cached) and sleeves. Looks are kept on the deck
+// without a new version, carried into the game, and shown only on cards a viewer can see.
+import './seed.js';
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { fixtureDb, tempDir } from './helpers.js';
+import { table } from './table.js';
+
+const data = tempDir('cosmetics');
+process.env.MTG_DATA = data;
+const { cleanDeck } = await import('../server/decks/format.js');
+const { saveDeck, saveCosmetics, readDeck } = await import('../server/decks-store.js');
+const { printsOf, cachedPrintArt, compactPrint, frameStyleOf } = await import('../server/scryfall/prints.js');
+const { readSleeve, saveSleeve } = await import('../server/profiles-store.js');
+const db = fixtureDb();
+const bolt = db.named('Lightning Bolt').id;
+const P1 = '11111111-1111-1111-1111-111111111111', P2 = '22222222-2222-2222-2222-222222222222';
+
+test('a deck keeps a known sleeve and art map of ids; anything else is dropped', () => {
+  const d = cleanDeck({ name: 'x', main: [], cosmetics: { sleeve: 'azure', art: { [bolt]: P1, junk: P2, [P2]: 'nope' } } });
+  assert.deepEqual(d.cosmetics, { sleeve: 'azure', art: { [bolt]: P1 } });
+  assert.equal(cleanDeck({ name: 'x', main: [], cosmetics: { sleeve: 'hotdog' } }).cosmetics, undefined);
+});
+
+test('changing looks keeps the version (approval stands); editing the list keeps the looks', () => {
+  const d = saveDeck({ name: 'Burn', main: [{ card: bolt, qty: 4 }] }, { owner: 'ann' });
+  const looked = saveCosmetics(d.id, { sleeve: 'ember', art: { [bolt]: P1 } }, { owner: 'ann' });
+  assert.equal(looked.version, d.version);
+  assert.throws(() => saveCosmetics(d.id, { sleeve: 'rose' }, { owner: 'bob' }), /owner/);
+  const edited = saveDeck({ name: 'Burn', main: [{ card: bolt, qty: 3 }] }, { id: d.id, owner: 'ann' });
+  assert.equal(edited.version, d.version + 1);
+  assert.deepEqual(readDeck(d.id).cosmetics, { sleeve: 'ember', art: { [bolt]: P1 } });
+});
+
+test('a default sleeve per player', () => {
+  assert.equal(readSleeve('ann'), null);
+  assert.equal(saveSleeve('ann', 'royal'), 'royal');
+  assert.equal(readSleeve('ann'), 'royal');
+  assert.equal(saveSleeve('ann', 'bogus'), null);
+});
+
+test('printings: compacted, cached, and only listed art is fetched', async () => {
+  assert.equal(frameStyleOf({ border_color: 'borderless' }), 'borderless');
+  assert.equal(frameStyleOf({ frame_effects: ['showcase'], border_color: 'black' }), 'showcase');
+  const page = { data: [
+    { id: P1, set: 'sld', set_name: 'Secret Lair', collector_number: '1', released_at: '2024-01-01', artist: 'A', border_color: 'borderless', image_uris: { art_crop: `https://cards.scryfall.io/art_crop/${P1}.jpg` } },
+    { id: P2, set: 'lea', set_name: 'Alpha', collector_number: '2', released_at: '1993-08-05', artist: 'B', frame: '1993', border_color: 'black', image_uris: { art_crop: `https://cards.scryfall.io/art_crop/${P2}.jpg` } },
+    { id: 'x', layout: 'art_series', image_uris: { art_crop: 'https://cards.scryfall.io/x.jpg' } },
+  ], has_more: false };
+  let calls = 0;
+  const fetchFn = async (url) => {
+    calls++;
+    if (url.includes('/cards/search')) return { ok: true, status: 200, json: async () => page };
+    return new Response('jpegbytes', { status: 200 });
+  };
+  const ps = await printsOf(data, bolt, { fetchFn });
+  assert.deepEqual(ps.map((p) => [p.id, p.style]), [[P1, 'borderless'], [P2, 'retro']]);
+  await printsOf(data, bolt, { fetchFn });
+  assert.equal(calls, 1, 'cached');
+  const file = await cachedPrintArt(data, `${bolt}/${P1}.jpg`, { fetchFn });
+  assert.equal(fs.readFileSync(file, 'utf8'), 'jpegbytes');
+  assert.equal(await cachedPrintArt(data, `${bolt}/33333333-3333-3333-3333-333333333333.jpg`, { fetchFn }), null, 'not a listed printing');
+  assert.equal(await cachedPrintArt(data, '../etc/passwd', { fetchFn }), null);
+  assert.equal(compactPrint({ id: P1 }), null, 'no art, no entry');
+});
+
+test('in game: the sleeve shows for everyone, chosen art only on cards the viewer can see', () => {
+  const T = table({ 'Lightning Bolt': 20 });
+  const { g, a, b } = T.playing();
+  g.playerById(a.id).sleeve = 'azure';
+  g.playerById(a.id).art = { [T.db.named('Lightning Bolt').id]: P1 };
+  const hand = T.zone(g, a.id, 'hand')[0];
+  assert.equal(g.stateFor(a.id).objects[hand].art, P1, 'mine: I see my art');
+  assert.equal(g.stateFor(b.id).objects[hand]?.art, undefined, 'theirs: a hidden card says nothing');
+  assert.equal(g.stateFor(b.id).players.find((p) => p.id === a.id).sleeve, 'azure');
+});

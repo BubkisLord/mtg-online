@@ -704,7 +704,7 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     const top = zone === 'graveyard' ? uids.at(-1) : uids[0];
     const box = p.querySelector('.tb-pile-top');
     const depth = Math.min(6, Math.ceil(n / 8));
-    const sig = `${zone}|${top || ''}|${n > 0}`;
+    const sig = `${zone}|${top || ''}|${n > 0}|${pl?.sleeve || ''}`;
     p.style.setProperty('--depth', depth);
     if (box._sig !== sig) {
       box._sig = sig;
@@ -715,7 +715,7 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
         const cn = renderCard(c, { size: 'stack', face: obj.face || 0 });
         cn.style.setProperty('--w', 'var(--pw)');
         box.append(cn);
-      } else if (n > 0) box.append(cardBack());
+      } else if (n > 0) box.append(cardBack('', pl?.sleeve));
       p.classList.toggle('revealed', zone === 'library' && !!c);
     }
     p.classList.toggle('is-empty', n === 0);
@@ -774,6 +774,7 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
       const n = p.counts?.hand ?? 0;
       const hb = `${Array.from({ length: Math.min(n, 9) }, (_, i) => `<i style="--i:${i - (Math.min(n, 9) - 1) / 2}"></i>`).join('')}<b>${n}</b>`;
       if (parts.handbacks._h !== hb) { parts.handbacks.innerHTML = hb; parts.handbacks._h = hb; }
+      parts.handbacks.className = `tb-handbacks${p.sleeve ? ` sleeve-${p.sleeve}` : ''}`;
       parts.handbacks.title = `${plural(n, 'card')} in hand`;
     }
     if (parts.minipiles) for (const pile of parts.minipiles.children) updatePile(pile, p.id, pile.dataset.pile);

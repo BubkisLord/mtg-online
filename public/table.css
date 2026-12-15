@@ -118,7 +118,7 @@
 
 /* opponent hand: small fanned backs */
 .tb-handbacks { position: relative; display: flex; align-items: center; height: calc(var(--u) * 40); min-width: calc(var(--u) * 56); padding-right: calc(var(--u) * 20); }
-.tb-handbacks i { width: calc(var(--u) * 18); height: calc(var(--u) * 26); margin-left: calc(var(--u) * -9); border-radius: calc(var(--u) * 3); background: linear-gradient(160deg, #6a3324, #2a130c); border: 1px solid rgba(201,164,90,.55); box-shadow: 0 1px 2px rgba(0,0,0,.5); transform: rotate(calc(var(--i) * 6deg)) translateY(calc(var(--i) * var(--i) * var(--u) * .6)); }
+.tb-handbacks i { width: calc(var(--u) * 18); height: calc(var(--u) * 26); margin-left: calc(var(--u) * -9); border-radius: calc(var(--u) * 3); background: linear-gradient(160deg, var(--sl-hi, #6a3324), var(--sl-lo, #2a130c)); border: 1px solid var(--sl-metal, rgba(201,164,90,.55)); box-shadow: 0 1px 2px rgba(0,0,0,.5); transform: rotate(calc(var(--i) * 6deg)) translateY(calc(var(--i) * var(--i) * var(--u) * .6)); }
 .tb-handbacks i:first-child { margin-left: calc(var(--u) * 6); }
 .tb-handbacks b { position: absolute; right: 0; top: 50%; transform: translateY(-50%); font: 700 max(11px, calc(var(--ut) * 14)) / 1 var(--tb-sans); color: var(--tb-ink); }
 
