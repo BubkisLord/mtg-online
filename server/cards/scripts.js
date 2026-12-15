@@ -31,6 +31,11 @@ export const SCRIPTS = {
   Absorb: { status: 'full', spell: [{ target: 'spell', do: [{ counter: 'target' }, { gainLife: 3 }] }] },
   Dissolve: { status: 'full', spell: [{ target: 'spell', do: [{ counter: 'target' }, { scry: 1 }] }] },
 
+  // Remembers the players it hit this turn (combat.js); {X} reads the value paid
+  'Steel Hellkite': { status: 'full', activated: [
+    { cost: '{2}', text: '{2}: Steel Hellkite gets +1/+0 until end of turn.', do: [{ pump: [1, 0], to: 'self' }] },
+    { cost: '{X}', oncePerTurn: true, text: '{X}: Destroy each nonland permanent with mana value X whose controller was dealt combat damage by this creature this turn. Activate only once each turn.', do: [{ destroyHitBy: { forEach: 'X' } }] },
+  ] },
   // The second target only when cast in your main phase (targets.js pickTargets)
   'Return to Dust': { status: 'full', spell: [{ target: 'artifact|enchantment', target2: 'artifact|enchantment', upTo2: true, target2MainPhase: true, do: [{ exile: true, to: 'target1' }, { exile: true, to: 'target2' }] }] },
 

@@ -353,6 +353,15 @@ export const EFFECTS = {
     const base = Math.floor(n / Math.max(1, ts.length)), extra = n - base * ts.length;
     return ts.map((t, i) => dealDamage(game, src?.zone === 'battlefield' ? src : null, t, base + (i < extra ? 1 : 0), ctx)).filter(Boolean).join(', ') || null;
   },
+  // Steel Hellkite: "Destroy each nonland permanent with mana value X whose controller was dealt combat
+  // damage by this creature this turn"
+  destroyHitBy(game, ctx, n) {
+    const src = game.objects.get(ctx.source);
+    const hit = src && src.hitTurn === game.turn?.number ? src.hitPlayers || [] : [];
+    const list = game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => hit.includes(o.controller) && !/\bLand\b/.test(characteristics(game, o).type) && manaValueOf(game, o) === n).map((o) => o.uid);
+    if (!hit.length) return `${ctx.name}: it dealt no combat damage to a player this turn`;
+    return EFFECTS.destroy(game, { ...ctx, targets: list }, null, { to: 'target' }) || `nothing with mana value ${n} to destroy`;
+  },
   // Destroy: to the graveyard, unless indestructible.
   // "If that creature would die this turn, exile it instead" (zones.js moveObject reads the mark)
   // Hideaway's second half: "You may play the exiled card without paying its mana cost if …": the card

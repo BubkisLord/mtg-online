@@ -370,6 +370,9 @@ function applyDamage(game, p, next, { mode, first }) {
     // "Whenever ~ deals combat damage to a player"; and the monarch passes to whoever hit them
     for (const d of next.bySource || []) {
       record(game, { type: 'combatDamagePlayer', uid: d.uid, controller: d.controller, player: d.player, n: d.n });
+      // who this creature hit this turn (Steel Hellkite: "whose controller was dealt combat damage by this creature this turn")
+      const hitter = game.objects.get(d.uid);
+      if (hitter) { if (hitter.hitTurn !== game.turn?.number) { hitter.hitTurn = game.turn?.number; hitter.hitPlayers = []; } if (!hitter.hitPlayers.includes(d.player)) hitter.hitPlayers.push(d.player); }
       // who each named creature has hit this game ("each opponent dealt combat damage this game by a creature named …")
       const nm = game.cardName(game.objects.get(d.uid));
       if (nm) { const hit = ((game.hitByName ||= {})[nm] ||= []); if (!hit.includes(d.player)) hit.push(d.player); }
