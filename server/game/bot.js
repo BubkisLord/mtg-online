@@ -195,6 +195,7 @@ export function decide(game, pid, rng = Math.random) {
     return { type: 'nextStep' }; // confirm (no attackers: combat goes by)
   }
   if (step === 'blockers' && c?.declared && c.waiting?.length) return null; // the defender is choosing
+  if (step === 'blockers' && c?.declared) { const pump = combatPump(st, pid); if (pump) return pump; }
   return { type: 'nextStep' };
 }
 
@@ -310,7 +311,7 @@ function tokenPlay(st, pid, me, opp, hand, when) {
       const cycling = o.zone === 'hand' && ab.from === 'hand';
       const onField = o.zone === 'battlefield' && !isLand(st, o);
       if (!fromYard && !cycling && !onField) continue;
-      if (onField && !(ab.sacrifice || /\bsacrifice\b/i.test(ab.cost || '') || ab.life || ab.removeCounters)) continue;
+      if (/gets \+\d+\/\+\d+/i.test(ab.text || '') && !/counter/i.test(ab.text || '')) continue; // pumps: in combat (combatPump)
       if (ab.life && me.life - ab.life < 8) continue;
       if (cycling) { // flooded: cycle a land in hand for a fresh card
         if (!late || !isLand(st, o) || lands < 6 || !/draw|search/i.test(ab.text || '')) continue;
@@ -341,6 +342,12 @@ function tokenPlay(st, pid, me, opp, hand, when) {
           if (opp && ab.targets.includes(opp.id) && (!fodderIsBody || opp.life <= dmg)) return go({ targets: [opp.id] });
           continue;
         }
+        if (/destroy|exile/i.test(text) && !/graveyard/i.test(text)) { // removal: their biggest creature
+          if (!late) continue;
+          const t = ab.targets.map((u) => st.objects[u]).filter((x) => x && x.controller !== pid && isCreature(st, x)).sort((x, y) => pt(st, y)[0] - pt(st, x)[0])[0];
+          if (t) return go({ targets: [t.uid] });
+          continue;
+        }
         if (when !== 'main1') continue;
         const t = mine.find((c) => ab.targets.includes(c.uid));
         if (t && /explore|\+1\/\+1 counter/i.test(text)) return go({ targets: [t.uid] });
@@ -353,6 +360,25 @@ function tokenPlay(st, pid, me, opp, hand, when) {
       if (/draw/i.test(text)) return go(discard ? { discard } : {});
       const life = /gain (\d+) life/i.exec(text);
       if (life && me.life <= (st.mode?.life || 20) - Number(life[1])) return go();
+    }
+  }
+  return null;
+}
+
+// After blocks: pump its unblocked attackers with spare land mana ("{R}: this creature gets +1/+0",
+// Firebreathing; "{1}: target creature gets +1/+1" aimed at one of them).
+function combatPump(st, pid) {
+  const spare = battlefield(st, pid).filter((o) => isLand(st, o) && !o.tapped).length;
+  const all = st.zones.battlefield.map((u) => st.objects[u]).filter(Boolean);
+  const free = battlefield(st, pid).filter((o) => o.attacking && !all.some((b) => b.blocking === o.uid)).sort((x, y) => pt(st, y)[0] - pt(st, x)[0]);
+  if (!free.length) return null;
+  for (const [uid, list] of Object.entries(st.mana?.abilities || {})) {
+    if (st.objects[uid]?.zone !== 'battlefield') continue;
+    for (const ab of list) {
+      if (!ab.ok || ab.loyalty != null || ab.sacrifice || ab.life || ab.hasX || /\{T\}|sacrifice/i.test(ab.cost || '')) continue;
+      if (!/gets \+[1-9]\d*\/\+\d+/i.test(ab.text || '') || manaValue(ab.cost) > spare || manaValue(ab.cost) === 0) continue;
+      if (ab.targets) { const t = free.find((o) => ab.targets.includes(o.uid)); if (t) return { type: 'activate', uid, index: ab.index, targets: [t.uid] }; continue; }
+      if (free.some((o) => o.uid === uid)) return { type: 'activate', uid, index: ab.index };
     }
   }
   return null;
