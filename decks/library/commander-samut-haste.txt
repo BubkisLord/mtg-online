@@ -1,0 +1,98 @@
+// Built Commander deck (Naya: red-green-white). Samut, Voice of Dissent: every creature has haste,
+// so ramp into big beaters and hit the turn they land. Samut untaps a creature to attack and block.
+// Tags: commander-built
+About
+Name Samut's Stampede
+
+Commander
+1 Samut, Voice of Dissent
+
+Deck
+1 Sol Ring
+1 Arcane Signet
+1 Llanowar Elves
+1 Elvish Mystic
+1 Birds of Paradise
+1 Wood Elves
+1 Sakura-Tribe Elder
+1 Cultivate
+1 Kodama's Reach
+1 Farseek
+1 Nature's Lore
+1 Three Visits
+1 Rampant Growth
+1 Boros Signet
+1 Gruul Signet
+1 Selesnya Signet
+1 Regisaur Alpha
+1 Elder Gargaroth
+1 Goldlust Triad
+1 Zealous Conscripts
+1 Surrak and Goreclaw
+1 Atarka, World Render
+1 Etali, Primal Conqueror
+1 Zetalpa, Primal Dawn
+1 Inferno Titan
+1 Sun Titan
+1 Archangel of Thune
+1 Lyra Dawnbringer
+1 Restoration Angel
+1 Rampaging Baloths
+1 Avenger of Zendikar
+1 Toski, Bearer of Secrets
+1 Managorger Hydra
+1 Karlach, Fury of Avernus
+1 Aurelia, the Warleader
+1 Ruric Thar, the Unbowed
+1 End-Raze Forerunners
+1 Overrun
+1 Overwhelming Stampede
+1 Shared Animosity
+1 True Conviction
+1 Relentless Assault
+1 Return of the Wildspeaker
+1 Rishkar's Expertise
+1 Harmonize
+1 Swords to Plowshares
+1 Path to Exile
+1 Generous Gift
+1 Beast Within
+1 Chaos Warp
+1 Boros Charm
+1 Lightning Helix
+1 Austere Command
+1 Heroic Intervention
+1 Eternal Witness
+1 Reclamation Sage
+1 Skullclamp
+1 Bonesplitter
+1 Basilisk Collar
+1 Lightning Greaves
+1 Herd Baloth
+1 Ajani, Caller of the Pride
+1 Bitter Reunion
+1 Primeval Bounty
+1 Wrath of God
+1 Stroke of Midnight
+1 Thrill of Possibility
+1 Command Tower
+1 Exotic Orchard
+1 Path of Ancestry
+1 Jungle Shrine
+1 Gruul Turf
+1 Sacred Foundry
+1 Stomping Ground
+1 Temple Garden
+1 Rootbound Crag
+1 Clifftop Retreat
+1 Sunpetal Grove
+1 Rugged Prairie
+1 Fire-Lit Thicket
+1 Wooded Bastion
+1 Evolving Wilds
+1 Terramorphic Expanse
+1 Fabled Passage
+1 Myriad Landscape
+6 Forest
+4 Mountain
+4 Plains
