@@ -70,8 +70,8 @@ export function targetPhrase(s) {
   let kind;
   if (words.length > 1 && /^tokens?$/.test(words[words.length - 1])) { words.pop(); quals.push('token'); } // "target artifact token"
   const last = words.pop();
-  if (words.length >= 2 && (words[words.length - 1] === 'or' || words[words.length - 1] === 'and/or') && KIND[words[words.length - 2]] && KIND[last]) {
-    kind = `${KIND[words[words.length - 2]]}|${KIND[last]}`; words.splice(-2);
+  if (words.length >= 2 && (words[words.length - 1] === 'or' || words[words.length - 1] === 'and/or') && KIND[words[words.length - 2]] && (KIND[last] || last === 'vehicle')) {
+    kind = `${KIND[words[words.length - 2]]}|${KIND[last] || 'Vehicle'}`; words.splice(-2); // "target creature or Vehicle"
   } else if (KIND[last]) kind = KIND[last];
   else return null;
   for (const w of words) {
@@ -519,6 +519,9 @@ export function sentence(s, ctx = {}) {
   // Path to Exile, Assassin's Trophy: "Its controller may search their library for a basic land card, put
   // it onto the battlefield (tapped), then shuffle." (they pick, or find nothing)
   if (ctx.it === 'target' && (m = /^(?:its|that (?:creature|permanent)'s) controller may search their library for a basic land card, put (?:it|that card) onto the battlefield( tapped)?, then shuffle$/i.exec(s))) return { effects: [{ search: { type: 'Basic Land', to: 'battlefield', ...(m[1] && { tapped: true }), who: 'targetController' } }] };
+  // Reality Shift: "Its controller manifests the top card of their library." (a face-down 2/2)
+  if (ctx.it === 'target' && /^(?:its|that (?:creature|permanent)'s) controller manifests the top card of their library$/i.test(s)) return { effects: [{ manifest: 'targetController' }] };
+  if (/^manifest the top card of your library$/i.test(s)) return { effects: [{ manifest: 'you' }] };
   // the controller of what was targeted: "Its controller creates a 3/3 green Ape creature token",
   // "Its controller loses 2 life", "Its controller gains life equal to its power"
   if (ctx.it === 'target' && (m = /^(?:its|that (?:creature|permanent)'s) controller (creates (.+)|loses (\d+) life|gains life equal to its power|gains (\d+) life)$/i.exec(s))) {
@@ -848,7 +851,7 @@ export function filterOf(phrase) {
   const quals = [];
   let m;
   // "creature or artifact you control": either kind, the rest the same
-  if ((m = /^(creature|artifact|enchantment|land|planeswalker) or (creature|artifact|enchantment|land|planeswalker)( .+)?$/.exec(rest))) {
+  if ((m = /^(creature|artifact|enchantment|land|planeswalker) or (creature|artifact|enchantment|land|planeswalker|Vehicle|Spacecraft)( .+)?$/.exec(rest))) {
     const f = filterOf(`${m[1]}${m[3] || ''}`);
     return f && f.startsWith(`${m[1]}`) && !f.startsWith(`${m[1]}|`) ? `${m[1]}|${m[2]}${f.slice(m[1].length)}` : null;
   }
@@ -910,6 +913,12 @@ export function conditionOf(s) {
 const GRANTABLE = '(cantBlock|attacksEachCombat|unblockable|flying|haste|vigilance|trample|lifelink|deathtouch|reach|menace|first strike|double strike|indestructible|hexproof|shroud|melee|myriad|evolve|prowess|ward \\{\\d+\\})';
 const SINGULAR = (w) => ({ Elves: 'Elf', Dwarves: 'Dwarf', Wolves: 'Wolf', Werewolves: 'Werewolf', Thieves: 'Thief', Mice: 'Mouse', Octopi: 'Octopus', Harpies: 'Harpy', Allies: 'Ally', Fungi: 'Fungus', Sphinxes: 'Sphinx', Foxes: 'Fox', Lynxes: 'Lynx', Mercenaries: 'Mercenary', Homunculi: 'Homunculus', Djinn: 'Djinn', Phoenixes: 'Phoenix' }[w] || w.replace(/s$/, ''));
 function staticLine(line) {
+  // Mana auras: "Whenever enchanted land is tapped for mana, its controller adds an additional one mana of
+  // any color" (Fertile Ground) / "{G}" (Wild Growth); "Whenever you tap a land for mana, add one mana of any
+  // type that land produced." (Mirari's Wake). The auto-payer counts the extra mana (mana.js).
+  { const mm = /^Whenever enchanted land is tapped for mana, its controller adds an additional (one mana of any color|\{([WUBRGC])\})\.$/.exec(line);
+    if (mm) return [{ landManaExtra: mm[2] || 'any', onEnchanted: true }]; }
+  if (line === 'Whenever you tap a land for mana, add one mana of any type that land produced.') return [{ landManaExtra: 'same' }];
   // "If you would gain life, you gain twice that much life instead." (Boon Reflection, Rhox Faithmender)
   if (line === 'If you would gain life, you gain twice that much life instead.') return [{ lifeGainDouble: true }];
   // "~ attacks each combat if able", "Juggernauts you control attack each combat if able"
@@ -1372,6 +1381,8 @@ function draftScriptX(card) {
       if (count) { script.cdaPt = { count, ...(/^power is/.test(m[1]) && { powerOnly: true }) }; did = true; continue; }
     }
     if (spell && /^This spell costs \{1\} less to cast for each creature on the battlefield\.$/.test(line)) { script.costLess = 'perCreature'; did = true; continue; }
+    // "This spell costs {2} less to cast if it targets a tapped creature." (Fate of the Sun-Cryst, Ride's End)
+    if (spell && (m = /^This spell costs \{(\d)\} less to cast if it targets a tapped (creature|permanent)\.$/.exec(line))) { script.costLessTapped = Number(m[1]); if (m[2] === 'creature') script.costLessTappedCreature = true; did = true; continue; }
     // "As an additional cost to cast this spell, sacrifice a land" (Harrow, Deadly Dispute)
     const sacCost = (m = /^As an additional cost to cast (?:~|this spell), sacrifice an? ([a-z ]+?)\.$/.exec(line)) && targetPhrase(`target ${m[1]} you control`);
     if (sacCost && !sacCost.upTo && !sacCost.count) { script.additional = { ...script.additional, sacrifice: sacCost.filter }; did = true; continue; }

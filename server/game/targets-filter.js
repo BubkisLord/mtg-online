@@ -73,7 +73,8 @@ export function matches(game, filter, target, ctx = {}) {
     case 'spell': if (o.zone !== 'stack' || (!quals.includes('orAbility') && !o.ability !== !quals.includes('ability'))) return false; break;
     case 'card': if (o.zone !== 'graveyard') return false; break;
     default:
-      if (!TYPE_WORDS.includes(kind)) return false;
+      // a subtype as the kind ('creature|Vehicle': "target creature or Vehicle")
+      if (!TYPE_WORDS.includes(kind) && !/^(Vehicle|Equipment|Aura|Spacecraft)$/.test(kind)) return false;
       if (o.zone !== 'battlefield' || !hasType(line, kind)) return false;
   }
   for (const q of quals) {
