@@ -403,4 +403,29 @@ export const TUTORIALS = [
         'A copy of a spell isn\'t cast, so "whenever you cast" triggers don\'t see it.',
       ] },
     ] },
+  { id: 'deep-ring', title: 'The Ring tempts you', group: 'deep', minutes: 3, aliases: ['ring', 'the ring', 'ring-bearer', 'ring bearer', 'tempts', 'lord of the rings'],
+    blurb: 'The One Ring from the Middle-earth cards: choosing a Ring-bearer, the four abilities, and where to see them on the table.',
+    pages: [
+      { title: 'What it means', body: [
+        'Some Middle-earth cards say "[[the ring tempts you|the Ring tempts you]]". Each time, two things happen: you **choose a Ring-bearer**, and **the Ring gains its next ability**.',
+        'Your Ring-bearer is one creature you control. You choose it every time the Ring tempts you: keep the same one or move the Ring to another creature. With no creature, you choose nothing, but the Ring still gains its ability.',
+        'The Ring itself is yours for the rest of the game and can\'t be removed. On this table it shows like an [[emblem]].',
+        { cards: ['Fiery Inscription', 'In the Darkness Bind Them'] },
+      ] },
+      { title: 'The four abilities', body: [
+        'The first temptation gives the Ring ability 1, the second adds ability 2, and so on, up to four. After that, temptations still let you choose a Ring-bearer and still count for cards that care.',
+        '**1.** Your Ring-bearer is legendary and can\'t be blocked by creatures with greater power.',
+        '**2.** Whenever your Ring-bearer attacks, draw a card, then discard a card.',
+        '**3.** Whenever your Ring-bearer becomes blocked by a creature, that creature\'s controller sacrifices it at end of combat.',
+        '**4.** Whenever your Ring-bearer deals combat damage to a player, each opponent loses 3 life.',
+        { tip: 'A legendary Ring-bearer follows the [[legend rule]]: choosing a creature that shares its name with another legend you control means keeping only one.' },
+      ] },
+      { title: 'On the table', body: [
+        'When a scripted card makes the Ring tempt you, a dialog asks **"Choose your Ring-bearer"**. Pick one of your creatures. With only one creature, it\'s chosen for you.',
+        'On a card that isn\'t scripted, right-click it and use its **The Ring tempts you** button, then click your Ring-bearer on the table.',
+        'Your player plate gets a **The Ring 1/4** chip (the number is how many abilities it has). Hover it to read the abilities the Ring has so far. The Ring-bearer\'s type line reads "Legendary", and the game does the rest: the blocking limit, the loot, the end-of-combat sacrifice and the 3 life.',
+        'The Ring-bearer stops being one if it leaves the battlefield or changes control. The Ring\'s abilities stay; the next temptation gives it a new bearer.',
+        { tip: 'Cards that ask "if the Ring has tempted you two or more times this game" (Frodo) count every temptation, even past the fourth.' },
+      ] },
+    ] },
 ];
