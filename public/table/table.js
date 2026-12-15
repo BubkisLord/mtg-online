@@ -6,7 +6,7 @@
 // Rendering is keyed: every visible object has one node per uid (ctx.nodes) that is moved, not
 // rebuilt; plates, piles and panels re-render only the parts whose content changed.
 import { renderCard } from '../card-frame.js';
-import { h, esc, readSettings, keyName, keyLabel, store, cardOf, isLand, isPermanentCard, isCreature, typeOf, cantAttackReason, effectivePT, cardName, playerColour, initials, ICON, manaPipHTML, cardBack, STEPS, STEP_LABEL, COLORS, COLOR_NAME, plural, clamp } from './util.js';
+import { h, esc, readSettings, keyName, keyLabel, store, cardOf, isLand, isPermanentCard, isCreature, isCreatureObj, objType, typeOf, cantAttackReason, effectivePT, cardName, playerColour, initials, ICON, manaPipHTML, cardBack, STEPS, STEP_LABEL, COLORS, COLOR_NAME, plural, clamp } from './util.js';
 import { makeObjNode, fillObjNode, cardEl } from './cards.js';
 import { onTokenArt } from '../token-art.js';
 import { makeUI } from './ui.js';
@@ -236,7 +236,7 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     const o = st.objects[uid];
     if (!o || !ctx.me || n.dataset.zone !== 'battlefield') return;
     const c = st.combat, step = st.turn?.step;
-    const creature = isCreature(cardOf(st, o), o.face);
+    const creature = isCreatureObj(cardOf(st, o), o);
     // declare attackers: click your creatures to toggle them
     // (Shift-click: pick several, then let go of Shift to send them all at one target)
     if (c && step === 'attackers' && !c.declared && st.turn.active === ctx.me && o.controller === ctx.me && creature) return e?.shiftKey ? selectAttacker(uid) : toggleAttack(uid);
@@ -259,7 +259,7 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
       }
     }
     // a planeswalker isn't tapped: clicking it opens it, its loyalty abilities ready to click
-    if (/\bPlaneswalker\b/.test(typeOf(cardOf(st, o), o.face || 0)) && !creature && !o.faceDown) { openCardMenu(uid, n); return; }
+    if (/\bPlaneswalker\b/.test(objType(cardOf(st, o), o)) && !creature && !o.faceDown) { openCardMenu(uid, n); return; }
     // otherwise: tap or untap your own (a pile taps its top untapped member)
     if (o.controller === ctx.me) tapObj(ctx, uid);
   }
@@ -387,7 +387,7 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
       n.classList.toggle('under-attack', underAttack.has(uid));
       if (underAttack.has(uid)) n.dataset.attackers = underAttack.get(uid); else delete n.dataset.attackers;
       const card = cardOf(st, o);
-      const mineCreature = o.controller === ctx.me && !o.faceDown && isCreature(card, o.face);
+      const mineCreature = o.controller === ctx.me && !o.faceDown && isCreatureObj(card, o);
       const why = choosingAttackers && mineCreature && !o.attacking ? cantAttackReason(card, o) : null;
       n.classList.toggle('can-attack', choosingAttackers && mineCreature && !o.attacking && !why);
       n.classList.toggle('cant-attack', !!why);

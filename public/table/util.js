@@ -101,6 +101,10 @@ export function cardOf(state, obj) {
 export const typeOf = (card, face = 0) => (card?.faces?.[face]?.type && card.layout !== 'split' ? card.faces[face].type : card?.type) || '';
 export const isLand = (card) => /\bLand\b/.test(typeOf(card)) && !/\bCreature\b/.test(typeOf(card));
 export const isCreature = (card, face) => /\bCreature\b/.test(typeOf(card, face));
+// What a permanent is right now (the server's live type: a planeswalker that became a creature, an
+// animated land), else what its card says.
+export const objType = (card, obj) => obj?.live?.type || typeOf(card, obj?.face || 0);
+export const isCreatureObj = (card, obj) => (obj?.live ? !!obj.live.creature : isCreature(card, obj?.face));
 export const isPermanentCard = (card) => /\b(Creature|Artifact|Enchantment|Planeswalker|Land|Battle)\b/.test(typeOf(card));
 export const isInstantSpeed = (card) => /\bInstant\b/.test(typeOf(card)) || (card?.keywords || []).some((k) => /^flash$/i.test(k));
 export const cardName = (card, face = 0) => (card?.faces?.[face]?.name && card.layout !== 'split' ? card.faces[face].name : card?.name) || 'Card';
@@ -120,10 +124,10 @@ export function keywordsOf(card, obj) {
   return set;
 }
 // Summoning sick in a way that matters: a creature without haste.
-export const isSick = (card, obj) => !!obj?.summoningSick && isCreature(card, obj.face) && !keywordsOf(card, obj).has('haste');
+export const isSick = (card, obj) => !!obj?.summoningSick && isCreatureObj(card, obj) && !keywordsOf(card, obj).has('haste');
 // Why this creature can't attack (null: it can). The server checks the same things.
 export function cantAttackReason(card, obj) {
-  if (!isCreature(card, obj.face)) return 'it is not a creature';
+  if (!isCreatureObj(card, obj)) return 'it is not a creature';
   if (obj.tapped) return 'it is tapped';
   if (keywordsOf(card, obj).has('defender')) return 'it has defender';
   if (isSick(card, obj)) return 'it has summoning sickness';
