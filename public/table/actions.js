@@ -700,6 +700,13 @@ export function byHandActions(ctx, uid, card, { graveyard = false } = {}) {
         if (!t) return;
         act.targets = [t];
       }
+      if (a.kind === 'counterSpell') { // click the spell (or ability) on the stack
+        const spells = (state.zones.stack || []).filter((u) => u !== uid && (a.abilities || !state.objects[u]?.ability)).reverse();
+        if (!spells.length) { ctx.ui.toast?.(`${name}: there is no spell to counter`); return; }
+        const t = await ctx.ui.pickOnTable(`${name}: click the spell to counter`, spells.map((u) => ({ value: u, label: targetLabel(state, u, ctx.me) })), { source: uid });
+        if (!t?.[0]) return;
+        act.targets = [t[0]];
+      }
       if (a.kind === 'control' && a.on === 'player') {
         const pid = await playerPick(`${name}: gain control of ${a.what.replace(/ a player controls$/, '')} which player controls?`);
         if (!pid) return;

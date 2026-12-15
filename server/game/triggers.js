@@ -14,8 +14,8 @@
 // A choice: { id, pid, kind, prompt, options: [{ value, label, card? }], min, max, resume }.
 // Its controller answers with the `choose` action.
 import { GameError } from './errors.js';
-import { moveObject, newObject, removeObject, zoneList, searchPut, graveyardPut } from './zones.js';
-import { runEffect } from './effects.js';
+import { moveObject, newObject, removeObject, zoneList, searchPut, graveyardPut, exileCountered } from './zones.js';
+import { runEffect, EFFECTS } from './effects.js';
 import { characteristics, scriptOf, faceOf, hasKeyword, allStatics, ringBearerOf } from './layers.js';
 import { legalTargets, targetCount, targetName, targetWord, pickTargets, slotTargets, canTarget } from './targets.js';
 import { matches, countOf, handCardFits, withAmounts } from './targets-filter.js';
@@ -26,7 +26,7 @@ import { demonstrated, copyTargeted } from './demonstrate.js';
 // A battle with no defence left is defeated (rule 704.5v); a Siege then casts its back face.
 const DEFEATED = 'is defeated';
 export const isSiege = (game, o) => { const c = game.card(o?.card); return !!c && c.faces?.length > 1 && /\bSiege\b/.test(c.faces[0]?.type || c.type || ''); };
-import { parseCost, solve, manaSources, sourcesFor, applyPayment, costText } from './mana.js';
+import { parseCost, solve, manaSources, sourcesFor, applyPayment, costText, isLandType } from './mana.js';
 
 const MAX_SETTLE = 50;
 export const record = (game, ev) => { (game.trig ||= []).push(ev); };
@@ -529,6 +529,26 @@ export function choose(game, p, a, { resolveTop, cascade, cast }) {
     if (act === 'dig') {
       const said = runEffect(game, { dig: c.resume.spec }, { controller: p.id, name: source, answer: values });
       game.emit('byHand', { text: `${said || `${p.name} took nothing`} (${source}).` }, { by: p.id });
+      return;
+    }
+    if (act === 'counterUnless') { // the spell's controller chose whether to pay (sandbox.js byHand counterSpell)
+      const { uid, cost, exile, caster } = c.resume;
+      const spell = game.objects.get(uid);
+      const said = spell?.zone === 'stack' ? EFFECTS.counterUnless(game, { controller: caster, name: source, targets: [uid], answer: values }, cost) : null;
+      if (exile && spell) exileCountered(game, spell);
+      game.emit('byHand', { text: `${said || 'the spell is gone'} (${source}).` }, { by: p.id });
+      return;
+    }
+    if (act === 'landFromHand') {
+      const names = [];
+      for (const u of values) {
+        const o = game.objects.get(u);
+        if (!o || o.zone !== 'hand' || o.owner !== p.id || !isLandType(game.card(o.card)?.type || '')) continue;
+        const { obj } = moveObject(game, o, 'battlefield', { by: null, quiet: true, controller: p.id });
+        if (obj && c.resume.tapped) obj.tapped = true;
+        names.push(game.cardName(o));
+      }
+      game.emit('byHand', { text: `${names.length ? `${p.name} put ${names.join(' and ')} onto the battlefield${c.resume.tapped ? ' tapped' : ''}` : `${p.name} put no land onto the battlefield`} (${source}).` }, { by: p.id });
       return;
     }
     if (act === 'graveyard') {

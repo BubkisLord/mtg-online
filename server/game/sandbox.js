@@ -3,7 +3,7 @@
 // what keeps hidden information hidden and the turn order honest. Every action is logged.
 import { resolveTop } from './stack.js';
 import { GameError } from './errors.js';
-import { ZONES, isHiddenZone, zoneList, newObject, moveObject, drawCards, shuffleLibrary, canSee, cleanType, searchOptions, searchWords, setController, graveyardOptions, graveyardPut } from './zones.js';
+import { ZONES, isHiddenZone, zoneList, newObject, moveObject, drawCards, shuffleLibrary, canSee, cleanType, searchOptions, searchWords, setController, graveyardOptions, graveyardPut, exileCountered } from './zones.js';
 import { afterBlocks, nextStep, endTurn, playerLeaves, isAway, AWAY_MS, untapPermanents, discardToHandSize } from './turns.js';
 import { maybeBeginPlay } from './mulligan.js';
 import { COMBAT } from './combat.js';
@@ -11,7 +11,7 @@ import { castFaces, isLandType, isPermanentType, paymentFor, applyPayment, costT
 import { record, ask } from './triggers.js';
 import { matches, handCardFits, handCardWords } from './targets-filter.js';
 import { targetName } from './targets.js';
-import { scriptFor, chooseTargets, chooseModeTargets, targetedParts, withModes, runEffect } from './effects.js';
+import { scriptFor, chooseTargets, chooseModeTargets, targetedParts, withModes, runEffect, EFFECTS } from './effects.js';
 import { normCounterKind } from '../../public/counters.js';
 import { handActions } from '../cards/hand-actions.js';
 import { scriptInfo } from '../cards/status.js';
@@ -834,6 +834,40 @@ export const SANDBOX = {
         break;
       }
       // Digging: the top cards in the table's choice prompt (private), then the usual dig
+      // Counter a spell (or ability) you click on the stack; "unless its controller pays {3}" asks them
+      case 'counterSpell': {
+        const t = game.objects.get(picked());
+        if (!t || t.zone !== 'stack' || t.uid === o.uid) throw new GameError('Click a spell on the stack');
+        if (t.ability && !act.abilities) throw new GameError('Click a spell, not an ability');
+        if (!t.ability) {
+          const c = game.card(t.card);
+          const line = String(c?.faces?.[t.face || 0]?.type || c?.type || '').toLowerCase();
+          const has = (w) => new RegExp(`\\b${w}\\b`).test(line);
+          const k = act.kinds || {};
+          if ((k.any?.length && !k.any.some(has)) || k.all?.some((w) => !has(w)) || k.non?.some(has)) throw new GameError(`${card.name} counters ${act.label.replace(/^Counter (an? )?/, '').replace(/ (unless|\().*$|…$/, '')}s only`);
+        }
+        const c = { ...ctx, targets: [t.uid] };
+        if (act.unless) {
+          const r = EFFECTS.counterUnless(game, c, act.unless);
+          if (r?.wait) {
+            const w = r.wait;
+            ask(game, { pid: w.pid, kind: 'byHand', private: false, prompt: w.prompt, options: w.options, min: 1, max: 1, resume: { act: 'counterUnless', uid: t.uid, cost: act.unless, exile: !!act.exile, caster: p.id, source: card.name } });
+            said = `${game.playerName(w.pid)} is asked to pay ${act.unless}`;
+            break;
+          }
+          said = r;
+        } else said = EFFECTS.counter(game, c);
+        if (act.exile) exileCountered(game, t);
+        break;
+      }
+      // "You may put a land card from your hand onto the battlefield (tapped)": you pick it (not your land for the turn)
+      case 'landFromHand': {
+        const lands = zoneList(game, 'hand', p.id).filter((u) => isLandType(game.card(game.objects.get(u).card)?.type || ''));
+        if (!lands.length) { said = 'they have no land card in hand'; break; }
+        ask(game, { pid: p.id, kind: 'byHand', private: true, prompt: `${card.name}: put ${act.max > 1 ? 'up to two land cards' : 'a land card'} from your hand onto the battlefield${act.tapped ? ' tapped' : ''}?`, options: lands.map((u) => ({ value: u, label: game.cardName(game.objects.get(u)), card: game.objects.get(u).card })), min: 0, max: Math.min(act.max || 1, lands.length), resume: { act: 'landFromHand', tapped: !!act.tapped, source: card.name } });
+        said = `${p.name} chooses a land card from their hand`;
+        break;
+      }
       case 'dig': {
         const count = act.n ?? n ?? 0;
         if (!count) break;
