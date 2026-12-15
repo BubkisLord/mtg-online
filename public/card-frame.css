@@ -554,5 +554,8 @@
 .mtg-card.full-art .cf-art::after { box-shadow: none; background: linear-gradient(180deg, rgba(0, 0, 0, .25), transparent 18%, transparent 55%, rgba(0, 0, 0, .35)); }
 .mtg-card.full-art .cf-text { background: rgba(248, 244, 236, .78); -webkit-backdrop-filter: blur(.6cqw); backdrop-filter: blur(.6cqw); border-radius: 1.2cqw; box-shadow: 0 0 0 .3cqw rgba(0, 0, 0, .35); }
 .mtg-card.full-art .cf-title, .mtg-card.full-art .cf-type { opacity: .94; }
+/* On the battlefield and stack: the art to the card's rounded edge, a shade under the title and stats. */
+.mtg-card.compact.full-art .cf-art { border-radius: inherit; overflow: hidden; }
+.mtg-card.compact.full-art .cf-art::after { background: linear-gradient(180deg, rgba(0, 0, 0, .45), transparent 30%, transparent 62%, rgba(0, 0, 0, .5)); }
 /* Extended art: the art box reaches the frame's sides. */
 .mtg-card.ext-art .cf-art { left: 3.5cqw; right: 3.5cqw; }

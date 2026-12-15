@@ -402,9 +402,10 @@ export function renderCard(card, { size = 'hand', face = 0, status = card.status
   if (extraClass) classes.push(extraClass);
   // a chosen printing's own frame (server/game/view.js artStyle): borderless and full-art printings have
   // the art across the whole card; extended art reaches the frame's sides
-  if (f.artUrl && !compact && kind !== 'split') {
+  // (battlefield and stack cards too, where the name and power/toughness plates stay solid over the art)
+  if (f.artUrl && kind !== 'split') {
     if (card.artStyle === 'borderless' || card.artStyle === 'fullart') classes.push('full-art');
-    else if (card.artStyle === 'extended') classes.push('ext-art');
+    else if (card.artStyle === 'extended' && !compact) classes.push('ext-art');
   }
 
   const el = document.createElement('div');
