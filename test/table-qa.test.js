@@ -227,6 +227,22 @@ test('eliminate: only a player who has been away a while can be removed; the fre
 
 // ---------------- a seeded random walk ----------------
 
+// The strings in `needles` that occur anywhere in `text` (the same answer as text.includes(n) for each),
+// in one pass over the text instead of one per needle: hundreds of hidden uids are checked after every step.
+function substringsIn(text, needles) {
+  const found = new Set();
+  if (!needles.length) return found;
+  const want = new Set(needles);
+  const byFirst = new Map(); // first character -> the needle lengths that start with it
+  for (const n of want) { const l = byFirst.get(n[0]) || new Set(); l.add(n.length); byFirst.set(n[0], l); }
+  for (const [c, lens] of byFirst) {
+    for (let i = text.indexOf(c); i !== -1; i = text.indexOf(c, i + 1)) {
+      for (const len of lens) { const s = text.slice(i, i + len); if (want.has(s)) found.add(s); }
+    }
+  }
+  return found;
+}
+
 // Random actions, valid and not, from every seat. After each: a refusal changed nothing, nothing but a
 // GameError escaped, the game still holds together (the save check), and no receiver was sent a hidden
 // card's uid, a face-down identity, a seat token, or the ref of a card they have never been able to see.
@@ -259,24 +275,30 @@ test('random walk: refusals are clean, the game stays consistent, hidden informa
         if (a.type === 'peekDone' && p.peek) { const l = [...p.peek.uids]; Object.assign(a, { top: l.slice(0, 1), bottom: l.slice(1, 2), graveyard: l.slice(2, 3), hand: l.slice(3, 4), exile: l.slice(4) }); }
       }
       const before = snap(g);
-      try { g.act(p.id, a); done++; if (a.type === 'reveal') revealed.add(a.uid); } catch (e) {
+      let after;
+      try { g.act(p.id, a); done++; if (a.type === 'reveal') revealed.add(a.uid); after = snap(g); } catch (e) {
         refused++;
         assert.ok(e instanceof GameError, `only GameErrors escape (${JSON.stringify(a)}): ${e.stack}`);
-        assert.equal(snap(g), before, `a refusal changes nothing: ${JSON.stringify(a)} (${e.message})`);
+        after = snap(g);
+        assert.equal(after, before, `a refusal changes nothing: ${JSON.stringify(a)} (${e.message})`);
       }
       learn();
-      Game.fromJSON(JSON.parse(JSON.stringify(g)), { db }); // throws if zones and objects disagree
+      Game.fromJSON(JSON.parse(after), { db }); // throws if zones and objects disagree
       const allRefs = new Set([...g.objects.values()].map((o) => o.card));
       for (const v of viewers) {
         const st = v ? g.stateFor(v) : g.stateFor(null, { spectator: true });
         const text = JSON.stringify({ st, events: g.eventsFor(v, g.eventSeq - 20) });
         for (const x of g.players) assert.ok(!text.includes(x.token), 'no seat tokens in states or events');
+        const hidden = [];
         for (const o of g.objects.values()) {
           if (canSee(g, o, v)) continue;
-          if (isHiddenZone(o.zone)) assert.ok(revealed.has(o.uid) || !text.includes(o.uid), `${o.zone} uid hidden from ${v} after ${JSON.stringify(a)}`);
-          else assert.equal(st.objects[o.uid]?.card, null, `face-down identity hidden from ${v}: ${JSON.stringify(o)} after ${JSON.stringify(a)}`);
+          if (isHiddenZone(o.zone)) { if (!revealed.has(o.uid)) hidden.push(o); }
+          else if (st.objects[o.uid]?.card != null) assert.equal(st.objects[o.uid]?.card, null, `face-down identity hidden from ${v}: ${JSON.stringify(o)} after ${JSON.stringify(a)}`);
         }
-        for (const r of new Set(text.match(UUID) || [])) assert.ok(!allRefs.has(r) || ever.get(v).has(r), `card ${db.get(r)?.name} never seen by ${v} after ${JSON.stringify(a)}`);
+        const leaked = substringsIn(text, hidden.map((o) => o.uid));
+        // (messages are built only on failure: these checks run millions of times)
+        for (const o of hidden) if (leaked.has(o.uid)) assert.fail(`${o.zone} uid hidden from ${v} after ${JSON.stringify(a)}`);
+        for (const r of new Set(text.match(UUID) || [])) if (allRefs.has(r) && !ever.get(v).has(r)) assert.fail(`card ${db.get(r)?.name} never seen by ${v} after ${JSON.stringify(a)}`);
       }
     }
   }

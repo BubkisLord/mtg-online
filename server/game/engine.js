@@ -4,6 +4,7 @@
 // behind the same act / stateFor shape.
 import crypto from 'node:crypto';
 import { shuffle, mulberry, randomSeed, isSeeded } from './util.js';
+import { cloneState } from './clone.js';
 import { GameError } from './errors.js';
 import { emptyPlayerZones, newObject, zoneList, ZONES, SHARED_ZONES, PLAYER_ZONES, STEPS } from './zones.js';
 import { dealOpeningHands, mulligan, keep, bottom, maybeBeginPlay } from './mulligan.js';
@@ -299,7 +300,7 @@ export class Game {
   snapshot() {
     const { players, objects, zones, turn, combat, priority, phase, firstPlayer, winner, results, rngState, uidCounter, hostId, statsRecorded, choices, choiceSeq, trig, pendingTriggers } = this;
     return {
-      state: structuredClone({ players, objects, zones, turn, combat, priority, phase, firstPlayer, winner, results, rngState, uidCounter, hostId, statsRecorded, choices, choiceSeq, trig, pendingTriggers }),
+      state: cloneState({ players, objects, zones, turn, combat, priority, phase, firstPlayer, winner, results, rngState, uidCounter, hostId, statsRecorded, choices, choiceSeq, trig, pendingTriggers }),
       events: [...this.events], eventSeq: this.eventSeq, chat: [...this.chat],
     };
   }
