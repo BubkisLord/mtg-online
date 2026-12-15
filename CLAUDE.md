@@ -21,6 +21,7 @@ if code and design disagree, ask before changing the design.
   and each browser tab logs in separately, so one browser can sit several players.
 - Baseline decks: mono-red aggro, white-blue control, black-green midrange (60 cards, fully scripted first).
   Then bulk-import precons from MTGJSON AllDeckFiles.
+- Always merge finished work into `master` and push it (decided 15 Dec 2026).
 - Bots are optional and come last (M5); they may play any deck, with a warning when it isn't fully scripted (decided 12 Dec 2026).
 
 ## Conventions (inherited from Clank)
