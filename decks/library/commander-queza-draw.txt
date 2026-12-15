@@ -1,0 +1,97 @@
+// Built Commander deck (Esper: white-blue-black). Queza, Augur of Agonies: draw lots of cards, and
+// every card you draw drains an opponent. Card draw, counters and removal keep you alive.
+// Tags: commander-built
+About
+Name Queza's Bottomless Ink
+
+Commander
+1 Queza, Augur of Agonies
+
+Deck
+1 Sol Ring
+1 Arcane Signet
+1 Azorius Signet
+1 Dimir Signet
+1 Orzhov Signet
+1 Mind Stone
+1 Fellwar Stone
+1 Commander's Sphere
+1 Hedron Archive
+1 Dreamstone Hedron
+1 Brainstorm
+1 Ponder
+1 Preordain
+1 Opt
+1 Consider
+1 Night's Whisper
+1 Sign in Blood
+1 Read the Bones
+1 Painful Truths
+1 Deep Analysis
+1 Pull from Tomorrow
+1 Brainsurge
+1 Treasure Cruise
+1 Phyrexian Arena
+1 Greed
+1 Psychosis Crawler
+1 Mulldrifter
+1 Baleful Strix
+1 Wall of Omens
+1 Spirited Companion
+1 Inspiring Overseer
+1 Spectral Sailor
+1 Archmage Emeritus
+1 Consecrated Sphinx
+1 Psychic Corrosion
+1 Mind's Eye
+1 Scrawling Crawler
+1 Underworld Dreams
+1 Fate Unraveler
+1 Secret Rendezvous
+1 Temple Bell
+1 Narset, Parter of Veils
+1 Swords to Plowshares
+1 Path to Exile
+1 Anguished Unmaking
+1 Vindicate
+1 Void Rend
+1 Infernal Grasp
+1 Go for the Throat
+1 Generous Gift
+1 Counterspell
+1 Arcane Denial
+1 Dovin's Veto
+1 Supreme Verdict
+1 Decree of Pain
+1 Cyclonic Rift
+1 Ghostly Prison
+1 Archmage's Charm
+1 Cryptic Command
+1 Lightning Greaves
+1 Swiftfoot Boots
+1 Skullclamp
+1 Thought Scour
+1 Think Twice
+1 Command Tower
+1 Exotic Orchard
+1 Path of Ancestry
+1 Raffine's Tower
+1 Hallowed Fountain
+1 Watery Grave
+1 Godless Shrine
+1 Glacial Fortress
+1 Drowned Catacomb
+1 Isolated Chapel
+1 Irrigated Farmland
+1 Fetid Pools
+1 Scoured Barrens
+1 Silent Clearing
+1 Barren Moor
+1 Arcane Sanctum
+1 Evolving Wilds
+1 Mikokoro, Center of the Sea
+1 War Room
+1 Lonely Sandbar
+6 Island
+5 Plains
+4 Swamp

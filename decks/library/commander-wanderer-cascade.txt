@@ -1,0 +1,98 @@
+// Built Commander deck (Temur: green-blue-red). Maelstrom Wanderer: ramp hard, then cast big
+// creatures and cascade spells that chain into more free spells. Everything has haste.
+// Tags: commander-built
+About
+Name Maelstrom Wanderer's Cascade
+
+Commander
+1 Maelstrom Wanderer
+
+Deck
+1 Sol Ring
+1 Arcane Signet
+1 Chromatic Lantern
+1 Llanowar Elves
+1 Elvish Mystic
+1 Birds of Paradise
+1 Sakura-Tribe Elder
+1 Wood Elves
+1 Farhaven Elf
+1 Cultivate
+1 Kodama's Reach
+1 Farseek
+1 Nature's Lore
+1 Three Visits
+1 Rampant Growth
+1 Explosive Vegetation
+1 Migration Path
+1 Bloodbraid Elf
+1 Shardless Agent
+1 Maelstrom Colossus
+1 Etherium-Horn Sorcerer
+1 Apex Devastator
+1 Annoyed Altisaur
+1 Into the Time Vortex
+1 Violent Outburst
+1 Meteor Golem
+1 Omnath, Locus of Rage
+1 Etali, Primal Conqueror
+1 Avenger of Zendikar
+1 Rampaging Baloths
+1 Surrak and Goreclaw
+1 Utvara Hellkite
+1 Lathliss, Dragon Queen
+1 Natural Reclamation
+1 Dreamroot Cascade
+1 Inferno Titan
+1 Consecrated Sphinx
+1 Hydroid Krasis
+1 Aesi, Tyrant of Gyre Strait
+1 Ulvenwald Hydra
+1 Primeval Bounty
+1 Warstorm Surge
+1 Atarka, World Render
+1 Ureni of the Unwritten
+1 Niv-Mizzet, Parun
+1 Mulldrifter
+1 Return of the Wildspeaker
+1 Rishkar's Expertise
+1 Harmonize
+1 Overwhelming Stampede
+1 Eternal Witness
+1 Solemn Simulacrum
+1 Reclamation Sage
+1 Beast Within
+1 Chaos Warp
+1 Counterspell
+1 Arcane Denial
+1 Cyclonic Rift
+1 Rapid Hybridization
+1 Abrade
+1 Decisive Denial
+1 Blasphemous Act
+1 Heroic Intervention
+1 Command Tower
+1 Exotic Orchard
+1 Path of Ancestry
+1 Evolving Wilds
+1 Terramorphic Expanse
+1 Fabled Passage
+1 Myriad Landscape
+1 Breeding Pool
+1 Stomping Ground
+1 Steam Vents
+1 Hinterland Harbor
+1 Rootbound Crag
+1 Sulfur Falls
+1 Frontier Bivouac
+1 Cascade Bluffs
+1 Ketria Triome
+1 Thriving Grove
+1 Thriving Bluff
+1 Thriving Isle
+1 Yavimaya Coast
+1 Shivan Reef
+1 Karplusan Forest
+6 Forest
+4 Island
+4 Mountain
