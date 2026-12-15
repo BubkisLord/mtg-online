@@ -52,7 +52,7 @@ async function api(path, opts = {}) {
   return data;
 }
 
-const TITLES = { lobby: 'The Table', waiting: 'Waiting room', table: 'In game', decks: 'Deck library', builder: 'Deckbuilder', official: 'Official decks' };
+const TITLES = { lobby: 'MTG Online', waiting: 'Waiting room', table: 'In game', decks: 'Deck library', builder: 'Deckbuilder', official: 'Official decks' };
 function show(name) {
   if (screen === name) return;
   screen = name;
@@ -62,7 +62,7 @@ function show(name) {
     el.classList.toggle('hidden', !on);
     if (on) { el.classList.remove('enter'); void el.offsetWidth; el.classList.add('enter'); }
   }
-  document.title = name === 'waiting' && state ? `Table ${state.code} · The Table` : name === 'lobby' ? 'The Table' : `${TITLES[name]} · The Table`;
+  document.title = name === 'waiting' && state ? `Table ${state.code} · MTG Online` : name === 'lobby' ? 'MTG Online' : `${TITLES[name]} · MTG Online`;
   if (name === 'lobby') { refreshOpenGames(); loadRecord(); renderLearn(); }
 }
 
@@ -552,7 +552,7 @@ function renderWaiting() {
   $('waitCode').textContent = state.code;
   $('waitMode').textContent = m.name;
   $('shareLink').textContent = `${location.origin}/?game=${state.code}`;
-  document.title = `Table ${state.code} · The Table`;
+  document.title = `Table ${state.code} · MTG Online`;
 
   // seats
   const n = Math.min(4, Math.max(m.maxPlayers, state.players.length));
