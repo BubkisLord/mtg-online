@@ -102,6 +102,8 @@
 .tb-chip.cmd { color: var(--src); border-color: color-mix(in srgb, var(--src) 45%, transparent); background: color-mix(in srgb, var(--src) 10%, transparent); }
 .tb-chip.cmd b { color: var(--tb-ink); }
 .tb-chip.cmd.hot b { color: var(--tb-red); }
+.tb-chip.dungeon { color: #d9b77a; border-color: rgba(217, 183, 122, .35); }
+.tb-chip.dungeon.done { color: var(--tb-muted); }
 
 .tb-life { position: relative; display: flex; align-items: center; gap: calc(var(--u) * 2); }
 .tb-life-n { font: 700 max(11px, calc(var(--ut) * 34)) / 1 var(--tb-disp); min-width: calc(var(--u) * 46); text-align: center; color: #fff5e2; text-shadow: 0 calc(var(--u) * 2) calc(var(--u) * 6) rgba(0,0,0,.6); font-variant-numeric: tabular-nums; }

@@ -58,6 +58,8 @@ export function cantAttack(game, o) {
   if (o.tapped) return 'it is tapped';
   if (hasKeyword(game, o, 'defender')) return 'it has defender';
   if (hasKeyword(game, o, 'cantAttack')) return "it can't attack";
+  const ca = o.untilTurn?.find((e) => e.cantAttack); // Twisted Caverns
+  if (ca) return `it can't attack until ${game.playerName(ca.pid)}'s next turn`;
   if (o.summoningSick && !hasKeyword(game, o, 'haste')) return 'it has summoning sickness';
   return null;
 }

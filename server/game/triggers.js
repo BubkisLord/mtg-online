@@ -22,6 +22,7 @@ import { matches, countOf, handCardFits, withAmounts } from './targets-filter.js
 import { KEYWORDS } from '../cards/keywords.js';
 import { scriptByName } from '../cards/registry.js';
 import { demonstrated, copyTargeted } from './demonstrate.js';
+import { dungeonsSba, venture as ventureStep } from './dungeons.js';
 
 // A battle with no defence left is defeated (rule 704.5v); a Siege then casts its back face.
 const DEFEATED = 'is defeated';
@@ -130,6 +131,7 @@ function sba(game) {
       break;
     }
   }
+  if (dungeonsSba(game)) changed = true; // a dungeon's last room done: it's completed
   return changed;
 }
 
@@ -276,6 +278,7 @@ function collectNow(game, ev, memo) {
   // "Whenever the Ring tempts you"
   if (ev.type === 'voted') each('playersVoted', () => true); // "Whenever players finish voting"
   if (ev.type === 'ringTempts') each('ringTempts', (x) => x.controller === ev.pid);
+  if (ev.type === 'dungeonCompleted') each('youCompleteDungeon', (x) => x.controller === ev.pid); // Whenever you complete a dungeon
   if (ev.type === 'monstrous') each('monstrous', (x) => x.uid === ev.uid); // "When ~ becomes monstrous"
   // "Whenever you put one or more +1/+1 counters on ~ / on a creature you control"
   if (ev.type === 'countersPut') {
@@ -379,6 +382,7 @@ export function checkIf(game, cond, ctx) {
 //   { gainedLife: n }        you gained N or more life this turn
 //   { castNoncreature: true } you've cast a noncreature spell this turn
 //   { yourTurn: true }, { mainPhase: true }, { monarch: true } (you're the monarch)
+//   { completedDungeon: true | name }, { notCompletedDungeon: name }
 //   { kicked: true }         the permanent (or spell) was kicked
 //   { opponentsHaveMoreLife }… not yet
 function checkObjectIf(game, c, ctx) {
@@ -421,6 +425,8 @@ function checkObjectIf(game, c, ctx) {
   if (c.attackedWith != null) return game.turn?.active === me && (game.turn?.attackedWith || 0) >= c.attackedWith;
   if (c.mainPhase) return game.turn?.active === me && ['main1', 'main2'].includes(game.turn?.step);
   if (c.monarch) return game.monarch === me;
+  if (c.completedDungeon) return (game.playerById(me)?.dungeonsDone || []).some((d) => c.completedDungeon === true || d === c.completedDungeon); // "if you've completed a dungeon"
+  if (c.notCompletedDungeon) return !(game.playerById(me)?.dungeonsDone || []).includes(c.notCompletedDungeon); // Acererak
   if (c.lifeAtLeast != null) return (game.playerById(me)?.life ?? 0) >= c.lifeAtLeast; // Bilbo: "Activate only if you have 111 or more life"
   if (c.firstCombat) return (game.turn?.combats || 0) <= 1;
   if (c.xAtLeast != null) return countOf(game, 'X', { stackUid: ctx.stackUid, source: ctx.source }) >= c.xAtLeast;
@@ -452,7 +458,7 @@ const slimEvent = (ev) => { const { type, player, uid, oldUid, newUid, pid, cont
 // One trigger: straight onto the stack, or a choice first. Returns false when it waits on a choice.
 function place(game, t) {
   const def = t.def;
-  const name = game.card(t.card)?.name || 'A permanent';
+  const name = t.name || game.card(t.card)?.name || 'A permanent'; // a room ability: its dungeon's name
   // "choose one —": the mode first (only those with something to target), then it's that mode's trigger
   if (def.modes) {
     const src = { uid: null, sourceUid: t.source, controller: t.controller, event: t.event };
@@ -521,7 +527,7 @@ export function choose(game, p, a, { resolveTop, cascade, cast }) {
   game.choices = game.choices.filter((x) => x !== c);
   if (c.kind === 'trigger') {
     const t = c.resume.trigger;
-    const name = game.card(t.card)?.name || 'A permanent';
+    const name = t.name || game.card(t.card)?.name || 'A permanent';
     // Targets may have changed while they chose: keep the legal ones.
     const src = { uid: null, sourceUid: t.source, controller: t.controller, event: t.event };
     const legal = legalTargets(game, src, t.def, t.controller);
@@ -554,6 +560,12 @@ export function choose(game, p, a, { resolveTop, cascade, cast }) {
       const said = spell?.zone === 'stack' ? EFFECTS.counterUnless(game, { controller: caster, name: source, targets: [uid], answer: values }, cost) : null;
       if (exile && spell) exileCountered(game, spell);
       game.emit('byHand', { text: `${said || 'the spell is gone'} (${source}).` }, { by: p.id });
+      return;
+    }
+    if (act === 'venture') { // the dungeon, or the next room (sandbox.js byHand venture)
+      const r = ventureStep(game, p.id, values, source);
+      if (r?.wait) { ask(game, { ...r.wait, kind: 'byHand', resume: { act: 'venture', source } }); return; }
+      game.emit('byHand', { text: `${r || `${p.name} didn't venture`} (${source}).` }, { by: p.id });
       return;
     }
     if (act === 'landFromHand') {
