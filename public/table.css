@@ -868,3 +868,6 @@
 .tb-manafly b { font: 800 max(12px, calc(var(--ut) * 16)) / 1 var(--tb-disp); color: #fff8e6; text-shadow: 0 1px 0 rgba(0,0,0,.8); }
 /* the permanent an ability on the stack came from, while that ability is hovered */
 .tb-obj.tb-stacksrc .tb-face > * { box-shadow: 0 0 0 calc(var(--u) * 2) var(--tb-brass-hi), 0 0 calc(var(--u) * 22) rgba(236, 208, 138, .7) !important; }
+
+/* small battlefield cards (crowded four-player boards): the power/toughness box grows so it stays legible */
+.tb-obj.small .tb-face .cf-pt { scale: 1.35; transform-origin: 100% 100%; }
