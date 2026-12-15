@@ -450,7 +450,7 @@ function tokenPlay(st, pid, me, opp, hand, when) {
     const o = st.objects[uid];
     if (!o) continue;
     for (const ab of list) {
-      if (!ab.ok || ab.loyalty != null || ab.crew || ab.hasX) continue;
+      if (!ab.ok || ab.loyalty != null || ab.crew || ab.tapWith || ab.hasX) continue;
       // which costs it pays: a sacrifice, life (keeping 8 to spare), counters off the permanent, the card
       // exiled from its graveyard (encore, embalm, eternalize), or a spare land cycled from hand
       const fromYard = o.zone === 'graveyard' && ab.from === 'graveyard';
@@ -523,7 +523,7 @@ function combatPump(st, pid) {
   for (const [uid, list] of Object.entries(st.mana?.abilities || {})) {
     if (st.objects[uid]?.zone !== 'battlefield') continue;
     for (const ab of list) {
-      if (!ab.ok || ab.loyalty != null || ab.sacrifice || ab.life || ab.hasX || /\{T\}|sacrifice/i.test(ab.cost || '')) continue;
+      if (!ab.ok || ab.loyalty != null || ab.sacrifice || ab.discard || ab.tapWith || ab.life || ab.hasX || /\{T\}|sacrifice/i.test(ab.cost || '')) continue;
       if (!/gets \+[1-9]\d*\/\+\d+/i.test(ab.text || '') || manaValue(ab.cost) > spare || manaValue(ab.cost) === 0) continue;
       if (ab.targets) { const t = free.find((o) => ab.targets.includes(o.uid)); if (t) return { type: 'activate', uid, index: ab.index, targets: [t.uid] }; continue; }
       if (free.some((o) => o.uid === uid)) return { type: 'activate', uid, index: ab.index };

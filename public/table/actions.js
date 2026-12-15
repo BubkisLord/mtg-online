@@ -274,6 +274,13 @@ export async function activateAbility(ctx, uid, ab) {
     if (!d) return;
     discard = d[0];
   }
+  // "Tap three untapped Zombies you control": click that many
+  let tapWith = null;
+  if (ab.tapWith) {
+    const n = ab.tapWith.n;
+    tapWith = await ctx.ui.pickOnTable(`${ab.text}: click ${n} to tap`, ab.tapWith.options.map((u) => ({ value: u, label: targetLabel(ctx.state, u, ctx.me) })), { min: n, max: n });
+    if (!tapWith) return;
+  }
   // Crew N: tap creatures with total power N or more
   let crew = null;
   if (ab.crew) {
@@ -295,7 +302,7 @@ export async function activateAbility(ctx, uid, ab) {
   const legal = ab.targets && sacrifice ? ab.targets.filter((u) => u !== sacrifice) : ab.targets;
   const t = ab.targets ? await chooseTargets(ctx, ab.text, { legal, min: ab.upTo != null ? 0 : 1, max: ab.upTo ?? 1 }, { source: uid }) : [];
   if (!t) return;
-  ctx.send({ type: 'activate', uid, index: ab.index, ...(t.length && { targets: t }), ...(sacrifice && { sacrifice }), ...(discard && { discard }), ...(crew && { crew }), ...(x != null && { x }) });
+  ctx.send({ type: 'activate', uid, index: ab.index, ...(t.length && { targets: t }), ...(sacrifice && { sacrifice }), ...(discard && { discard }), ...(crew && { crew }), ...(tapWith && { tapWith }), ...(x != null && { x }) });
 }
 function abilityItems(ctx, uid) {
   return (ctx.state.mana?.abilities?.[uid] || []).map((ab) => ({
