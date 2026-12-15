@@ -103,6 +103,10 @@
 .wk-dot.past { background: rgba(200, 163, 90, .45); border-color: transparent; }
 .wk-dot.on { background: var(--brass, #c8a35a); border-color: var(--brass, #c8a35a); transform: scale(1.25); }
 .wk-pageno { margin-left: 8px; font: 500 13.5px/1 var(--font-ui, system-ui); color: var(--muted, #95876f); }
+/* a tutorial page: the pager sits at the panel's bottom however short the page, so Back/Next never move */
+.wk-read:has(> .wk-pager) { display: flex; flex-direction: column; }
+.wk-read:has(> .wk-pager) > * { flex-shrink: 0; }
+.wk-read:has(> .wk-pager) > .wk-page { flex-grow: 1; }
 .wk-pager { position: sticky; bottom: -28px; display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 22px -28px -28px; padding: 14px 28px; border-top: 1px solid var(--line, rgba(226, 200, 156, .11)); background: linear-gradient(180deg, rgba(24, 20, 16, .9), rgba(24, 20, 16, .98)); }
 .wk-pagerhint { font: 13px var(--font-ui, system-ui); color: var(--faint, #6c604f); }
 .wk-btn { display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 0 16px; border-radius: var(--r-md, 10px); border: 1px solid var(--line-2, rgba(226, 200, 156, .2)); background: rgba(255, 235, 200, .05); color: var(--text, #ede3d0); font: 600 15px/1 var(--font-ui, system-ui); cursor: pointer; }
