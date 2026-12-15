@@ -458,6 +458,18 @@ export const EFFECTS = {
     return out.join(', ') || null;
   },
   // Tap or untap the target: { tap: true } / { tap: false }.
+  // Monstrosity N (rule 701.37): if ~ isn't monstrous, put N +1/+1 counters on it and it becomes
+  // monstrous ("When ~ becomes monstrous" triggers). 'X': the X paid for the ability.
+  monstrosity(game, ctx, v) {
+    const o = game.objects.get(ctx.source);
+    if (!o || o.zone !== 'battlefield') return null;
+    if (o.monstrous) return `${game.cardName(o)} is already monstrous`;
+    const n = v === 'X' ? (game.objects.get(ctx.stackUid)?.x ?? ctx.x ?? 0) : Number(v) || 0;
+    const put = putCounters(game, o, '+1/+1', n, ctx.controller);
+    o.monstrous = true;
+    record(game, { type: 'monstrous', uid: o.uid, controller: o.controller });
+    return `${game.cardName(o)} became monstrous${put ? ` with ${put} +1/+1 counter${put === 1 ? '' : 's'}` : ''}`;
+  },
   // "Regenerate target creature" / "Regenerate ~": a regeneration shield until end of turn (regenStops)
   regenerate(game, ctx, _v, eff) {
     const out = [];
