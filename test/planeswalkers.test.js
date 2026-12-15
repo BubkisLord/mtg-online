@@ -9,6 +9,8 @@ import { drawCards } from '../server/game/zones.js';
 import { characteristics } from '../server/game/layers.js';
 
 const EXTRA = [
+  ["Sarkhan, Dragonsoul","{4}{R}{R}","Legendary Planeswalker — Sarkhan","+2: Sarkhan, Dragonsoul deals 1 damage to each opponent and each creature your opponents control.\n−3: Sarkhan, Dragonsoul deals 4 damage to target player or planeswalker.\n−9: Search your library for any number of Dragon creature cards, put them onto the battlefield, then shuffle.","5",[]],
+  ["Dragon Test","{4}{R}{R}","Creature — Dragon","Flying","5/5",["Flying"]],
   ["Sarkhan, Fireblood","{1}{R}{R}","Legendary Planeswalker — Sarkhan","+1: You may discard a card. If you do, draw a card.\n+1: Add two mana in any combination of colors. Spend this mana only to cast Dragon spells.\n−7: Create four 5/5 red Dragon creature tokens with flying.","3",[]],
   ["Liliana, Death's Majesty","{3}{B}{B}","Legendary Planeswalker — Liliana","+1: Create a 2/2 black Zombie creature token. Mill two cards.\n−3: Return target creature card from your graveyard to the battlefield. That creature is a black Zombie in addition to its other colors and types.\n−7: Destroy all non-Zombie creatures.","5",["Mill"]],
   ["Chandra, Torch of Defiance","{2}{R}{R}","Legendary Planeswalker — Chandra","+1: Exile the top card of your library. You may cast that card. If you don't, Chandra deals 2 damage to each opponent.\n+1: Add {R}{R}.\n−3: Chandra deals 4 damage to target creature.\n−7: You get an emblem with \"Whenever you cast a spell, this emblem deals 5 damage to any target.\"","4",[]],
@@ -521,4 +523,41 @@ test('Sarkhan, Fireblood: −7 makes four 5/5 flying Dragons', () => {
   const dragons = tokens(g, 'Dragon').filter((t) => t.controller === me);
   assert.equal(dragons.length, 4);
   assert.deepEqual(dragons[0].token.pt, [5, 5]);
+});
+
+test('Sarkhan, Dragonsoul: +2 pings each opponent and their creatures, not yours', () => {
+  const { g, a: { id: me }, b: { id: opp } } = playing();
+  const u = walker(g, me, 'Sarkhan, Dragonsoul', 5);
+  const theirs = put(g, opp, 'Dragon Test'), mine = put(g, me, 'Dragon Test');
+  const life = g.playerById(opp).life, myLife = g.playerById(me).life;
+  const ab = g.stateFor(me).mana.abilities[u].find((x) => x.loyalty === 2);
+  assert.ok(!ab.manual);
+  g.act(me, { type: 'activate', uid: u, index: ab.index }); resolveAll(g);
+  assert.equal(g.playerById(opp).life, life - 1);
+  assert.equal(g.playerById(me).life, myLife);
+  assert.equal(obj(g, theirs).damage, 1);
+  assert.equal(obj(g, mine).damage, 0);
+  assert.equal(obj(g, u).counters.loyalty, 7);
+});
+
+test('Sarkhan, Dragonsoul: −3 hits a player for 4', () => {
+  const { g, a: { id: me }, b: { id: opp } } = playing();
+  const u = walker(g, me, 'Sarkhan, Dragonsoul', 5);
+  const life = g.playerById(opp).life;
+  const ab = g.stateFor(me).mana.abilities[u].find((x) => x.loyalty === -3);
+  g.act(me, { type: 'activate', uid: u, index: ab.index, targets: [opp] }); resolveAll(g);
+  assert.equal(g.playerById(opp).life, life - 4);
+});
+
+test('Sarkhan, Dragonsoul: −9 puts any number of Dragons from your library onto the battlefield', () => {
+  const { g, a: { id: me } } = playing();
+  const u = walker(g, me, 'Sarkhan, Dragonsoul', 9);
+  for (const x of [...zone(g, me, 'hand')]) if (obj(g, x).card === T.ref('Dragon Test')) g.act(me, { type: 'move', uid: x, to: 'library' });
+  const ab = g.stateFor(me).mana.abilities[u].find((x) => x.loyalty === -9);
+  g.act(me, { type: 'activate', uid: u, index: ab.index }); resolveAll(g);
+  const c = choiceOf(g, me);
+  const inLib = zone(g, me, 'library').filter((x) => obj(g, x).card === T.ref('Dragon Test')).length;
+  assert.equal(c.options.length, inLib);
+  g.act(me, { type: 'choose', id: c.id, values: c.options.map((o) => o.value) }); resolveAll(g);
+  assert.equal(g.zones.battlefield.filter((x) => obj(g, x).card === T.ref('Dragon Test') && obj(g, x).controller === me).length, inLib);
 });
