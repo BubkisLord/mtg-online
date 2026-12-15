@@ -514,7 +514,8 @@ Decided 15 Dec 2026. In the deckbuilder, **Customise** (your own saved decks) op
 - **In game:** the looks go on the player (`p.sleeve`; `p.art` from their profile, over any the deck names). The sleeve is public; a chosen printing is attached only to cards the viewer can already see, so art choices never reveal a deck list.
 - **From any card preview:** a **Customise** button (paint palette, left of Rules) opens that card's printings, wherever the preview is (tavern, library, deckbuilder, table). Previews show your chosen art. In a game in progress your copies change at once (the `looks` message). `preview.js setCustomiser`, `setArtChoices`; `customise.js openCardArt`.
 - A deck stores its sleeve as `cosmetics: { sleeve }`. Editing the list keeps it. The deckbuilder's Customise dialog has the sleeve and, for convenience, the deck's cards' art (still your personal choice).
-- Not yet: full-art frames for borderless printings (they show in the normal frame), animated or foil sleeves, playmats.
+- Borderless and full-art printings draw with the art across the whole card and the rules on frosted glass; extended-art printings widen the art box to the frame's sides (`card.artStyle`, from the cached printings list: `prints.js cachedPrintStyle`, sent as `artStyle` beside `art`). Showcase and retro printings keep our normal frame.
+- Not yet: animated or foil sleeves, playmats.
 
 ## Custom cards and approval
 

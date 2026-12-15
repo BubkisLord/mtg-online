@@ -33,7 +33,7 @@ async function printsGrid(box, { api, toast, card, isLive, onPicked }) {
   box.innerHTML = `<p class="small muted">${ps.length} printing${ps.length === 1 ? '' : 's'} with different art. Your choice is used in every deck you play.</p><div class="cz-grid prints">${tiles.map((t) => `<button type="button" class="cz-print${t.id === chosen ? ' on' : ''}" data-print="${esc(t.id || '')}" aria-pressed="${t.id === chosen}"><span class="cz-card"></span><b>${esc(t.label)}</b><span class="muted small">${esc(t.sub)}</span></button>`).join('')}</div>`;
   const btns = box.querySelectorAll('.cz-print');
   tiles.forEach((t, i) => {
-    const node = renderCard({ ...card, artPrint: t.id || undefined }, { size: 'hand' });
+    const node = renderCard({ ...card, artPrint: t.id || undefined, artStyle: t.style || undefined }, { size: 'hand' });
     node.style.setProperty('--w', '150px');
     btns[i].querySelector('.cz-card').append(node);
     btns[i].onclick = async () => {

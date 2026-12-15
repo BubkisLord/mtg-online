@@ -16,7 +16,8 @@ import { checkDeck } from './decks/format.js';
 import { CardDB } from './scryfall/cards.js';
 import { importScryfall, indexAge, paths as scryPaths, REFRESH_MS } from './scryfall/index.js';
 import { cachedArt, cachedSetIcon } from './scryfall/art.js';
-import { cachedPrintArt } from './scryfall/prints.js';
+import { cachedPrintArt, cachedPrintStyle } from './scryfall/prints.js';
+import { setPrintStyle } from './game/view.js';
 import { recordGame, readStops, saveStops, readSleeve, readArt } from './profiles-store.js';
 // Looks for the game: a deck with no sleeve of its own takes its player's default,
 // and the player's own card art choices (over any the deck itself names).
@@ -49,6 +50,7 @@ const BLANK_SVG = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="
 
 const accounts = makeAccounts({ file: path.join(DATA_DIR, 'accounts.json'), hosts: config.hosts });
 const auth = makeAuth({ secret: loadSecret(DATA_DIR), accounts });
+setPrintStyle((oracleId, printId) => cachedPrintStyle(process.env.MTG_DATA || DATA_DIR, oracleId, printId)); // borderless art on the table
 const loginLimit = rateLimiter(Number(process.env.LOGIN_LIMIT || 10), 60000);
 let db = CardDB.load(DATA_DIR);
 let importing = null;

@@ -15,6 +15,10 @@ import { matches } from './targets-filter.js';
 import { scriptStatus, scriptInfo } from '../cards/status.js';
 
 // The card data a client needs to draw a frame (legality and set lists stay on the server).
+// How a printing is framed (server/scryfall/prints.js cachedPrintStyle), set by the server at start.
+let printStyle = null;
+export const setPrintStyle = (fn) => { printStyle = fn; };
+
 export function compactCard(c) {
   if (!c) return null;
   const { legal, restricted, ...rest } = c;
@@ -64,7 +68,11 @@ function clientObj(game, o, pid) {
   }
   if (resolving) out.resolving = true;
   const art = seen && out.card && game.playerById(o.owner)?.art?.[out.card];
-  if (art) out.art = art; // the owner's chosen printing
+  if (art) { // the owner's chosen printing, and its frame when that isn't the normal one (borderless, full art…)
+    out.art = art;
+    const style = printStyle?.(out.card, art);
+    if (style && style !== 'normal') out.artStyle = style;
+  }
   return out;
 }
 

@@ -65,6 +65,20 @@ export async function printsOf(dataDir, oracleId, { fetchFn = fetch, now = Date.
   return inflight.get(file);
 }
 
+// The frame style of a chosen printing, from the cached list only (never fetches): for the table, which
+// draws borderless and full-art printings with the art across the whole card. Memoised per card.
+const styles = new Map();
+export function cachedPrintStyle(dataDir, oracleId, printId) {
+  if (!ID_RE.test(oracleId || '') || !ID_RE.test(printId || '')) return null;
+  let m = styles.get(oracleId);
+  if (!m) {
+    try { m = new Map(JSON.parse(fs.readFileSync(path.join(dirOf(dataDir), `${oracleId}.json`), 'utf8')).prints.map((p) => [p.id, p.style])); }
+    catch { return null; } // not cached yet: the normal frame until it is
+    styles.set(oracleId, m);
+  }
+  return m.get(printId) || null;
+}
+
 // /art/p/<oracleId>/<printId>[-face].jpg -> file on disk, fetched once. Only printings in the card's own
 // cached list are served, so the URL can't be turned into a fetch of anything else.
 export async function cachedPrintArt(dataDir, name, { fetchFn = fetch } = {}) {

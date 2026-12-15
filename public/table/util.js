@@ -93,7 +93,7 @@ export function cardOf(state, obj) {
   if (obj.token && !obj.card) return tokenCard(obj);
   if (!obj.card) return null;
   const c = state.cards?.[obj.card];
-  if (c) return obj.token ? tokenWithArtNow({ ...c, isToken: true }) : obj.art ? { ...c, artPrint: obj.art } : c;
+  if (c) return obj.token ? tokenWithArtNow({ ...c, isToken: true }) : obj.art ? { ...c, artPrint: obj.art, ...(obj.artStyle && { artStyle: obj.artStyle }) } : c;
   if (obj.token) return tokenCard(obj);
   return { id: String(obj.card), name: String(obj.card), type: '', text: '', status: 'manual' };
 }
