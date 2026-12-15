@@ -166,7 +166,7 @@ function readState(game, pid, { spectator = false } = {}) {
     code: game.code, phase: game.phase, options: game.options, mode: game.mode, host: game.hostId, practice: !!game.practice, lesson: game.lesson || null, tutorial: !!game.tutorial,
     you: me, spectator,
     turn: game.turn, combat: combatView(game), priority: priorityView(game, me), firstPlayer: game.firstPlayer, winner: game.winner, results: game.results,
-    players: game.players.map((p) => playerView(game, p)),
+    players: game.players.map((p) => playerView(game, p)), monarch: game.monarch || null,
     objects,
     zones: { battlefield: [...game.zones.battlefield], stack: [...game.zones.stack], exile: [...game.zones.exile], byPlayer },
     cards,

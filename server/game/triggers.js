@@ -193,6 +193,7 @@ function collect(game, ev) {
     }
     // revolt ("if a permanent left the battlefield under your control this turn"); "if a Food entered the battlefield under your control this turn"
     if (ev.from === 'battlefield' && ev.to !== 'battlefield' && game.turn) (game.turn.leftUnder ||= {})[ev.controller] = true;
+    if (ev.to === 'battlefield' && game.turn && game.objects.get(ev.newUid) && /\bHuman\b/.test(characteristics(game, game.objects.get(ev.newUid)).type)) (game.turn.humanEntered ||= {})[ev.controller] = (game.turn.humanEntered?.[ev.controller] || 0) + 1;
     if (ev.to === 'battlefield' && game.turn && game.objects.get(ev.newUid) && /\bFood\b/.test(characteristics(game, game.objects.get(ev.newUid)).type)) (game.turn.foodEntered ||= {})[ev.controller] = true;
     // "Whenever you sacrifice a Food / a token / a permanent" (`filter` read from what it was)
     if (ev.sacrificed && ev.snap) each('youSacrifice', (x, t) => x.controller === ev.controller && (!t.filter || matches(game, t.filter, ev.snap, { controller: x.controller, source: x.uid })));
@@ -352,6 +353,14 @@ function checkObjectIf(game, c, ctx) {
   const count = (f) => game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => matches(game, f, o, { controller: me, source: ctx.source })).length;
   if (c.control) return count(c.control) >= (c.n ?? 1);
   if (c.controlNone) return count(c.controlNone) === 0;
+  if (c.noMonarch) return !game.monarch;
+  if (c.activeIsMonarch) return !!game.monarch && game.turn?.active === game.monarch;
+  // Sunset Revelry: "If an opponent has more life / controls more creatures / has more cards in hand than you"
+  if (c.opponentMore) {
+    const of = (pid) => c.opponentMore === 'life' ? game.playerById(pid).life : c.opponentMore === 'hand' ? (game.zones.byPlayer[pid]?.hand.length || 0) : game.zones.battlefield.filter((u) => { const o = game.objects.get(u); return o.controller === pid && characteristics(game, o).creature; }).length;
+    return game.players.some((p) => !p.lost && p.id !== me && of(p.id) > of(me));
+  }
+  if (c.humanEntered) return !!game.turn?.humanEntered?.[me]; // "if another Human entered the battlefield under your control this turn"
   if (c.defenderMostLife) { const d = game.playerById(ctx.event?.player ?? ctx.event?.defender); return !!d && game.players.every((p) => p.lost || p.life <= d.life); }
   // "if ~ is your Ring-bearer and the Ring has tempted you two or more times this game" (Frodo)
   // "If that creature was a Goblin or Orc" (Uglúk): what the event is about, as it last was
@@ -473,7 +482,9 @@ export function choose(game, p, a, { resolveTop, cascade, cast }) {
     const legal = legalTargets(game, src, t.def, t.controller);
     let keep = values.filter((v) => legal.includes(v));
     if (t.def.target2) keep = slotTargets(game, src, t.def, keep, t.controller) || [];
-    if (!keep.length && (t.def.may || targetCount(t.def)[0] === 0 || !values.length)) {
+    // "up to one target" with none chosen: it still resolves, doing what doesn't need a target (Aragorn)
+    if (!keep.length && !values.length && t.def.upTo && !t.def.may && targetCount(t.def)[0] === 0 && t.def.do?.some((e) => e.to && e.to !== 'target')) putAbility(game, { ...t, name, targets: [] });
+    else if (!keep.length && (t.def.may || targetCount(t.def)[0] === 0 || !values.length)) {
       game.emit('trigger', { card: t.card, pid: t.controller, text: `${p.name} chose no target for ${name}'s ability.` }, { by: p.id });
     } else putAbility(game, { ...t, name, targets: keep });
   } else if (c.kind === 'triggerMode') {
@@ -635,6 +646,7 @@ export function activationProblem(game, p, o, def) {
   if (def.speed === 'sorcery') {
     if (game.turn?.active !== p.id || !['main1', 'main2'].includes(game.turn?.step) || game.zones.stack.length) return 'only as a sorcery (your main phase, empty stack)';
   }
+  if (def.speed === 'yourTurn' && game.turn?.active !== p.id) return 'only during your turn';
   if (def.oncePerTurn && o.activatedTurn === game.turn?.number) return 'only once each turn';
   // a planeswalker's loyalty ability: one each turn per planeswalker, and a minus cost it can pay
   if (def.loyalty != null) {

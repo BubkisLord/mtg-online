@@ -103,6 +103,8 @@ export function matches(game, filter, target, ctx = {}) {
     if (q === 'permanentCard') { if (hasType(line, 'Instant') || hasType(line, 'Sorcery')) return false; continue; }
     if (q === 'instantOrSorcery') { if (!hasType(line, 'Instant') && !hasType(line, 'Sorcery')) return false; continue; }
     if (q === 'commander') { if (!o.isCommander) return false; continue; }
+    if (q === 'historic') { if (!hasType(line, 'Legendary') && !hasType(line, 'Artifact') && !hasType(line, 'Saga')) return false; continue; }
+    if (q === 'withX') { if (!/\{X\}/.test(game.card(o.card)?.cost || '')) return false; continue; } // "a spell with {X} in its mana cost"
     if (q === 'colorless') { if (colorsOf(game, o).length) return false; continue; }
     if (q === 'notCommander') { if (o.isCommander) return false; continue; }
     if (KEYWORD_WORDS.includes(q)) { if (!live(game, o).keywords.has(q)) return false; continue; }
@@ -182,6 +184,17 @@ export function countOf(game, spec, ctx = {}) {
   if (spec === 'eventPlayerArtifacts') { const pid = ctx.event?.player; return game.zones.battlefield.filter((u) => { const o = game.objects.get(u); return o.controller === pid && hasType(typeLine(game, o), 'Artifact'); }).length; }
   // "equal to the damage dealt to target opponent this turn" (Knollspine Dragon)
   if (spec === 'targetDamageThisTurn') { const t = (ctx.targets || []).find((x) => game.playerById(x)); return t ? game.playerById(t).damageThisTurn || 0 : 0; }
+  if (spec === 'flashback') return game.objects.get(ctx.stackUid)?.flashback ? 1 : 0; // "If this spell was cast from a graveyard"
+  if (spec === 'selfPower') { const s = game.objects.get(ctx.source); return s?.zone === 'battlefield' ? Math.max(0, live(game, s).power || 0) : 0; } // "equal to its power"
+  if (spec === 'isMonarch') return game.monarch === ctx.controller ? 1 : 0;
+  // Shared Animosity: the other attackers sharing a creature type with the creature the event is about
+  if (spec === 'sharedTypeAttackers') {
+    const me = game.objects.get(ctx.event?.uid);
+    if (!me) return 0;
+    const subs = (x) => (typeLine(game, x).split(/\s+[—-]\s+/)[1] || '').split(/\s+/).filter(Boolean);
+    const mine = subs(me);
+    return game.zones.battlefield.map((u) => game.objects.get(u)).filter((x) => x.uid !== me.uid && x.attacking && subs(x).some((t) => mine.includes(t))).length;
+  }
   if (spec === 'eventN') return ctx.event?.n || 0; // "that many": the trigger's count (cards discarded)
   if (spec === 'commanderCasts') return game.playerById(ctx.controller)?.commanderCasts || 0; // "the number of times it's been cast from the command zone"
   if (spec === 'opponents') return game.players.filter((p) => !p.lost && p.id !== ctx.controller).length;

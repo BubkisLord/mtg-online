@@ -162,4 +162,69 @@ export const ME_SCRIPTS = {
   'Treasure Nabber': { status: 'full', triggers: [
     { on: 'opponentTapsArtifactForMana', text: 'Whenever an opponent taps an artifact for mana, gain control of that artifact until the end of your next turn.', do: [{ gainControl: 'nextTurn', to: 'eventObject' }] },
   ] },
+
+  // ---- Riders of Rohan and the Gondor deck (round C)
+  'Bastion Protector': { status: 'full', static: [{ anthem: [2, 2], filter: 'creature.you.commander' }, { grant: 'indestructible', filter: 'creature.you.commander' }] },
+  Earthquake: { status: 'full', spell: [{ text: 'Earthquake deals X damage to each creature without flying and each player.', do: [{ damageAll: { forEach: 'X', times: 1 }, filter: 'creature.nonflying' }, { damage: { forEach: 'X', times: 1 }, to: 'eachPlayer' }] }] },
+  'Second Breakfast': { status: 'full', spell: [{ target: 'creature', upTo: 2, text: 'Up to two target creatures each get +2/+1 until end of turn. Create a Food token.', do: [{ pump: [2, 1] }, { createToken: FOOD }] }] },
+  'Increasing Devotion': { status: 'full', spell: [{ text: 'Create five 1/1 white Human creature tokens. If this spell was cast from a graveyard, create ten of those tokens instead.', do: [{ createToken: { name: 'Human', pt: [1, 1], colors: ['W'], types: 'Token Creature — Human', keywords: [], text: '', n: { forEach: 'flashback', times: 5, plus: 5 } } }] }] },
+  'Westfold Rider': { status: 'full', activated: [{ cost: 'sacrifice', speed: 'sorcery', target: 'artifact|enchantment', text: 'Sacrifice this creature: Destroy target artifact or enchantment. Activate only as a sorcery.', do: [{ destroy: true }] }] },
+  'Humble Defector': { status: 'full', activated: [{ cost: '{T}', speed: 'yourTurn', target: 'opponent', text: '{T}: Draw two cards. Target opponent gains control of this creature. Activate only during your turn.', do: [{ draw: 2 }, { passControl: 'target' }] }] },
+  'Meriadoc Brandybuck': { status: 'full', triggers: [
+    { on: 'youAttack', if: { control: 'creature.attacking.you.Halfling' }, text: 'Whenever one or more Halflings you control attack a player, create a Food token.', do: [{ createToken: FOOD }] },
+  ] },
+  'Eastfarthing Farmer': { status: 'full', triggers: [
+    { on: 'etb', target: 'creature.you', text: 'When this creature enters, create a Food token. When you do, target creature you control gets +1/+1 until end of turn for each Food you control.', do: [{ createToken: FOOD }, { pump: [{ forEach: 'artifact.you.Food', times: 1 }, { forEach: 'artifact.you.Food', times: 1 }] }] },
+  ] },
+  'Lost to Legend': { status: 'full', spell: [{ target: 'permanent.nonLand.historic', text: "Put target nonland historic permanent into its owner's library fourth from the top.", do: [{ tuck: 'fourth', to: 'target' }] }] },
+  'Grey Host Reinforcements': { status: 'full', triggers: [
+    { on: 'etb', target: 'player', text: "When this creature enters, exile target player's graveyard. Put a number of +1/+1 counters on this creature equal to the number of creature cards exiled this way.", do: [{ exileGraveyard: { countersEach: 1, countFilter: 'card.creature' }, to: 'target' }] },
+  ] },
+  'Sunset Revelry': { status: 'full', spell: [{ text: 'If an opponent has more life than you, you gain 4 life. If an opponent controls more creatures than you, create two 1/1 white Human creature tokens. If an opponent has more cards in hand than you, draw a card.', do: [
+    { gainLife: 4, onlyIf: { opponentMore: 'life' } },
+    { createToken: { name: 'Human', pt: [1, 1], colors: ['W'], types: 'Token Creature — Human', keywords: [], text: '', n: 2 }, onlyIf: { opponentMore: 'creatures' } },
+    { draw: 1, onlyIf: { opponentMore: 'hand' } },
+  ] }] },
+  'Taunt from the Rampart': { status: 'full', spell: [{ text: "Goad all creatures your opponents control. Until your next turn, those creatures can't block.", do: [{ goad: true, to: 'all:creature.notYou' }, { cantBlockUntilYourTurn: true, to: 'all:creature.notYou' }] }] },
+  'Shared Animosity': { status: 'full', triggers: [
+    { on: 'creatureYouControlAttacks', text: 'Whenever a creature you control attacks, it gets +1/+0 until end of turn for each other attacking creature that shares a creature type with it.', do: [{ pump: [{ forEach: 'sharedTypeAttackers', times: 1 }, 0], to: 'eventObject' }] },
+  ] },
+  'Frontline Medic': { status: 'full', triggers: [
+    { on: 'attacks', if: { attackedWith: 3 }, text: 'Battalion — Whenever this creature and at least two other creatures attack, creatures you control gain indestructible until end of turn.', do: [{ grantKeyword: 'indestructible', to: 'all:creature.you' }] },
+  ], activated: [
+    { cost: 'sacrifice', target: 'spell.withX', text: 'Sacrifice this creature: Counter target spell with {X} in its mana cost unless its controller pays {3}.', do: [{ counterUnless: '{3}' }] },
+  ] },
+  'Frontier Warmonger': { status: 'full', triggers: [
+    { on: 'youAttack', text: 'Whenever one or more creatures attack one of your opponents or a planeswalker they control, those creatures gain menace until end of turn.', do: [{ grantKeyword: 'menace', to: 'all:creature.attacking.you' }] },
+  ] },
+  'Dearly Departed': { status: 'full', graveyardStatic: { static: [{ entersWith: { '+1/+1': 1 }, filter: 'creature.Human' }] } },
+  'Éomer, King of Rohan': { status: 'full', entersWith: { '+1/+1': { forEach: 'creature.you.Human.other' } }, triggers: [
+    { on: 'etb', target: 'player', text: 'When Éomer enters, target player becomes the monarch.', do: [{ monarch: true, to: 'target' }] },
+    { on: 'etb', target: 'any', text: 'Éomer deals damage equal to its power to any target.', do: [{ damage: { forEach: 'selfPower', times: 1 } }] },
+  ] },
+  'Éowyn, Shieldmaiden': { status: 'full', triggers: [
+    { on: 'yourCombat', if: { humanEntered: true }, text: 'At the beginning of combat on your turn, if another Human entered the battlefield under your control this turn, create two 2/2 red Human Knight creature tokens with trample and haste. Then if you control six or more Humans, draw a card.', do: [{ createToken: { name: 'Human Knight', pt: [2, 2], colors: ['R'], types: 'Token Creature — Human Knight', keywords: ['trample', 'haste'], text: 'Trample, haste', n: 2 } }, { draw: 1, onlyIf: { control: 'creature.you.Human', n: 6 } }] },
+  ] },
+  'Archivist of Gondor': { status: 'full', triggers: [
+    { on: 'combatDamagePlayer', who: 'creature.you.commander', orSelf: 'commander', if: { noMonarch: true }, text: 'When your commander deals combat damage to a player, if there is no monarch, you become the monarch.', do: [{ monarch: true }] },
+    { on: 'eachEndStep', if: { activeIsMonarch: true }, text: "At the beginning of the monarch's end step, that player draws a card.", do: [{ draw: 1, to: 'monarch' }] },
+  ] },
+  'Forth Eorlingas!': { status: 'full', spell: [{ text: 'Create X 2/2 red Human Knight creature tokens with trample and haste. Whenever one or more creatures you control deal combat damage to one or more players this turn, you become the monarch.', do: [
+    { createToken: { name: 'Human Knight', pt: [2, 2], colors: ['R'], types: 'Token Creature — Human Knight', keywords: ['trample', 'haste'], text: 'Trample, haste', n: { forEach: 'X', times: 1 } } },
+    { monarchOnDamageThisTurn: true },
+  ] }] },
+  'Court of Ire': { status: 'full', triggers: [
+    { on: 'etb', text: 'When this enchantment enters, you become the monarch.', do: [{ monarch: true }] },
+    { on: 'yourUpkeep', target: 'any', text: "At the beginning of your upkeep, this enchantment deals 2 damage to any target. If you're the monarch, it deals 7 damage instead.", do: [{ damage: { forEach: 'isMonarch', times: 5, plus: 2 } }] },
+  ] },
+  'Aragorn, King of Gondor': { status: 'full', triggers: [
+    { on: 'etb', text: 'When Aragorn enters, you become the monarch.', do: [{ monarch: true }] },
+    { on: 'attacks', target: 'creature', upTo: 1, text: "Whenever Aragorn attacks, up to one target creature can't block this turn. If you're the monarch, creatures can't block this turn.", do: [{ grantKeyword: 'cantBlock' }, { grantKeyword: 'cantBlock', to: 'all:creature', onlyIf: { monarch: true } }] },
+  ] },
+  'Call for Aid': { status: 'full', spell: [{ target: 'opponent', text: "Gain control of all creatures target opponent controls until end of turn. Untap those creatures. They gain haste until end of turn. You can't attack that player this turn. You can't sacrifice those creatures this turn.", do: [{ gainControl: 'eot', to: 'theirs:creature' }, { untapAll: true, to: 'theirs:creature' }, { grantKeyword: 'haste', to: 'theirs:creature' }] }] },
+  'Unbreakable Formation': { status: 'full', spell: [{ text: 'Creatures you control gain indestructible until end of turn. Addendum — If you cast this spell during your main phase, put a +1/+1 counter on each of those creatures and they gain vigilance until end of turn.', do: [
+    { grantKeyword: 'indestructible', to: 'all:creature.you' },
+    { addCounter: 1, to: 'all:creature.you', onlyIf: { mainPhase: true } },
+    { grantKeyword: 'vigilance', to: 'all:creature.you', onlyIf: { mainPhase: true } },
+  ] }] },
 };

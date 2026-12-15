@@ -65,6 +65,8 @@ function cantBlock(game, o, attacker) {
   if (!isCreature(game, o)) return 'it is not a creature';
   if (o.tapped) return 'it is tapped';
   if (hasKeyword(game, o, 'cantBlock')) return "it can't block";
+  const cb = o.cantBlockUntil; // "Until your next turn, those creatures can't block"
+  if (cb) return "it can't block until its taunter's next turn";
   // "This creature can't block unless you control a Goblin or Orc." (Olog-hai Crusher)
   const ub = /can't block unless you control an? ([A-Z][a-z]+)(?: or (?:an? )?([A-Z][a-z]+))?/.exec(characteristics(game, o).text || '');
   if (ub && !game.zones.battlefield.some((u) => { const x = game.objects.get(u); return x.controller === o.controller && x.uid !== o.uid && [ub[1], ub[2]].filter(Boolean).some((t) => new RegExp(`\\b${t}\\b`).test(characteristics(game, x).type)); })) return `it can't block unless you control ${[ub[1], ub[2]].filter(Boolean).join(' or ')}`;
@@ -349,7 +351,10 @@ function applyDamage(game, p, next, { mode, first }) {
       // who each named creature has hit this game ("each opponent dealt combat damage this game by a creature named …")
       const nm = game.cardName(game.objects.get(d.uid));
       if (nm) { const hit = ((game.hitByName ||= {})[nm] ||= []); if (!hit.includes(d.player)) hit.push(d.player); }
-      if (game.monarch === d.player && d.controller !== d.player) {
+      if (game.turn?.monarchOnDamage?.[d.controller] && game.monarch !== d.controller && d.controller !== d.player) { // Forth Eorlingas!
+        game.monarch = d.controller;
+        game.emit('monarch', { pid: d.controller, text: `${game.playerName(d.controller)} becomes the monarch (Forth Eorlingas!).` }, { by: null, manual: false });
+      } else if (game.monarch === d.player && d.controller !== d.player) {
         game.monarch = d.controller;
         game.emit('monarch', { pid: d.controller, text: `${game.playerName(d.controller)} becomes the monarch.` }, { by: null, manual: false });
       }

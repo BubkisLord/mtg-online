@@ -757,6 +757,7 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     // chips: poison, counters, commander damage
     let ch = '';
     if (p.poison) ch += `<span class="tb-chip poison" title="Poison counters" data-act="poison" data-pid="${esc(p.id)}">${ICON.poison}${p.poison}</span>`;
+    if (state.monarch === p.id) ch += '<span class="tb-chip monarch" title="The monarch: draws a card at the beginning of their end step. Deal combat damage to them to take it.">Monarch</span>';
     for (const e of p.emblems || []) ch += e.from === 'The Ring' && p.ring
       ? `<span class="tb-chip emblem ring" title="${esc(`The Ring (tempted ${p.ring.times} time${p.ring.times === 1 ? '' : 's'}; Ring-bearer: ${p.ring.bearer && state.objects[p.ring.bearer] ? cardName(cardOf(state, state.objects[p.ring.bearer])) : 'none'}): ${e.text}`)}">The Ring ${p.ring.level}/4</span>`
       : `<span class="tb-chip emblem" title="${esc(`Emblem from ${e.from}: ${e.text}`)}">Emblem</span>`;

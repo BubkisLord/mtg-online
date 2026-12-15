@@ -4,7 +4,7 @@ import { revealsTop, seesTop } from './statics.js';
 import { putCounters } from './counters.js';
 
 import { characteristics, scriptOf, allStatics } from './layers.js';
-import { matches, manaValueOf } from './targets-filter.js';
+import { matches, manaValueOf, countOf } from './targets-filter.js';
 import { cascadeEnds } from './cascade.js';
 
 
@@ -128,7 +128,7 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
       for (const [kind, v] of Object.entries(scriptOf(game, obj)?.entersWith || {})) {
         // Read ahead: the chapter chosen (1 to its last), and the chapters below it never trigger
         if (v === 'chapter') { const last = scriptOf(game, obj)?.saga?.last || 1; obj.readAhead = Math.max(1, Math.min(last, Number(enter?.chapter) || 1)); putCounters(game, obj, kind, obj.readAhead, obj.controller); continue; }
-        const n = v === 'X' || v === 'X2' ? (from === 'stack' ? (old.x || 0) * (v === 'X2' ? 2 : 1) : 0) : v === 'kicked' ? (from === 'stack' ? old.kicked || 0 : 0) : v === 'colorsSpent' ? (from === 'stack' ? old.colorsSpent || 0 : 0) : v;
+        const n = v && typeof v === 'object' ? countOf(game, v.forEach, { controller: obj.controller, source: obj.uid }) * (v.times || 1) : v === 'X' || v === 'X2' ? (from === 'stack' ? (old.x || 0) * (v === 'X2' ? 2 : 1) : 0) : v === 'kicked' ? (from === 'stack' ? old.kicked || 0 : 0) : v === 'colorsSpent' ? (from === 'stack' ? old.colorsSpent || 0 : 0) : v;
         if (n) putCounters(game, obj, kind, n, obj.controller);
       }
       // "Each other creature you control enters with an additional +1/+1 counter on it" (a static's `entersWith`)

@@ -102,6 +102,7 @@ function who(game, ctx, to) {
     case 'you': return [ctx.controller];
     // the defending player when a planeswalker was attacked: its controller
     case 'defendingPlayer': { const d = ctx.event?.defender; const v = d && (game.playerById(d) ? d : game.objects.get(d)?.controller); return v ? [v] : []; }
+    case 'monarch': return game.monarch && game.playerById(game.monarch) && !game.playerById(game.monarch).lost ? [game.monarch] : [];
     case 'eventController': { const v = ctx.event?.controller; return v && game.playerById(v) ? [v] : []; }
     case 'eventPlayer': { const v = ctx.event?.player; if (!v) return []; return [game.playerById(v) ? v : game.objects.get(v)?.controller].filter(Boolean); }
     // "the player or planeswalker it's attacking": the attacked planeswalker or battle (none if it has
@@ -438,16 +439,18 @@ const EFFECTS = {
   // { exileGraveyard: true } or { exileGraveyard: { filter: 'creature', gainEach: 3 } } (Crypt Incursion)
   exileGraveyard(game, ctx, v, eff) {
     const out = [];
-    let n = 0;
+    let n = 0, counted = 0;
     for (const t of who(game, ctx, eff.to)) {
       const p = pl(game, t);
       if (!p) continue;
       const yard = zoneList(game, 'graveyard', p.id).filter((u) => !v?.filter || matches(game, v.filter, game.objects.get(u), { controller: ctx.controller }));
+      counted += v?.countFilter ? yard.filter((u) => /\bCreature\b/.test(game.card(game.objects.get(u).card)?.type || '')).length : yard.length;
       for (const u of yard) moveObject(game, game.objects.get(u), 'exile', { by: null, quiet: true });
       n += yard.length;
       out.push(`exiled ${v?.filter ? `${yard.length} card${yard.length === 1 ? '' : 's'} from ${p.name}'s graveyard` : `${p.name}'s graveyard (${yard.length} card${yard.length === 1 ? '' : 's'})`}`);
     }
     if (v?.gainEach) out.push(gainLifeFor(game, ctx.controller, n * v.gainEach).replace(/^, /, ''));
+    if (v?.countersEach) { const s = game.objects.get(ctx.source); if (s?.zone === 'battlefield' && counted) out.push(`${putCounters(game, s, '+1/+1', counted * v.countersEach, ctx.controller)} +1/+1 counters on ${game.cardName(s)}`); }
     return out.filter(Boolean).join(', ') || null;
   },
   // Chaos Warp: the owner shuffles the target into their library, then reveals the top card; a
@@ -878,8 +881,8 @@ const EFFECTS = {
     return n ? `untapped ${n === 1 ? game.cardName(list.find((o) => !o.tapped)) : `${n} permanents`}` : null;
   },
   // "You become the monarch": you draw at the beginning of your end step; combat damage to you passes it on.
-  monarch(game, ctx) {
-    const p = pl(game, ctx.controller);
+  monarch(game, ctx, _v, eff = {}) {
+    const p = pl(game, eff.to ? who(game, ctx, eff.to).find((t) => isPlayerId(game, t)) : ctx.controller);
     if (!p) return null;
     if (game.monarch === p.id) return `${p.name} stays the monarch`;
     game.monarch = p.id;
@@ -1167,8 +1170,9 @@ const EFFECTS = {
     for (const t of who(game, ctx, eff.to || 'self')) {
       const o = objOf(game, t);
       if (!o || isPlayerId(game, t) || o.zone === 'library') continue;
-      moveObject(game, o, 'library', { by: null, quiet: true, index: where === 'top' ? 0 : -1 });
-      out.push(`put ${game.cardName(o)} on the ${where === 'top' ? 'top' : 'bottom'} of its owner's library`);
+      const at = { top: 0, fourth: 3, fifth: 4 }[where] ?? -1;
+      moveObject(game, o, 'library', { by: null, quiet: true, index: at });
+      out.push(`put ${game.cardName(o)} ${at < 0 ? 'on the bottom of' : at === 0 ? 'on top of' : `${where} from the top of`} its owner's library`);
     }
     return out.join(', ') || null;
   },
@@ -1198,6 +1202,19 @@ const EFFECTS = {
         return picked.length ? `${game.playerName(pid)} put ${names.join(', ')} onto the battlefield` : `${game.playerName(pid)} found nothing`;
       },
     });
+  },
+  // "Until your next turn, those creatures can't block": { cantBlockUntilYourTurn: true, to }
+  cantBlockUntilYourTurn(game, ctx, _v, eff) {
+    const list = who(game, ctx, eff.to).map((t) => objOf(game, t)).filter((o) => o?.zone === 'battlefield');
+    for (const o of list) o.cantBlockUntil = { pid: ctx.controller, after: game.turn?.number ?? 0 };
+    return list.length ? `${list.length} creature${list.length === 1 ? '' : 's'} can't block until ${game.playerName(ctx.controller)}'s next turn` : null;
+  },
+  // "Whenever one or more creatures you control deal combat damage to one or more players this turn, you
+  // become the monarch" (Forth Eorlingas!): combat.js reads game.turn.monarchOnDamage
+  monarchOnDamageThisTurn(game, ctx) {
+    if (!game.turn) return null;
+    (game.turn.monarchOnDamage ||= {})[ctx.controller] = true;
+    return `this turn, ${game.playerName(ctx.controller)} becomes the monarch when their creatures deal combat damage to a player`;
   },
   // Living Death: each player exiles the creature cards from their graveyard, sacrifices their creatures,
   // then puts the exiled cards onto the battlefield.
