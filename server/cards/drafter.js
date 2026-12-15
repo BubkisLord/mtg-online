@@ -76,6 +76,7 @@ export function targetPhrase(s) {
   else return null;
   for (const w of words) {
     if (w === 'tapped' || w === 'untapped' || w === 'attacking') quals.push(w);
+    else if (w === 'equipped' || w === 'enchanted') quals.push(w === 'equipped' ? 'isEquipped' : 'isEnchanted'); // "target attacking equipped creature"
     else if (COLOR[w]) quals.push(w);
     else if (/^non(black|white|blue|red|green|land|creature|artifact|legendary)$/.test(w)) quals.push(w);
     else if (w === 'creature' && kind === 'spell') quals.push('creature');
@@ -485,6 +486,8 @@ export function sentence(s, ctx = {}) {
   if ((m = /^you gain life equal to (?:that creature's|the sacrificed creature's) (toughness|power)$/i.exec(s))) return { effects: [{ gainLife: { amount: m[1].toLowerCase() === 'power' ? 'sacrificedPower' : 'sacrificedToughness' } }] };
   // Bounce lands: "return a land you control to its owner's hand" (chosen as a target here)
   // "return ~ to its owner's hand" (Encroaching Dragonstorm, when a Dragon you control enters)
+  // Command Beacon: "Put your commander into your hand from the command zone."
+  if (/^put your commander into your hand from the command zone$/i.test(s)) return { effects: [{ commanderToHand: true }] };
   if (/^return (?:~|this (?:enchantment|creature|artifact|permanent)) to its owner's hand$/i.test(s)) return { effects: [{ toHand: true, to: 'self' }] };
   if (/^return a land you control to its owner's hand$/i.test(s)) return { target: { filter: 'land.you' }, effects: [{ toHand: true }] };
   if (/^(?:it|they|(?:a )?creatures? destroyed this way) can't be regenerated$/i.test(s)) return { effects: [] };
@@ -609,6 +612,7 @@ export function sentence(s, ctx = {}) {
   }
   // "a basic Plains, Island, or Swamp card" (the Landscapes): one of those basic types
   if ((m = /^search your library for a basic ((?:Plains|Island|Swamp|Mountain|Forest)(?:, (?:Plains|Island|Swamp|Mountain|Forest))*,? or (?:Plains|Island|Swamp|Mountain|Forest)) card, (?:reveal it, )?put it (onto the battlefield( tapped)?|into your hand), then shuffle$/i.exec(s))) return { effects: [{ search: { type: 'Basic', anyOf: m[1].split(/,? or |, /), to: m[2].startsWith('onto') ? 'battlefield' : 'hand', ...(m[3] ? { tapped: true } : {}) } }] };
+  if ((m = /^search your library for up to two basic land cards that share a land type, put them onto the battlefield( tapped)?, then shuffle$/i.exec(s))) return { effects: [{ search: { type: 'Basic Land', n: 2, to: 'battlefield', shareType: true, ...(m[1] ? { tapped: true } : {}) } }] };
   if ((m = /^search your library for up to two basic land cards, (?:reveal them, )?put them (onto the battlefield( tapped)?|into your hand), then shuffle$/i.exec(s))) return { effects: [{ search: { type: 'Basic Land', n: 2, to: m[1].startsWith('onto') ? 'battlefield' : 'hand', ...(m[2] ? { tapped: true } : {}) } }] };
   // "you create a Treasure token" (a trigger about another creature says who does it)
   if ((m = /^you (create|draw|scry|surveil|investigate|mill|proliferate) (.+)$/i.exec(s))) return sentence(`${m[1][0].toUpperCase()}${m[1].slice(1).toLowerCase()} ${m[2]}`, ctx);
@@ -810,6 +814,9 @@ export function triggerOn(words) {
   const mvc = /^Whenever (you cast|an opponent casts|a player casts) an? (?:(creature|noncreature|artifact|enchantment|instant|sorcery) )?spell with mana value (\d+) or (greater|less)$/.exec(w);
   if (mvc) return [{ on: { 'you cast': 'youCastSpell', 'an opponent casts': 'opponentCastSpell', 'a player casts': 'anyoneCastSpell' }[mvc[1]], spell: ['spell', mvc[2] && (mvc[2] === 'noncreature' ? mvc[2] : mvc[2][0].toUpperCase() + mvc[2].slice(1)), `mv${mvc[4] === 'less' ? 'Le' : ''}${mvc[3]}`].filter(Boolean).join('.') }];
   if (w === 'Whenever a player casts a spell') return [{ on: 'anyoneCastSpell', spell: 'spell' }]; // Forgotten Ancient
+  // "Whenever an opponent casts their second spell each turn" (Monologue Tax, Mangara)
+  const nth = /^Whenever (you cast your|an opponent casts their|a player casts their) (first|second|third) spell each turn$/.exec(w);
+  if (nth) return [{ on: { 'you cast your': 'youCastSpell', 'an opponent casts their': 'opponentCastSpell', 'a player casts their': 'anyoneCastSpell' }[nth[1]], spell: 'spell', if: { eventNthSpell: { first: 1, second: 2, third: 3 }[nth[2]] } }];
   const c = /^Whenever (you cast|an opponent casts|a player casts) (?:an? )?(.+?) spell( of the chosen type)?$/.exec(w);
   if (c) {
     const alts = c[2].split(' or ').map((a) => a.split(' '));
@@ -843,6 +850,11 @@ export function filterOf(phrase) {
   let rest = phrase.trim();
   const quals = [];
   let m;
+  // "creature or artifact you control": either kind, the rest the same
+  if ((m = /^(creature|artifact|enchantment|land|planeswalker) or (creature|artifact|enchantment|land|planeswalker)( .+)?$/.exec(rest))) {
+    const f = filterOf(`${m[1]}${m[3] || ''}`);
+    return f && f.startsWith(`${m[1]}`) && !f.startsWith(`${m[1]}|`) ? `${m[1]}|${m[2]}${f.slice(m[1].length)}` : null;
+  }
   if ((m = /^(.+?) of the chosen type$/.exec(rest))) { rest = m[1]; quals.push('chosenType'); }
   if ((m = /^(.+?) with power (\d+) or greater$/.exec(rest))) { rest = m[1]; quals.push(`power${m[2]}`); }
   else if ((m = /^(.+?) with (power|toughness|mana value) (\d+) or (less|greater)$/.exec(rest))) {
@@ -885,6 +897,7 @@ export function conditionOf(s) {
   if (/^you gained life this turn$/.test(s)) return { gainedLife: 1 };
   if (/^a permanent left the battlefield under your control this turn$/.test(s)) return { revolt: true }; // Revolt
   if (/^a Food entered the battlefield under your control this turn$/.test(s)) return { foodEntered: true };
+  if (/^you created a token this turn$/.test(s)) return { tokenMade: true }; // Idol of Oblivion
   if ((m = /^you(?:'ve)? gained (\d+) or more life this turn$/.exec(s))) return { gainedLife: Number(m[1]) };
   if (/^you've cast a noncreature spell this turn$/.test(s)) return { castNoncreature: true };
   if (/^it's your (?:main phase|precombat main phase)$/.test(s)) return { mainPhase: true };
@@ -902,6 +915,8 @@ export function conditionOf(s) {
 const GRANTABLE = '(cantBlock|attacksEachCombat|unblockable|flying|haste|vigilance|trample|lifelink|deathtouch|reach|menace|first strike|double strike|indestructible|hexproof|shroud|melee|myriad|evolve|prowess|ward \\{\\d+\\})';
 const SINGULAR = (w) => ({ Elves: 'Elf', Dwarves: 'Dwarf', Wolves: 'Wolf', Werewolves: 'Werewolf', Thieves: 'Thief', Mice: 'Mouse', Octopi: 'Octopus', Harpies: 'Harpy', Allies: 'Ally', Fungi: 'Fungus', Sphinxes: 'Sphinx', Foxes: 'Fox', Lynxes: 'Lynx', Mercenaries: 'Mercenary', Homunculi: 'Homunculus', Djinn: 'Djinn', Phoenixes: 'Phoenix' }[w] || w.replace(/s$/, ''));
 function staticLine(line) {
+  // "If you would gain life, you gain twice that much life instead." (Boon Reflection, Rhox Faithmender)
+  if (line === 'If you would gain life, you gain twice that much life instead.') return [{ lifeGainDouble: true }];
   // "~ attacks each combat if able", "Juggernauts you control attack each combat if able"
   let ae = /^~ attacks each combat if able\.$/.exec(line);
   if (ae) return [{ grant: ['attacksEachCombat'], filter: 'creature.self' }];

@@ -12,7 +12,8 @@ import { scriptByName } from '../cards/registry.js';
 import { checkIf } from './triggers.js';
 
 // "If you would gain life, you gain that much life plus 1 instead" (Bilbo): the gain after replacements.
-export const lifeGained = (game, pid, n) => (n > 0 ? n + staticsOf(game, pid).reduce((k, s) => k + (s.lifeGainPlus || 0), 0) : n);
+// "you gain that much life plus 1" (Bilbo), then "you gain twice that much life instead" (Boon Reflection), once per such permanent
+export const lifeGained = (game, pid, n) => { if (!(n > 0)) return n; const st = staticsOf(game, pid); return (n + st.reduce((k, s) => k + (s.lifeGainPlus || 0), 0)) * 2 ** st.filter((s) => s.lifeGainDouble).length; };
 
 // Every static ability of the permanents a player controls: [{ ...ability, source: uid, name }].
 export function staticsOf(game, pid) {

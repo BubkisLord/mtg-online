@@ -852,3 +852,19 @@
   filter: drop-shadow(0 0 3px rgba(255, 90, 60, .9)); }
 .tb-sweep.out .tb-sweep-band { background: linear-gradient(90deg, transparent, rgba(60, 14, 10, .94) 18%, rgba(92, 22, 16, .94) 50%, rgba(60, 14, 10, .94) 82%, transparent); border-color: rgba(220, 90, 70, .75); box-shadow: 0 0 calc(var(--u) * 40) rgba(200, 40, 30, .45); }
 .tb-sweep.out .tb-sweep-title { text-shadow: 0 2px 0 rgba(0,0,0,.6), 0 0 calc(var(--u) * 18) rgba(255, 90, 60, .9); }
+
+/* Results entrance (overlays.js resultsEntrance): light behind the crest on a win, a grey table on a defeat */
+.tb-res-crestwrap { position: relative; display: grid; place-items: center; }
+.tb-res-crest { position: relative; z-index: 1; }
+.tb-res-rays { position: absolute; left: 50%; top: 50%; translate: -50% -50%; width: calc(var(--u) * 260); height: calc(var(--u) * 260); border-radius: 50%; pointer-events: none;
+  background: repeating-conic-gradient(from 0deg, rgba(255, 226, 150, .22) 0deg 7deg, transparent 7deg 22deg);
+  mask: radial-gradient(circle, #000 18%, transparent 68%); -webkit-mask: radial-gradient(circle, #000 18%, transparent 68%);
+  animation: tb-rays 24s linear infinite; }
+@keyframes tb-rays { to { rotate: 360deg; } }
+.tb-results.loss { background: radial-gradient(ellipse at 50% 40%, rgba(30, 26, 24, .82), rgba(4, 4, 4, .95)); backdrop-filter: blur(5px) grayscale(.85); }
+.tb-results.loss .tb-res-crest { color: #b9aea4; filter: drop-shadow(0 0 calc(var(--u) * 14) rgba(0, 0, 0, .7)); }
+
+/* mana flying from the land tapped for it to the pool (feedback.js) */
+.tb-manafly { position: fixed; z-index: 46; pointer-events: none; display: flex; align-items: center; gap: calc(var(--u) * 2); filter: drop-shadow(0 0 calc(var(--u) * 8) rgba(255, 236, 180, .9)) drop-shadow(0 2px 2px rgba(0,0,0,.6)); }
+.tb-manafly .tb-pip { width: max(18px, calc(var(--u) * 26)); height: max(18px, calc(var(--u) * 26)); }
+.tb-manafly b { font: 800 max(12px, calc(var(--ut) * 16)) / 1 var(--tb-disp); color: #fff8e6; text-shadow: 0 1px 0 rgba(0,0,0,.8); }

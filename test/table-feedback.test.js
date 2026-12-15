@@ -102,3 +102,13 @@ test('a player who goes out while the game goes on is reported once, with why', 
   // a resync (no events) shows nothing
   assert.deepEqual(diffState(prev, next, { me: 'me', events: [] }).eliminated, []);
 });
+
+test('mana added to a pool flies from the permanent just tapped for it', () => {
+  const prev = base(), next = base();
+  prev.objects.a.tapped = false; next.objects.a.tapped = true;
+  next.players[0].manaPool = { G: 1 };
+  next.players[1].manaPool = { R: 2 }; // a ritual: nothing of theirs was tapped
+  assert.deepEqual(diffState(prev, next, { me: 'me', events: ev }).mana, [{ pid: 'me', color: 'G', n: 1, from: 'a' }, { pid: 'opp', color: 'R', n: 2, from: null }]);
+  // mana spent from a pool shows nothing
+  assert.deepEqual(diffState(next, prev, { me: 'me', events: ev }).mana, []);
+});

@@ -5,8 +5,9 @@
 //   - counters put on or taken off a permanent: +1/+1 ×2 (or −1 loyalty…) floats off it
 //   - a spell an opponent casts: shown large for a moment beside the stack, as it lands there
 //   - a player who goes out while the game goes on (free-for-all): their plate cracks and greys
+//   - mana added to a pool: its symbol flies from the permanent that was just tapped for it to the pool
 // Combat damage keeps its own choreography (anim.js); this skips what combat already showed.
-import { h, cardOf, cardName, playerColour } from './util.js';
+import { h, cardOf, cardName, playerColour, manaPipHTML, COLORS } from './util.js';
 import { renderCard } from '../card-frame.js';
 import { ptCounter } from '../counters.js';
 
@@ -14,7 +15,7 @@ import { ptCounter } from '../counters.js';
 // prev, next: two client states of the same game. me: the viewer (null for a spectator).
 // events: the events that came with `next`. Returns lists of changes worth showing.
 export function diffState(prev, next, { me = null, events = [] } = {}) {
-  const out = { life: [], damage: [], counters: [], cast: [], eliminated: [] };
+  const out = { life: [], damage: [], counters: [], cast: [], eliminated: [], mana: [] };
   if (!prev || !next || prev.phase !== 'playing' || next.phase !== 'playing') return out;
   if (!events?.length) return out; // a resync or a reconnect: nothing happened just now
   // combat damage is drawn by the combat animation (lunges, the plate's own −N)
@@ -38,6 +39,20 @@ export function diffState(prev, next, { me = null, events = [] } = {}) {
     const was = (prev.players || []).find((x) => x.id === p.id);
     if (!was || was.lost || was.conceded || !(p.lost || p.conceded)) continue;
     out.eliminated.push({ pid: p.id, reason: p.conceded ? 'concede' : p.lossReason || 'lost' });
+  }
+
+  // mana added to a pool, each colour paired with a permanent of that player's that was just tapped
+  // (a land tapped for it), else from nowhere (a ritual, the + button: the pool just pops)
+  const tappedNow = (pid) => (next.zones?.battlefield || []).filter((u) => next.objects?.[u]?.controller === pid && next.objects[u].tapped && prev.objects?.[u] && !prev.objects[u].tapped);
+  for (const p of next.players || []) {
+    const was = (prev.players || []).find((x) => x.id === p.id);
+    if (!was) continue;
+    const sources = tappedNow(p.id);
+    let i = 0;
+    for (const color of COLORS) {
+      const n = (p.manaPool?.[color] || 0) - (was.manaPool?.[color] || 0);
+      if (n > 0) out.mana.push({ pid: p.id, color, n, from: sources.length ? sources[i++ % sources.length] : null });
+    }
   }
 
   const wasOnField = new Set(prev.zones?.battlefield || []);
@@ -151,6 +166,30 @@ export function playFeedback(ctx, diff, { plateFor, delay = 0 } = {}) {
     const badges = n.querySelector('.tb-badges');
     if (badges && !reduce) badges.animate([{ transform: 'scale(1.35)', filter: 'brightness(1.6)' }, { transform: 'none', filter: 'none' }], { duration: 420, delay: delay + 80, easing: 'ease-out' });
   }
+  diff.mana.forEach(({ pid, color, n, from }, i) => {
+    const pip = plateFor?.(pid)?.querySelector(`.tb-mana-pip[data-c="${color}"]`);
+    if (!pip?.isConnected) return;
+    const to = pip.getBoundingClientRect();
+    const src = from && (ctx.nodes.get(from)?.querySelector('.tb-face') || ctx.nodes.get(from));
+    const at = delay + i * 90;
+    const pop = () => { if (!reduce) pip.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.35)', filter: 'brightness(1.8)', offset: 0.35 }, { transform: 'scale(1)' }], { duration: 380, easing: 'ease-out' }); };
+    if (!src?.isConnected || reduce || !to.width) { setTimeout(pop, at); return; }
+    const r = src.getBoundingClientRect();
+    if (!r.width) { setTimeout(pop, at); return; }
+    const sym = h('div.tb-manafly', { html: `${manaPipHTML(color)}${n > 1 ? `<b>${n}</b>` : ''}` });
+    const x0 = r.left + r.width / 2, y0 = r.top + r.height / 2, x1 = to.left + to.width / 2, y1 = to.top + to.height / 2;
+    sym.style.left = `${x0}px`; sym.style.top = `${y0}px`;
+    ctx.root.append(sym);
+    const dx = x1 - x0, dy = y1 - y0, lift = -Math.min(120, 40 + Math.hypot(dx, dy) * 0.25);
+    const a = sym.animate([
+      { opacity: 0, transform: 'translate(-50%, -50%) scale(.4)' },
+      { opacity: 1, transform: `translate(-50%, -50%) translate(0px, -18px) scale(1.4)`, offset: 0.2 },
+      { opacity: 1, transform: `translate(-50%, -50%) translate(${dx * 0.5}px, ${dy * 0.5 + lift}px) scale(1.1)`, offset: 0.6 },
+      { opacity: 0.9, transform: `translate(-50%, -50%) translate(${dx}px, ${dy}px) scale(.7)` },
+    ], { duration: 620, delay: at, easing: 'cubic-bezier(.4,.1,.3,1)', fill: 'both' });
+    a.onfinish = () => { sym.remove(); pop(); };
+    a.oncancel = () => sym.remove();
+  });
   for (const { pid } of diff.eliminated) {
     const p = plateFor?.(pid);
     if (!p?.isConnected) continue;

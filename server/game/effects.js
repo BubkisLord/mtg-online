@@ -1565,6 +1565,18 @@ export const EFFECTS = {
     moveObject(game, o, 'hand', { by: null, quiet: true });
     return `${game.cardName(o)} returned to ${game.playerName(o.owner)}'s hand`;
   },
+  // Command Beacon: your commander from the command zone into your hand (with partners, the one you choose)
+  commanderToHand(game, ctx) {
+    const p = pl(game, ctx.controller);
+    if (!p) return null;
+    const here = zoneList(game, 'command', p.id).map((u) => game.objects.get(u)).filter((o) => o?.isCommander);
+    if (!here.length) return 'your commander is not in the command zone';
+    if (here.length > 1 && !ctx.answer) return { wait: { pid: p.id, kind: 'resolve', prompt: `${ctx.name}: choose a commander to put into your hand`, options: here.map((o) => ({ value: o.uid, label: game.cardName(o) })), min: 1, max: 1 } };
+    const o = here.length > 1 ? game.objects.get([].concat(ctx.answer)[0]) : here[0];
+    if (!o || o.zone !== 'command') return null;
+    moveObject(game, o, 'hand', { by: null, quiet: true });
+    return `${p.name} put ${game.cardName(o)} into their hand from the command zone`;
+  },
   // "{1}{B}: Return this card from your graveyard to the battlefield (tapped)": { selfFromGraveyard: 'tapped' | true }
   selfFromGraveyard(game, ctx, v) {
     const o = game.objects.get(ctx.source);
