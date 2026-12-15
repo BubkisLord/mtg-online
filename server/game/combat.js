@@ -161,6 +161,11 @@ export function endCombat(game) {
       game.emit('ringSacrifice', { uid, text: `${game.playerName(o.controller)} sacrifices ${game.cardName(o)} (it blocked a Ring-bearer).` }, { by: null, manual: false });
       moveObject(game, o, 'graveyard', { by: o.controller, quiet: true, sacrifice: true });
     }
+    // Myriad's token copies are exiled at end of combat
+    if (o?.exileAtEndCombat != null && o.exileAtEndCombat === game.turn?.number) {
+      game.emit('myriadExile', { uid, text: `${game.cardName(o)} (a myriad copy) is exiled at end of combat.` }, { by: null, manual: false });
+      moveObject(game, o, 'exile', { by: null, quiet: true });
+    }
   }
   for (const uid of game.zones.battlefield) {
     const o = game.objects.get(uid);

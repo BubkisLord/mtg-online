@@ -1357,6 +1357,29 @@ const EFFECTS = {
     return names.length ? `${p.name} exiled ${names.join(', ')} and may play ${names.length === 1 ? 'it' : 'them'} ${eff?.untilNext ? 'until the end of their next turn' : 'this turn'}` : null;
   },
   // A token that's a copy of the target (or of the source): { copyToken: n } or { copyToken: n, to: 'self' }.
+  // Melee: +1/+1 for each opponent you attacked with a creature this combat (a planeswalker's or battle's
+  // attack doesn't count the player)
+  melee(game, ctx) {
+    const src = game.objects.get(ctx.source);
+    if (!src || src.zone !== 'battlefield') return null;
+    const opps = new Set(game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => o.controller === ctx.controller && o.attacking && !o.attackPerm && o.attacking !== ctx.controller).map((o) => o.attacking));
+    if (!opps.size) return null;
+    return EFFECTS.pump(game, ctx, [opps.size, opps.size], { to: 'self' });
+  },
+  // Myriad: for each opponent other than the defending player, a token copy tapped and attacking them,
+  // exiled at end of combat (combat.js endCombat)
+  myriad(game, ctx) {
+    const src = game.objects.get(ctx.source);
+    if (!src || src.zone !== 'battlefield' || !game.combat) return null;
+    const out = [];
+    for (const opp of game.players.filter((x) => x.id !== ctx.controller && !x.lost && x.id !== src.attacking)) {
+      if (!EFFECTS.copyToken(game, ctx, 1, { to: 'self' })) break;
+      const t = game.objects.get(game.zones.battlefield.at(-1));
+      t.tapped = true; t.attacking = opp.id; t.exileAtEndCombat = game.turn?.number ?? 0;
+      out.push(opp.name);
+    }
+    return out.length ? `${game.cardName(src)}: a token copy attacks ${out.join(', ')}` : null;
+  },
   copyToken(game, ctx, n, eff) {
     const out = [];
     const p = pl(game, ctx.controller);
@@ -1455,6 +1478,15 @@ const EFFECTS = {
     if (!o || o.zone !== 'graveyard') return null;
     moveObject(game, o, 'hand', { by: null, quiet: true });
     return `${game.cardName(o)} returned to ${game.playerName(o.owner)}'s hand`;
+  },
+  // "{1}{B}: Return this card from your graveyard to the battlefield (tapped)": { selfFromGraveyard: 'tapped' | true }
+  selfFromGraveyard(game, ctx, v) {
+    const o = game.objects.get(ctx.source);
+    if (!o || o.zone !== 'graveyard') return null;
+    if (v === 'hand') { moveObject(game, o, 'hand', { by: null, quiet: true }); return `${game.cardName(o)} returned to ${game.playerName(o.owner)}'s hand`; }
+    const { obj } = moveObject(game, o, 'battlefield', { by: null, quiet: true, controller: o.owner });
+    if (obj && v === 'tapped') obj.tapped = true;
+    return `${game.cardName(o)} returned to the battlefield`;
   },
   returnDied(game, ctx, where) {
     const o = game.objects.get(ctx.event?.uid);

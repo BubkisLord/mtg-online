@@ -32,6 +32,12 @@ export const KEYWORDS = {
   shroud: { glossary: 'shroud', rules: 'targeting' },
   indestructible: { glossary: 'indestructible', rules: 'sba' },
   flash: { glossary: 'flash', rules: 'casting' },
+  // Evolve: another creature of yours enters bigger in power or toughness: a +1/+1 counter (triggers.js evolve)
+  evolve: { glossary: 'evolve', rules: 'trigger', triggers: [{ on: 'etb', who: 'creature.you.other', if: { evolve: true }, text: 'Evolve: a bigger creature entered, so it gets a +1/+1 counter.', do: [{ addCounter: 1, to: 'self' }] }] },
+  // Melee: +1/+1 until end of turn for each opponent you attacked this combat (effects.js melee)
+  melee: { glossary: 'melee', rules: 'trigger', triggers: [{ on: 'attacks', text: 'Melee: +1/+1 until end of turn for each opponent you attacked this combat.', do: [{ melee: true }] }] },
+  // Myriad: a token copy attacking each other opponent, exiled at end of combat (effects.js myriad)
+  myriad: { glossary: 'myriad', rules: 'trigger', triggers: [{ on: 'attacks', text: 'Myriad: a token copy attacks each other opponent; exile them at end of combat.', do: [{ myriad: true }] }] },
   prowess: {
     glossary: 'prowess', rules: 'trigger',
     triggers: [{ on: 'youCastNoncreature', text: 'Prowess: +1/+1 until end of turn.', do: [{ pump: [1, 1], to: 'self' }] }],
