@@ -23,6 +23,7 @@ import { shuffle } from './util.js';
 import { normCounterKind } from '../../public/counters.js';
 import { GameError } from './errors.js';
 import { putCounters } from './counters.js';
+import { lifeGained } from './statics.js';
 
 // The script for an object as it would be cast (face: which half), or null when it is manual.
 // An ability on the stack is its own one-part script.
@@ -94,6 +95,8 @@ const objOf = (game, t) => (typeof t === 'string' ? game.objects.get(t) : t);
 // The objects or players an effect acts on.
 function who(game, ctx, to) {
   if (String(to).startsWith('pids:')) return String(to).slice(5).split(',').filter(Boolean); // a set worked out by the effect (Plaguecrafter)
+  // "each opponent dealt combat damage this game by a creature named …" (Gollum, Obsessed Stalker)
+  if (String(to).startsWith('hitByName:')) return (game.hitByName?.[String(to).slice(10)] || []).filter((pid) => pid !== ctx.controller && !game.playerById(pid)?.lost);
   switch (to ?? (ctx.part.target ? 'target' : 'you')) {
     case 'self': { const s = game.objects.get(ctx.source); return s && s.zone === 'battlefield' ? [s] : []; }
     case 'you': return [ctx.controller];
@@ -117,6 +120,8 @@ function who(game, ctx, to) {
     case 'targetController': return (ctx.targetControllers || []).filter(Boolean);
     case 'eachOpponent': return game.players.filter((p) => !p.lost && p.id !== ctx.controller).map((p) => p.id);
     case 'eachPlayer': return game.players.filter((p) => !p.lost).map((p) => p.id);
+    // "the player to your right" (the one before you in turn order)
+    case 'rightPlayer': { const seats = game.players.filter((p) => !p.lost); const i = seats.findIndex((p) => p.id === ctx.controller); return i < 0 || seats.length < 2 ? [] : [seats[(i - 1 + seats.length) % seats.length].id]; }
     default:
       // 'all:creature.you': every permanent the filter matches ("creatures you control get +1/+1")
       // 'theirs:creature': the permanents the targeted player controls ("each creature target player controls")
@@ -170,7 +175,7 @@ export function dealDamage(game, srcObj, t, n, { controller }) {
     }
     said = `${n} damage to ${game.cardName(o)}`;
   }
-  if (lifelink) { const me = pl(game, controller); if (me) { me.life += n; said += `, ${me.name} gains ${n} (lifelink)`; } }
+  if (lifelink) { const me = pl(game, controller); if (me) { me.life += lifeGained(game, me.id, n); said += `, ${me.name} gains ${n} (lifelink)`; } }
   return said;
 }
 
@@ -215,6 +220,15 @@ function eachPlayerPicks(game, ctx, pids, n, { options, prompt, apply, optional 
   }
   if (r?.each) delete r.each[key];
   return st.said.filter(Boolean).join(', ') || null;
+}
+
+// "You gain N life for each …": returns ', X gained N life (L)' for the log, or ''.
+function gainLifeFor(game, pid, n) {
+  const p = pl(game, pid);
+  if (!p || n <= 0) return '';
+  n = lifeGained(game, pid, n);
+  p.life += n;
+  return `, ${p.name} gained ${n} life (${p.life})`;
 }
 
 const EFFECTS = {
@@ -411,16 +425,20 @@ const EFFECTS = {
     return out.join(', ') || null;
   },
   // Exile a player's graveyard (Bojuka Bog).
-  exileGraveyard(game, ctx, _v, eff) {
+  // { exileGraveyard: true } or { exileGraveyard: { filter: 'creature', gainEach: 3 } } (Crypt Incursion)
+  exileGraveyard(game, ctx, v, eff) {
     const out = [];
+    let n = 0;
     for (const t of who(game, ctx, eff.to)) {
       const p = pl(game, t);
       if (!p) continue;
-      const yard = [...zoneList(game, 'graveyard', p.id)];
+      const yard = zoneList(game, 'graveyard', p.id).filter((u) => !v?.filter || matches(game, v.filter, game.objects.get(u), { controller: ctx.controller }));
       for (const u of yard) moveObject(game, game.objects.get(u), 'exile', { by: null, quiet: true });
-      out.push(`exiled ${p.name}'s graveyard (${yard.length} card${yard.length === 1 ? '' : 's'})`);
+      n += yard.length;
+      out.push(`exiled ${v?.filter ? `${yard.length} card${yard.length === 1 ? '' : 's'} from ${p.name}'s graveyard` : `${p.name}'s graveyard (${yard.length} card${yard.length === 1 ? '' : 's'})`}`);
     }
-    return out.join(', ') || null;
+    if (v?.gainEach) out.push(gainLifeFor(game, ctx.controller, n * v.gainEach).replace(/^, /, ''));
+    return out.filter(Boolean).join(', ') || null;
   },
   // Chaos Warp: the owner shuffles the target into their library, then reveals the top card; a
   // permanent card goes onto the battlefield.
@@ -450,9 +468,14 @@ const EFFECTS = {
     // a spell's "all other creatures": other than the tokens it just made (Martial Coup)
     const made = typeof type === 'object' && /\bother\b/.test(type.filter) ? game.objects.get(ctx.stackUid)?.createdAll || [] : [];
     const all = game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => !made.includes(o.uid) && (typeof type === 'object' ? matches(game, type.filter, o, { controller: ctx.controller, source: ctx.source }) : new RegExp(`\\b${type}\\b`, 'i').test(characteristics(game, o).type)));
-    const gone = all.filter((o) => !hasKeyword(game, o, 'indestructible') && !shieldStops(game, o));
+    // "with power greater than target creature's power" (Fell the Mighty): { filter, powerAbove: 'target' }
+    const above = typeof type === 'object' && type.powerAbove === 'target' ? (() => { const t = game.objects.get(ctx.targets?.[0]); return t?.zone === 'battlefield' ? (characteristics(game, t).power || 0) : null; })() : undefined;
+    if (above === null) return 'its target is gone: nothing is destroyed';
+    const gone = all.filter((o) => (above === undefined || (characteristics(game, o).power || 0) > above) && !hasKeyword(game, o, 'indestructible') && !shieldStops(game, o));
     for (const o of gone) moveObject(game, o, 'graveyard', { by: null, quiet: true });
-    return gone.length ? `destroyed ${gone.map((o) => game.cardName(o)).join(', ')}` : 'nothing to destroy';
+    // "You gain 1 life for each creature destroyed this way" (Fumigate): { filter, gainEach: 1 }
+    const gain = typeof type === 'object' && type.gainEach ? gainLifeFor(game, ctx.controller, gone.length * type.gainEach) : '';
+    return (gone.length ? `destroyed ${gone.map((o) => game.cardName(o)).join(', ')}` : 'nothing to destroy') + gain;
   },
   // "Exile all artifacts": { exileAll: { filter } }
   exileAll(game, ctx, { filter }) {
@@ -553,7 +576,7 @@ const EFFECTS = {
         // what was sacrificed, as it last was ("You gain life equal to that creature's toughness")
         const so = ctx.stackUid && game.objects.get(ctx.stackUid);
         if (so) so.sacrificed = [...(so.sacrificed || []), ...picked.map((u) => { const c = characteristics(game, game.objects.get(u)); return { power: c.power || 0, toughness: c.toughness || 0 }; })];
-        for (const u of picked) moveObject(game, game.objects.get(u), 'graveyard', { by: pid, quiet: true });
+        for (const u of picked) moveObject(game, game.objects.get(u), 'graveyard', { by: pid, quiet: true, sacrifice: true });
         if (picked.length) markPaid(game, ctx, eff);
         return `${game.playerName(pid)} sacrificed ${names.join(', ')}`;
       },
@@ -586,6 +609,7 @@ const EFFECTS = {
     const gain = (pid, n) => {
       const p = pl(game, pid);
       if (!p || n <= 0) return;
+      n = lifeGained(game, pid, n);
       p.life += n;
       out.push(`${p.name} gained ${n} life`);
       game.emit('life', { pid: p.id, delta: n, life: p.life, text: `${p.name} gains ${n} life (${p.life}).` }, { by: null, manual: false });
@@ -866,7 +890,7 @@ const EFFECTS = {
   sacrifice(game, ctx) {
     const o = game.objects.get(ctx.source);
     if (!o || o.zone !== 'battlefield' || o.controller !== ctx.controller) return null;
-    moveObject(game, o, 'graveyard', { by: null, quiet: true });
+    moveObject(game, o, 'graveyard', { by: null, quiet: true, sacrifice: true });
     return `${game.cardName(o)} was sacrificed`;
   },
   // The defending player reveals the top card of their library; a land goes to their hand (Goblin Guide).
@@ -960,6 +984,68 @@ const EFFECTS = {
       out.push(EFFECTS.counter(game, { ...ctx, targets: [uid] }));
     }
     return out.filter(Boolean).join(', ') || null;
+  },
+  // "You may pay {2}. If you do, …" ({ mayPay: '{2}', mark }) and "you may pay {X}, where X is less than or
+  // equal to the amount of life you gained. If you do, draw X cards." ({ mayPay: { xUpTo: <amount> }, mark }:
+  // the X paid is 'paidX'). Asked only when the controller can pay.
+  mayPay(game, ctx, v, eff) {
+    const p = pl(game, ctx.controller);
+    if (!p) return null;
+    const r = game.objects.get(ctx.stackUid)?.resolving;
+    const sources = sourcesFor(game, manaSources(game, p.id), null);
+    const can = (cost) => solve(parseCost(cost), { pool: p.manaPool, sources, life: p.life, x: 0 });
+    if (typeof v === 'object' && v) { // {X}: the most it can pay, up to the cap
+      const cap = Math.max(0, Number(v.xUpTo) || 0);
+      const xs = []; for (let x = cap; x >= 1; x--) if (can(`{${x}}`)) xs.push(x);
+      if (!xs.length) return `${p.name} can't pay`;
+      if (!ctx.answer) return { wait: { pid: p.id, kind: 'resolve', private: false, prompt: `${ctx.name}: pay {X} (up to ${cap})?`, options: [...xs.map((x, i) => ({ value: String(x), label: `Pay {${x}}`, primary: i === 0 })), { value: 'no', label: "Don't pay" }], min: 1, max: 1 } };
+      const x = Number([].concat(ctx.answer)[0]) || 0;
+      const pay = x && xs.includes(x) && can(`{${x}}`);
+      if (!pay) return `${p.name} didn't pay`;
+      applyPayment(game, p, pay);
+      if (r) r.paidX = x;
+      markPaid(game, ctx, eff);
+      return `${p.name} paid {${x}}`;
+    }
+    const pay = can(v);
+    if (!pay) return `${p.name} can't pay ${v}`;
+    if (!ctx.answer) return { wait: { pid: p.id, kind: 'resolve', private: false, prompt: `${ctx.name}: pay ${v}?`, options: [{ value: 'pay', label: `Pay ${v}`, primary: true }, { value: 'no', label: "Don't pay" }], min: 1, max: 1 } };
+    if ([].concat(ctx.answer)[0] !== 'pay') return `${p.name} didn't pay ${v}`;
+    applyPayment(game, p, pay);
+    markPaid(game, ctx, eff);
+    return `${p.name} paid ${v}`;
+  },
+  // "Put that many ribbon counters on this creature. Then if there are three or more ribbon counters on
+  // this creature, remove those counters and untap it." ({ counterThreshold: { kind, n, untap } }, Prize Pig)
+  counterThreshold(game, ctx, spec) {
+    const o = game.objects.get(ctx.source);
+    if (!o || o.zone !== 'battlefield' || (o.counters?.[spec.kind] || 0) < spec.n) return null;
+    delete o.counters[spec.kind];
+    if (spec.untap) o.tapped = false;
+    return `${game.cardName(o)}: ${spec.kind} counters removed${spec.untap ? ', untapped' : ''}`;
+  },
+  // "The player to your right gains control of this artifact." (Hithlain Rope) { passControl: 'rightPlayer' }
+  passControl(game, ctx, to) {
+    const o = game.objects.get(ctx.source);
+    const pid = who(game, ctx, to)[0];
+    if (!o || o.zone !== 'battlefield' || !pid || pid === o.controller) return null;
+    setController(game, o, pid);
+    return `${game.playerName(pid)} gained control of ${game.cardName(o)}`;
+  },
+  // Devour: "As this enters, you may sacrifice any number of Foods. It enters with three times that many
+  // +1/+1 counters on it." ({ devour: { filter, n, label } }: as it enters, by its trigger)
+  devour(game, ctx, spec) {
+    const src = game.objects.get(ctx.source);
+    return eachPlayerPicks(game, ctx, [ctx.controller], 99, {
+      optional: true,
+      options: (pid) => game.zones.battlefield.filter((u) => { const o = game.objects.get(u); return u !== ctx.source && o.controller === pid && matches(game, spec.filter, o, { controller: pid, source: ctx.source }); }),
+      prompt: () => `${ctx.name}: devour — sacrifice any number of ${spec.label || 'creatures'}`,
+      apply: (pid, picked) => {
+        for (const u of picked) moveObject(game, game.objects.get(u), 'graveyard', { by: pid, quiet: true, sacrifice: true });
+        if (picked.length && src?.zone === 'battlefield') putCounters(game, src, '+1/+1', picked.length * (spec.n || 1), pid);
+        return `${game.playerName(pid)} devoured ${picked.length}`;
+      },
+    });
   },
   // Explore (a Map token): reveal the top card; a land goes to hand, otherwise a +1/+1 counter on the
   // creature and its controller may put the revealed card into their graveyard.

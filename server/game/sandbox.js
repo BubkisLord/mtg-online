@@ -19,6 +19,7 @@ import { characteristics, isCreature } from './layers.js';
 import { rand } from './util.js';
 import { startCascade, cascadeCount } from './cascade.js';
 import { startDemonstrate, hasDemonstrate } from './demonstrate.js';
+import { lifeGained } from './statics.js';
 
 const COLORS = ['W', 'U', 'B', 'R', 'G', 'C'];
 // The game moves on only once the stack has resolved (its windows take a few seconds at most).
@@ -300,7 +301,7 @@ export const SANDBOX = {
       game.emit('discard', { uid: discarded.uid, text: `${p.name} discarded ${game.cardName(discarded)} to cast ${name}.` }, { by: p.id });
     }
     if (sacrificed) {
-      moveObject(game, sacrificed, 'graveyard', { by: p.id, quiet: true });
+      moveObject(game, sacrificed, 'graveyard', { by: p.id, quiet: true, sacrifice: true });
       game.emit('sacrifice', { uid: sacrificed.uid, text: `${p.name} sacrificed ${game.cardName(sacrificed)} to cast ${name}.` }, { by: p.id });
     }
     const from = o.zone;
@@ -393,16 +394,18 @@ export const SANDBOX = {
       for (const c of colors) p.manaPool[c] = Math.min(LIMITS.mana, p.manaPool[c] + 1);
       const hurt = painOf(src.pain, colors);
       if (hurt) p.life -= hurt;
+      const gain = src.gain ? lifeGained(game, p.id, src.gain) : 0; // Pristine Talisman
+      if (gain) p.life += gain;
       const counter = src.counterCost && colors.some((c) => src.counterCost.colors.includes(c)) ? src.counterCost.kind : null;
       if (counter) o.counters[counter] -= 1; // Vivid lands
-      o.madeMana = { at: stamp, colors, hurt, counter };
+      o.madeMana = { at: stamp, colors, hurt, counter, gain };
       made = ` for ${colors.map((c) => `{${c}}`).join('')}${hurt ? ` (it dealt ${hurt} damage to ${p.name}: ${p.life})` : counter ? ` (removing a ${counter} counter)` : src.extra ? ` (${src.extra})` : ''}`;
     } else if (was && !o.tapped && o.madeMana) {
-      if (o.madeMana.at === stamp) { for (const c of o.madeMana.colors) p.manaPool[c] = Math.max(0, p.manaPool[c] - 1); if (o.madeMana.hurt) p.life += o.madeMana.hurt; if (o.madeMana.paid) p.manaPool[o.madeMana.paid] += 1; if (o.madeMana.counter) o.counters[o.madeMana.counter] = (o.counters[o.madeMana.counter] || 0) + 1; }
+      if (o.madeMana.at === stamp) { for (const c of o.madeMana.colors) p.manaPool[c] = Math.max(0, p.manaPool[c] - 1); if (o.madeMana.hurt) p.life += o.madeMana.hurt; if (o.madeMana.gain) p.life -= o.madeMana.gain; if (o.madeMana.paid) p.manaPool[o.madeMana.paid] += 1; if (o.madeMana.counter) o.counters[o.madeMana.counter] = (o.counters[o.madeMana.counter] || 0) + 1; }
       o.madeMana = null;
     }
     emitAbout(game, p, 'tap', { uid: o.uid, tapped: o.tapped }, [o], (n) => `${p.name} ${o.tapped ? 'tapped' : 'untapped'} ${n}${made}.`);
-    if (src?.sacrifice && made && o.zone === 'battlefield') moveObject(game, o, 'graveyard', { by: p.id }); // Treasure: sacrificed for its mana
+    if (src?.sacrifice && made && o.zone === 'battlefield') moveObject(game, o, 'graveyard', { by: p.id, sacrifice: true }); // Treasure: sacrificed for its mana
   },
 
   untapAll(game, p) {
@@ -517,6 +520,8 @@ export const SANDBOX = {
       const o = newObject(game, { card: ref ? ref.id : null, owner: p.id, zone: 'battlefield', token: { ...token } });
       game.zones.battlefield.push(o.uid);
       made.push(o.uid);
+      // made by hand, it is still created: "whenever you create a token" sees it
+      (game.trig ||= []).push({ type: 'move', from: null, to: 'battlefield', oldUid: null, newUid: o.uid, card: o.card, face: 0, controller: p.id, owner: p.id, token: true, creature: /\bCreature\b/.test(token.types), land: /\bLand\b/.test(token.types), keywords: [], counters: {} });
     }
     game.emit('token', { uid: made[0], uids: made, card: ref?.id || null, text: `${p.name} created ${count === 1 ? 'a' : count} ${token.name}${token.pt ? ` ${token.pt.join('/')}` : ''} token${count === 1 ? '' : 's'}.` }, { by: p.id });
   },

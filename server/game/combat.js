@@ -11,7 +11,7 @@
 // (stays true once blocked). `permanents` is damage to planeswalkers and battles, taken off their
 // loyalty or defence counters.
 import { GameError } from './errors.js';
-import { staticsOf } from './statics.js';
+import { staticsOf, lifeGained } from './statics.js';
 import { parseCost, solve, manaSources, sourcesFor, applyPayment } from './mana.js';
 import { moveObject } from './zones.js';
 import { record } from './triggers.js';
@@ -65,6 +65,9 @@ function cantBlock(game, o, attacker) {
   if (!isCreature(game, o)) return 'it is not a creature';
   if (o.tapped) return 'it is tapped';
   if (hasKeyword(game, o, 'cantBlock')) return "it can't block";
+  // "This creature can't block unless you control a Goblin or Orc." (Olog-hai Crusher)
+  const ub = /can't block unless you control an? ([A-Z][a-z]+)(?: or (?:an? )?([A-Z][a-z]+))?/.exec(characteristics(game, o).text || '');
+  if (ub && !game.zones.battlefield.some((u) => { const x = game.objects.get(u); return x.controller === o.controller && x.uid !== o.uid && [ub[1], ub[2]].filter(Boolean).some((t) => new RegExp(`\\b${t}\\b`).test(characteristics(game, x).type)); })) return `it can't block unless you control ${[ub[1], ub[2]].filter(Boolean).join(' or ')}`;
   if (attacker && hasKeyword(game, attacker, 'unblockable')) return `${game.cardName(attacker)} can't be blocked this turn`;
   if (attacker && hasKeyword(game, attacker, 'flying') && !hasKeyword(game, o, 'flying') && !hasKeyword(game, o, 'reach')) return `${game.cardName(attacker)} has flying`;
   if (attacker && hasKeyword(game, attacker, 'fear') && !isArtifact(game, o) && !colorsOf(game, o).includes('B')) return `${game.cardName(attacker)} has fear (only artifact or black creatures block it)`;
@@ -96,6 +99,8 @@ function evasion(game, o, atk) {
     const t = m[1][0].toUpperCase() + m[1].slice(1);
     if (game.zones.battlefield.some((u) => { const x = game.objects.get(u); return x?.controller === o.controller && new RegExp(`\\b${t}\\b`).test(characteristics(game, x).type); })) return `has ${k} (you control a ${t})`;
   }
+  // "Creatures with power less than this creature's power can't block it." (Feasting Hobbit)
+  if (/Creatures with power less than [^.]*?'s power can't block it/.test(text) && bp < (ptOf(game, atk).power ?? 0)) return "can't be blocked by creatures with less power";
   let m = /can't be blocked by creatures with power (\d+) or (less|greater)/.exec(text);
   if (m && (m[2] === 'less' ? bp <= +m[1] : bp >= +m[1])) return `can't be blocked by creatures with power ${m[1]} or ${m[2]}`;
   m = /can't be blocked except by creatures with (flying|reach|defender)(?: and\/or (flying|reach|defender))?/.exec(text);
@@ -324,7 +329,7 @@ function applyDamage(game, p, next, { mode, first }) {
   }
   let extra = '';
   if (first && mode === 'auto') {
-    for (const [pid, n] of Object.entries(next.lifelink)) { const t = game.playerById(pid); if (t && !t.lost) t.life += n; }
+    for (const [pid, n] of Object.entries(next.lifelink)) { const t = game.playerById(pid); if (t && !t.lost) t.life += lifeGained(game, pid, n); }
     for (const [pid, by] of Object.entries(next.cmd)) {
       const t = game.playerById(pid);
       if (t) for (const [cid, n] of Object.entries(by)) t.commanderDamage[cid] = (t.commanderDamage[cid] || 0) + n;
@@ -332,6 +337,9 @@ function applyDamage(game, p, next, { mode, first }) {
     // "Whenever ~ deals combat damage to a player"; and the monarch passes to whoever hit them
     for (const d of next.bySource || []) {
       record(game, { type: 'combatDamagePlayer', uid: d.uid, controller: d.controller, player: d.player, n: d.n });
+      // who each named creature has hit this game ("each opponent dealt combat damage this game by a creature named …")
+      const nm = game.cardName(game.objects.get(d.uid));
+      if (nm) { const hit = ((game.hitByName ||= {})[nm] ||= []); if (!hit.includes(d.player)) hit.push(d.player); }
       if (game.monarch === d.player && d.controller !== d.player) {
         game.monarch = d.controller;
         game.emit('monarch', { pid: d.controller, text: `${game.playerName(d.controller)} becomes the monarch.` }, { by: null, manual: false });
@@ -529,6 +537,7 @@ function declareBlockers(game, p, a) {
     for (const at of game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => o.attacking === p.id)) {
       const n = mine.filter((b) => b.blocking === at.uid).length;
       if (n === 1 && hasKeyword(game, at, 'menace')) throw new GameError(`${game.cardName(at)} has menace: block it with two or more creatures, or not at all`);
+      if (n > 0 && n < 3 && /can't be blocked except by three or more creatures/.test(characteristics(game, at).text || '')) throw new GameError(`${game.cardName(at)} can be blocked only by three or more creatures`);
     }
   }
   c.blocksDone.push(p.id);

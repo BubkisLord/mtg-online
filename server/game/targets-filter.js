@@ -95,6 +95,7 @@ export function matches(game, filter, target, ctx = {}) {
     if (non) {
       const w = non[1];
       if (COLOR[w.toLowerCase()]) { if (colorsOf(game, o).includes(COLOR[w.toLowerCase()])) return false; continue; }
+      if (KEYWORD_WORDS.includes(w.toLowerCase())) { if (live(game, o).keywords.has(w.toLowerCase())) return false; continue; } // "without flying": nonflying
       if (hasType(line, w)) return false;
       continue;
     }
@@ -161,6 +162,10 @@ export function countOf(game, spec, ctx = {}) {
     const src = game.objects.get(ctx.source);
     return (src?.zone === 'battlefield' ? src.counters?.[kind] : (ctx.event?.counters || ctx.event?.snap?.counters)?.[kind]) || 0;
   }
+  if (spec === 'lifeGainedThisTurn') return game.playerById(ctx.controller)?.lifeGainedThisTurn || 0; // "the amount of life you gained this turn"
+  // "its power" in a leaves-the-battlefield trigger: as it last was
+  if (spec === 'eventPower') { const s = ctx.event?.snap; return s ? Math.max(0, characteristics(game, s).power ?? 0) : 0; }
+  if (spec === 'paidX') return game.objects.get(ctx.stackUid)?.resolving?.paidX || 0; // "pay {X}… If you do, draw X cards"
   if (spec === 'eventN') return ctx.event?.n || 0; // "that many": the trigger's count (cards discarded)
   if (spec === 'commanderCasts') return game.playerById(ctx.controller)?.commanderCasts || 0; // "the number of times it's been cast from the command zone"
   if (spec === 'opponents') return game.players.filter((p) => !p.lost && p.id !== ctx.controller).length;

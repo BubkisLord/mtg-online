@@ -263,9 +263,10 @@ export async function grantKeywords(ctx, uid) {
 export async function activateAbility(ctx, uid, ab) {
   let sacrifice = null;
   if (ab.sacrifice) {
-    const s = await ctx.ui.pickOnTable(`${ab.text}: click what to sacrifice`, ab.sacrifice.map((u) => ({ value: u, label: targetLabel(ctx.state, u, ctx.me) })));
+    const n = ab.sacrificeN || 1; // "Sacrifice two Foods"
+    const s = await ctx.ui.pickOnTable(`${ab.text}: click ${n === 1 ? 'what' : `the ${n}`} to sacrifice`, ab.sacrifice.map((u) => ({ value: u, label: targetLabel(ctx.state, u, ctx.me) })), { min: n, max: n });
     if (!s) return;
-    sacrifice = s[0];
+    sacrifice = n === 1 ? s[0] : s;
   }
   let discard = null;
   if (ab.discard) {

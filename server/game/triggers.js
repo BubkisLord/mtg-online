@@ -175,8 +175,19 @@ function collect(game, ev) {
       if (o) for (const t of mine) if (t.on === 'chapter' && t.chapter <= (o.counters?.lore || 0) && t.chapter >= (o.readAhead || 0)) add(ev.newUid, ev.card, ev.controller, t, { ...ev, subject: ev.newUid });
       if (o) watchers('etb', o);
       each('landYouControlEnters', (x) => ev.land && x.controller === ev.controller);
+      // "Whenever you create a token" (one per token; `filter`: "a Food token")
+      if (ev.from == null && ev.token && o) each('youCreateToken', (x, t) => x.controller === ev.controller && (!t.filter || matches(game, t.filter, o, { controller: x.controller, source: x.uid })));
       each('creatureEnters', (x, t) => ev.creature && (!t.filter || t.filter !== 'you' || x.controller === ev.controller));
     }
+    // "When ~ leaves the battlefield" (its own trigger, read from what it was)
+    if (ev.from === 'battlefield' && ev.to !== 'battlefield') {
+      for (const t of ev.token ? ev.tokenScript?.triggers || [] : triggersOfCard(game, ev.card, ev.face)) if (t.on === 'leaves') add(ev.oldUid, ev.card, ev.controller, t, { ...ev, subject: ev.oldUid });
+    }
+    // revolt ("if a permanent left the battlefield under your control this turn"); "if a Food entered the battlefield under your control this turn"
+    if (ev.from === 'battlefield' && ev.to !== 'battlefield' && game.turn) (game.turn.leftUnder ||= {})[ev.controller] = true;
+    if (ev.to === 'battlefield' && game.turn && game.objects.get(ev.newUid) && /\bFood\b/.test(characteristics(game, game.objects.get(ev.newUid)).type)) (game.turn.foodEntered ||= {})[ev.controller] = true;
+    // "Whenever you sacrifice a Food / a token / a permanent" (`filter` read from what it was)
+    if (ev.sacrificed && ev.snap) each('youSacrifice', (x, t) => x.controller === ev.controller && (!t.filter || matches(game, t.filter, ev.snap, { controller: x.controller, source: x.uid })));
     if (ev.from === 'battlefield' && ev.to === 'graveyard' && ev.creature) {
       for (const t of ev.token ? ev.tokenScript?.triggers || [] : triggersOfCard(game, ev.card, ev.face)) if (t.on === 'dies' && own(t, { isCommander: ev.isCommander ?? game.objects.get(ev.newUid)?.isCommander })) add(ev.oldUid, ev.card, ev.controller, t, { ...ev, subject: ev.oldUid });
       for (const k of ev.keywords || []) for (const t of KEYWORDS[k]?.dies || []) add(ev.oldUid, ev.card, ev.controller, t, ev);
@@ -321,6 +332,8 @@ function checkObjectIf(game, c, ctx) {
   const count = (f) => game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => matches(game, f, o, { controller: me, source: ctx.source })).length;
   if (c.control) return count(c.control) >= (c.n ?? 1);
   if (c.controlNone) return count(c.controlNone) === 0;
+  if (c.revolt) return !!game.turn?.leftUnder?.[me];
+  if (c.foodEntered) return !!game.turn?.foodEntered?.[me];
   if (c.gainedLife != null) return (game.playerById(me)?.lifeGainedThisTurn || 0) >= c.gainedLife;
   if (c.castNoncreature) return !!game.turn?.noncreatureCast?.[me];
   if (c.yourTurn) return game.turn?.active === me;
@@ -469,7 +482,7 @@ export function choose(game, p, a, { resolveTop, cascade, cast }) {
     const ok = (o) => (act === 'discard' ? o?.zone === 'hand' && o.owner === p.id : o?.zone === 'battlefield' && o.controller === p.id);
     const picks = values.map((u) => game.objects.get(u)).filter(ok);
     const names = picks.map((o) => game.cardName(o));
-    for (const o of picks) moveObject(game, o, 'graveyard', { by: p.id, quiet: true });
+    for (const o of picks) moveObject(game, o, 'graveyard', { by: p.id, quiet: true, sacrifice: act !== 'discard' });
     if (act === 'discard' && picks.length) (game.trig ||= []).push({ type: 'discards', pid: p.id, n: picks.length });
     game.emit('byHand', { text: `${p.name} ${act === 'discard' ? 'discarded' : 'sacrificed'} ${names.join(', ') || 'nothing'} for ${source}.` }, { by: p.id });
   } else if (c.kind === 'castTransformed') {
@@ -653,8 +666,13 @@ export function activate(game, p, a) {
   const c = parseAbilityCost(ab.def.cost);
   // "Sacrifice a Goblin": the permanent named, one the filter allows
   let fodder = null;
-  if (ab.def.sacrificeCost) {
-    fodder = a.sacrifice != null ? game.objects.get(a.sacrifice) : null;
+  if (ab.def.sacrificeCost && ab.def.sacrificeN > 1) { // "Sacrifice two Foods": that many different ones
+    const picked = [...new Set([].concat(a.sacrifice ?? []))].map((u) => game.objects.get(u));
+    const fits = (f) => !!f && f.zone === 'battlefield' && matches(game, ab.def.sacrificeCost, f, { controller: p.id, source: o.uid });
+    if (picked.length !== ab.def.sacrificeN || !picked.every(fits)) throw new GameError(`Choose ${ab.def.sacrificeN} to sacrifice for ${name}'s ability`);
+    fodder = picked;
+  } else if (ab.def.sacrificeCost) {
+    fodder = a.sacrifice != null ? game.objects.get([].concat(a.sacrifice)[0]) : null;
     if (!fodder || !matches(game, ab.def.sacrificeCost, fodder, { controller: p.id, source: o.uid })) throw new GameError(`Choose what to sacrifice for ${name}'s ability`);
   }
   // "Discard a card" (a Blood token): the card named, from your hand
@@ -695,10 +713,10 @@ export function activate(game, p, a) {
     o.loyaltyTurn = game.turn?.number;
   }
   const card = o.card;
-  if (c.sacrifice) moveObject(game, o, 'graveyard', { by: p.id, quiet: true });
-  const fodderName = fodder && game.cardName(fodder);
-  const fodderWas = fodder && (({ power, toughness }) => ({ power: power || 0, toughness: toughness || 0 }))(characteristics(game, fodder));
-  if (fodder) moveObject(game, fodder, 'graveyard', { by: p.id, quiet: true });
+  if (c.sacrifice) moveObject(game, o, 'graveyard', { by: p.id, quiet: true, sacrifice: true });
+  const fodderName = fodder && [].concat(fodder).map((f) => game.cardName(f)).join(', ');
+  const fodderWas = fodder && !Array.isArray(fodder) && (({ power, toughness }) => ({ power: power || 0, toughness: toughness || 0, legendary: /\bLegendary\b/.test(characteristics(game, fodder).type) }))(characteristics(game, fodder));
+  for (const f of [].concat(fodder || [])) moveObject(game, f, 'graveyard', { by: p.id, quiet: true, sacrifice: true });
   const discardName = discard && game.cardName(discard);
   if (discard) { moveObject(game, discard, 'graveyard', { by: p.id, quiet: true }); record(game, { type: 'discard', pid: p.id, card: discard.card }); record(game, { type: 'discards', pid: p.id, n: 1 }); }
   if (c.discard) { moveObject(game, o, 'graveyard', { by: p.id, quiet: true }); record(game, { type: 'discard', pid: p.id, card }); record(game, { type: 'discards', pid: p.id, n: 1 }); }
@@ -733,9 +751,9 @@ export function abilitiesFor(game, pid) {
       const sacrifice = ab.def.sacrificeCost ? game.zones.battlefield.filter((u) => matches(game, ab.def.sacrificeCost, game.objects.get(u), { controller: pid, source: o.uid })) : null;
       const hand = ab.def.discardCost ? (game.zones.byPlayer[pid]?.hand || []).filter((u) => u !== o.uid) : null;
       const crew = ab.def.crew || ab.def.station ? game.zones.battlefield.map((u) => game.objects.get(u)).filter((x) => crewable(game, x, pid, o)) : null;
-      const why2 = why || (sacrifice && !sacrifice.length ? 'nothing to sacrifice' : null) || (hand && !hand.length ? 'no card to discard' : null) || (crew && crewPower(game, crew) < (ab.def.crew || 0) ? `not enough power to crew ${ab.def.crew}` : null) || (ab.def.station && !crew.length ? 'no other untapped creature to tap' : null);
+      const why2 = why || (sacrifice && sacrifice.length < (ab.def.sacrificeN || 1) ? 'nothing to sacrifice' : null) || (hand && !hand.length ? 'no card to discard' : null) || (crew && crewPower(game, crew) < (ab.def.crew || 0) ? `not enough power to crew ${ab.def.crew}` : null) || (ab.def.station && !crew.length ? 'no other untapped creature to tap' : null);
       if (ab.def.loyaltyX) maxX = o.counters?.loyalty || 0;
-      return { index: ab.index, text: ab.text, cost: ab.def.cost, ...((cost.x || ab.def.loyaltyX) && { hasX: true, maxX }), ...(ab.def.loyalty != null && { loyalty: ab.def.loyaltyX ? '−X' : ab.def.loyalty }), ok: !why2 && !!pay && (!targets || canTarget(game, src, ab.def, pid)), why: why2, targets, upTo: ab.def.upTo ?? null, ...(sacrifice && { sacrifice }), ...(hand && { discard: hand }),
+      return { index: ab.index, text: ab.text, cost: ab.def.cost, ...((cost.x || ab.def.loyaltyX) && { hasX: true, maxX }), ...(ab.def.loyalty != null && { loyalty: ab.def.loyaltyX ? '−X' : ab.def.loyalty }), ok: !why2 && !!pay && (!targets || canTarget(game, src, ab.def, pid)), why: why2, targets, upTo: ab.def.upTo ?? null, ...(sacrifice && { sacrifice, ...(ab.def.sacrificeN > 1 && { sacrificeN: ab.def.sacrificeN }) }), ...(hand && { discard: hand }),
         ...(crew && { crew: { n: ab.def.crew || 0, ...(ab.def.station && { one: true }), creatures: crew.map((x) => ({ uid: x.uid, power: Math.max(0, characteristics(game, x).power || 0) })) } }) };
     });
   }

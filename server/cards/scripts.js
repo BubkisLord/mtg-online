@@ -20,6 +20,8 @@
 // Filters: game/targets-filter.js. Effects: EFFECTS in game/effects.js. Alternative costs (flashback,
 // evoke, spectacle) come from the keyword registry (cards/keywords.js) and the card's text.
 
+import { ME_SCRIPTS } from './scripts-me.js';
+
 export const SCRIPTS = {
   // ---- Counters (M2)
   Counterspell: { status: 'full', spell: [{ target: 'spell', do: [{ counter: 'target' }] }] },
@@ -165,4 +167,5 @@ export const SCRIPTS = {
   'Furycalm Snarl': { status: 'full', entersTapped: { unlessReveal: ['Mountain', 'Plains'] } },
   'Port Town': { status: 'full', entersTapped: { unlessReveal: ['Plains', 'Island'] } },
   'Frostboil Snarl': { status: 'full', entersTapped: { unlessReveal: ['Island', 'Mountain'] } },
+  ...ME_SCRIPTS, // the Middle-earth decks (scripts-me.js)
 };

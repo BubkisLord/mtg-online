@@ -74,7 +74,7 @@ function insert(list, uid, zone, index) {
 
 // Move a card to another zone. It becomes a new object (new uid) with fresh state, except tokens
 // leaving the battlefield, which cease to exist. Returns { obj (new or null), old }.
-export function moveObject(game, old, to, { index = null, faceDown = false, controller = null, by = null, quiet = false, enter = null } = {}) {
+export function moveObject(game, old, to, { index = null, faceDown = false, controller = null, by = null, quiet = false, enter = null, sacrifice = false } = {}) {
   const from = old.zone;
   // "If that creature would die this turn, exile it instead" (effects.js exileIfDies, until end of turn)
   if (from === 'battlefield' && to === 'graveyard' && old.temp?.exileIfDies) to = 'exile';
@@ -128,7 +128,7 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
       for (const [kind, v] of Object.entries(scriptOf(game, obj)?.entersWith || {})) {
         // Read ahead: the chapter chosen (1 to its last), and the chapters below it never trigger
         if (v === 'chapter') { const last = scriptOf(game, obj)?.saga?.last || 1; obj.readAhead = Math.max(1, Math.min(last, Number(enter?.chapter) || 1)); putCounters(game, obj, kind, obj.readAhead, obj.controller); continue; }
-        const n = v === 'X' ? (from === 'stack' ? old.x || 0 : 0) : v === 'kicked' ? (from === 'stack' ? old.kicked || 0 : 0) : v === 'colorsSpent' ? (from === 'stack' ? old.colorsSpent || 0 : 0) : v;
+        const n = v === 'X' || v === 'X2' ? (from === 'stack' ? (old.x || 0) * (v === 'X2' ? 2 : 1) : 0) : v === 'kicked' ? (from === 'stack' ? old.kicked || 0 : 0) : v === 'colorsSpent' ? (from === 'stack' ? old.colorsSpent || 0 : 0) : v;
         if (n) putCounters(game, obj, kind, n, obj.controller);
       }
       // "Each other creature you control enters with an additional +1/+1 counter on it" (a static's `entersWith`)
@@ -143,7 +143,7 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
     const creature = to === 'battlefield' ? now.creature : was.creature;
     if (from === 'battlefield' && to === 'graveyard' && was.creature && game.turn) game.turn.creatureDied = true;
     (game.trig ||= []).push({ type: 'move', from, to, oldUid: old.uid, newUid: obj?.uid ?? null, card: old.card, face: old.face || 0, controller: obj && to === 'battlefield' ? obj.controller : old.controller, owner: old.owner,
-      token: !!old.token, tokenScript: old.token?.script || null, creature, land: /\bLand\b/.test(now.type), keywords: [...was.keywords], counters: { ...old.counters },
+      token: !!old.token, tokenScript: old.token?.script || null, creature, ...(sacrifice && from === 'battlefield' && { sacrificed: true }), land: /\bLand\b/.test(now.type), keywords: [...was.keywords], counters: { ...old.counters },
       // what left the battlefield, as it was (a "whenever a Zombie you control dies" filter reads it), and what was attached to it
       ...(from === 'battlefield' && { snap: { ...old, zone: 'battlefield', counters: { ...old.counters } }, attached: attachedBefore }) });
   }

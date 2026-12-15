@@ -7,7 +7,7 @@ import { matches } from './targets-filter.js';
 import { KEYWORDS } from '../cards/keywords.js';
 import { GameError } from './errors.js';
 import { moveObject } from './zones.js';
-import { landsAllowed, landsFromSource, staticsOf, castFromTopStatics } from './statics.js';
+import { landsAllowed, landsFromSource, staticsOf, castFromTopStatics, lifeGained } from './statics.js';
 
 export const COLORS = ['W', 'U', 'B', 'R', 'G', 'C'];
 const WUBRG = ['W', 'U', 'B', 'R', 'G'];
@@ -334,7 +334,8 @@ export function manaSources(game, pid) {
     const costly = singles.find((a) => a.counter);
     const counterCost = costly ? { kind: costly.counter, colors: WUBRG.filter((c) => !free.has(c)) } : null;
     const extra = (singles.length ? singles : abilities).map((a) => a.extra).filter((x) => x && !PAIN.test(x) && !/^Activate only if/i.test(x))[0] || '';
-    out.push({ uid, units, creature, snow: /\bSnow\b/.test(type), extra, pain, ...(lifePaid && { lifePaid }), name: game.cardName(o), ...(filter && { filter }), ...(abilities[0].sacrifice && { sacrifice: true, extra: 'sacrificed it' }), ...(only?.colors.length && { only }), ...(counterCost?.colors.length && { counterCost }) });
+    const gain = Number(/^You gain (\d+) life\.$/.exec(extra)?.[1] || 0); // Pristine Talisman
+    out.push({ uid, units, creature, snow: /\bSnow\b/.test(type), extra, pain, ...(gain && { gain }), ...(lifePaid && { lifePaid }), name: game.cardName(o), ...(filter && { filter }), ...(abilities[0].sacrifice && { sacrifice: true, extra: 'sacrificed it' }), ...(only?.colors.length && { only }), ...(counterCost?.colors.length && { counterCost }) });
   }
   return out;
 }
@@ -448,7 +449,7 @@ function solveSlots(slots, { pool, sources, life, demand }) {
     const s = sources[si];
     const hurt = painOf(s.pain, used);
     const counter = s.counterCost && used.some((c) => s.counterCost.colors.includes(c)) ? s.counterCost.kind : null;
-    res.tap.push({ uid: s.uid, made: used, name: s.name, extra: hurt ? (s.lifePaid ? `you paid ${hurt} life` : `it dealt ${hurt} damage to you`) : counter ? `removed a ${counter} counter` : s.extra, hurt, ...(s.sacrifice && { sacrifice: true }), ...(counter && { counter }) });
+    res.tap.push({ uid: s.uid, made: used, name: s.name, extra: hurt ? (s.lifePaid ? `you paid ${hurt} life` : `it dealt ${hurt} damage to you`) : counter ? `removed a ${counter} counter` : s.extra, hurt, ...(s.sacrifice && { sacrifice: true }), ...(counter && { counter }), ...(s.gain && { gain: s.gain }) });
     // a source that makes more than was needed (Sol Ring for {1}) leaves the rest in the pool
     const rest = s.units.map((u) => u[0]);
     for (const c of used) { const k = rest.indexOf(c); if (k >= 0) rest.splice(k, 1); else rest.pop(); }
@@ -494,8 +495,11 @@ function reduced(game, o, cost, face = 0) {
   let n = !rule ? 0 : rule === 'perCreature' ? game.zones.battlefield.filter((u) => /\bCreature\b/.test(characteristics(game, game.objects.get(u)).type)).length : Number(rule) || 0;
   const type = castFaces(game.card(o.card))[face]?.type || '';
   // Affinity for artifacts: {1} less for each artifact you control
-  if ((castFaces(game.card(o.card))[face]?.keywords || game.card(o.card)?.keywords || []).some((k) => /^affinity/i.test(k)) && /Affinity for artifacts/.test(castFaces(game.card(o.card))[face]?.text || game.card(o.card)?.text || '')) {
-    n += game.zones.battlefield.filter((u) => { const x = game.objects.get(u); return x.controller === (o.controller ?? o.owner) && /\bArtifact\b/.test(characteristics(game, x).type); }).length;
+  // (and "Affinity for Foods": {1} less for each Food)
+  const aff = /Affinity for ([A-Z]?[a-z]+?)s\b/.exec(castFaces(game.card(o.card))[face]?.text || game.card(o.card)?.text || '');
+  if (aff && (castFaces(game.card(o.card))[face]?.keywords || game.card(o.card)?.keywords || []).some((k) => /^affinity/i.test(k))) {
+    const t = aff[1][0].toUpperCase() + aff[1].slice(1);
+    n += game.zones.battlefield.filter((u) => { const x = game.objects.get(u); return x.controller === (o.controller ?? o.owner) && new RegExp(`\\b${t}\\b`).test(characteristics(game, x).type); }).length;
   }
   for (const st of staticsOf(game, o.controller ?? o.owner)) {
     if (!st.costLess || (!st.spells && !st.color)) continue;
@@ -712,12 +716,13 @@ export function applyPayment(game, p, payment) {
   for (const [c, n] of Object.entries(payment.float)) p.manaPool[c] += n;
   for (const t of payment.tap) {
     const o = game.objects.get(t.uid);
-    if (t.sacrifice) moveObject(game, o, 'graveyard', { by: p.id, quiet: true }); // Treasure
+    if (t.sacrifice) moveObject(game, o, 'graveyard', { by: p.id, quiet: true, sacrifice: true }); // Treasure
     else o.tapped = true;
     if (t.counter && o.counters?.[t.counter] > 0) o.counters[t.counter] -= 1; // Vivid lands
   }
   if (payment.life) p.life -= payment.life;
   for (const t of payment.tap) if (t.hurt) p.life -= t.hurt;
+  for (const t of payment.tap) if (t.gain) p.life += lifeGained(game, p.id, t.gain);
 }
 // Damage a pain source deals to its controller for the colours it made.
 export const painOf = (pain, colors) => colors.reduce((n, c) => n + ((pain || {})[c] || 0), 0);
