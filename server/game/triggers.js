@@ -240,6 +240,8 @@ function collect(game, ev) {
   // a lore counter added to a Saga: each chapter it reaches
   if (ev.type === 'lore') each('chapter', (x, t) => x.uid === ev.uid && t.chapter > ev.from && t.chapter <= ev.to);
   if (ev.type === 'lifeGain') each('youGainLife', (x) => x.controller === ev.pid);
+  // "Whenever an opponent taps an artifact for mana" (Treasure Nabber)
+  if (ev.type === 'manaTap' && ev.artifact) each('opponentTapsArtifactForMana', (x) => x.controller !== ev.pid);
   // "Whenever the Ring tempts you"
   if (ev.type === 'ringTempts') each('ringTempts', (x) => x.controller === ev.pid);
   // "Whenever you put one or more +1/+1 counters on ~ / on a creature you control"
@@ -350,6 +352,7 @@ function checkObjectIf(game, c, ctx) {
   const count = (f) => game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => matches(game, f, o, { controller: me, source: ctx.source })).length;
   if (c.control) return count(c.control) >= (c.n ?? 1);
   if (c.controlNone) return count(c.controlNone) === 0;
+  if (c.defenderMostLife) { const d = game.playerById(ctx.event?.player ?? ctx.event?.defender); return !!d && game.players.every((p) => p.lost || p.life <= d.life); }
   // "if ~ is your Ring-bearer and the Ring has tempted you two or more times this game" (Frodo)
   // "If that creature was a Goblin or Orc" (Uglúk): what the event is about, as it last was
   if (c.eventIs || c.eventIsNot) { const x = ctx.event?.snap; const is = !!x && matches(game, c.eventIs || c.eventIsNot, x, { controller: me }); return c.eventIs ? is : !is; }
@@ -593,7 +596,7 @@ export function activatedOf(game, o) {
     const out = [];
     const from = o.zone === 'hand' ? 'fromHand' : 'fromGraveyard'; // cycling; encore
     const cycled = from === 'fromHand' ? scriptOf(game, o)?.cycled : null; // "When you cycle this card, …"
-    for (const k of f.keywords.map((w) => w.toLowerCase())) { const make = KEYWORDS[k]?.[from]; const def = make && make(f.text); if (def) out.push(cycled && /cycling$/.test(k) ? { ...def, text: `${def.text} ${cycled.text}`, do: [...def.do, ...cycled.do] } : def); }
+    for (const k of f.keywords.map((w) => w.toLowerCase())) { const make = KEYWORDS[k]?.[from]; const def = make && make(f.text); if (def) out.push(cycled && /cycling$/.test(k) ? { ...def, ...(cycled.target && { target: cycled.target, upTo: cycled.upTo }), text: `${def.text} ${cycled.text}`, do: [...def.do, ...cycled.do] } : def); }
     return out.map((def, index) => ({ index, def, text: def.text || costLabel(def.cost) }));
   }
   if (o.zone !== 'battlefield' || o.faceDown) return [];

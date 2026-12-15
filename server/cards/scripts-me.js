@@ -139,4 +139,27 @@ export const ME_SCRIPTS = {
   ], triggers: [
     { on: 'combatDamagePlayer', text: 'Whenever this creature deals combat damage to a player, amass Orcs 3.', do: [orcs(3)] },
   ] },
+
+  // ---- Hosts of Mordor, the rest that fits the engine
+  'Goblin Cratermaker': { status: 'full', activated: [ // "Choose one —": one ability per mode
+    { cost: '{1}, sacrifice', target: 'creature', text: '{1}, Sacrifice this creature: This creature deals 2 damage to target creature.', do: [{ damage: 2 }] },
+    { cost: '{1}, sacrifice', target: 'permanent.colorless.nonLand', text: '{1}, Sacrifice this creature: Destroy target colorless nonland permanent.', do: [{ destroy: true }] },
+  ] },
+  'Rampaging War Mammoth': { status: 'full', cycled: { target: 'artifact', upTo: 10, text: 'When you cycle this card, destroy up to X target artifacts.', do: [{ destroy: { firstX: true } }] } },
+  'Field of Ruin': { status: 'full', activated: [
+    { cost: '{2}, {T}, sacrifice', target: 'land.notYou.nonBasic', text: '{2}, {T}, Sacrifice this land: Destroy target nonbasic land an opponent controls. Each player searches their library for a basic land card, puts it onto the battlefield, then shuffles.', do: [{ destroy: true }, { searchEach: { type: 'Basic Land' } }] },
+  ] },
+  'Basalt Monolith': { status: 'full', static: [{ grant: ['doesntUntap'], filter: 'artifact.self' }], activated: [
+    { cost: '{3}', text: '{3}: Untap this artifact.', do: [{ tap: false, to: 'self' }] },
+  ] },
+  'Scourge of the Throne': { status: 'full', triggers: [ // dethrone: keywords.js
+    { on: 'attacks', first: true, if: { defenderMostLife: true }, text: "Whenever this creature attacks for the first time each turn, if it's attacking the player with the most life or tied for most life, untap all attacking creatures. After this phase, there is an additional combat phase.", do: [{ untapAll: 'creature.attacking.you' }, { extraCombat: 1 }] },
+  ] },
+  'Knollspine Dragon': { status: 'full', triggers: [
+    { on: 'etb', may: true, target: 'opponent', text: 'When this creature enters, you may discard your hand and draw cards equal to the damage dealt to target opponent this turn.', do: [{ discard: 'hand' }, { draw: { forEach: 'targetDamageThisTurn', times: 1 } }] },
+  ] },
+  Anger: { status: 'full', graveyardStatic: { ifControl: 'Mountain', static: [{ grant: 'haste', filter: 'creature.you' }] } },
+  'Treasure Nabber': { status: 'full', triggers: [
+    { on: 'opponentTapsArtifactForMana', text: 'Whenever an opponent taps an artifact for mana, gain control of that artifact until the end of your next turn.', do: [{ gainControl: 'nextTurn', to: 'eventObject' }] },
+  ] },
 };

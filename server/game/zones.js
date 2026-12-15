@@ -371,7 +371,7 @@ export function releaseControl(game, which) {
 }
 
 export function clearEndOfTurn(game) {
-  releaseControl(game, (x) => x.stolen.until === 'eot');
+  releaseControl(game, (x) => x.stolen.until === 'eot' || (x.stolen.until?.pid === game.turn?.active && (game.turn?.number ?? 0) > x.stolen.until.after)); // 'eot', or { pid, after }: "until the end of your next turn"
   for (const uid of game.zones.battlefield) {
     const o = game.objects.get(uid);
     o.damage = 0; o.deathtouched = false; o.temp = { pt: null, keywords: [] }; o.attacking = null; o.attackPerm = null; o.blocking = null; o.blocked = false; o.blockOrder = 0;

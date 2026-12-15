@@ -723,6 +723,8 @@ export function applyPayment(game, p, payment) {
   if (payment.life) p.life -= payment.life;
   for (const t of payment.tap) if (t.hurt) p.life -= t.hurt;
   for (const t of payment.tap) if (t.gain) p.life += lifeGained(game, p.id, t.gain);
+  // "Whenever an opponent taps an artifact for mana" (triggers.js)
+  for (const t of payment.tap) { const o = game.objects.get(t.uid); if (o?.zone === 'battlefield') (game.trig ||= []).push({ type: 'manaTap', uid: o.uid, pid: p.id, artifact: /\bArtifact\b/.test(characteristics(game, o).type) }); }
 }
 // Damage a pain source deals to its controller for the colours it made.
 export const painOf = (pain, colors) => colors.reduce((n, c) => n + ((pain || {})[c] || 0), 0);

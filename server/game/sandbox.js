@@ -401,6 +401,7 @@ export const SANDBOX = {
       const counter = src.counterCost && colors.some((c) => src.counterCost.colors.includes(c)) ? src.counterCost.kind : null;
       if (counter) o.counters[counter] -= 1; // Vivid lands
       o.madeMana = { at: stamp, colors, hurt, counter, gain };
+      record(game, { type: 'manaTap', uid: o.uid, pid: p.id, artifact: /\bArtifact\b/.test(characteristics(game, o).type) });
       made = ` for ${colors.map((c) => `{${c}}`).join('')}${hurt ? ` (it dealt ${hurt} damage to ${p.name}: ${p.life})` : counter ? ` (removing a ${counter} counter)` : src.extra ? ` (${src.extra})` : ''}`;
     } else if (was && !o.tapped && o.madeMana) {
       if (o.madeMana.at === stamp) { for (const c of o.madeMana.colors) p.manaPool[c] = Math.max(0, p.manaPool[c] - 1); if (o.madeMana.hurt) p.life += o.madeMana.hurt; if (o.madeMana.gain) p.life -= o.madeMana.gain; if (o.madeMana.paid) p.manaPool[o.madeMana.paid] += 1; if (o.madeMana.counter) o.counters[o.madeMana.counter] = (o.counters[o.madeMana.counter] || 0) + 1; }

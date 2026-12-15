@@ -103,6 +103,7 @@ export function matches(game, filter, target, ctx = {}) {
     if (q === 'permanentCard') { if (hasType(line, 'Instant') || hasType(line, 'Sorcery')) return false; continue; }
     if (q === 'instantOrSorcery') { if (!hasType(line, 'Instant') && !hasType(line, 'Sorcery')) return false; continue; }
     if (q === 'commander') { if (!o.isCommander) return false; continue; }
+    if (q === 'colorless') { if (colorsOf(game, o).length) return false; continue; }
     if (q === 'notCommander') { if (o.isCommander) return false; continue; }
     if (KEYWORD_WORDS.includes(q)) { if (!live(game, o).keywords.has(q)) return false; continue; }
     const pw = /^power(\d+)$/.exec(q);
@@ -179,6 +180,8 @@ export function countOf(game, spec, ctx = {}) {
   if (spec === 'targetGraveyardSpells') { const t = (ctx.targets || []).find((x) => game.playerById(x)); return t ? (game.zones.byPlayer[t]?.graveyard || []).filter((u) => /\b(Instant|Sorcery)\b/.test(typeLine(game, game.objects.get(u)))).length : 0; }
   // "for each artifact that player controls" (Cavern-Hoard Dragon): the player the event is about
   if (spec === 'eventPlayerArtifacts') { const pid = ctx.event?.player; return game.zones.battlefield.filter((u) => { const o = game.objects.get(u); return o.controller === pid && hasType(typeLine(game, o), 'Artifact'); }).length; }
+  // "equal to the damage dealt to target opponent this turn" (Knollspine Dragon)
+  if (spec === 'targetDamageThisTurn') { const t = (ctx.targets || []).find((x) => game.playerById(x)); return t ? game.playerById(t).damageThisTurn || 0 : 0; }
   if (spec === 'eventN') return ctx.event?.n || 0; // "that many": the trigger's count (cards discarded)
   if (spec === 'commanderCasts') return game.playerById(ctx.controller)?.commanderCasts || 0; // "the number of times it's been cast from the command zone"
   if (spec === 'opponents') return game.players.filter((p) => !p.lost && p.id !== ctx.controller).length;

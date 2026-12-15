@@ -387,9 +387,10 @@ const EFFECTS = {
     for (const t of who(game, ctx, eff.to)) { const o = objOf(game, t); if (o?.zone === 'battlefield') { o.temp ||= {}; o.temp.exileIfDies = true; } }
     return null;
   },
-  destroy(game, ctx, _v, eff) {
+  destroy(game, ctx, v, eff) {
     const out = [];
-    for (const t of who(game, ctx, eff.to)) {
+    const xMax = v?.firstX ? (game.objects.get(ctx.stackUid)?.x || 0) : Infinity;
+    for (const t of who(game, ctx, eff.to).slice(0, xMax)) {
       const o = objOf(game, t);
       if (!o || o.zone !== 'battlefield') continue;
       if (hasKeyword(game, o, 'indestructible')) { out.push(`${game.cardName(o)} is indestructible`); continue; }
@@ -417,8 +418,8 @@ const EFFECTS = {
     for (const t of who(game, ctx, eff.to)) {
       const o = objOf(game, t);
       if (!o || o.zone !== 'battlefield') continue;
-      if (!setController(game, o, ctx.controller, { until: v === 'eot' ? 'eot' : null, link: v === 'source' ? src.uid : null })) continue;
-      out.push(`gained control of ${game.cardName(o)}${v === 'eot' ? ' until end of turn' : v === 'source' ? ` while they control ${game.cardName(src)}` : ''}`);
+      if (!setController(game, o, ctx.controller, { until: v === 'eot' ? 'eot' : v === 'nextTurn' ? { pid: ctx.controller, after: game.turn?.number ?? 0 } : null, link: v === 'source' ? src.uid : null })) continue;
+      out.push(`gained control of ${game.cardName(o)}${v === 'nextTurn' ? ' until the end of their next turn' : v === 'eot' ? ' until end of turn' : v === 'source' ? ` while they control ${game.cardName(src)}` : ''}`);
     }
     return out.join(', ') || null;
   },
@@ -1182,6 +1183,21 @@ const EFFECTS = {
       }
     }
     return out.join(', ') || null;
+  },
+  // "Each player searches their library for a basic land card, puts it onto the battlefield, then shuffles."
+  searchEach(game, ctx, spec) {
+    const pids = game.players.filter((p) => !p.lost).map((p) => p.id);
+    return eachPlayerPicks(game, ctx, pids, 1, {
+      optional: true,
+      options: (pid) => searchOptions(game, pid, { type: spec.type || 'Basic Land' }).map((x) => x.value),
+      prompt: () => `${ctx.name}: search your library for ${/^[AEIOU]/i.test(spec.type || 'Basic Land') ? 'an' : 'a'} ${(spec.type || 'basic land').toLowerCase()} card`,
+      apply: (pid, picked) => {
+        const names = picked.map((u) => game.cardName(game.objects.get(u)));
+        for (const u of picked) { const { obj } = moveObject(game, game.objects.get(u), 'battlefield', { by: pid, quiet: true }); if (obj && spec.tapped) obj.tapped = true; }
+        shuffleLibrary(game, pid);
+        return picked.length ? `${game.playerName(pid)} put ${names.join(', ')} onto the battlefield` : `${game.playerName(pid)} found nothing`;
+      },
+    });
   },
   // Living Death: each player exiles the creature cards from their graveyard, sacrifices their creatures,
   // then puts the exiled cards onto the battlefield.

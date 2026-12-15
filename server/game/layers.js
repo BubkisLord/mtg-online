@@ -73,6 +73,13 @@ export function allStatics(game) {
 }
 function readStatics(game) {
   const out = [];
+  // "As long as this card is in your graveyard and you control a Mountain, …" (Anger): `graveyardStatic`
+  for (const p of game.players || []) for (const uid of (p.lost ? [] : game.zones.byPlayer[p.id]?.graveyard || [])) {
+    const o = game.objects.get(uid);
+    const gs = o && scriptOf(game, o)?.graveyardStatic;
+    if (!gs || (gs.ifControl && !game.zones.battlefield.some((u) => { const x = game.objects.get(u); return x.controller === p.id && new RegExp(`\\b${gs.ifControl}\\b`).test(game.card(x.card)?.type || x.token?.types || ''); }))) continue; // printed types: no layers here
+    for (const ab of gs.static) out.push({ ...ab, source: uid, controller: p.id });
+  }
   for (const uid of game.zones.battlefield) {
     const o = game.objects.get(uid);
     for (const ab of scriptOf(game, o)?.static || []) {
