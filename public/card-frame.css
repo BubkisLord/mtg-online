@@ -34,6 +34,7 @@
 
 /* ---------- the card and its black border ---------- */
 .mtg-card {
+  text-align: left; /* inside a <button> (wiki card slots) it would inherit centred text */
   --frame: var(--cf-c-frame); --frame2: var(--frame);
   --plate: var(--cf-c-plate); --plate2: var(--plate);
   --box: var(--cf-c-box); --box2: var(--box);
