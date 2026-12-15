@@ -394,13 +394,24 @@ function actionButton(act, cls, label = act.label) {
 
 // A planeswalker on the battlefield: each loyalty row of the card is a button for that ability
 // (actions carrying `loyalty`: 1, -3, '−X'). Hand-run abilities still pay their loyalty.
+const norm = (t) => String(t).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 const loyKey = (v) => String(v).replace(/[−-]/g, '-').replace(/^\+/, '');
 function wireLoyaltyRows(p, cardEl) {
   const acts = p.actions.filter((a) => a.loyalty != null);
   if (!acts.length) return;
-  for (const row of cardEl.querySelectorAll('.pw-row:not(.pw-static)')) {
+  // rows and abilities both run in printed order: two rows with the same cost (Sarkhan, Fireblood's
+  // two +1s) each take the next unused ability with that cost, not the first one
+  const used = new Set();
+  const rows = [...cardEl.querySelectorAll('.pw-row:not(.pw-static)')];
+  const texts = rows.map((r) => norm(r.querySelector('p')?.textContent || '').slice(0, 40)).filter(Boolean);
+  const matchesAnyRow = (a) => texts.some((t) => norm(a.label).includes(t));
+  for (const row of rows) {
     const cost = row.querySelector('.pw-cost b')?.textContent;
-    const act = cost != null && acts.find((a) => loyKey(a.loyalty) === loyKey(cost));
+    const said = norm(row.querySelector('p')?.textContent || '');
+    const same = cost != null ? acts.filter((a) => !used.has(a) && loyKey(a.loyalty) === loyKey(cost)) : [];
+    // the ability whose text this row shows; else one whose text no row shows (a reworded script)
+    const act = same.find((a) => said && norm(a.label).includes(said.slice(0, 40))) || same.find((a) => !matchesAnyRow(a));
+    if (act) used.add(act);
     if (!act) continue;
     row.classList.add('pv-pw-act');
     row.tabIndex = act.disabled ? -1 : 0;

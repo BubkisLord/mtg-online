@@ -8,6 +8,18 @@ const X = (text, part) => ({ cost: '', loyalty: 0, loyaltyX: true, speed: 'sorce
 const token = (name, pt, colors, types, keywords = [], extra = {}) => ({ name, pt, colors, types: `Token ${types}`, keywords, text: keywords.map((k) => k[0].toUpperCase() + k.slice(1)).join(', '), ...extra });
 
 export const PW_SCRIPTS = {
+  'Sarkhan, Dragonsoul': { status: 'full', activated: [
+    L(2, '+2: Sarkhan, Dragonsoul deals 1 damage to each opponent and each creature your opponents control.', { do: [{ damage: 1, to: 'eachOpponent' }, { damage: 1, to: 'all:creature.notYou' }] }),
+    L(-3, '−3: Sarkhan, Dragonsoul deals 4 damage to target player or planeswalker.', { target: 'player|planeswalker', do: [{ damage: 4 }] }),
+    L(-9, '−9: Search your library for any number of Dragon creature cards, put them onto the battlefield, then shuffle.', { do: [{ search: { type: 'Creature Dragon', n: 99, to: 'battlefield' } }] }),
+  ] },
+
+  'Sarkhan, Fireblood': { status: 'full', activated: [
+    L(1, '+1: You may discard a card. If you do, draw a card.', { may: true, do: [{ discard: 1, mark: 'paid' }, { draw: 1, ifMarked: 'paid' }] }),
+    L(1, '+1: Add two mana in any combination of colors. Spend this mana only to cast Dragon spells.', { do: [{ addManaCombo: { n: 2, note: 'spend it only on Dragon spells' } }] }),
+    L(-7, '−7: Create four 5/5 red Dragon creature tokens with flying.', { do: [{ createToken: { ...token('Dragon', [5, 5], ['R'], 'Creature — Dragon', ['flying']), n: 4 } }] }),
+  ] },
+
   "Liliana, Death's Majesty": { status: 'full', activated: [
     L(1, '+1: Create a 2/2 black Zombie creature token. Mill two cards.', { do: [{ createToken: token('Zombie', [2, 2], ['B'], 'Creature — Zombie') }, { mill: 2 }] }),
     L(-3, '−3: Return target creature card from your graveyard to the battlefield. That creature is a black Zombie in addition to its other colors and types.', { target: 'card.creature.yourGraveyard', do: [{ reanimate: { addTypes: ['Zombie'], addColors: ['B'] } }] }),
