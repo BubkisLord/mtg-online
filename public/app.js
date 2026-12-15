@@ -501,6 +501,15 @@ async function copyText(text, done) {
 
 const deckById = (id) => getDecks().find((d) => d.id === id);
 // A bot's deck that isn't fully automated: a warning under its seat (the bot can't use those cards well).
+// A bot's difficulty and personality: selects for the host, tags for everyone else.
+const BOT_LEVELS = { easy: ['Easy', 'Misjudges threats, forgets attacks, never trades.'], medium: ['Medium', 'Weighs threats, finishes players off, aims removal well.'], hard: ['Hard', 'Mulligans, double-blocks, saves counters, burns you out.'] };
+const BOT_STYLES = { balanced: ['Balanced', 'Plays the board as it finds it.'], aggro: ['Aggressive', 'Attacks every turn and trades happily.'], control: ['Controlling', 'Holds back and saves removal for real threats.'], vengeful: ['Vengeful', 'Never forgets who hit it.'], opportunist: ['Opportunist', 'Picks on whoever is weakest.'], chaotic: ['Chaotic', 'Random targets, wild attacks.'] };
+function botPersona(p, host) {
+  const lv = p.botLevel || 'medium', st = p.botStyle || 'balanced';
+  if (!host) return `<div class="seat-bot-persona"><span class="tag" title="${esc(BOT_LEVELS[lv][1])}">${BOT_LEVELS[lv][0]}</span><span class="tag" title="${esc(BOT_STYLES[st][1])}">${BOT_STYLES[st][0]}</span></div>`;
+  const sel = (key, table, cur, label) => `<select data-bot="${esc(p.id)}" data-bot-set="${key}" aria-label="${esc(p.name)}'s ${label}">${Object.entries(table).map(([k, [l, b]]) => `<option value="${k}" title="${esc(b)}"${k === cur ? ' selected' : ''}>${l}</option>`).join('')}</select>`;
+  return `<div class="seat-bot-persona">${sel('level', BOT_LEVELS, lv, 'difficulty')}${sel('style', BOT_STYLES, st, 'personality')}</div>`;
+}
 function botDeckWarning(id) {
   const s = id && deckById(id)?.scripted;
   if (!s || s.full >= s.total) return '';
@@ -567,7 +576,7 @@ function renderWaiting() {
   const seatsHtml = [];
   for (let i = 0; i < n; i++) {
     const p = state.players[i];
-    if (!p) { seatsHtml.push(i >= m.maxPlayers ? `<div class="seat open unused">${icon('seat')}<span class="seat-open-t">Not used in ${esc(m.name)}</span></div>` : `<div class="seat open">${icon('seat')}<span class="seat-open-t">Open seat</span><button class="link-btn small" data-copy-invite>Copy the invite</button>${host ? '<button class="link-btn small" data-add-bot title="A rudimentary bot: plays lands and creatures, aims burn and removal, attacks, blocks and counters. Plays a baseline deck unless you pick another.">Add a bot</button>' : ''}</div>`); continue; }
+    if (!p) { seatsHtml.push(i >= m.maxPlayers ? `<div class="seat open unused">${icon('seat')}<span class="seat-open-t">Not used in ${esc(m.name)}</span></div>` : `<div class="seat open">${icon('seat')}<span class="seat-open-t">Open seat</span><button class="link-btn small" data-copy-invite>Copy the invite</button>${host ? '<button class="link-btn small" data-add-bot title="A bot: plays lands and spells, aims removal, attacks, blocks and counters. Set its difficulty (easy, medium, hard) and personality on its seat. Plays a baseline deck unless you pick another.">Add a bot</button>' : ''}</div>`); continue; }
     const d = p.deck && deckById(p.deck);
     seatsHtml.push(`<div class="seat${p.id === me ? ' you' : ''}${p.ready ? ' ready' : ''}">
       ${p.id === me ? '<span class="tag brass you-tag">You</span>' : ''}
@@ -578,6 +587,7 @@ function renderWaiting() {
       ${p.bot && host
     ? `<div class="seat-bot-pick"><select class="seat-bot-deck" data-bot-deck="${esc(p.id)}" aria-label="${esc(p.name)}'s deck">${(legalDecks().some((x) => x.id === p.deck) ? [] : [{ id: '', name: 'No legal deck' }]).concat(legalDecks()).map((x) => `<option value="${esc(x.id)}"${x.id === p.deck ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select><button class="icon-btn die-btn" data-bot-reroll="${esc(p.id)}" title="Reroll: another random deck legal in ${esc(m.name)}" aria-label="Reroll ${esc(p.name)}'s deck">${icon('dice')}</button></div>`
     : `<div class="seat-deck${p.deckName ? '' : ' none'}">${p.deckName ? esc(p.deckName) : p.connected ? (p.id === me ? 'Pick a deck below' : 'Choosing a deck…') : 'Away'}</div>`}
+      ${p.bot ? botPersona(p, host) : ''}
       ${p.bot ? botDeckWarning(p.deck) : ''}
       ${d ? pips(d.identity) : '<span class="pips-gap"></span>'}
       <div class="seat-state">${p.ready ? `<span class="tag ok">${icon('check').replace('<svg', '<svg style="width:12px;height:12px;margin-right:4px"')}Ready</span>` : `<span class="tag">${p.connected ? 'Not ready' : 'Disconnected'}</span>`}</div>
@@ -587,6 +597,7 @@ function renderWaiting() {
   $('seats').innerHTML = seatsHtml.join('');
   for (const b of $('seats').querySelectorAll('[data-copy-invite]')) b.onclick = () => copyText($('shareLink').textContent, 'Invite link copied');
   for (const b of $('seats').querySelectorAll('[data-add-bot]')) b.onclick = () => send({ type: 'addBot' });
+  for (const sel of $('seats').querySelectorAll('[data-bot-set]')) sel.onchange = () => send({ type: 'botSettings', playerId: sel.dataset.bot, [sel.dataset.botSet]: sel.value });
   for (const sel of $('seats').querySelectorAll('[data-bot-deck]')) sel.onchange = () => { if (sel.value) setBotDeck(sel.dataset.botDeck, sel.value); };
   for (const b of $('seats').querySelectorAll('[data-bot-reroll]')) b.onclick = () => {
     b.classList.remove('rolling'); void b.offsetWidth; b.classList.add('rolling');

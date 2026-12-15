@@ -465,6 +465,8 @@ button.chip:hover { border-color: var(--line-3); color: var(--text); }
 .seat .bot-tag { position: absolute; top: 10px; left: 10px; }
 .seat-bot-pick { display: flex; align-items: center; gap: 4px; max-width: 100%; }
 .seat-bot-pick .seat-bot-deck { min-width: 0; flex: 1; }
+.seat-bot-persona { display: flex; gap: 4px; max-width: 100%; justify-content: center; }
+.seat-bot-persona select { min-width: 0; flex: 1; font-size: 12px; }
 .die-btn { flex: none; width: 26px; height: 26px; padding: 0; color: var(--text-2); }
 .die-btn svg { width: 18px; height: 18px; }
 .die-btn:hover { color: #e8b85a; }
