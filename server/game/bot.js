@@ -467,7 +467,7 @@ function tokenPlay(st, pid, me, opp, hand, when) {
         if (!sacrifice) continue;
       }
       const text = ab.text || '';
-      const go = (extra = {}) => ({ type: 'activate', uid, index: ab.index, ...(sacrifice && { sacrifice }), ...extra });
+      const go = (extra = {}) => ({ type: 'activate', uid, index: ab.index, ...(sacrifice && { sacrifice }), ...(discard && { discard }), ...extra });
       let discard = null;
       if (ab.discard) { // Blood: rummage away a spare land
         const extraLand = hand.find((h) => isLand(st, h) && ab.discard.includes(h.uid) && lands >= 4);

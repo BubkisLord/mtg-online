@@ -186,6 +186,9 @@ export function parseManaAbilities(text) {
   for (let line of String(text || '').split('\n')) {
     line = line.trim().replace(/^\((.*)\)$/, '$1');
     // "{T}, Pay 1 life: Add one mana of any color." (Spire of Industry): the life is paid like pain
+    // "{T}, Mill a card: Add {C}." (Millikin): the top card of the library goes to the graveyard
+    const millCost = /^\{T\}, Mill a card:/.test(line);
+    if (millCost) line = line.replace(', Mill a card:', ':');
     const m = /^\{T\}(?:, Pay (\d+) life)?: Add ([^.]+)\.\s*(.*)$/.exec(line);
     if (!m) continue;
     const lifeCost = m[1] ? Number(m[1]) : 0;
@@ -211,7 +214,7 @@ export function parseManaAbilities(text) {
     // "Add {C} for each charge counter on this artifact" (Everflowing Chalice), "{G} for each +1/+1
     // counter on this creature" (Gyre Sage): worked out on the battlefield
     else if (syms.length === 1 && (m2 = /^\{[WUBRGC]\} for each (\S+) counter on (?:~|this \w+)$/i.exec(what))) choices = { perCounter: m2[1], sym: syms[0] };
-    if (choices) out.push({ choices, extra: m[2].trim(), ...(lifeCost && { lifeCost }) });
+    if (choices) out.push({ choices, extra: m[2].trim().replace(/^Activate only as an instant\.$/, ''), ...(lifeCost && { lifeCost }), ...(millCost && { millCost: 1 }) });
   }
   // "{T}, Remove a charge counter from this land: Add one mana of any color." (Vivid lands)
   for (const m of String(text || '').matchAll(/^\{T\}, Remove an? (\w+) counter from [^:]+: Add one mana of any colou?r\.$/gm)) out.push({ choices: WUBRG.map((c) => [c]), extra: '', counter: m[1] });
@@ -336,13 +339,15 @@ export function manaSources(game, pid) {
     const pain = {};
     for (const a of abilities) { const m = PAIN.exec(a.extra || ''); const n = a.lifeCost || (m ? Number(m[1]) : 0); if (n) for (const ch of a.choices) for (const c of ch) pain[c] = Math.max(pain[c] || 0, n); }
     const lifePaid = abilities.some((a) => a.lifeCost);
+    const mill = abilities.some((a) => a.millCost);
+    if (mill && !(game.zones.byPlayer[pid]?.library || []).length) continue; // nothing to mill: can't pay
     // Colours only a counter-costing ability makes (Vivid lands): taking one removes a counter.
     const free = new Set(singles.filter((a) => !a.counter).flatMap((a) => a.choices.map((c) => c[0])));
     const costly = singles.find((a) => a.counter);
     const counterCost = costly ? { kind: costly.counter, colors: WUBRG.filter((c) => !free.has(c)) } : null;
     const extra = (singles.length ? singles : abilities).map((a) => a.extra).filter((x) => x && !PAIN.test(x) && !/^Activate only if/i.test(x))[0] || '';
     const gain = Number(/^You gain (\d+) life\.$/.exec(extra)?.[1] || 0); // Pristine Talisman
-    out.push({ uid, units, creature, snow: /\bSnow\b/.test(type), extra, pain, ...(gain && { gain }), ...(lifePaid && { lifePaid }), name: game.cardName(o), ...(filter && { filter }), ...(abilities[0].sacrifice && { sacrifice: true, extra: 'sacrificed it' }), ...(only?.colors.length && { only }), ...(counterCost?.colors.length && { counterCost }) });
+    out.push({ uid, units, creature, snow: /\bSnow\b/.test(type), extra, pain, ...(gain && { gain }), ...(lifePaid && { lifePaid }), ...(mill && { mill: 1, extra: 'milled a card' }), name: game.cardName(o), ...(filter && { filter }), ...(abilities[0].sacrifice && { sacrifice: true, extra: 'sacrificed it' }), ...(only?.colors.length && { only }), ...(counterCost?.colors.length && { counterCost }) });
   }
   return out;
 }
@@ -456,7 +461,7 @@ function solveSlots(slots, { pool, sources, life, demand }) {
     const s = sources[si];
     const hurt = painOf(s.pain, used);
     const counter = s.counterCost && used.some((c) => s.counterCost.colors.includes(c)) ? s.counterCost.kind : null;
-    res.tap.push({ uid: s.uid, made: used, name: s.name, extra: hurt ? (s.lifePaid ? `you paid ${hurt} life` : `it dealt ${hurt} damage to you`) : counter ? `removed a ${counter} counter` : s.extra, hurt, ...(s.sacrifice && { sacrifice: true }), ...(counter && { counter }), ...(s.gain && { gain: s.gain }) });
+    res.tap.push({ uid: s.uid, made: used, name: s.name, extra: hurt ? (s.lifePaid ? `you paid ${hurt} life` : `it dealt ${hurt} damage to you`) : counter ? `removed a ${counter} counter` : s.extra, hurt, ...(s.sacrifice && { sacrifice: true }), ...(counter && { counter }), ...(s.gain && { gain: s.gain }), ...(s.mill && { mill: s.mill }) });
     // a source that makes more than was needed (Sol Ring for {1}) leaves the rest in the pool
     const rest = s.units.map((u) => u[0]);
     for (const c of used) { const k = rest.indexOf(c); if (k >= 0) rest.splice(k, 1); else rest.pop(); }
@@ -737,6 +742,7 @@ export function applyPayment(game, p, payment) {
     if (t.sacrifice) moveObject(game, o, 'graveyard', { by: p.id, quiet: true, sacrifice: true }); // Treasure
     else o.tapped = true;
     if (t.counter && o.counters?.[t.counter] > 0) o.counters[t.counter] -= 1; // Vivid lands
+    if (t.mill) { const top = game.zones.byPlayer[p.id]?.library?.[0]; if (top) moveObject(game, game.objects.get(top), 'graveyard', { by: p.id, quiet: true }); } // Millikin
   }
   if (payment.life) p.life -= payment.life;
   for (const t of payment.tap) if (t.hurt) p.life -= t.hurt;

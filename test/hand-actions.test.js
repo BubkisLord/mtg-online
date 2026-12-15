@@ -10,19 +10,20 @@ import { handActions } from '../server/cards/hand-actions.js';
 import { scriptInfo } from '../server/cards/status.js';
 
 const EXTRA = [
+  // "your fourth spell each turn" is a trigger the drafter does not read, so these stay by hand
   ['Azog, Test Ruin', '{3}{B}{R}', 'Legendary Creature — Orc Warrior', 'When Azog enters, destroy up to one other target creature. Its controller amasses Goblins X, where X is that creature\'s power. If you controlled that creature, draw a card. (To amass Goblins X, that player puts X +1/+1 counters on an Army they control. It\'s also a Goblin. If they don\'t control an Army, they create a 0/0 black Goblin Army creature token first.)', '5/5'],
-  ['Test Rogue Maker', '{2}{U}', 'Creature — Human Rogue', 'Whenever you cast your second spell each turn, create two 1/1 colorless Thopter artifact creature tokens with flying, then shuffle a card from your graveyard into your library.', '2/2'],
+  ['Test Rogue Maker', '{2}{U}', 'Creature — Human Rogue', 'Whenever you cast your fourth spell each turn, create two 1/1 colorless Thopter artifact creature tokens with flying, then shuffle a card from your graveyard into your library.', '2/2'],
   ['Test Siege Cannon', '{3}{R}', 'Artifact', 'Whenever a creature you control leaves the battlefield, if it had counters on it, Test Siege Cannon deals 2 damage to any target and you gain life equal to that creature\'s toughness.'],
-  ['Test Remover', '{2}{B}', 'Creature — Human Assassin', 'Whenever you cast your second spell each turn, destroy target creature an opponent controls.', '2/2'],
-  ['Test Trickster', '{2}{U}', 'Creature — Human Wizard', 'Whenever you cast your second spell each turn, return target nonland permanent to its owner\'s hand. Then goad each creature your opponents control.', '1/3'],
-  ['Test Rallier', '{2}{G}', 'Creature — Elf Warrior', 'Whenever you cast your second spell each turn, creatures you control get +1/+1 and gain trample until end of turn. Proliferate.', '2/2'],
+  ['Test Remover', '{2}{B}', 'Creature — Human Assassin', 'Whenever you cast your fourth spell each turn, destroy target creature an opponent controls.', '2/2'],
+  ['Test Trickster', '{2}{U}', 'Creature — Human Wizard', 'Whenever you cast your fourth spell each turn, return target nonland permanent to its owner\'s hand. Then goad each creature your opponents control.', '1/3'],
+  ['Test Rallier', '{2}{G}', 'Creature — Elf Warrior', 'Whenever you cast your fourth spell each turn, creatures you control get +1/+1 and gain trample until end of turn. Proliferate.', '2/2'],
   ['Test Pumper', '{R}', 'Land', '{X}: Target creature gets +X/+0 until end of turn. Activate only if you control exactly three Mountains.'],
   // an extra cost keeps this one by hand (the plain "{1}{B}: Return this card …" is automated now)
   ['Test Raiser', '{B}', 'Creature — Skeleton', '{1}{B}, Exile a card from a graveyard: Return this card from your graveyard to the battlefield tapped.', '1/1'],
-  ['Test Necro', '{3}{B}', 'Creature — Human Cleric', 'Whenever you cast your second spell each turn, return target creature card from your graveyard to your hand and each opponent sacrifices a creature.', '2/3'],
-  ['Test Looter', '{1}{U}', 'Creature — Merfolk Rogue', 'Whenever you cast your second spell each turn, draw X cards, where X is the number of Elves you control, then discard two cards.', '1/2'],
-  ['Test Bomber', '{4}{R}', 'Creature — Dragon', 'Whenever you cast your second spell each turn, Test Bomber deals 4 damage divided as you choose among any number of targets. Then sacrifice a creature.', '4/4'],
-  ['Test Taxer', '{1}{B}', 'Creature — Human Rogue', 'Whenever you cast your second spell each turn, target opponent discards two cards.', '2/1'],
+  ['Test Necro', '{3}{B}', 'Creature — Human Cleric', 'Whenever you cast your fourth spell each turn, return target creature card from your graveyard to your hand and each opponent sacrifices a creature.', '2/3'],
+  ['Test Looter', '{1}{U}', 'Creature — Merfolk Rogue', 'Whenever you cast your fourth spell each turn, draw X cards, where X is the number of Elves you control, then discard two cards.', '1/2'],
+  ['Test Bomber', '{4}{R}', 'Creature — Dragon', 'Whenever you cast your fourth spell each turn, Test Bomber deals 4 damage divided as you choose among any number of targets. Then sacrifice a creature.', '4/4'],
+  ['Test Taxer', '{1}{B}', 'Creature — Human Rogue', 'Whenever you cast your fourth spell each turn, target opponent discards two cards.', '2/1'],
   ['Test Grower', '{1}{G}', 'Creature — Elf', 'Whenever another Elf you control dies during your turn, put a +1/+1 counter on target creature you control and each opponent loses 1 life.', '1/1'],
 ];
 const db = dbWith(EXTRA);
