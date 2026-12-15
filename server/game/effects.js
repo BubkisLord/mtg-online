@@ -1779,7 +1779,7 @@ export const EFFECTS = {
     const go = (from, acc) => { if (acc.length === n) { combos.push(acc); return; } for (let i = from; i < 5; i++) go(i, acc + 'WUBRG'[i]); };
     go(0, '');
     const label = (c) => [...c].map((x) => `{${x}}`).join('');
-    if (!ctx.answer) return { wait: { pid: p.id, kind: 'resolve', prompt: `${ctx.name}: add which mana?`, options: combos.map((c) => ({ value: c, label: `Add ${label(c)}` })), min: 1, max: 1 } };
+    if (!ctx.answer) return { wait: { pid: p.id, kind: 'resolve', prompt: `${ctx.name}: add which mana?`, options: combos.map((c) => ({ value: c, label: `Add ${label(c)}` })), min: 1, max: 1, mana: { n, note: spec?.note || null } } };
     const pick = String([].concat(ctx.answer)[0]);
     if (!combos.includes(pick)) return null;
     for (const c of pick) p.manaPool[c] = (p.manaPool[c] || 0) + 1;

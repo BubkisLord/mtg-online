@@ -873,3 +873,30 @@
 
 /* small battlefield cards (crowded four-player boards): the power/toughness box grows so it stays legible */
 .tb-obj.small .tb-face .cf-pt { scale: 1.35; transform-origin: 100% 100%; }
+
+/* mana colour picker (pickMana) */
+.tb-manapick .tb-mp-colors { display: flex; gap: calc(var(--u) * 10); justify-content: center; margin-top: calc(var(--u) * 14); }
+.tb-mp-color { display: flex; flex-direction: column; align-items: center; gap: calc(var(--u) * 6); padding: calc(var(--u) * 10) calc(var(--u) * 12); border-radius: calc(var(--u) * 12); border: 1px solid var(--tb-line-2); background: var(--tb-glass-2); color: var(--tb-ink); font: calc(var(--ut) * 13) var(--tb-sans); min-width: calc(var(--u) * 74); transition: transform .12s, border-color .12s, box-shadow .12s; }
+.tb-mp-color .ms { width: calc(var(--u) * 40); height: calc(var(--u) * 40); }
+.tb-mp-color:hover:not(:disabled), .tb-mp-color:focus-visible { transform: translateY(-2px); border-color: var(--tb-brass-hi); box-shadow: 0 0 calc(var(--u) * 14) rgba(236, 208, 138, .35); }
+.tb-mp-color:disabled { opacity: .4; cursor: default; }
+.tb-mp-color.c-W:hover:not(:disabled) { box-shadow: 0 0 calc(var(--u) * 16) rgba(248, 240, 200, .5); }
+.tb-mp-color.c-U:hover:not(:disabled) { box-shadow: 0 0 calc(var(--u) * 16) rgba(110, 170, 240, .55); }
+.tb-mp-color.c-B:hover:not(:disabled) { box-shadow: 0 0 calc(var(--u) * 16) rgba(170, 140, 190, .5); }
+.tb-mp-color.c-R:hover:not(:disabled) { box-shadow: 0 0 calc(var(--u) * 16) rgba(240, 110, 80, .55); }
+.tb-mp-color.c-G:hover:not(:disabled) { box-shadow: 0 0 calc(var(--u) * 16) rgba(110, 200, 120, .5); }
+.tb-mp-tray { display: flex; gap: calc(var(--u) * 8); justify-content: center; margin-top: calc(var(--u) * 16); }
+.tb-mp-slot { width: calc(var(--u) * 44); height: calc(var(--u) * 44); border-radius: 50%; border: 2px dashed var(--tb-line-2); background: rgba(0, 0, 0, .25); display: grid; place-items: center; padding: 0; }
+.tb-mp-slot.on { border-style: solid; border-color: var(--tb-brass); cursor: pointer; }
+.tb-mp-slot.on:hover { border-color: var(--tb-red); }
+.tb-mp-slot .ms { width: calc(var(--u) * 34); height: calc(var(--u) * 34); }
+
+.tb-mp-color.c-W, .tb-mp-slot.c-W { --mc: 248, 236, 190; }
+.tb-mp-color.c-U, .tb-mp-slot.c-U { --mc: 96, 160, 235; }
+.tb-mp-color.c-B, .tb-mp-slot.c-B { --mc: 160, 130, 180; }
+.tb-mp-color.c-R, .tb-mp-slot.c-R { --mc: 235, 100, 70; }
+.tb-mp-color.c-G, .tb-mp-slot.c-G { --mc: 100, 190, 110; }
+.tb-mp-color { border-color: rgba(var(--mc), .55); background: linear-gradient(180deg, rgba(var(--mc), .22), rgba(var(--mc), .06)); }
+.tb-mp-color:hover:not(:disabled), .tb-mp-color:focus-visible { border-color: rgb(var(--mc)); box-shadow: 0 0 calc(var(--u) * 16) rgba(var(--mc), .55); }
+.tb-mp-slot.on { border-color: rgb(var(--mc)); background: rgba(var(--mc), .25); box-shadow: 0 0 calc(var(--u) * 10) rgba(var(--mc), .45); }
+.tb-mp-color .ms-fallback, .tb-mp-slot .ms-fallback { display: grid; place-items: center; width: calc(var(--u) * 36); height: calc(var(--u) * 36); border-radius: 50%; background: rgb(var(--mc)); color: #1a120c; font: 700 calc(var(--ut) * 15) var(--tb-sans); }
