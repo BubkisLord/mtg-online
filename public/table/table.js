@@ -7,12 +7,13 @@
 // rebuilt; plates, piles and panels re-render only the parts whose content changed.
 import { renderCard } from '../card-frame.js';
 import { h, esc, readSettings, keyName, keyLabel, store, cardOf, isLand, isPermanentCard, isCreature, typeOf, cantAttackReason, effectivePT, cardName, playerColour, initials, ICON, manaPipHTML, cardBack, STEPS, STEP_LABEL, COLORS, COLOR_NAME, plural, clamp } from './util.js';
-import { makeObjNode, fillObjNode } from './cards.js';
+import { makeObjNode, fillObjNode, cardEl } from './cards.js';
 import { onTokenArt } from '../token-art.js';
 import { makeUI } from './ui.js';
 import { makeDrag } from './drag.js';
 import { layoutSeat, fitWidth } from './field.js';
 import { orderedHand, saveHandOrder, layoutHand, gapIndex } from './hand.js';
+import { castCard } from './actions.js';
 import { objectActions, libraryActions, opponentLibraryActions, playerActions, moveObj, tapObj, needsCast, canCast, whyNotCast, landNow, playFromHand, resolveStackObj, zoneOf, targetLabel, tokenActions } from './actions.js';
 import { snapshot, playEvents, finishAll } from './anim.js';
 import { renderOverlays } from './overlays.js';
@@ -45,6 +46,7 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     rail: h('div.tb-rail'),
     plate: h('div.tb-myplate'),
     handZone: h('div.tb-handzone', { dataset: { drop: 'hand' } }),
+    flashback: h('div.tb-flashback'),
     hand: h('div.tb-handlayer'),
     over: h('div.tb-overlays'),
   };
@@ -70,7 +72,7 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     h('button.tb-iconbtn', { type: 'button', dataset: { act: 'settings' }, title: 'Settings', 'aria-label': 'Settings', html: ICON.gear }),
     h('button.tb-iconbtn', { type: 'button', dataset: { act: 'table-menu' }, title: 'Menu', 'aria-label': 'Table menu', html: ICON.dots }));
   el.rail.append(el.railhead, el.log, el.stack, el.piles, el.action);
-  root.append(el.felt, el.opps, el.mid, el.myField, el.bf, el.ladder, el.plate, el.handZone, el.hand, el.rail, el.over);
+  root.append(el.felt, el.opps, el.mid, el.myField, el.bf, el.ladder, el.plate, el.handZone, el.hand, el.flashback, el.rail, el.over);
   const coach = mountCoach(root); // a practice game's tips (coach-data.js)
   ctx.el = el;
 
@@ -907,7 +909,8 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     const rootR = root.getBoundingClientRect();
     const u = ctx.u, cw = 180 * u * ctx.settings.cardScale;
     const left = el.plate.getBoundingClientRect().right - rootR.left + 20 * ctx.uc;
-    const right = el.rail.getBoundingClientRect().left - rootR.left - 20 * ctx.uc;
+    let right = el.rail.getBoundingClientRect().left - rootR.left - 20 * ctx.uc;
+    right = layoutFlashback(right, rootR, cw);
     const uids = handUids();
     const dragging = drag.payload?.from === 'hand' ? drag.payload.uid : null;
     const list = dragging && ctx.handGap != null ? uids.filter((x) => x !== dragging) : uids;
@@ -926,6 +929,40 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     // the drop zone covers the resting hand
     const zr = { left, right, top: rootR.height - geom.ch * (ctx.handShow || 0.64) - 10 * u };
     Object.assign(el.handZone.style, { left: `${zr.left}px`, width: `${Math.max(0, zr.right - zr.left)}px`, top: `${zr.top}px` });
+  }
+
+  // Cards I can cast from my graveyard (flashback and the like): a smoky strip just right of the hand,
+  // apart from it, each showing its cost, so they aren't forgotten. Click to cast. Returns the hand's new right edge.
+  const costPips = (cost) => String(cost).replace(/\{([^}]+)\}/g, (m, c) => manaPipHTML(c.replace('/', ''))) ;
+  function layoutFlashback(right, rootR, cw) {
+    const st = ctx.state, cast = st.mana?.castable || {};
+    const gy = (ctx.me && st.zones.byPlayer?.[ctx.me]?.graveyard) || [];
+    const items = gy.filter((u) => cast[u]?.some((f) => f.from === 'graveyard'));
+    const key = items.map((u) => { const f = cast[u][0]; return `${u}:${f.cost}:${f.ok && f.now !== false}`; }).join('|');
+    const fw = cw; // hand size
+    if (el.flashback._key !== key) {
+      el.flashback._key = key;
+      el.flashback.replaceChildren();
+      for (const uid of items) {
+        const f = cast[uid][0], a = f.alts?.[0];
+        const ok = !!(a?.ok ?? f.ok) && f.now !== false;
+        const c = cardEl(ctx, st.objects[uid], 'hand');
+        c.style.setProperty('--cw', `${fw}px`);
+        const item = h('div.tb-fb-item', { title: `${a?.alt || 'Cast'} from your graveyard: ${a?.cost || f.cost}${ok ? '' : ` (${f.late || 'not enough mana'})`}` }, c,
+          h('div.tb-fb-cost', { html: `<span>${esc(a?.alt || 'cast')}</span> ${costPips(a?.cost || f.cost || '')}` }));
+        item.classList.toggle('ok', ok);
+        item.addEventListener('click', (e) => { e.stopPropagation(); castCard(ctx, uid, { alt: a?.alt || null }); });
+        item.addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation(); const card = cardOf(st, st.objects[uid]); if (card && ctx.preview?.openPreview) ctx.preview.openPreview(card, { anchor: c }); });
+        el.flashback.append(item);
+      }
+    }
+    if (!items.length) { el.flashback.style.display = 'none'; return right; }
+    el.flashback.style.display = '';
+    const real = el.flashback.firstChild?.firstChild?.offsetWidth || fw; // the card's rendered width
+    const step = real * 1.02, ch = real * 88 / 63, w = real + step * (items.length - 1);
+    Object.assign(el.flashback.style, { left: `${right - w}px`, top: `${rootR.height - ch * (ctx.handShow || 0.64)}px`, width: `${w}px`, height: `${ch}px` });
+    [...el.flashback.children].forEach((n, i) => { n.style.left = `${i * step}px`; });
+    return right - w - real * 1.5; // a card and a half of gap keeps it apart from the hand
   }
 
   function playableSet() {
