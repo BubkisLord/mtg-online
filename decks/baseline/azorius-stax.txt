@@ -1,17 +1,18 @@
-// SALTY: taxes, counters and wraths. Nobody else gets to play Magic.
+// SALTY: taxes, counters and wraths, then Elspeth and Consecrated Sphinx. Nobody else gets to play Magic.
 About
 Name Azorius Prison
 
 Deck
 4 Absorb
 4 Counterspell
-4 Mana Leak
+3 Elspeth, Sun's Champion
+2 Consecrated Sphinx
 4 Wrath of God
 4 Supreme Verdict
 4 Swords to Plowshares
 4 Ghostly Prison
 4 Propaganda
-4 Dovin's Veto
+3 Dovin's Veto
 2 Sphinx's Revelation
 4 Hallowed Fountain
 4 Glacial Fortress
