@@ -201,7 +201,11 @@ const anyAttacker = (game, pid) => game.zones.battlefield.some((uid) => {
 // Cleanup: the active player discards down to their maximum hand size (rule 514.1).
 export const MAX_HAND = 7;
 // Seven, or no limit with a "You have no maximum hand size" permanent (Reliquary Tower).
-export const handLimit = (game, pid) => (allStatics(game).some((st) => st.noMaxHandSize && st.controller === pid) ? Infinity : MAX_HAND);
+// "Your maximum hand size is eight" (Doctor Octopus): { maxHandSize: 8 }, the largest
+export const handLimit = (game, pid) => {
+  const mine = allStatics(game).filter((st) => st.controller === pid);
+  return mine.some((st) => st.noMaxHandSize) ? Infinity : Math.max(MAX_HAND, ...mine.map((st) => st.maxHandSize || 0));
+};
 export const toDiscard = (game) => (game.turn?.step === 'cleanup' ? Math.max(0, zoneList(game, 'hand', game.turn.active).length - handLimit(game, game.turn.active)) : 0);
 
 // Why play waits at the current step: 'active' (the active player acts, or has a stop here),

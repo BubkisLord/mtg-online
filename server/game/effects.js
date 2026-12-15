@@ -362,6 +362,16 @@ export const EFFECTS = {
     if (!hit.length) return `${ctx.name}: it dealt no combat damage to a player this turn`;
     return EFFECTS.destroy(game, { ...ctx, targets: list }, null, { to: 'target' }) || `nothing with mana value ${n} to destroy`;
   },
+  // "Double the number of each kind of counter on each …" (Ultimate Spider-Man): { doubleCounters: '<filter>' }
+  doubleCounters(game, ctx, filter) {
+    let n = 0;
+    for (const u of game.zones.battlefield) {
+      const o = game.objects.get(u);
+      if (!o.counters || !matches(game, filter, o, { controller: ctx.controller, source: ctx.source })) continue;
+      for (const k of Object.keys(o.counters)) if (o.counters[k] > 0) { o.counters[k] *= 2; n++; }
+    }
+    return n ? `doubled the counters on ${n === 1 ? 'one permanent' : 'its permanents'}` : 'no counters to double';
+  },
   // "Transform ~" (a double-faced card's activated ability): it turns to its other face, staying the same object
   transformSelf(game, ctx) {
     const o = game.objects.get(ctx.source);

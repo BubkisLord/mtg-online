@@ -259,3 +259,59 @@ test('web-slinging needs a tapped creature; Spiders-Man makes Spiders only when 
   assert.equal(T4.tokens(g, 'Spider').length, 2);
   assert.equal(T4.life(g, a), l + 3);
 });
+
+import { runEffect } from '../server/game/effects.js';
+import { characteristics } from '../server/game/layers.js';
+import { handLimit } from '../server/game/turns.js';
+import { withAmounts } from '../server/game/targets-filter.js';
+
+const B5 = [
+  ['Spider-Ham, Peter Porker', '{1}{G}', 'Legendary Creature — Spider Boar Hero', 'When Spider-Ham enters, create a Food token.\nAnimal May-Ham — Other Spiders, Boars, Bats, Bears, Birds, Cats, Dogs, Frogs, Jackals, Lizards, Mice, Otters, Rabbits, Raccoons, Rats, Squirrels, Turtles, and Wolves you control get +1/+1.', '2/2'],
+  ['Doctor Octopus, Master Planner', '{5}{U}{B}', 'Legendary Creature — Human Scientist Villain', 'Other Villains you control get +2/+2.\nYour maximum hand size is eight.\nAt the beginning of your end step, if you have fewer than eight cards in hand, draw cards equal to the difference.', '4/8'],
+  ['Doctor Doom', '{3}{B}{B}', 'Legendary Creature — Human Scientist Villain', 'When Doctor Doom enters, create two 3/3 colorless Robot Villain artifact creature tokens named Doombot.\nAs long as you control an artifact creature or a Plan, Doctor Doom has indestructible.\nAt the beginning of your end step, you draw a card and lose 1 life.', '4/4'],
+  ['Ultimate Spider-Man', '', 'Legendary Creature — Spider Human Hero', 'First strike, haste\nCamouflage — {2}: Put a +1/+1 counter on Ultimate Spider-Man. He gains hexproof and becomes colorless until end of turn.\nWhenever you attack, double the number of each kind of counter on each Spider and legendary creature you control.', '3/3', ['First strike', 'Haste']],
+  ['Bear Test', '{1}{G}', 'Creature — Bear', '', '2/2'],
+];
+const ALL5 = [...ALL, ...B5];
+const T5 = table(Object.fromEntries(ALL5.map((c) => [c[0], 2]).concat([['Grizzly Bears', 4], ['Plains', 10], ['Swamp', 10], ['Forest', 10], ['Island', 10], ['Mountain', 10]])), dbWith(ALL5));
+const pt = (g, u) => { const c = characteristics(g, T5.obj(g, u)); return [c.power, c.toughness]; };
+
+test('Spider-Ham: a Food, and +1/+1 to his animal friends only', () => {
+  const { g, a } = T5.playing(2);
+  const ham = T5.put(g, a.id, 'Spider-Ham, Peter Porker'); resolve(g); T5.resolveAll(g);
+  assert.equal(T5.tokens(g, 'Food').length, 1);
+  const bear = T5.put(g, a.id, 'Bear Test'), villain = T5.put(g, a.id, 'Villain Test');
+  assert.deepEqual(pt(g, bear), [3, 3]);
+  assert.deepEqual(pt(g, villain), [2, 2]);
+  assert.deepEqual(pt(g, ham), [2, 2], 'not himself');
+});
+
+test('Doctor Octopus: Villains +2/+2, hand size eight, draws up to eight', () => {
+  const { g, a } = T5.playing(2);
+  const ock = T5.put(g, a.id, 'Doctor Octopus, Master Planner');
+  const v = T5.put(g, a.id, 'Villain Test');
+  assert.deepEqual(pt(g, v), [4, 4]);
+  assert.equal(handLimit(g, a.id), 8);
+  const n = withAmounts(g, { forEach: 'handShortOf:8' }, { controller: a.id, source: ock });
+  assert.equal(n, 8 - T5.zone(g, a.id, 'hand').length);
+});
+
+test('Doctor Doom: two Doombots, indestructible while he has an artifact creature', () => {
+  const { g, a } = T5.playing(2);
+  const doom = T5.put(g, a.id, 'Doctor Doom'); resolve(g); T5.resolveAll(g);
+  const bots = T5.tokens(g, 'Doombot');
+  assert.equal(bots.length, 2);
+  assert.ok(characteristics(g, T5.obj(g, doom)).keywords.has('indestructible'));
+  for (const b of bots) g.act(a.id, { type: 'move', uid: b.uid, to: 'graveyard' });
+  assert.ok(!characteristics(g, T5.obj(g, doom)).keywords.has('indestructible'));
+});
+
+test('Ultimate Spider-Man doubles counters on Spiders and legendary creatures', () => {
+  const { g, a } = T5.playing(2);
+  const spider = T5.put(g, a.id, 'Spider Test'), bear = T5.put(g, a.id, 'Bear Test'), legend = T5.put(g, a.id, 'Aunt May');
+  for (const u of [spider, bear, legend]) T5.obj(g, u).counters = { '+1/+1': 2 };
+  runEffect(g, { doubleCounters: 'creature.you.Spider/Legendary' }, { controller: a.id, source: spider });
+  assert.equal(T5.obj(g, spider).counters['+1/+1'], 4);
+  assert.equal(T5.obj(g, legend).counters['+1/+1'], 4);
+  assert.equal(T5.obj(g, bear).counters['+1/+1'], 2);
+});

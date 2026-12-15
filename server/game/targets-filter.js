@@ -210,6 +210,7 @@ export function countOf(game, spec, ctx = {}) {
   if (spec === 'selfToughness') { const s = game.objects.get(ctx.source); return s?.zone === 'battlefield' ? Math.max(0, live(game, s).toughness || 0) : 0; }
   if (spec === 'selfPower') { const s = game.objects.get(ctx.source); return s?.zone === 'battlefield' ? Math.max(0, live(game, s).power || 0) : 0; } // "equal to its power"
   if (spec === 'webSlungMv') { const s = game.objects.get(ctx.source); return s?.webSlung?.mv || 0; } // "the mana value of the returned creature"
+  if (String(spec).startsWith('handShortOf:')) return Math.max(0, Number(spec.slice('handShortOf:'.length)) - (game.zones.byPlayer[ctx.controller]?.hand?.length || 0)); // "draw cards equal to the difference"
   if (spec === 'isMonarch') return game.monarch === ctx.controller ? 1 : 0;
   // Shared Animosity: the other attackers sharing a creature type with the creature the event is about
   if (spec === 'sharedTypeAttackers') {
