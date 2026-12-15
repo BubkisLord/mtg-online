@@ -304,7 +304,12 @@ export function sentence(s, ctx = {}) {
   if ((m = /^(.+?) gains? life equal to the number of (.+)$/i.exec(s)) && countPhrase(m[2])) { const r = scaled(sentence(`${m[1]} gain 1 life`, ctx), countPhrase(m[2])); if (r) return r; }
   if ((m = /^(you )?draw cards equal to the number of (.+)$/i.exec(s)) && countPhrase(m[2])) { const r = scaled(sentence('draw a card', ctx), countPhrase(m[2])); if (r) return r; }
   if (ctx.on?.length && (m = /^attach (?:this Equipment|this|~) to (it|that token|the amassed Army)$/i.exec(s))) return { effects: [{ attachSelf: /amassed/i.test(m[1]) ? 'amassed' : 'created' }] };
-  if ((m = /^DIG (\d+) (hand|battlefield|battlefieldTapped) (graveyard|bottom|anyOrder) :: (.+)$/.exec(s))) return { effects: [{ dig: { n: Number(m[1]), kinds: digKinds(m[4]), to: m[2] === 'hand' ? 'hand' : 'battlefield', ...(m[2] === 'battlefieldTapped' && { tapped: true }), rest: m[3] === 'graveyard' ? 'graveyard' : 'bottom', ...(m[3] === 'anyOrder' && { order: 'any' }) } }] };
+  if ((m = /^DIG (\d+) (hand|battlefield|battlefieldTapped) (graveyard|bottom|anyOrder)(?: (ONE|UPTO2|ANY|ALL))? ::(?: (.*))?$/.exec(s))) {
+    const kinds = m[5]?.trim() ? digKinds(m[5].trim()) : [];
+    if (!kinds) return null;
+    const how = { ONE: { must: 1 }, UPTO2: { max: 2 }, ANY: { max: 99 }, ALL: { all: true } }[m[4]] || {};
+    return { effects: [{ dig: { n: Number(m[1]), kinds, to: m[2] === 'hand' ? 'hand' : 'battlefield', ...(m[2] === 'battlefieldTapped' && { tapped: true }), rest: m[3] === 'graveyard' ? 'graveyard' : 'bottom', ...(m[3] === 'anyOrder' && { order: 'any' }), ...how } }] };
+  }
   // "Target player draws a card and loses 1 life"
   if ((m = new RegExp(`^target (player|opponent) draws (a card|${N} cards) and loses ${N} life$`, 'i').exec(s))) return { target: { filter: m[1].toLowerCase() }, effects: [{ draw: m[2] === 'a card' ? 1 : num(m[3]), to: 'target' }, { loseLife: num(m[4]), to: 'target' }] };
   // "Put a +1/+1 counter on each creature target player controls", "Target player puts a +1/+1 counter
@@ -656,6 +661,17 @@ export function partOf(text, ctx0 = {}) {
   // them and put it into your hand. Put the rest on the bottom of your library in a random order."
   body = body.replace(new RegExp(`(?:Look at|Reveal) the top ${N} cards of your library\\. You may (?:reveal|put) an? ([A-Za-z ,'-]+?) card from among them (?:and put (?:it|that card) )?(into your hand|onto the battlefield(?: tapped)?)\\. Put the rest (on the bottom of your library in (?:any|a random) order|into your graveyard)(?=\\.|$)`, 'i'),
     (all, k, kinds, to, rest) => (digKinds(kinds) ? `DIG ${num(k)} ${to.startsWith('into') ? 'hand' : /tapped/.test(to) ? 'battlefieldTapped' : 'battlefield'} ${/graveyard/.test(rest) ? 'graveyard' : /any order/.test(rest) ? 'anyOrder' : 'bottom'} :: ${kinds}` : all));
+  // "Look at the top two cards of your library. Put one of them into your hand and the other on the bottom
+  // of your library." (Sea Gate Oracle, Forbidden Alchemy): one of them, not optional
+  body = body.replace(new RegExp(`(?:Look at|Reveal) the top ${N} cards of your library\\. Put (one|up to two) of them into your hand and the (?:other|rest) (on the bottom of your library(?: in (?:any|a random) order)?|into your graveyard)(?=\\.|$)`, 'i'),
+    (all, k, one, rest) => `DIG ${num(k)} hand ${/graveyard/.test(rest) ? 'graveyard' : /any order/.test(rest) ? 'anyOrder' : 'bottom'} ${/^one$/i.test(one) ? 'ONE' : 'UPTO2'} :: `);
+  // "You may reveal any number of creature cards from among them and put them into your hand"
+  body = body.replace(new RegExp(`(?:Look at|Reveal) the top ${N} cards of your library\\. You may reveal any number of ([A-Za-z ,'-]+?) cards from among them and put them into your hand\\. Put the rest (on the bottom of your library in (?:any|a random) order|into your graveyard)(?=\\.|$)`, 'i'),
+    (all, k, kinds, rest) => (digKinds(kinds) ? `DIG ${num(k)} hand ${/graveyard/.test(rest) ? 'graveyard' : /any order/.test(rest) ? 'anyOrder' : 'bottom'} ANY :: ${kinds}` : all));
+  // Mulch, Sylvan Messenger: "Reveal the top four cards of your library. Put all land cards revealed this
+  // way into your hand and the rest into your graveyard."
+  body = body.replace(new RegExp(`Reveal the top ${N} cards of your library\\. Put all ([A-Za-z ,'-]+?) cards revealed this way into your hand and the rest (on the bottom of your library in (?:any|a random) order|into your graveyard)(?=\\.|$)`, 'i'),
+    (all, k, kinds, rest) => (digKinds(kinds) ? `DIG ${num(k)} hand ${/graveyard/.test(rest) ? 'graveyard' : /any order/.test(rest) ? 'anyOrder' : 'bottom'} ALL :: ${kinds}` : all));
   // Thoughtseize / Duress: "Target opponent reveals their hand. You choose a nonland card from it. That
   // player discards that card." (or "Look at target opponent's hand. You may choose …")
   body = body.replace(/(?:^|(?<=\. ))(?:(target opponent|target player|each opponent|that player|defending player) reveals (?:their|his or her) hand|look at (target opponent|target player)'s hand)(?:\. You|,? and you) (may )?choose (a|an|one|two|three|up to (?:one|two|three)) ((?:[a-z-]+(?:,| or)? )*?)cards?(?: with mana value (\d+) or (less|greater))? from (?:it|among them)(?: with mana value (\d+) or (less|greater))?(\. (?:That player|They|That opponent) discards? (?:that card|those cards|it|them)|(?: and exile|\. Exile) (?:that card|it) until ~ leaves the battlefield| and exile (?:that card|it|them|those cards)|\. Exile (?:that card|it|them|those cards)|\. If you do, (?:that player |they )?(?:discards? (?:that card|it)|exiles? (?:that card|it)))(?=\.|$)/i,
@@ -1094,6 +1110,8 @@ export function handCards(phrase) {
 }
 const DIG_WORD = /^(artifact|creature|enchantment|land|instant|sorcery|planeswalker|permanent|legendary|basic|snow|[A-Z][a-z]+)$/;
 export function digKinds(phrase) {
+  // "noncreature, nonland": one kind, none of those words ('!Creature', '!Land')
+  if (/^non-?[a-z]+(?:,? (?:and )?non-?[a-z]+)*$/i.test(phrase.trim())) return [phrase.trim().split(/,? (?:and )?/).map((w) => { const k = w.replace(/^non-?/i, ''); return `!${k[0].toUpperCase()}${k.slice(1)}`; })];
   const alts = phrase.split(/,? or |, /).map((a) => a.trim().split(/\s+/));
   if (!alts.every((ws) => ws.length && ws.every((w) => DIG_WORD.test(w)))) return null;
   return alts.map((ws) => ws.map((w) => w[0].toUpperCase() + w.slice(1)));
