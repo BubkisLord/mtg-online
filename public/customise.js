@@ -1,7 +1,8 @@
 // Customise a deck's looks (DESIGN.md "Cosmetics"): its sleeve (the card back everyone sees on your
 // hidden cards) and an art printing for each card. Looks never change play and never need the other
 // players' approval again, so they save at once, without a new deck version.
-//   openCustomise({ api, toast, me, deckId, cards: [{ ref, data }] })
+//   openCustomise({ api, toast, me, deckId, cards?: [{ ref, data }], focus?: cardRef })
+// cards default to the deck's own (fetched); focus opens the Card art tab on that card.
 // me: /api/me (its `sleeve` is the player's default, for decks that don't choose one).
 import { dialog, esc, icon } from './settings.js';
 import { renderCard, renderCardBack } from './card-frame.js';
@@ -9,14 +10,20 @@ import { SLEEVES, DEFAULT_SLEEVE } from './sleeves.js';
 
 const STYLE = { borderless: 'Borderless', fullart: 'Full art', showcase: 'Showcase', extended: 'Extended art', etched: 'Etched', retro: 'Retro frame', normal: '' };
 
-export async function openCustomise({ api, toast, me, deckId, cards }) {
+export async function openCustomise({ api, toast, me, deckId, cards = null, focus = null }) {
   let deck;
   try { deck = await api(`/api/decks/${encodeURIComponent(deckId)}`); } catch (e) { return toast(e.message, 'error'); }
+  if (!cards) {
+    const refs = [...new Set([deck.commander, deck.partner, ...deck.main.map((e) => e.card), ...deck.sideboard.map((e) => e.card)].filter(Boolean))];
+    const got = await api(`/api/cards?ids=${refs.map(encodeURIComponent).join(',')}`).catch(() => ({ cards: [] }));
+    cards = refs.map((ref) => ({ ref, data: got.cards.find((c) => c.id === ref) }));
+  }
   const looks = { sleeve: deck.cosmetics?.sleeve || null, art: { ...(deck.cosmetics?.art || {}) } };
   let mySleeve = me.sleeve || null;
   const list = cards.filter((c) => c.data && /^[0-9a-f-]{36}$/.test(c.ref)) // custom cards have no printings
     .sort((a, b) => a.data.name.localeCompare(b.data.name));
-  let tab = 'sleeve', picked = list[0]?.ref || null;
+  const focused = list.some((c) => c.ref === focus);
+  let tab = focused ? 'art' : 'sleeve', picked = focused ? focus : list[0]?.ref || null;
   const prints = new Map();
 
   const d = dialog({

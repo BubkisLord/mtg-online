@@ -512,6 +512,7 @@ Decided 15 Dec 2026. In the deckbuilder, **Customise** (your own saved decks) op
 - **Sleeve:** the back everyone sees on your library, hand and face-down cards. Ten of our own designs (`public/sleeves.js`; colours in `card-frame.css .sleeve-<id>`), recolouring the house oxblood-and-brass back. A deck can use its own sleeve or the player's default, which is kept on their profile (`PUT /api/me/sleeve`).
 - **Card art:** for each card, any printing with its own art (Scryfall `unique=art`, borderless, showcase, retro frames and Secret Lair included), labelled with set, frame style, artist and year. The list is cached a month in `data/scryfall/prints/`, each art the first time it's asked for (`/art/p/<oracleId>/<printId>.jpg`); only printings in the card's own list are served. Custom cards keep their own art.
 - **In game:** the deck's looks go on the player (`p.sleeve`, `p.art`). The sleeve is public; a chosen printing is attached only to cards the viewer can already see, so art choices never reveal a deck list.
+- **From a card preview:** a **Customise** button (paint palette, left of Rules) opens the Card art tab on that card: in the deckbuilder for a card in your own saved deck, and at the table for your own cards when you're playing your own deck (the change shows from your next game). `preview.js setCustomiser`.
 - Stored on the deck as `cosmetics: { sleeve, art: { oracleId: printId } }`. Editing the list keeps the looks.
 - Not yet: full-art frames for borderless printings (they show in the normal frame), animated or foil sleeves, playmats.
 
