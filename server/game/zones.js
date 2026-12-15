@@ -408,7 +408,13 @@ export function searchPut(game, pid, spec, answer) {
   const p = game.playerById(pid);
   const n = spec.n || 1;
   const fits = new Set(searchOptions(game, pid, { ...spec, n: 99 }).map((o) => o.value));
-  const picks = (answer || []).slice(0, n).map((u) => u && game.objects.get(u)).filter((o) => o && o.zone === 'library' && o.owner === pid && fits.has(o.uid));
+  let picks = (answer || []).slice(0, n).map((u) => u && game.objects.get(u)).filter((o) => o && o.zone === 'library' && o.owner === pid && fits.has(o.uid));
+  // "basic land cards that share a land type" (Myriad Landscape): drop picks that share none with the first
+  if (spec.shareType && picks.length > 1) {
+    const types = (o) => ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest'].filter((t) => new RegExp(`\\b${t}\\b`).test(game.card(o.card)?.type || ''));
+    const first = types(picks[0]);
+    picks = [picks[0], ...picks.slice(1).filter((o) => types(o).some((t) => first.includes(t)))];
+  }
   const found = [];
   const top = [];
   picks.forEach((o, i) => {

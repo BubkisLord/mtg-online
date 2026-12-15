@@ -222,6 +222,7 @@ function collectNow(game, ev, memo) {
       if (/\bHuman\b/.test(line)) (game.turn.humanEntered ||= {})[ev.controller] = [...(game.turn.humanEntered?.[ev.controller] || []), ev.newUid];
       if (/\bElf\b/.test(line)) (game.turn.elfEntered ||= {})[ev.controller] = [...(game.turn.elfEntered?.[ev.controller] || []), ev.newUid];
     }
+    if (ev.to === 'battlefield' && ev.token && game.turn) (game.turn.tokenMade ||= {})[ev.controller] = true; // "if you created a token this turn"
     if (ev.to === 'battlefield' && game.turn && game.objects.get(ev.newUid) && /\bFood\b/.test(characteristics(game, game.objects.get(ev.newUid)).type)) (game.turn.foodEntered ||= {})[ev.controller] = true;
     // "Whenever you sacrifice a Food / a token / a permanent" (`filter` read from what it was)
     if (ev.sacrificed && ev.snap) each('youSacrifice', (x, t) => x.controller === ev.controller && (!t.filter || matches(game, t.filter, ev.snap, { controller: x.controller, source: x.uid })));
@@ -230,7 +231,7 @@ function collectNow(game, ev, memo) {
       for (const k of ev.keywords || []) for (const t of KEYWORDS[k]?.dies || []) add(ev.oldUid, ev.card, ev.controller, t, ev);
       each('creatureYouControlDies', (x) => x.controller === ev.controller && x.uid !== ev.oldUid);
       if (ev.snap) watchers('dies', ev.snap, ev.attached);
-    }
+    } else if (ev.from === 'battlefield' && ev.to === 'graveyard' && ev.snap) watchers('dies', ev.snap, ev.attached); // "another creature or artifact you control dies": a noncreature only matches a filter that names its kind
   }
   if (ev.type === 'defeated') {
     const nm = game.card(ev.card)?.name || 'The battle';
@@ -409,8 +410,10 @@ function checkObjectIf(game, c, ctx) {
   if (c.eventIs || c.eventIsNot) { const x = ctx.event?.snap; const is = !!x && matches(game, c.eventIs || c.eventIsNot, x, { controller: me }); return c.eventIs ? is : !is; }
   if (c.discardedCreature) return !!game.objects.get(ctx.stackUid)?.discardedCreature;
   if (c.ringBearerSelf || c.ringTimes != null) return (!c.ringBearerSelf || ringBearerOf(game, me) === ctx.source) && (game.playerById(me)?.ring?.times || 0) >= (c.ringTimes || 0);
+  if (c.eventNthSpell) return (game.turn?.spellsCast?.[ctx.event?.pid ?? ctx.event?.controller] || 0) === c.eventNthSpell; // "their second spell each turn"
   if (c.eventFirstSpell) return (game.turn?.spellsCast?.[ctx.event?.pid ?? ctx.event?.controller] || 0) === 1; // "their first spell each turn"
   if (c.revolt) return !!game.turn?.leftUnder?.[me];
+  if (c.tokenMade) return !!game.turn?.tokenMade?.[me];
   if (c.foodEntered) return !!game.turn?.foodEntered?.[me];
   if (c.gainedLife != null) return (game.playerById(me)?.lifeGainedThisTurn || 0) >= c.gainedLife;
   if (c.castNoncreature) return !!game.turn?.noncreatureCast?.[me];
