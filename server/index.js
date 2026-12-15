@@ -474,7 +474,10 @@ wss.on('connection', (ws, req) => {
           for (const p of entry.game.players) {
             if (!p.bot) continue;
             const deck = p.deck && findDeck(p.deck);
-            try { seatBot(entry.game, p, deck && checkDeck(deck, entry.game.mode, db).ok ? p.deck : null); } catch { /* no legal deck: it waits */ }
+            try { seatBot(entry.game, p, deck && checkDeck(deck, entry.game.mode, db).ok ? p.deck : null); } catch {
+              // No deck is legal in this mode: the bot drops its old one and isn't ready until one is.
+              entry.game.chooseDeck(p.id, null);
+            }
           }
           broadcast(entry);
           break;

@@ -500,6 +500,48 @@ function botDeckWarning(id) {
   return `<div class="seat-botwarn" title="Bots only understand the cards the table runs by itself. ${s.total - s.full} of this deck's ${s.total} cards need playing by hand, so the bot will play them badly or not at all, and won't use the deck as well as it otherwise could.">⚠ ${pct}% automated: the bot will play it less well</div>`;
 }
 
+// The host gives a bot a deck (only decks legal in this mode are offered; the server checks again).
+// A deck that isn't fully automated gets a popup saying what that means, with a reroll.
+let botWarnOpen = null;
+function setBotDeck(pid, id) {
+  send({ type: 'botDeck', playerId: pid, id });
+  const d = deckById(id), s = d?.scripted;
+  if (s && s.full < s.total) botDeckPopup(pid, d);
+  else botWarnOpen?.close(null);
+}
+function rerollBotDeck(pid) {
+  const cur = state?.players.find((x) => x.id === pid)?.deck;
+  const list = legalDecks().filter((d) => d.id !== cur);
+  if (!list.length) return toast(`No other deck is legal in ${state.mode.name}`, 'error');
+  const d = list[Math.floor(Math.random() * list.length)];
+  toast(`Rerolled: ${d.name}`);
+  setBotDeck(pid, d.id);
+}
+function botDeckPopup(pid, d) {
+  botWarnOpen?.close(null);
+  const s = d.scripted, hand = s.total - s.full, pct = Math.round((100 * s.full) / Math.max(1, s.total));
+  const bot = state.players.find((x) => x.id === pid);
+  const fullOnes = legalDecks().filter((x) => x.scripted && x.scripted.full >= x.scripted.total && x.id !== d.id);
+  const dlg = dialog({
+    cls: 'botwarn-dlg',
+    title: 'Not fully automated',
+    body: `<div class="botwarn-hero">${icon('alert')}<div><b>${esc(d.name)}</b><span>for ${esc(bot?.name || 'the bot')}</span></div></div>
+      <div class="botwarn-meter" role="meter" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100" aria-label="Automated"><i style="width:${pct}%"></i></div>
+      <div class="botwarn-nums"><span><b>${s.full}</b> automated</span><span><b>${hand}</b> by hand</span><span><b>${pct}%</b></span></div>
+      <p>Bots only understand the cards the table runs by itself. The bot plays the other ${hand} card${hand === 1 ? '' : 's'} as best it can, often not at all, so it won't use this deck as well as it could.</p>
+      ${fullOnes.length ? `<p class="muted">${fullOnes.length} fully automated deck${fullOnes.length === 1 ? ' is' : 's are'} legal in ${esc(state.mode.name)}.</p>` : ''}`,
+    foot: `${fullOnes.length ? '<button class="btn ghost" data-full>Pick a fully automated one</button>' : ''}<button class="btn ghost" data-reroll>${icon('dice')}Reroll</button><button class="btn primary" data-close>Keep it</button>`,
+    onOpen: (el, close) => {
+      el.querySelector('[data-reroll]').onclick = () => { close(null); rerollBotDeck(pid); };
+      const f = el.querySelector('[data-full]');
+      if (f) f.onclick = () => { close(null); const x = fullOnes[Math.floor(Math.random() * fullOnes.length)]; toast(`${bot?.name || 'The bot'} plays ${x.name}`); setBotDeck(pid, x.id); };
+      el.querySelector('.btn.primary').focus();
+    },
+  });
+  botWarnOpen = dlg;
+  dlg.done.then(() => { if (botWarnOpen === dlg) botWarnOpen = null; });
+}
+
 function legalDecks() {
   if (!state) return [];
   return getDecks().filter((d) => d.legal?.[state.options.mode]);
@@ -526,7 +568,7 @@ function renderWaiting() {
       <div class="seat-name">${p.id === (state.host ?? state.players[0]?.id) ? `<span title="Host">${icon('crown')}</span>` : ''}<span>${esc(p.name)}</span></div>
       ${p.bot ? '<span class="tag bot-tag" title="Played by the server: lands, creatures, attacks, blocks and counters">Bot</span>' : ''}
       ${p.bot && host
-    ? `<select class="seat-bot-deck" data-bot-deck="${esc(p.id)}" aria-label="${esc(p.name)}'s deck">${(legalDecks().some((x) => x.id === p.deck) ? [] : [{ id: p.deck || '', name: p.deckName || 'No deck' }]).concat(legalDecks()).map((x) => `<option value="${esc(x.id)}"${x.id === p.deck ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select>`
+    ? `<div class="seat-bot-pick"><select class="seat-bot-deck" data-bot-deck="${esc(p.id)}" aria-label="${esc(p.name)}'s deck">${(legalDecks().some((x) => x.id === p.deck) ? [] : [{ id: '', name: 'No legal deck' }]).concat(legalDecks()).map((x) => `<option value="${esc(x.id)}"${x.id === p.deck ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select><button class="icon-btn die-btn" data-bot-reroll="${esc(p.id)}" title="Reroll: another random deck legal in ${esc(m.name)}" aria-label="Reroll ${esc(p.name)}'s deck">${icon('dice')}</button></div>`
     : `<div class="seat-deck${p.deckName ? '' : ' none'}">${p.deckName ? esc(p.deckName) : p.connected ? (p.id === me ? 'Pick a deck below' : 'Choosing a deck…') : 'Away'}</div>`}
       ${p.bot ? botDeckWarning(p.deck) : ''}
       ${d ? pips(d.identity) : '<span class="pips-gap"></span>'}
@@ -537,10 +579,10 @@ function renderWaiting() {
   $('seats').innerHTML = seatsHtml.join('');
   for (const b of $('seats').querySelectorAll('[data-copy-invite]')) b.onclick = () => copyText($('shareLink').textContent, 'Invite link copied');
   for (const b of $('seats').querySelectorAll('[data-add-bot]')) b.onclick = () => send({ type: 'addBot' });
-  for (const sel of $('seats').querySelectorAll('[data-bot-deck]')) sel.onchange = () => {
-    send({ type: 'botDeck', playerId: sel.dataset.botDeck, id: sel.value });
-    const s = deckById(sel.value)?.scripted;
-    if (s && s.full < s.total) toast(`Bots can play this deck, but ${s.total - s.full} of its ${s.total} cards aren't automated: the bot plays those as best it can (often not at all), so it won't use the deck as well as it could.`, 'warn');
+  for (const sel of $('seats').querySelectorAll('[data-bot-deck]')) sel.onchange = () => { if (sel.value) setBotDeck(sel.dataset.botDeck, sel.value); };
+  for (const b of $('seats').querySelectorAll('[data-bot-reroll]')) b.onclick = () => {
+    b.classList.remove('rolling'); void b.offsetWidth; b.classList.add('rolling');
+    rerollBotDeck(b.dataset.botReroll);
   };
   for (const b of $('seats').querySelectorAll('[data-kick]')) b.onclick = async () => {
     const p = state.players.find((x) => x.id === b.dataset.kick);

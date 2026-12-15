@@ -463,6 +463,14 @@ button.chip:hover { border-color: var(--line-3); color: var(--text); }
 .seat:hover .kick, .seat .kick:focus-visible { opacity: 1; }
 .seat .you-tag { position: absolute; top: 10px; left: 10px; }
 .seat .bot-tag { position: absolute; top: 10px; left: 10px; }
+.seat-bot-pick { display: flex; align-items: center; gap: 4px; max-width: 100%; }
+.seat-bot-pick .seat-bot-deck { min-width: 0; flex: 1; }
+.die-btn { flex: none; width: 26px; height: 26px; padding: 0; color: var(--text-2); }
+.die-btn svg { width: 18px; height: 18px; }
+.die-btn:hover { color: #e8b85a; }
+.die-btn.rolling svg { animation: die-roll .45s var(--ease) both; }
+@keyframes die-roll { 0% { transform: rotate(0) scale(1); } 50% { transform: rotate(200deg) scale(1.2); } 100% { transform: rotate(360deg) scale(1); } }
+@media (prefers-reduced-motion: reduce) { .die-btn.rolling svg { animation: none; } }
 .seat-bot-deck { max-width: 100%; font: 14px/1.2 var(--font-text); color: var(--text-2); background: rgba(10, 8, 6, .45); border: 1px solid var(--line-2); border-radius: var(--r-sm, 6px); padding: 3px 6px; }
 
 .deck-pick { flex: 1; min-height: 0; display: flex; flex-direction: column; }
@@ -965,4 +973,15 @@ dialog.dlg.wide { width: min(880px, 100vw - 32px); }
 .sample-sep { width: 1px; height: 22px; margin: 0 6px; background: var(--line-2); }
 @media (max-height: 760px) { .sample { --sample-w: calc(136px * var(--card-scale)); } }
 /* a bot's deck that isn't fully automated */
+.botwarn-dlg .dlg-body p { margin: 0; color: var(--text-2); line-height: 1.45; }
+.botwarn-dlg .dlg-foot .btn svg { width: 16px; height: 16px; margin-right: 6px; }
+.botwarn-hero { display: flex; align-items: center; gap: 14px; padding: 12px 14px; border-radius: var(--r-md, 10px); border: 1px solid rgba(232, 184, 90, .35); background: rgba(232, 184, 90, .08); }
+.botwarn-hero > svg { width: 30px; height: 30px; flex: none; color: #e8b85a; }
+.botwarn-hero div { display: grid; gap: 2px; }
+.botwarn-hero b { font-size: 17px; }
+.botwarn-hero span { font-size: 13px; color: var(--text-2); }
+.botwarn-meter { height: 8px; border-radius: 99px; background: rgba(10, 8, 6, .55); border: 1px solid var(--line); overflow: hidden; }
+.botwarn-meter i { display: block; height: 100%; background: linear-gradient(90deg, #c98a2e, #e8b85a); border-radius: inherit; }
+.botwarn-nums { display: flex; justify-content: space-between; font-size: 13px; color: var(--text-2); margin-top: -6px; }
+.botwarn-nums b { color: var(--text); }
 .seat-botwarn { font-size: 12px; line-height: 1.3; color: #e8b85a; text-align: center; max-width: 100%; cursor: help; }
