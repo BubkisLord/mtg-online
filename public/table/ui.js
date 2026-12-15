@@ -1,6 +1,6 @@
 // Small UI primitives for the table: popover menus, dialogs, forms, choose, target picking, toasts.
 import { h, esc, clamp, cardOf } from './util.js';
-import { renderCard } from '../card-frame.js';
+import { renderCard, symbolsHTML } from '../card-frame.js';
 import { cardEl } from './cards.js';
 
 export function makeUI(ctx) {
@@ -156,6 +156,46 @@ export function makeUI(ctx) {
       box.append(f);
       setTimeout(() => f.querySelector('input')?.select(), 0);
     }, { card });
+  }
+
+  // Mana of any colours (Sarkhan, Fireblood: "two mana in any combination of colors"): click a colour
+  // to add one, click a picked one to take it back; Done once there are n. Resolves to the colours in
+  // WUBRG order ('BR'), or null if cancelled.
+  function pickMana(title, n, { sub } = {}) {
+    const ORDER = 'WUBRG', NAME = { W: 'White', U: 'Blue', B: 'Black', R: 'Red', G: 'Green' };
+    return modal('tb-choose.tb-manapick', (box, done) => {
+      box.append(h('h3.tb-dlg-title', { text: title }));
+      box.append(h('p.tb-dlg-sub', { text: sub || `Choose ${n} mana, any colours (the same one more than once is fine).` }));
+      const picked = [];
+      const tray = h('div.tb-mp-tray');
+      const ok = h('button.tb-btn.primary', { type: 'button', text: 'Add mana', on: { click: () => done(picked.slice().sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b)).join('')) } });
+      const pips = h('div.tb-mp-colors');
+      const sync = () => {
+        tray.innerHTML = '';
+        for (let i = 0; i < n; i++) {
+          const c = picked[i];
+          const slot = h(`button.tb-mp-slot${c ? `.on.c-${c}` : ''}`, { type: 'button', disabled: !c, title: c ? `Take back ${NAME[c]}` : 'Empty', 'aria-label': c ? `Take back ${NAME[c]}` : 'Empty', on: { click: () => { picked.splice(i, 1); sync(); } } });
+          slot.innerHTML = c ? symbolsHTML(`{${c}}`) : '';
+          tray.append(slot);
+        }
+        ok.disabled = picked.length !== n;
+        for (const b of pips.children) b.disabled = picked.length >= n;
+      };
+      for (const [k, c] of [...ORDER].entries()) {
+        const b = h(`button.tb-mp-color.c-${c}`, { type: 'button', title: `Add ${NAME[c]} (${k + 1})`, 'aria-label': `Add ${NAME[c]}`, on: { click: () => { if (picked.length < n) { picked.push(c); sync(); } } } });
+        b.innerHTML = `${symbolsHTML(`{${c}}`)}<span>${NAME[c]}</span>`;
+        pips.append(b);
+      }
+      box.addEventListener('keydown', (e) => {
+        const k = Number(e.key);
+        if (k >= 1 && k <= 5 && picked.length < n) { picked.push(ORDER[k - 1]); sync(); e.preventDefault(); }
+        if (e.key === 'Backspace' && picked.length) { picked.pop(); sync(); e.preventDefault(); }
+      });
+      const row = h('div.tb-dlg-row', {}, h('button.tb-btn', { type: 'button', text: 'Cancel', on: { click: () => done(null) } }), ok);
+      box.append(pips, tray, row);
+      sync();
+      setTimeout(() => pips.firstChild?.focus(), 0);
+    });
   }
 
   // pick from a list: one (click it) or several, between min and max (toggle, then Done). Resolves to
@@ -385,7 +425,7 @@ export function makeUI(ctx) {
   }
 
   return {
-    layer, openMenu, closeMenu, choose, confirm, form, pickTarget, pickMany, pickList, pickOnTable, pickCards, refreshPick, cancelPick, toast, banner, modal,
+    layer, openMenu, closeMenu, choose, confirm, pickMana, form, pickTarget, pickMany, pickList, pickOnTable, pickCards, refreshPick, cancelPick, toast, banner, modal,
     get menuOpen() { return !!menu; },
     escape() { if (cancelPick()) return true; if (menu) { closeMenu(); return true; } return false; },
     esc,

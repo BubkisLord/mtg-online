@@ -1188,6 +1188,11 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
   async function openChoice() {
     const c = ctx.state.choice;
     if (!c?.mine) return;
+    if (c.mana) { // "add N mana in any combination of colors": a colour picker, not every combination
+      const v = await ctx.ui.pickMana(c.prompt, c.mana.n, { sub: c.mana.note ? `Choose ${c.mana.n} mana — ${c.mana.note}.` : undefined });
+      if (v && ctx.state.choice?.id === c.id) ctx.send({ type: 'choose', id: c.id, values: [v] });
+      return;
+    }
     const opts = c.options.map((o) => ({ value: o.value, label: o.label || targetLabel(ctx.state, o.value, ctx.me), card: o.card, disabled: o.disabled }));
     const min = c.min ?? 1, max = c.max ?? 1;
     choicePicking = c.id;
