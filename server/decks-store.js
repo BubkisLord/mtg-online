@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { DATA_DIR } from './config.js';
-import { cleanDeck, DeckError } from './decks/format.js';
+import { cleanDeck, cleanCosmetics, DeckError } from './decks/format.js';
 
 export { DeckError };
 const dir = () => path.join(process.env.MTG_DATA || DATA_DIR, 'decks');
@@ -59,11 +59,25 @@ export function saveDeck(raw, { id = null, owner = null, create = !id } = {}) {
     if (owner && prev.owner && prev.owner !== owner) throw new DeckError('Only its owner can edit this deck');
   }
   const saved = {
+    ...(prev?.cosmetics && !raw.cosmetics && { cosmetics: prev.cosmetics }), // an edit that doesn't mention looks keeps them
     ...deck, id,
     owner: prev?.owner ?? owner ?? deck.owner,
     version: prev ? prev.version + 1 : deck.version,
     updatedAt: new Date().toISOString(),
   };
+  write(saved);
+  return saved;
+}
+
+// Change a deck's looks (sleeve, art printings) without a new version: looks don't touch play, so
+// other players' approval of the deck stands.
+export function saveCosmetics(id, cosmetics, { owner = null } = {}) {
+  const prev = readDeck(id);
+  if (!prev) throw new DeckError('No such deck');
+  if (owner && prev.owner && prev.owner !== owner) throw new DeckError('Only its owner can change this deck');
+  const { cosmetics: c } = cleanCosmetics(cosmetics);
+  const { cosmetics: _, ...rest } = prev;
+  const saved = { ...rest, ...(c && { cosmetics: c }), updatedAt: prev.updatedAt };
   write(saved);
   return saved;
 }

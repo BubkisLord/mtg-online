@@ -2,9 +2,11 @@
 //   { schema: 1, id, name, owner, format: 'constructed'|'commander', version,
 //     commander: null | card ref, partner?: card ref (sandbox only),
 //     main: [{ card, qty, name }], sideboard: [...], tags: [], source: 'built'|'generated'|'imported',
-//     updatedAt }
+//     cosmetics?: { sleeve, art: { oracleId: printId } }, updatedAt }
 // A card ref is a Scryfall oracle id, or "set-id/card-id" for a custom card. `name` is kept beside
 // each ref so the file stays readable and diffable.
+
+import { sleeveOk } from '../../public/sleeves.js';
 
 export const DECK_SCHEMA = 1;
 export class DeckError extends Error {}
@@ -58,7 +60,22 @@ export function cleanDeck(raw) {
     tags: Array.isArray(raw.tags) ? [...new Set(raw.tags.map((t) => text(t, 30).toLowerCase()).filter(Boolean))].slice(0, 20) : [],
     source: SOURCES.includes(raw.source) ? raw.source : 'built',
     ...(raw.meta && typeof raw.meta === 'object' ? { meta: JSON.parse(JSON.stringify(raw.meta)) } : {}),
+    ...cleanCosmetics(raw.cosmetics),
   };
+}
+
+// Looks only (no effect on play or on approval): the deck's sleeve and the art printing chosen for
+// each card ({ oracleId: scryfallPrintId }).
+const UUID = /^[0-9a-f-]{36}$/;
+export function cleanCosmetics(c) {
+  if (!c || typeof c !== 'object') return {};
+  const out = {};
+  if (sleeveOk(c.sleeve)) out.sleeve = c.sleeve;
+  if (c.art && typeof c.art === 'object') {
+    const art = Object.fromEntries(Object.entries(c.art).filter(([k, v]) => UUID.test(k) && UUID.test(v)).slice(0, 300));
+    if (Object.keys(art).length) out.art = art;
+  }
+  return Object.keys(out).length ? { cosmetics: out } : {};
 }
 
 const count = (list) => list.reduce((s, e) => s + e.qty, 0);
