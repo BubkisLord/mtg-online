@@ -16,7 +16,7 @@
 import { GameError } from './errors.js';
 import { moveObject, newObject, removeObject, zoneList, searchPut, graveyardPut } from './zones.js';
 import { runEffect } from './effects.js';
-import { characteristics, scriptOf, faceOf, hasKeyword, allStatics, ringBearerOf } from './layers.js';
+import { characteristics, scriptOf, faceOf, hasKeyword, allStatics, ringBearerOf, withStaticsMemo, refreshStatics } from './layers.js';
 import { legalTargets, targetCount, targetName, targetWord, pickTargets, slotTargets, canTarget } from './targets.js';
 import { matches, countOf, handCardFits, withAmounts } from './targets-filter.js';
 import { KEYWORDS } from '../cards/keywords.js';
@@ -40,7 +40,18 @@ const RING_TRIGGERS = [
   { on: 'blockedBy', text: "Whenever your Ring-bearer becomes blocked by a creature, that creature's controller sacrifices it at end of combat.", do: [{ sacrificeAtEndCombat: 'blocker' }] },
   { on: 'combatDamagePlayer', text: 'Whenever your Ring-bearer deals combat damage to a player, each opponent loses 3 life.', do: [{ loseLife: 3, to: 'eachOpponent' }] },
 ];
+// While triggers are being looked for, each permanent's abilities are read once (collect asks many times per event).
+let trigMemo = null;
 export function triggersOf(game, o) {
+  if (trigMemo?.game === game) {
+    const k = `${o.uid}|${o.zone}`;
+    let got = trigMemo.map.get(k);
+    if (!got) trigMemo.map.set(k, (got = readTriggers(game, o)));
+    return got;
+  }
+  return readTriggers(game, o);
+}
+function readTriggers(game, o) {
   const out = [];
   const script = scriptOf(game, o);
   for (const t of script?.triggers || []) out.push({ ...t, from: 'card' });
@@ -74,9 +85,13 @@ function sba(game) {
   // when it does (leaveDamageStep), not before.
   const d = game.combat?.damage;
   const adjustable = game.turn?.step === 'damage' && d && !d.final ? d.creatures : {};
-  for (const uid of [...game.zones.battlefield]) {
+  // every permanent's characteristics, read in one pass (the statics once, not once per permanent);
+  // nothing below changes them before they're used
+  const field = [...game.zones.battlefield];
+  const chars = withStaticsMemo(game, () => new Map(field.map((u) => [u, characteristics(game, game.objects.get(u))])));
+  for (const uid of field) {
     const o = game.objects.get(uid);
-    const c = characteristics(game, o);
+    const c = chars.get(uid);
     if (c.creature && c.toughness != null) {
       if (c.toughness <= 0) { gone.push([o, 'has 0 toughness']); continue; }
       if (!adjustable[uid] && (o.damage >= c.toughness || (o.deathtouched && o.damage > 0)) && !c.keywords.has('indestructible')) {
@@ -110,13 +125,16 @@ function sba(game) {
   // The legend rule: two legendary permanents with one name and one controller: they keep one.
   if (!game.choices?.some((c) => c.kind === 'legend')) {
     const seen = new Map();
-    for (const uid of game.zones.battlefield) {
-      const o = game.objects.get(uid);
-      const c = characteristics(game, o);
-      if (!/\bLegendary\b/.test(c.type) || o.faceDown) continue;
-      const key = `${o.controller}|${c.name}`;
-      seen.set(key, [...(seen.get(key) || []), uid]);
-    }
+    withStaticsMemo(game, () => {
+      for (const uid of game.zones.battlefield) {
+        const o = game.objects.get(uid);
+        if (o.faceDown) continue;
+        const c = characteristics(game, o);
+        if (!/\bLegendary\b/.test(c.type)) continue;
+        const key = `${o.controller}|${c.name}`;
+        seen.set(key, [...(seen.get(key) || []), uid]);
+      }
+    });
     for (const [key, uids] of seen) {
       if (uids.length < 2) continue;
       const pid = key.split('|')[0];
@@ -285,7 +303,7 @@ function collect(game, ev) {
     each('youCopySpell', (x, t) => x.controller === ev.pid && !!spell && [].concat(t.spell).some((f) => matches(game, f, spell, { source: x.uid, controller: x.controller })));
   }
   if (ev.type === 'cast') {
-    if (game.turn) { game.turn.spellsCast = { ...(game.turn.spellsCast || {}), [ev.pid]: ((game.turn.spellsCast || {})[ev.pid] || 0) + 1 }; if (ev.noncreature) game.turn.noncreatureCast = { ...(game.turn.noncreatureCast || {}), [ev.pid]: true }; }
+    if (game.turn) { game.turn.spellsCast = { ...(game.turn.spellsCast || {}), [ev.pid]: ((game.turn.spellsCast || {})[ev.pid] || 0) + 1 }; if (ev.noncreature) game.turn.noncreatureCast = { ...(game.turn.noncreatureCast || {}), [ev.pid]: true }; refreshStatics(); if (trigMemo) trigMemo.map.clear(); }
     each('youCastNoncreature', (x) => x.controller === ev.pid && ev.noncreature);
     each('youCast', (x) => x.controller === ev.pid);
     // "When you cast this spell" (Sauron, Lord of the Rings)
@@ -598,7 +616,10 @@ export function settle(game) {
     const seen = new Set();
     game.leftNow = new Map(evs.filter((ev) => ev.type === 'move' && ev.from === 'battlefield').map((ev) => [ev.oldUid, ev]));
     let collected;
-    try { collected = evs.flatMap((ev) => collect(game, ev)); } finally { delete game.leftNow; }
+    // looking for triggers changes nothing, so the statics on the battlefield are read once for the pass
+    const prevTrig = trigMemo;
+    trigMemo = { game, map: new Map() };
+    try { collected = withStaticsMemo(game, () => evs.flatMap((ev) => collect(game, ev))); } finally { delete game.leftNow; trigMemo = prevTrig; }
     const found = collected.filter((t) => {
       // "This ability triggers only once each turn."
       if (t.def.oncePerTurn) {

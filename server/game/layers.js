@@ -15,6 +15,18 @@ import { counterPT } from '../../public/counters.js';
 // rules words the engine spells in camel case ("can't block" until end of turn, set by hand or by a card)
 const CAMEL = { cantblock: 'cantBlock', cantattack: 'cantAttack', attackseachcombat: 'attacksEachCombat' };
 export const KEYWORD_WORDS = ['flying', 'reach', 'haste', 'vigilance', 'trample', 'deathtouch', 'lifelink', 'first strike', 'double strike', 'menace', 'defender', 'hexproof', 'shroud', 'indestructible', 'flash', 'prowess'];
+// a token's keywords, read from its rules text: built once per text, since every layer pass asks again
+const KEYWORD_RES = KEYWORD_WORDS.map((k) => [k, new RegExp(`(^|[\\s,.])${k}([\\s,.]|$)`, 'i')]);
+const tokenKeywordCache = new Map();
+function tokenKeywords(text = '') {
+  let ks = tokenKeywordCache.get(text);
+  if (!ks) {
+    ks = KEYWORD_RES.filter(([, re]) => re.test(text)).map(([k]) => k);
+    if (tokenKeywordCache.size > 5000) tokenKeywordCache.clear();
+    tokenKeywordCache.set(text, ks);
+  }
+  return ks;
+}
 
 // The face an object shows: its type line, printed P/T, keywords and text.
 export function faceOf(game, o) {
@@ -67,6 +79,14 @@ export function withStaticsMemo(game, fn) {
   staticsMemo = { game, list: null };
   try { return fn(); } finally { staticsMemo = prev; }
 }
+// the permanents with hone counters (read once per pass while the statics are memoised)
+function honed(game) {
+  const read = () => game.zones.battlefield.map((u) => game.objects.get(u)).filter((e) => e?.counters?.hone > 0);
+  if (staticsMemo?.game === game) return (staticsMemo.honed ??= read());
+  return read();
+}
+// something a static's condition may read just changed (spells cast this turn): read the statics again
+export function refreshStatics() { if (staticsMemo) { staticsMemo.list = null; staticsMemo.honed = null; } }
 export function allStatics(game) {
   if (!readingIf && staticsMemo?.game === game) return (staticsMemo.list ??= readStatics(game));
   return readStatics(game);
@@ -117,7 +137,7 @@ function compute(game, o) {
   const f = faceOf(game, o);
   if (o.faceDown) return { name: 'Face-down', type: 'Creature', creature: true, power: 2, toughness: 2, keywords: new Set(), colors: [], text: '' };
   const keywords = new Set(f.keywords.map((k) => String(k).toLowerCase()));
-  if (o.token || o.copied?.token) for (const k of KEYWORD_WORDS) if (new RegExp(`(^|[\\s,.])${k}([\\s,.]|$)`, 'i').test(f.text)) keywords.add(k);
+  if (o.token || o.copied?.token) for (const k of tokenKeywords(f.text)) keywords.add(k);
   for (const k of o.temp?.keywords || []) keywords.add(CAMEL[String(k).toLowerCase()] || String(k).toLowerCase());
   const c = { name: f.name, type: String(f.type), creature: isCreatureType(String(f.type)), keywords, colors: o.addColors?.length ? [...new Set([...(f.colors || []), ...o.addColors])] : f.colors, text: f.text, power: null, toughness: null };
   // a crewed Vehicle (or anything that "becomes an artifact creature until end of turn")
@@ -157,7 +177,7 @@ function compute(game, o) {
   const add = (dp, dt) => { if (p != null) p += dp; if (t != null) t += dt; };
   add(...counterPT(o.counters)); // +1/+1, -1/-1, +2/+1, -0/-1 …
   // hone counters: "Each hone counter on an Equipment grants +1/+0 to equipped creature"
-  if (onField && c.creature) for (const u of game.zones.battlefield) { const e = game.objects.get(u); if (e.attachedTo === o.uid && e.counters?.hone > 0) add(e.counters.hone, 0); }
+  if (onField && c.creature) for (const e of honed(game)) if (e.attachedTo === o.uid) add(e.counters.hone, 0);
   for (const [dp, dt] of o.temp?.pump || []) add(dp, dt);
   for (const s of statics) if (s.anthem && matches(game, s.filter || 'creature.you', o, s)) { const [dp, dt] = withAmounts(game, s.anthem, { ...s, subject: o.uid }); add(dp, dt); }
   c.power = p; c.toughness = t;
