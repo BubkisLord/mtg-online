@@ -18,6 +18,7 @@ import { scriptInfo } from '../cards/status.js';
 import { characteristics, isCreature } from './layers.js';
 import { rand } from './util.js';
 import { startCascade, cascadeCount } from './cascade.js';
+import { startDemonstrate, hasDemonstrate } from './demonstrate.js';
 
 const COLORS = ['W', 'U', 'B', 'R', 'G', 'C'];
 // The game moves on only once the stack has resolved (its windows take a few seconds at most).
@@ -141,7 +142,7 @@ export const SANDBOX = {
     if (late && !a.anyway) throw new GameError(`Lands are played ${late}`);
     // Only casting (command zone -> stack) counts for commander tax; putting it straight onto the battlefield is not a cast.
     const fromCommand = o.zone === 'command' && o.isCommander && to === 'stack';
-    const enter = to === 'battlefield' ? { payLife: a.payLife === true, color: typeof a.color === 'string' ? a.color.slice(0, 1) : null, type: typeof a.chooseType === 'string' ? a.chooseType : null, copy: typeof a.copy === 'string' ? a.copy.slice(0, 40) : null, protector: typeof a.protector === 'string' ? a.protector.slice(0, 40) : null } : null;
+    const enter = to === 'battlefield' ? { payLife: a.payLife === true, color: typeof a.color === 'string' ? a.color.slice(0, 1) : null, type: typeof a.chooseType === 'string' ? a.chooseType : null, copy: typeof a.copy === 'string' ? a.copy.slice(0, 40) : null, protector: typeof a.protector === 'string' ? a.protector.slice(0, 40) : null, chapter: Number.isInteger(a.chapter) ? a.chapter : null } : null;
     const { obj } = moveObject(game, o, to, { index, faceDown: !!a.faceDown, controller, by: p.id, enter });
     if (fromCommand) {
       const owner = game.playerById(o.owner);
@@ -305,7 +306,8 @@ export const SANDBOX = {
     // What it chooses as it enters ("choose a creature type"): kept on the spell until it resolves.
     const copy = typeof a.copy === 'string' ? a.copy.slice(0, 40) : null; // Clone: what it enters as a copy of ('none': itself)
     const protector = typeof a.protector === 'string' ? a.protector.slice(0, 40) : null; // a battle: the opponent who protects it
-    const picks = { type: typeof a.chooseType === 'string' && cleanType(a.chooseType) ? cleanType(a.chooseType) : null, copy, protector };
+    const chapter = Number.isInteger(a.chapter) ? a.chapter : null; // Read ahead: the chapter it enters on
+    const picks = { type: typeof a.chooseType === 'string' && cleanType(a.chooseType) ? cleanType(a.chooseType) : null, copy, protector, chapter };
     const enter = Object.values(picks).some(Boolean) ? Object.fromEntries(Object.entries(picks).filter(([, v]) => v)) : null;
     let obj;
     if (copyOf) { // the copy goes on the stack; the creature stays
@@ -337,6 +339,8 @@ export const SANDBOX = {
       }
       if (before) game.emit('storm', { uid: obj.uid, text: `Storm: ${before} ${before === 1 ? 'copy' : 'copies'} of ${name}${targets?.length ? ', with the same targets' : ''}.` }, { by: null, manual: false });
     }
+    // Demonstrate: the caster may copy it, and an opponent they choose copies it too (demonstrate.js)
+    if (obj && to === 'stack' && !obj.token && hasDemonstrate(card)) startDemonstrate(game, p, obj);
     if (obj && to === 'stack') {
       record(game, { type: 'cast', uid: obj.uid, pid: p.id, from, noncreature: !/\bCreature\b/.test(f?.type || ''), paidBy: spentFrom, commanderType: sharesCommanderType(game, p.id, f?.type) });
       for (const t of targets || []) if (game.objects.get(t)?.zone === 'battlefield') record(game, { type: 'targeted', uid: t, by: p.id, spell: obj.uid });

@@ -126,6 +126,8 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
       }
       if (scriptOf(game, obj)?.entersPrepared) obj.prepared = true; // "This creature enters prepared."
       for (const [kind, v] of Object.entries(scriptOf(game, obj)?.entersWith || {})) {
+        // Read ahead: the chapter chosen (1 to its last), and the chapters below it never trigger
+        if (v === 'chapter') { const last = scriptOf(game, obj)?.saga?.last || 1; obj.readAhead = Math.max(1, Math.min(last, Number(enter?.chapter) || 1)); putCounters(game, obj, kind, obj.readAhead, obj.controller); continue; }
         const n = v === 'X' ? (from === 'stack' ? old.x || 0 : 0) : v === 'kicked' ? (from === 'stack' ? old.kicked || 0 : 0) : v === 'colorsSpent' ? (from === 'stack' ? old.colorsSpent || 0 : 0) : v;
         if (n) putCounters(game, obj, kind, n, obj.controller);
       }
@@ -322,6 +324,7 @@ export function drawCards(game, pid, n, { by = pid, quiet = false } = {}) {
     if (!lib.length) { game.playerById(pid).drewFromEmpty = true; break; }
     const { obj } = moveObject(game, game.objects.get(lib[0]), 'hand', { by, quiet: true });
     drawn.push(obj);
+    (game.trig ||= []).push({ type: 'cardDrawn', pid }); // "Whenever a player draws a card" (one each)
   }
   if (!quiet) {
     const who = game.playerName(pid);

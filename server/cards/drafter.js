@@ -277,7 +277,21 @@ export function sentence(s, ctx = {}) {
     try { return withX(r); } catch { return null; }
   }
   // An emblem: 'You get an emblem with "Creatures you control get +2/+2 and have flying."' (static only)
-  if ((m = /^You get an emblem with "(.+)"$/.exec(s))) { const t = m[1].endsWith('.') ? m[1] : `${m[1]}.`; const st = staticLine(t); return st ? { effects: [{ emblem: { static: st, text: t } }] } : null; }
+  // …or a triggered ability: 'Target opponent gets an emblem with "Whenever a player draws a card, you lose 2 life."'
+  if ((m = /^(You get|Target (?:player|opponent) gets) an emblem with "(.+)"$/.exec(s))) {
+    const t = m[2].endsWith('.') ? m[2] : `${m[2]}.`;
+    const st = staticLine(t);
+    let tr = null;
+    const tm = !st && TRIGGER.exec(t);
+    const ons = tm && triggerOn(tm[1]);
+    if (ons && ons.every((o) => !o.who)) {
+      const part = partOf(tm[2][0].toUpperCase() + tm[2].slice(1).replace(/\.$/, ''));
+      if (part && !part.target && !part.may) tr = ons.map((o) => ({ ...o, ...part, text: t }));
+    }
+    if (!st && !tr) return null;
+    const emblem = { ...(st && { static: st }), ...(tr && { triggers: tr }), text: t };
+    return /^Target/.test(m[1]) ? { target: { filter: /opponent/.test(m[1]) ? 'opponent' : 'player' }, effects: [{ emblem, to: 'target' }] } : { effects: [{ emblem }] };
+  }
   // Counted amounts: "Draw a card for each creature you control", "~ deals damage equal to the number
   // of Goblins you control to any target", "Target creature gets +X/+X until end of turn, where X is …"
   if ((m = /^(.+?) for each (.+)$/i.exec(s)) && countPhrase(m[2])) { const r = scaled(sentence(m[1], ctx), countPhrase(m[2])); if (r) return r; }
@@ -663,6 +677,7 @@ const FIXED = {
   'Whenever you cast a noncreature spell': 'youCastNoncreature', 'Whenever you cast a spell': 'youCast',
   'Whenever an opponent casts a spell': 'opponentCasts',
   'Whenever another creature you control dies': 'creatureYouControlDies',
+  'Whenever a player draws a card': 'anyoneDraws', 'Whenever you draw a card': 'youDraw', 'Whenever an opponent draws a card': 'opponentDraws',
   'Whenever you attack': 'youAttack', 'Whenever you gain life': 'youGainLife', 'Whenever you discard one or more cards': 'youDiscard',
   'Whenever one or more creatures you control attack': 'youAttack', 'Whenever you attack with one or more creatures': 'youAttack',
 };
@@ -743,6 +758,8 @@ export function filterOf(phrase) {
   if ((m = /^(.+?) with (flying|deathtouch|lifelink|trample|haste|vigilance|menace|reach|first strike|double strike|defender)$/.exec(rest))) { rest = m[1]; if (m[2].includes(' ')) return null; quals.push(m[2]); }
   if ((m = /^(.+?) (?:an opponent controls|your opponents control|you don't control)$/.exec(rest))) { rest = m[1]; quals.push('notYou'); }
   else if ((m = /^(.+?) you control$/.exec(rest))) { rest = m[1]; quals.push('you'); }
+  // "Dwarf or Equipment you control": either type (the 'Dwarf/Equipment' qualifier)
+  rest = rest.replace(/\b([A-Z][a-z]+) or ([A-Z][a-z]+)$/, (_, a, b) => `${SINGULAR(a)}/${SINGULAR(b)}`);
   const words = rest.split(' ');
   let kind = 'permanent';
   const last = words[words.length - 1];
@@ -753,6 +770,7 @@ export function filterOf(phrase) {
     else if (/^non[a-z]+$/.test(w)) quals.push(w);
     else if (KIND[w] && !['player', 'opponent', 'spell', 'permanent'].includes(KIND[w])) quals.push(KIND[w]);
     else if (/^[A-Z][a-z]+$/.test(w)) quals.push(SINGULAR(w));
+    else if (/^[A-Z][a-z]+\/[A-Z][a-z]+$/.test(w)) quals.push(w);
     else return null;
   }
   if (kind === 'permanent' && !quals.some((q) => /^[A-Z]/.test(q) || ['creature', 'artifact', 'enchantment', 'land', 'chosenType', 'token'].includes(q))) return null;
@@ -782,7 +800,7 @@ export function conditionOf(s) {
 }
 
 // Static abilities: anthems and granted keywords, for your creatures or the equipped one.
-const GRANTABLE = '(cantBlock|attacksEachCombat|unblockable|flying|haste|vigilance|trample|lifelink|deathtouch|reach|menace|first strike|double strike|indestructible|hexproof|shroud)';
+const GRANTABLE = '(cantBlock|attacksEachCombat|unblockable|flying|haste|vigilance|trample|lifelink|deathtouch|reach|menace|first strike|double strike|indestructible|hexproof|shroud|ward \\{\\d+\\})';
 const SINGULAR = (w) => ({ Elves: 'Elf', Dwarves: 'Dwarf', Wolves: 'Wolf', Werewolves: 'Werewolf', Thieves: 'Thief', Mice: 'Mouse', Octopi: 'Octopus', Harpies: 'Harpy', Allies: 'Ally', Fungi: 'Fungus', Sphinxes: 'Sphinx', Foxes: 'Fox', Lynxes: 'Lynx', Mercenaries: 'Mercenary', Homunculi: 'Homunculus', Djinn: 'Djinn', Phoenixes: 'Phoenix' }[w] || w.replace(/s$/, ''));
 function staticLine(line) {
   // "~ attacks each combat if able", "Juggernauts you control attack each combat if able"
@@ -796,6 +814,21 @@ function staticLine(line) {
     const inner = cond && staticLine(al[2][0].toUpperCase() + al[2].slice(1));
     if (inner) return inner.map((b) => ({ ...b, if: b.if ? [b.if, cond] : cond }));
   }
+  // Bruenor, Kíli: "You may pay {0} rather than pay the equip cost of the first equip ability you activate each turn."
+  if (/^You may pay \{0\} rather than pay the equip cost of the first equip ability you activate each turn\.$/.test(line)) return [{ freeEquip: 'first' }];
+  // "Artifacts and creatures you control have ward {1}." (Thorin), "Beasts and Birds you control have ward {1}."
+  // (Radagast: either type), "Commanders you control have ward {2}." (Codsworth)
+  const two = /^(Other )?(Artifacts|Creatures|Enchantments|Lands|Planeswalkers|[A-Z][a-z]+) and (artifacts|creatures|enchantments|lands|planeswalkers|[A-Z][a-z]+) you control (have .+?)\.$/.exec(line);
+  if (two) {
+    const KINDS = { Artifacts: 'artifact', Creatures: 'creature', Enchantments: 'enchantment', Lands: 'land', Planeswalkers: 'planeswalker' };
+    const other = two[1] ? '.other' : '';
+    if (/^[a-z]/.test(two[3])) two[3] = two[3][0].toUpperCase() + two[3].slice(1);
+    if (KINDS[two[2]] && KINDS[two[3]]) return staticBits([two[4]], `${KINDS[two[2]]}|${KINDS[two[3]]}.you${other}`);
+    if (!KINDS[two[2]] && !KINDS[two[3]]) return staticBits([two[4]], `permanent.you${other}.${SINGULAR(two[2])}/${SINGULAR(two[3])}`);
+    return null;
+  }
+  const cmd = /^Commanders you control (have .+?)\.$/.exec(line);
+  if (cmd) return staticBits([cmd[1]], 'permanent.you.commander');
   // Hardened Scales, Branching Evolution: "If one or more +1/+1 counters would be put on a creature you
   // control, that many plus one (twice that many) +1/+1 counters are put on it instead."
   const hs = /^If one or more ((?:[+-]\d\/[+-]\d|[a-z]+) )?counters would be put on (an? |another )(.+?), (that many plus one|twice that many) (?:[+-]\d\/[+-]\d |[a-z]+ )?counters are put on (?:it|that permanent|that creature) instead\.$/.exec(line);
@@ -1034,18 +1067,19 @@ function draftStation(card) {
 // then "I — …", "II, III — …" lines. Each chapter is a trigger on the lore counter reaching it
 // (triggers.js); it enters with one lore counter, gets one more as its controller's precombat main
 // phase begins (turns.js), and is sacrificed once its last chapter has left the stack (sba). Other
-// lines (an Enchantment Creature Saga's keywords) draft as usual. "Read ahead" stays manual.
+// lines (an Enchantment Creature Saga's keywords) draft as usual. Read ahead: a chapter chosen as it enters.
 const ROMAN = { I: 1, II: 2, III: 3, IV: 4, V: 5, VI: 6 };
 function draftSaga(card) {
   const lines = String(card.text || '').split('\n').map((l) => l.trim()).filter(Boolean);
-  if (lines.some((l) => /^Read ahead\b/.test(l))) return null;
+  // Read ahead: it enters with as many lore counters as the chapter chosen; lower chapters don't trigger
+  const readAhead = lines.some((l) => /^Read ahead\b/.test(l));
   const name = card.name;
-  const script = { status: 'full', drafted: true, entersWith: { lore: 1 } };
+  const script = { status: 'full', drafted: true, entersWith: { lore: readAhead ? 'chapter' : 1 }, ...(readAhead && { readAhead: true }) };
   const manual = [];
   const rest = [];
   let last = 0;
   for (const l of lines) {
-    if (/^\(As this Saga enters/.test(l)) continue;
+    if (/^\(As this Saga enters/.test(l) || /^Read ahead\b/.test(l)) continue;
     const m = /^((?:I|II|III|IV|V|VI)(?:, (?:I|II|III|IV|V|VI))*) — (.+)$/.exec(l);
     if (!m) { if (!KEYWORD_LINE(l)) rest.push(l); continue; } // keywords work from the card itself
     const ns = m[1].split(', ').map((r) => ROMAN[r]);
@@ -1289,9 +1323,14 @@ function draftScriptX(card) {
       continue;
     }
     // A planeswalker's loyalty ability: "+1: …", "−3: …", "0: …" (sorcery speed, one each turn)
+    // "−X: …": X is chosen as it's activated (that many loyalty counters come off; X in the effect)
     if (!spell && /\bPlaneswalker\b/.test(type) && (m = /^([+−-]?)(\d+|X): (.+)$/.exec(line))) {
-      const part = m[2] !== 'X' && partOf(m[3]);
-      if (part) { (script.activated ||= []).push({ cost: '', loyalty: (m[1] && m[1] !== '+' ? -1 : 1) * Number(m[2]), speed: 'sorcery', ...part, text: raw.replace(/\.$/, '') }); did = true; } else { manual = true; (script.manual ||= []).push(stripReminder(raw)); }
+      const isX = m[2] === 'X';
+      const wasX = xFromCost;
+      xFromCost = isX;
+      let part;
+      try { part = (!isX || (m[1] && m[1] !== '+')) && partOf(m[3]); } finally { xFromCost = wasX; }
+      if (part) { (script.activated ||= []).push({ cost: '', loyalty: isX ? 0 : (m[1] && m[1] !== '+' ? -1 : 1) * Number(m[2]), ...(isX && { loyaltyX: true }), speed: 'sorcery', ...part, text: raw.replace(/\.$/, '') }); did = true; } else { manual = true; (script.manual ||= []).push(stripReminder(raw)); }
       continue;
     }
     if (!spell && /\bPlaneswalker\b/.test(type) && /^~ can be your commander\.$/.test(line)) continue;

@@ -126,6 +126,14 @@ export function decide(game, pid, rng = Math.random) {
     return { type: 'discardToHand', uids: order.slice(0, st.discard).map((o) => o.uid) };
   }
   const castable = st.mana?.castable || {};
+  // Rebound: in its upkeep, cast the spell from exile for free (at a good target, as in a main phase)
+  if (step === 'upkeep') {
+    const exiled = Object.keys(castable).map((u) => st.objects[u]).filter((o) => o && castable[o.uid]?.some((f) => f.via === 'rebound'));
+    if (exiled.length) {
+      const play = (o) => (isCreature(st, o) ? null : spellPlay(st, pid, opp, [o], castable, 'main1') || spellPlay(st, pid, opp, [o], castable, 'main2'));
+      for (const o of exiled) { const a = play(o); if (a) return a; }
+    }
+  }
   if (step === 'main1' || step === 'main2') {
     const land = hand.find((o) => isLand(st, o) && castable[o.uid]?.some((f) => f.land && f.now));
     if (land) return { type: 'move', uid: land.uid, to: 'battlefield', ...(st.cards[land.card]?.scripting?.enters?.payLife && { payLife: (st.players.find((p) => p.id === pid)?.life ?? 0) > 10 }) };
@@ -191,10 +199,12 @@ let pickFrom = null;
 const kick = (f) => ({
   ...(f?.kicker?.max > 0 && { kicked: f.kicker.multi ? f.kicker.max : true }),
   ...(f?.discard?.length && pickFrom && { discard: pickFrom(f.discard) }),
-  ...(f?.hasX && !f.xLife && f.maxX > 0 && !(f?.kicker?.max > 0) && { x: f.maxX }), // X spells: as big as it can pay
+  ...(f?.hasX && !f.xLife && f.maxX > 0 && !(f?.kicker?.max > 0) && !f.needsHelp && { x: f.maxX }), // X spells: as big as it can pay
+  // convoke / delve / improvise: only when mana alone can't, with the fewest helpers (the server's pick)
+  ...(f?.needsHelp && f.help?.least && { convoke: f.help.least.convoke, delve: f.help.least.delve }),
 });
 // Whether the bot can pay a spell's additional costs (it never sacrifices for one).
-const payable = (f) => !f.sacrifice && (!f.discard || f.discard.length > 0) && !f.needsHelp; // convoke / delve: not yet
+const payable = (f) => !f.sacrifice && (!f.discard || f.discard.length > 0) && (!f.needsHelp || !!f.help?.least);
 
 function spellPlay(st, pid, opp, hand, castable, step) {
   const oppCreatures = battlefield(st, opp.id).filter((o) => isCreature(st, o));
@@ -242,6 +252,8 @@ function spellPlay(st, pid, opp, hand, castable, step) {
         .sort((x, y) => pt(st, y)[0] - pt(st, x)[0])[0];
       if (kill) return cast([kill.uid]);
       if (dmg && t.legal.includes(opp.id)) return cast([opp.id]);
+      // "Target player sacrifices a creature", "… discards two cards", "… loses 3 life": the opponent
+      if (!dmg && t.legal.includes(opp.id) && /target (?:player|opponent) (?:sacrifices|discards|loses|mills)/i.test(text)) return cast([opp.id]);
       continue;
     }
     if (modes) continue;

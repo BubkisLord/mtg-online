@@ -305,13 +305,16 @@ const EFFECTS = {
     return `${game.playerName(ctx.controller)} may play ${game.cardName(o)} free this turn`;
   },
   // "You get an emblem with …": a static ability for the rest of the game, kept on the player
-  emblem(game, ctx, v) {
-    const p = game.playerById(ctx.controller);
-    if (!p) return;
+  // (or a triggered one: { triggers }); "Target opponent gets an emblem with …" (to: 'target')
+  emblem(game, ctx, v, eff) {
     const so = game.objects.get(ctx.source);
     const from = ctx.name || (so ? game.cardName(so) : 'an ability');
-    (p.emblems ||= []).push({ from, text: v.text, static: v.static });
-    game.emit('emblem', { pid: p.id, text: `${p.name} gets an emblem from ${from}: "${v.text}"` }, { by: null, manual: false });
+    for (const pid of eff?.to ? who(game, ctx, eff.to) : [ctx.controller]) {
+      const p = pl(game, pid);
+      if (!p) continue;
+      (p.emblems ||= []).push({ from, text: v.text, ...(v.static && { static: v.static }), ...(v.triggers && { triggers: v.triggers, card: so?.card ?? ctx.card ?? null }) });
+      game.emit('emblem', { pid: p.id, text: `${p.name} gets an emblem from ${from}: "${v.text}"` }, { by: null, manual: false });
+    }
   },
   // a defeated Siege's trigger: exile it from the graveyard, then its controller may cast its back face free
   castTransformed(game, ctx) {
@@ -858,11 +861,12 @@ const EFFECTS = {
   },
   // Ward: counter the spell or ability that targeted this, unless its controller pays the ward cost
   // (paid automatically when they can; the log says so).
-  ward(game, ctx) {
+  ward(game, ctx, v) {
     const src = game.objects.get(ctx.source);
     // "Ward {2}", "Ward—Pay 3 life.", "Ward—{2}, Pay 2 life."
-    // a granted ward carries its cost in the keyword ("ward {2}", Sheltered by Ghosts)
-    const granted = src && [...characteristics(game, src).keywords].find((k) => /^ward \{/.test(k));
+    // a granted ward carries its cost in the keyword ("ward {2}", Sheltered by Ghosts; Thorin grants
+    // "ward {1}" to a creature with its own Ward {3}: each trigger pays its own)
+    const granted = typeof v === 'string' ? v : src && [...characteristics(game, src).keywords].find((k) => /^ward \{/.test(k));
     const m = /Ward(?:—|\s+)((?:\{[^}]+\})*)(?:,? ?Pay (\d+) life)?/i.exec(granted || (src ? characteristics(game, src).text : ''));
     const spell = ctx.event?.spell && game.objects.get(ctx.event.spell);
     if (!spell || spell.zone !== 'stack') return null;

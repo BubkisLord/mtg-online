@@ -546,6 +546,21 @@ export const helpFrom = (game, creatures, graveyard, card = null) => {
   return { colors: (creatures || []).map(colorsOf), delve: (graveyard || []).length };
 };
 
+// The fewest helpers that let this face be cast: graveyard cards first (delve), then creatures or
+// artifacts that can't attack anyway (summoning sick), then the smallest. -> { convoke: [uid…], delve: [uid…] }
+export function leastHelp(game, p, o, face, av = helpAvailable(game, p.id, o)) {
+  const card = game.card(o.card);
+  const power = (u) => characteristics(game, game.objects.get(u)).power || 0;
+  const creatures = [...av.creatures].sort((a, b) => (!!game.objects.get(b).summoningSick - !!game.objects.get(a).summoningSick) || (power(a) - power(b)));
+  const order = [...av.graveyard.map((u) => ['delve', u]), ...creatures.map((u) => ['convoke', u])];
+  const pick = { convoke: [], delve: [] };
+  for (const [k, u] of order) {
+    pick[k].push(u);
+    if (maxX(game, p, o, face, null, { ...helpFrom(game, pick.convoke, pick.delve, card), tapped: pick.convoke }) >= 0) return pick;
+  }
+  return null;
+}
+
 export function paymentFor(game, p, o, { face = 0, x = 0, pay = null, cost: costStr = null, help = null } = {}) {
   const f = castFaces(game.card(o.card))[face];
   const cost = helped(reduced(game, o, parseCost(costStr ?? f?.cost), face), help);
@@ -617,6 +632,7 @@ export function castableFor(game, pid) {
       if (av.creatures.length || av.graveyard.length) {
         const all = { ...helpFrom(game, av.creatures, av.graveyard, game.card(o.card)), tapped: av.creatures };
         help = { creatures: av.creatures, graveyard: av.graveyard, ok: maxX(game, p, o, f.face, null, all) >= 0, ...(av.improvise && { improvise: true, convoke: !!av.convoke }) };
+        if (help.ok && mx < 0) help.least = leastHelp(game, p, o, f.face, av); // the fewest helpers that do it (bots use it)
       }
       // kicker: the cost and how many times it can be paid now
       const k = kickerOf(game.card(o.card), f.face);

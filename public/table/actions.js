@@ -225,6 +225,12 @@ export async function castCard(ctx, uid, { to = 'stack', manual = false, anyway 
     if (!prot) return;
     action.protector = prot;
   }
+  // Read ahead: the chapter the Saga enters on
+  if (card?.scripting?.enters?.readAhead) {
+    const ch = await chooseChapter(ctx, name, card.scripting.enters.readAhead, uid);
+    if (!ch) return;
+    action.chapter = ch;
+  }
   // "As this enters, choose a creature type" (Herald's Horn, Unclaimed Territory)
   if (card?.scripting?.enters?.chooseType) {
     const t = await chooseCreatureType(ctx, name);
@@ -338,6 +344,13 @@ export async function moveObj(ctx, uid, to, extra = {}) {
   ctx.send(action);
 }
 
+// Read ahead: which chapter a Saga enters on (the chapters below it don't happen). null: cancelled.
+const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'];
+async function chooseChapter(ctx, name, last, card) {
+  const opts = Array.from({ length: last }, (_, i) => ({ value: i + 1, label: `Chapter ${ROMAN[i] || i + 1}`, primary: i === 0 }));
+  return ctx.ui.choose(`${name}: read ahead to which chapter?`, opts, { sub: 'It enters with that many lore counters; the chapters before it are skipped.', card });
+}
+
 // What a card asks as it enters: "you may pay 2 life; if you don't, it enters tapped" (shock lands),
 // "choose a color" (Thriving lands). null: the player cancelled.
 const COLOR_OPTS = [['W', 'White'], ['U', 'Blue'], ['B', 'Black'], ['R', 'Red'], ['G', 'Green']];
@@ -357,6 +370,11 @@ async function entersChoices(ctx, obj) {
     const t = await chooseCreatureType(ctx, name, card);
     if (!t) return null;
     out.chooseType = t;
+  }
+  if (enters.readAhead) {
+    const ch = await chooseChapter(ctx, name, enters.readAhead, card);
+    if (!ch) return null;
+    out.chapter = ch;
   }
   if (enters.payLife) {
     const life = ctx.state.players.find((p) => p.id === ctx.me)?.life ?? 0;
