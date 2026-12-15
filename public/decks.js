@@ -96,11 +96,6 @@ export function hoverCard(target, ref, side = 'auto') {
     hoverEl.style.top = `${Math.max(8, Math.min(innerHeight - h - 8, r.top + r.height / 2 - h / 2))}px`;
   }, 320);
 }
-// The card preview's Customise button (app.js): a card of your own saved deck, while the builder is open.
-export function builderCustomiser(card) {
-  if (!$('builder') || $('builder').classList.contains('hidden') || !B.mine || !B.id || !card?.id || !copiesOf(card.id)) return null;
-  return () => { B.focus = card.id; $('bLooks').click(); };
-}
 export function hideHover() { clearTimeout(hoverTimer); hoverEl?.remove(); hoverEl = null; }
 addEventListener('scroll', hideHover, true);
 // right-click: preview.js handles .mtg-card[data-card] and [data-card-ref] once installed; this is the fallback
@@ -435,8 +430,7 @@ function buildBuilder() {
     if (!B.id || !B.mine) return;
     const refs = [...new Set([B.deck.commander, B.deck.partner, ...B.deck.main.map((e) => e.card), ...B.deck.sideboard.map((e) => e.card)].filter(Boolean))];
     const { openCustomise } = await import('./customise.js');
-    openCustomise({ api: ctx.api, toast: ctx.toast, me: ctx.ME, deckId: B.id, cards: refs.map((ref) => ({ ref, data: known.get(ref) })), focus: B.focus });
-    B.focus = null;
+    openCustomise({ api: ctx.api, toast: ctx.toast, me: ctx.ME, deckId: B.id, cards: refs.map((ref) => ({ ref, data: known.get(ref) })) });
   };
   $('bDelete').onclick = deleteDeckFlow;
   $('bSave').onclick = save;

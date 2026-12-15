@@ -81,4 +81,21 @@ export function saveSleeve(id, sleeve) {
   return prof.sleeve;
 }
 
+// Card art: the printing a player wants for each card, in every deck they play ({ oracleId: printId }).
+const UUID = /^[0-9a-f-]{36}$/;
+export function readArt(id) {
+  const a = readProfile(id)?.art;
+  return a && typeof a === 'object' ? Object.fromEntries(Object.entries(a).filter(([k, v]) => UUID.test(k) && UUID.test(v))) : {};
+}
+export function saveArt(id, card, print) {
+  if (!ID_RE.test(id || '') || !UUID.test(card || '')) return null;
+  const prof = readProfile(id) || blank(id);
+  const art = { ...readArt(id) };
+  if (UUID.test(print || '')) art[card] = print; else delete art[card];
+  if (Object.keys(art).length > 5000) return readArt(id);
+  prof.art = art;
+  writeProfile(prof);
+  return art;
+}
+
 export const publicProfile = readProfile;

@@ -17,9 +17,14 @@ import { CardDB } from './scryfall/cards.js';
 import { importScryfall, indexAge, paths as scryPaths, REFRESH_MS } from './scryfall/index.js';
 import { cachedArt, cachedSetIcon } from './scryfall/art.js';
 import { cachedPrintArt } from './scryfall/prints.js';
-import { recordGame, readStops, saveStops, readSleeve } from './profiles-store.js';
-// A deck with no sleeve of its own takes its player's default (looks only).
-const withSleeve = (deck, p) => (deck.cosmetics?.sleeve || !p.account || p.bot ? deck : { ...deck, cosmetics: { ...(deck.cosmetics || {}), sleeve: readSleeve(p.account) || undefined } });
+import { recordGame, readStops, saveStops, readSleeve, readArt } from './profiles-store.js';
+// Looks for the game: a deck with no sleeve of its own takes its player's default,
+// and the player's own card art choices (over any the deck itself names).
+const withSleeve = (deck, p) => {
+  if (!p.account || p.bot) return deck;
+  const c = deck.cosmetics || {};
+  return { ...deck, cosmetics: { ...c, sleeve: c.sleeve || readSleeve(p.account) || undefined, art: { ...(c.art || {}), ...readArt(p.account) } } };
+};
 import { makeApi } from './api.js';
 import { saveGame, loadGame, loadAllGames, deleteGame, inProgress } from './games-store.js';
 import { syncLibrary } from './decks/library-sync.js';
@@ -574,6 +579,17 @@ wss.on('connection', (ws, req) => {
           if (`${game.phase}:${game.turn?.number}` !== before) { // a new turn, game over, or a rematch
             if (game.phase === 'lobby') deleteGame(game.code); else persist(entry);
           }
+          broadcast(entry);
+          break;
+        }
+        case 'looks': { // my card art changed mid-game: my cards show it now (saved on my profile already)
+          const entry = gameOf(ws);
+          const me = entry.game.playerById(ws.playerId);
+          if (!me?.account || me.bot) break;
+          const UUID = /^[0-9a-f-]{36}$/;
+          if (!UUID.test(msg.card || '')) break;
+          me.art = { ...(me.art || {}) };
+          if (UUID.test(msg.print || '')) me.art[msg.card] = msg.print; else delete me.art[msg.card];
           broadcast(entry);
           break;
         }

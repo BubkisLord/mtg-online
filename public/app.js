@@ -2,7 +2,7 @@
 // mounting the game table (table/table.js) when a game starts. Decks live in decks.js, player
 // settings and the small shared UI helpers in settings.js.
 import { esc, icon, SIGIL, avatar, pips, dialog, openSettings, getSettings, onSettingsChange } from './settings.js';
-import { initDecks, openLibrary, openBuilder, refreshDecks, getDecks, cardData, deckThumb, groupOf, GROUP_ORDER, hoverCard, hideHover, builderCustomiser } from './decks.js';
+import { initDecks, openLibrary, openBuilder, refreshDecks, getDecks, cardData, deckThumb, groupOf, GROUP_ORDER, hoverCard, hideHover } from './decks.js';
 import { initOfficial, openOfficial } from './official.js';
 import { installWiki, WIKI_KEY, closeWiki } from './wiki.js';
 import { LESSONS, lessonsDone } from './lesson-data.js';
@@ -149,15 +149,13 @@ let table = null, tableFor = null, tableLoading = null;
 async function loadPreview() {
   if (preview) return preview;
   try { preview = await import('./preview.js'); } catch (e) { console.warn('preview.js is not available yet:', e.message); preview = null; }
-  // Customise in a card's preview: in the deckbuilder for your deck's cards; at the table for your own
-  // cards, changing the deck you're playing (its looks apply from the next game)
-  preview?.setCustomiser?.((card) => {
-    const inBuilder = builderCustomiser(card);
-    if (inBuilder) return inBuilder;
-    const mine = state && me && state.players?.find((p) => p.id === me);
-    const deck = mine?.deck && getDecks().find((d) => d.id === mine.deck && d.mine);
-    if (!deck || !card?.id || !Object.values(state.objects || {}).some((o) => o.owner === me && o.card === card.id)) return null;
-    return () => import('./customise.js').then((m) => { if (state.phase !== 'lobby') toast('Looks you change here show from your next game', 'info'); return m.openCustomise({ api, toast, me: ME, deckId: deck.id, focus: card.id }); });
+  // Customise in any card's preview: my art for that card, in every deck I play (a game in progress
+  // shows it on my copies at once). Custom cards and tokens have no printings to choose from.
+  import('./customise.js').then((cz) => {
+    cz.loadMyArt(api);
+    preview?.setArtChoices?.((card) => cz.myArt()[card.id] || null);
+    preview?.setCustomiser?.((card) => (ME?.player && /^[0-9a-f-]{36}$/.test(card?.id || '') && !card.isToken && !card.token ? () => cz.openCardArt({ api, toast, card }) : null));
+    cz.onArtChange((card, print) => { if (state && state.phase !== 'lobby' && ws?.readyState === 1) send({ type: 'looks', card, print }); });
   });
   return preview;
 }

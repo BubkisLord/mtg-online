@@ -12,7 +12,7 @@ process.env.MTG_DATA = data;
 const { cleanDeck } = await import('../server/decks/format.js');
 const { saveDeck, saveCosmetics, readDeck } = await import('../server/decks-store.js');
 const { printsOf, cachedPrintArt, compactPrint, frameStyleOf } = await import('../server/scryfall/prints.js');
-const { readSleeve, saveSleeve } = await import('../server/profiles-store.js');
+const { readSleeve, saveSleeve, readArt, saveArt } = await import('../server/profiles-store.js');
 const db = fixtureDb();
 const bolt = db.named('Lightning Bolt').id;
 const P1 = '11111111-1111-1111-1111-111111111111', P2 = '22222222-2222-2222-2222-222222222222';
@@ -38,6 +38,14 @@ test('a default sleeve per player', () => {
   assert.equal(saveSleeve('ann', 'royal'), 'royal');
   assert.equal(readSleeve('ann'), 'royal');
   assert.equal(saveSleeve('ann', 'bogus'), null);
+});
+
+test('card art is per player, for every deck: set, change, clear', () => {
+  assert.deepEqual(readArt('cat'), {});
+  assert.deepEqual(saveArt('cat', bolt, P1), { [bolt]: P1 });
+  assert.deepEqual(saveArt('cat', bolt, P2), { [bolt]: P2 });
+  assert.deepEqual(saveArt('cat', bolt, null), {});
+  assert.equal(saveArt('cat', 'not-a-card', P1), null);
 });
 
 test('printings: compacted, cached, and only listed art is fetched', async () => {

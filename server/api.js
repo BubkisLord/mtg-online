@@ -3,7 +3,7 @@
 import { Game, MODES } from './game/engine.js';
 import { listDeckObjects, summary, getDeck, saveDeck, saveCosmetics, deleteDeck, DeckError } from './decks-store.js';
 import { printsOf } from './scryfall/prints.js';
-import { readSleeve, saveSleeve } from './profiles-store.js';
+import { readSleeve, saveSleeve, readArt, saveArt } from './profiles-store.js';
 import { shelfOf } from './decks/shelves.js';
 import { parseDeckText, resolveDeck, exportDeckText } from './decks/text.js';
 import { checkDeck, cleanDeck } from './decks/format.js';
@@ -164,6 +164,11 @@ return async function api(req, res, url, who, token) {
     db = getDb();
     const p = url.pathname;
     if (p === '/api/logout') return json(res, 200, { ok: true }, { 'set-cookie': clearCookie() });
+    if (p === '/api/me/art') { // card art choices, one printing per card, for every deck
+      if (!who.player) return json(res, 200, { art: {} });
+      if (req.method === 'PUT') { const b = await readBody(req); return json(res, 200, { art: saveArt(who.player.id, b?.card, b?.print || null) }); }
+      return json(res, 200, { art: readArt(who.player.id) });
+    }
     if (p === '/api/me/sleeve' && req.method === 'PUT') { // the default sleeve for decks that don't pick one
       if (!who.player) throw new HttpError(403, 'Spectators have no sleeve');
       return json(res, 200, { sleeve: saveSleeve(who.player.id, (await readBody(req))?.sleeve) });
