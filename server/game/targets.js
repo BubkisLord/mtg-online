@@ -5,7 +5,7 @@
 // Who can be targeted also depends on keywords: shroud (nobody) and hexproof (not by an opponent).
 import { GameError } from './errors.js';
 import { matches } from './targets-filter.js';
-import { hasKeyword } from './layers.js';
+import { hasKeyword, allStatics } from './layers.js';
 
 // Words for "needs a … to target" messages.
 const WORD = {
@@ -23,7 +23,8 @@ export function targetWord(filter) {
 
 // Can this target be chosen by `ctrl` (keywords that stop targeting)?
 function targetable(game, t, ctrl) {
-  if (typeof t === 'string') return true;
+  // "You have hexproof.": not by an opponent
+  if (typeof t === 'string') return t === ctrl || !allStatics(game).some((st) => st.playerHexproof && st.controller === t);
   if (t.zone !== 'battlefield') return true;
   if (hasKeyword(game, t, 'shroud')) return false;
   if (hasKeyword(game, t, 'hexproof') && t.controller !== ctrl) return false;

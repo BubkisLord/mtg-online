@@ -921,6 +921,14 @@ export const EFFECTS = {
     }
     return out.join(', ') || null;
   },
+  // "put its counters on target creature you control": each kind the dead creature had (ctx.event.snap)
+  countersFromEvent(game, ctx) {
+    const had = ctx.event?.snap?.counters || {};
+    const t = game.objects.get(ctx.targets?.[0]);
+    if (!t || t.zone !== 'battlefield') return;
+    const put = Object.entries(had).filter(([, n]) => n > 0).map(([k, n]) => `${putCounters(game, t, k, n, ctx.controller)} ${k}`);
+    if (put.length) return `${game.cardName(t)} got ${put.join(', ')} counters`;
+  },
   // Manifest: the top card of a library onto the battlefield face down, a 2/2 creature
   // ('targetController': the controller of what was targeted, Reality Shift). It's turned face up by hand.
   manifest(game, ctx, v) {

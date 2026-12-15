@@ -418,6 +418,7 @@ function checkObjectIf(game, c, ctx) {
   if (c.eventFirstSpell) return (game.turn?.spellsCast?.[ctx.event?.pid ?? ctx.event?.controller] || 0) === 1; // "their first spell each turn"
   if (c.revolt) return !!game.turn?.leftUnder?.[me];
   if (c.tokenMade) return !!game.turn?.tokenMade?.[me];
+  if (c.lostLife) return !!game.playerById(me)?.lostLifeThisTurn;
   if (c.foodEntered) return !!game.turn?.foodEntered?.[me];
   if (c.gainedLife != null) return (game.playerById(me)?.lifeGainedThisTurn || 0) >= c.gainedLife;
   if (c.castNoncreature) return !!game.turn?.noncreatureCast?.[me];
