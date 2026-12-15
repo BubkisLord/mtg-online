@@ -67,6 +67,7 @@ export function targetPhrase(s) {
     const st = m[2] && `${m[2] === 'power' ? 'power' : 'mv'}${m[4] === 'less' ? 'Le' : ''}${m[3]}`;
     return { filter: ['card', kindQ, 'yourGraveyard', st, ...quals].filter(Boolean).join('.'), upTo };
   }
+  if (/\battacking or blocking\b/.test(rest)) { rest = rest.replace(/\battacking or blocking /, ''); quals.push('attackingOrBlocking'); } // "target attacking or blocking creature"
   const words = rest.split(' ');
   // "artifact or enchantment", "creature or planeswalker"
   let kind;
@@ -436,6 +437,8 @@ export function sentence(s, ctx = {}) {
   if (/^prevent all combat damage that would be dealt this turn$/i.test(s)) return { effects: [{ preventCombatDamage: true }] };
   if ((m = /^(scry|surveil) (\d+)$/i.exec(s))) return { effects: [{ [m[1].toLowerCase()]: num(m[2]) }] };
   if ((m = /^~ deals (\d+) damage to each opponent$/i.exec(s))) return { effects: [{ damage: num(m[1]), to: 'eachOpponent' }] };
+  // Midnight Reaper: "~ deals 1 damage to you and you draw a card"
+  if ((m = /^~ deals (\d+) damage to you(?: and you draw (a|\d+) cards?)?$/i.exec(s))) return { effects: [{ damage: num(m[1]), to: 'you' }, ...(m[2] ? [{ draw: m[2] === 'a' ? 1 : num(m[2]) }] : [])] };
   if ((m = /^~ deals (\d+) damage to each creature$/i.exec(s))) return { effects: [{ damageAll: num(m[1]) }] };
   if ((m = /^~ deals (\d+) damage to each creature (?:your opponents control|you don't control)$/i.exec(s))) return { effects: [{ damageAll: num(m[1]), filter: 'creature.notYou' }] };
   if ((m = /^~ deals (\d+) damage to (.+)$/i.exec(s)) && t(m[2])) return { target: t(m[2]), effects: [{ damage: num(m[1]) }] };
@@ -644,6 +647,10 @@ function splitSentences(text) {
 
 // A run of sentences -> one script part { target?, upTo?, do } (at most one target), or null.
 export function partOf(text, ctx0 = {}) {
+  // A wheel of your own hand: "Discard all the cards in your hand, then draw that many cards." / "You may
+  // discard all the cards in your hand. If you do, draw that many cards." (Forgotten Creation)
+  const wh = /^(You may discard all the cards in your hand\. If you do,|Discard (?:all the cards in your hand|your hand), then) draw that many cards\.?$/i.exec(text.trim());
+  if (wh) return { ...(/^You may/i.test(wh[1]) && { may: true }), do: [{ wheelHand: true }] };
   // "You may sacrifice a land. If you do, search …" / "You may discard a card. If you do, draw two cards.":
   // a choice that is paid as it resolves; the rest happens only if it was (resolving marks 'paid')
   const pd = /^You may (sacrifice (a|an|another) ([a-z]+)|discard a card)\. If you do, (.+)$/i.exec(text.trim());
@@ -896,6 +903,7 @@ export function filterOf(phrase) {
 // "if you control an artifact", "if you gained life this turn" -> a condition (triggers.js checkIf), or null.
 export function conditionOf(s) {
   let m;
+  if (/^you control a creature with a \+1\/\+1 counter on it$/.test(s)) return { control: 'creature.you.withPlusCounter' };
   if ((m = new RegExp(`^you control ${N} or more (.+)$`).exec(s))) { const f = filterOf(`${m[2].replace(/s$/, '')} you control`) || filterOf(`${SINGULAR(m[2])} you control`); return f ? { control: f, n: num(m[1]) } : null; }
   if ((m = /^you control no (.+)$/.exec(s))) { const f = filterOf(`${SINGULAR(m[1])} you control`) || filterOf(`${m[1].replace(/s$/, '')} you control`); return f ? { controlNone: f } : null; }
   if ((m = /^you control (?:an?|another) (.+?) with (power|toughness|mana value) (\d+) or (greater|less)$/.exec(s))) {
@@ -923,9 +931,11 @@ export function conditionOf(s) {
 }
 
 // Static abilities: anthems and granted keywords, for your creatures or the equipped one.
-const GRANTABLE = '(cantBlock|attacksEachCombat|unblockable|flying|haste|vigilance|trample|lifelink|deathtouch|reach|menace|first strike|double strike|indestructible|hexproof|shroud|melee|myriad|evolve|prowess|ward \\{\\d+\\})';
+const GRANTABLE = '(skulk|cantBlock|attacksEachCombat|unblockable|flying|haste|vigilance|trample|lifelink|deathtouch|reach|menace|first strike|double strike|indestructible|hexproof|shroud|melee|myriad|evolve|prowess|ward \\{\\d+\\})';
 const SINGULAR = (w) => ({ Elves: 'Elf', Dwarves: 'Dwarf', Wolves: 'Wolf', Werewolves: 'Werewolf', Thieves: 'Thief', Mice: 'Mouse', Octopi: 'Octopus', Harpies: 'Harpy', Allies: 'Ally', Fungi: 'Fungus', Sphinxes: 'Sphinx', Foxes: 'Fox', Lynxes: 'Lynx', Mercenaries: 'Mercenary', Homunculi: 'Homunculus', Djinn: 'Djinn', Phoenixes: 'Phoenix' }[w] || w.replace(/s$/, ''));
 function staticLine(line) {
+  // "During your turn, ~ has first strike.": the same as "As long as it's your turn"
+  if (/^During your turn, /.test(line)) return staticLine(line.replace(/^During your turn, /, "As long as it's your turn, "));
   // Player hexproof: "You have hexproof." (Metropolis Reformer); Shalai: "You, planeswalkers you control,
   // and other creatures you control have hexproof." (targets.js reads playerHexproof)
   if (line === 'You have hexproof.') return [{ playerHexproof: true }];
@@ -1398,6 +1408,8 @@ function draftScriptX(card) {
       if (count) { script.cdaPt = { count, ...(/^power is/.test(m[1]) && { powerOnly: true }) }; did = true; continue; }
     }
     if (spell && /^This spell costs \{1\} less to cast for each creature on the battlefield\.$/.test(line)) { script.costLess = 'perCreature'; did = true; continue; }
+    // "This spell costs {1} less to cast if you control a creature with a +1/+1 counter on it." (Prehistoric Turtlesaurus)
+    if ((m = /^This spell costs \{(\d)\} less to cast if (you .+)\.$/.exec(line)) && conditionOf(m[2]) && !/targets/.test(m[2])) { script.costLessIf = { n: Number(m[1]), if: conditionOf(m[2]) }; did = true; continue; }
     // "This spell costs {2} less to cast if it targets a tapped creature." (Fate of the Sun-Cryst, Ride's End)
     if (spell && (m = /^This spell costs \{(\d)\} less to cast if it targets a tapped (creature|permanent)\.$/.exec(line))) { script.costLessTapped = Number(m[1]); if (m[2] === 'creature') script.costLessTappedCreature = true; did = true; continue; }
     // "As an additional cost to cast this spell, sacrifice a land" (Harrow, Deadly Dispute)

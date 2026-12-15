@@ -46,7 +46,8 @@ const isArtifact = (st, o) => /\bArtifact\b/.test(o.live?.type || typeOf(st, o))
 const canBlock = (st, b, atk) => isCreature(st, b) && !b.tapped && !has(st, b, 'cantblock') && !has(st, atk, 'unblockable')
   && (!has(st, atk, 'flying') || has(st, b, 'flying') || has(st, b, 'reach'))
   && (!has(st, atk, 'fear') || isArtifact(st, b) || colors(st, b).includes('B'))
-  && (!has(st, atk, 'intimidate') || isArtifact(st, b) || colors(st, b).some((x) => colors(st, atk).includes(x)));
+  && (!has(st, atk, 'intimidate') || isArtifact(st, b) || colors(st, b).some((x) => colors(st, atk).includes(x)))
+  && (!has(st, atk, 'skulk') || pt(st, b)[0] <= pt(st, atk)[0]);
 
 
 // ---- Who and what to aim at ----------------------------------------------------------------

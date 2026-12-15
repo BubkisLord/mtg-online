@@ -77,6 +77,8 @@ function cantBlock(game, o, attacker) {
   if (attacker && hasKeyword(game, attacker, 'flying') && !hasKeyword(game, o, 'flying') && !hasKeyword(game, o, 'reach')) return `${game.cardName(attacker)} has flying`;
   if (attacker && hasKeyword(game, attacker, 'fear') && !isArtifact(game, o) && !colorsOf(game, o).includes('B')) return `${game.cardName(attacker)} has fear (only artifact or black creatures block it)`;
   if (attacker && hasKeyword(game, attacker, 'intimidate') && !isArtifact(game, o) && !colorsOf(game, o).some((c) => colorsOf(game, attacker).includes(c))) return `${game.cardName(attacker)} has intimidate (only artifact creatures or ones that share a colour block it)`;
+  // Skulk: only creatures with power no greater than its power block it
+  if (attacker && hasKeyword(game, attacker, 'skulk') && (characteristics(game, o).power ?? 0) > (characteristics(game, attacker).power ?? 0)) return `${game.cardName(attacker)} has skulk (creatures with greater power can't block it)`;
   if (attacker) { const why = evasion(game, o, attacker); if (why) return `${game.cardName(attacker)} ${why}`; }
   return null;
 }

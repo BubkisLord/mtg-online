@@ -8,6 +8,7 @@ import { KEYWORDS } from '../cards/keywords.js';
 import { GameError } from './errors.js';
 import { moveObject } from './zones.js';
 import { landsAllowed, landsFromSource, staticsOf, castFromTopStatics, lifeGained } from './statics.js';
+import { checkIf } from './triggers.js';
 
 export const COLORS = ['W', 'U', 'B', 'R', 'G', 'C'];
 const WUBRG = ['W', 'U', 'B', 'R', 'G'];
@@ -549,6 +550,8 @@ function reduced(game, o, cost, face = 0, targets = null) {
     cost = { ...cost, generic: cost.generic + coloured, pips: cost.pips.filter((x) => x.kind !== 'mana') };
   }
   if (tappedOk) n += lessTapped;
+  const lessIf = scriptOf(game, o)?.costLessIf; // "costs {1} less to cast if you control a creature with a +1/+1 counter on it"
+  if (lessIf && checkIf(game, lessIf.if, { controller: me, source: o.uid })) n += lessIf.n;
   return n ? { ...cost, less: (cost.less || 0) + n } : cost; // taken off the generic part, X included
 }
 
