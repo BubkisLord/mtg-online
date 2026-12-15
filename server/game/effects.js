@@ -23,7 +23,7 @@ import { shuffle } from './util.js';
 import { normCounterKind } from '../../public/counters.js';
 import { GameError } from './errors.js';
 import { putCounters } from './counters.js';
-import { lifeGained } from './statics.js';
+import { lifeGained, staticsOf } from './statics.js';
 
 // The script for an object as it would be cast (face: which half), or null when it is manual.
 // An ability on the stack is its own one-part script.
@@ -200,7 +200,7 @@ function look(game, ctx, n, reason, opts = {}) {
   const p = pl(game, ctx.controller);
   if (!p) return null;
   const past = reason === 'scry' ? 'scried' : reason === 'arrange' ? 'put the top cards back' : 'surveilled';
-  if (ctx.answer) return `${p.name} ${past} ${n}`;
+  if (ctx.answer) { if (reason === 'scry') record(game, { type: 'scry', pid: p.id, n }); return `${p.name} ${past} ${n}`; } // "Whenever you scry" (Celeborn)
   const uids = zoneList(game, 'library', p.id).slice(0, n);
   if (!uids.length) return null;
   p.peek = { uids, from: 'library', of: p.id, reason, resume: ctx.stackUid, ...(opts.mayShuffle && { mayShuffle: true }) };
@@ -845,7 +845,10 @@ const EFFECTS = {
       (game.trig ||= []).push({ type: 'move', from: null, to: 'battlefield', oldUid: null, newUid: o.uid, card: null, face: 0, controller: p.id, owner: p.id, token: true, creature: /\bCreature\b/.test(o.token.types), land: false, keywords: spec.keywords || [], counters: {} });
       if (ctx.stackUid) { const st = game.objects.get(ctx.stackUid); if (st) { st.created = o.uid; (st.createdAll ||= []).push(o.uid); } } // "…, then attach this Equipment to it"; "destroy all other creatures"
     }
-    return `${p.name} created ${n === 1 ? 'a' : n}${spec.tapped ? ' tapped' : ''} ${spec.pt ? `${spec.pt.join('/')} ` : ''}${spec.name} token${n === 1 ? '' : 's'}`;
+    // "If one or more tokens would be created under your control, those tokens plus an additional Food token are created instead." (Peregrin Took)
+    const extra = eff?.noExtraFood ? 0 : staticsOf(game, p.id).filter((s) => s.extraFood).length;
+    const food = extra ? EFFECTS.createToken(game, { ...ctx, controller: p.id }, { kind: 'Food', n: extra }, { noExtraFood: true }) : null;
+    return `${p.name} created ${n === 1 ? 'a' : n}${spec.tapped ? ' tapped' : ''} ${spec.pt ? `${spec.pt.join('/')} ` : ''}${spec.name} token${n === 1 ? '' : 's'}${food ? ` (and ${extra === 1 ? 'a' : extra} Food)` : ''}`;
   },
   // Amass Zombies N: put N +1/+1 counters on an Army you control; with none, first create a 0/0 black
   // Zombie Army token. { amass: { type: 'Zombie', n } }
@@ -1881,6 +1884,30 @@ const EFFECTS = {
     if (!eq) return null;
     eq.attachedTo = t.uid;
     return `${game.cardName(eq)} is now attached to ${game.cardName(t)}`;
+  },
+  // "reveal cards from the top of your library until you reveal a creature card that shares a creature type
+  // with it. Put that card into your hand and the rest on the bottom of your library in a random order." (Heirloom Blade)
+  revealUntilShares(game, ctx) {
+    const p = pl(game, ctx.controller);
+    const snap = ctx.event?.snap;
+    if (!p || !snap) return null;
+    const subs = (line) => (String(line).split(/\s+[—-]\s+/)[1] || '').split(/\s+/).filter(Boolean);
+    const want = subs(characteristics(game, snap).type);
+    if (!want.length) return null;
+    const lib = zoneList(game, 'library', p.id);
+    const seen = [];
+    let hit = null;
+    for (const u of [...lib]) {
+      const o = game.objects.get(u);
+      const line = game.card(o.card)?.type || '';
+      if (/\bCreature\b/.test(line) && (subs(line).some((t) => want.includes(t)) || /changeling/i.test((game.card(o.card)?.keywords || []).join(' ')))) { hit = o; break; }
+      seen.push(u);
+    }
+    const names = [...seen.map((u) => game.cardName(game.objects.get(u))), ...(hit ? [game.cardName(hit)] : [])];
+    if (names.length) game.emit('reveal', { pid: p.id, text: `${p.name} revealed ${names.join(', ')}.` }, { by: null, manual: false });
+    if (hit) moveObject(game, hit, 'hand', { by: null, quiet: true });
+    for (const u of shuffle(seen)) { lib.splice(lib.indexOf(u), 1); lib.push(u); }
+    return hit ? `${p.name} put ${game.cardName(hit)} into their hand` : `${p.name} revealed no creature card sharing a type`;
   },
   // Jace, Architect of Thought −8: "For each player, search that player's library for a nonland card and
   // exile it, then that player shuffles. You may cast those cards without paying their mana costs."

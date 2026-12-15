@@ -35,7 +35,6 @@ export const ME_SCRIPTS = {
   'Banquet Guests': { status: 'full', entersWith: { '+1/+1': 'X2' }, activated: [
     { cost: '{2}', sacrificeCost: 'artifact.you.Food', text: '{2}, Sacrifice a Food: This creature gains indestructible until end of turn.', do: [{ grantKeyword: 'indestructible', to: 'self' }] },
   ] }, // affinity for Foods: mana.js
-  'Bilbo, Birthday Celebrant': { status: 'partial', static: [{ lifeGainPlus: 1 }] }, // the 111-life search: by hand
   'Farmer Cotton': { status: 'full', triggers: [
     { on: 'etb', text: 'When this creature enters, create X 1/1 white Halfling creature tokens and X Food tokens.', do: [{ createToken: { ...HALFLING, n: { forEach: 'X', times: 1 } } }, { createToken: { ...FOOD, n: { forEach: 'X', times: 1 } } }] },
   ] },
@@ -335,4 +334,33 @@ export const ME_SCRIPTS = {
   ] }, // equip Halfling {1}, equip {4}: keywords
   'Arwen, Weaver of Hope': { status: 'full', static: [{ entersWith: { '+1/+1': { forEach: 'selfToughness', times: 1 } }, filter: 'creature.other' }] },
   'Seeds of Renewal': { status: 'full', costLess: 'perOpponent', spell: [{ target: 'card.yourGraveyard', upTo: 2, do: [{ toHand: true, to: 'target' }, { exileSpell: true }] }] },
+
+  // ---- Round G, second batch
+  'Crown of Gondor': { status: 'full', equipLess: { forEach: 'isMonarch', times: 3 }, static: [{ anthem: [{ forEach: 'creature.you', times: 1 }, { forEach: 'creature.you', times: 1 }], filter: 'creature.equipped' }], triggers: [
+    { on: 'etb', who: 'creature.you.Legendary', if: { noMonarch: true }, text: 'When a legendary creature you control enters, if there is no monarch, you become the monarch.', do: [{ monarch: true }] },
+  ] }, // equip {4}: keywords; {3} less while you're the monarch
+  "Marshal's Anthem": { status: 'full', kicker: true, static: [{ anthem: [1, 1], filter: 'creature.you' }], triggers: [
+    { on: 'etb', target: 'card.creature.yourGraveyard', upTo: 'kicked', text: 'When this enchantment enters, return up to X target creature cards from your graveyard to the battlefield, where X is the number of times this enchantment was kicked.', do: [{ reanimate: true }] },
+  ] },
+  'Door of Destinies': { status: 'full', chooseType: true, static: [{ anthem: [{ forEach: 'selfCounters:charge', times: 1 }, { forEach: 'selfCounters:charge', times: 1 }], filter: 'creature.you.chosenType' }], triggers: [
+    { on: 'youCastSpell', spell: 'spell.chosenType', text: 'Whenever you cast a spell of the chosen type, put a charge counter on this artifact.', do: [{ addCounter: { n: 1, kind: 'charge' }, to: 'self' }] },
+  ] },
+  'Verge Rangers': { status: 'full', static: [{ seeTop: true }, { playLandsFrom: 'libraryTop', if: { opponentMore: 'land' } }] },
+  'Heirloom Blade': { status: 'full', static: [{ anthem: [3, 1], filter: 'creature.equipped' }], triggers: [
+    { on: 'dies', who: 'equipped', text: 'Whenever equipped creature dies, you may reveal cards from the top of your library until you reveal a creature card that shares a creature type with it. Put that card into your hand and the rest on the bottom of your library in a random order.', do: [{ may: { prompt: 'reveal cards until a creature card that shares a creature type with it?', do: [{ revealUntilShares: true }] } }] },
+  ] },
+  'Peregrin Took': { status: 'full', static: [{ extraFood: true }], activated: [{ cost: '', sacrificeCost: 'permanent.you.Food', sacrificeN: 3, text: 'Sacrifice three Foods: Draw a card.', do: [{ draw: 1 }] }] },
+  'Celeborn the Wise': { status: 'full', triggers: [
+    { on: 'youAttack', if: { control: 'creature.attacking.you.Elf' }, text: 'Whenever you attack with one or more Elves, scry 1.', do: [{ scry: 1 }] },
+    { on: 'youScry', text: 'Whenever you scry, Celeborn gets +1/+1 until end of turn for each card looked at while scrying this way.', do: [{ pump: [eventN, eventN], to: 'self' }] },
+  ] },
+  'Trading Post': { status: 'full', activated: [
+    { cost: '{1}, {T}', discardCost: true, text: '{1}, {T}, Discard a card: You gain 4 life.', do: [{ gainLife: 4 }] },
+    { cost: '{1}, {T}', lifeCost: 1, text: '{1}, {T}, Pay 1 life: Create a 0/1 white Goat creature token.', do: [{ createToken: { name: 'Goat', pt: [0, 1], colors: ['W'], types: 'Token Creature — Goat', keywords: [], text: '' } }] },
+    { cost: '{1}, {T}', sacrificeCost: 'creature.you', target: 'card.artifact.yourGraveyard', text: '{1}, {T}, Sacrifice a creature: Return target artifact card from your graveyard to your hand.', do: [{ toHand: true }] },
+    { cost: '{1}, {T}', sacrificeCost: 'artifact.you', text: '{1}, {T}, Sacrifice an artifact: Draw a card.', do: [{ draw: 1 }] },
+  ] },
+  'Bilbo, Birthday Celebrant': { status: 'full', static: [{ lifeGainPlus: 1 }], activated: [
+    { cost: '{2}{W}{B}{G}, {T}', activeIf: { lifeAtLeast: 111 }, activeIfText: 'you need 111 or more life', text: '{2}{W}{B}{G}, {T}, Exile Bilbo: Search your library for any number of creature cards, put them onto the battlefield, then shuffle. Activate only if you have 111 or more life.', do: [{ exile: true, to: 'self' }, { search: { type: 'Creature', n: 99, to: 'battlefield' } }] },
+  ] },
 };

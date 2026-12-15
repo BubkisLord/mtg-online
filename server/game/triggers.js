@@ -276,6 +276,7 @@ function collect(game, ev) {
       if (hit) add(o.uid, o.card, o.controller, t, { ...ev, subject: ev.uid, subjectController: x?.controller });
     }
   }
+  if (ev.type === 'scry') each('youScry', (x) => x.controller === ev.pid && ev.n > 0);
   if (ev.type === 'discards') each('youDiscard', (x) => x.controller === ev.pid && ev.n > 0); // "one or more cards": once per discard
   // Magecraft: "Whenever you cast or copy an instant or sorcery spell" (a copy: Demonstrate, storm)
   if (ev.type === 'copySpell') {
@@ -402,6 +403,7 @@ function checkObjectIf(game, c, ctx) {
   if (c.attackedWith != null) return game.turn?.active === me && (game.turn?.attackedWith || 0) >= c.attackedWith;
   if (c.mainPhase) return game.turn?.active === me && ['main1', 'main2'].includes(game.turn?.step);
   if (c.monarch) return game.monarch === me;
+  if (c.lifeAtLeast != null) return (game.playerById(me)?.life ?? 0) >= c.lifeAtLeast; // Bilbo: "Activate only if you have 111 or more life"
   if (c.firstCombat) return (game.turn?.combats || 0) <= 1;
   if (c.xAtLeast != null) return countOf(game, 'X', { stackUid: ctx.stackUid, source: ctx.source }) >= c.xAtLeast;
   if (c.kicked) return (game.objects.get(ctx.source)?.kicked || 0) > 0; // "if it was kicked"
@@ -453,7 +455,7 @@ function place(game, t) {
   if (!def.target) { putAbility(game, { ...t, name }); return true; }
   const src = { uid: null, sourceUid: t.source, controller: t.controller, event: t.event };
   const legal = legalTargets(game, src, def, t.controller);
-  const [min0, max] = targetCount(def, game.objects.get(t.source)?.x ?? 0);
+  const [min0, max] = targetCount(def, def.upTo === 'kicked' ? game.objects.get(t.source)?.kicked || 0 : game.objects.get(t.source)?.x ?? 0); // "up to X, where X is the number of times it was kicked"
   const min = Math.min(min0, legal.length); // "tap X target creatures" with fewer there: all of them
   if (max === 0) { game.emit('trigger', { card: t.card, pid: t.controller, text: `${name}'s ability has X = 0 targets, so it does nothing.` }, { by: null, manual: false }); return true; }
   const optional = def.may || min === 0;
@@ -721,6 +723,8 @@ function abilityManaCost(game, o, def, targets) {
   }
   // "This ability costs {1} less to activate for each legendary creature you control": { less: count }
   if (def.less != null) cost.generic = Math.max(0, cost.generic - withAmounts(game, def.less, { controller: o.controller, source: o.uid }));
+  // "Equip {4}. This ability costs {3} less to activate if you're the monarch." (Crown of Gondor): { equipLess: count }
+  if (def.equip && scriptOf(game, o)?.equipLess != null) cost.generic = Math.max(0, cost.generic - withAmounts(game, scriptOf(game, o).equipLess, { controller: o.controller, source: o.uid }));
   if (def.equip && targets?.[0]) {
     const t = game.objects.get(targets[0]);
     const less = (scriptOf(game, t)?.static || []).reduce((n, s) => n + (s.equipCostLess || 0), 0);

@@ -71,7 +71,7 @@ export const isLegalTarget = (game, src, part, t, controller = src.controller) =
 const ANY = 99;
 export const targetCount = (part, x = null) => {
   if (part.target2) return [part.upTo2 ? 1 : 2, 2];
-  if (part.upTo != null) return [0, part.upTo === 'X' ? x ?? ANY : part.upTo];
+  if (part.upTo != null) return [0, part.upTo === 'X' || part.upTo === 'kicked' ? x ?? ANY : part.upTo];
   if (part.count === 'X') return x == null ? [0, ANY] : [x, x];
   return [part.count || 1, part.count || 1];
 };

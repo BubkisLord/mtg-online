@@ -54,7 +54,7 @@ const attackWith = (g, p, uids, target) => {
 };
 
 test('the Food and Fellowship cards are scripted', () => {
-  for (const [name] of EXTRA.filter(([n]) => !/Test$/.test(n))) assert.equal(scriptStatus(db.named(name)), name === 'Bilbo, Birthday Celebrant' ? 'partial' : 'full', name);
+  for (const [name] of EXTRA.filter(([n]) => !/Test$/.test(n))) assert.equal(scriptStatus(db.named(name)), 'full', name);
 });
 
 test('Fumigate gains 1 life per creature destroyed; Fell the Mighty spares the small', () => {
