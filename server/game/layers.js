@@ -194,6 +194,7 @@ function compute(game, o) {
 function animated(c, anim, keywords) {
   let [main, sub = ''] = c.type.split(/\s*—\s*/);
   if (anim.artifact && !/\bArtifact\b/.test(main)) main = main.replace(/^((?:Legendary |Snow |Basic )*)/, '$1Artifact ');
+  if (anim.main) { main = anim.main; sub = ''; } // "becomes a legendary 4/4 red Dragon creature": it stops being what it was
   if (!/\bCreature\b/.test(main)) main = /\bLand\b/.test(main) ? main.replace(/\bLand\b/, 'Land Creature') : `${main} Creature`;
   for (const t of anim.types || []) if (!new RegExp(`\\b${t}\\b`).test(sub)) sub = `${sub} ${t}`.trim();
   c.type = sub ? `${main} — ${sub}` : main;

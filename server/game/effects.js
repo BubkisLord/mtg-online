@@ -345,6 +345,44 @@ export const EFFECTS = {
     const src = game.objects.get(ctx.source);
     return who(game, ctx, eff.to).map((t) => dealDamage(game, src?.zone === 'battlefield' ? src : null, t, n, ctx)).filter(Boolean).join(', ') || null;
   },
+  // "Each Dragon you control deals damage equal to its power to target player" (Sarkhan the Mad), "each
+  // Dragon you control deals 1 damage to that creature" (Sarkhan the Masterless): every permanent the
+  // filter matches is a source of its own. { eachDeals: { filter, n? (else its power) }, to }
+  eachDeals(game, ctx, spec, eff) {
+    const srcs = game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => isCreature(game, o) && matches(game, spec.filter, o, { controller: ctx.controller, source: ctx.source }));
+    if (!srcs.length) return 'nothing to deal the damage';
+    const out = [];
+    for (const t of who(game, ctx, eff.to)) for (const o of srcs) {
+      const n = spec.n ?? Math.max(0, characteristics(game, o).power || 0);
+      if (n > 0) out.push(dealDamage(game, o, t, n, ctx));
+    }
+    return out.filter(Boolean).join(', ') || null;
+  },
+  // "Target creature's controller sacrifices it" (Sarkhan the Mad): { sacrificeIt: true, to: 'target' }
+  sacrificeIt(game, ctx, _v, eff) {
+    const out = [];
+    for (const t of who(game, ctx, eff.to || 'target')) {
+      const o = objOf(game, t);
+      if (!o || o.zone !== 'battlefield') continue;
+      moveObject(game, o, 'graveyard', { by: o.controller, quiet: true, sacrifice: true });
+      out.push(`${game.playerName(o.controller)} sacrificed ${game.cardName(o)}`);
+    }
+    return out.join('; ') || null;
+  },
+  // Sarkhan the Mad's 0: "Reveal the top card of your library and put it into your hand. ~ deals damage to
+  // himself equal to that card's mana value." { topToHandSelfDamage: true }
+  topToHandSelfDamage(game, ctx) {
+    const p = pl(game, ctx.controller);
+    const top = p && zoneList(game, 'library', p.id)[0];
+    if (!top) return 'the library is empty';
+    const card = game.objects.get(top);
+    const mv = manaValueOf(game, card);
+    const name = game.cardName(card);
+    moveObject(game, card, 'hand', { by: p.id, quiet: true });
+    const src = game.objects.get(ctx.source);
+    const hit = src?.zone === 'battlefield' && mv > 0 ? dealDamage(game, src, src.uid, mv, ctx) : null;
+    return `${p.name} revealed ${name} (mana value ${mv}) and put it into their hand${hit ? `; ${hit}` : ''}`;
+  },
   // "deals 3 damage divided as you choose among one, two, or three targets" (Inferno Titan): split evenly,
   // the rest to the targets chosen first (3 among two: 2 to the first, 1 to the second)
   damageDivided(game, ctx, n) {
