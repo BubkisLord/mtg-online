@@ -1011,10 +1011,26 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     }
   }
 
+  // The untap step: the active player's permanents straighten one after another, not all at once.
+  // The delay goes on before the class changes, so the transition picks it up.
+  function staggerUntap(state) {
+    if (!ctx.settings.duration || ctx.settings.reduce) return;
+    const was = ctx.shownState?.objects || {};
+    let i = 0;
+    for (const uid of state.zones?.battlefield || []) {
+      if (!was[uid]?.tapped || state.objects[uid]?.tapped) continue;
+      const tilt = ctx.nodes.get(uid)?.querySelector('.tb-tilt');
+      if (!tilt) continue;
+      tilt.style.transitionDelay = `${Math.min(i++, 12) * 45}ms`;
+      setTimeout(() => { tilt.style.transitionDelay = ''; }, 1200);
+    }
+  }
+
   // ---------- render ----------
   function render(events) {
     const { state } = ctx;
     const before = events?.length ? snapshot(ctx) : null;
+    if (before && events.some((e) => e.type === 'turn')) staggerUntap(state);
     root.dataset.phase = state.phase;
     el.railhead.querySelector('.tb-tn-code').textContent = state.code || '';
     root.classList.toggle('spectator', !ctx.me);
@@ -1214,7 +1230,12 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     const bar = box.querySelector('.tb-wbar i');
     box._anim?.cancel();
     const from = Math.min(1, pr.endsIn / pr.length);
-    box._anim = bar.animate([{ transform: `scaleX(${from})` }, { transform: 'scaleX(0)' }], { duration: Math.max(1, pr.endsIn), fill: 'forwards', easing: 'linear' });
+    // the last second warms to red, so a pass-or-respond moment doesn't slip by unnoticed
+    const dur = Math.max(1, pr.endsIn);
+    const warm = Math.max(0, Math.min(1, 1 - 1200 / dur));
+    box._anim = bar.animate(warm > 0 && !holding.length
+      ? [{ transform: `scaleX(${from})`, filter: 'none' }, { filter: 'none', offset: warm }, { transform: 'scaleX(0)', filter: 'hue-rotate(-38deg) saturate(1.9) brightness(1.1)' }]
+      : [{ transform: `scaleX(${from})` }, { transform: 'scaleX(0)' }], { duration: dur, fill: 'forwards', easing: 'linear' });
   }
 
   const counterResponses = () => (ctx.state.mana?.responses || []).filter((r) => r.counter);

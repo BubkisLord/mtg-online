@@ -836,6 +836,7 @@ Simplifications, for now: attack triggers resolve before blockers are declared (
 - [x] A player going out while the game goes on (free-for-all, Commander): their plate shakes, a crack runs across it and it greys; a red band says "Cora is out", why (out of life, conceded …) and how many are left, and the next turn's band waits for it. Plate shakes move with `translate` now, so a duel plate keeps its centring (`test/table-feedback.test.js`).
 - [x] The results screen arrives in beats: the table dims (and greys on a defeat), the crest drops in (light turns behind it on a win), the title lands, then each player's row slides in with their life counting up and their life line drawing itself; the winner's row glows.
 - [x] Mana added to a pool flies there as its symbol, from the land (or other permanent) just tapped for it, and the pool's pip pops; mana from a ritual or the + button just pops the pip (`test/table-feedback.test.js`).
+- [x] The response window's timer bar warms to red over its last second, and in the untap step a player's permanents straighten one after another instead of all at once.
 
 *Learning (game-night feedback, 14 Dec 2026)*
 
