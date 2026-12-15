@@ -83,7 +83,7 @@ async function fillCards(root) {
     pv.getCardByName(slot.dataset.card).then((card) => {
       if (!card || !slot.isConnected) return;
       try {
-        slot.innerHTML = renderCard(card, { size: 'hand' });
+        slot.replaceChildren(renderCard(card, { size: 'hand' }));
         slot._card = card;
         slot.classList.add('has-card');
       } catch { /* leave the name */ }
