@@ -345,6 +345,14 @@ export const EFFECTS = {
     const src = game.objects.get(ctx.source);
     return who(game, ctx, eff.to).map((t) => dealDamage(game, src?.zone === 'battlefield' ? src : null, t, n, ctx)).filter(Boolean).join(', ') || null;
   },
+  // "deals 3 damage divided as you choose among one, two, or three targets" (Inferno Titan): split evenly,
+  // the rest to the targets chosen first (3 among two: 2 to the first, 1 to the second)
+  damageDivided(game, ctx, n) {
+    const src = game.objects.get(ctx.source);
+    const ts = (ctx.targets || []).filter((t) => t != null);
+    const base = Math.floor(n / Math.max(1, ts.length)), extra = n - base * ts.length;
+    return ts.map((t, i) => dealDamage(game, src?.zone === 'battlefield' ? src : null, t, base + (i < extra ? 1 : 0), ctx)).filter(Boolean).join(', ') || null;
+  },
   // Destroy: to the graveyard, unless indestructible.
   // "If that creature would die this turn, exile it instead" (zones.js moveObject reads the mark)
   // Hideaway's second half: "You may play the exiled card without paying its mana cost if …": the card

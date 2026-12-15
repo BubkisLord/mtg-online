@@ -103,6 +103,12 @@ export function slotsStillLegal(game, src, part, ts, controller = src.controller
 // one way to choose. Throws when the choice is missing or wrong. `auto`: pick the first legal ones
 // when nothing was named (counters: the top spell; the table's old one-click Counter).
 export function pickTargets(game, src, part, wanted, { name = 'It', controller = src.controller, auto = false } = {}) {
+  // "If you cast this spell during your main phase, you may exile up to one other target …" (Return to
+  // Dust): outside your main phase the second target isn't there to choose
+  if (part.target2 && part.target2MainPhase && !(game.turn?.active === controller && ['main1', 'main2'].includes(game.turn?.step))) {
+    part = { ...part, target2: undefined, upTo2: undefined };
+    if (Array.isArray(wanted) && wanted.length > 1) throw new GameError(`${name}: the second target needs it cast in your main phase`);
+  }
   const legal = legalTargets(game, src, part, controller);
   const [min, max] = targetCount(part, src.x ?? null);
   if (part.target2) {

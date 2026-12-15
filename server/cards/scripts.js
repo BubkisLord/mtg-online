@@ -31,6 +31,9 @@ export const SCRIPTS = {
   Absorb: { status: 'full', spell: [{ target: 'spell', do: [{ counter: 'target' }, { gainLife: 3 }] }] },
   Dissolve: { status: 'full', spell: [{ target: 'spell', do: [{ counter: 'target' }, { scry: 1 }] }] },
 
+  // The second target only when cast in your main phase (targets.js pickTargets)
+  'Return to Dust': { status: 'full', spell: [{ target: 'artifact|enchantment', target2: 'artifact|enchantment', upTo2: true, target2MainPhase: true, do: [{ exile: true, to: 'target1' }, { exile: true, to: 'target2' }] }] },
+
   // ---- Land rules (M2)
   Explore: { status: 'full', spell: [{ do: [{ extraLand: 1 }, { draw: 1 }] }] },
   Exploration: { status: 'full', static: [{ extraLands: 1 }] },

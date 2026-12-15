@@ -802,6 +802,13 @@ export function freeEquip(game, pid) {
   return allStatics(game).some((s) => s.freeEquip && s.controller === pid);
 }
 
+// What a "Tap N untapped … you control" cost may tap: tokens and noncreatures first, so the creatures stay free.
+function tapCandidates(game, pid, o, def, c = parseAbilityCost(def.cost)) {
+  return game.zones.battlefield.map((u) => game.objects.get(u))
+    .filter((x) => !x.tapped && !(c.tap && x.uid === o.uid) && matches(game, def.tapCost.filter, x, { controller: pid, source: o.uid }))
+    .sort((x, y) => (characteristics(game, x).creature ? 1 : 0) - (characteristics(game, y).creature ? 1 : 0) || (y.token ? 1 : 0) - (x.token ? 1 : 0));
+}
+
 // Crew: an untapped creature you control other than the Vehicle; their total power.
 const crewable = (game, x, pid, vehicle) => !!x && x.zone === 'battlefield' && x.controller === pid && !x.tapped && x.uid !== vehicle.uid && characteristics(game, x).creature;
 const crewPower = (game, xs) => xs.reduce((n, x) => n + Math.max(0, characteristics(game, x).power || 0), 0);
@@ -836,6 +843,15 @@ export function activate(game, p, a) {
     discard = a.discard != null ? game.objects.get(a.discard) : null;
     if (!discard || discard.zone !== 'hand' || discard.owner !== p.id || discard.uid === o.uid) throw new GameError(`Choose a card to discard for ${name}'s ability`);
   }
+  // "Tap two untapped artifacts you control": the ones named (a.tapFor), else the first that fit, tokens first
+  let tapFor = null;
+  if (ab.def.tapCost) {
+    const { filter, n } = ab.def.tapCost;
+    const fits = (x) => !!x && x.zone === 'battlefield' && !x.tapped && !(c.tap && x.uid === o.uid) && matches(game, filter, x, { controller: p.id, source: o.uid });
+    const named = [...new Set([].concat(a.tapFor ?? []))].map((u) => game.objects.get(u));
+    tapFor = named.length ? named : tapCandidates(game, p.id, o, ab.def, c).slice(0, n);
+    if (tapFor.length !== n || !tapFor.every(fits)) throw new GameError(`${name}: tap ${n} untapped ${filter.split('.')[0]}${n > 1 ? 's' : ''} you control`);
+  }
   // Crew N: the untapped creatures named, other than this, with total power N or more
   let crew = null;
   if (ab.def.station) { // Station: exactly one other untapped creature
@@ -860,6 +876,7 @@ export function activate(game, p, a) {
   if (ab.def.lifeCost != null) p.life -= lifeCostOf(game, p, ab.def);
   if (ab.def.removeCounters) { const { kind, n } = ab.def.removeCounters; o.counters[kind] = (o.counters[kind] || 0) - n; if (o.counters[kind] <= 0) delete o.counters[kind]; }
   for (const x of crew || []) x.tapped = true;
+  for (const x of tapFor || []) x.tapped = true;
   o.activatedTurn = game.turn?.number;
   if (/\bArtifact\b/.test(characteristics(game, o).type)) p.artifactAbilityTurn = game.turn?.number;
   if (ab.def.equip) p.equipTurn = game.turn?.number; // only the first equip each turn can be free
@@ -908,7 +925,7 @@ export function abilitiesFor(game, pid) {
       const sacrifice = ab.def.sacrificeCost ? game.zones.battlefield.filter((u) => matches(game, ab.def.sacrificeCost, game.objects.get(u), { controller: pid, source: o.uid })) : null;
       const hand = ab.def.discardCost ? (game.zones.byPlayer[pid]?.hand || []).filter((u) => u !== o.uid) : null;
       const crew = ab.def.crew || ab.def.station ? game.zones.battlefield.map((u) => game.objects.get(u)).filter((x) => crewable(game, x, pid, o)) : null;
-      const why2 = why || (sacrifice && sacrifice.length < (ab.def.sacrificeN || 1) ? 'nothing to sacrifice' : null) || (hand && !hand.length ? 'no card to discard' : null) || (crew && crewPower(game, crew) < (ab.def.crew || 0) ? `not enough power to crew ${ab.def.crew}` : null) || (ab.def.station && !crew.length ? 'no other untapped creature to tap' : null);
+      const why2 = why || (sacrifice && sacrifice.length < (ab.def.sacrificeN || 1) ? 'nothing to sacrifice' : null) || (hand && !hand.length ? 'no card to discard' : null) || (crew && crewPower(game, crew) < (ab.def.crew || 0) ? `not enough power to crew ${ab.def.crew}` : null) || (ab.def.station && !crew.length ? 'no other untapped creature to tap' : null) || (ab.def.tapCost && tapCandidates(game, pid, o, ab.def).length < ab.def.tapCost.n ? `not enough untapped ${ab.def.tapCost.filter.split('.')[0]}s to tap` : null);
       if (ab.def.loyaltyX) maxX = o.counters?.loyalty || 0;
       return { index: ab.index, text: ab.text, cost: ab.def.cost, ...((cost.x || ab.def.loyaltyX) && { hasX: true, maxX }), ...(ab.def.loyalty != null && { loyalty: ab.def.loyaltyX ? '−X' : ab.def.loyalty }), ...(ab.def.manual && { manual: true }), ok: !why2 && !!pay && (!targets || canTarget(game, src, ab.def, pid)), why: why2, targets, upTo: ab.def.upTo ?? null, ...(ab.def.lifeCost != null && { life: lifeCostOf(game, p, ab.def) }), ...(ab.def.removeCounters && { removeCounters: ab.def.removeCounters }), ...(ab.def.from && { from: ab.def.from }), ...(ab.def.speed && { speed: ab.def.speed }), ...(sacrifice && { sacrifice, ...(ab.def.sacrificeN > 1 && { sacrificeN: ab.def.sacrificeN }) }), ...(hand && { discard: hand }),
         ...(crew && { crew: { n: ab.def.crew || 0, ...(ab.def.station && { one: true }), creatures: crew.map((x) => ({ uid: x.uid, power: Math.max(0, characteristics(game, x).power || 0) })) } }) };
