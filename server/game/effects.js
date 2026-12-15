@@ -937,6 +937,41 @@ export const EFFECTS = {
     }
     return `${p.name} looked at the top ${top.length}: ${got || 'took nothing'}, the rest ${spec.rest === 'graveyard' ? 'into their graveyard' : 'on the bottom'}`;
   },
+  // Expressive Iteration: "Look at the top three cards of your library. Put one of them into your hand, put
+  // one of them on the bottom of your library, and exile one of them. You may play the exiled card this turn."
+  // Two choices: the card for the hand, then (of the other two) the one to exile.
+  lookHandBottomExile(game, ctx) {
+    const p = pl(game, ctx.controller);
+    if (!p) return null;
+    const st = game.objects.get(ctx.stackUid)?.resolving || {};
+    const lib = zoneList(game, 'library', p.id);
+    const opts = (us) => us.map((u) => ({ value: u, label: game.cardName(game.objects.get(u)), card: game.objects.get(u).card }));
+    if (!st.ei) {
+      const top = lib.slice(0, 3);
+      if (!top.length) return `${p.name}'s library is empty`;
+      st.ei = { top, said: [] };
+      return { wait: { pid: p.id, kind: 'resolve', private: true, must: true, prompt: `${ctx.name}: put one of these into your hand.`, options: opts(top), min: 1, max: 1 } };
+    }
+    const left = st.ei.top.filter((u) => game.objects.get(u)?.zone === 'library');
+    if (!st.ei.handDone) {
+      st.ei.handDone = true;
+      const pick = left.includes(ctx.answer?.[0]) ? ctx.answer[0] : left[0];
+      if (pick) { moveObject(game, game.objects.get(pick), 'hand', { by: null, quiet: true }); st.ei.said.push('one card into their hand'); }
+      const rest = left.filter((u) => u !== pick);
+      if (rest.length >= 2) return { wait: { pid: p.id, kind: 'resolve', private: true, must: true, prompt: `${ctx.name}: exile one (you may play it this turn); the other goes to the bottom.`, options: opts(rest), min: 1, max: 1 } };
+      ctx = { ...ctx, answer: null };
+    }
+    const now = st.ei.top.filter((u) => game.objects.get(u)?.zone === 'library');
+    const ex = now.length >= 2 ? (now.includes(ctx.answer?.[0]) ? ctx.answer[0] : now[0]) : null;
+    if (ex) {
+      const { obj } = moveObject(game, game.objects.get(ex), 'exile', { by: null, quiet: true });
+      if (obj) { obj.playableBy = { pid: p.id, turn: game.turn?.number }; st.ei.said.push(`exiled ${game.cardName(obj)} (playable this turn)`); }
+    }
+    for (const u of now.filter((x) => x !== ex)) { lib.splice(lib.indexOf(u), 1); lib.push(u); st.ei.said.push('one on the bottom'); }
+    const said = st.ei.said;
+    delete st.ei;
+    return `${p.name} looked at the top three: ${said.join(', ')}`;
+  },
   // You lose N life (Night's Whisper).
   loseLife(game, ctx, n, eff) {
     const out = [];

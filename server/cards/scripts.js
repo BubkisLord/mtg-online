@@ -31,6 +31,12 @@ export const SCRIPTS = {
   Absorb: { status: 'full', spell: [{ target: 'spell', do: [{ counter: 'target' }, { gainLife: 3 }] }] },
   Dissolve: { status: 'full', spell: [{ target: 'spell', do: [{ counter: 'target' }, { scry: 1 }] }] },
 
+  // Its two mana abilities come from the text (mana.js); "Dragon creature card or Ugin planeswalker card"
+  'Haven of the Spirit Dragon': { status: 'full', activated: [{ cost: '{2}, {T}, sacrifice', target: 'card.yourGraveyard.Dragon/Ugin', text: '{2}, {T}, Sacrifice this land: Return target Dragon creature card or Ugin planeswalker card from your graveyard to your hand.', do: [{ toHand: true }] }] },
+  'Expressive Iteration': { status: 'full', spell: [{ do: [{ lookHandBottomExile: true }] }] },
+  // "for each opponent who drew a card this way": every opponent is asked to draw
+  'Cut a Deal': { status: 'full', spell: [{ do: [{ draw: 1, to: 'eachOpponent' }, { draw: { forEach: 'opponents', times: 1 } }] }] },
+  'Mirage Mirror': { status: 'full', activated: [{ cost: '{2}', target: 'artifact|creature|enchantment|land', text: '{2}: This artifact becomes a copy of target artifact, creature, enchantment, or land until end of turn.', do: [{ becomeCopy: { until: 'eot' }, of: 'target', to: 'self' }] }] },
   // Remembers the players it hit this turn (combat.js); {X} reads the value paid
   'Steel Hellkite': { status: 'full', activated: [
     { cost: '{2}', text: '{2}: Steel Hellkite gets +1/+0 until end of turn.', do: [{ pump: [1, 0], to: 'self' }] },
