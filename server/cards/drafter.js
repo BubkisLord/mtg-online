@@ -34,6 +34,8 @@ export function targetPhrase(s) {
   // "target creature you control other than ~": another target creature you control
   if (/^target .+ other than ~$/i.test(s.trim())) return targetPhrase(s.trim().replace(/^target /i, 'another target ').replace(/ other than ~$/, ''));
   // "up to two target …", "two target …", "X target …" / "up to X target …" (X: the sentinel, while drafting)
+  // "up to one other target creature": up to one, another
+  { const o = /^up to (one|two|three) other target (.+)$/i.exec(s.trim()); if (o) { const r = targetPhrase(`another target ${o[2]}`); return r && r.upTo == null ? { ...r, upTo: num(o[1]) } : null; } }
   let m = /^(?:(up to (one|two|three|four|five|7777)) |(two|three|four|five|7777) )?(?:another )?target (.+)$/i.exec(s.trim());
   if (/^any target$/i.test(s.trim())) return { filter: 'any' };
   if (!m) return null;
@@ -519,6 +521,8 @@ export function sentence(s, ctx = {}) {
   // Path to Exile, Assassin's Trophy: "Its controller may search their library for a basic land card, put
   // it onto the battlefield (tapped), then shuffle." (they pick, or find nothing)
   if (ctx.it === 'target' && (m = /^(?:its|that (?:creature|permanent)'s) controller may search their library for a basic land card, put (?:it|that card) onto the battlefield( tapped)?, then shuffle$/i.exec(s))) return { effects: [{ search: { type: 'Basic Land', to: 'battlefield', ...(m[1] && { tapped: true }), who: 'targetController' } }] };
+  // "When ~ dies, put its counters on target creature you control." (Essence Channeler): the counters it had
+  if (ctx.on?.includes('dies') && (m = /^put (?:its|~'s) counters on (target .+)$/i.exec(s)) && targetPhrase(m[1])) return { target: targetPhrase(m[1]), effects: [{ countersFromEvent: true }] };
   // Reality Shift: "Its controller manifests the top card of their library." (a face-down 2/2)
   if (ctx.it === 'target' && /^(?:its|that (?:creature|permanent)'s) controller manifests the top card of their library$/i.test(s)) return { effects: [{ manifest: 'targetController' }] };
   if (/^manifest the top card of your library$/i.test(s)) return { effects: [{ manifest: 'you' }] };
@@ -776,6 +780,9 @@ function singularPhrase(p) {
 export function triggerOn(words) {
   const w = words.replace(/^[A-Z][A-Za-z' ]+ — /, '');
   if (FIXED[w]) return [{ on: FIXED[w] }];
+  // Eerie: "Whenever an enchantment you control enters and whenever you fully unlock a Room": the enchantment
+  // half; Rooms are unlocked by hand, so that half is left to the players
+  if (/ and whenever you fully unlock a Room$/.test(w)) return triggerOn(w.replace(/ and whenever you fully unlock a Room$/, ''));
   // Counters: "Whenever you put one or more +1/+1 counters on ~", "Whenever one or more -1/-1 counters
   // are put on a creature", "Whenever a +1/+1 counter is put on ~" (once for each batch put together)
   const ct = /^Whenever (?:(you) put one or more ((?:[+-]\d\/[+-]\d|[a-z]+) )?counters on|one or more ((?:[+-]\d\/[+-]\d|[a-z]+) )?counters are put on|an? ((?:[+-]\d\/[+-]\d|[a-z]+) )?counter is put on) (.+)$/.exec(w);
@@ -898,6 +905,7 @@ export function conditionOf(s) {
   if (/^a permanent left the battlefield under your control this turn$/.test(s)) return { revolt: true }; // Revolt
   if (/^a Food entered the battlefield under your control this turn$/.test(s)) return { foodEntered: true };
   if (/^you created a token this turn$/.test(s)) return { tokenMade: true }; // Idol of Oblivion
+  if (/^you've lost life this turn$/.test(s)) return { lostLife: true }; // Essence Channeler
   if ((m = /^you(?:'ve)? gained (\d+) or more life this turn$/.exec(s))) return { gainedLife: Number(m[1]) };
   if (/^you've cast a noncreature spell this turn$/.test(s)) return { castNoncreature: true };
   if (/^it's your (?:main phase|precombat main phase)$/.test(s)) return { mainPhase: true };
@@ -913,6 +921,10 @@ export function conditionOf(s) {
 const GRANTABLE = '(cantBlock|attacksEachCombat|unblockable|flying|haste|vigilance|trample|lifelink|deathtouch|reach|menace|first strike|double strike|indestructible|hexproof|shroud|melee|myriad|evolve|prowess|ward \\{\\d+\\})';
 const SINGULAR = (w) => ({ Elves: 'Elf', Dwarves: 'Dwarf', Wolves: 'Wolf', Werewolves: 'Werewolf', Thieves: 'Thief', Mice: 'Mouse', Octopi: 'Octopus', Harpies: 'Harpy', Allies: 'Ally', Fungi: 'Fungus', Sphinxes: 'Sphinx', Foxes: 'Fox', Lynxes: 'Lynx', Mercenaries: 'Mercenary', Homunculi: 'Homunculus', Djinn: 'Djinn', Phoenixes: 'Phoenix' }[w] || w.replace(/s$/, ''));
 function staticLine(line) {
+  // Player hexproof: "You have hexproof." (Metropolis Reformer); Shalai: "You, planeswalkers you control,
+  // and other creatures you control have hexproof." (targets.js reads playerHexproof)
+  if (line === 'You have hexproof.') return [{ playerHexproof: true }];
+  if (line === 'You, planeswalkers you control, and other creatures you control have hexproof.') return [{ playerHexproof: true }, { grant: ['hexproof'], filter: 'planeswalker.you' }, { grant: ['hexproof'], filter: 'creature.you.other' }];
   // Mana auras: "Whenever enchanted land is tapped for mana, its controller adds an additional one mana of
   // any color" (Fertile Ground) / "{G}" (Wild Growth); "Whenever you tap a land for mana, add one mana of any
   // type that land produced." (Mirari's Wake). The auto-payer counts the extra mana (mana.js).
@@ -1388,6 +1400,8 @@ function draftScriptX(card) {
     if (sacCost && !sacCost.upTo && !sacCost.count) { script.additional = { ...script.additional, sacrifice: sacCost.filter }; did = true; continue; }
     if (spell && /^As an additional cost to cast (?:~|this spell), pay X life\.$/.test(line)) { script.additional = { ...script.additional, xLife: true }; did = true; continue; }
     if (/^As an additional cost to cast (?:~|this spell), discard a card\.$/.test(line)) { script.additional = { ...script.additional, discard: 1 }; did = true; continue; }
+    // Giada: "Each other Angel you control enters with an additional +1/+1 counter on it for each Angel you already control."
+    if (!spell && (m = /^Each other ([A-Z][a-z]+) you control enters with an additional \+1\/\+1 counter on it for each \1 you already control\.$/.exec(line))) { (script.static ||= []).push({ entersWith: { '+1/+1': { forEach: `creature.${m[1]}.you`, less: 1 } }, filter: `creature.${m[1]}.you.other` }); did = true; continue; }
     // "Each other creature you control of the chosen type enters with an additional +1/+1 counter on it"
     if (!spell && (m = /^(?:Each (other )?)?(.+?) enters? with an additional ([+-]1\/[+-]1) counter on it\.$/.exec(line))) {
       const phrase = /^[A-Z][a-z]+ (?:creatures? )?you control/.test(m[2]) && !/^(Nontoken|Token|Creatures?)\b/.test(m[2]) ? m[2] : m[2][0].toLowerCase() + m[2].slice(1);
@@ -1452,6 +1466,7 @@ function draftScriptX(card) {
     // The top of your library: look at it any time, play lands from it, cast creature spells from it
     if (!spell && /^You may look at the top card of your library any time\.$/.test(line)) { (script.static ||= []).push({ seeTop: true }); did = true; continue; }
     if (!spell && /^You may play lands from the top of your library\.$/.test(line)) { (script.static ||= []).push({ playLandsFrom: 'libraryTop' }); did = true; continue; }
+    if (!spell && /^You may play lands from your graveyard\.$/.test(line)) { (script.static ||= []).push({ playLandsFrom: 'graveyard' }); did = true; continue; }
     if (!spell && /^Play with the top card of your library revealed\.$/.test(line)) { (script.static ||= []).push({ revealTop: true }); did = true; continue; }
     if (!spell && /^Coven — As long as you control three or more creatures with different powers, you may cast creature spells from the top of your library\.$/.test(line)) { (script.static ||= []).push({ castFromTop: { creature: true }, if: 'coven' }); did = true; continue; }
     if (!spell && (m = /^You may cast creature spells( of the chosen type| with power (\d+) or greater)? from the top of your library\.( If you cast a creature spell this way, it gains haste until end of turn\.)?$/.exec(line))) {
