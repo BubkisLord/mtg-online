@@ -15,18 +15,18 @@ export const MARVEL_SCRIPTS = {
     { on: 'etb', who: 'creature.you.other', text: 'Whenever another creature you control enters, you gain 1 life.', do: [{ gainLife: 1 }] },
     { on: 'etb', who: 'creature.you.other.Spider', text: "If it's a Spider, put a +1/+1 counter on it.", do: [{ addCounter: 1, to: 'eventObject' }] },
   ] },
-  // fronts: transforming is by hand
-  'Peter Parker': { status: 'partial', triggers: [
+  // fronts: "Transform ~" as a sorcery-speed ability
+  'Peter Parker': { status: 'full', activated: [{ cost: '{1}{G}{W}{U}', speed: 'sorcery', text: '{1}{G}{W}{U}: Transform Peter Parker. Activate only as a sorcery.', do: [{ transformSelf: true }] }], triggers: [
     { on: 'etb', text: 'When Peter Parker enters, create a 2/1 green Spider creature token with reach.', do: [{ createToken: SPIDER }] },
   ] },
-  'Miles Morales': { status: 'partial', triggers: [
+  'Miles Morales': { status: 'full', activated: [{ cost: '{3}{R}{G}{W}', speed: 'sorcery', text: '{3}{R}{G}{W}: Transform Miles Morales. Activate only as a sorcery.', do: [{ transformSelf: true }] }], triggers: [
     { on: 'etb', target: 'creature', upTo: 2, text: 'When Miles Morales enters, put a +1/+1 counter on each of up to two target creatures.', do: [{ addCounter: 1 }] },
   ] },
-  'Eddie Brock': { status: 'partial', triggers: [
+  'Eddie Brock': { status: 'full', activated: [{ cost: '{3}{B}{R}{G}', speed: 'sorcery', text: '{3}{B}{R}{G}: Transform Eddie Brock. Activate only as a sorcery.', do: [{ transformSelf: true }] }], triggers: [
     { on: 'etb', target: 'card.creature.yourGraveyard.mvLe1', text: 'When Eddie Brock enters, return target creature card with mana value 1 or less from your graveyard to the battlefield.', do: [{ reanimate: true }] },
   ] },
-  // web-slinging: by hand
-  'Spider-Man India': { status: 'partial', triggers: [
+  // web-slinging: keywords.js
+  'Spider-Man India': { status: 'full', triggers: [
     { on: 'youCastSpell', spell: 'spell.creature', target: 'creature.you', text: "Pavitr's Sevā — Whenever you cast a creature spell, put a +1/+1 counter on target creature you control. It gains flying until end of turn.", do: [{ addCounter: 1 }, { grantKeyword: 'flying' }] },
   ] },
   // surveil X: by hand
@@ -63,5 +63,21 @@ export const MARVEL_SCRIPTS = {
   // winning with an empty library: by hand
   'Doctor Doom, Unrivaled': { status: 'partial', activated: [
     { cost: '{T}', text: '{T}: You draw a card and lose 1 life.', do: [{ draw: 1 }, { loseLife: 1, to: 'you' }] },
+  ] },
+'Scarlet Spider, Ben Reilly': { status: 'full', entersWith: { '+1/+1': { forEach: 'webSlungMv' } } },
+  'Spiders-Man, Heroic Horde': { status: 'full', triggers: [
+    { on: 'etb', if: { webSlung: true }, text: 'When Spiders-Man enters, if they were cast using web-slinging, you gain 3 life and create two 2/1 green Spider creature tokens with reach.', do: [{ gainLife: 3 }, { createToken: { ...SPIDER, n: 2 } }] },
+  ] },
+  // power-up: once per game, cheaper the turn he entered (triggers.js)
+  'Thanos, the Mad Titan': { status: 'full', activated: [
+    { cost: '{C}{W}{U}{B}{R}{G}', powerUp: true, text: 'Power-up — {C}{W}{U}{B}{R}{G}: Put two +1/+1 counters on Thanos. Choose odd or even. Destroy each other creature with mana value of the chosen quality.',
+      do: [{ addCounter: 2, to: 'self' }, { oneOf: { prompt: 'destroy each other creature with odd or even mana value?', options: [
+        { label: 'Odd', do: [{ destroyAll: { filter: 'creature.other.mvOdd' } }] },
+        { label: 'Even', do: [{ destroyAll: { filter: 'creature.other.mvEven' } }] },
+      ] } }] },
+  ] },
+  // looking at the top seven: by hand
+  'Nick Fury, Agent of S.H.I.E.L.D.': { status: 'partial', activated: [
+    { cost: '{W}{U}{B}{R}{G}', powerUp: true, text: 'Power-up — {W}{U}{B}{R}{G}: Put two +1/+1 counters on Nick Fury, then look at the top seven cards of your library (by hand).', do: [{ addCounter: 2, to: 'self' }] },
   ] },
 };

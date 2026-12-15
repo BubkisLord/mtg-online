@@ -31,8 +31,8 @@ const counters = (g, u) => obj(g, u).counters?.['+1/+1'] || 0;
 const toGraveyard = (g, pid, name) => { const u = toHand(g, pid, name); g.act(pid, { type: 'move', uid: u, to: 'graveyard' }); return zone(g, pid, 'graveyard').at(-1); };
 
 test('Marvel: scripted cards have their status', () => {
-  for (const n of ['Cosmic Spider-Man', 'Aunt May', 'Morlun, Devourer of Spiders']) assert.equal(scriptStatus(db.named(n)), 'full', n);
-  for (const n of ['Peter Parker', 'Miles Morales', 'Eddie Brock', 'Spider-Man India', 'Spider-Man Noir', 'Mysterio, Master of Illusion', 'Behold the Sinister Six!', 'Doom Reigns Supreme', 'Doctor Doom, Unrivaled']) assert.equal(scriptStatus(db.named(n)), 'partial', n);
+  for (const n of ['Cosmic Spider-Man', 'Aunt May', 'Morlun, Devourer of Spiders', 'Peter Parker', 'Miles Morales', 'Eddie Brock', 'Spider-Man India']) assert.equal(scriptStatus(db.named(n)), 'full', n);
+  for (const n of ['Spider-Man Noir', 'Mysterio, Master of Illusion', 'Behold the Sinister Six!', 'Doom Reigns Supreme', 'Doctor Doom, Unrivaled']) assert.equal(scriptStatus(db.named(n)), 'partial', n);
 });
 
 test('Aunt May: 1 life per creature, a counter on a Spider', () => {
@@ -182,4 +182,80 @@ test('Anti-Venom and Carnage return creatures from the graveyard', () => {
     resolve(g); T2.resolveAll(g);
     assert.ok(g.zones.battlefield.some((x) => T2.obj(g, x).card === T2.ref(dead)), who);
   }
+});
+
+test('Dark Fortress: {B} or {R} only the turn it entered or with a basic land', () => {
+  const db3 = dbWith([['Dark Fortress', '', 'Land', '{T}: Add {C}.\n{T}: Add {B} or {R}. Activate only if this land entered this turn or if you control a basic land.']]);
+  const T3 = table({ 'Dark Fortress': 2, Swamp: 20 }, db3);
+  const { g, a } = T3.playing(2);
+  const f = T3.put(g, a.id, 'Dark Fortress');
+  const colours = () => JSON.stringify(T3.sources(g, a.id)[f] ?? Object.values(T3.sources(g, a.id)).find((s) => s.uid === f));
+  assert.match(colours(), /"B"/, 'entered this turn');
+  T3.obj(g, f).enteredTurn = -1;
+  assert.doesNotMatch(colours(), /"B"/, 'later, without a basic');
+  T3.put(g, a.id, 'Swamp');
+  assert.match(colours(), /"B"/, 'with a basic land');
+});
+
+const NEW = [
+  ['Thanos, the Mad Titan', '{R}{W}{B}', 'Legendary Creature — Titan Villain', 'Deathtouch, lifelink\nPower-up — {C}{W}{U}{B}{R}{G}: Put two +1/+1 counters on Thanos. Choose odd or even. Destroy each other creature with mana value of the chosen quality.', '4/4', ['Deathtouch', 'Lifelink', 'Power-up']],
+  ['Scarlet Spider, Ben Reilly', '{3}{R}{G}', 'Legendary Creature — Spider Human Hero', 'Web-slinging {R}{G}\nTrample\nSensational Save — If Scarlet Spider was cast using web-slinging, he enters with X +1/+1 counters on him, where X is the mana value of the returned creature.', '4/3', ['Web-slinging', 'Trample']],
+  ['Spiders-Man, Heroic Horde', '{5}{G}{G}', 'Legendary Creature — Spider Human Hero', 'Web-slinging {4}{G}{G}\nWhen Spiders-Man enters, if they were cast using web-slinging, you gain 3 life and create two 2/1 green Spider creature tokens with reach.', '4/5', ['Web-slinging']],
+  ['Three Drop Test', '{2}{G}', 'Creature — Bear', '', '3/3'],
+  ['Mountain', '', 'Basic Land — Mountain', '({T}: Add {R}.)'],
+];
+const ALL = [...EXTRA, ...ADD, ...NEW.filter((c) => c[0] !== 'Mountain')];
+const db4 = dbWith(ALL);
+const T4 = table(Object.fromEntries(ALL.map((c) => [c[0], 2]).concat([['Grizzly Bears', 4], ['Plains', 10], ['Swamp', 10], ['Forest', 10], ['Island', 10], ['Mountain', 10]])), db4);
+const go = (g) => { resolve(g); T4.resolveAll(g); resolve(g); };
+
+test('transform: Peter Parker becomes Amazing Spider-Man as a sorcery', () => {
+  const { g, a } = T4.playing(2);
+  const card = db4.named('Peter Parker');
+  card.faces = [{ name: 'Peter Parker', cost: card.cost, type: card.type, text: card.text, pt: card.pt }, { name: 'Amazing Spider-Man', cost: '', type: 'Legendary Creature — Spider Human Hero', text: 'Vigilance, reach', pt: ['4', '4'] }];
+  const peter = T4.put(g, a.id, 'Peter Parker'); go(g);
+  T4.lands(g, a.id, 'Forest', 'Plains', 'Island', 'Swamp');
+  const ab = T4.abilities(g, a.id, peter).find((x) => /Transform/.test(x.text));
+  g.act(a.id, { type: 'activate', uid: peter, index: ab.index }); go(g);
+  assert.equal(T4.obj(g, peter).face, 1);
+});
+
+test('power-up: Thanos once per game, cheaper the turn he entered; odd wipe spares even', () => {
+  const { g, a, b } = T4.playing(2);
+  const bears = T4.put(g, b.id, 'Grizzly Bears'); // mv 2
+  const drop = T4.put(g, b.id, 'Three Drop Test'); // mv 3
+  const th = T4.put(g, a.id, 'Thanos, the Mad Titan');
+  T4.obj(g, th).enteredTurn = g.turn.number;
+  T4.lands(g, a.id, 'Island', 'Forest'); // {C}{U}{G} remain after his {R}{W}{B}
+  g.playerById(a.id).manaPool.C = 1;
+  const ab = () => T4.abilities(g, a.id, th).find((x) => /Power-up/.test(x.text));
+  g.act(a.id, { type: 'activate', uid: th, index: ab().index }); resolve(g); T4.resolveAll(g);
+  T4.pick(g, a.id, 'Odd'); go(g);
+  assert.equal(T4.obj(g, th).counters?.['+1/+1'], 2);
+  assert.ok(!g.zones.battlefield.includes(drop), 'mana value 3 destroyed');
+  assert.ok(g.zones.battlefield.includes(bears), 'mana value 2 stays');
+  assert.equal(ab().ok, false, 'only once');
+});
+
+test('web-slinging: Scarlet Spider returns a tapped creature and enters with its mana value in counters', () => {
+  const { g, a } = T4.playing(2);
+  const drop = T4.put(g, a.id, 'Three Drop Test'); T4.obj(g, drop).tapped = true;
+  T4.lands(g, a.id, 'Mountain', 'Forest');
+  g.act(a.id, { type: 'cast', uid: T4.toHand(g, a.id, 'Scarlet Spider, Ben Reilly'), alt: 'web-slinging' }); go(g);
+  const ss = g.zones.battlefield.find((u) => T4.obj(g, u).card === T4.ref('Scarlet Spider, Ben Reilly'));
+  assert.ok(ss, 'on the battlefield');
+  assert.equal(T4.obj(g, ss).counters?.['+1/+1'], 3);
+  assert.ok(!g.zones.battlefield.includes(drop), 'the tapped creature went back to hand');
+});
+
+test('web-slinging needs a tapped creature; Spiders-Man makes Spiders only when web-slung', () => {
+  const { g, a } = T4.playing(2);
+  T4.lands(g, a.id, 'Forest', 'Forest', 'Forest', 'Forest', 'Forest', 'Forest', 'Forest');
+  const sm = T4.toHand(g, a.id, 'Spiders-Man, Heroic Horde');
+  T4.throwsGame(() => g.act(a.id, { type: 'cast', uid: sm, alt: 'web-slinging' }));
+  const bears = T4.put(g, a.id, 'Grizzly Bears'); T4.obj(g, bears).tapped = true;
+  const l = T4.life(g, a);
+  g.act(a.id, { type: 'cast', uid: sm, alt: 'web-slinging' }); go(g);
+  assert.equal(T4.tokens(g, 'Spider').length, 2);
+  assert.equal(T4.life(g, a), l + 3);
 });

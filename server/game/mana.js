@@ -298,6 +298,10 @@ export function manaAbilitiesOf(game, o) {
     // "Activate only if you control an artifact." (Spire of Industry)
     const kind = /Activate only if you control an? (artifact|creature|enchantment|[A-Z][a-z]+)\b/i.exec(a.extra || '');
     if (kind && !game.zones.battlefield.some((u) => { const x = game.objects.get(u); return x.controller === o.controller && new RegExp(`\\b${kind[1]}\\b`, 'i').test(characteristics(game, x).type); })) return false;
+    // "Activate only if this land entered this turn or if you control a basic land." (Dark Fortress)
+    if (/Activate only if this land entered this turn or if you control a basic land/i.test(a.extra || '')
+      && o.enteredTurn !== (game.turn?.number ?? 0)
+      && !game.zones.battlefield.some((u) => { const x = game.objects.get(u); return x.controller === o.controller && /\bBasic\b.*\bLand\b/.test(characteristics(game, x).type); })) return false;
     const need = /Activate only if you control (\w+) or more lands/i.exec(a.extra || '');
     if (need) {
       const n = { two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7 }[need[1].toLowerCase()] ?? Number(need[1]);
@@ -650,7 +654,8 @@ export function altCostsFor(game, pid, card) {
     const def = KEYWORDS[k];
     const alt = def?.alt?.(card.text || '');
     if (!alt) continue;
-    const ok = (def.if !== 'opponentLostLife' || game.players.some((x) => x.id !== pid && !x.lost && x.lostLifeThisTurn)) && (!alt.life || (game.playerById(pid)?.life ?? 0) >= alt.life);
+    const ok = (def.if !== 'opponentLostLife' || game.players.some((x) => x.id !== pid && !x.lost && x.lostLifeThisTurn))
+      && (def.if !== 'tappedCreature' || game.zones.battlefield.some((u) => { const x = game.objects.get(u); return x.controller === pid && x.tapped && /\bCreature\b/.test(characteristics(game, x).type); })) && (!alt.life || (game.playerById(pid)?.life ?? 0) >= alt.life);
     out.push({ alt: k, cost: alt.cost, from: def.from || 'hand', ok, ...(alt.life && { life: alt.life }) });
   }
   return out;

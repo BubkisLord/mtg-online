@@ -362,6 +362,14 @@ export const EFFECTS = {
     if (!hit.length) return `${ctx.name}: it dealt no combat damage to a player this turn`;
     return EFFECTS.destroy(game, { ...ctx, targets: list }, null, { to: 'target' }) || `nothing with mana value ${n} to destroy`;
   },
+  // "Transform ~" (a double-faced card's activated ability): it turns to its other face, staying the same object
+  transformSelf(game, ctx) {
+    const o = game.objects.get(ctx.source);
+    if (!o || o.zone !== 'battlefield' || (game.card(o.card)?.faces?.length || 0) < 2) return null;
+    o.face = o.face ? 0 : 1;
+    game.emit('transform', { uid: o.uid, face: o.face, text: `${ctx.name} transformed into ${game.cardName(o)}.` }, { by: null, manual: false });
+    return `transformed into ${game.cardName(o)}`;
+  },
   // Destroy: to the graveyard, unless indestructible.
   // "If that creature would die this turn, exile it instead" (zones.js moveObject reads the mark)
   // Hideaway's second half: "You may play the exiled card without paying its mana cost if …": the card

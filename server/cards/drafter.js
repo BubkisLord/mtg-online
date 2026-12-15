@@ -19,7 +19,7 @@ export const MANA_LINE = (line) => {
   const l = stripReminder(line);
   if (isFilterLine(l)) return true; // signets and filter lands: mana.js
   const ab = parseManaAbilities(l);
-  if (ab.length === 1 && (!ab[0].extra || spendOnly(ab[0].extra) || /deals \d+ damage to you\.?$|^Activate only if you control \w+ or more lands\.?$|^Activate only if you control an? (?:artifact|creature|enchantment|[A-Z][a-z]+)\.?$/i.test(ab[0].extra))) return true;
+  if (ab.length === 1 && (!ab[0].extra || spendOnly(ab[0].extra) || /deals \d+ damage to you\.?$|^Activate only if you control \w+ or more lands\.?$|^Activate only if you control an? (?:artifact|creature|enchantment|[A-Z][a-z]+)\.?$|^Activate only if this land entered this turn or if you control a basic land\.?$/i.test(ab[0].extra))) return true;
   return /^\{T\}: Add (\{[WUBRGC]\})+( or \{[WUBRGC]\})*\.$/.test(l) || /^\{T\}: Add (\{[WUBRGC]\}, )*\{[WUBRGC]\},? or \{[WUBRGC]\}\.$/.test(l);
 };
 
@@ -1462,7 +1462,7 @@ function draftScriptX(card) {
     if (!spell && (m = /^Creatures can't attack you unless their controller pays \{(\d+)\} for each creature they control that's attacking you\.$/.exec(line))) { (script.static ||= []).push({ attackTax: Number(m[1]) }); did = true; continue; }
     if (!spell && /^You have no maximum hand size\.$/.test(line)) { (script.static ||= []).push({ noMaxHandSize: true }); did = true; continue; }
     if (spell && /^Overload (\{[^}]+\})+$/.test(line)) { overload = true; continue; }
-    if (/^(Flashback|Spectacle)(?: |—)(\{[^}]+\})+(?:, [Pp]ay \d+ life)?\.?$/.test(line)) continue; // alternative costs: keywords.js
+    if (/^(Flashback|Spectacle|Web-slinging)(?: |—)(\{[^}]+\})+(?:, [Pp]ay \d+ life)?\.?$/.test(line)) continue; // alternative costs: keywords.js
     if (!spell && /^Evoke (\{[^}]+\})+$/.test(line)) { (script.triggers ||= []).push({ on: 'etb', if: 'evoked', text: 'Evoked: sacrifice it.', do: [{ sacrifice: 'self' }] }); continue; }
     if (!spell && /^Equip (\{[^}]+\})+$/.test(line) && /\bEquipment\b/.test(type)) continue; // keywords.js
     if (!spell && /^Crew \d+$/.test(line) && /\bVehicle\b/.test(type)) { did = true; continue; } // keywords.js

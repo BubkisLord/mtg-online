@@ -103,6 +103,8 @@ export const KEYWORDS = {
   evoke: { glossary: 'evoke', rules: 'casting', alt: (text) => altCost(text, 'Evoke') },
   // Overload: cast for this cost, "target" reads "each" (the script's overload part, effects.js scriptFor)
   overload: { glossary: 'overload', rules: 'casting', alt: (text) => altCost(text, 'Overload') },
+  // Web-slinging: also return a tapped creature you control to its owner's hand (sandbox.js cast; obj.webSlung)
+  'web-slinging': { glossary: 'web-slinging', rules: 'casting', alt: (text) => altCost(text, 'Web-slinging'), if: 'tappedCreature' },
   spectacle: { glossary: 'spectacle', rules: 'casting', alt: (text) => altCost(text, 'Spectacle'), if: 'opponentLostLife' },
   // Abilities a card has in its owner's hand: pay, discard it, then draw (or search for a land).
   cycling: { glossary: 'cycling', rules: 'activated', fromHand: (text) => cycle(text, 'Cycling', { draw: 1 }, 'Draw a card.') },

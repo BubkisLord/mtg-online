@@ -423,6 +423,7 @@ function checkObjectIf(game, c, ctx) {
   if (c.gainedLife != null) return (game.playerById(me)?.lifeGainedThisTurn || 0) >= c.gainedLife;
   if (c.castNoncreature) return !!game.turn?.noncreatureCast?.[me];
   if (c.yourTurn) return game.turn?.active === me;
+  if (c.webSlung) return !!game.objects.get(ctx.source)?.webSlung; // "if they were cast using web-slinging"
   if (c.attackedAlone) return game.zones.battlefield.filter((u) => { const o = game.objects.get(u); return o.attacking && o.controller === me; }).length === 1; // "attacks alone"
   if (c.totalPower != null) return game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => o.controller === me && characteristics(game, o).creature).reduce((n, o) => n + Math.max(0, characteristics(game, o).power || 0), 0) >= c.totalPower;
   if (c.opponentDealt != null) return game.players.some((p) => p.id !== me && (p.damageThisTurn || 0) >= c.opponentDealt);
@@ -755,6 +756,7 @@ export function activationProblem(game, p, o, def) {
   if (def.speed === 'yourTurn' && game.turn?.active !== p.id) return 'only during your turn';
   if (def.activeIf && !checkIf(game, def.activeIf, { controller: p.id, source: o.uid })) return def.activeIfText || 'its condition isn\u2019t met';
   if (def.oncePerTurn && o.activatedTurn === game.turn?.number) return 'only once each turn';
+  if (def.powerUp && o.poweredUp) return 'power-up: only once';
   // a planeswalker's loyalty ability: one each turn per planeswalker, and a minus cost it can pay
   if (def.loyalty != null) {
     if (o.loyaltyTurn === game.turn?.number) return 'only one loyalty ability each turn';
@@ -783,6 +785,17 @@ function abilityManaCost(game, o, def, targets) {
   if (/\bArtifact\b/.test(characteristics(game, o).type) && game.playerById(o.controller)?.artifactAbilityTurn !== game.turn?.number) {
     const less = allStatics(game).filter((s) => s.artifactAbilityLess && s.controller === o.controller).reduce((n, s) => n + s.artifactAbilityLess, 0);
     if (less) cost.generic = Math.max(0, cost.generic - less);
+  }
+  // Power-up: "Reduce the cost by his mana cost if he entered this turn": each of his pips pays a matching
+  // one, the rest of his cost pays generic
+  if (def.powerUp && o.enteredTurn === game.turn?.number) {
+    const own = parseCost(String(game.card(o.card)?.faces?.[o.face || 0]?.cost ?? game.card(o.card)?.cost ?? ''));
+    let spare = own.generic;
+    for (const pip of own.pips) {
+      const i = cost.pips.findIndex((q) => q.colors.length === 1 && pip.colors.includes(q.colors[0]));
+      if (i >= 0) cost.pips.splice(i, 1); else spare++;
+    }
+    cost.generic = Math.max(0, cost.generic - spare);
   }
   // "This ability costs {1} less to activate for each legendary creature you control": { less: count }
   if (def.less != null) cost.generic = Math.max(0, cost.generic - withAmounts(game, def.less, { controller: o.controller, source: o.uid }));
@@ -878,6 +891,7 @@ export function activate(game, p, a) {
   for (const x of crew || []) x.tapped = true;
   for (const x of tapFor || []) x.tapped = true;
   o.activatedTurn = game.turn?.number;
+  if (ab.def.powerUp) o.poweredUp = true; // "Activate each power-up ability only once"
   if (/\bArtifact\b/.test(characteristics(game, o).type)) p.artifactAbilityTurn = game.turn?.number;
   if (ab.def.equip) p.equipTurn = game.turn?.number; // only the first equip each turn can be free
   if (ab.def.loyalty != null) { // the loyalty cost: put on or remove loyalty counters
