@@ -9,6 +9,7 @@ import { drawCards } from '../server/game/zones.js';
 import { characteristics } from '../server/game/layers.js';
 
 const EXTRA = [
+  ["Sarkhan, Fireblood","{1}{R}{R}","Legendary Planeswalker — Sarkhan","+1: You may discard a card. If you do, draw a card.\n+1: Add two mana in any combination of colors. Spend this mana only to cast Dragon spells.\n−7: Create four 5/5 red Dragon creature tokens with flying.","3",[]],
   ["Liliana, Death's Majesty","{3}{B}{B}","Legendary Planeswalker — Liliana","+1: Create a 2/2 black Zombie creature token. Mill two cards.\n−3: Return target creature card from your graveyard to the battlefield. That creature is a black Zombie in addition to its other colors and types.\n−7: Destroy all non-Zombie creatures.","5",["Mill"]],
   ["Chandra, Torch of Defiance","{2}{R}{R}","Legendary Planeswalker — Chandra","+1: Exile the top card of your library. You may cast that card. If you don't, Chandra deals 2 damage to each opponent.\n+1: Add {R}{R}.\n−3: Chandra deals 4 damage to target creature.\n−7: You get an emblem with \"Whenever you cast a spell, this emblem deals 5 damage to any target.\"","4",[]],
   ["Liliana Vess","{3}{B}{B}","Legendary Planeswalker — Liliana","+1: Target player discards a card.\n−2: Search your library for a card, then shuffle and put that card on top.\n−8: Put all creature cards from all graveyards onto the battlefield under your control.","5",[]],
@@ -492,4 +493,32 @@ test('Jace, Architect of Thought: −2 the opponent splits, I pick a pile', () =
   g.turn.number++;
   use(g, me, u, 1);
   assert.ok(g.playerById(me).emblems.some((e) => e.untilYourTurn));
+});
+
+test('Sarkhan, Fireblood: the two +1s are separate abilities; the second adds two mana of your choice', () => {
+  const { g, a: { id: me } } = playing();
+  const u = walker(g, me, 'Sarkhan, Fireblood', 3);
+  const abs = g.stateFor(me).mana.abilities[u];
+  assert.equal(abs.filter((x) => x.loyalty === 1).length, 2);
+  const mana = abs.find((x) => /Add two mana/.test(x.text));
+  g.act(me, { type: 'activate', uid: u, index: mana.index });
+  resolveAll(g);
+  const c = choiceOf(g, me);
+  assert.equal(c.options.length, 15); // every pair of the five colours
+  g.act(me, { type: 'choose', id: c.id, values: ['BR'] });
+  resolveAll(g);
+  const pool = g.playerById(me).manaPool;
+  assert.equal(pool.B, 1); assert.equal(pool.R, 1);
+  assert.equal(obj(g, u).counters.loyalty, 4);
+});
+
+test('Sarkhan, Fireblood: −7 makes four 5/5 flying Dragons', () => {
+  const { g, a: { id: me } } = playing();
+  const u = walker(g, me, 'Sarkhan, Fireblood', 7);
+  const ult = g.stateFor(me).mana.abilities[u].find((x) => x.loyalty === -7);
+  g.act(me, { type: 'activate', uid: u, index: ult.index });
+  resolveAll(g);
+  const dragons = tokens(g, 'Dragon').filter((t) => t.controller === me);
+  assert.equal(dragons.length, 4);
+  assert.deepEqual(dragons[0].token.pt, [5, 5]);
 });
