@@ -227,4 +227,42 @@ export const ME_SCRIPTS = {
     { addCounter: 1, to: 'all:creature.you', onlyIf: { mainPhase: true } },
     { grantKeyword: 'vigilance', to: 'all:creature.you', onlyIf: { mainPhase: true } },
   ] }] },
+
+  // ---- Elven Council: voting (effects.js `vote`; "Whenever players finish voting": on 'playersVoted')
+  'Plea for Power': { status: 'full', spell: [{ do: [{ vote: { for: ['time', 'knowledge'], labels: { time: 'Time', knowledge: 'Knowledge' },
+    most: { time: [{ extraTurn: true }], knowledge: [{ draw: 3 }] }, tie: 'knowledge' } }] }] },
+  'Sail into the West': { status: 'full', spell: [{ do: [{ vote: { for: ['return', 'embark'], labels: { return: 'Return', embark: 'Embark' },
+    most: {
+      return: [{ forEachPlayer: { to: 'eachPlayer', do: [{ fromGraveyard: { cards: {}, to: 'hand', n: 2 } }] } }, { exileSpell: true }],
+      embark: [{ forEachPlayer: { to: 'eachPlayer', do: [{ may: { prompt: 'discard your hand and draw seven cards?', do: [{ discard: 'hand' }, { draw: 7 }] } }] } }],
+    }, tie: 'embark' } }] }] },
+  'Travel Through Caradhras': { status: 'full', spell: [{ do: [{ vote: { for: ['redhorn', 'moria'], labels: { redhorn: 'Redhorn Pass', moria: 'Mines of Moria' },
+    each: { redhorn: [{ search: { type: 'Basic Land', to: 'battlefield', tapped: true } }], moria: [{ fromGraveyard: { cards: {}, to: 'hand' } }] } } }, { exileSpell: true }] }] },
+  'Trap the Trespassers': { status: 'full', spell: [{ do: [{ vote: { for: 'creature.notYou', secret: true,
+    perVoted: [{ addCounter: { n: { forEach: 'votes', times: 1 }, kind: 'stun' }, to: 'target' }, { tap: true, to: 'target' }] } }] }] },
+  'Círdan the Shipwright': { status: 'full', triggers: ['etb', 'attacks'].map((on) => ({ on, text: 'Secret council — each player secretly votes for a player. Each player draws a card for each vote they received. Each player who received no votes may put a permanent card from their hand onto the battlefield.',
+    do: [{ vote: { for: 'player', secret: true, perVoted: [{ draw: { forEach: 'votes', times: 1 }, to: 'target' }],
+      unvoted: [{ putFromHand: { cards: { types: ['Artifact', 'Creature', 'Enchantment', 'Land', 'Planeswalker', 'Battle'] } } }] } }] })) },
+  'Elrond of the White Council': { status: 'full', triggers: [{ on: 'etb', text: 'Secret council — each player secretly votes for fellowship or aid. For each fellowship vote, the voter gives you a creature they control (it can\u2019t attack its owner). Then for each aid vote, a +1/+1 counter on each creature you control.',
+    do: [{ vote: { for: ['fellowship', 'aid'], labels: { fellowship: 'Fellowship', aid: 'Aid' }, secret: true,
+      each: { fellowship: [{ voterGives: true }], aid: [{ addCounter: 1, to: 'all:creature.you' }] } } }] }] },
+  'Erestor of the Council': { status: 'full', triggers: [{ on: 'playersVoted', text: 'Whenever players finish voting, each opponent who voted for a choice you voted for creates a Treasure token. You scry X, where X is the number of opponents who voted for a choice you didn\u2019t vote for. Draw a card.',
+    do: [{ forEachPlayer: { to: 'agreedOpponents', do: [{ createToken: { kind: 'Treasure' } }] } }, { scry: { forEach: 'disagreedOpponents', times: 1 } }, { draw: 1 }] }] },
+  'Model of Unity': { status: 'full', triggers: [{ on: 'playersVoted', text: 'Whenever players finish voting, you and each opponent who voted for a choice you voted for may scry 2.',
+    do: [{ forEachPlayer: { to: 'youAndAgreed', do: [{ scry: 2 }] } }] }] }, // its mana ability: read from the text
+  'Galadriel, Elven-Queen': { status: 'full', triggers: [{ on: 'yourCombat', if: { otherElfEntered: true }, text: 'Will of the council — if another Elf entered under your control this turn, each player votes for dominion or guidance. Dominion: the Ring tempts you, then a +1/+1 counter on your Ring-bearer. Guidance (or a tie): draw a card.',
+    do: [{ vote: { for: ['dominion', 'guidance'], labels: { dominion: 'Dominion', guidance: 'Guidance' },
+      most: { dominion: [{ ringTempts: true }, { addCounter: 1, to: 'ringBearer' }], guidance: [{ draw: 1 }] }, tie: 'guidance' } }] }] },
+  // ---- Elven Council: the rest
+  'Swan Song': { status: 'full', spell: [{ target: 'spell.noncreature.nonartifact.nonplaneswalker.nonland', do: [{ counter: 'target' }, { createToken: { name: 'Bird', pt: [2, 2], colors: ['U'], types: 'Token Creature — Bird', keywords: ['flying'], text: 'Flying' }, to: 'targetController' }] }] },
+  'Growth Spiral': { status: 'full', spell: [{ do: [{ draw: 1 }, { putFromHand: { cards: { types: ['Land'] } } }] }] },
+  'Elvish Piper': { status: 'full', activated: [{ cost: '{G}, {T}', text: '{G}, {T}: You may put a creature card from your hand onto the battlefield.', do: [{ putFromHand: { cards: { types: ['Creature'] } } }] }] },
+  'Learn from the Past': { status: 'full', spell: [{ target: 'player', do: [{ shuffleGraveyardIn: true, to: 'target' }, { draw: 1, to: 'you' }] }] },
+  'Overwhelming Stampede': { status: 'full', spell: [{ do: [{ grantKeyword: 'trample', to: 'all:creature.you' }, { pump: [{ forEach: 'greatestPower:creature.you', times: 1 }, { forEach: 'greatestPower:creature.you', times: 1 }], to: 'all:creature.you' }] }] },
+  'Devastation Tide': { status: 'partial', spell: [{ do: [{ bounceAll: 'permanent.nonland' }] }] }, // miracle: by hand
+  'Mirkwood Elk': { status: 'full', triggers: ['etb', 'attacks'].map((on) => ({ on, target: 'card.yourGraveyard.Elf', text: 'Return target Elf card from your graveyard to your hand. You gain life equal to that card\u2019s power.', do: [{ gainLife: { forEach: 'targetPower', times: 1 } }, { toHand: true, to: 'target' }] })) },
+  'Elven Farsight': { status: 'full', spell: [{ do: [{ scry: 3 }, { topToHandIf: 'Creature' }] }] },
+  'Arbor Elf': { status: 'full', activated: [{ cost: '{T}', target: 'land.Forest', text: '{T}: Untap target Forest.', do: [{ tap: false, to: 'target' }] }] },
+  'Seeds of Renewal': { status: 'partial', spell: [{ target: 'card.yourGraveyard', upTo: 2, do: [{ toHand: true, to: 'target' }, { exileSpell: true }] }] }, // undaunted: by hand
+  'Whispersilk Cloak': { status: 'full', static: [{ grant: ['unblockable', 'shroud'], filter: 'creature.equipped' }] }, // equip: keywords.js
 };

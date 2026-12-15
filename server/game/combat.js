@@ -430,6 +430,7 @@ function attack(game, p, a) {
     if (game.turn.step !== 'attackers' || !c) throw new GameError('Attackers are chosen in the declare attackers step');
     if (c.declared) throw new GameError('Attackers have already been declared');
     if (a.target != null) { const why = cantAttack(game, o); if (why) throw new GameError(`${game.cardName(o)} can't attack: ${why}`); }
+    if (o.cantAttackOwner && a.target === o.owner) throw new GameError(`${game.cardName(o)} can't attack its owner`); // Elrond of the White Council
   }
   let target = a.target ?? null;
   if (target === undefined) target = null;

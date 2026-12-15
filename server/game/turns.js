@@ -385,7 +385,12 @@ export function discardToHandSize(game, p, uids) {
 }
 
 // To the next player in seat order who is still in the game.
+// An extra turn ("take an extra turn after this one") comes first: game.extraTurns, newest first.
 function passTurn(game) {
+  while (game.extraTurns?.length) {
+    const pid = game.extraTurns.shift();
+    if (!game.playerById(pid)?.lost) { game.emit('turn', { pid, text: `${game.playerName(pid)} takes an extra turn.` }, { by: null, manual: false }); return beginTurn(game, pid); }
+  }
   const n = game.players.length;
   const at = game.players.findIndex((x) => x.id === game.turn.active);
   for (let k = 1; k <= n; k++) {

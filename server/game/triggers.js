@@ -193,7 +193,11 @@ function collect(game, ev) {
     }
     // revolt ("if a permanent left the battlefield under your control this turn"); "if a Food entered the battlefield under your control this turn"
     if (ev.from === 'battlefield' && ev.to !== 'battlefield' && game.turn) (game.turn.leftUnder ||= {})[ev.controller] = true;
-    if (ev.to === 'battlefield' && game.turn && game.objects.get(ev.newUid) && /\bHuman\b/.test(characteristics(game, game.objects.get(ev.newUid)).type)) (game.turn.humanEntered ||= {})[ev.controller] = (game.turn.humanEntered?.[ev.controller] || 0) + 1;
+    if (ev.to === 'battlefield' && game.turn && game.objects.get(ev.newUid)) {
+      const line = characteristics(game, game.objects.get(ev.newUid)).type;
+      if (/\bHuman\b/.test(line)) (game.turn.humanEntered ||= {})[ev.controller] = (game.turn.humanEntered?.[ev.controller] || 0) + 1;
+      if (/\bElf\b/.test(line)) (game.turn.elfEntered ||= {})[ev.controller] = [...(game.turn.elfEntered?.[ev.controller] || []), ev.newUid];
+    }
     if (ev.to === 'battlefield' && game.turn && game.objects.get(ev.newUid) && /\bFood\b/.test(characteristics(game, game.objects.get(ev.newUid)).type)) (game.turn.foodEntered ||= {})[ev.controller] = true;
     // "Whenever you sacrifice a Food / a token / a permanent" (`filter` read from what it was)
     if (ev.sacrificed && ev.snap) each('youSacrifice', (x, t) => x.controller === ev.controller && (!t.filter || matches(game, t.filter, ev.snap, { controller: x.controller, source: x.uid })));
@@ -244,6 +248,7 @@ function collect(game, ev) {
   // "Whenever an opponent taps an artifact for mana" (Treasure Nabber)
   if (ev.type === 'manaTap' && ev.artifact) each('opponentTapsArtifactForMana', (x) => x.controller !== ev.pid);
   // "Whenever the Ring tempts you"
+  if (ev.type === 'voted') each('playersVoted', () => true); // "Whenever players finish voting"
   if (ev.type === 'ringTempts') each('ringTempts', (x) => x.controller === ev.pid);
   // "Whenever you put one or more +1/+1 counters on ~ / on a creature you control"
   if (ev.type === 'countersPut') {
@@ -360,6 +365,8 @@ function checkObjectIf(game, c, ctx) {
     const of = (pid) => c.opponentMore === 'life' ? game.playerById(pid).life : c.opponentMore === 'hand' ? (game.zones.byPlayer[pid]?.hand.length || 0) : game.zones.battlefield.filter((u) => { const o = game.objects.get(u); return o.controller === pid && characteristics(game, o).creature; }).length;
     return game.players.some((p) => !p.lost && p.id !== me && of(p.id) > of(me));
   }
+  // "if another Elf entered the battlefield under your control this turn" (Galadriel, Elven-Queen)
+  if (c.otherElfEntered) return (game.turn?.elfEntered?.[me] || []).some((u) => u !== ctx.source);
   if (c.humanEntered) return !!game.turn?.humanEntered?.[me]; // "if another Human entered the battlefield under your control this turn"
   if (c.defenderMostLife) { const d = game.playerById(ctx.event?.player ?? ctx.event?.defender); return !!d && game.players.every((p) => p.lost || p.life <= d.life); }
   // "if ~ is your Ring-bearer and the Ring has tempted you two or more times this game" (Frodo)
@@ -402,7 +409,7 @@ export function putAbility(game, { source, card, controller, def, event = null, 
   for (const t of targets || []) if (game.objects.get(t)) record(game, { type: 'targeted', uid: t, by: controller, spell: o.uid });
   return o;
 }
-const slimEvent = (ev) => { const { type, player, uid, oldUid, newUid, pid, controller, defender, defenderPerm, spell, subject, n } = ev; return { type, player: player ?? defender ?? pid ?? null, uid: uid ?? newUid ?? oldUid ?? null, controller: controller ?? pid ?? null, spell: spell ?? null, subject: subject ?? null, n: n ?? null, ...(defenderPerm && { defenderPerm }), ...(ev.snap && { snap: ev.snap }), ...(ev.blocker && { blocker: ev.blocker }), ...(defender && { defender }) }; };
+const slimEvent = (ev) => { const { type, player, uid, oldUid, newUid, pid, controller, defender, defenderPerm, spell, subject, n } = ev; return { type, player: player ?? defender ?? pid ?? null, uid: uid ?? newUid ?? oldUid ?? null, controller: controller ?? pid ?? null, spell: spell ?? null, subject: subject ?? null, n: n ?? null, ...(defenderPerm && { defenderPerm }), ...(ev.snap && { snap: ev.snap }), ...(ev.blocker && { blocker: ev.blocker }), ...(defender && { defender }), ...(ev.votes && { votes: ev.votes }) }; };
 
 // One trigger: straight onto the stack, or a choice first. Returns false when it waits on a choice.
 function place(game, t) {

@@ -141,6 +141,15 @@ export function matches(game, filter, target, ctx = {}) {
 // a number. spec: a filter (permanents on the battlefield, or cards in graveyards with the `card` kind),
 // 'hand' (cards in the controller's hand) or 'opponents'.
 export function countOf(game, spec, ctx = {}) {
+  // "that card's power" (Mirkwood Elk): the first target's printed power, wherever it went
+  if (spec === 'targetPower') { const o = game.objects.get(ctx.targets?.[0]); const c = o && game.card(o.card); return Math.max(0, parseInt(c?.pt?.[0] ?? c?.power, 10) || 0); }
+  if (spec === 'votes') return ctx.votes || 0; // a vote's outcome: the votes this player or permanent got
+  // "the number of opponents who voted for a choice you didn't vote for" (ctx.event: the finished vote)
+  if (spec === 'disagreedOpponents') {
+    const votes = ctx.event?.votes || [];
+    const mine = new Set(votes.filter(([p]) => p === ctx.controller).map(([, x]) => x));
+    return new Set(votes.filter(([p, x]) => p !== ctx.controller && !mine.has(x)).map(([p]) => p)).size;
+  }
   if (spec === 'life') return game.playerById(ctx.controller)?.life || 0; // "equal to your life total"
   if (spec === 'hand') return game.zones.byPlayer[ctx.controller]?.hand?.length || 0;
   // X: the value chosen as the spell was cast or the ability activated (or the permanent was cast with)
@@ -207,11 +216,13 @@ export function countOf(game, spec, ctx = {}) {
   return n;
 }
 // A value with counts in it ({ forEach: spec, times?, plus? }, anywhere inside arrays and objects) -> numbers.
+const NESTED = new Set(['do', 'most', 'each', 'perVoted', 'unvoted']);
 export function withAmounts(game, v, ctx = {}) {
   if (Array.isArray(v)) return v.map((x) => withAmounts(game, x, ctx));
   if (v && typeof v === 'object') {
     if ('forEach' in v) return countOf(game, v.forEach, ctx) * (v.times ?? 1) + (v.plus || 0);
-    return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, withAmounts(game, x, ctx)]));
+    // nested effect lists (a vote's outcomes, "you may …") are worked out when they run
+    return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, NESTED.has(k) ? x : withAmounts(game, x, ctx)]));
   }
   return v;
 }

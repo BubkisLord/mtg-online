@@ -121,6 +121,15 @@ function who(game, ctx, to) {
     case 'target1': return [ctx.targets[0]].filter((t) => t != null);
     case 'target2': return [ctx.targets[1]].filter((t) => t != null);
     case 'targetController': return (ctx.targetControllers || []).filter(Boolean);
+    case 'ringBearer': { const u = ringBearerOf(game, ctx.controller); return u ? [game.objects.get(u)] : []; }
+    case 'voter': return ctx.voter ? [ctx.voter] : [];
+    // "each opponent who voted for a choice you voted for" (ctx.event: the finished vote)
+    case 'agreedOpponents': case 'youAndAgreed': {
+      const votes = ctx.event?.votes || [];
+      const mine = new Set(votes.filter(([p]) => p === ctx.controller).map(([, x]) => x));
+      const agreed = [...new Set(votes.filter(([p, x]) => p !== ctx.controller && mine.has(x)).map(([p]) => p))].filter((p) => !game.playerById(p)?.lost);
+      return to === 'youAndAgreed' ? [ctx.controller, ...agreed] : agreed;
+    }
     case 'eachOpponent': return game.players.filter((p) => !p.lost && p.id !== ctx.controller).map((p) => p.id);
     case 'eachPlayer': return game.players.filter((p) => !p.lost).map((p) => p.id);
     // "the player to your right" (the one before you in turn order)
@@ -1451,7 +1460,173 @@ const EFFECTS = {
     if (obj) obj.counters[kind] = 1;
     return `${game.cardName(o)} returned with a ${kind} counter`;
   },
+  // Voting (Will of the council, Council's dilemma, Secret council). Starting with the controller, each
+  // player votes in turn order; a secret vote is revealed only once everyone has voted.
+  //   for: ['time', 'knowledge'] (labels: { time: 'Time' }) · 'player' · a permanent filter read from the
+  //        spell's controller ('creature.notYou')
+  //   most: { <choice>: [effects] }, tie: <choice>     "If time gets more votes, …; if … or the vote is tied, …"
+  //   each: { <choice>: [effects] }                     "For each Redhorn Pass vote, …" (`voter`: who cast it)
+  //   perVoted: [effects]                               for each player or permanent with votes: it is the
+  //                                                     target, `votes` how many ("that many stun counters")
+  //   unvoted: [effects]                                for each player with no votes, as its controller
+  // Then "Whenever players finish voting" (Erestor, Model of Unity) sees who voted for what.
+  vote(game, ctx, spec) {
+    const st = game.objects.get(ctx.stackUid);
+    const r = st?.resolving;
+    if (!r) return null;
+    const v = r.vote ||= { order: seatsFrom(game, ctx.controller), i: 0, votes: [], ran: false };
+    const label = (val) => (game.playerById(val) ? game.playerName(val) : game.objects.get(val) ? game.cardName(game.objects.get(val)) : spec.labels?.[val] ?? val);
+    let answer = ctx.answer;
+    if (!v.ran) {
+      if (answer && v.i < v.order.length) {
+        const pid = v.order[v.i], val = answer[0];
+        v.votes.push([pid, val]);
+        if (!spec.secret) game.emit('vote', { pid, text: `${game.playerName(pid)} voted for ${label(val)} (${ctx.name}).` }, { by: null, manual: false });
+        v.i++;
+      }
+      for (; v.i < v.order.length; v.i++) {
+        const pid = v.order[v.i];
+        const options = voteOptions(game, ctx, spec).map((val) => ({ value: val, label: label(val), ...(game.objects.get(val)?.card && { card: game.objects.get(val).card }) }));
+        if (!options.length) continue;
+        const so = v.votes.length && !spec.secret ? ` (so far: ${v.votes.map(([p2, x]) => `${game.playerName(p2)} ${label(x)}`).join(', ')})` : '';
+        return { wait: { pid, kind: 'resolve', private: !!spec.secret, prompt: `${ctx.name}: ${spec.secret ? 'secretly ' : ''}vote${so}`, options, min: 1, max: 1 } };
+      }
+      v.ran = true;
+      answer = null;
+      const tally = tallyOf(v.votes);
+      game.emit('vote', { text: `${ctx.name}: the votes${spec.secret ? ' are revealed' : ''}: ${v.votes.map(([pid, x]) => `${game.playerName(pid)} ${label(x)}`).join(', ') || 'none'}${tally.size ? ` (${[...tally].map(([x, n]) => `${label(x)} ${n}`).join(', ')})` : ''}.` }, { by: null, manual: false });
+      (game.trig ||= []).push({ type: 'voted', pid: ctx.controller, votes: v.votes.map(([pid, x]) => [pid, x]) });
+    }
+    const said = runSteps(game, { ...ctx, answer }, 'voteOut', () => voteSteps(game, ctx, spec, v.votes));
+    if (said && typeof said === 'object') return said;
+    delete r.vote;
+    return said || `${ctx.name}: voted`;
+  },
+  // Runs effects for each player in a set, as that player ("you and each opponent who voted with you
+  // may scry 2"): { forEachPlayer: { to: <who>, do: [effects] } }.
+  forEachPlayer(game, ctx, spec) {
+    const said = runSteps(game, ctx, `each:${spec.to}`, () => who(game, ctx, spec.to).filter((t) => isPlayerId(game, t)).flatMap((pid) => spec.do.map((eff) => ({ eff, extra: { controller: pid } }))));
+    return said;
+  },
+  // "You may put a <kind> card from your hand onto the battlefield" (Elvish Piper, Growth Spiral):
+  // { putFromHand: { cards: <handCardFits spec>, tapped? } }, chosen by the controller (optional).
+  putFromHand(game, ctx, spec) {
+    const p = pl(game, ctx.controller);
+    if (!p) return null;
+    const fits = zoneList(game, 'hand', p.id).filter((u) => handCardFits(game, game.objects.get(u), spec.cards));
+    if (ctx.answer) {
+      const u = ctx.answer.find((x) => fits.includes(x));
+      if (!u) return `${p.name} put nothing onto the battlefield`;
+      const name = game.cardName(game.objects.get(u));
+      const { obj } = moveObject(game, game.objects.get(u), 'battlefield', { by: p.id, quiet: true, controller: p.id });
+      if (obj && spec.tapped) obj.tapped = true;
+      return `${p.name} put ${name} onto the battlefield`;
+    }
+    if (!fits.length) return null;
+    return { wait: { pid: p.id, kind: 'resolve', private: true, prompt: `${ctx.name}: put ${/^[aeiou]/i.test(handCardWords(spec.cards)) ? 'an' : 'a'} ${handCardWords(spec.cards)} from your hand onto the battlefield? (or choose none)`, options: fits.map((u) => ({ value: u, label: game.cardName(game.objects.get(u)), card: game.objects.get(u).card })), min: 0, max: 1 } };
+  },
+  // "For each fellowship vote, the voter chooses a creature they control. You gain control of each
+  // creature chosen this way, and they gain 'This creature can't attack its owner.'" (Elrond): { voterGives: true }
+  voterGives(game, ctx) {
+    const pid = ctx.voter;
+    const mine = game.zones.battlefield.filter((u) => { const o = game.objects.get(u); return o.controller === pid && isCreature(game, o); });
+    if (ctx.answer) {
+      const o = game.objects.get(ctx.answer.find((u) => mine.includes(u)));
+      if (!o) return null;
+      if (pid !== ctx.controller) setController(game, o, ctx.controller);
+      o.cantAttackOwner = true;
+      return `${game.playerName(ctx.controller)} gained control of ${game.cardName(o)}`;
+    }
+    if (!mine.length || !pid) return null;
+    return { wait: { pid, kind: 'resolve', prompt: `${ctx.name}: choose a creature you control for ${game.playerName(ctx.controller)} to gain control of`, options: mine.map((u) => ({ value: u, label: game.cardName(game.objects.get(u)), card: game.objects.get(u).card })), min: 1, max: 1 } };
+  },
+  // "You may …": { may: { prompt, do: [effects] } }, asked of the controller as it happens.
+  may(game, ctx, spec) {
+    const st = game.objects.get(ctx.stackUid)?.resolving || {};
+    const key = `may:${spec.prompt}:${ctx.controller}`;
+    if (!st[key]) {
+      if (!ctx.answer) return { wait: { pid: ctx.controller, kind: 'resolve', prompt: `${ctx.name}: ${spec.prompt}`, options: [{ value: 'yes', label: 'Yes', primary: true }, { value: 'no', label: 'No' }], min: 1, max: 1 } };
+      if (ctx.answer[0] !== 'yes') return `${game.playerName(ctx.controller)} declined`;
+      st[key] = true;
+      ctx = { ...ctx, answer: null };
+    }
+    const said = runSteps(game, ctx, `${key}:do`, () => spec.do.map((eff) => ({ eff, extra: {} })));
+    if (said && typeof said === 'object') return said;
+    delete st[key];
+    return said;
+  },
+  // The resolving spell is exiled instead of going to the graveyard ("Exile Travel Through Caradhras").
+  exileSpell(game, ctx) {
+    const st = game.objects.get(ctx.stackUid);
+    if (st && !st.ability) st.exileAfter = true;
+    return null;
+  },
+  // "Target player shuffles their graveyard into their library" (Learn from the Past): { shuffleGraveyardIn: true }
+  shuffleGraveyardIn(game, ctx, _v, eff) {
+    const out = [];
+    for (const pid of who(game, ctx, eff.to || 'target').filter((t) => isPlayerId(game, t))) {
+      const yard = [...zoneList(game, 'graveyard', pid)];
+      for (const u of yard) moveObject(game, game.objects.get(u), 'library', { by: null, quiet: true });
+      shuffleLibrary(game, pid);
+      out.push(`${game.playerName(pid)} shuffled ${yard.length} card${yard.length === 1 ? '' : 's'} from their graveyard into their library`);
+    }
+    return out.join(', ') || null;
+  },
+  // Take an extra turn after this one.
+  extraTurn(game, ctx) {
+    (game.extraTurns ||= []).unshift(ctx.controller);
+    return `${game.playerName(ctx.controller)} will take an extra turn`;
+  },
 };
+
+// Players from `pid` on in turn order, still in the game ("starting with you, each player …").
+function seatsFrom(game, pid) {
+  const seats = game.players.filter((p) => !p.lost);
+  const i = Math.max(0, seats.findIndex((p) => p.id === pid));
+  return [...seats.slice(i), ...seats.slice(0, i)].map((p) => p.id);
+}
+function voteOptions(game, ctx, spec) {
+  if (Array.isArray(spec.for)) return spec.for;
+  if (spec.for === 'player') return game.players.filter((p) => !p.lost).map((p) => p.id);
+  return game.zones.battlefield.filter((u) => matches(game, spec.for, game.objects.get(u), { controller: ctx.controller, source: ctx.source }));
+}
+const tallyOf = (votes) => { const m = new Map(); for (const [, x] of votes) m.set(x, (m.get(x) || 0) + 1); return m; };
+// A vote's outcome as a list of steps (an effect, and what it runs with).
+function voteSteps(game, ctx, spec, votes) {
+  const steps = [];
+  const tally = tallyOf(votes);
+  const run = (list, extra = {}) => { for (const eff of list || []) steps.push({ eff, extra }); };
+  if (spec.most) {
+    const best = Math.max(0, ...tally.values());
+    const top = [...tally].filter(([, n]) => n === best).map(([x]) => x);
+    run(spec.most[top.length === 1 && best > 0 ? top[0] : spec.tie]);
+  }
+  if (spec.each) for (const [opt, list] of Object.entries(spec.each)) for (const [pid, x] of votes) if (x === opt) run(list, { voter: pid });
+  if (spec.perVoted) for (const [x, n] of tally) run(spec.perVoted, { targets: [x], targetControllers: [game.playerById(x) ? x : game.objects.get(x)?.controller ?? null], votes: n });
+  if (spec.unvoted) for (const p of game.players) if (!p.lost && !tally.has(p.id)) run(spec.unvoted, { controller: p.id, targets: [p.id], targetControllers: [p.id] });
+  return steps;
+}
+// Effects run from inside another effect (a vote's outcome, "each player …"), pausing for choices as
+// the spell itself does: where it has got to is kept on the resolving stack object under `key`.
+function runSteps(game, ctx, key, build) {
+  const r = game.objects.get(ctx.stackUid)?.resolving || {};
+  const st = r[key] ||= { steps: build(), i: 0, done: [] };
+  let answer = ctx.answer;
+  for (; st.i < st.steps.length; st.i++) {
+    const { eff, extra } = st.steps[st.i];
+    if (eff.onlyIf && !checkIf(game, eff.onlyIf, { ...ctx, ...extra })) continue;
+    const kind = Object.keys(eff).find((k) => !['to', 'mark', 'ifMarked', 'onlyIf'].includes(k));
+    if (!EFFECTS[kind]) throw new Error(`Unknown effect ${kind} in ${ctx.name}`);
+    const ectx = { ...ctx, ...extra, answer };
+    const e = withAmounts(game, eff, ectx);
+    const said = EFFECTS[kind](game, ectx, e[kind], e);
+    answer = null;
+    if (said && typeof said === 'object') return said;
+    if (said) st.done.push(said);
+  }
+  delete r[key];
+  return st.done.join(', ') || null;
+}
 export const EFFECT_KINDS = Object.keys(EFFECTS);
 
 // One effect run outside a spell: a player carrying out by hand what an unscripted card says
@@ -1534,12 +1709,12 @@ export function resolveScripted(game, o, script, spellName, { ask }) {
     return true;
   }
   const after = !o.flashback && !r.fizzled ? afterSpell(game, o) : null; // an Adventure: exiled; an Omen: shuffled in
-  const to = o.flashback || o.rebound ? 'exile' : after || 'graveyard';
+  const to = o.flashback || o.rebound || o.exileAfter ? 'exile' : after || 'graveyard';
   const { obj } = moveObject(game, o, to, { by: null, quiet: true });
   if (obj && o.rebound && !o.flashback) obj.reboundBy = { pid: o.controller, after: game.turn?.number ?? 0 };
   if (obj && after === 'exile') obj.adventureBy = o.owner;
   if (obj && after === 'library') shuffleLibrary(game, o.owner);
-  const where = obj ? (after === 'exile' ? 'into exile on an adventure (its creature can be cast from there)' : after === 'library' ? `into ${game.playerName(o.owner)}'s library, shuffled` : to === 'exile' ? `into exile (${o.flashback ? 'flashback' : 'rebound: castable free in the next upkeep'})` : `into ${game.playerName(o.owner)}'s graveyard`) : '(a copy: it ceases to exist)';
+  const where = obj ? (after === 'exile' ? 'into exile on an adventure (its creature can be cast from there)' : after === 'library' ? `into ${game.playerName(o.owner)}'s library, shuffled` : to === 'exile' ? `into exile${o.flashback ? ' (flashback)' : o.rebound ? ' (rebound: castable free in the next upkeep)' : ''}` : `into ${game.playerName(o.owner)}'s graveyard`) : '(a copy: it ceases to exist)';
   const text = r.fizzled ? `${spellName} has no legal target left, so it does nothing and goes ${where}.`
     : `${spellName} resolved${done.length ? ` (${done.join(', ')})` : ''} and went ${where}.`;
   game.emit('resolve', { uid: o.uid, newUid: obj?.uid ?? null, to, scripted: true, fizzled: r.fizzled, text }, { by: null, manual: false });
