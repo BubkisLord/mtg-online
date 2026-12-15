@@ -475,10 +475,12 @@ export function objectActions(ctx, uid) {
       } });
     } else {
       for (const p of state.players) if (p.id === me && p.id !== obj.controller) A.push({ label: 'Gain control', group: 'other', run: () => send({ type: 'control', uid, to: me }) });
+      A.push({ label: obj.tapped ? 'Untap' : 'Tap', group: 'other', run: () => send({ type: 'tap', uid, mana: false }) });
       A.push({ label: '+1/+1 counter', group: 'counters', run: () => send({ type: 'counter', uid, kind: '+1/+1', delta: 1 }) });
     }
-    if (mine) {
-      mv('To hand', 'hand');
+    // Anyone at the table can move any permanent (a removal spell they cast): it goes to its owner's zones.
+    if (mine || playingSeat(ctx)) {
+      mv(mine ? 'To hand' : "To owner's hand", 'hand');
       mv('To graveyard', 'graveyard');
       mv('Exile', 'exile');
       mv('Library top', 'library', { index: 0 });
@@ -508,6 +510,10 @@ export function objectActions(ctx, uid) {
       A.push({ label: card && isPermanentCard(card) ? 'Resolve (to battlefield)' : 'Resolve (to graveyard)', group: 'primary', run: () => resolveStackObj(ctx, uid) });
       mv('Countered (to graveyard)', 'graveyard');
       mv('To hand', 'hand');
+      mv('Exile', 'exile');
+    } else if (playingSeat(ctx)) { // a counterspell or bounce cast by hand
+      mv('Countered (to graveyard)', 'graveyard');
+      mv("To owner's hand", 'hand');
       mv('Exile', 'exile');
     }
   } else if (['graveyard', 'exile', 'command', 'library'].includes(zone) && owned) {
