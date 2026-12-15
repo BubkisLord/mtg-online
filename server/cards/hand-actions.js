@@ -415,6 +415,35 @@ export function handActions(card, info = null) {
       found.push([m.index, { kind: 'divided', n, creatures, label: `${n ?? 'X'} damage divided among ${creatures ? 'creatures and planeswalkers' : 'any targets'}…` }]);
     }
     if ((m = /\bproliferate\b/i.exec(text))) found.push([m.index, { kind: 'proliferate', label: 'Proliferate…' }]);
+    // "Regenerate ~ / target creature / each creature you control": a shield until end of turn
+    for (m of text.matchAll(/\bregenerate (.+?)(?=\.|$)/gi)) {
+      if (isCondition(text, m.index)) continue;
+      const list = /^target ((?:[A-Z][a-z]+, )+(?:or )?[A-Z][a-z]+)$/.exec(m[1].trim()); // "target Insect, Rat, Spider, or Squirrel"
+      const where = /^(?:it|this creature|this permanent)$/i.test(m[1].trim()) ? { on: 'self', what: '~' }
+        : list ? { on: 'pick', filter: 'creature', what: `${/^[AEIOU]/.test(list[1]) ? 'an' : 'a'} ${list[1]}` } : permanentsOf(cuts(m[1]), { self: true });
+      if (where) found.push([m.index, { kind: 'regenerate', ...where, label: `Regenerate ${where.what}${ask(where)}` }]);
+    }
+    // Monstrosity N: put N +1/+1 counters on ~ and it becomes monstrous (once)
+    if ((m = /\bMonstrosity (\d+|X)\b/.exec(text))) found.push([m.index, { kind: 'monstrosity', n: m[1] === 'X' ? null : Number(m[1]), label: `Monstrosity ${m[1]}${m[1] === 'X' ? '…' : ''}` }]);
+    // Fights and bites: "Target creature you control fights target creature you don't control", "~ fights
+    // up to one target creature", "you may have it fight target creature …", "Choose target creature you
+    // control and target creature an opponent controls. … those creatures fight each other"
+    {
+      const two = /\b[Cc]hoose (target creature you control) and (target creature (?:you don't control|an opponent controls))\b/.exec(text);
+      const fm = two && /\bthose creatures fight each other\b/.test(text) ? null : /\b(?:(?:you may )?have )?(target creature you control|~|it|this creature|enchanted creature|equipped creature) (fights?|deals damage equal to its power to) (?:up to one |another )?(target (?:creature|creature or planeswalker)\b[^.,]*?|any target)(?=\.|,|$)/i.exec(text);
+      const first = two ? two[1] : fm?.[1];
+      const second = two ? two[2] : fm?.[3];
+      if (first && second && !(fm && isCondition(text, fm.index) && !/^(?:when|whenever|at the beginning)\b/i.test(text.slice(0, fm.index).split(/\. |\n/).pop()))) {
+        // "it": ~ itself when the sentence is about ~ ("Whenever this creature is dealt damage, it fights …"),
+        // else the creature the trigger is about ("you may have it fight …"), which you click
+        const itSelf = /^it$/i.test(first) && !/^(?:you may )?have /i.test(fm[0]) && /\bthis creature\b|~/i.test(text.slice(0, fm.index).split(/\. |\n/).pop());
+        const one = /^target/i.test(first) ? permanentsOf([first]) : /^(enchanted|equipped)/i.test(first) ? { on: 'attached', what: first.toLowerCase() } : /^(~|this creature)$/i.test(first) || itSelf ? { on: 'self', what: '~' } : { on: 'pick', filter: 'creature', what: 'a creature' };
+        const other = /^any target$/i.test(second) ? { on: 'pick', filter: 'creature|planeswalker', what: 'a creature or planeswalker' } : permanentsOf([second]);
+        const bite = !!fm && /deals damage/i.test(fm[2]);
+        if (one && other) found.push([two ? two.index : fm.index, { kind: 'fight', bite, first: one.on, ...(one.filter && { firstFilter: one.filter }), firstWhat: one.what, filter: other.filter, what: other.what,
+          label: `${one.on === 'self' ? '~' : cap(one.what)} ${bite ? 'deals damage equal to its power to' : 'fights'} ${other.what}…` }]);
+      }
+    }
     for (m of text.matchAll(/\bgoad (.+)$/gi)) {
       const where = permanentsOf(cuts(m[1]));
       if (where) found.push([m.index, { kind: 'goad', ...where, label: `Goad ${where.what}${ask(where)}` }]);
@@ -524,6 +553,23 @@ export function handActions(card, info = null) {
       const to = m[3] ? 'top' : /hand/i.test(m[4]) ? 'hand' : 'battlefield';
       const where = `put ${n > 1 ? 'them' : 'it'} ${to === 'top' ? 'on top of your library' : to === 'hand' ? 'into your hand' : `onto the battlefield${m[5] ? ' tapped' : ''}`}`;
       found.push([m.index, { kind: 'search', spec: { ...spec, ...(n > 1 && { n }), to, ...(m[5] && { tapped: true }) }, label: `Search your library for ${n > 1 ? `up to ${n} ` : `${/^[aeiou]/i.test(m[2].trim() || 'card') ? 'an' : 'a'} `}${m[2].trim() ? `${m[2].trim()} ` : ''}card${n > 1 ? 's' : ''}, ${where}…` }]);
+    }
+    // "Counter target spell.", "Counter target creature or planeswalker spell unless its controller pays
+    // {3}. If that spell is countered this way, exile it instead …" (Reject): you click the spell
+    for (m of text.matchAll(/\bcounter target ((?:[a-z-]+(?:,? or | ))*?)?spell( or ability)?(?: [^.]*?)?(?=\.|$)/gi)) {
+      if (isCondition(text, m.index)) continue;
+      const kinds = m[1] ? graveyardCards(m[1].trim()) : { any: [], all: [], non: [] };
+      const exile = /countered this way, exile it instead/i.test(text);
+      const unless = /\bunless its controller pays (\{\d+\})/i.exec(m[0])?.[1];
+      const an = (w) => (/^[aeiou]/i.test(w) ? 'an' : 'a');
+      found.push([m.index, { kind: 'counterSpell', kinds: kinds || { any: [], all: [], non: [] }, ...(m[2] && { abilities: true }), ...(unless && { unless }), ...(exile && { exile: true }),
+        label: `Counter ${m[1] ? `${an(m[1])} ${m[1].trim()} spell` : 'a spell'}${m[2] ? ' or ability' : ''}${unless ? ` unless its controller pays ${unless}` : ''}${exile ? ' (exile it)' : ''}…` }]);
+    }
+    // "You may put a land card from your hand onto the battlefield (tapped)." (Eureka Moment, Arboreal Grazer)
+    for (m of text.matchAll(/\b(?:you may )?put (a|up to two) land cards? from your hand onto the battlefield( tapped)?/gi)) {
+      if (isCondition(text, m.index) && !/^(?:when|whenever|at the beginning)\b/i.test(text.slice(0, m.index).split(/\. |\n/).pop())) continue;
+      const n = /two/i.test(m[1]) ? 2 : 1;
+      found.push([m.index, { kind: 'landFromHand', max: n, ...(m[2] && { tapped: true }), label: `Put ${n > 1 ? 'up to two land cards' : 'a land card'} from your hand onto the battlefield${m[2] ? ' tapped' : ''}…` }]);
     }
     if (/\bthe Ring tempts you\b/i.test(text)) found.push([text.search(/\bthe Ring tempts you\b/i), { kind: 'ring', label: 'The Ring tempts you' }]);
     if (/\byou become the monarch\b/i.test(text)) found.push([text.search(/\byou become the monarch\b/i), { kind: 'monarch', label: 'Become the monarch' }]);

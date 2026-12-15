@@ -271,9 +271,10 @@ function makeOverlays(ctx) {
     const modeName = { '1v1': 'Duel', ffa: 'Free-for-all', commander: 'Commander' }[st.options?.mode || st.mode?.id] || st.mode?.name || '';
     const sub = st.winner ? `${ctx.me && !win ? `${winner?.name} wins · ` : ''}Turn ${st.turn?.number ?? '?'}${modeName ? ` · ${modeName}` : ''}` : 'No one is left standing';
     const lifeHist = st.results?.life || st.results?.lifeHistory || null;
-    const el = h(`div.tb-results${win ? '.win' : ''}`, {},
+    const lost = ctx.me && st.winner && !win;
+    const el = h(`div.tb-results${win ? '.win' : ''}${lost ? '.loss' : ''}`, {},
       h('div.tb-res-inner', {},
-        h('div.tb-res-crest', { html: win ? ICON.crown : ICON.sword }),
+        h('div.tb-res-crestwrap', {}, win && !ctx.settings.reduce ? h('div.tb-res-rays') : null, h('div.tb-res-crest', { html: win ? ICON.crown : ICON.sword })),
         h('h2.tb-res-title', { text: title }),
         h('p.tb-res-sub', { text: sub }),
         h('div.tb-res-players', {}, ...[...st.players].sort((a, b) => (b.id === st.winner) - (a.id === st.winner)).map((p) => h(`div.tb-res-p${p.id === st.winner ? '.winner' : ''}`, { style: { '--seat': playerColour(st, p.id) } },
@@ -290,7 +291,48 @@ function makeOverlays(ctx) {
             : [ctx.me ? h('button.tb-btn.primary.big', { type: 'button', text: 'Rematch', on: { click: () => ctx.send({ type: 'rematch' }) } }) : null]))));
     host.append(el);
     results = { el, sig };
-    if (ctx.settings.duration) el.querySelector('.tb-res-inner').animate([{ opacity: 0, transform: 'translateY(24px) scale(.98)' }, { opacity: 1, transform: 'none' }], { duration: 420, easing: 'cubic-bezier(.2,.7,.3,1)' });
+    if (ctx.settings.duration) resultsEntrance(el, { win, lost, reduce: ctx.settings.reduce });
+  }
+  // The results arrive in a few beats: the table dims (and greys, on a defeat), the crest drops in, the
+  // title lands, then the players' rows slide in one by one with their life counting up.
+  function resultsEntrance(el, { win, lost, reduce }) {
+    const q = (s) => el.querySelector(s);
+    const ease = 'cubic-bezier(.2,.7,.3,1)';
+    el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 500, easing: 'ease-out' });
+    if (reduce) { q('.tb-res-inner').animate([{ opacity: 0 }, { opacity: 1 }], { duration: 400, delay: 150, fill: 'backwards' }); return; }
+    q('.tb-res-crest').animate(win
+      ? [{ opacity: 0, transform: 'translateY(-90px) scale(.5) rotate(-12deg)' }, { opacity: 1, transform: 'translateY(6px) scale(1.18) rotate(3deg)', offset: 0.6 }, { transform: 'translateY(-2px) scale(.96)', offset: 0.8 }, { opacity: 1, transform: 'none' }]
+      : [{ opacity: 0, transform: 'translateY(-40px) rotate(-30deg)' }, { opacity: 1, transform: 'translateY(4px) rotate(6deg)', offset: 0.7 }, { opacity: 1, transform: 'none' }],
+    { duration: win ? 700 : 800, delay: 200, easing: ease, fill: 'backwards' });
+    q('.tb-res-rays')?.animate([{ opacity: 0, transform: 'scale(.3)' }, { opacity: 1, transform: 'scale(1)' }], { duration: 900, delay: 450, easing: 'ease-out', fill: 'backwards' });
+    q('.tb-res-title').animate(lost
+      ? [{ opacity: 0, transform: 'translateY(-18px)', letterSpacing: '.02em', filter: 'blur(3px)' }, { opacity: 1, transform: 'none', letterSpacing: '.08em', filter: 'none' }]
+      : [{ opacity: 0, transform: 'scale(1.5)', letterSpacing: '.3em', filter: 'blur(6px)' }, { opacity: 1, transform: 'scale(.97)', letterSpacing: '.07em', filter: 'none', offset: 0.75 }, { opacity: 1, transform: 'none', letterSpacing: '.08em' }],
+    { duration: lost ? 900 : 650, delay: 520, easing: ease, fill: 'backwards' });
+    q('.tb-res-sub').animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 400, delay: 900, easing: ease, fill: 'backwards' });
+    const rows = [...el.querySelectorAll('.tb-res-p')];
+    rows.forEach((row, i) => {
+      const at = 1050 + i * 130;
+      row.animate([{ opacity: 0, transform: 'translateX(-40px)' }, { opacity: 1, transform: 'none' }], { duration: 420, delay: at, easing: ease, fill: 'backwards' });
+      if (row.classList.contains('winner')) row.animate([{ boxShadow: '0 0 0 0 rgba(236,208,138,0)' }, { boxShadow: '0 0 0 2px rgba(236,208,138,.7), 0 0 30px rgba(236,208,138,.45)', offset: 0.4 }, { boxShadow: '0 0 0 0 rgba(236,208,138,0)' }], { duration: 1200, delay: at + 300, easing: 'ease-out' });
+      const life = row.querySelector('.tb-res-life b');
+      const end = Number(life?.textContent);
+      if (life && Number.isFinite(end) && end > 0) countUp(life, end, at + 120, 600);
+      const line = row.querySelector('.tb-spark polyline');
+      if (line) line.animate([{ strokeDasharray: '400', strokeDashoffset: '400' }, { strokeDasharray: '400', strokeDashoffset: '0' }], { duration: 700, delay: at + 150, easing: 'ease-out', fill: 'backwards' });
+    });
+    q('.tb-res-foot').animate([{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }], { duration: 400, delay: 1150 + rows.length * 130, easing: ease, fill: 'backwards' });
+  }
+  function countUp(node, end, delay, ms) {
+    node.textContent = '0';
+    const start = performance.now() + delay;
+    const step = (now) => {
+      if (!node.isConnected) return;
+      const k = Math.min(1, Math.max(0, (now - start) / ms));
+      node.textContent = String(Math.round(end * (1 - (1 - k) ** 3)));
+      if (k < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
   }
   function lessonButtons(st, win) {
     const next = win && nextLesson(st.lesson);

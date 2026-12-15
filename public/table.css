@@ -842,3 +842,22 @@
 /* a planeswalker's shield shows its loyalty now: above printed green, below red */
 .tb-obj .cf-loyalty.tb-loy-up span { color: #9ef0a4; }
 .tb-obj .cf-loyalty.tb-loy-down span { color: #ff9b8a; }
+.tb-dmgfloat.creature { font-size: max(16px, calc(var(--ut) * 28)); }
+
+/* A player who goes out while the game goes on: a crack runs across their plate, and the band says so */
+.tb-crack { position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 2;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 40' preserveAspectRatio='none'%3E%3Cpath d='M0 22 L28 18 L41 27 L63 12 L80 24 L97 15 L118 29 L136 16 L152 25 L171 11 L200 20' fill='none' stroke='%23ffd9c8' stroke-width='1.6'/%3E%3Cpath d='M63 12 L70 3 M118 29 L114 38 M152 25 L160 36 M41 27 L36 37' fill='none' stroke='%23ffd9c8' stroke-width='1'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
+  filter: drop-shadow(0 0 3px rgba(255, 90, 60, .9)); }
+.tb-sweep.out .tb-sweep-band { background: linear-gradient(90deg, transparent, rgba(60, 14, 10, .94) 18%, rgba(92, 22, 16, .94) 50%, rgba(60, 14, 10, .94) 82%, transparent); border-color: rgba(220, 90, 70, .75); box-shadow: 0 0 calc(var(--u) * 40) rgba(200, 40, 30, .45); }
+.tb-sweep.out .tb-sweep-title { text-shadow: 0 2px 0 rgba(0,0,0,.6), 0 0 calc(var(--u) * 18) rgba(255, 90, 60, .9); }
+
+/* Results entrance (overlays.js resultsEntrance): light behind the crest on a win, a grey table on a defeat */
+.tb-res-crestwrap { position: relative; display: grid; place-items: center; }
+.tb-res-crest { position: relative; z-index: 1; }
+.tb-res-rays { position: absolute; left: 50%; top: 50%; translate: -50% -50%; width: calc(var(--u) * 260); height: calc(var(--u) * 260); border-radius: 50%; pointer-events: none;
+  background: repeating-conic-gradient(from 0deg, rgba(255, 226, 150, .22) 0deg 7deg, transparent 7deg 22deg);
+  mask: radial-gradient(circle, #000 18%, transparent 68%); -webkit-mask: radial-gradient(circle, #000 18%, transparent 68%);
+  animation: tb-rays 24s linear infinite; }
+@keyframes tb-rays { to { rotate: 360deg; } }
+.tb-results.loss { background: radial-gradient(ellipse at 50% 40%, rgba(30, 26, 24, .82), rgba(4, 4, 4, .95)); backdrop-filter: blur(5px) grayscale(.85); }
+.tb-results.loss .tb-res-crest { color: #b9aea4; filter: drop-shadow(0 0 calc(var(--u) * 14) rgba(0, 0, 0, .7)); }

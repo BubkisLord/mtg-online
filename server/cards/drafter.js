@@ -383,6 +383,8 @@ export function sentence(s, ctx = {}) {
   if ((m = new RegExp(`^untap (all creatures you control|all attacking creatures(?: you control)?|all creatures(?: you control)? that attacked this turn)(?:,)? and ${EXTRA}$`, 'i').exec(s))) return { effects: [{ untapAll: UNTAP[m[1].toLowerCase()] }, extra(m[2])] };
   if (/^you become the monarch$/i.test(s)) return { effects: [{ monarch: true }] };
   if (/^the Ring tempts you$/i.test(s)) return { effects: [{ ringTempts: true }] };
+  // "Monstrosity 3." (If this creature isn't monstrous, put three +1/+1 counters on it and it becomes monstrous.)
+  if ((m = /^monstrosity (\d+|X)$/i.exec(s))) return { effects: [{ monstrosity: m[1] === 'X' ? 'X' : Number(m[1]) }] };
   if (/^proliferate$/i.test(s)) return { effects: [{ proliferate: 1 }] };
   if ((m = /^proliferate (twice|three times)$/i.exec(s))) return { effects: [{ proliferate: m[1] === 'twice' ? 2 : 3 }] };
   if (/^(?:~|it) becomes an artifact creature until end of turn$/i.test(s)) return { effects: [{ becomeCreature: 'self' }] };
@@ -541,6 +543,9 @@ export function sentence(s, ctx = {}) {
     const eot = m[2] || /^until end of turn, /i.test(s);
     return { target: t(m[1]), effects: [{ gainControl: eot ? 'eot' : / for as long as /i.test(s) ? 'source' : true }] };
   }
+  // "Regenerate ~", "Regenerate target creature", "Regenerate each creature you control": a shield until end of turn
+  if ((m = /^regenerate (it|that creature|this creature|this permanent)$/i.exec(s))) return { effects: [ctx.it === 'target' && /^(it|that creature)$/i.test(m[1]) ? { regenerate: true } : { regenerate: true, to: 'self' }] };
+  if ((m = /^regenerate (.+)$/i.exec(s)) && r(m[1])) return aimed(r(m[1]), [{ regenerate: true }]);
   if ((m = /^(tap|untap) (.+)$/i.exec(s)) && (t(m[2]) || /^(enchanted|equipped) creature$/i.test(m[2]))) return aimed(r(m[2]), [{ tap: m[1].toLowerCase() === 'tap' }]);
   if ((m = /^(.+?) (?:has|have) base power and toughness (\d+)\/(\d+) until end of turn$/i.exec(s)) && r(m[1])) return aimed(r(m[1]), [{ basePt: [Number(m[2]), Number(m[3])] }]);
   if ((m = /^(.+?) gets? ([+-]\d+)\/([+-]\d+) until end of turn$/i.exec(s))) {
@@ -781,6 +786,7 @@ export function triggerOn(words) {
   // Tokens and sacrifices: "Whenever you create a token", "Whenever you sacrifice a Food",
   // "Whenever you create or sacrifice a token" (Mirkwood Bats)
   if (w === 'Whenever the Ring tempts you') return [{ on: 'ringTempts' }];
+  if (/^When (?:~|this creature) becomes monstrous$/.test(w)) return [{ on: 'monstrous' }];
   if (w === 'Whenever you create a token' || w === 'Whenever you create one or more tokens') return [{ on: 'youCreateToken' }];
   if (w === 'Whenever you create or sacrifice a token') return [{ on: 'youCreateToken' }, { on: 'youSacrifice', filter: 'permanent.token' }];
   let sx = /^Whenever you sacrifice (?:an?|another) (.+)$/.exec(w);

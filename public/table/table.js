@@ -1091,7 +1091,9 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     if (before) playEvents(ctx, before, events, { pileRect, pileBump, playerRect: (pid) => plateFor(pid)?.getBoundingClientRect() || null });
     if (before) {
       const fought = events.some((e) => e.type === 'combatDamage' && !e.adjusted);
-      playFeedback(ctx, diffState(ctx.shownState, state, { me: ctx.me, events }), { plateFor, delay: fought ? 420 : 0 });
+      const diff = diffState(ctx.shownState, state, { me: ctx.me, events });
+      playFeedback(ctx, diff, { plateFor, delay: fought ? 420 : 0 });
+      outSweep(diff.eliminated); // before eventEffects, so the next turn's band waits for it
     }
     ctx.shownState = state;
     if (events?.length) eventEffects(events);
@@ -1413,19 +1415,15 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
   // A new turn: a band in the active player's colour sweeps across the middle of the table with whose
   // turn it is (bold for mine, quieter for others). Never takes clicks; animations off: a toast.
   let sweepEl = null;
-  function turnSweep(pid, number) {
+  // A band across the middle of the table with a title: whose turn it is, or who just went out.
+  function sweep(pid, title, sub, { mine = false, out = false, hold = 750 } = {}) {
     const st = ctx.state;
-    const p = st?.players?.find((x) => x.id === pid);
-    if (!p) return;
-    const mine = pid === ctx.me;
-    if (!ctx.settings.duration) { if (mine) ui.toast('Your turn', { ms: 1400, kind: 'turn' }); return; }
     sweepEl?.remove();
-    const band = h(`div.tb-sweep${mine ? '.mine' : ''}`, { style: `--seat:${playerColour(st, pid)}` },
+    const band = h(`div.tb-sweep${mine ? '.mine' : ''}${out ? '.out' : ''}`, { style: `--seat:${out ? '#a33a2c' : playerColour(st, pid)}` },
       h('div.tb-sweep-band'),
-      h('div.tb-sweep-text', {}, h('span.tb-sweep-title', { text: mine ? 'Your turn' : `${p.name}’s turn` }), h('span.tb-sweep-sub', { text: (number ?? st.turn?.number) === 1 ? 'Turn 1 · the game begins' : `Turn ${number ?? st.turn?.number ?? ''}` })));
+      h('div.tb-sweep-text', {}, h('span.tb-sweep-title', { text: title }), h('span.tb-sweep-sub', { text: sub })));
     root.append(band);
     sweepEl = band;
-    const hold = mine ? 1100 : 750;
     const ms = hold + 700;
     const reduce = ctx.settings.reduce;
     const bandAnim = band.querySelector('.tb-sweep-band').animate(reduce
@@ -1434,11 +1432,42 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
         { transform: 'scaleX(1)', transformOrigin: 'right', opacity: 1, offset: 0.78 }, { transform: 'scaleX(0)', transformOrigin: 'right', opacity: 0 }], { duration: ms, easing: 'cubic-bezier(.3,.7,.3,1)' });
     band.querySelector('.tb-sweep-text').animate(reduce
       ? [{ opacity: 0 }, { opacity: 1, offset: 0.2 }, { opacity: 1, offset: 0.8 }, { opacity: 0 }]
-      : [{ opacity: 0, transform: 'translateX(-14%)', letterSpacing: '.3em' }, { opacity: 1, transform: 'none', letterSpacing: '.12em', offset: 0.24 },
-        { opacity: 1, transform: 'translateX(2%)', offset: 0.78 }, { opacity: 0, transform: 'translateX(14%)' }], { duration: ms, easing: 'cubic-bezier(.3,.7,.3,1)' });
+      : out
+        ? [{ opacity: 0, transform: 'scale(1.35)', filter: 'blur(4px)' }, { opacity: 1, transform: 'none', filter: 'none', offset: 0.2 },
+          { opacity: 1, transform: 'translateY(0)', offset: 0.8 }, { opacity: 0, transform: 'translateY(30%)' }]
+        : [{ opacity: 0, transform: 'translateX(-14%)', letterSpacing: '.3em' }, { opacity: 1, transform: 'none', letterSpacing: '.12em', offset: 0.24 },
+          { opacity: 1, transform: 'translateX(2%)', offset: 0.78 }, { opacity: 0, transform: 'translateX(14%)' }], { duration: ms, easing: 'cubic-bezier(.3,.7,.3,1)' });
     const rm = () => { band.remove(); if (sweepEl === band) sweepEl = null; };
     bandAnim.addEventListener('finish', rm);
     bandAnim.addEventListener('cancel', rm);
+    return ms;
+  }
+  let sweepFree = 0; // when the band showing now is done (a turn's band waits for a player-out band)
+  function turnSweep(pid, number) {
+    const st = ctx.state;
+    const p = st?.players?.find((x) => x.id === pid);
+    if (!p) return;
+    const mine = pid === ctx.me;
+    if (!ctx.settings.duration) { if (mine) ui.toast('Your turn', { ms: 1400, kind: 'turn' }); return; }
+    const n = number ?? st.turn?.number;
+    const show = () => sweep(pid, mine ? 'Your turn' : `${p.name}’s turn`, n === 1 ? 'Turn 1 · the game begins' : `Turn ${n ?? ''}`, { mine, hold: mine ? 1100 : 750 });
+    const wait = sweepFree - performance.now();
+    if (wait > 0) setTimeout(show, wait); else show();
+  }
+  // A player went out while the game goes on (free-for-all, Commander): "Ana is out", and why.
+  const OUT_WHY = { concede: 'conceded', left: 'left the game', life: 'out of life', poison: 'ten poison counters', commanderDamage: '21 damage from one commander', emptyLibrary: 'drew from an empty library' };
+  function outSweep(list) {
+    const st = ctx.state;
+    if (!list?.length || st?.phase !== 'playing') return;
+    const names = list.map(({ pid }) => (pid === ctx.me ? 'You' : st.players.find((x) => x.id === pid)?.name || 'A player'));
+    const left = st.players.filter((x) => !x.lost && !x.conceded).length;
+    const meOut = list.some(({ pid }) => pid === ctx.me);
+    const title = list.length === 1 ? (meOut ? 'You’re out' : `${names[0]} is out`) : `${names.join(' and ')} are out`;
+    const why = list.length === 1 ? OUT_WHY[list[0].reason] : '';
+    const sub = [why, `${left} player${left === 1 ? '' : 's'} left`, meOut ? 'you can stay and watch' : ''].filter(Boolean).join(' · ');
+    if (!ctx.settings.duration) { ui.toast(`${title}. ${sub[0].toUpperCase()}${sub.slice(1)}.`, { ms: 2600 }); return; }
+    const ms = sweep(list[0].pid, title, sub, { out: true, mine: meOut, hold: 1500 });
+    sweepFree = performance.now() + ms;
   }
   function eventEffects(events) {
     for (const ev of events) {
@@ -1456,7 +1485,7 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
   ctx.hitPlayer = (pid, n, delay) => {
     const p = plateFor(pid);
     if (!p) return;
-    p.animate([{ transform: 'none' }, { transform: 'translateX(-6px)', filter: 'brightness(1.5)', offset: 0.2 }, { transform: 'translateX(5px)', offset: 0.45 }, { transform: 'translateX(-2px)', offset: 0.7 }, { transform: 'none' }], { duration: 380, delay });
+    p.animate([{ translate: '0 0' }, { translate: '-6px 0', filter: 'brightness(1.5)', offset: 0.2 }, { translate: '5px 0', offset: 0.45 }, { translate: '-2px 0', offset: 0.7 }, { translate: '0 0' }], { duration: 380, delay }); // translate, not transform: a duel plate is centred with one
     const r = p.getBoundingClientRect();
     const f = h('div.tb-dmgfloat', { text: `−${n}` });
     f.style.left = `${r.left + r.width / 2}px`; f.style.top = `${r.top + r.height / 2}px`;

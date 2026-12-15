@@ -4,6 +4,7 @@
 //   - damage marked on a creature outside combat: it flashes and shakes, −N floats off it
 //   - counters put on or taken off a permanent: +1/+1 ×2 (or −1 loyalty…) floats off it
 //   - a spell an opponent casts: shown large for a moment beside the stack, as it lands there
+//   - a player who goes out while the game goes on (free-for-all): their plate cracks and greys
 // Combat damage keeps its own choreography (anim.js); this skips what combat already showed.
 import { h, cardOf, cardName, playerColour } from './util.js';
 import { renderCard } from '../card-frame.js';
@@ -13,7 +14,7 @@ import { ptCounter } from '../counters.js';
 // prev, next: two client states of the same game. me: the viewer (null for a spectator).
 // events: the events that came with `next`. Returns lists of changes worth showing.
 export function diffState(prev, next, { me = null, events = [] } = {}) {
-  const out = { life: [], damage: [], counters: [], cast: [] };
+  const out = { life: [], damage: [], counters: [], cast: [], eliminated: [] };
   if (!prev || !next || prev.phase !== 'playing' || next.phase !== 'playing') return out;
   if (!events?.length) return out; // a resync or a reconnect: nothing happened just now
   // combat damage is drawn by the combat animation (lunges, the plate's own −N)
@@ -30,6 +31,13 @@ export function diffState(prev, next, { me = null, events = [] } = {}) {
     if (!delta || byHand.has(p.id)) continue;
     if (delta < 0 && combatPlayers.has(p.id)) continue;
     out.life.push({ pid: p.id, delta });
+  }
+
+  // a player who just went out (the game goes on: when it ends, the results screen shows it)
+  for (const p of next.players || []) {
+    const was = (prev.players || []).find((x) => x.id === p.id);
+    if (!was || was.lost || was.conceded || !(p.lost || p.conceded)) continue;
+    out.eliminated.push({ pid: p.id, reason: p.conceded ? 'concede' : p.lossReason || 'lost' });
   }
 
   const wasOnField = new Set(prev.zones?.battlefield || []);
@@ -122,7 +130,7 @@ export function playFeedback(ctx, diff, { plateFor, delay = 0 } = {}) {
     const glow = gain ? 'rgba(120, 220, 140, .85)' : 'rgba(255, 90, 60, .85)';
     const frames = reduce || gain
       ? [{ boxShadow: 'none' }, { boxShadow: `0 0 0 2px ${glow}, 0 0 28px ${glow}`, offset: 0.3 }, { boxShadow: 'none' }]
-      : [{ transform: 'none', boxShadow: 'none' }, { transform: 'translateX(-5px)', boxShadow: `0 0 0 2px ${glow}, 0 0 28px ${glow}`, offset: 0.2 }, { transform: 'translateX(4px)', offset: 0.45 }, { transform: 'none', boxShadow: 'none' }];
+      : [{ translate: '0 0', boxShadow: 'none' }, { translate: '-5px 0', boxShadow: `0 0 0 2px ${glow}, 0 0 28px ${glow}`, offset: 0.2 }, { translate: '4px 0', offset: 0.45 }, { translate: '0 0', boxShadow: 'none' }];
     p.animate(frames, { duration: 600, delay, easing: 'ease-out' });
   }
   for (const { uid, delta } of diff.damage) {
@@ -142,6 +150,27 @@ export function playFeedback(ctx, diff, { plateFor, delay = 0 } = {}) {
     floatText(ctx, r, texts.join('  '), 'counter', { delay: delay + 80 });
     const badges = n.querySelector('.tb-badges');
     if (badges && !reduce) badges.animate([{ transform: 'scale(1.35)', filter: 'brightness(1.6)' }, { transform: 'none', filter: 'none' }], { duration: 420, delay: delay + 80, easing: 'ease-out' });
+  }
+  for (const { pid } of diff.eliminated) {
+    const p = plateFor?.(pid);
+    if (!p?.isConnected) continue;
+    const red = 'rgba(255, 70, 50, .9)';
+    p.animate(reduce
+      ? [{ filter: 'none' }, { filter: 'brightness(1.5)', offset: 0.25 }, { filter: 'grayscale(1) brightness(.75)' }]
+      // translate/rotate/scale, not transform: a plate may be placed with a transform of its own
+      : [{ translate: '0 0', rotate: '0deg', scale: '1', filter: 'none', boxShadow: 'none' },
+        { translate: '-7px 0', rotate: '-1.5deg', boxShadow: `0 0 0 2px ${red}, 0 0 34px ${red}`, filter: 'brightness(1.4)', offset: 0.12 },
+        { translate: '6px 0', rotate: '1deg', offset: 0.24 },
+        { translate: '-3px 0', rotate: '0deg', offset: 0.36 },
+        { translate: '0 0', scale: '.96', boxShadow: 'none', filter: 'grayscale(1) brightness(.7)', offset: 0.7 },
+        { translate: '0 0', rotate: '0deg', scale: '1', filter: 'grayscale(1) brightness(.75)' }], { duration: 1100, delay, easing: 'ease-out' });
+    if (!reduce) {
+      const crack = h('div.tb-crack');
+      if (getComputedStyle(p).position === 'static') p.style.position = 'relative'; // the crack sits on the plate
+      p.append(crack);
+      crack.animate([{ opacity: 0, clipPath: 'inset(0 100% 0 0)' }, { opacity: 1, clipPath: 'inset(0 0 0 0)', offset: 0.25 }, { opacity: 1, offset: 0.75 }, { opacity: 0 }], { duration: 1600, delay: delay + 80, easing: 'ease-out' })
+        .addEventListener('finish', () => crack.remove());
+    }
   }
   if (diff.cast.length) spotlight(ctx, diff.cast.at(-1));
 }

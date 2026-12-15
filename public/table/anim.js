@@ -213,6 +213,20 @@ export function playEvents(ctx, before, events, { pileRect, playerRect, pileBump
   }
 }
 
+// a red "−N" that pops off a creature as combat damage lands on it
+function dmgFloat(ctx, r, n, delay) {
+  if (!r?.width) return;
+  const f = h('div.tb-dmgfloat.creature', { text: `−${n}` });
+  f.style.left = `${r.left + r.width / 2}px`; f.style.top = `${r.top + r.height * 0.42}px`;
+  ctx.root.append(f);
+  const a = track(f.animate(ctx.settings.reduce
+    ? [{ opacity: 0 }, { opacity: 1, offset: 0.2 }, { opacity: 0 }]
+    : [{ opacity: 0, transform: 'translate(-50%, -50%) scale(.6)' }, { opacity: 1, transform: 'translate(-50%, -80%) scale(1.3)', offset: 0.22 }, { opacity: 0, transform: 'translate(-50%, -200%) scale(1)' }],
+  { duration: 1100, delay, easing: 'ease-out', fill: 'both' }));
+  const rm = () => f.remove();
+  a.addEventListener('finish', rm); a.addEventListener('cancel', rm);
+}
+
 // ---------- the stack ----------
 // a countered spell is struck: it jolts, drains of colour and cracks before it falls away
 const COUNTERED = [
@@ -349,8 +363,11 @@ function combat(ctx, before, events, playerRect) {
       }
       const hitDelay = hitAt + Math.max(0, i - 1) * 70;
       for (const [uid, n] of Object.entries(dmg.creatures || {})) {
-        const f = n > 0 && fly(uid);
+        if (!(n > 0)) continue;
+        const f = fly(uid);
         if (f) track(f.querySelector('.tb-face').animate(HIT, { duration: HIT_MS, delay: hitDelay }));
+        // the damage it took floats up off it (from where it stood, if it died)
+        dmgFloat(ctx, rectOf(uid), n, hitDelay);
       }
       for (const [pid, n] of Object.entries(dmg.players || {})) if (n > 0) ctx.hitPlayer?.(pid, n, hitDelay);
       fight = Math.max(fight, hitDelay + HIT_MS);
