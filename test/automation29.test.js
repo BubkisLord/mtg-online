@@ -34,9 +34,10 @@ test('Shamanic Revelation: a card per creature, 4 life per creature with power 4
   const { g, a } = playing(2);
   put(g, a.id, 'Grizzly Bears'); put(g, a.id, 'Giant Test'); put(g, a.id, 'Giant Test');
   lands(g, a.id, 'Forest', 'Forest', 'Forest', 'Forest', 'Forest');
-  const hand = zone(g, a.id, 'hand').length;
+  const rev = toHand(g, a.id, 'Revelation Test');
+  const hand = zone(g, a.id, 'hand').length - 1; // the Revelation leaves as it's cast
   const before = life(g, a);
-  g.act(a.id, { type: 'cast', uid: toHand(g, a.id, 'Revelation Test') });
+  g.act(a.id, { type: 'cast', uid: rev });
   resolve(g);
   assert.equal(zone(g, a.id, 'hand').length, hand + 3);
   assert.equal(life(g, a), before + 8);
