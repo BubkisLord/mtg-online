@@ -91,7 +91,19 @@ function holds(game, cond, source, controller) {
 const num = (v) => (/^-?\d+$/.test(String(v)) ? Number(v) : null);
 const isCreatureType = (type) => /\bCreature\b/.test(type);
 
-export function characteristics(game, o) { return compute(game, o); }
+export function characteristics(game, o) {
+  const c = compute(game, o);
+  // the Ring's first ability: "Your Ring-bearer is legendary …"
+  if (o.zone === 'battlefield' && ringBearerOf(game, o.controller) === o.uid && !/\bLegendary\b/.test(c.type)) return { ...c, type: `Legendary ${c.type}` };
+  return c;
+}
+// The Ring (the Lord of the Rings cards): a player's Ring-bearer, while it is on the battlefield under their control.
+export function ringBearerOf(game, pid) {
+  const p = game.playerById?.(pid);
+  const u = p?.ring?.bearer;
+  const o = u && game.objects.get(u);
+  return o && o.zone === 'battlefield' && o.controller === pid ? u : null;
+}
 const cdaReading = new Set();
 
 function compute(game, o) {

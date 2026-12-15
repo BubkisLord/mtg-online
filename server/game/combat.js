@@ -21,7 +21,7 @@ const MAX_DAMAGE = 999;
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 // ---------- what a creature is: asked of the layers (layers.js) ----------
-import { isCreature, keywordsOf, hasKeyword, ptOf, characteristics } from './layers.js';
+import { isCreature, keywordsOf, hasKeyword, ptOf, characteristics, ringBearerOf } from './layers.js';
 const isArtifact = (game, o) => /\bArtifact\b/.test(characteristics(game, o).type);
 const colorsOf = (game, o) => characteristics(game, o).colors || [];
 export { isCreature, keywordsOf, hasKeyword, ptOf };
@@ -90,6 +90,7 @@ function evasion(game, o, atk) {
   }
   const bp = ptOf(game, o).power ?? 0;
   if (hasKeyword(game, atk, 'skulk') && bp > (ptOf(game, atk).power ?? 0)) return 'has skulk (no creature with greater power blocks it)';
+  if (ringBearerOf(game, atk.controller) === atk.uid && bp > (ptOf(game, atk).power ?? 0)) return "is a Ring-bearer (no creature with greater power blocks it)";
   if (hasKeyword(game, atk, 'shadow') && !hasKeyword(game, o, 'shadow')) return 'has shadow (only creatures with shadow block it)';
   if (!hasKeyword(game, atk, 'shadow') && hasKeyword(game, o, 'shadow')) return 'has no shadow (a creature with shadow blocks only those)';
   if (hasKeyword(game, atk, 'horsemanship') && !hasKeyword(game, o, 'horsemanship')) return 'has horsemanship';
@@ -150,6 +151,14 @@ export function leaveDamageStep(game) {
 }
 
 export function endCombat(game) {
+  // the Ring's third ability: blockers of a Ring-bearer are sacrificed at end of combat
+  for (const uid of [...game.zones.battlefield]) {
+    const o = game.objects.get(uid);
+    if (o?.sacrificeAtEndCombat && o.sacrificeAtEndCombat === game.turn?.number) {
+      game.emit('ringSacrifice', { uid, text: `${game.playerName(o.controller)} sacrifices ${game.cardName(o)} (it blocked a Ring-bearer).` }, { by: null, manual: false });
+      moveObject(game, o, 'graveyard', { by: o.controller, quiet: true, sacrifice: true });
+    }
+  }
   for (const uid of game.zones.battlefield) {
     const o = game.objects.get(uid);
     o.attacking = null; o.blocking = null; o.blocked = false; o.blockOrder = 0;

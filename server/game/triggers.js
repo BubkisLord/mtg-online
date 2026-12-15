@@ -15,7 +15,7 @@
 // Its controller answers with the `choose` action.
 import { GameError } from './errors.js';
 import { moveObject, newObject, removeObject, zoneList, searchPut, graveyardPut } from './zones.js';
-import { characteristics, scriptOf, faceOf, hasKeyword, allStatics } from './layers.js';
+import { characteristics, scriptOf, faceOf, hasKeyword, allStatics, ringBearerOf } from './layers.js';
 import { legalTargets, targetCount, targetName, targetWord, pickTargets, slotTargets, canTarget } from './targets.js';
 import { matches, countOf, handCardFits } from './targets-filter.js';
 import { KEYWORDS } from '../cards/keywords.js';
@@ -33,10 +33,18 @@ export const record = (game, ev) => { (game.trig ||= []).push(ev); };
 // ---------------- the scripts of an object ----------------
 // Triggered abilities of a permanent (from its card and its keywords) or of a card by name (a card
 // that just died: its last known face).
+// The Ring's second, third and fourth abilities (the first is in layers.js and combat.js).
+const RING_TRIGGERS = [
+  { on: 'attacks', text: 'Whenever your Ring-bearer attacks, draw a card, then discard a card.', do: [{ draw: 1 }, { discard: 1 }] },
+  { on: 'blockedBy', text: "Whenever your Ring-bearer becomes blocked by a creature, that creature's controller sacrifices it at end of combat.", do: [{ sacrificeAtEndCombat: 'blocker' }] },
+  { on: 'combatDamagePlayer', text: 'Whenever your Ring-bearer deals combat damage to a player, each opponent loses 3 life.', do: [{ loseLife: 3, to: 'eachOpponent' }] },
+];
 export function triggersOf(game, o) {
   const out = [];
   const script = scriptOf(game, o);
   for (const t of script?.triggers || []) out.push({ ...t, from: 'card' });
+  // the Ring's abilities, on its bearer (RING in effects.js: tempting raises the level)
+  if (o.zone === 'battlefield' && ringBearerOf(game, o.controller) === o.uid) out.push(...RING_TRIGGERS.slice(0, Math.max(0, (game.playerById(o.controller).ring.level || 0) - 1)).map((t) => ({ ...t, from: 'the Ring' })));
   if (o.zone === 'battlefield') for (const k of characteristics(game, o).keywords) for (const t of (KEYWORDS[k] || KEYWORDS[k.replace(/ \{.*$/, '')])?.triggers || []) out.push({ ...t, from: k, ...(/^ward \{/.test(k) && { do: t.do.map((e) => (e.ward ? { ward: k } : e)) }) }); // 'ward {2}' granted by an Aura
   return out;
 }
@@ -206,12 +214,17 @@ function collect(game, ev) {
       watchers('attacks', a);
     }
     each('creatureYouControlAttacks', (x) => x.controller === ev.controller);
+    // "Whenever a creature attacks you or a planeswalker you control" (Revenge of Ravens)
+    each('creatureAttacksYou', (x) => x.controller !== ev.controller && (ev.defender === x.controller || (ev.defenderPerm && game.objects.get(ev.defenderPerm)?.controller === x.controller)));
   }
   if (ev.type === 'block') {
     const b = game.objects.get(ev.uid);
     if (b) {
       for (const t of triggersOf(game, b)) if (t.on === 'blocks' && own(t, b)) add(b.uid, b.card, b.controller, t, { ...ev, subject: b.uid });
       watchers('blocks', b);
+      // "Whenever ~ becomes blocked by a creature" (the Ring-bearer): once per blocker
+      const atk = game.objects.get(ev.attacker);
+      if (atk) for (const t of triggersOf(game, atk)) if (t.on === 'blockedBy') add(atk.uid, atk.card, atk.controller, t, { ...ev, subject: atk.uid, blocker: b.uid });
     }
   }
   // "Whenever you attack": once per combat, for the attacking player's permanents.
@@ -227,6 +240,8 @@ function collect(game, ev) {
   // a lore counter added to a Saga: each chapter it reaches
   if (ev.type === 'lore') each('chapter', (x, t) => x.uid === ev.uid && t.chapter > ev.from && t.chapter <= ev.to);
   if (ev.type === 'lifeGain') each('youGainLife', (x) => x.controller === ev.pid);
+  // "Whenever the Ring tempts you"
+  if (ev.type === 'ringTempts') each('ringTempts', (x) => x.controller === ev.pid);
   // "Whenever you put one or more +1/+1 counters on ~ / on a creature you control"
   if (ev.type === 'countersPut') {
     const x = game.objects.get(ev.uid);
@@ -247,6 +262,9 @@ function collect(game, ev) {
     if (game.turn) { game.turn.spellsCast = { ...(game.turn.spellsCast || {}), [ev.pid]: ((game.turn.spellsCast || {})[ev.pid] || 0) + 1 }; if (ev.noncreature) game.turn.noncreatureCast = { ...(game.turn.noncreatureCast || {}), [ev.pid]: true }; }
     each('youCastNoncreature', (x) => x.controller === ev.pid && ev.noncreature);
     each('youCast', (x) => x.controller === ev.pid);
+    // "When you cast this spell" (Sauron, Lord of the Rings)
+    const self = game.objects.get(ev.uid);
+    if (self) for (const t of triggersOf(game, self)) if (t.on === 'castSelf') add(self.uid, self.card, ev.pid, t, { ...ev, subject: self.uid });
     // "Whenever you cast a creature spell (of the chosen type)", "… an instant or sorcery spell"
     const spell = game.objects.get(ev.uid);
     each('youCastSpell', (x, t) => x.controller === ev.pid && !!spell && [].concat(t.spell).some((f) => matches(game, f, spell, { source: x.uid, controller: x.controller })));
@@ -332,6 +350,11 @@ function checkObjectIf(game, c, ctx) {
   const count = (f) => game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => matches(game, f, o, { controller: me, source: ctx.source })).length;
   if (c.control) return count(c.control) >= (c.n ?? 1);
   if (c.controlNone) return count(c.controlNone) === 0;
+  // "if ~ is your Ring-bearer and the Ring has tempted you two or more times this game" (Frodo)
+  // "If that creature was a Goblin or Orc" (Uglúk): what the event is about, as it last was
+  if (c.eventIs || c.eventIsNot) { const x = ctx.event?.snap; const is = !!x && matches(game, c.eventIs || c.eventIsNot, x, { controller: me }); return c.eventIs ? is : !is; }
+  if (c.discardedCreature) return !!game.objects.get(ctx.stackUid)?.discardedCreature;
+  if (c.ringBearerSelf || c.ringTimes != null) return (!c.ringBearerSelf || ringBearerOf(game, me) === ctx.source) && (game.playerById(me)?.ring?.times || 0) >= (c.ringTimes || 0);
   if (c.revolt) return !!game.turn?.leftUnder?.[me];
   if (c.foodEntered) return !!game.turn?.foodEntered?.[me];
   if (c.gainedLife != null) return (game.playerById(me)?.lifeGainedThisTurn || 0) >= c.gainedLife;
@@ -367,7 +390,7 @@ export function putAbility(game, { source, card, controller, def, event = null, 
   for (const t of targets || []) if (game.objects.get(t)) record(game, { type: 'targeted', uid: t, by: controller, spell: o.uid });
   return o;
 }
-const slimEvent = (ev) => { const { type, player, uid, oldUid, newUid, pid, controller, defender, defenderPerm, spell, subject, n } = ev; return { type, player: player ?? defender ?? pid ?? null, uid: uid ?? newUid ?? oldUid ?? null, controller: controller ?? pid ?? null, spell: spell ?? null, subject: subject ?? null, n: n ?? null, ...(defenderPerm && { defenderPerm }), ...(ev.snap && { snap: ev.snap }) }; };
+const slimEvent = (ev) => { const { type, player, uid, oldUid, newUid, pid, controller, defender, defenderPerm, spell, subject, n } = ev; return { type, player: player ?? defender ?? pid ?? null, uid: uid ?? newUid ?? oldUid ?? null, controller: controller ?? pid ?? null, spell: spell ?? null, subject: subject ?? null, n: n ?? null, ...(defenderPerm && { defenderPerm }), ...(ev.snap && { snap: ev.snap }), ...(ev.blocker && { blocker: ev.blocker }), ...(defender && { defender }) }; };
 
 // One trigger: straight onto the stack, or a choice first. Returns false when it waits on a choice.
 function place(game, t) {
@@ -569,7 +592,8 @@ export function activatedOf(game, o) {
     const f = faceOf(game, o);
     const out = [];
     const from = o.zone === 'hand' ? 'fromHand' : 'fromGraveyard'; // cycling; encore
-    for (const k of f.keywords.map((w) => w.toLowerCase())) { const make = KEYWORDS[k]?.[from]; const def = make && make(f.text); if (def) out.push(def); }
+    const cycled = from === 'fromHand' ? scriptOf(game, o)?.cycled : null; // "When you cycle this card, …"
+    for (const k of f.keywords.map((w) => w.toLowerCase())) { const make = KEYWORDS[k]?.[from]; const def = make && make(f.text); if (def) out.push(cycled && /cycling$/.test(k) ? { ...def, text: `${def.text} ${cycled.text}`, do: [...def.do, ...cycled.do] } : def); }
     return out.map((def, index) => ({ index, def, text: def.text || costLabel(def.cost) }));
   }
   if (o.zone !== 'battlefield' || o.faceDown) return [];
@@ -726,6 +750,7 @@ export function activate(game, p, a) {
   if (cost.x) st.x = x;
   if (ab.def.loyaltyX) st.x = lx;
   if (fodderWas) st.sacrificed = [fodderWas]; // "the sacrificed creature's power" (Greater Good)
+  if (discard) st.discardedCreature = /\bCreature\b/.test(game.card(discard.card)?.type || ''); // "If the discarded card was a creature card" (Moria Scavenger)
   if (ab.def.station) st.stationPower = Math.max(0, characteristics(game, crew[0]).power || 0);
 }
 

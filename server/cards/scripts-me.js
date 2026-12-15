@@ -6,6 +6,8 @@ const HALFLING = { name: 'Halfling', pt: [1, 1], colors: ['W'], types: 'Token Cr
 const FOOD = { kind: 'Food' };
 const eventN = { forEach: 'eventN', times: 1 };
 const gainedToday = { forEach: 'lifeGainedThisTurn', times: 1 };
+const WRAITH = { name: 'Wraith', pt: [3, 3], colors: ['B'], types: 'Token Creature — Wraith', keywords: ['menace'], text: '' };
+const orcs = (n) => ({ amass: { type: 'Orc', n } });
 
 export const ME_SCRIPTS = {
   // ---- Food and Fellowship
@@ -60,4 +62,81 @@ export const ME_SCRIPTS = {
     { on: 'etb', may: true, target: 'creature.notYou', text: 'When this creature enters, you may sacrifice a token. When you do, exile target creature an opponent controls until this creature leaves the battlefield.', do: [{ sacrificeEach: { filter: 'permanent.token', n: 1, label: 'token' }, to: 'you', mark: 'paid' }, { exile: 'untilSourceLeaves', to: 'target', ifMarked: 'paid' }] },
   ] },
   'Pristine Talisman': { status: 'full' }, // "{T}: Add {C}. You gain 1 life.": mana.js reads the gain
+
+  // ---- The Ring, Hosts of Mordor and the Mordor deck (round B)
+  'Frodo, Adventurous Hobbit': { status: 'full', triggers: [
+    { on: 'attacks', if: { gainedLife: 3 }, text: 'Whenever Frodo attacks, if you gained 3 or more life this turn, the Ring tempts you. Then if Frodo is your Ring-bearer and the Ring has tempted you two or more times this game, draw a card.', do: [{ ringTempts: true }, { draw: 1, onlyIf: { ringBearerSelf: true, ringTimes: 2 } }] },
+  ] }, // partner with Sam, vigilance: keywords
+  'In the Darkness Bind Them': { status: 'full', entersWith: { lore: 1 }, saga: { last: 4 }, triggers: [
+    ...[1, 2, 3].map((n) => ({ on: 'chapter', chapter: n, text: `${['I', 'II', 'III'][n - 1]} — Create a 3/3 black Wraith creature token with menace. The Ring tempts you.`, do: [{ createToken: WRAITH }, { ringTempts: true }] })),
+    { on: 'chapter', chapter: 4, target: 'creature.notYou', upTo: 3, text: 'IV — For each opponent, gain control of up to one target creature that player controls until end of turn. Untap those creatures. They gain haste until end of turn. The Ring tempts you.', do: [{ gainControl: 'eot' }, { untapAll: true, to: 'target' }, { grantKeyword: 'haste' }, { ringTempts: true }] },
+  ] },
+  'Sauron, Lord of the Rings': { status: 'full', triggers: [
+    { on: 'castSelf', text: 'When you cast this spell, amass Orcs 5, mill five cards, then return a creature card from your graveyard to the battlefield.', do: [orcs(5), { mill: 5 }, { fromGraveyard: { cards: { any: ['Creature'] }, to: 'battlefield' } }] },
+    { on: 'dies', who: 'creature.notYou.commander', text: 'Whenever a commander an opponent controls dies, the Ring tempts you.', do: [{ ringTempts: true }] },
+  ] },
+  'Lord of the Nazgûl': { status: 'partial', triggers: [ // protection from Ring-bearers; nine Wraiths: by hand
+    { on: 'youCastSpell', spell: ['spell.Instant', 'spell.Sorcery'], text: 'Whenever you cast an instant or sorcery spell, create a 3/3 black Wraith creature token with menace.', do: [{ createToken: WRAITH }] },
+  ] },
+  Reanimate: { status: 'full', spell: [{ target: 'card.creature', text: "Put target creature card from a graveyard onto the battlefield under your control. You lose life equal to that card's mana value.", do: [{ reanimate: { loseMv: true } }] }] },
+  'Too Greedily, Too Deep': { status: 'full', spell: [{ target: 'card.creature', text: 'Put target creature card from a graveyard onto the battlefield under your control. That creature deals damage equal to its power to each other creature.', do: [{ reanimate: { damageOthers: true } }] }] },
+  'Living Death': { status: 'full', spell: [{ text: 'Each player exiles all creature cards from their graveyard, then sacrifices all creatures they control, then puts all cards they exiled this way onto the battlefield.', do: [{ livingDeath: true }] }] },
+  'Extract from Darkness': { status: 'full', spell: [{ text: 'Each player mills two cards. Then you put a creature card from a graveyard onto the battlefield under your control.', do: [{ mill: 2, to: 'eachPlayer' }, { fromGraveyard: { cards: { any: ['Creature'] }, whose: 'any', to: 'battlefield' } }] }] },
+  'Decree of Pain': { status: 'full', spell: [{ text: 'Destroy all creatures. They can\'t be regenerated. Draw a card for each creature destroyed this way.', do: [{ destroyAll: { filter: 'creature', drawEach: 1 } }] }],
+    cycled: { text: 'When you cycle this card, all creatures get -2/-2 until end of turn.', do: [{ pump: [-2, -2], to: 'all:creature' }] } },
+  'Voracious Fell Beast': { status: 'full', triggers: [
+    { on: 'etb', text: 'When this creature enters, each opponent sacrifices a creature of their choice. Create a Food token for each creature sacrificed this way.', do: [{ sacrificeEach: { filter: 'creature', n: 1, label: 'creature' }, to: 'eachOpponent' }, { createToken: { ...FOOD, n: { forEach: 'sacrificedCount', times: 1 } } }] },
+  ] },
+  'Witch-king, Bringer of Ruin': { status: 'full', triggers: [
+    { on: 'attacks', text: 'Whenever Witch-king attacks, defending player sacrifices a creature with the least power among creatures they control.', do: [{ sacrificeEach: { filter: 'creature.leastPower', n: 1, label: 'creature with the least power' }, to: 'defendingPlayer' }] },
+  ] },
+  'Nasty End': { status: 'full', additional: { sacrifice: 'creature.you' }, spell: [{ text: 'Draw two cards. If the sacrificed creature was legendary, draw three cards instead.', do: [{ draw: { forEach: 'sacrificedLegendary', times: 1, plus: 2 } }] }] },
+  'Forbidden Alchemy': { status: 'full', spell: [{ text: 'Look at the top four cards of your library. Put one of them into your hand and the rest into your graveyard.', do: [{ dig: { n: 4, kinds: [[]], to: 'hand', rest: 'graveyard' } }] }] },
+  'Treason of Isengard': { status: 'full', spell: [{ target: 'card.instantOrSorcery.yourGraveyard', upTo: 1, text: 'Put up to one target instant or sorcery card from your graveyard on top of your library. Amass Orcs 2.', do: [{ tuck: 'top', to: 'target' }, orcs(2)] }] },
+  'Bitter Downfall': { status: 'partial', spell: [{ target: 'creature', text: 'Destroy target creature. Its controller loses 2 life.', do: [{ destroy: true }, { loseLife: 2, to: 'targetController' }] }] }, // {3} less on a damaged creature: by hand
+  'Wake the Dragon': { status: 'full', spell: [{ text: 'Create a 6/6 black and red Dragon creature token with flying, menace, and "Whenever this token deals combat damage to a player, gain control of target artifact that player controls."', do: [{ createToken: { name: 'Dragon', pt: [6, 6], colors: ['B', 'R'], types: 'Token Creature — Dragon', keywords: ['flying', 'menace'], text: 'Flying, menace\nWhenever this token deals combat damage to a player, gain control of target artifact that player controls.', script: { triggers: [{ on: 'combatDamagePlayer', target: 'artifact.notYou', text: 'Gain control of target artifact that player controls.', do: [{ gainControl: true }] }] } } }] }] },
+  'Revenge of Ravens': { status: 'full', triggers: [
+    { on: 'creatureAttacksYou', text: "Whenever a creature attacks you or a planeswalker you control, that creature's controller loses 1 life and you gain 1 life.", do: [{ loseLife: 1, to: 'eventController' }, { gainLife: 1 }] },
+  ] },
+  'Uglúk of the White Hand': { status: 'full', triggers: [
+    { on: 'creatureYouControlDies', if: { eventIsNot: 'creature.Goblin/Orc' }, text: 'Whenever another creature you control dies, put a +1/+1 counter on Uglúk.', do: [{ addCounter: 1, to: 'self' }] },
+    { on: 'creatureYouControlDies', if: { eventIs: 'creature.Goblin/Orc' }, text: 'If that creature was a Goblin or Orc, put two +1/+1 counters on Uglúk instead.', do: [{ addCounter: 2, to: 'self' }] },
+  ] },
+  'Mauhúr, Uruk-hai Captain': { status: 'full', static: [{ counterMore: { kind: '+1/+1', plus: 1 }, filter: 'creature.you.Army/Goblin/Orc' }] },
+  'Gothmog, Morgul Lieutenant': { status: 'full', static: [{ grant: 'deathtouch', filter: 'creature.you.token' }], triggers: [
+    { on: 'etb', text: 'When Gothmog enters, amass Orcs 1.', do: [orcs(1)] },
+  ] },
+  'Orcish Siegemaster': { status: 'full', static: [{ grant: 'trample', filter: 'creature.you.other.Orc/Goblin' }], triggers: [
+    { on: 'attacks', text: 'Whenever this creature attacks, it gets +X/+0 until end of turn, where X is the greatest power among creatures you control.', do: [{ pump: [{ forEach: 'greatestPower:creature.you', times: 1 }, 0], to: 'self' }] },
+  ] },
+  'The Balrog, Flame of Udûn': { status: 'full', triggers: [
+    { on: 'dies', who: 'creature.notYou.Legendary', text: "When a legendary creature an opponent controls dies, put The Balrog on the bottom of its owner's library.", do: [{ tuck: 'bottom', to: 'self' }] },
+  ] },
+  'Grishnákh, Brash Instigator': { status: 'full', triggers: [
+    { on: 'etb', target: 'creature.notYou.nonLegendary', text: "When Grishnákh enters, amass Orcs 2. When you do, until end of turn, gain control of target nonlegendary creature an opponent controls with power less than or equal to the amassed Army's power. Untap that creature. It gains haste until end of turn.", do: [orcs(2), { gainControl: 'eot' }, { tap: false }, { grantKeyword: 'haste' }] },
+  ] },
+  'Foray of Orcs': { status: 'full', spell: [{ target: 'creature.notYou', text: "Amass Orcs 2. When you do, Foray of Orcs deals X damage to target creature an opponent controls, where X is the amassed Army's power.", do: [orcs(2), { damage: { forEach: 'armyPower', times: 1 } }] }] },
+  'The Mouth of Sauron': { status: 'full', triggers: [
+    { on: 'etb', target: 'player', text: 'When The Mouth of Sauron enters, target player mills three cards. Then amass Orcs X, where X is the number of instant and sorcery cards in that player\'s graveyard.', do: [{ mill: 3, to: 'target' }, orcs({ forEach: 'targetGraveyardSpells', times: 1 })] },
+  ] },
+  'Saruman, the White Hand': { status: 'full', static: [{ grant: 'ward {2}', filter: 'creature.you.Goblin/Orc' }], triggers: [
+    { on: 'youCastNoncreature', text: "Whenever you cast a noncreature spell, amass Orcs X, where X is that spell's mana value.", do: [orcs({ forEach: 'eventMv', times: 1 })] },
+  ] },
+  'Subjugate the Hobbits': { status: 'full', spell: [{ text: 'Gain control of each noncommander creature with mana value 3 or less.', do: [{ gainControl: true, to: 'all:creature.notYou.mvLe3.notCommander' }] }] },
+  'Moria Scavenger': { status: 'full', activated: [
+    { cost: '{T}', discardCost: true, text: '{T}, Discard a card: Draw a card. If the discarded card was a creature card, amass Orcs 1.', do: [{ draw: 1 }, { ...orcs(1), onlyIf: { discardedCreature: true } }] },
+  ] },
+  'Fire of Orthanc': { status: 'full', spell: [{ target: 'artifact|land', text: 'Destroy target artifact or land. Creatures without flying can\'t block this turn.', do: [{ destroy: true }, { grantKeyword: 'cantBlock', to: 'all:creature.nonflying' }] }] },
+  'The Balrog of Moria': { status: 'partial', cycled: { text: 'When you cycle this card, create two Treasure tokens.', do: [{ createToken: { kind: 'Treasure', n: 2 } }] } }, // its dies trigger: by hand
+  'Cavern-Hoard Dragon': { status: 'partial', triggers: [ // the cost reduction: by hand
+    { on: 'combatDamagePlayer', text: 'Whenever this creature deals combat damage to a player, you create a Treasure token for each artifact that player controls.', do: [{ createToken: { kind: 'Treasure', n: { forEach: 'eventPlayerArtifacts', times: 1 } } }] },
+  ] },
+  'Fires of Mount Doom': { status: 'partial', triggers: [ // the {2}{R} impulse: by hand
+    { on: 'etb', target: 'creature.notYou', text: 'When Fires of Mount Doom enters, it deals 2 damage to target creature an opponent controls. Destroy all Equipment attached to that creature.', do: [{ damage: 2 }, { destroyAttached: 'Equipment' }] },
+  ] },
+  'Corsairs of Umbar': { status: 'full', activated: [
+    { cost: '{2}{U}', target: 'creature.Goblin/Orc/Pirate', text: "{2}{U}: Target Goblin, Orc, or Pirate can't be blocked this turn.", do: [{ grantKeyword: 'unblockable' }] },
+  ], triggers: [
+    { on: 'combatDamagePlayer', text: 'Whenever this creature deals combat damage to a player, amass Orcs 3.', do: [orcs(3)] },
+  ] },
 };

@@ -103,6 +103,7 @@ export function matches(game, filter, target, ctx = {}) {
     if (q === 'permanentCard') { if (hasType(line, 'Instant') || hasType(line, 'Sorcery')) return false; continue; }
     if (q === 'instantOrSorcery') { if (!hasType(line, 'Instant') && !hasType(line, 'Sorcery')) return false; continue; }
     if (q === 'commander') { if (!o.isCommander) return false; continue; }
+    if (q === 'notCommander') { if (o.isCommander) return false; continue; }
     if (KEYWORD_WORDS.includes(q)) { if (!live(game, o).keywords.has(q)) return false; continue; }
     const pw = /^power(\d+)$/.exec(q);
     if (pw) { if (!((live(game, o).power ?? 0) >= Number(pw[1]))) return false; continue; }
@@ -122,6 +123,8 @@ export function matches(game, filter, target, ctx = {}) {
       if (is !== (q === 'chosenType')) return false;
       continue;
     }
+    // "a creature with the least power among creatures they control" (Witch-king)
+    if (q === 'leastPower') { const ps = game.zones.battlefield.map((u) => game.objects.get(u)).filter((x) => x.controller === o.controller && hasType(typeLine(game, x), 'Creature')).map((x) => live(game, x).power ?? 0); if ((live(game, o).power ?? 0) > Math.min(...ps)) return false; continue; }
     if (q === 'noCounters') { if (Object.values(o.counters || {}).some((n) => n > 0)) return false; continue; }
     if (/^[A-Z]\w*\//.test(q)) { if (!q.split('/').some((t) => hasType(line, t) || (isSubtype(t) && isChangeling(game, o, line)))) return false; continue; } // "Goblin or Orc"
     if (/^[A-Z]/.test(q)) { if (!hasType(line, q) && !(isSubtype(q) && isChangeling(game, o, line))) return false; continue; }
@@ -166,6 +169,16 @@ export function countOf(game, spec, ctx = {}) {
   // "its power" in a leaves-the-battlefield trigger: as it last was
   if (spec === 'eventPower') { const s = ctx.event?.snap; return s ? Math.max(0, characteristics(game, s).power ?? 0) : 0; }
   if (spec === 'paidX') return game.objects.get(ctx.stackUid)?.resolving?.paidX || 0; // "pay {X}… If you do, draw X cards"
+  // amass "When you do": the amassed Army's power (Foray of Orcs, Grishnákh)
+  if (spec === 'armyPower') { const u = game.objects.get(ctx.stackUid)?.amassed; const a = u && game.objects.get(u); return a?.zone === 'battlefield' ? Math.max(0, live(game, a).power || 0) : 0; }
+  if (spec === 'sacrificedCount') return (game.objects.get(ctx.stackUid)?.sacrificed || []).length; // "for each creature sacrificed this way"
+  if (spec === 'sacrificedLegendary') return (game.objects.get(ctx.stackUid)?.sacrificed || []).some((x) => x.legendary) ? 1 : 0;
+  // "that spell's mana value" (Saruman): the spell a cast trigger is about
+  if (spec === 'eventMv') { const s = game.objects.get(ctx.event?.uid); return s ? manaValueOf(game, s) : 0; }
+  // "the number of instant and sorcery cards in that player's graveyard" (The Mouth of Sauron): the target player's
+  if (spec === 'targetGraveyardSpells') { const t = (ctx.targets || []).find((x) => game.playerById(x)); return t ? (game.zones.byPlayer[t]?.graveyard || []).filter((u) => /\b(Instant|Sorcery)\b/.test(typeLine(game, game.objects.get(u)))).length : 0; }
+  // "for each artifact that player controls" (Cavern-Hoard Dragon): the player the event is about
+  if (spec === 'eventPlayerArtifacts') { const pid = ctx.event?.player; return game.zones.battlefield.filter((u) => { const o = game.objects.get(u); return o.controller === pid && hasType(typeLine(game, o), 'Artifact'); }).length; }
   if (spec === 'eventN') return ctx.event?.n || 0; // "that many": the trigger's count (cards discarded)
   if (spec === 'commanderCasts') return game.playerById(ctx.controller)?.commanderCasts || 0; // "the number of times it's been cast from the command zone"
   if (spec === 'opponents') return game.players.filter((p) => !p.lost && p.id !== ctx.controller).length;

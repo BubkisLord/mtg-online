@@ -685,6 +685,14 @@ export function byHandActions(ctx, uid, card, { graveyard = false } = {}) {
         if (!t) return;
         act.targets = [t];
       }
+      if (a.kind === 'ring') { // the Ring tempts you: choose a Ring-bearer (none when you control no creature)
+        const yours = state.zones.battlefield.filter((u) => state.objects[u]?.controller === ctx.me && fits('creature.you')(u));
+        if (yours.length) {
+          const t = await onTable(`${name}: the Ring tempts you. Click your Ring-bearer`, (u) => yours.includes(u));
+          if (!t) return;
+          act.targets = [t];
+        }
+      }
       if (a.kind === 'earthbend') {
         const t = await onTable(`${name}: click a land you control to earthbend`, fits('land.you'));
         if (!t) return;

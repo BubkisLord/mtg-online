@@ -501,6 +501,7 @@ export function handActions(card, info = null) {
       const where = `put ${n > 1 ? 'them' : 'it'} ${to === 'top' ? 'on top of your library' : to === 'hand' ? 'into your hand' : `onto the battlefield${m[5] ? ' tapped' : ''}`}`;
       found.push([m.index, { kind: 'search', spec: { ...spec, ...(n > 1 && { n }), to, ...(m[5] && { tapped: true }) }, label: `Search your library for ${n > 1 ? `up to ${n} ` : `${/^[aeiou]/i.test(m[2].trim() || 'card') ? 'an' : 'a'} `}${m[2].trim() ? `${m[2].trim()} ` : ''}card${n > 1 ? 's' : ''}, ${where}…` }]);
     }
+    if (/\bthe Ring tempts you\b/i.test(text)) found.push([text.search(/\bthe Ring tempts you\b/i), { kind: 'ring', label: 'The Ring tempts you' }]);
     if (/\byou become the monarch\b/i.test(text)) found.push([text.search(/\byou become the monarch\b/i), { kind: 'monarch', label: 'Become the monarch' }]);
     for (const [, a] of found.sort((x, y) => x[0] - y[0])) add(a);
   }

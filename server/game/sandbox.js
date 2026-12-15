@@ -300,6 +300,7 @@ export const SANDBOX = {
       record(game, { type: 'discards', pid: p.id, n: 1 });
       game.emit('discard', { uid: discarded.uid, text: `${p.name} discarded ${game.cardName(discarded)} to cast ${name}.` }, { by: p.id });
     }
+    const sacWas = sacrificed && (({ power, toughness, type }) => ({ power: power || 0, toughness: toughness || 0, legendary: /\bLegendary\b/.test(type) }))(characteristics(game, sacrificed));
     if (sacrificed) {
       moveObject(game, sacrificed, 'graveyard', { by: p.id, quiet: true, sacrifice: true });
       game.emit('sacrifice', { uid: sacrificed.uid, text: `${p.name} sacrificed ${game.cardName(sacrificed)} to cast ${name}.` }, { by: p.id });
@@ -325,6 +326,7 @@ export const SANDBOX = {
     if (obj && x) obj.x = x;
     if (obj && colorsSpent) obj.colorsSpent = colorsSpent;
     if (obj && kicked) obj.kicked = kicked;
+    if (obj && sacWas && to === 'stack') obj.sacrificed = [sacWas];
     if (obj && alt?.alt === 'flashback') obj.flashback = true;
     // Rebound: cast from a hand, it's exiled as it resolves (effects.js / stack.js)
     if (obj && to === 'stack' && from === 'hand' && (card?.keywords || []).some((k) => /^rebound$/i.test(k))) obj.rebound = true;
@@ -614,6 +616,14 @@ export const SANDBOX = {
         break;
       }
       case 'monarch': said = runEffect(game, { monarch: true }, ctx); break;
+      case 'ring': { // the Ring tempts you: a.targets[0] is the Ring-bearer (none if you control no creature)
+        const t = Array.isArray(a.targets) ? a.targets[0] : undefined;
+        const bearer = t != null ? game.objects.get(t) : null;
+        if (t != null && (!bearer || bearer.zone !== 'battlefield' || bearer.controller !== p.id || !isCreature(game, bearer))) throw new GameError('Choose a creature you control as your Ring-bearer');
+        if (t == null && game.zones.battlefield.some((u) => { const x = game.objects.get(u); return x.controller === p.id && isCreature(game, x); })) throw new GameError('Choose a creature you control as your Ring-bearer');
+        said = runEffect(game, { ringTempts: true }, { ...ctx, answer: t });
+        break;
+      }
       // A land or artifact that becomes a creature (until end of turn, or for good), and earthbend
       case 'animate': {
         let to = act.on;

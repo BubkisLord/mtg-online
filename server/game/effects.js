@@ -11,10 +11,10 @@
 // An effect that needs a choice while resolving (scry, search) pauses resolution: the spell stays
 // on the stack, its controller chooses (triggers.js `choose`, or the scry look's peekDone), and
 // resolution carries on from that effect.
-import { moveObject, zoneList, drawCards, shuffleLibrary, removeObject, newObject, creatureTypesOf, cleanType, searchOptions, searchPut, searchWords, setController } from './zones.js';
+import { moveObject, zoneList, drawCards, shuffleLibrary, removeObject, newObject, creatureTypesOf, cleanType, searchOptions, searchPut, searchWords, setController, graveyardOptions, graveyardPut } from './zones.js';
 import { afterSpell, castFaces, maxX, costText, parseCost, taxFor, timingProblem, manaSources, sourcesFor, solve, applyPayment } from './mana.js';
 import { scriptByName } from '../cards/registry.js';
-import { characteristics, hasKeyword, isCreature } from './layers.js';
+import { characteristics, hasKeyword, isCreature, ringBearerOf } from './layers.js';
 import { legalTargets, pickTargets, targetName, targetCount, xTargets, slotsStillLegal, canTarget } from './targets.js';
 import { checkIf, ask } from './triggers.js';
 import { matches, withAmounts, handCardFits, handCardWords, manaValueOf } from './targets-filter.js';
@@ -101,6 +101,8 @@ function who(game, ctx, to) {
     case 'self': { const s = game.objects.get(ctx.source); return s && s.zone === 'battlefield' ? [s] : []; }
     case 'you': return [ctx.controller];
     // the defending player when a planeswalker was attacked: its controller
+    case 'defendingPlayer': { const d = ctx.event?.defender; const v = d && (game.playerById(d) ? d : game.objects.get(d)?.controller); return v ? [v] : []; }
+    case 'eventController': { const v = ctx.event?.controller; return v && game.playerById(v) ? [v] : []; }
     case 'eventPlayer': { const v = ctx.event?.player; if (!v) return []; return [game.playerById(v) ? v : game.objects.get(v)?.controller].filter(Boolean); }
     // "the player or planeswalker it's attacking": the attacked planeswalker or battle (none if it has
     // left the battlefield), else the defending player
@@ -230,6 +232,13 @@ function gainLifeFor(game, pid, n) {
   p.life += n;
   return `, ${p.name} gained ${n} life (${p.life})`;
 }
+
+const RING_TEXT = [
+  'Your Ring-bearer is legendary and can\'t be blocked by creatures with greater power.',
+  'Whenever your Ring-bearer attacks, draw a card, then discard a card.',
+  "Whenever your Ring-bearer becomes blocked by a creature, that creature's controller sacrifices it at end of combat.",
+  'Whenever your Ring-bearer deals combat damage to a player, each opponent loses 3 life.',
+];
 
 const EFFECTS = {
   // "Target opponent reveals their hand. You choose a nonland card from it. That player discards that
@@ -475,6 +484,8 @@ const EFFECTS = {
     for (const o of gone) moveObject(game, o, 'graveyard', { by: null, quiet: true });
     // "You gain 1 life for each creature destroyed this way" (Fumigate): { filter, gainEach: 1 }
     const gain = typeof type === 'object' && type.gainEach ? gainLifeFor(game, ctx.controller, gone.length * type.gainEach) : '';
+    // "Draw a card for each creature destroyed this way" (Decree of Pain): { filter, drawEach: 1 }
+    if (typeof type === 'object' && type.drawEach && gone.length) drawCards(game, ctx.controller, gone.length * type.drawEach);
     return (gone.length ? `destroyed ${gone.map((o) => game.cardName(o)).join(', ')}` : 'nothing to destroy') + gain;
   },
   // "Exile all artifacts": { exileAll: { filter } }
@@ -1138,6 +1149,78 @@ const EFFECTS = {
     if (types.length <= 1) { o.chosenType = types[0] || 'Human'; return `${game.playerName(ctx.controller)} chose ${o.chosenType}`; }
     return { wait: { pid: ctx.controller, kind: 'resolve', prompt: `${ctx.name}: choose a creature type`, options: types.map((t) => ({ value: t, label: t })), min: 1, max: 1 } };
   },
+  // "Return a creature card from your graveyard to the battlefield" (chosen as it resolves, not targeted):
+  // { fromGraveyard: { cards: { any: ['Creature'] }, to: 'battlefield' | 'hand', whose: 'you' | 'any', n } }
+  fromGraveyard(game, ctx, spec) {
+    const p = pl(game, ctx.controller);
+    if (!p) return null;
+    const options = graveyardOptions(game, p.id, spec.cards || {}, spec.whose || 'you');
+    if (!options.length) return 'no card to return';
+    if (!ctx.answer) return { wait: { pid: p.id, kind: 'resolve', prompt: `${ctx.name}: choose ${spec.n > 1 ? `up to ${spec.n} cards` : 'a card'} from ${spec.whose === 'any' ? 'a graveyard' : 'your graveyard'} to put ${spec.to === 'hand' ? 'into your hand' : 'onto the battlefield'}`, options, min: 1, max: Math.min(spec.n || 1, options.length) } };
+    return graveyardPut(game, p.id, { cards: spec.cards || {}, whose: spec.whose || 'you', to: spec.to || 'battlefield', n: spec.n || 1, tapped: spec.tapped }, [].concat(ctx.answer));
+  },
+  // Put a card into its owner's library: { tuck: 'bottom' | 'top', to: 'self' | 'target' } ("put The Balrog on
+  // the bottom of its owner's library"; "put target instant or sorcery card from your graveyard on top of your library").
+  tuck(game, ctx, where, eff) {
+    const out = [];
+    for (const t of who(game, ctx, eff.to || 'self')) {
+      const o = objOf(game, t);
+      if (!o || isPlayerId(game, t) || o.zone === 'library') continue;
+      moveObject(game, o, 'library', { by: null, quiet: true, index: where === 'top' ? 0 : -1 });
+      out.push(`put ${game.cardName(o)} on the ${where === 'top' ? 'top' : 'bottom'} of its owner's library`);
+    }
+    return out.join(', ') || null;
+  },
+  // "Destroy all Equipment attached to that creature" (Fires of Mount Doom): { destroyAttached: 'Equipment' }
+  destroyAttached(game, ctx, kind, eff) {
+    const out = [];
+    for (const t of who(game, ctx, eff.to)) {
+      for (const o of game.zones.battlefield.map((u) => game.objects.get(u)).filter((x) => x.attachedTo === t && new RegExp(`\\b${kind}\\b`).test(characteristics(game, x).type))) {
+        if (hasKeyword(game, o, 'indestructible')) continue;
+        moveObject(game, o, 'graveyard', { by: null, quiet: true });
+        out.push(`destroyed ${game.cardName(o)}`);
+      }
+    }
+    return out.join(', ') || null;
+  },
+  // Living Death: each player exiles the creature cards from their graveyard, sacrifices their creatures,
+  // then puts the exiled cards onto the battlefield.
+  livingDeath(game) {
+    const back = [];
+    for (const p of game.players.filter((x) => !x.lost)) for (const u of zoneList(game, 'graveyard', p.id).filter((u) => /\bCreature\b/.test(game.card(game.objects.get(u).card)?.type || ''))) {
+      const { obj } = moveObject(game, game.objects.get(u), 'exile', { by: null, quiet: true });
+      if (obj) back.push([obj, p.id]);
+    }
+    const dead = game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => isCreature(game, o));
+    for (const o of dead) moveObject(game, o, 'graveyard', { by: o.controller, quiet: true, sacrifice: true });
+    for (const [o, pid] of back) moveObject(game, o, 'battlefield', { by: null, quiet: true, controller: pid });
+    return `${dead.length} creature${dead.length === 1 ? '' : 's'} sacrificed, ${back.length} returned from exile`;
+  },
+  // "The Ring tempts you": choose a creature you control as your Ring-bearer (it may be the same one); the
+  // Ring gains its next ability (RING_TEXT; the abilities: layers.js, combat.js, triggers.js RING_TRIGGERS).
+  ringTempts(game, ctx) {
+    const p = pl(game, ctx.controller);
+    if (!p) return null;
+    const mine = game.zones.battlefield.filter((u) => { const o = game.objects.get(u); return o.controller === p.id && isCreature(game, o); });
+    if (!ctx.answer && mine.length > 1) {
+      const cur = ringBearerOf(game, p.id);
+      return { wait: { pid: p.id, kind: 'resolve', prompt: `${ctx.name}: the Ring tempts you. Choose your Ring-bearer`, options: mine.map((u) => ({ value: u, label: `${game.cardName(game.objects.get(u))}${u === cur ? ' (your Ring-bearer now)' : ''}`, card: game.objects.get(u).card })), min: 1, max: 1 } };
+    }
+    const pick = ctx.answer ? [].concat(ctx.answer)[0] : mine[0];
+    const bearer = mine.includes(pick) ? pick : null;
+    p.ring = { level: Math.min(4, (p.ring?.level || 0) + 1), times: (p.ring?.times || 0) + 1, bearer };
+    const text = RING_TEXT.slice(0, p.ring.level).join(' ');
+    p.emblems = [...(p.emblems || []).filter((e) => !e.ring), { from: 'The Ring', text, ring: true }];
+    (game.trig ||= []).push({ type: 'ringTempts', pid: p.id, bearer });
+    return `the Ring tempts ${p.name}${bearer ? `: ${game.cardName(game.objects.get(bearer))} is their Ring-bearer` : ' (no creature to bear it)'}${p.ring.times > 1 ? ` (${p.ring.times} times this game)` : ''}`;
+  },
+  // the Ring's third ability: the creature that blocked the Ring-bearer is sacrificed at end of combat
+  sacrificeAtEndCombat(game, ctx) {
+    const o = game.objects.get(ctx.event?.blocker);
+    if (!o || o.zone !== 'battlefield') return null;
+    o.sacrificeAtEndCombat = game.turn?.number ?? 0;
+    return `${game.cardName(o)} will be sacrificed at end of combat`;
+  },
   // Proliferate: choose any number of permanents and players with counters; each gets another
   // counter of each kind already there. { proliferate: n } (n times; default once)
   proliferate(game, ctx, n) {
@@ -1315,6 +1398,14 @@ const EFFECTS = {
       const { obj } = moveObject(game, o, 'battlefield', { by: null, quiet: true, controller: ctx.controller });
       if (obj && v === 'tapped') obj.tapped = true;
       out.push(`returned ${game.cardName(o)} to the battlefield`);
+      // "That creature deals damage equal to its power to each other creature" (Too Greedily, Too Deep)
+      if (obj && v?.damageOthers) {
+        const n = Math.max(0, characteristics(game, obj).power || 0);
+        const others = game.zones.battlefield.map((u) => game.objects.get(u)).filter((x) => x.uid !== obj.uid && isCreature(game, x));
+        for (const x of others) dealDamage(game, obj, x.uid, n, ctx);
+        if (n && others.length) out.push(`it dealt ${n} damage to each other creature`);
+      }
+      if (obj && v?.loseMv) { const p = pl(game, ctx.controller); const mv = manaValueOf(game, obj); if (p && mv) { p.life -= mv; out.push(`${p.name} lost ${mv} life (${p.life})`); } } // Reanimate
     }
     return out.join(', ') || null;
   },
@@ -1384,7 +1475,8 @@ export function resolveScripted(game, o, script, spellName, { ask }) {
       for (; r.eff < (p.do || []).length; r.eff++) {
         const eff = p.do[r.eff];
         if (eff.ifMarked && !r.marks?.[eff.ifMarked]) continue; // "If you do, …": only when it was paid
-        const kind = Object.keys(eff).find((k) => !['to', 'mark', 'ifMarked'].includes(k));
+        if (eff.onlyIf && !checkIf(game, eff.onlyIf, ctx)) continue; // "Then if …": checked as it happens
+        const kind = Object.keys(eff).find((k) => !['to', 'mark', 'ifMarked', 'onlyIf'].includes(k));
         if (!EFFECTS[kind]) throw new Error(`Unknown effect ${kind} in the script for ${spellName}`);
         // counts ("for each creature you control") are read as the effect happens
         const ts = !p.target ? [] : r.per ? r.per[r.part] || [] : r.targets;
