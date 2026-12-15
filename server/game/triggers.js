@@ -628,6 +628,21 @@ export function activatedOf(game, o) {
     const make = KEYWORDS[k]?.activated;
     if (make) for (const def of [].concat(make(text) || [])) out.push(def);
   }
+  // A planeswalker's printed loyalty abilities that aren't scripted can still be activated: the
+  // loyalty cost is paid (once a turn, as a sorcery) and the player carries out the effect by hand.
+  if (/\bPlaneswalker\b/.test(characteristics(game, o).type || '')) {
+    const have = new Set(out.filter((d) => d.loyalty != null).map((d) => (d.loyaltyX ? 'X' : String(d.loyalty))));
+    for (const line of String(text || '').split('\n')) {
+      const m = /^([+−-]?)(\d+|X):\s*(.+)$/.exec(line.trim());
+      if (!m) continue;
+      const x = m[2] === 'X';
+      const n = x ? 0 : (m[1] === '+' ? 1 : m[1] ? -1 : 1) * Number(m[2]);
+      const key = x ? 'X' : String(n);
+      if (have.has(key)) continue;
+      have.add(key);
+      out.push({ loyalty: n, ...(x && { loyaltyX: true }), manual: true, text: `${m[1].replace('-', '−')}${m[2]}: ${m[3]}`, do: [] });
+    }
+  }
   return out.map((def, index) => ({ index, def, text: def.text || costLabel(def.cost) }));
 }
 const costLabel = (cost) => String(cost || '');
@@ -652,7 +667,7 @@ export function activationProblem(game, p, o, def) {
   const c = parseAbilityCost(def.cost);
   if (c.tap && o.tapped) return 'it is tapped';
   if (c.tap && characteristics(game, o).creature && o.summoningSick && !hasKeyword(game, o, 'haste')) return 'it has summoning sickness';
-  if (def.speed === 'sorcery') {
+  if (def.speed === 'sorcery' || (def.loyalty != null && def.speed !== 'instant')) {
     if (game.turn?.active !== p.id || !['main1', 'main2'].includes(game.turn?.step) || game.zones.stack.length) return 'only as a sorcery (your main phase, empty stack)';
   }
   if (def.speed === 'yourTurn' && game.turn?.active !== p.id) return 'only during your turn';
@@ -770,7 +785,7 @@ export function activate(game, p, a) {
   if (discard) { moveObject(game, discard, 'graveyard', { by: p.id, quiet: true }); record(game, { type: 'discard', pid: p.id, card: discard.card }); record(game, { type: 'discards', pid: p.id, n: 1 }); }
   if (c.discard) { moveObject(game, o, 'graveyard', { by: p.id, quiet: true }); record(game, { type: 'discard', pid: p.id, card }); record(game, { type: 'discards', pid: p.id, n: 1 }); }
   if (c.exile && o.zone === 'graveyard') moveObject(game, o, 'exile', { by: p.id, quiet: true });
-  game.emit('activate', { uid: o.uid, pid: p.id, text: `${p.name} ${c.discard ? `discarded ${name}` : c.exile ? `exiled ${name} from their graveyard` : `activated ${name}'s ability`}${c.sacrifice ? ' (sacrificing it)' : ''}${fodder ? ` (sacrificing ${fodderName})` : ''}${discard ? ` (discarding ${discardName})` : ''}${crew ? ` (tapping ${crew.map((x) => game.cardName(x)).join(', ')})` : ''}${ab.def.text ? `: ${ab.def.text}` : ''}.` }, { by: p.id });
+  game.emit('activate', { uid: o.uid, pid: p.id, text: `${p.name} ${c.discard ? `discarded ${name}` : c.exile ? `exiled ${name} from their graveyard` : `activated ${name}'s ability`}${c.sacrifice ? ' (sacrificing it)' : ''}${fodder ? ` (sacrificing ${fodderName})` : ''}${discard ? ` (discarding ${discardName})` : ''}${crew ? ` (tapping ${crew.map((x) => game.cardName(x)).join(', ')})` : ''}${ab.def.text ? `: ${ab.def.text}` : ''}${ab.def.manual ? ' (not automated: carry it out by hand when it resolves)' : ''}.` }, { by: p.id });
   const st = putAbility(game, { source: o.uid, card, controller: p.id, def: ab.def, kind: 'activated', targets, name });
   if (cost.x) st.x = x;
   if (ab.def.loyaltyX) st.x = lx;
@@ -803,7 +818,7 @@ export function abilitiesFor(game, pid) {
       const crew = ab.def.crew || ab.def.station ? game.zones.battlefield.map((u) => game.objects.get(u)).filter((x) => crewable(game, x, pid, o)) : null;
       const why2 = why || (sacrifice && sacrifice.length < (ab.def.sacrificeN || 1) ? 'nothing to sacrifice' : null) || (hand && !hand.length ? 'no card to discard' : null) || (crew && crewPower(game, crew) < (ab.def.crew || 0) ? `not enough power to crew ${ab.def.crew}` : null) || (ab.def.station && !crew.length ? 'no other untapped creature to tap' : null);
       if (ab.def.loyaltyX) maxX = o.counters?.loyalty || 0;
-      return { index: ab.index, text: ab.text, cost: ab.def.cost, ...((cost.x || ab.def.loyaltyX) && { hasX: true, maxX }), ...(ab.def.loyalty != null && { loyalty: ab.def.loyaltyX ? '−X' : ab.def.loyalty }), ok: !why2 && !!pay && (!targets || canTarget(game, src, ab.def, pid)), why: why2, targets, upTo: ab.def.upTo ?? null, ...(ab.def.lifeCost != null && { life: lifeCostOf(game, p, ab.def) }), ...(ab.def.removeCounters && { removeCounters: ab.def.removeCounters }), ...(ab.def.from && { from: ab.def.from }), ...(ab.def.speed && { speed: ab.def.speed }), ...(sacrifice && { sacrifice, ...(ab.def.sacrificeN > 1 && { sacrificeN: ab.def.sacrificeN }) }), ...(hand && { discard: hand }),
+      return { index: ab.index, text: ab.text, cost: ab.def.cost, ...((cost.x || ab.def.loyaltyX) && { hasX: true, maxX }), ...(ab.def.loyalty != null && { loyalty: ab.def.loyaltyX ? '−X' : ab.def.loyalty }), ...(ab.def.manual && { manual: true }), ok: !why2 && !!pay && (!targets || canTarget(game, src, ab.def, pid)), why: why2, targets, upTo: ab.def.upTo ?? null, ...(ab.def.lifeCost != null && { life: lifeCostOf(game, p, ab.def) }), ...(ab.def.removeCounters && { removeCounters: ab.def.removeCounters }), ...(ab.def.from && { from: ab.def.from }), ...(ab.def.speed && { speed: ab.def.speed }), ...(sacrifice && { sacrifice, ...(ab.def.sacrificeN > 1 && { sacrificeN: ab.def.sacrificeN }) }), ...(hand && { discard: hand }),
         ...(crew && { crew: { n: ab.def.crew || 0, ...(ab.def.station && { one: true }), creatures: crew.map((x) => ({ uid: x.uid, power: Math.max(0, characteristics(game, x).power || 0) })) } }) };
     });
   }

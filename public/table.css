@@ -838,3 +838,7 @@
   padding: .1em .5em; border-radius: 1em; background: rgba(20,24,32,.9); color: #dfe8f5; border: 1px solid rgba(160,190,230,.5); font-size: max(10px, calc(var(--ut) * 11)); }
 .tb-fb-cost .tb-pip { width: 1.1em; height: 1.1em; }
 .tb-fb-cost span { text-transform: capitalize; opacity: .8; margin-right: .2em; }
+
+/* a planeswalker's shield shows its loyalty now: above printed green, below red */
+.tb-obj .cf-loyalty.tb-loy-up span { color: #9ef0a4; }
+.tb-obj .cf-loyalty.tb-loy-down span { color: #ff9b8a; }

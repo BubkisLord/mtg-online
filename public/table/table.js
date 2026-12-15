@@ -187,11 +187,15 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
   function openCardMenu(uid, anchor) {
     const obj = ctx.state.objects[uid];
     const card = cardOf(ctx.state, obj);
-    const actions = objectActions(ctx, uid);
+    let actions = objectActions(ctx, uid);
+    // a planeswalker's loyalty abilities replace the loose "Draw 2 (from its text)" helpers
+    if (actions.some((a) => a.loyalty != null)) actions = actions.filter((a) => a.group !== 'card');
     hideFallbackPreview();
     const shown = card && !(obj.faceDown && obj.controller !== ctx.me && obj.owner !== ctx.me) ? card : null;
     if (shown && ctx.preview?.openPreview) {
-      ctx.preview.openPreview(shown, { anchor, face: obj.face || 0, actions });
+      // a permanent's preview shows its loyalty now, in the shield
+      const live = shown && obj.counters?.loyalty != null && ctx.state.zones?.battlefield?.includes(uid) ? { ...shown, loyalty: obj.counters.loyalty } : shown;
+      ctx.preview.openPreview(live, { anchor, face: obj.face || 0, actions });
       return;
     }
     if (!actions.length && !shown) return;
@@ -253,6 +257,8 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
         return;
       }
     }
+    // a planeswalker isn't tapped: clicking it opens it, its loyalty abilities ready to click
+    if (/\bPlaneswalker\b/.test(typeOf(cardOf(st, o), o.face || 0)) && !creature && !o.faceDown) { openCardMenu(uid, n); return; }
     // otherwise: tap or untap your own (a pile taps its top untapped member)
     if (o.controller === ctx.me) tapObj(ctx, uid);
   }

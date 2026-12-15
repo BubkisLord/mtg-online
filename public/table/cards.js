@@ -62,6 +62,7 @@ export function fillObjNode(ctx, el, obj, size, { showOwnFaceDown = true } = {})
   const counters = Object.entries(obj.counters || {}).filter(([, n]) => n);
   let html = '';
   for (const [kind, n] of counters) {
+    if (kind === 'loyalty' && el.querySelector('.tb-face .cf-loyalty span')) continue; // shown in the frame's own shield
     if (kind === 'loyalty') { html += `<span class="tb-badge loyalty" title="Loyalty ${n}">${n}</span>`; continue; }
     if (kind === '+1/+1' || kind === '-1/-1') { html += `<span class="tb-badge ${kind === '+1/+1' ? 'plus' : 'minus'}" title="${n} ${esc(kind)} counter${n > 1 ? 's' : ''}">${kind === '+1/+1' ? '+' : '−'}${n}/${kind === '+1/+1' ? '+' : '−'}${n}</span>`; continue; }
     const pt = ptCounter(kind);
@@ -77,6 +78,17 @@ export function fillObjNode(ctx, el, obj, size, { showOwnFaceDown = true } = {})
   // P/T on the card's own box: the numbers it has now. Toughness shows what is left after damage;
   // a number below the printed one is red, above it green. (Previews keep the printed numbers.)
   const pt = card && !obj.faceDown ? effectivePT(card, obj) : null;
+  // loyalty: the frame's shield shows the counters it has now (green above printed, red below)
+  const shield = el.querySelector('.tb-face .cf-loyalty span');
+  if (shield) {
+    if (shield._printed == null) shield._printed = shield.textContent;
+    const now = obj.counters?.loyalty;
+    const want = onBf && now != null ? String(now) : shield._printed;
+    if (shield.textContent !== want) shield.textContent = want;
+    const was = Number(shield._printed);
+    shield.parentElement.classList.toggle('tb-loy-up', onBf && now != null && now > was);
+    shield.parentElement.classList.toggle('tb-loy-down', onBf && now != null && now < was);
+  }
   const box = el.querySelector('.tb-face .cf-pt span');
   const ptEl = el.querySelector('.tb-ptmod');
   let ptHtml = '';

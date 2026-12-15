@@ -1,6 +1,6 @@
 // The sandbox tools that apply to an object or a player, as action lists for the preview strip
 // (preview.js) or the built-in context menu: [{ label, key?, run, danger?, group? }].
-import { keyLabel, cardOf, isLand, isPermanentCard, isCreature, cantAttackReason, cardName, printedPT, COLOR_NAME, clamp } from './util.js';
+import { keyLabel, cardOf, isLand, isPermanentCard, isCreature, typeOf, cantAttackReason, cardName, printedPT, COLOR_NAME, clamp } from './util.js';
 import { parseCardText } from './cardtext.js';
 import { ptCounter } from '../counters.js';
 
@@ -299,7 +299,8 @@ export async function activateAbility(ctx, uid, ab) {
 }
 function abilityItems(ctx, uid) {
   return (ctx.state.mana?.abilities?.[uid] || []).map((ab) => ({
-    label: ab.ok ? ab.text : `${ab.text} (${ab.why || 'can\'t pay'})`, group: 'primary', disabled: !ab.ok, run: () => activateAbility(ctx, uid, ab),
+    label: `${ab.text}${ab.manual ? ' (by hand)' : ''}${ab.ok ? '' : ` (${ab.why || 'can\'t pay'})`}`, group: 'primary', disabled: !ab.ok, run: () => activateAbility(ctx, uid, ab),
+    ...(ab.loyalty != null && { loyalty: ab.loyalty }),
   }));
 }
 
@@ -435,7 +436,8 @@ export function objectActions(ctx, uid) {
       if (prep) A.push({ label: `Cast ${prep.name} ${prep.cost}${prep.ok && prep.now !== false ? '' : ` (${prep.late || 'not enough mana'})`}`, group: 'primary', disabled: !(prep.ok && prep.now !== false), run: () => castCard(ctx, uid) });
       if (card?.layout === 'prepare') A.push({ label: obj.prepared ? 'Unprepare' : 'Prepare', group: 'other', run: () => send({ type: 'prepare', uid, on: !obj.prepared }) });
       A.push(...abilityItems(ctx, uid));
-      A.push({ label: obj.tapped ? 'Untap' : 'Tap', key: keyLabel(ctx.settings?.keybinds?.tapHovered || 'T'), group: 'primary', run: () => tapObj(ctx, uid) });
+      const walker = !!card && /\bPlaneswalker\b/.test(typeOf(card, obj.face || 0)) && !isCreature(card, obj.face); // its loyalty abilities come first
+      A.push({ label: obj.tapped ? 'Untap' : 'Tap', key: keyLabel(ctx.settings?.keybinds?.tapHovered || 'T'), group: walker ? 'other' : 'primary', run: () => tapObj(ctx, uid) });
       if (!obj.tapped && state.mana?.sources?.[uid]?.creature) A.push({ label: 'Tap for mana', group: 'primary', run: () => tapObj(ctx, uid, { forMana: true }) });
       if (isCreature(card, obj.face) || obj.attacking) A.push(...combatActions(ctx, uid));
       A.push({ label: '+1/+1 counter', group: 'counters', run: () => send({ type: 'counter', uid, kind: '+1/+1', delta: 1 }) });

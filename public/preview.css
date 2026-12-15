@@ -303,3 +303,13 @@
 .pv-custombtn + .pv-wikibtn { margin-left: 0; }
 .pv-wikilink { display: inline-block; margin-top: 10px; font: 600 13px/1.2 var(--pv-ui); color: var(--pv-brass) !important; text-decoration: underline; text-underline-offset: 2px; }
 .pv-wikilink:hover { color: #ecd49a !important; }
+
+/* short screens: the tools sit beside the card (scrolling) so the card stays large enough to read */
+.pv-card.pv-side > .pv-body { flex-direction: row; align-items: flex-start; width: calc(var(--pv-card-w, 488px) + var(--pv-side-w, 300px) + 10px); }
+.pv-card.pv-side .pv-cardholder { flex: 0 0 var(--pv-card-w, 488px); }
+.pv-card.pv-side .pv-under { flex: 0 0 var(--pv-side-w, 300px); box-sizing: border-box; max-height: calc(var(--pv-card-w, 488px) * 88 / 63); overflow-y: auto; }
+
+/* a planeswalker's loyalty rows are buttons in the preview */
+.pv-cardholder .pw-row.pv-pw-act { cursor: pointer; transition: background .12s, box-shadow .12s; border-radius: 4px; }
+.pv-cardholder .pw-row.pv-pw-act:hover, .pv-cardholder .pw-row.pv-pw-act:focus-visible { background: rgba(255, 214, 120, .28); box-shadow: inset 0 0 0 2px rgba(201, 150, 40, .85); outline: none; }
+.pv-cardholder .pw-row.pv-pw-off { cursor: not-allowed; opacity: .55; }

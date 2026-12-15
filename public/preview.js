@@ -392,6 +392,28 @@ function actionButton(act, cls, label = act.label) {
   return b;
 }
 
+// A planeswalker on the battlefield: each loyalty row of the card is a button for that ability
+// (actions carrying `loyalty`: 1, -3, '−X'). Hand-run abilities still pay their loyalty.
+const loyKey = (v) => String(v).replace(/[−-]/g, '-').replace(/^\+/, '');
+function wireLoyaltyRows(p, cardEl) {
+  const acts = p.actions.filter((a) => a.loyalty != null);
+  if (!acts.length) return;
+  for (const row of cardEl.querySelectorAll('.pw-row:not(.pw-static)')) {
+    const cost = row.querySelector('.pw-cost b')?.textContent;
+    const act = cost != null && acts.find((a) => loyKey(a.loyalty) === loyKey(cost));
+    if (!act) continue;
+    row.classList.add('pv-pw-act');
+    row.tabIndex = act.disabled ? -1 : 0;
+    row.setAttribute('role', 'button');
+    row.setAttribute('aria-label', act.label);
+    row.title = act.label;
+    if (act.disabled) { row.classList.add('pv-pw-off'); row.setAttribute('aria-disabled', 'true'); continue; }
+    const go = (e) => { e.preventDefault(); e.stopPropagation(); runAction(act); };
+    row.addEventListener('click', go);
+    row.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') go(e); });
+  }
+}
+
 function actionStrip(p, title) {
   const strip = document.createElement('div');
   strip.className = 'pv-actions';
@@ -492,6 +514,7 @@ function drawCard(p) {
   if (p.cardW) cardEl.style.setProperty('--w', `${p.cardW}px`);
   holder.replaceChildren(cardEl);
   enhanceCardText(cardEl);
+  wireLoyaltyRows(p, cardEl);
   if (p.flipBtn) {
     const other = p.card.faces[(p.face + 1) % p.card.faces.length]?.name || 'other face';
     p.flipBtn.querySelector('.pv-flip-label').textContent = `Flip to ${other}`;
@@ -504,8 +527,13 @@ function drawCard(p) {
 
 // The card is 488 px wide unless the screen is too short (or narrow) for it plus its tool rows.
 // The tool rows are as wide as the card, so a narrower card can make them wrap taller: settle in a few passes.
+// When the tools under it would squeeze the card below a readable size, they move beside it instead
+// (a scrolling column the card's height), so the card keeps the screen's full height.
+const SIDE_W = 300, READABLE = 430;
 function sizeCardPanel(p) {
   const under = p.el.querySelector('.pv-under');
+  p.el.classList.remove('pv-side');
+  p.el.style.removeProperty('--pv-side-w');
   let w = 488;
   for (let i = 0; i < 3; i++) {
     p.el.style.setProperty('--pv-card-w', `${w}px`);
@@ -515,8 +543,17 @@ function sizeCardPanel(p) {
     if (next === w) break;
     w = next;
   }
+  let total = w;
+  if (under?.childElementCount && w < READABLE) {
+    const tall = Math.max(240, Math.min(488, Math.floor((innerHeight - 2 * MARGIN) * 63 / 88), innerWidth - 2 * MARGIN - SIDE_W - 10));
+    if (tall > w + 24) {
+      w = tall; total = w + SIDE_W + 10;
+      p.el.classList.add('pv-side');
+      p.el.style.setProperty('--pv-side-w', `${SIDE_W}px`);
+    }
+  }
   p.cardW = w;
-  p.width = w;
+  p.width = total;
   p.el.style.setProperty('--pv-card-w', `${w}px`);
   p.el.querySelector('.mtg-card')?.style.setProperty('--w', `${w}px`);
 }
