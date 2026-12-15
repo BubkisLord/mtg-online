@@ -839,6 +839,7 @@ Simplifications, for now: attack triggers resolve before blockers are declared (
 - [x] Mana added to a pool flies there as its symbol, from the land (or other permanent) just tapped for it, and the pool's pip pops; mana from a ritual or the + button just pops the pip (`test/table-feedback.test.js`).
 - [x] The response window's timer bar warms to red over its last second, and in the untap step a player's permanents straighten one after another instead of all at once.
 - [x] Hovering an ability on the stack lights the permanent it came from, as well as drawing its target arrows.
+- [x] On small battlefield cards (crowded Commander and free-for-all boards) the power/toughness box is drawn larger so it stays readable.
 
 *Learning (game-night feedback, 14 Dec 2026)*
 
