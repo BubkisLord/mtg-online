@@ -366,7 +366,9 @@ const EFFECTS = {
     const p = pl(game, ctx.controller);
     if (!p) return null;
     const options = [], faces = {};
-    for (const uid of zoneList(game, 'hand', p.id)) {
+    // `fromTarget`: the targeted card in a graveyard instead (Goblin Dark-Dwellers), exiled after if `exileAfter`
+    const pool = spec.fromTarget ? (ctx.targets || []).filter((u) => game.objects.get(u)?.zone === 'graveyard') : zoneList(game, 'hand', p.id);
+    for (const uid of pool) {
       const o = game.objects.get(uid);
       const f = castFaces(game.card(o.card)).find((x) => !/\bLand\b/.test(x.type || '') && manaValueOf(game, { ...o, face: x.face }) <= spec.mvLe);
       if (!f) continue;
@@ -381,7 +383,7 @@ const EFFECTS = {
       for (const t of legalTargets(game, { ...o, zone: 'stack', face: f.face, controller: p.id }, parts[0], p.id)) options.push({ value: `${uid}|${t}`, label: `Cast ${f.name} at ${targetName(game, t)}`, card: o.card });
     }
     if (!options.length) return `${p.name} has nothing to cast free`;
-    ask(game, { pid: p.id, kind: 'castFree', private: false, prompt: `${ctx.name}: cast a spell with mana value ${spec.mvLe} or less from your hand free?`, options, min: 0, max: 1, resume: { faces } });
+    ask(game, { pid: p.id, kind: 'castFree', private: false, prompt: spec.fromTarget ? `${ctx.name}: cast it from your graveyard without paying its mana cost?` : `${ctx.name}: cast a spell with mana value ${spec.mvLe} or less from your hand free?`, options, min: 0, max: 1, resume: { faces, ...(spec.fromTarget && { fromGraveyard: true, exileAfter: !!spec.exileAfter }) } });
     return `${p.name} may cast a spell free`;
   },
   castTransformed(game, ctx) {
@@ -619,6 +621,7 @@ const EFFECTS = {
       if (!o || isPlayerId(game, t)) continue;
       const { obj } = moveObject(game, o, 'exile', { by: null, quiet: true });
       if (until && obj && !o.token) obj.exiledUntil = ctx.source;
+      if (eff.castable && obj && !o.token) obj.playableBy = { pid: ctx.controller, turn: game.turn?.number, whileExiled: true, anyMana: true }; // Hostage Taker
       out.push(`exiled ${game.cardName(o)}${until ? ` until ${game.cardName(game.objects.get(ctx.source))} leaves the battlefield` : ''}`);
     }
     return out.join(', ') || null;
@@ -826,6 +829,9 @@ const EFFECTS = {
       game.zones.battlefield.push(o.uid);
       o.summoningSick = true;
       if (spec.tapped) o.tapped = true;
+      // "tapped and attacking": the player the attack is going to (the trigger's, else the first defender)
+      if (spec.attacking && game.combat) { o.tapped = true; o.attacking = ctx.event?.player && game.playerById(ctx.event.player) ? ctx.event.player : game.combat.defenders?.[0] ?? null; }
+      if (spec.sacrificeAtEndCombat) o.sacrificeAtEndCombat = game.turn?.number ?? 0;
       (game.trig ||= []).push({ type: 'move', from: null, to: 'battlefield', oldUid: null, newUid: o.uid, card: null, face: 0, controller: p.id, owner: p.id, token: true, creature: /\bCreature\b/.test(o.token.types), land: false, keywords: spec.keywords || [], counters: {} });
       if (ctx.stackUid) { const st = game.objects.get(ctx.stackUid); if (st) { st.created = o.uid; (st.createdAll ||= []).push(o.uid); } } // "…, then attach this Equipment to it"; "destroy all other creatures"
     }
@@ -1319,9 +1325,11 @@ const EFFECTS = {
     // "until your next end step": this turn on your own turn, else through your next turn
     if (eff?.untilEndStep) eff = { ...eff, untilNext: game.turn?.active !== p.id };
     const names = [];
-    for (const u of zoneList(game, 'library', p.id).slice(0, n)) {
+    // `each`: the top of each player's library (Lidless Gaze); `anyMana`: mana of any type can be spent on them
+    const tops = eff?.each ? game.players.filter((x) => !x.lost).flatMap((x) => zoneList(game, 'library', x.id).slice(0, n)) : zoneList(game, 'library', p.id).slice(0, n);
+    for (const u of tops) {
       const { obj } = moveObject(game, game.objects.get(u), 'exile', { by: null, quiet: true });
-      if (obj) { obj.playableBy = { pid: p.id, turn: game.turn?.number, ...(eff?.untilNext && { untilNext: true }) }; names.push(game.cardName(obj)); }
+      if (obj) { obj.playableBy = { pid: p.id, turn: game.turn?.number, ...(eff?.untilNext && { untilNext: true }), ...(eff?.anyMana && { anyMana: true }) }; names.push(game.cardName(obj)); }
     }
     return names.length ? `${p.name} exiled ${names.join(', ')} and may play ${names.length === 1 ? 'it' : 'them'} ${eff?.untilNext ? 'until the end of their next turn' : 'this turn'}` : null;
   },

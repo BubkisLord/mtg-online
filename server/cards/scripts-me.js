@@ -283,4 +283,10 @@ export const ME_SCRIPTS = {
     { on: 'etb', target: 'creature.notYou', text: 'When this creature enters, exile target creature an opponent controls until an opponent becomes the monarch.', do: [{ exileUntilMonarch: true }] },
   ] },
   'Visions of Glory': { status: 'partial', spell: [{ do: [{ createToken: { name: 'Human', pt: [1, 1], colors: ['W'], types: 'Token Creature — Human', keywords: [], text: '', n: { forEach: 'creature.you', times: 1 } } }] }] }, // the flashback discount: by hand
+  // ---- Mordor, second pass
+  'Lidless Gaze': { status: 'full', spell: [{ do: [{ impulse: 1, each: true, untilNext: true, anyMana: true }] }] }, // flashback: keywords.js
+  'Hostage Taker': { status: 'full', triggers: [{ on: 'etb', target: 'permanent.other.Creature/Artifact', text: 'When this creature enters, exile another target creature or artifact until this creature leaves the battlefield. You may cast that card for as long as it remains exiled, and mana of any type can be spent to cast that spell.', do: [{ exile: 'untilSourceLeaves', castable: true }] }] },
+  'Mordor Trebuchet': { status: 'full', triggers: [{ on: 'youAttack', if: { control: 'creature.attacking.you.Goblin/Orc' }, text: 'Whenever you attack with one or more Goblins and/or Orcs, create a 2/1 colorless Construct artifact creature token with flying named Ballistic Boulder that\u2019s tapped and attacking. Sacrifice that token at end of combat.',
+    do: [{ createToken: { name: 'Ballistic Boulder', pt: [2, 1], colors: [], types: 'Token Artifact Creature — Construct', keywords: ['flying'], text: 'Flying', attacking: true, sacrificeAtEndCombat: true } }] }] },
+  'Goblin Dark-Dwellers': { status: 'full', triggers: [{ on: 'etb', target: 'card.yourGraveyard.instantOrSorcery.mvLe3', may: true, text: 'When this creature enters, you may cast target instant or sorcery card with mana value 3 or less from your graveyard without paying its mana cost. If that spell would be put into your graveyard, exile it instead.', do: [{ castFromHandFree: { mvLe: 3, fromTarget: true, exileAfter: true } }] }] },
 };

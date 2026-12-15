@@ -543,8 +543,9 @@ export function choose(game, p, a, { resolveTop, cascade, cast }) {
     if (!v) { game.emit('cast', { text: `${p.name} cast nothing free.` }, { by: p.id }); return; }
     const [uid, target] = v.split('|');
     const o = game.objects.get(uid);
-    if (!o || o.zone !== 'hand' || o.owner !== p.id) return;
-    o.playableBy = { pid: p.id, turn: game.turn?.number, free: true, fromHand: true };
+    const yard = !!c.resume.fromGraveyard;
+    if (!o || o.zone !== (yard ? 'graveyard' : 'hand') || o.owner !== p.id) return;
+    o.playableBy = yard ? { pid: p.id, turn: game.turn?.number, free: true, fromGraveyard: true, exileAfter: !!c.resume.exileAfter } : { pid: p.id, turn: game.turn?.number, free: true, fromHand: true };
     try { cast?.(p, { uid, face: c.resume.faces?.[uid] ?? 0, ...(target && { targets: [target] }) }); } catch (e) { delete o.playableBy; game.emit('cast', { text: `${game.cardName(o)} couldn't be cast (${e.message}).` }, { by: null, manual: false }); }
   } else if (c.kind === 'demonstrate') {
     demonstrated(game, p, c, values);

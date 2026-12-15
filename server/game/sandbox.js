@@ -187,15 +187,18 @@ export const SANDBOX = {
     // Timing: sorcery-speed spells wait for your main phase and an empty stack. `anyway` is the escape
     // for cards that change the rules (flash from another card, "cast as though it had flash").
     // Rebound: cast from exile in its controller's upkeep, without paying its mana cost
+    const freeYard = o.zone === 'graveyard' && !!o.playableBy?.fromGraveyard && o.playableBy.pid === p.id && o.playableBy.turn === game.turn?.number;
+    const exileAfterFree = freeYard && !!o.playableBy.exileAfter;
     const rebound = transformed || (o.zone === 'exile' && (reboundNow(game, o, p.id) || freeFromExile(game, o, p.id))) // rebound, Hideaway, a Siege's back face: free
-      || (o.zone === 'hand' && o.playableBy?.fromHand && o.playableBy.pid === p.id && o.playableBy.turn === game.turn?.number); // Rishkar's Expertise
+      || (o.zone === 'hand' && o.playableBy?.fromHand && o.playableBy.pid === p.id && o.playableBy.turn === game.turn?.number) // Rishkar's Expertise
+      || freeYard; // Goblin Dark-Dwellers: free from a graveyard
     const late = rebound ? null : timingProblem(game, p.id, card, f);
     if (late && !a.anyway) throw new GameError(`${name} can be cast ${late}`);
     // An alternative cost (flashback from a graveyard, evoke, spectacle): named, or flashback by
     // itself for a card cast from a graveyard that has it.
     const alts = altCostsFor(game, p.id, card);
     let alt = null;
-    if (a.alt != null || (o.zone === 'graveyard' && alts.some((x) => x.from === 'graveyard'))) {
+    if (a.alt != null || (o.zone === 'graveyard' && !freeYard && alts.some((x) => x.from === 'graveyard'))) {
       alt = alts.find((x) => x.alt === (a.alt ?? 'flashback'));
       if (!alt) throw new GameError(`${name} has no ${a.alt} cost`);
       if ((alt.from === 'graveyard') !== (o.zone === 'graveyard')) throw new GameError(alt.from === 'graveyard' ? `${name} is cast with ${alt.alt} from your graveyard` : `${name} is cast for its ${alt.alt} cost from your hand`);
@@ -328,6 +331,7 @@ export const SANDBOX = {
     if (obj && kicked) obj.kicked = kicked;
     if (obj && sacWas && to === 'stack') obj.sacrificed = [sacWas];
     if (obj && alt?.alt === 'flashback') obj.flashback = true;
+    if (obj && exileAfterFree) obj.exileAfter = true; // "If that spell would be put into your graveyard, exile it instead"
     // Rebound: cast from a hand, it's exiled as it resolves (effects.js / stack.js)
     if (obj && to === 'stack' && from === 'hand' && (card?.keywords || []).some((k) => /^rebound$/i.test(k))) obj.rebound = true;
     if (obj && alt?.alt === 'evoke') obj.evoked = true;

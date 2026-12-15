@@ -510,6 +510,11 @@ function reduced(game, o, cost, face = 0) {
     if (st.chosen && !spendOk({ alts: [['Creature']], chosen: true }, spellOf(game, o, face), game.objects.get(st.source)?.chosenType)) continue;
     n += st.costLess;
   }
+  // "mana of any type can be spent to cast that spell" (Lidless Gaze, Hostage Taker): coloured pips become generic
+  if (o.zone === 'exile' && o.playableBy?.anyMana) {
+    const coloured = cost.pips.filter((x) => x.kind === 'mana').length;
+    cost = { ...cost, generic: cost.generic + coloured, pips: cost.pips.filter((x) => x.kind !== 'mana') };
+  }
   return n ? { ...cost, less: (cost.less || 0) + n } : cost; // taken off the generic part, X included
 }
 
@@ -762,5 +767,6 @@ export function playableFromExile(game, o, pid) {
   const pb = o?.playableBy;
   if (!pb || pb.pid !== pid) return false;
   const n = game.turn?.number;
+  if (pb.whileExiled) return true; // "for as long as it remains exiled" (Hostage Taker)
   return n === pb.turn || (!!pb.untilNext && n > pb.turn && (pb.last == null || n <= pb.last));
 }
