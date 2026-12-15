@@ -1,0 +1,18 @@
+// Level 4 (advanced): cheap threats, counters and cantrips; rewards careful sequencing.
+About
+Name Izzet Tempo
+
+Deck
+4 Delver of Secrets
+4 Young Pyromancer
+4 Sprite Dragon
+4 Izzet Charm
+4 Lightning Bolt
+4 Counterspell
+4 Opt
+4 Consider
+4 Preordain
+4 Steam Vents
+4 Spirebluff Canal
+8 Island
+8 Mountain

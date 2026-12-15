@@ -1,0 +1,15 @@
+// Level 2 (casual): drain-and-gain, creatures that hurt when they die.
+About
+Name Mono-Black Drain
+
+Deck
+4 Vampire Nighthawk
+4 Vampire Sovereign
+4 Child of Night
+4 Blood Artist
+4 Vampire Neonate
+4 Sovereign's Bite
+4 Doom Blade
+4 Sign in Blood
+4 Duress
+24 Swamp

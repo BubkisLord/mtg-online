@@ -11,6 +11,8 @@ import { mulberry } from '../server/game/util.js';
 import { fixtureDb, deckOf } from './helpers.js';
 import { playGame } from './driver.js';
 import { parseDeckText } from '../server/decks/text.js';
+import { CardDB } from '../server/scryfall/cards.js';
+import { scriptStatus } from '../server/cards/status.js';
 
 const db = fixtureDb();
 const GAMES = Number(process.env.BASELINE_GAMES || 4); // per pairing
@@ -18,7 +20,8 @@ const DECKS = Object.fromEntries(fs.readdirSync('decks/baseline').filter((f) => 
   const d = parseDeckText(fs.readFileSync(`decks/baseline/${f}`, 'utf8'));
   return [f.replace(/\.txt$/, ''), Object.fromEntries(d.main.map((c) => [c.name, c.qty]))];
 }));
-const names = Object.keys(DECKS);
+const CORE = ['red-aggro', 'wu-control', 'bg-midrange']; // the original three, playable on the fixture card index
+const names = CORE;
 const PAIRS = names.flatMap((x, i) => names.slice(i + 1).map((y) => [x, y]));
 
 function newGame(a, b) {
@@ -56,4 +59,33 @@ test(`baselines: ${GAMES} whole games per pairing, scripted cards only`, () => {
   assert.ok(seen.trigger > 0, 'triggers went on the stack');
   assert.ok(seen.choose > 0, 'choices were answered');
   assert.ok(['Lightning Bolt', 'Shock', 'Searing Spear', 'Skewer the Critics'].some((n) => cast.has(n)), 'burn was aimed and cast');
+});
+
+// The other baselines need the real card index (data/, from `npm run scryfall`): every card in them is
+// fully scripted, and each plays a whole game against the next one with nothing done by hand.
+const real = CardDB.load(process.env.MTG_DATA || 'data');
+const EXTRA = Object.keys(DECKS).filter((n) => !CORE.includes(n));
+test('baselines: every card in every baseline deck is fully scripted', { skip: !real.size && 'no card index' }, () => {
+  for (const [deck, counts] of Object.entries(DECKS)) {
+    for (const name of Object.keys(counts)) assert.equal(scriptStatus(real.named(name)), 'full', `${deck}: ${name}`);
+  }
+});
+test('baselines: the extra decks each play a whole game', { skip: !real.size && 'no card index' }, () => {
+  let state = SEED ^ 0xdec5;
+  const rng = () => { const [v, s] = mulberry(state); state = s; return v; };
+  EXTRA.forEach((x, i) => {
+    const y = EXTRA[(i + 1) % EXTRA.length];
+    const g = new Game('BASE', { db: real });
+    const byPid = {};
+    [x, y].forEach((name, j) => {
+      const p = g.addPlayer(`P${j}`, { account: `p${j}` });
+      const d = deckOf(real, name, DECKS[name]);
+      g.chooseDeck(p.id, d); g.setReady(p.id, true); byPid[p.id] = d;
+    });
+    g.start(byPid);
+    playGame(g, { rng });
+    assert.equal(g.phase, 'ended', `${x} v ${y}`);
+    const texts = g.events.map((e) => e.text || '');
+    assert.deepEqual(texts.filter((t) => /by hand|without paying|without playing|outside (its timing|the usual)/.test(t)), [], `${x} v ${y}`);
+  });
 });

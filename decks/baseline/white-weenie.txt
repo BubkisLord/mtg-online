@@ -1,0 +1,16 @@
+// Level 1 (first game): cheap white creatures, flyers and an anthem.
+About
+Name Mono-White Weenie
+
+Deck
+4 Savannah Lions
+4 Elite Vanguard
+4 Thraben Inspector
+4 Precinct Captain
+4 Serra Angel
+4 Glorious Anthem
+4 Benalish Marshal
+4 Swords to Plowshares
+4 Raise the Alarm
+4 Pegasus Courser
+20 Plains

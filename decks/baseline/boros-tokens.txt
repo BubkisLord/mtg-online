@@ -1,0 +1,17 @@
+// Level 2 (casual): go wide with tokens, then pump the team.
+About
+Name Boros Tokens
+
+Deck
+4 Young Pyromancer
+4 Mentor of the Meek
+4 Goblin Instigator
+4 Honor of the Pure
+4 Spectral Procession
+4 Raise the Alarm
+4 Lightning Helix
+4 Lightning Bolt
+4 Inspired Charge
+4 Sacred Foundry
+10 Plains
+10 Mountain

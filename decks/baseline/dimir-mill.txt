@@ -1,0 +1,18 @@
+// Level 3 (intermediate): win by emptying the library, not by damage.
+About
+Name Dimir Mill
+
+Deck
+4 Hedron Crab
+4 Ruin Crab
+4 Glimpse the Unthinkable
+4 Thought Scour
+4 Tome Scour
+4 Millstone
+4 Murder
+4 Dream Twist
+4 Fact or Fiction
+4 Watery Grave
+4 Drowned Catacomb
+8 Island
+8 Swamp

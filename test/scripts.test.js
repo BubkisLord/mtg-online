@@ -18,7 +18,7 @@ import { parseDeckText } from '../server/decks/text.js';
 
 const db = fixtureDb();
 const ref = (name) => db.named(name).id;
-const BASELINES = fs.readdirSync('decks/baseline').filter((f) => f.endsWith('.txt')).map((f) => parseDeckText(fs.readFileSync(`decks/baseline/${f}`, 'utf8')));
+const BASELINES = fs.readdirSync('decks/baseline').filter((f) => ['red-aggro.txt', 'wu-control.txt', 'bg-midrange.txt'].includes(f)).map((f) => parseDeckText(fs.readFileSync(`decks/baseline/${f}`, 'utf8')));
 const SPELLS = [...new Set(BASELINES.flatMap((d) => d.main.map((c) => c.name)))].filter((n) => !/^(Plains|Island|Swamp|Mountain|Forest)$/.test(n));
 const EXTRA = ['Bonesplitter', 'Safehold Elite', 'Young Wolf', 'Gladecover Scout', 'Darksteel Myr', 'Severed Legion', 'Bladetusk Boar', 'Waterfall Aerialist', 'Pincher Beetles', 'Grizzly Bears', 'Knight of the White Orchid'];
 const DECK = Object.fromEntries([...SPELLS, ...EXTRA.filter((n) => db.named(n))].map((n) => [n, 4]).concat([['Plains', 10], ['Island', 10], ['Swamp', 10], ['Mountain', 10], ['Forest', 10]]));
