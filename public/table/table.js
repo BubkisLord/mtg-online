@@ -63,7 +63,7 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
       h('button.tb-actbtn', { type: 'button', dataset: { act: 'primary' } }, h('span.tb-act-main'), h('span.tb-act-sub'))));
   el.railhead = h('header.tb-railhead', {},
     h('div.tb-tablename', {}, h('span.tb-tn-k', { text: 'Table' }), h('span.tb-tn-code')),
-    h('button.tb-iconbtn.tb-wikibtn', { type: 'button', dataset: { wiki: 'search' }, title: `Rules wiki and tutorials (${/Mac|iPhone|iPad/.test(navigator.platform || '') ? '⌘K' : 'Ctrl+K'})`, 'aria-label': 'Rules wiki and tutorials', html: ICON.book }),
+    h('button.tb-iconbtn.tb-wikibtn', { type: 'button', dataset: { wiki: 'search' }, title: `Rules wiki (${/Mac|iPhone|iPad/.test(navigator.platform || '') ? '⌘K' : 'Ctrl+K'})`, 'aria-label': 'Rules wiki', html: ICON.book }),
     h('button.tb-iconbtn', { type: 'button', dataset: { act: 'settings' }, title: 'Settings', 'aria-label': 'Settings', html: ICON.gear }),
     h('button.tb-iconbtn', { type: 'button', dataset: { act: 'table-menu' }, title: 'Menu', 'aria-label': 'Table menu', html: ICON.dots }));
   el.rail.append(el.railhead, el.log, el.stack, el.piles, el.action);
@@ -1489,7 +1489,6 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
         { label: 'Settings', icon: ICON.gear, run: () => openSettings() },
         { label: 'Keyboard shortcuts', icon: ICON.keys, key: '?', run: () => shortcutsHelp() },
         { label: 'Rules wiki', icon: ICON.book, key: /Mac|iPhone|iPad/.test(navigator.platform || '') ? '⌘K' : 'Ctrl+K', run: () => import('../wiki.js').then((m) => m.openWiki({ tab: 'search' })) },
-        { label: 'Tutorials', icon: ICON.book, run: () => import('../wiki.js').then((m) => m.openWiki({ tab: 'learn' })) },
         ...(ctx.me && st.phase === 'playing' && !selfPlayer()?.lost && !selfPlayer()?.conceded ? [{ label: 'Concede', icon: ICON.flag, danger: true, group: 'end', run: async () => { if (await ui.confirm('Concede this game?', 'Concede', { danger: true, sub: st.players.length > 2 ? 'The others play on; you can stay and watch.' : 'Your opponent wins the game.' })) ctx.send({ type: 'concede' }); } }] : []),
         { label: st.phase === 'playing' && ctx.me ? 'Leave table' : 'Back to the tavern', icon: ICON.door, group: 'end', run: () => ctx.onLeave() },
       ], t, { title: `Table ${st.code || ''}`, align: 'end' });

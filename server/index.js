@@ -20,7 +20,8 @@ import { recordGame, readStops, saveStops } from './profiles-store.js';
 import { makeApi } from './api.js';
 import { saveGame, loadGame, loadAllGames, deleteGame, inProgress } from './games-store.js';
 import { syncLibrary } from './decks/library-sync.js';
-import { practiceDecks, practiceDeck, setupLesson, lessonFirst } from './practice.js';
+import { practiceDecks, practiceDeck, setupLesson, lessonFirst, setupTutorial } from './practice.js';
+import { TUTORIAL } from '../public/guide-data.js';
 import { lessonById } from '../public/lesson-data.js';
 
 let config;
@@ -421,7 +422,7 @@ wss.on('connection', (ws, req) => {
           game.practice = true;
           const p = seat(game.addPlayer(name, { account: who.player.id }));
           const bot = game.addPlayer('Practice bot', { bot: true });
-          game.setOption('responseWindow', 6); // a little longer to read what's on the stack
+          game.setOption('responseWindow', msg.tutorial ? 8 : 6); // a little longer to read what's on the stack
           game.chooseDeck(p.id, decks.you); game.setReady(p.id, true);
           game.chooseDeck(bot.id, decks.bot); game.setReady(bot.id, true);
           // A lesson (msg.lesson, public/lesson-data.js): a board set up for one idea instead of a whole game.
@@ -430,6 +431,9 @@ wss.on('connection', (ws, req) => {
           if (lesson) {
             game.start({}, { db, first: lessonFirst(lesson, { you: p.id, bot: bot.id }) });
             setupLesson(game, db, lesson, { you: p.id, bot: bot.id });
+          } else if (msg.tutorial) { // the guided Tutorial game (public/guide-data.js): a whole game from a set start
+            game.start({}, { db, first: p.id });
+            setupTutorial(game, db, TUTORIAL, { you: p.id, bot: bot.id });
           } else game.start({ [p.id]: decks.you, [bot.id]: decks.bot }, { db, first: p.id });
           const entry = newEntry(game);
           games.set(code, entry);

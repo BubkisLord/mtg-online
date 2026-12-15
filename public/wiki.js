@@ -13,7 +13,6 @@ import { raise } from './top-layer.js';
 import { renderCard, symbolsHTML } from './card-frame.js';
 import { searchWiki, resolveLink, browse, entryByKey, KINDS } from './wiki-data.js';
 import { TUTORIALS, GROUPS } from './tutorial-data.js';
-import { LESSONS, lessonsDone } from './lesson-data.js';
 
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -112,7 +111,7 @@ function build() {
       <label class="wk-search">${I.search}<input class="wk-q" type="search" placeholder="Search keywords, cards, card types, rules…" autocomplete="off" spellcheck="false" aria-label="Search the rules wiki"></label>
       <nav class="wk-tabs" role="tablist">
         <button type="button" role="tab" class="wk-tab" data-tab="search">Search</button>
-        <button type="button" role="tab" class="wk-tab" data-tab="learn">${I.cap}Learn</button>
+        <button type="button" role="tab" class="wk-tab" data-tab="learn">Guides</button>
       </nav>
       <button type="button" class="wk-x" aria-label="Close the wiki" title="Close (Esc)">${I.x}</button>
     </header>
@@ -127,7 +126,8 @@ function build() {
   return { el, scrim };
 }
 
-export function openWiki({ query = null, open = null, tab = null } = {}) {
+// `topics`: { title, items: [{ key, title }] } lists one card's pages (a card preview's rules button).
+export function openWiki({ query = null, open = null, tab = null, topics = null } = {}) {
   if (!W) {
     const { el, scrim } = build();
     W = { el, scrim, input: el.querySelector('.wk-q'), list: el.querySelector('.wk-list'), read: el.querySelector('.wk-read'), tab: 'search', items: [], sel: -1, category: null, view: null, history: [], restore: document.activeElement, cardSeq: 0 };
@@ -145,6 +145,12 @@ export function openWiki({ query = null, open = null, tab = null } = {}) {
   if (tab) setTab(tab);
   else if (!W.view) setTab(open?.startsWith('tutorial:') ? 'learn' : 'search');
   if (query != null) { W.input.value = query; setTab('search'); runSearch(); }
+  if (topics?.items?.length) {
+    W.input.value = '';
+    if (W.tab !== 'search') setTab('search');
+    renderList([{ head: topics.title }, ...topics.items.map((l) => { const e = entryByKey(l.key); return { key: l.key, type: e?.type, kind: e?.kind, title: l.title }; })]);
+    open = topics.items[0].key;
+  }
   if (open) show(open);
   else if (!W.view || tab) { if (W.tab === 'learn') learnWelcome(); else if (!W.view) welcome(); }
   if (!open || query != null) W.input.focus({ preventScroll: true });
@@ -416,38 +422,18 @@ function welcome() {
   setRead(`<header class="wk-rhead"><div class="wk-kind">Rules wiki</div><h2>What do you want to look up?</h2></header>
     <p class="wk-lede">Search keywords, keyword actions, game terms, card types, common effects, game modes, how this table works, and every card.</p>
     <div class="wk-chips wk-suggest">${['Trample', 'The stack', 'Commander', 'Board wipe', 'Ward', 'Give keywords', 'Equipment', 'Response window'].map((q) => `<button type="button" class="wk-chip" data-wk="query" data-q="${esc(q)}">${esc(q)}</button>`).join('')}</div>
-    <div class="wk-learnbox"><div>${I.cap}</div><div><b>New to Magic?</b> The Learn tab has short tutorials: the basics, using this table, free-for-all, Commander and deeper dives.<br><a href="#" class="wk-link" data-open="tutorial:basics">Start “How to play Magic”</a></div></div>`, null);
+    <p>New to Magic? Play the Tutorial from the main screen, or read the guides in the Guides tab.</p>`, null);
 }
 
 function learnWelcome() {
   const done = tutorialsDone();
   const next = TUTORIALS.find((t) => !done.has(t.id));
   W.history = [];
-  setRead(`<header class="wk-rhead"><div class="wk-kind">Learn</div><h2>Tutorials</h2></header>
-    <p class="wk-lede">Short, skippable guides. Start with the basics if you're new, or jump to whatever you need.</p>
+  setRead(`<header class="wk-rhead"><div class="wk-kind">Guides</div><h2>Reading guides</h2></header>
+    <p class="wk-lede">Short, skippable reads. Start with the basics if you're new, or jump to whatever you need.</p>
     <p class="wk-progress-line">${done.size} of ${TUTORIALS.length} finished.</p>
     ${next ? `<p><a href="#" class="wk-link wk-big" data-open="tutorial:${esc(next.id)}">${done.size ? 'Next up' : 'Start'}: ${esc(next.title)} ${I.next}</a></p>` : '<p>You\'ve finished them all. Search the wiki any time for the details.</p>'}
-    ${practiceBox()}
-    ${lessonsBox()}`, null);
-}
-
-// Lessons (public/lesson-data.js): one-turn puzzles on a set-up board. app.js starts one from
-// data-lesson. Offered out of a game, and in a practice game (it only leaves the practice table).
-function lessonsBox() {
-  if (inGame() && !document.querySelector('.tb-coach')) return '';
-  const done = lessonsDone();
-  return `<section class="wk-lessons"><h3>Lessons</h3>
-    <p class="wk-rsum">Short puzzles against the bot, each on a board set up to teach one idea. Win in one turn. ${done.size} of ${LESSONS.length} won.</p>
-    <ol class="wk-lesson-list">${LESSONS.map((l, i) => `<li><button type="button" class="wk-lesson${done.has(l.id) ? ' done' : ''}" data-lesson="${esc(l.id)}">
-      <span class="wk-lesson-n">${done.has(l.id) ? I.check : i + 1}</span>
-      <span class="wk-lesson-txt"><b>${esc(l.title)}</b><small>${esc(l.blurb)}</small></span>${I.next}</button></li>`).join('')}</ol></section>`;
-}
-
-// A practice game against a bot, with tips on the table (app.js starts it from data-practice).
-// Not offered during a game: it would take you away from that table.
-function practiceBox() {
-  if (inGame()) return '';
-  return `<div class="wk-learnbox wk-practice"><div>${I.cap}</div><div><b>Try it for real.</b> Play a practice game against a bot, with a tip at every step. You go first, with a simple red-green deck.<br><button type="button" class="wk-btn primary" data-practice>Play a practice game ${I.next}</button></div></div>`;
+    <p>To learn by playing, start the Tutorial from the main screen: a whole game against a bot, one step at a time.</p>`, null);
 }
 
 let curTut = null;
@@ -488,8 +474,7 @@ function finishTutorial() {
     <div class="wk-finish">${I.check}</div>
     <p class="wk-lede">That's “${esc(t.title)}” done. ${done.size} of ${TUTORIALS.length} tutorials finished.</p>
     ${next ? `<p><a href="#" class="wk-link wk-big" data-open="tutorial:${esc(next.id)}">Next: ${esc(next.title)} ${I.next}</a></p><p class="wk-rsum">${esc(next.blurb)}</p>` : '<p>That was the last one. Press <kbd>' + esc(WIKI_KEY) + '</kbd> whenever you want to look something up.</p>'}
-    <p><a href="#" class="wk-link" data-open="tutorial:${esc(t.id)}">Read it again</a></p>
-    ${t.group === 'start' ? practiceBox() + lessonsBox() : ''}`, `done:${t.id}`);
+    <p><a href="#" class="wk-link" data-open="tutorial:${esc(t.id)}">Read it again</a></p>`, `done:${t.id}`);
   listTutorials();
 }
 

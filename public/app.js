@@ -4,7 +4,9 @@
 import { esc, icon, SIGIL, avatar, pips, dialog, openSettings, getSettings, onSettingsChange } from './settings.js';
 import { initDecks, openLibrary, openBuilder, refreshDecks, getDecks, cardData, deckThumb, groupOf, GROUP_ORDER, hoverCard, hideHover } from './decks.js';
 import { initOfficial, openOfficial } from './official.js';
-import { installWiki, tutorialsDone, WIKI_KEY, closeWiki } from './wiki.js';
+import { installWiki, WIKI_KEY, closeWiki } from './wiki.js';
+import { LESSONS, lessonsDone } from './lesson-data.js';
+import { tutorialGameDone } from './guide-data.js';
 
 const $ = (id) => document.getElementById(id);
 window.$ = $; // gamepad.js (a classic script) uses it
@@ -61,7 +63,7 @@ function show(name) {
     if (on) { el.classList.remove('enter'); void el.offsetWidth; el.classList.add('enter'); }
   }
   document.title = name === 'waiting' && state ? `Table ${state.code} · The Table` : name === 'lobby' ? 'The Table' : `${TITLES[name]} · The Table`;
-  if (name === 'lobby') { refreshOpenGames(); loadRecord(); }
+  if (name === 'lobby') { refreshOpenGames(); loadRecord(); renderLearn(); }
 }
 
 // ---------------------------------------------------------------- seats remembered per game (reconnects)
@@ -220,7 +222,7 @@ async function leaveTable() {
   if (leaving || !state) return;
   leaving = true;
   try {
-    const playing = state.phase === 'playing' && !state.spectator;
+    const playing = state.phase === 'playing' && !state.spectator && !state.practice; // a practice game needs no warning
     if (playing && !(await askConfirm('Your seat stays yours: you can come back from the tavern while the game is on.', { title: 'Leave the table?', ok: 'Leave', cancel: 'Stay' }))) return;
     send({ type: 'leave' });
     if (state?.phase === 'ended') forgetSeat(state.code);
@@ -369,8 +371,10 @@ function setupTavern() {
   tile('builderBtn', 'hammer', 'Deckbuilder', 'Search every card; build, tune and check');
   tile('editorBtn', 'quill', 'Card editor', 'Design custom cards and sets', '<span class="tag">Soon</span>');
   tile('reviewsBtn', 'seal', 'Reviews', 'Decks waiting for your approval', '<span class="tag">Soon</span>');
-  tile('learnBtn', 'help', 'Learn to play', 'Tutorials, and a rules wiki on ' + WIKI_KEY);
-  $('wikiBtn').innerHTML = `${icon('help')}Rules <kbd>${esc(WIKI_KEY)}</kbd>`;
+  $('wikiBtn').innerHTML = icon('help');
+  $('wikiBtn').title = `Rules wiki (${WIKI_KEY})`;
+  $('wikiBtn').setAttribute('aria-label', 'Rules wiki');
+  renderLearn();
   renderLearnNudge();
   $('decksBtn').onclick = () => openLibrary();
   $('builderBtn').onclick = () => openBuilder(null);
@@ -381,17 +385,38 @@ function setupTavern() {
   };
 }
 
-// First visit: offer the basics tutorial until it's started, finished or dismissed.
+// "Learn to play" on the main screen: the Tutorial game (a whole game, guided step by step:
+// public/guide-data.js) and the short tutorials, one idea each (public/lesson-data.js), ticked when won.
+// app.js starts them from data-tutorial / data-lesson. Drawn again each time the main screen shows.
+function renderLearn() {
+  const box = $('learnBody');
+  if (!box) return;
+  const done = lessonsDone();
+  const played = tutorialGameDone();
+  const n = LESSONS.filter((l) => done.has(l.id)).length;
+  box.innerHTML = `
+    <button type="button" class="learn-hero${played ? ' done' : ''}" data-tutorial>
+      <span class="learn-kicker">Tutorial${played ? ' · finished' : ''}</span>
+      <span class="learn-title">Your first game</span>
+      <span class="learn-desc">A whole game against a bot, one step at a time: lands, spells, attacking and blocking.</span>
+      <span class="btn primary sm learn-go">${played ? 'Play it again' : 'Start the tutorial'}${icon('chevron')}</span>
+    </button>
+    <div class="learn-side">
+      <div class="learn-sub"><span>Short tutorials</span><span class="learn-n">${n ? `${n} of ${LESSONS.length} done` : 'a minute or two each'}</span></div>
+      <div class="learn-list">${LESSONS.map((l) => `<button type="button" class="learn-item${done.has(l.id) ? ' done' : ''}" data-lesson="${esc(l.id)}" title="${esc(l.blurb)}"><span class="learn-tick">${done.has(l.id) ? icon('check') : ''}</span><span class="learn-name">${esc(l.title)}</span></button>`).join('')}</div>
+    </div>`;
+}
+
+// First visit: offer the Tutorial game until it's started or dismissed.
 function renderLearnNudge() {
   const box = $('learnNudge');
   let dismissed = false;
   try { dismissed = !!localStorage.getItem('mtg.learn.nudged'); } catch { /* blocked */ }
-  if (dismissed || tutorialsDone().size || !ME.player) { box.innerHTML = ''; return; }
-  box.innerHTML = `<div class="learn-nudge">${icon('help')}<span><b>New to Magic, or to this table?</b> Short tutorials cover the rules and the buttons.</span><span class="spacer"></span><button class="btn sm primary" data-wiki="tutorial:basics">Start the basics</button><button class="btn sm" data-practice>Practice game</button><button class="btn ghost sm" data-nudge-off>Not now</button></div>`;
+  if (dismissed || tutorialGameDone() || lessonsDone().size || !ME.player) { box.innerHTML = ''; return; }
+  box.innerHTML = `<div class="learn-nudge">${icon('help')}<span><b>New to Magic?</b> The tutorial walks you through a whole game against a bot.</span><span class="spacer"></span><button class="btn sm primary" data-tutorial>Start the tutorial</button><button class="btn ghost sm" data-nudge-off>Not now</button></div>`;
   const off = () => { try { localStorage.setItem('mtg.learn.nudged', '1'); } catch { /* blocked */ } box.innerHTML = ''; };
   box.querySelector('[data-nudge-off]').onclick = off;
-  box.querySelector('[data-wiki]').addEventListener('click', off);
-  box.querySelector('[data-practice]').addEventListener('click', off);
+  box.querySelector('[data-tutorial]').addEventListener('click', off);
 }
 
 async function cardStatus() {
@@ -682,18 +707,18 @@ async function loadPreviewHandlers() {
   connect();
 })();
 
-// A practice game (server 'practice'): me against a bot, with the coach's tips. Anything marked
-// data-practice starts one (the lobby's nudge, the wiki's Learn tab), and data-lesson="<id>" a lesson
-// (public/lesson-data.js), but never out of a real game in play: out of a practice game is fine.
+// A practice game (server 'practice'): me against a bot, with the coach's tips. data-tutorial starts
+// the Tutorial game (public/guide-data.js), data-lesson="<id>" a short tutorial (public/lesson-data.js)
+// and data-practice a plain one; never out of a real game in play, but out of a practice game is fine.
 document.addEventListener('click', (e) => {
-  const b = e.target.closest?.('[data-practice], [data-lesson]');
+  const b = e.target.closest?.('[data-practice], [data-lesson], [data-tutorial]');
   if (!b) return;
   e.preventDefault();
   if (!ME?.player) { toast('Log in as a player to play a practice game', 'error'); return; }
   if (state && me && (state.phase === 'playing' || state.phase === 'mulligan') && !state.spectator && !state.practice) { toast('Finish or leave this game first', 'error'); return; }
   closeWiki();
   wantRoom = true;
-  send(b.dataset.lesson ? { type: 'practice', lesson: b.dataset.lesson } : { type: 'practice' });
+  send(b.dataset.lesson ? { type: 'practice', lesson: b.dataset.lesson } : b.hasAttribute('data-tutorial') ? { type: 'practice', tutorial: true } : { type: 'practice' });
 });
 
 // keyboard: Esc from the deck screens goes back

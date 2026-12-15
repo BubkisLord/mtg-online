@@ -22,7 +22,7 @@
       <a class="brand" href="/" aria-label="The Table"><span id="brandSigil"></span><span class="brand-name">The Table</span></a>
       <span class="spacer"></span>
       <div id="whoami" class="who"></div>
-      <button id="wikiBtn" class="btn ghost sm" data-wiki="search" title="Search keywords, cards and rules, and the tutorials"></button>
+      <button id="wikiBtn" class="icon-btn" data-wiki="search"></button>
       <button id="settingsBtn" class="icon-btn gear" aria-label="Settings" title="Settings"></button>
       <button id="switchUser" class="btn ghost sm" title="Log in as another player in this tab only"></button>
       <button id="logout" class="btn ghost sm"></button>
@@ -64,10 +64,14 @@
           <nav class="tiles" aria-labelledby="workshopTitle">
             <button class="tile" id="decksBtn"></button>
             <button class="tile" id="builderBtn"></button>
-            <button class="tile" id="learnBtn" data-wiki="learn"></button>
             <button class="tile" id="editorBtn" disabled></button>
             <button class="tile" id="reviewsBtn" disabled></button>
           </nav>
+        </section>
+
+        <section class="panel learn-panel" aria-labelledby="learnTitle">
+          <header class="panel-head"><h2 id="learnTitle">Learn to play</h2></header>
+          <div id="learnBody" class="learn-body"></div>
         </section>
       </div>
     </main>

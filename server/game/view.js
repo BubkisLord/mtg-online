@@ -163,7 +163,7 @@ function readState(game, pid, { spectator = false } = {}) {
     if (reason) { suggestLoss = { pid: p.id, reason, text: `${p.name} ${LOSS_TEXT[reason]}.` }; break; }
   }
   return {
-    code: game.code, phase: game.phase, options: game.options, mode: game.mode, host: game.hostId, practice: !!game.practice, lesson: game.lesson || null,
+    code: game.code, phase: game.phase, options: game.options, mode: game.mode, host: game.hostId, practice: !!game.practice, lesson: game.lesson || null, tutorial: !!game.tutorial,
     you: me, spectator,
     turn: game.turn, combat: combatView(game), priority: priorityView(game, me), firstPlayer: game.firstPlayer, winner: game.winner, results: game.results,
     players: game.players.map((p) => playerView(game, p)),

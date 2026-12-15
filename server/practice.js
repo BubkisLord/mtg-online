@@ -87,3 +87,33 @@ export function setupLesson(game, db, lesson, { you, bot }) {
   }
   game.log(`Lesson: ${lesson.title}. ${lesson.goal}`);
 }
+
+// The Tutorial game (public/guide-data.js TUTORIAL): a whole practice game with a fixed start, so the
+// guide's opening turns always fit. Each side gets its set opening hand and next draws, then the rest
+// of its practice deck shuffled below them. Call it right after game.start() with no decks (which
+// skips the mulligans), with the learner playing first.
+export function setupTutorial(game, db, setup, { you, bot }) {
+  const decks = practiceDecks(db);
+  for (const [pid, side, deck] of [[you, setup.you, decks.you], [bot, setup.bot, decks.bot]]) {
+    const rest = deck.main.flatMap((e) => Array(e.qty).fill(e));
+    const take = (name) => {
+      const i = rest.findIndex((e) => e.name === name);
+      if (i < 0) throw new GameError(`The tutorial needs ${name} in the practice deck`);
+      const [e] = rest.splice(i, 1);
+      game.cardNames[e.card] = e.name;
+      return e.card;
+    };
+    const lib = zoneList(game, 'library', pid);
+    for (const name of side.hand) {
+      const o = newObject(game, { card: take(name), owner: pid, zone: 'library' });
+      lib.push(o.uid);
+      moveObject(game, o, 'hand', { quiet: true });
+    }
+    const top = side.top.map(take);
+    const below = game.shuffle(rest.map((e) => { game.cardNames[e.card] = e.name; return e.card; }));
+    for (const card of [...top, ...below]) lib.push(newObject(game, { card, owner: pid, zone: 'library' }).uid);
+  }
+  game.trig = [];
+  game.tutorial = true;
+  game.log('Tutorial: your first game, one step at a time.');
+}

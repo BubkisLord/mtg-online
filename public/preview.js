@@ -297,15 +297,23 @@ export async function openPreview(card, { anchor, face = 0, actions = [], from }
     });
     tools.append(a);
   }
-  if (tools.childElementCount) under.append(tools);
-  // the rules wiki's pages for what this card is and does (wiki.js opens them from data-wiki)
+  // one small button into the rules wiki, which then lists this card's pages (types, keywords, effects);
+  // the keywords in its text already open their own glossary panels
   const links = wikiLinksForCard(card);
   if (links.length) {
-    const w = document.createElement('div');
-    w.className = 'pv-wiki';
-    w.innerHTML = `<div class="pv-label">In the rules wiki</div><div class="pv-chips">${links.map((l) => `<button type="button" class="pv-chip pv-wikichip" data-wiki="${esc(l.key)}">${esc(l.title)}</button>`).join('')}</div>`;
-    under.append(w);
+    const w = document.createElement('button');
+    w.type = 'button'; w.className = 'pv-wikibtn';
+    w.title = `Look up ${title}'s rules in the wiki`;
+    w.setAttribute('aria-label', w.title);
+    w.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5v-15Z"/><path d="M4 20.5A2.5 2.5 0 0 1 6.5 18H20v3H6.5A2.5 2.5 0 0 1 4 20.5Z"/></svg><span>Rules</span>';
+    w.addEventListener('click', async () => {
+      closePreviews();
+      const wiki = await import('./wiki.js');
+      wiki.openWiki({ topics: { title, items: links } });
+    });
+    tools.append(w);
   }
+  if (tools.childElementCount) under.append(tools);
 
   // how much of it the table runs (kept off the cards themselves, so the board stays clean)
   const sc = scriptingNote(card);

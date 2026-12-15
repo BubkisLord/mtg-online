@@ -518,8 +518,9 @@ export const ARTICLES = [
     body: [
       'Type a few letters and use the arrow keys and Enter, or click. Links inside an article open the next article; Back returns. Cards open in a full preview.',
       'In a game, the book button at the top of the right rail opens it too. It doesn\'t pause the game: the response window keeps running beside it.',
-      'The Learn tab has the tutorials: the basics of Magic, using this table, free-for-all, Commander and deeper dives. It also starts a **practice game**: you against a bot with a fixed, simple deck, going first, with a tip on the table for each step (fold it away with its arrow). And it lists the **lessons**: one-turn puzzles against the bot on a board set up for one idea (attacking, haste, flying, burn, equipment, combat tricks), with a hint if you want one.',
-      'A card\'s preview lists its pages here under **In the rules wiki**: its types, the kind of effect it is, and its keywords. A glossary panel has an **Open in the rules wiki** link.',
+      'The Guides tab has things to read: the basics of Magic, using this table, free-for-all, Commander and deeper dives.',
+      'To learn by playing, use **Learn to play** on the main screen. The **Tutorial** is a whole game against a bot that shows you each step and makes the thing to click glow. The **short tutorials** each set up a board for one idea (attacking, flying, blocking, the stack, combat tricks and more), with a hint if you want one.',
+      'A card\'s preview has a small **Rules** button that opens this wiki on that card\'s pages: its types, the kind of effect it is, and its keywords. A glossary panel has an **Open in the rules wiki** link.',
     ],
     related: ['tutorial:basics', 'tutorial:app', 'previews'] },
   { id: 'automation status', title: 'What runs by itself', kind: 'app', aliases: ['scripted', 'automated', 'automation', 'runs by itself', 'partly', 'coverage'],
@@ -647,7 +648,7 @@ export function browse(kind) {
 }
 
 // ── A card's way into the wiki ──────────────────────────────────────────────────────────────
-// What the preview's "In the rules wiki" row links to: the card's types, the glossary terms in its
+// What the preview's Rules button lists in the wiki: the card's types, the glossary terms in its
 // text, and the kind of effect it is (removal, card draw…). [{ key, title }], at most `limit`.
 const TYPE_ARTICLES = { creature: 'creature', land: 'land', basic: 'basic land', artifact: 'artifact', enchantment: 'enchantment', planeswalker: 'planeswalker', battle: 'battle', kindred: 'kindred', tribal: 'kindred', legendary: 'legendary', snow: 'snow', aura: 'aura', equipment: 'equipment', vehicle: 'vehicle', saga: 'saga' };
 // words nearly every card uses: no help as links

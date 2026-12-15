@@ -1,4 +1,4 @@
-// The tutorials shown in the wiki's Learn tab (wiki.js). Pages use the same blocks and inline marks as
+// The reading guides shown in the wiki's Guides tab (wiki.js). Pages use the same blocks and inline marks as
 // the wiki articles (see wiki-data.js). All text is our own words, written for this table.
 //
 //   { id, title, group: 'start' | 'modes' | 'deep', minutes, blurb, aliases, pages: [{ title, body }] }
@@ -89,7 +89,7 @@ export const TUTORIALS = [
           'Stuck on a word? Press `Ctrl+K` (`Cmd+K` on a Mac) and search for it.',
           'Next, read [[tutorial:app|Using the table]] for the buttons and shortcuts.',
           'Playing with three or four? See [[tutorial:ffa|Free-for-all]] or [[tutorial:commander|Commander]].',
-          'Want to try it? Press Finish, then **Play a practice game**: you against a bot, with a tip at every step.',
+          'Want to try it? Start the **Tutorial** from the main screen: a whole game against a bot, one step at a time.',
         ] },
       ] },
     ] },

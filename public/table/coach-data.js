@@ -9,6 +9,12 @@
 // with `lesson` { id, state: 'playing' | 'won' | 'failed', goal, hint, takeaway, next } and `step` (the
 // usual tip for this moment, as a line under it); then the result, with what comes next.
 import { lessonById, lessonResult, nextLesson } from '../lesson-data.js';
+import { guideTip, newProgress } from '../guide-data.js';
+
+// What a tip makes glow on the table (coach.js): cards by uid, or a button by selector.
+const PRIMARY = { sel: '[data-act="primary"]' };
+const END_TURN = { sel: '.tb-endturn' };
+const glow = (list) => (list.length ? { uids: list.map((o) => (typeof o === 'string' ? o : o.uid)) } : null);
 
 const isType = (card, t) => new RegExp(`\\b${t}\\b`).test(card?.type || card?.faces?.[0]?.type || '');
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
@@ -50,8 +56,10 @@ const notes = (st, objs, me) => { const n = keywordNotes(st, objs, me); return n
 
 const canAttack = (o) => !o.tapped && (!o.summoningSick || hasKw(o, 'haste')) && !hasKw(o, 'defender');
 
-export function coachTip(st, me) {
+// The Tutorial game (state.tutorial) keeps its place in `progress` (guide-data.js newProgress).
+export function coachTip(st, me, progress = null) {
   if (!st || !me || !st.practice) return null;
+  if (st.tutorial) return guideTip(st, me, progress || newProgress(), gameTip);
   const lesson = st.lesson && lessonById(st.lesson);
   return lesson ? lessonTip(st, me, lesson) : gameTip(st, me);
 }
@@ -64,7 +72,7 @@ function lessonTip(st, me, l) {
   if (result === 'failed') return { id: `lesson-failed:${l.id}`, title: 'Not this time', text: `${l.fail || 'The turn ended with the bot still in the game.'} **Try again** sets the same board up. ${l.hint}`, wiki: l.wiki, lesson };
   if (!result) return null;
   const step = gameTip(st, me);
-  return { id: `lesson:${l.id}:${step?.id || ''}`, title: l.title, text: l.brief, wiki: l.wiki, lesson, step: step ? step.text : null };
+  return { id: `lesson:${l.id}:${step?.id || ''}`, title: l.title, text: l.brief, wiki: l.wiki, lesson, step: step ? step.text : null, target: step?.target || null };
 }
 
 function gameTip(st, me) {
@@ -88,8 +96,8 @@ function gameTip(st, me) {
   if (st.phase === 'ended') {
     const won = st.winner === me || (meP && !meP.lost && opp?.lost);
     return won
-      ? { id: 'won', title: 'You won!', text: `That's a whole game of Magic. Try a lesson or another practice game from the Learn tab, read the Free-for-all and Commander guides, or set up a real table with friends.`, wiki: 'tutorial:ffa' }
-      : { id: 'lost', title: 'Good game', text: 'The bot won this one. Have another go from the Learn tab: attack when the bot has no good blocks, and keep Lightning Bolt for a flier.', wiki: 'tutorial:basics' };
+      ? { id: 'won', title: 'You won!', text: `That's a whole game of Magic. Try the short tutorials on the main screen, or set up a real table with friends.`, wiki: 'tutorial:ffa' }
+      : { id: 'lost', title: 'Good game', text: 'The bot won this one. Have another go from the main screen: attack when the bot has no good blocks, and keep Lightning Bolt for a flier.', wiki: 'tutorial:basics' };
   }
   if (st.phase !== 'playing') return null;
   if (meP.lost) return null;
@@ -105,8 +113,8 @@ function gameTip(st, me) {
     const top = st.objects?.[st.zones?.stack?.at(-1)];
     const instants = Object.values(st.mana?.castable || {}).flat().filter((f) => f && !f.land && f.ok && f.now).map((f) => f.name);
     const can = instants.length ? ` You could cast **${list([...new Set(instants)])}** now.` : '';
-    if (top && top.controller !== me) return { id: `respond:${top.uid}`, title: 'The bot cast something', text: `**${nameOf(st, top)}** is on the stack and hasn't happened yet. This is your window to answer it with an instant.${can} Otherwise press **Pass** (Space) and it resolves.`, wiki: 'article:response window' };
-    return { id: `window:${step}`, title: 'A chance to act', text: `You could cast an instant here.${can} Press **Pass** to move on.`, wiki: 'article:response window' };
+    if (top && top.controller !== me) return { id: `respond:${top.uid}`, title: 'The bot cast something', text: `**${nameOf(st, top)}** is on the stack and hasn't happened yet. This is your window to answer it with an instant.${can} Otherwise press **Pass** (Space) and it resolves.`, wiki: 'article:response window', target: PRIMARY };
+    return { id: `window:${step}`, title: 'A chance to act', text: `You could cast an instant here.${can} Press **Pass** to move on.`, wiki: 'article:response window', target: PRIMARY };
   }
   const top = st.objects?.[st.zones?.stack?.at(-1)];
   if (top && top.controller === me) return { id: `own:${top.uid}`, title: 'Your spell is on the stack', text: `**${nameOf(st, top)}** waits a moment in case the bot answers it, then resolves by itself.`, wiki: 'term:the stack' };
@@ -123,23 +131,23 @@ function gameTip(st, me) {
 
   if (mine) {
     if ((step === 'main1' || step === 'main2') && lands.length && (meP.landsPlayed || 0) < (meP.landsAllowed || 1)) {
-      return { id: `land:${st.turn.number}`, title: 'Play a land', text: `Once each turn you may play a land. **Double-click** a ${list([...new Set(lands.map((f) => f.name))])} in your hand (or drag it onto the battlefield). Lands make the mana you pay for spells with.`, wiki: 'article:land' };
+      return { id: `land:${st.turn.number}`, title: 'Play a land', text: `Once each turn you may play a land. **Double-click** a ${list([...new Set(lands.map((f) => f.name))])} in your hand (or drag it onto the battlefield). Lands make the mana you pay for spells with.`, wiki: 'article:land', target: glow(Object.keys(castable).filter((u) => castable[u]?.some((f) => f?.land && f.now)).slice(0, 1)) };
     }
     if ((step === 'main1' || step === 'main2') && spells.length) {
       const names = [...new Set(spells.map((f) => f.name))];
       const creature = spells.some((f) => f.permanent);
       const prowess = spells.some((f) => !f.permanent) ? notes(st, myCreatures.filter((o) => hasKw(o, 'prowess')), me) : '';
-      return { id: `cast:${st.turn.number}:${step}:${names.join(',')}`, title: 'Cast a spell', text: `You have the mana for **${list(names)}**. Double-click it in your hand: the table taps your lands to pay.${creature ? ' A new creature has summoning sickness, so it can attack from your next turn.' : ''}${step === 'main1' && ready.length ? ' Or go **To combat** first.' : ''}${prowess}`, wiki: 'article:playing cards' };
+      return { id: `cast:${st.turn.number}:${step}:${names.join(',')}`, title: 'Cast a spell', text: `You have the mana for **${list(names)}**. Double-click it in your hand: the table taps your lands to pay.${creature ? ' A new creature has summoning sickness, so it can attack from your next turn.' : ''}${step === 'main1' && ready.length ? ' Or go **To combat** first.' : ''}${prowess}`, wiki: 'article:playing cards', target: glow(Object.keys(castable).filter((u) => castable[u]?.some((f) => f && !f.land && f.ok && f.now))) };
     }
-    if (step === 'main1' && ready.length) return { id: `tocombat:${st.turn.number}`, title: 'Time to attack?', text: `${plural(ready.length, 'creature')} can attack. Press **To combat** to choose attackers.`, wiki: 'article:combat phase' };
+    if (step === 'main1' && ready.length) return { id: `tocombat:${st.turn.number}`, title: 'Time to attack?', text: `${plural(ready.length, 'creature')} can attack. Press **To combat** to choose attackers.`, wiki: 'article:combat phase', target: PRIMARY };
     if (step === 'attackers' && st.combat && !st.combat.declared) {
       const blockers = creatures(st, opp?.id).filter((o) => !o.tapped);
-      return { id: `attack:${st.turn.number}`, title: 'Choose attackers', text: `Click each creature you want to attack with, then press **Attack**. ${blockers.length ? `The bot has ${plural(blockers.length, 'untapped creature')} that could block: a blocked attacker fights the blocker instead of hitting the bot.` : 'The bot has nothing to block with, so every attacker hits.'}${sick.length ? ` Creatures that arrived this turn can't attack yet.` : ''}${notes(st, [...ready, ...blockers], me)}`, wiki: 'article:attacking in the app' };
+      return { id: `attack:${st.turn.number}`, title: 'Choose attackers', text: `Click each creature you want to attack with, then press **Attack**. ${blockers.length ? `The bot has ${plural(blockers.length, 'untapped creature')} that could block: a blocked attacker fights the blocker instead of hitting the bot.` : 'The bot has nothing to block with, so every attacker hits.'}${sick.length ? ` Creatures that arrived this turn can't attack yet.` : ''}${notes(st, [...ready, ...blockers], me)}`, wiki: 'article:attacking in the app', target: myCreatures.some((o) => o.attacking) ? PRIMARY : glow(ready) };
     }
     if (step === 'blockers' && st.combat?.declared && st.combat.waiting?.length) return { id: `waitblocks:${st.turn.number}`, title: 'The bot is blocking', text: 'The bot is choosing which of its creatures block yours.', wiki: 'term:block' };
-    if (step === 'blockers' && st.combat?.declared) return { id: `dealing:${st.turn.number}`, title: 'Combat damage', text: 'Blocks are in. Press **Deal damage**: every creature deals damage equal to its power, unblocked attackers to the bot.', wiki: 'term:combat damage' };
-    if (step === 'main2') return { id: `main2:${st.turn.number}`, title: 'Second main phase', text: 'After combat you can still play a land or cast spells. When you are done, press **End turn**.', wiki: 'article:turn' };
-    return { id: `next:${st.turn.number}:${step}`, title: 'Your turn', text: 'Nothing else to do right now. Press **Next step** to move on, or **End turn** to pass the turn to the bot.', wiki: 'article:turn' };
+    if (step === 'blockers' && st.combat?.declared) return { id: `dealing:${st.turn.number}`, title: 'Combat damage', text: 'Blocks are in. Press **Deal damage**: every creature deals damage equal to its power, unblocked attackers to the bot.', wiki: 'term:combat damage', target: PRIMARY };
+    if (step === 'main2') return { id: `main2:${st.turn.number}`, title: 'Second main phase', text: 'After combat you can still play a land or cast spells. When you are done, press **End turn**.', wiki: 'article:turn', target: END_TURN };
+    return { id: `next:${st.turn.number}:${step}`, title: 'Your turn', text: 'Nothing else to do right now. Press **Next step** to move on, or **End turn** to pass the turn to the bot.', wiki: 'article:turn', target: PRIMARY };
   }
 
   // The bot's turn
@@ -148,7 +156,7 @@ function gameTip(st, me) {
     const attackers = (st.zones?.battlefield || []).map((u) => st.objects?.[u]).filter((o) => o?.attacking);
     const blockers = myCreatures.filter((o) => !o.tapped);
     const kw = keywordNotes(st, [...attackers, ...blockers], me);
-    return { id: `block:${st.turn.number}`, title: 'You are being attacked', text: `${plural(attackers.length, 'creature')} attack${attackers.length === 1 ? 's' : ''} you. ${blockers.length ? `To block, click one of your untapped creatures, then the attacker it should block.${kw.length ? '' : ' A creature with flying can only be blocked by flying or reach.'} Then press **Block** (or **No blocks** to take the damage).` : 'You have nothing untapped to block with: press **No blocks**.'}${kw.length ? ` ${kw.join(' ')}` : ''}`, wiki: 'term:block' };
+    return { id: `block:${st.turn.number}`, title: 'You are being attacked', text: `${plural(attackers.length, 'creature')} attack${attackers.length === 1 ? 's' : ''} you. ${blockers.length ? `To block, click one of your untapped creatures, then the attacker it should block.${kw.length ? '' : ' A creature with flying can only be blocked by flying or reach.'} Then press **Block** (or **No blocks** to take the damage).` : 'You have nothing untapped to block with: press **No blocks**.'}${kw.length ? ` ${kw.join(' ')}` : ''}`, wiki: 'term:block', target: glow(blockers) || PRIMARY };
   }
   return { id: `theirs:${st.turn?.number}`, title: "The bot's turn", text: 'Watch what it plays. When it casts a spell or attacks, you get a short window to answer with an instant such as Lightning Bolt or Giant Growth.', wiki: 'article:turn flow' };
 }

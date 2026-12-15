@@ -286,6 +286,7 @@ function makeOverlays(ctx) {
           h('button.tb-btn', { type: 'button', text: 'View board', on: { click: () => { ctx.dismissed.results = true; renderResults(); } } }),
           h('button.tb-btn', { type: 'button', text: 'Back to lobby', on: { click: () => ctx.onLeave() } }),
           ...(ctx.me && st.lesson ? lessonButtons(st, win) // a lesson: on to the next one, or the same board again (app.js, data-lesson)
+            : ctx.me && st.tutorial ? [h('button.tb-btn.primary.big', { type: 'button', 'data-tutorial': '', text: 'Play the tutorial again' })] // app.js, data-tutorial
             : [ctx.me ? h('button.tb-btn.primary.big', { type: 'button', text: 'Rematch', on: { click: () => ctx.send({ type: 'rematch' }) } }) : null]))));
     host.append(el);
     results = { el, sig };
@@ -295,8 +296,7 @@ function makeOverlays(ctx) {
     const next = win && nextLesson(st.lesson);
     return [
       h('button.tb-btn', { type: 'button', 'data-lesson': st.lesson, text: win ? 'Play it again' : 'Try again' }),
-      next ? h('button.tb-btn.primary.big', { type: 'button', 'data-lesson': next.id, text: `Next lesson: ${next.title}` })
-        : h('button.tb-btn.primary.big', { type: 'button', 'data-wiki': 'learn', text: win ? 'Back to Learn' : 'All lessons' }),
+      next ? h('button.tb-btn.primary.big', { type: 'button', 'data-lesson': next.id, text: `Next: ${next.title}` }) : null,
     ];
   }
   function sparkline(vals) {

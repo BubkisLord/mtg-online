@@ -159,7 +159,7 @@ export const LESSONS = [
   },
 ];
 
-// Lessons won in this browser (the Learn tab ticks them; the coach adds one when it is won).
+// Lessons won in this browser (the main screen's short tutorials tick them; the coach adds one when it is won).
 const DONE_KEY = 'mtg.lessons.done';
 export function lessonsDone() {
   try { return new Set(JSON.parse(globalThis.localStorage?.getItem(DONE_KEY) || '[]')); } catch { return new Set(); }

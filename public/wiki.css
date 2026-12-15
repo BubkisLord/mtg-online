@@ -136,17 +136,3 @@
 #wikiBtn kbd { margin-left: 6px; padding: 2px 6px; border-radius: 4px; border: 1px solid var(--line-2, rgba(226, 200, 156, .2)); font: 600 11.5px/1.2 var(--font-ui, system-ui); color: var(--muted, #95876f); }
 .tb-iconbtn.tb-wikibtn svg { width: 60%; height: 60%; }
 
-/* Lessons in the Learn tab (lesson-data.js) */
-.wk-lessons { margin-top: 22px; }
-.wk-lessons h3 { margin: 0 0 4px; font: 600 18px/1.2 var(--font-display, var(--font-ui, system-ui)); color: var(--brass-hi, #e8cd8f); }
-.wk-lessons .wk-rsum { -webkit-line-clamp: unset; display: block; margin: 0 0 10px; }
-.wk-lesson-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
-.wk-lesson { width: 100%; display: grid; grid-template-columns: 28px 1fr 16px; gap: 12px; align-items: center; padding: 10px 12px; border-radius: var(--r-md, 10px); border: 1px solid var(--line, rgba(226, 200, 156, .12)); background: rgba(255, 235, 200, .03); color: var(--text, #ede3d0); text-align: left; cursor: pointer; font: inherit; }
-.wk-lesson:hover, .wk-lesson:focus-visible { border-color: var(--line-2, rgba(226, 200, 156, .3)); background: rgba(255, 235, 200, .07); }
-.wk-lesson > svg { width: 16px; height: 16px; color: var(--muted, #95876f); }
-.wk-lesson-n { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: rgba(200, 163, 90, .14); color: var(--brass-hi, #e8cd8f); font: 600 14px/1 var(--font-ui, system-ui); }
-.wk-lesson-n svg { width: 16px; height: 16px; }
-.wk-lesson.done .wk-lesson-n { background: rgba(120, 190, 120, .18); color: #9fd59a; }
-.wk-lesson-txt { display: grid; gap: 2px; }
-.wk-lesson-txt b { font: 600 15px/1.25 var(--font-ui, system-ui); }
-.wk-lesson-txt small { font: 400 13.5px/1.35 var(--font-ui, system-ui); color: var(--muted, #95876f); }
