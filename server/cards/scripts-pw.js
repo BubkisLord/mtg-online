@@ -7,7 +7,34 @@ const L = (loyalty, text, part) => ({ cost: '', loyalty, speed: 'sorcery', text,
 const X = (text, part) => ({ cost: '', loyalty: 0, loyaltyX: true, speed: 'sorcery', text, ...part }); // "−X"
 const token = (name, pt, colors, types, keywords = [], extra = {}) => ({ name, pt, colors, types: `Token ${types}`, keywords, text: keywords.map((k) => k[0].toUpperCase() + k.slice(1)).join(', '), ...extra });
 
+const DRAGON44 = token('Dragon', [4, 4], ['R'], 'Creature — Dragon', ['flying']);
+
 export const PW_SCRIPTS = {
+  'Sarkhan the Masterless': { status: 'full',
+    triggers: [{ on: 'creatureAttacksYou', text: 'Whenever a creature attacks you or a planeswalker you control, each Dragon you control deals 1 damage to that creature.', do: [{ eachDeals: { filter: 'creature.Dragon.you', n: 1 }, to: 'eventObject' }] }],
+    activated: [
+      L(1, '+1: Until end of turn, each planeswalker you control becomes a 4/4 red Dragon creature and gains flying.', { do: [{ animate: { pt: [4, 4], types: ['Dragon'], colors: ['R'], keywords: ['flying'] }, to: 'all:planeswalker.you' }] }),
+      L(-3, '−3: Create a 4/4 red Dragon creature token with flying.', { do: [{ createToken: DRAGON44 }] }),
+    ] },
+  'Sarkhan, the Dragonspeaker': { status: 'full', activated: [
+    L(1, '+1: Until end of turn, Sarkhan becomes a legendary 4/4 red Dragon creature with flying, indestructible, and haste.', { do: [{ animate: { main: 'Legendary Creature', pt: [4, 4], types: ['Dragon'], colors: ['R'], keywords: ['flying', 'indestructible', 'haste'] }, to: 'self' }] }),
+    L(-3, '−3: Sarkhan deals 4 damage to target creature.', { target: 'creature', do: [{ damage: 4 }] }),
+    L(-6, '−6: You get an emblem with "At the beginning of your draw step, draw two additional cards" and "At the beginning of your end step, discard your hand."', { do: [{ emblem: { text: 'At the beginning of your draw step, draw two additional cards. At the beginning of your end step, discard your hand.', triggers: [
+      { on: 'yourDrawStep', text: 'Draw two additional cards.', do: [{ draw: 2 }] },
+      { on: 'yourEndStep', text: 'Discard your hand.', do: [{ discard: 99 }] },
+    ] } }] }),
+  ] },
+  'Sarkhan Unbroken': { status: 'full', activated: [
+    L(1, '+1: Draw a card, then add one mana of any color.', { do: [{ draw: 1 }, { addManaCombo: { n: 1 } }] }),
+    L(-2, '−2: Create a 4/4 red Dragon creature token with flying.', { do: [{ createToken: DRAGON44 }] }),
+    L(-8, '−8: Search your library for any number of Dragon creature cards, put them onto the battlefield, then shuffle.', { do: [{ search: { type: 'Creature Dragon', n: 99, to: 'battlefield' } }] }),
+  ] },
+  'Sarkhan the Mad': { status: 'full', activated: [
+    L(0, '0: Reveal the top card of your library and put it into your hand. Sarkhan deals damage to himself equal to that card’s mana value.', { do: [{ topToHandSelfDamage: true }] }),
+    L(-2, '−2: Target creature’s controller sacrifices it, then that player creates a 5/5 red Dragon creature token with flying.', { target: 'creature', do: [{ sacrificeIt: true, to: 'target' }, { createToken: token('Dragon', [5, 5], ['R'], 'Creature — Dragon', ['flying']), to: 'targetController' }] }),
+    L(-4, '−4: Each Dragon creature you control deals damage equal to its power to target player or planeswalker.', { target: 'player|planeswalker', do: [{ eachDeals: { filter: 'creature.Dragon.you' }, to: 'target' }] }),
+  ] },
+
   'Sarkhan, Dragonsoul': { status: 'full', activated: [
     L(2, '+2: Sarkhan, Dragonsoul deals 1 damage to each opponent and each creature your opponents control.', { do: [{ damage: 1, to: 'eachOpponent' }, { damage: 1, to: 'all:creature.notYou' }] }),
     L(-3, '−3: Sarkhan, Dragonsoul deals 4 damage to target player or planeswalker.', { target: 'player|planeswalker', do: [{ damage: 4 }] }),
