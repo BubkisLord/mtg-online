@@ -1,0 +1,92 @@
+// Built Commander deck (Selesnya: green-white). Sythis, Harvest's Hand: an enchantress deck that
+// draws a card and gains life for every enchantment, then wins with Sigil of the Empty Throne
+// Angels and anthems.
+// Tags: commander-built
+About
+Name Sythis's Enchanted Grove
+
+Commander
+1 Sythis, Harvest's Hand
+
+Deck
+1 Sol Ring
+1 Arcane Signet
+1 Selesnya Signet
+1 Llanowar Elves
+1 Elvish Mystic
+1 Birds of Paradise
+1 Wood Elves
+1 Cultivate
+1 Kodama's Reach
+1 Nature's Lore
+1 Rampant Growth
+1 Three Visits
+1 Exploration
+1 Farseek
+1 Wild Growth
+1 Overgrowth
+1 Mesa Enchantress
+1 Verduran Enchantress
+1 Argothian Enchantress
+1 Satyr Enchanter
+1 Eidolon of Blossoms
+1 Setessan Champion
+1 Enchantress's Presence
+1 Arasta of the Endless Web
+1 Jukai Naturalist
+1 Transcendent Envoy
+1 Kor Spiritdancer
+1 Herald of the Pantheon
+1 Nyx-Fleece Ram
+1 Spirited Companion
+1 Sigil of the Empty Throne
+1 Ethereal Armor
+1 Angelic Destiny
+1 Sheltered by Ghosts
+1 Ghostly Prison
+1 Elemental Bond
+1 Cathars' Crusade
+1 Sylvan Anthem
+1 Dawn of Hope
+1 Ajani's Welcome
+1 Tocasia's Welcome
+1 Garruk's Uprising
+1 Colossal Majesty
+1 Angelic Accord
+1 Primal Rage
+1 Banishing Light
+1 Oblivion Ring
+1 Aura Shards
+1 Swords to Plowshares
+1 Path to Exile
+1 Generous Gift
+1 Return to Nature
+1 Wrath of God
+1 Austere Command
+1 Heroic Intervention
+1 Flourishing Defenses
+1 Smile at Death
+1 Boon Reflection
+1 Archon of Sun's Grace
+1 Starnheim Courser
+1 Freyalise, Llanowar's Fury
+1 Of Herbs and Stewed Rabbit
+1 Trail of Crumbs
+1 Marshal's Anthem
+1 Twinblade Blessing
+1 Command Tower
+1 Path of Ancestry
+1 Temple Garden
+1 Sunpetal Grove
+1 Brushland
+1 Canopy Vista
+1 Fortified Village
+1 Scattered Groves
+1 Selesnya Sanctuary
+1 Blossoming Sands
+1 Evolving Wilds
+1 Terramorphic Expanse
+1 Myriad Landscape
+1 Valgavoth's Lair
+11 Forest
+9 Plains

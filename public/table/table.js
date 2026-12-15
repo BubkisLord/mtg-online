@@ -772,6 +772,7 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     let ch = '';
     if (p.poison) ch += `<span class="tb-chip poison" title="Poison counters" data-act="poison" data-pid="${esc(p.id)}">${ICON.poison}${p.poison}</span>`;
     if (state.monarch === p.id) ch += '<span class="tb-chip monarch" title="The monarch: draws a card at the beginning of their end step. Deal combat damage to them to take it.">Monarch</span>';
+    if (state.initiative === p.id) ch += '<span class="tb-chip dungeon" title="The initiative: ventures into Undercity as their upkeep begins. Deal combat damage to them to take it.">Initiative</span>';
     if (p.dungeon) { const r = p.dungeon.rooms[p.dungeon.room]; ch += `<span class="tb-chip dungeon" title="${esc(`${p.dungeon.name}, room ${p.dungeon.room + 1} of ${p.dungeon.rooms.length}: ${r?.name} — ${r?.text}${r?.leads?.length ? ` Next: ${r.leads.map((j) => p.dungeon.rooms[j]?.name).join(' or ')}.` : ' The last room: the dungeon is completed once its ability resolves.'}`)}">${esc(r?.name || p.dungeon.name)}</span>`; }
     if (p.dungeonsDone?.length) ch += `<span class="tb-chip dungeon done" title="${esc(`Completed: ${p.dungeonsDone.join(', ')}`)}">${p.dungeonsDone.length} dungeon${p.dungeonsDone.length === 1 ? '' : 's'} done</span>`;
     for (const e of p.emblems || []) ch += e.from === 'The Ring' && p.ring

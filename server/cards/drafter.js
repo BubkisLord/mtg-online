@@ -34,6 +34,8 @@ export function targetPhrase(s) {
   // "target creature you control other than ~": another target creature you control
   if (/^target .+ other than ~$/i.test(s.trim())) return targetPhrase(s.trim().replace(/^target /i, 'another target ').replace(/ other than ~$/, ''));
   // "up to two target …", "two target …", "X target …" / "up to X target …" (X: the sentinel, while drafting)
+  // "up to one other target creature": up to one, another
+  { const o = /^up to (one|two|three) other target (.+)$/i.exec(s.trim()); if (o) { const r = targetPhrase(`another target ${o[2]}`); return r && r.upTo == null ? { ...r, upTo: num(o[1]) } : null; } }
   let m = /^(?:(up to (one|two|three|four|five|7777)) |(two|three|four|five|7777) )?(?:another )?target (.+)$/i.exec(s.trim());
   if (/^any target$/i.test(s.trim())) return { filter: 'any' };
   if (!m) return null;
@@ -65,6 +67,7 @@ export function targetPhrase(s) {
     const st = m[2] && `${m[2] === 'power' ? 'power' : 'mv'}${m[4] === 'less' ? 'Le' : ''}${m[3]}`;
     return { filter: ['card', kindQ, 'yourGraveyard', st, ...quals].filter(Boolean).join('.'), upTo };
   }
+  if (/\battacking or blocking\b/.test(rest)) { rest = rest.replace(/\battacking or blocking /, ''); quals.push('attackingOrBlocking'); } // "target attacking or blocking creature"
   const words = rest.split(' ');
   // "artifact or enchantment", "creature or planeswalker"
   let kind;
@@ -385,6 +388,8 @@ export function sentence(s, ctx = {}) {
   if (/^the Ring tempts you$/i.test(s)) return { effects: [{ ringTempts: true }] };
   // "Venture into the dungeon." (dungeons.js)
   if (/^venture into the dungeon$/i.test(s)) return { effects: [{ venture: true }] };
+  // "You take the initiative." (dungeons.js: you venture into Undercity)
+  if (/^you take the initiative$/i.test(s)) return { effects: [{ initiative: true }] };
   // "Monstrosity 3." (If this creature isn't monstrous, put three +1/+1 counters on it and it becomes monstrous.)
   if ((m = /^monstrosity (\d+|X)$/i.exec(s))) return { effects: [{ monstrosity: m[1] === 'X' ? 'X' : Number(m[1]) }] };
   if (/^proliferate$/i.test(s)) return { effects: [{ proliferate: 1 }] };
@@ -434,6 +439,8 @@ export function sentence(s, ctx = {}) {
   if (/^prevent all combat damage that would be dealt this turn$/i.test(s)) return { effects: [{ preventCombatDamage: true }] };
   if ((m = /^(scry|surveil) (\d+)$/i.exec(s))) return { effects: [{ [m[1].toLowerCase()]: num(m[2]) }] };
   if ((m = /^~ deals (\d+) damage to each opponent$/i.exec(s))) return { effects: [{ damage: num(m[1]), to: 'eachOpponent' }] };
+  // Midnight Reaper: "~ deals 1 damage to you and you draw a card"
+  if ((m = /^~ deals (\d+) damage to you(?: and you draw (a|\d+) cards?)?$/i.exec(s))) return { effects: [{ damage: num(m[1]), to: 'you' }, ...(m[2] ? [{ draw: m[2] === 'a' ? 1 : num(m[2]) }] : [])] };
   if ((m = /^~ deals (\d+) damage to each creature$/i.exec(s))) return { effects: [{ damageAll: num(m[1]) }] };
   if ((m = /^~ deals (\d+) damage to each creature (?:your opponents control|you don't control)$/i.exec(s))) return { effects: [{ damageAll: num(m[1]), filter: 'creature.notYou' }] };
   if ((m = /^~ deals (\d+) damage to (.+)$/i.exec(s)) && t(m[2])) return { target: t(m[2]), effects: [{ damage: num(m[1]) }] };
@@ -521,6 +528,8 @@ export function sentence(s, ctx = {}) {
   // Path to Exile, Assassin's Trophy: "Its controller may search their library for a basic land card, put
   // it onto the battlefield (tapped), then shuffle." (they pick, or find nothing)
   if (ctx.it === 'target' && (m = /^(?:its|that (?:creature|permanent)'s) controller may search their library for a basic land card, put (?:it|that card) onto the battlefield( tapped)?, then shuffle$/i.exec(s))) return { effects: [{ search: { type: 'Basic Land', to: 'battlefield', ...(m[1] && { tapped: true }), who: 'targetController' } }] };
+  // "When ~ dies, put its counters on target creature you control." (Essence Channeler): the counters it had
+  if (ctx.on?.includes('dies') && (m = /^put (?:its|~'s) counters on (target .+)$/i.exec(s)) && targetPhrase(m[1])) return { target: targetPhrase(m[1]), effects: [{ countersFromEvent: true }] };
   // Reality Shift: "Its controller manifests the top card of their library." (a face-down 2/2)
   if (ctx.it === 'target' && /^(?:its|that (?:creature|permanent)'s) controller manifests the top card of their library$/i.test(s)) return { effects: [{ manifest: 'targetController' }] };
   if (/^manifest the top card of your library$/i.test(s)) return { effects: [{ manifest: 'you' }] };
@@ -640,6 +649,10 @@ function splitSentences(text) {
 
 // A run of sentences -> one script part { target?, upTo?, do } (at most one target), or null.
 export function partOf(text, ctx0 = {}) {
+  // A wheel of your own hand: "Discard all the cards in your hand, then draw that many cards." / "You may
+  // discard all the cards in your hand. If you do, draw that many cards." (Forgotten Creation)
+  const wh = /^(You may discard all the cards in your hand\. If you do,|Discard (?:all the cards in your hand|your hand), then) draw that many cards\.?$/i.exec(text.trim());
+  if (wh) return { ...(/^You may/i.test(wh[1]) && { may: true }), do: [{ wheelHand: true }] };
   // "You may sacrifice a land. If you do, search …" / "You may discard a card. If you do, draw two cards.":
   // a choice that is paid as it resolves; the rest happens only if it was (resolving marks 'paid')
   const pd = /^You may (sacrifice (a|an|another) ([a-z]+)|discard a card)\. If you do, (.+)$/i.exec(text.trim());
@@ -778,6 +791,9 @@ function singularPhrase(p) {
 export function triggerOn(words) {
   const w = words.replace(/^[A-Z][A-Za-z' ]+ — /, '');
   if (FIXED[w]) return [{ on: FIXED[w] }];
+  // Eerie: "Whenever an enchantment you control enters and whenever you fully unlock a Room": the enchantment
+  // half; Rooms are unlocked by hand, so that half is left to the players
+  if (/ and whenever you fully unlock a Room$/.test(w)) return triggerOn(w.replace(/ and whenever you fully unlock a Room$/, ''));
   // Counters: "Whenever you put one or more +1/+1 counters on ~", "Whenever one or more -1/-1 counters
   // are put on a creature", "Whenever a +1/+1 counter is put on ~" (once for each batch put together)
   const ct = /^Whenever (?:(you) put one or more ((?:[+-]\d\/[+-]\d|[a-z]+) )?counters on|one or more ((?:[+-]\d\/[+-]\d|[a-z]+) )?counters are put on|an? ((?:[+-]\d\/[+-]\d|[a-z]+) )?counter is put on) (.+)$/.exec(w);
@@ -889,6 +905,7 @@ export function filterOf(phrase) {
 // "if you control an artifact", "if you gained life this turn" -> a condition (triggers.js checkIf), or null.
 export function conditionOf(s) {
   let m;
+  if (/^you control a creature with a \+1\/\+1 counter on it$/.test(s)) return { control: 'creature.you.withPlusCounter' };
   if ((m = new RegExp(`^you control ${N} or more (.+)$`).exec(s))) { const f = filterOf(`${m[2].replace(/s$/, '')} you control`) || filterOf(`${SINGULAR(m[2])} you control`); return f ? { control: f, n: num(m[1]) } : null; }
   if ((m = /^you control no (.+)$/.exec(s))) { const f = filterOf(`${SINGULAR(m[1])} you control`) || filterOf(`${m[1].replace(/s$/, '')} you control`); return f ? { controlNone: f } : null; }
   if ((m = /^you control (?:an?|another) (.+?) with (power|toughness|mana value) (\d+) or (greater|less)$/.exec(s))) {
@@ -901,6 +918,7 @@ export function conditionOf(s) {
   if (/^a permanent left the battlefield under your control this turn$/.test(s)) return { revolt: true }; // Revolt
   if (/^a Food entered the battlefield under your control this turn$/.test(s)) return { foodEntered: true };
   if (/^you created a token this turn$/.test(s)) return { tokenMade: true }; // Idol of Oblivion
+  if (/^you've lost life this turn$/.test(s)) return { lostLife: true }; // Essence Channeler
   if ((m = /^you(?:'ve)? gained (\d+) or more life this turn$/.exec(s))) return { gainedLife: Number(m[1]) };
   if (/^you've cast a noncreature spell this turn$/.test(s)) return { castNoncreature: true };
   if (/^it's your (?:main phase|precombat main phase)$/.test(s)) return { mainPhase: true };
@@ -908,6 +926,7 @@ export function conditionOf(s) {
   if (/^(?:it's|this is) the first combat phase (?:of|this) (?:the )?turn$/.test(s)) return { firstCombat: true };
   if (/^you're the monarch$/.test(s)) return { monarch: true };
   if (/^you've completed a dungeon$/.test(s)) return { completedDungeon: true };
+  if (/^you have the initiative$/.test(s)) return { haveInitiative: true };
   if ((m = /^you haven't completed (Tomb of Annihilation|Lost Mine of Phandelver|Dungeon of the Mad Mage)$/.exec(s))) return { notCompletedDungeon: m[1] };
   if (/^(?:it|he|she|they|~) (?:was|were) kicked$/.test(s)) return { kicked: true };
   if ((m = /^X is (\d+) or (?:more|greater)$/.exec(s))) return { xAtLeast: Number(m[1]) }; // Martial Coup
@@ -915,9 +934,15 @@ export function conditionOf(s) {
 }
 
 // Static abilities: anthems and granted keywords, for your creatures or the equipped one.
-const GRANTABLE = '(cantBlock|attacksEachCombat|unblockable|flying|haste|vigilance|trample|lifelink|deathtouch|reach|menace|first strike|double strike|indestructible|hexproof|shroud|melee|myriad|evolve|prowess|ward \\{\\d+\\})';
+const GRANTABLE = '(skulk|cantBlock|attacksEachCombat|unblockable|flying|haste|vigilance|trample|lifelink|deathtouch|reach|menace|first strike|double strike|indestructible|hexproof|shroud|melee|myriad|evolve|prowess|ward \\{\\d+\\})';
 const SINGULAR = (w) => ({ Elves: 'Elf', Dwarves: 'Dwarf', Wolves: 'Wolf', Werewolves: 'Werewolf', Thieves: 'Thief', Mice: 'Mouse', Octopi: 'Octopus', Harpies: 'Harpy', Allies: 'Ally', Fungi: 'Fungus', Sphinxes: 'Sphinx', Foxes: 'Fox', Lynxes: 'Lynx', Mercenaries: 'Mercenary', Homunculi: 'Homunculus', Djinn: 'Djinn', Phoenixes: 'Phoenix' }[w] || w.replace(/s$/, ''));
 function staticLine(line) {
+  // "During your turn, ~ has first strike.": the same as "As long as it's your turn"
+  if (/^During your turn, /.test(line)) return staticLine(line.replace(/^During your turn, /, "As long as it's your turn, "));
+  // Player hexproof: "You have hexproof." (Metropolis Reformer); Shalai: "You, planeswalkers you control,
+  // and other creatures you control have hexproof." (targets.js reads playerHexproof)
+  if (line === 'You have hexproof.') return [{ playerHexproof: true }];
+  if (line === 'You, planeswalkers you control, and other creatures you control have hexproof.') return [{ playerHexproof: true }, { grant: ['hexproof'], filter: 'planeswalker.you' }, { grant: ['hexproof'], filter: 'creature.you.other' }];
   // Mana auras: "Whenever enchanted land is tapped for mana, its controller adds an additional one mana of
   // any color" (Fertile Ground) / "{G}" (Wild Growth); "Whenever you tap a land for mana, add one mana of any
   // type that land produced." (Mirari's Wake). The auto-payer counts the extra mana (mana.js).
@@ -1386,6 +1411,8 @@ function draftScriptX(card) {
       if (count) { script.cdaPt = { count, ...(/^power is/.test(m[1]) && { powerOnly: true }) }; did = true; continue; }
     }
     if (spell && /^This spell costs \{1\} less to cast for each creature on the battlefield\.$/.test(line)) { script.costLess = 'perCreature'; did = true; continue; }
+    // "This spell costs {1} less to cast if you control a creature with a +1/+1 counter on it." (Prehistoric Turtlesaurus)
+    if ((m = /^This spell costs \{(\d)\} less to cast if (you .+)\.$/.exec(line)) && conditionOf(m[2]) && !/targets/.test(m[2])) { script.costLessIf = { n: Number(m[1]), if: conditionOf(m[2]) }; did = true; continue; }
     // "This spell costs {2} less to cast if it targets a tapped creature." (Fate of the Sun-Cryst, Ride's End)
     if (spell && (m = /^This spell costs \{(\d)\} less to cast if it targets a tapped (creature|permanent)\.$/.exec(line))) { script.costLessTapped = Number(m[1]); if (m[2] === 'creature') script.costLessTappedCreature = true; did = true; continue; }
     // "As an additional cost to cast this spell, sacrifice a land" (Harrow, Deadly Dispute)
@@ -1393,6 +1420,8 @@ function draftScriptX(card) {
     if (sacCost && !sacCost.upTo && !sacCost.count) { script.additional = { ...script.additional, sacrifice: sacCost.filter }; did = true; continue; }
     if (spell && /^As an additional cost to cast (?:~|this spell), pay X life\.$/.test(line)) { script.additional = { ...script.additional, xLife: true }; did = true; continue; }
     if (/^As an additional cost to cast (?:~|this spell), discard a card\.$/.test(line)) { script.additional = { ...script.additional, discard: 1 }; did = true; continue; }
+    // Giada: "Each other Angel you control enters with an additional +1/+1 counter on it for each Angel you already control."
+    if (!spell && (m = /^Each other ([A-Z][a-z]+) you control enters with an additional \+1\/\+1 counter on it for each \1 you already control\.$/.exec(line))) { (script.static ||= []).push({ entersWith: { '+1/+1': { forEach: `creature.${m[1]}.you`, less: 1 } }, filter: `creature.${m[1]}.you.other` }); did = true; continue; }
     // "Each other creature you control of the chosen type enters with an additional +1/+1 counter on it"
     if (!spell && (m = /^(?:Each (other )?)?(.+?) enters? with an additional ([+-]1\/[+-]1) counter on it\.$/.exec(line))) {
       const phrase = /^[A-Z][a-z]+ (?:creatures? )?you control/.test(m[2]) && !/^(Nontoken|Token|Creatures?)\b/.test(m[2]) ? m[2] : m[2][0].toLowerCase() + m[2].slice(1);
@@ -1457,6 +1486,7 @@ function draftScriptX(card) {
     // The top of your library: look at it any time, play lands from it, cast creature spells from it
     if (!spell && /^You may look at the top card of your library any time\.$/.test(line)) { (script.static ||= []).push({ seeTop: true }); did = true; continue; }
     if (!spell && /^You may play lands from the top of your library\.$/.test(line)) { (script.static ||= []).push({ playLandsFrom: 'libraryTop' }); did = true; continue; }
+    if (!spell && /^You may play lands from your graveyard\.$/.test(line)) { (script.static ||= []).push({ playLandsFrom: 'graveyard' }); did = true; continue; }
     if (!spell && /^Play with the top card of your library revealed\.$/.test(line)) { (script.static ||= []).push({ revealTop: true }); did = true; continue; }
     if (!spell && /^Coven — As long as you control three or more creatures with different powers, you may cast creature spells from the top of your library\.$/.test(line)) { (script.static ||= []).push({ castFromTop: { creature: true }, if: 'coven' }); did = true; continue; }
     if (!spell && (m = /^You may cast creature spells( of the chosen type| with power (\d+) or greater)? from the top of your library\.( If you cast a creature spell this way, it gains haste until end of turn\.)?$/.exec(line))) {

@@ -1,0 +1,97 @@
+// Built Commander deck (Grixis: blue-black-red). Saruman, the White Hand: every noncreature spell
+// grows an Orc Army by its mana value. Cast removal, draw and big sorceries, then swing with the Army.
+// Tags: commander-built, middle-earth
+About
+Name Saruman's Orthanc Workshop
+
+Commander
+1 Saruman, the White Hand
+
+Deck
+1 Sol Ring
+1 Arcane Signet
+1 Dimir Signet
+1 Rakdos Signet
+1 Izzet Signet
+1 Talisman of Dominance
+1 Talisman of Indulgence
+1 Talisman of Creativity
+1 Mind Stone
+1 Fellwar Stone
+1 Commander's Sphere
+1 Hedron Archive
+1 Thought Vessel
+1 Swiftfoot Boots
+1 Lightning Greaves
+1 Brainstorm
+1 Ponder
+1 Preordain
+1 Night's Whisper
+1 Sign in Blood
+1 Read the Bones
+1 Painful Truths
+1 Fact or Fiction
+1 Treasure Cruise
+1 Deep Analysis
+1 Faithless Looting
+1 Thrill of Possibility
+1 Phyrexian Arena
+1 Counterspell
+1 Arcane Denial
+1 Negate
+1 Cryptic Command
+1 Lightning Bolt
+1 Terminate
+1 Infernal Grasp
+1 Go for the Throat
+1 Hero's Downfall
+1 Chaos Warp
+1 Feed the Swarm
+1 Cyclonic Rift
+1 Blasphemous Act
+1 Toxic Deluge
+1 Decree of Pain
+1 Damnation
+1 Dreadhorde Invasion
+1 Bitterblossom
+1 Guttersnipe
+1 Young Pyromancer
+1 Archmage Emeritus
+1 Talrand, Sky Summoner
+1 Niv-Mizzet, Parun
+1 Bothersome Noisemaker
+1 Grishnákh, Brash Instigator
+1 Orcish Siegemaster
+1 Moria Marauder
+1 Basilisk Collar
+1 Loxodon Warhammer
+1 Shadowspear
+1 Whispersilk Cloak
+1 Kolaghan's Command
+1 Dismember
+1 Bituminous Blast
+1 Prismari Command
+1 Izzet Charm
+1 Big Score
+1 Command Tower
+1 Exotic Orchard
+1 Path of Ancestry
+1 Crumbling Necropolis
+1 Watery Grave
+1 Steam Vents
+1 Blood Crypt
+1 Drowned Catacomb
+1 Sulfur Falls
+1 Dragonskull Summit
+1 Xander's Lounge
+1 Dimir Aqueduct
+1 Izzet Boilerworks
+1 Rakdos Carnarium
+1 Evolving Wilds
+1 Terramorphic Expanse
+1 Fabled Passage
+1 Myriad Landscape
+1 Reliquary Tower
+5 Island
+6 Swamp
+4 Mountain

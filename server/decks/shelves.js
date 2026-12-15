@@ -1,6 +1,6 @@
 // Which shelf a library deck sits on, so a growing library stays browsable. Pure: works from a deck's
 // owner, tags and (for precons) the set it came from. The client groups and orders by these names.
-export const SHELVES = ['Your decks', 'Friends’ decks', 'Baselines', 'Middle-earth', 'Commander precons', '60-card precons', 'Universes Beyond'];
+export const SHELVES = ['Your decks', 'Friends’ decks', 'Baselines', 'Middle-earth', 'Built Commander decks', 'Built 60-card decks', 'Commander precons', '60-card precons', 'Universes Beyond'];
 
 // The Lord of the Rings and The Hobbit (their sets, plus decks built from them and tagged middle-earth).
 const MIDDLE_EARTH = new Set(['ltr', 'ltc', 'hob', 'hoc']);
@@ -21,5 +21,7 @@ export function shelfOf(d, me = null) {
   const set = setOf(d);
   if (tags.includes('middle-earth') || MIDDLE_EARTH.has(set)) return 'Middle-earth';
   if (tags.includes('universes-beyond') || UNIVERSES_BEYOND.has(set) || (set === 'sld' && UB_SECRET_LAIR.test(d.name))) return 'Universes Beyond';
+  // lists built for the library (decks/library/*.txt), as opposed to imported precons
+  if (tags.includes('library') && !tags.includes('precon')) return d.format === 'commander' ? 'Built Commander decks' : 'Built 60-card decks';
   return d.format === 'commander' ? 'Commander precons' : '60-card precons';
 }

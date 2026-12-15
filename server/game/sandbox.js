@@ -20,7 +20,7 @@ import { rand } from './util.js';
 import { startCascade, cascadeCount } from './cascade.js';
 import { startDemonstrate, hasDemonstrate } from './demonstrate.js';
 import { lifeGained } from './statics.js';
-import { venture } from './dungeons.js';
+import { venture, takeInitiativeNow } from './dungeons.js';
 
 const COLORS = ['W', 'U', 'B', 'R', 'G', 'C'];
 // The game moves on only once the stack has resolved (its windows take a few seconds at most).
@@ -842,6 +842,7 @@ export const SANDBOX = {
         if (r?.wait) { ask(game, { ...r.wait, kind: 'byHand', resume: { act: 'venture', source: card.name } }); said = `${p.name} chooses where to venture`; } else said = r;
         break;
       }
+      case 'initiative': takeInitiativeNow(game, p.id, card.name); said = `${p.name} takes the initiative`; break;
       // Monstrosity N (once): +1/+1 counters on ~, and it becomes monstrous
       case 'monstrosity': {
         onField(o.uid, 'it');

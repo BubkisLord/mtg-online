@@ -24,7 +24,7 @@ import { normCounterKind } from '../../public/counters.js';
 import { GameError } from './errors.js';
 import { putCounters } from './counters.js';
 import { lifeGained, staticsOf } from './statics.js';
-import { venture as ventureStep } from './dungeons.js';
+import { venture as ventureStep, takeInitiative } from './dungeons.js';
 
 // The script for an object as it would be cast (face: which half), or null when it is manual.
 // An ability on the stack is its own one-part script.
@@ -374,6 +374,13 @@ export const EFFECTS = {
   // Plaguecrafter: "Each player who can't discards a card." (those who sacrificed nothing just before)
   // Venture into the dungeon (dungeons.js): a dungeon or a next room to choose, then the room's ability triggers.
   venture(game, ctx) { return ventureStep(game, ctx.controller, ctx.answer, ctx.name); },
+  // "You take the initiative": you have it, and you venture into Undercity (a room asked: the resume
+  // carries the answer, and the initiative isn't taken twice)
+  initiative(game, ctx) {
+    if (ctx.answer == null && !takeInitiative(game, ctx.controller)) return null;
+    const r = ventureStep(game, ctx.controller, ctx.answer, ctx.name, { undercity: true });
+    return r?.wait ? r : `${game.playerName(ctx.controller)} took the initiative${r ? ` (${r.replace(`${game.playerName(ctx.controller)} `, '')})` : ''}`;
+  },
   // "Until your next turn, target creature can't attack" / "gets -4/-0": kept on the creature, cleared as
   // your next turn begins (turns.js) and read by combat.js and layers.js.
   untilYourTurn(game, ctx, spec, eff) {
@@ -889,9 +896,13 @@ export const EFFECTS = {
       const o = game.objects.get(pick);
       const { obj } = moveObject(game, o, spec.to === 'battlefield' ? 'battlefield' : 'hand', { by: null, quiet: true, controller: p.id });
       if (obj && spec.to === 'battlefield' && spec.tapped) obj.tapped = true;
-      got = `${game.cardName(o)} ${spec.to === 'battlefield' ? 'onto the battlefield' : 'into their hand'}`;
+      // Throne of the Dead Three: "with three +1/+1 counters on it. It gains hexproof until your next turn."
+      if (obj && spec.to === 'battlefield' && spec.counters) putCounters(game, obj, '+1/+1', spec.counters, p.id);
+      if (obj && spec.to === 'battlefield' && spec.hexproofUntilTurn) (obj.untilTurn ||= []).push({ pid: p.id, keyword: 'hexproof' });
+      got = `${game.cardName(o)} ${spec.to === 'battlefield' ? `onto the battlefield${spec.counters ? ` with ${spec.counters} +1/+1 counters` : ''}${spec.hexproofUntilTurn ? ' (hexproof until their next turn)' : ''}` : 'into their hand'}`;
     }
     const rest = top.filter((u) => u !== pick && game.objects.get(u)?.zone === 'library');
+    if (spec.shuffle) { shuffleLibrary(game, p.id); return `${p.name} revealed the top ${top.length}: ${got || 'took nothing'}, then shuffled`; }
     if (spec.rest === 'graveyard') for (const u of rest) moveObject(game, game.objects.get(u), 'graveyard', { by: null, quiet: true });
     else {
       for (const u of rest) lib.splice(lib.indexOf(u), 1);
@@ -909,6 +920,24 @@ export const EFFECTS = {
       out.push(`${p.name} lost ${n} life (${p.life})`);
     }
     return out.join(', ') || null;
+  },
+  // "Discard all the cards in your hand, then draw that many cards."
+  wheelHand(game, ctx) {
+    const pid = ctx.controller;
+    const hand = [...zoneList(game, 'hand', pid)];
+    for (const u of hand) moveObject(game, game.objects.get(u), 'graveyard', { by: pid, quiet: true });
+    if (!hand.length) return null;
+    (game.trig ||= []).push({ type: 'discards', pid, n: hand.length });
+    drawCards(game, pid, hand.length);
+    return `${game.playerName(pid)} discarded their hand and drew ${hand.length}`;
+  },
+  // "put its counters on target creature you control": each kind the dead creature had (ctx.event.snap)
+  countersFromEvent(game, ctx) {
+    const had = ctx.event?.snap?.counters || {};
+    const t = game.objects.get(ctx.targets?.[0]);
+    if (!t || t.zone !== 'battlefield') return;
+    const put = Object.entries(had).filter(([, n]) => n > 0).map(([k, n]) => `${putCounters(game, t, k, n, ctx.controller)} ${k}`);
+    if (put.length) return `${game.cardName(t)} got ${put.join(', ')} counters`;
   },
   // Manifest: the top card of a library onto the battlefield face down, a 2/2 creature
   // ('targetController': the controller of what was targeted, Reality Shift). It's turned face up by hand.

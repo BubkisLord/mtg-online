@@ -10,6 +10,7 @@ import { settle, record, abilitiesFor } from './triggers.js';
 import { scriptByName } from '../cards/registry.js';
 import { KEYWORD_LINE, MANA_LINE } from '../cards/drafter.js';
 import { allStatics, hasKeyword, scriptOf } from './layers.js';
+import { ventureNow, takeInitiativeNow } from './dungeons.js';
 
 const STEP_NAMES = { untap: 'untap', upkeep: 'upkeep', draw: 'draw step', main1: 'first main phase', beginCombat: 'beginning of combat', attackers: 'declare attackers', blockers: 'declare blockers', damage: 'combat damage', endCombat: 'end of combat', main2: 'second main phase', end: 'end step', cleanup: 'cleanup' };
 export const stepName = (s) => STEP_NAMES[s] || s;
@@ -79,6 +80,8 @@ function enterStep(game, step) {
       record(game, { type: 'lore', uid, from, to: from + 1 });
     }
   }
+  // The player who has the initiative ventures into Undercity as their upkeep begins.
+  if (step === 'upkeep' && game.initiative === turn.active) ventureNow(game, turn.active, 'The initiative', { undercity: true });
   if (step === 'draw') {
     const skip = turn.number === 1 && turn.active === game.firstPlayer && !game.mode.firstPlayerDraws;
     if (!skip) drawCards(game, turn.active, 1, { by: turn.active });
@@ -418,6 +421,12 @@ export function playerLeaves(game, p, reason) {
     if (o.protector === p.id) o.protector = null; // a battle with no protector is put into the graveyard
   }
   if (game.phase === 'playing' && game.turn.active === p.id) { clearEndOfTurn(game); passTurn(game); advance(game); }
+  // the initiative passes to the active player (the next one in turn order when that was them)
+  if (game.phase === 'playing' && game.initiative === p.id) {
+    game.initiative = null;
+    const next = game.playerById(game.turn.active);
+    if (next && !next.lost) takeInitiativeNow(game, next.id);
+  }
 }
 
 export function gameOver(game, winner, reason) {

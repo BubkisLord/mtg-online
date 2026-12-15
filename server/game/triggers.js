@@ -418,6 +418,7 @@ function checkObjectIf(game, c, ctx) {
   if (c.eventFirstSpell) return (game.turn?.spellsCast?.[ctx.event?.pid ?? ctx.event?.controller] || 0) === 1; // "their first spell each turn"
   if (c.revolt) return !!game.turn?.leftUnder?.[me];
   if (c.tokenMade) return !!game.turn?.tokenMade?.[me];
+  if (c.lostLife) return !!game.playerById(me)?.lostLifeThisTurn;
   if (c.foodEntered) return !!game.turn?.foodEntered?.[me];
   if (c.gainedLife != null) return (game.playerById(me)?.lifeGainedThisTurn || 0) >= c.gainedLife;
   if (c.castNoncreature) return !!game.turn?.noncreatureCast?.[me];
@@ -428,6 +429,7 @@ function checkObjectIf(game, c, ctx) {
   if (c.attackedWith != null) return game.turn?.active === me && (game.turn?.attackedWith || 0) >= c.attackedWith;
   if (c.mainPhase) return game.turn?.active === me && ['main1', 'main2'].includes(game.turn?.step);
   if (c.monarch) return game.monarch === me;
+  if (c.haveInitiative) return game.initiative === me; // "if you have the initiative"
   if (c.completedDungeon) return (game.playerById(me)?.dungeonsDone || []).some((d) => c.completedDungeon === true || d === c.completedDungeon); // "if you've completed a dungeon"
   if (c.notCompletedDungeon) return !(game.playerById(me)?.dungeonsDone || []).includes(c.notCompletedDungeon); // Acererak
   if (c.lifeAtLeast != null) return (game.playerById(me)?.life ?? 0) >= c.lifeAtLeast; // Bilbo: "Activate only if you have 111 or more life"
@@ -456,7 +458,7 @@ export function putAbility(game, { source, card, controller, def, event = null, 
   for (const t of targets || []) if (game.objects.get(t)) record(game, { type: 'targeted', uid: t, by: controller, spell: o.uid });
   return o;
 }
-const slimEvent = (ev) => { const { type, player, uid, oldUid, newUid, pid, controller, defender, defenderPerm, spell, subject, n } = ev; return { type, player: player ?? defender ?? pid ?? null, uid: uid ?? newUid ?? oldUid ?? null, controller: controller ?? pid ?? null, spell: spell ?? null, subject: subject ?? null, n: n ?? null, ...(defenderPerm && { defenderPerm }), ...(ev.snap && { snap: ev.snap }), ...(ev.blocker && { blocker: ev.blocker }), ...(defender && { defender }), ...(ev.votes && { votes: ev.votes }) }; };
+const slimEvent = (ev) => { if (!ev) return null; const { type, player, uid, oldUid, newUid, pid, controller, defender, defenderPerm, spell, subject, n } = ev; return { type, player: player ?? defender ?? pid ?? null, uid: uid ?? newUid ?? oldUid ?? null, controller: controller ?? pid ?? null, spell: spell ?? null, subject: subject ?? null, n: n ?? null, ...(defenderPerm && { defenderPerm }), ...(ev.snap && { snap: ev.snap }), ...(ev.blocker && { blocker: ev.blocker }), ...(defender && { defender }), ...(ev.votes && { votes: ev.votes }) }; };
 
 // One trigger: straight onto the stack, or a choice first. Returns false when it waits on a choice.
 function place(game, t) {
@@ -566,8 +568,9 @@ export function choose(game, p, a, { resolveTop, cascade, cast }) {
       return;
     }
     if (act === 'venture') { // the dungeon, or the next room (sandbox.js byHand venture)
-      const r = ventureStep(game, p.id, values, source);
-      if (r?.wait) { ask(game, { ...r.wait, kind: 'byHand', resume: { act: 'venture', source } }); return; }
+      const undercity = !!c.resume.undercity; // the initiative: Undercity
+      const r = ventureStep(game, p.id, values, source, { undercity });
+      if (r?.wait) { ask(game, { ...r.wait, kind: 'byHand', resume: { act: 'venture', source, undercity } }); return; }
       game.emit('byHand', { text: `${r || `${p.name} didn't venture`} (${source}).` }, { by: p.id });
       return;
     }

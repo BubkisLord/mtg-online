@@ -13,7 +13,7 @@ let ctx = null;
 let decks = [];
 export const getDecks = () => decks;
 // Shelves (server/decks/shelves.js picks each deck's shelf; this is the fallback for an older server).
-export const GROUP_ORDER = ['Your decks', 'Friends’ decks', 'Baselines', 'Middle-earth', 'Commander precons', '60-card precons', 'Universes Beyond'];
+export const GROUP_ORDER = ['Your decks', 'Friends’ decks', 'Baselines', 'Middle-earth', 'Built Commander decks', 'Built 60-card decks', 'Commander precons', '60-card precons', 'Universes Beyond'];
 export function groupOf(d) {
   if (d.mine) return 'Your decks';
   if (d.shelf) return d.shelf;
@@ -124,6 +124,8 @@ const saveClosed = () => { try { localStorage.setItem(SHELF_KEY, JSON.stringify(
 const SHELF_NOTE = {
   Baselines: 'Fully scripted, for testing the rules engine',
   'Middle-earth': 'The Lord of the Rings and The Hobbit',
+  'Built Commander decks': 'Built for this table from cards the game runs, 100-card singleton',
+  'Built 60-card decks': 'Built for this table from cards the game runs, for 1v1 and free-for-all',
   'Commander precons': 'Magic’s own worlds, 100-card singleton',
   '60-card precons': 'Magic’s own worlds, for 1v1 and free-for-all',
   'Universes Beyond': 'Crossovers: Final Fantasy, Marvel, Star Trek and more',

@@ -3,7 +3,7 @@
 // ability, which goes on the stack like any triggered ability. A player on a dungeon's last room
 // completes it once that room's ability has left the stack (a state-based action, sba in triggers.js).
 // Player state: p.dungeon = { name, room } and p.dungeonsDone = [names].
-import { record } from './triggers.js';
+import { record, ask } from './triggers.js';
 
 const sac = (filter, label) => ({ sacrificeEach: { filter, n: 1, label }, to: 'you' });
 const token = (name, pt, color, types, keywords = []) => ({ createToken: { name, pt, colors: [color], types, keywords, text: '' } });
@@ -37,8 +37,22 @@ export const DUNGEONS = {
     { name: 'Sandfall Cell', text: 'Each player loses 2 life unless they sacrifice a creature, artifact, or land of their choice.', part: { do: [{ sacrificeEach: { filter: 'creature|artifact|land', n: 1, label: 'creature, artifact or land' }, to: 'eachPlayer', mark: 'sandfall' }, { loseIfNoSacrifice: 2 }] }, leads: [4] },
     { name: 'Cradle of the Death God', text: 'Create The Atropal, a legendary 4/4 black God Horror creature token with deathtouch.', part: { do: [token('The Atropal', [4, 4], 'B', 'Legendary Token Creature — God Horror', ['deathtouch'])] }, leads: [] },
   ],
+  // The initiative's dungeon (Commander Legends: Battle for Baldur's Gate): entered only by taking the
+  // initiative (or venturing into Undercity), never chosen by an ordinary venture.
+  Undercity: [
+    { name: 'Secret Entrance', text: 'Search your library for a basic land card, reveal it, put it into your hand, then shuffle.', part: { do: [{ search: { type: 'Basic Land', to: 'hand' } }] }, leads: [1, 2] },
+    { name: 'Forge', text: 'Put two +1/+1 counters on target creature.', part: { target: 'creature', do: [{ addCounter: 2 }] }, leads: [3, 4] },
+    { name: 'Lost Well', text: 'Scry 2.', part: { do: [{ scry: 2 }] }, leads: [4, 5] },
+    { name: 'Trap!', text: 'Target player loses 5 life.', part: { target: 'player', do: [{ loseLife: 5, to: 'target' }] }, leads: [6] },
+    { name: 'Arena', text: 'Goad target creature.', part: { target: 'creature', do: [{ goad: true }] }, leads: [6, 7] },
+    { name: 'Stash', text: 'Create a Treasure token.', part: { do: [{ createToken: { kind: 'Treasure' } }] }, leads: [7] },
+    { name: 'Archives', text: 'Draw a card.', part: { do: [{ draw: 1 }] }, leads: [8] },
+    { name: 'Catacombs', text: 'Create a 4/1 black Skeleton creature token with menace.', part: { do: [token('Skeleton', [4, 1], 'B', 'Token Creature — Skeleton', ['menace'])] }, leads: [8] },
+    { name: 'Throne of the Dead Three', text: 'Reveal the top ten cards of your library. Put a creature card from among them onto the battlefield with three +1/+1 counters on it. It gains hexproof until your next turn. Then shuffle.', part: { do: [{ dig: { n: 10, kinds: [['Creature']], to: 'battlefield', must: true, counters: 3, hexproofUntilTurn: true, shuffle: true } }] }, leads: [] },
+  ],
 };
-export const DUNGEON_NAMES = Object.keys(DUNGEONS);
+// the dungeons an ordinary venture chooses from
+export const DUNGEON_NAMES = Object.keys(DUNGEONS).filter((n) => n !== 'Undercity');
 
 const roomOf = (p) => (p?.dungeon ? DUNGEONS[p.dungeon.name]?.[p.dungeon.room] : null);
 const dungeonCard = (game, name) => game.db?.named?.(name)?.id ?? null;
@@ -82,13 +96,14 @@ export function dungeonsSba(game) {
 
 // One step of venturing for player pid. `answer`: the dungeon or room chosen at the last wait.
 // Returns { wait } when the player has to choose, else the text for the log.
-export function venture(game, pid, answer = null, prompt = 'Venture into the dungeon') {
+export function venture(game, pid, answer = null, prompt = 'Venture into the dungeon', { undercity = false } = {}) {
   const p = game.playerById(pid);
   if (!p || p.lost) return null;
   const pick = answer == null ? null : [].concat(answer)[0];
   const room = roomOf(p);
   // on a last room already (its ability still around): that dungeon is completed and a new one begins
   if (room && !room.leads.length) completeDungeon(game, p);
+  if (!p.dungeon && undercity) { enter(game, p, 'Undercity', 0); return `${p.name} ventured into Undercity`; }
   if (!p.dungeon) {
     if (!DUNGEON_NAMES.includes(pick)) {
       return { wait: { pid, kind: 'resolve', prompt: `${prompt}: choose a dungeon`, options: DUNGEON_NAMES.map((n, i) => ({ value: n, label: `${n} (${DUNGEONS[n].length} rooms, first: ${roomLabel(n, 0)})`, ...(i === 0 && { primary: true }) })), min: 1, max: 1 } };
@@ -108,4 +123,27 @@ export function venture(game, pid, answer = null, prompt = 'Venture into the dun
   }
   enter(game, p, name, next);
   return `${p.name} ventured on in ${name}`;
+}
+
+// ---------------- the initiative ----------------
+// Taking the initiative: you have it, and you venture into Undercity (each time, even when you had it).
+// The player who has it ventures into Undercity as their upkeep begins (turns.js); combat damage to them
+// passes it to the attacking player (combat.js); when they leave, the active player takes it.
+// Outside a resolving spell (`ventureNow`): a choice of room is asked, its answer resumed in triggers.js.
+export function takeInitiative(game, pid) {
+  const p = game.playerById(pid);
+  if (!p || p.lost) return false;
+  const was = game.initiative;
+  game.initiative = pid;
+  record(game, { type: 'initiative', pid, from: was || null });
+  game.emit('initiative', { pid, text: `${p.name} ${was === pid ? 'takes the initiative again' : 'takes the initiative'}.` }, { by: null, manual: false });
+  return true;
+}
+export function ventureNow(game, pid, source, { undercity = false } = {}) {
+  const r = venture(game, pid, null, source, { undercity });
+  if (r?.wait) ask(game, { ...r.wait, kind: 'byHand', resume: { act: 'venture', source, undercity } });
+  else if (r) game.emit('byHand', { text: `${r} (${source}).` }, { by: null, manual: false });
+}
+export function takeInitiativeNow(game, pid, source = 'The initiative') {
+  if (takeInitiative(game, pid)) ventureNow(game, pid, source, { undercity: true });
 }

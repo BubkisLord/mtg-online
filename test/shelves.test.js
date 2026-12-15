@@ -24,3 +24,9 @@ test('crossovers go to Universes Beyond; Magic’s own precons split by format',
   assert.equal(shelfOf(precon('cmm')), 'Commander precons');
   assert.equal(shelfOf(precon('q07', 'constructed')), '60-card precons');
 });
+
+test('decks built for the library get shelves of their own, by format', () => {
+  assert.equal(shelfOf({ name: 'Krenko', owner: 'library', format: 'commander', tags: ['library', 'commander-built'] }), 'Built Commander decks');
+  assert.equal(shelfOf({ name: 'Boros', owner: 'library', format: 'constructed', tags: ['library'] }), 'Built 60-card decks');
+  assert.equal(shelfOf({ name: 'Avatar', owner: 'library', format: 'commander', tags: ['library', 'universes-beyond'] }), 'Universes Beyond');
+});

@@ -8,6 +8,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { table } from './table.js';
 import { dbWith, endTurn } from './helpers.js';
+import { playerLeaves } from '../server/game/turns.js';
 import { handActions } from '../server/cards/hand-actions.js';
 import { scriptInfo } from '../server/cards/status.js';
 import { scriptByName } from '../server/cards/registry.js';
@@ -22,9 +23,11 @@ const EXTRA = [
   ['Seeker Test', '{1}{U}', 'Creature — Human Rogue', 'Whenever this creature is dealt damage, venture into the dungeon. Then the moon sings.', '2/2'],
   ['Bear Test', '{1}{G}', 'Creature — Bear', '', '2/2'],
   ['Rock Test', '{1}', 'Artifact', ''],
+  ['Paladin Test', '{3}{W}', 'Creature — Giant Knight', 'When this creature enters, you take the initiative.', '4/4'],
+  ['Feywild Test', '{3}{U}', 'Creature — Faerie', 'At the beginning of your end step, if you have the initiative, create a 1/1 blue Faerie Dragon creature token with flying.', '2/2'],
 ];
 const db = dbWith(EXTRA);
-const T = table({ 'Dungeoneer Test': 1, 'Map Test': 1, 'Ranger Test': 1, 'Gargoyle Test': 1, 'Seeker Test': 1, 'Bear Test': 4, 'Rock Test': 2, Plains: 30 }, db);
+const T = table({ 'Dungeoneer Test': 1, 'Map Test': 1, 'Ranger Test': 1, 'Gargoyle Test': 1, 'Seeker Test': 1, 'Bear Test': 4, 'Rock Test': 2, 'Paladin Test': 1, 'Feywild Test': 1, Plains: 30 }, db);
 const { playing, put, resolveAll, choiceOf, choose, zone } = T;
 const LOST = 'Lost Mine of Phandelver', MAD = 'Dungeon of the Mad Mage', TOMB = 'Tomb of Annihilation';
 const life = (g, p) => g.playerById(p.id).life;
@@ -177,4 +180,61 @@ test("Veils of Fear asks every player, you too; Mad Wizard's Lair offers one of 
   run(g);
   assert.ok(g.zones.battlefield.some((u) => g.objects.get(u).card === T.ref('Bear Test')), 'the Bear was cast free');
   assert.deepEqual(g.playerById(a.id).dungeonsDone, [MAD]);
+});
+
+test('the initiative: taking it ventures into Undercity; combat damage to its holder passes it; their upkeep ventures', () => {
+  const { g, a, b } = playing();
+  assert.deepEqual(scriptByName('Paladin Test', db.named('Paladin Test')).triggers[0].do, [{ initiative: true }]);
+  assert.deepEqual(scriptByName('Feywild Test', db.named('Feywild Test')).triggers[0].if, { haveInitiative: true });
+  const bear = put(g, a.id, 'Bear Test');
+  put(g, b.id, 'Paladin Test');
+  run(g, []); // Secret Entrance: b searches and takes nothing
+  assert.equal(g.initiative, b.id);
+  assert.deepEqual(at(g, b), { name: 'Undercity', room: 0 });
+  assert.equal(g.stateFor(a.id).initiative, b.id);
+  // a hits b: a takes the initiative and ventures into Undercity too
+  g.act(a.id, { type: 'nextStep', to: 'attackers' });
+  g.act(a.id, { type: 'attack', uid: bear, target: b.id });
+  g.act(a.id, { type: 'declareAttackers' });
+  run(g);
+  g.act(b.id, { type: 'declareBlockers' });
+  run(g);
+  g.act(a.id, { type: 'combatDamage' });
+  run(g, []);
+  assert.equal(g.initiative, a.id);
+  assert.deepEqual(at(g, a), { name: 'Undercity', room: 0 });
+  assert.deepEqual(at(g, b), { name: 'Undercity', room: 0 }, 'b stays where they were');
+  // a's next upkeep: the Forge or the Lost Well
+  endTurn(g, a.id);
+  endTurn(g, b.id);
+  const c = choiceOf(g, a.id);
+  assert.deepEqual(c.options.map((o) => o.value), ['room:1', 'room:2']);
+  choose(g, a.id, ['room:1']); // the Forge: two counters on the Bear
+  run(g, bear);
+  assert.equal(g.objects.get(bear).counters['+1/+1'], 2);
+});
+
+test("Throne of the Dead Three: a creature from the top ten with three counters and hexproof until your next turn; a leaving holder passes the initiative", () => {
+  const { g, a, b } = playing();
+  const map = put(g, a.id, 'Map Test');
+  g.playerById(a.id).dungeon = { name: 'Undercity', room: 6 };
+  const lib = zone(g, a.id, 'library');
+  const bear = lib.find((u) => g.objects.get(u).card === T.ref('Bear Test'));
+  lib.splice(lib.indexOf(bear), 1); lib.unshift(bear);
+  tap(g, a.id, map);
+  for (let i = 0; i < 20 && !g.choices.length && g.priority; i++) g.tick(g.priority.endsAt);
+  const c = choiceOf(g, a.id);
+  const pick = c.options.find((o) => o.card === T.ref('Bear Test')).value;
+  run(g, pick);
+  const got = g.zones.battlefield.map((u) => g.objects.get(u)).find((o) => o.card === T.ref('Bear Test') && o.controller === a.id);
+  assert.equal(got.counters['+1/+1'], 3);
+  assert.ok(characteristics(g, got).keywords.has('hexproof'));
+  assert.deepEqual(g.playerById(a.id).dungeonsDone, ['Undercity']);
+
+  const { g: g3, a: x, b: y, c: z } = playing(3);
+  g3.initiative = z.id;
+  playerLeaves(g3, g3.playerById(z.id), 'conceded');
+  assert.equal(g3.initiative, g3.turn.active);
+  assert.deepEqual(g3.playerById(g3.turn.active).dungeon, { name: 'Undercity', room: 0 });
+  assert.ok([x.id, y.id].includes(g3.initiative));
 });

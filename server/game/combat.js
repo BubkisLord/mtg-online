@@ -16,6 +16,7 @@ import { staticsOf, lifeGained } from './statics.js';
 import { parseCost, solve, manaSources, sourcesFor, applyPayment } from './mana.js';
 import { moveObject } from './zones.js';
 import { record } from './triggers.js';
+import { takeInitiativeNow } from './dungeons.js';
 import { goToStep, playerLeaves, isAway } from './turns.js';
 
 const MAX_DAMAGE = 999;
@@ -77,6 +78,8 @@ function cantBlock(game, o, attacker) {
   if (attacker && hasKeyword(game, attacker, 'flying') && !hasKeyword(game, o, 'flying') && !hasKeyword(game, o, 'reach')) return `${game.cardName(attacker)} has flying`;
   if (attacker && hasKeyword(game, attacker, 'fear') && !isArtifact(game, o) && !colorsOf(game, o).includes('B')) return `${game.cardName(attacker)} has fear (only artifact or black creatures block it)`;
   if (attacker && hasKeyword(game, attacker, 'intimidate') && !isArtifact(game, o) && !colorsOf(game, o).some((c) => colorsOf(game, attacker).includes(c))) return `${game.cardName(attacker)} has intimidate (only artifact creatures or ones that share a colour block it)`;
+  // Skulk: only creatures with power no greater than its power block it
+  if (attacker && hasKeyword(game, attacker, 'skulk') && (characteristics(game, o).power ?? 0) > (characteristics(game, attacker).power ?? 0)) return `${game.cardName(attacker)} has skulk (creatures with greater power can't block it)`;
   if (attacker) { const why = evasion(game, o, attacker); if (why) return `${game.cardName(attacker)} ${why}`; }
   return null;
 }
@@ -377,6 +380,8 @@ function applyDamage(game, p, next, { mode, first }) {
         game.monarch = d.controller; monarchChanged(game);
         game.emit('monarch', { pid: d.controller, text: `${game.playerName(d.controller)} becomes the monarch.` }, { by: null, manual: false });
       }
+      // the initiative: combat damage to the player who has it, and the attacking player takes it
+      if (game.initiative === d.player && d.controller !== d.player) takeInitiativeNow(game, d.controller);
     }
     const ll = Object.entries(next.lifelink).map(([pid, n]) => `${game.playerName(pid)} gains ${n} (lifelink)`);
     if (ll.length) extra = ` ${ll.join(', ')}.`;

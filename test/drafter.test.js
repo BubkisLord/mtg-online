@@ -29,11 +29,12 @@ test('target phrases', () => {
     'target noncreature spell': 'spell.noncreature',
     'target creature card from your graveyard': 'card.creature.yourGraveyard',
     'another target creature': 'creature.other',
+    'target attacking or blocking creature': 'creature.attackingOrBlocking',
   };
   for (const [s, f] of Object.entries(cases)) assert.equal(targetPhrase(s)?.filter, f, s);
   assert.equal(targetPhrase('up to two target creatures').upTo, 2);
   assert.deepEqual(targetPhrase('target instant or sorcery card from your graveyard'), { filter: 'card.instantOrSorcery.yourGraveyard', upTo: null });
-  for (const s of ['target creature with flying', 'each creature', 'target attacking or blocking creature']) assert.equal(targetPhrase(s), null, s);
+  for (const s of ['target creature with flying', 'each creature']) assert.equal(targetPhrase(s), null, s);
 });
 
 test('sentence templates', () => {
