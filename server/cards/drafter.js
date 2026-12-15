@@ -538,6 +538,9 @@ export function sentence(s, ctx = {}) {
     const eot = m[2] || /^until end of turn, /i.test(s);
     return { target: t(m[1]), effects: [{ gainControl: eot ? 'eot' : / for as long as /i.test(s) ? 'source' : true }] };
   }
+  // "Regenerate ~", "Regenerate target creature", "Regenerate each creature you control": a shield until end of turn
+  if ((m = /^regenerate (it|that creature|this creature|this permanent)$/i.exec(s))) return { effects: [ctx.it === 'target' && /^(it|that creature)$/i.test(m[1]) ? { regenerate: true } : { regenerate: true, to: 'self' }] };
+  if ((m = /^regenerate (.+)$/i.exec(s)) && r(m[1])) return aimed(r(m[1]), [{ regenerate: true }]);
   if ((m = /^(tap|untap) (.+)$/i.exec(s)) && (t(m[2]) || /^(enchanted|equipped) creature$/i.test(m[2]))) return aimed(r(m[2]), [{ tap: m[1].toLowerCase() === 'tap' }]);
   if ((m = /^(.+?) (?:has|have) base power and toughness (\d+)\/(\d+) until end of turn$/i.exec(s)) && r(m[1])) return aimed(r(m[1]), [{ basePt: [Number(m[2]), Number(m[3])] }]);
   if ((m = /^(.+?) gets? ([+-]\d+)\/([+-]\d+) until end of turn$/i.exec(s))) {

@@ -415,6 +415,14 @@ export function handActions(card, info = null) {
       found.push([m.index, { kind: 'divided', n, creatures, label: `${n ?? 'X'} damage divided among ${creatures ? 'creatures and planeswalkers' : 'any targets'}…` }]);
     }
     if ((m = /\bproliferate\b/i.exec(text))) found.push([m.index, { kind: 'proliferate', label: 'Proliferate…' }]);
+    // "Regenerate ~ / target creature / each creature you control": a shield until end of turn
+    for (m of text.matchAll(/\bregenerate (.+?)(?=\.|$)/gi)) {
+      if (isCondition(text, m.index)) continue;
+      const list = /^target ((?:[A-Z][a-z]+, )+(?:or )?[A-Z][a-z]+)$/.exec(m[1].trim()); // "target Insect, Rat, Spider, or Squirrel"
+      const where = /^(?:it|this creature|this permanent)$/i.test(m[1].trim()) ? { on: 'self', what: '~' }
+        : list ? { on: 'pick', filter: 'creature', what: `${/^[AEIOU]/.test(list[1]) ? 'an' : 'a'} ${list[1]}` } : permanentsOf(cuts(m[1]), { self: true });
+      if (where) found.push([m.index, { kind: 'regenerate', ...where, label: `Regenerate ${where.what}${ask(where)}` }]);
+    }
     for (m of text.matchAll(/\bgoad (.+)$/gi)) {
       const where = permanentsOf(cuts(m[1]));
       if (where) found.push([m.index, { kind: 'goad', ...where, label: `Goad ${where.what}${ask(where)}` }]);

@@ -15,7 +15,7 @@
 // Its controller answers with the `choose` action.
 import { GameError } from './errors.js';
 import { moveObject, newObject, removeObject, zoneList, searchPut, graveyardPut, exileCountered } from './zones.js';
-import { runEffect, EFFECTS } from './effects.js';
+import { runEffect, EFFECTS, regenStops } from './effects.js';
 import { characteristics, scriptOf, faceOf, hasKeyword, allStatics, ringBearerOf, withStaticsMemo } from './layers.js';
 import { legalTargets, targetCount, targetName, targetWord, pickTargets, slotTargets, canTarget } from './targets.js';
 import { matches, countOf, handCardFits, withAmounts } from './targets-filter.js';
@@ -83,7 +83,7 @@ function sba(game) {
     if (c.creature && c.toughness != null) {
       if (c.toughness <= 0) { gone.push([o, 'has 0 toughness']); continue; }
       if (!adjustable[uid] && (o.damage >= c.toughness || (o.deathtouched && o.damage > 0)) && !c.keywords.has('indestructible')) {
-        if (o.counters?.shield > 0) { o.counters.shield -= 1; if (!o.counters.shield) delete o.counters.shield; } else { dead.push(o); continue; }
+        if (o.counters?.shield > 0) { o.counters.shield -= 1; if (!o.counters.shield) delete o.counters.shield; } else if (regenStops(game, o)) { game.emit('regenerate', { uid, text: `${game.cardName(o)} regenerated (tapped, damage removed, out of combat).` }, { by: null, manual: false }); changed = true; } else { dead.push(o); continue; }
       }
     }
     if (/\bPlaneswalker\b/.test(c.type) && (o.counters.loyalty || 0) <= 0 && o.loyaltySet) { gone.push([o, 'has no loyalty left']); continue; }

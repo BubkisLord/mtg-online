@@ -157,6 +157,18 @@ export function shieldStops(game, o) {
   return true;
 }
 
+// Regeneration (rule 701.19): "The next time this creature would be destroyed this turn, instead tap it,
+// remove all damage from it, and remove it from combat." A shield lasts until end of turn (o.temp).
+// A spell or ability that says "can't be regenerated" (Wrath of God) skips it. True when it did.
+export function regenStops(game, o, noRegen = false) {
+  if (noRegen || !(o?.temp?.regen > 0)) return false;
+  o.temp.regen -= 1;
+  o.tapped = true; o.damage = 0; o.deathtouched = false;
+  o.attacking = null; o.attackPerm = null; o.blocking = null; o.blocked = false; o.blockOrder = 0;
+  return true;
+}
+const noRegenFrom = (game, ctx) => /can['’]t be regenerated/i.test(game.card(game.objects.get(ctx.stackUid)?.card ?? game.objects.get(ctx.source)?.card)?.text || '');
+
 // Damage from a source (a permanent, or null for a spell) to a player or a permanent.
 const scriptOf0 = (game, o) => (o?.card ? scriptByName(game.card(o.card)?.name, game.card(o.card)) : null);
 export function dealDamage(game, srcObj, t, n, { controller }) {
@@ -414,6 +426,7 @@ export const EFFECTS = {
       if (!o || o.zone !== 'battlefield') continue;
       if (hasKeyword(game, o, 'indestructible')) { out.push(`${game.cardName(o)} is indestructible`); continue; }
       if (shieldStops(game, o)) { out.push(`a shield counter came off ${game.cardName(o)} instead`); continue; }
+      if (regenStops(game, o, noRegenFrom(game, ctx))) { out.push(`${game.cardName(o)} regenerated`); continue; }
       moveObject(game, o, 'graveyard', { by: null, quiet: true });
       out.push(`destroyed ${game.cardName(o)}`);
     }
@@ -445,6 +458,18 @@ export const EFFECTS = {
     return out.join(', ') || null;
   },
   // Tap or untap the target: { tap: true } / { tap: false }.
+  // "Regenerate target creature" / "Regenerate ~": a regeneration shield until end of turn (regenStops)
+  regenerate(game, ctx, _v, eff) {
+    const out = [];
+    for (const t of who(game, ctx, eff.to)) {
+      const o = objOf(game, t);
+      if (!o || o.zone !== 'battlefield') continue;
+      o.temp ||= {};
+      o.temp.regen = (o.temp.regen || 0) + 1;
+      out.push(`${game.cardName(o)} will regenerate the next time it would be destroyed this turn`);
+    }
+    return out.join(', ') || null;
+  },
   tap(game, ctx, v, eff) {
     const out = [];
     for (const t of who(game, ctx, eff.to)) {
@@ -504,13 +529,14 @@ export const EFFECTS = {
     // "with power greater than target creature's power" (Fell the Mighty): { filter, powerAbove: 'target' }
     const above = typeof type === 'object' && type.powerAbove === 'target' ? (() => { const t = game.objects.get(ctx.targets?.[0]); return t?.zone === 'battlefield' ? (characteristics(game, t).power || 0) : null; })() : undefined;
     if (above === null) return 'its target is gone: nothing is destroyed';
-    const gone = all.filter((o) => (above === undefined || (characteristics(game, o).power || 0) > above) && !hasKeyword(game, o, 'indestructible') && !shieldStops(game, o));
+    const noRegen = noRegenFrom(game, ctx), regen = [];
+    const gone = all.filter((o) => (above === undefined || (characteristics(game, o).power || 0) > above) && !hasKeyword(game, o, 'indestructible') && !shieldStops(game, o) && !(regenStops(game, o, noRegen) && regen.push(o)));
     for (const o of gone) moveObject(game, o, 'graveyard', { by: null, quiet: true });
     // "You gain 1 life for each creature destroyed this way" (Fumigate): { filter, gainEach: 1 }
     const gain = typeof type === 'object' && type.gainEach ? gainLifeFor(game, ctx.controller, gone.length * type.gainEach) : '';
     // "Draw a card for each creature destroyed this way" (Decree of Pain): { filter, drawEach: 1 }
     if (typeof type === 'object' && type.drawEach && gone.length) drawCards(game, ctx.controller, gone.length * type.drawEach);
-    return (gone.length ? `destroyed ${gone.map((o) => game.cardName(o)).join(', ')}` : 'nothing to destroy') + gain;
+    return (gone.length ? `destroyed ${gone.map((o) => game.cardName(o)).join(', ')}` : 'nothing to destroy') + (regen.length ? `, ${regen.map((o) => game.cardName(o)).join(', ')} regenerated` : '') + gain;
   },
   // "Exile all artifacts": { exileAll: { filter } }
   exileAll(game, ctx, { filter }) {
