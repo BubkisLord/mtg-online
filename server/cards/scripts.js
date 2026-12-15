@@ -21,6 +21,7 @@
 // evoke, spectacle) come from the keyword registry (cards/keywords.js) and the card's text.
 
 import { ME_SCRIPTS } from './scripts-me.js';
+import { PW_SCRIPTS } from './scripts-pw.js';
 
 export const SCRIPTS = {
   // ---- Counters (M2)
@@ -168,4 +169,5 @@ export const SCRIPTS = {
   'Port Town': { status: 'full', entersTapped: { unlessReveal: ['Plains', 'Island'] } },
   'Frostboil Snarl': { status: 'full', entersTapped: { unlessReveal: ['Island', 'Mountain'] } },
   ...ME_SCRIPTS, // the Middle-earth decks (scripts-me.js)
+  ...PW_SCRIPTS, // planeswalkers (scripts-pw.js)
 };

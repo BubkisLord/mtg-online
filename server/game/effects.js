@@ -309,9 +309,10 @@ const EFFECTS = {
   },
   // Counter target spell: it leaves the stack for its owner's graveyard (a copy ceases to exist; a
   // flashback spell is exiled). A spell that can't be countered stays. An ability just goes.
-  counter(game, ctx) {
+  counter(game, ctx, _v, eff) {
     const out = [];
-    for (const uid of ctx.targets) {
+    // `to: 'eventSpell'`: the spell a cast trigger is about (Jace, Unraveler of Secrets' emblem)
+    for (const uid of eff?.to === 'eventSpell' ? [ctx.event?.uid].filter(Boolean) : ctx.targets) {
       const t = game.objects.get(uid);
       if (!t || t.zone !== 'stack') continue;
       const name = t.faceDown ? 'a face-down spell' : game.cardName(t);
@@ -418,7 +419,9 @@ const EFFECTS = {
   // (Chain Reaction), with an optional `filter` (default 'creature').
   damageAll(game, ctx, n, eff) {
     const src = game.objects.get(ctx.source);
-    const all = game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => matches(game, eff.filter || 'creature', o, { controller: ctx.controller, source: ctx.source }));
+    // `whose: 'targetController'`: only the creatures of the targeted player, or of the targeted planeswalker's controller (Chandra Nalaar)
+    const owner = eff.whose === 'targetController' ? (ctx.targetControllers?.[0] ?? ctx.targets?.[0]) : null;
+    const all = game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => (!owner || o.controller === owner) && matches(game, eff.filter || 'creature', o, { controller: ctx.controller, source: ctx.source }));
     const amount = n === 'creatureCount' ? game.zones.battlefield.filter((u) => characteristics(game, game.objects.get(u)).creature).length : n;
     for (const o of all) dealDamage(game, src?.zone === 'battlefield' ? src : null, o.uid, amount, ctx);
     return `${amount} damage to ${all.length === 1 ? 'one creature' : `each of ${all.length} creatures`}`;
@@ -772,7 +775,8 @@ const EFFECTS = {
     const what = (spec.kinds || []).map((ws) => ws.join(' ').toLowerCase()).join(' or ') || 'any';
     const fits = (u) => {
       const line = game.card(game.objects.get(u).card)?.type || '';
-      return !spec.kinds?.length || spec.kinds.some((ws) => ws.every((w) => (w === 'Permanent' ? !/\b(Instant|Sorcery)\b/.test(line) : new RegExp(`\\b${w}\\b`, 'i').test(line))));
+      // '!Creature': must not have that word ("a noncreature, nonland card")
+      return !spec.kinds?.length || spec.kinds.some((ws) => ws.every((w) => (w === 'Permanent' ? !/\b(Instant|Sorcery)\b/.test(line) : w.startsWith('!') ? !new RegExp(`\\b${w.slice(1)}\\b`, 'i').test(line) : new RegExp(`\\b${w}\\b`, 'i').test(line))));
     };
     const hide = spec.to === 'hideaway'; // Hideaway: one of them exiled face down, kept for the source
     const where = spec.to === 'battlefield' ? `onto the battlefield${spec.tapped ? ' tapped' : ''}` : 'into your hand';
@@ -823,7 +827,8 @@ const EFFECTS = {
     const pid = eff.to === 'targetController' ? ctx.targetControllers?.[0] : eff.to === 'target' ? ctx.targets?.find((t) => isPlayerId(game, t)) : ctx.controller;
     const p = pl(game, pid);
     if (!p) return null;
-    const n = spec.n || 1;
+    // "Until end of turn, if one or more tokens would be created under your control, twice that many …" (Kaya, Geist Hunter)
+    const n = (spec.n || 1) * (game.turn?.tokenDouble?.[p.id] ? 2 ** game.turn.tokenDouble[p.id] : 1);
     for (let i = 0; i < n; i++) {
       const o = newObject(game, { card: null, owner: p.id, controller: p.id, zone: 'battlefield', token: { name: spec.name, pt: spec.pt || null, colors: spec.colors || [], types: spec.types || 'Token Creature', text: spec.text || '', keywords: spec.keywords || [], ...(spec.script && { script: spec.script }) } });
       game.zones.battlefield.push(o.uid);
@@ -1450,6 +1455,9 @@ const EFFECTS = {
       if (!o || o.zone !== 'graveyard') continue;
       const { obj } = moveObject(game, o, 'battlefield', { by: null, quiet: true, controller: ctx.controller });
       if (obj && v === 'tapped') obj.tapped = true;
+      // "That creature is a black Zombie in addition to its other colors and types" (Liliana, Death's Majesty)
+      if (obj && v?.addTypes) obj.addTypes = [...(obj.addTypes || []), ...v.addTypes];
+      if (obj && v?.addColors) obj.addColors = [...(obj.addColors || []), ...v.addColors];
       out.push(`returned ${game.cardName(o)} to the battlefield`);
       // "That creature deals damage equal to its power to each other creature" (Too Greedily, Too Deep)
       if (obj && v?.damageOthers) {
@@ -1595,6 +1603,85 @@ const EFFECTS = {
       out.push(`${name} exiled until an opponent becomes the monarch`);
     }
     return out.join(', ') || null;
+  },
+  // A choice between outcomes, made as it resolves: { oneOf: { prompt, options: [{ label, do: [effects] }] } }
+  // ("Target creature gets +X/+X or -X/-X until end of turn": Liliana of the Dark Realms).
+  oneOf(game, ctx, spec) {
+    const st = game.objects.get(ctx.stackUid)?.resolving || {};
+    const key = `oneOf:${spec.prompt}`;
+    if (st[key] == null) {
+      if (!ctx.answer) return { wait: { pid: ctx.controller, kind: 'resolve', prompt: `${ctx.name}: ${spec.prompt}`, options: spec.options.map((o, i) => ({ value: String(i), label: o.label, ...(i === 0 && { primary: true }) })), min: 1, max: 1 } };
+      st[key] = Math.max(0, Math.min(spec.options.length - 1, Number(ctx.answer[0]) || 0));
+      ctx = { ...ctx, answer: null };
+    }
+    const opt = spec.options[st[key]];
+    const said = runSteps(game, ctx, `${key}:do`, () => opt.do.map((eff) => ({ eff, extra: {} })));
+    if (said && typeof said === 'object') return said;
+    delete st[key];
+    return [`chose ${opt.label}`, said].filter(Boolean).join(': ');
+  },
+  // "That player loses the game" (Vraska, Golgari Queen's emblem): { loseGame: true, to }
+  loseGame(game, ctx, _v, eff) {
+    const out = [];
+    for (const pid of who(game, ctx, eff.to || 'target')) {
+      const p = pl(game, pid);
+      if (!p || p.lost) continue;
+      out.push(`${p.name} loses the game`);
+      game.eliminate(p.id, 'effect');
+    }
+    return out.join(', ') || null;
+  },
+  // "Exile the top card of your library. You may cast that card. If you don't, ~ deals 2 damage to each
+  // opponent." (Chandra, Torch of Defiance): { exileTopMayCast: { elseDamage: 2 } }. The card may be cast
+  // from exile this turn (cast it once this resolves); a land, or saying no, deals the damage instead.
+  exileTopMayCast(game, ctx, spec) {
+    const p = pl(game, ctx.controller);
+    if (!p) return null;
+    const st = game.objects.get(ctx.stackUid)?.resolving || {};
+    let uid = st.exiledTop;
+    if (!uid) {
+      const top = zoneList(game, 'library', p.id)[0];
+      if (!top) return `${p.name}'s library is empty`;
+      const { obj } = moveObject(game, game.objects.get(top), 'exile', { by: null, quiet: true });
+      if (!obj) return null;
+      uid = st.exiledTop = obj.uid;
+    }
+    const o = game.objects.get(uid);
+    const name = o ? game.cardName(o) : 'the card';
+    const land = !o || /\bLand\b/.test(game.card(o.card)?.type || '');
+    if (!land && !ctx.answer) return { wait: { pid: p.id, kind: 'resolve', prompt: `${ctx.name}: you exiled ${name}. Cast it this turn? If you don't, ${spec.elseDamage} damage to each opponent.`, options: [{ value: 'cast', label: `I'll cast ${name}`, primary: true, card: o.card }, { value: 'no', label: `Don't cast it (${spec.elseDamage} damage to each opponent)` }], min: 1, max: 1 } };
+    delete st.exiledTop;
+    if (!land && ctx.answer[0] === 'cast') {
+      o.playableBy = { pid: p.id, turn: game.turn?.number, castOnly: true };
+      return `${p.name} exiled ${name} and may cast it this turn`;
+    }
+    const src = game.objects.get(ctx.source);
+    const hit = game.players.filter((x) => !x.lost && x.id !== p.id).map((x) => dealDamage(game, src?.zone === 'battlefield' ? src : null, x.id, spec.elseDamage, ctx)).filter(Boolean);
+    return `${p.name} exiled ${name}${land ? ' (a land: it can\u2019t be cast)' : ' and didn\u2019t cast it'}; ${hit.join(', ')}`;
+  },
+  // "Put all creature cards from all graveyards onto the battlefield under your control" (Liliana Vess):
+  // { reanimateAll: { filter: 'Creature', whose: 'all' | 'you' } }
+  reanimateAll(game, ctx, spec) {
+    const words = String(spec.filter || 'Creature').split(/\s+/);
+    const pids = spec.whose === 'you' ? [ctx.controller] : game.players.filter((p) => !p.lost).map((p) => p.id);
+    const all = pids.flatMap((pid) => zoneList(game, 'graveyard', pid)).map((u) => game.objects.get(u)).filter((o) => o && words.every((w) => new RegExp(`\\b${w}\\b`).test(game.card(o.card)?.type || '')));
+    for (const o of all) moveObject(game, o, 'battlefield', { by: null, quiet: true, controller: ctx.controller });
+    return all.length ? `${all.length} card${all.length === 1 ? '' : 's'} put onto the battlefield under ${game.playerName(ctx.controller)}'s control` : 'nothing to return';
+  },
+  // "Exile all cards from all graveyards, then create a 1/1 white Spirit creature token with flying for each
+  // card exiled this way." (Kaya, Geist Hunter): { exileAllGraveyards: { spirits: true } }
+  exileAllGraveyards(game, ctx, spec) {
+    let n = 0;
+    for (const p of game.players) for (const u of [...zoneList(game, 'graveyard', p.id)]) { moveObject(game, game.objects.get(u), 'exile', { by: null, quiet: true }); n++; }
+    const said = [`exiled ${n} card${n === 1 ? '' : 's'} from graveyards`];
+    if (spec?.spirits && n) said.push(EFFECTS.createToken(game, ctx, { name: 'Spirit', pt: [1, 1], colors: ['W'], types: 'Token Creature — Spirit', keywords: ['flying'], text: 'Flying', n }, {}));
+    return said.filter(Boolean).join(', ');
+  },
+  // Kaya, Geist Hunter: tokens you create this turn are doubled (twice, if done twice). { doubleTokensThisTurn: true }
+  doubleTokensThisTurn(game, ctx) {
+    if (!game.turn) return null;
+    game.turn.tokenDouble = { ...(game.turn.tokenDouble || {}), [ctx.controller]: (game.turn.tokenDouble?.[ctx.controller] || 0) + 1 };
+    return `tokens ${game.playerName(ctx.controller)} creates this turn are doubled`;
   },
   // Take an extra turn after this one.
   extraTurn(game, ctx) {

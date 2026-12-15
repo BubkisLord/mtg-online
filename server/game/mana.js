@@ -316,8 +316,10 @@ export function manaSources(game, pid) {
     if (creature && o.summoningSick && !hasHaste(game, o)) continue;
     if (!abilities.length) { out.push({ uid, units: [], filter, creature, snow: /\bSnow\b/.test(type), extra: '', pain: {}, name: game.cardName(o) }); continue; }
     // One ability per source: the first all-single-mana one merges into one flexible unit; otherwise the first.
-    const singles = abilities.filter((a) => a.choices.every((c) => c.length === 1));
-    const units = singles.length
+    // a granted ability that makes more of one fixed kind (Liliana of the Dark Realms' emblem: Swamps tap for {B}{B}{B}{B}) wins
+    const big = abilities.find((a) => a.choices.length === 1 && a.choices[0].length > 1 && !a.only && !a.extra);
+    const singles = big ? [] : abilities.filter((a) => a.choices.every((c) => c.length === 1));
+    const units = big ? big.choices[0].map((c) => [c]) : singles.length
       ? [[...new Set(singles.flatMap((a) => a.choices.map((c) => c[0])))]]
       : abilities[0].choices[0].map((_, i) => [...new Set(abilities[0].choices.map((c) => c[i]).filter(Boolean))]);
     // Pain: "This land deals 1 damage to you." for the colours of that ability (Battlefield Forge, talismans).

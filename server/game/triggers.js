@@ -145,8 +145,13 @@ function collect(game, ev) {
   const out = [];
   const add = (src, card, controller, t, event) => out.push({ source: src, card, controller, def: t, event });
   const field = game.zones.battlefield.map((u) => game.objects.get(u));
+  // emblems' triggered abilities ("Whenever you cast a spell, this emblem deals 5 damage …"): each acts
+  // as a source with no permanent (uid null), controlled by the player who has it
+  const emblems = [];
+  for (const p of game.players || []) for (const em of p.lost ? [] : p.emblems || []) for (const t of em.triggers || []) emblems.push({ x: { uid: null, controller: p.id, emblem: true }, card: em.card, t: { ...t, emblem: em.from } });
   const each = (on, fn) => {
     for (const o of field) for (const t of triggersOf(game, o)) if (t.on === on && fn(o, t)) add(o.uid, o.card, o.controller, t, ev);
+    for (const e of emblems) if (e.t.on === on && fn(e.x, e.t)) add(null, e.card, e.x.controller, e.t, ev);
   };
   // "Whenever another Dragon you control enters", "Whenever equipped creature dies", "Whenever a
   // creature you control deals combat damage to a player": a trigger with `who` (a filter read from
@@ -163,6 +168,7 @@ function collect(game, ev) {
         if (hit) add(o.uid, o.card, o.controller, t, { ...ev, subject: x.uid, subjectController: x.controller });
       }
     }
+    for (const e of emblems) if (e.t.on === on && e.t.who && !['equipped', 'enchanted'].includes(e.t.who) && matches(game, e.t.who, x, { controller: e.x.controller, source: null })) add(null, e.card, e.x.controller, e.t, { ...ev, subject: x.uid, subjectController: x.controller });
     // an Aura that went to the graveyard with it, before triggers were looked at (Angelic Destiny):
     // its "When enchanted creature dies" still triggers (look back in time, rule 603.10a)
     for (const u of attached || []) {
@@ -308,7 +314,6 @@ function collect(game, ev) {
     const fits = (on, controller) => on === 'anyoneDraws' || (on === 'youDraw' && controller === ev.pid) || (on === 'opponentDraws' && controller !== ev.pid);
     for (const on of ['anyoneDraws', 'youDraw', 'opponentDraws']) each(on, (x) => fits(on, x.controller));
     if (ev.nth === 2) each('youDrawSecond', (x) => x.controller === ev.pid); // "Whenever you draw your second card each turn"
-    for (const p of game.players) for (const em of p.lost ? [] : p.emblems || []) for (const t of em.triggers || []) if (fits(t.on, p.id)) add(null, em.card, p.id, { ...t, emblem: em.from }, ev);
   }
   if (ev.type === 'targeted') {
     // Ward: whenever this becomes the target of a spell or ability an opponent controls.
@@ -375,6 +380,7 @@ function checkObjectIf(game, c, ctx) {
   if (c.eventIs || c.eventIsNot) { const x = ctx.event?.snap; const is = !!x && matches(game, c.eventIs || c.eventIsNot, x, { controller: me }); return c.eventIs ? is : !is; }
   if (c.discardedCreature) return !!game.objects.get(ctx.stackUid)?.discardedCreature;
   if (c.ringBearerSelf || c.ringTimes != null) return (!c.ringBearerSelf || ringBearerOf(game, me) === ctx.source) && (game.playerById(me)?.ring?.times || 0) >= (c.ringTimes || 0);
+  if (c.eventFirstSpell) return (game.turn?.spellsCast?.[ctx.event?.pid ?? ctx.event?.controller] || 0) === 1; // "their first spell each turn"
   if (c.revolt) return !!game.turn?.leftUnder?.[me];
   if (c.foodEntered) return !!game.turn?.foodEntered?.[me];
   if (c.gainedLife != null) return (game.playerById(me)?.lifeGainedThisTurn || 0) >= c.gainedLife;

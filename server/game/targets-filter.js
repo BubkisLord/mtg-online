@@ -167,6 +167,7 @@ export function countOf(game, spec, ctx = {}) {
     return Math.max(0, (game.objects.get(ctx.stackUid)?.sacrificed || []).reduce((n, x) => n + (x[k] || 0), 0));
   }
   // "that permanent's mana value" (Feed the Swarm): the target, as it last was
+  if (spec === 'targetToughness') { const o = game.objects.get((ctx.targets || [])[0]); return o?.zone === 'battlefield' ? Math.max(0, live(game, o).toughness || 0) : 0; } // "life equal to its toughness" (before it's destroyed)
   if (spec === 'targetMv') { const t = (ctx.targets || [])[0]; const o = t && game.objects.get(t); return o ? manaValueOf(game, o) : ctx.targetMvs?.[0] ?? 0; }
   // "for each Equipment attached to it" (Bruenor): what is attached to the creature being pumped (ctx.subject)
   if (String(spec).startsWith('attachedToIt:')) {

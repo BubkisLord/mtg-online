@@ -320,7 +320,10 @@ export function shuffleLibrary(game, pid) {
 export function drawCards(game, pid, n, { by = pid, quiet = false } = {}) {
   const lib = zoneList(game, 'library', pid);
   const drawn = [];
+  // "Each opponent can't draw more than one card each turn" (Narset, Parter of Veils)
+  const cap = allStatics(game).filter((s) => s.opponentsDrawMax != null && s.controller !== pid).reduce((m, s) => Math.min(m, s.opponentsDrawMax), Infinity);
   for (let i = 0; i < n; i++) {
+    if (cap !== Infinity && (game.turn?.drawn?.[pid] || 0) >= cap) break;
     if (!lib.length) { game.playerById(pid).drewFromEmpty = true; break; }
     const { obj } = moveObject(game, game.objects.get(lib[0]), 'hand', { by, quiet: true });
     drawn.push(obj);
@@ -387,7 +390,8 @@ export function searchOptions(game, pid, spec) {
   const words = String(spec.type || '').split(/\s+/).filter(Boolean);
   const fits = zoneList(game, 'library', pid).filter((u) => {
     const line = game.card(game.objects.get(u).card)?.type || '';
-    return words.every((w) => new RegExp(`\\b${w}\\b`).test(line)) && (!spec.anyOf || spec.anyOf.some((w) => new RegExp(`\\b${w}\\b`).test(line)));
+    return words.every((w) => new RegExp(`\\b${w}\\b`).test(line)) && (!spec.anyOf || spec.anyOf.some((w) => new RegExp(`\\b${w}\\b`).test(line)))
+      && (spec.mvLe == null || manaValueOf(game, game.objects.get(u)) <= spec.mvLe); // "with mana value X or less"
   });
   const seen = new Map();
   return fits.filter((u) => { const c = game.objects.get(u).card; const k = seen.get(c) || 0; if (k >= n) return false; seen.set(c, k + 1); return true; })

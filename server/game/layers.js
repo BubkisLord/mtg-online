@@ -119,7 +119,7 @@ function compute(game, o) {
   const keywords = new Set(f.keywords.map((k) => String(k).toLowerCase()));
   if (o.token || o.copied?.token) for (const k of KEYWORD_WORDS) if (new RegExp(`(^|[\\s,.])${k}([\\s,.]|$)`, 'i').test(f.text)) keywords.add(k);
   for (const k of o.temp?.keywords || []) keywords.add(CAMEL[String(k).toLowerCase()] || String(k).toLowerCase());
-  const c = { name: f.name, type: String(f.type), creature: isCreatureType(String(f.type)), keywords, colors: f.colors, text: f.text, power: null, toughness: null };
+  const c = { name: f.name, type: String(f.type), creature: isCreatureType(String(f.type)), keywords, colors: o.addColors?.length ? [...new Set([...(f.colors || []), ...o.addColors])] : f.colors, text: f.text, power: null, toughness: null };
   // a crewed Vehicle (or anything that "becomes an artifact creature until end of turn")
   // a Spacecraft is an artifact creature once it has enough charge counters ("It's an artifact creature at 8+")
   const station = o.zone === 'battlefield' && scriptOf(game, o)?.station;
