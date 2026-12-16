@@ -49,4 +49,31 @@ export const ME2_SCRIPTS = {
   'Selfless Squire': { status: 'full', static: [{ growOnPrevented: true }], triggers: [{ on: 'etb', text: 'When this creature enters, prevent all damage that would be dealt to you this turn.', do: [{ preventAllToYou: true }] }] },
   'Harsh Mentor': { status: 'full', triggers: [{ on: 'opponentActivates', text: "Whenever an opponent activates an ability of an artifact, creature, or land on the battlefield, if it isn't a mana ability, this creature deals 2 damage to that player.", do: [{ damage: 2, to: 'eventPlayer' }] }] },
   'Visions of Glory': { status: 'full', flashbackLessCommanderMv: true, spell: [{ text: 'Create a 1/1 white Human creature token for each creature you control.', do: [{ createToken: { name: 'Human', pt: [1, 1], colors: ['W'], types: 'Token Creature — Human', keywords: [], text: '', n: { forEach: 'creature.you', times: 1 } } }] }] },
+  'Notion Thief': { status: 'full', static: [{ stealDraws: true }] }, // zones.js drawCards
+  'Lobelia, Defender of Bag End': { status: 'full', triggers: [{ on: 'etb', text: "When Lobelia enters, look at the top card of each opponent's library and exile those cards face down.", do: [{ lobeliaExile: true }] }],
+    activated: [{ cost: '{T}', sacrificeCost: 'artifact.you', text: '{T}, Sacrifice an artifact: Choose one —', do: [{ oneOf: { prompt: 'choose one', options: [
+      { label: 'Until end of turn, you may play a card exiled with Lobelia without paying its mana cost', do: [{ lobeliaPlay: true }] },
+      { label: 'Each opponent loses 2 life and you gain 2 life', do: [{ loseLife: 2, to: 'eachOpponent' }, { gainLife: 2 }] },
+    ] } }] }] },
+  'Shelob, Dread Weaver': { status: 'full', triggers: [{ on: 'dies', who: 'creature.notYou.nontoken', text: 'Whenever a nontoken creature an opponent controls dies, exile it.', do: [{ exileDiedWithSelf: true }] }],
+    activated: [
+      { cost: '{2}{B}', text: "{2}{B}, Put a creature card exiled with Shelob into its owner's graveyard: Put two +1/+1 counters on Shelob. Draw a card.", do: [{ shelobFeed: true }] },
+      { cost: '{X}{1}{B}', text: '{X}{1}{B}: Put target creature card with mana value X exiled with Shelob onto the battlefield tapped under your control.', do: [{ shelobReturn: true }] },
+    ] },
+  "Gríma, Saruman's Footman": { status: 'full', triggers: [{ on: 'combatDamagePlayer', text: 'Whenever Gríma deals combat damage to a player, that player exiles cards from the top of their library until they exile an instant or sorcery card. You may cast that card without paying its mana cost.', do: [{ grimaExile: true }] }] },
+  'Summons of Saruman': { status: 'full', flashbackExileX: true, spell: [{ text: 'Amass Orcs X. Mill X cards. You may cast an instant or sorcery spell with mana value X or less from among them without paying its mana cost.', do: [{ amass: { n: { forEach: 'X' }, type: 'Orc' } }, { millCastOne: true }] }] },
+  'Gollum, Scheming Guide': { status: 'full', triggers: [{ on: 'attacks', text: 'Whenever Gollum attacks, look at the top two cards of your library, put them back in any order, then choose land or nonland. An opponent guesses …', do: [{ arrange: 2 }, { gollumGuess: true }] }] },
+  'Gandalf, Westward Voyager': { status: 'full', triggers: [{ on: 'youCastSpell', spell: 'spell.mv5', text: 'Whenever you cast a spell with mana value 5 or greater, each opponent reveals the top card of their library. If any shares a card type with that spell, copy it and each opponent draws a card. Otherwise, you draw a card.', do: [{ gandalfReveal: true }] }] },
+  'Mirkwood Trapper': { status: 'full', triggers: [
+    { on: 'playerAttacksYou', target: 'creature.attacking', text: 'Whenever a player attacks you, target attacking creature gets -2/-0 until end of turn.', do: [{ pump: [-2, 0] }] },
+    { on: 'playerAttacksNotYou', text: "Whenever a player attacks, if they aren't attacking you, that player chooses an attacking creature. It gets +2/+0 until end of turn.", do: [{ pumpOneAttacker: true }] },
+  ] },
+  'Genesis Wave': { status: 'full', spell: [{ text: 'Reveal the top X cards of your library. Put the permanent cards with mana value X or less among them onto the battlefield, the rest into your graveyard.', do: [{ genesisWave: true }] }] },
+  'Champions of Minas Tirith': { status: 'full', triggers: [
+    { on: 'etb', text: 'When this creature enters, you become the monarch.', do: [{ monarch: true }] },
+    { on: 'opponentCombat', if: { monarch: true }, text: "At the beginning of combat on each opponent's turn, if you're the monarch, that opponent may pay {X}, where X is the number of cards in their hand. If they don't, they can't attack you this combat.", do: [{ minasTirithTax: true }] },
+  ] },
+  'Gilraen, Dúnedain Protector': { status: 'full', activated: [{ cost: '{2}, {T}', target: 'creature.you.other', text: "{2}, {T}: Exile another target creature you control. You may return it now; if you don't, it returns at the next end step with a vigilance counter and a lifelink counter.", do: [{ gilraenExile: true }] }] },
+  'Fealty to the Realm': { status: 'full', static: [{ monarchControls: true }, { goad: true, filter: 'creature.enchanted' }], triggers: [{ on: 'etb', text: 'When this Aura enters, you become the monarch.', do: [{ monarch: true }] }] },
+  'Combat Celebrant': { status: 'full', triggers: [{ on: 'attacks', text: "If this creature hasn't been exerted this turn, you may exert it as it attacks. When you do, untap all other creatures you control and after this phase, there is an additional combat phase.", do: [{ may: { prompt: 'exert Combat Celebrant (untap your other creatures; an additional combat phase)?', do: [{ exertCelebrant: true }] } }] }] },
 };
