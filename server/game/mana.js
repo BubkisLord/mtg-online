@@ -579,6 +579,8 @@ function reduced(game, o, cost, face = 0, targets = null) {
     if (!st.taxTargeting || st.controller === me || !targets?.length) continue;
     if (targets.some((u) => { const t = game.objects.get(u); return t?.zone === 'battlefield' && t.controller === st.controller && /\b(Creature|Planeswalker)\b/.test(characteristics(game, t).type); })) more += st.taxTargeting;
   }
+  // Dovin, Hand of Control: "Artifact, instant, and sorcery spells your opponents cast cost {1} more to cast."
+  for (const st of allStatics(game)) if (st.taxOpponentSpells && st.controller !== me && new RegExp(`\\b(?:${st.taxOpponentSpells.spells})\\b`).test(type)) more += st.taxOpponentSpells.n;
   if (more) cost = { ...cost, generic: cost.generic + more };
   return n ? { ...cost, less: (cost.less || 0) + n } : cost; // taken off the generic part, X included
 }
@@ -677,6 +679,8 @@ export function altCostsFor(game, pid, card, o = null) {
   // Miracle: the first card you drew this turn, cast for its miracle cost at any time this turn while it stays in hand
   const mir = /^Miracle ((?:\{[^}]+\})+)/m.exec(card.text || '');
   if (mir && o?.zone === 'hand' && o.miracle != null && o.miracle === game.turn?.number) out.push({ alt: 'miracle', cost: mir[1], from: 'hand', ok: true, anyTime: true });
+  // "You may cast spells from your hand without paying their mana costs." (Tamiyo, Field Researcher's emblem)
+  if ((!o || o.zone === 'hand') && (game.playerById(pid)?.emblems || []).some((e) => (e.static || []).some((s) => s.castFromHandFree))) out.push({ alt: 'free', cost: '{0}', from: 'hand', ok: true });
   for (const k of (card.keywords || []).map((w) => w.toLowerCase())) {
     const def = KEYWORDS[k];
     const alt = def?.alt?.(card.text || '');

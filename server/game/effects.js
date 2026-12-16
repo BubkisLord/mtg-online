@@ -232,6 +232,7 @@ export function dealDamage(game, srcObj, t, n, { controller }) {
     if (!o || o.zone !== 'battlefield') return null;
     if ((scriptOf0(game, o)?.static || []).some((s) => s.preventDamageToSelf === 'yourTurn' && game.turn?.active === o.controller)) return `${game.cardName(o)}'s damage is prevented`;
     if (o.temp?.shield) return `${game.cardName(o)}'s damage is prevented`;
+    if (o.pacified?.both && pacified(game, o)) return `damage to ${game.cardName(o)} is prevented`; // Dovin, Hand of Control
     if (shieldStops(game, o)) return `a shield counter came off ${game.cardName(o)} instead of ${n} damage`;
     const c = characteristics(game, o);
     if (/\bPlaneswalker\b/.test(c.type)) n = cappedDamage(game, o.controller, n);

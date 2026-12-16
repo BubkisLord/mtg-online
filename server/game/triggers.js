@@ -354,7 +354,7 @@ function collectNow(game, ev, memo) {
     each('yourPrecombatMain', (x) => ev.step === 'main1' && x.controller === ev.active);
     // delayed triggers (effects.js delayed): "at the beginning of the next turn's upkeep"
     if (game.delayed?.length) {
-      const due = game.delayed.filter((d) => d.step === ev.step && (game.turn?.number ?? 0) > d.afterTurn);
+      const due = game.delayed.filter((d) => d.step === ev.step && (game.turn?.number ?? 0) > d.afterTurn && (!d.turnOf || d.turnOf === game.turn?.active)); // turnOf: "at the beginning of that player's next end step"
       game.delayed = game.delayed.filter((d) => !due.includes(d));
       for (const d of due) add(null, d.card, d.controller, { on: 'delayed', do: d.do, text: d.text }, ev);
     }
@@ -365,7 +365,15 @@ function collectNow(game, ev, memo) {
     for (const on of ['anyoneDraws', 'youDraw', 'opponentDraws']) each(on, (x) => fits(on, x.controller));
     if (ev.nth === 2) each('youDrawSecond', (x) => x.controller === ev.pid); // "Whenever you draw your second card each turn"
   }
+  // "Until your next turn, whenever either of those creatures deals combat damage, you draw a card" (Tamiyo,
+  // Field Researcher): an emblem trigger that names the creatures' uids
+  if (ev.type === 'combatDamageDealt') each('watchedDealsCombatDamage', (x, t) => (t.uids || []).includes(ev.uid));
+  // "Whenever one or more creatures you control deal combat damage to a player this turn" (Jace, Cunning Castaway)
+  if (ev.type === 'combatDamagePlayers') each('creaturesYouControlHitPlayer', (x, t) => x.controller === ev.controller && (t.turn == null || t.turn === game.turn?.number));
   if (ev.type === 'targeted') {
+    // "When this token becomes the target of a spell, sacrifice it." (Jace, Cunning Castaway's Illusion)
+    const tg = game.objects.get(ev.uid), sp = ev.spell && game.objects.get(ev.spell);
+    if (tg && tg.zone === 'battlefield' && sp && !sp.ability) for (const t of triggersOf(game, tg)) if (t.on === 'becomesTargetOfSpell') add(tg.uid, tg.card, tg.controller, t, ev);
     // Ward: whenever this becomes the target of a spell or ability an opponent controls.
     const o = game.objects.get(ev.uid);
     if (o && o.zone === 'battlefield' && ev.by !== o.controller) {

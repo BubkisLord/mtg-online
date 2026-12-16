@@ -206,6 +206,7 @@ export function endCombat(game) {
 // "During your turn, prevent all damage that would be dealt to Frodo": { static: [{ preventDamageToSelf: 'yourTurn' }] }
 export function damageShielded(game, o) {
   if (o.temp?.shield) return true; // "Prevent all damage that would be dealt to him this turn" (Gideon)
+  if (o.pacified?.both && pacified(game, o)) return true; // "prevent all damage that would be dealt to and dealt by" (Dovin, Hand of Control)
   return (scriptOf(game, o)?.static || []).some((s) => s.preventDamageToSelf === 'yourTurn' && game.turn?.active === o.controller);
 }
 export function autoDamage(game) {
@@ -229,7 +230,10 @@ export function autoDamage(game) {
   // "Prevent all combat damage that would be dealt this turn by non-Elf creatures" (Galadhrim Ambush)
   const only = game.turn?.preventCombatExcept;
   const muted = (src) => pacified(game, src) || (!!only && !new RegExp(`\\b${only}\\b`).test(characteristics(game, src).type));
-  const dealt = (src, n) => { if (n > 0 && kw.get(src.uid).has('lifelink')) out.lifelink[src.controller] = (out.lifelink[src.controller] || 0) + n; };
+  const dealt = (src, n) => {
+    if (n > 0 && kw.get(src.uid).has('lifelink')) out.lifelink[src.controller] = (out.lifelink[src.controller] || 0) + n;
+    if (n > 0 && !(out.dealers ||= []).some((d) => d.uid === src.uid)) out.dealers.push({ uid: src.uid, controller: src.controller }); // "whenever it deals combat damage" (Tamiyo, Field Researcher)
+  };
   const toCreature = (src, o, n) => {
     if (n <= 0 || muted(src) || damageShielded(game, o)) return;
     out.creatures[o.uid] = (out.creatures[o.uid] || 0) + n;
@@ -384,6 +388,9 @@ function applyDamage(game, p, next, { mode, first }) {
       if (t) for (const [cid, n] of Object.entries(by)) t.commanderDamage[cid] = (t.commanderDamage[cid] || 0) + n;
     }
     // "Whenever ~ deals combat damage to a player"; and the monarch passes to whoever hit them
+    for (const d of next.dealers || []) record(game, { type: 'combatDamageDealt', uid: d.uid, controller: d.controller });
+    // "Whenever one or more creatures you control deal combat damage to a player" (Jace, Cunning Castaway): once per controller
+    for (const pid of new Set((next.bySource || []).map((d) => d.controller))) record(game, { type: 'combatDamagePlayers', controller: pid });
     for (const d of next.bySource || []) {
       record(game, { type: 'combatDamagePlayer', uid: d.uid, controller: d.controller, player: d.player, n: d.n });
       // who this creature hit this turn (Steel Hellkite: "whose controller was dealt combat damage by this creature this turn")
@@ -548,6 +555,11 @@ function declareAttackers(game, p) {
   // an away player's turn goes by without their goaded creatures (nobody is there to declare them)
   const goad = p.id === game.turn.active && !isAway(p) && goadProblem(game, p.id);
   if (goad) throw new GameError(goad);
+  // "No more than one creature can attack The Eternal Wanderer each combat": { static: [{ oneAttacker: true }] }
+  for (const pw of new Set(atk.map((o) => o.attackPerm).filter(Boolean))) {
+    const t = game.objects.get(pw);
+    if (t && (scriptOf(game, t)?.static || []).some((s) => s.oneAttacker) && atk.filter((o) => o.attackPerm === pw).length > 1) throw new GameError(`No more than one creature can attack ${game.cardName(t)} each combat`);
+  }
   // Propaganda, Ghostly Prison: {N} for each creature attacking that player, paid now or no attack
   let tax = 0;
   const taxed = [];
