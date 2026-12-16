@@ -1,0 +1,875 @@
+[
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-9300-000000000001",
+  "layout": "normal",
+  "cmc": 4,
+  "colors": [
+   "R"
+  ],
+  "color_identity": [
+   "R"
+  ],
+  "keywords": [],
+  "legalities": {
+   "commander": "legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "mythic",
+  "name": "Chandra, Pyromaster",
+  "mana_cost": "{2}{R}{R}",
+  "type_line": "Legendary Planeswalker — Chandra",
+  "oracle_text": "+1: Chandra deals 1 damage to target player or planeswalker and 1 damage to up to one target creature that player or that planeswalker's controller controls. That creature can't block this turn.\n0: Exile the top card of your library. You may play it this turn.\n−7: Exile the top ten cards of your library. Choose an instant or sorcery card exiled this way and copy it three times. You may cast the copies without paying their mana costs.",
+  "loyalty": "4"
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-9300-000000000002",
+  "layout": "transform",
+  "cmc": 3,
+  "colors": [
+   "B"
+  ],
+  "color_identity": [
+   "B"
+  ],
+  "keywords": [
+   "Lifelink",
+   "Transform"
+  ],
+  "legalities": {
+   "commander": "legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "mythic",
+  "name": "Liliana, Heretical Healer // Liliana, Defiant Necromancer",
+  "card_faces": [
+   {
+    "name": "Liliana, Heretical Healer",
+    "mana_cost": "{1}{B}{B}",
+    "type_line": "Legendary Creature — Human Cleric",
+    "oracle_text": "Lifelink\nWhenever another nontoken creature you control dies, exile Liliana, Heretical Healer, then return her to the battlefield transformed under her owner's control. If you do, create a 2/2 black Zombie creature token.",
+    "power": "2",
+    "toughness": "3"
+   },
+   {
+    "name": "Liliana, Defiant Necromancer",
+    "mana_cost": "",
+    "type_line": "Legendary Planeswalker — Liliana",
+    "oracle_text": "+2: Each player discards a card.\n−X: Return target nonlegendary creature card with mana value X from your graveyard to the battlefield.\n−8: You get an emblem with \"Whenever a creature dies, return it to the battlefield under your control at the beginning of the next end step.\"",
+    "loyalty": "3"
+   }
+  ]
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-9300-000000000003",
+  "layout": "normal",
+  "cmc": 3,
+  "colors": [
+   "G"
+  ],
+  "color_identity": [
+   "G"
+  ],
+  "keywords": [],
+  "legalities": {
+   "commander": "legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "mythic",
+  "name": "Jiang Yanggu, Wildcrafter",
+  "mana_cost": "{2}{G}",
+  "type_line": "Legendary Planeswalker — Yanggu",
+  "oracle_text": "Each creature you control with a +1/+1 counter on it has \"{T}: Add one mana of any color.\"\n−1: Put a +1/+1 counter on target creature.",
+  "loyalty": "3"
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-9300-000000000004",
+  "layout": "normal",
+  "cmc": 6,
+  "colors": [
+   "B"
+  ],
+  "color_identity": [
+   "B"
+  ],
+  "keywords": [],
+  "legalities": {
+   "commander": "legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "mythic",
+  "name": "Sorin Markov",
+  "mana_cost": "{3}{B}{B}{B}",
+  "type_line": "Legendary Planeswalker — Sorin",
+  "oracle_text": "+2: Sorin Markov deals 2 damage to any target and you gain 2 life.\n−3: Target opponent's life total becomes 10.\n−7: You control target player during that player's next turn.",
+  "loyalty": "4"
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-9300-000000000005",
+  "layout": "normal",
+  "cmc": 4,
+  "colors": [
+   "W"
+  ],
+  "color_identity": [
+   "W"
+  ],
+  "keywords": [],
+  "legalities": {
+   "commander": "legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "mythic",
+  "name": "Ajani Steadfast",
+  "mana_cost": "{3}{W}",
+  "type_line": "Legendary Planeswalker — Ajani",
+  "oracle_text": "+1: Until end of turn, up to one target creature gets +1/+1 and gains first strike, vigilance, and lifelink.\n−2: Put a +1/+1 counter on each creature you control and a loyalty counter on each other planeswalker you control.\n−7: You get an emblem with \"If a source would deal damage to you or a planeswalker you control, prevent all but 1 of that damage.\"",
+  "loyalty": "4"
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-9300-000000000006",
+  "layout": "transform",
+  "cmc": 3,
+  "colors": [
+   "R"
+  ],
+  "color_identity": [
+   "R"
+  ],
+  "keywords": [
+   "Transform"
+  ],
+  "legalities": {
+   "commander": "legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "mythic",
+  "name": "Chandra, Fire of Kaladesh // Chandra, Roaring Flame",
+  "card_faces": [
+   {
+    "name": "Chandra, Fire of Kaladesh",
+    "mana_cost": "{1}{R}{R}",
+    "type_line": "Legendary Creature — Human Shaman",
+    "oracle_text": "Whenever you cast a red spell, untap Chandra.\n{T}: Chandra deals 1 damage to target player or planeswalker. If Chandra has dealt 3 or more damage this turn, exile her, then return her to the battlefield transformed under her owner's control.",
+    "power": "2",
+    "toughness": "2"
+   },
+   {
+    "name": "Chandra, Roaring Flame",
+    "mana_cost": "",
+    "type_line": "Legendary Planeswalker — Chandra",
+    "oracle_text": "+1: Chandra deals 2 damage to target player or planeswalker.\n−2: Chandra deals 2 damage to target creature.\n−7: Chandra deals 6 damage to each opponent. Each player dealt damage this way gets an emblem with \"At the beginning of your upkeep, this emblem deals 3 damage to you.\"",
+    "loyalty": "4"
+   }
+  ]
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-9300-000000000007",
+  "layout": "transform",
+  "cmc": 4,
+  "colors": [
+   "G",
+   "B"
+  ],
+  "color_identity": [
+   "B",
+   "G"
+  ],
+  "keywords": [
+   "Transform"
+  ],
+  "legalities": {
+   "commander": "legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "mythic",
+  "name": "Garruk Relentless // Garruk, the Veil-Cursed",
+  "card_faces": [
+   {
+    "name": "Garruk Relentless",
+    "mana_cost": "{3}{G}",
+    "type_line": "Legendary Planeswalker — Garruk",
+    "oracle_text": "When Garruk has two or fewer loyalty counters on him, transform him.\n0: Garruk deals 3 damage to target creature. That creature deals damage equal to its power to him.\n0: Create a 2/2 green Wolf creature token.",
+    "loyalty": "3"
+   },
+   {
+    "name": "Garruk, the Veil-Cursed",
+    "mana_cost": "",
+    "type_line": "Legendary Planeswalker — Garruk",
+    "oracle_text": "+1: Create a 1/1 black Wolf creature token with deathtouch.\n−1: Sacrifice a creature. If you do, search your library for a creature card, reveal it, put it into your hand, then shuffle.\n−3: Creatures you control gain trample and get +X/+X until end of turn, where X is the number of creature cards in your graveyard."
+   }
+  ]
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-9300-000000000008",
+  "layout": "transform",
+  "cmc": 2,
+  "colors": [
+   "U"
+  ],
+  "color_identity": [
+   "U"
+  ],
+  "keywords": [
+   "Transform",
+   "Mill"
+  ],
+  "legalities": {
+   "commander": "legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "mythic",
+  "name": "Jace, Vryn's Prodigy // Jace, Telepath Unbound",
+  "card_faces": [
+   {
+    "name": "Jace, Vryn's Prodigy",
+    "mana_cost": "{1}{U}",
+    "type_line": "Legendary Creature — Human Wizard",
+    "oracle_text": "{T}: Draw a card, then discard a card. If there are five or more cards in your graveyard, exile Jace, then return him to the battlefield transformed under his owner's control.",
+    "power": "0",
+    "toughness": "2"
+   },
+   {
+    "name": "Jace, Telepath Unbound",
+    "mana_cost": "",
+    "type_line": "Legendary Planeswalker — Jace",
+    "oracle_text": "+1: Up to one target creature gets -2/-0 until your next turn.\n−3: You may cast target instant or sorcery card from your graveyard this turn. If that spell would be put into your graveyard, exile it instead.\n−9: You get an emblem with \"Whenever you cast a spell, target opponent mills five cards.\"",
+    "loyalty": "5"
+   }
+  ]
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-9300-000000000009",
+  "layout": "normal",
+  "cmc": 5,
+  "colors": [
+   "R"
+  ],
+  "color_identity": [
+   "R"
+  ],
+  "keywords": [],
+  "legalities": {
+   "commander": "legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "mythic",
+  "name": "Jaya Ballard",
+  "mana_cost": "{2}{R}{R}{R}",
+  "type_line": "Legendary Planeswalker — Jaya",
+  "oracle_text": "+1: Add {R}{R}{R}. Spend this mana only to cast instant or sorcery spells.\n+1: Discard up to three cards, then draw that many cards.\n−8: You get an emblem with \"You may cast instant and sorcery spells from your graveyard. If a spell cast this way would be put into your graveyard, exile it instead.\"",
+  "loyalty": "5"
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-9300-000000000010",
+  "layout": "transform",
+  "cmc": 1,
+  "colors": [
+   "W"
+  ],
+  "color_identity": [
+   "W"
+  ],
+  "keywords": [
+   "Transform"
+  ],
+  "legalities": {
+   "commander": "legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "mythic",
+  "name": "Kytheon, Hero of Akros // Gideon, Battle-Forged",
+  "card_faces": [
+   {
+    "name": "Kytheon, Hero of Akros",
+    "mana_cost": "{W}",
+    "type_line": "Legendary Creature — Human Soldier",
+    "oracle_text": "At end of combat, if Kytheon and at least two other creatures attacked this combat, exile Kytheon, then return him to the battlefield transformed under his owner's control.\n{2}{W}: Kytheon gains indestructible until end of turn.",
+    "power": "2",
+    "toughness": "1"
+   },
+   {
+    "name": "Gideon, Battle-Forged",
+    "mana_cost": "",
+    "type_line": "Legendary Planeswalker — Gideon",
+    "oracle_text": "+2: Up to one target creature an opponent controls attacks Gideon during its controller's next turn if able.\n+1: Until your next turn, target creature gains indestructible. Untap that creature.\n0: Until end of turn, Gideon becomes a 4/4 Human Soldier creature with indestructible that's still a planeswalker. Prevent all damage that would be dealt to him this turn.",
+    "loyalty": "3"
+   }
+  ]
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-9300-000000000011",
+  "layout": "transform",
+  "cmc": 3,
+  "colors": [
+   "G"
+  ],
+  "color_identity": [
+   "G"
+  ],
+  "keywords": [
+   "Transform"
+  ],
+  "legalities": {
+   "commander": "legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "mythic",
+  "name": "Nissa, Vastwood Seer // Nissa, Sage Animist",
+  "card_faces": [
+   {
+    "name": "Nissa, Vastwood Seer",
+    "mana_cost": "{2}{G}",
+    "type_line": "Legendary Creature — Elf Scout",
+    "oracle_text": "When Nissa enters, you may search your library for a basic Forest card, reveal it, put it into your hand, then shuffle.\nWhenever a land you control enters, if you control seven or more lands, exile Nissa, then return her to the battlefield transformed under her owner's control.",
+    "power": "2",
+    "toughness": "2"
+   },
+   {
+    "name": "Nissa, Sage Animist",
+    "mana_cost": "",
+    "type_line": "Legendary Planeswalker — Nissa",
+    "oracle_text": "+1: Reveal the top card of your library. If it's a land card, put it onto the battlefield. Otherwise, put it into your hand.\n−2: Create Ashaya, the Awoken World, a legendary 4/4 green Elemental creature token.\n−7: Untap up to six target lands. They become 6/6 Elemental creatures. They're still lands.",
+    "loyalty": "3"
+   }
+  ]
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-9300-000000000012",
+  "layout": "normal",
+  "cmc": 5,
+  "colors": [
+   "G",
+   "W"
+  ],
+  "color_identity": [
+   "G",
+   "W"
+  ],
+  "keywords": [],
+  "legalities": {
+   "commander": "legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "mythic",
+  "name": "Ajani, Mentor of Heroes",
+  "mana_cost": "{3}{G}{W}",
+  "type_line": "Legendary Planeswalker — Ajani",
+  "oracle_text": "+1: Distribute three +1/+1 counters among one, two, or three target creatures you control.\n+1: Look at the top four cards of your library. You may reveal an Aura, creature, or planeswalker card from among them and put it into your hand. Put the rest on the bottom of your library in any order.\n−8: You gain 100 life.",
+  "loyalty": "4"
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-9300-000000000013",
+  "layout": "normal",
+  "cmc": 3,
+  "colors": [
+   "B",
+   "U"
+  ],
+  "color_identity": [
+   "B",
+   "U"
+  ],
+  "keywords": [
+   "Mill"
+  ],
+  "legalities": {
+   "commander": "legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "mythic",
+  "name": "Ashiok, Dream Render",
+  "mana_cost": "{1}{U/B}{U/B}",
+  "type_line": "Legendary Planeswalker — Ashiok",
+  "oracle_text": "Spells and abilities your opponents control can't cause their controller to search their library.\n−1: Target player mills four cards. Then exile each opponent's graveyard.",
+  "loyalty": "5"
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-9300-000000000014",
+  "layout": "normal",
+  "cmc": 6,
+  "colors": [
+   "R"
+  ],
+  "color_identity": [
+   "R"
+  ],
+  "keywords": [],
+  "legalities": {
+   "commander": "legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "mythic",
+  "name": "Chandra, Flamecaller",
+  "mana_cost": "{4}{R}{R}",
+  "type_line": "Legendary Planeswalker — Chandra",
+  "oracle_text": "+1: Create two 3/1 red Elemental creature tokens with haste. Exile them at the beginning of the next end step.\n0: Discard all the cards in your hand, then draw that many cards plus one.\n−X: Chandra deals X damage to each creature.",
+  "loyalty": "4"
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-9300-000000000015",
+  "layout": "normal",
+  "cmc": 5,
+  "colors": [
+   "W"
+  ],
+  "color_identity": [
+   "W"
+  ],
+  "keywords": [],
+  "legalities": {
+   "commander": "legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "mythic",
+  "name": "Elspeth Tirel",
+  "mana_cost": "{3}{W}{W}",
+  "type_line": "Legendary Planeswalker — Elspeth",
+  "oracle_text": "+2: You gain 1 life for each creature you control.\n−2: Create three 1/1 white Soldier creature tokens.\n−5: Destroy all other permanents except for lands and tokens.",
+  "loyalty": "4"
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-9300-000000000016",
+  "layout": "normal",
+  "cmc": 4,
+  "colors": [],
+  "color_identity": [],
+  "keywords": [],
+  "legalities": {
+   "commander": "legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "mythic",
+  "name": "Karn, Scion of Urza",
+  "mana_cost": "{4}",
+  "type_line": "Legendary Planeswalker — Karn",
+  "oracle_text": "+1: Reveal the top two cards of your library. An opponent chooses one of them. Put that card into your hand and exile the other with a silver counter on it.\n−1: Put a card you own with a silver counter on it from exile into your hand.\n−2: Create a 0/0 colorless Construct artifact creature token with \"This token gets +1/+1 for each artifact you control.\"",
+  "loyalty": "5"
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-9300-000000000017",
+  "layout": "normal",
+  "cmc": 4,
+  "colors": [
+   "U"
+  ],
+  "color_identity": [
+   "U"
+  ],
+  "keywords": [],
+  "legalities": {
+   "commander": "legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "mythic",
+  "name": "Kasmina, Enigmatic Mentor",
+  "mana_cost": "{3}{U}",
+  "type_line": "Legendary Planeswalker — Kasmina",
+  "oracle_text": "Spells your opponents cast that target a creature or planeswalker you control cost {2} more to cast.\n−2: Create a 2/2 blue Wizard creature token. Draw a card, then discard a card.",
+  "loyalty": "5"
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-9300-000000000018",
+  "layout": "normal",
+  "cmc": 4,
+  "colors": [
+   "R"
+  ],
+  "color_identity": [
+   "R"
+  ],
+  "keywords": [],
+  "legalities": {
+   "commander": "legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "mythic",
+  "name": "Koth of the Hammer",
+  "mana_cost": "{2}{R}{R}",
+  "type_line": "Legendary Planeswalker — Koth",
+  "oracle_text": "+1: Untap target Mountain. It becomes a 4/4 red Elemental creature until end of turn. It's still a land.\n−2: Add {R} for each Mountain you control.\n−5: You get an emblem with \"Mountains you control have '{T}: This land deals 1 damage to any target.'\"",
+  "loyalty": "3"
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-9300-000000000019",
+  "layout": "normal",
+  "cmc": 3,
+  "colors": [
+   "B"
+  ],
+  "color_identity": [
+   "B"
+  ],
+  "keywords": [
+   "Mill"
+  ],
+  "legalities": {
+   "commander": "legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "mythic",
+  "name": "Liliana, the Last Hope",
+  "mana_cost": "{1}{B}{B}",
+  "type_line": "Legendary Planeswalker — Liliana",
+  "oracle_text": "+1: Up to one target creature gets -2/-1 until your next turn.\n−2: Mill two cards, then you may return a creature card from your graveyard to your hand.\n−7: You get an emblem with \"At the beginning of your end step, create X 2/2 black Zombie creature tokens, where X is two plus the number of Zombies you control.\"",
+  "loyalty": "3"
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-9300-000000000020",
+  "layout": "normal",
+  "cmc": 4,
+  "colors": [
+   "B"
+  ],
+  "color_identity": [
+   "B"
+  ],
+  "keywords": [
+   "Mill"
+  ],
+  "legalities": {
+   "commander": "legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "mythic",
+  "name": "Liliana, Untouched by Death",
+  "mana_cost": "{2}{B}{B}",
+  "type_line": "Legendary Planeswalker — Liliana",
+  "oracle_text": "+1: Mill three cards. If at least one Zombie card is milled this way, each opponent loses 2 life and you gain 2 life.\n−2: Target creature gets -X/-X until end of turn, where X is the number of Zombies you control.\n−3: You may cast Zombie spells from your graveyard this turn.",
+  "loyalty": "4"
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-9300-000000000021",
+  "layout": "normal",
+  "cmc": 4,
+  "colors": [
+   "R",
+   "W"
+  ],
+  "color_identity": [
+   "R",
+   "W"
+  ],
+  "keywords": [],
+  "legalities": {
+   "commander": "legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "mythic",
+  "name": "Nahiri, the Harbinger",
+  "mana_cost": "{2}{R}{W}",
+  "type_line": "Legendary Planeswalker — Nahiri",
+  "oracle_text": "+2: You may discard a card. If you do, draw a card.\n−2: Exile target enchantment, tapped artifact, or tapped creature.\n−8: Search your library for an artifact or creature card, put it onto the battlefield, then shuffle. It gains haste. Return it to your hand at the beginning of the next end step.",
+  "loyalty": "4"
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-9300-000000000022",
+  "layout": "normal",
+  "cmc": 5,
+  "colors": [
+   "B",
+   "R",
+   "U"
+  ],
+  "color_identity": [
+   "B",
+   "R",
+   "U"
+  ],
+  "keywords": [],
+  "legalities": {
+   "commander": "legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "mythic",
+  "name": "Nicol Bolas, Dragon-God",
+  "mana_cost": "{U}{B}{B}{B}{R}",
+  "type_line": "Legendary Planeswalker — Bolas",
+  "oracle_text": "Nicol Bolas has all loyalty abilities of all other planeswalkers on the battlefield.\n+1: You draw a card. Each opponent exiles a card from their hand or a permanent they control.\n−3: Destroy target creature or planeswalker.\n−8: Each opponent who doesn't control a legendary creature or planeswalker loses the game.",
+  "loyalty": "4"
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-9300-000000000023",
+  "layout": "normal",
+  "cmc": 7,
+  "colors": [
+   "B",
+   "R",
+   "U"
+  ],
+  "color_identity": [
+   "B",
+   "R",
+   "U"
+  ],
+  "keywords": [],
+  "legalities": {
+   "commander": "legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "mythic",
+  "name": "Nicol Bolas, God-Pharaoh",
+  "mana_cost": "{4}{U}{B}{R}",
+  "type_line": "Legendary Planeswalker — Bolas",
+  "oracle_text": "+2: Target opponent exiles cards from the top of their library until they exile a nonland card. Until end of turn, you may cast that card without paying its mana cost.\n+1: Each opponent exiles two cards from their hand.\n−4: Nicol Bolas deals 7 damage to target opponent, creature an opponent controls, or planeswalker an opponent controls.\n−12: Exile each nonland permanent your opponents control.",
+  "loyalty": "7"
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-9300-000000000024",
+  "layout": "normal",
+  "cmc": 5,
+  "colors": [
+   "G"
+  ],
+  "color_identity": [
+   "G"
+  ],
+  "keywords": [],
+  "legalities": {
+   "commander": "legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "mythic",
+  "name": "Nissa, Who Shakes the World",
+  "mana_cost": "{3}{G}{G}",
+  "type_line": "Legendary Planeswalker — Nissa",
+  "oracle_text": "Whenever you tap a Forest for mana, add an additional {G}.\n+1: Put three +1/+1 counters on up to one target noncreature land you control. Untap it. It becomes a 0/0 Elemental creature with vigilance and haste that's still a land.\n−8: You get an emblem with \"Lands you control have indestructible.\" Search your library for any number of Forest cards, put them onto the battlefield tapped, then shuffle.",
+  "loyalty": "5"
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-9300-000000000025",
+  "layout": "normal",
+  "cmc": 5,
+  "colors": [
+   "G"
+  ],
+  "color_identity": [
+   "G"
+  ],
+  "keywords": [],
+  "legalities": {
+   "commander": "legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "mythic",
+  "name": "Nissa, Worldwaker",
+  "mana_cost": "{3}{G}{G}",
+  "type_line": "Legendary Planeswalker — Nissa",
+  "oracle_text": "+1: Target land you control becomes a 4/4 Elemental creature with trample. It's still a land.\n+1: Untap up to four target Forests.\n−7: Search your library for any number of basic land cards, put them onto the battlefield, then shuffle. Those lands become 4/4 Elemental creatures with trample. They're still lands.",
+  "loyalty": "3"
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-9300-000000000026",
+  "layout": "normal",
+  "cmc": 5,
+  "colors": [
+   "U",
+   "W"
+  ],
+  "color_identity": [
+   "U",
+   "W"
+  ],
+  "keywords": [],
+  "legalities": {
+   "commander": "legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "mythic",
+  "name": "Teferi, Hero of Dominaria",
+  "mana_cost": "{3}{W}{U}",
+  "type_line": "Legendary Planeswalker — Teferi",
+  "oracle_text": "+1: Draw a card. At the beginning of the next end step, untap up to two lands.\n−3: Put target nonland permanent into its owner's library third from the top.\n−8: You get an emblem with \"Whenever you draw a card, exile target permanent an opponent controls.\"",
+  "loyalty": "4"
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-9300-000000000027",
+  "layout": "normal",
+  "cmc": 4,
+  "colors": [
+   "B",
+   "U"
+  ],
+  "color_identity": [
+   "B",
+   "U"
+  ],
+  "keywords": [],
+  "legalities": {
+   "commander": "legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "mythic",
+  "name": "Tezzeret, Agent of Bolas",
+  "mana_cost": "{2}{U}{B}",
+  "type_line": "Legendary Planeswalker — Tezzeret",
+  "oracle_text": "+1: Look at the top five cards of your library. You may reveal an artifact card from among them and put it into your hand. Put the rest on the bottom of your library in any order.\n−1: Target artifact becomes an artifact creature with base power and toughness 5/5.\n−4: Target player loses X life and you gain X life, where X is twice the number of artifacts you control.",
+  "loyalty": "3"
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-9300-000000000028",
+  "layout": "normal",
+  "cmc": 8,
+  "colors": [],
+  "color_identity": [],
+  "keywords": [],
+  "legalities": {
+   "commander": "legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "mythic",
+  "name": "Ugin, the Spirit Dragon",
+  "mana_cost": "{8}",
+  "type_line": "Legendary Planeswalker — Ugin",
+  "oracle_text": "+2: Ugin deals 3 damage to any target.\n−X: Exile each permanent with mana value X or less that's one or more colors.\n−10: You gain 7 life, draw seven cards, then put up to seven permanent cards from your hand onto the battlefield.",
+  "loyalty": "7"
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-9300-000000000029",
+  "layout": "normal",
+  "cmc": 5,
+  "colors": [
+   "U",
+   "W"
+  ],
+  "color_identity": [
+   "U",
+   "W"
+  ],
+  "keywords": [],
+  "legalities": {
+   "commander": "legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "mythic",
+  "name": "Venser, the Sojourner",
+  "mana_cost": "{3}{W}{U}",
+  "type_line": "Legendary Planeswalker — Venser",
+  "oracle_text": "+2: Exile target permanent you own. Return it to the battlefield under your control at the beginning of the next end step.\n−1: Creatures can't be blocked this turn.\n−8: You get an emblem with \"Whenever you cast a spell, exile target permanent.\"",
+  "loyalty": "3"
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-9300-000000000030",
+  "layout": "normal",
+  "cmc": 5,
+  "colors": [
+   "B",
+   "G"
+  ],
+  "color_identity": [
+   "B",
+   "G"
+  ],
+  "keywords": [],
+  "legalities": {
+   "commander": "legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "mythic",
+  "name": "Vraska the Unseen",
+  "mana_cost": "{3}{B}{G}",
+  "type_line": "Legendary Planeswalker — Vraska",
+  "oracle_text": "+1: Until your next turn, whenever a creature deals combat damage to Vraska, destroy that creature.\n−3: Destroy target nonland permanent.\n−7: Create three 1/1 black Assassin creature tokens with \"Whenever this token deals combat damage to a player, that player loses the game.\"",
+  "loyalty": "5"
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-9300-000000000031",
+  "layout": "transform",
+  "cmc": 1,
+  "colors": [
+   "U"
+  ],
+  "color_identity": [
+   "U"
+  ],
+  "keywords": [
+   "Flying",
+   "Transform"
+  ],
+  "legalities": {
+   "commander": "legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "mythic",
+  "name": "Delver of Secrets // Insectile Aberration",
+  "card_faces": [
+   {
+    "name": "Delver of Secrets",
+    "mana_cost": "{U}",
+    "type_line": "Creature — Human Wizard",
+    "oracle_text": "At the beginning of your upkeep, look at the top card of your library. You may reveal that card. If an instant or sorcery card is revealed this way, transform this creature.",
+    "power": "1",
+    "toughness": "1"
+   },
+   {
+    "name": "Insectile Aberration",
+    "mana_cost": "",
+    "type_line": "Creature — Human Insect",
+    "oracle_text": "Flying",
+    "power": "3",
+    "toughness": "2"
+   }
+  ]
+ }
+]

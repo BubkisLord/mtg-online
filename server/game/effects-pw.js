@@ -30,6 +30,35 @@ function askEach(game, ctx, key, pids, { options, prompt, min = 1, max = 1, appl
 }
 
 export const PW_EFFECTS = {
+  // Delver of Secrets: "look at the top card of your library. You may reveal that card. If an instant or sorcery
+  // card is revealed this way, transform this creature." (revealed whenever it would transform it)
+  revealTopTransform(game, ctx, kinds) {
+    const top = zoneList(game, 'library', ctx.controller)[0];
+    const o = top && game.objects.get(top);
+    if (!o) return null;
+    if (!kinds.some((k) => new RegExp(`\\b${k}\\b`).test(typeLine(game, o)))) return `${game.playerName(ctx.controller)} looked at the top card of their library`;
+    game.emit('reveal', { pid: ctx.controller, text: `${game.playerName(ctx.controller)} revealed ${game.cardName(o)}.` }, { by: null, manual: false });
+    return EFFECTS.transformSelf(game, ctx);
+  },
+  // Liliana, Defiant Necromancer −X: "Return target nonlegendary creature card with mana value X from your graveyard to the battlefield."
+  reanimateMvX(game, ctx) {
+    const st = game.objects.get(ctx.stackUid);
+    const x = st?.x ?? 0;
+    const o = objOf(game, (ctx.targets || [])[0]);
+    if (!o || o.zone !== 'graveyard') return null;
+    if (manaValueOf(game, o) !== x) return `${game.cardName(o)} doesn't have mana value ${x}`;
+    moveObject(game, o, 'battlefield', { by: null, quiet: true, controller: ctx.controller });
+    return `returned ${game.cardName(o)} to the battlefield`;
+  },
+  // Liliana, Defiant Necromancer's emblem: "Whenever a creature dies, return it to the battlefield under your
+  // control at the beginning of the next end step."
+  returnDiedLaterYours(game, ctx) {
+    const uid = ctx.event?.newUid ?? ctx.event?.uid;
+    const o = uid && game.objects.get(uid);
+    if (!o || o.zone !== 'graveyard') return null;
+    later(game, ctx, `${ctx.name}: return ${game.cardName(o)} to the battlefield`, [{ returnFrom: { uid, from: 'graveyard', to: 'battlefield', controller: ctx.controller } }]);
+    return `${game.cardName(o)} returns under ${game.playerName(ctx.controller)}'s control at the next end step`;
+  },
   // "exile ~, then return it to the battlefield transformed under its owner's control" (Liliana, Heretical
   // Healer; Jace, Vryn's Prodigy): a new object on its back face, with that face's loyalty. `mark` for "If you do".
   exileReturnTransformed(game, ctx, _v, eff) {
@@ -99,7 +128,7 @@ export const PW_EFFECTS = {
     return askEach(game, ctx, 'exh', pids, {
       options: (pid) => opts(game, zoneList(game, 'hand', pid)), min: n, max: n,
       prompt: () => `${ctx.name}: exile ${n === 1 ? 'a card' : `${n} cards`} from your hand`,
-      apply: (pid, picks) => { const hand = zoneList(game, 'hand', pid); const go = picks.filter((u) => hand.includes(u)).slice(0, n); for (const u of go) moveObject(game, game.objects.get(u), 'exile', { by: pid, quiet: true }); return go.length ? `${game.playerName(pid)} exiled ${go.map((u) => game.cardName(game.objects.get(u)) || 'a card').length} card${go.length === 1 ? '' : 's'} from their hand` : null; },
+      apply: (pid, picks) => { const hand = zoneList(game, 'hand', pid); const go = picks.filter((u) => hand.includes(u)).slice(0, n); for (const u of go) moveObject(game, game.objects.get(u), 'exile', { by: pid, quiet: true }); return go.length ? `${game.playerName(pid)} exiled ${go.length} card${go.length === 1 ? '' : 's'} from their hand` : null; },
     });
   },
   // Nicol Bolas, the Dragon-God +1: "Each opponent exiles a card from their hand or a permanent they control."

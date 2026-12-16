@@ -561,6 +561,13 @@ function reduced(game, o, cost, face = 0, targets = null) {
   if (tappedOk) n += lessTapped;
   const lessIf = scriptOf(game, o)?.costLessIf; // "costs {1} less to cast if you control a creature with a +1/+1 counter on it"
   if (lessIf && checkIf(game, lessIf.if, { controller: me, source: o.uid })) n += lessIf.n;
+  // Kasmina, Enigmatic Mentor: "Spells your opponents cast that target a creature or planeswalker you control cost {2} more to cast."
+  let more = 0;
+  for (const st of allStatics(game)) {
+    if (!st.taxTargeting || st.controller === me || !targets?.length) continue;
+    if (targets.some((u) => { const t = game.objects.get(u); return t?.zone === 'battlefield' && t.controller === st.controller && /\b(Creature|Planeswalker)\b/.test(characteristics(game, t).type); })) more += st.taxTargeting;
+  }
+  if (more) cost = { ...cost, generic: cost.generic + more };
   return n ? { ...cost, less: (cost.less || 0) + n } : cost; // taken off the generic part, X included
 }
 

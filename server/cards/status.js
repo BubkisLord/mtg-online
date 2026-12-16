@@ -9,8 +9,9 @@ import { handActions } from './hand-actions.js';
 
 export function scriptStatus(card) {
   if (!card) return 'manual';
-  const faces = card.faces?.length > 1 && card.layout !== 'transform' ? card.faces : [card];
+  const faces = card.faces?.length > 1 ? card.faces : [card];
   const per = faces.map((f) => {
+    // a transforming card: each face's own script (Liliana, Heretical Healer // Liliana, Defiant Necromancer)
     const s = scriptByName(f.name, card) || scriptByName(card.name, card);
     if (s) return s.status || 'full';
     const lines = String(f.text ?? card.text ?? '').split('\n').map((l) => l.trim()).filter(Boolean);
