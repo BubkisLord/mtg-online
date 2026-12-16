@@ -118,6 +118,9 @@ export function fillObjNode(ctx, el, obj, size, { showOwnFaceDown = true } = {})
   if (obj.note) fh += `<span class="tb-flag" title="${esc(obj.note)}">${ICON.note}</span>`;
   if (obj.revealedTo?.length && ctx.state.zones?.battlefield?.indexOf(obj.uid) < 0) fh += `<span class="tb-flag" title="Revealed">${ICON.eye}</span>`;
   if (obj.chosenColor) fh += `<span class="tb-flag kw" title="The colour chosen as it entered">${{ W: 'White', U: 'Blue', B: 'Black', R: 'Red', G: 'Green' }[obj.chosenColor] || ''}</span>`;
+  // the Ring-bearer: the Ring's chip on the creature itself, with what the Ring gives it
+  const ringOf = ctx.state.players?.find((p) => p.ring?.bearer === obj.uid);
+  if (ringOf) { const em = (ringOf.emblems || []).find((e) => /\bRing\b/.test(e.text || '')); fh += `<span class="tb-flag ring" title="${esc(`${ringOf.name}'s Ring-bearer (the Ring ${ringOf.ring.level}/4, tempted ${ringOf.ring.times} time${ringOf.ring.times === 1 ? '' : 's'})${em ? `: ${em.text}` : ''}`)}">◯ Ring ${ringOf.ring.level}/4</span>`; }
   if (obj.goadedBy?.length) fh += `<span class="tb-flag kw" title="Goaded: it attacks each combat if able, and attacks someone other than ${esc(obj.goadedBy.map((id) => ctx.state.players?.find((p) => p.id === id)?.name || 'them').join(' or '))} if able, until their next turn">Goaded</span>`;
   if (obj.temp?.keywords?.length) fh += `<span class="tb-flag kw" title="Until end of turn">${esc(obj.temp.keywords.map((k) => ({ cantblock: "can't block", cantattack: "can't attack", unblockable: "can't be blocked", attackseachcombat: 'attacks if able' })[String(k).toLowerCase()] || k).join(', '))}</span>`;
   if (flags._html !== fh) { flags.innerHTML = fh; flags._html = fh; }
