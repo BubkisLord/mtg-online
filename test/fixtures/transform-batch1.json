@@ -1,0 +1,399 @@
+[
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-9300-000000000001",
+  "layout": "transform",
+  "cmc": 2,
+  "colors": [],
+  "color_identity": [],
+  "keywords": [
+   "Transform",
+   "Treasure",
+   "Scry"
+  ],
+  "legalities": {
+   "commander": "legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "mythic",
+  "name": "Treasure Map // Treasure Cove",
+  "card_faces": [
+   {
+    "name": "Treasure Map",
+    "mana_cost": "{2}",
+    "type_line": "Artifact",
+    "oracle_text": "{1}, {T}: Scry 1. Put a landmark counter on this artifact. Then if there are three or more landmark counters on it, remove those counters, transform this artifact, and create three Treasure tokens. (They're artifacts with \"{T}, Sacrifice this token: Add one mana of any color.\")"
+   },
+   {
+    "name": "Treasure Cove",
+    "mana_cost": "",
+    "type_line": "Land",
+    "oracle_text": "(Transforms from Treasure Map.)\n{T}: Add {C}.\n{T}, Sacrifice a Treasure: Draw a card."
+   }
+  ]
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-9300-000000000002",
+  "layout": "transform",
+  "cmc": 4,
+  "colors": [
+   "G",
+   "R"
+  ],
+  "color_identity": [
+   "G",
+   "R"
+  ],
+  "keywords": [
+   "Transform",
+   "Trample"
+  ],
+  "legalities": {
+   "commander": "legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "mythic",
+  "name": "Huntmaster of the Fells // Ravager of the Fells",
+  "card_faces": [
+   {
+    "name": "Huntmaster of the Fells",
+    "mana_cost": "{2}{R}{G}",
+    "type_line": "Creature — Human Werewolf",
+    "oracle_text": "Whenever this creature enters or transforms into Huntmaster of the Fells, create a 2/2 green Wolf creature token and you gain 2 life.\nAt the beginning of each upkeep, if no spells were cast last turn, transform this creature.",
+    "power": "2",
+    "toughness": "2"
+   },
+   {
+    "name": "Ravager of the Fells",
+    "mana_cost": "",
+    "type_line": "Creature — Werewolf",
+    "oracle_text": "Trample\nWhenever this creature transforms into Ravager of the Fells, it deals 2 damage to target opponent or planeswalker and 2 damage to up to one target creature that player or that planeswalker's controller controls.\nAt the beginning of each upkeep, if a player cast two or more spells last turn, transform this creature.",
+    "power": "4",
+    "toughness": "4"
+   }
+  ]
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-9300-000000000003",
+  "layout": "transform",
+  "cmc": 2,
+  "colors": [
+   "U"
+  ],
+  "color_identity": [
+   "U"
+  ],
+  "keywords": [
+   "Surveil",
+   "Transform"
+  ],
+  "legalities": {
+   "commander": "legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "mythic",
+  "name": "Search for Azcanta // Azcanta, the Sunken Ruin",
+  "card_faces": [
+   {
+    "name": "Search for Azcanta",
+    "mana_cost": "{1}{U}",
+    "type_line": "Legendary Enchantment",
+    "oracle_text": "At the beginning of your upkeep, surveil 1. Then if you have seven or more cards in your graveyard, you may transform Search for Azcanta. (Look at the top card of your library. You may put that card into your graveyard.)"
+   },
+   {
+    "name": "Azcanta, the Sunken Ruin",
+    "mana_cost": "",
+    "type_line": "Legendary Land",
+    "oracle_text": "(Transforms from Search for Azcanta.)\n{T}: Add {U}.\n{2}{U}, {T}: Look at the top four cards of your library. You may reveal a noncreature, nonland card from among them and put it into your hand. Put the rest on the bottom of your library in any order."
+   }
+  ]
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-9300-000000000004",
+  "layout": "transform",
+  "cmc": 6,
+  "colors": [
+   "G"
+  ],
+  "color_identity": [
+   "G"
+  ],
+  "keywords": [
+   "Transform",
+   "Daybound",
+   "Fight",
+   "Nightbound"
+  ],
+  "legalities": {
+   "commander": "legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "mythic",
+  "name": "Tovolar's Huntmaster // Tovolar's Packleader",
+  "card_faces": [
+   {
+    "name": "Tovolar's Huntmaster",
+    "mana_cost": "{4}{G}{G}",
+    "type_line": "Creature — Human Werewolf",
+    "oracle_text": "When this creature enters, create two 2/2 green Wolf creature tokens.\nDaybound (If a player casts no spells during their own turn, it becomes night next turn.)",
+    "power": "6",
+    "toughness": "6"
+   },
+   {
+    "name": "Tovolar's Packleader",
+    "mana_cost": "",
+    "type_line": "Creature — Werewolf",
+    "oracle_text": "Whenever this creature enters or attacks, create two 2/2 green Wolf creature tokens.\n{2}{G}{G}: Another target Wolf or Werewolf you control fights target creature you don't control.\nNightbound (If a player casts at least two spells during their own turn, it becomes day next turn.)",
+    "power": "7",
+    "toughness": "7"
+   }
+  ]
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-9300-000000000005",
+  "layout": "transform",
+  "cmc": 4,
+  "colors": [
+   "G",
+   "R"
+  ],
+  "color_identity": [
+   "G",
+   "R"
+  ],
+  "keywords": [
+   "Transform",
+   "Daybound",
+   "Trample",
+   "Nightbound"
+  ],
+  "legalities": {
+   "commander": "legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "mythic",
+  "name": "Child of the Pack // Savage Packmate",
+  "card_faces": [
+   {
+    "name": "Child of the Pack",
+    "mana_cost": "{2}{R}{G}",
+    "type_line": "Creature — Human Werewolf",
+    "oracle_text": "{2}{R}{G}: Create a 2/2 green Wolf creature token.\nDaybound (If a player casts no spells during their own turn, it becomes night next turn.)",
+    "power": "2",
+    "toughness": "5"
+   },
+   {
+    "name": "Savage Packmate",
+    "mana_cost": "",
+    "type_line": "Creature — Werewolf",
+    "oracle_text": "Trample\nOther creatures you control get +1/+0.\nNightbound (If a player casts at least two spells during their own turn, it becomes day next turn.)",
+    "power": "5",
+    "toughness": "5"
+   }
+  ]
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-9300-000000000006",
+  "layout": "transform",
+  "cmc": 4,
+  "colors": [
+   "R"
+  ],
+  "color_identity": [
+   "R"
+  ],
+  "keywords": [
+   "Transform",
+   "Daybound",
+   "Nightbound"
+  ],
+  "legalities": {
+   "commander": "legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "mythic",
+  "name": "Fangblade Brigand // Fangblade Eviscerator",
+  "card_faces": [
+   {
+    "name": "Fangblade Brigand",
+    "mana_cost": "{3}{R}",
+    "type_line": "Creature — Human Werewolf",
+    "oracle_text": "{1}{R}: This creature gets +1/+0 and gains first strike until end of turn.\nDaybound (If a player casts no spells during their own turn, it becomes night next turn.)",
+    "power": "3",
+    "toughness": "4"
+   },
+   {
+    "name": "Fangblade Eviscerator",
+    "mana_cost": "",
+    "type_line": "Creature — Werewolf",
+    "oracle_text": "{1}{R}: This creature gets +1/+0 and gains first strike until end of turn.\n{4}{R}: Creatures you control get +2/+0 until end of turn.\nNightbound (If a player casts at least two spells during their own turn, it becomes day next turn.)",
+    "power": "4",
+    "toughness": "5"
+   }
+  ]
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-9300-000000000007",
+  "layout": "transform",
+  "cmc": 1,
+  "colors": [
+   "W"
+  ],
+  "color_identity": [
+   "W"
+  ],
+  "keywords": [
+   "Transform"
+  ],
+  "legalities": {
+   "commander": "legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "mythic",
+  "name": "Legion's Landing // Adanto, the First Fort",
+  "card_faces": [
+   {
+    "name": "Legion's Landing",
+    "mana_cost": "{W}",
+    "type_line": "Legendary Enchantment",
+    "oracle_text": "When Legion's Landing enters, create a 1/1 white Vampire creature token with lifelink.\nWhen you attack with three or more creatures, transform Legion's Landing."
+   },
+   {
+    "name": "Adanto, the First Fort",
+    "mana_cost": "",
+    "type_line": "Legendary Land",
+    "oracle_text": "(Transforms from Legion's Landing.)\n{T}: Add {W}.\n{2}{W}, {T}: Create a 1/1 white Vampire creature token with lifelink."
+   }
+  ]
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-9300-000000000008",
+  "layout": "transform",
+  "cmc": 3,
+  "colors": [
+   "G",
+   "U"
+  ],
+  "color_identity": [
+   "G",
+   "U"
+  ],
+  "keywords": [
+   "Transform"
+  ],
+  "legalities": {
+   "commander": "legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "mythic",
+  "name": "Hadana's Climb // Winged Temple of Orazca",
+  "card_faces": [
+   {
+    "name": "Hadana's Climb",
+    "mana_cost": "{1}{G}{U}",
+    "type_line": "Legendary Enchantment",
+    "oracle_text": "At the beginning of combat on your turn, put a +1/+1 counter on target creature you control. Then if that creature has three or more +1/+1 counters on it, transform Hadana's Climb."
+   },
+   {
+    "name": "Winged Temple of Orazca",
+    "mana_cost": "",
+    "type_line": "Legendary Land",
+    "oracle_text": "(Transforms from Hadana's Climb.)\n{T}: Add one mana of any color.\n{1}{G}{U}, {T}: Target creature you control gains flying and gets +X/+X until end of turn, where X is its power."
+   }
+  ]
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-9300-000000000009",
+  "layout": "transform",
+  "cmc": 3,
+  "colors": [
+   "G"
+  ],
+  "color_identity": [
+   "G"
+  ],
+  "keywords": [
+   "Transform"
+  ],
+  "legalities": {
+   "commander": "legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "mythic",
+  "name": "Growing Rites of Itlimoc // Itlimoc, Cradle of the Sun",
+  "card_faces": [
+   {
+    "name": "Growing Rites of Itlimoc",
+    "mana_cost": "{2}{G}",
+    "type_line": "Legendary Enchantment",
+    "oracle_text": "When Growing Rites of Itlimoc enters, look at the top four cards of your library. You may reveal a creature card from among them and put it into your hand. Put the rest on the bottom of your library in any order.\nAt the beginning of your end step, if you control four or more creatures, transform Growing Rites of Itlimoc."
+   },
+   {
+    "name": "Itlimoc, Cradle of the Sun",
+    "mana_cost": "",
+    "type_line": "Legendary Land",
+    "oracle_text": "(Transforms from Growing Rites of Itlimoc.)\n{T}: Add {G}.\n{T}: Add {G} for each creature you control."
+   }
+  ]
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-9300-000000000010",
+  "layout": "transform",
+  "cmc": 6,
+  "colors": [
+   "G"
+  ],
+  "color_identity": [
+   "G"
+  ],
+  "keywords": [
+   "Transform",
+   "Daybound",
+   "Hexproof",
+   "Nightbound"
+  ],
+  "legalities": {
+   "commander": "legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "mythic",
+  "name": "Avabruck Caretaker // Hollowhenge Huntmaster",
+  "card_faces": [
+   {
+    "name": "Avabruck Caretaker",
+    "mana_cost": "{4}{G}{G}",
+    "type_line": "Creature — Human Werewolf",
+    "oracle_text": "Hexproof\nAt the beginning of combat on your turn, put two +1/+1 counters on another target creature you control.\nDaybound (If a player casts no spells during their own turn, it becomes night next turn.)",
+    "power": "4",
+    "toughness": "4"
+   },
+   {
+    "name": "Hollowhenge Huntmaster",
+    "mana_cost": "",
+    "type_line": "Creature — Werewolf",
+    "oracle_text": "Hexproof\nOther permanents you control have hexproof.\nAt the beginning of combat on your turn, put two +1/+1 counters on each creature you control.\nNightbound (If a player casts at least two spells during their own turn, it becomes day next turn.)",
+    "power": "6",
+    "toughness": "6"
+   }
+  ]
+ }
+]

@@ -11,6 +11,9 @@
 //   fromHand(text) -> def   an ability its owner activates from their hand (cycling)
 //   alt(text) -> { cost }   an alternative cost to cast the card, read from its text
 export const KEYWORDS = {
+  // day and night (rule 726): turns.js dayNight transforms these as it changes
+  daybound: { glossary: 'daybound', rules: 'transform' },
+  nightbound: { glossary: 'nightbound', rules: 'transform' },
   flying: { glossary: 'flying', rules: 'combat' },
   changeling: { glossary: 'changeling', rules: 'targeting' }, // every creature type (targets-filter.js)
   'affinity for artifacts': { glossary: 'affinity', rules: 'casting' }, // {1} less per artifact you control (mana.js)

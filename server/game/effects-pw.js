@@ -116,6 +116,14 @@ export const PW_EFFECTS = {
   },
   // "Distribute three +1/+1 counters among one, two, or three target creatures you control": evenly, the
   // rest to the targets chosen first.
+  // "remove those counters" (Treasure Map): every counter of one kind on the source
+  clearCounters(game, ctx, kind) { const o = game.objects.get(ctx.source); if (!o?.counters?.[kind]) return null; delete o.counters[kind]; return `removed the ${kind} counters`; },
+  // "gets +X/+X until end of turn, where X is its power" (Winged Temple of Orazca)
+  pumpByPower(game, ctx, _v, eff) {
+    const out = [];
+    for (const t of who(game, ctx, eff.to)) { const o = objOf(game, t); if (!o || o.zone !== 'battlefield') continue; const x = Math.max(0, characteristics(game, o).power || 0); EFFECTS.pump(game, { ...ctx, targets: [t] }, [x, x], { to: 'target' }); out.push(`${game.cardName(o)} got +${x}/+${x}`); }
+    return out.join(', ') || null;
+  },
   distributeCounters(game, ctx, n) {
     const ts = (ctx.targets || []).filter((t) => t != null).map((t) => objOf(game, t)).filter((o) => o?.zone === 'battlefield');
     if (!ts.length) return null;

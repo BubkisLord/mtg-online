@@ -102,6 +102,11 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
     if (to === 'battlefield' && from === 'stack' && old.colorsSpent) obj.colorsSpent = old.colorsSpent; // Converge
     if (to === 'battlefield' && from === 'stack' && old.face) obj.face = old.face; // the face it was cast as (an MDFC's back, a Siege's)
     if (to === 'battlefield' && enter?.face != null) obj.face = enter.face; // "return it to the battlefield transformed"
+    // day and night (turns.js dayNight): a daybound permanent makes it day, and enters on its night face at night
+    if (to === 'battlefield' && !old.token && /\b(Daybound|Nightbound)\b/.test((game.card(obj.card)?.faces || []).map((f) => f.text || '').join('\n'))) {
+      if (!game.day) { game.day = 'day'; game.emit('dayNight', { text: 'It became day.' }, { by: null, manual: false }); }
+      if (game.day === 'night') obj.face = 1;
+    }
     if (to === 'battlefield') {
       cloneOnEntry(game, obj, enter, from === 'stack' ? old.x || 0 : 0);
       chooseColorOnEntry(game, obj, enter);

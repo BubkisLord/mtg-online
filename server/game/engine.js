@@ -122,6 +122,7 @@ export class Game {
     const ev = { seq: ++this.eventSeq, at: Date.now(), type, by, manual, ...fields };
     if (priv?.length) ev._priv = priv;
     this.events.push(ev);
+    if (type === 'transform' && fields.uid) (this.trig ||= []).push({ type: 'transformed', uid: fields.uid, face: fields.face }); // "When this creature transforms into ~"
     if (this.events.length > MAX_EVENTS) this.events.splice(0, this.events.length - MAX_EVENTS);
     return ev;
   }

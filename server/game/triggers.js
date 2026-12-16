@@ -286,6 +286,7 @@ function collectNow(game, ev, memo) {
   if (ev.type === 'voted') each('playersVoted', () => true); // "Whenever players finish voting"
   if (ev.type === 'ringTempts') each('ringTempts', (x) => x.controller === ev.pid);
   if (ev.type === 'dungeonCompleted') each('youCompleteDungeon', (x) => x.controller === ev.pid); // Whenever you complete a dungeon
+  if (ev.type === 'transformed') each('transformsInto', (x) => x.uid === ev.uid);
   if (ev.type === 'monstrous') each('monstrous', (x) => x.uid === ev.uid); // "When ~ becomes monstrous"
   // "Whenever you put one or more +1/+1 counters on ~ / on a creature you control"
   if (ev.type === 'countersPut') {
@@ -447,6 +448,7 @@ function checkObjectIf(game, c, ctx) {
   if (c.graveyardAtLeast != null) return zoneList(game, 'graveyard', me).length >= c.graveyardAtLeast; // "If there are five or more cards in your graveyard" (Jace, Vryn's Prodigy)
   if (c.selfDealt != null) { const s = game.objects.get(ctx.source); return !!s && s.dealt?.turn === game.turn?.number && s.dealt.n >= c.selfDealt; } // "If Chandra has dealt 3 or more damage this turn"
   if (c.selfAttacked) return !!game.objects.get(ctx.source)?.temp?.attacked; // "if Kytheon … attacked this combat"
+  if (c.targetCounters) { const so = game.objects.get(ctx.stackUid); const t = game.objects.get((ctx.targets || so?.resolving?.targets || so?.targets)?.[0]); return !!t && (t.counters?.[c.targetCounters.kind] || 0) >= c.targetCounters.n; } // "if that creature has three or more +1/+1 counters"
   if (c.selfCounters) return (game.objects.get(ctx.source)?.counters?.[c.selfCounters.kind] || 0) >= c.selfCounters.n; // station "N+"
   throw new Error(`Unknown condition ${JSON.stringify(c)}`);
 }
