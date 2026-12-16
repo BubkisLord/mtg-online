@@ -113,6 +113,10 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
     if (to === 'battlefield' && from === 'stack' && old.x) obj.x = old.x;
     if (to === 'battlefield' && from === 'stack' && old.webSlung) obj.webSlung = old.webSlung; // "if it was cast using web-slinging" // "When ~ enters, create X tokens"
     if (to === 'battlefield' && from === 'stack' && old.colorsSpent) obj.colorsSpent = old.colorsSpent; // Converge
+    if (to === 'battlefield' && from === 'stack' && old.manaSpent) obj.manaSpent = old.manaSpent; // "the amount of mana spent to cast it"
+    if (to === 'battlefield' && from === 'stack' && old.escaped) obj.escaped = true; // "escapes with …", "if it escaped"
+    // Echo: due in its controller's next upkeep (keywords.js echo)
+    if (to === 'battlefield' && !obj.faceDown && !old.token && /^Echo\b/m.test(game.card(obj.card)?.text || '')) obj.echoDue = true;
     if (to === 'battlefield' && from === 'stack' && old.face) obj.face = old.face; // the face it was cast as (an MDFC's back, a Siege's)
     if (to === 'battlefield' && enter?.face != null) obj.face = enter.face; // "return it to the battlefield transformed"
     // day and night (turns.js dayNight): a daybound permanent makes it day, and enters on its night face at night
@@ -146,6 +150,8 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
         }
       }
       if (scriptOf(game, obj)?.entersPrepared) obj.prepared = true; // "This creature enters prepared."
+      // Escape: "This creature escapes with two +1/+1 counters on it."
+      if (obj.escaped) { const m = /escapes with (an?|one|two|three|four|five|\d+) (\+1\/\+1|[a-z]+) counters? on it/i.exec(game.card(obj.card)?.text || ''); if (m) putCounters(game, obj, m[2], ({ a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5 })[m[1].toLowerCase()] || Number(m[1]) || 1, obj.controller); }
       for (const [kind, v] of Object.entries(scriptOf(game, obj)?.entersWith || {})) {
         // Read ahead: the chapter chosen (1 to its last), and the chapters below it never trigger
         if (v === 'chapter') { const last = scriptOf(game, obj)?.saga?.last || 1; obj.readAhead = Math.max(1, Math.min(last, Number(enter?.chapter) || 1)); putCounters(game, obj, kind, obj.readAhead, obj.controller); continue; }

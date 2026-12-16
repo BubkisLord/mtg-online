@@ -212,10 +212,20 @@ export const SANDBOX = {
       if (!alt) throw new GameError(`${name} has no ${a.alt} cost`);
       if ((alt.from === 'graveyard') !== (o.zone === 'graveyard')) throw new GameError(alt.from === 'graveyard' ? `${name} is cast with ${alt.alt} from your graveyard` : `${name} is cast for its ${alt.alt} cost from your hand`);
       if (alt.alt === 'flashback' && scriptFor(game, o, face)?.flashbackExileX && zoneList(game, 'graveyard', p.id).filter((u) => u !== o.uid).length < x) throw new GameError(`${name}: exile X cards from your graveyard as you cast it (you have too few for X=${x})`);
-      if (!alt.ok) throw new GameError(`${name}'s ${alt.alt} cost can be paid only if an opponent lost life this turn`);
+      if (!alt.ok) throw new GameError(alt.alt === 'escape' ? `Escape ${name}: exile ${alt.exileOthers} other cards from your graveyard (you have too few)` : `${name}'s ${alt.alt} cost can be paid only if an opponent lost life this turn`);
     }
+    // Escape: the other graveyard cards exiled as it's cast (a.escapeExile, else the ones at the bottom of the pile)
+    let escapeExile = null;
+    if (alt?.alt === 'escape') {
+      const others = zoneList(game, 'graveyard', p.id).filter((u) => u !== o.uid);
+      const named = [...new Set([].concat(a.escapeExile ?? []))].filter((u) => others.includes(u));
+      escapeExile = named.length === alt.exileOthers ? named : others.slice(0, alt.exileOthers);
+      if (escapeExile.length !== alt.exileOthers) throw new GameError(`Escape ${name}: exile ${alt.exileOthers} other cards from your graveyard`);
+    }
+    // Morph: a face-down 2/2 creature spell with no abilities, so no script, targets or modes
+    const faceDownCast = !!alt?.faceDown;
     // A scripted spell with a target picks it now: the one named, or the only choice (a counter: the top spell).
-    let script = to === 'stack' ? scriptFor(game, o, face) : null;
+    let script = to === 'stack' && !faceDownCast ? scriptFor(game, o, face) : null;
     if (script?.overload && alt?.alt === 'overload') script = { ...script, spell: script.overload }; // "each", no targets
     // A modal spell: the modes chosen ({ modes: [i…] }), as many as it says, at most one that targets.
     let modes = null;
@@ -269,7 +279,7 @@ export const SANDBOX = {
     const help = convoke.length || delve.length ? { ...helpFrom(game, convoke, delve, card), tapped: convoke } : null;
     let paid = 'its cost is unknown, so nothing was paid';
     // the permanents whose mana paid for it: tapped now, or tapped this step for mana now spent from the pool
-    let spentFrom = [], colorsSpent = 0;
+    let spentFrom = [], colorsSpent = 0, manaSpent = 0;
     let reminders = [];
     if (card) {
       let costStr = rebound ? '{0}' : kicked ? kickedCost(alt?.cost ?? f?.cost, kicker, kicked) : alt?.cost ?? null;
@@ -290,12 +300,15 @@ export const SANDBOX = {
       }
       if (script?.additional?.xLife && x) p.life -= x;
       if (esc?.life) p.life -= esc.life * esc.times;
+      for (const u of escapeExile || []) moveObject(game, game.objects.get(u), 'exile', { by: p.id, quiet: true });
       if (esc?.tap) for (const u of escalated) game.objects.get(u).tapped = true;
       for (const u of convoke) game.objects.get(u).tapped = true;
       for (const u of delve) moveObject(game, game.objects.get(u), 'exile', { by: p.id, quiet: true });
       spentFrom = payment.tap.map((t) => t.uid);
       // Converge: how many colors of mana paid for it
       colorsSpent = new Set([...payment.tap.flatMap((t) => t.made || []), ...Object.keys(payment.fromPool)].filter((c) => 'WUBRG'.includes(c))).size;
+      // "X is the amount of mana spent to cast it" (Prossh): every pip, X and tax, less what life paid (Phyrexian)
+      manaSpent = Math.max(0, (cost.generic || 0) + (tax || 0) + (cost.x || 0) * x + (cost.pips?.length || 0) - Math.round((payment.life || 0) / 2));
       if (Object.keys(payment.fromPool).length) {
         const stamp = `${game.turn?.number}:${game.turn?.step}`;
         for (const u of game.zones.battlefield) { const x = game.objects.get(u); if (x.controller === p.id && x.madeMana?.at === stamp && x.madeMana.colors.some((c) => payment.fromPool[c])) spentFrom.push(u); }
@@ -311,7 +324,8 @@ export const SANDBOX = {
     const fromCommand = o.zone === 'command' && o.isCommander;
     const aimed = targets?.length ? ` targeting ${targets.map((t) => targetName(game, t)).join(', ')}` : '';
     const chose = modes ? ` choosing “${modes.map((i) => script.modes[i].text || `mode ${i + 1}`).join('” and “')}”` : '';
-    game.emit('cast', { card: o.card, face, x, targets, modes, text: `${p.name} cast ${name}${x ? ` with X = ${x}` : ''}${chose}${aimed}: ${paid}.${late ? ` Cast outside its timing (${late.replace(/^only /, 'normally only ')}).` : ''}${reminders.length ? ` Remember: ${reminders.join(' ')}` : ''}` }, { by: p.id });
+    if (faceDownCast) game.emit('cast', { faceDown: true, text: `${p.name} cast a face-down creature spell: ${paid}.` }, { by: p.id });
+    else game.emit('cast', { card: o.card, face, x, targets, modes, text: `${p.name} cast ${name}${x ? ` with X = ${x}` : ''}${chose}${aimed}: ${paid}.${late ? ` Cast outside its timing (${late.replace(/^only /, 'normally only ')}).` : ''}${reminders.length ? ` Remember: ${reminders.join(' ')}` : ''}` }, { by: p.id });
     if (esc?.discard) for (const u of escalated) {
       const d = game.objects.get(u);
       moveObject(game, d, 'graveyard', { by: p.id, quiet: true });
@@ -340,7 +354,7 @@ export const SANDBOX = {
       obj = newObject(game, { card: o.card, owner: p.id, controller: p.id, zone: 'stack', token: { spellCopy: true, name, text: card?.faces?.[face]?.text || '' } });
       game.zones.stack.push(obj.uid);
       if (exileCopies) { if (!--copyOf.playableBy.copies) delete copyOf.playableBy; } else copyOf.prepared = false;
-    } else ({ obj } = moveObject(game, o, to, { by: p.id, controller: p.id, enter: to === 'battlefield' ? enter : null }));
+    } else ({ obj } = moveObject(game, o, to, { by: p.id, controller: p.id, enter: to === 'battlefield' ? enter : null, faceDown: faceDownCast }));
     if (obj && enter && to === 'stack') obj.enter = enter;
     if (obj && face && (transformed || ['modal_dfc', 'adventure', 'prepare', 'split'].includes(card?.layout))) obj.face = face;
     if (obj && targets) obj.targets = targets;
@@ -348,6 +362,8 @@ export const SANDBOX = {
     if (obj && modeTargets) obj.modeTargets = modeTargets;
     if (obj && x) obj.x = x;
     if (obj && colorsSpent) obj.colorsSpent = colorsSpent;
+    if (obj && manaSpent) obj.manaSpent = manaSpent;
+    if (obj && alt?.alt === 'escape') obj.escaped = true; // "escapes with …" (zones.js)
     if (obj && kicked) obj.kicked = kicked;
     if (obj && sacWas && to === 'stack') obj.sacrificed = [sacWas];
     if (obj && (alt?.alt === 'flashback' || alt?.alt === 'aftermath')) obj.flashback = true; // exiled as it leaves the stack
@@ -362,7 +378,7 @@ export const SANDBOX = {
     if (obj && alt?.alt === 'overload') obj.overloaded = true;
     // Storm: a copy for each spell cast before it this turn, on top, with the same targets and modes
     // (copies aren't cast; each ceases to exist as it leaves the stack).
-    if (obj && to === 'stack' && (card?.keywords || []).some((k) => /^storm$/i.test(k))) {
+    if (obj && to === 'stack' && !faceDownCast && (card?.keywords || []).some((k) => /^storm$/i.test(k))) {
       const before = Object.values(game.turn?.spellsCast || {}).reduce((n, k) => n + k, 0);
       for (let i = 0; i < before; i++) {
         const cp = newObject(game, { card: obj.card, owner: obj.owner, controller: obj.controller, zone: 'stack', token: { spellCopy: true, name, text: card?.text || '' } });
@@ -373,11 +389,11 @@ export const SANDBOX = {
       if (before) game.emit('storm', { uid: obj.uid, text: `Storm: ${before} ${before === 1 ? 'copy' : 'copies'} of ${name}${targets?.length ? ', with the same targets' : ''}.` }, { by: null, manual: false });
     }
     // Demonstrate: the caster may copy it, and an opponent they choose copies it too (demonstrate.js)
-    if (obj && to === 'stack' && !obj.token && hasDemonstrate(card)) startDemonstrate(game, p, obj);
+    if (obj && to === 'stack' && !obj.token && !faceDownCast && hasDemonstrate(card)) startDemonstrate(game, p, obj);
     if (obj && to === 'stack') {
       record(game, { type: 'cast', uid: obj.uid, pid: p.id, from, noncreature: !/\bCreature\b/.test(f?.type || ''), paidBy: spentFrom, commanderType: sharesCommanderType(game, p.id, f?.type) });
       for (const t of targets || []) if (game.objects.get(t)?.zone === 'battlefield') record(game, { type: 'targeted', uid: t, by: p.id, spell: obj.uid });
-      if (!obj.token) startCascade(game, p, obj, cascadeCount(card)); // Cascade (cascade.js): a choice that holds the stack
+      if (!obj.token && !faceDownCast) startCascade(game, p, obj, cascadeCount(card)); // Cascade (cascade.js): a choice that holds the stack
     }
     if (fromCommand) {
       p.commanderCasts += 1;

@@ -978,7 +978,7 @@ function staticLine(line) {
   // "~ attacks each combat if able", "Juggernauts you control attack each combat if able"
   let ae = /^~ attacks each combat if able\.$/.exec(line);
   if (ae) return [{ grant: ['attacksEachCombat'], filter: 'creature.self' }];
-  if ((ae = /^(Other )?([A-Z][a-z]+) you control attack each combat if able\.$/.exec(line)) && !/^(Creatures|Artifacts|Tokens)$/.test(ae[2])) return [{ grant: ['attacksEachCombat'], filter: ['creature', 'you', ae[1] ? 'other' : null, SINGULAR(ae[2])].filter(Boolean).join('.') }];
+  if ((ae = /^(Other )?([A-Z][a-z]+)(?: creatures)? you control attack each combat if able\.$/.exec(line)) && !/^(Creatures|Artifacts|Tokens)$/.test(ae[2])) return [{ grant: ['attacksEachCombat'], filter: ['creature', 'you', ae[1] ? 'other' : null, SINGULAR(ae[2])].filter(Boolean).join('.') }];
   // "As long as you have an enduring story, creatures you control get +1/+1.": any static below, with a condition
   const al = /^As long as ([^,]+), (?!~ )(.+)$/.exec(line);
   if (al) {
@@ -1496,7 +1496,13 @@ function draftScriptX(card) {
     if (!spell && (m = /^Creatures can't attack you unless their controller pays \{(\d+)\} for each creature they control that's attacking you\.$/.exec(line))) { (script.static ||= []).push({ attackTax: Number(m[1]) }); did = true; continue; }
     if (!spell && /^You have no maximum hand size\.$/.test(line)) { (script.static ||= []).push({ noMaxHandSize: true }); did = true; continue; }
     if (spell && /^Overload (\{[^}]+\})+$/.test(line)) { overload = true; continue; }
-    if (/^(Flashback|Spectacle|Web-slinging)(?: |—)(\{[^}]+\})+(?:, [Pp]ay \d+ life)?\.?$/.test(line)) continue; // alternative costs: keywords.js
+    if (/^(Flashback|Spectacle|Web-slinging|Morph)(?: |—)(\{[^}]+\})+(?:, [Pp]ay \d+ life)?\.?$/.test(line)) continue; // alternative costs: keywords.js
+    if (/^Escape—(\{[^}]+\})+, [Ee]xile (\w+) other cards? from your graveyard\.$/.test(line)) continue; // keywords.js escape
+    if (!spell && /^(?:~|This (?:creature|permanent|artifact|enchantment)) escapes with (an?|one|two|three|four|five|\d+) (\+1\/\+1|[a-z]+) counters? on it\.$/.test(line)) continue; // zones.js
+    // Theros gods: "As long as your devotion to red is less than five, ~ isn't a creature." (layers.js)
+    if (!spell && (m = /^As long as your devotion to (white|blue|black|red|green)(?: and (white|blue|black|red|green))? is less than (\w+), (?:~|[A-Z][a-z]+) isn't a creature\.$/.exec(line))) {
+      (script.static ||= []).push({ devotionCreature: { colors: [m[1], m[2]].filter(Boolean).map((c) => COLOR[c]), n: num(m[3]) }, filter: 'self' }); did = true; continue;
+    }
     if (!spell && /^Evoke (\{[^}]+\})+$/.test(line)) { (script.triggers ||= []).push({ on: 'etb', if: 'evoked', text: 'Evoked: sacrifice it.', do: [{ sacrifice: 'self' }] }); continue; }
     if (!spell && /^Equip (\{[^}]+\})+$/.test(line) && /\bEquipment\b/.test(type)) continue; // keywords.js
     if (!spell && /^Crew \d+$/.test(line) && /\bVehicle\b/.test(type)) { did = true; continue; } // keywords.js

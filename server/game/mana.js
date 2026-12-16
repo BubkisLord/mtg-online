@@ -682,8 +682,10 @@ export function altCostsFor(game, pid, card, o = null) {
     const alt = def?.alt?.(card.text || '');
     if (!alt) continue;
     const ok = (def.if !== 'opponentLostLife' || game.players.some((x) => x.id !== pid && !x.lost && x.lostLifeThisTurn))
-      && (def.if !== 'tappedCreature' || game.zones.battlefield.some((u) => { const x = game.objects.get(u); return x.controller === pid && x.tapped && /\bCreature\b/.test(characteristics(game, x).type); })) && (!alt.life || (game.playerById(pid)?.life ?? 0) >= alt.life);
-    out.push({ alt: k, cost: alt.cost, from: def.from || 'hand', ok, ...(alt.life && { life: alt.life }) });
+      && (def.if !== 'tappedCreature' || game.zones.battlefield.some((u) => { const x = game.objects.get(u); return x.controller === pid && x.tapped && /\bCreature\b/.test(characteristics(game, x).type); })) && (!alt.life || (game.playerById(pid)?.life ?? 0) >= alt.life)
+      // escape: enough other cards in your graveyard to exile
+      && (def.if !== 'escapeExile' || (game.zones.byPlayer[pid]?.graveyard || []).filter((u) => u !== o?.uid).length >= (alt.exileOthers || 0));
+    out.push({ alt: k, cost: alt.cost, from: def.from || 'hand', ok, ...(alt.life && { life: alt.life }), ...(alt.faceDown && { faceDown: true, morph: alt.morph }), ...(alt.exileOthers && { exileOthers: alt.exileOthers }) });
   }
   // Aftermath (a split card): its second half is cast only from your graveyard, then exiled
   if ((card.keywords || []).some((w) => /^aftermath$/i.test(w)) && card.faces?.[1]) out.push({ alt: 'aftermath', cost: card.faces[1].cost, from: 'graveyard', ok: true, face: 1 });
@@ -777,12 +779,12 @@ export function castableFor(game, pid) {
   for (const uid of z.graveyard) {
     const o = game.objects.get(uid);
     const card = game.card(o.card);
-    const fb = altCostsFor(game, pid, card).filter((a) => a.from === 'graveyard');
+    const fb = altCostsFor(game, pid, card, o).filter((a) => a.from === 'graveyard');
     if (!fb.length) continue;
     const fi = fb[0].face || 0; // aftermath: the second half
     const f = castFaces(card)[fi];
     const late = timingProblem(game, pid, card, f);
-    const alts = fb.map((a) => ({ ...a, met: true, ok: maxX(game, p, o, fi, a.cost) >= 0 }));
+    const alts = fb.map((a) => ({ ...a, met: a.ok !== false, ok: a.ok !== false && maxX(game, p, o, fi, a.cost) >= 0 }));
     out[uid] = [{ face: fi, name: f.name, cost: alts[0].cost, ok: alts.some((a) => a.ok), now: !late, late, maxX: 0, hasX: false, permanent: isPermanentType(f.type), alts, normal: false, from: 'graveyard' }];
   }
   return out;

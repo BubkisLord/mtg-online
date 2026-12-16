@@ -16,7 +16,7 @@
 import { GameError } from './errors.js';
 import { moveObject, newObject, removeObject, zoneList, searchPut, graveyardPut, exileCountered } from './zones.js';
 import { runEffect, EFFECTS, regenStops } from './effects.js';
-import { characteristics, scriptOf, faceOf, hasKeyword, allStatics, ringBearerOf, withStaticsMemo } from './layers.js';
+import { characteristics, scriptOf, faceOf, hasKeyword, allStatics, ringBearerOf, withStaticsMemo, devotionTo } from './layers.js';
 import { legalTargets, targetCount, targetName, targetWord, pickTargets, slotTargets, canTarget } from './targets.js';
 import { matches, countOf, handCardFits, withAmounts } from './targets-filter.js';
 import { KEYWORDS } from '../cards/keywords.js';
@@ -381,6 +381,8 @@ export function checkIf(game, cond, ctx) {
   if (Array.isArray(cond)) return cond.every((c) => checkIf(game, c, ctx));
   if (typeof cond === 'object') return checkObjectIf(game, cond, ctx);
   if (cond === 'evoked') return !!game.objects.get(ctx.source)?.evoked;
+  if (cond === 'echoDue') return !!game.objects.get(ctx.source)?.echoDue; // echo: it came under your control since your last upkeep
+  if (cond === 'escaped') return !!game.objects.get(ctx.source)?.escaped;
   if (cond === 'morbid') return !!game.turn?.creatureDied;
   if (cond === 'selfUntapped') return game.objects.get(ctx.source)?.tapped === false; // "When this land enters untapped
   if (cond === 'noPlusCounters') return !(ctx.event?.counters?.['+1/+1'] > 0);
@@ -413,6 +415,10 @@ function checkObjectIf(game, c, ctx) {
   const me = ctx.controller;
   const count = (f) => game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => matches(game, f, o, { controller: me, source: ctx.source })).length;
   if (c.control) return count(c.control) >= (c.n ?? 1);
+  // Field of the Dead: "if you control seven or more lands with different names"
+  if (c.differentNames) return new Set(game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => matches(game, c.differentNames.filter, o, { controller: me, source: ctx.source })).map((o) => game.cardName(o))).size >= c.differentNames.n;
+  // "as long as your devotion to red is five or more"
+  if (c.devotion) return devotionTo(game, me, c.devotion.colors) >= c.devotion.n;
   if (c.controlNone) return count(c.controlNone) === 0;
   if (c.noMonarch) return !game.monarch;
   if (c.activeIsMonarch) return !!game.monarch && game.turn?.active === game.monarch;
@@ -729,6 +735,11 @@ export function activatedOf(game, o) {
     for (const def of scriptOf(game, o)?.activated || []) if (def.from === o.zone) out.push(def);
     return out.map((def, index) => ({ index, def, text: def.text || costLabel(def.cost) }));
   }
+  // Morph: a face-down permanent of yours turns face up for its morph cost, any time (a special action)
+  if (o.zone === 'battlefield' && o.faceDown && !o.token) {
+    const m = /^Morph ((?:\{[^}]+\})+)/m.exec(game.card(o.card)?.text || '');
+    return m ? [{ index: 0, def: { cost: m[1], turnFaceUp: true, text: `Turn it face up (morph ${m[1]})` }, text: `Turn it face up (morph ${m[1]})` }] : [];
+  }
   if (o.zone !== 'battlefield' || o.faceDown) return [];
   const out = [];
   const script = scriptOf(game, o);
@@ -920,6 +931,12 @@ export function activate(game, p, a) {
   const payment = solve(cost, { pool: poolFor(game, p), sources, life: p.life, x });
   if (!payment) throw new GameError(`Not enough mana to activate that (${costText(cost)})`);
   applyPayment(game, p, payment);
+  if (ab.def.turnFaceUp) { // morph: a special action, so nothing goes on the stack
+    o.faceDown = false;
+    game.emit('flip', { uid: o.uid, faceDown: false, card: o.card, text: `${p.name} turned a face-down creature face up for its morph cost: ${game.cardName(o)}.` }, { by: p.id });
+    record(game, { type: 'turnedFaceUp', uid: o.uid, pid: p.id });
+    return;
+  }
   if (c.tap) o.tapped = true;
   if (ab.def.lifeCost != null) p.life -= lifeCostOf(game, p, ab.def);
   if (ab.def.removeCounters) { const { kind, n } = ab.def.removeCounters; o.counters[kind] = (o.counters[kind] || 0) - n; if (o.counters[kind] <= 0) delete o.counters[kind]; }

@@ -14,7 +14,7 @@
 //
 //   matches(game, filter, target, ctx) -> boolean
 //     target: an object, or a player id; ctx: { source: uid, controller: pid }
-import { faceOf, characteristics, KEYWORD_WORDS } from './layers.js';
+import { faceOf, characteristics, KEYWORD_WORDS, devotionTo } from './layers.js';
 
 const COLOR = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' };
 const TYPE_WORDS = ['creature', 'land', 'artifact', 'enchantment', 'planeswalker', 'instant', 'sorcery', 'battle'];
@@ -244,6 +244,11 @@ export function countOf(game, spec, ctx = {}) {
   if (spec === 'opponents') return game.players.filter((p) => !p.lost && p.id !== ctx.controller).length;
   // how many times the spell (or the permanent it became) was kicked
   // Converge: the colors of mana spent to cast the spell (or the permanent it became)
+  // Prossh: "X is the amount of mana spent to cast it"; Hydroid Krasis: "half X, rounded down" (a cast trigger's spell)
+  if (spec === 'eventManaSpent') return game.objects.get(ctx.event?.uid)?.manaSpent || 0;
+  if (spec === 'eventHalfX') return Math.floor((game.objects.get(ctx.event?.uid)?.x || 0) / 2);
+  // "equal to your devotion to red" ('devotion:R', 'devotion:WB')
+  if (String(spec).startsWith('devotion:')) return devotionTo(game, ctx.controller, spec.slice('devotion:'.length).split(''));
   if (spec === 'colorsSpent') return (game.objects.get(ctx.stackUid)?.colorsSpent ?? game.objects.get(ctx.source)?.colorsSpent) || 0;
   if (spec === 'kicked') return (game.objects.get(ctx.stackUid)?.kicked ?? game.objects.get(ctx.source)?.kicked) || 0;
   let n = 0;
