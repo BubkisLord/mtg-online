@@ -208,7 +208,9 @@ test('morph: cast face down for {3} as a hidden 2/2, then turned face up for its
   const fd = g.zones.battlefield.find((x) => obj(g, x).faceDown);
   assert.ok(fd, 'a face-down creature');
   assert.deepEqual([C(g, fd).power, C(g, fd).toughness], [2, 2]);
-  assert.ok(!JSON.stringify(g.stateFor(b.id)).includes('Grim Haruspex'), 'the opponent can’t see what it is');
+  const view = g.stateFor(b.id); // b's own hand may hold a copy, so look at the object and the log only
+  assert.ok(view.objects[fd], 'b sees a face-down object');
+  assert.ok(!JSON.stringify([view.objects[fd], view.log]).includes('Grim Haruspex'), 'the opponent can’t see what it is');
   put(g, a.id, 'Swamp'); // fresh {B} for the morph cost
   activate(g, a.id, fd, 'Turn it face up');
   assert.equal(obj(g, fd).faceDown, false);
