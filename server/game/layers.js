@@ -89,9 +89,25 @@ function copiedFace(game, o) {
 }
 
 // The script of what an object shows (a token's own, if it has one; a face-down card none).
-export function scriptOf(game, o) {
+// `lost` (lostAbilities) may be passed by a caller asking about many permanents at once.
+export function scriptOf(game, o, lost = null) {
+  const s = baseScript(game, o);
+  return s && !lostHere(game, o, lost) ? s : null;
+}
+// One part of scriptOf(game, o) (`scriptPart(game, o, 'station')` is scriptOf(game, o)?.station): the
+// "loses all abilities" check reads the battlefield, so it's only made when the script has that part.
+export function scriptPart(game, o, key, lost = null) {
+  const v = baseScript(game, o)?.[key];
+  return v === undefined || lostHere(game, o, lost) ? undefined : v;
+}
+function lostHere(game, o, lost) {
+  if (o.zone !== 'battlefield') return false;
+  const known = lost || memoLost(game);
+  return known ? known.has(o.uid) : abilitiesLost(game, o);
+}
+// the script before abilities are lost
+function baseScript(game, o) {
   if (!o || o.faceDown) return null;
-  if (o.zone === 'battlefield' && abilitiesLost(game, o)) return null;
   const cp = copyOf(o);
   if (cp) return scriptOf(game, { card: cp.card, token: cp.token, face: cp.face || 0 });
   if (o.token && !o.token.spellCopy) return o.token.script || null;
@@ -103,14 +119,32 @@ export function scriptOf(game, o) {
 
 // "Enchanted creature … loses all abilities" (Lignify): an Aura on it with { loseAbilities } in its
 // script (read straight from the Aura's card, so it can't loop through scriptOf)
+const losesAbilities = (game, x) => {
+  if (x.token || x.faceDown) return false;
+  const card = game.card(x.card);
+  return (scriptByName(card?.name, card)?.static || []).some((s) => s.loseAbilities);
+};
 function abilitiesLost(game, o) {
   for (const u of game.zones?.battlefield || []) {
     const x = game.objects.get(u);
-    if (x?.attachedTo !== o.uid || x.token || x.faceDown) continue;
-    const card = game.card(x.card);
-    if ((scriptByName(card?.name, card)?.static || []).some((s) => s.loseAbilities)) return true;
+    if (x?.attachedTo === o.uid && losesAbilities(game, x)) return true;
   }
   return false;
+}
+// The permanents that have lost all abilities, in one pass over the battlefield (for a caller about to
+// ask scriptOf about every permanent: asking one at a time reads the whole battlefield each time).
+export function lostAbilities(game) {
+  const out = new Set();
+  for (const u of game.zones?.battlefield || []) {
+    const x = game.objects.get(u);
+    if (x?.attachedTo && losesAbilities(game, x)) out.add(x.attachedTo);
+  }
+  return out;
+}
+// while the statics are memoised (a read-only pass), the same set is read once
+function memoLost(game) {
+  if (staticsMemo?.game !== game) return null;
+  return (staticsMemo.lost ??= lostAbilities(game));
 }
 
 // Every static ability on the battlefield: [{ ...ability, source: uid, controller }].
@@ -142,9 +176,10 @@ function readStatics(game) {
     if (!gs || (gs.ifControl && !game.zones.battlefield.some((u) => { const x = game.objects.get(u); return x.controller === p.id && new RegExp(`\\b${gs.ifControl}\\b`).test(game.card(x.card)?.type || x.token?.types || ''); }))) continue; // printed types: no layers here
     for (const ab of gs.static) out.push({ ...ab, source: uid, controller: p.id });
   }
+  const lost = lostAbilities(game);
   for (const uid of game.zones.battlefield) {
     const o = game.objects.get(uid);
-    for (const ab of scriptOf(game, o)?.static || []) {
+    for (const ab of scriptOf(game, o, lost)?.static || []) {
       if (ab.if && (readingIf || !holds(game, ab.if, uid, o.controller))) continue;
       out.push({ ...ab, source: uid, controller: o.controller });
     }
@@ -200,7 +235,7 @@ function compute(game, o) {
   const c = { name: f.name, type: String(f.type), creature: isCreatureType(String(f.type)), keywords, colors: o.addColors?.length ? [...new Set([...(f.colors || []), ...o.addColors])] : f.colors, text: f.text, power: null, toughness: null };
   // a crewed Vehicle (or anything that "becomes an artifact creature until end of turn")
   // a Spacecraft is an artifact creature once it has enough charge counters ("It's an artifact creature at 8+")
-  const station = o.zone === 'battlefield' && scriptOf(game, o)?.station;
+  const station = o.zone === 'battlefield' && scriptPart(game, o, 'station');
   if (station?.creatureAt != null && !c.creature && (o.counters?.charge || 0) >= station.creatureAt) { c.creature = true; c.type = c.type.replace(/\bArtifact\b/, 'Artifact Creature'); }
   if (o.temp?.creature && !c.creature) { c.creature = true; c.type = c.type.replace(/^((?:Legendary )?(?:Artifact ))?/, (x) => `${x || 'Artifact '}Creature `).replace(/\s+/g, ' '); }
   const onField = o.zone === 'battlefield';
@@ -235,7 +270,7 @@ function compute(game, o) {
   for (const s of statics) if (s.setSubtype && matches(game, s.filter, o, s)) c.type = `${c.type.split(/\s*—\s*/)[0]} — ${s.setSubtype}`;
   // a characteristic-defining P/T ("~'s power and toughness are each equal to the number of artifacts
   // you control", layer 7a); while it's being counted, it reads as 0 (a count can include itself)
-  const cda = !o.temp?.pt && !anim?.pt && !copyOf(o) && scriptOf(game, o)?.cdaPt;
+  const cda = !o.temp?.pt && !anim?.pt && !copyOf(o) && scriptPart(game, o, 'cdaPt');
   if (cda) {
     let n = 0;
     if (!cdaReading.has(o.uid)) { cdaReading.add(o.uid); try { n = countOf(game, cda.count, { controller: o.controller, source: o.uid }); } finally { cdaReading.delete(o.uid); } }

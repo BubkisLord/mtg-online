@@ -1,6 +1,7 @@
 // HTTP API (everything under /api/ except login): decks, cards, profiles, card data.
 // index.js owns the HTTP server, login gate and WebSockets; this file owns the routes.
 import { Game, MODES } from './game/engine.js';
+import { readPlays, playsOf, mostPlayed } from './deck-plays-store.js';
 import { listDeckObjects, summary, getDeck, saveDeck, saveCosmetics, deleteDeck, DeckError } from './decks-store.js';
 import { printsOf } from './scryfall/prints.js';
 import { readSleeve, saveSleeve, readArt, saveArt } from './profiles-store.js';
@@ -21,7 +22,7 @@ export function makeApi({ getDb, auth, games, anyoneHere, refreshCards, isImport
 function deckForClient(d, who) {
     const nameOf = (ref) => db.get(ref)?.name || ref;
     const mode = d.format === 'commander' ? MODES.commander : MODES['1v1'];
-    return { ...d, mine: d.owner === who.player?.id, check: checkDeck(d, mode, db), text: exportDeckText(d, nameOf) };
+    return { ...d, mine: d.owner === who.player?.id, check: checkDeck(d, mode, db), text: exportDeckText(d, nameOf), played: playsOf(d.id) };
   }
   
   // What the library and the waiting room show for each deck without opening it: colour identity,
@@ -61,7 +62,14 @@ function deckForClient(d, who) {
     const [id, sub] = rest.split('/').map(decodeURIComponent);
     const me = who.player?.id || null;
     if (!me && req.method !== 'GET') throw new HttpError(403, 'Spectators can only look');
-    if (req.method === 'GET' && !id) return json(res, 200, listDeckObjects().map((d) => ({ ...librarySummary(d), mine: !!me && d.owner === me, shelf: shelfOf(d, me) })));
+    if (req.method === 'GET' && !id) {
+      const plays = readPlays(); // people's plays per deck (deck-plays-store.js), so the library can sort by them
+      return json(res, 200, listDeckObjects().map((d) => ({ ...librarySummary(d), mine: !!me && d.owner === me, shelf: shelfOf(d, me), plays: plays.decks[d.id]?.plays || 0, wins: plays.decks[d.id]?.wins || 0 })));
+    }
+    if (req.method === 'GET' && id === 'most-played') { // ?limit=20&bots=1&mode=commander: decks ranked by plays
+      const q = url.searchParams;
+      return json(res, 200, mostPlayed({ limit: Number(q.get('limit')) || 20, bots: q.get('bots') === '1', mode: q.get('mode') || null }));
+    }
     if (req.method === 'POST' && id === 'check') { // legality of an unsaved deck (the deckbuilder, live)
       const body = await readBody(req);
       let deck;

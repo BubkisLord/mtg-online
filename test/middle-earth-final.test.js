@@ -359,7 +359,11 @@ test("Gríma: the defending player exiles to an instant or sorcery, castable fre
   const lib = zone(g, b.id, 'library');
   const shock = [...g.objects.values()].find((o) => o.owner === b.id && g.cardName(o) === 'Shock' && o.zone === 'library');
   if (!shock) return;
-  lib.splice(lib.indexOf(shock.uid), 1); lib.splice(2, 0, shock.uid);
+  lib.splice(lib.indexOf(shock.uid), 1);
+  // two cards that aren't instants or sorceries on top (the seeded shuffle may put one there), then Shock
+  const other = lib.filter((u) => !/\b(Instant|Sorcery)\b/.test(g.card(obj(g, u).card)?.type || '')).slice(0, 2);
+  for (const u of other) lib.splice(lib.indexOf(u), 1);
+  lib.unshift(...other); lib.splice(2, 0, shock.uid);
   EFFECTS.grimaExile(g, { controller: a.id, source: gr, targets: [], part: {}, event: { player: b.id }, name: 'Gríma' });
   const hit = [...g.objects.values()].find((o) => o.zone === 'exile' && o.playableBy?.pid === a.id);
   assert.equal(g.cardName(hit), 'Shock');

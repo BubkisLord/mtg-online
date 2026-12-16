@@ -29,11 +29,20 @@ const { playing, obj, zone, put, choiceOf, toHand } = T;
 const draft = (n) => scriptByName(n, db.named(n));
 const acts = (n) => handActions(db.named(n), scriptInfo(db.named(n)));
 const names = (g, us) => us.map((u) => g.cardName(obj(g, u)));
-// stack the top of a's library with these cards, in order
+// stack the top of a's library with these cards, in order (a copy that was drawn, by the seeded opening
+// hand or an earlier step, goes back to the library first)
 function stack(g, pid, ...want) {
   const lib = zone(g, pid, 'library');
   const used = [];
-  for (const n of want) used.push(lib.find((x) => !used.includes(x) && g.cardName(obj(g, x)) === n));
+  const find = (n) => lib.find((x) => !used.includes(x) && g.cardName(obj(g, x)) === n);
+  for (const n of want) {
+    if (!find(n)) {
+      const drawn = zone(g, pid, 'hand').find((x) => g.cardName(obj(g, x)) === n);
+      assert.ok(drawn, `${n} is in the library or the hand`);
+      g.act(pid, { type: 'move', uid: drawn, to: 'library', index: -1 });
+    }
+    used.push(find(n));
+  }
   for (const u of used) lib.splice(lib.indexOf(u), 1);
   lib.unshift(...used);
   return used;

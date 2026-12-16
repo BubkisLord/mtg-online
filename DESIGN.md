@@ -594,6 +594,7 @@ Networking stays exactly as Clank does it: one Node server on the host's machine
 - Games in progress are written to `data/games/` after every turn, so a server restart resumes them.
 - A lobby or game with no connected players for 10 minutes (`EMPTY_GAME_MS`) is removed, save and all. Each save carries a generation number (`GAMES_GEN` in `server/games-store.js`); raising it removes every older save at the next start, which is how games from before a breaking change are cleared out.
 - Game records feed Clank's profile pages: win rate by deck, most-played cards, and how often counters resolved.
+- Deck play counts are kept in `data/deck-plays.json` (`server/deck-plays-store.js`), apart from the deck files so a count never bumps a deck's version: each seat that starts a game with a library deck is one play (a rematch is a new play), people's and bots' seats counted apart, with wins, plays per mode and the last play. Practice, lesson and Tutorial games aren't counted. The library list carries each deck's `plays`, a deck's own page carries `played`, and `GET /api/decks/most-played?limit=&bots=1&mode=` ranks them.
 
 ## Hosting and security
 
@@ -873,6 +874,12 @@ Simplifications, for now: attack triggers resolve before blockers are declared (
 - [x] The coach explains the keywords in a fight (flying, reach, vigilance, first and double strike, trample, deathtouch, lifelink, menace, defender, prowess) on its attack, block and cast tips, two at most. The lobby's Learn tile opens the Learn tab, which lists the lessons.
 - [x] Rework after Mitchell tried it (15 Dec 2026): a guided Tutorial game and the short tutorials on the main screen, a glow on what to click, one small Rules button in previews instead of the wiki chips, no Learn tile or lesson lists in the wiki (`test/tutorial.test.js`).
 - [ ] Try the Tutorial, the short tutorials and the wiki on screen: none of the rework has been seen in a browser yet (the tests drive the engine and the server only).
+
+*Stats (16 Dec 2026)*
+
+- [x] A play counter for each deck (`server/deck-plays-store.js`, `test/deck-plays.test.js`): one play per seat each time a game starts, bots apart, plus wins, plays per mode and the last play, so the most-played decks can be ranked (`GET /api/decks/most-played`).
+- [x] Show the ranking: a Shelves / Most played switch in the deck library (one list, most played first, "Played N times" on each tile; the choice is remembered), and on the main screen's record "Your most played" (your finished games) beside "The table’s most played" (every game started). *(Not yet seen in a browser: no headless browser here.)*
+- [x] Each deck's own page in the deck builder has an "At the table" stats section: games played, wins, win rate (of finished games; the counts also keep `finished`), the last game, plays by mode, and bots' games apart. *(Not yet seen in a browser.)*
 
 ## Risks and decisions
 

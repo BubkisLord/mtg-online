@@ -115,7 +115,13 @@ document.addEventListener('contextmenu', async (e) => {
 });
 
 // ================================================================ library
-const lib = { q: '', colours: new Set(), format: 'all', all: new Set() };
+// order: 'shelves' (by kind of deck) or 'played' (one list, most played first: people's plays, server/deck-plays-store.js)
+const ORDER_KEY = 'mtg.lib.order';
+const lib = { q: '', colours: new Set(), format: 'all', all: new Set(), order: (() => { try { return localStorage.getItem(ORDER_KEY) === 'played' ? 'played' : 'shelves'; } catch { return 'shelves'; } })() };
+const MOST_PLAYED = 'Most played';
+// The order of the "Most played" list, as GET /api/decks/most-played ranks: plays, then wins, then name.
+export const byPlays = (a, b) => (b.plays || 0) - (a.plays || 0) || (b.wins || 0) - (a.wins || 0) || a.name.localeCompare(b.name);
+const playedText = (n) => (n === 1 ? 'Played once' : `Played ${n} times`);
 // Shelves fold away, and remember it. A shelf of more than SHELF_CAP_OVER shows its first SHELF_CAP decks until "Show all".
 const SHELF_CAP = 8, SHELF_CAP_OVER = 12;
 const SHELF_KEY = 'mtg.lib.closed';
@@ -129,6 +135,7 @@ const SHELF_NOTE = {
   'Commander precons': 'Magic’s own worlds, 100-card singleton',
   '60-card precons': 'Magic’s own worlds, for 1v1 and free-for-all',
   'Universes Beyond': 'Crossovers: Final Fantasy, Marvel, Star Trek and more',
+  [MOST_PLAYED]: 'Every deck the table has played, the most played first (bots’ games aside)',
 };
 function buildLibrary() {
   $('decks').innerHTML = `
@@ -144,6 +151,7 @@ function buildLibrary() {
     <div class="lib-tools">
       <div class="search">${icon('search')}<input id="libSearch" class="input" placeholder="Search decks by name or tag" spellcheck="false" aria-label="Search decks"></div>
       <div class="colour-filter" role="group" aria-label="Colours">${[...WUBRG, 'C'].map((c) => `<button data-colour="${c}" title="${COLOUR_NAME[c]}" aria-pressed="false">${sym(c, COLOUR_NAME[c])}</button>`).join('')}</div>
+      <div class="seg" role="radiogroup" aria-label="Order">${[['shelves', 'Shelves'], ['played', 'Most played']].map(([v, l]) => `<button type="button" role="radio" aria-checked="${v === lib.order}" data-order="${v}" class="${v === lib.order ? 'on' : ''}"${v === 'played' ? ' title="Every deck in one list, the ones the table has played most first"' : ''}>${l}</button>`).join('')}</div>
       <div class="seg" role="radiogroup" aria-label="Format">${[['all', 'All formats'], ['constructed', 'Constructed'], ['commander', 'Commander']].map(([v, l]) => `<button type="button" role="radio" aria-checked="${v === 'all'}" data-format="${v}" class="${v === 'all' ? 'on' : ''}">${l}</button>`).join('')}</div>
       <span class="spacer"></span>
       <button class="btn ghost sm hidden" id="libClear">${icon('x')}Clear filters</button>
@@ -162,6 +170,11 @@ function buildLibrary() {
     renderLibrary();
   };
   for (const b of $('decks').querySelectorAll('[data-format]')) b.onclick = () => { lib.format = b.dataset.format; renderLibrary(); };
+  for (const b of $('decks').querySelectorAll('[data-order]')) b.onclick = () => {
+    lib.order = b.dataset.order === 'played' ? 'played' : 'shelves';
+    try { localStorage.setItem(ORDER_KEY, lib.order); } catch { /* private mode */ }
+    renderLibrary();
+  };
   $('libClear').onclick = () => { lib.q = ''; lib.colours.clear(); lib.format = 'all'; $('libSearch').value = ''; renderLibrary(); };
   $('libShelves').onclick = (e) => {
     const b = e.target.closest('[data-shelf]'); if (!b) return;
@@ -192,13 +205,18 @@ function renderLibrary() {
   for (const b of $('decks').querySelectorAll('[data-colour]')) { const on = lib.colours.has(b.dataset.colour); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }
   $('decks').querySelector('.colour-filter').classList.toggle('any', lib.colours.size > 0);
   for (const b of $('decks').querySelectorAll('[data-format]')) { const on = b.dataset.format === lib.format; b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on)); }
+  for (const b of $('decks').querySelectorAll('[data-order]')) { const on = b.dataset.order === lib.order; b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on)); }
+  const played = lib.order === 'played';
   const filtered = !!(lib.q || lib.colours.size || lib.format !== 'all');
   $('libClear').classList.toggle('hidden', !filtered);
   const list = decks.filter(libMatch);
   $('libCount').textContent = filtered ? `${list.length} of ${decks.length} decks` : `${decks.length} decks`;
   const groups = {};
-  for (const d of list) (groups[groupOf(d)] ||= []).push(d);
-  if (ctx.ME.player && !filtered) groups['Your decks'] ||= [];
+  if (played) { const ds = list.filter((d) => d.plays > 0).sort(byPlays); if (ds.length) groups[MOST_PLAYED] = ds; }
+  else {
+    for (const d of list) (groups[groupOf(d)] ||= []).push(d);
+    if (ctx.ME.player && !filtered) groups['Your decks'] ||= [];
+  }
   const tile = (d) => {
     const auto = d.scripted || { full: 0, total: d.cards };
     const pct = auto.total ? Math.round((auto.full / auto.total) * 100) : 0;
@@ -212,6 +230,7 @@ function renderLibrary() {
       <span class="info">
         <span class="nm">${esc(d.name)}</span>
         <span class="meta">${friend ? `${avatar(playerName(d.owner), { cls: 'sm', key: d.owner })}<span>${esc(playerName(d.owner))}</span>` : `<span>${d.mine ? `Version ${d.version}` : d.tags?.includes('baseline') ? 'Baseline' : d.source === 'built' ? 'Built deck' : 'Precon'}</span>`}
+          ${played && d.plays ? `<span class="plays num" title="${d.wins || 0} win${d.wins === 1 ? '' : 's'}">${playedText(d.plays)}</span>` : ''}
           ${pct ? `<span class="auto" title="${auto.full} of ${auto.total} cards automated; the rest are played by hand"><span class="bar"><i style="width:${pct}%"></i></span>${pct}% automated</span>` : ''}</span>
       </span>
     </button>`;
@@ -222,10 +241,10 @@ function renderLibrary() {
       <button class="btn" data-import>${icon('upload')}Import a list</button>
       <button class="btn primary" data-new>${icon('plus')}New deck</button>
     </div>`;
-  const order = [...GROUP_ORDER, ...Object.keys(groups).filter((g) => !GROUP_ORDER.includes(g))];
+  const order = played ? Object.keys(groups) : [...GROUP_ORDER, ...Object.keys(groups).filter((g) => !GROUP_ORDER.includes(g))];
   const shown = order.filter((g) => groups[g]);
   // while searching or filtering, every shelf with a match opens, in full
-  const isOpen = (g) => filtered || !closedShelves.has(g);
+  const isOpen = (g) => filtered || played || !closedShelves.has(g);
   const section = (g) => {
     const ds = groups[g];
     if (g === 'Your decks' && !ds.length) return `<section class="lib-group" data-group="${esc(g)}"><h2>${esc(g)}</h2>${firstDeck}</section>`;
@@ -242,10 +261,12 @@ function renderLibrary() {
     </section>`;
   };
   const html = shown.map(section).join('');
-  $('libShelves').innerHTML = shown.length > 2 ? shown.map((g) => `<button class="chip" data-shelf="${esc(g)}">${esc(g)}<span class="n num">${groups[g].length}</span></button>`).join('') : '';
-  $('libGroups').innerHTML = html || `<div class="empty" style="padding:80px 0">${icon('library')}<span>No decks match these filters.</span></div>`;
+  $('libShelves').innerHTML = !played && shown.length > 2 ? shown.map((g) => `<button class="chip" data-shelf="${esc(g)}">${esc(g)}<span class="n num">${groups[g].length}</span></button>`).join('') : '';
+  const none = played && !filtered ? 'No deck has been played yet. Each game a deck starts counts as a play.'
+    : played ? 'None of the decks that match these filters has been played yet.' : 'No decks match these filters.';
+  $('libGroups').innerHTML = html || `<div class="empty" style="padding:80px 0">${icon('library')}<span>${none}</span></div>`;
   for (const b of $('libGroups').querySelectorAll('[data-fold]')) b.onclick = () => {
-    if (filtered) return;
+    if (filtered || played) return;
     const g = b.dataset.fold;
     if (!closedShelves.delete(g)) closedShelves.add(g);
     saveClosed(); renderLibrary();
@@ -365,7 +386,7 @@ function exportDialog() {
 }
 
 // ================================================================ builder
-const B = { id: null, deck: null, mine: true, owner: null, dirty: false, check: null, q: '', colours: new Set(), type: null, mv: null, cmdOnly: false, results: [] };
+const B = { id: null, deck: null, mine: true, owner: null, dirty: false, check: null, played: null, q: '', colours: new Set(), type: null, mv: null, cmdOnly: false, results: [] };
 const blankDeck = () => ({ name: 'Untitled deck', format: 'constructed', commander: null, main: [], sideboard: [], tags: [] });
 
 function buildBuilder() {
@@ -471,13 +492,13 @@ export async function openBuilder(id) {
   closeSampleHand();
   const from = ['waiting', 'lobby', 'decks'].find((x) => !$(x).classList.contains('hidden'));
   if (from || !B.from) B.from = from || 'decks';
-  Object.assign(B, { id: null, deck: blankDeck(), mine: !!ctx.ME.player, owner: ctx.ME.player?.id || null, dirty: false, check: null, version: null });
+  Object.assign(B, { id: null, deck: blankDeck(), mine: !!ctx.ME.player, owner: ctx.ME.player?.id || null, dirty: false, check: null, version: null, played: null });
   ctx.show('builder');
   $('bBack').innerHTML = `${icon('back')}${esc(BACK[B.from].label())}`;
   if (id) {
     try {
       const d = await ctx.api(`/api/decks/${encodeURIComponent(id)}`);
-      Object.assign(B, { id: d.id, mine: !!d.mine, owner: d.owner, version: d.version, check: d.check });
+      Object.assign(B, { id: d.id, mine: !!d.mine, owner: d.owner, version: d.version, check: d.check, played: d.played || null });
       B.deck = { name: d.name, format: d.format, commander: d.commander, partner: d.partner, main: d.main.map((e) => ({ ...e })), sideboard: d.sideboard.map((e) => ({ ...e })), tags: d.tags || [] };
     } catch (e) { ctx.toast(e.message, 'error'); return openLibrary(); }
   }
@@ -790,9 +811,32 @@ function renderStats() {
       <span class="bar"><i style="width:${total ? (full / total) * 100 : 0}%"></i></span>
       <p>${full || partial ? `<b>${full} of ${total}</b> cards fully automated${partial ? `, ${partial} partly` : ''}. The rest play in the sandbox, by hand.` : total ? 'No card in this deck is scripted yet: every card plays in the sandbox, by hand.' : 'Scripted cards play themselves; the rest play in the sandbox, by hand.'}</p>
     </div>${byHandList(byHand)}</div>
+    ${playedSection()}
     ${checks}`;
   $('bStats').querySelector('.by-hand')?.addEventListener('toggle', (ev) => { B.byHandOpen = ev.target.open; });
   if (!B.check) scheduleCheck();
+}
+
+// How this deck has done at the table (server/deck-plays-store.js): games started with it, wins, the
+// win rate of its finished games, the last game and the modes. Bots' games are counted apart.
+const MODE_LABEL = { '1v1': '1v1', ffa: 'Free-for-all', commander: 'Commander' };
+function playedSection() {
+  if (!B.id) return '';
+  const p = B.played || {};
+  const plays = p.plays || 0, wins = p.wins || 0, finished = p.finished || 0, bots = p.botPlays || 0;
+  const head = '<h3>At the table</h3>';
+  if (!plays && !bots) return `<div class="stats-sec">${head}<p class="muted small">Not played yet. Every game this deck starts counts here.</p></div>`;
+  const rate = finished ? `${Math.round((wins / finished) * 100)}%` : '–';
+  const days = p.lastPlayedAt ? Math.floor((Date.now() - new Date(p.lastPlayedAt)) / 86400000) : null;
+  const last = days === null ? '–' : days < 1 ? 'Today' : days < 2 ? 'Yesterday' : days < 60 ? `${days} days ago` : new Date(p.lastPlayedAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+  const modes = Object.entries(p.byMode || {}).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]).map(([m, n]) => `${esc(MODE_LABEL[m] || m)} ${n}`).join(' · ');
+  const unfinished = plays - finished;
+  return `<div class="stats-sec">${head}<div class="facts-grid">
+      <div class="stat"><b class="num">${plays}</b><span>Games played</span></div>
+      <div class="stat"><b class="num">${wins}</b><span>Wins</span></div>
+      <div class="stat" title="${finished ? `${wins} of ${finished} finished game${finished === 1 ? '' : 's'}` : 'No finished games yet'}${unfinished > 0 ? `; ${unfinished} game${unfinished === 1 ? '' : 's'} not finished` : ''}"><b class="num">${rate}</b><span>Win rate</span></div>
+      <div class="stat"><b class="num">${esc(last)}</b><span>Last played</span></div>
+    </div>${modes ? `<p class="muted small played-note">${modes}</p>` : ''}${bots ? `<p class="muted small played-note">Bots played it ${bots === 1 ? 'once' : `${bots} times`} too (${p.botWins || 0} win${p.botWins === 1 ? '' : 's'}), not counted above.</p>` : ''}</div>`;
 }
 
 // The cards in the deck that play by hand (all of it, or the lines the engine doesn't run), partly
@@ -818,7 +862,7 @@ async function save() {
     else if (B.id && !B.dirty) saved = await ctx.api(`/api/decks/${encodeURIComponent(B.id)}/clone`, { method: 'POST', body: '{}' });
     else saved = await ctx.api('/api/decks', { method: 'POST', body: JSON.stringify({ ...body, name: B.id && !B.mine && body.name === B.deck.name ? body.name : body.name }) });
     const copied = B.id && !B.mine;
-    Object.assign(B, { id: saved.id, mine: true, owner: saved.owner, version: saved.version, dirty: false, check: saved.check });
+    Object.assign(B, { id: saved.id, mine: true, owner: saved.owner, version: saved.version, dirty: false, check: saved.check, played: saved.played || null }); // a copy starts its own count
     B.deck.name = saved.name;
     ctx.toast(copied ? `Copied to your decks as “${saved.name}”` : `Saved “${saved.name}”`, 'ok');
     renderBuilderChrome(); renderStats();

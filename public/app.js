@@ -445,7 +445,11 @@ async function loadRecord() {
   try { p = await api(`/api/profile/${encodeURIComponent(ME.player.id)}`); } catch (e) { if (e.status !== 404) { box.innerHTML = `<div class="empty">${icon('error')}<span>Couldn’t load your record.<br>${esc(e.message)}</span></div>`; return; } }
   const games = p?.games || 0, wins = p?.wins || 0;
   const rate = games ? Math.round((wins / games) * 100) : 0;
-  const decks = Object.entries(p?.byDeck || {}).map(([id, d]) => ({ id, ...d })).sort((a, b) => b.games - a.games).slice(0, 3);
+  // Your most played decks (your finished games), and the table's (every game started, server/deck-plays-store.js).
+  const decks = Object.entries(p?.byDeck || {}).map(([id, d]) => ({ id, ...d })).sort((a, b) => b.games - a.games || b.wins - a.wins).slice(0, 3);
+  const table = await api('/api/decks/most-played?limit=3').catch(() => []);
+  const timesText = (n) => (n === 1 ? 'once' : `${n}×`);
+  const tableList = table.length ? `<div><h3>The table’s most played</h3><ul class="mini-list">${table.map((d) => `<li><span class="nm">${esc(d.name || 'Unknown deck')}</span><span class="num" title="Played ${d.plays} time${d.plays === 1 ? '' : 's'}, ${d.wins} win${d.wins === 1 ? '' : 's'}">${timesText(d.plays)}</span></li>`).join('')}</ul></div>` : '';
   const recent = (p?.recent || []).slice(0, 4);
   const ago = (at) => { const m = (Date.now() - new Date(at)) / 60000; return m < 60 ? `${Math.max(1, Math.round(m))} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`; };
   box.innerHTML = `
@@ -456,8 +460,9 @@ async function loadRecord() {
     </div>
     ${games ? `<div class="record-cols">
       <div><h3>Recent</h3><ul class="mini-list">${recent.map((r) => `<li><span class="wl ${r.won ? 'w' : 'l'}" title="${r.won ? 'Won' : 'Lost'}">${r.won ? 'W' : 'L'}</span><span class="nm">${esc(r.deck || 'Unknown deck')} <span class="muted small">· ${esc(modeName(r.mode))}</span></span><span class="num">${ago(r.at)}</span></li>`).join('')}</ul></div>
-      <div><h3>Best decks</h3><ul class="mini-list">${decks.map((d) => `<li><span class="nm">${esc(d.name || 'Unknown deck')}</span><span class="bar" title="${Math.round((d.wins / d.games) * 100)}% wins"><i style="width:${Math.round((d.wins / d.games) * 100)}%"></i></span><span class="num">${d.wins}–${d.games - d.wins}</span></li>`).join('')}</ul></div>
-    </div>` : `<p class="record-empty">${icon('seal')}<span>No finished games yet. Your record starts with your first game.</span></p>`}`;
+      <div><h3>Your most played</h3><ul class="mini-list">${decks.map((d) => `<li><span class="nm">${esc(d.name || 'Unknown deck')}</span><span class="bar" title="${d.games} game${d.games === 1 ? '' : 's'}, ${Math.round((d.wins / d.games) * 100)}% wins"><i style="width:${Math.round((d.wins / d.games) * 100)}%"></i></span><span class="num">${d.wins}–${d.games - d.wins}</span></li>`).join('')}</ul></div>
+      ${tableList}
+    </div>` : `<p class="record-empty">${icon('seal')}<span>No finished games yet. Your record starts with your first game.</span></p>${tableList ? `<div class="record-cols">${tableList}</div>` : ''}`}`;
   moreBelow(box);
 }
 
