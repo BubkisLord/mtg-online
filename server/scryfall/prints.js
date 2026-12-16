@@ -82,14 +82,16 @@ export function cachedPrintStyle(dataDir, oracleId, printId) {
 // /art/p/<oracleId>/<printId>[-face].jpg -> file on disk, fetched once. Only printings in the card's own
 // cached list are served, so the URL can't be turned into a fetch of anything else.
 export async function cachedPrintArt(dataDir, name, { fetchFn = fetch } = {}) {
-  const m = /^([0-9a-f-]{36})\/([0-9a-f-]{36})(?:-(\d))?\.jpg$/.exec(name);
+  const m = /^([0-9a-f-]{36})\/([0-9a-f-]{36})(?:-(\d))?(-full)?\.jpg$/.exec(name);
   if (!m) return null;
-  const [, oracleId, printId, face] = m;
+  const [, oracleId, printId, face, full] = m;
   const print = (await printsOf(dataDir, oracleId, { fetchFn })).find((p) => p.id === printId);
-  const url = face != null ? print?.faces?.[Number(face)] : print?.art;
+  let url = face != null ? print?.faces?.[Number(face)] : print?.art;
+  // -full: the whole printed card (Scryfall's large image), for borderless and full-art printings
+  if (full && url) url = url.replace('/art_crop/', '/large/');
   if (!url || !/^https:\/\/cards\.scryfall\.io\//.test(url)) return null;
   const dir = artDirOf(dataDir);
-  const file = path.join(dir, `${printId}${face != null ? `-${face}` : ''}.jpg`);
+  const file = path.join(dir, `${printId}${face != null ? `-${face}` : ''}${full ? '-full' : ''}.jpg`);
   if (fs.existsSync(file)) return file;
   if (!inflight.has(file)) {
     inflight.set(file, (async () => {
