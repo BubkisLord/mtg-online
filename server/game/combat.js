@@ -10,7 +10,7 @@
 // blockOrder (when it blocked: the attacker deals damage to its blockers in that order), blocked
 // (stays true once blocked). `permanents` is damage to planeswalkers and battles, taken off their
 // loyalty or defence counters.
-import { monarchChanged, regenStops } from './effects.js';
+import { monarchChanged, regenStops, playerShielded } from './effects.js';
 import { GameError } from './errors.js';
 import { staticsOf, lifeGained, cantLose } from './statics.js';
 import { parseCost, solve, manaSources, sourcesFor, applyPayment, poolFor } from './mana.js';
@@ -239,7 +239,7 @@ export function autoDamage(game) {
     dealt(src, n);
   };
   const toPlayer = (src, pid, n) => {
-    if (n <= 0 || muted(src)) return;
+    if (n <= 0 || muted(src) || playerShielded(game, pid, n)) return;
     out.players[pid] = (out.players[pid] || 0) + n;
     (out.bySource ||= []).push({ uid: src.uid, controller: src.controller, player: pid, n });
     if (src.isCommander && src.commanderId) { out.cmd[pid] ||= {}; out.cmd[pid][src.commanderId] = (out.cmd[pid][src.commanderId] || 0) + n; }

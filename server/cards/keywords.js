@@ -107,6 +107,9 @@ export const KEYWORDS = {
   // Improvise: tap artifacts to help pay, each paying {1} (the same convoke action)
   improvise: { glossary: 'improvise', rules: 'casting' },
   flashback: { glossary: 'flashback', rules: 'casting', alt: (text) => altCost(text, 'Flashback'), from: 'graveyard' },
+  dash: { glossary: 'dash', rules: 'casting', alt: (text) => altCost(text, 'Dash') },
+  miracle: { glossary: 'miracle', rules: 'casting' }, // mana.js altCostsFor: the first card drawn this turn
+  aftermath: { glossary: 'aftermath', rules: 'casting' }, // mana.js altCostsFor: the second half, from the graveyard
   evoke: { glossary: 'evoke', rules: 'casting', alt: (text) => altCost(text, 'Evoke') },
   // Overload: cast for this cost, "target" reads "each" (the script's overload part, effects.js scriptFor)
   overload: { glossary: 'overload', rules: 'casting', alt: (text) => altCost(text, 'Overload') },

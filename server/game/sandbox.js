@@ -73,8 +73,10 @@ function touchable(game, p, uid) {
 }
 // How many modes a modal spell takes: [least, most]. "Choose one. If you control a commander as you
 // cast this spell, you may choose both instead." takes two only with a commander on your side.
-export function modeCount(game, script, pid) {
+export function modeCount(game, script, pid, kicked = false) {
   let most = script.choose || 1;
+  // "Choose one. If this spell was kicked, choose any number instead." (Inscription of Abundance)
+  if (script.kickedChooseAny && kicked) return [1, script.modes.length];
   if (script.commanderBoth && game.zones.battlefield.some((u) => { const x = game.objects.get(u); return x.isCommander && x.controller === pid; })) most = 2;
   return [script.chooseMin ?? (script.commanderBoth ? 1 : most), most];
 }
@@ -187,6 +189,7 @@ export const SANDBOX = {
     if (to === 'battlefield' && f && !isPermanentType(f.type)) throw new GameError('Only a permanent spell can go onto the battlefield');
     const x = a.x == null ? 0 : int(a.x, 'X', 0, 99);
     const name = f?.name || game.cardName(o);
+    if (to === 'stack' && (card?.keywords || []).some((w) => /^aftermath$/i.test(w)) && card.faces?.length > 1 && (face === 1) !== (o.zone === 'graveyard')) throw new GameError(face === 1 ? `${name} is cast only from your graveyard (aftermath)` : `${name} is cast from your hand`);
     // Timing: sorcery-speed spells wait for your main phase and an empty stack. `anyway` is the escape
     // for cards that change the rules (flash from another card, "cast as though it had flash").
     // Rebound: cast from exile in its controller's upkeep, without paying its mana cost
@@ -198,14 +201,14 @@ export const SANDBOX = {
     const rebound = transformed || (o.zone === 'exile' && (reboundNow(game, o, p.id) || freeFromExile(game, o, p.id))) // rebound, Hideaway, a Siege's back face: free
       || (o.zone === 'hand' && o.playableBy?.fromHand && o.playableBy.pid === p.id && o.playableBy.turn === game.turn?.number) // Rishkar's Expertise
       || freeYard; // Goblin Dark-Dwellers: free from a graveyard
-    const late = rebound ? null : timingProblem(game, p.id, card, f);
+    const late = rebound || (a.alt === 'miracle' && o.miracle === game.turn?.number) ? null : timingProblem(game, p.id, card, f);
     if (late && !a.anyway) throw new GameError(`${name} can be cast ${late}`);
     // An alternative cost (flashback from a graveyard, evoke, spectacle): named, or flashback by
     // itself for a card cast from a graveyard that has it.
-    const alts = altCostsFor(game, p.id, card);
+    const alts = altCostsFor(game, p.id, card, o);
     let alt = null, webSlung = null;
     if (a.alt != null || (o.zone === 'graveyard' && !freeYard && alts.some((x) => x.from === 'graveyard'))) {
-      alt = alts.find((x) => x.alt === (a.alt ?? 'flashback'));
+      alt = alts.find((x) => x.alt === (a.alt ?? alts.find((y) => y.from === 'graveyard')?.alt ?? 'flashback'));
       if (!alt) throw new GameError(`${name} has no ${a.alt} cost`);
       if ((alt.from === 'graveyard') !== (o.zone === 'graveyard')) throw new GameError(alt.from === 'graveyard' ? `${name} is cast with ${alt.alt} from your graveyard` : `${name} is cast for its ${alt.alt} cost from your hand`);
       if (!alt.ok) throw new GameError(`${name}'s ${alt.alt} cost can be paid only if an opponent lost life this turn`);
@@ -216,10 +219,12 @@ export const SANDBOX = {
     // A modal spell: the modes chosen ({ modes: [i…] }), as many as it says, at most one that targets.
     let modes = null;
     if (script?.modes) {
-      const [least, want] = modeCount(game, script, p.id);
+      const [least, want] = modeCount(game, script, p.id, !!a.kicked);
       const raw = Array.isArray(a.modes) ? a.modes : a.mode != null ? [a.mode] : null;
       if (!raw) throw new GameError(`Choose ${want === 1 ? 'a mode' : `${least === want ? want : `${least} to ${want}`} modes`} for ${name}`);
-      modes = [...new Set(raw.map((m) => int(m, 'mode', 0, script.modes.length - 1)))].sort((m, n) => m - n); // carried out in printed order
+      modes = raw.map((m) => int(m, 'mode', 0, script.modes.length - 1));
+      if (!script.repeatModes) modes = [...new Set(modes)]; // "You may choose the same mode more than once." (Mystic Confluence)
+      modes.sort((m, n) => m - n); // carried out in printed order
       if (modes.length < least || modes.length > want) throw new GameError(`${name}: choose ${want === 1 ? 'one mode' : least === want ? `${want} different modes` : `${least} to ${want} different modes`}`);
       script = withModes(script, modes);
     }
@@ -344,7 +349,8 @@ export const SANDBOX = {
     if (obj && colorsSpent) obj.colorsSpent = colorsSpent;
     if (obj && kicked) obj.kicked = kicked;
     if (obj && sacWas && to === 'stack') obj.sacrificed = [sacWas];
-    if (obj && alt?.alt === 'flashback') obj.flashback = true;
+    if (obj && (alt?.alt === 'flashback' || alt?.alt === 'aftermath')) obj.flashback = true; // exiled as it leaves the stack
+    if (obj && alt?.alt === 'dash') obj.dashed = true; // haste, and back to hand at the next end step (zones.js)
     if (obj && exileAfterFree) obj.exileAfter = true; // "If that spell would be put into your graveyard, exile it instead"
     // Rebound: cast from a hand, it's exiled as it resolves (effects.js / stack.js)
     if (obj && to === 'stack' && from === 'hand' && (card?.keywords || []).some((k) => /^rebound$/i.test(k))) obj.rebound = true;
