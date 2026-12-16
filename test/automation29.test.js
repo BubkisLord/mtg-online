@@ -165,12 +165,13 @@ test('Expressive Iteration: one to hand, one exiled and playable, one on the bot
 test('Cut a Deal: each opponent draws one, you draw one per opponent', () => {
   const { g, a, b, c } = T2.playing(3);
   T2.lands(g, a.id, 'Plains', 'Plains', 'Plains');
+  const deal = T2.toHand(g, a.id, 'Cut a Deal'); // counted after: the seeded hand may hold it already
   const [ha, hb, hc] = [a, b, c].map((p) => T2.zone(g, p.id, 'hand').length);
-  g.act(a.id, { type: 'cast', uid: T2.toHand(g, a.id, 'Cut a Deal') });
+  g.act(a.id, { type: 'cast', uid: deal });
   resolve(g);
   assert.equal(T2.zone(g, b.id, 'hand').length, hb + 1);
   assert.equal(T2.zone(g, c.id, 'hand').length, hc + 1);
-  assert.equal(T2.zone(g, a.id, 'hand').length, ha + 2);
+  assert.equal(T2.zone(g, a.id, 'hand').length, ha - 1 + 2, 'the spell left the hand; two cards came in');
 });
 
 test('Mirage Mirror: a copy of the target until end of turn', () => {
