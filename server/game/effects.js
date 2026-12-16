@@ -25,6 +25,7 @@ import { GameError } from './errors.js';
 import { putCounters } from './counters.js';
 import { lifeGained, staticsOf } from './statics.js';
 import { venture as ventureStep, takeInitiative } from './dungeons.js';
+import { PW_DUET_EFFECTS } from './effects-pw-duet.js';
 
 // The script for an object as it would be cast (face: which half), or null when it is manual.
 // An ability on the stack is its own one-part script.
@@ -94,7 +95,7 @@ const isPlayerId = (game, t) => typeof t === 'string' && !!game.playerById(t);
 const objOf = (game, t) => (typeof t === 'string' ? game.objects.get(t) : t);
 
 // The objects or players an effect acts on.
-function who(game, ctx, to) {
+export function who(game, ctx, to) {
   if (String(to).startsWith('pids:')) return String(to).slice(5).split(',').filter(Boolean); // a set worked out by the effect (Plaguecrafter)
   // "each opponent dealt combat damage this game by a creature named …" (Gollum, Obsessed Stalker)
   if (String(to).startsWith('hitByName:')) return (game.hitByName?.[String(to).slice(10)] || []).filter((pid) => pid !== ctx.controller && !game.playerById(pid)?.lost);
@@ -2087,7 +2088,9 @@ export const EFFECTS = {
     const p = pl(game, ctx.controller);
     if (!p) return null;
     const top = zoneList(game, 'library', p.id).slice(0, spec.n).map((u) => game.objects.get(u));
-    const fit = (o) => spec.kinds.some((w) => new RegExp(`\\b${w}\\b`).test(game.card(o.card)?.type || ''));
+    // kinds: any of these type words ('Permanent': not an instant or sorcery); non: none of these ("nonland permanent cards")
+    const has = (o, w) => (w === 'Permanent' ? !/\b(Instant|Sorcery)\b/.test(game.card(o.card)?.type || '') : new RegExp(`\\b${w}\\b`).test(game.card(o.card)?.type || ''));
+    const fit = (o) => spec.kinds.some((w) => has(o, w)) && !(spec.non || []).some((w) => has(o, w));
     const hit = top.filter(fit), miss = top.filter((o) => !fit(o));
     for (const o of hit) moveObject(game, o, spec.hit || 'hand', { by: null, quiet: true });
     if (spec.miss === 'bottom') { const lib = zoneList(game, 'library', p.id); for (const o of miss) { lib.splice(lib.indexOf(o.uid), 1); lib.push(o.uid); } }
@@ -2532,3 +2535,6 @@ export function responsesFor(game, pid) {
 }
 
 export { targetName };
+
+// Planeswalker effects added by Duet (effects-pw-duet.js)
+Object.assign(EFFECTS, PW_DUET_EFFECTS);

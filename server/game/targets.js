@@ -12,7 +12,9 @@ const WORD = {
   any: 'target (a creature, player or planeswalker)', player: 'player', opponent: 'opponent', creature: 'creature',
   permanent: 'permanent', planeswalker: 'planeswalker', land: 'land', artifact: 'artifact', enchantment: 'enchantment', spell: 'spell', card: 'card',
 };
+const KEYWORD_LIKE = /^(flying|reach|trample|deathtouch|lifelink|vigilance|haste|menace|defender)$/;
 export function targetWord(filter) {
+  if (String(filter).includes(' or ')) return String(filter).split(' or ').map((f) => { const [k, ...q] = f.trim().split('.'); return [...q.filter((w) => /^(tapped|untapped|token)$/.test(w)), targetWord(k), ...(q.some((w) => KEYWORD_LIKE.test(w)) ? [`with ${q.find((w) => KEYWORD_LIKE.test(w))}`] : [])].join(' '); }).join(' or ');
   const [kind, ...q] = String(filter).split('.');
   if (kind === 'spell' && q.includes('creature')) return 'creature spell';
   if (kind === 'spell' && q.includes('noncreature')) return 'noncreature spell';
