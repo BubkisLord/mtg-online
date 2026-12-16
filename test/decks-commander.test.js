@@ -201,7 +201,7 @@ test('Etali exiles from each library to a nonland card its controller may cast f
 
 test('morph: cast face down for {3} as a hidden 2/2, then turned face up for its morph cost', () => {
   const { g, a, b } = playing();
-  lands(g, a.id, 'Mountain', 'Mountain', 'Forest', 'Swamp');
+  lands(g, a.id, 'Mountain', 'Mountain', 'Forest');
   const u = toHand(g, a.id, 'Grim Haruspex');
   g.act(a.id, { type: 'cast', uid: u, alt: 'morph' });
   settle(g);
@@ -209,6 +209,7 @@ test('morph: cast face down for {3} as a hidden 2/2, then turned face up for its
   assert.ok(fd, 'a face-down creature');
   assert.deepEqual([C(g, fd).power, C(g, fd).toughness], [2, 2]);
   assert.ok(!JSON.stringify(g.stateFor(b.id)).includes('Grim Haruspex'), 'the opponent can’t see what it is');
+  put(g, a.id, 'Swamp'); // fresh {B} for the morph cost
   activate(g, a.id, fd, 'Turn it face up');
   assert.equal(obj(g, fd).faceDown, false);
   assert.equal(named(g, fd), 'Grim Haruspex');
