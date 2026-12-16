@@ -595,8 +595,11 @@ function renderWaiting() {
       <div class="seat-state">${p.ready ? `<span class="tag ok">${icon('check').replace('<svg', '<svg style="width:12px;height:12px;margin-right:4px"')}Ready</span>` : `<span class="tag">${p.connected ? 'Not ready' : 'Disconnected'}</span>`}</div>
     </div>`);
   }
-  if (host && n < m.maxPlayers) seatsHtml.push(`<button class="seat add-seat" data-add-seat title="Add a seat (up to ${m.maxPlayers})">${icon('plus')}<span class="seat-open-t">Add a seat</span><span class="muted small">${n} of ${m.maxPlayers}</span></button>`);
-  $('seats').style.gridTemplateColumns = `repeat(${Math.min(4, seatsHtml.length)}, minmax(0, 1fr))`;
+  // the + tile is a narrow column on the right, spanning every row, so it never wraps out of sight
+  const seatTiles = seatsHtml.length, cols = Math.min(4, seatTiles), rows = Math.ceil(seatTiles / cols);
+  const canAdd = host && n < m.maxPlayers;
+  if (canAdd) seatsHtml.push(`<button class="seat add-seat" style="grid-column: ${cols + 1}; grid-row: 1 / span ${rows}" data-add-seat title="Add a seat (up to ${m.maxPlayers})">${icon('plus')}<span class="seat-open-t">Add a seat</span><span class="muted small">${n} of ${m.maxPlayers}</span></button>`);
+  $('seats').style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))${canAdd ? ' 88px' : ''}`;
   $('seats').innerHTML = seatsHtml.join('');
   for (const b of $('seats').querySelectorAll('[data-copy-invite]')) b.onclick = () => copyText($('shareLink').textContent, 'Invite link copied');
   for (const b of $('seats').querySelectorAll('[data-add-bot]')) b.onclick = () => send({ type: 'addBot' });
