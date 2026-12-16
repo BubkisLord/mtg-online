@@ -1,7 +1,7 @@
 // Effects for planeswalkers (and the double-faced creatures that become them), merged into EFFECTS
 // (effects.js). Each is { name(game, ctx, value, eff) }: a string for the log, null for nothing, or
 // { wait } to ask a player and be called again with ctx.answer.
-import { moveObject, zoneList, drawCards } from './zones.js';
+import { moveObject, zoneList, drawCards, shuffleLibrary } from './zones.js';
 import { characteristics } from './layers.js';
 import { matches, manaValueOf } from './targets-filter.js';
 import { who, objOf, pl, EFFECTS } from './effects.js';
@@ -273,6 +273,123 @@ export const PW_EFFECTS = {
     return `creatures that deal combat damage to ${game.cardName(o)} are destroyed until ${game.playerName(ctx.controller)}'s next turn`;
   },
   // A token remembered by uid is exiled (a delayed trigger: "Exile them at the beginning of the next end step")
+  // A delayed "sacrifice it" (Angrath, the Flame-Chained −3), by uid; nothing if it has left
+  sacrificeUid(game, ctx, uid) {
+    const o = game.objects.get(uid);
+    if (!o || o.zone !== 'battlefield') return null;
+    const name = game.cardName(o);
+    moveObject(game, o, 'graveyard', { by: o.controller, quiet: true, sacrifice: true });
+    return `${name} was sacrificed`;
+  },
+  // Angrath −3: "Gain control of target creature until end of turn. Untap it. It gains haste until end of
+  // turn. Sacrifice it at the beginning of the next end step if it has mana value 3 or less."
+  borrowAndMaybeSac(game, ctx, maxMv) {
+    const o = objOf(game, ctx.targets?.[0]);
+    if (!o || o.zone !== 'battlefield') return null;
+    EFFECTS.gainControl(game, ctx, 'eot', { to: 'target' });
+    o.tapped = false;
+    EFFECTS.grantKeyword(game, ctx, 'haste', { to: 'target' });
+    const small = manaValueOf(game, o) <= maxMv;
+    if (small) (game.delayed ||= []).push({ step: 'end', afterTurn: -1, controller: ctx.controller, card: null, do: [{ sacrificeUid: o.uid }], text: `${ctx.name}: sacrifice ${game.cardName(o)}` });
+    return `${game.playerName(ctx.controller)} took ${game.cardName(o)} until end of turn${small ? '; it will be sacrificed at the end step' : ''}`;
+  },
+  // Ral Zarek −7: "Flip five coins. Take an extra turn after this one for each coin that comes up heads."
+  coinExtraTurns(game, ctx, n) {
+    let heads = 0;
+    for (let i = 0; i < n; i++) if (game.random() < 0.5) heads++;
+    for (let i = 0; i < heads; i++) (game.extraTurns ||= []).unshift(ctx.controller);
+    return `${game.playerName(ctx.controller)} flipped ${n} coins: ${heads} heads, ${heads} extra turn${heads === 1 ? '' : 's'}`;
+  },
+  // Jace, the Mind Sculptor +2: "Look at the top card of target player's library. You may put that card
+  // on the bottom of that player's library."
+  lookTopMayBottom(game, ctx) {
+    const pid = (ctx.targets || []).find((t) => game.playerById(t));
+    const top = pid && zoneList(game, 'library', pid)[0];
+    if (!top) return null;
+    const name = game.cardName(game.objects.get(top));
+    if (!ctx.answer) return { wait: { pid: ctx.controller, kind: 'resolve', private: true, prompt: `${ctx.name}: the top card of ${game.playerName(pid)}'s library is ${name}.`, options: [{ value: 'keep', label: 'Leave it on top' }, { value: 'bottom', label: 'Put it on the bottom' }], min: 1, max: 1 } };
+    if ([].concat(ctx.answer)[0] !== 'bottom') return `${game.playerName(ctx.controller)} left the top card of ${game.playerName(pid)}'s library`;
+    const lib = game.zones.byPlayer[pid].library; lib.splice(lib.indexOf(top), 1); lib.push(top);
+    return `${game.playerName(ctx.controller)} put the top card of ${game.playerName(pid)}'s library on the bottom`;
+  },
+  // Jace, the Mind Sculptor −12: "Exile all cards from target player's library, then that player shuffles
+  // their hand into their library."
+  exileLibraryShuffleHand(game, ctx) {
+    const pid = (ctx.targets || []).find((t) => game.playerById(t));
+    if (!pid) return null;
+    for (const u of [...zoneList(game, 'library', pid)]) moveObject(game, game.objects.get(u), 'exile', { by: null, quiet: true });
+    for (const u of [...zoneList(game, 'hand', pid)]) moveObject(game, game.objects.get(u), 'library', { by: null, quiet: true });
+    shuffleLibrary(game, pid);
+    return `${game.playerName(pid)}'s library was exiled and their hand shuffled in`;
+  },
+  // Sorin, Grim Nemesis +1: "Reveal the top card of your library and put that card into your hand. Each
+  // opponent loses life equal to its mana value."
+  revealTopDrain(game, ctx) {
+    const top = zoneList(game, 'library', ctx.controller)[0];
+    if (!top) return null;
+    const o = game.objects.get(top);
+    const mv = manaValueOf(game, o), name = game.cardNameByRef(o.card);
+    moveObject(game, o, 'hand', { by: null, quiet: true });
+    if (mv > 0) EFFECTS.loseLife(game, ctx, mv, { to: 'eachOpponent' });
+    return `${game.playerName(ctx.controller)} revealed ${name} (mana value ${mv}) and put it into their hand`;
+  },
+  // Sorin, Grim Nemesis −9: tokens equal to the highest life total among all players
+  tokensHighestLife(game, ctx, spec) {
+    const n = Math.max(0, ...game.players.filter((p) => !p.lost).map((p) => p.life));
+    return n ? EFFECTS.createToken(game, ctx, { ...spec, n }, {}) : null;
+  },
+  // Jace, the Living Guildpact −8: "Each player shuffles their hand and graveyard into their library. You
+  // draw seven cards."
+  everyoneReshuffles(game, ctx, n) {
+    for (const p of game.players.filter((x) => !x.lost)) {
+      for (const z of ['hand', 'graveyard']) for (const u of [...zoneList(game, z, p.id)]) moveObject(game, game.objects.get(u), 'library', { by: null, quiet: true });
+      shuffleLibrary(game, p.id);
+    }
+    drawCards(game, ctx.controller, n);
+    return `every player shuffled their hand and graveyard into their library; ${game.playerName(ctx.controller)} drew ${n}`;
+  },
+  // Look at the top two, put one into your graveyard (the other stays on top): Jace, the Living Guildpact +1
+  topTwoOneToYard(game, ctx) {
+    const top = zoneList(game, 'library', ctx.controller).slice(0, 2);
+    if (!top.length) return null;
+    if (top.length > 1 && !ctx.answer) return { wait: { pid: ctx.controller, kind: 'resolve', private: true, prompt: `${ctx.name}: put one into your graveyard.`, options: top.map((u) => ({ value: u, label: game.cardName(game.objects.get(u)), card: game.objects.get(u).card })), min: 1, max: 1 } };
+    const pick = top.length === 1 ? top[0] : [].concat(ctx.answer)[0];
+    if (!top.includes(pick)) return null;
+    const name = game.cardName(game.objects.get(pick));
+    moveObject(game, game.objects.get(pick), 'graveyard', { by: null, quiet: true });
+    return `${game.playerName(ctx.controller)} put ${name} into their graveyard`;
+  },
+  // Chandra, Heart of Fire −9: red instants and sorceries from graveyard and library to exile, castable
+  // this turn (all of them: "any number"), then add {R}{R}{R}{R}{R}{R}
+  chandraNine(game, ctx) {
+    const pid = ctx.controller, names = [];
+    for (const z of ['graveyard', 'library']) for (const u of [...zoneList(game, z, pid)]) {
+      const o = game.objects.get(u), c = game.card(o.card);
+      if (!c || !(c.colors || []).includes('R') || !/\b(Instant|Sorcery)\b/.test(c.type || c.faces?.[0]?.type || '')) continue;
+      const { obj } = moveObject(game, o, 'exile', { by: null, quiet: true });
+      if (obj) { obj.playableBy = { pid, turn: game.turn?.number }; names.push(game.cardName(obj)); }
+    }
+    shuffleLibrary(game, pid);
+    EFFECTS.addMana(game, ctx, '{R}{R}{R}{R}{R}{R}', {});
+    return `exiled ${names.length} red instant and sorcery card${names.length === 1 ? '' : 's'} to cast this turn, and added {R}{R}{R}{R}{R}{R}`;
+  },
+  // Angrath −8: "Each opponent loses life equal to the number of cards in their graveyard."
+  loseLifePerGraveyard(game, ctx) {
+    const out = [];
+    for (const p of game.players.filter((x) => !x.lost && x.id !== ctx.controller)) { const n = zoneList(game, 'graveyard', p.id).length; if (n) { p.life -= n; p.lostLifeThisTurn = true; out.push(`${p.name} lost ${n}`); } }
+    return out.join(', ') || null;
+  },
+  // Ajani, Strength of the Pride 0: "If you have at least 15 life more than your starting life total, exile
+  // Ajani and each artifact and creature your opponents control."
+  ajaniPride(game, ctx) {
+    const me = game.playerById(ctx.controller);
+    if (!me || me.life < (game.mode?.life || 20) + 15) return 'not enough life';
+    const src = game.objects.get(ctx.source);
+    const hit = game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => o.controller !== me.id && /\b(Artifact|Creature)\b/.test(characteristics(game, o).type || ''));
+    if (src?.zone === 'battlefield') moveObject(game, src, 'exile', { by: null, quiet: true });
+    for (const o of hit) moveObject(game, o, 'exile', { by: null, quiet: true });
+    return `exiled Ajani and ${hit.length} artifact${hit.length === 1 ? '' : 's'} and creatures`;
+  },
   exileUid(game, ctx, uid) {
     const o = game.objects.get(uid);
     if (!o || o.zone !== 'battlefield') return null;

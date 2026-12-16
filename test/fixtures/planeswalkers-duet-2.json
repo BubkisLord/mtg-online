@@ -1,0 +1,226 @@
+[
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-9300-000000000001",
+  "layout": "normal",
+  "cmc": 4,
+  "colors": [
+   "W"
+  ],
+  "color_identity": [
+   "W"
+  ],
+  "keywords": [],
+  "legalities": {
+   "commander": "legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "mythic",
+  "name": "Ajani, Strength of the Pride",
+  "mana_cost": "{2}{W}{W}",
+  "type_line": "Legendary Planeswalker — Ajani",
+  "oracle_text": "+1: You gain life equal to the number of creatures you control plus the number of planeswalkers you control.\n−2: Create a 2/2 white Cat Soldier creature token named Ajani's Pridemate with \"Whenever you gain life, put a +1/+1 counter on this token.\"\n0: If you have at least 15 life more than your starting life total, exile Ajani and each artifact and creature your opponents control.",
+  "loyalty": "5"
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-9300-000000000002",
+  "layout": "normal",
+  "cmc": 3,
+  "colors": [
+   "R"
+  ],
+  "color_identity": [
+   "R"
+  ],
+  "keywords": [],
+  "legalities": {
+   "commander": "legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "mythic",
+  "name": "Tibalt, Rakish Instigator",
+  "mana_cost": "{2}{R}",
+  "type_line": "Legendary Planeswalker — Tibalt",
+  "oracle_text": "Your opponents can't gain life.\n−2: Create a 1/1 red Devil creature token with \"When this token dies, it deals 1 damage to any target.\"",
+  "loyalty": "5"
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-9300-000000000003",
+  "layout": "normal",
+  "cmc": 5,
+  "colors": [
+   "R"
+  ],
+  "color_identity": [
+   "R"
+  ],
+  "keywords": [],
+  "legalities": {
+   "commander": "legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "mythic",
+  "name": "Chandra, Heart of Fire",
+  "mana_cost": "{3}{R}{R}",
+  "type_line": "Legendary Planeswalker — Chandra",
+  "oracle_text": "+1: Discard your hand, then exile the top three cards of your library. Until end of turn, you may play cards exiled this way.\n+1: Chandra deals 2 damage to any target.\n−9: Search your graveyard and library for any number of red instant and/or sorcery cards, exile them, then shuffle. You may cast them this turn. Add six {R}.",
+  "loyalty": "5"
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-9300-000000000004",
+  "layout": "normal",
+  "cmc": 4,
+  "colors": [
+   "R",
+   "U"
+  ],
+  "color_identity": [
+   "R",
+   "U"
+  ],
+  "keywords": [],
+  "legalities": {
+   "commander": "legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "mythic",
+  "name": "Ral Zarek",
+  "mana_cost": "{2}{U}{R}",
+  "type_line": "Legendary Planeswalker — Ral",
+  "oracle_text": "+1: Tap target permanent, then untap another target permanent.\n−2: Ral Zarek deals 3 damage to any target.\n−7: Flip five coins. Take an extra turn after this one for each coin that comes up heads.",
+  "loyalty": "4"
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-9300-000000000005",
+  "layout": "normal",
+  "cmc": 4,
+  "colors": [
+   "U"
+  ],
+  "color_identity": [
+   "U"
+  ],
+  "keywords": [],
+  "legalities": {
+   "commander": "legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "mythic",
+  "name": "Jace, the Mind Sculptor",
+  "mana_cost": "{2}{U}{U}",
+  "type_line": "Legendary Planeswalker — Jace",
+  "oracle_text": "+2: Look at the top card of target player's library. You may put that card on the bottom of that player's library.\n0: Draw three cards, then put two cards from your hand on top of your library in any order.\n−1: Return target creature to its owner's hand.\n−12: Exile all cards from target player's library, then that player shuffles their hand into their library.",
+  "loyalty": "3"
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-9300-000000000006",
+  "layout": "normal",
+  "cmc": 3,
+  "colors": [
+   "R",
+   "U"
+  ],
+  "color_identity": [
+   "R",
+   "U"
+  ],
+  "keywords": [],
+  "legalities": {
+   "commander": "legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "mythic",
+  "name": "The Royal Scions",
+  "mana_cost": "{1}{U}{R}",
+  "type_line": "Legendary Planeswalker — Will Rowan",
+  "oracle_text": "+1: Draw a card, then discard a card.\n+1: Target creature gets +2/+0 and gains first strike and trample until end of turn.\n−8: Draw four cards. When you do, The Royal Scions deals damage to any target equal to the number of cards in your hand.",
+  "loyalty": "5"
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-9300-000000000007",
+  "layout": "normal",
+  "cmc": 5,
+  "colors": [
+   "B",
+   "R"
+  ],
+  "color_identity": [
+   "B",
+   "R"
+  ],
+  "keywords": [],
+  "legalities": {
+   "commander": "legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "mythic",
+  "name": "Angrath, the Flame-Chained",
+  "mana_cost": "{3}{B}{R}",
+  "type_line": "Legendary Planeswalker — Angrath",
+  "oracle_text": "+1: Each opponent discards a card and loses 2 life.\n−3: Gain control of target creature until end of turn. Untap it. It gains haste until end of turn. Sacrifice it at the beginning of the next end step if it has mana value 3 or less.\n−8: Each opponent loses life equal to the number of cards in their graveyard.",
+  "loyalty": "4"
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-9300-000000000008",
+  "layout": "normal",
+  "cmc": 6,
+  "colors": [
+   "B",
+   "W"
+  ],
+  "color_identity": [
+   "B",
+   "W"
+  ],
+  "keywords": [],
+  "legalities": {
+   "commander": "legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "mythic",
+  "name": "Sorin, Grim Nemesis",
+  "mana_cost": "{4}{W}{B}",
+  "type_line": "Legendary Planeswalker — Sorin",
+  "oracle_text": "+1: Reveal the top card of your library and put that card into your hand. Each opponent loses life equal to its mana value.\n−X: Sorin deals X damage to target creature or planeswalker and you gain X life.\n−9: Create a number of 1/1 black Vampire Knight creature tokens with lifelink equal to the highest life total among all players.",
+  "loyalty": "6"
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-9300-000000000009",
+  "layout": "normal",
+  "cmc": 4,
+  "colors": [
+   "U"
+  ],
+  "color_identity": [
+   "U"
+  ],
+  "keywords": [],
+  "legalities": {
+   "commander": "legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "mythic",
+  "name": "Jace, the Living Guildpact",
+  "mana_cost": "{2}{U}{U}",
+  "type_line": "Legendary Planeswalker — Jace",
+  "oracle_text": "+1: Look at the top two cards of your library. Put one of them into your graveyard.\n−3: Return another target nonland permanent to its owner's hand.\n−8: Each player shuffles their hand and graveyard into their library. You draw seven cards.",
+  "loyalty": "5"
+ }
+]
