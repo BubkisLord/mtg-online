@@ -223,7 +223,8 @@ test('the bot delves to cast removal', () => {
   lands(g, a.id, 'Mountain');
   const target = put(g, b.id, 'Beast Test');
   for (const u of [...zone(g, a.id, 'hand')]) g.act(a.id, { type: 'move', uid: u, to: 'library' });
-  for (let i = 0; i < 5; i++) moveObject(g, obj(g, zone(g, a.id, 'library')[0]), 'graveyard', { by: null, quiet: true });
+  // five cards that aren't the other Delve Test (the seeded shuffle may put it on top)
+  for (let i = 0; i < 5; i++) moveObject(g, obj(g, zone(g, a.id, 'library').find((u) => ch(g, u).name !== 'Delve Test')), 'graveyard', { by: null, quiet: true });
   T.toHand(g, a.id, 'Delve Test');
   const act = decide(g, a.id, () => 0.5);
   assert.equal(act.type, 'cast');
