@@ -289,6 +289,11 @@ export function manaAbilitiesOf(game, o) {
       }
       choices = WUBRG.filter((c) => ids.has(c)).map((c) => [c]);
     }
+    // Nissa, Who Shakes the World: "Whenever you tap a Forest for mana, add an additional {G}."
+    if (o.zone === 'battlefield' && Array.isArray(choices) && /\bForest\b/.test(characteristics(game, o).type)) {
+      const extra = allStatics(game).filter((st) => st.forestExtra && st.controller === o.controller).length;
+      if (extra) choices = choices.map((ch) => [...ch, ...Array(extra).fill('G')]);
+    }
     const only = a.only || spendOnly(a.extra);
     return { ...a, choices, type, ...(only && { only, extra: '' }) };
   }).filter((a) => {

@@ -25,6 +25,7 @@ import { GameError } from './errors.js';
 import { putCounters } from './counters.js';
 import { lifeGained, staticsOf } from './statics.js';
 import { venture as ventureStep, takeInitiative } from './dungeons.js';
+import { PW_EFFECTS } from './effects-pw.js';
 
 // The script for an object as it would be cast (face: which half), or null when it is manual.
 // An ability on the stack is its own one-part script.
@@ -126,6 +127,8 @@ function who(game, ctx, to) {
     // the card a dies trigger is about, now in the graveyard ("put it into its owner's library fifth from the top")
     case 'diedCard': { const o = game.objects.get(ctx.event?.uid); return o && o.zone === 'graveyard' ? [o] : []; }
     case 'voter': return ctx.voter ? [ctx.voter] : [];
+    // what the last search put onto the battlefield ("It gains haste.": Nahiri)
+    case 'found': return (game.lastFound || []).map((u) => game.objects.get(u)).filter((o) => o?.zone === 'battlefield');
     // "each opponent who voted for a choice you voted for" (ctx.event: the finished vote)
     case 'agreedOpponents': case 'youAndAgreed': {
       const votes = ctx.event?.votes || [];
@@ -172,6 +175,21 @@ const noRegenFrom = (game, ctx) => /can['’]t be regenerated/i.test(game.card(g
 
 // Damage from a source (a permanent, or null for a spell) to a player or a permanent.
 const scriptOf0 = (game, o) => (o?.card ? scriptByName(game.card(o.card)?.name, game.card(o.card)) : null);
+// Ajani Steadfast's emblem: "If a source would deal damage to you or a planeswalker you control, prevent all but 1 of that damage."
+export function cappedDamage(game, pid, n) {
+  const cap = (game.playerById(pid)?.emblems || []).flatMap((e) => e.static || []).map((s) => s.damageCap).filter((x) => x != null);
+  return cap.length ? Math.min(n, ...cap) : n;
+}
+// Ashiok, Dream Render: "Spells and abilities your opponents control can't cause their controller to search their library."
+export function searchBlocked(game, pid) {
+  return game.zones.battlefield.some((u) => { const o = game.objects.get(u); return o.controller !== pid && (scriptOf0(game, o)?.static || []).some((s) => s.opponentsCantSearch); });
+}
+// How much damage a permanent has dealt this turn ("If Chandra has dealt 3 or more damage this turn")
+function noteDealt(game, src, n) {
+  if (!src) return;
+  const turn = game.turn?.number ?? 0;
+  src.dealt = src.dealt?.turn === turn ? { turn, n: src.dealt.n + n } : { turn, n };
+}
 export function dealDamage(game, srcObj, t, n, { controller }) {
   if (n <= 0) return null;
   if (srcObj && pacified(game, srcObj)) return `${game.cardName(srcObj)}'s damage is prevented`;
@@ -181,8 +199,10 @@ export function dealDamage(game, srcObj, t, n, { controller }) {
   if (isPlayerId(game, t)) {
     const p = pl(game, t);
     if (!p) return null;
+    n = cappedDamage(game, p.id, n);
     p.life -= n;
     p.damageThisTurn = (p.damageThisTurn || 0) + n;
+    noteDealt(game, srcObj, n);
     said = `${n} damage to ${p.name} (${p.life})`;
   } else {
     const o = objOf(game, t);
@@ -191,6 +211,7 @@ export function dealDamage(game, srcObj, t, n, { controller }) {
     if (o.temp?.shield) return `${game.cardName(o)}'s damage is prevented`;
     if (shieldStops(game, o)) return `a shield counter came off ${game.cardName(o)} instead of ${n} damage`;
     const c = characteristics(game, o);
+    if (/\bPlaneswalker\b/.test(c.type)) n = cappedDamage(game, o.controller, n);
     if (/\bPlaneswalker\b/.test(c.type) && !c.creature) {
       o.counters.loyalty = Math.max(0, (o.counters.loyalty || 0) - n);
       o.loyaltySet = true;
@@ -205,6 +226,7 @@ export function dealDamage(game, srcObj, t, n, { controller }) {
       if (deathtouch) o.deathtouched = true;
     }
     said = `${n} damage to ${game.cardName(o)}`;
+    noteDealt(game, srcObj, n);
   }
   if (lifelink) { const me = pl(game, controller); if (me) { me.life += lifeGained(game, me.id, n); said += `, ${me.name} gains ${n} (lifelink)`; } }
   return said;
@@ -396,6 +418,9 @@ export const EFFECTS = {
   lure(game, ctx, _v, eff) {
     const out = [];
     for (const t of who(game, ctx, eff.to || 'target')) {
+      // a creature: "Up to one target creature an opponent controls attacks Gideon during its controller's next turn if able"
+      const c = !isPlayerId(game, t) ? objOf(game, t) : null;
+      if (c) { if (c.zone !== 'battlefield') continue; const q = pl(game, c.controller); if (!q) continue; q.lure = { uid: ctx.source, after: game.turn?.number ?? 0, only: [c.uid] }; out.push(`${game.cardName(c)} must attack ${ctx.name} during its controller's next turn`); continue; }
       const p = pl(game, t);
       if (!p) continue;
       p.lure = { uid: ctx.source, after: game.turn?.number ?? 0 };
@@ -988,6 +1013,7 @@ export const EFFECTS = {
     const pid = spec.who === 'targetController' ? (ctx.targetControllers?.[0] ?? null) : ctx.controller;
     const p = pl(game, pid);
     if (!p) return null;
+    if (searchBlocked(game, p.id)) return `${p.name} can't search their library (an opponent's Ashiok)`;
     const n = spec.n || 1;
     if (!ctx.answer) {
       const options = searchOptions(game, p.id, spec);
@@ -1158,6 +1184,7 @@ export const EFFECTS = {
       // "tapped and attacking": the player the attack is going to (the trigger's, else the first defender)
       if (spec.attacking && game.combat) { o.tapped = true; o.attacking = ctx.event?.player && game.playerById(ctx.event.player) ? ctx.event.player : game.combat.defenders?.[0] ?? null; }
       if (spec.sacrificeAtEndCombat) o.sacrificeAtEndCombat = game.turn?.number ?? 0;
+      if (spec.exileAtEnd) (game.delayed ||= []).push({ step: 'end', afterTurn: -1, controller: p.id, card: null, do: [{ exileUid: o.uid }], text: `${ctx.name}: exile the ${spec.name} token` }); // "Exile them at the beginning of the next end step"
       (game.trig ||= []).push({ type: 'move', from: null, to: 'battlefield', oldUid: null, newUid: o.uid, card: null, face: 0, controller: p.id, owner: p.id, token: true, creature: /\bCreature\b/.test(o.token.types), land: false, keywords: spec.keywords || [], counters: {} });
       if (ctx.stackUid) { const st = game.objects.get(ctx.stackUid); if (st) { st.created = o.uid; (st.createdAll ||= []).push(o.uid); } } // "…, then attach this Equipment to it"; "destroy all other creatures"
     }
@@ -1527,7 +1554,7 @@ export const EFFECTS = {
     for (const t of who(game, ctx, eff.to || 'self')) {
       const o = objOf(game, t);
       if (!o || isPlayerId(game, t) || o.zone === 'library') continue;
-      const at = { top: 0, fourth: 3, fifth: 4 }[where] ?? -1;
+      const at = { top: 0, third: 2, fourth: 3, fifth: 4 }[where] ?? -1;
       moveObject(game, o, 'library', { by: null, quiet: true, index: at });
       out.push(`put ${game.cardName(o)} ${at < 0 ? 'on the bottom of' : at === 0 ? 'on top of' : `${where} from the top of`} its owner's library`);
     }
@@ -2395,6 +2422,7 @@ function runSteps(game, ctx, key, build) {
   delete r[key];
   return st.done.join(', ') || null;
 }
+Object.assign(EFFECTS, PW_EFFECTS); // planeswalker effects (effects-pw.js)
 export const EFFECT_KINDS = Object.keys(EFFECTS);
 
 // One effect run outside a spell: a player carrying out by hand what an unscripted card says
@@ -2531,4 +2559,4 @@ export function responsesFor(game, pid) {
   return out;
 }
 
-export { targetName };
+export { targetName, who, objOf, pl, isPlayerId };

@@ -88,6 +88,9 @@ function sba(game) {
       }
     }
     if (/\bPlaneswalker\b/.test(c.type) && (o.counters.loyalty || 0) <= 0 && o.loyaltySet) { gone.push([o, 'has no loyalty left']); continue; }
+    // "When Garruk has two or fewer loyalty counters on him, transform him." (a state trigger, done at once)
+    const tal = !o.face && scriptOf(game, o)?.transformAtLoyalty;
+    if (tal != null && o.loyaltySet && (o.counters.loyalty || 0) <= tal && (game.card(o.card)?.faces?.length || 0) > 1) { o.face = 1; game.emit('transform', { uid: o.uid, face: 1, text: `${game.cardName(o)} transformed (${o.counters.loyalty} loyalty).` }, { by: null, manual: false }); changed = true; }
     // a battle with no defence left is defeated; one with no protector goes too (rule 704.5v, 704.5w)
     if (/\bBattle\b/.test(c.type) && !/\bPlaneswalker\b/.test(c.type) && o.defenseSet && (o.counters.defense || 0) <= 0) { gone.push([o, DEFEATED]); continue; }
     if (/\bBattle\b/.test(c.type) && o.defenseSet && o.protector === null) { gone.push([o, 'has no protector left']); continue; }
@@ -233,7 +236,8 @@ function collectNow(game, ev, memo) {
     if (ev.from === 'battlefield' && ev.to === 'graveyard' && ev.creature) {
       for (const t of ev.token ? ev.tokenScript?.triggers || [] : triggersOfCard(game, ev.card, ev.face)) if (t.on === 'dies' && own(t, { isCommander: ev.isCommander ?? game.objects.get(ev.newUid)?.isCommander })) add(ev.oldUid, ev.card, ev.controller, t, { ...ev, subject: ev.oldUid });
       for (const k of ev.keywords || []) for (const t of KEYWORDS[k]?.dies || []) add(ev.oldUid, ev.card, ev.controller, t, ev);
-      each('creatureYouControlDies', (x) => x.controller === ev.controller && x.uid !== ev.oldUid);
+      each('creatureYouControlDies', (x, t) => x.controller === ev.controller && x.uid !== ev.oldUid && !(t.nontoken && ev.token));
+      each('creatureDies', () => true); // "Whenever a creature dies" (Liliana, Defiant Necromancer's emblem)
       if (ev.snap) watchers('dies', ev.snap, ev.attached);
     } else if (ev.from === 'battlefield' && ev.to === 'graveyard' && ev.snap) watchers('dies', ev.snap, ev.attached); // "another creature or artifact you control dies": a noncreature only matches a filter that names its kind
   }
@@ -328,6 +332,7 @@ function collectNow(game, ev, memo) {
     each('yourCombat', (x) => ev.step === 'beginCombat' && x.controller === ev.active);
     each('eachCombat', () => ev.step === 'beginCombat');
     each('yourEndStep', (x) => ev.step === 'end' && x.controller === ev.active);
+    each('yourEndCombat', (x) => ev.step === 'endCombat' && x.controller === ev.active); // "At end of combat" on your turn (Kytheon)
     each('eachEndStep', () => ev.step === 'end');
     each('yourPrecombatMain', (x) => ev.step === 'main1' && x.controller === ev.active);
     // delayed triggers (effects.js delayed): "at the beginning of the next turn's upkeep"
@@ -439,6 +444,9 @@ function checkObjectIf(game, c, ctx) {
   if (c.firstCombat) return (game.turn?.combats || 0) <= 1;
   if (c.xAtLeast != null) return countOf(game, 'X', { stackUid: ctx.stackUid, source: ctx.source }) >= c.xAtLeast;
   if (c.kicked) return (game.objects.get(ctx.source)?.kicked || 0) > 0; // "if it was kicked"
+  if (c.graveyardAtLeast != null) return zoneList(game, 'graveyard', me).length >= c.graveyardAtLeast; // "If there are five or more cards in your graveyard" (Jace, Vryn's Prodigy)
+  if (c.selfDealt != null) { const s = game.objects.get(ctx.source); return !!s && s.dealt?.turn === game.turn?.number && s.dealt.n >= c.selfDealt; } // "If Chandra has dealt 3 or more damage this turn"
+  if (c.selfAttacked) return !!game.objects.get(ctx.source)?.temp?.attacked; // "if Kytheon … attacked this combat"
   if (c.selfCounters) return (game.objects.get(ctx.source)?.counters?.[c.selfCounters.kind] || 0) >= c.selfCounters.n; // station "N+"
   throw new Error(`Unknown condition ${JSON.stringify(c)}`);
 }
@@ -708,6 +716,14 @@ export function activatedOf(game, o) {
   const out = [];
   const script = scriptOf(game, o);
   for (const def of script?.activated || []) if (!def.from) out.push(def);
+  // granted by a static (Koth's emblem: "Mountains you control have '{T}: This land deals 1 damage to any target.'")
+  for (const st of allStatics(game)) if (st.grantActivated && matches(game, st.filter, o, { controller: st.controller, source: st.source })) out.push(st.grantActivated);
+  // Nicol Bolas, the Dragon-God: "has all loyalty abilities of all other planeswalkers on the battlefield"
+  if (script?.borrowLoyalty) for (const u of game.zones.battlefield) {
+    const x = game.objects.get(u);
+    if (u === o.uid || !/\bPlaneswalker\b/.test(characteristics(game, x).type)) continue;
+    for (const def of scriptOf(game, x)?.activated || []) if (def.loyalty != null && !def.manual) out.push({ ...def, text: `${def.text} (${game.cardName(x)}'s)` });
+  }
   const text = faceOf(game, o).text;
   for (const k of characteristics(game, o).keywords) {
     const make = KEYWORDS[k]?.activated;

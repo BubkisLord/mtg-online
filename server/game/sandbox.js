@@ -167,8 +167,10 @@ export const SANDBOX = {
   cast(game, p, a) {
     const o = touchable(game, p, a.uid);
     // A prepared creature (prepare cards): cast a copy of its spell half; doing so unprepares it
-    const copyOf = o.zone === 'battlefield' ? o : null;
-    if (copyOf && !(o.prepared && o.controller === p.id && !o.token && a.face === 1 && game.card(o.card)?.layout === 'prepare')) throw new GameError('Only a prepared creature’s spell can be cast from the battlefield');
+    // "copy it three times. You may cast the copies" (Chandra, Pyromaster): the exiled card stays; each cast is a copy
+    const exileCopies = o.zone === 'exile' && o.playableBy?.copies > 0 && o.playableBy.pid === p.id && o.playableBy.turn === game.turn?.number;
+    const copyOf = o.zone === 'battlefield' || exileCopies ? o : null;
+    if (copyOf && !exileCopies && !(o.prepared && o.controller === p.id && !o.token && a.face === 1 && game.card(o.card)?.layout === 'prepare')) throw new GameError('Only a prepared creature’s spell can be cast from the battlefield');
     if (!copyOf && !['hand', 'command', 'graveyard', 'exile', 'library'].includes(o.zone)) throw new GameError('Cast cards from a hand, the command zone, a graveyard, exile or a library');
     if (o.token) throw new GameError('Tokens are not cast');
     if (o.zone === 'exile' && o.adventureBy && (a.face ?? 0) !== 0) throw new GameError('A card on an adventure is cast as its creature');
@@ -188,8 +190,9 @@ export const SANDBOX = {
     // Timing: sorcery-speed spells wait for your main phase and an empty stack. `anyway` is the escape
     // for cards that change the rules (flash from another card, "cast as though it had flash").
     // Rebound: cast from exile in its controller's upkeep, without paying its mana cost
-    const freeYard = o.zone === 'graveyard' && !!o.playableBy?.fromGraveyard && o.playableBy.pid === p.id && o.playableBy.turn === game.turn?.number;
-    const exileAfterFree = freeYard && !!o.playableBy.exileAfter;
+    const yardOk = o.zone === 'graveyard' && !!o.playableBy?.fromGraveyard && o.playableBy.pid === p.id && o.playableBy.turn === game.turn?.number;
+    const freeYard = yardOk && !o.playableBy.paid; // Jace, Telepath Unbound: castable, but paid for
+    const exileAfterFree = yardOk && !!o.playableBy.exileAfter;
     const rebound = transformed || (o.zone === 'exile' && (reboundNow(game, o, p.id) || freeFromExile(game, o, p.id))) // rebound, Hideaway, a Siege's back face: free
       || (o.zone === 'hand' && o.playableBy?.fromHand && o.playableBy.pid === p.id && o.playableBy.turn === game.turn?.number) // Rishkar's Expertise
       || freeYard; // Goblin Dark-Dwellers: free from a graveyard
@@ -328,7 +331,7 @@ export const SANDBOX = {
     if (copyOf) { // the copy goes on the stack; the creature stays
       obj = newObject(game, { card: o.card, owner: p.id, controller: p.id, zone: 'stack', token: { spellCopy: true, name, text: card?.faces?.[face]?.text || '' } });
       game.zones.stack.push(obj.uid);
-      copyOf.prepared = false;
+      if (exileCopies) { if (!--copyOf.playableBy.copies) delete copyOf.playableBy; } else copyOf.prepared = false;
     } else ({ obj } = moveObject(game, o, to, { by: p.id, controller: p.id, enter: to === 'battlefield' ? enter : null }));
     if (obj && enter && to === 'stack') obj.enter = enter;
     if (obj && face && (transformed || ['modal_dfc', 'adventure', 'prepare', 'split'].includes(card?.layout))) obj.face = face;
