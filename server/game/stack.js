@@ -31,6 +31,9 @@ function windowPlayers(game, o, now) {
 export function syncStack(game, now = Date.now()) {
   if (game.phase !== 'playing') { game.priority = null; return; }
   for (let i = 0; i < MAX_RESOLVES; i++) {
+    // A spell or ability partway through resolving (waiting on a scry, a choice) finishes first: what
+    // triggered meanwhile goes on the stack after it, not on top of it (rule 603.3), which would strand it.
+    if (resolvingWait(game)) { if (!game.priority?.step) game.priority = null; return; }
     settle(game); // state-based actions, and triggers onto the stack
     if (game.phase !== 'playing') { game.priority = null; return; }
     // Someone is choosing (a target for a trigger, a card from a search, a scry): everything waits.
@@ -50,7 +53,13 @@ export function syncStack(game, now = Date.now()) {
 }
 
 // A spell partway through resolving that waits on its controller (a scry look still open).
-const resolvingWait = (game) => { const o = game.objects.get(top(game)); return !!o?.resolving; };
+const resolvingWait = (game) => {
+  const o = game.objects.get(top(game));
+  if (!o?.resolving) return false;
+  if (game.choices?.length || game.players.some((p) => p.peek?.resume === o.uid)) return true;
+  resolveTop(game, o.uid); // nobody is answering it any more (a stranded resolution): carry on
+  return !!game.objects.get(o.uid)?.resolving;
+};
 
 // The top object resolves. A permanent spell enters the battlefield; a scripted instant or sorcery
 // runs its effects (effects.js); anything else goes to its owner's graveyard and the log says its
