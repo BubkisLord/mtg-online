@@ -23,6 +23,7 @@
 import { ME_SCRIPTS } from './scripts-me.js';
 import { PW_SCRIPTS } from './scripts-pw.js';
 import { TF_SCRIPTS } from './scripts-tf.js';
+import { PW_SCRIPTS_DUET } from './scripts-pw-duet.js';
 import { MARVEL_SCRIPTS } from './scripts-marvel.js';
 
 export const SCRIPTS = {
@@ -187,5 +188,6 @@ export const SCRIPTS = {
   ...ME_SCRIPTS, // the Middle-earth decks (scripts-me.js)
   ...PW_SCRIPTS, // planeswalkers (scripts-pw.js)
   ...TF_SCRIPTS, // transforming cards (scripts-tf.js)
+  ...PW_SCRIPTS_DUET, // planeswalkers scripted by Duet (scripts-pw-duet.js)
   ...MARVEL_SCRIPTS, // the Marvel cards (scripts-marvel.js)
 };
