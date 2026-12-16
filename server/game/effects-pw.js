@@ -41,13 +41,14 @@ export const PW_EFFECTS = {
     return EFFECTS.transformSelf(game, ctx);
   },
   // Liliana, Defiant Necromancer −X: "Return target nonlegendary creature card with mana value X from your graveyard to the battlefield."
-  reanimateMvX(game, ctx) {
+  reanimateMvX(game, ctx, spec) {
     const st = game.objects.get(ctx.stackUid);
     const x = st?.x ?? 0;
     const o = objOf(game, (ctx.targets || [])[0]);
     if (!o || o.zone !== 'graveyard') return null;
     if (manaValueOf(game, o) !== x) return `${game.cardName(o)} doesn't have mana value ${x}`;
-    moveObject(game, o, 'battlefield', { by: null, quiet: true, controller: ctx.controller });
+    const { obj } = moveObject(game, o, 'battlefield', { by: null, quiet: true, controller: ctx.controller });
+    if (obj && spec?.addTypes) obj.addTypes = [...(obj.addTypes || []), ...spec.addTypes]; // "That creature is a Vampire in addition to its other types" (Sorin, Vengeful Bloodlord)
     return `returned ${game.cardName(o)} to the battlefield`;
   },
   // Liliana, Defiant Necromancer's emblem: "Whenever a creature dies, return it to the battlefield under your

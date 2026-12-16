@@ -820,7 +820,8 @@ export function activationProblem(game, p, o, def) {
   const c = parseAbilityCost(def.cost);
   if (c.tap && o.tapped) return 'it is tapped';
   if (c.tap && characteristics(game, o).creature && o.summoningSick && !hasKeyword(game, o, 'haste')) return 'it has summoning sickness';
-  if (def.speed === 'sorcery' || (def.loyalty != null && def.speed !== 'instant')) {
+  const flashLoyalty = def.loyalty != null && scriptOf(game, o)?.loyaltyFlashIfEntered && o.enteredTurn === game.turn?.number; // The Wandering Emperor
+  if (def.speed === 'sorcery' && !flashLoyalty || (def.loyalty != null && def.speed !== 'instant' && !flashLoyalty)) {
     if (game.turn?.active !== p.id || !['main1', 'main2'].includes(game.turn?.step) || game.zones.stack.length) return 'only as a sorcery (your main phase, empty stack)';
   }
   if (def.speed === 'yourTurn' && game.turn?.active !== p.id) return 'only during your turn';

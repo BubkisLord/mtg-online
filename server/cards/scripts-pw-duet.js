@@ -276,4 +276,48 @@ export const PW_SCRIPTS_DUET = {
       L(0, '0: Create a 1/1 green Elf Warrior creature token.', { do: [{ createToken: token('Elf Warrior', [1, 1], ['G'], 'Creature — Elf Warrior') }] }),
       L(-6, '−6: You get an emblem with "Whenever you cast an Elf spell, it gains haste until end of turn and you draw two cards."', { do: [emblem('Whenever you cast an Elf spell, it gains haste until end of turn and you draw two cards.', { triggers: [{ on: 'youCastSpell', spell: 'spell.Elf', text: 'It gains haste until end of turn and you draw two cards.', do: [{ spellGainsHaste: true }, { draw: 2 }] }] })] }),
     ] },
+
+  // ---- Duet batch 7
+  "Calix, Destiny's Hand": { status: 'full', activated: [
+    L(1, '+1: Look at the top four cards of your library. You may reveal an enchantment card from among them and put that card into your hand. Put the rest on the bottom of your library in a random order.', { do: [{ dig: { n: 4, kinds: [['Enchantment']], to: 'hand', rest: 'bottom' } }] }),
+    L(-3, '−3: Exile target creature or enchantment you don’t control until target enchantment you control leaves the battlefield.', { target: 'creature.notYou or enchantment.notYou', target2: 'enchantment.you', do: [{ exile: 'untilTarget2Leaves', to: 'target1' }] }),
+    L(-7, '−7: Return all enchantment cards from your graveyard to the battlefield.', { do: [{ reanimateAll: { filter: 'Enchantment', whose: 'you' } }] }),
+  ] },
+
+  'Xenagos, the Reveler': { status: 'full', activated: [
+    L(1, '+1: Add X mana in any combination of {R} and/or {G}, where X is the number of creatures you control.', { do: [{ addManaSplit: { colors: ['R', 'G'], count: 'creature.you' } }] }),
+    L(0, '0: Create a 2/2 red and green Satyr creature token with haste.', { do: [{ createToken: token('Satyr', [2, 2], ['R', 'G'], 'Creature — Satyr', ['haste']) }] }),
+    L(-6, '−6: Exile the top seven cards of your library. You may put any number of creature and/or land cards from among them onto the battlefield.', { do: [{ dig: { n: 7, kinds: [['Creature'], ['Land']], max: 99, to: 'battlefield', rest: 'exile' } }] }),
+  ] },
+
+  'Domri Rade': { status: 'full', activated: [
+    L(1, '+1: Look at the top card of your library. If it’s a creature card, you may reveal it and put it into your hand.', { do: [{ topToHandIf: ['Creature'] }] }),
+    L(-2, '−2: Target creature you control fights another target creature.', { target: 'creature.you', target2: 'creature.other', do: [{ fight: 'targets' }] }),
+    L(-7, '−7: You get an emblem with "Creatures you control have double strike, trample, hexproof, and haste."', { do: [emblem('Creatures you control have double strike, trample, hexproof, and haste.', { static: [{ grant: ['double strike', 'trample', 'hexproof', 'haste'], filter: 'creature.you' }] })] }),
+  ] },
+
+  'Ral, Izzet Viceroy': { status: 'full', activated: [
+    L(1, '+1: Look at the top two cards of your library. Put one of them into your hand and the other into your graveyard.', { do: [{ dig: { n: 2, kinds: [], to: 'hand', rest: 'graveyard', must: 1 } }] }),
+    L(-3, '−3: Ral deals damage to target creature equal to the total number of instant and sorcery cards you own in exile and in your graveyard.', { target: 'creature', do: [{ damageBySpellsOwned: true }] }),
+    L(-8, '−8: You get an emblem with "Whenever you cast an instant or sorcery spell, this emblem deals 4 damage to any target and you draw two cards."', { do: [emblem('Whenever you cast an instant or sorcery spell, this emblem deals 4 damage to any target and you draw two cards.', { triggers: [{ on: 'youCastSpell', spell: 'spell.instantOrSorcery', target: 'any', text: 'This emblem deals 4 damage to any target and you draw two cards.', do: [{ damage: 4 }, { draw: 2 }] }] })] }),
+  ] },
+
+  'Daretti, Ingenious Iconoclast': { status: 'full', activated: [
+    L(1, '+1: Create a 1/1 colorless Construct artifact creature token with defender.', { do: [{ createToken: token('Construct', [1, 1], [], 'Artifact Creature — Construct', ['defender']) }] }),
+    L(-1, '−1: You may sacrifice an artifact. If you do, destroy target artifact or creature.', { target: 'artifact|creature', do: [{ sacrificeEach: { filter: 'artifact', n: 1, label: 'artifact' }, to: 'you', mark: 'paid' }, { destroy: true, ifMarked: 'paid' }] }),
+    L(-6, '−6: Choose target artifact card in a graveyard or artifact on the battlefield. Create three tokens that are copies of it.', { target: 'card.Artifact or artifact', do: [{ copyToken: 3, fromGraveyard: true }] }),
+  ] },
+
+  'Sorin, Vengeful Bloodlord': { status: 'full',
+    static: [{ grant: ['lifelink'], filter: 'creature|planeswalker.you', if: { yourTurn: true } }],
+    activated: [
+      L(2, '+2: Sorin deals 1 damage to target player or planeswalker.', { target: 'player|planeswalker', do: [{ damage: 1 }] }),
+      X('−X: Return target creature card with mana value X from your graveyard to the battlefield. That creature is a Vampire in addition to its other types.', { target: 'card.yourGraveyard.Creature', do: [{ reanimateMvX: { addTypes: ['Vampire'] } }] }),
+    ] },
+
+  'The Wandering Emperor': { status: 'full', loyaltyFlashIfEntered: true, activated: [
+    L(1, '+1: Put a +1/+1 counter on up to one target creature. It gains first strike until end of turn.', { target: 'creature', upTo: 1, do: [{ addCounter: 1 }, { grantKeyword: 'first strike' }] }),
+    L(-1, '−1: Create a 2/2 white Samurai creature token with vigilance.', { do: [{ createToken: token('Samurai', [2, 2], ['W'], 'Creature — Samurai', ['vigilance']) }] }),
+    L(-2, '−2: Exile target tapped creature. You gain 2 life.', { target: 'creature.tapped', do: [{ exile: true }, { gainLife: 2 }] }),
+  ] },
 };
