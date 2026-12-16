@@ -32,6 +32,7 @@ if (!q.has('bare')) document.getElementById('devbar').innerHTML = ['1v1', 'ffa',
 else document.getElementById('devbar').remove();
 
 const world = await loadMock(kind);
+if (q.get('day')) world.state.day = q.get('day'); // ?day=day / ?day=night
 const table = mountTable(document.getElementById('root'), {
   me: world.state.you,
   preview,
