@@ -18,6 +18,7 @@ import { importScryfall, indexAge, paths as scryPaths, REFRESH_MS } from './scry
 import { cachedArt, cachedSetIcon } from './scryfall/art.js';
 import { cachedPrintArt, cachedPrintStyle } from './scryfall/prints.js';
 import { setPrintStyle } from './game/view.js';
+import { recordStart, recordEnd } from './deck-plays-store.js';
 import { recordGame, readStops, saveStops, readSleeve, readArt } from './profiles-store.js';
 // Looks for the game: a deck with no sleeve of its own takes its player's default,
 // and the player's own card art choices (over any the deck itself names).
@@ -214,7 +215,7 @@ function broadcast(entry) {
   const { game, sockets } = entry;
   armClock(entry);
   runBots(entry);
-  if (game.phase === 'ended') recordGame(game);
+  if (game.phase === 'ended') { if (!game.statsRecorded) recordEnd(game); recordGame(game); }
   const since = entry.sentSeq ?? game.eventSeq;
   entry.sentSeq = game.eventSeq;
   let watched = null;
@@ -574,6 +575,7 @@ wss.on('connection', (ws, req) => {
             decks[p.id] = withSleeve(deck, p);
           }
           entry.game.start(decks, { db });
+          recordStart(entry.game); // one play for each seat's deck (deck-plays-store.js)
           persist(entry);
           broadcast(entry);
           break;
