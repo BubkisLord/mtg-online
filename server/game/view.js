@@ -14,6 +14,7 @@ import { legalTargets } from './targets.js';
 import { matches } from './targets-filter.js';
 import { DUNGEONS } from './dungeons.js';
 import { scriptStatus, scriptInfo } from '../cards/status.js';
+import { KEYWORD_LINE, MANA_LINE, stripReminder } from '../cards/drafter.js';
 
 // The card data a client needs to draw a frame (legality and set lists stay on the server).
 // How a printing is framed (server/scryfall/prints.js cachedPrintStyle), set by the server at start.
@@ -54,11 +55,17 @@ export function lossReasons(game, p) {
   return out;
 }
 
+function tokenStatus(t) {
+  if (t.script) return 'full';
+  return String(t.text || '').split('\n').map((l) => l.trim()).filter(Boolean).every((l) => KEYWORD_LINE(l) || MANA_LINE(l) || !stripReminder(l)) ? 'full' : 'manual';
+}
 function clientObj(game, o, pid) {
   const seen = canSee(game, o, pid);
   const { revealUntil, resolving, ...rest } = o;
   const out = { ...rest, revealed: revealUntil > Date.now() };
   if (!seen) Object.assign(out, { card: null, token: o.token && null, face: 0, isCommander: false, commanderId: null });
+  // a token's badge: full when it has a script or only keywords and mana abilities (a vanilla 1/1 Soldier)
+  else if (o.token && !o.token.spellCopy) out.token = { ...o.token, status: tokenStatus(o.token) };
   // What it is right now, after counters, pumps, anthems and granted keywords (layers.js).
   if (o.zone === 'battlefield' && seen) {
     const c = characteristics(game, o);
