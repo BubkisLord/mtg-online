@@ -1,7 +1,11 @@
 // Planeswalker effects added by Duet (see HANDOFF-planeswalkers.md). Merged into EFFECTS at the bottom of
 // effects.js, the same way effects-pw.js is.
 import { EFFECTS, who } from './effects.js';
-import { moveObject } from './zones.js';
+import { moveObject, setController, drawCards } from './zones.js';
+import { putCounters } from './counters.js';
+import { matches, countOf } from './targets-filter.js';
+import { copyFor, retarget } from './demonstrate.js';
+import { castFaces } from './mana.js';
 
 const playerOf = (game, t) => { const p = typeof t === 'string' ? game.playerById(t) : null; return p && !p.lost ? p : null; };
 
@@ -46,5 +50,94 @@ export const PW_DUET_EFFECTS = {
     for (const o of gone) moveObject(game, o, 'graveyard', { by: p.id, quiet: true, sacrifice: true });
     delete r.sacPile;
     return `${p.name} sacrificed pile ${k + 1}${gone.length ? `: ${gone.map((o) => game.cardName(o)).join(', ')}` : ' (nothing)'}`;
+  },
+  // "Put a loyalty counter on ~ for each creature you control" (Huatli, Radiant Champion): { loyaltyForEach: 'creature.you' }
+  // "… for each creature target opponent controls" (Gideon, Champion of Justice): { loyaltyForEach: { filter: 'creature', ofTarget: true } }
+  loyaltyForEach(game, ctx, v) {
+    const self = game.objects.get(ctx.source);
+    if (!self || self.zone !== 'battlefield') return null;
+    const spec = typeof v === 'string' ? { filter: v } : v;
+    const owner = spec.ofTarget ? (ctx.targets || []).find((t) => playerOf(game, t)) : null;
+    const n = spec.ofTarget
+      ? game.zones.battlefield.filter((u) => { const o = game.objects.get(u); return o.controller === owner && matches(game, spec.filter, o, { controller: ctx.controller, source: ctx.source }); }).length
+      : countOf(game, spec.filter, { controller: ctx.controller, source: ctx.source });
+    if (!n) return `no loyalty counters for ${game.cardName(self)}`;
+    const put = putCounters(game, self, 'loyalty', n, ctx.controller);
+    return `${put} loyalty counter${put === 1 ? '' : 's'} on ${game.cardName(self)}`;
+  },
+
+  // "Until end of turn, Gideon becomes a Human Soldier creature with power and toughness each equal to the
+  // number of loyalty counters on him" (Gideon, Champion of Justice): { animateLoyalty: { types, keywords } }
+  animateLoyalty(game, ctx, spec) {
+    const self = game.objects.get(ctx.source);
+    if (!self || self.zone !== 'battlefield') return null;
+    const n = self.counters?.loyalty || 0;
+    return EFFECTS.animate(game, ctx, { ...spec, pt: [n, n] }, { to: 'self' });
+  },
+
+  // "Then if your library has no cards in it, you win the game." (Jace, Wielder of Mysteries −8): { winIfLibraryEmpty: true }
+  winIfLibraryEmpty(game, ctx) {
+    const lib = game.zones.byPlayer[ctx.controller]?.library || [];
+    if (lib.length) return `${game.playerName(ctx.controller)}'s library still has ${lib.length} card${lib.length === 1 ? '' : 's'}`;
+    const out = [];
+    for (const q of game.players) if (q.id !== ctx.controller && !q.lost) { out.push(q.name); game.eliminate(q.id, 'effect'); }
+    return `${game.playerName(ctx.controller)}'s library is empty: they win the game`;
+  },
+
+  // Dack Fayden's emblem: "Whenever you cast a spell that targets one or more permanents, gain control of
+  // those permanents." On a youCast trigger: { stealSpellTargets: true }
+  stealSpellTargets(game, ctx) {
+    const spell = game.objects.get(ctx.event?.uid);
+    const out = [];
+    for (const t of spell?.targets || []) {
+      const o = game.objects.get(t);
+      if (!o || o.zone !== 'battlefield') continue;
+      if (setController(game, o, ctx.controller)) out.push(game.cardName(o));
+    }
+    return out.length ? `${game.playerName(ctx.controller)} gained control of ${out.join(', ')}` : null;
+  },
+
+  // Chandra, the Firebrand −2: "When you next cast an instant or sorcery spell this turn, copy that spell. You
+  // may choose new targets for the copy." The ability leaves an until-your-turn emblem whose youCastSpell
+  // trigger does { copyEventSpell: { turn } }: once, this turn only; it goes away when it is used.
+  nextSpellCopy(game, ctx) {
+    const p = playerOf(game, ctx.controller);
+    if (!p) return null;
+    const turn = game.turn?.number ?? 0;
+    EFFECTS.emblem(game, ctx, { text: 'When you next cast an instant or sorcery spell this turn, copy that spell. You may choose new targets for the copy.', untilYourTurn: true,
+      triggers: [{ on: 'youCastSpell', spell: ['spell.Instant', 'spell.Sorcery'], text: 'Copy that spell. You may choose new targets for the copy.', do: [{ copyEventSpell: { turn } }] }] }, {});
+    return `${p.name}'s next instant or sorcery spell this turn will be copied`;
+  },
+  copyEventSpell(game, ctx, spec) {
+    const p = playerOf(game, ctx.controller);
+    if (!p) return null;
+    const mine = (e) => (e.triggers || []).some((t) => (t.do || []).some((d) => d.copyEventSpell?.turn === spec.turn));
+    const had = (p.emblems || []).some(mine);
+    p.emblems = (p.emblems || []).filter((e) => !mine(e));
+    const spell = game.objects.get(ctx.event?.uid);
+    if (!had || (game.turn?.number ?? 0) !== spec.turn || !spell || spell.zone !== 'stack') return null;
+    const name = castFaces(game.card(spell.card))[spell.face || 0]?.name || game.cardName(spell);
+    const cp = copyFor(game, spell, p, name);
+    retarget(game, cp, name);
+    return `${p.name} copied ${name}`;
+  },
+
+  // Aminatou, the Fateshifter −6: "Choose left or right. Each player gains control of all nonland permanents
+  // other than Aminatou controlled by the next player in the chosen direction." { rotateControl: 'left' | 'right' }
+  // Left is the next seat in turn order.
+  rotateControl(game, ctx, dir) {
+    const seats = game.players.filter((q) => !q.lost);
+    if (seats.length < 2) return null;
+    const step = dir === 'right' ? -1 : 1;
+    const from = new Map(seats.map((q, i) => [q.id, seats[(i + step + seats.length) % seats.length].id]));
+    const moves = [];
+    for (const u of game.zones.battlefield) {
+      const o = game.objects.get(u);
+      if (o.uid === ctx.source || /\bLand\b/.test(game.card(o.card)?.type || o.token?.types || '')) continue;
+      const taker = [...from].find(([, giver]) => giver === o.controller)?.[0];
+      if (taker && taker !== o.controller) moves.push([o, taker]);
+    }
+    for (const [o, taker] of moves) setController(game, o, taker);
+    return `each player took the nonland permanents of the player to their ${dir} (${moves.length} changed hands)`;
   },
 };

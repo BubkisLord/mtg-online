@@ -85,6 +85,7 @@ export function matches(game, filter, target, ctx = {}) {
     if (q === 'you') { if (o.controller !== ctx.controller) return false; continue; }
     if (q === 'notYou') { if (o.controller === ctx.controller) return false; continue; }
     if (q === 'other') { if (o.uid === ctx.source) return false; continue; }
+    if (q === 'youOwn') { if (o.owner !== ctx.controller) return false; continue; } // "another target permanent you own" (Aminatou)
     if (q === 'self') { if (o.uid !== ctx.source) return false; continue; }
     // "target creature defending player controls": the player the attack event names
     if (q === 'defending') { const d = ctx.event?.defender ?? ctx.event?.player; if (!d || o.controller !== d) return false; continue; }

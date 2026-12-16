@@ -42,7 +42,7 @@ export function demonstrated(game, p, c, values) {
   for (const cp of copies) retarget(game, cp, name);
 }
 
-function copyFor(game, spell, who, name) {
+export function copyFor(game, spell, who, name) {
   const card = game.card(spell.card);
   const cp = newObject(game, { card: spell.card, owner: who.id, controller: who.id, zone: 'stack', token: { spellCopy: true, name, text: card?.faces?.[spell.face || 0]?.text ?? card?.text ?? '' } });
   Object.assign(cp, { face: spell.face, targets: spell.targets ? [...spell.targets] : undefined, modes: spell.modes, modeTargets: spell.modeTargets?.map((ts) => ts && [...ts]), x: spell.x, kicked: spell.kicked });
@@ -52,7 +52,7 @@ function copyFor(game, spell, who, name) {
 }
 
 // One targeted part, no modes: its controller picks the copy's target(s) (the same ones are allowed).
-function retarget(game, cp, name) {
+export function retarget(game, cp, name) {
   const parts = targetedParts(scriptFor(game, cp));
   if (parts.length !== 1 || cp.modes || parts[0].target2) { markTargeted(game, cp); return; }
   const part = parts[0];

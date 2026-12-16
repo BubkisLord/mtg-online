@@ -370,6 +370,8 @@ export function drawCards(game, pid, n, { by = pid, quiet = false } = {}) {
   const cap = allStatics(game).filter((s) => s.opponentsDrawMax != null && s.controller !== pid).reduce((m, s) => Math.min(m, s.opponentsDrawMax), Infinity);
   for (let i = 0; i < n; i++) {
     if (cap !== Infinity && (game.turn?.drawn?.[pid] || 0) >= cap) break;
+    // "If you would draw a card while your library has no cards in it, you win the game instead." (Jace, Wielder of Mysteries)
+    if (!lib.length && allStatics(game).some((s) => s.drawEmptyWins && s.controller === pid)) { for (const q of game.players) if (q.id !== pid && !q.lost) game.eliminate(q.id, 'effect'); break; }
     if (!lib.length) { game.playerById(pid).drewFromEmpty = true; break; }
     // Notion Thief: an opponent's draw, except the first in each of their draw steps, is the thief's controller's instead
     const thief = allStatics(game).find((s) => s.stealDraws && s.controller !== pid);
