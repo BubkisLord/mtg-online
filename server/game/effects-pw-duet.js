@@ -7,6 +7,7 @@ import { putCounters } from './counters.js';
 import { matches, countOf } from './targets-filter.js';
 import { copyFor, retarget } from './demonstrate.js';
 import { castFaces } from './mana.js';
+import { rand } from './util.js';
 
 const playerOf = (game, t) => { const p = typeof t === 'string' ? game.playerById(t) : null; return p && !p.lost ? p : null; };
 
@@ -155,11 +156,11 @@ export const PW_DUET_EFFECTS = {
     return `until ${game.playerName(ctx.controller)}'s next turn, combat damage from ${names} draws a card`;
   },
 
-  // "… this turn" on an emblem-like effect (Jace, Cunning Castaway +1): { emblemThisTurn: { text, triggers } }.
+  // "… this turn" on an emblem-like effect (Jace, Cunning Castaway +1): { emblemThisTurn: { text, triggers?, static? } }.
   // Kept until your next turn, its triggers stamped with this turn so they act only now.
   emblemThisTurn(game, ctx, spec) {
     const turn = game.turn?.number ?? 0;
-    EFFECTS.emblem(game, ctx, { untilYourTurn: true, text: spec.text, triggers: spec.triggers.map((t) => ({ ...t, turn })) }, {});
+    EFFECTS.emblem(game, ctx, { untilYourTurn: true, text: spec.text, ...(spec.triggers && { triggers: spec.triggers.map((t) => ({ ...t, turn })) }), ...(spec.static && { static: spec.static.map((t) => ({ ...t, turn })) }) }, {});
     return `this turn: ${spec.text}`;
   },
 
@@ -238,5 +239,69 @@ export const PW_DUET_EFFECTS = {
   destroyAllOfTarget(game, ctx, filter, eff) {
     const p = who(game, ctx, eff.to || 'target').map((t) => playerOf(game, t)).find(Boolean);
     return p ? EFFECTS.destroyAll(game, { ...ctx, controller: p.id }, { filter: `${filter}.you` }) : null;
+  },
+
+  // ---- batch 5
+
+  // Tibalt, the Fiend-Blooded +1: "Draw a card, then discard a card at random." { discardRandom: 1 }
+  discardRandom(game, ctx, n, eff) {
+    const out = [];
+    for (const t of who(game, ctx, eff.to || 'you')) {
+      const p = playerOf(game, t);
+      if (!p) continue;
+      const hand = game.zones.byPlayer[p.id].hand, gone = [];
+      for (let i = 0; i < (n || 1) && hand.length; i++) { const u = hand[Math.floor(rand() * hand.length)]; gone.push(game.cardName(game.objects.get(u))); moveObject(game, game.objects.get(u), 'graveyard', { by: p.id, quiet: true }); }
+      if (gone.length) (game.trig ||= []).push({ type: 'discards', pid: p.id, n: gone.length });
+      out.push(`${p.name} discarded ${gone.join(', ') || 'nothing'} at random`);
+    }
+    return out.join('; ') || null;
+  },
+
+  // Tibalt, the Fiend-Blooded −4: "Tibalt deals damage equal to the number of cards in target player's hand to
+  // that player." { damageByHand: true }
+  damageByHand(game, ctx, _v, eff) {
+    const p = who(game, ctx, eff.to || 'target').map((t) => playerOf(game, t)).find(Boolean);
+    const n = p ? game.zones.byPlayer[p.id].hand.length : 0;
+    return p && n ? EFFECTS.damage(game, ctx, n, { to: 'target' }) : null;
+  },
+
+  // Basri Ket −2's trigger: "create that many 1/1 white Soldier creature tokens that are tapped and attacking",
+  // that many being the nontoken creatures attacking. { tokensPerAttacker: tokenSpec }
+  tokensPerAttacker(game, ctx, spec) {
+    const n = game.zones.battlefield.filter((u) => { const o = game.objects.get(u); return o.attacking && !o.token && matches(game, 'creature', o, { controller: ctx.controller, source: ctx.source }); }).length;
+    return n ? EFFECTS.createToken(game, ctx, { ...spec, n, attacking: true }, {}) : null;
+  },
+
+  // Chandra, Acolyte of Flame 0: "Create two 1/1 red Elemental creature tokens. They gain haste. Sacrifice them
+  // at the beginning of the next end step." { tokensSacrificedAtEnd: tokenSpec }
+  tokensSacrificedAtEnd(game, ctx, spec) {
+    const before = new Set(game.zones.battlefield);
+    const said = EFFECTS.createToken(game, ctx, spec, {});
+    const made = game.zones.battlefield.filter((u) => !before.has(u));
+    if (made.length) (game.delayed ||= []).push({ step: 'end', afterTurn: -1, controller: ctx.controller, card: null, do: made.map((u) => ({ sacrificeUid: u })), text: `${ctx.name}: sacrifice the tokens` });
+    return said ? `${said}; they're sacrificed at the next end step` : null;
+  },
+
+  // ---- batch 6
+  // Liliana, Waker of the Dead +1: "Each player discards a card. Each opponent who can't loses 3 life."
+  // { discardEachOrLose: 3 }: who can't is worked out before anyone discards.
+  discardEachOrLose(game, ctx, n) {
+    const r = game.objects.get(ctx.stackUid)?.resolving || {};
+    r.cantDiscard ??= game.players.filter((p) => !p.lost && p.id !== ctx.controller && !game.zones.byPlayer[p.id].hand.length).map((p) => p.id);
+    const said = EFFECTS.discard(game, ctx, 1, { to: 'eachPlayer' });
+    if (said && typeof said === 'object') return said;
+    const lost = r.cantDiscard.map((pid) => game.players.find((p) => p.id === pid)).filter(Boolean);
+    delete r.cantDiscard;
+    for (const p of lost) { p.life -= n; p.lostLifeThisTurn = true; }
+    return [said, lost.length ? `${lost.map((p) => p.name).join(', ')} lost ${n} life (no card to discard)` : null].filter(Boolean).join('; ') || null;
+  },
+
+  // Tyvar Kell's emblem: "Whenever you cast an Elf spell, it gains haste until end of turn" (the permanent it
+  // becomes has haste this turn, zones.js). { spellGainsHaste: true }
+  spellGainsHaste(game, ctx) {
+    const s = game.objects.get(ctx.event?.uid);
+    if (!s || s.zone !== 'stack') return null;
+    s.hasteOnEntry = game.turn?.number;
+    return `${game.cardName(s)} gains haste until end of turn`;
   },
 };

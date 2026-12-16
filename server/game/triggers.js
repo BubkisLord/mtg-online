@@ -492,6 +492,7 @@ function checkObjectIf(game, c, ctx) {
   if (c.graveyardAtLeast != null) return zoneList(game, 'graveyard', me).length >= c.graveyardAtLeast; // "If there are five or more cards in your graveyard" (Jace, Vryn's Prodigy)
   if (c.selfDealt != null) { const s = game.objects.get(ctx.source); return !!s && s.dealt?.turn === game.turn?.number && s.dealt.n >= c.selfDealt; } // "If Chandra has dealt 3 or more damage this turn"
   if (c.selfAttacked) return !!game.objects.get(ctx.source)?.temp?.attacked; // "if Kytheon … attacked this combat"
+  if (c.targetIs) { const so = game.objects.get(ctx.stackUid); const t = game.objects.get((ctx.targets || so?.resolving?.targets || so?.targets)?.[0]); return !!t && matches(game, c.targetIs, t, { controller: ctx.controller, source: ctx.source }); } // "If it's a Vampire" (Sorin, Imperious Bloodlord)
   if (c.targetCounters) { const so = game.objects.get(ctx.stackUid); const t = game.objects.get((ctx.targets || so?.resolving?.targets || so?.targets)?.[0]); return !!t && (t.counters?.[c.targetCounters.kind] || 0) >= c.targetCounters.n; } // "if that creature has three or more +1/+1 counters"
   if (c.selfCounters) return (game.objects.get(ctx.source)?.counters?.[c.selfCounters.kind] || 0) >= c.selfCounters.n; // station "N+"
   throw new Error(`Unknown condition ${JSON.stringify(c)}`);

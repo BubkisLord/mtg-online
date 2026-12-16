@@ -181,4 +181,99 @@ export const PW_SCRIPTS_DUET = {
   'Dovin, Hand of Control': { status: 'full', static: [{ taxOpponentSpells: { n: 1, spells: 'Artifact|Instant|Sorcery' } }], activated: [
     L(-1, '−1: Until your next turn, prevent all damage that would be dealt to and dealt by target permanent an opponent controls.', { target: 'permanent.notYou', do: [{ pacifyBoth: true }] }),
   ] },
+
+  // ---- Duet batch 5
+  'Elspeth Resplendent': { status: 'full', activated: [
+    L(1, '+1: Choose up to one target creature. Put a +1/+1 counter and a counter from among flying, first strike, lifelink, or vigilance on it.', { target: 'creature', upTo: 1, do: [{ addCounter: 1 }, { oneOf: { prompt: 'which counter goes on it too?', options: ['flying', 'first strike', 'lifelink', 'vigilance'].map((k) => ({ label: `A ${k} counter`, do: [{ addCounter: { n: 1, kind: k } }] })) } }] }),
+    L(-3, '−3: Look at the top seven cards of your library. You may put a permanent card with mana value 3 or less from among them onto the battlefield with a shield counter on it. Put the rest on the bottom of your library in a random order.', { do: [{ dig: { n: 7, kinds: [['Permanent']], mvLe: 3, to: 'battlefield', counters: 1, counterKind: 'shield', rest: 'bottom' } }] }),
+    L(-7, '−7: Create five 3/3 white Angel creature tokens with flying.', { do: [{ createToken: token('Angel', [3, 3], ['W'], 'Creature — Angel', ['flying'], { n: 5 }) }] }),
+  ] },
+
+  'Tibalt, the Fiend-Blooded': { status: 'full', activated: [
+    L(1, '+1: Draw a card, then discard a card at random.', { do: [{ draw: 1 }, { discardRandom: 1 }] }),
+    L(-4, '−4: Tibalt deals damage equal to the number of cards in target player’s hand to that player.', { target: 'player', do: [{ damageByHand: true }] }),
+    L(-6, '−6: Gain control of all creatures until end of turn. Untap them. They gain haste until end of turn.', { do: [{ gainControl: 'eot', to: 'all:creature' }, { tap: false, to: 'all:creature.you' }, { grantKeyword: 'haste', to: 'all:creature.you' }] }),
+  ] },
+
+  'Basri Ket': { status: 'full', activated: [
+    L(1, '+1: Put a +1/+1 counter on up to one target creature. It gains indestructible until end of turn.', { target: 'creature', upTo: 1, do: [{ addCounter: 1 }, { grantKeyword: 'indestructible' }] }),
+    L(-2, '−2: Whenever one or more nontoken creatures attack this turn, create that many 1/1 white Soldier creature tokens that are tapped and attacking.', { do: [{ emblemThisTurn: { text: 'Whenever one or more nontoken creatures attack this turn, create that many 1/1 white Soldier creature tokens that are tapped and attacking.', triggers: [{ on: 'youAttack', text: 'Create a 1/1 white Soldier token tapped and attacking for each nontoken creature attacking.', do: [{ tokensPerAttacker: token('Soldier', [1, 1], ['W'], 'Creature — Soldier') }] }] } }] }),
+    L(-6, '−6: You get an emblem with "At the beginning of combat on your turn, create a 1/1 white Soldier creature token, then put a +1/+1 counter on each creature you control."', { do: [emblem('At the beginning of combat on your turn, create a 1/1 white Soldier creature token, then put a +1/+1 counter on each creature you control.', { triggers: [{ on: 'yourCombat', text: 'Create a 1/1 white Soldier creature token, then put a +1/+1 counter on each creature you control.', do: [{ createToken: token('Soldier', [1, 1], ['W'], 'Creature — Soldier') }, { addCounter: 1, to: 'all:creature.you' }] }] })] }),
+  ] },
+
+  'Kiora, the Crashing Wave': { status: 'full', activated: [
+    L(1, '+1: Until your next turn, prevent all damage that would be dealt to and dealt by target permanent an opponent controls.', { target: 'permanent.notYou', do: [{ pacifyBoth: true }] }),
+    L(-1, '−1: Draw a card. You may play an additional land this turn.', { do: [{ draw: 1 }, { extraLand: 1 }] }),
+    L(-5, '−5: You get an emblem with "At the beginning of your end step, create a 9/9 blue Kraken creature token."', { do: [emblem('At the beginning of your end step, create a 9/9 blue Kraken creature token.', { triggers: [{ on: 'yourEndStep', text: 'Create a 9/9 blue Kraken creature token.', do: [{ createToken: token('Kraken', [9, 9], ['U'], 'Creature — Kraken') }] }] })] }),
+  ] },
+
+  'Chandra, Acolyte of Flame': { status: 'full', activated: [
+    L(0, '0: Put a loyalty counter on each red planeswalker you control.', { do: [{ addCounter: { n: 1, kind: 'loyalty' }, to: 'all:planeswalker.you.red' }] }),
+    L(0, '0: Create two 1/1 red Elemental creature tokens. They gain haste. Sacrifice them at the beginning of the next end step.', { do: [{ tokensSacrificedAtEnd: token('Elemental', [1, 1], ['R'], 'Creature — Elemental', ['haste'], { n: 2 }) }] }),
+    L(-2, '−2: You may cast target instant or sorcery card with mana value 3 or less from your graveyard. If that spell would be put into your graveyard, exile it instead.', { target: 'card.yourGraveyard.Instant.mvLe3 or card.yourGraveyard.Sorcery.mvLe3', do: [{ castFromYard: { exileAfter: true } }] }),
+  ] },
+
+  "Chandra, Flame's Catalyst": { status: 'full', activated: [
+    L(1, '+1: Chandra deals 3 damage to each opponent.', { do: [{ damage: 3, to: 'eachOpponent' }] }),
+    L(-2, '−2: You may cast target red instant or sorcery card from your graveyard. If that spell would be put into your graveyard, exile it instead.', { target: 'card.yourGraveyard.Instant.red or card.yourGraveyard.Sorcery.red', do: [{ castFromYard: { exileAfter: true } }] }),
+    L(-8, '−8: Discard your hand, then draw seven cards. Until end of turn, you may cast spells from your hand without paying their mana costs.', { do: [{ discard: 'hand' }, { draw: 7 }, { emblemThisTurn: { text: 'Until end of turn, you may cast spells from your hand without paying their mana costs.', static: [{ castFromHandFree: true }] } }] }),
+  ] },
+
+  'Tezzeret, Artifice Master': { status: 'full', activated: [
+    L(1, '+1: Create a 1/1 colorless Thopter artifact creature token with flying.', { do: [{ createToken: token('Thopter', [1, 1], [], 'Artifact Creature — Thopter', ['flying']) }] }),
+    L(0, '0: Draw a card. If you control three or more artifacts, draw two cards instead.', { do: [{ draw: 1 }, { draw: 1, onlyIf: { control: 'artifact.you', n: 3 } }] }),
+    L(-9, '−9: You get an emblem with "At the beginning of your end step, search your library for a permanent card, put it onto the battlefield, then shuffle."', { do: [emblem('At the beginning of your end step, search your library for a permanent card, put it onto the battlefield, then shuffle.', { triggers: [{ on: 'yourEndStep', text: 'Search your library for a permanent card, put it onto the battlefield, then shuffle.', do: [{ search: { type: '', anyOf: ['Artifact', 'Creature', 'Enchantment', 'Land', 'Planeswalker', 'Battle'], to: 'battlefield' } }] }] })] }),
+  ] },
+
+  // ---- Duet batch 6
+  'Chandra, Awakened Inferno': { status: 'full', uncounterable: true, activated: [
+    L(2, '+2: Each opponent gets an emblem with "At the beginning of your upkeep, this emblem deals 1 damage to you."', { do: [{ emblem: { text: 'At the beginning of your upkeep, this emblem deals 1 damage to you.', triggers: [{ on: 'yourUpkeep', text: 'This emblem deals 1 damage to you.', do: [{ damage: 1, to: 'you' }] }] }, to: 'eachOpponent' }] }),
+    L(-3, '−3: Chandra deals 3 damage to each non-Elemental creature.', { do: [{ damage: 3, to: 'all:creature.nonElemental' }] }),
+    X('−X: Chandra deals X damage to target creature or planeswalker. If a permanent dealt damage this way would die this turn, exile it instead.', { target: 'creature|planeswalker', do: [{ exileIfDies: true, to: 'target' }, { damage: { forEach: 'X' } }] }),
+  ] },
+
+  'Mu Yanling, Sky Dancer': { status: 'full', activated: [
+    L(2, '+2: Until your next turn, up to one target creature gets -2/-0 and loses flying.', { target: 'creature', upTo: 1, do: [{ untilYourTurn: { pump: [-2, 0], loseKeyword: 'flying' }, to: 'target' }] }),
+    L(-3, '−3: Create a 4/4 blue Elemental Bird creature token with flying.', { do: [{ createToken: token('Elemental Bird', [4, 4], ['U'], 'Creature — Elemental Bird', ['flying']) }] }),
+    L(-8, '−8: You get an emblem with "Islands you control have \'{T}: Draw a card.\'"', { do: [emblem('Islands you control have "{T}: Draw a card."', { static: [{ grantActivated: { cost: '{T}', text: '{T}: Draw a card.', do: [{ draw: 1 }] }, filter: 'land.you.Island' }] })] }),
+  ] },
+
+  'Sorin, Imperious Bloodlord': { status: 'full', activated: [
+    L(1, '+1: Target creature you control gains deathtouch and lifelink until end of turn. If it\'s a Vampire, put a +1/+1 counter on it.', { target: 'creature.you', do: [{ grantKeyword: 'deathtouch' }, { grantKeyword: 'lifelink' }, { addCounter: 1, onlyIf: { targetIs: 'creature.Vampire' } }] }),
+    L(1, '+1: You may sacrifice a Vampire. When you do, Sorin deals 3 damage to any target and you gain 3 life.', { target: 'any', do: [{ sacrificeEach: { filter: 'creature.Vampire', n: 1, label: 'Vampire' }, to: 'you', mark: 'paid' }, { damage: 3, ifMarked: 'paid' }, { gainLife: 3, ifMarked: 'paid' }] }),
+    L(-3, '−3: You may put a Vampire creature card from your hand onto the battlefield.', { do: [{ putFromHand: { cards: { allTypes: ['Vampire', 'Creature'] } } }] }),
+  ] },
+
+  'Liliana, Waker of the Dead': { status: 'full', activated: [
+    L(1, '+1: Each player discards a card. Each opponent who can\'t loses 3 life.', { do: [{ discardEachOrLose: 3 }] }),
+    L(-3, '−3: Target creature gets -X/-X until end of turn, where X is the number of cards in your graveyard.', { target: 'creature', do: [{ pump: [{ forEach: 'card.yourGraveyard', times: -1 }, { forEach: 'card.yourGraveyard', times: -1 }] }] }),
+    L(-7, '−7: You get an emblem with "At the beginning of combat on your turn, put target creature card from a graveyard onto the battlefield under your control. It gains haste."', { do: [emblem('At the beginning of combat on your turn, put target creature card from a graveyard onto the battlefield under your control. It gains haste.', { triggers: [{ on: 'yourCombat', target: 'card.Creature', text: 'Put target creature card from a graveyard onto the battlefield under your control. It gains haste.', do: [{ reanimate: { haste: true }, to: 'target' }] }] })] }),
+  ] },
+
+  'Ob Nixilis, the Hate-Twisted': { status: 'full',
+    triggers: [{ on: 'opponentDraws', text: 'Whenever an opponent draws a card, Ob Nixilis deals 1 damage to that player.', do: [{ damage: 1, to: 'eventPlayer' }] }],
+    activated: [
+      L(-2, '−2: Destroy target creature. Its controller draws two cards.', { target: 'creature', do: [{ destroy: true }, { draw: 2, to: 'targetController' }] }),
+    ] },
+
+  'Vraska, Relic Seeker': { status: 'full', activated: [
+    L(2, '+2: Create a 2/2 black Pirate creature token with menace.', { do: [{ createToken: token('Pirate', [2, 2], ['B'], 'Creature — Pirate', ['menace']) }] }),
+    L(-3, '−3: Destroy target artifact, creature, or enchantment. Create a Treasure token. (It\'s an artifact with "{T}, Sacrifice this token: Add one mana of any color.")', { target: 'artifact|creature|enchantment', do: [{ destroy: true }, { createToken: { kind: 'Treasure' } }] }),
+    L(-10, '−10: Target player\'s life total becomes 1.', { target: 'player', do: [{ lifeBecomes: 1 }] }),
+  ] },
+
+  'Ajani, the Greathearted': { status: 'full',
+    static: [{ grant: ['vigilance'], filter: 'creature.you' }],
+    activated: [
+      L(1, '+1: You gain 3 life.', { do: [{ gainLife: 3 }] }),
+      L(-2, '−2: Put a +1/+1 counter on each creature you control and a loyalty counter on each other planeswalker you control.', { do: [{ addCounter: 1, to: 'all:creature.you' }, { addCounter: { n: 1, kind: 'loyalty' }, to: 'all:planeswalker.you.other' }] }),
+    ] },
+
+  'Tyvar Kell': { status: 'full',
+    static: [{ grantMana: 'B', filter: 'creature.you.Elf' }],
+    activated: [
+      L(1, '+1: Put a +1/+1 counter on up to one target Elf. Untap it. It gains deathtouch until end of turn.', { target: 'creature.Elf', upTo: 1, do: [{ addCounter: 1 }, { tap: false }, { grantKeyword: 'deathtouch' }] }),
+      L(0, '0: Create a 1/1 green Elf Warrior creature token.', { do: [{ createToken: token('Elf Warrior', [1, 1], ['G'], 'Creature — Elf Warrior') }] }),
+      L(-6, '−6: You get an emblem with "Whenever you cast an Elf spell, it gains haste until end of turn and you draw two cards."', { do: [emblem('Whenever you cast an Elf spell, it gains haste until end of turn and you draw two cards.', { triggers: [{ on: 'youCastSpell', spell: 'spell.Elf', text: 'It gains haste until end of turn and you draw two cards.', do: [{ spellGainsHaste: true }, { draw: 2 }] }] })] }),
+    ] },
 };

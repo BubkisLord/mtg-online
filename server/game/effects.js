@@ -1065,6 +1065,7 @@ export const EFFECTS = {
     const fits = (u) => {
       const line = game.card(game.objects.get(u).card)?.type || '';
       // '!Creature': must not have that word ("a noncreature, nonland card")
+      if (spec.mvLe != null && manaValueOf(game, game.objects.get(u)) > spec.mvLe) return false; // "with mana value 3 or less" (Elspeth Resplendent)
       return !spec.kinds?.length || spec.kinds.some((ws) => ws.every((w) => (w === 'Permanent' ? !/\b(Instant|Sorcery)\b/.test(line) : w.startsWith('!') ? !new RegExp(`\\b${w.slice(1)}\\b`, 'i').test(line) : new RegExp(`\\b${w}\\b`, 'i').test(line))));
     };
     const hide = spec.to === 'hideaway'; // Hideaway: one of them exiled face down, kept for the source
@@ -1107,7 +1108,7 @@ export const EFFECTS = {
       const { obj } = moveObject(game, o, spec.to === 'battlefield' ? 'battlefield' : 'hand', { by: null, quiet: true, controller: p.id });
       if (obj && spec.to === 'battlefield' && spec.tapped) obj.tapped = true;
       // Throne of the Dead Three: "with three +1/+1 counters on it. It gains hexproof until your next turn."
-      if (obj && spec.to === 'battlefield' && spec.counters) putCounters(game, obj, '+1/+1', spec.counters, p.id);
+      if (obj && spec.to === 'battlefield' && spec.counters) putCounters(game, obj, spec.counterKind || '+1/+1', spec.counters, p.id); // counterKind: "with a shield counter on it"
       if (obj && spec.to === 'battlefield' && spec.hexproofUntilTurn) (obj.untilTurn ||= []).push({ pid: p.id, keyword: 'hexproof' });
       got = `${game.cardName(o)} ${spec.to === 'battlefield' ? `onto the battlefield${spec.counters ? ` with ${spec.counters} +1/+1 counters` : ''}${spec.hexproofUntilTurn ? ' (hexproof until their next turn)' : ''}` : 'into their hand'}`;
     }
@@ -1912,6 +1913,7 @@ export const EFFECTS = {
       if (!o || o.zone !== 'graveyard') continue;
       const { obj } = moveObject(game, o, 'battlefield', { by: null, quiet: true, controller: ctx.controller });
       if (obj && v === 'tapped') obj.tapped = true;
+      if (obj && v?.haste) obj.temp = { ...obj.temp, keywords: [...(obj.temp?.keywords || []), 'haste'] }; // "It gains haste" (Liliana, Waker of the Dead's emblem)
       // "That creature is a black Zombie in addition to its other colors and types" (Liliana, Death's Majesty)
       if (obj && v?.addTypes) obj.addTypes = [...(obj.addTypes || []), ...v.addTypes];
       if (obj && v?.addColors) obj.addColors = [...(obj.addColors || []), ...v.addColors];
