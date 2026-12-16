@@ -67,6 +67,7 @@ test('Ponder: "You may shuffle" shuffles before the draw', () => {
 test('connive: draw, then discard; a nonland discard gives it a +1/+1 counter', () => {
   const { g, a } = playing();
   lands(g, a.id, 'Island', 'Island');
+  T.toHand(g, a.id, 'Trinket Test'); // a nonland to discard, whatever the seeded hand holds
   cast(g, a.id, 'Prowler Test');
   resolveAll(g);
   const prowler = g.zones.battlefield.find((u) => g.cardName(obj(g, u)) === 'Prowler Test');

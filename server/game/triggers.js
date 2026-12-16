@@ -120,10 +120,12 @@ function sba(game) {
   // The legend rule: two legendary permanents with one name and one controller: they keep one.
   if (!game.choices?.some((c) => c.kind === 'legend')) {
     const seen = new Map();
+    // nothing above changed the board: the characteristics read at the top still hold
+    const same = !changed && !dead.length && !gone.length;
     withStaticsMemo(game, () => {
       for (const uid of game.zones.battlefield) {
         const o = game.objects.get(uid);
-        const c = characteristics(game, o);
+        const c = (same && chars.get(uid)) || characteristics(game, o);
         if (!/\bLegendary\b/.test(c.type) || o.faceDown) continue;
         const key = `${o.controller}|${c.name}`;
         (seen.get(key) || seen.set(key, []).get(key)).push(uid);

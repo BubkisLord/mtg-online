@@ -9,7 +9,7 @@ import { landsAllowed, cantLose } from './statics.js';
 import { combatWaitingOn, legalBlocks } from './combat.js';
 import { responsesFor, castTargetsFor, scriptFor, modesFor } from './effects.js';
 import { abilitiesFor } from './triggers.js';
-import { characteristics, isCreature, withStaticsMemo, ringBearerOf, copyOf } from './layers.js';
+import { characteristics, isCreature, withStaticsMemo, withCharacteristicsMemo, ringBearerOf, copyOf } from './layers.js';
 import { legalTargets } from './targets.js';
 import { matches } from './targets-filter.js';
 import { DUNGEONS } from './dungeons.js';
@@ -146,7 +146,7 @@ function priorityView(game, me) {
   };
 }
 
-export function stateFor(game, pid, opts = {}) { return withStaticsMemo(game, () => readState(game, pid, opts)); }
+export function stateFor(game, pid, opts = {}) { return withStaticsMemo(game, () => withCharacteristicsMemo(game, () => readState(game, pid, opts))); }
 function readState(game, pid, { spectator = false } = {}) {
   const me = spectator ? null : pid;
   const objects = {};

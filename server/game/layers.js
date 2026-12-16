@@ -30,7 +30,12 @@ function tokenKeywords(text = '') {
 
 // What a permanent is a copy of right now: "becomes a copy of … until end of turn" (o.temp.copied), "…
 // until your next turn" (o.untilTurn), else for good (o.copied: Clone, or "becomes a copy of" with no end).
-export const copyOf = (o) => o?.temp?.copied || [...(o?.untilTurn || [])].reverse().find((e) => e.copied)?.copied || o?.copied || null;
+export function copyOf(o) {
+  if (o?.temp?.copied) return o.temp.copied;
+  const until = o?.untilTurn; // the latest "until your next turn" copy wins (asked on every rules check: no copies of the list)
+  if (until) for (let i = until.length - 1; i >= 0; i--) if (until[i].copied) return until[i].copied;
+  return o?.copied || null;
+}
 
 // The face an object shows: its type line, printed P/T, keywords and text.
 export function faceOf(game, o) {
@@ -40,13 +45,19 @@ export function faceOf(game, o) {
   const split = card?.layout === 'split';
   return {
     card,
-    name: o.token ? o.token.name : (f && !split ? f.name : card?.name) || '',
+    name: faceName(card, o),
     type: ((o.token?.notLegendary ? String((f?.type && !split ? f.type : card?.type) || '').replace(/\bLegendary\s+/, '') : null) || (f?.type && !split ? f.type : card?.type) || o.token?.types?.join?.(' ') || o.token?.types || '') + (o.addTypes?.length ? ` ${o.addTypes.join(' ')}` : ''),
     pt: o.token?.pt || (f && !split ? f.pt : null) || card?.pt || null,
     keywords: card?.keywords || o.token?.keywords || [],
     text: o.token ? o.token.text || '' : (f && !split ? f.text : card?.text) || '',
     colors: o.token?.colors || f?.colors || card?.colors || [],
   };
+}
+
+// The name of the face an object shows (faceOf's name, without building the whole face: scriptOf asks often).
+function faceName(card, o) {
+  const f = card?.faces?.[o.face || 0];
+  return o.token ? o.token.name : (f && card.layout !== 'split' ? f.name : card?.name) || '';
 }
 
 // A permanent that entered as a copy of another (Clone, `o.copied`): the copied card's (or token's)
@@ -71,8 +82,8 @@ export function scriptOf(game, o) {
   if (o.token && !o.token.spellCopy) return o.token.script || null;
   const card = game.card(o.card);
   if (!card) return null;
-  const f = faceOf(game, o);
-  return scriptByName(f.name, card) || scriptByName(card.name, card);
+  const name = faceName(card, o);
+  return scriptByName(name, card) || scriptByName(card.name, card);
 }
 
 // "Enchanted creature … loses all abilities" (Lignify): an Aura on it with { loseAbilities } in its
@@ -134,7 +145,22 @@ function holds(game, cond, source, controller) {
 const num = (v) => (/^-?\d+$/.test(String(v)) ? Number(v) : null);
 const isCreatureType = (type) => /\bCreature\b/.test(type);
 
+// While the view is built (withCharacteristicsMemo, around stateFor) nothing changes, so each object's
+// characteristics are worked out once. Not while a condition or a counted P/T is being read, which
+// see the board differently on purpose.
+let charMemo = null; // { game, map }
+export function withCharacteristicsMemo(game, fn) {
+  const prev = charMemo;
+  charMemo = { game, map: new Map() };
+  try { return fn(); } finally { charMemo = prev; }
+}
 export function characteristics(game, o) {
+  if (charMemo?.game !== game || readingIf || cdaReading.size || !o) return characteristicsNow(game, o);
+  let c = charMemo.map.get(o);
+  if (!c) charMemo.map.set(o, c = characteristicsNow(game, o));
+  return c;
+}
+function characteristicsNow(game, o) {
   const c = compute(game, o);
   // the Ring's first ability: "Your Ring-bearer is legendary …"
   if (o.zone === 'battlefield' && ringBearerOf(game, o.controller) === o.uid && !/\bLegendary\b/.test(c.type)) return { ...c, type: `Legendary ${c.type}` };
