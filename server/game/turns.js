@@ -338,7 +338,7 @@ function stepOnce(game, p) {
 // active player's own stops on the way). A step with other players' stops opens a response window
 // (stack.js); when it closes, `resumeAdvance` carries on.
 export function advance(game, { target = null, turnNo = game.turn?.number } = {}) {
-  for (let guard = 0; guard < 4 * STEPS.length; guard++) {
+  for (let guard = 0; guard < 8 * STEPS.length; guard++) {
     if (game.phase !== 'playing') return;
     if (game.turn.freshCombat) { game.turn.freshCombat = false; target = null; }
     let t = target != null && game.turn.number === turnNo ? target : null;

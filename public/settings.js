@@ -107,6 +107,7 @@ export const DEFAULTS = Object.freeze({
   sound: { master: 80, effects: 80, alerts: 90, chime: true, muted: false },
   autoPay: true,
   autoOrder: true,
+  followActive: false,            // free-for-all: maximise whoever's turn it is (yours: back to your own choice)
   keybinds: Object.fromEntries(KEY_ACTIONS.map((a) => [a.id, a.def])),
 });
 const clone = (o) => JSON.parse(JSON.stringify(o));
@@ -196,6 +197,7 @@ function pane(tab) {
       ${row('Card size', 'Scales cards on the table and in the deckbuilder, from 80% to 130%.', range('cardScale', s.cardScale, 80, 130, 5, '%', 'Card size'))}
       <figure class="scale-sample"><div id="scaleSample"></div><figcaption>In your hand · on the battlefield</figcaption></figure>
       ${row('Text size', 'Scales the writing on the table (names, life, buttons, the log, dialogs), from 90% to 150%. Raise it if the table reads small on a laptop.', range('textScale', s.textScale, 90, 150, 10, '%', 'Text size'))}
+      ${row('Maximise the active player', 'In games with three or more players, whoever is taking their turn gets the big board. On your turn it goes back to what you picked (by default no one maximised).', sw('followActive', s.followActive))}
       ${row('Colour-blind mode', 'Frames get a letter badge (W, U, B, R, G), and tapped cards get a pattern as well as the turn.', sw('colourBlind', s.colourBlind))}</div>`;
     case 'motion': return `<div class="set-group">
       ${row('Animation speed', 'How quickly cards move, flip and slide.', seg('animation', s.animation, [['off', 'Off'], ['fast', 'Fast'], ['normal', 'Normal']]))}

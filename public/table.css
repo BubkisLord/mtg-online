@@ -918,3 +918,18 @@
 .tb-daynight.night svg path { fill: #e8eeff; } .tb-daynight.night svg .st { fill: #e8eeff; opacity: .8; }
 @keyframes tb-sunspin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .tb-daynight.day svg { animation: none; } }
+
+/* Five to seven opponents (up to eight players): two rows of boards in the top half */
+.tb-opps[data-n="5"], .tb-opps[data-n="6"], .tb-opps[data-n="7"] { flex-wrap: wrap; row-gap: calc(var(--u) * 8); align-content: stretch; }
+.tb-opps[data-n="5"] > .tb-seat, .tb-opps[data-n="6"] > .tb-seat, .tb-opps[data-n="7"] > .tb-seat { flex: 1 1 calc(25% - var(--u) * 10); height: calc(50% - var(--u) * 4); }
+.tb-opps[data-n="5"] > .tb-seat:nth-child(-n+2), .tb-opps[data-n="6"] > .tb-seat:nth-child(-n+3) { flex-basis: calc(33% - var(--u) * 10); }
+.ffa .tb-opps[data-n="5"] .tb-seat .tb-portrait, .ffa .tb-opps[data-n="6"] .tb-seat .tb-portrait, .ffa .tb-opps[data-n="7"] .tb-seat .tb-portrait { width: calc(var(--u) * 40); height: calc(var(--u) * 40); }
+.ffa .tb-opps[data-n="5"] .tb-seat .tb-life-n, .ffa .tb-opps[data-n="6"] .tb-seat .tb-life-n, .ffa .tb-opps[data-n="7"] .tb-seat .tb-life-n { font-size: max(11px, calc(var(--ut) * 24)); }
+/* one of them maximised: the rest shrink to plates in a column-wrapped strip on the left */
+.tb-opps.has-zoom[data-n="5"], .tb-opps.has-zoom[data-n="6"], .tb-opps.has-zoom[data-n="7"] { flex-flow: column wrap; align-content: flex-start; }
+.tb-opps.has-zoom > .tb-seat.collapsed { flex: 0 0 auto; width: calc(var(--u) * 200); height: calc(var(--u) * 64); }
+.tb-opps.has-zoom > .tb-seat.collapsed .tb-portrait { width: calc(var(--u) * 34); height: calc(var(--u) * 34); }
+.tb-opps.has-zoom > .tb-seat.collapsed .tb-life-n { font-size: max(11px, calc(var(--ut) * 20)); }
+.tb-opps.has-zoom[data-n="5"] > .tb-seat.zoomed, .tb-opps.has-zoom[data-n="6"] > .tb-seat.zoomed, .tb-opps.has-zoom[data-n="7"] > .tb-seat.zoomed { order: 99; flex: 0 0 100%; height: 100%; width: calc(100% - var(--u) * 420); }
+.tb-opps.has-zoom > .tb-seat.collapsed .tb-chips { display: none; }
+.ffa .tb-opps[data-n="5"] .tb-seat .tb-pile.mini, .ffa .tb-opps[data-n="6"] .tb-seat .tb-pile.mini, .ffa .tb-opps[data-n="7"] .tb-seat .tb-pile.mini { --pw: calc(var(--u) * 26); }

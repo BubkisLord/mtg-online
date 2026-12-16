@@ -7,11 +7,23 @@ const newUid = () => `m${(uidN++).toString(36)}${Math.random().toString(36).slic
 const baseObj = (o) => ({ tapped: false, faceDown: false, face: 0, counters: {}, attachedTo: null, damage: 0, summoningSick: false, isCommander: false, commanderId: null, token: null, temp: { pt: null, keywords: [] }, revealedTo: [], attacking: null, note: '', revealed: false, ...o });
 
 export async function loadMock(kind) {
+  const big = kind === 'ffa8';
+  if (big) kind = 'ffa';
   const file = kind === 'ffa' ? '/table/mock-sample-state-ffa.json' : '/table/mock-sample-state.json';
   let st = null;
   try { const r = await fetch(file); if (r.ok) st = await r.json(); } catch { /* not served */ }
   if (!st) throw new Error(`Could not load ${file}`);
   st = structuredClone(st);
+  if (big) { // eight players: four more seats, each copying an opponent's board
+    const names = ['Riley', 'Jordan', 'Casey', 'Morgan'];
+    const opps = st.players.filter((p) => p.id !== st.you);
+    for (let i = 0; i < 4; i++) {
+      const src = opps[i % opps.length], id = `pmock${i}`;
+      st.players.push({ ...structuredClone(src), id, name: names[i], account: names[i].toLowerCase(), life: 40 - i * 3 });
+      st.zones.byPlayer[id] = structuredClone(st.zones.byPlayer[src.id]);
+      for (const u of [...st.zones.battlefield]) { const o = st.objects[u]; if (o.controller !== src.id || o.attachedTo) continue; const nu = `${u}x${i}`; st.objects[nu] = { ...structuredClone(o), uid: nu, owner: id, controller: id, attacking: null }; st.zones.battlefield.push(nu); }
+    }
+  }
   const me = st.you;
   const opp = st.players.find((p) => p.id !== me).id;
   const lib = {}; // pid -> [card ids] hidden library

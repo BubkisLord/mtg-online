@@ -232,7 +232,7 @@ export const TUTORIALS = [
           ['Life', '20', '40'],
           ['Extra loss', 'None', '21 commander damage'],
           ['Mulligan', 'Normal', 'First one free'],
-          ['Players', '3–4', '2–4'],
+          ['Players', '3–8', '2–8'],
         ] } },
         'Commander can be played one against one, but it\'s built for three or four.',
       ] },
