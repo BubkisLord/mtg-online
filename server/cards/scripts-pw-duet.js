@@ -36,4 +36,50 @@ export const PW_SCRIPTS_DUET = {
     L(-2, '−2: Exile target creature. Its controller gains life equal to its power.', { target: 'creature', do: [{ gainLife: { amount: 'targetPower', who: 'targetController' } }, { exile: true }] }),
     L(-9, '−9: Put five +1/+1 counters on each creature you control and five loyalty counters on each other planeswalker you control.', { do: [{ addCounter: 5, to: 'all:creature.you' }, { addCounter: { n: 5, kind: 'loyalty' }, to: 'all:planeswalker.you.other' }] }),
   ] },
+
+  // ---- batch 2 (picked up from Duet): the most used after batch 1
+  'Ajani, Strength of the Pride': { status: 'full', activated: [
+    L(1, '+1: You gain life equal to the number of creatures you control plus the number of planeswalkers you control.', { do: [{ gainLife: { forEach: 'creature|planeswalker.you', times: 1 } }] }),
+    L(-2, '−2: Create a 2/2 white Cat Soldier creature token named Ajani’s Pridemate with “Whenever you gain life, put a +1/+1 counter on this token.”', { do: [{ createToken: token('Ajani’s Pridemate', [2, 2], ['W'], 'Creature — Cat Soldier', [], { text: 'Whenever you gain life, put a +1/+1 counter on this token.', script: { triggers: [{ on: 'youGainLife', text: 'Whenever you gain life, put a +1/+1 counter on this token.', do: [{ addCounter: 1, to: 'self' }] }] } }) }] }),
+    L(0, '0: If you have at least 15 life more than your starting life total, exile Ajani and each artifact and creature your opponents control.', { do: [{ ajaniPride: true }] }),
+  ] },
+  'Tibalt, Rakish Instigator': { status: 'full', static: [{ opponentsCantGainLife: true }], activated: [
+    L(-2, '−2: Create a 1/1 red Devil creature token with “When this token dies, it deals 1 damage to any target.”', { do: [{ createToken: token('Devil', [1, 1], ['R'], 'Creature — Devil', [], { text: 'When this token dies, it deals 1 damage to any target.', script: { triggers: [{ on: 'dies', target: 'any', text: 'When this token dies, it deals 1 damage to any target.', do: [{ damage: 1 }] }] } }) }] }),
+  ] },
+  'Chandra, Heart of Fire': { status: 'full', activated: [
+    L(1, '+1: Discard your hand, then exile the top three cards of your library. Until end of turn, you may play cards exiled this way.', { do: [{ discard: 'hand' }, { impulse: 3 }] }),
+    L(1, '+1: Chandra deals 2 damage to any target.', { target: 'any', do: [{ damage: 2 }] }),
+    L(-9, '−9: Search your graveyard and library for any number of red instant and/or sorcery cards, exile them, then shuffle. You may cast them this turn. Add six {R}.', { do: [{ chandraNine: true }] }),
+  ] },
+  'Ral Zarek': { status: 'full', activated: [
+    L(1, '+1: Tap target permanent, then untap another target permanent.', { target: 'permanent', target2: 'permanent', do: [{ tap: true, to: 'target1' }, { tap: false, to: 'target2' }] }),
+    L(-2, '−2: Ral Zarek deals 3 damage to any target.', { target: 'any', do: [{ damage: 3 }] }),
+    L(-7, '−7: Flip five coins. Take an extra turn after this one for each coin that comes up heads.', { do: [{ coinExtraTurns: 5 }] }),
+  ] },
+  'Jace, the Mind Sculptor': { status: 'full', activated: [
+    L(2, '+2: Look at the top card of target player’s library. You may put that card on the bottom of that player’s library.', { target: 'player', do: [{ lookTopMayBottom: true }] }),
+    L(0, '0: Draw three cards, then put two cards from your hand on top of your library in any order.', { do: [{ draw: 3 }, { putBack: 2 }] }),
+    L(-1, '−1: Return target creature to its owner’s hand.', { target: 'creature', do: [{ toHand: true }] }),
+    L(-12, '−12: Exile all cards from target player’s library, then that player shuffles their hand into their library.', { target: 'player', do: [{ exileLibraryShuffleHand: true }] }),
+  ] },
+  'The Royal Scions': { status: 'full', activated: [
+    L(1, '+1: Draw a card, then discard a card.', { do: [{ draw: 1 }, { discard: 1 }] }),
+    L(1, '+1: Target creature gets +2/+0 and gains first strike and trample until end of turn.', { target: 'creature', do: [{ pump: [2, 0] }, { grantKeyword: 'first strike' }, { grantKeyword: 'trample' }] }),
+    L(-8, '−8: Draw four cards. When you do, The Royal Scions deals damage to any target equal to the number of cards in your hand.', { target: 'any', do: [{ draw: 4, to: 'you' }, { damage: { forEach: 'hand', times: 1 } }] }),
+  ] },
+  'Angrath, the Flame-Chained': { status: 'full', activated: [
+    L(1, '+1: Each opponent discards a card and loses 2 life.', { do: [{ discard: 1, to: 'eachOpponent' }, { loseLife: 2, to: 'eachOpponent' }] }),
+    L(-3, '−3: Gain control of target creature until end of turn. Untap it. It gains haste until end of turn. Sacrifice it at the beginning of the next end step if it has mana value 3 or less.', { target: 'creature', do: [{ borrowAndMaybeSac: 3 }] }),
+    L(-8, '−8: Each opponent loses life equal to the number of cards in their graveyard.', { do: [{ loseLifePerGraveyard: true }] }),
+  ] },
+  'Sorin, Grim Nemesis': { status: 'full', activated: [
+    L(1, '+1: Reveal the top card of your library and put that card into your hand. Each opponent loses life equal to its mana value.', { do: [{ revealTopDrain: true }] }),
+    X('−X: Sorin deals X damage to target creature or planeswalker and you gain X life.', { target: 'creature|planeswalker', do: [{ damage: { forEach: 'X', times: 1 } }, { gainLife: { forEach: 'X', times: 1 } }] }),
+    L(-9, '−9: Create a number of 1/1 black Vampire Knight creature tokens with lifelink equal to the highest life total among all players.', { do: [{ tokensHighestLife: token('Vampire Knight', [1, 1], ['B'], 'Creature — Vampire Knight', ['lifelink']) }] }),
+  ] },
+  'Jace, the Living Guildpact': { status: 'full', activated: [
+    L(1, '+1: Look at the top two cards of your library. Put one of them into your graveyard.', { do: [{ topTwoOneToYard: true }] }),
+    L(-3, '−3: Return another target nonland permanent to its owner’s hand.', { target: 'permanent.nonland.other', do: [{ toHand: true }] }),
+    L(-8, '−8: Each player shuffles their hand and graveyard into their library. You draw seven cards.', { do: [{ everyoneReshuffles: 7 }] }),
+  ] },
 };
