@@ -1,10 +1,10 @@
 // Planeswalker effects added by Duet (see HANDOFF-planeswalkers.md). Merged into EFFECTS at the bottom of
 // effects.js, the same way effects-pw.js is.
-import { EFFECTS, who } from './effects.js';
-import { moveObject, setController, drawCards, newObject } from './zones.js';
+import { EFFECTS, who, dealDamage } from './effects.js';
+import { moveObject, setController, drawCards, newObject, zoneList } from './zones.js';
 import { scriptByName } from '../cards/registry.js';
 import { putCounters } from './counters.js';
-import { matches, countOf } from './targets-filter.js';
+import { matches, countOf, manaValueOf } from './targets-filter.js';
 import { copyFor, retarget } from './demonstrate.js';
 import { castFaces } from './mana.js';
 import { rand } from './util.js';
@@ -166,7 +166,9 @@ export const PW_DUET_EFFECTS = {
 
   // Jace, Cunning Castaway −5: "Create two tokens that are copies of Jace, except they’re not legendary."
   // { copySelfWalkers: 2 }: token copies that enter with the card's printed loyalty
-  copySelfWalkers(game, ctx, n) {
+  // { copySelfWalkers: { n, loyalty } }: "its starting loyalty is 1" (Jace, Mirror Mage)
+  copySelfWalkers(game, ctx, v) {
+    const n = typeof v === 'object' ? v.n || 1 : v;
     // Jace is usually gone by now (−5 from 5 loyalty): the copies come from the card itself (last known information)
     const cardId = game.objects.get(ctx.source)?.card ?? game.objects.get(ctx.stackUid)?.card;
     const card = cardId && game.card(cardId);
@@ -176,10 +178,10 @@ export const PW_DUET_EFFECTS = {
     for (let i = 0; i < (n || 1); i++) {
       const o = newObject(game, { card: card.id, owner: p.id, controller: p.id, zone: 'battlefield', token: { name: card.name, pt: null, colors: [...(card.colors || [])], types: `Token ${String(card.type).replace(/\bLegendary\s+/, '')}`, text: card.text || '', keywords: [...(card.keywords || [])], copy: true, notLegendary: true, ...(script && { script }) } });
       game.zones.battlefield.push(o.uid);
-      o.counters.loyalty = Number(card.loyalty) || 0; o.loyaltySet = true;
+      o.counters.loyalty = typeof v === 'object' && v.loyalty != null ? v.loyalty : Number(card.loyalty) || 0; o.loyaltySet = true;
       (game.trig ||= []).push({ type: 'move', from: null, to: 'battlefield', oldUid: null, newUid: o.uid, card: card.id, face: 0, controller: p.id, owner: p.id, token: true, creature: false, land: false, keywords: [], counters: { ...o.counters } });
     }
-    return `${p.name} created ${n > 1 ? `${n} tokens that are copies` : 'a token that is a copy'} of ${card.name}, not legendary`;
+    return `${p.name} created ${n > 1 ? `${n} tokens that are copies` : 'a token that is a copy'} of ${card.name}, not legendary${typeof v === 'object' && v.loyalty != null ? `, with loyalty ${v.loyalty}` : ''}`;
   },
 
   // Dovin, Hand of Control −1: "Until your next turn, prevent all damage that would be dealt to and dealt by
@@ -328,5 +330,91 @@ export const PW_DUET_EFFECTS = {
     const spell = (u) => { const o = game.objects.get(u); return o?.owner === ctx.controller && !o.token && /\b(Instant|Sorcery)\b/.test(game.card(o.card)?.type || ''); };
     const n = game.zones.byPlayer[ctx.controller].graveyard.filter(spell).length + game.zones.exile.filter(spell).length;
     return n ? EFFECTS.damage(game, ctx, n, { to: 'target' }) : 'no damage (no instant or sorcery cards)';
+  },
+
+  // ---- batch 8
+  // Jace, Mirror Mage 0: "Draw a card and reveal it. Remove a number of loyalty counters equal to that card's mana
+  // value from Jace." { drawRevealLoseLoyalty: true }
+  drawRevealLoseLoyalty(game, ctx) {
+    const p = playerOf(game, ctx.controller);
+    if (!p) return null;
+    const [card] = drawCards(game, p.id, 1, { quiet: true });
+    if (!card) return `${p.name} drew nothing`;
+    const mv = manaValueOf(game, card);
+    const me = game.objects.get(ctx.source);
+    if (me?.zone === 'battlefield' && mv > 0) { me.counters.loyalty = Math.max(0, (me.counters.loyalty || 0) - mv); me.loyaltySet = true; }
+    game.emit('reveal', { pid: p.id, card: card.card, text: `${p.name} drew and revealed ${game.cardName(card)}.` }, { by: null, manual: false });
+    return `${p.name} drew and revealed ${game.cardName(card)} (mana value ${mv})${mv > 0 && me ? `: ${mv} loyalty off ${game.cardName(me)}` : ''}`;
+  },
+
+  // Dovin, Grand Arbiter +1: "Until end of turn, whenever a creature you control deals combat damage to a player,
+  // put a loyalty counter on Dovin." { loyaltyOnHitThisTurn: true }: a this-turn trigger that names Dovin.
+  loyaltyOnHitThisTurn(game, ctx) {
+    const me = game.objects.get(ctx.source);
+    if (!me) return null;
+    const name = game.cardName(me);
+    return EFFECTS.emblemThisTurn(game, ctx, { text: `Until end of turn, whenever a creature you control deals combat damage to a player, put a loyalty counter on ${name}.`, triggers: [{ on: 'combatDamagePlayer', who: 'creature.you', text: `A creature dealt combat damage to a player: a loyalty counter on ${name}.`, do: [{ loyaltyOn: me.uid }] }] });
+  },
+  // a loyalty counter on one walker named by uid, if it's still there: { loyaltyOn: uid }
+  loyaltyOn(game, _ctx, uid) {
+    const o = game.objects.get(uid);
+    if (!o || o.zone !== 'battlefield') return null;
+    o.counters.loyalty = (o.counters.loyalty || 0) + 1; o.loyaltySet = true;
+    return `a loyalty counter on ${game.cardName(o)} (${o.counters.loyalty})`;
+  },
+
+  // Kaya, Orzhov Usurper +1: "Exile up to two target cards from a single graveyard. You gain 2 life if at least one
+  // creature card was exiled this way." { exileCardsGainIfCreature: 2 }
+  exileCardsGainIfCreature(game, ctx, n, eff) {
+    const cards = who(game, ctx, eff.to || 'target').map((t) => game.objects.get(t)).filter((o) => o?.zone === 'graveyard');
+    if (!cards.length) return null;
+    const creature = cards.some((o) => /\bCreature\b/.test(game.card(o.card)?.type || ''));
+    const names = cards.map((o) => game.cardName(o));
+    for (const o of cards) moveObject(game, o, 'exile', { by: null, quiet: true });
+    const gain = creature ? EFFECTS.gainLife(game, ctx, n, {}) : null;
+    return [`exiled ${names.join(', ')}`, gain].filter(Boolean).join('; ');
+  },
+  // Kaya, Orzhov Usurper −5: "Kaya deals damage to target player equal to the number of cards that player owns in
+  // exile and you gain that much life." { drainByExiled: true }
+  drainByExiled(game, ctx, _v, eff) {
+    const out = [];
+    for (const t of who(game, ctx, eff.to || 'target')) {
+      const p = playerOf(game, t);
+      if (!p) continue;
+      const n = game.zones.exile.filter((u) => { const o = game.objects.get(u); return o?.owner === p.id && !o.token; }).length;
+      if (!n) { out.push(`${p.name} owns no cards in exile`); continue; }
+      const src = game.objects.get(ctx.source);
+      out.push(dealDamage(game, src?.zone === 'battlefield' ? src : null, p.id, n, ctx), EFFECTS.gainLife(game, ctx, n, {}));
+    }
+    return out.filter(Boolean).join('; ') || null;
+  },
+
+  // Vivien on the Hunt +2: "You may sacrifice a creature. If you do, search your library for a creature card with mana
+  // value equal to 1 plus the sacrificed creature's mana value, put it onto the battlefield, then shuffle."
+  // After { sacrificeEach: …, to: 'you', mark }: { searchSacrificedMvPlus: 1 } (ifMarked)
+  searchSacrificedMvPlus(game, ctx, k) {
+    const last = (game.objects.get(ctx.stackUid)?.sacrificed || []).at(-1);
+    if (!last) return null;
+    return EFFECTS.search(game, ctx, { type: 'Creature', to: 'battlefield', mvEq: (last.mv || 0) + (k || 1) });
+  },
+  // Vivien on the Hunt +1: "Mill five cards, then put any number of creature cards milled this way into your hand."
+  // { millThenTake: { n: 5, type: 'Creature' } }: the milled cards are kept on the resolving ability for the choice.
+  millThenTake(game, ctx, spec) {
+    const p = playerOf(game, ctx.controller);
+    const r = game.objects.get(ctx.stackUid)?.resolving;
+    if (!p) return null;
+    const fits = (o) => o?.zone === 'graveyard' && new RegExp(`\\b${spec.type}\\b`).test(game.card(o.card)?.type || '');
+    if (!ctx.answer) {
+      const milled = zoneList(game, 'library', p.id).slice(0, spec.n).map((u) => moveObject(game, game.objects.get(u), 'graveyard', { by: null, quiet: true }).obj).filter(Boolean);
+      const said = `${p.name} milled ${milled.length}${milled.length ? ` (${milled.map((o) => game.cardName(o)).join(', ')})` : ''}`;
+      const options = milled.filter(fits).map((o) => ({ value: o.uid, label: game.cardName(o), card: o.card }));
+      if (!options.length || !r) return said;
+      r.milled = options.map((x) => x.value);
+      game.emit('reveal', { pid: p.id, text: `${said}.` }, { by: null, manual: false });
+      return { wait: { pid: p.id, kind: 'resolve', prompt: `${ctx.name}: put any number of the milled ${spec.type.toLowerCase()} cards into your hand`, options, min: 0, max: options.length } };
+    }
+    const picks = [...new Set([].concat(ctx.answer))].filter((u) => (r?.milled || []).includes(u)).map((u) => game.objects.get(u)).filter(fits);
+    for (const o of picks) moveObject(game, o, 'hand', { by: null, quiet: true });
+    return picks.length ? `${p.name} put ${picks.map((o) => game.cardName(o)).join(', ')} into their hand` : `${p.name} kept the milled cards in the graveyard`;
   },
 };

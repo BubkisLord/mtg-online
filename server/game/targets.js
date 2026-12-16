@@ -137,6 +137,8 @@ export function pickTargets(game, src, part, wanted, { name = 'It', controller =
   if (new Set(wanted).size !== wanted.length) throw new GameError('Each target can be chosen only once');
   if (wanted.length < min || wanted.length > max) throw new GameError(`${name} takes ${min === max ? min : `${min} to ${max}`} target${max === 1 ? '' : 's'}`);
   for (const t of wanted) if (!legal.includes(t)) throw new GameError(`${name} can't target that`);
+  // "up to two target cards from a single graveyard" (Kaya, Orzhov Usurper)
+  if (part.sameOwner && new Set(wanted.map((t) => game.objects.get(t)?.owner)).size > 1) throw new GameError(`${name}'s targets must all come from one graveyard`);
   return [...wanted];
 }
 
