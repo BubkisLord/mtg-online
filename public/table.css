@@ -877,7 +877,7 @@
 
 /* mana colour picker (pickMana) */
 .tb-manapick .tb-mp-colors { display: flex; gap: calc(var(--u) * 10); justify-content: center; margin-top: calc(var(--u) * 14); }
-.tb-mp-color { display: flex; flex-direction: column; align-items: center; gap: calc(var(--u) * 6); padding: calc(var(--u) * 10) calc(var(--u) * 12); border-radius: calc(var(--u) * 12); border: 1px solid var(--tb-line-2); background: var(--tb-glass-2); color: var(--tb-ink); font: max(11px, calc(var(--ut) * 13)) var(--tb-sans); min-width: calc(var(--u) * 74); transition: transform .12s, border-color .12s, box-shadow .12s; }
+.tb-mp-color { display: flex; flex-direction: column; align-items: center; gap: calc(var(--u) * 6); padding: calc(var(--u) * 10) calc(var(--u) * 12); border-radius: calc(var(--u) * 12); border: 1px solid var(--tb-line-2); background: var(--tb-glass-2); color: var(--tb-ink); font: max(12px, calc(var(--ut) * 13)) var(--tb-sans); min-width: calc(var(--u) * 74); transition: transform .12s, border-color .12s, box-shadow .12s; }
 .tb-mp-color .ms { width: calc(var(--u) * 40); height: calc(var(--u) * 40); }
 .tb-mp-color:hover:not(:disabled), .tb-mp-color:focus-visible { transform: translateY(-2px); border-color: var(--tb-brass-hi); box-shadow: 0 0 calc(var(--u) * 14) rgba(236, 208, 138, .35); }
 .tb-mp-color:disabled { opacity: .4; cursor: default; }

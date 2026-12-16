@@ -111,4 +111,8 @@ export const MARVEL_SCRIPTS = {
   'Daily Bugle Building': { status: 'full', activated: [
     { cost: '{1}, {T}', speed: 'sorcery', target: 'creature.Legendary', text: 'Smear Campaign — {1}, {T}: Target legendary creature gains menace until end of turn. Activate only as a sorcery.', do: [{ grantKeyword: 'menace' }] },
   ] },
+  // not Marvel, but scripted here on request
+  'Ancient Copper Dragon': { status: 'full', triggers: [
+    { on: 'combatDamagePlayer', text: 'Whenever Ancient Copper Dragon deals combat damage to a player, roll a d20. You create a number of Treasure tokens equal to the result.', do: [{ rollDie: 20 }, { createToken: { kind: 'Treasure', n: { forEach: 'lastRoll', times: 1 } } }] },
+  ] },
 };

@@ -236,6 +236,7 @@ export function countOf(game, spec, ctx = {}) {
   // "that creature's power" before it's destroyed (Azog); "if you controlled that creature"
   if (spec === 'targetLivePower') { const o = game.objects.get(ctx.targets?.[0]); return o?.zone === 'battlefield' ? Math.max(0, live(game, o).power || 0) : 0; }
   if (spec === 'targetYours') { const o = game.objects.get(ctx.targets?.[0]); return o?.zone === 'battlefield' && o.controller === ctx.controller ? 1 : 0; }
+  if (spec === 'lastRoll') return game.lastRoll?.result || 0; // "equal to the result" (effects.js rollDie)
   if (spec === 'eventN') return ctx.event?.n || 0; // "that many": the trigger's count (cards discarded)
   if (spec === 'commanderCasts') return game.playerById(ctx.controller)?.commanderCasts || 0; // "the number of times it's been cast from the command zone"
   // "a card for each tapped creature target player controls" (Tamiyo, the Moon Sage)

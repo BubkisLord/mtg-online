@@ -19,7 +19,7 @@ import { legalTargets, pickTargets, targetName, targetCount, xTargets, slotsStil
 import { checkIf, ask, record } from './triggers.js';
 import { matches, withAmounts, handCardFits, handCardWords, manaValueOf } from './targets-filter.js';
 import { tokenSpec } from '../cards/tokens.js';
-import { shuffle } from './util.js';
+import { shuffle, rand } from './util.js';
 import { normCounterKind } from '../../public/counters.js';
 import { GameError } from './errors.js';
 import { putCounters } from './counters.js';
@@ -525,6 +525,16 @@ export const EFFECTS = {
     return n ? `doubled the counters on ${n === 1 ? 'one permanent' : 'its permanents'}` : 'no counters to double';
   },
   // "Transform ~" (a double-faced card's activated ability): it turns to its other face, staying the same object
+  // "Roll a d20": everyone sees the roll (the table animates it); the next effects read it as
+  // { forEach: 'lastRoll' } ("a number of Treasure tokens equal to the result").
+  rollDie(game, ctx, sides) {
+    const n = Math.max(2, Number(sides) || 20);
+    const result = 1 + Math.floor(rand() * n);
+    game.lastRoll = { pid: ctx.controller, result };
+    const who = game.playerName(ctx.controller);
+    game.emit('roll', { pid: ctx.controller, sides: n, results: [result], add: 0, text: `${who} rolled a d${n} for ${ctx.name}: ${result}.` }, { by: null, manual: false });
+    return `rolled ${result}`;
+  },
   transformSelf(game, ctx) {
     const o = game.objects.get(ctx.source);
     if (!o || o.zone !== 'battlefield' || (game.card(o.card)?.faces?.length || 0) < 2) return null;
