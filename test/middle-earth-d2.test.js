@@ -32,7 +32,7 @@ const named = (g, uids, n) => uids.filter((u) => g.cardName(obj(g, u)) === n);
 
 test('these cards are scripted', () => {
   for (const n of ['Swan Song', 'Growth Spiral', 'Elvish Piper', 'Learn from the Past', 'Overwhelming Stampede', 'Mirkwood Elk', 'Elven Farsight', 'Arbor Elf', 'Whispersilk Cloak']) assert.equal(scriptStatus(db.named(n)), 'full', n);
-  assert.equal(scriptStatus(db.named('Devastation Tide')), 'partial');
+  assert.equal(scriptStatus(db.named('Devastation Tide')), 'full');
   assert.equal(scriptStatus(db.named('Seeds of Renewal')), 'full', 'undaunted: costLess perOpponent');
 });
 

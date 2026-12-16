@@ -566,6 +566,11 @@ function reduced(game, o, cost, face = 0, targets = null) {
   }
   if (tappedOk) n += lessTapped;
   if (damagedOk) n += lessDamaged;
+  // "Flashback … This spell costs {X} less to cast this way, where X is the greatest mana value of a commander you own on the battlefield or in the command zone." (Visions of Glory)
+  if (o.zone === 'graveyard' && scriptOf(game, o)?.flashbackLessCommanderMv) {
+    const mine = [...game.objects.values()].filter((x) => x.isCommander && x.owner === me && (x.zone === 'battlefield' || x.zone === 'command'));
+    n += Math.max(0, ...mine.map((x) => game.card(x.card)?.mv ?? game.card(x.card)?.cmc ?? 0));
+  }
   const lessIf = scriptOf(game, o)?.costLessIf; // "costs {1} less to cast if you control a creature with a +1/+1 counter on it"
   if (lessIf && checkIf(game, lessIf.if, { controller: me, source: o.uid })) n += lessIf.n;
   // Kasmina, Enigmatic Mentor: "Spells your opponents cast that target a creature or planeswalker you control cost {2} more to cast."
@@ -666,9 +671,12 @@ export const kickedCost = (base, kicker, times) => (times > 0 && kicker ? `${bas
 
 // Alternative costs a card has from its keywords (flashback, evoke, spectacle), read from its text:
 // [{ alt, cost, from?: 'graveyard', ok: whether its condition holds now }].
-export function altCostsFor(game, pid, card) {
+export function altCostsFor(game, pid, card, o = null) {
   if (!card) return [];
   const out = [];
+  // Miracle: the first card you drew this turn, cast for its miracle cost at any time this turn while it stays in hand
+  const mir = /^Miracle ((?:\{[^}]+\})+)/m.exec(card.text || '');
+  if (mir && o?.zone === 'hand' && o.miracle != null && o.miracle === game.turn?.number) out.push({ alt: 'miracle', cost: mir[1], from: 'hand', ok: true, anyTime: true });
   for (const k of (card.keywords || []).map((w) => w.toLowerCase())) {
     const def = KEYWORDS[k];
     const alt = def?.alt?.(card.text || '');
@@ -677,6 +685,8 @@ export function altCostsFor(game, pid, card) {
       && (def.if !== 'tappedCreature' || game.zones.battlefield.some((u) => { const x = game.objects.get(u); return x.controller === pid && x.tapped && /\bCreature\b/.test(characteristics(game, x).type); })) && (!alt.life || (game.playerById(pid)?.life ?? 0) >= alt.life);
     out.push({ alt: k, cost: alt.cost, from: def.from || 'hand', ok, ...(alt.life && { life: alt.life }) });
   }
+  // Aftermath (a split card): its second half is cast only from your graveyard, then exiled
+  if ((card.keywords || []).some((w) => /^aftermath$/i.test(w)) && card.faces?.[1]) out.push({ alt: 'aftermath', cost: card.faces[1].cost, from: 'graveyard', ok: true, face: 1 });
   return out;
 }
 
@@ -691,11 +701,12 @@ export function castableFor(game, pid) {
     const o = game.objects.get(uid);
     const faces = castFaces(game.card(o.card));
     if (!faces.length) continue;
-    out[uid] = faces.map((f) => {
+    const after = (game.card(o.card)?.keywords || []).some((w) => /^aftermath$/i.test(w)); // its second half: graveyard only
+    out[uid] = faces.filter((f) => !(after && f.face === 1)).map((f) => {
       if (isLandType(f.type)) { const late = landProblem(game, pid); return { face: f.face, name: f.name, land: true, ok: true, now: !late, late }; }
       const mx = maxX(game, p, o, f.face);
       const late = timingProblem(game, pid, game.card(o.card), f);
-      const alts = altCostsFor(game, pid, game.card(o.card)).filter((a) => a.from === 'hand').map((a) => ({ ...a, met: a.ok, ok: a.ok && maxX(game, p, o, f.face, a.cost) >= 0 })); // met: its condition (spectacle)
+      const alts = altCostsFor(game, pid, game.card(o.card), o).filter((a) => a.from === 'hand').map((a) => ({ ...a, met: a.ok, ok: a.ok && maxX(game, p, o, f.face, a.cost) >= 0 })); // met: its condition (spectacle)
       // convoke / delve: with every creature and graveyard card helping, can it be cast?
       const av = helpAvailable(game, pid, o);
       let help = null;
@@ -768,10 +779,11 @@ export function castableFor(game, pid) {
     const card = game.card(o.card);
     const fb = altCostsFor(game, pid, card).filter((a) => a.from === 'graveyard');
     if (!fb.length) continue;
-    const f = castFaces(card)[0];
+    const fi = fb[0].face || 0; // aftermath: the second half
+    const f = castFaces(card)[fi];
     const late = timingProblem(game, pid, card, f);
-    const alts = fb.map((a) => ({ ...a, met: true, ok: maxX(game, p, o, 0, a.cost) >= 0 }));
-    out[uid] = [{ face: 0, name: f.name, cost: alts[0].cost, ok: alts.some((a) => a.ok), now: !late, late, maxX: 0, hasX: false, permanent: isPermanentType(f.type), alts, normal: false, from: 'graveyard' }];
+    const alts = fb.map((a) => ({ ...a, met: true, ok: maxX(game, p, o, fi, a.cost) >= 0 }));
+    out[uid] = [{ face: fi, name: f.name, cost: alts[0].cost, ok: alts.some((a) => a.ok), now: !late, late, maxX: 0, hasX: false, permanent: isPermanentType(f.type), alts, normal: false, from: 'graveyard' }];
   }
   return out;
 }

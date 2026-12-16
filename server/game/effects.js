@@ -187,6 +187,16 @@ const noRegenFrom = (game, ctx) => /can['’]t be regenerated/i.test(game.card(g
 // Damage from a source (a permanent, or null for a spell) to a player or a permanent.
 const scriptOf0 = (game, o) => (o?.card ? scriptByName(game.card(o.card)?.name, game.card(o.card)) : null);
 // Ajani Steadfast's emblem: "If a source would deal damage to you or a planeswalker you control, prevent all but 1 of that damage."
+// "Prevent all damage that would be dealt to you this turn" (Selfless Squire): true when it's stopped.
+// "Whenever damage that would be dealt to you is prevented, put that many +1/+1 counters on this creature."
+export function playerShielded(game, pid, n) {
+  if (n <= 0 || game.turn?.preventAllTo?.[pid] !== game.turn?.number) return false;
+  for (const u of game.zones.battlefield) {
+    const o = game.objects.get(u);
+    if (o.controller === pid && (scriptOf0(game, o)?.static || []).some((s) => s.growOnPrevented)) o.counters['+1/+1'] = (o.counters['+1/+1'] || 0) + n;
+  }
+  return true;
+}
 export function cappedDamage(game, pid, n) {
   const cap = (game.playerById(pid)?.emblems || []).flatMap((e) => e.static || []).map((s) => s.damageCap).filter((x) => x != null);
   return cap.length ? Math.min(n, ...cap) : n;
@@ -210,6 +220,7 @@ export function dealDamage(game, srcObj, t, n, { controller }) {
   if (isPlayerId(game, t)) {
     const p = pl(game, t);
     if (!p) return null;
+    if (playerShielded(game, p.id, n)) return `${n} damage to ${p.name} is prevented`;
     n = cappedDamage(game, p.id, n);
     p.life -= n;
     p.damageThisTurn = (p.damageThisTurn || 0) + n;

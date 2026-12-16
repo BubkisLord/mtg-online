@@ -63,7 +63,7 @@ function castItems(ctx, uid) {
   // alternative costs: flashback (from a graveyard), evoke, spectacle, overload
   for (const f of faces) {
     for (const a of f.alts || []) {
-      const can = a.ok && f.now !== false;
+      const can = a.ok && (f.now !== false || a.anyTime);
       const why2 = a.met === false ? 'no opponent lost life this turn' : !a.ok ? 'not enough mana' : f.now === false ? f.late : '';
       out.push({ label: `Cast with ${a.alt} ${a.cost}${why2 ? ` (${why2})` : ''}`, group: 'primary', disabled: !can, run: () => castCard(ctx, uid, { alt: a.alt }) });
     }
@@ -108,7 +108,7 @@ export async function castCard(ctx, uid, { to = 'stack', manual = false, anyway 
   let chosen = null;
   if (faces) {
     const spells = faces.filter((f) => !f.land && (!alt || f.alts?.some((a) => a.alt === alt)));
-    const ok = spells.filter((f) => (alt ? f.alts.find((a) => a.alt === alt).ok : f.ok) && (anyway || f.now !== false));
+    const ok = spells.filter((f) => (alt ? f.alts.find((a) => a.alt === alt).ok : f.ok) && (anyway || f.now !== false || (alt && f.alts.find((a) => a.alt === alt).anyTime)));
     if (!ok.length) {
       const late = spells.find((f) => f.ok && f.now === false);
       ui.toast(late ? `${late.name} can be cast ${late.late}` : `Not enough mana for ${name}${spells[0]?.cost ? ` (${spells[0].cost})` : ''}`, { kind: 'error' });
@@ -154,9 +154,19 @@ export async function castCard(ctx, uid, { to = 'stack', manual = false, anyway 
   }
   // A modal spell: choose its mode(s) first; the targets are then the chosen mode's.
   if (chosen?.modes && action.to === 'stack') {
-    const n = chosen.choose || 1, least = chosen.chooseMin ?? n;
+    let n = chosen.choose || 1, least = chosen.chooseMin ?? n;
+    if (chosen.kickedChooseAny && action.kicked) { n = chosen.kickedChooseAny; least = 1; } // kicked: any number
     const opts = chosen.modes.map((m) => ({ value: m.index, label: m.text || `Mode ${m.index + 1}`, disabled: !m.ok, sub: m.ok ? null : 'no legal target' }));
-    const picked = n === 1
+    const repeat = async () => { // "Choose three. You may choose the same mode more than once."
+      const out = [];
+      for (let i = 0; i < n; i++) {
+        const v = await ui.choose(`${chosen.name}: choose a mode (${i + 1} of ${n})`, [...opts.filter((o) => !o.disabled), { label: 'Cancel', value: null }], { card: uid });
+        if (v == null) return null;
+        out.push(v);
+      }
+      return out;
+    };
+    const picked = chosen.repeatModes ? await repeat() : n === 1
       ? await ui.choose(`${chosen.name}: choose one`, [...opts, { label: 'Cancel', value: null }], { sub: 'Hide this with “See the board” to look before you choose.', card: uid }).then((v) => (v == null ? null : [v]))
       : await ui.pickList(`${chosen.name}: choose ${least === n ? n : least === 1 && n === 2 ? 'one or both' : `${least} or more`}`, opts.filter((o) => !o.disabled), { min: least, max: n, card: uid, sub: chosen.escalate ? `Escalate (${escalateText(chosen.escalate)}): paid once for each mode beyond the first.` : null });
     if (!picked) return;

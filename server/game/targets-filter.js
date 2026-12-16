@@ -175,6 +175,11 @@ export function countOf(game, spec, ctx = {}) {
   if (spec === 'X') { const st = game.objects.get(ctx.stackUid); return (st?.x ?? game.objects.get(ctx.source)?.x) || 0; }
   // "for each +1/+1 counter on ~": its counters, or as it last existed (a dies trigger's event)
   // "the greatest power among creatures you control" (Rishkar's Expertise): 'greatestPower:<filter>'
+  // "X is the greatest power among creatures they control" (Inscription of Abundance): the target player's
+  if (spec === 'greatestPowerTargetPlayer') {
+    const t = (ctx.targets || []).find((x) => game.playerById?.(x));
+    return Math.max(0, ...game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => o.controller === t && /\bCreature\b/.test(characteristics(game, o).type)).map((o) => characteristics(game, o).power || 0));
+  }
   if (String(spec).startsWith('greatestPower:')) {
     const f = spec.slice('greatestPower:'.length);
     return Math.max(0, ...game.zones.battlefield.map((u) => game.objects.get(u)).filter((x) => matches(game, f, x, ctx)).map((x) => live(game, x).power || 0));

@@ -96,7 +96,7 @@ function castInfo(game, me) {
       const t = castTargetsFor(game, o, f.face, me);
       if (t) f.targets = t;
       const modes = modesFor(game, o, f.face, me);
-      if (modes) { const [least, most] = modeCount(game, scriptFor(game, o, f.face), me); f.modes = modes; f.choose = most; f.chooseMin = least; }
+      if (modes) { const [least, most] = modeCount(game, scriptFor(game, o, f.face), me); f.modes = modes; f.choose = most; f.chooseMin = least; const sc = scriptFor(game, o, f.face); if (sc?.repeatModes) f.repeatModes = true; if (sc?.kickedChooseAny) f.kickedChooseAny = sc.modes.length; }
       // Escalate: its cost, and what could pay it (creatures to tap, cards to discard)
       const esc = modes && scriptFor(game, o, f.face)?.escalate;
       if (esc) f.escalate = { ...esc, ...(esc.tap && { creatures: game.zones.battlefield.filter((u) => { const c = game.objects.get(u); return c.controller === me && !c.tapped && isCreature(game, c); }) }), ...(esc.discard && { hand: zoneList(game, 'hand', me).filter((u) => u !== uid) }) };

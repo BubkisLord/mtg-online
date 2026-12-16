@@ -285,6 +285,7 @@ function collectNow(game, ev, memo) {
   if (ev.type === 'artifactTapped') each('artifactYouControlTapped', (x) => x.controller === ev.pid);
   // "Whenever an opponent taps an artifact for mana" (Treasure Nabber)
   if (ev.type === 'manaTap' && ev.artifact) each('opponentTapsArtifactForMana', (x) => x.controller !== ev.pid);
+  if (ev.type === 'activatedAbility') each('opponentActivates', (x) => x.controller !== ev.pid);
   // "Whenever the Ring tempts you"
   if (ev.type === 'voted') each('playersVoted', () => true); // "Whenever players finish voting"
   if (ev.type === 'ringTempts') each('ringTempts', (x) => x.controller === ev.pid);
@@ -914,6 +915,8 @@ export function activate(game, p, a) {
   for (const x of crew || []) x.tapped = true;
   for (const x of tapFor || []) x.tapped = true;
   o.activatedTurn = game.turn?.number;
+  // "Whenever an opponent activates an ability of an artifact, creature, or land …, if it isn't a mana ability" (Harsh Mentor)
+  if (o.zone === 'battlefield' && /\b(Artifact|Creature|Land)\b/.test(characteristics(game, o).type) && !(ab.def.do || []).some((e) => e.addMana || e.addManaCombo)) record(game, { type: 'activatedAbility', pid: p.id, player: p.id, uid: o.uid });
   if (ab.def.powerUp) o.poweredUp = true; // "Activate each power-up ability only once"
   if (/\bArtifact\b/.test(characteristics(game, o).type)) p.artifactAbilityTurn = game.turn?.number;
   if (ab.def.equip) p.equipTurn = game.turn?.number; // only the first equip each turn can be free

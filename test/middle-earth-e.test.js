@@ -33,7 +33,7 @@ const attack = (g, p, uids, target) => {
 
 test('these cards are scripted', () => {
   for (const n of ['Denethor, Stone Seer', 'Weathered Wayfarer', 'Prince Imrahil the Fair', 'You Cannot Pass!', 'Gandalf, White Rider', 'Palace Jailer']) assert.equal(scriptStatus(db.named(n)), 'full', n);
-  assert.equal(scriptStatus(db.named('Visions of Glory')), 'partial');
+  assert.equal(scriptStatus(db.named('Visions of Glory')), 'full');
 });
 
 test('Denethor: sacrifice to make a player the monarch and deal 3 damage', () => {
