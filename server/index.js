@@ -318,8 +318,8 @@ const BOT_PACE = Number(process.env.BOT_PACE ?? 1); // tests run bots faster
 const between = (lo, hi) => (lo + Math.random() * (hi - lo)) * BOT_PACE;
 function botDelay(game) {
   if (game.phase === 'mulligan') return between(700, 1400);
-  const pr = game.priority;
-  if (pr) return Math.max(0, Math.min(between(800, 2500), pr.endsAt - Date.now() - 300));
+  // Passing, countering and resolution choices go at once: only proactive plays (casting, attacking) get a pause.
+  if (game.priority || game.choices?.length || game.players.some((p) => p.bot && p.peek)) return 60;
   return between(450, 900);
 }
 function botMove(entry, p) {
