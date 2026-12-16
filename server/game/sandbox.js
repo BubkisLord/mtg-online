@@ -271,7 +271,7 @@ export const SANDBOX = {
       const { cost, payment, tax } = paymentFor(game, p, o, { face, x, pay: a.pay ?? null, cost: costStr, help, targets: targets || [] });
       const price = costText(cost, x, tax);
       if (!payment) throw new GameError(`Not enough mana to cast ${name} (${price}${a.pay != null ? ' from the sources you picked' : ''})`);
-      applyPayment(game, p, payment);
+      applyPayment(game, p, payment, o, face);
       // "Flashback—{1}{U}, Pay 3 life" (checked with the alternative cost above)
       if (alt?.life) p.life -= alt.life;
       // web-slinging: return a tapped creature you control (a.webSling, or the cheapest) to its owner's hand

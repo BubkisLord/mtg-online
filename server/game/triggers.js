@@ -27,7 +27,7 @@ import { dungeonsSba, venture as ventureStep } from './dungeons.js';
 // A battle with no defence left is defeated (rule 704.5v); a Siege then casts its back face.
 const DEFEATED = 'is defeated';
 export const isSiege = (game, o) => { const c = game.card(o?.card); return !!c && c.faces?.length > 1 && /\bSiege\b/.test(c.faces[0]?.type || c.type || ''); };
-import { parseCost, solve, manaSources, sourcesFor, applyPayment, costText, isLandType } from './mana.js';
+import { parseCost, solve, manaSources, sourcesFor, applyPayment, poolFor, costText, isLandType } from './mana.js';
 
 const MAX_SETTLE = 50;
 export const record = (game, ev) => { (game.trig ||= []).push(ev); };
@@ -902,7 +902,7 @@ export function activate(game, p, a) {
   const x = cost.x ? Math.max(0, Math.min(99, Math.floor(Number(a.x) || 0))) : 0;
   // "−X": X loyalty counters, at most as many as it has
   const lx = ab.def.loyaltyX ? Math.max(0, Math.min(o.counters?.loyalty || 0, Math.floor(Number(a.x) || 0))) : 0;
-  const payment = solve(cost, { pool: p.manaPool, sources, life: p.life, x });
+  const payment = solve(cost, { pool: poolFor(game, p), sources, life: p.life, x });
   if (!payment) throw new GameError(`Not enough mana to activate that (${costText(cost)})`);
   applyPayment(game, p, payment);
   if (c.tap) o.tapped = true;
@@ -953,9 +953,9 @@ export function abilitiesFor(game, pid) {
       const targets = ab.def.target ? legalTargets(game, src, ab.def, pid) : null;
       const cost = abilityManaCost(game, o, ab.def, null);
       const paySources = sourcesFor(game, manaSources(game, pid), null).filter((s) => s.uid !== o.uid || !parseAbilityCost(ab.def.cost).tap);
-      const pay = solve(cost, { pool: p.manaPool, sources: paySources, life: p.life, x: 0 });
+      const pay = solve(cost, { pool: poolFor(game, p), sources: paySources, life: p.life, x: 0 });
       let maxX = 0; // {X}: the most it can pay
-      if (cost.x && pay) while (maxX < 20 && solve(cost, { pool: p.manaPool, sources: paySources, life: p.life, x: maxX + 1 })) maxX++;
+      if (cost.x && pay) while (maxX < 20 && solve(cost, { pool: poolFor(game, p), sources: paySources, life: p.life, x: maxX + 1 })) maxX++;
       const sacrifice = ab.def.sacrificeCost ? game.zones.battlefield.filter((u) => matches(game, ab.def.sacrificeCost, game.objects.get(u), { controller: pid, source: o.uid })) : null;
       const hand = ab.def.discardCost ? (game.zones.byPlayer[pid]?.hand || []).filter((u) => u !== o.uid) : null;
       const tapWith = ab.def.tapCost ? game.zones.battlefield.filter((u) => !(parseAbilityCost(ab.def.cost).tap && u === o.uid) && matches(game, ab.def.tapCost.filter, game.objects.get(u), { controller: pid, source: o.uid })) : null;

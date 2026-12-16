@@ -12,7 +12,7 @@
 // on the stack, its controller chooses (triggers.js `choose`, or the scry look's peekDone), and
 // resolution carries on from that effect.
 import { moveObject, zoneList, drawCards, shuffleLibrary, removeObject, newObject, creatureTypesOf, cleanType, searchOptions, searchPut, searchWords, setController, graveyardOptions, graveyardPut, becomeCopy } from './zones.js';
-import { afterSpell, castFaces, maxX, costText, parseCost, taxFor, timingProblem, manaSources, sourcesFor, solve, applyPayment } from './mana.js';
+import { afterSpell, castFaces, maxX, costText, parseCost, taxFor, timingProblem, manaSources, sourcesFor, solve, applyPayment, poolFor } from './mana.js';
 import { scriptByName } from '../cards/registry.js';
 import { characteristics, hasKeyword, isCreature, ringBearerOf, pacified } from './layers.js';
 import { legalTargets, pickTargets, targetName, targetCount, xTargets, slotsStillLegal, canTarget } from './targets.js';
@@ -291,6 +291,7 @@ const RING_TEXT = [
   'Whenever your Ring-bearer deals combat damage to a player, each opponent loses 3 life.',
 ];
 
+const restrict = (p, c, only) => { const r = (p.manaOnly ||= []).find((x) => x.c === c && x.only.join() === only.join()); if (r) r.n += 1; else p.manaOnly.push({ c, n: 1, only }); };
 export const EFFECTS = {
   // "Target opponent reveals their hand. You choose a nonland card from it. That player discards that
   // card." { handPick: { cards, min?, max?, look?, then? }, to }: each player's hand is shown (revealed
@@ -1325,7 +1326,7 @@ export const EFFECTS = {
     const p = game.playerById(spell.controller);
     if (m && p && (m[1] || m[2])) {
       const life = Number(m[2] || 0);
-      const pay = m[1] ? solve(parseCost(m[1]), { pool: p.manaPool, sources: sourcesFor(game, manaSources(game, p.id), null), life: p.life, x: 0 }) : {};
+      const pay = m[1] ? solve(parseCost(m[1]), { pool: poolFor(game, p), sources: sourcesFor(game, manaSources(game, p.id), null), life: p.life, x: 0 }) : {};
       if (pay && p.life >= life) {
         if (m[1]) applyPayment(game, p, pay);
         if (life) p.life -= life;
@@ -1353,7 +1354,7 @@ export const EFFECTS = {
       const spell = game.objects.get(uid);
       if (!spell || spell.zone !== 'stack') continue;
       const p = game.playerById(spell.controller);
-      const pay = p && solve(parseCost(cost), { pool: p.manaPool, sources: sourcesFor(game, manaSources(game, p.id), null), life: p.life, x: 0 });
+      const pay = p && solve(parseCost(cost), { pool: poolFor(game, p), sources: sourcesFor(game, manaSources(game, p.id), null), life: p.life, x: 0 });
       // one spell: its controller chooses whether to pay (they may keep their mana); several: paid when they can
       if (pay && ctx.targets.length === 1 && !ctx.answer) {
         const nm = game.cardName(spell);
@@ -1373,7 +1374,7 @@ export const EFFECTS = {
     if (!p) return null;
     const r = game.objects.get(ctx.stackUid)?.resolving;
     const sources = sourcesFor(game, manaSources(game, p.id), null);
-    const can = (cost) => solve(parseCost(cost), { pool: p.manaPool, sources, life: p.life, x: 0 });
+    const can = (cost) => solve(parseCost(cost), { pool: poolFor(game, p), sources, life: p.life, x: 0 });
     if (typeof v === 'object' && v) { // {X}: the most it can pay, up to the cap
       const cap = Math.max(0, Number(v.xUpTo) || 0);
       const xs = []; for (let x = cap; x >= 1; x--) if (can(`{${x}}`)) xs.push(x);
@@ -1792,12 +1793,11 @@ export const EFFECTS = {
     const p = pl(game, ctx.controller);
     if (!p) return null;
     const times = eff?.times ?? 1; // "for each tapped land your opponents control": counted as it resolves
-    for (let i = 0; i < times; i++) for (const [, c] of String(cost).matchAll(/\{([WUBRGC])\}/g)) p.manaPool[c] = (p.manaPool[c] || 0) + 1;
+    for (let i = 0; i < times; i++) for (const [, c] of String(cost).matchAll(/\{([WUBRGC])\}/g)) { p.manaPool[c] = (p.manaPool[c] || 0) + 1; if (eff?.only) restrict(p, c, eff.only); }
     return times === 1 ? `${p.name} added ${cost}` : `${p.name} added ${cost} ×${times}`;
   },
-  // "Add two mana in any combination of colors" (Sarkhan, Fireblood): { addManaCombo: { n: 2, note } },
-  // one choice among the combinations. The pool has no spending restrictions yet, so a "spend only on …"
-  // rider is shown in the log for the table to keep.
+  // "Add two mana in any combination of colors" (Sarkhan, Fireblood): { addManaCombo: { n: 2, note, only } },
+  // one choice among the combinations. `only` (here and on addMana): the spells it can be spent on (mana.js poolFor).
   addManaCombo(game, ctx, spec) {
     const p = pl(game, ctx.controller);
     if (!p) return null;
@@ -1809,7 +1809,7 @@ export const EFFECTS = {
     if (!ctx.answer) return { wait: { pid: p.id, kind: 'resolve', prompt: `${ctx.name}: add which mana?`, options: combos.map((c) => ({ value: c, label: `Add ${label(c)}` })), min: 1, max: 1, mana: { n, note: spec?.note || null } } };
     const pick = String([].concat(ctx.answer)[0]);
     if (!combos.includes(pick)) return null;
-    for (const c of pick) p.manaPool[c] = (p.manaPool[c] || 0) + 1;
+    for (const c of pick) { p.manaPool[c] = (p.manaPool[c] || 0) + 1; if (spec?.only) restrict(p, c, spec.only); }
     return `${p.name} added ${label(pick)}${spec?.note ? ` (${spec.note})` : ''}`;
   },
   // Prevent all combat damage that would be dealt this turn (Fog).
