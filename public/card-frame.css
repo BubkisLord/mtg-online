@@ -565,3 +565,6 @@
 .mtg-card.fa-bordered .cf-text, .mtg-card.fa-bordered .cf-text * { color: #fff !important; text-shadow: 0 0 .4cqw #000, 0 0 1cqw #000; }
 /* Extended art: the art box reaches the frame's sides. */
 .mtg-card.ext-art .cf-art { left: 3.5cqw; right: 3.5cqw; }
+/* A full-art or borderless basic land: no text box, just its mana symbol on the art. */
+.mtg-card.full-art .cf-basictext { background: none; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; }
+.mtg-card.full-art .cf-basic-sym { filter: drop-shadow(0 0 1cqw rgba(0, 0, 0, .7)); }
