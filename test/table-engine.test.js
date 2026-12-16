@@ -407,10 +407,10 @@ test('concede in 1v1 ends the game; rematch returns to the lobby with the same d
 
 test('free-for-all: a player who concedes leaves with their cards, turns skip them, the last one standing wins', () => {
   const { g, players: [a, b, c, d] } = playing({ mode: 'ffa', decks: [RED, BLUE, RED, BLUE] });
-  const bLand = play(g, a.id, () => true); // a's card…
+  const bLand = play(g, a.id, isLand); // a's land (a creature could bring an upkeep trigger back with it)…
   g.act(a.id, { type: 'control', uid: bLand, to: b.id }); // …controlled by b
   endTurn(g, a.id);
-  const own = play(g, b.id, () => true);
+  const own = play(g, b.id, isLand);
   g.act(c.id, { type: 'concede' }); // not their turn
   assert.equal(g.phase, 'playing');
   g.act(b.id, { type: 'concede' }); // on their own turn: play moves on to the next living player (d)
