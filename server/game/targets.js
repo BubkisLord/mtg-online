@@ -25,11 +25,14 @@ export function targetWord(filter) {
 
 // Can this target be chosen by `ctrl` (keywords that stop targeting)?
 function targetable(game, t, ctrl) {
+  // "Your opponents and permanents your opponents control with hexproof can be the targets of spells and
+  // abilities you control as though they didn't have hexproof" (Kaya, Bane of the Dead): { ignoreHexproof: true }
+  const ignore = ctrl != null && allStatics(game).some((st) => st.ignoreHexproof && st.controller === ctrl);
   // "You have hexproof.": not by an opponent
-  if (typeof t === 'string') return t === ctrl || !allStatics(game).some((st) => st.playerHexproof && st.controller === t);
+  if (typeof t === 'string') return t === ctrl || ignore || !allStatics(game).some((st) => st.playerHexproof && st.controller === t);
   if (t.zone !== 'battlefield') return true;
   if (hasKeyword(game, t, 'shroud')) return false;
-  if (hasKeyword(game, t, 'hexproof') && t.controller !== ctrl) return false;
+  if (hasKeyword(game, t, 'hexproof') && t.controller !== ctrl && !ignore) return false;
   return true;
 }
 

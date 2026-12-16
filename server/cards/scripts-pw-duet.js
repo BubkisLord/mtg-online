@@ -101,4 +101,55 @@ export const PW_SCRIPTS_DUET = {
     L(2, '+2: Add {R}{G}.', { do: [{ addMana: '{R}{G}' }] }),
     L(0, '0: Until end of turn, Arlinn becomes a 5/5 Werewolf creature with trample, indestructible, and haste.', { do: [{ animate: { pt: [5, 5], types: ['Werewolf'], keywords: ['trample', 'indestructible', 'haste'] }, to: 'self' }] }),
   ] },
+
+  // ——— Duet batch 3 ———
+  'Gideon, Champion of Justice': { status: 'full', activated: [
+    L(1, '+1: Put a loyalty counter on Gideon for each creature target opponent controls.', { target: 'opponent', do: [{ loyaltyForEach: { filter: 'creature', ofTarget: true } }] }),
+    L(0, '0: Until end of turn, Gideon becomes a Human Soldier creature with power and toughness each equal to the number of loyalty counters on him and gains indestructible. He’s still a planeswalker. Prevent all damage that would be dealt to him this turn.', { do: [{ animateLoyalty: { types: ['Human', 'Soldier'], keywords: ['indestructible'] } }, { shieldSelf: true }] }),
+    L(-15, '−15: Exile all other permanents.', { do: [{ exileAll: { filter: 'permanent.other' } }] }),
+  ] },
+
+  'Kaya, Bane of the Dead': { status: 'full', static: [{ ignoreHexproof: true }], activated: [
+    L(-3, '−3: Exile target creature.', { target: 'creature', do: [{ exile: true }] }),
+  ] },
+
+  'Jace, Wielder of Mysteries': { status: 'full', static: [{ drawEmptyWins: true }], activated: [
+    L(1, '+1: Target player mills two cards. Draw a card.', { target: 'player', do: [{ mill: 2, to: 'target' }, { draw: 1 }] }),
+    L(-8, '−8: Draw seven cards. Then if your library has no cards in it, you win the game.', { do: [{ draw: 7 }, { winIfLibraryEmpty: true }] }),
+  ] },
+
+  'Nissa, Vital Force': { status: 'full', activated: [
+    L(1, '+1: Untap target land you control. Until your next turn, it becomes a 5/5 Elemental creature with haste. It’s still a land.', { target: 'land.you', do: [{ tap: false }, { untilYourTurn: { animate: { pt: [5, 5], types: ['Elemental'], keywords: ['haste'] } } }] }),
+    L(-3, '−3: Return target permanent card from your graveyard to your hand.', { target: 'card.permanentCard.yourGraveyard', do: [{ toHand: true }] }),
+    L(-6, '−6: You get an emblem with "Whenever a land you control enters, you may draw a card."', { do: [emblem('Whenever a land you control enters, you may draw a card.', { triggers: [{ on: 'landYouControlEnters', may: true, text: 'You may draw a card.', do: [{ draw: 1 }] }] })] }),
+  ] },
+
+  'Huatli, Radiant Champion': { status: 'full', activated: [
+    L(1, '+1: Put a loyalty counter on Huatli for each creature you control.', { do: [{ loyaltyForEach: 'creature.you' }] }),
+    L(-1, '−1: Target creature gets +X/+X until end of turn, where X is the number of creatures you control.', { target: 'creature', do: [{ pump: [{ forEach: 'creature.you', times: 1 }, { forEach: 'creature.you', times: 1 }] }] }),
+    L(-8, '−8: You get an emblem with "Whenever a creature you control enters, you may draw a card."', { do: [emblem('Whenever a creature you control enters, you may draw a card.', { triggers: [{ on: 'creatureEnters', filter: 'you', may: true, text: 'You may draw a card.', do: [{ draw: 1 }] }] })] }),
+  ] },
+
+  'Gideon Blackblade': { status: 'full', static: [{ animateSelf: { pt: [4, 4], types: ['Human', 'Soldier'], keywords: ['indestructible'] }, when: 'yourTurn' }, { preventDamageToSelf: 'yourTurn' }], activated: [
+    L(1, '+1: Up to one other target creature you control gains your choice of vigilance, lifelink, or indestructible until end of turn.', { target: 'creature.you.other', upTo: 1, do: [{ oneOf: { prompt: 'it gains which?', options: ['vigilance', 'lifelink', 'indestructible'].map((k) => ({ label: k[0].toUpperCase() + k.slice(1), do: [{ grantKeyword: k }] })) } }] }),
+    L(-6, '−6: Exile target nonland permanent.', { target: 'permanent.nonland', do: [{ exile: true }] }),
+  ] },
+
+  'Dack Fayden': { status: 'full', activated: [
+    L(1, '+1: Target player draws two cards, then discards two cards.', { target: 'player', do: [{ draw: 2, to: 'target' }, { discard: 2, to: 'target' }] }),
+    L(-2, '−2: Gain control of target artifact.', { target: 'artifact', do: [{ gainControl: true }] }),
+    L(-6, '−6: You get an emblem with "Whenever you cast a spell that targets one or more permanents, gain control of those permanents."', { do: [emblem('Whenever you cast a spell that targets one or more permanents, gain control of those permanents.', { triggers: [{ on: 'youCast', text: 'Gain control of the permanents that spell targets.', do: [{ stealSpellTargets: true }] }] })] }),
+  ] },
+
+  'Chandra, the Firebrand': { status: 'full', activated: [
+    L(1, '+1: Chandra deals 1 damage to any target.', { target: 'any', do: [{ damage: 1 }] }),
+    L(-2, '−2: When you next cast an instant or sorcery spell this turn, copy that spell. You may choose new targets for the copy.', { do: [{ nextSpellCopy: true }] }),
+    L(-6, '−6: Chandra deals 6 damage to each of up to six targets.', { target: 'any', upTo: 6, do: [{ damage: 6 }] }),
+  ] },
+
+  'Aminatou, the Fateshifter': { status: 'full', activated: [
+    L(1, '+1: Draw a card, then put a card from your hand on top of your library.', { do: [{ draw: 1 }, { putBack: 1 }] }),
+    L(-1, '−1: Exile another target permanent you own, then return it to the battlefield under your control.', { target: 'permanent.other.youOwn', do: [{ blink: true }] }),
+    L(-6, '−6: Choose left or right. Each player gains control of all nonland permanents other than Aminatou controlled by the next player in the chosen direction.', { do: [{ oneOf: { prompt: 'left or right?', options: [{ label: 'Left (the next player in turn order)', do: [{ rotateControl: 'left' }] }, { label: 'Right', do: [{ rotateControl: 'right' }] }] } }] }),
+  ] },
 };

@@ -243,7 +243,9 @@ function compute(game, o) {
   for (const t of (onField && o.temp?.types) || []) if (!new RegExp(`\\b${t}\\b`).test(c.type)) c.type = c.type.replace(/^((?:Legendary |Snow )*)/, `$1${t} `);
   // "Until end of turn, this land becomes a 3/3 red and green Elemental creature with hexproof. It's
   // still a land." (o.temp.animate), and earthbend's lasting 0/0 creature with haste (o.animated)
-  const anim = onField ? o.temp?.animate || o.animated : null;
+  // also "until your next turn, it becomes a 5/5 Elemental creature" (o.untilTurn, Nissa, Vital Force) and
+  // "During your turn, ~ is a 4/4 … creature" ({ static: [{ animateSelf: {…}, when: 'yourTurn' }] }, Gideon Blackblade)
+  const anim = onField ? o.temp?.animate || o.animated || o.untilTurn?.find((e) => e.animate)?.animate || yourTurnAnimate(game, o) : null;
   if (anim) animated(c, anim, keywords);
   const statics = onField ? allStatics(game) : [];
   // Abilities first (grants), so anthems can ask about them.
@@ -303,6 +305,10 @@ export function devotionTo(game, pid, colors) {
 
 // An animated permanent: a creature (and an artifact, if it says so) with its other types, the
 // creature types added, its new colours (if any) and keywords.
+function yourTurnAnimate(game, o) {
+  if (game.turn?.active !== o.controller) return null;
+  return (scriptOf(game, o)?.static || []).find((s) => s.animateSelf && s.when === 'yourTurn')?.animateSelf || null;
+}
 function animated(c, anim, keywords) {
   let [main, sub = ''] = c.type.split(/\s*—\s*/);
   if (anim.artifact && !/\bArtifact\b/.test(main)) main = main.replace(/^((?:Legendary |Snow |Basic )*)/, '$1Artifact ');
