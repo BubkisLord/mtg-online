@@ -83,7 +83,7 @@ export function tokenCard(obj) {
   // tokenWithArtNow: a real token printing's art once the lookup has found one (the table redraws then)
   return tokenWithArtNow({
     id: `token:${obj.uid}`, name: t.name || 'Token', cost: '', colors: t.colors || [], type: /token/i.test(types) ? types : `Token ${types}`,
-    text: t.text || '', pt: t.pt ? t.pt.map(String) : undefined, keywords: [], layout: 'token', status: 'manual', isToken: true,
+    text: t.text || '', pt: t.pt ? t.pt.map(String) : undefined, keywords: [], layout: 'token', status: t.status || 'manual', isToken: true,
   });
 }
 
