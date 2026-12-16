@@ -47,8 +47,9 @@ const isChangeling = (game, o, line) => hasType(line, 'Creature') && (faceOf(gam
 const colorsOf = (game, o) => (o.faceDown ? [] : faceOf(game, o).colors || []);
 
 export function matches(game, filter, target, ctx = {}) {
-  // "enchantment, tapped artifact, or tapped creature": whole alternatives, each with its own qualifiers
-  if (String(filter).includes(' or ')) return String(filter).split(' or ').some((f) => matches(game, f, target, ctx));
+  // "artifact or enchantment or creature.flying": whole filters, any one of them ("target artifact,
+  // enchantment, or creature with flying"); '|' shares its qualifiers, ' or ' doesn't
+  if (String(filter).includes(' or ')) return String(filter).split(' or ').some((f) => matches(game, f.trim(), target, ctx));
   const [kind, ...quals] = String(filter).split('.');
   // "artifact|enchantment.notYou": either kind, with the same qualifiers
   if (kind.includes('|')) return kind.split('|').some((k) => matches(game, [k, ...quals].join('.'), target, ctx));

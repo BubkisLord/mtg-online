@@ -26,6 +26,7 @@ import { putCounters } from './counters.js';
 import { lifeGained, staticsOf } from './statics.js';
 import { venture as ventureStep, takeInitiative } from './dungeons.js';
 import { PW_EFFECTS } from './effects-pw.js';
+import { PW_DUET_EFFECTS } from './effects-pw-duet.js';
 
 // The script for an object as it would be cast (face: which half), or null when it is manual.
 // An ability on the stack is its own one-part script.
@@ -2114,7 +2115,9 @@ export const EFFECTS = {
     const p = pl(game, ctx.controller);
     if (!p) return null;
     const top = zoneList(game, 'library', p.id).slice(0, spec.n).map((u) => game.objects.get(u));
-    const fit = (o) => spec.kinds.some((w) => new RegExp(`\\b${w}\\b`).test(game.card(o.card)?.type || ''));
+    // kinds: any of these type words ('Permanent': not an instant or sorcery); non: none of these ("nonland permanent cards")
+    const has = (o, w) => (w === 'Permanent' ? !/\b(Instant|Sorcery)\b/.test(game.card(o.card)?.type || '') : new RegExp(`\\b${w}\\b`).test(game.card(o.card)?.type || ''));
+    const fit = (o) => spec.kinds.some((w) => has(o, w)) && !(spec.non || []).some((w) => has(o, w));
     const hit = top.filter(fit), miss = top.filter((o) => !fit(o));
     for (const o of hit) moveObject(game, o, spec.hit || 'hand', { by: null, quiet: true });
     if (spec.miss === 'bottom') { const lib = zoneList(game, 'library', p.id); for (const o of miss) { lib.splice(lib.indexOf(o.uid), 1); lib.push(o.uid); } }
@@ -2423,6 +2426,7 @@ function runSteps(game, ctx, key, build) {
   return st.done.join(', ') || null;
 }
 Object.assign(EFFECTS, PW_EFFECTS); // planeswalker effects (effects-pw.js)
+Object.assign(EFFECTS, PW_DUET_EFFECTS); // planeswalker effects added by Duet (effects-pw-duet.js)
 export const EFFECT_KINDS = Object.keys(EFFECTS);
 
 // One effect run outside a spell: a player carrying out by hand what an unscripted card says
@@ -2560,3 +2564,4 @@ export function responsesFor(game, pid) {
 }
 
 export { targetName, who, objOf, pl, isPlayerId };
+
