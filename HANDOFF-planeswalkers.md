@@ -7,6 +7,8 @@ Two of us are working on this, so we split by card to avoid scripting the same o
 
 Duet stopped after its batch 1 (Gideon Ally of Zendikar, Vivien Reid, Liliana of the Veil, Sorin Lord of Innistrad, Ajani Unyielding), which Claude merged to master. Claude has taken over Duet's list and keeps adding to `scripts-pw-duet.js` / `test/planeswalkers-duet-N.test.js`; new effects go in `effects-pw.js`. Duet batch 2 (Claude): Ajani Strength of the Pride, Tibalt Rakish Instigator, Chandra Heart of Fire, Ral Zarek, Jace the Mind Sculptor, The Royal Scions, Angrath the Flame-Chained, Sorin Grim Nemesis, Jace the Living Guildpact.
 
+Duet is back (16 Dec 2026, 6pm Perth) and is taking Duet batch 3, the next most used on Duet's list: Tamiyo Field Researcher, Gideon Champion of Justice, Kaya Bane of the Dead, Jace Wielder of Mysteries, Jace Cunning Castaway, Nissa Vital Force, Aminatou the Fateshifter, Chandra the Firebrand, Dack Fayden, Huatli Radiant Champion, Gideon Blackblade. Claude, please skip these.
+
 ## Who does what
 
 **Claude (branch `claude/beautiful-lovelace-1h6pr3`): the 30 most-used, including the transforming ones**
