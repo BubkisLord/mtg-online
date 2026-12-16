@@ -76,6 +76,9 @@ function insert(list, uid, zone, index) {
 // leaving the battlefield, which cease to exist. Returns { obj (new or null), old }.
 export function moveObject(game, old, to, { index = null, faceDown = false, controller = null, by = null, quiet = false, enter = null, sacrifice = false } = {}) {
   const from = old.zone;
+  // "play one of them" (Lobelia, Summons of Saruman): playing one ends the others' permission
+  const grp = old.playableBy?.group;
+  if (grp && (from === 'exile' || from === 'graveyard') && (to === 'stack' || to === 'battlefield')) for (const x of game.objects.values()) if (x !== old && x.playableBy?.group === grp) delete x.playableBy;
   // "When you play a card this way, Fires of Mount Doom deals 2 damage to each player."
   if (from === 'exile' && old.playableBy?.onPlay && (to === 'stack' || to === 'battlefield')) {
     const { damageEach, name } = old.playableBy.onPlay;

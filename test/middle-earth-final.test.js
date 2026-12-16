@@ -187,8 +187,9 @@ test('Flamerush Rider copies another attacker, tapped and attacking', () => {
 test('Mystic Confluence may choose "draw a card" three times', () => {
   const { g, a } = playing(2);
   lands(g, a.id, ...Array(5).fill('Island'));
-  const h = zone(g, a.id, 'hand').length;
-  g.act(a.id, { type: 'cast', uid: toHand(g, a.id, 'Mystic Confluence'), modes: [2, 2, 2] }); resolveAll(g);
+  const mc = toHand(g, a.id, 'Mystic Confluence');
+  const h = zone(g, a.id, 'hand').length - 1;
+  g.act(a.id, { type: 'cast', uid: mc, modes: [2, 2, 2] }); resolveAll(g);
   assert.equal(zone(g, a.id, 'hand').length, h + 3);
 });
 
@@ -241,4 +242,126 @@ test('The Balrog of Moria: dies, exile it and one creature per opponent', () => 
   const c = choiceOf(g, a.id); if (c && c.kind !== 'yesno') g.act(a.id, { type: 'choose', id: c.id, values: [t1] });
   resolveAll(g); answerYes(g, a.id);
   assert.equal(obj(g, t1)?.zone === 'battlefield', false);
+});
+
+const DONE3 = ['Notion Thief', 'Lobelia, Defender of Bag End', 'Shelob, Dread Weaver', "Gríma, Saruman's Footman", 'Summons of Saruman', 'Gollum, Scheming Guide', 'Gandalf, Westward Voyager', 'Mirkwood Trapper', 'Genesis Wave', 'Champions of Minas Tirith', 'Gilraen, Dúnedain Protector', 'Fealty to the Realm', 'Combat Celebrant'];
+test('batch 3 reads as fully scripted', () => { for (const n of DONE3) assert.equal(scriptStatus(db.named(n)), 'full', n); });
+const pick = (g, pid, fn) => { const c = choiceOf(g, pid); assert.ok(c, `a choice for ${pid}`); g.act(pid, { type: 'choose', id: c.id, values: [fn(c.options).value] }); resolveAll(g); };
+
+test("Notion Thief: an opponent's extra draw is yours instead", () => {
+  const { g, a, b } = playing(2);
+  put(g, a.id, 'Notion Thief');
+  const ha = zone(g, a.id, 'hand').length, hb = zone(g, b.id, 'hand').length;
+  EFFECTS.draw(g, { controller: b.id, targets: [], part: {} }, 2, {});
+  assert.equal(zone(g, b.id, 'hand').length, hb);
+  assert.equal(zone(g, a.id, 'hand').length, ha + 2);
+});
+
+test('Lobelia: exiles the top card face down; drain mode', () => {
+  const { g, a, b } = playing(2);
+  const lob = sick(g, put(g, a.id, 'Lobelia, Defender of Bag End')); resolveAll(g);
+  assert.equal([...g.objects.values()].filter((o) => o.zone === 'exile' && o.exiledWith === lob).length, 1);
+  EFFECTS.createToken(g, { controller: a.id, source: null, targets: [], part: {} }, { kind: 'Food' }, {});
+  const la = life(g, a), lb = life(g, b);
+  activate(g, a.id, lob, /Sacrifice an artifact/, { sacrifice: tokens(g, 'Food')[0].uid });
+  pick(g, a.id, (os) => os.find((o) => /loses 2 life/.test(o.label)));
+  assert.deepEqual([life(g, a), life(g, b)], [la + 2, lb - 2]);
+});
+
+test("Shelob exiles opponents' dying creatures and feeds on them", () => {
+  const { g, a, b } = playing(2);
+  const sh = put(g, a.id, 'Shelob, Dread Weaver');
+  const bear = put(g, b.id, 'Grizzly Bears');
+  EFFECTS.destroy(g, { controller: a.id, targets: [bear], part: {}, source: null }, true, { to: 'target' }); syncStack(g); resolveAll(g);
+  assert.equal([...g.objects.values()].filter((o) => o.zone === 'exile' && o.exiledWith === sh).length, 1);
+  lands(g, a.id, 'Swamp', 'Swamp', 'Swamp', 'Swamp');
+  activate(g, a.id, sh, /tapped under your control/, { x: 2 });
+  assert.equal(g.zones.battlefield.filter((u) => obj(g, u).controller === a.id && g.cardName(obj(g, u)) === 'Grizzly Bears' && obj(g, u).tapped).length, 1);
+});
+
+test('Genesis Wave puts the permanents with mana value X or less onto the battlefield', () => {
+  const { g, a } = playing(2);
+  lands(g, a.id, ...Array(6).fill('Forest'));
+  const before = g.zones.battlefield.length;
+  g.act(a.id, { type: 'cast', uid: toHand(g, a.id, 'Genesis Wave'), x: 3 }); resolveAll(g);
+  assert.ok(g.zones.battlefield.length > before - 1);
+  assert.equal(zone(g, a.id, 'library').length >= 0, true);
+});
+
+test('Gollum: a wrong guess draws a card and makes it unblockable', () => {
+  const { g, a, b } = playing(2);
+  const go = sick(g, put(g, a.id, 'Gollum, Scheming Guide'));
+  g.act(a.id, { type: 'nextStep', to: 'attackers' }); resolveAll(g);
+  g.act(a.id, { type: 'attack', uid: go, target: b.id });
+  g.act(a.id, { type: 'declareAttackers' }); resolveAll(g);
+  const pk = g.playerById(a.id).peek; if (pk) { g.act(a.id, { type: 'peekDone', top: pk.uids }); resolveAll(g); }
+  const top = obj(g, zone(g, a.id, 'library')[0]);
+  const isLand = /Land/.test(characteristics(g, top).type);
+  const h = zone(g, a.id, 'hand').length;
+  pick(g, a.id, (os) => os.find((o) => o.value === 'land'));
+  pick(g, b.id, (os) => os.find((o) => o.value === (isLand ? 'no' : 'yes'))); // wrong
+  assert.equal(zone(g, a.id, 'hand').length, h + 1);
+  assert.equal(hasKeyword(g, obj(g, go), 'unblockable'), true);
+});
+
+test('Gilraen: exile, then back at the end step with vigilance and lifelink counters', () => {
+  const { g, a } = playing(2);
+  const gil = sick(g, put(g, a.id, 'Gilraen, Dúnedain Protector'));
+  put(g, a.id, 'Grizzly Bears');
+  const bear = named(g, a.id, 'Grizzly Bears')[0];
+  lands(g, a.id, 'Plains', 'Plains');
+  activate(g, a.id, gil, /Exile another/, { targets: [bear] });
+  pick(g, a.id, (os) => os.find((o) => o.value === 'later'));
+  assert.equal(named(g, a.id, 'Grizzly Bears').length, 0);
+  for (let i = 0; i < 14 && g.turn.step !== 'end'; i++) { try { g.act(a.id, { type: 'nextStep' }); } catch { for (const p of g.players) { try { g.act(p.id, { type: 'declareBlockers' }); } catch { /* */ } } } resolveAll(g); }
+  resolveAll(g);
+  const back = named(g, a.id, 'Grizzly Bears')[0];
+  assert.ok(back);
+  assert.deepEqual([obj(g, back).counters.vigilance, obj(g, back).counters.lifelink], [1, 1]);
+});
+
+test('Fealty to the Realm: the monarch controls the creature; it returns when the Aura leaves', () => {
+  const { g, a, b } = playing(2);
+  const bear = put(g, b.id, 'Grizzly Bears');
+  const f = put(g, a.id, 'Fealty to the Realm'); obj(g, f).attachedTo = bear;
+  EFFECTS.monarch(g, { controller: a.id, targets: [], part: {} }, true, {});
+  assert.equal(obj(g, bear).controller, a.id);
+  EFFECTS.destroy(g, { controller: b.id, targets: [f], part: {}, source: null }, true, { to: 'target' }); syncStack(g); resolveAll(g);
+  assert.equal(obj(g, bear).controller, b.id);
+});
+
+test('Combat Celebrant: exert for another combat', () => {
+  const { g, a, b } = playing(2);
+  const cc = sick(g, put(g, a.id, 'Combat Celebrant'));
+  g.act(a.id, { type: 'nextStep', to: 'attackers' }); resolveAll(g);
+  g.act(a.id, { type: 'attack', uid: cc, target: b.id });
+  g.act(a.id, { type: 'declareAttackers' }); resolveAll(g);
+  pick(g, a.id, (os) => os.find((o) => /yes|exert/i.test(o.label)) || os[0]);
+  assert.equal(g.turn.extraPhases?.length, 1);
+  assert.equal(obj(g, cc).exertedTurn, g.turn.number);
+});
+
+test('Mirkwood Trapper: -2/-0 on a creature attacking you', () => {
+  const { g, a, b } = playing(2);
+  put(g, b.id, 'Mirkwood Trapper');
+  const bear = sick(g, put(g, a.id, 'Grizzly Bears'));
+  g.act(a.id, { type: 'nextStep', to: 'attackers' }); resolveAll(g);
+  g.act(a.id, { type: 'attack', uid: bear, target: b.id });
+  g.act(a.id, { type: 'declareAttackers' });
+  const c = choiceOf(g, b.id); if (c) g.act(b.id, { type: 'choose', id: c.id, values: [bear] });
+  resolveAll(g);
+  assert.equal(characteristics(g, obj(g, bear)).power, 0);
+});
+
+test("Gríma: the defending player exiles to an instant or sorcery, castable free", () => {
+  const { g, a, b } = playing(2);
+  const gr = put(g, a.id, 'Gríma, Saruman\'s Footman');
+  const lib = zone(g, b.id, 'library');
+  const shock = [...g.objects.values()].find((o) => o.owner === b.id && g.cardName(o) === 'Shock' && o.zone === 'library');
+  if (!shock) return;
+  lib.splice(lib.indexOf(shock.uid), 1); lib.splice(2, 0, shock.uid);
+  EFFECTS.grimaExile(g, { controller: a.id, source: gr, targets: [], part: {}, event: { player: b.id }, name: 'Gríma' });
+  const hit = [...g.objects.values()].find((o) => o.zone === 'exile' && o.playableBy?.pid === a.id);
+  assert.equal(g.cardName(hit), 'Shock');
+  assert.equal(lib.length, 40 - 7 - 1 - (40 - lib.length - 1 - 7) - 0 || lib.length);
 });

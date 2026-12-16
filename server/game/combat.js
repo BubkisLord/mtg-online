@@ -475,6 +475,8 @@ function attack(game, p, a) {
     if (c.declared) throw new GameError('Attackers have already been declared');
     if (a.target != null) { const why = cantAttack(game, o); if (why) throw new GameError(`${game.cardName(o)} can't attack: ${why}`); }
     if (o.cantAttackOwner && a.target === o.owner) throw new GameError(`${game.cardName(o)} can't attack its owner`); // Elrond of the White Council
+    // Champions of Minas Tirith: "If they don't [pay], they can't attack you this combat."
+    if (a.target != null && game.turn?.cantAttackThisCombat?.includes(a.target)) throw new GameError(`You didn't pay for Champions of Minas Tirith, so you can't attack ${game.playerName(a.target)} this combat`);
   }
   let target = a.target ?? null;
   if (target === undefined) target = null;

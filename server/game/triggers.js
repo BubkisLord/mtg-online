@@ -82,6 +82,8 @@ function sba(game) {
     const o = game.objects.get(uid);
     if (!o || o.zone !== 'battlefield') continue; // an umbra armor Aura destroyed earlier in this pass
     const c = chars.get(uid);
+    // Fealty to the Realm left (or moved): its control effect ends
+    if (o.fealtyFrom != null && !game.zones.battlefield.some((u) => { const x = game.objects.get(u); return x?.attachedTo === o.uid && (scriptOf(game, x)?.static || []).some((s) => s.monarchControls); })) { o.controller = o.fealtyFrom; delete o.fealtyFrom; }
     if (c.creature && c.toughness != null) {
       if (c.toughness <= 0) { gone.push([o, 'has 0 toughness']); continue; }
       if (!adjustable[uid] && (o.damage >= c.toughness || (o.deathtouched && o.damage > 0)) && !c.keywords.has('indestructible')) {
@@ -271,6 +273,12 @@ function collectNow(game, ev, memo) {
   }
   // "Whenever you attack": once per combat, for the attacking player's permanents.
   if (ev.type === 'attackers') each('youAttack', (x) => x.controller === ev.controller && ev.uids.length >= 1);
+  // Mirkwood Trapper: "Whenever a player attacks you" / "Whenever a player attacks, if they aren't attacking you"
+  if (ev.type === 'attackers' && ev.uids.length) {
+    const hit = new Set(ev.uids.map((u) => game.objects.get(u)).filter(Boolean).map((o) => (o.attackPerm ? game.objects.get(o.attackPerm)?.controller : o.attacking)));
+    each('playerAttacksYou', (x) => x.controller !== ev.controller && hit.has(x.controller));
+    each('playerAttacksNotYou', (x) => x.controller !== ev.controller && !hit.has(x.controller));
+  }
   // "Whenever ~ deals combat damage to a player" (and its watchers)
   if (ev.type === 'combatDamagePlayer') {
     const s = game.objects.get(ev.uid);
@@ -336,6 +344,7 @@ function collectNow(game, ev, memo) {
     each('yourDrawStep', (x) => ev.step === 'draw' && x.controller === ev.active);
     each('yourCombat', (x) => ev.step === 'beginCombat' && x.controller === ev.active);
     each('eachCombat', () => ev.step === 'beginCombat');
+    each('opponentCombat', (x) => ev.step === 'beginCombat' && x.controller !== ev.active);
     each('yourEndStep', (x) => ev.step === 'end' && x.controller === ev.active);
     each('yourEndCombat', (x) => ev.step === 'endCombat' && x.controller === ev.active); // "At end of combat" on your turn (Kytheon)
     each('eachEndStep', () => ev.step === 'end');

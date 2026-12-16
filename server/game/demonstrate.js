@@ -82,3 +82,11 @@ export function copyTargeted(game, p, c, values) {
 function markTargeted(game, cp) {
   for (const t of cp.targets || []) if (game.objects.get(t)?.zone === 'battlefield') record(game, { type: 'targeted', uid: t, by: cp.controller, spell: cp.uid });
 }
+
+// "Copy that spell. You may choose new targets for the copy." (Gandalf, Westward Voyager)
+export function copySpellFor(game, spell, who) {
+  const name = nameOf(game, spell);
+  const cp = copyFor(game, spell, who, name);
+  retarget(game, cp, name);
+  return cp;
+}

@@ -2392,6 +2392,13 @@ export const EFFECTS = {
 // "Exile target creature an opponent controls until an opponent becomes the monarch" (Palace Jailer):
 // exiled cards marked untilMonarchOpp: { pid } come back once someone other than pid is the monarch.
 export function monarchChanged(game) {
+  // Fealty to the Realm: "The monarch controls enchanted creature."
+  for (const u of game.zones.battlefield) {
+    const aura = game.objects.get(u);
+    if (!aura?.attachedTo || !(scriptOf0(game, aura)?.static || []).some((s) => s.monarchControls)) continue;
+    const c = game.objects.get(aura.attachedTo);
+    if (c && game.monarch && c.controller !== game.monarch) { c.fealtyFrom ??= c.controller; c.controller = game.monarch; c.summoningSick = true; }
+  }
   for (const u of [...(game.zones.exile || [])]) {
     const o = game.objects.get(u);
     const w = o?.untilMonarchOpp;

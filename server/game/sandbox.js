@@ -211,6 +211,7 @@ export const SANDBOX = {
       alt = alts.find((x) => x.alt === (a.alt ?? alts.find((y) => y.from === 'graveyard')?.alt ?? 'flashback'));
       if (!alt) throw new GameError(`${name} has no ${a.alt} cost`);
       if ((alt.from === 'graveyard') !== (o.zone === 'graveyard')) throw new GameError(alt.from === 'graveyard' ? `${name} is cast with ${alt.alt} from your graveyard` : `${name} is cast for its ${alt.alt} cost from your hand`);
+      if (alt.alt === 'flashback' && scriptFor(game, o, face)?.flashbackExileX && zoneList(game, 'graveyard', p.id).filter((u) => u !== o.uid).length < x) throw new GameError(`${name}: exile X cards from your graveyard as you cast it (you have too few for X=${x})`);
       if (!alt.ok) throw new GameError(`${name}'s ${alt.alt} cost can be paid only if an opponent lost life this turn`);
     }
     // A scripted spell with a target picks it now: the one named, or the only choice (a counter: the top spell).
@@ -350,6 +351,8 @@ export const SANDBOX = {
     if (obj && kicked) obj.kicked = kicked;
     if (obj && sacWas && to === 'stack') obj.sacrificed = [sacWas];
     if (obj && (alt?.alt === 'flashback' || alt?.alt === 'aftermath')) obj.flashback = true; // exiled as it leaves the stack
+    // "Flashback—{3}{U}{R}, Exile X cards from your graveyard." (Summons of Saruman)
+    if (obj && alt?.alt === 'flashback' && script?.flashbackExileX) for (const u of zoneList(game, 'graveyard', p.id).slice(0, x)) moveObject(game, game.objects.get(u), 'exile', { by: p.id, quiet: true });
     if (obj && alt?.alt === 'dash') obj.dashed = true; // haste, and back to hand at the next end step (zones.js)
     if (obj && exileAfterFree) obj.exileAfter = true; // "If that spell would be put into your graveyard, exile it instead"
     // Rebound: cast from a hand, it's exiled as it resolves (effects.js / stack.js)
