@@ -270,7 +270,7 @@ function compute(game, o) {
   // Duplicant: "the power, toughness, and creature types of the last creature card exiled with it"
   if (onField && o.imprint && !o.temp?.pt) { [p, t] = o.imprint.pt; for (const st of o.imprint.subtypes) if (!new RegExp(`\\b${st}\\b`).test(c.type)) c.type = `${c.type} ${st}`; }
   // "Enchanted creature is a Treefolk with base power and toughness 0/4 and loses all abilities." (Lignify)
-  if (onField && abilitiesLost(game, o)) { keywords.clear(); c.text = ''; }
+  if (onField && lostHere(game, o, null)) { keywords.clear(); c.text = ''; }
   for (const s of statics) if (s.setSubtype && matches(game, s.filter, o, s)) c.type = `${c.type.split(/\s*—\s*/)[0]} — ${s.setSubtype}`;
   // a characteristic-defining P/T ("~'s power and toughness are each equal to the number of artifacts
   // you control", layer 7a); while it's being counted, it reads as 0 (a count can include itself)

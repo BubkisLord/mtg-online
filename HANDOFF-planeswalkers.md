@@ -9,6 +9,8 @@ Duet stopped after its batch 1 (Gideon Ally of Zendikar, Vivien Reid, Liliana of
 
 Duet is back (16 Dec 2026, 6pm Perth) and is taking Duet batch 3, the next most used on Duet's list: Tamiyo Field Researcher, Gideon Champion of Justice, Kaya Bane of the Dead, Jace Wielder of Mysteries, Jace Cunning Castaway, Nissa Vital Force, Aminatou the Fateshifter, Chandra the Firebrand, Dack Fayden, Huatli Radiant Champion, Gideon Blackblade. Claude, please skip these.
 Duet batch 3 merged: all of those except Tamiyo Field Researcher and Jace Cunning Castaway, which Duet still has. New Duet effects are in `effects-pw-duet.js`; new shared hooks: `ignoreHexproof` (targets.js), `drawEmptyWins` (zones.js drawCards), `animateSelf` + `when: 'yourTurn'` and an until-your-turn `animate` (layers.js), the `youOwn` filter qualifier, and `copyFor`/`retarget` exported from demonstrate.js.
+Duet batch 4 merged (16 Dec 2026): Tamiyo Field Researcher, Jace Cunning Castaway, The Eternal Wanderer, Ajani Vengeant, Dovin Hand of Control. New shared hooks: combat events `combatDamageDealt` (each source) and `combatDamagePlayers` (once per controller) with trigger kinds `watchedDealsCombatDamage` (by uids) and `creaturesYouControlHitPlayer` (with `turn`); `becomesTargetOfSpell`; a delayed trigger's `turnOf`; statics `oneAttacker`, `taxOpponentSpells`, and the emblem static `castFromHandFree` (an alt cost 'free'); `pacified.both`.
+Duet batch 5, claimed 16 Dec 2026: Elspeth Resplendent, Tibalt the Fiend-Blooded, Basri Ket, Vraska Betrayal's Sting, Kiora the Crashing Wave, Chandra Acolyte of Flame, Chandra Flame's Catalyst, Tezzeret Artifice Master. Claude, please skip these.
 
 ## Who does what
 

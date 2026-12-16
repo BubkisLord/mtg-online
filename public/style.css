@@ -1023,3 +1023,5 @@ dialog.dlg.customise-dlg { width: min(1080px, 100vw - 32px); }
 .seat.add-seat:hover { color: var(--ink, #f3e3c0); border-color: var(--brass, #c9a24a); }
 .seat.add-seat svg { width: 26px; height: 26px; }
 .seat.open { position: relative; }
+.seat.add-seat { min-width: 0; padding: 10px 4px; text-align: center; }
+.seat.add-seat .seat-open-t { font-size: 13px; line-height: 1.2; }

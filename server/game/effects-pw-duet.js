@@ -1,7 +1,8 @@
 // Planeswalker effects added by Duet (see HANDOFF-planeswalkers.md). Merged into EFFECTS at the bottom of
 // effects.js, the same way effects-pw.js is.
 import { EFFECTS, who } from './effects.js';
-import { moveObject, setController, drawCards } from './zones.js';
+import { moveObject, setController, drawCards, newObject } from './zones.js';
+import { scriptByName } from '../cards/registry.js';
 import { putCounters } from './counters.js';
 import { matches, countOf } from './targets-filter.js';
 import { copyFor, retarget } from './demonstrate.js';
@@ -139,5 +140,103 @@ export const PW_DUET_EFFECTS = {
     }
     for (const [o, taker] of moves) setController(game, o, taker);
     return `each player took the nonland permanents of the player to their ${dir} (${moves.length} changed hands)`;
+  },
+
+  // ---- batch 4
+
+  // Tamiyo, Field Researcher +1: "Choose up to two target creatures. Until your next turn, whenever either of
+  // those creatures deals combat damage, you draw a card." { watchCombatDamage: { do } } (an until-your-turn
+  // effect kept with the emblems, its trigger naming the creatures)
+  watchCombatDamage(game, ctx, spec, eff) {
+    const list = who(game, ctx, eff.to || 'target').map((t) => game.objects.get(t)).filter((o) => o?.zone === 'battlefield');
+    if (!list.length) return null;
+    const names = list.map((o) => game.cardName(o)).join(' and ');
+    EFFECTS.emblem(game, ctx, { untilYourTurn: true, text: `Until your next turn, whenever ${names} deals combat damage, you draw a card.`, triggers: [{ on: 'watchedDealsCombatDamage', uids: list.map((o) => o.uid), text: `${names} dealt combat damage: draw a card.`, do: spec.do }] }, {});
+    return `until ${game.playerName(ctx.controller)}'s next turn, combat damage from ${names} draws a card`;
+  },
+
+  // "… this turn" on an emblem-like effect (Jace, Cunning Castaway +1): { emblemThisTurn: { text, triggers } }.
+  // Kept until your next turn, its triggers stamped with this turn so they act only now.
+  emblemThisTurn(game, ctx, spec) {
+    const turn = game.turn?.number ?? 0;
+    EFFECTS.emblem(game, ctx, { untilYourTurn: true, text: spec.text, triggers: spec.triggers.map((t) => ({ ...t, turn })) }, {});
+    return `this turn: ${spec.text}`;
+  },
+
+  // Jace, Cunning Castaway −5: "Create two tokens that are copies of Jace, except they’re not legendary."
+  // { copySelfWalkers: 2 }: token copies that enter with the card's printed loyalty
+  copySelfWalkers(game, ctx, n) {
+    // Jace is usually gone by now (−5 from 5 loyalty): the copies come from the card itself (last known information)
+    const cardId = game.objects.get(ctx.source)?.card ?? game.objects.get(ctx.stackUid)?.card;
+    const card = cardId && game.card(cardId);
+    const p = game.playerById(ctx.controller);
+    if (!card || !p) return null;
+    const script = scriptByName(card.name, card);
+    for (let i = 0; i < (n || 1); i++) {
+      const o = newObject(game, { card: card.id, owner: p.id, controller: p.id, zone: 'battlefield', token: { name: card.name, pt: null, colors: [...(card.colors || [])], types: `Token ${String(card.type).replace(/\bLegendary\s+/, '')}`, text: card.text || '', keywords: [...(card.keywords || [])], copy: true, notLegendary: true, ...(script && { script }) } });
+      game.zones.battlefield.push(o.uid);
+      o.counters.loyalty = Number(card.loyalty) || 0; o.loyaltySet = true;
+      (game.trig ||= []).push({ type: 'move', from: null, to: 'battlefield', oldUid: null, newUid: o.uid, card: card.id, face: 0, controller: p.id, owner: p.id, token: true, creature: false, land: false, keywords: [], counters: { ...o.counters } });
+    }
+    return `${p.name} created ${n > 1 ? `${n} tokens that are copies` : 'a token that is a copy'} of ${card.name}, not legendary`;
+  },
+
+  // Dovin, Hand of Control −1: "Until your next turn, prevent all damage that would be dealt to and dealt by
+  // target permanent an opponent controls." { pacifyBoth: true }
+  pacifyBoth(game, ctx, v, eff) {
+    const said = EFFECTS.pacify(game, ctx, v, eff);
+    for (const t of who(game, ctx, eff.to || 'target')) { const o = game.objects.get(t); if (o?.pacified) o.pacified.both = true; }
+    return said ? said.replace('deals no damage', 'deals and is dealt no damage') : null;
+  },
+
+  // The Eternal Wanderer +1: "Exile up to one target artifact or creature. Return that card to the battlefield
+  // under its owner's control at the beginning of that player's next end step." { exileUntilOwnersEnd: true }
+  exileUntilOwnersEnd(game, ctx, _v, eff) {
+    const out = [];
+    for (const t of who(game, ctx, eff.to || 'target')) {
+      const o = game.objects.get(t);
+      if (!o || o.zone !== 'battlefield') continue;
+      const name = game.cardName(o), owner = o.owner;
+      const { obj } = moveObject(game, o, 'exile', { by: null, quiet: true });
+      if (obj && !o.token) (game.delayed ||= []).push({ step: 'end', afterTurn: -1, turnOf: owner, controller: ctx.controller, card: null, do: [{ returnFrom: { uid: obj.uid, from: 'exile', to: 'battlefield', controller: owner } }], text: `${ctx.name}: return ${name} to the battlefield` });
+      out.push(`exiled ${name} until ${game.playerName(owner)}'s next end step`);
+    }
+    return out.join(', ') || null;
+  },
+
+  // The Eternal Wanderer −4: "For each player, choose a creature that player controls. Each player sacrifices
+  // all creatures they control not chosen this way." { keepOneEach: true } (you choose, player by player)
+  keepOneEach(game, ctx) {
+    const r = game.objects.get(ctx.stackUid)?.resolving || (ctx.resolving ||= {});
+    const st = (r.keepOne ||= { i: 0, kept: [] });
+    const creatures = (pid) => game.zones.battlefield.filter((u) => { const o = game.objects.get(u); return o.controller === pid && matches(game, 'creature', o, { controller: ctx.controller, source: ctx.source }); });
+    const order = game.players.filter((p) => !p.lost).map((p) => p.id);
+    if (ctx.answer != null && st.i < order.length) {
+      const list = creatures(order[st.i]);
+      const pick = [].concat(ctx.answer).find((u) => list.includes(u));
+      if (pick) st.kept.push(pick);
+      st.i++;
+    }
+    while (st.i < order.length) {
+      const list = creatures(order[st.i]);
+      if (list.length > 1) return { wait: { pid: ctx.controller, kind: 'resolve', prompt: `${ctx.name}: choose the creature ${game.playerName(order[st.i])} keeps`, options: list.map((u) => ({ value: u, label: game.cardName(game.objects.get(u)), card: game.objects.get(u).card })), min: 1, max: 1 } };
+      if (list.length) st.kept.push(list[0]);
+      st.i++;
+    }
+    const gone = [];
+    for (const pid of order) for (const u of creatures(pid)) {
+      if (st.kept.includes(u)) continue;
+      const o = game.objects.get(u);
+      gone.push(game.cardName(o));
+      moveObject(game, o, 'graveyard', { by: o.controller, quiet: true, sacrifice: true });
+    }
+    delete r.keepOne;
+    return gone.length ? `sacrificed ${gone.join(', ')}` : 'nobody had a creature to sacrifice';
+  },
+
+  // Ajani Vengeant −7: "Destroy all lands target player controls." { destroyAllOfTarget: 'land' }
+  destroyAllOfTarget(game, ctx, filter, eff) {
+    const p = who(game, ctx, eff.to || 'target').map((t) => playerOf(game, t)).find(Boolean);
+    return p ? EFFECTS.destroyAll(game, { ...ctx, controller: p.id }, { filter: `${filter}.you` }) : null;
   },
 };

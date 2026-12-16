@@ -152,4 +152,33 @@ export const PW_SCRIPTS_DUET = {
     L(-1, '−1: Exile another target permanent you own, then return it to the battlefield under your control.', { target: 'permanent.other.youOwn', do: [{ blink: true }] }),
     L(-6, '−6: Choose left or right. Each player gains control of all nonland permanents other than Aminatou controlled by the next player in the chosen direction.', { do: [{ oneOf: { prompt: 'left or right?', options: [{ label: 'Left (the next player in turn order)', do: [{ rotateControl: 'left' }] }, { label: 'Right', do: [{ rotateControl: 'right' }] }] } }] }),
   ] },
+
+  // ---- Duet batch 4
+  'Tamiyo, Field Researcher': { status: 'full', activated: [
+    L(1, '+1: Choose up to two target creatures. Until your next turn, whenever either of those creatures deals combat damage, you draw a card.', { target: 'creature', upTo: 2, do: [{ watchCombatDamage: { do: [{ draw: 1 }] } }] }),
+    L(-2, '−2: Tap up to two target nonland permanents. They don’t untap during their controller’s next untap step.', { target: 'permanent.nonland', upTo: 2, do: [{ tap: true }, { skipNextUntap: true }] }),
+    L(-7, '−7: Draw three cards. You get an emblem with "You may cast spells from your hand without paying their mana costs."', { do: [{ draw: 3 }, emblem('You may cast spells from your hand without paying their mana costs.', { static: [{ castFromHandFree: true }] })] }),
+  ] },
+
+  'Jace, Cunning Castaway': { status: 'full', activated: [
+    L(1, '+1: Whenever one or more creatures you control deal combat damage to a player this turn, draw a card, then discard a card.', { do: [{ emblemThisTurn: { text: 'Whenever one or more creatures you control deal combat damage to a player this turn, draw a card, then discard a card.', triggers: [{ on: 'creaturesYouControlHitPlayer', text: 'Draw a card, then discard a card.', do: [{ draw: 1 }, { discard: 1 }] }] } }] }),
+    L(-2, '−2: Create a 2/2 blue Illusion creature token with "When this token becomes the target of a spell, sacrifice it."', { do: [{ createToken: token('Illusion', [2, 2], ['U'], 'Creature — Illusion', [], { text: 'When this token becomes the target of a spell, sacrifice it.', script: { triggers: [{ on: 'becomesTargetOfSpell', text: 'Sacrifice this token.', do: [{ sacrificeIt: true, to: 'self' }] }] } }) }] }),
+    L(-5, '−5: Create two tokens that are copies of Jace, except they’re not legendary.', { do: [{ copySelfWalkers: 2 }] }),
+  ] },
+
+  'The Eternal Wanderer': { status: 'full', static: [{ oneAttacker: true }], activated: [
+    L(1, '+1: Exile up to one target artifact or creature. Return that card to the battlefield under its owner’s control at the beginning of that player’s next end step.', { target: 'artifact or creature', upTo: 1, do: [{ exileUntilOwnersEnd: true }] }),
+    L(0, '0: Create a 2/2 white Samurai creature token with double strike.', { do: [{ createToken: token('Samurai', [2, 2], ['W'], 'Creature — Samurai', ['double strike']) }] }),
+    L(-4, '−4: For each player, choose a creature that player controls. Each player sacrifices all creatures they control not chosen this way.', { do: [{ keepOneEach: true }] }),
+  ] },
+
+  'Ajani Vengeant': { status: 'full', activated: [
+    L(1, '+1: Target permanent doesn’t untap during its controller’s next untap step.', { target: 'permanent', do: [{ skipNextUntap: true }] }),
+    L(-2, '−2: Ajani deals 3 damage to any target and you gain 3 life.', { target: 'any', do: [{ damage: 3 }, { gainLife: 3 }] }),
+    L(-7, '−7: Destroy all lands target player controls.', { target: 'player', do: [{ destroyAllOfTarget: 'land' }] }),
+  ] },
+
+  'Dovin, Hand of Control': { status: 'full', static: [{ taxOpponentSpells: { n: 1, spells: 'Artifact|Instant|Sorcery' } }], activated: [
+    L(-1, '−1: Until your next turn, prevent all damage that would be dealt to and dealt by target permanent an opponent controls.', { target: 'permanent.notYou', do: [{ pacifyBoth: true }] }),
+  ] },
 };
