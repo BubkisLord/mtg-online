@@ -32,6 +32,8 @@ const answer = (g, pid, pickFn) => { const c = choiceOf(g, pid); assert.ok(c, 'a
 const sayYes = (g, pid) => { for (let i = 0; i < 4 && choiceOf(g, pid); i++) answer(g, pid, (o) => [(o.find((x) => /^(yes|draw)/i.test(x.label) || x.value === 'yes') || o[0]).value]); };
 const endTurn = (g) => { const p = g.turn.active; for (const u of zone(g, p, 'hand').slice(7)) g.act(p, { type: 'move', uid: u, to: 'library' }); g.act(p, { type: 'nextStep', to: 'cleanup' }); resolveAll(g); while (g.turn.active === p) { g.act(p, { type: 'nextStep' }); resolveAll(g); } };
 const named = (g, pid, z, name) => (z === 'battlefield' ? g.zones.battlefield.filter((u) => obj(g, u).controller === pid) : z === 'exile' ? g.zones.exile.filter((u) => obj(g, u).owner === pid) : zone(g, pid, z)).filter((u) => g.cardName(obj(g, u)) === name);
+// put() fetches from the library, or from the hand when the library has no copy left
+const takesFromHand = (g, pid, name) => (named(g, pid, 'library', name).length ? 0 : 1);
 const onField = (g, u) => obj(g, u)?.zone === 'battlefield';
 const life = (g, p) => g.playerById(p.id ?? p).life;
 const hand = (g, p) => zone(g, p.id ?? p, 'hand').length;
@@ -115,7 +117,7 @@ test('Nissa, Vital Force: +1 a land is a 5/5 haste until your next turn; −3 a 
   endTurn(g); endTurn(g);
   obj(g, u).counters.loyalty = 6;
   use(g, a.id, u, -6);
-  const h = hand(g, a);
+  const h = hand(g, a) - takesFromHand(g, a.id, 'Forest');
   put(g, a.id, 'Forest'); resolveAll(g); sayYes(g, a.id);
   assert.equal(hand(g, a), h + 1);
 });
@@ -132,7 +134,7 @@ test('Huatli, Radiant Champion: +1 a loyalty per creature; −1 pumps by your cr
   endTurn(g); endTurn(g);
   obj(g, u).counters.loyalty = 8;
   use(g, a.id, u, -8);
-  const h = hand(g, a);
+  const h = hand(g, a) - takesFromHand(g, a.id, 'Grizzly Bears');
   put(g, a.id, 'Grizzly Bears'); resolveAll(g); sayYes(g, a.id);
   assert.equal(hand(g, a), h + 1);
 });
