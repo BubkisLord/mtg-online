@@ -449,7 +449,7 @@ export function renderCard(card, { size = 'hand', face = 0, status = card.status
     // our own frame stays underneath in case the image can't be had
     if (/^\/art\/p\/.*\.jpg$/.test(f.artUrl || '') && (card.artStyle === 'borderless' || card.artStyle === 'fullart')) {
       el.classList.add('real-image');
-      el.insertAdjacentHTML('beforeend', `<img class="cf-real" src="${esc(f.artUrl.replace(/\.jpg$/, '-full.jpg'))}" alt="${esc(f.name || '')}" loading="${artLoading}" draggable="false" onerror="this.parentNode.classList.remove('real-image');this.remove()">`);
+      el.insertAdjacentHTML('beforeend', `<img class="cf-real" src="${esc(f.artUrl.replace(/\.jpg$/, '-full.png'))}" alt="${esc(f.name || '')}" loading="${artLoading}" draggable="false" onerror="this.parentNode.classList.remove('real-image');this.remove()">`);
     }
   }
   fitWhenAttached(el);
