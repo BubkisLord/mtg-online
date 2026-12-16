@@ -28,6 +28,7 @@ import { venture as ventureStep, takeInitiative } from './dungeons.js';
 import { PW_EFFECTS } from './effects-pw.js';
 import { PW_DUET_EFFECTS } from './effects-pw-duet.js';
 import { ME2_EFFECTS } from './effects-me2.js';
+import { DECK_EFFECTS } from './effects-decks.js';
 
 // The script for an object as it would be cast (face: which half), or null when it is manual.
 // An ability on the stack is its own one-part script.
@@ -1201,7 +1202,8 @@ export const EFFECTS = {
     const p = pl(game, pid);
     if (!p) return null;
     // "Until end of turn, if one or more tokens would be created under your control, twice that many …" (Kaya, Geist Hunter)
-    const n = (spec.n || 1) * (game.turn?.tokenDouble?.[p.id] ? 2 ** game.turn.tokenDouble[p.id] : 1);
+    const n = (spec.n ?? 1) * (game.turn?.tokenDouble?.[p.id] ? 2 ** game.turn.tokenDouble[p.id] : 1);
+    if (!(n > 0)) return `${p.name} created no ${spec.name} tokens`; // "create X tokens" with X = 0
     for (let i = 0; i < n; i++) {
       const o = newObject(game, { card: null, owner: p.id, controller: p.id, zone: 'battlefield', token: { name: spec.name, pt: spec.pt || null, colors: spec.colors || [], types: spec.types || 'Token Creature', text: spec.text || '', keywords: spec.keywords || [], ...(spec.script && { script: spec.script }) } });
       game.zones.battlefield.push(o.uid);
@@ -2459,6 +2461,7 @@ function runSteps(game, ctx, key, build) {
 Object.assign(EFFECTS, PW_EFFECTS); // planeswalker effects (effects-pw.js)
 Object.assign(EFFECTS, PW_DUET_EFFECTS); // planeswalker effects added by Duet (effects-pw-duet.js)
 Object.assign(EFFECTS, ME2_EFFECTS); // the last Middle-earth cards (effects-me2.js)
+Object.assign(EFFECTS, DECK_EFFECTS); // cards that finish the library decks (effects-decks.js)
 export const EFFECT_KINDS = Object.keys(EFFECTS);
 
 // One effect run outside a spell: a player carrying out by hand what an unscripted card says

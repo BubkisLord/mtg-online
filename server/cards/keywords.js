@@ -115,6 +115,15 @@ export const KEYWORDS = {
   overload: { glossary: 'overload', rules: 'casting', alt: (text) => altCost(text, 'Overload') },
   // Web-slinging: also return a tapped creature you control to its owner's hand (sandbox.js cast; obj.webSlung)
   'web-slinging': { glossary: 'web-slinging', rules: 'casting', alt: (text) => altCost(text, 'Web-slinging'), if: 'tappedCreature' },
+  // Morph {cost}: cast face down as a 2/2 creature for {3} (sandbox.js cast, alt.faceDown); turn it face up any
+  // time you could pay the morph cost (triggers.js activatedOf: a special action, no stack)
+  morph: { glossary: 'morph', rules: 'casting', alt: (text) => { const m = /^Morph ((?:\{[^}]+\})+)/m.exec(text || ''); return m ? { cost: '{3}', faceDown: true, morph: m[1] } : null; } },
+  // Escape—{cost}, Exile N other cards from your graveyard: cast from the graveyard (sandbox.js cast exiles them;
+  // "escapes with" counters in zones.js)
+  escape: { glossary: 'escape', rules: 'casting', alt: (text) => { const m = /^Escape[—-]((?:\{[^}]+\})+), [Ee]xile (\w+) other cards? from your graveyard/m.exec(text || ''); return m ? { cost: m[1], exileOthers: ({ one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8 })[m[2].toLowerCase()] || Number(m[2]) || 0 } : null; }, from: 'graveyard', if: 'escapeExile' },
+  // Echo {cost}: in your first upkeep after it came under your control, pay that again or sacrifice it
+  // (zones.js marks echoDue as it enters; effects-decks.js echo)
+  echo: { glossary: 'echo', rules: 'trigger', triggers: [{ on: 'yourUpkeep', if: 'echoDue', text: 'Echo: pay its echo cost or sacrifice it.', do: [{ echo: true }] }] },
   spectacle: { glossary: 'spectacle', rules: 'casting', alt: (text) => altCost(text, 'Spectacle'), if: 'opponentLostLife' },
   // Abilities a card has in its owner's hand: pay, discard it, then draw (or search for a land).
   cycling: { glossary: 'cycling', rules: 'activated', fromHand: (text) => cycle(text, 'Cycling', { draw: 1 }, 'Draw a card.') },

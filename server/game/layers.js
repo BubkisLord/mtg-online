@@ -48,10 +48,25 @@ export function faceOf(game, o) {
     name: faceName(card, o),
     type: ((o.token?.notLegendary ? String((f?.type && !split ? f.type : card?.type) || '').replace(/\bLegendary\s+/, '') : null) || (f?.type && !split ? f.type : card?.type) || o.token?.types?.join?.(' ') || o.token?.types || '') + (o.addTypes?.length ? ` ${o.addTypes.join(' ')}` : ''),
     pt: o.token?.pt || (f && !split ? f.pt : null) || card?.pt || null,
-    keywords: card?.keywords || o.token?.keywords || [],
+    keywords: card?.faces?.length > 1 && f && !split && card?.keywords ? faceKeywords(card, f) : card?.keywords || o.token?.keywords || [],
     text: o.token ? o.token.text || '' : (f && !split ? f.text : card?.text) || '',
     colors: o.token?.colors || f?.colors || card?.colors || [],
   };
+}
+
+// A two-faced card's keywords are listed for the whole card: each face has the ones its own text starts a
+// line (or a comma-separated part of one) with (Etali's front face has trample, its back also indestructible).
+const faceKw = new WeakMap();
+function faceKeywords(card, f) {
+  let byFace = faceKw.get(card);
+  if (!byFace) faceKw.set(card, (byFace = new Map()));
+  let out = byFace.get(f);
+  if (!out) {
+    const parts = String(f.text || '').replace(/\([^)]*\)/g, '').split('\n').flatMap((l) => l.split(/,\s*/)).map((x) => x.trim().toLowerCase());
+    out = card.keywords.filter((k) => parts.some((x) => x === k.toLowerCase() || x.startsWith(`${k.toLowerCase()} `) || x.startsWith(`${k.toLowerCase()}—`)));
+    byFace.set(f, out);
+  }
+  return out;
 }
 
 // The name of the face an object shows (faceOf's name, without building the whole face: scriptOf asks often).
@@ -241,6 +256,12 @@ function compute(game, o) {
     if (s.addSubtype && matches(game, s.filter, o, s) && !new RegExp(`\\b${s.addSubtype}\\b`).test(c.type)) c.type = c.type.includes('—') ? `${c.type} ${s.addSubtype}` : `${c.type} — ${s.addSubtype}`;
     if (s.goad && matches(game, s.filter, o, s)) (c.goaders ||= []).push(s.controller);
   }
+  // Shadowspear: "Permanents your opponents control lose hexproof and indestructible until end of turn."
+  if (onField && (game.turn?.stripHexInd || []).some((pid) => pid !== o.controller)) { keywords.delete('hexproof'); keywords.delete('indestructible'); }
+  // Theros gods: "As long as your devotion to red is less than five, ~ isn't a creature."
+  const dev = onField ? (scriptOf(game, o)?.static || []).find((s) => s.devotionCreature)?.devotionCreature : null;
+  const notCreature = !!dev && devotionTo(game, o.controller, dev.colors) < dev.n;
+  if (notCreature) { c.creature = false; c.type = c.type.replace(/\s*\bCreature\b/, '').replace(/\s+/g, ' ').trim(); }
   // keyword counters (rule 122.1b): a flying counter gives flying, and so on
   if (onField) for (const k of KEYWORD_WORDS) if (o.counters?.[k] > 0) keywords.add(k);
   let [p, t] = o.temp?.pt ? o.temp.pt : anim?.pt ? [...anim.pt] : (f.pt ? f.pt.map(num) : [null, null]);
@@ -264,8 +285,22 @@ function compute(game, o) {
   for (const [dp, dt] of o.temp?.pump || []) add(dp, dt);
   for (const e of o.untilTurn || []) if (e.pump) add(...e.pump); // "until your next turn" (Fungi Cavern)
   for (const s of statics) if (s.anthem && matches(game, s.filter || 'creature.you', o, s)) { const [dp, dt] = withAmounts(game, s.anthem, { ...s, subject: o.uid }); add(dp, dt); }
-  c.power = p; c.toughness = t;
+  c.power = notCreature ? null : p; c.toughness = notCreature ? null : t;
   return c;
+}
+
+// Devotion (rule 700.5): the mana symbols of those colours among the mana costs of permanents a player
+// controls (a hybrid symbol counts once). Read from printed costs, so it never asks for characteristics.
+export function devotionTo(game, pid, colors) {
+  let n = 0;
+  for (const u of game.zones.battlefield) {
+    const x = game.objects.get(u);
+    if (!x || x.controller !== pid || x.faceDown || (x.token && !x.card)) continue;
+    const card = game.card(x.card);
+    const cost = card?.faces?.length > 1 && card.layout !== 'split' ? card.faces[x.face || 0]?.cost : card?.cost;
+    for (const [, sym] of String(cost || '').matchAll(/\{([^}]+)\}/g)) if (colors.some((c) => sym.toUpperCase().split('/').includes(c))) n++;
+  }
+  return n;
 }
 
 // An animated permanent: a creature (and an artifact, if it says so) with its other types, the
