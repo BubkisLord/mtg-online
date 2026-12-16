@@ -80,6 +80,7 @@ function sba(game) {
   const chars = withStaticsMemo(game, () => new Map(game.zones.battlefield.map((u) => [u, characteristics(game, game.objects.get(u))])));
   for (const uid of [...game.zones.battlefield]) {
     const o = game.objects.get(uid);
+    if (!o || o.zone !== 'battlefield') continue; // an umbra armor Aura destroyed earlier in this pass
     const c = chars.get(uid);
     if (c.creature && c.toughness != null) {
       if (c.toughness <= 0) { gone.push([o, 'has 0 toughness']); continue; }
@@ -233,6 +234,8 @@ function collectNow(game, ev, memo) {
     if (ev.to === 'battlefield' && game.turn && game.objects.get(ev.newUid) && /\bFood\b/.test(characteristics(game, game.objects.get(ev.newUid)).type)) (game.turn.foodEntered ||= {})[ev.controller] = true;
     // "Whenever you sacrifice a Food / a token / a permanent" (`filter` read from what it was)
     if (ev.sacrificed && ev.snap) each('youSacrifice', (x, t) => x.controller === ev.controller && (!t.filter || matches(game, t.filter, ev.snap, { controller: x.controller, source: x.uid })));
+    // "When this Aura is put into a graveyard from the battlefield, …" (Rancor): any permanent, not only creatures
+    if (ev.from === 'battlefield' && ev.to === 'graveyard' && !ev.token) for (const t of triggersOfCard(game, ev.card, ev.face)) if (t.on === 'putIntoGraveyard') add(ev.oldUid, ev.card, ev.controller, t, { ...ev, uid: ev.newUid });
     if (ev.from === 'battlefield' && ev.to === 'graveyard' && ev.creature) {
       for (const t of ev.token ? ev.tokenScript?.triggers || [] : triggersOfCard(game, ev.card, ev.face)) if (t.on === 'dies' && own(t, { isCommander: ev.isCommander ?? game.objects.get(ev.newUid)?.isCommander })) add(ev.oldUid, ev.card, ev.controller, t, { ...ev, subject: ev.oldUid });
       for (const k of ev.keywords || []) for (const t of KEYWORDS[k]?.dies || []) add(ev.oldUid, ev.card, ev.controller, t, ev);
