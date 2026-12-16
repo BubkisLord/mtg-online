@@ -27,10 +27,10 @@ test('a start counts one play per seat; bots apart; practice games and seats wit
   applyStart(data, gameOf([seat('a', 'practice-you'), seat('b', 'practice-bot', { bot: true })], { practice: true }));
   applyStart(data, gameOf([seat('a', null)]));
   assert.deepEqual(Object.keys(data.decks).sort(), ['blue', 'red']);
-  assert.deepEqual(playsOf('red', data), { plays: 3, wins: 0, botPlays: 0, botWins: 0, byMode: { '1v1': 1, ffa: 2 }, lastPlayedAt: '2026-12-16T01:00:00Z' });
+  assert.deepEqual(playsOf('red', data), { plays: 3, finished: 0, wins: 0, botPlays: 0, botFinished: 0, botWins: 0, byMode: { '1v1': 1, ffa: 2 }, lastPlayedAt: '2026-12-16T01:00:00Z' });
   assert.equal(playsOf('blue', data).plays, 0);
   assert.equal(playsOf('blue', data).botPlays, 1);
-  assert.deepEqual(playsOf('never-played', data), { plays: 0, wins: 0, botPlays: 0, botWins: 0, byMode: {}, lastPlayedAt: null });
+  assert.deepEqual(playsOf('never-played', data), { plays: 0, finished: 0, wins: 0, botPlays: 0, botFinished: 0, botWins: 0, byMode: {}, lastPlayedAt: null });
 });
 
 test("an end counts a win for the last deck standing, a bot's apart, and nothing for a draw", () => {
@@ -40,7 +40,10 @@ test("an end counts a win for the last deck standing, a bot's apart, and nothing
   applyEnd(data, gameOf([seat('a', 'red', { lost: true }), seat('b', 'blue', { lost: true })], { phase: 'ended' }));
   applyEnd(data, gameOf([seat('a', 'practice-you'), seat('b', 'practice-bot', { lost: true })], { phase: 'ended', practice: true }));
   assert.equal(playsOf('red', data).wins, 1);
+  assert.equal(playsOf('red', data).finished, 3, 'a win, a loss and a draw: three finished games');
   assert.equal(playsOf('blue', data).wins, 0);
+  assert.equal(playsOf('blue', data).finished, 2);
+  assert.equal(playsOf('blue', data).botFinished, 1);
   assert.equal(playsOf('blue', data).botWins, 1);
   assert.equal(data.decks['practice-you'], undefined);
 });
@@ -149,6 +152,7 @@ test('server: starting a game counts a play for each deck, the winner gets a win
   const red = await api('/api/decks/red');
   assert.equal(red.played.plays, 2);
   assert.equal(red.played.wins, 1, "Bo conceded: Ann's red deck won");
+  assert.equal(red.played.finished, 1, 'the second game is still going');
   assert.deepEqual(red.played.byMode, { '1v1': 2 });
   assert.equal((await api('/api/decks/blue')).played.wins, 0);
   list = await api('/api/decks');

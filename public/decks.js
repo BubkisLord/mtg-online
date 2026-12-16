@@ -386,7 +386,7 @@ function exportDialog() {
 }
 
 // ================================================================ builder
-const B = { id: null, deck: null, mine: true, owner: null, dirty: false, check: null, q: '', colours: new Set(), type: null, mv: null, cmdOnly: false, results: [] };
+const B = { id: null, deck: null, mine: true, owner: null, dirty: false, check: null, played: null, q: '', colours: new Set(), type: null, mv: null, cmdOnly: false, results: [] };
 const blankDeck = () => ({ name: 'Untitled deck', format: 'constructed', commander: null, main: [], sideboard: [], tags: [] });
 
 function buildBuilder() {
@@ -492,13 +492,13 @@ export async function openBuilder(id) {
   closeSampleHand();
   const from = ['waiting', 'lobby', 'decks'].find((x) => !$(x).classList.contains('hidden'));
   if (from || !B.from) B.from = from || 'decks';
-  Object.assign(B, { id: null, deck: blankDeck(), mine: !!ctx.ME.player, owner: ctx.ME.player?.id || null, dirty: false, check: null, version: null });
+  Object.assign(B, { id: null, deck: blankDeck(), mine: !!ctx.ME.player, owner: ctx.ME.player?.id || null, dirty: false, check: null, version: null, played: null });
   ctx.show('builder');
   $('bBack').innerHTML = `${icon('back')}${esc(BACK[B.from].label())}`;
   if (id) {
     try {
       const d = await ctx.api(`/api/decks/${encodeURIComponent(id)}`);
-      Object.assign(B, { id: d.id, mine: !!d.mine, owner: d.owner, version: d.version, check: d.check });
+      Object.assign(B, { id: d.id, mine: !!d.mine, owner: d.owner, version: d.version, check: d.check, played: d.played || null });
       B.deck = { name: d.name, format: d.format, commander: d.commander, partner: d.partner, main: d.main.map((e) => ({ ...e })), sideboard: d.sideboard.map((e) => ({ ...e })), tags: d.tags || [] };
     } catch (e) { ctx.toast(e.message, 'error'); return openLibrary(); }
   }
@@ -811,9 +811,32 @@ function renderStats() {
       <span class="bar"><i style="width:${total ? (full / total) * 100 : 0}%"></i></span>
       <p>${full || partial ? `<b>${full} of ${total}</b> cards fully automated${partial ? `, ${partial} partly` : ''}. The rest play in the sandbox, by hand.` : total ? 'No card in this deck is scripted yet: every card plays in the sandbox, by hand.' : 'Scripted cards play themselves; the rest play in the sandbox, by hand.'}</p>
     </div>${byHandList(byHand)}</div>
+    ${playedSection()}
     ${checks}`;
   $('bStats').querySelector('.by-hand')?.addEventListener('toggle', (ev) => { B.byHandOpen = ev.target.open; });
   if (!B.check) scheduleCheck();
+}
+
+// How this deck has done at the table (server/deck-plays-store.js): games started with it, wins, the
+// win rate of its finished games, the last game and the modes. Bots' games are counted apart.
+const MODE_LABEL = { '1v1': '1v1', ffa: 'Free-for-all', commander: 'Commander' };
+function playedSection() {
+  if (!B.id) return '';
+  const p = B.played || {};
+  const plays = p.plays || 0, wins = p.wins || 0, finished = p.finished || 0, bots = p.botPlays || 0;
+  const head = '<h3>At the table</h3>';
+  if (!plays && !bots) return `<div class="stats-sec">${head}<p class="muted small">Not played yet. Every game this deck starts counts here.</p></div>`;
+  const rate = finished ? `${Math.round((wins / finished) * 100)}%` : '–';
+  const days = p.lastPlayedAt ? Math.floor((Date.now() - new Date(p.lastPlayedAt)) / 86400000) : null;
+  const last = days === null ? '–' : days < 1 ? 'Today' : days < 2 ? 'Yesterday' : days < 60 ? `${days} days ago` : new Date(p.lastPlayedAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+  const modes = Object.entries(p.byMode || {}).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]).map(([m, n]) => `${esc(MODE_LABEL[m] || m)} ${n}`).join(' · ');
+  const unfinished = plays - finished;
+  return `<div class="stats-sec">${head}<div class="facts-grid">
+      <div class="stat"><b class="num">${plays}</b><span>Games played</span></div>
+      <div class="stat"><b class="num">${wins}</b><span>Wins</span></div>
+      <div class="stat" title="${finished ? `${wins} of ${finished} finished game${finished === 1 ? '' : 's'}` : 'No finished games yet'}${unfinished > 0 ? `; ${unfinished} game${unfinished === 1 ? '' : 's'} not finished` : ''}"><b class="num">${rate}</b><span>Win rate</span></div>
+      <div class="stat"><b class="num">${esc(last)}</b><span>Last played</span></div>
+    </div>${modes ? `<p class="muted small played-note">${modes}</p>` : ''}${bots ? `<p class="muted small played-note">Bots played it ${bots === 1 ? 'once' : `${bots} times`} too (${p.botWins || 0} win${p.botWins === 1 ? '' : 's'}), not counted above.</p>` : ''}</div>`;
 }
 
 // The cards in the deck that play by hand (all of it, or the lines the engine doesn't run), partly
@@ -839,7 +862,7 @@ async function save() {
     else if (B.id && !B.dirty) saved = await ctx.api(`/api/decks/${encodeURIComponent(B.id)}/clone`, { method: 'POST', body: '{}' });
     else saved = await ctx.api('/api/decks', { method: 'POST', body: JSON.stringify({ ...body, name: B.id && !B.mine && body.name === B.deck.name ? body.name : body.name }) });
     const copied = B.id && !B.mine;
-    Object.assign(B, { id: saved.id, mine: true, owner: saved.owner, version: saved.version, dirty: false, check: saved.check });
+    Object.assign(B, { id: saved.id, mine: true, owner: saved.owner, version: saved.version, dirty: false, check: saved.check, played: saved.played || null }); // a copy starts its own count
     B.deck.name = saved.name;
     ctx.toast(copied ? `Copied to your decks as “${saved.name}”` : `Saved “${saved.name}”`, 'ok');
     renderBuilderChrome(); renderStats();

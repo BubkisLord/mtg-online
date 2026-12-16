@@ -1,7 +1,8 @@
 // How often each library deck is played: data/deck-plays.json (or $MTG_DATA/deck-plays.json), kept
 // apart from the deck files so that counting a game never bumps a deck's version or updatedAt, and a
 // library sync that rewrites a deck file keeps its count.
-//   { schema: 1, decks: { <deckId>: { name, plays, wins, botPlays, botWins, byMode: { <mode>: plays }, lastPlayedAt } } }
+//   { schema: 1, decks: { <deckId>: { name, plays, finished, wins, botPlays, botFinished, botWins, byMode: { <mode>: plays }, lastPlayedAt } } }
+// `finished` counts the plays whose game reached its end (a win rate is wins / finished).
 // A play is one seat starting a game with the deck (a rematch is a new play); people's seats and bots'
 // seats are counted apart, so "most played" can mean by the friends at the table. Practice and lesson
 // games use fixed decks outside the library and aren't counted.
@@ -34,7 +35,7 @@ function writePlays(data) {
 }
 
 const entry = (data, id, name, { rename = true } = {}) => {
-  const e = (data.decks[id] ||= { name: name || id, plays: 0, wins: 0, botPlays: 0, botWins: 0, byMode: {}, lastPlayedAt: null });
+  const e = (data.decks[id] ||= { name: name || id, plays: 0, finished: 0, wins: 0, botPlays: 0, botFinished: 0, botWins: 0, byMode: {}, lastPlayedAt: null });
   if (name && rename) e.name = name; // the deck may have been renamed since its last game
   return e;
 };
@@ -56,13 +57,14 @@ export function applyStart(data, game, at = new Date().toISOString()) {
   return data;
 }
 
-// A game has ended: a win for the winner's deck (none in a draw). Pure on `data`.
+// A game has ended: each seat's deck finished a game, and the winner's deck won it (none in a draw). Pure on `data`.
 export function applyEnd(data, game) {
   const alive = game.players.filter((p) => !p.lost);
   const winner = alive.length === 1 ? alive[0] : null;
-  if (!winner || !seatsOf(game).includes(winner)) return data;
-  const e = entry(data, winner.deck, winner.deckName, { rename: false }); // the name it started the game with
-  if (winner.bot) e.botWins++; else e.wins++;
+  for (const p of seatsOf(game)) {
+    const e = entry(data, p.deck, p.deckName, { rename: false }); // the name it started the game with
+    if (p.bot) { e.botFinished = (e.botFinished || 0) + 1; if (p === winner) e.botWins++; } else { e.finished = (e.finished || 0) + 1; if (p === winner) e.wins++; }
+  }
   return data;
 }
 
@@ -80,7 +82,7 @@ export function recordEnd(game) {
 // One deck's counts, with zeros for a deck never played.
 export function playsOf(id, data = readPlays()) {
   const e = data.decks[id];
-  return { plays: e?.plays || 0, wins: e?.wins || 0, botPlays: e?.botPlays || 0, botWins: e?.botWins || 0, byMode: { ...(e?.byMode || {}) }, lastPlayedAt: e?.lastPlayedAt || null };
+  return { plays: e?.plays || 0, finished: e?.finished || 0, wins: e?.wins || 0, botPlays: e?.botPlays || 0, botFinished: e?.botFinished || 0, botWins: e?.botWins || 0, byMode: { ...(e?.byMode || {}) }, lastPlayedAt: e?.lastPlayedAt || null };
 }
 
 // Decks ranked by people's plays, then wins, then the most recent play. `bots: true` ranks by every

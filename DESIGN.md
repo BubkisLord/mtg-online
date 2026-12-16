@@ -878,6 +878,7 @@ Simplifications, for now: attack triggers resolve before blockers are declared (
 
 - [x] A play counter for each deck (`server/deck-plays-store.js`, `test/deck-plays.test.js`): one play per seat each time a game starts, bots apart, plus wins, plays per mode and the last play, so the most-played decks can be ranked (`GET /api/decks/most-played`).
 - [x] Show the ranking: a Shelves / Most played switch in the deck library (one list, most played first, "Played N times" on each tile; the choice is remembered), and on the main screen's record "Your most played" (your finished games) beside "The table’s most played" (every game started). *(Not yet seen in a browser: no headless browser here.)*
+- [x] Each deck's own page in the deck builder has an "At the table" stats section: games played, wins, win rate (of finished games; the counts also keep `finished`), the last game, plays by mode, and bots' games apart. *(Not yet seen in a browser.)*
 
 ## Risks and decisions
 

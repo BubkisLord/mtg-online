@@ -733,6 +733,7 @@ dialog.dlg.off-dlg { width: min(1040px, 100vw - 32px); }
 .facts-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .facts-grid .stat { padding: 10px 12px; }
 .facts-grid .stat b { font-size: 21px; }
+.played-note { margin: 8px 2px 0; }
 .colour-rows { display: grid; gap: 8px; }
 .colour-row { display: grid; grid-template-columns: 20px 1fr auto; align-items: center; gap: 10px; font: 12.5px/1 var(--font-ui); color: var(--text-2); }
 .colour-row img.ms { --ms: 18px; }
