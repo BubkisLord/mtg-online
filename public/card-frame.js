@@ -216,7 +216,7 @@ function kwRowHTML(card, f) {
   const have = new Set([...(card.keywords || [])].map((k) => k.toLowerCase()));
   // the face's own text decides on double-faced cards
   const text = (f.text || '').toLowerCase();
-  const list = KW_ORDER.filter((k) => have.has(k) && (f.face == null || new RegExp(`\\b${k}\\b`).test(text)))
+  const list = KW_ORDER.filter((k) => have.has(k) && (f.face == null || card.liveKeywords || new RegExp(`\\b${k}\\b`).test(text)))
     .filter((k) => !(k === 'first strike' && have.has('double strike'))).slice(0, f.pt || f.loyalty != null || f.defense != null ? 3 : 4);
   if (!list.length) return '';
   return `<div class="cf-kwrow">${list.map((k) => `<span class="kwi" title="${esc(k[0].toUpperCase() + k.slice(1))}"><svg viewBox="0 0 24 24"><path d="${KW_ICONS[k]}" fill-rule="evenodd"/></svg></span>`).join('')}</div>`;
