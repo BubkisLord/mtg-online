@@ -1016,3 +1016,8 @@ dialog.dlg.customise-dlg { width: min(1080px, 100vw - 32px); }
 .cz-list button.on { background: var(--bg-4); color: var(--brass-hi); }
 .cz-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--brass-hi); margin-left: auto; flex: none; }
 .cz-prints { overflow: auto; padding-right: 4px; }
+/* the host's "Add a seat" tile and the × on an open seat (seat slots) */
+.seat.add-seat { border: 1px dashed var(--line-2); background: transparent; box-shadow: none; justify-content: center; gap: 6px; color: var(--muted); cursor: pointer; font: inherit; }
+.seat.add-seat:hover { color: var(--ink, #f3e3c0); border-color: var(--brass, #c9a24a); }
+.seat.add-seat svg { width: 26px; height: 26px; }
+.seat.open { position: relative; }

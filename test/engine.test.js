@@ -74,3 +74,22 @@ test('up to eight players: a free-for-all of eight starts and passes turns round
   assert.equal(seen.size, 8);
   assert.equal(MODES.commander.maxPlayers, 8);
 });
+
+test('seat slots: the host sets 2-8 seats within the mode; start waits for every set seat; no fewer seats than players', () => {
+  const g = new Game('SLOTS');
+  g.setOption('mode', 'ffa');
+  assert.equal(g.seatCount(), 4, 'four by default');
+  g.setOption('seats', 6);
+  assert.equal(g.seatCount(), 6);
+  assert.throws(() => g.setOption('seats', 9), /3 to 8/);
+  assert.throws(() => g.setOption('seats', 2), /3 to 8/);
+  for (let i = 0; i < 5; i++) g.addPlayer(`P${i}`);
+  assert.throws(() => g.setOption('seats', 4), /remove a player/);
+  for (const p of g.players) g.players.find((x) => x === p).ready = true;
+  assert.throws(() => g.start(), /1 seat is still open/);
+  g.setOption('seats', 5);
+  g.setOption('mode', '1v1');
+  assert.equal(g.options.seats, 2, '1v1 seats two (the lobby asks for another mode)');
+  g.setOption('mode', 'commander');
+  assert.equal(g.seatCount(), 5);
+});
