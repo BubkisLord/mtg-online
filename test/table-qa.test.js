@@ -243,6 +243,19 @@ function substringsIn(text, needles) {
   return found;
 }
 
+// The card refs (uuids) in `refs` that occur anywhere in `text`. Every uuid has a '-' 8 characters in, so
+// only the places with a '-' are looked at: the same answer as text.includes(r) for each, much faster.
+const IS_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+function uuidsIn(text, refs) {
+  const found = new Set();
+  if (!refs.size) return found;
+  for (let i = text.indexOf('-', 8); i !== -1; i = text.indexOf('-', i + 1)) {
+    const s = text.slice(i - 8, i + 28);
+    if (refs.has(s)) found.add(s);
+  }
+  return found;
+}
+
 // Random actions, valid and not, from every seat. After each: a refusal changed nothing, nothing but a
 // GameError escaped, the game still holds together (the save check), and no receiver was sent a hidden
 // card's uid, a face-down identity, a seat token, or the ref of a card they have never been able to see.
@@ -250,7 +263,6 @@ test('random walk: refusals are clean, the game stays consistent, hidden informa
   const pick = (arr) => arr[Math.floor(rand() * arr.length)];
   const junk = () => pick([null, undefined, 0, -1, 1e9, NaN, '', 'x', [], {}, true, '__proto__', 'toString', '7', 1.5]);
   const TYPES = ['move', 'move', 'move', 'tap', 'untapAll', 'flip', 'transform', 'attach', 'control', 'counter', 'life', 'cmdDamage', 'token', 'draw', 'mill', 'shuffle', 'peek', 'peekDone', 'peekDone', 'reveal', 'mana', 'pt', 'attack', 'attack', 'declareAttackers', 'block', 'declareBlockers', 'combatDamage', 'pass', 'pass', 'hold', 'note', 'nextStep', 'nextStep', 'endTurn', 'chat', 'emote', 'bogus'];
-  const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
   let refused = 0, done = 0;
   for (const opts of [{}, { mode: 'ffa', decks: [RED, BLUE, BLUE] }, { mode: 'commander', decks: [BIG, BIG, BIG, BIG], commander: "Atraxa, Praetors' Voice" }]) {
     const g = newGame(opts);
@@ -284,7 +296,7 @@ test('random walk: refusals are clean, the game stays consistent, hidden informa
       }
       learn();
       Game.fromJSON(JSON.parse(after), { db }); // throws if zones and objects disagree
-      const allRefs = new Set([...g.objects.values()].map((o) => o.card));
+      const allRefs = new Set([...g.objects.values()].map((o) => o.card).filter((r) => IS_UUID.test(r || '')));
       for (const v of viewers) {
         const st = v ? g.stateFor(v) : g.stateFor(null, { spectator: true });
         const text = JSON.stringify({ st, events: g.eventsFor(v, g.eventSeq - 20) });
@@ -298,7 +310,8 @@ test('random walk: refusals are clean, the game stays consistent, hidden informa
         const leaked = substringsIn(text, hidden.map((o) => o.uid));
         // (messages are built only on failure: these checks run millions of times)
         for (const o of hidden) if (leaked.has(o.uid)) assert.fail(`${o.zone} uid hidden from ${v} after ${JSON.stringify(a)}`);
-        for (const r of new Set(text.match(UUID) || [])) if (allRefs.has(r) && !ever.get(v).has(r)) assert.fail(`card ${db.get(r)?.name} never seen by ${v} after ${JSON.stringify(a)}`);
+        const unseen = new Set([...allRefs].filter((r) => !ever.get(v).has(r)));
+        for (const r of uuidsIn(text, unseen)) assert.fail(`card ${db.get(r)?.name} never seen by ${v} after ${JSON.stringify(a)}`);
       }
     }
   }
