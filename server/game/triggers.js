@@ -18,7 +18,7 @@ import { moveObject, newObject, removeObject, zoneList, searchPut, graveyardPut,
 import { runEffect, EFFECTS, regenStops } from './effects.js';
 import { characteristics, scriptOf, lostAbilities, faceOf, hasKeyword, allStatics, ringBearerOf, withStaticsMemo, devotionTo } from './layers.js';
 import { legalTargets, targetCount, targetName, targetWord, pickTargets, slotTargets, canTarget } from './targets.js';
-import { matches, countOf, handCardFits, withAmounts } from './targets-filter.js';
+import { matches, countOf, handCardFits, withAmounts, manaValueOf } from './targets-filter.js';
 import { KEYWORDS } from '../cards/keywords.js';
 import { scriptByName } from '../cards/registry.js';
 import { demonstrated, copyTargeted } from './demonstrate.js';
@@ -382,6 +382,12 @@ export function checkIf(game, cond, ctx) {
   if (Array.isArray(cond)) return cond.every((c) => checkIf(game, c, ctx));
   if (typeof cond === 'object') return checkObjectIf(game, cond, ctx);
   if (cond === 'evoked') return !!game.objects.get(ctx.source)?.evoked;
+  // Padeem: "if you control the artifact with the greatest mana value or tied for the greatest mana value"
+  if (cond === 'greatestMvArtifact') {
+    const arts = game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => /\bArtifact\b/.test(characteristics(game, o).type));
+    const top = Math.max(-1, ...arts.map((o) => manaValueOf(game, o)));
+    return arts.some((o) => o.controller === ctx.controller && manaValueOf(game, o) === top);
+  }
   if (cond === 'echoDue') return !!game.objects.get(ctx.source)?.echoDue; // echo: it came under your control since your last upkeep
   if (cond === 'escaped') return !!game.objects.get(ctx.source)?.escaped;
   if (cond === 'morbid') return !!game.turn?.creatureDied;
@@ -958,12 +964,13 @@ export function activate(game, p, a) {
   if (c.sacrifice) moveObject(game, o, 'graveyard', { by: p.id, quiet: true, sacrifice: true });
   const fodderName = fodder && [].concat(fodder).map((f) => game.cardName(f)).join(', ');
   const fodderWas = fodder && !Array.isArray(fodder) && (({ power, toughness }) => ({ power: power || 0, toughness: toughness || 0, legendary: /\bLegendary\b/.test(characteristics(game, fodder).type) }))(characteristics(game, fodder));
-  for (const f of [].concat(fodder || [])) moveObject(game, f, 'graveyard', { by: p.id, quiet: true, sacrifice: true });
+  // "Return an artifact you control to its owner's hand" as a cost (Master Transmuter): { sacrificeCost: filter, bounceCost: true }
+  for (const f of [].concat(fodder || [])) moveObject(game, f, ab.def.bounceCost ? 'hand' : 'graveyard', { by: p.id, quiet: true, ...(!ab.def.bounceCost && { sacrifice: true }) });
   const discardName = discard && game.cardName(discard);
   if (discard) { moveObject(game, discard, 'graveyard', { by: p.id, quiet: true }); record(game, { type: 'discard', pid: p.id, card: discard.card }); record(game, { type: 'discards', pid: p.id, n: 1 }); }
   if (c.discard) { moveObject(game, o, 'graveyard', { by: p.id, quiet: true }); record(game, { type: 'discard', pid: p.id, card }); record(game, { type: 'discards', pid: p.id, n: 1 }); }
   if (c.exile && o.zone === 'graveyard') moveObject(game, o, 'exile', { by: p.id, quiet: true });
-  game.emit('activate', { uid: o.uid, pid: p.id, text: `${p.name} ${c.discard ? `discarded ${name}` : c.exile ? `exiled ${name} from their graveyard` : `activated ${name}'s ability`}${c.sacrifice ? ' (sacrificing it)' : ''}${fodder ? ` (sacrificing ${fodderName})` : ''}${discard ? ` (discarding ${discardName})` : ''}${crew ? ` (tapping ${crew.map((x) => game.cardName(x)).join(', ')})` : ''}${tapFor ? ` (tapping ${tapFor.map((x) => game.cardName(x)).join(', ')})` : ''}${ab.def.text ? `: ${ab.def.text}` : ''}${ab.def.manual ? ' (not automated: carry it out by hand when it resolves)' : ''}.` }, { by: p.id });
+  game.emit('activate', { uid: o.uid, pid: p.id, text: `${p.name} ${c.discard ? `discarded ${name}` : c.exile ? `exiled ${name} from their graveyard` : `activated ${name}'s ability`}${c.sacrifice ? ' (sacrificing it)' : ''}${fodder ? ` (${ab.def.bounceCost ? 'returning' : 'sacrificing'} ${fodderName}${ab.def.bounceCost ? ' to hand' : ''})` : ''}${discard ? ` (discarding ${discardName})` : ''}${crew ? ` (tapping ${crew.map((x) => game.cardName(x)).join(', ')})` : ''}${tapFor ? ` (tapping ${tapFor.map((x) => game.cardName(x)).join(', ')})` : ''}${ab.def.text ? `: ${ab.def.text}` : ''}${ab.def.manual ? ' (not automated: carry it out by hand when it resolves)' : ''}.` }, { by: p.id });
   const st = putAbility(game, { source: o.uid, card, controller: p.id, def: ab.def, kind: 'activated', targets, name });
   if (cost.x) st.x = x;
   if (ab.def.loyaltyX) st.x = lx;
@@ -995,9 +1002,9 @@ export function abilitiesFor(game, pid) {
       const hand = ab.def.discardCost ? (game.zones.byPlayer[pid]?.hand || []).filter((u) => u !== o.uid) : null;
       const tapWith = ab.def.tapCost ? game.zones.battlefield.filter((u) => !(parseAbilityCost(ab.def.cost).tap && u === o.uid) && matches(game, ab.def.tapCost.filter, game.objects.get(u), { controller: pid, source: o.uid })) : null;
       const crew = ab.def.crew || ab.def.station ? game.zones.battlefield.map((u) => game.objects.get(u)).filter((x) => crewable(game, x, pid, o)) : null;
-      const why2 = why || (sacrifice && sacrifice.length < (ab.def.sacrificeN || 1) ? 'nothing to sacrifice' : null) || (hand && !hand.length ? 'no card to discard' : null) || (crew && crewPower(game, crew) < (ab.def.crew || 0) ? `not enough power to crew ${ab.def.crew}` : null) || (ab.def.station && !crew.length ? 'no other untapped creature to tap' : null) || (ab.def.tapCost && tapCandidates(game, pid, o, ab.def).length < ab.def.tapCost.n ? `not enough untapped ${ab.def.tapCost.filter.split('.')[0]}s to tap` : null);
+      const why2 = why || (sacrifice && sacrifice.length < (ab.def.sacrificeN || 1) ? (ab.def.bounceCost ? 'nothing to return' : 'nothing to sacrifice') : null) || (hand && !hand.length ? 'no card to discard' : null) || (crew && crewPower(game, crew) < (ab.def.crew || 0) ? `not enough power to crew ${ab.def.crew}` : null) || (ab.def.station && !crew.length ? 'no other untapped creature to tap' : null) || (ab.def.tapCost && tapCandidates(game, pid, o, ab.def).length < ab.def.tapCost.n ? `not enough untapped ${ab.def.tapCost.filter.split('.')[0]}s to tap` : null);
       if (ab.def.loyaltyX) maxX = o.counters?.loyalty || 0;
-      return { index: ab.index, text: ab.text, cost: ab.def.cost, ...((cost.x || ab.def.loyaltyX) && { hasX: true, maxX }), ...(ab.def.loyalty != null && { loyalty: ab.def.loyaltyX ? '−X' : ab.def.loyalty }), ...(ab.def.manual && { manual: true }), ok: !why2 && !!pay && (!targets || canTarget(game, src, ab.def, pid)), why: why2, targets, upTo: ab.def.upTo ?? null, ...(ab.def.lifeCost != null && { life: lifeCostOf(game, p, ab.def) }), ...(ab.def.removeCounters && { removeCounters: ab.def.removeCounters }), ...(ab.def.from && { from: ab.def.from }), ...(ab.def.speed && { speed: ab.def.speed }), ...(sacrifice && { sacrifice, ...(ab.def.sacrificeN > 1 && { sacrificeN: ab.def.sacrificeN }) }), ...(hand && { discard: hand }), ...(tapWith && { tapWith: { n: ab.def.tapCost.n, options: tapWith } }),
+      return { index: ab.index, text: ab.text, cost: ab.def.cost, ...((cost.x || ab.def.loyaltyX) && { hasX: true, maxX }), ...(ab.def.loyalty != null && { loyalty: ab.def.loyaltyX ? '−X' : ab.def.loyalty }), ...(ab.def.manual && { manual: true }), ok: !why2 && !!pay && (!targets || canTarget(game, src, ab.def, pid)), why: why2, targets, upTo: ab.def.upTo ?? null, ...(ab.def.lifeCost != null && { life: lifeCostOf(game, p, ab.def) }), ...(ab.def.removeCounters && { removeCounters: ab.def.removeCounters }), ...(ab.def.from && { from: ab.def.from }), ...(ab.def.speed && { speed: ab.def.speed }), ...(sacrifice && { sacrifice, ...(ab.def.sacrificeN > 1 && { sacrificeN: ab.def.sacrificeN }), ...(ab.def.bounceCost && { bounce: true }) }), ...(hand && { discard: hand }), ...(tapWith && { tapWith: { n: ab.def.tapCost.n, options: tapWith } }),
         ...(crew && { crew: { n: ab.def.crew || 0, ...(ab.def.station && { one: true }), creatures: crew.map((x) => ({ uid: x.uid, power: Math.max(0, characteristics(game, x).power || 0) })) } }) };
     });
   }

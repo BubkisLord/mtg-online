@@ -274,7 +274,7 @@ export async function activateAbility(ctx, uid, ab) {
   let sacrifice = null;
   if (ab.sacrifice) {
     const n = ab.sacrificeN || 1; // "Sacrifice two Foods"
-    const s = await ctx.ui.pickOnTable(`${ab.text}: click ${n === 1 ? 'what' : `the ${n}`} to sacrifice`, ab.sacrifice.map((u) => ({ value: u, label: targetLabel(ctx.state, u, ctx.me) })), { min: n, max: n });
+    const s = await ctx.ui.pickOnTable(`${ab.text}: click ${n === 1 ? 'what' : `the ${n}`} to ${ab.bounce ? 'return to its owner\'s hand' : 'sacrifice'}`, ab.sacrifice.map((u) => ({ value: u, label: targetLabel(ctx.state, u, ctx.me) })), { min: n, max: n });
     if (!s) return;
     sacrifice = n === 1 ? s[0] : s;
   }

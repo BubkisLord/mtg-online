@@ -267,6 +267,8 @@ function compute(game, o) {
   let [p, t] = o.temp?.pt ? o.temp.pt : anim?.pt ? [...anim.pt] : (f.pt ? f.pt.map(num) : [null, null]);
   // "Equipped creature has base power and toughness 7/7" (a static, layer 7b)
   if (!o.temp?.pt) for (const s of statics) if (s.basePt && matches(game, s.filter, o, s)) [p, t] = s.basePt;
+  // Duplicant: "the power, toughness, and creature types of the last creature card exiled with it"
+  if (onField && o.imprint && !o.temp?.pt) { [p, t] = o.imprint.pt; for (const st of o.imprint.subtypes) if (!new RegExp(`\\b${st}\\b`).test(c.type)) c.type = `${c.type} ${st}`; }
   // "Enchanted creature is a Treefolk with base power and toughness 0/4 and loses all abilities." (Lignify)
   if (onField && abilitiesLost(game, o)) { keywords.clear(); c.text = ''; }
   for (const s of statics) if (s.setSubtype && matches(game, s.filter, o, s)) c.type = `${c.type.split(/\s*—\s*/)[0]} — ${s.setSubtype}`;

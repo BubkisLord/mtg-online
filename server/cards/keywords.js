@@ -123,6 +123,7 @@ export const KEYWORDS = {
   escape: { glossary: 'escape', rules: 'casting', alt: (text) => { const m = /^Escape[—-]((?:\{[^}]+\})+), [Ee]xile (\w+) other cards? from your graveyard/m.exec(text || ''); return m ? { cost: m[1], exileOthers: ({ one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8 })[m[2].toLowerCase()] || Number(m[2]) || 0 } : null; }, from: 'graveyard', if: 'escapeExile' },
   // Echo {cost}: in your first upkeep after it came under your control, pay that again or sacrifice it
   // (zones.js marks echoDue as it enters; effects-decks.js echo)
+  'battle cry': { glossary: 'battle cry', rules: 'trigger', triggers: [{ on: 'attacks', text: 'Battle cry: each other attacking creature gets +1/+0 until end of turn.', do: [{ pump: [1, 0], to: 'all:creature.attacking.other' }] }] },
   echo: { glossary: 'echo', rules: 'trigger', triggers: [{ on: 'yourUpkeep', if: 'echoDue', text: 'Echo: pay its echo cost or sacrifice it.', do: [{ echo: true }] }] },
   spectacle: { glossary: 'spectacle', rules: 'casting', alt: (text) => altCost(text, 'Spectacle'), if: 'opponentLostLife' },
   // Abilities a card has in its owner's hand: pay, discard it, then draw (or search for a land).

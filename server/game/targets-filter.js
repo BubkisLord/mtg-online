@@ -122,6 +122,7 @@ export function matches(game, filter, target, ctx = {}) {
     if (q === 'historic') { if (!hasType(line, 'Legendary') && !hasType(line, 'Artifact') && !hasType(line, 'Saga')) return false; continue; }
     if (q === 'withX') { if (!/\{X\}/.test(game.card(o.card)?.cost || '')) return false; continue; } // "a spell with {X} in its mana cost"
     if (q === 'colorless') { if (colorsOf(game, o).length) return false; continue; }
+    if (q === 'colored') { if (!colorsOf(game, o).length) return false; continue; } // "one or more colors" (All Is Dust)
     if (q === 'blockedWithLegend') { if (!game.turn?.blockedWithLegend?.[o.uid]) return false; continue; } // You Cannot Pass!
     if (q === 'notCommander') { if (o.isCommander) return false; continue; }
     if (KEYWORD_WORDS.includes(q)) { if (!live(game, o).keywords.has(q)) return false; continue; }

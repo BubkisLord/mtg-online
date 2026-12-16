@@ -296,6 +296,11 @@ export function manaAbilitiesOf(game, o) {
       const extra = allStatics(game).filter((st) => st.forestExtra && st.controller === o.controller).length;
       if (extra) choices = choices.map((ch) => [...ch, ...Array(extra).fill('G')]);
     }
+    // Forsaken Monument: "Whenever you tap a permanent for {C}, add an additional {C}."
+    if (o.zone === 'battlefield' && Array.isArray(choices)) {
+      const cx = allStatics(game).filter((st) => st.colorlessExtra && st.controller === o.controller).length;
+      if (cx) choices = choices.map((ch) => (ch.includes('C') ? [...ch, ...Array(cx).fill('C')] : ch));
+    }
     const only = a.only || spendOnly(a.extra);
     return { ...a, choices, type, ...(only && { only, extra: '' }) };
   }).filter((a) => {

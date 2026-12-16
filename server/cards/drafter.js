@@ -13,7 +13,7 @@ export const stripReminder = (line) => line.replace(/\s*\([^)]*\)/g, '').trim();
 // Commander deckbuilding keywords (Partner, Partner—Character select, Partner with X, Friends forever,
 // Choose a Background, Doctor's companion): checked when the deck is built (decks/format.js), nothing in play
 const DECKBUILDING = /^(?:Partner(?:—[A-Za-z' -]+| with [^(]+?)?|Friends forever|Choose a Background|Doctor's companion)$/;
-export const KEYWORD_LINE = (line) => DECKBUILDING.test(stripReminder(line).trim()) || stripReminder(line).replace(/^Ward—(?:\{[^}]+\})*(?:,? ?Pay \d+ life)?\.?$/, 'Ward').split(/,\s*/).every((w) => { const k = KEYWORDS[w.replace(/\s*(\{[^}]+\})+$/, '').replace(/ \d+$/, '').toLowerCase()]; return !!k && !k.alt && !k.activated && k.rules !== 'condition'; });
+export const KEYWORD_LINE = (line) => DECKBUILDING.test(stripReminder(line).trim()) || stripReminder(line).replace(/^Affinity for [A-Z][a-z]+s$/, 'Affinity for artifacts').replace(/^Ward—(?:\{[^}]+\})*(?:,? ?Pay \d+ life)?\.?$/, 'Ward').split(/,\s*/).every((w) => { const k = KEYWORDS[w.replace(/\s*(\{[^}]+\})+$/, '').replace(/ \d+$/, '').toLowerCase()]; return !!k && !k.alt && !k.activated && k.rules !== 'condition'; });
 // A mana ability the engine taps for (mana.js), with pain damage or "only with N lands" riders.
 export const MANA_LINE = (line) => {
   const l = stripReminder(line);
@@ -64,10 +64,14 @@ export function targetPhrase(s) {
   if (/^cards? from a graveyard$/.test(rest)) return { filter: 'card', upTo };
   if ((m = /^(creature|artifact|enchantment|land|instant or sorcery) cards? from a graveyard$/.exec(rest))) return { filter: `card.${m[1] === 'instant or sorcery' ? 'instantOrSorcery' : m[1]}`, upTo };
   if ((m = /^(creature|artifact|enchantment|land|permanent|instant or sorcery)? ?cards? (?:with (power|mana value) (\d+) or (greater|less) )?(?:from|in) your graveyard$/.exec(rest))) {
-    if (other) return null;
     const kindQ = m[1] === 'instant or sorcery' ? 'instantOrSorcery' : m[1] === 'permanent' ? 'permanentCard' : m[1] || null;
     const st = m[2] && `${m[2] === 'power' ? 'power' : 'mv'}${m[4] === 'less' ? 'Le' : ''}${m[3]}`;
-    return { filter: ['card', kindQ, 'yourGraveyard', st, ...quals].filter(Boolean).join('.'), upTo };
+    return { filter: ['card', kindQ, 'yourGraveyard', st, ...quals, other ? 'other' : null].filter(Boolean).join('.'), upTo };
+  }
+  // "target creature or planeswalker spell", "target artifact or enchantment spell"
+  if ((m = /^(creature|artifact|enchantment|planeswalker|instant|sorcery) or (creature|artifact|enchantment|planeswalker|instant|sorcery) spell$/.exec(rest)) && !other) {
+    const cap = (w) => w[0].toUpperCase() + w.slice(1);
+    return { filter: `spell.any${cap(m[1])}-${cap(m[2])}`, upTo };
   }
   if (/\battacking or blocking\b/.test(rest)) { rest = rest.replace(/\battacking or blocking /, ''); quals.push('attackingOrBlocking'); } // "target attacking or blocking creature"
   const words = rest.split(' ');
@@ -104,6 +108,9 @@ const SEARCH = /^search your library for (a basic land card|a basic (Plains|Isla
 // createToken spec, or null. Quoted abilities are drafted like a card's text and must all be understood.
 const TOKEN_KEYWORDS = ['changeling', 'flying', 'haste', 'vigilance', 'lifelink', 'deathtouch', 'trample', 'reach', 'menace', 'first strike', 'double strike', 'indestructible', 'hexproof', 'defender'];
 export function parseCreate(s) {
+  // "… tokens that are tapped and attacking" (Hero of Bladehold)
+  const ta = /,? (?:that are|that's|which are) tapped and attacking$/.exec(s.trim());
+  if (ta) { const r = parseCreate(s.trim().slice(0, ta.index)); return r ? { ...r, tapped: true, attacking: true } : null; }
   const quotes = [];
   const body = s.replace(/"([^"]*)"/g, (_, q) => `Q${quotes.push(q) - 1}`).trim();
   const m = new RegExp(`^${N} (tapped )?(?:(\\d+)/(\\d+) )?((?:(?:white|blue|black|red|green|colorless)(?:,? and |, | )?)*?)((?:[A-Z][a-z]+ )*)(legendary )?(artifact )?(creature )?tokens?(?: named ([A-Z][A-Za-z' ]+?))?(?: with (.+))?$`).exec(body);
@@ -794,6 +801,7 @@ const FIXED = {
   'Whenever an opponent casts a spell': 'opponentCasts',
   'Whenever another creature you control dies': 'creatureYouControlDies',
   'Whenever a player draws a card': 'anyoneDraws', 'Whenever you draw a card': 'youDraw', 'Whenever an opponent draws a card': 'opponentDraws',
+  'Whenever you draw your second card each turn': 'youDrawSecond',
   'Whenever you attack': 'youAttack', 'Whenever you gain life': 'youGainLife', 'Whenever you discard one or more cards': 'youDiscard',
   'Whenever one or more creatures you control attack': 'youAttack', 'Whenever you attack with one or more creatures': 'youAttack',
 };
@@ -866,6 +874,8 @@ export function triggerOn(words) {
     return [{ on, spell: alts.map((ws) => ['spell', ...ws.map((x) => (x === 'noncreature' ? x : x[0].toUpperCase() + x.slice(1))), ...(c[3] ? ['chosenType'] : [])].join('.')) }];
   }
   if (w === 'When ~ leaves the battlefield') return [{ on: 'leaves' }];
+  // Ichor Wellspring: "When ~ enters or is put into a graveyard from the battlefield"
+  if (/^When(?:ever)? ~ enters or is put into a graveyard from the battlefield$/.test(w)) return [{ on: 'etb' }, { on: 'putIntoGraveyard' }];
   const m = /^When(?:ever)? (.+?) ((?:enters(?: the battlefield)?|dies|attacks|blocks|deals combat damage to a player)(?: or (?:enters|dies|attacks|blocks))?)$/.exec(w);
   if (!m) return null;
   const ons = m[2].split(' or ').map((e) => EVENT[e]);
@@ -1137,7 +1147,7 @@ function activatedLine(line, name) {
     sacrificeCost = [kind || 'permanent', 'you', sm[1] === 'another' ? 'other' : null, kind ? null : w].filter(Boolean).join('.');
   }
   const cost = m[1].replace(/Sacrifice ~/, 'sacrifice').replace(/,?\s*Sacrifice (a|an|another) [A-Za-z]+$/, '').replace(/,\s*$/, '');
-  if (/\{(Q|E)\}/.test(cost) || !/^((\{[^}]+\}(, )?)+(sacrifice)?|)$/.test(cost)) return null;
+  if (/\{(Q|E)\}/.test(cost) || !/^(\{[^}]+\}(, )?)*(sacrifice)?$/.test(cost)) return null;
   // {X} in the cost: X in the text is the value paid
   const hasX = /\{X\}/.test(cost);
   if (hasX && !/\bX\b/.test(m[2])) return null;

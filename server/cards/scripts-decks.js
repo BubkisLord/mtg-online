@@ -8,6 +8,7 @@ const GOBLIN = { name: 'Goblin', pt: [1, 1], colors: ['R'], types: 'Token Creatu
 const ZOMBIE = { name: 'Zombie', pt: [2, 2], colors: ['B'], types: 'Token Creature — Zombie', keywords: [], text: '' };
 const KOBOLD = { name: 'Kobolds of Kher Keep', pt: [0, 1], colors: ['R'], types: 'Token Creature — Kobold', keywords: [], text: '' };
 const BASICS = ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest'];
+const PAGE4 = { selfCounters: { kind: 'page', n: 4 } };
 const BLOODLINE3 = { selfCounters: { kind: 'bloodline', n: 3 } };
 
 export const DECK_SCRIPTS = {
@@ -69,4 +70,46 @@ export const DECK_SCRIPTS = {
   Shadowspear: { status: 'full',
     static: [{ anthem: [1, 1], filter: 'creature.equipped' }, { grant: ['trample', 'lifelink'], filter: 'creature.equipped' }],
     activated: [{ cost: '{1}', text: '{1}: Permanents your opponents control lose hexproof and indestructible until end of turn.', do: [{ stripHexInd: true }] }] },
+  // ---- Keen Engineering ----
+  'All Is Dust': { status: 'full', spell: [{ text: 'Each player sacrifices all permanents they control that are one or more colors.', do: [{ sacrificeAll: { filter: 'permanent.colored' } }] }] },
+  'Master Transmuter': { status: 'full', activated: [{ cost: '{U}, {T}', sacrificeCost: 'artifact.you', bounceCost: true,
+    text: '{U}, {T}, Return an artifact you control to its owner’s hand: You may put an artifact card from your hand onto the battlefield.',
+    do: [{ putFromHand: { cards: { types: ['Artifact'] } } }] }] },
+  'Misleading Signpost': { status: 'full', triggers: [{ on: 'etb', target: 'creature.attacking', upTo: 1,
+    text: 'When this artifact enters during the declare attackers step, you may reselect which player or permanent target attacking creature is attacking.',
+    do: [{ redirectAttack: true }] }] },
+  Duplicant: { status: 'full', triggers: [{ on: 'etb', target: 'creature.nontoken', upTo: 1,
+    text: 'Imprint — When this creature enters, you may exile target nontoken creature. (It has the power, toughness and creature types of the last creature card exiled with it.)',
+    do: [{ imprintExile: true }] }] },
+  'Forsaken Monument': { status: 'full',
+    static: [{ anthem: [2, 2], filter: 'creature.you.colorless' }, { colorlessExtra: true }],
+    triggers: [{ on: 'youCastSpell', spell: 'spell.colorless', text: 'Whenever you cast a colorless spell, you gain 2 life.', do: [{ gainLife: 2 }] }] },
+  'Graaz, Unstoppable Juggernaut': { status: 'full', static: [
+    // every creature you control is a Juggernaut (Graaz is one; it makes the rest Juggernauts)
+    { grant: ['attacksEachCombat', 'unblockableByWalls'], filter: 'creature.you' },
+    { basePt: [5, 3], filter: 'creature.you.other' },
+    { addSubtype: 'Juggernaut', filter: 'creature.you.other' },
+  ] },
+  'Mazemind Tome': { status: 'full',
+    activated: [
+      { cost: '{T}', text: '{T}, Put a page counter on this artifact: Scry 1.', do: [{ addCounter: { n: 1, kind: 'page' }, to: 'self' }, { scry: 1 }, { gainLife: 4, onlyIf: PAGE4 }, { exile: true, to: 'self', onlyIf: PAGE4 }] },
+      { cost: '{2}, {T}', text: '{2}, {T}, Put a page counter on this artifact: Draw a card.', do: [{ addCounter: { n: 1, kind: 'page' }, to: 'self' }, { draw: 1 }, { gainLife: 4, onlyIf: PAGE4 }, { exile: true, to: 'self', onlyIf: PAGE4 }] },
+    ] },
+  'Myr Battlesphere': { status: 'full', triggers: [
+    { on: 'etb', text: 'When this creature enters, create four 1/1 colorless Myr artifact creature tokens.', do: [{ createToken: { name: 'Myr', pt: [1, 1], colors: [], types: 'Token Artifact Creature — Myr', keywords: [], text: '', n: 4 } }] },
+    { on: 'attacks', text: 'Whenever this creature attacks, you may tap X untapped Myr you control. If you do, it gets +X/+0 until end of turn and deals X damage to the player or planeswalker it’s attacking.', do: [{ battlesphere: true }] },
+  ] },
+  Nettlecyst: { status: 'full',
+    static: [{ anthem: [{ forEach: 'artifact|enchantment.you' }, { forEach: 'artifact|enchantment.you' }], filter: 'creature.equipped' }],
+    triggers: [{ on: 'etb', do: [{ createToken: { name: 'Phyrexian Germ', pt: [0, 0], colors: ['B'], types: 'Token Creature — Phyrexian Germ', keywords: [], text: '' } }, { attachSelf: 'created' }], text: 'Living weapon: create a 0/0 black Phyrexian Germ token, then attach this to it.' }] },
+  "Nevinyrral's Disk": { status: 'full', entersTapped: true,
+    activated: [{ cost: '{1}, {T}', text: '{1}, {T}: Destroy all artifacts, creatures, and enchantments.', do: [{ destroyAll: { filter: 'artifact|creature|enchantment' } }] }] },
+  'Fall from Favor': { status: 'full', aura: 'creature',
+    static: [{ grant: ['doesntUntapUnlessMonarch'], filter: 'creature.enchanted' }],
+    triggers: [{ on: 'etb', text: 'When this Aura enters, tap enchanted creature and you become the monarch.', do: [{ tap: true, to: 'attached' }, { monarch: true }] }] },
+  'Padeem, Consul of Innovation': { status: 'full',
+    static: [{ grant: ['hexproof'], filter: 'artifact.you' }],
+    triggers: [{ on: 'yourUpkeep', if: 'greatestMvArtifact', text: 'At the beginning of your upkeep, if you control the artifact with the greatest mana value or tied for the greatest mana value, draw a card.', do: [{ draw: 1 }] }] },
+  "Tamiyo's Logbook": { status: 'full', activated: [{ cost: '{5}{U}, {T}', less: { forEach: 'artifact.you.other' }, text: '{5}{U}, {T}: Draw a card. This ability costs {1} less to activate for each other artifact you control.', do: [{ draw: 1 }] }] },
+  'Shimmer Myr': { status: 'full', static: [{ flashFor: 'Artifact' }] },
 };
