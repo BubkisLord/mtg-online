@@ -568,3 +568,5 @@
 /* A full-art or borderless basic land: no text box, just its mana symbol on the art. */
 .mtg-card.full-art .cf-basictext { background: none; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; }
 .mtg-card.full-art .cf-basic-sym { filter: drop-shadow(0 0 1cqw rgba(0, 0, 0, .7)); }
+/* Borderless and full-art printings out of the battlefield: Scryfall's whole printed card over our frame. */
+.mtg-card .cf-real { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: inherit; z-index: 6; pointer-events: none; }

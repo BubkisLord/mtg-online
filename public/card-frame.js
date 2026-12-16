@@ -445,6 +445,12 @@ export function renderCard(card, { size = 'hand', face = 0, status = card.status
       }
     }
     el.innerHTML = `${frame}${crown}${titleHTML(f, card, { dfc })}${body}${statsHTML(f, type)}${footHTML(card, status)}`;
+    // borderless and full-art printings: the real printed card on top (sharp and framed as printed);
+    // our own frame stays underneath in case the image can't be had
+    if (/^\/art\/p\/.*\.jpg$/.test(f.artUrl || '') && (card.artStyle === 'borderless' || card.artStyle === 'fullart')) {
+      el.classList.add('real-image');
+      el.insertAdjacentHTML('beforeend', `<img class="cf-real" src="${esc(f.artUrl.replace(/\.jpg$/, '-full.jpg'))}" alt="${esc(f.name || '')}" loading="${artLoading}" draggable="false" onerror="this.parentNode.classList.remove('real-image');this.remove()">`);
+    }
   }
   fitWhenAttached(el);
   return el;
