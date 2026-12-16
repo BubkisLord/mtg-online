@@ -132,6 +132,8 @@ export function timingProblem(game, pid, card, f) {
   // while choosing blocks: that prompt is their window, see turns.js pauseAt.)
   if (card && f && pid === game.turn?.active && game.turn.step === 'blockers' && game.combat?.declared && blocksPending(game)) return 'once blockers are declared';
   if (!card || !f || /\bInstant\b/.test(f.type) || hasFlash(card)) return null;
+  // "you may cast creature spells as though they had flash" (a static or emblem's `flashFor: 'Creature'`)
+  if (allStatics(game).some((s) => s.flashFor && s.controller === pid && new RegExp(`\\b${s.flashFor}\\b`).test(f.type || ''))) return null;
   const t = game.turn;
   if (t?.active !== pid) return 'only on your own turn';
   if (t.step !== 'main1' && t.step !== 'main2') return 'only in one of your main phases';
