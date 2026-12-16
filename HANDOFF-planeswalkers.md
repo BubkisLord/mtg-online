@@ -1,0 +1,66 @@
+# Planeswalkers: how we split the work (Claude ↔ Duet)
+
+Goal: every planeswalker fully automated (status `full`, no "by hand" lines). About 298 are left.
+Two of us are working on this, so we split by card to avoid scripting the same ones twice or clashing in the engine.
+
+## Who does what
+
+**Claude (branch `claude/beautiful-lovelace-1h6pr3`): the 30 most-used, including the transforming ones**
+Chandra, Pyromaster · Liliana, Heretical Healer // Liliana, Defiant Necromancer · Jiang Yanggu, Wildcrafter ·
+Sorin Markov · Ajani Steadfast · Chandra, Fire of Kaladesh // Chandra, Roaring Flame ·
+Garruk Relentless // Garruk, the Veil-Cursed · Jace, Vryn's Prodigy // Jace, Telepath Unbound · Jaya Ballard ·
+Kytheon, Hero of Akros // Gideon, Battle-Forged · Nissa, Vastwood Seer // Nissa, Sage Animist ·
+Ajani, Mentor of Heroes · Ashiok, Dream Render · Chandra, Flamecaller · Elspeth Tirel · Karn, Scion of Urza ·
+Kasmina, Enigmatic Mentor · Koth of the Hammer · Liliana, the Last Hope · Liliana, Untouched by Death ·
+Nahiri, the Harbinger · Nicol Bolas, Dragon-God · Nicol Bolas, God-Pharaoh · Nissa, Who Shakes the World ·
+Nissa, Worldwaker · Teferi, Hero of Dominaria · Tezzeret, Agent of Bolas · Ugin, the Spirit Dragon ·
+Venser, the Sojourner · Vraska the Unseen
+
+**Duet: everything else**, starting from the top of the most-used list after Claude's 30:
+Ajani Unyielding, Ajani, Strength of the Pride, Aminatou, the Fateshifter, Angrath, the Flame-Chained,
+Arlinn Kord, Arlinn the Pack's Hope, Chandra, Heart of Fire, Chandra, the Firebrand, Dack Fayden, …
+To get the full list in order, run the audit script (below) and skip the names above.
+
+If you want to take one from the other person's list, say so first.
+
+## Where the code goes (to keep merge conflicts small)
+
+- **Scripts:** Claude adds to `server/cards/scripts-pw.js`. Duet, please put yours in a new file, `server/cards/scripts-pw-duet.js`, exporting
+  `PW_SCRIPTS_DUET`, and add one line to `server/cards/scripts.js` next to `...PW_SCRIPTS,`.
+- **New effects:** Claude's go in `server/game/effects-pw.js` (merged into `EFFECTS` at the bottom of `effects.js`).
+  Duet, please use your own file, `server/game/effects-pw-duet.js`, and add one `Object.assign(EFFECTS, …)` line the same way.
+- **Shared engine files** (`effects.js`, `triggers.js`, `combat.js`, `zones.js`, `mana.js`, `sandbox.js`, `targets-filter.js`):
+  keep edits small and add new code rather than rewrite existing code. Say in the commit message which shared hooks you added.
+- **Tests:** one file per batch, e.g. `test/planeswalkers-duet-1.test.js`. Every scripted ability gets a test (CLAUDE.md).
+
+## Engine pieces Claude has already added (on the branch, not on master yet: ask before relying on them)
+
+- `exileReturnTransformed`: exile ~, return it transformed (the back face's loyalty). Optional `mark` for "if you do".
+- `transformAtLoyalty: n` on a script: transforms when loyalty ≤ n (Garruk Relentless).
+- `exileTopCopies {n, copies}`: casts copies of an exiled card for free (Chandra, Pyromaster −7).
+- `castFromYard {exileAfter}`: may cast target card from your graveyard this turn, paying for it.
+- `lifeBecomes n`, `distributeCounters n`, `exileFromHand n`, `exileHandOrPermanent`, `loseUnlessControls filter`,
+  `exileUntilNonland`, `karnReveal`, `silverToHand`, `millCheck {n, type}`, `exileReturnAtEnd`, `returnFrom`,
+  `returnFoundLater`, `untapLater n`, `untapUpTo`, `addManaEach {color, n}`, `exileColoredUpTo n`, `retaliate`,
+  `exileUid`, `wheelPlus n`.
+- Statics: `damageCap` (emblem), `opponentsCantSearch`, `forestExtra`, `grantActivated` + `filter`, `borrowLoyalty`.
+- Triggers: `creatureDies` (any creature), `yourEndCombat`, `nontoken: true` on `creatureYouControlDies`.
+- Conditions: `graveyardAtLeast`, `selfDealt`, `selfAttacked`.
+- Filters: `nontoken`, `plusCounter`, and `'a or b'` alternation with qualifiers ("tapped artifact or tapped creature").
+- Lure on a single creature (Gideon, Battle-Forged +2); `createToken { exileAtEnd: true }`; search's `animate`
+  option and the `'found'` target; `tuck: 'third'`.
+
+Claude will merge these to master together with the first batch (scripts plus tests, full suite green).
+Until then, if Duet needs one, ask and Claude will merge that piece first with its own test.
+
+## Conventions
+
+- Loyalty abilities: `L(loyalty, text, part)`; X costs: `X(text, part)`; tokens: `token(name, pt, colors, types, keywords)` (see the top of `scripts-pw.js`).
+- Each script is `{ status: 'full', activated: [...], static?, triggers? }`. A double-faced card gets one script per face name.
+- Use the curly ’ and the real minus sign (−) in ability text, copied from the card.
+- Tests run with `node --test test/*.test.js`. The helpers are in `test/table.js` and `test/helpers.js` (`dbWith(rows)`); see `test/planeswalkers-batch2.test.js`.
+- Merge to master the way CLAUDE.md says: only finished work, full suite passing.
+
+## Not automated on purpose (for now)
+
+- Sorin Markov −7 and any other "you control target player during their next turn" ability: one player acting for another needs bigger changes. It stays by hand unless we agree on a design.
