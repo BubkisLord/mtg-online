@@ -51,7 +51,8 @@ function play(g, pid, pick = () => true, opts = {}) {
 }
 const isCard = (name) => (o) => o.card === ref(name);
 const isLand = (o) => /Land/.test(db.get(o.card)?.type);
-const notLand = (o) => !isLand(o);
+// a plain nonland card: not one with an upkeep trigger (Delver of Secrets), which holds the turn at upkeep
+const notLand = (o) => !isLand(o) && db.get(o.card)?.name !== 'Delver of Secrets // Insectile Aberration';
 // Seats are random, so a test that cares whose deck is whose asks by name (P0 brought decks[0]…).
 const named = (g, name) => g.players.find((p) => p.name === name);
 

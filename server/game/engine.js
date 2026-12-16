@@ -111,7 +111,7 @@ export class Game {
     return c;
   }
   cardNameByRef(ref) { return this.card(ref)?.name || this.cardNames[ref] || 'a card'; }
-  cardName(o) { const cp = o.temp?.copied || [...(o.untilTurn || [])].reverse().find((e) => e.copied)?.copied || o.copied; if (cp) return `${cp.name || (cp.token ? cp.token.name : this.cardNameByRef(cp.card))} (${o.token ? `${o.token.name} token` : this.cardNameByRef(o.card)})`; return o.token ? `${o.token.name} token` : this.cardNameByRef(o.card); }
+  cardName(o) { const cp = o.temp?.copied || [...(o.untilTurn || [])].reverse().find((e) => e.copied)?.copied || o.copied; if (cp) return `${cp.name || (cp.token ? cp.token.name : this.cardNameByRef(cp.card))} (${o.token ? `${o.token.name} token` : this.cardNameByRef(o.card)})`; if (o.token) return `${o.token.name} token`; const c = o.zone === 'battlefield' && this.card(o.card); if (c?.layout === 'transform' && c.faces?.[o.face || 0]?.name) return c.faces[o.face || 0].name; return this.cardNameByRef(o.card); } // a transforming card on the battlefield: the face that's up
   commanderRef(cid) { for (const o of this.objects.values()) if (o.commanderId === cid) return o.card; return null; }
   playerName(pid) { return this.playerById(pid)?.name || 'Someone'; }
   playerById(id) { return this.players.find((p) => p.id === id) || null; }

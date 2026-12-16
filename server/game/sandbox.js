@@ -192,7 +192,9 @@ export const SANDBOX = {
     // Rebound: cast from exile in its controller's upkeep, without paying its mana cost
     const yardOk = o.zone === 'graveyard' && !!o.playableBy?.fromGraveyard && o.playableBy.pid === p.id && o.playableBy.turn === game.turn?.number;
     const freeYard = yardOk && !o.playableBy.paid; // Jace, Telepath Unbound: castable, but paid for
-    const exileAfterFree = yardOk && !!o.playableBy.exileAfter;
+    // Jaya Ballard's emblem: "You may cast instant and sorcery spells from your graveyard. If a spell cast this way would be put into your graveyard, exile it instead."
+    const jaya = o.zone === 'graveyard' && o.owner === p.id && (p.emblems || []).some((e) => (e.static || []).some((st) => st.castInstantSorceryFromYard)) && /\b(Instant|Sorcery)\b/.test(castFaces(game.card(o.card))[a.face ?? 0]?.type || '');
+    const exileAfterFree = (yardOk && !!o.playableBy.exileAfter) || jaya;
     const rebound = transformed || (o.zone === 'exile' && (reboundNow(game, o, p.id) || freeFromExile(game, o, p.id))) // rebound, Hideaway, a Siege's back face: free
       || (o.zone === 'hand' && o.playableBy?.fromHand && o.playableBy.pid === p.id && o.playableBy.turn === game.turn?.number) // Rishkar's Expertise
       || freeYard; // Goblin Dark-Dwellers: free from a graveyard
