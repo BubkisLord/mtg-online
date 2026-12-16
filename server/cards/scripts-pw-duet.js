@@ -82,4 +82,23 @@ export const PW_SCRIPTS_DUET = {
     L(-3, '−3: Return another target nonland permanent to its owner’s hand.', { target: 'permanent.nonland.other', do: [{ toHand: true }] }),
     L(-8, '−8: Each player shuffles their hand and graveyard into their library. You draw seven cards.', { do: [{ everyoneReshuffles: 7 }] }),
   ] },
+
+  // ---- the Arlinns (Duet's list; daybound / transform)
+  'Arlinn Kord': { status: 'full', activated: [
+    L(1, '+1: Until end of turn, up to one target creature gets +2/+2 and gains vigilance and haste.', { target: 'creature', upTo: 1, do: [{ pump: [2, 2] }, { grantKeyword: 'vigilance' }, { grantKeyword: 'haste' }] }),
+    L(0, '0: Create a 2/2 green Wolf creature token. Transform Arlinn Kord.', { do: [{ createToken: token('Wolf', [2, 2], ['G'], 'Creature — Wolf') }, { transformSelf: true }] }),
+  ] },
+  'Arlinn, Embraced by the Moon': { status: 'full', activated: [
+    L(1, '+1: Creatures you control get +1/+1 and gain trample until end of turn.', { do: [{ pump: [1, 1], to: 'all:creature.you' }, { grantKeyword: 'trample', to: 'all:creature.you' }] }),
+    L(-1, '−1: Arlinn deals 3 damage to any target. Transform Arlinn.', { target: 'any', do: [{ damage: 3 }, { transformSelf: true }] }),
+    L(-6, '−6: You get an emblem with “Creatures you control have haste and ‘{T}: This creature deals damage equal to its power to any target.’”', { do: [emblem('Creatures you control have haste and “{T}: This creature deals damage equal to its power to any target.”', { static: [{ grant: 'haste', filter: 'creature.you' }, { grantActivated: { cost: '{T}', text: '{T}: This creature deals damage equal to its power to any target.', target: 'any', do: [{ damage: { forEach: 'selfPower', times: 1 } }] }, filter: 'creature.you' }] })] }),
+  ] },
+  "Arlinn, the Pack's Hope": { status: 'full', activated: [
+    L(1, '+1: Until your next turn, you may cast creature spells as though they had flash, and each creature you control enters with an additional +1/+1 counter on it.', { do: [emblem('Until your next turn, you may cast creature spells as though they had flash, and each creature you control enters with an additional +1/+1 counter on it.', { untilYourTurn: true, static: [{ flashFor: 'Creature' }, { entersWith: { '+1/+1': 1 }, filter: 'creature' }] })] }),
+    L(-3, '−3: Create two 2/2 green Wolf creature tokens.', { do: [{ createToken: { ...token('Wolf', [2, 2], ['G'], 'Creature — Wolf'), n: 2 } }] }),
+  ] },
+  "Arlinn, the Moon's Fury": { status: 'full', activated: [
+    L(2, '+2: Add {R}{G}.', { do: [{ addMana: '{R}{G}' }] }),
+    L(0, '0: Until end of turn, Arlinn becomes a 5/5 Werewolf creature with trample, indestructible, and haste.', { do: [{ animate: { pt: [5, 5], types: ['Werewolf'], keywords: ['trample', 'indestructible', 'haste'] }, to: 'self' }] }),
+  ] },
 };

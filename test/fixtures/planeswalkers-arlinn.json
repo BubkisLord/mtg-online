@@ -1,0 +1,83 @@
+[
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-9300-000000000001",
+  "layout": "transform",
+  "cmc": 4,
+  "colors": [
+   "G",
+   "R"
+  ],
+  "color_identity": [
+   "G",
+   "R"
+  ],
+  "keywords": [
+   "Transform"
+  ],
+  "legalities": {
+   "commander": "legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "mythic",
+  "name": "Arlinn Kord // Arlinn, Embraced by the Moon",
+  "card_faces": [
+   {
+    "name": "Arlinn Kord",
+    "mana_cost": "{2}{R}{G}",
+    "type_line": "Legendary Planeswalker — Arlinn",
+    "oracle_text": "+1: Until end of turn, up to one target creature gets +2/+2 and gains vigilance and haste.\n0: Create a 2/2 green Wolf creature token. Transform Arlinn Kord.",
+    "loyalty": "3"
+   },
+   {
+    "name": "Arlinn, Embraced by the Moon",
+    "mana_cost": "",
+    "type_line": "Legendary Planeswalker — Arlinn",
+    "oracle_text": "+1: Creatures you control get +1/+1 and gain trample until end of turn.\n−1: Arlinn deals 3 damage to any target. Transform Arlinn.\n−6: You get an emblem with \"Creatures you control have haste and '{T}: This creature deals damage equal to its power to any target.'\""
+   }
+  ]
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-9300-000000000002",
+  "layout": "transform",
+  "cmc": 4,
+  "colors": [
+   "G",
+   "R"
+  ],
+  "color_identity": [
+   "G",
+   "R"
+  ],
+  "keywords": [
+   "Transform",
+   "Daybound",
+   "Nightbound"
+  ],
+  "legalities": {
+   "commander": "legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "mythic",
+  "name": "Arlinn, the Pack's Hope // Arlinn, the Moon's Fury",
+  "card_faces": [
+   {
+    "name": "Arlinn, the Pack's Hope",
+    "mana_cost": "{2}{R}{G}",
+    "type_line": "Legendary Planeswalker — Arlinn",
+    "oracle_text": "Daybound (If a player casts no spells during their own turn, it becomes night next turn.)\n+1: Until your next turn, you may cast creature spells as though they had flash, and each creature you control enters with an additional +1/+1 counter on it.\n−3: Create two 2/2 green Wolf creature tokens.",
+    "loyalty": "4"
+   },
+   {
+    "name": "Arlinn, the Moon's Fury",
+    "mana_cost": "",
+    "type_line": "Legendary Planeswalker — Arlinn",
+    "oracle_text": "Nightbound (If a player casts at least two spells during their own turn, it becomes day next turn.)\n+2: Add {R}{G}.\n0: Until end of turn, Arlinn becomes a 5/5 Werewolf creature with trample, indestructible, and haste.",
+    "loyalty": "4"
+   }
+  ]
+ }
+]
