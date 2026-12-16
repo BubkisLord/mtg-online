@@ -13,7 +13,7 @@ export const stripReminder = (line) => line.replace(/\s*\([^)]*\)/g, '').trim();
 // Commander deckbuilding keywords (Partner, Partner—Character select, Partner with X, Friends forever,
 // Choose a Background, Doctor's companion): checked when the deck is built (decks/format.js), nothing in play
 const DECKBUILDING = /^(?:Partner(?:—[A-Za-z' -]+| with [^(]+?)?|Friends forever|Choose a Background|Doctor's companion)$/;
-export const KEYWORD_LINE = (line) => DECKBUILDING.test(stripReminder(line).trim()) || stripReminder(line).replace(/^Ward—(?:\{[^}]+\})*(?:,? ?Pay \d+ life)?\.?$/, 'Ward').split(/,\s*/).every((w) => { const k = KEYWORDS[w.replace(/\s*(\{[^}]+\})+$/, '').toLowerCase()]; return !!k && !k.alt && !k.activated && k.rules !== 'condition'; });
+export const KEYWORD_LINE = (line) => DECKBUILDING.test(stripReminder(line).trim()) || stripReminder(line).replace(/^Ward—(?:\{[^}]+\})*(?:,? ?Pay \d+ life)?\.?$/, 'Ward').split(/,\s*/).every((w) => { const k = KEYWORDS[w.replace(/\s*(\{[^}]+\})+$/, '').replace(/ \d+$/, '').toLowerCase()]; return !!k && !k.alt && !k.activated && k.rules !== 'condition'; });
 // A mana ability the engine taps for (mana.js), with pain damage or "only with N lands" riders.
 export const MANA_LINE = (line) => {
   const l = stripReminder(line);
@@ -1419,7 +1419,10 @@ function draftScriptX(card) {
     if (!spell && /^(?:~ can't be blocked by creatures with power \d+ or (?:less|greater)|Creatures with power less than (?:~|this creature)'s power can't block it|~ can't be blocked except by three or more creatures|~ can't block unless you control an? [A-Z][a-z]+(?: or (?:an? )?[A-Z][a-z]+)?)\.$/.test(line)) { did = true; continue; }
     if (!spell && (m = /^~ enters with an? (charge|\+1\/\+1) counter on (?:it|him|her|them) for each time (?:it|he|she|they) (?:was|were) kicked\.$/.exec(line))) { (script.entersWith ||= {})[m[1]] = 'kicked'; did = true; continue; }
     if (!spell && /^~ enters tapped\.$/.test(line)) { script.entersTapped = true; did = true; continue; }
+    // Rancor: "When this Aura is put into a graveyard from the battlefield, return it to its owner's hand."
+    if (!spell && /^When (?:~|this (?:Aura|enchantment|artifact|permanent)) is put into a graveyard from the battlefield, return (?:it|~|that card) to its owner['’]s hand\.$/.test(line)) { (script.triggers ||= []).push({ on: 'putIntoGraveyard', text: raw, do: [{ toHand: true, to: 'diedCard' }] }); did = true; continue; }
     if (!spell && /^~ enters tapped unless you control two or more basic lands\.$/.test(line)) { script.entersTapped = { unlessBasics: 2 }; did = true; continue; }
+    if (!spell && /^(?:~|This land) enters tapped unless you control a basic land\.$/.test(line)) { script.entersTapped = { unlessBasics: 1 }; did = true; continue; }
     if (!spell && /^~ enters tapped unless you control two or more other lands\.$/.test(line)) { script.entersTapped = { unlessLands: 2 }; did = true; continue; }
     if (!spell && /^~ enters tapped unless you have two or more opponents\.$/.test(line)) { script.entersTapped = { unlessOpponents: 2 }; did = true; continue; }
     if (!spell && (m = /^~ enters tapped unless you control an? ([A-Z][a-z]+)(?: or an? ([A-Z][a-z]+))?\.$/.exec(line))) { script.entersTapped = { unlessControl: [m[1], m[2]].filter(Boolean) }; did = true; continue; }

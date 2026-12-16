@@ -390,6 +390,17 @@ export const PW_EFFECTS = {
     for (const o of hit) moveObject(game, o, 'exile', { by: null, quiet: true });
     return `exiled Ajani and ${hit.length} artifact${hit.length === 1 ? '' : 's'} and creatures`;
   },
+  // Firebending N (keywords.js): N red mana that stays until end of combat (turns.js emptyPools keeps it)
+  firebend(game, ctx) {
+    const o = game.objects.get(ctx.source), p = pl(game, ctx.controller);
+    if (!o || !p) return null;
+    const card = o.card && game.card(o.card);
+    const text = (o.face && card?.faces?.[o.face]?.text) || card?.text || o.token?.text || '';
+    const n = Number(/firebending (\d+)/i.exec(text)?.[1] || 1);
+    p.manaPool.R = (p.manaPool.R || 0) + n;
+    (p.combatMana ||= {}).R = (p.combatMana.R || 0) + n;
+    return `${p.name} added ${'{R}'.repeat(n)} (until end of combat)`;
+  },
   exileUid(game, ctx, uid) {
     const o = game.objects.get(uid);
     if (!o || o.zone !== 'battlefield') return null;

@@ -166,6 +166,15 @@ export function shieldStops(game, o) {
 // remove all damage from it, and remove it from combat." A shield lasts until end of turn (o.temp).
 // A spell or ability that says "can't be regenerated" (Wrath of God) skips it. True when it did.
 export function regenStops(game, o, noRegen = false) {
+  // Umbra armor (totem armor): "If enchanted creature would be destroyed, instead remove all damage from it
+  // and destroy this Aura." Not regeneration, so "can't be regenerated" doesn't stop it.
+  const umbra = o && game.zones.battlefield.map((u) => game.objects.get(u)).find((a) => a.attachedTo === o.uid && !a.faceDown && /\b(Umbra|Totem) armor\b/i.test(game.card(a.card)?.text || ''));
+  if (umbra) {
+    o.damage = 0; o.deathtouched = false;
+    game.emit('umbra', { uid: o.uid, text: `${game.cardName(umbra)} was destroyed instead of ${game.cardName(o)} (umbra armor).` }, { by: null, manual: false });
+    moveObject(game, umbra, 'graveyard', { by: null, quiet: true });
+    return true;
+  }
   if (noRegen || !(o?.temp?.regen > 0)) return false;
   o.temp.regen -= 1;
   o.tapped = true; o.damage = 0; o.deathtouched = false;

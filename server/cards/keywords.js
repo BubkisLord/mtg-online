@@ -13,6 +13,8 @@
 export const KEYWORDS = {
   // day and night (rule 726): turns.js dayNight transforms these as it changes
   daybound: { glossary: 'daybound', rules: 'transform' },
+  // Firebending N: "Whenever this creature attacks, add N {R}. This mana lasts until end of combat." (N from its text)
+  firebending: { glossary: 'firebending', rules: 'trigger', triggers: [{ on: 'attacks', text: 'Firebending: add {R} for each point of firebending; it lasts until end of combat.', do: [{ firebend: true }] }] },
   nightbound: { glossary: 'nightbound', rules: 'transform' },
   flying: { glossary: 'flying', rules: 'combat' },
   changeling: { glossary: 'changeling', rules: 'targeting' }, // every creature type (targets-filter.js)
@@ -35,6 +37,8 @@ export const KEYWORDS = {
   hexproof: { glossary: 'hexproof', rules: 'targeting' },
   shroud: { glossary: 'shroud', rules: 'targeting' },
   indestructible: { glossary: 'indestructible', rules: 'sba' },
+  'umbra armor': { glossary: 'umbra armor', rules: 'sba' }, // effects.js regenStops: the Aura is destroyed instead
+  'totem armor': { glossary: 'umbra armor', rules: 'sba' },
   flash: { glossary: 'flash', rules: 'casting' },
   // Evolve: another creature of yours enters bigger in power or toughness: a +1/+1 counter (triggers.js evolve)
   evolve: { glossary: 'evolve', rules: 'trigger', triggers: [{ on: 'etb', who: 'creature.you.other', if: { evolve: true }, text: 'Evolve: a bigger creature entered, so it gets a +1/+1 counter.', do: [{ addCounter: 1, to: 'self' }] }] },

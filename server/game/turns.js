@@ -20,7 +20,16 @@ export const living = (game) => game.players.filter((p) => !p.lost);
 // the others may move their turn along. The server keeps `connected` / `disconnectedAt` up to date.
 export const AWAY_MS = 60000;
 export const isAway = (p, now = Date.now()) => !p.bot && !p.connected && now - (p.disconnectedAt || 0) >= AWAY_MS;
-const emptyPools = (game) => { for (const p of game.players) { for (const k of Object.keys(p.manaPool)) p.manaPool[k] = 0; p.manaOnly = []; } };
+// Mana empties between steps; firebending's mana (p.combatMana) lasts until end of combat.
+const emptyPools = (game, next = null) => {
+  const keep = next && COMBAT_STEPS.includes(next);
+  for (const p of game.players) {
+    for (const k of Object.keys(p.manaPool)) p.manaPool[k] = keep ? Math.min(p.manaPool[k], p.combatMana?.[k] || 0) : 0;
+    if (keep && p.combatMana) for (const k of Object.keys(p.combatMana)) p.combatMana[k] = Math.min(p.combatMana[k], p.manaPool[k] || 0);
+    else p.combatMana = {};
+    p.manaOnly = [];
+  }
+};
 
 // Untap a player's permanents, as their untap step (or the Untap all button) does. A tapped
 // permanent with a stun counter stays tapped and loses one stun counter instead (rule 122.1d);
@@ -65,7 +74,7 @@ export function beginPlay(game) {
 function enterStep(game, step) {
   const { turn } = game;
   if (turn.step === 'damage') leaveDamageStep(game);
-  emptyPools(game);
+  emptyPools(game, step);
   turn.step = step;
   const who = game.playerName(turn.active);
   game.emit('step', { step, active: turn.active, text: `${who}: ${stepName(step)}.` }, { by: turn.active });
