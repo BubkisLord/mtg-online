@@ -39,7 +39,7 @@ export function fillObjNode(ctx, el, obj, size, { showOwnFaceDown = true } = {})
       face.append(cardBack('tb-back-own', sleeveOf(state, obj.owner)));
       face.append(h('div.tb-peekname', { text: cardName(card, obj.face || 0) }));
     } else if (card) {
-      const node = renderCard(card, { size, face: obj.face || 0, status: card.status || 'manual', eager: true });
+      const node = renderCard(obj.live?.keywords ? { ...card, keywords: obj.live.keywords, liveKeywords: true } : card, { size, face: obj.face || 0, status: card.status || 'manual', eager: true });
       node.style.setProperty('--w', 'var(--cw)');
       if (card.isToken) node.classList.add('tb-token');
       face.append(node);

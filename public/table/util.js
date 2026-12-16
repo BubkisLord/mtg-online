@@ -118,6 +118,8 @@ export function printedPT(card, face = 0) {
 // Keywords in effect: the card's (or token's text), plus until-end-of-turn ones. Lower case.
 const KW = ['flying', 'reach', 'haste', 'vigilance', 'trample', 'deathtouch', 'lifelink', 'first strike', 'double strike', 'menace', 'defender'];
 export function keywordsOf(card, obj) {
+  // the server's live set (layers.js) when it sent one: animations, auras and anthems included
+  if (obj?.live?.keywords) return new Set(obj.live.keywords.map((k) => String(k).toLowerCase()));
   const set = new Set([...(card?.keywords || []), ...(obj?.temp?.keywords || [])].map((k) => String(k).toLowerCase()));
   const text = card?.isToken ? card.text || '' : '';
   for (const k of KW) if (new RegExp(`(^|[\\s,.])${k}([\\s,.]|$)`, 'i').test(text)) set.add(k);
