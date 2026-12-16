@@ -101,6 +101,7 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
     if (to === 'battlefield' && from === 'stack' && old.webSlung) obj.webSlung = old.webSlung; // "if it was cast using web-slinging" // "When ~ enters, create X tokens"
     if (to === 'battlefield' && from === 'stack' && old.colorsSpent) obj.colorsSpent = old.colorsSpent; // Converge
     if (to === 'battlefield' && from === 'stack' && old.face) obj.face = old.face; // the face it was cast as (an MDFC's back, a Siege's)
+    if (to === 'battlefield' && enter?.face != null) obj.face = enter.face; // "return it to the battlefield transformed"
     if (to === 'battlefield') {
       cloneOnEntry(game, obj, enter, from === 'stack' ? old.x || 0 : 0);
       chooseColorOnEntry(game, obj, enter);
@@ -444,11 +445,14 @@ export function searchPut(game, pid, spec, answer) {
   }
   const found = [];
   const top = [];
+  game.lastFound = [];
   picks.forEach((o, i) => {
     const to = Array.isArray(spec.to) ? spec.to[Math.min(i, spec.to.length - 1)] : spec.to || 'hand';
     if (to === 'top') { top.push(o); return; }
     const { obj } = moveObject(game, o, to, { by: null, quiet: true, controller: pid });
     if (obj && to === 'battlefield' && spec.tapped) obj.tapped = true;
+    if (obj && to === 'battlefield') game.lastFound.push(obj.uid);
+    if (obj && to === 'battlefield' && spec.animate) obj.animated = { ...spec.animate, pt: [...spec.animate.pt] }; // Nissa, Worldwaker: "Those lands become 4/4 Elemental creatures"
     if (obj && to === 'battlefield' && spec.untapIfLands) {
       const lands = game.zones.battlefield.filter((u) => { const x = game.objects.get(u); return x.controller === pid && /\bLand\b/.test(characteristics(game, x).type); }).length;
       if (lands >= spec.untapIfLands) obj.tapped = false;

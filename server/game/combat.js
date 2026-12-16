@@ -145,9 +145,15 @@ export function leaveDamageStep(game) {
   if (!d || d.final) { if (d) d.final = true; return; }
   d.final = true;
   const dead = [];
+  // Vraska the Unseen: "whenever a creature deals combat damage to Vraska, destroy that creature"
+  for (const [pw, n] of Object.entries(d.permanents || {})) {
+    const v = game.objects.get(pw);
+    if (!n || !v?.untilTurn?.some((e) => e.retaliate)) continue;
+    for (const u of game.zones.battlefield) { const a = game.objects.get(u); if (a.attackPerm === pw && !a.blocked && isCreature(game, a) && !hasKeyword(game, a, 'indestructible')) dead.push(a); }
+  }
   for (const uid of Object.keys(d.creatures)) {
     const o = game.objects.get(uid);
-    if (!o || o.zone !== 'battlefield' || !isCreature(game, o)) continue;
+    if (!o || o.zone !== 'battlefield' || !isCreature(game, o) || dead.includes(o)) continue;
     const { toughness } = ptOf(game, o);
     const lethal = (toughness != null && (toughness <= 0 || o.damage >= toughness)) || (d.deathtouch.includes(uid) && o.damage > 0);
     if (!lethal) continue;
@@ -493,6 +499,7 @@ export function goadProblem(game, pid) {
   const lure = activeLure(game, pid);
   if (lure) for (const uid of game.zones.battlefield) {
     const o = game.objects.get(uid);
+    if (lure.only && !lure.only.includes(uid)) continue;
     if (o.controller !== pid || !isCreature(game, o) || o.attackPerm === lure.uid || (!o.attacking && cantAttack(game, o))) continue;
     return `${game.cardName(o)} must attack ${game.cardName(game.objects.get(lure.uid))} this turn`;
   }

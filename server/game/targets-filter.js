@@ -47,6 +47,8 @@ const isChangeling = (game, o, line) => hasType(line, 'Creature') && (faceOf(gam
 const colorsOf = (game, o) => (o.faceDown ? [] : faceOf(game, o).colors || []);
 
 export function matches(game, filter, target, ctx = {}) {
+  // "enchantment, tapped artifact, or tapped creature": whole alternatives, each with its own qualifiers
+  if (String(filter).includes(' or ')) return String(filter).split(' or ').some((f) => matches(game, f, target, ctx));
   const [kind, ...quals] = String(filter).split('.');
   // "artifact|enchantment.notYou": either kind, with the same qualifiers
   if (kind.includes('|')) return kind.split('|').some((k) => matches(game, [k, ...quals].join('.'), target, ctx));
@@ -109,6 +111,8 @@ export function matches(game, filter, target, ctx = {}) {
     const anyOf = /^any((?:[A-Z][a-z]+-)+[A-Z][a-z]+)$/.exec(q); // "a Wolf or a Werewolf": anyWolf-Werewolf
     if (anyOf) { if (!anyOf[1].split('-').some((w) => hasType(line, w))) return false; continue; }
     if (q === 'token') { if (!o.token) return false; continue; }
+    if (q === 'nontoken') { if (o.token) return false; continue; }
+    if (q === 'plusCounter') { if (!(o.counters?.['+1/+1'] > 0)) return false; continue; } // "with a +1/+1 counter on it"
     if (q === 'mvOdd' || q === 'mvEven') { if ((manaValueOf(game, o) % 2 === 1) !== (q === 'mvOdd')) return false; continue; } // Thanos: "odd or even" (zero is even)
     if (q === 'permanentCard') { if (hasType(line, 'Instant') || hasType(line, 'Sorcery')) return false; continue; }
     if (q === 'instantOrSorcery') { if (!hasType(line, 'Instant') && !hasType(line, 'Sorcery')) return false; continue; }
