@@ -84,7 +84,7 @@ const tempt = (g, p, bearer) => { // a Fiery Inscription enters: the Ring tempts
 };
 
 test('the Mordor cards are scripted', () => {
-  const partial = ['Lord of the Nazgûl', 'Bitter Downfall', 'The Balrog of Moria', 'Fires of Mount Doom', 'Rampaging War Mammoth', 'Goblin Cratermaker', 'Scourge of the Throne'];
+  const partial = ['The Balrog of Moria', 'Rampaging War Mammoth', 'Goblin Cratermaker', 'Scourge of the Throne'];
   for (const [name] of EXTRA.filter(([n]) => !/Test$/.test(n) && !['Rampaging War Mammoth', 'Goblin Cratermaker', 'Scourge of the Throne'].includes(n))) assert.equal(scriptStatus(db.named(name)), partial.includes(name) ? 'partial' : 'full', name);
 });
 

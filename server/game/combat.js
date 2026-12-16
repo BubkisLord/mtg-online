@@ -80,6 +80,9 @@ function cantBlock(game, o, attacker) {
     const src = game.objects.get(ab.source);
     if (src && (ptOf(game, o).power ?? 0) < (ptOf(game, src).power ?? 0)) return `its power is less than ${game.cardName(src)}'s`;
   }
+  if (attacker?.temp?.unblockableBy?.includes(o.controller)) return `${game.cardName(attacker)} can't be blocked by your creatures this turn`;
+  // "Wraiths you control have protection from Ring-bearers" (Lord of the Nazgûl)
+  if (attacker && ringBearerOf(game, o.controller) === o.uid && staticsOf(game, attacker.controller).some((s) => s.protectFromRingBearers && /\bWraith\b/.test(characteristics(game, attacker).type))) return `${game.cardName(attacker)} has protection from Ring-bearers`;
   if (attacker && hasKeyword(game, attacker, 'unblockable')) return `${game.cardName(attacker)} can't be blocked this turn`;
   if (attacker && hasKeyword(game, attacker, 'flying') && !hasKeyword(game, o, 'flying') && !hasKeyword(game, o, 'reach')) return `${game.cardName(attacker)} has flying`;
   if (attacker && hasKeyword(game, attacker, 'fear') && !isArtifact(game, o) && !colorsOf(game, o).includes('B')) return `${game.cardName(attacker)} has fear (only artifact or black creatures block it)`;

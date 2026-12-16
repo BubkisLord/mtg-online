@@ -73,7 +73,7 @@ test('Food and Clue: activated from the token; Gilded Goose makes Food, Tireless
   const goose = put(g, a.id, 'Gilded Goose');
   resolveAll(g);
   assert.equal(tokens(g, 'Food').length, 1, 'enters: a Food');
-  assert.equal(scriptStatus(T.db.named('Gilded Goose')), 'partial', '"Sacrifice a Food: add mana" stays manual');
+  assert.equal(scriptStatus(T.db.named('Gilded Goose')), 'full');
   g.playerById(a.id).life = 10;
   g.act(a.id, { type: 'activate', uid: tokens(g, 'Food')[0].uid, index: 0 });
   resolveAll(g);

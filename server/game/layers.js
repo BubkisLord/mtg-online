@@ -65,6 +65,7 @@ function copiedFace(game, o) {
 // The script of what an object shows (a token's own, if it has one; a face-down card none).
 export function scriptOf(game, o) {
   if (!o || o.faceDown) return null;
+  if (o.zone === 'battlefield' && abilitiesLost(game, o)) return null;
   const cp = copyOf(o);
   if (cp) return scriptOf(game, { card: cp.card, token: cp.token, face: cp.face || 0 });
   if (o.token && !o.token.spellCopy) return o.token.script || null;
@@ -72,6 +73,18 @@ export function scriptOf(game, o) {
   if (!card) return null;
   const f = faceOf(game, o);
   return scriptByName(f.name, card) || scriptByName(card.name, card);
+}
+
+// "Enchanted creature … loses all abilities" (Lignify): an Aura on it with { loseAbilities } in its
+// script (read straight from the Aura's card, so it can't loop through scriptOf)
+function abilitiesLost(game, o) {
+  for (const u of game.zones?.battlefield || []) {
+    const x = game.objects.get(u);
+    if (x?.attachedTo !== o.uid || x.token || x.faceDown) continue;
+    const card = game.card(x.card);
+    if ((scriptByName(card?.name, card)?.static || []).some((s) => s.loseAbilities)) return true;
+  }
+  return false;
 }
 
 // Every static ability on the battlefield: [{ ...ability, source: uid, controller }].
@@ -170,6 +183,9 @@ function compute(game, o) {
   let [p, t] = o.temp?.pt ? o.temp.pt : anim?.pt ? [...anim.pt] : (f.pt ? f.pt.map(num) : [null, null]);
   // "Equipped creature has base power and toughness 7/7" (a static, layer 7b)
   if (!o.temp?.pt) for (const s of statics) if (s.basePt && matches(game, s.filter, o, s)) [p, t] = s.basePt;
+  // "Enchanted creature is a Treefolk with base power and toughness 0/4 and loses all abilities." (Lignify)
+  if (onField && abilitiesLost(game, o)) { keywords.clear(); c.text = ''; }
+  for (const s of statics) if (s.setSubtype && matches(game, s.filter, o, s)) c.type = `${c.type.split(/\s*—\s*/)[0]} — ${s.setSubtype}`;
   // a characteristic-defining P/T ("~'s power and toughness are each equal to the number of artifacts
   // you control", layer 7a); while it's being counted, it reads as 0 (a count can include itself)
   const cda = !o.temp?.pt && !anim?.pt && !copyOf(o) && scriptOf(game, o)?.cdaPt;
