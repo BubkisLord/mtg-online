@@ -195,6 +195,11 @@ export function recipient(phrase, ctx = {}) {
     const f = massFilter(/s$/.test(m[3]) ? m[3] : `${m[3]}s`) || massFilter(m[3]);
     if (f && /^(creature|artifact|enchantment|land|permanent|planeswalker)\b/.test(f)) return { to: `all:${f}${m[2] ? '.other' : ''}` };
   }
+  // "creatures your opponents control get -2/-2" (Massacre Wurm): a plural with no "each"/"all"
+  if (/^(?:\w+ )*creatures (?:your opponents control|you don't control)$/i.test(p)) {
+    const f = massFilter(p);
+    if (f && /^creature\b/.test(f)) return { to: `all:${f}` };
+  }
   const tp = targetPhrase(p);
   return tp ? { target: tp } : null;
 }
@@ -314,6 +319,7 @@ export function sentence(s, ctx = {}) {
   if ((m = /^(.+?), where X is the number of (.+)$/i.exec(s)) && countPhrase(m[2]) && /\bX\b/.test(m[1])) { const r = scaled(sentence(m[1].replace(/\bX\b/g, '1'), ctx), countPhrase(m[2]), m[1].match(/\bX\b/g).length); if (r) return r; }
   if ((m = /^(.+?) deals damage equal to the number of (.+?) to (.+)$/i.exec(s)) && countPhrase(m[2])) { const r = scaled(sentence(`${m[1]} deals 1 damage to ${m[3]}`, ctx), countPhrase(m[2])); if (r) return r; }
   if ((m = /^(.+?) gains? life equal to the number of (.+)$/i.exec(s)) && countPhrase(m[2])) { const r = scaled(sentence(`${m[1]} gain 1 life`, ctx), countPhrase(m[2])); if (r) return r; }
+  if ((m = /^(?:then )?you lose life equal to the number of (.+)$/i.exec(s)) && countPhrase(m[1])) { const r = scaled(sentence('you lose 1 life', ctx), countPhrase(m[1])); if (r) return r; }
   if ((m = /^(you )?draw cards equal to the number of (.+)$/i.exec(s)) && countPhrase(m[2])) { const r = scaled(sentence('draw a card', ctx), countPhrase(m[2])); if (r) return r; }
   if (ctx.on?.length && (m = /^attach (?:this Equipment|this|~) to (it|that token|the amassed Army)$/i.exec(s))) return { effects: [{ attachSelf: /amassed/i.test(m[1]) ? 'amassed' : 'created' }] };
   if ((m = /^DIG (\d+) (hand|battlefield|battlefieldTapped) (graveyard|bottom|anyOrder)(?: (ONE|UPTO2|ANY|ALL))? ::(?: (.*))?$/.exec(s))) {
@@ -467,7 +473,7 @@ export function sentence(s, ctx = {}) {
   if ((m = new RegExp(`^target (player|opponent) draws ${N} cards?$`, 'i').exec(s))) return { target: { filter: m[1].toLowerCase() }, effects: [{ draw: num(m[2]), to: 'target' }] };
   if ((m = /^target (player|opponent) creates (.+)$/i.exec(s))) { const tok = parseCreate(m[2]); return tok ? { target: { filter: m[1].toLowerCase() }, effects: [{ createToken: tok, to: 'target' }] } : null; }
   // "draw two cards, then discard a card"
-  if ((m = /^(.+?), then ((?:discards?|draws?|scry|surveil|mills?|you gain|create|put|proliferate|attach) .+)$/i.exec(s)) && !/shuffle$/i.test(s)) {
+  if ((m = /^(.+?), then ((?:discards?|draws?|scry|surveil|mills?|you gain|you lose|create|put|proliferate|attach) .+)$/i.exec(s)) && !/shuffle$/i.test(s)) {
     const x = sentence(m[1], ctx), y = x && sentence(m[2], x.target ? { ...ctx, it: 'target' } : ctx);
     if (x && y && !(x.target && y.target)) return { target: x.target || y.target, effects: [...x.effects, ...y.effects] };
   }
@@ -962,8 +968,8 @@ function staticLine(line) {
   // Mana auras: "Whenever enchanted land is tapped for mana, its controller adds an additional one mana of
   // any color" (Fertile Ground) / "{G}" (Wild Growth); "Whenever you tap a land for mana, add one mana of any
   // type that land produced." (Mirari's Wake). The auto-payer counts the extra mana (mana.js).
-  { const mm = /^Whenever enchanted land is tapped for mana, its controller adds an additional (one mana of any color|\{([WUBRGC])\})\.$/.exec(line);
-    if (mm) return [{ landManaExtra: mm[2] || 'any', onEnchanted: true }]; }
+  { const mm = /^Whenever enchanted land is tapped for mana, its controller adds an additional (one mana of any color|((?:\{[WUBRGC]\})+))\.$/.exec(line);
+    if (mm) return [{ landManaExtra: mm[2] ? mm[2].replace(/[{}]/g, '') : 'any', onEnchanted: true }]; }
   if (line === 'Whenever you tap a land for mana, add one mana of any type that land produced.') return [{ landManaExtra: 'same' }];
   // "If you would gain life, you gain twice that much life instead." (Boon Reflection, Rhox Faithmender)
   if (line === 'If you would gain life, you gain twice that much life instead.') return [{ lifeGainDouble: true }];
@@ -1101,8 +1107,8 @@ function activatedLine(line, name) {
   let lifeCost = null;
   const lc = /^([^:]*?),? Pay (?:(\d+) life|life equal to the number of colors in your commanders' color identity)(?=[,:])/.exec(line);
   if (lc) { lifeCost = lc[2] ? Number(lc[2]) : 'commanderColors'; line = lc[1] + line.slice(lc[0].length); }
-  const rc = new RegExp(`^([^:]*?),? Remove ${N} ((?:[+-]\\d\\/[+-]\\d)|[a-z]+) counters? from ~(?=:)`).exec(line);
-  if (rc) { removeCounters = { n: num(rc[2]), kind: rc[3] }; line = rc[1] + line.slice(rc[0].length); }
+  const rc = new RegExp(`^(?:([^:]*?),? )?Remove ${N} ((?:[+-]\\d\\/[+-]\\d)|[a-z]+) counters? from ~(?=:)`).exec(line);
+  if (rc) { removeCounters = { n: num(rc[2]), kind: rc[3] }; line = (rc[1] || '') + line.slice(rc[0].length).replace(/^: It deals /, ': ~ deals '); }
   // "Tap two untapped artifacts you control:" (Whirler Rogue), "Tap an untapped creature you control,":
   // that many of your untapped permanents tapped as the cost (chosen for you when not named)
   let tapCost = null;
@@ -1120,7 +1126,7 @@ function activatedLine(line, name) {
   const tz = !tapCost && new RegExp(`^((?:[^:]*?, )?)Tap ${N} untapped ([A-Z][a-z]+) you control(?=[,:])`).exec(line);
   if (tz && !KIND[tz[3].toLowerCase()] && !KIND[SINGULAR(tz[3]).toLowerCase()]) { tapCost = { filter: `creature.${SINGULAR(tz[3])}.you.untapped`, n: /^an?$/.test(tz[2]) ? 1 : num(tz[2]) }; line = (tz[1].replace(/, $/, '') || '') + line.slice(tz[0].length); }
   const m = /^((?:\{[^}]+\}|, )*(?:, )?(?:Sacrifice ~|Sacrifice (?:a|an|another) [A-Za-z]+)?): (.+?)(?: Activate only as a sorcery\.)?$/.exec(line);
-  if (!m || (!m[1] && !tapCost && !discardCost) || /\bAdd\b/.test(m[2])) return null;
+  if (!m || (!m[1] && !tapCost && !discardCost && !removeCounters) || /\bAdd\b/.test(m[2])) return null;
   // "Sacrifice a Goblin", "Sacrifice another creature": a cost paid with one of your permanents
   let sacrificeCost = null;
   const sm = /Sacrifice (a|an|another) ([A-Za-z]+)$/.exec(m[1]);
@@ -1418,6 +1424,10 @@ function draftScriptX(card) {
     // blocking rules read from the text in combat (combat.js evasion, cantBlock, declareBlockers)
     if (!spell && /^(?:~ can't be blocked by creatures with power \d+ or (?:less|greater)|Creatures with power less than (?:~|this creature)'s power can't block it|~ can't be blocked except by three or more creatures|~ can't block unless you control an? [A-Z][a-z]+(?: or (?:an? )?[A-Z][a-z]+)?)\.$/.test(line)) { did = true; continue; }
     if (!spell && (m = /^~ enters with an? (charge|\+1\/\+1) counter on (?:it|him|her|them) for each time (?:it|he|she|they) (?:was|were) kicked\.$/.exec(line))) { (script.entersWith ||= {})[m[1]] = 'kicked'; did = true; continue; }
+    // Champion of Lambholt (combat.js cantBlock reads smallerCantBlock)
+    if (!spell && /^Creatures with power less than (?:~|this creature)'s power can't block creatures you control\.$/.test(line)) { (script.static ||= []).push({ smallerCantBlock: true }); did = true; continue; }
+    // Kalonian Hydra: only the +1/+1 counters double
+    if (!spell && (m = /^Whenever ~ attacks, double the number of \+1\/\+1 counters on (each creature you control)\.$/.exec(line))) { (script.triggers ||= []).push({ on: 'attacks', text: raw, do: [{ doubleCounters: 'creature.you', kind: '+1/+1' }] }); did = true; continue; }
     if (!spell && /^~ enters tapped\.$/.test(line)) { script.entersTapped = true; did = true; continue; }
     // Rancor: "When this Aura is put into a graveyard from the battlefield, return it to its owner's hand."
     if (!spell && /^When (?:~|this (?:Aura|enchantment|artifact|permanent)) is put into a graveyard from the battlefield, return (?:it|~|that card) to its owner['’]s hand\.$/.test(line)) { (script.triggers ||= []).push({ on: 'putIntoGraveyard', text: raw, do: [{ toHand: true, to: 'diedCard' }] }); did = true; continue; }

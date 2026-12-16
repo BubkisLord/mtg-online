@@ -107,7 +107,7 @@ function who(game, ctx, to) {
     case 'defendingPlayer': { const d = ctx.event?.defender; const v = d && (game.playerById(d) ? d : game.objects.get(d)?.controller); return v ? [v] : []; }
     case 'monarch': return game.monarch && game.playerById(game.monarch) && !game.playerById(game.monarch).lost ? [game.monarch] : [];
     case 'eventController': { const v = ctx.event?.controller; return v && game.playerById(v) ? [v] : []; }
-    case 'eventPlayer': { const v = ctx.event?.player; if (!v) return []; return [game.playerById(v) ? v : game.objects.get(v)?.controller].filter(Boolean); }
+    case 'eventPlayer': { const v = ctx.event?.player || ctx.event?.subjectController || ctx.event?.snap?.controller; /* "that player" after a creature died: its controller */ if (!v) return []; return [game.playerById(v) ? v : game.objects.get(v)?.controller].filter(Boolean); }
     // "the player or planeswalker it's attacking": the attacked planeswalker or battle (none if it has
     // left the battlefield), else the defending player
     case 'eventDefender': {
@@ -500,12 +500,12 @@ export const EFFECTS = {
     return EFFECTS.destroy(game, { ...ctx, targets: list }, null, { to: 'target' }) || `nothing with mana value ${n} to destroy`;
   },
   // "Double the number of each kind of counter on each …" (Ultimate Spider-Man): { doubleCounters: '<filter>' }
-  doubleCounters(game, ctx, filter) {
+  doubleCounters(game, ctx, filter, eff = {}) {
     let n = 0;
     for (const u of game.zones.battlefield) {
       const o = game.objects.get(u);
       if (!o.counters || !matches(game, filter, o, { controller: ctx.controller, source: ctx.source })) continue;
-      for (const k of Object.keys(o.counters)) if (o.counters[k] > 0) { o.counters[k] *= 2; n++; }
+      for (const k of Object.keys(o.counters)) if (o.counters[k] > 0 && (!eff.kind || eff.kind === k)) { o.counters[k] *= 2; n++; }
     }
     return n ? `doubled the counters on ${n === 1 ? 'one permanent' : 'its permanents'}` : 'no counters to double';
   },

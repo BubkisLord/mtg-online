@@ -74,6 +74,12 @@ function cantBlock(game, o, attacker) {
   // "This creature can't block unless you control a Goblin or Orc." (Olog-hai Crusher)
   const ub = /can't block unless you control an? ([A-Z][a-z]+)(?: or (?:an? )?([A-Z][a-z]+))?/.exec(characteristics(game, o).text || '');
   if (ub && !game.zones.battlefield.some((u) => { const x = game.objects.get(u); return x.controller === o.controller && x.uid !== o.uid && [ub[1], ub[2]].filter(Boolean).some((t) => new RegExp(`\\b${t}\\b`).test(characteristics(game, x).type)); })) return `it can't block unless you control ${[ub[1], ub[2]].filter(Boolean).join(' or ')}`;
+  // "Creatures with power less than this creature's power can't block creatures you control." (Champion of Lambholt)
+  if (attacker) for (const ab of staticsOf(game, attacker.controller)) {
+    if (!ab.smallerCantBlock) continue;
+    const src = game.objects.get(ab.source);
+    if (src && (ptOf(game, o).power ?? 0) < (ptOf(game, src).power ?? 0)) return `its power is less than ${game.cardName(src)}'s`;
+  }
   if (attacker && hasKeyword(game, attacker, 'unblockable')) return `${game.cardName(attacker)} can't be blocked this turn`;
   if (attacker && hasKeyword(game, attacker, 'flying') && !hasKeyword(game, o, 'flying') && !hasKeyword(game, o, 'reach')) return `${game.cardName(attacker)} has flying`;
   if (attacker && hasKeyword(game, attacker, 'fear') && !isArtifact(game, o) && !colorsOf(game, o).includes('B')) return `${game.cardName(attacker)} has fear (only artifact or black creatures block it)`;
