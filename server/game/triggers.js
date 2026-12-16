@@ -16,7 +16,7 @@
 import { GameError } from './errors.js';
 import { moveObject, newObject, removeObject, zoneList, searchPut, graveyardPut, exileCountered } from './zones.js';
 import { runEffect, EFFECTS, regenStops } from './effects.js';
-import { characteristics, scriptOf, faceOf, hasKeyword, allStatics, ringBearerOf, withStaticsMemo } from './layers.js';
+import { characteristics, scriptOf, lostAbilities, faceOf, hasKeyword, allStatics, ringBearerOf, withStaticsMemo } from './layers.js';
 import { legalTargets, targetCount, targetName, targetWord, pickTargets, slotTargets, canTarget } from './targets.js';
 import { matches, countOf, handCardFits, withAmounts } from './targets-filter.js';
 import { KEYWORDS } from '../cards/keywords.js';
@@ -78,12 +78,13 @@ function sba(game) {
   const adjustable = game.turn?.step === 'damage' && d && !d.final ? d.creatures : {};
   // every permanent's characteristics, read with the statics worked out once (nothing below changes them)
   const chars = withStaticsMemo(game, () => new Map(game.zones.battlefield.map((u) => [u, characteristics(game, game.objects.get(u))])));
+  const lost = lostAbilities(game); // nothing in the loop below moves a permanent or an Aura
   for (const uid of [...game.zones.battlefield]) {
     const o = game.objects.get(uid);
     if (!o || o.zone !== 'battlefield') continue; // an umbra armor Aura destroyed earlier in this pass
     const c = chars.get(uid);
     // Fealty to the Realm left (or moved): its control effect ends
-    if (o.fealtyFrom != null && !game.zones.battlefield.some((u) => { const x = game.objects.get(u); return x?.attachedTo === o.uid && (scriptOf(game, x)?.static || []).some((s) => s.monarchControls); })) { o.controller = o.fealtyFrom; delete o.fealtyFrom; }
+    if (o.fealtyFrom != null && !game.zones.battlefield.some((u) => { const x = game.objects.get(u); return x?.attachedTo === o.uid && (scriptOf(game, x, lost)?.static || []).some((s) => s.monarchControls); })) { o.controller = o.fealtyFrom; delete o.fealtyFrom; }
     if (c.creature && c.toughness != null) {
       if (c.toughness <= 0) { gone.push([o, 'has 0 toughness']); continue; }
       if (!adjustable[uid] && (o.damage >= c.toughness || (o.deathtouched && o.damage > 0)) && !c.keywords.has('indestructible')) {
@@ -92,14 +93,14 @@ function sba(game) {
     }
     if (/\bPlaneswalker\b/.test(c.type) && (o.counters.loyalty || 0) <= 0 && o.loyaltySet) { gone.push([o, 'has no loyalty left']); continue; }
     // "When Garruk has two or fewer loyalty counters on him, transform him." (a state trigger, done at once)
-    const tal = !o.face && scriptOf(game, o)?.transformAtLoyalty;
+    const tal = !o.face && scriptOf(game, o, lost)?.transformAtLoyalty;
     if (tal != null && o.loyaltySet && (o.counters.loyalty || 0) <= tal && (game.card(o.card)?.faces?.length || 0) > 1) { o.face = 1; game.emit('transform', { uid: o.uid, face: 1, text: `${game.cardName(o)} transformed (${o.counters.loyalty} loyalty).` }, { by: null, manual: false }); changed = true; }
     // a battle with no defence left is defeated; one with no protector goes too (rule 704.5v, 704.5w)
     if (/\bBattle\b/.test(c.type) && !/\bPlaneswalker\b/.test(c.type) && o.defenseSet && (o.counters.defense || 0) <= 0) { gone.push([o, DEFEATED]); continue; }
     if (/\bBattle\b/.test(c.type) && o.defenseSet && o.protector === null) { gone.push([o, 'has no protector left']); continue; }
     // a Saga with as many lore counters as its last chapter, and no chapter ability of its own
     // waiting or on the stack, is sacrificed (rule 714.4)
-    const saga = scriptOf(game, o)?.saga;
+    const saga = scriptOf(game, o, lost)?.saga;
     if (saga && (o.counters?.lore || 0) >= saga.last && !sagaBusy(game, o.uid)) { gone.push([o, 'has finished its last chapter']); continue; }
     if (/\bAura\b/.test(c.type) && o.attachedTo && !game.zones.battlefield.includes(o.attachedTo)) { gone.push([o, 'is attached to nothing']); continue; }
     if (o.attachedTo && !game.zones.battlefield.includes(o.attachedTo)) { o.attachedTo = null; changed = true; }

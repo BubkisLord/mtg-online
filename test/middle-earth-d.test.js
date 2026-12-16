@@ -103,8 +103,8 @@ test('Trap the Trespassers: secret votes, then that many stun counters and tappe
 test('Círdan: draws for votes; who got none may put a permanent card onto the battlefield', () => {
   const { g, a, b } = playing();
   T.toHand(g, b.id, 'Grizzly Bears');
-  const ha = hand(g, a);
   put(g, a.id, 'Círdan the Shipwright');
+  const ha = hand(g, a); // counted after Círdan leaves it (the seeded opening hand may hold it)
   resolveAll(g);
   vote(g, a.id, g.playerName(a.id));
   vote(g, b.id, g.playerName(a.id));
