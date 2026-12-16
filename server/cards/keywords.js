@@ -107,6 +107,9 @@ export const KEYWORDS = {
   // Improvise: tap artifacts to help pay, each paying {1} (the same convoke action)
   improvise: { glossary: 'improvise', rules: 'casting' },
   flashback: { glossary: 'flashback', rules: 'casting', alt: (text) => altCost(text, 'Flashback'), from: 'graveyard' },
+  // Harmonize: cast from your graveyard for this cost, then exiled; you may tap a creature you control to reduce
+  // the generic part by its power (sandbox.js: a.harmonize, or the smallest creature that makes it payable)
+  harmonize: { glossary: 'harmonize', rules: 'casting', alt: (text) => altCost(text, 'Harmonize'), from: 'graveyard' },
   dash: { glossary: 'dash', rules: 'casting', alt: (text) => altCost(text, 'Dash') },
   miracle: { glossary: 'miracle', rules: 'casting' }, // mana.js altCostsFor: the first card drawn this turn
   aftermath: { glossary: 'aftermath', rules: 'casting' }, // mana.js altCostsFor: the second half, from the graveyard

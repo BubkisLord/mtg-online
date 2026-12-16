@@ -1,9 +1,12 @@
 // Effects for the cards that finish the library Commander decks and raise the precons (scripts-decks.js).
 import { EFFECTS, dealDamage } from './effects.js';
-import { moveObject, zoneList } from './zones.js';
-import { matches, countOf, withAmounts } from './targets-filter.js';
+import { moveObject, zoneList, shuffleLibrary } from './zones.js';
+import { matches, countOf, withAmounts, manaValueOf } from './targets-filter.js';
+import { rand } from './util.js';
 import { characteristics } from './layers.js';
 import { putCounters } from './counters.js';
+import { copyFor, retarget } from './demonstrate.js';
+import { castFaces } from './mana.js';
 
 // what `pid`'s creatures may attack besides players (combat.js has the same; imported here it would loop)
 const attackablePermanents = (game, pid) => game.zones.battlefield.map((u) => game.objects.get(u)).map((o) => {
@@ -267,6 +270,175 @@ export const DECK_EFFECTS = {
     if (!obj) return null;
     obj.playableBy = { pid: ctx.controller, turn: game.turn?.number, castOnly: true, anyMana: true };
     return `exiled ${game.cardName(obj)} (castable this turn)`;
+  },
+
+  // ---- Temur Roar ----
+  // Riot's haste: kept for as long as the permanent stays (layers.js o.keywordsKept). { keepKeyword: 'haste', to: 'self' }
+  keepKeyword(game, ctx, k, eff) {
+    const o = (eff.to === 'self' || !eff.to) ? game.objects.get(ctx.source) : game.objects.get(ctx.targets?.[0]);
+    if (!o || o.zone !== 'battlefield') return null;
+    o.keywordsKept = [...new Set([...(o.keywordsKept || []), k])];
+    return `${game.cardName(o)} has ${k}`;
+  },
+  // Exert (rule 701.43): it won't untap during your next untap step. { exert: true }
+  exert(game, ctx) {
+    const me = game.objects.get(ctx.source);
+    if (!me || me.zone !== 'battlefield') return null;
+    me.exertedTurn = game.turn?.number;
+    EFFECTS.skipNextUntap(game, ctx, true, { to: 'self' });
+    return `${game.cardName(me)} was exerted`;
+  },
+  // Will of the Temur: "a token that's a copy of target permanent, except it's a 4/4 Dragon creature with flying in addition to its other types"
+  dragonCopy(game, ctx) {
+    const before = new Set(game.zones.battlefield);
+    const r = EFFECTS.copyToken(game, ctx, 1, { to: 'target' });
+    for (const u of game.zones.battlefield.filter((x) => !before.has(x))) {
+      const o = game.objects.get(u);
+      if (o.token) o.token.pt = [4, 4];
+      const t = characteristics(game, o).type;
+      o.addTypes = [...(o.addTypes || []), ...(/\bCreature\b/.test(t) ? [] : ['Creature']), ...(/\bDragon\b/.test(t) ? [] : ['Dragon'])];
+      o.keywordsKept = [...new Set([...(o.keywordsKept || []), 'flying'])];
+    }
+    return r && `${r}, a 4/4 Dragon creature with flying`;
+  },
+  // Parapet Thrasher: "This creature deals 4 damage to each other opponent" (other than the one hit)
+  damageOtherOpponents(game, ctx, n) {
+    const src = game.objects.get(ctx.source);
+    const hit = opponentsOf(game, ctx.controller).filter((p) => p.id !== ctx.event?.player).map((p) => dealDamage(game, src?.zone === 'battlefield' ? src : null, p.id, n, ctx)).filter(Boolean);
+    return hit.join(', ') || 'no other opponent';
+  },
+  // Vengeful Ancestor: "Whenever a goaded creature attacks, it deals 1 damage to its controller."
+  subjectDamagesController(game, ctx, n) {
+    const o = game.objects.get(ctx.event?.subject ?? ctx.event?.uid);
+    if (!o || o.zone !== 'battlefield') return null;
+    return dealDamage(game, o, o.controller, n, ctx);
+  },
+  // Stormbreath Dragon: "it deals damage to each opponent equal to the number of cards in that player's hand"
+  damageEachOppHandSize(game, ctx) {
+    const src = game.objects.get(ctx.source);
+    return opponentsOf(game, ctx.controller).map((p) => { const n = zoneList(game, 'hand', p.id).length; return n ? dealDamage(game, src?.zone === 'battlefield' ? src : null, p.id, n, ctx) : null; }).filter(Boolean).join(', ') || 'no cards in hand';
+  },
+  // "N damage divided as you choose among any number of targets" (Dragonlord Atarka, Skarrgan Hellkite):
+  // each target but the last is asked how much it takes (at least 1 each); the last takes the rest
+  damageSplit(game, ctx, n) {
+    const ts = (ctx.targets || []).filter((t) => t != null && (game.playerById(t) || game.objects.get(t)?.zone === 'battlefield'));
+    if (!ts.length) return null;
+    const src = game.objects.get(ctx.source);
+    const sc = scratch(game, ctx, 'split');
+    sc.amounts ||= [];
+    const label = (t) => (game.playerById(t) ? game.playerName(t) : game.cardName(game.objects.get(t)));
+    const used = () => sc.amounts.reduce((a, b) => a + b, 0);
+    if (ctx.answer && sc.amounts.length < ts.length - 1) sc.amounts.push(Math.max(1, Number([].concat(ctx.answer)[0]) || 1));
+    while (sc.amounts.length < ts.length - 1) {
+      const max = n - used() - (ts.length - 1 - sc.amounts.length);
+      if (max <= 1) { sc.amounts.push(1); continue; }
+      const t = ts[sc.amounts.length];
+      return { wait: { pid: ctx.controller, kind: 'resolve', prompt: `${ctx.name}: how much of the ${n} damage goes to ${label(t)}? (${n - used()} left)`, options: Array.from({ length: max }, (_, i) => ({ value: String(max - i), label: `${max - i} to ${label(t)}` })), min: 1, max: 1 } };
+    }
+    const amounts = [...sc.amounts, n - used()];
+    delete sc.amounts;
+    return ts.map((t, i) => (amounts[i] > 0 ? dealDamage(game, src?.zone === 'battlefield' ? src : null, t, amounts[i], ctx) : null)).filter(Boolean).join(', ') || null;
+  },
+  // Hellkite Courser: "you may put a commander you own from the command zone onto the battlefield. It gains
+  // haste. Return it to the command zone at the beginning of the next end step."
+  courserCommander(game, ctx) {
+    const list = zoneList(game, 'command', ctx.controller).filter((u) => { const o = game.objects.get(u); return o && o.owner === ctx.controller && /\b(Creature|Artifact|Enchantment|Planeswalker|Battle)\b/.test(game.card(o.card)?.type || ''); });
+    if (!list.length) return 'no commander in the command zone';
+    if (!ctx.answer) return { wait: { pid: ctx.controller, kind: 'resolve', prompt: `${ctx.name}: put a commander onto the battlefield? (it returns to the command zone at the next end step)`, options: [...list.map((u, i) => ({ value: u, label: game.cardName(game.objects.get(u)), card: game.objects.get(u).card, primary: i === 0 })), { value: 'no', label: "Don't" }], min: 1, max: 1 } };
+    const u = [].concat(ctx.answer).find((x) => list.includes(x));
+    if (!u) return 'put no commander onto the battlefield';
+    const { obj } = moveObject(game, game.objects.get(u), 'battlefield', { by: null, quiet: true, controller: ctx.controller });
+    if (!obj) return null;
+    obj.temp = { ...obj.temp, keywords: [...(obj.temp?.keywords || []), 'haste'] };
+    (game.delayed ||= []).push({ step: 'end', afterTurn: -1, controller: ctx.controller, card: null, do: [{ toCommandUid: obj.uid }], text: `${ctx.name}: return ${game.cardName(obj)} to the command zone` });
+    return `${game.cardName(obj)} entered with haste (back to the command zone at the next end step)`;
+  },
+  toCommandUid(game, ctx, uid) {
+    const o = game.objects.get(uid);
+    if (!o || o.zone !== 'battlefield') return null;
+    moveObject(game, o, 'command', { by: null, quiet: true });
+    return `${game.cardName(o)} returned to the command zone`;
+  },
+  // Opportunistic Dragon: "gain control of that permanent, it loses all abilities, and it can't attack or
+  // block" for as long as the source stays (layers.js, combat.js read o.lockedBy)
+  lockAndTake(game, ctx) {
+    const src = game.objects.get(ctx.source), o = game.objects.get(ctx.targets?.[0]);
+    if (!src || src.zone !== 'battlefield' || !o || o.zone !== 'battlefield') return null;
+    const r = EFFECTS.gainControl(game, ctx, 'source', { to: 'target' });
+    o.lockedBy = src.uid;
+    return r && `${r}; it loses all abilities and can't attack or block`;
+  },
+  // Territorial Hellkite: "choose an opponent at random that this creature didn't attack during your last
+  // combat. This creature attacks that player this combat if able. If you can't choose an opponent this way, tap this creature."
+  territorial(game, ctx) {
+    const me = game.objects.get(ctx.source);
+    if (!me || me.zone !== 'battlefield') return null;
+    const opts = opponentsOf(game, ctx.controller).filter((p) => p.id !== me.lastCombat);
+    if (!opts.length) { me.tapped = true; return `${game.cardName(me)} has no opponent to choose, so it's tapped`; }
+    const pick = opts[Math.floor(rand() * opts.length)];
+    me.mustAttack = { player: pick.id, turn: game.turn?.number };
+    return `${game.cardName(me)} attacks ${pick.name} this combat if able (chosen at random)`;
+  },
+  // Selvala's Stampede, one wild vote: "Reveal cards from the top of your library until you reveal a creature
+  // card … Put those creature cards onto the battlefield" (the rest stay in the library, shuffled after)
+  stampedeWild(game, ctx) {
+    const lib = zoneList(game, 'library', ctx.controller);
+    const i = lib.findIndex((u) => /\bCreature\b/.test(game.card(game.objects.get(u)?.card)?.type || ''));
+    if (i < 0) return 'no creature card in the library';
+    const shown = lib.slice(0, i + 1).map((u) => game.cardName(game.objects.get(u)));
+    const { obj } = moveObject(game, game.objects.get(lib[i]), 'battlefield', { by: null, quiet: true, controller: ctx.controller });
+    const sc = scratch(game, ctx, 'stampede'); sc.wild = true;
+    game.emit('reveal', { pid: ctx.controller, text: `${game.playerName(ctx.controller)} revealed ${shown.join(', ')}.` }, { by: null, manual: false });
+    return obj ? `${game.cardName(obj)} onto the battlefield` : null;
+  },
+  stampedeShuffle(game, ctx) {
+    if (!scratch(game, ctx, 'stampede').wild) return null;
+    shuffleLibrary(game, ctx.controller);
+    return `${game.playerName(ctx.controller)} shuffled the rest into their library`;
+  },
+  // Breaching Dragonstorm: "exile cards from the top of your library until you exile a nonland card. You may cast
+  // it without paying its mana cost if that spell's mana value is 8 or less. If you don't, put that card into your hand."
+  breachingExile(game, ctx) {
+    const st = game.objects.get(ctx.stackUid)?.resolving || {};
+    let uid = st.breached;
+    if (!uid) {
+      let hit = null;
+      for (const u of [...zoneList(game, 'library', ctx.controller)]) {
+        const { obj } = moveObject(game, game.objects.get(u), 'exile', { by: null, quiet: true });
+        if (obj && !isLand(game, obj)) { hit = obj; break; }
+      }
+      if (!hit) return 'no nonland card';
+      uid = st.breached = hit.uid;
+    }
+    const o = game.objects.get(uid);
+    if (!o || o.zone !== 'exile') return null;
+    const name = game.cardName(o);
+    const cheap = manaValueOf(game, o) <= 8;
+    if (cheap && !ctx.answer) return { wait: { pid: ctx.controller, kind: 'resolve', prompt: `${ctx.name}: you exiled ${name}. Cast it without paying its mana cost?`, options: [{ value: 'cast', label: `Cast ${name} free`, primary: true, card: o.card }, { value: 'no', label: 'Put it into my hand' }], min: 1, max: 1 } };
+    delete st.breached;
+    if (cheap && [].concat(ctx.answer)[0] === 'cast') {
+      o.playableBy = { pid: ctx.controller, turn: game.turn?.number, free: true, castOnly: true };
+      return `${game.playerName(ctx.controller)} may cast ${name} without paying its mana cost (now, from exile)`;
+    }
+    moveObject(game, o, 'hand', { by: null, quiet: true });
+    return `${name} went into ${game.playerName(ctx.controller)}'s hand`;
+  },
+  // Reflections of Littjara: "Whenever you cast a spell of the chosen type, copy that spell." (a permanent
+  // spell's copy becomes a token; an instant's or sorcery's may choose new targets)
+  copyCastSpell(game, ctx) {
+    const p = game.playerById(ctx.controller), spell = game.objects.get(ctx.event?.uid);
+    if (!p || !spell || spell.zone !== 'stack') return null;
+    const name = castFaces(game.card(spell.card))[spell.face || 0]?.name || game.cardName(spell);
+    const cp = copyFor(game, spell, p, name);
+    if (cp) retarget(game, cp, name);
+    return `${p.name} copied ${name}`;
+  },
+  // Frontier Siege and the other Sieges: "As this enchantment enters, choose Khans or Dragons." (o.siege)
+  setSiege(game, ctx, v) {
+    const o = game.objects.get(ctx.source);
+    if (!o || o.zone !== 'battlefield') return null;
+    o.siege = v;
+    return `${game.cardName(o)}: ${v} chosen`;
   },
   // Bitter Triumph-style "discard a card or pay N life" settled on cast (sandbox.js); nothing at resolution
   // Eliminate the Competition: "Destroy X target creatures" (X = creatures sacrificed as it was cast)

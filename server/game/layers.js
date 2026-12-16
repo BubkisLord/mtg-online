@@ -124,7 +124,10 @@ const losesAbilities = (game, x) => {
   const card = game.card(x.card);
   return (scriptByName(card?.name, card)?.static || []).some((s) => s.loseAbilities);
 };
+// "gain control of that permanent, it loses all abilities" for as long as the source stays (Opportunistic Dragon): o.lockedBy
+const locked = (game, o) => !!o?.lockedBy && game.objects.get(o.lockedBy)?.zone === 'battlefield';
 function abilitiesLost(game, o) {
+  if (locked(game, o)) return true;
   for (const u of game.zones?.battlefield || []) {
     const x = game.objects.get(u);
     if (x?.attachedTo === o.uid && losesAbilities(game, x)) return true;
@@ -138,6 +141,7 @@ export function lostAbilities(game) {
   for (const u of game.zones?.battlefield || []) {
     const x = game.objects.get(u);
     if (x?.attachedTo && losesAbilities(game, x)) out.add(x.attachedTo);
+    if (locked(game, x)) out.add(u);
   }
   return out;
 }
@@ -231,6 +235,7 @@ function compute(game, o) {
   const keywords = new Set(f.keywords.map((k) => String(k).toLowerCase()));
   if (o.token || copyOf(o)?.token) for (const k of tokenKeywords(f.text)) keywords.add(k);
   for (const k of o.temp?.keywords || []) keywords.add(CAMEL[String(k).toLowerCase()] || String(k).toLowerCase());
+  for (const k of o.keywordsKept || []) keywords.add(String(k).toLowerCase()); // riot's haste: for as long as it stays (effects-decks.js keepKeyword)
   for (const e of o.untilTurn || []) if (e.keyword) keywords.add(e.keyword); // "until your next turn" (Throne of the Dead Three: hexproof)
   const c = { name: f.name, type: String(f.type), creature: isCreatureType(String(f.type)), keywords, colors: o.addColors?.length ? [...new Set([...(f.colors || []), ...o.addColors])] : f.colors, text: f.text, power: null, toughness: null };
   // a crewed Vehicle (or anything that "becomes an artifact creature until end of turn")

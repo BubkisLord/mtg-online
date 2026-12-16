@@ -127,6 +127,9 @@ export function matches(game, filter, target, ctx = {}) {
     if (q === 'notCommander') { if (o.isCommander) return false; continue; }
     // mentor: "target attacking creature with lesser power" (than the source)
     if (q === 'lessPower') { const s = game.objects.get(ctx.source); if (!s || s.zone !== 'battlefield' || !((live(game, o).power ?? 0) < (live(game, s).power ?? 0))) return false; continue; }
+    // "with mana value less than or equal to that spell's mana value" (Hammerhead Tyrant): the cast spell in ctx.event
+    if (q === 'mvLeEvent') { const sp = game.objects.get(ctx.event?.uid); if (sp && manaValueOf(game, o) > manaValueOf(game, sp)) return false; continue; }
+    if (q === 'goaded') { if (!(o.goadedBy?.length || characteristics(game, o).goaders?.length)) return false; continue; } // "a goaded creature"
     if (q === 'enteredThisTurn') { if (o.enteredTurn !== (game.turn?.number ?? 0)) return false; continue; } // "that entered this turn"
     if (KEYWORD_WORDS.includes(q)) { if (!live(game, o).keywords.has(q)) return false; continue; }
     const pw = /^power(\d+)$/.exec(q);
@@ -247,6 +250,9 @@ export function countOf(game, spec, ctx = {}) {
   // "a card for each tapped creature target player controls" (Tamiyo, the Moon Sage)
   if (spec === 'targetPlayerTappedCreatures') { const t = (ctx.targets || []).find((x) => typeof x === 'string' && game.playerById(x)); return t ? game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => o.controller === t && o.tapped && live(game, o).creature).length : 0; }
   if (spec === 'opponents') return game.players.filter((p) => !p.lost && p.id !== ctx.controller).length;
+  if (spec === 'nontokenDiedThisTurn') return game.turn?.nontokenDied || 0; // Gadrak: "each nontoken creature that died this turn"
+  // "the greatest mana value among permanents you control" (Will of the Temur)
+  if (spec === 'greatestMvYou') return Math.max(0, ...game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => o.controller === ctx.controller).map((o) => manaValueOf(game, o)));
   if (spec === 'creaturesDiedThisTurn') return game.turn?.creaturesDied || 0; // "the number of creatures that died this turn"
   if (spec === 'tokensMadeThisTurn') return game.turn?.tokensMade?.[ctx.controller] || 0; // "the number of tokens you created this turn"
   // "the number of differently named tokens you control" (Neriv)

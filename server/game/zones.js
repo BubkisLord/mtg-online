@@ -170,7 +170,7 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
   if (was && from !== to) {
     const now = obj && to === 'battlefield' ? characteristics(game, obj) : was;
     const creature = to === 'battlefield' ? now.creature : was.creature;
-    if (from === 'battlefield' && to === 'graveyard' && was.creature && game.turn) { game.turn.creatureDied = true; game.turn.creaturesDied = (game.turn.creaturesDied || 0) + 1; } // Bone Devourer: "the number of creatures that died this turn"
+    if (from === 'battlefield' && to === 'graveyard' && was.creature && game.turn) { game.turn.creatureDied = true; game.turn.creaturesDied = (game.turn.creaturesDied || 0) + 1; if (!old.token) game.turn.nontokenDied = (game.turn.nontokenDied || 0) + 1; } // Bone Devourer: "the number of creatures that died this turn"
     (game.trig ||= []).push({ type: 'move', from, to, oldUid: old.uid, newUid: obj?.uid ?? null, card: old.card, face: old.face || 0, controller: obj && to === 'battlefield' ? obj.controller : old.controller, owner: old.owner,
       token: !!old.token, tokenScript: old.token?.script || null, creature, ...(sacrifice && from === 'battlefield' && { sacrificed: true }), land: /\bLand\b/.test(now.type), keywords: [...was.keywords], counters: { ...old.counters },
       // what left the battlefield, as it was (a "whenever a Zombie you control dies" filter reads it), and what was attached to it

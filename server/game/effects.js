@@ -108,6 +108,7 @@ function who(game, ctx, to) {
     // the defending player when a planeswalker was attacked: its controller
     case 'defendingPlayer': { const d = ctx.event?.defender; const v = d && (game.playerById(d) ? d : game.objects.get(d)?.controller); return v ? [v] : []; }
     case 'monarch': return game.monarch && game.playerById(game.monarch) && !game.playerById(game.monarch).lost ? [game.monarch] : [];
+    case 'eventBy': { const v = ctx.event?.by; return v && game.playerById(v) ? [v] : []; } // the player whose spell or ability targeted it
     case 'eventController': { const v = ctx.event?.controller; return v && game.playerById(v) ? [v] : []; }
     case 'eventPlayer': { const v = ctx.event?.player || ctx.event?.subjectController || ctx.event?.snap?.controller; /* "that player" after a creature died: its controller */ if (!v) return []; return [game.playerById(v) ? v : game.objects.get(v)?.controller].filter(Boolean); }
     // "the player or planeswalker it's attacking": the attacked planeswalker or battle (none if it has
@@ -1422,17 +1423,19 @@ export const EFFECTS = {
     const sources = sourcesFor(game, manaSources(game, p.id), null);
     const can = (cost) => solve(parseCost(cost), { pool: poolFor(game, p), sources, life: p.life, x: 0 });
     if (typeof v === 'object' && v) { // {X}: the most it can pay, up to the cap
-      const cap = Math.max(0, Number(v.xUpTo) || 0);
-      const xs = []; for (let x = cap; x >= 1; x--) if (can(`{${x}}`)) xs.push(x);
+      // `color`: "pay any amount of {R}" (Leyline Tyrant): X of that colour, up to what can be paid
+      const cost = (x) => (v.color ? `{${v.color}}`.repeat(x) : `{${x}}`);
+      const cap = Math.max(0, v.color ? Math.min(30, Number(v.xUpTo) || 30) : Number(v.xUpTo) || 0);
+      const xs = []; for (let x = cap; x >= 1; x--) if (can(cost(x))) xs.push(x);
       if (!xs.length) return `${p.name} can't pay`;
-      if (!ctx.answer) return { wait: { pid: p.id, kind: 'resolve', private: false, prompt: `${ctx.name}: pay {X} (up to ${cap})?`, options: [...xs.map((x, i) => ({ value: String(x), label: `Pay {${x}}`, primary: i === 0 })), { value: 'no', label: "Don't pay" }], min: 1, max: 1 } };
+      if (!ctx.answer) return { wait: { pid: p.id, kind: 'resolve', private: false, prompt: v.color ? `${ctx.name}: pay any amount of {${v.color}}?` : `${ctx.name}: pay {X} (up to ${cap})?`, options: [...xs.map((x, i) => ({ value: String(x), label: `Pay ${cost(x)}`, primary: i === 0 })), { value: 'no', label: "Don't pay" }], min: 1, max: 1 } };
       const x = Number([].concat(ctx.answer)[0]) || 0;
-      const pay = x && xs.includes(x) && can(`{${x}}`);
+      const pay = x && xs.includes(x) && can(cost(x));
       if (!pay) return `${p.name} didn't pay`;
       applyPayment(game, p, pay);
       if (r) r.paidX = x;
       markPaid(game, ctx, eff);
-      return `${p.name} paid {${x}}`;
+      return `${p.name} paid ${cost(x)}`;
     }
     const pay = can(v);
     if (!pay) return `${p.name} can't pay ${v}`;
@@ -1991,6 +1994,8 @@ export const EFFECTS = {
   putFromHand(game, ctx, spec) {
     const p = pl(game, ctx.controller);
     if (!p) return null;
+    // "with mana value less than or equal to that damage" (Broodcaller Scourge): { mvLe: 'eventN' }
+    if (spec.cards?.mvLe === 'eventN') spec = { ...spec, cards: { ...spec.cards, mvLe: Number(ctx.event?.n) || 0 } };
     const fits = zoneList(game, 'hand', p.id).filter((u) => handCardFits(game, game.objects.get(u), spec.cards));
     if (ctx.answer) {
       // `any`: "Put any number of land cards from your hand onto the battlefield tapped" (Wrenn and Seven)

@@ -18,6 +18,7 @@ import { moveObject } from './zones.js';
 import { record } from './triggers.js';
 import { takeInitiativeNow } from './dungeons.js';
 import { goToStep, playerLeaves, isAway } from './turns.js';
+import { matches } from './targets-filter.js';
 
 const MAX_DAMAGE = 999;
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -59,6 +60,10 @@ export function cantAttack(game, o) {
   if (o.tapped) return 'it is tapped';
   if (hasKeyword(game, o, 'defender')) return 'it has defender';
   if (hasKeyword(game, o, 'cantAttack')) return "it can't attack";
+  if (o.lockedBy && game.objects.get(o.lockedBy)?.zone === 'battlefield') return "it can't attack or block"; // Opportunistic Dragon
+  // "Gadrak can't attack unless you control four or more artifacts": { cantAttackUnless: { filter, n } }
+  const cu = scriptOf(game, o)?.cantAttackUnless;
+  if (cu && game.zones.battlefield.filter((u) => { const x = game.objects.get(u); return x.controller === o.controller && matches(game, cu.filter, x, { controller: o.controller, source: o.uid }); }).length < cu.n) return `it can't attack unless you control ${cu.n} or more ${cu.what || 'of them'}`;
   const ca = o.untilTurn?.find((e) => e.cantAttack); // Twisted Caverns
   if (ca) return `it can't attack until ${game.playerName(ca.pid)}'s next turn`;
   if (o.summoningSick && !hasKeyword(game, o, 'haste')) return 'it has summoning sickness';
@@ -69,6 +74,7 @@ function cantBlock(game, o, attacker) {
   if (!isCreature(game, o)) return 'it is not a creature';
   if (o.tapped) return 'it is tapped';
   if (hasKeyword(game, o, 'cantBlock')) return "it can't block";
+  if (o.lockedBy && game.objects.get(o.lockedBy)?.zone === 'battlefield') return "it can't attack or block";
   const cb = o.cantBlockUntil; // "Until your next turn, those creatures can't block"
   if (cb) return "it can't block until its taunter's next turn";
   // "This creature can't block unless you control a Goblin or Orc." (Olog-hai Crusher)
@@ -392,7 +398,7 @@ function applyDamage(game, p, next, { mode, first }) {
     for (const d of next.dealers || []) record(game, { type: 'combatDamageDealt', uid: d.uid, controller: d.controller });
     // "Whenever one or more creatures you control deal combat damage to a player" (Jace, Cunning Castaway): once per controller
     for (const pid of new Set((next.bySource || []).map((d) => d.controller))) record(game, { type: 'combatDamagePlayers', controller: pid });
-    if (next.bySource?.length) record(game, { type: 'combatDamageHits', hits: next.bySource.map((d) => ({ uid: d.uid, controller: d.controller, player: d.player, snap: game.objects.get(d.uid) })) });
+    if (next.bySource?.length) record(game, { type: 'combatDamageHits', hits: next.bySource.map((d) => ({ uid: d.uid, controller: d.controller, player: d.player, n: d.n, snap: game.objects.get(d.uid) })) });
     for (const d of next.bySource || []) {
       record(game, { type: 'combatDamagePlayer', uid: d.uid, controller: d.controller, player: d.player, n: d.n });
       // who this creature hit this turn (Steel Hellkite: "whose controller was dealt combat damage by this creature this turn")
@@ -527,6 +533,9 @@ export function goadProblem(game, pid) {
     const o = game.objects.get(uid);
     const goaders = o.controller === pid ? goadersOf(game, o) : [];
     // "~ attacks each combat if able" (Juggernaut): at anyone, unless attacking would cost something
+    // Territorial Hellkite: "This creature attacks that player this combat if able" (o.mustAttack, effects-decks.js)
+    const ma = o.controller === pid && o.mustAttack?.turn === game.turn?.number && !goaders.length ? o.mustAttack.player : null;
+    if (ma && o.attacking !== ma && !game.playerById(ma)?.lost && !taxed(ma) && (o.attacking || !cantAttack(game, o))) return `${game.cardName(o)} attacks ${game.playerName(ma)} this combat if able`;
     if (!goaders.length && o.controller === pid && !o.attacking && hasKeyword(game, o, 'attacksEachCombat') && !cantAttack(game, o) && opps.some((t) => !taxed(t))) return `${game.cardName(o)} attacks each combat if able`;
     if (!goaders.length || !isCreature(game, o)) continue;
     const others = opps.filter((t) => !goaders.includes(t));
@@ -582,6 +591,8 @@ function declareAttackers(game, p) {
     paidTax = ` ${p.name} paid ${taxed.join(' and ')}.`;
   }
   c.declared = true;
+  // what each of its creatures attacked in this combat (Territorial Hellkite: "that this creature didn't attack during your last combat")
+  for (const u of game.zones.battlefield) { const o = game.objects.get(u); if (o.controller === p.id && isCreature(game, o)) o.lastCombat = o.attacking && !o.attackPerm ? o.attacking : null; }
   if (!atk.length) {
     game.emit('declareAttackers', { uids: [], text: `${p.name} attacks with nothing: no blockers or combat damage this turn.` }, { by: p.id });
     goToStep(game, 'endCombat'); // rule 508.8

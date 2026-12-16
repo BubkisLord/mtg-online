@@ -215,6 +215,12 @@ function collectNow(game, ev, memo) {
       // a Saga enters with a lore counter: its chapter I (and any it starts past; read ahead: only the chapter chosen)
       if (o) for (const t of mine) if (t.on === 'chapter' && t.chapter <= (o.counters?.lore || 0) && t.chapter >= (o.readAhead || 0)) add(ev.newUid, ev.card, ev.controller, t, { ...ev, subject: ev.newUid });
       if (o) watchers('etb', o);
+      // "Whenever a Dragon you control enters, you may pay {R}. If you do, return this card from your graveyard
+      // to your hand" (Spit Flame): a trigger with fromGraveyard works from its owner's graveyard
+      if (o) for (const pl of game.players || []) for (const u of zoneList(game, 'graveyard', pl.id)) {
+        const g = game.objects.get(u);
+        if (g) for (const t of triggersOfCard(game, g.card, g.face || 0)) if (t.on === 'etb' && t.fromGraveyard && t.who && matches(game, t.who, o, { controller: g.owner, source: g.uid })) add(g.uid, g.card, g.owner, t, { ...ev, subject: o.uid, subjectController: o.controller });
+      }
       each('landYouControlEnters', (x) => ev.land && x.controller === ev.controller);
       // "Whenever you create a token" (one per token; `filter`: "a Food token")
       if (ev.from == null && ev.token && o) each('youCreateToken', (x, t) => x.controller === ev.controller && (!t.filter || matches(game, t.filter, o, { controller: x.controller, source: x.uid })));
@@ -355,6 +361,7 @@ function collectNow(game, ev, memo) {
     each('yourEndCombat', (x) => ev.step === 'endCombat' && x.controller === ev.active); // "At end of combat" on your turn (Kytheon)
     each('eachEndStep', () => ev.step === 'end');
     each('yourPrecombatMain', (x) => ev.step === 'main1' && x.controller === ev.active);
+    each('yourMain', (x) => (ev.step === 'main1' || ev.step === 'main2') && x.controller === ev.active); // "At the beginning of each of your main phases" (Frontier Siege)
     // delayed triggers (effects.js delayed): "at the beginning of the next turn's upkeep"
     if (game.delayed?.length) {
       const due = game.delayed.filter((d) => d.step === ev.step && (game.turn?.number ?? 0) > d.afterTurn && (!d.turnOf || d.turnOf === game.turn?.active)); // turnOf: "at the beginning of that player's next end step"
@@ -374,6 +381,13 @@ function collectNow(game, ev, memo) {
   // "Whenever one or more creatures you control deal combat damage to a player this turn" (Jace, Cunning Castaway)
   // "Whenever your opponents are dealt combat damage, if any of that damage was dealt by a Warrior" (Mindblade Render): once per damage step
   if (ev.type === 'combatDamageHits') each('opponentsHitBy', (x, t) => ev.hits.some((h) => h.player !== x.controller && (!t.filter || (h.snap && matches(game, t.filter, h.snap, { controller: x.controller, source: x.uid })))));
+  // "Whenever one or more Dragons you control deal combat damage to a player/an opponent": once for each
+  // player hit, the event naming that player and the damage those creatures dealt them (ev.n)
+  if (ev.type === 'combatDamageHits') for (const x of field) for (const t of triggersOf(game, x)) if (t.on === 'yoursHitPlayer') {
+    const byPlayer = new Map();
+    for (const h of ev.hits) if (h.controller === x.controller && (!t.opponent || h.player !== x.controller) && (!t.filter || (h.snap && matches(game, t.filter, h.snap, { controller: x.controller, source: x.uid })))) byPlayer.set(h.player, (byPlayer.get(h.player) || 0) + (h.n || 0));
+    for (const [pid, n] of byPlayer) add(x.uid, x.card, x.controller, t, { ...ev, player: pid, n });
+  }
   if (ev.type === 'combatDamagePlayers') each('creaturesYouControlHitPlayer', (x, t) => x.controller === ev.controller && (t.turn == null || t.turn === game.turn?.number));
   if (ev.type === 'targeted') {
     // "When this token becomes the target of a spell, sacrifice it." (Jace, Cunning Castaway's Illusion)
@@ -383,6 +397,7 @@ function collectNow(game, ev, memo) {
     const o = game.objects.get(ev.uid);
     if (o && o.zone === 'battlefield' && ev.by !== o.controller) {
       for (const t of triggersOf(game, o)) if (t.on === 'becomesTargetOfOpponent') add(o.uid, o.card, o.controller, t, ev);
+      watchers('becomesTargetOfOpponent', o); // "Whenever a Dragon you control becomes the target of a spell or ability an opponent controls" (Thunderbreak Regent)
     }
   }
   // Conditions on the trigger itself (Mulldrifter's evoke sacrifice, "if you control an artifact").
@@ -488,6 +503,9 @@ function checkObjectIf(game, c, ctx) {
   if (c.lifeAtLeast != null) return (game.playerById(me)?.life ?? 0) >= c.lifeAtLeast; // Bilbo: "Activate only if you have 111 or more life"
   if (c.firstCombat) return (game.turn?.combats || 0) <= 1;
   if (c.xAtLeast != null) return countOf(game, 'X', { stackUid: ctx.stackUid, source: ctx.source }) >= c.xAtLeast;
+  // "If that spell's power is 4 or greater" (Eshki): the cast spell the trigger is about
+  if (c.eventSpellPower != null) { const sp = game.objects.get(ctx.event?.uid); const pw = sp ? characteristics(game, sp).power : ctx.event?.spellPower; return (pw ?? 0) >= c.eventSpellPower; }
+  if (c.siege) return game.objects.get(ctx.source)?.siege === c.siege; // Frontier Siege's chosen mode
   if (c.kicked) return (game.objects.get(ctx.source)?.kicked || 0) > 0; // "if it was kicked"
   if (c.graveyardAtLeast != null) return zoneList(game, 'graveyard', me).length >= c.graveyardAtLeast; // "If there are five or more cards in your graveyard" (Jace, Vryn's Prodigy)
   if (c.selfDealt != null) { const s = game.objects.get(ctx.source); return !!s && s.dealt?.turn === game.turn?.number && s.dealt.n >= c.selfDealt; } // "If Chandra has dealt 3 or more damage this turn"
@@ -516,7 +534,7 @@ export function putAbility(game, { source, card, controller, def, event = null, 
   for (const t of targets || []) if (game.objects.get(t)) record(game, { type: 'targeted', uid: t, by: controller, spell: o.uid });
   return o;
 }
-const slimEvent = (ev) => { if (!ev) return null; const { type, player, uid, oldUid, newUid, pid, controller, defender, defenderPerm, spell, subject, n } = ev; return { type, player: player ?? defender ?? pid ?? null, uid: uid ?? newUid ?? oldUid ?? null, controller: controller ?? pid ?? null, spell: spell ?? null, subject: subject ?? null, n: n ?? null, ...(defenderPerm && { defenderPerm }), ...(ev.snap && { snap: ev.snap }), ...(ev.blocker && { blocker: ev.blocker }), ...(defender && { defender }), ...(ev.votes && { votes: ev.votes }), ...(ev.uids && { uids: ev.uids }) }; };
+const slimEvent = (ev) => { if (!ev) return null; const { type, player, uid, oldUid, newUid, pid, controller, defender, defenderPerm, spell, subject, n } = ev; return { type, player: player ?? defender ?? pid ?? null, uid: uid ?? newUid ?? oldUid ?? null, controller: controller ?? pid ?? null, spell: spell ?? null, subject: subject ?? null, n: n ?? null, ...(defenderPerm && { defenderPerm }), ...(ev.snap && { snap: ev.snap }), ...(ev.blocker && { blocker: ev.blocker }), ...(defender && { defender }), ...(ev.votes && { votes: ev.votes }), ...(ev.uids && { uids: ev.uids }), ...(ev.by && { by: ev.by }) }; };
 
 // One trigger: straight onto the stack, or a choice first. Returns false when it waits on a choice.
 function place(game, t) {
@@ -525,7 +543,8 @@ function place(game, t) {
   // "choose one —": the mode first (only those with something to target), then it's that mode's trigger
   if (def.modes) {
     const src = { uid: null, sourceUid: t.source, controller: t.controller, event: t.event };
-    const ok = def.modes.map((m, i) => ({ m, i })).filter(({ m }) => !m.target || canTarget(game, src, m, t.controller));
+    const used = def.modesOncePerTurn ? game.turn?.modesUsed?.[t.source] || [] : []; // "choose one that hasn't been chosen this turn"
+    const ok = def.modes.map((m, i) => ({ m, i })).filter(({ m, i }) => !used.includes(i) && (!m.target || canTarget(game, src, m, t.controller)));
     if (!ok.length) {
       game.emit('trigger', { card: t.card, pid: t.controller, text: `${name}'s ability has no mode that can be chosen, so it does nothing.` }, { by: null, manual: false });
       return true;
@@ -539,6 +558,7 @@ function place(game, t) {
     });
     return false;
   }
+  if (def.modesOncePerTurn && t.modeOf != null && game.turn) ((game.turn.modesUsed ||= {})[t.source] ||= []).push(t.modeOf);
   if (!def.target) { putAbility(game, { ...t, name }); return true; }
   const src = { uid: null, sourceUid: t.source, controller: t.controller, event: t.event };
   const legal = legalTargets(game, src, def, t.controller);
@@ -565,7 +585,7 @@ function place(game, t) {
 function withMode(t, i) {
   const { modes, ...rest } = t.def;
   const m = modes[i];
-  return { ...t, def: { ...rest, ...m, text: `${rest.text ? `${rest.text}: ` : ''}${m.text || ''}` } };
+  return { ...t, modeOf: i, def: { ...rest, ...m, text: `${rest.text ? `${rest.text}: ` : ''}${m.text || ''}` } };
 }
 
 // ---------------- choices ----------------

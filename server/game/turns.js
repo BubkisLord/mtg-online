@@ -23,8 +23,11 @@ export const isAway = (p, now = Date.now()) => !p.bot && !p.connected && now - (
 // Mana empties between steps; firebending's mana (p.combatMana) lasts until end of combat.
 const emptyPools = (game, next = null) => {
   const keep = next && COMBAT_STEPS.includes(next);
+  const statics = allStatics(game);
   for (const p of game.players) {
-    for (const k of Object.keys(p.manaPool)) p.manaPool[k] = keep ? Math.min(p.manaPool[k], p.combatMana?.[k] || 0) : 0;
+    // "You don't lose unspent red mana as steps and phases end" (Leyline Tyrant): { keepMana: 'R' }
+    const kept = new Set(statics.filter((s) => s.keepMana && s.controller === p.id).map((s) => s.keepMana));
+    for (const k of Object.keys(p.manaPool)) if (!kept.has(k)) p.manaPool[k] = keep ? Math.min(p.manaPool[k], p.combatMana?.[k] || 0) : 0;
     if (keep && p.combatMana) for (const k of Object.keys(p.combatMana)) p.combatMana[k] = Math.min(p.combatMana[k], p.manaPool[k] || 0);
     else p.combatMana = {};
     p.manaOnly = [];
@@ -156,7 +159,7 @@ function beginTurn(game, pid) {
   if (me?.emblems?.some((e) => e.untilYourTurn)) me.emblems = me.emblems.filter((e) => !e.untilYourTurn);
   for (const u of game.zones.battlefield) { const o = game.objects.get(u); if (o.cantBlockUntil?.pid === pid) delete o.cantBlockUntil; if (o.untilTurn?.some((e) => e.pid === pid)) { o.untilTurn = o.untilTurn.filter((e) => e.pid !== pid); if (!o.untilTurn.length) delete o.untilTurn; } } // "until your next turn" (Taunt from the Rampart)
   for (const p of game.players) { p.landsPlayed = 0; p.extraLandsThisTurn = 0; p.drewFromEmpty = false; p.lostLifeThisTurn = false; p.lifeGainedThisTurn = 0; p.damageThisTurn = 0; p.lastLife = p.life; }
-  turn.creatureDied = false; turn.creaturesDied = 0; turn.tokensMade = {}; turn.commanderAttacked = {};
+  turn.creatureDied = false; turn.creaturesDied = 0; turn.nontokenDied = 0; turn.modesUsed = {}; turn.tokensMade = {}; turn.commanderAttacked = {};
   turn.humanEntered = {}; turn.elfEntered = {}; turn.drawn = {}; turn.blockedWithLegend = {}; turn.tokenMade = {}; turn.foodEntered = {}; // "this turn" trackers
   turn.preventCombat = false; turn.preventCombatExcept = null;
   dayNight(game, lastActive, turn.spellsCast || {});

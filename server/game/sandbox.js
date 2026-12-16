@@ -7,7 +7,7 @@ import { ZONES, isHiddenZone, zoneList, newObject, moveObject, drawCards, shuffl
 import { afterBlocks, nextStep, endTurn, playerLeaves, isAway, AWAY_MS, untapPermanents, discardToHandSize } from './turns.js';
 import { maybeBeginPlay } from './mulligan.js';
 import { COMBAT } from './combat.js';
-import { castFaces, isLandType, isPermanentType, paymentFor, applyPayment, costText, manaSources, timingProblem, landProblem, landPlayFrom, altCostsFor, painOf, kickerOf, kickedCost, helpAvailable, helpFrom, reboundNow, freeFromExile } from './mana.js';
+import { castFaces, isLandType, isPermanentType, paymentFor, applyPayment, costText, manaSources, timingProblem, landProblem, landPlayFrom, altCostsFor, painOf, kickerOf, kickedCost, helpAvailable, helpFrom, reboundNow, freeFromExile, castFromTopBy } from './mana.js';
 import { record, ask } from './triggers.js';
 import { matches, handCardFits, handCardWords, manaValueOf } from './targets-filter.js';
 import { targetName } from './targets.js';
@@ -175,6 +175,8 @@ export const SANDBOX = {
     if (copyOf && !exileCopies && !(o.prepared && o.controller === p.id && !o.token && a.face === 1 && game.card(o.card)?.layout === 'prepare')) throw new GameError('Only a prepared creature’s spell can be cast from the battlefield');
     if (!copyOf && !['hand', 'command', 'graveyard', 'exile', 'library'].includes(o.zone)) throw new GameError('Cast cards from a hand, the command zone, a graveyard, exile or a library');
     if (o.token) throw new GameError('Tokens are not cast');
+    // Thundermane Dragon: "If you cast a creature spell this way, it gains haste until end of turn."
+    const topHaste = o.zone === 'library' && !copyOf && !!castFromTopBy(game, p.id, o)?.castFromTop?.haste;
     if (o.zone === 'exile' && o.adventureBy && (a.face ?? 0) !== 0) throw new GameError('A card on an adventure is cast as its creature');
     const card = game.card(o.card);
     const faces = castFaces(card);
@@ -287,7 +289,20 @@ export const SANDBOX = {
     const delve = [...new Set(Array.isArray(a.delve) ? a.delve : [])];
     if (convoke.some((u) => !av.creatures.includes(u))) throw new GameError(av.improvise ? `Improvise ${name} with untapped artifacts you control${av.convoke ? ' (or convoke with creatures)' : ''}` : `Convoke ${name} with untapped creatures you control`);
     if (delve.some((u) => !av.graveyard.includes(u))) throw new GameError(`Delve ${name} with other cards from your graveyard`);
-    const help = convoke.length || delve.length ? { ...helpFrom(game, convoke, delve, card), tapped: convoke } : null;
+    let help = convoke.length || delve.length ? { ...helpFrom(game, convoke, delve, card), tapped: convoke } : null;
+    // Harmonize: a creature you control tapped to take its power off the generic part ({ harmonize: uid }; else
+    // the smallest one that makes the spell payable, when it isn't payable without)
+    let harmonizer = null;
+    if (alt?.alt === 'harmonize' && card) {
+      const mine = game.zones.battlefield.map((u) => game.objects.get(u)).filter((x) => x.controller === p.id && !x.tapped && isCreature(game, x) && !convoke.includes(x.uid) && (characteristics(game, x).power || 0) > 0);
+      const withHelp = (x) => (x ? { ...(help || {}), delve: (help?.delve || 0) + (characteristics(game, x).power || 0), tapped: [...(help?.tapped || [])] } : help);
+      const payable = (x) => !!paymentFor(game, p, o, { face, x: a.x == null ? 0 : Number(a.x) || 0, pay: a.pay ?? null, cost: alt.cost, help: withHelp(x), targets: [] }).payment;
+      if (a.harmonize != null) {
+        harmonizer = mine.find((x) => x.uid === a.harmonize);
+        if (!harmonizer) throw new GameError(`Harmonize ${name}: tap an untapped creature you control`);
+      } else if (!payable(null)) harmonizer = mine.sort((u, v) => (characteristics(game, u).power || 0) - (characteristics(game, v).power || 0)).find((x) => payable(x)) || null;
+      if (harmonizer) help = withHelp(harmonizer);
+    }
     let paid = 'its cost is unknown, so nothing was paid';
     // the permanents whose mana paid for it: tapped now, or tapped this step for mana now spent from the pool
     let spentFrom = [], colorsSpent = 0, manaSpent = 0;
@@ -315,6 +330,7 @@ export const SANDBOX = {
       for (const u of escapeExile || []) moveObject(game, game.objects.get(u), 'exile', { by: p.id, quiet: true });
       if (esc?.tap) for (const u of escalated) game.objects.get(u).tapped = true;
       for (const u of convoke) game.objects.get(u).tapped = true;
+      if (harmonizer) harmonizer.tapped = true;
       for (const u of delve) moveObject(game, game.objects.get(u), 'exile', { by: p.id, quiet: true });
       spentFrom = payment.tap.map((t) => t.uid);
       // Converge: how many colors of mana paid for it
@@ -384,7 +400,7 @@ export const SANDBOX = {
     if (obj && alt?.alt === 'escape') obj.escaped = true; // "escapes with …" (zones.js)
     if (obj && kicked) obj.kicked = kicked;
     if (obj && sacWas && to === 'stack') obj.sacrificed = [sacWas];
-    if (obj && (alt?.alt === 'flashback' || alt?.alt === 'aftermath')) obj.flashback = true; // exiled as it leaves the stack
+    if (obj && (alt?.alt === 'flashback' || alt?.alt === 'aftermath' || alt?.alt === 'harmonize')) obj.flashback = true; // exiled as it leaves the stack
     // "Flashback—{3}{U}{R}, Exile X cards from your graveyard." (Summons of Saruman)
     if (obj && alt?.alt === 'flashback' && script?.flashbackExileX) for (const u of zoneList(game, 'graveyard', p.id).slice(0, x)) moveObject(game, game.objects.get(u), 'exile', { by: p.id, quiet: true });
     if (obj && alt?.alt === 'dash') obj.dashed = true; // haste, and back to hand at the next end step (zones.js)
@@ -392,6 +408,7 @@ export const SANDBOX = {
     // Rebound: cast from a hand, it's exiled as it resolves (effects.js / stack.js)
     if (obj && to === 'stack' && from === 'hand' && (card?.keywords || []).some((k) => /^rebound$/i.test(k))) obj.rebound = true;
     if (obj && webSlung) obj.webSlung = webSlung;
+    if (obj && to === 'stack' && topHaste) obj.hasteOnEntry = game.turn?.number;
     if (obj && alt?.alt === 'evoke') obj.evoked = true;
     if (obj && alt?.alt === 'overload') obj.overloaded = true;
     // Storm: a copy for each spell cast before it this turn, on top, with the same targets and modes
