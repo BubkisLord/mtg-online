@@ -563,6 +563,8 @@ Bots come last and are optional. They play only decks made entirely of fully scr
 
 **Bots and response windows.** Bots never answer instantly. A bot waits a random time inside the window (0.8–2.5 seconds) before passing or countering, so its timing doesn't reveal its hand any more than a person's does.
 
+**Conceding.** A bot concedes at the start of its own main phase when the game is all but lost: an opponent has at least twice its life in creature power, its own board has under a third of that power (and under a third of their life), and it has at most half their creature count. Never in practice, tutorial or lesson games.
+
 **Simulation mode** runs bot-vs-bot games headless at full speed, using Clank's `simulate.mjs` and `fastForward` pattern. It produces the win-rate reports used in deck review.
 
 ## Networking, hidden information and persistence
