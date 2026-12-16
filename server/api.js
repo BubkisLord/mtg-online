@@ -64,7 +64,7 @@ function deckForClient(d, who) {
     if (!me && req.method !== 'GET') throw new HttpError(403, 'Spectators can only look');
     if (req.method === 'GET' && !id) {
       const plays = readPlays(); // people's plays per deck (deck-plays-store.js), so the library can sort by them
-      return json(res, 200, listDeckObjects().map((d) => ({ ...librarySummary(d), mine: !!me && d.owner === me, shelf: shelfOf(d, me), plays: plays.decks[d.id]?.plays || 0 })));
+      return json(res, 200, listDeckObjects().map((d) => ({ ...librarySummary(d), mine: !!me && d.owner === me, shelf: shelfOf(d, me), plays: plays.decks[d.id]?.plays || 0, wins: plays.decks[d.id]?.wins || 0 })));
     }
     if (req.method === 'GET' && id === 'most-played') { // ?limit=20&bots=1&mode=commander: decks ranked by plays
       const q = url.searchParams;

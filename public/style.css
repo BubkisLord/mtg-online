@@ -582,6 +582,7 @@ button.chip:hover { border-color: var(--line-3); color: var(--text); }
 .deck-tile .meta { display: flex; align-items: center; gap: 8px; font: 12.5px/1.2 var(--font-ui); color: var(--muted); }
 .deck-tile .meta .auto { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; }
 .deck-tile .meta .bar { width: 36px; }
+.deck-tile .meta .plays { color: var(--brass-hi); white-space: nowrap; }
 .lib-start { display: flex; align-items: center; gap: 18px; padding: 18px 20px; border-radius: var(--r-lg); border: 1px dashed var(--line-2); background: rgba(10, 8, 6, .22); }
 .lib-start-icon { display: grid; place-items: center; width: 48px; height: 48px; flex: none; border-radius: 13px; background: radial-gradient(circle at 30% 25%, rgba(232, 205, 143, .22), rgba(200, 163, 90, .06) 70%); border: 1px solid rgba(232, 205, 143, .2); color: var(--brass-hi); }
 .lib-start-icon svg { width: 24px; height: 24px; }

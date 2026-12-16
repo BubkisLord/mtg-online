@@ -151,6 +151,8 @@ test('server: starting a game counts a play for each deck, the winner gets a win
   assert.equal(red.played.wins, 1, "Bo conceded: Ann's red deck won");
   assert.deepEqual(red.played.byMode, { '1v1': 2 });
   assert.equal((await api('/api/decks/blue')).played.wins, 0);
+  list = await api('/api/decks');
+  assert.deepEqual(['red', 'blue'].map((id) => { const d = list.find((x) => x.id === id); return [d.plays, d.wins]; }), [[2, 1], [2, 0]], "the library's Most played order has plays and wins");
   list = await api('/api/decks/most-played?limit=5');
   assert.deepEqual(list.map((d) => [d.id, d.count]), [['red', 2], ['blue', 2]], 'tied on plays: the deck with a win first');
   ann.ws.close(); bo.ws.close();
