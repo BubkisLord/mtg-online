@@ -685,7 +685,7 @@ export function altCostsFor(game, pid, card, o = null) {
   const mir = /^Miracle ((?:\{[^}]+\})+)/m.exec(card.text || '');
   if (mir && o?.zone === 'hand' && o.miracle != null && o.miracle === game.turn?.number) out.push({ alt: 'miracle', cost: mir[1], from: 'hand', ok: true, anyTime: true });
   // "You may cast spells from your hand without paying their mana costs." (Tamiyo, Field Researcher's emblem)
-  if ((!o || o.zone === 'hand') && (game.playerById(pid)?.emblems || []).some((e) => (e.static || []).some((s) => s.castFromHandFree))) out.push({ alt: 'free', cost: '{0}', from: 'hand', ok: true });
+  if ((!o || o.zone === 'hand') && (game.playerById(pid)?.emblems || []).some((e) => (e.static || []).some((s) => s.castFromHandFree && (s.turn == null || s.turn === game.turn?.number)))) out.push({ alt: 'free', cost: '{0}', from: 'hand', ok: true });
   for (const k of (card.keywords || []).map((w) => w.toLowerCase())) {
     const def = KEYWORDS[k];
     const alt = def?.alt?.(card.text || '');

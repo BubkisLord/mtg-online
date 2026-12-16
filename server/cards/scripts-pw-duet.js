@@ -181,4 +181,47 @@ export const PW_SCRIPTS_DUET = {
   'Dovin, Hand of Control': { status: 'full', static: [{ taxOpponentSpells: { n: 1, spells: 'Artifact|Instant|Sorcery' } }], activated: [
     L(-1, '−1: Until your next turn, prevent all damage that would be dealt to and dealt by target permanent an opponent controls.', { target: 'permanent.notYou', do: [{ pacifyBoth: true }] }),
   ] },
+
+  // ---- Duet batch 5
+  'Elspeth Resplendent': { status: 'full', activated: [
+    L(1, '+1: Choose up to one target creature. Put a +1/+1 counter and a counter from among flying, first strike, lifelink, or vigilance on it.', { target: 'creature', upTo: 1, do: [{ addCounter: 1 }, { oneOf: { prompt: 'which counter goes on it too?', options: ['flying', 'first strike', 'lifelink', 'vigilance'].map((k) => ({ label: `A ${k} counter`, do: [{ addCounter: { n: 1, kind: k } }] })) } }] }),
+    L(-3, '−3: Look at the top seven cards of your library. You may put a permanent card with mana value 3 or less from among them onto the battlefield with a shield counter on it. Put the rest on the bottom of your library in a random order.', { do: [{ dig: { n: 7, kinds: [['Permanent']], mvLe: 3, to: 'battlefield', counters: 1, counterKind: 'shield', rest: 'bottom' } }] }),
+    L(-7, '−7: Create five 3/3 white Angel creature tokens with flying.', { do: [{ createToken: token('Angel', [3, 3], ['W'], 'Creature — Angel', ['flying'], { n: 5 }) }] }),
+  ] },
+
+  'Tibalt, the Fiend-Blooded': { status: 'full', activated: [
+    L(1, '+1: Draw a card, then discard a card at random.', { do: [{ draw: 1 }, { discardRandom: 1 }] }),
+    L(-4, '−4: Tibalt deals damage equal to the number of cards in target player’s hand to that player.', { target: 'player', do: [{ damageByHand: true }] }),
+    L(-6, '−6: Gain control of all creatures until end of turn. Untap them. They gain haste until end of turn.', { do: [{ gainControl: 'eot', to: 'all:creature' }, { tap: false, to: 'all:creature.you' }, { grantKeyword: 'haste', to: 'all:creature.you' }] }),
+  ] },
+
+  'Basri Ket': { status: 'full', activated: [
+    L(1, '+1: Put a +1/+1 counter on up to one target creature. It gains indestructible until end of turn.', { target: 'creature', upTo: 1, do: [{ addCounter: 1 }, { grantKeyword: 'indestructible' }] }),
+    L(-2, '−2: Whenever one or more nontoken creatures attack this turn, create that many 1/1 white Soldier creature tokens that are tapped and attacking.', { do: [{ emblemThisTurn: { text: 'Whenever one or more nontoken creatures attack this turn, create that many 1/1 white Soldier creature tokens that are tapped and attacking.', triggers: [{ on: 'youAttack', text: 'Create a 1/1 white Soldier token tapped and attacking for each nontoken creature attacking.', do: [{ tokensPerAttacker: token('Soldier', [1, 1], ['W'], 'Creature — Soldier') }] }] } }] }),
+    L(-6, '−6: You get an emblem with "At the beginning of combat on your turn, create a 1/1 white Soldier creature token, then put a +1/+1 counter on each creature you control."', { do: [emblem('At the beginning of combat on your turn, create a 1/1 white Soldier creature token, then put a +1/+1 counter on each creature you control.', { triggers: [{ on: 'yourCombat', text: 'Create a 1/1 white Soldier creature token, then put a +1/+1 counter on each creature you control.', do: [{ createToken: token('Soldier', [1, 1], ['W'], 'Creature — Soldier') }, { addCounter: 1, to: 'all:creature.you' }] }] })] }),
+  ] },
+
+  'Kiora, the Crashing Wave': { status: 'full', activated: [
+    L(1, '+1: Until your next turn, prevent all damage that would be dealt to and dealt by target permanent an opponent controls.', { target: 'permanent.notYou', do: [{ pacifyBoth: true }] }),
+    L(-1, '−1: Draw a card. You may play an additional land this turn.', { do: [{ draw: 1 }, { extraLand: 1 }] }),
+    L(-5, '−5: You get an emblem with "At the beginning of your end step, create a 9/9 blue Kraken creature token."', { do: [emblem('At the beginning of your end step, create a 9/9 blue Kraken creature token.', { triggers: [{ on: 'yourEndStep', text: 'Create a 9/9 blue Kraken creature token.', do: [{ createToken: token('Kraken', [9, 9], ['U'], 'Creature — Kraken') }] }] })] }),
+  ] },
+
+  'Chandra, Acolyte of Flame': { status: 'full', activated: [
+    L(0, '0: Put a loyalty counter on each red planeswalker you control.', { do: [{ addCounter: { n: 1, kind: 'loyalty' }, to: 'all:planeswalker.you.red' }] }),
+    L(0, '0: Create two 1/1 red Elemental creature tokens. They gain haste. Sacrifice them at the beginning of the next end step.', { do: [{ tokensSacrificedAtEnd: token('Elemental', [1, 1], ['R'], 'Creature — Elemental', ['haste'], { n: 2 }) }] }),
+    L(-2, '−2: You may cast target instant or sorcery card with mana value 3 or less from your graveyard. If that spell would be put into your graveyard, exile it instead.', { target: 'card.yourGraveyard.Instant.mvLe3 or card.yourGraveyard.Sorcery.mvLe3', do: [{ castFromYard: { exileAfter: true } }] }),
+  ] },
+
+  "Chandra, Flame's Catalyst": { status: 'full', activated: [
+    L(1, '+1: Chandra deals 3 damage to each opponent.', { do: [{ damage: 3, to: 'eachOpponent' }] }),
+    L(-2, '−2: You may cast target red instant or sorcery card from your graveyard. If that spell would be put into your graveyard, exile it instead.', { target: 'card.yourGraveyard.Instant.red or card.yourGraveyard.Sorcery.red', do: [{ castFromYard: { exileAfter: true } }] }),
+    L(-8, '−8: Discard your hand, then draw seven cards. Until end of turn, you may cast spells from your hand without paying their mana costs.', { do: [{ discard: 'hand' }, { draw: 7 }, { emblemThisTurn: { text: 'Until end of turn, you may cast spells from your hand without paying their mana costs.', static: [{ castFromHandFree: true }] } }] }),
+  ] },
+
+  'Tezzeret, Artifice Master': { status: 'full', activated: [
+    L(1, '+1: Create a 1/1 colorless Thopter artifact creature token with flying.', { do: [{ createToken: token('Thopter', [1, 1], [], 'Artifact Creature — Thopter', ['flying']) }] }),
+    L(0, '0: Draw a card. If you control three or more artifacts, draw two cards instead.', { do: [{ draw: 1 }, { draw: 1, onlyIf: { control: 'artifact.you', n: 3 } }] }),
+    L(-9, '−9: You get an emblem with "At the beginning of your end step, search your library for a permanent card, put it onto the battlefield, then shuffle."', { do: [emblem('At the beginning of your end step, search your library for a permanent card, put it onto the battlefield, then shuffle.', { triggers: [{ on: 'yourEndStep', text: 'Search your library for a permanent card, put it onto the battlefield, then shuffle.', do: [{ search: { type: '', anyOf: ['Artifact', 'Creature', 'Enchantment', 'Land', 'Planeswalker', 'Battle'], to: 'battlefield' } }] }] })] }),
+  ] },
 };
