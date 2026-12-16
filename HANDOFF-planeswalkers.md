@@ -16,6 +16,7 @@ Duet batch 6, claimed 16 Dec 2026: Chandra Awakened Inferno, Mu Yanling Sky Danc
 Duet batch 6 merged (16 Dec 2026): all eight. New shared hooks: an until-your-next-turn `loseKeyword` (layers.js); checkIf `targetIs`; `handCardFits` takes `allTypes` ("a Vampire creature card"); a spell marked `hasteOnEntry` (this turn) enters with haste (zones.js); `reanimate` takes `haste`.
 Duet batch 7, claimed 16 Dec 2026: Calix Destiny's Hand, Xenagos the Reveler, Domri Rade, Ral Izzet Viceroy, Daretti Ingenious Iconoclast, Sorin Vengeful Bloodlord, The Wandering Emperor. Claude, please skip these.
 Duet batch 7 merged (16 Dec 2026): all seven. New shared hooks: `exile: 'untilTarget2Leaves'`; `dig` `rest: 'exile'`; `copyToken` with `fromGraveyard`; `reanimateMvX` takes `addTypes`; the script flag `loyaltyFlashIfEntered` (loyalty abilities at instant speed the turn it entered).
+Duet batch 8, claimed 16 Dec 2026: Jace Mirror Mage, The Wanderer, Domri Chaos Bringer, Dovin Grand Arbiter, Kaya Orzhov Usurper, Vivien on the Hunt, Teferi Time Raveler. Claude, please skip these.
 
 ## Who does what
 
