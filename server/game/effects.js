@@ -27,6 +27,7 @@ import { lifeGained, staticsOf } from './statics.js';
 import { venture as ventureStep, takeInitiative } from './dungeons.js';
 import { PW_EFFECTS } from './effects-pw.js';
 import { PW_DUET_EFFECTS } from './effects-pw-duet.js';
+import { ME2_EFFECTS } from './effects-me2.js';
 
 // The script for an object as it would be cast (face: which half), or null when it is manual.
 // An ability on the stack is its own one-part script.
@@ -237,6 +238,9 @@ export function dealDamage(game, srcObj, t, n, { controller }) {
     }
     said = `${n} damage to ${game.cardName(o)}`;
     noteDealt(game, srcObj, n);
+    // "Whenever this creature deals damage to a Goblin or Orc, destroy that creature." (East-Mark Cavalier)
+    const dd = srcObj && (scriptOf0(game, srcObj)?.static || []).find((s) => s.damageDestroys);
+    if (dd && new RegExp(`\\b(?:${dd.damageDestroys})\\b`).test(c.type)) o.deathtouched = true;
   }
   if (lifelink) { const me = pl(game, controller); if (me) { me.life += lifeGained(game, me.id, n); said += `, ${me.name} gains ${n} (lifelink)`; } }
   return said;
@@ -1706,7 +1710,7 @@ export const EFFECTS = {
     const tops = eff?.each ? game.players.filter((x) => !x.lost).flatMap((x) => zoneList(game, 'library', x.id).slice(0, n)) : zoneList(game, 'library', p.id).slice(0, n);
     for (const u of tops) {
       const { obj } = moveObject(game, game.objects.get(u), 'exile', { by: null, quiet: true });
-      if (obj) { obj.playableBy = { pid: p.id, turn: game.turn?.number, ...(eff?.untilNext && { untilNext: true }), ...(eff?.whileExiled && { whileExiled: true }), ...(eff?.anyMana && { anyMana: true }) }; names.push(game.cardName(obj)); }
+      if (obj) { obj.playableBy = { pid: p.id, turn: game.turn?.number, ...(eff?.untilNext && { untilNext: true }), ...(eff?.whileExiled && { whileExiled: true }), ...(eff?.anyMana && { anyMana: true }), ...(eff?.onPlayDamageEach && { onPlay: { damageEach: eff.onPlayDamageEach, name: ctx.name } }) }; names.push(game.cardName(obj)); }
     }
     return names.length ? `${p.name} exiled ${names.join(', ')} and may play ${names.length === 1 ? 'it' : 'them'} ${eff?.whileExiled ? 'for as long as they stay exiled' : eff?.untilNext ? 'until the end of their next turn' : 'this turn'}` : null;
   },
@@ -2436,6 +2440,7 @@ function runSteps(game, ctx, key, build) {
 }
 Object.assign(EFFECTS, PW_EFFECTS); // planeswalker effects (effects-pw.js)
 Object.assign(EFFECTS, PW_DUET_EFFECTS); // planeswalker effects added by Duet (effects-pw-duet.js)
+Object.assign(EFFECTS, ME2_EFFECTS); // the last Middle-earth cards (effects-me2.js)
 export const EFFECT_KINDS = Object.keys(EFFECTS);
 
 // One effect run outside a spell: a player carrying out by hand what an unscripted card says

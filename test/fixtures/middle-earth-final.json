@@ -1,0 +1,913 @@
+[
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-9300-000000000001",
+  "layout": "normal",
+  "cmc": 2,
+  "colors": [
+   "W"
+  ],
+  "color_identity": [
+   "W"
+  ],
+  "keywords": [
+   "Vigilance"
+  ],
+  "legalities": {
+   "commander": "legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "mythic",
+  "name": "East-Mark Cavalier",
+  "mana_cost": "{1}{W}",
+  "type_line": "Creature — Human Knight",
+  "oracle_text": "Vigilance\nWhenever this creature deals damage to a Goblin or Orc, destroy that creature.",
+  "power": "2",
+  "toughness": "2"
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-9300-000000000002",
+  "layout": "normal",
+  "cmc": 3,
+  "colors": [
+   "B"
+  ],
+  "color_identity": [
+   "B"
+  ],
+  "keywords": [],
+  "legalities": {
+   "commander": "legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "mythic",
+  "name": "Lobelia, Defender of Bag End",
+  "mana_cost": "{2}{B}",
+  "type_line": "Legendary Creature — Halfling Citizen",
+  "oracle_text": "When Lobelia enters, look at the top card of each opponent's library and exile those cards face down.\n{T}, Sacrifice an artifact: Choose one —\n• Until end of turn, you may play a card exiled with Lobelia without paying its mana cost.\n• Each opponent loses 2 life and you gain 2 life.",
+  "power": "2",
+  "toughness": "2"
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-9300-000000000003",
+  "layout": "split",
+  "cmc": 9,
+  "colors": [
+   "W"
+  ],
+  "color_identity": [
+   "W"
+  ],
+  "keywords": [
+   "Aftermath"
+  ],
+  "legalities": {
+   "commander": "legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "mythic",
+  "name": "Dusk // Dawn",
+  "card_faces": [
+   {
+    "name": "Dusk",
+    "mana_cost": "{2}{W}{W}",
+    "type_line": "Sorcery",
+    "oracle_text": "Destroy all creatures with power 3 or greater."
+   },
+   {
+    "name": "Dawn",
+    "mana_cost": "{3}{W}{W}",
+    "type_line": "Sorcery",
+    "oracle_text": "Aftermath (Cast this spell only from your graveyard. Then exile it.)\nReturn all creature cards with power 2 or less from your graveyard to your hand."
+   }
+  ]
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-9300-000000000004",
+  "layout": "normal",
+  "cmc": 1,
+  "colors": [
+   "G"
+  ],
+  "color_identity": [
+   "G"
+  ],
+  "keywords": [
+   "Flying",
+   "Food"
+  ],
+  "legalities": {
+   "commander": "legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "mythic",
+  "name": "Gilded Goose",
+  "mana_cost": "{G}",
+  "type_line": "Creature — Bird",
+  "oracle_text": "Flying\nWhen this creature enters, create a Food token. (It's an artifact with \"{2}, {T}, Sacrifice this token: You gain 3 life.\")\n{1}{G}, {T}: Create a Food token.\n{T}, Sacrifice a Food: Add one mana of any color.",
+  "power": "0",
+  "toughness": "2"
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-9300-000000000005",
+  "layout": "normal",
+  "cmc": 2,
+  "colors": [
+   "B"
+  ],
+  "color_identity": [
+   "B"
+  ],
+  "keywords": [],
+  "legalities": {
+   "commander": "legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "mythic",
+  "name": "Gollum, Scheming Guide",
+  "mana_cost": "{1}{B}",
+  "type_line": "Legendary Creature — Halfling Horror",
+  "oracle_text": "Whenever Gollum attacks, look at the top two cards of your library, put them back in any order, then choose land or nonland. An opponent guesses whether the top card of your library is the chosen kind. Reveal that card. If they guessed right, remove Gollum from combat. Otherwise, you draw a card and Gollum can't be blocked this turn.",
+  "power": "2",
+  "toughness": "1"
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-9300-000000000006",
+  "layout": "normal",
+  "cmc": 3,
+  "colors": [
+   "R"
+  ],
+  "color_identity": [
+   "R"
+  ],
+  "keywords": [],
+  "legalities": {
+   "commander": "legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "mythic",
+  "name": "Fires of Mount Doom",
+  "mana_cost": "{2}{R}",
+  "type_line": "Legendary Enchantment",
+  "oracle_text": "When Fires of Mount Doom enters, it deals 2 damage to target creature an opponent controls. Destroy all Equipment attached to that creature.\n{2}{R}: Exile the top card of your library. You may play that card this turn. When you play a card this way, Fires of Mount Doom deals 2 damage to each player."
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-9300-000000000007",
+  "layout": "normal",
+  "cmc": 4,
+  "colors": [
+   "B"
+  ],
+  "color_identity": [
+   "B"
+  ],
+  "keywords": [],
+  "legalities": {
+   "commander": "legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "mythic",
+  "name": "Shelob, Dread Weaver",
+  "mana_cost": "{3}{B}",
+  "type_line": "Legendary Creature — Spider Demon",
+  "oracle_text": "Whenever a nontoken creature an opponent controls dies, exile it.\n{2}{B}, Put a creature card exiled with Shelob into its owner's graveyard: Put two +1/+1 counters on Shelob. Draw a card.\n{X}{1}{B}: Put target creature card with mana value X exiled with Shelob onto the battlefield tapped under your control.",
+  "power": "3",
+  "toughness": "3"
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-9300-000000000008",
+  "layout": "normal",
+  "cmc": 7,
+  "colors": [
+   "B",
+   "R"
+  ],
+  "color_identity": [
+   "B",
+   "R"
+  ],
+  "keywords": [
+   "Treasure",
+   "Haste",
+   "Trample",
+   "Cycling"
+  ],
+  "legalities": {
+   "commander": "legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "mythic",
+  "name": "The Balrog of Moria",
+  "mana_cost": "{4}{B}{B}{R}",
+  "type_line": "Legendary Creature — Avatar Demon",
+  "oracle_text": "Trample, haste\nWhen The Balrog of Moria dies, you may exile it. When you do, for each opponent, exile up to one target creature that player controls.\nCycling {3}{R} ({3}{R}, Discard this card: Draw a card.)\nWhen you cycle this card, create two Treasure tokens.",
+  "power": "8",
+  "toughness": "8"
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-9300-000000000009",
+  "layout": "normal",
+  "cmc": 4,
+  "colors": [
+   "B",
+   "U"
+  ],
+  "color_identity": [
+   "B",
+   "U"
+  ],
+  "keywords": [],
+  "legalities": {
+   "commander": "legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "mythic",
+  "name": "Gríma, Saruman's Footman",
+  "mana_cost": "{2}{U}{B}",
+  "type_line": "Legendary Creature — Human Advisor",
+  "oracle_text": "Gríma can't be blocked.\nWhenever Gríma deals combat damage to a player, that player exiles cards from the top of their library until they exile an instant or sorcery card. You may cast that card without paying its mana cost. Then that player puts the exiled cards that weren't cast this way on the bottom of their library in a random order.",
+  "power": "1",
+  "toughness": "4"
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-9300-000000000010",
+  "layout": "normal",
+  "cmc": 5,
+  "colors": [
+   "B",
+   "U"
+  ],
+  "color_identity": [
+   "B",
+   "U"
+  ],
+  "keywords": [
+   "Flying"
+  ],
+  "legalities": {
+   "commander": "legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "mythic",
+  "name": "Lord of the Nazgûl",
+  "mana_cost": "{3}{U}{B}",
+  "type_line": "Legendary Creature — Wraith Noble",
+  "oracle_text": "Flying\nWraiths you control have protection from Ring-bearers.\nWhenever you cast an instant or sorcery spell, create a 3/3 black Wraith creature token with menace. Then if you control nine or more Wraiths, Wraiths you control have base power and toughness 9/9 until end of turn.",
+  "power": "4",
+  "toughness": "3"
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-9300-000000000011",
+  "layout": "normal",
+  "cmc": 2,
+  "colors": [
+   "R",
+   "U"
+  ],
+  "color_identity": [
+   "R",
+   "U"
+  ],
+  "keywords": [
+   "Amass",
+   "Flashback",
+   "Mill"
+  ],
+  "legalities": {
+   "commander": "legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "mythic",
+  "name": "Summons of Saruman",
+  "mana_cost": "{X}{U}{R}",
+  "type_line": "Sorcery",
+  "oracle_text": "Amass Orcs X. Mill X cards. You may cast an instant or sorcery spell with mana value X or less from among them without paying its mana cost. (To amass Orcs X, put X +1/+1 counters on an Army you control. It's also an Orc. If you don't control an Army, create a 0/0 black Orc Army creature token first.)\nFlashback—{3}{U}{R}, Exile X cards from your graveyard."
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-9300-000000000012",
+  "layout": "normal",
+  "cmc": 0,
+  "colors": [],
+  "color_identity": [
+   "B"
+  ],
+  "keywords": [],
+  "legalities": {
+   "commander": "legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "mythic",
+  "name": "The Black Gate",
+  "mana_cost": "",
+  "type_line": "Legendary Land — Gate",
+  "oracle_text": "As The Black Gate enters, you may pay 3 life. If you don't, it enters tapped.\n{T}: Add {B}.\n{1}{B}, {T}: Choose a player with the most life or tied for most life. Target creature can't be blocked by creatures that player controls this turn."
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-9300-000000000013",
+  "layout": "normal",
+  "cmc": 4,
+  "colors": [
+   "B",
+   "U"
+  ],
+  "color_identity": [
+   "B",
+   "U"
+  ],
+  "keywords": [
+   "Flash"
+  ],
+  "legalities": {
+   "commander": "legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "mythic",
+  "name": "Notion Thief",
+  "mana_cost": "{2}{U}{B}",
+  "type_line": "Creature — Human Rogue",
+  "oracle_text": "Flash\nIf an opponent would draw a card except the first one they draw in each of their draw steps, instead that player skips that draw and you draw a card.",
+  "power": "3",
+  "toughness": "1"
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-9300-000000000014",
+  "layout": "normal",
+  "cmc": 4,
+  "colors": [
+   "B"
+  ],
+  "color_identity": [
+   "B"
+  ],
+  "keywords": [],
+  "legalities": {
+   "commander": "legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "mythic",
+  "name": "Bitter Downfall",
+  "mana_cost": "{3}{B}",
+  "type_line": "Instant",
+  "oracle_text": "This spell costs {3} less to cast if it targets a creature that was dealt damage this turn.\nDestroy target creature. Its controller loses 2 life."
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-9300-000000000015",
+  "layout": "normal",
+  "cmc": 5,
+  "colors": [
+   "G",
+   "U"
+  ],
+  "color_identity": [
+   "G",
+   "U"
+  ],
+  "keywords": [],
+  "legalities": {
+   "commander": "legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "mythic",
+  "name": "Gandalf, Westward Voyager",
+  "mana_cost": "{3}{G}{U}",
+  "type_line": "Legendary Creature — Avatar Wizard",
+  "oracle_text": "Whenever you cast a spell with mana value 5 or greater, each opponent reveals the top card of their library. If any of those cards shares a card type with that spell, copy that spell, you may choose new targets for the copy, and each opponent draws a card. Otherwise, you draw a card. (A copy of a permanent spell becomes a token.)",
+  "power": "5",
+  "toughness": "5"
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-9300-000000000016",
+  "layout": "normal",
+  "cmc": 3,
+  "colors": [
+   "G",
+   "U"
+  ],
+  "color_identity": [
+   "G",
+   "U"
+  ],
+  "keywords": [],
+  "legalities": {
+   "commander": "legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "mythic",
+  "name": "Mirkwood Trapper",
+  "mana_cost": "{1}{G}{U}",
+  "type_line": "Creature — Elf Scout",
+  "oracle_text": "Whenever a player attacks you, target attacking creature gets -2/-0 until end of turn.\nWhenever a player attacks, if they aren't attacking you, that player chooses an attacking creature. It gets +2/+0 until end of turn.",
+  "power": "1",
+  "toughness": "4"
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-9300-000000000017",
+  "layout": "normal",
+  "cmc": 5,
+  "colors": [
+   "U"
+  ],
+  "color_identity": [
+   "U"
+  ],
+  "keywords": [
+   "Miracle"
+  ],
+  "legalities": {
+   "commander": "legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "mythic",
+  "name": "Devastation Tide",
+  "mana_cost": "{3}{U}{U}",
+  "type_line": "Sorcery",
+  "oracle_text": "Return all nonland permanents to their owners' hands.\nMiracle {1}{U} (You may cast this card for its miracle cost when you draw it if it's the first card you drew this turn.)"
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-9300-000000000018",
+  "layout": "normal",
+  "cmc": 5,
+  "colors": [
+   "U"
+  ],
+  "color_identity": [
+   "U"
+  ],
+  "keywords": [],
+  "legalities": {
+   "commander": "legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "mythic",
+  "name": "Mystic Confluence",
+  "mana_cost": "{3}{U}{U}",
+  "type_line": "Instant",
+  "oracle_text": "Choose three. You may choose the same mode more than once.\n• Counter target spell unless its controller pays {3}.\n• Return target creature to its owner's hand.\n• Draw a card."
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-9300-000000000019",
+  "layout": "normal",
+  "cmc": 3,
+  "colors": [
+   "G"
+  ],
+  "color_identity": [
+   "G"
+  ],
+  "keywords": [],
+  "legalities": {
+   "commander": "legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "mythic",
+  "name": "Genesis Wave",
+  "mana_cost": "{X}{G}{G}{G}",
+  "type_line": "Sorcery",
+  "oracle_text": "Reveal the top X cards of your library. You may put any number of permanent cards with mana value X or less from among them onto the battlefield. Then put all cards revealed this way that weren't put onto the battlefield into your graveyard."
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-9300-000000000020",
+  "layout": "normal",
+  "cmc": 2,
+  "colors": [
+   "G"
+  ],
+  "color_identity": [
+   "G"
+  ],
+  "keywords": [
+   "Fight",
+   "Kicker"
+  ],
+  "legalities": {
+   "commander": "legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "mythic",
+  "name": "Inscription of Abundance",
+  "mana_cost": "{1}{G}",
+  "type_line": "Instant",
+  "oracle_text": "Kicker {2}{G}\nChoose one. If this spell was kicked, choose any number instead.\n• Put two +1/+1 counters on target creature.\n• Target player gains X life, where X is the greatest power among creatures they control.\n• Target creature you control fights target creature you don't control."
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-9300-000000000021",
+  "layout": "normal",
+  "cmc": 1,
+  "colors": [
+   "G"
+  ],
+  "color_identity": [
+   "G"
+  ],
+  "keywords": [],
+  "legalities": {
+   "commander": "legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "mythic",
+  "name": "Sylvan Offering",
+  "mana_cost": "{X}{G}",
+  "type_line": "Sorcery",
+  "oracle_text": "Choose an opponent. You and that player each create an X/X green Treefolk creature token.\nChoose an opponent. You and that player each create X 1/1 green Elf Warrior creature tokens."
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-9300-000000000022",
+  "layout": "normal",
+  "cmc": 2,
+  "colors": [
+   "G"
+  ],
+  "color_identity": [
+   "G"
+  ],
+  "keywords": [
+   "Enchant"
+  ],
+  "legalities": {
+   "commander": "legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "mythic",
+  "name": "Lignify",
+  "mana_cost": "{1}{G}",
+  "type_line": "Kindred Enchantment — Treefolk Aura",
+  "oracle_text": "Enchant creature\nEnchanted creature is a Treefolk with base power and toughness 0/4 and loses all abilities."
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-9300-000000000023",
+  "layout": "normal",
+  "cmc": 6,
+  "colors": [
+   "W"
+  ],
+  "color_identity": [
+   "W"
+  ],
+  "keywords": [],
+  "legalities": {
+   "commander": "legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "mythic",
+  "name": "Champions of Minas Tirith",
+  "mana_cost": "{5}{W}",
+  "type_line": "Creature — Human Soldier",
+  "oracle_text": "When this creature enters, you become the monarch.\nAt the beginning of combat on each opponent's turn, if you're the monarch, that opponent may pay {X}, where X is the number of cards in their hand. If they don't, they can't attack you this combat.",
+  "power": "4",
+  "toughness": "6"
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-9300-000000000024",
+  "layout": "normal",
+  "cmc": 3,
+  "colors": [
+   "W"
+  ],
+  "color_identity": [
+   "W"
+  ],
+  "keywords": [],
+  "legalities": {
+   "commander": "legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "mythic",
+  "name": "Gilraen, Dúnedain Protector",
+  "mana_cost": "{2}{W}",
+  "type_line": "Legendary Creature — Human Noble",
+  "oracle_text": "{2}, {T}: Exile another target creature you control. You may return that card to the battlefield under its owner's control. If you don't, at the beginning of the next end step, return that card to the battlefield under its owner's control with a vigilance counter and a lifelink counter on it.",
+  "power": "2",
+  "toughness": "3"
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-9300-000000000025",
+  "layout": "normal",
+  "cmc": 5,
+  "colors": [
+   "U"
+  ],
+  "color_identity": [
+   "U"
+  ],
+  "keywords": [
+   "Enchant"
+  ],
+  "legalities": {
+   "commander": "legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "mythic",
+  "name": "Fealty to the Realm",
+  "mana_cost": "{4}{U}",
+  "type_line": "Enchantment — Aura",
+  "oracle_text": "Enchant creature\nWhen this Aura enters, you become the monarch.\nThe monarch controls enchanted creature.\nEnchanted creature attacks each combat if able and can't attack you."
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-9300-000000000026",
+  "layout": "normal",
+  "cmc": 5,
+  "colors": [
+   "R",
+   "W"
+  ],
+  "color_identity": [
+   "R",
+   "W"
+  ],
+  "keywords": [
+   "Dash"
+  ],
+  "legalities": {
+   "commander": "legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "mythic",
+  "name": "Riders of Rohan",
+  "mana_cost": "{3}{R}{W}",
+  "type_line": "Creature — Human Knight",
+  "oracle_text": "When this creature enters, create two 2/2 red Human Knight creature tokens with trample and haste.\nDash {4}{R}{W} (You may cast this spell for its dash cost. If you do, it gains haste, and it's returned from the battlefield to its owner's hand at the beginning of the next end step.)",
+  "power": "4",
+  "toughness": "4"
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-9300-000000000027",
+  "layout": "normal",
+  "cmc": 4,
+  "colors": [
+   "W"
+  ],
+  "color_identity": [
+   "W"
+  ],
+  "keywords": [
+   "Flash"
+  ],
+  "legalities": {
+   "commander": "legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "mythic",
+  "name": "Selfless Squire",
+  "mana_cost": "{3}{W}",
+  "type_line": "Creature — Human Soldier",
+  "oracle_text": "Flash\nWhen this creature enters, prevent all damage that would be dealt to you this turn.\nWhenever damage that would be dealt to you is prevented, put that many +1/+1 counters on this creature.",
+  "power": "1",
+  "toughness": "1"
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-9300-000000000028",
+  "layout": "normal",
+  "cmc": 5,
+  "colors": [
+   "W"
+  ],
+  "color_identity": [
+   "W"
+  ],
+  "keywords": [
+   "Flashback"
+  ],
+  "legalities": {
+   "commander": "legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "mythic",
+  "name": "Visions of Glory",
+  "mana_cost": "{4}{W}",
+  "type_line": "Sorcery",
+  "oracle_text": "Create a 1/1 white Human creature token for each creature you control.\nFlashback {8}{W}{W}. This spell costs {X} less to cast this way, where X is the greatest mana value of a commander you own on the battlefield or in the command zone. (You may cast this card from your graveyard for its flashback cost. Then exile it.)"
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-9300-000000000029",
+  "layout": "normal",
+  "cmc": 3,
+  "colors": [
+   "R"
+  ],
+  "color_identity": [
+   "R"
+  ],
+  "keywords": [
+   "Exert"
+  ],
+  "legalities": {
+   "commander": "legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "mythic",
+  "name": "Combat Celebrant",
+  "mana_cost": "{2}{R}",
+  "type_line": "Creature — Human Warrior",
+  "oracle_text": "If this creature hasn't been exerted this turn, you may exert it as it attacks. When you do, untap all other creatures you control and after this phase, there is an additional combat phase. (An exerted creature won't untap during your next untap step.)",
+  "power": "4",
+  "toughness": "1"
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-9300-000000000030",
+  "layout": "normal",
+  "cmc": 5,
+  "colors": [
+   "R"
+  ],
+  "color_identity": [
+   "R"
+  ],
+  "keywords": [
+   "Dash"
+  ],
+  "legalities": {
+   "commander": "legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "mythic",
+  "name": "Flamerush Rider",
+  "mana_cost": "{4}{R}",
+  "type_line": "Creature — Human Warrior",
+  "oracle_text": "Whenever this creature attacks, create a token that's a copy of another target attacking creature and that's tapped and attacking. Exile the token at end of combat.\nDash {2}{R}{R} (You may cast this spell for its dash cost. If you do, it gains haste, and it's returned from the battlefield to its owner's hand at the beginning of the next end step.)",
+  "power": "3",
+  "toughness": "3"
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-9300-000000000031",
+  "layout": "normal",
+  "cmc": 2,
+  "colors": [
+   "R"
+  ],
+  "color_identity": [
+   "R"
+  ],
+  "keywords": [],
+  "legalities": {
+   "commander": "legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "mythic",
+  "name": "Harsh Mentor",
+  "mana_cost": "{1}{R}",
+  "type_line": "Creature — Human Cleric",
+  "oracle_text": "Whenever an opponent activates an ability of an artifact, creature, or land on the battlefield, if it isn't a mana ability, this creature deals 2 damage to that player.",
+  "power": "2",
+  "toughness": "2"
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-9300-000000000032",
+  "layout": "normal",
+  "cmc": 1,
+  "colors": [
+   "R"
+  ],
+  "color_identity": [
+   "R"
+  ],
+  "keywords": [
+   "Haste"
+  ],
+  "legalities": {
+   "commander": "legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "mythic",
+  "name": "Goblin Guide",
+  "mana_cost": "{R}",
+  "type_line": "Creature — Goblin Scout",
+  "oracle_text": "Haste\nWhenever this creature attacks, defending player reveals the top card of their library. If it's a land card, that player puts it into their hand.",
+  "power": "2",
+  "toughness": "2"
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-9300-000000000033",
+  "layout": "normal",
+  "cmc": 1,
+  "colors": [
+   "G"
+  ],
+  "color_identity": [
+   "G"
+  ],
+  "keywords": [],
+  "legalities": {
+   "commander": "legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "mythic",
+  "name": "Llanowar Elves",
+  "mana_cost": "{G}",
+  "type_line": "Creature — Elf Druid",
+  "oracle_text": "{T}: Add {G}.",
+  "power": "1",
+  "toughness": "1"
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-9300-000000000034",
+  "layout": "normal",
+  "cmc": 1,
+  "colors": [
+   "R"
+  ],
+  "color_identity": [
+   "R"
+  ],
+  "keywords": [],
+  "legalities": {
+   "commander": "legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "mythic",
+  "name": "Shock",
+  "mana_cost": "{R}",
+  "type_line": "Instant",
+  "oracle_text": "Shock deals 2 damage to any target."
+ },
+ {
+  "object": "card",
+  "oracle_id": "00000000-0000-4000-9300-000000000035",
+  "layout": "normal",
+  "cmc": 3,
+  "colors": [
+   "U"
+  ],
+  "color_identity": [
+   "U"
+  ],
+  "keywords": [],
+  "legalities": {
+   "commander": "legal"
+  },
+  "set": "tst",
+  "set_name": "Test Set",
+  "rarity": "mythic",
+  "name": "Divination",
+  "mana_cost": "{2}{U}",
+  "type_line": "Sorcery",
+  "oracle_text": "Draw two cards."
+ }
+]

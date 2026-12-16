@@ -531,6 +531,10 @@ function reduced(game, o, cost, face = 0, targets = null) {
   const onlyCreature = scriptOf(game, o)?.costLessTappedCreature;
   const tappedOne = (u) => { const t = game.objects.get(u); return t?.zone === 'battlefield' && t.tapped && (!onlyCreature || /\bCreature\b/.test(characteristics(game, t).type)); };
   const tappedOk = lessTapped && (targets ? targets.some(tappedOne) : game.zones.battlefield.some(tappedOne));
+  // "costs {3} less to cast if it targets a creature that was dealt damage this turn" (Bitter Downfall)
+  const lessDamaged = scriptOf(game, o)?.costLessDamaged || 0;
+  const damagedOne = (u) => { const t = game.objects.get(u); return t?.zone === 'battlefield' && (t.damage > 0 || t.deathtouched); };
+  const damagedOk = lessDamaged && (targets ? targets.some(damagedOne) : game.zones.battlefield.some(damagedOne));
   const me = o.controller ?? o.owner;
   const opps = (game.players || []).filter((p) => !p.lost && p.id !== me);
   let n = !rule ? 0 : rule === 'perCreature' ? game.zones.battlefield.filter((u) => /\bCreature\b/.test(characteristics(game, game.objects.get(u)).type)).length
@@ -561,6 +565,7 @@ function reduced(game, o, cost, face = 0, targets = null) {
     cost = { ...cost, generic: cost.generic + coloured, pips: cost.pips.filter((x) => x.kind !== 'mana') };
   }
   if (tappedOk) n += lessTapped;
+  if (damagedOk) n += lessDamaged;
   const lessIf = scriptOf(game, o)?.costLessIf; // "costs {1} less to cast if you control a creature with a +1/+1 counter on it"
   if (lessIf && checkIf(game, lessIf.if, { controller: me, source: o.uid })) n += lessIf.n;
   // Kasmina, Enigmatic Mentor: "Spells your opponents cast that target a creature or planeswalker you control cost {2} more to cast."

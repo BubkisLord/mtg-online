@@ -76,6 +76,12 @@ function insert(list, uid, zone, index) {
 // leaving the battlefield, which cease to exist. Returns { obj (new or null), old }.
 export function moveObject(game, old, to, { index = null, faceDown = false, controller = null, by = null, quiet = false, enter = null, sacrifice = false } = {}) {
   const from = old.zone;
+  // "When you play a card this way, Fires of Mount Doom deals 2 damage to each player."
+  if (from === 'exile' && old.playableBy?.onPlay && (to === 'stack' || to === 'battlefield')) {
+    const { damageEach, name } = old.playableBy.onPlay;
+    for (const p of game.players) if (!p.lost) p.life -= damageEach;
+    game.emit?.('note', { text: `${name} deals ${damageEach} damage to each player.` }, { by: null, manual: false });
+  }
   // "If that creature would die this turn, exile it instead" (effects.js exileIfDies, until end of turn)
   if (from === 'battlefield' && to === 'graveyard' && old.temp?.exileIfDies) to = 'exile';
   // What it was, for triggers ("when this dies") and morbid: read before it leaves.
