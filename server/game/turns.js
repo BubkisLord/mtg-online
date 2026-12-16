@@ -20,7 +20,7 @@ export const living = (game) => game.players.filter((p) => !p.lost);
 // the others may move their turn along. The server keeps `connected` / `disconnectedAt` up to date.
 export const AWAY_MS = 60000;
 export const isAway = (p, now = Date.now()) => !p.bot && !p.connected && now - (p.disconnectedAt || 0) >= AWAY_MS;
-const emptyPools = (game) => { for (const p of game.players) for (const k of Object.keys(p.manaPool)) p.manaPool[k] = 0; };
+const emptyPools = (game) => { for (const p of game.players) { for (const k of Object.keys(p.manaPool)) p.manaPool[k] = 0; p.manaOnly = []; } };
 
 // Untap a player's permanents, as their untap step (or the Untap all button) does. A tapped
 // permanent with a stun counter stays tapped and loses one stun counter instead (rule 122.1d);

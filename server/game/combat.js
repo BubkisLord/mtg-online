@@ -13,7 +13,7 @@
 import { monarchChanged, regenStops } from './effects.js';
 import { GameError } from './errors.js';
 import { staticsOf, lifeGained, cantLose } from './statics.js';
-import { parseCost, solve, manaSources, sourcesFor, applyPayment } from './mana.js';
+import { parseCost, solve, manaSources, sourcesFor, applyPayment, poolFor } from './mana.js';
 import { moveObject } from './zones.js';
 import { record } from './triggers.js';
 import { takeInitiativeNow } from './dungeons.js';
@@ -551,7 +551,7 @@ function declareAttackers(game, p) {
   let paidTax = '';
   if (tax) {
     const cost = parseCost(`{${tax}}`);
-    const pay = solve(cost, { pool: p.manaPool, sources: sourcesFor(game, manaSources(game, p.id), null), life: p.life, x: 0 });
+    const pay = solve(cost, { pool: poolFor(game, p), sources: sourcesFor(game, manaSources(game, p.id), null), life: p.life, x: 0 });
     if (!pay) throw new GameError(`Attacking costs ${taxed.join(' and ')}: not enough mana. Take some attackers back.`);
     applyPayment(game, p, pay);
     paidTax = ` ${p.name} paid ${taxed.join(' and ')}.`;

@@ -497,7 +497,7 @@ test('Jace, Architect of Thought: −2 the opponent splits, I pick a pile', () =
   assert.ok(g.playerById(me).emblems.some((e) => e.untilYourTurn));
 });
 
-test('Sarkhan, Fireblood: the two +1s are separate abilities; the second adds two mana of your choice', () => {
+test('Sarkhan, Fireblood: the two +1s are separate abilities; the second adds two mana of your choice, for Dragons only', async () => {
   const { g, a: { id: me } } = playing();
   const u = walker(g, me, 'Sarkhan, Fireblood', 3);
   const abs = g.stateFor(me).mana.abilities[u];
@@ -512,6 +512,11 @@ test('Sarkhan, Fireblood: the two +1s are separate abilities; the second adds tw
   const pool = g.playerById(me).manaPool;
   assert.equal(pool.B, 1); assert.equal(pool.R, 1);
   assert.equal(obj(g, u).counters.loyalty, 4);
+  // only for Dragon spells: abilities and other spells don't see it
+  const { poolFor } = await import('../server/game/mana.js');
+  assert.deepEqual([poolFor(g, g.playerById(me)).B, poolFor(g, g.playerById(me)).R], [0, 0]);
+  const dragon = put(g, me, 'Dragon Test');
+  assert.equal(poolFor(g, g.playerById(me), obj(g, dragon)).R, 1);
 });
 
 test('Sarkhan, Fireblood: −7 makes four 5/5 flying Dragons', () => {

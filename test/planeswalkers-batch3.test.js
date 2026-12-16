@@ -215,11 +215,19 @@ test('Jace, Telepath Unbound +1: −2/−0 until your next turn', () => {
   assert.equal(characteristics(g, obj(g, bears)).power, 2);
 });
 
-test('Jaya Ballard: +1 adds RRR; +1 rummages; −8 lets instants be cast from the graveyard, then exiled', () => {
+test('Jaya Ballard: +1 adds RRR (instants and sorceries only); +1 rummages; −8 lets instants be cast from the graveyard, then exiled', () => {
   const { g, a, b } = playing();
   const u = walker(g, a.id, 'Jaya Ballard', 8);
   use(g, a.id, u, 1, {}, 0);
   assert.equal(g.playerById(a.id).manaPool.R, 3);
+  // only for instants and sorceries: not the Bears' generic, but a Bolt
+  T.lands(g, a.id, 'Forest');
+  const bears = T.toHand(g, a.id, 'Grizzly Bears');
+  T.throwsGame(() => g.act(a.id, { type: 'cast', uid: bears }), /Not enough mana/);
+  T.cast(g, a.id, 'Lightning Bolt', { targets: [b.id] }); resolveAll(g);
+  assert.equal(life(g, b), 17);
+  assert.equal(g.playerById(a.id).manaPool.R, 2);
+  assert.equal(g.playerById(a.id).manaOnly[0].n, 2, 'what is left is still only for instants and sorceries');
   const { g: g2, a: a2, b: b2 } = playing();
   const u2 = walker(g2, a2.id, 'Jaya Ballard', 8);
   use(g2, a2.id, u2, -8);

@@ -630,7 +630,7 @@ export function paymentFor(game, p, o, { face = 0, x = 0, pay = null, cost: cost
   const sources = sourcesFor(game, pickSources(game, p.id, pay), spellOf(game, o, face)).filter((s) => !busy.has(s.uid));
   return {
     cost, face: f, tax: taxFor(game, o),
-    payment: solve(cost, { pool: p.manaPool, sources, life: p.life, x, extraGeneric: taxFor(game, o), demand: demandFor(game, p.id, o.uid) }),
+    payment: solve(cost, { pool: poolFor(game, p, o, face), sources, life: p.life, x, extraGeneric: taxFor(game, o), demand: demandFor(game, p.id, o.uid) }),
   };
 }
 
@@ -640,7 +640,7 @@ export function maxX(game, p, o, face = 0, costStr = null, help = null) {
   const cost = helped(reduced(game, o, parseCost(costStr ?? f?.cost), face), help);
   // convoke creatures also tap for mana: leave out the ones that help
   const busy = new Set(help?.tapped || []);
-  const args = { pool: p.manaPool, sources: sourcesFor(game, manaSources(game, p.id), spellOf(game, o, face)).filter((s) => !busy.has(s.uid)), life: p.life, extraGeneric: taxFor(game, o) };
+  const args = { pool: poolFor(game, p, o, face), sources: sourcesFor(game, manaSources(game, p.id), spellOf(game, o, face)).filter((s) => !busy.has(s.uid)), life: p.life, extraGeneric: taxFor(game, o) };
   if (!solve(cost, { ...args, x: 0 })) return -1;
   if (!cost.x) return 0;
   let x = 0;
@@ -769,9 +769,34 @@ export function castableFor(game, pid) {
   return out;
 }
 
+// Mana with a spending rider ("Spend this mana only to cast instant or sorcery spells", Jaya Ballard;
+// "only on Dragon spells", Sarkhan, Fireblood): part of the pool, noted in p.manaOnly as
+// [{ c, n, only: ['Instant', 'Sorcery'] }]. A cost can use it only when it is for a spell whose type
+// line has one of those words; everything else sees the pool without it.
+export function restrictedFits(game, o, face, only) {
+  if (!o) return false;
+  const card = game.card(o.card);
+  const type = (card?.faces?.length > 1 ? card.faces[face || 0]?.type : null) ?? card?.type ?? card?.faces?.[0]?.type ?? '';
+  return only.some((w) => new RegExp(`\\b${w}\\b`, 'i').test(type));
+}
+export function poolFor(game, p, o = null, face = 0) {
+  if (!p.manaOnly?.length) return p.manaPool;
+  const pool = { ...p.manaPool };
+  for (const r of p.manaOnly) if (!restrictedFits(game, o, face, r.only)) pool[r.c] = Math.max(0, (pool[r.c] || 0) - r.n);
+  return pool;
+}
+// After paying: restricted mana that fits the spell is spent first; what is left can't exceed the pool.
+function spendRestricted(game, p, payment, o, face) {
+  if (!p.manaOnly?.length) return;
+  const used = { ...payment.fromPool };
+  for (const r of p.manaOnly) if (o && restrictedFits(game, o, face, r.only)) { const k = Math.min(r.n, used[r.c] || 0); r.n -= k; used[r.c] = (used[r.c] || 0) - k; }
+  for (const c of Object.keys(p.manaPool)) { let left = p.manaPool[c] || 0; for (const r of p.manaOnly.filter((x) => x.c === c)) { r.n = Math.min(r.n, left); left -= r.n; } }
+  p.manaOnly = p.manaOnly.filter((r) => r.n > 0);
+}
 // Take the payment: mana out of the pool, sources tapped, life paid, extra mana left floating.
-export function applyPayment(game, p, payment) {
+export function applyPayment(game, p, payment, spell = null, face = 0) {
   for (const [c, n] of Object.entries(payment.fromPool)) p.manaPool[c] -= n;
+  spendRestricted(game, p, payment, spell, face);
   for (const [c, n] of Object.entries(payment.float)) p.manaPool[c] += n;
   for (const t of payment.tap) {
     const o = game.objects.get(t.uid);

@@ -77,7 +77,7 @@ export const PW_SCRIPTS = {
 
   'Sarkhan, Fireblood': { status: 'full', activated: [
     L(1, '+1: You may discard a card. If you do, draw a card.', { may: true, do: [{ discard: 1, mark: 'paid' }, { draw: 1, ifMarked: 'paid' }] }),
-    L(1, '+1: Add two mana in any combination of colors. Spend this mana only to cast Dragon spells.', { do: [{ addManaCombo: { n: 2, note: 'spend it only on Dragon spells' } }] }),
+    L(1, '+1: Add two mana in any combination of colors. Spend this mana only to cast Dragon spells.', { do: [{ addManaCombo: { n: 2, note: 'spend it only on Dragon spells', only: ['Dragon'] } }] }),
     L(-7, '−7: Create four 5/5 red Dragon creature tokens with flying.', { do: [{ createToken: { ...token('Dragon', [5, 5], ['R'], 'Creature — Dragon', ['flying']), n: 4 } }] }),
   ] },
 
@@ -310,7 +310,7 @@ export const PW_SCRIPTS = {
     L(-9, '−9: You get an emblem with "Whenever you cast a spell, target opponent mills five cards."', { do: [{ emblem: { text: 'Whenever you cast a spell, target opponent mills five cards.', triggers: [{ on: 'youCast', target: 'opponent', text: 'Target opponent mills five cards.', do: [{ mill: 5, to: 'target' }] }] } }] }),
   ] },
   'Jaya Ballard': { status: 'full', activated: [
-    L(1, '+1: Add {R}{R}{R}. Spend this mana only to cast instant or sorcery spells.', { do: [{ addMana: '{R}{R}{R}' }] }),
+    L(1, '+1: Add {R}{R}{R}. Spend this mana only to cast instant or sorcery spells.', { do: [{ addMana: '{R}{R}{R}', only: ['Instant', 'Sorcery'] }] }),
     L(1, '+1: Discard up to three cards, then draw that many cards.', { do: [{ discardThenDraw: 3 }] }),
     L(-8, '−8: You get an emblem with "You may cast instant and sorcery spells from your graveyard. If a spell cast this way would be put into your graveyard, exile it instead."', { do: [{ emblem: { text: 'You may cast instant and sorcery spells from your graveyard. If a spell cast this way would be put into your graveyard, exile it instead.', static: [{ castInstantSorceryFromYard: true }] } }] }),
   ] },
