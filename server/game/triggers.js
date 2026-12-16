@@ -174,8 +174,9 @@ function collectNow(game, ev, memo) {
   const field = game.zones.battlefield.map((u) => game.objects.get(u));
   // emblems' triggered abilities ("Whenever you cast a spell, this emblem deals 5 damage …"): each acts
   // as a source with no permanent (uid null), controlled by the player who has it
+  // (a trigger stamped with a turn, "until end of turn" (emblemThisTurn), acts only during that turn)
   const emblems = [];
-  for (const p of game.players || []) for (const em of p.lost ? [] : p.emblems || []) for (const t of em.triggers || []) emblems.push({ x: { uid: null, controller: p.id, emblem: true }, card: em.card, t: { ...t, emblem: em.from } });
+  for (const p of game.players || []) for (const em of p.lost ? [] : p.emblems || []) for (const t of em.triggers || []) if (t.turn == null || t.turn === game.turn?.number) emblems.push({ x: { uid: null, controller: p.id, emblem: true }, card: em.card, t: { ...t, emblem: em.from } });
   const each = (on, fn) => {
     for (const o of field) for (const t of triggersOf(game, o)) if (t.on === on && fn(o, t)) add(o.uid, o.card, o.controller, t, ev);
     for (const e of emblems) if (e.t.on === on && fn(e.x, e.t)) add(null, e.card, e.x.controller, e.t, ev);

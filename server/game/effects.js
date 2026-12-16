@@ -215,12 +215,16 @@ function noteDealt(game, src, n) {
 export function dealDamage(game, srcObj, t, n, { controller }) {
   if (n <= 0) return null;
   if (srcObj && pacified(game, srcObj)) return `${game.cardName(srcObj)}'s damage is prevented`;
+  // "Prevent all noncombat damage that would be dealt to you and other permanents you control." (The Wanderer;
+  // this path is noncombat damage only: combat.js deals its own)
+  const sheltered = (pid, uid) => staticsOf(game, pid).some((s) => s.preventNoncombatToYou && s.source !== uid);
   const lifelink = srcObj && srcObj.zone === 'battlefield' && hasKeyword(game, srcObj, 'lifelink');
   const deathtouch = srcObj && srcObj.zone === 'battlefield' && hasKeyword(game, srcObj, 'deathtouch');
   let said;
   if (isPlayerId(game, t)) {
     const p = pl(game, t);
     if (!p) return null;
+    if (sheltered(p.id, null)) return `${n} damage to ${p.name} is prevented`;
     if (playerShielded(game, p.id, n)) return `${n} damage to ${p.name} is prevented`;
     n = cappedDamage(game, p.id, n);
     p.life -= n;
@@ -232,6 +236,7 @@ export function dealDamage(game, srcObj, t, n, { controller }) {
     if (!o || o.zone !== 'battlefield') return null;
     if ((scriptOf0(game, o)?.static || []).some((s) => s.preventDamageToSelf === 'yourTurn' && game.turn?.active === o.controller)) return `${game.cardName(o)}'s damage is prevented`;
     if (o.temp?.shield) return `${game.cardName(o)}'s damage is prevented`;
+    if (sheltered(o.controller, o.uid)) return `damage to ${game.cardName(o)} is prevented`;
     if (o.pacified?.both && pacified(game, o)) return `damage to ${game.cardName(o)} is prevented`; // Dovin, Hand of Control
     if (shieldStops(game, o)) return `a shield counter came off ${game.cardName(o)} instead of ${n} damage`;
     const c = characteristics(game, o);
@@ -894,7 +899,7 @@ export const EFFECTS = {
         if (picked.length) { const so0 = ctx.stackUid && game.objects.get(ctx.stackUid); if (so0) (so0.sacrificedBy ||= []).push(pid); }
         // what was sacrificed, as it last was ("You gain life equal to that creature's toughness")
         const so = ctx.stackUid && game.objects.get(ctx.stackUid);
-        if (so) so.sacrificed = [...(so.sacrificed || []), ...picked.map((u) => { const c = characteristics(game, game.objects.get(u)); return { power: c.power || 0, toughness: c.toughness || 0 }; })];
+        if (so) so.sacrificed = [...(so.sacrificed || []), ...picked.map((u) => { const c = characteristics(game, game.objects.get(u)); return { power: c.power || 0, toughness: c.toughness || 0, mv: manaValueOf(game, game.objects.get(u)) }; })];
         for (const u of picked) moveObject(game, game.objects.get(u), 'graveyard', { by: pid, quiet: true, sacrifice: true });
         if (picked.length) markPaid(game, ctx, eff);
         return `${game.playerName(pid)} sacrificed ${names.join(', ')}`;
@@ -1078,12 +1083,14 @@ export const EFFECTS = {
       const options = top.filter(fits).map((u) => ({ value: u, label: game.cardName(game.objects.get(u)), card: game.objects.get(u).card }));
       if (options.length) {
         const seen = top.map((u) => game.cardName(game.objects.get(u))).join(', ');
-        const words = spec.must ? `Put one of them ${where}` : most > 1 ? `You may put ${most >= 99 ? 'any number of' : `up to ${most}`} ${what === 'any' ? '' : `${what} `}cards from among them ${where}` : `You may put a ${what} card from among them ${where}`;
-        return { wait: { pid: p.id, kind: 'resolve', private: true, ...(spec.must && { must: true }), prompt: hide ? `${ctx.name}: the top ${top.length} cards are ${seen}. Exile one face down (you may play it later); the rest go to the bottom.` : `${ctx.name}: the top ${top.length} cards are ${seen}. ${words}.`, options, min: hide || spec.must ? 1 : 0, max: Math.min(most, options.length) } };
+        const words = spec.min ? `Put ${spec.min} of them ${where}` : spec.must ? `Put one of them ${where}` : most > 1 ? `You may put ${most >= 99 ? 'any number of' : `up to ${most}`} ${what === 'any' ? '' : `${what} `}cards from among them ${where}` : `You may put a ${what} card from among them ${where}`;
+        return { wait: { pid: p.id, kind: 'resolve', private: true, ...(spec.must && { must: true }), prompt: hide ? `${ctx.name}: the top ${top.length} cards are ${seen}. Exile one face down (you may play it later); the rest go to the bottom.` : `${ctx.name}: the top ${top.length} cards are ${seen}. ${words}.`, options, min: spec.min ? Math.min(spec.min, options.length) : hide || spec.must ? 1 : 0, max: Math.min(most, options.length) } };
       }
     }
     const picks = spec.all ? top.filter(fits) : [...new Set((ctx.answer || []).filter((u) => top.includes(u) && fits(u)))].slice(0, most);
     if (!picks.length && (hide || spec.must) && top.some(fits)) picks.push(top.find(fits));
+    // `min`: "Put three of them into your hand" (Dovin, Grand Arbiter): short answers are filled from the top
+    if (spec.min) for (const u of top) if (picks.length < Math.min(spec.min, most) && !picks.includes(u) && fits(u)) picks.push(u);
     if (picks.length > 1) {
       const names = [];
       for (const u of picks) {

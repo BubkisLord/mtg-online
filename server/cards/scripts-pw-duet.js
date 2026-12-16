@@ -320,4 +320,43 @@ export const PW_SCRIPTS_DUET = {
     L(-1, '−1: Create a 2/2 white Samurai creature token with vigilance.', { do: [{ createToken: token('Samurai', [2, 2], ['W'], 'Creature — Samurai', ['vigilance']) }] }),
     L(-2, '−2: Exile target tapped creature. You gain 2 life.', { target: 'creature.tapped', do: [{ exile: true }, { gainLife: 2 }] }),
   ] },
+
+  // ---- Duet batch 8
+  'Jace, Mirror Mage': { status: 'full',
+    triggers: [{ on: 'etb', if: { kicked: true }, text: 'When Jace enters, if Jace was kicked, create a token that’s a copy of Jace, except it’s not legendary and its starting loyalty is 1.', do: [{ copySelfWalkers: { n: 1, loyalty: 1 } }] }],
+    activated: [
+      L(1, '+1: Scry 2.', { do: [{ scry: 2 }] }),
+      L(0, '0: Draw a card and reveal it. Remove a number of loyalty counters equal to that card’s mana value from Jace.', { do: [{ drawRevealLoseLoyalty: true }] }),
+    ] },
+
+  'The Wanderer': { status: 'full',
+    static: [{ preventNoncombatToYou: true }],
+    activated: [
+      L(-2, '−2: Exile target creature with power 4 or greater.', { target: 'creature.power4', do: [{ exile: true }] }),
+    ] },
+
+  'Dovin, Grand Arbiter': { status: 'full', activated: [
+    L(1, '+1: Until end of turn, whenever a creature you control deals combat damage to a player, put a loyalty counter on Dovin.', { do: [{ loyaltyOnHitThisTurn: true }] }),
+    L(-1, '−1: Create a 1/1 colorless Thopter artifact creature token with flying. You gain 1 life.', { do: [{ createToken: token('Thopter', [1, 1], [], 'Artifact Creature — Thopter', ['flying']) }, { gainLife: 1 }] }),
+    L(-7, '−7: Look at the top ten cards of your library. Put three of them into your hand and the rest on the bottom of your library in a random order.', { do: [{ dig: { n: 10, kinds: [], to: 'hand', rest: 'bottom', max: 3, min: 3 } }] }),
+  ] },
+
+  'Kaya, Orzhov Usurper': { status: 'full', activated: [
+    L(1, '+1: Exile up to two target cards from a single graveyard. You gain 2 life if at least one creature card was exiled this way.', { target: 'card', upTo: 2, sameOwner: true, do: [{ exileCardsGainIfCreature: 2 }] }),
+    L(-1, '−1: Exile target nonland permanent with mana value 1 or less.', { target: 'permanent.nonland.mvLe1', do: [{ exile: true }] }),
+    L(-5, '−5: Kaya deals damage to target player equal to the number of cards that player owns in exile and you gain that much life.', { target: 'player', do: [{ drainByExiled: true }] }),
+  ] },
+
+  'Vivien on the Hunt': { status: 'full', activated: [
+    L(2, '+2: You may sacrifice a creature. If you do, search your library for a creature card with mana value equal to 1 plus the sacrificed creature’s mana value, put it onto the battlefield, then shuffle.', { do: [{ sacrificeEach: { filter: 'creature', n: 1, label: 'creature' }, to: 'you', mark: 'paid' }, { searchSacrificedMvPlus: 1, ifMarked: 'paid' }] }),
+    L(1, '+1: Mill five cards, then put any number of creature cards milled this way into your hand.', { do: [{ millThenTake: { n: 5, type: 'Creature' } }] }),
+    L(-1, '−1: Create a 4/4 green Rhino Warrior creature token.', { do: [{ createToken: token('Rhino Warrior', [4, 4], ['G'], 'Creature — Rhino Warrior') }] }),
+  ] },
+
+  'Teferi, Time Raveler': { status: 'full',
+    static: [{ opponentsSorceryOnly: true }],
+    activated: [
+      L(1, '+1: Until your next turn, you may cast sorcery spells as though they had flash.', { do: [emblem('Until your next turn, you may cast sorcery spells as though they had flash.', { untilYourTurn: true, static: [{ flashFor: 'Sorcery' }] })] }),
+      L(-3, '−3: Return up to one target artifact, creature, or enchantment to its owner’s hand. Draw a card.', { target: 'artifact or creature or enchantment', upTo: 1, do: [{ toHand: true }, { draw: 1 }] }),
+    ] },
 };

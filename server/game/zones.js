@@ -452,7 +452,8 @@ export function searchOptions(game, pid, spec) {
   const fits = zoneList(game, 'library', pid).filter((u) => {
     const line = game.card(game.objects.get(u).card)?.type || '';
     return words.every((w) => new RegExp(`\\b${w}\\b`).test(line)) && (!spec.anyOf || spec.anyOf.some((w) => new RegExp(`\\b${w}\\b`).test(line)))
-      && (spec.mvLe == null || manaValueOf(game, game.objects.get(u)) <= spec.mvLe); // "with mana value X or less"
+      && (spec.mvLe == null || manaValueOf(game, game.objects.get(u)) <= spec.mvLe) // "with mana value X or less"
+      && (spec.mvEq == null || manaValueOf(game, game.objects.get(u)) === spec.mvEq); // "with mana value equal to …" (Vivien on the Hunt)
   });
   const seen = new Map();
   return fits.filter((u) => { const c = game.objects.get(u).card; const k = seen.get(c) || 0; if (k >= n) return false; seen.set(c, k + 1); return true; })
@@ -461,7 +462,8 @@ export function searchOptions(game, pid, spec) {
 export const searchWords = (spec) => {
   const n = spec.n || 1;
   const what = spec.anyOf ? [String(spec.type || '').toLowerCase(), spec.anyOf.join(', ').replace(/, ([^,]+)$/, ' or $1')].filter(Boolean).join(' ') : String(spec.type || 'card').toLowerCase();
-  return n > 1 ? `up to ${n} ${what} cards` : `${/^[aeiou]/i.test(what) ? 'an' : 'a'} ${what} card`;
+  const mv = spec.mvEq != null ? ` with mana value ${spec.mvEq}` : '';
+  return n > 1 ? `up to ${n} ${what} cards${mv}` : `${/^[aeiou]/i.test(what) ? 'an' : 'a'} ${what} card${mv}`;
 };
 // The cards found go where the search says (to: 'hand', 'battlefield', 'top' of the library after the
 // shuffle, or a list: the first onto the battlefield, the next into the hand); then the library is shuffled.
