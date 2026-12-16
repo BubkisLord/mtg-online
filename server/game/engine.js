@@ -34,6 +34,7 @@ const DEFAULT_OPTIONS = {
   triggerWindows: 'always', // 'always' (uniform, leaks nothing) or 'canRespond' (faster, leaks a little)
   sandbox: true,           // false: scripted cards only (needed for bots)
   approvedOnly: true,      // only approved decks, unless everyone ticks "allow unapproved"
+  seats: null,             // seats at the table (slots), set by the host; null: the mode's default
 };
 
 export const SAVE_SCHEMA = 1;
@@ -153,18 +154,37 @@ export class Game {
     this.log(`${p.name} ${reason}.`);
   }
 
+  // Seats (slots) at the table before it starts: the host adds or removes them (2-8 within the mode).
+  // options.seats null: not set, so the mode's default (2 for 1v1, 4 otherwise) or however many sit.
+  seatCount() {
+    const m = this.mode;
+    const want = this.options.seats ?? (m.maxPlayers === 2 ? 2 : 4);
+    return Math.min(m.maxPlayers, Math.max(m.minPlayers, want, this.players.length));
+  }
+
+  // How many may sit down: the seats the host set, else anyone up to eight (the mode is checked at start)
+  seatLimit() { return this.options.seats ?? 8; }
+
   setOption(key, value) {
     if (this.phase !== 'lobby') throw new GameError('Options are fixed once the game starts');
     switch (key) {
       case 'mode':
         if (!MODES[value]) throw new GameError('No such mode');
         this.options.mode = value;
+        if (this.options.seats != null) this.options.seats = Math.min(MODES[value].maxPlayers, Math.max(MODES[value].minPlayers, this.options.seats, this.players.length));
         for (const p of this.players) p.ready = false; // a deck legal before may not be now
         break;
       case 'responseWindow': {
         const n = Math.round(Number(value));
         if (!(n >= 2 && n <= 8)) throw new GameError('The response window is 2 to 8 seconds');
         this.options.responseWindow = n;
+        break;
+      }
+      case 'seats': {
+        const n = Math.round(Number(value)), m = this.mode;
+        if (!(n >= m.minPlayers && n <= m.maxPlayers)) throw new GameError(`${m.name} seats ${m.minPlayers === m.maxPlayers ? m.minPlayers : `${m.minPlayers} to ${m.maxPlayers}`} players`);
+        if (n < this.players.length) throw new GameError('Someone is sitting in that seat: remove a player first');
+        this.options.seats = n;
         break;
       }
       case 'triggerWindows':
@@ -205,6 +225,7 @@ export class Game {
     if (this.players.length < m.minPlayers || this.players.length > m.maxPlayers) {
       throw new GameError(`${m.name} needs ${m.minPlayers === m.maxPlayers ? m.minPlayers : `${m.minPlayers}–${m.maxPlayers}`} players`);
     }
+    if (this.options.seats != null && this.players.length < this.options.seats) throw new GameError(`${this.options.seats - this.players.length} seat${this.options.seats - this.players.length === 1 ? ' is' : 's are'} still open: fill or remove them`);
     if (this.players.some((p) => !p.ready)) throw new GameError('Everyone must be ready');
     if (db) this.db = db;
     this.resetTable();

@@ -572,11 +572,13 @@ function renderWaiting() {
   document.title = `Table ${state.code} · MTG Online`;
 
   // seats
-  const n = Math.min(8, Math.max(4, Math.min(m.maxPlayers, state.players.length + 1), state.players.length)); // four seats, more as they fill (up to 8)
+  // the seats (slots) the host set: + adds one, × on an open seat removes it (server: game.seatCount)
+  const n = state.seats ?? Math.max(Math.min(m.maxPlayers, 4), state.players.length);
+  const canRemoveSeat = host && n > Math.max(m.minPlayers, state.players.length);
   const seatsHtml = [];
   for (let i = 0; i < n; i++) {
     const p = state.players[i];
-    if (!p) { seatsHtml.push(i >= m.maxPlayers ? `<div class="seat open unused">${icon('seat')}<span class="seat-open-t">Not used in ${esc(m.name)}</span></div>` : `<div class="seat open">${icon('seat')}<span class="seat-open-t">Open seat</span><button class="link-btn small" data-copy-invite>Copy the invite</button>${host ? '<button class="link-btn small" data-add-bot title="A bot: plays lands and spells, aims removal, attacks, blocks and counters. Set its difficulty (easy, medium, hard) and personality on its seat. Plays a baseline deck unless you pick another.">Add a bot</button>' : ''}</div>`); continue; }
+    if (!p) { seatsHtml.push(i >= m.maxPlayers ? `<div class="seat open unused">${icon('seat')}<span class="seat-open-t">Not used in ${esc(m.name)}</span></div>` : `<div class="seat open">${canRemoveSeat ? `<button class="icon-btn kick" data-remove-seat title="Remove this seat" aria-label="Remove this seat">${icon('x')}</button>` : ''}${icon('seat')}<span class="seat-open-t">Open seat</span><button class="link-btn small" data-copy-invite>Copy the invite</button>${host ? '<button class="link-btn small" data-add-bot title="A bot: plays lands and spells, aims removal, attacks, blocks and counters. Set its difficulty (easy, medium, hard) and personality on its seat. Plays a baseline deck unless you pick another.">Add a bot</button>' : ''}</div>`); continue; }
     const d = p.deck && deckById(p.deck);
     seatsHtml.push(`<div class="seat${p.id === me ? ' you' : ''}${p.ready ? ' ready' : ''}">
       ${p.id === me ? '<span class="tag brass you-tag">You</span>' : ''}
@@ -593,10 +595,13 @@ function renderWaiting() {
       <div class="seat-state">${p.ready ? `<span class="tag ok">${icon('check').replace('<svg', '<svg style="width:12px;height:12px;margin-right:4px"')}Ready</span>` : `<span class="tag">${p.connected ? 'Not ready' : 'Disconnected'}</span>`}</div>
     </div>`);
   }
-  $('seats').style.gridTemplateColumns = `repeat(${n}, minmax(0, 1fr))`;
+  if (host && n < m.maxPlayers) seatsHtml.push(`<button class="seat add-seat" data-add-seat title="Add a seat (up to ${m.maxPlayers})">${icon('plus')}<span class="seat-open-t">Add a seat</span><span class="muted small">${n} of ${m.maxPlayers}</span></button>`);
+  $('seats').style.gridTemplateColumns = `repeat(${Math.min(4, seatsHtml.length)}, minmax(0, 1fr))`;
   $('seats').innerHTML = seatsHtml.join('');
   for (const b of $('seats').querySelectorAll('[data-copy-invite]')) b.onclick = () => copyText($('shareLink').textContent, 'Invite link copied');
   for (const b of $('seats').querySelectorAll('[data-add-bot]')) b.onclick = () => send({ type: 'addBot' });
+  for (const b of $('seats').querySelectorAll('[data-add-seat]')) b.onclick = () => send({ type: 'option', key: 'seats', value: n + 1 });
+  for (const b of $('seats').querySelectorAll('[data-remove-seat]')) b.onclick = () => send({ type: 'option', key: 'seats', value: n - 1 });
   for (const sel of $('seats').querySelectorAll('[data-bot-set]')) sel.onchange = () => send({ type: 'botSettings', playerId: sel.dataset.bot, [sel.dataset.botSet]: sel.value });
   for (const sel of $('seats').querySelectorAll('[data-bot-deck]')) sel.onchange = () => { if (sel.value) setBotDeck(sel.dataset.botDeck, sel.value); };
   for (const b of $('seats').querySelectorAll('[data-bot-reroll]')) b.onclick = () => {
@@ -721,6 +726,7 @@ function renderFoot() {
   let reason = '';
   if (players.length < m.minPlayers) reason = `${m.name} needs ${m.minPlayers === m.maxPlayers ? '' : 'at least '}${m.minPlayers} players. Waiting for ${m.minPlayers - players.length} more: share the invite.`;
   else if (players.length > m.maxPlayers) reason = `${m.name} is for ${playersRange(m)} players, and ${players.length} are seated. ${host ? 'Pick another mode.' : 'The host needs to pick another mode.'}`;
+  else if (state.options?.seats != null && players.length < state.options.seats) reason = `${state.options.seats - players.length} seat${state.options.seats - players.length === 1 ? ' is' : 's are'} still open. ${host ? 'Share the invite, add a bot, or remove the seat.' : 'Waiting for more players.'}`;
   else if (away.length) reason = `${names(away)} ${away.length === 1 ? 'is' : 'are'} not at the table. ${host ? 'Wait for them, or remove them.' : 'Waiting for them to come back.'}`;
   else if (noDeck.length) reason = `Waiting for ${names(noDeck)} to choose a deck.`;
   else if (notReady.length) reason = `Waiting for ${names(notReady)} to be ready.`;

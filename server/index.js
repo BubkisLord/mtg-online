@@ -475,7 +475,7 @@ wss.on('connection', (ws, req) => {
           if (p && p.account && p.account !== who.player?.id) p = null; // a seat token works only for the account that sat there
           p ||= who.player ? entry.game.players.find((x) => x.account === who.player.id) : null; // your seat, from another tab
           // A full lobby (four seats) can still be watched.
-          const full = !p && entry.game.phase === 'lobby' && entry.game.players.length >= 8;
+          const full = !p && entry.game.phase === 'lobby' && entry.game.players.length >= entry.game.seatLimit();
           if (!p && (msg.spectate || who.spectator || kicked || full || entry.game.phase !== 'lobby')) {
             if (!anyoneHere(entry) && !entry.waiting) throw new GameError('Everyone has left that game');
             attachSpectator(ws, entry, full && !msg.spectate ? 'That table is full: you are watching it' : null);
@@ -506,7 +506,7 @@ wss.on('connection', (ws, req) => {
           const { game } = entry;
           hostOnly(entry, ws, 'add bots');
           if (game.phase !== 'lobby') throw new GameError('Bots can only join before the game starts');
-          if (game.players.length >= game.mode.maxPlayers) throw new GameError(`${game.mode.name} has no open seat`);
+          if (game.players.length >= Math.min(game.mode.maxPlayers, game.seatLimit())) throw new GameError(game.options.seats != null ? 'No open seat: add one first' : `${game.mode.name} has no open seat`);
           let n = 1;
           while (game.players.some((x) => x.name === `Bot ${n}`)) n++;
           const p = game.addPlayer(`Bot ${n}`, { bot: true });
