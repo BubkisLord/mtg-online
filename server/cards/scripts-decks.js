@@ -8,6 +8,14 @@ const GOBLIN = { name: 'Goblin', pt: [1, 1], colors: ['R'], types: 'Token Creatu
 const ZOMBIE = { name: 'Zombie', pt: [2, 2], colors: ['B'], types: 'Token Creature — Zombie', keywords: [], text: '' };
 const KOBOLD = { name: 'Kobolds of Kher Keep', pt: [0, 1], colors: ['R'], types: 'Token Creature — Kobold', keywords: [], text: '' };
 const BASICS = ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest'];
+const tok = (name, colors, pt = [1, 1], extra = {}) => ({ name, pt, colors, types: `Token ${extra.artifact ? 'Artifact ' : ''}Creature — ${name}`, keywords: extra.keywords || [], text: extra.text || '' });
+const WARRIOR = tok('Warrior', ['R']);
+const HUMAN = tok('Human', ['W']);
+const RAT = tok('Rat', ['B']);
+const FLYING_SPIRIT = tok('Spirit', ['W'], [1, 1], { keywords: ['flying'], text: 'Flying' });
+const THOPTER = tok('Thopter', [], [1, 1], { artifact: true, keywords: ['flying'], text: 'Flying' });
+const ELEMENTAL = tok('Elemental', ['R'], [1, 1], { keywords: ['haste'], text: 'Haste' });
+const HAS_COMMANDER = { control: 'permanent.you.commander' };
 const PAGE4 = { selfCounters: { kind: 'page', n: 4 } };
 const BLOODLINE3 = { selfCounters: { kind: 'bloodline', n: 3 } };
 
@@ -112,4 +120,53 @@ export const DECK_SCRIPTS = {
     triggers: [{ on: 'yourUpkeep', if: 'greatestMvArtifact', text: 'At the beginning of your upkeep, if you control the artifact with the greatest mana value or tied for the greatest mana value, draw a card.', do: [{ draw: 1 }] }] },
   "Tamiyo's Logbook": { status: 'full', activated: [{ cost: '{5}{U}, {T}', less: { forEach: 'artifact.you.other' }, text: '{5}{U}, {T}: Draw a card. This ability costs {1} less to activate for each other artifact you control.', do: [{ draw: 1 }] }] },
   'Shimmer Myr': { status: 'full', static: [{ flashFor: 'Artifact' }] },
+
+  // ---- Mardu Surge ----
+  'Neriv, Crackling Vanguard': { status: 'full', triggers: [
+    { on: 'etb', text: 'When Neriv enters, create two 1/1 red Goblin creature tokens.', do: [{ createToken: { ...GOBLIN, n: 2 } }] },
+    { on: 'attacks', text: 'Whenever Neriv attacks, exile a number of cards from the top of your library equal to the number of differently named tokens you control. During any turn you attacked with a commander, you may play those cards.', do: [{ nerivExile: true }] },
+  ] },
+  'Ainok Strike Leader': { status: 'full',
+    triggers: [{ on: 'youAttack', if: { attackWithSelfOrCommander: true }, text: 'Whenever you attack with this creature and/or your commander, for each opponent, create a 1/1 red Goblin creature token that’s tapped and attacking that player.', do: [{ attackingTokensEach: GOBLIN }] }],
+    activated: [{ cost: 'sacrifice', text: 'Sacrifice this creature: Creature tokens you control gain indestructible until end of turn.', do: [{ grantKeyword: 'indestructible', to: 'all:permanent.you.creature.token' }] }] },
+  'Ironwill Forger': { status: 'full', triggers: [{ on: 'yourCombat', if: HAS_COMMANDER, target: 'creature.you.nonLegendary', text: 'Lieutenant — At the beginning of combat on your turn, if you control your commander, target nonlegendary creature you control gains myriad until end of turn.', do: [{ grantKeyword: 'myriad' }] }] },
+  'Will of the Mardu': { status: 'full', commanderBoth: true, modes: [
+    { target: 'player', text: 'Create a number of 1/1 red Warrior creature tokens equal to the number of creatures target player controls', do: [{ createToken: { ...WARRIOR, n: { forEach: 'targetPlayerCreatures' } } }] },
+    { target: 'creature', text: 'Will of the Mardu deals damage to target creature equal to the number of creatures you control', do: [{ damage: { forEach: 'creature.you' } }] },
+  ] },
+  'Bone Devourer': { status: 'full', entersWith: { '+1/+1': { forEach: 'creaturesDiedThisTurn' } },
+    triggers: [{ on: 'dies', text: 'When this creature dies, you draw X cards and you lose X life, where X is the number of +1/+1 counters on it.', do: [{ draw: { forEach: 'selfCounters:+1/+1' } }, { loseLife: { forEach: 'selfCounters:+1/+1' } }] }] },
+  'Within Range': { status: 'full', triggers: [
+    { on: 'etb', text: 'When this enchantment enters, create two 1/1 red Warrior creature tokens.', do: [{ createToken: { ...WARRIOR, n: 2 } }] },
+    { on: 'youAttack', text: 'Whenever you attack, each opponent loses life equal to the number of creatures attacking them.', do: [{ attackersDrain: true }] },
+  ] },
+  'Infantry Shield': { status: 'full',
+    static: [{ grant: ['menace'], filter: 'creature.equipped' }],
+    triggers: [{ on: 'attacks', who: 'equipped', text: 'Equipped creature has mobilize X, where X is its power.', do: [{ mobilize: 'subjectPower' }] }] },
+  'Redoubled Stormsinger': { status: 'full', triggers: [{ on: 'attacks', text: 'Whenever this creature attacks, for each creature token you control that entered this turn, create a tapped and attacking token that’s a copy of that token. At the beginning of the next end step, sacrifice those tokens.', do: [{ stormsinger: true }] }] },
+  'Adeline, Resplendent Cathar': { status: 'full', cdaPt: { count: 'creature.you', powerOnly: true },
+    triggers: [{ on: 'youAttack', text: 'Whenever you attack, for each opponent, create a 1/1 white Human creature token that’s tapped and attacking that player or a planeswalker they control.', do: [{ attackingTokensEach: HUMAN }] }] },
+  "Commander's Insignia": { status: 'full', static: [{ anthem: [{ forEach: 'commanderCasts' }, { forEach: 'commanderCasts' }], filter: 'creature.you' }] },
+  'Divine Visitation': { status: 'full', static: [{ tokensAreAngels: true }] },
+  'Twilight Drover': { status: 'full',
+    triggers: [{ on: 'leaves', who: 'creature.token', text: 'Whenever a creature token leaves the battlefield, put a +1/+1 counter on this creature.', do: [{ addCounter: 1, to: 'self' }] }],
+    activated: [{ cost: '{2}{W}', removeCounters: { n: 1, kind: '+1/+1' }, text: '{2}{W}, Remove a +1/+1 counter from this creature: Create two 1/1 white Spirit creature tokens with flying.', do: [{ createToken: { ...FLYING_SPIRIT, n: 2 } }] }] },
+  'Chittering Witch': { status: 'full',
+    triggers: [{ on: 'etb', text: 'When this creature enters, create a number of 1/1 black Rat creature tokens equal to the number of opponents you have.', do: [{ createToken: { ...RAT, n: { forEach: 'opponents' } } }] }],
+    activated: [{ cost: '{1}{B}', sacrificeCost: 'creature.you', target: 'creature', text: '{1}{B}, Sacrifice a creature: Target creature gets -2/-2 until end of turn.', do: [{ pump: [-2, -2] }] }] },
+  'Eliminate the Competition': { status: 'full', additional: { sacrificeX: 'creature.you' }, spell: [{ target: 'creature', count: 'X', do: [{ destroy: true }] }] },
+  'Gix, Yawgmoth Praetor': { status: 'full',
+    triggers: [{ on: 'combatDamagePlayer', who: 'creature', orSelf: true, if: { eventPlayerOpponent: true }, text: 'Whenever a creature deals combat damage to one of your opponents, its controller may pay 1 life. If they do, they draw a card.', do: [{ payLifeDraw: true }] }],
+    activated: [{ cost: '{4}{B}{B}{B}', target: 'opponent', text: '{4}{B}{B}{B}, Discard X cards: Exile the top X cards of target opponent’s library. You may play lands and cast spells from among cards exiled this way without paying their mana costs.', do: [{ gixExile: true }] }] },
+  'Mindblade Render': { status: 'full', triggers: [{ on: 'opponentsHitBy', filter: 'creature.Warrior', text: 'Whenever your opponents are dealt combat damage, if any of that damage was dealt by a Warrior, you draw a card and you lose 1 life.', do: [{ draw: 1 }, { loseLife: 1 }] }] },
+  'Grenzo, Havoc Raiser': { status: 'full', triggers: [{ on: 'combatDamagePlayer', who: 'creature.you', orSelf: true, text: 'Whenever a creature you control deals combat damage to a player, choose one —', modes: [
+    { target: 'creature.defending', text: 'Goad target creature that player controls', do: [{ goad: true }] },
+    { text: 'Exile the top card of that player’s library. Until end of turn, you may cast that card and you may spend mana as though it were mana of any color to cast that spell', do: [{ exileTopOfEventPlayer: true }] },
+  ] }] },
+  'Legion Warboss': { status: 'full', triggers: [{ on: 'yourCombat', text: 'At the beginning of combat on your turn, create a 1/1 red Goblin creature token. That token gains haste until end of turn and attacks this combat if able.', do: [{ createToken: { ...GOBLIN, tempKeywords: ['haste', 'attacksEachCombat'] } }] }] },
+  'Tempt with Vengeance': { status: 'full', spell: [{ do: [{ tempt: { ...ELEMENTAL, n: { forEach: 'X' } } }] }] },
+  'Bitter Triumph': { status: 'full', additional: { discardOrLife: 3 }, spell: [{ target: 'creature|planeswalker', do: [{ destroy: true }] }] },
+  'Loyal Apprentice': { status: 'full', triggers: [{ on: 'yourCombat', if: HAS_COMMANDER, text: 'Lieutenant — At the beginning of combat on your turn, if you control your commander, create a 1/1 colorless Thopter artifact creature token with flying. That token gains haste until end of turn.', do: [{ createToken: { ...THOPTER, tempKeywords: ['haste'] } }] }] },
+  'Thalisse, Reverent Medium': { status: 'full', triggers: [{ on: 'eachEndStep', text: 'At the beginning of each end step, create X 1/1 white Spirit creature tokens with flying, where X is the number of tokens you created this turn.', do: [{ createToken: { ...FLYING_SPIRIT, n: { forEach: 'tokensMadeThisTurn' } } }] }] },
+  'Zurgo Stormrender': { status: 'full', triggers: [{ on: 'leaves', who: 'creature.token.you', text: 'Whenever a creature token you control leaves the battlefield, draw a card if it was attacking. Otherwise, each opponent loses 1 life.', do: [{ draw: 1, onlyIf: { eventIs: 'creature.attacking' } }, { loseLife: 1, to: 'eachOpponent', onlyIf: { eventIsNot: 'creature.attacking' } }] }] },
 };

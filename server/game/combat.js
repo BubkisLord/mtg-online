@@ -392,6 +392,7 @@ function applyDamage(game, p, next, { mode, first }) {
     for (const d of next.dealers || []) record(game, { type: 'combatDamageDealt', uid: d.uid, controller: d.controller });
     // "Whenever one or more creatures you control deal combat damage to a player" (Jace, Cunning Castaway): once per controller
     for (const pid of new Set((next.bySource || []).map((d) => d.controller))) record(game, { type: 'combatDamagePlayers', controller: pid });
+    if (next.bySource?.length) record(game, { type: 'combatDamageHits', hits: next.bySource.map((d) => ({ uid: d.uid, controller: d.controller, player: d.player, snap: game.objects.get(d.uid) })) });
     for (const d of next.bySource || []) {
       record(game, { type: 'combatDamagePlayer', uid: d.uid, controller: d.controller, player: d.player, n: d.n });
       // who this creature hit this turn (Steel Hellkite: "whose controller was dealt combat damage by this creature this turn")
@@ -589,7 +590,8 @@ function declareAttackers(game, p) {
   for (const o of atk) if (!hasKeyword(game, o, 'vigilance')) o.tapped = true;
   for (const o of atk) { o.temp.attacked = true; o.temp.attacks = (o.temp.attacks || 0) + 1; } // "creatures that attacked this turn", "for the first time each turn"
   for (const o of atk) record(game, { type: 'attack', uid: o.uid, defender: o.attacking, ...(o.attackPerm && { defenderPerm: o.attackPerm }), controller: o.controller });
-  if (game.turn) game.turn.attackedWith = (game.turn.attackedWith || 0) + atk.length; // "if you attacked with three or more creatures this turn"
+  if (game.turn) game.turn.attackedWith = (game.turn.attackedWith || 0) + atk.length;
+  if (game.turn && atk.some((o) => o.isCommander)) (game.turn.commanderAttacked ||= {})[p.id] = true; // "during any turn you attacked with a commander" (Neriv) // "if you attacked with three or more creatures this turn"
   record(game, { type: 'attackers', controller: p.id, uids: atk.map((o) => o.uid) }); // "whenever you attack"
   c.defenders = [...new Set(atk.map((o) => o.attacking))];
   const at = (o) => { const t = o.attackPerm && game.objects.get(o.attackPerm); return t ? game.cardName(t) : game.playerName(o.attacking); };

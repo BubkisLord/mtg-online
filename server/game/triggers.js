@@ -223,6 +223,8 @@ function collectNow(game, ev, memo) {
     // "When ~ leaves the battlefield" (its own trigger, read from what it was)
     if (ev.from === 'battlefield' && ev.to !== 'battlefield') {
       for (const t of ev.token ? ev.tokenScript?.triggers || [] : triggersOfCard(game, ev.card, ev.face)) if (t.on === 'leaves') add(ev.oldUid, ev.card, ev.controller, t, { ...ev, subject: ev.oldUid });
+      // "Whenever a creature token (you control) leaves the battlefield" (Twilight Drover, Zurgo Stormrender): read from how it was
+      if (ev.snap) watchers('leaves', ev.snap);
     }
     // revolt ("if a permanent left the battlefield under your control this turn"); "if a Food entered the battlefield under your control this turn"
     if (ev.from === 'battlefield' && ev.to !== 'battlefield' && game.turn) (game.turn.leftUnder ||= {})[ev.controller] = true;
@@ -236,6 +238,7 @@ function collectNow(game, ev, memo) {
       if (/\bElf\b/.test(line)) (game.turn.elfEntered ||= {})[ev.controller] = [...(game.turn.elfEntered?.[ev.controller] || []), ev.newUid];
     }
     if (ev.to === 'battlefield' && ev.token && game.turn) (game.turn.tokenMade ||= {})[ev.controller] = true; // "if you created a token this turn"
+    if (ev.to === 'battlefield' && ev.token && ev.from == null && game.turn) (game.turn.tokensMade ||= {})[ev.controller] = (game.turn.tokensMade[ev.controller] || 0) + 1; // "the number of tokens you created this turn" (Thalisse)
     if (ev.to === 'battlefield' && game.turn && game.objects.get(ev.newUid) && /\bFood\b/.test(characteristics(game, game.objects.get(ev.newUid)).type)) (game.turn.foodEntered ||= {})[ev.controller] = true;
     // "Whenever you sacrifice a Food / a token / a permanent" (`filter` read from what it was)
     if (ev.sacrificed && ev.snap) each('youSacrifice', (x, t) => x.controller === ev.controller && (!t.filter || matches(game, t.filter, ev.snap, { controller: x.controller, source: x.uid })));
@@ -369,6 +372,8 @@ function collectNow(game, ev, memo) {
   // Field Researcher): an emblem trigger that names the creatures' uids
   if (ev.type === 'combatDamageDealt') each('watchedDealsCombatDamage', (x, t) => (t.uids || []).includes(ev.uid));
   // "Whenever one or more creatures you control deal combat damage to a player this turn" (Jace, Cunning Castaway)
+  // "Whenever your opponents are dealt combat damage, if any of that damage was dealt by a Warrior" (Mindblade Render): once per damage step
+  if (ev.type === 'combatDamageHits') each('opponentsHitBy', (x, t) => ev.hits.some((h) => h.player !== x.controller && (!t.filter || (h.snap && matches(game, t.filter, h.snap, { controller: x.controller, source: x.uid })))));
   if (ev.type === 'combatDamagePlayers') each('creaturesYouControlHitPlayer', (x, t) => x.controller === ev.controller && (t.turn == null || t.turn === game.turn?.number));
   if (ev.type === 'targeted') {
     // "When this token becomes the target of a spell, sacrifice it." (Jace, Cunning Castaway's Illusion)
@@ -467,6 +472,9 @@ function checkObjectIf(game, c, ctx) {
   if (c.gainedLife != null) return (game.playerById(me)?.lifeGainedThisTurn || 0) >= c.gainedLife;
   if (c.castNoncreature) return !!game.turn?.noncreatureCast?.[me];
   if (c.yourTurn) return game.turn?.active === me;
+  if (c.eventPlayerOpponent) return !!ctx.event?.player && ctx.event.player !== me; // Gix: "deals combat damage to one of your opponents"
+  // "Whenever you attack with this creature and/or your commander" (Ainok Strike Leader)
+  if (c.attackWithSelfOrCommander) return (ctx.event?.uids || []).some((u) => u === ctx.source || (game.objects.get(u)?.isCommander && game.objects.get(u)?.controller === me));
   if (c.webSlung) return !!game.objects.get(ctx.source)?.webSlung; // "if they were cast using web-slinging"
   if (c.attackedAlone) return game.zones.battlefield.filter((u) => { const o = game.objects.get(u); return o.attacking && o.controller === me; }).length === 1; // "attacks alone"
   if (c.totalPower != null) return game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => o.controller === me && characteristics(game, o).creature).reduce((n, o) => n + Math.max(0, characteristics(game, o).power || 0), 0) >= c.totalPower;
@@ -507,7 +515,7 @@ export function putAbility(game, { source, card, controller, def, event = null, 
   for (const t of targets || []) if (game.objects.get(t)) record(game, { type: 'targeted', uid: t, by: controller, spell: o.uid });
   return o;
 }
-const slimEvent = (ev) => { if (!ev) return null; const { type, player, uid, oldUid, newUid, pid, controller, defender, defenderPerm, spell, subject, n } = ev; return { type, player: player ?? defender ?? pid ?? null, uid: uid ?? newUid ?? oldUid ?? null, controller: controller ?? pid ?? null, spell: spell ?? null, subject: subject ?? null, n: n ?? null, ...(defenderPerm && { defenderPerm }), ...(ev.snap && { snap: ev.snap }), ...(ev.blocker && { blocker: ev.blocker }), ...(defender && { defender }), ...(ev.votes && { votes: ev.votes }) }; };
+const slimEvent = (ev) => { if (!ev) return null; const { type, player, uid, oldUid, newUid, pid, controller, defender, defenderPerm, spell, subject, n } = ev; return { type, player: player ?? defender ?? pid ?? null, uid: uid ?? newUid ?? oldUid ?? null, controller: controller ?? pid ?? null, spell: spell ?? null, subject: subject ?? null, n: n ?? null, ...(defenderPerm && { defenderPerm }), ...(ev.snap && { snap: ev.snap }), ...(ev.blocker && { blocker: ev.blocker }), ...(defender && { defender }), ...(ev.votes && { votes: ev.votes }), ...(ev.uids && { uids: ev.uids }) }; };
 
 // One trigger: straight onto the stack, or a choice first. Returns false when it waits on a choice.
 function place(game, t) {

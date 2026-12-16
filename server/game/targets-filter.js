@@ -125,6 +125,9 @@ export function matches(game, filter, target, ctx = {}) {
     if (q === 'colored') { if (!colorsOf(game, o).length) return false; continue; } // "one or more colors" (All Is Dust)
     if (q === 'blockedWithLegend') { if (!game.turn?.blockedWithLegend?.[o.uid]) return false; continue; } // You Cannot Pass!
     if (q === 'notCommander') { if (o.isCommander) return false; continue; }
+    // mentor: "target attacking creature with lesser power" (than the source)
+    if (q === 'lessPower') { const s = game.objects.get(ctx.source); if (!s || s.zone !== 'battlefield' || !((live(game, o).power ?? 0) < (live(game, s).power ?? 0))) return false; continue; }
+    if (q === 'enteredThisTurn') { if (o.enteredTurn !== (game.turn?.number ?? 0)) return false; continue; } // "that entered this turn"
     if (KEYWORD_WORDS.includes(q)) { if (!live(game, o).keywords.has(q)) return false; continue; }
     const pw = /^power(\d+)$/.exec(q);
     if (pw) { if (!((live(game, o).power ?? 0) >= Number(pw[1]))) return false; continue; }
@@ -244,6 +247,12 @@ export function countOf(game, spec, ctx = {}) {
   // "a card for each tapped creature target player controls" (Tamiyo, the Moon Sage)
   if (spec === 'targetPlayerTappedCreatures') { const t = (ctx.targets || []).find((x) => typeof x === 'string' && game.playerById(x)); return t ? game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => o.controller === t && o.tapped && live(game, o).creature).length : 0; }
   if (spec === 'opponents') return game.players.filter((p) => !p.lost && p.id !== ctx.controller).length;
+  if (spec === 'creaturesDiedThisTurn') return game.turn?.creaturesDied || 0; // "the number of creatures that died this turn"
+  if (spec === 'tokensMadeThisTurn') return game.turn?.tokensMade?.[ctx.controller] || 0; // "the number of tokens you created this turn"
+  // "the number of differently named tokens you control" (Neriv)
+  if (spec === 'differentTokenNames') return new Set(game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => o.token && o.controller === ctx.controller).map((o) => game.cardName(o))).size;
+  // "equal to the number of creatures target player controls" (Will of the Mardu)
+  if (spec === 'targetPlayerCreatures') { const t = (ctx.targets || []).find((x) => typeof x === 'string' && game.playerById(x)); return t ? game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => o.controller === t && live(game, o).creature).length : 0; }
   // how many times the spell (or the permanent it became) was kicked
   // Converge: the colors of mana spent to cast the spell (or the permanent it became)
   // Prossh: "X is the amount of mana spent to cast it"; Hydroid Krasis: "half X, rounded down" (a cast trigger's spell)

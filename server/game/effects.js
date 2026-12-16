@@ -1198,20 +1198,27 @@ export const EFFECTS = {
   // { createToken: { kind: 'Treasure', n, tapped } } for a predefined token (cards/tokens.js); a token
   // may carry its own `script` (an Equipment token's static, a creature token's trigger).
   createToken(game, ctx, raw, eff) {
-    const spec = tokenSpec(raw);
+    let spec = tokenSpec(raw);
     const pid = eff.to === 'targetController' ? ctx.targetControllers?.[0] : eff.to === 'target' ? ctx.targets?.find((t) => isPlayerId(game, t)) : ctx.controller;
     const p = pl(game, pid);
     if (!p) return null;
     // "Until end of turn, if one or more tokens would be created under your control, twice that many …" (Kaya, Geist Hunter)
     const n = (spec.n ?? 1) * (game.turn?.tokenDouble?.[p.id] ? 2 ** game.turn.tokenDouble[p.id] : 1);
     if (!(n > 0)) return `${p.name} created no ${spec.name} tokens`; // "create X tokens" with X = 0
+    // Divine Visitation: "If one or more creature tokens would be created under your control, that many 4/4 white Angel creature tokens with flying and vigilance are created instead."
+    if (/\bCreature\b/.test(spec.types || 'Token Creature') && staticsOf(game, p.id).some((s) => s.tokensAreAngels)) {
+      const keep = Object.fromEntries(['n', 'tapped', 'attacking', 'attackingPlayer', 'sacrificeAtEnd', 'sacrificeAtEndCombat', 'exileAtEnd', 'tempKeywords'].filter((k) => k in spec).map((k) => [k, spec[k]]));
+      spec = { name: 'Angel', pt: [4, 4], colors: ['W'], types: 'Token Creature — Angel', keywords: ['flying', 'vigilance'], text: 'Flying, vigilance', ...keep };
+    }
     for (let i = 0; i < n; i++) {
       const o = newObject(game, { card: null, owner: p.id, controller: p.id, zone: 'battlefield', token: { name: spec.name, pt: spec.pt || null, colors: spec.colors || [], types: spec.types || 'Token Creature', text: spec.text || '', keywords: spec.keywords || [], ...(spec.script && { script: spec.script }) } });
       game.zones.battlefield.push(o.uid);
-      o.summoningSick = true;
+      o.summoningSick = true; o.enteredTurn = game.turn?.number ?? 0;
       if (spec.tapped) o.tapped = true;
       // "tapped and attacking": the player the attack is going to (the trigger's, else the first defender)
-      if (spec.attacking && game.combat) { o.tapped = true; o.attacking = ctx.event?.player && game.playerById(ctx.event.player) ? ctx.event.player : game.combat.defenders?.[0] ?? null; }
+      if (spec.attacking && game.combat) { o.tapped = true; o.attacking = spec.attackingPlayer ?? (ctx.event?.player && game.playerById(ctx.event.player) ? ctx.event.player : game.combat.defenders?.[0] ?? null); }
+      if (spec.tempKeywords) o.temp.keywords = [...new Set([...(o.temp.keywords || []), ...spec.tempKeywords])]; // "That token gains haste until end of turn"
+      if (spec.sacrificeAtEnd) (game.delayed ||= []).push({ step: 'end', afterTurn: -1, controller: p.id, card: null, do: [{ sacrificeUid: o.uid }], text: `${ctx.name}: sacrifice the ${spec.name} token` }); // mobilize: "Sacrifice it at the beginning of the next end step"
       if (spec.sacrificeAtEndCombat) o.sacrificeAtEndCombat = game.turn?.number ?? 0;
       if (spec.exileAtEnd) (game.delayed ||= []).push({ step: 'end', afterTurn: -1, controller: p.id, card: null, do: [{ exileUid: o.uid }], text: `${ctx.name}: exile the ${spec.name} token` }); // "Exile them at the beginning of the next end step"
       (game.trig ||= []).push({ type: 'move', from: null, to: 'battlefield', oldUid: null, newUid: o.uid, card: null, face: 0, controller: p.id, owner: p.id, token: true, creature: /\bCreature\b/.test(o.token.types), land: false, keywords: spec.keywords || [], counters: {} });
@@ -1234,7 +1241,7 @@ export const EFFECTS = {
     if (!army) {
       army = newObject(game, { card: null, owner: p.id, controller: p.id, zone: 'battlefield', token: { name: `${v.type} Army`, pt: ['0', '0'], colors: ['B'], types: `Token Creature — ${v.type} Army`, text: '', keywords: [] } });
       game.zones.battlefield.push(army.uid);
-      army.summoningSick = true;
+      army.summoningSick = true; army.enteredTurn = game.turn?.number ?? 0;
       made = ` (a new ${v.type} Army token)`;
     }
     else if (!new RegExp(`\\b${v.type}\\b`).test(characteristics(game, army).type)) army.addTypes = [...(army.addTypes || []), v.type]; // "It's also a Zombie"
@@ -1767,7 +1774,7 @@ export const EFFECTS = {
       for (let i = 0; i < (n || 1); i++) {
         const o = newObject(game, { card: src.card || null, owner: p.id, controller: p.id, zone: 'battlefield', token: structuredClone(token) });
         game.zones.battlefield.push(o.uid);
-        o.summoningSick = true;
+        o.summoningSick = true; o.enteredTurn = game.turn?.number ?? 0;
         (game.trig ||= []).push({ type: 'move', from: null, to: 'battlefield', oldUid: null, newUid: o.uid, card: o.card, face: 0, controller: p.id, owner: p.id, token: true, creature: c.creature, land: /\bLand\b/.test(c.type), keywords: [...c.keywords], counters: {} });
       }
       out.push(`${p.name} created ${n > 1 ? `${n} tokens that are copies` : 'a token that is a copy'} of ${c.name}`);
@@ -1787,7 +1794,7 @@ export const EFFECTS = {
     for (const opp of game.players.filter((x) => x.id !== p.id && !x.lost)) {
       const o = newObject(game, { card: card.id, owner: p.id, controller: p.id, zone: 'battlefield', token: { name: card.name, pt: null, colors: [...(card.colors || [])], types: `Token ${card.type}`, text: card.text || '', keywords: [...(card.keywords || [])], copy: true, script: { ...(script || {}), triggers: [...(script?.triggers || []), sac] } } });
       game.zones.battlefield.push(o.uid);
-      o.summoningSick = true;
+      o.summoningSick = true; o.enteredTurn = game.turn?.number ?? 0;
       o.temp.keywords = ['haste'];
       o.attacks = opp.id; // it attacks that player this turn if able (the table enforces it by hand)
       (game.trig ||= []).push({ type: 'move', from: null, to: 'battlefield', oldUid: null, newUid: o.uid, card: card.id, face: 0, controller: p.id, owner: p.id, token: true, creature: /\bCreature\b/.test(card.type), land: false, keywords: [...(card.keywords || [])], counters: {} });
@@ -1813,7 +1820,7 @@ export const EFFECTS = {
     const o = newObject(game, { card: card.id, owner: p.id, controller: p.id, zone: 'battlefield', token: { name: card.name, pt: spec.pt || null, colors: [...spec.colors], types: `Token ${card.type}`, text: card.text || '', keywords: [...(card.keywords || [])], copy: true, noCost: true, ...(script && { script }) } });
     if (spec.addType && !new RegExp(`\\b${spec.addType}\\b`).test(card.type)) o.addTypes = [spec.addType];
     game.zones.battlefield.push(o.uid);
-    o.summoningSick = true;
+    o.summoningSick = true; o.enteredTurn = game.turn?.number ?? 0;
     (game.trig ||= []).push({ type: 'move', from: null, to: 'battlefield', oldUid: null, newUid: o.uid, card: card.id, face: 0, controller: p.id, owner: p.id, token: true, creature: /\bCreature\b/.test(card.type), land: false, keywords: [...(card.keywords || [])], counters: {} });
     return `${p.name} created a token copy of ${card.name} (a Zombie)`;
   },

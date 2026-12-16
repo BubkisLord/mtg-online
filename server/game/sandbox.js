@@ -243,9 +243,20 @@ export const SANDBOX = {
     const modeTargets = modes && targetedParts(script).length > 1 ? chooseModeTargets(game, { ...o, face, x }, script, a.targets ?? null, p.id) : null;
     const targets = modeTargets ? [...new Set(modeTargets.flat().filter((t) => t != null))] : script ? chooseTargets(game, { ...o, face, x }, script, Array.isArray(a.targets) && a.targets.length === 1 && Array.isArray(a.targets[0]) ? a.targets[0] : a.targets ?? null, p.id) : null;
     // An additional cost: sacrifice a creature (Village Rites).
-    let sacrificed = null, discarded = null;
+    let sacrificed = null, discarded = null, lifeInstead = 0, sacrificedMany = [];
+    // "As an additional cost to cast this spell, discard a card or pay 3 life." (Bitter Triumph): a card, else the life
+    if (script?.additional?.discardOrLife && a.discard == null) {
+      lifeInstead = script.additional.discardOrLife;
+      if (p.life < lifeInstead) throw new GameError(`Discard a card or pay ${lifeInstead} life for ${name}`);
+    }
+    // "As an additional cost to cast this spell, sacrifice X creatures." (Eliminate the Competition): X is how many
+    if (script?.additional?.sacrificeX) {
+      sacrificedMany = [...new Set(Array.isArray(a.sacrificeMany) ? a.sacrificeMany : [])];
+      if (!sacrificedMany.every((u) => { const s = game.objects.get(u); return s && matches(game, script.additional.sacrificeX, s, { controller: p.id, source: o.uid }); })) throw new GameError(`Choose creatures you control to sacrifice for ${name}`);
+      if (sacrificedMany.length !== x) throw new GameError(`${name}: X is the number of creatures you sacrifice`);
+    }
     // An additional cost: discard a card (another card in your hand).
-    if (script?.additional?.discard) {
+    if (script?.additional?.discard || (script?.additional?.discardOrLife && a.discard != null)) {
       const d = a.discard != null ? game.objects.get(a.discard) : null;
       if (!d || d.zone !== 'hand' || d.owner !== p.id || d.uid === o.uid) throw new GameError(`Choose a card in your hand to discard for ${name}`);
       discarded = d;
@@ -299,6 +310,7 @@ export const SANDBOX = {
         moveObject(game, back, 'hand', { by: p.id });
       }
       if (script?.additional?.xLife && x) p.life -= x;
+      if (lifeInstead) p.life -= lifeInstead;
       if (esc?.life) p.life -= esc.life * esc.times;
       for (const u of escapeExile || []) moveObject(game, game.objects.get(u), 'exile', { by: p.id, quiet: true });
       if (esc?.tap) for (const u of escalated) game.objects.get(u).tapped = true;
@@ -342,6 +354,12 @@ export const SANDBOX = {
       moveObject(game, sacrificed, 'graveyard', { by: p.id, quiet: true, sacrifice: true });
       game.emit('sacrifice', { uid: sacrificed.uid, text: `${p.name} sacrificed ${game.cardName(sacrificed)} to cast ${name}.` }, { by: p.id });
     }
+    for (const u of sacrificedMany) {
+      const s = game.objects.get(u);
+      moveObject(game, s, 'graveyard', { by: p.id, quiet: true, sacrifice: true });
+      game.emit('sacrifice', { uid: u, text: `${p.name} sacrificed ${game.cardName(s)} to cast ${name}.` }, { by: p.id });
+    }
+    if (lifeInstead) game.emit('life', { pid: p.id, delta: -lifeInstead, life: p.life, text: `${p.name} paid ${lifeInstead} life to cast ${name}.` }, { by: p.id });
     const from = o.zone;
     // What it chooses as it enters ("choose a creature type"): kept on the spell until it resolves.
     const copy = typeof a.copy === 'string' ? a.copy.slice(0, 40) : null; // Clone: what it enters as a copy of ('none': itself)
@@ -565,7 +583,7 @@ export const SANDBOX = {
     const made = [];
     for (let i = 0; i < count; i++) {
       const o = newObject(game, { card: ref ? ref.id : null, owner: p.id, zone: 'battlefield', token: { ...token } });
-      game.zones.battlefield.push(o.uid);
+      game.zones.battlefield.push(o.uid); o.enteredTurn = game.turn?.number ?? 0;
       made.push(o.uid);
       // made by hand, it is still created: "whenever you create a token" sees it
       (game.trig ||= []).push({ type: 'move', from: null, to: 'battlefield', oldUid: null, newUid: o.uid, card: o.card, face: 0, controller: p.id, owner: p.id, token: true, creature: /\bCreature\b/.test(token.types), land: /\bLand\b/.test(token.types), keywords: [], counters: {} });

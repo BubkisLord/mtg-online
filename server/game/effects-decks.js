@@ -1,8 +1,9 @@
 // Effects for the cards that finish the library Commander decks and raise the precons (scripts-decks.js).
 import { EFFECTS, dealDamage } from './effects.js';
 import { moveObject, zoneList } from './zones.js';
-import { matches } from './targets-filter.js';
+import { matches, countOf, withAmounts } from './targets-filter.js';
 import { characteristics } from './layers.js';
+import { putCounters } from './counters.js';
 
 // what `pid`'s creatures may attack besides players (combat.js has the same; imported here it would loop)
 const attackablePermanents = (game, pid) => game.zones.battlefield.map((u) => game.objects.get(u)).map((o) => {
@@ -10,6 +11,12 @@ const attackablePermanents = (game, pid) => game.zones.battlefield.map((u) => ga
   const d = /\bPlaneswalker\b/.test(t) ? o.controller : /\bBattle\b/.test(t) ? o.protector : null;
   return d && d !== pid && !game.playerById(d)?.lost ? { uid: o.uid, defender: d } : null;
 }).filter(Boolean);
+const WARRIOR = { name: 'Warrior', pt: [1, 1], colors: ['R'], types: 'Token Creature — Warrior', keywords: [], text: '' };
+const SERVO = { name: 'Servo', pt: [1, 1], colors: [], types: 'Token Artifact Creature — Servo', keywords: [], text: '' };
+const textOf = (game, o) => { const card = o?.card && game.card(o.card); return (o?.face && card?.faces?.[o.face]?.text) || card?.text || o?.token?.text || ''; };
+// a resolving spell's or ability's own scratch state (a choice asked of several players in turn)
+const scratch = (game, ctx, key) => { const r = game.objects.get(ctx.stackUid)?.resolving; return r ? ((r[key] ||= {})) : {}; };
+const opponentsOf = (game, pid) => game.players.filter((p) => !p.lost && p.id !== pid);
 const isLand = (game, o) => /\bLand\b/.test(game.card(o?.card)?.type || '');
 
 export const DECK_EFFECTS = {
@@ -130,4 +137,137 @@ export const DECK_EFFECTS = {
     }
     return `exiled ${game.cardName(obj)} (imprinted on ${ctx.name})`;
   },
+
+  // Mobilize N (keywords.js): N tapped and attacking 1/1 red Warrior tokens, attacking what the creature
+  // attacks, sacrificed at the beginning of the next end step. { mobilize: 'text' } reads N from the
+  // card ("Mobilize 2"); { mobilize: 'subjectPower' } is X = the attacking creature's power (Infantry Shield).
+  mobilize(game, ctx, v) {
+    const sub = game.objects.get(ctx.event?.subject ?? ctx.event?.uid ?? ctx.source);
+    if (!sub || sub.zone !== 'battlefield' || !sub.attacking) return null;
+    const n = v === 'text' ? Number(/mobilize (\d+)/i.exec(textOf(game, sub))?.[1] || 1)
+      : v === 'subjectPower' ? Math.max(0, characteristics(game, sub).power || 0) : withAmounts(game, v, ctx);
+    if (!(n > 0)) return null;
+    return EFFECTS.createToken(game, ctx, { ...WARRIOR, n, tapped: true, attacking: true, attackingPlayer: sub.attacking, sacrificeAtEnd: true }, {});
+  },
+  // Fabricate N: "put N +1/+1 counters on it or create N 1/1 colorless Servo artifact creature tokens"
+  fabricate(game, ctx, v) {
+    const me = game.objects.get(ctx.source);
+    const n = v === 'text' ? Number(/fabricate (\d+)/i.exec(textOf(game, me))?.[1] || 1) : Number(v) || 1;
+    const servos = () => EFFECTS.createToken(game, ctx, { ...SERVO, n }, {});
+    if (!me || me.zone !== 'battlefield') return servos(); // it can't get the counters: the Servos (rule 702.123b)
+    if (ctx.answer) {
+      if (ctx.answer[0] === 'servos') return servos();
+      putCounters(game, me, '+1/+1', n, ctx.controller);
+      return `${game.cardName(me)} got ${n} +1/+1 counter${n === 1 ? '' : 's'} (fabricate)`;
+    }
+    return { wait: { pid: ctx.controller, kind: 'resolve', prompt: `${ctx.name}: fabricate ${n}`, options: [{ value: 'counters', label: `Put ${n} +1/+1 counter${n === 1 ? '' : 's'} on it` }, { value: 'servos', label: `Create ${n} 1/1 Servo${n === 1 ? '' : 's'}` }], min: 1, max: 1 } };
+  },
+  // "for each opponent, create a … token that's tapped and attacking that player" (Adeline, Ainok Strike Leader)
+  attackingTokensEach(game, ctx, token) {
+    if (!game.combat) return null;
+    const said = [];
+    for (const opp of opponentsOf(game, ctx.controller)) { const r = EFFECTS.createToken(game, ctx, { ...token, tapped: true, attacking: true, attackingPlayer: opp.id }, {}); if (r) said.push(`${r} attacking ${opp.name}`); }
+    return said.join('; ') || null;
+  },
+  // Neriv: exile the top N cards (N = differently named tokens you control); you may play them during any
+  // turn you attacked with a commander (mana.js playableFromExile)
+  nerivExile(game, ctx) {
+    const n = countOf(game, 'differentTokenNames', ctx);
+    const names = [];
+    for (const u of zoneList(game, 'library', ctx.controller).slice(0, n)) {
+      const { obj } = moveObject(game, game.objects.get(u), 'exile', { by: null, quiet: true });
+      if (obj) { obj.playableBy = { pid: ctx.controller, turn: game.turn?.number, commanderAttack: true }; names.push(game.cardName(obj)); }
+    }
+    return names.length ? `exiled ${names.join(', ')} (playable during any turn you attacked with a commander)` : 'exiled nothing';
+  },
+  // Within Range: "each opponent loses life equal to the number of creatures attacking them"
+  attackersDrain(game, ctx) {
+    const said = [];
+    for (const opp of opponentsOf(game, ctx.controller)) {
+      const n = game.zones.battlefield.filter((u) => { const o = game.objects.get(u); return o.attacking === opp.id && !o.attackPerm; }).length;
+      if (n) { opp.life -= n; said.push(`${opp.name} lost ${n} life`); }
+    }
+    return said.join(', ') || null;
+  },
+  // Redoubled Stormsinger: "for each creature token you control that entered this turn, create a tapped and
+  // attacking token that's a copy of that token. At the beginning of the next end step, sacrifice those tokens."
+  stormsinger(game, ctx) {
+    const me = game.objects.get(ctx.source);
+    const fresh = game.zones.battlefield.filter((u) => { const o = game.objects.get(u); return o.controller === ctx.controller && o.token && o.enteredTurn === (game.turn?.number ?? 0) && characteristics(game, o).creature; });
+    const said = [];
+    for (const u of fresh) {
+      const before = new Set(game.zones.battlefield);
+      const r = EFFECTS.copyToken(game, { ...ctx, targets: [u] }, 1, { to: 'target' });
+      for (const nu of game.zones.battlefield.filter((x) => !before.has(x))) {
+        const o = game.objects.get(nu);
+        o.tapped = true;
+        if (game.combat) o.attacking = me?.attacking ?? game.combat.defenders?.[0] ?? null;
+        (game.delayed ||= []).push({ step: 'end', afterTurn: -1, controller: ctx.controller, card: null, do: [{ sacrificeUid: nu }], text: `${ctx.name}: sacrifice the copy of ${game.cardName(o)}` });
+      }
+      if (r) said.push(r);
+    }
+    return said.join('; ') || null;
+  },
+  // Tempting offer (Tempt with Vengeance): you create X tokens; each opponent may create X too, and for
+  // each who does, you create X more. { tempt: token } (token n is X)
+  tempt(game, ctx, token) {
+    const st = scratch(game, ctx, 'tempt');
+    const opps = opponentsOf(game, ctx.controller);
+    st.i ??= 0; st.took ??= [];
+    if (ctx.answer && st.i < opps.length) { if (ctx.answer[0] === 'yes') st.took.push(opps[st.i].id); st.i++; }
+    if (st.i < opps.length) {
+      const n = withAmounts(game, token.n, ctx);
+      return { wait: { pid: opps[st.i].id, kind: 'resolve', prompt: `${ctx.name} (tempting offer): create ${n} ${token.name} token${n === 1 ? '' : 's'} too? ${game.playerName(ctx.controller)} then creates ${n} more.`, options: [{ value: 'yes', label: 'Yes, create them' }, { value: 'no', label: 'No' }], min: 1, max: 1 } };
+    }
+    const n = withAmounts(game, token.n, ctx);
+    const said = [EFFECTS.createToken(game, ctx, { ...token, n: n * (1 + st.took.length) }, {})];
+    for (const pid of st.took) said.push(EFFECTS.createToken(game, { ...ctx, controller: pid }, { ...token, n }, {}));
+    return said.filter(Boolean).join('; ');
+  },
+  // Gix: "its controller may pay 1 life. If they do, they draw a card." (the creature that dealt the damage)
+  payLifeDraw(game, ctx) {
+    const sub = ctx.event?.snap || game.objects.get(ctx.event?.subject ?? ctx.event?.uid);
+    const pid = sub?.controller ?? ctx.controller;
+    const p = game.playerById(pid);
+    if (!p || p.lost) return null;
+    if (ctx.answer) {
+      if (ctx.answer[0] !== 'yes' || p.life < 1) return `${p.name} didn't pay`;
+      p.life -= 1;
+      EFFECTS.draw(game, { ...ctx, controller: pid }, 1, {});
+      return `${p.name} paid 1 life and drew a card`;
+    }
+    return { wait: { pid, kind: 'resolve', prompt: `${ctx.name}: pay 1 life to draw a card?`, options: [{ value: 'yes', label: 'Pay 1 life, draw' }, { value: 'no', label: 'No' }], min: 1, max: 1 } };
+  },
+  // Gix's {4}{B}{B}{B} ability: discard X cards, exile the top X of target opponent's library; play them free.
+  // (X is chosen as it resolves: the cards to discard)
+  gixExile(game, ctx) {
+    const opp = (ctx.targets || []).find((t) => game.playerById(t));
+    const hand = zoneList(game, 'hand', ctx.controller);
+    if (!opp) return null;
+    if (!ctx.answer) {
+      if (!hand.length) return 'discarded nothing';
+      return { wait: { pid: ctx.controller, kind: 'resolve', prompt: `${ctx.name}: discard X cards (X is how many of ${game.playerName(opp)}'s cards you exile)`, options: hand.map((u) => ({ value: u, label: game.cardName(game.objects.get(u)), card: game.objects.get(u).card })), min: 0, max: hand.length } };
+    }
+    const picked = ctx.answer.filter((u) => hand.includes(u));
+    for (const u of picked) { moveObject(game, game.objects.get(u), 'graveyard', { by: ctx.controller, quiet: true }); }
+    const names = [];
+    for (const u of zoneList(game, 'library', opp).slice(0, picked.length)) {
+      const { obj } = moveObject(game, game.objects.get(u), 'exile', { by: null, quiet: true });
+      if (obj) { obj.playableBy = { pid: ctx.controller, turn: game.turn?.number, whileExiled: true, free: true }; names.push(game.cardName(obj)); }
+    }
+    return `discarded ${picked.length} and exiled ${names.join(', ') || 'nothing'} (playable free)`;
+  },
+  // Grenzo: "Exile the top card of that player's library. Until end of turn, you may cast that card and you
+  // may spend mana as though it were mana of any color to cast that spell."
+  exileTopOfEventPlayer(game, ctx) {
+    const pid = ctx.event?.player;
+    const u = pid && zoneList(game, 'library', pid)[0];
+    if (!u) return null;
+    const { obj } = moveObject(game, game.objects.get(u), 'exile', { by: null, quiet: true });
+    if (!obj) return null;
+    obj.playableBy = { pid: ctx.controller, turn: game.turn?.number, castOnly: true, anyMana: true };
+    return `exiled ${game.cardName(obj)} (castable this turn)`;
+  },
+  // Bitter Triumph-style "discard a card or pay N life" settled on cast (sandbox.js); nothing at resolution
+  // Eliminate the Competition: "Destroy X target creatures" (X = creatures sacrificed as it was cast)
 };

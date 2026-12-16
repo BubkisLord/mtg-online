@@ -101,7 +101,9 @@ function castInfo(game, me) {
       const esc = modes && scriptFor(game, o, f.face)?.escalate;
       if (esc) f.escalate = { ...esc, ...(esc.tap && { creatures: game.zones.battlefield.filter((u) => { const c = game.objects.get(u); return c.controller === me && !c.tapped && isCreature(game, c); }) }), ...(esc.discard && { hand: zoneList(game, 'hand', me).filter((u) => u !== uid) }) };
       const add = scriptFor(game, o, f.face)?.additional;
-      if (add?.discard) f.discard = zoneList(game, 'hand', me).filter((u) => u !== uid);
+      if (add?.discard || add?.discardOrLife) f.discard = zoneList(game, 'hand', me).filter((u) => u !== uid);
+      if (add?.discardOrLife) f.orLife = add.discardOrLife; // "discard a card or pay 3 life"
+      if (add?.sacrificeX) f.sacrificeX = game.zones.battlefield.filter((u) => matches(game, add.sacrificeX, game.objects.get(u), { controller: me, source: uid })); // "sacrifice X creatures"
       if (add?.sacrifice) f.sacrifice = game.zones.battlefield.filter((u) => matches(game, add.sacrifice, game.objects.get(u), { controller: me, source: uid }));
       // "You may have this creature enter as a copy of …": what it could copy right now
       const clone = scriptFor(game, o, f.face)?.clone;

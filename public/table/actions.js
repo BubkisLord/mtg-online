@@ -202,17 +202,25 @@ export async function castCard(ctx, uid, { to = 'stack', manual = false, anyway 
     chosen = { ...chosen, targets: { ...chosen.targets, min: chosen.targets.x === 'exactly' ? n : 0, max: n } };
     if (n === 0) chosen = { ...chosen, targets: null };
   }
+  // "As an additional cost to cast this spell, sacrifice X creatures": the sacrifices set X, then X targets
+  if (chosen?.sacrificeX) {
+    const s = await ui.pickOnTable(`${chosen.name}: click the creatures to sacrifice (X is how many)`, chosen.sacrificeX.map((u) => ({ value: u, label: targetLabel(state, u, ctx.me) })), { min: 0, max: chosen.sacrificeX.length, okLabel: 'Continue' });
+    if (!s) return;
+    action.sacrificeMany = s;
+    action.x = s.length;
+  }
   if (chosen?.targets && action.to === 'stack' && alt !== 'overload') { // overloaded: "each", no targets
-    const ts = await chooseTargets(ctx, `${chosen.name}: choose ${chosen.targets.max > 1 ? 'targets' : 'a target'}`, chosen.targets, { source: uid });
+    const tsp = chosen.sacrificeX && chosen.targets.x ? { ...chosen.targets, min: Math.min(action.x, chosen.targets.legal.length), max: action.x } : chosen.targets;
+    const ts = tsp.max === 0 ? [] : await chooseTargets(ctx, `${chosen.name}: choose ${tsp.max > 1 ? 'targets' : 'a target'}`, tsp, { source: uid });
     if (!ts) return;
     action.targets = ts;
   }
   // An additional cost: discard a card.
   if (chosen?.discard) {
-    if (!chosen.discard.length) { ui.toast(`${chosen.name} needs another card in your hand to discard`, { kind: 'error' }); return; }
-    const d = await ui.pickOnTable(`${chosen.name}: click a card in your hand to discard`, chosen.discard.map((u) => ({ value: u, label: targetLabel(state, u, ctx.me) })));
+    if (!chosen.discard.length && !chosen.orLife) { ui.toast(`${chosen.name} needs another card in your hand to discard`, { kind: 'error' }); return; }
+    const d = await ui.pickOnTable(`${chosen.name}: click a card in your hand to discard${chosen.orLife ? `, or pay ${chosen.orLife} life` : ''}`, chosen.discard.map((u) => ({ value: u, label: targetLabel(state, u, ctx.me) })), chosen.orLife ? { extras: [{ value: 'life', label: `Pay ${chosen.orLife} life` }] } : {});
     if (!d) return;
-    action.discard = d[0];
+    if (d[0] !== 'life') action.discard = d[0];
   }
   // An additional cost: sacrifice a creature (Village Rites).
   if (chosen?.sacrifice) {
