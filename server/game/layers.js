@@ -264,6 +264,7 @@ function compute(game, o) {
   if (notCreature) { c.creature = false; c.type = c.type.replace(/\s*\bCreature\b/, '').replace(/\s+/g, ' ').trim(); }
   // keyword counters (rule 122.1b): a flying counter gives flying, and so on
   if (onField) for (const k of KEYWORD_WORDS) if (o.counters?.[k] > 0) keywords.add(k);
+  for (const e of (onField && o.untilTurn) || []) if (e.loseKeyword) keywords.delete(e.loseKeyword); // "until your next turn … loses flying" (Mu Yanling, Sky Dancer)
   let [p, t] = o.temp?.pt ? o.temp.pt : anim?.pt ? [...anim.pt] : (f.pt ? f.pt.map(num) : [null, null]);
   // "Equipped creature has base power and toughness 7/7" (a static, layer 7b)
   if (!o.temp?.pt) for (const s of statics) if (s.basePt && matches(game, s.filter, o, s)) [p, t] = s.basePt;

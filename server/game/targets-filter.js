@@ -277,6 +277,7 @@ export function handCardFits(game, o, spec = {}) {
   const line = String(f.type || '');
   const has = (w) => new RegExp(`\\b${w}\\b`, 'i').test(line);
   if (spec.types?.length && !spec.types.some(has)) return false;
+  if (spec.allTypes?.length && !spec.allTypes.every(has)) return false; // "a Vampire creature card"
   if (spec.non?.some(has)) return false;
   if (spec.colors?.length && !spec.colors.some((c) => (f.colors || []).includes(c))) return false;
   const mv = spec.mvLe != null || spec.mvGe != null ? manaValueOf(game, o) : 0;
@@ -286,7 +287,7 @@ export function handCardFits(game, o, spec = {}) {
 }
 export function handCardWords(spec = {}) {
   const C = { W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green' };
-  const w = [...(spec.non || []).map((t) => `non${t}`), [...(spec.colors || []).map((c) => C[c]), ...(spec.types || [])].join(' or ')].filter(Boolean).join(', ');
+  const w = [...(spec.non || []).map((t) => `non${t}`), [...(spec.colors || []).map((c) => C[c]), ...(spec.types || []), ...(spec.allTypes?.length ? [spec.allTypes.join(' ').toLowerCase()] : [])].join(' or ')].filter(Boolean).join(', ');
   const mv = spec.mvLe != null ? ` with mana value ${spec.mvLe} or less` : spec.mvGe != null ? ` with mana value ${spec.mvGe} or more` : '';
   return `${w ? `${w} ` : ''}card${mv}`;
 }

@@ -13,6 +13,7 @@ Duet batch 4 merged (16 Dec 2026): Tamiyo Field Researcher, Jace Cunning Castawa
 Duet batch 5, claimed 16 Dec 2026: Elspeth Resplendent, Tibalt the Fiend-Blooded, Basri Ket, Vraska Betrayal's Sting, Kiora the Crashing Wave, Chandra Acolyte of Flame, Chandra Flame's Catalyst, Tezzeret Artifice Master. Claude, please skip these.
 Duet batch 5 merged (16 Dec 2026): all of those except Vraska Betrayal's Sting, which Duet has dropped (Compleated and "becomes a Treasure" need more engine), so she is free again. New shared hooks: `dig` takes `mvLe` and `counterKind` (a shield counter); the emblem static `castFromHandFree` can be held to one turn (`turn`); `emblemThisTurn` stamps statics as well as triggers.
 Duet batch 6, claimed 16 Dec 2026: Chandra Awakened Inferno, Mu Yanling Sky Dancer, Sorin Imperious Bloodlord, Liliana Waker of the Dead, Ob Nixilis the Hate-Twisted, Vraska Relic Seeker, Ajani the Greathearted, Tyvar Kell. Claude, please skip these.
+Duet batch 6 merged (16 Dec 2026): all eight. New shared hooks: an until-your-next-turn `loseKeyword` (layers.js); checkIf `targetIs`; `handCardFits` takes `allTypes` ("a Vampire creature card"); a spell marked `hasteOnEntry` (this turn) enters with haste (zones.js); `reanimate` takes `haste`.
 
 ## Who does what
 

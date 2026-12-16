@@ -281,4 +281,27 @@ export const PW_DUET_EFFECTS = {
     if (made.length) (game.delayed ||= []).push({ step: 'end', afterTurn: -1, controller: ctx.controller, card: null, do: made.map((u) => ({ sacrificeUid: u })), text: `${ctx.name}: sacrifice the tokens` });
     return said ? `${said}; they're sacrificed at the next end step` : null;
   },
+
+  // ---- batch 6
+  // Liliana, Waker of the Dead +1: "Each player discards a card. Each opponent who can't loses 3 life."
+  // { discardEachOrLose: 3 }: who can't is worked out before anyone discards.
+  discardEachOrLose(game, ctx, n) {
+    const r = game.objects.get(ctx.stackUid)?.resolving || {};
+    r.cantDiscard ??= game.players.filter((p) => !p.lost && p.id !== ctx.controller && !game.zones.byPlayer[p.id].hand.length).map((p) => p.id);
+    const said = EFFECTS.discard(game, ctx, 1, { to: 'eachPlayer' });
+    if (said && typeof said === 'object') return said;
+    const lost = r.cantDiscard.map((pid) => game.players.find((p) => p.id === pid)).filter(Boolean);
+    delete r.cantDiscard;
+    for (const p of lost) { p.life -= n; p.lostLifeThisTurn = true; }
+    return [said, lost.length ? `${lost.map((p) => p.name).join(', ')} lost ${n} life (no card to discard)` : null].filter(Boolean).join('; ') || null;
+  },
+
+  // Tyvar Kell's emblem: "Whenever you cast an Elf spell, it gains haste until end of turn" (the permanent it
+  // becomes has haste this turn, zones.js). { spellGainsHaste: true }
+  spellGainsHaste(game, ctx) {
+    const s = game.objects.get(ctx.event?.uid);
+    if (!s || s.zone !== 'stack') return null;
+    s.hasteOnEntry = game.turn?.number;
+    return `${game.cardName(s)} gains haste until end of turn`;
+  },
 };

@@ -111,6 +111,7 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
       (game.delayed ||= []).push({ step: 'end', afterTurn: -1, controller: obj.controller, card: obj.card, do: [{ bounceUid: obj.uid }], text: `${game.cardName(obj)} returns to its owner's hand (dash)` });
     }
     if (to === 'battlefield' && from === 'stack' && old.x) obj.x = old.x;
+    if (to === 'battlefield' && from === 'stack' && old.hasteOnEntry != null && old.hasteOnEntry === game.turn?.number) obj.temp = { ...obj.temp, keywords: [...(obj.temp?.keywords || []), 'haste'] }; // "it gains haste until end of turn" said of a spell (Tyvar Kell's emblem)
     if (to === 'battlefield' && from === 'stack' && old.webSlung) obj.webSlung = old.webSlung; // "if it was cast using web-slinging" // "When ~ enters, create X tokens"
     if (to === 'battlefield' && from === 'stack' && old.colorsSpent) obj.colorsSpent = old.colorsSpent; // Converge
     if (to === 'battlefield' && from === 'stack' && old.manaSpent) obj.manaSpent = old.manaSpent; // "the amount of mana spent to cast it"
