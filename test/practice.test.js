@@ -18,7 +18,7 @@ import { practiceDecks, practiceDeck, PRACTICE_DECKS } from '../server/practice.
 import { coachTip } from '../public/table/coach-data.js';
 import { entryByKey } from '../public/wiki-data.js';
 import { buildIndex, paths } from '../server/scryfall/index.js';
-import { oracleFixture, tempDir, fixtureDb, signUp } from './helpers.js';
+import { oracleFixture, tempDir, fixtureDb, signUp, freePort } from './helpers.js';
 import { playGame } from './driver.js';
 
 const db = fixtureDb();
@@ -149,7 +149,7 @@ test('attack advice names the keywords that matter, two at most', () => {
 
 // ---------- over the server ----------
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-const PORT = 30000 + Math.floor(Math.random() * 20000);
+const PORT = await freePort();
 const BASE = `http://127.0.0.1:${PORT}`;
 let proc, cookie;
 

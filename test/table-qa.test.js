@@ -14,7 +14,7 @@ import { Game, GameError } from '../server/game/engine.js';
 import { SANDBOX } from '../server/game/sandbox.js';
 import { canSee, isHiddenZone } from '../server/game/zones.js';
 import { buildIndex, paths } from '../server/scryfall/index.js';
-import { fixtureDb, deckOf, tempDir, oracleFixture, signUp, endTurn } from './helpers.js';
+import { fixtureDb, deckOf, tempDir, oracleFixture, signUp, endTurn, freePort } from './helpers.js';
 import { rand } from './seed.js';
 
 const db = fixtureDb();
@@ -332,7 +332,7 @@ test('stateFor in a 4-player Commander game with 60+ permanents takes well under
 // ---------------- the server ----------------
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-const PORT = 30000 + Math.floor(Math.random() * 20000);
+const PORT = await freePort();
 const BASE = `http://127.0.0.1:${PORT}`;
 const dataDir = tempDir('table-qa');
 const gamesDir = path.join(dataDir, 'games');

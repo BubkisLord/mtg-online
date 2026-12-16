@@ -8,10 +8,10 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { buildIndex, paths } from '../server/scryfall/index.js';
-import { oracleFixture, tempDir, fixtureDb, signUp } from './helpers.js';
+import { oracleFixture, tempDir, fixtureDb, signUp, freePort } from './helpers.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-const PORT = 30000 + Math.floor(Math.random() * 20000);
+const PORT = await freePort();
 const BASE = `http://127.0.0.1:${PORT}`;
 const db = fixtureDb();
 const ref = (name) => db.named(name).id;

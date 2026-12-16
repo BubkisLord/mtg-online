@@ -10,10 +10,10 @@ import { fileURLToPath } from 'node:url';
 import WebSocket from 'ws';
 import { readStops } from '../server/profiles-store.js';
 import { buildIndex, paths } from '../server/scryfall/index.js';
-import { tempDir, oracleFixture, signUp } from './helpers.js';
+import { tempDir, oracleFixture, signUp, freePort } from './helpers.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-const PORT = 30000 + Math.floor(Math.random() * 20000);
+const PORT = await freePort();
 const BASE = `http://127.0.0.1:${PORT}`;
 const dataDir = tempDir('stops-saved');
 process.env.MTG_DATA = dataDir; // readStops here reads the server's profiles

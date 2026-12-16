@@ -12,17 +12,16 @@ function copy(v, seen) {
   const done = seen.get(v);
   if (done !== undefined) return done;
   if (Array.isArray(v)) {
-    const n = v.length;
-    const out = new Array(n);
+    const out = v.slice(); // holes stay holes, as structuredClone keeps them
     seen.set(v, out);
-    for (let i = 0; i < n; i++) if (i in v) out[i] = copy(v[i], seen);
+    for (let i = 0; i < out.length; i++) { const x = out[i]; if (typeof x === 'object' && x !== null) out[i] = copy(x, seen); }
     return out;
   }
   const proto = Object.getPrototypeOf(v);
   if (proto === Object.prototype || proto === null) {
-    const out = {};
+    const out = { ...v }; // the fast way to copy the flat part; nested objects are copied below
     seen.set(v, out);
-    for (const k in v) out[k] = copy(v[k], seen); // own keys only: nothing inherited is enumerable
+    for (const k in out) { const x = out[k]; if (typeof x === 'object' && x !== null) out[k] = copy(x, seen); }
     return out;
   }
   if (proto === Map.prototype) {

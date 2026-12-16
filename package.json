@@ -7,7 +7,7 @@
   "main": "server/index.js",
   "scripts": {
     "start": "node server/index.js",
-    "test": "node --test test/",
+    "test": "node scripts/test.mjs",
     "scryfall": "node scripts/scryfall.mjs",
     "precons": "node scripts/import-precons.mjs",
     "baselines": "node scripts/import-baselines.mjs",

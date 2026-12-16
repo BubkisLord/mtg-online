@@ -12,11 +12,11 @@ import WebSocket from 'ws';
 import { Game } from '../server/game/engine.js';
 import { GAMES_GEN } from '../server/games-store.js';
 import { buildIndex, paths } from '../server/scryfall/index.js';
-import { fixtureDb, deckOf, tempDir, oracleFixture, signUp } from './helpers.js';
+import { fixtureDb, deckOf, tempDir, oracleFixture, signUp, freePort } from './helpers.js';
 
 const db = fixtureDb();
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-const PORT = 30000 + Math.floor(Math.random() * 20000);
+const PORT = await freePort();
 const BASE = `http://127.0.0.1:${PORT}`;
 const dataDir = tempDir('empty-games');
 const gamesDir = path.join(dataDir, 'games');

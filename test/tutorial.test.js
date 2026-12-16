@@ -18,7 +18,7 @@ import { practiceDecks, setupTutorial } from '../server/practice.js';
 import { TUTORIAL, GUIDE_STEPS, guideTip, newProgress, saveProgress } from '../public/guide-data.js';
 import { coachTip } from '../public/table/coach-data.js';
 import { buildIndex, paths } from '../server/scryfall/index.js';
-import { oracleFixture, tempDir, fixtureDb, signUp } from './helpers.js';
+import { oracleFixture, tempDir, fixtureDb, signUp, freePort } from './helpers.js';
 
 const db = fixtureDb();
 
@@ -192,7 +192,7 @@ test('practice tips point at what to click', () => {
 
 // ---------- over the server ----------
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-const PORT = 30000 + Math.floor(Math.random() * 20000);
+const PORT = await freePort();
 let proc, cookie;
 
 before(async () => {

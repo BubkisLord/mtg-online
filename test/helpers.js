@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import { toDiscard } from '../server/game/turns.js';
 import { zoneList } from '../server/game/zones.js';
 import os from 'node:os';
+import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildIndex } from '../server/scryfall/index.js';
@@ -13,6 +14,14 @@ export const FIXTURES = path.join(path.dirname(fileURLToPath(import.meta.url)), 
 export const oracleFixture = () => JSON.parse(fs.readFileSync(path.join(FIXTURES, 'scryfall-oracle.json'), 'utf8'));
 export const fixtureDb = () => new CardDB(buildIndex(oracleFixture()));
 export const tempDir = (tag = 'mtg') => fs.mkdtempSync(path.join(os.tmpdir(), `${tag}-`));
+// A port nothing is listening on, from the OS (test files run side by side, so a random pick could clash).
+export function freePort() {
+  return new Promise((resolve, reject) => {
+    const srv = net.createServer();
+    srv.on('error', reject);
+    srv.listen(0, '127.0.0.1', () => { const { port } = srv.address(); srv.close(() => resolve(port)); });
+  });
+}
 
 // A deck object (decks/format.js shape) from card names looked up in a CardDB: { 'Mountain': 20, … }.
 export function deckOf(db, id, counts, { commander = null, format = commander ? 'commander' : 'constructed' } = {}) {
