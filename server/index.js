@@ -475,7 +475,7 @@ wss.on('connection', (ws, req) => {
           if (p && p.account && p.account !== who.player?.id) p = null; // a seat token works only for the account that sat there
           p ||= who.player ? entry.game.players.find((x) => x.account === who.player.id) : null; // your seat, from another tab
           // A full lobby (four seats) can still be watched.
-          const full = !p && entry.game.phase === 'lobby' && entry.game.players.length >= 4;
+          const full = !p && entry.game.phase === 'lobby' && entry.game.players.length >= 8;
           if (!p && (msg.spectate || who.spectator || kicked || full || entry.game.phase !== 'lobby')) {
             if (!anyoneHere(entry) && !entry.waiting) throw new GameError('Everyone has left that game');
             attachSpectator(ws, entry, full && !msg.spectate ? 'That table is full: you are watching it' : null);

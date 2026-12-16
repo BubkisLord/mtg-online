@@ -28,11 +28,12 @@ import { loadMock, applyMock } from './table/mock.js';
 
 const q = new URLSearchParams(location.search);
 const kind = q.get('mock') || '1v1';
-if (!q.has('bare')) document.getElementById('devbar').innerHTML = ['1v1', 'ffa', 'mulligan', 'peek', 'results'].map((k) => `<a href="?mock=${k}" class="${k === kind ? 'on' : ''}">${k}</a>`).join('');
+if (!q.has('bare')) document.getElementById('devbar').innerHTML = ['1v1', 'ffa', 'ffa8', 'mulligan', 'peek', 'results'].map((k) => `<a href="?mock=${k}" class="${k === kind ? 'on' : ''}">${k}</a>`).join('');
 else document.getElementById('devbar').remove();
 
 const world = await loadMock(kind);
 if (q.get('day')) world.state.day = q.get('day'); // ?day=day / ?day=night
+if (q.get('active')) world.state.turn.active = world.state.players[Number(q.get('active'))]?.id ?? world.state.turn.active; // ?active=3: whose turn
 const table = mountTable(document.getElementById('root'), {
   me: world.state.you,
   preview,

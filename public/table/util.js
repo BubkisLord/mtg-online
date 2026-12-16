@@ -13,7 +13,7 @@ export const STEP_LABEL = {
 export const COLORS = ['W', 'U', 'B', 'R', 'G', 'C'];
 export const COLOR_NAME = { W: 'White', U: 'Blue', B: 'Black', R: 'Red', G: 'Green', C: 'Colourless' };
 // seat colours: muted, distinguishable, warm-table friendly
-export const SEAT_HUES = ['#c98a3c', '#4f9a95', '#8b6cc0', '#a9584a'];
+export const SEAT_HUES = ['#c98a3c', '#4f9a95', '#8b6cc0', '#a9584a', '#5f8f4a', '#4a72a8', '#b8667f', '#9a8f3e']; // up to eight seats
 
 export const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 

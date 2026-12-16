@@ -24,8 +24,8 @@ export { STEPS } from './zones.js';
 // A mode is a small settings object: 1v1 and free-for-all share the engine, Commander adds its rules on top.
 export const MODES = {
   '1v1': { id: '1v1', name: '1v1', minPlayers: 2, maxPlayers: 2, life: 20, deckMin: 60, deckExact: null, maxCopies: 4, firstPlayerDraws: false, commander: false },
-  ffa: { id: 'ffa', name: 'Free-for-all', minPlayers: 3, maxPlayers: 4, life: 20, deckMin: 60, deckExact: null, maxCopies: 4, firstPlayerDraws: true, commander: false },
-  commander: { id: 'commander', name: 'Commander', minPlayers: 2, maxPlayers: 4, life: 40, deckMin: 100, deckExact: 100, maxCopies: 1, firstPlayerDraws: true, commander: true, commanderDamage: 21, freeMulligan: true },
+  ffa: { id: 'ffa', name: 'Free-for-all', minPlayers: 3, maxPlayers: 8, life: 20, deckMin: 60, deckExact: null, maxCopies: 4, firstPlayerDraws: true, commander: false },
+  commander: { id: 'commander', name: 'Commander', minPlayers: 2, maxPlayers: 8, life: 40, deckMin: 100, deckExact: 100, maxCopies: 1, firstPlayerDraws: true, commander: true, commanderDamage: 21, freeMulligan: true },
 };
 
 const DEFAULT_OPTIONS = {
@@ -131,7 +131,7 @@ export class Game {
   // ---------- lobby ----------
   addPlayer(name, { bot = false, account = null } = {}) {
     if (this.phase !== 'lobby') throw new GameError('The game has already started');
-    if (this.players.length >= 4) throw new GameError('The table is full');
+    if (this.players.length >= 8) throw new GameError('The table is full (eight players)');
     const p = {
       id: `p${crypto.randomBytes(4).toString('hex')}`,
       token: crypto.randomBytes(12).toString('hex'),

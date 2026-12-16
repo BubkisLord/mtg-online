@@ -15,7 +15,7 @@ test('modes carry the settings from the design table', () => {
   assert.equal(MODES['1v1'].life, 20); assert.equal(MODES['1v1'].firstPlayerDraws, false);
   assert.equal(MODES.commander.life, 40); assert.equal(MODES.commander.deckExact, 100); assert.equal(MODES.commander.maxCopies, 1);
   assert.equal(MODES.commander.commanderDamage, 21);
-  assert.deepEqual([MODES.ffa.minPlayers, MODES.ffa.maxPlayers], [3, 4]);
+  assert.deepEqual([MODES.ffa.minPlayers, MODES.ffa.maxPlayers], [3, 8]);
 });
 
 test('house rules are validated; the response window is 2-8 s and defaults to 4', () => {
@@ -55,10 +55,22 @@ test('stateFor never sends seat tokens', () => {
   for (const p of ps) assert.ok(!s.includes(p.token));
 });
 
-test('a table holds at most four players and names are cleaned', () => {
+test('a table holds at most eight players and names are cleaned', () => {
   const g = new Game('X');
   const p = g.addPlayer('<b>Al</b>\u0000ice with a very long name indeed');
   assert.ok(!/[<>\u0000]/.test(p.name)); assert.ok(p.name.length <= 20);
-  for (let i = 0; i < 3; i++) g.addPlayer(`P${i}`);
-  assert.throws(() => g.addPlayer('Fifth'), /full/);
+  for (let i = 0; i < 7; i++) g.addPlayer(`P${i}`);
+  assert.throws(() => g.addPlayer('Ninth'), /full/);
+});
+
+test('up to eight players: a free-for-all of eight starts and passes turns round all of them', async () => {
+  const { table } = await import('./table.js');
+  const { endTurn } = await import('./helpers.js');
+  const T = table({ Forest: 40, 'Grizzly Bears': 20 });
+  const { g } = T.playing(8);
+  assert.equal(g.players.length, 8);
+  const seen = new Set();
+  for (let i = 0; i < 8; i++) { seen.add(g.turn.active); endTurn(g, g.turn.active); }
+  assert.equal(seen.size, 8);
+  assert.equal(MODES.commander.maxPlayers, 8);
 });

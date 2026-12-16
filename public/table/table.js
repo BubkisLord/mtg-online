@@ -1007,11 +1007,24 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     drawTargets();
   }
 
+  // Settings › Maximise the active player: an opponent's turn maximises their board; your own turn goes
+  // back to the board you chose (none by default). Checked as the turn changes, so a click mid-turn sticks.
+  function followActive() {
+    const st = ctx.state, active = st?.turn?.active;
+    if (!ctx.settings.followActive || seatEls.size < 2 || !active || st.phase !== 'playing') { ctx.followedTurn = null; return; }
+    const key = `${st.turn.number}:${active}`;
+    if (ctx.followedTurn === key) return;
+    ctx.followedTurn = key;
+    ctx.zoomPid = active !== selfId() && seatEls.has(active) ? active : (ctx.userZoom && seatEls.has(ctx.userZoom) ? ctx.userZoom : null);
+  }
+
   function layoutSeatsCss() {
+    followActive();
     const n = seatEls.size;
     root.classList.toggle('ffa', n > 1);
     root.classList.toggle('duel', n <= 1);
     el.opps.dataset.n = n;
+    el.opps.classList.toggle('has-zoom', !!ctx.zoomPid);
     for (const [pid, s] of seatEls) {
       s.seat.classList.toggle('zoomed', ctx.zoomPid === pid);
       s.seat.classList.toggle('collapsed', !!ctx.zoomPid && ctx.zoomPid !== pid);
@@ -1605,7 +1618,7 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
       case 'fullControl': return toggleFull();
       case 'autoSkip': return toggleSkip();
       case 'stopPassing': return ctx.send({ type: 'stops', passing: false });
-      case 'zoom': ctx.zoomPid = ctx.zoomPid === t.dataset.pid ? null : t.dataset.pid; layout(); return;
+      case 'zoom': ctx.zoomPid = ctx.zoomPid === t.dataset.pid ? null : t.dataset.pid; ctx.userZoom = ctx.zoomPid; layout(); return;
       case 'settings': return openSettings();
       case 'table-menu': return ui.openMenu([
         { label: 'Settings', icon: ICON.gear, run: () => openSettings() },
@@ -1630,7 +1643,7 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
   el.opps.addEventListener('click', (e) => {
     if (seatEls.size < 2 || e.target.closest('[data-act], .tb-obj')) return;
     const seat = e.target.closest('.tb-seat');
-    if (seat && e.target.closest('.tb-field')) { ctx.zoomPid = ctx.zoomPid === seat.dataset.pid ? null : seat.dataset.pid; layout(); }
+    if (seat && e.target.closest('.tb-field')) { ctx.zoomPid = ctx.zoomPid === seat.dataset.pid ? null : seat.dataset.pid; ctx.userZoom = ctx.zoomPid; layout(); }
   });
   // the bf layer sits above the fields: route clicks on empty felt through
   el.bf.addEventListener('click', (e) => { if (e.target === el.bf) { /* nothing */ } });
@@ -1730,7 +1743,7 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     if (is('close') || e.key === 'Escape') {
       if (ui.escape()) return;
       if (ctx.overlays?.escape()) return;
-      if (ctx.zoomPid) { ctx.zoomPid = null; layout(); return; }
+      if (ctx.zoomPid) { ctx.zoomPid = null; ctx.userZoom = null; layout(); return; }
       ctx.preview?.closePreviews?.();
       return;
     }

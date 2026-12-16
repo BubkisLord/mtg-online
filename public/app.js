@@ -572,7 +572,7 @@ function renderWaiting() {
   document.title = `Table ${state.code} · MTG Online`;
 
   // seats
-  const n = Math.min(4, Math.max(m.maxPlayers, state.players.length));
+  const n = Math.min(8, Math.max(4, Math.min(m.maxPlayers, state.players.length + 1), state.players.length)); // four seats, more as they fill (up to 8)
   const seatsHtml = [];
   for (let i = 0; i < n; i++) {
     const p = state.players[i];

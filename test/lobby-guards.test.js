@@ -18,7 +18,7 @@ const PORT = 30000 + Math.floor(Math.random() * 20000);
 const BASE = `http://127.0.0.1:${PORT}`;
 const dataDir = tempDir('lobby-guards');
 const db = fixtureDb();
-const PEOPLE = ['ann', 'bo', 'cy', 'dee', 'eve'];
+const PEOPLE = ['ann', 'bo', 'cy', 'dee', 'eve', 'fay', 'gus', 'hal', 'ivy'];
 let proc;
 const cookies = {};
 
@@ -111,20 +111,20 @@ test('server: after a rematch the host cannot start while a player is away', asy
   closeAll(ann, bo2);
 });
 
-test('server: a full table seats the fifth person in the stands, with a notice', async () => {
+test('server: a full table (eight) seats the ninth person in the stands, with a notice', async () => {
   const cs = [];
-  for (const who of ['ann', 'bo', 'cy', 'dee']) cs.push(await connect(who));
+  for (const who of ['ann', 'bo', 'cy', 'dee', 'eve', 'fay', 'gus', 'hal']) cs.push(await connect(who));
   cs[0].send({ type: 'create' });
   const { code } = await cs[0].next((m) => m.type === 'joined');
   for (const c of cs.slice(1)) { c.send({ type: 'join', code }); await c.next((m) => m.type === 'joined'); }
-  const eve = await connect('eve');
-  eve.send({ type: 'join', code });
-  const j = await eve.next((m) => m.type === 'joined');
+  const ivy = await connect('ivy');
+  ivy.send({ type: 'join', code });
+  const j = await ivy.next((m) => m.type === 'joined');
   assert.equal(j.spectator, true);
   assert.match(j.notice, /full/);
-  const { state } = await eve.state();
-  assert.equal(state.players.length, 4);
-  closeAll(...cs, eve);
+  const { state } = await ivy.state();
+  assert.equal(state.players.length, 8);
+  closeAll(...cs, ivy);
 });
 
 test('server: spectator sockets are capped per account', async () => {
