@@ -7,6 +7,8 @@ import { scriptByName } from './registry.js';
 import { KEYWORD_LINE, MANA_LINE, stripReminder } from './drafter.js';
 import { handActions } from './hand-actions.js';
 
+// the older werewolves' transform lines (turns.js dayNight)
+const WEREWOLF_LINE = /^At the beginning of each upkeep, if (no spells were cast|a player cast two or more spells) last turn, transform [^.]+\.$/;
 export function scriptStatus(card) {
   if (!card) return 'manual';
   const faces = card.faces?.length > 1 ? card.faces : [card];
@@ -15,7 +17,7 @@ export function scriptStatus(card) {
     const s = scriptByName(f.name, card) || scriptByName(card.name, card);
     if (s) return s.status || 'full';
     const lines = String(f.text ?? card.text ?? '').split('\n').map((l) => l.trim()).filter(Boolean);
-    return lines.every((l) => KEYWORD_LINE(l) || MANA_LINE(l) || !stripReminder(l)) ? 'full' : 'manual';
+    return lines.every((l) => KEYWORD_LINE(l) || MANA_LINE(l) || WEREWOLF_LINE.test(l) || !stripReminder(l)) ? 'full' : 'manual';
   });
   if (per.every((x) => x === 'full')) return 'full';
   if (per.every((x) => x === 'manual')) return 'manual';

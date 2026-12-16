@@ -97,9 +97,47 @@ function enterStep(game, step) {
   if (step === 'cleanup') clearEndOfTurn(game);
 }
 
+// Werewolves. Day and night (rule 726): it becomes day when a daybound permanent appears; as a turn begins,
+// day becomes night if last turn's active player cast no spells, and night becomes day if they cast two or more.
+// Daybound permanents show their front at day and their back at night. The older werewolves ("At the
+// beginning of each upkeep, if no spells were cast last turn, transform ~" / "if a player cast two or more
+// spells last turn, transform ~") are done here too, as the turn begins.
+const OLD_WOLF_FRONT = /At the beginning of each upkeep, if no spells were cast last turn, transform/i;
+const OLD_WOLF_BACK = /At the beginning of each upkeep, if a player cast two or more spells last turn, transform/i;
+const faceText = (game, o, i) => game.card(o.card)?.faces?.[i]?.text || '';
+export const isDaybound = (game, o) => !o.token && !!o.card && /\b(Daybound|Nightbound)\b/.test(faceText(game, o, 0) + faceText(game, o, 1));
+export function dayNight(game, lastActive, cast) {
+  const field = game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => o && !o.faceDown);
+  const total = Object.values(cast).reduce((n, k) => n + k, 0);
+  if (game.turn?.number > 1) {
+    const flip = (o, to) => { if ((o.face || 0) === to) return; o.face = to; game.emit('transform', { uid: o.uid, face: to, text: `${game.cardName(o)} transformed.` }, { by: null, manual: false }); };
+    for (const o of field) {
+      if (!o.face && OLD_WOLF_FRONT.test(faceText(game, o, 0)) && total === 0) flip(o, 1);
+      else if (o.face === 1 && OLD_WOLF_BACK.test(faceText(game, o, 1)) && Object.values(cast).some((k) => k >= 2)) flip(o, 0);
+    }
+    if (game.day && lastActive) {
+      const n = cast[lastActive] || 0;
+      const next = game.day === 'day' && n === 0 ? 'night' : game.day === 'night' && n >= 2 ? 'day' : game.day;
+      if (next !== game.day) { game.day = next; game.emit('dayNight', { text: `It became ${next}.` }, { by: null, manual: false }); }
+    }
+  }
+  if (!game.day && field.some((o) => isDaybound(game, o))) { game.day = 'day'; game.emit('dayNight', { text: 'It became day.' }, { by: null, manual: false }); }
+  syncDayNight(game);
+}
+// Daybound permanents match the time of day (also as one enters: zones.js)
+export function syncDayNight(game) {
+  if (!game.day) return;
+  for (const u of game.zones.battlefield) {
+    const o = game.objects.get(u);
+    if (!o || o.faceDown || !isDaybound(game, o)) continue;
+    const want = game.day === 'night' ? 1 : 0;
+    if ((o.face || 0) !== want) { o.face = want; game.emit('transform', { uid: o.uid, face: want, text: `${game.cardName(o)} transformed (it's ${game.day}).` }, { by: null, manual: false }); }
+  }
+}
 function beginTurn(game, pid) {
   const { turn } = game;
   turn.number += 1;
+  const lastActive = turn.active; // whose turn just ended (day/night)
   turn.active = pid;
   game.combat = null;
   const me = game.playerById(pid);
@@ -111,6 +149,7 @@ function beginTurn(game, pid) {
   turn.creatureDied = false;
   turn.humanEntered = {}; turn.elfEntered = {}; turn.drawn = {}; turn.blockedWithLegend = {}; turn.tokenMade = {}; turn.foodEntered = {}; // "this turn" trackers
   turn.preventCombat = false; turn.preventCombatExcept = null;
+  dayNight(game, lastActive, turn.spellsCast || {});
   turn.extraPhases = []; turn.queue = []; turn.resumeTo = null; turn.combats = 0; turn.spellsCast = {}; turn.tokenDouble = {}; turn.creaturesUncounterable = {}; turn.noncreatureCast = {};
   emptyPools(game);
   // goad lasts until the goading player's next turn: this is it
