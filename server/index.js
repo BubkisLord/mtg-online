@@ -682,6 +682,12 @@ server.listen(PORT, HOST, () => {
   console.log(`MTG table listening on http://localhost:${PORT}  (${db.size} cards indexed, ${auth.players.length} accounts)`);
   for (const ip of ifaces) console.log(`  LAN: http://${ip}:${PORT}`);
   console.log('  For play over the internet, forward TCP port', PORT, 'on your router to this machine (HTTPS via Caddy recommended).');
+  // The public address friends join on (asks api.ipify.org once; PUBLIC_IP=0 turns it off)
+  if (process.env.PUBLIC_IP !== '0') {
+    fetch('https://api.ipify.org', { signal: AbortSignal.timeout(4000) }).then((r) => r.text()).then((ip) => {
+      if (/^[\d.]+$|^[\da-f:]+$/i.test(ip.trim())) console.log(`  Public: http://${ip.trim()}:${PORT}   <- send this to your friends (needs the port forward)`);
+    }).catch(() => console.log('  Public IP: could not look it up (offline?)'));
+  }
   // New deck lists from a pull: import them without a manual step (skipped while the card index is empty).
   if (db.size && process.env.LIBRARY_SYNC !== '0') syncLibrary({ dataDir: DATA_DIR }).catch((e) => console.error('Library sync failed:', e.message));
 });
