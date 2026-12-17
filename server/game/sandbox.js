@@ -399,6 +399,7 @@ export const SANDBOX = {
     if (obj && modeTargets) obj.modeTargets = modeTargets;
     if (obj && x) obj.x = x;
     if (obj && colorsSpent) obj.colorsSpent = colorsSpent;
+    if (obj && o.riotFromMana) { obj.riot = true; delete o.riotFromMana; } // riot from the mana spent (Domri, Chaos Bringer)
     if (obj && manaSpent) obj.manaSpent = manaSpent;
     if (obj && alt?.alt === 'escape') obj.escaped = true; // "escapes with …" (zones.js)
     if (obj && kicked) obj.kicked = kicked;

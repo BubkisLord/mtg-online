@@ -30,6 +30,11 @@ export const isSiege = (game, o) => { const c = game.card(o?.card); return !!c &
 import { parseCost, solve, manaSources, sourcesFor, applyPayment, poolFor, costText, isLandType } from './mana.js';
 
 const MAX_SETTLE = 50;
+// Riot gained from somewhere else (Domri, Chaos Bringer's mana): "enters with your choice of a +1/+1 counter or haste"
+const RIOT = { on: 'etb', text: 'Riot (This creature enters with your choice of a +1/+1 counter or haste.)', modes: [
+  { text: 'A +1/+1 counter', do: [{ addCounter: 1, to: 'self' }] },
+  { text: 'Haste', do: [{ keepKeyword: 'haste', to: 'self' }] },
+] };
 export const record = (game, ev) => { (game.trig ||= []).push(ev); };
 
 // ---------------- the scripts of an object ----------------
@@ -174,8 +179,9 @@ function collectNow(game, ev, memo) {
   const field = game.zones.battlefield.map((u) => game.objects.get(u));
   // emblems' triggered abilities ("Whenever you cast a spell, this emblem deals 5 damage …"): each acts
   // as a source with no permanent (uid null), controlled by the player who has it
+  // (a trigger stamped with a turn, "until end of turn" (emblemThisTurn), acts only during that turn)
   const emblems = [];
-  for (const p of game.players || []) for (const em of p.lost ? [] : p.emblems || []) for (const t of em.triggers || []) emblems.push({ x: { uid: null, controller: p.id, emblem: true }, card: em.card, t: { ...t, emblem: em.from } });
+  for (const p of game.players || []) for (const em of p.lost ? [] : p.emblems || []) for (const t of em.triggers || []) if (t.turn == null || t.turn === game.turn?.number) emblems.push({ x: { uid: null, controller: p.id, emblem: true }, card: em.card, t: { ...t, emblem: em.from } });
   const each = (on, fn) => {
     for (const o of field) for (const t of triggersOf(game, o)) if (t.on === on && fn(o, t)) add(o.uid, o.card, o.controller, t, ev);
     for (const e of emblems) if (e.t.on === on && fn(e.x, e.t)) add(null, e.card, e.x.controller, e.t, ev);
@@ -212,6 +218,8 @@ function collectNow(game, ev, memo) {
       // "When this enters": from its own script, even if it has already left again.
       const mine = o ? triggersOf(game, o) : triggersOfCard(game, ev.card, ev.face);
       for (const t of mine) if (t.on === 'etb' && own(t, o)) add(ev.newUid, ev.card, ev.controller, t, { ...ev, subject: ev.newUid });
+      // riot gained from mana spent on it (Domri, Chaos Bringer): the choice as it enters
+      if (o?.riot) add(ev.newUid, ev.card, ev.controller, RIOT, { ...ev, subject: ev.newUid });
       // a Saga enters with a lore counter: its chapter I (and any it starts past; read ahead: only the chapter chosen)
       if (o) for (const t of mine) if (t.on === 'chapter' && t.chapter <= (o.counters?.lore || 0) && t.chapter >= (o.readAhead || 0)) add(ev.newUid, ev.card, ev.controller, t, { ...ev, subject: ev.newUid });
       if (o) watchers('etb', o);

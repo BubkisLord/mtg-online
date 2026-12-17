@@ -131,9 +131,12 @@ export function timingProblem(game, pid, card, f) {
   // 509.1), so the attacker's trick waits until the defenders have chosen. (A defender may still cast
   // while choosing blocks: that prompt is their window, see turns.js pauseAt.)
   if (card && f && pid === game.turn?.active && game.turn.step === 'blockers' && game.combat?.declared && blocksPending(game)) return 'once blockers are declared';
-  if (!card || !f || /\bInstant\b/.test(f.type) || hasFlash(card)) return null;
+  // "Each opponent can cast spells only any time they could cast a sorcery." (Teferi, Time Raveler)
+  const hush = card && f && allStatics(game).some((s) => s.opponentsSorceryOnly && s.controller !== pid);
+  if (!hush && (!card || !f || /\bInstant\b/.test(f.type) || hasFlash(card))) return null;
+  if (!card || !f) return null;
   // "you may cast creature spells as though they had flash" (a static or emblem's `flashFor: 'Creature'`)
-  if (allStatics(game).some((s) => s.flashFor && s.controller === pid && new RegExp(`\\b${s.flashFor}\\b`).test(f.type || ''))) return null;
+  if (!hush && allStatics(game).some((s) => s.flashFor && s.controller === pid && new RegExp(`\\b${s.flashFor}\\b`).test(f.type || ''))) return null;
   const t = game.turn;
   if (t?.active !== pid) return 'only on your own turn';
   if (t.step !== 'main1' && t.step !== 'main2') return 'only in one of your main phases';
@@ -823,10 +826,24 @@ function spendRestricted(game, p, payment, o, face) {
   for (const c of Object.keys(p.manaPool)) { let left = p.manaPool[c] || 0; for (const r of p.manaOnly.filter((x) => x.c === c)) { r.n = Math.min(r.n, left); left -= r.n; } }
   p.manaOnly = p.manaOnly.filter((r) => r.n > 0);
 }
+// Mana with a riot rider (Domri, Chaos Bringer +1: "If that mana is spent on a creature spell, it gains riot"):
+// p.manaRiot [{ c, n }]. A creature spell paid from the pool spends it first and is marked (sandbox.js carries
+// the mark to the stack, zones.js to the battlefield, triggers.js asks); other spends use it only once the
+// rest of that colour is gone.
+function spendRiot(game, p, payment, o, face) {
+  if (!p.manaRiot?.length) return;
+  const creature = o && restrictedFits(game, o, face, ['Creature']);
+  for (const r of p.manaRiot) {
+    const used = payment.fromPool[r.c] || 0;
+    if (creature && used > 0) { if (o) o.riotFromMana = true; r.n -= Math.min(r.n, used); } else r.n = Math.min(r.n, p.manaPool[r.c] || 0);
+  }
+  p.manaRiot = p.manaRiot.filter((r) => r.n > 0);
+}
 // Take the payment: mana out of the pool, sources tapped, life paid, extra mana left floating.
 export function applyPayment(game, p, payment, spell = null, face = 0) {
   for (const [c, n] of Object.entries(payment.fromPool)) p.manaPool[c] -= n;
   spendRestricted(game, p, payment, spell, face);
+  spendRiot(game, p, payment, spell, face);
   for (const [c, n] of Object.entries(payment.float)) p.manaPool[c] += n;
   for (const t of payment.tap) {
     const o = game.objects.get(t.uid);
