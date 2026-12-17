@@ -769,7 +769,7 @@ export const SANDBOX = {
       }
       // Removal, tapping, pumps and goad act on the card itself, every permanent a filter matches
       // ("creatures you control"), or one clicked permanent the card's words allow.
-      case 'destroy': case 'exile': case 'bounce': case 'tap': case 'untap': case 'pump': case 'goad': case 'regenerate': {
+      case 'destroy': case 'exile': case 'bounce': case 'tap': case 'untap': case 'pump': case 'goad': case 'regenerate': case 'double': {
         let to = act.on;
         let targets = [];
         if (act.on === 'self') onField(o.uid, 'it');
@@ -788,6 +788,7 @@ export const SANDBOX = {
           const v = (x) => (x === 'X' ? n : x === '-X' ? -n : x);
           said = [act.pt && runEffect(game, { pump: act.pt.map(v), to }, c), ...act.keywords.map((k) => runEffect(game, { grantKeyword: k, to }, c))].filter(Boolean).join(', ');
         } else if (act.kind === 'regenerate') said = runEffect(game, { regenerate: true, to }, c);
+        else if (act.kind === 'double') said = act.what2 === 'counters' ? runEffect(game, { doubleCounters: true, ...(act.counter && { kind: act.counter }), to }, c) : runEffect(game, { doublePT: { ...(act.toughness && { toughness: true }) }, to }, c);
         else said = runEffect(game, { goad: true, to }, c);
         break;
       }

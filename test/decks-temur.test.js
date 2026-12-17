@@ -69,8 +69,15 @@ test('Thundermane Dragon: cast a power-4 creature from the top of the library, a
   put(g, a.id, 'Thundermane Dragon');
   lands(g, a.id, 'Mountain', 'Mountain', 'Mountain', 'Mountain');
   const lib = zone(g, a.id, 'library');
-  const td = lib.find((u) => named(g, u) === 'Thundermane Dragon');
-  lib.splice(lib.indexOf(td), 1); lib.unshift(td);
+  let td = lib.find((u) => named(g, u) === 'Thundermane Dragon');
+  if (td) lib.splice(lib.indexOf(td), 1);
+  else { // the other copy was in the opening hand (seed-dependent): put it on top instead
+    const hand = zone(g, a.id, 'hand');
+    td = hand.find((u) => named(g, u) === 'Thundermane Dragon');
+    hand.splice(hand.indexOf(td), 1);
+    obj(g, td).zone = 'library';
+  }
+  lib.unshift(td);
   g.act(a.id, { type: 'cast', uid: td }); settle(g);
   const it = g.zones.battlefield.findLast((u) => named(g, u) === 'Thundermane Dragon');
   assert.notEqual(it, undefined);
@@ -380,10 +387,11 @@ test('Will of the Temur: a 4/4 flying Dragon copy, and draw by your greatest man
   assert.match(characteristics(g, cp).type, /Dragon/);
   const g2 = playing(); put(g2.g, g2.a.id, 'Hammerhead Tyrant');
   lands(g2.g, g2.a.id, 'Island', 'Island', 'Island', 'Island', 'Island', 'Island');
+  const will = T.toHand(g2.g, g2.a.id, 'Will of the Temur'); // it may already be in the opening hand (seed-dependent)
   const h2 = zone(g2.g, g2.a.id, 'hand').length;
-  T.cast(g2.g, g2.a.id, 'Will of the Temur', { modes: [1], targets: [[g2.a.id]] }); settle(g2.g);
+  T.cast(g2.g, g2.a.id, 'Will of the Temur', { uid: will, modes: [1], targets: [[g2.a.id]] }); settle(g2.g);
   if (choiceOf(g2.g, g2.a.id)) answer(g2.g, g2.a.id, () => []);
-  assert.equal(zone(g2.g, g2.a.id, 'hand').length, h2 + 6, 'Will came from the library; drew 6 (Hammerhead Tyrant)');
+  assert.equal(zone(g2.g, g2.a.id, 'hand').length, h2 - 1 + 6, 'Will left the hand; drew 6 (Hammerhead Tyrant)');
   assert.ok(h >= 0);
 });
 

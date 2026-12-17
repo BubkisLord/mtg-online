@@ -380,6 +380,18 @@ export function sentence(s, ctx = {}) {
     if (who === 'target') return { second: anyT(m[3]), effects: [fight ? { fight: 'targets' } : { bite: 'targets' }] };
     return { target: anyT(m[3]), effects: [fight ? { fight: who } : { bite: who, to: 'target' }] };
   }
+  // "Double target creature's power and toughness until end of turn", "double the power of each creature
+  // you control until end of turn", "until end of turn, double target creature's power X times"
+  if ((m = /^(until end of turn, )?double (?:the (power(?: and toughness)?) of (.+?)|(.+?)['’]s? (power(?: and toughness)?)|(its|their) (power(?: and toughness)?))( until end of turn)?$/i.exec(s)) && (m[1] || m[8])) {
+    const who = m[3] || m[4] || (m[6] && 'it');
+    const what = m[2] || m[5] || m[7];
+    if (r(who)) return aimed(r(who), [{ doublePT: { ...(/toughness/.test(what) && { toughness: true }) } }]);
+  }
+  // "Double the number of +1/+1 counters on target creature", "… of each kind of counter on it"
+  if ((m = /^double the number of (\+1\/\+1|each kind of|[a-z]+) counters? on (.+)$/i.exec(s)) && r(m[2])) {
+    const kind = /^each kind/i.test(m[1]) ? null : m[1].toLowerCase();
+    return aimed(r(m[2]), [{ doubleCounters: true, ...(kind && { kind }) }]);
+  }
   // "R gets +1/+1 and gains trample until end of turn", "R gain flying and haste until end of turn"
   if ((m = new RegExp(`^(.+?) (?:gets?|get) ([+-]\\d+)/([+-]\\d+)(?: and gains? ${KW_RE}(?:,? and ${KW_RE})?)? until end of turn$`, 'i').exec(s)) && r(m[1])) {
     return aimed(r(m[1]), [{ pump: [Number(m[2]), Number(m[3])] }, ...[m[4], m[5]].filter(Boolean).map((k) => ({ grantKeyword: k.toLowerCase() }))]);
