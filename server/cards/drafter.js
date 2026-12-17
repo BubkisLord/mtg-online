@@ -991,6 +991,51 @@ export function conditionOf(s) {
 // Static abilities: anthems and granted keywords, for your creatures or the equipped one.
 const GRANTABLE = '(skulk|cantBlock|attacksEachCombat|unblockable|flying|haste|vigilance|trample|lifelink|deathtouch|reach|menace|first strike|double strike|indestructible|hexproof|shroud|melee|myriad|evolve|prowess|ward \\{\\d+\\})';
 const SINGULAR = (w) => ({ Elves: 'Elf', Dwarves: 'Dwarf', Wolves: 'Wolf', Werewolves: 'Werewolf', Thieves: 'Thief', Mice: 'Mouse', Octopi: 'Octopus', Harpies: 'Harpy', Allies: 'Ally', Fungi: 'Fungus', Sphinxes: 'Sphinx', Foxes: 'Fox', Lynxes: 'Lynx', Mercenaries: 'Mercenary', Homunculi: 'Homunculus', Djinn: 'Djinn', Phoenixes: 'Phoenix' }[w] || w.replace(/s$/, ''));
+// A granted ability in quotes: "Enchanted land has "{T}: Add one mana of any color."", "Sliver creatures you
+// control have "Whenever this creature …"", "Equipped creature gets +1/+1 and has "{T}: …"", "All Slivers have
+// "{2}: Regenerate this permanent."". A mana ability (grantMana), an activated ability (grantActivated) or a
+// triggered one (grantTriggers), on what the subject names; an optional "As long as …" holds it.
+const GRANT_SUBJECT = (s) => {
+  let m;
+  if (s === '~') return 'creature.self';
+  if ((m = /^(Enchanted|Equipped) (creature|land|permanent|artifact)$/.exec(s))) return `${m[2]}.${m[1].toLowerCase()}`;
+  if ((m = /^All ([A-Z][a-z]+?)s$/.exec(s))) return `permanent.${m[1]}`;
+  if ((m = /^([A-Z][a-z]+?)s you control$/.exec(s)) && !/^(Creature|Artifact|Land|Enchantment|Permanent|Token)$/.test(m[1])) return `permanent.you.${m[1]}`;
+  const f = massFilter(s) || massFilter(s.replace(/^[a-z]/, (c) => c.toUpperCase()));
+  return f && /^(creature|land|artifact|permanent|enchantment)\b/.test(f) ? f : null;
+};
+function grantedAbility(inner, name) {
+  const said = inner.replace(/~/g, 'this creature');
+  inner = inner.replace(/\bthis (?:creature|permanent|artifact|land|token|Equipment)\b/g, '~');
+  let m;
+  if ((m = /^\{T\}: Add (one mana of any colou?r|(?:\{[WUBRGC]\})+)\.$/.exec(inner))) return { grantMana: /^one/.test(m[1]) ? 'any' : m[1].replace(/[{}]/g, '') };
+  if ((m = TRIGGER.exec(inner))) {
+    const ons = triggerOn(m[1]);
+    if (!ons) return null;
+    let rest = m[2], cond = null;
+    const iff = /^if ([^,]+), (.+)$/.exec(rest);
+    if (iff) { cond = conditionOf(iff[1]); if (!cond) return null; rest = iff[2]; }
+    const body = rest[0].toUpperCase() + rest.slice(1);
+    const part = partOf(body, { it: ons.every((o) => !o.who) ? 'self' : 'eventObject', on: ons.map((o) => o.on) });
+    if (!part || (cond && part.if)) return null;
+    return { grantTriggers: ons.map((o) => ({ ...o, ...part, ...(cond && { if: cond }), text: said })) };
+  }
+  const act = activatedLine(inner, name);
+  return act ? { grantActivated: { ...act, text: said } } : null;
+}
+function grantedLine(line, name) {
+  const m = /^(?:[A-Z][a-z]+ — )?(?:As long as ([^,]+), )?(.+?) (?:(gets? [+-]\d+\/[+-]\d+),? and )?(?:has|have) "([^"]+)"$/.exec(line);
+  if (!m) return null;
+  const filter = GRANT_SUBJECT(m[2]);
+  const cond = m[1] ? conditionOf(m[1]) : null;
+  if (!filter || (m[1] && !cond)) return null;
+  const g = grantedAbility(m[4], name);
+  if (!g) return null;
+  const out = [{ ...g, filter }];
+  const pt = m[3] && /([+-]\d+)\/([+-]\d+)/.exec(m[3]);
+  if (pt) out.unshift({ anthem: [Number(pt[1]), Number(pt[2])], filter });
+  return cond ? out.map((b) => ({ ...b, if: cond })) : out;
+}
 function staticLine(line) {
   // "During your turn, ~ has first strike.": the same as "As long as it's your turn"
   if (/^During your turn, /.test(line)) return staticLine(line.replace(/^During your turn, /, "As long as it's your turn, "));
@@ -1589,6 +1634,7 @@ function draftScriptX(card) {
       continue;
     }
     if (!spell && /\bPlaneswalker\b/.test(type) && /^~ can be your commander\.$/.test(line)) continue;
+    if (!spell && (m = grantedLine(line, name))) { (script.static ||= []).push(...m); did = true; continue; }
     if (!spell && (m = staticLine(line))) { (script.static ||= []).push(...m); did = true; continue; }
     if (!spell && (m = activatedLine(line, name))) { (script.activated ||= []).push(m); did = true; continue; }
     if (!spell && (m = TRIGGER.exec(line))) {

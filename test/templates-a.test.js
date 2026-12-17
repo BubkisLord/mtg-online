@@ -5,11 +5,12 @@ import fs from 'node:fs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { table } from './table.js';
-import { oracleFixture, FIXTURES } from './helpers.js';
+import { oracleFixture, FIXTURES, endTurn } from './helpers.js';
 import { buildIndex } from '../server/scryfall/index.js';
 import { CardDB } from '../server/scryfall/cards.js';
 import { scriptStatus } from '../server/cards/status.js';
 import { manaSources } from '../server/game/mana.js';
+import { characteristics } from '../server/game/layers.js';
 
 const CARDS = JSON.parse(fs.readFileSync(`${FIXTURES}/templates-a.json`, 'utf8'));
 const db = new CardDB(buildIndex([...oracleFixture(), ...CARDS]));
@@ -128,4 +129,83 @@ test('Sage of the Beyond: spells cast from exile cost {2} less', () => {
   answerAll(g);
   settle(g);
   assert.ok(!g.zones.battlefield.includes(bear));
+});
+
+// ── Granted abilities in quotes ("Enchanted land has "{T}: …"", "All Slivers have "…"") ──
+test('Gemhide Sliver: every Sliver (its own too) taps for any colour', () => {
+  const { g, a } = playing();
+  const gem = put(g, a.id, 'Gemhide Sliver');
+  const nec = put(g, a.id, 'Necrotic Sliver');
+  for (const u of [gem, nec]) assert.deepEqual(manaSources(g, a.id).find((x) => x.uid === u)?.units, [['W', 'U', 'B', 'R', 'G']], g.cardName(obj(g, u)));
+});
+
+test("Abundant Growth: the enchanted land taps for any colour", () => {
+  const { g, a } = playing();
+  const land = put(g, a.id, 'Forest');
+  const ag = put(g, a.id, 'Abundant Growth');
+  obj(g, ag).attachedTo = land;
+  assert.deepEqual([...manaSources(g, a.id).find((x) => x.uid === land).units[0]].sort(), ['B', 'G', 'R', 'U', 'W']);
+});
+
+test('Squirrel Nest: the enchanted land gains "{T}: Create a 1/1 Squirrel"', () => {
+  const { g, a } = playing();
+  const land = put(g, a.id, 'Forest');
+  const nest = put(g, a.id, 'Squirrel Nest');
+  obj(g, nest).attachedTo = land;
+  const i = T.abilities(g, a.id, land).findIndex((x) => /Squirrel/.test(x.text));
+  assert.ok(i >= 0, 'granted');
+  g.act(a.id, { type: 'activate', uid: land, index: i });
+  settle(g);
+  assert.equal(T.tokens(g, 'Squirrel').length, 1);
+});
+
+test('Necrotic Sliver: any Sliver sacrifices itself to destroy a permanent', () => {
+  const { g, a, b } = playing();
+  put(g, a.id, 'Necrotic Sliver');
+  const gem = put(g, a.id, 'Gemhide Sliver');
+  const bear = put(g, b.id, 'Grizzly Bears');
+  lands(g, a.id, 'Forest', 3);
+  const i = T.abilities(g, a.id, gem).findIndex((x) => /Destroy target permanent/.test(x.text));
+  assert.ok(i >= 0);
+  g.act(a.id, { type: 'activate', uid: gem, index: i, targets: [bear] });
+  settle(g);
+  assert.ok(!g.zones.battlefield.includes(bear), 'destroyed');
+  assert.ok(!g.zones.battlefield.includes(gem), 'the Gemhide Sliver was sacrificed');
+});
+
+test('Taunting Sliver: another Sliver entering goads a creature an opponent controls', () => {
+  const { g, a, b } = playing();
+  put(g, a.id, 'Taunting Sliver');
+  const bear = put(g, b.id, 'Grizzly Bears');
+  put(g, a.id, 'Gemhide Sliver');
+  settle(g);
+  for (let i = 0; i < 4 && g.choices?.length; i++) { const c = g.choices[0]; g.act(c.pid, { type: 'choose', id: c.id, values: [bear] }); settle(g); }
+  assert.ok(obj(g, bear).goadedBy || obj(g, bear).goad || JSON.stringify(obj(g, bear)).includes('goad'), 'goaded');
+});
+
+test('Viridian Longbow: the equipped creature taps to deal 1 damage', () => {
+  const { g, a, b } = playing();
+  const bear = put(g, a.id, 'Grizzly Bears');
+  obj(g, bear).sick = false;
+  const bow = put(g, a.id, 'Viridian Longbow');
+  obj(g, bow).attachedTo = bear;
+  const i = T.abilities(g, a.id, bear).findIndex((x) => /1 damage/.test(x.text));
+  assert.ok(i >= 0);
+  const life = g.playerById(b.id).life;
+  g.act(a.id, { type: 'activate', uid: bear, index: i, targets: [b.id] });
+  settle(g);
+  assert.equal(g.playerById(b.id).life, life - 1);
+});
+
+test('Verdant Embrace: +3/+3 and a Saproling every upkeep', () => {
+  const { g, a, b } = playing();
+  const bear = put(g, a.id, 'Grizzly Bears');
+  const ve = put(g, a.id, 'Verdant Embrace');
+  obj(g, ve).attachedTo = bear;
+  const c = characteristics(g, obj(g, bear));
+  assert.deepEqual([c.power, c.toughness], [5, 5]);
+  endTurn(g, a.id);
+  settle(g);
+  assert.equal(g.zones.battlefield.filter((u) => /Saproling/.test(named(g, u)) && obj(g, u).controller === a.id).length, 1, "on the opponent's upkeep too");
+  void b;
 });
