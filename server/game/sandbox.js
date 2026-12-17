@@ -3,7 +3,7 @@
 // what keeps hidden information hidden and the turn order honest. Every action is logged.
 import { resolveTop } from './stack.js';
 import { GameError } from './errors.js';
-import { ZONES, isHiddenZone, zoneList, newObject, moveObject, drawCards, shuffleLibrary, canSee, cleanType, searchOptions, searchWords, setController, graveyardOptions, graveyardPut, exileCountered } from './zones.js';
+import { ZONES, isHiddenZone, zoneList, newObject, moveObject, drawCards, shuffleLibrary, canSee, cleanType, searchOptions, searchWords, setController, graveyardOptions, graveyardPut, exileCountered, becomeCopy } from './zones.js';
 import { afterBlocks, nextStep, endTurn, playerLeaves, isAway, AWAY_MS, untapPermanents, discardToHandSize } from './turns.js';
 import { maybeBeginPlay } from './mulligan.js';
 import { COMBAT } from './combat.js';
@@ -769,7 +769,7 @@ export const SANDBOX = {
       }
       // Removal, tapping, pumps and goad act on the card itself, every permanent a filter matches
       // ("creatures you control"), or one clicked permanent the card's words allow.
-      case 'destroy': case 'exile': case 'bounce': case 'tap': case 'untap': case 'pump': case 'goad': case 'regenerate': {
+      case 'destroy': case 'exile': case 'bounce': case 'tap': case 'untap': case 'pump': case 'goad': case 'regenerate': case 'double': {
         let to = act.on;
         let targets = [];
         if (act.on === 'self') onField(o.uid, 'it');
@@ -788,6 +788,7 @@ export const SANDBOX = {
           const v = (x) => (x === 'X' ? n : x === '-X' ? -n : x);
           said = [act.pt && runEffect(game, { pump: act.pt.map(v), to }, c), ...act.keywords.map((k) => runEffect(game, { grantKeyword: k, to }, c))].filter(Boolean).join(', ');
         } else if (act.kind === 'regenerate') said = runEffect(game, { regenerate: true, to }, c);
+        else if (act.kind === 'double') said = act.what2 === 'counters' ? runEffect(game, { doubleCounters: true, ...(act.counter && { kind: act.counter }), to }, c) : runEffect(game, { doublePT: { ...(act.toughness && { toughness: true }) }, to }, c);
         else said = runEffect(game, { goad: true, to }, c);
         break;
       }
@@ -921,6 +922,33 @@ export const SANDBOX = {
         break;
       }
       case 'initiative': takeInitiativeNow(game, p.id, card.name); said = `${p.name} takes the initiative`; break;
+      // "… becomes a copy of …" (Mirage Mirror, Cytoshape, Sakashima's Will, Mimeoplasm): what changes (~,
+      // what ~ is attached to, a clicked permanent, or every match) becomes a copy of a clicked permanent or
+      // of a card in a graveyard or exile, until end of turn, until your next turn, or for good
+      case 'becomeCopy': {
+        const ts = Array.isArray(a.targets) ? a.targets : [];
+        if (ts.length !== (act.on === 'pick' ? 2 : 1)) throw new GameError(act.on === 'pick' ? 'Choose what becomes a copy, then what it copies' : 'Choose what to copy');
+        const src = game.objects.get(ts[ts.length - 1]);
+        if (act.from === 'card') {
+          if (!src || !['graveyard', 'exile'].includes(src.zone) || src.faceDown || !src.card) throw new GameError('Choose a card in a graveyard or exile');
+        } else if (!src || src.zone !== 'battlefield' || !matches(game, act.filter, src, { controller: p.id, source: o.uid })) throw new GameError(`Choose ${act.what} on the battlefield`);
+        let subjects;
+        if (act.on === 'self') subjects = [onField(o.uid, '~')];
+        else if (act.on === 'attached') { const t = o.attachedTo && game.objects.get(o.attachedTo); if (!t || t.zone !== 'battlefield') throw new GameError(`${card.name} isn't attached to anything`); subjects = [t]; }
+        else if (act.on === 'pick') {
+          const t = onField(ts[0], act.subjectWhat);
+          if (!matches(game, act.subjectFilter, t, { controller: p.id, source: o.uid })) throw new GameError(`Choose ${act.subjectWhat}`);
+          subjects = [t];
+        } else {
+          const filter = String(act.on).replace(/^all:/, '');
+          subjects = game.zones.battlefield.map((u) => game.objects.get(u)).filter((x) => x.uid !== src.uid && matches(game, filter, x, { controller: p.id, source: o.uid }));
+        }
+        subjects = subjects.filter((x) => x.uid !== src.uid);
+        if (!subjects.length) throw new GameError('Nothing becomes a copy');
+        const spec = { until: act.until || null, ...(act.pt && { pt: act.pt }), ...(act.keywords && { keywords: act.keywords }), ...(act.notLegendary && { notLegendary: true }) };
+        said = subjects.map((x) => becomeCopy(game, x, src, spec, p.id)).join(', ');
+        break;
+      }
       // Monstrosity N (once): +1/+1 counters on ~, and it becomes monstrous
       case 'monstrosity': {
         onField(o.uid, 'it');

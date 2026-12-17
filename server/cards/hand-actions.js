@@ -415,6 +415,22 @@ export function handActions(card, info = null) {
       found.push([m.index, { kind: 'divided', n, creatures, label: `${n ?? 'X'} damage divided among ${creatures ? 'creatures and planeswalkers' : 'any targets'}…` }]);
     }
     if ((m = /\bproliferate\b/i.exec(text))) found.push([m.index, { kind: 'proliferate', label: 'Proliferate…' }]);
+    // "Double target creature's power and toughness until end of turn", "double the power of each creature
+    // you control", "double the number of +1/+1 counters on it" ("it" or "that creature" is clicked)
+    const dblWhere = (ph) => (/^(?:~|this creature|this permanent)$/i.test(ph.trim()) ? { on: 'self', what: '~' }
+      : /^(?:it|that creature|them|those creatures)$|\b(?:those|this way|of them)\b/i.test(ph.trim()) ? { on: 'pick', filter: 'creature', what: 'a creature' } : permanentsOf(cuts(ph), { self: true }));
+    for (m of text.matchAll(/\bdouble (?:the (power(?: and toughness)?) of (.+?)|((?:up to one )?(?:another )?target [^,.']+?|~|it|that creature)['’]s? (power(?: and toughness)?)|(its|their) (power(?: and toughness)?))(?=\.|,| until| and | X times|$)/gi)) {
+      const where = dblWhere(m[2] || m[3] || 'it');
+      if (!where) continue;
+      const tough = /toughness/i.test(m[1] || m[4] || m[6]);
+      found.push([m.index, { kind: 'double', what2: 'pt', toughness: tough, ...where, label: `Double the ${tough ? 'power and toughness' : 'power'} of ${where.what} until end of turn${ask(where)}` }]);
+    }
+    for (m of text.matchAll(/\bdouble the number of (\+1\/\+1|each kind of|[a-z]+) counters? on (.+?)(?= if |\.|,|$)/gi)) {
+      const where = dblWhere(m[2]);
+      if (!where) continue;
+      const kind = /^each kind/i.test(m[1]) ? null : m[1].toLowerCase();
+      found.push([m.index, { kind: 'double', what2: 'counters', ...(kind && { counter: kind }), ...where, label: `Double the ${kind ? `${kind} counters` : 'counters of each kind'} on ${where.what}${ask(where)}` }]);
+    }
     // "Regenerate ~ / target creature / each creature you control": a shield until end of turn
     for (m of text.matchAll(/\bregenerate (.+?)(?=\.|$)/gi)) {
       if (isCondition(text, m.index)) continue;
@@ -425,6 +441,35 @@ export function handActions(card, info = null) {
     }
     // "Venture into the dungeon": choose a dungeon or the next room; the room's ability triggers
     if ((m = /\bventure into the dungeon\b/i.exec(text))) found.push([m.index, { kind: 'venture', label: 'Venture into the dungeon…' }]);
+    // "~ becomes a copy of target creature until end of turn" (Mirage Mirror), "target creature becomes a
+    // copy of that creature" (Cytoshape), "enchanted creature becomes a copy of …", "… a creature card exiled
+    // with ~" (Mimeoplasm): what changes (~, the permanent ~ is attached to, or one you click), what it
+    // copies (a permanent you click, or a card in a graveyard or exile) and for how long; "each other
+    // creature you control becomes a copy of that creature" (Sakashima's Will): every match
+    const first = String(card.name || '').split(/[ ,]/)[0];
+    const copyText = first.length > 2 ? text.replace(new RegExp(`\\b${first.replace(/[^\w'-]/g, '')}\\b(?= becomes a copy)`, 'g'), '~') : text;
+    for (m of copyText.matchAll(/(?:^|\. |, |: |— |• | and )((?:until end of turn|until your next turn), )?(~|it|he|she|that (?:creature|permanent|land|artifact)|(?:up to one )?(?:another )?target [^,.:]+?|(?:enchanted|equipped) (?:creature|land|permanent)|each [^,.:]+?) becomes? a copy of (.+?)(?: (until end of turn|until your next turn|for as long as [^,.]+))?(?:, except ([^.]+))?(?=\.|$)/gi)) {
+      const subj = m[2].toLowerCase();
+      let on = /^(~|it|he|she)$/.test(subj) ? 'self' : /^(enchanted|equipped)/.test(subj) ? 'attached' : 'pick';
+      const who = on !== 'pick' ? null : /^that /.test(subj) ? { on: 'pick', filter: subj.split(' ')[1], what: `${/^[aeiou]/.test(subj.split(' ')[1]) ? 'an' : 'a'} ${subj.split(' ')[1]}` } : permanentsOf([m[2]]);
+      if (on === 'pick' && who?.on?.startsWith('all:')) on = who.on;
+      else if (on === 'pick' && who?.on !== 'pick') continue;
+      const of = m[3].replace(/^(?:up to one )?/i, '');
+      const fromCard = /\bcards?\b/i.test(of) && !/\bspell\b/i.test(of);
+      if (/\bspell\b|\bLightning Bolt\b/i.test(of)) continue;
+      const field = !fromCard && (permanentsOf([of]) || null);
+      const filter = fromCard ? null : field?.on === 'pick' ? field.filter : /\bartifact\b/i.test(of) ? 'artifact' : /\bland\b/i.test(of) ? 'land' : /\bcreature\b/i.test(of) ? 'creature' : 'permanent';
+      const what = fromCard ? 'a card in a graveyard or exile' : field?.on === 'pick' ? field.what : `${/^[aeiou]/.test(filter) ? 'an' : 'a'} ${filter}`;
+      const when = `${m[1] || ''}${m[4] || ''}`.toLowerCase();
+      const until = /end of turn/.test(when) ? 'eot' : /your next turn/.test(when) ? 'yourTurn' : null;
+      const ex = m[5] || '';
+      const pt = /\bit's (\d+)\/(\d+)/i.exec(ex);
+      const keywords = [...ex.matchAll(/\b(flying|hexproof|haste|vigilance|trample|deathtouch|lifelink|first strike|menace|reach)\b/gi)].map((k) => k[1].toLowerCase());
+      const notLegendary = /isn't legendary/i.test(ex);
+      found.push([m.index, { kind: 'becomeCopy', on, ...(who?.on === 'pick' && { subjectFilter: who.filter, subjectWhat: who.what }), from: fromCard ? 'card' : 'field', ...(filter && { filter }), what, until,
+        ...(pt && { pt: [Number(pt[1]), Number(pt[2])] }), ...(keywords.length && { keywords }), ...(notLegendary && { notLegendary }),
+        label: `${on === 'self' ? 'Become' : on.startsWith('all:') ? `Make ${subj.replace(/^each /, 'each ')}` : on === 'attached' ? `Make the ${subj.split(' ')[0] === 'enchanted' ? 'enchanted' : 'equipped'} ${subj.split(' ')[1]}` : `Make ${who.what}`} a copy of ${what}${until === 'eot' ? ' until end of turn' : until === 'yourTurn' ? ' until your next turn' : ''}…`.replace(/^Make (.+?) a copy/, (x, w) => `Make ${w} a copy`) }]);
+    }
     // "You take the initiative": you have it, and you venture into Undercity
     if ((m = /\byou take the initiative\b/i.exec(text))) found.push([m.index, { kind: 'initiative', label: 'Take the initiative' }]);
     // Monstrosity N: put N +1/+1 counters on ~ and it becomes monstrous (once)

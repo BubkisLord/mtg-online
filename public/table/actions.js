@@ -754,7 +754,29 @@ export function byHandActions(ctx, uid, card, { graveyard = false } = {}) {
         if (!pid) return;
         act.pid = pid;
       }
-      if (['destroy', 'exile', 'bounce', 'tap', 'untap', 'pump', 'goad', 'animate', 'control', 'copy', 'regenerate'].includes(a.kind) && a.on === 'pick') {
+      // "… becomes a copy of …": click what changes (when the card says "target …"), then what it copies (a
+      // permanent on the table, or a card from a list of every graveyard and exile)
+      if (a.kind === 'becomeCopy') {
+        const ts = [];
+        if (a.on === 'pick') {
+          const t = await onTable(`${name}: click ${a.subjectWhat}, the one that becomes a copy`, fits(a.subjectFilter));
+          if (!t) return;
+          ts.push(t);
+        }
+        if (a.from === 'card') {
+          const cards = [...Object.values(state.zones.byPlayer || {}).flatMap((z) => z.graveyard || []), ...(state.zones.exile || [])].filter((u) => state.objects[u] && !state.objects[u].faceDown && cardOf(state, state.objects[u]));
+          if (!cards.length) { ctx.ui.toast?.(`${name}: there are no cards in graveyards or exile`); return; }
+          const c = await ctx.ui.pickList(`${name}: a copy of which card?`, cards.map((u) => ({ value: u, label: `${nameOf(u)} (${state.zones.exile?.includes(u) ? 'exile' : 'graveyard'})` })), { min: 1, max: 1, okLabel: 'Copy' });
+          if (!c?.[0]) return;
+          ts.push(c[0]);
+        } else {
+          const t = await onTable(`${name}: click ${a.what} to copy`, (u) => fits(a.filter)(u) && !ts.includes(u) && (a.on !== 'self' || u !== uid));
+          if (!t) return;
+          ts.push(t);
+        }
+        act.targets = ts;
+      }
+      if (['destroy', 'exile', 'bounce', 'tap', 'untap', 'pump', 'goad', 'animate', 'control', 'copy', 'regenerate', 'double'].includes(a.kind) && a.on === 'pick') {
         const t = await onTable(`${name}: click ${a.what}`, fits(a.filter));
         if (!t) return;
         act.targets = [t];
