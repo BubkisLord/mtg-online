@@ -359,4 +359,10 @@ export const PW_SCRIPTS_DUET = {
       L(1, '+1: Until your next turn, you may cast sorcery spells as though they had flash.', { do: [emblem('Until your next turn, you may cast sorcery spells as though they had flash.', { untilYourTurn: true, static: [{ flashFor: 'Sorcery' }] })] }),
       L(-3, '−3: Return up to one target artifact, creature, or enchantment to its owner’s hand. Draw a card.', { target: 'artifact or creature or enchantment', upTo: 1, do: [{ toHand: true }, { draw: 1 }] }),
     ] },
+
+  'Domri, Chaos Bringer': { status: 'full', activated: [
+    L(1, '+1: Add {R} or {G}. If that mana is spent on a creature spell, it gains riot. (It enters with your choice of a +1/+1 counter or haste.)', { do: [{ addManaRiot: ['R', 'G'] }] }),
+    L(-3, '−3: Look at the top four cards of your library. You may reveal up to two creature cards from among them and put them into your hand. Put the rest on the bottom of your library in a random order.', { do: [{ dig: { n: 4, kinds: [['Creature']], to: 'hand', rest: 'bottom', max: 2 } }] }),
+    L(-8, '−8: You get an emblem with "At the beginning of each end step, create a 4/4 red and green Beast creature token with trample."', { do: [emblem('At the beginning of each end step, create a 4/4 red and green Beast creature token with trample.', { triggers: [{ on: 'eachEndStep', text: 'Create a 4/4 red and green Beast creature token with trample.', do: [{ createToken: token('Beast', [4, 4], ['R', 'G'], 'Creature — Beast', ['trample']) }] }] })] }),
+  ] },
 };

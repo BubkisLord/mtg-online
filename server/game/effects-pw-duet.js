@@ -417,4 +417,18 @@ export const PW_DUET_EFFECTS = {
     for (const o of picks) moveObject(game, o, 'hand', { by: null, quiet: true });
     return picks.length ? `${p.name} put ${picks.map((o) => game.cardName(o)).join(', ')} into their hand` : `${p.name} kept the milled cards in the graveyard`;
   },
+
+  // Domri, Chaos Bringer +1: "Add {R} or {G}. If that mana is spent on a creature spell, it gains riot."
+  // { addManaRiot: ['R', 'G'] }: the mana goes in the pool with a rider (mana.js spendRiot, p.manaRiot).
+  addManaRiot(game, ctx, colors) {
+    const p = playerOf(game, ctx.controller);
+    if (!p) return null;
+    if (!ctx.answer) return { wait: { pid: p.id, kind: 'resolve', prompt: `${ctx.name}: add which mana?`, options: colors.map((c) => ({ value: c, label: `Add {${c}}` })), min: 1, max: 1 } };
+    const c = String([].concat(ctx.answer)[0]);
+    if (!colors.includes(c)) return null;
+    p.manaPool[c] = (p.manaPool[c] || 0) + 1;
+    const r = (p.manaRiot ||= []).find((x) => x.c === c);
+    if (r) r.n += 1; else p.manaRiot.push({ c, n: 1 });
+    return `${p.name} added {${c}} (a creature spell it pays for gains riot)`;
+  },
 };

@@ -31,6 +31,7 @@ const emptyPools = (game, next = null) => {
     if (keep && p.combatMana) for (const k of Object.keys(p.combatMana)) p.combatMana[k] = Math.min(p.combatMana[k], p.manaPool[k] || 0);
     else p.combatMana = {};
     p.manaOnly = [];
+    p.manaRiot = [];
   }
 };
 

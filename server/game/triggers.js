@@ -30,6 +30,11 @@ export const isSiege = (game, o) => { const c = game.card(o?.card); return !!c &
 import { parseCost, solve, manaSources, sourcesFor, applyPayment, poolFor, costText, isLandType } from './mana.js';
 
 const MAX_SETTLE = 50;
+// Riot gained from somewhere else (Domri, Chaos Bringer's mana): "enters with your choice of a +1/+1 counter or haste"
+const RIOT = { on: 'etb', text: 'Riot (This creature enters with your choice of a +1/+1 counter or haste.)', modes: [
+  { text: 'A +1/+1 counter', do: [{ addCounter: 1, to: 'self' }] },
+  { text: 'Haste', do: [{ keepKeyword: 'haste', to: 'self' }] },
+] };
 export const record = (game, ev) => { (game.trig ||= []).push(ev); };
 
 // ---------------- the scripts of an object ----------------
@@ -213,6 +218,8 @@ function collectNow(game, ev, memo) {
       // "When this enters": from its own script, even if it has already left again.
       const mine = o ? triggersOf(game, o) : triggersOfCard(game, ev.card, ev.face);
       for (const t of mine) if (t.on === 'etb' && own(t, o)) add(ev.newUid, ev.card, ev.controller, t, { ...ev, subject: ev.newUid });
+      // riot gained from mana spent on it (Domri, Chaos Bringer): the choice as it enters
+      if (o?.riot) add(ev.newUid, ev.card, ev.controller, RIOT, { ...ev, subject: ev.newUid });
       // a Saga enters with a lore counter: its chapter I (and any it starts past; read ahead: only the chapter chosen)
       if (o) for (const t of mine) if (t.on === 'chapter' && t.chapter <= (o.counters?.lore || 0) && t.chapter >= (o.readAhead || 0)) add(ev.newUid, ev.card, ev.controller, t, { ...ev, subject: ev.newUid });
       if (o) watchers('etb', o);

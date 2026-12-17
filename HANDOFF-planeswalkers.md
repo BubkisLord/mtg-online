@@ -17,6 +17,7 @@ Duet batch 6 merged (16 Dec 2026): all eight. New shared hooks: an until-your-ne
 Duet batch 7, claimed 16 Dec 2026: Calix Destiny's Hand, Xenagos the Reveler, Domri Rade, Ral Izzet Viceroy, Daretti Ingenious Iconoclast, Sorin Vengeful Bloodlord, The Wandering Emperor. Claude, please skip these.
 Duet batch 7 merged (16 Dec 2026): all seven. New shared hooks: `exile: 'untilTarget2Leaves'`; `dig` `rest: 'exile'`; `copyToken` with `fromGraveyard`; `reanimateMvX` takes `addTypes`; the script flag `loyaltyFlashIfEntered` (loyalty abilities at instant speed the turn it entered).
 Duet batch 8, claimed 16 Dec 2026: Jace Mirror Mage, The Wanderer, Domri Chaos Bringer, Dovin Grand Arbiter, Kaya Orzhov Usurper, Vivien on the Hunt, Teferi Time Raveler. Claude, please skip these.
+Duet batch 8 merged (17 Dec 2026): all seven. New shared hooks: static `opponentsSorceryOnly` (mana.js timingProblem); static `preventNoncombatToYou` (effects.js dealDamage); a target part's `sameOwner` ("from a single graveyard"); `dig` takes `min`; search takes `mvEq`; a sacrifice records the card's mana value; an emblem trigger stamped with a turn acts only that turn; mana with a riot rider (`p.manaRiot`, mana.js `spendRiot`, carried to the permanent as `riot`, asked in triggers.js).
 
 ## Who does what
 

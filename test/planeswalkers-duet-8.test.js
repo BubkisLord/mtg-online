@@ -1,5 +1,5 @@
 // Planeswalkers, Duet batch 8 (scripts-pw-duet.js): Jace Mirror Mage, The Wanderer, Dovin Grand Arbiter, Kaya Orzhov
-// Usurper, Vivien on the Hunt, Teferi Time Raveler.
+// Usurper, Vivien on the Hunt, Teferi Time Raveler, Domri Chaos Bringer.
 import './seed.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -14,6 +14,7 @@ const WALKERS = [
   ["Dovin, Grand Arbiter","{1}{W}{U}","Legendary Planeswalker — Dovin","+1: Until end of turn, whenever a creature you control deals combat damage to a player, put a loyalty counter on Dovin.\n−1: Create a 1/1 colorless Thopter artifact creature token with flying. You gain 1 life.\n−7: Look at the top ten cards of your library. Put three of them into your hand and the rest on the bottom of your library in a random order.","3",[]],
   ["Kaya, Orzhov Usurper","{1}{W}{B}","Legendary Planeswalker — Kaya","+1: Exile up to two target cards from a single graveyard. You gain 2 life if at least one creature card was exiled this way.\n−1: Exile target nonland permanent with mana value 1 or less.\n−5: Kaya deals damage to target player equal to the number of cards that player owns in exile and you gain that much life.","3",[]],
   ["Vivien on the Hunt","{4}{G}{G}","Legendary Planeswalker — Vivien","+2: You may sacrifice a creature. If you do, search your library for a creature card with mana value equal to 1 plus the sacrificed creature's mana value, put it onto the battlefield, then shuffle.\n+1: Mill five cards, then put any number of creature cards milled this way into your hand.\n−1: Create a 4/4 green Rhino Warrior creature token.","4",["Mill"]],
+  ["Domri, Chaos Bringer","{2}{R}{G}","Legendary Planeswalker — Domri","+1: Add {R} or {G}. If that mana is spent on a creature spell, it gains riot. (It enters with your choice of a +1/+1 counter or haste.)\n−3: Look at the top four cards of your library. You may reveal up to two creature cards from among them and put them into your hand. Put the rest on the bottom of your library in a random order.\n−8: You get an emblem with \"At the beginning of each end step, create a 4/4 red and green Beast creature token with trample.\"","5",[]],
   ["Teferi, Time Raveler","{1}{W}{U}","Legendary Planeswalker — Teferi","Each opponent can cast spells only any time they could cast a sorcery.\n+1: Until your next turn, you may cast sorcery spells as though they had flash.\n−3: Return up to one target artifact, creature, or enchantment to its owner's hand. Draw a card.","4",[]],
 ];
 const db = dbWith(WALKERS);
@@ -244,4 +245,47 @@ test('Teferi, Time Raveler: opponents cast only at sorcery speed; +1 sorceries w
   assert.ok(!onField(g, theirs));
   assert.equal(hand(g, b), hb + 1);
   assert.equal(hand(g, a), h2 + 1);
+});
+
+test('Domri, Chaos Bringer: +1 mana gives a creature spell riot (not other spells); −3 up to two creatures; −8 a Beast each end step', () => {
+  const { g, a, b } = playing();
+  const u = walker(g, a.id, 'Domri, Chaos Bringer', 5);
+  use(g, a.id, u, 1);
+  answer(g, a.id, (o) => [o.find((x) => /\{G\}/.test(x.label)).value]);
+  assert.equal(g.playerById(a.id).manaPool.G, 1);
+  lands(g, a.id, 'Forest');
+  cast(g, a.id, 'Grizzly Bears'); resolveAll(g);
+  const c = choiceOf(g, a.id);
+  assert.ok(c && c.options.some((x) => /counter/.test(x.label)), 'riot asks');
+  answer(g, a.id, (o) => [o.find((x) => /counter/.test(x.label)).value]);
+  const bear = T.onField(g, 'Grizzly Bears').at(-1);
+  assert.equal(obj(g, bear).counters['+1/+1'], 1);
+  // the {R} spent on Shock: the rider is used up, the next creature gets no riot
+  use(g, a.id, u, 1);
+  answer(g, a.id, (o) => [o.find((x) => /\{R\}/.test(x.label)).value]);
+  cast(g, a.id, 'Shock', { targets: [b.id] }); resolveAll(g);
+  assert.ok(!g.playerById(a.id).manaRiot?.length);
+  lands(g, a.id, 'Forest', 'Forest');
+  cast(g, a.id, 'Grizzly Bears'); resolveAll(g);
+  assert.ok(!choiceOf(g, a.id), 'no riot');
+  // −3: two creatures among the top four
+  for (const n of ['Island', 'Grizzly Bears', 'Craw Wurm', 'Wind Drake'].reverse()) toTop(g, a.id, n);
+  const h = hand(g, a);
+  use(g, a.id, u, -3);
+  const pick = choiceOf(g, a.id);
+  assert.equal(pick.max, 2);
+  assert.equal(pick.options.length, 3);
+  answer(g, a.id, (o) => o.slice(0, 2).map((x) => x.value));
+  assert.equal(hand(g, a), h + 2);
+  // −8: a Beast at each end step, any player's
+  const { g: g2, a: a2 } = playing();
+  const d = walker(g2, a2.id, 'Domri, Chaos Bringer', 8);
+  use(g2, a2.id, d, -8);
+  endTurn(g2);
+  assert.equal(tokens(g2, 'Beast').length, 1);
+  const beast = characteristics(g2, tokens(g2, 'Beast')[0]);
+  assert.deepEqual([beast.power, beast.toughness], [4, 4]);
+  assert.ok(beast.keywords.has('trample'));
+  endTurn(g2);
+  assert.equal(tokens(g2, 'Beast').length, 2, "the opponent's end step too");
 });

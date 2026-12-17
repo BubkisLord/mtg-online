@@ -826,10 +826,24 @@ function spendRestricted(game, p, payment, o, face) {
   for (const c of Object.keys(p.manaPool)) { let left = p.manaPool[c] || 0; for (const r of p.manaOnly.filter((x) => x.c === c)) { r.n = Math.min(r.n, left); left -= r.n; } }
   p.manaOnly = p.manaOnly.filter((r) => r.n > 0);
 }
+// Mana with a riot rider (Domri, Chaos Bringer +1: "If that mana is spent on a creature spell, it gains riot"):
+// p.manaRiot [{ c, n }]. A creature spell paid from the pool spends it first and is marked (sandbox.js carries
+// the mark to the stack, zones.js to the battlefield, triggers.js asks); other spends use it only once the
+// rest of that colour is gone.
+function spendRiot(game, p, payment, o, face) {
+  if (!p.manaRiot?.length) return;
+  const creature = o && restrictedFits(game, o, face, ['Creature']);
+  for (const r of p.manaRiot) {
+    const used = payment.fromPool[r.c] || 0;
+    if (creature && used > 0) { if (o) o.riotFromMana = true; r.n -= Math.min(r.n, used); } else r.n = Math.min(r.n, p.manaPool[r.c] || 0);
+  }
+  p.manaRiot = p.manaRiot.filter((r) => r.n > 0);
+}
 // Take the payment: mana out of the pool, sources tapped, life paid, extra mana left floating.
 export function applyPayment(game, p, payment, spell = null, face = 0) {
   for (const [c, n] of Object.entries(payment.fromPool)) p.manaPool[c] -= n;
   spendRestricted(game, p, payment, spell, face);
+  spendRiot(game, p, payment, spell, face);
   for (const [c, n] of Object.entries(payment.float)) p.manaPool[c] += n;
   for (const t of payment.tap) {
     const o = game.objects.get(t.uid);
