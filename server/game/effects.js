@@ -525,14 +525,29 @@ export const EFFECTS = {
     return EFFECTS.destroy(game, { ...ctx, targets: list }, null, { to: 'target' }) || `nothing with mana value ${n} to destroy`;
   },
   // "Double the number of each kind of counter on each …" (Ultimate Spider-Man): { doubleCounters: '<filter>' }
+  // With `to` (and `doubleCounters: true`): on those permanents ("double the number of +1/+1 counters on
+  // target creature", Primordial Hydra on itself). `kind` keeps it to one kind of counter.
   doubleCounters(game, ctx, filter, eff = {}) {
     let n = 0;
+    const only = eff.to ? new Set(who(game, ctx, eff.to).map((t) => objOf(game, t)?.uid).filter(Boolean)) : null;
     for (const u of game.zones.battlefield) {
       const o = game.objects.get(u);
-      if (!o.counters || !matches(game, filter, o, { controller: ctx.controller, source: ctx.source })) continue;
+      if (!o.counters || (only ? !only.has(u) : !matches(game, filter, o, { controller: ctx.controller, source: ctx.source }))) continue;
       for (const k of Object.keys(o.counters)) if (o.counters[k] > 0 && (!eff.kind || eff.kind === k)) { o.counters[k] *= 2; n++; }
     }
     return n ? `doubled the counters on ${n === 1 ? 'one permanent' : 'its permanents'}` : 'no counters to double';
+  },
+  // "Double target creature's power and toughness until end of turn" (rule 701.10e: it gets +X/+X, X its
+  // power and toughness; a negative power gets −X): { doublePT: { toughness: bool, times: n } }, `to`.
+  doublePT(game, ctx, spec, eff) {
+    const sp = spec && typeof spec === 'object' ? spec : {};
+    const list = who(game, ctx, eff.to).map((t) => objOf(game, t)).filter((o) => o?.zone === 'battlefield' && isCreature(game, o));
+    for (const o of list) for (let i = 0; i < (sp.times || 1); i++) {
+      const c = characteristics(game, o);
+      (o.temp.pump ||= []).push([c.power || 0, sp.toughness ? c.toughness || 0 : 0]);
+    }
+    const what = sp.toughness ? 'power and toughness' : 'power';
+    return list.length ? `${list.map((o) => game.cardName(o)).join(', ')} ${list.length === 1 ? 'has its' : 'have their'} ${what} doubled${sp.times > 1 ? ` ${sp.times} times` : ''} until end of turn` : null;
   },
   // "Transform ~" (a double-faced card's activated ability): it turns to its other face, staying the same object
   // "Roll a d20": everyone sees the roll (the table animates it); the next effects read it as

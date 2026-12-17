@@ -415,6 +415,22 @@ export function handActions(card, info = null) {
       found.push([m.index, { kind: 'divided', n, creatures, label: `${n ?? 'X'} damage divided among ${creatures ? 'creatures and planeswalkers' : 'any targets'}…` }]);
     }
     if ((m = /\bproliferate\b/i.exec(text))) found.push([m.index, { kind: 'proliferate', label: 'Proliferate…' }]);
+    // "Double target creature's power and toughness until end of turn", "double the power of each creature
+    // you control", "double the number of +1/+1 counters on it" ("it" or "that creature" is clicked)
+    const dblWhere = (ph) => (/^(?:~|this creature|this permanent)$/i.test(ph.trim()) ? { on: 'self', what: '~' }
+      : /^(?:it|that creature|them|those creatures)$|\b(?:those|this way|of them)\b/i.test(ph.trim()) ? { on: 'pick', filter: 'creature', what: 'a creature' } : permanentsOf(cuts(ph), { self: true }));
+    for (m of text.matchAll(/\bdouble (?:the (power(?: and toughness)?) of (.+?)|((?:up to one )?(?:another )?target [^,.']+?|~|it|that creature)['’]s? (power(?: and toughness)?)|(its|their) (power(?: and toughness)?))(?=\.|,| until| and | X times|$)/gi)) {
+      const where = dblWhere(m[2] || m[3] || 'it');
+      if (!where) continue;
+      const tough = /toughness/i.test(m[1] || m[4] || m[6]);
+      found.push([m.index, { kind: 'double', what2: 'pt', toughness: tough, ...where, label: `Double the ${tough ? 'power and toughness' : 'power'} of ${where.what} until end of turn${ask(where)}` }]);
+    }
+    for (m of text.matchAll(/\bdouble the number of (\+1\/\+1|each kind of|[a-z]+) counters? on (.+?)(?= if |\.|,|$)/gi)) {
+      const where = dblWhere(m[2]);
+      if (!where) continue;
+      const kind = /^each kind/i.test(m[1]) ? null : m[1].toLowerCase();
+      found.push([m.index, { kind: 'double', what2: 'counters', ...(kind && { counter: kind }), ...where, label: `Double the ${kind ? `${kind} counters` : 'counters of each kind'} on ${where.what}${ask(where)}` }]);
+    }
     // "Regenerate ~ / target creature / each creature you control": a shield until end of turn
     for (m of text.matchAll(/\bregenerate (.+?)(?=\.|$)/gi)) {
       if (isCondition(text, m.index)) continue;
