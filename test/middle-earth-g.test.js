@@ -233,8 +233,10 @@ test('Haldir pumps the other Elves by its counters; Realm Seekers enters with a 
   g.act(a.id, { type: 'activate', uid: haldir, index: abIndex(g, a.id, haldir, /Elves/) }); resolveAll(g);
   assert.equal(ch(g, elf).power, 3);
   assert.ok(ch(g, elf).keywords.has('vigilance'));
-  const cards = zone(g, a.id, 'hand').length + zone(g, b.id, 'hand').length;
-  const seek = put(g, a.id, 'Realm Seekers'); resolveAll(g);
+  const inHand = toHand(g, a.id, 'Realm Seekers'); // (from the library, or the opening hand's copy)
+  const cards = zone(g, a.id, 'hand').length - 1 + zone(g, b.id, 'hand').length; // the hands as it enters
+  g.act(a.id, { type: 'move', uid: inHand, to: 'battlefield', free: true });
+  const seek = g.zones.battlefield.findLast((u) => g.cardName(obj(g, u)) === 'Realm Seekers'); resolveAll(g);
   assert.equal(obj(g, seek).counters['+1/+1'], cards);
 });
 
