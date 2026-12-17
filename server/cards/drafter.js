@@ -13,7 +13,7 @@ export const stripReminder = (line) => line.replace(/\s*\([^)]*\)/g, '').trim();
 // Commander deckbuilding keywords (Partner, Partner—Character select, Partner with X, Friends forever,
 // Choose a Background, Doctor's companion): checked when the deck is built (decks/format.js), nothing in play
 const DECKBUILDING = /^(?:Partner(?:—[A-Za-z' -]+| with [^(]+?)?|Friends forever|Choose a Background|Doctor's companion)$/;
-export const KEYWORD_LINE = (line) => DECKBUILDING.test(stripReminder(line).trim()) || stripReminder(line).replace(/^Affinity for [A-Z][a-z]+s$/, 'Affinity for artifacts').replace(/^Ward—(?:\{[^}]+\})*(?:,? ?Pay \d+ life)?\.?$/, 'Ward').split(/,\s*/).every((w) => { const k = KEYWORDS[w.replace(/\s*(\{[^}]+\})+$/, '').replace(/ \d+$/, '').toLowerCase()]; return !!k && !k.alt && !k.activated && k.rules !== 'condition'; });
+export const KEYWORD_LINE = (line) => DECKBUILDING.test(stripReminder(line).trim()) || stripReminder(line).replace(/^Affinity for [A-Z][a-z]+s$/, 'Affinity for artifacts').replace(/^Ward—(?:\{[^}]+\})*(?:,? ?Pay \d+ life)?\.?$/, 'Ward').split(/,\s*/).every((w) => { const k = KEYWORDS[w.replace(/\s*(\{[^}]+\})+$/, '').replace(/ \d+$/, '').toLowerCase()]; return !!k && (!k.alt || k.glossary === 'foretell' || k.glossary === 'flashback') && !k.activated && k.rules !== 'condition'; }); // foretell and flashback: wholly the engine's (keywords.js)
 // A mana ability the engine taps for (mana.js), with pain damage or "only with N lands" riders.
 export const MANA_LINE = (line) => {
   const l = stripReminder(line);
@@ -991,6 +991,51 @@ export function conditionOf(s) {
 // Static abilities: anthems and granted keywords, for your creatures or the equipped one.
 const GRANTABLE = '(skulk|cantBlock|attacksEachCombat|unblockable|flying|haste|vigilance|trample|lifelink|deathtouch|reach|menace|first strike|double strike|indestructible|hexproof|shroud|melee|myriad|evolve|prowess|ward \\{\\d+\\})';
 const SINGULAR = (w) => ({ Elves: 'Elf', Dwarves: 'Dwarf', Wolves: 'Wolf', Werewolves: 'Werewolf', Thieves: 'Thief', Mice: 'Mouse', Octopi: 'Octopus', Harpies: 'Harpy', Allies: 'Ally', Fungi: 'Fungus', Sphinxes: 'Sphinx', Foxes: 'Fox', Lynxes: 'Lynx', Mercenaries: 'Mercenary', Homunculi: 'Homunculus', Djinn: 'Djinn', Phoenixes: 'Phoenix' }[w] || w.replace(/s$/, ''));
+// A granted ability in quotes: "Enchanted land has "{T}: Add one mana of any color."", "Sliver creatures you
+// control have "Whenever this creature …"", "Equipped creature gets +1/+1 and has "{T}: …"", "All Slivers have
+// "{2}: Regenerate this permanent."". A mana ability (grantMana), an activated ability (grantActivated) or a
+// triggered one (grantTriggers), on what the subject names; an optional "As long as …" holds it.
+const GRANT_SUBJECT = (s) => {
+  let m;
+  if (s === '~') return 'creature.self';
+  if ((m = /^(Enchanted|Equipped) (creature|land|permanent|artifact)$/.exec(s))) return `${m[2]}.${m[1].toLowerCase()}`;
+  if ((m = /^All ([A-Z][a-z]+?)s$/.exec(s))) return `permanent.${m[1]}`;
+  if ((m = /^([A-Z][a-z]+?)s you control$/.exec(s)) && !/^(Creature|Artifact|Land|Enchantment|Permanent|Token)$/.test(m[1])) return `permanent.you.${m[1]}`;
+  const f = massFilter(s) || massFilter(s.replace(/^[a-z]/, (c) => c.toUpperCase()));
+  return f && /^(creature|land|artifact|permanent|enchantment)\b/.test(f) ? f : null;
+};
+function grantedAbility(inner, name) {
+  const said = inner.replace(/~/g, 'this creature');
+  inner = inner.replace(/\bthis (?:creature|permanent|artifact|land|token|Equipment)\b/g, '~');
+  let m;
+  if ((m = /^\{T\}: Add (one mana of any colou?r|(?:\{[WUBRGC]\})+)\.$/.exec(inner))) return { grantMana: /^one/.test(m[1]) ? 'any' : m[1].replace(/[{}]/g, '') };
+  if ((m = TRIGGER.exec(inner))) {
+    const ons = triggerOn(m[1]);
+    if (!ons) return null;
+    let rest = m[2], cond = null;
+    const iff = /^if ([^,]+), (.+)$/.exec(rest);
+    if (iff) { cond = conditionOf(iff[1]); if (!cond) return null; rest = iff[2]; }
+    const body = rest[0].toUpperCase() + rest.slice(1);
+    const part = partOf(body, { it: ons.every((o) => !o.who) ? 'self' : 'eventObject', on: ons.map((o) => o.on) });
+    if (!part || (cond && part.if)) return null;
+    return { grantTriggers: ons.map((o) => ({ ...o, ...part, ...(cond && { if: cond }), text: said })) };
+  }
+  const act = activatedLine(inner, name);
+  return act ? { grantActivated: { ...act, text: said } } : null;
+}
+function grantedLine(line, name) {
+  const m = /^(?:[A-Z][a-z]+ — )?(?:As long as ([^,]+), )?(.+?) (?:(gets? [+-]\d+\/[+-]\d+),? and )?(?:has|have) "([^"]+)"$/.exec(line);
+  if (!m) return null;
+  const filter = GRANT_SUBJECT(m[2]);
+  const cond = m[1] ? conditionOf(m[1]) : null;
+  if (!filter || (m[1] && !cond)) return null;
+  const g = grantedAbility(m[4], name);
+  if (!g) return null;
+  const out = [{ ...g, filter }];
+  const pt = m[3] && /([+-]\d+)\/([+-]\d+)/.exec(m[3]);
+  if (pt) out.unshift({ anthem: [Number(pt[1]), Number(pt[2])], filter });
+  return cond ? out.map((b) => ({ ...b, if: cond })) : out;
+}
 function staticLine(line) {
   // "During your turn, ~ has first strike.": the same as "As long as it's your turn"
   if (/^During your turn, /.test(line)) return staticLine(line.replace(/^During your turn, /, "As long as it's your turn, "));
@@ -1529,7 +1574,7 @@ function draftScriptX(card) {
     if (!spell && (m = /^Creatures can't attack you unless their controller pays \{(\d+)\} for each creature they control that's attacking you\.$/.exec(line))) { (script.static ||= []).push({ attackTax: Number(m[1]) }); did = true; continue; }
     if (!spell && /^You have no maximum hand size\.$/.test(line)) { (script.static ||= []).push({ noMaxHandSize: true }); did = true; continue; }
     if (spell && /^Overload (\{[^}]+\})+$/.test(line)) { overload = true; continue; }
-    if (/^(Flashback|Spectacle|Web-slinging|Morph)(?: |—)(\{[^}]+\})+(?:, [Pp]ay \d+ life)?\.?$/.test(line)) continue; // alternative costs: keywords.js
+    if (/^(Flashback|Spectacle|Web-slinging|Morph|Foretell)(?: |—)(\{[^}]+\})+(?:, [Pp]ay \d+ life)?\.?$/.test(line)) continue; // alternative costs: keywords.js
     if (/^Escape—(\{[^}]+\})+, [Ee]xile (\w+) other cards? from your graveyard\.$/.test(line)) continue; // keywords.js escape
     if (!spell && /^(?:~|This (?:creature|permanent|artifact|enchantment)) escapes with (an?|one|two|three|four|five|\d+) (\+1\/\+1|[a-z]+) counters? on it\.$/.test(line)) continue; // zones.js
     // Theros gods: "As long as your devotion to red is less than five, ~ isn't a creature." (layers.js)
@@ -1589,6 +1634,7 @@ function draftScriptX(card) {
       continue;
     }
     if (!spell && /\bPlaneswalker\b/.test(type) && /^~ can be your commander\.$/.test(line)) continue;
+    if (!spell && (m = grantedLine(line, name))) { (script.static ||= []).push(...m); did = true; continue; }
     if (!spell && (m = staticLine(line))) { (script.static ||= []).push(...m); did = true; continue; }
     if (!spell && (m = activatedLine(line, name))) { (script.activated ||= []).push(m); did = true; continue; }
     if (!spell && (m = TRIGGER.exec(line))) {

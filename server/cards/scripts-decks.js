@@ -8,6 +8,7 @@ const GOBLIN = { name: 'Goblin', pt: [1, 1], colors: ['R'], types: 'Token Creatu
 const ZOMBIE = { name: 'Zombie', pt: [2, 2], colors: ['B'], types: 'Token Creature — Zombie', keywords: [], text: '' };
 const KOBOLD = { name: 'Kobolds of Kher Keep', pt: [0, 1], colors: ['R'], types: 'Token Creature — Kobold', keywords: [], text: '' };
 const BASICS = ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest'];
+const ANGEL_WARRIOR = { name: 'Angel Warrior', pt: [4, 4], colors: ['W'], types: 'Token Creature — Angel Warrior', keywords: ['flying', 'vigilance'], text: '' };
 const tok = (name, colors, pt = [1, 1], extra = {}) => ({ name, pt, colors, types: `Token ${extra.artifact ? 'Artifact ' : ''}Creature — ${name}`, keywords: extra.keywords || [], text: extra.text || '' });
 const WARRIOR = tok('Warrior', ['R']);
 const HUMAN = tok('Human', ['W']);
@@ -370,5 +371,18 @@ export const DECK_SCRIPTS = {
     { animateOthers: { pt: [4, 4], types: ['Elemental'], keywords: ['indestructible', 'haste'] }, filter: BELLO },
     { grantTriggers: [{ on: 'combatDamagePlayer', text: 'Whenever this creature deals combat damage to a player, draw a card.', do: [{ draw: 1 }] }], filter: BELLO, if: { yourTurn: true } },
   ] },
+
+  // ── Foretell (keywords.js foretell; "If this spell was foretold" / "cast from exile" parts) ──
+  'Poison the Cup': { status: 'full', spell: [{ target: 'creature', text: 'Destroy target creature.', do: [{ destroy: true }] }, { if: { foretold: true }, text: 'If this spell was foretold, scry 2.', do: [{ scry: 2 }] }] },
+  'Starnheim Unleashed': { status: 'full', spell: [
+    { if: { foretold: false }, text: 'Create a 4/4 white Angel Warrior creature token with flying and vigilance.', do: [{ createToken: ANGEL_WARRIOR }] },
+    { if: { foretold: true }, text: 'If this spell was foretold, create X of those tokens instead.', do: [{ createToken: { ...ANGEL_WARRIOR, n: { forEach: 'X' } } }] },
+  ] },
+  'Cosmos Charger': { status: 'full', static: [{ foretellLess: 1 }, { foretellAnyTurn: true }] },
+  'Ultimate Magic: Holy': { status: 'full', spell: [
+    { text: 'Permanents you control gain indestructible until end of turn.', do: [{ grantKeyword: 'indestructible', to: 'all:permanent.you' }] },
+    { if: { castFrom: 'exile' }, text: 'If this spell was cast from exile, prevent all damage that would be dealt to you this turn.', do: [{ preventAllToYou: true }] },
+  ] },
+  'Sage of the Beyond': { status: 'full', static: [{ costLess: 2, notFromHand: true }] },
 
 };

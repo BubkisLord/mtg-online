@@ -80,12 +80,13 @@ test('Learn from the Past shuffles a graveyard into its library and draws', () =
   g.act(b.id, { type: 'move', uid: x, to: 'graveyard' });
   const lib = zone(g, b.id, 'library').length;
   lands(g, a.id, 'Island', 'Island', 'Island', 'Island');
+  const lftp = T.toHand(g, a.id, 'Learn from the Past'); // (the opening hand may already hold it)
   const h = hand(g, a);
-  cast(g, a.id, 'Learn from the Past', { targets: [b.id] });
+  cast(g, a.id, 'Learn from the Past', { uid: lftp, targets: [b.id] });
   resolveAll(g);
   assert.equal(zone(g, b.id, 'graveyard').length, 0);
   assert.equal(zone(g, b.id, 'library').length, lib + 1);
-  assert.equal(hand(g, a), h + 1); // it came to hand to be cast, then a draw
+  assert.equal(hand(g, a), h); // cast from hand, then a draw
 });
 
 test('Overwhelming Stampede: trample and +X/+X, X the greatest power', () => {
