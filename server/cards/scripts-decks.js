@@ -19,6 +19,12 @@ const HAS_COMMANDER = { control: 'permanent.you.commander' };
 const PAGE4 = { selfCounters: { kind: 'page', n: 4 } };
 const BLOODLINE3 = { selfCounters: { kind: 'bloodline', n: 3 } };
 
+const PERMANENT_TYPES = ['Artifact', 'Creature', 'Enchantment', 'Land', 'Planeswalker', 'Battle'];
+const DRAGON_RED = tok('Dragon', ['R'], [2, 2], { keywords: ['flying'], text: 'Flying\n{R}: This token gets +1/+0 until end of turn.' });
+const DRAGON_EGG = { ...tok('Dragon Egg', ['R'], [0, 2], { keywords: ['defender'], text: 'Defender\nWhen this token dies, create a 2/2 red Dragon creature token with flying and “{R}: This token gets +1/+0 until end of turn.”' }), types: 'Token Creature — Dragon Egg',
+  script: { triggers: [{ on: 'dies', text: 'When this token dies, create a 2/2 red Dragon creature token with flying and “{R}: This token gets +1/+0 until end of turn.”', do: [{ createToken: { ...DRAGON_RED, script: { activated: [{ cost: '{R}', text: '{R}: This token gets +1/+0 until end of turn.', do: [{ pump: [1, 0], to: 'self' }] }] } } }] }] } };
+const KAROX = { name: 'Karox Bladewing', pt: [4, 4], colors: ['R'], types: 'Legendary Token Creature — Dragon', keywords: ['flying'], text: 'Flying' };
+
 export const DECK_SCRIPTS = {
   // ---- Edgar's Vampires ----
   'Edgar, Charmed Groom': { status: 'full',
@@ -169,4 +175,71 @@ export const DECK_SCRIPTS = {
   'Loyal Apprentice': { status: 'full', triggers: [{ on: 'yourCombat', if: HAS_COMMANDER, text: 'Lieutenant — At the beginning of combat on your turn, if you control your commander, create a 1/1 colorless Thopter artifact creature token with flying. That token gains haste until end of turn.', do: [{ createToken: { ...THOPTER, tempKeywords: ['haste'] } }] }] },
   'Thalisse, Reverent Medium': { status: 'full', triggers: [{ on: 'eachEndStep', text: 'At the beginning of each end step, create X 1/1 white Spirit creature tokens with flying, where X is the number of tokens you created this turn.', do: [{ createToken: { ...FLYING_SPIRIT, n: { forEach: 'tokensMadeThisTurn' } } }] }] },
   'Zurgo Stormrender': { status: 'full', triggers: [{ on: 'leaves', who: 'creature.token.you', text: 'Whenever a creature token you control leaves the battlefield, draw a card if it was attacking. Otherwise, each opponent loses 1 life.', do: [{ draw: 1, onlyIf: { eventIs: 'creature.attacking' } }, { loseLife: 1, to: 'eachOpponent', onlyIf: { eventIsNot: 'creature.attacking' } }] }] },
+  // ---- Temur Roar ----
+  'Hammerhead Tyrant': { status: 'full', triggers: [{ on: 'youCast', target: 'permanent.notYou.nonland.mvLeEvent', upTo: 1, text: 'Whenever you cast a spell, return up to one target nonland permanent an opponent controls with mana value less than or equal to that spell’s mana value to its owner’s hand.', do: [{ toHand: true, to: 'target' }] }] },
+  'Will of the Temur': { status: 'full', commanderBoth: true, modes: [
+    { target: 'permanent', text: 'Create a token that’s a copy of target permanent, except it’s a 4/4 Dragon creature with flying in addition to its other types', do: [{ dragonCopy: true }] },
+    { target: 'player', text: 'Target player draws cards equal to the greatest mana value among permanents you control', do: [{ draw: { forEach: 'greatestMvYou' }, to: 'target' }] },
+  ] },
+  'Parapet Thrasher': { status: 'full', triggers: [{ on: 'yoursHitPlayer', filter: 'creature.Dragon', opponent: true, modesOncePerTurn: true, text: 'Whenever one or more Dragons you control deal combat damage to an opponent, choose one that hasn’t been chosen this turn —', modes: [
+    { target: 'artifact.defending', text: 'Destroy target artifact that opponent controls', do: [{ destroy: true }] },
+    { text: 'This creature deals 4 damage to each other opponent', do: [{ damageOtherOpponents: 4 }] },
+    { text: 'Exile the top card of your library. You may play it this turn', do: [{ impulse: 1 }] },
+  ] }] },
+  'Thundermane Dragon': { status: 'full', static: [{ seeTop: true }, { castFromTop: { creature: true, minPower: 4, haste: true } }] },
+  'Zenith Festival': { status: 'full', spell: [{ text: 'Exile the top X cards of your library. You may play them until the end of your next turn.', do: [{ impulse: { forEach: 'X' }, untilNext: true }] }] },
+  'Broodcaller Scourge': { status: 'full', triggers: [{ on: 'yoursHitPlayer', filter: 'creature.Dragon', text: 'Whenever one or more Dragons you control deal combat damage to a player, you may put a permanent card with mana value less than or equal to that damage from your hand onto the battlefield.', do: [{ putFromHand: { cards: { types: PERMANENT_TYPES, mvLe: 'eventN' } } }] }] },
+  'Reflections of Littjara': { status: 'full', chooseType: true, triggers: [{ on: 'youCastSpell', spell: 'spell.chosenType', text: 'Whenever you cast a spell of the chosen type, copy that spell.', do: [{ copyCastSpell: true }] }] },
+  'Gadrak, the Crown-Scourge': { status: 'full', cantAttackUnless: { filter: 'artifact.you', n: 4, what: 'you control four or more artifacts' },
+    triggers: [{ on: 'yourEndStep', text: 'At the beginning of your end step, create a Treasure token for each nontoken creature that died this turn.', do: [{ createToken: { kind: 'Treasure', n: { forEach: 'nontokenDiedThisTurn' } } }] }] },
+  Glorybringer: { status: 'full', triggers: [{ on: 'attacks', target: 'creature.notYou.nonDragon', text: 'You may exert this creature as it attacks. When you do, it deals 4 damage to target non-Dragon creature an opponent controls.', do: [{ may: { prompt: 'exert Glorybringer (4 damage to the target; it won’t untap during your next untap step)?', do: [{ exert: true }, { damage: 4, to: 'target' }] } }] }] },
+  'Hellkite Courser': { status: 'full', triggers: [{ on: 'etb', text: 'When this creature enters, you may put a commander you own from the command zone onto the battlefield. It gains haste. Return it to the command zone at the beginning of the next end step.', do: [{ courserCommander: true }] }] },
+  'Leyline Tyrant': { status: 'full', static: [{ keepMana: 'R' }],
+    triggers: [{ on: 'dies', target: 'any', text: 'When this creature dies, you may pay any amount of {R}. When you do, it deals that much damage to any target.', do: [{ mayPay: { color: 'R' } }, { damage: { forEach: 'paidX' }, to: 'target' }] }] },
+  'Nesting Dragon': { status: 'full', triggers: [{ on: 'landYouControlEnters', text: 'Landfall — Whenever a land you control enters, create a 0/2 red Dragon Egg creature token with defender and “When this token dies, create a 2/2 red Dragon creature token with flying and ‘{R}: This token gets +1/+0 until end of turn.’”', do: [{ createToken: DRAGON_EGG }] }] },
+  'Nogi, Draco-Zealot': { status: 'full', static: [{ costLess: 1, spells: 'Dragon' }],
+    triggers: [{ on: 'attacks', if: { control: 'creature.you.Dragon', n: 3 }, text: 'Whenever Nogi attacks, if you control three or more Dragons, until end of turn, Nogi becomes a Dragon with base power and toughness 5/5 and gains flying.', do: [{ addTypeEot: 'Dragon', to: 'self' }, { basePt: [5, 5], to: 'self' }, { grantKeyword: 'flying', to: 'self' }] }] },
+  'Opportunistic Dragon': { status: 'full', triggers: [{ on: 'etb', target: 'creature.Human.notYou or artifact.notYou', text: 'When this creature enters, choose target Human or artifact an opponent controls. For as long as this creature remains on the battlefield, gain control of that permanent, it loses all abilities, and it can’t attack or block.', do: [{ lockAndTake: true }] }] },
+  'Skarrgan Hellkite': { status: 'full', triggers: [{ on: 'etb', text: 'Riot (This creature enters with your choice of a +1/+1 counter or haste.)', modes: [
+    { text: 'A +1/+1 counter', do: [{ addCounter: 1, to: 'self' }] },
+    { text: 'Haste', do: [{ keepKeyword: 'haste', to: 'self' }] },
+  ] }],
+    activated: [{ cost: '{3}{R}', if: { selfCounters: { kind: '+1/+1', n: 1 } }, target: 'any', upTo: 2, text: '{3}{R}: This creature deals 2 damage divided as you choose among one or two targets. Activate only if this creature has a +1/+1 counter on it.', do: [{ damageSplit: 2 }] }] },
+  'Spit Flame': { status: 'full', spell: [{ target: 'creature', do: [{ damage: 4, to: 'target' }] }],
+    triggers: [{ on: 'etb', who: 'creature.you.Dragon', fromGraveyard: true, text: 'Whenever a Dragon you control enters, you may pay {R}. If you do, return this card from your graveyard to your hand.', do: [{ mayPay: '{R}', mark: 'paid' }, { selfFromGraveyard: 'hand', ifMarked: 'paid' }] }] },
+  "Storm's Wrath": { status: 'full', spell: [{ do: [{ damageAll: 4, filter: 'creature|planeswalker' }] }] },
+  'Stormbreath Dragon': { status: 'full', activated: [{ cost: '{5}{R}{R}', text: '{5}{R}{R}: Monstrosity 3.', do: [{ monstrosity: 3 }] }],
+    triggers: [{ on: 'monstrous', text: 'When this creature becomes monstrous, it deals damage to each opponent equal to the number of cards in that player’s hand.', do: [{ damageEachOppHandSize: true }] }] },
+  'Territorial Hellkite': { status: 'full', triggers: [{ on: 'yourCombat', text: 'At the beginning of combat on your turn, choose an opponent at random that this creature didn’t attack during your last combat. This creature attacks that player this combat if able. If you can’t choose an opponent this way, tap this creature.', do: [{ territorial: true }] }] },
+  'Thunderbreak Regent': { status: 'full', triggers: [{ on: 'becomesTargetOfOpponent', who: 'creature.you.Dragon', orSelf: true, text: 'Whenever a Dragon you control becomes the target of a spell or ability an opponent controls, this creature deals 3 damage to that player.', do: [{ damage: 3, to: 'eventBy' }] }] },
+  'Vengeful Ancestor': { status: 'full', triggers: [
+    { on: 'etb', target: 'creature', text: 'Whenever this creature enters, goad target creature.', do: [{ goad: true }] },
+    { on: 'attacks', target: 'creature', text: 'Whenever this creature attacks, goad target creature.', do: [{ goad: true }] },
+    { on: 'attacks', who: 'creature.goaded', text: 'Whenever a goaded creature attacks, it deals 1 damage to its controller.', do: [{ subjectDamagesController: 1 }] },
+  ] },
+  'Verix Bladewing': { status: 'full', triggers: [{ on: 'etb', if: { kicked: true }, text: 'When Verix Bladewing enters, if it was kicked, create Karox Bladewing, a legendary 4/4 red Dragon creature token with flying.', do: [{ createToken: KAROX }] }] },
+  'Frontier Siege': { status: 'full', triggers: [
+    { on: 'etb', text: 'As this enchantment enters, choose Khans or Dragons.', modes: [{ text: 'Khans', do: [{ setSiege: 'Khans' }] }, { text: 'Dragons', do: [{ setSiege: 'Dragons' }] }] },
+    { on: 'yourMain', if: { siege: 'Khans' }, text: 'Khans — At the beginning of each of your main phases, add {G}{G}.', do: [{ addMana: '{G}{G}' }] },
+    { on: 'etb', who: 'creature.you.flying', if: { siege: 'Dragons' }, target: 'creature.notYou', text: 'Dragons — Whenever a creature you control with flying enters, you may have it fight target creature you don’t control.', do: [{ may: { prompt: 'have it fight the target?', do: [{ fight: 'eventObject' }] } }] },
+  ] },
+  "Selvala's Stampede": { status: 'full', spell: [{ text: 'Council’s dilemma — Starting with you, each player votes for wild or free. Reveal cards from the top of your library until you reveal a creature card for each wild vote. Put those creature cards onto the battlefield, then shuffle the rest into your library. You may put a permanent card from your hand onto the battlefield for each free vote.',
+    do: [{ vote: { for: ['wild', 'free'], labels: { wild: 'Wild', free: 'Free' }, each: { wild: [{ stampedeWild: true }], free: [{ putFromHand: { cards: { types: PERMANENT_TYPES } } }] } } }, { stampedeShuffle: true }] }] },
+  'Dragonlord Atarka': { status: 'full', triggers: [{ on: 'etb', target: 'creature|planeswalker.notYou', upTo: 5, text: 'When Dragonlord Atarka enters, it deals 5 damage divided as you choose among any number of target creatures and/or planeswalkers your opponents control.', do: [{ damageSplit: 5 }] }] },
+  'Harbinger of the Hunt': { status: 'full', activated: [
+    { cost: '{2}{R}', text: '{2}{R}: This creature deals 1 damage to each creature without flying.', do: [{ damageAll: 1, filter: 'creature.nonflying' }] },
+    { cost: '{2}{G}', text: '{2}{G}: This creature deals 1 damage to each other creature with flying.', do: [{ damageAll: 1, filter: 'creature.flying.other' }] },
+  ] },
+  'Sarkhan, Soul Aflame': { status: 'full', static: [{ costLess: 1, spells: 'Dragon' }],
+    triggers: [{ on: 'etb', who: 'creature.you.Dragon', text: 'Whenever a Dragon you control enters, you may have Sarkhan become a copy of it until end of turn, except its name is Sarkhan, Soul Aflame and it’s legendary in addition to its other types.', do: [{ may: { prompt: 'have Sarkhan become a copy of that Dragon until end of turn?', do: [{ becomeCopy: { name: 'Sarkhan, Soul Aflame', front: ['Legendary'], until: 'eot' }, of: 'eventObject', to: 'self' }] } }] }] },
+  'Breaching Dragonstorm': { status: 'full', triggers: [
+    { on: 'etb', text: 'When this enchantment enters, exile cards from the top of your library until you exile a nonland card. You may cast it without paying its mana cost if that spell’s mana value is 8 or less. If you don’t, put that card into your hand.', do: [{ breachingExile: true }] },
+    { on: 'etb', who: 'creature.you.Dragon', text: 'When a Dragon you control enters, return this enchantment to its owner’s hand.', do: [{ toHand: true, to: 'self' }] },
+  ] },
+  'Stormshriek Feral': { status: 'full', activated: [{ cost: '{1}{R}', text: '{1}{R}: This creature gets +1/+0 until end of turn.', do: [{ pump: [1, 0], to: 'self' }] }] },
+  'Flush Out': { status: 'full', spell: [{ text: 'Discard a card. If you do, draw two cards.', do: [{ discard: 1, mark: 'paid' }, { draw: 2, ifMarked: 'paid' }] }] },
+  'Whirlwing Stormbrood': { status: 'full', static: [{ flashFor: 'Sorcery' }, { flashFor: 'Dragon' }] },
+  'Dynamic Soar': { status: 'full', spell: [{ target: 'creature.you', do: [{ addCounter: 3, to: 'target' }] }] },
+  "Eshki, Temur's Roar": { status: 'full', triggers: [{ on: 'youCastSpell', spell: 'spell.creature', text: 'Whenever you cast a creature spell, put a +1/+1 counter on Eshki. If that spell’s power is 4 or greater, draw a card. If that spell’s power is 6 or greater, Eshki deals damage equal to Eshki’s power to each opponent.',
+    do: [{ addCounter: 1, to: 'self' }, { draw: 1, onlyIf: { eventSpellPower: 4 } }, { damage: { forEach: 'selfPower' }, to: 'eachOpponent', onlyIf: { eventSpellPower: 6 } }] }] },
 };
