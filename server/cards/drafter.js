@@ -78,9 +78,11 @@ export function targetPhrase(s) {
   // "artifact or enchantment", "creature or planeswalker"
   let kind;
   if (words.length > 1 && /^tokens?$/.test(words[words.length - 1])) { words.pop(); quals.push('token'); } // "target artifact token"
-  // "target artifact, creature, or planeswalker" (Bedevil): any of three kinds
-  const three = /^([a-z]+), ([a-z]+),? or ([a-z]+)$/.exec(rest);
-  if (three && [three[1], three[2], three[3]].every((w) => KIND[w] && KIND[w] !== 'spell')) return { filter: [[three[1], three[2], three[3]].map((w) => KIND[w]).join('|'), ...quals, ...(other ? ['other'] : [])].join('.'), upTo };
+  // "target artifact, creature, or planeswalker" (Bedevil), "… artifact, creature, enchantment, or land"
+  // (Mirage Mirror): any of three or more kinds
+  const list = /^((?:[a-z]+, )+[a-z]+),? or ([a-z]+)$/.exec(rest);
+  const kinds = list && [...list[1].split(', '), list[2]];
+  if (kinds && kinds.every((w) => KIND[w] && KIND[w] !== 'spell')) return { filter: [kinds.map((w) => KIND[w]).join('|'), ...quals, ...(other ? ['other'] : [])].join('.'), upTo };
   const last = words.pop();
   if (words.length >= 2 && (words[words.length - 1] === 'or' || words[words.length - 1] === 'and/or') && KIND[words[words.length - 2]] && (KIND[last] || last === 'vehicle')) {
     kind = `${KIND[words[words.length - 2]]}|${KIND[last] || 'Vehicle'}`; words.splice(-2); // "target creature or Vehicle"
@@ -408,6 +410,15 @@ export function sentence(s, ctx = {}) {
   if (/^you become the monarch$/i.test(s)) return { effects: [{ monarch: true }] };
   if (/^the Ring tempts you$/i.test(s)) return { effects: [{ ringTempts: true }] };
   // "Venture into the dungeon." (dungeons.js)
+  // "This artifact becomes a copy of target artifact, creature, enchantment, or land until end of turn"
+  // (Mirage Mirror), "until end of turn, ~ becomes a copy of up to one target creature you control, except
+  // he has hexproof" (Oko, the Ringleader), "… until your next turn", or for good
+  if ((m = /^(until end of turn, |until your next turn, )?(?:~|this (?:creature|artifact|land|permanent|vehicle|enchantment)|it(?= becomes a copy of (?:another )?target)) becomes a copy of (.+?)( until end of turn| until your next turn)?(?:, except (?:it|he|she|they) (?:has|have|gains) (flying|hexproof|haste|vigilance|trample|deathtouch|lifelink))?$/i.exec(s))) {
+    const tp = /\btarget\b/i.test(m[2]) && targetPhrase(m[2]);
+    const when = `${m[1] || ''}${m[3] || ''}`.toLowerCase();
+    const until = /end of turn/.test(when) ? 'eot' : /your next turn/.test(when) ? 'yourTurn' : null;
+    if (tp?.filter && !/^(player|opponent|spell)/.test(tp.filter) && (!/^it /i.test(s.replace(/^until [^,]+, /i, '')) || (ctx.it || 'self') === 'self')) return { target: tp, effects: [{ becomeCopy: { until, ...(m[4] && { keywords: [m[4].toLowerCase()] }) }, to: 'self' }] };
+  }
   if (/^venture into the dungeon$/i.test(s)) return { effects: [{ venture: true }] };
   // "You take the initiative." (dungeons.js: you venture into Undercity)
   if (/^you take the initiative$/i.test(s)) return { effects: [{ initiative: true }] };
