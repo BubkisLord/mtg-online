@@ -13,7 +13,7 @@ export const stripReminder = (line) => line.replace(/\s*\([^)]*\)/g, '').trim();
 // Commander deckbuilding keywords (Partner, Partner—Character select, Partner with X, Friends forever,
 // Choose a Background, Doctor's companion): checked when the deck is built (decks/format.js), nothing in play
 const DECKBUILDING = /^(?:Partner(?:—[A-Za-z' -]+| with [^(]+?)?|Friends forever|Choose a Background|Doctor's companion)$/;
-export const KEYWORD_LINE = (line) => DECKBUILDING.test(stripReminder(line).trim()) || stripReminder(line).replace(/^Affinity for [A-Z][a-z]+s$/, 'Affinity for artifacts').replace(/^Ward—(?:\{[^}]+\})*(?:,? ?Pay \d+ life)?\.?$/, 'Ward').split(/,\s*/).every((w) => { const k = KEYWORDS[w.replace(/\s*(\{[^}]+\})+$/, '').replace(/ \d+$/, '').toLowerCase()]; return !!k && !k.alt && !k.activated && k.rules !== 'condition'; });
+export const KEYWORD_LINE = (line) => DECKBUILDING.test(stripReminder(line).trim()) || stripReminder(line).replace(/^Affinity for [A-Z][a-z]+s$/, 'Affinity for artifacts').replace(/^Ward—(?:\{[^}]+\})*(?:,? ?Pay \d+ life)?\.?$/, 'Ward').split(/,\s*/).every((w) => { const k = KEYWORDS[w.replace(/\s*(\{[^}]+\})+$/, '').replace(/ \d+$/, '').toLowerCase()]; return !!k && (!k.alt || k.glossary === 'foretell' || k.glossary === 'flashback') && !k.activated && k.rules !== 'condition'; }); // foretell and flashback: wholly the engine's (keywords.js)
 // A mana ability the engine taps for (mana.js), with pain damage or "only with N lands" riders.
 export const MANA_LINE = (line) => {
   const l = stripReminder(line);
@@ -1529,7 +1529,7 @@ function draftScriptX(card) {
     if (!spell && (m = /^Creatures can't attack you unless their controller pays \{(\d+)\} for each creature they control that's attacking you\.$/.exec(line))) { (script.static ||= []).push({ attackTax: Number(m[1]) }); did = true; continue; }
     if (!spell && /^You have no maximum hand size\.$/.test(line)) { (script.static ||= []).push({ noMaxHandSize: true }); did = true; continue; }
     if (spell && /^Overload (\{[^}]+\})+$/.test(line)) { overload = true; continue; }
-    if (/^(Flashback|Spectacle|Web-slinging|Morph)(?: |—)(\{[^}]+\})+(?:, [Pp]ay \d+ life)?\.?$/.test(line)) continue; // alternative costs: keywords.js
+    if (/^(Flashback|Spectacle|Web-slinging|Morph|Foretell)(?: |—)(\{[^}]+\})+(?:, [Pp]ay \d+ life)?\.?$/.test(line)) continue; // alternative costs: keywords.js
     if (/^Escape—(\{[^}]+\})+, [Ee]xile (\w+) other cards? from your graveyard\.$/.test(line)) continue; // keywords.js escape
     if (!spell && /^(?:~|This (?:creature|permanent|artifact|enchantment)) escapes with (an?|one|two|three|four|five|\d+) (\+1\/\+1|[a-z]+) counters? on it\.$/.test(line)) continue; // zones.js
     // Theros gods: "As long as your devotion to red is less than five, ~ isn't a creature." (layers.js)

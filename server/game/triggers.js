@@ -546,6 +546,8 @@ function checkObjectIf(game, c, ctx) {
   if (c.hiddenCards) return (game.objects.get(ctx.source)?.hidden || []).some((u) => game.objects.get(u)?.zone === 'exile'); // "if there are cards exiled with it"
   if (c.greatestPowerYou) { const pw = (x) => characteristics(game, x).power || 0; const all = game.zones.battlefield.map((u) => game.objects.get(u)).filter((x) => characteristics(game, x).creature); const best = Math.max(0, ...all.map(pw)); return all.some((x) => x.controller === me && pw(x) === best); }
   if (c.kicked) return (game.objects.get(ctx.source)?.kicked || 0) > 0; // "if it was kicked"
+  if (c.foretold !== undefined) return (game.objects.get(ctx.source)?.foretold === true) === !!c.foretold; // "If this spell was foretold"
+  if (c.castFrom) return game.objects.get(ctx.source)?.castFrom === c.castFrom; // "If this spell was cast from exile"
   if (c.graveyardAtLeast != null) return zoneList(game, 'graveyard', me).length >= c.graveyardAtLeast; // "If there are five or more cards in your graveyard" (Jace, Vryn's Prodigy)
   if (c.selfDealt != null) { const s = game.objects.get(ctx.source); return !!s && s.dealt?.turn === game.turn?.number && s.dealt.n >= c.selfDealt; } // "If Chandra has dealt 3 or more damage this turn"
   if (c.selfAttacked) return !!game.objects.get(ctx.source)?.temp?.attacked; // "if Kytheon … attacked this combat"
@@ -872,6 +874,8 @@ export function parseAbilityCost(cost) {
 
 // Why this ability can't be activated now (null: it can). Doesn't check targets.
 export function activationProblem(game, p, o, def) {
+  // Foretell: during your turn (Cosmos Charger: any player's turn)
+  if (def.foretell && game.turn?.active !== p.id && !allStatics(game).some((s) => s.foretellAnyTurn && s.controller === p.id)) return 'foretell only during your turn';
   if (def.from === 'hand') return o.zone === 'hand' && o.owner === p.id ? null : 'only from your hand';
   if (def.from === 'graveyard' && !(o.zone === 'graveyard' && o.owner === p.id)) return 'only from your graveyard';
   if (def.from !== 'graveyard' && o.controller !== p.id) return 'it is not yours';
@@ -911,6 +915,8 @@ function abilityManaCost(game, o, def, targets) {
   const cost = parseCost(parseAbilityCost(def.cost).mana);
   // Bruenor, Kíli: the first equip ability its controller activates each turn may cost {0}
   if (def.equip && freeEquip(game, o.controller)) return parseCost('');
+  // Cosmos Charger: "Foretelling cards from your hand costs {1} less"
+  if (def.foretell) cost.generic = Math.max(0, cost.generic - allStatics(game).filter((s) => s.foretellLess && s.controller === o.owner).reduce((n, s) => n + s.foretellLess, 0));
   // Tezzeret, Betrayer of Flesh: "The first activated ability of an artifact you activate each turn costs {2} less"
   if (/\bArtifact\b/.test(characteristics(game, o).type) && game.playerById(o.controller)?.artifactAbilityTurn !== game.turn?.number) {
     const less = allStatics(game).filter((s) => s.artifactAbilityLess && s.controller === o.controller).reduce((n, s) => n + s.artifactAbilityLess, 0);
@@ -1015,6 +1021,13 @@ export function activate(game, p, a) {
   const payment = solve(cost, { pool: poolFor(game, p), sources, life: p.life, x });
   if (!payment) throw new GameError(`Not enough mana to activate that (${costText(cost)})`);
   applyPayment(game, p, payment);
+  if (ab.def.foretell) { // foretell: a special action; the card is exiled face down until a later turn
+    const { obj } = moveObject(game, o, 'exile', { by: p.id, quiet: true, faceDown: true });
+    if (obj) obj.foretold = game.turn?.number ?? 0;
+    game.emit('foretell', { uid: obj?.uid, text: `${p.name} foretold a card (exiled face down).` }, { by: p.id });
+    record(game, { type: 'foretold', uid: obj?.uid, pid: p.id });
+    return;
+  }
   if (ab.def.turnFaceUp) { // morph: a special action, so nothing goes on the stack
     o.faceDown = false;
     game.emit('flip', { uid: o.uid, faceDown: false, card: o.card, text: `${p.name} turned a face-down creature face up for its morph cost: ${game.cardName(o)}.` }, { by: p.id });

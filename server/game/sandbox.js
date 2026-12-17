@@ -224,10 +224,13 @@ export const SANDBOX = {
     // itself for a card cast from a graveyard that has it.
     const alts = altCostsFor(game, p.id, card, o);
     let alt = null, webSlung = null;
-    if (a.alt != null || (o.zone === 'graveyard' && !freeYard && alts.some((x) => x.from === 'graveyard'))) {
-      alt = alts.find((x) => x.alt === (a.alt ?? alts.find((y) => y.from === 'graveyard')?.alt ?? 'flashback'));
+    const foretoldCast = o.zone === 'exile' && o.foretold != null && o.owner === p.id && !rebound; // cast for its foretell cost
+    if (a.alt != null || foretoldCast || (o.zone === 'graveyard' && !freeYard && alts.some((x) => x.from === 'graveyard'))) {
+      alt = alts.find((x) => x.alt === (a.alt ?? (foretoldCast ? 'foretell' : null) ?? alts.find((y) => y.from === 'graveyard')?.alt ?? 'flashback'));
       if (!alt) throw new GameError(`${name} has no ${a.alt} cost`);
-      if ((alt.from === 'graveyard') !== (o.zone === 'graveyard')) throw new GameError(alt.from === 'graveyard' ? `${name} is cast with ${alt.alt} from your graveyard` : `${name} is cast for its ${alt.alt} cost from your hand`);
+      if ((alt.from === 'exile') !== (o.zone === 'exile' && alt.alt === 'foretell')) throw new GameError(alt.from === 'exile' ? `${name} is cast for its foretell cost once it's foretold` : `${name} is cast from your hand`);
+      if (alt.alt === 'foretell' && !alt.ok) throw new GameError(`${name} can't be cast the turn you foretold it`);
+      if (alt.from !== 'exile' && (alt.from === 'graveyard') !== (o.zone === 'graveyard')) throw new GameError(alt.from === 'graveyard' ? `${name} is cast with ${alt.alt} from your graveyard` : `${name} is cast for its ${alt.alt} cost from your hand`);
       if (alt.alt === 'flashback' && scriptFor(game, o, face)?.flashbackExileX && zoneList(game, 'graveyard', p.id).filter((u) => u !== o.uid).length < x) throw new GameError(`${name}: exile X cards from your graveyard as you cast it (you have too few for X=${x})`);
       if (!alt.ok) throw new GameError(alt.alt === 'escape' ? `Escape ${name}: exile ${alt.exileOthers} other cards from your graveyard (you have too few)` : `${name}'s ${alt.alt} cost can be paid only if an opponent lost life this turn`);
     }
@@ -242,7 +245,7 @@ export const SANDBOX = {
     // Morph: a face-down 2/2 creature spell with no abilities, so no script, targets or modes
     const faceDownCast = !!alt?.faceDown;
     // A scripted spell with a target picks it now: the one named, or the only choice (a counter: the top spell).
-    let script = to === 'stack' && !faceDownCast ? scriptFor(game, o, face) : null;
+    let script = to === 'stack' && !faceDownCast ? scriptFor(game, foretoldCast ? { ...o, faceDown: false } : o, face) : null;
     if (script?.overload && alt?.alt === 'overload') script = { ...script, spell: script.overload }; // "each", no targets
     // A modal spell: the modes chosen ({ modes: [i…] }), as many as it says, at most one that targets.
     let modes = null;
@@ -320,7 +323,7 @@ export const SANDBOX = {
     }
     let paid = 'its cost is unknown, so nothing was paid';
     // the permanents whose mana paid for it: tapped now, or tapped this step for mana now spent from the pool
-    let spentFrom = [], colorsSpent = 0, manaSpent = 0, treasureSpent = false;
+    let spentFrom = [], colorsSpent = 0, manaSpent = 0, treasureSpent = false, opalSpent = false;
     let reminders = [];
     if (card) {
       let costStr = rebound ? '{0}' : kicked ? kickedCost(alt?.cost ?? f?.cost, kicker, kicked) : alt?.cost ?? null;
@@ -353,6 +356,7 @@ export const SANDBOX = {
       colorsSpent = new Set([...payment.tap.flatMap((t) => t.made || []), ...Object.keys(payment.fromPool)].filter((c) => 'WUBRG'.includes(c))).size;
       // "X is the amount of mana spent to cast it" (Prossh): every pip, X and tax, less what life paid (Phyrexian)
       // "if mana from a Treasure was spent to cast it": a Treasure sacrificed to pay, or Treasure mana made this step in the pool
+      opalSpent = payment.tap.some((t) => t.commanderCounters); // Opal Palace's mana spent on it
       treasureSpent = payment.tap.some((t) => t.sacrifice) || (Object.keys(payment.fromPool).length > 0 && p.treasureManaAt === `${game.turn?.number}:${game.turn?.step}`);
       manaSpent = Math.max(0, (cost.generic || 0) + (tax || 0) + (cost.x || 0) * x + (cost.pips?.length || 0) - Math.round((payment.life || 0) / 2));
       if (Object.keys(payment.fromPool).length) {
@@ -417,6 +421,8 @@ export const SANDBOX = {
     if (obj && o.riotFromMana) { obj.riot = true; delete o.riotFromMana; } // riot from the mana spent (Domri, Chaos Bringer)
     if (obj && manaSpent) obj.manaSpent = manaSpent;
     if (obj && treasureSpent) obj.treasureMana = true;
+    if (obj && to === 'stack') obj.castFrom = from; // "if this spell was cast from exile"
+    if (obj && alt?.alt === 'foretell') obj.foretold = true; // "if this spell was foretold"
     if (obj && alt?.alt === 'escape') obj.escaped = true; // "escapes with …" (zones.js)
     if (obj && kicked) obj.kicked = kicked;
     if (obj && sacWas && to === 'stack') obj.sacrificed = [sacWas];
@@ -460,6 +466,8 @@ export const SANDBOX = {
       p.commanderCasts += 1;
       game.emit('commanderCast', { pid: p.id, uid: obj.uid, casts: p.commanderCasts, text: `${p.name} has cast their commander ${p.commanderCasts === 1 ? 'once' : `${p.commanderCasts} times`} (tax now {${2 * p.commanderCasts}}).` }, { by: p.id });
     }
+    // Opal Palace: "it enters with a number of additional +1/+1 counters on it equal to the number of times it's been cast from the command zone this game"
+    if (opalSpent && obj?.isCommander && p.commanderCasts) obj.opalCounters = p.commanderCasts;
   },
 
   // Tapping your own land (or another mana source, with `mana`) adds its mana to your pool; `mana`

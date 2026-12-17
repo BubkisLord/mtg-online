@@ -107,6 +107,10 @@ export const KEYWORDS = {
   // Improvise: tap artifacts to help pay, each paying {1} (the same convoke action)
   improvise: { glossary: 'improvise', rules: 'casting' },
   flashback: { glossary: 'flashback', rules: 'casting', alt: (text) => altCost(text, 'Flashback'), from: 'graveyard' },
+  // Foretell: during your turn, pay {2} and exile it from your hand face down (a special action, triggers.js
+  // activate); cast it on a later turn for its foretell cost (mana.js altCostsFor, sandbox.js cast)
+  foretell: { glossary: 'foretell', rules: 'casting', alt: (text) => altCost(text, 'Foretell'), from: 'exile', if: 'foretold',
+    fromHand: (text) => (/^Foretell\b/m.test(text || '') ? { cost: '{2}', from: 'hand', foretell: true, text: 'Foretell: pay {2} and exile it face down. Cast it on a later turn for its foretell cost.', do: [] } : null) },
   // Harmonize: cast from your graveyard for this cost, then exiled; you may tap a creature you control to reduce
   // the generic part by its power (sandbox.js: a.harmonize, or the smallest creature that makes it payable)
   harmonize: { glossary: 'harmonize', rules: 'casting', alt: (text) => altCost(text, 'Harmonize'), from: 'graveyard' },

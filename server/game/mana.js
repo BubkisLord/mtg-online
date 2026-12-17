@@ -233,8 +233,11 @@ const BASIC = { Plains: 'W', Island: 'U', Swamp: 'B', Mountain: 'R', Forest: 'G'
 // Filter mana: "{1}, {T}: Add {G}{W}." (signets, filter lands) or "{R/W}, {T}: Add {R}{R}, {R}{W}, or
 // {W}{W}." -> { cost: null (one generic) | ['R', 'W'] (one hybrid pip), units: [[...], [...]] } or null.
 // "{1}, {T}: Add one mana of any color." (Heap Gate, H.E.R.B.I.E.) filters too.
-const FILTER = /^\{(1|[WUBRG]\/[WUBRG])\}, \{T\}: Add ((?:\{[WUBRGC]\})+(?:(?:, | or |, or )(?:\{[WUBRGC]\})+)*|one mana of any colou?r)\.$/m;
-const filterCombos = (what) => (/^one mana/.test(what) ? WUBRG.map((c) => [c]) : what.split(/, or |, | or /).map((x) => x.match(/[WUBRGC]/g)));
+// Opal Palace: "{1}, {T}: Add one mana of any color in your commander's color identity. If you spend this mana to cast your commander, …"
+const FILTER = /^\{(1|[WUBRG]\/[WUBRG])\}, \{T\}: Add ((?:\{[WUBRGC]\})+(?:(?:, | or |, or )(?:\{[WUBRGC]\})+)*|one mana of any colou?r(?: in your commander's colou?r identity)?)\.(?: If you spend this mana to cast your commander, [^\n]*)?$/m;
+const filterCombos = (what, identity = WUBRG) => (/^one mana/.test(what) ? (/identity$/.test(what) ? WUBRG.filter((c) => identity.includes(c)) : WUBRG).map((c) => [c]) : what.split(/, or |, | or /).map((x) => x.match(/[WUBRGC]/g)));
+// the colours of a player's commanders ("your commander's color identity")
+const identityOf = (game, pid) => { const ids = new Set(); for (const x of game.objects.values()) if (x.isCommander && x.owner === pid) for (const c of game.card(x.card)?.identity || []) ids.add(c); return [...ids]; };
 export const isFilterLine = (line) => { const m = FILTER.exec(line); return !!m && filterCombos(m[2]).every((x, _, all) => x.length === all[0].length); };
 export function filterAbilityOf(game, o) {
   if (o.faceDown || o.token) return null;
@@ -243,10 +246,10 @@ export function filterAbilityOf(game, o) {
   const text = (o.face && face ? face.text : card?.text ?? face?.text) || '';
   const m = FILTER.exec(text.replace(/\s*\([^)]*\)/g, ''));
   if (!m) return null;
-  const combos = filterCombos(m[2]);
-  if (!combos.every((c) => c.length === combos[0].length)) return null;
+  const combos = filterCombos(m[2], identityOf(game, o.controller));
+  if (!combos.length || !combos.every((c) => c.length === combos[0].length)) return null; // no commander: no colours
   const units = combos[0].map((_, i) => [...new Set(combos.map((c) => c[i]))]);
-  return { cost: m[1] === '1' ? null : m[1].split('/'), units };
+  return { cost: m[1] === '1' ? null : m[1].split('/'), units, ...(/If you spend this mana to cast your commander/.test(m[0]) && { commanderCounters: true }) };
 }
 
 export function manaAbilitiesOf(game, o) {
@@ -492,7 +495,7 @@ function solveSlots(slots, { pool, sources, life, demand }) {
     const s = sources[si];
     const hurt = painOf(s.pain, used);
     const counter = s.counterCost && used.some((c) => s.counterCost.colors.includes(c)) ? s.counterCost.kind : null;
-    res.tap.push({ uid: s.uid, made: used, name: s.name, extra: hurt ? (s.lifePaid ? `you paid ${hurt} life` : `it dealt ${hurt} damage to you`) : counter ? `removed a ${counter} counter` : s.extra, hurt, ...(s.sacrifice && { sacrifice: true }), ...(counter && { counter }), ...(s.gain && { gain: s.gain }), ...(s.mill && { mill: s.mill }) });
+    res.tap.push({ uid: s.uid, made: used, name: s.name, extra: hurt ? (s.lifePaid ? `you paid ${hurt} life` : `it dealt ${hurt} damage to you`) : counter ? `removed a ${counter} counter` : s.extra, hurt, ...(s.sacrifice && { sacrifice: true }), ...(counter && { counter }), ...(s.gain && { gain: s.gain }), ...(s.mill && { mill: s.mill }), ...(s.filtered && s.filter?.commanderCounters && { commanderCounters: true }) });
     // a source that makes more than was needed (Sol Ring for {1}) leaves the rest in the pool
     const rest = s.units.map((u) => u[0]);
     for (const c of used) { const k = rest.indexOf(c); if (k >= 0) rest.splice(k, 1); else rest.pop(); }
@@ -561,7 +564,8 @@ function reduced(game, o, cost, face = 0, targets = null) {
     n += game.zones.battlefield.filter((u) => { const x = game.objects.get(u); return x.controller === (o.controller ?? o.owner) && new RegExp(`\\b${t}\\b`).test(characteristics(game, x).type); }).length;
   }
   for (const st of staticsOf(game, o.controller ?? o.owner)) {
-    if (!st.costLess || (!st.spells && !st.color)) continue;
+    if (!st.costLess || (!st.spells && !st.color && !st.notFromHand)) continue;
+    if (st.notFromHand && o.zone === 'hand') continue; // Sage of the Beyond: "Spells you cast from anywhere other than your hand"
     // "Black creature spells", "Noncreature spells" (spells: '!Creature'), "Red spells" (color only)
     if (st.spells && (st.spells.startsWith('!') ? new RegExp(`\\b(?:${st.spells.slice(1)})\\b`).test(type) : !new RegExp(`\\b(?:${st.spells})\\b`).test(type))) continue;
     // "Colorless spells you cast cost {2} less" (Ugin, the Ineffable): color 'colorless'
@@ -701,7 +705,10 @@ export function altCostsFor(game, pid, card, o = null) {
     const ok = (def.if !== 'opponentLostLife' || game.players.some((x) => x.id !== pid && !x.lost && x.lostLifeThisTurn))
       && (def.if !== 'tappedCreature' || game.zones.battlefield.some((u) => { const x = game.objects.get(u); return x.controller === pid && x.tapped && /\bCreature\b/.test(characteristics(game, x).type); })) && (!alt.life || (game.playerById(pid)?.life ?? 0) >= alt.life)
       // escape: enough other cards in your graveyard to exile
-      && (def.if !== 'escapeExile' || (game.zones.byPlayer[pid]?.graveyard || []).filter((u) => u !== o?.uid).length >= (alt.exileOthers || 0));
+      && (def.if !== 'escapeExile' || (game.zones.byPlayer[pid]?.graveyard || []).filter((u) => u !== o?.uid).length >= (alt.exileOthers || 0))
+      // foretell: a card you foretold on an earlier turn
+      && (def.if !== 'foretold' || (o?.zone === 'exile' && o.owner === pid && o.foretold != null && o.foretold < (game.turn?.number ?? 0)));
+    if (def.if === 'foretold' && !(o?.zone === 'exile' && o.foretold != null)) continue;
     out.push({ alt: k, cost: alt.cost, from: def.from || 'hand', ok, ...(alt.life && { life: alt.life }), ...(alt.faceDown && { faceDown: true, morph: alt.morph }), ...(alt.exileOthers && { exileOthers: alt.exileOthers }) });
   }
   // Aftermath (a split card): its second half is cast only from your graveyard, then exiled
@@ -754,6 +761,13 @@ export function castableFor(game, pid) {
       const mx = maxX(game, p, o, 0);
       const late = timingProblem(game, pid, game.card(o.card), f);
       out[uid] = [{ face: 0, name: f.name, cost: costText(reduced(game, o, parseCost(f.cost), 0), 0, 0), ok: mx >= 0, now: !late, late, maxX: Math.max(0, mx), hasX: parseCost(f.cost).x > 0, permanent: true, from: 'exile', via: 'adventure' }];
+      continue;
+    }
+    // a card I foretold on an earlier turn: its foretell cost
+    if (o.foretold != null && o.owner === pid) {
+      const fa = altCostsFor(game, pid, game.card(o.card), o).find((x) => x.alt === 'foretell');
+      const f = castFaces(game.card(o.card))[0];
+      if (fa && f) { const mx = maxX(game, p, o, 0, fa.cost); const late = !fa.ok ? 'on a later turn than you foretold it' : timingProblem(game, pid, game.card(o.card), f); out[uid] = [{ face: 0, name: f.name, cost: fa.cost, ok: mx >= 0, now: !late, late, maxX: Math.max(0, mx), hasX: parseCost(fa.cost).x > 0, permanent: isPermanentType(f.type), from: 'exile', alt: 'foretell', via: 'foretell' }]; }
       continue;
     }
     if (!playableFromExile(game, o, pid)) continue;
