@@ -422,8 +422,9 @@ test('Selvala’s Stampede: a wild vote puts the first creature from the library
   const { g, a, b } = playing();
   lands(g, a.id, 'Forest', 'Forest', 'Forest', 'Forest', 'Forest', 'Forest');
   T.cast(g, a.id, 'Selvala’s Stampede'); settle(g);
-  const before = g.zones.battlefield.length;
+  const libCreatures = () => zone(g, a.id, 'library').filter((u) => /Creature/.test(g.card(obj(g, u).card)?.type || '')).length;
+  const before = libCreatures();
   for (const p of [a, b]) if (choiceOf(g, p.id)) answer(g, p.id, (o) => [o.find((x) => /Wild/.test(x.label)).value]);
-  for (let i = 0; i < 4 && choiceOf(g, a.id); i++) answer(g, a.id, (o) => [o[0].value]);
-  assert.ok(g.zones.battlefield.length >= before + 2, 'two creatures');
+  for (let i = 0; i < 4 && g.choices.length; i++) { const c = g.choices[0]; g.act(c.pid, { type: 'choose', id: c.id, values: c.min ? [c.options[0].value] : [] }); settle(g); } // whatever the creatures ask as they enter
+  assert.ok(libCreatures() <= before - 2, 'two creatures came out of the library');
 });

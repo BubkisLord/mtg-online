@@ -51,6 +51,11 @@ function triggersOfObj(game, o) {
   const out = [];
   const script = scriptOf(game, o);
   for (const t of script?.triggers || []) out.push({ ...t, from: 'card' });
+  // granted by a static: Other creatures have "Whenever this creature attacks, you may have it fight Grothama" ('$granter': the static's permanent)
+  if (o.zone === 'battlefield') for (const st of allStatics(game)) {
+    if (!st.grantTriggers || st.source === o.uid || !matches(game, st.filter, o, { controller: st.controller, source: st.source })) continue;
+    for (const t of st.grantTriggers) out.push(JSON.parse(JSON.stringify({ ...t, from: 'granted' }).replaceAll('"$granter"', JSON.stringify(st.source))));
+  }
   // the Ring's abilities, on its bearer (RING in effects.js: tempting raises the level)
   if (o.zone === 'battlefield' && ringBearerOf(game, o.controller) === o.uid) out.push(...RING_TRIGGERS.slice(0, Math.max(0, (game.playerById(o.controller).ring.level || 0) - 1)).map((t) => ({ ...t, from: 'the Ring' })));
   if (o.zone === 'battlefield') for (const k of characteristics(game, o).keywords) for (const t of (KEYWORDS[k] || KEYWORDS[k.replace(/ \{.*$/, '')])?.triggers || []) out.push({ ...t, from: k, ...(/^ward \{/.test(k) && { do: t.do.map((e) => (e.ward ? { ward: k } : e)) }) }); // 'ward {2}' granted by an Aura
@@ -316,6 +321,7 @@ function collectNow(game, ev, memo) {
   // a lore counter added to a Saga: each chapter it reaches
   if (ev.type === 'lore') each('chapter', (x, t) => x.uid === ev.uid && t.chapter > ev.from && t.chapter <= ev.to);
   if (ev.type === 'lifeGain') each('youGainLife', (x) => x.controller === ev.pid);
+  if (ev.type === 'expend') each('youExpend', (x, t) => x.controller === ev.pid && t.expend === ev.n); // "Whenever you expend 4" ({ on: 'youExpend', expend: 4 })
   if (ev.type === 'artifactTapped') each('artifactYouControlTapped', (x) => x.controller === ev.pid);
   // "Whenever an opponent taps an artifact for mana" (Treasure Nabber)
   if (ev.type === 'manaTap' && ev.artifact) each('opponentTapsArtifactForMana', (x) => x.controller !== ev.pid);
@@ -419,6 +425,16 @@ function collectNow(game, ev, memo) {
 }
 
 // Conditions ("intervening if" clauses and riders).
+// Ascend: "If you control ten or more permanents, you get the city's blessing for the rest of the game."
+// Read where it matters (a static's or trigger's `if: { cityBlessing: true }`), and kept once had.
+export function cityBlessing(game, pid) {
+  const p = game.playerById?.(pid) ?? game.players?.find((x) => x.id === pid);
+  if (!p) return false;
+  if (p.cityBlessing) return true;
+  const mine = game.zones.battlefield.map((u) => game.objects.get(u)).filter((x) => x.controller === pid);
+  if (mine.length >= 10 && mine.some((x) => (game.card(x.card)?.keywords || []).some((k) => /^ascend$/i.test(k)))) p.cityBlessing = true;
+  return !!p.cityBlessing;
+}
 export function checkIf(game, cond, ctx) {
   if (!cond) return true;
   if (Array.isArray(cond)) return cond.every((c) => checkIf(game, c, ctx));
@@ -522,6 +538,13 @@ function checkObjectIf(game, c, ctx) {
   // "if that player controls more lands than you" (Archaeomancer's Map): the entering land's controller
   if (c.eventControllerMore) { const them = ctx.event?.subjectController ?? ctx.event?.controller; const n = (pid) => game.zones.battlefield.filter((u) => { const x = game.objects.get(u); return x.controller === pid && matches(game, c.eventControllerMore, x, { controller: pid }); }).length; return them != null && them !== me && n(them) > n(me); }
   if (c.siege) return game.objects.get(ctx.source)?.siege === c.siege; // Frontier Siege's chosen mode
+  if (c.level != null) return (game.objects.get(ctx.source)?.level || 1) >= c.level; // a Class's level
+  if (c.levelIs != null) return (game.objects.get(ctx.source)?.level || 1) === c.levelIs;
+  if (c.eventFrom) return ctx.event?.from === c.eventFrom; // "Whenever you cast a spell from your hand"
+  if (c.eventTreasureMana) return !!game.objects.get(ctx.event?.uid)?.treasureMana; // "if mana from a Treasure was spent to cast it"
+  if (c.cityBlessing) return cityBlessing(game, me);
+  if (c.hiddenCards) return (game.objects.get(ctx.source)?.hidden || []).some((u) => game.objects.get(u)?.zone === 'exile'); // "if there are cards exiled with it"
+  if (c.greatestPowerYou) { const pw = (x) => characteristics(game, x).power || 0; const all = game.zones.battlefield.map((u) => game.objects.get(u)).filter((x) => characteristics(game, x).creature); const best = Math.max(0, ...all.map(pw)); return all.some((x) => x.controller === me && pw(x) === best); }
   if (c.kicked) return (game.objects.get(ctx.source)?.kicked || 0) > 0; // "if it was kicked"
   if (c.graveyardAtLeast != null) return zoneList(game, 'graveyard', me).length >= c.graveyardAtLeast; // "If there are five or more cards in your graveyard" (Jace, Vryn's Prodigy)
   if (c.selfDealt != null) { const s = game.objects.get(ctx.source); return !!s && s.dealt?.turn === game.turn?.number && s.dealt.n >= c.selfDealt; } // "If Chandra has dealt 3 or more damage this turn"
@@ -550,7 +573,7 @@ export function putAbility(game, { source, card, controller, def, event = null, 
   for (const t of targets || []) if (game.objects.get(t)) record(game, { type: 'targeted', uid: t, by: controller, spell: o.uid });
   return o;
 }
-const slimEvent = (ev) => { if (!ev) return null; const { type, player, uid, oldUid, newUid, pid, controller, defender, defenderPerm, spell, subject, n } = ev; return { type, player: player ?? defender ?? pid ?? null, uid: uid ?? newUid ?? oldUid ?? null, controller: controller ?? pid ?? null, spell: spell ?? null, subject: subject ?? null, n: n ?? null, ...(defenderPerm && { defenderPerm }), ...(ev.snap && { snap: ev.snap }), ...(ev.blocker && { blocker: ev.blocker }), ...(defender && { defender }), ...(ev.votes && { votes: ev.votes }), ...(ev.uids && { uids: ev.uids }), ...(ev.by && { by: ev.by }), ...(ev.stackUid && { stackUid: ev.stackUid }), ...(ev.card && { card: ev.card, face: ev.face || 0 }) }; };
+const slimEvent = (ev) => { if (!ev) return null; const { type, player, uid, oldUid, newUid, pid, controller, defender, defenderPerm, spell, subject, n } = ev; return { type, player: player ?? defender ?? pid ?? null, uid: uid ?? newUid ?? oldUid ?? null, controller: controller ?? pid ?? null, spell: spell ?? null, subject: subject ?? null, n: n ?? null, ...(defenderPerm && { defenderPerm }), ...(ev.snap && { snap: ev.snap }), ...(ev.blocker && { blocker: ev.blocker }), ...(defender && { defender }), ...(ev.votes && { votes: ev.votes }), ...(ev.uids && { uids: ev.uids }), ...(ev.by && { by: ev.by }), ...(ev.stackUid && { stackUid: ev.stackUid }), ...(ev.card && { card: ev.card, face: ev.face || 0 }), ...(ev.from && { from: ev.from }) }; };
 
 // One trigger: straight onto the stack, or a choice first. Returns false when it waits on a choice.
 function place(game, t) {

@@ -193,6 +193,8 @@ export function countOf(game, spec, ctx = {}) {
     const t = (ctx.targets || []).find((x) => game.playerById?.(x));
     return Math.max(0, ...game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => o.controller === t && /\bCreature\b/.test(characteristics(game, o).type)).map((o) => characteristics(game, o).power || 0));
   }
+  // "the greatest mana value among artifacts you control" (Pyreswipe Hawk): 'greatestMv:<filter>'
+  if (String(spec).startsWith('greatestMv:')) { const f = spec.slice('greatestMv:'.length); return Math.max(0, ...game.zones.battlefield.map((u) => game.objects.get(u)).filter((x) => matches(game, f, x, ctx)).map((x) => manaValueOf(game, x))); }
   if (String(spec).startsWith('greatestPower:')) {
     const f = spec.slice('greatestPower:'.length);
     return Math.max(0, ...game.zones.battlefield.map((u) => game.objects.get(u)).filter((x) => matches(game, f, x, ctx)).map((x) => live(game, x).power || 0));

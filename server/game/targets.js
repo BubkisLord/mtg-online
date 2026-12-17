@@ -5,7 +5,7 @@
 // Who can be targeted also depends on keywords: shroud (nobody) and hexproof (not by an opponent).
 import { GameError } from './errors.js';
 import { matches } from './targets-filter.js';
-import { hasKeyword, allStatics } from './layers.js';
+import { hasKeyword, allStatics, characteristics } from './layers.js';
 
 // Words for "needs a … to target" messages.
 const WORD = {
@@ -107,6 +107,21 @@ export function slotsStillLegal(game, src, part, ts, controller = src.controller
 // Targets named by a player for this part: checked, or the only legal choice when there is exactly
 // one way to choose. Throws when the choice is missing or wrong. `auto`: pick the first legal ones
 // when nothing was named (counters: the top spell; the table's old one-click Counter).
+// Whether the chosen targets can be matched one to one with the types listed (an artifact creature fills either slot).
+function fillsSlots(game, uids, slots) {
+  if (uids.length !== slots.length) return false;
+  const types = uids.map((u) => { const o = game.objects.get(u); return o ? characteristics(game, o).type : ''; });
+  const used = new Array(slots.length).fill(-1);
+  const tryFill = (i, seen) => {
+    for (let k = 0; k < slots.length; k++) {
+      if (seen[k] || !new RegExp(`\\b${slots[k]}\\b`).test(types[i])) continue;
+      seen[k] = true;
+      if (used[k] < 0 || tryFill(used[k], seen)) { used[k] = i; return true; }
+    }
+    return false;
+  };
+  return uids.every((_, i) => tryFill(i, new Array(slots.length).fill(false)));
+}
 export function pickTargets(game, src, part, wanted, { name = 'It', controller = src.controller, auto = false } = {}) {
   // "If you cast this spell during your main phase, you may exile up to one other target …" (Return to
   // Dust): outside your main phase the second target isn't there to choose
@@ -139,6 +154,8 @@ export function pickTargets(game, src, part, wanted, { name = 'It', controller =
   for (const t of wanted) if (!legal.includes(t)) throw new GameError(`${name} can't target that`);
   // "up to two target cards from a single graveyard" (Kaya, Orzhov Usurper)
   if (part.sameOwner && new Set(wanted.map((t) => game.objects.get(t)?.owner)).size > 1) throw new GameError(`${name}'s targets must all come from one graveyard`);
+  // "target artifact, target creature, target enchantment, and target land" (Decimate): one target for each type
+  if (part.typeSlots && !fillsSlots(game, wanted, part.typeSlots)) throw new GameError(`${name} needs one target for each of: ${part.typeSlots.join(', ').toLowerCase()}`);
   return [...wanted];
 }
 

@@ -19,7 +19,7 @@ import { characteristics, isCreature } from './layers.js';
 import { rand } from './util.js';
 import { startCascade, cascadeCount } from './cascade.js';
 import { startDemonstrate, hasDemonstrate } from './demonstrate.js';
-import { lifeGained } from './statics.js';
+import { lifeGained, staticsOf } from './statics.js';
 import { venture, takeInitiativeNow } from './dungeons.js';
 
 const COLORS = ['W', 'U', 'B', 'R', 'G', 'C'];
@@ -40,6 +40,19 @@ const int = (v, what, min = -999, max = 999) => {
   return n;
 };
 // Ceilings that keep a runaway client (or a stuck key) from growing a game without bound.
+// Cascade a permanent gives: "Enchantment spells you cast from your hand have cascade" (Wildsear) and "The
+// first spell you cast each turn that mana from a Treasure was spent to cast has cascade" (Rain of Riches).
+function grantedCascade(game, p, spell, from, face) {
+  let n = 0;
+  const type = castFaces(game.card(spell.card))[face || 0]?.type || game.card(spell.card)?.type || '';
+  for (const st of staticsOf(game, p.id)) {
+    if (st.cascadeSpells && (!st.fromHand || from === 'hand') && new RegExp(`\\b(?:${st.cascadeSpells})\\b`).test(type)) n++;
+    if (st.cascadeTreasureFirst && spell.treasureMana && !(game.turn?.treasureCascade || {})[p.id]) n++;
+  }
+  if (spell.treasureMana && game.turn) (game.turn.treasureCascade ||= {})[p.id] = true;
+  return n;
+}
+
 export const LIMITS = { objects: 2000, counterKinds: 30, counter: 9999, life: 999999, poison: 999, mana: 999, cmdDamage: 999, peekLists: 1000 };
 const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -307,7 +320,7 @@ export const SANDBOX = {
     }
     let paid = 'its cost is unknown, so nothing was paid';
     // the permanents whose mana paid for it: tapped now, or tapped this step for mana now spent from the pool
-    let spentFrom = [], colorsSpent = 0, manaSpent = 0;
+    let spentFrom = [], colorsSpent = 0, manaSpent = 0, treasureSpent = false;
     let reminders = [];
     if (card) {
       let costStr = rebound ? '{0}' : kicked ? kickedCost(alt?.cost ?? f?.cost, kicker, kicked) : alt?.cost ?? null;
@@ -339,6 +352,8 @@ export const SANDBOX = {
       // Converge: how many colors of mana paid for it
       colorsSpent = new Set([...payment.tap.flatMap((t) => t.made || []), ...Object.keys(payment.fromPool)].filter((c) => 'WUBRG'.includes(c))).size;
       // "X is the amount of mana spent to cast it" (Prossh): every pip, X and tax, less what life paid (Phyrexian)
+      // "if mana from a Treasure was spent to cast it": a Treasure sacrificed to pay, or Treasure mana made this step in the pool
+      treasureSpent = payment.tap.some((t) => t.sacrifice) || (Object.keys(payment.fromPool).length > 0 && p.treasureManaAt === `${game.turn?.number}:${game.turn?.step}`);
       manaSpent = Math.max(0, (cost.generic || 0) + (tax || 0) + (cost.x || 0) * x + (cost.pips?.length || 0) - Math.round((payment.life || 0) / 2));
       if (Object.keys(payment.fromPool).length) {
         const stamp = `${game.turn?.number}:${game.turn?.step}`;
@@ -401,6 +416,7 @@ export const SANDBOX = {
     if (obj && colorsSpent) obj.colorsSpent = colorsSpent;
     if (obj && o.riotFromMana) { obj.riot = true; delete o.riotFromMana; } // riot from the mana spent (Domri, Chaos Bringer)
     if (obj && manaSpent) obj.manaSpent = manaSpent;
+    if (obj && treasureSpent) obj.treasureMana = true;
     if (obj && alt?.alt === 'escape') obj.escaped = true; // "escapes with …" (zones.js)
     if (obj && kicked) obj.kicked = kicked;
     if (obj && sacWas && to === 'stack') obj.sacrificed = [sacWas];
@@ -432,7 +448,13 @@ export const SANDBOX = {
     if (obj && to === 'stack') {
       record(game, { type: 'cast', uid: obj.uid, pid: p.id, from, noncreature: !/\bCreature\b/.test(f?.type || ''), paidBy: spentFrom, commanderType: sharesCommanderType(game, p.id, f?.type) });
       for (const t of targets || []) if (game.objects.get(t)?.zone === 'battlefield') record(game, { type: 'targeted', uid: t, by: p.id, spell: obj.uid });
-      if (!obj.token && !faceDownCast) startCascade(game, p, obj, cascadeCount(card)); // Cascade (cascade.js): a choice that holds the stack
+      // Expend N: "as you spend your Nth total mana to cast spells during a turn" (Bloomburrow)
+      if (manaSpent && game.turn) {
+        const was = (game.turn.manaSpent ||= {})[p.id] || 0;
+        game.turn.manaSpent[p.id] = was + manaSpent;
+        for (const n of [4, 6, 8]) if (was < n && was + manaSpent >= n) record(game, { type: 'expend', pid: p.id, n });
+      }
+      if (!obj.token && !faceDownCast) startCascade(game, p, obj, cascadeCount(card) + grantedCascade(game, p, obj, from, face)); // Cascade (cascade.js): a choice that holds the stack
     }
     if (fromCommand) {
       p.commanderCasts += 1;
@@ -491,6 +513,7 @@ export const SANDBOX = {
       o.madeMana = null;
     }
     emitAbout(game, p, 'tap', { uid: o.uid, tapped: o.tapped }, [o], (n) => `${p.name} ${o.tapped ? 'tapped' : 'untapped'} ${n}${made}.`);
+    if (src?.sacrifice && made) p.treasureManaAt = stamp; // "mana from a Treasure" (sandbox cast)
     if (src?.sacrifice && made && o.zone === 'battlefield') moveObject(game, o, 'graveyard', { by: p.id, sacrifice: true }); // Treasure: sacrificed for its mana
   },
 

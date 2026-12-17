@@ -333,7 +333,11 @@ export function devotionTo(game, pid, colors) {
 // creature types added, its new colours (if any) and keywords.
 function yourTurnAnimate(game, o) {
   if (game.turn?.active !== o.controller) return null;
-  return (scriptOf(game, o)?.static || []).find((s) => s.animateSelf && s.when === 'yourTurn')?.animateSelf || null;
+  const own = (scriptOf(game, o)?.static || []).find((s) => s.animateSelf && s.when === 'yourTurn')?.animateSelf;
+  if (own) return own;
+  // "During your turn, each non-Equipment artifact … you control with mana value 4 or greater is a 4/4 Elemental creature" (Bello)
+  for (const st of allStatics(game)) if (st.animateOthers && st.controller === o.controller && matches(game, st.filter, o, { controller: st.controller, source: st.source })) return st.animateOthers;
+  return null;
 }
 function animated(c, anim, keywords) {
   let [main, sub = ''] = c.type.split(/\s*—\s*/);

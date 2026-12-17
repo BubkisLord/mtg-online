@@ -259,7 +259,9 @@ export function manaAbilitiesOf(game, o) {
   if (scriptOf(game, o)?.manaOnlyArtifact) return [{ choices: [['C']], extra: '', only: { alts: [['Artifact']], chosen: false }, type }];
   // Treasure and Gold: sacrifice it for one mana of any colour (cards/tokens.js)
   const sac = scriptOf(game, o)?.manaSac;
-  if (sac) return [{ choices: WUBRG.map((c) => [c]), extra: '', sacrifice: true, tap: sac.tap !== false, type }];
+  // Alchemist's Talent: Treasures you control have "{T}, Sacrifice this artifact: Add two mana of any one color."
+  const two = sac && /\bTreasure\b/.test(type) && o.zone === 'battlefield' && staticsOf(game, o.controller).some((s) => s.treasureTwo);
+  if (sac) return [{ choices: WUBRG.map((c) => (two ? [c, c] : [c])), extra: '', sacrifice: true, tap: sac.tap !== false, type }];
   const abilities = parseManaAbilities(text);
   if (!abilities.length) { // a custom basic with no reminder text still taps for its colour
     const colors = Object.entries(BASIC).filter(([t]) => new RegExp(`\\b${t}\\b`).test(type)).map(([, c]) => c);
@@ -547,6 +549,7 @@ function reduced(game, o, cost, face = 0, targets = null) {
   const opps = (game.players || []).filter((p) => !p.lost && p.id !== me);
   let n = !rule ? 0 : rule === 'perCreature' ? game.zones.battlefield.filter((u) => /\bCreature\b/.test(characteristics(game, game.objects.get(u)).type)).length
     : rule === 'perOpponent' ? opps.length // undaunted
+    : rule === 'yourPower' ? game.zones.battlefield.map((u) => game.objects.get(u)).filter((x) => x.controller === me && characteristics(game, x).creature).reduce((s, x) => s + Math.max(0, characteristics(game, x).power || 0), 0) // Ghalta, Primal Hunger
     : rule === 'oppArtifactsMax' ? Math.max(0, ...opps.map((p) => game.zones.battlefield.filter((u) => { const x = game.objects.get(u); return x.controller === p.id && /\bArtifact\b/.test(characteristics(game, x).type); }).length)) // Cavern-Hoard Dragon
     : Number(rule) || 0;
   const type = castFaces(game.card(o.card))[face]?.type || '';
@@ -563,6 +566,8 @@ function reduced(game, o, cost, face = 0, targets = null) {
     if (st.spells && (st.spells.startsWith('!') ? new RegExp(`\\b(?:${st.spells.slice(1)})\\b`).test(type) : !new RegExp(`\\b(?:${st.spells})\\b`).test(type))) continue;
     // "Colorless spells you cast cost {2} less" (Ugin, the Ineffable): color 'colorless'
     if (st.color && (st.color === 'colorless' ? (game.card(o.card)?.colors || []).length > 0 : !(game.card(o.card)?.colors || []).includes(st.color))) continue;
+    // "Creature spells you cast with power 4 or greater" (Goreclaw): the printed power of the face cast
+    if (st.minPower != null && !((parseInt(castFaces(game.card(o.card))[face]?.pt?.[0] ?? game.card(o.card)?.pt?.[0], 10) || 0) >= st.minPower)) continue;
     // "Creature spells you cast of the chosen type" (Herald's Horn)
     if (st.chosen && !spendOk({ alts: [['Creature']], chosen: true }, spellOf(game, o, face), game.objects.get(st.source)?.chosenType)) continue;
     n += st.costLess;
@@ -673,7 +678,7 @@ export function maxX(game, p, o, face = 0, costStr = null, help = null) {
 // Kicker: an optional additional cost ("Kicker {4}", "Multikicker {2}": any number of times) -> { cost, multi } | null.
 export function kickerOf(card, face = 0) {
   const text = (card?.faces?.length > 1 ? card.faces[face]?.text : null) ?? card?.text ?? card?.faces?.[0]?.text ?? '';
-  const m = /^(Multi)?[Kk]icker ((?:\{[^}]+\})+)(?: \(|$)/m.exec(text);
+  const m = /^(Multi)?(?:[Kk]icker|Offspring) ((?:\{[^}]+\})+)(?: \(|$)/m.exec(text); // offspring: an optional {N} paid like kicker
   return m ? { cost: m[2], multi: !!m[1] } : null;
 }
 // The cost with kicker paid `times` times on top.

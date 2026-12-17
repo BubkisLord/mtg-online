@@ -314,8 +314,8 @@ test('Thousand-Year Elixir: summoning-sick creatures can use {T} abilities, and 
   const r = put(g, a.id, 'Audacious Reshapers');
   const orni = put(g, a.id, 'Ornithopter');
   obj(g, r).summoningSick = true;
-  const lib = zone(g, a.id, 'library'); const myr = lib.find((u) => obj(g, u).card === T.ref('Darksteel Myr')); lib.splice(lib.indexOf(myr), 1); lib.unshift(myr); // a plain artifact on top: no choice on any shuffle
   activate(g, a.id, r, 'Reveal cards', { sacrifice: orni });
+  for (let i = 0; i < 4 && g.choices.length; i++) { const c = g.choices[0]; g.act(c.pid, { type: 'choose', id: c.id, values: c.min ? [c.options[0].value] : [] }); settle(g); } // whatever the revealed artifact asks as it enters
   assert.ok(obj(g, r).tapped);
   lands(g, a.id, 'Mountain');
   activate(g, a.id, e, '{1}, {T}', { targets: [r] });
