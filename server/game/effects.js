@@ -601,7 +601,7 @@ export const EFFECTS = {
     const src = objOf(game, who(game, ctx, eff.of || 'target').find((t) => !isPlayerId(game, t)));
     if (!src || !['battlefield', 'graveyard', 'exile'].includes(src.zone)) return null;
     const out = who(game, ctx, eff.to || 'self').map((t) => objOf(game, t)).filter((o) => o?.zone === 'battlefield' && o.uid !== src.uid)
-      .map((o) => becomeCopy(game, o, src, spec === true ? {} : spec, ctx.controller));
+      .map((o) => becomeCopy(game, o, src, spec && typeof spec === 'object' ? spec : {}, ctx.controller));
     return out.join(', ') || null;
   },
   // Mad Wizard's Lair: "Draw three cards and reveal them. You may cast one of them without paying its mana cost."
