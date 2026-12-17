@@ -106,6 +106,8 @@ export const KEYWORDS = {
   delve: { glossary: 'delve', rules: 'casting' },
   // Improvise: tap artifacts to help pay, each paying {1} (the same convoke action)
   improvise: { glossary: 'improvise', rules: 'casting' },
+  // Retrace: cast it from your graveyard for its mana cost, discarding a land card as well (mana.js altCostsFor, sandbox.js)
+  retrace: { glossary: 'retrace', rules: 'casting', alt: (text) => (/^Retrace\b/m.test(text || '') ? { cost: 'own', discardLand: true } : null), from: 'graveyard', if: 'landInHand' },
   flashback: { glossary: 'flashback', rules: 'casting', alt: (text) => altCost(text, 'Flashback'), from: 'graveyard' },
   // Foretell: during your turn, pay {2} and exile it from your hand face down (a special action, triggers.js
   // activate); cast it on a later turn for its foretell cost (mana.js altCostsFor, sandbox.js cast)

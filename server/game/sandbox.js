@@ -281,6 +281,12 @@ export const SANDBOX = {
       if (!d || d.zone !== 'hand' || d.owner !== p.id || d.uid === o.uid) throw new GameError(`Choose a card in your hand to discard for ${name}`);
       discarded = d;
     }
+    // Retrace: a land card discarded as it's cast from the graveyard
+    if (alt?.discardLand) {
+      const d = a.discard != null ? game.objects.get(a.discard) : null;
+      if (!d || d.zone !== 'hand' || d.owner !== p.id || !/\bLand\b/.test(game.card(d.card)?.type || '')) throw new GameError(`Retrace ${name}: choose a land card in your hand to discard`);
+      discarded = d;
+    }
     // "As an additional cost to cast this spell, pay X life." (Toxic Deluge)
     if (script?.additional?.xLife && x > p.life) throw new GameError(`You can't pay ${x} life for ${name}`);
     if (script?.additional?.sacrifice) {

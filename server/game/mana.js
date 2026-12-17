@@ -707,9 +707,10 @@ export function altCostsFor(game, pid, card, o = null) {
       // escape: enough other cards in your graveyard to exile
       && (def.if !== 'escapeExile' || (game.zones.byPlayer[pid]?.graveyard || []).filter((u) => u !== o?.uid).length >= (alt.exileOthers || 0))
       // foretell: a card you foretold on an earlier turn
+      && (def.if !== 'landInHand' || (game.zones.byPlayer[pid]?.hand || []).some((u) => { const c = game.card(game.objects.get(u)?.card); return !!c && /\bLand\b/.test(c.type || ''); }))
       && (def.if !== 'foretold' || (o?.zone === 'exile' && o.owner === pid && o.foretold != null && o.foretold < (game.turn?.number ?? 0)));
     if (def.if === 'foretold' && !(o?.zone === 'exile' && o.foretold != null)) continue;
-    out.push({ alt: k, cost: alt.cost, from: def.from || 'hand', ok, ...(alt.life && { life: alt.life }), ...(alt.faceDown && { faceDown: true, morph: alt.morph }), ...(alt.exileOthers && { exileOthers: alt.exileOthers }) });
+    out.push({ alt: k, cost: alt.cost === 'own' ? card.cost : alt.cost, from: def.from || 'hand', ok, ...(alt.discardLand && { discardLand: true }), ...(alt.life && { life: alt.life }), ...(alt.faceDown && { faceDown: true, morph: alt.morph }), ...(alt.exileOthers && { exileOthers: alt.exileOthers }) });
   }
   // Aftermath (a split card): its second half is cast only from your graveyard, then exiled
   if ((card.keywords || []).some((w) => /^aftermath$/i.test(w)) && card.faces?.[1]) out.push({ alt: 'aftermath', cost: card.faces[1].cost, from: 'graveyard', ok: true, face: 1 });
