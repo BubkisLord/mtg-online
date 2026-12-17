@@ -243,15 +243,20 @@ export function autoDamage(game) {
   };
   // "Prevent all combat damage that would be dealt to attacking artifact creatures you control" (Losheel)
   const sheltered = (o) => o.attacking && staticsOf(game, o.controller).some((s) => s.preventCombatToAttacking && matches(game, s.preventCombatToAttacking, o, { controller: o.controller, source: s.source }));
+  // "If a creature you control would deal damage to a permanent or player, it deals double that damage instead." (Gratuitous Violence)
+  const twice = (src, n) => n > 0 && characteristics(game, src).creature ? n * 2 ** staticsOf(game, src.controller).filter((s) => s.doubleCreatureDamage).length : n;
   const toCreature = (src, o, n) => {
+    n = twice(src, n);
     if (n <= 0 || muted(src) || damageShielded(game, o) || sheltered(o)) return;
     out.creatures[o.uid] = (out.creatures[o.uid] || 0) + n;
+    ((out.dmgBy ||= {})[o.uid] ||= {})[src.controller] = ((out.dmgBy[o.uid] || {})[src.controller] || 0) + n; // Grothama
     taken.set(o.uid, (taken.get(o.uid) || 0) + n);
     if (kw.get(src.uid).has('deathtouch')) touched.add(o.uid);
     if (kw.get(src.uid).has('wither')) (out.wither ||= {})[o.uid] = (out.wither[o.uid] || 0) + n; // as -1/-1 counters
     dealt(src, n);
   };
   const toPlayer = (src, pid, n) => {
+    n = twice(src, n);
     if (n <= 0 || muted(src) || playerShielded(game, pid, n)) return;
     out.players[pid] = (out.players[pid] || 0) + n;
     (out.bySource ||= []).push({ uid: src.uid, controller: src.controller, player: pid, n });
@@ -259,6 +264,7 @@ export function autoDamage(game) {
     dealt(src, n);
   };
   const toPermanent = (src, o, n) => {
+    n = twice(src, n);
     if (n <= 0 || muted(src) || damageShielded(game, o)) return;
     out.permanents[o.uid] = (out.permanents[o.uid] || 0) + n;
     dealt(src, n);
@@ -366,6 +372,7 @@ function applyDamage(game, p, next, { mode, first }) {
     o[`${kind}Set`] = true;
   }
   if (!c.damage) c.shielded = {}; // a new damage step
+  if (game.turn && next.dmgBy) { const list = (game.turn.combatDmgBy ||= []); if (first || !list.length) list.push(next.dmgBy); else list[list.length - 1] = next.dmgBy; } // Grothama (a re-deal replaces the last)
   for (const pid of new Set([...Object.keys(prev.players), ...Object.keys(next.players)])) {
     const t = game.playerById(pid);
     if (!t || t.lost) continue;

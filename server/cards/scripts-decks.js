@@ -27,6 +27,9 @@ const KAROX = { name: 'Karox Bladewing', pt: [4, 4], colors: ['R'], types: 'Lege
 
 const GOLEM = (kw) => tok('Golem', [], [3, 3], { artifact: true, keywords: [kw], text: kw[0].toUpperCase() + kw.slice(1) });
 
+const SAPROLING = tok('Saproling', ['G']);
+// "each non-Equipment artifact and non-Aura enchantment you control with mana value 4 or greater" (Bello)
+const BELLO = 'artifact|enchantment.you.nonEquipment.nonAura.mv4';
 export const DECK_SCRIPTS = {
   // ---- Edgar's Vampires ----
   'Edgar, Charmed Groom': { status: 'full',
@@ -295,4 +298,77 @@ export const DECK_SCRIPTS = {
     { cost: '{1}', sacrificeCost: 'artifact.you', target: 'creature.you', text: '{1}, Sacrifice an artifact: Target creature you control gets +2/+0 until end of turn.', do: [{ pump: [2, 0] }] },
     { cost: '{X}, {T}', speed: 'sorcery', text: '{X}, {T}, Exile an artifact card with mana value X from your graveyard: Create two tokens that are copies of the exiled card. Activate only as a sorcery.', do: [{ osgirCopies: true }] },
   ] },
+  // ---- Animated Army ----
+  'Wildsear, Scouring Maw': { status: 'full', static: [{ cascadeSpells: 'Enchantment', fromHand: true }] },
+  'Etali, Primal Storm': { status: 'full', triggers: [{ on: 'attacks', text: 'Whenever Etali attacks, exile the top card of each player’s library, then you may cast any number of spells from among those cards without paying their mana costs.', do: [{ impulse: 1, each: true, free: true }] }] },
+  'Prosperous Bandit': { status: 'full', triggers: [
+    { on: 'etb', if: { kicked: true }, text: 'Offspring — When this creature enters, if its offspring cost was paid, create a 1/1 token copy of it.', do: [{ copyToken: 1, to: 'self', pt: [1, 1] }] },
+    { on: 'combatDamagePlayer', text: 'Whenever this creature deals combat damage to a player, create that many tapped Treasure tokens.', do: [{ createToken: { kind: 'Treasure', n: { forEach: 'eventN' }, tapped: true } }] },
+  ] },
+  'Pyreswipe Hawk': { status: 'full', triggers: [
+    { on: 'attacks', text: 'Whenever this creature attacks, it gets +X/+0 until end of turn, where X is the greatest mana value among artifacts you control.', do: [{ pump: [{ forEach: 'greatestMv:artifact.you' }, 0], to: 'self' }] },
+    { on: 'youExpend', expend: 6, target: 'artifact', upTo: 1, text: 'Whenever you expend 6, gain control of up to one target artifact for as long as you control this creature.', do: [{ gainControl: 'source' }] },
+  ] },
+  "Alchemist's Talent": { status: 'full',
+    triggers: [
+      { on: 'etb', text: 'When this Class enters, create two tapped Treasure tokens.', do: [{ createToken: { kind: 'Treasure', n: 2, tapped: true } }] },
+      { on: 'youCast', if: [{ level: 3 }, { eventTreasureMana: true }], text: 'Whenever you cast a spell, if mana from a Treasure was spent to cast it, this Class deals damage equal to that spell’s mana value to each opponent.', do: [{ damage: { forEach: 'eventMv' }, to: 'eachOpponent' }] },
+    ],
+    activated: [
+      { cost: '{1}{R}', speed: 'sorcery', activeIf: { levelIs: 1 }, activeIfText: 'it is already level 2 or higher', text: '{1}{R}: Level 2', do: [{ levelUp: 2 }] },
+      { cost: '{4}{R}', speed: 'sorcery', activeIf: { levelIs: 2 }, activeIfText: 'it needs to be level 2 first', text: '{4}{R}: Level 3', do: [{ levelUp: 3 }] },
+    ],
+    static: [{ treasureTwo: true, if: { level: 2 } }] },
+  "Berserkers' Onslaught": { status: 'full', static: [{ grant: ['double strike'], filter: 'creature.you.attacking' }] },
+  'Outpost Siege': { status: 'full', triggers: [
+    { on: 'etb', text: 'As this enchantment enters, choose Khans or Dragons.', modes: [{ text: 'Khans', do: [{ setSiege: 'Khans' }] }, { text: 'Dragons', do: [{ setSiege: 'Dragons' }] }] },
+    { on: 'yourUpkeep', if: { siege: 'Khans' }, text: 'Khans — At the beginning of your upkeep, exile the top card of your library. Until end of turn, you may play that card.', do: [{ impulse: 1 }] },
+    { on: 'leaves', who: 'creature.you', if: { siege: 'Dragons' }, target: 'any', text: 'Dragons — Whenever a creature you control leaves the battlefield, this enchantment deals 1 damage to any target.', do: [{ damage: 1 }] },
+  ] },
+  'Rain of Riches': { status: 'full', static: [{ cascadeTreasureFirst: true }],
+    triggers: [{ on: 'etb', text: 'When this enchantment enters, create two Treasure tokens.', do: [{ createToken: { kind: 'Treasure', n: 2 } }] }] },
+  "Sunbird's Invocation": { status: 'full', triggers: [{ on: 'youCast', if: { eventFrom: 'hand' }, text: 'Whenever you cast a spell from your hand, reveal the top X cards of your library, where X is that spell’s mana value. You may cast a spell with mana value X or less from among cards revealed this way without paying its mana cost. Put the rest on the bottom of your library in a random order.', do: [{ sunbird: true }] }] },
+  'Gratuitous Violence': { status: 'full', static: [{ doubleCreatureDamage: true }] },
+  'Lotus Cobra': { status: 'full', triggers: [{ on: 'landYouControlEnters', text: 'Landfall — Whenever a land you control enters, add one mana of any color.', do: [{ addManaCombo: { n: 1 } }] }] },
+  'Evercoat Ursine': { status: 'full', triggers: [
+    { on: 'etb', text: 'Hideaway 3, hideaway 3: look at the top three cards of your library, exile one face down, then put the rest on the bottom in a random order. Then do it again.', do: [{ dig: { n: 3, to: 'hideaway', rest: 'bottom' } }, { dig: { n: 3, to: 'hideaway', rest: 'bottom' } }] },
+    { on: 'combatDamagePlayer', if: { hiddenCards: true }, text: 'Whenever this creature deals combat damage to a player, if there are cards exiled with it, you may play one of them without paying its mana cost.', do: [{ playOneHidden: true }] },
+  ] },
+  'Brightcap Badger': { status: 'full', static: [{ grantMana: 'G', filter: 'permanent.you.Fungus/Saproling' }],
+    triggers: [{ on: 'yourEndStep', text: 'At the beginning of your end step, create a 1/1 green Saproling creature token.', do: [{ createToken: SAPROLING }] }] },
+  'Fungus Frolic': { status: 'full', spell: [{ text: 'Create two 1/1 green Saproling creature tokens.', do: [{ createToken: { ...SAPROLING, n: 2 } }] }] },
+  'Trailtracker Scout': { status: 'full', triggers: [{ on: 'youExpend', expend: 8, target: 'card.permanentCard.yourGraveyard', upTo: 1, text: 'Whenever you expend 8, return up to one target permanent card from your graveyard to your hand.', do: [{ toHand: true }] }] },
+  'Thickest in the Thicket': { status: 'full', triggers: [
+    { on: 'etb', target: 'creature', text: 'When this enchantment enters, put X +1/+1 counters on target creature, where X is that creature’s power.', do: [{ addCounter: { forEach: 'targetLivePower' } }] },
+    { on: 'yourEndStep', if: { greatestPowerYou: true }, text: 'At the beginning of your end step, draw two cards if you control the creature with the greatest power or tied for the greatest power.', do: [{ draw: 2 }] },
+  ] },
+  'Ghalta, Primal Hunger': { status: 'full', costLess: 'yourPower' },
+  "Esika's Chariot": { status: 'full', triggers: [
+    { on: 'etb', text: 'When Esika’s Chariot enters, create two 2/2 green Cat creature tokens.', do: [{ createToken: { ...tok('Cat', ['G'], [2, 2]), n: 2 } }] },
+    { on: 'attacks', target: 'permanent.you.token', text: 'Whenever Esika’s Chariot attacks, create a token that’s a copy of target token you control.', do: [{ copyToken: 1 }] },
+  ] },
+  'Unnatural Growth': { status: 'full', triggers: [{ on: 'eachCombat', text: 'At the beginning of each combat, double the power and toughness of each creature you control until end of turn.', do: [{ doublePtYours: true }] }] },
+  'Kodama of the East Tree': { status: 'full', triggers: [{ on: 'etb', who: 'permanent.you.other', text: 'Whenever another permanent you control enters, if it wasn’t put onto the battlefield with this ability, you may put a permanent card with equal or lesser mana value from your hand onto the battlefield.', do: [{ kodamaPut: true }] }] },
+  'Grothama, All-Devouring': { status: 'full',
+    static: [{ grantTriggers: [{ on: 'attacks', may: true, text: 'Whenever this creature attacks, you may have it fight Grothama, All-Devouring.', do: [{ fightWith: '$granter' }] }], filter: 'creature.other' }],
+    triggers: [{ on: 'leaves', text: 'When Grothama leaves the battlefield, each player draws cards equal to the amount of damage dealt to Grothama this turn by sources they controlled.', do: [{ grothamaDraws: true }] }] },
+  "Bootleggers' Stash": { status: 'full', static: [{ grantActivated: { cost: '{T}', text: '{T}: Create a Treasure token.', do: [{ createToken: { kind: 'Treasure' } }] }, filter: 'land.you' }] },
+  'Raging Ravine': { status: 'full', entersTapped: true,
+    activated: [{ cost: '{2}{R}{G}', text: '{2}{R}{G}: Until end of turn, this land becomes a 3/3 red and green Elemental creature with “Whenever this creature attacks, put a +1/+1 counter on it.” It’s still a land.', do: [{ animate: { pt: [3, 3], types: ['Elemental'], colors: ['R', 'G'] }, to: 'self' }] }],
+    triggers: [{ on: 'attacks', text: 'Whenever this creature attacks, put a +1/+1 counter on it.', do: [{ addCounter: 1, to: 'self' }] }] },
+  'Tendershoot Dryad': { status: 'full', static: [{ anthem: [2, 2], filter: 'creature.you.Saproling', if: { cityBlessing: true } }],
+    triggers: [{ on: 'eachUpkeep', text: 'At the beginning of each upkeep, create a 1/1 green Saproling creature token.', do: [{ createToken: SAPROLING }] }] },
+  'Goreclaw, Terror of Qal Sisma': { status: 'full', static: [{ costLess: 2, spells: 'Creature', minPower: 4 }],
+    triggers: [{ on: 'attacks', text: 'Whenever Goreclaw attacks, each creature you control with power 4 or greater gets +1/+1 and gains trample until end of turn.', do: [{ grantKeyword: 'trample', to: 'all:creature.you.power4' }, { pump: [1, 1], to: 'all:creature.you.power4' }] }] },
+  'Path of Discovery': { status: 'full', triggers: [{ on: 'etb', who: 'creature.you', text: 'Whenever a creature you control enters, it explores.', do: [{ explore: true, to: 'eventObject' }] }] },
+  Decimate: { status: 'full', spell: [{ target: 'artifact|creature|enchantment|land', count: 4, typeSlots: ['Artifact', 'Creature', 'Enchantment', 'Land'], text: 'Destroy target artifact, target creature, target enchantment, and target land.', do: [{ destroy: true }] }] },
+  'Rolling Hamsphere': { status: 'full', static: [{ anthem: [{ forEach: 'permanent.you.Hamster' }, { forEach: 'permanent.you.Hamster' }], filter: 'permanent.self' }],
+    triggers: [{ on: 'attacks', target: 'any', text: 'Whenever this Vehicle attacks, create three 1/1 red Hamster creature tokens, then it deals X damage to any target, where X is the number of Hamsters you control.', do: [{ createToken: { ...tok('Hamster', ['R']), n: 3 } }, { damage: { forEach: 'permanent.you.Hamster' } }] }] },
+  'Teapot Slinger': { status: 'full', triggers: [{ on: 'youExpend', expend: 4, text: 'Whenever you expend 4, this creature deals 2 damage to each opponent.', do: [{ damage: 2, to: 'eachOpponent' }] }] },
+  'Wandertale Mentor': { status: 'full', triggers: [{ on: 'youExpend', expend: 4, text: 'Whenever you expend 4, put a +1/+1 counter on this creature.', do: [{ addCounter: 1, to: 'self' }] }] },
+  'Bello, Bard of the Brambles': { status: 'full', static: [
+    { animateOthers: { pt: [4, 4], types: ['Elemental'], keywords: ['indestructible', 'haste'] }, filter: BELLO },
+    { grantTriggers: [{ on: 'combatDamagePlayer', text: 'Whenever this creature deals combat damage to a player, draw a card.', do: [{ draw: 1 }] }], filter: BELLO, if: { yourTurn: true } },
+  ] },
+
 };

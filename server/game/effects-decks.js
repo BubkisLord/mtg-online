@@ -582,4 +582,82 @@ export const DECK_EFFECTS = {
     if (st.sacrificed) cp.sacrificed = st.sacrificed;
     return `${game.playerName(ctx.controller)} copied ${st.ability.name}'s ability`;
   },
+  // ---- Animated Army ----
+  // A Class gains its next level ("{1}{R}: Level 2"): { levelUp: 2 }
+  levelUp(game, ctx, n) {
+    const o = game.objects.get(ctx.source);
+    if (!o || o.zone !== 'battlefield') return null;
+    o.level = Math.max(o.level || 1, Number(n) || 2);
+    return `${game.cardName(o)} is now level ${o.level}`;
+  },
+  // Unnatural Growth: "double the power and toughness of each creature you control until end of turn"
+  doublePtYours(game, ctx) {
+    const mine = game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => o.controller === ctx.controller && characteristics(game, o).creature);
+    for (const o of mine) { const c = characteristics(game, o); (o.temp.pump ||= []).push([Math.max(0, c.power || 0), Math.max(0, c.toughness || 0)]); }
+    return mine.length ? `doubled the power and toughness of ${mine.length === 1 ? game.cardName(mine[0]) : `${mine.length} creatures`} until end of turn` : null;
+  },
+  // Evercoat Ursine: "you may play one of them without paying its mana cost" (the cards hidden away with it)
+  playOneHidden(game, ctx) {
+    const src = game.objects.get(ctx.source);
+    const cards = (src?.hidden || []).map((u) => game.objects.get(u)).filter((o) => o?.zone === 'exile');
+    if (!cards.length) return `${ctx.name}: no cards exiled with it`;
+    if (!ctx.answer) return { wait: { pid: ctx.controller, kind: 'resolve', prompt: `${ctx.name}: play one of the exiled cards without paying its mana cost?`, options: cards.map((o) => ({ value: o.uid, label: game.card(o.card)?.name || 'a card', card: o.card })), min: 0, max: 1 } };
+    const o = cards.find((x) => [].concat(ctx.answer).includes(x.uid));
+    if (!o) return `${game.playerName(ctx.controller)} played none of them`;
+    o.faceDown = false;
+    o.playableBy = { pid: ctx.controller, turn: game.turn?.number, free: true };
+    return `${game.playerName(ctx.controller)} may play ${game.cardName(o)} free this turn`;
+  },
+  // Sunbird's Invocation: "reveal the top X cards of your library, where X is that spell's mana value. You may cast a
+  // spell with mana value X or less from among cards revealed this way without paying its mana cost. Put the rest on
+  // the bottom of your library in a random order." (the chosen one may be cast free this turn)
+  sunbird(game, ctx) {
+    const x = countOf(game, 'eventMv', ctx);
+    const keep = game.objects.get(ctx.stackUid) || (game.sunbirdKeep ||= {});
+    if (!ctx.answer) {
+      const top = zoneList(game, 'library', ctx.controller).slice(0, x);
+      if (!top.length) return 'nothing to reveal';
+      const shown = top.map((u) => moveObject(game, game.objects.get(u), 'exile', { by: null, quiet: true }).obj).filter(Boolean);
+      game.emit('reveal', { pid: ctx.controller, text: `${game.playerName(ctx.controller)} revealed ${shown.map((o) => game.cardName(o)).join(', ')} (${ctx.name}).` }, { by: null, manual: false });
+      keep.revealed = shown.map((o) => o.uid);
+      const fits = shown.filter((o) => castFaces(game.card(o.card)).some((f) => !/\bLand\b/.test(f.type || '') && manaValueOf(game, { ...o, face: f.face }) <= x));
+      if (fits.length) return { wait: { pid: ctx.controller, kind: 'resolve', prompt: `${ctx.name}: cast one with mana value ${x} or less without paying its mana cost?`, options: fits.map((o) => ({ value: o.uid, label: game.cardName(o), card: o.card })), min: 0, max: 1 } };
+    }
+    const pick = ctx.answer ? [].concat(ctx.answer)[0] : null;
+    const rest = (keep.revealed || []).filter((u) => u !== pick && game.objects.get(u)?.zone === 'exile');
+    for (const u of shuffle([...rest])) moveObject(game, game.objects.get(u), 'library', { index: -1, by: null, quiet: true });
+    const o = pick && game.objects.get(pick);
+    if (o?.zone === 'exile') { o.playableBy = { pid: ctx.controller, turn: game.turn?.number, free: true }; return `${game.playerName(ctx.controller)} may cast ${game.cardName(o)} free this turn; the rest went to the bottom`; }
+    return 'the revealed cards went to the bottom';
+  },
+  // Kodama of the East Tree: "you may put a permanent card with equal or lesser mana value from your hand onto the battlefield"
+  kodamaPut(game, ctx) {
+    const entered = game.objects.get(ctx.event?.subject ?? ctx.event?.uid);
+    if (!entered || entered.viaKodama) return null;
+    const mv = manaValueOf(game, entered);
+    const fits = zoneList(game, 'hand', ctx.controller).filter((u) => { const o = game.objects.get(u); const t = game.card(o.card)?.type || ''; return /\b(Artifact|Creature|Enchantment|Land|Planeswalker|Battle)\b/.test(t) && manaValueOf(game, o) <= mv; });
+    if (!fits.length) return 'no permanent card to put';
+    if (!ctx.answer) return { wait: { pid: ctx.controller, kind: 'resolve', prompt: `${ctx.name}: put a permanent card with mana value ${mv} or less from your hand onto the battlefield?`, options: fits.map((u) => ({ value: u, label: game.cardName(game.objects.get(u)), card: game.objects.get(u).card })), min: 0, max: 1 } };
+    const pick = [].concat(ctx.answer).find((u) => fits.includes(u));
+    if (!pick) return `${game.playerName(ctx.controller)} put nothing`;
+    const { obj } = moveObject(game, game.objects.get(pick), 'battlefield', { by: null, quiet: true, controller: ctx.controller });
+    if (obj) obj.viaKodama = true;
+    return obj ? `${game.playerName(ctx.controller)} put ${game.cardName(obj)} onto the battlefield` : null;
+  },
+  // Grothama: "each player draws cards equal to the amount of damage dealt to Grothama this turn by sources they controlled"
+  grothamaDraws(game, ctx) {
+    const uid = ctx.event?.oldUid ?? ctx.event?.snap?.uid ?? ctx.source;
+    const by = {};
+    for (const rec of [game.turn?.dmgBy?.[uid], ...(game.turn?.combatDmgBy || []).map((d) => d[uid])]) for (const [pid, n] of Object.entries(rec || {})) by[pid] = (by[pid] || 0) + n;
+    const out = [];
+    for (const p of game.players.filter((x) => !x.lost && by[x.id] > 0)) { drawCards(game, p.id, by[p.id]); out.push(`${p.name} drew ${by[p.id]}`); }
+    return out.join(', ') || 'no one dealt it damage this turn';
+  },
+  // Grothama's grant: "you may have it fight Grothama" ({ fightWith: '$granter' })
+  fightWith(game, ctx, uid) {
+    const a = game.objects.get(ctx.source), b = game.objects.get(uid);
+    if (!a || !b) return null;
+    return EFFECTS.fight(game, { ...ctx, targets: [a.uid, b.uid] }, 'targets');
+  },
+
 };

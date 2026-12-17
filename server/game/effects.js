@@ -216,6 +216,7 @@ function noteDealt(game, src, n) {
 export function dealDamage(game, srcObj, t, n, { controller }) {
   if (n <= 0) return null;
   if (srcObj && pacified(game, srcObj)) return `${game.cardName(srcObj)}'s damage is prevented`;
+  if (srcObj?.zone === 'battlefield' && characteristics(game, srcObj).creature) n *= 2 ** staticsOf(game, srcObj.controller).filter((s) => s.doubleCreatureDamage).length; // Gratuitous Violence
   // "Prevent all noncombat damage that would be dealt to you and other permanents you control." (The Wanderer;
   // this path is noncombat damage only: combat.js deals its own)
   const sheltered = (pid, uid) => staticsOf(game, pid).some((s) => s.preventNoncombatToYou && s.source !== uid);
@@ -255,6 +256,7 @@ export function dealDamage(game, srcObj, t, n, { controller }) {
       o.damage = (o.damage || 0) + n;
       if (deathtouch) o.deathtouched = true;
     }
+    if (game.turn) { const rec = ((game.turn.dmgBy ||= {})[o.uid] ||= {}); const k = srcObj?.controller ?? controller; if (k) rec[k] = (rec[k] || 0) + n; } // Grothama: damage dealt to it this turn, by whose sources
     said = `${n} damage to ${game.cardName(o)}`;
     noteDealt(game, srcObj, n);
     // "Whenever this creature deals damage to a Goblin or Orc, destroy that creature." (East-Mark Cavalier)
@@ -1111,7 +1113,7 @@ export const EFFECTS = {
     if (pick && hide) {
       const { obj } = moveObject(game, game.objects.get(pick), 'exile', { by: null, quiet: true, faceDown: true });
       const src = game.objects.get(ctx.source);
-      if (obj) { obj.hiddenBy = ctx.source; if (src) src.hideaway = obj.uid; }
+      if (obj) { obj.hiddenBy = ctx.source; if (src) { src.hideaway = obj.uid; (src.hidden ||= []).push(obj.uid); } }
       got = 'one card exiled face down';
     } else if (pick) {
       const o = game.objects.get(pick);
@@ -1744,7 +1746,7 @@ export const EFFECTS = {
     const tops = eff?.each ? game.players.filter((x) => !x.lost).flatMap((x) => zoneList(game, 'library', x.id).slice(0, n)) : zoneList(game, 'library', p.id).slice(0, n);
     for (const u of tops) {
       const { obj } = moveObject(game, game.objects.get(u), 'exile', { by: null, quiet: true });
-      if (obj) { obj.playableBy = { pid: p.id, turn: game.turn?.number, ...(eff?.untilNext && { untilNext: true }), ...(eff?.whileExiled && { whileExiled: true }), ...(eff?.anyMana && { anyMana: true }), ...(eff?.onPlayDamageEach && { onPlay: { damageEach: eff.onPlayDamageEach, name: ctx.name } }) }; names.push(game.cardName(obj)); }
+      if (obj) { obj.playableBy = { pid: p.id, turn: game.turn?.number, ...(eff?.free && { free: true }), ...(eff?.untilNext && { untilNext: true }), ...(eff?.whileExiled && { whileExiled: true }), ...(eff?.anyMana && { anyMana: true }), ...(eff?.onPlayDamageEach && { onPlay: { damageEach: eff.onPlayDamageEach, name: ctx.name } }) }; names.push(game.cardName(obj)); }
     }
     return names.length ? `${p.name} exiled ${names.join(', ')} and may play ${names.length === 1 ? 'it' : 'them'} ${eff?.whileExiled ? 'for as long as they stay exiled' : eff?.untilNext ? 'until the end of their next turn' : 'this turn'}` : null;
   },
@@ -1784,6 +1786,7 @@ export const EFFECTS = {
       const script = src.token ? src.token.script : card ? scriptByName(c.name, card) : null;
       const token = src.token && !src.card ? { ...src.token } : { name: c.name, pt: card?.pt ? null : src.token?.pt || null, colors: [...(c.colors || [])], types: `Token ${c.type}`, text: c.text || '', keywords: [...(card?.keywords || src.token?.keywords || [])], copy: true, ...(script && { script }) };
       if (eff.notLegendary) { token.types = String(token.types).replace(/\bLegendary\s+/, ''); token.notLegendary = true; } // "except it isn't legendary"
+      if (eff.pt) token.pt = [...eff.pt]; // offspring: "a 1/1 token copy of it"
       for (let i = 0; i < (n || 1); i++) {
         const o = newObject(game, { card: src.card || null, owner: p.id, controller: p.id, zone: 'battlefield', token: structuredClone(token) });
         game.zones.battlefield.push(o.uid);
