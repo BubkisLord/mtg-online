@@ -130,6 +130,8 @@ export function matches(game, filter, target, ctx = {}) {
     if (q === 'lessPower') { const s = game.objects.get(ctx.source); if (!s || s.zone !== 'battlefield' || !((live(game, o).power ?? 0) < (live(game, s).power ?? 0))) return false; continue; }
     // "with mana value less than or equal to that spell's mana value" (Hammerhead Tyrant): the cast spell in ctx.event
     if (q === 'mvLeEvent') { const sp = game.objects.get(ctx.event?.uid); if (sp && manaValueOf(game, o) > manaValueOf(game, sp)) return false; continue; }
+    // "with lesser mana value" than the permanent the event names (Scrap Trawler: the artifact that went to a graveyard)
+    if (q === 'mvLtEvent') { const e = ctx.event; if (!e?.card || manaValueOf(game, o) >= manaValueOf(game, { card: e.card, face: e.face || 0 })) return false; continue; }
     if (q === 'goaded') { if (!(o.goadedBy?.length || characteristics(game, o).goaders?.length)) return false; continue; } // "a goaded creature"
     if (q === 'enteredThisTurn') { if (o.enteredTurn !== (game.turn?.number ?? 0)) return false; continue; } // "that entered this turn"
     if (KEYWORD_WORDS.includes(q)) { if (!live(game, o).keywords.has(q)) return false; continue; }

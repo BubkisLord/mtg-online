@@ -243,6 +243,8 @@ function collectNow(game, ev, memo) {
     // revolt ("if a permanent left the battlefield under your control this turn"); "if a Food entered the battlefield under your control this turn"
     if (ev.from === 'battlefield' && ev.to !== 'battlefield' && game.turn) (game.turn.leftUnder ||= {})[ev.controller] = true;
     // "Whenever a card is put into your graveyard from anywhere" (Tamiyo, the Moon Sage's emblem)
+    // "Whenever one or more cards are put into exile from your library and/or your graveyard" (Laelia): a batch trigger
+    if (ev.to === 'exile' && (ev.from === 'library' || ev.from === 'graveyard') && !ev.token) each('cardsExiledFromYours', (x) => x.controller === (ev.owner ?? ev.controller));
     if (ev.to === 'graveyard' && !ev.token && ev.newUid) each('cardToYourGraveyard', (x) => x.controller === (ev.owner ?? ev.controller));
     // "Whenever an artifact is put into your graveyard from the battlefield" (Daretti's emblem)
     if (ev.from === 'battlefield' && ev.to === 'graveyard' && !ev.token && /\bArtifact\b/.test(game.card(ev.card)?.type || '')) each('artifactToYourGraveyard', (x) => x.controller === (ev.owner ?? ev.controller));
@@ -292,7 +294,11 @@ function collectNow(game, ev, memo) {
     }
   }
   // "Whenever you attack": once per combat, for the attacking player's permanents.
-  if (ev.type === 'attackers') each('youAttack', (x) => x.controller === ev.controller && ev.uids.length >= 1);
+  // `filter`: "Whenever one or more artifact creatures you control attack" (Alibou)
+  if (ev.type === 'attackers') each('youAttack', (x, t) => x.controller === ev.controller && ev.uids.length >= 1 && (!t.filter || ev.uids.some((u) => { const a = game.objects.get(u); return a && matches(game, t.filter, a, { controller: x.controller, source: x.uid }); })));
+  if (ev.type === 'untapped') { const o = game.objects.get(ev.uid); if (o && o.zone === 'battlefield') for (const t of triggersOf(game, o)) if (t.on === 'becomesUntapped') add(o.uid, o.card, o.controller, t, ev); }
+  // "Whenever an ability of equipped creature is activated, if it isn't a mana ability" (Battlemage's Bracers)
+  if (ev.type === 'abilityActivated') { const o = game.objects.get(ev.uid); if (o && o.zone === 'battlefield') watchers('abilityActivated', o); }
   // Mirkwood Trapper: "Whenever a player attacks you" / "Whenever a player attacks, if they aren't attacking you"
   if (ev.type === 'attackers' && ev.uids.length) {
     const hit = new Set(ev.uids.map((u) => game.objects.get(u)).filter(Boolean).map((o) => (o.attackPerm ? game.objects.get(o.attackPerm)?.controller : o.attacking)));
@@ -513,6 +519,8 @@ function checkObjectIf(game, c, ctx) {
   if (c.xAtLeast != null) return countOf(game, 'X', { stackUid: ctx.stackUid, source: ctx.source }) >= c.xAtLeast;
   // "If that spell's power is 4 or greater" (Eshki): the cast spell the trigger is about
   if (c.eventSpellPower != null) { const sp = game.objects.get(ctx.event?.uid); const pw = sp ? characteristics(game, sp).power : ctx.event?.spellPower; return (pw ?? 0) >= c.eventSpellPower; }
+  // "if that player controls more lands than you" (Archaeomancer's Map): the entering land's controller
+  if (c.eventControllerMore) { const them = ctx.event?.subjectController ?? ctx.event?.controller; const n = (pid) => game.zones.battlefield.filter((u) => { const x = game.objects.get(u); return x.controller === pid && matches(game, c.eventControllerMore, x, { controller: pid }); }).length; return them != null && them !== me && n(them) > n(me); }
   if (c.siege) return game.objects.get(ctx.source)?.siege === c.siege; // Frontier Siege's chosen mode
   if (c.kicked) return (game.objects.get(ctx.source)?.kicked || 0) > 0; // "if it was kicked"
   if (c.graveyardAtLeast != null) return zoneList(game, 'graveyard', me).length >= c.graveyardAtLeast; // "If there are five or more cards in your graveyard" (Jace, Vryn's Prodigy)
@@ -542,7 +550,7 @@ export function putAbility(game, { source, card, controller, def, event = null, 
   for (const t of targets || []) if (game.objects.get(t)) record(game, { type: 'targeted', uid: t, by: controller, spell: o.uid });
   return o;
 }
-const slimEvent = (ev) => { if (!ev) return null; const { type, player, uid, oldUid, newUid, pid, controller, defender, defenderPerm, spell, subject, n } = ev; return { type, player: player ?? defender ?? pid ?? null, uid: uid ?? newUid ?? oldUid ?? null, controller: controller ?? pid ?? null, spell: spell ?? null, subject: subject ?? null, n: n ?? null, ...(defenderPerm && { defenderPerm }), ...(ev.snap && { snap: ev.snap }), ...(ev.blocker && { blocker: ev.blocker }), ...(defender && { defender }), ...(ev.votes && { votes: ev.votes }), ...(ev.uids && { uids: ev.uids }), ...(ev.by && { by: ev.by }) }; };
+const slimEvent = (ev) => { if (!ev) return null; const { type, player, uid, oldUid, newUid, pid, controller, defender, defenderPerm, spell, subject, n } = ev; return { type, player: player ?? defender ?? pid ?? null, uid: uid ?? newUid ?? oldUid ?? null, controller: controller ?? pid ?? null, spell: spell ?? null, subject: subject ?? null, n: n ?? null, ...(defenderPerm && { defenderPerm }), ...(ev.snap && { snap: ev.snap }), ...(ev.blocker && { blocker: ev.blocker }), ...(defender && { defender }), ...(ev.votes && { votes: ev.votes }), ...(ev.uids && { uids: ev.uids }), ...(ev.by && { by: ev.by }), ...(ev.stackUid && { stackUid: ev.stackUid }), ...(ev.card && { card: ev.card, face: ev.face || 0 }) }; };
 
 // One trigger: straight onto the stack, or a choice first. Returns false when it waits on a choice.
 function place(game, t) {
@@ -847,7 +855,7 @@ export function activationProblem(game, p, o, def) {
   if (o.zone === 'battlefield' && hasKeyword(game, o, 'noActivate')) return "its activated abilities can't be activated";
   const c = parseAbilityCost(def.cost);
   if (c.tap && o.tapped) return 'it is tapped';
-  if (c.tap && characteristics(game, o).creature && o.summoningSick && !hasKeyword(game, o, 'haste')) return 'it has summoning sickness';
+  if (c.tap && characteristics(game, o).creature && o.summoningSick && !hasKeyword(game, o, 'haste') && !allStatics(game).some((s) => s.activateAsThoughHaste && s.controller === o.controller)) return 'it has summoning sickness'; // Thousand-Year Elixir
   const flashLoyalty = def.loyalty != null && scriptOf(game, o)?.loyaltyFlashIfEntered && o.enteredTurn === game.turn?.number; // The Wandering Emperor
   if (def.speed === 'sorcery' && !flashLoyalty || (def.loyalty != null && def.speed !== 'instant' && !flashLoyalty)) {
     if (game.turn?.active !== p.id || !['main1', 'main2'].includes(game.turn?.step) || game.zones.stack.length) return 'only as a sorcery (your main phase, empty stack)';
@@ -1009,7 +1017,7 @@ export function activate(game, p, a) {
   const card = o.card;
   if (c.sacrifice) moveObject(game, o, 'graveyard', { by: p.id, quiet: true, sacrifice: true });
   const fodderName = fodder && [].concat(fodder).map((f) => game.cardName(f)).join(', ');
-  const fodderWas = fodder && !Array.isArray(fodder) && (({ power, toughness }) => ({ power: power || 0, toughness: toughness || 0, legendary: /\bLegendary\b/.test(characteristics(game, fodder).type) }))(characteristics(game, fodder));
+  const fodderWas = fodder && !Array.isArray(fodder) && (({ power, toughness }) => ({ power: power || 0, toughness: toughness || 0, mv: fodder.token ? 0 : manaValueOf(game, fodder), legendary: /\bLegendary\b/.test(characteristics(game, fodder).type) }))(characteristics(game, fodder));
   // "Return an artifact you control to its owner's hand" as a cost (Master Transmuter): { sacrificeCost: filter, bounceCost: true }
   for (const f of [].concat(fodder || [])) moveObject(game, f, ab.def.bounceCost ? 'hand' : 'graveyard', { by: p.id, quiet: true, ...(!ab.def.bounceCost && { sacrifice: true }) });
   const discardName = discard && game.cardName(discard);
@@ -1020,6 +1028,7 @@ export function activate(game, p, a) {
   const st = putAbility(game, { source: o.uid, card, controller: p.id, def: ab.def, kind: 'activated', targets, name });
   if (cost.x) st.x = x;
   if (ab.def.loyaltyX) st.x = lx;
+  if (!ab.def.mana && !(ab.def.do || []).some((e) => e.addMana || e.addManaCombo)) record(game, { type: 'abilityActivated', uid: o.uid, stackUid: st.uid, controller: p.id });
   if (fodderWas) st.sacrificed = [fodderWas]; // "the sacrificed creature's power" (Greater Good)
   if (discard) st.discardedCreature = /\bCreature\b/.test(game.card(discard.card)?.type || ''); // "If the discarded card was a creature card" (Moria Scavenger)
   if (ab.def.station) st.stationPower = Math.max(0, characteristics(game, crew[0]).power || 0);
