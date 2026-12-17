@@ -98,6 +98,7 @@ export function matches(game, filter, target, ctx = {}) {
     if (q === 'isEquipped' || q === 'isEnchanted') { const t = q === 'isEquipped' ? 'Equipment' : 'Aura'; if (!game.zones.battlefield.some((u) => { const x = game.objects.get(u); return x?.attachedTo === o.uid && hasType(characteristics(game, x).type, t); })) return false; continue; }
     if (q === 'withCounter') { if (!Object.values(o.counters || {}).some((n) => n > 0)) return false; continue; }
     if (q === 'withPlusCounter') { if (!(o.counters?.['+1/+1'] > 0)) return false; continue; }
+    if (q === 'withMinusCounter') { if (!(o.counters?.['-1/-1'] > 0)) return false; continue; } // Liliana, Death Wielder
     if (q === 'attackingOrBlocking') { if (!o.attacking && !o.blocking) return false; continue; }
     if (q === 'basic') { if (!hasType(line, 'Basic')) return false; continue; }
     if (q === 'yourGraveyard') { if (o.zone !== 'graveyard' || o.owner !== ctx.controller) return false; continue; }
@@ -181,6 +182,8 @@ export function countOf(game, spec, ctx = {}) {
   }
   if (spec === 'life') return game.playerById(ctx.controller)?.life || 0; // "equal to your life total"
   if (spec === 'hand') return game.zones.byPlayer[ctx.controller]?.hand?.length || 0;
+  if (spec === 'dungeonsDone') return new Set(game.playerById(ctx.controller)?.dungeonsDone || []).size; // "for each differently named dungeon you've completed"
+
   // X: the value chosen as the spell was cast or the ability activated (or the permanent was cast with)
   if (spec === 'X') { const st = game.objects.get(ctx.stackUid); return (st?.x ?? game.objects.get(ctx.source)?.x) || 0; }
   // "for each +1/+1 counter on ~": its counters, or as it last existed (a dies trigger's event)
@@ -277,7 +280,7 @@ export function countOf(game, spec, ctx = {}) {
   return n;
 }
 // A value with counts in it ({ forEach: spec, times?, plus? }, anywhere inside arrays and objects) -> numbers.
-const NESTED = new Set(['do', 'most', 'each', 'perVoted', 'unvoted']);
+const NESTED = new Set(['do', 'most', 'each', 'perVoted', 'unvoted', 'emblem']); // an emblem's statics count as they apply (Ellywick Tumblestrum), not as it's made
 export function withAmounts(game, v, ctx = {}) {
   if (Array.isArray(v)) return v.map((x) => withAmounts(game, x, ctx));
   if (v && typeof v === 'object') {

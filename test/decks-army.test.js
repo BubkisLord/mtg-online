@@ -29,7 +29,14 @@ const answer = (g, pid, pickFn) => { const c = choiceOf(g, pid); assert.ok(c, 'a
 const toStep = (g, p, step) => { for (let i = 0; i < 12 && g.turn.step !== step; i++) { try { g.act(p.id, { type: 'nextStep' }); } catch { /* */ } settle(g); } };
 const attack = (g, p, uids, target) => { toStep(g, p, 'attackers'); for (const u of uids) g.act(p.id, { type: 'attack', uid: u, target }); g.act(p.id, { type: 'declareAttackers' }); settle(g); };
 const damageStep = (g, a, b) => { try { g.act(b.id, { type: 'declareBlockers' }); } catch { /* */ } settle(g); toStep(g, a, 'end'); };
-const top = (g, pid, ...names) => { const lib = zone(g, pid, 'library'); for (const n of [...names].reverse()) { const u = lib.find((x) => named(g, x) === n); lib.splice(lib.indexOf(u), 1); lib.unshift(u); } };
+const top = (g, pid, ...names) => {
+  const lib = zone(g, pid, 'library');
+  for (const n of [...names].reverse()) {
+    let u = lib.find((x) => named(g, x) === n);
+    if (!u) { const h = T.toHand(g, pid, n); g.act(pid, { type: 'move', uid: h, to: 'library' }); u = lib.find((x) => named(g, x) === n); } // drawn already (the seeded opening hand)
+    lib.splice(lib.indexOf(u), 1); lib.unshift(u);
+  }
+};
 const inYard = (g, pid, name) => { const u = T.toHand(g, pid, name); g.act(pid, { type: 'move', uid: u, to: 'graveyard' }); return zone(g, pid, 'graveyard').at(-1); };
 const hand = (g, pid) => zone(g, pid, 'hand').map((u) => named(g, u));
 const cast = (g, pid, name, extra = {}) => { T.cast(g, pid, name, extra); settle(g); };

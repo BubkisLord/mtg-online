@@ -10,7 +10,7 @@
 // blockOrder (when it blocked: the attacker deals damage to its blockers in that order), blocked
 // (stays true once blocked). `permanents` is damage to planeswalkers and battles, taken off their
 // loyalty or defence counters.
-import { monarchChanged, regenStops, playerShielded } from './effects.js';
+import { monarchChanged, regenStops, playerShielded, lifeFloored } from './effects.js';
 import { GameError } from './errors.js';
 import { staticsOf, lifeGained, cantLose } from './statics.js';
 import { parseCost, solve, manaSources, sourcesFor, applyPayment, poolFor } from './mana.js';
@@ -371,12 +371,13 @@ function applyDamage(game, p, next, { mode, first }) {
     o.counters[kind] = Math.max(0, (o.counters[kind] || 0) - delta);
     o[`${kind}Set`] = true;
   }
-  if (!c.damage) c.shielded = {}; // a new damage step
+  if (!c.damage) { c.shielded = {}; c.lifeAt = Object.fromEntries((game.players || []).map((x) => [x.id, x.life])); } // a new damage step
   if (game.turn && next.dmgBy) { const list = (game.turn.combatDmgBy ||= []); if (first || !list.length) list.push(next.dmgBy); else list[list.length - 1] = next.dmgBy; } // Grothama (a re-deal replaces the last)
   for (const pid of new Set([...Object.keys(prev.players), ...Object.keys(next.players)])) {
     const t = game.playerById(pid);
     if (!t || t.lost) continue;
-    t.life -= (next.players[pid] || 0) - (prev.players[pid] || 0);
+    const floor = (n) => lifeFloored(game, pid, n, c.lifeAt?.[pid] ?? t.life); // Serra the Benevolent's emblem
+    t.life -= floor(next.players[pid] || 0) - floor(prev.players[pid] || 0);
     t.damageThisTurn = Math.max(0, (t.damageThisTurn || 0) + (next.players[pid] || 0) - (prev.players[pid] || 0)); // Spinerock Knoll
   }
   for (const uid of new Set([...Object.keys(prev.creatures), ...Object.keys(next.creatures)])) {
