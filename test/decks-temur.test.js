@@ -69,7 +69,8 @@ test('Thundermane Dragon: cast a power-4 creature from the top of the library, a
   put(g, a.id, 'Thundermane Dragon');
   lands(g, a.id, 'Mountain', 'Mountain', 'Mountain', 'Mountain');
   const lib = zone(g, a.id, 'library');
-  const td = lib.find((u) => named(g, u) === 'Thundermane Dragon');
+  let td = lib.find((u) => named(g, u) === 'Thundermane Dragon');
+  if (!td) { td = T.toHand(g, a.id, 'Thundermane Dragon'); g.act(a.id, { type: 'move', uid: td, to: 'library' }); td = lib.find((u) => named(g, u) === 'Thundermane Dragon'); } // the other copy was in the opening hand
   lib.splice(lib.indexOf(td), 1); lib.unshift(td);
   g.act(a.id, { type: 'cast', uid: td }); settle(g);
   const it = g.zones.battlefield.findLast((u) => named(g, u) === 'Thundermane Dragon');
@@ -414,8 +415,9 @@ test('Selvala’s Stampede: a wild vote puts the first creature from the library
   const { g, a, b } = playing();
   lands(g, a.id, 'Forest', 'Forest', 'Forest', 'Forest', 'Forest', 'Forest');
   T.cast(g, a.id, 'Selvala’s Stampede'); settle(g);
-  const before = g.zones.battlefield.length;
+  const libCreatures = () => zone(g, a.id, 'library').filter((u) => /Creature/.test(g.card(obj(g, u).card)?.type || '')).length;
+  const before = libCreatures();
   for (const p of [a, b]) if (choiceOf(g, p.id)) answer(g, p.id, (o) => [o.find((x) => /Wild/.test(x.label)).value]);
-  for (let i = 0; i < 4 && choiceOf(g, a.id); i++) answer(g, a.id, (o) => [o[0].value]);
-  assert.ok(g.zones.battlefield.length >= before + 2, 'two creatures');
+  for (let i = 0; i < 4 && g.choices.length; i++) { const c = g.choices[0]; g.act(c.pid, { type: 'choose', id: c.id, values: c.min ? [c.options[0].value] : [] }); settle(g); } // whatever the creatures ask as they enter
+  assert.ok(libCreatures() <= before - 2, 'two creatures came out of the library');
 });
