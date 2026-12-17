@@ -277,7 +277,11 @@ function compute(game, o) {
   if (onField && o.imprint && !o.temp?.pt) { [p, t] = o.imprint.pt; for (const st of o.imprint.subtypes) if (!new RegExp(`\\b${st}\\b`).test(c.type)) c.type = `${c.type} ${st}`; }
   // "Enchanted creature is a Treefolk with base power and toughness 0/4 and loses all abilities." (Lignify)
   if (onField && lostHere(game, o, null)) { keywords.clear(); c.text = ''; }
+  // "Enchanted creature is an Insect artifact creature … and loses all other … card types" (Darksteel Mutation): { setType }
+  for (const s of statics) if (s.setType && matches(game, s.filter, o, s)) { const sub = c.type.split(/\s*—\s*/)[1]; c.type = sub ? `${s.setType} — ${sub}` : s.setType; c.creature = isCreatureType(s.setType); }
   for (const s of statics) if (s.setSubtype && matches(game, s.filter, o, s)) c.type = `${c.type.split(/\s*—\s*/)[0]} — ${s.setSubtype}`;
+  // "… and has indestructible, and it loses all other abilities": granted after the loss ({ grantAfter })
+  for (const s of statics) if (s.grantAfter && matches(game, s.filter, o, s)) for (const k of [].concat(s.grantAfter)) keywords.add(k);
   // a characteristic-defining P/T ("~'s power and toughness are each equal to the number of artifacts
   // you control", layer 7a); while it's being counted, it reads as 0 (a count can include itself)
   const cda = !o.temp?.pt && !anim?.pt && !copyOf(o) && scriptPart(game, o, 'cdaPt');

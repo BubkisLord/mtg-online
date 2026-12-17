@@ -55,6 +55,7 @@ export function untapPermanents(game, pid, { untapStep = false } = {}) {
       continue;
     }
     o.tapped = false;
+    record(game, { type: 'untapped', uid: o.uid, controller: o.controller }); // "Whenever this artifact becomes untapped" (Key to the City)
     n += 1;
   }
   if (stunned.length) {

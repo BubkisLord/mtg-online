@@ -25,6 +25,8 @@ const DRAGON_EGG = { ...tok('Dragon Egg', ['R'], [0, 2], { keywords: ['defender'
   script: { triggers: [{ on: 'dies', text: 'When this token dies, create a 2/2 red Dragon creature token with flying and “{R}: This token gets +1/+0 until end of turn.”', do: [{ createToken: { ...DRAGON_RED, script: { activated: [{ cost: '{R}', text: '{R}: This token gets +1/+0 until end of turn.', do: [{ pump: [1, 0], to: 'self' }] }] } } }] }] } };
 const KAROX = { name: 'Karox Bladewing', pt: [4, 4], colors: ['R'], types: 'Legendary Token Creature — Dragon', keywords: ['flying'], text: 'Flying' };
 
+const GOLEM = (kw) => tok('Golem', [], [3, 3], { artifact: true, keywords: [kw], text: kw[0].toUpperCase() + kw.slice(1) });
+
 export const DECK_SCRIPTS = {
   // ---- Edgar's Vampires ----
   'Edgar, Charmed Groom': { status: 'full',
@@ -242,4 +244,55 @@ export const DECK_SCRIPTS = {
   'Dynamic Soar': { status: 'full', spell: [{ target: 'creature.you', do: [{ addCounter: 3, to: 'target' }] }] },
   "Eshki, Temur's Roar": { status: 'full', triggers: [{ on: 'youCastSpell', spell: 'spell.creature', text: 'Whenever you cast a creature spell, put a +1/+1 counter on Eshki. If that spell’s power is 4 or greater, draw a card. If that spell’s power is 6 or greater, Eshki deals damage equal to Eshki’s power to each opponent.',
     do: [{ addCounter: 1, to: 'self' }, { draw: 1, onlyIf: { eventSpellPower: 4 } }, { damage: { forEach: 'selfPower' }, to: 'eachOpponent', onlyIf: { eventSpellPower: 6 } }] }] },
+
+  // ---- Lorehold Legacies ----
+  'Combustible Gearhulk': { status: 'full', triggers: [{ on: 'etb', target: 'opponent', text: 'When this creature enters, target opponent may have you draw three cards. If the player doesn’t, you mill three cards, then this creature deals damage to that player equal to the total mana value of those cards.', do: [{ gearhulk: true }] }] },
+  'Alibou, Ancient Witness': { status: 'full', static: [{ grant: ['haste'], filter: 'creature.artifact.you.other' }],
+    triggers: [{ on: 'youAttack', filter: 'creature.artifact', target: 'any', text: 'Whenever one or more artifact creatures you control attack, Alibou deals X damage to any target and you scry X, where X is the number of tapped artifacts you control.', do: [{ damage: { forEach: 'artifact.you.tapped' }, to: 'target' }, { scry: { forEach: 'artifact.you.tapped', times: 1 } }] }] },
+  'Bronze Guardian': { status: 'full', cdaPt: { count: 'artifact.you', powerOnly: true }, static: [{ grant: ['ward {2}'], filter: 'artifact.you.other' }] },
+  'Losheel, Clockwork Scholar': { status: 'full', static: [{ preventCombatToAttacking: 'creature.artifact' }],
+    triggers: [{ on: 'etb', who: 'creature.artifact.you', batch: true, oncePerTurn: true, text: 'Whenever one or more artifact creatures you control enter, draw a card. This ability triggers only once each turn.', do: [{ draw: 1 }] }] },
+  'Audacious Reshapers': { status: 'full', activated: [{ cost: '{T}', sacrificeCost: 'artifact.you', text: '{T}, Sacrifice an artifact: Reveal cards from the top of your library until you reveal an artifact card. Put that card onto the battlefield and the rest on the bottom of your library in a random order. This creature deals damage to you equal to the number of cards revealed this way.', do: [{ reshape: true }] }] },
+  'Laelia, the Blade Reforged': { status: 'full', triggers: [
+    { on: 'attacks', text: 'Whenever Laelia attacks, exile the top card of your library. You may play that card this turn.', do: [{ impulse: 1 }] },
+    { on: 'cardsExiledFromYours', batch: true, text: 'Whenever one or more cards are put into exile from your library and/or your graveyard, put a +1/+1 counter on Laelia.', do: [{ addCounter: 1, to: 'self' }] },
+  ] },
+  'Ruin Grinder': { status: 'full', triggers: [{ on: 'dies', text: 'When this creature dies, each player may discard their hand and draw seven cards.', do: [{ forEachPlayer: { to: 'eachPlayer', do: [{ may: { prompt: 'discard your hand and draw seven cards?', do: [{ discard: 'hand' }, { draw: 7 }] } }] } }] }] },
+  'Triplicate Titan': { status: 'full', triggers: [{ on: 'dies', text: 'When this creature dies, create a 3/3 colorless Golem artifact creature token with flying, a 3/3 colorless Golem artifact creature token with vigilance, and a 3/3 colorless Golem artifact creature token with trample.', do: [{ createToken: GOLEM('flying') }, { createToken: GOLEM('vigilance') }, { createToken: GOLEM('trample') }] }] },
+  'Feldon of the Third Path': { status: 'full', activated: [{ cost: '{2}{R}, {T}', target: 'card.creature.yourGraveyard', text: '{2}{R}, {T}: Create a token that’s a copy of target creature card in your graveyard, except it’s an artifact in addition to its other types. It gains haste. Sacrifice it at the beginning of the next end step.', do: [{ feldonCopy: true }] }] },
+  'Hellkite Tyrant': { status: 'full', triggers: [
+    { on: 'combatDamagePlayer', text: 'Whenever this creature deals combat damage to a player, gain control of all artifacts that player controls.', do: [{ takeArtifacts: true }] },
+    { on: 'yourUpkeep', if: { control: 'artifact.you', n: 20 }, text: 'At the beginning of your upkeep, if you control twenty or more artifacts, you win the game.', do: [{ winGame: true }] },
+  ] },
+  'Hoard-Smelter Dragon': { status: 'full', activated: [{ cost: '{3}{R}', target: 'artifact', text: '{3}{R}: Destroy target artifact. This creature gets +X/+0 until end of turn, where X is that artifact’s mana value.', do: [{ smelt: true }] }] },
+  'Pia Nalaar': { status: 'full', triggers: [{ on: 'etb', text: 'When Pia Nalaar enters, create a 1/1 colorless Thopter artifact creature token with flying.', do: [{ createToken: THOPTER }] }],
+    activated: [
+      { cost: '{1}{R}', target: 'creature.artifact', text: '{1}{R}: Target artifact creature gets +1/+0 until end of turn.', do: [{ pump: [1, 0] }] },
+      { cost: '{1}', sacrificeCost: 'artifact.you', target: 'creature', text: '{1}, Sacrifice an artifact: Target creature can’t block this turn.', do: [{ grantKeyword: 'cantBlock' }] },
+    ] },
+  'Jor Kadeen, the Prevailer': { status: 'full', static: [{ anthem: [3, 0], filter: 'creature.you', if: { control: 'artifact.you', n: 3 } }] },
+  'Bosh, Iron Golem': { status: 'full', activated: [{ cost: '{3}{R}', sacrificeCost: 'artifact.you', target: 'any', text: '{3}{R}, Sacrifice an artifact: Bosh deals damage equal to the sacrificed artifact’s mana value to any target.', do: [{ damage: { forEach: 'sacrificed:mv' }, to: 'target' }] }] },
+  'Scrap Trawler': { status: 'full', triggers: [
+    { on: 'dies', target: 'card.artifact.yourGraveyard.mvLtEvent', text: 'Whenever this creature dies, return to your hand target artifact card in your graveyard with lesser mana value.', do: [{ toHand: true }] },
+    { on: 'dies', who: 'artifact.you.other', target: 'card.artifact.yourGraveyard.mvLtEvent', text: 'Whenever another artifact you control is put into a graveyard from the battlefield, return to your hand target artifact card in your graveyard with lesser mana value.', do: [{ toHand: true }] },
+  ] },
+  'Wake the Past': { status: 'full', spell: [{ do: [{ wakeThePast: true }] }] },
+  Rout: { status: 'full', flashCost: '{2}', spell: [{ do: [{ destroyAll: 'Creature' }] }] },
+  'Reconstruct History': { status: 'full', spell: [{ do: [{ reconstruct: true }, { exileSpell: true }] }] },
+  "Archaeomancer's Map": { status: 'full', triggers: [
+    { on: 'etb', text: 'When this artifact enters, search your library for up to two basic Plains cards, reveal them, put them into your hand, then shuffle.', do: [{ search: { type: 'Basic Plains', n: 2, to: 'hand' } }] },
+    { on: 'etb', who: 'land.notYou', if: { eventControllerMore: 'land' }, text: 'Whenever a land an opponent controls enters, if that player controls more lands than you, you may put a land card from your hand onto the battlefield.', do: [{ putFromHand: { cards: { types: ['Land'] } } }] },
+  ] },
+  "Battlemage's Bracers": { status: 'full', static: [{ grant: ['haste'], filter: 'creature.equipped' }],
+    triggers: [{ on: 'abilityActivated', who: 'equipped', text: 'Whenever an ability of equipped creature is activated, if it isn’t a mana ability, you may pay {1}. If you do, copy that ability. You may choose new targets for the copy.', do: [{ mayPay: '{1}', mark: 'paid' }, { copyActivated: true, ifMarked: 'paid' }] }] },
+  'Cursed Mirror': { status: 'full', triggers: [{ on: 'etb', target: 'creature.other', upTo: 1, text: 'As this artifact enters, you may have it become a copy of any creature on the battlefield until end of turn, except it has haste.', do: [{ becomeCopy: { until: 'eot', keywords: ['haste'] } }] }] },
+  'Key to the City': { status: 'full', activated: [{ cost: '{T}', discardCost: true, target: 'creature', upTo: 1, text: '{T}, Discard a card: Up to one target creature can’t be blocked this turn.', do: [{ grantKeyword: 'unblockable' }] }],
+    triggers: [{ on: 'becomesUntapped', text: 'Whenever this artifact becomes untapped, you may pay {2}. If you do, draw a card.', do: [{ mayPay: '{2}', mark: 'paid' }, { draw: 1, ifMarked: 'paid' }] }] },
+  'Thousand-Year Elixir': { status: 'full', static: [{ activateAsThoughHaste: true }],
+    activated: [{ cost: '{1}, {T}', target: 'creature', text: '{1}, {T}: Untap target creature.', do: [{ tap: false, to: 'target' }] }] },
+  'Darksteel Mutation': { status: 'full', static: [{ loseAbilities: true }, { basePt: [0, 1], filter: 'creature.enchanted' }, { setType: 'Artifact Creature', filter: 'creature.enchanted' }, { setSubtype: 'Insect', filter: 'creature.enchanted' }, { grantAfter: ['indestructible'], filter: 'creature.enchanted' }] },
+  'Osgir, the Reconstructor': { status: 'full', activated: [
+    { cost: '{1}', sacrificeCost: 'artifact.you', target: 'creature.you', text: '{1}, Sacrifice an artifact: Target creature you control gets +2/+0 until end of turn.', do: [{ pump: [2, 0] }] },
+    { cost: '{X}, {T}', speed: 'sorcery', text: '{X}, {T}, Exile an artifact card with mana value X from your graveyard: Create two tokens that are copies of the exiled card. Activate only as a sorcery.', do: [{ osgirCopies: true }] },
+  ] },
 };

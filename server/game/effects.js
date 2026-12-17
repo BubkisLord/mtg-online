@@ -734,6 +734,7 @@ export const EFFECTS = {
     for (const t of who(game, ctx, eff.to)) {
       const o = objOf(game, t);
       if (!o || o.zone !== 'battlefield') continue;
+      if (v === false && o.tapped) record(game, { type: 'untapped', uid: o.uid, controller: o.controller }); // Key to the City
       o.tapped = v !== false;
       out.push(`${v === false ? 'untapped' : 'tapped'} ${game.cardName(o)}`);
     }
