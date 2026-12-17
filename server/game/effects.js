@@ -203,6 +203,13 @@ export function cappedDamage(game, pid, n) {
   const cap = (game.playerById(pid)?.emblems || []).flatMap((e) => e.static || []).map((s) => s.damageCap).filter((x) => x != null);
   return cap.length ? Math.min(n, ...cap) : n;
 }
+// Serra the Benevolent's emblem: "If you control a creature, damage that would reduce your life total to
+// less than 1 reduces it to 1 instead." How much of n damage still comes off a life total of `life`.
+export function lifeFloored(game, pid, n, life) {
+  const on = (game.playerById(pid)?.emblems || []).some((e) => (e.static || []).some((s) => s.lifeFloorWithCreature))
+    && game.zones.battlefield.some((u) => { const o = game.objects.get(u); return o.controller === pid && isCreature(game, o); });
+  return on ? Math.max(0, Math.min(n, life - 1)) : n;
+}
 // Ashiok, Dream Render: "Spells and abilities your opponents control can't cause their controller to search their library."
 export function searchBlocked(game, pid) {
   return game.zones.battlefield.some((u) => { const o = game.objects.get(u); return o.controller !== pid && (scriptOf0(game, o)?.static || []).some((s) => s.opponentsCantSearch); });
@@ -228,6 +235,7 @@ export function dealDamage(game, srcObj, t, n, { controller }) {
     if (sheltered(p.id, null)) return `${n} damage to ${p.name} is prevented`;
     if (playerShielded(game, p.id, n)) return `${n} damage to ${p.name} is prevented`;
     n = cappedDamage(game, p.id, n);
+    n = lifeFloored(game, p.id, n, p.life);
     p.life -= n;
     p.damageThisTurn = (p.damageThisTurn || 0) + n;
     noteDealt(game, srcObj, n);
@@ -1787,7 +1795,10 @@ export const EFFECTS = {
         const o = newObject(game, { card: src.card || null, owner: p.id, controller: p.id, zone: 'battlefield', token: structuredClone(token) });
         game.zones.battlefield.push(o.uid);
         o.summoningSick = true; o.enteredTurn = game.turn?.number ?? 0;
+        if (eff.addArtifact) o.addTypes = ['Artifact']; // "except it's an artifact in addition to its other types" (Saheeli Rai)
+        if (eff.haste) o.keywordsKept = ['haste']; // "That token gains haste"
         (game.trig ||= []).push({ type: 'move', from: null, to: 'battlefield', oldUid: null, newUid: o.uid, card: o.card, face: 0, controller: p.id, owner: p.id, token: true, creature: c.creature, land: /\bLand\b/.test(c.type), keywords: [...c.keywords], counters: {} });
+        if (eff.exileAtEnd) (game.delayed ||= []).push({ step: 'end', afterTurn: -1, controller: p.id, card: null, do: [{ exileUid: o.uid }], text: `${ctx.name}: exile the ${c.name} token` }); // "Exile it at the beginning of the next end step"
       }
       out.push(`${p.name} created ${n > 1 ? `${n} tokens that are copies` : 'a token that is a copy'} of ${c.name}`);
     }

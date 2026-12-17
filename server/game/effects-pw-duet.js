@@ -431,4 +431,34 @@ export const PW_DUET_EFFECTS = {
     if (r) r.n += 1; else p.manaRiot.push({ c, n: 1 });
     return `${p.name} added {${c}} (a creature spell it pays for gains riot)`;
   },
+
+  // Dovin Baan's emblem, at the beginning of each opponent's upkeep: the active player, whose untap step
+  // untapped nothing (turns.js untapPermanents), untaps up to N tapped permanents of their choice.
+  untapOwed(game, ctx) {
+    const p = playerOf(game, game.turn?.active);
+    if (!p || !(p.untapOwed > 0)) return null;
+    const tapped = game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => o.controller === p.id && o.tapped);
+    const n = p.untapOwed;
+    if (!tapped.length) { delete p.untapOwed; return null; }
+    if (!ctx.answer) return { wait: { pid: p.id, kind: 'resolve', prompt: `Untap up to ${n} permanents (${ctx.name})`, options: tapped.map((o) => ({ value: o.uid, label: game.cardName(o), card: o.card })), min: 0, max: Math.min(n, tapped.length) } };
+    delete p.untapOwed;
+    const picks = [...new Set([].concat(ctx.answer))].slice(0, n).map((u) => game.objects.get(u)).filter((o) => o?.zone === 'battlefield' && o.controller === p.id && o.tapped);
+    for (const o of picks) o.tapped = false;
+    return picks.length ? `${p.name} untapped ${picks.map((o) => game.cardName(o)).join(', ')}` : `${p.name} untapped nothing`;
+  },
+
+  // Ellywick Tumblestrum −2: dig for a creature card; "If it's legendary, you gain 3 life."
+  // { digGainIfLegendary: { dig spec, life: 3 } }
+  digGainIfLegendary(game, ctx, spec, eff) {
+    const p = playerOf(game, ctx.controller);
+    if (!p) return null;
+    if (!ctx.answer) return EFFECTS.dig(game, ctx, spec, eff);
+    const pick = [].concat(ctx.answer).map((u) => game.objects.get(u)).find((o) => o?.zone === 'library' && o.owner === p.id);
+    const inHand = () => (pick ? zoneList(game, 'hand', p.id).filter((u) => game.objects.get(u).card === pick.card).length : 0);
+    const was = inHand();
+    const r = EFFECTS.dig(game, ctx, spec, eff);
+    if (!pick || inHand() <= was || !/\bLegendary\b/.test(game.card(pick.card)?.type || '')) return r;
+    const gained = EFFECTS.gainLife(game, ctx, spec.life || 3, {});
+    return [r, gained].filter(Boolean).join('; ');
+  },
 };

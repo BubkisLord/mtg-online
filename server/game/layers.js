@@ -38,6 +38,20 @@ export function copyOf(o) {
 }
 
 // The face an object shows: its type line, printed P/T, keywords and text.
+// "in addition to its other types": a subtype goes at the end, a card type (Saheeli Rai: "an artifact in
+// addition to its other types") before the first card type the line has.
+const CARD_TYPE = /\b(Artifact|Enchantment|Creature|Land|Planeswalker|Battle|Instant|Sorcery|Kindred|Tribal)\b/;
+function withAddedTypes(type, add) {
+  if (!add?.length) return String(type);
+  let t = type;
+  const subs = [];
+  for (const a of add) {
+    if (!/^(Artifact|Enchantment|Creature|Land|Planeswalker)$/.test(a)) { subs.push(a); continue; }
+    if (new RegExp(`\\b${a}\\b`).test(t)) continue;
+    t = CARD_TYPE.test(t) ? t.replace(CARD_TYPE, `${a} $1`) : `${t} ${a}`;
+  }
+  return subs.length ? `${t} ${subs.join(' ')}` : t;
+}
 export function faceOf(game, o) {
   if (copyOf(o)) return copiedFace(game, o);
   const card = game.card(o.card);
@@ -46,7 +60,7 @@ export function faceOf(game, o) {
   return {
     card,
     name: faceName(card, o),
-    type: ((o.token?.notLegendary ? String((f?.type && !split ? f.type : card?.type) || '').replace(/\bLegendary\s+/, '') : null) || (f?.type && !split ? f.type : card?.type) || o.token?.types?.join?.(' ') || o.token?.types || '') + (o.addTypes?.length ? ` ${o.addTypes.join(' ')}` : ''),
+    type: withAddedTypes(((o.token?.notLegendary ? String((f?.type && !split ? f.type : card?.type) || '').replace(/\bLegendary\s+/, '') : null) || (f?.type && !split ? f.type : card?.type) || o.token?.types?.join?.(' ') || o.token?.types || ''), o.addTypes),
     pt: o.token?.pt || (f && !split ? f.pt : null) || card?.pt || null,
     keywords: card?.faces?.length > 1 && f && !split && card?.keywords ? faceKeywords(card, f) : card?.keywords || o.token?.keywords || [],
     text: o.token ? o.token.text || '' : (f && !split ? f.text : card?.text) || '',

@@ -457,13 +457,15 @@ export function searchOptions(game, pid, spec) {
       && (spec.mvEq == null || manaValueOf(game, game.objects.get(u)) === spec.mvEq); // "with mana value equal to …" (Vivien on the Hunt)
   });
   const seen = new Map();
-  return fits.filter((u) => { const c = game.objects.get(u).card; const k = seen.get(c) || 0; if (k >= n) return false; seen.set(c, k + 1); return true; })
+  const key = (u) => (spec.diffNames ? game.cardName(game.objects.get(u)) : game.objects.get(u).card); // "with different names": one option per name
+  const cap = spec.diffNames ? 1 : n;
+  return fits.filter((u) => { const c = key(u); const k = seen.get(c) || 0; if (k >= cap) return false; seen.set(c, k + 1); return true; })
     .map((u) => ({ value: u, label: game.cardName(game.objects.get(u)), card: game.objects.get(u).card }));
 }
 export const searchWords = (spec) => {
   const n = spec.n || 1;
   const what = spec.anyOf ? [String(spec.type || '').toLowerCase(), spec.anyOf.join(', ').replace(/, ([^,]+)$/, ' or $1')].filter(Boolean).join(' ') : String(spec.type || 'card').toLowerCase();
-  const mv = spec.mvEq != null ? ` with mana value ${spec.mvEq}` : '';
+  const mv = (spec.mvEq != null ? ` with mana value ${spec.mvEq}` : '') + (spec.diffNames ? ' with different names' : '');
   return n > 1 ? `up to ${n} ${what} cards${mv}` : `${/^[aeiou]/i.test(what) ? 'an' : 'a'} ${what} card${mv}`;
 };
 // The cards found go where the search says (to: 'hand', 'battlefield', 'top' of the library after the
@@ -473,6 +475,7 @@ export function searchPut(game, pid, spec, answer) {
   const n = spec.n || 1;
   const fits = new Set(searchOptions(game, pid, { ...spec, n: 99 }).map((o) => o.value));
   let picks = (answer || []).slice(0, n).map((u) => u && game.objects.get(u)).filter((o) => o && o.zone === 'library' && o.owner === pid && fits.has(o.uid));
+  if (spec.diffNames) { const names = new Set(); picks = picks.filter((o) => { const k = game.cardName(o); if (names.has(k)) return false; names.add(k); return true; }); }
   // "basic land cards that share a land type" (Myriad Landscape): drop picks that share none with the first
   if (spec.shareType && picks.length > 1) {
     const types = (o) => ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest'].filter((t) => new RegExp(`\\b${t}\\b`).test(game.card(o.card)?.type || ''));

@@ -365,4 +365,54 @@ export const PW_SCRIPTS_DUET = {
     L(-3, '−3: Look at the top four cards of your library. You may reveal up to two creature cards from among them and put them into your hand. Put the rest on the bottom of your library in a random order.', { do: [{ dig: { n: 4, kinds: [['Creature']], to: 'hand', rest: 'bottom', max: 2 } }] }),
     L(-8, '−8: You get an emblem with "At the beginning of each end step, create a 4/4 red and green Beast creature token with trample."', { do: [emblem('At the beginning of each end step, create a 4/4 red and green Beast creature token with trample.', { triggers: [{ on: 'eachEndStep', text: 'Create a 4/4 red and green Beast creature token with trample.', do: [{ createToken: token('Beast', [4, 4], ['R', 'G'], 'Creature — Beast', ['trample']) }] }] })] }),
   ] },
+
+  // ---- Duet batch 9
+  'Liliana, Death Wielder': { status: 'full', activated: [
+    L(2, '+2: Put a −1/−1 counter on up to one target creature.', { target: 'creature', upTo: 1, do: [{ addCounter: { n: 1, kind: '-1/-1' } }] }),
+    L(-3, '−3: Destroy target creature with a −1/−1 counter on it.', { target: 'creature.withMinusCounter', do: [{ destroy: true }] }),
+    L(-10, '−10: Return all creature cards from your graveyard to the battlefield.', { do: [{ reanimateAll: { filter: 'Creature', whose: 'you' } }] }),
+  ] },
+
+  "Chandra, Flame's Fury": { status: 'full', activated: [
+    L(1, '+1: Chandra deals 2 damage to any target.', { target: 'any', do: [{ damage: 2 }] }),
+    L(-2, '−2: Chandra deals 4 damage to target creature and 2 damage to that creature’s controller.', { target: 'creature', do: [{ damage: 4 }, { damage: 2, to: 'targetController' }] }),
+    L(-8, '−8: Chandra deals 10 damage to target player and each creature that player controls.', { target: 'player', do: [{ damage: 10 }, { damageAll: 10, whose: 'targetController' }] }),
+  ] },
+
+  'Serra the Benevolent': { status: 'full', activated: [
+    L(2, '+2: Creatures you control with flying get +1/+1 until end of turn.', { do: [{ pump: [1, 1], to: 'all:creature.you.flying' }] }),
+    L(-3, '−3: Create a 4/4 white Angel creature token with flying and vigilance.', { do: [{ createToken: token('Angel', [4, 4], ['W'], 'Creature — Angel', ['flying', 'vigilance']) }] }),
+    L(-6, '−6: You get an emblem with "If you control a creature, damage that would reduce your life total to less than 1 reduces it to 1 instead."', { do: [emblem('If you control a creature, damage that would reduce your life total to less than 1 reduces it to 1 instead.', { static: [{ lifeFloorWithCreature: true }] })] }),
+  ] },
+
+  'Samut, the Tested': { status: 'full', activated: [
+    L(1, '+1: Up to one target creature gains double strike until end of turn.', { target: 'creature', upTo: 1, do: [{ grantKeyword: 'double strike' }] }),
+    L(-2, '−2: Samut deals 2 damage divided as you choose among one or two targets.', { target: 'any', upTo: 2, do: [{ damageSplit: 2 }] }),
+    L(-7, '−7: Search your library for up to two creature and/or planeswalker cards, put them onto the battlefield, then shuffle.', { do: [{ search: { anyOf: ['Creature', 'Planeswalker'], n: 2, to: 'battlefield' } }] }),
+  ] },
+
+  'Tezzeret the Schemer': { status: 'full', activated: [
+    L(1, '+1: Create a colorless artifact token named Etherium Cell with "{T}, Sacrifice this token: Add one mana of any color."', { do: [{ createToken: { name: 'Etherium Cell', pt: null, colors: [], types: 'Token Artifact', keywords: [], text: '{T}, Sacrifice this token: Add one mana of any color.', script: { manaSac: { tap: true } } } }] }),
+    L(-2, '−2: Target creature gets +X/−X until end of turn, where X is the number of artifacts you control.', { target: 'creature', do: [{ pump: [{ forEach: 'artifact.you' }, { forEach: 'artifact.you', times: -1 }] }] }),
+    L(-7, '−7: You get an emblem with "At the beginning of combat on your turn, target artifact you control becomes an artifact creature with base power and toughness 5/5."', { do: [emblem('At the beginning of combat on your turn, target artifact you control becomes an artifact creature with base power and toughness 5/5.', { triggers: [{ on: 'yourCombat', target: 'artifact.you', text: 'Target artifact you control becomes an artifact creature with base power and toughness 5/5.', do: [{ becomeArtifactCreature: [5, 5] }] }] })] }),
+  ] },
+
+  'Ellywick Tumblestrum': { status: 'full', activated: [
+    L(1, '+1: Venture into the dungeon.', { do: [{ venture: true }] }),
+    L(-2, '−2: Look at the top six cards of your library. You may reveal a creature card from among them and put it into your hand. If it’s legendary, you gain 3 life. Put the rest on the bottom of your library in a random order.', { do: [{ digGainIfLegendary: { n: 6, kinds: [['Creature']], to: 'hand', rest: 'bottom', life: 3 } }] }),
+    L(-7, '−7: You get an emblem with "Creatures you control have trample and haste and get +2/+2 for each differently named dungeon you’ve completed."', { do: [emblem('Creatures you control have trample and haste and get +2/+2 for each differently named dungeon you’ve completed.', { static: [{ grant: ['trample', 'haste'], filter: 'creature.you' }, { anthem: [{ forEach: 'dungeonsDone', times: 2 }, { forEach: 'dungeonsDone', times: 2 }], filter: 'creature.you' }] })] }),
+  ] },
+
+  'Saheeli Rai': { status: 'full', activated: [
+    L(1, '+1: Scry 1. Saheeli Rai deals 1 damage to each opponent.', { do: [{ scry: 1 }, { damage: 1, to: 'eachOpponent' }] }),
+    L(-2, '−2: Create a token that’s a copy of target artifact or creature you control, except it’s an artifact in addition to its other types. That token gains haste. Exile it at the beginning of the next end step.', { target: 'artifact|creature.you', do: [{ copyToken: 1, addArtifact: true, haste: true, exileAtEnd: true }] }),
+    L(-7, '−7: Search your library for up to three artifact cards with different names, put them onto the battlefield, then shuffle.', { do: [{ search: { type: 'Artifact', n: 3, diffNames: true, to: 'battlefield' } }] }),
+  ] },
+
+  // −7: the capped player's untap step untaps nothing, and the emblem's upkeep trigger lets them pick two (turns.js)
+  'Dovin Baan': { status: 'full', activated: [
+    L(1, '+1: Until your next turn, up to one target creature gets −3/−0 and its activated abilities can’t be activated.', { target: 'creature', upTo: 1, do: [{ untilYourTurn: { pump: [-3, 0], keyword: 'noActivate' } }] }),
+    L(-1, '−1: You gain 2 life and draw a card.', { do: [{ gainLife: 2 }, { draw: 1 }] }),
+    L(-7, '−7: You get an emblem with "Your opponents can’t untap more than two permanents during their untap steps."', { do: [emblem('Your opponents can’t untap more than two permanents during their untap steps.', { static: [{ opponentsUntapMax: 2 }], triggers: [{ on: 'opponentUpkeep', text: 'That player untaps up to two permanents of their choice.', do: [{ untapOwed: true }] }] })] }),
+  ] },
 };
