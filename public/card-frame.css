@@ -557,5 +557,16 @@
 /* On the battlefield and stack: the art to the card's rounded edge, a shade under the title and stats. */
 .mtg-card.compact.full-art .cf-art { border-radius: inherit; overflow: hidden; }
 .mtg-card.compact.full-art .cf-art::after { background: linear-gradient(180deg, rgba(0, 0, 0, .45), transparent 30%, transparent 62%, rgba(0, 0, 0, .5)); }
+/* Full art (not borderless): a thin black border, and the rules text straight on the art, no box. */
+.mtg-card.fa-bordered { background: #000; }
+.mtg-card.fa-bordered .cf-art { left: 2.2cqw; right: 2.2cqw; top: 2.2cqw; bottom: 2.2cqw; border-radius: 3cqw; overflow: hidden; }
+.mtg-card.fa-bordered .cf-art::after { background: linear-gradient(180deg, rgba(0, 0, 0, .35), transparent 20%, transparent 50%, rgba(0, 0, 0, .8)); }
+.mtg-card.fa-bordered .cf-text { background: none; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; }
+.mtg-card.fa-bordered .cf-text, .mtg-card.fa-bordered .cf-text * { color: #fff !important; text-shadow: 0 0 .4cqw #000, 0 0 1cqw #000; }
 /* Extended art: the art box reaches the frame's sides. */
 .mtg-card.ext-art .cf-art { left: 3.5cqw; right: 3.5cqw; }
+/* A full-art or borderless basic land: no text box, just its mana symbol on the art. */
+.mtg-card.full-art .cf-basictext { background: none; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; }
+.mtg-card.full-art .cf-basic-sym { filter: drop-shadow(0 0 1cqw rgba(0, 0, 0, .7)); }
+/* Borderless and full-art printings out of the battlefield: Scryfall's whole printed card over our frame. */
+.mtg-card .cf-real { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: inherit; z-index: 6; pointer-events: none; }

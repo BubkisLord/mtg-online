@@ -216,7 +216,7 @@ function kwRowHTML(card, f) {
   const have = new Set([...(card.keywords || [])].map((k) => k.toLowerCase()));
   // the face's own text decides on double-faced cards
   const text = (f.text || '').toLowerCase();
-  const list = KW_ORDER.filter((k) => have.has(k) && (f.face == null || new RegExp(`\\b${k}\\b`).test(text)))
+  const list = KW_ORDER.filter((k) => have.has(k) && (f.face == null || card.liveKeywords || new RegExp(`\\b${k}\\b`).test(text)))
     .filter((k) => !(k === 'first strike' && have.has('double strike'))).slice(0, f.pt || f.loyalty != null || f.defense != null ? 3 : 4);
   if (!list.length) return '';
   return `<div class="cf-kwrow">${list.map((k) => `<span class="kwi" title="${esc(k[0].toUpperCase() + k.slice(1))}"><svg viewBox="0 0 24 24"><path d="${KW_ICONS[k]}" fill-rule="evenodd"/></svg></span>`).join('')}</div>`;
@@ -405,6 +405,7 @@ export function renderCard(card, { size = 'hand', face = 0, status = card.status
   // (battlefield and stack cards too, where the name and power/toughness plates stay solid over the art)
   if (f.artUrl && kind !== 'split') {
     if (card.artStyle === 'borderless' || card.artStyle === 'fullart') classes.push('full-art');
+    if (card.artStyle === 'fullart') classes.push('fa-bordered'); // full art keeps its black border; the text box goes
     else if (card.artStyle === 'extended' && !compact) classes.push('ext-art');
   }
 
@@ -444,6 +445,12 @@ export function renderCard(card, { size = 'hand', face = 0, status = card.status
       }
     }
     el.innerHTML = `${frame}${crown}${titleHTML(f, card, { dfc })}${body}${statsHTML(f, type)}${footHTML(card, status)}`;
+    // borderless and full-art printings: the real printed card on top (sharp and framed as printed);
+    // our own frame stays underneath in case the image can't be had
+    if (/^\/art\/p\/.*\.jpg$/.test(f.artUrl || '') && (card.artStyle === 'borderless' || card.artStyle === 'fullart')) {
+      el.classList.add('real-image');
+      el.insertAdjacentHTML('beforeend', `<img class="cf-real" src="${esc(f.artUrl.replace(/\.jpg$/, '-full.png'))}" alt="${esc(f.name || '')}" loading="${artLoading}" draggable="false" onerror="this.parentNode.classList.remove('real-image');this.remove()">`);
+    }
   }
   fitWhenAttached(el);
   return el;

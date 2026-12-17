@@ -906,15 +906,16 @@ export const EFFECTS = {
   // battlefield, and does nothing if the source already has.
   exile(game, ctx, v, eff) {
     const out = [];
-    const until = v === 'untilSourceLeaves';
-    if (until && game.objects.get(ctx.source)?.zone !== 'battlefield') return 'its source is gone: nothing is exiled';
+    const until = v === 'untilSourceLeaves' || v === 'untilTarget2Leaves';
+    const anchor = v === 'untilTarget2Leaves' ? ctx.targets?.[1] : ctx.source; // "until target enchantment you control leaves the battlefield" (Calix)
+    if (until && game.objects.get(anchor)?.zone !== 'battlefield') return `${v === 'untilTarget2Leaves' ? 'the other target' : 'its source'} is gone: nothing is exiled`;
     for (const t of who(game, ctx, eff.to)) {
       const o = objOf(game, t);
       if (!o || isPlayerId(game, t)) continue;
       const { obj } = moveObject(game, o, 'exile', { by: null, quiet: true });
-      if (until && obj && !o.token) obj.exiledUntil = ctx.source;
+      if (until && obj && !o.token) obj.exiledUntil = anchor;
       if (eff.castable && obj && !o.token) obj.playableBy = { pid: ctx.controller, turn: game.turn?.number, whileExiled: true, anyMana: true }; // Hostage Taker
-      out.push(`exiled ${game.cardName(o)}${until ? ` until ${game.cardName(game.objects.get(ctx.source))} leaves the battlefield` : ''}`);
+      out.push(`exiled ${game.cardName(o)}${until ? ` until ${game.cardName(game.objects.get(anchor))} leaves the battlefield` : ''}`);
     }
     return out.join(', ') || null;
   },
@@ -1093,7 +1094,7 @@ export const EFFECTS = {
         names.push(game.cardName(o));
       }
       const rest = top.filter((u) => !picks.includes(u) && game.objects.get(u)?.zone === 'library');
-      if (spec.rest === 'graveyard') for (const u of rest) moveObject(game, game.objects.get(u), 'graveyard', { by: null, quiet: true });
+      if (spec.rest === 'graveyard' || spec.rest === 'exile') for (const u of rest) moveObject(game, game.objects.get(u), spec.rest, { by: null, quiet: true }); // 'exile': "Exile the top seven …" (Xenagos)
       else { for (const u of rest) lib.splice(lib.indexOf(u), 1); lib.push(...(spec.order === 'any' ? rest : shuffle([...rest]))); }
       return `${p.name} looked at the top ${top.length}: ${names.join(', ')} ${spec.to === 'battlefield' ? 'onto the battlefield' : 'into their hand'}, the rest ${spec.rest === 'graveyard' ? 'into their graveyard' : 'on the bottom'}`;
     }
@@ -1115,7 +1116,7 @@ export const EFFECTS = {
     }
     const rest = top.filter((u) => u !== pick && game.objects.get(u)?.zone === 'library');
     if (spec.shuffle) { shuffleLibrary(game, p.id); return `${p.name} revealed the top ${top.length}: ${got || 'took nothing'}, then shuffled`; }
-    if (spec.rest === 'graveyard') for (const u of rest) moveObject(game, game.objects.get(u), 'graveyard', { by: null, quiet: true });
+    if (spec.rest === 'graveyard' || spec.rest === 'exile') for (const u of rest) moveObject(game, game.objects.get(u), spec.rest, { by: null, quiet: true });
     else {
       for (const u of rest) lib.splice(lib.indexOf(u), 1);
       lib.push(...(spec.order === 'any' ? rest : shuffle([...rest])));
@@ -1769,7 +1770,7 @@ export const EFFECTS = {
     if (!p) return null;
     for (const t of who(game, ctx, eff.to)) {
       const src = objOf(game, t);
-      if (!src || src.zone !== 'battlefield' || isPlayerId(game, t)) continue;
+      if (!src || !(src.zone === 'battlefield' || (eff.fromGraveyard && src.zone === 'graveyard')) || isPlayerId(game, t)) continue; // fromGraveyard: "artifact card in a graveyard" (Daretti)
       const c = characteristics(game, src);
       const card = src.card ? game.card(src.card) : null;
       const script = src.token ? src.token.script : card ? scriptByName(c.name, card) : null;

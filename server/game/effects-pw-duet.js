@@ -304,4 +304,29 @@ export const PW_DUET_EFFECTS = {
     s.hasteOnEntry = game.turn?.number;
     return `${game.cardName(s)} gains haste until end of turn`;
   },
+
+  // ---- batch 7
+  // Xenagos, the Reveler +1: "Add X mana in any combination of {R} and/or {G}, where X is the number of creatures
+  // you control." { addManaSplit: { colors: ['R', 'G'], count: 'creature.you' } }: one choice, how many of the first.
+  addManaSplit(game, ctx, spec) {
+    const p = game.players.find((x) => x.id === ctx.controller);
+    if (!p) return null;
+    const [a, b] = spec.colors;
+    const n = countOf(game, spec.count, { controller: ctx.controller, source: ctx.source });
+    if (!n) return `${p.name} added no mana`;
+    const label = (k) => `${`{${a}}`.repeat(k)}${`{${b}}`.repeat(n - k)}`;
+    if (!ctx.answer) return { wait: { pid: p.id, kind: 'resolve', prompt: `${ctx.name}: add which mana?`, options: Array.from({ length: n + 1 }, (_, i) => n - i).map((k) => ({ value: String(k), label: `Add ${label(k)}` })), min: 1, max: 1 } };
+    const k = Math.max(0, Math.min(n, Number([].concat(ctx.answer)[0]) || 0));
+    p.manaPool[a] = (p.manaPool[a] || 0) + k;
+    p.manaPool[b] = (p.manaPool[b] || 0) + n - k;
+    return `${p.name} added ${label(k)}`;
+  },
+
+  // Ral, Izzet Viceroy −3: "Ral deals damage to target creature equal to the total number of instant and sorcery
+  // cards you own in exile and in your graveyard." { damageBySpellsOwned: true }
+  damageBySpellsOwned(game, ctx) {
+    const spell = (u) => { const o = game.objects.get(u); return o?.owner === ctx.controller && !o.token && /\b(Instant|Sorcery)\b/.test(game.card(o.card)?.type || ''); };
+    const n = game.zones.byPlayer[ctx.controller].graveyard.filter(spell).length + game.zones.exile.filter(spell).length;
+    return n ? EFFECTS.damage(game, ctx, n, { to: 'target' }) : 'no damage (no instant or sorcery cards)';
+  },
 };

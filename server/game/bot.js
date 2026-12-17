@@ -157,6 +157,24 @@ const deathtouch = (st, o) => has(st, o, 'deathtouch');
 // Would blocker b kill the attacker and live?
 const eats = (st, b, atk) => { const [bp, bt] = pt(st, b), [ap, at] = pt(st, atk); return (bp >= at || deathtouch(st, b)) && bt > ap && !deathtouch(st, atk); };
 
+// A bot concedes a game it is almost certain to lose: checked once it has drawn on its own turn (first
+// main phase, nothing on the stack). An opponent's board hits for at least twice its life, it can't race
+// (its board is under a third of theirs and well short of their life) and it is outnumbered. Never in a
+// practice game, lesson or the tutorial, where the learner should finish the game.
+export function hopeless(game, st, pid) {
+  if (game.practice || game.tutorial || game.lesson) return false;
+  if (st.turn?.active !== pid || st.turn?.step !== 'main1' || st.zones.stack?.length) return false;
+  const me = st.players.find((p) => p.id === pid);
+  if (!me || me.life <= 0) return false;
+  const power = (who) => battlefield(st, who).filter((o) => isCreature(st, o)).reduce((n, o) => n + Math.max(0, pt(st, o)[0]), 0);
+  const count = (who) => battlefield(st, who).filter((o) => isCreature(st, o)).length;
+  const mine = power(pid), mineN = count(pid);
+  return st.players.some((p) => p.id !== pid && !p.lost && (() => {
+    const theirs = power(p.id);
+    return theirs >= me.life * 2 && mine * 3 < theirs && mine * 3 < p.life && mineN * 2 <= count(p.id);
+  })());
+}
+
 export function decide(game, pid, rng = Math.random) {
   const st = game.stateFor(pid);
   P = profileOf(game, pid);
@@ -179,6 +197,8 @@ export function decide(game, pid, rng = Math.random) {
   }
   if (st.phase !== 'playing') return null;
   if (st.suggestLoss?.pid === pid) return { type: 'concede' }; // a state-based loss the table only suggests
+
+  if (hopeless(game, st, pid)) return { type: 'concede' };
 
   const mem = memoryOf(game, st, pid);
   remember(st, pid, mem);
