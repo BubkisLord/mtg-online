@@ -1,8 +1,10 @@
 // Effects for the cards that finish the library Commander decks and raise the precons (scripts-decks.js).
 import { EFFECTS, dealDamage } from './effects.js';
-import { moveObject, zoneList, shuffleLibrary } from './zones.js';
+import { moveObject, zoneList, shuffleLibrary, drawCards, newObject, setController, becomeCopy } from './zones.js';
+import { putAbility } from './triggers.js';
+import { scriptByName } from '../cards/registry.js';
 import { matches, countOf, withAmounts, manaValueOf } from './targets-filter.js';
-import { rand } from './util.js';
+import { rand, shuffle } from './util.js';
 import { characteristics } from './layers.js';
 import { putCounters } from './counters.js';
 import { copyFor, retarget } from './demonstrate.js';
@@ -21,6 +23,28 @@ const textOf = (game, o) => { const card = o?.card && game.card(o.card); return 
 const scratch = (game, ctx, key) => { const r = game.objects.get(ctx.stackUid)?.resolving; return r ? ((r[key] ||= {})) : {}; };
 const opponentsOf = (game, pid) => game.players.filter((p) => !p.lost && p.id !== pid);
 const isLand = (game, o) => /\bLand\b/.test(game.card(o?.card)?.type || '');
+
+// Token copies of a card in a graveyard or exile (Feldon, Osgir): `artifact` adds the type in front
+// ("except it's an artifact in addition to its other types"); `haste`: it gains haste. Returns the tokens.
+function cardCopyTokens(game, pid, src, n, { artifact = false, haste = false } = {}) {
+  const card = game.card(src.card);
+  if (!card) return [];
+  const c = characteristics(game, src);
+  const script = scriptByName(c.name, card);
+  const made = [];
+  for (let i = 0; i < n; i++) {
+    const o = newObject(game, { card: src.card, owner: pid, controller: pid, zone: 'battlefield', token: { name: c.name, pt: null, colors: [...(c.colors || [])], types: `Token ${c.type}`, text: c.text || '', keywords: [...(card.keywords || [])], copy: true, ...(script && { script }) } });
+    if (artifact && !/\bArtifact\b/.test(c.type)) becomeCopy(game, o, src, { front: ['Artifact'] }, pid);
+    game.zones.battlefield.push(o.uid);
+    o.summoningSick = true; o.enteredTurn = game.turn?.number ?? 0;
+    if (haste) o.temp.keywords = [...(o.temp.keywords || []), 'haste'];
+    (game.trig ||= []).push({ type: 'move', from: null, to: 'battlefield', oldUid: null, newUid: o.uid, card: src.card, face: 0, controller: pid, owner: pid, token: true, creature: c.creature, land: /\bLand\b/.test(c.type), keywords: [...(card.keywords || [])], counters: {} });
+    made.push(o);
+  }
+  return made;
+}
+const sacrificeAtEnd = (game, pid, objs, name) => { if (objs.length) (game.delayed ||= []).push({ step: 'end', afterTurn: -1, controller: pid, card: null, do: objs.map((o) => ({ sacrificeUid: o.uid })), text: `${name}: sacrifice the token${objs.length > 1 ? 's' : ''}` }); };
+const isType = (game, o, t) => new RegExp(`\\b${t}\\b`).test(game.card(o?.card)?.type || '');
 
 export const DECK_EFFECTS = {
   // Echo (keywords.js): "sacrifice it unless you pay its echo cost", once, in the first upkeep it's due
@@ -442,4 +466,120 @@ export const DECK_EFFECTS = {
   },
   // Bitter Triumph-style "discard a card or pay N life" settled on cast (sandbox.js); nothing at resolution
   // Eliminate the Competition: "Destroy X target creatures" (X = creatures sacrificed as it was cast)
+
+  // ---- Lorehold Legacies ----
+  // Combustible Gearhulk: "target opponent may have you draw three cards. If the player doesn't, you mill three
+  // cards, then this creature deals damage to that player equal to the total mana value of those cards."
+  gearhulk(game, ctx) {
+    const opp = (ctx.targets || []).find((t) => typeof t === 'string' && game.playerById(t) && !game.playerById(t).lost);
+    if (!opp) return null;
+    const me = game.playerName(ctx.controller);
+    if (!ctx.answer) return { wait: { pid: opp, kind: 'resolve', prompt: `${ctx.name}: let ${me} draw three cards? If you don't, they mill three cards and you take damage equal to those cards' total mana value.`, options: [{ value: 'draw', label: `${me} draws three` }, { value: 'mill', label: 'Mill three, take the damage' }], min: 1, max: 1 } };
+    if ([].concat(ctx.answer)[0] === 'draw') { drawCards(game, ctx.controller, 3, { by: null }); return `${game.playerName(opp)} let ${me} draw three cards`; }
+    let n = 0;
+    const names = [];
+    for (const u of zoneList(game, 'library', ctx.controller).slice(0, 3)) { const o = game.objects.get(u); n += manaValueOf(game, o); names.push(game.cardName(o)); moveObject(game, o, 'graveyard', { by: null, quiet: true }); }
+    const src = game.objects.get(ctx.source);
+    const hit = n ? dealDamage(game, src?.zone === 'battlefield' ? src : null, opp, n, ctx) : null;
+    return `${me} milled ${names.join(', ') || 'nothing'} (total mana value ${n})${hit ? `: ${hit}` : ''}`;
+  },
+  // Audacious Reshapers: "Reveal cards from the top of your library until you reveal an artifact card. Put that card
+  // onto the battlefield and the rest on the bottom of your library in a random order. This creature deals damage
+  // to you equal to the number of cards revealed this way."
+  reshape(game, ctx) {
+    const pid = ctx.controller;
+    const lib = zoneList(game, 'library', pid);
+    let k = 0, hit = null;
+    for (const u of lib) { k++; if (isType(game, game.objects.get(u), 'Artifact')) { hit = u; break; } }
+    const misses = lib.slice(0, k).filter((u) => u !== hit);
+    if (k) game.emit('reveal', { pid, text: `${game.playerName(pid)} revealed ${lib.slice(0, k).map((u) => game.cardName(game.objects.get(u))).join(', ')}.` }, { by: null, manual: false });
+    const hitName = hit && game.cardName(game.objects.get(hit));
+    if (hit) moveObject(game, game.objects.get(hit), 'battlefield', { by: null, quiet: true, controller: pid });
+    const now = zoneList(game, 'library', pid);
+    for (const u of misses) now.splice(now.indexOf(u), 1);
+    now.push(...shuffle([...misses]));
+    const src = game.objects.get(ctx.source);
+    const dmg = k ? dealDamage(game, src?.zone === 'battlefield' ? src : null, pid, k, ctx) : null;
+    return `${hit ? `${hitName} was put onto the battlefield` : 'no artifact was revealed'}${dmg ? `; ${dmg}` : ''}`;
+  },
+  // Feldon of the Third Path: a token copy of the target creature card, an artifact too, with haste; sacrificed
+  // at the beginning of the next end step.
+  feldonCopy(game, ctx) {
+    const src = game.objects.get((ctx.targets || [])[0]);
+    if (!src || src.zone !== 'graveyard') return null;
+    const made = cardCopyTokens(game, ctx.controller, src, 1, { artifact: true, haste: true });
+    sacrificeAtEnd(game, ctx.controller, made, ctx.name);
+    return made.length ? `${game.playerName(ctx.controller)} created a token copy of ${game.cardName(src)} (an artifact, with haste); it's sacrificed at the next end step` : null;
+  },
+  // Osgir: "{X}, {T}, Exile an artifact card with mana value X from your graveyard: Create two tokens that are
+  // copies of the exiled card." The card is chosen (and exiled) as it resolves.
+  osgirCopies(game, ctx) {
+    const x = game.objects.get(ctx.stackUid)?.x ?? ctx.x ?? 0;
+    const fits = zoneList(game, 'graveyard', ctx.controller).filter((u) => { const o = game.objects.get(u); return isType(game, o, 'Artifact') && manaValueOf(game, o) === x; });
+    if (!fits.length) return `no artifact card with mana value ${x} in ${game.playerName(ctx.controller)}'s graveyard`;
+    if (!ctx.answer) return { wait: { pid: ctx.controller, kind: 'resolve', prompt: `${ctx.name}: exile an artifact card with mana value ${x} to copy twice`, options: fits.map((u) => ({ value: u, label: game.cardName(game.objects.get(u)), card: game.objects.get(u).card })), min: 1, max: 1 } };
+    const pick = [].concat(ctx.answer).find((u) => fits.includes(u));
+    if (!pick) return null;
+    const { obj } = moveObject(game, game.objects.get(pick), 'exile', { by: null, quiet: true });
+    const made = cardCopyTokens(game, ctx.controller, obj, 2);
+    return `${game.playerName(ctx.controller)} exiled ${game.cardName(obj)} and created two token copies of it (${made.length})`;
+  },
+  // Hellkite Tyrant: "gain control of all artifacts that player controls"
+  takeArtifacts(game, ctx) {
+    const from = ctx.event?.player;
+    if (!from) return null;
+    const got = game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => o.controller === from && /\bArtifact\b/.test(characteristics(game, o).type));
+    for (const o of got) setController(game, o, ctx.controller);
+    return got.length ? `${game.playerName(ctx.controller)} gained control of ${got.map((o) => game.cardName(o)).join(', ')}` : `${game.playerName(from)} controls no artifacts`;
+  },
+  // "you win the game"
+  winGame(game, ctx) {
+    const out = [];
+    for (const q of game.players) if (q.id !== ctx.controller && !q.lost) { out.push(q.name); game.eliminate(q.id, 'effect'); }
+    return `${game.playerName(ctx.controller)} wins the game${out.length ? ` (${out.join(', ')} lost)` : ''}`;
+  },
+  // Hoard-Smelter Dragon: "Destroy target artifact. This creature gets +X/+0 until end of turn, where X is that
+  // artifact's mana value."
+  smelt(game, ctx) {
+    const t = game.objects.get((ctx.targets || [])[0]);
+    const mv = t && t.zone === 'battlefield' && !(t.token && !t.card) ? manaValueOf(game, t) : 0;
+    const said = t?.zone === 'battlefield' ? EFFECTS.destroy(game, ctx, true, { destroy: true, to: 'target' }) : null;
+    const me = game.objects.get(ctx.source);
+    if (me?.zone === 'battlefield' && mv) me.temp.pump = [...(me.temp.pump || []), [mv, 0]];
+    return [said, me?.zone === 'battlefield' && mv ? `${game.cardName(me)} gets +${mv}/+0` : null].filter(Boolean).join('; ') || null;
+  },
+  // Wake the Past: "Return all artifact cards from your graveyard to the battlefield. They gain haste until end of turn."
+  wakeThePast(game, ctx) {
+    const all = zoneList(game, 'graveyard', ctx.controller).map((u) => game.objects.get(u)).filter((o) => isType(game, o, 'Artifact'));
+    const names = [];
+    for (const o of all) { const { obj } = moveObject(game, o, 'battlefield', { by: null, quiet: true, controller: ctx.controller }); if (obj) { obj.temp.keywords = [...(obj.temp.keywords || []), 'haste']; names.push(game.cardName(obj)); } }
+    return names.length ? `${names.join(', ')} returned to the battlefield with haste` : 'no artifact cards to return';
+  },
+  // Reconstruct History: "Return up to one target artifact card, up to one target enchantment card, up to one target
+  // instant card, up to one target sorcery card, and up to one target planeswalker card from your graveyard to your
+  // hand." Chosen as it resolves: each card picked fills one type it has that no earlier pick filled.
+  reconstruct(game, ctx) {
+    const TYPES = ['Artifact', 'Enchantment', 'Instant', 'Sorcery', 'Planeswalker'];
+    const fits = zoneList(game, 'graveyard', ctx.controller).filter((u) => u !== ctx.source && TYPES.some((t) => isType(game, game.objects.get(u), t)));
+    if (!fits.length) return 'nothing to return';
+    if (!ctx.answer) return { wait: { pid: ctx.controller, kind: 'resolve', prompt: `${ctx.name}: return up to one artifact, enchantment, instant, sorcery and planeswalker card`, options: fits.map((u) => ({ value: u, label: game.cardName(game.objects.get(u)), card: game.objects.get(u).card })), min: 0, max: Math.min(5, fits.length) } };
+    const used = new Set(), back = [];
+    for (const u of [].concat(ctx.answer).filter((v) => fits.includes(v))) {
+      const t = TYPES.find((w) => !used.has(w) && isType(game, game.objects.get(u), w));
+      if (!t) continue;
+      used.add(t);
+      back.push(game.cardName(game.objects.get(u)));
+      moveObject(game, game.objects.get(u), 'hand', { by: null, quiet: true });
+    }
+    return back.length ? `${game.playerName(ctx.controller)} returned ${back.join(', ')} to their hand` : 'nothing returned';
+  },
+  // Battlemage's Bracers: "copy that ability" (the activated ability the event names, still on the stack; same targets)
+  copyActivated(game, ctx) {
+    const st = game.objects.get(ctx.event?.stackUid);
+    if (!st || st.zone !== 'stack' || !st.ability) return 'the ability has already left the stack';
+    const cp = putAbility(game, { source: st.ability.source, card: st.card, controller: ctx.controller, def: st.ability.def, event: st.ability.event, targets: st.targets ? [...st.targets] : null, kind: 'activated', name: st.ability.name });
+    if (st.x != null) cp.x = st.x;
+    if (st.sacrificed) cp.sacrificed = st.sacrificed;
+    return `${game.playerName(ctx.controller)} copied ${st.ability.name}'s ability`;
+  },
 };

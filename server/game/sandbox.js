@@ -204,7 +204,9 @@ export const SANDBOX = {
       || (o.zone === 'hand' && o.playableBy?.fromHand && o.playableBy.pid === p.id && o.playableBy.turn === game.turn?.number) // Rishkar's Expertise
       || freeYard; // Goblin Dark-Dwellers: free from a graveyard
     const late = rebound || (a.alt === 'miracle' && o.miracle === game.turn?.number) ? null : timingProblem(game, p.id, card, f);
-    if (late && !a.anyway) throw new GameError(`${name} can be cast ${late}`);
+    // "You may cast this spell as though it had flash if you pay {2} more to cast it." (Rout): { flashCost: '{2}' }
+    const flashExtra = late && !a.anyway && to === 'stack' ? scriptFor(game, o, face)?.flashCost || null : null;
+    if (late && !a.anyway && !flashExtra) throw new GameError(`${name} can be cast ${late}`);
     // An alternative cost (flashback from a graveyard, evoke, spectacle): named, or flashback by
     // itself for a card cast from a graveyard that has it.
     const alts = altCostsFor(game, p.id, card, o);
@@ -310,6 +312,7 @@ export const SANDBOX = {
     if (card) {
       let costStr = rebound ? '{0}' : kicked ? kickedCost(alt?.cost ?? f?.cost, kicker, kicked) : alt?.cost ?? null;
       if (esc?.mana) costStr = `${costStr ?? f?.cost ?? ''}${esc.mana.repeat(esc.times)}`;
+      if (flashExtra) costStr = `${costStr ?? f?.cost ?? ''}${flashExtra}`;
       const { cost, payment, tax } = paymentFor(game, p, o, { face, x, pay: a.pay ?? null, cost: costStr, help, targets: targets || [] });
       const price = costText(cost, x, tax);
       if (!payment) throw new GameError(`Not enough mana to cast ${name} (${price}${a.pay != null ? ' from the sources you picked' : ''})`);

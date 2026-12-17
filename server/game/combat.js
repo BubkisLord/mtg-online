@@ -241,8 +241,10 @@ export function autoDamage(game) {
     if (n > 0 && kw.get(src.uid).has('lifelink')) out.lifelink[src.controller] = (out.lifelink[src.controller] || 0) + n;
     if (n > 0 && !(out.dealers ||= []).some((d) => d.uid === src.uid)) out.dealers.push({ uid: src.uid, controller: src.controller }); // "whenever it deals combat damage" (Tamiyo, Field Researcher)
   };
+  // "Prevent all combat damage that would be dealt to attacking artifact creatures you control" (Losheel)
+  const sheltered = (o) => o.attacking && staticsOf(game, o.controller).some((s) => s.preventCombatToAttacking && matches(game, s.preventCombatToAttacking, o, { controller: o.controller, source: s.source }));
   const toCreature = (src, o, n) => {
-    if (n <= 0 || muted(src) || damageShielded(game, o)) return;
+    if (n <= 0 || muted(src) || damageShielded(game, o) || sheltered(o)) return;
     out.creatures[o.uid] = (out.creatures[o.uid] || 0) + n;
     taken.set(o.uid, (taken.get(o.uid) || 0) + n);
     if (kw.get(src.uid).has('deathtouch')) touched.add(o.uid);
