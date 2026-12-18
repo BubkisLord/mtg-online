@@ -422,6 +422,12 @@ function collectNow(game, ev, memo) {
   }
   // "Until your next turn, whenever either of those creatures deals combat damage, you draw a card" (Tamiyo,
   // Field Researcher): an emblem trigger that names the creatures' uids
+  // "Whenever a creature you control with deathtouch deals damage to a player or planeswalker" (Vraska, Swarm's
+  // Eminence); "Whenever this token deals damage to a planeswalker" (her Assassin). The event's uid is the creature.
+  if (ev.type === 'creatureHits') {
+    each('yourDeathtouchHits', (x) => x.controller === ev.controller && ev.deathtouch);
+    each('selfHitsWalker', (x) => x.uid === ev.uid && !!ev.perm);
+  }
   if (ev.type === 'combatDamageDealt') each('watchedDealsCombatDamage', (x, t) => (t.uids || []).includes(ev.uid));
   // "Whenever that creature deals damage this turn" (Niko Aris +1): combat or not (effects.js records noncombat damage while one is watched)
   if (ev.type === 'combatDamageDealt' || ev.type === 'damageDealt') each('watchedDealsDamage', (x, t) => (t.uids || []).includes(ev.uid));
@@ -606,7 +612,7 @@ export function putAbility(game, { source, card, controller, def, event = null, 
   noteCrime(game, controller, targets);
   return o;
 }
-const slimEvent = (ev) => { if (!ev) return null; const { type, player, uid, oldUid, newUid, pid, controller, defender, defenderPerm, spell, subject, n } = ev; return { type, player: player ?? defender ?? pid ?? null, uid: uid ?? newUid ?? oldUid ?? null, controller: controller ?? pid ?? null, spell: spell ?? null, subject: subject ?? null, n: n ?? null, ...(defenderPerm && { defenderPerm }), ...(ev.snap && { snap: ev.snap }), ...(ev.blocker && { blocker: ev.blocker }), ...(defender && { defender }), ...(ev.votes && { votes: ev.votes }), ...(ev.uids && { uids: ev.uids }), ...(ev.by && { by: ev.by }), ...(ev.stackUid && { stackUid: ev.stackUid }), ...(ev.card && { card: ev.card, face: ev.face || 0 }), ...(ev.from && { from: ev.from }), ...(ev.round != null && { round: ev.round }) }; };
+const slimEvent = (ev) => { if (!ev) return null; const { type, player, uid, oldUid, newUid, pid, controller, defender, defenderPerm, spell, subject, n } = ev; return { type, player: player ?? defender ?? pid ?? null, uid: uid ?? newUid ?? oldUid ?? null, controller: controller ?? pid ?? null, spell: spell ?? null, subject: subject ?? null, n: n ?? null, ...(defenderPerm && { defenderPerm }), ...(ev.snap && { snap: ev.snap }), ...(ev.blocker && { blocker: ev.blocker }), ...(defender && { defender }), ...(ev.votes && { votes: ev.votes }), ...(ev.uids && { uids: ev.uids }), ...(ev.by && { by: ev.by }), ...(ev.stackUid && { stackUid: ev.stackUid }), ...(ev.card && { card: ev.card, face: ev.face || 0 }), ...(ev.from && { from: ev.from }), ...(ev.round != null && { round: ev.round }), ...(ev.perm && { perm: ev.perm }) }; };
 
 // One trigger: straight onto the stack, or a choice first. Returns false when it waits on a choice.
 function place(game, t) {

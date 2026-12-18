@@ -828,4 +828,57 @@ export const PW_SCRIPTS_DUET = {
     L(-6, '−6: Exile any number of target cards from your graveyard. Add {R} for each card exiled this way. You may play those cards this turn.', { do: [{ exileYardForMana: true }] }),
   ] },
 
+
+  // ---- Duet batch 18
+  'Ral, Storm Conduit': { status: 'full', triggers: [
+    { on: 'youCastSpell', spell: ['spell.Instant', 'spell.Sorcery'], target: 'opponent|planeswalker', text: 'Whenever you cast or copy an instant or sorcery spell, Ral deals 1 damage to target opponent or planeswalker.', do: [{ damage: 1 }] },
+    { on: 'youCopySpell', spell: ['spell.Instant', 'spell.Sorcery'], target: 'opponent|planeswalker', text: 'Whenever you cast or copy an instant or sorcery spell, Ral deals 1 damage to target opponent or planeswalker.', do: [{ damage: 1 }] },
+  ], activated: [
+    L(2, '+2: Scry 1.', { do: [{ scry: 1 }] }),
+    L(-2, '−2: When you next cast an instant or sorcery spell this turn, copy that spell. You may choose new targets for the copy.', { do: [{ nextSpellCopy: true }] }),
+  ] },
+
+  'Rowan, Scholar of Sparks': { status: 'full', static: [{ costLess: 1, spells: 'Instant|Sorcery' }], activated: [
+    L(1, '+1: Rowan deals 1 damage to each opponent. If you’ve drawn three or more cards this turn, she deals 3 damage to each opponent instead.', { do: [{ rowanPing: true }] }),
+    L(-4, '−4: You get an emblem with “Whenever you cast an instant or sorcery spell, you may pay {2}. If you do, copy that spell. You may choose new targets for the copy.”', { do: [emblem('Whenever you cast an instant or sorcery spell, you may pay {2}. If you do, copy that spell. You may choose new targets for the copy.', { triggers: [{ on: 'youCastSpell', spell: ['spell.Instant', 'spell.Sorcery'], text: 'You may pay {2}. If you do, copy that spell. You may choose new targets for the copy.', do: [{ mayPay: '{2}', mark: 'paid' }, { copyEventSpellN: 1, ifMarked: 'paid' }] }] })] }),
+  ] },
+  'Will, Scholar of Frost': { status: 'full', static: [{ costLess: 1, spells: 'Instant|Sorcery' }], activated: [
+    L(1, '+1: Up to one target creature has base power and toughness 0/2 until your next turn.', { target: 'creature', upTo: 1, do: [{ untilYourTurn: { animate: { pt: [0, 2] } }, to: 'target' }] }),
+    L(-3, '−3: Draw two cards.', { do: [{ draw: 2 }] }),
+    L(-7, '−7: Exile up to five target permanents. For each permanent exiled this way, its controller creates a 4/4 blue and red Elemental creature token.', { target: 'permanent', upTo: 5, do: [{ exileForElementals: token('Elemental', [4, 4], ['U', 'R'], 'Creature — Elemental') }] }),
+  ] },
+
+  'Saheeli, Filigree Master': { status: 'full', activated: [
+    L(1, '+1: Scry 1. You may tap an untapped artifact you control. If you do, draw a card.', { do: [{ scry: 1 }, { tapArtifactDraw: true }] }),
+    L(-2, '−2: Create two 1/1 colorless Thopter artifact creature tokens with flying. They gain haste until end of turn.', { do: [{ createToken: { ...token('Thopter', [1, 1], [], 'Artifact Creature — Thopter', ['flying']), n: 2, tempKeywords: ['haste'] } }] }),
+    L(-4, '−4: You get an emblem with “Artifact creatures you control get +1/+1” and “Artifact spells you cast cost {1} less to cast.”', { do: [emblem('Artifact creatures you control get +1/+1. Artifact spells you cast cost {1} less to cast.', { static: [{ anthem: [1, 1], filter: 'creature.you.Artifact' }, { costLess: 1, spells: 'Artifact' }] })] }),
+  ] },
+
+  'Teferi, Temporal Pilgrim': { status: 'full', triggers: [{ on: 'youDraw', text: 'Whenever you draw a card, put a loyalty counter on Teferi.', do: [{ addCounter: { n: 1, kind: 'loyalty' }, to: 'self' }] }], activated: [
+    L(0, '0: Draw a card.', { do: [{ draw: 1 }] }),
+    L(-2, '−2: Create a 2/2 blue Spirit creature token with vigilance and “Whenever you draw a card, put a +1/+1 counter on this token.”', { do: [{ createToken: token('Spirit', [2, 2], ['U'], 'Creature — Spirit', ['vigilance'], { text: 'Vigilance\nWhenever you draw a card, put a +1/+1 counter on this token.', script: { triggers: [{ on: 'youDraw', text: 'Whenever you draw a card, put a +1/+1 counter on this token.', do: [{ addCounter: 1, to: 'self' }] }] } }) }] }),
+    L(-12, '−12: Target opponent chooses a permanent they control and returns it to its owner’s hand. Then they shuffle each nonland permanent they control into its owner’s library.', { target: 'opponent', do: [{ teferiReset: true }] }),
+  ] },
+
+  'Tezzeret, Master of the Bridge': { status: 'full', static: [{ costLess: 'perArtifact', spells: 'Creature|Planeswalker' }], activated: [
+    L(2, '+2: Tezzeret deals X damage to each opponent, where X is the number of artifacts you control. You gain X life.', { do: [{ damage: { forEach: 'artifact.you' }, to: 'eachOpponent' }, { gainLife: { forEach: 'artifact.you' } }] }),
+    L(-3, '−3: Return target artifact card from your graveyard to your hand.', { target: 'card.yourGraveyard.Artifact', do: [{ toHand: true }] }),
+    L(-8, '−8: Exile the top ten cards of your library. Put all artifact cards from among them onto the battlefield.', { do: [{ exileTopArtifactsIn: 10 }] }),
+  ] },
+
+  'Tyvar, Jubilant Brawler': { status: 'full', static: [{ activateAsThoughHaste: true }], activated: [
+    L(1, '+1: Untap up to one target creature.', { target: 'creature', upTo: 1, do: [{ tap: false, to: 'target' }] }),
+    L(-2, '−2: Mill three cards, then you may return a creature card with mana value 2 or less from your graveyard to the battlefield.', { do: [{ mill: 3 }, { may: { prompt: 'return a creature card with mana value 2 or less from your graveyard to the battlefield?', do: [{ fromGraveyard: { cards: { any: ['Creature'], mvLe: 2 }, to: 'battlefield' } }] } }] }),
+  ] },
+
+  'Vraska, Swarm\'s Eminence': { status: 'full', triggers: [{ on: 'yourDeathtouchHits', text: 'Whenever a creature you control with deathtouch deals damage to a player or planeswalker, put a +1/+1 counter on that creature.', do: [{ addCounter: 1, to: 'eventObject' }] }], activated: [
+    L(-2, '−2: Create a 1/1 black Assassin creature token with deathtouch and “Whenever this token deals damage to a planeswalker, destroy that planeswalker.”', { do: [{ createToken: token('Assassin', [1, 1], ['B'], 'Creature — Assassin', ['deathtouch'], { text: 'Deathtouch\nWhenever this token deals damage to a planeswalker, destroy that planeswalker.', script: { triggers: [{ on: 'selfHitsWalker', text: 'Whenever this token deals damage to a planeswalker, destroy that planeswalker.', do: [{ destroyHitWalker: true }] }] } }) }] }),
+  ] },
+
+  'Ajani Resolute': { status: 'full', triggers: [{ on: 'youGainLife', text: 'Whenever you gain life, put a loyalty counter on Ajani.', do: [{ addCounter: { n: 1, kind: 'loyalty' }, to: 'self' }] }], activated: [
+    L(0, '0: You gain 1 life.', { do: [{ gainLife: 1 }] }),
+    L(-4, '−4: Create a 2/2 white Cat Soldier creature token named Ajani’s Pridemate with “Whenever you gain life, put a +1/+1 counter on this token.”', { do: [{ createToken: token('Ajani’s Pridemate', [2, 2], ['W'], 'Creature — Cat Soldier', [], { text: 'Whenever you gain life, put a +1/+1 counter on this token.', script: { triggers: [{ on: 'youGainLife', text: 'Whenever you gain life, put a +1/+1 counter on this token.', do: [{ addCounter: 1, to: 'self' }] }] } }) }] }),
+    L(-10, '−10: You get an emblem with “Creatures you control get +2/+2.”', { do: [emblem('Creatures you control get +2/+2.', { static: [{ anthem: [2, 2], filter: 'creature.you' }] })] }),
+  ] },
+
 };

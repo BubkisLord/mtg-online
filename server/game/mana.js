@@ -568,7 +568,9 @@ function reduced(game, o, cost, face = 0, targets = null) {
     const t = aff[1][0].toUpperCase() + aff[1].slice(1);
     n += game.zones.battlefield.filter((u) => { const x = game.objects.get(u); return x.controller === (o.controller ?? o.owner) && new RegExp(`\\b${t}\\b`).test(characteristics(game, x).type); }).length;
   }
-  for (const st of staticsOf(game, o.controller ?? o.owner)) {
+  // (an emblem's too: Saheeli, Filigree Master's "Artifact spells you cast cost {1} less to cast")
+  const emblemStatics = (game.playerById(me)?.lost ? [] : game.playerById(me)?.emblems || []).flatMap((e) => e.static || []);
+  for (const st of [...staticsOf(game, o.controller ?? o.owner), ...emblemStatics]) {
     if (!st.costLess || (!st.spells && !st.color && !st.notFromHand)) continue;
     if (st.notFromHand && o.zone === 'hand') continue; // Sage of the Beyond: "Spells you cast from anywhere other than your hand"
     // "Black creature spells", "Noncreature spells" (spells: '!Creature'), "Red spells" (color only)
@@ -579,7 +581,8 @@ function reduced(game, o, cost, face = 0, targets = null) {
     if (st.minPower != null && !((parseInt(castFaces(game.card(o.card))[face]?.pt?.[0] ?? game.card(o.card)?.pt?.[0], 10) || 0) >= st.minPower)) continue;
     // "Creature spells you cast of the chosen type" (Herald's Horn)
     if (st.chosen && !spendOk({ alts: [['Creature']], chosen: true }, spellOf(game, o, face), game.objects.get(st.source)?.chosenType)) continue;
-    n += st.costLess;
+    // "Creature and planeswalker spells you cast have affinity for artifacts" (Tezzeret, Master of the Bridge): costLess 'perArtifact'
+    n += st.costLess === 'perArtifact' ? game.zones.battlefield.filter((u) => { const x = game.objects.get(u); return x.controller === me && /\bArtifact\b/.test(characteristics(game, x).type); }).length : st.costLess;
   }
   // "mana of any type can be spent to cast that spell" (Lidless Gaze, Hostage Taker): coloured pips become generic
   if (o.zone === 'exile' && o.playableBy?.anyMana) {

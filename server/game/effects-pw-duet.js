@@ -1719,6 +1719,84 @@ export const PW_DUET_EFFECTS = {
     return `${p.name} exiled ${names.join(', ')}, added ${'{R}'.repeat(names.length)} and may play them this turn`;
   },
 
+  // ---- Duet batch 18
+  // Rowan, Scholar of Sparks +1: "Rowan deals 1 damage to each opponent. If you've drawn three or more cards this turn,
+  // she deals 3 damage to each opponent instead." { rowanPing: true }
+  rowanPing(game, ctx) {
+    const n = (game.turn?.drawn?.[ctx.controller] || 0) >= 3 ? 3 : 1;
+    return EFFECTS.damage(game, ctx, n, { to: 'eachOpponent' });
+  },
+  // Will, Scholar of Frost −7: "Exile up to five target permanents. For each permanent exiled this way, its controller
+  // creates a 4/4 blue and red Elemental creature token." { exileForElementals: tokenSpec }
+  exileForElementals(game, ctx, spec) {
+    const out = [];
+    for (const t of ctx.targets || []) {
+      const o = game.objects.get(t);
+      if (!o || o.zone !== 'battlefield') continue;
+      const pid = o.controller, name = game.cardName(o);
+      const { obj } = moveObject(game, o, 'exile', { by: ctx.controller });
+      if (!obj) continue;
+      EFFECTS.createToken(game, { ...ctx, controller: pid }, spec, {});
+      out.push(`${name} exiled; ${game.playerName(pid)} created a 4/4 Elemental`);
+    }
+    return out.join('; ') || null;
+  },
+  // Saheeli, Filigree Master +1 (after the scry): "You may tap an untapped artifact you control. If you do, draw a
+  // card." { tapArtifactDraw: true }
+  tapArtifactDraw(game, ctx) {
+    const p = playerOf(game, ctx.controller);
+    if (!p) return null;
+    const mine = game.zones.battlefield.filter((u) => { const o = game.objects.get(u); return o.controller === p.id && !o.tapped && /\bArtifact\b/.test(characteristics(game, o).type); });
+    if (!mine.length) return null;
+    if (!ctx.answer) return { wait: { pid: p.id, kind: 'resolve', prompt: `${ctx.name}: tap an untapped artifact you control to draw a card?`, options: mine.map((u) => ({ value: u, label: game.cardName(game.objects.get(u)), card: game.objects.get(u).card })), min: 0, max: 1 } };
+    const u = [].concat(ctx.answer).find((v) => mine.includes(v));
+    const o = u && game.objects.get(u);
+    if (!o || o.tapped) return `${p.name} tapped nothing`;
+    o.tapped = true;
+    drawCards(game, p.id, 1);
+    return `${p.name} tapped ${game.cardName(o)} and drew a card`;
+  },
+  // Teferi, Temporal Pilgrim −12: "Target opponent chooses a permanent they control and returns it to its owner's hand.
+  // Then they shuffle each nonland permanent they control into its owner's library." { teferiReset: true }
+  teferiReset(game, ctx) {
+    const opp = playerOf(game, (ctx.targets || [])[0]);
+    if (!opp) return null;
+    const theirs = () => game.zones.battlefield.filter((u) => game.objects.get(u).controller === opp.id);
+    let said = '';
+    if (theirs().length && !ctx.answer) return { wait: { pid: opp.id, kind: 'resolve', prompt: `${ctx.name}: choose a permanent you control to return to its owner's hand`, options: theirs().map((u) => ({ value: u, label: game.cardName(game.objects.get(u)), card: game.objects.get(u).card })), min: 1, max: 1, must: true } };
+    const pick = [].concat(ctx.answer || []).find((u) => theirs().includes(u));
+    if (pick) { const o = game.objects.get(pick); said = `${opp.name} returned ${game.cardName(o)} to hand`; moveObject(game, o, 'hand', { by: ctx.controller }); }
+    const owners = new Set();
+    let n = 0;
+    for (const u of theirs()) {
+      const o = game.objects.get(u);
+      if (/\bLand\b/.test(characteristics(game, o).type)) continue;
+      owners.add(o.owner);
+      if (moveObject(game, o, 'library', { by: ctx.controller }).obj) n++;
+    }
+    for (const pid of owners) shuffleLibrary(game, pid);
+    return `${said ? `${said}; ` : ''}${opp.name} shuffled ${n} nonland permanent${n === 1 ? '' : 's'} into their library`;
+  },
+  // Tezzeret, Master of the Bridge −8: "Exile the top ten cards of your library. Put all artifact cards from among them
+  // onto the battlefield." { exileTopArtifactsIn: 10 }
+  exileTopArtifactsIn(game, ctx, n) {
+    const p = playerOf(game, ctx.controller);
+    if (!p) return null;
+    const top = zoneList(game, 'library', p.id).slice(0, n);
+    if (!top.length) return null;
+    const exiled = top.map((u) => moveObject(game, game.objects.get(u), 'exile', { by: p.id, quiet: true }).obj).filter(Boolean);
+    const arts = exiled.filter((o) => /\bArtifact\b/.test(String(game.card(o.card)?.faces?.[0]?.type ?? game.card(o.card)?.type ?? '')));
+    const names = [];
+    for (const o of arts) { const r = moveObject(game, o, 'battlefield', { by: p.id, controller: p.id }); if (r.obj) names.push(game.cardName(r.obj)); }
+    return `${p.name} exiled the top ${exiled.length}${names.length ? ` and put ${names.join(', ')} onto the battlefield` : '; no artifacts among them'}`;
+  },
+  // "Whenever this token deals damage to a planeswalker, destroy that planeswalker." (Vraska's Assassin) { destroyHitWalker: true }
+  destroyHitWalker(game, ctx) {
+    const o = game.objects.get(ctx.event?.perm);
+    if (!o || o.zone !== 'battlefield') return null;
+    return EFFECTS.destroy(game, { ...ctx, targets: [o.uid] }, true, { to: 'target' });
+  },
+
 };
 
 // "Enchant creature you control" → 'creature.you' (an Aura with no script)

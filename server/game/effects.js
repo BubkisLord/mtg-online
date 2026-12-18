@@ -226,6 +226,13 @@ function noteDealt(game, src, n) {
   // noncombat damage, for "whenever that creature deals damage this turn" (Niko Aris +1), while one watches
   if (src.uid && game.players.some((p) => (p.emblems || []).some((e) => (e.triggers || []).some((t) => t.on === 'watchedDealsDamage' && (t.uids || []).includes(src.uid))))) record(game, { type: 'damageDealt', uid: src.uid, controller: src.controller });
 }
+// "Whenever a creature you control with deathtouch deals damage to a player or planeswalker" (Vraska,
+// Swarm's Eminence), "Whenever this token deals damage to a planeswalker": noncombat damage by a creature
+// (combat.js records combat damage the same way)
+function noteHit(game, srcObj, where) {
+  if (!srcObj || srcObj.zone !== 'battlefield' || !characteristics(game, srcObj).creature) return;
+  record(game, { type: 'creatureHits', uid: srcObj.uid, controller: srcObj.controller, deathtouch: hasKeyword(game, srcObj, 'deathtouch'), ...where });
+}
 export function dealDamage(game, srcObj, t, n, ctx) {
   const { controller } = ctx || {};
   // Jaya, Venerated Firemage: a red spell or permanent of yours deals 1 more (the spell is its own source)
@@ -250,6 +257,7 @@ export function dealDamage(game, srcObj, t, n, ctx) {
     p.life -= n;
     p.damageThisTurn = (p.damageThisTurn || 0) + n;
     noteDealt(game, srcObj, n);
+    noteHit(game, srcObj, { player: p.id });
     said = `${n} damage to ${p.name} (${p.life})`;
   } else {
     const o = objOf(game, t);
@@ -277,6 +285,7 @@ export function dealDamage(game, srcObj, t, n, ctx) {
     if (game.turn) { const rec = ((game.turn.dmgBy ||= {})[o.uid] ||= {}); const k = srcObj?.controller ?? controller; if (k) rec[k] = (rec[k] || 0) + n; } // Grothama: damage dealt to it this turn, by whose sources
     said = `${n} damage to ${game.cardName(o)}`;
     noteDealt(game, srcObj, n);
+    if (/\bPlaneswalker\b/.test(c.type)) noteHit(game, srcObj, { perm: o.uid });
     // "Whenever this creature deals damage to a Goblin or Orc, destroy that creature." (East-Mark Cavalier)
     const dd = srcObj && (scriptOf0(game, srcObj)?.static || []).find((s) => s.damageDestroys);
     if (dd && new RegExp(`\\b(?:${dd.damageDestroys})\\b`).test(c.type)) o.deathtouched = true;

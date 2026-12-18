@@ -262,6 +262,7 @@ export function autoDamage(game) {
     if (n <= 0 || muted(src) || playerShielded(game, pid, n)) return;
     out.players[pid] = (out.players[pid] || 0) + n;
     (out.bySource ||= []).push({ uid: src.uid, controller: src.controller, player: pid, n });
+    (out.hits ||= []).push({ uid: src.uid, controller: src.controller, player: pid, deathtouch: kw.get(src.uid).has('deathtouch') });
     if (src.isCommander && src.commanderId) { out.cmd[pid] ||= {}; out.cmd[pid][src.commanderId] = (out.cmd[pid][src.commanderId] || 0) + n; }
     dealt(src, n);
   };
@@ -269,6 +270,7 @@ export function autoDamage(game) {
     n = twice(src, n);
     if (n <= 0 || muted(src) || damageShielded(game, o)) return;
     out.permanents[o.uid] = (out.permanents[o.uid] || 0) + n;
+    if (/\bPlaneswalker\b/.test(characteristics(game, o).type)) (out.hits ||= []).push({ uid: src.uid, controller: src.controller, perm: o.uid, deathtouch: kw.get(src.uid).has('deathtouch') });
     dealt(src, n);
   };
   // what an unblocked (or trampling) attacker hits: the player, or the planeswalker or battle it
@@ -412,6 +414,8 @@ function applyDamage(game, p, next, { mode, first }) {
     }
     // "Whenever ~ deals combat damage to a player"; and the monarch passes to whoever hit them
     for (const d of next.dealers || []) record(game, { type: 'combatDamageDealt', uid: d.uid, controller: d.controller });
+    // a creature dealt damage to a player or planeswalker (Vraska, Swarm's Eminence; her Assassin)
+    for (const h of next.hits || []) record(game, { type: 'creatureHits', ...h });
     // "Whenever one or more creatures you control deal combat damage to a player" (Jace, Cunning Castaway): once per controller
     for (const pid of new Set((next.bySource || []).map((d) => d.controller))) record(game, { type: 'combatDamagePlayers', controller: pid, uids: [...new Set((next.bySource || []).filter((d) => d.controller === pid).map((d) => d.uid))] });
     if (next.bySource?.length) record(game, { type: 'combatDamageHits', hits: next.bySource.map((d) => ({ uid: d.uid, controller: d.controller, player: d.player, n: d.n, snap: game.objects.get(d.uid) })) });
