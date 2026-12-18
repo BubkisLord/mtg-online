@@ -253,6 +253,7 @@ export function countOf(game, spec, ctx = {}) {
   if (spec === 'targetYours') { const o = game.objects.get(ctx.targets?.[0]); return o?.zone === 'battlefield' && o.controller === ctx.controller ? 1 : 0; }
   if (spec === 'lastRoll') return game.lastRoll?.result || 0; // "equal to the result" (effects.js rollDie)
   if (spec === 'eventN') return ctx.event?.n || 0; // "that many": the trigger's count (cards discarded)
+  if (spec === 'cardsDrawnThisTurn') return game.turn?.drawn?.[ctx.controller] || 0; // "for each card you've drawn this turn" (Niko Aris)
   if (spec === 'commanderCasts') return game.playerById(ctx.controller)?.commanderCasts || 0; // "the number of times it's been cast from the command zone"
   // "a card for each tapped creature target player controls" (Tamiyo, the Moon Sage)
   if (spec === 'targetPlayerTappedCreatures') { const t = (ctx.targets || []).find((x) => typeof x === 'string' && game.playerById(x)); return t ? game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => o.controller === t && o.tapped && live(game, o).creature).length : 0; }

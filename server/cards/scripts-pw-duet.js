@@ -571,4 +571,59 @@ export const PW_SCRIPTS_DUET = {
     L(-2, '−2: Look at the top three cards of your library. Put one of them into your hand and the rest on the bottom of your library in any order.', { do: [{ dig: { n: 3, kinds: [], to: 'hand', rest: 'bottom', must: true } }] }),
     L(-7, '−7: You get an emblem with “Untap all permanents you control during each opponent’s untap step” and “You draw a card during each opponent’s draw step.”', { do: [emblem('Untap all permanents you control during each opponent’s untap step. You draw a card during each opponent’s draw step.', { static: [{ untapOnOpponentsTurns: true }, { drawOnOpponentsDraw: true }] })] }),
   ] },
+
+  // ---- Duet batch 13
+  // −8: the emblem's trigger is a 'yoursHitPlayer' one (triggers.js reads emblems for it); life lost this turn: p.lifeLostThisTurn
+  'Lolth, Spider Queen': { status: 'full', triggers: [{ on: 'creatureYouControlDies', text: 'Whenever a creature you control dies, put a loyalty counter on Lolth.', do: [{ addCounter: { n: 1, kind: 'loyalty' }, to: 'self' }] }], activated: [
+    L(0, '0: You draw a card and you lose 1 life.', { do: [{ draw: 1 }, { loseLife: 1, to: 'you' }] }),
+    L(-3, '−3: Create two 2/1 black Spider creature tokens with menace and reach.', { do: [{ createToken: { ...token('Spider', [2, 1], ['B'], 'Creature — Spider', ['menace', 'reach']), n: 2 } }] }),
+    L(-8, '−8: You get an emblem with “Whenever an opponent is dealt combat damage by one or more creatures you control, if that player lost less than 8 life this turn, they lose life equal to the difference.”', { do: [emblem('Whenever an opponent is dealt combat damage by one or more creatures you control, if that player lost less than 8 life this turn, they lose life equal to the difference.', { triggers: [{ on: 'yoursHitPlayer', opponent: true, text: 'If that player lost less than 8 life this turn, they lose life equal to the difference.', do: [{ lolthDrain: 8 }] }] })] }),
+  ] },
+
+  // −5: "outside the game" is the deck's sideboard (none in Commander)
+  'Vivien, Arkbow Ranger': { status: 'full', activated: [
+    L(1, '+1: Distribute two +1/+1 counters among up to two target creatures. They gain trample until end of turn.', { target: 'creature', upTo: 2, do: [{ distributeCounters: 2 }, { grantKeyword: 'trample' }] }),
+    L(-3, '−3: Target creature you control deals damage equal to its power to target creature or planeswalker.', { target: 'creature.you', target2: 'creature|planeswalker', do: [{ bite: 'targets' }] }),
+    L(-5, '−5: You may reveal a creature card you own from outside the game and put it into your hand.', { do: [{ wishCreature: true }] }),
+  ] },
+
+  // −1: "Pay any amount of mana" is an {X} cost; −7: each artifact you control has the emblem's ability (tapCost: any untapped artifact)
+  'Karn, Living Legacy': { status: 'full', activated: [
+    L(1, '+1: Create a tapped Powerstone token.', { do: [{ createToken: { kind: 'Powerstone', tapped: true } }] }),
+    { ...L(-1, '−1: Pay any amount of mana. Look at that many cards from the top of your library, then put one of those cards into your hand and the rest on the bottom of your library in a random order.', { do: [{ dig: { n: { forEach: 'X' }, kinds: [], to: 'hand', rest: 'bottom', must: true } }] }), cost: '{X}' },
+    L(-7, '−7: You get an emblem with “Tap an untapped artifact you control: This emblem deals 1 damage to any target.”', { do: [emblem('Tap an untapped artifact you control: This emblem deals 1 damage to any target.', { static: [{ grantActivated: { cost: '', tapCost: { n: 1, filter: 'artifact.you.untapped' }, target: 'any', text: 'Tap an untapped artifact you control: Karn’s emblem deals 1 damage to any target.', do: [{ damage: 1 }] }, filter: 'artifact.you' }] })] }),
+  ] },
+
+  // +1: the ghostform ability is read in triggers.js (GHOSTFORM); −7: castFromHandFree with zones
+  'Kaya the Inexorable': { status: 'full', activated: [
+    L(1, '+1: Put a ghostform counter on up to one target nontoken creature. It gains “When this creature dies or is put into exile, return it to its owner’s hand and create a 1/1 white Spirit creature token with flying.”', { target: 'creature.nontoken', upTo: 1, do: [{ ghostform: true }] }),
+    L(-3, '−3: Exile target nonland permanent.', { target: 'permanent.nonland', do: [{ exile: true }] }),
+    L(-7, '−7: You get an emblem with “At the beginning of your upkeep, you may cast a legendary spell from your hand, from your graveyard, or from among cards you own in exile without paying its mana cost.”', { do: [emblem('At the beginning of your upkeep, you may cast a legendary spell from your hand, from your graveyard, or from among cards you own in exile without paying its mana cost.', { triggers: [{ on: 'yourUpkeep', text: 'You may cast a legendary spell from your hand, from your graveyard, or from among cards you own in exile without paying its mana cost.', do: [{ castFromHandFree: { zones: ['hand', 'graveyard', 'exile'], legendary: true, prompt: 'cast a legendary spell from your hand, graveyard or exile without paying its mana cost?' } }] }] })] }),
+  ] },
+
+  // +1: noncombat damage is watched too (effects.js noteDealt records it)
+  'Niko Aris': { status: 'full', triggers: [{ on: 'etb', text: 'When Niko Aris enters, create X Shard tokens.', do: [{ createToken: { kind: 'Shard', n: { forEach: 'X' } } }] }], activated: [
+    L(1, '+1: Up to one target creature you control can’t be blocked this turn. Whenever that creature deals damage this turn, return it to its owner’s hand.', { target: 'creature.you', upTo: 1, do: [{ nikoUnblockable: true }] }),
+    L(-1, '−1: Niko Aris deals 2 damage to target tapped creature for each card you’ve drawn this turn.', { target: 'creature.tapped', do: [{ damage: { forEach: 'cardsDrawnThisTurn', times: 2 } }] }),
+    L(-1, '−1: Create a Shard token.', { do: [{ createToken: { kind: 'Shard' } }] }),
+  ] },
+
+  'Tevesh Szat, Doom of Fools': { status: 'full', activated: [
+    L(2, '+2: Create two 0/1 black Thrull creature tokens.', { do: [{ createToken: { ...token('Thrull', [0, 1], ['B'], 'Creature — Thrull'), n: 2 } }] }),
+    L(1, '+1: You may sacrifice another creature or planeswalker. If you do, draw two cards, then draw another card if the sacrificed permanent was a commander.', { do: [{ teveshSacrifice: true }] }),
+    L(-10, '−10: Gain control of all commanders. Put all commanders from the command zone onto the battlefield under your control.', { do: [{ takeCommanders: true }] }),
+  ] },
+
+  // loyalty: each commander cast from the command zone (p.commanderCasts); 0: combat.js triples it (untilTurn tripleToOpponents)
+  'Jeska, Thrice Reborn': { status: 'full', entersWith: { loyalty: { forEach: 'commanderCasts' } }, activated: [
+    L(0, '0: Choose target creature. Until your next turn, if that creature would deal combat damage to one of your opponents, it deals triple that damage to that player instead.', { target: 'creature', do: [{ untilYourTurn: { tripleToOpponents: true } }] }),
+    X('−X: Jeska deals X damage to each of up to three targets.', { target: 'any', upTo: 3, do: [{ damage: { forEach: 'X' } }] }),
+  ] },
+
+  // −7: the emblem's statics are read by statics.js (lands) and mana.js (permanent spells)
+  'Wrenn and Realmbreaker': { status: 'full', static: [{ grantMana: 'any', filter: 'land.you' }], activated: [
+    L(1, '+1: Up to one target land you control becomes a 3/3 Elemental creature with vigilance, hexproof, and haste until your next turn. It’s still a land.', { target: 'land.you', upTo: 1, do: [{ untilYourTurn: { animate: { pt: [3, 3], types: ['Elemental'], keywords: ['vigilance', 'hexproof', 'haste'] } } }] }),
+    L(-2, '−2: Mill three cards. You may put a permanent card from among the milled cards into your hand.', { do: [{ millPick: { n: 3 } }] }),
+    L(-7, '−7: You get an emblem with “You may play lands and cast permanent spells from your graveyard.”', { do: [emblem('You may play lands and cast permanent spells from your graveyard.', { static: [{ playLandsFrom: 'graveyard' }, { castPermanentsFromYard: true }] })] }),
+  ] },
 };

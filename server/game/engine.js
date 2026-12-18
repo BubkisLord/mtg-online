@@ -266,6 +266,8 @@ export class Game {
     this.shuffle(refs); // shuffled before uids are handed out, so uid order says nothing about the deck list
     const lib = zoneList(this, 'library', p.id);
     for (const card of refs) lib.push(newObject(this, { card, owner: p.id, zone: 'library' }).uid);
+    // the sideboard: the cards "you own from outside the game" (Vivien, Arkbow Ranger −5); none in Commander
+    if (!this.mode.commander) { p.sideboard = []; for (const e of deck.sideboard || []) { if (e.name) this.cardNames[e.card] = e.name; for (let i = 0; i < e.qty; i++) p.sideboard.push(e.card); } }
     if (!this.mode.commander) return;
     [deck.commander, deck.partner].filter(Boolean).forEach((card, i) => {
       const o = newObject(this, { card, owner: p.id, zone: 'command', isCommander: true, commanderId: `cmd-${p.id}-${i}` });

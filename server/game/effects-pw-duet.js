@@ -978,6 +978,116 @@ export const PW_DUET_EFFECTS = {
     }
     return out.length ? `${game.playerName(ctx.controller)} ${out.join(', ')}` : null;
   },
+
+  // ---- Duet batch 13
+
+  // Lolth, Spider Queen's emblem: "Whenever an opponent is dealt combat damage by one or more creatures you control, if
+  // that player lost less than 8 life this turn, they lose life equal to the difference." { lolthDrain: 8 }
+  // (triggers.js counts p.lifeLostThisTurn)
+  lolthDrain(game, ctx, n) {
+    const p = playerOf(game, ctx.event?.player);
+    if (!p || p.id === ctx.controller) return null;
+    const diff = n - (p.lifeLostThisTurn || 0);
+    if (diff <= 0) return `${p.name} has lost ${n} or more life this turn`;
+    p.life -= diff; p.lostLifeThisTurn = true;
+    return `${p.name} lost ${diff} life`;
+  },
+  // Wrenn and Realmbreaker −2: "Mill three cards. You may put a permanent card from among the milled cards into your
+  // hand." { millPick: { n, kinds: ['Permanent'] } }
+  millPick(game, ctx, spec) {
+    const p = playerOf(game, ctx.controller);
+    const st = game.objects.get(ctx.stackUid);
+    if (!p) return null;
+    const r = st?.resolving || {};
+    if (!r.milled) {
+      r.milled = [];
+      for (const u of zoneList(game, 'library', p.id).slice(0, spec.n)) { const { obj } = moveObject(game, game.objects.get(u), 'graveyard', { by: null, quiet: true }); if (obj) r.milled.push(obj.uid); }
+      const fits = r.milled.filter((u) => { const t = game.card(game.objects.get(u)?.card)?.type || ''; return !/\b(Instant|Sorcery)\b/.test(t); });
+      if (!fits.length) { const k = r.milled.length; delete r.milled; return `${p.name} milled ${k}: no permanent card`; }
+      if (st) return { wait: { pid: p.id, kind: 'resolve', prompt: `${ctx.name}: you may put a permanent card from among the milled cards into your hand`, options: [...fits.map((u) => ({ value: u, label: game.cardName(game.objects.get(u)), card: game.objects.get(u).card })), { value: 'none', label: 'Take none' }], min: 1, max: 1 } };
+    }
+    const milled = r.milled; delete r.milled;
+    const o = game.objects.get([].concat(ctx.answer || [])[0]);
+    if (!o || !milled.includes(o.uid) || o.zone !== 'graveyard') return `${p.name} milled ${milled.length} and took none`;
+    moveObject(game, o, 'hand', { by: null, quiet: true });
+    return `${p.name} milled ${milled.length} and put ${game.cardName(o)} into their hand`;
+  },
+  // Vivien, Arkbow Ranger −5: "You may reveal a creature card you own from outside the game and put it into your hand."
+  // Outside the game is the deck's sideboard (engine.js keeps it as p.sideboard; none in Commander). { wishCreature: true }
+  wishCreature(game, ctx) {
+    const p = playerOf(game, ctx.controller);
+    if (!p) return null;
+    const side = (p.sideboard || []).map((ref, i) => ({ ref, i })).filter(({ ref }) => /\bCreature\b/.test(game.card(ref)?.type || ''));
+    if (!side.length) return `${p.name} has no creature card outside the game`;
+    if (!ctx.answer) return { wait: { pid: p.id, kind: 'resolve', private: true, prompt: `${ctx.name}: you may reveal a creature card from outside the game (your sideboard) and put it into your hand`, options: [...side.map(({ ref, i }) => ({ value: String(i), label: game.card(ref)?.name || 'a card', card: ref })), { value: 'none', label: 'Take none' }], min: 1, max: 1 } };
+    const pick = side.find(({ i }) => String(i) === String([].concat(ctx.answer)[0]));
+    if (!pick) return `${p.name} took nothing from outside the game`;
+    p.sideboard.splice(pick.i, 1);
+    const o = newObject(game, { card: pick.ref, owner: p.id, zone: 'hand' });
+    zoneList(game, 'hand', p.id).push(o.uid);
+    game.emit('reveal', { pid: p.id, card: pick.ref, text: `${p.name} revealed ${game.card(pick.ref)?.name} from outside the game and put it into their hand.` }, { by: null, manual: false });
+    return `${p.name} put ${game.card(pick.ref)?.name} from outside the game into their hand`;
+  },
+  // Kaya the Inexorable +1: "Put a ghostform counter on up to one target nontoken creature. It gains …" (the ability:
+  // triggers.js GHOSTFORM, read from o.ghostform as it leaves) { ghostform: true }
+  ghostform(game, ctx, _v, eff) {
+    const out = [];
+    for (const t of who(game, ctx, eff.to || 'target')) {
+      const o = game.objects.get(t);
+      if (!o || o.zone !== 'battlefield' || o.token) continue;
+      putCounters(game, o, 'ghostform', 1, ctx.controller);
+      o.ghostform = true;
+      out.push(`${game.cardName(o)} got a ghostform counter`);
+    }
+    return out.join(', ') || null;
+  },
+  // the ghostform ability: "return it to its owner's hand and create a 1/1 white Spirit creature token with flying."
+  ghostformReturn(game, ctx) {
+    const o = game.objects.get(ctx.event?.uid);
+    const back = o && ['graveyard', 'exile'].includes(o.zone) && !o.token ? (moveObject(game, o, 'hand', { by: null, quiet: true }), `${game.cardName(o)} returned to ${game.playerName(o.owner)}'s hand`) : null;
+    const made = EFFECTS.createToken(game, ctx, { name: 'Spirit', pt: [1, 1], colors: ['W'], types: 'Token Creature — Spirit', keywords: ['flying'], text: 'Flying' }, {});
+    return [back, made].filter(Boolean).join('; ') || null;
+  },
+  // Niko Aris +1: "Up to one target creature you control can't be blocked this turn. Whenever that creature deals
+  // damage this turn, return it to its owner's hand." { nikoUnblockable: true }
+  nikoUnblockable(game, ctx) {
+    const o = game.objects.get(who(game, ctx, 'target')[0]);
+    if (!o || o.zone !== 'battlefield') return null;
+    EFFECTS.grantKeyword(game, { ...ctx, targets: [o.uid] }, 'unblockable', { to: 'target' });
+    const name = game.cardName(o);
+    PW_DUET_EFFECTS.emblemThisTurn(game, ctx, { text: `Whenever ${name} deals damage this turn, return it to its owner's hand.`, triggers: [{ on: 'watchedDealsDamage', uids: [o.uid], text: `${name} dealt damage: return it to its owner's hand.`, do: [{ toHand: true, to: 'eventObject' }] }] });
+    return `${name} can't be blocked this turn, and returns to its owner's hand when it deals damage`;
+  },
+  // Tevesh Szat +1: "You may sacrifice another creature or planeswalker. If you do, draw two cards, then draw another
+  // card if the sacrificed permanent was a commander." { teveshSacrifice: true }
+  teveshSacrifice(game, ctx) {
+    const p = playerOf(game, ctx.controller);
+    if (!p) return null;
+    const pool = game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => o.uid !== ctx.source && o.controller === p.id && /\b(Creature|Planeswalker)\b/.test(characteristics(game, o).type));
+    if (!pool.length) return `${p.name} has nothing else to sacrifice`;
+    if (!ctx.answer) return { wait: { pid: p.id, kind: 'resolve', prompt: `${ctx.name}: you may sacrifice another creature or planeswalker to draw two cards (three if it's a commander)`, options: [...pool.map((o) => ({ value: o.uid, label: `Sacrifice ${game.cardName(o)}${o.isCommander ? ' (a commander)' : ''}`, card: o.card })), { value: 'none', label: 'Sacrifice nothing' }], min: 1, max: 1 } };
+    const o = pool.find((x) => x.uid === [].concat(ctx.answer)[0]);
+    if (!o) return `${p.name} sacrificed nothing`;
+    const name = game.cardName(o), cmd = !!o.isCommander;
+    moveObject(game, o, 'graveyard', { by: p.id, quiet: true, sacrifice: true });
+    drawCards(game, p.id, cmd ? 3 : 2);
+    return `${p.name} sacrificed ${name} and drew ${cmd ? 3 : 2} cards`;
+  },
+  // Tevesh Szat −10: "Gain control of all commanders. Put all commanders from the command zone onto the battlefield
+  // under your control." { takeCommanders: true }
+  takeCommanders(game, ctx) {
+    const p = playerOf(game, ctx.controller);
+    if (!p) return null;
+    const got = [];
+    for (const u of [...game.zones.battlefield]) { const o = game.objects.get(u); if (o?.isCommander && o.controller !== p.id) { setController(game, o, p.id); got.push(game.cardName(o)); } }
+    for (const q of game.players) for (const u of [...zoneList(game, 'command', q.id)]) {
+      const o = game.objects.get(u);
+      if (!o?.isCommander) continue;
+      const { obj } = moveObject(game, o, 'battlefield', { by: null, quiet: true, controller: p.id });
+      if (obj) got.push(game.cardName(obj));
+    }
+    return got.length ? `${p.name} took control of ${got.join(', ')}` : 'there are no commanders to take';
+  },
 };
 
 // "Enchant creature you control" → 'creature.you' (an Aura with no script)

@@ -112,7 +112,7 @@ export function landsElsewhereFor(game, pid) {
     if (!card || !isLandType(card.type)) return;
     const from = landPlayFrom(game, pid, o);
     if (!from) return;
-    out[uid] = { now: !late, late, from, via: from === 'exile' ? 'impulse draw' : game.cardName(game.objects.get(landsFromSource(game, pid, from).source)) };
+    out[uid] = { now: !late, late, from, via: from === 'exile' ? 'impulse draw' : ((ls) => (ls.source ? game.cardName(game.objects.get(ls.source)) : ls.name))(landsFromSource(game, pid, from)) };
   };
   for (const uid of z.graveyard) consider(uid);
   if (z.library[0]) consider(z.library[0]);
@@ -809,10 +809,20 @@ export function castableFor(game, pid) {
     });
     if (list.length) out[top.uid] = list;
   }
+  // "You may … cast permanent spells from your graveyard" (Wrenn and Realmbreaker's emblem): at their own cost
+  const yardPermanents = (p.emblems || []).some((e) => (e.static || []).some((s) => s.castPermanentsFromYard));
   // Cards in my graveyard with flashback: castable from there for that cost.
   for (const uid of z.graveyard) {
     const o = game.objects.get(uid);
     const card = game.card(o.card);
+    if (yardPermanents && castFaces(card).some((f) => isPermanentType(f.type) && !isLandType(f.type))) {
+      out[uid] = castFaces(card).filter((f) => isPermanentType(f.type) && !isLandType(f.type)).map((f) => {
+        const mx = maxX(game, p, o, f.face);
+        const late = timingProblem(game, pid, card, f);
+        return { face: f.face, name: f.name, cost: costText(reduced(game, o, parseCost(f.cost), f.face), 0, 0), ok: mx >= 0, now: !late, late, maxX: Math.max(0, mx), hasX: parseCost(f.cost).x > 0, permanent: true, from: 'graveyard', via: 'emblem' };
+      });
+      continue;
+    }
     const fb = altCostsFor(game, pid, card, o).filter((a) => a.from === 'graveyard');
     if (!fb.length) continue;
     const fi = fb[0].face || 0; // aftermath: the second half

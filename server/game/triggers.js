@@ -47,6 +47,7 @@ const RING_TRIGGERS = [
   { on: 'combatDamagePlayer', text: 'Whenever your Ring-bearer deals combat damage to a player, each opponent loses 3 life.', do: [{ loseLife: 3, to: 'eachOpponent' }] },
 ];
 export function triggersOf(game, o) { return triggersOfObj(game, o); }
+const GHOSTFORM = { on: 'leaves', text: 'When this creature dies or is put into exile, return it to its owner’s hand and create a 1/1 white Spirit creature token with flying.', do: [{ ghostformReturn: true }] };
 function triggersOfObj(game, o) {
   const out = [];
   const script = scriptOf(game, o);
@@ -158,7 +159,7 @@ function sba(game) {
 function track(game) {
   if (game.phase !== 'playing') return;
   for (const p of game.players) {
-    if (p.lastLife != null && p.life < p.lastLife) p.lostLifeThisTurn = true;
+    if (p.lastLife != null && p.life < p.lastLife) { p.lostLifeThisTurn = true; p.lifeLostThisTurn = (p.lifeLostThisTurn || 0) + (p.lastLife - p.life); } // how much: Lolth, Spider Queen's emblem
     // "Whenever you gain life": a rise since the last look (lifelink, gain effects)
     if (p.lastLife != null && p.life > p.lastLife && !p.lost) { p.lifeGainedThisTurn = (p.lifeGainedThisTurn || 0) + (p.life - p.lastLife); record(game, { type: 'lifeGain', pid: p.id, n: p.life - p.lastLife }); }
     p.lastLife = p.life;
@@ -265,6 +266,8 @@ function collectNow(game, ev, memo) {
     if (ev.sacrificed && ev.snap) each('youSacrifice', (x, t) => x.controller === ev.controller && (!t.filter || matches(game, t.filter, ev.snap, { controller: x.controller, source: x.uid })));
     // "When this Aura is put into a graveyard from the battlefield, …" (Rancor): any permanent, not only creatures
     if (ev.from === 'battlefield' && ev.to === 'graveyard' && !ev.token) for (const t of triggersOfCard(game, ev.card, ev.face)) if (t.on === 'putIntoGraveyard') add(ev.oldUid, ev.card, ev.controller, t, { ...ev, uid: ev.newUid });
+    // a ghostform counter's ability (Kaya the Inexorable +1): "When this creature dies or is put into exile, return it to its owner's hand and create a 1/1 white Spirit creature token with flying."
+    if (ev.from === 'battlefield' && (ev.to === 'exile' || ev.to === 'graveyard') && ev.creature && ev.snap?.ghostform) add(ev.oldUid, ev.card, ev.controller, GHOSTFORM, { ...ev, uid: ev.newUid });
     if (ev.from === 'battlefield' && ev.to === 'graveyard' && ev.creature) {
       for (const t of ev.token ? ev.tokenScript?.triggers || [] : triggersOfCard(game, ev.card, ev.face)) if (t.on === 'dies' && own(t, { isCommander: ev.isCommander ?? game.objects.get(ev.newUid)?.isCommander })) add(ev.oldUid, ev.card, ev.controller, t, { ...ev, subject: ev.oldUid });
       for (const k of ev.keywords || []) for (const t of KEYWORDS[k]?.dies || []) add(ev.oldUid, ev.card, ev.controller, t, ev);
@@ -398,15 +401,18 @@ function collectNow(game, ev, memo) {
   // "Until your next turn, whenever either of those creatures deals combat damage, you draw a card" (Tamiyo,
   // Field Researcher): an emblem trigger that names the creatures' uids
   if (ev.type === 'combatDamageDealt') each('watchedDealsCombatDamage', (x, t) => (t.uids || []).includes(ev.uid));
+  // "Whenever that creature deals damage this turn" (Niko Aris +1): combat or not (effects.js records noncombat damage while one is watched)
+  if (ev.type === 'combatDamageDealt' || ev.type === 'damageDealt') each('watchedDealsDamage', (x, t) => (t.uids || []).includes(ev.uid));
   // "Whenever one or more creatures you control deal combat damage to a player this turn" (Jace, Cunning Castaway)
   // "Whenever your opponents are dealt combat damage, if any of that damage was dealt by a Warrior" (Mindblade Render): once per damage step
   if (ev.type === 'combatDamageHits') each('opponentsHitBy', (x, t) => ev.hits.some((h) => h.player !== x.controller && (!t.filter || (h.snap && matches(game, t.filter, h.snap, { controller: x.controller, source: x.uid })))));
   // "Whenever one or more Dragons you control deal combat damage to a player/an opponent": once for each
   // player hit, the event naming that player and the damage those creatures dealt them (ev.n)
-  if (ev.type === 'combatDamageHits') for (const x of field) for (const t of triggersOf(game, x)) if (t.on === 'yoursHitPlayer') {
+  // (an emblem's too: Lolth, Spider Queen)
+  if (ev.type === 'combatDamageHits') for (const [x, ts, card] of [...field.map((o) => [o, triggersOf(game, o), o.card]), ...emblems.map((e) => [e.x, [e.t], e.card])]) for (const t of ts) if (t.on === 'yoursHitPlayer') {
     const byPlayer = new Map();
     for (const h of ev.hits) if (h.controller === x.controller && (!t.opponent || h.player !== x.controller) && (!t.filter || (h.snap && matches(game, t.filter, h.snap, { controller: x.controller, source: x.uid })))) byPlayer.set(h.player, (byPlayer.get(h.player) || 0) + (h.n || 0));
-    for (const [pid, n] of byPlayer) add(x.uid, x.card, x.controller, t, { ...ev, player: pid, n });
+    for (const [pid, n] of byPlayer) add(x.uid, card, x.controller, t, { ...ev, player: pid, n });
   }
   if (ev.type === 'combatDamagePlayers') each('creaturesYouControlHitPlayer', (x, t) => x.controller === ev.controller && (t.turn == null || t.turn === game.turn?.number));
   if (ev.type === 'targeted') {
@@ -743,9 +749,11 @@ export function choose(game, p, a, { resolveTop, cascade, cast }) {
     const [uid, target] = v.split('|');
     const o = game.objects.get(uid);
     const yard = !!c.resume.fromGraveyard;
-    if (!o || o.zone !== (yard ? 'graveyard' : 'hand') || o.owner !== p.id) return;
-    o.playableBy = yard ? { pid: p.id, turn: game.turn?.number, free: true, fromGraveyard: true, exileAfter: !!c.resume.exileAfter } : { pid: p.id, turn: game.turn?.number, free: true, fromHand: true };
-    try { cast?.(p, { uid, face: c.resume.faces?.[uid] ?? 0, ...(target && { targets: [target] }) }); } catch (e) { delete o.playableBy; game.emit('cast', { text: `${game.cardName(o)} couldn't be cast (${e.message}).` }, { by: null, manual: false }); }
+    // `zones`: the card may be in any of them (Kaya the Inexorable's emblem: hand, graveyard or exile)
+    if (!o || o.owner !== p.id || !(c.resume.zones ? c.resume.zones.includes(o.zone) : o.zone === (yard ? 'graveyard' : 'hand'))) return;
+    const prev = o.playableBy, turn = game.turn?.number;
+    o.playableBy = o.zone === 'graveyard' ? { pid: p.id, turn, free: true, fromGraveyard: true, exileAfter: !!c.resume.exileAfter } : o.zone === 'exile' ? { pid: p.id, turn, free: true } : { pid: p.id, turn, free: true, fromHand: true };
+    try { cast?.(p, { uid, face: c.resume.faces?.[uid] ?? 0, ...(target && { targets: [target] }) }); } catch (e) { if (prev) o.playableBy = prev; else delete o.playableBy; game.emit('cast', { text: `${game.cardName(o)} couldn't be cast (${e.message}).` }, { by: null, manual: false }); }
   } else if (c.kind === 'demonstrate') {
     demonstrated(game, p, c, values);
   } else if (c.kind === 'copyTargets') {

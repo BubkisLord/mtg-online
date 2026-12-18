@@ -44,7 +44,9 @@ export function landsAllowed(game, pid) {
 
 // The permanent that lets this player play lands from `from` ('graveyard' | 'libraryTop'), or null.
 export function landsFromSource(game, pid, from) {
-  return staticsOf(game, pid).find((s) => s.playLandsFrom === from) || null;
+  return staticsOf(game, pid).find((s) => s.playLandsFrom === from)
+    || (from === 'graveyard' && (game.playerById(pid)?.emblems || []).flatMap((e) => (e.static || []).map((s) => ({ ...s, source: null, name: e.from }))).find((s) => s.playLandsFrom === from)) // an emblem (Wrenn and Realmbreaker)
+    || null;
 }
 
 // May this player look at the top card of their library any time (Augur of Autumn, Realmwalker)?

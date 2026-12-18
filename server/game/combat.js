@@ -257,6 +257,8 @@ export function autoDamage(game) {
   };
   const toPlayer = (src, pid, n) => {
     n = twice(src, n);
+    // "Until your next turn, if that creature would deal combat damage to one of your opponents, it deals triple that damage to that player instead." (Jeska, Thrice Reborn)
+    if (n > 0) n *= 3 ** (src.untilTurn || []).filter((e) => e.tripleToOpponents && e.pid !== pid).length;
     if (n <= 0 || muted(src) || playerShielded(game, pid, n)) return;
     out.players[pid] = (out.players[pid] || 0) + n;
     (out.bySource ||= []).push({ uid: src.uid, controller: src.controller, player: pid, n });

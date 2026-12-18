@@ -223,6 +223,8 @@ function noteDealt(game, src, n) {
   if (!src) return;
   const turn = game.turn?.number ?? 0;
   src.dealt = src.dealt?.turn === turn ? { turn, n: src.dealt.n + n } : { turn, n };
+  // noncombat damage, for "whenever that creature deals damage this turn" (Niko Aris +1), while one watches
+  if (src.uid && game.players.some((p) => (p.emblems || []).some((e) => (e.triggers || []).some((t) => t.on === 'watchedDealsDamage' && (t.uids || []).includes(src.uid))))) record(game, { type: 'damageDealt', uid: src.uid, controller: src.controller });
 }
 export function dealDamage(game, srcObj, t, n, { controller }) {
   if (n <= 0) return null;
@@ -620,7 +622,7 @@ export const EFFECTS = {
   untilYourTurn(game, ctx, spec, eff) {
     const list = who(game, ctx, eff.to).map((t) => objOf(game, t)).filter((o) => o?.zone === 'battlefield');
     for (const o of list) (o.untilTurn ||= []).push({ pid: ctx.controller, ...spec });
-    const what = spec.cantAttack ? "can't attack" : spec.pump ? `gets ${spec.pump[0] >= 0 ? '+' : ''}${spec.pump[0]}/${spec.pump[1] >= 0 ? '+' : ''}${spec.pump[1]}` : 'is affected';
+    const what = spec.cantAttack ? "can't attack" : spec.tripleToOpponents ? 'deals triple combat damage to opponents' : spec.pump ? `gets ${spec.pump[0] >= 0 ? '+' : ''}${spec.pump[0]}/${spec.pump[1] >= 0 ? '+' : ''}${spec.pump[1]}` : 'is affected';
     return list.length ? `${list.map((o) => game.cardName(o)).join(', ')} ${what} until ${game.playerName(ctx.controller)}'s next turn` : null;
   },
   // "This artifact becomes a copy of target artifact, creature, enchantment, or land until end of turn"
@@ -665,23 +667,27 @@ export const EFFECTS = {
     const options = [], faces = {};
     // `fromTarget`: the targeted card in a graveyard instead (Goblin Dark-Dwellers), exiled after if `exileAfter`
     // `only`: just these cards in hand (Mad Wizard's Lair: one of the three just drawn)
-    const pool = spec.fromTarget ? (ctx.targets || []).filter((u) => game.objects.get(u)?.zone === 'graveyard') : zoneList(game, 'hand', p.id).filter((u) => !spec.only || spec.only.includes(u));
+    // `zones` + `legendary`: "a legendary spell from your hand, from your graveyard, or from among cards you own in exile" (Kaya the Inexorable's emblem)
+    const pool = spec.fromTarget ? (ctx.targets || []).filter((u) => game.objects.get(u)?.zone === 'graveyard')
+      : spec.zones ? spec.zones.flatMap((z) => (z === 'exile' ? (game.zones.exile || []).filter((u) => { const x = game.objects.get(u); return x?.owner === p.id && !x.faceDown && x.card; }) : zoneList(game, z, p.id)))
+        : zoneList(game, 'hand', p.id).filter((u) => !spec.only || spec.only.includes(u));
     for (const uid of pool) {
       const o = game.objects.get(uid);
-      const f = castFaces(game.card(o.card)).find((x) => !/\bLand\b/.test(x.type || '') && (spec.mvLe == null || manaValueOf(game, { ...o, face: x.face }) <= spec.mvLe));
+      const f = castFaces(game.card(o.card)).find((x) => !/\bLand\b/.test(x.type || '') && (!spec.legendary || /\bLegendary\b/.test(x.type || '')) && (spec.mvLe == null || manaValueOf(game, { ...o, face: x.face }) <= spec.mvLe));
       if (!f) continue;
       faces[uid] = f.face;
       const script = scriptFor(game, o, f.face);
       if (script?.modes) continue; // modes: cast by hand
       const parts = targetedParts(script);
       if (parts.length > 1 || parts[0]?.target2) continue;
-      if (!parts.length) { options.push({ value: uid, label: `Cast ${f.name} free`, card: o.card }); continue; }
+      const where = spec.zones && o.zone !== 'hand' ? ` from ${o.zone === 'graveyard' ? 'your graveyard' : 'exile'}` : '';
+      if (!parts.length) { options.push({ value: uid, label: `Cast ${f.name}${where} free`, card: o.card }); continue; }
       const [min, max] = targetCount(parts[0]);
       if (min !== 1 || max !== 1) continue;
-      for (const t of legalTargets(game, { ...o, zone: 'stack', face: f.face, controller: p.id }, parts[0], p.id)) options.push({ value: `${uid}|${t}`, label: `Cast ${f.name} at ${targetName(game, t)}`, card: o.card });
+      for (const t of legalTargets(game, { ...o, zone: 'stack', face: f.face, controller: p.id }, parts[0], p.id)) options.push({ value: `${uid}|${t}`, label: `Cast ${f.name}${where} at ${targetName(game, t)}`, card: o.card });
     }
     if (!options.length) return `${p.name} has nothing to cast free`;
-    ask(game, { pid: p.id, kind: 'castFree', private: false, prompt: spec.fromTarget ? `${ctx.name}: cast it from your graveyard without paying its mana cost?` : spec.only ? `${ctx.name}: cast one of them without paying its mana cost?` : `${ctx.name}: cast a spell with mana value ${spec.mvLe} or less from your hand free?`, options, min: 0, max: 1, resume: { faces, ...(spec.fromTarget && { fromGraveyard: true, exileAfter: !!spec.exileAfter }) } });
+    ask(game, { pid: p.id, kind: 'castFree', private: false, prompt: spec.prompt ? `${ctx.name}: ${spec.prompt}` : spec.fromTarget ? `${ctx.name}: cast it from your graveyard without paying its mana cost?` : spec.only ? `${ctx.name}: cast one of them without paying its mana cost?` : `${ctx.name}: cast a spell with mana value ${spec.mvLe} or less from your hand free?`, options, min: 0, max: 1, resume: { faces, ...(spec.fromTarget && { fromGraveyard: true, exileAfter: !!spec.exileAfter }), ...(spec.zones && { zones: spec.zones }) } });
     return `${p.name} may cast a spell free`;
   },
   castTransformed(game, ctx) {
