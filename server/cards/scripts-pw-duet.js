@@ -415,4 +415,55 @@ export const PW_SCRIPTS_DUET = {
     L(-1, '−1: You gain 2 life and draw a card.', { do: [{ gainLife: 2 }, { draw: 1 }] }),
     L(-7, '−7: You get an emblem with "Your opponents can’t untap more than two permanents during their untap steps."', { do: [emblem('Your opponents can’t untap more than two permanents during their untap steps.', { static: [{ opponentsUntapMax: 2 }], triggers: [{ on: 'opponentUpkeep', text: 'That player untaps up to two permanents of their choice.', do: [{ untapOwed: true }] }] })] }),
   ] },
+
+  // ---- Duet batch 10
+  'Zariel, Archduke of Avernus': { status: 'full', activated: [
+    L(1, '+1: Creatures you control get +1/+0 and gain haste until end of turn.', { do: [{ pump: [1, 0], to: 'all:creature.you' }, { grantKeyword: 'haste', to: 'all:creature.you' }] }),
+    L(0, '0: Create a 1/1 red Devil creature token with “When this token dies, it deals 1 damage to any target.”', { do: [{ createToken: token('Devil', [1, 1], ['R'], 'Creature — Devil', [], { text: 'When this token dies, it deals 1 damage to any target.', script: { triggers: [{ on: 'dies', target: 'any', text: 'When this token dies, it deals 1 damage to any target.', do: [{ damage: 1 }] }] } }) }] }),
+    L(-6, '−6: You get an emblem with "At the end of the first combat phase on your turn, untap target creature you control. After this phase, there is an additional combat phase."', { do: [emblem('At the end of the first combat phase on your turn, untap target creature you control. After this phase, there is an additional combat phase.', { triggers: [{ on: 'yourEndCombat', if: { firstCombat: true }, target: 'creature.you', text: 'Untap target creature you control. After this phase, there is an additional combat phase.', do: [{ tap: false }, { extraCombat: 1 }] }] })] }),
+  ] },
+
+  'Sorin, Solemn Visitor': { status: 'full', activated: [
+    L(1, '+1: Until your next turn, creatures you control get +1/+0 and gain lifelink.', { do: [{ untilYourTurn: { pump: [1, 0], keyword: 'lifelink' }, to: 'all:creature.you' }] }),
+    L(-2, '−2: Create a 2/2 black Vampire creature token with flying.', { do: [{ createToken: token('Vampire', [2, 2], ['B'], 'Creature — Vampire', ['flying']) }] }),
+    L(-6, '−6: You get an emblem with "At the beginning of each opponent’s upkeep, that player sacrifices a creature of their choice."', { do: [emblem('At the beginning of each opponent’s upkeep, that player sacrifices a creature of their choice.', { triggers: [{ on: 'opponentUpkeep', text: 'That player sacrifices a creature of their choice.', do: [{ sacrificeEach: { filter: 'creature', n: 1, label: 'creature' }, to: 'activePlayer' }] }] })] }),
+  ] },
+
+  'Archangel Elspeth': { status: 'full', activated: [
+    L(1, '+1: Create a 1/1 white Soldier creature token with lifelink.', { do: [{ createToken: token('Soldier', [1, 1], ['W'], 'Creature — Soldier', ['lifelink']) }] }),
+    L(-2, '−2: Put two +1/+1 counters on target creature. It becomes an Angel in addition to its other types and gains flying.', { target: 'creature', do: [{ angelify: 2 }] }),
+    L(-6, '−6: Return all nonland permanent cards with mana value 3 or less from your graveyard to the battlefield.', { do: [{ reanimateAll: { filter: 'Permanent', non: ['Land'], mvLe: 3, whose: 'you' } }] }),
+  ] },
+
+  'Huatli, Warrior Poet': { status: 'full', activated: [
+    L(2, '+2: You gain life equal to the greatest power among creatures you control.', { do: [{ gainLife: { forEach: 'greatestPower:creature.you' } }] }),
+    L(0, '0: Create a 3/3 green Dinosaur creature token with trample.', { do: [{ createToken: token('Dinosaur', [3, 3], ['G'], 'Creature — Dinosaur', ['trample']) }] }),
+    X('−X: Huatli deals X damage divided as you choose among any number of target creatures. Creatures dealt damage this way can’t block this turn.', { target: 'creature', upTo: 20, do: [{ huatliSplit: { forEach: 'X', times: 1 } }] }),
+  ] },
+
+  'Lord Windgrace': { status: 'full', activated: [
+    L(2, '+2: Discard a card, then draw a card. If a land card is discarded this way, draw an additional card.', { do: [{ windgraceLoot: true }] }),
+    L(-3, '−3: Return up to two target land cards from your graveyard to the battlefield.', { target: 'card.land.yourGraveyard', upTo: 2, do: [{ reanimate: true }] }),
+    L(-11, '−11: Destroy up to six target nonland permanents, then create six 2/2 green Cat Warrior creature tokens with forestwalk.', { target: 'permanent.nonland', upTo: 6, do: [{ destroy: true }, { createToken: token('Cat Warrior', [2, 2], ['G'], 'Creature — Cat Warrior', ['forestwalk'], { n: 6 }) }] }),
+  ] },
+
+  'Sorin the Mirthless': { status: 'full', activated: [
+    L(1, '+1: Look at the top card of your library. You may reveal that card and put it into your hand. If you do, you lose life equal to its mana value.', { do: [{ sorinTop: true }] }),
+    L(-2, '−2: Create a 2/3 black Vampire creature token with flying and lifelink.', { do: [{ createToken: token('Vampire', [2, 3], ['B'], 'Creature — Vampire', ['flying', 'lifelink']) }] }),
+    L(-7, '−7: Sorin deals 13 damage to any target. You gain 13 life.', { target: 'any', do: [{ damage: 13 }, { gainLife: 13 }] }),
+  ] },
+
+  // −2: the target is picked with the ability (up to one), as there are no reflexive triggers yet
+  'Narset of the Ancient Way': { status: 'full', activated: [
+    L(1, '+1: You gain 2 life. Add {U}, {R}, or {W}. Spend this mana only to cast a noncreature spell.', { do: [{ gainLife: 2 }, { oneOf: { prompt: 'add which mana? (only for a noncreature spell)', options: ['U', 'R', 'W'].map((c) => ({ label: `{${c}}`, do: [{ addMana: `{${c}}`, only: ['!Creature'] }] })) } }] }),
+    L(-2, '−2: Draw a card, then you may discard a card. When you discard a nonland card this way, Narset deals damage equal to that card’s mana value to target creature or planeswalker.', { target: 'creature|planeswalker', upTo: 1, do: [{ narsetLoot: true }] }),
+    L(-6, '−6: You get an emblem with "Whenever you cast a noncreature spell, this emblem deals 2 damage to any target."', { do: [emblem('Whenever you cast a noncreature spell, this emblem deals 2 damage to any target.', { triggers: [{ on: 'youCastNoncreature', target: 'any', text: 'This emblem deals 2 damage to any target.', do: [{ damage: 2 }] }] })] }),
+  ] },
+
+  // +1: up to two targets, at most one creature and one land of them untapped
+  'Kiora, Master of the Depths': { status: 'full', activated: [
+    L(1, '+1: Untap up to one target creature and up to one target land.', { target: 'creature|land', upTo: 2, do: [{ kioraUntap: true }] }),
+    L(-2, '−2: Reveal the top four cards of your library. You may put a creature card and/or a land card from among them into your hand. Put the rest into your graveyard.', { do: [{ dig: { n: 4, kinds: [['Creature'], ['Land']], max: 2, oneEach: true, to: 'hand', rest: 'graveyard' } }] }),
+    L(-8, '−8: You get an emblem with "Whenever a creature you control enters, you may have it fight target creature." Then create three 8/8 blue Octopus creature tokens.', { do: [emblem('Whenever a creature you control enters, you may have it fight target creature.', { triggers: [{ on: 'creatureEnters', filter: 'you', may: true, target: 'creature', text: 'You may have it fight target creature.', do: [{ fight: 'eventObject' }] }] }), { createToken: token('Octopus', [8, 8], ['U'], 'Creature — Octopus', [], { n: 3 }) }] }),
+  ] },
 };

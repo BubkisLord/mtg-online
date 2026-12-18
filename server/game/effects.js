@@ -140,6 +140,7 @@ function who(game, ctx, to) {
       const agreed = [...new Set(votes.filter(([p, x]) => p !== ctx.controller && mine.has(x)).map(([p]) => p))].filter((p) => !game.playerById(p)?.lost);
       return to === 'youAndAgreed' ? [ctx.controller, ...agreed] : agreed;
     }
+    case 'activePlayer': return game.turn?.active && !game.playerById(game.turn.active)?.lost ? [game.turn.active] : []; // "that player" in an upkeep trigger (Sorin, Solemn Visitor's emblem)
     case 'eachOpponent': return game.players.filter((p) => !p.lost && p.id !== ctx.controller).map((p) => p.id);
     case 'eachPlayer': return game.players.filter((p) => !p.lost).map((p) => p.id);
     // "the player to your right" (the one before you in turn order)
@@ -1110,11 +1111,17 @@ export const EFFECTS = {
       const options = top.filter(fits).map((u) => ({ value: u, label: game.cardName(game.objects.get(u)), card: game.objects.get(u).card }));
       if (options.length) {
         const seen = top.map((u) => game.cardName(game.objects.get(u))).join(', ');
-        const words = spec.min ? `Put ${spec.min} of them ${where}` : spec.must ? `Put one of them ${where}` : most > 1 ? `You may put ${most >= 99 ? 'any number of' : `up to ${most}`} ${what === 'any' ? '' : `${what} `}cards from among them ${where}` : `You may put a ${what} card from among them ${where}`;
+        const words = spec.oneEach ? `You may put ${spec.kinds.map((ws) => `a ${ws.join(' ').toLowerCase()} card`).join(' and/or ')} from among them ${where}` : spec.min ? `Put ${spec.min} of them ${where}` : spec.must ? `Put one of them ${where}` : most > 1 ? `You may put ${most >= 99 ? 'any number of' : `up to ${most}`} ${what === 'any' ? '' : `${what} `}cards from among them ${where}` : `You may put a ${what} card from among them ${where}`;
         return { wait: { pid: p.id, kind: 'resolve', private: true, ...(spec.must && { must: true }), prompt: hide ? `${ctx.name}: the top ${top.length} cards are ${seen}. Exile one face down (you may play it later); the rest go to the bottom.` : `${ctx.name}: the top ${top.length} cards are ${seen}. ${words}.`, options, min: spec.min ? Math.min(spec.min, options.length) : hide || spec.must ? 1 : 0, max: Math.min(most, options.length) } };
       }
     }
     const picks = spec.all ? top.filter(fits) : [...new Set((ctx.answer || []).filter((u) => top.includes(u) && fits(u)))].slice(0, most);
+    // `oneEach`: "a creature card and/or a land card" (Kiora, Master of the Depths): at most one card for each kind
+    if (spec.oneEach && picks.length > 1) {
+      const left = [...spec.kinds], kept = [];
+      for (const u of picks) { const i = left.findIndex((ws) => dig1Fits(game, u, ws)); if (i >= 0) { left.splice(i, 1); kept.push(u); } }
+      picks.splice(0, picks.length, ...kept);
+    }
     if (!picks.length && (hide || spec.must) && top.some(fits)) picks.push(top.find(fits));
     // `min`: "Put three of them into your hand" (Dovin, Grand Arbiter): short answers are filled from the top
     if (spec.min) for (const u of top) if (picks.length < Math.min(spec.min, most) && !picks.includes(u) && fits(u)) picks.push(u);
@@ -2166,11 +2173,13 @@ export const EFFECTS = {
     return `${p.name} exiled ${name}${land ? ' (a land: it can\u2019t be cast)' : ' and didn\u2019t cast it'}; ${hit.join(', ')}`;
   },
   // "Put all creature cards from all graveyards onto the battlefield under your control" (Liliana Vess):
-  // { reanimateAll: { filter: 'Creature', whose: 'all' | 'you' } }
+  // { reanimateAll: { filter: 'Creature', whose: 'all' | 'you', non?, mvLe? } }
   reanimateAll(game, ctx, spec) {
     const words = String(spec.filter || 'Creature').split(/\s+/);
     const pids = spec.whose === 'you' ? [ctx.controller] : game.players.filter((p) => !p.lost).map((p) => p.id);
-    const all = pids.flatMap((pid) => zoneList(game, 'graveyard', pid)).map((u) => game.objects.get(u)).filter((o) => o && words.every((w) => new RegExp(`\\b${w}\\b`).test(game.card(o.card)?.type || '')));
+    // 'Permanent': not an instant or sorcery; non: none of these words; mvLe: "with mana value 3 or less" (Archangel Elspeth)
+    const has = (o, w) => (w === 'Permanent' ? !/\b(Instant|Sorcery)\b/.test(game.card(o.card)?.type || '') : new RegExp(`\\b${w}\\b`).test(game.card(o.card)?.type || ''));
+    const all = pids.flatMap((pid) => zoneList(game, 'graveyard', pid)).map((u) => game.objects.get(u)).filter((o) => o && words.every((w) => has(o, w)) && !(spec.non || []).some((w) => has(o, w)) && (spec.mvLe == null || manaValueOf(game, o) <= spec.mvLe));
     for (const o of all) moveObject(game, o, 'battlefield', { by: null, quiet: true, controller: ctx.controller });
     return all.length ? `${all.length} card${all.length === 1 ? '' : 's'} put onto the battlefield under ${game.playerName(ctx.controller)}'s control` : 'nothing to return';
   },
@@ -2651,5 +2660,10 @@ export function responsesFor(game, pid) {
   return out;
 }
 
+// one kind of a dig's `kinds` (a list of type-line words, '!Word' for "non-")
+function dig1Fits(game, u, ws) {
+  const line = game.card(game.objects.get(u).card)?.type || '';
+  return ws.every((w) => (w === 'Permanent' ? !/\b(Instant|Sorcery)\b/.test(line) : w.startsWith('!') ? !new RegExp(`\\b${w.slice(1)}\\b`, 'i').test(line) : new RegExp(`\\b${w}\\b`, 'i').test(line)));
+}
 export { targetName, who, objOf, pl, isPlayerId };
 

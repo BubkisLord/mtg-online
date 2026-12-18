@@ -829,7 +829,10 @@ export function restrictedFits(game, o, face, only) {
   if (!o) return false;
   const card = game.card(o.card);
   const type = (card?.faces?.length > 1 ? card.faces[face || 0]?.type : null) ?? card?.type ?? card?.faces?.[0]?.type ?? '';
-  return only.some((w) => new RegExp(`\\b${w}\\b`, 'i').test(type));
+  // '!Creature': "spend this mana only to cast a noncreature spell" (Narset of the Ancient Way)
+  const has = (w) => new RegExp(`\\b${w}\\b`, 'i').test(type);
+  const pos = only.filter((w) => !w.startsWith('!')), neg = only.filter((w) => w.startsWith('!'));
+  return (!pos.length || pos.some(has)) && neg.every((w) => !has(w.slice(1)));
 }
 export function poolFor(game, p, o = null, face = 0) {
   if (!p.manaOnly?.length) return p.manaPool;

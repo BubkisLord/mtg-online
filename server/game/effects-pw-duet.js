@@ -8,6 +8,7 @@ import { matches, countOf, manaValueOf } from './targets-filter.js';
 import { copyFor, retarget } from './demonstrate.js';
 import { castFaces } from './mana.js';
 import { rand } from './util.js';
+import { record } from './triggers.js';
 
 const playerOf = (game, t) => { const p = typeof t === 'string' ? game.playerById(t) : null; return p && !p.lost ? p : null; };
 
@@ -460,5 +461,112 @@ export const PW_DUET_EFFECTS = {
     if (!pick || inHand() <= was || !/\bLegendary\b/.test(game.card(pick.card)?.type || '')) return r;
     const gained = EFFECTS.gainLife(game, ctx, spec.life || 3, {});
     return [r, gained].filter(Boolean).join('; ');
+  },
+
+  // ---- Duet batch 10
+  // Lord Windgrace +2: "Discard a card, then draw a card. If a land card is discarded this way, draw an
+  // additional card." { windgraceLoot: true }
+  windgraceLoot(game, ctx) {
+    const p = playerOf(game, ctx.controller);
+    if (!p) return null;
+    const hand = zoneList(game, 'hand', p.id);
+    if (hand.length && !ctx.answer) return { wait: { pid: p.id, kind: 'resolve', private: true, prompt: `${ctx.name}: discard a card (a land draws you two)`, options: hand.map((u) => ({ value: u, label: game.cardName(game.objects.get(u)), card: game.objects.get(u).card })), min: 1, max: 1 } };
+    const u = hand.length ? ([].concat(ctx.answer).find((x) => hand.includes(x)) ?? hand[0]) : null;
+    let land = false, name = null;
+    if (u) {
+      const o = game.objects.get(u);
+      land = /\bLand\b/.test(game.card(o.card)?.type || '');
+      name = game.cardName(o);
+      moveObject(game, o, 'graveyard', { by: p.id, quiet: true });
+      record(game, { type: 'discard', pid: p.id, card: o.card });
+      record(game, { type: 'discards', pid: p.id, n: 1 });
+    }
+    drawCards(game, p.id, land ? 2 : 1, { quiet: true });
+    return `${p.name} ${name ? `discarded ${name} and ` : ''}drew ${land ? 'two cards' : 'a card'}`;
+  },
+  // Sorin the Mirthless +1: "Look at the top card of your library. You may reveal that card and put it into
+  // your hand. If you do, you lose life equal to its mana value." { sorinTop: true }
+  sorinTop(game, ctx) {
+    const p = playerOf(game, ctx.controller);
+    if (!p) return null;
+    const top = game.objects.get(zoneList(game, 'library', p.id)[0]);
+    if (!top) return null;
+    const mv = manaValueOf(game, top);
+    if (!ctx.answer) return { wait: { pid: p.id, kind: 'resolve', private: true, prompt: `${ctx.name}: the top card is ${game.cardName(top)}. Put it into your hand and lose ${mv} life?`, options: [{ value: 'take', label: `Take it (lose ${mv} life)`, card: top.card, primary: true }, { value: 'leave', label: 'Leave it on top' }], min: 1, max: 1 } };
+    if ([].concat(ctx.answer)[0] !== 'take') return `${p.name} left the top card where it is`;
+    const name = game.cardName(top);
+    moveObject(game, top, 'hand', { by: null, quiet: true });
+    game.emit('reveal', { pid: p.id, text: `${p.name} revealed ${name}.` }, { by: null, manual: false });
+    const lost = mv ? EFFECTS.loseLife(game, ctx, mv, { to: 'you' }) : null;
+    return [`${p.name} put ${name} into their hand`, lost].filter(Boolean).join(', ');
+  },
+  // Huatli, Warrior Poet −X: "X damage divided as you choose among any number of target creatures. Creatures
+  // dealt damage this way can't block this turn." { huatliSplit: X } (each target takes at least 1, so at
+  // most X of them count)
+  huatliSplit(game, ctx, x) {
+    const n = Number(x) || 0;
+    const ts = (ctx.targets || []).filter((t) => t != null && game.objects.get(t)?.zone === 'battlefield').slice(0, n);
+    if (!n || !ts.length) return null;
+    const before = new Map(ts.map((t) => [t, game.objects.get(t)?.damage || 0]));
+    const r = EFFECTS.damageSplit(game, { ...ctx, targets: ts }, n);
+    if (r?.wait) return r;
+    const out = [];
+    for (const t of ts) {
+      const o = game.objects.get(t);
+      if (!o || o.zone !== 'battlefield' || (o.damage || 0) <= before.get(t)) continue;
+      o.temp = { ...o.temp, keywords: [...new Set([...(o.temp?.keywords || []), 'cantBlock'])] };
+      out.push(game.cardName(o));
+    }
+    return [r, out.length ? `${out.join(', ')} can't block this turn` : null].filter(Boolean).join('; ') || null;
+  },
+  // Archangel Elspeth −2: "Put two +1/+1 counters on target creature. It becomes an Angel in addition to its
+  // other types and gains flying." (for as long as it stays) { angelify: 2 }
+  angelify(game, ctx, n, eff) {
+    const list = who(game, ctx, eff.to || 'target').map((t) => (typeof t === 'string' ? game.objects.get(t) : t)).filter((o) => o?.zone === 'battlefield');
+    for (const o of list) {
+      putCounters(game, o, '+1/+1', n || 2, ctx.controller);
+      if (!(o.addTypes || []).includes('Angel')) o.addTypes = [...(o.addTypes || []), 'Angel'];
+      if (!(o.keywordsKept || []).includes('flying')) o.keywordsKept = [...(o.keywordsKept || []), 'flying'];
+    }
+    return list.length ? `${list.map((o) => game.cardName(o)).join(', ')} got two +1/+1 counters and became an Angel with flying` : null;
+  },
+  // Narset of the Ancient Way −2: "Draw a card, then you may discard a card. When you discard a nonland card
+  // this way, Narset deals damage equal to that card's mana value to target creature or planeswalker."
+  // The target is picked with the ability (up to one), since the engine has no reflexive triggers. { narsetLoot: true }
+  narsetLoot(game, ctx) {
+    const p = playerOf(game, ctx.controller);
+    if (!p) return null;
+    const r = game.objects.get(ctx.stackUid)?.resolving;
+    if (r && !r.narsetDrew) { drawCards(game, p.id, 1, { quiet: true }); r.narsetDrew = true; }
+    else if (!r && !ctx.answer) drawCards(game, p.id, 1, { quiet: true });
+    const hand = zoneList(game, 'hand', p.id);
+    if (!ctx.answer) {
+      if (!hand.length) return `${p.name} drew a card`;
+      return { wait: { pid: p.id, kind: 'resolve', private: true, prompt: `${ctx.name}: you may discard a card (a nonland card deals damage equal to its mana value to the target)`, options: hand.map((u) => ({ value: u, label: game.cardName(game.objects.get(u)), card: game.objects.get(u).card })), min: 0, max: 1 } };
+    }
+    const u = [].concat(ctx.answer).find((x) => hand.includes(x));
+    if (!u) return `${p.name} drew a card and kept their hand`;
+    const o = game.objects.get(u);
+    const name = game.cardName(o), mv = manaValueOf(game, o), land = /\bLand\b/.test(game.card(o.card)?.type || '');
+    moveObject(game, o, 'graveyard', { by: p.id, quiet: true });
+    record(game, { type: 'discard', pid: p.id, card: o.card });
+    record(game, { type: 'discards', pid: p.id, n: 1 });
+    const t = (ctx.targets || []).map((x) => game.objects.get(x)).find((x) => x?.zone === 'battlefield');
+    const src = game.objects.get(ctx.source);
+    const hit = !land && mv > 0 && t ? dealDamage(game, src?.zone === 'battlefield' ? src : null, t.uid, mv, ctx) : null;
+    return [`${p.name} drew a card and discarded ${name}`, hit].filter(Boolean).join('; ');
+  },
+  // Kiora, Master of the Depths +1: "Untap up to one target creature and up to one target land." (at most one
+  // of each kind among the targets) { kioraUntap: true }
+  kioraUntap(game, ctx) {
+    const got = { creature: false, land: false }, out = [];
+    for (const o of (ctx.targets || []).map((t) => game.objects.get(t)).filter((x) => x?.zone === 'battlefield')) {
+      const type = String(game.card(o.card)?.type || '');
+      const kind = !got.creature && /\bCreature\b/.test(type) ? 'creature' : !got.land && /\bLand\b/.test(type) ? 'land' : null;
+      if (!kind) continue;
+      got[kind] = true;
+      if (o.tapped) { o.tapped = false; out.push(game.cardName(o)); }
+    }
+    return out.length ? `untapped ${out.join(', ')}` : null;
   },
 };

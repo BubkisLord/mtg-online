@@ -50,7 +50,8 @@ function withAddedTypes(type, add) {
     if (new RegExp(`\\b${a}\\b`).test(t)) continue;
     t = CARD_TYPE.test(t) ? t.replace(CARD_TYPE, `${a} $1`) : `${t} ${a}`;
   }
-  return subs.length ? `${t} ${subs.join(' ')}` : t;
+  const newSubs = subs.filter((a) => !new RegExp(`\\b${a}\\b`).test(t)); // "becomes an Angel in addition to its other types"
+  return newSubs.length ? `${t}${/—/.test(t) ? ' ' : ' — '}${newSubs.join(' ')}` : t;
 }
 export function faceOf(game, o) {
   if (copyOf(o)) return copiedFace(game, o);
