@@ -124,6 +124,7 @@ export function matches(game, filter, target, ctx = {}) {
     if (q === 'withX') { if (!/\{X\}/.test(game.card(o.card)?.cost || '')) return false; continue; } // "a spell with {X} in its mana cost"
     if (q === 'colorless') { if (colorsOf(game, o).length) return false; continue; }
     if (q === 'colored') { if (!colorsOf(game, o).length) return false; continue; } // "one or more colors" (All Is Dust)
+    if (q === 'multicolored') { if (colorsOf(game, o).length < 2) return false; continue; } // "target multicolored card" (Jared Carthalion)
     if (q === 'blockedWithLegend') { if (!game.turn?.blockedWithLegend?.[o.uid]) return false; continue; } // You Cannot Pass!
     if (q === 'notCommander') { if (o.isCommander) return false; continue; }
     // mentor: "target attacking creature with lesser power" (than the source)

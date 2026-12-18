@@ -2024,6 +2024,103 @@ export const PW_DUET_EFFECTS = {
     return [said, n ? `${game.playerName(ctx.controller)} drew ${n}` : null].filter(Boolean).join('; ');
   },
 
+  // ---- Duet batch 22
+  // Jared Carthalion −3: "For each of them, put a number of +1/+1 counters on it equal to the number of colors it is."
+  countersByColors(game, ctx, _v, eff) {
+    const out = [];
+    for (const t of who(game, ctx, eff.to || 'target')) {
+      const o = game.objects.get(t);
+      if (!o || o.zone !== 'battlefield') continue;
+      const n = new Set(characteristics(game, o).colors || []).size;
+      if (n) putCounters(game, o, '+1/+1', n, ctx.controller);
+      out.push(`${game.cardName(o)} got ${n} +1/+1 counter${n === 1 ? '' : 's'}`);
+    }
+    return out.join(', ') || null;
+  },
+  // Jared Carthalion −6: "Return target multicolored card from your graveyard to your hand. If that card was all
+  // colors, draw a card and create two Treasure tokens." { jaredReturn: true }
+  jaredReturn(game, ctx) {
+    const o = game.objects.get(ctx.targets?.[0]);
+    if (!o || o.zone !== 'graveyard') return 'the card is gone';
+    const all = new Set(characteristics(game, o).colors || []).size >= 5;
+    moveObject(game, o, 'hand', { by: null, quiet: true });
+    if (!all) return `${game.cardName(o)} returned to hand`;
+    drawCards(game, ctx.controller, 1, { by: ctx.controller });
+    EFFECTS.createToken(game, ctx, { kind: 'Treasure', n: 2 }, {});
+    return `${game.cardName(o)} returned to hand; it was all colors: drew a card and made two Treasures`;
+  },
+  // Liliana, the Necromancer −7 (second half): "Put up to two creature cards from graveyards onto the battlefield
+  // under your control." { reanimateAnyTwo: 2 }
+  reanimateAnyTwo(game, ctx, n) {
+    const cards = (game.players || []).flatMap((x) => zoneList(game, 'graveyard', x.id)).filter((u) => /\bCreature\b/.test(String(game.card(game.objects.get(u).card)?.type || '')));
+    if (!ctx.answer) {
+      if (!cards.length) return 'no creature cards in graveyards';
+      return { wait: { pid: ctx.controller, kind: 'resolve', prompt: `${ctx.name}: put up to ${n} creature cards from graveyards onto the battlefield under your control`, options: cards.map((u) => ({ value: u, label: game.cardName(game.objects.get(u)), card: game.objects.get(u).card })), min: 0, max: Math.min(n, cards.length) } };
+    }
+    const picks = [...new Set(ctx.answer.filter((u) => cards.includes(u)))].slice(0, n);
+    const names = picks.map((u) => game.cardName(game.objects.get(u)));
+    for (const u of picks) moveObject(game, game.objects.get(u), 'battlefield', { by: null, quiet: true, controller: ctx.controller });
+    return picks.length ? `${game.playerName(ctx.controller)} put ${names.join(', ')} onto the battlefield` : 'nothing returned';
+  },
+  // Nicol Bolas, the Deceiver +3: "Each opponent loses 3 life unless that player sacrifices a nonland permanent of
+  // their choice or discards a card." Each opponent in turn picks a nonland permanent, a card in hand, or 'lose'.
+  bolasDeceiver(game, ctx, life) {
+    const r = game.objects.get(ctx.stackUid)?.resolving || {};
+    const st = (r.bolas ||= { i: 0, said: [] });
+    const opps = (game.players || []).filter((x) => !x.lost && x.id !== ctx.controller).map((x) => x.id);
+    const lose = (pid) => { const p = playerOf(game, pid); p.life -= life; p.lostLifeThisTurn = true; st.said.push(`${p.name} lost ${life} life`); };
+    const perms = (pid) => game.zones.battlefield.filter((u) => { const o = game.objects.get(u); return o.controller === pid && !/\bLand\b/.test(String(characteristics(game, o).type || '')); });
+    if (ctx.answer && st.i < opps.length) {
+      const pid = opps[st.i];
+      const a = ctx.answer[0];
+      if (perms(pid).includes(a)) { const o = game.objects.get(a); st.said.push(`${game.playerName(pid)} sacrificed ${game.cardName(o)}`); moveObject(game, o, 'graveyard', { by: pid, quiet: true, sacrifice: true }); }
+      else if (zoneList(game, 'hand', pid).includes(a)) { const o = game.objects.get(a); st.said.push(`${game.playerName(pid)} discarded ${game.cardName(o)}`); const c = o.card; moveObject(game, o, 'graveyard', { by: pid, quiet: true }); record(game, { type: 'discard', pid, card: c }); }
+      else lose(pid);
+      st.i++;
+    }
+    for (; st.i < opps.length; st.i++) {
+      const pid = opps[st.i];
+      const ps = perms(pid), hand = zoneList(game, 'hand', pid);
+      if (!ps.length && !hand.length) { lose(pid); continue; }
+      const opt = (u, verb) => ({ value: u, label: `${verb} ${game.cardName(game.objects.get(u))}`, card: game.objects.get(u).card });
+      return { wait: { pid, kind: 'resolve', private: true, prompt: `${ctx.name}: sacrifice a nonland permanent, discard a card, or lose ${life} life`, options: [...ps.map((u) => opt(u, 'Sacrifice')), ...hand.map((u) => opt(u, 'Discard')), { value: 'lose', label: `Lose ${life} life` }], min: 1, max: 1 } };
+    }
+    delete r.bolas;
+    return st.said.join(', ') || null;
+  },
+  // Nissa, Genesis Mage +2: "Untap up to two target creatures and up to two target lands." One target list of up to
+  // four creatures and lands: at most two of each are untapped. { untapTwoAndTwo: true }
+  untapTwoAndTwo(game, ctx) {
+    let c = 0, l = 0;
+    const out = [];
+    for (const t of ctx.targets || []) {
+      const o = game.objects.get(t);
+      if (!o || o.zone !== 'battlefield') continue;
+      const ch = characteristics(game, o);
+      if (ch.creature && c < 2) c++;
+      else if (/\bLand\b/.test(String(ch.type || '')) && l < 2) l++;
+      else continue;
+      o.tapped = false;
+      out.push(game.cardName(o));
+    }
+    return out.length ? `untapped ${out.join(', ')}` : null;
+  },
+  // Nissa, Nature's Artisan −4: "Reveal the top two cards of your library. Put all land cards from among them onto the
+  // battlefield and the rest into your hand." { revealTwoLands: 2 }
+  revealTwoLands(game, ctx, n) {
+    const p = playerOf(game, ctx.controller);
+    if (!p) return null;
+    const top = zoneList(game, 'library', p.id).slice(0, n);
+    if (!top.length) return `${p.name}'s library is empty`;
+    const names = top.map((u) => game.cardName(game.objects.get(u)));
+    for (const u of top) {
+      const o = game.objects.get(u);
+      const land = /\bLand\b/.test(String(game.card(o.card)?.type || ''));
+      moveObject(game, o, land ? 'battlefield' : 'hand', { by: null, quiet: true, controller: p.id });
+    }
+    return `${p.name} revealed ${names.join(', ')}`;
+  },
+
 };
 
 // "Enchant creature you control" → 'creature.you' (an Aura with no script)

@@ -1041,4 +1041,54 @@ export const PW_SCRIPTS_DUET = {
     L(-7, '−7: Target opponent loses 2 life for each creature card in their graveyard.', { target: 'opponent', do: [{ loseLife: { forEach: 'targetGraveyardCreatures', times: 2 }, to: 'target' }] }),
   ] },
 
+
+  // ---- Duet batch 22
+  'Jared Carthalion': { status: 'full', activated: [
+    L(1, '+1: Create a 3/3 Kavu creature token with trample that’s all colors.', { do: [{ createToken: token('Kavu', [3, 3], ['W', 'U', 'B', 'R', 'G'], 'Creature — Kavu', ['trample']) }] }),
+    L(-3, '−3: Choose up to two target creatures. For each of them, put a number of +1/+1 counters on it equal to the number of colors it is.', { target: 'creature', upTo: 2, do: [{ countersByColors: true }] }),
+    L(-6, '−6: Return target multicolored card from your graveyard to your hand. If that card was all colors, draw a card and create two Treasure tokens.', { target: 'card.yourGraveyard.multicolored', do: [{ jaredReturn: true }] }),
+  ] },
+
+  'Liliana, the Necromancer': { status: 'full', activated: [
+    L(1, '+1: Target player loses 2 life.', { target: 'player', do: [{ loseLife: 2, to: 'target' }] }),
+    L(-1, '−1: Return target creature card from your graveyard to your hand.', { target: 'card.yourGraveyard.Creature', do: [{ toHand: true }] }),
+    L(-7, '−7: Destroy up to two target creatures. Put up to two creature cards from graveyards onto the battlefield under your control.', { target: 'creature', upTo: 2, do: [{ destroy: true }, { reanimateAnyTwo: 2 }] }),
+  ] },
+
+  'Mu Yanling': { status: 'full', activated: [
+    L(2, '+2: Target creature can’t be blocked this turn.', { target: 'creature', do: [{ grantKeyword: 'unblockable' }] }),
+    L(-3, '−3: Draw two cards.', { do: [{ draw: 2 }] }),
+    L(-10, '−10: Tap all creatures your opponents control. You take an extra turn after this one.', { do: [{ tap: true, to: 'all:creature.notYou' }, { extraTurn: true }] }),
+  ] },
+
+  'Mu Yanling, Celestial Wind': { status: 'full', activated: [
+    L(1, '+1: Until your next turn, up to one target creature gets -5/-0.', { target: 'creature', upTo: 1, do: [{ untilYourTurn: { pump: [-5, 0] } }] }),
+    L(-3, '−3: Return up to two target creatures to their owners’ hands.', { target: 'creature', upTo: 2, do: [{ toHand: true }] }),
+    L(-7, '−7: Creatures you control with flying get +5/+5 until end of turn.', { do: [{ pump: [5, 5], to: 'all:creature.you.flying' }] }),
+  ] },
+
+  'Nicol Bolas, the Deceiver': { status: 'full', activated: [
+    L(3, '+3: Each opponent loses 3 life unless that player sacrifices a nonland permanent of their choice or discards a card.', { do: [{ bolasDeceiver: 3 }] }),
+    L(-3, '−3: Destroy target creature. Draw a card.', { target: 'creature', do: [{ destroy: true }, { draw: 1 }] }),
+    L(-11, '−11: Nicol Bolas deals 7 damage to each opponent. You draw seven cards.', { do: [{ damage: 7, to: 'eachOpponent' }, { draw: 7 }] }),
+  ] },
+
+  'Nissa, Genesis Mage': { status: 'full', activated: [
+    L(2, '+2: Untap up to two target creatures and up to two target lands.', { target: 'creature|land', upTo: 4, do: [{ untapTwoAndTwo: true }] }),
+    L(-3, '−3: Target creature gets +5/+5 until end of turn.', { target: 'creature', do: [{ pump: [5, 5] }] }),
+    L(-10, '−10: Look at the top ten cards of your library. You may put any number of creature and/or land cards from among them onto the battlefield. Put the rest on the bottom of your library in a random order.', { do: [{ dig: { n: 10, kinds: [['Creature'], ['Land']], max: 99, to: 'battlefield', rest: 'bottom' } }] }),
+  ] },
+
+  "Nissa, Nature's Artisan": { status: 'full', activated: [
+    L(3, '+3: You gain 3 life.', { do: [{ gainLife: 3 }] }),
+    L(-4, '−4: Reveal the top two cards of your library. Put all land cards from among them onto the battlefield and the rest into your hand.', { do: [{ revealTwoLands: 2 }] }),
+    L(-12, '−12: Creatures you control get +5/+5 and gain trample until end of turn.', { do: [{ pump: [5, 5], to: 'all:creature.you' }, { grantKeyword: 'trample', to: 'all:creature.you' }] }),
+  ] },
+
+  'Oko, the Trickster': { status: 'full', activated: [
+    L(1, '+1: Put two +1/+1 counters on up to one target creature you control.', { target: 'creature.you', upTo: 1, do: [{ addCounter: 2 }] }),
+    L(0, '0: Until end of turn, Oko becomes a copy of target creature you control. Prevent all damage that would be dealt to him this turn.', { target: 'creature.you', do: [{ becomeCopy: { until: 'eot' }, to: 'self', of: 'target' }, { shieldSelf: true }] }),
+    L(-7, '−7: Until end of turn, each creature you control has base power and toughness 10/10 and gains trample.', { do: [{ basePt: [10, 10], to: 'all:creature.you' }, { grantKeyword: 'trample', to: 'all:creature.you' }] }),
+  ] },
+
 };
