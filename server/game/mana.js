@@ -339,9 +339,12 @@ const hasHaste = (game, o) => hasKeyword(game, o, 'haste');
 // The untapped permanents a player can tap for mana right now.
 export function manaSources(game, pid) {
   const out = [];
+  // "Activated abilities of artifacts your opponents control can't be activated" (Karn, the Great Creator): mana abilities too
+  const noAct = allStatics(game).some((s) => [].concat(s.grant || []).includes('noActivate'));
   for (const uid of game.zones.battlefield) {
     const o = game.objects.get(uid);
     if (o.controller !== pid) continue;
+    if ((noAct || o.untilTurn?.some((e) => e.keyword === 'noActivate')) && hasKeyword(game, o, 'noActivate')) continue;
     const abilities = manaAbilitiesOf(game, o);
     if (o.tapped && !(abilities[0]?.sacrifice && !abilities[0].tap)) continue; // Gold needs no untapping
     const filter = filterAbilityOf(game, o);

@@ -626,4 +626,59 @@ export const PW_SCRIPTS_DUET = {
     L(-2, '−2: Mill three cards. You may put a permanent card from among the milled cards into your hand.', { do: [{ millPick: { n: 3 } }] }),
     L(-7, '−7: You get an emblem with “You may play lands and cast permanent spells from your graveyard.”', { do: [emblem('You may play lands and cast permanent spells from your graveyard.', { static: [{ playLandsFrom: 'graveyard' }, { castPermanentsFromYard: true }] })] }),
   ] },
+
+  // ---- Duet batch 14
+  // phasing: phasing.js (it phases in at your next untap step)
+  'Kaito Shizuki': { status: 'full', triggers: [{ on: 'yourEndStep', text: 'At the beginning of your end step, if Kaito entered this turn, he phases out.', do: [{ kaitoPhase: true }] }], activated: [
+    L(1, '+1: Draw a card. Then discard a card unless you attacked this turn.', { do: [{ draw: 1 }, { discardUnlessAttacked: 1 }] }),
+    L(-2, '−2: Create a 1/1 blue Ninja creature token with “This token can’t be blocked.”', { do: [{ createToken: token('Ninja', [1, 1], ['U'], 'Creature — Ninja', ['unblockable'], { text: 'This token can’t be blocked.' }) }] }),
+    L(-7, '−7: You get an emblem with “Whenever a creature you control deals combat damage to a player, search your library for a blue or black creature card, put it onto the battlefield, then shuffle.”', { do: [emblem('Whenever a creature you control deals combat damage to a player, search your library for a blue or black creature card, put it onto the battlefield, then shuffle.', { triggers: [{ on: 'combatDamagePlayer', who: 'creature.you', text: 'Search your library for a blue or black creature card, put it onto the battlefield, then shuffle.', do: [{ search: { type: 'Creature', colorsAny: ['U', 'B'], to: 'battlefield' } }] }] })] }),
+  ] },
+
+  // −14: restart.js (the game starts again once the ability leaves the stack)
+  'Karn Liberated': { status: 'full', activated: [
+    L(4, '+4: Target player exiles a card from their hand.', { target: 'player', do: [{ exileCardFromHand: true }] }),
+    L(-3, '−3: Exile target permanent.', { target: 'permanent', do: [{ exileWithSelf: true }] }),
+    L(-14, '−14: Restart the game, leaving in exile all non-Aura permanent cards exiled with Karn Liberated. Then put those cards onto the battlefield under your control.', { do: [{ karnRestart: true }] }),
+  ] },
+
+  // −2: "outside the game" is the deck's sideboard (none in Commander)
+  'Karn, the Great Creator': { status: 'full', static: [{ grant: 'noActivate', filter: 'artifact.notYou' }], activated: [
+    L(1, '+1: Until your next turn, up to one target noncreature artifact becomes an artifact creature with power and toughness each equal to its mana value.', { target: 'artifact.noncreature', upTo: 1, do: [{ animateByMv: true }] }),
+    L(-2, '−2: You may reveal an artifact card you own from outside the game or choose a face-up artifact card you own in exile. Put that card into your hand.', { do: [{ wishArtifact: true }] }),
+  ] },
+
+  // any time you could cast an instant, on any player's turn (once each turn)
+  'Teferi, Master of Time': { status: 'full', activated: [
+    L(1, '+1: Draw a card, then discard a card.', { speed: 'instant', do: [{ draw: 1 }, { discard: 1 }] }),
+    L(-3, '−3: Target creature you don’t control phases out.', { speed: 'instant', target: 'creature.notYou', do: [{ phaseOut: true }] }),
+    L(-10, '−10: Take two extra turns after this one.', { speed: 'instant', do: [{ extraTurn: true }, { extraTurn: true }] }),
+  ] },
+
+  'Ashiok, Nightmare Muse': { status: 'full', activated: [
+    L(1, '+1: Create a 2/3 blue and black Nightmare creature token with “Whenever this token attacks or blocks, each opponent exiles the top two cards of their library.”', { do: [{ createToken: token('Nightmare', [2, 3], ['U', 'B'], 'Creature — Nightmare', [], { text: 'Whenever this token attacks or blocks, each opponent exiles the top two cards of their library.', script: { triggers: [
+      { on: 'attacks', text: 'Each opponent exiles the top two cards of their library.', do: [{ exileTopEachOpponent: 2 }] },
+      { on: 'blocks', text: 'Each opponent exiles the top two cards of their library.', do: [{ exileTopEachOpponent: 2 }] },
+    ] } }) }] }),
+    L(-3, '−3: Return target nonland permanent to its owner’s hand, then that player exiles a card from their hand.', { target: 'permanent.nonland', do: [{ bounceThenExile: true }] }),
+    L(-7, '−7: You may cast up to three spells from among face-up cards your opponents own from exile without paying their mana costs.', { do: [{ castFromHandFree: { zones: ['exile'], opponents: true, count: 3, prompt: 'cast a spell from among face-up cards your opponents own in exile without paying its mana cost?' } }] }),
+  ] },
+
+  'Ashiok, Nightmare Weaver': { status: 'full', activated: [
+    L(2, '+2: Exile the top three cards of target opponent’s library.', { target: 'opponent', do: [{ exileTopEachOpponent: 3, withSelf: true }] }),
+    X('−X: Put a creature card with mana value X exiled with Ashiok onto the battlefield under your control. That creature is a Nightmare in addition to its other types.', { do: [{ reanimateExiledX: 'Nightmare' }] }),
+    L(-10, '−10: Exile all cards from all opponents’ hands and graveyards.', { do: [{ exileOpponentsHandsYards: true }] }),
+  ] },
+
+  'Chandra Ablaze': { status: 'full', activated: [
+    L(1, '+1: Discard a card. If a red card is discarded this way, Chandra Ablaze deals 4 damage to any target.', { target: 'any', do: [{ discardRedBurn: 4 }] }),
+    L(-2, '−2: Each player discards their hand, then draws three cards.', { do: [{ discardHandsDraw: 3 }] }),
+    L(-7, '−7: Cast any number of red instant and/or sorcery cards from your graveyard without paying their mana costs.', { do: [{ castFromHandFree: { zones: ['graveyard'], colors: ['R'], kinds: ['Instant', 'Sorcery'], count: 99, prompt: 'cast a red instant or sorcery card from your graveyard without paying its mana cost?' } }] }),
+  ] },
+
+  // the trigger: triggers.js sees loyalty counters come off (paid as a cost or taken by damage)
+  'Chandra, Fire Artisan': { status: 'full', triggers: [{ on: 'loyaltyRemoved', target: 'opponent|planeswalker', text: 'Whenever one or more loyalty counters are removed from Chandra, Fire Artisan, she deals that much damage to target opponent or planeswalker.', do: [{ damage: { forEach: 'eventN' } }] }], activated: [
+    L(1, '+1: Exile the top card of your library. You may play it this turn.', { do: [{ impulse: 1 }] }),
+    L(-7, '−7: Exile the top seven cards of your library. You may play them this turn.', { do: [{ impulse: 7 }] }),
+  ] },
 };

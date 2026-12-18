@@ -668,12 +668,16 @@ export const EFFECTS = {
     // `fromTarget`: the targeted card in a graveyard instead (Goblin Dark-Dwellers), exiled after if `exileAfter`
     // `only`: just these cards in hand (Mad Wizard's Lair: one of the three just drawn)
     // `zones` + `legendary`: "a legendary spell from your hand, from your graveyard, or from among cards you own in exile" (Kaya the Inexorable's emblem)
+    // `opponents`: from among face-up cards your opponents own in exile (Ashiok, Nightmare Muse −7)
+    // `colors`/`kinds`: "red instant and/or sorcery cards" (Chandra Ablaze −7); `count`: how many in all (asked again after each)
+    const ownerOk = (x) => (spec.opponents ? x.owner !== p.id : x.owner === p.id);
     const pool = spec.fromTarget ? (ctx.targets || []).filter((u) => game.objects.get(u)?.zone === 'graveyard')
-      : spec.zones ? spec.zones.flatMap((z) => (z === 'exile' ? (game.zones.exile || []).filter((u) => { const x = game.objects.get(u); return x?.owner === p.id && !x.faceDown && x.card; }) : zoneList(game, z, p.id)))
+      : spec.zones ? spec.zones.flatMap((z) => (z === 'exile' ? (game.zones.exile || []).filter((u) => { const x = game.objects.get(u); return x && ownerOk(x) && !x.faceDown && x.card; }) : zoneList(game, z, p.id)))
         : zoneList(game, 'hand', p.id).filter((u) => !spec.only || spec.only.includes(u));
     for (const uid of pool) {
       const o = game.objects.get(uid);
-      const f = castFaces(game.card(o.card)).find((x) => !/\bLand\b/.test(x.type || '') && (!spec.legendary || /\bLegendary\b/.test(x.type || '')) && (spec.mvLe == null || manaValueOf(game, { ...o, face: x.face }) <= spec.mvLe));
+      if (spec.colors && !(game.card(o.card)?.colors || []).some((c) => spec.colors.includes(c))) continue;
+      const f = castFaces(game.card(o.card)).find((x) => !/\bLand\b/.test(x.type || '') && (!spec.kinds || spec.kinds.some((k) => new RegExp(`\\b${k}\\b`).test(x.type || ''))) && (!spec.legendary || /\bLegendary\b/.test(x.type || '')) && (spec.mvLe == null || manaValueOf(game, { ...o, face: x.face }) <= spec.mvLe));
       if (!f) continue;
       faces[uid] = f.face;
       const script = scriptFor(game, o, f.face);
@@ -687,7 +691,7 @@ export const EFFECTS = {
       for (const t of legalTargets(game, { ...o, zone: 'stack', face: f.face, controller: p.id }, parts[0], p.id)) options.push({ value: `${uid}|${t}`, label: `Cast ${f.name}${where} at ${targetName(game, t)}`, card: o.card });
     }
     if (!options.length) return `${p.name} has nothing to cast free`;
-    ask(game, { pid: p.id, kind: 'castFree', private: false, prompt: spec.prompt ? `${ctx.name}: ${spec.prompt}` : spec.fromTarget ? `${ctx.name}: cast it from your graveyard without paying its mana cost?` : spec.only ? `${ctx.name}: cast one of them without paying its mana cost?` : `${ctx.name}: cast a spell with mana value ${spec.mvLe} or less from your hand free?`, options, min: 0, max: 1, resume: { faces, ...(spec.fromTarget && { fromGraveyard: true, exileAfter: !!spec.exileAfter }), ...(spec.zones && { zones: spec.zones }) } });
+    ask(game, { pid: p.id, kind: 'castFree', private: false, prompt: spec.prompt ? `${ctx.name}: ${spec.prompt}` : spec.fromTarget ? `${ctx.name}: cast it from your graveyard without paying its mana cost?` : spec.only ? `${ctx.name}: cast one of them without paying its mana cost?` : `${ctx.name}: cast a spell with mana value ${spec.mvLe} or less from your hand free?`, options, min: 0, max: 1, resume: { faces, ...(spec.fromTarget && { fromGraveyard: true, exileAfter: !!spec.exileAfter }), ...(spec.zones && { zones: spec.zones }), ...(spec.opponents && { opponents: true }), ...(spec.count > 1 && { again: { name: ctx.name, spec: { ...spec, count: spec.count - 1 } } }) } });
     return `${p.name} may cast a spell free`;
   },
   castTransformed(game, ctx) {

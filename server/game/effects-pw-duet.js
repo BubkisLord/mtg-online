@@ -10,6 +10,7 @@ import { copyFor, retarget } from './demonstrate.js';
 import { castFaces } from './mana.js';
 import { rand } from './util.js';
 import { record } from './triggers.js';
+import { phaseOut } from './phasing.js';
 
 const playerOf = (game, t) => { const p = typeof t === 'string' ? game.playerById(t) : null; return p && !p.lost ? p : null; };
 
@@ -1087,6 +1088,186 @@ export const PW_DUET_EFFECTS = {
       if (obj) got.push(game.cardName(obj));
     }
     return got.length ? `${p.name} took control of ${got.join(', ')}` : 'there are no commanders to take';
+  },
+
+  // ---- Duet batch 14
+  // "Target creature you don't control phases out." (Teferi, Master of Time −3; phasing.js) { phaseOut: true, to }
+  phaseOut(game, ctx, _v, eff) {
+    const out = [];
+    for (const t of who(game, ctx, eff.to || 'target')) { const o = game.objects.get(t); if (o?.zone === 'battlefield' && phaseOut(game, o).length) out.push(game.cardName(o)); }
+    return out.length ? `${out.join(', ')} phased out` : null;
+  },
+  // Kaito Shizuki: "At the beginning of your end step, if Kaito entered this turn, he phases out." { kaitoPhase: true }
+  kaitoPhase(game, ctx) {
+    const o = game.objects.get(ctx.source);
+    if (!o || o.zone !== 'battlefield' || o.enteredTurn !== game.turn?.number) return null;
+    phaseOut(game, o);
+    return `${game.cardName(o)} phased out`;
+  },
+  // Kaito Shizuki +1: "Then discard a card unless you attacked this turn." { discardUnlessAttacked: 1 }
+  discardUnlessAttacked(game, ctx, n, eff) {
+    if (game.turn?.active === ctx.controller && (game.turn.attackedWith || 0) > 0) return null;
+    return EFFECTS.discard(game, ctx, n, { ...eff, to: 'you' });
+  },
+  // Karn Liberated +4: "Target player exiles a card from their hand." (remembered as exiled with Karn); also Ashiok,
+  // Nightmare Muse −3's "then that player exiles a card from their hand" ({ to: 'bounced' }) { exileCardFromHand: true }
+  exileCardFromHand(game, ctx, _v, eff) {
+    const r = game.objects.get(ctx.stackUid)?.resolving || {};
+    const pid = eff.to === 'bounced' ? r.bouncedOwner : who(game, ctx, eff.to || 'target').find((t) => playerOf(game, t));
+    const p = playerOf(game, pid);
+    if (!p) return null;
+    const hand = zoneList(game, 'hand', p.id);
+    if (!hand.length) return `${p.name} has no card in hand to exile`;
+    let u = hand.length === 1 ? hand[0] : null;
+    if (!u) {
+      if (!ctx.answer) return { wait: { pid: p.id, kind: 'resolve', private: true, prompt: `${ctx.name}: exile a card from your hand`, options: hand.map((x) => ({ value: x, label: game.cardName(game.objects.get(x)), card: game.objects.get(x).card })), min: 1, max: 1, must: true } };
+      u = [].concat(ctx.answer).find((x) => hand.includes(x)) || hand[0];
+    }
+    const name = game.cardName(game.objects.get(u));
+    const { obj } = moveObject(game, game.objects.get(u), 'exile', { by: p.id, quiet: true });
+    if (obj && eff.withSelf !== false) obj.exiledWith = ctx.source;
+    return `${p.name} exiled ${name} from their hand`;
+  },
+  // Karn Liberated −3: "Exile target permanent." (remembered as exiled with Karn) { exileWithSelf: true }
+  exileWithSelf(game, ctx, _v, eff) {
+    const out = [];
+    for (const t of who(game, ctx, eff.to || 'target')) {
+      const o = game.objects.get(t);
+      if (!o || o.zone !== 'battlefield') continue;
+      const name = game.cardName(o);
+      const { obj } = moveObject(game, o, 'exile', { by: null, quiet: true });
+      if (obj) obj.exiledWith = ctx.source;
+      out.push(name);
+    }
+    return out.length ? `${out.join(', ')} exiled` : null;
+  },
+  // Karn Liberated −14: restart the game (restart.js, once the ability has left the stack) { karnRestart: true }
+  karnRestart(game, ctx) {
+    const keep = (game.zones.exile || []).filter((u) => {
+      const o = game.objects.get(u);
+      if (!o || o.exiledWith !== ctx.source || o.token || !o.card) return false;
+      const t = game.card(o.card)?.faces?.[0]?.type || game.card(o.card)?.type || '';
+      return /\b(Artifact|Creature|Enchantment|Land|Planeswalker|Battle)\b/.test(t) && !/\bAura\b/.test(t);
+    });
+    game.restartPending = { pid: ctx.controller, keep };
+    return `${game.playerName(ctx.controller)} restarts the game, keeping ${keep.length} card${keep.length === 1 ? '' : 's'} exiled with ${ctx.name}`;
+  },
+  // Karn, the Great Creator +1: "Until your next turn, up to one target noncreature artifact becomes an artifact creature
+  // with power and toughness each equal to its mana value." (read as it resolves) { animateByMv: true }
+  animateByMv(game, ctx, _v, eff) {
+    const out = [];
+    for (const t of who(game, ctx, eff.to || 'target')) {
+      const o = game.objects.get(t);
+      if (!o || o.zone !== 'battlefield') continue;
+      const mv = manaValueOf(game, o);
+      (o.untilTurn ||= []).push({ pid: ctx.controller, animate: { artifact: true, pt: [mv, mv] } });
+      out.push(`${game.cardName(o)} is a ${mv}/${mv} artifact creature until ${game.playerName(ctx.controller)}'s next turn`);
+    }
+    return out.join(', ') || null;
+  },
+  // Karn, the Great Creator −2: "You may reveal an artifact card you own from outside the game or choose a face-up
+  // artifact card you own in exile. Put that card into your hand." (outside the game: the sideboard) { wishArtifact: true }
+  wishArtifact(game, ctx) {
+    const p = playerOf(game, ctx.controller);
+    if (!p) return null;
+    const isArt = (ref) => /\bArtifact\b/.test(game.card(ref)?.type || '');
+    const side = (p.sideboard || []).map((ref, i) => ({ ref, i })).filter(({ ref }) => isArt(ref));
+    const ex = (game.zones.exile || []).filter((u) => { const o = game.objects.get(u); return o && o.owner === p.id && !o.faceDown && o.card && isArt(o.card); });
+    if (!side.length && !ex.length) return `${p.name} has no artifact card outside the game or in exile`;
+    if (!ctx.answer) return { wait: { pid: p.id, kind: 'resolve', private: true, prompt: `${ctx.name}: put an artifact card from outside the game (your sideboard) or from exile into your hand`, options: [...side.map(({ ref, i }) => ({ value: `side:${i}`, label: `${game.card(ref)?.name} (sideboard)`, card: ref })), ...ex.map((u) => ({ value: u, label: `${game.cardName(game.objects.get(u))} (exile)`, card: game.objects.get(u).card })), { value: 'none', label: 'Take none' }], min: 1, max: 1 } };
+    const v = String([].concat(ctx.answer)[0]);
+    if (v.startsWith('side:')) {
+      const pick = side.find(({ i }) => `side:${i}` === v);
+      if (!pick) return `${p.name} took nothing`;
+      p.sideboard.splice(pick.i, 1);
+      const o = newObject(game, { card: pick.ref, owner: p.id, zone: 'hand' });
+      zoneList(game, 'hand', p.id).push(o.uid);
+      game.emit('reveal', { pid: p.id, card: pick.ref, text: `${p.name} revealed ${game.card(pick.ref)?.name} from outside the game and put it into their hand.` }, { by: null, manual: false });
+      return `${p.name} put ${game.card(pick.ref)?.name} from outside the game into their hand`;
+    }
+    const o = game.objects.get(v);
+    if (!o || !ex.includes(v)) return `${p.name} took nothing`;
+    moveObject(game, o, 'hand', { by: null, quiet: true });
+    return `${p.name} put ${game.cardName(o)} from exile into their hand`;
+  },
+  // "each opponent exiles the top two cards of their library" (Ashiok, Nightmare Muse's Nightmare) { exileTopEachOpponent: 2 }
+  // `withSelf`: one target opponent, remembered as exiled with the source (Ashiok, Nightmare Weaver +2)
+  exileTopEachOpponent(game, ctx, n, eff) {
+    const pids = eff.withSelf ? who(game, ctx, eff.to || 'target').filter((t) => playerOf(game, t)) : game.players.filter((x) => !x.lost && x.id !== ctx.controller).map((x) => x.id);
+    const out = [];
+    for (const pid of pids) {
+      const top = zoneList(game, 'library', pid).slice(0, n);
+      for (const u of top) { const { obj } = moveObject(game, game.objects.get(u), 'exile', { by: null, quiet: true }); if (obj && eff.withSelf) obj.exiledWith = ctx.source; }
+      if (top.length) out.push(`${game.playerName(pid)} exiled the top ${top.length === 1 ? 'card' : `${top.length} cards`} of their library`);
+    }
+    return out.join(', ') || null;
+  },
+  // Ashiok, Nightmare Muse −3: "Return target nonland permanent to its owner's hand, then that player exiles a card from
+  // their hand." { bounceThenExile: true }
+  bounceThenExile(game, ctx, _v, eff) {
+    const r = game.objects.get(ctx.stackUid)?.resolving || {};
+    if (!ctx.answer && r.bouncedOwner == null) {
+      const o = game.objects.get(who(game, ctx, eff.to || 'target')[0]);
+      if (!o || o.zone !== 'battlefield') return null;
+      r.bouncedOwner = o.owner;
+      r.bounced = game.cardName(o);
+      moveObject(game, o, 'hand', { by: null, quiet: true });
+    }
+    const said = EFFECTS.exileCardFromHand(game, ctx, true, { to: 'bounced', withSelf: false });
+    if (said && typeof said === 'object') return said;
+    const b = r.bounced; delete r.bouncedOwner; delete r.bounced;
+    return `${b} returned to its owner's hand${said ? `; ${said}` : ''}`;
+  },
+  // Ashiok, Nightmare Weaver −X: "Put a creature card with mana value X exiled with Ashiok onto the battlefield under
+  // your control. That creature is a Nightmare in addition to its other types." { reanimateExiledX: 'Nightmare' }
+  reanimateExiledX(game, ctx, type) {
+    const x = game.objects.get(ctx.stackUid)?.x ?? ctx.x ?? 0;
+    const fits = (game.zones.exile || []).filter((u) => { const o = game.objects.get(u); return o && o.exiledWith === ctx.source && /\bCreature\b/.test(game.card(o.card)?.type || '') && manaValueOf(game, o) === x; });
+    if (!fits.length) return `no creature card with mana value ${x} is exiled with ${ctx.name}`;
+    let u = fits[0];
+    if (fits.length > 1) {
+      if (!ctx.answer) return { wait: { pid: ctx.controller, kind: 'resolve', prompt: `${ctx.name}: put a creature card exiled with it onto the battlefield`, options: fits.map((f) => ({ value: f, label: game.cardName(game.objects.get(f)), card: game.objects.get(f).card })), min: 1, max: 1, must: true } };
+      u = [].concat(ctx.answer).find((f) => fits.includes(f)) || fits[0];
+    }
+    const { obj } = moveObject(game, game.objects.get(u), 'battlefield', { by: null, quiet: true, controller: ctx.controller });
+    if (obj && type && !(obj.addTypes || []).includes(type)) obj.addTypes = [...(obj.addTypes || []), type];
+    return obj ? `${game.cardName(obj)} entered under ${game.playerName(ctx.controller)}'s control` : null;
+  },
+  // Ashiok, Nightmare Weaver −10: "Exile all cards from all opponents' hands and graveyards." { exileOpponentsHandsYards: true }
+  exileOpponentsHandsYards(game, ctx) {
+    let n = 0;
+    for (const p of game.players.filter((x) => !x.lost && x.id !== ctx.controller)) for (const z of ['hand', 'graveyard']) for (const u of [...zoneList(game, z, p.id)]) { moveObject(game, game.objects.get(u), 'exile', { by: null, quiet: true }); n++; }
+    return `exiled ${n} card${n === 1 ? '' : 's'} from opponents' hands and graveyards`;
+  },
+  // Chandra Ablaze +1: "Discard a card. If a red card is discarded this way, Chandra deals 4 damage to any target." { discardRedBurn: 4 }
+  discardRedBurn(game, ctx, n, eff) {
+    const p = playerOf(game, ctx.controller);
+    if (!p) return null;
+    const hand = zoneList(game, 'hand', p.id);
+    if (!hand.length) return `${p.name} has no card to discard`;
+    let u = hand.length === 1 ? hand[0] : null;
+    if (!u) {
+      if (!ctx.answer) return { wait: { pid: p.id, kind: 'resolve', private: true, prompt: `${ctx.name}: discard a card (a red one deals ${n} damage)`, options: hand.map((x) => ({ value: x, label: game.cardName(game.objects.get(x)), card: game.objects.get(x).card })), min: 1, max: 1, must: true } };
+      u = [].concat(ctx.answer).find((x) => hand.includes(x)) || hand[0];
+    }
+    const o = game.objects.get(u), name = game.cardName(o);
+    const red = (game.card(o.card)?.colors || []).includes('R');
+    moveObject(game, o, 'graveyard', { by: p.id, quiet: true });
+    (game.trig ||= []).push({ type: 'discards', pid: p.id, n: 1 });
+    if (!red) return `${p.name} discarded ${name}`;
+    const hit = EFFECTS.damage(game, ctx, n, { ...eff, to: eff.to || 'target' });
+    return `${p.name} discarded ${name}${hit ? `; ${hit}` : ''}`;
+  },
+  // Chandra Ablaze −2: "Each player discards their hand, then draws three cards." { discardHandsDraw: 3 }
+  discardHandsDraw(game, ctx, n) {
+    const ps = game.players.filter((x) => !x.lost);
+    for (const p of ps) {
+      const hand = [...zoneList(game, 'hand', p.id)];
+      for (const u of hand) moveObject(game, game.objects.get(u), 'graveyard', { by: p.id, quiet: true });
+      if (hand.length) (game.trig ||= []).push({ type: 'discards', pid: p.id, n: hand.length });
+    }
+    for (const p of ps) drawCards(game, p.id, n);
+    return `each player discarded their hand and drew ${n}`;
   },
 };
 

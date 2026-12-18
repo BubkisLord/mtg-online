@@ -164,6 +164,13 @@ function track(game) {
     if (p.lastLife != null && p.life > p.lastLife && !p.lost) { p.lifeGainedThisTurn = (p.lifeGainedThisTurn || 0) + (p.life - p.lastLife); record(game, { type: 'lifeGain', pid: p.id, n: p.life - p.lastLife }); }
     p.lastLife = p.life;
   }
+  // "Whenever one or more loyalty counters are removed from ~" (Chandra, Fire Artisan): a drop since the last look
+  for (const u of game.zones.battlefield) {
+    const o = game.objects.get(u), l = o?.counters?.loyalty;
+    if (l == null) continue;
+    if (o.lastLoyalty != null && l < o.lastLoyalty) record(game, { type: 'loyaltyRemoved', uid: u, n: o.lastLoyalty - l, controller: o.controller, card: o.card, face: o.face });
+    o.lastLoyalty = l;
+  }
   // "Whenever an artifact you control becomes tapped" (Tezzeret, Betrayer of Flesh's emblem): a tap since the last look
   const wanted = game.players.some((p) => (p.emblems || []).some((em) => (em.triggers || []).some((t) => t.on === 'artifactYouControlTapped')));
   if (!wanted) { game.tappedArtifacts = null; return; }
@@ -324,6 +331,8 @@ function collectNow(game, ev, memo) {
   // a lore counter added to a Saga: each chapter it reaches
   if (ev.type === 'lore') each('chapter', (x, t) => x.uid === ev.uid && t.chapter > ev.from && t.chapter <= ev.to);
   if (ev.type === 'lifeGain') each('youGainLife', (x) => x.controller === ev.pid);
+  // Chandra, Fire Artisan: her own ability, also when the damage that took the counters off put her into the graveyard
+  if (ev.type === 'loyaltyRemoved') { const o = game.objects.get(ev.uid); for (const t of o?.zone === 'battlefield' ? triggersOf(game, o) : triggersOfCard(game, ev.card, ev.face)) if (t.on === 'loyaltyRemoved') add(ev.uid, ev.card, ev.controller, t, ev); }
   if (ev.type === 'expend') each('youExpend', (x, t) => x.controller === ev.pid && t.expend === ev.n); // "Whenever you expend 4" ({ on: 'youExpend', expend: 4 })
   if (ev.type === 'artifactTapped') each('artifactYouControlTapped', (x) => x.controller === ev.pid);
   // "Whenever an opponent taps an artifact for mana" (Treasure Nabber)
@@ -750,10 +759,14 @@ export function choose(game, p, a, { resolveTop, cascade, cast }) {
     const o = game.objects.get(uid);
     const yard = !!c.resume.fromGraveyard;
     // `zones`: the card may be in any of them (Kaya the Inexorable's emblem: hand, graveyard or exile)
-    if (!o || o.owner !== p.id || !(c.resume.zones ? c.resume.zones.includes(o.zone) : o.zone === (yard ? 'graveyard' : 'hand'))) return;
+    // `opponents`: a card an opponent owns in exile (Ashiok, Nightmare Muse −7)
+    if (!o || (c.resume.opponents ? o.owner === p.id : o.owner !== p.id) || !(c.resume.zones ? c.resume.zones.includes(o.zone) : o.zone === (yard ? 'graveyard' : 'hand'))) return;
     const prev = o.playableBy, turn = game.turn?.number;
     o.playableBy = o.zone === 'graveyard' ? { pid: p.id, turn, free: true, fromGraveyard: true, exileAfter: !!c.resume.exileAfter } : o.zone === 'exile' ? { pid: p.id, turn, free: true } : { pid: p.id, turn, free: true, fromHand: true };
-    try { cast?.(p, { uid, face: c.resume.faces?.[uid] ?? 0, ...(target && { targets: [target] }) }); } catch (e) { if (prev) o.playableBy = prev; else delete o.playableBy; game.emit('cast', { text: `${game.cardName(o)} couldn't be cast (${e.message}).` }, { by: null, manual: false }); }
+    let ok = true;
+    try { cast?.(p, { uid, face: c.resume.faces?.[uid] ?? 0, ...(target && { targets: [target] }) }); } catch (e) { ok = false; if (prev) o.playableBy = prev; else delete o.playableBy; game.emit('cast', { text: `${game.cardName(o)} couldn't be cast (${e.message}).` }, { by: null, manual: false }); }
+    // "up to three spells" / "any number of …" (Ashiok, Nightmare Muse; Chandra Ablaze): asked again after each
+    if (ok && c.resume.again) EFFECTS.castFromHandFree(game, { controller: p.id, name: c.resume.again.name }, c.resume.again.spec);
   } else if (c.kind === 'demonstrate') {
     demonstrated(game, p, c, values);
   } else if (c.kind === 'copyTargets') {

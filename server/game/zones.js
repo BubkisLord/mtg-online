@@ -21,6 +21,7 @@ export const emptyPlayerZones = () => ({ library: [], hand: [], graveyard: [], c
 
 export function zoneList(game, zone, pid) {
   if (SHARED_ZONES.includes(zone)) return game.zones[zone];
+  if (zone === 'phased') return (game.zones.phased ||= []); // phased out (phasing.js)
   const z = game.zones.byPlayer[pid];
   if (!z || !PLAYER_ZONES.includes(zone)) throw new Error(`no zone ${zone} for ${pid}`);
   return z[zone];
@@ -459,7 +460,8 @@ export function searchOptions(game, pid, spec) {
     const line = game.card(game.objects.get(u).card)?.type || '';
     return words.every((w) => new RegExp(`\\b${w}\\b`).test(line)) && (!spec.anyOf || spec.anyOf.some((w) => new RegExp(`\\b${w}\\b`).test(line)))
       && (spec.mvLe == null || manaValueOf(game, game.objects.get(u)) <= spec.mvLe) // "with mana value X or less"
-      && (spec.mvEq == null || manaValueOf(game, game.objects.get(u)) === spec.mvEq); // "with mana value equal to …" (Vivien on the Hunt)
+      && (spec.mvEq == null || manaValueOf(game, game.objects.get(u)) === spec.mvEq) // "with mana value equal to …" (Vivien on the Hunt)
+      && (!spec.colorsAny || (game.card(game.objects.get(u).card)?.colors || []).some((c) => spec.colorsAny.includes(c))); // "a blue or black creature card" (Kaito Shizuki's emblem)
   });
   const seen = new Map();
   const key = (u) => (spec.diffNames ? game.cardName(game.objects.get(u)) : game.objects.get(u).card); // "with different names": one option per name
@@ -469,7 +471,8 @@ export function searchOptions(game, pid, spec) {
 }
 export const searchWords = (spec) => {
   const n = spec.n || 1;
-  const what = spec.anyOf ? [String(spec.type || '').toLowerCase(), spec.anyOf.join(', ').replace(/, ([^,]+)$/, ' or $1')].filter(Boolean).join(' ') : String(spec.type || 'card').toLowerCase();
+  let what = spec.anyOf ? [String(spec.type || '').toLowerCase(), spec.anyOf.join(', ').replace(/, ([^,]+)$/, ' or $1')].filter(Boolean).join(' ') : String(spec.type || 'card').toLowerCase();
+  if (spec.colorsAny) what = `${spec.colorsAny.map((c) => ({ W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green' })[c]).join(' or ')} ${what}`;
   const mv = (spec.mvEq != null ? ` with mana value ${spec.mvEq}` : '') + (spec.diffNames ? ' with different names' : '');
   return n > 1 ? `up to ${n} ${what} cards${mv}` : `${/^[aeiou]/i.test(what) ? 'an' : 'a'} ${what} card${mv}`;
 };

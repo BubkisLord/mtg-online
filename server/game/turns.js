@@ -7,6 +7,7 @@ import { beginCombat, leaveDamageStep, endCombat, combatNextStep, cantAttack, is
 import { castableFor, reboundNow, landsElsewhereFor } from './mana.js';
 import { hasTargetsFor } from './effects.js';
 import { settle, record, abilitiesFor } from './triggers.js';
+import { phaseIn } from './phasing.js';
 import { scriptByName } from '../cards/registry.js';
 import { KEYWORD_LINE, MANA_LINE } from '../cards/drafter.js';
 import { allStatics, hasKeyword, scriptOf } from './layers.js';
@@ -84,6 +85,8 @@ export function beginPlay(game) {
   for (const p of game.players) { p.landsPlayed = 0; p.lastLife = p.life; p.lostLifeThisTurn = false; p.lifeLostThisTurn = 0; }
   game.emit('turn', { number: 1, active: game.firstPlayer, text: `Turn 1: ${game.playerName(game.firstPlayer)}.` });
   if (game.mode.firstPlayerDraws) drawCards(game, game.firstPlayer, 1, { by: game.firstPlayer });
+  // a restarted game (Karn Liberated, restart.js): the cards left in exile enter under Karn's controller's control
+  if (game.restartKeep) { const { pid, uids } = game.restartKeep; delete game.restartKeep; for (const u of uids) { const o = game.objects.get(u); if (o?.zone === 'exile') moveObject(game, o, 'battlefield', { by: null, quiet: true, controller: pid }); } }
   game.emit('step', { step: 'main1', active: game.firstPlayer, text: `${game.playerName(game.firstPlayer)}: ${stepName('main1')}.` });
 }
 
@@ -186,6 +189,7 @@ function beginTurn(game, pid) {
   game.emit('turn', { number: turn.number, active: pid, text: `Turn ${turn.number}: ${game.playerName(pid)}.` }, { by: pid });
   // The untap step has no priority, so it happens and play moves straight on to upkeep.
   turn.step = 'untap';
+  phaseIn(game, pid); // phasing (phasing.js): before anything untaps
   untapPermanents(game, pid, { untapStep: true });
   // Teferi, Who Slows the Sunset's emblem: "Untap all permanents you control during each opponent's untap step."
   for (const q of game.players || []) if (q.id !== pid && !q.lost && (q.emblems || []).some((e) => (e.static || []).some((s) => s.untapOnOpponentsTurns))) untapPermanents(game, q.id);
