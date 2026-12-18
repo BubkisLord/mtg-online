@@ -182,7 +182,11 @@ function beginTurn(game, pid) {
   const me = game.playerById(pid);
   if (me) me.passUntil = null; // "Pass until…" ends when your turn comes round
   // "Until your next turn, …" kept on the player as a lasting effect (Jace, Architect of Thought's +1)
-  if (me?.emblems?.some((e) => e.untilYourTurn)) me.emblems = me.emblems.filter((e) => !e.untilYourTurn);
+  // (untilPid: whose next turn ends it, when it sits on another player: Will Kenrith's −2)
+  const ends = (q, e) => e.untilYourTurn && (e.untilPid ?? q.id) === pid;
+  for (const q of game.players || []) if (q.emblems?.some((e) => ends(q, e))) q.emblems = q.emblems.filter((e) => !ends(q, e));
+  // "they can't phase in until the end of your next turn" (Teferi, Timeless Voyager): the hold starts counting now
+  for (const u of game.zones.phased || []) { const o = game.objects.get(u); if (o?.phaseHold?.pid === pid && !o.phaseHold.seen) o.phaseHold.seen = turn.number; }
   for (const u of game.zones.battlefield) { const o = game.objects.get(u); if (o.cantBlockUntil?.pid === pid) delete o.cantBlockUntil; if (o.untilTurn?.some((e) => e.pid === pid)) { o.untilTurn = o.untilTurn.filter((e) => e.pid !== pid); if (!o.untilTurn.length) delete o.untilTurn; } } // "until your next turn" (Taunt from the Rampart)
   for (const p of game.players) { p.landsPlayed = 0; p.extraLandsThisTurn = 0; p.drewFromEmpty = false; p.lostLifeThisTurn = false; p.lifeLostThisTurn = 0; p.lifeGainedThisTurn = 0; p.damageThisTurn = 0; p.lastLife = p.life; }
   turn.creatureDied = false; turn.exiled = false; turn.crimes = {}; turn.creaturesDied = 0; turn.nontokenDied = 0; turn.modesUsed = {}; turn.tokensMade = {}; turn.commanderAttacked = {};

@@ -2140,6 +2140,99 @@ export const PW_DUET_EFFECTS = {
     return null;
   },
 
+  // ---- Duet batch 24
+  // Teferi, Timeless Voyager −8: "Each creature target opponent controls phases out. Until the end of your next turn,
+  // they can't phase in." (o.phaseHold, read by phasing.js phaseIn and turns.js) { phaseOutHeld: true }
+  phaseOutHeld(game, ctx) {
+    const pid = (ctx.targets || []).find((t) => game.playerById(t));
+    if (!pid) return null;
+    const out = [];
+    for (const o of game.zones.battlefield.map((u) => game.objects.get(u)).filter((x) => x.controller === pid && characteristics(game, x).creature)) {
+      if (o.zone !== 'battlefield') continue; // gone with what it was attached to
+      for (const x of phaseOut(game, o)) { x.phaseHold = { pid: ctx.controller }; if (x.uid === o.uid) out.push(game.cardName(o)); }
+    }
+    return out.length ? `${out.join(', ')} phased out until the end of ${game.playerName(ctx.controller)}'s next turn` : 'no creatures to phase out';
+  },
+  // Tezzeret, Master of Metal −8: "Gain control of all artifacts and creatures target opponent controls." { gainAllFrom: true }
+  gainAllFrom(game, ctx) {
+    const pid = (ctx.targets || []).find((t) => game.playerById(t));
+    if (!pid) return null;
+    const out = [];
+    for (const o of game.zones.battlefield.map((u) => game.objects.get(u)).filter((x) => x.controller === pid && (characteristics(game, x).creature || /\bArtifact\b/.test(characteristics(game, x).type)))) {
+      if (setController(game, o, ctx.controller)) out.push(game.cardName(o));
+    }
+    return out.length ? `${game.playerName(ctx.controller)} gained control of ${out.join(', ')}` : null;
+  },
+  // "For each opponent, return up to one target … that player controls to its owner's hand." (The Theorist, Vronos):
+  // up to one per controller is returned. { bouncePerOpponent: true }
+  bouncePerOpponent(game, ctx) {
+    const seen = new Set(), out = [];
+    for (const t of ctx.targets || []) {
+      const o = game.objects.get(t);
+      if (!o || o.zone !== 'battlefield' || o.controller === ctx.controller || seen.has(o.controller)) continue;
+      seen.add(o.controller);
+      const name = game.cardName(o);
+      moveObject(game, o, 'hand', { by: null, quiet: true });
+      out.push(name);
+    }
+    return out.length ? `returned ${out.join(', ')} to ${out.length === 1 ? "its owner's hand" : "their owners' hands"}` : null;
+  },
+  // Tezzeret, Cruel Captain 0: "Untap target artifact or creature. If it's an artifact creature, put a +1/+1 counter on
+  // it." { untapArtifactCounter: true }
+  untapArtifactCounter(game, ctx) {
+    const o = game.objects.get(ctx.targets?.[0]);
+    if (!o || o.zone !== 'battlefield') return null;
+    o.tapped = false;
+    const c = characteristics(game, o);
+    const both = c.creature && /\bArtifact\b/.test(c.type);
+    if (both) putCounters(game, o, '+1/+1', 1, ctx.controller);
+    return `untapped ${game.cardName(o)}${both ? ' and put a +1/+1 counter on it' : ''}`;
+  },
+  // Tezzeret, Cruel Captain's emblem: "put three +1/+1 counters on target artifact you control. If it's not a creature,
+  // it becomes a 0/0 Robot artifact creature." { robotCounters: 3 }
+  robotCounters(game, ctx, n) {
+    const o = game.objects.get(ctx.targets?.[0]);
+    if (!o || o.zone !== 'battlefield') return null;
+    putCounters(game, o, '+1/+1', n, ctx.controller);
+    const made = !characteristics(game, o).creature;
+    if (made) o.animated = { artifact: true, pt: [0, 0], types: ['Robot'] };
+    return `${game.cardName(o)} got ${n} +1/+1 counters${made ? ' and became a 0/0 Robot artifact creature' : ''}`;
+  },
+  // Vronos, Masked Inquisitor +1: "Up to two other target planeswalkers you control phase out at the beginning of the
+  // next end step." { phaseOutAtEnd: true }
+  phaseOutAtEnd(game, ctx) {
+    const ts = (ctx.targets || []).filter((t) => game.objects.get(t)?.zone === 'battlefield');
+    if (!ts.length) return null;
+    (game.delayed ||= []).push({ step: 'end', afterTurn: -1, controller: ctx.controller, card: null, do: [{ phaseOutUids: ts }], text: `${ctx.name}: ${ts.map((t) => game.cardName(game.objects.get(t))).join(' and ')} phase out` });
+    return `${ts.map((t) => game.cardName(game.objects.get(t))).join(' and ')} will phase out at the beginning of the next end step`;
+  },
+  phaseOutUids(game, ctx, uids) {
+    const out = [];
+    for (const u of uids) { const o = game.objects.get(u); if (o?.zone === 'battlefield' && phaseOut(game, o).length) out.push(game.cardName(o)); }
+    return out.length ? `${out.join(', ')} phased out` : null;
+  },
+  // Vronos, Masked Inquisitor −7: "Target artifact you control becomes a 9/9 Construct artifact creature and gains
+  // vigilance, indestructible, and 'This creature can't be blocked.'" (for good) { becomeConstruct: [9, 9] }
+  becomeConstruct(game, ctx, pt) {
+    const o = game.objects.get(ctx.targets?.[0]);
+    if (!o || o.zone !== 'battlefield') return null;
+    o.animated = { artifact: true, pt: [...pt], types: ['Construct'], keywords: ['vigilance', 'indestructible', 'unblockable'] };
+    return `${game.cardName(o)} is a ${pt.join('/')} Construct artifact creature with vigilance, indestructible and can't be blocked`;
+  },
+  // "Partner with Rowan Kenrith" (Will Kenrith): "When this enters, target player may search their library for a card
+  // named Rowan Kenrith, reveal it, put it into their hand, then shuffle." { partnerFetch: 'Rowan Kenrith' }
+  partnerFetch(game, ctx, name) {
+    const pid = (ctx.targets || []).find((t) => game.playerById(t)) ?? ctx.controller;
+    const p = playerOf(game, pid);
+    if (!p) return null;
+    const lib = zoneList(game, 'library', p.id).filter((u) => game.cardName(game.objects.get(u)) === name);
+    if (!ctx.answer) return { wait: { pid: p.id, kind: 'resolve', prompt: `${ctx.name}: search your library for ${name}?`, options: [...(lib.length ? [{ value: lib[0], label: `Put ${name} into your hand`, card: game.objects.get(lib[0]).card }] : []), { value: 'no', label: lib.length ? "Don't" : `No ${name} in your library: shuffle` }], min: 1, max: 1 } };
+    const u = [].concat(ctx.answer).find((v) => lib.includes(v));
+    if (u) moveObject(game, game.objects.get(u), 'hand', { by: p.id, quiet: true });
+    shuffleLibrary(game, p.id);
+    return u ? `${p.name} revealed ${name} and put it into their hand` : `${p.name} didn't take ${name}`;
+  },
+
 };
 
 // "Enchant creature you control" → 'creature.you' (an Aura with no script)

@@ -401,6 +401,7 @@ function collectNow(game, ev, memo) {
     each('eachUpkeep', () => ev.step === 'upkeep');
     each('opponentUpkeep', (x) => ev.step === 'upkeep' && x.controller !== ev.active);
     each('yourDrawStep', (x) => ev.step === 'draw' && x.controller === ev.active);
+    each('opponentDrawStep', (x) => ev.step === 'draw' && x.controller !== ev.active); // The Theorist, Jace Beleren
     each('yourCombat', (x) => ev.step === 'beginCombat' && x.controller === ev.active);
     each('eachCombat', () => ev.step === 'beginCombat');
     each('opponentCombat', (x) => ev.step === 'beginCombat' && x.controller !== ev.active);

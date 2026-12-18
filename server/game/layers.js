@@ -142,7 +142,7 @@ const losesAbilities = (game, x) => {
 // "gain control of that permanent, it loses all abilities" for as long as the source stays (Opportunistic Dragon): o.lockedBy
 const locked = (game, o) => !!o?.lockedBy && game.objects.get(o.lockedBy)?.zone === 'battlefield';
 function abilitiesLost(game, o) {
-  if (locked(game, o) || o.loseAll) return true; // o.loseAll: "loses all abilities" for good (Oko, Thief of Crowns)
+  if (locked(game, o) || o.loseAll || (o.zone === 'battlefield' && o.untilTurn?.some((e) => e.loseAll))) return true; // o.loseAll: "loses all abilities" for good (Oko, Thief of Crowns); untilTurn loseAll: until your next turn (Will Kenrith)
   for (const u of game.zones?.battlefield || []) {
     const x = game.objects.get(u);
     if (x?.attachedTo === o.uid && losesAbilities(game, x)) return true;
@@ -156,7 +156,7 @@ export function lostAbilities(game) {
   for (const u of game.zones?.battlefield || []) {
     const x = game.objects.get(u);
     if (x?.attachedTo && losesAbilities(game, x)) out.add(x.attachedTo);
-    if (locked(game, x) || x?.loseAll) out.add(u);
+    if (locked(game, x) || x?.loseAll || x?.untilTurn?.some((e) => e.loseAll)) out.add(u);
   }
   return out;
 }

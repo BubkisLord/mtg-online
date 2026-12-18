@@ -30,6 +30,8 @@ export function phaseIn(game, pid) {
   for (const u of [...list]) {
     const o = game.objects.get(u);
     if (o && o.phasedFor !== pid) continue;
+    if (o?.phaseHold && !(o.phaseHold.seen && (game.turn?.number ?? 0) > o.phaseHold.seen)) continue; // held until the end of that player's next turn
+    if (o) delete o.phaseHold;
     list.splice(list.indexOf(u), 1);
     if (!o) continue;
     o.zone = 'battlefield'; delete o.phasedFor;

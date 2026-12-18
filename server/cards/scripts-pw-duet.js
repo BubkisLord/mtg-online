@@ -1144,4 +1144,60 @@ export const PW_SCRIPTS_DUET = {
     L(-9, '−9: Take an extra turn after this one.', { do: [{ extraTurn: true }] }),
   ] },
 
+
+  // ---- Duet batch 24
+  'Teferi, Timeless Voyager': { status: 'full', activated: [
+    L(1, '+1: Draw a card.', { do: [{ draw: 1 }] }),
+    L(-3, '−3: Put target creature on top of its owner’s library.', { target: 'creature', do: [{ tuck: 'top', to: 'target' }] }),
+    L(-8, '−8: Each creature target opponent controls phases out. Until the end of your next turn, they can’t phase in.', { target: 'opponent', do: [{ phaseOutHeld: true }] }),
+  ] },
+
+  'Tezzeret, Cruel Captain': { status: 'full',
+    triggers: [{ on: 'etb', who: 'artifact.you', text: 'Whenever an artifact you control enters, put a loyalty counter on Tezzeret.', do: [{ addCounter: { n: 1, kind: 'loyalty' }, to: 'self' }] }],
+    activated: [
+      L(0, '0: Untap target artifact or creature. If it’s an artifact creature, put a +1/+1 counter on it.', { target: 'artifact|creature', do: [{ untapArtifactCounter: true }] }),
+      L(-3, '−3: Search your library for an artifact card with mana value 1 or less, reveal it, put it into your hand, then shuffle.', { do: [{ search: { type: 'Artifact', mvLe: 1, to: 'hand' } }] }),
+      L(-7, '−7: You get an emblem with “At the beginning of combat on your turn, put three +1/+1 counters on target artifact you control. If it’s not a creature, it becomes a 0/0 Robot artifact creature.”', { do: [emblem('At the beginning of combat on your turn, put three +1/+1 counters on target artifact you control. If it’s not a creature, it becomes a 0/0 Robot artifact creature.', { triggers: [{ on: 'yourCombat', target: 'artifact.you', text: 'Put three +1/+1 counters on target artifact you control. If it’s not a creature, it becomes a 0/0 Robot artifact creature.', do: [{ robotCounters: 3 }] }] })] }),
+    ] },
+
+  'Tezzeret, Master of Metal': { status: 'full', activated: [
+    L(1, '+1: Reveal cards from the top of your library until you reveal an artifact card. Put that card into your hand and the rest on the bottom of your library in a random order.', { do: [{ revealUntilToHand: ['Artifact'] }] }),
+    L(-3, '−3: Target opponent loses life equal to the number of artifacts you control.', { target: 'opponent', do: [{ loseLife: { forEach: 'artifact.you' }, to: 'target' }] }),
+    L(-8, '−8: Gain control of all artifacts and creatures target opponent controls.', { target: 'opponent', do: [{ gainAllFrom: true }] }),
+  ] },
+
+  'The Theorist, Jace Beleren': { status: 'full',
+    triggers: [{ on: 'opponentDrawStep', text: 'At the beginning of each opponent’s draw step, you draw a card.', do: [{ draw: 1 }] }],
+    activated: [
+      L(1, '+1: Create a 1/1 blue Illusion creature token.', { do: [{ createToken: token('Illusion', [1, 1], ['U'], 'Creature — Illusion') }] }),
+      L(-2, '−2: For each opponent, return up to one target artifact or creature that player controls to its owner’s hand.', { target: 'artifact|creature.notYou', upTo: 3, do: [{ bouncePerOpponent: true }] }),
+      L(-6, '−6: Draw three cards. Then put X +1/+1 counters on each creature you control, where X is the number of cards in your hand.', { do: [{ draw: 3 }, { addCounter: { forEach: 'hand' }, to: 'all:creature.you' }] }),
+    ] },
+
+  "Vivien, Nature's Avenger": { status: 'full', activated: [
+    L(1, '+1: Put three +1/+1 counters on up to one target creature.', { target: 'creature', upTo: 1, do: [{ addCounter: 3 }] }),
+    L(-1, '−1: Reveal cards from the top of your library until you reveal a creature card. Put that card into your hand and the rest on the bottom of your library in a random order.', { do: [{ revealUntilToHand: ['Creature'] }] }),
+    L(-6, '−6: Target creature gets +10/+10 and gains trample until end of turn.', { target: 'creature', do: [{ pump: [10, 10] }, { grantKeyword: 'trample' }] }),
+  ] },
+
+  'Vraska, Regal Gorgon': { status: 'full', activated: [
+    L(2, '+2: Put a +1/+1 counter on up to one target creature. That creature gains menace until end of turn.', { target: 'creature', upTo: 1, do: [{ addCounter: 1 }, { grantKeyword: 'menace' }] }),
+    L(-3, '−3: Destroy target creature.', { target: 'creature', do: [{ destroy: true }] }),
+    L(-10, '−10: For each creature card in your graveyard, put a +1/+1 counter on each creature you control.', { do: [{ addCounter: { forEach: 'card.creature.yourGraveyard' }, to: 'all:creature.you' }] }),
+  ] },
+
+  'Vronos, Masked Inquisitor': { status: 'full', activated: [
+    L(1, '+1: Up to two other target planeswalkers you control phase out at the beginning of the next end step.', { target: 'planeswalker.you.other', upTo: 2, do: [{ phaseOutAtEnd: true }] }),
+    L(-2, '−2: For each opponent, return up to one target nonland permanent that player controls to its owner’s hand.', { target: 'permanent.notYou.nonLand', upTo: 3, do: [{ bouncePerOpponent: true }] }),
+    L(-7, '−7: Target artifact you control becomes a 9/9 Construct artifact creature and gains vigilance, indestructible, and “This creature can’t be blocked.”', { target: 'artifact.you', do: [{ becomeConstruct: [9, 9] }] }),
+  ] },
+
+  'Will Kenrith': { status: 'full',
+    triggers: [{ on: 'etb', target: 'player', text: 'Partner with Rowan Kenrith (When this enters, target player may put Rowan Kenrith into their hand from their library, then shuffle.)', do: [{ partnerFetch: 'Rowan Kenrith' }] }],
+    activated: [
+      L(2, '+2: Until your next turn, up to two target creatures each have base power and toughness 0/3 and lose all abilities.', { target: 'creature', upTo: 2, do: [{ untilYourTurn: { animate: { pt: [0, 3] } } }, { untilYourTurn: { loseAll: true } }] }),
+      L(-2, '−2: Target player draws two cards. Until your next turn, instant, sorcery, and planeswalker spells that player casts cost {2} less to cast.', { target: 'player', do: [{ draw: 2, to: 'target' }, { emblem: { text: 'Until your next turn, instant, sorcery, and planeswalker spells you cast cost {2} less to cast.', untilYourTurn: true, static: [{ costLess: 2, spells: 'Instant|Sorcery|Planeswalker' }] }, to: 'target' }] }),
+      L(-8, '−8: Target player gets an emblem with “Whenever you cast an instant or sorcery spell, copy it. You may choose new targets for the copy.”', { target: 'player', do: [{ emblem: { text: 'Whenever you cast an instant or sorcery spell, copy it. You may choose new targets for the copy.', triggers: [{ on: 'youCastSpell', spell: 'spell.instantOrSorcery', text: 'Copy it. You may choose new targets for the copy.', do: [{ copyEventSpellN: 1 }] }] }, to: 'target' }] }),
+    ] },
+
 };
