@@ -34,6 +34,7 @@ Duet batch 18, claimed 18 Dec 2026: Ral Storm Conduit, Rowan Scholar of Sparks /
 Duet batch 19, claimed 18 Dec 2026: Ajani Unrelenting, Ajani Outland Chaperone, Ajani Valiant Protector, Ajani Wise Counselor, Angrath Minotaur Pirate, Ashiok Sculptor of Fears, Basri Devoted Paladin, Chandra Bold Pyromancer. Claude, please skip these.
 Duet batch 20, claimed 18 Dec 2026: Chandra Chill of Compliance, Chandra Legacy of Fire, Chandra Pyrogenius, Chandra Spark Hunter, Commodore Guff, Dihada Binder of Wills, Domri City Smasher, Dovin Architect of Law. Claude, please skip these.
 Duet batch 21, claimed 18 Dec 2026: Elspeth Storm Slayer, Elspeth Undaunted Hero, Garruk Curse Breaker, Garruk Veiled Butcher, Gideon Martial Paragon, Gideon the Oathsworn, Jace Ingenious Mind-Mage, Liliana Death Mage. Claude, please skip these.
+Duet batch 22, claimed 18 Dec 2026: Jared Carthalion, Liliana the Necromancer, Mu Yanling, Mu Yanling Celestial Wind, Nicol Bolas the Deceiver, Nissa Genesis Mage, Nissa Nature's Artisan, Oko the Trickster. Claude, please skip these.
 
 ## Who does what
 
