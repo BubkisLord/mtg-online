@@ -918,6 +918,8 @@ export function castFromTopBy(game, pid, o) {
 export function playableFromExile(game, o, pid) {
   const pb = o?.playableBy;
   if (!pb || pb.pid !== pid) return false;
+  // "You may cast this card from exile as long as you control a Lukka planeswalker." (ifControl: 'Lukka')
+  if (pb.ifControl && !game.zones.battlefield.some((u) => { const x = game.objects.get(u); if (x?.controller !== pid) return false; const t = characteristics(game, x).type; return /\bPlaneswalker\b/.test(t) && new RegExp(`\\b${pb.ifControl}\\b`).test(t); })) return false;
   const n = game.turn?.number;
   if (pb.commanderAttack) return !!game.turn?.commanderAttacked?.[pid]; // Neriv: "during any turn you attacked with a commander"
   if (pb.whileExiled) return true; // "for as long as it remains exiled" (Hostage Taker)

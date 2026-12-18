@@ -518,4 +518,57 @@ export const PW_SCRIPTS_DUET = {
     L(-3, '−3: Distribute three +1/+1 counters among up to three target creatures. They gain vigilance until end of turn.', { target: 'creature', upTo: 3, do: [{ distributeCounters: 3 }, { grantKeyword: 'vigilance', to: 'target' }] }),
     L(-6, '−6: You get an emblem with “Whenever you cast a creature or planeswalker spell, target opponent gets two poison counters.”', { do: [emblem('Whenever you cast a creature or planeswalker spell, target opponent gets two poison counters.', { triggers: [{ on: 'youCastSpell', spell: ['spell.Creature', 'spell.Planeswalker'], target: 'opponent', text: 'Target opponent gets two poison counters.', do: [{ addPoison: 2, to: 'target' }] }] })] }),
   ] },
+
+  // ---- Duet batch 12
+  // −1: the Mask is a token Aura (enchant permanent, umbra armor: effects.js reads a token's text too)
+  'Estrid, the Masked': { status: 'full', activated: [
+    L(2, '+2: Untap each enchanted permanent you control.', { do: [{ untapEnchanted: true }] }),
+    L(-1, '−1: Create a white Aura enchantment token named Mask attached to another target permanent. The token has enchant permanent and umbra armor.', { target: 'permanent.other', do: [{ maskToken: true }] }),
+    L(-7, '−7: Mill seven cards. Return all non-Aura enchantment cards from your graveyard to the battlefield, then do the same for Aura cards.', { do: [{ estridReturn: true }] }),
+  ] },
+
+  // the static: layers.js yourTurnAnimate reads when.loyaltyAtLeast
+  'Grand Master of Flowers': { status: 'full', static: [{ animateSelf: { pt: [7, 7], types: ['Dragon', 'God'], keywords: ['flying', 'indestructible'] }, when: { loyaltyAtLeast: 7 } }], activated: [
+    L(1, '+1: Target creature without first strike, double strike, or vigilance can’t attack or block until your next turn.', { target: 'creature.nonfirst strike.nondouble strike.nonvigilance', do: [{ untilYourTurn: { cantAttack: true }, to: 'target' }, { cantBlockUntilYourTurn: true, to: 'target' }] }),
+    L(1, '+1: Search your library and/or graveyard for a card named Monk of the Open Hand, reveal it, and put it into your hand. If you search your library this way, shuffle.', { do: [{ searchNamed: 'Monk of the Open Hand' }] }),
+  ] },
+
+  // +1: the creature cards stay castable from exile while you control a Lukka planeswalker (mana.js ifControl)
+  'Lukka, Coppercoat Outcast': { status: 'full', activated: [
+    L(1, '+1: Exile the top three cards of your library. Creature cards exiled this way gain “You may cast this card from exile as long as you control a Lukka planeswalker.”', { do: [{ exileTopPlayable: { n: 3, kinds: ['Creature'], whileExiled: true, ifControl: 'Lukka' } }] }),
+    L(-2, '−2: Exile target creature you control, then reveal cards from the top of your library until you reveal a creature card with greater mana value. Put that card onto the battlefield and the rest on the bottom of your library in a random order.', { target: 'creature.you', do: [{ lukkaDig: true }] }),
+    L(-7, '−7: Each creature you control deals damage equal to its power to each opponent.', { do: [{ creaturesHitOpponents: true }] }),
+  ] },
+
+  // −2: a this-turn trigger that acts once (triggers.js oncePerTurn on an emblem's trigger)
+  'Vivien, Monsters\' Advocate': { status: 'full', static: [{ seeTop: true }, { castFromTop: { creature: true } }], activated: [
+    L(1, '+1: Create a 3/3 green Beast creature token. Put your choice of a reach counter, a vigilance counter, or a trample counter on it.', { do: [{ tokenCounterChoice: { token: token('Beast', [3, 3], ['G'], 'Creature — Beast'), kinds: ['reach', 'vigilance', 'trample'] } }] }),
+    L(-2, '−2: When you next cast a creature spell this turn, search your library for a creature card with lesser mana value, put it onto the battlefield, then shuffle.', { do: [{ emblemThisTurn: { text: 'When you next cast a creature spell this turn, search your library for a creature card with lesser mana value, put it onto the battlefield, then shuffle.', triggers: [{ on: 'youCastSpell', spell: ['spell.Creature'], oncePerTurn: true, text: 'Search your library for a creature card with lesser mana value, put it onto the battlefield, then shuffle.', do: [{ searchLesserCreature: true }] }] } }] }),
+  ] },
+
+  'Chandra, Dressed to Kill': { status: 'full', activated: [
+    L(1, '+1: Add {R}. Chandra deals 1 damage to up to one target player or planeswalker.', { target: 'player|planeswalker', upTo: 1, do: [{ addMana: '{R}' }, { damage: 1 }] }),
+    L(1, '+1: Exile the top card of your library. If it’s red, you may cast it this turn.', { do: [{ exileTopPlayable: { n: 1, red: true } }] }),
+    L(-7, '−7: Exile the top five cards of your library. You may cast red spells from among them this turn. You get an emblem with “Whenever you cast a red spell, this emblem deals X damage to any target, where X is the amount of mana spent to cast that spell.”', { do: [{ exileTopPlayable: { n: 5, red: true } }, emblem('Whenever you cast a red spell, this emblem deals X damage to any target, where X is the amount of mana spent to cast that spell.', { triggers: [{ on: 'youCastSpell', spell: ['spell.red'], target: 'any', text: 'This emblem deals X damage to any target, where X is the amount of mana spent to cast that spell.', do: [{ damage: { forEach: 'eventManaSpent' } }] }] })] }),
+  ] },
+
+  // compleated; −X: a card whose mana value isn't X does nothing
+  'Tamiyo, Compleated Sage': { status: 'full', activated: [
+    L(1, '+1: Tap up to one target artifact or creature. It doesn’t untap during its controller’s next untap step.', { target: 'artifact|creature', upTo: 1, do: [{ tap: true }, { skipNextUntap: true }] }),
+    X('−X: Exile target nonland permanent card with mana value X from your graveyard. Create a token that’s a copy of that card.', { target: 'card.yourGraveyard.permanentCard.nonland', do: [{ tamiyoCopy: true }] }),
+    L(-7, '−7: Create Tamiyo’s Notebook, a legendary colorless Book artifact token with “Spells you cast cost {2} less to cast” and “{T}: Draw a card.”', { do: [{ createToken: { name: 'Tamiyo’s Notebook', pt: null, colors: [], types: 'Legendary Token Artifact — Book', keywords: [], text: 'Spells you cast cost {2} less to cast.\n{T}: Draw a card.', script: { static: [{ costLess: 2, spells: '!Land' }], activated: [{ cost: '{T}', text: '{T}: Draw a card.', do: [{ draw: 1 }] }] } } }] }),
+  ] },
+
+  'Chandra, Hope\'s Beacon': { status: 'full', triggers: [{ on: 'youCastSpell', spell: ['spell.Instant', 'spell.Sorcery'], oncePerTurn: true, text: 'Whenever you cast an instant or sorcery spell, copy it. You may choose new targets for the copy. This ability triggers only once each turn.', do: [{ copyEventSpellN: 1 }] }], activated: [
+    L(2, '+2: Add two mana in any combination of colors.', { do: [{ addManaCombo: { n: 2 } }] }),
+    L(1, '+1: Exile the top five cards of your library. Until the end of your next turn, you may cast an instant or sorcery spell from among those exiled cards.', { do: [{ exileTopPlayable: { n: 5, kinds: ['Instant', 'Sorcery'], untilNext: true, group: true } }] }),
+    X('−X: Chandra deals X damage to each of up to two targets.', { target: 'any', upTo: 2, do: [{ damage: { forEach: 'X' } }] }),
+  ] },
+
+  // −7: the emblem's two rules are read in turns.js (untap step, draw step)
+  'Teferi, Who Slows the Sunset': { status: 'full', activated: [
+    L(1, '+1: Choose up to one target artifact, up to one target creature, and up to one target land. Untap the chosen permanents you control. Tap the chosen permanents you don’t control. You gain 2 life.', { target: 'artifact|creature|land', upTo: 3, do: [{ teferiTapUntap: true }, { gainLife: 2 }] }),
+    L(-2, '−2: Look at the top three cards of your library. Put one of them into your hand and the rest on the bottom of your library in any order.', { do: [{ dig: { n: 3, kinds: [], to: 'hand', rest: 'bottom', must: true } }] }),
+    L(-7, '−7: You get an emblem with “Untap all permanents you control during each opponent’s untap step” and “You draw a card during each opponent’s draw step.”', { do: [emblem('Untap all permanents you control during each opponent’s untap step. You draw a card during each opponent’s draw step.', { static: [{ untapOnOpponentsTurns: true }, { drawOnOpponentsDraw: true }] })] }),
+  ] },
 };

@@ -333,6 +333,9 @@ export function devotionTo(game, pid, colors) {
 // An animated permanent: a creature (and an artifact, if it says so) with its other types, the
 // creature types added, its new colours (if any) and keywords.
 function yourTurnAnimate(game, o) {
+  // "As long as ~ has seven or more loyalty counters on him, he's a 7/7 Dragon God creature" (Grand Master of Flowers):
+  // { animateSelf: {…}, when: { loyaltyAtLeast: 7 } }
+  if (o.counters?.loyalty > 0) { const lw = (scriptOf(game, o)?.static || []).find((s) => s.animateSelf && s.when?.loyaltyAtLeast); if (lw && o.counters.loyalty >= lw.when.loyaltyAtLeast) return lw.animateSelf; }
   if (game.turn?.active !== o.controller) return null;
   const own = (scriptOf(game, o)?.static || []).find((s) => s.animateSelf && s.when === 'yourTurn')?.animateSelf;
   if (own) return own;

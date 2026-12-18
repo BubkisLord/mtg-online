@@ -175,7 +175,7 @@ export function shieldStops(game, o) {
 export function regenStops(game, o, noRegen = false) {
   // Umbra armor (totem armor): "If enchanted creature would be destroyed, instead remove all damage from it
   // and destroy this Aura." Not regeneration, so "can't be regenerated" doesn't stop it.
-  const umbra = o && game.zones.battlefield.map((u) => game.objects.get(u)).find((a) => a.attachedTo === o.uid && !a.faceDown && /\b(Umbra|Totem) armor\b/i.test(game.card(a.card)?.text || ''));
+  const umbra = o && game.zones.battlefield.map((u) => game.objects.get(u)).find((a) => a.attachedTo === o.uid && !a.faceDown && /\b(Umbra|Totem) armor\b/i.test((a.card ? game.card(a.card)?.text : a.token?.text) || '')); // a token Aura too (Estrid's Mask)
   if (umbra) {
     o.damage = 0; o.deathtouched = false;
     game.emit('umbra', { uid: o.uid, text: `${game.cardName(umbra)} was destroyed instead of ${game.cardName(o)} (umbra armor).` }, { by: null, manual: false });

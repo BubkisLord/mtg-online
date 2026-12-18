@@ -111,6 +111,8 @@ function enterStep(game, step) {
   if (step === 'draw') {
     const skip = turn.number === 1 && turn.active === game.firstPlayer && !game.mode.firstPlayerDraws;
     if (!skip) drawCards(game, turn.active, 1, { by: turn.active });
+    // Teferi, Who Slows the Sunset's emblem: "You draw a card during each opponent's draw step."
+    for (const q of game.players || []) if (q.id !== turn.active && !q.lost && (q.emblems || []).some((e) => (e.static || []).some((s) => s.drawOnOpponentsDraw))) drawCards(game, q.id, 1, { by: q.id });
   }
   if (step === 'beginCombat') beginCombat(game);
   // The monarch draws a card at the beginning of their end step.
@@ -185,6 +187,8 @@ function beginTurn(game, pid) {
   // The untap step has no priority, so it happens and play moves straight on to upkeep.
   turn.step = 'untap';
   untapPermanents(game, pid, { untapStep: true });
+  // Teferi, Who Slows the Sunset's emblem: "Untap all permanents you control during each opponent's untap step."
+  for (const q of game.players || []) if (q.id !== pid && !q.lost && (q.emblems || []).some((e) => (e.static || []).some((s) => s.untapOnOpponentsTurns))) untapPermanents(game, q.id);
   enterStep(game, 'upkeep');
 }
 

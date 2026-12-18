@@ -777,8 +777,9 @@ export function settle(game) {
       // "This ability triggers only once each turn."
       if (t.def.oncePerTurn) {
         const o = game.objects.get(t.source), n = game.turn?.number;
-        if (o) {
-          const once = (o.onceTurns ||= {});
+        // an emblem's (no permanent): kept per player ("When you next cast a creature spell this turn", Vivien, Monsters' Advocate)
+        const once = o ? (o.onceTurns ||= {}) : t.def.emblem != null ? ((game.onceEmblem ||= {})[t.controller] ||= {}) : null;
+        if (once) {
           if (once[t.def.text] === n) return false;
           once[t.def.text] = n;
         }

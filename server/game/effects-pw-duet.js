@@ -769,4 +769,222 @@ export const PW_DUET_EFFECTS = {
     lib.splice(lib.indexOf(top), 1); lib.push(top);
     return `${p.name} revealed ${name} and put it on the bottom`;
   },
+
+  // ---- Duet batch 12
+  // Estrid, the Masked +2: "Untap each enchanted permanent you control." { untapEnchanted: true }
+  untapEnchanted(game, ctx) {
+    const field = game.zones.battlefield.map((u) => game.objects.get(u));
+    const list = field.filter((o) => o.controller === ctx.controller && o.tapped && field.some((a) => a.attachedTo === o.uid && /\bAura\b/.test(characteristics(game, a).type)));
+    for (const o of list) { o.tapped = false; record(game, { type: 'untapped', uid: o.uid, controller: o.controller }); }
+    return list.length ? `${game.playerName(ctx.controller)} untapped ${list.map((o) => game.cardName(o)).join(', ')}` : 'no enchanted permanent to untap';
+  },
+  // Estrid, the Masked −1: "Create a white Aura enchantment token named Mask attached to another target permanent.
+  // The token has enchant permanent and umbra armor." { maskToken: true }
+  maskToken(game, ctx) {
+    const t = (ctx.targets || []).map((x) => game.objects.get(x)).find((o) => o?.zone === 'battlefield');
+    if (!t) return null;
+    const from = (game.trig ||= []).length;
+    EFFECTS.createToken(game, ctx, { name: 'Mask', pt: null, colors: ['W'], types: 'Token Enchantment — Aura', text: 'Enchant permanent\nUmbra armor', keywords: [], script: { aura: 'permanent' } }, {});
+    const made = game.trig.slice(from).find((e) => e.type === 'move' && e.to === 'battlefield' && e.token);
+    const o = made && game.objects.get(made.newUid);
+    if (!o) return null;
+    o.attachedTo = t.uid;
+    return `${game.playerName(ctx.controller)} created a Mask token attached to ${game.cardName(t)}`;
+  },
+  // Estrid, the Masked −7: "Mill seven cards. Return all non-Aura enchantment cards from your graveyard to the
+  // battlefield, then do the same for Aura cards." Each Aura is attached to a permanent it could enchant (asked
+  // when there's a choice); one with nothing to enchant stays in the graveyard. { estridReturn: true }
+  estridReturn(game, ctx) {
+    const p = playerOf(game, ctx.controller);
+    if (!p) return null;
+    const r = game.objects.get(ctx.stackUid)?.resolving || {};
+    if (!r.estrid) {
+      const said = [EFFECTS.mill(game, ctx, 7, { to: 'you' }), EFFECTS.reanimateAll(game, ctx, { filter: 'Enchantment', whose: 'you', non: ['Aura'] })];
+      const auras = zoneList(game, 'graveyard', p.id).filter((u) => /\bAura\b/.test(game.card(game.objects.get(u).card)?.type || ''));
+      r.estrid = { left: auras, said: said.filter(Boolean), placed: [], moved: [] };
+    }
+    const st = r.estrid;
+    const place = (a, host) => {
+      const name = game.cardName(a);
+      const { obj } = moveObject(game, a, 'battlefield', { by: null, quiet: true, controller: p.id });
+      if (!obj) return;
+      obj.attachedTo = host.uid;
+      st.moved.push(obj.uid);
+      st.placed.push(`${name} on ${game.cardName(host)}`);
+    };
+    if (st.asking) {
+      const a = game.objects.get(st.asking), host = game.objects.get([].concat(ctx.answer || [])[0]);
+      const ok = st.hosts.includes(host?.uid) && host.zone === 'battlefield';
+      if (a?.zone === 'graveyard') place(a, ok ? host : game.objects.get(st.hosts.find((u) => game.objects.get(u)?.zone === 'battlefield')) || null);
+      delete st.asking; delete st.hosts;
+    }
+    while (st.left.length) {
+      const a = game.objects.get(st.left.shift());
+      if (!a || a.zone !== 'graveyard') continue;
+      const card = game.card(a.card);
+      const filter = scriptByName(card.name, card)?.aura || auraFilterOf(card.text);
+      const hosts = game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => !st.moved.includes(o.uid) && matches(game, filter, o, { controller: p.id }));
+      if (!hosts.length) continue;
+      if (hosts.length === 1) { place(a, hosts[0]); continue; }
+      st.asking = a.uid; st.hosts = hosts.map((o) => o.uid);
+      return { wait: { pid: p.id, kind: 'resolve', must: true, prompt: `${ctx.name}: attach ${card.name} to which permanent?`, options: hosts.map((o) => ({ value: o.uid, label: `${game.cardName(o)} (${game.playerName(o.controller)})`, card: o.card })), min: 1, max: 1 } };
+    }
+    delete r.estrid;
+    return [...st.said, st.placed.length ? `returned ${st.placed.join(', ')}` : null].filter(Boolean).join('; ');
+  },
+  // Grand Master of Flowers +1: "Search your library and/or graveyard for a card named Monk of the Open Hand, reveal
+  // it, and put it into your hand. If you search your library this way, shuffle." { searchNamed: 'Monk of the Open Hand' }
+  searchNamed(game, ctx, name) {
+    const p = playerOf(game, ctx.controller);
+    if (!p) return null;
+    const pool = [...zoneList(game, 'library', p.id), ...zoneList(game, 'graveyard', p.id)].filter((u) => game.card(game.objects.get(u).card)?.name === name);
+    if (!ctx.answer) {
+      const opts = pool.map((u) => ({ value: u, label: `${name} (${game.objects.get(u).zone})`, card: game.objects.get(u).card }));
+      return { wait: { pid: p.id, kind: 'resolve', private: true, prompt: `${ctx.name}: search your library and graveyard for ${name}`, options: [...opts, { value: 'none', label: 'Find nothing' }], min: 1, max: 1 } };
+    }
+    const o = game.objects.get([].concat(ctx.answer)[0]);
+    if (!o || !pool.includes(o.uid)) { shuffleLibrary(game, p.id); return `${p.name} searched and found no ${name}`; }
+    const fromLib = o.zone === 'library';
+    moveObject(game, o, 'hand', { by: null, quiet: true });
+    if (fromLib) shuffleLibrary(game, p.id);
+    game.emit('reveal', { pid: p.id, card: o.card, text: `${p.name} revealed ${name} and put it into their hand.` }, { by: null, manual: false });
+    return `${p.name} put ${name} from their ${fromLib ? 'library' : 'graveyard'} into their hand`;
+  },
+  // "Exile the top N cards of your library. You may cast <some> of them …" (Lukka, Coppercoat Outcast; the
+  // Chandras): { exileTopPlayable: { n, kinds?: ['Creature'] (any of), red?, untilNext?, whileExiled?, group?, ifControl? } }
+  exileTopPlayable(game, ctx, spec) {
+    const p = playerOf(game, ctx.controller);
+    if (!p) return null;
+    const turn = game.turn?.number ?? 0;
+    const group = spec.group ? `${ctx.stackUid || ctx.source}:${turn}` : null;
+    const all = [], ok = [];
+    for (const u of zoneList(game, 'library', p.id).slice(0, spec.n || 1)) {
+      const { obj } = moveObject(game, game.objects.get(u), 'exile', { by: null, quiet: true });
+      if (!obj) continue;
+      const c = characteristics(game, obj), name = game.cardName(obj);
+      all.push(name);
+      if (spec.kinds && !spec.kinds.some((w) => new RegExp(`\\b${w}\\b`).test(c.type))) continue;
+      if (spec.red && !(c.colors || []).includes('R')) continue;
+      if (/\bLand\b/.test(c.type)) continue; // cast, not play
+      obj.playableBy = { pid: p.id, turn, castOnly: true, ...(spec.untilNext && { untilNext: true }), ...(spec.whileExiled && { whileExiled: true }), ...(group && { group }), ...(spec.ifControl && { ifControl: spec.ifControl }) };
+      ok.push(name);
+    }
+    if (!all.length) return `${p.name}'s library is empty`;
+    const when = spec.whileExiled ? `while they control a ${spec.ifControl || ''} planeswalker`.replace('  ', ' ') : spec.untilNext ? 'until the end of their next turn' : 'this turn';
+    return `${p.name} exiled ${all.join(', ')}${ok.length ? `; may cast ${spec.group ? 'one of ' : ''}${ok.join(', ')} ${when}` : ''}`;
+  },
+  // Lukka, Coppercoat Outcast −2: "Exile target creature you control, then reveal cards from the top of your library
+  // until you reveal a creature card with greater mana value. Put that card onto the battlefield and the rest on the
+  // bottom of your library in a random order." { lukkaDig: true }
+  lukkaDig(game, ctx) {
+    const p = playerOf(game, ctx.controller);
+    const t = (ctx.targets || []).map((x) => game.objects.get(x)).find((o) => o?.zone === 'battlefield');
+    if (!p || !t) return null;
+    const mv = manaValueOf(game, t), tName = game.cardName(t);
+    moveObject(game, t, 'exile', { by: null, quiet: true });
+    const lib = zoneList(game, 'library', p.id);
+    const seen = [];
+    let hit = null;
+    for (const u of [...lib]) {
+      const o = game.objects.get(u);
+      if (/\bCreature\b/.test(game.card(o.card)?.type || '') && manaValueOf(game, o) > mv) { hit = o; break; }
+      seen.push(u);
+    }
+    const names = [...seen.map((u) => game.cardName(game.objects.get(u))), ...(hit ? [game.cardName(hit)] : [])];
+    game.emit('reveal', { pid: p.id, text: `${p.name} revealed ${names.join(', ') || 'nothing'}.` }, { by: null, manual: false });
+    if (hit) moveObject(game, hit, 'battlefield', { by: null, quiet: true, controller: p.id });
+    for (const u of seen) lib.splice(lib.indexOf(u), 1);
+    const rest = [...seen];
+    for (let i = rest.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [rest[i], rest[j]] = [rest[j], rest[i]]; }
+    lib.push(...rest);
+    return `${p.name} exiled ${tName}${hit ? ` and put ${game.cardName(hit)} onto the battlefield` : ' and revealed no creature with greater mana value'}; ${rest.length} to the bottom`;
+  },
+  // Lukka, Coppercoat Outcast −7: "Each creature you control deals damage equal to its power to each opponent."
+  // { creaturesHitOpponents: true }
+  creaturesHitOpponents(game, ctx) {
+    const mine = game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => o.controller === ctx.controller && characteristics(game, o).creature);
+    const opps = game.players.filter((q) => q.id !== ctx.controller && !q.lost);
+    const out = [];
+    for (const o of mine) {
+      const n = characteristics(game, o).power || 0;
+      if (n > 0) for (const q of opps) dealDamage(game, o, q.id, n, ctx);
+      if (n > 0) out.push(`${game.cardName(o)} ${n}`);
+    }
+    return out.length ? `each opponent was dealt damage: ${out.join(', ')}` : 'no creature had power to deal damage';
+  },
+  // Vivien, Monsters' Advocate +1: "Create a 3/3 green Beast creature token. Put your choice of a reach counter, a
+  // vigilance counter, or a trample counter on it." { tokenCounterChoice: { token, kinds } }
+  tokenCounterChoice(game, ctx, spec) {
+    const r = game.objects.get(ctx.stackUid)?.resolving || {};
+    if (!r.tcc) {
+      const from = (game.trig ||= []).length;
+      EFFECTS.createToken(game, ctx, spec.token, {});
+      const made = game.trig.slice(from).find((e) => e.type === 'move' && e.to === 'battlefield' && e.token);
+      if (!made) return null;
+      r.tcc = made.newUid;
+      return { wait: { pid: ctx.controller, kind: 'resolve', must: true, prompt: `${ctx.name}: which counter on the ${spec.token.name}?`, options: spec.kinds.map((k) => ({ value: k, label: `A ${k} counter` })), min: 1, max: 1 } };
+    }
+    const o = game.objects.get(r.tcc);
+    delete r.tcc;
+    const k = spec.kinds.includes([].concat(ctx.answer || [])[0]) ? [].concat(ctx.answer)[0] : spec.kinds[0];
+    if (!o || o.zone !== 'battlefield') return null;
+    putCounters(game, o, k, 1, ctx.controller);
+    return `${game.playerName(ctx.controller)} created a 3/3 ${spec.token.name} with a ${k} counter`;
+  },
+  // Vivien, Monsters' Advocate −2 (its emblem-like trigger): "search your library for a creature card with lesser
+  // mana value, put it onto the battlefield, then shuffle." { searchLesserCreature: true }
+  searchLesserCreature(game, ctx) {
+    const r = game.objects.get(ctx.stackUid)?.resolving || {};
+    if (r.lesserMv == null) { const sp = game.objects.get(ctx.event?.uid); r.lesserMv = sp ? manaValueOf(game, sp) : 0; }
+    const said = EFFECTS.search(game, ctx, { type: 'Creature', mvLe: r.lesserMv - 1, to: 'battlefield' });
+    if (!said?.wait) delete r.lesserMv;
+    return said;
+  },
+  // Tamiyo, Compleated Sage −X: "Exile target nonland permanent card with mana value X from your graveyard. Create a
+  // token that's a copy of that card." (A card whose mana value isn't X is an illegal target: nothing happens.)
+  // { tamiyoCopy: true }
+  tamiyoCopy(game, ctx) {
+    const t = (ctx.targets || []).map((x) => game.objects.get(x)).find((o) => o?.zone === 'graveyard');
+    if (!t) return null;
+    const x = game.objects.get(ctx.stackUid)?.x || 0, mv = manaValueOf(game, t), name = game.cardName(t);
+    if (mv !== x) return `${name} has mana value ${mv}, not ${x}: nothing happens`;
+    const from = (game.trig ||= []).length;
+    EFFECTS.copyToken(game, ctx, 1, { to: 'target', fromGraveyard: true });
+    const made = game.trig.slice(from).find((e) => e.type === 'move' && e.to === 'battlefield' && e.token);
+    const copy = made && game.objects.get(made.newUid);
+    const card = game.card(t.card);
+    if (copy && /\bPlaneswalker\b/.test(card?.type || '') && Number(card.loyalty) > 0) putCounters(game, copy, 'loyalty', Number(card.loyalty), ctx.controller, { replace: false });
+    moveObject(game, t, 'exile', { by: null, quiet: true });
+    return `${game.playerName(ctx.controller)} exiled ${name} and created a token copy of it`;
+  },
+  // Teferi, Who Slows the Sunset +1: "Choose up to one target artifact, up to one target creature, and up to one
+  // target land. Untap the chosen permanents you control. Tap the chosen permanents you don't control." The targets
+  // (up to three) must fit one kind each. { teferiTapUntap: true }
+  teferiTapUntap(game, ctx) {
+    const list = (ctx.targets || []).map((x) => game.objects.get(x)).filter((o) => o?.zone === 'battlefield');
+    const kinds = ['Artifact', 'Creature', 'Land'];
+    const fits = (o, k) => new RegExp(`\\b${k}\\b`).test(characteristics(game, o).type);
+    // the largest set of targets that can each take a different kind
+    const take = (i, used) => {
+      if (i >= list.length) return [];
+      let best = take(i + 1, used);
+      for (const k of kinds) if (!used.has(k) && fits(list[i], k)) { const r = [list[i], ...take(i + 1, new Set([...used, k]))]; if (r.length > best.length) best = r; }
+      return best;
+    };
+    const out = [];
+    for (const o of take(0, new Set())) {
+      if (o.controller === ctx.controller) { if (o.tapped) { o.tapped = false; record(game, { type: 'untapped', uid: o.uid, controller: o.controller }); } out.push(`untapped ${game.cardName(o)}`); }
+      else { o.tapped = true; out.push(`tapped ${game.cardName(o)}`); }
+    }
+    return out.length ? `${game.playerName(ctx.controller)} ${out.join(', ')}` : null;
+  },
 };
+
+// "Enchant creature you control" → 'creature.you' (an Aura with no script)
+function auraFilterOf(text) {
+  const m = /^Enchant ([a-z ]+?)(?: you control)?$/im.exec(text || '');
+  if (!m) return 'permanent';
+  const w = m[1].trim().split(' ').pop();
+  const kind = { creature: 'creature', permanent: 'permanent', land: 'land', artifact: 'artifact', enchantment: 'enchantment', planeswalker: 'planeswalker' }[w] || 'permanent';
+  return /you control$/im.test(m[0]) ? `${kind}.you` : kind;
+}
