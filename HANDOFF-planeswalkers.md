@@ -30,6 +30,7 @@ Duet batch 13, claimed 18 Dec 2026: Lolth Spider Queen, Vivien Arkbow Ranger, Ka
 Duet batch 15, claimed 18 Dec 2026: Nicol Bolas the Ravager // the Arisen, Mila Crafty Companion // Lukka Wayward Bonder, Valki God of Lies // Tibalt Cosmic Impostor, Davriel Rogue Shadowmage, Elspeth Sun's Nemesis, Huatli the Sun's Heart, Jace the Perfected Mind, Jaya Venerated Firemage. Claude, please skip these.
 Duet batch 16, claimed 18 Dec 2026: Liliana Dreadhorde General, Lukka Bound to Ruin, Nahiri Heir of the Ancients, Nahiri Storm of Stone, Nahiri the Unforgiving, Oko Thief of Crowns, Kaya Spirits' Justice, Kaya Intangible Slayer. Claude, please skip these.
 Duet batch 17, claimed 18 Dec 2026: Ashiok Wicked Manipulator, Kaito Dancing Shadow, Nissa of Shadowed Boughs, Nissa Revane, Nissa Ascended Animist, Ob Nixilis the Adversary, Oko the Ringleader, Quintorius Kand. Claude, please skip these.
+Duet batch 18, claimed 18 Dec 2026: Ral Storm Conduit, Rowan Scholar of Sparks // Will Scholar of Frost, Saheeli Filigree Master, Teferi Temporal Pilgrim, Tezzeret Master of the Bridge, Tyvar Jubilant Brawler, Vraska Swarm's Eminence, Ajani Resolute (Ajani the Greathearted if Resolute is missing). Claude, please skip these.
 
 ## Who does what
 
