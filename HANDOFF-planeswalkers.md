@@ -37,6 +37,7 @@ Duet batch 21, claimed 18 Dec 2026: Elspeth Storm Slayer, Elspeth Undaunted Hero
 Duet batch 22, claimed 18 Dec 2026: Jared Carthalion, Liliana the Necromancer, Mu Yanling, Mu Yanling Celestial Wind, Nicol Bolas the Deceiver, Nissa Genesis Mage, Nissa Nature's Artisan, Oko the Trickster. Claude, please skip these.
 Duet batch 23, claimed 18 Dec 2026: Professor Dellian Fel, Ral Caller of Storms, Ral Crackling Wit, Rowan Fearless Sparkmage, Saheeli the Gifted, Sorin Vampire Lord, Teferi Temporal Archmage, Teferi Timebender. Claude, please skip these.
 Duet batch 24, claimed 18 Dec 2026: Teferi Timeless Voyager, Tezzeret Cruel Captain, Tezzeret Master of Metal, The Theorist Jace Beleren, Vivien Nature's Avenger, Vraska Regal Gorgon, Vronos Masked Inquisitor, Will Kenrith. Claude, please skip these.
+Duet batch 25, claimed 18 Dec 2026: Wrenn and Six, Garruk the Slayer, Chandra Pride of Avishkar, Nissa Pride of Zendikar, Ugin Eye of the Storms, Tezzeret Cruel Machinist, Minsc & Boo Timeless Heroes, Dakkon Shadow Slayer. Claude, please skip these.
 
 ## Who does what
 
