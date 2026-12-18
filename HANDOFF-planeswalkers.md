@@ -32,6 +32,7 @@ Duet batch 16, claimed 18 Dec 2026: Liliana Dreadhorde General, Lukka Bound to R
 Duet batch 17, claimed 18 Dec 2026: Ashiok Wicked Manipulator, Kaito Dancing Shadow, Nissa of Shadowed Boughs, Nissa Revane, Nissa Ascended Animist, Ob Nixilis the Adversary, Oko the Ringleader, Quintorius Kand. Claude, please skip these.
 Duet batch 18, claimed 18 Dec 2026: Ral Storm Conduit, Rowan Scholar of Sparks // Will Scholar of Frost, Saheeli Filigree Master, Teferi Temporal Pilgrim, Tezzeret Master of the Bridge, Tyvar Jubilant Brawler, Vraska Swarm's Eminence, Ajani Resolute (Ajani the Greathearted if Resolute is missing). Claude, please skip these.
 Duet batch 19, claimed 18 Dec 2026: Ajani Unrelenting, Ajani Outland Chaperone, Ajani Valiant Protector, Ajani Wise Counselor, Angrath Minotaur Pirate, Ashiok Sculptor of Fears, Basri Devoted Paladin, Chandra Bold Pyromancer. Claude, please skip these.
+Duet batch 20, claimed 18 Dec 2026: Chandra Chill of Compliance, Chandra Legacy of Fire, Chandra Pyrogenius, Chandra Spark Hunter, Commodore Guff, Dihada Binder of Wills, Domri City Smasher, Dovin Architect of Law. Claude, please skip these.
 
 ## Who does what
 
