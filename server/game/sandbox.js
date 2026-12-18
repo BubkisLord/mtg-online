@@ -329,7 +329,7 @@ export const SANDBOX = {
     }
     let paid = 'its cost is unknown, so nothing was paid';
     // the permanents whose mana paid for it: tapped now, or tapped this step for mana now spent from the pool
-    let spentFrom = [], colorsSpent = 0, manaSpent = 0, treasureSpent = false, opalSpent = false;
+    let spentFrom = [], colorsSpent = 0, manaSpent = 0, treasureSpent = false, opalSpent = false, phyLife = 0;
     let reminders = [];
     if (card) {
       let costStr = rebound ? '{0}' : kicked ? kickedCost(alt?.cost ?? f?.cost, kicker, kicked) : alt?.cost ?? null;
@@ -339,6 +339,7 @@ export const SANDBOX = {
       const price = costText(cost, x, tax);
       if (!payment) throw new GameError(`Not enough mana to cast ${name} (${price}${a.pay != null ? ' from the sources you picked' : ''})`);
       applyPayment(game, p, payment, o, face);
+      phyLife = payment.life || 0; // life paid for Phyrexian mana (compleated: zones.js)
       // "Flashback—{1}{U}, Pay 3 life" (checked with the alternative cost above)
       if (alt?.life) p.life -= alt.life;
       // web-slinging: return a tapped creature you control (a.webSling, or the cheapest) to its owner's hand
@@ -431,6 +432,7 @@ export const SANDBOX = {
     if (obj && alt?.alt === 'foretell') obj.foretold = true; // "if this spell was foretold"
     if (obj && alt?.alt === 'escape') obj.escaped = true; // "escapes with …" (zones.js)
     if (obj && kicked) obj.kicked = kicked;
+    if (obj && phyLife && /^Compleated\b/m.test(card?.text || '')) obj.compleatedLife = true; // compleated: "If life was paid, this planeswalker enters with two fewer loyalty counters."
     if (obj && sacWas && to === 'stack') obj.sacrificed = [sacWas];
     if (obj && (alt?.alt === 'flashback' || alt?.alt === 'aftermath' || alt?.alt === 'harmonize')) obj.flashback = true; // exiled as it leaves the stack
     // "Flashback—{3}{U}{R}, Exile X cards from your graveyard." (Summons of Saruman)
@@ -439,6 +441,8 @@ export const SANDBOX = {
     if (obj && exileAfterFree) obj.exileAfter = true; // "If that spell would be put into your graveyard, exile it instead"
     // Rebound: cast from a hand, it's exiled as it resolves (effects.js / stack.js)
     if (obj && to === 'stack' && from === 'hand' && (card?.keywords || []).some((k) => /^rebound$/i.test(k))) obj.rebound = true;
+    // "When you next cast an instant or sorcery spell from your hand this turn, it gains rebound." (p.reboundNext: that turn)
+    if (obj && to === 'stack' && from === 'hand' && p.reboundNext === game.turn?.number && /\b(Instant|Sorcery)\b/.test(f?.type || '')) { obj.rebound = true; delete p.reboundNext; }
     if (obj && webSlung) obj.webSlung = webSlung;
     if (obj && to === 'stack' && topHaste) obj.hasteOnEntry = game.turn?.number;
     if (obj && alt?.alt === 'evoke') obj.evoked = true;

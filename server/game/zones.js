@@ -137,7 +137,7 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
       // a planeswalker enters with its printed loyalty
       const card = game.card(obj.card);
       const printed = card?.faces?.[obj.face || 0] ?? card; // the face it enters as (a battle's loyalty and defence are on its face)
-      if (/\bPlaneswalker\b/.test(printed?.type || '') && /^\d+$/.test(String(printed.loyalty ?? ''))) { obj.counters.loyalty = Number(printed.loyalty); obj.loyaltySet = true; }
+      if (/\bPlaneswalker\b/.test(printed?.type || '') && /^\d+$/.test(String(printed.loyalty ?? ''))) { obj.counters.loyalty = Math.max(0, Number(printed.loyalty) - (from === 'stack' && old.compleatedLife ? 2 : 0)); obj.loyaltySet = true; } // compleated: two fewer if life was paid (sandbox.js)
       // a battle enters with its printed defence, protected by an opponent its controller chooses
       // (rule 310.11a; `enter.protector`, picked as it's cast), else the next one in turn order
       if (/\bBattle\b/.test(printed?.type || '') && /^\d+$/.test(String(printed.defense ?? ''))) {

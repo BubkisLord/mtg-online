@@ -14,7 +14,7 @@
 import { moveObject, zoneList, drawCards, shuffleLibrary, removeObject, newObject, creatureTypesOf, cleanType, searchOptions, searchPut, searchWords, setController, graveyardOptions, graveyardPut, becomeCopy } from './zones.js';
 import { afterSpell, castFaces, maxX, costText, parseCost, taxFor, timingProblem, manaSources, sourcesFor, solve, applyPayment, poolFor } from './mana.js';
 import { scriptByName } from '../cards/registry.js';
-import { characteristics, hasKeyword, isCreature, ringBearerOf, pacified } from './layers.js';
+import { characteristics, hasKeyword, isCreature, ringBearerOf, pacified, allStatics } from './layers.js';
 import { legalTargets, pickTargets, targetName, targetCount, xTargets, slotsStillLegal, canTarget } from './targets.js';
 import { checkIf, ask, record } from './triggers.js';
 import { matches, withAmounts, handCardFits, handCardWords, manaValueOf } from './targets-filter.js';
@@ -95,6 +95,9 @@ export function chooseTargets(game, o, script, wanted, controller = o.controller
 // ---------------- effects ----------------
 const pl = (game, pid) => { const p = game.playerById(pid); return p && !p.lost ? p : null; };
 const isPlayerId = (game, t) => typeof t === 'string' && !!game.playerById(t);
+// "Spells and abilities your opponents control can't cause you to discard cards or sacrifice permanents."
+// (Tamiyo, Collector of Tales: a static { noForcedLoss } of the player's own)
+const shielded = (game, ctx, pid) => pid !== ctx.controller && allStatics(game).some((s) => s.noForcedLoss && s.controller === pid);
 const objOf = (game, t) => (typeof t === 'string' ? game.objects.get(t) : t);
 
 // The objects or players an effect acts on.
@@ -853,15 +856,17 @@ export const EFFECTS = {
     }
     return eachPlayerPicks(game, ctx, pids, n, {
       options: (pid) => zoneList(game, 'hand', pid),
-      prompt: (k) => `${ctx.name}: put ${k === 1 ? 'a card' : `${k} cards`} from your hand on top of your library (the first you pick ends on top)`,
+      prompt: (k) => eff.bottom ? `${ctx.name}: put ${k === 1 ? 'a card' : `${k} cards`} from your hand on the bottom of your library` : `${ctx.name}: put ${k === 1 ? 'a card' : `${k} cards`} from your hand on top of your library (the first you pick ends on top)`,
       apply: (pid, picked) => {
-        for (const u of [...picked].reverse()) moveObject(game, game.objects.get(u), 'library', { index: 0, by: pid, quiet: true });
-        return `${game.playerName(pid)} put ${picked.length === 1 ? 'a card' : `${picked.length} cards`} from their hand on top of their library`;
+        // `bottom`: "put a card from your hand on the bottom of your library" (Mordenkainen +2)
+        if (eff.bottom) for (const u of picked) moveObject(game, game.objects.get(u), 'library', { index: -1, by: pid, quiet: true });
+        else for (const u of [...picked].reverse()) moveObject(game, game.objects.get(u), 'library', { index: 0, by: pid, quiet: true });
+        return `${game.playerName(pid)} put ${picked.length === 1 ? 'a card' : `${picked.length} cards`} from their hand on ${eff.bottom ? 'the bottom' : 'top'} of their library`;
       },
     });
   },
   discard(game, ctx, n, eff) {
-    const pids = who(game, ctx, eff.to || 'you').filter((t) => isPlayerId(game, t));
+    const pids = who(game, ctx, eff.to || 'you').filter((t) => isPlayerId(game, t) && !shielded(game, ctx, t));
     if (n === 'hand') { // "Discard your hand": all of it, no choice
       const out = [];
       for (const pid of pids) {
@@ -917,7 +922,7 @@ export const EFFECTS = {
   // "Each opponent sacrifices a creature" (an edict): { sacrificeEach: { filter, n } } with `to`
   // eachOpponent / eachPlayer / target. Each player picks from what they control.
   sacrificeEach(game, ctx, spec, eff) {
-    const pids = who(game, ctx, eff.to || 'eachOpponent').filter((t) => isPlayerId(game, t));
+    const pids = who(game, ctx, eff.to || 'eachOpponent').filter((t) => isPlayerId(game, t) && !shielded(game, ctx, t));
     return eachPlayerPicks(game, ctx, pids, spec.n || 1, {
       options: (pid) => game.zones.battlefield.filter((u) => { const o = game.objects.get(u); return o.controller === pid && matches(game, spec.filter, o, { controller: pid, source: ctx.source }); }),
       optional: !!eff.mark,

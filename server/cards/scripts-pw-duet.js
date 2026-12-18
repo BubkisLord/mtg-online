@@ -466,4 +466,56 @@ export const PW_SCRIPTS_DUET = {
     L(-2, '−2: Reveal the top four cards of your library. You may put a creature card and/or a land card from among them into your hand. Put the rest into your graveyard.', { do: [{ dig: { n: 4, kinds: [['Creature'], ['Land']], max: 2, oneEach: true, to: 'hand', rest: 'graveyard' } }] }),
     L(-8, '−8: You get an emblem with "Whenever a creature you control enters, you may have it fight target creature." Then create three 8/8 blue Octopus creature tokens.', { do: [emblem('Whenever a creature you control enters, you may have it fight target creature.', { triggers: [{ on: 'creatureEnters', filter: 'you', may: true, target: 'creature', text: 'You may have it fight target creature.', do: [{ fight: 'eventObject' }] }] }), { createToken: token('Octopus', [8, 8], ['U'], 'Creature — Octopus', [], { n: 3 }) }] }),
   ] },
+
+  // ---- Duet batch 11
+  // Compleated (Vraska, Ajani): life paid for the Phyrexian symbol makes it enter with two fewer loyalty (sandbox.js, zones.js)
+  'Vraska, Betrayal\'s Sting': { status: 'full', activated: [
+    L(0, '0: You draw a card and you lose 1 life. Proliferate.', { do: [{ draw: 1 }, { loseLife: 1, to: 'you' }, { proliferate: true }] }),
+    L(-2, '−2: Target creature becomes a Treasure artifact with “{T}, Sacrifice this artifact: Add one mana of any color” and loses all other card types and abilities.', { target: 'creature', do: [{ becomeTreasure: true }] }),
+    L(-9, '−9: If target player has fewer than nine poison counters, they get a number of poison counters equal to the difference.', { target: 'player', do: [{ poisonUpTo: 9 }] }),
+  ] },
+
+  // −2: the card is exiled face up (castable while it stays exiled when it’s a creature card)
+  'Vivien, Champion of the Wilds': { status: 'full', static: [{ flashFor: 'Creature' }], activated: [
+    L(1, '+1: Until your next turn, up to one target creature gains vigilance and reach.', { target: 'creature', upTo: 1, do: [{ untilYourTurn: { keyword: 'vigilance' }, to: 'target' }, { untilYourTurn: { keyword: 'reach' }, to: 'target' }] }),
+    L(-2, '−2: Look at the top three cards of your library. Exile one face down and put the rest on the bottom of your library in any order. For as long as it remains exiled, you may look at that card and you may cast it if it’s a creature card.', { do: [{ vivienExile: true }] }),
+  ] },
+
+  'Narset Transcendent': { status: 'full', activated: [
+    L(1, '+1: Look at the top card of your library. If it’s a noncreature, nonland card, you may reveal it and put it into your hand.', { do: [{ narsetTop: true }] }),
+    L(-2, '−2: When you next cast an instant or sorcery spell from your hand this turn, it gains rebound.', { do: [{ reboundNext: true }] }),
+    L(-9, '−9: You get an emblem with “Your opponents can’t cast noncreature spells.”', { do: [emblem('Your opponents can’t cast noncreature spells.', { static: [{ opponentsNoNoncreature: true }] })] }),
+  ] },
+
+  // the static covers discard and “sacrifices” effects (effects.js discard, sacrificeEach); +1 offers the names of the nonland cards you own
+  'Tamiyo, Collector of Tales': { status: 'full', static: [{ noForcedLoss: true }], activated: [
+    L(1, '+1: Choose a nonland card name, then reveal the top four cards of your library. Put all cards with the chosen name from among them into your hand and the rest into your graveyard.', { do: [{ tamiyoName: true }] }),
+    L(-3, '−3: Return target card from your graveyard to your hand.', { target: 'card.yourGraveyard', do: [{ toHand: true }] }),
+  ] },
+
+  'Mordenkainen': { status: 'full', activated: [
+    L(2, '+2: Draw two cards, then put a card from your hand on the bottom of your library.', { do: [{ draw: 2 }, { putBack: 1, bottom: true }] }),
+    L(-2, '−2: Create a blue Dog Illusion creature token with “This token’s power and toughness are each equal to twice the number of cards in your hand.”', { do: [{ createToken: { name: 'Dog Illusion', pt: [0, 0], colors: ['U'], types: 'Token Creature — Dog Illusion', keywords: [], text: 'This token’s power and toughness are each equal to twice the number of cards in your hand.', script: { cdaPt: { count: 'hand', times: 2 } } } }] }),
+    L(-10, '−10: Exchange your hand and library, then shuffle. You get an emblem with “You have no maximum hand size.”', { do: [{ swapHandLibrary: true }, emblem('You have no maximum hand size.', { static: [{ noMaxHandSize: true }] })] }),
+  ] },
+
+  'Jaya, Fiery Negotiator': { status: 'full', activated: [
+    L(1, '+1: Create a 1/1 red Monk creature token with prowess.', { do: [{ createToken: token('Monk', [1, 1], ['R'], 'Creature — Monk', ['prowess']) }] }),
+    L(-1, '−1: Exile the top two cards of your library. Choose one of them. You may play that card this turn.', { do: [{ exileTwoPlayOne: true }] }),
+    L(-2, '−2: Choose target creature an opponent controls. Whenever you attack this turn, Jaya deals damage equal to the number of attacking creatures to that creature.', { target: 'creature.notYou', do: [{ jayaMark: true }] }),
+    L(-8, '−8: You get an emblem with “Whenever you cast a red instant or sorcery spell, copy it twice. You may choose new targets for the copies.”', { do: [emblem('Whenever you cast a red instant or sorcery spell, copy it twice. You may choose new targets for the copies.', { triggers: [{ on: 'youCastSpell', spell: ['spell.Instant.red', 'spell.Sorcery.red'], text: 'Copy it twice. You may choose new targets for the copies.', do: [{ copyEventSpellN: 2 }] }] })] }),
+  ] },
+
+  // 0: with no target chosen, Kaya exiles herself
+  'Kaya, Ghost Assassin': { status: 'full', activated: [
+    L(0, '0: Exile Kaya or up to one target creature. Return that card to the battlefield under its owner’s control at the beginning of your next upkeep. You lose 2 life.', { target: 'creature', upTo: 1, do: [{ kayaBlink: true }, { loseLife: 2, to: 'you' }] }),
+    L(-1, '−1: Each opponent loses 2 life and you gain 2 life.', { do: [{ loseLife: 2, to: 'eachOpponent' }, { gainLife: 2 }] }),
+    L(-2, '−2: Each opponent discards a card and you draw a card.', { do: [{ discard: 1, to: 'eachOpponent' }, { draw: 1 }] }),
+  ] },
+
+  'Ajani, Sleeper Agent': { status: 'full', activated: [
+    L(1, '+1: Reveal the top card of your library. If it’s a creature or planeswalker card, put it into your hand. Otherwise, you may put it on the bottom of your library.', { do: [{ ajaniTop: true }] }),
+    L(-3, '−3: Distribute three +1/+1 counters among up to three target creatures. They gain vigilance until end of turn.', { target: 'creature', upTo: 3, do: [{ distributeCounters: 3 }, { grantKeyword: 'vigilance', to: 'target' }] }),
+    L(-6, '−6: You get an emblem with “Whenever you cast a creature or planeswalker spell, target opponent gets two poison counters.”', { do: [emblem('Whenever you cast a creature or planeswalker spell, target opponent gets two poison counters.', { triggers: [{ on: 'youCastSpell', spell: ['spell.Creature', 'spell.Planeswalker'], target: 'opponent', text: 'Target opponent gets two poison counters.', do: [{ addPoison: 2, to: 'target' }] }] })] }),
+  ] },
 };

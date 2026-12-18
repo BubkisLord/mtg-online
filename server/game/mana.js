@@ -132,6 +132,8 @@ export function timingProblem(game, pid, card, f) {
   // while choosing blocks: that prompt is their window, see turns.js pauseAt.)
   if (card && f && pid === game.turn?.active && game.turn.step === 'blockers' && game.combat?.declared && blocksPending(game)) return 'once blockers are declared';
   // "Each opponent can cast spells only any time they could cast a sorcery." (Teferi, Time Raveler)
+  // "Your opponents can't cast noncreature spells." (Narset Transcendent's emblem: { opponentsNoNoncreature })
+  if (card && f && !/\bCreature\b/.test(f.type || '') && allStatics(game).some((s) => s.opponentsNoNoncreature && s.controller !== pid)) return "only once no opponent's emblem stops noncreature spells";
   const hush = card && f && allStatics(game).some((s) => s.opponentsSorceryOnly && s.controller !== pid);
   if (!hush && (!card || !f || /\bInstant\b/.test(f.type) || hasFlash(card))) return null;
   if (!card || !f) return null;

@@ -302,7 +302,7 @@ function compute(game, o) {
   const cda = !o.temp?.pt && !anim?.pt && !copyOf(o) && scriptPart(game, o, 'cdaPt');
   if (cda) {
     let n = 0;
-    if (!cdaReading.has(o.uid)) { cdaReading.add(o.uid); try { n = countOf(game, cda.count, { controller: o.controller, source: o.uid }); } finally { cdaReading.delete(o.uid); } }
+    if (!cdaReading.has(o.uid)) { cdaReading.add(o.uid); try { n = countOf(game, cda.count, { controller: o.controller, source: o.uid }) * (cda.times || 1); } finally { cdaReading.delete(o.uid); } }
     p = n; if (!cda.powerOnly) t = n; else if (t == null) t = 0;
   }
   const add = (dp, dt) => { if (p != null) p += dp; if (t != null) t += dt; };

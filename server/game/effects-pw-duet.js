@@ -1,7 +1,8 @@
 // Planeswalker effects added by Duet (see HANDOFF-planeswalkers.md). Merged into EFFECTS at the bottom of
 // effects.js, the same way effects-pw.js is.
 import { EFFECTS, who, dealDamage } from './effects.js';
-import { moveObject, setController, drawCards, newObject, zoneList } from './zones.js';
+import { moveObject, setController, drawCards, newObject, zoneList, shuffleLibrary } from './zones.js';
+import { characteristics } from './layers.js';
 import { scriptByName } from '../cards/registry.js';
 import { putCounters } from './counters.js';
 import { matches, countOf, manaValueOf } from './targets-filter.js';
@@ -568,5 +569,204 @@ export const PW_DUET_EFFECTS = {
       if (o.tapped) { o.tapped = false; out.push(game.cardName(o)); }
     }
     return out.length ? `untapped ${out.join(', ')}` : null;
+  },
+
+  // ---- batch 11
+
+  // Vraska, Betrayal's Sting −2: "Target creature becomes a Treasure artifact with "{T}, Sacrifice this artifact:
+  // Add one mana of any color" and loses all other card types and abilities." For good: it shows as a Treasure
+  // (o.copied, the way a "becomes a copy" does) that keeps its name and colours. { becomeTreasure: true }
+  becomeTreasure(game, ctx, _v, eff) {
+    const list = who(game, ctx, eff.to || 'target').map((t) => (typeof t === 'string' ? game.objects.get(t) : t)).filter((o) => o?.zone === 'battlefield');
+    for (const o of list) {
+      const name = game.cardName(o), colors = characteristics(game, o).colors || [];
+      if (o.temp?.copied) delete o.temp.copied;
+      if (o.untilTurn) o.untilTurn = o.untilTurn.filter((e) => !e.copied && !e.animate);
+      o.addTypes = null; o.keywordsKept = null;
+      o.copied = { card: null, face: 0, name, token: { name, types: 'Artifact — Treasure', text: '{T}, Sacrifice this artifact: Add one mana of any color.', script: { manaSac: { tap: true } }, colors, keywords: [] } };
+    }
+    return list.length ? `${list.map((o) => game.cardName(o)).join(', ')} became a Treasure` : null;
+  },
+  // Vraska, Betrayal's Sting −9: "If target player has fewer than nine poison counters, they get a number of
+  // poison counters equal to the difference." { poisonUpTo: 9 }
+  poisonUpTo(game, ctx, n, eff) {
+    const out = [];
+    for (const t of who(game, ctx, eff.to || 'target')) {
+      const p = playerOf(game, t);
+      if (!p || (p.poison || 0) >= n) continue;
+      p.poison = n;
+      out.push(`${p.name} now has ${n} poison counters`);
+    }
+    return out.join(', ') || null;
+  },
+  // "Target player gets two poison counters." { addPoison: 2, to }
+  addPoison(game, ctx, n, eff) {
+    const out = [];
+    for (const t of who(game, ctx, eff.to || 'target')) {
+      const p = playerOf(game, t);
+      if (!p) continue;
+      p.poison = (p.poison || 0) + n;
+      out.push(`${p.name} got ${n} poison counter${n === 1 ? '' : 's'} (${p.poison})`);
+    }
+    return out.join(', ') || null;
+  },
+  // Vivien, Champion of the Wilds −2: "Look at the top three cards of your library. Exile one face down and put
+  // the rest on the bottom of your library in any order. For as long as it remains exiled, you may look at that
+  // card and you may cast it if it's a creature card." Exiled face up here (the table hides nothing in exile it
+  // shows its owner), castable while it stays there when it's a creature card. { vivienExile: true }
+  vivienExile(game, ctx) {
+    const p = playerOf(game, ctx.controller);
+    if (!p) return null;
+    const lib = zoneList(game, 'library', p.id);
+    const top = lib.slice(0, 3);
+    if (!top.length) return `${p.name}'s library is empty`;
+    if (!ctx.answer && top.length > 1) return { wait: { pid: p.id, kind: 'resolve', private: true, must: true, prompt: `${ctx.name}: exile one of these (you may cast it later if it's a creature card); the rest go to the bottom.`, options: top.map((u) => ({ value: u, label: game.cardName(game.objects.get(u)), card: game.objects.get(u).card })), min: 1, max: 1 } };
+    const pick = top.includes([].concat(ctx.answer || [])[0]) ? [].concat(ctx.answer)[0] : top[0];
+    const creature = /\bCreature\b/.test(game.card(game.objects.get(pick).card)?.type || '');
+    const { obj } = moveObject(game, game.objects.get(pick), 'exile', { by: null, quiet: true });
+    if (obj && creature) obj.playableBy = { pid: p.id, turn: game.turn?.number, whileExiled: true, castOnly: true };
+    for (const u of top.filter((x) => x !== pick && game.objects.get(x)?.zone === 'library')) { lib.splice(lib.indexOf(u), 1); lib.push(u); }
+    return `${p.name} exiled a card from the top three${creature ? ' (a creature: castable while it stays exiled)' : ''} and put the rest on the bottom`;
+  },
+  // Narset Transcendent +1: "Look at the top card of your library. If it's a noncreature, nonland card, you may
+  // reveal it and put it into your hand." (otherwise it stays on top) { narsetTop: true }
+  narsetTop(game, ctx) {
+    const p = playerOf(game, ctx.controller);
+    if (!p) return null;
+    const top = zoneList(game, 'library', p.id)[0];
+    if (!top) return `${p.name}'s library is empty`;
+    const o = game.objects.get(top), name = game.cardName(o);
+    if (/\b(Creature|Land)\b/.test(game.card(o.card)?.type || '')) return `${p.name} looked at the top card of their library and left it there`;
+    if (!ctx.answer) return { wait: { pid: p.id, kind: 'resolve', private: true, prompt: `${ctx.name}: the top card is ${name}. Reveal it and put it into your hand?`, options: [{ value: 'take', label: `Take ${name}`, card: o.card, primary: true }, { value: 'leave', label: 'Leave it on top' }], min: 1, max: 1 } };
+    if ([].concat(ctx.answer)[0] !== 'take') return `${p.name} looked at the top card of their library and left it there`;
+    moveObject(game, o, 'hand', { by: null, quiet: true });
+    game.emit('reveal', { pid: p.id, card: o.card, text: `${p.name} revealed ${name} and put it into their hand.` }, { by: null, manual: false });
+    return `${p.name} put ${name} into their hand`;
+  },
+  // Narset Transcendent −2: "When you next cast an instant or sorcery spell from your hand this turn, it gains
+  // rebound." (sandbox.js reads p.reboundNext) { reboundNext: true }
+  reboundNext(game, ctx) {
+    const p = playerOf(game, ctx.controller);
+    if (!p) return null;
+    p.reboundNext = game.turn?.number ?? 0;
+    return `${p.name}'s next instant or sorcery spell from their hand this turn gains rebound`;
+  },
+  // Tamiyo, Collector of Tales +1: "Choose a nonland card name, then reveal the top four cards of your library.
+  // Put all cards with the chosen name from among them into your hand and the rest into your graveyard."
+  // The names offered are the nonland cards the player owns (any name could be chosen; others never hit).
+  // { tamiyoName: true }
+  tamiyoName(game, ctx) {
+    const p = playerOf(game, ctx.controller);
+    if (!p) return null;
+    if (!ctx.answer) {
+      const names = new Set();
+      for (const o of game.objects.values()) {
+        if (o.owner !== p.id || o.token || !o.card) continue;
+        const c = game.card(o.card);
+        if (c && !/\bLand\b/.test(c.type || '')) names.add(c.name);
+      }
+      const list = [...names].sort();
+      if (list.length) return { wait: { pid: p.id, kind: 'resolve', prompt: `${ctx.name}: choose a nonland card name`, options: list.map((n) => ({ value: n, label: n })), min: 1, max: 1 } };
+    }
+    const name = [].concat(ctx.answer || [])[0] || null;
+    const top = zoneList(game, 'library', p.id).slice(0, 4);
+    if (!top.length) return `${p.name}'s library is empty`;
+    const seen = top.map((u) => game.cardName(game.objects.get(u)));
+    game.emit('reveal', { pid: p.id, text: `${p.name} named ${name || 'nothing'} and revealed ${seen.join(', ')}.` }, { by: null, manual: false });
+    let hits = 0;
+    for (const u of top) {
+      const o = game.objects.get(u);
+      const hit = name && game.card(o.card)?.name === name;
+      if (hit) hits++;
+      moveObject(game, o, hit ? 'hand' : 'graveyard', { by: null, quiet: true });
+    }
+    return `${p.name} named ${name || 'nothing'}: ${hits} into their hand, ${top.length - hits} into their graveyard`;
+  },
+  // Mordenkainen −10: "Exchange your hand and library, then shuffle." { swapHandLibrary: true }
+  swapHandLibrary(game, ctx) {
+    const p = playerOf(game, ctx.controller);
+    if (!p) return null;
+    const hand = [...zoneList(game, 'hand', p.id)], lib = [...zoneList(game, 'library', p.id)];
+    for (const u of lib) moveObject(game, game.objects.get(u), 'hand', { by: null, quiet: true });
+    for (const u of hand) moveObject(game, game.objects.get(u), 'library', { by: null, quiet: true });
+    shuffleLibrary(game, p.id);
+    return `${p.name} exchanged their hand (${hand.length}) and library (${lib.length}), then shuffled`;
+  },
+  // Jaya, Fiery Negotiator −1: "Exile the top two cards of your library. Choose one of them. You may play that
+  // card this turn." { exileTwoPlayOne: true }
+  exileTwoPlayOne(game, ctx) {
+    const p = playerOf(game, ctx.controller);
+    if (!p) return null;
+    const r = game.objects.get(ctx.stackUid)?.resolving || {};
+    if (!r.jayaEx) {
+      const ex = [];
+      for (const u of zoneList(game, 'library', p.id).slice(0, 2)) { const { obj } = moveObject(game, game.objects.get(u), 'exile', { by: null, quiet: true }); if (obj) ex.push(obj.uid); }
+      r.jayaEx = ex;
+      if (!ex.length) return `${p.name}'s library is empty`;
+      if (ex.length > 1) return { wait: { pid: p.id, kind: 'resolve', must: true, prompt: `${ctx.name}: choose the card you may play this turn`, options: ex.map((u) => ({ value: u, label: game.cardName(game.objects.get(u)), card: game.objects.get(u).card })), min: 1, max: 1 } };
+    }
+    const ex = r.jayaEx;
+    delete r.jayaEx;
+    const pick = ex.includes([].concat(ctx.answer || [])[0]) ? [].concat(ctx.answer)[0] : ex[0];
+    const o = game.objects.get(pick);
+    if (!o || o.zone !== 'exile') return null;
+    o.playableBy = { pid: p.id, turn: game.turn?.number };
+    return `${p.name} exiled ${ex.map((u) => game.cardName(game.objects.get(u))).join(' and ')} and may play ${game.cardName(o)} this turn`;
+  },
+  // Jaya, Fiery Negotiator −2: "Choose target creature an opponent controls. Whenever you attack this turn, Jaya
+  // deals damage equal to the number of attacking creatures to that creature." A this-turn effect kept with the
+  // emblems whose youAttack trigger names the creature. { jayaMark: true }
+  jayaMark(game, ctx) {
+    const t = (ctx.targets || []).map((x) => game.objects.get(x)).find((o) => o?.zone === 'battlefield');
+    if (!t) return null;
+    const name = game.cardName(t);
+    EFFECTS.emblemThisTurn(game, ctx, { text: `Whenever you attack this turn, Jaya deals damage equal to the number of attacking creatures to ${name}.`,
+      triggers: [{ on: 'youAttack', text: `Jaya deals damage equal to the number of attacking creatures to ${name}.`, do: [{ attackersBurn: { uid: t.uid, source: ctx.source } }] }] });
+    return `whenever ${game.playerName(ctx.controller)} attacks this turn, Jaya deals damage to ${name}`;
+  },
+  attackersBurn(game, ctx, spec) {
+    const t = game.objects.get(spec.uid);
+    const n = ctx.event?.uids?.length || 0;
+    if (!t || t.zone !== 'battlefield' || !n) return null;
+    const src = game.objects.get(spec.source);
+    return dealDamage(game, src?.zone === 'battlefield' ? src : null, t.uid, n, ctx);
+  },
+  // Jaya's emblem: "Whenever you cast a red instant or sorcery spell, copy it twice. You may choose new targets
+  // for the copies." { copyEventSpellN: 2 }
+  copyEventSpellN(game, ctx, n) {
+    const p = playerOf(game, ctx.controller);
+    const spell = game.objects.get(ctx.event?.uid);
+    if (!p || !spell || spell.zone !== 'stack') return null;
+    const name = castFaces(game.card(spell.card))[spell.face || 0]?.name || game.cardName(spell);
+    for (let i = 0; i < (n || 1); i++) retarget(game, copyFor(game, spell, p, name), name);
+    return `${p.name} copied ${name} ${n === 2 ? 'twice' : `${n} times`}`;
+  },
+  // Kaya, Ghost Assassin 0: "Exile Kaya or up to one target creature. Return that card to the battlefield under its
+  // owner's control at the beginning of your next upkeep." With no target, Kaya goes. { kayaBlink: true }
+  kayaBlink(game, ctx) {
+    const t = (ctx.targets || []).map((x) => game.objects.get(x)).find((o) => o?.zone === 'battlefield');
+    const o = t || game.objects.get(ctx.source);
+    if (!o || o.zone !== 'battlefield') return null;
+    const name = game.cardName(o);
+    const { obj } = moveObject(game, o, 'exile', { by: null, quiet: true });
+    if (!obj || o.token) return `${name} was exiled`;
+    (game.delayed ||= []).push({ step: 'upkeep', afterTurn: game.turn?.number ?? 0, turnOf: ctx.controller, controller: ctx.controller, card: null, text: `${ctx.name}: return ${name} to the battlefield`, do: [{ returnFrom: { uid: obj.uid, from: 'exile', to: 'battlefield' } }] });
+    return `${name} was exiled until ${game.playerName(ctx.controller)}'s next upkeep`;
+  },
+  // Ajani, Sleeper Agent +1: "Reveal the top card of your library. If it's a creature or planeswalker card, put it
+  // into your hand. Otherwise, you may put it on the bottom of your library." { ajaniTop: true }
+  ajaniTop(game, ctx) {
+    const p = playerOf(game, ctx.controller);
+    if (!p) return null;
+    const lib = zoneList(game, 'library', p.id);
+    const top = lib[0];
+    if (!top) return `${p.name}'s library is empty`;
+    const o = game.objects.get(top), name = game.cardName(o);
+    if (!ctx.answer) game.emit('reveal', { pid: p.id, card: o.card, text: `${p.name} revealed ${name}.` }, { by: null, manual: false });
+    if (/\b(Creature|Planeswalker)\b/.test(game.card(o.card)?.type || '')) { moveObject(game, o, 'hand', { by: null, quiet: true }); return `${p.name} revealed ${name} and put it into their hand`; }
+    if (!ctx.answer) return { wait: { pid: p.id, kind: 'resolve', prompt: `${ctx.name}: put ${name} on the bottom of your library?`, options: [{ value: 'bottom', label: 'Put it on the bottom' }, { value: 'top', label: 'Leave it on top', primary: true }], min: 1, max: 1 } };
+    if ([].concat(ctx.answer)[0] !== 'bottom') return `${p.name} revealed ${name} and left it on top`;
+    lib.splice(lib.indexOf(top), 1); lib.push(top);
+    return `${p.name} revealed ${name} and put it on the bottom`;
   },
 };
