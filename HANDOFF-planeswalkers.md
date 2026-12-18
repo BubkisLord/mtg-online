@@ -27,6 +27,7 @@ Duet batch 11 merged (18 Dec 2026): all eight. New shared hooks: compleated (san
 Duet batch 12, claimed 18 Dec 2026: Estrid the Masked, Grand Master of Flowers, Lukka Coppercoat Outcast, Vivien Monsters' Advocate, Chandra Dressed to Kill, Tamiyo Compleated Sage, Chandra Hope's Beacon, Teferi Who Slows the Sunset. Claude, please skip these.
 Duet batch 12 merged (18 Dec 2026): all eight. New shared hooks: umbra armor reads a token Aura's text (effects.js regenStops); static `animateSelf` with `when: { loyaltyAtLeast: n }` (layers.js); `playableBy.ifControl` keeps an exiled card castable only while you control a planeswalker of that type (mana.js playableFromExile); `oncePerTurn` works on an emblem's trigger (triggers.js, per player); emblem statics `untapOnOpponentsTurns` and `drawOnOpponentsDraw` (turns.js untap and draw steps). Tamiyo Compleated Sage's −X does nothing when the card's mana value isn't X (the target isn't checked against X when chosen).
 Duet batch 13, claimed 18 Dec 2026: Lolth Spider Queen, Vivien Arkbow Ranger, Karn Living Legacy, Kaya the Inexorable, Niko Aris, Tevesh Szat Doom of Fools, Jeska Thrice Reborn, Wrenn and Realmbreaker. Claude, please skip these.
+Duet batch 15, claimed 18 Dec 2026: Nicol Bolas the Ravager // the Arisen, Mila Crafty Companion // Lukka Wayward Bonder, Valki God of Lies // Tibalt Cosmic Impostor, Davriel Rogue Shadowmage, Elspeth Sun's Nemesis, Huatli the Sun's Heart, Jace the Perfected Mind, Jaya Venerated Firemage. Claude, please skip these.
 
 ## Who does what
 
