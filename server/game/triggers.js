@@ -294,6 +294,7 @@ function collectNow(game, ev, memo) {
       watchers('attacks', a);
     }
     each('creatureYouControlAttacks', (x) => x.controller === ev.controller);
+    each('creatureAttacks', (x, t) => t.turn == null || t.turn === game.turn?.number); // "Whenever a creature attacks this turn" (Basri, Devoted Paladin −1)
     each('opponentCreatureAttacks', (x) => x.controller !== ev.controller); // "Whenever a creature an opponent controls attacks" (Jace, Architect of Thought)
     // "Whenever a creature attacks you or a planeswalker you control" (Revenge of Ravens)
     each('creatureAttacksYou', (x) => x.controller !== ev.controller && (ev.defender === x.controller || (ev.defenderPerm && game.objects.get(ev.defenderPerm)?.controller === x.controller)));
@@ -424,6 +425,7 @@ function collectNow(game, ev, memo) {
   // Field Researcher): an emblem trigger that names the creatures' uids
   // "Whenever a creature you control with deathtouch deals damage to a player or planeswalker" (Vraska, Swarm's
   // Eminence); "Whenever this token deals damage to a planeswalker" (her Assassin). The event's uid is the creature.
+  if (ev.type === 'loyaltyActivated') each('youActivateLoyalty', (x) => x.controller === ev.controller);
   if (ev.type === 'creatureHits') {
     each('yourDeathtouchHits', (x) => x.controller === ev.controller && ev.deathtouch);
     each('selfHitsWalker', (x) => x.uid === ev.uid && !!ev.perm);
@@ -1114,6 +1116,7 @@ export function activate(game, p, a) {
   if (cost.x) st.x = x;
   if (ab.def.loyaltyX) st.x = lx;
   if (!ab.def.mana && !(ab.def.do || []).some((e) => e.addMana || e.addManaCombo)) record(game, { type: 'abilityActivated', uid: o.uid, stackUid: st.uid, controller: p.id });
+  if (ab.def.loyalty != null) record(game, { type: 'loyaltyActivated', uid: o.uid, controller: p.id }); // "Whenever you activate a loyalty ability" (Ajani Unrelenting)
   if (fodderWas) st.sacrificed = [fodderWas]; // "the sacrificed creature's power" (Greater Good)
   if (discard) st.discardedCreature = /\bCreature\b/.test(game.card(discard.card)?.type || ''); // "If the discarded card was a creature card" (Moria Scavenger)
   if (ab.def.station) st.stationPower = Math.max(0, characteristics(game, crew[0]).power || 0);

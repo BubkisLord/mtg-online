@@ -1797,6 +1797,78 @@ export const PW_DUET_EFFECTS = {
     return EFFECTS.destroy(game, { ...ctx, targets: [o.uid] }, true, { to: 'target' });
   },
 
+  // ---- Duet batch 19
+  // "Then shuffle." { shuffleYours: true }
+  shuffleYours(game, ctx) {
+    const p = playerOf(game, ctx.controller);
+    if (!p) return null;
+    shuffleLibrary(game, p.id);
+    return `${p.name} shuffled`;
+  },
+  // Ajani, Valiant Protector +1: "Reveal cards from the top of your library until you reveal a creature card. Put that card
+  // into your hand and the rest on the bottom of your library in a random order." { revealUntilToHand: ['Creature'] }
+  revealUntilToHand(game, ctx, kinds) {
+    const p = playerOf(game, ctx.controller);
+    if (!p) return null;
+    const lib = zoneList(game, 'library', p.id);
+    const seen = [];
+    let hit = null;
+    for (const u of [...lib]) {
+      const o = game.objects.get(u);
+      const line = String(game.card(o.card)?.faces?.[0]?.type ?? game.card(o.card)?.type ?? '');
+      if (kinds.some((k) => new RegExp(`\\b${k}\\b`).test(line))) { hit = o; break; }
+      seen.push(u);
+    }
+    const name = hit && game.cardName(hit);
+    if (hit) moveObject(game, hit, 'hand', { by: p.id, quiet: true });
+    const rest = shuffle([...seen]);
+    for (const u of rest) lib.splice(lib.indexOf(u), 1);
+    lib.push(...rest);
+    return hit ? `${p.name} revealed ${seen.length + 1} cards and put ${name} into their hand` : `${p.name} revealed their library and found no ${kinds.join(' or ').toLowerCase()} card`;
+  },
+  // Ajani Unrelenting −3: "Ajani deals 4 damage to each creature except for tokens you control." { damageAllButYourTokens: 4 }
+  damageAllButYourTokens(game, ctx, n) {
+    const src = game.objects.get(ctx.source);
+    const hit = game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => characteristics(game, o).creature && !(o.token && o.controller === ctx.controller));
+    for (const o of hit) dealDamage(game, src?.zone === 'battlefield' ? src : null, o.uid, n, ctx);
+    return hit.length ? `${n} damage to each of ${hit.length} creature${hit.length === 1 ? '' : 's'}` : 'no creature to damage';
+  },
+  // "Angrath deals 1 damage to target opponent or planeswalker and each creature that player or that planeswalker's
+  // controller controls" (Angrath, Minotaur Pirate +2); "Chandra deals 10 damage to target player and each creature and
+  // planeswalker they control" (Chandra, Bold Pyromancer −7). { damageTargetAndTheirs: { n, kinds: 'creature' | 'creature|planeswalker' } }
+  damageTargetAndTheirs(game, ctx, spec) {
+    const t = (ctx.targets || [])[0];
+    if (t == null) return null;
+    const src = game.objects.get(ctx.source);
+    const from = src?.zone === 'battlefield' ? src : null;
+    const pid = game.playerById(t) ? t : game.objects.get(t)?.controller;
+    const kinds = String(spec.kinds || 'creature').split('|');
+    const theirs = game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => o.controller === pid && o.uid !== t && kinds.some((k) => (k === 'creature' ? characteristics(game, o).creature : /\bPlaneswalker\b/.test(characteristics(game, o).type))));
+    const out = [dealDamage(game, from, t, spec.n, ctx)];
+    for (const o of theirs) out.push(dealDamage(game, from, o.uid, spec.n, ctx));
+    return out.filter(Boolean).join(', ') || null;
+  },
+  // Angrath, Minotaur Pirate −11: "Destroy all creatures target opponent controls. Angrath deals damage to that player
+  // equal to their total power." { angrathEnd: true }
+  angrathEnd(game, ctx) {
+    const opp = playerOf(game, (ctx.targets || [])[0]);
+    if (!opp) return null;
+    const theirs = game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => o.controller === opp.id && characteristics(game, o).creature);
+    const power = theirs.reduce((n, o) => n + Math.max(0, characteristics(game, o).power || 0), 0);
+    const said = EFFECTS.destroy(game, { ...ctx, targets: theirs.map((o) => o.uid) }, true, { to: 'target' });
+    const src = game.objects.get(ctx.source);
+    const hit = power > 0 ? dealDamage(game, src?.zone === 'battlefield' ? src : null, opp.id, power, ctx) : null;
+    return [said, hit].filter(Boolean).join('; ') || `${opp.name} had no creatures`;
+  },
+  // Ashiok, Sculptor of Fears −11: "Gain control of all creatures target opponent controls." { stealCreaturesOf: true }
+  stealCreaturesOf(game, ctx) {
+    const opp = playerOf(game, (ctx.targets || [])[0]);
+    if (!opp) return null;
+    const theirs = game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => o.controller === opp.id && characteristics(game, o).creature);
+    if (!theirs.length) return `${opp.name} controls no creatures`;
+    return EFFECTS.gainControl(game, { ...ctx, targets: theirs.map((o) => o.uid) }, true, { to: 'target' });
+  },
+
 };
 
 // "Enchant creature you control" → 'creature.you' (an Aura with no script)

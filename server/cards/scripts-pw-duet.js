@@ -881,4 +881,54 @@ export const PW_SCRIPTS_DUET = {
     L(-10, '−10: You get an emblem with “Creatures you control get +2/+2.”', { do: [emblem('Creatures you control get +2/+2.', { static: [{ anthem: [2, 2], filter: 'creature.you' }] })] }),
   ] },
 
+
+  // ---- Duet batch 19
+  'Ajani Unrelenting': { status: 'full', triggers: [{ on: 'youActivateLoyalty', text: 'Whenever you activate a loyalty ability, create a 2/2 colorless Wizard Soldier creature token named Cadet.', do: [{ createToken: token('Cadet', [2, 2], [], 'Creature — Wizard Soldier') }] }], activated: [
+    L(1, '+1: Creatures you control get +1/+0 and gain haste until end of turn.', { do: [{ pump: [1, 0], to: 'all:creature.you' }, { grantKeyword: 'haste', to: 'all:creature.you' }] }),
+    L(-2, '−2: Discard your hand, then draw a card for each creature you control.', { do: [{ discard: 'hand' }, { draw: { forEach: 'creature.you' } }] }),
+    L(-3, '−3: Ajani deals 4 damage to each creature except for tokens you control.', { do: [{ damageAllButYourTokens: 4 }] }),
+  ] },
+
+  'Ajani, Outland Chaperone': { status: 'full', activated: [
+    L(1, '+1: Create a 1/1 green and white Kithkin creature token.', { do: [{ createToken: token('Kithkin', [1, 1], ['G', 'W'], 'Creature — Kithkin') }] }),
+    L(-2, '−2: Ajani deals 4 damage to target tapped creature.', { target: 'creature.tapped', do: [{ damage: 4 }] }),
+    L(-8, '−8: Look at the top X cards of your library, where X is your life total. You may put any number of nonland permanent cards with mana value 3 or less from among them onto the battlefield. Then shuffle.', { do: [{ dig: { n: { forEach: 'life' }, kinds: [['Permanent', '!Land']], mvLe: 3, max: 99, to: 'battlefield', rest: 'bottom' } }, { shuffleYours: true }] }),
+  ] },
+
+  'Ajani, Valiant Protector': { status: 'full', activated: [
+    L(2, '+2: Put two +1/+1 counters on up to one target creature.', { target: 'creature', upTo: 1, do: [{ addCounter: 2 }] }),
+    L(1, '+1: Reveal cards from the top of your library until you reveal a creature card. Put that card into your hand and the rest on the bottom of your library in a random order.', { do: [{ revealUntilToHand: ['Creature'] }] }),
+    L(-11, '−11: Put X +1/+1 counters on target creature, where X is your life total. That creature gains trample until end of turn.', { target: 'creature', do: [{ addCounter: { forEach: 'life' } }, { grantKeyword: 'trample' }] }),
+  ] },
+
+  'Ajani, Wise Counselor': { status: 'full', activated: [
+    L(2, '+2: You gain 1 life for each creature you control.', { do: [{ gainLife: { forEach: 'creature.you' } }] }),
+    L(-3, '−3: Creatures you control get +2/+2 until end of turn.', { do: [{ pump: [2, 2], to: 'all:creature.you' }] }),
+    L(-9, '−9: Put X +1/+1 counters on target creature, where X is your life total.', { target: 'creature', do: [{ addCounter: { forEach: 'life' } }] }),
+  ] },
+
+  'Angrath, Minotaur Pirate': { status: 'full', activated: [
+    L(2, '+2: Angrath deals 1 damage to target opponent or planeswalker and each creature that player or that planeswalker’s controller controls.', { target: 'opponent|planeswalker', do: [{ damageTargetAndTheirs: { n: 1, kinds: 'creature' } }] }),
+    L(-3, '−3: Return target Pirate card from your graveyard to the battlefield.', { target: 'card.yourGraveyard.Pirate', do: [{ reanimate: true }] }),
+    L(-11, '−11: Destroy all creatures target opponent controls. Angrath deals damage to that player equal to their total power.', { target: 'opponent', do: [{ angrathEnd: true }] }),
+  ] },
+
+  'Ashiok, Sculptor of Fears': { status: 'full', activated: [
+    L(2, '+2: Draw a card. Each player mills two cards.', { do: [{ draw: 1 }, { mill: 2, to: 'eachPlayer' }] }),
+    L(-5, '−5: Put target creature card from a graveyard onto the battlefield under your control.', { target: 'card.Creature', do: [{ reanimate: true }] }),
+    L(-11, '−11: Gain control of all creatures target opponent controls.', { target: 'opponent', do: [{ stealCreaturesOf: true }] }),
+  ] },
+
+  'Basri, Devoted Paladin': { status: 'full', activated: [
+    L(1, '+1: Put a +1/+1 counter on up to one target creature. It gains vigilance until end of turn.', { target: 'creature', upTo: 1, do: [{ addCounter: 1 }, { grantKeyword: 'vigilance' }] }),
+    L(-1, '−1: Whenever a creature attacks this turn, put a +1/+1 counter on it.', { do: [{ emblemThisTurn: { text: 'Whenever a creature attacks this turn, put a +1/+1 counter on it.', triggers: [{ on: 'creatureAttacks', text: 'Put a +1/+1 counter on the attacking creature.', do: [{ addCounter: 1, to: 'eventObject' }] }] } }] }),
+    L(-6, '−6: Creatures you control get +2/+2 and gain flying until end of turn.', { do: [{ pump: [2, 2], to: 'all:creature.you' }, { grantKeyword: 'flying', to: 'all:creature.you' }] }),
+  ] },
+
+  'Chandra, Bold Pyromancer': { status: 'full', activated: [
+    L(1, '+1: Add {R}{R}. Chandra deals 2 damage to target player.', { target: 'player', do: [{ addMana: '{R}{R}' }, { damage: 2 }] }),
+    L(-3, '−3: Chandra deals 3 damage to target creature or planeswalker.', { target: 'creature|planeswalker', do: [{ damage: 3 }] }),
+    L(-7, '−7: Chandra deals 10 damage to target player and each creature and planeswalker they control.', { target: 'player', do: [{ damageTargetAndTheirs: { n: 10, kinds: 'creature|planeswalker' } }] }),
+  ] },
+
 };
