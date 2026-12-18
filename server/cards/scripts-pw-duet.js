@@ -741,4 +741,50 @@ export const PW_SCRIPTS_DUET = {
   'Jaya, Venerated Firemage': { status: 'full', static: [{ redSourcePlus: 1 }], activated: [
     L(-2, '−2: Jaya deals 2 damage to any target.', { target: 'any', do: [{ damage: 2 }] }),
   ] },
+  // ---- Duet batch 16
+  'Liliana, Dreadhorde General': { status: 'full',
+    triggers: [{ on: 'dies', who: 'creature.you', text: 'Whenever a creature you control dies, draw a card.', do: [{ draw: 1 }] }],
+    activated: [
+      L(1, '+1: Create a 2/2 black Zombie creature token.', { do: [{ createToken: token('Zombie', [2, 2], ['B'], 'Creature — Zombie') }] }),
+      L(-4, '−4: Each player sacrifices two creatures of their choice.', { do: [{ sacrificeEach: { filter: 'creature', n: 2, label: 'creature' }, to: 'eachPlayer' }] }),
+      L(-9, '−9: Each opponent chooses a permanent they control of each permanent type and sacrifices the rest.', { do: [{ keepOnePerType: true }] }),
+    ] },
+  'Lukka, Bound to Ruin': { status: 'full', activated: [
+    L(1, '+1: Add {R}{G}. Spend this mana only to cast creature spells or activate abilities of creatures.', { do: [{ addMana: '{R}{G}', only: ['Creature'] }] }),
+    L(-1, '−1: Create a 3/3 green Phyrexian Beast creature token with toxic 1.', { do: [{ createToken: token('Phyrexian Beast', [3, 3], ['G'], 'Creature — Phyrexian Beast', [], { text: 'Toxic 1', script: { toxic: 1 } }) }] }),
+    L(-4, '−4: Lukka deals X damage divided as you choose among any number of target creatures and/or planeswalkers, where X is the greatest power among creatures you control as you activate this ability.', { target: 'creature|planeswalker', upTo: 20, do: [{ greatestPowerSplit: true }] }),
+  ] },
+  'Nahiri, Heir of the Ancients': { status: 'full', activated: [
+    L(1, '+1: Create a 1/1 white Kor Warrior creature token. You may attach an Equipment you control to it.', { do: [{ createToken: token('Kor Warrior', [1, 1], ['W'], 'Creature — Kor Warrior') }, { attachToCreated: true }] }),
+    L(-2, '−2: Look at the top six cards of your library. You may reveal a Warrior or Equipment card from among them and put it into your hand. Put the rest on the bottom of your library in a random order.', { do: [{ dig: { n: 6, kinds: [['Warrior'], ['Equipment']], to: 'hand', rest: 'bottom' } }] }),
+    L(-3, '−3: Nahiri deals damage to target creature or planeswalker equal to twice the number of Equipment you control.', { target: 'creature|planeswalker', do: [{ damage: { forEach: 'permanent.you.Equipment', times: 2 } }] }),
+  ] },
+  'Nahiri, Storm of Stone': { status: 'full',
+    static: [{ grant: ['first strike'], filter: 'creature.you', if: { yourTurn: true } }, { equipYouLess: 1, if: { yourTurn: true } }],
+    activated: [
+      X('−X: Nahiri deals X damage to target tapped creature.', { target: 'creature.tapped', do: [{ damage: { forEach: 'X', times: 1 } }] }),
+    ] },
+  'Nahiri, the Unforgiving': { status: 'full', activated: [
+    L(1, '+1: Until your next turn, up to one target creature attacks a player each combat if able.', { target: 'creature', upTo: 1, do: [{ untilYourTurn: { keyword: 'attacksEachCombat' }, to: 'target' }] }),
+    L(1, '+1: Discard a card, then draw a card.', { do: [{ discard: 1 }, { draw: 1 }] }),
+    L(0, '0: Exile target creature or Equipment card with mana value less than Nahiri’s loyalty from your graveyard. Create a token that’s a copy of it. That token gains haste. Exile it at the beginning of the next end step.', { do: [{ nahiriCopy: true }] }),
+  ] },
+  'Oko, Thief of Crowns': { status: 'full', activated: [
+    L(2, '+2: Create a Food token.', { do: [{ createToken: { kind: 'Food' } }] }),
+    L(1, '+1: Target artifact or creature loses all abilities and becomes a green Elk creature with base power and toughness 3/3.', { target: 'artifact|creature', do: [{ elk: true }] }),
+    L(-5, '−5: Exchange control of target artifact or creature you control and target creature an opponent controls with power 3 or less.', { target: 'artifact|creature.you', target2: 'creature.notYou.powerLe3', do: [{ exchangeControl: true }] }),
+  ] },
+  "Kaya, Spirits' Justice": { status: 'full',
+    triggers: [{ on: 'yourCreaturesExiled', batch: true, target: 'permanent.you.token', text: 'Whenever one or more creatures you control and/or creature cards in your graveyard are put into exile, you may choose a creature card from among them. Until end of turn, target token you control becomes a copy of it, except it has flying.', do: [{ kayaCopy: true }] }],
+    activated: [
+      L(2, '+2: Surveil 2, then exile a card from a graveyard.', { do: [{ surveil: 2 }, { exileFromAGraveyard: true }] }),
+      L(1, '+1: Create a 1/1 white and black Spirit creature token with flying.', { do: [{ createToken: token('Spirit', [1, 1], ['W', 'B'], 'Creature — Spirit', ['flying']) }] }),
+      L(-2, '−2: Exile target creature you control. For each other player, exile up to one target creature that player controls.', { target: 'creature', upTo: 8, do: [{ kayaExile: true }] }),
+    ] },
+  'Kaya, Intangible Slayer': { status: 'full', activated: [
+    L(2, '+2: Each opponent loses 3 life and you gain 3 life.', { do: [{ loseLife: 3, to: 'eachOpponent' }, { gainLife: 3 }] }),
+    L(0, '0: You draw two cards. Then each opponent may scry 1.', { do: [{ draw: 2 }, { opponentsScry: 1 }] }),
+    L(-3, '−3: Exile target creature or enchantment. If it wasn’t an Aura, create a token that’s a copy of it, except it’s a 1/1 white Spirit creature with flying in addition to its other types.', { target: 'creature|enchantment', do: [{ kayaSpirit: true }] }),
+  ] },
+
 };

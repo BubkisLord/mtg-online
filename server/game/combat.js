@@ -404,6 +404,8 @@ function applyDamage(game, p, next, { mode, first }) {
   let extra = '';
   if (first && mode === 'auto') {
     for (const [pid, n] of Object.entries(next.lifelink)) { const t = game.playerById(pid); if (t && !t.lost) t.life += lifeGained(game, pid, n); }
+    // toxic N: combat damage to a player also gives them N poison counters ({ toxic: n } in the creature's script)
+    for (const d of next.bySource || []) { const x = game.objects.get(d.uid), tox = x ? scriptOf(game, x)?.toxic || 0 : 0, t = game.playerById(d.player); if (tox > 0 && t && !t.lost) t.poison = (t.poison || 0) + tox; }
     for (const [pid, by] of Object.entries(next.cmd)) {
       const t = game.playerById(pid);
       if (t) for (const [cid, n] of Object.entries(by)) t.commanderDamage[cid] = (t.commanderDamage[cid] || 0) + n;

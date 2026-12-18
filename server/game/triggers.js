@@ -323,6 +323,15 @@ function collectNow(game, ev, memo) {
     const walkers = new Set(ev.uids.map((u) => game.objects.get(u)?.attackPerm).filter(Boolean).map((u) => game.objects.get(u)).filter((o) => o && /\bPlaneswalker\b/.test(characteristics(game, o).type)).map((o) => o.controller));
     each('opponentAttacksYourPlaneswalkers', (x) => x.controller !== ev.controller && walkers.has(x.controller));
   }
+  // "Whenever one or more creatures you control and/or creature cards in your graveyard are put into exile"
+  // (Kaya, Spirits' Justice): a batch trigger; the cards are marked with this settle round so it can offer them
+  if (ev.type === 'move' && ev.to === 'exile' && ((ev.from === 'battlefield' && ev.creature) || (ev.from === 'graveyard' && /\bCreature\b/.test(game.card(ev.card)?.type || '')))) {
+    const pid = ev.from === 'battlefield' ? ev.controller : ev.owner;
+    const obj = ev.newUid && game.objects.get(ev.newUid);
+    if (obj) Object.assign(obj, { exileRound: game.trigRound, exiledFrom: pid });
+    ev.round = game.trigRound;
+    each('yourCreaturesExiled', (x) => x.controller === pid);
+  }
   // "Whenever ~ deals combat damage to a player" (and its watchers)
   if (ev.type === 'combatDamagePlayer') {
     const s = game.objects.get(ev.uid);
@@ -593,7 +602,7 @@ export function putAbility(game, { source, card, controller, def, event = null, 
   for (const t of targets || []) if (game.objects.get(t)) record(game, { type: 'targeted', uid: t, by: controller, spell: o.uid });
   return o;
 }
-const slimEvent = (ev) => { if (!ev) return null; const { type, player, uid, oldUid, newUid, pid, controller, defender, defenderPerm, spell, subject, n } = ev; return { type, player: player ?? defender ?? pid ?? null, uid: uid ?? newUid ?? oldUid ?? null, controller: controller ?? pid ?? null, spell: spell ?? null, subject: subject ?? null, n: n ?? null, ...(defenderPerm && { defenderPerm }), ...(ev.snap && { snap: ev.snap }), ...(ev.blocker && { blocker: ev.blocker }), ...(defender && { defender }), ...(ev.votes && { votes: ev.votes }), ...(ev.uids && { uids: ev.uids }), ...(ev.by && { by: ev.by }), ...(ev.stackUid && { stackUid: ev.stackUid }), ...(ev.card && { card: ev.card, face: ev.face || 0 }), ...(ev.from && { from: ev.from }) }; };
+const slimEvent = (ev) => { if (!ev) return null; const { type, player, uid, oldUid, newUid, pid, controller, defender, defenderPerm, spell, subject, n } = ev; return { type, player: player ?? defender ?? pid ?? null, uid: uid ?? newUid ?? oldUid ?? null, controller: controller ?? pid ?? null, spell: spell ?? null, subject: subject ?? null, n: n ?? null, ...(defenderPerm && { defenderPerm }), ...(ev.snap && { snap: ev.snap }), ...(ev.blocker && { blocker: ev.blocker }), ...(defender && { defender }), ...(ev.votes && { votes: ev.votes }), ...(ev.uids && { uids: ev.uids }), ...(ev.by && { by: ev.by }), ...(ev.stackUid && { stackUid: ev.stackUid }), ...(ev.card && { card: ev.card, face: ev.face || 0 }), ...(ev.from && { from: ev.from }), ...(ev.round != null && { round: ev.round }) }; };
 
 // One trigger: straight onto the stack, or a choice first. Returns false when it waits on a choice.
 function place(game, t) {
@@ -792,6 +801,7 @@ export function settle(game) {
     if (game.choices?.length) return;
     const evs = game.trig || [];
     game.trig = [];
+    game.trigRound = (game.trigRound || 0) + 1; // which events happened together (Kaya, Spirits' Justice)
     // "Whenever one or more …": a batch trigger fires once for everything that happened together
     const seen = new Set();
     game.leftNow = new Map(evs.filter((ev) => ev.type === 'move' && ev.from === 'battlefield').map((ev) => [ev.oldUid, ev]));
@@ -967,6 +977,8 @@ function abilityManaCost(game, o, def, targets) {
     const less = (scriptOf(game, t)?.static || []).reduce((n, s) => n + (s.equipCostLess || 0), 0);
     cost.generic = Math.max(0, cost.generic - less);
   }
+  // "Equip abilities you activate cost {1} less to activate" (Nahiri, Storm of Stone, during your turn): { equipYouLess: n }
+  if (def.equip) cost.generic = Math.max(0, cost.generic - allStatics(game).filter((s) => s.equipYouLess && s.controller === o.controller).reduce((n, s) => n + s.equipYouLess, 0));
   return cost;
 }
 

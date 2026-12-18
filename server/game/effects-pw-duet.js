@@ -1393,6 +1393,187 @@ export const PW_DUET_EFFECTS = {
     if (!n) return 'no creature with toughness above 0';
     return EFFECTS.gainLife(game, ctx, n, { to: 'you' });
   },
+  // ---- Duet batch 16
+  // Liliana, Dreadhorde General −9: "Each opponent chooses a permanent they control of each permanent type and
+  // sacrifices the rest." { keepOnePerType: true } (each opponent chooses, type by type)
+  keepOnePerType(game, ctx) {
+    const r = game.objects.get(ctx.stackUid)?.resolving || (ctx.resolving ||= {});
+    const TYPES = ['Artifact', 'Creature', 'Enchantment', 'Land', 'Planeswalker', 'Battle'];
+    const st = (r.keepType ||= { i: 0, k: 0, kept: [] });
+    const order = game.players.filter((p) => !p.lost && p.id !== ctx.controller).map((p) => p.id);
+    const perms = (pid) => game.zones.battlefield.filter((u) => game.objects.get(u)?.controller === pid);
+    const ofType = (pid, ty) => perms(pid).filter((u) => new RegExp(`\\b${ty}\\b`).test(characteristics(game, game.objects.get(u)).type));
+    if (ctx.answer != null && st.i < order.length) {
+      const list = ofType(order[st.i], TYPES[st.k]);
+      const pick = [].concat(ctx.answer).find((u) => list.includes(u));
+      st.kept.push(pick || list[0]);
+      st.k++;
+    }
+    while (st.i < order.length) {
+      if (st.k >= TYPES.length) { st.i++; st.k = 0; continue; }
+      const pid = order[st.i], ty = TYPES[st.k];
+      const list = ofType(pid, ty);
+      if (list.length > 1) return { wait: { pid, kind: 'resolve', prompt: `${ctx.name}: choose the ${ty.toLowerCase()} you keep (the rest of your permanents are sacrificed)`, options: list.map((u) => ({ value: u, label: game.cardName(game.objects.get(u)), card: game.objects.get(u).card, primary: st.kept.includes(u) })), min: 1, max: 1, must: true } };
+      if (list.length) st.kept.push(list[0]);
+      st.k++;
+    }
+    const out = [];
+    for (const pid of order) {
+      const gone = perms(pid).filter((u) => !st.kept.includes(u));
+      for (const u of gone) moveObject(game, game.objects.get(u), 'graveyard', { by: pid, quiet: true, sacrifice: true });
+      out.push(`${game.playerName(pid)} sacrificed ${gone.length} permanent${gone.length === 1 ? '' : 's'}`);
+    }
+    delete r.keepType;
+    return out.join(', ') || null;
+  },
+  // Lukka, Bound to Ruin −4: "Lukka deals X damage divided as you choose among any number of target creatures and/or
+  // planeswalkers, where X is the greatest power among creatures you controlled as you activated this ability."
+  // { greatestPowerSplit: true } (X read once, as it starts resolving)
+  greatestPowerSplit(game, ctx) {
+    const so = game.objects.get(ctx.stackUid);
+    let n = so?.splitX;
+    if (n == null) {
+      n = Math.max(0, ...game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => o.controller === ctx.controller && characteristics(game, o).creature).map((o) => characteristics(game, o).power || 0));
+      if (so) so.splitX = n;
+    }
+    if (!(n > 0)) return 'no damage: you control no creature with power above 0';
+    return EFFECTS.damageSplit(game, ctx, n);
+  },
+  // Nahiri, Heir of the Ancients +1: "… You may attach an Equipment you control to it." { attachToCreated: true }
+  attachToCreated(game, ctx) {
+    const st = game.objects.get(ctx.stackUid);
+    const t = st && game.objects.get(st.created);
+    if (!t || t.zone !== 'battlefield') return null;
+    const eqs = game.zones.battlefield.filter((u) => { const o = game.objects.get(u); return o.controller === ctx.controller && /\bEquipment\b/.test(characteristics(game, o).type); });
+    if (!eqs.length) return null;
+    if (!ctx.answer) return { wait: { pid: ctx.controller, kind: 'resolve', prompt: `${ctx.name}: attach an Equipment to ${game.cardName(t)}?`, options: [...eqs.map((u, i) => ({ value: u, label: game.cardName(game.objects.get(u)), card: game.objects.get(u).card, primary: i === 0 })), { value: 'none', label: "Don't" }], min: 1, max: 1 } };
+    const u = [].concat(ctx.answer).find((x) => eqs.includes(x));
+    if (!u) return null;
+    const eq = game.objects.get(u);
+    eq.attachedTo = t.uid;
+    return `${game.cardName(eq)} is now attached to ${game.cardName(t)}`;
+  },
+  // Nahiri, the Unforgiving 0: "Exile target creature or Equipment card with mana value less than Nahiri's loyalty
+  // from your graveyard. Create a token that's a copy of it. That token gains haste. Exile it at the beginning of
+  // the next end step." { nahiriCopy: true }
+  nahiriCopy(game, ctx) {
+    const me = game.objects.get(ctx.source);
+    const loyalty = me?.zone === 'battlefield' ? me.counters?.loyalty || 0 : 0;
+    const fits = zoneList(game, 'graveyard', ctx.controller).filter((u) => { const o = game.objects.get(u); return /\b(Creature|Equipment)\b/.test(game.card(o.card)?.type || '') && manaValueOf(game, o) < loyalty; });
+    if (!fits.length) return `no creature or Equipment card in your graveyard has mana value less than ${loyalty}`;
+    let u = fits[0];
+    if (fits.length > 1) {
+      if (!ctx.answer) return { wait: { pid: ctx.controller, kind: 'resolve', prompt: `${ctx.name}: exile which card and make a token copy of it?`, options: fits.map((f) => ({ value: f, label: game.cardName(game.objects.get(f)), card: game.objects.get(f).card })), min: 1, max: 1, must: true } };
+      u = [].concat(ctx.answer).find((f) => fits.includes(f)) || fits[0];
+    }
+    const made = EFFECTS.copyToken(game, { ...ctx, targets: [u] }, 1, { to: 'target', fromGraveyard: true, haste: true, exileAtEnd: true });
+    const card = game.objects.get(u);
+    const name = game.cardName(card);
+    moveObject(game, card, 'exile', { by: null, quiet: true });
+    return `exiled ${name}; ${made}`;
+  },
+  // Oko, Thief of Crowns +1: "Target artifact or creature loses all abilities and becomes a green Elk creature with base
+  // power and toughness 3/3." (for good) { elk: true }
+  elk(game, ctx, _v, eff) {
+    const out = [];
+    for (const t of who(game, ctx, eff.to || 'target')) {
+      const o = game.objects.get(t);
+      if (!o || o.zone !== 'battlefield') continue;
+      const legendary = /\bLegendary\b/.test(characteristics(game, o).type);
+      o.animated = { main: legendary ? 'Legendary Creature' : 'Creature', types: ['Elk'], colors: ['G'], pt: [3, 3] };
+      o.loseAll = true;
+      out.push(`${game.cardName(o)} lost all abilities and became a 3/3 green Elk creature`);
+    }
+    return out.join(', ') || null;
+  },
+  // Oko, Thief of Crowns −5: "Exchange control of target artifact or creature you control and target creature an
+  // opponent controls with power 3 or less." { exchangeControl: true } (nothing happens if either is gone)
+  exchangeControl(game, ctx) {
+    const [a, b] = (ctx.targets || []).map((t) => game.objects.get(t));
+    if (!a || !b || a.zone !== 'battlefield' || b.zone !== 'battlefield') return 'one of them is gone: no exchange';
+    const ca = a.controller, cb = b.controller;
+    if (ca === cb) return null;
+    setController(game, a, cb);
+    setController(game, b, ca);
+    return `${game.playerName(ca)} and ${game.playerName(cb)} exchanged control of ${game.cardName(a)} and ${game.cardName(b)}`;
+  },
+  // Kaya, Spirits' Justice: "… you may choose a creature card from among them. Until end of turn, target token you
+  // control becomes a copy of it, except it has flying." { kayaCopy: true } (the cards exiled together, settle round)
+  kayaCopy(game, ctx) {
+    const tok = game.objects.get(ctx.targets?.[0]);
+    if (!tok || tok.zone !== 'battlefield' || !tok.token) return null;
+    const round = ctx.event?.round;
+    const fits = (game.zones.exile || []).filter((u) => { const o = game.objects.get(u); return o && !o.token && o.exileRound === round && o.exiledFrom === ctx.controller && /\bCreature\b/.test(game.card(o.card)?.type || ''); });
+    if (!fits.length) return 'no creature card to copy';
+    if (!ctx.answer) return { wait: { pid: ctx.controller, kind: 'resolve', prompt: `${ctx.name}: ${game.cardName(tok)} becomes a copy of which card until end of turn (with flying)?`, options: [...fits.map((f, i) => ({ value: f, label: game.cardName(game.objects.get(f)), card: game.objects.get(f).card, primary: i === 0 })), { value: 'none', label: "Don't" }], min: 1, max: 1 } };
+    const u = [].concat(ctx.answer).find((f) => fits.includes(f));
+    if (!u) return null;
+    tok.temp ||= {};
+    return becomeCopy(game, tok, game.objects.get(u), { until: 'eot', keywords: ['flying'] }, ctx.controller);
+  },
+  // Kaya, Spirits' Justice +2: "… then exile a card from a graveyard." { exileFromAGraveyard: true }
+  exileFromAGraveyard(game, ctx) {
+    const all = game.players.filter((p) => !p.lost).flatMap((p) => zoneList(game, 'graveyard', p.id));
+    if (!all.length) return 'no card in any graveyard';
+    if (!ctx.answer) return { wait: { pid: ctx.controller, kind: 'resolve', prompt: `${ctx.name}: exile a card from a graveyard`, options: all.map((u) => ({ value: u, label: `${game.cardName(game.objects.get(u))} (${game.playerName(game.objects.get(u).owner)}'s graveyard)`, card: game.objects.get(u).card })), min: 1, max: 1, must: true } };
+    const u = [].concat(ctx.answer).find((x) => all.includes(x)) || all[0];
+    const o = game.objects.get(u);
+    const name = game.cardName(o);
+    moveObject(game, o, 'exile', { by: null, quiet: true });
+    return `exiled ${name}`;
+  },
+  // Kaya, Spirits' Justice −2: "Exile target creature you control. For each other player, exile up to one target creature
+  // that player controls." { kayaExile: true } (one per controller, and only with a creature of yours among them)
+  kayaExile(game, ctx) {
+    const ts = (ctx.targets || []).map((t) => game.objects.get(t)).filter((o) => o && o.zone === 'battlefield');
+    if (!ts.some((o) => o.controller === ctx.controller)) return 'no creature you control among the targets: nothing is exiled';
+    const seen = new Set(), names = [];
+    for (const o of ts) {
+      if (seen.has(o.controller)) continue;
+      seen.add(o.controller);
+      names.push(game.cardName(o));
+      moveObject(game, o, 'exile', { by: null, quiet: true });
+    }
+    return `exiled ${names.join(', ')}`;
+  },
+  // Kaya, Intangible Slayer 0: "Draw two cards. Then each opponent may scry 1." { opponentsScry: 1 }
+  opponentsScry(game, ctx) {
+    const r = game.objects.get(ctx.stackUid)?.resolving || (ctx.resolving ||= {});
+    const st = (r.oppScry ||= { i: 0, out: [] });
+    const order = game.players.filter((p) => !p.lost && p.id !== ctx.controller).map((p) => p.id);
+    if (ctx.answer != null && st.i < order.length) {
+      const pid = order[st.i], top = zoneList(game, 'library', pid)[0];
+      if (top && [].concat(ctx.answer)[0] === 'bottom') { const lib = game.zones.byPlayer[pid].library; lib.splice(lib.indexOf(top), 1); lib.push(top); st.out.push(`${game.playerName(pid)} put the top card of their library on the bottom`); }
+      st.i++;
+    }
+    while (st.i < order.length) {
+      const pid = order[st.i], top = zoneList(game, 'library', pid)[0];
+      if (top) return { wait: { pid, kind: 'resolve', private: true, prompt: `${ctx.name}: scry 1. Keep ${game.cardName(game.objects.get(top))} on top, or put it on the bottom?`, options: [{ value: 'top', label: 'Keep it on top', card: game.objects.get(top).card, primary: true }, { value: 'bottom', label: 'Put it on the bottom' }], min: 1, max: 1 } };
+      st.i++;
+    }
+    const out = st.out.join(', ');
+    delete r.oppScry;
+    return out || 'each opponent kept their top card';
+  },
+  // Kaya, Intangible Slayer −3: "Exile target creature or enchantment. If it wasn't an Aura, create a token that's a copy
+  // of it, except it's a 1/1 white Spirit creature with flying in addition to its other types." { kayaSpirit: true }
+  kayaSpirit(game, ctx) {
+    const o = game.objects.get(ctx.targets?.[0]);
+    if (!o || o.zone !== 'battlefield') return null;
+    const c = characteristics(game, o);
+    const name = game.cardName(o);
+    const card = o.card ? game.card(o.card) : null;
+    const script = o.token ? o.token.script : card ? scriptByName(c.name, card) : null;
+    moveObject(game, o, 'exile', { by: null, quiet: true });
+    if (/\bAura\b/.test(c.type)) return `exiled ${name} (an Aura: no token)`;
+    let [main, sub = ''] = String(c.type).replace(/^Token\s+/, '').split(/\s*—\s*/);
+    if (!/\bCreature\b/.test(main)) main = `${main} Creature`;
+    if (!/\bSpirit\b/.test(sub)) sub = `${sub} Spirit`.trim();
+    const keywords = [...new Set([...c.keywords, 'flying'])];
+    const made = EFFECTS.createToken(game, ctx, { name: c.name, pt: [1, 1], colors: ['W'], types: `Token ${main} — ${sub}`, keywords, text: c.text || '', ...(script && { script }) }, {});
+    return `exiled ${name}; ${made}`;
+  },
+
 };
 
 // "Enchant creature you control" → 'creature.you' (an Aura with no script)
