@@ -1091,4 +1091,57 @@ export const PW_SCRIPTS_DUET = {
     L(-7, '−7: Until end of turn, each creature you control has base power and toughness 10/10 and gains trample.', { do: [{ basePt: [10, 10], to: 'all:creature.you' }, { grantKeyword: 'trample', to: 'all:creature.you' }] }),
   ] },
 
+
+  // ---- Duet batch 23
+  'Professor Dellian Fel': { status: 'full', activated: [
+    L(2, '+2: You gain 3 life.', { do: [{ gainLife: 3 }] }),
+    L(0, '0: You draw a card and lose 1 life.', { do: [{ draw: 1 }, { loseLife: 1, to: 'you' }] }),
+    L(-3, '−3: Destroy target creature.', { target: 'creature', do: [{ destroy: true }] }),
+    L(-6, '−6: You get an emblem with “Whenever you gain life, target opponent loses that much life.”', { do: [emblem('Whenever you gain life, target opponent loses that much life.', { triggers: [{ on: 'youGainLife', target: 'opponent', text: 'Target opponent loses that much life.', do: [{ loseLife: { forEach: 'eventN', times: 1 }, to: 'target' }] }] })] }),
+  ] },
+
+  'Ral, Caller of Storms': { status: 'full', activated: [
+    L(1, '+1: Draw a card.', { do: [{ draw: 1 }] }),
+    L(-2, '−2: Ral deals 3 damage divided as you choose among one, two, or three targets.', { target: 'any', upTo: 3, do: [{ damageSplit: 3 }] }),
+    L(-7, '−7: Draw seven cards. Ral deals 7 damage to each creature your opponents control.', { do: [{ draw: 7 }, { damage: 7, to: 'all:creature.notYou' }] }),
+  ] },
+
+  'Ral, Crackling Wit': { status: 'full',
+    triggers: [{ on: 'youCastSpell', spell: 'spell.nonCreature', text: 'Whenever you cast a noncreature spell, put a loyalty counter on Ral.', do: [{ addCounter: { n: 1, kind: 'loyalty' }, to: 'self' }] }],
+    activated: [
+      L(1, '+1: Create a 1/1 blue and red Otter creature token with prowess.', { do: [{ createToken: token('Otter', [1, 1], ['U', 'R'], 'Creature — Otter', ['prowess']) }] }),
+      L(-3, '−3: Draw three cards, then discard two cards.', { do: [{ draw: 3 }, { discard: 2 }] }),
+      L(-10, '−10: Draw three cards. You get an emblem with “Instant and sorcery spells you cast have storm.”', { do: [{ draw: 3 }, emblem('Instant and sorcery spells you cast have storm.', { static: [{ instantSorceryStorm: true }] })] }),
+    ] },
+
+  'Rowan, Fearless Sparkmage': { status: 'full', activated: [
+    L(1, '+1: Up to one target creature gets +3/+0 and gains first strike until end of turn.', { target: 'creature', upTo: 1, do: [{ pump: [3, 0] }, { grantKeyword: 'first strike' }] }),
+    L(-2, '−2: Rowan deals 1 damage to each of up to two target creatures. Those creatures can’t block this turn.', { target: 'creature', upTo: 2, do: [{ damage: 1 }, { grantKeyword: 'cantBlock' }] }),
+    L(-9, '−9: Gain control of all creatures until end of turn. Untap them. They gain haste until end of turn.', { do: [{ gainControl: 'eot', to: 'all:creature' }, { tap: false, to: 'all:creature.you' }, { grantKeyword: 'haste', to: 'all:creature.you' }] }),
+  ] },
+
+  'Saheeli, the Gifted': { status: 'full', activated: [
+    L(1, '+1: Create a 1/1 colorless Servo artifact creature token.', { do: [{ createToken: token('Servo', [1, 1], [], 'Artifact Creature — Servo') }] }),
+    L(1, '+1: The next spell you cast this turn has affinity for artifacts.', { do: [{ saheeliAffinity: true }] }),
+    L(-7, '−7: For each artifact you control, create a token that’s a copy of it. Those tokens gain haste. Exile those tokens at the beginning of the next end step.', { do: [{ copyToken: 1, haste: true, exileAtEnd: true, to: 'all:artifact.you' }] }),
+  ] },
+
+  'Sorin, Vampire Lord': { status: 'full', activated: [
+    L(1, '+1: Up to one target creature gets +2/+0 until end of turn.', { target: 'creature', upTo: 1, do: [{ pump: [2, 0] }] }),
+    L(-2, '−2: Sorin deals 4 damage to any target. You gain 4 life.', { target: 'any', do: [{ damage: 4 }, { gainLife: 4 }] }),
+    L(-8, '−8: Until end of turn, each Vampire you control gains “{T}: Gain control of target creature.”', { do: [emblem('Until end of turn, each Vampire you control has “{T}: Gain control of target creature.”', { untilEot: true, static: [{ filter: 'creature.you.Vampire', grantActivated: { cost: '{T}', text: '{T}: Gain control of target creature.', target: 'creature', do: [{ gainControl: true }] } }] })] }),
+  ] },
+
+  'Teferi, Temporal Archmage': { status: 'full', activated: [
+    L(1, '+1: Look at the top two cards of your library. Put one of them into your hand and the other on the bottom of your library.', { do: [{ dig: { n: 2, must: true, rest: 'bottom' } }] }),
+    L(-1, '−1: Untap up to four target permanents.', { target: 'permanent', upTo: 4, do: [{ tap: false }] }),
+    L(-10, '−10: You get an emblem with “You may activate loyalty abilities of planeswalkers you control on any player’s turn any time you could cast an instant.”', { do: [emblem('You may activate loyalty abilities of planeswalkers you control on any player’s turn any time you could cast an instant.', { static: [{ loyaltyAnyTurn: true }] })] }),
+  ] },
+
+  'Teferi, Timebender': { status: 'full', activated: [
+    L(2, '+2: Untap up to one target artifact or creature.', { target: 'artifact|creature', upTo: 1, do: [{ tap: false }] }),
+    L(-3, '−3: You gain 2 life and draw two cards.', { do: [{ gainLife: 2 }, { draw: 2 }] }),
+    L(-9, '−9: Take an extra turn after this one.', { do: [{ extraTurn: true }] }),
+  ] },
+
 };

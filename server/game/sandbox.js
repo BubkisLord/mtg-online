@@ -449,7 +449,8 @@ export const SANDBOX = {
     if (obj && alt?.alt === 'overload') obj.overloaded = true;
     // Storm: a copy for each spell cast before it this turn, on top, with the same targets and modes
     // (copies aren't cast; each ceases to exist as it leaves the stack).
-    if (obj && to === 'stack' && !faceDownCast && (card?.keywords || []).some((k) => /^storm$/i.test(k))) {
+    // Ral, Crackling Wit's emblem: "Instant and sorcery spells you cast have storm." (static instantSorceryStorm)
+    if (obj && to === 'stack' && !faceDownCast && ((card?.keywords || []).some((k) => /^storm$/i.test(k)) || (/\b(Instant|Sorcery)\b/.test(f?.type || '') && staticsOf(game, p.id).concat((p.emblems || []).flatMap((e) => e.static || [])).some((s) => s.instantSorceryStorm)))) {
       const before = Object.values(game.turn?.spellsCast || {}).reduce((n, k) => n + k, 0);
       for (let i = 0; i < before; i++) {
         const cp = newObject(game, { card: obj.card, owner: obj.owner, controller: obj.controller, zone: 'stack', token: { spellCopy: true, name, text: card?.text || '' } });

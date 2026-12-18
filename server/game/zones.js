@@ -447,6 +447,8 @@ export function releaseControl(game, which) {
 }
 
 export function clearEndOfTurn(game) {
+  // "until end of turn" kept on the player as an emblem (Sorin, Vampire Lord's −8; Saheeli, the Gifted's +1)
+  for (const p of game.players || []) if (p.emblems?.some((e) => e.untilEot)) p.emblems = p.emblems.filter((e) => !e.untilEot);
   releaseControl(game, (x) => x.stolen.until === 'eot' || (x.stolen.until?.pid === game.turn?.active && (game.turn?.number ?? 0) > x.stolen.until.after)); // 'eot', or { pid, after }: "until the end of your next turn"
   for (const uid of game.zones.battlefield) {
     const o = game.objects.get(uid);

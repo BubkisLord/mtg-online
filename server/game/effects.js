@@ -615,7 +615,7 @@ export const EFFECTS = {
       const p = pl(game, pid);
       if (!p) continue;
       // `untilYourTurn`: not an emblem but an effect that lasts until your next turn (shown with the emblems)
-      (p.emblems ||= []).push({ from, text: v.text, ...(v.untilYourTurn && { untilYourTurn: true }), ...(v.static && { static: v.static }), ...(v.triggers && { triggers: v.triggers, card: so?.card ?? ctx.card ?? null }) });
+      (p.emblems ||= []).push({ from, text: v.text, ...(v.untilYourTurn && { untilYourTurn: true }), ...(v.untilEot && { untilEot: true }), ...(v.tag && { tag: v.tag }), ...(v.static && { static: v.static }), ...(v.triggers && { triggers: v.triggers, card: so?.card ?? ctx.card ?? null }) });
       game.emit('emblem', { pid: p.id, text: v.untilYourTurn ? `${from}: ${v.text}` : `${p.name} gets an emblem from ${from}: "${v.text}"` }, { by: null, manual: false });
     }
   },

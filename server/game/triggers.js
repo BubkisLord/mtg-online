@@ -932,7 +932,8 @@ export function activationProblem(game, p, o, def) {
   const c = parseAbilityCost(def.cost);
   if (c.tap && o.tapped) return 'it is tapped';
   if (c.tap && characteristics(game, o).creature && o.summoningSick && !hasKeyword(game, o, 'haste') && !allStatics(game).some((s) => s.activateAsThoughHaste && s.controller === o.controller)) return 'it has summoning sickness'; // Thousand-Year Elixir
-  const flashLoyalty = def.loyalty != null && scriptOf(game, o)?.loyaltyFlashIfEntered && o.enteredTurn === game.turn?.number; // The Wandering Emperor
+  const flashLoyalty = def.loyalty != null && ((scriptOf(game, o)?.loyaltyFlashIfEntered && o.enteredTurn === game.turn?.number) // The Wandering Emperor
+    || allStatics(game).some((s) => s.loyaltyAnyTurn && s.controller === p.id)); // Teferi, Temporal Archmage's emblem: any turn, at instant speed
   if (def.speed === 'sorcery' && !flashLoyalty || (def.loyalty != null && def.speed !== 'instant' && !flashLoyalty)) {
     if (game.turn?.active !== p.id || !['main1', 'main2'].includes(game.turn?.step) || game.zones.stack.length) return 'only as a sorcery (your main phase, empty stack)';
   }

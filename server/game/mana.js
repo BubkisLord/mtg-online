@@ -571,7 +571,7 @@ function reduced(game, o, cost, face = 0, targets = null) {
   // (an emblem's too: Saheeli, Filigree Master's "Artifact spells you cast cost {1} less to cast")
   const emblemStatics = (game.playerById(me)?.lost ? [] : game.playerById(me)?.emblems || []).flatMap((e) => e.static || []);
   for (const st of [...staticsOf(game, o.controller ?? o.owner), ...emblemStatics]) {
-    if (!st.costLess || (!st.spells && !st.color && !st.notFromHand)) continue;
+    if (!st.costLess || (!st.spells && !st.color && !st.notFromHand && !st.anySpell)) continue; // anySpell: "The next spell you cast" (Saheeli, the Gifted)
     if (st.notFromHand && o.zone === 'hand') continue; // Sage of the Beyond: "Spells you cast from anywhere other than your hand"
     // "Black creature spells", "Noncreature spells" (spells: '!Creature'), "Red spells" (color only)
     if (st.spells && (st.spells.startsWith('!') ? new RegExp(`\\b(?:${st.spells.slice(1)})\\b`).test(type) : !new RegExp(`\\b(?:${st.spells})\\b`).test(type))) continue;

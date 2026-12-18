@@ -2121,6 +2121,25 @@ export const PW_DUET_EFFECTS = {
     return `${p.name} revealed ${names.join(', ')}`;
   },
 
+  // ---- Duet batch 23
+  // Saheeli, the Gifted +1: "The next spell you cast this turn has affinity for artifacts." An end-of-turn emblem
+  // with costLess 'perArtifact'; its youCast trigger drops it, so only the next spell is cheaper. { saheeliAffinity: true }
+  saheeliAffinity(game, ctx) {
+    const p = playerOf(game, ctx.controller);
+    if (!p) return null;
+    const tag = `affinity:${ctx.stackUid ?? ''}:${game.turn?.number ?? 0}`;
+    EFFECTS.emblem(game, ctx, { text: 'The next spell you cast this turn has affinity for artifacts.', untilEot: true, tag,
+      static: [{ costLess: 'perArtifact', anySpell: true }],
+      triggers: [{ on: 'youCast', text: 'That spell was the one with affinity for artifacts.', do: [{ dropEmblem: tag }] }] }, {});
+    return `${p.name}'s next spell this turn has affinity for artifacts`;
+  },
+  dropEmblem(game, ctx, tag) {
+    const p = playerOf(game, ctx.controller);
+    if (!p?.emblems?.some((e) => e.tag === tag)) return null;
+    p.emblems = p.emblems.filter((e) => e.tag !== tag);
+    return null;
+  },
+
 };
 
 // "Enchant creature you control" → 'creature.you' (an Aura with no script)
