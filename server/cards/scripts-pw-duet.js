@@ -985,4 +985,60 @@ export const PW_SCRIPTS_DUET = {
     L(-9, '−9: Tap all permanents target opponent controls. That player skips their next untap step.', { target: 'opponent', do: [{ tapAllSkipUntap: true }] }),
   ] },
 
+  // ---- Duet batch 21
+  'Elspeth, Storm Slayer': { status: 'full',
+    static: [{ doubleTokens: true }],
+    activated: [
+      L(1, '+1: Create a 1/1 white Soldier creature token.', { do: [{ createToken: token('Soldier', [1, 1], ['W'], 'Creature — Soldier') }] }),
+      L(0, '0: Put a +1/+1 counter on each creature you control. Those creatures gain flying until your next turn.', { do: [{ addCounter: 1, to: 'all:creature.you' }, { untilYourTurn: { keyword: 'flying' }, to: 'all:creature.you' }] }),
+      L(-3, '−3: Destroy target creature an opponent controls with mana value 3 or greater.', { target: 'creature.notYou.mv3', do: [{ destroy: true }] }),
+    ] },
+
+  'Elspeth, Undaunted Hero': { status: 'full', activated: [
+    L(2, '+2: Put a +1/+1 counter on each of up to two target creatures.', { target: 'creature', upTo: 2, do: [{ addCounter: 1 }] }),
+    L(-2, '−2: Search your library and/or graveyard for a card named Sunlit Hoplite and put it onto the battlefield. If you search your library this way, shuffle.', { do: [{ fetchNamed: 'Sunlit Hoplite' }] }),
+    L(-8, '−8: Until end of turn, creatures you control gain flying and get +X/+X, where X is your devotion to white.', { do: [{ pump: [{ forEach: 'devotion:W' }, { forEach: 'devotion:W' }], to: 'all:creature.you' }, { grantKeyword: 'flying', to: 'all:creature.you' }] }),
+  ] },
+
+  'Garruk, Curse Breaker': { status: 'full',
+    triggers: [{ on: 'etb', who: 'creature.you.power4', text: 'Whenever a creature you control with power 4 or greater enters, draw a card.', do: [{ draw: 1 }] }],
+    activated: [
+      L(2, '+2: Untap up to two target lands.', { target: 'land', upTo: 2, do: [{ tap: false }] }),
+      L(-3, '−3: Create a 4/4 green Beast creature token with trample.', { do: [{ createToken: token('Beast', [4, 4], ['G'], 'Creature — Beast', ['trample']) }] }),
+      L(-4, '−4: Until your next turn, whenever one or more creatures attack one of your opponents, those creatures get +2/+2 and gain trample until end of turn.', { do: [emblem('Until your next turn, whenever one or more creatures attack one of your opponents, those creatures get +2/+2 and gain trample until end of turn.', { untilYourTurn: true, triggers: [{ on: 'creatureAttacks', atYourOpponent: true, text: 'The attacking creature gets +2/+2 and gains trample until end of turn.', do: [{ pump: [2, 2], to: 'eventObject' }, { grantKeyword: 'trample', to: 'eventObject' }] }] })] }),
+    ] },
+
+  'Garruk, Veiled Butcher': { status: 'full',
+    static: [{ oppCreaturesExiled: true }],
+    activated: [
+      L(2, '+2: Up to one target creature gets -4/-1 until your next turn.', { target: 'creature', upTo: 1, do: [{ untilYourTurn: { pump: [-4, -1] } }] }),
+      L(-2, '−2: Each player sacrifices a creature of their choice. If you sacrificed a creature this way, create a 4/4 green Beast creature token with trample.', { do: [{ sacrificeEach: { filter: 'creature', label: 'creature' }, to: 'eachPlayer' }, { ifYouSacrificed: token('Beast', [4, 4], ['G'], 'Creature — Beast', ['trample']) }] }),
+      L(-3, '−3: Each opponent discards two cards. For each opponent who didn’t discard two nonland cards this way, you draw a card.', { do: [{ discardTwoOrDraw: true }] }),
+    ] },
+
+  'Gideon, Martial Paragon': { status: 'full', activated: [
+    L(2, '+2: Untap all creatures you control. Those creatures get +1/+1 until end of turn.', { do: [{ tap: false, to: 'all:creature.you' }, { pump: [1, 1], to: 'all:creature.you' }] }),
+    L(0, '0: Until end of turn, Gideon becomes a 5/5 Human Soldier creature with indestructible that’s still a planeswalker. Prevent all damage that would be dealt to him this turn.', { do: [{ animate: { pt: [5, 5], types: ['Human', 'Soldier'], keywords: ['indestructible'] }, to: 'self' }, { shieldSelf: true }] }),
+    L(-10, '−10: Creatures you control get +2/+2 until end of turn. Tap all creatures your opponents control.', { do: [{ pump: [2, 2], to: 'all:creature.you' }, { tap: true, to: 'all:creature.notYou' }] }),
+  ] },
+
+  'Gideon, the Oathsworn': { status: 'full',
+    triggers: [{ on: 'youAttack', filter: 'creature.nonGideon', atLeast: 2, text: 'Whenever you attack with two or more non-Gideon creatures, put a +1/+1 counter on each of those creatures.', do: [{ addCounter: 1, to: 'all:creature.you.attacking.nonGideon' }] }],
+    activated: [
+      L(2, '+2: Until end of turn, Gideon becomes a 5/5 white Soldier creature that’s still a planeswalker. Prevent all damage that would be dealt to him this turn.', { do: [{ animate: { pt: [5, 5], types: ['Soldier'], colors: ['W'] }, to: 'self' }, { shieldSelf: true }] }),
+      L(-9, '−9: Exile Gideon and each creature your opponents control.', { do: [{ exile: true, to: 'self' }, { exile: true, to: 'all:creature.notYou' }] }),
+    ] },
+
+  'Jace, Ingenious Mind-Mage': { status: 'full', activated: [
+    L(1, '+1: Draw a card.', { do: [{ draw: 1 }] }),
+    L(1, '+1: Untap all creatures you control.', { do: [{ tap: false, to: 'all:creature.you' }] }),
+    L(-9, '−9: Gain control of up to three target creatures.', { target: 'creature', upTo: 3, do: [{ gainControl: true }] }),
+  ] },
+
+  'Liliana, Death Mage': { status: 'full', activated: [
+    L(1, '+1: Return up to one target creature card from your graveyard to your hand.', { target: 'card.yourGraveyard.Creature', upTo: 1, do: [{ toHand: true }] }),
+    L(-3, '−3: Destroy target creature. Its controller loses 2 life.', { target: 'creature', do: [{ destroy: true }, { loseLife: 2, to: 'targetController' }] }),
+    L(-7, '−7: Target opponent loses 2 life for each creature card in their graveyard.', { target: 'opponent', do: [{ loseLife: { forEach: 'targetGraveyardCreatures', times: 2 }, to: 'target' }] }),
+  ] },
+
 };

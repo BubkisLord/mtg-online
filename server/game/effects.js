@@ -1276,7 +1276,8 @@ export const EFFECTS = {
     const p = pl(game, pid);
     if (!p) return null;
     // "Until end of turn, if one or more tokens would be created under your control, twice that many …" (Kaya, Geist Hunter)
-    const n = (spec.n ?? 1) * (game.turn?.tokenDouble?.[p.id] ? 2 ** game.turn.tokenDouble[p.id] : 1);
+    // and "If one or more tokens would be created under your control, twice that many …" as a static (Elspeth, Storm Slayer)
+    const n = (spec.n ?? 1) * (game.turn?.tokenDouble?.[p.id] ? 2 ** game.turn.tokenDouble[p.id] : 1) * 2 ** staticsOf(game, p.id).filter((s) => s.doubleTokens).length;
     if (!(n > 0)) return `${p.name} created no ${spec.name} tokens`; // "create X tokens" with X = 0
     // Divine Visitation: "If one or more creature tokens would be created under your control, that many 4/4 white Angel creature tokens with flying and vigilance are created instead."
     if (/\bCreature\b/.test(spec.types || 'Token Creature') && staticsOf(game, p.id).some((s) => s.tokensAreAngels)) {

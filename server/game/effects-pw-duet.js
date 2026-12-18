@@ -1982,6 +1982,48 @@ export const PW_DUET_EFFECTS = {
     return `tapped ${theirs.length} permanent${theirs.length === 1 ? '' : 's'} of ${opp.name}; they skip their next untap step`;
   },
 
+  // ---- Duet batch 21
+  // Elspeth, Undaunted Hero −2: "Search your library and/or graveyard for a card named Sunlit Hoplite and put it onto
+  // the battlefield. If you search your library this way, shuffle." { fetchNamed: 'Sunlit Hoplite' }
+  fetchNamed(game, ctx, name) {
+    const p = playerOf(game, ctx.controller);
+    if (!p) return null;
+    const isIt = (u) => game.cardName(game.objects.get(u)) === name;
+    const yard = zoneList(game, 'graveyard', p.id).filter(isIt);
+    const lib = zoneList(game, 'library', p.id).filter(isIt);
+    const opts = [...(yard.length ? [{ value: yard[yard.length - 1], label: `${name} from your graveyard`, card: game.objects.get(yard[yard.length - 1]).card }] : []), ...(lib.length ? [{ value: lib[0], label: `${name} from your library`, card: game.objects.get(lib[0]).card }] : [])];
+    if (!opts.length) { shuffleLibrary(game, p.id); return `${p.name} found no ${name} and shuffled`; }
+    if (!ctx.answer && opts.length > 1) return { wait: { pid: p.id, kind: 'resolve', prompt: `${ctx.name}: put ${name} onto the battlefield from where?`, options: opts, min: 1, max: 1 } };
+    const u = opts.length > 1 ? ([].concat(ctx.answer).find((v) => opts.some((o) => o.value === v)) ?? opts[0].value) : opts[0].value;
+    const fromLib = lib.includes(u);
+    moveObject(game, game.objects.get(u), 'battlefield', { by: p.id, quiet: true });
+    shuffleLibrary(game, p.id); // the library was searched either way unless only the graveyard was
+    return `${p.name} put ${name} onto the battlefield from their ${fromLib ? 'library' : 'graveyard'}`;
+  },
+  // Garruk, Veiled Butcher −2: "… If you sacrificed a creature this way, create a 4/4 green Beast creature token with
+  // trample." (after a sacrificeEach) { ifYouSacrificed: tokenSpec }
+  ifYouSacrificed(game, ctx, spec) {
+    const so = game.objects.get(ctx.stackUid);
+    if (!(so?.sacrificedBy || []).includes(ctx.controller)) return `${game.playerName(ctx.controller)} sacrificed nothing`;
+    return EFFECTS.createToken(game, ctx, spec, {});
+  },
+  // Garruk, Veiled Butcher −3: "Each opponent discards two cards. For each opponent who didn't discard two nonland cards
+  // this way, you draw a card." { discardTwoOrDraw: true }
+  discardTwoOrDraw(game, ctx) {
+    const r = game.objects.get(ctx.stackUid)?.resolving;
+    const opps = (game.players || []).filter((x) => !x.lost && x.id !== ctx.controller);
+    const st = r ? (r.garruk ||= { yard: Object.fromEntries(opps.map((x) => [x.id, zoneList(game, 'graveyard', x.id).length])) }) : { yard: Object.fromEntries(opps.map((x) => [x.id, zoneList(game, 'graveyard', x.id).length])) };
+    const said = EFFECTS.discard(game, ctx, 2, { to: 'eachOpponent' });
+    if (said?.wait) return said;
+    let n = 0;
+    for (const x of opps) {
+      const fresh = zoneList(game, 'graveyard', x.id).slice(st.yard[x.id] ?? 0).map((u) => game.objects.get(u));
+      if (fresh.filter((o) => !/\bLand\b/.test(String(game.card(o.card)?.type || ''))).length < 2) n++;
+    }
+    if (n) drawCards(game, ctx.controller, n, { by: ctx.controller });
+    return [said, n ? `${game.playerName(ctx.controller)} drew ${n}` : null].filter(Boolean).join('; ');
+  },
+
 };
 
 // "Enchant creature you control" → 'creature.you' (an Aura with no script)

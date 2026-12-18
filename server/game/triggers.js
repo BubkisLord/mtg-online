@@ -294,7 +294,7 @@ function collectNow(game, ev, memo) {
       watchers('attacks', a);
     }
     each('creatureYouControlAttacks', (x) => x.controller === ev.controller);
-    each('creatureAttacks', (x, t) => t.turn == null || t.turn === game.turn?.number); // "Whenever a creature attacks this turn" (Basri, Devoted Paladin −1)
+    each('creatureAttacks', (x, t) => (t.turn == null || t.turn === game.turn?.number) && (!t.atYourOpponent || (!ev.defenderPerm && ev.defender != null && ev.defender !== x.controller))); // "Whenever a creature attacks this turn" (Basri, Devoted Paladin −1); `atYourOpponent`: "attack one of your opponents" (Garruk, Curse Breaker −4)
     each('opponentCreatureAttacks', (x) => x.controller !== ev.controller); // "Whenever a creature an opponent controls attacks" (Jace, Architect of Thought)
     // "Whenever a creature attacks you or a planeswalker you control" (Revenge of Ravens)
     each('creatureAttacksYou', (x) => x.controller !== ev.controller && (ev.defender === x.controller || (ev.defenderPerm && game.objects.get(ev.defenderPerm)?.controller === x.controller)));
@@ -311,7 +311,8 @@ function collectNow(game, ev, memo) {
   }
   // "Whenever you attack": once per combat, for the attacking player's permanents.
   // `filter`: "Whenever one or more artifact creatures you control attack" (Alibou)
-  if (ev.type === 'attackers') each('youAttack', (x, t) => x.controller === ev.controller && ev.uids.length >= 1 && (!t.filter || ev.uids.some((u) => { const a = game.objects.get(u); return a && matches(game, t.filter, a, { controller: x.controller, source: x.uid }); })));
+  // `atLeast`: "Whenever you attack with two or more non-Gideon creatures" (Gideon, the Oathsworn): that many fit the filter
+  if (ev.type === 'attackers') each('youAttack', (x, t) => x.controller === ev.controller && ev.uids.length >= 1 && (!t.atLeast || ev.uids.filter((u) => { const a = game.objects.get(u); return a && matches(game, t.filter, a, { controller: x.controller, source: x.uid }); }).length >= t.atLeast) && (!t.filter || ev.uids.some((u) => { const a = game.objects.get(u); return a && matches(game, t.filter, a, { controller: x.controller, source: x.uid }); })));
   if (ev.type === 'untapped') { const o = game.objects.get(ev.uid); if (o && o.zone === 'battlefield') for (const t of triggersOf(game, o)) if (t.on === 'becomesUntapped') add(o.uid, o.card, o.controller, t, ev); }
   // "Whenever an ability of equipped creature is activated, if it isn't a mana ability" (Battlemage's Bracers)
   if (ev.type === 'abilityActivated') { const o = game.objects.get(ev.uid); if (o && o.zone === 'battlefield') watchers('abilityActivated', o); }

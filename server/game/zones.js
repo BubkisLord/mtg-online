@@ -88,6 +88,8 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
   }
   // "If that creature would die this turn, exile it instead" (effects.js exileIfDies, until end of turn)
   if (from === 'battlefield' && to === 'graveyard' && old.temp?.exileIfDies) to = 'exile';
+  // "If a creature an opponent controls would die, exile it instead" (Garruk, Veiled Butcher): { oppCreaturesExiled: true }
+  if (from === 'battlefield' && to === 'graveyard' && !old.ability && allStatics(game).some((s) => s.oppCreaturesExiled && s.controller !== old.controller) && characteristics(game, old).creature) to = 'exile';
   // What it was, for triggers ("when this dies") and morbid: read before it leaves.
   const was = (from === 'battlefield' || to === 'battlefield') && !old.ability ? characteristics(game, old) : null;
   if (old.ability) { removeObject(game, old); return { obj: null, old }; } // an ability leaving the stack just ends

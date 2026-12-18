@@ -229,6 +229,8 @@ export function countOf(game, spec, ctx = {}) {
   if (spec === 'eventMv') { const s = game.objects.get(ctx.event?.uid); return s ? manaValueOf(game, s) : 0; }
   // "the number of instant and sorcery cards in that player's graveyard" (The Mouth of Sauron): the target player's
   if (spec === 'targetGraveyardSpells') { const t = (ctx.targets || []).find((x) => game.playerById(x)); return t ? (game.zones.byPlayer[t]?.graveyard || []).filter((u) => /\b(Instant|Sorcery)\b/.test(typeLine(game, game.objects.get(u)))).length : 0; }
+  // "Target opponent loses 2 life for each creature card in their graveyard" (Liliana, Death Mage −7)
+  if (spec === 'targetGraveyardCreatures') { const t = (ctx.targets || []).find((x) => game.playerById(x)); return t ? (game.zones.byPlayer[t]?.graveyard || []).filter((u) => /\bCreature\b/.test(typeLine(game, game.objects.get(u)))).length : 0; }
   // "for each artifact that player controls" (Cavern-Hoard Dragon): the player the event is about
   if (spec === 'eventPlayerArtifacts') { const pid = ctx.event?.player; return game.zones.battlefield.filter((u) => { const o = game.objects.get(u); return o.controller === pid && hasType(typeLine(game, o), 'Artifact'); }).length; }
   // "equal to the damage dealt to target opponent this turn" (Knollspine Dragon)
