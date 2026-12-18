@@ -931,4 +931,58 @@ export const PW_SCRIPTS_DUET = {
     L(-7, '−7: Chandra deals 10 damage to target player and each creature and planeswalker they control.', { target: 'player', do: [{ damageTargetAndTheirs: { n: 10, kinds: 'creature|planeswalker' } }] }),
   ] },
 
+  // ---- Duet batch 20
+  'Chandra, Chill of Compliance': { status: 'full', activated: [
+    L(1, '+1: Surveil 1. If you put a noncreature, nonland card into your graveyard this way, put that card into your hand.', { do: [{ surveilKeepSpell: true }] }),
+    L(1, '+1: Add {U}. Spend this mana only to cast a noncreature spell.', { do: [{ addMana: '{U}', only: ['!Creature'] }] }),
+    X('−X: Tap target artifact or creature. Put X stun counters on it.', { target: 'artifact|creature', do: [{ tap: true }, { addCounter: { n: { forEach: 'X', times: 1 }, kind: 'stun' } }] }),
+    L(-6, '−6: You get an emblem with "Whenever you cast a spell, draw a card."', { do: [emblem('Whenever you cast a spell, draw a card.', { triggers: [{ on: 'youCast', text: 'Draw a card.', do: [{ draw: 1 }] }] })] }),
+  ] },
+
+  'Chandra, Legacy of Fire': { status: 'full',
+    triggers: [{ on: 'yourEndStep', text: 'At the beginning of your end step, Chandra deals X damage to each opponent, where X is the number of planeswalkers you control.', do: [{ damage: { forEach: 'planeswalker.you' }, to: 'eachOpponent' }] }],
+    activated: [
+      L(1, '+1: Add {R} for each planeswalker you control.', { do: [{ addManaEach: { color: 'R', n: { forEach: 'planeswalker.you' } } }] }),
+      L(0, '0: Remove a loyalty counter from each of any number of permanents you control. Exile that many cards from the top of your library. You may play them this turn.', { do: [{ loyaltyForImpulse: true }] }),
+    ] },
+
+  'Chandra, Pyrogenius': { status: 'full', activated: [
+    L(2, '+2: Chandra deals 2 damage to each opponent.', { do: [{ damage: 2, to: 'eachOpponent' }] }),
+    L(-3, '−3: Chandra deals 4 damage to target creature.', { target: 'creature', do: [{ damage: 4 }] }),
+    L(-10, '−10: Chandra deals 6 damage to target player or planeswalker and each creature that player or that planeswalker’s controller controls.', { target: 'player|planeswalker', do: [{ damageTargetAndTheirs: { n: 6, kinds: 'creature' } }] }),
+  ] },
+
+  'Chandra, Spark Hunter': { status: 'full',
+    triggers: [{ on: 'yourCombat', target: 'artifact.you.Vehicle', upTo: 1, text: 'At the beginning of combat on your turn, choose up to one target Vehicle you control. Until end of turn, it becomes an artifact creature and gains haste.', do: [{ becomeCreature: 'target' }, { grantKeyword: 'haste' }] }],
+    activated: [
+      L(2, '+2: You may sacrifice an artifact or discard a card. If you do, draw a card.', { do: [{ sacOrDiscardDraw: true }] }),
+      L(0, '0: Create a 3/2 colorless Vehicle artifact token with crew 1.', { do: [{ createToken: token('Vehicle', [3, 2], [], 'Artifact — Vehicle', ['crew'], { text: 'Crew 1' }) }] }),
+      L(-7, '−7: You get an emblem with "Whenever an artifact you control enters, this emblem deals 3 damage to any target."', { do: [emblem('Whenever an artifact you control enters, this emblem deals 3 damage to any target.', { triggers: [{ on: 'etb', who: 'artifact.you', target: 'any', text: 'This emblem deals 3 damage to any target.', do: [{ damage: 3 }] }] })] }),
+    ] },
+
+  'Commodore Guff': { status: 'full',
+    triggers: [{ on: 'yourEndStep', target: 'planeswalker.you.other', text: 'At the beginning of your end step, put a loyalty counter on another target planeswalker you control.', do: [{ addCounter: { n: 1, kind: 'loyalty' } }] }],
+    activated: [
+      L(1, '+1: Create a 1/1 red Wizard creature token with "{T}: Add {R}. Spend this mana only to cast a planeswalker spell."', { do: [{ createToken: token('Wizard', [1, 1], ['R'], 'Creature — Wizard', [], { text: '{T}: Add {R}. Spend this mana only to cast a planeswalker spell.' }) }] }),
+      L(-3, '−3: You draw X cards and Commodore Guff deals X damage to each opponent, where X is the number of planeswalkers you control.', { do: [{ draw: { forEach: 'planeswalker.you' } }, { damage: { forEach: 'planeswalker.you' }, to: 'eachOpponent' }] }),
+    ] },
+
+  'Dihada, Binder of Wills': { status: 'full', activated: [
+    L(2, '+2: Up to one target legendary creature gains vigilance, lifelink, and indestructible until your next turn.', { target: 'creature.Legendary', upTo: 1, do: [{ untilYourTurn: { keyword: 'vigilance' } }, { untilYourTurn: { keyword: 'lifelink' } }, { untilYourTurn: { keyword: 'indestructible' } }] }),
+    L(-3, '−3: Reveal the top four cards of your library. Put any number of legendary cards from among them into your hand and the rest into your graveyard. Create a Treasure token for each card put into your graveyard this way.', { do: [{ dihadaDig: 4 }] }),
+    L(-11, '−11: Gain control of all nonland permanents until end of turn. Untap them. They gain haste until end of turn.', { do: [{ takeAllNonland: true }] }),
+  ] },
+
+  'Domri, City Smasher': { status: 'full', activated: [
+    L(2, '+2: Creatures you control get +1/+1 and gain haste until end of turn.', { do: [{ pump: [1, 1], to: 'all:creature.you' }, { grantKeyword: 'haste', to: 'all:creature.you' }] }),
+    L(-3, '−3: Domri deals 3 damage to any target.', { target: 'any', do: [{ damage: 3 }] }),
+    L(-8, '−8: Put three +1/+1 counters on each creature you control. Those creatures gain trample until end of turn.', { do: [{ addCounter: 3, to: 'all:creature.you' }, { grantKeyword: 'trample', to: 'all:creature.you' }] }),
+  ] },
+
+  'Dovin, Architect of Law': { status: 'full', activated: [
+    L(1, '+1: You gain 2 life and draw a card.', { do: [{ gainLife: 2 }, { draw: 1 }] }),
+    L(-1, '−1: Tap target creature. It doesn’t untap during its controller’s next untap step.', { target: 'creature', do: [{ tap: true }, { skipNextUntap: true }] }),
+    L(-9, '−9: Tap all permanents target opponent controls. That player skips their next untap step.', { target: 'opponent', do: [{ tapAllSkipUntap: true }] }),
+  ] },
+
 };

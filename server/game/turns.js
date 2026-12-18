@@ -45,6 +45,15 @@ export function untapPermanents(game, pid, { untapStep = false } = {}) {
   // Dovin Baan's emblem: "Your opponents can't untap more than two permanents during their untap steps."
   // Nothing untaps here; the emblem's upkeep trigger has them choose which (effects-pw-duet.js untapOwed).
   const cap = untapStep ? Math.min(Infinity, ...(game.players || []).filter((x) => x.id !== pid && !x.lost).flatMap((x) => (x.emblems || []).flatMap((e) => e.static || [])).map((s) => s.opponentsUntapMax).filter((v) => v != null)) : Infinity;
+  // "That player skips their next untap step" (Dovin, Architect of Law −9): nothing untaps this time
+  const skipper = untapStep ? game.playerById(pid) : null;
+  if (skipper?.skipUntapSteps > 0) {
+    skipper.skipUntapSteps -= 1;
+    if (!skipper.skipUntapSteps) delete skipper.skipUntapSteps;
+    for (const uid of game.zones.battlefield) { const o = game.objects.get(uid); if (o.controller === pid) o.summoningSick = false; }
+    game.emit('untapSkipped', { pid, text: `${game.playerName(pid)} skipped their untap step.` }, { by: null, manual: false });
+    return 0;
+  }
   if (cap !== Infinity) {
     for (const uid of game.zones.battlefield) { const o = game.objects.get(uid); if (o.controller === pid) o.summoningSick = false; }
     const p = game.playerById(pid);

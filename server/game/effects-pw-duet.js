@@ -1869,6 +1869,119 @@ export const PW_DUET_EFFECTS = {
     return EFFECTS.gainControl(game, { ...ctx, targets: theirs.map((o) => o.uid) }, true, { to: 'target' });
   },
 
+  // ---- Duet batch 20
+  // Chandra, Chill of Compliance +1: "Surveil 1. If you put a noncreature, nonland card into your graveyard this
+  // way, put that card into your hand." { surveilKeepSpell: true }
+  surveilKeepSpell(game, ctx) {
+    const p = playerOf(game, ctx.controller);
+    if (!p) return null;
+    const r = game.objects.get(ctx.stackUid)?.resolving;
+    if (!ctx.answer) {
+      const top = zoneList(game, 'library', p.id)[0];
+      if (r && top) r.chill = { uid: top, card: game.objects.get(top).card };
+      return EFFECTS.surveil(game, ctx, 1);
+    }
+    const said = EFFECTS.surveil(game, ctx, 1);
+    const seen = r?.chill;
+    if (!seen || zoneList(game, 'library', p.id).includes(seen.uid)) return said; // kept on top
+    // the graveyard's top is its last card: the one surveiled there just now
+    const yard = zoneList(game, 'graveyard', p.id);
+    const o = yard.length ? game.objects.get(yard[yard.length - 1]) : null;
+    if (!o || o.card !== seen.card) return said;
+    if (!o) return said;
+    const type = String(game.card(o.card)?.faces?.[0]?.type ?? game.card(o.card)?.type ?? '');
+    if (/\b(Creature|Land)\b/.test(type)) return said;
+    const name = game.cardName(o);
+    moveObject(game, o, 'hand', { by: p.id, quiet: true });
+    return `${said}; ${name} went to their hand`;
+  },
+  // Chandra, Legacy of Fire 0: "Remove a loyalty counter from each of any number of permanents you control. Exile
+  // that many cards from the top of your library. You may play them this turn." { loyaltyForImpulse: true }
+  loyaltyForImpulse(game, ctx) {
+    const p = playerOf(game, ctx.controller);
+    if (!p) return null;
+    const have = game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => o.controller === p.id && (o.counters?.loyalty || 0) > 0);
+    if (!ctx.answer) {
+      if (!have.length) return null;
+      return { wait: { pid: p.id, kind: 'resolve', prompt: `${ctx.name}: remove a loyalty counter from which permanents? (that many cards are exiled for you to play this turn)`, options: have.map((o) => ({ value: o.uid, label: `${game.cardName(o)} (${o.counters.loyalty})`, card: o.card })), min: 0, max: have.length } };
+    }
+    const picks = have.filter((o) => [].concat(ctx.answer).includes(o.uid));
+    for (const o of picks) { o.counters.loyalty -= 1; if (!o.counters.loyalty) o.counters.loyalty = 0; }
+    if (!picks.length) return `${p.name} removed no loyalty counters`;
+    const ex = EFFECTS.impulse(game, ctx, picks.length, {});
+    return [`${p.name} removed a loyalty counter from ${picks.map((o) => game.cardName(o)).join(', ')}`, ex].filter(Boolean).join('; ');
+  },
+  // Chandra, Spark Hunter +2: "You may sacrifice an artifact or discard a card. If you do, draw a card." { sacOrDiscardDraw: true }
+  sacOrDiscardDraw(game, ctx) {
+    const p = playerOf(game, ctx.controller);
+    if (!p) return null;
+    const arts = game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => o.controller === p.id && /\bArtifact\b/.test(characteristics(game, o).type));
+    const hand = zoneList(game, 'hand', p.id);
+    if (!ctx.answer) {
+      if (!arts.length && !hand.length) return `${p.name} had nothing to sacrifice or discard`;
+      const options = [...arts.map((o) => ({ value: o.uid, label: `Sacrifice ${game.cardName(o)}`, card: o.card })), ...hand.map((u) => ({ value: u, label: `Discard ${game.cardName(game.objects.get(u))}`, card: game.objects.get(u).card }))];
+      return { wait: { pid: p.id, kind: 'resolve', private: true, prompt: `${ctx.name}: you may sacrifice an artifact or discard a card to draw a card`, options, min: 0, max: 1 } };
+    }
+    const u = [].concat(ctx.answer)[0];
+    const o = u != null ? game.objects.get(u) : null;
+    let did = null;
+    if (o?.zone === 'battlefield' && arts.includes(o)) did = EFFECTS.sacrificeUid(game, ctx, o.uid);
+    else if (o?.zone === 'hand' && hand.includes(u)) {
+      const name = game.cardName(o);
+      moveObject(game, o, 'graveyard', { by: p.id, quiet: true });
+      record(game, { type: 'discard', pid: p.id, card: o.card });
+      record(game, { type: 'discards', pid: p.id, n: 1 });
+      did = `${p.name} discarded ${name}`;
+    }
+    if (!did) return `${p.name} didn't sacrifice or discard`;
+    drawCards(game, p.id, 1, { by: p.id });
+    return `${did} and drew a card`;
+  },
+  // Dihada, Binder of Wills −3: "Reveal the top four cards of your library. Put any number of legendary cards from
+  // among them into your hand and the rest into your graveyard. Create a Treasure token for each card put into your
+  // graveyard this way." { dihadaDig: 4 }
+  dihadaDig(game, ctx, n) {
+    const p = playerOf(game, ctx.controller);
+    if (!p) return null;
+    const r = game.objects.get(ctx.stackUid)?.resolving;
+    const st = r ? (r.dihada ||= { uids: zoneList(game, 'library', p.id).slice(0, n) }) : { uids: zoneList(game, 'library', p.id).slice(0, n) };
+    const seen = st.uids.map((u) => game.objects.get(u)).filter((o) => o?.zone === 'library');
+    const legendary = seen.filter((o) => /\bLegendary\b/.test(String(game.card(o.card)?.faces?.[0]?.type ?? game.card(o.card)?.type ?? '')));
+    if (!ctx.answer && legendary.length) {
+      return { wait: { pid: p.id, kind: 'resolve', prompt: `${ctx.name}: put any number of the revealed legendary cards into your hand (the rest go to your graveyard)`, options: legendary.map((o) => ({ value: o.uid, label: game.cardName(o), card: o.card })), min: 0, max: legendary.length } };
+    }
+    const keep = legendary.filter((o) => [].concat(ctx.answer || []).includes(o.uid));
+    const rest = seen.filter((o) => !keep.includes(o));
+    for (const o of keep) moveObject(game, o, 'hand', { by: p.id, quiet: true });
+    for (const o of rest) moveObject(game, o, 'graveyard', { by: p.id, quiet: true });
+    if (rest.length) EFFECTS.createToken(game, ctx, { kind: 'Treasure', n: rest.length }, {});
+    const names = (xs) => xs.map((o) => game.cardName(o)).join(', ');
+    return `${p.name} revealed ${names(seen) || 'nothing'}${keep.length ? `; kept ${names(keep)}` : ''}${rest.length ? `; ${rest.length} to the graveyard and ${rest.length} Treasure` : ''}`;
+  },
+  // Dihada, Binder of Wills −11: "Gain control of all nonland permanents until end of turn. Untap them. They gain
+  // haste until end of turn." { takeAllNonland: true }
+  takeAllNonland(game, ctx) {
+    const all = game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => !/\bLand\b/.test(characteristics(game, o).type));
+    const theirs = all.filter((o) => o.controller !== ctx.controller);
+    if (theirs.length) EFFECTS.gainControl(game, { ...ctx, targets: theirs.map((o) => o.uid) }, 'eot', { to: 'target' });
+    for (const o of all) {
+      if (o.zone !== 'battlefield' || o.controller !== ctx.controller) continue;
+      o.tapped = false;
+      o.temp = { ...o.temp, keywords: [...new Set([...(o.temp?.keywords || []), 'haste'])] };
+    }
+    return `took ${theirs.length} nonland permanent${theirs.length === 1 ? '' : 's'} until end of turn, untapped everything and gave it haste`;
+  },
+  // Dovin, Architect of Law −9: "Tap all permanents target opponent controls. That player skips their next untap
+  // step." { tapAllSkipUntap: true } (turns.js reads skipUntapSteps)
+  tapAllSkipUntap(game, ctx) {
+    const opp = playerOf(game, (ctx.targets || [])[0]);
+    if (!opp) return null;
+    const theirs = game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => o.controller === opp.id);
+    for (const o of theirs) o.tapped = true;
+    opp.skipUntapSteps = (opp.skipUntapSteps || 0) + 1;
+    return `tapped ${theirs.length} permanent${theirs.length === 1 ? '' : 's'} of ${opp.name}; they skip their next untap step`;
+  },
+
 };
 
 // "Enchant creature you control" → 'creature.you' (an Aura with no script)
