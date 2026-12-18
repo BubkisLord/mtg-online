@@ -23,7 +23,7 @@ import { shuffle, rand } from './util.js';
 import { normCounterKind } from '../../public/counters.js';
 import { GameError } from './errors.js';
 import { putCounters } from './counters.js';
-import { lifeGained, staticsOf } from './statics.js';
+import { lifeGained, staticsOf, redPlus } from './statics.js';
 import { venture as ventureStep, takeInitiative } from './dungeons.js';
 import { PW_EFFECTS } from './effects-pw.js';
 import { PW_DUET_EFFECTS } from './effects-pw-duet.js';
@@ -226,7 +226,11 @@ function noteDealt(game, src, n) {
   // noncombat damage, for "whenever that creature deals damage this turn" (Niko Aris +1), while one watches
   if (src.uid && game.players.some((p) => (p.emblems || []).some((e) => (e.triggers || []).some((t) => t.on === 'watchedDealsDamage' && (t.uids || []).includes(src.uid))))) record(game, { type: 'damageDealt', uid: src.uid, controller: src.controller });
 }
-export function dealDamage(game, srcObj, t, n, { controller }) {
+export function dealDamage(game, srcObj, t, n, ctx) {
+  const { controller } = ctx || {};
+  // Jaya, Venerated Firemage: a red spell or permanent of yours deals 1 more (the spell is its own source)
+  const red = srcObj || (ctx?.source && game.objects.get(ctx.source));
+  if (red) n = redPlus(game, red, srcObj ? srcObj.controller : controller, n);
   if (n <= 0) return null;
   if (srcObj && pacified(game, srcObj)) return `${game.cardName(srcObj)}'s damage is prevented`;
   if (srcObj?.zone === 'battlefield' && characteristics(game, srcObj).creature) n *= 2 ** staticsOf(game, srcObj.controller).filter((s) => s.doubleCreatureDamage).length; // Gratuitous Violence

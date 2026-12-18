@@ -1,0 +1,143 @@
+[
+ {
+  "card_faces": [
+   {
+    "object": "card_face",
+    "name": "Nicol Bolas, the Ravager",
+    "mana_cost": "{1}{U}{B}{R}",
+    "type_line": "Legendary Creature — Elder Dragon",
+    "oracle_text": "Flying\nWhen Nicol Bolas enters, each opponent discards a card.\n{4}{U}{B}{R}: Exile Nicol Bolas, then return him to the battlefield transformed under his owner's control. Activate only as a sorcery.",
+    "colors": [
+     "B",
+     "R",
+     "U"
+    ],
+    "power": "4",
+    "toughness": "4"
+   },
+   {
+    "object": "card_face",
+    "name": "Nicol Bolas, the Arisen",
+    "mana_cost": "",
+    "type_line": "Legendary Planeswalker — Bolas",
+    "oracle_text": "+2: Draw two cards.\n−3: Nicol Bolas deals 10 damage to target creature or planeswalker.\n−4: Put target creature or planeswalker card from a graveyard onto the battlefield under your control.\n−12: Exile all but the bottom card of target player's library.",
+    "colors": [
+     "B",
+     "R",
+     "U"
+    ],
+    "loyalty": "7"
+   }
+  ],
+  "cmc": 4.0,
+  "color_identity": [
+   "B",
+   "R",
+   "U"
+  ],
+  "keywords": [
+   "Flying",
+   "Transform"
+  ],
+  "layout": "transform",
+  "legalities": {
+   "commander": "legal"
+  },
+  "name": "Nicol Bolas, the Ravager // Nicol Bolas, the Arisen",
+  "object": "card",
+  "oracle_id": "55e4b27e-5447-4fc2-8cae-a03e344600c6",
+  "rarity": "mythic",
+  "set": "pj21",
+  "set_name": "Judge Gift Cards 2021",
+  "type_line": "Legendary Creature — Elder Dragon // Legendary Planeswalker — Bolas"
+ },
+ {
+  "card_faces": [
+   {
+    "object": "card_face",
+    "name": "Valki, God of Lies",
+    "mana_cost": "{1}{B}",
+    "type_line": "Legendary Creature — God",
+    "oracle_text": "When Valki enters, each opponent reveals their hand. For each opponent, exile a creature card they revealed this way until Valki leaves the battlefield.\n{X}: Choose a creature card exiled with Valki with mana value X. Valki becomes a copy of that card.",
+    "colors": [
+     "B"
+    ],
+    "power": "2",
+    "toughness": "1"
+   },
+   {
+    "object": "card_face",
+    "name": "Tibalt, Cosmic Impostor",
+    "mana_cost": "{5}{B}{R}",
+    "type_line": "Legendary Planeswalker — Tibalt",
+    "oracle_text": "As Tibalt enters, you get an emblem with \"You may play cards exiled with Tibalt, Cosmic Impostor, and you may spend mana as though it were mana of any color to cast those spells.\"\n+2: Exile the top card of each player's library.\n−3: Exile target artifact or creature.\n−8: Exile all graveyards. Add {R}{R}{R}.",
+    "colors": [
+     "B",
+     "R"
+    ],
+    "loyalty": "5"
+   }
+  ],
+  "cmc": 2.0,
+  "color_identity": [
+   "B",
+   "R"
+  ],
+  "keywords": [],
+  "layout": "modal_dfc",
+  "legalities": {
+   "commander": "legal"
+  },
+  "name": "Valki, God of Lies // Tibalt, Cosmic Impostor",
+  "object": "card",
+  "oracle_id": "907ae517-22d5-4ac7-bc3a-3f4d5eaeeb57",
+  "rarity": "mythic",
+  "set": "prm",
+  "set_name": "Magic Online Promos",
+  "type_line": "Legendary Creature — God // Legendary Planeswalker — Tibalt"
+ },
+ {
+  "card_faces": [
+   {
+    "object": "card_face",
+    "name": "Mila, Crafty Companion",
+    "mana_cost": "{1}{W}{W}",
+    "type_line": "Legendary Creature — Fox",
+    "oracle_text": "Whenever an opponent attacks one or more planeswalkers you control, put a loyalty counter on each planeswalker you control.\nWhenever a permanent you control becomes the target of a spell or ability an opponent controls, you may draw a card.",
+    "colors": [
+     "W"
+    ],
+    "power": "2",
+    "toughness": "3"
+   },
+   {
+    "object": "card_face",
+    "name": "Lukka, Wayward Bonder",
+    "mana_cost": "{4}{R}{R}",
+    "type_line": "Legendary Planeswalker — Lukka",
+    "oracle_text": "+1: You may discard a card. If you do, draw a card. If a creature card was discarded this way, draw two cards instead.\n−2: Return target creature card from your graveyard to the battlefield. It gains haste. Exile it at the beginning of your next upkeep.\n−7: You get an emblem with \"Whenever a creature you control enters, it deals damage equal to its power to any target.\"",
+    "colors": [
+     "R"
+    ],
+    "loyalty": "5"
+   }
+  ],
+  "cmc": 3.0,
+  "color_identity": [
+   "R",
+   "W"
+  ],
+  "keywords": [],
+  "layout": "modal_dfc",
+  "legalities": {
+   "commander": "legal"
+  },
+  "name": "Mila, Crafty Companion // Lukka, Wayward Bonder",
+  "object": "card",
+  "oracle_id": "ee524e82-35c4-4cae-b65e-3e147eac2927",
+  "rarity": "mythic",
+  "set": "plst",
+  "set_name": "The List",
+  "type_line": "Legendary Creature — Fox // Legendary Planeswalker — Lukka"
+ }
+]

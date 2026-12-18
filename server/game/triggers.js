@@ -319,6 +319,9 @@ function collectNow(game, ev, memo) {
     const hit = new Set(ev.uids.map((u) => game.objects.get(u)).filter(Boolean).map((o) => (o.attackPerm ? game.objects.get(o.attackPerm)?.controller : o.attacking)));
     each('playerAttacksYou', (x) => x.controller !== ev.controller && hit.has(x.controller));
     each('playerAttacksNotYou', (x) => x.controller !== ev.controller && !hit.has(x.controller));
+    // "Whenever an opponent attacks one or more planeswalkers you control" (Mila, Crafty Companion)
+    const walkers = new Set(ev.uids.map((u) => game.objects.get(u)?.attackPerm).filter(Boolean).map((u) => game.objects.get(u)).filter((o) => o && /\bPlaneswalker\b/.test(characteristics(game, o).type)).map((o) => o.controller));
+    each('opponentAttacksYourPlaneswalkers', (x) => x.controller !== ev.controller && walkers.has(x.controller));
   }
   // "Whenever ~ deals combat damage to a player" (and its watchers)
   if (ev.type === 'combatDamagePlayer') {

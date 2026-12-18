@@ -12,7 +12,7 @@
 // loyalty or defence counters.
 import { monarchChanged, regenStops, playerShielded, lifeFloored } from './effects.js';
 import { GameError } from './errors.js';
-import { staticsOf, lifeGained, cantLose } from './statics.js';
+import { staticsOf, lifeGained, cantLose, redPlus } from './statics.js';
 import { parseCost, solve, manaSources, sourcesFor, applyPayment, poolFor } from './mana.js';
 import { moveObject } from './zones.js';
 import { record } from './triggers.js';
@@ -244,7 +244,7 @@ export function autoDamage(game) {
   // "Prevent all combat damage that would be dealt to attacking artifact creatures you control" (Losheel)
   const sheltered = (o) => o.attacking && staticsOf(game, o.controller).some((s) => s.preventCombatToAttacking && matches(game, s.preventCombatToAttacking, o, { controller: o.controller, source: s.source }));
   // "If a creature you control would deal damage to a permanent or player, it deals double that damage instead." (Gratuitous Violence)
-  const twice = (src, n) => n > 0 && characteristics(game, src).creature ? n * 2 ** staticsOf(game, src.controller).filter((s) => s.doubleCreatureDamage).length : n;
+  const twice = (src, n) => { n = redPlus(game, src, src.controller, n); return n > 0 && characteristics(game, src).creature ? n * 2 ** staticsOf(game, src.controller).filter((s) => s.doubleCreatureDamage).length : n; };
   const toCreature = (src, o, n) => {
     n = twice(src, n);
     if (n <= 0 || muted(src) || damageShielded(game, o) || sheltered(o)) return;
@@ -299,11 +299,13 @@ export function autoDamage(game) {
     if (pass === 'first') return k.has('first strike') || k.has('double strike');
     return !firstPass || !k.has('first strike') || k.has('double strike');
   };
+  // "Each creature you control assigns combat damage equal to its toughness rather than its power." (Huatli, the Sun's Heart)
+  const dmgPower = (o) => { const pt = ptOf(game, o); return (staticsOf(game, o.controller).some((s) => s.assignToughness) ? pt.toughness : pt.power) || 0; };
   for (const pass of passes) {
     const gone = new Set(all.filter(dead).map((o) => o.uid)); // died in the first pass: deal nothing now
     for (const a of atk) {
       if (gone.has(a.uid) || !strikes(a, pass)) continue;
-      const power = ptOf(game, a).power || 0;
+      const power = dmgPower(a);
       if (power <= 0) continue;
       const blockers = blockersOf.get(a.uid).filter((b) => !gone.has(b.uid) && b.zone === 'battlefield');
       if (!a.blocked) { hit(a, power); continue; }
@@ -320,7 +322,7 @@ export function autoDamage(game) {
     for (const list of blockersOf.values()) for (const b of list) {
       if (gone.has(b.uid) || !strikes(b, pass)) continue;
       const a = game.objects.get(b.blocking);
-      const power = ptOf(game, b).power || 0;
+      const power = dmgPower(b);
       if (a && !gone.has(a.uid)) toCreature(b, a, power);
     }
   }

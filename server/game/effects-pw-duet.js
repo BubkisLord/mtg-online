@@ -1,7 +1,7 @@
 // Planeswalker effects added by Duet (see HANDOFF-planeswalkers.md). Merged into EFFECTS at the bottom of
 // effects.js, the same way effects-pw.js is.
 import { EFFECTS, who, dealDamage } from './effects.js';
-import { moveObject, setController, drawCards, newObject, zoneList, shuffleLibrary } from './zones.js';
+import { moveObject, setController, drawCards, newObject, zoneList, shuffleLibrary, becomeCopy } from './zones.js';
 import { characteristics } from './layers.js';
 import { scriptByName } from '../cards/registry.js';
 import { putCounters } from './counters.js';
@@ -1268,6 +1268,130 @@ export const PW_DUET_EFFECTS = {
     }
     for (const p of ps) drawCards(game, p.id, n);
     return `each player discarded their hand and drew ${n}`;
+  },
+
+  // ---- Duet batch 15
+  // Davriel, Rogue Shadowmage: "At the beginning of each opponent's upkeep, if that player has one or fewer cards in
+  // hand, Davriel deals 2 damage to them." (checked as it resolves) { stingSmallHand: { n: 2, le: 1 } }
+  stingSmallHand(game, ctx, spec) {
+    const pid = game.turn?.active;
+    const p = playerOf(game, pid);
+    if (!p || pid === ctx.controller) return null;
+    const held = zoneList(game, 'hand', pid).length;
+    if (held > spec.le) return `${p.name} has ${held} cards in hand`;
+    const src = game.objects.get(ctx.source);
+    return dealDamage(game, src?.zone === 'battlefield' ? src : null, pid, spec.n, ctx);
+  },
+  // Jace, the Perfected Mind −2: "Then if a graveyard has twenty or more cards in it, you draw three cards.
+  // Otherwise, you draw a card." { drawIfAnyGraveyard: { at: 20, many: 3, few: 1 } }
+  drawIfAnyGraveyard(game, ctx, spec) {
+    const big = game.players.some((p) => zoneList(game, 'graveyard', p.id).length >= spec.at);
+    const n = big ? spec.many : spec.few;
+    drawCards(game, ctx.controller, n);
+    return `${game.playerName(ctx.controller)} drew ${n}${big ? ` (a graveyard has ${spec.at} or more cards)` : ''}`;
+  },
+  // Jace, the Perfected Mind −X: "Target player mills three times X cards." { millTimesX: 3 }
+  millTimesX(game, ctx, times, eff) {
+    const x = game.objects.get(ctx.stackUid)?.x ?? ctx.x ?? 0;
+    return EFFECTS.mill(game, ctx, times * x, { ...eff, to: eff.to || 'target' });
+  },
+  // Nicol Bolas, the Arisen −12: "Exile all but the bottom card of target player's library." { exileAllButBottom: true }
+  exileAllButBottom(game, ctx, _v, eff) {
+    const out = [];
+    for (const t of who(game, ctx, eff.to || 'target')) {
+      const p = playerOf(game, t);
+      if (!p) continue;
+      const lib = [...zoneList(game, 'library', p.id)];
+      const go = lib.slice(0, Math.max(0, lib.length - 1));
+      for (const u of go) moveObject(game, game.objects.get(u), 'exile', { by: null, quiet: true });
+      out.push(`${p.name} exiled ${go.length} cards from their library`);
+    }
+    return out.join(', ') || null;
+  },
+  // Lukka, Wayward Bonder +1: "You may discard a card. If you do, draw a card. If a creature card was discarded this
+  // way, draw two cards instead." { lukkaLoot: true }
+  lukkaLoot(game, ctx) {
+    const p = playerOf(game, ctx.controller);
+    if (!p) return null;
+    const hand = zoneList(game, 'hand', p.id);
+    if (!hand.length) return `${p.name} has nothing to discard`;
+    if (!ctx.answer) return { wait: { pid: p.id, kind: 'resolve', private: true, prompt: `${ctx.name}: you may discard a card (a creature card draws two)`, options: [...hand.map((u) => ({ value: u, label: game.cardName(game.objects.get(u)), card: game.objects.get(u).card })), { value: 'none', label: 'Don’t discard' }], min: 1, max: 1 } };
+    const u = [].concat(ctx.answer).find((x) => hand.includes(x));
+    if (!u) return `${p.name} didn't discard`;
+    const o = game.objects.get(u);
+    const creature = /\bCreature\b/.test(game.card(o.card)?.faces?.[0]?.type ?? game.card(o.card)?.type ?? '');
+    const name = game.cardName(o);
+    moveObject(game, o, 'graveyard', { by: p.id, quiet: true });
+    (game.trig ||= []).push({ type: 'discards', pid: p.id, n: 1 });
+    drawCards(game, p.id, creature ? 2 : 1);
+    return `${p.name} discarded ${name} and drew ${creature ? 2 : 1}`;
+  },
+  // Lukka, Wayward Bonder −2: "Return target creature card from your graveyard to the battlefield. It gains haste.
+  // Exile it at the beginning of your next upkeep." { reanimateUntilUpkeep: true }
+  reanimateUntilUpkeep(game, ctx, _v, eff) {
+    const out = [];
+    for (const t of who(game, ctx, eff.to)) {
+      const o = game.objects.get(t);
+      if (!o || o.zone !== 'graveyard') continue;
+      const name = game.cardName(o);
+      const { obj } = moveObject(game, o, 'battlefield', { by: null, quiet: true, controller: ctx.controller });
+      if (!obj) continue;
+      obj.temp = { ...obj.temp, keywords: [...(obj.temp?.keywords || []), 'haste'] };
+      (game.delayed ||= []).push({ step: 'upkeep', afterTurn: game.turn?.number ?? 0, turnOf: ctx.controller, controller: ctx.controller, card: null, text: `${ctx.name}: exile ${name}`, do: [{ exileUid: obj.uid }] });
+      out.push(`${name} returned with haste until ${game.playerName(ctx.controller)}'s next upkeep`);
+    }
+    return out.join(', ') || null;
+  },
+  // Lukka's emblem: "Whenever a creature you control enters, it deals damage equal to its power to any target."
+  // { enteredDeals: 'power' }: the creature that entered is the source
+  enteredDeals(game, ctx, _v, eff) {
+    const o = game.objects.get(ctx.event?.uid);
+    if (!o || o.zone !== 'battlefield') return null;
+    const n = Math.max(0, characteristics(game, o).power || 0);
+    if (!n) return `${game.cardName(o)} has no power`;
+    return who(game, ctx, eff.to || 'target').map((t) => dealDamage(game, o, t, n, { ...ctx, controller: o.controller })).filter(Boolean).join(', ') || null;
+  },
+  // Mila, Crafty Companion: "put a loyalty counter on each planeswalker you control." { loyaltyOnEachYours: 1 }
+  loyaltyOnEachYours(game, ctx, n) {
+    const mine = game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => o.controller === ctx.controller && /\bPlaneswalker\b/.test(characteristics(game, o).type));
+    for (const o of mine) putCounters(game, o, 'loyalty', n);
+    return mine.length ? `a loyalty counter on ${mine.map((o) => game.cardName(o)).join(', ')}` : null;
+  },
+  // Valki, God of Lies: "{X}: Choose a creature card exiled with Valki with mana value X. Valki becomes a copy of
+  // that card." (the cards its enters ability exiled until it leaves) { valkiCopy: true }
+  valkiCopy(game, ctx) {
+    const me = game.objects.get(ctx.source);
+    if (!me || me.zone !== 'battlefield') return null;
+    const x = game.objects.get(ctx.stackUid)?.x ?? ctx.x ?? 0;
+    const fits = (game.zones.exile || []).filter((u) => { const o = game.objects.get(u); return o && o.exiledUntil === me.uid && /\bCreature\b/.test(game.card(o.card)?.type || '') && manaValueOf(game, o) === x; });
+    if (!fits.length) return `no creature card with mana value ${x} is exiled with ${ctx.name}`;
+    let u = fits[0];
+    if (fits.length > 1) {
+      if (!ctx.answer) return { wait: { pid: ctx.controller, kind: 'resolve', prompt: `${ctx.name}: choose a creature card for it to copy`, options: fits.map((f) => ({ value: f, label: game.cardName(game.objects.get(f)), card: game.objects.get(f).card })), min: 1, max: 1, must: true } };
+      u = [].concat(ctx.answer).find((f) => fits.includes(f)) || fits[0];
+    }
+    return becomeCopy(game, me, game.objects.get(u), {}, ctx.controller);
+  },
+  // Tibalt, Cosmic Impostor: cards exiled with him stay playable by his controller (the emblem: "You may play cards
+  // exiled with Tibalt, Cosmic Impostor, and you may spend mana as though it were mana of any color to cast those
+  // spells."). { tibaltExile: 'eachLibraryTop' | 'target' | 'graveyards' }
+  tibaltExile(game, ctx, what, eff) {
+    const pid = ctx.controller;
+    const mark = (obj) => { if (obj && !obj.token) Object.assign(obj, { exiledWith: ctx.source, playableBy: { pid, whileExiled: true, anyMana: true } }); };
+    const names = [];
+    const go = (o) => { if (!o) return; names.push(game.cardName(o)); const { obj } = moveObject(game, o, 'exile', { by: null, quiet: true }); mark(obj); };
+    if (what === 'eachLibraryTop') for (const p of game.players.filter((x) => !x.lost)) go(game.objects.get(zoneList(game, 'library', p.id)[0]));
+    else if (what === 'graveyards') { for (const p of game.players) for (const u of [...zoneList(game, 'graveyard', p.id)]) go(game.objects.get(u)); return names.length ? `exiled every graveyard (${names.length} cards)` : 'every graveyard was empty'; }
+    else for (const t of who(game, ctx, eff.to || 'target')) { const o = game.objects.get(t); if (o?.zone === 'battlefield') go(o); }
+    return names.length ? `exiled ${names.join(', ')}` : null;
+  },
+  // Huatli, the Sun's Heart −3: "You gain life equal to the greatest toughness among creatures you control."
+  // { gainGreatestToughness: true }
+  gainGreatestToughness(game, ctx) {
+    const mine = game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => o.controller === ctx.controller && characteristics(game, o).creature);
+    const n = Math.max(0, ...mine.map((o) => characteristics(game, o).toughness || 0));
+    if (!n) return 'no creature with toughness above 0';
+    return EFFECTS.gainLife(game, ctx, n, { to: 'you' });
   },
 };
 

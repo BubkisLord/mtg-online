@@ -681,4 +681,64 @@ export const PW_SCRIPTS_DUET = {
     L(1, '+1: Exile the top card of your library. You may play it this turn.', { do: [{ impulse: 1 }] }),
     L(-7, '−7: Exile the top seven cards of your library. You may play them this turn.', { do: [{ impulse: 7 }] }),
   ] },
+
+  // ---- Duet batch 15
+  'Nicol Bolas, the Ravager': { status: 'full',
+    triggers: [{ on: 'etb', text: 'When Nicol Bolas enters, each opponent discards a card.', do: [{ discard: 1, to: 'eachOpponent' }] }],
+    activated: [{ cost: '{4}{U}{B}{R}', speed: 'sorcery', text: '{4}{U}{B}{R}: Exile Nicol Bolas, then return him to the battlefield transformed under his owner’s control. Activate only as a sorcery.', do: [{ exileReturnTransformed: true }] }],
+  },
+  'Nicol Bolas, the Arisen': { status: 'full', activated: [
+    L(2, '+2: Draw two cards.', { do: [{ draw: 2 }] }),
+    L(-3, '−3: Nicol Bolas deals 10 damage to target creature or planeswalker.', { target: 'creature|planeswalker', do: [{ damage: 10 }] }),
+    L(-4, '−4: Put target creature or planeswalker card from a graveyard onto the battlefield under your control.', { target: 'card.creature or card.planeswalker', do: [{ reanimate: true }] }),
+    L(-12, '−12: Exile all but the bottom card of target player’s library.', { target: 'player', do: [{ exileAllButBottom: true }] }),
+  ] },
+
+  'Mila, Crafty Companion': { status: 'full', triggers: [
+    { on: 'opponentAttacksYourPlaneswalkers', text: 'Whenever an opponent attacks one or more planeswalkers you control, put a loyalty counter on each planeswalker you control.', do: [{ loyaltyOnEachYours: 1 }] },
+    { on: 'becomesTargetOfOpponent', who: 'permanent.you', may: true, text: 'Whenever a permanent you control becomes the target of a spell or ability an opponent controls, you may draw a card.', do: [{ draw: 1 }] },
+  ] },
+  'Lukka, Wayward Bonder': { status: 'full', activated: [
+    L(1, '+1: You may discard a card. If you do, draw a card. If a creature card was discarded this way, draw two cards instead.', { do: [{ lukkaLoot: true }] }),
+    L(-2, '−2: Return target creature card from your graveyard to the battlefield. It gains haste. Exile it at the beginning of your next upkeep.', { target: 'card.creature.yourGraveyard', do: [{ reanimateUntilUpkeep: true }] }),
+    L(-7, '−7: You get an emblem with “Whenever a creature you control enters, it deals damage equal to its power to any target.”', { do: [emblem('Whenever a creature you control enters, it deals damage equal to its power to any target.', { triggers: [{ on: 'creatureEnters', filter: 'you', target: 'any', text: 'A creature you control entered: it deals damage equal to its power to any target.', do: [{ enteredDeals: 'power' }] }] })] }),
+  ] },
+
+  'Valki, God of Lies': { status: 'full',
+    triggers: [{ on: 'etb', text: 'When Valki enters, each opponent reveals their hand. For each opponent, exile a creature card they revealed this way until Valki leaves the battlefield.', do: [{ handPick: { cards: { types: ['Creature'] }, then: 'exileUntil' }, to: 'eachOpponent' }] }],
+    activated: [{ cost: '{X}', text: '{X}: Choose a creature card exiled with Valki with mana value X. Valki becomes a copy of that card.', do: [{ valkiCopy: true }] }],
+  },
+  'Tibalt, Cosmic Impostor': { status: 'full',
+    triggers: [{ on: 'etb', text: 'As Tibalt enters, you get an emblem with “You may play cards exiled with Tibalt, Cosmic Impostor, and you may spend mana as though it were mana of any color to cast those spells.”', do: [emblem('You may play cards exiled with Tibalt, Cosmic Impostor, and you may spend mana as though it were mana of any color to cast those spells.')] }],
+    activated: [
+      L(2, '+2: Exile the top card of each player’s library.', { do: [{ tibaltExile: 'eachLibraryTop' }] }),
+      L(-3, '−3: Exile target artifact or creature.', { target: 'artifact|creature', do: [{ tibaltExile: 'target' }] }),
+      L(-8, '−8: Exile all graveyards. Add {R}{R}{R}.', { do: [{ tibaltExile: 'graveyards' }, { addMana: '{R}{R}{R}' }] }),
+    ],
+  },
+
+  'Davriel, Rogue Shadowmage': { status: 'full',
+    triggers: [{ on: 'opponentUpkeep', text: 'At the beginning of each opponent’s upkeep, if that player has one or fewer cards in hand, Davriel deals 2 damage to them.', do: [{ stingSmallHand: { n: 2, le: 1 } }] }],
+    activated: [L(-1, '−1: Target player discards a card.', { target: 'player', do: [{ discard: 1, to: 'target' }] })],
+  },
+
+  "Elspeth, Sun's Nemesis": { status: 'full', activated: [
+    L(-1, '−1: Up to two target creatures you control each get +2/+1 until end of turn.', { target: 'creature.you', upTo: 2, do: [{ pump: [2, 1] }] }),
+    L(-2, '−2: Create two 1/1 white Human Soldier creature tokens.', { do: [{ createToken: { ...token('Human Soldier', [1, 1], ['W'], 'Creature — Human Soldier'), n: 2 } }] }),
+    L(-3, '−3: You gain 5 life.', { do: [{ gainLife: 5 }] }),
+  ] },
+
+  "Huatli, the Sun's Heart": { status: 'full', static: [{ assignToughness: true }], activated: [
+    L(-3, '−3: You gain life equal to the greatest toughness among creatures you control.', { do: [{ gainGreatestToughness: true }] }),
+  ] },
+
+  'Jace, the Perfected Mind': { status: 'full', activated: [
+    L(1, '+1: Until your next turn, up to one target creature gets -3/-0.', { target: 'creature', upTo: 1, do: [{ untilYourTurn: { pump: [-3, 0] } }] }),
+    L(-2, '−2: Target player mills three cards. Then if a graveyard has twenty or more cards in it, you draw three cards. Otherwise, you draw a card.', { target: 'player', do: [{ mill: 3, to: 'target' }, { drawIfAnyGraveyard: { at: 20, many: 3, few: 1 } }] }),
+    X('−X: Target player mills three times X cards.', { target: 'player', do: [{ millTimesX: 3 }] }),
+  ] },
+
+  'Jaya, Venerated Firemage': { status: 'full', static: [{ redSourcePlus: 1 }], activated: [
+    L(-2, '−2: Jaya deals 2 damage to any target.', { target: 'any', do: [{ damage: 2 }] }),
+  ] },
 };
