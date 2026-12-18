@@ -13,7 +13,7 @@ export const stripReminder = (line) => line.replace(/\s*\([^)]*\)/g, '').trim();
 // Commander deckbuilding keywords (Partner, Partner—Character select, Partner with X, Friends forever,
 // Choose a Background, Doctor's companion): checked when the deck is built (decks/format.js), nothing in play
 const DECKBUILDING = /^(?:Partner(?:—[A-Za-z' -]+| with [^(]+?)?|Friends forever|Choose a Background|Doctor's companion)$/;
-export const KEYWORD_LINE = (line) => DECKBUILDING.test(stripReminder(line).trim()) || stripReminder(line).replace(/^Affinity for [A-Z][a-z]+s$/, 'Affinity for artifacts').replace(/^Ward—(?:\{[^}]+\})*(?:,? ?Pay \d+ life)?\.?$/, 'Ward').split(/,\s*/).every((w) => { const k = KEYWORDS[w.replace(/\s*(\{[^}]+\})+$/, '').replace(/ \d+$/, '').toLowerCase()]; return !!k && (!k.alt || k.glossary === 'foretell' || k.glossary === 'flashback') && !k.activated && k.rules !== 'condition'; }); // foretell and flashback: wholly the engine's (keywords.js)
+export const KEYWORD_LINE = (line) => DECKBUILDING.test(stripReminder(line).trim()) || stripReminder(line).replace(/^Affinity for [A-Z][a-z]+s$/, 'Affinity for artifacts').replace(/^Ward—(?:\{[^}]+\})*(?:,? ?Pay \d+ life)?\.?$/, 'Ward').split(/,\s*/).every((w) => { const k = KEYWORDS[w.replace(/\s*(\{[^}]+\})+$/, '').replace(/ \d+$/, '').toLowerCase()]; return !!k && (!k.alt || k.glossary === 'foretell' || k.glossary === 'flashback' || k.glossary === 'retrace') && !k.activated && k.rules !== 'condition'; }); // foretell and flashback: wholly the engine's (keywords.js)
 // A mana ability the engine taps for (mana.js), with pain damage or "only with N lands" riders.
 export const MANA_LINE = (line) => {
   const l = stripReminder(line);
@@ -970,6 +970,8 @@ export function conditionOf(s) {
   if ((m = /^you control (?:an?|another) (.+)$/.exec(s))) { const f = filterOf(`${m[1]} you control`); return f ? { control: f } : null; }
   if (/^you have an enduring story$/.test(s)) return 'storied'; // Storied (triggers.js checkIf)
   if (/^you gained life this turn$/.test(s)) return { gainedLife: 1 };
+  if (/^you attacked (?:with a creature )?this turn$/.test(s)) return { attackedWith: 1 }; // Raid
+  if ((m = new RegExp(`^you attacked with ${N} or more creatures this turn$`).exec(s))) return { attackedWith: num(m[1]) };
   if (/^a permanent left the battlefield under your control this turn$/.test(s)) return { revolt: true }; // Revolt
   if (/^a Food entered the battlefield under your control this turn$/.test(s)) return { foodEntered: true };
   if (/^you created a token this turn$/.test(s)) return { tokenMade: true }; // Idol of Oblivion

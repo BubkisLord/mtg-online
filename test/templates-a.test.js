@@ -209,3 +209,34 @@ test('Verdant Embrace: +3/+3 and a Saproling every upkeep', () => {
   assert.equal(g.zones.battlefield.filter((u) => /Saproling/.test(named(g, u)) && obj(g, u).controller === a.id).length, 1, "on the opponent's upkeep too");
   void b;
 });
+
+// ── Raid ("if you attacked this turn") and Retrace ──
+test('Raid: Fire Nation Raider makes a Clue only if you attacked this turn', () => {
+  const { g, a } = playing();
+  put(g, a.id, 'Fire Nation Raider');
+  settle(g);
+  assert.equal(T.tokens(g, 'Clue').length, 0, 'no attack yet');
+  g.turn.attackedWith = 1; // combat.js counts the attackers you declared this turn
+  put(g, a.id, 'Fire Nation Raider');
+  settle(g);
+  assert.equal(T.tokens(g, 'Clue').length, 1);
+});
+
+test('Retrace: Formless Genesis casts again from the graveyard by discarding a land card', () => {
+  const { g, a } = playing();
+  lands(g, a.id, 'Forest', 3);
+  const fg = T.toHand(g, a.id, 'Formless Genesis');
+  g.act(a.id, { type: 'move', uid: fg, to: 'graveyard' });
+  const inYard = g.zones.byPlayer[a.id].graveyard.find((u) => named(g, u) === 'Formless Genesis');
+  const land = T.toHand(g, a.id, 'Forest');
+  const face = g.stateFor(a.id).mana.castable[inYard]?.[0];
+  assert.ok(face?.alts?.some((x) => x.alt === 'retrace'), 'offered from the graveyard');
+  assert.ok(face.discard.includes(land), 'with the land cards in hand to discard');
+  assert.throws(() => g.act(a.id, { type: 'cast', uid: inYard, alt: 'retrace' }), /land card/);
+  g.act(a.id, { type: 'cast', uid: inYard, alt: 'retrace', discard: land });
+  settle(g);
+  const tok = T.tokens(g, 'Shapeshifter');
+  assert.equal(tok.length, 1, 'cast from the graveyard');
+  assert.ok(g.zones.byPlayer[a.id].graveyard.some((u) => named(g, u) === 'Forest'), 'the land was discarded');
+  assert.ok(g.zones.byPlayer[a.id].graveyard.some((u) => named(g, u) === 'Formless Genesis'), 'back in the graveyard, ready to retrace again');
+});
