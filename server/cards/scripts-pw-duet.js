@@ -787,4 +787,45 @@ export const PW_SCRIPTS_DUET = {
     L(-3, '−3: Exile target creature or enchantment. If it wasn’t an Aura, create a token that’s a copy of it, except it’s a 1/1 white Spirit creature with flying in addition to its other types.', { target: 'creature|enchantment', do: [{ kayaSpirit: true }] }),
   ] },
 
+  // ---- Duet batch 17
+  'Ashiok, Wicked Manipulator': { status: 'full', static: [{ payLifeExile: true }], activated: [
+    L(1, '+1: Look at the top two cards of your library. Exile one of them and put the other into your hand.', { do: [{ ashiokLook: true }] }),
+    L(-2, '−2: Create two 1/1 black Nightmare creature tokens with “At the beginning of combat on your turn, if a card was put into exile this turn, put a +1/+1 counter on this token.”', { do: [{ createToken: { ...token('Nightmare', [1, 1], ['B'], 'Creature — Nightmare', [], { text: 'At the beginning of combat on your turn, if a card was put into exile this turn, put a +1/+1 counter on this token.', script: { triggers: [{ on: 'yourCombat', if: 'exiledThisTurn', text: 'At the beginning of combat on your turn, if a card was put into exile this turn, put a +1/+1 counter on this token.', do: [{ addCounter: 1, to: 'self' }] }] } }), n: 2 } }] }),
+    L(-7, '−7: Target player exiles the top X cards of their library, where X is the total mana value of cards you own in exile.', { target: 'player', do: [{ exileTopByExiledMv: true }] }),
+  ] },
+  'Kaito, Dancing Shadow': { status: 'full', triggers: [{ on: 'creaturesYouControlHitPlayer', text: 'Whenever one or more creatures you control deal combat damage to a player, you may return one of them to its owner’s hand. If you do, you may activate loyalty abilities of Kaito twice this turn rather than only once.', do: [{ kaitoReturn: true }] }], activated: [
+    L(1, '+1: Up to one target creature can’t attack or block until your next turn.', { target: 'creature', upTo: 1, do: [{ untilYourTurn: { cantAttack: true } }, { untilYourTurn: { keyword: 'cantBlock' } }] }),
+    L(0, '0: Draw a card.', { do: [{ draw: 1 }] }),
+    L(-2, '−2: Create a 2/2 colorless Drone artifact creature token with deathtouch and “When this token leaves the battlefield, each opponent loses 2 life and you gain 2 life.”', { do: [{ createToken: token('Drone', [2, 2], [], 'Artifact Creature — Drone', ['deathtouch'], { text: 'Deathtouch\nWhen this token leaves the battlefield, each opponent loses 2 life and you gain 2 life.', script: { triggers: [{ on: 'leaves', text: 'When this token leaves the battlefield, each opponent loses 2 life and you gain 2 life.', do: [{ loseLife: 2, to: 'eachOpponent' }, { gainLife: 2 }] }] } }) }] }),
+  ] },
+  'Nissa of Shadowed Boughs': { status: 'full', triggers: [{ on: 'landYouControlEnters', text: 'Landfall — Whenever a land you control enters, put a loyalty counter on Nissa.', do: [{ addCounter: { n: 1, kind: 'loyalty' }, to: 'self' }] }], activated: [
+    L(1, '+1: Untap target land you control. You may have it become a 3/3 Elemental creature with haste and menace until end of turn. It’s still a land.', { target: 'land.you', do: [{ untapAll: true, to: 'target' }, { may: { prompt: 'have it become a 3/3 Elemental creature with haste and menace until end of turn?', do: [{ animate: { pt: [3, 3], types: ['Elemental'], keywords: ['haste', 'menace'] }, to: 'target' }] } }] }),
+    L(-5, '−5: You may put a creature card with mana value less than or equal to the number of lands you control onto the battlefield from your hand or graveyard with two +1/+1 counters on it.', { do: [{ nissaPut: true }] }),
+  ] },
+  'Nissa Revane': { status: 'full', activated: [
+    L(1, '+1: Search your library for a card named Nissa’s Chosen, put it onto the battlefield, then shuffle.', { do: [{ search: { named: "Nissa's Chosen", to: 'battlefield' } }] }),
+    L(1, '+1: You gain 2 life for each Elf you control.', { do: [{ gainLife: { forEach: 'permanent.you.Elf', times: 2 } }] }),
+    L(-7, '−7: Search your library for any number of Elf creature cards, put them onto the battlefield, then shuffle.', { do: [{ search: { type: 'Creature Elf', n: 99, to: 'battlefield' } }] }),
+  ] },
+  'Nissa, Ascended Animist': { status: 'full', activated: [
+    L(1, '+1: Create an X/X green Phyrexian Horror creature token, where X is Nissa’s loyalty.', { do: [{ horrorByLoyalty: true }] }),
+    L(-1, '−1: Destroy target artifact or enchantment.', { target: 'artifact|enchantment', do: [{ destroy: true }] }),
+    L(-7, '−7: Until end of turn, creatures you control get +1/+1 for each Forest you control and gain trample.', { do: [{ pumpPerForest: true }] }),
+  ] },
+  'Ob Nixilis, the Adversary': { status: 'full', triggers: [{ on: 'castSelf', text: 'Casualty X. The copy isn’t legendary and has starting loyalty X.', do: [{ casualtyCopy: { loyalty: true } }] }], activated: [
+    L(1, '+1: Each opponent loses 2 life unless they discard a card. If you control a Demon or Devil, you gain 2 life.', { do: [{ discardOrLose: { times: 1, life: 2 } }, { gainIfControl: { n: 2, filters: ['permanent.you.Demon', 'permanent.you.Devil'] } }] }),
+    L(-2, '−2: Create a 1/1 red Devil creature token with “When this token dies, it deals 1 damage to any target.”', { do: [{ createToken: token('Devil', [1, 1], ['R'], 'Creature — Devil', [], { text: 'When this token dies, it deals 1 damage to any target.', script: { triggers: [{ on: 'dies', target: 'any', text: 'When this token dies, it deals 1 damage to any target.', do: [{ damage: 1 }] }] } }) }] }),
+    L(-7, '−7: Target player draws seven cards and loses 7 life.', { target: 'player', do: [{ draw: 7, to: 'target' }, { loseLife: 7, to: 'target' }] }),
+  ] },
+  'Oko, the Ringleader': { status: 'full', triggers: [{ on: 'yourCombat', target: 'creature.you', upTo: 1, text: 'At the beginning of combat on your turn, Oko becomes a copy of up to one target creature you control until end of turn, except he has hexproof.', do: [{ becomeCopy: { until: 'eot', keywords: ['hexproof'] }, to: 'self', of: 'target' }] }], activated: [
+    L(1, '+1: Draw two cards. If you’ve committed a crime this turn, discard a card. Otherwise, discard two cards.', { do: [{ draw: 2 }, { discard: 1, onlyIf: 'crime' }, { discard: 2, onlyIf: 'noCrime' }] }),
+    L(-1, '−1: Create a 3/3 green Elk creature token.', { do: [{ createToken: token('Elk', [3, 3], ['G'], 'Creature — Elk') }] }),
+    L(-5, '−5: For each other nonland permanent you control, create a token that’s a copy of that permanent.', { do: [{ copyToken: 1, to: 'all:permanent.you.other.nonland' }] }),
+  ] },
+  'Quintorius Kand': { status: 'full', triggers: [{ on: 'youCastFromExile', text: 'Whenever you cast a spell from exile, Quintorius Kand deals 2 damage to each opponent and you gain 2 life.', do: [{ damage: 2, to: 'eachOpponent' }, { gainLife: 2 }] }], activated: [
+    L(1, '+1: Create a 3/2 red and white Spirit creature token.', { do: [{ createToken: token('Spirit', [3, 2], ['R', 'W'], 'Creature — Spirit') }] }),
+    L(-3, '−3: Discover 4.', { do: [{ discover: 4 }] }),
+    L(-6, '−6: Exile any number of target cards from your graveyard. Add {R} for each card exiled this way. You may play those cards this turn.', { do: [{ exileYardForMana: true }] }),
+  ] },
+
 };

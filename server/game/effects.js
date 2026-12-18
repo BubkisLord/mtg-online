@@ -678,6 +678,7 @@ export const EFFECTS = {
     const pool = spec.fromTarget ? (ctx.targets || []).filter((u) => game.objects.get(u)?.zone === 'graveyard')
       : spec.zones ? spec.zones.flatMap((z) => (z === 'exile' ? (game.zones.exile || []).filter((u) => { const x = game.objects.get(u); return x && ownerOk(x) && !x.faceDown && x.card; }) : zoneList(game, z, p.id)))
         : zoneList(game, 'hand', p.id).filter((u) => !spec.only || spec.only.includes(u));
+    if (spec.only && spec.zones) pool.splice(0, pool.length, ...pool.filter((u) => spec.only.includes(u))); // discover: just the card it found
     for (const uid of pool) {
       const o = game.objects.get(uid);
       if (spec.colors && !(game.card(o.card)?.colors || []).some((c) => spec.colors.includes(c))) continue;
@@ -694,8 +695,9 @@ export const EFFECTS = {
       if (min !== 1 || max !== 1) continue;
       for (const t of legalTargets(game, { ...o, zone: 'stack', face: f.face, controller: p.id }, parts[0], p.id)) options.push({ value: `${uid}|${t}`, label: `Cast ${f.name}${where} at ${targetName(game, t)}`, card: o.card });
     }
+    if (!options.length && spec.orHand) return orHand(game, p, spec.orHand); // discover: "If you don't cast it, put that card into your hand"
     if (!options.length) return `${p.name} has nothing to cast free`;
-    ask(game, { pid: p.id, kind: 'castFree', private: false, prompt: spec.prompt ? `${ctx.name}: ${spec.prompt}` : spec.fromTarget ? `${ctx.name}: cast it from your graveyard without paying its mana cost?` : spec.only ? `${ctx.name}: cast one of them without paying its mana cost?` : `${ctx.name}: cast a spell with mana value ${spec.mvLe} or less from your hand free?`, options, min: 0, max: 1, resume: { faces, ...(spec.fromTarget && { fromGraveyard: true, exileAfter: !!spec.exileAfter }), ...(spec.zones && { zones: spec.zones }), ...(spec.opponents && { opponents: true }), ...(spec.count > 1 && { again: { name: ctx.name, spec: { ...spec, count: spec.count - 1 } } }) } });
+    ask(game, { pid: p.id, kind: 'castFree', private: false, prompt: spec.prompt ? `${ctx.name}: ${spec.prompt}` : spec.fromTarget ? `${ctx.name}: cast it from your graveyard without paying its mana cost?` : spec.only ? `${ctx.name}: cast one of them without paying its mana cost?` : `${ctx.name}: cast a spell with mana value ${spec.mvLe} or less from your hand free?`, options, min: 0, max: 1, resume: { faces, ...(spec.fromTarget && { fromGraveyard: true, exileAfter: !!spec.exileAfter }), ...(spec.zones && { zones: spec.zones }), ...(spec.orHand && { orHand: spec.orHand }), ...(spec.opponents && { opponents: true }), ...(spec.count > 1 && { again: { name: ctx.name, spec: { ...spec, count: spec.count - 1 } } }) } });
     return `${p.name} may cast a spell free`;
   },
   castTransformed(game, ctx) {
@@ -2686,3 +2688,12 @@ function dig1Fits(game, u, ws) {
 }
 export { targetName, who, objOf, pl, isPlayerId };
 
+
+// Discover: a card found and not cast goes to its owner's hand.
+export function orHand(game, p, uid) {
+  const o = game.objects.get(uid);
+  if (o?.zone !== 'exile') return null;
+  delete o.playableBy;
+  moveObject(game, o, 'hand', { by: p.id, quiet: true });
+  return `${p.name} put ${game.cardName(o)} into their hand`;
+}

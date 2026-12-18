@@ -138,7 +138,8 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
       // a planeswalker enters with its printed loyalty
       const card = game.card(obj.card);
       const printed = card?.faces?.[obj.face || 0] ?? card; // the face it enters as (a battle's loyalty and defence are on its face)
-      if (/\bPlaneswalker\b/.test(printed?.type || '') && /^\d+$/.test(String(printed.loyalty ?? ''))) { obj.counters.loyalty = Math.max(0, Number(printed.loyalty) - (from === 'stack' && old.compleatedLife ? 2 : 0)); obj.loyaltySet = true; } // compleated: two fewer if life was paid (sandbox.js)
+      if (/\bPlaneswalker\b/.test(printed?.type || '') && /^\d+$/.test(String(printed.loyalty ?? ''))) { obj.counters.loyalty = Math.max(0, Number(printed.loyalty) - (from === 'stack' && old.compleatedLife ? (old.compleatedLife === true ? 2 : old.compleatedLife) : 0)); obj.loyaltySet = true; } // compleated: two fewer if life was paid (sandbox.js)
+      if (obj.token?.loyalty != null && /\bPlaneswalker\b/.test(printed?.type || '')) { obj.counters.loyalty = obj.token.loyalty; obj.loyaltySet = true; } // a copy that enters with loyalty X (casualty, Ob Nixilis)
       // a battle enters with its printed defence, protected by an opponent its controller chooses
       // (rule 310.11a; `enter.protector`, picked as it's cast), else the next one in turn order
       if (/\bBattle\b/.test(printed?.type || '') && /^\d+$/.test(String(printed.defense ?? ''))) {
@@ -170,6 +171,7 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
       }
     }
   }
+  if (to === 'exile' && from !== to && game.turn && !old.ability) game.turn.exiled = true; // "if a card was put into exile this turn" (Ashiok, Wicked Manipulator)
   if (was && from !== to) {
     const now = obj && to === 'battlefield' ? characteristics(game, obj) : was;
     const creature = to === 'battlefield' ? now.creature : was.creature;
@@ -459,6 +461,7 @@ export function searchOptions(game, pid, spec) {
   const fits = zoneList(game, 'library', pid).filter((u) => {
     const line = game.card(game.objects.get(u).card)?.type || '';
     return words.every((w) => new RegExp(`\\b${w}\\b`).test(line)) && (!spec.anyOf || spec.anyOf.some((w) => new RegExp(`\\b${w}\\b`).test(line)))
+      && (!spec.named || game.card(game.objects.get(u).card)?.name === spec.named) // "a card named Nissa's Chosen"
       && (spec.mvLe == null || manaValueOf(game, game.objects.get(u)) <= spec.mvLe) // "with mana value X or less"
       && (spec.mvEq == null || manaValueOf(game, game.objects.get(u)) === spec.mvEq) // "with mana value equal to …" (Vivien on the Hunt)
       && (!spec.colorsAny || (game.card(game.objects.get(u).card)?.colors || []).some((c) => spec.colorsAny.includes(c))); // "a blue or black creature card" (Kaito Shizuki's emblem)
@@ -471,6 +474,7 @@ export function searchOptions(game, pid, spec) {
 }
 export const searchWords = (spec) => {
   const n = spec.n || 1;
+  if (spec.named) return `a card named ${spec.named}`;
   let what = spec.anyOf ? [String(spec.type || '').toLowerCase(), spec.anyOf.join(', ').replace(/, ([^,]+)$/, ' or $1')].filter(Boolean).join(' ') : String(spec.type || 'card').toLowerCase();
   if (spec.colorsAny) what = `${spec.colorsAny.map((c) => ({ W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green' })[c]).join(' or ')} ${what}`;
   const mv = (spec.mvEq != null ? ` with mana value ${spec.mvEq}` : '') + (spec.diffNames ? ' with different names' : '');

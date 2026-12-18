@@ -15,7 +15,7 @@
 // Its controller answers with the `choose` action.
 import { GameError } from './errors.js';
 import { moveObject, newObject, removeObject, zoneList, searchPut, graveyardPut, exileCountered } from './zones.js';
-import { runEffect, EFFECTS, regenStops } from './effects.js';
+import { runEffect, EFFECTS, regenStops, orHand } from './effects.js';
 import { characteristics, scriptOf, lostAbilities, faceOf, hasKeyword, allStatics, ringBearerOf, withStaticsMemo, devotionTo } from './layers.js';
 import { legalTargets, targetCount, targetName, targetWord, pickTargets, slotTargets, canTarget } from './targets.js';
 import { matches, countOf, handCardFits, withAmounts, manaValueOf } from './targets-filter.js';
@@ -27,7 +27,7 @@ import { dungeonsSba, venture as ventureStep } from './dungeons.js';
 // A battle with no defence left is defeated (rule 704.5v); a Siege then casts its back face.
 const DEFEATED = 'is defeated';
 export const isSiege = (game, o) => { const c = game.card(o?.card); return !!c && c.faces?.length > 1 && /\bSiege\b/.test(c.faces[0]?.type || c.type || ''); };
-import { parseCost, solve, manaSources, sourcesFor, applyPayment, poolFor, costText, isLandType } from './mana.js';
+import { parseCost, solve, manaSources, sourcesFor, applyPayment, poolFor, costText, isLandType, payLife } from './mana.js';
 
 const MAX_SETTLE = 50;
 // Riot gained from somewhere else (Domri, Chaos Bringer's mana): "enters with your choice of a +1/+1 counter or haste"
@@ -388,6 +388,7 @@ function collectNow(game, ev, memo) {
     each('manaCastsCommanderType', (x) => x.controller === ev.pid && ev.commanderType && (ev.paidBy || []).includes(x.uid));
     each('youCastOnOpponentsTurn', (x) => x.controller === ev.pid && turnOf(game) !== ev.pid);
     each('anyoneCastsFromGraveyard', () => ev.from === 'graveyard');
+    each('youCastFromExile', (x) => x.controller === ev.pid && ev.from === 'exile'); // Quintorius Kand
     each('opponentCasts', (x) => x.controller !== ev.pid);
     // "Whenever an opponent casts an instant or sorcery spell" (Arasta), "Whenever a player casts a creature spell"
     each('opponentCastSpell', (x, t) => x.controller !== ev.pid && !!spell && [].concat(t.spell).some((f) => matches(game, f, spell, { source: x.uid, controller: ev.pid })));
@@ -476,6 +477,8 @@ export function checkIf(game, cond, ctx) {
   if (cond === 'echoDue') return !!game.objects.get(ctx.source)?.echoDue; // echo: it came under your control since your last upkeep
   if (cond === 'escaped') return !!game.objects.get(ctx.source)?.escaped;
   if (cond === 'morbid') return !!game.turn?.creatureDied;
+  if (cond === 'exiledThisTurn') return !!game.turn?.exiled; // Ashiok, Wicked Manipulator's Nightmares
+  if (cond === 'crime' || cond === 'noCrime') return !!game.turn?.crimes?.[ctx.controller] === (cond === 'crime'); // "if you've committed a crime this turn" (Oko, the Ringleader)
   if (cond === 'selfUntapped') return game.objects.get(ctx.source)?.tapped === false; // "When this land enters untapped
   if (cond === 'noPlusCounters') return !(ctx.event?.counters?.['+1/+1'] > 0);
   if (cond === 'noMinusCounters') return !(ctx.event?.counters?.['-1/-1'] > 0);
@@ -600,6 +603,7 @@ export function putAbility(game, { source, card, controller, def, event = null, 
   const aim = targets?.length ? ` targeting ${targets.map((t) => targetName(game, t)).join(', ')}` : '';
   game.emit('trigger', { uid: o.uid, card, pid: controller, kind, text: `${nm}'s ${kind === 'trigger' ? 'triggered' : 'activated'} ability goes on the stack${aim}${def.text ? `: ${def.text.replace(/\.$/, '')}` : ''}.` }, { by: null, manual: false });
   for (const t of targets || []) if (game.objects.get(t)) record(game, { type: 'targeted', uid: t, by: controller, spell: o.uid });
+  noteCrime(game, controller, targets);
   return o;
 }
 const slimEvent = (ev) => { if (!ev) return null; const { type, player, uid, oldUid, newUid, pid, controller, defender, defenderPerm, spell, subject, n } = ev; return { type, player: player ?? defender ?? pid ?? null, uid: uid ?? newUid ?? oldUid ?? null, controller: controller ?? pid ?? null, spell: spell ?? null, subject: subject ?? null, n: n ?? null, ...(defenderPerm && { defenderPerm }), ...(ev.snap && { snap: ev.snap }), ...(ev.blocker && { blocker: ev.blocker }), ...(defender && { defender }), ...(ev.votes && { votes: ev.votes }), ...(ev.uids && { uids: ev.uids }), ...(ev.by && { by: ev.by }), ...(ev.stackUid && { stackUid: ev.stackUid }), ...(ev.card && { card: ev.card, face: ev.face || 0 }), ...(ev.from && { from: ev.from }), ...(ev.round != null && { round: ev.round }) }; };
@@ -766,7 +770,7 @@ export function choose(game, p, a, { resolveTop, cascade, cast }) {
   } else if (c.kind === 'castFree') {
     // "You may cast a spell with mana value N or less from your hand without paying its mana cost"
     const v = values[0];
-    if (!v) { game.emit('cast', { text: `${p.name} cast nothing free.` }, { by: p.id }); return; }
+    if (!v) { const h = c.resume.orHand && orHand(game, p, c.resume.orHand); game.emit('cast', { text: h || `${p.name} cast nothing free.` }, { by: p.id }); return; }
     const [uid, target] = v.split('|');
     const o = game.objects.get(uid);
     const yard = !!c.resume.fromGraveyard;
@@ -777,6 +781,7 @@ export function choose(game, p, a, { resolveTop, cascade, cast }) {
     o.playableBy = o.zone === 'graveyard' ? { pid: p.id, turn, free: true, fromGraveyard: true, exileAfter: !!c.resume.exileAfter } : o.zone === 'exile' ? { pid: p.id, turn, free: true } : { pid: p.id, turn, free: true, fromHand: true };
     let ok = true;
     try { cast?.(p, { uid, face: c.resume.faces?.[uid] ?? 0, ...(target && { targets: [target] }) }); } catch (e) { ok = false; if (prev) o.playableBy = prev; else delete o.playableBy; game.emit('cast', { text: `${game.cardName(o)} couldn't be cast (${e.message}).` }, { by: null, manual: false }); }
+    if (!ok && c.resume.orHand) orHand(game, p, c.resume.orHand);
     // "up to three spells" / "any number of …" (Ashiok, Nightmare Muse; Chandra Ablaze): asked again after each
     if (ok && c.resume.again) EFFECTS.castFromHandFree(game, { controller: p.id, name: c.resume.again.name }, c.resume.again.spec);
   } else if (c.kind === 'demonstrate') {
@@ -928,7 +933,7 @@ export function activationProblem(game, p, o, def) {
   if (def.powerUp && o.poweredUp) return 'power-up: only once';
   // a planeswalker's loyalty ability: one each turn per planeswalker, and a minus cost it can pay
   if (def.loyalty != null) {
-    if (o.loyaltyTurn === game.turn?.number) return 'only one loyalty ability each turn';
+    if (o.loyaltyTurn === game.turn?.number && !(o.loyaltyTwice === game.turn?.number && (o.loyaltyUses || 0) < 2)) return 'only one loyalty ability each turn'; // Kaito, Dancing Shadow: twice
     if (def.loyalty < 0 && (o.counters?.loyalty || 0) < -def.loyalty) return 'not enough loyalty';
   }
   if (def.lifeCost != null && p.life < lifeCostOf(game, p, def)) return `you need ${lifeCostOf(game, p, def)} life to pay`;
@@ -1072,7 +1077,7 @@ export function activate(game, p, a) {
     return;
   }
   if (c.tap) o.tapped = true;
-  if (ab.def.lifeCost != null) p.life -= lifeCostOf(game, p, ab.def);
+  if (ab.def.lifeCost != null) payLife(game, p, lifeCostOf(game, p, ab.def));
   if (ab.def.removeCounters) { const { kind, n } = ab.def.removeCounters; o.counters[kind] = (o.counters[kind] || 0) - n; if (o.counters[kind] <= 0) delete o.counters[kind]; }
   for (const x of crew || []) x.tapped = true;
   for (const x of tapFor || []) x.tapped = true;
@@ -1085,6 +1090,7 @@ export function activate(game, p, a) {
   if (ab.def.loyalty != null) { // the loyalty cost: put on or remove loyalty counters
     o.counters.loyalty = Math.max(0, (o.counters.loyalty || 0) + ab.def.loyalty - lx);
     o.loyaltySet = true;
+    o.loyaltyUses = o.loyaltyTurn === game.turn?.number ? (o.loyaltyUses || 0) + 1 : 1;
     o.loyaltyTurn = game.turn?.number;
   }
   const card = o.card;
@@ -1140,3 +1146,17 @@ export function abilitiesFor(game, pid) {
 }
 
 export { removeObject, zoneList };
+
+// Committing a crime: targeting an opponent, anything an opponent controls, or a card in an opponent's
+// graveyard (a spell, an activated or a triggered ability). Read by "if you've committed a crime this turn".
+export function noteCrime(game, pid, targets) {
+  if (!game.turn || !targets?.length) return;
+  const crime = targets.some((t) => {
+    const q = game.playerById(t);
+    if (q) return q.id !== pid;
+    const o = game.objects.get(t);
+    if (!o) return false;
+    return o.zone === 'graveyard' ? o.owner !== pid : ['battlefield', 'stack'].includes(o.zone) && o.controller !== pid;
+  });
+  if (crime) game.turn.crimes = { ...(game.turn.crimes || {}), [pid]: true };
+}

@@ -8,7 +8,7 @@ import { afterBlocks, nextStep, endTurn, playerLeaves, isAway, AWAY_MS, untapPer
 import { maybeBeginPlay } from './mulligan.js';
 import { COMBAT } from './combat.js';
 import { castFaces, isLandType, isPermanentType, paymentFor, applyPayment, costText, manaSources, timingProblem, landProblem, landPlayFrom, altCostsFor, painOf, kickerOf, kickedCost, helpAvailable, helpFrom, reboundNow, freeFromExile, castFromTopBy } from './mana.js';
-import { record, ask } from './triggers.js';
+import { record, ask, noteCrime } from './triggers.js';
 import { matches, handCardFits, handCardWords, manaValueOf } from './targets-filter.js';
 import { targetName } from './targets.js';
 import { scriptFor, chooseTargets, chooseModeTargets, targetedParts, withModes, runEffect, EFFECTS } from './effects.js';
@@ -432,7 +432,7 @@ export const SANDBOX = {
     if (obj && alt?.alt === 'foretell') obj.foretold = true; // "if this spell was foretold"
     if (obj && alt?.alt === 'escape') obj.escaped = true; // "escapes with …" (zones.js)
     if (obj && kicked) obj.kicked = kicked;
-    if (obj && phyLife && /^Compleated\b/m.test(card?.text || '')) obj.compleatedLife = true; // compleated: "If life was paid, this planeswalker enters with two fewer loyalty counters."
+    if (obj && phyLife && /^Compleated\b/m.test(card?.text || '')) obj.compleatedLife = /For each \{[A-Z]\/P\} paid with life/i.test(card?.text || '') ? phyLife : 2; // Nissa, Ascended Animist: two fewer for each one paid with life; compleated: "If life was paid, this planeswalker enters with two fewer loyalty counters."
     if (obj && sacWas && to === 'stack') obj.sacrificed = [sacWas];
     if (obj && (alt?.alt === 'flashback' || alt?.alt === 'aftermath' || alt?.alt === 'harmonize')) obj.flashback = true; // exiled as it leaves the stack
     // "Flashback—{3}{U}{R}, Exile X cards from your graveyard." (Summons of Saruman)
@@ -464,6 +464,7 @@ export const SANDBOX = {
     if (obj && to === 'stack') {
       record(game, { type: 'cast', uid: obj.uid, pid: p.id, from, noncreature: !/\bCreature\b/.test(f?.type || ''), paidBy: spentFrom, commanderType: sharesCommanderType(game, p.id, f?.type) });
       for (const t of targets || []) if (game.objects.get(t)?.zone === 'battlefield') record(game, { type: 'targeted', uid: t, by: p.id, spell: obj.uid });
+      noteCrime(game, p.id, [...(targets || []), ...(obj.modeTargets || []).flat().filter(Boolean)]); // committing a crime
       // Expend N: "as you spend your Nth total mana to cast spells during a turn" (Bloomburrow)
       if (manaSpent && game.turn) {
         const was = (game.turn.manaSpent ||= {})[p.id] || 0;

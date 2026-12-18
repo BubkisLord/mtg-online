@@ -8,7 +8,7 @@ import { putCounters } from './counters.js';
 import { matches, countOf, manaValueOf } from './targets-filter.js';
 import { copyFor, retarget } from './demonstrate.js';
 import { castFaces } from './mana.js';
-import { rand } from './util.js';
+import { rand, shuffle } from './util.js';
 import { record } from './triggers.js';
 import { phaseOut } from './phasing.js';
 
@@ -1572,6 +1572,151 @@ export const PW_DUET_EFFECTS = {
     const keywords = [...new Set([...c.keywords, 'flying'])];
     const made = EFFECTS.createToken(game, ctx, { name: c.name, pt: [1, 1], colors: ['W'], types: `Token ${main} — ${sub}`, keywords, text: c.text || '', ...(script && { script }) }, {});
     return `exiled ${name}; ${made}`;
+  },
+
+  // ---- Duet batch 17
+  // Ashiok, Wicked Manipulator +1: "Look at the top two cards of your library. Exile one of them and put the other into your
+  // hand." { ashiokLook: true }
+  ashiokLook(game, ctx) {
+    const p = playerOf(game, ctx.controller);
+    if (!p) return null;
+    const top = zoneList(game, 'library', p.id).slice(0, 2);
+    if (!top.length) return null;
+    let ex = top[0];
+    if (top.length > 1) {
+      if (!ctx.answer) return { wait: { pid: p.id, kind: 'resolve', private: true, must: true, prompt: `${ctx.name}: exile which card? The other goes into your hand.`, options: top.map((u) => ({ value: u, label: game.cardName(game.objects.get(u)), card: game.objects.get(u).card })), min: 1, max: 1 } };
+      ex = top.includes([].concat(ctx.answer)[0]) ? [].concat(ctx.answer)[0] : top[0];
+    }
+    const keep = top.find((u) => u !== ex);
+    moveObject(game, game.objects.get(ex), 'exile', { by: p.id, quiet: true });
+    if (keep) moveObject(game, game.objects.get(keep), 'hand', { by: p.id, quiet: true });
+    return `${p.name} exiled one card and put ${keep ? 'the other' : 'nothing'} into their hand`;
+  },
+  // Ashiok, Wicked Manipulator −7: "Target player exiles the top X cards of their library, where X is the total mana value of
+  // cards you own in exile." { exileTopByExiledMv: true }
+  exileTopByExiledMv(game, ctx, _v, eff) {
+    const x = (game.zones.exile || []).map((u) => game.objects.get(u)).filter((o) => o && o.owner === ctx.controller && o.card).reduce((n, o) => n + manaValueOf(game, o), 0);
+    const out = [];
+    for (const t of who(game, ctx, eff.to || 'target')) {
+      const q = playerOf(game, t);
+      if (!q) continue;
+      const cards = zoneList(game, 'library', q.id).slice(0, x);
+      for (const u of cards) moveObject(game, game.objects.get(u), 'exile', { by: q.id, quiet: true });
+      out.push(`${q.name} exiled the top ${cards.length} card${cards.length === 1 ? '' : 's'} of their library (X = ${x})`);
+    }
+    return out.join('; ') || null;
+  },
+  // Kaito, Dancing Shadow: "Whenever one or more creatures you control deal combat damage to a player, you may return one of
+  // them to its owner's hand. If you do, you may activate loyalty abilities of Kaito twice this turn rather than only once."
+  // { kaitoReturn: true }
+  kaitoReturn(game, ctx) {
+    const fits = (ctx.event?.uids || []).filter((u) => { const o = game.objects.get(u); return o?.zone === 'battlefield' && o.controller === ctx.controller && characteristics(game, o).creature; });
+    if (!fits.length) return null;
+    if (!ctx.answer) return { wait: { pid: ctx.controller, kind: 'resolve', prompt: `${ctx.name}: return one of them to its owner's hand? (Kaito's loyalty abilities can then be activated twice this turn)`, options: [...fits.map((u) => ({ value: u, label: `Return ${game.cardName(game.objects.get(u))}`, card: game.objects.get(u).card })), { value: 'none', label: 'Return none' }], min: 1, max: 1 } };
+    const u = [].concat(ctx.answer)[0];
+    if (!fits.includes(u)) return `${game.playerName(ctx.controller)} returned nothing`;
+    const o = game.objects.get(u);
+    const name = game.cardName(o);
+    moveObject(game, o, 'hand', { by: ctx.controller, quiet: true });
+    const me = game.objects.get(ctx.source);
+    if (me?.zone === 'battlefield') me.loyaltyTwice = game.turn?.number;
+    return `${name} returned to its owner's hand; Kaito's loyalty abilities can be activated twice this turn`;
+  },
+  // Nissa of Shadowed Boughs −5: "You may put a creature card with mana value less than or equal to the number of lands you
+  // control onto the battlefield from your hand or graveyard with two +1/+1 counters on it." { nissaPut: true }
+  nissaPut(game, ctx) {
+    const p = playerOf(game, ctx.controller);
+    if (!p) return null;
+    const lands = countOf(game, 'land.you', { controller: p.id, source: ctx.source });
+    const fits = [...zoneList(game, 'hand', p.id), ...zoneList(game, 'graveyard', p.id)].filter((u) => { const o = game.objects.get(u); return /\bCreature\b/.test(game.card(o.card)?.type || '') && manaValueOf(game, o) <= lands; });
+    if (!fits.length) return `${p.name} has no creature card with mana value ${lands} or less in hand or graveyard`;
+    if (!ctx.answer) return { wait: { pid: p.id, kind: 'resolve', prompt: `${ctx.name}: put a creature card (mana value ${lands} or less) onto the battlefield with two +1/+1 counters?`, options: [...fits.map((u) => { const o = game.objects.get(u); return { value: u, label: `${game.cardName(o)} (from your ${o.zone})`, card: o.card }; }), { value: 'none', label: 'None' }], min: 1, max: 1 } };
+    const u = [].concat(ctx.answer)[0];
+    if (!fits.includes(u)) return `${p.name} put nothing onto the battlefield`;
+    const { obj } = moveObject(game, game.objects.get(u), 'battlefield', { by: p.id, quiet: true, controller: p.id });
+    if (obj) putCounters(game, obj, '+1/+1', 2, p.id);
+    return `${p.name} put ${game.cardName(obj || game.objects.get(u))} onto the battlefield with two +1/+1 counters`;
+  },
+  // Nissa, Ascended Animist +1: "Create an X/X green Phyrexian Horror creature token, where X is Nissa's loyalty."
+  // { horrorByLoyalty: true }
+  horrorByLoyalty(game, ctx) {
+    const x = Math.max(0, game.objects.get(ctx.source)?.counters?.loyalty || 0);
+    return EFFECTS.createToken(game, ctx, { name: 'Phyrexian Horror', pt: [x, x], colors: ['G'], types: 'Token Creature — Phyrexian Horror', keywords: [], text: '' }, {});
+  },
+  // Nissa, Ascended Animist −7: "Until end of turn, creatures you control get +1/+1 for each Forest you control and gain
+  // trample." { pumpPerForest: true }
+  pumpPerForest(game, ctx) {
+    const n = countOf(game, 'land.you.Forest', { controller: ctx.controller, source: ctx.source });
+    const a = EFFECTS.pump(game, ctx, [n, n], { to: 'all:creature.you' });
+    EFFECTS.grantKeyword(game, ctx, 'trample', { to: 'all:creature.you' });
+    return a ? `creatures got +${n}/+${n} and trample until end of turn` : null;
+  },
+  // Casualty X (Ob Nixilis, the Adversary): "As you cast this spell, you may sacrifice a creature with power X or greater.
+  // When you do, copy this spell. The copy isn't legendary and has starting loyalty X." Asked as a cast trigger; X is the
+  // sacrificed creature's power. { casualtyCopy: { loyalty: true } }
+  casualtyCopy(game, ctx, spec) {
+    const p = playerOf(game, ctx.controller);
+    const spell = game.objects.get(ctx.event?.subject);
+    if (!p || !spell || spell.zone !== 'stack') return null;
+    const fits = game.zones.battlefield.filter((u) => { const o = game.objects.get(u); return o.controller === p.id && characteristics(game, o).creature; });
+    if (!fits.length) return null;
+    const name = game.cardName(spell);
+    if (!ctx.answer) return { wait: { pid: p.id, kind: 'resolve', prompt: `Casualty (${name}): sacrifice a creature to copy it?${spec?.loyalty ? ' The copy isn\u2019t legendary and has starting loyalty equal to its power.' : ''}`, options: [...fits.map((u) => { const o = game.objects.get(u); return { value: u, label: `Sacrifice ${game.cardName(o)} (power ${characteristics(game, o).power || 0})`, card: o.card }; }), { value: 'none', label: 'No casualty' }], min: 1, max: 1 } };
+    const u = [].concat(ctx.answer)[0];
+    if (!fits.includes(u)) return `${p.name} didn't pay casualty`;
+    const o = game.objects.get(u);
+    const x = Math.max(0, characteristics(game, o).power || 0);
+    const fodder = game.cardName(o);
+    moveObject(game, o, 'graveyard', { by: p.id, quiet: true, sacrifice: true });
+    const cp = copyFor(game, spell, p, name);
+    if (spec?.loyalty) Object.assign(cp.token, { notLegendary: true, loyalty: x });
+    return `${p.name} sacrificed ${fodder} (casualty ${x}); a copy of ${name} goes on the stack${spec?.loyalty ? ` with starting loyalty ${x}` : ''}`;
+  },
+  // "If you control a Demon or Devil, you gain 2 life." { gainIfControl: { n: 2, filters: ['permanent.you.Demon', 'permanent.you.Devil'] } }
+  gainIfControl(game, ctx, spec) {
+    const ok = spec.filters.some((f) => countOf(game, f, { controller: ctx.controller, source: ctx.source }) > 0);
+    return ok ? EFFECTS.gainLife(game, ctx, spec.n, {}) : null;
+  },
+  // Discover N: "Exile cards from the top of your library until you exile a nonland card with mana value N or less. Cast it
+  // without paying its mana cost or put it into your hand. Put the rest on the bottom in a random order." { discover: 4 }
+  discover(game, ctx, n) {
+    const p = playerOf(game, ctx.controller);
+    if (!p) return null;
+    const lib = zoneList(game, 'library', p.id);
+    const missed = [];
+    let hit = null;
+    while (lib.length) {
+      const { obj } = moveObject(game, game.objects.get(lib[0]), 'exile', { by: null, quiet: true });
+      if (!obj) break;
+      const card = game.card(obj.card);
+      if (!/\bLand\b/.test(card?.faces?.[0]?.type ?? card?.type ?? '') && manaValueOf(game, obj) <= n) { hit = obj; break; }
+      missed.push(obj.uid);
+    }
+    for (const u of shuffle([...missed])) { const o = game.objects.get(u); if (o?.zone === 'exile') moveObject(game, o, 'library', { index: -1, by: null, quiet: true }); }
+    if (!hit) return `${p.name} discovered nothing (no nonland card with mana value ${n} or less)`;
+    const name = game.cardName(hit);
+    const said = EFFECTS.castFromHandFree(game, ctx, { zones: ['exile'], only: [hit.uid], orHand: hit.uid, prompt: `cast ${name} without paying its mana cost? If you don't, it goes into your hand.` });
+    return `${p.name} discovered ${name}${said ? `; ${said}` : ''}`;
+  },
+  // Quintorius Kand −6: "Exile any number of target cards from your graveyard. Add {R} for each card exiled this way. You
+  // may play those cards this turn." { exileYardForMana: true }
+  exileYardForMana(game, ctx) {
+    const p = playerOf(game, ctx.controller);
+    if (!p) return null;
+    const yard = zoneList(game, 'graveyard', p.id);
+    if (!yard.length) return null;
+    if (!ctx.answer) return { wait: { pid: p.id, kind: 'resolve', prompt: `${ctx.name}: exile which cards from your graveyard? Each adds {R}, and you may play them this turn.`, options: yard.map((u) => ({ value: u, label: game.cardName(game.objects.get(u)), card: game.objects.get(u).card })), min: 0, max: yard.length } };
+    const picks = [].concat(ctx.answer).filter((u) => yard.includes(u));
+    const names = [];
+    for (const u of picks) {
+      const { obj } = moveObject(game, game.objects.get(u), 'exile', { by: p.id, quiet: true });
+      if (!obj) continue;
+      obj.playableBy = { pid: p.id, turn: game.turn?.number };
+      names.push(game.cardName(obj));
+    }
+    if (!names.length) return `${p.name} exiled nothing`;
+    p.manaPool.R = (p.manaPool.R || 0) + names.length;
+    return `${p.name} exiled ${names.join(', ')}, added ${'{R}'.repeat(names.length)} and may play them this turn`;
   },
 
 };

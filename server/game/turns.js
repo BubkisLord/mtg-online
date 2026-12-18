@@ -176,7 +176,7 @@ function beginTurn(game, pid) {
   if (me?.emblems?.some((e) => e.untilYourTurn)) me.emblems = me.emblems.filter((e) => !e.untilYourTurn);
   for (const u of game.zones.battlefield) { const o = game.objects.get(u); if (o.cantBlockUntil?.pid === pid) delete o.cantBlockUntil; if (o.untilTurn?.some((e) => e.pid === pid)) { o.untilTurn = o.untilTurn.filter((e) => e.pid !== pid); if (!o.untilTurn.length) delete o.untilTurn; } } // "until your next turn" (Taunt from the Rampart)
   for (const p of game.players) { p.landsPlayed = 0; p.extraLandsThisTurn = 0; p.drewFromEmpty = false; p.lostLifeThisTurn = false; p.lifeLostThisTurn = 0; p.lifeGainedThisTurn = 0; p.damageThisTurn = 0; p.lastLife = p.life; }
-  turn.creatureDied = false; turn.creaturesDied = 0; turn.nontokenDied = 0; turn.modesUsed = {}; turn.tokensMade = {}; turn.commanderAttacked = {};
+  turn.creatureDied = false; turn.exiled = false; turn.crimes = {}; turn.creaturesDied = 0; turn.nontokenDied = 0; turn.modesUsed = {}; turn.tokensMade = {}; turn.commanderAttacked = {};
   turn.humanEntered = {}; turn.elfEntered = {}; turn.drawn = {}; turn.blockedWithLegend = {}; turn.tokenMade = {}; turn.foodEntered = {}; // "this turn" trackers
   turn.preventCombat = false; turn.preventCombatExcept = null;
   dayNight(game, lastActive, turn.spellsCast || {});

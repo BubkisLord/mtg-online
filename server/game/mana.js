@@ -890,7 +890,7 @@ export function applyPayment(game, p, payment, spell = null, face = 0) {
     if (t.counter && o.counters?.[t.counter] > 0) o.counters[t.counter] -= 1; // Vivid lands
     if (t.mill) { const top = game.zones.byPlayer[p.id]?.library?.[0]; if (top) moveObject(game, game.objects.get(top), 'graveyard', { by: p.id, quiet: true }); } // Millikin
   }
-  if (payment.life) p.life -= payment.life;
+  if (payment.life) payLife(game, p, payment.life);
   for (const t of payment.tap) if (t.hurt) p.life -= t.hurt;
   for (const t of payment.tap) if (t.gain) p.life += lifeGained(game, p.id, t.gain);
   // "Whenever an opponent taps an artifact for mana" (triggers.js)
@@ -937,4 +937,17 @@ export function playableFromExile(game, o, pid) {
   if (pb.commanderAttack) return !!game.turn?.commanderAttacked?.[pid]; // Neriv: "during any turn you attacked with a commander"
   if (pb.whileExiled) return true; // "for as long as it remains exiled" (Hostage Taker)
   return n === pb.turn || (!!pb.untilNext && n > pb.turn && (pb.last == null || n <= pb.last));
+}
+
+// Life paid as a cost. Ashiok, Wicked Manipulator: "If you would pay life while your library has at
+// least that many cards in it, exile that many cards from the top of your library instead."
+export function payLife(game, p, n) {
+  if (!(n > 0)) return;
+  const lib = game.zones.byPlayer[p.id]?.library || [];
+  if (allStatics(game).some((s) => s.payLifeExile && s.controller === p.id) && lib.length >= n) {
+    for (const u of lib.slice(0, n)) moveObject(game, game.objects.get(u), 'exile', { by: p.id, quiet: true });
+    game.emit('trigger', { text: `${p.name} exiled the top ${n} card${n === 1 ? '' : 's'} of their library instead of paying ${n} life (Ashiok).` }, { by: null, manual: false });
+    return;
+  }
+  p.life -= n;
 }
