@@ -118,6 +118,18 @@ function enterStep(game, step) {
       record(game, { type: 'lore', uid, from, to: from + 1 });
     }
   }
+  // Suspend: at the beginning of its owner's upkeep, a time counter comes off each suspended card; with the
+  // last gone it's cast free this upkeep (mana.js reboundNow), a creature with haste (zones.js)
+  if (step === 'upkeep') for (const u of [...(game.zones.exile || [])]) {
+    const o = game.objects.get(u);
+    if (!o?.suspended || o.owner !== turn.active || !(o.counters?.time > 0)) continue;
+    o.counters.time -= 1;
+    if (o.counters.time > 0) { game.emit('counter', { uid: o.uid, text: `${game.cardName(o)}: a time counter comes off (${o.counters.time} left).` }, { by: null, manual: false }); continue; }
+    delete o.counters.time;
+    o.reboundBy = { pid: o.owner, after: turn.number - 1 };
+    o.suspendCast = true;
+    game.emit('counter', { uid: o.uid, text: `${game.cardName(o)}: the last time counter comes off; ${game.playerName(o.owner)} casts it without paying its mana cost.` }, { by: null, manual: false });
+  }
   // The player who has the initiative ventures into Undercity as their upkeep begins.
   if (step === 'upkeep' && game.initiative === turn.active) ventureNow(game, turn.active, 'The initiative', { undercity: true });
   if (step === 'draw') {
@@ -483,6 +495,8 @@ export function discardToHandSize(game, p, uids) {
 // To the next player in seat order who is still in the game.
 // An extra turn ("take an extra turn after this one") comes first: game.extraTurns, newest first.
 function passTurn(game) {
+  // Madness: a card discarded into exile and not cast this turn goes to its owner's graveyard
+  for (const u of [...(game.zones.exile || [])]) { const o = game.objects.get(u); if (o?.madness != null) { const { obj } = moveObject(game, o, 'graveyard', { by: null, quiet: true }); if (obj) delete obj.madness; } }
   while (game.extraTurns?.length) {
     const pid = game.extraTurns.shift();
     if (!game.playerById(pid)?.lost) { game.emit('turn', { pid, text: `${game.playerName(pid)} takes an extra turn.` }, { by: null, manual: false }); return beginTurn(game, pid); }

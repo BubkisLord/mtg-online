@@ -1971,6 +1971,18 @@ export const EFFECTS = {
     return `${p.name} put ${game.cardName(o)} into their hand from the command zone`;
   },
   // "{1}{B}: Return this card from your graveyard to the battlefield (tapped)": { selfFromGraveyard: 'tapped' | true }
+  // Unearth: "Return this card from your graveyard to the battlefield. It gains haste. Exile it at the beginning
+  // of the next end step or if it would leave the battlefield." (zones.js moveObject sends it to exile)
+  unearth(game, ctx) {
+    const o = game.objects.get(ctx.source);
+    if (!o || o.zone !== 'graveyard') return null;
+    const { obj } = moveObject(game, o, 'battlefield', { by: null, quiet: true, controller: o.owner });
+    if (!obj) return null;
+    obj.unearthed = true;
+    obj.keywordsKept = [...new Set([...(obj.keywordsKept || []), 'haste'])];
+    (game.delayed ||= []).push({ step: 'end', afterTurn: -1, controller: ctx.controller, card: null, do: [{ exileUid: obj.uid }], text: `Unearth: exile ${game.cardName(obj)}` });
+    return `${game.cardName(obj)} was unearthed: it has haste, and it's exiled at the next end step`;
+  },
   selfFromGraveyard(game, ctx, v) {
     const o = game.objects.get(ctx.source);
     if (!o || o.zone !== 'graveyard') return null;

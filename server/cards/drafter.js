@@ -14,7 +14,7 @@ export const stripReminder = (line) => line.replace(/\s*\([^)]*\)/g, '').trim();
 // Commander deckbuilding keywords (Partner, Partner—Character select, Partner with X, Friends forever,
 // Choose a Background, Doctor's companion): checked when the deck is built (decks/format.js), nothing in play
 const DECKBUILDING = /^(?:Partner(?:—[A-Za-z' -]+| with [^(]+?)?|Friends forever|Choose a Background|Doctor's companion)$/;
-export const KEYWORD_LINE = (line) => DECKBUILDING.test(stripReminder(line).trim()) || stripReminder(line).replace(/^Affinity for [A-Z][a-z]+s$/, 'Affinity for artifacts').replace(/^Ward—(?:\{[^}]+\})*(?:,? ?Pay \d+ life)?\.?$/, 'Ward').split(/,\s*/).every((w) => { const k = KEYWORDS[w.replace(/\s*(\{[^}]+\})+$/, '').replace(/ \d+$/, '').toLowerCase()]; return !!k && (!k.alt || k.glossary === 'foretell' || k.glossary === 'flashback' || k.glossary === 'retrace') && !k.activated && k.rules !== 'condition'; }); // foretell and flashback: wholly the engine's (keywords.js)
+export const KEYWORD_LINE = (line) => DECKBUILDING.test(stripReminder(line).trim()) || stripReminder(line).replace(/^Affinity for [A-Z][a-z]+s$/, 'Affinity for artifacts').replace(/^Ward—(?:\{[^}]+\})*(?:,? ?Pay \d+ life)?\.?$/, 'Ward').replace(/^Suspend \d+—(?:\{[^}]+\})+$/, 'Suspend').split(/,\s*/).every((w) => { const k = KEYWORDS[w.replace(/\s*(\{[^}]+\})+$/, '').replace(/ \d+$/, '').toLowerCase()]; return !!k && (!k.alt || ['foretell', 'flashback', 'retrace', 'madness'].includes(k.glossary)) && !k.activated && k.rules !== 'condition'; }); // foretell and flashback: wholly the engine's (keywords.js)
 // A mana ability the engine taps for (mana.js), with pain damage or "only with N lands" riders.
 export const MANA_LINE = (line) => {
   const l = stripReminder(line);
@@ -982,6 +982,18 @@ function conditionOf0(s) {
   if ((m = /^you control (?:an?|another) (.+)$/.exec(s))) { const f = filterOf(`${m[1]} you control`); return f ? { control: f } : null; }
   if (/^you have an enduring story$/.test(s)) return 'storied'; // Storied (triggers.js checkIf)
   if (/^you gained life this turn$/.test(s)) return { gainedLife: 1 };
+  // Threshold: "there are seven or more cards in your graveyard" (or "seven or more cards are in your graveyard")
+  if ((m = new RegExp(`^(?:there are ${N} or more cards in your graveyard|${N} or more cards are in your graveyard)$`).exec(s))) return { graveyardSize: num(m[1] || m[2]) };
+  // Delirium: "there are four or more card types among cards in your graveyard"
+  if ((m = new RegExp(`^there are ${N} or more card types among cards in your graveyard$`).exec(s))) return { delirium: num(m[1]) };
+  // Spell mastery and its kin: "there are two or more instant and/or sorcery cards in your graveyard"
+  if ((m = new RegExp(`^there are ${N} or more (.+? cards?) in your graveyard$`).exec(s))) { const f = countPhrase(`${m[2]} in your graveyard`); return f ? { graveyardCount: { count: f, n: num(m[1]) } } : null; }
+  // Hellbent: "you have no cards in hand", "you have one or fewer cards in hand"
+  if (/^you have no cards in (?:your )?hand$/.test(s)) return { handAtMost: 0 };
+  if ((m = new RegExp(`^you have ${N} or fewer cards in (?:your )?hand$`).exec(s))) return { handAtMost: num(m[1]) };
+  if ((m = new RegExp(`^you have ${N} or more cards in (?:your )?hand$`).exec(s))) return { handAtLeast: num(m[1]) };
+  // Morbid: "a creature died this turn"
+  if (/^a creature died this turn$/.test(s)) return 'morbid';
   if (/^you attacked (?:with a creature )?this turn$/.test(s)) return { attackedWith: 1 }; // Raid
   if ((m = new RegExp(`^you attacked with ${N} or more creatures this turn$`).exec(s))) return { attackedWith: num(m[1]) };
   if (/^a permanent left the battlefield under your control this turn$/.test(s)) return { revolt: true }; // Revolt
@@ -997,7 +1009,7 @@ function conditionOf0(s) {
   if (/^you've completed a dungeon$/.test(s)) return { completedDungeon: true };
   if (/^you have the initiative$/.test(s)) return { haveInitiative: true };
   if ((m = /^you haven't completed (Tomb of Annihilation|Lost Mine of Phandelver|Dungeon of the Mad Mage)$/.exec(s))) return { notCompletedDungeon: m[1] };
-  if (/^(?:it|he|she|they|~) (?:was|were) kicked$/.test(s)) return { kicked: true };
+  if (/^(?:it|he|she|they|~|this (?:spell|creature|permanent|artifact|enchantment)) (?:was|were) kicked$/.test(s)) return { kicked: true };
   if ((m = /^X is (\d+) or (?:more|greater)$/.exec(s))) return { xAtLeast: Number(m[1]) }; // Martial Coup
   return null;
 }
@@ -1495,7 +1507,7 @@ function draftScriptX(card) {
     // a restricted equip ability ("Equip Hero {3}", "Equip legendary creature {3}"): also the equip keyword
     if (/^Equip (?:[A-Z][a-z]+|legendary creature) ((?:\{[^}]+\})+)$/.test(stripReminder(raw).trim()) && /\bEquipment\b/.test(type)) continue;
     if (KEYWORD_LINE(raw) || MANA_LINE(raw)) continue;
-    let line = stripReminder(raw).replace(/^Converge — /, '').split(name).join('~');
+    let line = stripReminder(raw).replace(/^(?:Converge|Threshold|Delirium|Hellbent|Morbid|Metalcraft|Ferocious|Spell mastery|Formidable|Revolt|Fateful hour|Coven|Corrupted|Domain|Adamant|Undergrowth|Lieutenant) — /, '').split(name).join('~');
     if (short.length > 3 && short !== name) line = line.split(short).join('~');
     // a legendary card goes by its first name ("Legolas Greenleaf": "Legolas can't be blocked…")
     if (first) line = line.replace(new RegExp(`\\b${first}\\b`, 'g'), '~');
@@ -1516,6 +1528,15 @@ function draftScriptX(card) {
     // blocking rules read from the text in combat (combat.js evasion, cantBlock, declareBlockers)
     if (!spell && /^(?:~ can't be blocked by creatures with power \d+ or (?:less|greater)|Creatures with power less than (?:~|this creature)'s power can't block it|~ can't be blocked except by three or more creatures|~ can't block unless you control an? [A-Z][a-z]+(?: or (?:an? )?[A-Z][a-z]+)?)\.$/.test(line)) { did = true; continue; }
     if (!spell && (m = /^~ enters with an? (charge|\+1\/\+1) counter on (?:it|him|her|them) for each time (?:it|he|she|they) (?:was|were) kicked\.$/.exec(line))) { (script.entersWith ||= {})[m[1]] = 'kicked'; did = true; continue; }
+    // "If this creature was kicked, it enters with two +1/+1 counters on it and with first strike." (Academy Drake, Benalish Lancer)
+    if (!spell && (m = new RegExp(`^If (?:~|this creature) was kicked, (?:it|~) enters with ${N} ((?:[+-]\\d\\/[+-]\\d)|[a-z]+) counters? on it(?: and with ([a-z ,]+))?\\.$`).exec(line))) {
+      const kws = m[3] ? m[3].split(/,? and |, /).filter(Boolean) : [];
+      if (kws.every((k) => new RegExp(`^${GRANTABLE}$`).test(k))) {
+        (script.entersWith ||= {})[m[2]] = { ifKicked: num(m[1]) };
+        if (kws.length) script.kickedKeywords = kws;
+        did = true; continue;
+      }
+    }
     // Champion of Lambholt (combat.js cantBlock reads smallerCantBlock)
     if (!spell && /^Creatures with power less than (?:~|this creature)'s power can't block creatures you control\.$/.test(line)) { (script.static ||= []).push({ smallerCantBlock: true }); did = true; continue; }
     // Kalonian Hydra: only the +1/+1 counters double
@@ -1691,10 +1712,15 @@ function draftScriptX(card) {
     const iff = spellLines.length > 1 && /^(?:[A-Z][a-z]+(?: [a-z]+)? — )?If ([^,]+), (.+?)\.?$/.exec(spellLines.at(-1));
     const cond = iff && conditionOf(iff[1]);
     if (cond) {
+      // "If this spell was kicked, instead …" / "… instead": the first part runs only when it wasn't
+      let body = iff[2];
+      const instead = /^instead |,? instead$/.test(body);
+      if (instead && !cond.kicked) return null;
+      body = body.replace(/^instead /, '').replace(/,? instead$/, '');
       const first = partOf(spellLines.slice(0, -1).map((l) => l.replace(/\.$/, '')).join('. '));
-      const then = first && partOf(iff[2][0].toUpperCase() + iff[2].slice(1), first.target ? { it: 'target' } : {});
-      if (!first || !then || then.target) return null;
-      extra = [first, { if: cond, ...(first.target && { target: first.target, ...(first.upTo && { upTo: first.upTo }), ...(first.count && { count: first.count }) }), do: then.do }];
+      const then = first && partOf(body[0].toUpperCase() + body.slice(1), first.target ? { it: 'target' } : {});
+      if (!first || !then || then.target || (instead && first.if)) { if (!cond.kicked) return null; } // a kicked line the whole-text readers below may still know ("deals 4 damage instead")
+      else extra = [instead ? { ...first, if: { notKicked: true } } : first, { if: cond, ...(first.target && { target: first.target, ...(first.upTo && { upTo: first.upTo }), ...(first.count && { count: first.count }) }), do: then.do }];
     }
     const part = !extra && partOf(spellLines.map((l) => l.replace(/\.$/, '')).join('. '));
     if (!extra && !part) return null;

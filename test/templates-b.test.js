@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { table } from './table.js';
-import { oracleFixture, FIXTURES } from './helpers.js';
+import { oracleFixture, FIXTURES, endTurn } from './helpers.js';
 import { buildIndex } from '../server/scryfall/index.js';
 import { CardDB } from '../server/scryfall/cards.js';
 import { scriptStatus } from '../server/cards/status.js';
@@ -14,7 +14,7 @@ import { characteristics } from '../server/game/layers.js';
 
 const CARDS = JSON.parse(fs.readFileSync(`${FIXTURES}/templates-b.json`, 'utf8'));
 const db = new CardDB(buildIndex([...oracleFixture(), ...CARDS]));
-const T = table({ ...Object.fromEntries(CARDS.map((c) => [c.name, 2])), 'Grizzly Bears': 6, 'Hill Giant': 4, Plains: 10, Swamp: 10 }, db);
+const T = table({ ...Object.fromEntries(CARDS.map((c) => [c.name, 2])), 'Grizzly Bears': 6, 'Hill Giant': 4, Plains: 12, Swamp: 10, Island: 12, Mountain: 10, Forest: 6, Bonesplitter: 2 }, db);
 const { playing, obj, put, resolveAll } = T;
 const pass = (g) => { for (let i = 0; i < 20 && g.zones.stack.length; i++) for (const p of g.players) if (g.zones.stack.length) { try { g.act(p.id, { type: 'pass' }); } catch { /* */ } } };
 const settle = (g) => { for (let i = 0; i < 4; i++) { resolveAll(g); pass(g); } resolveAll(g); };
@@ -111,4 +111,187 @@ test('Ammit Eternal: combat damage to a player removes its -1/-1 counters', () =
   g.act(a.id, { type: 'combatDamage' });
   settle(g);
   assert.ok(!obj(g, am).counters['-1/-1']);
+});
+
+// ── Kicker: "If this creature was kicked, it enters with …", "If this spell was kicked, (instead) …" ──
+const lands = (g, pid, name, n) => { for (let i = 0; i < n; i++) put(g, pid, name); };
+const cast = (g, pid, name, extra = {}) => { T.cast(g, pid, name, extra); settle(g); return g.zones.battlefield.findLast((u) => g.cardName(obj(g, u)) === name); };
+
+test('Academy Drake: two +1/+1 counters only when kicked', () => {
+  const { g, a } = playing();
+  lands(g, a.id, 'Island', 10);
+  const plain = cast(g, a.id, 'Academy Drake');
+  assert.ok(!obj(g, plain).counters['+1/+1']);
+  const kicked = cast(g, a.id, 'Academy Drake', { kicked: true });
+  assert.equal(obj(g, kicked).counters['+1/+1'], 2);
+});
+
+test('Benalish Lancer: kicked, it enters with two counters and first strike', () => {
+  const { g, a } = playing();
+  lands(g, a.id, 'Plains', 6);
+  const u = cast(g, a.id, 'Benalish Lancer', { kicked: true });
+  assert.equal(obj(g, u).counters['+1/+1'], 2);
+  assert.ok(characteristics(g, obj(g, u)).keywords.has('first strike'));
+});
+
+test('Bold Defense: +1/+1, or kicked instead +2/+2 and first strike', () => {
+  const { g, a } = playing();
+  const bear = put(g, a.id, 'Grizzly Bears');
+  lands(g, a.id, 'Plains', 3);
+  cast(g, a.id, 'Bold Defense');
+  assert.deepEqual(pt(g, bear), [3, 3], 'unkicked');
+  const { g: g2, a: a2 } = playing();
+  const bear2 = put(g2, a2.id, 'Grizzly Bears');
+  lands(g2, a2.id, 'Plains', 7);
+  cast(g2, a2.id, 'Bold Defense', { kicked: true });
+  assert.deepEqual(pt(g2, bear2), [4, 4], 'kicked: instead, not as well');
+  assert.ok(characteristics(g2, obj(g2, bear2)).keywords.has('first strike'));
+});
+
+test('Colossal Growth: kicked, the same target gets +4/+4, trample and haste instead', () => {
+  const { g, a } = playing();
+  const bear = put(g, a.id, 'Grizzly Bears');
+  lands(g, a.id, 'Forest', 2); lands(g, a.id, 'Mountain', 1);
+  cast(g, a.id, 'Colossal Growth', { kicked: true, targets: [bear] });
+  assert.deepEqual(pt(g, bear), [6, 6]);
+  assert.ok(characteristics(g, obj(g, bear)).keywords.has('trample'));
+});
+
+test('Dismantling Blow: destroys an artifact, and kicked it also draws two', () => {
+  const { g, a, b } = playing();
+  lands(g, a.id, 'Plains', 3); lands(g, a.id, 'Island', 3);
+  const bs = put(g, b.id, 'Bonesplitter');
+  const blow = T.toHand(g, a.id, 'Dismantling Blow');
+  const before = g.zones.byPlayer[a.id].hand.length;
+  cast(g, a.id, 'Dismantling Blow', { uid: blow, kicked: true, targets: [bs] });
+  assert.ok(!g.zones.battlefield.includes(bs), 'destroyed');
+  assert.equal(g.zones.byPlayer[a.id].hand.length, before - 1 + 2, 'cast it, drew two');
+});
+
+test('Cinderclasm: 1 damage to each creature, or 2 instead when kicked', () => {
+  const { g, a, b } = playing();
+  const bear = put(g, b.id, 'Grizzly Bears');
+  lands(g, a.id, 'Mountain', 3);
+  cast(g, a.id, 'Cinderclasm');
+  assert.ok(g.zones.battlefield.includes(bear), 'a 2/2 lives through 1 damage');
+  const { g: g2, a: a2, b: b2 } = playing();
+  const bear2 = put(g2, b2.id, 'Grizzly Bears');
+  lands(g2, a2.id, 'Mountain', 3);
+  cast(g2, a2.id, 'Cinderclasm', { kicked: true });
+  assert.ok(!g2.zones.battlefield.includes(bear2), '2 damage kills it');
+});
+
+// ── Unearth ──
+test('Unearth: Dregscape Zombie returns with haste and is exiled at the end step', () => {
+  const { g, a } = playing();
+  put(g, a.id, 'Swamp');
+  const z = T.toHand(g, a.id, 'Dregscape Zombie');
+  g.act(a.id, { type: 'move', uid: z, to: 'graveyard' });
+  const inYard = g.zones.byPlayer[a.id].graveyard.find((u) => g.cardName(obj(g, u)) === 'Dregscape Zombie');
+  const i = T.abilities(g, a.id, inYard).findIndex((x) => /^Unearth/.test(x.text));
+  assert.ok(i >= 0, 'offered from the graveyard');
+  g.act(a.id, { type: 'activate', uid: inYard, index: i });
+  settle(g);
+  const back = g.zones.battlefield.find((u) => g.cardName(obj(g, u)) === 'Dregscape Zombie');
+  assert.ok(back, 'on the battlefield');
+  assert.ok(characteristics(g, obj(g, back)).keywords.has('haste'));
+  g.act(a.id, { type: 'nextStep', to: 'end' });
+  for (let k = 0; k < 12 && g.zones.battlefield.includes(back); k++) { if (g.priority) g.tick(g.priority.endsAt); else if (g.combat && !g.combat.declared) g.act(a.id, { type: 'declareAttackers' }); else g.act(a.id, { type: 'nextStep' }); }
+  assert.ok(g.zones.exile.some((u) => g.cardName(obj(g, u)) === 'Dregscape Zombie'), 'exiled at the end step');
+});
+
+test('Unearth: a creature that would die is exiled instead', () => {
+  const { g, a } = playing();
+  put(g, a.id, 'Swamp');
+  const z = T.toHand(g, a.id, 'Dregscape Zombie');
+  g.act(a.id, { type: 'move', uid: z, to: 'graveyard' });
+  const inYard = g.zones.byPlayer[a.id].graveyard.find((u) => g.cardName(obj(g, u)) === 'Dregscape Zombie');
+  g.act(a.id, { type: 'activate', uid: inYard, index: T.abilities(g, a.id, inYard).findIndex((x) => /^Unearth/.test(x.text)) });
+  settle(g);
+  const back = g.zones.battlefield.find((u) => g.cardName(obj(g, u)) === 'Dregscape Zombie');
+  g.act(a.id, { type: 'move', uid: back, to: 'graveyard' });
+  assert.ok(!g.zones.byPlayer[a.id].graveyard.some((u) => g.cardName(obj(g, u)) === 'Dregscape Zombie'), 'not in the graveyard');
+  assert.ok(g.zones.exile.some((u) => g.cardName(obj(g, u)) === 'Dregscape Zombie'), 'exiled');
+});
+
+// ── Madness ──
+const discard = (g, pid, name) => { const u = T.toHand(g, pid, name); g.act(pid, { type: 'move', uid: u, to: 'graveyard' }); return g.zones.exile.find((x) => g.cardName(obj(g, x)) === name); };
+
+test('Madness: a discarded Fiery Temper goes to exile and casts for {R}', () => {
+  const { g, a, b } = playing();
+  put(g, a.id, 'Mountain');
+  const ft = discard(g, a.id, 'Fiery Temper');
+  assert.ok(ft, 'discarded into exile');
+  const face = g.stateFor(a.id).mana.castable[ft]?.[0];
+  assert.equal(face?.alt, 'madness');
+  assert.equal(face.cost, '{R}');
+  const life = g.playerById(b.id).life;
+  T.cast(g, a.id, 'Fiery Temper', { uid: ft, targets: [b.id] });
+  settle(g);
+  assert.equal(g.playerById(b.id).life, life - 3);
+});
+
+test('Madness: a creature casts at any time, even outside your main phase', () => {
+  const { g, a } = playing();
+  put(g, a.id, 'Forest'); put(g, a.id, 'Forest'); put(g, a.id, 'Forest');
+  g.act(a.id, { type: 'nextStep', to: 'attackers' });
+  const w = discard(g, a.id, 'Arrogant Wurm');
+  T.cast(g, a.id, 'Arrogant Wurm', { uid: w });
+  settle(g);
+  assert.ok(g.zones.battlefield.some((u) => g.cardName(obj(g, u)) === 'Arrogant Wurm'));
+});
+
+test('Madness: not cast this turn, it goes to the graveyard', () => {
+  const { g, a } = playing();
+  discard(g, a.id, 'Fiery Temper');
+  endTurn(g, a.id);
+  assert.ok(g.zones.byPlayer[a.id].graveyard.some((u) => g.cardName(obj(g, u)) === 'Fiery Temper'));
+  assert.ok(!g.zones.exile.some((u) => g.cardName(obj(g, u)) === 'Fiery Temper'));
+});
+
+// ── Suspend ──
+const suspend = (g, pid, name) => {
+  const u = T.toHand(g, pid, name);
+  const i = T.abilities(g, pid, u).findIndex((x) => /^Suspend/.test(x.text));
+  assert.ok(i >= 0, 'offered from the hand');
+  g.act(pid, { type: 'activate', uid: u, index: i });
+  return g.zones.exile.find((x) => g.cardName(obj(g, x)) === name);
+};
+const toUpkeep = (g, a, b, held = true) => { endTurn(g, a.id); endTurn(g, b.id); if (held) assert.equal(g.turn.step, 'upkeep', 'the upkeep waits for the suspended card'); };
+
+test('Suspend 1: Rift Bolt exiled for {R}, then cast free in your next upkeep', () => {
+  const { g, a, b } = playing();
+  put(g, a.id, 'Mountain');
+  const rb = suspend(g, a.id, 'Rift Bolt');
+  assert.ok(rb, 'exiled');
+  assert.equal(obj(g, rb).counters.time, 1);
+  toUpkeep(g, a, b);
+  assert.ok(!obj(g, rb).counters.time, 'the last counter came off');
+  const life = g.playerById(b.id).life;
+  T.cast(g, a.id, 'Rift Bolt', { uid: rb, targets: [b.id] });
+  settle(g);
+  assert.equal(g.playerById(b.id).life, life - 3, 'cast without paying');
+});
+
+test('Suspend 5: Durkwood Baloth loses a counter each of your upkeeps, then enters with haste', () => {
+  const { g, a, b } = playing();
+  put(g, a.id, 'Forest');
+  const db0 = suspend(g, a.id, 'Durkwood Baloth');
+  for (let i = 4; i >= 1; i--) { toUpkeep(g, a, b, false); assert.equal(obj(g, db0).counters.time, i); }
+  toUpkeep(g, a, b);
+  T.cast(g, a.id, 'Durkwood Baloth', { uid: db0 });
+  settle(g);
+  const baloth = g.zones.battlefield.find((u) => g.cardName(obj(g, u)) === 'Durkwood Baloth');
+  assert.ok(baloth);
+  assert.ok(characteristics(g, obj(g, baloth)).keywords.has('haste'));
+});
+
+test("Suspend waits for a sorcery's timing", () => {
+  const { g, a, b } = playing();
+  put(g, a.id, 'Mountain');
+  const u = T.toHand(g, a.id, 'Rift Bolt');
+  endTurn(g, a.id);
+  const i = T.abilities(g, a.id, u).findIndex((x) => /^Suspend/.test(x.text));
+  assert.throws(() => g.act(a.id, { type: 'activate', uid: u, index: i }));
+  void b;
 });
