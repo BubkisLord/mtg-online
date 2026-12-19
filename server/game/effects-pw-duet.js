@@ -2359,6 +2359,122 @@ export const PW_DUET_EFFECTS = {
     }
     return names.length ? `exiled ${names.join(', ')}; ${game.playerName(ctx.controller)} may play them free this turn` : null;
   },
+
+  // ---- Duet batch 27
+  // A Note token leaving: "put two loyalty counters on a Huatli planeswalker you control" (one of yours, chosen)
+  // { loyaltyOnOne: { filter, n } }
+  loyaltyOnOne(game, ctx, spec) {
+    const list = game.zones.battlefield.filter((u) => { const o = game.objects.get(u); return o.controller === ctx.controller && matches(game, spec.filter, o, { controller: ctx.controller }); });
+    if (!list.length) return null;
+    if (list.length > 1 && ctx.answer == null) return { wait: { pid: ctx.controller, kind: 'resolve', prompt: `${ctx.name}: which one gets ${spec.n} loyalty counters?`, options: list.map((u) => ({ value: u, label: game.cardName(game.objects.get(u)), card: game.objects.get(u).card })), min: 1, max: 1 } };
+    const u = list.length === 1 ? list[0] : [].concat(ctx.answer).find((v) => list.includes(v)) ?? list[0];
+    const o = game.objects.get(u);
+    putCounters(game, o, 'loyalty', spec.n, ctx.controller);
+    return `${game.cardName(o)} got ${spec.n} loyalty counters`;
+  },
+  // Inzerva, Master of Insights −2: "Look at the top two cards of each other player's library, then put any number of
+  // them on the bottom of that library and the rest on top in any order." (the ones left keep their order)
+  // { topTwoEachOtherPlayer: 2 }
+  topTwoEachOtherPlayer(game, ctx, n) {
+    const r = game.objects.get(ctx.stackUid)?.resolving || {};
+    const st = (r.inzerva ||= { i: 0, said: [] });
+    const others = game.players.filter((x) => !x.lost && x.id !== ctx.controller).map((x) => x.id);
+    if (ctx.answer != null && st.i < others.length) {
+      const pid = others[st.i], lib = zoneList(game, 'library', pid);
+      const down = [].concat(ctx.answer).filter((u) => lib.slice(0, n).includes(u));
+      for (const u of down) { lib.splice(lib.indexOf(u), 1); lib.push(u); }
+      st.said.push(`${down.length} of ${game.playerName(pid)}'s to the bottom`);
+      st.i++;
+    }
+    for (; st.i < others.length; st.i++) {
+      const pid = others[st.i], top = zoneList(game, 'library', pid).slice(0, n);
+      if (!top.length) continue;
+      return { wait: { pid: ctx.controller, kind: 'resolve', private: true, prompt: `${ctx.name}: the top of ${game.playerName(pid)}'s library. Choose any to put on the bottom.`, options: top.map((u) => ({ value: u, label: game.cardName(game.objects.get(u)), card: game.objects.get(u).card })), min: 0, max: top.length } };
+    }
+    delete r.inzerva;
+    return st.said.length ? `${game.playerName(ctx.controller)} put ${st.said.join(', ')}` : null;
+  },
+  // Inzerva's emblem: "Whenever an opponent draws a card, this emblem deals 1 damage to them." { pingDrawer: 1 }
+  pingDrawer(game, ctx, n) {
+    const pid = ctx.event?.player ?? ctx.event?.pid;
+    if (!pid || !game.playerById(pid)) return null;
+    return dealDamage(game, null, pid, n, ctx);
+  },
+  // Elminster: "Whenever you scry, the next instant or sorcery spell you cast this turn costs {X} less to cast, where X is
+  // the number of cards looked at while scrying this way." { scryDiscount: true }
+  scryDiscount(game, ctx) {
+    const n = ctx.event?.n || 0;
+    if (!n) return null;
+    const tag = `scry:${ctx.stackUid ?? ''}:${game.turn?.number ?? 0}`;
+    EFFECTS.emblem(game, ctx, { text: `The next instant or sorcery spell you cast this turn costs {${n}} less to cast.`, untilEot: true, tag,
+      static: [{ costLess: n, spells: 'Instant|Sorcery' }],
+      triggers: [{ on: 'youCastSpell', spell: 'spell.instantOrSorcery', text: 'That spell was the cheaper one.', do: [{ dropEmblem: tag }] }] }, {});
+    return `${game.playerName(ctx.controller)}'s next instant or sorcery this turn costs {${n}} less`;
+  },
+  // Elminster −3: "Exile the top card of your library. Create a number of 1/1 blue Faerie Dragon creature tokens with
+  // flying equal to that card's mana value." { exileTopFaerieDragons: true }
+  exileTopFaerieDragons(game, ctx) {
+    const top = zoneList(game, 'library', ctx.controller)[0];
+    if (!top) return null;
+    const o = game.objects.get(top);
+    const name = game.cardName(o), mv = manaValueOf(game, o) || 0;
+    moveObject(game, o, 'exile', { by: null, quiet: true });
+    const made = mv ? EFFECTS.createToken(game, ctx, { name: 'Faerie Dragon', pt: [1, 1], colors: ['U'], types: 'Token Creature — Faerie Dragon', keywords: ['flying'], text: 'Flying', n: mv }, {}) : null;
+    return `exiled ${name} (mana value ${mv})${made ? `; ${made}` : ''}`;
+  },
+  // Mr. Monopoly −2, Heist!: "Exile the top two cards of target opponent's library. Until end of turn, you may play
+  // those cards, and mana of any type can be spent to cast them." { heist: 2 }
+  heist(game, ctx, n) {
+    const pid = (ctx.targets || []).find((t) => game.playerById(t));
+    if (!pid) return null;
+    const names = [];
+    for (const u of zoneList(game, 'library', pid).slice(0, n)) {
+      const o = game.objects.get(u);
+      names.push(game.cardName(o));
+      const { obj } = moveObject(game, o, 'exile', { by: null, quiet: true });
+      if (obj) obj.playableBy = { pid: ctx.controller, turn: game.turn?.number, anyMana: true };
+    }
+    return names.length ? `exiled ${names.join(', ')}; ${game.playerName(ctx.controller)} may play them this turn` : null;
+  },
+  // Tasha, Unholy Archmage +1: "Until your next turn, whenever a creature attacks you or Tasha, put a -1/-1 counter on
+  // that creature." (an until-your-next-turn emblem whose trigger knows Tasha) { tashaWatch: true }
+  tashaWatch(game, ctx) {
+    const text = 'Until your next turn, whenever a creature attacks you or Tasha, put a -1/-1 counter on that creature.';
+    EFFECTS.emblem(game, ctx, { text, untilYourTurn: true, triggers: [{ on: 'creatureAttacksYouOrPw', pw: ctx.source, text: 'Put a -1/-1 counter on that creature.', do: [{ addCounter: { n: 1, kind: '-1/-1' }, to: 'eventObject' }] }] }, {});
+    return `until ${game.playerName(ctx.controller)}'s next turn, creatures attacking them or Tasha get a -1/-1 counter`;
+  },
+  // Tasha −2: "Target opponent puts a creature card of their choice from their graveyard onto the battlefield under
+  // your control. That creature gains ward {2}." { theirCreatureToMe: true }
+  theirCreatureToMe(game, ctx) {
+    const pid = (ctx.targets || []).find((t) => game.playerById(t));
+    if (!pid) return null;
+    const list = zoneList(game, 'graveyard', pid).filter((u) => /\bCreature\b/.test(game.card(game.objects.get(u).card)?.type || ''));
+    if (!list.length) return `${game.playerName(pid)} has no creature card in their graveyard`;
+    if (ctx.answer == null) return { wait: { pid, kind: 'resolve', prompt: `${ctx.name}: choose a creature card from your graveyard to put onto the battlefield under ${game.playerName(ctx.controller)}'s control`, options: list.map((u) => ({ value: u, label: game.cardName(game.objects.get(u)), card: game.objects.get(u).card })), min: 1, max: 1 } };
+    const u = [].concat(ctx.answer).find((v) => list.includes(v)) ?? list[0];
+    const name = game.cardName(game.objects.get(u));
+    const { obj } = moveObject(game, game.objects.get(u), 'battlefield', { by: null, quiet: true, controller: ctx.controller });
+    if (obj) obj.keywordsKept = [...(obj.keywordsKept || []), 'ward {2}'];
+    return `${name} entered under ${game.playerName(ctx.controller)}'s control with ward {2}`;
+  },
+  // Tasha −6: "Target opponent reveals cards from the top of their library until they reveal three creature cards. Put
+  // those cards onto the battlefield under your control. That player puts the rest into their graveyard."
+  // { revealThreeCreatures: 3 }
+  revealThreeCreatures(game, ctx, n) {
+    const pid = (ctx.targets || []).find((t) => game.playerById(t));
+    if (!pid) return null;
+    const lib = zoneList(game, 'library', pid);
+    const got = [], rest = [];
+    for (const u of [...lib]) {
+      if (got.length >= n) break;
+      (/\bCreature\b/.test(game.card(game.objects.get(u).card)?.type || '') ? got : rest).push(u);
+    }
+    const names = got.map((u) => game.cardName(game.objects.get(u)));
+    game.emit('reveal', { pid, text: `${game.playerName(pid)} revealed ${[...got, ...rest].map((u) => game.cardName(game.objects.get(u))).join(', ') || 'nothing'}.` }, { by: null, manual: false });
+    for (const u of got) moveObject(game, game.objects.get(u), 'battlefield', { by: null, quiet: true, controller: ctx.controller });
+    for (const u of rest) moveObject(game, game.objects.get(u), 'graveyard', { by: null, quiet: true });
+    return `${game.playerName(ctx.controller)} put ${names.join(', ') || 'nothing'} onto the battlefield; ${rest.length} went to the graveyard`;
+  },
 };
 
 // "Enchant creature you control" → 'creature.you' (an Aura with no script)

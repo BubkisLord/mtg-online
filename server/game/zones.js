@@ -44,12 +44,14 @@ export function canSee(game, obj, pid) {
   if (obj.revealUntil > Date.now()) return true;
   if (pid && obj.revealedTo.includes(pid)) return true;
   if (pid && game.playerById(pid)?.peek?.uids.includes(obj.uid)) return true;
-  if (obj.zone === 'hand') return pid === obj.owner;
+  if (obj.zone === 'hand') return pid === obj.owner || handOpenTo(game, obj.owner, pid);
   // a library is hidden, except a top card revealed by a static (Oracle of Mul Daya, Courser of Kruphix)
   if (obj.zone === 'library') return game.zones.byPlayer[obj.owner]?.library[0] === obj.uid && (revealsTop(game, obj.owner) || (pid === obj.owner && seesTop(game, pid)));
   if (obj.faceDown) return pid != null && (pid === obj.owner || pid === obj.controller);
   return true;
 }
+// "Your opponents play with their hands revealed" (Inzerva, Master of Insights' emblem): an emblem static of the viewer's
+export const handOpenTo = (game, owner, pid) => !!pid && pid !== owner && (game.playerById(pid)?.emblems || []).some((e) => (e.static || []).some((s) => s.opponentsHandsRevealed));
 // Players (not spectators) who may see it: used to address the private half of an event.
 export const seersOf = (game, obj) => game.players.filter((p) => canSee(game, obj, p.id)).map((p) => p.id);
 

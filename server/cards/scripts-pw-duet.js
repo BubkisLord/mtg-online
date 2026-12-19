@@ -5,6 +5,8 @@ const L = (loyalty, text, part) => ({ cost: '', loyalty, speed: 'sorcery', text,
 const X = (text, part) => ({ cost: '', loyalty: 0, loyaltyX: true, speed: 'sorcery', text, ...part }); // "−X"
 const token = (name, pt, colors, types, keywords = [], extra = {}) => ({ name, pt, colors, types: `Token ${types}`, keywords, text: keywords.map((k) => k[0].toUpperCase() + k.slice(1)).join(', '), ...extra });
 const emblem = (text, part) => ({ emblem: { text, ...part } });
+// Note tokens (Saheeli, Poet's Muse and Huatli, Inventor's Inspiration): leaving gives the other one two loyalty
+const NOTE = (colors, who = 'Huatli') => ({ name: 'Note', pt: null, colors, types: 'Token Artifact — Note', keywords: [], text: `When this token leaves the battlefield, put two loyalty counters on a ${who} planeswalker you control.`, script: { triggers: [{ on: 'leaves', text: `When this token leaves the battlefield, put two loyalty counters on a ${who} planeswalker you control.`, do: [{ loyaltyOnOne: { filter: `planeswalker.you.${who}`, n: 2 } }] }] } });
 
 export const PW_SCRIPTS_DUET = {
   'Gideon, Ally of Zendikar': { status: 'full', activated: [
@@ -1310,6 +1312,51 @@ export const PW_SCRIPTS_DUET = {
     L(2, '+2: Create two 1/1 blue Bird creature tokens with flying.', { do: [{ createToken: token('Bird', [1, 1], ['U'], 'Creature — Bird', ['flying'], { n: 2 }) }] }),
     L(0, '0: Draw a card. You may put a permanent card with mana value 4 or less from your hand onto the battlefield.', { do: [{ draw: 1 }, { putFromHand: { cards: { types: ['Artifact', 'Creature', 'Enchantment', 'Land', 'Planeswalker', 'Battle'], mvLe: 4 } } }] }),
     L(-7, '−7: Create a Feroz’s Ban token. (It’s a {6} artifact with “Creature spells cost {2} more to cast.”)', { do: [{ createToken: { name: 'Feroz’s Ban', pt: null, colors: [], types: 'Token Artifact', keywords: [], text: 'Creature spells cost {2} more to cast.', script: { static: [{ taxAllSpells: { spells: 'Creature', n: 2 } }] } } }] }),
+  ] },
+
+
+  // ---- Duet batch 27
+  "Saheeli, Poet's Muse": { status: 'full', activated: [
+    L(1, '+1: Create a blue Note artifact token with “When this token leaves the battlefield, put two loyalty counters on a Huatli planeswalker you control.”', { do: [{ createToken: NOTE(['U']) }] }),
+    L(-1, '−1: Sacrifice a Note. If you do, draw two cards.', { do: [{ sacrificeEach: { filter: 'artifact.Note', n: 1, label: 'Note' }, to: 'you', mark: 'paid' }, { draw: 2, ifMarked: 'paid' }] }),
+    L(-8, '−8: Create five 3/3 Dinosaur artifact creature tokens.', { do: [{ createToken: token('Dinosaur', [3, 3], [], 'Artifact Creature — Dinosaur', [], { n: 5 }) }] }),
+  ] },
+
+  "Huatli, Inventor's Inspiration": { status: 'full', activated: [
+    L(1, '+1: Create a green Note artifact token with “When this token leaves the battlefield, put two loyalty counters on a Saheeli planeswalker you control.”', { do: [{ createToken: NOTE(['G'], 'Saheeli') }] }),
+    L(-1, '−1: Sacrifice a Note. If you do, search your library for a basic land card, put it onto the battlefield tapped, then shuffle.', { do: [{ sacrificeEach: { filter: 'artifact.Note', n: 1, label: 'Note' }, to: 'you', mark: 'paid' }, { search: { type: 'Basic Land', to: 'battlefield', tapped: true }, ifMarked: 'paid' }] }),
+    L(-7, '−7: For each token you control, create a token that’s a copy of that permanent.', { do: [{ copyToken: 1, to: 'all:permanent.token.you' }] }),
+  ] },
+
+  'Inzerva, Master of Insights': { status: 'full', activated: [
+    L(2, '+2: Draw two cards, then discard a card.', { do: [{ draw: 2 }, { discard: 1 }] }),
+    L(-2, '−2: Look at the top two cards of each other player’s library, then put any number of them on the bottom of that library and the rest on top in any order. Scry 2.', { do: [{ topTwoEachOtherPlayer: 2 }, { scry: 2 }] }),
+    L(-4, '−4: You get an emblem with “Your opponents play with their hands revealed” and “Whenever an opponent draws a card, this emblem deals 1 damage to them.”', { do: [emblem('Your opponents play with their hands revealed. Whenever an opponent draws a card, this emblem deals 1 damage to them.', { static: [{ opponentsHandsRevealed: true }], triggers: [{ on: 'opponentDraws', text: 'This emblem deals 1 damage to them.', do: [{ pingDrawer: 1 }] }] })] }),
+  ] },
+
+  'Jace': { status: 'full', activated: [
+    L(-1, '−1: Surveil 1. (Look at the top card of your library. You may put that card into your graveyard.)', { do: [{ surveil: 1 }] }),
+    L(-3, '−3: Draw a card.', { do: [{ draw: 1 }] }),
+  ] },
+
+  'Elminster': { status: 'full',
+    triggers: [{ on: 'youScry', text: 'Whenever you scry, the next instant or sorcery spell you cast this turn costs {X} less to cast, where X is the number of cards looked at while scrying this way.', do: [{ scryDiscount: true }] }],
+    activated: [
+      L(2, '+2: Draw a card, then scry 2.', { do: [{ draw: 1 }, { scry: 2 }] }),
+      L(-3, '−3: Exile the top card of your library. Create a number of 1/1 blue Faerie Dragon creature tokens with flying equal to that card’s mana value.', { do: [{ exileTopFaerieDragons: true }] }),
+    ] },
+
+  'Mr. Monopoly, On the Go': { status: 'full', activated: [
+    L(0, '0: Roll a six-sided die. Put a number of loyalty counters on Mr. Monopoly equal to the result.', { do: [{ rollDie: 6 }, { addCounter: { n: { forEach: 'lastRoll' }, kind: 'loyalty' }, to: 'self' }] }),
+    L(-2, '−2: Heist! — Exile the top two cards of target opponent’s library. Until end of turn, you may play those cards, and mana of any type can be spent to cast them.', { target: 'opponent', do: [{ heist: 2 }] }),
+    L(-4, '−4: Shut Down! — Destroy target artifact.', { target: 'artifact', do: [{ destroy: true }] }),
+    L(-40, '−40: Pass Go — Create 200 Treasure tokens.', { do: [{ createToken: { kind: 'Treasure', n: 200 } }] }),
+  ] },
+
+  'Tasha, Unholy Archmage': { status: 'full', activated: [
+    L(1, '+1: Until your next turn, whenever a creature attacks you or Tasha, put a -1/-1 counter on that creature.', { do: [{ tashaWatch: true }] }),
+    L(-2, '−2: Target opponent puts a creature card of their choice from their graveyard onto the battlefield under your control. That creature gains ward {2}.', { target: 'opponent', do: [{ theirCreatureToMe: true }] }),
+    L(-6, '−6: Target opponent reveals cards from the top of their library until they reveal three creature cards. Put those cards onto the battlefield under your control. That player puts the rest into their graveyard.', { target: 'opponent', do: [{ revealThreeCreatures: 3 }] }),
   ] },
 
 };

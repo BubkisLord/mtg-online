@@ -297,6 +297,8 @@ function collectNow(game, ev, memo) {
     each('creatureAttacks', (x, t) => (t.turn == null || t.turn === game.turn?.number) && (!t.atYourOpponent || (!ev.defenderPerm && ev.defender != null && ev.defender !== x.controller))); // "Whenever a creature attacks this turn" (Basri, Devoted Paladin −1); `atYourOpponent`: "attack one of your opponents" (Garruk, Curse Breaker −4)
     each('opponentCreatureAttacks', (x) => x.controller !== ev.controller); // "Whenever a creature an opponent controls attacks" (Jace, Architect of Thought)
     // "Whenever a creature attacks you or a planeswalker you control" (Revenge of Ravens)
+    // "Whenever a creature attacks you or Tasha" (Tasha, Unholy Archmage +1: t.pw is Tasha)
+    each('creatureAttacksYouOrPw', (x, t) => x.controller !== ev.controller && ((!ev.defenderPerm && ev.defender === x.controller) || (t.pw && ev.defenderPerm === t.pw)));
     each('creatureAttacksYou', (x) => x.controller !== ev.controller && (ev.defender === x.controller || (ev.defenderPerm && game.objects.get(ev.defenderPerm)?.controller === x.controller)));
   }
   if (ev.type === 'block') {
