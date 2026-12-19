@@ -1,5 +1,6 @@
 // Objects and zones: where every card is, who may see it, and moving it (with a new uid, rule 400.7).
 // Nothing here checks permissions; sandbox.js does that before calling in.
+import { opponentsEnterTapped } from './abilities.js';
 import { revealsTop, seesTop } from './statics.js';
 import { putCounters } from './counters.js';
 
@@ -141,7 +142,7 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
       cloneOnEntry(game, obj, enter, from === 'stack' ? old.x || 0 : 0);
       chooseColorOnEntry(game, obj, enter);
       chooseTypeOnEntry(game, obj, enter);
-      if (entersTapped(game, obj, enter)) obj.tapped = true;
+      if (entersTapped(game, obj, enter) || opponentsEnterTapped(game, obj)) obj.tapped = true;
     }
     // "enters with N +1/+1 counters on it" (a script's `entersWith: { kind: n }`)
     if (to === 'battlefield') {

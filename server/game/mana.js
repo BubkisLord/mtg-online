@@ -2,6 +2,7 @@
 // the player's untapped sources (DESIGN.md "Costs, choices and card types").
 // Auto-pay taps the sources that leave the most options open: pool mana first, then plain sources
 // (basics before duals, lands before creatures), keeping the colours the rest of the hand needs.
+import { castBlocked } from './abilities.js';
 import { hasKeyword, allStatics, scriptOf, characteristics } from './layers.js';
 import { matches } from './targets-filter.js';
 import { KEYWORDS } from '../cards/keywords.js';
@@ -135,6 +136,7 @@ export function timingProblem(game, pid, card, f) {
   // "Each opponent can cast spells only any time they could cast a sorcery." (Teferi, Time Raveler)
   // "Your opponents can't cast noncreature spells." (Narset Transcendent's emblem: { opponentsNoNoncreature })
   if (card && f && !/\bCreature\b/.test(f.type || '') && allStatics(game).some((s) => s.opponentsNoNoncreature && s.controller !== pid)) return "only once no opponent's emblem stops noncreature spells";
+  if (card && f && castBlocked(game, pid)) return castBlocked(game, pid); // Dragonlord Dromoka (abilities.js)
   const hush = card && f && allStatics(game).some((s) => s.opponentsSorceryOnly && s.controller !== pid);
   if (!hush && (!card || !f || /\bInstant\b/.test(f.type) || hasFlash(card))) return null;
   if (!card || !f) return null;
