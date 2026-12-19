@@ -2314,6 +2314,51 @@ export const PW_DUET_EFFECTS = {
     moveObject(game, game.objects.get(u), 'battlefield', { by: p.id, quiet: true, controller: p.id });
     return `${p.name} put ${name} onto the battlefield`;
   },
+
+  // ---- Duet batch 26
+  // Arzakon −7: "Each player shuffles their hand and graveyard into their library, then draws seven cards."
+  // { everyoneReshufflesDraws: 7 }
+  everyoneReshufflesDraws(game, ctx, n) {
+    const ps = game.players.filter((x) => !x.lost);
+    for (const p of ps) {
+      for (const z of ['hand', 'graveyard']) for (const u of [...zoneList(game, z, p.id)]) moveObject(game, game.objects.get(u), 'library', { by: null, quiet: true });
+      shuffleLibrary(game, p.id);
+    }
+    for (const p of ps) drawCards(game, p.id, n, { by: null });
+    return `each player shuffled their hand and graveyard into their library and drew ${n}`;
+  },
+  // Greensleeves −3: "Mill three cards. Put all permanent cards from among them into your hand." { millPermanentsToHand: 3 }
+  millPermanentsToHand(game, ctx, n) {
+    const p = playerOf(game, ctx.controller);
+    if (!p) return null;
+    const top = zoneList(game, 'library', p.id).slice(0, n);
+    const milled = top.map((u) => moveObject(game, game.objects.get(u), 'graveyard', { by: null, quiet: true }).obj).filter(Boolean);
+    const perm = milled.filter((o) => castFaces(game.card(o.card)).some((f) => /\b(?:Artifact|Creature|Enchantment|Land|Planeswalker|Battle)\b/.test(f.type || '')) || /\bLand\b/.test(game.card(o.card)?.type || ''));
+    const names = perm.map((o) => game.cardName(o));
+    for (const o of perm) moveObject(game, o, 'hand', { by: null, quiet: true });
+    return `${p.name} milled ${milled.length}${names.length ? ` and put ${names.join(', ')} into their hand` : ''}`;
+  },
+  // Lord of the Pit's upkeep: "sacrifice another creature. If you can't, this deals 7 damage to you." (after a
+  // sacrificeEach) { damageIfNoSacrifice: 7 }
+  damageIfNoSacrifice(game, ctx, n) {
+    if ((game.objects.get(ctx.stackUid)?.sacrificedBy || []).includes(ctx.controller)) return null;
+    const src = game.objects.get(ctx.source);
+    return dealDamage(game, src?.zone === 'battlefield' ? src : null, ctx.controller, n, ctx);
+  },
+  // Sifa Grent −6: "Each opponent exiles the top two cards of their library. Until end of turn, you may play those
+  // cards without paying their mana costs." { exileTopOpponentsFree: 2 }
+  exileTopOpponentsFree(game, ctx, n) {
+    const names = [];
+    for (const q of game.players.filter((x) => !x.lost && x.id !== ctx.controller)) {
+      for (const u of zoneList(game, 'library', q.id).slice(0, n)) {
+        const o = game.objects.get(u);
+        names.push(game.cardName(o));
+        const { obj } = moveObject(game, o, 'exile', { by: null, quiet: true });
+        if (obj) obj.playableBy = { pid: ctx.controller, turn: game.turn?.number, free: true };
+      }
+    }
+    return names.length ? `exiled ${names.join(', ')}; ${game.playerName(ctx.controller)} may play them free this turn` : null;
+  },
 };
 
 // "Enchant creature you control" → 'creature.you' (an Aura with no script)

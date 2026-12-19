@@ -1260,4 +1260,56 @@ export const PW_SCRIPTS_DUET = {
     L(-6, '−6: You may put an artifact card from your hand or graveyard onto the battlefield.', { do: [{ artifactFromHandOrYard: true }] }),
   ] },
 
+
+  // ---- Duet batch 26
+  'Arzakon': { status: 'full', activated: [
+    L(2, '+2: Arzakon deals 3 damage to any other target.', { target: 'any.other', do: [{ damage: 3 }] }),
+    L(-3, '−3: Create a Black Lotus token. (It’s a {0} artifact with “{T}, Sacrifice this token: Add three mana of any one color.”)', { do: [{ createToken: { name: 'Black Lotus', pt: null, colors: [], types: 'Token Artifact', keywords: [], text: '{T}, Sacrifice this token: Add three mana of any one color.', script: { manaSac: { tap: true, n: 3 } } } }] }),
+    L(-7, '−7: Each player shuffles their hand and graveyard into their library, then draws seven cards.', { do: [{ everyoneReshufflesDraws: 7 }] }),
+  ] },
+
+  'Deb Thomas': { status: 'full',
+    triggers: [{ on: 'etb', who: 'creature.you.Employee', text: 'Whenever an Employee enters under your control, put a loyalty counter on Deb Thomas.', do: [{ addCounter: { n: 1, kind: 'loyalty' }, to: 'self' }] }],
+    activated: [
+      L(1, '+1: Create a 1/1 red Employee creature token.', { do: [{ createToken: token('Employee', [1, 1], ['R'], 'Creature — Employee') }] }),
+      X('−X: Employees and Dogs you control get +X/+0 until end of turn.', { do: [{ pump: [{ forEach: 'X' }, 0], to: 'all:creature.you.Employee or creature.you.Dog' }] }),
+    ] },
+
+  'Greensleeves': { status: 'full', activated: [
+    L(2, '+2: Create a Giant Badger token. (It’s a {1}{G}{G} 2/2 Badger creature with “Whenever this token blocks, it gets +2/+2 until end of turn.”)', { do: [{ createToken: token('Giant Badger', [2, 2], ['G'], 'Creature — Badger', [], { text: 'Whenever this token blocks, it gets +2/+2 until end of turn.', script: { triggers: [{ on: 'blocks', text: 'Whenever this token blocks, it gets +2/+2 until end of turn.', do: [{ pump: [2, 2], to: 'self' }] }] } }) }] }),
+    L(-3, '−3: Mill three cards. Put all permanent cards from among them into your hand.', { do: [{ millPermanentsToHand: 3 }] }),
+    L(-8, '−8: Until end of turn, creatures you control have base power and toughness 8/8 and gain trample.', { do: [{ basePt: [8, 8], to: 'all:creature.you' }, { grantKeyword: 'trample', to: 'all:creature.you' }] }),
+  ] },
+
+  'Worzel, the Protector': { status: 'full', activated: [
+    L(0, '0: Create a 1/1 white Cat creature token with “{T}: Put a loyalty counter on each planeswalker you control.”', { do: [{ createToken: token('Cat', [1, 1], ['W'], 'Creature — Cat', [], { text: '{T}: Put a loyalty counter on each planeswalker you control.', script: { activated: [{ cost: '{T}', text: '{T}: Put a loyalty counter on each planeswalker you control.', do: [{ addCounter: { n: 1, kind: 'loyalty' }, to: 'all:planeswalker.you' }] }] } }) }] }),
+    L(-1, '−1: Look at the top six cards of your library. You may reveal a planeswalker or basic Plains card from among them and put it into your hand. Put the rest on the bottom of your library in a random order.', { do: [{ dig: { n: 6, kinds: [['Planeswalker'], ['Basic', 'Plains']], to: 'hand', rest: 'bottom' } }] }),
+    L(-8, '−8: Create ten Scryb Sprites tokens. (They’re {G} 1/1 Faerie creatures with flying.)', { do: [{ createToken: token('Scryb Sprites', [1, 1], ['G'], 'Creature — Faerie', ['flying'], { n: 10 }) }] }),
+  ] },
+
+  'Thomil, the Destroyer': { status: 'full', activated: [
+    L(2, '+2: Create a 2/2 black Zombie creature token.', { do: [{ createToken: token('Zombie', [2, 2], ['B'], 'Creature — Zombie') }] }),
+    L(0, '0: You may sacrifice a creature. If you do, add {B}{B}{B}.', { do: [{ sacrificeEach: { filter: 'creature', n: 1, label: 'creature' }, to: 'you', mark: 'paid' }, { addMana: '{B}{B}{B}', ifMarked: 'paid' }] }),
+    L(-5, '−5: Create a Lord of the Pit token. (It’s a {4}{B}{B}{B} 7/7 Demon creature with flying, trample, and “At the beginning of your upkeep, sacrifice another creature. If you can’t, this token deals 7 damage to you.”)', { do: [{ createToken: token('Lord of the Pit', [7, 7], ['B'], 'Creature — Demon', ['flying', 'trample'], { text: 'Flying, trample\nAt the beginning of your upkeep, sacrifice another creature. If you can’t, this token deals 7 damage to you.', script: { triggers: [{ on: 'yourUpkeep', text: 'At the beginning of your upkeep, sacrifice another creature. If you can’t, this token deals 7 damage to you.', do: [{ sacrificeEach: { filter: 'creature.other', n: 1, label: 'creature' }, to: 'you' }, { damageIfNoSacrifice: 7 }] }] } }) }] }),
+  ] },
+
+  'Sifa Grent': { status: 'full',
+    triggers: [{ on: 'dies', who: 'creature', target: 'opponent', text: 'Whenever a creature dies, target opponent loses 1 life and you gain 1 life.', do: [{ loseLife: 1, to: 'target' }, { gainLife: 1 }] }],
+    activated: [
+      L(1, '+1: Goad up to two target creatures.', { target: 'creature', upTo: 2, do: [{ goad: true }] }),
+      L(-6, '−6: Each opponent exiles the top two cards of their library. Until end of turn, you may play those cards without paying their mana costs.', { do: [{ exileTopOpponentsFree: 2 }] }),
+    ] },
+
+  'Dyfed, the Guiding Hand': { status: 'full', activated: [
+    L(1, '+1: Create two tapped Powerstone tokens. (They’re artifacts with “{T}: Add {C}. This mana can’t be spent to cast a nonartifact spell.”)', { do: [{ createToken: { kind: 'Powerstone', n: 2, tapped: true } }] }),
+    X('−X: Untap X target artifacts.', { target: 'artifact', count: 'X', do: [{ tap: false }] }),
+    L(-6, '−6: Search your library for an artifact card, put it onto the battlefield, then shuffle.', { do: [{ search: { type: 'Artifact', to: 'battlefield' } }] }),
+  ] },
+
+  "Feroz, Ulgrotha's Warden": { status: 'full', activated: [
+    L(2, '+2: Create two 1/1 blue Bird creature tokens with flying.', { do: [{ createToken: token('Bird', [1, 1], ['U'], 'Creature — Bird', ['flying'], { n: 2 }) }] }),
+    L(0, '0: Draw a card. You may put a permanent card with mana value 4 or less from your hand onto the battlefield.', { do: [{ draw: 1 }, { putFromHand: { cards: { types: ['Artifact', 'Creature', 'Enchantment', 'Land', 'Planeswalker', 'Battle'], mvLe: 4 } } }] }),
+    L(-7, '−7: Create a Feroz’s Ban token. (It’s a {6} artifact with “Creature spells cost {2} more to cast.”)', { do: [{ createToken: { name: 'Feroz’s Ban', pt: null, colors: [], types: 'Token Artifact', keywords: [], text: 'Creature spells cost {2} more to cast.', script: { static: [{ taxAllSpells: { spells: 'Creature', n: 2 } }] } } }] }),
+  ] },
+
 };

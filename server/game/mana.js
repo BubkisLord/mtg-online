@@ -266,7 +266,7 @@ export function manaAbilitiesOf(game, o) {
   const sac = scriptOf(game, o)?.manaSac;
   // Alchemist's Talent: Treasures you control have "{T}, Sacrifice this artifact: Add two mana of any one color."
   const two = sac && /\bTreasure\b/.test(type) && o.zone === 'battlefield' && staticsOf(game, o.controller).some((s) => s.treasureTwo);
-  if (sac) return [{ choices: WUBRG.map((c) => (two ? [c, c] : [c])), extra: '', sacrifice: true, tap: sac.tap !== false, type }];
+  if (sac) return [{ choices: WUBRG.map((c) => Array(two ? 2 : sac.n || 1).fill(c)), extra: '', sacrifice: true, tap: sac.tap !== false, type }]; // sac.n: Black Lotus (three of one color)
   const abilities = parseManaAbilities(text);
   if (!abilities.length) { // a custom basic with no reminder text still taps for its colour
     const colors = Object.entries(BASIC).filter(([t]) => new RegExp(`\\b${t}\\b`).test(type)).map(([, c]) => c);
@@ -606,6 +606,8 @@ function reduced(game, o, cost, face = 0, targets = null) {
   }
   // Dovin, Hand of Control: "Artifact, instant, and sorcery spells your opponents cast cost {1} more to cast."
   for (const st of allStatics(game)) if (st.taxOpponentSpells && st.controller !== me && new RegExp(`\\b(?:${st.taxOpponentSpells.spells})\\b`).test(type)) more += st.taxOpponentSpells.n;
+  // Feroz's Ban: "Creature spells cost {2} more to cast." (everyone's)
+  for (const st of allStatics(game)) if (st.taxAllSpells && new RegExp(`\\b(?:${st.taxAllSpells.spells})\\b`).test(type)) more += st.taxAllSpells.n;
   if (more) cost = { ...cost, generic: cost.generic + more };
   return n ? { ...cost, less: (cost.less || 0) + n } : cost; // taken off the generic part, X included
 }
