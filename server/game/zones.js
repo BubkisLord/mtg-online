@@ -90,6 +90,8 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
   }
   // "If that creature would die this turn, exile it instead" (effects.js exileIfDies, until end of turn)
   if (from === 'battlefield' && to === 'graveyard' && old.temp?.exileIfDies) to = 'exile';
+  // Unearth: "If it would leave the battlefield, exile it instead of putting it anywhere else."
+  if (from === 'battlefield' && to !== 'exile' && old.unearthed) to = 'exile';
   // "If a creature an opponent controls would die, exile it instead" (Garruk, Veiled Butcher): { oppCreaturesExiled: true }
   if (from === 'battlefield' && to === 'graveyard' && !old.ability && allStatics(game).some((s) => s.oppCreaturesExiled && s.controller !== old.controller) && characteristics(game, old).creature) to = 'exile';
   // What it was, for triggers ("when this dies") and morbid: read before it leaves.

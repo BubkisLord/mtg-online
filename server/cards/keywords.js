@@ -155,6 +155,14 @@ export const KEYWORDS = {
   ...Object.fromEntries(['Plains', 'Island', 'Swamp', 'Mountain', 'Forest'].map((t) => [`${t.toLowerCase()}cycling`, { glossary: 'landcycling', rules: 'activated', fromHand: (text) => cycle(text, `${t}cycling`, { search: { type: t, to: 'hand' } }, `Search for a ${t} card, put it into your hand.`) }])),
   // Encore {cost}: from your graveyard, exile it: a token copy for each opponent that attacks them
   // this turn, with haste, sacrificed at the next end step (effects.js encore). Sorcery speed.
+  // Unearth {cost}: from the graveyard at sorcery speed, back with haste; exiled at the next end step or as it leaves (effects.js unearth)
+  unearth: {
+    glossary: 'unearth', rules: 'activated',
+    fromGraveyard: (text) => {
+      const m = /^Unearth ((?:\{[^}]+\})+)/m.exec(text || '');
+      return m ? { cost: m[1], from: 'graveyard', speed: 'sorcery', text: `Unearth ${m[1]}: return it to the battlefield with haste; exile it at the next end step or if it would leave.`, do: [{ unearth: true }] } : null;
+    },
+  },
   encore: {
     glossary: 'encore', rules: 'activated',
     fromGraveyard: (text) => {

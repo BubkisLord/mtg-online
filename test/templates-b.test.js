@@ -180,3 +180,36 @@ test('Cinderclasm: 1 damage to each creature, or 2 instead when kicked', () => {
   cast(g2, a2.id, 'Cinderclasm', { kicked: true });
   assert.ok(!g2.zones.battlefield.includes(bear2), '2 damage kills it');
 });
+
+// ── Unearth ──
+test('Unearth: Dregscape Zombie returns with haste and is exiled at the end step', () => {
+  const { g, a } = playing();
+  put(g, a.id, 'Swamp');
+  const z = T.toHand(g, a.id, 'Dregscape Zombie');
+  g.act(a.id, { type: 'move', uid: z, to: 'graveyard' });
+  const inYard = g.zones.byPlayer[a.id].graveyard.find((u) => g.cardName(obj(g, u)) === 'Dregscape Zombie');
+  const i = T.abilities(g, a.id, inYard).findIndex((x) => /^Unearth/.test(x.text));
+  assert.ok(i >= 0, 'offered from the graveyard');
+  g.act(a.id, { type: 'activate', uid: inYard, index: i });
+  settle(g);
+  const back = g.zones.battlefield.find((u) => g.cardName(obj(g, u)) === 'Dregscape Zombie');
+  assert.ok(back, 'on the battlefield');
+  assert.ok(characteristics(g, obj(g, back)).keywords.has('haste'));
+  g.act(a.id, { type: 'nextStep', to: 'end' });
+  for (let k = 0; k < 12 && g.zones.battlefield.includes(back); k++) { if (g.priority) g.tick(g.priority.endsAt); else if (g.combat && !g.combat.declared) g.act(a.id, { type: 'declareAttackers' }); else g.act(a.id, { type: 'nextStep' }); }
+  assert.ok(g.zones.exile.some((u) => g.cardName(obj(g, u)) === 'Dregscape Zombie'), 'exiled at the end step');
+});
+
+test('Unearth: a creature that would die is exiled instead', () => {
+  const { g, a } = playing();
+  put(g, a.id, 'Swamp');
+  const z = T.toHand(g, a.id, 'Dregscape Zombie');
+  g.act(a.id, { type: 'move', uid: z, to: 'graveyard' });
+  const inYard = g.zones.byPlayer[a.id].graveyard.find((u) => g.cardName(obj(g, u)) === 'Dregscape Zombie');
+  g.act(a.id, { type: 'activate', uid: inYard, index: T.abilities(g, a.id, inYard).findIndex((x) => /^Unearth/.test(x.text)) });
+  settle(g);
+  const back = g.zones.battlefield.find((u) => g.cardName(obj(g, u)) === 'Dregscape Zombie');
+  g.act(a.id, { type: 'move', uid: back, to: 'graveyard' });
+  assert.ok(!g.zones.byPlayer[a.id].graveyard.some((u) => g.cardName(obj(g, u)) === 'Dregscape Zombie'), 'not in the graveyard');
+  assert.ok(g.zones.exile.some((u) => g.cardName(obj(g, u)) === 'Dregscape Zombie'), 'exiled');
+});
