@@ -119,6 +119,15 @@ export const KEYWORDS = {
   delve: { glossary: 'delve', rules: 'casting' },
   // Improvise: tap artifacts to help pay, each paying {1} (the same convoke action)
   improvise: { glossary: 'improvise', rules: 'casting' },
+  // Ninjutsu {cost}: return an unblocked attacker you control to hand, and this card enters tapped and attacking
+  // whoever that one attacked (effects.js ninjutsu). Commander ninjutsu works from the command zone too.
+  ninjutsu: {
+    glossary: 'ninjutsu', rules: 'activated',
+    fromHand: (text) => {
+      const m = /^Ninjutsu ((?:\{[^}]+\})+)/m.exec(text || '');
+      return m ? { cost: m[1], from: 'hand', target: 'creature.you.unblocked', text: `Ninjutsu ${m[1]}: return an unblocked attacker you control to your hand; this enters tapped and attacking.`, do: [{ ninjutsu: true }] } : null;
+    },
+  },
   // Suspend N—{cost}: from your hand, any time you could cast it, exile it with N time counters (a special
   // action, triggers.js). Each of your upkeeps takes one off; with the last gone you cast it free (turns.js,
   // as rebound does), and a creature cast this way has haste.
