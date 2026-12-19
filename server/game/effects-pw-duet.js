@@ -2301,13 +2301,14 @@ export const PW_DUET_EFFECTS = {
   },
   // Dakkon, Shadow Slayer −6: "You may put an artifact card from your hand or graveyard onto the battlefield."
   // { artifactFromHandOrYard: true }
-  artifactFromHandOrYard(game, ctx) {
+  artifactFromHandOrYard(game, ctx, v) {
     const p = playerOf(game, ctx.controller);
     if (!p) return null;
-    const art = (u) => /\bArtifact\b/.test(game.card(game.objects.get(u)?.card)?.type || '');
+    const word = typeof v === 'string' ? v : 'Artifact'; // 'Equipment': Nahiri, the Lithomancer −2
+    const art = (u) => new RegExp(`\\b${word}\\b`).test(game.card(game.objects.get(u)?.card)?.type || '');
     const list = [...zoneList(game, 'hand', p.id), ...zoneList(game, 'graveyard', p.id)].filter(art);
-    if (!list.length) return `${p.name} has no artifact card in hand or graveyard`;
-    if (ctx.answer == null) return { wait: { pid: p.id, kind: 'resolve', prompt: `${ctx.name}: put an artifact card from your hand or graveyard onto the battlefield?`, options: [...list.map((u) => ({ value: u, label: `${game.cardName(game.objects.get(u))} (${game.objects.get(u).zone})`, card: game.objects.get(u).card })), { value: 'none', label: "Don't" }], min: 1, max: 1 } };
+    if (!list.length) return `${p.name} has no ${word.toLowerCase()} card in hand or graveyard`;
+    if (ctx.answer == null) return { wait: { pid: p.id, kind: 'resolve', prompt: `${ctx.name}: put ${/^[AEIOU]/.test(word) ? 'an' : 'a'} ${word.toLowerCase()} card from your hand or graveyard onto the battlefield?`, options: [...list.map((u) => ({ value: u, label: `${game.cardName(game.objects.get(u))} (${game.objects.get(u).zone})`, card: game.objects.get(u).card })), { value: 'none', label: "Don't" }], min: 1, max: 1 } };
     const u = [].concat(ctx.answer).find((v) => list.includes(v));
     if (!u) return `${p.name} put nothing onto the battlefield`;
     const name = game.cardName(game.objects.get(u));
@@ -2557,6 +2558,36 @@ export const PW_DUET_EFFECTS = {
     const o = u && game.objects.get(u);
     if (o?.zone === 'exile') o.playableBy = { pid: ctx.controller, turn: game.turn?.number };
     return o ? `${game.playerName(ctx.controller)} may play ${game.cardName(o)} this turn` : null;
+  },
+
+  // ---- Duet batch 29
+  // "Each opponent loses N life. You gain life equal to the life lost this way." (Ob Nixilis of the Black Oath +2)
+  // { drainEachOpponent: 1 }
+  drainEachOpponent(game, ctx, n) {
+    const opps = game.players.filter((x) => !x.lost && x.id !== ctx.controller);
+    for (const q of opps) { q.life -= n; q.lostLifeThisTurn = true; }
+    const total = opps.length * n;
+    const gained = total ? EFFECTS.gainLife(game, ctx, total, {}) : null;
+    return [`each opponent lost ${n} life`, gained].filter(Boolean).join(', ');
+  },
+  // Ral Zarek, Guest Lecturer −7: "Flip five coins. Target opponent skips their next X turns, where X is the number of
+  // coins that came up heads." (p.skipTurns, read by turns.js passTurn) { flipSkipTurns: 5 }
+  flipSkipTurns(game, ctx, n) {
+    const pid = (ctx.targets || []).find((t) => game.playerById(t));
+    if (!pid) return null;
+    const flips = Array.from({ length: n }, () => (rand() < 0.5 ? 'heads' : 'tails'));
+    const heads = flips.filter((f) => f === 'heads').length;
+    game.emit('coin', { pid: ctx.controller, text: `${game.playerName(ctx.controller)} flipped ${n} coins for ${ctx.name}: ${flips.join(', ')}.` }, { by: null, manual: false });
+    const p = game.playerById(pid);
+    if (heads) p.skipTurns = (p.skipTurns || 0) + heads;
+    return `${game.playerName(pid)} skips their next ${heads} turn${heads === 1 ? '' : 's'}`;
+  },
+  // Vraska, Scheming Gorgon −10: "Until end of turn, creatures you control gain deathtouch and 'Whenever this creature
+  // deals damage to an opponent, that player loses the game.'" (o.temp.hitLoses, read by triggers.js) { vraskaDoom: true }
+  vraskaDoom(game, ctx) {
+    const list = game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => o.controller === ctx.controller && characteristics(game, o).creature);
+    for (const o of list) { o.temp.keywords = [...new Set([...(o.temp.keywords || []), 'deathtouch'])]; o.temp.hitLoses = true; }
+    return list.length ? `${list.map((o) => game.cardName(o)).join(', ')} gained deathtouch and “whenever this creature deals damage to an opponent, that player loses the game”` : null;
   },
 };
 

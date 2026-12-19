@@ -445,6 +445,9 @@ function collectNow(game, ev, memo) {
   if (ev.type === 'loyaltyActivated') each('youActivateLoyalty', (x) => x.controller === ev.controller);
   if (ev.type === 'creatureHits') {
     each('yourDeathtouchHits', (x) => x.controller === ev.controller && ev.deathtouch);
+    // Vraska, Scheming Gorgon −10: "Whenever this creature deals damage to an opponent, that player loses the game." (o.temp.hitLoses)
+    const hitter = game.objects.get(ev.uid);
+    if (ev.player && ev.player !== ev.controller && hitter?.temp?.hitLoses) add(hitter.uid, hitter.card, ev.controller, { on: 'hitLoses', text: 'Whenever this creature deals damage to an opponent, that player loses the game.', do: [{ loseGame: true, to: 'eventPlayer' }] }, ev);
     each('selfHitsWalker', (x) => x.uid === ev.uid && !!ev.perm);
   }
   if (ev.type === 'combatDamageDealt') each('watchedDealsCombatDamage', (x, t) => (t.uids || []).includes(ev.uid));

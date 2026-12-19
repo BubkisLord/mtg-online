@@ -225,6 +225,7 @@ export function countOf(game, spec, ctx = {}) {
   if (spec === 'paidX') return game.objects.get(ctx.stackUid)?.resolving?.paidX || 0; // "pay {X}… If you do, draw X cards"
   // amass "When you do": the amassed Army's power (Foray of Orcs, Grishnákh)
   if (spec === 'armyPower') { const u = game.objects.get(ctx.stackUid)?.amassed; const a = u && game.objects.get(u); return a?.zone === 'battlefield' ? Math.max(0, live(game, a).power || 0) : 0; }
+  if (spec === 'sacrificedPower') return Math.max(0, (game.objects.get(ctx.stackUid)?.sacrificed || []).reduce((n, x) => n + (x.power || 0), 0)); // "the sacrificed creature's power" (Ob Nixilis of the Black Oath's emblem)
   if (spec === 'sacrificedCount') return (game.objects.get(ctx.stackUid)?.sacrificed || []).length; // "for each creature sacrificed this way"
   if (spec === 'sacrificedLegendary') return (game.objects.get(ctx.stackUid)?.sacrificed || []).some((x) => x.legendary) ? 1 : 0;
   // "that spell's mana value" (Saruman): the spell a cast trigger is about

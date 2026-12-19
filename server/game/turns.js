@@ -491,7 +491,10 @@ function passTurn(game) {
   const at = game.players.findIndex((x) => x.id === game.turn.active);
   for (let k = 1; k <= n; k++) {
     const next = game.players[(at + k) % n];
-    if (!next.lost) return beginTurn(game, next.id);
+    if (next.lost) continue;
+    // "Target opponent skips their next X turns" (Ral Zarek, Guest Lecturer −7)
+    if (next.skipTurns > 0 && k < n) { next.skipTurns -= 1; if (!next.skipTurns) delete next.skipTurns; game.emit('turn', { pid: next.id, text: `${game.playerName(next.id)} skips a turn.` }, { by: null, manual: false }); continue; }
+    return beginTurn(game, next.id);
   }
 }
 
