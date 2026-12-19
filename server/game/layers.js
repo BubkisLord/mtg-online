@@ -50,7 +50,8 @@ function withAddedTypes(type, add) {
     if (new RegExp(`\\b${a}\\b`).test(t)) continue;
     t = CARD_TYPE.test(t) ? t.replace(CARD_TYPE, `${a} $1`) : `${t} ${a}`;
   }
-  return subs.length ? `${t} ${subs.join(' ')}` : t;
+  const newSubs = subs.filter((a) => !new RegExp(`\\b${a}\\b`).test(t)); // "becomes an Angel in addition to its other types"
+  return newSubs.length ? `${t}${/—/.test(t) ? ' ' : ' — '}${newSubs.join(' ')}` : t;
 }
 export function faceOf(game, o) {
   if (copyOf(o)) return copiedFace(game, o);
@@ -141,7 +142,7 @@ const losesAbilities = (game, x) => {
 // "gain control of that permanent, it loses all abilities" for as long as the source stays (Opportunistic Dragon): o.lockedBy
 const locked = (game, o) => !!o?.lockedBy && game.objects.get(o.lockedBy)?.zone === 'battlefield';
 function abilitiesLost(game, o) {
-  if (locked(game, o)) return true;
+  if (locked(game, o) || o.loseAll || (o.zone === 'battlefield' && o.untilTurn?.some((e) => e.loseAll))) return true; // o.loseAll: "loses all abilities" for good (Oko, Thief of Crowns); untilTurn loseAll: until your next turn (Will Kenrith)
   for (const u of game.zones?.battlefield || []) {
     const x = game.objects.get(u);
     if (x?.attachedTo === o.uid && losesAbilities(game, x)) return true;
@@ -155,7 +156,7 @@ export function lostAbilities(game) {
   for (const u of game.zones?.battlefield || []) {
     const x = game.objects.get(u);
     if (x?.attachedTo && losesAbilities(game, x)) out.add(x.attachedTo);
-    if (locked(game, x)) out.add(u);
+    if (locked(game, x) || x?.loseAll || x?.untilTurn?.some((e) => e.loseAll)) out.add(u);
   }
   return out;
 }
@@ -245,7 +246,7 @@ const cdaReading = new Set();
 
 function compute(game, o) {
   const f = faceOf(game, o);
-  if (o.faceDown) return { name: 'Face-down', type: 'Creature', creature: true, power: 2, toughness: 2, keywords: new Set(), colors: [], text: '' };
+  if (o.faceDown) return { name: 'Face-down', type: o.faceDownAs?.type || 'Creature', creature: true, power: o.faceDownAs?.pt?.[0] ?? 2, toughness: o.faceDownAs?.pt?.[1] ?? 2, keywords: new Set(), colors: [], text: '' }; // faceDownAs: Tezzeret, Cruel Machinist's 5/5 artifact creatures
   const keywords = new Set(f.keywords.map((k) => String(k).toLowerCase()));
   if (o.token || copyOf(o)?.token) for (const k of tokenKeywords(f.text)) keywords.add(k);
   for (const k of o.temp?.keywords || []) keywords.add(CAMEL[String(k).toLowerCase()] || String(k).toLowerCase());
@@ -301,7 +302,7 @@ function compute(game, o) {
   const cda = !o.temp?.pt && !anim?.pt && !copyOf(o) && scriptPart(game, o, 'cdaPt');
   if (cda) {
     let n = 0;
-    if (!cdaReading.has(o.uid)) { cdaReading.add(o.uid); try { n = countOf(game, cda.count, { controller: o.controller, source: o.uid }); } finally { cdaReading.delete(o.uid); } }
+    if (!cdaReading.has(o.uid)) { cdaReading.add(o.uid); try { n = countOf(game, cda.count, { controller: o.controller, source: o.uid }) * (cda.times || 1); } finally { cdaReading.delete(o.uid); } }
     p = n; if (!cda.powerOnly) t = n; else if (t == null) t = 0;
   }
   const add = (dp, dt) => { if (p != null) p += dp; if (t != null) t += dt; };
@@ -332,6 +333,9 @@ export function devotionTo(game, pid, colors) {
 // An animated permanent: a creature (and an artifact, if it says so) with its other types, the
 // creature types added, its new colours (if any) and keywords.
 function yourTurnAnimate(game, o) {
+  // "As long as ~ has seven or more loyalty counters on him, he's a 7/7 Dragon God creature" (Grand Master of Flowers):
+  // { animateSelf: {…}, when: { loyaltyAtLeast: 7 } }
+  if (o.counters?.loyalty > 0) { const lw = (scriptOf(game, o)?.static || []).find((s) => s.animateSelf && s.when?.loyaltyAtLeast); if (lw && o.counters.loyalty >= lw.when.loyaltyAtLeast) return lw.animateSelf; }
   if (game.turn?.active !== o.controller) return null;
   const own = (scriptOf(game, o)?.static || []).find((s) => s.animateSelf && s.when === 'yourTurn')?.animateSelf;
   if (own) return own;

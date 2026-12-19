@@ -7,6 +7,7 @@ import { beginCombat, leaveDamageStep, endCombat, combatNextStep, cantAttack, is
 import { castableFor, reboundNow, landsElsewhereFor } from './mana.js';
 import { hasTargetsFor } from './effects.js';
 import { settle, record, abilitiesFor } from './triggers.js';
+import { phaseIn } from './phasing.js';
 import { scriptByName } from '../cards/registry.js';
 import { KEYWORD_LINE, MANA_LINE } from '../cards/drafter.js';
 import { allStatics, hasKeyword, scriptOf } from './layers.js';
@@ -44,6 +45,15 @@ export function untapPermanents(game, pid, { untapStep = false } = {}) {
   // Dovin Baan's emblem: "Your opponents can't untap more than two permanents during their untap steps."
   // Nothing untaps here; the emblem's upkeep trigger has them choose which (effects-pw-duet.js untapOwed).
   const cap = untapStep ? Math.min(Infinity, ...(game.players || []).filter((x) => x.id !== pid && !x.lost).flatMap((x) => (x.emblems || []).flatMap((e) => e.static || [])).map((s) => s.opponentsUntapMax).filter((v) => v != null)) : Infinity;
+  // "That player skips their next untap step" (Dovin, Architect of Law −9): nothing untaps this time
+  const skipper = untapStep ? game.playerById(pid) : null;
+  if (skipper?.skipUntapSteps > 0) {
+    skipper.skipUntapSteps -= 1;
+    if (!skipper.skipUntapSteps) delete skipper.skipUntapSteps;
+    for (const uid of game.zones.battlefield) { const o = game.objects.get(uid); if (o.controller === pid) o.summoningSick = false; }
+    game.emit('untapSkipped', { pid, text: `${game.playerName(pid)} skipped their untap step.` }, { by: null, manual: false });
+    return 0;
+  }
   if (cap !== Infinity) {
     for (const uid of game.zones.battlefield) { const o = game.objects.get(uid); if (o.controller === pid) o.summoningSick = false; }
     const p = game.playerById(pid);
@@ -81,9 +91,11 @@ export function untapPermanents(game, pid, { untapStep = false } = {}) {
 export function beginPlay(game) {
   game.phase = 'playing';
   game.turn = { number: 1, active: game.firstPlayer, step: 'main1' };
-  for (const p of game.players) { p.landsPlayed = 0; p.lastLife = p.life; p.lostLifeThisTurn = false; }
+  for (const p of game.players) { p.landsPlayed = 0; p.lastLife = p.life; p.lostLifeThisTurn = false; p.lifeLostThisTurn = 0; }
   game.emit('turn', { number: 1, active: game.firstPlayer, text: `Turn 1: ${game.playerName(game.firstPlayer)}.` });
   if (game.mode.firstPlayerDraws) drawCards(game, game.firstPlayer, 1, { by: game.firstPlayer });
+  // a restarted game (Karn Liberated, restart.js): the cards left in exile enter under Karn's controller's control
+  if (game.restartKeep) { const { pid, uids } = game.restartKeep; delete game.restartKeep; for (const u of uids) { const o = game.objects.get(u); if (o?.zone === 'exile') moveObject(game, o, 'battlefield', { by: null, quiet: true, controller: pid }); } }
   game.emit('step', { step: 'main1', active: game.firstPlayer, text: `${game.playerName(game.firstPlayer)}: ${stepName('main1')}.` });
 }
 
@@ -111,6 +123,8 @@ function enterStep(game, step) {
   if (step === 'draw') {
     const skip = turn.number === 1 && turn.active === game.firstPlayer && !game.mode.firstPlayerDraws;
     if (!skip) drawCards(game, turn.active, 1, { by: turn.active });
+    // Teferi, Who Slows the Sunset's emblem: "You draw a card during each opponent's draw step."
+    for (const q of game.players || []) if (q.id !== turn.active && !q.lost && (q.emblems || []).some((e) => (e.static || []).some((s) => s.drawOnOpponentsDraw))) drawCards(game, q.id, 1, { by: q.id });
   }
   if (step === 'beginCombat') beginCombat(game);
   // The monarch draws a card at the beginning of their end step.
@@ -168,10 +182,14 @@ function beginTurn(game, pid) {
   const me = game.playerById(pid);
   if (me) me.passUntil = null; // "Pass until…" ends when your turn comes round
   // "Until your next turn, …" kept on the player as a lasting effect (Jace, Architect of Thought's +1)
-  if (me?.emblems?.some((e) => e.untilYourTurn)) me.emblems = me.emblems.filter((e) => !e.untilYourTurn);
+  // (untilPid: whose next turn ends it, when it sits on another player: Will Kenrith's −2)
+  const ends = (q, e) => e.untilYourTurn && (e.untilPid ?? q.id) === pid;
+  for (const q of game.players || []) if (q.emblems?.some((e) => ends(q, e))) q.emblems = q.emblems.filter((e) => !ends(q, e));
+  // "they can't phase in until the end of your next turn" (Teferi, Timeless Voyager): the hold starts counting now
+  for (const u of game.zones.phased || []) { const o = game.objects.get(u); if (o?.phaseHold?.pid === pid && !o.phaseHold.seen) o.phaseHold.seen = turn.number; }
   for (const u of game.zones.battlefield) { const o = game.objects.get(u); if (o.cantBlockUntil?.pid === pid) delete o.cantBlockUntil; if (o.untilTurn?.some((e) => e.pid === pid)) { o.untilTurn = o.untilTurn.filter((e) => e.pid !== pid); if (!o.untilTurn.length) delete o.untilTurn; } } // "until your next turn" (Taunt from the Rampart)
-  for (const p of game.players) { p.landsPlayed = 0; p.extraLandsThisTurn = 0; p.drewFromEmpty = false; p.lostLifeThisTurn = false; p.lifeGainedThisTurn = 0; p.damageThisTurn = 0; p.lastLife = p.life; }
-  turn.creatureDied = false; turn.creaturesDied = 0; turn.nontokenDied = 0; turn.modesUsed = {}; turn.tokensMade = {}; turn.commanderAttacked = {};
+  for (const p of game.players) { p.landsPlayed = 0; p.extraLandsThisTurn = 0; p.drewFromEmpty = false; p.lostLifeThisTurn = false; p.lifeLostThisTurn = 0; p.lifeGainedThisTurn = 0; p.damageThisTurn = 0; p.lastLife = p.life; }
+  turn.creatureDied = false; turn.exiled = false; turn.crimes = {}; turn.creaturesDied = 0; turn.nontokenDied = 0; turn.modesUsed = {}; turn.tokensMade = {}; turn.commanderAttacked = {};
   turn.humanEntered = {}; turn.elfEntered = {}; turn.drawn = {}; turn.blockedWithLegend = {}; turn.tokenMade = {}; turn.foodEntered = {}; // "this turn" trackers
   turn.preventCombat = false; turn.preventCombatExcept = null;
   dayNight(game, lastActive, turn.spellsCast || {});
@@ -184,7 +202,10 @@ function beginTurn(game, pid) {
   game.emit('turn', { number: turn.number, active: pid, text: `Turn ${turn.number}: ${game.playerName(pid)}.` }, { by: pid });
   // The untap step has no priority, so it happens and play moves straight on to upkeep.
   turn.step = 'untap';
+  phaseIn(game, pid); // phasing (phasing.js): before anything untaps
   untapPermanents(game, pid, { untapStep: true });
+  // Teferi, Who Slows the Sunset's emblem: "Untap all permanents you control during each opponent's untap step."
+  for (const q of game.players || []) if (q.id !== pid && !q.lost && (q.emblems || []).some((e) => (e.static || []).some((s) => s.untapOnOpponentsTurns))) untapPermanents(game, q.id);
   enterStep(game, 'upkeep');
 }
 

@@ -8,7 +8,7 @@ import { afterBlocks, nextStep, endTurn, playerLeaves, isAway, AWAY_MS, untapPer
 import { maybeBeginPlay } from './mulligan.js';
 import { COMBAT } from './combat.js';
 import { castFaces, isLandType, isPermanentType, paymentFor, applyPayment, costText, manaSources, timingProblem, landProblem, landPlayFrom, altCostsFor, painOf, kickerOf, kickedCost, helpAvailable, helpFrom, reboundNow, freeFromExile, castFromTopBy } from './mana.js';
-import { record, ask } from './triggers.js';
+import { record, ask, noteCrime } from './triggers.js';
 import { matches, handCardFits, handCardWords, manaValueOf } from './targets-filter.js';
 import { targetName } from './targets.js';
 import { scriptFor, chooseTargets, chooseModeTargets, targetedParts, withModes, runEffect, EFFECTS } from './effects.js';
@@ -329,7 +329,7 @@ export const SANDBOX = {
     }
     let paid = 'its cost is unknown, so nothing was paid';
     // the permanents whose mana paid for it: tapped now, or tapped this step for mana now spent from the pool
-    let spentFrom = [], colorsSpent = 0, manaSpent = 0, treasureSpent = false, opalSpent = false;
+    let spentFrom = [], colorsSpent = 0, manaSpent = 0, treasureSpent = false, opalSpent = false, phyLife = 0;
     let reminders = [];
     if (card) {
       let costStr = rebound ? '{0}' : kicked ? kickedCost(alt?.cost ?? f?.cost, kicker, kicked) : alt?.cost ?? null;
@@ -339,6 +339,7 @@ export const SANDBOX = {
       const price = costText(cost, x, tax);
       if (!payment) throw new GameError(`Not enough mana to cast ${name} (${price}${a.pay != null ? ' from the sources you picked' : ''})`);
       applyPayment(game, p, payment, o, face);
+      phyLife = payment.life || 0; // life paid for Phyrexian mana (compleated: zones.js)
       // "Flashback—{1}{U}, Pay 3 life" (checked with the alternative cost above)
       if (alt?.life) p.life -= alt.life;
       // web-slinging: return a tapped creature you control (a.webSling, or the cheapest) to its owner's hand
@@ -382,6 +383,7 @@ export const SANDBOX = {
     const chose = modes ? ` choosing “${modes.map((i) => script.modes[i].text || `mode ${i + 1}`).join('” and “')}”` : '';
     if (faceDownCast) game.emit('cast', { faceDown: true, text: `${p.name} cast a face-down creature spell: ${paid}.` }, { by: p.id });
     else game.emit('cast', { card: o.card, face, x, targets, modes, text: `${p.name} cast ${name}${x ? ` with X = ${x}` : ''}${chose}${aimed}: ${paid}.${late ? ` Cast outside its timing (${late.replace(/^only /, 'normally only ')}).` : ''}${reminders.length ? ` Remember: ${reminders.join(' ')}` : ''}` }, { by: p.id });
+    if (alt?.once) p.freeOnceTurn = game.turn?.number; // Chandra, Pride of Avishkar's emblem: used for this turn
     if (esc?.discard) for (const u of escalated) {
       const d = game.objects.get(u);
       moveObject(game, d, 'graveyard', { by: p.id, quiet: true });
@@ -431,6 +433,7 @@ export const SANDBOX = {
     if (obj && alt?.alt === 'foretell') obj.foretold = true; // "if this spell was foretold"
     if (obj && alt?.alt === 'escape') obj.escaped = true; // "escapes with …" (zones.js)
     if (obj && kicked) obj.kicked = kicked;
+    if (obj && phyLife && /^Compleated\b/m.test(card?.text || '')) obj.compleatedLife = /For each \{[A-Z]\/P\} paid with life/i.test(card?.text || '') ? phyLife : 2; // Nissa, Ascended Animist: two fewer for each one paid with life; compleated: "If life was paid, this planeswalker enters with two fewer loyalty counters."
     if (obj && sacWas && to === 'stack') obj.sacrificed = [sacWas];
     if (obj && (alt?.alt === 'flashback' || alt?.alt === 'aftermath' || alt?.alt === 'harmonize')) obj.flashback = true; // exiled as it leaves the stack
     // "Flashback—{3}{U}{R}, Exile X cards from your graveyard." (Summons of Saruman)
@@ -439,13 +442,16 @@ export const SANDBOX = {
     if (obj && exileAfterFree) obj.exileAfter = true; // "If that spell would be put into your graveyard, exile it instead"
     // Rebound: cast from a hand, it's exiled as it resolves (effects.js / stack.js)
     if (obj && to === 'stack' && from === 'hand' && (card?.keywords || []).some((k) => /^rebound$/i.test(k))) obj.rebound = true;
+    // "When you next cast an instant or sorcery spell from your hand this turn, it gains rebound." (p.reboundNext: that turn)
+    if (obj && to === 'stack' && from === 'hand' && p.reboundNext === game.turn?.number && /\b(Instant|Sorcery)\b/.test(f?.type || '')) { obj.rebound = true; delete p.reboundNext; }
     if (obj && webSlung) obj.webSlung = webSlung;
     if (obj && to === 'stack' && topHaste) obj.hasteOnEntry = game.turn?.number;
     if (obj && alt?.alt === 'evoke') obj.evoked = true;
     if (obj && alt?.alt === 'overload') obj.overloaded = true;
     // Storm: a copy for each spell cast before it this turn, on top, with the same targets and modes
     // (copies aren't cast; each ceases to exist as it leaves the stack).
-    if (obj && to === 'stack' && !faceDownCast && (card?.keywords || []).some((k) => /^storm$/i.test(k))) {
+    // Ral, Crackling Wit's emblem: "Instant and sorcery spells you cast have storm." (static instantSorceryStorm)
+    if (obj && to === 'stack' && !faceDownCast && ((card?.keywords || []).some((k) => /^storm$/i.test(k)) || (/\b(Instant|Sorcery)\b/.test(f?.type || '') && staticsOf(game, p.id).concat((p.emblems || []).flatMap((e) => e.static || [])).some((s) => s.instantSorceryStorm)))) {
       const before = Object.values(game.turn?.spellsCast || {}).reduce((n, k) => n + k, 0);
       for (let i = 0; i < before; i++) {
         const cp = newObject(game, { card: obj.card, owner: obj.owner, controller: obj.controller, zone: 'stack', token: { spellCopy: true, name, text: card?.text || '' } });
@@ -460,6 +466,7 @@ export const SANDBOX = {
     if (obj && to === 'stack') {
       record(game, { type: 'cast', uid: obj.uid, pid: p.id, from, noncreature: !/\bCreature\b/.test(f?.type || ''), paidBy: spentFrom, commanderType: sharesCommanderType(game, p.id, f?.type) });
       for (const t of targets || []) if (game.objects.get(t)?.zone === 'battlefield') record(game, { type: 'targeted', uid: t, by: p.id, spell: obj.uid });
+      noteCrime(game, p.id, [...(targets || []), ...(obj.modeTargets || []).flat().filter(Boolean)]); // committing a crime
       // Expend N: "as you spend your Nth total mana to cast spells during a turn" (Bloomburrow)
       if (manaSpent && game.turn) {
         const was = (game.turn.manaSpent ||= {})[p.id] || 0;

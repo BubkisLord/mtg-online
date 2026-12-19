@@ -34,10 +34,11 @@ test('Eerie: an enchantment entering under your control draws a card', () => {
   const { g, a } = playing(2);
   put(g, a.id, 'Tracker Test');
   lands(g, a.id, 'Plains');
+  const charm = toHand(g, a.id, 'Charm Test'); // before counting: it may already be in the opening hand
   const hand = zone(g, a.id, 'hand').length;
-  g.act(a.id, { type: 'cast', uid: toHand(g, a.id, 'Charm Test') });
+  g.act(a.id, { type: 'cast', uid: charm });
   resolve(g);
-  assert.equal(zone(g, a.id, 'hand').length, hand + 1, 'the Charm came and went; one card drawn');
+  assert.equal(zone(g, a.id, 'hand').length, hand, 'the Charm came and went; one card drawn');
 });
 
 test('You may play lands from your graveyard', () => {

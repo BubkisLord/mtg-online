@@ -15,7 +15,7 @@
 // Its controller answers with the `choose` action.
 import { GameError } from './errors.js';
 import { moveObject, newObject, removeObject, zoneList, searchPut, graveyardPut, exileCountered } from './zones.js';
-import { runEffect, EFFECTS, regenStops } from './effects.js';
+import { runEffect, EFFECTS, regenStops, orHand } from './effects.js';
 import { characteristics, scriptOf, lostAbilities, faceOf, hasKeyword, allStatics, ringBearerOf, withStaticsMemo, devotionTo } from './layers.js';
 import { legalTargets, targetCount, targetName, targetWord, pickTargets, slotTargets, canTarget } from './targets.js';
 import { matches, countOf, handCardFits, withAmounts, manaValueOf } from './targets-filter.js';
@@ -27,7 +27,7 @@ import { dungeonsSba, venture as ventureStep } from './dungeons.js';
 // A battle with no defence left is defeated (rule 704.5v); a Siege then casts its back face.
 const DEFEATED = 'is defeated';
 export const isSiege = (game, o) => { const c = game.card(o?.card); return !!c && c.faces?.length > 1 && /\bSiege\b/.test(c.faces[0]?.type || c.type || ''); };
-import { parseCost, solve, manaSources, sourcesFor, applyPayment, poolFor, costText, isLandType } from './mana.js';
+import { parseCost, solve, manaSources, sourcesFor, applyPayment, poolFor, costText, isLandType, payLife } from './mana.js';
 
 const MAX_SETTLE = 50;
 // Riot gained from somewhere else (Domri, Chaos Bringer's mana): "enters with your choice of a +1/+1 counter or haste"
@@ -47,6 +47,7 @@ const RING_TRIGGERS = [
   { on: 'combatDamagePlayer', text: 'Whenever your Ring-bearer deals combat damage to a player, each opponent loses 3 life.', do: [{ loseLife: 3, to: 'eachOpponent' }] },
 ];
 export function triggersOf(game, o) { return triggersOfObj(game, o); }
+const GHOSTFORM = { on: 'leaves', text: 'When this creature dies or is put into exile, return it to its owner’s hand and create a 1/1 white Spirit creature token with flying.', do: [{ ghostformReturn: true }] };
 function triggersOfObj(game, o) {
   const out = [];
   const script = scriptOf(game, o);
@@ -165,10 +166,17 @@ function sba(game) {
 function track(game) {
   if (game.phase !== 'playing') return;
   for (const p of game.players) {
-    if (p.lastLife != null && p.life < p.lastLife) p.lostLifeThisTurn = true;
+    if (p.lastLife != null && p.life < p.lastLife) { p.lostLifeThisTurn = true; p.lifeLostThisTurn = (p.lifeLostThisTurn || 0) + (p.lastLife - p.life); } // how much: Lolth, Spider Queen's emblem
     // "Whenever you gain life": a rise since the last look (lifelink, gain effects)
     if (p.lastLife != null && p.life > p.lastLife && !p.lost) { p.lifeGainedThisTurn = (p.lifeGainedThisTurn || 0) + (p.life - p.lastLife); record(game, { type: 'lifeGain', pid: p.id, n: p.life - p.lastLife }); }
     p.lastLife = p.life;
+  }
+  // "Whenever one or more loyalty counters are removed from ~" (Chandra, Fire Artisan): a drop since the last look
+  for (const u of game.zones.battlefield) {
+    const o = game.objects.get(u), l = o?.counters?.loyalty;
+    if (l == null) continue;
+    if (o.lastLoyalty != null && l < o.lastLoyalty) record(game, { type: 'loyaltyRemoved', uid: u, n: o.lastLoyalty - l, controller: o.controller, card: o.card, face: o.face });
+    o.lastLoyalty = l;
   }
   // "Whenever an artifact you control becomes tapped" (Tezzeret, Betrayer of Flesh's emblem): a tap since the last look
   const wanted = game.players.some((p) => (p.emblems || []).some((em) => (em.triggers || []).some((t) => t.on === 'artifactYouControlTapped')));
@@ -272,6 +280,8 @@ function collectNow(game, ev, memo) {
     if (ev.sacrificed && ev.snap) each('youSacrifice', (x, t) => x.controller === ev.controller && (!t.filter || matches(game, t.filter, ev.snap, { controller: x.controller, source: x.uid })));
     // "When this Aura is put into a graveyard from the battlefield, …" (Rancor): any permanent, not only creatures
     if (ev.from === 'battlefield' && ev.to === 'graveyard' && !ev.token) for (const t of triggersOfCard(game, ev.card, ev.face)) if (t.on === 'putIntoGraveyard') add(ev.oldUid, ev.card, ev.controller, t, { ...ev, uid: ev.newUid });
+    // a ghostform counter's ability (Kaya the Inexorable +1): "When this creature dies or is put into exile, return it to its owner's hand and create a 1/1 white Spirit creature token with flying."
+    if (ev.from === 'battlefield' && (ev.to === 'exile' || ev.to === 'graveyard') && ev.creature && ev.snap?.ghostform) add(ev.oldUid, ev.card, ev.controller, GHOSTFORM, { ...ev, uid: ev.newUid });
     if (ev.from === 'battlefield' && ev.to === 'graveyard' && ev.creature) {
       for (const t of ev.token ? ev.tokenScript?.triggers || [] : triggersOfCard(game, ev.card, ev.face)) if (t.on === 'dies' && own(t, { isCommander: ev.isCommander ?? game.objects.get(ev.newUid)?.isCommander })) add(ev.oldUid, ev.card, ev.controller, t, { ...ev, subject: ev.oldUid });
       for (const k of ev.keywords || []) for (const t of KEYWORDS[k]?.dies || []) add(ev.oldUid, ev.card, ev.controller, withKeywordN(t, game.card(ev.card)?.text, k), ev);
@@ -291,8 +301,11 @@ function collectNow(game, ev, memo) {
       watchers('attacks', a);
     }
     each('creatureYouControlAttacks', (x) => x.controller === ev.controller);
+    each('creatureAttacks', (x, t) => (t.turn == null || t.turn === game.turn?.number) && (!t.atYourOpponent || (!ev.defenderPerm && ev.defender != null && ev.defender !== x.controller))); // "Whenever a creature attacks this turn" (Basri, Devoted Paladin −1); `atYourOpponent`: "attack one of your opponents" (Garruk, Curse Breaker −4)
     each('opponentCreatureAttacks', (x) => x.controller !== ev.controller); // "Whenever a creature an opponent controls attacks" (Jace, Architect of Thought)
     // "Whenever a creature attacks you or a planeswalker you control" (Revenge of Ravens)
+    // "Whenever a creature attacks you or Tasha" (Tasha, Unholy Archmage +1: t.pw is Tasha)
+    each('creatureAttacksYouOrPw', (x, t) => x.controller !== ev.controller && ((!ev.defenderPerm && ev.defender === x.controller) || (t.pw && ev.defenderPerm === t.pw)));
     each('creatureAttacksYou', (x) => x.controller !== ev.controller && (ev.defender === x.controller || (ev.defenderPerm && game.objects.get(ev.defenderPerm)?.controller === x.controller)));
   }
   if (ev.type === 'block') {
@@ -312,7 +325,8 @@ function collectNow(game, ev, memo) {
   }
   // "Whenever you attack": once per combat, for the attacking player's permanents.
   // `filter`: "Whenever one or more artifact creatures you control attack" (Alibou)
-  if (ev.type === 'attackers') each('youAttack', (x, t) => x.controller === ev.controller && ev.uids.length >= 1 && (!t.filter || ev.uids.some((u) => { const a = game.objects.get(u); return a && matches(game, t.filter, a, { controller: x.controller, source: x.uid }); })));
+  // `atLeast`: "Whenever you attack with two or more non-Gideon creatures" (Gideon, the Oathsworn): that many fit the filter
+  if (ev.type === 'attackers') each('youAttack', (x, t) => x.controller === ev.controller && ev.uids.length >= 1 && (!t.atLeast || ev.uids.filter((u) => { const a = game.objects.get(u); return a && matches(game, t.filter, a, { controller: x.controller, source: x.uid }); }).length >= t.atLeast) && (!t.filter || ev.uids.some((u) => { const a = game.objects.get(u); return a && matches(game, t.filter, a, { controller: x.controller, source: x.uid }); })));
   if (ev.type === 'untapped') { const o = game.objects.get(ev.uid); if (o && o.zone === 'battlefield') for (const t of triggersOf(game, o)) if (t.on === 'becomesUntapped') add(o.uid, o.card, o.controller, t, ev); }
   // "Whenever an ability of equipped creature is activated, if it isn't a mana ability" (Battlemage's Bracers)
   if (ev.type === 'abilityActivated') { const o = game.objects.get(ev.uid); if (o && o.zone === 'battlefield') watchers('abilityActivated', o); }
@@ -321,6 +335,18 @@ function collectNow(game, ev, memo) {
     const hit = new Set(ev.uids.map((u) => game.objects.get(u)).filter(Boolean).map((o) => (o.attackPerm ? game.objects.get(o.attackPerm)?.controller : o.attacking)));
     each('playerAttacksYou', (x) => x.controller !== ev.controller && hit.has(x.controller));
     each('playerAttacksNotYou', (x) => x.controller !== ev.controller && !hit.has(x.controller));
+    // "Whenever an opponent attacks one or more planeswalkers you control" (Mila, Crafty Companion)
+    const walkers = new Set(ev.uids.map((u) => game.objects.get(u)?.attackPerm).filter(Boolean).map((u) => game.objects.get(u)).filter((o) => o && /\bPlaneswalker\b/.test(characteristics(game, o).type)).map((o) => o.controller));
+    each('opponentAttacksYourPlaneswalkers', (x) => x.controller !== ev.controller && walkers.has(x.controller));
+  }
+  // "Whenever one or more creatures you control and/or creature cards in your graveyard are put into exile"
+  // (Kaya, Spirits' Justice): a batch trigger; the cards are marked with this settle round so it can offer them
+  if (ev.type === 'move' && ev.to === 'exile' && ((ev.from === 'battlefield' && ev.creature) || (ev.from === 'graveyard' && /\bCreature\b/.test(game.card(ev.card)?.type || '')))) {
+    const pid = ev.from === 'battlefield' ? ev.controller : ev.owner;
+    const obj = ev.newUid && game.objects.get(ev.newUid);
+    if (obj) Object.assign(obj, { exileRound: game.trigRound, exiledFrom: pid });
+    ev.round = game.trigRound;
+    each('yourCreaturesExiled', (x) => x.controller === pid);
   }
   // "Whenever ~ deals combat damage to a player" (and its watchers)
   if (ev.type === 'combatDamagePlayer') {
@@ -333,6 +359,8 @@ function collectNow(game, ev, memo) {
   // a lore counter added to a Saga: each chapter it reaches
   if (ev.type === 'lore') each('chapter', (x, t) => x.uid === ev.uid && t.chapter > ev.from && t.chapter <= ev.to);
   if (ev.type === 'lifeGain') each('youGainLife', (x) => x.controller === ev.pid);
+  // Chandra, Fire Artisan: her own ability, also when the damage that took the counters off put her into the graveyard
+  if (ev.type === 'loyaltyRemoved') { const o = game.objects.get(ev.uid); for (const t of o?.zone === 'battlefield' ? triggersOf(game, o) : triggersOfCard(game, ev.card, ev.face)) if (t.on === 'loyaltyRemoved') add(ev.uid, ev.card, ev.controller, t, ev); }
   if (ev.type === 'expend') each('youExpend', (x, t) => x.controller === ev.pid && t.expend === ev.n); // "Whenever you expend 4" ({ on: 'youExpend', expend: 4 })
   if (ev.type === 'artifactTapped') each('artifactYouControlTapped', (x) => x.controller === ev.pid);
   // "Whenever an opponent taps an artifact for mana" (Treasure Nabber)
@@ -362,7 +390,7 @@ function collectNow(game, ev, memo) {
     each('youCopySpell', (x, t) => x.controller === ev.pid && !!spell && [].concat(t.spell).some((f) => matches(game, f, spell, { source: x.uid, controller: x.controller })));
   }
   if (ev.type === 'cast') {
-    if (game.turn) { game.turn.spellsCast = { ...(game.turn.spellsCast || {}), [ev.pid]: ((game.turn.spellsCast || {})[ev.pid] || 0) + 1 }; if (ev.noncreature) game.turn.noncreatureCast = { ...(game.turn.noncreatureCast || {}), [ev.pid]: true }; }
+    if (game.turn) { game.turn.spellsCast = { ...(game.turn.spellsCast || {}), [ev.pid]: ((game.turn.spellsCast || {})[ev.pid] || 0) + 1 }; if (ev.noncreature) game.turn.noncreatureCast = { ...(game.turn.noncreatureCast || {}), [ev.pid]: true }; const sp = game.objects.get(ev.uid); if (sp && /\b(?:Instant|Sorcery)\b/.test(characteristics(game, sp).type || '')) game.turn.instantSorceryCast = { ...(game.turn.instantSorceryCast || {}), [ev.pid]: ((game.turn.instantSorceryCast || {})[ev.pid] || 0) + 1 }; } // instantSorceryCast: Ral, Leyline Prodigy
     each('youCastNoncreature', (x) => x.controller === ev.pid && ev.noncreature);
     each('youCast', (x) => x.controller === ev.pid);
     // "When you cast this spell" (Sauron, Lord of the Rings)
@@ -376,6 +404,7 @@ function collectNow(game, ev, memo) {
     each('manaCastsCommanderType', (x) => x.controller === ev.pid && ev.commanderType && (ev.paidBy || []).includes(x.uid));
     each('youCastOnOpponentsTurn', (x) => x.controller === ev.pid && turnOf(game) !== ev.pid);
     each('anyoneCastsFromGraveyard', () => ev.from === 'graveyard');
+    each('youCastFromExile', (x) => x.controller === ev.pid && ev.from === 'exile'); // Quintorius Kand
     each('opponentCasts', (x) => x.controller !== ev.pid);
     // "Whenever an opponent casts an instant or sorcery spell" (Arasta), "Whenever a player casts a creature spell"
     each('opponentCastSpell', (x, t) => x.controller !== ev.pid && !!spell && [].concat(t.spell).some((f) => matches(game, f, spell, { source: x.uid, controller: ev.pid })));
@@ -386,6 +415,7 @@ function collectNow(game, ev, memo) {
     each('eachUpkeep', () => ev.step === 'upkeep');
     each('opponentUpkeep', (x) => ev.step === 'upkeep' && x.controller !== ev.active);
     each('yourDrawStep', (x) => ev.step === 'draw' && x.controller === ev.active);
+    each('opponentDrawStep', (x) => ev.step === 'draw' && x.controller !== ev.active); // The Theorist, Jace Beleren
     each('yourCombat', (x) => ev.step === 'beginCombat' && x.controller === ev.active);
     each('eachCombat', () => ev.step === 'beginCombat');
     each('opponentCombat', (x) => ev.step === 'beginCombat' && x.controller !== ev.active);
@@ -405,20 +435,31 @@ function collectNow(game, ev, memo) {
   if (ev.type === 'cardDrawn') {
     const fits = (on, controller) => on === 'anyoneDraws' || (on === 'youDraw' && controller === ev.pid) || (on === 'opponentDraws' && controller !== ev.pid);
     for (const on of ['anyoneDraws', 'youDraw', 'opponentDraws']) each(on, (x) => fits(on, x.controller));
+    each('youDrawThird', (x) => x.controller === ev.pid && ev.nth === 3); // "When you draw your third card in a turn" (Tamiyo, Inquisitive Student)
     if (ev.nth === 2) each('youDrawSecond', (x) => x.controller === ev.pid); // "Whenever you draw your second card each turn"
   }
   // "Until your next turn, whenever either of those creatures deals combat damage, you draw a card" (Tamiyo,
   // Field Researcher): an emblem trigger that names the creatures' uids
+  // "Whenever a creature you control with deathtouch deals damage to a player or planeswalker" (Vraska, Swarm's
+  // Eminence); "Whenever this token deals damage to a planeswalker" (her Assassin). The event's uid is the creature.
+  if (ev.type === 'loyaltyActivated') each('youActivateLoyalty', (x) => x.controller === ev.controller);
+  if (ev.type === 'creatureHits') {
+    each('yourDeathtouchHits', (x) => x.controller === ev.controller && ev.deathtouch);
+    each('selfHitsWalker', (x) => x.uid === ev.uid && !!ev.perm);
+  }
   if (ev.type === 'combatDamageDealt') each('watchedDealsCombatDamage', (x, t) => (t.uids || []).includes(ev.uid));
+  // "Whenever that creature deals damage this turn" (Niko Aris +1): combat or not (effects.js records noncombat damage while one is watched)
+  if (ev.type === 'combatDamageDealt' || ev.type === 'damageDealt') each('watchedDealsDamage', (x, t) => (t.uids || []).includes(ev.uid));
   // "Whenever one or more creatures you control deal combat damage to a player this turn" (Jace, Cunning Castaway)
   // "Whenever your opponents are dealt combat damage, if any of that damage was dealt by a Warrior" (Mindblade Render): once per damage step
   if (ev.type === 'combatDamageHits') each('opponentsHitBy', (x, t) => ev.hits.some((h) => h.player !== x.controller && (!t.filter || (h.snap && matches(game, t.filter, h.snap, { controller: x.controller, source: x.uid })))));
   // "Whenever one or more Dragons you control deal combat damage to a player/an opponent": once for each
   // player hit, the event naming that player and the damage those creatures dealt them (ev.n)
-  if (ev.type === 'combatDamageHits') for (const x of field) for (const t of triggersOf(game, x)) if (t.on === 'yoursHitPlayer') {
+  // (an emblem's too: Lolth, Spider Queen)
+  if (ev.type === 'combatDamageHits') for (const [x, ts, card] of [...field.map((o) => [o, triggersOf(game, o), o.card]), ...emblems.map((e) => [e.x, [e.t], e.card])]) for (const t of ts) if (t.on === 'yoursHitPlayer') {
     const byPlayer = new Map();
     for (const h of ev.hits) if (h.controller === x.controller && (!t.opponent || h.player !== x.controller) && (!t.filter || (h.snap && matches(game, t.filter, h.snap, { controller: x.controller, source: x.uid })))) byPlayer.set(h.player, (byPlayer.get(h.player) || 0) + (h.n || 0));
-    for (const [pid, n] of byPlayer) add(x.uid, x.card, x.controller, t, { ...ev, player: pid, n });
+    for (const [pid, n] of byPlayer) add(x.uid, card, x.controller, t, { ...ev, player: pid, n });
   }
   if (ev.type === 'combatDamagePlayers') each('creaturesYouControlHitPlayer', (x, t) => x.controller === ev.controller && (t.turn == null || t.turn === game.turn?.number));
   if (ev.type === 'targeted') {
@@ -461,6 +502,8 @@ export function checkIf(game, cond, ctx) {
   if (cond === 'echoDue') return !!game.objects.get(ctx.source)?.echoDue; // echo: it came under your control since your last upkeep
   if (cond === 'escaped') return !!game.objects.get(ctx.source)?.escaped;
   if (cond === 'morbid') return !!game.turn?.creatureDied;
+  if (cond === 'exiledThisTurn') return !!game.turn?.exiled; // Ashiok, Wicked Manipulator's Nightmares
+  if (cond === 'crime' || cond === 'noCrime') return !!game.turn?.crimes?.[ctx.controller] === (cond === 'crime'); // "if you've committed a crime this turn" (Oko, the Ringleader)
   if (cond === 'selfUntapped') return game.objects.get(ctx.source)?.tapped === false; // "When this land enters untapped
   if (cond === 'noPlusCounters') return !(ctx.event?.counters?.['+1/+1'] > 0);
   if (cond === 'noMinusCounters') return !(ctx.event?.counters?.['-1/-1'] > 0);
@@ -586,9 +629,10 @@ export function putAbility(game, { source, card, controller, def, event = null, 
   const aim = targets?.length ? ` targeting ${targets.map((t) => targetName(game, t)).join(', ')}` : '';
   game.emit('trigger', { uid: o.uid, card, pid: controller, kind, text: `${nm}'s ${kind === 'trigger' ? 'triggered' : 'activated'} ability goes on the stack${aim}${def.text ? `: ${def.text.replace(/\.$/, '')}` : ''}.` }, { by: null, manual: false });
   for (const t of targets || []) if (game.objects.get(t)) record(game, { type: 'targeted', uid: t, by: controller, spell: o.uid });
+  noteCrime(game, controller, targets);
   return o;
 }
-const slimEvent = (ev) => { if (!ev) return null; const { type, player, uid, oldUid, newUid, pid, controller, defender, defenderPerm, spell, subject, n } = ev; return { type, player: player ?? defender ?? pid ?? null, uid: uid ?? newUid ?? oldUid ?? null, controller: controller ?? pid ?? null, spell: spell ?? null, subject: subject ?? null, n: n ?? null, ...(defenderPerm && { defenderPerm }), ...(ev.snap && { snap: ev.snap }), ...(ev.blocker && { blocker: ev.blocker }), ...(defender && { defender }), ...(ev.votes && { votes: ev.votes }), ...(ev.uids && { uids: ev.uids }), ...(ev.by && { by: ev.by }), ...(ev.stackUid && { stackUid: ev.stackUid }), ...(ev.card && { card: ev.card, face: ev.face || 0 }), ...(ev.from && { from: ev.from }) }; };
+const slimEvent = (ev) => { if (!ev) return null; const { type, player, uid, oldUid, newUid, pid, controller, defender, defenderPerm, spell, subject, n } = ev; return { type, player: player ?? defender ?? pid ?? null, uid: uid ?? newUid ?? oldUid ?? null, controller: controller ?? pid ?? null, spell: spell ?? null, subject: subject ?? null, n: n ?? null, ...(defenderPerm && { defenderPerm }), ...(ev.snap && { snap: ev.snap }), ...(ev.blocker && { blocker: ev.blocker }), ...(defender && { defender }), ...(ev.votes && { votes: ev.votes }), ...(ev.uids && { uids: ev.uids }), ...(ev.by && { by: ev.by }), ...(ev.stackUid && { stackUid: ev.stackUid }), ...(ev.card && { card: ev.card, face: ev.face || 0 }), ...(ev.from && { from: ev.from }), ...(ev.round != null && { round: ev.round }), ...(ev.perm && { perm: ev.perm }) }; };
 
 // One trigger: straight onto the stack, or a choice first. Returns false when it waits on a choice.
 function place(game, t) {
@@ -752,13 +796,20 @@ export function choose(game, p, a, { resolveTop, cascade, cast }) {
   } else if (c.kind === 'castFree') {
     // "You may cast a spell with mana value N or less from your hand without paying its mana cost"
     const v = values[0];
-    if (!v) { game.emit('cast', { text: `${p.name} cast nothing free.` }, { by: p.id }); return; }
+    if (!v) { const h = c.resume.orHand && orHand(game, p, c.resume.orHand); game.emit('cast', { text: h || `${p.name} cast nothing free.` }, { by: p.id }); return; }
     const [uid, target] = v.split('|');
     const o = game.objects.get(uid);
     const yard = !!c.resume.fromGraveyard;
-    if (!o || o.zone !== (yard ? 'graveyard' : 'hand') || o.owner !== p.id) return;
-    o.playableBy = yard ? { pid: p.id, turn: game.turn?.number, free: true, fromGraveyard: true, exileAfter: !!c.resume.exileAfter } : { pid: p.id, turn: game.turn?.number, free: true, fromHand: true };
-    try { cast?.(p, { uid, face: c.resume.faces?.[uid] ?? 0, ...(target && { targets: [target] }) }); } catch (e) { delete o.playableBy; game.emit('cast', { text: `${game.cardName(o)} couldn't be cast (${e.message}).` }, { by: null, manual: false }); }
+    // `zones`: the card may be in any of them (Kaya the Inexorable's emblem: hand, graveyard or exile)
+    // `opponents`: a card an opponent owns in exile (Ashiok, Nightmare Muse −7)
+    if (!o || (c.resume.opponents ? o.owner === p.id : o.owner !== p.id) || !(c.resume.zones ? c.resume.zones.includes(o.zone) : o.zone === (yard ? 'graveyard' : 'hand'))) return;
+    const prev = o.playableBy, turn = game.turn?.number;
+    o.playableBy = o.zone === 'graveyard' ? { pid: p.id, turn, free: true, fromGraveyard: true, exileAfter: !!c.resume.exileAfter } : o.zone === 'exile' ? { pid: p.id, turn, free: true } : { pid: p.id, turn, free: true, fromHand: true };
+    let ok = true;
+    try { cast?.(p, { uid, face: c.resume.faces?.[uid] ?? 0, ...(target && { targets: [target] }) }); } catch (e) { ok = false; if (prev) o.playableBy = prev; else delete o.playableBy; game.emit('cast', { text: `${game.cardName(o)} couldn't be cast (${e.message}).` }, { by: null, manual: false }); }
+    if (!ok && c.resume.orHand) orHand(game, p, c.resume.orHand);
+    // "up to three spells" / "any number of …" (Ashiok, Nightmare Muse; Chandra Ablaze): asked again after each
+    if (ok && c.resume.again) EFFECTS.castFromHandFree(game, { controller: p.id, name: c.resume.again.name }, c.resume.again.spec);
   } else if (c.kind === 'demonstrate') {
     demonstrated(game, p, c, values);
   } else if (c.kind === 'copyTargets') {
@@ -781,6 +832,7 @@ export function settle(game) {
     if (game.choices?.length) return;
     const evs = game.trig || [];
     game.trig = [];
+    game.trigRound = (game.trigRound || 0) + 1; // which events happened together (Kaya, Spirits' Justice)
     // "Whenever one or more …": a batch trigger fires once for everything that happened together
     const seen = new Set();
     game.leftNow = new Map(evs.filter((ev) => ev.type === 'move' && ev.from === 'battlefield').map((ev) => [ev.oldUid, ev]));
@@ -790,8 +842,9 @@ export function settle(game) {
       // "This ability triggers only once each turn."
       if (t.def.oncePerTurn) {
         const o = game.objects.get(t.source), n = game.turn?.number;
-        if (o) {
-          const once = (o.onceTurns ||= {});
+        // an emblem's (no permanent): kept per player ("When you next cast a creature spell this turn", Vivien, Monsters' Advocate)
+        const once = o ? (o.onceTurns ||= {}) : t.def.emblem != null ? ((game.onceEmblem ||= {})[t.controller] ||= {}) : null;
+        if (once) {
           if (once[t.def.text] === n) return false;
           once[t.def.text] = n;
         }
@@ -896,7 +949,8 @@ export function activationProblem(game, p, o, def) {
   const c = parseAbilityCost(def.cost);
   if (c.tap && o.tapped) return 'it is tapped';
   if (c.tap && characteristics(game, o).creature && o.summoningSick && !hasKeyword(game, o, 'haste') && !allStatics(game).some((s) => s.activateAsThoughHaste && s.controller === o.controller)) return 'it has summoning sickness'; // Thousand-Year Elixir
-  const flashLoyalty = def.loyalty != null && scriptOf(game, o)?.loyaltyFlashIfEntered && o.enteredTurn === game.turn?.number; // The Wandering Emperor
+  const flashLoyalty = def.loyalty != null && ((scriptOf(game, o)?.loyaltyFlashIfEntered && o.enteredTurn === game.turn?.number) // The Wandering Emperor
+    || allStatics(game).some((s) => s.loyaltyAnyTurn && s.controller === p.id)); // Teferi, Temporal Archmage's emblem: any turn, at instant speed
   if (def.speed === 'sorcery' && !flashLoyalty || (def.loyalty != null && def.speed !== 'instant' && !flashLoyalty)) {
     if (game.turn?.active !== p.id || !['main1', 'main2'].includes(game.turn?.step) || game.zones.stack.length) return 'only as a sorcery (your main phase, empty stack)';
   }
@@ -906,7 +960,7 @@ export function activationProblem(game, p, o, def) {
   if (def.powerUp && o.poweredUp) return 'power-up: only once';
   // a planeswalker's loyalty ability: one each turn per planeswalker, and a minus cost it can pay
   if (def.loyalty != null) {
-    if (o.loyaltyTurn === game.turn?.number) return 'only one loyalty ability each turn';
+    if (o.loyaltyTurn === game.turn?.number && !(o.loyaltyTwice === game.turn?.number && (o.loyaltyUses || 0) < 2)) return 'only one loyalty ability each turn'; // Kaito, Dancing Shadow: twice
     if (def.loyalty < 0 && (o.counters?.loyalty || 0) < -def.loyalty) return 'not enough loyalty';
   }
   if (def.lifeCost != null && p.life < lifeCostOf(game, p, def)) return `you need ${lifeCostOf(game, p, def)} life to pay`;
@@ -955,6 +1009,8 @@ function abilityManaCost(game, o, def, targets) {
     const less = (scriptOf(game, t)?.static || []).reduce((n, s) => n + (s.equipCostLess || 0), 0);
     cost.generic = Math.max(0, cost.generic - less);
   }
+  // "Equip abilities you activate cost {1} less to activate" (Nahiri, Storm of Stone, during your turn): { equipYouLess: n }
+  if (def.equip) cost.generic = Math.max(0, cost.generic - allStatics(game).filter((s) => s.equipYouLess && s.controller === o.controller).reduce((n, s) => n + s.equipYouLess, 0));
   return cost;
 }
 
@@ -1048,7 +1104,7 @@ export function activate(game, p, a) {
     return;
   }
   if (c.tap) o.tapped = true;
-  if (ab.def.lifeCost != null) p.life -= lifeCostOf(game, p, ab.def);
+  if (ab.def.lifeCost != null) payLife(game, p, lifeCostOf(game, p, ab.def));
   if (ab.def.removeCounters) { const { kind, n } = ab.def.removeCounters; o.counters[kind] = (o.counters[kind] || 0) - n; if (o.counters[kind] <= 0) delete o.counters[kind]; }
   for (const x of crew || []) x.tapped = true;
   for (const x of tapFor || []) x.tapped = true;
@@ -1061,6 +1117,7 @@ export function activate(game, p, a) {
   if (ab.def.loyalty != null) { // the loyalty cost: put on or remove loyalty counters
     o.counters.loyalty = Math.max(0, (o.counters.loyalty || 0) + ab.def.loyalty - lx);
     o.loyaltySet = true;
+    o.loyaltyUses = o.loyaltyTurn === game.turn?.number ? (o.loyaltyUses || 0) + 1 : 1;
     o.loyaltyTurn = game.turn?.number;
   }
   const card = o.card;
@@ -1078,6 +1135,7 @@ export function activate(game, p, a) {
   if (cost.x) st.x = x;
   if (ab.def.loyaltyX) st.x = lx;
   if (!ab.def.mana && !(ab.def.do || []).some((e) => e.addMana || e.addManaCombo)) record(game, { type: 'abilityActivated', uid: o.uid, stackUid: st.uid, controller: p.id });
+  if (ab.def.loyalty != null) record(game, { type: 'loyaltyActivated', uid: o.uid, controller: p.id }); // "Whenever you activate a loyalty ability" (Ajani Unrelenting)
   if (fodderWas) st.sacrificed = [fodderWas]; // "the sacrificed creature's power" (Greater Good)
   if (discard) st.discardedCreature = /\bCreature\b/.test(game.card(discard.card)?.type || ''); // "If the discarded card was a creature card" (Moria Scavenger)
   if (ab.def.station) st.stationPower = Math.max(0, characteristics(game, crew[0]).power || 0);
@@ -1116,3 +1174,17 @@ export function abilitiesFor(game, pid) {
 }
 
 export { removeObject, zoneList };
+
+// Committing a crime: targeting an opponent, anything an opponent controls, or a card in an opponent's
+// graveyard (a spell, an activated or a triggered ability). Read by "if you've committed a crime this turn".
+export function noteCrime(game, pid, targets) {
+  if (!game.turn || !targets?.length) return;
+  const crime = targets.some((t) => {
+    const q = game.playerById(t);
+    if (q) return q.id !== pid;
+    const o = game.objects.get(t);
+    if (!o) return false;
+    return o.zone === 'graveyard' ? o.owner !== pid : ['battlefield', 'stack'].includes(o.zone) && o.controller !== pid;
+  });
+  if (crime) game.turn.crimes = { ...(game.turn.crimes || {}), [pid]: true };
+}

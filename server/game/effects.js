@@ -14,7 +14,7 @@
 import { moveObject, zoneList, drawCards, shuffleLibrary, removeObject, newObject, creatureTypesOf, cleanType, searchOptions, searchPut, searchWords, setController, graveyardOptions, graveyardPut, becomeCopy } from './zones.js';
 import { afterSpell, castFaces, maxX, costText, parseCost, taxFor, timingProblem, manaSources, sourcesFor, solve, applyPayment, poolFor } from './mana.js';
 import { scriptByName } from '../cards/registry.js';
-import { characteristics, hasKeyword, isCreature, ringBearerOf, pacified } from './layers.js';
+import { characteristics, hasKeyword, isCreature, ringBearerOf, pacified, allStatics } from './layers.js';
 import { legalTargets, pickTargets, targetName, targetCount, xTargets, slotsStillLegal, canTarget } from './targets.js';
 import { checkIf, ask, record } from './triggers.js';
 import { matches, withAmounts, handCardFits, handCardWords, manaValueOf } from './targets-filter.js';
@@ -23,7 +23,7 @@ import { shuffle, rand } from './util.js';
 import { normCounterKind } from '../../public/counters.js';
 import { GameError } from './errors.js';
 import { putCounters } from './counters.js';
-import { lifeGained, staticsOf } from './statics.js';
+import { lifeGained, staticsOf, redPlus } from './statics.js';
 import { venture as ventureStep, takeInitiative } from './dungeons.js';
 import { PW_EFFECTS } from './effects-pw.js';
 import { PW_DUET_EFFECTS } from './effects-pw-duet.js';
@@ -95,6 +95,9 @@ export function chooseTargets(game, o, script, wanted, controller = o.controller
 // ---------------- effects ----------------
 const pl = (game, pid) => { const p = game.playerById(pid); return p && !p.lost ? p : null; };
 const isPlayerId = (game, t) => typeof t === 'string' && !!game.playerById(t);
+// "Spells and abilities your opponents control can't cause you to discard cards or sacrifice permanents."
+// (Tamiyo, Collector of Tales: a static { noForcedLoss } of the player's own)
+const shielded = (game, ctx, pid) => pid !== ctx.controller && allStatics(game).some((s) => s.noForcedLoss && s.controller === pid);
 const objOf = (game, t) => (typeof t === 'string' ? game.objects.get(t) : t);
 
 // The objects or players an effect acts on.
@@ -141,6 +144,7 @@ function who(game, ctx, to) {
       const agreed = [...new Set(votes.filter(([p, x]) => p !== ctx.controller && mine.has(x)).map(([p]) => p))].filter((p) => !game.playerById(p)?.lost);
       return to === 'youAndAgreed' ? [ctx.controller, ...agreed] : agreed;
     }
+    case 'activePlayer': return game.turn?.active && !game.playerById(game.turn.active)?.lost ? [game.turn.active] : []; // "that player" in an upkeep trigger (Sorin, Solemn Visitor's emblem)
     case 'eachOpponent': return game.players.filter((p) => !p.lost && p.id !== ctx.controller).map((p) => p.id);
     case 'eachPlayer': return game.players.filter((p) => !p.lost).map((p) => p.id);
     // "the player to your right" (the one before you in turn order)
@@ -172,7 +176,7 @@ export function shieldStops(game, o) {
 export function regenStops(game, o, noRegen = false) {
   // Umbra armor (totem armor): "If enchanted creature would be destroyed, instead remove all damage from it
   // and destroy this Aura." Not regeneration, so "can't be regenerated" doesn't stop it.
-  const umbra = o && game.zones.battlefield.map((u) => game.objects.get(u)).find((a) => a.attachedTo === o.uid && !a.faceDown && /\b(Umbra|Totem) armor\b/i.test(game.card(a.card)?.text || ''));
+  const umbra = o && game.zones.battlefield.map((u) => game.objects.get(u)).find((a) => a.attachedTo === o.uid && !a.faceDown && /\b(Umbra|Totem) armor\b/i.test((a.card ? game.card(a.card)?.text : a.token?.text) || '')); // a token Aura too (Estrid's Mask)
   if (umbra) {
     o.damage = 0; o.deathtouched = false;
     game.emit('umbra', { uid: o.uid, text: `${game.cardName(umbra)} was destroyed instead of ${game.cardName(o)} (umbra armor).` }, { by: null, manual: false });
@@ -220,8 +224,21 @@ function noteDealt(game, src, n) {
   if (!src) return;
   const turn = game.turn?.number ?? 0;
   src.dealt = src.dealt?.turn === turn ? { turn, n: src.dealt.n + n } : { turn, n };
+  // noncombat damage, for "whenever that creature deals damage this turn" (Niko Aris +1), while one watches
+  if (src.uid && game.players.some((p) => (p.emblems || []).some((e) => (e.triggers || []).some((t) => t.on === 'watchedDealsDamage' && (t.uids || []).includes(src.uid))))) record(game, { type: 'damageDealt', uid: src.uid, controller: src.controller });
 }
-export function dealDamage(game, srcObj, t, n, { controller }) {
+// "Whenever a creature you control with deathtouch deals damage to a player or planeswalker" (Vraska,
+// Swarm's Eminence), "Whenever this token deals damage to a planeswalker": noncombat damage by a creature
+// (combat.js records combat damage the same way)
+function noteHit(game, srcObj, where) {
+  if (!srcObj || srcObj.zone !== 'battlefield' || !characteristics(game, srcObj).creature) return;
+  record(game, { type: 'creatureHits', uid: srcObj.uid, controller: srcObj.controller, deathtouch: hasKeyword(game, srcObj, 'deathtouch'), ...where });
+}
+export function dealDamage(game, srcObj, t, n, ctx) {
+  const { controller } = ctx || {};
+  // Jaya, Venerated Firemage: a red spell or permanent of yours deals 1 more (the spell is its own source)
+  const red = srcObj || (ctx?.source && game.objects.get(ctx.source));
+  if (red) n = redPlus(game, red, srcObj ? srcObj.controller : controller, n);
   if (n <= 0) return null;
   if (srcObj && pacified(game, srcObj)) return `${game.cardName(srcObj)}'s damage is prevented`;
   if (srcObj?.zone === 'battlefield' && characteristics(game, srcObj).creature) n *= 2 ** staticsOf(game, srcObj.controller).filter((s) => s.doubleCreatureDamage).length; // Gratuitous Violence
@@ -241,6 +258,7 @@ export function dealDamage(game, srcObj, t, n, { controller }) {
     p.life -= n;
     p.damageThisTurn = (p.damageThisTurn || 0) + n;
     noteDealt(game, srcObj, n);
+    noteHit(game, srcObj, { player: p.id });
     said = `${n} damage to ${p.name} (${p.life})`;
   } else {
     const o = objOf(game, t);
@@ -268,6 +286,7 @@ export function dealDamage(game, srcObj, t, n, { controller }) {
     if (game.turn) { const rec = ((game.turn.dmgBy ||= {})[o.uid] ||= {}); const k = srcObj?.controller ?? controller; if (k) rec[k] = (rec[k] || 0) + n; } // Grothama: damage dealt to it this turn, by whose sources
     said = `${n} damage to ${game.cardName(o)}`;
     noteDealt(game, srcObj, n);
+    if (/\bPlaneswalker\b/.test(c.type)) noteHit(game, srcObj, { perm: o.uid });
     // "Whenever this creature deals damage to a Goblin or Orc, destroy that creature." (East-Mark Cavalier)
     const dd = srcObj && (scriptOf0(game, srcObj)?.static || []).find((s) => s.damageDestroys);
     if (dd && new RegExp(`\\b(?:${dd.damageDestroys})\\b`).test(c.type)) o.deathtouched = true;
@@ -597,7 +616,7 @@ export const EFFECTS = {
       const p = pl(game, pid);
       if (!p) continue;
       // `untilYourTurn`: not an emblem but an effect that lasts until your next turn (shown with the emblems)
-      (p.emblems ||= []).push({ from, text: v.text, ...(v.untilYourTurn && { untilYourTurn: true }), ...(v.static && { static: v.static }), ...(v.triggers && { triggers: v.triggers, card: so?.card ?? ctx.card ?? null }) });
+      (p.emblems ||= []).push({ from, text: v.text, ...(v.untilYourTurn && { untilYourTurn: true, untilPid: ctx.controller }), ...(v.untilEot && { untilEot: true }), ...(v.tag && { tag: v.tag }), ...(v.static && { static: v.static }), ...(v.triggers && { triggers: v.triggers, card: so?.card ?? ctx.card ?? null }) });
       game.emit('emblem', { pid: p.id, text: v.untilYourTurn ? `${from}: ${v.text}` : `${p.name} gets an emblem from ${from}: "${v.text}"` }, { by: null, manual: false });
     }
   },
@@ -617,7 +636,7 @@ export const EFFECTS = {
   untilYourTurn(game, ctx, spec, eff) {
     const list = who(game, ctx, eff.to).map((t) => objOf(game, t)).filter((o) => o?.zone === 'battlefield');
     for (const o of list) (o.untilTurn ||= []).push({ pid: ctx.controller, ...spec });
-    const what = spec.cantAttack ? "can't attack" : spec.pump ? `gets ${spec.pump[0] >= 0 ? '+' : ''}${spec.pump[0]}/${spec.pump[1] >= 0 ? '+' : ''}${spec.pump[1]}` : 'is affected';
+    const what = spec.cantAttack ? "can't attack" : spec.tripleToOpponents ? 'deals triple combat damage to opponents' : spec.pump ? `gets ${spec.pump[0] >= 0 ? '+' : ''}${spec.pump[0]}/${spec.pump[1] >= 0 ? '+' : ''}${spec.pump[1]}` : 'is affected';
     return list.length ? `${list.map((o) => game.cardName(o)).join(', ')} ${what} until ${game.playerName(ctx.controller)}'s next turn` : null;
   },
   // "This artifact becomes a copy of target artifact, creature, enchantment, or land until end of turn"
@@ -662,23 +681,33 @@ export const EFFECTS = {
     const options = [], faces = {};
     // `fromTarget`: the targeted card in a graveyard instead (Goblin Dark-Dwellers), exiled after if `exileAfter`
     // `only`: just these cards in hand (Mad Wizard's Lair: one of the three just drawn)
-    const pool = spec.fromTarget ? (ctx.targets || []).filter((u) => game.objects.get(u)?.zone === 'graveyard') : zoneList(game, 'hand', p.id).filter((u) => !spec.only || spec.only.includes(u));
+    // `zones` + `legendary`: "a legendary spell from your hand, from your graveyard, or from among cards you own in exile" (Kaya the Inexorable's emblem)
+    // `opponents`: from among face-up cards your opponents own in exile (Ashiok, Nightmare Muse −7)
+    // `colors`/`kinds`: "red instant and/or sorcery cards" (Chandra Ablaze −7); `count`: how many in all (asked again after each)
+    const ownerOk = (x) => (spec.opponents ? x.owner !== p.id : x.owner === p.id);
+    const pool = spec.fromTarget ? (ctx.targets || []).filter((u) => game.objects.get(u)?.zone === 'graveyard')
+      : spec.zones ? spec.zones.flatMap((z) => (z === 'exile' ? (game.zones.exile || []).filter((u) => { const x = game.objects.get(u); return x && ownerOk(x) && !x.faceDown && x.card; }) : zoneList(game, z, p.id)))
+        : zoneList(game, 'hand', p.id).filter((u) => !spec.only || spec.only.includes(u));
+    if (spec.only && spec.zones) pool.splice(0, pool.length, ...pool.filter((u) => spec.only.includes(u))); // discover: just the card it found
     for (const uid of pool) {
       const o = game.objects.get(uid);
-      const f = castFaces(game.card(o.card)).find((x) => !/\bLand\b/.test(x.type || '') && (spec.mvLe == null || manaValueOf(game, { ...o, face: x.face }) <= spec.mvLe));
+      if (spec.colors && !(game.card(o.card)?.colors || []).some((c) => spec.colors.includes(c))) continue;
+      const f = castFaces(game.card(o.card)).find((x) => !/\bLand\b/.test(x.type || '') && (!spec.kinds || spec.kinds.some((k) => new RegExp(`\\b${k}\\b`).test(x.type || ''))) && (!spec.legendary || /\bLegendary\b/.test(x.type || '')) && (spec.mvLe == null || manaValueOf(game, { ...o, face: x.face }) <= spec.mvLe));
       if (!f) continue;
       faces[uid] = f.face;
       const script = scriptFor(game, o, f.face);
       if (script?.modes) continue; // modes: cast by hand
       const parts = targetedParts(script);
       if (parts.length > 1 || parts[0]?.target2) continue;
-      if (!parts.length) { options.push({ value: uid, label: `Cast ${f.name} free`, card: o.card }); continue; }
+      const where = spec.zones && o.zone !== 'hand' ? ` from ${o.zone === 'graveyard' ? 'your graveyard' : 'exile'}` : '';
+      if (!parts.length) { options.push({ value: uid, label: `Cast ${f.name}${where} free`, card: o.card }); continue; }
       const [min, max] = targetCount(parts[0]);
       if (min !== 1 || max !== 1) continue;
-      for (const t of legalTargets(game, { ...o, zone: 'stack', face: f.face, controller: p.id }, parts[0], p.id)) options.push({ value: `${uid}|${t}`, label: `Cast ${f.name} at ${targetName(game, t)}`, card: o.card });
+      for (const t of legalTargets(game, { ...o, zone: 'stack', face: f.face, controller: p.id }, parts[0], p.id)) options.push({ value: `${uid}|${t}`, label: `Cast ${f.name}${where} at ${targetName(game, t)}`, card: o.card });
     }
+    if (!options.length && spec.orHand) return orHand(game, p, spec.orHand); // discover: "If you don't cast it, put that card into your hand"
     if (!options.length) return `${p.name} has nothing to cast free`;
-    ask(game, { pid: p.id, kind: 'castFree', private: false, prompt: spec.fromTarget ? `${ctx.name}: cast it from your graveyard without paying its mana cost?` : spec.only ? `${ctx.name}: cast one of them without paying its mana cost?` : `${ctx.name}: cast a spell with mana value ${spec.mvLe} or less from your hand free?`, options, min: 0, max: 1, resume: { faces, ...(spec.fromTarget && { fromGraveyard: true, exileAfter: !!spec.exileAfter }) } });
+    ask(game, { pid: p.id, kind: 'castFree', private: false, prompt: spec.prompt ? `${ctx.name}: ${spec.prompt}` : spec.fromTarget ? `${ctx.name}: cast it from your graveyard without paying its mana cost?` : spec.only ? `${ctx.name}: cast one of them without paying its mana cost?` : `${ctx.name}: cast a spell with mana value ${spec.mvLe} or less from your hand free?`, options, min: 0, max: 1, resume: { faces, ...(spec.fromTarget && { fromGraveyard: true, exileAfter: !!spec.exileAfter }), ...(spec.zones && { zones: spec.zones }), ...(spec.orHand && { orHand: spec.orHand }), ...(spec.opponents && { opponents: true }), ...(spec.count > 1 && { again: { name: ctx.name, spec: { ...spec, count: spec.count - 1 } } }) } });
     return `${p.name} may cast a spell free`;
   },
   castTransformed(game, ctx) {
@@ -853,15 +882,17 @@ export const EFFECTS = {
     }
     return eachPlayerPicks(game, ctx, pids, n, {
       options: (pid) => zoneList(game, 'hand', pid),
-      prompt: (k) => `${ctx.name}: put ${k === 1 ? 'a card' : `${k} cards`} from your hand on top of your library (the first you pick ends on top)`,
+      prompt: (k) => eff.bottom ? `${ctx.name}: put ${k === 1 ? 'a card' : `${k} cards`} from your hand on the bottom of your library` : `${ctx.name}: put ${k === 1 ? 'a card' : `${k} cards`} from your hand on top of your library (the first you pick ends on top)`,
       apply: (pid, picked) => {
-        for (const u of [...picked].reverse()) moveObject(game, game.objects.get(u), 'library', { index: 0, by: pid, quiet: true });
-        return `${game.playerName(pid)} put ${picked.length === 1 ? 'a card' : `${picked.length} cards`} from their hand on top of their library`;
+        // `bottom`: "put a card from your hand on the bottom of your library" (Mordenkainen +2)
+        if (eff.bottom) for (const u of picked) moveObject(game, game.objects.get(u), 'library', { index: -1, by: pid, quiet: true });
+        else for (const u of [...picked].reverse()) moveObject(game, game.objects.get(u), 'library', { index: 0, by: pid, quiet: true });
+        return `${game.playerName(pid)} put ${picked.length === 1 ? 'a card' : `${picked.length} cards`} from their hand on ${eff.bottom ? 'the bottom' : 'top'} of their library`;
       },
     });
   },
   discard(game, ctx, n, eff) {
-    const pids = who(game, ctx, eff.to || 'you').filter((t) => isPlayerId(game, t));
+    const pids = who(game, ctx, eff.to || 'you').filter((t) => isPlayerId(game, t) && !shielded(game, ctx, t));
     if (n === 'hand') { // "Discard your hand": all of it, no choice
       const out = [];
       for (const pid of pids) {
@@ -917,7 +948,7 @@ export const EFFECTS = {
   // "Each opponent sacrifices a creature" (an edict): { sacrificeEach: { filter, n } } with `to`
   // eachOpponent / eachPlayer / target. Each player picks from what they control.
   sacrificeEach(game, ctx, spec, eff) {
-    const pids = who(game, ctx, eff.to || 'eachOpponent').filter((t) => isPlayerId(game, t));
+    const pids = who(game, ctx, eff.to || 'eachOpponent').filter((t) => isPlayerId(game, t) && !shielded(game, ctx, t));
     return eachPlayerPicks(game, ctx, pids, spec.n || 1, {
       options: (pid) => game.zones.battlefield.filter((u) => { const o = game.objects.get(u); return o.controller === pid && matches(game, spec.filter, o, { controller: pid, source: ctx.source }); }),
       optional: !!eff.mark,
@@ -1111,11 +1142,17 @@ export const EFFECTS = {
       const options = top.filter(fits).map((u) => ({ value: u, label: game.cardName(game.objects.get(u)), card: game.objects.get(u).card }));
       if (options.length) {
         const seen = top.map((u) => game.cardName(game.objects.get(u))).join(', ');
-        const words = spec.min ? `Put ${spec.min} of them ${where}` : spec.must ? `Put one of them ${where}` : most > 1 ? `You may put ${most >= 99 ? 'any number of' : `up to ${most}`} ${what === 'any' ? '' : `${what} `}cards from among them ${where}` : `You may put a ${what} card from among them ${where}`;
+        const words = spec.oneEach ? `You may put ${spec.kinds.map((ws) => `a ${ws.join(' ').toLowerCase()} card`).join(' and/or ')} from among them ${where}` : spec.min ? `Put ${spec.min} of them ${where}` : spec.must ? `Put one of them ${where}` : most > 1 ? `You may put ${most >= 99 ? 'any number of' : `up to ${most}`} ${what === 'any' ? '' : `${what} `}cards from among them ${where}` : `You may put a ${what} card from among them ${where}`;
         return { wait: { pid: p.id, kind: 'resolve', private: true, ...(spec.must && { must: true }), prompt: hide ? `${ctx.name}: the top ${top.length} cards are ${seen}. Exile one face down (you may play it later); the rest go to the bottom.` : `${ctx.name}: the top ${top.length} cards are ${seen}. ${words}.`, options, min: spec.min ? Math.min(spec.min, options.length) : hide || spec.must ? 1 : 0, max: Math.min(most, options.length) } };
       }
     }
     const picks = spec.all ? top.filter(fits) : [...new Set((ctx.answer || []).filter((u) => top.includes(u) && fits(u)))].slice(0, most);
+    // `oneEach`: "a creature card and/or a land card" (Kiora, Master of the Depths): at most one card for each kind
+    if (spec.oneEach && picks.length > 1) {
+      const left = [...spec.kinds], kept = [];
+      for (const u of picks) { const i = left.findIndex((ws) => dig1Fits(game, u, ws)); if (i >= 0) { left.splice(i, 1); kept.push(u); } }
+      picks.splice(0, picks.length, ...kept);
+    }
     if (!picks.length && (hide || spec.must) && top.some(fits)) picks.push(top.find(fits));
     // `min`: "Put three of them into your hand" (Dovin, Grand Arbiter): short answers are filled from the top
     if (spec.min) for (const u of top) if (picks.length < Math.min(spec.min, most) && !picks.includes(u) && fits(u)) picks.push(u);
@@ -1240,7 +1277,8 @@ export const EFFECTS = {
     const p = pl(game, pid);
     if (!p) return null;
     // "Until end of turn, if one or more tokens would be created under your control, twice that many …" (Kaya, Geist Hunter)
-    const n = (spec.n ?? 1) * (game.turn?.tokenDouble?.[p.id] ? 2 ** game.turn.tokenDouble[p.id] : 1);
+    // and "If one or more tokens would be created under your control, twice that many …" as a static (Elspeth, Storm Slayer)
+    const n = (spec.n ?? 1) * (game.turn?.tokenDouble?.[p.id] ? 2 ** game.turn.tokenDouble[p.id] : 1) * 2 ** staticsOf(game, p.id).filter((s) => s.doubleTokens).length;
     if (!(n > 0)) return `${p.name} created no ${spec.name} tokens`; // "create X tokens" with X = 0
     // Divine Visitation: "If one or more creature tokens would be created under your control, that many 4/4 white Angel creature tokens with flying and vigilance are created instead."
     if (/\bCreature\b/.test(spec.types || 'Token Creature') && staticsOf(game, p.id).some((s) => s.tokensAreAngels)) {
@@ -1818,7 +1856,8 @@ export const EFFECTS = {
         if (eff.addArtifact) o.addTypes = ['Artifact']; // "except it's an artifact in addition to its other types" (Saheeli Rai)
         if (eff.haste) o.keywordsKept = ['haste']; // "That token gains haste"
         (game.trig ||= []).push({ type: 'move', from: null, to: 'battlefield', oldUid: null, newUid: o.uid, card: o.card, face: 0, controller: p.id, owner: p.id, token: true, creature: c.creature, land: /\bLand\b/.test(c.type), keywords: [...c.keywords], counters: {} });
-        if (eff.exileAtEnd) (game.delayed ||= []).push({ step: 'end', afterTurn: -1, controller: p.id, card: null, do: [{ exileUid: o.uid }], text: `${ctx.name}: exile the ${c.name} token` }); // "Exile it at the beginning of the next end step"
+        if (eff.exileAtEnd) (game.delayed ||= []).push({ step: 'end', afterTurn: -1, controller: p.id, card: null, do: [{ exileUid: o.uid }], text: `${ctx.name}: exile the ${c.name} token` });
+        if (eff.sacAtEnd) (game.delayed ||= []).push({ step: 'end', afterTurn: -1, controller: p.id, card: null, do: [{ sacrificeUid: o.uid }], text: `${ctx.name}: sacrifice the ${c.name} token` }); // Chandra, Flameshaper +1 // "Exile it at the beginning of the next end step"
       }
       out.push(`${p.name} created ${n > 1 ? `${n} tokens that are copies` : 'a token that is a copy'} of ${c.name}`);
     }
@@ -2167,11 +2206,13 @@ export const EFFECTS = {
     return `${p.name} exiled ${name}${land ? ' (a land: it can\u2019t be cast)' : ' and didn\u2019t cast it'}; ${hit.join(', ')}`;
   },
   // "Put all creature cards from all graveyards onto the battlefield under your control" (Liliana Vess):
-  // { reanimateAll: { filter: 'Creature', whose: 'all' | 'you' } }
+  // { reanimateAll: { filter: 'Creature', whose: 'all' | 'you', non?, mvLe? } }
   reanimateAll(game, ctx, spec) {
     const words = String(spec.filter || 'Creature').split(/\s+/);
     const pids = spec.whose === 'you' ? [ctx.controller] : game.players.filter((p) => !p.lost).map((p) => p.id);
-    const all = pids.flatMap((pid) => zoneList(game, 'graveyard', pid)).map((u) => game.objects.get(u)).filter((o) => o && words.every((w) => new RegExp(`\\b${w}\\b`).test(game.card(o.card)?.type || '')));
+    // 'Permanent': not an instant or sorcery; non: none of these words; mvLe: "with mana value 3 or less" (Archangel Elspeth)
+    const has = (o, w) => (w === 'Permanent' ? !/\b(Instant|Sorcery)\b/.test(game.card(o.card)?.type || '') : new RegExp(`\\b${w}\\b`).test(game.card(o.card)?.type || ''));
+    const all = pids.flatMap((pid) => zoneList(game, 'graveyard', pid)).map((u) => game.objects.get(u)).filter((o) => o && words.every((w) => has(o, w)) && !(spec.non || []).some((w) => has(o, w)) && (spec.mvLe == null || manaValueOf(game, o) <= spec.mvLe));
     for (const o of all) moveObject(game, o, 'battlefield', { by: null, quiet: true, controller: ctx.controller });
     return all.length ? `${all.length} card${all.length === 1 ? '' : 's'} put onto the battlefield under ${game.playerName(ctx.controller)}'s control` : 'nothing to return';
   },
@@ -2652,5 +2693,19 @@ export function responsesFor(game, pid) {
   return out;
 }
 
+// one kind of a dig's `kinds` (a list of type-line words, '!Word' for "non-")
+function dig1Fits(game, u, ws) {
+  const line = game.card(game.objects.get(u).card)?.type || '';
+  return ws.every((w) => (w === 'Permanent' ? !/\b(Instant|Sorcery)\b/.test(line) : w.startsWith('!') ? !new RegExp(`\\b${w.slice(1)}\\b`, 'i').test(line) : new RegExp(`\\b${w}\\b`, 'i').test(line)));
+}
 export { targetName, who, objOf, pl, isPlayerId };
 
+
+// Discover: a card found and not cast goes to its owner's hand.
+export function orHand(game, p, uid) {
+  const o = game.objects.get(uid);
+  if (o?.zone !== 'exile') return null;
+  delete o.playableBy;
+  moveObject(game, o, 'hand', { by: p.id, quiet: true });
+  return `${p.name} put ${game.cardName(o)} into their hand`;
+}

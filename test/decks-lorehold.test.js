@@ -28,7 +28,7 @@ const answer = (g, pid, pickFn) => { const c = choiceOf(g, pid); assert.ok(c, 'a
 const toCombat = (g, p) => { g.act(p.id, { type: 'nextStep', to: 'attackers' }); settle(g); };
 const attack = (g, p, uids, target) => { toCombat(g, p); if (g.turn.step !== 'attackers') g.act(p.id, { type: 'nextStep', to: 'attackers' }); for (const u of uids) g.act(p.id, { type: 'attack', uid: u, target }); g.act(p.id, { type: 'declareAttackers' }); settle(g); };
 const endTurn = (g) => { endTurnH(g, g.turn.active); settle(g); };
-const top = (g, pid, ...names) => { const lib = zone(g, pid, 'library'); for (const n of [...names].reverse()) { const u = lib.find((x) => named(g, x) === n); lib.splice(lib.indexOf(u), 1); lib.unshift(u); } };
+const top = (g, pid, ...names) => { const lib = zone(g, pid, 'library'); for (const n of [...names].reverse()) { if (!lib.some((x) => named(g, x) === n)) g.act(pid, { type: 'move', uid: zone(g, pid, 'hand').find((x) => named(g, x) === n), to: 'library' }); const u = lib.find((x) => named(g, x) === n); lib.splice(lib.indexOf(u), 1); lib.unshift(u); } }; // a card dealt into the opening hand goes back first
 const inYard = (g, pid, name) => { const u = T.toHand(g, pid, name); g.act(pid, { type: 'move', uid: u, to: 'graveyard' }); return zone(g, pid, 'graveyard').at(-1); };
 const hand = (g, pid) => zone(g, pid, 'hand').map((u) => named(g, u));
 

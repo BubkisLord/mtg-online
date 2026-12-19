@@ -1,0 +1,45 @@
+[
+ {
+  "card_faces": [
+   {
+    "object": "card_face",
+    "name": "Rowan, Scholar of Sparks",
+    "mana_cost": "{2}{R}",
+    "type_line": "Legendary Planeswalker — Rowan",
+    "oracle_text": "Instant and sorcery spells you cast cost {1} less to cast.\n+1: Rowan deals 1 damage to each opponent. If you've drawn three or more cards this turn, she deals 3 damage to each opponent instead.\n−4: You get an emblem with \"Whenever you cast an instant or sorcery spell, you may pay {2}. If you do, copy that spell. You may choose new targets for the copy.\"",
+    "colors": [
+     "R"
+    ],
+    "loyalty": "2"
+   },
+   {
+    "object": "card_face",
+    "name": "Will, Scholar of Frost",
+    "mana_cost": "{4}{U}",
+    "type_line": "Legendary Planeswalker — Will",
+    "oracle_text": "Instant and sorcery spells you cast cost {1} less to cast.\n+1: Up to one target creature has base power and toughness 0/2 until your next turn.\n−3: Draw two cards.\n−7: Exile up to five target permanents. For each permanent exiled this way, its controller creates a 4/4 blue and red Elemental creature token.",
+    "colors": [
+     "U"
+    ],
+    "loyalty": "4"
+   }
+  ],
+  "cmc": 3.0,
+  "color_identity": [
+   "R",
+   "U"
+  ],
+  "keywords": [],
+  "layout": "modal_dfc",
+  "legalities": {
+   "commander": "legal"
+  },
+  "name": "Rowan, Scholar of Sparks // Will, Scholar of Frost",
+  "object": "card",
+  "oracle_id": "dd06c11c-c4fd-414e-ac63-5556f31491f5",
+  "rarity": "mythic",
+  "set": "stx",
+  "set_name": "Strixhaven: School of Mages",
+  "type_line": "Legendary Planeswalker — Rowan // Legendary Planeswalker — Will"
+ }
+]

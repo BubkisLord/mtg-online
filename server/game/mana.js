@@ -112,7 +112,7 @@ export function landsElsewhereFor(game, pid) {
     if (!card || !isLandType(card.type)) return;
     const from = landPlayFrom(game, pid, o);
     if (!from) return;
-    out[uid] = { now: !late, late, from, via: from === 'exile' ? 'impulse draw' : game.cardName(game.objects.get(landsFromSource(game, pid, from).source)) };
+    out[uid] = { now: !late, late, from, via: from === 'exile' ? 'impulse draw' : ((ls) => (ls.source ? game.cardName(game.objects.get(ls.source)) : ls.name))(landsFromSource(game, pid, from)) };
   };
   for (const uid of z.graveyard) consider(uid);
   if (z.library[0]) consider(z.library[0]);
@@ -132,6 +132,8 @@ export function timingProblem(game, pid, card, f) {
   // while choosing blocks: that prompt is their window, see turns.js pauseAt.)
   if (card && f && pid === game.turn?.active && game.turn.step === 'blockers' && game.combat?.declared && blocksPending(game)) return 'once blockers are declared';
   // "Each opponent can cast spells only any time they could cast a sorcery." (Teferi, Time Raveler)
+  // "Your opponents can't cast noncreature spells." (Narset Transcendent's emblem: { opponentsNoNoncreature })
+  if (card && f && !/\bCreature\b/.test(f.type || '') && allStatics(game).some((s) => s.opponentsNoNoncreature && s.controller !== pid)) return "only once no opponent's emblem stops noncreature spells";
   const hush = card && f && allStatics(game).some((s) => s.opponentsSorceryOnly && s.controller !== pid);
   if (!hush && (!card || !f || /\bInstant\b/.test(f.type) || hasFlash(card))) return null;
   if (!card || !f) return null;
@@ -264,7 +266,7 @@ export function manaAbilitiesOf(game, o) {
   const sac = scriptOf(game, o)?.manaSac;
   // Alchemist's Talent: Treasures you control have "{T}, Sacrifice this artifact: Add two mana of any one color."
   const two = sac && /\bTreasure\b/.test(type) && o.zone === 'battlefield' && staticsOf(game, o.controller).some((s) => s.treasureTwo);
-  if (sac) return [{ choices: WUBRG.map((c) => (two ? [c, c] : [c])), extra: '', sacrifice: true, tap: sac.tap !== false, type }];
+  if (sac) return [{ choices: WUBRG.map((c) => Array(two ? 2 : sac.n || 1).fill(c)), extra: '', sacrifice: true, tap: sac.tap !== false, type }]; // sac.n: Black Lotus (three of one color)
   const abilities = parseManaAbilities(text);
   if (!abilities.length) { // a custom basic with no reminder text still taps for its colour
     const colors = Object.entries(BASIC).filter(([t]) => new RegExp(`\\b${t}\\b`).test(type)).map(([, c]) => c);
@@ -337,9 +339,12 @@ const hasHaste = (game, o) => hasKeyword(game, o, 'haste');
 // The untapped permanents a player can tap for mana right now.
 export function manaSources(game, pid) {
   const out = [];
+  // "Activated abilities of artifacts your opponents control can't be activated" (Karn, the Great Creator): mana abilities too
+  const noAct = allStatics(game).some((s) => [].concat(s.grant || []).includes('noActivate'));
   for (const uid of game.zones.battlefield) {
     const o = game.objects.get(uid);
     if (o.controller !== pid) continue;
+    if ((noAct || o.untilTurn?.some((e) => e.keyword === 'noActivate')) && hasKeyword(game, o, 'noActivate')) continue;
     const abilities = manaAbilitiesOf(game, o);
     if (o.tapped && !(abilities[0]?.sacrifice && !abilities[0].tap)) continue; // Gold needs no untapping
     const filter = filterAbilityOf(game, o);
@@ -563,8 +568,10 @@ function reduced(game, o, cost, face = 0, targets = null) {
     const t = aff[1][0].toUpperCase() + aff[1].slice(1);
     n += game.zones.battlefield.filter((u) => { const x = game.objects.get(u); return x.controller === (o.controller ?? o.owner) && new RegExp(`\\b${t}\\b`).test(characteristics(game, x).type); }).length;
   }
-  for (const st of staticsOf(game, o.controller ?? o.owner)) {
-    if (!st.costLess || (!st.spells && !st.color && !st.notFromHand)) continue;
+  // (an emblem's too: Saheeli, Filigree Master's "Artifact spells you cast cost {1} less to cast")
+  const emblemStatics = (game.playerById(me)?.lost ? [] : game.playerById(me)?.emblems || []).flatMap((e) => e.static || []);
+  for (const st of [...staticsOf(game, o.controller ?? o.owner), ...emblemStatics]) {
+    if (!st.costLess || (!st.spells && !st.color && !st.notFromHand && !st.anySpell)) continue; // anySpell: "The next spell you cast" (Saheeli, the Gifted)
     if (st.notFromHand && o.zone === 'hand') continue; // Sage of the Beyond: "Spells you cast from anywhere other than your hand"
     // "Black creature spells", "Noncreature spells" (spells: '!Creature'), "Red spells" (color only)
     if (st.spells && (st.spells.startsWith('!') ? new RegExp(`\\b(?:${st.spells.slice(1)})\\b`).test(type) : !new RegExp(`\\b(?:${st.spells})\\b`).test(type))) continue;
@@ -574,7 +581,8 @@ function reduced(game, o, cost, face = 0, targets = null) {
     if (st.minPower != null && !((parseInt(castFaces(game.card(o.card))[face]?.pt?.[0] ?? game.card(o.card)?.pt?.[0], 10) || 0) >= st.minPower)) continue;
     // "Creature spells you cast of the chosen type" (Herald's Horn)
     if (st.chosen && !spendOk({ alts: [['Creature']], chosen: true }, spellOf(game, o, face), game.objects.get(st.source)?.chosenType)) continue;
-    n += st.costLess;
+    // "Creature and planeswalker spells you cast have affinity for artifacts" (Tezzeret, Master of the Bridge): costLess 'perArtifact'
+    n += st.costLess === 'perArtifact' ? game.zones.battlefield.filter((u) => { const x = game.objects.get(u); return x.controller === me && /\bArtifact\b/.test(characteristics(game, x).type); }).length : st.costLess;
   }
   // "mana of any type can be spent to cast that spell" (Lidless Gaze, Hostage Taker): coloured pips become generic
   if (o.zone === 'exile' && o.playableBy?.anyMana) {
@@ -598,6 +606,8 @@ function reduced(game, o, cost, face = 0, targets = null) {
   }
   // Dovin, Hand of Control: "Artifact, instant, and sorcery spells your opponents cast cost {1} more to cast."
   for (const st of allStatics(game)) if (st.taxOpponentSpells && st.controller !== me && new RegExp(`\\b(?:${st.taxOpponentSpells.spells})\\b`).test(type)) more += st.taxOpponentSpells.n;
+  // Feroz's Ban: "Creature spells cost {2} more to cast." (everyone's)
+  for (const st of allStatics(game)) if (st.taxAllSpells && new RegExp(`\\b(?:${st.taxAllSpells.spells})\\b`).test(type)) more += st.taxAllSpells.n;
   if (more) cost = { ...cost, generic: cost.generic + more };
   return n ? { ...cost, less: (cost.less || 0) + n } : cost; // taken off the generic part, X included
 }
@@ -698,6 +708,13 @@ export function altCostsFor(game, pid, card, o = null) {
   if (mir && o?.zone === 'hand' && o.miracle != null && o.miracle === game.turn?.number) out.push({ alt: 'miracle', cost: mir[1], from: 'hand', ok: true, anyTime: true });
   // "You may cast spells from your hand without paying their mana costs." (Tamiyo, Field Researcher's emblem)
   if ((!o || o.zone === 'hand') && (game.playerById(pid)?.emblems || []).some((e) => (e.static || []).some((s) => s.castFromHandFree && (s.turn == null || s.turn === game.turn?.number)))) out.push({ alt: 'free', cost: '{0}', from: 'hand', ok: true });
+  const em = (k) => (game.playerById(pid)?.emblems || []).some((e) => (e.static || []).some((s) => s[k]));
+  // "Once during each of your turns, you may cast a spell without paying its mana cost." (Chandra, Pride of Avishkar's emblem)
+  if ((!o || o.zone === 'hand') && game.turn?.active === pid && game.playerById(pid)?.freeOnceTurn !== game.turn?.number && !out.some((x) => x.alt === 'free') && em('freeOncePerYourTurn')) out.push({ alt: 'free', cost: '{0}', from: 'hand', ok: true, once: true });
+  // "Instant and sorcery cards in your graveyard have retrace." (Wrenn and Six's emblem)
+  if ((!o || o.zone === 'graveyard') && /\b(?:Instant|Sorcery)\b/.test(card.type || '') && !(card.keywords || []).some((w) => /^retrace$/i.test(w)) && em('retraceInstantSorcery')) {
+    out.push({ alt: 'retrace', cost: card.cost, from: 'graveyard', ok: (game.zones.byPlayer[pid]?.hand || []).some((u) => /\bLand\b/.test(game.card(game.objects.get(u)?.card)?.type || '')), discardLand: true });
+  }
   for (const k of (card.keywords || []).map((w) => w.toLowerCase())) {
     const def = KEYWORDS[k];
     const alt = def?.alt?.(card.text || '');
@@ -807,10 +824,20 @@ export function castableFor(game, pid) {
     });
     if (list.length) out[top.uid] = list;
   }
+  // "You may … cast permanent spells from your graveyard" (Wrenn and Realmbreaker's emblem): at their own cost
+  const yardPermanents = (p.emblems || []).some((e) => (e.static || []).some((s) => s.castPermanentsFromYard));
   // Cards in my graveyard with flashback: castable from there for that cost.
   for (const uid of z.graveyard) {
     const o = game.objects.get(uid);
     const card = game.card(o.card);
+    if (yardPermanents && castFaces(card).some((f) => isPermanentType(f.type) && !isLandType(f.type))) {
+      out[uid] = castFaces(card).filter((f) => isPermanentType(f.type) && !isLandType(f.type)).map((f) => {
+        const mx = maxX(game, p, o, f.face);
+        const late = timingProblem(game, pid, card, f);
+        return { face: f.face, name: f.name, cost: costText(reduced(game, o, parseCost(f.cost), f.face), 0, 0), ok: mx >= 0, now: !late, late, maxX: Math.max(0, mx), hasX: parseCost(f.cost).x > 0, permanent: true, from: 'graveyard', via: 'emblem' };
+      });
+      continue;
+    }
     const fb = altCostsFor(game, pid, card, o).filter((a) => a.from === 'graveyard');
     if (!fb.length) continue;
     const fi = fb[0].face || 0; // aftermath: the second half
@@ -830,7 +857,10 @@ export function restrictedFits(game, o, face, only) {
   if (!o) return false;
   const card = game.card(o.card);
   const type = (card?.faces?.length > 1 ? card.faces[face || 0]?.type : null) ?? card?.type ?? card?.faces?.[0]?.type ?? '';
-  return only.some((w) => new RegExp(`\\b${w}\\b`, 'i').test(type));
+  // '!Creature': "spend this mana only to cast a noncreature spell" (Narset of the Ancient Way)
+  const has = (w) => new RegExp(`\\b${w}\\b`, 'i').test(type);
+  const pos = only.filter((w) => !w.startsWith('!')), neg = only.filter((w) => w.startsWith('!'));
+  return (!pos.length || pos.some(has)) && neg.every((w) => !has(w.slice(1)));
 }
 export function poolFor(game, p, o = null, face = 0) {
   if (!p.manaOnly?.length) return p.manaPool;
@@ -872,7 +902,7 @@ export function applyPayment(game, p, payment, spell = null, face = 0) {
     if (t.counter && o.counters?.[t.counter] > 0) o.counters[t.counter] -= 1; // Vivid lands
     if (t.mill) { const top = game.zones.byPlayer[p.id]?.library?.[0]; if (top) moveObject(game, game.objects.get(top), 'graveyard', { by: p.id, quiet: true }); } // Millikin
   }
-  if (payment.life) p.life -= payment.life;
+  if (payment.life) payLife(game, p, payment.life);
   for (const t of payment.tap) if (t.hurt) p.life -= t.hurt;
   for (const t of payment.tap) if (t.gain) p.life += lifeGained(game, p.id, t.gain);
   // "Whenever an opponent taps an artifact for mana" (triggers.js)
@@ -913,8 +943,23 @@ export function castFromTopBy(game, pid, o) {
 export function playableFromExile(game, o, pid) {
   const pb = o?.playableBy;
   if (!pb || pb.pid !== pid) return false;
+  // "You may cast this card from exile as long as you control a Lukka planeswalker." (ifControl: 'Lukka')
+  if (pb.ifControl && !game.zones.battlefield.some((u) => { const x = game.objects.get(u); if (x?.controller !== pid) return false; const t = characteristics(game, x).type; return /\bPlaneswalker\b/.test(t) && new RegExp(`\\b${pb.ifControl}\\b`).test(t); })) return false;
   const n = game.turn?.number;
   if (pb.commanderAttack) return !!game.turn?.commanderAttacked?.[pid]; // Neriv: "during any turn you attacked with a commander"
   if (pb.whileExiled) return true; // "for as long as it remains exiled" (Hostage Taker)
   return n === pb.turn || (!!pb.untilNext && n > pb.turn && (pb.last == null || n <= pb.last));
+}
+
+// Life paid as a cost. Ashiok, Wicked Manipulator: "If you would pay life while your library has at
+// least that many cards in it, exile that many cards from the top of your library instead."
+export function payLife(game, p, n) {
+  if (!(n > 0)) return;
+  const lib = game.zones.byPlayer[p.id]?.library || [];
+  if (allStatics(game).some((s) => s.payLifeExile && s.controller === p.id) && lib.length >= n) {
+    for (const u of lib.slice(0, n)) moveObject(game, game.objects.get(u), 'exile', { by: p.id, quiet: true });
+    game.emit('trigger', { text: `${p.name} exiled the top ${n} card${n === 1 ? '' : 's'} of their library instead of paying ${n} life (Ashiok).` }, { by: null, manual: false });
+    return;
+  }
+  p.life -= n;
 }

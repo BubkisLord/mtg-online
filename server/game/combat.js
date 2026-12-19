@@ -12,7 +12,7 @@
 // loyalty or defence counters.
 import { monarchChanged, regenStops, playerShielded, lifeFloored } from './effects.js';
 import { GameError } from './errors.js';
-import { staticsOf, lifeGained, cantLose } from './statics.js';
+import { staticsOf, lifeGained, cantLose, redPlus } from './statics.js';
 import { parseCost, solve, manaSources, sourcesFor, applyPayment, poolFor } from './mana.js';
 import { moveObject } from './zones.js';
 import { record } from './triggers.js';
@@ -244,7 +244,7 @@ export function autoDamage(game) {
   // "Prevent all combat damage that would be dealt to attacking artifact creatures you control" (Losheel)
   const sheltered = (o) => o.attacking && staticsOf(game, o.controller).some((s) => s.preventCombatToAttacking && matches(game, s.preventCombatToAttacking, o, { controller: o.controller, source: s.source }));
   // "If a creature you control would deal damage to a permanent or player, it deals double that damage instead." (Gratuitous Violence)
-  const twice = (src, n) => n > 0 && characteristics(game, src).creature ? n * 2 ** staticsOf(game, src.controller).filter((s) => s.doubleCreatureDamage).length : n;
+  const twice = (src, n) => { n = redPlus(game, src, src.controller, n); return n > 0 && characteristics(game, src).creature ? n * 2 ** staticsOf(game, src.controller).filter((s) => s.doubleCreatureDamage).length : n; };
   const toCreature = (src, o, n) => {
     n = twice(src, n);
     if (n <= 0 || muted(src) || damageShielded(game, o) || sheltered(o)) return;
@@ -257,9 +257,12 @@ export function autoDamage(game) {
   };
   const toPlayer = (src, pid, n) => {
     n = twice(src, n);
+    // "Until your next turn, if that creature would deal combat damage to one of your opponents, it deals triple that damage to that player instead." (Jeska, Thrice Reborn)
+    if (n > 0) n *= 3 ** (src.untilTurn || []).filter((e) => e.tripleToOpponents && e.pid !== pid).length;
     if (n <= 0 || muted(src) || playerShielded(game, pid, n)) return;
     out.players[pid] = (out.players[pid] || 0) + n;
     (out.bySource ||= []).push({ uid: src.uid, controller: src.controller, player: pid, n });
+    (out.hits ||= []).push({ uid: src.uid, controller: src.controller, player: pid, deathtouch: kw.get(src.uid).has('deathtouch') });
     if (src.isCommander && src.commanderId) { out.cmd[pid] ||= {}; out.cmd[pid][src.commanderId] = (out.cmd[pid][src.commanderId] || 0) + n; }
     dealt(src, n);
   };
@@ -267,6 +270,7 @@ export function autoDamage(game) {
     n = twice(src, n);
     if (n <= 0 || muted(src) || damageShielded(game, o)) return;
     out.permanents[o.uid] = (out.permanents[o.uid] || 0) + n;
+    if (/\bPlaneswalker\b/.test(characteristics(game, o).type)) (out.hits ||= []).push({ uid: src.uid, controller: src.controller, perm: o.uid, deathtouch: kw.get(src.uid).has('deathtouch') });
     dealt(src, n);
   };
   // what an unblocked (or trampling) attacker hits: the player, or the planeswalker or battle it
@@ -297,11 +301,13 @@ export function autoDamage(game) {
     if (pass === 'first') return k.has('first strike') || k.has('double strike');
     return !firstPass || !k.has('first strike') || k.has('double strike');
   };
+  // "Each creature you control assigns combat damage equal to its toughness rather than its power." (Huatli, the Sun's Heart)
+  const dmgPower = (o) => { const pt = ptOf(game, o); return (staticsOf(game, o.controller).some((s) => s.assignToughness) ? pt.toughness : pt.power) || 0; };
   for (const pass of passes) {
     const gone = new Set(all.filter(dead).map((o) => o.uid)); // died in the first pass: deal nothing now
     for (const a of atk) {
       if (gone.has(a.uid) || !strikes(a, pass)) continue;
-      const power = ptOf(game, a).power || 0;
+      const power = dmgPower(a);
       if (power <= 0) continue;
       const blockers = blockersOf.get(a.uid).filter((b) => !gone.has(b.uid) && b.zone === 'battlefield');
       if (!a.blocked) { hit(a, power); continue; }
@@ -318,7 +324,7 @@ export function autoDamage(game) {
     for (const list of blockersOf.values()) for (const b of list) {
       if (gone.has(b.uid) || !strikes(b, pass)) continue;
       const a = game.objects.get(b.blocking);
-      const power = ptOf(game, b).power || 0;
+      const power = dmgPower(b);
       if (a && !gone.has(a.uid)) toCreature(b, a, power);
     }
   }
@@ -400,14 +406,18 @@ function applyDamage(game, p, next, { mode, first }) {
   let extra = '';
   if (first && mode === 'auto') {
     for (const [pid, n] of Object.entries(next.lifelink)) { const t = game.playerById(pid); if (t && !t.lost) t.life += lifeGained(game, pid, n); }
+    // toxic N: combat damage to a player also gives them N poison counters ({ toxic: n } in the creature's script)
+    for (const d of next.bySource || []) { const x = game.objects.get(d.uid), tox = x ? scriptOf(game, x)?.toxic || 0 : 0, t = game.playerById(d.player); if (tox > 0 && t && !t.lost) t.poison = (t.poison || 0) + tox; }
     for (const [pid, by] of Object.entries(next.cmd)) {
       const t = game.playerById(pid);
       if (t) for (const [cid, n] of Object.entries(by)) t.commanderDamage[cid] = (t.commanderDamage[cid] || 0) + n;
     }
     // "Whenever ~ deals combat damage to a player"; and the monarch passes to whoever hit them
     for (const d of next.dealers || []) record(game, { type: 'combatDamageDealt', uid: d.uid, controller: d.controller });
+    // a creature dealt damage to a player or planeswalker (Vraska, Swarm's Eminence; her Assassin)
+    for (const h of next.hits || []) record(game, { type: 'creatureHits', ...h });
     // "Whenever one or more creatures you control deal combat damage to a player" (Jace, Cunning Castaway): once per controller
-    for (const pid of new Set((next.bySource || []).map((d) => d.controller))) record(game, { type: 'combatDamagePlayers', controller: pid });
+    for (const pid of new Set((next.bySource || []).map((d) => d.controller))) record(game, { type: 'combatDamagePlayers', controller: pid, uids: [...new Set((next.bySource || []).filter((d) => d.controller === pid).map((d) => d.uid))] });
     if (next.bySource?.length) record(game, { type: 'combatDamageHits', hits: next.bySource.map((d) => ({ uid: d.uid, controller: d.controller, player: d.player, n: d.n, snap: game.objects.get(d.uid) })) });
     for (const d of next.bySource || []) {
       record(game, { type: 'combatDamagePlayer', uid: d.uid, controller: d.controller, player: d.player, n: d.n });

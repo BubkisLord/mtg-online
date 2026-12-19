@@ -21,6 +21,7 @@ export const emptyPlayerZones = () => ({ library: [], hand: [], graveyard: [], c
 
 export function zoneList(game, zone, pid) {
   if (SHARED_ZONES.includes(zone)) return game.zones[zone];
+  if (zone === 'phased') return (game.zones.phased ||= []); // phased out (phasing.js)
   const z = game.zones.byPlayer[pid];
   if (!z || !PLAYER_ZONES.includes(zone)) throw new Error(`no zone ${zone} for ${pid}`);
   return z[zone];
@@ -43,12 +44,14 @@ export function canSee(game, obj, pid) {
   if (obj.revealUntil > Date.now()) return true;
   if (pid && obj.revealedTo.includes(pid)) return true;
   if (pid && game.playerById(pid)?.peek?.uids.includes(obj.uid)) return true;
-  if (obj.zone === 'hand') return pid === obj.owner;
+  if (obj.zone === 'hand') return pid === obj.owner || handOpenTo(game, obj.owner, pid);
   // a library is hidden, except a top card revealed by a static (Oracle of Mul Daya, Courser of Kruphix)
   if (obj.zone === 'library') return game.zones.byPlayer[obj.owner]?.library[0] === obj.uid && (revealsTop(game, obj.owner) || (pid === obj.owner && seesTop(game, pid)));
   if (obj.faceDown) return pid != null && (pid === obj.owner || pid === obj.controller);
   return true;
 }
+// "Your opponents play with their hands revealed" (Inzerva, Master of Insights' emblem): an emblem static of the viewer's
+export const handOpenTo = (game, owner, pid) => !!pid && pid !== owner && (game.playerById(pid)?.emblems || []).some((e) => (e.static || []).some((s) => s.opponentsHandsRevealed));
 // Players (not spectators) who may see it: used to address the private half of an event.
 export const seersOf = (game, obj) => game.players.filter((p) => canSee(game, obj, p.id)).map((p) => p.id);
 
@@ -87,6 +90,8 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
   }
   // "If that creature would die this turn, exile it instead" (effects.js exileIfDies, until end of turn)
   if (from === 'battlefield' && to === 'graveyard' && old.temp?.exileIfDies) to = 'exile';
+  // "If a creature an opponent controls would die, exile it instead" (Garruk, Veiled Butcher): { oppCreaturesExiled: true }
+  if (from === 'battlefield' && to === 'graveyard' && !old.ability && allStatics(game).some((s) => s.oppCreaturesExiled && s.controller !== old.controller) && characteristics(game, old).creature) to = 'exile';
   // What it was, for triggers ("when this dies") and morbid: read before it leaves.
   const was = (from === 'battlefield' || to === 'battlefield') && !old.ability ? characteristics(game, old) : null;
   if (old.ability) { removeObject(game, old); return { obj: null, old }; } // an ability leaving the stack just ends
@@ -137,7 +142,8 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
       // a planeswalker enters with its printed loyalty
       const card = game.card(obj.card);
       const printed = card?.faces?.[obj.face || 0] ?? card; // the face it enters as (a battle's loyalty and defence are on its face)
-      if (/\bPlaneswalker\b/.test(printed?.type || '') && /^\d+$/.test(String(printed.loyalty ?? ''))) { obj.counters.loyalty = Number(printed.loyalty); obj.loyaltySet = true; }
+      if (/\bPlaneswalker\b/.test(printed?.type || '') && /^\d+$/.test(String(printed.loyalty ?? ''))) { obj.counters.loyalty = Math.max(0, Number(printed.loyalty) - (from === 'stack' && old.compleatedLife ? (old.compleatedLife === true ? 2 : old.compleatedLife) : 0)); obj.loyaltySet = true; } // compleated: two fewer if life was paid (sandbox.js)
+      if (obj.token?.loyalty != null && /\bPlaneswalker\b/.test(printed?.type || '')) { obj.counters.loyalty = obj.token.loyalty; obj.loyaltySet = true; } // a copy that enters with loyalty X (casualty, Ob Nixilis)
       // a battle enters with its printed defence, protected by an opponent its controller chooses
       // (rule 310.11a; `enter.protector`, picked as it's cast), else the next one in turn order
       if (/\bBattle\b/.test(printed?.type || '') && /^\d+$/.test(String(printed.defense ?? ''))) {
@@ -169,6 +175,7 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
       }
     }
   }
+  if (to === 'exile' && from !== to && game.turn && !old.ability) game.turn.exiled = true; // "if a card was put into exile this turn" (Ashiok, Wicked Manipulator)
   if (was && from !== to) {
     const now = obj && to === 'battlefield' ? characteristics(game, obj) : was;
     const creature = to === 'battlefield' ? now.creature : was.creature;
@@ -442,6 +449,8 @@ export function releaseControl(game, which) {
 }
 
 export function clearEndOfTurn(game) {
+  // "until end of turn" kept on the player as an emblem (Sorin, Vampire Lord's −8; Saheeli, the Gifted's +1)
+  for (const p of game.players || []) if (p.emblems?.some((e) => e.untilEot)) p.emblems = p.emblems.filter((e) => !e.untilEot);
   releaseControl(game, (x) => x.stolen.until === 'eot' || (x.stolen.until?.pid === game.turn?.active && (game.turn?.number ?? 0) > x.stolen.until.after)); // 'eot', or { pid, after }: "until the end of your next turn"
   for (const uid of game.zones.battlefield) {
     const o = game.objects.get(uid);
@@ -458,8 +467,10 @@ export function searchOptions(game, pid, spec) {
   const fits = zoneList(game, 'library', pid).filter((u) => {
     const line = game.card(game.objects.get(u).card)?.type || '';
     return words.every((w) => new RegExp(`\\b${w}\\b`).test(line)) && (!spec.anyOf || spec.anyOf.some((w) => new RegExp(`\\b${w}\\b`).test(line)))
+      && (!spec.named || game.card(game.objects.get(u).card)?.name === spec.named) // "a card named Nissa's Chosen"
       && (spec.mvLe == null || manaValueOf(game, game.objects.get(u)) <= spec.mvLe) // "with mana value X or less"
-      && (spec.mvEq == null || manaValueOf(game, game.objects.get(u)) === spec.mvEq); // "with mana value equal to …" (Vivien on the Hunt)
+      && (spec.mvEq == null || manaValueOf(game, game.objects.get(u)) === spec.mvEq) // "with mana value equal to …" (Vivien on the Hunt)
+      && (!spec.colorsAny || (game.card(game.objects.get(u).card)?.colors || []).some((c) => spec.colorsAny.includes(c))); // "a blue or black creature card" (Kaito Shizuki's emblem)
   });
   const seen = new Map();
   const key = (u) => (spec.diffNames ? game.cardName(game.objects.get(u)) : game.objects.get(u).card); // "with different names": one option per name
@@ -469,7 +480,9 @@ export function searchOptions(game, pid, spec) {
 }
 export const searchWords = (spec) => {
   const n = spec.n || 1;
-  const what = spec.anyOf ? [String(spec.type || '').toLowerCase(), spec.anyOf.join(', ').replace(/, ([^,]+)$/, ' or $1')].filter(Boolean).join(' ') : String(spec.type || 'card').toLowerCase();
+  if (spec.named) return `a card named ${spec.named}`;
+  let what = spec.anyOf ? [String(spec.type || '').toLowerCase(), spec.anyOf.join(', ').replace(/, ([^,]+)$/, ' or $1')].filter(Boolean).join(' ') : String(spec.type || 'card').toLowerCase();
+  if (spec.colorsAny) what = `${spec.colorsAny.map((c) => ({ W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green' })[c]).join(' or ')} ${what}`;
   const mv = (spec.mvEq != null ? ` with mana value ${spec.mvEq}` : '') + (spec.diffNames ? ' with different names' : '');
   return n > 1 ? `up to ${n} ${what} cards${mv}` : `${/^[aeiou]/i.test(what) ? 'an' : 'a'} ${what} card${mv}`;
 };

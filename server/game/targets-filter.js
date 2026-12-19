@@ -124,6 +124,7 @@ export function matches(game, filter, target, ctx = {}) {
     if (q === 'withX') { if (!/\{X\}/.test(game.card(o.card)?.cost || '')) return false; continue; } // "a spell with {X} in its mana cost"
     if (q === 'colorless') { if (colorsOf(game, o).length) return false; continue; }
     if (q === 'colored') { if (!colorsOf(game, o).length) return false; continue; } // "one or more colors" (All Is Dust)
+    if (q === 'multicolored') { if (colorsOf(game, o).length < 2) return false; continue; } // "target multicolored card" (Jared Carthalion)
     if (q === 'blockedWithLegend') { if (!game.turn?.blockedWithLegend?.[o.uid]) return false; continue; } // You Cannot Pass!
     if (q === 'notCommander') { if (o.isCommander) return false; continue; }
     // mentor: "target attacking creature with lesser power" (than the source)
@@ -217,6 +218,7 @@ export function countOf(game, spec, ctx = {}) {
     const src = game.objects.get(ctx.source);
     return (src?.zone === 'battlefield' ? src.counters?.[kind] : (ctx.event?.counters || ctx.event?.snap?.counters)?.[kind]) || 0;
   }
+  if (spec === 'instantSorceryCastThisTurn') return game.turn?.instantSorceryCast?.[ctx.controller] || 0; // Ral, Leyline Prodigy
   if (spec === 'lifeGainedThisTurn') return game.playerById(ctx.controller)?.lifeGainedThisTurn || 0; // "the amount of life you gained this turn"
   // "its power" in a leaves-the-battlefield trigger: as it last was
   if (spec === 'eventPower') { const s = ctx.event?.snap; return s ? Math.max(0, characteristics(game, s).power ?? 0) : 0; }
@@ -229,6 +231,8 @@ export function countOf(game, spec, ctx = {}) {
   if (spec === 'eventMv') { const s = game.objects.get(ctx.event?.uid); return s ? manaValueOf(game, s) : 0; }
   // "the number of instant and sorcery cards in that player's graveyard" (The Mouth of Sauron): the target player's
   if (spec === 'targetGraveyardSpells') { const t = (ctx.targets || []).find((x) => game.playerById(x)); return t ? (game.zones.byPlayer[t]?.graveyard || []).filter((u) => /\b(Instant|Sorcery)\b/.test(typeLine(game, game.objects.get(u)))).length : 0; }
+  // "Target opponent loses 2 life for each creature card in their graveyard" (Liliana, Death Mage −7)
+  if (spec === 'targetGraveyardCreatures') { const t = (ctx.targets || []).find((x) => game.playerById(x)); return t ? (game.zones.byPlayer[t]?.graveyard || []).filter((u) => /\bCreature\b/.test(typeLine(game, game.objects.get(u)))).length : 0; }
   // "for each artifact that player controls" (Cavern-Hoard Dragon): the player the event is about
   if (spec === 'eventPlayerArtifacts') { const pid = ctx.event?.player; return game.zones.battlefield.filter((u) => { const o = game.objects.get(u); return o.controller === pid && hasType(typeLine(game, o), 'Artifact'); }).length; }
   // "equal to the damage dealt to target opponent this turn" (Knollspine Dragon)
@@ -253,6 +257,7 @@ export function countOf(game, spec, ctx = {}) {
   if (spec === 'targetYours') { const o = game.objects.get(ctx.targets?.[0]); return o?.zone === 'battlefield' && o.controller === ctx.controller ? 1 : 0; }
   if (spec === 'lastRoll') return game.lastRoll?.result || 0; // "equal to the result" (effects.js rollDie)
   if (spec === 'eventN') return ctx.event?.n || 0; // "that many": the trigger's count (cards discarded)
+  if (spec === 'cardsDrawnThisTurn') return game.turn?.drawn?.[ctx.controller] || 0; // "for each card you've drawn this turn" (Niko Aris)
   if (spec === 'commanderCasts') return game.playerById(ctx.controller)?.commanderCasts || 0; // "the number of times it's been cast from the command zone"
   // "a card for each tapped creature target player controls" (Tamiyo, the Moon Sage)
   if (spec === 'targetPlayerTappedCreatures') { const t = (ctx.targets || []).find((x) => typeof x === 'string' && game.playerById(x)); return t ? game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => o.controller === t && o.tapped && live(game, o).creature).length : 0; }

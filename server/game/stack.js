@@ -15,6 +15,7 @@ import { isPermanentType, castFaces, afterSpell } from './mana.js';
 import { scriptFor, resolveScripted, targetedPart } from './effects.js';
 import { legalTargets } from './targets.js';
 import { settle, ask } from './triggers.js';
+import { restartGame } from './restart.js';
 
 export const HOLD_MS = 30000;
 const MAX_RESOLVES = 100; // a guard: nothing at the table should resolve more than this in one go
@@ -31,6 +32,7 @@ function windowPlayers(game, o, now) {
 export function syncStack(game, now = Date.now()) {
   if (game.phase !== 'playing') { game.priority = null; return; }
   for (let i = 0; i < MAX_RESOLVES; i++) {
+    if (game.restartPending && !resolvingWait(game)) { restartGame(game); return; } // Karn Liberated −14 (restart.js)
     // A spell or ability partway through resolving (waiting on a scry, a choice) finishes first: what
     // triggered meanwhile goes on the stack after it, not on top of it (rule 603.3), which would strand it.
     if (resolvingWait(game)) { if (!game.priority?.step) game.priority = null; return; }

@@ -38,6 +38,10 @@ export const TOKENS = {
     types: 'Token Artifact — Mutagen', text: '{1}, {T}, Sacrifice this token: Put a +1/+1 counter on target creature. Activate only as a sorcery.',
     script: { activated: [{ cost: '{1}, {T}, sacrifice', speed: 'sorcery', target: 'creature', text: '{1}, {T}, Sacrifice: Put a +1/+1 counter on target creature.', do: [{ addCounter: 1 }] }] },
   },
+  Shard: {
+    types: 'Token Enchantment — Shard', text: '{2}, Sacrifice this token: Scry 1, then draw a card.',
+    script: { activated: [{ cost: '{2}, sacrifice', text: '{2}, Sacrifice: Scry 1, then draw a card.', do: [{ scry: 1 }, { draw: 1 }] }] },
+  },
   Clue: {
     types: 'Token Artifact — Clue', text: '{2}, Sacrifice this token: Draw a card.',
     script: { activated: [{ cost: '{2}, sacrifice', text: '{2}, Sacrifice: Draw a card.', do: [{ draw: 1 }] }] },

@@ -1,7 +1,7 @@
 // What one receiver is sent: stateFor(pid) and the event filter. This is the only place game state
 // leaves the server, so it is where hidden information is stripped: other players' hands, every
 // library's order and contents, face-down identities, seat tokens, and other players' peeks.
-import { canSee, isHiddenZone, zoneList, creatureTypesOf, cloneOptions } from './zones.js';
+import { canSee, handOpenTo, isHiddenZone, zoneList, creatureTypesOf, cloneOptions } from './zones.js';
 import { modeCount } from './sandbox.js';
 import { isAway, stopsOf, toDiscard } from './turns.js';
 import { castableFor, manaSources, landsElsewhereFor } from './mana.js';
@@ -169,7 +169,7 @@ function readState(game, pid, { spectator = false } = {}) {
     const z = game.zones.byPlayer[p.id];
     if (!z) continue;
     byPlayer[p.id] = {
-      hand: p.id === me ? [...z.hand] : null,
+      hand: p.id === me || handOpenTo(game, p.id, me) ? [...z.hand] : null,
       graveyard: [...z.graveyard], command: [...z.command],
       libraryTop: visible(z.library),
     };

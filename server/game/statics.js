@@ -16,6 +16,16 @@ import { characteristics } from './layers.js';
 // "you gain that much life plus 1" (Bilbo), then "you gain twice that much life instead" (Boon Reflection), once per such permanent
 export const lifeGained = (game, pid, n) => { if (!(n > 0)) return n; if (game.players.some((q) => q.id !== pid && !q.lost && staticsOf(game, q.id).some((s) => s.opponentsCantGainLife))) return 0; /* Tibalt, Rakish Instigator */ const st = staticsOf(game, pid); return (n + st.reduce((k, s) => k + (s.lifeGainPlus || 0), 0)) * 2 ** st.filter((s) => s.lifeGainDouble).length; };
 
+// "If another red source you control would deal damage to a permanent or player, it deals that much damage plus 1
+// to that permanent or player instead." (Jaya, Venerated Firemage: { redSourcePlus: 1 }); `pid` controls the source
+export const redPlus = (game, src, pid, n) => {
+  if (!(n > 0) || !src || pid == null) return n;
+  const st = staticsOf(game, pid).filter((s) => s.redSourcePlus && s.source !== src.uid);
+  if (!st.length) return n;
+  const colors = src.zone === 'battlefield' || src.zone === 'stack' ? characteristics(game, src).colors : game.card(src.card)?.colors;
+  return (colors || []).includes('R') ? n + st.reduce((k, s) => k + s.redSourcePlus, 0) : n;
+};
+
 // Every static ability of the permanents a player controls: [{ ...ability, source: uid, name }].
 export function staticsOf(game, pid) {
   const out = [];
@@ -44,7 +54,9 @@ export function landsAllowed(game, pid) {
 
 // The permanent that lets this player play lands from `from` ('graveyard' | 'libraryTop'), or null.
 export function landsFromSource(game, pid, from) {
-  return staticsOf(game, pid).find((s) => s.playLandsFrom === from) || null;
+  return staticsOf(game, pid).find((s) => s.playLandsFrom === from)
+    || (from === 'graveyard' && (game.playerById(pid)?.emblems || []).flatMap((e) => (e.static || []).map((s) => ({ ...s, source: null, name: e.from }))).find((s) => s.playLandsFrom === from)) // an emblem (Wrenn and Realmbreaker)
+    || null;
 }
 
 // May this player look at the top card of their library any time (Augur of Autumn, Realmwalker)?

@@ -61,7 +61,8 @@ test('Elspeth Resplendent: +1 a counter and a keyword counter; −3 a small perm
   const { g: g2, a: a2 } = playing();
   const e2 = walker(g2, a2.id, 'Elspeth Resplendent', 5);
   const lib = zone(g2, a2.id, 'library');
-  const top = lib.find((v) => obj(g2, v).card === T.ref('Grizzly Bears'));
+  // (with some shuffles every Grizzly Bears is in the opening hand: put one back)
+  const top = lib.find((v) => obj(g2, v).card === T.ref('Grizzly Bears')) ?? (() => { const h = T.toHand(g2, a2.id, 'Grizzly Bears'); g2.act(a2.id, { type: 'move', uid: h, to: 'library' }); return lib.find((v) => obj(g2, v).card === T.ref('Grizzly Bears')); })();
   lib.splice(lib.indexOf(top), 1); lib.unshift(top);
   const size = lib.length;
   use(g2, a2.id, e2, -3);
