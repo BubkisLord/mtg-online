@@ -28,7 +28,7 @@ import { dungeonsSba, venture as ventureStep } from './dungeons.js';
 // A battle with no defence left is defeated (rule 704.5v); a Siege then casts its back face.
 const DEFEATED = 'is defeated';
 export const isSiege = (game, o) => { const c = game.card(o?.card); return !!c && c.faces?.length > 1 && /\bSiege\b/.test(c.faces[0]?.type || c.type || ''); };
-import { parseCost, solve, manaSources, sourcesFor, applyPayment, poolFor, costText, isLandType, payLife } from './mana.js';
+import { parseCost, solve, manaSources, sourcesFor, applyPayment, poolFor, costText, isLandType, payLife, timingProblem, castFaces } from './mana.js';
 
 const MAX_SETTLE = 50;
 // Riot gained from somewhere else (Domri, Chaos Bringer's mana): "enters with your choice of a +1/+1 counter or haste"
@@ -606,8 +606,18 @@ function checkObjectIf(game, c, ctx) {
   if (c.hiddenCards) return (game.objects.get(ctx.source)?.hidden || []).some((u) => game.objects.get(u)?.zone === 'exile'); // "if there are cards exiled with it"
   if (c.greatestPowerYou) { const pw = (x) => characteristics(game, x).power || 0; const all = game.zones.battlefield.map((u) => game.objects.get(u)).filter((x) => characteristics(game, x).creature); const best = Math.max(0, ...all.map(pw)); return all.some((x) => x.controller === me && pw(x) === best); }
   if (c.kicked) return (game.objects.get(ctx.source)?.kicked || 0) > 0; // "if it was kicked"
+  if (c.notKicked) return !((game.objects.get(ctx.source)?.kicked || 0) > 0); // "If this spell was kicked, instead …": the unkicked part
   if (c.foretold !== undefined) return (game.objects.get(ctx.source)?.foretold === true) === !!c.foretold; // "If this spell was foretold"
   if (c.blockerWithout) { const b = game.objects.get(ctx.event?.blocker); return !!b && !hasKeyword(game, b, c.blockerWithout); } // Flanking: "a creature without flanking blocks it"
+  if (c.graveyardSize != null) return (game.zones.byPlayer[me]?.graveyard || []).length >= c.graveyardSize; // Threshold
+  if (c.graveyardCount) return countOf(game, c.graveyardCount.count, { controller: me, source: ctx.source }) >= c.graveyardCount.n; // Spell mastery
+  if (c.delirium != null) { // Delirium: card types among the cards in your graveyard
+    const types = new Set();
+    for (const u of game.zones.byPlayer[me]?.graveyard || []) for (const t of (game.card(game.objects.get(u)?.card)?.type || '').split(' — ')[0].split(' ')) if (/^(Artifact|Battle|Creature|Enchantment|Instant|Kindred|Tribal|Land|Planeswalker|Sorcery)$/.test(t)) types.add(t === 'Tribal' ? 'Kindred' : t);
+    return types.size >= c.delirium;
+  }
+  if (c.handAtMost != null) return (game.zones.byPlayer[me]?.hand || []).length <= c.handAtMost; // Hellbent
+  if (c.handAtLeast != null) return (game.zones.byPlayer[me]?.hand || []).length >= c.handAtLeast;
   if (c.castFrom) return game.objects.get(ctx.source)?.castFrom === c.castFrom; // "If this spell was cast from exile"
   if (c.graveyardAtLeast != null) return zoneList(game, 'graveyard', me).length >= c.graveyardAtLeast; // "If there are five or more cards in your graveyard" (Jace, Vryn's Prodigy)
   if (c.selfDealt != null) { const s = game.objects.get(ctx.source); return !!s && s.dealt?.turn === game.turn?.number && s.dealt.n >= c.selfDealt; } // "If Chandra has dealt 3 or more damage this turn"
@@ -947,6 +957,8 @@ export function parseAbilityCost(cost) {
 export function activationProblem(game, p, o, def) {
   // Foretell: during your turn (Cosmos Charger: any player's turn)
   if (def.foretell && game.turn?.active !== p.id && !allStatics(game).some((s) => s.foretellAnyTurn && s.controller === p.id)) return 'foretell only during your turn';
+  // Suspend: any time you could cast the card
+  if (def.suspend && o.zone === 'hand') { const card = game.card(o.card); const late = card && timingProblem(game, p.id, card, castFaces(card)[0]); if (late) return `suspend only ${late}`; }
   if (def.from === 'hand') return o.zone === 'hand' && o.owner === p.id ? null : 'only from your hand';
   if (def.from === 'graveyard' && !(o.zone === 'graveyard' && o.owner === p.id)) return 'only from your graveyard';
   if (def.from !== 'graveyard' && o.controller !== p.id) return 'it is not yours';
@@ -1100,6 +1112,12 @@ export function activate(game, p, a) {
     if (obj) obj.foretold = game.turn?.number ?? 0;
     game.emit('foretell', { uid: obj?.uid, text: `${p.name} foretold a card (exiled face down).` }, { by: p.id });
     record(game, { type: 'foretold', uid: obj?.uid, pid: p.id });
+    return;
+  }
+  if (ab.def.suspend) { // suspend: a special action; exiled face up with its time counters
+    const { obj } = moveObject(game, o, 'exile', { by: p.id, quiet: true });
+    if (obj) { obj.suspended = true; obj.counters = { ...(obj.counters || {}), time: ab.def.suspend }; }
+    game.emit('suspend', { uid: obj?.uid, text: `${p.name} suspended ${game.cardName(obj || o)} with ${ab.def.suspend} time counter${ab.def.suspend === 1 ? '' : 's'}.` }, { by: p.id });
     return;
   }
   if (ab.def.turnFaceUp) { // morph: a special action, so nothing goes on the stack

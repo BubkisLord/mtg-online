@@ -216,7 +216,8 @@ export const SANDBOX = {
     const rebound = transformed || (o.zone === 'exile' && (reboundNow(game, o, p.id) || freeFromExile(game, o, p.id))) // rebound, Hideaway, a Siege's back face: free
       || (o.zone === 'hand' && o.playableBy?.fromHand && o.playableBy.pid === p.id && o.playableBy.turn === game.turn?.number) // Rishkar's Expertise
       || freeYard; // Goblin Dark-Dwellers: free from a graveyard
-    const late = rebound || (a.alt === 'miracle' && o.miracle === game.turn?.number) ? null : timingProblem(game, p.id, card, f);
+    const madnessCast = o.zone === 'exile' && o.madness != null && o.madness === game.turn?.number && o.owner === p.id && !rebound; // cast for its madness cost, at any time
+    const late = rebound || madnessCast || (a.alt === 'miracle' && o.miracle === game.turn?.number) ? null : timingProblem(game, p.id, card, f);
     // "You may cast this spell as though it had flash if you pay {2} more to cast it." (Rout): { flashCost: '{2}' }
     const flashExtra = late && !a.anyway && to === 'stack' ? scriptFor(game, o, face)?.flashCost || null : null;
     if (late && !a.anyway && !flashExtra) throw new GameError(`${name} can be cast ${late}`);
@@ -225,10 +226,10 @@ export const SANDBOX = {
     const alts = altCostsFor(game, p.id, card, o);
     let alt = null, webSlung = null;
     const foretoldCast = o.zone === 'exile' && o.foretold != null && o.owner === p.id && !rebound; // cast for its foretell cost
-    if (a.alt != null || foretoldCast || (o.zone === 'graveyard' && !freeYard && alts.some((x) => x.from === 'graveyard'))) {
-      alt = alts.find((x) => x.alt === (a.alt ?? (foretoldCast ? 'foretell' : null) ?? alts.find((y) => y.from === 'graveyard')?.alt ?? 'flashback'));
+    if (a.alt != null || foretoldCast || madnessCast || (o.zone === 'graveyard' && !freeYard && alts.some((x) => x.from === 'graveyard'))) {
+      alt = alts.find((x) => x.alt === (a.alt ?? (foretoldCast ? 'foretell' : madnessCast ? 'madness' : null) ?? alts.find((y) => y.from === 'graveyard')?.alt ?? 'flashback'));
       if (!alt) throw new GameError(`${name} has no ${a.alt} cost`);
-      if ((alt.from === 'exile') !== (o.zone === 'exile' && alt.alt === 'foretell')) throw new GameError(alt.from === 'exile' ? `${name} is cast for its foretell cost once it's foretold` : `${name} is cast from your hand`);
+      if ((alt.from === 'exile') !== (o.zone === 'exile' && (alt.alt === 'foretell' || alt.alt === 'madness'))) throw new GameError(alt.from === 'exile' ? `${name} is cast for its ${alt.alt} cost from exile` : `${name} is cast from your hand`);
       if (alt.alt === 'foretell' && !alt.ok) throw new GameError(`${name} can't be cast the turn you foretold it`);
       if (alt.from !== 'exile' && (alt.from === 'graveyard') !== (o.zone === 'graveyard')) throw new GameError(alt.from === 'graveyard' ? `${name} is cast with ${alt.alt} from your graveyard` : `${name} is cast for its ${alt.alt} cost from your hand`);
       if (alt.alt === 'flashback' && scriptFor(game, o, face)?.flashbackExileX && zoneList(game, 'graveyard', p.id).filter((u) => u !== o.uid).length < x) throw new GameError(`${name}: exile X cards from your graveyard as you cast it (you have too few for X=${x})`);
@@ -432,7 +433,8 @@ export const SANDBOX = {
     if (obj && to === 'stack') obj.castFrom = from; // "if this spell was cast from exile"
     if (obj && alt?.alt === 'foretell') obj.foretold = true; // "if this spell was foretold"
     if (obj && alt?.alt === 'escape') obj.escaped = true; // "escapes with …" (zones.js)
-    if (obj && kicked) obj.kicked = kicked;
+    if (obj && kicked && kicker?.buyback) obj.buyback = true; // paid its buyback cost: back to hand as it resolves (mana.js afterSpell)
+    else if (obj && kicked) obj.kicked = kicked;
     if (obj && phyLife && /^Compleated\b/m.test(card?.text || '')) obj.compleatedLife = /For each \{[A-Z]\/P\} paid with life/i.test(card?.text || '') ? phyLife : 2; // Nissa, Ascended Animist: two fewer for each one paid with life; compleated: "If life was paid, this planeswalker enters with two fewer loyalty counters."
     if (obj && sacWas && to === 'stack') obj.sacrificed = [sacWas];
     if (obj && (alt?.alt === 'flashback' || alt?.alt === 'aftermath' || alt?.alt === 'harmonize')) obj.flashback = true; // exiled as it leaves the stack
@@ -441,6 +443,7 @@ export const SANDBOX = {
     if (obj && alt?.alt === 'dash') obj.dashed = true; // haste, and back to hand at the next end step (zones.js)
     if (obj && exileAfterFree) obj.exileAfter = true; // "If that spell would be put into your graveyard, exile it instead"
     // Rebound: cast from a hand, it's exiled as it resolves (effects.js / stack.js)
+    if (obj && to === 'stack' && o.suspendCast) obj.suspendCast = true; // a creature cast with suspend has haste (zones.js)
     if (obj && to === 'stack' && from === 'hand' && (card?.keywords || []).some((k) => /^rebound$/i.test(k))) obj.rebound = true;
     // "When you next cast an instant or sorcery spell from your hand this turn, it gains rebound." (p.reboundNext: that turn)
     if (obj && to === 'stack' && from === 'hand' && p.reboundNext === game.turn?.number && /\b(Instant|Sorcery)\b/.test(f?.type || '')) { obj.rebound = true; delete p.reboundNext; }

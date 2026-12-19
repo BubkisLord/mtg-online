@@ -54,6 +54,10 @@ export const KEYWORDS = {
     glossary: 'ward', rules: 'trigger',
     triggers: [{ on: 'becomesTargetOfOpponent', text: 'Ward: counter it unless its controller pays.', do: [{ ward: true }] }],
   },
+  // Vanishing N / Fading N: it enters with N time (fade) counters (zones.js); each of your upkeeps one comes off.
+  // Vanishing: with the last one gone, sacrifice it. Fading: when none can come off, sacrifice it. (effects.js counterTimer)
+  vanishing: { glossary: 'vanishing', rules: 'trigger', entersWithN: 'time', triggers: [{ on: 'yourUpkeep', text: 'Vanishing: remove a time counter; when the last is removed, sacrifice it.', do: [{ counterTimer: 'vanishing' }] }] },
+  fading: { glossary: 'fading', rules: 'trigger', entersWithN: 'fade', triggers: [{ on: 'yourUpkeep', text: "Fading: remove a fade counter; if you can't, sacrifice it.", do: [{ counterTimer: 'fading' }] }] },
   // Combat keywords with triggers (triggers.js withKeywordN reads the number after the keyword into "$N")
   exalted: { glossary: 'exalted', rules: 'trigger', triggers: [{ on: 'creatureYouControlAttacks', if: { attackedAlone: true }, text: 'Exalted: a creature you control attacks alone, so it gets +1/+1 until end of turn.', do: [{ pump: [1, 1], to: 'eventObject' }] }] },
   bushido: { glossary: 'bushido', rules: 'trigger', triggers: ['blocks', 'becomesBlocked'].map((on) => ({ on, n: true, text: 'Bushido: it gets +N/+N until end of turn as it blocks or becomes blocked.', do: [{ pump: ['$N', '$N'], to: 'self' }] })) },
@@ -113,6 +117,18 @@ export const KEYWORDS = {
   delve: { glossary: 'delve', rules: 'casting' },
   // Improvise: tap artifacts to help pay, each paying {1} (the same convoke action)
   improvise: { glossary: 'improvise', rules: 'casting' },
+  // Suspend N—{cost}: from your hand, any time you could cast it, exile it with N time counters (a special
+  // action, triggers.js). Each of your upkeeps takes one off; with the last gone you cast it free (turns.js,
+  // as rebound does), and a creature cast this way has haste.
+  suspend: {
+    glossary: 'suspend', rules: 'activated',
+    fromHand: (text) => {
+      const m = /^Suspend (\d+)—((?:\{[^}]+\})+)/m.exec(text || '');
+      return m ? { cost: m[2], from: 'hand', suspend: Number(m[1]), text: `Suspend ${m[1]}—${m[2]}: exile it with ${m[1]} time counter${m[1] === '1' ? '' : 's'}; cast it free when the last is removed.`, do: [] } : null;
+    },
+  },
+  // Madness: discarded, it's exiled instead (zones.js), and castable from exile for its madness cost that turn, at any time (mana.js, sandbox.js)
+  madness: { glossary: 'madness', rules: 'casting', alt: (text) => altCost(text, 'Madness'), from: 'exile', if: 'madness' },
   // Retrace: cast it from your graveyard for its mana cost, discarding a land card as well (mana.js altCostsFor, sandbox.js)
   retrace: { glossary: 'retrace', rules: 'casting', alt: (text) => (/^Retrace\b/m.test(text || '') ? { cost: 'own', discardLand: true } : null), from: 'graveyard', if: 'landInHand' },
   flashback: { glossary: 'flashback', rules: 'casting', alt: (text) => altCost(text, 'Flashback'), from: 'graveyard' },
@@ -155,6 +171,14 @@ export const KEYWORDS = {
   ...Object.fromEntries(['Plains', 'Island', 'Swamp', 'Mountain', 'Forest'].map((t) => [`${t.toLowerCase()}cycling`, { glossary: 'landcycling', rules: 'activated', fromHand: (text) => cycle(text, `${t}cycling`, { search: { type: t, to: 'hand' } }, `Search for a ${t} card, put it into your hand.`) }])),
   // Encore {cost}: from your graveyard, exile it: a token copy for each opponent that attacks them
   // this turn, with haste, sacrificed at the next end step (effects.js encore). Sorcery speed.
+  // Unearth {cost}: from the graveyard at sorcery speed, back with haste; exiled at the next end step or as it leaves (effects.js unearth)
+  unearth: {
+    glossary: 'unearth', rules: 'activated',
+    fromGraveyard: (text) => {
+      const m = /^Unearth ((?:\{[^}]+\})+)/m.exec(text || '');
+      return m ? { cost: m[1], from: 'graveyard', speed: 'sorcery', text: `Unearth ${m[1]}: return it to the battlefield with haste; exile it at the next end step or if it would leave.`, do: [{ unearth: true }] } : null;
+    },
+  },
   encore: {
     glossary: 'encore', rules: 'activated',
     fromGraveyard: (text) => {

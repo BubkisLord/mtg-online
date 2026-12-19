@@ -91,6 +91,11 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
   }
   // "If that creature would die this turn, exile it instead" (effects.js exileIfDies, until end of turn)
   if (from === 'battlefield' && to === 'graveyard' && old.temp?.exileIfDies) to = 'exile';
+  // Madness: "If you discard this card, discard it into exile" (castable from there this turn: mana.js, sandbox.js)
+  let madness = false;
+  if (from === 'hand' && to === 'graveyard' && !old.token && /^Madness\b/m.test(game.card(old.card)?.text || '')) { to = 'exile'; madness = true; }
+  // Unearth: "If it would leave the battlefield, exile it instead of putting it anywhere else."
+  if (from === 'battlefield' && to !== 'exile' && old.unearthed) to = 'exile';
   // "If a creature an opponent controls would die, exile it instead" (Garruk, Veiled Butcher): { oppCreaturesExiled: true }
   if (from === 'battlefield' && to === 'graveyard' && !old.ability && allStatics(game).some((s) => s.oppCreaturesExiled && s.controller !== old.controller) && characteristics(game, old).creature) to = 'exile';
   // What it was, for triggers ("when this dies") and morbid: read before it leaves.
@@ -158,15 +163,19 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
           game.emit('protector', { uid: obj.uid, pid: prot.id, text: `${game.playerName(prot.id)} protects ${game.cardName(obj)}.` }, { by: null, manual: false });
         }
       }
+      // Vanishing N / Fading N: it enters with N time (fade) counters (keywords.js entersWithN)
+      for (const m of (game.card(obj.card)?.text || '').matchAll(/^(Vanishing|Fading) (\d+)/gm)) if (!obj.token) putCounters(game, obj, m[1] === 'Fading' ? 'fade' : 'time', Number(m[2]), obj.controller);
       if (scriptOf(game, obj)?.entersPrepared) obj.prepared = true; // "This creature enters prepared."
       // Escape: "This creature escapes with two +1/+1 counters on it."
       if (obj.escaped) { const m = /escapes with (an?|one|two|three|four|five|\d+) (\+1\/\+1|[a-z]+) counters? on it/i.exec(game.card(obj.card)?.text || ''); if (m) putCounters(game, obj, m[2], ({ a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5 })[m[1].toLowerCase()] || Number(m[1]) || 1, obj.controller); }
       for (const [kind, v] of Object.entries(scriptOf(game, obj)?.entersWith || {})) {
         // Read ahead: the chapter chosen (1 to its last), and the chapters below it never trigger
         if (v === 'chapter') { const last = scriptOf(game, obj)?.saga?.last || 1; obj.readAhead = Math.max(1, Math.min(last, Number(enter?.chapter) || 1)); putCounters(game, obj, kind, obj.readAhead, obj.controller); continue; }
-        const n = v && typeof v === 'object' ? countOf(game, v.forEach, { controller: obj.controller, source: obj.uid }) * (v.times || 1) : v === 'X' || v === 'X2' ? (from === 'stack' ? (old.x || 0) * (v === 'X2' ? 2 : 1) : 0) : v === 'kicked' ? (from === 'stack' ? old.kicked || 0 : 0) : v === 'colorsSpent' ? (from === 'stack' ? old.colorsSpent || 0 : 0) : v;
+        const n = v?.ifKicked != null ? (from === 'stack' && old.kicked ? v.ifKicked : 0) : v && typeof v === 'object' ? countOf(game, v.forEach, { controller: obj.controller, source: obj.uid }) * (v.times || 1) : v === 'X' || v === 'X2' ? (from === 'stack' ? (old.x || 0) * (v === 'X2' ? 2 : 1) : 0) : v === 'kicked' ? (from === 'stack' ? old.kicked || 0 : 0) : v === 'colorsSpent' ? (from === 'stack' ? old.colorsSpent || 0 : 0) : v;
         if (n) putCounters(game, obj, kind, n, obj.controller);
       }
+      if (from === 'stack' && old.suspendCast) obj.keywordsKept = [...new Set([...(obj.keywordsKept || []), 'haste'])]; // suspend
+      if (from === 'stack' && old.kicked && scriptOf(game, obj)?.kickedKeywords) obj.keywordsKept = [...new Set([...(obj.keywordsKept || []), ...scriptOf(game, obj).kickedKeywords])]; // "If it was kicked, it enters … with first strike"
       if (from === 'stack' && old.opalCounters) putCounters(game, obj, '+1/+1', old.opalCounters, obj.controller); // Opal Palace's mana
       // "Each other creature you control enters with an additional +1/+1 counter on it" (a static's `entersWith`)
       for (const st of allStatics(game)) {
@@ -209,6 +218,10 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
   if (from === 'battlefield' && old.earthbent && obj && (to === 'graveyard' || to === 'exile')) {
     const back = moveObject(game, obj, 'battlefield', { by: null, controller: obj.owner }).obj;
     if (back) back.tapped = true;
+  }
+  if (madness && obj) { // Madness: castable from exile for its madness cost this turn; otherwise it goes to the graveyard (turns.js)
+    obj.madness = game.turn?.number ?? 0;
+    game.emit?.('note', { uid: obj.uid, text: `${game.cardName(obj)} was discarded into exile: ${game.playerName(obj.owner)} may cast it for its madness cost this turn.` }, { by: null, manual: false });
   }
   return { obj, old };
 }

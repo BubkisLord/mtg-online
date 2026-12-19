@@ -146,7 +146,7 @@ export async function castCard(ctx, uid, { to = 'stack', manual = false, anyway 
         const n = clamp(Math.floor(Number(r.n) || 0), 0, f.kicker.max);
         if (n) action.kicked = n;
       } else {
-        const k = await ui.choose(`Kick ${f.name}?`, [{ label: `Kicked (+${f.kicker.cost})`, value: 'yes', primary: true }, { label: 'Not kicked', value: 'no' }, { label: 'Cancel', value: null }], { card: uid });
+        const k = f.kicker.buyback ? await ui.choose(`Pay buyback for ${f.name}?`, [{ label: `Buyback (+${f.kicker.cost})`, value: 'yes', primary: true }, { label: 'No buyback', value: 'no' }, { label: 'Cancel', value: null }], { card: uid }) : await ui.choose(`Kick ${f.name}?`, [{ label: `Kicked (+${f.kicker.cost})`, value: 'yes', primary: true }, { label: 'Not kicked', value: 'no' }, { label: 'Cancel', value: null }], { card: uid });
         if (!k) return;
         if (k === 'yes') action.kicked = true;
       }

@@ -1389,6 +1389,16 @@ export const EFFECTS = {
     return out.join(', ') || null;
   },
   // Sacrifice the permanent this ability belongs to.
+  // Vanishing and Fading (keywords.js): a counter off each upkeep; out of them, it's sacrificed
+  counterTimer(game, ctx, how) {
+    const o = game.objects.get(ctx.source);
+    if (!o || o.zone !== 'battlefield') return null;
+    const kind = how === 'fading' ? 'fade' : 'time';
+    const n = o.counters?.[kind] || 0;
+    if (n > 0) { o.counters[kind] = n - 1; if (!o.counters[kind]) delete o.counters[kind]; }
+    if ((how === 'fading' && n === 0) || (how === 'vanishing' && n === 1)) { moveObject(game, o, 'graveyard', { by: null, quiet: true, sacrifice: true }); return `${game.cardName(o)} was sacrificed (${how})`; }
+    return n > 0 ? `${game.cardName(o)}: a ${kind} counter came off (${n - 1} left)` : null;
+  },
   sacrifice(game, ctx) {
     const o = game.objects.get(ctx.source);
     if (!o || o.zone !== 'battlefield' || o.controller !== ctx.controller) return null;
@@ -1970,6 +1980,18 @@ export const EFFECTS = {
     return `${p.name} put ${game.cardName(o)} into their hand from the command zone`;
   },
   // "{1}{B}: Return this card from your graveyard to the battlefield (tapped)": { selfFromGraveyard: 'tapped' | true }
+  // Unearth: "Return this card from your graveyard to the battlefield. It gains haste. Exile it at the beginning
+  // of the next end step or if it would leave the battlefield." (zones.js moveObject sends it to exile)
+  unearth(game, ctx) {
+    const o = game.objects.get(ctx.source);
+    if (!o || o.zone !== 'graveyard') return null;
+    const { obj } = moveObject(game, o, 'battlefield', { by: null, quiet: true, controller: o.owner });
+    if (!obj) return null;
+    obj.unearthed = true;
+    obj.keywordsKept = [...new Set([...(obj.keywordsKept || []), 'haste'])];
+    (game.delayed ||= []).push({ step: 'end', afterTurn: -1, controller: ctx.controller, card: null, do: [{ exileUid: obj.uid }], text: `Unearth: exile ${game.cardName(obj)}` });
+    return `${game.cardName(obj)} was unearthed: it has haste, and it's exiled at the next end step`;
+  },
   selfFromGraveyard(game, ctx, v) {
     const o = game.objects.get(ctx.source);
     if (!o || o.zone !== 'graveyard') return null;
@@ -2646,7 +2668,7 @@ export function resolveScripted(game, o, script, spellName, { ask }) {
   if (obj && o.rebound && !o.flashback) obj.reboundBy = { pid: o.controller, after: game.turn?.number ?? 0 };
   if (obj && after === 'exile') obj.adventureBy = o.owner;
   if (obj && after === 'library') shuffleLibrary(game, o.owner);
-  const where = obj ? (after === 'exile' ? 'into exile on an adventure (its creature can be cast from there)' : after === 'library' ? `into ${game.playerName(o.owner)}'s library, shuffled` : to === 'exile' ? `into exile${o.flashback ? ' (flashback)' : o.rebound ? ' (rebound: castable free in the next upkeep)' : ''}` : `into ${game.playerName(o.owner)}'s graveyard`) : '(a copy: it ceases to exist)';
+  const where = obj ? (after === 'hand' ? `back to ${game.playerName(o.owner)}'s hand (buyback)` : after === 'exile' ? 'into exile on an adventure (its creature can be cast from there)' : after === 'library' ? `into ${game.playerName(o.owner)}'s library, shuffled` : to === 'exile' ? `into exile${o.flashback ? ' (flashback)' : o.rebound ? ' (rebound: castable free in the next upkeep)' : ''}` : `into ${game.playerName(o.owner)}'s graveyard`) : '(a copy: it ceases to exist)';
   const text = r.fizzled ? `${spellName} has no legal target left, so it does nothing and goes ${where}.`
     : `${spellName} resolved${done.length ? ` (${done.join(', ')})` : ''} and went ${where}.`;
   game.emit('resolve', { uid: o.uid, newUid: obj?.uid ?? null, to, scripted: true, fizzled: r.fizzled, text }, { by: null, manual: false });
