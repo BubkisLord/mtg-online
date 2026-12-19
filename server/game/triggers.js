@@ -13,6 +13,7 @@
 //
 // A choice: { id, pid, kind, prompt, options: [{ value, label, card? }], min, max, resume }.
 // Its controller answers with the `choose` action.
+import { abilityIf } from './abilities.js';
 import { GameError } from './errors.js';
 import { moveObject, newObject, removeObject, zoneList, searchPut, graveyardPut, exileCountered } from './zones.js';
 import { runEffect, EFFECTS, regenStops, orHand } from './effects.js';
@@ -390,7 +391,7 @@ function collectNow(game, ev, memo) {
     each('youCopySpell', (x, t) => x.controller === ev.pid && !!spell && [].concat(t.spell).some((f) => matches(game, f, spell, { source: x.uid, controller: x.controller })));
   }
   if (ev.type === 'cast') {
-    if (game.turn) { game.turn.spellsCast = { ...(game.turn.spellsCast || {}), [ev.pid]: ((game.turn.spellsCast || {})[ev.pid] || 0) + 1 }; if (ev.noncreature) game.turn.noncreatureCast = { ...(game.turn.noncreatureCast || {}), [ev.pid]: true }; const sp = game.objects.get(ev.uid); if (sp && /\b(?:Instant|Sorcery)\b/.test(characteristics(game, sp).type || '')) game.turn.instantSorceryCast = { ...(game.turn.instantSorceryCast || {}), [ev.pid]: ((game.turn.instantSorceryCast || {})[ev.pid] || 0) + 1 }; } // instantSorceryCast: Ral, Leyline Prodigy
+    if (game.turn) { game.turn.spellsCast = { ...(game.turn.spellsCast || {}), [ev.pid]: ((game.turn.spellsCast || {})[ev.pid] || 0) + 1 }; if (ev.noncreature) game.turn.noncreatureCast = { ...(game.turn.noncreatureCast || {}), [ev.pid]: true }; else game.turn.creatureCast = { ...(game.turn.creatureCast || {}), [ev.pid]: true }; const sp = game.objects.get(ev.uid); if (sp && /\b(?:Instant|Sorcery)\b/.test(characteristics(game, sp).type || '')) game.turn.instantSorceryCast = { ...(game.turn.instantSorceryCast || {}), [ev.pid]: ((game.turn.instantSorceryCast || {})[ev.pid] || 0) + 1 }; } // instantSorceryCast: Ral, Leyline Prodigy
     each('youCastNoncreature', (x) => x.controller === ev.pid && ev.noncreature);
     each('youCast', (x) => x.controller === ev.pid);
     // "When you cast this spell" (Sauron, Lord of the Rings)
@@ -537,6 +538,7 @@ export function checkIf(game, cond, ctx) {
 function checkObjectIf(game, c, ctx) {
   const me = ctx.controller;
   const count = (f) => game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => matches(game, f, o, { controller: me, source: ctx.source })).length;
+  if (c.ability) return abilityIf(game, c.ability, ctx); // lane C conditions (abilities.js)
   if (c.control) return count(c.control) >= (c.n ?? 1);
   // Field of the Dead: "if you control seven or more lands with different names"
   if (c.differentNames) return new Set(game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => matches(game, c.differentNames.filter, o, { controller: me, source: ctx.source })).map((o) => game.cardName(o))).size >= c.differentNames.n;
@@ -1150,7 +1152,7 @@ export function activate(game, p, a) {
   const discardName = discard && game.cardName(discard);
   if (discard) { moveObject(game, discard, 'graveyard', { by: p.id, quiet: true }); record(game, { type: 'discard', pid: p.id, card: discard.card }); record(game, { type: 'discards', pid: p.id, n: 1 }); }
   if (c.discard) { moveObject(game, o, 'graveyard', { by: p.id, quiet: true }); record(game, { type: 'discard', pid: p.id, card }); record(game, { type: 'discards', pid: p.id, n: 1 }); }
-  if (c.exile && o.zone === 'graveyard') moveObject(game, o, 'exile', { by: p.id, quiet: true });
+  if (c.exile && (o.zone === 'graveyard' || o.zone === 'battlefield')) moveObject(game, o, 'exile', { by: p.id, quiet: true }); // "Exile ~" as a cost (Hanged Executioner) or from the graveyard (encore)
   game.emit('activate', { uid: o.uid, pid: p.id, text: `${p.name} ${c.discard ? `discarded ${name}` : c.exile ? `exiled ${name} from their graveyard` : `activated ${name}'s ability`}${c.sacrifice ? ' (sacrificing it)' : ''}${fodder ? ` (${ab.def.bounceCost ? 'returning' : 'sacrificing'} ${fodderName}${ab.def.bounceCost ? ' to hand' : ''})` : ''}${discard ? ` (discarding ${discardName})` : ''}${crew ? ` (tapping ${crew.map((x) => game.cardName(x)).join(', ')})` : ''}${tapFor ? ` (tapping ${tapFor.map((x) => game.cardName(x)).join(', ')})` : ''}${ab.def.text ? `: ${ab.def.text}` : ''}${ab.def.manual ? ' (not automated: carry it out by hand when it resolves)' : ''}.` }, { by: p.id });
   const st = putAbility(game, { source: o.uid, card, controller: p.id, def: ab.def, kind: 'activated', targets, name });
   if (cost.x) st.x = x;

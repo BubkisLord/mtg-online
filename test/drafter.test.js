@@ -34,7 +34,8 @@ test('target phrases', () => {
   for (const [s, f] of Object.entries(cases)) assert.equal(targetPhrase(s)?.filter, f, s);
   assert.equal(targetPhrase('up to two target creatures').upTo, 2);
   assert.deepEqual(targetPhrase('target instant or sorcery card from your graveyard'), { filter: 'card.instantOrSorcery.yourGraveyard', upTo: null });
-  for (const s of ['target creature with flying', 'each creature']) assert.equal(targetPhrase(s), null, s);
+  assert.deepEqual(targetPhrase('target creature with flying'), { filter: 'creature.flying', upTo: null });
+  for (const s of ['each creature']) assert.equal(targetPhrase(s), null, s);
 });
 
 test('sentence templates', () => {
@@ -183,7 +184,7 @@ test('statics: anthems, granted keywords, equipment; activated abilities', () =>
   assert.deepEqual(st('White creatures you control have flying and vigilance.'), [{ grant: ['flying', 'vigilance'], filter: 'creature.you.white' }]);
   assert.deepEqual(st('Equipped creature gets +2/+0.\nEquip {1}', 'Artifact — Equipment'), [{ anthem: [2, 0], filter: 'creature.equipped' }]);
   assert.equal(st('Nontoken creatures you control get +1/+1.'), undefined, 'not a subtype');
-  assert.equal(st('Commander creatures you control get +2/+2.'), undefined);
+  assert.deepEqual(st('Commander creatures you control get +2/+2.'), [{ anthem: [2, 2], filter: 'creature.you.commander' }]);
   const act = draftScript(card('Test Rock', 'Artifact', '{T}: Add {C}{C}.\n{2}, {T}, Sacrifice this artifact: Draw two cards.')).activated;
   assert.deepEqual(act, [{ cost: '{2}, {T}, sacrifice', do: [{ draw: 2 }], text: '{2}, {T}, Sacrifice Test Rock: Draw two cards.' }]);
   const cover = draftScript(card('Cover', 'Artifact', '{2}, Sacrifice this artifact: Target player draws a card.')).activated[0];

@@ -99,9 +99,12 @@ export function matches(game, filter, target, ctx = {}) {
     if (q === 'withCounter') { if (!Object.values(o.counters || {}).some((n) => n > 0)) return false; continue; }
     if (q === 'withPlusCounter') { if (!(o.counters?.['+1/+1'] > 0)) return false; continue; }
     if (q === 'withMinusCounter') { if (!(o.counters?.['-1/-1'] > 0)) return false; continue; } // Liliana, Death Wielder
+    if (q === 'monstrous') { if (!o.monstrous) return false; continue; } // "as long as ~ is monstrous"
+    if (q === 'blocking') { if (!o.blocking) return false; continue; }
     if (q === 'attackingOrBlocking') { if (!o.attacking && !o.blocking) return false; continue; }
     if (q === 'basic') { if (!hasType(line, 'Basic')) return false; continue; }
     if (q === 'yourGraveyard') { if (o.zone !== 'graveyard' || o.owner !== ctx.controller) return false; continue; }
+    if (q === 'opponentsGraveyard') { if (o.zone !== 'graveyard' || o.owner === ctx.controller) return false; continue; } // "in your opponents' graveyards"
     if (COLOR[q]) { if (!colorsOf(game, o).includes(COLOR[q])) return false; continue; }
     const non = /^non(.+)$/.exec(q);
     if (non) {

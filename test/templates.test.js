@@ -33,10 +33,10 @@ test('the new wording drafts: surveil, modes, sacrifice costs, reductions, Fog, 
 });
 
 test('the preview is told how much runs, whether it was read from the text, and the lines left by hand', () => {
-  const h = scriptInfo(db.named('Bloodtithe Harvester'));
+  const h = scriptInfo(db.named("Shuri's Fabricator"));
   assert.equal(h.status, 'partial');
   assert.equal(h.drafted, true);
-  assert.ok(h.manual.some((l) => /^\{T\}, Sacrifice this creature/.test(l)), 'the line it can\'t run');
+  assert.ok(h.manual.some((l) => /^\{6\}, \{T\}: Return target artifact card/.test(l)), 'the line it can\'t run');
   assert.deepEqual(scriptInfo(db.named('Grizzly Bears')), { status: 'full' });
 });
 
