@@ -206,8 +206,9 @@ test('Song of Eärendil: draw, then a Treasure and a Bird, then flying counters'
   const { g, a, b } = playing();
   lands(g, a.id, 'Forest', 'Forest', 'Island', 'Island', 'Island');
   const bears = put(g, a.id, 'Grizzly Bears');
-  const hand = zone(g, a.id, 'hand').length;
-  cast(g, a.id, 'Song of Eärendil'); resolveAll(g);
+  const song = toHand(g, a.id, 'Song of Eärendil'); // (the opening hand may already hold it)
+  const hand = zone(g, a.id, 'hand').length - 1;
+  cast(g, a.id, 'Song of Eärendil', { uid: song }); resolveAll(g);
   if (g.stateFor(a.id).peek) g.act(a.id, { type: 'peekDone' });
   resolveAll(g);
   assert.equal(zone(g, a.id, 'hand').length, hand + 2);

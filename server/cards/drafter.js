@@ -1525,7 +1525,9 @@ function draftScriptX(card) {
     let m;
     // Kicker and multikicker: paid as it's cast (mana.js kickerOf); what it does is in the other lines.
     if (/^(?:Multi)?[Kk]icker (?:\{[^}]+\})+$/.test(line)) { script.kicker = true; continue; }
-    if (/^Buyback (?:\{[^}]+\})+$/.test(line)) continue; // Buyback: paid like kicker (mana.js kickerOf); it returns to hand as it resolves
+    if (/^Buyback (?:\{[^}]+\})+$/.test(line)) continue;
+    // Offspring {cost}: paid like kicker (mana.js kickerOf); then a 1/1 token copy as it enters
+    if (!spell && /^Offspring (?:\{[^}]+\})+$/.test(line)) { (script.triggers ||= []).push({ on: 'etb', if: { kicked: true }, text: 'Offspring — When this creature enters, if its offspring cost was paid, create a 1/1 token copy of it.', do: [{ copyToken: 1, to: 'self', pt: [1, 1] }] }); did = true; continue; } // Buyback: paid like kicker (mana.js kickerOf); it returns to hand as it resolves
     // Escalate: paid for each mode chosen beyond the first (sandbox.js): mana, tapping a creature, a discard or life
     if (script.modes && (m = /^Escalate(?: ((?:\{[^}]+\})+)|—(Tap an untapped creature you control|Discard a card|Pay (\d+) life))\.?$/.exec(line))) {
       script.escalate = m[1] ? { mana: m[1] } : m[3] ? { life: Number(m[3]) } : /^Tap/.test(m[2]) ? { tap: 'creature' } : { discard: 1 };

@@ -14,7 +14,7 @@ import { characteristics } from '../server/game/layers.js';
 
 const CARDS = JSON.parse(fs.readFileSync(`${FIXTURES}/templates-c.json`, 'utf8'));
 const db = new CardDB(buildIndex([...oracleFixture(), ...CARDS]));
-const T = table({ ...Object.fromEntries(CARDS.map((c) => [c.name, 2])), 'Grizzly Bears': 8, 'Lightning Bolt': 4, Bonesplitter: 2, Forest: 10, Swamp: 10, Mountain: 10 }, db);
+const T = table({ ...Object.fromEntries(CARDS.map((c) => [c.name, 2])), 'Grizzly Bears': 8, 'Lightning Bolt': 4, Bonesplitter: 2, Forest: 10, Swamp: 10, Mountain: 10, Plains: 8 }, db);
 const { playing, obj, put, resolveAll } = T;
 const pass = (g) => { for (let i = 0; i < 20 && g.zones.stack.length; i++) for (const p of g.players) if (g.zones.stack.length) { try { g.act(p.id, { type: 'pass' }); } catch { /* */ } } };
 const settle = (g) => { for (let i = 0; i < 4; i++) { resolveAll(g); pass(g); } resolveAll(g); };
@@ -140,4 +140,30 @@ test('Protection from black: White Knight blocks a black attacker and takes none
   settle(g);
   assert.ok(g.zones.battlefield.includes(wk), 'alive');
   assert.ok(!obj(g, wk).damage, 'no damage marked');
+});
+
+// ── Evasion keywords the engine already read, now drafted as keywords: shadow, horsemanship, landwalk; Offspring ──
+const attackWith = (g, p, u, at) => { g.act(p.id, { type: 'nextStep', to: 'attackers' }); g.act(p.id, { type: 'attack', uid: u, target: at }); g.act(p.id, { type: 'declareAttackers' }); settle(g); };
+
+test('Shadow, horsemanship and swampwalk: blocked only as their rules allow', () => {
+  for (const [name, why] of [['Dauthi Marauder', /shadow/], ['Shu Cavalry', /horsemanship/], ['Bog Raiders', /swampwalk/]]) {
+    const { g, a, b } = playing();
+    const atk = put(g, a.id, name);
+    const bear = put(g, b.id, 'Grizzly Bears');
+    put(g, b.id, 'Swamp');
+    attackWith(g, a, atk, b.id);
+    assert.throws(() => g.act(b.id, { type: 'block', uid: bear, attacker: atk }), why, name);
+  }
+});
+
+test('Offspring: paid, Intrepid Rabbit also makes a 1/1 token copy of itself', () => {
+  const { g, a } = playing();
+  for (let i = 0; i < 4; i++) put(g, a.id, 'Plains');
+  T.cast(g, a.id, 'Intrepid Rabbit', { kicked: true });
+  for (let i = 0; i < 6; i++) { settle(g); const c = g.choices?.[0]; if (!c) break; g.act(c.pid, { type: 'choose', id: c.id, values: [c.options[0].value] }); }
+  const copies = g.zones.battlefield.filter((u) => g.cardName(obj(g, u)).startsWith('Intrepid Rabbit'));
+  assert.equal(copies.length, 2);
+  const tok = copies.map((u) => obj(g, u)).find((o) => o.token);
+  assert.ok(tok);
+  assert.deepEqual(tok.token.pt, [1, 1], 'a 1/1');
 });

@@ -58,6 +58,11 @@ export const KEYWORDS = {
   // Vanishing: with the last one gone, sacrifice it. Fading: when none can come off, sacrifice it. (effects.js counterTimer)
   vanishing: { glossary: 'vanishing', rules: 'trigger', entersWithN: 'time', triggers: [{ on: 'yourUpkeep', text: 'Vanishing: remove a time counter; when the last is removed, sacrifice it.', do: [{ counterTimer: 'vanishing' }] }] },
   fading: { glossary: 'fading', rules: 'trigger', entersWithN: 'fade', triggers: [{ on: 'yourUpkeep', text: "Fading: remove a fade counter; if you can't, sacrifice it.", do: [{ counterTimer: 'fading' }] }] },
+  // Evasion read in combat (combat.js evasion): shadow, horsemanship, landwalk. Devoid: the card's colours are already none.
+  shadow: { glossary: 'shadow', rules: 'static' },
+  horsemanship: { glossary: 'horsemanship', rules: 'static' },
+  ...Object.fromEntries(['plainswalk', 'islandwalk', 'swampwalk', 'mountainwalk', 'forestwalk', 'desertwalk'].map((k) => [k, { glossary: 'landwalk', rules: 'static' }])),
+  devoid: { glossary: 'devoid', rules: 'static' },
   // Protection from …: what it names can't target, damage or block it (protection.js)
   protection: { glossary: 'protection', rules: 'static' },
   // Combat keywords with triggers (triggers.js withKeywordN reads the number after the keyword into "$N")
