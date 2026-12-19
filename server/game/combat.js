@@ -24,7 +24,7 @@ const MAX_DAMAGE = 999;
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 // ---------- what a creature is: asked of the layers (layers.js) ----------
-import { isCreature, keywordsOf, hasKeyword, ptOf, characteristics, ringBearerOf, scriptOf, pacified } from './layers.js';
+import { isCreature, keywordsOf, hasKeyword, ptOf, characteristics, ringBearerOf, scriptOf, pacified, faceOf } from './layers.js';
 const isArtifact = (game, o) => /\bArtifact\b/.test(characteristics(game, o).type);
 const colorsOf = (game, o) => characteristics(game, o).colors || [];
 export { isCreature, keywordsOf, hasKeyword, ptOf };
@@ -252,7 +252,7 @@ export function autoDamage(game) {
     ((out.dmgBy ||= {})[o.uid] ||= {})[src.controller] = ((out.dmgBy[o.uid] || {})[src.controller] || 0) + n; // Grothama
     taken.set(o.uid, (taken.get(o.uid) || 0) + n);
     if (kw.get(src.uid).has('deathtouch')) touched.add(o.uid);
-    if (kw.get(src.uid).has('wither')) (out.wither ||= {})[o.uid] = (out.wither[o.uid] || 0) + n; // as -1/-1 counters
+    if (kw.get(src.uid).has('wither') || kw.get(src.uid).has('infect')) (out.wither ||= {})[o.uid] = (out.wither[o.uid] || 0) + n; // as -1/-1 counters
     dealt(src, n);
   };
   const toPlayer = (src, pid, n) => {
@@ -260,7 +260,8 @@ export function autoDamage(game) {
     // "Until your next turn, if that creature would deal combat damage to one of your opponents, it deals triple that damage to that player instead." (Jeska, Thrice Reborn)
     if (n > 0) n *= 3 ** (src.untilTurn || []).filter((e) => e.tripleToOpponents && e.pid !== pid).length;
     if (n <= 0 || muted(src) || playerShielded(game, pid, n)) return;
-    out.players[pid] = (out.players[pid] || 0) + n;
+    if (kw.get(src.uid).has('infect')) (out.infect ||= {})[pid] = (out.infect[pid] || 0) + n; // infect: poison counters, not life (applied once, below)
+    else out.players[pid] = (out.players[pid] || 0) + n;
     (out.bySource ||= []).push({ uid: src.uid, controller: src.controller, player: pid, n });
     (out.hits ||= []).push({ uid: src.uid, controller: src.controller, player: pid, deathtouch: kw.get(src.uid).has('deathtouch') });
     if (src.isCommander && src.commanderId) { out.cmd[pid] ||= {}; out.cmd[pid][src.commanderId] = (out.cmd[pid][src.commanderId] || 0) + n; }
@@ -362,6 +363,13 @@ function readAssign(game, a) {
   return out;
 }
 
+// Toxic N: a script's { toxic: n }, else the number after a "Toxic" keyword in its text (one or the other, never both)
+function toxicOf(game, x) {
+  const n = scriptOf(game, x)?.toxic;
+  if (n) return n;
+  if (!hasKeyword(game, x, 'toxic')) return 0;
+  return Number(/^Toxic (\d+)/m.exec(faceOf(game, x).text || '')?.[1] || 1);
+}
 // Deal (or re-deal) combat damage: everything moves by the difference from what was dealt before.
 function applyDamage(game, p, next, { mode, first }) {
   const c = game.combat;
@@ -410,7 +418,9 @@ function applyDamage(game, p, next, { mode, first }) {
     delete c.hurt;
     for (const [pid, n] of Object.entries(next.lifelink)) { const t = game.playerById(pid); if (t && !t.lost) t.life += lifeGained(game, pid, n); }
     // toxic N: combat damage to a player also gives them N poison counters ({ toxic: n } in the creature's script)
-    for (const d of next.bySource || []) { const x = game.objects.get(d.uid), tox = x ? scriptOf(game, x)?.toxic || 0 : 0, t = game.playerById(d.player); if (tox > 0 && t && !t.lost) t.poison = (t.poison || 0) + tox; }
+    for (const d of next.bySource || []) { const x = game.objects.get(d.uid), tox = x ? toxicOf(game, x) : 0, t = game.playerById(d.player); if (tox > 0 && t && !t.lost) t.poison = (t.poison || 0) + tox; }
+    // infect: the damage to players was poison counters
+    for (const [pid, n] of Object.entries(next.infect || {})) { const t = game.playerById(pid); if (t && !t.lost) t.poison = (t.poison || 0) + n; }
     for (const [pid, by] of Object.entries(next.cmd)) {
       const t = game.playerById(pid);
       if (t) for (const [cid, n] of Object.entries(by)) t.commanderDamage[cid] = (t.commanderDamage[cid] || 0) + n;

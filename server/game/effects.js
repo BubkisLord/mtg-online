@@ -256,6 +256,12 @@ export function dealDamage(game, srcObj, t, n, ctx) {
     if (sheltered(p.id, null)) return `${n} damage to ${p.name} is prevented`;
     if (playerShielded(game, p.id, n)) return `${n} damage to ${p.name} is prevented`;
     n = cappedDamage(game, p.id, n);
+    if (srcObj && srcObj.zone === 'battlefield' && hasKeyword(game, srcObj, 'infect')) { // infect: poison counters instead of life loss
+      p.poison = (p.poison || 0) + n;
+      noteDealt(game, srcObj, n);
+      noteHit(game, srcObj, { player: p.id });
+      return `${n} damage to ${p.name} as poison counters (infect: ${p.poison})`;
+    }
     n = lifeFloored(game, p.id, n, p.life);
     p.life -= n;
     p.damageThisTurn = (p.damageThisTurn || 0) + n;
@@ -278,7 +284,7 @@ export function dealDamage(game, srcObj, t, n, ctx) {
     } else if (/\bBattle\b/.test(c.type) && !c.creature) { // damage to a battle takes off defence counters
       o.counters.defense = Math.max(0, (o.counters.defense || 0) - n);
       o.defenseSet = true;
-    } else if (srcObj && srcObj.zone === 'battlefield' && hasKeyword(game, srcObj, 'wither')) {
+    } else if (srcObj && srcObj.zone === 'battlefield' && (hasKeyword(game, srcObj, 'wither') || hasKeyword(game, srcObj, 'infect'))) {
       o.counters['-1/-1'] = (o.counters['-1/-1'] || 0) + n; // wither: -1/-1 counters instead of damage
       if (deathtouch) o.deathtouched = true;
     } else {
