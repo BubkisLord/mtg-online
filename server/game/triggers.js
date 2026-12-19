@@ -21,6 +21,7 @@ import { characteristics, scriptOf, lostAbilities, faceOf, hasKeyword, allStatic
 import { legalTargets, targetCount, targetName, targetWord, pickTargets, slotTargets, canTarget } from './targets.js';
 import { matches, countOf, handCardFits, withAmounts, manaValueOf } from './targets-filter.js';
 import { KEYWORDS } from '../cards/keywords.js';
+import { moreTriggers, checkMore } from './triggers-more.js';
 import { scriptByName } from '../cards/registry.js';
 import { demonstrated, copyTargeted } from './demonstrate.js';
 import { dungeonsSba, venture as ventureStep } from './dungeons.js';
@@ -321,6 +322,7 @@ function collectNow(game, ev, memo) {
       if (atk && !atk.temp?.becameBlocked) {
         (atk.temp ||= {}).becameBlocked = true;
         for (const t of triggersOf(game, atk)) if (t.on === 'becomesBlocked' && own(t, atk)) add(atk.uid, atk.card, atk.controller, t, { ...ev, subject: atk.uid, blocker: b.uid, defender: b.controller });
+        watchers('becomesBlocked', atk); // "Whenever a creature you control becomes blocked"
       }
     }
   }
@@ -477,6 +479,7 @@ function collectNow(game, ev, memo) {
       watchers('becomesTargetOfOpponent', o); // "Whenever a Dragon you control becomes the target of a spell or ability an opponent controls" (Thunderbreak Regent)
     }
   }
+  moreTriggers(game, ev, { each, watchers, add, own, triggersOf }); // lane B's events (triggers-more.js)
   // Conditions on the trigger itself (Mulldrifter's evoke sacrifice, "if you control an artifact").
   return out.filter((t) => checkIf(game, t.def.if, { source: t.source, controller: t.controller, event: t.event }));
 }
@@ -625,6 +628,8 @@ function checkObjectIf(game, c, ctx) {
   if (c.targetIs) { const so = game.objects.get(ctx.stackUid); const t = game.objects.get((ctx.targets || so?.resolving?.targets || so?.targets)?.[0]); return !!t && matches(game, c.targetIs, t, { controller: ctx.controller, source: ctx.source }); } // "If it's a Vampire" (Sorin, Imperious Bloodlord)
   if (c.targetCounters) { const so = game.objects.get(ctx.stackUid); const t = game.objects.get((ctx.targets || so?.resolving?.targets || so?.targets)?.[0]); return !!t && (t.counters?.[c.targetCounters.kind] || 0) >= c.targetCounters.n; } // "if that creature has three or more +1/+1 counters"
   if (c.selfCounters) return (game.objects.get(ctx.source)?.counters?.[c.selfCounters.kind] || 0) >= c.selfCounters.n; // station "N+"
+  const more = checkMore(game, c, ctx); // lane B's conditions (triggers-more.js)
+  if (more !== undefined) return more;
   throw new Error(`Unknown condition ${JSON.stringify(c)}`);
 }
 

@@ -125,6 +125,7 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
     if (to === 'battlefield' && from === 'stack' && old.hasteOnEntry != null && old.hasteOnEntry === game.turn?.number) obj.temp = { ...obj.temp, keywords: [...(obj.temp?.keywords || []), 'haste'] }; // "it gains haste until end of turn" said of a spell (Tyvar Kell's emblem)
     if (to === 'battlefield' && from === 'stack' && old.webSlung) obj.webSlung = old.webSlung; // "if it was cast using web-slinging" // "When ~ enters, create X tokens"
     if (to === 'battlefield' && from === 'stack' && old.colorsSpent) obj.colorsSpent = old.colorsSpent; // Converge
+    if (to === 'battlefield' && from === 'stack' && old.treasureMana) obj.treasureMana = true; // "if mana from a Treasure was spent to cast it"
     if (to === 'battlefield' && from === 'stack' && old.riot) obj.riot = true; // riot gained from Domri, Chaos Bringer's mana (triggers.js)
     if (to === 'battlefield' && from === 'stack' && old.manaSpent) obj.manaSpent = old.manaSpent; // "the amount of mana spent to cast it"
     if (to === 'battlefield' && from === 'stack' && old.escaped) obj.escaped = true; // "escapes with …", "if it escaped"
