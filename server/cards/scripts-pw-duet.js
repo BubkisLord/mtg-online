@@ -1396,4 +1396,31 @@ export const PW_SCRIPTS_DUET = {
     L(-4, '−4: Chandra deals 8 damage divided as you choose among any number of target creatures and/or planeswalkers.', { target: 'creature|planeswalker', upTo: 8, do: [{ damageSplit: 8 }] }),
   ] },
 
+
+  // ---- Duet batch 29
+  'Nahiri, the Lithomancer': { status: 'full', activated: [
+    L(2, '+2: Create a 1/1 white Kor Soldier creature token. You may attach an Equipment you control to it.', { do: [{ createToken: token('Kor Soldier', [1, 1], ['W'], 'Creature — Kor Soldier') }, { attachToCreated: true }] }),
+    L(-2, '−2: You may put an Equipment card from your hand or graveyard onto the battlefield.', { do: [{ artifactFromHandOrYard: 'Equipment' }] }),
+    L(-10, '−10: Create a colorless Equipment artifact token named Stoneforged Blade. It has indestructible, “Equipped creature gets +5/+5 and has double strike,” and equip {0}.', { do: [{ createToken: { name: 'Stoneforged Blade', pt: null, colors: [], types: 'Token Artifact — Equipment', keywords: ['Indestructible', 'Equip'], text: 'Indestructible\nEquipped creature gets +5/+5 and has double strike.\nEquip {0}', script: { static: [{ anthem: [5, 5], filter: 'creature.equipped' }, { grant: ['double strike'], filter: 'creature.equipped' }] } } }] }),
+  ] },
+
+  'Ral Zarek, Guest Lecturer': { status: 'full', activated: [
+    L(1, '+1: Surveil 2.', { do: [{ surveil: 2 }] }),
+    L(-1, '−1: Any number of target players each discard a card.', { target: 'player', upTo: 8, do: [{ discard: 1, to: 'target' }] }),
+    L(-2, '−2: Return target creature card with mana value 3 or less from your graveyard to the battlefield.', { target: 'card.creature.yourGraveyard.mvLe3', do: [{ reanimate: true }] }),
+    L(-7, '−7: Flip five coins. Target opponent skips their next X turns, where X is the number of coins that came up heads.', { target: 'opponent', do: [{ flipSkipTurns: 5 }] }),
+  ] },
+
+  'Ob Nixilis of the Black Oath': { status: 'full', activated: [
+    L(2, '+2: Each opponent loses 1 life. You gain life equal to the life lost this way.', { do: [{ drainEachOpponent: 1 }] }),
+    L(-2, '−2: Create a 5/5 black Demon creature token with flying. You lose 2 life.', { do: [{ createToken: token('Demon', [5, 5], ['B'], 'Creature — Demon', ['flying']) }, { loseLife: 2, to: 'you' }] }),
+    L(-8, '−8: You get an emblem with “{1}{B}, Sacrifice a creature: You gain X life and draw X cards, where X is the sacrificed creature’s power.”', { do: [emblem('{1}{B}, Sacrifice a creature: You gain X life and draw X cards, where X is the sacrificed creature’s power.', { static: [{ grantActivated: { cost: '{1}{B}', sacrificeCost: 'creature.you', text: '{1}{B}, Sacrifice a creature: You gain X life and draw X cards, where X is the sacrificed creature’s power. (from the emblem)', do: [{ gainLife: { forEach: 'sacrificedPower' } }, { draw: { forEach: 'sacrificedPower' } }] }, filter: 'creature.you' }] })] }),
+  ] },
+
+  'Vraska, Scheming Gorgon': { status: 'full', activated: [
+    L(2, '+2: Creatures you control get +1/+0 until end of turn.', { do: [{ pump: [1, 0], to: 'all:creature.you' }] }),
+    L(-3, '−3: Destroy target creature.', { target: 'creature', do: [{ destroy: true }] }),
+    L(-10, '−10: Until end of turn, creatures you control gain deathtouch and “Whenever this creature deals damage to an opponent, that player loses the game.”', { do: [{ vraskaDoom: true }] }),
+  ] },
+
 };
