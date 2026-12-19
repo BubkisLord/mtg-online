@@ -6,6 +6,7 @@
 import { GameError } from './errors.js';
 import { matches } from './targets-filter.js';
 import { hasKeyword, allStatics, characteristics } from './layers.js';
+import { protectedFrom } from './protection.js';
 
 // Words for "needs a … to target" messages.
 const WORD = {
@@ -24,7 +25,7 @@ export function targetWord(filter) {
 }
 
 // Can this target be chosen by `ctrl` (keywords that stop targeting)?
-function targetable(game, t, ctrl) {
+function targetable(game, t, ctrl, srcObj = null) {
   // "Your opponents and permanents your opponents control with hexproof can be the targets of spells and
   // abilities you control as though they didn't have hexproof" (Kaya, Bane of the Dead): { ignoreHexproof: true }
   const ignore = ctrl != null && allStatics(game).some((st) => st.ignoreHexproof && st.controller === ctrl);
@@ -33,6 +34,7 @@ function targetable(game, t, ctrl) {
   if (t.zone !== 'battlefield') return true;
   if (hasKeyword(game, t, 'shroud')) return false;
   if (hasKeyword(game, t, 'hexproof') && t.controller !== ctrl && !ignore) return false;
+  if (srcObj && protectedFrom(game, t, srcObj)) return false; // protection: not the target of what it names
   return true;
 }
 
@@ -49,7 +51,8 @@ export function legalTargets(game, src, part, controller = src.controller) {
   const ctx = { source: src.sourceUid || src.ability?.source || src.uid, controller, event: src.event || src.ability?.event };
   const kind = String(filter).split('.')[0];
   const out = [];
-  const ok = (t) => matches(game, filter, t, ctx) && targetable(game, t, controller);
+  const srcObj = game.objects.get(ctx.source) || null;
+  const ok = (t) => matches(game, filter, t, ctx) && targetable(game, t, controller, srcObj);
   if (kind === 'spell') {
     for (const uid of [...game.zones.stack].reverse()) if (uid !== src.uid && ok(game.objects.get(uid))) out.push(uid);
     return out;

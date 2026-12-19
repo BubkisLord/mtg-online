@@ -8,13 +8,14 @@ import { abilityStatic, abilityActivated, abilitySentence } from './drafter-abil
 import { KEYWORDS } from './keywords.js';
 import { parseManaAbilities, isFilterLine, spendOnly } from '../game/mana.js';
 import { TOKENS } from './tokens.js';
+import { normalizeTriggerLine, moreTriggerOn, moreCondition, moreSentence, morePart, cycledLine, moreRecipient } from './drafter-triggers.js';
 
 export const stripReminder = (line) => line.replace(/\s*\([^)]*\)/g, '').trim();
 // "Flying, vigilance" or "Ward {2}": every word a keyword the engine runs by itself.
 // Commander deckbuilding keywords (Partner, Partner—Character select, Partner with X, Friends forever,
 // Choose a Background, Doctor's companion): checked when the deck is built (decks/format.js), nothing in play
 const DECKBUILDING = /^(?:Partner(?:—[A-Za-z' -]+| with [^(]+?)?|Friends forever|Choose a Background|Doctor's companion)$/;
-export const KEYWORD_LINE = (line) => DECKBUILDING.test(stripReminder(line).trim()) || stripReminder(line).replace(/^Affinity for [A-Z][a-z]+s$/, 'Affinity for artifacts').replace(/^Ward—(?:\{[^}]+\})*(?:,? ?Pay \d+ life)?\.?$/, 'Ward').replace(/^Suspend \d+—(?:\{[^}]+\})+$/, 'Suspend').split(/,\s*/).every((w) => { const k = KEYWORDS[w.replace(/\s*(\{[^}]+\})+$/, '').replace(/ \d+$/, '').toLowerCase()]; return !!k && (!k.alt || ['foretell', 'flashback', 'retrace', 'madness'].includes(k.glossary)) && !k.activated && k.rules !== 'condition'; }); // foretell and flashback: wholly the engine's (keywords.js)
+export const KEYWORD_LINE = (line) => DECKBUILDING.test(stripReminder(line).trim()) || stripReminder(line).replace(/^Affinity for [A-Z][a-z]+s$/, 'Affinity for artifacts').replace(/^Ward—(?:\{[^}]+\})*(?:,? ?Pay \d+ life)?\.?$/, 'Ward').replace(/^Suspend \d+—(?:\{[^}]+\})+$/, 'Suspend').replace(/\b[Pp]rotection from (?:the )?[A-Za-z]+(?: and from (?:the )?[A-Za-z]+)*(?: and [A-Za-z]+)?/g, 'Protection').split(/,\s*/).every((w) => { const k = KEYWORDS[w.replace(/\s*(\{[^}]+\})+$/, '').replace(/ \d+$/, '').toLowerCase()]; return !!k && (!k.alt || ['foretell', 'flashback', 'retrace', 'madness'].includes(k.glossary)) && !k.activated && k.rules !== 'condition'; }); // foretell and flashback: wholly the engine's (keywords.js)
 // A mana ability the engine taps for (mana.js), with pain damage or "only with N lands" riders.
 export const MANA_LINE = (line) => {
   const l = stripReminder(line);
@@ -214,7 +215,7 @@ export function recipient(phrase, ctx = {}) {
     if (f && /^creature\b/.test(f)) return { to: `all:${f}` };
   }
   const tp = targetPhrase(p);
-  return tp ? { target: tp } : null;
+  return tp ? { target: tp } : moreRecipient(p, ctx);
 }
 // A recipient into a sentence result: { to } goes on each effect, a target on the sentence.
 const aimed = (r, effects) => (r.target ? { target: r.target, effects } : { effects: effects.map((e) => ({ ...e, to: r.to })) });
@@ -291,7 +292,9 @@ function withX(v) {
   if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, withX(x)]));
   return v;
 }
-export function sentence(s, ctx = {}) {
+// (lane B's sentences, drafter-triggers.js, when none of these read it)
+export function sentence(s, ctx = {}) { return sentence0(s, ctx) || moreSentence(s, ctx); }
+function sentence0(s, ctx = {}) {
   let m;
   // "Put a +1/+1 counter on each of up to two target creatures", "deals 3 damage to each of up to two
   // target creatures": the same as "… up to two target creatures" (each target gets it)
@@ -855,7 +858,8 @@ function singularPhrase(p) {
 }
 // "When ~ enters", "Whenever another Dragon you control enters or attacks", "Whenever equipped
 // creature dies" -> [{ on, who?, orSelf? }] or null.
-export function triggerOn(words) {
+export function triggerOn(words) { return triggerOn0(words) || moreTriggerOn(words, triggerOn0); }
+function triggerOn0(words) {
   const w = words.replace(/^[A-Z][A-Za-z' ]+ — /, '');
   if (FIXED[w]) return [{ on: FIXED[w] }];
   // "Whenever ~ becomes blocked", "Whenever ~ blocks or becomes blocked" (once, at its first blocker: triggers.js)
@@ -977,7 +981,8 @@ export function filterOf(phrase) {
   return [kind, ...quals].join('.');
 }
 // "if you control an artifact", "if you gained life this turn" -> a condition (triggers.js checkIf), or null.
-export function conditionOf(s) {
+export function conditionOf(s) { return conditionOf0(s) ?? moreCondition(s); }
+function conditionOf0(s) {
   let m;
   if (/^you control a creature with a \+1\/\+1 counter on it$/.test(s)) return { control: 'creature.you.withPlusCounter' };
   if ((m = new RegExp(`^you control ${N} or more (.+)$`).exec(s))) { const f = filterOf(`${m[2].replace(/s$/, '')} you control`) || filterOf(`${SINGULAR(m[2])} you control`); return f ? { control: f, n: num(m[1]) } : null; }
@@ -1683,6 +1688,9 @@ function draftScriptX(card) {
     if (!spell && (m = activatedLine(line, name))) { (script.activated ||= []).push(m); did = true; continue; }
     if (!spell && !TRIGGER.test(line) && (m = abilityStatic(line))) { if (m.script) Object.assign(script, m.script); else (script.static ||= []).push(...m); did = true; continue; } // drafter-abilities.js
     if (!spell && !TRIGGER.test(line) && (m = abilityActivated(line, name))) { (script.activated ||= []).push(m); did = true; continue; }
+    // lane B (drafter-triggers.js): "When you cycle this card, …" (added to the cycling ability)
+    if (!spell && !script.cycled && (m = cycledLine(line))) { script.cycled = m; did = true; continue; }
+    if (!spell) line = normalizeTriggerLine(line);
     if (!spell && (m = TRIGGER.exec(line))) {
       const untapped = / enters untapped$/.test(m[1]);
       const ons = triggerOn(untapped ? m[1].replace(/ untapped$/, '') : m[1]);
@@ -1696,7 +1704,7 @@ function draftScriptX(card) {
       if (iff && !untapped) { cond = conditionOf(iff[1]); rest = iff[2]; }
       const body = rest[0].toUpperCase() + rest.slice(1);
       const self = ons && ons.every((o) => !o.who) ? 'self' : 'eventObject';
-      const part = ons && (!iff || cond) && partOf(body, { it: self, on: ons.map((o) => o.on) });
+      const part = ons && (!iff || cond) && (partOf(body, { it: self, on: ons.map((o) => o.on) }) || morePart(body, { it: self, on: ons.map((o) => o.on) }));
       if (!part || (cond && part.if)) { manual = true; (script.manual ||= []).push(stripReminder(raw)); continue; }
       for (const o of ons) (script.triggers ||= []).push({ ...o, ...part, ...(cond && { if: cond }), ...(once && { oncePerTurn: true }), text: body.replace(/~/g, name) + (once ? ' (Once each turn.)' : '') });
       did = true;

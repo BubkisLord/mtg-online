@@ -14,6 +14,7 @@
 import { moveObject, zoneList, drawCards, shuffleLibrary, removeObject, newObject, creatureTypesOf, cleanType, searchOptions, searchPut, searchWords, setController, graveyardOptions, graveyardPut, becomeCopy } from './zones.js';
 import { afterSpell, castFaces, maxX, costText, parseCost, taxFor, timingProblem, manaSources, sourcesFor, solve, applyPayment, poolFor } from './mana.js';
 import { scriptByName } from '../cards/registry.js';
+import { protectedFrom } from './protection.js';
 import { characteristics, hasKeyword, isCreature, ringBearerOf, pacified, allStatics } from './layers.js';
 import { legalTargets, pickTargets, targetName, targetCount, xTargets, slotsStillLegal, canTarget } from './targets.js';
 import { checkIf, ask, record } from './triggers.js';
@@ -30,6 +31,7 @@ import { PW_DUET_EFFECTS } from './effects-pw-duet.js';
 import { ME2_EFFECTS } from './effects-me2.js';
 import { abilityEffects, tokensMade, oneOfEach } from './abilities.js';
 import { DECK_EFFECTS } from './effects-decks.js';
+import { TRIGGER_EFFECTS } from './effects-triggers.js';
 
 // The script for an object as it would be cast (face: which half), or null when it is manual.
 // An ability on the stack is its own one-part script.
@@ -255,6 +257,12 @@ export function dealDamage(game, srcObj, t, n, ctx) {
     if (sheltered(p.id, null)) return `${n} damage to ${p.name} is prevented`;
     if (playerShielded(game, p.id, n)) return `${n} damage to ${p.name} is prevented`;
     n = cappedDamage(game, p.id, n);
+    if (srcObj && srcObj.zone === 'battlefield' && hasKeyword(game, srcObj, 'infect')) { // infect: poison counters instead of life loss
+      p.poison = (p.poison || 0) + n;
+      noteDealt(game, srcObj, n);
+      noteHit(game, srcObj, { player: p.id });
+      return `${n} damage to ${p.name} as poison counters (infect: ${p.poison})`;
+    }
     n = lifeFloored(game, p.id, n, p.life);
     p.life -= n;
     p.damageThisTurn = (p.damageThisTurn || 0) + n;
@@ -266,6 +274,7 @@ export function dealDamage(game, srcObj, t, n, ctx) {
     if (!o || o.zone !== 'battlefield') return null;
     if ((scriptOf0(game, o)?.static || []).some((s) => s.preventDamageToSelf === 'yourTurn' && game.turn?.active === o.controller)) return `${game.cardName(o)}'s damage is prevented`;
     if (o.temp?.shield) return `${game.cardName(o)}'s damage is prevented`;
+    { const by = srcObj || (ctx?.source && game.objects.get(ctx.source)); const prot = by && protectedFrom(game, o, by); if (prot) return `${game.cardName(o)} has protection from ${prot}: the damage is prevented`; }
     if (sheltered(o.controller, o.uid)) return `damage to ${game.cardName(o)} is prevented`;
     if (o.pacified?.both && pacified(game, o)) return `damage to ${game.cardName(o)} is prevented`; // Dovin, Hand of Control
     if (shieldStops(game, o)) return `a shield counter came off ${game.cardName(o)} instead of ${n} damage`;
@@ -277,7 +286,7 @@ export function dealDamage(game, srcObj, t, n, ctx) {
     } else if (/\bBattle\b/.test(c.type) && !c.creature) { // damage to a battle takes off defence counters
       o.counters.defense = Math.max(0, (o.counters.defense || 0) - n);
       o.defenseSet = true;
-    } else if (srcObj && srcObj.zone === 'battlefield' && hasKeyword(game, srcObj, 'wither')) {
+    } else if (srcObj && srcObj.zone === 'battlefield' && (hasKeyword(game, srcObj, 'wither') || hasKeyword(game, srcObj, 'infect'))) {
       o.counters['-1/-1'] = (o.counters['-1/-1'] || 0) + n; // wither: -1/-1 counters instead of damage
       if (deathtouch) o.deathtouched = true;
     } else {
@@ -285,6 +294,7 @@ export function dealDamage(game, srcObj, t, n, ctx) {
       if (deathtouch) o.deathtouched = true;
     }
     if (game.turn) { const rec = ((game.turn.dmgBy ||= {})[o.uid] ||= {}); const k = srcObj?.controller ?? controller; if (k) rec[k] = (rec[k] || 0) + n; } // Grothama: damage dealt to it this turn, by whose sources
+    if (n > 0 && c.creature) record(game, { type: 'dealtDamage', uid: o.uid, n, source: srcObj?.uid ?? null }); // Enrage (triggers-more.js)
     said = `${n} damage to ${game.cardName(o)}`;
     noteDealt(game, srcObj, n);
     if (/\bPlaneswalker\b/.test(c.type)) noteHit(game, srcObj, { perm: o.uid });
@@ -1981,6 +1991,20 @@ export const EFFECTS = {
     return `${p.name} put ${game.cardName(o)} into their hand from the command zone`;
   },
   // "{1}{B}: Return this card from your graveyard to the battlefield (tapped)": { selfFromGraveyard: 'tapped' | true }
+  // Ninjutsu: the unblocked attacker goes back to its owner's hand, and the Ninja (in hand) enters tapped and
+  // attacking the same player, planeswalker or battle
+  ninjutsu(game, ctx) {
+    const ninja = game.objects.get(ctx.source);
+    const t = objOf(game, ctx.targets?.[0]);
+    if (!ninja || ninja.zone !== 'hand' || !t || t.zone !== 'battlefield' || !t.attacking || t.blocked) return null;
+    const defender = t.attacking, perm = t.attackPerm ?? null;
+    const was = game.cardName(t);
+    moveObject(game, t, 'hand', { by: null, quiet: true });
+    const { obj } = moveObject(game, ninja, 'battlefield', { by: null, quiet: true, controller: ninja.owner });
+    if (!obj) return null;
+    obj.tapped = true; obj.attacking = defender; obj.attackPerm = perm; obj.blocked = false;
+    return `${was} returned to hand; ${game.cardName(obj)} enters tapped and attacking`;
+  },
   // Unearth: "Return this card from your graveyard to the battlefield. It gains haste. Exile it at the beginning
   // of the next end step or if it would leave the battlefield." (zones.js moveObject sends it to exile)
   unearth(game, ctx) {
@@ -2581,6 +2605,7 @@ Object.assign(EFFECTS, PW_EFFECTS); // planeswalker effects (effects-pw.js)
 Object.assign(EFFECTS, PW_DUET_EFFECTS); // planeswalker effects added by Duet (effects-pw-duet.js)
 Object.assign(EFFECTS, ME2_EFFECTS); // the last Middle-earth cards (effects-me2.js)
 Object.assign(EFFECTS, DECK_EFFECTS); // cards that finish the library decks (effects-decks.js)
+Object.assign(EFFECTS, TRIGGER_EFFECTS); // triggered abilities, lane B (effects-triggers.js)
 Object.assign(EFFECTS, abilityEffects(EFFECTS)); // lane C effects (abilities.js)
 export const EFFECT_KINDS = Object.keys(EFFECTS);
 

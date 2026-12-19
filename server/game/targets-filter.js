@@ -91,6 +91,7 @@ export function matches(game, filter, target, ctx = {}) {
     // "target creature defending player controls": the player the attack event names
     if (q === 'defending') { const d = ctx.event?.defender ?? ctx.event?.player; if (!d || o.controller !== d) return false; continue; }
     if (q === 'attacking') { if (!o.attacking) return false; continue; }
+    if (q === 'unblocked') { if (!o.attacking || o.blocked || !(['damage', 'endCombat'].includes(game.turn?.step) || (game.turn?.step === 'blockers' && game.combat?.blocksDone?.includes(o.attacking)))) return false; continue; } // ninjutsu: blockers are declared and none blocks it
     if (q === 'attackedThisTurn') { if (!o.temp?.attacked) return false; continue; }
     if (q === 'tapped') { if (!o.tapped) return false; continue; }
     if (q === 'untapped') { if (o.tapped) return false; continue; }
