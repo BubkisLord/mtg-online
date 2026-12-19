@@ -100,3 +100,44 @@ test('Vanishing 4: Calciderm is sacrificed as its last time counter comes off', 
   nextOwnTurn(g, a, b);
   assert.ok(!g.zones.battlefield.includes(cd), 'sacrificed with the last one');
 });
+
+// ── Protection (protection.js): not targeted, damaged or blocked by what it names ──
+test('Protection from red: Lightning Bolt can neither target Disciple of Law nor damage it', () => {
+  const { g, a, b } = playing();
+  const d = put(g, b.id, 'Disciple of Law');
+  const bear = put(g, b.id, 'Grizzly Bears');
+  put(g, a.id, 'Mountain');
+  const bolt = T.toHand(g, a.id, 'Lightning Bolt');
+  const legal = g.stateFor(a.id).mana.castable[bolt]?.[0]?.targets?.legal || [];
+  assert.ok(!legal.includes(d), 'not a legal target');
+  assert.ok(legal.includes(bear));
+  assert.throws(() => T.cast(g, a.id, 'Lightning Bolt', { uid: bolt, targets: [d] }));
+});
+
+test('Protection from black: White Knight is not blocked by a black creature, and takes no damage from one', () => {
+  const { g, a, b } = playing();
+  const wk = put(g, a.id, 'White Knight');
+  const rats = put(g, b.id, 'Gobhobbler Rats');
+  g.act(a.id, { type: 'nextStep', to: 'attackers' });
+  g.act(a.id, { type: 'attack', uid: wk, target: b.id });
+  g.act(a.id, { type: 'declareAttackers' });
+  settle(g);
+  assert.throws(() => g.act(b.id, { type: 'block', uid: rats, attacker: wk }), /protection from black/);
+});
+
+test('Protection from black: White Knight blocks a black attacker and takes none of its damage', () => {
+  const { g, a, b } = playing();
+  endTurn(g, a.id);
+  const wk = put(g, a.id, 'White Knight');
+  const rats = put(g, b.id, 'Gobhobbler Rats');
+  g.act(b.id, { type: 'nextStep', to: 'attackers' });
+  g.act(b.id, { type: 'attack', uid: rats, target: a.id });
+  g.act(b.id, { type: 'declareAttackers' });
+  settle(g);
+  g.act(a.id, { type: 'block', uid: wk, attacker: rats });
+  g.act(a.id, { type: 'declareBlockers' });
+  g.act(b.id, { type: 'combatDamage' });
+  settle(g);
+  assert.ok(g.zones.battlefield.includes(wk), 'alive');
+  assert.ok(!obj(g, wk).damage, 'no damage marked');
+});

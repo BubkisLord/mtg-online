@@ -14,6 +14,7 @@
 import { moveObject, zoneList, drawCards, shuffleLibrary, removeObject, newObject, creatureTypesOf, cleanType, searchOptions, searchPut, searchWords, setController, graveyardOptions, graveyardPut, becomeCopy } from './zones.js';
 import { afterSpell, castFaces, maxX, costText, parseCost, taxFor, timingProblem, manaSources, sourcesFor, solve, applyPayment, poolFor } from './mana.js';
 import { scriptByName } from '../cards/registry.js';
+import { protectedFrom } from './protection.js';
 import { characteristics, hasKeyword, isCreature, ringBearerOf, pacified, allStatics } from './layers.js';
 import { legalTargets, pickTargets, targetName, targetCount, xTargets, slotsStillLegal, canTarget } from './targets.js';
 import { checkIf, ask, record } from './triggers.js';
@@ -273,6 +274,7 @@ export function dealDamage(game, srcObj, t, n, ctx) {
     if (!o || o.zone !== 'battlefield') return null;
     if ((scriptOf0(game, o)?.static || []).some((s) => s.preventDamageToSelf === 'yourTurn' && game.turn?.active === o.controller)) return `${game.cardName(o)}'s damage is prevented`;
     if (o.temp?.shield) return `${game.cardName(o)}'s damage is prevented`;
+    { const by = srcObj || (ctx?.source && game.objects.get(ctx.source)); const prot = by && protectedFrom(game, o, by); if (prot) return `${game.cardName(o)} has protection from ${prot}: the damage is prevented`; }
     if (sheltered(o.controller, o.uid)) return `damage to ${game.cardName(o)} is prevented`;
     if (o.pacified?.both && pacified(game, o)) return `damage to ${game.cardName(o)} is prevented`; // Dovin, Hand of Control
     if (shieldStops(game, o)) return `a shield counter came off ${game.cardName(o)} instead of ${n} damage`;

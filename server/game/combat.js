@@ -24,6 +24,7 @@ const MAX_DAMAGE = 999;
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 // ---------- what a creature is: asked of the layers (layers.js) ----------
+import { protectedFrom } from './protection.js';
 import { isCreature, keywordsOf, hasKeyword, ptOf, characteristics, ringBearerOf, scriptOf, pacified, faceOf } from './layers.js';
 const isArtifact = (game, o) => /\bArtifact\b/.test(characteristics(game, o).type);
 const colorsOf = (game, o) => characteristics(game, o).colors || [];
@@ -102,16 +103,10 @@ function cantBlock(game, o, attacker) {
 
 // More evasion: protection (from a colour, creatures, artifacts, everything), skulk, shadow,
 // horsemanship, landwalk, and "can't be blocked by creatures with power N or less/greater".
-const COLOUR_WORD = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' };
 function evasion(game, o, atk) {
   const text = characteristics(game, atk).text || '';
-  for (const [, list] of text.matchAll(/\b[Pp]rotection from ([a-z, ]+?(?:and from [a-z]+)?)(?=[.\n(]|$)/g)) {
-    for (const w of list.split(/,\s*|\s+and from\s+|\s+and\s+/).map((x) => x.trim())) {
-      if (w === 'everything' || w === 'creatures' || (w === 'artifacts' && isArtifact(game, o))
-        || (COLOUR_WORD[w] && colorsOf(game, o).includes(COLOUR_WORD[w]))
-        || (w === 'multicolored' && colorsOf(game, o).length > 1)) return `has protection from ${w}`;
-    }
-  }
+  const prot = protectedFrom(game, atk, o); // protection: not blocked by what it names (protection.js)
+  if (prot) return `has protection from ${prot}`;
   const bp = ptOf(game, o).power ?? 0;
   if (hasKeyword(game, atk, 'skulk') && bp > (ptOf(game, atk).power ?? 0)) return 'has skulk (no creature with greater power blocks it)';
   if (ringBearerOf(game, atk.controller) === atk.uid && bp > (ptOf(game, atk).power ?? 0)) return "is a Ring-bearer (no creature with greater power blocks it)";
@@ -247,7 +242,7 @@ export function autoDamage(game) {
   const twice = (src, n) => { n = redPlus(game, src, src.controller, n); return n > 0 && characteristics(game, src).creature ? n * 2 ** staticsOf(game, src.controller).filter((s) => s.doubleCreatureDamage).length : n; };
   const toCreature = (src, o, n) => {
     n = twice(src, n);
-    if (n <= 0 || muted(src) || damageShielded(game, o) || sheltered(o)) return;
+    if (n <= 0 || muted(src) || damageShielded(game, o) || sheltered(o) || protectedFrom(game, o, src)) return;
     out.creatures[o.uid] = (out.creatures[o.uid] || 0) + n;
     ((out.dmgBy ||= {})[o.uid] ||= {})[src.controller] = ((out.dmgBy[o.uid] || {})[src.controller] || 0) + n; // Grothama
     taken.set(o.uid, (taken.get(o.uid) || 0) + n);
@@ -269,7 +264,7 @@ export function autoDamage(game) {
   };
   const toPermanent = (src, o, n) => {
     n = twice(src, n);
-    if (n <= 0 || muted(src) || damageShielded(game, o)) return;
+    if (n <= 0 || muted(src) || damageShielded(game, o) || protectedFrom(game, o, src)) return;
     out.permanents[o.uid] = (out.permanents[o.uid] || 0) + n;
     if (/\bPlaneswalker\b/.test(characteristics(game, o).type)) (out.hits ||= []).push({ uid: src.uid, controller: src.controller, perm: o.uid, deathtouch: kw.get(src.uid).has('deathtouch') });
     dealt(src, n);
