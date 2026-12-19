@@ -1359,4 +1359,41 @@ export const PW_SCRIPTS_DUET = {
     L(-6, '−6: Target opponent reveals cards from the top of their library until they reveal three creature cards. Put those cards onto the battlefield under your control. That player puts the rest into their graveyard.', { target: 'opponent', do: [{ revealThreeCreatures: 3 }] }),
   ] },
 
+
+  // ---- Duet batch 28 (creatures that turn into planeswalkers: both faces)
+  'Ajani, Nacatl Pariah': { status: 'full', triggers: [
+    { on: 'etb', text: 'When Ajani enters, create a 2/1 white Cat Warrior creature token.', do: [{ createToken: token('Cat Warrior', [2, 1], ['W'], 'Creature — Cat Warrior') }] },
+    { on: 'dies', who: 'creature.you.Cat.other', may: true, text: 'Whenever one or more other Cats you control die, you may exile Ajani, then return him to the battlefield transformed under his owner’s control.', do: [{ exileReturnTransformed: true }] },
+  ] },
+  'Ajani, Nacatl Avenger': { status: 'full', activated: [
+    L(2, '+2: Put a +1/+1 counter on each Cat you control.', { do: [{ addCounter: 1, to: 'all:creature.you.Cat' }] }),
+    L(0, '0: Create a 2/1 white Cat Warrior creature token. When you do, if you control a red permanent other than Ajani, he deals damage equal to the number of creatures you control to any target.', { target: 'any', do: [{ createToken: token('Cat Warrior', [2, 1], ['W'], 'Creature — Cat Warrior') }, { damage: { forEach: 'creature.you' }, onlyIf: { control: 'permanent.you.red.other' } }] }),
+    L(-4, '−4: Each opponent chooses an artifact, a creature, an enchantment, and a planeswalker from among the nonland permanents they control, then sacrifices the rest.', { do: [{ keepOneOfEachType: true }] }),
+  ] },
+
+  'Tamiyo, Inquisitive Student': { status: 'full', triggers: [
+    { on: 'attacks', text: 'Whenever Tamiyo attacks, investigate. (Create a Clue token.)', do: [{ createToken: { kind: 'Clue' } }] },
+    { on: 'youDrawThird', text: 'When you draw your third card in a turn, exile Tamiyo, then return her to the battlefield transformed under her owner’s control.', do: [{ exileReturnTransformed: true }] },
+  ] },
+  'Tamiyo, Seasoned Scholar': { status: 'full', activated: [
+    L(2, '+2: Until your next turn, whenever a creature attacks you or a planeswalker you control, it gets -1/-0 until end of turn.', { do: [emblem('Until your next turn, whenever a creature attacks you or a planeswalker you control, it gets -1/-0 until end of turn.', { untilYourTurn: true, triggers: [{ on: 'creatureAttacksYou', text: 'It gets -1/-0 until end of turn.', do: [{ pump: [-1, 0], to: 'eventObject' }] }] })] }),
+    L(-3, '−3: Return target instant or sorcery card from your graveyard to your hand. If it’s a green card, add one mana of any color.', { target: 'card.yourGraveyard.Instant or card.yourGraveyard.Sorcery', do: [{ toHandGreenMana: true }] }),
+    L(-7, '−7: Draw cards equal to half the number of cards in your library, rounded up. You get an emblem with “You have no maximum hand size.”', { do: [{ drawHalfLibrary: true }, emblem('You have no maximum hand size.', { static: [{ noMaxHandSize: true }] })] }),
+  ] },
+
+  'Ral, Monsoon Mage': { status: 'full',
+    static: [{ costLess: 1, spells: 'Instant|Sorcery' }],
+    triggers: [{ on: 'youCastSpell', spell: 'spell.instantOrSorcery', if: { yourTurn: true }, text: 'Whenever you cast an instant or sorcery spell during your turn, flip a coin. If you lose the flip, Ral deals 1 damage to you. If you win the flip, you may exile Ral. If you do, return him to the battlefield transformed under his owner’s control.', do: [{ ralFlip: true }] }] },
+  'Ral, Leyline Prodigy': { status: 'full', entersWith: { loyalty: { forEach: 'instantSorceryCastThisTurn' } }, activated: [
+    L(1, '+1: Until your next turn, instant and sorcery spells you cast cost {1} less to cast.', { do: [emblem('Until your next turn, instant and sorcery spells you cast cost {1} less to cast.', { untilYourTurn: true, static: [{ costLess: 1, spells: 'Instant|Sorcery' }] })] }),
+    L(-2, '−2: Ral deals 2 damage divided as you choose among one or two targets. Draw a card if you control a blue permanent other than Ral.', { target: 'any', upTo: 2, do: [{ damageSplit: 2 }, { draw: 1, onlyIf: { control: 'permanent.you.blue.other' } }] }),
+    L(-8, '−8: Exile the top eight cards of your library. You may cast instant and sorcery spells from among them this turn without paying their mana costs.', { do: [{ exileTopCastSpellsFree: 8 }] }),
+  ] },
+
+  'Chandra, Flameshaper': { status: 'full', activated: [
+    L(2, '+2: Add {R}{R}{R}. Exile the top three cards of your library. Choose one. You may play that card this turn.', { do: [{ addMana: '{R}{R}{R}' }, { exileThreePlayOne: 3 }] }),
+    L(1, '+1: Create a token that’s a copy of target creature you control, except it has haste and “At the beginning of the end step, sacrifice this token.”', { target: 'creature.you', do: [{ copyToken: 1, haste: true, sacAtEnd: true }] }),
+    L(-4, '−4: Chandra deals 8 damage divided as you choose among any number of target creatures and/or planeswalkers.', { target: 'creature|planeswalker', upTo: 8, do: [{ damageSplit: 8 }] }),
+  ] },
+
 };

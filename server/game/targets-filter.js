@@ -218,6 +218,7 @@ export function countOf(game, spec, ctx = {}) {
     const src = game.objects.get(ctx.source);
     return (src?.zone === 'battlefield' ? src.counters?.[kind] : (ctx.event?.counters || ctx.event?.snap?.counters)?.[kind]) || 0;
   }
+  if (spec === 'instantSorceryCastThisTurn') return game.turn?.instantSorceryCast?.[ctx.controller] || 0; // Ral, Leyline Prodigy
   if (spec === 'lifeGainedThisTurn') return game.playerById(ctx.controller)?.lifeGainedThisTurn || 0; // "the amount of life you gained this turn"
   // "its power" in a leaves-the-battlefield trigger: as it last was
   if (spec === 'eventPower') { const s = ctx.event?.snap; return s ? Math.max(0, characteristics(game, s).power ?? 0) : 0; }

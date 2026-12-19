@@ -2475,6 +2475,89 @@ export const PW_DUET_EFFECTS = {
     for (const u of rest) moveObject(game, game.objects.get(u), 'graveyard', { by: null, quiet: true });
     return `${game.playerName(ctx.controller)} put ${names.join(', ') || 'nothing'} onto the battlefield; ${rest.length} went to the graveyard`;
   },
+
+  // ---- Duet batch 28
+  // Ajani, Nacatl Avenger −4: "Each opponent chooses an artifact, a creature, an enchantment, and a planeswalker from
+  // among the nonland permanents they control, then sacrifices the rest." { keepOneOfEachType: true }
+  keepOneOfEachType(game, ctx) {
+    const TYPES = ['Artifact', 'Creature', 'Enchantment', 'Planeswalker'];
+    const r = game.objects.get(ctx.stackUid)?.resolving || (ctx.resolving ||= {});
+    const st = (r.keepTypes ||= { i: 0, k: 0, kept: [], said: [] });
+    const opps = game.players.filter((x) => !x.lost && x.id !== ctx.controller).map((x) => x.id);
+    const nonland = (pid) => game.zones.battlefield.filter((u) => { const o = game.objects.get(u); return o.controller === pid && !/\bLand\b/.test(characteristics(game, o).type || ''); });
+    const finish = (pid) => {
+      for (const u of nonland(pid).filter((v) => !st.kept.includes(v))) { const o = game.objects.get(u); st.said.push(`${game.playerName(pid)} sacrificed ${game.cardName(o)}`); moveObject(game, o, 'graveyard', { by: pid, quiet: true, sacrifice: true }); }
+      st.i++; st.k = 0;
+    };
+    if (ctx.answer != null && st.i < opps.length) { const v = [].concat(ctx.answer)[0]; if (nonland(opps[st.i]).includes(v)) st.kept.push(v); st.k++; }
+    while (st.i < opps.length) {
+      const pid = opps[st.i];
+      if (st.k >= TYPES.length) { finish(pid); continue; }
+      const t = TYPES[st.k];
+      const list = nonland(pid).filter((u) => !st.kept.includes(u) && new RegExp(`\\b${t}\\b`).test(characteristics(game, game.objects.get(u)).type || ''));
+      if (!list.length) { st.k++; continue; }
+      return { wait: { pid, kind: 'resolve', prompt: `${ctx.name}: choose ${/^[AEIOU]/.test(t) ? 'an' : 'a'} ${t.toLowerCase()} to keep (the nonland permanents you don't keep are sacrificed)`, options: list.map((u) => ({ value: u, label: game.cardName(game.objects.get(u)), card: game.objects.get(u).card })), min: 1, max: 1 } };
+    }
+    delete r.keepTypes;
+    return st.said.join(', ') || 'nothing was sacrificed';
+  },
+  // Tamiyo, Seasoned Scholar −3: "Return target instant or sorcery card from your graveyard to your hand. If it's a green
+  // card, add one mana of any color." { toHandGreenMana: true }
+  toHandGreenMana(game, ctx) {
+    const o = game.objects.get(ctx.targets?.[0]);
+    if (!o || o.zone !== 'graveyard') return null;
+    const name = game.cardName(o), green = (game.card(o.card)?.colors || []).includes('G');
+    moveObject(game, o, 'hand', { by: null, quiet: true });
+    if (green) return EFFECTS.addManaCombo(game, ctx, { n: 1 }, {}) ?? `returned ${name}`;
+    return `returned ${name} to hand`;
+  },
+  // Tamiyo −7: "Draw cards equal to half the number of cards in your library, rounded up." { drawHalfLibrary: true }
+  drawHalfLibrary(game, ctx) {
+    const n = Math.ceil(zoneList(game, 'library', ctx.controller).length / 2);
+    if (n) drawCards(game, ctx.controller, n, { by: null });
+    return `${game.playerName(ctx.controller)} drew ${n}`;
+  },
+  // Ral, Monsoon Mage: "flip a coin. If you lose the flip, Ral deals 1 damage to you. If you win the flip, you may exile
+  // Ral. If you do, return him to the battlefield transformed under his owner's control." { ralFlip: true }
+  ralFlip(game, ctx) {
+    const r = game.objects.get(ctx.stackUid)?.resolving || (ctx.resolving ||= {});
+    if (r.flip == null) {
+      r.flip = rand() < 0.5 ? 'win' : 'lose';
+      game.emit('coin', { pid: ctx.controller, text: `${game.playerName(ctx.controller)} flipped a coin for ${ctx.name}: ${r.flip === 'win' ? 'won' : 'lost'}.` }, { by: null, manual: false });
+      if (r.flip === 'lose') { const src = game.objects.get(ctx.source); return dealDamage(game, src?.zone === 'battlefield' ? src : null, ctx.controller, 1, ctx); }
+      if (game.objects.get(ctx.source)?.zone !== 'battlefield') return 'won the flip';
+      return { wait: { pid: ctx.controller, kind: 'resolve', prompt: `${ctx.name}: you won the flip. Exile Ral and return him transformed?`, options: [{ value: 'yes', label: 'Transform' }, { value: 'no', label: "Don't" }], min: 1, max: 1 } };
+    }
+    if (r.flip === 'lose') return null;
+    return [].concat(ctx.answer)[0] === 'yes' ? EFFECTS.exileReturnTransformed(game, ctx, true, {}) : 'won the flip; Ral stays';
+  },
+  // Ral, Leyline Prodigy −8: "Exile the top eight cards of your library. You may cast instant and sorcery spells from
+  // among them this turn without paying their mana costs." { exileTopCastSpellsFree: 8 }
+  exileTopCastSpellsFree(game, ctx, n) {
+    const names = [];
+    for (const u of zoneList(game, 'library', ctx.controller).slice(0, n)) {
+      const o = game.objects.get(u);
+      const spell = /\b(?:Instant|Sorcery)\b/.test(game.card(o.card)?.type || '');
+      names.push(game.cardName(o));
+      const { obj } = moveObject(game, o, 'exile', { by: null, quiet: true });
+      if (obj && spell) obj.playableBy = { pid: ctx.controller, turn: game.turn?.number, free: true, castOnly: true };
+    }
+    return names.length ? `exiled ${names.join(', ')}` : null;
+  },
+  // Chandra, Flameshaper +2: "Exile the top three cards of your library. Choose one. You may play that card this turn."
+  // { exileThreePlayOne: 3 }
+  exileThreePlayOne(game, ctx, n) {
+    const r = game.objects.get(ctx.stackUid)?.resolving || (ctx.resolving ||= {});
+    if (!r.chandra) {
+      r.chandra = [];
+      for (const u of zoneList(game, 'library', ctx.controller).slice(0, n)) { const { obj } = moveObject(game, game.objects.get(u), 'exile', { by: null, quiet: true }); if (obj) r.chandra.push(obj.uid); }
+      if (r.chandra.length > 1) return { wait: { pid: ctx.controller, kind: 'resolve', prompt: `${ctx.name}: choose one to play this turn`, options: r.chandra.map((u) => ({ value: u, label: game.cardName(game.objects.get(u)), card: game.objects.get(u).card })), min: 1, max: 1 } };
+    }
+    const u = r.chandra.length === 1 ? r.chandra[0] : [].concat(ctx.answer ?? []).find((v) => r.chandra.includes(v));
+    const o = u && game.objects.get(u);
+    if (o?.zone === 'exile') o.playableBy = { pid: ctx.controller, turn: game.turn?.number };
+    return o ? `${game.playerName(ctx.controller)} may play ${game.cardName(o)} this turn` : null;
+  },
 };
 
 // "Enchant creature you control" → 'creature.you' (an Aura with no script)
