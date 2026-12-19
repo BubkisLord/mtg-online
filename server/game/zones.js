@@ -163,6 +163,8 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
           game.emit('protector', { uid: obj.uid, pid: prot.id, text: `${game.playerName(prot.id)} protects ${game.cardName(obj)}.` }, { by: null, manual: false });
         }
       }
+      // Vanishing N / Fading N: it enters with N time (fade) counters (keywords.js entersWithN)
+      for (const m of (game.card(obj.card)?.text || '').matchAll(/^(Vanishing|Fading) (\d+)/gm)) if (!obj.token) putCounters(game, obj, m[1] === 'Fading' ? 'fade' : 'time', Number(m[2]), obj.controller);
       if (scriptOf(game, obj)?.entersPrepared) obj.prepared = true; // "This creature enters prepared."
       // Escape: "This creature escapes with two +1/+1 counters on it."
       if (obj.escaped) { const m = /escapes with (an?|one|two|three|four|five|\d+) (\+1\/\+1|[a-z]+) counters? on it/i.exec(game.card(obj.card)?.text || ''); if (m) putCounters(game, obj, m[2], ({ a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5 })[m[1].toLowerCase()] || Number(m[1]) || 1, obj.controller); }

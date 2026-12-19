@@ -54,6 +54,10 @@ export const KEYWORDS = {
     glossary: 'ward', rules: 'trigger',
     triggers: [{ on: 'becomesTargetOfOpponent', text: 'Ward: counter it unless its controller pays.', do: [{ ward: true }] }],
   },
+  // Vanishing N / Fading N: it enters with N time (fade) counters (zones.js); each of your upkeeps one comes off.
+  // Vanishing: with the last one gone, sacrifice it. Fading: when none can come off, sacrifice it. (effects.js counterTimer)
+  vanishing: { glossary: 'vanishing', rules: 'trigger', entersWithN: 'time', triggers: [{ on: 'yourUpkeep', text: 'Vanishing: remove a time counter; when the last is removed, sacrifice it.', do: [{ counterTimer: 'vanishing' }] }] },
+  fading: { glossary: 'fading', rules: 'trigger', entersWithN: 'fade', triggers: [{ on: 'yourUpkeep', text: "Fading: remove a fade counter; if you can't, sacrifice it.", do: [{ counterTimer: 'fading' }] }] },
   // Combat keywords with triggers (triggers.js withKeywordN reads the number after the keyword into "$N")
   exalted: { glossary: 'exalted', rules: 'trigger', triggers: [{ on: 'creatureYouControlAttacks', if: { attackedAlone: true }, text: 'Exalted: a creature you control attacks alone, so it gets +1/+1 until end of turn.', do: [{ pump: [1, 1], to: 'eventObject' }] }] },
   bushido: { glossary: 'bushido', rules: 'trigger', triggers: ['blocks', 'becomesBlocked'].map((on) => ({ on, n: true, text: 'Bushido: it gets +N/+N until end of turn as it blocks or becomes blocked.', do: [{ pump: ['$N', '$N'], to: 'self' }] })) },
