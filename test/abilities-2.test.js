@@ -36,6 +36,8 @@ const EXTRA = [
   ['Xorn Test', '{2}{R}', 'Creature — Elemental', 'If you would create one or more Treasure tokens, instead create those tokens plus an additional Treasure token.', '3/2'],
   ['Manufactor Test', '{3}', 'Artifact Creature — Construct', 'If you would create a Clue, Food, or Treasure token, instead create one of each.', '0/4'],
   ['Shock Test', '{R}', 'Instant', 'Shock Test deals 2 damage to any target.'],
+  ['Baron Test', '{1}{B}{B}', 'Creature — Zombie Skeleton', 'Skeletons you control and other Zombies you control get +1/+1 and have deathtouch.', '2/2'],
+  ['Zombie Test', '{1}{B}', 'Creature — Zombie', '', '2/2'],
 ];
 const db = dbWith(EXTRA);
 const T = table(Object.fromEntries([...EXTRA.map((c) => [c[0], c[0] === 'Clancaller Test' ? 6 : 2]), ['Llanowar Elves', 4], ['Grizzly Bears', 4], ['Forest', 10], ['Island', 10], ['Mountain', 10]]), db);
@@ -167,4 +169,13 @@ test('token replacements: Primal Vigor doubles everyone\'s; Xorn adds a Treasure
   put(g3, a3.id, 'Manufactor Test');
   runEffect(g3, { createToken: { kind: 'Clue' } }, { controller: a3.id });
   assert.deepEqual(['Clue', 'Food', 'Treasure'].map((k) => tokens(g3, k).length), [1, 1, 1]);
+});
+
+test('Death Baron: Skeletons and other Zombies, each once', () => {
+  const { g, a } = playing(2);
+  const baron = put(g, a.id, 'Baron Test');
+  const z = put(g, a.id, 'Zombie Test');
+  assert.deepEqual(pt(g, z), [3, 3]);
+  assert.ok(characteristics(g, obj(g, z)).keywords.has('deathtouch'));
+  assert.deepEqual(pt(g, baron), [3, 3], 'a Skeleton: once, though it is a Zombie too');
 });

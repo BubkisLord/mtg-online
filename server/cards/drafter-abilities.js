@@ -56,7 +56,7 @@ export function abilityStatic(line) {
   // "Skeletons you control and other Zombies you control get +1/+1 and have deathtouch." (Death Baron)
   if ((m = /^([A-Z][a-z]+) you control and (other )?([A-Z][a-z]+) you control (get [+-]\d+\/[+-]\d+|have .+?)(?: and (have .+?))?\.$/.exec(line))) {
     const a = staticBits([m[4], m[5]], `creature.you.${SINGULAR(m[1])}`);
-    const b = staticBits([m[4], m[5]], `creature.you.${SINGULAR(m[3])}.not${SINGULAR(m[1])}${m[2] ? '.other' : ''}`);
+    const b = staticBits([m[4], m[5]], `creature.you.${SINGULAR(m[3])}.non${SINGULAR(m[1])}${m[2] ? '.other' : ''}`);
     return a && b ? [...a, ...b] : null;
   }
   // "As long as ~ is equipped, it has haste", "As long as ~ is monstrous, it has hexproof and indestructible",

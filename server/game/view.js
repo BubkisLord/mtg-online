@@ -6,7 +6,7 @@ import { modeCount } from './sandbox.js';
 import { isAway, stopsOf, toDiscard } from './turns.js';
 import { castableFor, manaSources, landsElsewhereFor } from './mana.js';
 import { landsAllowed, cantLose } from './statics.js';
-import { combatWaitingOn, legalBlocks } from './combat.js';
+import { combatWaitingOn, legalBlocks, cantAttack } from './combat.js';
 import { responsesFor, castTargetsFor, scriptFor, modesFor } from './effects.js';
 import { abilitiesFor } from './triggers.js';
 import { characteristics, isCreature, withStaticsMemo, withCharacteristicsMemo, ringBearerOf, copyOf } from './layers.js';
@@ -70,6 +70,7 @@ function clientObj(game, o, pid) {
   if (o.zone === 'battlefield' && seen) {
     const c = characteristics(game, o);
     out.live = { power: c.power, toughness: c.toughness, keywords: [...c.keywords], type: c.type, creature: !!c.creature }; // type: a planeswalker that became a Dragon
+    if (c.creature && o.controller === pid && game.combat && cantAttack(game, o)) out.live.attackBlocked = true; // a rule the bot can't read from keywords (Gadrak's "can't attack unless")
     if (c.goaders) out.goadedBy = [...new Set([...(o.goadedBy || []), ...c.goaders])]; // goaded by an Aura too
     // a Clone shows the card it copies (the frame), and remembers what it really is
     const cp = copyOf(o);
