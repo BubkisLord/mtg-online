@@ -604,6 +604,7 @@ function checkObjectIf(game, c, ctx) {
   if (c.hiddenCards) return (game.objects.get(ctx.source)?.hidden || []).some((u) => game.objects.get(u)?.zone === 'exile'); // "if there are cards exiled with it"
   if (c.greatestPowerYou) { const pw = (x) => characteristics(game, x).power || 0; const all = game.zones.battlefield.map((u) => game.objects.get(u)).filter((x) => characteristics(game, x).creature); const best = Math.max(0, ...all.map(pw)); return all.some((x) => x.controller === me && pw(x) === best); }
   if (c.kicked) return (game.objects.get(ctx.source)?.kicked || 0) > 0; // "if it was kicked"
+  if (c.notKicked) return !((game.objects.get(ctx.source)?.kicked || 0) > 0); // "If this spell was kicked, instead …": the unkicked part
   if (c.foretold !== undefined) return (game.objects.get(ctx.source)?.foretold === true) === !!c.foretold; // "If this spell was foretold"
   if (c.blockerWithout) { const b = game.objects.get(ctx.event?.blocker); return !!b && !hasKeyword(game, b, c.blockerWithout); } // Flanking: "a creature without flanking blocks it"
   if (c.castFrom) return game.objects.get(ctx.source)?.castFrom === c.castFrom; // "If this spell was cast from exile"

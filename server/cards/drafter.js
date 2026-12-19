@@ -992,7 +992,7 @@ export function conditionOf(s) {
   if (/^you've completed a dungeon$/.test(s)) return { completedDungeon: true };
   if (/^you have the initiative$/.test(s)) return { haveInitiative: true };
   if ((m = /^you haven't completed (Tomb of Annihilation|Lost Mine of Phandelver|Dungeon of the Mad Mage)$/.exec(s))) return { notCompletedDungeon: m[1] };
-  if (/^(?:it|he|she|they|~) (?:was|were) kicked$/.test(s)) return { kicked: true };
+  if (/^(?:it|he|she|they|~|this (?:spell|creature|permanent|artifact|enchantment)) (?:was|were) kicked$/.test(s)) return { kicked: true };
   if ((m = /^X is (\d+) or (?:more|greater)$/.exec(s))) return { xAtLeast: Number(m[1]) }; // Martial Coup
   return null;
 }
@@ -1511,6 +1511,15 @@ function draftScriptX(card) {
     // blocking rules read from the text in combat (combat.js evasion, cantBlock, declareBlockers)
     if (!spell && /^(?:~ can't be blocked by creatures with power \d+ or (?:less|greater)|Creatures with power less than (?:~|this creature)'s power can't block it|~ can't be blocked except by three or more creatures|~ can't block unless you control an? [A-Z][a-z]+(?: or (?:an? )?[A-Z][a-z]+)?)\.$/.test(line)) { did = true; continue; }
     if (!spell && (m = /^~ enters with an? (charge|\+1\/\+1) counter on (?:it|him|her|them) for each time (?:it|he|she|they) (?:was|were) kicked\.$/.exec(line))) { (script.entersWith ||= {})[m[1]] = 'kicked'; did = true; continue; }
+    // "If this creature was kicked, it enters with two +1/+1 counters on it and with first strike." (Academy Drake, Benalish Lancer)
+    if (!spell && (m = new RegExp(`^If (?:~|this creature) was kicked, (?:it|~) enters with ${N} ((?:[+-]\\d\\/[+-]\\d)|[a-z]+) counters? on it(?: and with ([a-z ,]+))?\\.$`).exec(line))) {
+      const kws = m[3] ? m[3].split(/,? and |, /).filter(Boolean) : [];
+      if (kws.every((k) => new RegExp(`^${GRANTABLE}$`).test(k))) {
+        (script.entersWith ||= {})[m[2]] = { ifKicked: num(m[1]) };
+        if (kws.length) script.kickedKeywords = kws;
+        did = true; continue;
+      }
+    }
     // Champion of Lambholt (combat.js cantBlock reads smallerCantBlock)
     if (!spell && /^Creatures with power less than (?:~|this creature)'s power can't block creatures you control\.$/.test(line)) { (script.static ||= []).push({ smallerCantBlock: true }); did = true; continue; }
     // Kalonian Hydra: only the +1/+1 counters double
@@ -1683,10 +1692,15 @@ function draftScriptX(card) {
     const iff = spellLines.length > 1 && /^(?:[A-Z][a-z]+(?: [a-z]+)? — )?If ([^,]+), (.+?)\.?$/.exec(spellLines.at(-1));
     const cond = iff && conditionOf(iff[1]);
     if (cond) {
+      // "If this spell was kicked, instead …" / "… instead": the first part runs only when it wasn't
+      let body = iff[2];
+      const instead = /^instead |,? instead$/.test(body);
+      if (instead && !cond.kicked) return null;
+      body = body.replace(/^instead /, '').replace(/,? instead$/, '');
       const first = partOf(spellLines.slice(0, -1).map((l) => l.replace(/\.$/, '')).join('. '));
-      const then = first && partOf(iff[2][0].toUpperCase() + iff[2].slice(1), first.target ? { it: 'target' } : {});
-      if (!first || !then || then.target) return null;
-      extra = [first, { if: cond, ...(first.target && { target: first.target, ...(first.upTo && { upTo: first.upTo }), ...(first.count && { count: first.count }) }), do: then.do }];
+      const then = first && partOf(body[0].toUpperCase() + body.slice(1), first.target ? { it: 'target' } : {});
+      if (!first || !then || then.target || (instead && first.if)) { if (!cond.kicked) return null; } // a kicked line the whole-text readers below may still know ("deals 4 damage instead")
+      else extra = [instead ? { ...first, if: { notKicked: true } } : first, { if: cond, ...(first.target && { target: first.target, ...(first.upTo && { upTo: first.upTo }), ...(first.count && { count: first.count }) }), do: then.do }];
     }
     const part = !extra && partOf(spellLines.map((l) => l.replace(/\.$/, '')).join('. '));
     if (!extra && !part) return null;

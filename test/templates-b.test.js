@@ -14,7 +14,7 @@ import { characteristics } from '../server/game/layers.js';
 
 const CARDS = JSON.parse(fs.readFileSync(`${FIXTURES}/templates-b.json`, 'utf8'));
 const db = new CardDB(buildIndex([...oracleFixture(), ...CARDS]));
-const T = table({ ...Object.fromEntries(CARDS.map((c) => [c.name, 2])), 'Grizzly Bears': 6, 'Hill Giant': 4, Plains: 10, Swamp: 10 }, db);
+const T = table({ ...Object.fromEntries(CARDS.map((c) => [c.name, 2])), 'Grizzly Bears': 6, 'Hill Giant': 4, Plains: 12, Swamp: 10, Island: 12, Mountain: 10, Forest: 6, Bonesplitter: 2 }, db);
 const { playing, obj, put, resolveAll } = T;
 const pass = (g) => { for (let i = 0; i < 20 && g.zones.stack.length; i++) for (const p of g.players) if (g.zones.stack.length) { try { g.act(p.id, { type: 'pass' }); } catch { /* */ } } };
 const settle = (g) => { for (let i = 0; i < 4; i++) { resolveAll(g); pass(g); } resolveAll(g); };
@@ -111,4 +111,72 @@ test('Ammit Eternal: combat damage to a player removes its -1/-1 counters', () =
   g.act(a.id, { type: 'combatDamage' });
   settle(g);
   assert.ok(!obj(g, am).counters['-1/-1']);
+});
+
+// ── Kicker: "If this creature was kicked, it enters with …", "If this spell was kicked, (instead) …" ──
+const lands = (g, pid, name, n) => { for (let i = 0; i < n; i++) put(g, pid, name); };
+const cast = (g, pid, name, extra = {}) => { T.cast(g, pid, name, extra); settle(g); return g.zones.battlefield.findLast((u) => g.cardName(obj(g, u)) === name); };
+
+test('Academy Drake: two +1/+1 counters only when kicked', () => {
+  const { g, a } = playing();
+  lands(g, a.id, 'Island', 10);
+  const plain = cast(g, a.id, 'Academy Drake');
+  assert.ok(!obj(g, plain).counters['+1/+1']);
+  const kicked = cast(g, a.id, 'Academy Drake', { kicked: true });
+  assert.equal(obj(g, kicked).counters['+1/+1'], 2);
+});
+
+test('Benalish Lancer: kicked, it enters with two counters and first strike', () => {
+  const { g, a } = playing();
+  lands(g, a.id, 'Plains', 6);
+  const u = cast(g, a.id, 'Benalish Lancer', { kicked: true });
+  assert.equal(obj(g, u).counters['+1/+1'], 2);
+  assert.ok(characteristics(g, obj(g, u)).keywords.has('first strike'));
+});
+
+test('Bold Defense: +1/+1, or kicked instead +2/+2 and first strike', () => {
+  const { g, a } = playing();
+  const bear = put(g, a.id, 'Grizzly Bears');
+  lands(g, a.id, 'Plains', 3);
+  cast(g, a.id, 'Bold Defense');
+  assert.deepEqual(pt(g, bear), [3, 3], 'unkicked');
+  const { g: g2, a: a2 } = playing();
+  const bear2 = put(g2, a2.id, 'Grizzly Bears');
+  lands(g2, a2.id, 'Plains', 7);
+  cast(g2, a2.id, 'Bold Defense', { kicked: true });
+  assert.deepEqual(pt(g2, bear2), [4, 4], 'kicked: instead, not as well');
+  assert.ok(characteristics(g2, obj(g2, bear2)).keywords.has('first strike'));
+});
+
+test('Colossal Growth: kicked, the same target gets +4/+4, trample and haste instead', () => {
+  const { g, a } = playing();
+  const bear = put(g, a.id, 'Grizzly Bears');
+  lands(g, a.id, 'Forest', 2); lands(g, a.id, 'Mountain', 1);
+  cast(g, a.id, 'Colossal Growth', { kicked: true, targets: [bear] });
+  assert.deepEqual(pt(g, bear), [6, 6]);
+  assert.ok(characteristics(g, obj(g, bear)).keywords.has('trample'));
+});
+
+test('Dismantling Blow: destroys an artifact, and kicked it also draws two', () => {
+  const { g, a, b } = playing();
+  lands(g, a.id, 'Plains', 3); lands(g, a.id, 'Island', 3);
+  const bs = put(g, b.id, 'Bonesplitter');
+  const blow = T.toHand(g, a.id, 'Dismantling Blow');
+  const before = g.zones.byPlayer[a.id].hand.length;
+  cast(g, a.id, 'Dismantling Blow', { uid: blow, kicked: true, targets: [bs] });
+  assert.ok(!g.zones.battlefield.includes(bs), 'destroyed');
+  assert.equal(g.zones.byPlayer[a.id].hand.length, before - 1 + 2, 'cast it, drew two');
+});
+
+test('Cinderclasm: 1 damage to each creature, or 2 instead when kicked', () => {
+  const { g, a, b } = playing();
+  const bear = put(g, b.id, 'Grizzly Bears');
+  lands(g, a.id, 'Mountain', 3);
+  cast(g, a.id, 'Cinderclasm');
+  assert.ok(g.zones.battlefield.includes(bear), 'a 2/2 lives through 1 damage');
+  const { g: g2, a: a2, b: b2 } = playing();
+  const bear2 = put(g2, b2.id, 'Grizzly Bears');
+  lands(g2, a2.id, 'Mountain', 3);
+  cast(g2, a2.id, 'Cinderclasm', { kicked: true });
+  assert.ok(!g2.zones.battlefield.includes(bear2), '2 damage kills it');
 });
