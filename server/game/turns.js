@@ -1,6 +1,7 @@
 // Turns and steps: whose turn it is, what each step does by itself (untap, draw, end-of-turn
 // cleanup), auto-pass through steps where nobody stops (DESIGN.md "Auto-pass rules"), and players
 // leaving the game.
+import { untapOthersSteps } from './abilities.js';
 import { GameError } from './errors.js';
 import { STEPS, drawCards, clearEndOfTurn, removeObject, moveObject, zoneList } from './zones.js';
 import { beginCombat, leaveDamageStep, endCombat, combatNextStep, cantAttack, isCreature, legalBlocks, combatWaitingOn, noBlockers } from './combat.js';
@@ -193,7 +194,7 @@ function beginTurn(game, pid) {
   turn.humanEntered = {}; turn.elfEntered = {}; turn.drawn = {}; turn.blockedWithLegend = {}; turn.tokenMade = {}; turn.foodEntered = {}; // "this turn" trackers
   turn.preventCombat = false; turn.preventCombatExcept = null;
   dayNight(game, lastActive, turn.spellsCast || {});
-  turn.extraPhases = []; turn.queue = []; turn.resumeTo = null; turn.combats = 0; turn.spellsCast = {}; turn.tokenDouble = {}; turn.creaturesUncounterable = {}; turn.noncreatureCast = {}; turn.stripHexInd = [];
+  turn.extraPhases = []; turn.queue = []; turn.resumeTo = null; turn.combats = 0; turn.spellsCast = {}; turn.tokenDouble = {}; turn.creaturesUncounterable = {}; turn.noncreatureCast = {}; turn.creatureCast = {}; turn.stripHexInd = [];
   emptyPools(game);
   // goad lasts until the goading player's next turn: this is it
   for (const u of game.zones.battlefield) { const o = game.objects.get(u); if (o?.goadedBy?.includes(pid)) { o.goadedBy = o.goadedBy.filter((x) => x !== pid); if (!o.goadedBy.length) delete o.goadedBy; } }
@@ -206,6 +207,7 @@ function beginTurn(game, pid) {
   untapPermanents(game, pid, { untapStep: true });
   // Teferi, Who Slows the Sunset's emblem: "Untap all permanents you control during each opponent's untap step."
   for (const q of game.players || []) if (q.id !== pid && !q.lost && (q.emblems || []).some((e) => (e.static || []).some((s) => s.untapOnOpponentsTurns))) untapPermanents(game, q.id);
+  untapOthersSteps(game, pid); // Seedborn Muse, Drumbellower, Endbringer (abilities.js)
   enterStep(game, 'upkeep');
 }
 

@@ -236,7 +236,7 @@ export function autoDamage(game) {
   const touched = new Set();
   // "Prevent all combat damage that would be dealt this turn by non-Elf creatures" (Galadhrim Ambush)
   const only = game.turn?.preventCombatExcept;
-  const muted = (src) => pacified(game, src) || (!!only && !new RegExp(`\\b${only}\\b`).test(characteristics(game, src).type));
+  const muted = (src) => pacified(game, src) || !!src.temp?.noCombatDamage || (!!only && !new RegExp(`\\b${only}\\b`).test(characteristics(game, src).type));
   const dealt = (src, n) => {
     if (n > 0 && kw.get(src.uid).has('lifelink')) out.lifelink[src.controller] = (out.lifelink[src.controller] || 0) + n;
     if (n > 0 && !(out.dealers ||= []).some((d) => d.uid === src.uid)) out.dealers.push({ uid: src.uid, controller: src.controller }); // "whenever it deals combat damage" (Tamiyo, Field Researcher)

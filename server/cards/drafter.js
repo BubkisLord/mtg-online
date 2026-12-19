@@ -4,6 +4,7 @@
 // manual. Each template has a test (test/drafter.test.js); a drafted script carries `drafted: true`.
 //
 //   draftScript(card) -> script | null
+import { abilityStatic, abilityActivated, abilitySentence } from './drafter-abilities.js';
 import { KEYWORDS } from './keywords.js';
 import { parseManaAbilities, isFilterLine, spendOnly } from '../game/mana.js';
 import { TOKENS } from './tokens.js';
@@ -46,7 +47,7 @@ export function targetPhrase(s) {
   m = [m[0], m[1], m[2], m[4]];
   const other = /\banother target\b/i.test(s);
   // "target Dwarf you control", "target Goblin or Orc you control", "target Elf": a creature type
-  const sub = /^([A-Z][a-z]+)(?: or ([A-Z][a-z]+))?( you control| an opponent controls| you don't control)?$/.exec(m[3]);
+  const sub = /^([A-Z][a-z]+(?:-[A-Z][a-z]+)?)(?: creature)?(?: or ([A-Z][a-z]+))?( you control| an opponent controls| you don't control)?$/.exec(m[3]);
   const NOT_CREATURE_TYPE = /^(Plains|Island|Swamp|Mountain|Forest|Desert|Gate|Locus|Lair|Cave|Sphere|Town|Equipment|Aura|Vehicle|Treasure|Clue|Food|Blood|Map|Powerstone|Incubator|Saga|Shrine|Curse|Room|Class|Case|Role|Spacecraft|Planet|Cartouche|Fortification|Contraption|Attraction|Lesson|Adventure|Trap|Arcane|Battle|Siege)$/;
   if (sub && ![sub[1], sub[2]].some((w) => w && (KIND[w.toLowerCase()] || NOT_CREATURE_TYPE.test(w)))) {
     return { filter: ['creature', sub[2] ? `${sub[1]}/${sub[2]}` : sub[1], sub[3] ? (/ you control/.test(sub[3]) ? 'you' : 'notYou') : null, other ? 'other' : null].filter(Boolean).join('.'), upTo };
@@ -58,6 +59,8 @@ export function targetPhrase(s) {
   if ((q = /^(.+?) with (power|toughness|mana value) (\d+) or (greater|less)$/.exec(rest))) { rest = q[1]; quals.push(`${{ power: 'power', toughness: 'tough', 'mana value': 'mv' }[q[2]]}${q[4] === 'less' ? 'Le' : ''}${q[3]}`); }
   else if ((q = /^(.+?) with mana value (\d+)$/.exec(rest))) { rest = q[1]; quals.push(`mvEq${q[2]}`); } // Spell Snare
   else if ((q = /^(.+?) with no counters on it$/.exec(rest))) { rest = q[1]; quals.push('noCounters'); }
+  else if ((q = /^(.+?) with (flying|trample|deathtouch|lifelink|haste|vigilance|menace|reach|defender|first strike|double strike)$/.exec(rest))) { rest = q[1]; quals.push(q[2]); } // "target creature with flying"
+  rest = rest.replace(/^(non[a-z]+) ([a-z]+) or \1 ([a-z]+)$/, '$1 $2 or $3'); // "noncreature artifact or noncreature enchantment"
   // who controls it
   if ((m = /^(.+?) (?:an opponent controls|you don't control|your opponents control)$/.exec(rest))) { rest = m[1]; quals.push('notYou'); }
   else if ((m = /^(.+?) you control$/.exec(rest))) { rest = m[1]; quals.push('you'); }
@@ -90,6 +93,7 @@ export function targetPhrase(s) {
   else return null;
   for (const w of words) {
     if (w === 'tapped' || w === 'untapped' || w === 'attacking') quals.push(w);
+    else if (w === 'snow') quals.push('Snow'); // "target snow land"
     else if (w === 'equipped' || w === 'enchanted') quals.push(w === 'equipped' ? 'isEquipped' : 'isEnchanted'); // "target attacking equipped creature"
     else if (COLOR[w]) quals.push(w);
     else if (/^non(black|white|blue|red|green|land|creature|artifact|legendary)$/.test(w)) quals.push(w);
@@ -239,8 +243,13 @@ export function countPhrase(phrase) {
     return ['card', 'yourGraveyard', ...quals].join('.');
   }
   if ((m = /^([A-Z][a-z]+) cards? in your graveyard$/.exec(p))) return `card.yourGraveyard.${SINGULAR(m[1])}`;
+  if ((m = /^((?:[a-z]+ )*?)cards? in (?:your opponents'|an opponent's) graveyards?$/.exec(p))) { const k = m[1].trim(); return /^(creature|artifact|enchantment|land|instant|sorcery)?$/.test(k) ? ['card', 'opponentsGraveyard', k && k[0].toUpperCase() + k.slice(1)].filter(Boolean).join('.') : null; } // Wight of Precinct Six
   const other = /^other /.test(p);
   p = p.replace(/^other /, '');
+  // "Elves on the battlefield", "Aura on the battlefield": everyone's (Timberwatch Elf, Aura Gnarlid)
+  if (/ on the battlefield$/.test(p)) { const q = p.replace(/ on the battlefield$/, ''); const f = filterOf(q) || filterOf(singularPhrase(q)); return f && !/\.(you|notYou)\b/.test(f) ? (other ? `${f}.other` : f) : null; }
+  // "artifact and/or enchantment you control" (All That Glitters)
+  if ((m = /^(artifact|creature|enchantment|land) and\/or (artifact|creature|enchantment|land) you control$/.exec(p))) return `${m[1]}|${m[2]}.you${other ? '.other' : ''}`;
   const f = filterOf(p) || filterOf(singularPhrase(p)) || massFilter(p) || massFilter(`${p}s`);
   return f ? (other ? `${f}.other` : f) : null;
 }
@@ -684,7 +693,7 @@ export function sentence(s, ctx = {}) {
   if ((m = /^you (create|draw|scry|surveil|investigate|mill|proliferate) (.+)$/i.exec(s))) return sentence(`${m[1][0].toUpperCase()}${m[1].slice(1).toLowerCase()} ${m[2]}`, ctx);
   // Angelic Destiny: "When enchanted creature dies, return this card to its owner's hand"
   if (ctx.on?.length && ctx.on.every((o) => o === 'dies') && ctx.it === 'eventObject' && /^return (?:this card|~) to its owner's hand$/i.test(s)) return { effects: [{ returnSource: 'hand' }] };
-  return null;
+  return abilitySentence(s, ctx); // more templates (drafter-abilities.js)
 }
 
 // Split on ". " outside quotes (a token's quoted abilities keep their own sentences).
@@ -999,7 +1008,7 @@ export function conditionOf(s) {
 
 // Static abilities: anthems and granted keywords, for your creatures or the equipped one.
 const GRANTABLE = '(skulk|cantBlock|attacksEachCombat|unblockable|flying|haste|vigilance|trample|lifelink|deathtouch|reach|menace|first strike|double strike|indestructible|hexproof|shroud|melee|myriad|evolve|prowess|ward \\{\\d+\\})';
-const SINGULAR = (w) => ({ Elves: 'Elf', Dwarves: 'Dwarf', Wolves: 'Wolf', Werewolves: 'Werewolf', Thieves: 'Thief', Mice: 'Mouse', Octopi: 'Octopus', Harpies: 'Harpy', Allies: 'Ally', Fungi: 'Fungus', Sphinxes: 'Sphinx', Foxes: 'Fox', Lynxes: 'Lynx', Mercenaries: 'Mercenary', Homunculi: 'Homunculus', Djinn: 'Djinn', Phoenixes: 'Phoenix' }[w] || w.replace(/s$/, ''));
+export const SINGULAR = (w) => ({ Elves: 'Elf', Dwarves: 'Dwarf', Wolves: 'Wolf', Werewolves: 'Werewolf', Thieves: 'Thief', Mice: 'Mouse', Octopi: 'Octopus', Harpies: 'Harpy', Allies: 'Ally', Fungi: 'Fungus', Sphinxes: 'Sphinx', Foxes: 'Fox', Lynxes: 'Lynx', Mercenaries: 'Mercenary', Homunculi: 'Homunculus', Djinn: 'Djinn', Phoenixes: 'Phoenix' }[w] || w.replace(/s$/, ''));
 // A granted ability in quotes: "Enchanted land has "{T}: Add one mana of any color."", "Sliver creatures you
 // control have "Whenever this creature …"", "Equipped creature gets +1/+1 and has "{T}: …"", "All Slivers have
 // "{2}: Regenerate this permanent."". A mana ability (grantMana), an activated ability (grantActivated) or a
@@ -1045,7 +1054,7 @@ function grantedLine(line, name) {
   if (pt) out.unshift({ anthem: [Number(pt[1]), Number(pt[2])], filter });
   return cond ? out.map((b) => ({ ...b, if: cond })) : out;
 }
-function staticLine(line) {
+export function staticLine(line) {
   // "During your turn, ~ has first strike.": the same as "As long as it's your turn"
   if (/^During your turn, /.test(line)) return staticLine(line.replace(/^During your turn, /, "As long as it's your turn, "));
   // Player hexproof: "You have hexproof." (Metropolis Reformer); Shalai: "You, planeswalkers you control,
@@ -1165,7 +1174,7 @@ function attachedBits(pred, filter) {
   }
   return out.length ? out : null;
 }
-function staticBits(bits, filter) {
+export function staticBits(bits, filter) {
   const out = [];
   for (const bit of bits.filter(Boolean)) {
     let k;
@@ -1177,7 +1186,7 @@ function staticBits(bits, filter) {
 }
 
 // Activated abilities: "{2}, {T}, Sacrifice ~: Draw a card." (mana, tap and sacrificing itself only).
-function activatedLine(line, name) {
+export function activatedLine(line, name) {
   // "{1}{B}: Return this card from your graveyard to the battlefield tapped." (Reassembling Skeleton): from the graveyard
   const gy = /^((?:\{[^}]+\})+): Return (?:this card|~) from your graveyard to (the battlefield( tapped)?|your hand)\.( Activate only as a sorcery\.)?$/.exec(line);
   if (gy) return { cost: gy[1], from: 'graveyard', ...(gy[4] && { speed: 'sorcery' }), text: line.replace(/~/g, name), do: [{ selfFromGraveyard: gy[2] === 'your hand' ? 'hand' : gy[3] ? 'tapped' : true }] };
@@ -1646,6 +1655,8 @@ function draftScriptX(card) {
     if (!spell && (m = grantedLine(line, name))) { (script.static ||= []).push(...m); did = true; continue; }
     if (!spell && (m = staticLine(line))) { (script.static ||= []).push(...m); did = true; continue; }
     if (!spell && (m = activatedLine(line, name))) { (script.activated ||= []).push(m); did = true; continue; }
+    if (!spell && !TRIGGER.test(line) && (m = abilityStatic(line))) { (script.static ||= []).push(...m); did = true; continue; } // drafter-abilities.js
+    if (!spell && !TRIGGER.test(line) && (m = abilityActivated(line, name))) { (script.activated ||= []).push(m); did = true; continue; }
     if (!spell && (m = TRIGGER.exec(line))) {
       const untapped = / enters untapped$/.test(m[1]);
       const ons = triggerOn(untapped ? m[1].replace(/ untapped$/, '') : m[1]);
