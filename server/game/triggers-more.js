@@ -3,6 +3,15 @@
 // collectNow (triggers.js) calls moreTriggers with its helpers; checkObjectIf calls checkMore.
 import { characteristics } from './layers.js';
 
+// An Aura with "Enchant player" (a Curse) enters enchanting a player: it stays on its controller's side of
+// the table, marked with the player it enchants (o.enchantedPlayer) and a note the table shows on the card.
+export function enchantPlayer(game, o, pid) {
+  o.enchantedPlayer = pid;
+  o.note = `Enchanting ${game.playerName(pid)}`;
+}
+// the Curses on the battlefield that enchant `pid`
+const cursesOn = (game, pid) => game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => o && o.enchantedPlayer === pid);
+
 // ev: the event being looked at. h: triggers.js's helpers for this event:
 //   each(on, fn)          every permanent's (and emblem's) trigger `on` whose fn(holder, t) holds
 //   watchers(on, x)       triggers with `who` that watch the object x
@@ -22,6 +31,24 @@ export function moreTriggers(game, ev, h) {
     }
   }
   if (ev.type === 'discards') h.each('opponentDiscards', (x) => x.controller !== ev.pid && ev.n > 0);
+  // Curses. "Whenever enchanted player is attacked, you draw a card. Each opponent attacking that player does
+  // the same.": the event's player is the attacking player when they're one of your opponents (else none).
+  // "Whenever a player attacks enchanted player with one or more creatures, that attacking player may …":
+  // the attacking player, whoever it is. Attacking a planeswalker they control is not attacking them.
+  if (ev.type === 'attackers' && ev.uids?.length) {
+    const attacked = new Set(ev.uids.map((u) => game.objects.get(u)).filter((o) => o && !o.attackPerm && o.attacking).map((o) => o.attacking));
+    for (const pid of attacked) for (const c of cursesOn(game, pid)) for (const t of h.triggersOf(game, c)) {
+      if (t.on === 'enchantedPlayerAttacked') h.add(c.uid, c.card, c.controller, t, { ...ev, enchanted: pid, player: ev.controller !== c.controller ? ev.controller : null });
+      if (t.on === 'playerAttacksEnchanted') h.add(c.uid, c.card, c.controller, t, { ...ev, enchanted: pid, player: ev.controller });
+    }
+  }
+  // "Whenever a creature attacks enchanted player, put a +1/+1 counter on it." (one event per attacker)
+  if (ev.type === 'attack') {
+    const a = game.objects.get(ev.uid);
+    if (a && !a.attackPerm && a.attacking) for (const c of cursesOn(game, a.attacking)) for (const t of h.triggersOf(game, c)) if (t.on === 'creatureAttacksEnchanted') h.add(c.uid, c.card, c.controller, t, { ...ev, subject: a.uid });
+  }
+  // "Whenever a land enchanted player controls enters, you create …"
+  if (ev.type === 'move' && ev.to === 'battlefield' && ev.land) for (const c of cursesOn(game, ev.controller)) for (const t of h.triggersOf(game, c)) if (t.on === 'enchantedLandEnters') h.add(c.uid, c.card, c.controller, t, { ...ev, subject: ev.newUid });
   if (ev.type === 'step') h.each('yourPostcombatMain', (x) => ev.step === 'main2' && x.controller === ev.active);
 }
 

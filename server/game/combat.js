@@ -58,7 +58,7 @@ export function cantAttack(game, o) {
   if (o.zone !== 'battlefield') return 'it is not on the battlefield';
   if (!isCreature(game, o)) return 'it is not a creature';
   if (o.tapped) return 'it is tapped';
-  if (hasKeyword(game, o, 'defender')) return 'it has defender';
+  if (hasKeyword(game, o, 'defender') && !hasKeyword(game, o, 'ignoredefender')) return 'it has defender'; // "as though it didn't have defender" (drafter-triggers.js)
   if (hasKeyword(game, o, 'cantAttack')) return "it can't attack";
   if (o.lockedBy && game.objects.get(o.lockedBy)?.zone === 'battlefield') return "it can't attack or block"; // Opportunistic Dragon
   // "Gadrak can't attack unless you control four or more artifacts": { cantAttackUnless: { filter, n } }

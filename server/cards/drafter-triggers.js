@@ -3,7 +3,7 @@
 // "if"s (conditionOf), more sentences (sentence) and more trigger bodies (the whole text after the
 // comma). Nothing here runs for a line the drafter already reads, so no card that drafts today changes.
 // The engine side of these triggers is in game/triggers-more.js.
-import { subjectOf, partOf } from './drafter.js';
+import { subjectOf, partOf, filterOf, sentence } from './drafter.js';
 
 // A line as the drafter should read it. Oxford-comma lists in a cast trigger ("Whenever you cast an
 // instant, sorcery, or Wizard spell, …", Sram's "an Aura, Equipment, or Vehicle spell") become "or"
@@ -33,6 +33,13 @@ export function moreTriggerOn(words, triggerOn) {
   // "Whenever you cast a spell from anywhere other than your hand" (Vega)
   if (w === 'Whenever you cast a spell from anywhere other than your hand') return [{ on: 'youCast', if: { eventNotFrom: 'hand' } }];
   if (w === 'Whenever an opponent discards a card') return [{ on: 'opponentDiscards' }];
+  if (/^When(?:ever)? (?:~|this (?:artifact|creature|enchantment|permanent)) is put into a graveyard from the battlefield$/.test(w)) return [{ on: 'putIntoGraveyard' }];
+  if (w === 'Whenever you sacrifice another permanent') return [{ on: 'youSacrifice' }];
+  // Curses ("Enchant player"): game/triggers-more.js. `who` only tells the drafter that "it" is the attacker.
+  if (w === 'Whenever enchanted player is attacked') return [{ on: 'enchantedPlayerAttacked' }];
+  if (w === 'Whenever a player attacks enchanted player with one or more creatures') return [{ on: 'playerAttacksEnchanted' }];
+  if (w === 'Whenever a creature attacks enchanted player') return [{ on: 'creatureAttacksEnchanted', who: 'creature' }];
+  if (w === 'Whenever a land enchanted player controls enters') return [{ on: 'enchantedLandEnters' }];
   // "Whenever a creature you control becomes blocked", "Whenever another Goblin you control becomes blocked"
   if ((m = /^Whenever (an?|another) (.+?) becomes blocked$/.exec(w))) { const s = subjectOf(`${m[1]} ${m[2]}`); return s?.who ? [{ on: 'becomesBlocked', ...s }] : null; }
   // "Whenever a token you control leaves the battlefield" (read from how it was)
@@ -73,6 +80,21 @@ export function moreRecipient(p) {
 
 // One sentence the drafter's sentence() doesn't read -> { effects, target? } or null.
 export function moreSentence(s, ctx = {}) {
+  let m;
+  // "up to two target creatures each get +1/+0 and gain indestructible until end of turn": the same as "get"
+  if (/ each get /.test(s)) return sentence(s.replace(/ each get /, ' get '), ctx);
+  // "destroy target artifact or enchantment that player controls" (after combat damage to a player: Trygon Predator)
+  if ((m = /^(destroy|exile) target (.+?) that player controls$/i.exec(s)) && ctx.on?.some((o) => ['combatDamagePlayer', 'attacks'].includes(o))) {
+    const r = sentence(`${m[1]} target ${m[2]}`, ctx);
+    if (r?.target && !r.target.upTo && r.effects.length === 1) return { ...r, target: { ...r.target, filter: `${r.target.filter}.defending` } };
+  }
+  // "untap all lands you control", "untap all nonland permanents you control" (Wilderness Reclamation)
+  if ((m = /^untap all (.+?) you control$/i.exec(s))) {
+    const f = m[1] === 'permanents' ? 'permanent' : m[1] === 'nonland permanents' ? 'permanent.nonland' : filterOf(`${m[1].replace(/s$/, '')} you control`);
+    if (f) return { effects: [{ untapAll: f.endsWith('.you') ? f : `${f}.you` }] };
+  }
+  // "~ can attack this turn as though it didn't have defender" (Prismari Pledgemage; combat.js reads the keyword)
+  if (/^(?:~|it|this creature) can attack this turn as though it didn't have defender$/i.test(s)) return { effects: [{ grantKeyword: 'ignoreDefender', to: ctx.it === 'target' ? 'target' : 'self' }] };
 
   // Frost Trickster: "That creature doesn't untap during its controller's next untap step."
   if (/^(?:that creature|it|that permanent) doesn't untap during its controller's next untap step$/i.test(s) && ['target', 'self', 'eventObject'].includes(ctx.it ?? 'self')) return { effects: [{ skipNextUntap: true, to: ctx.it ?? 'self' }] };
@@ -100,8 +122,54 @@ function asked(part, what) {
   return { ...rest, do: [{ mayDo: what, mark: 'may' }, ...rest.do.map((e) => ({ ...e, ifMarked: 'may' }))] };
 }
 
+// "a land card", "a Goblin permanent card", "a permanent card with mana value 3 or less" -> a revealTop fit, or null
+function fitsOf(phrase) {
+  const m = /^an? ((?:[A-Za-z]+ )*?)(permanent )?card(?: with mana value (\d+) or less)?$/.exec(phrase.trim());
+  if (!m) return null;
+  const types = m[1].trim().split(' ').filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1));
+  if (types.some((t) => !/^[A-Z][a-z]+$/.test(t))) return null;
+  return { ...(types.length && { types }), ...(m[2] && { permanent: true }), ...(m[3] && { mvLe: Number(m[3]) }) };
+}
+const WHERE = (s) => (/^into your hand$/.test(s) ? 'hand' : /^into your graveyard$/.test(s) ? 'graveyard' : /^onto the battlefield tapped$/.test(s) ? 'battlefieldTapped' : /^onto the battlefield$/.test(s) ? 'battlefield' : null);
+
 // A trigger's body the drafter doesn't read -> a part { do, target?, may? } or null.
 export function morePart(body, ctx = {}) {
+  let m;
+  // The top card of your library, sorted by what it is (Coiling Oracle, Matter Reshaper, Explorer's Scope)
+  if ((m = /^(Reveal|Look at) the top card of your library\. (?:If it's (.+?), (you may )?put (?:it|that card) (into your hand|onto the battlefield(?: tapped)?)|(You may )?put (?:it|that card) (into your hand|onto the battlefield(?: tapped)?) if it's (.+?))(?:\. Otherwise, put (?:it|that card) (into your hand|into your graveyard))?\.?$/i.exec(body))) {
+    const fits = fitsOf(m[2] || m[7]);
+    const yes = WHERE(m[4] || m[6]);
+    if (!fits || !yes) return null;
+    return { do: [{ revealTop: { reveal: /^reveal/i.test(m[1]), fits, ...((m[3] || m[5]) && { may: true }), yes, no: m[8] ? WHERE(m[8]) : null } }] };
+  }
+  // "you may pay {2}{B}. If you do, …" (any mana cost; the drafter reads only {N}): asked as it resolves
+  // (mayPay), the rest only when paid. "When you do, …" (a reflexive trigger) reads the same here.
+  if ((m = /^You may pay ((?:\{[^}]+\})+)\. (?:If|When) you do, (.+?)\.?$/i.exec(body)) && !/\{X\}/.test(m[1])) {
+    const inner = partOf(m[2][0].toUpperCase() + m[2].slice(1), ctx) || morePart(m[2][0].toUpperCase() + m[2].slice(1), ctx);
+    if (!inner || inner.may || inner.do.some((e) => e.mark || e.ifMarked)) return null;
+    return { ...inner, do: [{ mayPay: m[1], mark: 'paid' }, ...inner.do.map((e) => ({ ...e, ifMarked: 'paid' }))] };
+  }
+  // "you may sacrifice another artifact or creature. If you do, …" (kinds the drafter's own pattern doesn't read)
+  if ((m = /^You may sacrifice (an?|another) (.+?)\. (?:If|When) you do, (.+?)\.?$/i.exec(body))) {
+    const f = filterOf(`${m[2]} you control`);
+    const inner = f && (partOf(m[3][0].toUpperCase() + m[3].slice(1), ctx) || morePart(m[3][0].toUpperCase() + m[3].slice(1), ctx));
+    if (!inner || inner.may || inner.do.some((e) => e.mark || e.ifMarked)) return null;
+    const filter = `${f.replace('.you', '')}${m[1].toLowerCase() === 'another' ? '.other' : ''}`;
+    return { ...inner, do: [{ sacrificeEach: { filter, n: 1, label: m[2] }, to: 'you', mark: 'paid' }, ...inner.do.map((e) => ({ ...e, ifMarked: 'paid' }))] };
+  }
+  // Curses: "<what you get>. Each opponent attacking that player does the same." (the event's player is that
+  // opponent, if any: game/triggers-more.js); "that attacking player may …"
+  if ((m = /^(.+?)\. Each opponent attacking that player does the same\.?$/.exec(body)) && ctx.on?.includes('enchantedPlayerAttacked')) {
+    const p = partOf(m[1], ctx);
+    if (!p || p.target || p.may || p.do.some((e) => e.to && e.to !== 'you')) return null;
+    return { do: [...p.do, { forEachPlayer: { to: 'eventPlayer', do: p.do } }] };
+  }
+  if ((m = /^That attacking player (may )?(.+?)\.?$/i.exec(body)) && ctx.on?.includes('playerAttacksEnchanted')) {
+    const rest = m[2].replace(/^discard a card\. If the player does, they draw a card$/, 'discard a card. If you do, draw a card');
+    const p = m[1] && /^discard a card\. If you do/.test(rest) ? partOf(`You may ${rest}`) : asked(partOf(rest[0].toUpperCase() + rest.slice(1)), rest);
+    if (!p || p.target) return null;
+    return { do: [{ forEachPlayer: { to: 'eventPlayer', do: p.do } }] };
+  }
   // a loot: "you may draw a card. If you do, discard a card." (Murder of Crows, Riddlesmith)
   if (/^You may draw a card\. If you do, discard a card\.?$/i.test(body)) return asked(partOf('Draw a card, then discard a card', ctx), 'draw a card, then discard a card');
   // "you may return it to its owner's hand" about the creature a trigger watched (Grazilaxx)

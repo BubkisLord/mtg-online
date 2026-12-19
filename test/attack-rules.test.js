@@ -7,8 +7,7 @@ import assert from 'node:assert/strict';
 import { table } from './table.js';
 import { dbWith } from './helpers.js';
 import { decide } from '../server/game/bot.js';
-import { handActions } from '../server/cards/hand-actions.js';
-import { scriptInfo, scriptStatus } from '../server/cards/status.js';
+import { scriptStatus } from '../server/cards/status.js';
 import { scriptByName } from '../server/cards/registry.js';
 import { hasKeyword } from '../server/game/layers.js';
 
@@ -32,8 +31,10 @@ test('the drafter reads attack requirements, can\'t-block abilities and goad', (
   assert.deepEqual(script('Decorum Test').spell[0].do, [{ goad: true, to: 'all:creature.notYou' }]);
   assert.deepEqual(script('Pia Test').activated[0].do, [{ grantKeyword: 'cantBlock' }]);
   assert.deepEqual(script('Bringer Test').activated[0].do, [{ grantKeyword: 'cantAttack' }, { grantKeyword: 'cantBlock' }]);
-  const lee = handActions(db.named('Lee Test'), scriptInfo(db.named('Lee Test'))).find((x) => x.kind === 'pump');
-  assert.deepEqual([lee.on, lee.keywords, lee.label], ['pick', ['cantBlock'], "A creature can't block this turn…"]);
+  // "you may pay {1}. When you do, …" is drafted now (lane B, drafter-triggers.js), so no by-hand button is needed
+  assert.equal(scriptStatus(db.named('Lee Test')), 'full');
+  assert.deepEqual(script('Lee Test').triggers[0].do, [{ mayPay: '{1}', mark: 'paid' }, { grantKeyword: 'cantBlock', ifMarked: 'paid' }]);
+  assert.equal(script('Lee Test').triggers[0].target, 'creature');
 });
 
 test('a creature that attacks each combat if able must attack, unless it can\'t', () => {

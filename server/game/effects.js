@@ -2572,6 +2572,7 @@ function runSteps(game, ctx, key, build) {
   for (; st.i < st.steps.length; st.i++) {
     const { eff, extra } = st.steps[st.i];
     if (eff.onlyIf && !checkIf(game, eff.onlyIf, { ...ctx, ...extra })) continue;
+    if (eff.ifMarked && !r.marks?.[eff.ifMarked]) continue; // "If you do" inside a step list (a Curse's "that attacking player may …")
     const kind = Object.keys(eff).find((k) => !['to', 'mark', 'ifMarked', 'onlyIf'].includes(k));
     if (!EFFECTS[kind]) throw new Error(`Unknown effect ${kind} in ${ctx.name}`);
     const ectx = { ...ctx, ...extra, answer };
