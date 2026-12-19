@@ -58,8 +58,15 @@ function triggersOfObj(game, o) {
   }
   // the Ring's abilities, on its bearer (RING in effects.js: tempting raises the level)
   if (o.zone === 'battlefield' && ringBearerOf(game, o.controller) === o.uid) out.push(...RING_TRIGGERS.slice(0, Math.max(0, (game.playerById(o.controller).ring.level || 0) - 1)).map((t) => ({ ...t, from: 'the Ring' })));
-  if (o.zone === 'battlefield') for (const k of characteristics(game, o).keywords) for (const t of (KEYWORDS[k] || KEYWORDS[k.replace(/ \{.*$/, '')])?.triggers || []) out.push({ ...t, from: k, ...(/^ward \{/.test(k) && { do: t.do.map((e) => (e.ward ? { ward: k } : e)) }) }); // 'ward {2}' granted by an Aura
+  if (o.zone === 'battlefield') for (const k of characteristics(game, o).keywords) for (const t of (KEYWORDS[k] || KEYWORDS[k.replace(/ \{.*$/, '')])?.triggers || []) out.push(withKeywordN({ ...t, from: k, ...(/^ward \{/.test(k) && { do: t.do.map((e) => (e.ward ? { ward: k } : e)) }) }, faceOf(game, o).text, k)); // 'ward {2}' granted by an Aura
   return out;
+}
+// A keyword with a number ("Bushido 2", "Afflict 3", "Afterlife 1", "Toxic 2"): "$N" in its effects is that number,
+// read from the card's text (1 when it isn't there, as for a granted keyword)
+function withKeywordN(t, text, k) {
+  if (!t.n) return t;
+  const n = Number(new RegExp(`^${k} (\\d+)`, 'mi').exec(text || '')?.[1] || 1);
+  return JSON.parse(JSON.stringify(t).replaceAll('"$N"', String(n)));
 }
 function triggersOfCard(game, cardRef, face = 0) {
   const card = game.card(cardRef);
@@ -267,7 +274,7 @@ function collectNow(game, ev, memo) {
     if (ev.from === 'battlefield' && ev.to === 'graveyard' && !ev.token) for (const t of triggersOfCard(game, ev.card, ev.face)) if (t.on === 'putIntoGraveyard') add(ev.oldUid, ev.card, ev.controller, t, { ...ev, uid: ev.newUid });
     if (ev.from === 'battlefield' && ev.to === 'graveyard' && ev.creature) {
       for (const t of ev.token ? ev.tokenScript?.triggers || [] : triggersOfCard(game, ev.card, ev.face)) if (t.on === 'dies' && own(t, { isCommander: ev.isCommander ?? game.objects.get(ev.newUid)?.isCommander })) add(ev.oldUid, ev.card, ev.controller, t, { ...ev, subject: ev.oldUid });
-      for (const k of ev.keywords || []) for (const t of KEYWORDS[k]?.dies || []) add(ev.oldUid, ev.card, ev.controller, t, ev);
+      for (const k of ev.keywords || []) for (const t of KEYWORDS[k]?.dies || []) add(ev.oldUid, ev.card, ev.controller, withKeywordN(t, game.card(ev.card)?.text, k), ev);
       each('creatureYouControlDies', (x, t) => x.controller === ev.controller && x.uid !== ev.oldUid && !(t.nontoken && ev.token));
       each('creatureDies', () => true); // "Whenever a creature dies" (Liliana, Defiant Necromancer's emblem)
       if (ev.snap) watchers('dies', ev.snap, ev.attached);
@@ -296,6 +303,11 @@ function collectNow(game, ev, memo) {
       // "Whenever ~ becomes blocked by a creature" (the Ring-bearer): once per blocker
       const atk = game.objects.get(ev.attacker);
       if (atk) for (const t of triggersOf(game, atk)) if (t.on === 'blockedBy') add(atk.uid, atk.card, atk.controller, t, { ...ev, subject: atk.uid, blocker: b.uid });
+      // "Whenever ~ becomes blocked": once, at its first blocker (Bushido, Afflict); the defending player is the blocker's controller
+      if (atk && !atk.temp?.becameBlocked) {
+        (atk.temp ||= {}).becameBlocked = true;
+        for (const t of triggersOf(game, atk)) if (t.on === 'becomesBlocked' && own(t, atk)) add(atk.uid, atk.card, atk.controller, t, { ...ev, subject: atk.uid, blocker: b.uid, defender: b.controller });
+      }
     }
   }
   // "Whenever you attack": once per combat, for the attacking player's permanents.
@@ -547,6 +559,7 @@ function checkObjectIf(game, c, ctx) {
   if (c.greatestPowerYou) { const pw = (x) => characteristics(game, x).power || 0; const all = game.zones.battlefield.map((u) => game.objects.get(u)).filter((x) => characteristics(game, x).creature); const best = Math.max(0, ...all.map(pw)); return all.some((x) => x.controller === me && pw(x) === best); }
   if (c.kicked) return (game.objects.get(ctx.source)?.kicked || 0) > 0; // "if it was kicked"
   if (c.foretold !== undefined) return (game.objects.get(ctx.source)?.foretold === true) === !!c.foretold; // "If this spell was foretold"
+  if (c.blockerWithout) { const b = game.objects.get(ctx.event?.blocker); return !!b && !hasKeyword(game, b, c.blockerWithout); } // Flanking: "a creature without flanking blocks it"
   if (c.castFrom) return game.objects.get(ctx.source)?.castFrom === c.castFrom; // "If this spell was cast from exile"
   if (c.graveyardAtLeast != null) return zoneList(game, 'graveyard', me).length >= c.graveyardAtLeast; // "If there are five or more cards in your graveyard" (Jace, Vryn's Prodigy)
   if (c.selfDealt != null) { const s = game.objects.get(ctx.source); return !!s && s.dealt?.turn === game.turn?.number && s.dealt.n >= c.selfDealt; } // "If Chandra has dealt 3 or more damage this turn"

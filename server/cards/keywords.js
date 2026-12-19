@@ -54,6 +54,13 @@ export const KEYWORDS = {
     glossary: 'ward', rules: 'trigger',
     triggers: [{ on: 'becomesTargetOfOpponent', text: 'Ward: counter it unless its controller pays.', do: [{ ward: true }] }],
   },
+  // Combat keywords with triggers (triggers.js withKeywordN reads the number after the keyword into "$N")
+  exalted: { glossary: 'exalted', rules: 'trigger', triggers: [{ on: 'creatureYouControlAttacks', if: { attackedAlone: true }, text: 'Exalted: a creature you control attacks alone, so it gets +1/+1 until end of turn.', do: [{ pump: [1, 1], to: 'eventObject' }] }] },
+  bushido: { glossary: 'bushido', rules: 'trigger', triggers: ['blocks', 'becomesBlocked'].map((on) => ({ on, n: true, text: 'Bushido: it gets +N/+N until end of turn as it blocks or becomes blocked.', do: [{ pump: ['$N', '$N'], to: 'self' }] })) },
+  flanking: { glossary: 'flanking', rules: 'trigger', triggers: [{ on: 'blockedBy', if: { blockerWithout: 'flanking' }, text: 'Flanking: the creature without flanking blocking it gets -1/-1 until end of turn.', do: [{ pump: [-1, -1], to: 'eventBlocker' }] }] },
+  afflict: { glossary: 'afflict', rules: 'trigger', triggers: [{ on: 'becomesBlocked', n: true, text: 'Afflict: it became blocked, so the defending player loses N life.', do: [{ loseLife: '$N', to: 'defendingPlayer' }] }] },
+  toxic: { glossary: 'toxic', rules: 'trigger', triggers: [{ on: 'combatDamagePlayer', n: true, text: 'Toxic: the player it dealt combat damage to also gets N poison counters.', do: [{ toxic: '$N' }] }] },
+  afterlife: { glossary: 'afterlife', rules: 'trigger', dies: [{ on: 'dies', n: true, text: 'Afterlife: it died, so create N 1/1 white and black Spirit creature tokens with flying.', do: [{ createToken: { name: 'Spirit', pt: [1, 1], colors: ['W', 'B'], types: 'Token Creature — Spirit', keywords: ['flying'], text: '', n: '$N' } }] }] },
   undying: {
     glossary: 'undying', rules: 'trigger',
     dies: [{ on: 'dies', if: 'noPlusCounters', text: 'Undying: it returns with a +1/+1 counter.', do: [{ returnFromGraveyard: '+1/+1' }] }],

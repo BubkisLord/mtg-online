@@ -121,6 +121,7 @@ function who(game, ctx, to) {
     // "it": what the trigger is about (the creature that entered, attacked or dealt damage)
     case 'eventObject': { const s = game.objects.get(ctx.event?.subject ?? ctx.event?.uid); return s && s.zone === 'battlefield' ? [s] : []; }
     // what the source is attached to ("equipped creature gets +1/+1 until end of turn")
+    case 'eventBlocker': { const s = game.objects.get(ctx.event?.blocker); return s && s.zone === 'battlefield' ? [s] : []; } // Flanking: the creature blocking it
     case 'attached': { const s = game.objects.get(game.objects.get(ctx.source)?.attachedTo); return s && s.zone === 'battlefield' ? [s] : []; }
     case 'target': return ctx.targets.filter((t) => t != null);
     // a two-target part's first or second target

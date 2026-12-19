@@ -284,6 +284,8 @@ export function sentence(s, ctx = {}) {
   // "Put a +1/+1 counter on each of up to two target creatures", "deals 3 damage to each of up to two
   // target creatures": the same as "… up to two target creatures" (each target gets it)
   // Support N: "Put a +1/+1 counter on each of up to N other target creatures."
+  // "remove all -1/-1 counters from it" (Ammit Eternal): its own counters of that kind
+  if ((m = /^remove all ((?:[+-]\d\/[+-]\d)|[a-z]+) counters from (?:it|~|this creature)$/i.exec(s)) && (ctx.it ?? 'self') === 'self') return { effects: [{ clearCounters: m[1] }] };
   if ((m = /^support (one|two|three|four|five|\d+|7777)$/i.exec(s))) return { target: { filter: 'creature.other', upTo: m[1] === '7777' ? 'X' : num(m[1]) }, effects: [{ addCounter: 1 }] };
   if (/\beach of (?:up to )?(?:one|two|three|four|five|X|7777) targets?\b/.test(s)) return sentence(s.replace(/\beach of ((?:up to )?(?:one|two|three|four|five|X|7777) targets?)\b/, '$1'), ctx);
   // prepare cards: "this creature becomes prepared" (its spell can then be cast as a copy)
@@ -844,6 +846,11 @@ function singularPhrase(p) {
 export function triggerOn(words) {
   const w = words.replace(/^[A-Z][A-Za-z' ]+ — /, '');
   if (FIXED[w]) return [{ on: FIXED[w] }];
+  // "Whenever ~ becomes blocked", "Whenever ~ blocks or becomes blocked" (once, at its first blocker: triggers.js)
+  if (/^Whenever (?:~|this creature) becomes blocked$/.test(w)) return [{ on: 'becomesBlocked' }];
+  if (/^Whenever (?:~|this creature) blocks or becomes blocked$/.test(w)) return [{ on: 'blocks' }, { on: 'becomesBlocked' }];
+  // Exalted's own words: "Whenever a creature you control attacks alone"
+  if (w === 'Whenever a creature you control attacks alone') return [{ on: 'creatureYouControlAttacks', if: { attackedAlone: true } }];
   // Eerie: "Whenever an enchantment you control enters and whenever you fully unlock a Room": the enchantment
   // half; Rooms are unlocked by hand, so that half is left to the players
   if (/ and whenever you fully unlock a Room$/.test(w)) return triggerOn(w.replace(/ and whenever you fully unlock a Room$/, ''));

@@ -609,7 +609,7 @@ function declareAttackers(game, p) {
     return;
   }
   for (const o of atk) if (!hasKeyword(game, o, 'vigilance')) o.tapped = true;
-  for (const o of atk) { o.temp.attacked = true; o.temp.attacks = (o.temp.attacks || 0) + 1; } // "creatures that attacked this turn", "for the first time each turn"
+  for (const o of atk) { o.temp.attacked = true; o.temp.attacks = (o.temp.attacks || 0) + 1; delete o.temp.becameBlocked; } // "creatures that attacked this turn", "for the first time each turn"
   for (const o of atk) record(game, { type: 'attack', uid: o.uid, defender: o.attacking, ...(o.attackPerm && { defenderPerm: o.attackPerm }), controller: o.controller });
   if (game.turn) game.turn.attackedWith = (game.turn.attackedWith || 0) + atk.length;
   if (game.turn && atk.some((o) => o.isCommander)) (game.turn.commanderAttacked ||= {})[p.id] = true; // "during any turn you attacked with a commander" (Neriv) // "if you attacked with three or more creatures this turn"

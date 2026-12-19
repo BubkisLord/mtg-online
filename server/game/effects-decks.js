@@ -76,6 +76,13 @@ export const DECK_EFFECTS = {
     game.turn.stripHexInd = [...new Set([...(game.turn.stripHexInd || []), ctx.controller])];
     return `permanents ${game.playerName(ctx.controller)}'s opponents control lose hexproof and indestructible until end of turn`;
   },
+  // Toxic N: "Players dealt combat damage by this creature also get N poison counters."
+  toxic(game, ctx, n) {
+    const p = game.playerById(ctx.event?.player);
+    if (!p || !n) return null;
+    p.poison = (p.poison || 0) + n;
+    return `${p.name} got ${n} poison counter${n === 1 ? '' : 's'} (${p.poison})`;
+  },
   // "Whenever ~ deals combat damage to a player, they get that many poison counters." (Etali, Primal Sickness)
   poisonEvent(game, ctx) {
     const p = game.playerById(ctx.event?.player);
