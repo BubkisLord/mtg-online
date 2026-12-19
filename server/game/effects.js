@@ -1388,6 +1388,16 @@ export const EFFECTS = {
     return out.join(', ') || null;
   },
   // Sacrifice the permanent this ability belongs to.
+  // Vanishing and Fading (keywords.js): a counter off each upkeep; out of them, it's sacrificed
+  counterTimer(game, ctx, how) {
+    const o = game.objects.get(ctx.source);
+    if (!o || o.zone !== 'battlefield') return null;
+    const kind = how === 'fading' ? 'fade' : 'time';
+    const n = o.counters?.[kind] || 0;
+    if (n > 0) { o.counters[kind] = n - 1; if (!o.counters[kind]) delete o.counters[kind]; }
+    if ((how === 'fading' && n === 0) || (how === 'vanishing' && n === 1)) { moveObject(game, o, 'graveyard', { by: null, quiet: true, sacrifice: true }); return `${game.cardName(o)} was sacrificed (${how})`; }
+    return n > 0 ? `${game.cardName(o)}: a ${kind} counter came off (${n - 1} left)` : null;
+  },
   sacrifice(game, ctx) {
     const o = game.objects.get(ctx.source);
     if (!o || o.zone !== 'battlefield' || o.controller !== ctx.controller) return null;

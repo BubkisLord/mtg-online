@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { table } from './table.js';
-import { oracleFixture, FIXTURES } from './helpers.js';
+import { oracleFixture, FIXTURES, endTurn } from './helpers.js';
 import { buildIndex } from '../server/scryfall/index.js';
 import { CardDB } from '../server/scryfall/cards.js';
 import { scriptStatus } from '../server/cards/status.js';
@@ -78,4 +78,25 @@ test('Buyback: Searing Touch paid with buyback returns to your hand; without it,
   T.cast(g, a.id, 'Searing Touch', { uid: back, targets: [b.id] });
   settle(g);
   assert.ok(g.zones.byPlayer[a.id].graveyard.some((u) => g.cardName(obj(g, u)) === 'Searing Touch'), 'no buyback: graveyard');
+});
+
+// ── Vanishing and Fading ──
+const nextOwnTurn = (g, a, b) => { endTurn(g, a.id); endTurn(g, b.id); settle(g); };
+
+test('Fading 3: Blastoderm loses a fade counter each upkeep and is sacrificed when none can come off', () => {
+  const { g, a, b } = playing();
+  const bd = put(g, a.id, 'Blastoderm');
+  assert.equal(obj(g, bd).counters.fade, 3);
+  for (const left of [2, 1, 0]) { nextOwnTurn(g, a, b); assert.equal(obj(g, bd).counters.fade || 0, left); }
+  nextOwnTurn(g, a, b);
+  assert.ok(!g.zones.battlefield.includes(bd), 'sacrificed on the fourth upkeep');
+});
+
+test('Vanishing 4: Calciderm is sacrificed as its last time counter comes off', () => {
+  const { g, a, b } = playing();
+  const cd = put(g, a.id, 'Calciderm');
+  assert.equal(obj(g, cd).counters.time, 4);
+  for (const left of [3, 2, 1]) { nextOwnTurn(g, a, b); assert.equal(obj(g, cd).counters.time, left); }
+  nextOwnTurn(g, a, b);
+  assert.ok(!g.zones.battlefield.includes(cd), 'sacrificed with the last one');
 });
