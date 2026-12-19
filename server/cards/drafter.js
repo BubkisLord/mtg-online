@@ -977,6 +977,18 @@ export function conditionOf(s) {
   if ((m = /^you control (?:an?|another) (.+)$/.exec(s))) { const f = filterOf(`${m[1]} you control`); return f ? { control: f } : null; }
   if (/^you have an enduring story$/.test(s)) return 'storied'; // Storied (triggers.js checkIf)
   if (/^you gained life this turn$/.test(s)) return { gainedLife: 1 };
+  // Threshold: "there are seven or more cards in your graveyard" (or "seven or more cards are in your graveyard")
+  if ((m = new RegExp(`^(?:there are ${N} or more cards in your graveyard|${N} or more cards are in your graveyard)$`).exec(s))) return { graveyardSize: num(m[1] || m[2]) };
+  // Delirium: "there are four or more card types among cards in your graveyard"
+  if ((m = new RegExp(`^there are ${N} or more card types among cards in your graveyard$`).exec(s))) return { delirium: num(m[1]) };
+  // Spell mastery and its kin: "there are two or more instant and/or sorcery cards in your graveyard"
+  if ((m = new RegExp(`^there are ${N} or more (.+? cards?) in your graveyard$`).exec(s))) { const f = countPhrase(`${m[2]} in your graveyard`); return f ? { graveyardCount: { count: f, n: num(m[1]) } } : null; }
+  // Hellbent: "you have no cards in hand", "you have one or fewer cards in hand"
+  if (/^you have no cards in (?:your )?hand$/.test(s)) return { handAtMost: 0 };
+  if ((m = new RegExp(`^you have ${N} or fewer cards in (?:your )?hand$`).exec(s))) return { handAtMost: num(m[1]) };
+  if ((m = new RegExp(`^you have ${N} or more cards in (?:your )?hand$`).exec(s))) return { handAtLeast: num(m[1]) };
+  // Morbid: "a creature died this turn"
+  if (/^a creature died this turn$/.test(s)) return 'morbid';
   if (/^you attacked (?:with a creature )?this turn$/.test(s)) return { attackedWith: 1 }; // Raid
   if ((m = new RegExp(`^you attacked with ${N} or more creatures this turn$`).exec(s))) return { attackedWith: num(m[1]) };
   if (/^a permanent left the battlefield under your control this turn$/.test(s)) return { revolt: true }; // Revolt
@@ -1490,7 +1502,7 @@ function draftScriptX(card) {
     // a restricted equip ability ("Equip Hero {3}", "Equip legendary creature {3}"): also the equip keyword
     if (/^Equip (?:[A-Z][a-z]+|legendary creature) ((?:\{[^}]+\})+)$/.test(stripReminder(raw).trim()) && /\bEquipment\b/.test(type)) continue;
     if (KEYWORD_LINE(raw) || MANA_LINE(raw)) continue;
-    let line = stripReminder(raw).replace(/^Converge — /, '').split(name).join('~');
+    let line = stripReminder(raw).replace(/^(?:Converge|Threshold|Delirium|Hellbent|Morbid|Metalcraft|Ferocious|Spell mastery|Formidable|Revolt|Fateful hour|Coven|Corrupted|Domain|Adamant|Undergrowth|Lieutenant) — /, '').split(name).join('~');
     if (short.length > 3 && short !== name) line = line.split(short).join('~');
     // a legendary card goes by its first name ("Legolas Greenleaf": "Legolas can't be blocked…")
     if (first) line = line.replace(new RegExp(`\\b${first}\\b`, 'g'), '~');

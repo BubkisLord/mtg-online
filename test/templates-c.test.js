@@ -1,0 +1,64 @@
+// Card templates, round C (19 Dec 2026): ability-word conditions the drafter reads: Threshold ("seven or more
+// cards in your graveyard"), Delirium (card types among them), Hellbent (no cards in hand), Morbid (a creature
+// died this turn), Spell mastery. The cards are real (test/fixtures/templates-c.json).
+import './seed.js';
+import fs from 'node:fs';
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { table } from './table.js';
+import { oracleFixture, FIXTURES } from './helpers.js';
+import { buildIndex } from '../server/scryfall/index.js';
+import { CardDB } from '../server/scryfall/cards.js';
+import { scriptStatus } from '../server/cards/status.js';
+import { characteristics } from '../server/game/layers.js';
+
+const CARDS = JSON.parse(fs.readFileSync(`${FIXTURES}/templates-c.json`, 'utf8'));
+const db = new CardDB(buildIndex([...oracleFixture(), ...CARDS]));
+const T = table({ ...Object.fromEntries(CARDS.map((c) => [c.name, 2])), 'Grizzly Bears': 8, 'Lightning Bolt': 4, Bonesplitter: 2, Forest: 10, Swamp: 10, Mountain: 10 }, db);
+const { playing, obj, put, resolveAll } = T;
+const pass = (g) => { for (let i = 0; i < 20 && g.zones.stack.length; i++) for (const p of g.players) if (g.zones.stack.length) { try { g.act(p.id, { type: 'pass' }); } catch { /* */ } } };
+const settle = (g) => { for (let i = 0; i < 4; i++) { resolveAll(g); pass(g); } resolveAll(g); };
+const pt = (g, u) => { const c = characteristics(g, obj(g, u)); return [c.power, c.toughness]; };
+const toYard = (g, pid, name) => { const u = T.toHand(g, pid, name); g.act(pid, { type: 'move', uid: u, to: 'graveyard' }); };
+
+test('every card in round C is fully scripted', () => {
+  for (const c of CARDS) assert.equal(scriptStatus(db.named(c.name)), 'full', c.name);
+});
+
+test('Threshold: Anurid Barkripper gets +2/+2 with seven or more cards in your graveyard', () => {
+  const { g, a } = playing();
+  const ab = put(g, a.id, 'Anurid Barkripper');
+  for (let i = 0; i < 6; i++) toYard(g, a.id, 'Forest');
+  assert.deepEqual(pt(g, ab), [2, 2], 'six cards');
+  toYard(g, a.id, 'Forest');
+  assert.deepEqual(pt(g, ab), [4, 4], 'seven');
+});
+
+test('Delirium: Backwoods Survivalists counts card types, not cards', () => {
+  const { g, a } = playing();
+  const bs = put(g, a.id, 'Backwoods Survivalists');
+  for (let i = 0; i < 5; i++) toYard(g, a.id, 'Forest');
+  toYard(g, a.id, 'Grizzly Bears'); toYard(g, a.id, 'Lightning Bolt');
+  assert.deepEqual(pt(g, bs), [4, 3], 'land, creature, instant: three types');
+  toYard(g, a.id, 'Bonesplitter');
+  assert.deepEqual(pt(g, bs), [5, 4], 'and an artifact: four');
+  assert.ok(characteristics(g, obj(g, bs)).keywords.has('trample'));
+});
+
+test('Hellbent: Gobhobbler Rats gets +1/+0 with no cards in hand', () => {
+  const { g, a } = playing();
+  const r = put(g, a.id, 'Gobhobbler Rats');
+  assert.deepEqual(pt(g, r), [2, 2], 'a hand of cards');
+  for (const u of [...g.zones.byPlayer[a.id].hand]) g.act(a.id, { type: 'move', uid: u, to: 'graveyard' });
+  assert.deepEqual(pt(g, r), [3, 2]);
+});
+
+test('Morbid: Wakedancer makes a Zombie only if a creature died this turn', () => {
+  const { g, a } = playing();
+  put(g, a.id, 'Wakedancer'); settle(g);
+  assert.equal(T.tokens(g, 'Zombie').length, 0);
+  const bear = put(g, a.id, 'Grizzly Bears');
+  g.act(a.id, { type: 'move', uid: bear, to: 'graveyard' });
+  put(g, a.id, 'Wakedancer'); settle(g);
+  assert.equal(T.tokens(g, 'Zombie').length, 1);
+});

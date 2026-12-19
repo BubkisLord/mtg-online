@@ -607,6 +607,15 @@ function checkObjectIf(game, c, ctx) {
   if (c.notKicked) return !((game.objects.get(ctx.source)?.kicked || 0) > 0); // "If this spell was kicked, instead …": the unkicked part
   if (c.foretold !== undefined) return (game.objects.get(ctx.source)?.foretold === true) === !!c.foretold; // "If this spell was foretold"
   if (c.blockerWithout) { const b = game.objects.get(ctx.event?.blocker); return !!b && !hasKeyword(game, b, c.blockerWithout); } // Flanking: "a creature without flanking blocks it"
+  if (c.graveyardSize != null) return (game.zones.byPlayer[me]?.graveyard || []).length >= c.graveyardSize; // Threshold
+  if (c.graveyardCount) return countOf(game, c.graveyardCount.count, { controller: me, source: ctx.source }) >= c.graveyardCount.n; // Spell mastery
+  if (c.delirium != null) { // Delirium: card types among the cards in your graveyard
+    const types = new Set();
+    for (const u of game.zones.byPlayer[me]?.graveyard || []) for (const t of (game.card(game.objects.get(u)?.card)?.type || '').split(' — ')[0].split(' ')) if (/^(Artifact|Battle|Creature|Enchantment|Instant|Kindred|Tribal|Land|Planeswalker|Sorcery)$/.test(t)) types.add(t === 'Tribal' ? 'Kindred' : t);
+    return types.size >= c.delirium;
+  }
+  if (c.handAtMost != null) return (game.zones.byPlayer[me]?.hand || []).length <= c.handAtMost; // Hellbent
+  if (c.handAtLeast != null) return (game.zones.byPlayer[me]?.hand || []).length >= c.handAtLeast;
   if (c.castFrom) return game.objects.get(ctx.source)?.castFrom === c.castFrom; // "If this spell was cast from exile"
   if (c.graveyardAtLeast != null) return zoneList(game, 'graveyard', me).length >= c.graveyardAtLeast; // "If there are five or more cards in your graveyard" (Jace, Vryn's Prodigy)
   if (c.selfDealt != null) { const s = game.objects.get(ctx.source); return !!s && s.dealt?.turn === game.turn?.number && s.dealt.n >= c.selfDealt; } // "If Chandra has dealt 3 or more damage this turn"
