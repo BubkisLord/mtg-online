@@ -383,6 +383,7 @@ export const SANDBOX = {
     const chose = modes ? ` choosing “${modes.map((i) => script.modes[i].text || `mode ${i + 1}`).join('” and “')}”` : '';
     if (faceDownCast) game.emit('cast', { faceDown: true, text: `${p.name} cast a face-down creature spell: ${paid}.` }, { by: p.id });
     else game.emit('cast', { card: o.card, face, x, targets, modes, text: `${p.name} cast ${name}${x ? ` with X = ${x}` : ''}${chose}${aimed}: ${paid}.${late ? ` Cast outside its timing (${late.replace(/^only /, 'normally only ')}).` : ''}${reminders.length ? ` Remember: ${reminders.join(' ')}` : ''}` }, { by: p.id });
+    if (alt?.once) p.freeOnceTurn = game.turn?.number; // Chandra, Pride of Avishkar's emblem: used for this turn
     if (esc?.discard) for (const u of escalated) {
       const d = game.objects.get(u);
       moveObject(game, d, 'graveyard', { by: p.id, quiet: true });

@@ -1200,4 +1200,64 @@ export const PW_SCRIPTS_DUET = {
       L(-8, '−8: Target player gets an emblem with “Whenever you cast an instant or sorcery spell, copy it. You may choose new targets for the copy.”', { target: 'player', do: [{ emblem: { text: 'Whenever you cast an instant or sorcery spell, copy it. You may choose new targets for the copy.', triggers: [{ on: 'youCastSpell', spell: 'spell.instantOrSorcery', text: 'Copy it. You may choose new targets for the copy.', do: [{ copyEventSpellN: 1 }] }] }, to: 'target' }] }),
     ] },
 
+
+  // ---- Duet batch 25
+  'Wrenn and Six': { status: 'full', activated: [
+    L(1, '+1: Return up to one target land card from your graveyard to your hand.', { target: 'card.land.yourGraveyard', upTo: 1, do: [{ toHand: true }] }),
+    L(-1, '−1: Wrenn and Six deals 1 damage to any target.', { target: 'any', do: [{ damage: 1 }] }),
+    L(-7, '−7: You get an emblem with “Instant and sorcery cards in your graveyard have retrace.” (You may cast instant and sorcery cards from your graveyard by discarding a land card in addition to paying their other costs.)', { do: [emblem('Instant and sorcery cards in your graveyard have retrace.', { static: [{ retraceInstantSorcery: true }] })] }),
+  ] },
+
+  'Garruk the Slayer': { status: 'full', activated: [
+    L(0, '0: Put a 2/2 green Wolf creature token onto the battlefield.', { do: [{ createToken: token('Wolf', [2, 2], ['G'], 'Creature — Wolf') }] }),
+    L(4, '+4: Target Wolf creature gets +1/+0 and gains deathtouch until end of turn.', { target: 'creature.Wolf', do: [{ pump: [1, 0] }, { grantKeyword: 'deathtouch' }] }),
+    L(-10, '−10: Destroy target creature. Put loyalty counters on Garruk the Slayer equal to that creature’s toughness.', { target: 'creature', do: [{ destroyGainLoyalty: true }] }),
+    L(-25, '−25: Destroy all creatures Garruk the Slayer doesn’t control.', { do: [{ destroy: true, to: 'all:creature.notYou' }] }),
+  ] },
+
+  'Chandra, Pride of Avishkar': { status: 'full', activated: [
+    L(1, '+1: Create a 3/1 red Elemental creature token, then Elementals you control gain haste until end of turn.', { do: [{ createToken: token('Elemental', [3, 1], ['R'], 'Creature — Elemental') }, { grantKeyword: 'haste', to: 'all:creature.you.Elemental' }] }),
+    L(-2, '−2: Chandra deals 3 damage to target creature or planeswalker.', { target: 'creature|planeswalker', do: [{ damage: 3 }] }),
+    L(-7, '−7: You get an emblem with “Once during each of your turns, you may cast a spell without paying its mana cost.”', { do: [emblem('Once during each of your turns, you may cast a spell without paying its mana cost.', { static: [{ freeOncePerYourTurn: true }] })] }),
+  ] },
+
+  'Nissa, Pride of Zendikar': { status: 'full', activated: [
+    L(1, '+1: Add one mana of any color.', { do: [{ addManaCombo: { n: 1 } }] }),
+    L(-1, '−1: Create a 2/2 green Elemental creature token.', { do: [{ createToken: token('Elemental', [2, 2], ['G'], 'Creature — Elemental') }] }),
+    X('−X: Put X +1/+1 counters on each Elemental you control and X loyalty counters on each Chandra planeswalker you control.', { do: [{ addCounter: { n: { forEach: 'X' } }, to: 'all:creature.you.Elemental' }, { addCounter: { n: { forEach: 'X' }, kind: 'loyalty' }, to: 'all:planeswalker.you.Chandra' }] }),
+  ] },
+
+  'Ugin, Eye of the Storms': { status: 'full',
+    triggers: [
+      { on: 'castSelf', target: 'permanent.colored', upTo: 1, text: 'When you cast this spell, exile up to one target permanent that’s one or more colors.', do: [{ exile: true }] },
+      { on: 'youCastSpell', spell: 'spell.colorless', target: 'permanent.colored', upTo: 1, text: 'Whenever you cast a colorless spell, exile up to one target permanent that’s one or more colors.', do: [{ exile: true }] },
+    ],
+    activated: [
+      L(2, '+2: You gain 3 life and draw a card.', { do: [{ gainLife: 3 }, { draw: 1 }] }),
+      L(0, '0: Add {C}{C}{C}.', { do: [{ addMana: '{C}{C}{C}' }] }),
+      L(-11, '−11: Search your library for any number of colorless nonland cards, exile them, then shuffle. Until end of turn, you may cast those cards without paying their mana costs.', { do: [{ exileColorlessFree: true }] }),
+    ] },
+
+  'Tezzeret, Cruel Machinist': { status: 'full', activated: [
+    L(1, '+1: Draw a card.', { do: [{ draw: 1 }] }),
+    L(0, '0: Until your next turn, target artifact you control becomes a 5/5 creature in addition to its other types.', { target: 'artifact.you', do: [{ untilYourTurn: { animate: { pt: [5, 5] } } }] }),
+    L(-7, '−7: Put any number of cards from your hand onto the battlefield face down. They’re 5/5 artifact creatures.', { do: [{ handFaceDown: [5, 5] }] }),
+  ] },
+
+  'Minsc & Boo, Timeless Heroes': { status: 'full',
+    triggers: [
+      { on: 'etb', may: true, text: 'When Minsc & Boo enters, you may create Boo, a legendary 1/1 red Hamster creature token with trample and haste.', do: [{ createToken: { name: 'Boo', pt: [1, 1], colors: ['R'], types: 'Legendary Token Creature — Hamster', keywords: ['trample', 'haste'], text: 'Trample, haste' } }] },
+      { on: 'yourUpkeep', may: true, text: 'At the beginning of your upkeep, you may create Boo, a legendary 1/1 red Hamster creature token with trample and haste.', do: [{ createToken: { name: 'Boo', pt: [1, 1], colors: ['R'], types: 'Legendary Token Creature — Hamster', keywords: ['trample', 'haste'], text: 'Trample, haste' } }] },
+    ],
+    activated: [
+      L(1, '+1: Put three +1/+1 counters on up to one target creature with trample or haste.', { target: 'creature.trample or creature.haste', upTo: 1, do: [{ addCounter: 3 }] }),
+      L(-2, '−2: Sacrifice a creature. When you do, Minsc & Boo deals X damage to any target, where X is that creature’s power. If the sacrificed creature was a Hamster, draw X cards.', { target: 'any', do: [{ flingHamster: true }] }),
+    ] },
+
+  'Dakkon, Shadow Slayer': { status: 'full', entersWith: { loyalty: { forEach: 'land.you' } }, activated: [
+    L(1, '+1: Surveil 2.', { do: [{ surveil: 2 }] }),
+    L(-3, '−3: Exile target creature.', { target: 'creature', do: [{ exile: true }] }),
+    L(-6, '−6: You may put an artifact card from your hand or graveyard onto the battlefield.', { do: [{ artifactFromHandOrYard: true }] }),
+  ] },
+
 };

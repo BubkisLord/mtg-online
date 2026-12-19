@@ -246,7 +246,7 @@ const cdaReading = new Set();
 
 function compute(game, o) {
   const f = faceOf(game, o);
-  if (o.faceDown) return { name: 'Face-down', type: 'Creature', creature: true, power: 2, toughness: 2, keywords: new Set(), colors: [], text: '' };
+  if (o.faceDown) return { name: 'Face-down', type: o.faceDownAs?.type || 'Creature', creature: true, power: o.faceDownAs?.pt?.[0] ?? 2, toughness: o.faceDownAs?.pt?.[1] ?? 2, keywords: new Set(), colors: [], text: '' }; // faceDownAs: Tezzeret, Cruel Machinist's 5/5 artifact creatures
   const keywords = new Set(f.keywords.map((k) => String(k).toLowerCase()));
   if (o.token || copyOf(o)?.token) for (const k of tokenKeywords(f.text)) keywords.add(k);
   for (const k of o.temp?.keywords || []) keywords.add(CAMEL[String(k).toLowerCase()] || String(k).toLowerCase());

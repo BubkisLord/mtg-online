@@ -706,6 +706,13 @@ export function altCostsFor(game, pid, card, o = null) {
   if (mir && o?.zone === 'hand' && o.miracle != null && o.miracle === game.turn?.number) out.push({ alt: 'miracle', cost: mir[1], from: 'hand', ok: true, anyTime: true });
   // "You may cast spells from your hand without paying their mana costs." (Tamiyo, Field Researcher's emblem)
   if ((!o || o.zone === 'hand') && (game.playerById(pid)?.emblems || []).some((e) => (e.static || []).some((s) => s.castFromHandFree && (s.turn == null || s.turn === game.turn?.number)))) out.push({ alt: 'free', cost: '{0}', from: 'hand', ok: true });
+  const em = (k) => (game.playerById(pid)?.emblems || []).some((e) => (e.static || []).some((s) => s[k]));
+  // "Once during each of your turns, you may cast a spell without paying its mana cost." (Chandra, Pride of Avishkar's emblem)
+  if ((!o || o.zone === 'hand') && game.turn?.active === pid && game.playerById(pid)?.freeOnceTurn !== game.turn?.number && !out.some((x) => x.alt === 'free') && em('freeOncePerYourTurn')) out.push({ alt: 'free', cost: '{0}', from: 'hand', ok: true, once: true });
+  // "Instant and sorcery cards in your graveyard have retrace." (Wrenn and Six's emblem)
+  if ((!o || o.zone === 'graveyard') && /\b(?:Instant|Sorcery)\b/.test(card.type || '') && !(card.keywords || []).some((w) => /^retrace$/i.test(w)) && em('retraceInstantSorcery')) {
+    out.push({ alt: 'retrace', cost: card.cost, from: 'graveyard', ok: (game.zones.byPlayer[pid]?.hand || []).some((u) => /\bLand\b/.test(game.card(game.objects.get(u)?.card)?.type || '')), discardLand: true });
+  }
   for (const k of (card.keywords || []).map((w) => w.toLowerCase())) {
     const def = KEYWORDS[k];
     const alt = def?.alt?.(card.text || '');

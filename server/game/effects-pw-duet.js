@@ -2233,6 +2233,87 @@ export const PW_DUET_EFFECTS = {
     return u ? `${p.name} revealed ${name} and put it into their hand` : `${p.name} didn't take ${name}`;
   },
 
+
+  // ---- Duet batch 25
+  // Garruk the Slayer −10: "Destroy target creature. Put loyalty counters on Garruk the Slayer equal to that creature's
+  // toughness." (its toughness as it last existed) { destroyGainLoyalty: true }
+  destroyGainLoyalty(game, ctx) {
+    const o = game.objects.get(ctx.targets?.[0]);
+    if (!o || o.zone !== 'battlefield') return null;
+    const n = Math.max(0, characteristics(game, o).toughness || 0);
+    const out = EFFECTS.destroy(game, ctx, true, { to: 'target' });
+    const self = game.objects.get(ctx.source);
+    if (self?.zone === 'battlefield' && n) putCounters(game, self, 'loyalty', n, ctx.controller);
+    return [out, n && self?.zone === 'battlefield' ? `${game.cardName(self)} got ${n} loyalty counters` : null].filter(Boolean).join(', ') || null;
+  },
+  // Ugin, Eye of the Storms −11: "Search your library for any number of colorless nonland cards, exile them, then shuffle.
+  // Until end of turn, you may cast those cards without paying their mana costs." { exileColorlessFree: true }
+  exileColorlessFree(game, ctx) {
+    const p = playerOf(game, ctx.controller);
+    if (!p) return null;
+    const lib = zoneList(game, 'library', p.id).filter((u) => { const c = game.card(game.objects.get(u).card); return c && !/\bLand\b/.test(c.type || '') && !(c.colors || []).length; });
+    if (ctx.answer == null && lib.length) return { wait: { pid: p.id, kind: 'resolve', private: true, prompt: `${ctx.name}: exile any number of colorless nonland cards to cast free this turn`, options: lib.map((u) => ({ value: u, label: game.cardName(game.objects.get(u)), card: game.objects.get(u).card })), min: 0, max: lib.length } };
+    const picked = [].concat(ctx.answer ?? []).filter((u) => lib.includes(u));
+    const names = [];
+    for (const u of picked) {
+      const o = game.objects.get(u);
+      names.push(game.cardName(o));
+      const { obj } = moveObject(game, o, 'exile', { by: null, quiet: true });
+      if (obj) obj.playableBy = { pid: p.id, turn: game.turn?.number, free: true, castOnly: true };
+    }
+    shuffleLibrary(game, p.id);
+    return names.length ? `${p.name} exiled ${names.join(', ')} and may cast them free this turn` : `${p.name} exiled nothing`;
+  },
+  // Tezzeret, Cruel Machinist −7: "Put any number of cards from your hand onto the battlefield face down. They're 5/5
+  // artifact creatures." (o.faceDownAs, read by layers.js) { handFaceDown: [5, 5] }
+  handFaceDown(game, ctx, pt) {
+    const p = playerOf(game, ctx.controller);
+    if (!p) return null;
+    const hand = zoneList(game, 'hand', p.id).slice();
+    if (ctx.answer == null && hand.length) return { wait: { pid: p.id, kind: 'resolve', private: true, prompt: `${ctx.name}: put any number of cards from your hand onto the battlefield face down as ${pt.join('/')} artifact creatures`, options: hand.map((u) => ({ value: u, label: game.cardName(game.objects.get(u)), card: game.objects.get(u).card })), min: 0, max: hand.length } };
+    const picked = [].concat(ctx.answer ?? []).filter((u) => hand.includes(u));
+    for (const u of picked) {
+      const { obj } = moveObject(game, game.objects.get(u), 'battlefield', { by: null, quiet: true, faceDown: true, controller: p.id });
+      if (obj) obj.faceDownAs = { type: 'Artifact Creature', pt: [...pt] };
+    }
+    return `${p.name} put ${picked.length} card${picked.length === 1 ? '' : 's'} onto the battlefield face down as ${pt.join('/')} artifact creatures`;
+  },
+  // Minsc & Boo −2: "Sacrifice a creature. When you do, Minsc & Boo deals X damage to any target, where X is that
+  // creature's power. If the sacrificed creature was a Hamster, draw X cards." (the target is chosen with the ability)
+  // { flingHamster: true }
+  flingHamster(game, ctx) {
+    const p = playerOf(game, ctx.controller);
+    if (!p) return null;
+    const mine = game.zones.battlefield.filter((u) => { const o = game.objects.get(u); return o.controller === p.id && characteristics(game, o).creature; });
+    if (!mine.length) return `${p.name} has no creature to sacrifice`;
+    if (ctx.answer == null) return { wait: { pid: p.id, kind: 'resolve', prompt: `${ctx.name}: sacrifice a creature`, options: mine.map((u) => ({ value: u, label: game.cardName(game.objects.get(u)), card: game.objects.get(u).card })), min: 1, max: 1 } };
+    const u = [].concat(ctx.answer).find((v) => mine.includes(v)) ?? mine[0];
+    const o = game.objects.get(u);
+    const c = characteristics(game, o);
+    const x = Math.max(0, c.power || 0), hamster = /\bHamster\b/.test(c.type || ''), name = game.cardName(o);
+    moveObject(game, o, 'graveyard', { by: p.id, quiet: true, sacrifice: true });
+    const src = game.objects.get(ctx.source);
+    const t = ctx.targets?.[0];
+    const out = [`${p.name} sacrificed ${name}`];
+    if (t != null && x > 0) out.push(dealDamage(game, src?.zone === 'battlefield' ? src : null, t, x, ctx));
+    if (hamster && x > 0) { drawCards(game, p.id, x, { by: null }); out.push(`${p.name} drew ${x}`); }
+    return out.filter(Boolean).join(', ');
+  },
+  // Dakkon, Shadow Slayer −6: "You may put an artifact card from your hand or graveyard onto the battlefield."
+  // { artifactFromHandOrYard: true }
+  artifactFromHandOrYard(game, ctx) {
+    const p = playerOf(game, ctx.controller);
+    if (!p) return null;
+    const art = (u) => /\bArtifact\b/.test(game.card(game.objects.get(u)?.card)?.type || '');
+    const list = [...zoneList(game, 'hand', p.id), ...zoneList(game, 'graveyard', p.id)].filter(art);
+    if (!list.length) return `${p.name} has no artifact card in hand or graveyard`;
+    if (ctx.answer == null) return { wait: { pid: p.id, kind: 'resolve', prompt: `${ctx.name}: put an artifact card from your hand or graveyard onto the battlefield?`, options: [...list.map((u) => ({ value: u, label: `${game.cardName(game.objects.get(u))} (${game.objects.get(u).zone})`, card: game.objects.get(u).card })), { value: 'none', label: "Don't" }], min: 1, max: 1 } };
+    const u = [].concat(ctx.answer).find((v) => list.includes(v));
+    if (!u) return `${p.name} put nothing onto the battlefield`;
+    const name = game.cardName(game.objects.get(u));
+    moveObject(game, game.objects.get(u), 'battlefield', { by: p.id, quiet: true, controller: p.id });
+    return `${p.name} put ${name} onto the battlefield`;
+  },
 };
 
 // "Enchant creature you control" → 'creature.you' (an Aura with no script)
