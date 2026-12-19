@@ -57,6 +57,7 @@ export function castFaces(card) {
 // exiled, and its owner may cast the creature later from exile; an Omen is shuffled into its owner's
 // library. null: the usual place.
 export function afterSpell(game, o) {
+  if (o?.buyback && !o.flashback) return 'hand'; // Buyback: it returns to its owner's hand as it resolves
   const card = !o?.token && game.card(o?.card);
   if (!card || !(o.face > 0) || !['adventure'].includes(card.layout)) return null;
   const type = card.faces?.[o.face]?.type || '';
@@ -692,8 +693,8 @@ export function maxX(game, p, o, face = 0, costStr = null, help = null) {
 // Kicker: an optional additional cost ("Kicker {4}", "Multikicker {2}": any number of times) -> { cost, multi } | null.
 export function kickerOf(card, face = 0) {
   const text = (card?.faces?.length > 1 ? card.faces[face]?.text : null) ?? card?.text ?? card?.faces?.[0]?.text ?? '';
-  const m = /^(Multi)?(?:[Kk]icker|Offspring) ((?:\{[^}]+\})+)(?: \(|$)/m.exec(text); // offspring: an optional {N} paid like kicker
-  return m ? { cost: m[2], multi: !!m[1] } : null;
+  const m = /^(Multi)?(?:[Kk]icker|Offspring|(Buyback)) ((?:\{[^}]+\})+)(?: \(|$)/m.exec(text); // offspring and buyback: an optional cost paid like kicker
+  return m ? { cost: m[3], multi: !!m[1], ...(m[2] && { buyback: true }) } : null;
 }
 // The cost with kicker paid `times` times on top.
 export const kickedCost = (base, kicker, times) => (times > 0 && kicker ? `${base || ''}${kicker.cost.repeat(times)}` : base);
@@ -763,7 +764,7 @@ export function castableFor(game, pid) {
       // kicker: the cost and how many times it can be paid now
       const k = kickerOf(game.card(o.card), f.face);
       let kick = null;
-      if (k && mx >= 0) { let n = 0; while (n < (k.multi ? 9 : 1) && maxX(game, p, o, f.face, kickedCost(f.cost, k, n + 1)) >= 0) n++; kick = { cost: k.cost, multi: k.multi, max: n }; }
+      if (k && mx >= 0) { let n = 0; while (n < (k.multi ? 9 : 1) && maxX(game, p, o, f.face, kickedCost(f.cost, k, n + 1)) >= 0) n++; kick = { cost: k.cost, multi: k.multi, max: n, ...(k.buyback && { buyback: true }) }; }
       return { face: f.face, name: f.name, cost: costText(reduced(game, o, parseCost(f.cost), f.face), 0, taxFor(game, o)), ok: mx >= 0 || alts.some((a) => a.ok) || !!help?.ok, now: !late, late, ...(scriptOf(game, o)?.additional?.xLife && mx >= 0 ? { maxX: Math.max(0, p.life), hasX: true, xLife: true } : { maxX: Math.max(0, mx), hasX: parseCost(f.cost).x > 0 }), permanent: isPermanentType(f.type), ...(alts.length && { alts, normal: mx >= 0 }), ...(kick && { kicker: kick }), ...(help && { help }), ...(mx < 0 && !alts.some((a) => a.ok) && help?.ok && { needsHelp: true }) };
     });
   }

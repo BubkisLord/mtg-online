@@ -433,7 +433,8 @@ export const SANDBOX = {
     if (obj && to === 'stack') obj.castFrom = from; // "if this spell was cast from exile"
     if (obj && alt?.alt === 'foretell') obj.foretold = true; // "if this spell was foretold"
     if (obj && alt?.alt === 'escape') obj.escaped = true; // "escapes with …" (zones.js)
-    if (obj && kicked) obj.kicked = kicked;
+    if (obj && kicked && kicker?.buyback) obj.buyback = true; // paid its buyback cost: back to hand as it resolves (mana.js afterSpell)
+    else if (obj && kicked) obj.kicked = kicked;
     if (obj && phyLife && /^Compleated\b/m.test(card?.text || '')) obj.compleatedLife = /For each \{[A-Z]\/P\} paid with life/i.test(card?.text || '') ? phyLife : 2; // Nissa, Ascended Animist: two fewer for each one paid with life; compleated: "If life was paid, this planeswalker enters with two fewer loyalty counters."
     if (obj && sacWas && to === 'stack') obj.sacrificed = [sacWas];
     if (obj && (alt?.alt === 'flashback' || alt?.alt === 'aftermath' || alt?.alt === 'harmonize')) obj.flashback = true; // exiled as it leaves the stack

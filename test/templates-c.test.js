@@ -62,3 +62,20 @@ test('Morbid: Wakedancer makes a Zombie only if a creature died this turn', () =
   put(g, a.id, 'Wakedancer'); settle(g);
   assert.equal(T.tokens(g, 'Zombie').length, 1);
 });
+
+// ── Buyback (paid like kicker: mana.js kickerOf) ──
+test('Buyback: Searing Touch paid with buyback returns to your hand; without it, the graveyard', () => {
+  const { g, a, b } = playing();
+  for (let i = 0; i < 6; i++) put(g, a.id, 'Mountain');
+  const st = T.toHand(g, a.id, 'Searing Touch');
+  assert.ok(g.stateFor(a.id).mana.castable[st]?.[0]?.kicker?.buyback, 'offered as buyback');
+  const life = g.playerById(b.id).life;
+  T.cast(g, a.id, 'Searing Touch', { uid: st, kicked: true, targets: [b.id] });
+  settle(g);
+  assert.equal(g.playerById(b.id).life, life - 1);
+  const back = g.zones.byPlayer[a.id].hand.find((u) => g.cardName(obj(g, u)) === 'Searing Touch');
+  assert.ok(back, 'back in hand');
+  T.cast(g, a.id, 'Searing Touch', { uid: back, targets: [b.id] });
+  settle(g);
+  assert.ok(g.zones.byPlayer[a.id].graveyard.some((u) => g.cardName(obj(g, u)) === 'Searing Touch'), 'no buyback: graveyard');
+});
