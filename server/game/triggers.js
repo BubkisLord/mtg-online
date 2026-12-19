@@ -13,7 +13,7 @@
 //
 // A choice: { id, pid, kind, prompt, options: [{ value, label, card? }], min, max, resume }.
 // Its controller answers with the `choose` action.
-import { abilityIf } from './abilities.js';
+import { abilityIf, equipFree } from './abilities.js';
 import { GameError } from './errors.js';
 import { moveObject, newObject, removeObject, zoneList, searchPut, graveyardPut, exileCountered } from './zones.js';
 import { runEffect, EFFECTS, regenStops, orHand } from './effects.js';
@@ -974,6 +974,7 @@ export function activationProblem(game, p, o, def) {
   if (def.speed === 'yourTurn' && game.turn?.active !== p.id) return 'only during your turn';
   if (def.activeIf && !checkIf(game, def.activeIf, { controller: p.id, source: o.uid })) return def.activeIfText || 'its condition isn\u2019t met';
   if (def.oncePerTurn && o.activatedTurn === game.turn?.number) return 'only once each turn';
+  if (def.exhaust && (o.exhausted || []).includes(def.text)) return 'exhaust: only once'; // "Activate each exhaust ability only once"
   if (def.powerUp && o.poweredUp) return 'power-up: only once';
   // a planeswalker's loyalty ability: one each turn per planeswalker, and a minus cost it can pay
   if (def.loyalty != null) {
@@ -998,7 +999,7 @@ export function lifeCostOf(game, p, def) {
 function abilityManaCost(game, o, def, targets) {
   const cost = parseCost(parseAbilityCost(def.cost).mana);
   // Bruenor, Kíli: the first equip ability its controller activates each turn may cost {0}
-  if (def.equip && freeEquip(game, o.controller)) return parseCost('');
+  if (def.equip && (freeEquip(game, o.controller) || equipFree(game, o.controller))) return parseCost(''); // equipFree: Puresteel Paladin (abilities.js)
   // Cosmos Charger: "Foretelling cards from your hand costs {1} less"
   if (def.foretell) cost.generic = Math.max(0, cost.generic - allStatics(game).filter((s) => s.foretellLess && s.controller === o.owner).reduce((n, s) => n + s.foretellLess, 0));
   // Tezzeret, Betrayer of Flesh: "The first activated ability of an artifact you activate each turn costs {2} less"
@@ -1132,6 +1133,7 @@ export function activate(game, p, a) {
   for (const x of crew || []) x.tapped = true;
   for (const x of tapFor || []) x.tapped = true;
   o.activatedTurn = game.turn?.number;
+  if (ab.def.exhaust) o.exhausted = [...(o.exhausted || []), ab.def.text];
   // "Whenever an opponent activates an ability of an artifact, creature, or land …, if it isn't a mana ability" (Harsh Mentor)
   if (o.zone === 'battlefield' && /\b(Artifact|Creature|Land)\b/.test(characteristics(game, o).type) && !(ab.def.do || []).some((e) => e.addMana || e.addManaCombo)) record(game, { type: 'activatedAbility', pid: p.id, player: p.id, uid: o.uid });
   if (ab.def.powerUp) o.poweredUp = true; // "Activate each power-up ability only once"

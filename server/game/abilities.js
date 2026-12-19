@@ -13,6 +13,9 @@
 import { matches } from './targets-filter.js';
 import { allStatics, characteristics, hasKeyword } from './layers.js';
 import { checkIf } from './triggers.js';
+import { moveObject, zoneList } from './zones.js';
+import { putCounters } from './counters.js';
+import { staticsOf } from './statics.js';
 
 const COMBAT = new Set(['combat', 'attackers', 'blockers', 'firstStrike', 'damage', 'endCombat']);
 const CARD_TYPES = ['Artifact', 'Battle', 'Creature', 'Enchantment', 'Instant', 'Kindred', 'Land', 'Planeswalker', 'Sorcery'];
@@ -59,8 +62,37 @@ export function castBlocked(game, pid) {
   return allStatics(game).some((s) => s.opponentsNoCastYourTurn && s.controller === t.active) ? "only when it isn't the turn of an opponent whose permanent stops it" : null;
 }
 
+// Counts countOf hands here ('ability:<name>'): "instant and sorcery cards you own in exile and in your graveyard" (Crackling Drake)
+export function abilityCount(game, name, ctx) {
+  const me = ctx.controller;
+  if (name === 'spellsExileGrave') return [...game.objects.values()].filter((o) => o.owner === me && !o.token && (o.zone === 'graveyard' || o.zone === 'exile') && /\b(Instant|Sorcery)\b/.test(game.card(o.card)?.type || '')).length;
+  throw new Error(`Unknown ability count ${name}`);
+}
+
+// How many tokens are made when `n` would be (createToken): Primal Vigor (anyone's), Adrix and Nev (two or
+// more, yours), Xorn (Treasures plus one).
+export function tokensMade(game, pid, spec, n) {
+  const all = allStatics(game);
+  n *= 2 ** all.filter((s) => s.tokensTwiceAll).length;
+  if (n >= 2) n *= 2 ** all.filter((s) => s.tokensTwiceMin && s.controller === pid && n >= s.tokensTwiceMin).length;
+  if (spec.name === 'Treasure' && n > 0) n += all.filter((s) => s.treasurePlusOne && s.controller === pid).length;
+  return n;
+}
+// Academy Manufactor: a Clue, Food or Treasure made means one of each -> the other kinds to make, or [].
+export function oneOfEach(game, pid, spec) {
+  if (!['Clue', 'Food', 'Treasure'].includes(spec.name) || spec.oneOfEach) return [];
+  const k = allStatics(game).filter((s) => s.clueFoodTreasure && s.controller === pid).length;
+  return k ? ['Clue', 'Food', 'Treasure'].filter((x) => x !== spec.name) : [];
+}
+
+// "Equipment you control have equip {0}" (Puresteel Paladin): is this player's equip free?
+export const equipFree = (game, pid) => allStatics(game).some((s) => s.equipFree && s.controller === pid);
+// Platinum Angel: "You can't lose the game"
+export const cantLoseGame = (game, pid) => staticsOf(game, pid).some((s) => s.cantLoseGame);
+
 // a function (not a constant) so effects.js can read it while the modules load each other
-export function abilityEffects() { return {
+var EFFECTS_REF; // (var: set while the modules are still loading) effects.js's table, handed over as it loads (the modules load each other)
+export function abilityEffects(effects) { EFFECTS_REF = effects; return {
   // "Prevent all combat damage that would be dealt by target attacking creature this turn." (Kor Haven)
   preventCombatFrom(game, ctx) {
     const out = [];
@@ -71,5 +103,23 @@ export function abilityEffects() { return {
       out.push(game.cardName(o));
     }
     return out.length ? `combat damage by ${out.join(', ')} will be prevented this turn` : null;
+  },
+  // Scavenging Ooze: "Exile target card from a graveyard. If it was a creature card, put a +1/+1 counter on ~ and you gain 1 life."
+  exileGraveCardIfCreature(game, ctx, spec) {
+    const o = game.objects.get(ctx.targets?.[0]);
+    if (!o || o.zone !== 'graveyard') return null;
+    const creature = /\bCreature\b/.test(game.card(o.card)?.type || '');
+    const name = game.cardName(o);
+    moveObject(game, o, 'exile', { by: null, quiet: true });
+    if (!creature) return `exiled ${name}`;
+    const me = game.objects.get(ctx.source);
+    if (me?.zone === 'battlefield' && spec.counter) putCounters(game, me, '+1/+1', spec.counter, ctx.controller);
+    const p = game.playerById(ctx.controller);
+    const gain = spec.life ? EFFECTS_REF.gainLife(game, ctx, spec.life, {}) : null;
+    return [`exiled ${name}`, me?.zone === 'battlefield' ? `${game.cardName(me)} got a +1/+1 counter` : null, gain].filter(Boolean).join('; ') || (p && null);
+  },
+  // "Search your library for a card named ~" (Elvish Clancaller): the source's own name
+  searchNamedSelf(game, ctx, spec) {
+    return EFFECTS_REF.search(game, ctx, { ...spec, named: ctx.name || game.cardName(game.objects.get(ctx.source)) });
   },
 }; }
