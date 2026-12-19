@@ -295,3 +295,25 @@ test("Suspend waits for a sorcery's timing", () => {
   assert.throws(() => g.act(a.id, { type: 'activate', uid: u, index: i }));
   void b;
 });
+
+// ── Infect ──
+test('Infect: Glistener Elf gives poison counters, not damage, and -1/-1 counters to creatures', () => {
+  const { g, a, b } = playing();
+  const elf = put(g, a.id, 'Glistener Elf');
+  const life = g.playerById(b.id).life;
+  attack(g, a, [elf], b.id);
+  g.act(b.id, { type: 'declareBlockers' });
+  g.act(a.id, { type: 'combatDamage' });
+  settle(g);
+  assert.equal(g.playerById(b.id).poison, 1);
+  assert.equal(g.playerById(b.id).life, life, 'no life lost');
+  const { g: g2, a: a2, b: b2 } = playing();
+  const elf2 = put(g2, a2.id, 'Glistener Elf');
+  const bear = put(g2, b2.id, 'Grizzly Bears');
+  attack(g2, a2, [elf2], b2.id);
+  block(g2, b2, [[bear, elf2]]);
+  g2.act(a2.id, { type: 'combatDamage' });
+  settle(g2);
+  assert.equal(obj(g2, bear).counters['-1/-1'], 1, 'a -1/-1 counter, not damage');
+  assert.ok(!obj(g2, bear).damage);
+});
