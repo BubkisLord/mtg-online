@@ -118,6 +118,18 @@ function enterStep(game, step) {
       record(game, { type: 'lore', uid, from, to: from + 1 });
     }
   }
+  // Suspend: at the beginning of its owner's upkeep, a time counter comes off each suspended card; with the
+  // last gone it's cast free this upkeep (mana.js reboundNow), a creature with haste (zones.js)
+  if (step === 'upkeep') for (const u of [...(game.zones.exile || [])]) {
+    const o = game.objects.get(u);
+    if (!o?.suspended || o.owner !== turn.active || !(o.counters?.time > 0)) continue;
+    o.counters.time -= 1;
+    if (o.counters.time > 0) { game.emit('counter', { uid: o.uid, text: `${game.cardName(o)}: a time counter comes off (${o.counters.time} left).` }, { by: null, manual: false }); continue; }
+    delete o.counters.time;
+    o.reboundBy = { pid: o.owner, after: turn.number - 1 };
+    o.suspendCast = true;
+    game.emit('counter', { uid: o.uid, text: `${game.cardName(o)}: the last time counter comes off; ${game.playerName(o.owner)} casts it without paying its mana cost.` }, { by: null, manual: false });
+  }
   // The player who has the initiative ventures into Undercity as their upkeep begins.
   if (step === 'upkeep' && game.initiative === turn.active) ventureNow(game, turn.active, 'The initiative', { undercity: true });
   if (step === 'draw') {

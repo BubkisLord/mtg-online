@@ -248,3 +248,50 @@ test('Madness: not cast this turn, it goes to the graveyard', () => {
   assert.ok(g.zones.byPlayer[a.id].graveyard.some((u) => g.cardName(obj(g, u)) === 'Fiery Temper'));
   assert.ok(!g.zones.exile.some((u) => g.cardName(obj(g, u)) === 'Fiery Temper'));
 });
+
+// ── Suspend ──
+const suspend = (g, pid, name) => {
+  const u = T.toHand(g, pid, name);
+  const i = T.abilities(g, pid, u).findIndex((x) => /^Suspend/.test(x.text));
+  assert.ok(i >= 0, 'offered from the hand');
+  g.act(pid, { type: 'activate', uid: u, index: i });
+  return g.zones.exile.find((x) => g.cardName(obj(g, x)) === name);
+};
+const toUpkeep = (g, a, b, held = true) => { endTurn(g, a.id); endTurn(g, b.id); if (held) assert.equal(g.turn.step, 'upkeep', 'the upkeep waits for the suspended card'); };
+
+test('Suspend 1: Rift Bolt exiled for {R}, then cast free in your next upkeep', () => {
+  const { g, a, b } = playing();
+  put(g, a.id, 'Mountain');
+  const rb = suspend(g, a.id, 'Rift Bolt');
+  assert.ok(rb, 'exiled');
+  assert.equal(obj(g, rb).counters.time, 1);
+  toUpkeep(g, a, b);
+  assert.ok(!obj(g, rb).counters.time, 'the last counter came off');
+  const life = g.playerById(b.id).life;
+  T.cast(g, a.id, 'Rift Bolt', { uid: rb, targets: [b.id] });
+  settle(g);
+  assert.equal(g.playerById(b.id).life, life - 3, 'cast without paying');
+});
+
+test('Suspend 5: Durkwood Baloth loses a counter each of your upkeeps, then enters with haste', () => {
+  const { g, a, b } = playing();
+  put(g, a.id, 'Forest');
+  const db0 = suspend(g, a.id, 'Durkwood Baloth');
+  for (let i = 4; i >= 1; i--) { toUpkeep(g, a, b, false); assert.equal(obj(g, db0).counters.time, i); }
+  toUpkeep(g, a, b);
+  T.cast(g, a.id, 'Durkwood Baloth', { uid: db0 });
+  settle(g);
+  const baloth = g.zones.battlefield.find((u) => g.cardName(obj(g, u)) === 'Durkwood Baloth');
+  assert.ok(baloth);
+  assert.ok(characteristics(g, obj(g, baloth)).keywords.has('haste'));
+});
+
+test("Suspend waits for a sorcery's timing", () => {
+  const { g, a, b } = playing();
+  put(g, a.id, 'Mountain');
+  const u = T.toHand(g, a.id, 'Rift Bolt');
+  endTurn(g, a.id);
+  const i = T.abilities(g, a.id, u).findIndex((x) => /^Suspend/.test(x.text));
+  assert.throws(() => g.act(a.id, { type: 'activate', uid: u, index: i }));
+  void b;
+});

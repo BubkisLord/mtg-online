@@ -442,6 +442,7 @@ export const SANDBOX = {
     if (obj && alt?.alt === 'dash') obj.dashed = true; // haste, and back to hand at the next end step (zones.js)
     if (obj && exileAfterFree) obj.exileAfter = true; // "If that spell would be put into your graveyard, exile it instead"
     // Rebound: cast from a hand, it's exiled as it resolves (effects.js / stack.js)
+    if (obj && to === 'stack' && o.suspendCast) obj.suspendCast = true; // a creature cast with suspend has haste (zones.js)
     if (obj && to === 'stack' && from === 'hand' && (card?.keywords || []).some((k) => /^rebound$/i.test(k))) obj.rebound = true;
     // "When you next cast an instant or sorcery spell from your hand this turn, it gains rebound." (p.reboundNext: that turn)
     if (obj && to === 'stack' && from === 'hand' && p.reboundNext === game.turn?.number && /\b(Instant|Sorcery)\b/.test(f?.type || '')) { obj.rebound = true; delete p.reboundNext; }

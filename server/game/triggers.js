@@ -27,7 +27,7 @@ import { dungeonsSba, venture as ventureStep } from './dungeons.js';
 // A battle with no defence left is defeated (rule 704.5v); a Siege then casts its back face.
 const DEFEATED = 'is defeated';
 export const isSiege = (game, o) => { const c = game.card(o?.card); return !!c && c.faces?.length > 1 && /\bSiege\b/.test(c.faces[0]?.type || c.type || ''); };
-import { parseCost, solve, manaSources, sourcesFor, applyPayment, poolFor, costText, isLandType, payLife } from './mana.js';
+import { parseCost, solve, manaSources, sourcesFor, applyPayment, poolFor, costText, isLandType, payLife, timingProblem, castFaces } from './mana.js';
 
 const MAX_SETTLE = 50;
 // Riot gained from somewhere else (Domri, Chaos Bringer's mana): "enters with your choice of a +1/+1 counter or haste"
@@ -946,6 +946,8 @@ export function parseAbilityCost(cost) {
 export function activationProblem(game, p, o, def) {
   // Foretell: during your turn (Cosmos Charger: any player's turn)
   if (def.foretell && game.turn?.active !== p.id && !allStatics(game).some((s) => s.foretellAnyTurn && s.controller === p.id)) return 'foretell only during your turn';
+  // Suspend: any time you could cast the card
+  if (def.suspend && o.zone === 'hand') { const card = game.card(o.card); const late = card && timingProblem(game, p.id, card, castFaces(card)[0]); if (late) return `suspend only ${late}`; }
   if (def.from === 'hand') return o.zone === 'hand' && o.owner === p.id ? null : 'only from your hand';
   if (def.from === 'graveyard' && !(o.zone === 'graveyard' && o.owner === p.id)) return 'only from your graveyard';
   if (def.from !== 'graveyard' && o.controller !== p.id) return 'it is not yours';
@@ -1099,6 +1101,12 @@ export function activate(game, p, a) {
     if (obj) obj.foretold = game.turn?.number ?? 0;
     game.emit('foretell', { uid: obj?.uid, text: `${p.name} foretold a card (exiled face down).` }, { by: p.id });
     record(game, { type: 'foretold', uid: obj?.uid, pid: p.id });
+    return;
+  }
+  if (ab.def.suspend) { // suspend: a special action; exiled face up with its time counters
+    const { obj } = moveObject(game, o, 'exile', { by: p.id, quiet: true });
+    if (obj) { obj.suspended = true; obj.counters = { ...(obj.counters || {}), time: ab.def.suspend }; }
+    game.emit('suspend', { uid: obj?.uid, text: `${p.name} suspended ${game.cardName(obj || o)} with ${ab.def.suspend} time counter${ab.def.suspend === 1 ? '' : 's'}.` }, { by: p.id });
     return;
   }
   if (ab.def.turnFaceUp) { // morph: a special action, so nothing goes on the stack

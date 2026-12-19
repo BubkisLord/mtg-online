@@ -171,6 +171,7 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
         const n = v?.ifKicked != null ? (from === 'stack' && old.kicked ? v.ifKicked : 0) : v && typeof v === 'object' ? countOf(game, v.forEach, { controller: obj.controller, source: obj.uid }) * (v.times || 1) : v === 'X' || v === 'X2' ? (from === 'stack' ? (old.x || 0) * (v === 'X2' ? 2 : 1) : 0) : v === 'kicked' ? (from === 'stack' ? old.kicked || 0 : 0) : v === 'colorsSpent' ? (from === 'stack' ? old.colorsSpent || 0 : 0) : v;
         if (n) putCounters(game, obj, kind, n, obj.controller);
       }
+      if (from === 'stack' && old.suspendCast) obj.keywordsKept = [...new Set([...(obj.keywordsKept || []), 'haste'])]; // suspend
       if (from === 'stack' && old.kicked && scriptOf(game, obj)?.kickedKeywords) obj.keywordsKept = [...new Set([...(obj.keywordsKept || []), ...scriptOf(game, obj).kickedKeywords])]; // "If it was kicked, it enters … with first strike"
       if (from === 'stack' && old.opalCounters) putCounters(game, obj, '+1/+1', old.opalCounters, obj.controller); // Opal Palace's mana
       // "Each other creature you control enters with an additional +1/+1 counter on it" (a static's `entersWith`)
