@@ -58,6 +58,13 @@ export const KEYWORDS = {
   // Vanishing: with the last one gone, sacrifice it. Fading: when none can come off, sacrifice it. (effects.js counterTimer)
   vanishing: { glossary: 'vanishing', rules: 'trigger', entersWithN: 'time', triggers: [{ on: 'yourUpkeep', text: 'Vanishing: remove a time counter; when the last is removed, sacrifice it.', do: [{ counterTimer: 'vanishing' }] }] },
   fading: { glossary: 'fading', rules: 'trigger', entersWithN: 'fade', triggers: [{ on: 'yourUpkeep', text: "Fading: remove a fade counter; if you can't, sacrifice it.", do: [{ counterTimer: 'fading' }] }] },
+  // Evasion read in combat (combat.js evasion): shadow, horsemanship, landwalk. Devoid: the card's colours are already none.
+  shadow: { glossary: 'shadow', rules: 'static' },
+  horsemanship: { glossary: 'horsemanship', rules: 'static' },
+  ...Object.fromEntries(['plainswalk', 'islandwalk', 'swampwalk', 'mountainwalk', 'forestwalk', 'desertwalk'].map((k) => [k, { glossary: 'landwalk', rules: 'static' }])),
+  devoid: { glossary: 'devoid', rules: 'static' },
+  // Protection from …: what it names can't target, damage or block it (protection.js)
+  protection: { glossary: 'protection', rules: 'static' },
   // Combat keywords with triggers (triggers.js withKeywordN reads the number after the keyword into "$N")
   exalted: { glossary: 'exalted', rules: 'trigger', triggers: [{ on: 'creatureYouControlAttacks', if: { attackedAlone: true }, text: 'Exalted: a creature you control attacks alone, so it gets +1/+1 until end of turn.', do: [{ pump: [1, 1], to: 'eventObject' }] }] },
   bushido: { glossary: 'bushido', rules: 'trigger', triggers: ['blocks', 'becomesBlocked'].map((on) => ({ on, n: true, text: 'Bushido: it gets +N/+N until end of turn as it blocks or becomes blocked.', do: [{ pump: ['$N', '$N'], to: 'self' }] })) },
@@ -119,6 +126,15 @@ export const KEYWORDS = {
   delve: { glossary: 'delve', rules: 'casting' },
   // Improvise: tap artifacts to help pay, each paying {1} (the same convoke action)
   improvise: { glossary: 'improvise', rules: 'casting' },
+  // Ninjutsu {cost}: return an unblocked attacker you control to hand, and this card enters tapped and attacking
+  // whoever that one attacked (effects.js ninjutsu). Commander ninjutsu works from the command zone too.
+  ninjutsu: {
+    glossary: 'ninjutsu', rules: 'activated',
+    fromHand: (text) => {
+      const m = /^Ninjutsu ((?:\{[^}]+\})+)/m.exec(text || '');
+      return m ? { cost: m[1], from: 'hand', target: 'creature.you.unblocked', text: `Ninjutsu ${m[1]}: return an unblocked attacker you control to your hand; this enters tapped and attacking.`, do: [{ ninjutsu: true }] } : null;
+    },
+  },
   // Suspend N—{cost}: from your hand, any time you could cast it, exile it with N time counters (a special
   // action, triggers.js). Each of your upkeeps takes one off; with the last gone you cast it free (turns.js,
   // as rebound does), and a creature cast this way has haste.

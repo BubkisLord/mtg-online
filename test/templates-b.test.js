@@ -317,3 +317,27 @@ test('Infect: Glistener Elf gives poison counters, not damage, and -1/-1 counter
   assert.equal(obj(g2, bear).counters['-1/-1'], 1, 'a -1/-1 counter, not damage');
   assert.ok(!obj(g2, bear).damage);
 });
+
+// ── Ninjutsu ──
+test('Ninjutsu: an unblocked attacker goes back to hand and the Ninja attacks in its place', () => {
+  const { g, a, b } = playing();
+  const bear = put(g, a.id, 'Grizzly Bears');
+  put(g, a.id, 'Island'); put(g, a.id, 'Island');
+  const ninja = T.toHand(g, a.id, 'Ninja of the Deep Hours');
+  attack(g, a, [bear], b.id);
+  const i = T.abilities(g, a.id, ninja).findIndex((x) => /^Ninjutsu/.test(x.text));
+  assert.ok(i >= 0);
+  assert.throws(() => g.act(a.id, { type: 'activate', uid: ninja, index: i, targets: [bear] }), undefined, 'not before blockers are declared');
+  g.act(b.id, { type: 'declareBlockers' });
+  g.act(a.id, { type: 'activate', uid: ninja, index: i, targets: [bear] });
+  settle(g);
+  const n = g.zones.battlefield.find((u) => g.cardName(obj(g, u)) === 'Ninja of the Deep Hours');
+  assert.ok(n, 'on the battlefield');
+  assert.equal(obj(g, n).attacking, b.id);
+  assert.ok(obj(g, n).tapped);
+  assert.ok(g.zones.byPlayer[a.id].hand.some((u) => g.cardName(obj(g, u)) === 'Grizzly Bears'), 'the Bears back in hand');
+  const hand = g.zones.byPlayer[a.id].hand.length;
+  g.act(a.id, { type: 'combatDamage' });
+  settle(g);
+  assert.equal(g.zones.byPlayer[a.id].hand.length, hand + 1, 'its combat damage draws a card');
+});
