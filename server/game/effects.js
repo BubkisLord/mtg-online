@@ -29,6 +29,7 @@ import { PW_EFFECTS } from './effects-pw.js';
 import { PW_DUET_EFFECTS } from './effects-pw-duet.js';
 import { ME2_EFFECTS } from './effects-me2.js';
 import { DECK_EFFECTS } from './effects-decks.js';
+import { TRIGGER_EFFECTS } from './effects-triggers.js';
 
 // The script for an object as it would be cast (face: which half), or null when it is manual.
 // An ability on the stack is its own one-part script.
@@ -284,6 +285,7 @@ export function dealDamage(game, srcObj, t, n, ctx) {
       if (deathtouch) o.deathtouched = true;
     }
     if (game.turn) { const rec = ((game.turn.dmgBy ||= {})[o.uid] ||= {}); const k = srcObj?.controller ?? controller; if (k) rec[k] = (rec[k] || 0) + n; } // Grothama: damage dealt to it this turn, by whose sources
+    if (n > 0 && c.creature) record(game, { type: 'dealtDamage', uid: o.uid, n, source: srcObj?.uid ?? null }); // Enrage (triggers-more.js)
     said = `${n} damage to ${game.cardName(o)}`;
     noteDealt(game, srcObj, n);
     if (/\bPlaneswalker\b/.test(c.type)) noteHit(game, srcObj, { perm: o.uid });
@@ -2557,6 +2559,7 @@ Object.assign(EFFECTS, PW_EFFECTS); // planeswalker effects (effects-pw.js)
 Object.assign(EFFECTS, PW_DUET_EFFECTS); // planeswalker effects added by Duet (effects-pw-duet.js)
 Object.assign(EFFECTS, ME2_EFFECTS); // the last Middle-earth cards (effects-me2.js)
 Object.assign(EFFECTS, DECK_EFFECTS); // cards that finish the library decks (effects-decks.js)
+Object.assign(EFFECTS, TRIGGER_EFFECTS); // triggered abilities, lane B (effects-triggers.js)
 export const EFFECT_KINDS = Object.keys(EFFECTS);
 
 // One effect run outside a spell: a player carrying out by hand what an unscripted card says

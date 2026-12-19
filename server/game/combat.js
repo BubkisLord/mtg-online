@@ -402,9 +402,12 @@ function applyDamage(game, p, next, { mode, first }) {
     const dw = w(next, first ? next.wither : prev.wither) - w(prev, prev.wither);
     if (dw) { o.counters['-1/-1'] = Math.max(0, (o.counters['-1/-1'] || 0) + dw); if (!o.counters['-1/-1']) delete o.counters['-1/-1']; }
     o.damage = Math.max(0, o.damage + delta - dw);
+    if (first && mode === 'auto' && delta > 0) (c.hurt ||= []).push([uid, delta]); // Enrage (triggers-more.js), recorded below
   }
   let extra = '';
   if (first && mode === 'auto') {
+    for (const [uid, n] of c.hurt || []) record(game, { type: 'dealtDamage', uid, n, combat: true });
+    delete c.hurt;
     for (const [pid, n] of Object.entries(next.lifelink)) { const t = game.playerById(pid); if (t && !t.lost) t.life += lifeGained(game, pid, n); }
     // toxic N: combat damage to a player also gives them N poison counters ({ toxic: n } in the creature's script)
     for (const d of next.bySource || []) { const x = game.objects.get(d.uid), tox = x ? scriptOf(game, x)?.toxic || 0 : 0, t = game.playerById(d.player); if (tox > 0 && t && !t.lost) t.poison = (t.poison || 0) + tox; }
