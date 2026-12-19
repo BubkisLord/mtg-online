@@ -60,7 +60,8 @@ test('the drafts', () => {
   assert.deepEqual(d('Smith Test').static.map((s) => s.if), [{ control: 'artifact.you' }, { control: 'artifact.you' }]);
   assert.deepEqual(d('Sky Captain').static, [{ anthem: [1, 1], filter: 'creature.you.flying' }]);
   assert.deepEqual(d('Ball Lightning').triggers[0], { on: 'eachEndStep', do: [{ sacrifice: 'self' }], text: 'Sacrifice Ball Lightning.' });
-  assert.equal(draftScript({ name: 'X', type: 'Creature — Elf', layout: 'normal', text: "As long as it's your turn, this creature has first strike as long as you control an Elf." }), null);
+  // both conditions must hold (drafter-abilities.js reads the trailing "as long as")
+  assert.deepEqual(draftScript({ name: 'X', type: 'Creature — Elf', layout: 'normal', text: "As long as it's your turn, this creature has first strike as long as you control an Elf." }).static, [{ grant: ['first strike'], filter: 'creature.self', if: [{ control: 'permanent.you.Elf' }, { yourTurn: true }] }]);
 });
 
 test('edict: each opponent sacrifices a creature of their choice, in turn order', () => {
