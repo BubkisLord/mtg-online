@@ -113,6 +113,8 @@ export const KEYWORDS = {
   delve: { glossary: 'delve', rules: 'casting' },
   // Improvise: tap artifacts to help pay, each paying {1} (the same convoke action)
   improvise: { glossary: 'improvise', rules: 'casting' },
+  // Madness: discarded, it's exiled instead (zones.js), and castable from exile for its madness cost that turn, at any time (mana.js, sandbox.js)
+  madness: { glossary: 'madness', rules: 'casting', alt: (text) => altCost(text, 'Madness'), from: 'exile', if: 'madness' },
   // Retrace: cast it from your graveyard for its mana cost, discarding a land card as well (mana.js altCostsFor, sandbox.js)
   retrace: { glossary: 'retrace', rules: 'casting', alt: (text) => (/^Retrace\b/m.test(text || '') ? { cost: 'own', discardLand: true } : null), from: 'graveyard', if: 'landInHand' },
   flashback: { glossary: 'flashback', rules: 'casting', alt: (text) => altCost(text, 'Flashback'), from: 'graveyard' },

@@ -727,6 +727,7 @@ export function altCostsFor(game, pid, card, o = null) {
       && (def.if !== 'landInHand' || (game.zones.byPlayer[pid]?.hand || []).some((u) => { const c = game.card(game.objects.get(u)?.card); return !!c && /\bLand\b/.test(c.type || ''); }))
       && (def.if !== 'foretold' || (o?.zone === 'exile' && o.owner === pid && o.foretold != null && o.foretold < (game.turn?.number ?? 0)));
     if (def.if === 'foretold' && !(o?.zone === 'exile' && o.foretold != null)) continue;
+    if (def.if === 'madness' && !(o?.zone === 'exile' && o.madness != null && o.owner === pid && o.madness === game.turn?.number)) continue; // madness: only the card discarded into exile this turn
     out.push({ alt: k, cost: alt.cost === 'own' ? card.cost : alt.cost, from: def.from || 'hand', ok, ...(alt.discardLand && { discardLand: true }), ...(alt.life && { life: alt.life }), ...(alt.faceDown && { faceDown: true, morph: alt.morph }), ...(alt.exileOthers && { exileOthers: alt.exileOthers }) });
   }
   // Aftermath (a split card): its second half is cast only from your graveyard, then exiled
@@ -779,6 +780,13 @@ export function castableFor(game, pid) {
       const mx = maxX(game, p, o, 0);
       const late = timingProblem(game, pid, game.card(o.card), f);
       out[uid] = [{ face: 0, name: f.name, cost: costText(reduced(game, o, parseCost(f.cost), 0), 0, 0), ok: mx >= 0, now: !late, late, maxX: Math.max(0, mx), hasX: parseCost(f.cost).x > 0, permanent: true, from: 'exile', via: 'adventure' }];
+      continue;
+    }
+    // Madness: a card I discarded into exile this turn, at any time for its madness cost
+    if (o.madness != null && o.owner === pid) {
+      const ma = altCostsFor(game, pid, game.card(o.card), o).find((x) => x.alt === 'madness');
+      const f = castFaces(game.card(o.card))[0];
+      if (ma && f) { const mx = maxX(game, p, o, 0, ma.cost); out[uid] = [{ face: 0, name: f.name, cost: ma.cost, ok: mx >= 0, now: true, late: null, maxX: Math.max(0, mx), hasX: parseCost(ma.cost).x > 0, permanent: isPermanentType(f.type), from: 'exile', alt: 'madness', via: 'madness' }]; }
       continue;
     }
     // a card I foretold on an earlier turn: its foretell cost

@@ -90,6 +90,9 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
   }
   // "If that creature would die this turn, exile it instead" (effects.js exileIfDies, until end of turn)
   if (from === 'battlefield' && to === 'graveyard' && old.temp?.exileIfDies) to = 'exile';
+  // Madness: "If you discard this card, discard it into exile" (castable from there this turn: mana.js, sandbox.js)
+  let madness = false;
+  if (from === 'hand' && to === 'graveyard' && !old.token && /^Madness\b/m.test(game.card(old.card)?.text || '')) { to = 'exile'; madness = true; }
   // Unearth: "If it would leave the battlefield, exile it instead of putting it anywhere else."
   if (from === 'battlefield' && to !== 'exile' && old.unearthed) to = 'exile';
   // "If a creature an opponent controls would die, exile it instead" (Garruk, Veiled Butcher): { oppCreaturesExiled: true }
@@ -211,6 +214,10 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
   if (from === 'battlefield' && old.earthbent && obj && (to === 'graveyard' || to === 'exile')) {
     const back = moveObject(game, obj, 'battlefield', { by: null, controller: obj.owner }).obj;
     if (back) back.tapped = true;
+  }
+  if (madness && obj) { // Madness: castable from exile for its madness cost this turn; otherwise it goes to the graveyard (turns.js)
+    obj.madness = game.turn?.number ?? 0;
+    game.emit?.('note', { uid: obj.uid, text: `${game.cardName(obj)} was discarded into exile: ${game.playerName(obj.owner)} may cast it for its madness cost this turn.` }, { by: null, manual: false });
   }
   return { obj, old };
 }

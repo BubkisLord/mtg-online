@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { table } from './table.js';
-import { oracleFixture, FIXTURES } from './helpers.js';
+import { oracleFixture, FIXTURES, endTurn } from './helpers.js';
 import { buildIndex } from '../server/scryfall/index.js';
 import { CardDB } from '../server/scryfall/cards.js';
 import { scriptStatus } from '../server/cards/status.js';
@@ -212,4 +212,39 @@ test('Unearth: a creature that would die is exiled instead', () => {
   g.act(a.id, { type: 'move', uid: back, to: 'graveyard' });
   assert.ok(!g.zones.byPlayer[a.id].graveyard.some((u) => g.cardName(obj(g, u)) === 'Dregscape Zombie'), 'not in the graveyard');
   assert.ok(g.zones.exile.some((u) => g.cardName(obj(g, u)) === 'Dregscape Zombie'), 'exiled');
+});
+
+// ── Madness ──
+const discard = (g, pid, name) => { const u = T.toHand(g, pid, name); g.act(pid, { type: 'move', uid: u, to: 'graveyard' }); return g.zones.exile.find((x) => g.cardName(obj(g, x)) === name); };
+
+test('Madness: a discarded Fiery Temper goes to exile and casts for {R}', () => {
+  const { g, a, b } = playing();
+  put(g, a.id, 'Mountain');
+  const ft = discard(g, a.id, 'Fiery Temper');
+  assert.ok(ft, 'discarded into exile');
+  const face = g.stateFor(a.id).mana.castable[ft]?.[0];
+  assert.equal(face?.alt, 'madness');
+  assert.equal(face.cost, '{R}');
+  const life = g.playerById(b.id).life;
+  T.cast(g, a.id, 'Fiery Temper', { uid: ft, targets: [b.id] });
+  settle(g);
+  assert.equal(g.playerById(b.id).life, life - 3);
+});
+
+test('Madness: a creature casts at any time, even outside your main phase', () => {
+  const { g, a } = playing();
+  put(g, a.id, 'Forest'); put(g, a.id, 'Forest'); put(g, a.id, 'Forest');
+  g.act(a.id, { type: 'nextStep', to: 'attackers' });
+  const w = discard(g, a.id, 'Arrogant Wurm');
+  T.cast(g, a.id, 'Arrogant Wurm', { uid: w });
+  settle(g);
+  assert.ok(g.zones.battlefield.some((u) => g.cardName(obj(g, u)) === 'Arrogant Wurm'));
+});
+
+test('Madness: not cast this turn, it goes to the graveyard', () => {
+  const { g, a } = playing();
+  discard(g, a.id, 'Fiery Temper');
+  endTurn(g, a.id);
+  assert.ok(g.zones.byPlayer[a.id].graveyard.some((u) => g.cardName(obj(g, u)) === 'Fiery Temper'));
+  assert.ok(!g.zones.exile.some((u) => g.cardName(obj(g, u)) === 'Fiery Temper'));
 });

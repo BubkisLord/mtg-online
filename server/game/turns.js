@@ -483,6 +483,8 @@ export function discardToHandSize(game, p, uids) {
 // To the next player in seat order who is still in the game.
 // An extra turn ("take an extra turn after this one") comes first: game.extraTurns, newest first.
 function passTurn(game) {
+  // Madness: a card discarded into exile and not cast this turn goes to its owner's graveyard
+  for (const u of [...(game.zones.exile || [])]) { const o = game.objects.get(u); if (o?.madness != null) { const { obj } = moveObject(game, o, 'graveyard', { by: null, quiet: true }); if (obj) delete obj.madness; } }
   while (game.extraTurns?.length) {
     const pid = game.extraTurns.shift();
     if (!game.playerById(pid)?.lost) { game.emit('turn', { pid, text: `${game.playerName(pid)} takes an extra turn.` }, { by: null, manual: false }); return beginTurn(game, pid); }
