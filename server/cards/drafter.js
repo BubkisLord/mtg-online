@@ -1251,8 +1251,8 @@ export function activatedLine(line, name) {
   if (tc && ['artifact', 'creature', 'land', 'permanent', 'enchantment'].includes(tc[3])) { tapCost = { filter: `${tc[3]}.you.untapped`, n: /^an?$/.test(tc[2]) ? 1 : num(tc[2]) }; line = (tc[1].replace(/, $/, '') || '') + line.slice(tc[0].length); }
   // "Sacrifice two Foods", "Sacrifice three artifacts": that many, as the cost
   let sacrificeN = 0;
-  const sn = /(Sacrifice) (two|three|four|five) ([A-Za-z]+?)s(?=:)/.exec(line);
-  if (sn) { sacrificeN = num(sn[2]); line = line.replace(sn[0], `${sn[1]} a ${sn[3]}`); }
+  const sn = /(Sacrifice) (two|three|four|five) (other )?([A-Za-z]+?)s(?=:)/.exec(line);
+  if (sn) { sacrificeN = num(sn[2]); line = line.replace(sn[0], `${sn[1]} ${sn[3] ? 'another' : 'a'} ${sn[4]}`); }
   // "{1}{B}, {T}, Discard a card: …" (Cryptbreaker): a card from your hand as the cost
   let discardCost = false;
   const dc = /^([^:]*?),? Discard a card(?=:)/.exec(line);

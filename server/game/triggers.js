@@ -13,7 +13,7 @@
 //
 // A choice: { id, pid, kind, prompt, options: [{ value, label, card? }], min, max, resume }.
 // Its controller answers with the `choose` action.
-import { abilityIf, equipFree } from './abilities.js';
+import { abilityIf, equipFree, riotGranted, graveCostCards } from './abilities.js';
 import { GameError } from './errors.js';
 import { moveObject, newObject, removeObject, zoneList, searchPut, graveyardPut, exileCountered } from './zones.js';
 import { runEffect, EFFECTS, regenStops, orHand } from './effects.js';
@@ -242,7 +242,7 @@ function collectNow(game, ev, memo) {
       const mine = o ? triggersOf(game, o) : triggersOfCard(game, ev.card, ev.face);
       for (const t of mine) if (t.on === 'etb' && own(t, o)) add(ev.newUid, ev.card, ev.controller, t, { ...ev, subject: ev.newUid });
       // riot gained from mana spent on it (Domri, Chaos Bringer): the choice as it enters
-      if (o?.riot) add(ev.newUid, ev.card, ev.controller, RIOT, { ...ev, subject: ev.newUid });
+      if (o?.riot || riotGranted(game, o)) add(ev.newUid, ev.card, ev.controller, RIOT, { ...ev, subject: ev.newUid }); // riotGranted: Rhythm of the Wild (abilities.js)
       // a Saga enters with a lore counter: its chapter I (and any it starts past; read ahead: only the chapter chosen)
       if (o) for (const t of mine) if (t.on === 'chapter' && t.chapter <= (o.counters?.lore || 0) && t.chapter >= (o.readAhead || 0)) add(ev.newUid, ev.card, ev.controller, t, { ...ev, subject: ev.newUid });
       if (o) watchers('etb', o);
@@ -989,6 +989,7 @@ export function activationProblem(game, p, o, def) {
   }
   if (def.lifeCost != null && p.life < lifeCostOf(game, p, def)) return `you need ${lifeCostOf(game, p, def)} life to pay`;
   if (def.removeCounters && (o.counters?.[def.removeCounters.kind] || 0) < def.removeCounters.n) return `it needs ${def.removeCounters.n === 1 ? `a ${def.removeCounters.kind} counter` : `${def.removeCounters.n} ${def.removeCounters.kind} counters`}`;
+  if (def.exileGraveCost && graveCostCards(game, p.id, def, o).length < def.exileGraveCost.n) return `you need ${def.exileGraveCost.n === 1 ? 'a' : def.exileGraveCost.n} ${def.exileGraveCost.label} in your graveyard to exile`; // abilities.js
   if (def.if && !checkIf(game, def.if, { source: o.uid, controller: p.id })) return 'its condition is not met'; // a Spacecraft's "N+" ability
   return null;
 }
@@ -1135,6 +1136,7 @@ export function activate(game, p, a) {
   }
   if (c.tap) o.tapped = true;
   if (ab.def.lifeCost != null) payLife(game, p, lifeCostOf(game, p, ab.def));
+  if (ab.def.exileGraveCost) for (const x of graveCostCards(game, p.id, ab.def, o).slice(0, ab.def.exileGraveCost.n)) moveObject(game, x, 'exile', { by: p.id, quiet: true }); // "Exile a creature card from your graveyard" as a cost (abilities.js)
   if (ab.def.removeCounters) { const { kind, n } = ab.def.removeCounters; o.counters[kind] = (o.counters[kind] || 0) - n; if (o.counters[kind] <= 0) delete o.counters[kind]; }
   for (const x of crew || []) x.tapped = true;
   for (const x of tapFor || []) x.tapped = true;

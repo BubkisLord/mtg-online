@@ -132,12 +132,10 @@ export function matches(game, filter, target, ctx = {}) {
     if (q === 'colorless') { if (colorsOf(game, o).length) return false; continue; }
     if (q === 'colored') { if (!colorsOf(game, o).length) return false; continue; } // "one or more colors" (All Is Dust)
     if (q === 'monocolored') { if (colorsOf(game, o).length !== 1) return false; continue; } // Vanishing Verse
-    // "with the greatest power among creatures that player controls" (Crackling Doom), "… the greatest mana value
-    // among creatures and planeswalkers they control" (Soul Shatter): ties all count
-    if (q === 'greatestPower' || q === 'greatestMvCP') {
-      const kin = game.zones.battlefield.map((u) => game.objects.get(u)).filter((x) => x?.controller === o.controller && (characteristics(game, x).creature || (q === 'greatestMvCP' && /\bPlaneswalker\b/.test(characteristics(game, x).type))));
-      const val = (x) => (q === 'greatestPower' ? characteristics(game, x).power || 0 : manaValueOf(game, x));
-      if (val(o) < Math.max(...kin.map(val))) return false;
+    // "… the greatest mana value among creatures and planeswalkers they control" (Soul Shatter): ties all count
+    if (q === 'greatestMvCP') {
+      const kin = game.zones.battlefield.map((u) => game.objects.get(u)).filter((x) => x?.controller === o.controller && /\b(Creature|Planeswalker)\b/.test(characteristics(game, x).type));
+      if (manaValueOf(game, o) < Math.max(...kin.map((x) => manaValueOf(game, x)))) return false;
       continue;
     }
     if (q === 'multicolored') { if (colorsOf(game, o).length < 2) return false; continue; } // "target multicolored card" (Jared Carthalion)

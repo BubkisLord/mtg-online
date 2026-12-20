@@ -45,6 +45,21 @@ export function abilityStatic(line) {
   let m;
   // "This creature doesn't untap during your untap step." (Lurking Roper, Goblin Sharpshooter)
   if (/^(?:~|This (?:creature|artifact|land|permanent)) doesn't untap during your untap step\.$/.test(line)) return [{ grant: ['doesntUntap'], filter: 'permanent.self' }];
+  // "Creatures you control can't be blocked except by legendary creatures." (Midnight Pathlighter), "Slivers can't be
+  // blocked except by Slivers." (Shifting Sliver), "This creature can't be blocked except by artifact creatures and/or
+  // red creatures." (Skirk Shaman): combat.js asks abilities.js blockRestriction
+  if ((m = /^(Creatures you control|Other creatures you control|([A-Z][a-z]+)s(?: you control)?|~|This creature) can't be blocked except by (.+)\.$/.exec(line))) {
+    const who = /^Creatures you control$/.test(m[1]) ? 'creature.you' : /^Other creatures/.test(m[1]) ? 'creature.you.other' : m[2] ? `creature.${SINGULAR(m[2]) === m[2] ? m[2] : m[2]}${/ you control$/.test(m[1]) ? '.you' : ''}` : 'creature.self';
+    const by = blockerList(m[3]);
+    if (!by || (m[2] && /^(Creature|Other)$/.test(m[2]))) return null;
+    return [{ blockOnlyBy: by, filter: who, why: `can be blocked only by ${m[3]}` }];
+  }
+  // "Creatures your opponents control without flying or reach can't block creatures with power 2 or less." (Sidar Kondo)
+  if ((m = /^Creatures your opponents control without flying or reach can't block creatures with power (\d+) or less\.$/.exec(line))) return [{ blockerCant: 'creature.notYou.nonflying.nonreach', filter: `creature.powerLe${m[1]}`, why: `can't be blocked by creatures without flying or reach (power ${m[1]} or less)` }];
+  // "Nontoken creatures you control have riot." (Rhythm of the Wild): the choice as each enters (triggers.js)
+  if ((m = /^(Nontoken creatures|Creatures|Other creatures) you control have riot\.$/.exec(line))) return [{ grantRiot: m[1] === 'Nontoken creatures' ? 'creature.you.nontoken' : m[1] === 'Other creatures' ? 'creature.you.other' : 'creature.you' }];
+  // "This creature enters with a +1/+1 counter on it for each Zombie card in your graveyard." (Diregraf Colossus)
+  if ((m = /^(?:~|This (?:creature|artifact|enchantment)) enters with an? (\+1\/\+1|[a-z]+) counter on it for each (.+)\.$/.exec(line))) { const c = countPhrase(m[2]); return c ? { script: { entersWith: { [m[1]]: { forEach: c } } } } : null; }
   // Ascend: the engine gives the city's blessing itself (triggers.js cityBlessing); the line needs nothing more
   if (line === 'Ascend') return [];
   // "Other Elf creatures get +1/+1", "Sliver creatures have shroud", "All Slivers have shroud": everyone's
@@ -187,7 +202,7 @@ export function abilityStatic(line) {
 // "{T}, Sacrifice another creature or a Treasure", "Sacrifice an artifact or creature": a sacrifice
 // cost of either kind -> the filter, or null.
 function sacrificeEither(a, b, another) {
-  const one = (w) => { const k = { creature: 'Creature', artifact: 'Artifact', enchantment: 'Enchantment', land: 'Land' }[w]; return k || (/^[A-Z][a-z]+$/.test(w) ? w : null); };
+  const one = (w) => { const k = { creature: 'Creature', artifact: 'Artifact', enchantment: 'Enchantment', land: 'Land', planeswalker: 'Planeswalker' }[w]; return k || (/^[A-Z][a-z]+$/.test(w) ? w : null); };
   const x = one(a), y = one(b);
   return x && y ? `permanent.you.${x}/${y}${another ? '.other' : ''}` : null;
 }
@@ -238,6 +253,16 @@ export function abilityActivated(line, name) {
   // "{2}{B}, Exile this card from your graveyard: You draw a card and you lose 1 life." (Unwilling Ingredient)
   const eg = /^((?:\{[^}]+\})+), Exile this card from your graveyard: (.+)$/.exec(l);
   if (eg) { const part = partOf(eg[2]); return part && !part.may ? { cost: `${eg[1]}, exile`, from: 'graveyard', ...part, ...extra, text: line.replace(/~/g, name) } : null; }
+  // "{1}{G}, Exile a creature card from your graveyard: Investigate. You gain 2 life." (Ongoing Investigation): cards
+  // from your graveyard as the cost
+  const xg = /, Exile (a|an|two|three) ((?:[a-z]+ )?)cards? from your graveyard(?=:)/.exec(l);
+  if (xg) {
+    const n = /^an?$/.test(xg[1]) ? 1 : num(xg[1]);
+    const k = xg[2].trim();
+    if (k && !/^(creature|artifact|land|instant|sorcery|enchantment)$/.test(k)) return null;
+    extra.exileGraveCost = { filter: `card${k ? `.${k}` : ''}`, n, label: `${k ? `${k} ` : ''}card${n > 1 ? 's' : ''}` };
+    l = l.replace(xg[0], '');
+  }
   // "Discard a card: This creature gains hexproof until end of turn. Tap it." (Prognostic Sphinx): the discard is the whole cost
   const dc = /^Discard a card: (.+)$/.exec(l);
   if (dc) { const part = partOf(dc[1].replace(/\bthis creature\b/gi, '~')); return part && !part.may ? { cost: '', discardCost: true, ...part, ...extra, text: line.replace(/~/g, name) } : null; }
@@ -352,6 +377,12 @@ export function abilitySentence(s, ctx = {}) {
   if ((m = /^~ deals (\d+) damage to each creature and each player$/.exec(s))) return { effects: [{ damageAll: Number(m[1]) }, { damage: Number(m[1]), to: 'eachPlayer' }] };
   // "It becomes a Vampire in addition to its other types." (Captivating Vampire), for good
   if ((m = /^(?:It|That creature) becomes an? ([A-Z][a-z]+) in addition to its other types$/.exec(s)) && ctx.it === 'target') return { effects: [{ addTypesTarget: [m[1]] }] };
+  // "Return target artifact or enchantment card from your graveyard to your hand." (Hanna, Ship's Navigator)
+  if ((m = /^Return target (artifact|creature|enchantment|land|instant|sorcery) or (artifact|creature|enchantment|land|instant|sorcery) card from your graveyard to your hand$/.exec(s))) return { target: { filter: `card.yourGraveyard.any${cap(m[1])}-${cap(m[2])}` }, effects: [{ toHand: true }] };
+  // "Draw a card if you control an artifact." (Roadside Reliquary): one condition on one effect
+  if ((m = /^(Draw a card|You gain \d+ life|Scry \d+) if (you control an? [a-z]+)$/.exec(s)) && conditionOf(m[2])) { const r = sentence(m[1], ctx); return r && !r.target ? { effects: r.effects.map((e) => ({ ...e, onlyIf: conditionOf(m[2]) })) } : null; }
+  // "Each opponent loses X life, where X is the number of creatures with defender you control." (Blight Pile)
+  if ((m = /^(.+), where X is the number of creatures with ([a-z]+) you control$/.exec(s))) return sentence(`${m[1]}, where X is the number of creatures you control with ${m[2]}`, ctx);
   // "Destroy all creatures that aren't enchanted." (Winds of Rath)
   if (/^Destroy all creatures that aren't enchanted$/.test(s)) return { effects: [{ destroyAll: { filter: 'creature.notEnchanted' } }] };
   // "Draw a card if that creature has a +1/+1 counter on it." (Oblivion's Hunger)
@@ -433,3 +464,16 @@ export function abilitySentence(s, ctx = {}) {
 export { filterOf };
 
 const SINGULAR_NUM = { two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7 };
+
+// "legendary creatures", "Slivers", "artifact creatures and/or red creatures" -> filters (any of them may block)
+function blockerList(p) {
+  const parts = p.split(/ and\/or | or /);
+  const out = [];
+  for (const x of parts) {
+    let m;
+    if ((m = /^(legendary|artifact|white|blue|black|red|green) creatures$/.exec(x))) out.push(m[1] === 'legendary' ? 'creature.Legendary' : m[1] === 'artifact' ? 'creature.Artifact' : `creature.${m[1]}`);
+    else if ((m = /^([A-Z][a-z]+)s$/.exec(x))) out.push(`creature.${m[1]}`);
+    else return null;
+  }
+  return out.length ? out : null;
+}

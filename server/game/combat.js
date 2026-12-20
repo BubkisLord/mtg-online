@@ -10,6 +10,7 @@
 // blockOrder (when it blocked: the attacker deals damage to its blockers in that order), blocked
 // (stays true once blocked). `permanents` is damage to planeswalkers and battles, taken off their
 // loyalty or defence counters.
+import { blockRestriction } from './abilities.js';
 import { monarchChanged, regenStops, playerShielded, lifeFloored } from './effects.js';
 import { GameError } from './errors.js';
 import { staticsOf, lifeGained, cantLose, redPlus } from './statics.js';
@@ -70,7 +71,7 @@ export function cantAttack(game, o) {
   if (o.summoningSick && !hasKeyword(game, o, 'haste')) return 'it has summoning sickness';
   return null;
 }
-function cantBlock(game, o, attacker) {
+export function cantBlock(game, o, attacker) {
   if (o.zone !== 'battlefield') return 'it is not on the battlefield';
   if (!isCreature(game, o)) return 'it is not a creature';
   if (o.tapped) return 'it is tapped';
@@ -125,7 +126,7 @@ function evasion(game, o, atk) {
   if (m && (m[2] === 'less' ? bp <= +m[1] : bp >= +m[1])) return `can't be blocked by creatures with power ${m[1]} or ${m[2]}`;
   m = /can't be blocked except by creatures with (flying|reach|defender)(?: and\/or (flying|reach|defender))?/.exec(text);
   if (m && ![m[1], m[2]].filter(Boolean).some((k) => hasKeyword(game, o, k))) return `can be blocked only by creatures with ${[m[1], m[2]].filter(Boolean).join(' or ')}`;
-  return null;
+  return blockRestriction(game, o, atk); // statics: "can't be blocked except by legendary creatures" (abilities.js)
 }
 
 // Which attackers each of my untapped creatures may block now ({ blockerUid: [attackerUid] }): the

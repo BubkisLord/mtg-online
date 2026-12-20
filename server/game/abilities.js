@@ -114,6 +114,32 @@ export const equipFree = (game, pid) => allStatics(game).some((s) => s.equipFree
 export const cantLoseGame = (game, pid) => staticsOf(game, pid).some((s) => s.cantLoseGame);
 
 // a function (not a constant) so effects.js can read it while the modules load each other
+// Blocking rules from statics: { blockOnlyBy: [filters], filter } ("can't be blocked except by legendary creatures")
+// and { blockerCant: filter, filter } (Sidar Kondo): why `blocker` can't block `atk`, or null (combat.js evasion)
+export function blockRestriction(game, blocker, atk) {
+  for (const s of allStatics(game)) {
+    if (!s.blockOnlyBy && !s.blockerCant) continue;
+    const ctx = { controller: s.controller, source: s.source };
+    if (!matches(game, s.filter, atk, ctx)) continue;
+    if (s.blockOnlyBy && !s.blockOnlyBy.some((f) => matches(game, f, blocker, ctx))) return s.why;
+    if (s.blockerCant && matches(game, s.blockerCant, blocker, ctx)) return s.why;
+  }
+  return null;
+}
+
+// "Nontoken creatures you control have riot." (Rhythm of the Wild): does `o`, entering, get riot's choice? Not when
+// it has riot of its own (its own trigger asks).
+export function riotGranted(game, o) {
+  if (!o || o.riot || (game.card(o.card)?.keywords || []).some((k) => /^riot$/i.test(k))) return false;
+  return allStatics(game).some((s) => s.grantRiot && matches(game, s.grantRiot, o, { controller: s.controller, source: s.source }));
+}
+
+// "Exile a creature card from your graveyard" as a cost (Ongoing Investigation): the cards that can pay it, the
+// oldest first, never the source itself ({ exileGraveCost: { filter, n, label } })
+export function graveCostCards(game, pid, def, src) {
+  return (game.zones.byPlayer[pid]?.graveyard || []).map((u) => game.objects.get(u)).filter((x) => x && x.uid !== src?.uid && matches(game, def.exileGraveCost.filter, x, { controller: pid, source: src?.uid }));
+}
+
 var EFFECTS_REF; // (var: set while the modules are still loading) effects.js's table, handed over as it loads (the modules load each other)
 export function abilityEffects(effects) { EFFECTS_REF = effects; return {
   // "Prevent all combat damage that would be dealt by target attacking creature this turn." (Kor Haven)
