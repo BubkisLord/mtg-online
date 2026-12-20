@@ -118,6 +118,8 @@ export function moreSentence(s, ctx = {}) {
     const f = m[1] === 'permanents' ? 'permanent' : m[1] === 'nonland permanents' ? 'permanent.nonland' : filterOf(`${m[1].replace(/s$/, '')} you control`);
     if (f) return { effects: [{ untapAll: f.endsWith('.you') ? f : `${f}.you` }] };
   }
+  // "search your library for an Elf card, reveal it, then shuffle and put that card on top" (Elvish Harbinger)
+  if ((m = /^search your library for an? ([A-Z][a-z]+|land|creature|artifact|enchantment|instant|sorcery) card, reveal it, then shuffle and put that card on top$/i.exec(s))) return { effects: [{ search: { type: m[1][0].toUpperCase() + m[1].slice(1), to: 'top' } }] };
   // "draw cards equal to the difference" after "if you have fewer than seven cards in hand" (Kozilek)
   if (/^draw cards equal to the difference$/i.test(s)) return { effects: [{ drawUpTo: 7 }] };
   // "put a land card from your hand onto the battlefield tapped" (Arboreal Grazer), "a creature card", "an Elf card"

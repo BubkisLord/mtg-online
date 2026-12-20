@@ -40,3 +40,10 @@ test('Malakir Bloodwitch: the number of Vampires you control, itself included', 
   assert.equal(life(g, b), lb - 2);
   assert.equal(life(g, a), la + 2);
 });
+
+test('Elvish Harbinger: an Elf searched out goes on top of the library', async () => {
+  const { draftScript } = await import('../server/cards/drafter.js');
+  const s = draftScript({ name: 'Harbinger Test', layout: 'normal', type: 'Creature — Elf Druid', cost: '{2}{G}', text: 'When this creature enters, you may search your library for an Elf card, reveal it, then shuffle and put that card on top.\n{T}: Add one mana of any color.' });
+  assert.equal(s.status, 'full');
+  assert.deepEqual(s.triggers[0].do, [{ search: { type: 'Elf', to: 'top' } }]);
+});
