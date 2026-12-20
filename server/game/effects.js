@@ -29,7 +29,7 @@ import { venture as ventureStep, takeInitiative } from './dungeons.js';
 import { PW_EFFECTS } from './effects-pw.js';
 import { PW_DUET_EFFECTS } from './effects-pw-duet.js';
 import { ME2_EFFECTS } from './effects-me2.js';
-import { abilityEffects, tokensMade, oneOfEach } from './abilities.js';
+import { abilityEffects, tokensMade, oneOfEach, spellUncounterable } from './abilities.js';
 import { DECK_EFFECTS } from './effects-decks.js';
 import { TRIGGER_EFFECTS, setEffects } from './effects-triggers.js';
 
@@ -430,7 +430,7 @@ export const EFFECTS = {
       const t = game.objects.get(uid);
       if (!t || t.zone !== 'stack') continue;
       const name = t.faceDown ? 'a face-down spell' : game.cardName(t);
-      if (!t.ability && scriptFor(game, t)?.uncounterable) { out.push(`${name} can't be countered`); continue; }
+      if (!t.ability && (scriptFor(game, t)?.uncounterable || spellUncounterable(game, t))) { out.push(`${name} can't be countered`); continue; } // spellUncounterable: Rhythm of the Wild (abilities.js)
       if (!t.ability && game.turn?.creaturesUncounterable?.[t.controller] && characteristics(game, t).creature) { out.push(`${name} can't be countered this turn`); continue; } // Domri, Anarch of Bolas
       if (t.ability) { removeObject(game, t); out.push(`countered ${name}'s ability`); continue; }
       const { obj } = moveObject(game, t, t.flashback ? 'exile' : 'graveyard', { by: null, quiet: true });
