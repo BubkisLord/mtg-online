@@ -63,6 +63,8 @@ export function abilityStatic(line) {
     if (!by || (m[2] && /^(Creature|Other)$/.test(m[2]))) return null;
     return [{ blockOnlyBy: by, filter: who, why: `can be blocked only by ${m[3]}` }];
   }
+  // "This creature can't be blocked as long as defending player controls the most creatures or is tied for the most." (Hooded Horror)
+  if (/^(?:This creature|~) can't be blocked as long as defending player controls the most creatures or is tied for the most\.$/.test(line)) return [{ blockerCant: 'creature', filter: 'creature.self', ifDefenderMost: true, why: "can't be blocked while its defender has the most creatures" }];
   // "Creatures your opponents control without flying or reach can't block creatures with power 2 or less." (Sidar Kondo)
   if ((m = /^Creatures your opponents control without flying or reach can't block creatures with power (\d+) or less\.$/.exec(line))) return [{ blockerCant: 'creature.notYou.nonflying.nonreach', filter: `creature.powerLe${m[1]}`, why: `can't be blocked by creatures without flying or reach (power ${m[1]} or less)` }];
   // "Nontoken creatures you control have riot." (Rhythm of the Wild): the choice as each enters (triggers.js)
@@ -478,6 +480,20 @@ export function abilitySentence(s, ctx = {}) {
   }
   // "Then that player discards two cards unless they discard a land card." (Compulsive Research, after "Target player draws …")
   if ((m = /^(?:Then )?that player discards (two|three) cards unless they discard an? (land|artifact|creature) card$/i.exec(s)) && ctx.it === 'target') return { effects: [{ discard: SINGULAR_NUM[m[1]], unless: cap(m[2]), to: 'target' }] };
+  // Curse of the Swine (joined in drafter.js): "Exile X target creatures. For each creature exiled this way, its controller creates a 2/2 …"
+  if ((m = /^EXILEEACHTOKEN (\S+) :: (.+)$/.exec(s))) {
+    const t = targetPhrase(`${m[1]} target creatures`), r = sentence(`Create ${m[2]}`, ctx), e = r?.effects?.[0]?.createToken;
+    return t && t.count && e && r.effects.length === 1 ? { target: t, effects: [{ exile: true }, { tokenEachTargetController: { token: e } }] } : null;
+  }
+  // "Return each creature your opponents control with toughness X or less to its owner's hand, where X is the number of Islands you control." (Spectral Deluge)
+  if ((m = /^Return each (creature (?:your opponents control|you don't control)|creature) with (toughness|power|mana value) X or less to its owner's hand, where X is the number of (.+)$/.exec(s)) && countPhrase(m[3])) {
+    return { effects: [{ bounceAllCounted: { filter: /^creature$/.test(m[1]) ? 'creature' : 'creature.notYou', stat: { toughness: 'toughLe', power: 'powerLe', 'mana value': 'mvLe' }[m[2]], count: countPhrase(m[3]) } }] };
+  }
+  // "When the permanent you don't control dies this turn, you gain 2 life." (Devouring Tendrils), "When that creature dies this turn, …"
+  if ((m = /^When (the (?:permanent|creature) you don't control|that creature|the creature an opponent controls) dies this turn, (.+)$/.exec(s))) {
+    const r = sentence(cap(m[2]), ctx);
+    return r && !r.target && r.effects.every((e) => !e.to || /^(you|eachOpponent)$/.test(e.to)) ? { effects: [{ watchDies: { which: /^that/.test(m[1]) ? 0 : 1, text: s, do: r.effects } }] } : null;
+  }
   // "Destroy all creatures that aren't enchanted." (Winds of Rath)
   if (/^Destroy all creatures that aren't enchanted$/.test(s)) return { effects: [{ destroyAll: { filter: 'creature.notEnchanted' } }] };
   // "Draw a card if that creature has a +1/+1 counter on it." (Oblivion's Hunger)

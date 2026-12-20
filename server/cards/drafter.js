@@ -25,9 +25,9 @@ export const MANA_LINE = (line) => {
   return /^\{T\}: Add (\{[WUBRGC]\})+( or \{[WUBRGC]\})*\.$/.test(l) || /^\{T\}: Add (\{[WUBRGC]\}, )*\{[WUBRGC]\},? or \{[WUBRGC]\}\.$/.test(l);
 };
 
-const NUM = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
+const NUM = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13, twenty: 20 };
 const num = (w) => (/^\d+$/.test(w) ? Number(w) : NUM[String(w).toLowerCase()]);
-const N = '(a|an|one|two|three|four|five|six|seven|eight|nine|ten|\\d+)';
+const N = '(a|an|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|twenty|\\d+)';
 const COLOR = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' };
 const KIND = { creature: 'creature', creatures: 'creature', artifact: 'artifact', artifacts: 'artifact', enchantment: 'enchantment', enchantments: 'enchantment', land: 'land', lands: 'land', permanent: 'permanent', permanents: 'permanent', planeswalker: 'planeswalker', player: 'player', opponent: 'opponent', spell: 'spell' };
 
@@ -230,6 +230,9 @@ export function countPhrase(phrase) {
   let p = phrase.trim().replace(/^the number of /, '').replace(/ of that type$/, ' of the chosen type');
   if (/^cards? in your hand$/.test(p)) return 'hand';
   if (/^your life total$/.test(p)) return 'life'; // Storm Herd
+  if (/^the greatest power among creature cards in your graveyard$/.test(p)) return 'greatestPowerGrave'; // Carrion Grub
+  { const g = /^the greatest power among (creatures you control|other creatures you control|creatures your opponents control)$/.exec(p); if (g) return `greatestPower:${{ 'creatures you control': 'creature.you', 'other creatures you control': 'creature.you.other', 'creatures your opponents control': 'creature.notYou' }[g[1]]}`; }
+  if (/^(?:creature|permanent|artifact|land) sacrificed this way$/.test(p)) return 'sacrificedCount'; // Syphon Flesh
   if (/^the amount of life you gained this turn$/.test(p)) return 'lifeGainedThisTurn'; // Fortifying Draught
   { const cm = /^(colorless|monocolored|multicolored) creatures? you control$/.exec(p); if (cm) return `creature.you.${cm[1]}`; } // Tomb of the Spirit Dragon
   if (/^instant and(?:\/or)? sorcery cards in your graveyard$/.test(p)) return 'card.yourGraveyard.instantOrSorcery';
@@ -785,6 +788,7 @@ export function partOf(text, ctx0 = {}) {
   body = body.replace(/^(~ deals \d+ damage to target creature)\. Excess damage is dealt to that creature's controller instead$/, '$1 EXCESSCONTROLLER'); // Pigment Storm
   body = body.replace(/^(~ deals \d+ damage to target [^.]+)\. You gain life equal to the excess damage dealt this way$/, '$1 EXCESSLIFE'); // Razor Rings
   body = body.replace(/^Exile target ([^.]+)\. If it was dealt damage this turn, (create [^.]+)$/, 'EXILEIFDAMAGED $1 :: $2'); // Sold Out
+  body = body.replace(/^Exile (X|two|three|7777) target creatures\. For each creature exiled this way, its controller creates ([^.]+)$/, 'EXILEEACHTOKEN $1 :: $2'); // Curse of the Swine
   body = body.replace(/^(Each (?:other player|opponent) discards a card)\. You draw a card for each card discarded this way$/, '$1 SYPHON'); // Syphon Mind
   body = body.replace(/^(Search your library for an? [^.]+? card) and put (?:that card|it) onto the battlefield\. Then shuffle$/, '$1, put it onto the battlefield, then shuffle'); // Spoils of Victory
   body = body.replace(/^(Counter target [^.]+)\. If that spell is countered this way, exile it instead of putting it into its owner's graveyard$/, '$1 EXILEINSTEAD');
@@ -1466,7 +1470,7 @@ function draftScriptX(card) {
   DRAFT_NAME = name;
   const short = name.split(/,| of | the /)[0];
   const first0 = /\bLegendary\b/.test(String(card.type || '')) && !/,/.test(name) ? name.split(' ')[0] : null;
-  const first = first0 && first0.length > 3 && first0 !== short && /^[A-Z][\p{L}'-]+$/u.test(first0) ? first0 : null;
+  const first = first0 && first0.length > 3 && first0 !== short && /^[A-Z][\p{L}'-]+$/u.test(first0) && !new RegExp(`\\b${first0}\\b`).test(type.split('—')[1] || '') ? first0 : null; // not a subtype on its own type line (Sliver Hivelord: "Sliver creatures")
   // Ability words carry no rules ("Ferocious — You gain 4 life …", rule 207.2c): read the line without one
   const lines = String(card.text || '').split('\n').map((l) => l.trim().replace(/^(Ferocious|Morbid|Raid|Revolt|Spell mastery|Delirium|Threshold|Metalcraft|Hellbent|Formidable|Fateful hour|Coven|Domain|Kinship|Lieutenant|Parley|Radiance|Undergrowth|Corrupted|Celebration|Valiant) — (?=[A-Z])/, '')).filter(Boolean);
   if (!lines.length) return null;

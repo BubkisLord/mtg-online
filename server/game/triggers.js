@@ -292,6 +292,8 @@ function collectNow(game, ev, memo) {
       each('creatureDies', () => true); // "Whenever a creature dies" (Liliana, Defiant Necromancer's emblem)
       if (ev.snap) watchers('dies', ev.snap, ev.attached);
     } else if (ev.from === 'battlefield' && ev.to === 'graveyard' && ev.snap) watchers('dies', ev.snap, ev.attached); // "another creature or artifact you control dies": a noncreature only matches a filter that names its kind
+    // "When the permanent you don't control dies this turn, you gain 2 life." (Devouring Tendrils): a spell's one-turn watch (abilities.js watchDies)
+    if (ev.from === 'battlefield' && ev.to === 'graveyard') for (const w of game.turn?.dieWatch || []) if (w.uid === ev.oldUid && w.turn === game.turn.number) add(null, w.card, w.controller, { on: 'dies', text: w.text, do: w.do }, ev);
   }
   if (ev.type === 'defeated') {
     const nm = game.card(ev.card)?.name || 'The battle';

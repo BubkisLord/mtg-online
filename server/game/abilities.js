@@ -10,7 +10,7 @@
 //   { ability: { not: cond } }             cond doesn't hold
 // Statics: { opponentsEnterTapped: filter }, { untapOthersSteps: 'self' | filter },
 // { opponentsNoCastYourTurn: true }. Effects: preventCombatFrom.
-import { matches, manaValueOf } from './targets-filter.js';
+import { matches, manaValueOf, countOf } from './targets-filter.js';
 import { allStatics, characteristics, hasKeyword } from './layers.js';
 import { checkIf } from './triggers.js';
 import { moveObject, zoneList } from './zones.js';
@@ -125,6 +125,11 @@ export function blockRestriction(game, blocker, atk) {
     if (!s.blockOnlyBy && !s.blockerCant) continue;
     const ctx = { controller: s.controller, source: s.source };
     if (!matches(game, s.filter, atk, ctx)) continue;
+    if (s.ifDefenderMost) { // Hooded Horror: "as long as defending player controls the most creatures or is tied for the most"
+      const n = (pid) => game.zones.battlefield.filter((u) => { const o = game.objects.get(u); return o.controller === pid && characteristics(game, o).creature; }).length;
+      const mine = n(blocker.controller);
+      if (game.players.some((p) => !p.lost && n(p.id) > mine)) continue;
+    }
     if (s.blockOnlyBy && !s.blockOnlyBy.some((f) => matches(game, f, blocker, ctx))) return s.why;
     if (s.blockerCant && matches(game, s.blockerCant, blocker, ctx)) return s.why;
   }
@@ -273,6 +278,29 @@ export function abilityEffects(effects) { EFFECTS_REF = effects; return {
     const out = [];
     for (const p of ps) { const n = most - zoneList(game, 'hand', p.id).length; if (n > 0) { drawCards(game, p.id, n); out.push(`${p.name} drew ${n}`); } }
     return out.join(', ') || 'nobody drew';
+  },
+  // Curse of the Swine: each exiled target's controller (as it was targeted) creates the token
+  tokenEachTargetController(game, ctx, spec) {
+    const out = [];
+    (ctx.targets || []).forEach((u, i) => {
+      const pid = ctx.targetControllers?.[i];
+      if (!pid || game.zones.battlefield.includes(u)) return; // still there: it wasn't exiled
+      out.push(EFFECTS_REF.createToken(game, { ...ctx, controller: pid }, { ...spec.token, n: 1 }, {}));
+    });
+    return out.filter(Boolean).join('; ') || null;
+  },
+  // Spectral Deluge: bounce each creature with toughness X or less, X counted on resolution
+  bounceAllCounted(game, ctx, spec) {
+    const n = countOf(game, spec.count, ctx);
+    return EFFECTS_REF.bounceAll(game, ctx, `${spec.filter}.${spec.stat}${n}`, {});
+  },
+  // "When the permanent you don't control dies this turn, you gain 2 life." (Devouring Tendrils): watched in triggers.js
+  watchDies(game, ctx, spec) {
+    const u = ctx.targets?.[spec.which ?? 0];
+    const o = game.objects.get(u);
+    if (!o || o.zone !== 'battlefield' || !game.turn) return null;
+    (game.turn.dieWatch ||= []).push({ uid: u, turn: game.turn.number, controller: ctx.controller, card: game.objects.get(ctx.stackUid)?.card ?? null, text: spec.text, do: spec.do });
+    return null;
   },
   // Phthisis: "Destroy target creature. Its controller loses life equal to its power plus its toughness."
   destroyLosePT(game, ctx) {
