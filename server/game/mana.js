@@ -2,7 +2,7 @@
 // the player's untapped sources (DESIGN.md "Costs, choices and card types").
 // Auto-pay taps the sources that leave the most options open: pool mana first, then plain sources
 // (basics before duals, lands before creatures), keeping the colours the rest of the hand needs.
-import { castBlocked } from './abilities.js';
+import { castBlocked, partySize } from './abilities.js';
 import { hasKeyword, allStatics, scriptOf, characteristics } from './layers.js';
 import { matches } from './targets-filter.js';
 import { KEYWORDS } from '../cards/keywords.js';
@@ -574,6 +574,8 @@ function reduced(game, o, cost, face = 0, targets = null) {
   const opps = (game.players || []).filter((p) => !p.lost && p.id !== me);
   let n = !rule ? 0 : rule === 'perCreature' ? game.zones.battlefield.filter((u) => /\bCreature\b/.test(characteristics(game, game.objects.get(u)).type)).length
     : rule === 'perOpponent' ? opps.length // undaunted
+    : rule === 'perAttacking' || rule === 'perAttackingYou' ? game.zones.battlefield.map((u) => game.objects.get(u)).filter((x) => x.attacking && (rule === 'perAttacking' || x.controller === me)).length // Embercleave, Ancient Stone Idol
+    : rule === 'perParty' ? partySize(game, me) // Journey to Oblivion (abilities.js)
     : rule === 'yourPower' ? game.zones.battlefield.map((u) => game.objects.get(u)).filter((x) => x.controller === me && characteristics(game, x).creature).reduce((s, x) => s + Math.max(0, characteristics(game, x).power || 0), 0) // Ghalta, Primal Hunger
     : rule === 'oppArtifactsMax' ? Math.max(0, ...opps.map((p) => game.zones.battlefield.filter((u) => { const x = game.objects.get(u); return x.controller === p.id && /\bArtifact\b/.test(characteristics(game, x).type); }).length)) // Cavern-Hoard Dragon
     : Number(rule) || 0;
