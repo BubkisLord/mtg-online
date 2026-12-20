@@ -4,7 +4,7 @@
 // abilitySentence() for one sentence of an effect before its own templates.
 //
 // Engine pieces for what these produce are in game/abilities.js.
-import { staticLine, staticBits, activatedLine, sentence, partOf, filterOf, massFilter, countPhrase, conditionOf, SINGULAR } from './drafter.js';
+import { handCards, staticLine, staticBits, activatedLine, sentence, partOf, filterOf, massFilter, countPhrase, conditionOf, SINGULAR } from './drafter.js';
 
 const NUMW = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
 const num = (w) => (/^\d+$/.test(w) ? Number(w) : NUMW[String(w).toLowerCase()]);
@@ -27,12 +27,23 @@ export function abilityCondition(s) {
   if ((m = /^~ has (\w+) or more ([a-z]+) counters on it$/.exec(s)) && num(m[1])) return { selfCounters: { kind: m[2], n: num(m[1]) } };
   if ((m = /^there are (\w+) or more card types among cards in your graveyard$/.exec(s)) && num(m[1])) return { ability: { graveyardTypes: num(m[1]) } };
   if (/^it's your upkeep$/.test(s)) return { ability: { yourStep: 'upkeep' } };
-  return conditionOf(s);
+  if (/^you have the city's blessing$/.test(s)) return { cityBlessing: true }; // ascend
+  if ((m = /^there's an? ([A-Z][a-z]+) card in your graveyard$/.exec(s))) return { ability: { graveyardHas: m[1] } }; // First-Time Flyer
+  if ((m = /^you've drawn (\w+) or more cards this turn$/.exec(s)) && num(m[1])) return { ability: { drawnAtLeast: num(m[1]) } }; // June
+  if ((m = /^an opponent has (\d+) or less life$/.exec(s))) return { ability: { opponentLifeAtMost: Number(m[1]) } };
+  const plain = conditionOf(s);
+  if (plain) return plain;
+  // "you have 30 or more life and an opponent has 10 or less life" (Blood Baron of Vizkopa): both
+  const both = / and /.test(s) && s.split(' and ');
+  if (both && both.length === 2) { const a = abilityCondition(both[0]), b = abilityCondition(both[1]); if (a && b) return [a, b]; }
+  return null;
 }
 
 // A static line -> [static abilities] or null.
 export function abilityStatic(line) {
   let m;
+  // Ascend: the engine gives the city's blessing itself (triggers.js cityBlessing); the line needs nothing more
+  if (line === 'Ascend') return [];
   // "Other Elf creatures get +1/+1", "Sliver creatures have shroud", "All Slivers have shroud": everyone's
   if ((m = /^(Other |All )?([A-Z][a-z]+)(?: creatures|s) (get [+-]\d+\/[+-]\d+|have .+?)(?: and (have .+?))?\.$/.exec(line)) && !COLORS.test(m[2]) && !NOT_TYPE.test(m[2]) && !/^(Creature|Artifact|Enchantment|Land|Commander)$/.test(m[2]) && !/ you control /.test(line)) {
     if (m[1] === 'All ' && / creatures /.test(line)) return null;
@@ -66,7 +77,7 @@ export function abilityStatic(line) {
     const inner = cond && staticLine(`~ ${m[2]}${m[3] ? ` and ${m[3]}` : ''}.`);
     if (inner) return inner.map((b) => ({ ...b, if: b.if ? [b.if, cond] : cond }));
   }
-  if ((m = /^~ (gets [+-]\d+\/[+-]\d+|has [^.]+?)(?: and (has .+?))? as long as (.+)\.$/.exec(line))) {
+  if ((m = /^~ (gets [+-]\d+\/[+-]\d+|has [^.]+?|can't be blocked|can't block)(?: and (has .+?))? as long as (.+)\.$/.exec(line))) {
     const cond = abilityCondition(m[3]);
     const inner = cond && staticLine(`~ ${m[1]}${m[2] ? ` and ${m[2]}` : ''}.`);
     return inner ? inner.map((b) => ({ ...b, if: b.if ? [b.if, cond] : cond })) : null;
@@ -123,7 +134,7 @@ export function abilityStatic(line) {
     return [{ anthem: [Number(m[2]), Number(m[3])], filter, if: { ability: { not: cond } } }, { anthem: [Number(m[4]), Number(m[5])], filter, if: cond }];
   }
   // "Other Elf creatures you control get +1/+1 for each +1/+1 counter on ~" (Joraga Warcaller)
-  if ((m = /^(Other )?([A-Z][a-z]+) creatures you control get ([+-]\d+)\/([+-]\d+) for each (.+)\.$/.exec(line)) && countPhrase(m[5])) {
+  if ((m = /^(Other )?([A-Z][a-z]+)(?: creatures|s) you control get ([+-]\d+)\/([+-]\d+) for each (.+)\.$/.exec(line)) && countPhrase(m[5]) && !/^(Creature|Artifact|Land|Enchantment|Token|Permanent)$/.test(m[2])) {
     const c = countPhrase(m[5]);
     return [{ anthem: [{ forEach: c, times: Number(m[3]) }, { forEach: c, times: Number(m[4]) }], filter: ['creature', 'you', m[1] ? 'other' : null, SINGULAR(m[2])].filter(Boolean).join('.') }];
   }
@@ -133,6 +144,24 @@ export function abilityStatic(line) {
     const inner = staticLine(`${m[1]} ${m[2]} +1/+1.`);
     if (!inner || inner.length !== 1 || !inner[0].anthem) return null;
     return [{ ...inner[0], anthem: [{ forEach: c, times: 1 }, m[3] === 'X' ? { forEach: c, times: 1 } : 0] }];
+  }
+  // "Enchanted creature loses all abilities and is a green Elk creature with base power and toughness 3/3." (Kenrith's Transformation)
+  if ((m = /^Enchanted creature loses all abilities and is an? ((?:white|blue|black|red|green|colorless)(?: and (?:white|blue|black|red|green))?) ([A-Z][a-z]+) creature with base power and toughness (\d+)\/(\d+)\.$/.exec(line))) {
+    const C = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' };
+    const colors = m[1] === 'colorless' ? [] : m[1].split(' and ').map((c) => C[c]);
+    return [{ loseAbilities: true }, { basePt: [Number(m[3]), Number(m[4])], filter: 'creature.enchanted' }, { setSubtype: m[2], filter: 'creature.enchanted' }, { setColors: colors, filter: 'creature.enchanted' }];
+  }
+  // "Creatures you control with power or toughness 1 or less can't be blocked." (Tetsuko Umezawa)
+  if ((m = /^Creatures you control with power or toughness (\d+) or less can't be blocked\.$/.exec(line))) return [{ grant: ['unblockable'], filter: `creature.you.ptLe${m[1]}` }];
+  // "This spell costs {1} less to cast for each attacking creature you control" (Embercleave), "… for each
+  // attacking creature" (Ancient Stone Idol), "… for each creature in your party" (Journey to Oblivion)
+  if ((m = /^This spell costs \{1\} less to cast for each (attacking creature you control|attacking creature|creature in your party)\.$/.exec(line))) return { script: { costLess: { 'attacking creature you control': 'perAttackingYou', 'attacking creature': 'perAttacking', 'creature in your party': 'perParty' }[m[1]] } };
+  // "Creature spells you control can't be countered" (Rhythm of the Wild), "Green spells …", "Creature and enchantment spells …"
+  if ((m = /^([A-Z][a-z]+)(?: and ([a-z]+))? spells you control can't be countered\.$/.exec(line))) {
+    const C = { White: 'W', Blue: 'U', Black: 'B', Red: 'R', Green: 'G' };
+    if (C[m[1]] && !m[2]) return [{ uncounterableSpells: { color: C[m[1]] } }];
+    if (C[m[1]]) return null;
+    return [{ uncounterableSpells: { types: [m[1], ...(m[2] ? [cap(m[2])] : [])] } }];
   }
   // "You can't lose the game and your opponents can't win the game." (Platinum Angel)
   if (line === "You can't lose the game and your opponents can't win the game.") return [{ cantLoseGame: true }];
@@ -181,6 +210,9 @@ export function abilityActivated(line, name) {
     extra.sacrificeCost = f;
     l = l.replace(se[0], 'Sacrifice a Zzfodder');
   }
+  // "Tap another untapped creature you control" as a cost (Ranger's Hawk)
+  let tapOther = false;
+  if (/, Tap another untapped (creature|artifact) you control(?=:)/.test(l)) { tapOther = true; l = l.replace(/, Tap another untapped (creature|artifact) you control(?=:)/, ', Tap an untapped $1 you control'); }
   // "{3}{W}, Exile ~: …": exiling it is the cost
   let exileSelf = false;
   if (/, Exile (?:~|this (?:creature|artifact|enchantment|land))(?=:)/.test(l)) { exileSelf = true; l = l.replace(/, Exile (?:~|this (?:creature|artifact|enchantment|land))(?=:)/, ''); }
@@ -195,6 +227,18 @@ export function abilityActivated(line, name) {
   // "Discard a card: This creature gains hexproof until end of turn. Tap it." (Prognostic Sphinx): the discard is the whole cost
   const dc = /^Discard a card: (.+)$/.exec(l);
   if (dc) { const part = partOf(dc[1].replace(/\bthis creature\b/gi, '~')); return part && !part.may ? { cost: '', discardCost: true, ...part, ...extra, text: line.replace(/~/g, name) } : null; }
+  // "Activate only if you have the city's blessing." and other conditions drafter.js doesn't know
+  const oi = / Activate only if ([^.]+)\.$/.exec(l);
+  if (oi && !conditionOf(oi[1]) && abilityCondition(oi[1])) { extra.if = abilityCondition(oi[1]); l = l.slice(0, oi.index); }
+  // "{4}, {T}: Draw a card. If you control eight or more lands, draw two cards instead." (Zimone): one or the other
+  const inst = /^([^:]+): (.+?)\. If ([^,]+), (.+?) instead\.$/.exec(l);
+  if (inst) {
+    const cond = abilityCondition(inst[3]);
+    const a = cond && activatedLine(`${inst[1]}: ${inst[2]}.`, name);
+    const b = a && partOf(`${cap(inst[4])}.`);
+    if (!a || !b || a.target || b.target || a.may || b.may || a.if) return null;
+    return { ...a, ...extra, do: [...a.do.map((e) => ({ ...e, onlyIf: { ability: { not: cond } } })), ...b.do.map((e) => ({ ...e, onlyIf: cond }))], text: line.replace(/~/g, name) };
+  }
   // "Exhaust — {6}: …": each exhaust ability only once (triggers.js)
   const ex = /^Exhaust — (.+)$/.exec(l);
   if (ex) { extra.exhaust = true; l = ex[1]; }
@@ -207,10 +251,12 @@ export function abilityActivated(line, name) {
   if (l === line && !exileSelf) return null; // nothing here drafter.js didn't already try
   const def = activatedLine(l, name);
   if (!def) return null;
+  if (tapOther) { if (!def.tapCost) return null; def.tapCost = { ...def.tapCost, filter: `${def.tapCost.filter}.other` }; }
   if (extra.sacrificeCost && def.sacrificeCost !== 'permanent.you.Zzfodder') return null;
   const out = { ...def, ...extra, text: line.replace(/~/g, name) };
   if (exileSelf) out.cost = out.cost ? `${out.cost}, exile` : 'exile';
   if (extra.activeIf && def.if) return null;
+  if (extra.if && def.if) return null;
   return out;
 }
 
@@ -241,6 +287,10 @@ export function abilitySentence(s, ctx = {}) {
     if (!f) return null;
     return { effects: [{ addCounter: { n: num(m[1]), kind: m[2] }, to: `all:${f}.enteredThisTurn` }] };
   }
+  // "Each other player sacrifices a creature." (Shattergang Brothers): each opponent
+  if (/^Each other player /.test(s)) return sentence(s.replace(/^Each other player /, 'Each opponent '), ctx);
+  // "You may put a land card from your hand onto the battlefield tapped." (Zimone; "you may" is read by partOf)
+  if ((m = /^[Pp]ut an? ([a-z ,]+?) card from your hand onto the battlefield( tapped)?$/.exec(s)) && handCards(m[1])) return { effects: [{ putFromHand: { cards: handCards(m[1]), ...(m[2] && { tapped: true }) } }] };
   // "Creatures your opponents control attack this turn if able." (Bident of Thassa)
   if (/^Creatures your opponents control attack this turn if able$/.test(s)) return { effects: [{ grantKeyword: 'attacksEachCombat', to: 'all:creature.notYou' }] };
   // "Tap it." / "Untap it." after an effect on this creature (Prognostic Sphinx)

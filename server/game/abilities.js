@@ -34,6 +34,9 @@ export function abilityIf(game, c, ctx) {
   if (c.yourStep) return game.turn?.active === me && game.turn?.step === c.yourStep;
   if (c.inCombat) return COMBAT.has(game.turn?.step);
   if (c.notYourTurn) return !!game.turn && game.turn.active !== me;
+  if (c.graveyardHas) return (game.zones.byPlayer[me]?.graveyard || []).some((u) => new RegExp(`\\b${c.graveyardHas}\\b`).test(game.card(game.objects.get(u)?.card)?.type || ''));
+  if (c.drawnAtLeast) return (game.turn?.drawn?.[me] || 0) >= c.drawnAtLeast;
+  if (c.opponentLifeAtMost != null) return game.players.some((p) => !p.lost && p.id !== me && p.life <= c.opponentLifeAtMost);
   throw new Error(`Unknown ability condition ${JSON.stringify(c)}`);
 }
 
@@ -78,6 +81,15 @@ export function tokensMade(game, pid, spec, n) {
   if (spec.name === 'Treasure' && n > 0) n += all.filter((s) => s.treasurePlusOne && s.controller === pid).length;
   return n;
 }
+// "for each creature in your party" (Journey to Oblivion): up to one each of Cleric, Rogue, Warrior and Wizard among your creatures
+export function partySize(game, pid) {
+  const roles = ['Cleric', 'Rogue', 'Warrior', 'Wizard'];
+  const fits = game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => o.controller === pid && characteristics(game, o).creature).map((o) => roles.filter((r) => new RegExp(`\\b${r}\\b`).test(characteristics(game, o).type)));
+  let best = 0;
+  const go = (i, used, n) => { if (n > best) best = n; if (i >= fits.length || best === 4) return; go(i + 1, used, n); for (const r of fits[i]) if (!used.has(r)) { used.add(r); go(i + 1, used, n + 1); used.delete(r); } };
+  go(0, new Set(), 0);
+  return best;
+}
 // Academy Manufactor: a Clue, Food or Treasure made means one of each -> the other kinds to make, or [].
 export function oneOfEach(game, pid, spec) {
   if (!['Clue', 'Food', 'Treasure'].includes(spec.name) || spec.oneOfEach) return [];
@@ -85,6 +97,13 @@ export function oneOfEach(game, pid, spec) {
   return k ? ['Clue', 'Food', 'Treasure'].filter((x) => x !== spec.name) : [];
 }
 
+// "Creature spells you control can't be countered" (Rhythm of the Wild): is this spell on the stack protected?
+export function spellUncounterable(game, o) {
+  const st = allStatics(game).filter((s) => s.uncounterableSpells && s.controller === o.controller);
+  if (!st.length) return false;
+  const c = characteristics(game, o);
+  return st.some((s) => (s.uncounterableSpells.color ? (c.colors || []).includes(s.uncounterableSpells.color) : s.uncounterableSpells.types.some((t) => new RegExp(`\\b${t}\\b`).test(c.type || ''))));
+}
 // "Equipment you control have equip {0}" (Puresteel Paladin): is this player's equip free?
 export const equipFree = (game, pid) => allStatics(game).some((s) => s.equipFree && s.controller === pid);
 // Platinum Angel: "You can't lose the game"
