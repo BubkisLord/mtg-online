@@ -38,7 +38,7 @@ export function targetPhrase(s) {
   // "up to two target …", "two target …", "X target …" / "up to X target …" (X: the sentinel, while drafting)
   // "up to one other target creature": up to one, another
   { const o = /^up to (one|two|three) other target (.+)$/i.exec(s.trim()); if (o) { const r = targetPhrase(`another target ${o[2]}`); return r && r.upTo == null ? { ...r, upTo: num(o[1]) } : null; } }
-  let m = /^(?:(up to (one|two|three|four|five|7777)) |(two|three|four|five|7777) )?(?:another )?target (.+)$/i.exec(s.trim());
+  let m = /^(?:(up to (one|two|three|four|five|7777)) |(two|three|four|five|six|7777) )?(?:another )?target (.+)$/i.exec(s.trim());
   if (/^any target$/i.test(s.trim())) return { filter: 'any' };
   if (!m) return null;
   const cnt = (w) => (w === '7777' ? 'X' : num(w));
@@ -95,6 +95,7 @@ export function targetPhrase(s) {
   for (const w of words) {
     if (w === 'tapped' || w === 'untapped' || w === 'attacking') quals.push(w);
     else if (w === 'snow') quals.push('Snow'); // "target snow land"
+    else if (w === 'monocolored' || w === 'multicolored' || w === 'colorless') quals.push(w); // "target monocolored permanent" (Vanishing Verse)
     else if (w === 'equipped' || w === 'enchanted') quals.push(w === 'equipped' ? 'isEquipped' : 'isEnchanted'); // "target attacking equipped creature"
     else if (COLOR[w]) quals.push(w);
     else if (/^non(black|white|blue|red|green|land|creature|artifact|legendary)$/.test(w)) quals.push(w);
@@ -226,10 +227,12 @@ const aimed = (r, effects) => (r.target ? { target: r.target, effects } : { effe
 export function countPhrase(phrase) {
   let p = phrase.trim().replace(/^the number of /, '').replace(/ of that type$/, ' of the chosen type');
   if (/^cards? in your hand$/.test(p)) return 'hand';
+  { const cm = /^(colorless|monocolored|multicolored) creatures? you control$/.exec(p); if (cm) return `creature.you.${cm[1]}`; } // Tomb of the Spirit Dragon
   if (/^instant and(?:\/or)? sorcery cards in your graveyard$/.test(p)) return 'card.yourGraveyard.instantOrSorcery';
   if (/^opponents? you have$/.test(p)) return 'opponents';
   if (/^cards you've drawn this turn$/.test(p)) return 'cardsDrawnThisTurn';
-  if (/^instant and sorcery cards you own in exile and in your graveyard$/.test(p)) return 'ability:spellsExileGrave'; // Crackling Drake (abilities.js)
+  if (/^instant and sorcery cards you own in exile and in your graveyard$/.test(p)) return 'ability:spellsExileGrave';
+  if (/^card types among cards in your graveyard$/.test(p)) return 'ability:graveyardTypes'; // Deluge of Doom (abilities.js) // Crackling Drake (abilities.js)
   // "for each +1/+1 counter on ~" (Hangarback Walker; as it last existed when it has died)
   let sc = /^((?:[+-]\d\/[+-]\d)|[a-z]+) counters? on ~$/.exec(p);
   if (sc) return `selfCounters:${sc[1]}`;
@@ -766,6 +769,10 @@ export function partOf(text, ctx0 = {}) {
     (all, k, one, rest) => `DIG ${num(k)} hand ${/graveyard/.test(rest) ? 'graveyard' : /any order/.test(rest) ? 'anyOrder' : 'bottom'} ${/^one$/i.test(one) ? 'ONE' : /^up to/i.test(one) ? 'UPTO2' : `EXACT${num(one)}`} :: `);
   // Ram Through: the trample rider joins the bite (drafter-abilities.js); Skull Raid: the "difference" draw joins the discard
   body = body.replace(/^(Target creature you control deals damage equal to its power to target (?:creature|creature or planeswalker) you don't control)\. If the creature you control has trample, excess damage is dealt to (?:that creature's|that permanent's|its) controller instead$/, '$1 TRAMPLEEXCESS');
+  body = body.replace(/^Destroy target creature\. Its controller loses life equal to its power plus its toughness$/, 'Destroy target creature LOSEPT'); // Phthisis
+  body = body.replace(/^(~ deals \d+ damage to target creature)\. Excess damage is dealt to that creature's controller instead$/, '$1 EXCESSCONTROLLER'); // Pigment Storm
+  body = body.replace(/^(Each (?:other player|opponent) discards a card)\. You draw a card for each card discarded this way$/, '$1 SYPHON'); // Syphon Mind
+  body = body.replace(/^(Search your library for an? [^.]+? card) and put (?:that card|it) onto the battlefield\. Then shuffle$/, '$1, put it onto the battlefield, then shuffle'); // Spoils of Victory
   body = body.replace(/^(Counter target [^.]+)\. If that spell is countered this way, exile it instead of putting it into its owner's graveyard$/, '$1 EXILEINSTEAD');
   body = body.replace(/^Choose odd or even\. (Destroy|Exile) each (other )?creature with mana value of the chosen quality$/, 'ODDEVEN $1 $2');
   body = body.replace(/^(Target opponent discards (two|three) cards)\. If fewer than \2 cards were discarded this way, you draw cards equal to the difference$/, '$1 DRAWDIFF');

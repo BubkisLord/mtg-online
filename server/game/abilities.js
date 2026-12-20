@@ -39,6 +39,7 @@ export function abilityIf(game, c, ctx) {
   if (c.graveyardHas) return (game.zones.byPlayer[me]?.graveyard || []).some((u) => new RegExp(`\\b${c.graveyardHas}\\b`).test(game.card(game.objects.get(u)?.card)?.type || ''));
   if (c.drawnAtLeast) return (game.turn?.drawn?.[me] || 0) >= c.drawnAtLeast;
   if (c.opponentLifeAtMost != null) return game.players.some((p) => !p.lost && p.id !== me && p.life <= c.opponentLifeAtMost);
+  if (c.sameNameLands) { const n = new Map(); for (const u of game.zones.battlefield) { const o = game.objects.get(u); if (o.controller === me && /\bLand\b/.test(characteristics(game, o).type)) n.set(game.cardName(o), (n.get(game.cardName(o)) || 0) + 1); } return Math.max(0, ...n.values()) >= c.sameNameLands; } // Endless Atlas
   throw new Error(`Unknown ability condition ${JSON.stringify(c)}`);
 }
 
@@ -71,6 +72,7 @@ export function castBlocked(game, pid) {
 export function abilityCount(game, name, ctx) {
   const me = ctx.controller;
   if (name === 'spellsExileGrave') return [...game.objects.values()].filter((o) => o.owner === me && !o.token && (o.zone === 'graveyard' || o.zone === 'exile') && /\b(Instant|Sorcery)\b/.test(game.card(o.card)?.type || '')).length;
+  if (name === 'graveyardTypes') { const kinds = new Set(); for (const u of game.zones.byPlayer[me]?.graveyard || []) { const t = game.card(game.objects.get(u)?.card)?.type || ''; for (const k of CARD_TYPES) if (new RegExp(`\\b${k}\\b`).test(t)) kinds.add(k); } return kinds.size; } // Deluge of Doom
   throw new Error(`Unknown ability count ${name}`);
 }
 
@@ -142,6 +144,58 @@ export function abilityEffects(effects) { EFFECTS_REF = effects; return {
   // "Search your library for a card named ~" (Elvish Clancaller): the source's own name
   searchNamedSelf(game, ctx, spec) {
     return EFFECTS_REF.search(game, ctx, { ...spec, named: ctx.name || game.cardName(game.objects.get(ctx.source)) });
+  },
+  // "It becomes a Vampire in addition to its other types." (Captivating Vampire): for good, on the target
+  addTypesTarget(game, ctx, types) {
+    const o = game.objects.get(ctx.targets?.[0]);
+    if (!o || o.zone !== 'battlefield') return null;
+    o.addTypes = [...new Set([...(o.addTypes || []), ...types])];
+    return `${game.cardName(o)} is ${/^[AEIOU]/.test(types[0]) ? 'an' : 'a'} ${types.join(' ')} in addition to its other types`;
+  },
+  // Phthisis: "Destroy target creature. Its controller loses life equal to its power plus its toughness."
+  destroyLosePT(game, ctx) {
+    const o = game.objects.get(ctx.targets?.[0]);
+    if (!o || o.zone !== 'battlefield') return null;
+    const c = characteristics(game, o), n = Math.max(0, (c.power || 0) + (c.toughness || 0)), pid = o.controller;
+    const said = EFFECTS_REF.destroy(game, ctx, true, { to: 'target' });
+    const p = game.playerById(pid);
+    if (p && n) p.life -= n;
+    return [said, p && n ? `${p.name} lost ${n} life (${p.life})` : null].filter(Boolean).join('; ') || null;
+  },
+  // Pigment Storm: "~ deals 5 damage to target creature. Excess damage is dealt to that creature's controller instead."
+  damageExcess(game, ctx, n) {
+    const v = game.objects.get(ctx.targets?.[0]);
+    if (!v || v.zone !== 'battlefield') return null;
+    const src = game.objects.get(ctx.source);
+    const s0 = src?.zone === 'battlefield' ? src : null;
+    const left = characteristics(game, v).creature ? Math.max(0, (characteristics(game, v).toughness || 0) - (v.damage || 0)) : n;
+    const out = [dealDamage(game, s0, v.uid, Math.min(n, left), ctx)];
+    if (n > left) out.push(dealDamage(game, s0, v.controller, n - left, ctx));
+    return out.filter(Boolean).join(', ') || null;
+  },
+  // Maelstrom Pulse: "Destroy target nonland permanent and all other permanents with the same name as that permanent."
+  destroySameName(game, ctx) {
+    const o = game.objects.get(ctx.targets?.[0]);
+    if (!o || o.zone !== 'battlefield') return null;
+    const name = game.cardName(o);
+    const others = game.zones.battlefield.filter((u) => u !== o.uid && game.cardName(game.objects.get(u)) === name);
+    return EFFECTS_REF.destroy(game, { ...ctx, targets: [o.uid, ...others] }, true, { to: 'target' });
+  },
+  // Syphon Mind: "Each other player discards a card. You draw a card for each card discarded this way."
+  syphonMind(game, ctx) {
+    const others = game.players.filter((p) => !p.lost && p.id !== ctx.controller);
+    if (!ctx.answer) { const n = others.filter((p) => zoneList(game, 'hand', p.id).length).length; if (n) drawCards(game, ctx.controller, n); }
+    return EFFECTS_REF.discard(game, ctx, 1, { to: 'eachOpponent' });
+  },
+  // Time Wipe: "Return a creature you control to its owner's hand, then destroy all creatures."
+  bounceOwnThenWipe(game, ctx) {
+    const mine = game.zones.battlefield.filter((u) => { const o = game.objects.get(u); return o.controller === ctx.controller && characteristics(game, o).creature; });
+    if (mine.length && !ctx.answer) return { wait: { pid: ctx.controller, kind: 'resolve', private: false, prompt: `${ctx.name}: return a creature you control to its owner's hand`, options: mine.map((u) => ({ value: u, label: game.cardName(game.objects.get(u)), card: game.objects.get(u).card })), min: 1, max: 1 } };
+    const pick = game.objects.get([].concat(ctx.answer || [])[0]);
+    const out = [];
+    if (pick?.zone === 'battlefield' && pick.controller === ctx.controller) { out.push(`returned ${game.cardName(pick)} to its owner's hand`); moveObject(game, pick, 'hand', { by: null, quiet: true }); }
+    out.push(EFFECTS_REF.destroyAll(game, ctx, 'Creature'));
+    return out.filter(Boolean).join('; ');
   },
   // Ram Through: "Target creature you control deals damage equal to its power to target creature you don't
   // control. If the creature you control has trample, excess damage is dealt to that creature's controller instead."

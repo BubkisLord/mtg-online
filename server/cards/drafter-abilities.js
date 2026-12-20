@@ -4,7 +4,7 @@
 // abilitySentence() for one sentence of an effect before its own templates.
 //
 // Engine pieces for what these produce are in game/abilities.js.
-import { handCards, staticLine, staticBits, activatedLine, sentence, partOf, filterOf, massFilter, countPhrase, conditionOf, SINGULAR } from './drafter.js';
+import { handCards, staticLine, staticBits, activatedLine, sentence, partOf, filterOf, massFilter, countPhrase, conditionOf, SINGULAR, targetPhrase } from './drafter.js';
 
 const NUMW = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
 const num = (w) => (/^\d+$/.test(w) ? Number(w) : NUMW[String(w).toLowerCase()]);
@@ -21,6 +21,7 @@ const SELF_IS = { equipped: 'isEquipped', enchanted: 'isEnchanted', monstrous: '
 export function abilityCondition(s) {
   let m;
   if ((m = /^you have (\d+) or more life$/.exec(s))) return { lifeAtLeast: Number(m[1]) };
+  if ((m = /^you control (\w+) or more lands with the same name$/.exec(s)) && num(m[1])) return { ability: { sameNameLands: num(m[1]) } }; // Endless Atlas
   if ((m = /^you have at least (\d+) life more than your starting life total$/.exec(s))) return { ability: { lifeAboveStart: Number(m[1]) } };
   if (/^you've cast a creature spell this turn$/.test(s)) return { ability: { castCreature: true } };
   if ((m = /^(?:~|it|this (?:creature|artifact|enchantment|land|permanent|Vehicle)) is (equipped|enchanted|monstrous|attacking|blocking|untapped|tapped)$/.exec(s))) return { ability: { selfIs: SELF_IS[m[1]] } };
@@ -327,6 +328,30 @@ export function abilitySentence(s, ctx = {}) {
     const k = m[1] === 'Destroy' ? 'destroyAll' : 'exileAll', o = m[2] ? '.other' : '';
     return { effects: [{ oneOf: { prompt: `${m[1].toLowerCase()} each ${o ? 'other ' : ''}creature with odd or even mana value?`, options: ['Odd', 'Even'].map((q) => ({ label: q, do: [{ [k]: { filter: `creature${o}.mv${q}` } }] })) } }] };
   }
+  // "Destroy target creature. Its controller loses life equal to its power plus its toughness." (Phthisis; joined in drafter.js)
+  if (/^Destroy target creature LOSEPT$/.test(s)) return { target: { filter: 'creature' }, effects: [{ destroyLosePT: true }] };
+  // "~ deals 5 damage to target creature. Excess damage is dealt to that creature's controller instead." (Pigment Storm)
+  if ((m = /^~ deals (\d+) damage to target creature EXCESSCONTROLLER$/.exec(s))) return { target: { filter: 'creature' }, effects: [{ damageExcess: Number(m[1]) }] };
+  // "Destroy target nonland permanent and all other permanents with the same name as that permanent." (Maelstrom Pulse)
+  if ((m = /^Destroy (target [^.]+?) and all other permanents with the same name as that permanent$/.exec(s))) { const t = targetPhrase(m[1]); return t && !t.upTo ? { target: t, effects: [{ destroySameName: true }] } : null; }
+  // "Each other player discards a card. You draw a card for each card discarded this way." (Syphon Mind; joined in drafter.js)
+  if (/^Each (?:other player|opponent) discards a card SYPHON$/.test(s)) return { effects: [{ syphonMind: true }] };
+  // "Return a creature you control to its owner's hand, then destroy all creatures." (Time Wipe)
+  if (/^Return a creature you control to its owner's hand, then destroy all creatures$/.test(s)) return { effects: [{ bounceOwnThenWipe: true }] };
+  // "Put target land card from a graveyard onto the battlefield under your control." (Restore)
+  if ((m = /^(?:Put|Return) target (land|creature|artifact|enchantment) card from a graveyard (?:onto|to) the battlefield under your control$/.exec(s))) return { target: { filter: `card.${m[1]}` }, effects: [{ reanimate: true, to: 'target' }] };
+  // "~ deals 2 damage to each untapped creature" (Calamity of Cinders), "… to each tapped creature"
+  if ((m = /^~ deals (\d+) damage to each (untapped|tapped|attacking|blocking|nonartifact|artifact) creature$/.exec(s))) return { effects: [{ damageAll: Number(m[1]), filter: `creature.${m[2] === 'artifact' ? 'Artifact' : m[2]}` }] };
+  // "Each opponent sacrifices a creature with the greatest power among creatures that player controls." (Crackling Doom),
+  // "… a creature or planeswalker with the greatest mana value among creatures and planeswalkers they control." (Soul Shatter)
+  if (/^Each opponent sacrifices a creature with the greatest power among creatures (?:that player|they) controls?$/.test(s)) return { effects: [{ sacrificeEach: { filter: 'creature.greatestPower', label: 'creature' }, to: 'eachOpponent' }] };
+  if (/^Each opponent sacrifices a creature or planeswalker with the greatest mana value among creatures and planeswalkers (?:that player|they) controls?$/.test(s)) return { effects: [{ sacrificeEach: { filter: 'creature|planeswalker.greatestMvCP', label: 'creature or planeswalker' }, to: 'eachOpponent' }] };
+  // "Creatures that aren't of the chosen type get -3/-3 until end of turn." (Crippling Fear; after "Choose a creature type")
+  if ((m = /^(?:Creatures|Each creature) that (?:aren't|isn't) of the chosen type gets? ([+-]\d+)\/([+-]\d+) until end of turn$/.exec(s))) return { effects: [{ pump: [Number(m[1]), Number(m[2])], to: 'all:creature.notChosenType' }] };
+  // "~ deals 10 damage to each creature and each player." (Skirk Fire Marshal)
+  if ((m = /^~ deals (\d+) damage to each creature and each player$/.exec(s))) return { effects: [{ damageAll: Number(m[1]) }, { damage: Number(m[1]), to: 'eachPlayer' }] };
+  // "It becomes a Vampire in addition to its other types." (Captivating Vampire), for good
+  if ((m = /^(?:It|That creature) becomes an? ([A-Z][a-z]+) in addition to its other types$/.exec(s)) && ctx.it === 'target') return { effects: [{ addTypesTarget: [m[1]] }] };
   // "Destroy all creatures that aren't enchanted." (Winds of Rath)
   if (/^Destroy all creatures that aren't enchanted$/.test(s)) return { effects: [{ destroyAll: { filter: 'creature.notEnchanted' } }] };
   // "Draw a card if that creature has a +1/+1 counter on it." (Oblivion's Hunger)
@@ -343,7 +368,7 @@ export function abilitySentence(s, ctx = {}) {
   // "Each player draws a card, then discards a card." (Geier Reach Sanitarium)
   if ((m = /^Each player draws (a|two|three) cards?, then discards (a|two|three) cards?$/i.exec(s))) return { effects: [{ draw: num(m[1]), to: 'eachPlayer' }, { discard: num(m[2]), to: 'eachPlayer' }] };
   // "Search your library for a Plains or Island card, put it onto the battlefield, then shuffle." (Flood Plain)
-  if ((m = /^Search your library for an? (Plains|Island|Swamp|Mountain|Forest|Desert|Gate) or (Plains|Island|Swamp|Mountain|Forest|Desert|Gate) card, (?:reveal it, )?put it (onto the battlefield( tapped)?|into your hand), then shuffle$/i.exec(s))) return { effects: [{ search: { type: '', anyOf: [m[1], m[2]], to: m[3].startsWith('onto') ? 'battlefield' : 'hand', ...(m[4] && { tapped: true }) } }] };
+  if ((m = /^Search your library for an? ((?:(?:Plains|Island|Swamp|Mountain|Forest|Desert|Gate),? )*?(?:Plains|Island|Swamp|Mountain|Forest|Desert|Gate),? or (?:Plains|Island|Swamp|Mountain|Forest|Desert|Gate)) card, (?:reveal it, )?put it (onto the battlefield( tapped)?|into your hand), then shuffle$/i.exec(s))) return { effects: [{ search: { type: '', anyOf: m[1].split(/,? or |, /), to: m[2].startsWith('onto') ? 'battlefield' : 'hand', ...(m[3] && { tapped: true }) } }] };
   // "Search your library for a Forest card and a Plains card, put them onto the battlefield tapped, then shuffle." (Krosan Verge)
   if ((m = /^Search your library for an? (Plains|Island|Swamp|Mountain|Forest) card and an? (Plains|Island|Swamp|Mountain|Forest) card, (?:reveal them, )?put them (onto the battlefield( tapped)?|into your hand), then shuffle$/i.exec(s))) {
     const to = m[3].startsWith('onto') ? 'battlefield' : 'hand';
