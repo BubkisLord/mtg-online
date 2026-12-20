@@ -106,7 +106,7 @@ const { db, playing, zone, obj, put, lands, cast, resolveAll, choiceOf, pick, li
 
 test('the drafted fixture cards are full and marked drafted', () => {
   for (const n of DRAFTED) assert.equal(scriptStatus(db.named(n)), 'full', n);
-  assert.equal(scriptStatus(db.named('Gray Merchant of Asphodel')), 'manual', 'devotion is not a template');
+  assert.equal(scriptStatus(db.named('Gray Merchant of Asphodel')), 'full', 'devotion drains: lane B round 5 (drafter-triggers.js)');
 });
 
 test('drafted removal, bounce, pump and tokens work in a game', () => {

@@ -3,7 +3,7 @@
 // "if"s (conditionOf), more sentences (sentence) and more trigger bodies (the whole text after the
 // comma). Nothing here runs for a line the drafter already reads, so no card that drafts today changes.
 // The engine side of these triggers is in game/triggers-more.js.
-import { subjectOf, partOf, filterOf, sentence } from './drafter.js';
+import { subjectOf, partOf, filterOf, sentence, countPhrase } from './drafter.js';
 
 // A line as the drafter should read it. Oxford-comma lists in a cast trigger ("Whenever you cast an
 // instant, sorcery, or Wizard spell, …", Sram's "an Aura, Equipment, or Vehicle spell") become "or"
@@ -118,6 +118,8 @@ export function moreSentence(s, ctx = {}) {
     const f = m[1] === 'permanents' ? 'permanent' : m[1] === 'nonland permanents' ? 'permanent.nonland' : filterOf(`${m[1].replace(/s$/, '')} you control`);
     if (f) return { effects: [{ untapAll: f.endsWith('.you') ? f : `${f}.you` }] };
   }
+  // "search your library for an Elf card, reveal it, then shuffle and put that card on top" (Elvish Harbinger)
+  if ((m = /^search your library for an? ([A-Z][a-z]+|land|creature|artifact|enchantment|instant|sorcery) card, reveal it, then shuffle and put that card on top$/i.exec(s))) return { effects: [{ search: { type: m[1][0].toUpperCase() + m[1].slice(1), to: 'top' } }] };
   // "draw cards equal to the difference" after "if you have fewer than seven cards in hand" (Kozilek)
   if (/^draw cards equal to the difference$/i.test(s)) return { effects: [{ drawUpTo: 7 }] };
   // "put a land card from your hand onto the battlefield tapped" (Arboreal Grazer), "a creature card", "an Elf card"
@@ -210,6 +212,14 @@ export function morePart(body, ctx = {}) {
   if (/^You may draw a card\. If you do, discard a card\.?$/i.test(body)) return asked(partOf('Draw a card, then discard a card', ctx), 'draw a card, then discard a card');
   // "you may return it to its owner's hand" about the creature a trigger watched (Grazilaxx)
   if (ctx.it === 'eventObject' && /^You may return (?:it|that creature) to its owner's hand\.?$/i.test(body)) return asked({ do: [{ toHand: true, to: 'eventObject' }] }, "return it to its owner's hand");
+  // Gray Merchant: "each opponent loses X life, where X is your devotion to black. You gain life equal to the
+  // life lost this way." (drainOpponents: what each opponent actually lost, added up)
+  if ((m = /^Each opponent loses (?:X life, where X is your devotion to (white|blue|black|red|green)|life equal to (?:the number of )?(.+?)|(\d+) life)\. You gain life equal to the life lost this way\.?$/i.exec(body))) {
+    const COLOR = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' };
+    const count = m[2] && countPhrase(m[2]);
+    if (m[2] && !count) return null;
+    return { do: [{ drainOpponents: m[1] ? { devotion: [COLOR[m[1].toLowerCase()]] } : m[3] ? { n: Number(m[3]) } : { count } }] };
+  }
   // "you may have this enchantment deal 1 damage to target player or planeswalker" (Boggart Shenanigans)
   if ((m = /^You may have (?:~|this \w+|it) deal (.+?)\.?$/i.exec(body))) { const p = partOf(`~ deals ${m[1]}`, ctx); return p && (p.target ? { ...p, may: true } : asked(p, `deal ${m[1]}`)); }
   // "this Vehicle", "this creature" where the drafter only reads "~" ("put a +1/+1 counter on this Vehicle and it gains menace")

@@ -1,6 +1,8 @@
 // Effects added by card automation lane B (triggered abilities, Dec 2026). Merged into EFFECTS by effects.js.
 import { moveObject, zoneList } from './zones.js';
 import { isPermanentType } from './mana.js';
+import { devotionTo } from './layers.js';
+import { countOf } from './targets-filter.js';
 // effects.js merges these in; its own effects are reached through the registry it passes back (setEffects)
 let EFFECTS_REF = null;
 export const setEffects = (e) => { EFFECTS_REF = e; };
@@ -17,6 +19,18 @@ function cardFits(game, o, spec) {
 }
 
 export const TRIGGER_EFFECTS = {
+  // "Each opponent loses X life … You gain life equal to the life lost this way" (Gray Merchant of Asphodel):
+  // { drainOpponents: { devotion: ['B'] } | { count: <countOf spec> } | { n } }
+  drainOpponents(game, ctx, v) {
+    const n = v.devotion ? devotionTo(game, ctx.controller, v.devotion) : v.count ? countOf(game, v.count, ctx) : Number(v.n) || 0;
+    if (n <= 0) return null;
+    const opps = game.players.filter((p) => !p.lost && p.id !== ctx.controller);
+    const before = new Map(opps.map((p) => [p.id, p.life]));
+    const said = EFFECTS_REF.loseLife(game, ctx, n, { loseLife: n, to: 'eachOpponent' });
+    const lost = opps.reduce((t, p) => t + Math.max(0, before.get(p.id) - p.life), 0);
+    const gained = lost > 0 ? EFFECTS_REF.gainLife(game, ctx, lost, { gainLife: lost }) : null;
+    return [said, gained].filter(Boolean).join(', ') || null;
+  },
   // "draw cards equal to the difference" (Kozilek): up to N cards in hand. { drawUpTo: 7 }
   drawUpTo(game, ctx, n) {
     const short = n - zoneList(game, 'hand', ctx.controller).length;
