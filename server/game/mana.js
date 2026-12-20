@@ -220,6 +220,8 @@ export function parseManaAbilities(text) {
     // "Add {G} for each Elf on the battlefield" (Priest of Titania: everyone's), "{G} for each creature you control" (Circle of Dreams Druid)
     else if (syms.length === 1 && (m2 = /^\{[WUBRGC]\} for each ([A-Z][a-z]+) on the battlefield$/.exec(what))) choices = { perType: m2[1], sym: syms[0], everyone: true };
     else if (syms.length === 1 && (m2 = /^\{[WUBRGC]\} for each (creature|artifact|land|enchantment) you control$/.exec(what))) choices = { perType: m2[1][0].toUpperCase() + m2[1].slice(1), sym: syms[0] };
+    // "Add X mana of any one color, where X is the amount of life you gained this turn." (Accomplished Alchemist)
+    else if (/^X mana of any one colou?r, where X is the amount of life you gained this turn$/.test(what)) choices = { lifeGained: true };
     // "Add an amount of {G} equal to Marwyn's power."
     else if (syms.length === 1 && /^an amount of \{[WUBRGC]\} equal to (?:~|[^']+)'s power$/.test(what)) choices = { perPower: true, sym: syms[0] };
     // "Add X mana of any one color, where X is the number of Elves on the battlefield." (Wirewood Channeler)
@@ -292,6 +294,7 @@ export function manaAbilitiesOf(game, o) {
     let { choices } = a;
     // "Any colour in your commander's colour identity" (Arcane Signet, Command Tower): none without one.
     if (choices?.perType) { const t = choices.perType, all = choices.everyone; const n = game.zones.battlefield.filter((u) => { const x = game.objects.get(u); return (all || x.controller === o.controller) && new RegExp(`\\b${t}\\b`).test(characteristics(game, x).type); }).length; choices = !n ? [] : choices.anyOne ? WUBRG.map((c) => Array(n).fill(c)) : [Array(n).fill(choices.sym)]; }
+    if (choices?.lifeGained) { const n = game.playerById(o.controller)?.lifeGainedThisTurn || 0; choices = n ? WUBRG.map((c) => Array(n).fill(c)) : []; }
     if (choices?.perPower) { const n = Math.max(0, characteristics(game, o).power || 0); choices = n ? [Array(n).fill(choices.sym)] : []; }
     // Raucous Audience: "Add {G}. If you control a creature with power 4 or greater, add {G}{G} instead."
     const insteadIf = /^If you control a creature with power (\d+) or greater, add ((?:\{[WUBRGC]\})+) instead\.$/.exec(a.extra || '');

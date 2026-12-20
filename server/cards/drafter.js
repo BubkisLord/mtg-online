@@ -120,7 +120,7 @@ export function parseCreate(s) {
   if (ta) { const r = parseCreate(s.trim().slice(0, ta.index)); return r ? { ...r, tapped: true, attacking: true } : null; }
   const quotes = [];
   const body = s.replace(/"([^"]*)"/g, (_, q) => `Q${quotes.push(q) - 1}`).trim();
-  const m = new RegExp(`^${N} (tapped )?(?:(\\d+)/(\\d+) )?((?:(?:white|blue|black|red|green|colorless)(?:,? and |, | )?)*?)((?:[A-Z][a-z]+ )*)(legendary )?(artifact )?(creature )?tokens?(?: named ([A-Z][A-Za-z' ]+?))?(?: with (.+))?$`).exec(body);
+  const m = new RegExp(`^${N} (tapped )?(?:(\\d+)/(\\d+) )?((?:(?:white|blue|black|red|green|colorless)(?:,? and |, | )?)*?)((?:[A-Z][a-z]+ )*)(legendary )?(artifact )?(creature )?tokens?(?: named ([A-Z][A-Za-z' ~]+?))?(?: with (.+))?$`).exec(body);
   if (!m) return null;
   const [, count, tapped, power, tough, colorWords, subWords, legendary, artifact, creature, named, withText] = m;
   const n = num(count);
@@ -131,7 +131,7 @@ export function parseCreate(s) {
   if (!power && !creature && !named && !withText && TOKENS[sub]) return { kind: sub, ...(n > 1 && { n }), ...(tapped && { tapped: true }) };
   if (!!power !== !!creature) return null;
   if (!creature && !(artifact && named && withText)) return null; // Map, Blood, Junk…: not defined here
-  const name = named || sub;
+  const name = named?.replace(/~/g, DRAFT_NAME) || sub;
   const types = `Token ${legendary ? 'Legendary ' : ''}${artifact ? 'Artifact ' : ''}${creature ? 'Creature' : ''}${!creature && !artifact ? 'Enchantment' : ''} — ${sub}`.replace('Artifact  —', 'Artifact —');
   const keywords = [], lines = [];
   for (const part of (withText || '').split(/,? and |, /).map((x) => x.trim()).filter(Boolean)) {
@@ -277,6 +277,9 @@ function scaled(res, count, many = 1) {
   else return null;
   return { ...res, effects: [e] };
 }
+
+// The card being drafted, for a token named after it ("Kobolds of ~", Kher Keep)
+let DRAFT_NAME = '';
 
 // One sentence (no final period, card name as "~") -> { effects, target? } or null.
 // While drafting a card whose cost has {X} (or an ability whose cost has {X}): "Draw X cards", "~ deals
@@ -1428,6 +1431,7 @@ function draftScriptX(card) {
   const type = String(card.type || '');
   if (SKIP_TYPES.test(type)) return null;
   const name = card.name;
+  DRAFT_NAME = name;
   const short = name.split(/,| of | the /)[0];
   const first0 = /\bLegendary\b/.test(String(card.type || '')) && !/,/.test(name) ? name.split(' ')[0] : null;
   const first = first0 && first0.length > 3 && first0 !== short && /^[A-Z][\p{L}'-]+$/u.test(first0) ? first0 : null;

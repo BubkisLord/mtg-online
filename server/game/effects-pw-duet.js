@@ -1094,7 +1094,7 @@ export const PW_DUET_EFFECTS = {
   // "Target creature you don't control phases out." (Teferi, Master of Time −3; phasing.js) { phaseOut: true, to }
   phaseOut(game, ctx, _v, eff) {
     const out = [];
-    for (const t of who(game, ctx, eff.to || 'target')) { const o = game.objects.get(t); if (o?.zone === 'battlefield' && phaseOut(game, o).length) out.push(game.cardName(o)); }
+    for (const t of who(game, ctx, eff.to || 'target')) { const o = typeof t === 'object' ? t : game.objects.get(t); if (o?.zone === 'battlefield' && phaseOut(game, o).length) out.push(game.cardName(o)); }
     return out.length ? `${out.join(', ')} phased out` : null;
   },
   // Kaito Shizuki: "At the beginning of your end step, if Kaito entered this turn, he phases out." { kaitoPhase: true }

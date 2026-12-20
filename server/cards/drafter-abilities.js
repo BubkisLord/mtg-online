@@ -42,6 +42,8 @@ export function abilityCondition(s) {
 // A static line -> [static abilities] or null.
 export function abilityStatic(line) {
   let m;
+  // "This creature doesn't untap during your untap step." (Lurking Roper, Goblin Sharpshooter)
+  if (/^(?:~|This (?:creature|artifact|land|permanent)) doesn't untap during your untap step\.$/.test(line)) return [{ grant: ['doesntUntap'], filter: 'permanent.self' }];
   // Ascend: the engine gives the city's blessing itself (triggers.js cityBlessing); the line needs nothing more
   if (line === 'Ascend') return [];
   // "Other Elf creatures get +1/+1", "Sliver creatures have shroud", "All Slivers have shroud": everyone's
@@ -192,7 +194,15 @@ function sacrificeEither(a, b, another) {
 // An activated ability line drafter.js doesn't read -> the ability def, or null.
 export function abilityActivated(line, name) {
   let m, extra = {};
-  let l = line;
+  let l = line.replace(/Sacrifice this (Aura|Equipment|Saga|Fortification)(?=[,:])/, 'Sacrifice ~'); // Wolfwillow Haven
+  // A named ability word before a cost: "Astral Projection — {1}{W}: …" (Robe of Stars); exhaust and boast are read below
+  if ((m = /^([A-Z][A-Za-z' ]+) — (?=\{)/.exec(l)) && !/^(Exhaust|Boast|Channel|Forecast)$/.test(m[1])) l = l.slice(m[0].length);
+  // "Pay 10 life: Untap all lands you control." (Beledros Witherbloom): life alone as the cost
+  const pl = /^Pay (\d+) life: (.+?)( Activate only once each turn\.)?$/.exec(l);
+  if (pl) {
+    const part = partOf(pl[2].replace(/\bthis creature\b/gi, '~'));
+    return part && !part.may ? { cost: '', lifeCost: Number(pl[1]), ...part, ...(pl[3] && { oncePerTurn: true }), ...extra, text: line.replace(/~/g, name) } : null;
+  }
   // "Activate only during your turn", "… during your upkeep", "… only during combat"
   const dur = / Activate only during (your turn|your upkeep|combat|each opponent's turn|an opponent's turn)(?:, before attackers are declared)?\.$/.exec(l);
   if (dur) {
@@ -224,6 +234,9 @@ export function abilityActivated(line, name) {
     extra.less = { forEach: c, times: Number(less[1]) };
     l = l.slice(0, less.index);
   }
+  // "{2}{B}, Exile this card from your graveyard: You draw a card and you lose 1 life." (Unwilling Ingredient)
+  const eg = /^((?:\{[^}]+\})+), Exile this card from your graveyard: (.+)$/.exec(l);
+  if (eg) { const part = partOf(eg[2]); return part && !part.may ? { cost: `${eg[1]}, exile`, from: 'graveyard', ...part, ...extra, text: line.replace(/~/g, name) } : null; }
   // "Discard a card: This creature gains hexproof until end of turn. Tap it." (Prognostic Sphinx): the discard is the whole cost
   const dc = /^Discard a card: (.+)$/.exec(l);
   if (dc) { const part = partOf(dc[1].replace(/\bthis creature\b/gi, '~')); return part && !part.may ? { cost: '', discardCost: true, ...part, ...extra, text: line.replace(/~/g, name) } : null; }
@@ -287,10 +300,34 @@ export function abilitySentence(s, ctx = {}) {
     if (!f) return null;
     return { effects: [{ addCounter: { n: num(m[1]), kind: m[2] }, to: `all:${f}.enteredThisTurn` }] };
   }
+  // "+X/+X until end of turn, where X is its power" (Chameleon Colossus)
+  if ((m = /^(.+), where X is (?:its|~'s) (power|toughness)$/.exec(s)) && /\bX\b/.test(m[1])) {
+    const r = sentence(m[1].replace(/\bX\b/g, '1'), ctx);
+    const spec = m[2] === 'power' ? 'selfPower' : 'selfToughness';
+    const one = (v) => (v === 1 ? { forEach: spec, times: 1 } : Array.isArray(v) ? v.map(one) : v);
+    if (!r || r.effects.length !== 1) return null;
+    const [k] = Object.keys(r.effects[0]).filter((x) => x !== 'to');
+    if (!['pump', 'damage', 'draw', 'gainLife'].includes(k)) return null;
+    return { ...r, effects: [{ ...r.effects[0], [k]: one(r.effects[0][k]) }] };
+  }
+  // "Equipped creature phases out." (Robe of Stars)
+  if (/^(Equipped|Enchanted) creature phases out$/.test(s)) return { effects: [{ phaseOut: true, to: 'attached' }] };
+  // "~ deals X damage to each creature with flying" (Silklash Spider)
+  if ((m = /^(~|This creature) deals (\d+|7777) damage to each creature (with|without) (flying|reach)$/.exec(s))) return { effects: [{ damageAll: Number(m[2]), filter: `creature.${m[3] === 'with' ? '' : 'non'}${m[4]}` }] };
+  // "Create a 0/1 red Kobold creature token named Kobolds of Kher Keep."
+  if ((m = /^(Create .+ creature tokens?) named (.+)$/.exec(s))) { const r = sentence(m[1], ctx); const e = r?.effects?.[0]?.createToken; return e && r.effects.length === 1 ? { ...r, effects: [{ ...r.effects[0], createToken: { ...e, name: m[2] } }] } : null; }
+  // "Regenerate target Insect, Rat, Spider, or Squirrel." (Swarmyard): creature types
+  if ((m = /^(Regenerate|Destroy|Exile|Tap|Untap) target ((?:[A-Z][a-z]+, )+)or ([A-Z][a-z]+)$/.exec(s))) {
+    const types = [...m[2].split(', ').filter(Boolean), m[3]];
+    const r = sentence(`${m[1]} target creature`, ctx);
+    return r?.target ? { ...r, target: { ...r.target, filter: `creature.${types.join('/')}` } } : null;
+  }
+  // "Target creature can't be blocked this turn. If that creature is a Snake, …" is two sentences: the second here (Kaseto)
+  if ((m = /^If (?:that creature|it) is an? ([A-Z][a-z]+), (.+)$/.exec(s)) && ctx.it === 'target') { const r = sentence(m[2], ctx); return r && !r.target ? { effects: r.effects.map((e) => ({ ...e, onlyIf: { targetIs: `creature.${m[1]}` } })) } : null; }
   // "Each other player sacrifices a creature." (Shattergang Brothers): each opponent
   if (/^Each other player /.test(s)) return sentence(s.replace(/^Each other player /, 'Each opponent '), ctx);
   // "You may put a land card from your hand onto the battlefield tapped." (Zimone; "you may" is read by partOf)
-  if ((m = /^[Pp]ut an? ([a-z ,]+?) card from your hand onto the battlefield( tapped)?$/.exec(s)) && handCards(m[1])) return { effects: [{ putFromHand: { cards: handCards(m[1]), ...(m[2] && { tapped: true }) } }] };
+  if ((m = /^(?:[Yy]ou may )?[Pp]ut an? ([a-z ,]+?) card from your hand onto the battlefield( tapped)?$/.exec(s)) && handCards(m[1])) return { effects: [{ putFromHand: { cards: handCards(m[1]), ...(m[2] && { tapped: true }) } }] };
   // "Creatures your opponents control attack this turn if able." (Bident of Thassa)
   if (/^Creatures your opponents control attack this turn if able$/.test(s)) return { effects: [{ grantKeyword: 'attacksEachCombat', to: 'all:creature.notYou' }] };
   // "Tap it." / "Untap it." after an effect on this creature (Prognostic Sphinx)
