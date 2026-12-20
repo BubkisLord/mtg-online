@@ -377,6 +377,8 @@ export function abilitySentence(s, ctx = {}) {
   // "Destroy target creature. Its controller loses life equal to its power plus its toughness." (Phthisis; joined in drafter.js)
   if (/^Destroy target creature LOSEPT$/.test(s)) return { target: { filter: 'creature' }, effects: [{ destroyLosePT: true }] };
   // "~ deals 5 damage to target creature. Excess damage is dealt to that creature's controller instead." (Pigment Storm)
+  if ((m = /^~ deals (\d+) damage to (target [^.]+) EXCESSLIFE$/.exec(s))) { const t = targetPhrase(m[2]); return t && !t.upTo && !t.count && /^creature/.test(t.filter) ? { target: t, effects: [{ damageExcess: Number(m[1]), gain: true }] } : null; }
+  if ((m = /^EXILEIFDAMAGED (.+) :: (.+)$/.exec(s))) { const t = targetPhrase(`target ${m[1]}`), r = sentence(cap(m[2]), ctx); return t && !t.upTo && !t.count && r && !r.target && r.effects.length === 1 ? { target: t, effects: [{ exileIfDamaged: { then: r.effects } }] } : null; }
   if ((m = /^~ deals (\d+) damage to target creature EXCESSCONTROLLER$/.exec(s))) return { target: { filter: 'creature' }, effects: [{ damageExcess: Number(m[1]) }] };
   // "Destroy target nonland permanent and all other permanents with the same name as that permanent." (Maelstrom Pulse)
   if ((m = /^Destroy (target [^.]+?) and all other permanents with the same name as that permanent$/.exec(s))) { const t = targetPhrase(m[1]); return t && !t.upTo ? { target: t, effects: [{ destroySameName: true }] } : null; }
@@ -446,6 +448,36 @@ export function abilitySentence(s, ctx = {}) {
     const r = cond && sentence(cap(m[2]), ctx);
     if (r && r.effects?.length && !r.effects.some((e) => e.onlyIf)) return { ...r, effects: r.effects.map((e) => ({ ...e, onlyIf: cond })) };
   }
+  // "Exile target creature you control, then return it to the battlefield under its owner's control." (Momentary
+  // Blink); "Exile two target artifacts, creatures, and/or lands you control, then return those cards …" (Ghostly Flicker)
+  if ((m = /^Exile (target creature you control|two target artifacts, creatures, and\/or lands you control|two target creatures you control), then return (?:it|that card|those cards) to the battlefield under (?:its owner's|their owners'|your) control$/.exec(s))) {
+    const t = /^two target artifacts/.test(m[1]) ? { filter: 'artifact|creature|land.you', count: 2 } : /^two/.test(m[1]) ? { filter: 'creature.you', count: 2 } : { filter: 'creature.you' };
+    return { target: t, effects: [{ blink: true }] };
+  }
+  // "Exile any number of target creatures you control. Return those cards … at the beginning of the next end step." (Eerie Interlude)
+  if ((m = /^EXILEUNTILEND (any number of target|target) (.+)$/.exec(s))) { const t = targetPhrase(`target ${m[2].replace(/creatures/, 'creature')}`); return t && !t.upTo && !t.count ? { target: { ...t, ...(m[1] !== 'target' && { upTo: 99 }) }, effects: [{ exileUntilEnd: {} }] } : null; }
+  // "~ deals damage to target creature equal to the number of Mountains you control." (Spitting Earth)
+  if ((m = /^~ deals damage to (target [^.]+?) equal to the number of (.+)$/.exec(s))) { const t = targetPhrase(m[1]), c = countPhrase(m[2]); return t && c && !t.upTo && !t.count ? { target: t, effects: [{ damage: { forEach: c, times: 1 } }] } : null; }
+  // "Target creature you control deals damage equal to its power to each other creature and each opponent." (Chandra's Ignition)
+  if (/^Target creature you control deals damage equal to its power to each other creature and each opponent$/.test(s)) return { target: { filter: 'creature.you' }, effects: [{ biteAll: { opponents: true } }] };
+  // "Return all Zombie creature cards from your graveyard to the battlefield tapped, then destroy all Humans." (Zombie Apocalypse)
+  if ((m = /^Return all ([A-Z][a-z]+) creature cards from your graveyard to the battlefield tapped, then destroy all ([A-Z][a-z]+)s$/.exec(s))) return { effects: [{ reanimateAllTapped: `${m[1]} Creature` }, { destroyAll: SINGULAR(m[2]) }] };
+  // Release to Memory (joined in drafter.js): exile target opponent's graveyard, a token for each creature card
+  if ((m = /^GRAVESPIRITS (.+)$/.exec(s))) { const r = sentence(`Create ${m[1]}`, ctx); const e = r?.effects?.[0]?.createToken; return e && r.effects.length === 1 ? { target: { filter: 'opponent' }, effects: [{ exileGraveTokens: { token: e } }] } : null; }
+  // Access Denied (joined in drafter.js): counter it, then tokens equal to its mana value
+  if ((m = /^COUNTERTOKENS (.+)$/.exec(s))) { const r = sentence(`Create ${m[1].replace(/^(\d+\/\d+)/, 'a $1').replace(/ tokens\b/, ' token')}`, ctx); const e = r?.effects?.[0]?.createToken; return e && r.effects.length === 1 ? { target: { filter: 'spell' }, effects: [{ counterThenTokens: { token: e } }] } : null; }
+  // "Mill three cards, then you may return a creature or land card from your graveyard to your hand." (Grapple with the Past)
+  if ((m = /^Mill (two|three|four|five) cards, then you may return an? ([a-z]+) or ([a-z]+) card from your graveyard to your hand$/.exec(s))) return { effects: [{ millThenReturn: { n: SINGULAR_NUM[m[1]], types: [cap(m[2]), cap(m[3])] } }] };
+  // "Each player with fewer cards in hand than the player with the most cards in hand draws cards equal to the difference." (Tales of the Ancestors)
+  if (/^Each player with fewer cards in hand than the player with the most cards in hand draws cards equal to the difference$/.test(s)) return { effects: [{ drawUpToMost: true }] };
+  // "~ deals X damage to each creature without flying and each planeswalker." (Magmaquake), "… and each player." (Hurricane-likes)
+  if ((m = /^~ deals (\d+) damage to each (creature .+?|creature) and each (planeswalker|player|opponent)$/.exec(s))) {
+    const r = sentence(`~ deals ${m[1]} damage to each ${m[2]}`, ctx), e = r?.effects?.[0];
+    if (!e || r.effects.length !== 1 || r.target || !('damageAll' in e)) return null;
+    return m[3] === 'planeswalker' ? { effects: [{ ...e, filter: `planeswalker|${e.filter || 'creature'}` }] } : { effects: [e, { damage: Number(m[1]), to: m[3] === 'player' ? 'eachPlayer' : 'eachOpponent' }] };
+  }
+  // "Then that player discards two cards unless they discard a land card." (Compulsive Research, after "Target player draws …")
+  if ((m = /^(?:Then )?that player discards (two|three) cards unless they discard an? (land|artifact|creature) card$/i.exec(s)) && ctx.it === 'target') return { effects: [{ discard: SINGULAR_NUM[m[1]], unless: cap(m[2]), to: 'target' }] };
   // "Destroy all creatures that aren't enchanted." (Winds of Rath)
   if (/^Destroy all creatures that aren't enchanted$/.test(s)) return { effects: [{ destroyAll: { filter: 'creature.notEnchanted' } }] };
   // "Draw a card if that creature has a +1/+1 counter on it." (Oblivion's Hunger)

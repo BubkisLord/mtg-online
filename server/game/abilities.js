@@ -10,7 +10,7 @@
 //   { ability: { not: cond } }             cond doesn't hold
 // Statics: { opponentsEnterTapped: filter }, { untapOthersSteps: 'self' | filter },
 // { opponentsNoCastYourTurn: true }. Effects: preventCombatFrom.
-import { matches } from './targets-filter.js';
+import { matches, manaValueOf } from './targets-filter.js';
 import { allStatics, characteristics, hasKeyword } from './layers.js';
 import { checkIf } from './triggers.js';
 import { moveObject, zoneList } from './zones.js';
@@ -217,6 +217,63 @@ export function abilityEffects(effects) { EFFECTS_REF = effects; return {
     if (mine) drawCards(game, ctx.controller, 1);
     return `returned ${name} to its owner's hand${mine ? ' and drew a card' : ''}`;
   },
+  // Chandra's Ignition: "Target creature you control deals damage equal to its power to each other creature and each opponent."
+  biteAll(game, ctx, spec) {
+    const src = game.objects.get(ctx.targets?.[0]);
+    if (!src || src.zone !== 'battlefield') return null;
+    const n = Math.max(0, characteristics(game, src).power || 0);
+    if (!n) return `${game.cardName(src)} has no power`;
+    for (const u of [...game.zones.battlefield]) { const o = game.objects.get(u); if (u !== src.uid && characteristics(game, o).creature) dealDamage(game, src, u, n, { controller: src.controller }); }
+    if (spec.opponents) for (const p of game.players) if (!p.lost && p.id !== ctx.controller) dealDamage(game, src, p.id, n, { controller: src.controller });
+    return `${game.cardName(src)} dealt ${n} damage to each other creature${spec.opponents ? ' and each opponent' : ''}`;
+  },
+  // "Return all Zombie creature cards from your graveyard to the battlefield tapped" (Zombie Apocalypse)
+  reanimateAllTapped(game, ctx, words) {
+    const ws = String(words).split(/\s+/);
+    const all = zoneList(game, 'graveyard', ctx.controller).map((u) => game.objects.get(u)).filter((o) => o && ws.every((w) => new RegExp(`\\b${w}\\b`).test(game.card(o.card)?.type || '')));
+    for (const o of all) { const { obj } = moveObject(game, o, 'battlefield', { by: null, quiet: true, controller: ctx.controller }); if (obj) obj.tapped = true; }
+    return all.length ? `returned ${all.length} card${all.length === 1 ? '' : 's'} tapped` : 'nothing to return';
+  },
+  // Release to Memory: "Exile target opponent's graveyard. For each creature card exiled this way, create a 1/1 … Spirit."
+  exileGraveTokens(game, ctx, spec) {
+    const pid = ctx.targets?.[0];
+    if (!game.playerById(pid)) return null;
+    let creatures = 0;
+    for (const u of [...zoneList(game, 'graveyard', pid)]) { const o = game.objects.get(u); if (/\bCreature\b/.test(game.card(o.card)?.type || '')) creatures++; moveObject(game, o, 'exile', { by: null, quiet: true }); }
+    const made = creatures ? EFFECTS_REF.createToken(game, ctx, { ...spec.token, n: creatures }, {}) : null;
+    return [`exiled ${game.playerName(pid)}'s graveyard`, made].filter(Boolean).join('; ');
+  },
+  // Access Denied: "Counter target spell. Create X 1/1 Thopters with flying, where X is that spell's mana value."
+  counterThenTokens(game, ctx, spec) {
+    const sp = game.objects.get(ctx.targets?.[0]);
+    if (!sp || sp.zone !== 'stack') return null;
+    const mv = sp.ability ? 0 : manaValueOf(game, sp);
+    const said = EFFECTS_REF.counter(game, ctx, true, {});
+    const made = mv ? EFFECTS_REF.createToken(game, ctx, { ...spec.token, n: mv }, {}) : null;
+    return [said, made].filter(Boolean).join('; ');
+  },
+  // Grapple with the Past: "Mill three cards, then you may return a creature or land card from your graveyard to your hand."
+  millThenReturn(game, ctx, spec) {
+    const pid = ctx.controller;
+    if (!ctx.answer) {
+      for (const u of zoneList(game, 'library', pid).slice(0, spec.n)) moveObject(game, game.objects.get(u), 'graveyard', { by: null, quiet: true });
+      const options = zoneList(game, 'graveyard', pid).map((u) => game.objects.get(u)).filter((o) => spec.types.some((t) => new RegExp(`\\b${t}\\b`).test(game.card(o.card)?.type || ''))).map((o) => ({ value: o.uid, label: game.cardName(o), card: o.card }));
+      if (!options.length) return `milled ${spec.n}`;
+      return { wait: { pid, kind: 'resolve', private: false, prompt: `${ctx.name}: return a ${spec.types.join(' or ').toLowerCase()} card from your graveyard to your hand?`, options, min: 0, max: 1 } };
+    }
+    const o = game.objects.get([].concat(ctx.answer)[0]);
+    if (!o || o.zone !== 'graveyard') return 'returned nothing';
+    moveObject(game, o, 'hand', { by: null, quiet: true });
+    return `returned ${game.cardName(o)} to hand`;
+  },
+  // Tales of the Ancestors: each player with fewer cards in hand than the most draws up to that many
+  drawUpToMost(game) {
+    const ps = game.players.filter((p) => !p.lost);
+    const most = Math.max(0, ...ps.map((p) => zoneList(game, 'hand', p.id).length));
+    const out = [];
+    for (const p of ps) { const n = most - zoneList(game, 'hand', p.id).length; if (n > 0) { drawCards(game, p.id, n); out.push(`${p.name} drew ${n}`); } }
+    return out.join(', ') || 'nobody drew';
+  },
   // Phthisis: "Destroy target creature. Its controller loses life equal to its power plus its toughness."
   destroyLosePT(game, ctx) {
     const o = game.objects.get(ctx.targets?.[0]);
@@ -228,15 +285,25 @@ export function abilityEffects(effects) { EFFECTS_REF = effects; return {
     return [said, p && n ? `${p.name} lost ${n} life (${p.life})` : null].filter(Boolean).join('; ') || null;
   },
   // Pigment Storm: "~ deals 5 damage to target creature. Excess damage is dealt to that creature's controller instead."
-  damageExcess(game, ctx, n) {
+  damageExcess(game, ctx, n, eff) {
     const v = game.objects.get(ctx.targets?.[0]);
     if (!v || v.zone !== 'battlefield') return null;
     const src = game.objects.get(ctx.source);
     const s0 = src?.zone === 'battlefield' ? src : null;
     const left = characteristics(game, v).creature ? Math.max(0, (characteristics(game, v).toughness || 0) - (v.damage || 0)) : n;
     const out = [dealDamage(game, s0, v.uid, Math.min(n, left), ctx)];
-    if (n > left) out.push(dealDamage(game, s0, v.controller, n - left, ctx));
+    if (n > left && !eff?.gain) out.push(dealDamage(game, s0, v.controller, n - left, ctx));
+    if (n > left && eff?.gain) out.push(EFFECTS_REF.gainLife(game, ctx, n - left, {})); // Razor Rings: "You gain life equal to the excess damage dealt this way" 
     return out.filter(Boolean).join(', ') || null;
+  },
+  // Sold Out: "Exile target creature. If it was dealt damage this turn, create a Clue token." (damage marked on it this turn)
+  exileIfDamaged(game, ctx, spec) {
+    const v = game.objects.get(ctx.targets?.[0]);
+    if (!v || v.zone !== 'battlefield') return null;
+    const hurt = (v.damage || 0) > 0, name = game.cardName(v);
+    moveObject(game, v, 'exile', { by: null, quiet: true });
+    const more = hurt ? spec.then.map((e) => { const [k] = Object.keys(e); return EFFECTS_REF[k]?.(game, ctx, e[k], e); }).filter((x) => typeof x === 'string') : [];
+    return [`exiled ${name}`, ...more].join('; ');
   },
   // Maelstrom Pulse: "Destroy target nonland permanent and all other permanents with the same name as that permanent."
   destroySameName(game, ctx) {
