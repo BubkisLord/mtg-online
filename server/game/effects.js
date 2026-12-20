@@ -29,7 +29,7 @@ import { venture as ventureStep, takeInitiative } from './dungeons.js';
 import { PW_EFFECTS } from './effects-pw.js';
 import { PW_DUET_EFFECTS } from './effects-pw-duet.js';
 import { ME2_EFFECTS } from './effects-me2.js';
-import { abilityEffects } from './abilities.js';
+import { abilityEffects, tokensMade, oneOfEach } from './abilities.js';
 import { DECK_EFFECTS } from './effects-decks.js';
 import { TRIGGER_EFFECTS } from './effects-triggers.js';
 
@@ -1289,7 +1289,7 @@ export const EFFECTS = {
     if (!p) return null;
     // "Until end of turn, if one or more tokens would be created under your control, twice that many …" (Kaya, Geist Hunter)
     // and "If one or more tokens would be created under your control, twice that many …" as a static (Elspeth, Storm Slayer)
-    const n = (spec.n ?? 1) * (game.turn?.tokenDouble?.[p.id] ? 2 ** game.turn.tokenDouble[p.id] : 1) * 2 ** staticsOf(game, p.id).filter((s) => s.doubleTokens).length;
+    const n = tokensMade(game, p.id, spec, (spec.n ?? 1) * (game.turn?.tokenDouble?.[p.id] ? 2 ** game.turn.tokenDouble[p.id] : 1) * 2 ** staticsOf(game, p.id).filter((s) => s.doubleTokens).length); // tokensMade: Primal Vigor, Xorn (abilities.js)
     if (!(n > 0)) return `${p.name} created no ${spec.name} tokens`; // "create X tokens" with X = 0
     // Divine Visitation: "If one or more creature tokens would be created under your control, that many 4/4 white Angel creature tokens with flying and vigilance are created instead."
     if (/\bCreature\b/.test(spec.types || 'Token Creature') && staticsOf(game, p.id).some((s) => s.tokensAreAngels)) {
@@ -1311,6 +1311,7 @@ export const EFFECTS = {
       if (ctx.stackUid) { const st = game.objects.get(ctx.stackUid); if (st) { st.created = o.uid; (st.createdAll ||= []).push(o.uid); } } // "…, then attach this Equipment to it"; "destroy all other creatures"
     }
     // "If one or more tokens would be created under your control, those tokens plus an additional Food token are created instead." (Peregrin Took)
+    for (const k of oneOfEach(game, p.id, spec)) EFFECTS.createToken(game, { ...ctx, controller: p.id }, { kind: k, n: spec.n ?? 1, oneOfEach: true }, { noExtraFood: true }); // Academy Manufactor (abilities.js)
     const extra = eff?.noExtraFood ? 0 : staticsOf(game, p.id).filter((s) => s.extraFood).length;
     const food = extra ? EFFECTS.createToken(game, { ...ctx, controller: p.id }, { kind: 'Food', n: extra }, { noExtraFood: true }) : null;
     return `${p.name} created ${n === 1 ? 'a' : n}${spec.tapped ? ' tapped' : ''} ${spec.pt ? `${spec.pt.join('/')} ` : ''}${spec.name} token${n === 1 ? '' : 's'}${food ? ` (and ${extra === 1 ? 'a' : extra} Food)` : ''}`;
@@ -2606,7 +2607,7 @@ Object.assign(EFFECTS, PW_DUET_EFFECTS); // planeswalker effects added by Duet (
 Object.assign(EFFECTS, ME2_EFFECTS); // the last Middle-earth cards (effects-me2.js)
 Object.assign(EFFECTS, DECK_EFFECTS); // cards that finish the library decks (effects-decks.js)
 Object.assign(EFFECTS, TRIGGER_EFFECTS); // triggered abilities, lane B (effects-triggers.js)
-Object.assign(EFFECTS, abilityEffects()); // lane C effects (abilities.js)
+Object.assign(EFFECTS, abilityEffects(EFFECTS)); // lane C effects (abilities.js)
 export const EFFECT_KINDS = Object.keys(EFFECTS);
 
 // One effect run outside a spell: a player carrying out by hand what an unscripted card says

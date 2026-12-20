@@ -217,6 +217,13 @@ export function parseManaAbilities(text) {
     else if ((m2 = /^(two|three) mana in any combination of ((?:\{[WUBRG]\}(?:,? (?:and\/)?or |, )?)+)$/i.exec(what))) { const only = syms; choices = combos(NUMS[m2[1].toLowerCase()]).filter((c) => c.every((x) => only.includes(x))); }
     // "Add {G} for each Elf you control." (Elvish Archdruid): worked out on the battlefield
     else if (syms.length === 1 && (m2 = /^\{[WUBRGC]\} for each ([A-Z][a-z]+) you control$/.exec(what))) choices = { perType: m2[1], sym: syms[0] };
+    // "Add {G} for each Elf on the battlefield" (Priest of Titania: everyone's), "{G} for each creature you control" (Circle of Dreams Druid)
+    else if (syms.length === 1 && (m2 = /^\{[WUBRGC]\} for each ([A-Z][a-z]+) on the battlefield$/.exec(what))) choices = { perType: m2[1], sym: syms[0], everyone: true };
+    else if (syms.length === 1 && (m2 = /^\{[WUBRGC]\} for each (creature|artifact|land|enchantment) you control$/.exec(what))) choices = { perType: m2[1][0].toUpperCase() + m2[1].slice(1), sym: syms[0] };
+    // "Add an amount of {G} equal to Marwyn's power."
+    else if (syms.length === 1 && /^an amount of \{[WUBRGC]\} equal to (?:~|[^']+)'s power$/.test(what)) choices = { perPower: true, sym: syms[0] };
+    // "Add X mana of any one color, where X is the number of Elves on the battlefield." (Wirewood Channeler)
+    else if ((m2 = /^X mana of any one colou?r, where X is the number of ([A-Z][a-z]+?)(?:e?s)? on the battlefield$/.exec(what))) choices = { perType: m2[1] === 'Elv' ? 'Elf' : m2[1], anyOne: true, everyone: true };
     // "Add {G} or one mana of the chosen color." (Thriving lands, Valgavoth's Lair): worked out on the battlefield
     else if (/^(?:((?:\{[WUBRG]\})) or )?one mana of the chosen colou?r$/i.test(what)) choices = { chosen: syms };
     // worked out on the battlefield (manaAbilitiesOf): the commander's colours, an opponent's lands'
@@ -284,7 +291,14 @@ export function manaAbilitiesOf(game, o) {
   return abilities.map((a) => {
     let { choices } = a;
     // "Any colour in your commander's colour identity" (Arcane Signet, Command Tower): none without one.
-    if (choices?.perType) { const t = choices.perType; const n = game.zones.battlefield.filter((u) => { const x = game.objects.get(u); return x.controller === o.controller && new RegExp(`\\b${t}\\b`).test(characteristics(game, x).type); }).length; choices = n ? [Array(n).fill(choices.sym)] : []; }
+    if (choices?.perType) { const t = choices.perType, all = choices.everyone; const n = game.zones.battlefield.filter((u) => { const x = game.objects.get(u); return (all || x.controller === o.controller) && new RegExp(`\\b${t}\\b`).test(characteristics(game, x).type); }).length; choices = !n ? [] : choices.anyOne ? WUBRG.map((c) => Array(n).fill(c)) : [Array(n).fill(choices.sym)]; }
+    if (choices?.perPower) { const n = Math.max(0, characteristics(game, o).power || 0); choices = n ? [Array(n).fill(choices.sym)] : []; }
+    // Raucous Audience: "Add {G}. If you control a creature with power 4 or greater, add {G}{G} instead."
+    const insteadIf = /^If you control a creature with power (\d+) or greater, add ((?:\{[WUBRGC]\})+) instead\.$/.exec(a.extra || '');
+    if (insteadIf) {
+      if (game.zones.battlefield.some((u) => { const x = game.objects.get(u); return x.controller === o.controller && characteristics(game, x).creature && (characteristics(game, x).power || 0) >= Number(insteadIf[1]); })) choices = [insteadIf[2].match(/[WUBRGC]/g)];
+      a = { ...a, extra: '' };
+    }
     if (choices?.perCounter) { const n = o.counters?.[choices.perCounter] || 0; choices = n ? [Array(n).fill(choices.sym)] : []; }
     if (choices?.chosen) choices = [...new Set([...choices.chosen, ...(o.chosenColor ? [o.chosenColor] : [])])].map((c) => [c]);
     if (choices === 'identity') {

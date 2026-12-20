@@ -14,6 +14,7 @@
 //
 //   matches(game, filter, target, ctx) -> boolean
 //     target: an object, or a player id; ctx: { source: uid, controller: pid }
+import { abilityCount } from './abilities.js';
 import { faceOf, characteristics, KEYWORD_WORDS, devotionTo } from './layers.js';
 
 const COLOR = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' };
@@ -185,6 +186,7 @@ export function countOf(game, spec, ctx = {}) {
     const mine = new Set(votes.filter(([p]) => p === ctx.controller).map(([, x]) => x));
     return new Set(votes.filter(([p, x]) => p !== ctx.controller && !mine.has(x)).map(([p]) => p)).size;
   }
+  if (String(spec).startsWith('ability:')) return abilityCount(game, spec.slice('ability:'.length), ctx); // abilities.js
   if (spec === 'life') return game.playerById(ctx.controller)?.life || 0; // "equal to your life total"
   if (spec === 'hand') return game.zones.byPlayer[ctx.controller]?.hand?.length || 0;
   if (spec === 'dungeonsDone') return new Set(game.playerById(ctx.controller)?.dungeonsDone || []).size; // "for each differently named dungeon you've completed"

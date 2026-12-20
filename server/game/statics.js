@@ -7,6 +7,7 @@
 //   { seeTop: true }               you may look at the top card of your library any time
 //   { castFromTop: { creature, chosenType?, minPower? } } you may cast such spells from the top of your library
 // The layer system for P/T and type changes comes later (M3); these only answer questions the rules ask.
+import { cantLoseGame } from './abilities.js';
 import { castFaces } from './mana.js';
 import { scriptByName } from '../cards/registry.js';
 import { checkIf } from './triggers.js';
@@ -71,6 +72,7 @@ export const revealsTop = (game, pid) => staticsOf(game, pid).some((s) => s.reve
 // "As long as you control a Gideon planeswalker, you can't lose the game and your opponents can't win the
 // game" (Gideon of the Trials' emblem): { cantLoseWith: 'Gideon' } on an emblem
 export function cantLose(game, p) {
+  if (p && cantLoseGame(game, p.id)) return true; // Platinum Angel (abilities.js)
   const types = (p?.emblems || []).flatMap((e) => e.static || []).map((s) => s.cantLoseWith).filter(Boolean);
   if (!types.length) return false;
   return game.zones.battlefield.some((u) => { const o = game.objects.get(u); if (o.controller !== p.id) return false; const t = characteristics(game, o).type; return /\bPlaneswalker\b/.test(t) && types.some((w) => new RegExp(`\\b${w}\\b`).test(t)); });
