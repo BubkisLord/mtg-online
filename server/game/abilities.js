@@ -41,6 +41,8 @@ export function abilityIf(game, c, ctx) {
   if (c.drawnAtLeast) return (game.turn?.drawn?.[me] || 0) >= c.drawnAtLeast;
   if (c.opponentLifeAtMost != null) return game.players.some((p) => !p.lost && p.id !== me && p.life <= c.opponentLifeAtMost);
   if (c.sameNameLands) { const n = new Map(); for (const u of game.zones.battlefield) { const o = game.objects.get(u); if (o.controller === me && /\bLand\b/.test(characteristics(game, o).type)) n.set(game.cardName(o), (n.get(game.cardName(o)) || 0) + 1); } return Math.max(0, ...n.values()) >= c.sameNameLands; } // Endless Atlas
+  if (c.controlCount) return game.zones.battlefield.filter((u) => matches(game, c.controlCount.filter, game.objects.get(u), { controller: me, source: ctx.source })).length >= c.controlCount.n;
+  if (c.opponentMoreLands) { const lands = (pid) => game.zones.battlefield.filter((u) => { const o = game.objects.get(u); return o.controller === pid && /\bLand\b/.test(characteristics(game, o).type); }).length; return game.players.some((p) => !p.lost && p.id !== me && lands(p.id) > lands(me)); }
   throw new Error(`Unknown ability condition ${JSON.stringify(c)}`);
 }
 
@@ -74,6 +76,7 @@ export function abilityCount(game, name, ctx) {
   const me = ctx.controller;
   if (name === 'spellsExileGrave') return [...game.objects.values()].filter((o) => o.owner === me && !o.token && (o.zone === 'graveyard' || o.zone === 'exile') && /\b(Instant|Sorcery)\b/.test(game.card(o.card)?.type || '')).length;
   if (name === 'graveyardTypes') { const kinds = new Set(); for (const u of game.zones.byPlayer[me]?.graveyard || []) { const t = game.card(game.objects.get(u)?.card)?.type || ''; for (const k of CARD_TYPES) if (new RegExp(`\\b${k}\\b`).test(t)) kinds.add(k); } return kinds.size; } // Deluge of Doom
+  { const hs = /^handShort(\d+)$/.exec(name); if (hs) { const t = game.objects.get(ctx.targets?.[0]); return t ? Math.max(0, Number(hs[1]) - zoneList(game, 'hand', t.controller).length) : 0; } } // Flunk
   throw new Error(`Unknown ability count ${name}`);
 }
 
@@ -196,6 +199,23 @@ export function abilityEffects(effects) { EFFECTS_REF = effects; return {
     if (!spell || spell.zone !== 'stack') return 'its target is gone';
     copySpellFor(game, spell, game.playerById(ctx.controller));
     return `copied ${game.cardName(spell)}`;
+  },
+  // "For each token you control, create a token that's a copy of that permanent." (Second Harvest); `ofTarget`:
+  // the targeted player's (Clone Legion). The copies are yours.
+  copyEach(game, ctx, spec) {
+    const whose = spec.ofTarget ? ctx.targets?.[0] : ctx.controller;
+    const list = game.zones.battlefield.filter((u) => { const o = game.objects.get(u); return o.controller === whose && matches(game, spec.filter, o, { controller: whose, source: ctx.source }); });
+    const out = list.map((u) => EFFECTS_REF.copyToken(game, { ...ctx, targets: [u] }, 1, { to: 'target' })).filter(Boolean);
+    return out.join('; ') || null;
+  },
+  // Boomerang Basics: "Return target nonland permanent to its owner's hand. If you controlled that permanent, draw a card."
+  bounceDrawIfMine(game, ctx) {
+    const o = game.objects.get(ctx.targets?.[0]);
+    if (!o || o.zone !== 'battlefield') return null;
+    const mine = o.controller === ctx.controller, name = game.cardName(o);
+    moveObject(game, o, 'hand', { by: null, quiet: true });
+    if (mine) drawCards(game, ctx.controller, 1);
+    return `returned ${name} to its owner's hand${mine ? ' and drew a card' : ''}`;
   },
   // Phthisis: "Destroy target creature. Its controller loses life equal to its power plus its toughness."
   destroyLosePT(game, ctx) {

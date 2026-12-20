@@ -24,7 +24,7 @@ import { counterPT } from '../../public/counters.js';
 
 const typeOf = (st, o) => {
   const c = o && st.cards[o.card];
-  return c ? (c.faces?.[o.face || 0]?.type || c.type || '') : '';
+  return c ? (c.faces?.[o.face || 0]?.type || c.type || '') : (o?.live?.type || o?.token?.types || ''); // a token has no card: its own type line
 };
 const isCreature = (st, o) => /\bCreature\b/.test(typeOf(st, o));
 const isLand = (st, o) => /\bLand\b/.test(typeOf(st, o)) && !isCreature(st, o);
@@ -546,6 +546,20 @@ function spellPlay(st, pid, opp, hand, castable, step) {
         const n = Math.min(pool.length, f.maxX || 0);
         if (!n || (helps(text) && step !== 'main1')) continue;
         return { ...cast(pool.slice(0, n)), x: n };
+      }
+      // three or more targets: "Destroy six target creatures" (Hex) takes theirs only; "target artifact, target
+      // creature, target enchantment, and target land" (Decimate) takes one of theirs of each kind; else not at all
+      if (t.min > 2) {
+        const pool = t.legal.map((u) => st.objects[u]).filter((x) => x && theirs(x));
+        const kinds = [...text.matchAll(/target (artifact|creature|enchantment|land|planeswalker)\b/gi)].map((m) => m[1][0].toUpperCase() + m[1].slice(1).toLowerCase());
+        let pick = null;
+        if (kinds.length === t.min && new Set(kinds).size === kinds.length) {
+          const used = new Set();
+          pick = kinds.map((k) => { const x = pool.find((y) => !used.has(y.uid) && new RegExp(`\\b${k}\\b`).test(typeOf(st, y))); if (x) used.add(x.uid); return x?.uid; });
+          if (pick.some((u) => !u)) pick = null;
+        } else if (pool.length >= t.min) pick = pool.slice(0, t.min).map((x) => x.uid);
+        if (pick) return cast(pick);
+        continue;
       }
       // two targets (a fight or bite): my biggest creature at something of theirs it kills
       if (t.min > 1 || t.max > 1) {

@@ -4,7 +4,7 @@
 // manual. Each template has a test (test/drafter.test.js); a drafted script carries `drafted: true`.
 //
 //   draftScript(card) -> script | null
-import { abilityStatic, abilityActivated, abilitySentence, draftClass } from './drafter-abilities.js';
+import { abilityStatic, abilityActivated, abilitySentence, draftClass, abilityCondition } from './drafter-abilities.js';
 import { KEYWORDS } from './keywords.js';
 import { parseManaAbilities, isFilterLine, spendOnly } from '../game/mana.js';
 import { TOKENS } from './tokens.js';
@@ -758,7 +758,7 @@ export function partOf(text, ctx0 = {}) {
   if (/^you may /i.test(body)) { may = true; body = body.replace(/^you may /i, ''); body = body[0].toUpperCase() + body.slice(1); }
   // "Draw a card, then discard a card" etc are not templates; split on ". " and on ", then "
   // impulse draw: "Exile the top card of your library. You may play that card this turn."
-  body = body.replace(new RegExp(`Exile the top (card|${N} cards) of your library\\. (?:You may play (?:that card|them|those cards|it|cards exiled this way) (this turn|until the end of your next turn|until your next end step)|(Until end of turn|Until the end of your next turn), you may play (?:that card|them|those cards|it|cards exiled this way))(?=\\.|$)`, 'i'), (_, w, k, a, b) => `IMPULSE ${w === 'card' ? 1 : num(k)}${/next turn/i.test(a || b || '') ? ' NEXT' : /next end step/i.test(a || '') ? ' ENDSTEP' : ''}`);
+  body = body.replace(new RegExp(`Exile the top (card|${N} cards|X cards) of your library\\. (?:You may play (?:that card|them|those cards|it|cards exiled this way) (this turn|until the end of your next turn|until your next end step)|(Until end of turn|Until the end of your next turn), you may play (?:that card|them|those cards|it|cards exiled this way))(?=\\.|$)`, 'i'), (_, w, k, a, b) => `IMPULSE ${w === 'card' ? 1 : w === 'X cards' ? 'X' : num(k)}${/next turn/i.test(a || b || '') ? ' NEXT' : /next end step/i.test(a || '') ? ' ENDSTEP' : ''}`);
   // Ponder: "Look at the top three cards of your library, then put them back in any order. You may shuffle."
   body = body.replace(new RegExp(`^Look at the top ${N} cards of your library, then put them back in any order(\\. You may shuffle(?: your library)?)?(?=\\.|$)`, 'i'), (_, k, sh) => `ARRANGE ${num(k)}${sh ? ' SHUFFLE' : ''}`);
   // Digging: "Look at the top four cards of your library. You may reveal an artifact card from among
@@ -773,6 +773,8 @@ export function partOf(text, ctx0 = {}) {
   body = body.replace(/^(Target creature you control deals damage equal to its power to target (?:creature|creature or planeswalker) you don't control)\. If the creature you control has trample, excess damage is dealt to (?:that creature's|that permanent's|its) controller instead$/, '$1 TRAMPLEEXCESS');
   body = body.replace(/^Copy (target instant or sorcery spell(?: you control)?)\. You may choose new targets for the copy$/, 'COPYSPELL $1'); // Nivix Guildmage, Mirrorpool
   body = body.replace(/^Return target creature card from your graveyard to the battlefield\. You gain life equal to (?:that creature's|its) toughness$/, 'REANIMATEGAINTOUGH'); // Cleric Class level 3
+  body = body.replace(/^(Return target [^.]+? to its owner's hand)\. If you controlled that permanent, draw a card$/, '$1 BOUNCEDRAWIFMINE'); // Boomerang Basics
+  body = body.replace(/^Choose target creature you control and target creature you don't control\. If ([^,]+), the creature you control gets ([+-]\d+)\/([+-]\d+)(?: and gains ([a-z ]+))? until end of turn\. Then those creatures fight each other$/, (_, c, p, t, k) => `BRAWL ${p}/${t} ${k || ''} IF ${c}`); // Blizzard Brawl
   body = body.replace(/^Destroy target creature\. Its controller loses life equal to its power plus its toughness$/, 'Destroy target creature LOSEPT'); // Phthisis
   body = body.replace(/^(~ deals \d+ damage to target creature)\. Excess damage is dealt to that creature's controller instead$/, '$1 EXCESSCONTROLLER'); // Pigment Storm
   body = body.replace(/^(Each (?:other player|opponent) discards a card)\. You draw a card for each card discarded this way$/, '$1 SYPHON'); // Syphon Mind
@@ -1004,7 +1006,7 @@ export function filterOf(phrase) {
   return [kind, ...quals].join('.');
 }
 // "if you control an artifact", "if you gained life this turn" -> a condition (triggers.js checkIf), or null.
-export function conditionOf(s) { return conditionOf0(s) ?? moreCondition(s); }
+export function conditionOf(s) { return conditionOf0(s) ?? moreCondition(s) ?? abilityCondition(s); } // abilityCondition: drafter-abilities.js
 function conditionOf0(s) {
   let m;
   if (/^you control a creature with a \+1\/\+1 counter on it$/.test(s)) return { control: 'creature.you.withPlusCounter' };

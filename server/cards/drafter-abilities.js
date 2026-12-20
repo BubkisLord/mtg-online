@@ -18,10 +18,19 @@ const SELF_IS = { equipped: 'isEquipped', enchanted: 'isEnchanted', monstrous: '
 
 // More conditions than drafter.js conditionOf knows: "you have 30 or more life", "you've cast a
 // creature spell this turn", "you have at least 7 life more than your starting life total".
+// (conditionOf in drafter.js asks this too; `inside` stops it asking back.)
+let inside = 0;
 export function abilityCondition(s) {
+  if (inside) return null;
+  inside++;
+  try { return abilityCondition0(s); } finally { inside--; }
+}
+function abilityCondition0(s) {
   let m;
   if ((m = /^you have (\d+) or more life$/.exec(s))) return { lifeAtLeast: Number(m[1]) };
   if ((m = /^you control (\w+) or more lands with the same name$/.exec(s)) && num(m[1])) return { ability: { sameNameLands: num(m[1]) } }; // Endless Atlas
+  if ((m = /^you control (\w+) or more (snow|legendary|basic|colorless|multicolored|tapped|untapped) permanents$/.exec(s)) && num(m[1])) return { ability: { controlCount: { filter: `permanent.you.${{ snow: 'Snow', legendary: 'Legendary', basic: 'basic' }[m[2]] || m[2]}`, n: num(m[1]) } } }; // Blizzard Brawl
+  if (/^an opponent controls more lands than you$/.test(s)) return { ability: { opponentMoreLands: true } }; // Gift of Estates
   if ((m = /^you have at least (\d+) life more than your starting life total$/.exec(s))) return { ability: { lifeAboveStart: Number(m[1]) } };
   if (/^you've cast a creature spell this turn$/.test(s)) return { ability: { castCreature: true } };
   if ((m = /^(?:~|it|this (?:creature|artifact|enchantment|land|permanent|Vehicle)) is (equipped|enchanted|monstrous|attacking|blocking|untapped|tapped)$/.exec(s))) return { ability: { selfIs: SELF_IS[m[1]] } };
@@ -32,11 +41,11 @@ export function abilityCondition(s) {
   if ((m = /^there's an? ([A-Z][a-z]+) card in your graveyard$/.exec(s))) return { ability: { graveyardHas: m[1] } }; // First-Time Flyer
   if ((m = /^you've drawn (\w+) or more cards this turn$/.exec(s)) && num(m[1])) return { ability: { drawnAtLeast: num(m[1]) } }; // June
   if ((m = /^an opponent has (\d+) or less life$/.exec(s))) return { ability: { opponentLifeAtMost: Number(m[1]) } };
-  const plain = conditionOf(s);
+  const plain = conditionOf(s); // (`inside` keeps conditionOf from asking here again)
   if (plain) return plain;
   // "you have 30 or more life and an opponent has 10 or less life" (Blood Baron of Vizkopa): both
   const both = / and /.test(s) && s.split(' and ');
-  if (both && both.length === 2) { const a = abilityCondition(both[0]), b = abilityCondition(both[1]); if (a && b) return [a, b]; }
+  if (both && both.length === 2) { const a = abilityCondition0(both[0]), b = abilityCondition0(both[1]); if (a && b) return [a, b]; }
   return null;
 }
 
@@ -398,6 +407,36 @@ export function abilitySentence(s, ctx = {}) {
   if ((m = /^([Cc]reatures you control|~) (?:has|have) base power and toughness X\/X(?: until end of turn)?, where X is (?:the number of )?(.+?)(?: until end of turn)?$/.exec(s))) { const c = countPhrase(m[2]); return c ? { effects: [{ basePt: [{ forEach: c, times: 1 }, { forEach: c, times: 1 }], to: m[1] === '~' ? 'self' : 'all:creature.you' }] } : null; }
   // "Each Elf creature you control has base power and toughness 5/5 and becomes a Dinosaur in addition to its other creature types until end of turn." (Allosaurus Shepherd)
   if ((m = /^(?:Until end of turn, )?[Ee]ach ([A-Z][a-z]+) creature you control has base power and toughness (\d+)\/(\d+) and becomes an? ([A-Z][a-z]+) in addition to its other creature types(?: until end of turn)?$/.exec(s))) return { effects: [{ basePt: [Number(m[2]), Number(m[3])], to: `all:creature.you.${m[1]}` }, { addTypeEot: m[4], to: `all:creature.you.${m[1]}` }] };
+  // "That creature's controller draws X cards." (Nin, the Pain Artist), "… gains 3 life", "… loses 2 life"
+  if ((m = /^(?:That creature's|Its) controller (draws (?:a card|\w+ cards)|gains \d+ life|loses \d+ life)$/.exec(s)) && ctx.it === 'target') {
+    const r = sentence(cap(m[1].replace(/^draws/, 'draw').replace(/^gains/, 'gain').replace(/^loses (\d+) life/, 'lose $1 life').replace(/^draw (\w+) cards/, 'draw $1 cards')).replace(/^Gain/, 'You gain').replace(/^Lose/, 'You lose'), ctx);
+    return r && !r.target && r.effects.length === 1 ? { effects: [{ ...r.effects[0], to: 'targetController' }] } : null;
+  }
+  // "For each token you control, create a token that's a copy of that permanent." (Second Harvest)
+  if (/^For each token you control, create a token that's a copy of that permanent$/.test(s)) return { effects: [{ copyEach: { filter: 'permanent.you.token' } }] };
+  // "For each creature target player controls, create a token that's a copy of that creature." (Clone Legion)
+  if (/^For each creature target player controls, create a token that's a copy of that creature$/.test(s)) return { target: { filter: 'player' }, effects: [{ copyEach: { filter: 'creature', ofTarget: true } }] };
+  // "Non-Elf creatures get -2/-2 until end of turn." (Eyeblight Massacre)
+  if ((m = /^Non-([A-Z][a-z]+) creatures get ([+-]\d+)\/([+-]\d+) until end of turn$/.exec(s))) return { effects: [{ pump: [Number(m[2]), Number(m[3])], to: `all:creature.non${m[1]}` }] };
+  // "Its controller investigates." (Fateful Absence): the Clue goes to the target's controller
+  if (/^(?:Its|That creature's|That permanent's) controller investigates$/.test(s) && ctx.it === 'target') return { effects: [{ createToken: { kind: 'Clue', n: 1 }, to: 'targetController' }] };
+  // "Return target nonland permanent to its owner's hand. If you controlled that permanent, draw a card." (Boomerang Basics; joined in drafter.js)
+  if ((m = /^Return (target [^.]+?) to its owner's hand BOUNCEDRAWIFMINE$/.exec(s))) { const t = targetPhrase(m[1]); return t && !t.upTo && !t.count ? { target: t, effects: [{ bounceDrawIfMine: true }] } : null; }
+  // Flunk: "Target creature gets -X/-X until end of turn, where X is 7 minus the number of cards in that creature's controller's hand."
+  if ((m = /^Target creature gets -X\/-X until end of turn, where X is (\d+) minus the number of cards in that creature's controller's hand$/.exec(s))) return { target: { filter: 'creature' }, effects: [{ pump: [{ forEach: `ability:handShort${m[1]}`, times: -1 }, { forEach: `ability:handShort${m[1]}`, times: -1 }] }] };
+  // Blizzard Brawl (joined in drafter.js): two targets, a bonus for the first if a condition holds, then they fight
+  if ((m = /^BRAWL ([+-]\d+)\/([+-]\d+) ([a-z ]+?) IF (.+)$/.exec(s))) {
+    const cond = abilityCondition(m[4]) || conditionOf(m[4]);
+    return cond ? { target: { filter: 'creature.you' }, target2: { filter: 'creature.notYou' }, effects: [{ pump: [Number(m[1]), Number(m[2])], to: 'target1', onlyIf: cond }, ...(m[3] ? [{ grantKeyword: m[3], to: 'target1', onlyIf: cond }] : []), { fight: 'targets' }] } : null;
+  }
+  // "Search your library for up to three Plains cards, reveal them, put them into your hand, then shuffle." (Gift of Estates)
+  if ((m = /^Search your library for up to (two|three|four) (Plains|Island|Swamp|Mountain|Forest) cards, reveal them, put them into your hand, then shuffle$/.exec(s))) return { effects: [{ search: { type: m[2], n: SINGULAR_NUM[m[1]], to: 'hand' } }] };
+  // A sentence with its own condition: "If an opponent controls more lands than you, search your library for …" (Gift of Estates)
+  if ((m = /^If ([^,]+), (.+)$/.exec(s))) {
+    const cond = conditionOf(m[1]);
+    const r = cond && sentence(cap(m[2]), ctx);
+    if (r && r.effects?.length && !r.effects.some((e) => e.onlyIf)) return { ...r, effects: r.effects.map((e) => ({ ...e, onlyIf: cond })) };
+  }
   // "Destroy all creatures that aren't enchanted." (Winds of Rath)
   if (/^Destroy all creatures that aren't enchanted$/.test(s)) return { effects: [{ destroyAll: { filter: 'creature.notEnchanted' } }] };
   // "Draw a card if that creature has a +1/+1 counter on it." (Oblivion's Hunger)
