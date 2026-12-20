@@ -182,7 +182,7 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
       for (const st of allStatics(game)) {
         // a static's entersWith { forEach, times, less } (less: Giada's "each Angel you already control" leaves out the one entering)
         if (!st.entersWith || st.controller !== obj.controller || !matches(game, st.filter, obj, { source: st.source, controller: st.controller })) continue;
-        for (const [kind, n0] of Object.entries(st.entersWith)) { const n = n0 && typeof n0 === 'object' ? countOf(game, n0.forEach, { controller: st.controller, source: st.source }) * (n0.times ?? 1) - (n0.less || 0) : n0; if (n > 0) putCounters(game, obj, kind, n, obj.controller); } // Arwen: "equal to Arwen's toughness"
+        for (const [kind, n0] of Object.entries(st.entersWith)) { const n = n0 === 'treasureMana' ? (from === 'stack' ? old.treasureCount || 0 : 0) : n0 && typeof n0 === 'object' ? countOf(game, n0.forEach, { controller: st.controller, source: st.source }) * (n0.times ?? 1) - (n0.less || 0) : n0; if (n > 0) putCounters(game, obj, kind, n, obj.controller); } // Arwen: "equal to Arwen's toughness"
       }
     }
   }

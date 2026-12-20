@@ -69,6 +69,15 @@ export function abilityStatic(line) {
   if ((m = /^(Nontoken creatures|Creatures|Other creatures) you control have riot\.$/.exec(line))) return [{ grantRiot: m[1] === 'Nontoken creatures' ? 'creature.you.nontoken' : m[1] === 'Other creatures' ? 'creature.you.other' : 'creature.you' }];
   // "This creature enters with a +1/+1 counter on it for each Zombie card in your graveyard." (Diregraf Colossus)
   if ((m = /^(?:~|This (?:creature|artifact|enchantment)) enters with an? (\+1\/\+1|[a-z]+) counter on it for each (.+)\.$/.exec(line))) { const c = countPhrase(m[2]); return c ? { script: { entersWith: { [m[1]]: { forEach: c } } } } : null; }
+  // "Enchanted permanent is a Treasure artifact with "{T}, Sacrifice this artifact: Add one mana of any color," and it
+  // loses all other abilities." (Minimus Containment); "Enchanted permanent is a colorless land with "{T}: Add {C}"
+  // and loses all other card types and abilities." (Imprisoned in the Moon)
+  if (/^Enchanted permanent is a Treasure artifact with "\{T\}, Sacrifice (?:this artifact|~): Add one mana of any color," and it loses all other abilities\.$/.test(line)) return [{ loseAbilities: true, filter: 'permanent.enchanted' }, { setType: 'Artifact', filter: 'permanent.enchanted' }, { setSubtype: 'Treasure', filter: 'permanent.enchanted' }, { grantManaSac: 'any', filter: 'permanent.enchanted' }];
+  if (/^Enchanted permanent is a colorless land with "\{T\}: Add \{C\}" and loses all other card types and abilities\.$/.test(line)) return [{ loseAbilities: true, filter: 'permanent.enchanted' }, { setType: 'Land', filter: 'permanent.enchanted' }, { setColors: [], filter: 'permanent.enchanted' }, { grantMana: 'C', filter: 'permanent.enchanted' }];
+  // "Other creatures you control enter with an additional +1/+1 counter on them for each mana from a Treasure spent to cast them." (Kalain; zones.js)
+  if (/^Other creatures you control enter with an additional \+1\/\+1 counter on them for each mana from a Treasure spent to cast them\.$/.test(line)) return [{ entersWith: { '+1/+1': 'treasureMana' }, filter: 'creature.you.other' }];
+  // "Angel spells and Human spells you cast cost {1} less to cast for each +1/+1 counter on ~." (Herald of War)
+  if ((m = /^([A-Z][a-z]+) spells(?: and ([A-Z][a-z]+) spells)? you cast cost \{(\d)\} less to cast for each (.+)\.$/.exec(line))) { const c = countPhrase(m[4]); return c ? [{ costLess: { forEach: c, times: Number(m[3]) }, spells: m[2] ? `${m[1]}|${m[2]}` : m[1] }] : null; }
   // Ascend: the engine gives the city's blessing itself (triggers.js cityBlessing); the line needs nothing more
   if (line === 'Ascend') return [];
   // "Other Elf creatures get +1/+1", "Sliver creatures have shroud", "All Slivers have shroud": everyone's

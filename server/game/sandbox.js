@@ -330,7 +330,7 @@ export const SANDBOX = {
     }
     let paid = 'its cost is unknown, so nothing was paid';
     // the permanents whose mana paid for it: tapped now, or tapped this step for mana now spent from the pool
-    let spentFrom = [], colorsSpent = 0, manaSpent = 0, treasureSpent = false, opalSpent = false, phyLife = 0;
+    let spentFrom = [], colorsSpent = 0, manaSpent = 0, treasureSpent = false, treasureCount = 0, opalSpent = false, phyLife = 0;
     let reminders = [];
     if (card) {
       let costStr = rebound ? '{0}' : kicked ? kickedCost(alt?.cost ?? f?.cost, kicker, kicked) : alt?.cost ?? null;
@@ -366,6 +366,7 @@ export const SANDBOX = {
       // "if mana from a Treasure was spent to cast it": a Treasure sacrificed to pay, or Treasure mana made this step in the pool
       opalSpent = payment.tap.some((t) => t.commanderCounters); // Opal Palace's mana spent on it
       treasureSpent = payment.tap.some((t) => t.sacrifice) || (Object.keys(payment.fromPool).length > 0 && p.treasureManaAt === `${game.turn?.number}:${game.turn?.step}`);
+      treasureCount = payment.tap.filter((t) => t.sacrifice).reduce((n, t) => n + (t.made?.length || 1), 0) || (treasureSpent ? 1 : 0); // how much (Kalain, Reclusive Painter)
       manaSpent = Math.max(0, (cost.generic || 0) + (tax || 0) + (cost.x || 0) * x + (cost.pips?.length || 0) - Math.round((payment.life || 0) / 2));
       if (Object.keys(payment.fromPool).length) {
         const stamp = `${game.turn?.number}:${game.turn?.step}`;
@@ -429,7 +430,7 @@ export const SANDBOX = {
     if (obj && colorsSpent) obj.colorsSpent = colorsSpent;
     if (obj && o.riotFromMana) { obj.riot = true; delete o.riotFromMana; } // riot from the mana spent (Domri, Chaos Bringer)
     if (obj && manaSpent) obj.manaSpent = manaSpent;
-    if (obj && treasureSpent) obj.treasureMana = true;
+    if (obj && treasureSpent) { obj.treasureMana = true; obj.treasureCount = treasureCount; }
     if (obj && to === 'stack') obj.castFrom = from; // "if this spell was cast from exile"
     if (obj && alt?.alt === 'foretell') obj.foretold = true; // "if this spell was foretold"
     if (obj && alt?.alt === 'escape') obj.escaped = true; // "escapes with …" (zones.js)

@@ -3,8 +3,8 @@
 // Auto-pay taps the sources that leave the most options open: pool mana first, then plain sources
 // (basics before duals, lands before creatures), keeping the colours the rest of the hand needs.
 import { castBlocked, partySize } from './abilities.js';
-import { hasKeyword, allStatics, scriptOf, characteristics } from './layers.js';
-import { matches } from './targets-filter.js';
+import { hasKeyword, allStatics, scriptOf, characteristics, lostAbilities } from './layers.js';
+import { matches, countOf } from './targets-filter.js';
 import { KEYWORDS } from '../cards/keywords.js';
 import { GameError } from './errors.js';
 import { moveObject } from './zones.js';
@@ -281,12 +281,14 @@ export function manaAbilitiesOf(game, o) {
   // Powerstone, Vibranium: {C} that only casts artifact spells
   if (scriptOf(game, o)?.manaOnlyArtifact) return [{ choices: [['C']], extra: '', only: { alts: [['Artifact']], chosen: false }, type }];
   // Treasure and Gold: sacrifice it for one mana of any colour (cards/tokens.js)
-  const sac = scriptOf(game, o)?.manaSac;
+  // an Aura made it lose all abilities (Minimus Containment, Imprisoned in the Moon): only what statics grant
+  const lost = o.zone === 'battlefield' && lostAbilities(game).has(o.uid);
+  const sac = lost ? null : scriptOf(game, o)?.manaSac;
   // Alchemist's Talent: Treasures you control have "{T}, Sacrifice this artifact: Add two mana of any one color."
   const two = sac && /\bTreasure\b/.test(type) && o.zone === 'battlefield' && staticsOf(game, o.controller).some((s) => s.treasureTwo);
   if (sac) return [{ choices: WUBRG.map((c) => Array(two ? 2 : sac.n || 1).fill(c)), extra: '', sacrifice: true, tap: sac.tap !== false, type }]; // sac.n: Black Lotus (three of one color)
-  const abilities = parseManaAbilities(text);
-  if (!abilities.length) { // a custom basic with no reminder text still taps for its colour
+  const abilities = lost ? [] : parseManaAbilities(text);
+  if (!abilities.length && !lost) { // a custom basic with no reminder text still taps for its colour
     const colors = Object.entries(BASIC).filter(([t]) => new RegExp(`\\b${t}\\b`).test(type)).map(([, c]) => c);
     if (colors.length && /\bLand\b/.test(type)) abilities.push({ choices: colors.map((c) => [c]), extra: '' });
   }
@@ -294,6 +296,7 @@ export function manaAbilitiesOf(game, o) {
   if (o.zone === 'battlefield') {
     for (const st of allStatics(game)) {
       if (st.grantMana && matches(game, st.filter || 'creature.you', o, { controller: st.controller, source: st.source })) abilities.push({ choices: st.grantMana === 'any' ? WUBRG.map((c) => [c]) : [[...st.grantMana]], extra: '' });
+      if (st.grantManaSac && matches(game, st.filter, o, { controller: st.controller, source: st.source })) abilities.push({ choices: WUBRG.map((x) => [x]), extra: '', sacrifice: true, tap: true }); // "{T}, Sacrifice this artifact: Add one mana of any color" (Minimus Containment)
     }
   }
   return abilities.map((a) => {
@@ -618,6 +621,8 @@ function reduced(game, o, cost, face = 0, targets = null) {
     // "Creature spells you cast of the chosen type" (Herald's Horn)
     if (st.chosen && !spendOk({ alts: [['Creature']], chosen: true }, spellOf(game, o, face), game.objects.get(st.source)?.chosenType)) continue;
     // "Creature and planeswalker spells you cast have affinity for artifacts" (Tezzeret, Master of the Bridge): costLess 'perArtifact'
+    // "… cost {1} less to cast for each +1/+1 counter on ~" (Herald of War): { costLess: { forEach, times } }
+    if (typeof st.costLess === 'object') { n += countOf(game, st.costLess.forEach, { controller: me, source: st.source }) * (st.costLess.times || 1); continue; }
     n += st.costLess === 'perArtifact' ? game.zones.battlefield.filter((u) => { const x = game.objects.get(u); return x.controller === me && /\bArtifact\b/.test(characteristics(game, x).type); }).length : st.costLess;
   }
   // "mana of any type can be spent to cast that spell" (Lidless Gaze, Hostage Taker): coloured pips become generic
