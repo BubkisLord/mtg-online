@@ -93,7 +93,7 @@ test('whole cards: spells, triggers, enters tapped, and refusals', () => {
   assert.deepEqual(temple, { status: 'full', drafted: true, entersTapped: true, triggers: [{ on: 'etb', do: [{ scry: 1 }], text: 'Scry 1.' }] });
   const elf = draftScript(card('Test Elf', 'Creature — Elf', 'Flying\nWhen this creature enters, you may draw a card.\nWhen Test Elf dies, each opponent loses 1 life.'));
   assert.deepEqual(elf.triggers.map((t) => [t.on, t.may ?? false, t.do]), [['etb', true, [{ draw: 1 }]], ['dies', false, [{ loseLife: 1, to: 'eachOpponent' }]]]);
-  assert.equal(draftScript(card('Test', 'Creature — Elf', 'Flying\nWhenever a player sacrifices a permanent, draw a card.')), null, 'an unknown line drafts nothing');
+  assert.equal(draftScript(card('Test', 'Creature — Elf', 'Flying\nWhenever a player rolls a 7, draw a card.')), null, 'an unknown line drafts nothing');
   assert.deepEqual(draftScript(card('Test', 'Enchantment — Aura', 'Enchant creature\nEnchanted creature gets +1/+1.')).aura, 'creature', 'an Aura targets what it enchants');
   assert.equal(draftScript(card('Vanilla', 'Creature — Bear', '')), null, 'nothing to draft');
   assert.equal(draftScript({ ...card('A // B', 'Instant // Instant', ''), layout: 'split' }), null);
@@ -174,7 +174,7 @@ test('lands: slow, check and snarl wording; cost reduction; triggers beyond ente
   assert.deepEqual(on('Whenever this creature enters or attacks, create two 2/2 black Zombie creature tokens.'), ['etb', 'attacks']);
   assert.deepEqual(on('Evoke {R}\nWhen this creature enters, destroy target artifact.'), ['etb', 'etb'], 'evoke adds its sacrifice');
   assert.deepEqual(on('Whenever another creature enters, draw a card.'), ['etb'], 'watches other creatures');
-  assert.equal(on('Whenever a player sacrifices a permanent, draw a card.'), undefined);
+  assert.equal(on('Whenever a player rolls a 7, draw a card.'), undefined);
 });
 
 test('statics: anthems, granted keywords, equipment; activated abilities', () => {

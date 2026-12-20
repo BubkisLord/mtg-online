@@ -30,6 +30,8 @@ export function moreTriggers(game, ev, h) {
       h.watchers('dealtDamage', o);
     }
   }
+  if (ev.type === 'becameTapped') { const o = game.objects.get(ev.uid); if (o?.zone === 'battlefield') for (const t of h.triggersOf(game, o)) if (t.on === 'becomesTapped') h.add(o.uid, o.card, o.controller, t, { ...ev, subject: o.uid }); }
+  if (ev.type === 'move' && ev.sacrificed) h.each('anyoneSacrifices', () => true); // Mayhem Devil
   if (ev.type === 'discards') h.each('opponentDiscards', (x) => x.controller !== ev.pid && ev.n > 0);
   // Curses. "Whenever enchanted player is attacked, you draw a card. Each opponent attacking that player does
   // the same.": the event's player is the attacking player when they're one of your opponents (else none).
@@ -52,6 +54,17 @@ export function moreTriggers(game, ev, h) {
   if (ev.type === 'step') h.each('yourPostcombatMain', (x) => ev.step === 'main2' && x.controller === ev.active);
 }
 
+// "Whenever ~ becomes tapped": called from triggers.js track(); a permanent seen untapped and now tapped
+// becomes tapped (entering tapped doesn't count: its first look only notes how it is).
+export function trackTapped(game, record) {
+  for (const u of game.zones.battlefield) {
+    const o = game.objects.get(u);
+    if (!o) continue;
+    if (o.seenTapped === false && o.tapped) record(game, { type: 'becameTapped', uid: u, controller: o.controller });
+    o.seenTapped = !!o.tapped;
+  }
+}
+
 // An object condition this lane added, or undefined when it isn't one.
 export function checkMore(game, c, ctx) {
   // "if it had a +1/+1 counter on it" (a dies trigger: the creature as it last was)
@@ -62,6 +75,10 @@ export function checkMore(game, c, ctx) {
   if (c.selfTreasureMana) return !!game.objects.get(ctx.source)?.treasureMana;
   // "Whenever you cast a spell from anywhere other than your hand"
   if (c.eventNotFrom) return ctx.event?.from != null && ctx.event.from !== c.eventNotFrom;
+  // "becomes the target of a spell an opponent controls" (not an ability): the event names the spell
+  if (c.eventBySpell) { const sp = game.objects.get(ctx.event?.spell); return !!sp && !sp.ability; }
+  // Kozilek: "if you have fewer than seven cards in hand"
+  if (c.handFewerThan != null) return (game.zones.byPlayer[ctx.controller]?.hand?.length ?? 0) < c.handFewerThan;
   // Pack tactics: "if you attacked with creatures with total power 6 or greater this combat"
   if (c.attackPowerAtLeast != null) {
     const total = game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => o && o.controller === ctx.controller && (o.attacking != null || o.attackPerm != null)).reduce((n, o) => n + Math.max(0, characteristics(game, o).power || 0), 0);
