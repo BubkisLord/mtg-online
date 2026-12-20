@@ -36,6 +36,15 @@ export function moreTriggerOn(words, triggerOn) {
   if (w === 'Whenever an opponent discards a card') return [{ on: 'opponentDiscards' }];
   if (/^When(?:ever)? (?:~|this (?:artifact|creature|enchantment|permanent)) is put into a graveyard from the battlefield$/.test(w)) return [{ on: 'putIntoGraveyard' }];
   if (w === 'Whenever you sacrifice another permanent') return [{ on: 'youSacrifice' }];
+  // "Whenever ~ becomes tapped" (game/triggers-more.js: a tap seen since the last look)
+  if (/^Whenever (?:~|this (?:creature|artifact|permanent)) becomes tapped$/.test(w)) return [{ on: 'becomesTapped' }];
+  // "Whenever you cast a red spell"
+  if ((m = /^Whenever you cast an? (white|blue|black|red|green) spell$/.exec(w))) return [{ on: 'youCastSpell', spell: `spell.${m[1]}` }];
+  if (w === "Whenever you cast a spell during an opponent's turn") return [{ on: 'youCastOnOpponentsTurn' }];
+  if (w === 'Whenever you cast a spell from exile') return [{ on: 'youCastFromExile' }];
+  if (w === 'Whenever a player sacrifices a permanent') return [{ on: 'anyoneSacrifices' }];
+  // "Whenever another creature is put into your graveyard from the battlefield" (one you own)
+  if (w === 'Whenever another creature is put into your graveyard from the battlefield') return [{ on: 'dies', who: 'creature.youOwn.other' }];
   // "When you cast this spell" (the spell on the stack: triggers.js castSelf)
   if (w === 'When you cast this spell' || w === 'When you cast ~') return [{ on: 'castSelf' }];
   // "Whenever another Goblin you control is put into a graveyard from the battlefield" (a creature: dies;

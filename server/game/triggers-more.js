@@ -30,6 +30,8 @@ export function moreTriggers(game, ev, h) {
       h.watchers('dealtDamage', o);
     }
   }
+  if (ev.type === 'becameTapped') { const o = game.objects.get(ev.uid); if (o?.zone === 'battlefield') for (const t of h.triggersOf(game, o)) if (t.on === 'becomesTapped') h.add(o.uid, o.card, o.controller, t, { ...ev, subject: o.uid }); }
+  if (ev.type === 'move' && ev.sacrificed) h.each('anyoneSacrifices', () => true); // Mayhem Devil
   if (ev.type === 'discards') h.each('opponentDiscards', (x) => x.controller !== ev.pid && ev.n > 0);
   // Curses. "Whenever enchanted player is attacked, you draw a card. Each opponent attacking that player does
   // the same.": the event's player is the attacking player when they're one of your opponents (else none).
@@ -50,6 +52,17 @@ export function moreTriggers(game, ev, h) {
   // "Whenever a land enchanted player controls enters, you create …"
   if (ev.type === 'move' && ev.to === 'battlefield' && ev.land) for (const c of cursesOn(game, ev.controller)) for (const t of h.triggersOf(game, c)) if (t.on === 'enchantedLandEnters') h.add(c.uid, c.card, c.controller, t, { ...ev, subject: ev.newUid });
   if (ev.type === 'step') h.each('yourPostcombatMain', (x) => ev.step === 'main2' && x.controller === ev.active);
+}
+
+// "Whenever ~ becomes tapped": called from triggers.js track(); a permanent seen untapped and now tapped
+// becomes tapped (entering tapped doesn't count: its first look only notes how it is).
+export function trackTapped(game, record) {
+  for (const u of game.zones.battlefield) {
+    const o = game.objects.get(u);
+    if (!o) continue;
+    if (o.seenTapped === false && o.tapped) record(game, { type: 'becameTapped', uid: u, controller: o.controller });
+    o.seenTapped = !!o.tapped;
+  }
 }
 
 // An object condition this lane added, or undefined when it isn't one.

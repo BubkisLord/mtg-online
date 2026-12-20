@@ -21,7 +21,7 @@ import { characteristics, scriptOf, lostAbilities, faceOf, hasKeyword, allStatic
 import { legalTargets, targetCount, targetName, targetWord, pickTargets, slotTargets, canTarget } from './targets.js';
 import { matches, countOf, handCardFits, withAmounts, manaValueOf } from './targets-filter.js';
 import { KEYWORDS } from '../cards/keywords.js';
-import { moreTriggers, checkMore } from './triggers-more.js';
+import { moreTriggers, checkMore, trackTapped } from './triggers-more.js';
 import { scriptByName } from '../cards/registry.js';
 import { demonstrated, copyTargeted } from './demonstrate.js';
 import { dungeonsSba, venture as ventureStep } from './dungeons.js';
@@ -180,6 +180,7 @@ function track(game) {
     if (o.lastLoyalty != null && l < o.lastLoyalty) record(game, { type: 'loyaltyRemoved', uid: u, n: o.lastLoyalty - l, controller: o.controller, card: o.card, face: o.face });
     o.lastLoyalty = l;
   }
+  trackTapped(game, record); // "Whenever ~ becomes tapped" (triggers-more.js)
   // "Whenever an artifact you control becomes tapped" (Tezzeret, Betrayer of Flesh's emblem): a tap since the last look
   const wanted = game.players.some((p) => (p.emblems || []).some((em) => (em.triggers || []).some((t) => t.on === 'artifactYouControlTapped')));
   if (!wanted) { game.tappedArtifacts = null; return; }
