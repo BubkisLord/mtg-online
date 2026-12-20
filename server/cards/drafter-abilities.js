@@ -494,6 +494,15 @@ export function abilitySentence(s, ctx = {}) {
     const r = sentence(cap(m[2]), ctx);
     return r && !r.target && r.effects.every((e) => !e.to || /^(you|eachOpponent)$/.test(e.to)) ? { effects: [{ watchDies: { which: /^that/.test(m[1]) ? 0 : 1, text: s, do: r.effects } }] } : null;
   }
+  // "Return up to two target creature cards … to the battlefield. Put a +1/+1 counter on each of those creatures." (Smile at Death)
+  if ((m = /^(.+) WITHCOUNTER$/.exec(s))) { const r = sentence(m[1], ctx); const e = r?.effects?.[0]; return r && r.effects.length === 1 && e && 'reanimate' in e ? { ...r, effects: [{ ...e, reanimate: { ...(typeof e.reanimate === 'object' ? e.reanimate : e.reanimate === 'tapped' ? { tapped: true } : {}), counter: 1 } }] } : null; }
+  // "Prevent all combat damage that would be dealt this turn by non-Spider creatures." (Arachnogenesis, Elvish Promenade-likes)
+  if ((m = /^Prevent all combat damage that would be dealt this turn by non-([A-Z][a-z]+) creatures$/.exec(s))) return { effects: [{ preventCombatExcept: m[1] }] };
+  // Demonic Gifts (joined in drafter.js): a pump, and if it dies this turn it comes back
+  if ((m = /^DIESRETURN (.+)$/.exec(s))) { const r = sentence(`Target creature gets ${m[1]} until end of turn`, ctx); return r?.target && r.effects.length === 1 ? { ...r, effects: [...r.effects, { watchDies: { which: 0, text: "When this creature dies, return it to the battlefield under its owner's control", do: [{ returnDied: 'battlefield' }] } }] } : null; }
+  if (s === 'WRATHRETURNONE') return { effects: [{ wrathReturnOne: true }] };
+  // "Exile ~." closing a spell (Storm of Souls, Necromantic Selection): it goes to exile as it resolves
+  if (/^Exile ~$/.test(s)) return { effects: [{ exileSelfSpell: true }] };
   // "Destroy all creatures that aren't enchanted." (Winds of Rath)
   if (/^Destroy all creatures that aren't enchanted$/.test(s)) return { effects: [{ destroyAll: { filter: 'creature.notEnchanted' } }] };
   // "Draw a card if that creature has a +1/+1 counter on it." (Oblivion's Hunger)

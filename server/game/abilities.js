@@ -302,6 +302,30 @@ export function abilityEffects(effects) { EFFECTS_REF = effects; return {
     (game.turn.dieWatch ||= []).push({ uid: u, turn: game.turn.number, controller: ctx.controller, card: game.objects.get(ctx.stackUid)?.card ?? null, text: spec.text, do: spec.do });
     return null;
   },
+  // "Exile ~." as a spell's last words: it's exiled instead of put into the graveyard (a permanent's own "Exile ~": exiled)
+  exileSelfSpell(game, ctx) {
+    const st = game.objects.get(ctx.stackUid);
+    if (st && st.zone === 'stack' && !st.ability) { st.exileAfter = true; return null; }
+    const o = game.objects.get(ctx.source);
+    if (o?.zone === 'battlefield') { moveObject(game, o, 'exile', { by: null, quiet: true }); return `exiled ${game.cardName(o)}`; }
+    return null;
+  },
+  // Necromantic Selection: "Destroy all creatures, then return a creature card put into a graveyard this way to the
+  // battlefield under your control. It's a black Zombie in addition to its other colors and types."
+  wrathReturnOne(game, ctx) {
+    if (!ctx.answer) {
+      const before = new Set(game.players.flatMap((p) => zoneList(game, 'graveyard', p.id)));
+      const said = EFFECTS_REF.destroyAll(game, ctx, 'Creature', {});
+      const options = game.players.flatMap((p) => zoneList(game, 'graveyard', p.id)).filter((u) => !before.has(u)).map((u) => game.objects.get(u)).filter((o) => o && /\bCreature\b/.test(game.card(o.card)?.type || '')).map((o) => ({ value: o.uid, label: `${game.cardName(o)} (${game.playerName(o.owner)}'s)`, card: o.card }));
+      if (!options.length) return said;
+      return { wait: { pid: ctx.controller, kind: 'resolve', private: false, prompt: `${ctx.name}: return a creature card put into a graveyard this way`, options, min: 1, max: 1 } };
+    }
+    const o = game.objects.get([].concat(ctx.answer)[0]);
+    if (!o || o.zone !== 'graveyard') return 'returned nothing';
+    const { obj } = moveObject(game, o, 'battlefield', { by: null, quiet: true, controller: ctx.controller });
+    if (obj) { obj.addTypes = [...(obj.addTypes || []), 'Zombie']; obj.addColors = [...(obj.addColors || []), 'B']; }
+    return obj ? `returned ${game.cardName(obj)} as a black Zombie` : 'returned nothing';
+  },
   // Phthisis: "Destroy target creature. Its controller loses life equal to its power plus its toughness."
   destroyLosePT(game, ctx) {
     const o = game.objects.get(ctx.targets?.[0]);

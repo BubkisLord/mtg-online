@@ -59,6 +59,8 @@ function start() {
   const me = g.turn.active, opp = g.players.find((p) => p.id !== me).id;
   return { g, me, opp };
 }
+// the shuffle may deal a card a test searches for into the hand (some seeds): put each copy back into the library
+const inLibrary = (g, pid, name) => { for (const u of zone(g, pid, 'hand').filter((x) => obj(g, x).card === T.ref(name))) g.act(pid, { type: 'move', uid: u, to: 'library', index: 0 }); };
 const walker = (g, me, name, loyalty) => { const u = put(g, me, name); if (loyalty != null) obj(g, u).counters.loyalty = loyalty; return u; };
 const idx = (g, u, cost) => {
   const abs = g.stateFor(obj(g, u).controller).mana.abilities[u];
@@ -115,6 +117,7 @@ test('Chandra, Torch of Defiance: +1 not cast = 2 damage to each opponent; emble
 test('Liliana Vess: −2 puts the card found on top; −8 takes every creature card from every graveyard', () => {
   const { g, me, opp } = start();
   const u = walker(g, me, 'Liliana Vess', 10);
+  inLibrary(g, me, 'Ogre Test');
   g.act(me, { type: 'activate', uid: u, index: idx(g, u, -2) }); resolveAll(g);
   const want = choiceOf(g, me).options.find((o) => o.label === 'Ogre Test').value;
   answer(g, me, [want]); resolveAll(g);
@@ -234,6 +237,7 @@ test('Jace, Memory Adept: −7 any number of players draw twenty', () => {
 test('Tezzeret the Seeker: −X finds an artifact with mana value X or less; −5 animates artifacts', () => {
   const { g, me } = start();
   const u = walker(g, me, 'Tezzeret the Seeker', 10);
+  inLibrary(g, me, 'Relic Test'); inLibrary(g, me, 'Lens Test');
   g.act(me, { type: 'activate', uid: u, index: idx(g, u, '−X'), x: 2 }); resolveAll(g);
   const c = choiceOf(g, me);
   assert.ok(c.options.length && c.options.every((o) => ['Relic Test', 'Lens Test'].includes(o.label)), 'not the six-drop Wurm');

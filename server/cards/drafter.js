@@ -242,6 +242,7 @@ export function countPhrase(phrase) {
   let p = phrase.trim().replace(/^the number of /, '').replace(/ of that type$/, ' of the chosen type');
   if (/^cards? in your hand$/.test(p)) return 'hand';
   if (/^your life total$/.test(p)) return 'life'; // Storm Herd
+  if (/^creatures? attacking you$/.test(p)) return 'creature.attackingYou'; // Arachnogenesis
   { const ca = /^colou?rs? among (.+)$/.exec(p); if (ca) { const f = ca[1] === 'permanents you control' ? 'permanent.you' : massFilter(ca[1]); return f ? `colorsAmong:${f}` : null; } } // Faeburrow Elder, Shinestriker
   if (/^the greatest power among creature cards in your graveyard$/.test(p)) return 'greatestPowerGrave'; // Carrion Grub
   { const g = /^the greatest power among (creatures you control|other creatures you control|creatures your opponents control)$/.exec(p); if (g) return `greatestPower:${{ 'creatures you control': 'creature.you', 'other creatures you control': 'creature.you.other', 'creatures your opponents control': 'creature.notYou' }[g[1]]}`; }
@@ -801,6 +802,9 @@ export function partOf(text, ctx0 = {}) {
   body = body.replace(/^(~ deals \d+ damage to target creature)\. Excess damage is dealt to that creature's controller instead$/, '$1 EXCESSCONTROLLER'); // Pigment Storm
   body = body.replace(/^(~ deals \d+ damage to target [^.]+)\. You gain life equal to the excess damage dealt this way$/, '$1 EXCESSLIFE'); // Razor Rings
   body = body.replace(/^Exile target ([^.]+)\. If it was dealt damage this turn, (create [^.]+)$/, 'EXILEIFDAMAGED $1 :: $2'); // Sold Out
+  body = body.replace(/^Destroy all creatures, then return a creature card put into a graveyard this way to the battlefield under your control\. It's a black Zombie in addition to its other colors and types/, 'WRATHRETURNONE'); // Necromantic Selection
+  body = body.replace(/^Until end of turn, target creature gets ([+-]\d+\/[+-]\d+) and gains "When (?:this creature|~) dies, return it to the battlefield under its owner's control\.?"$/, 'DIESRETURN $1'); // Demonic Gifts
+  body = body.replace(/^(Return (?:up to (?:one|two|three) )?target [^.]+ to the battlefield)\. Put a \+1\/\+1 counter on (?:each of those creatures|it|that creature)$/, '$1 WITHCOUNTER'); // Smile at Death
   body = body.replace(/^Exile (X|two|three|7777) target creatures\. For each creature exiled this way, its controller creates ([^.]+)$/, 'EXILEEACHTOKEN $1 :: $2'); // Curse of the Swine
   body = body.replace(/^(Each (?:other player|opponent) discards a card)\. You draw a card for each card discarded this way$/, '$1 SYPHON'); // Syphon Mind
   body = body.replace(/^(Search your library for an? [^.]+? card) and put (?:that card|it) onto the battlefield\. Then shuffle$/, '$1, put it onto the battlefield, then shuffle'); // Spoils of Victory
