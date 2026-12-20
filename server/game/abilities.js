@@ -16,6 +16,8 @@ import { checkIf } from './triggers.js';
 import { moveObject, zoneList } from './zones.js';
 import { putCounters } from './counters.js';
 import { staticsOf } from './statics.js';
+import { dealDamage } from './effects.js';
+import { drawCards } from './zones.js';
 
 const COMBAT = new Set(['combat', 'attackers', 'blockers', 'firstStrike', 'damage', 'endCombat']);
 const CARD_TYPES = ['Artifact', 'Battle', 'Creature', 'Enchantment', 'Instant', 'Kindred', 'Land', 'Planeswalker', 'Sorcery'];
@@ -140,5 +142,77 @@ export function abilityEffects(effects) { EFFECTS_REF = effects; return {
   // "Search your library for a card named ~" (Elvish Clancaller): the source's own name
   searchNamedSelf(game, ctx, spec) {
     return EFFECTS_REF.search(game, ctx, { ...spec, named: ctx.name || game.cardName(game.objects.get(ctx.source)) });
+  },
+  // Ram Through: "Target creature you control deals damage equal to its power to target creature you don't
+  // control. If the creature you control has trample, excess damage is dealt to that creature's controller instead."
+  biteTrample(game, ctx) {
+    const src = game.objects.get(ctx.targets?.[0]), v = game.objects.get(ctx.targets?.[1]);
+    if (!src || src.zone !== 'battlefield' || !v || v.zone !== 'battlefield') return null;
+    const n = Math.max(0, characteristics(game, src).power || 0);
+    if (!hasKeyword(game, src, 'trample') || !characteristics(game, v).creature) return dealDamage(game, src, v.uid, n, { controller: src.controller }) || null;
+    const left = Math.max(0, (characteristics(game, v).toughness || 0) - (v.damage || 0));
+    const out = [dealDamage(game, src, v.uid, Math.min(n, left), { controller: src.controller })];
+    if (n > left) out.push(dealDamage(game, src, v.controller, n - left, { controller: src.controller }));
+    return out.filter(Boolean).join(', ') || null;
+  },
+  // Windfall: "Each player discards their hand, then draws cards equal to the greatest number of cards a
+  // player discarded this way."
+  windfall(game) {
+    const ps = game.players.filter((x) => !x.lost);
+    let most = 0;
+    for (const p of ps) {
+      const hand = [...zoneList(game, 'hand', p.id)];
+      most = Math.max(most, hand.length);
+      for (const u of hand) moveObject(game, game.objects.get(u), 'graveyard', { by: p.id, quiet: true });
+      if (hand.length) (game.trig ||= []).push({ type: 'discards', pid: p.id, n: hand.length });
+    }
+    for (const p of ps) drawCards(game, p.id, most);
+    return `each player discarded their hand and drew ${most}`;
+  },
+  // Skull Raid: "Target opponent discards two cards. If fewer than two cards were discarded this way, you draw
+  // cards equal to the difference." The shortfall is known before the discard; drawn once (not again on the answer).
+  discardDrawShort(game, ctx, n) {
+    const t = ctx.targets?.[0];
+    if (!ctx.answer && t && game.playerById(t)) {
+      const short = Math.max(0, n - zoneList(game, 'hand', t).length);
+      if (short) drawCards(game, ctx.controller, short);
+    }
+    return EFFECTS_REF.discard(game, ctx, n, { to: 'target' });
+  },
+  // "Return target creature card from your graveyard to the battlefield. That creature gains haste. At the
+  // beginning of the next end step, sacrifice it." (Apprentice Necromancer; Whip of Erebos exiles it, and it's
+  // exiled if it would leave): { reanimateUntilEnd: { haste, atEnd: 'sacrifice' | 'exile', exileIfLeaves } }
+  reanimateUntilEnd(game, ctx, spec) {
+    const o = game.objects.get(ctx.targets?.[0]);
+    if (!o || o.zone !== 'graveyard') return null;
+    const { obj } = moveObject(game, o, 'battlefield', { by: null, quiet: true, controller: ctx.controller });
+    if (!obj) return null;
+    if (spec.haste) obj.keywordsKept = [...new Set([...(obj.keywordsKept || []), 'haste'])];
+    if (spec.exileIfLeaves) obj.unearthed = true;
+    const name = game.cardName(obj);
+    (game.delayed ||= []).push({ step: 'end', afterTurn: -1, controller: ctx.controller, card: null, do: [spec.atEnd === 'exile' ? { exileUid: obj.uid } : { sacrificeUid: obj.uid }], text: `${ctx.name}: ${spec.atEnd === 'exile' ? 'exile' : 'sacrifice'} ${name}` });
+    return `${name} returned to the battlefield with haste until the next end step`;
+  },
+  // "Exile target creature. Return that card to the battlefield under its owner's control at the beginning of
+  // the next end step." (Mistmeadow Witch; Mystifying Maze returns it tapped): { exileUntilEnd: { tapped } }
+  exileUntilEnd(game, ctx, spec) {
+    const out = [];
+    for (const t of ctx.targets || []) {
+      const o = game.objects.get(t);
+      if (!o || o.zone !== 'battlefield') continue;
+      const name = game.cardName(o);
+      const { obj } = moveObject(game, o, 'exile', { by: null, quiet: true });
+      if (obj && !obj.token) (game.delayed ||= []).push({ step: 'end', afterTurn: -1, controller: ctx.controller, card: null, do: [{ returnExiled: { uid: obj.uid, ...(spec.tapped && { tapped: true }) } }], text: `${ctx.name}: return ${name} to the battlefield` });
+      out.push(`exiled ${name} until the next end step`);
+    }
+    return out.join(', ') || null;
+  },
+  // the delayed half of exileUntilEnd: back under its owner's control
+  returnExiled(game, ctx, v) {
+    const o = game.objects.get(v.uid);
+    if (!o || o.zone !== 'exile') return null;
+    const { obj } = moveObject(game, o, 'battlefield', { by: null, quiet: true, controller: o.owner });
+    if (obj && v.tapped) obj.tapped = true;
+    return obj ? `${game.cardName(obj)} returned to the battlefield${v.tapped ? ' tapped' : ''}` : null;
   },
 }; }

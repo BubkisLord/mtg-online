@@ -101,6 +101,8 @@ test('by hand: X cards, and up to two of a kind', () => {
   assert.equal(g.cardName(obj(g, zone(g, a.id, 'hand').at(-1))), 'Bear Test');
   assert.deepEqual(names(g, zone(g, a.id, 'library').slice(-2)).sort(), ['Bolt Test', 'Forest'], 'the rest on the bottom');
 
-  const puzzle = acts('Puzzle Test').find((x) => x.kind === 'dig');
-  assert.deepEqual([puzzle.n, puzzle.spec.max, puzzle.spec.rest, puzzle.spec.kinds], [5, 2, 'graveyard', [['Instant'], ['Sorcery']]]);
+  // Pieces of the Puzzle now runs by itself (drafter.js "Put up to two … cards from among them")
+  const pc = T.db.named('Puzzle Test');
+  const puzzle = scriptByName(pc.name, pc).spell[0].do[0].dig;
+  assert.deepEqual([puzzle.n, puzzle.max, puzzle.rest, puzzle.kinds], [5, 2, 'graveyard', [['Instant'], ['Sorcery']]]);
 });

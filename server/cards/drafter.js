@@ -98,6 +98,7 @@ export function targetPhrase(s) {
     else if (w === 'equipped' || w === 'enchanted') quals.push(w === 'equipped' ? 'isEquipped' : 'isEnchanted'); // "target attacking equipped creature"
     else if (COLOR[w]) quals.push(w);
     else if (/^non(black|white|blue|red|green|land|creature|artifact|legendary)$/.test(w)) quals.push(w);
+    else if (/^non-[a-z]+,?$/.test(w) && !KIND[w.slice(4).replace(',', '')]) quals.push(`non${w[4].toUpperCase()}${w.slice(5).replace(',', '')}`); // "non-Angel, non-Demon creature" (Power Word Kill)
     else if (w === 'creature' && kind === 'spell') quals.push('creature');
     else if (w === 'noncreature' && kind === 'spell') quals.push('noncreature');
     else return null;
@@ -229,7 +230,6 @@ export function countPhrase(phrase) {
   if (/^opponents? you have$/.test(p)) return 'opponents';
   if (/^cards you've drawn this turn$/.test(p)) return 'cardsDrawnThisTurn';
   if (/^instant and sorcery cards you own in exile and in your graveyard$/.test(p)) return 'ability:spellsExileGrave'; // Crackling Drake (abilities.js)
-  if (/^instant and sorcery cards you own in exile and in your graveyard$/.test(p)) return 'ability:spellsExileGrave'; // Crackling Drake (abilities.js)
   // "for each +1/+1 counter on ~" (Hangarback Walker; as it last existed when it has died)
   let sc = /^((?:[+-]\d\/[+-]\d)|[a-z]+) counters? on ~$/.exec(p);
   if (sc) return `selfCounters:${sc[1]}`;
@@ -351,10 +351,10 @@ function sentence0(s, ctx = {}) {
   if ((m = /^(?:then )?you lose life equal to the number of (.+)$/i.exec(s)) && countPhrase(m[1])) { const r = scaled(sentence('you lose 1 life', ctx), countPhrase(m[1])); if (r) return r; }
   if ((m = /^(you )?draw cards equal to the number of (.+)$/i.exec(s)) && countPhrase(m[2])) { const r = scaled(sentence('draw a card', ctx), countPhrase(m[2])); if (r) return r; }
   if (ctx.on?.length && (m = /^attach (?:this Equipment|this|~) to (it|that token|the amassed Army)$/i.exec(s))) return { effects: [{ attachSelf: /amassed/i.test(m[1]) ? 'amassed' : 'created' }] };
-  if ((m = /^DIG (\d+) (hand|battlefield|battlefieldTapped) (graveyard|bottom|anyOrder)(?: (ONE|UPTO2|ANY|ALL))? ::(?: (.*))?$/.exec(s))) {
+  if ((m = /^DIG (\d+) (hand|battlefield|battlefieldTapped) (graveyard|bottom|anyOrder)(?: (ONE|UPTO\d|ANY|ALL|EXACT\d))? ::(?: (.*))?$/.exec(s))) {
     const kinds = m[5]?.trim() ? digKinds(m[5].trim()) : [];
     if (!kinds) return null;
-    const how = { ONE: { must: 1 }, UPTO2: { max: 2 }, ANY: { max: 99 }, ALL: { all: true } }[m[4]] || {};
+    const how = /^EXACT/.test(m[4] || '') ? { min: Number(m[4].slice(5)), max: Number(m[4].slice(5)) } : /^UPTO/.test(m[4] || '') ? { max: Number(m[4].slice(4)) } : { ONE: { must: 1 }, ANY: { max: 99 }, ALL: { all: true } }[m[4]] || {};
     return { effects: [{ dig: { n: Number(m[1]), kinds, to: m[2] === 'hand' ? 'hand' : 'battlefield', ...(m[2] === 'battlefieldTapped' && { tapped: true }), rest: m[3] === 'graveyard' ? 'graveyard' : 'bottom', ...(m[3] === 'anyOrder' && { order: 'any' }), ...how } }] };
   }
   // "Target player draws a card and loses 1 life"
@@ -762,8 +762,17 @@ export function partOf(text, ctx0 = {}) {
     (all, k, kinds, to, rest) => (digKinds(kinds) ? `DIG ${num(k)} ${to.startsWith('into') ? 'hand' : /tapped/.test(to) ? 'battlefieldTapped' : 'battlefield'} ${/graveyard/.test(rest) ? 'graveyard' : /any order/.test(rest) ? 'anyOrder' : 'bottom'} :: ${kinds}` : all));
   // "Look at the top two cards of your library. Put one of them into your hand and the other on the bottom
   // of your library." (Sea Gate Oracle, Forbidden Alchemy): one of them, not optional
-  body = body.replace(new RegExp(`(?:Look at|Reveal) the top ${N} cards of your library\\. Put (one|up to two) of them into your hand and the (?:other|rest) (on the bottom of your library(?: in (?:any|a random) order)?|into your graveyard)(?=\\.|$)`, 'i'),
-    (all, k, one, rest) => `DIG ${num(k)} hand ${/graveyard/.test(rest) ? 'graveyard' : /any order/.test(rest) ? 'anyOrder' : 'bottom'} ${/^one$/i.test(one) ? 'ONE' : 'UPTO2'} :: `);
+  body = body.replace(new RegExp(`(?:Look at|Reveal) the top ${N} cards of your library\\. Put (one|two|three|up to two) of them into your hand and the (?:other|rest) (on the bottom of your library(?: in (?:any|a random) order)?|into your graveyard)(?=\\.|$)`, 'i'),
+    (all, k, one, rest) => `DIG ${num(k)} hand ${/graveyard/.test(rest) ? 'graveyard' : /any order/.test(rest) ? 'anyOrder' : 'bottom'} ${/^one$/i.test(one) ? 'ONE' : /^up to/i.test(one) ? 'UPTO2' : `EXACT${num(one)}`} :: `);
+  // Ram Through: the trample rider joins the bite (drafter-abilities.js); Skull Raid: the "difference" draw joins the discard
+  body = body.replace(/^(Target creature you control deals damage equal to its power to target (?:creature|creature or planeswalker) you don't control)\. If the creature you control has trample, excess damage is dealt to (?:that creature's|that permanent's|its) controller instead$/, '$1 TRAMPLEEXCESS');
+  body = body.replace(/^(Counter target [^.]+)\. If that spell is countered this way, exile it instead of putting it into its owner's graveyard$/, '$1 EXILEINSTEAD');
+  body = body.replace(/^Choose odd or even\. (Destroy|Exile) each (other )?creature with mana value of the chosen quality$/, 'ODDEVEN $1 $2');
+  body = body.replace(/^(Target opponent discards (two|three) cards)\. If fewer than \2 cards were discarded this way, you draw cards equal to the difference$/, '$1 DRAWDIFF');
+  // "Reveal the top five cards of your library. Put up to two instant and/or sorcery cards from among them into
+  // your hand and the rest into your graveyard." (Pieces of the Puzzle)
+  body = body.replace(new RegExp(`(?:Look at|Reveal) the top ${N} cards of your library\\. Put up to (two|three) ([A-Za-z ,'/-]+?) cards from among them into your hand and the rest (on the bottom of your library in (?:any|a random) order|into your graveyard)(?=\\.|$)`, 'i'),
+    (all, k, n, kinds, rest) => (digKinds(kinds.replace(/ and\/or /g, ' or ')) ? `DIG ${num(k)} hand ${/graveyard/.test(rest) ? 'graveyard' : /any order/.test(rest) ? 'anyOrder' : 'bottom'} UPTO${num(n)} :: ${kinds.replace(/ and\/or /g, ' or ')}` : all));
   // "You may reveal any number of creature cards from among them and put them into your hand"
   body = body.replace(new RegExp(`(?:Look at|Reveal) the top ${N} cards of your library\\. You may reveal any number of ([A-Za-z ,'-]+?) cards from among them and put them into your hand\\. Put the rest (on the bottom of your library in (?:any|a random) order|into your graveyard)(?=\\.|$)`, 'i'),
     (all, k, kinds, rest) => (digKinds(kinds) ? `DIG ${num(k)} hand ${/graveyard/.test(rest) ? 'graveyard' : /any order/.test(rest) ? 'anyOrder' : 'bottom'} ANY :: ${kinds}` : all));

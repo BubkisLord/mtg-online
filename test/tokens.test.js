@@ -30,11 +30,13 @@ test('token wording: predefined, creature tokens with keywords, named tokens wit
   for (const s of ['a Mystery token', 'X 1/1 red Goblin creature tokens', 'a token that\'s a copy of target creature']) assert.equal(parseCreate(s), null, s);
 });
 
-test('a permanent with lines the drafter does not know still runs the ones it does (partial)', () => {
+test('a permanent whose lines all draft runs fully (Gilded Goose)', () => {
   const goose = draftScript(T.db.named('Gilded Goose'));
-  assert.equal(goose.status, 'partial', '"{T}, Sacrifice a Food: Add one mana" stays manual');
+  assert.equal(goose.status, 'full', '"{T}, Sacrifice a Food: Add one mana" runs too (drafter-abilities.js)');
   assert.deepEqual(goose.triggers.map((t) => t.on), ['etb']);
-  assert.equal(goose.activated.length, 1);
+  assert.equal(goose.activated.length, 2);
+  assert.deepEqual(goose.activated[1].do, [{ addManaCombo: { n: 1 } }]);
+  assert.equal(goose.activated[1].sacrificeCost, 'permanent.you.Food');
   assert.equal(scriptStatus(T.db.named('Siege-Gang Commander')), 'full', 'its Goblins and "Sacrifice a Goblin" both run');
   assert.equal(scriptStatus(T.db.named('Rapacious Dragon')), 'full');
   assert.equal(scriptStatus(T.db.named('Iron Hills Blacksmith')), 'full');

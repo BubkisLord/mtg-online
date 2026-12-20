@@ -620,6 +620,7 @@ function tokenPlay(st, pid, me, opp, hand, when) {
       }
       if (manaValue(ab.cost) > spare) continue;
       if (/^\s*Equip/.test(ab.text || '')) continue;
+      if (/: Add (?:\{|one mana)/.test(ab.text || '')) continue; // mana for a sacrifice or a tapped creature (Ashnod's Altar): not on its own
       let sacrifice = null;
       if (ab.sacrifice) { // "Sacrifice a …": a spare token, never the source itself
         sacrifice = fodderFrom(ab.sacrifice, ab.sacrificeN || 1, uid);

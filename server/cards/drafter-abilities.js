@@ -261,6 +261,45 @@ export function abilityActivated(line, name) {
     const def = activatedLine(`${oz[1]}: Exile target card from a graveyard.`, name);
     return def && { ...def, ...extra, do: [{ exileGraveCardIfCreature: { counter: 1, life: Number(oz[2]) } }], text: line.replace(/~/g, name) };
   }
+  // Mana for a cost other than {T} alone: "Sacrifice a creature: Add {C}{C}." (Ashnod's Altar), "{T}, Sacrifice
+  // another Goblin: Add {B}{R}." (Bolg's Company), "{T}, Tap an untapped creature you control: Add one mana of
+  // any color." (Jaspera Sentinel). Read like any activated ability; the mana goes to the pool as it resolves.
+  const mana = /^([^:]+): Add ((?:\{[WUBRGC]\})+|one mana of any colou?r)\.$/.exec(l);
+  if (mana && !/^\{T\}$/.test(mana[1]) && /Sacrifice|Tap an untapped|Tap another untapped|Discard|Pay \d+ life/.test(mana[1])) {
+    const tapAnother = /, Tap another untapped creature you control$/.test(mana[1]);
+    const def = activatedLine(`${mana[1].replace(/, Tap another untapped creature you control$/, ', Tap an untapped creature you control')}: You gain 1 life.`, name);
+    if (!def || def.target) return null;
+    if (tapAnother) { if (!def.tapCost) return null; def.tapCost = { ...def.tapCost, filter: `${def.tapCost.filter}.other` }; }
+    const add = /^one/.test(mana[2]) ? { addManaCombo: { n: 1 } } : { addMana: mana[2] };
+    return { ...def, ...extra, do: [add], text: line.replace(/~/g, name) };
+  }
+  // "Return target creature card from your graveyard to the battlefield. That creature gains haste. At the
+  // beginning of the next end step, sacrifice it." (Apprentice Necromancer); "… It gains haste. Exile it at the
+  // beginning of the next end step. If it would leave the battlefield, exile it instead …" (Whip of Erebos)
+  const rt = /^([^:]+): Return target creature card from your graveyard to the battlefield\. (?:That creature|It) gains haste\. (At the beginning of the next end step, sacrifice it|Exile it at the beginning of the next end step\. If it would leave the battlefield, exile it instead of putting it anywhere else)\.( Activate only as a sorcery\.)?$/.exec(l);
+  if (rt) {
+    const def = activatedLine(`${rt[1]}: Return target creature card from your graveyard to the battlefield.${rt[3] || ''}`, name);
+    return def && def.target ? { ...def, ...extra, do: [{ reanimateUntilEnd: { haste: true, atEnd: /^Exile/.test(rt[2]) ? 'exile' : 'sacrifice', ...(/^Exile/.test(rt[2]) && { exileIfLeaves: true }) } }], text: line.replace(/~/g, name) } : null;
+  }
+  // "Exile target attacking creature an opponent controls. At the beginning of the next end step, return it to
+  // the battlefield tapped under its owner's control." (Mystifying Maze)
+  const mz = /^([^:]+): Exile (target [^.]+)\. (?:At the beginning of the next end step, return it to the battlefield( tapped)? under its owner's control|Return that card to the battlefield under its owner's control at the beginning of the next end step)\.$/.exec(l);
+  if (mz) {
+    const def = activatedLine(`${mz[1]}: Exile ${mz[2]}.`, name);
+    return def && def.target ? { ...def, ...extra, do: [{ exileUntilEnd: { ...(mz[3] && { tapped: true }) } }], text: line.replace(/~/g, name) } : null;
+  }
+  // "Return an Elf you control to its owner's hand: Untap target creature." (Wirewood Symbiote): the bounce is the cost
+  const bc = /^Return an? ([A-Z][a-z]+|creature|land|artifact) you control to its owner's hand: (.+?)( Activate only once each turn\.)?$/.exec(l);
+  if (bc) {
+    const part = partOf(bc[2].replace(/\bthis creature\b/gi, '~'));
+    return part && !part.may ? { cost: '', sacrificeCost: `permanent.you.${bc[1]}`, bounceCost: true, ...part, ...(bc[3] && { oncePerTurn: true }), ...extra, text: line.replace(/~/g, name) } : null;
+  }
+  // "Until end of turn, this creature has base power and toughness 5/3, gains trample, and is a Werewolf." (Werewolf Pack Leader)
+  const bp = /^([^:]+): Until end of turn, (?:~|this creature) has base power and toughness (\d+)\/(\d+), gains ([a-z ]+), and is an? ([A-Z][a-z]+)(?: in addition to its other (?:creature )?types)?\.$/.exec(l);
+  if (bp) {
+    const def = activatedLine(`${bp[1]}: ~ gets +0/+0 until end of turn.`, name);
+    return def && !def.target ? { ...def, ...extra, do: [{ basePt: [Number(bp[2]), Number(bp[3])], to: 'self' }, { grantKeyword: bp[4], to: 'self' }, { addTypeEot: bp[5], to: 'self' }], text: line.replace(/~/g, name) } : null;
+  }
   if (l === line && !exileSelf) return null; // nothing here drafter.js didn't already try
   const def = activatedLine(l, name);
   if (!def) return null;
@@ -276,6 +315,29 @@ export function abilityActivated(line, name) {
 // One sentence of an effect drafter.js's sentence() doesn't read -> { effects, target? } or null.
 export function abilitySentence(s, ctx = {}) {
   let m;
+  // "Then discard a card unless you attacked this turn." (Chart a Course)
+  if ((m = /^(?:Then )?discard (a card|two cards) unless you attacked this turn$/i.exec(s))) return { effects: [{ discard: /^a/.test(m[1]) ? 1 : 2, onlyIf: { ability: { not: { attackedWith: 1 } } } }] };
+  // Ram Through: "… deals damage equal to its power to target creature you don't control. If the creature you
+  // control has trample, excess damage is dealt to that creature's controller instead." (joined in drafter.js)
+  if ((m = /^(.+) TRAMPLEEXCESS$/.exec(s))) { const r = sentence(m[1], ctx); return r?.effects?.length === 1 && r.effects[0].bite === 'targets' ? { ...r, effects: [{ biteTrample: true }] } : null; }
+  // Reject: "Counter target … spell unless its controller pays {2}. If that spell is countered this way, exile it instead …"
+  if ((m = /^(.+) EXILEINSTEAD$/.exec(s))) { const r = sentence(m[1], ctx); const e = r?.effects; return e?.length === 1 && (e[0].counterUnless || e[0].counter) ? { ...r, effects: [{ ...e[0], exile: true }] } : null; }
+  // Extinction Event: "Choose odd or even. Exile each creature with mana value of the chosen quality."
+  if ((m = /^ODDEVEN (Destroy|Exile) ?(other ?)?$/.exec(s))) {
+    const k = m[1] === 'Destroy' ? 'destroyAll' : 'exileAll', o = m[2] ? '.other' : '';
+    return { effects: [{ oneOf: { prompt: `${m[1].toLowerCase()} each ${o ? 'other ' : ''}creature with odd or even mana value?`, options: ['Odd', 'Even'].map((q) => ({ label: q, do: [{ [k]: { filter: `creature${o}.mv${q}` } }] })) } }] };
+  }
+  // "Destroy all creatures that aren't enchanted." (Winds of Rath)
+  if (/^Destroy all creatures that aren't enchanted$/.test(s)) return { effects: [{ destroyAll: { filter: 'creature.notEnchanted' } }] };
+  // "Draw a card if that creature has a +1/+1 counter on it." (Oblivion's Hunger)
+  if ((m = /^(Draw a card|You gain \d+ life|Scry \d+) if (?:that creature|it) has a \+1\/\+1 counter on it$/.exec(s)) && ctx.it === 'target') { const r = sentence(m[1], ctx); return r && !r.target ? { effects: r.effects.map((e) => ({ ...e, onlyIf: { targetIs: 'creature.plusCounter' } })) } : null; }
+  // "Each player discards their hand, then draws seven cards." (Wheel of Fortune); "… then draws cards equal to
+  // the greatest number of cards a player discarded this way." (Windfall)
+  if ((m = /^Each player discards their hand, then draws (seven|three|four|five|six|\d+) cards$/.exec(s))) return { effects: [{ discardHandsDraw: Number(m[1]) || SINGULAR_NUM[m[1]] }] };
+  if (/^Each player discards their hand, then draws cards equal to the greatest number of cards a player discarded this way$/.test(s)) return { effects: [{ windfall: true }] };
+  // "Target opponent discards two cards. If fewer than two cards were discarded this way, you draw cards equal
+  // to the difference." (Skull Raid; joined in drafter.js)
+  if ((m = /^Target opponent discards (two|three) cards DRAWDIFF$/.exec(s))) return { target: { filter: 'opponent' }, effects: [{ discardDrawShort: SINGULAR_NUM[m[1]] }] };
   // "Until end of turn, ~ gets +2/+0 and gains lifelink." -> "~ gets +2/+0 and gains lifelink until end of turn"
   if ((m = /^Until end of turn, (.+)$/.exec(s)) && !/ until end of turn$/.test(m[1]) && !/\bbecomes?\b/.test(m[1])) return sentence(`${m[1]} until end of turn`, ctx);
   // "Each player draws a card, then discards a card." (Geier Reach Sanitarium)
@@ -344,3 +406,5 @@ export function abilitySentence(s, ctx = {}) {
 }
 
 export { filterOf };
+
+const SINGULAR_NUM = { two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7 };

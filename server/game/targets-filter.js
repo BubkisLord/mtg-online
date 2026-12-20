@@ -97,6 +97,7 @@ export function matches(game, filter, target, ctx = {}) {
     if (q === 'untapped') { if (o.tapped) return false; continue; }
     if (q === 'equipped' || q === 'enchanted') { if (game.objects.get(ctx.source)?.attachedTo !== o.uid) return false; continue; }
     // "target equipped creature": any Equipment (or Aura) attached to it
+    if (q === 'notEnchanted') { if (game.zones.battlefield.some((u) => { const x = game.objects.get(u); return x?.attachedTo === o.uid && hasType(characteristics(game, x).type, 'Aura'); })) return false; continue; } // "that aren't enchanted" (Winds of Rath)
     if (q === 'isEquipped' || q === 'isEnchanted') { const t = q === 'isEquipped' ? 'Equipment' : 'Aura'; if (!game.zones.battlefield.some((u) => { const x = game.objects.get(u); return x?.attachedTo === o.uid && hasType(characteristics(game, x).type, t); })) return false; continue; }
     if (q === 'withCounter') { if (!Object.values(o.counters || {}).some((n) => n > 0)) return false; continue; }
     if (q === 'withPlusCounter') { if (!(o.counters?.['+1/+1'] > 0)) return false; continue; }

@@ -433,9 +433,9 @@ export const EFFECTS = {
       if (!t.ability && (scriptFor(game, t)?.uncounterable || spellUncounterable(game, t))) { out.push(`${name} can't be countered`); continue; } // spellUncounterable: Rhythm of the Wild (abilities.js)
       if (!t.ability && game.turn?.creaturesUncounterable?.[t.controller] && characteristics(game, t).creature) { out.push(`${name} can't be countered this turn`); continue; } // Domri, Anarch of Bolas
       if (t.ability) { removeObject(game, t); out.push(`countered ${name}'s ability`); continue; }
-      const { obj } = moveObject(game, t, t.flashback ? 'exile' : 'graveyard', { by: null, quiet: true });
+      const { obj } = moveObject(game, t, t.flashback || eff?.exile ? 'exile' : 'graveyard', { by: null, quiet: true });
       game.emit('countered', { uid: t.uid, newUid: obj?.uid ?? null, card: t.faceDown ? undefined : t.card, by: ctx.controller,
-        text: `${game.playerName(t.controller)}'s ${name} was countered by ${ctx.name}${obj ? ` and went to ${t.flashback ? 'exile' : `${game.playerName(t.owner)}'s graveyard`}` : ' (a copy: it ceases to exist)'}.` }, { by: null, manual: false });
+        text: `${game.playerName(t.controller)}'s ${name} was countered by ${ctx.name}${obj ? ` and went to ${t.flashback || eff?.exile ? 'exile' : `${game.playerName(t.owner)}'s graveyard`}` : ' (a copy: it ceases to exist)'}.` }, { by: null, manual: false });
       out.push(`countered ${name}`);
     }
     return out.join(', ') || null;
@@ -1490,7 +1490,7 @@ export const EFFECTS = {
   },
   // "Counter target spell unless its controller pays {2}" (Mana Leak style), and ward: when they can
   // pay, the spell's controller is asked whether to (the log says what they chose). { counterUnless: '{2}' }
-  counterUnless(game, ctx, cost) {
+  counterUnless(game, ctx, cost, eff) {
     const out = [];
     for (const uid of ctx.targets) {
       const spell = game.objects.get(uid);
@@ -1504,7 +1504,7 @@ export const EFFECTS = {
       }
       if (pay && (ctx.targets.length > 1 || [].concat(ctx.answer)[0] === 'pay')) { applyPayment(game, p, pay); out.push(`${p.name} paid ${cost} so ${game.cardName(spell)} isn't countered`); continue; }
       if (pay) out.push(`${p.name} chose not to pay ${cost}`);
-      out.push(EFFECTS.counter(game, { ...ctx, targets: [uid] }));
+      out.push(EFFECTS.counter(game, { ...ctx, targets: [uid] }, true, { exile: eff?.exile })); // "exile it instead" (Reject)
     }
     return out.filter(Boolean).join(', ') || null;
   },
