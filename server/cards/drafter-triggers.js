@@ -24,6 +24,7 @@ const STEPS = {
 
 // Trigger words -> [{ on, who?, … }] or null.
 export function moreTriggerOn(words, triggerOn) {
+  const both = (x) => triggerOn(x) || moreTriggerOn(x, triggerOn); // the drafter's words, then these
   const w = words.replace(/^[A-Z][A-Za-z' ]+ — /, ''); // an ability word (Enrage, Pack tactics)
   if (STEPS[w]) return [{ on: STEPS[w] }];
   // Enrage: "Whenever ~ is dealt damage"; "Whenever a Dinosaur you control is dealt damage"; "Whenever
@@ -35,6 +36,17 @@ export function moreTriggerOn(words, triggerOn) {
   if (w === 'Whenever an opponent discards a card') return [{ on: 'opponentDiscards' }];
   if (/^When(?:ever)? (?:~|this (?:artifact|creature|enchantment|permanent)) is put into a graveyard from the battlefield$/.test(w)) return [{ on: 'putIntoGraveyard' }];
   if (w === 'Whenever you sacrifice another permanent') return [{ on: 'youSacrifice' }];
+  // "When you cast this spell" (the spell on the stack: triggers.js castSelf)
+  if (w === 'When you cast this spell' || w === 'When you cast ~') return [{ on: 'castSelf' }];
+  // "Whenever another Goblin you control is put into a graveyard from the battlefield" (a creature: dies;
+  // "an artifact you control": the same event, read from what it was)
+  if ((m = /^Whenever ((?:an?|another) .+?) is put into a graveyard from the battlefield$/.exec(w))) { const s = subjectOf(m[1]); return s?.who ? [{ on: 'dies', ...s }] : null; }
+  // "Whenever a creature you control becomes the target of a spell (or ability) an opponent controls"
+  if ((m = /^Whenever ((?:an?|another) .+?) becomes the target of a spell( or ability)? an opponent controls$/.exec(w))) {
+    const subj = m[1].replace(/^a creature or planeswalker you control$/, 'a creature or planeswalker you control');
+    const s = subjectOf(subj) || (/^a creature or planeswalker you control$/.test(subj) ? { who: 'creature|planeswalker.you' } : null);
+    if (s?.who) return [{ on: 'becomesTargetOfOpponent', ...s, ...(!m[2] && { if: { eventBySpell: true } }) }];
+  }
   // Curses ("Enchant player"): game/triggers-more.js. `who` only tells the drafter that "it" is the attacker.
   if (w === 'Whenever enchanted player is attacked') return [{ on: 'enchantedPlayerAttacked' }];
   if (w === 'Whenever a player attacks enchanted player with one or more creatures') return [{ on: 'playerAttacksEnchanted' }];
@@ -45,8 +57,8 @@ export function moreTriggerOn(words, triggerOn) {
   // "Whenever a token you control leaves the battlefield" (read from how it was)
   if ((m = /^Whenever (an?|another) (.+?) leaves the battlefield$/.exec(w))) { const s = subjectOf(`${m[1]} ${m[2]}`); return s?.who ? [{ on: 'leaves', ...s }] : null; }
   // a subject with "with a +1/+1 counter on it" (Tenured Inkcaster), "without flying" (Luminous Broodmoth)
-  if ((m = /^(Whenever (?:an?|another) .+?) with an? \+1\/\+1 counter on it( .+)$/.exec(w))) return withQual(triggerOn(m[1] + m[2]), 'withPlusCounter');
-  if ((m = /^(Whenever (?:an?|another) .+?) without flying( .+)$/.exec(w))) return withQual(triggerOn(m[1] + m[2]), 'nonflying');
+  if ((m = /^(Whenever (?:an?|another) .+?) with an? \+1\/\+1 counter on it( .+)$/.exec(w))) return withQual(both(m[1] + m[2]), 'withPlusCounter');
+  if ((m = /^(Whenever (?:an?|another) .+?) without flying( .+)$/.exec(w))) return withQual(both(m[1] + m[2]), 'nonflying');
   return null;
 }
 function withQual(ons, q) {
@@ -65,6 +77,8 @@ export function moreCondition(s) {
   if (/^mana from a Treasure was spent to cast (?:it|~)$/.test(s)) return { selfTreasureMana: true };
   // Pack tactics: "if you attacked with creatures with total power 6 or greater this combat"
   if ((m = /^you attacked with creatures with total power (\d+) or greater this combat$/.exec(s))) return { attackPowerAtLeast: Number(m[1]) };
+  // Kozilek: "if you have fewer than seven cards in hand" (then "draw cards equal to the difference")
+  if ((m = /^you have fewer than (seven|\d+) cards in hand$/.exec(s))) return { handFewerThan: m[1] === 'seven' ? 7 : Number(m[1]) };
   return null;
 }
 
@@ -74,6 +88,8 @@ export function moreRecipient(p) {
   // "attacking creatures get +1/+0 until end of turn" (Targ Nar)
   let m = /^(?:all |each )?(other )?attacking creatures$/i.exec(p);
   if (m) return { to: `all:creature.attacking${m[1] ? '.other' : ''}` };
+  // "each attacking creature with a +1/+1 counter on it" (Oran-Rief Ooze)
+  if ((m = /^each (other )?attacking creature with an? \+1\/\+1 counter on it$/i.exec(p))) return { to: `all:creature.attacking.withPlusCounter${m[1] ? '.other' : ''}` };
   if ((m = /^(?!(?:Attacking|Blocking|Tapped|Untapped|Other|Token|Nontoken|Legendary|White|Blue|Black|Red|Green)\b)([A-Z][a-z]+) creatures$/.exec(p))) return { to: `all:creature.${m[1]}` };
   return null;
 }
@@ -93,6 +109,17 @@ export function moreSentence(s, ctx = {}) {
     const f = m[1] === 'permanents' ? 'permanent' : m[1] === 'nonland permanents' ? 'permanent.nonland' : filterOf(`${m[1].replace(/s$/, '')} you control`);
     if (f) return { effects: [{ untapAll: f.endsWith('.you') ? f : `${f}.you` }] };
   }
+  // "draw cards equal to the difference" after "if you have fewer than seven cards in hand" (Kozilek)
+  if (/^draw cards equal to the difference$/i.test(s)) return { effects: [{ drawUpTo: 7 }] };
+  // "put a land card from your hand onto the battlefield tapped" (Arboreal Grazer), "a creature card", "an Elf card"
+  if ((m = /^put an? ((?:[A-Z][a-z]+ )?)(land|creature|artifact|enchantment|permanent|[A-Z][a-z]+) card from your hand onto the battlefield( tapped)?$/i.exec(s))) {
+    const word = (w) => w[0].toUpperCase() + w.slice(1).toLowerCase();
+    const kind = m[2].toLowerCase() === 'permanent' ? null : word(m[2]);
+    const cards = m[1].trim() ? { allTypes: [m[1].trim(), kind].filter(Boolean) } : kind ? { types: [kind] } : { types: ['Artifact', 'Creature', 'Enchantment', 'Land', 'Planeswalker', 'Battle'] };
+    return { effects: [{ putFromHand: { cards, ...(m[3] && { tapped: true }) } }] };
+  }
+  // "return target Vampire or Wizard creature card from your graveyard to the battlefield" (Bloodline Necromancer)
+  if ((m = /^return target ([A-Z][a-z]+)(?: or ([A-Z][a-z]+))? creature card from your graveyard to the battlefield( tapped)?$/i.exec(s))) return { target: { filter: `card.creature.yourGraveyard.${[m[1], m[2]].filter(Boolean).join('/')}` }, effects: [{ reanimate: m[3] ? 'tapped' : true }] };
   // "~ can attack this turn as though it didn't have defender" (Prismari Pledgemage; combat.js reads the keyword)
   if (/^(?:~|it|this creature) can attack this turn as though it didn't have defender$/i.test(s)) return { effects: [{ grantKeyword: 'ignoreDefender', to: ctx.it === 'target' ? 'target' : 'self' }] };
 
@@ -174,6 +201,15 @@ export function morePart(body, ctx = {}) {
   if (/^You may draw a card\. If you do, discard a card\.?$/i.test(body)) return asked(partOf('Draw a card, then discard a card', ctx), 'draw a card, then discard a card');
   // "you may return it to its owner's hand" about the creature a trigger watched (Grazilaxx)
   if (ctx.it === 'eventObject' && /^You may return (?:it|that creature) to its owner's hand\.?$/i.test(body)) return asked({ do: [{ toHand: true, to: 'eventObject' }] }, "return it to its owner's hand");
+  // "you may have this enchantment deal 1 damage to target player or planeswalker" (Boggart Shenanigans)
+  if ((m = /^You may have (?:~|this \w+|it) deal (.+?)\.?$/i.exec(body))) { const p = partOf(`~ deals ${m[1]}`, ctx); return p && (p.target ? { ...p, may: true } : asked(p, `deal ${m[1]}`)); }
+  // "this Vehicle", "this creature" where the drafter only reads "~" ("put a +1/+1 counter on this Vehicle and it gains menace")
+  if (/\bthis (?:creature|Vehicle|artifact|enchantment|permanent)\b/.test(body)) {
+    const b = body.replace(/\bthis (?:creature|Vehicle|artifact|enchantment|permanent)\b/g, '~');
+    return partOf(b, ctx) || morePart(b, ctx);
+  }
+  // "put a +1/+1 counter on ~ and it gains menace until end of turn": two sentences
+  if ((m = /^(Put an? [^.]+? counter on ~) and it (gains .+?)\.?$/i.exec(body))) return partOf(`${m[1]}. ~ ${m[2]}`, { ...ctx, it: 'self' });
   if (/\bthat (?:many|much)\b/.test(body)) {
     const p = partOf(body.replace(/\bthat (?:many|much)\b/g, String(THAT)), ctx);
     if (!p) return null;

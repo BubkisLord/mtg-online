@@ -1,6 +1,9 @@
 // Effects added by card automation lane B (triggered abilities, Dec 2026). Merged into EFFECTS by effects.js.
 import { moveObject, zoneList } from './zones.js';
 import { isPermanentType } from './mana.js';
+// effects.js merges these in; its own effects are reached through the registry it passes back (setEffects)
+let EFFECTS_REF = null;
+export const setEffects = (e) => { EFFECTS_REF = e; };
 
 // Does a card's type line fit "a land card", "a Goblin permanent card", "a permanent card with mana value 3
 // or less"? spec: { types: ['Land'] | ['Goblin'], permanent?, mvLe? }
@@ -14,6 +17,12 @@ function cardFits(game, o, spec) {
 }
 
 export const TRIGGER_EFFECTS = {
+  // "draw cards equal to the difference" (Kozilek): up to N cards in hand. { drawUpTo: 7 }
+  drawUpTo(game, ctx, n) {
+    const short = n - zoneList(game, 'hand', ctx.controller).length;
+    if (short <= 0) return null;
+    return EFFECTS_REF.draw(game, ctx, short, { draw: short });
+  },
   // "Reveal the top card of your library. If it's a land card, put it onto the battlefield. Otherwise, put
   // that card into your hand." (Coiling Oracle) and its kin: { revealTop: { reveal, fits, may, yes, no } }
   //   yes: 'battlefield' | 'battlefieldTapped' | 'hand'   where a fitting card goes (asked first with `may`)

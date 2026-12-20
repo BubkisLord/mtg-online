@@ -62,6 +62,10 @@ export function checkMore(game, c, ctx) {
   if (c.selfTreasureMana) return !!game.objects.get(ctx.source)?.treasureMana;
   // "Whenever you cast a spell from anywhere other than your hand"
   if (c.eventNotFrom) return ctx.event?.from != null && ctx.event.from !== c.eventNotFrom;
+  // "becomes the target of a spell an opponent controls" (not an ability): the event names the spell
+  if (c.eventBySpell) { const sp = game.objects.get(ctx.event?.spell); return !!sp && !sp.ability; }
+  // Kozilek: "if you have fewer than seven cards in hand"
+  if (c.handFewerThan != null) return (game.zones.byPlayer[ctx.controller]?.hand?.length ?? 0) < c.handFewerThan;
   // Pack tactics: "if you attacked with creatures with total power 6 or greater this combat"
   if (c.attackPowerAtLeast != null) {
     const total = game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => o && o.controller === ctx.controller && (o.attacking != null || o.attackPerm != null)).reduce((n, o) => n + Math.max(0, characteristics(game, o).power || 0), 0);
