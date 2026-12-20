@@ -16,6 +16,7 @@ import { scriptFor, resolveScripted, targetedPart } from './effects.js';
 import { legalTargets } from './targets.js';
 import { settle, ask } from './triggers.js';
 import { restartGame } from './restart.js';
+import { enchantPlayer } from './triggers-more.js';
 
 export const HOLD_MS = 30000;
 const MAX_RESOLVES = 100; // a guard: nothing at the table should resolve more than this in one go
@@ -88,8 +89,9 @@ export function resolveTop(game, uid = top(game)) {
       return;
     }
     const { obj } = moveObject(game, o, 'battlefield', { by: null, quiet: true, enter: o.enter || null });
-    if (obj) obj.attachedTo = host;
-    game.emit('resolve', { uid, newUid: obj?.uid ?? null, to: 'battlefield', scripted: true, text: `${name} resolved onto the battlefield, attached to ${game.cardName(game.objects.get(host))}.` }, { by: null, manual: false });
+    const onPlayer = !!game.playerById(host); // a Curse: "Enchant player" (triggers-more.js)
+    if (obj) { if (onPlayer) enchantPlayer(game, obj, host); else obj.attachedTo = host; }
+    game.emit('resolve', { uid, newUid: obj?.uid ?? null, to: 'battlefield', scripted: true, text: `${name} resolved onto the battlefield, attached to ${onPlayer ? game.playerName(host) : game.cardName(game.objects.get(host))}.` }, { by: null, manual: false });
     return;
   }
   const after = !permanent ? afterSpell(game, o) : null; // an Adventure: exiled; an Omen: shuffled in
