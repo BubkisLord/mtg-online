@@ -137,8 +137,11 @@ test('Narset: an opponent draws at most one card each turn; −2 digs for a nonc
   drawCards(g, me, 2);
   assert.equal(zone(g, me, 'hand').length, mine + 2);
   // the top four: a Relic (artifact) among creatures and lands
+  const isRelic = (x) => obj(g, x).card === T.ref('Relic Test');
+  // the shuffle may have dealt the Relic into the hand (some seeds): back on top of the library
+  if (!zone(g, me, 'library').some(isRelic)) g.act(me, { type: 'move', uid: zone(g, me, 'hand').find(isRelic), to: 'library', index: 0 });
   const lib = zone(g, me, 'library');
-  const relic = lib.find((x) => obj(g, x).card === T.ref('Relic Test'));
+  const relic = lib.find(isRelic);
   lib.splice(lib.indexOf(relic), 1); lib.unshift(relic);
   g.act(me, { type: 'activate', uid: u, index: idx(g, u, -2) }); resolveAll(g);
   const c = choiceOf(g, me);
@@ -424,8 +427,10 @@ test('Wrenn and Seven: +1 sorts lands to hand; 0 drops lands tapped; −3 Treefo
 test('Grist, the Hunger Tide: +1 Insects; −2 sacrifice to destroy; −5 drains by creature cards in my graveyard', () => {
   const { g, me, opp } = start();
   const u = walker(g, me, 'Grist, the Hunger Tide', 10);
+  const isBug = (x) => obj(g, x).card === T.ref('Bug Test');
+  if (!zone(g, me, 'library').some(isBug)) g.act(me, { type: 'move', uid: zone(g, me, 'hand').find(isBug), to: 'library', index: 0 }); // dealt into the hand on some seeds
   const lib = zone(g, me, 'library');
-  const bug = lib.find((x) => obj(g, x).card === T.ref('Bug Test'));
+  const bug = lib.find(isBug);
   lib.splice(lib.indexOf(bug), 1); lib.unshift(bug);
   use(g, me, u, 1);
   assert.ok(tokens(g, 'Insect').length >= 2, 'an Insect milled: again');
