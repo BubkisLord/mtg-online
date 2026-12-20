@@ -23,8 +23,9 @@
 import { counterPT } from '../../public/counters.js';
 
 const typeOf = (st, o) => {
+  if (o?.live?.type) return o.live.type; // what it is now (an Aura can make a creature a Treasure: Minimus Containment)
   const c = o && st.cards[o.card];
-  return c ? (c.faces?.[o.face || 0]?.type || c.type || '') : (o?.live?.type || o?.token?.types || ''); // a token has no card: its own type line
+  return c ? (c.faces?.[o.face || 0]?.type || c.type || '') : (o?.token?.types || ''); // a token has no card: its own type line
 };
 const isCreature = (st, o) => /\bCreature\b/.test(typeOf(st, o));
 const isLand = (st, o) => /\bLand\b/.test(typeOf(st, o)) && !isCreature(st, o);

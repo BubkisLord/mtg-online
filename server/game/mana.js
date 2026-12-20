@@ -198,6 +198,7 @@ export function parseManaAbilities(text) {
     line = line.trim().replace(/^\((.*)\)$/, '$1');
     // "{T}, Pay 1 life: Add one mana of any color." (Spire of Industry): the life is paid like pain
     // "{T}, Mill a card: Add {C}." (Millikin): the top card of the library goes to the graveyard
+    line = line.replace(/^\{T\}: For each colou?r among permanents you control, add one mana of that colou?r\.$/, '{T}: Add one mana of each color among permanents you control.'); // Faeburrow Elder
     const millCost = /^\{T\}, Mill a card:/.test(line);
     if (millCost) line = line.replace(', Mill a card:', ':');
     const m = /^\{T\}(?:, Pay (\d+) life)?: Add ([^.]+)\.\s*(.*)$/.exec(line);
@@ -232,6 +233,7 @@ export function parseManaAbilities(text) {
     else if (syms.length === 1 && /^an amount of \{[WUBRGC]\} equal to (?:~|[^']+)'s power$/.test(what)) choices = { perPower: true, sym: syms[0] };
     // "Add X mana of any one color, where X is the number of Elves on the battlefield." (Wirewood Channeler)
     else if ((m2 = /^X mana of any one colou?r, where X is the number of ([A-Z][a-z]+?)(?:e?s)? on the battlefield$/.exec(what))) choices = { perType: m2[1] === 'Elv' ? 'Elf' : m2[1], anyOne: true, everyone: true };
+    else if (/^one mana of each color among permanents you control$/.test(what)) choices = { colorsAmong: true };
     // "Add {G} or one mana of the chosen color." (Thriving lands, Valgavoth's Lair): worked out on the battlefield
     else if (/^(?:((?:\{[WUBRG]\})) or )?one mana of the chosen colou?r$/i.test(what)) choices = { chosen: syms };
     // worked out on the battlefield (manaAbilitiesOf): the commander's colours, an opponent's lands'
@@ -304,6 +306,7 @@ export function manaAbilitiesOf(game, o) {
     // "Any colour in your commander's colour identity" (Arcane Signet, Command Tower): none without one.
     if (choices?.perType) { const t = choices.perType, all = choices.everyone; const n = game.zones.battlefield.filter((u) => { const x = game.objects.get(u); return (all || x.controller === o.controller) && new RegExp(`\\b${t}\\b`).test(characteristics(game, x).type); }).length; choices = !n ? [] : choices.anyOne ? WUBRG.map((c) => Array(n).fill(c)) : [Array(n).fill(choices.sym)]; }
     if (choices?.perKeyword) { const k = choices.perKeyword; const n = game.zones.battlefield.filter((u) => { const x = game.objects.get(u); return x.controller === o.controller && characteristics(game, x).creature && hasKeyword(game, x, k); }).length; choices = !n ? [] : choices.combo ? combos(Math.min(n, 8)) : [Array(n).fill(choices.sym)]; }
+    if (choices?.colorsAmong) { const cs = WUBRG.filter((c) => game.zones.battlefield.some((u) => { const x = game.objects.get(u); return x.controller === o.controller && (characteristics(game, x).colors || []).includes(c); })); choices = cs.length ? [cs] : []; }
     if (choices?.lifeGained) { const n = game.playerById(o.controller)?.lifeGainedThisTurn || 0; choices = n ? WUBRG.map((c) => Array(n).fill(c)) : []; }
     if (choices?.perPower) { const n = Math.max(0, characteristics(game, o).power || 0); choices = n ? [Array(n).fill(choices.sym)] : []; }
     // Raucous Audience: "Add {G}. If you control a creature with power 4 or greater, add {G}{G} instead."

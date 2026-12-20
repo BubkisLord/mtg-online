@@ -4,6 +4,7 @@
 // manual. Each template has a test (test/drafter.test.js); a drafted script carries `drafted: true`.
 //
 //   draftScript(card) -> script | null
+import { TYPE_WORDS } from './subtypes.js';
 import { abilityStatic, abilityActivated, abilitySentence, draftClass, abilityCondition } from './drafter-abilities.js';
 import { KEYWORDS } from './keywords.js';
 import { parseManaAbilities, isFilterLine, spendOnly } from '../game/mana.js';
@@ -159,7 +160,16 @@ export function parseCreate(s) {
 
 // "creatures with mana value 3 or less", "artifacts and enchantments", "non-Dragon creatures",
 // "tapped creatures", "nonland permanents", "creatures your opponents control" -> a filter, or null.
-export function massFilter(phrase) {
+// A filter whose capitalized words are all real type words (subtypes.js), or the drafted card's own (a custom
+// card's new creature type): else null, as a misread phrase ("the greatest mana value among …") is no filter.
+let DRAFT_TYPE = '';
+function realTypes(f) {
+  if (typeof f !== 'string') return f;
+  const own = new Set(DRAFT_TYPE.split(/[\s—\/]+/));
+  return f.split(/[.|\/]/).every((w) => !/^[A-Z]/.test(w) || TYPE_WORDS.has(w) || own.has(w)) ? f : null;
+}
+export function massFilter(phrase) { return realTypes(massFilter0(phrase)); }
+function massFilter0(phrase) {
   let rest = phrase.trim().toLowerCase().replace(/^other /, '');
   const quals = [];
   if (/^other /i.test(phrase)) quals.push('other');
@@ -178,6 +188,8 @@ export function massFilter(phrase) {
   if (!kind) return null;
   for (const w of words) {
     if (w === 'tapped' || w === 'untapped' || w === 'token' || w === 'nontoken' || w === 'attacking') quals.push(w);
+    else if (w === 'equipped' || w === 'enchanted') quals.push(w === 'equipped' ? 'isEquipped' : 'isEnchanted'); // "each equipped attacking creature" (Dáin Ironfoot)
+    else if (w === 'monocolored' || w === 'multicolored' || w === 'blocking') quals.push(w);
     else if (COLOR[w]) quals.push(w);
     else if ((m = /^non-?([a-z]+)$/.exec(w))) quals.push(`non${m[1][0].toUpperCase()}${m[1].slice(1)}`.replace(/^non(Land|Creature|Artifact|Enchantment|Black|White|Blue|Red|Green|Token)$/, (x, y) => `non${y.toLowerCase()}`));
     else if (/^[a-z]+$/.test(w) && !KIND[w]) quals.push(w[0].toUpperCase() + w.slice(1));
@@ -230,6 +242,7 @@ export function countPhrase(phrase) {
   let p = phrase.trim().replace(/^the number of /, '').replace(/ of that type$/, ' of the chosen type');
   if (/^cards? in your hand$/.test(p)) return 'hand';
   if (/^your life total$/.test(p)) return 'life'; // Storm Herd
+  { const ca = /^colou?rs? among (.+)$/.exec(p); if (ca) { const f = ca[1] === 'permanents you control' ? 'permanent.you' : massFilter(ca[1]); return f ? `colorsAmong:${f}` : null; } } // Faeburrow Elder, Shinestriker
   if (/^the greatest power among creature cards in your graveyard$/.test(p)) return 'greatestPowerGrave'; // Carrion Grub
   { const g = /^the greatest power among (creatures you control|other creatures you control|creatures your opponents control)$/.exec(p); if (g) return `greatestPower:${{ 'creatures you control': 'creature.you', 'other creatures you control': 'creature.you.other', 'creatures your opponents control': 'creature.notYou' }[g[1]]}`; }
   if (/^(?:creature|permanent|artifact|land) sacrificed this way$/.test(p)) return 'sacrificedCount'; // Syphon Flesh
@@ -980,7 +993,8 @@ export function subjectOf(phrase) {
 }
 // "creature you control with flying", "nontoken Zombie you control", "Dragon", "creature an opponent
 // controls", "artifact creature you control with power 3 or greater" -> a filter, or null.
-export function filterOf(phrase) {
+export function filterOf(phrase) { return realTypes(filterOf0(phrase)); }
+function filterOf0(phrase) {
   let rest = phrase.trim();
   const quals = [];
   let m;
@@ -1065,7 +1079,7 @@ function conditionOf0(s) {
 
 // Static abilities: anthems and granted keywords, for your creatures or the equipped one.
 const GRANTABLE = '((?:plains|island|swamp|mountain|forest|desert)walk|skulk|cantBlock|attacksEachCombat|unblockable|flying|haste|vigilance|trample|lifelink|deathtouch|reach|menace|first strike|double strike|indestructible|hexproof|shroud|melee|myriad|evolve|prowess|ward \\{\\d+\\})';
-export const SINGULAR = (w) => ({ Elves: 'Elf', Dwarves: 'Dwarf', Wolves: 'Wolf', Werewolves: 'Werewolf', Thieves: 'Thief', Mice: 'Mouse', Octopi: 'Octopus', Harpies: 'Harpy', Allies: 'Ally', Fungi: 'Fungus', Sphinxes: 'Sphinx', Foxes: 'Fox', Lynxes: 'Lynx', Mercenaries: 'Mercenary', Homunculi: 'Homunculus', Djinn: 'Djinn', Phoenixes: 'Phoenix' }[w] || w.replace(/s$/, ''));
+export const SINGULAR = (w) => ({ Plains: 'Plains', Heroes: 'Hero', Armies: 'Army', Octopuses: 'Octopus', Oxen: 'Ox', Loci: 'Locus', Mummies: 'Mummy', Spies: 'Spy', Ponies: 'Pony', Fishes: 'Fish', Elves: 'Elf', Dwarves: 'Dwarf', Wolves: 'Wolf', Werewolves: 'Werewolf', Thieves: 'Thief', Mice: 'Mouse', Octopi: 'Octopus', Harpies: 'Harpy', Allies: 'Ally', Fungi: 'Fungus', Sphinxes: 'Sphinx', Foxes: 'Fox', Lynxes: 'Lynx', Mercenaries: 'Mercenary', Homunculi: 'Homunculus', Djinn: 'Djinn', Phoenixes: 'Phoenix' }[w] || w.replace(/s$/, ''));
 // A granted ability in quotes: "Enchanted land has "{T}: Add one mana of any color."", "Sliver creatures you
 // control have "Whenever this creature …"", "Equipped creature gets +1/+1 and has "{T}: …"", "All Slivers have
 // "{2}: Regenerate this permanent."". A mana ability (grantMana), an activated ability (grantActivated) or a
@@ -1201,10 +1215,11 @@ export function staticLine(line) {
   if (m && !COLOR[m[1].toLowerCase()]) return staticBits([m[2], m[3]], `creature.${m[1]}`);
   m = /^(Other )?[Cc]reatures you control with (flying|haste|vigilance|trample|lifelink|deathtouch|reach|menace|first strike|defender) (get [+-]\d+\/[+-]\d+|have .+?)(?: and (have .+?))?\.$/.exec(line);
   if (m) return staticBits([m[3], m[4]], ['creature', 'you', m[1] ? 'other' : null, m[2]].filter(Boolean).join('.'));
-  m = /^(Other )?(?:([A-Z][a-z]+|artifact|enchantment|legendary|nontoken|token|white|blue|black|red|green) )?[Cc]reatures you control (get [+-]\d+\/[+-]\d+|have .+?)(?: and (have .+?))?\.$/.exec(line);
+  m = /^(Other )?(?:([A-Z][a-z]+|enchanted|equipped|artifact|enchantment|legendary|nontoken|token|white|blue|black|red|green) )?[Cc]reatures you control (get [+-]\d+\/[+-]\d+|have .+?)(?: and (have .+?))?\.$/.exec(line);
   if (m?.[2]) m[2] = m[2][0].toUpperCase() + m[2].slice(1);
   let filter;
   if (m && m[2] && /^(Nontoken|Token|Commander|Legendary|Nonlegendary|Attacking|Tapped|Untapped)$/.test(m[2])) return null;
+  if (m && m[2] && /^(Enchanted|Equipped)$/.test(m[2])) m[2] = m[2] === 'Enchanted' ? 'isEnchanted' : 'isEquipped'; // Syr Armont
   if (m) filter = ['creature', 'you', m[1] ? 'other' : null, m[2] && !COLOR[m[2].toLowerCase()] ? m[2] : m[2] ? m[2].toLowerCase() : null].filter(Boolean).join('.');
   else if ((m = /^()()(Equipped|Enchanted) creature (gets [+-]\d+\/[+-]\d+|has .+?)(?: and (has .+?))?\.$/.exec(line))) { filter = `creature.${m[3].toLowerCase()}`; m = [m[0], m[1], m[2], m[4], m[5]]; }
   else return null;
@@ -1456,7 +1471,28 @@ function draftSaga(card) {
 export function draftScript(card) {
   const was = xFromCost;
   xFromCost = /\{X\}/.test(card?.cost || '') || /^As an additional cost to cast (?:~|this spell), pay X life\.$/m.test(card?.text || '');
-  try { return draftScriptX(card); } finally { xFromCost = was; }
+  try { return typesChecked(draftScriptX(card)); } finally { xFromCost = was; }
+}
+// After drafting: an ability whose filter names a made-up type (a phrase misread as "Those", "Nonblack" …) goes back
+// to the manual lines; anything else with one, a spell's text included, leaves the card undrafted.
+const FILTER_KEYS = /^(filter|target|target2|who|control|controlNone|forEach|to|sacrificeCost|selfIs|blockerCant)$/;
+function badFilter(v) {
+  if (!v || typeof v !== 'object') return false;
+  return Object.entries(v).some(([k, x]) => (typeof x === 'string' && FILTER_KEYS.test(k) && /^(all:)?(creature|artifact|enchantment|land|permanent|card|spell|planeswalker)\b/.test(x) && realTypes(x.replace(/^all:/, '')) == null) || (typeof x === 'object' && badFilter(x)));
+}
+function typesChecked(script) {
+  if (!script || !badFilter(script)) return script;
+  const out = { ...script }, manual = [...(script.manual || [])];
+  for (const k of Object.keys(out)) {
+    if (k === 'manual') continue;
+    if (Array.isArray(out[k]) && out[k].every((e) => typeof e?.text === 'string')) {
+      const keep = out[k].filter((e) => !badFilter(e));
+      for (const e of out[k]) if (badFilter(e)) manual.push(e.text);
+      if (keep.length) out[k] = keep; else delete out[k];
+    } else if (badFilter({ [k]: out[k] }) || (out[k] && typeof out[k] === 'object' && badFilter(out[k]))) return null;
+  }
+  if (!['static', 'activated', 'triggers', 'spell', 'replacements'].some((k) => out[k])) return null;
+  return { ...out, status: 'partial', manual };
 }
 function draftScriptX(card) {
   // a Class (layout 'class', or a custom card typed so): its levels (drafter-abilities.js)
@@ -1468,6 +1504,7 @@ function draftScriptX(card) {
   if (SKIP_TYPES.test(type)) return null;
   const name = card.name;
   DRAFT_NAME = name;
+  DRAFT_TYPE = type;
   const short = name.split(/,| of | the /)[0];
   const first0 = /\bLegendary\b/.test(String(card.type || '')) && !/,/.test(name) ? name.split(' ')[0] : null;
   const first = first0 && first0.length > 3 && first0 !== short && /^[A-Z][\p{L}'-]+$/u.test(first0) && !new RegExp(`\\b${first0}\\b`).test(type.split('—')[1] || '') ? first0 : null; // not a subtype on its own type line (Sliver Hivelord: "Sliver creatures")
