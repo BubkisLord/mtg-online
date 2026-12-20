@@ -18,6 +18,7 @@ import { putCounters } from './counters.js';
 import { staticsOf } from './statics.js';
 import { dealDamage } from './effects.js';
 import { drawCards } from './zones.js';
+import { copySpellFor } from './demonstrate.js';
 
 const COMBAT = new Set(['combat', 'attackers', 'blockers', 'firstStrike', 'damage', 'endCombat']);
 const CARD_TYPES = ['Artifact', 'Battle', 'Creature', 'Enchantment', 'Instant', 'Kindred', 'Land', 'Planeswalker', 'Sorcery'];
@@ -177,6 +178,24 @@ export function abilityEffects(effects) { EFFECTS_REF = effects; return {
     if (!o || o.zone !== 'battlefield') return null;
     o.addTypes = [...new Set([...(o.addTypes || []), ...types])];
     return `${game.cardName(o)} is ${/^[AEIOU]/.test(types[0]) ? 'an' : 'a'} ${types.join(' ')} in addition to its other types`;
+  },
+  // "Return target creature card from your graveyard to the battlefield. You gain life equal to that creature's
+  // toughness." (Cleric Class level 3)
+  reanimateGainToughness(game, ctx) {
+    const o = game.objects.get(ctx.targets?.[0]);
+    if (!o || o.zone !== 'graveyard') return null;
+    const { obj } = moveObject(game, o, 'battlefield', { by: null, quiet: true, controller: ctx.controller });
+    if (!obj) return null;
+    const n = Math.max(0, characteristics(game, obj).toughness || 0);
+    const gain = n ? EFFECTS_REF.gainLife(game, ctx, n, {}) : null;
+    return [`returned ${game.cardName(obj)} to the battlefield`, gain].filter(Boolean).join('; ');
+  },
+  // "Copy target instant or sorcery spell you control. You may choose new targets for the copy." (Nivix Guildmage)
+  copyTargetSpell(game, ctx) {
+    const spell = game.objects.get(ctx.targets?.[0]);
+    if (!spell || spell.zone !== 'stack') return 'its target is gone';
+    copySpellFor(game, spell, game.playerById(ctx.controller));
+    return `copied ${game.cardName(spell)}`;
   },
   // Phthisis: "Destroy target creature. Its controller loses life equal to its power plus its toughness."
   destroyLosePT(game, ctx) {

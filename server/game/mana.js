@@ -309,6 +309,13 @@ export function manaAbilitiesOf(game, o) {
       if (game.zones.battlefield.some((u) => { const x = game.objects.get(u); return x.controller === o.controller && characteristics(game, x).creature && (characteristics(game, x).power || 0) >= Number(insteadIf[1]); })) choices = [insteadIf[2].match(/[WUBRGC]/g)];
       a = { ...a, extra: '' };
     }
+    // Urza's lands: "If you control an Urza's Power-Plant and an Urza's Tower, add {C}{C} instead." (by name)
+    const insteadNames = /^If you control an? (.+?) and an? (.+?), add ((?:\{[WUBRGC]\})+) instead\.$/.exec(a.extra || '');
+    if (insteadNames) {
+      const has = (n) => game.zones.battlefield.some((u) => { const x = game.objects.get(u); return x.controller === o.controller && game.cardName(x).replace(/-/g, ' ') === n.replace(/-/g, ' '); });
+      if (has(insteadNames[1]) && has(insteadNames[2])) choices = [insteadNames[3].match(/[WUBRGC]/g)];
+      a = { ...a, extra: '' };
+    }
     if (choices?.perCounter) { const n = o.counters?.[choices.perCounter] || 0; choices = n ? [Array(n).fill(choices.sym)] : []; }
     if (choices?.chosen) choices = [...new Set([...choices.chosen, ...(o.chosenColor ? [o.chosenColor] : [])])].map((c) => [c]);
     if (choices === 'identity') {

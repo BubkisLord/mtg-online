@@ -4,7 +4,7 @@
 // manual. Each template has a test (test/drafter.test.js); a drafted script carries `drafted: true`.
 //
 //   draftScript(card) -> script | null
-import { abilityStatic, abilityActivated, abilitySentence } from './drafter-abilities.js';
+import { abilityStatic, abilityActivated, abilitySentence, draftClass } from './drafter-abilities.js';
 import { KEYWORDS } from './keywords.js';
 import { parseManaAbilities, isFilterLine, spendOnly } from '../game/mana.js';
 import { TOKENS } from './tokens.js';
@@ -21,7 +21,7 @@ export const MANA_LINE = (line) => {
   const l = stripReminder(line);
   if (isFilterLine(l)) return true; // signets and filter lands: mana.js
   const ab = parseManaAbilities(l);
-  if (ab.length === 1 && (!ab[0].extra || spendOnly(ab[0].extra) || /^If you control a creature with power \d+ or greater, add (?:\{[WUBRGC]\})+ instead\.$|deals \d+ damage to you\.?$|^Activate only if you control \w+ or more lands\.?$|^Activate only if you control an? (?:artifact|creature|enchantment|[A-Z][a-z]+)\.?$|^Activate only if this land entered this turn or if you control a basic land\.?$/i.test(ab[0].extra))) return true;
+  if (ab.length === 1 && (!ab[0].extra || spendOnly(ab[0].extra) || /^If you control a creature with power \d+ or greater, add (?:\{[WUBRGC]\})+ instead\.$|^If you control an? [A-Z][^.]+? and an? [A-Z][^.]+?, add (?:\{[WUBRGC]\})+ instead\.$|deals \d+ damage to you\.?$|^Activate only if you control \w+ or more lands\.?$|^Activate only if you control an? (?:artifact|creature|enchantment|[A-Z][a-z]+)\.?$|^Activate only if this land entered this turn or if you control a basic land\.?$/i.test(ab[0].extra))) return true;
   return /^\{T\}: Add (\{[WUBRGC]\})+( or \{[WUBRGC]\})*\.$/.test(l) || /^\{T\}: Add (\{[WUBRGC]\}, )*\{[WUBRGC]\},? or \{[WUBRGC]\}\.$/.test(l);
 };
 
@@ -57,6 +57,7 @@ export function targetPhrase(s) {
   const quals = [];
   // "with power 4 or greater", "with mana value 3 or less", "with no counters on it"
   let q;
+  if ((q = /^(.+?) that entered (?:the battlefield )?this turn$/.exec(rest))) { rest = q[1]; quals.push('enteredThisTurn'); } // Ruins of Oran-Rief
   if ((q = /^(.+?) with (power|toughness|mana value) (\d+) or (greater|less)$/.exec(rest))) { rest = q[1]; quals.push(`${{ power: 'power', toughness: 'tough', 'mana value': 'mv' }[q[2]]}${q[4] === 'less' ? 'Le' : ''}${q[3]}`); }
   else if ((q = /^(.+?) with mana value (\d+)$/.exec(rest))) { rest = q[1]; quals.push(`mvEq${q[2]}`); } // Spell Snare
   else if ((q = /^(.+?) with no counters on it$/.exec(rest))) { rest = q[1]; quals.push('noCounters'); }
@@ -95,7 +96,8 @@ export function targetPhrase(s) {
   for (const w of words) {
     if (w === 'tapped' || w === 'untapped' || w === 'attacking') quals.push(w);
     else if (w === 'snow') quals.push('Snow'); // "target snow land"
-    else if (w === 'monocolored' || w === 'multicolored' || w === 'colorless') quals.push(w); // "target monocolored permanent" (Vanishing Verse)
+    else if (w === 'monocolored' || w === 'multicolored' || w === 'colorless') quals.push(w);
+    else if (w === 'legendary') quals.push('Legendary'); // "target legendary creature" (Tyrite Sanctum) // "target monocolored permanent" (Vanishing Verse)
     else if (w === 'equipped' || w === 'enchanted') quals.push(w === 'equipped' ? 'isEquipped' : 'isEnchanted'); // "target attacking equipped creature"
     else if (COLOR[w]) quals.push(w);
     else if (/^non(black|white|blue|red|green|land|creature|artifact|legendary)$/.test(w)) quals.push(w);
@@ -769,6 +771,8 @@ export function partOf(text, ctx0 = {}) {
     (all, k, one, rest) => `DIG ${num(k)} hand ${/graveyard/.test(rest) ? 'graveyard' : /any order/.test(rest) ? 'anyOrder' : 'bottom'} ${/^one$/i.test(one) ? 'ONE' : /^up to/i.test(one) ? 'UPTO2' : `EXACT${num(one)}`} :: `);
   // Ram Through: the trample rider joins the bite (drafter-abilities.js); Skull Raid: the "difference" draw joins the discard
   body = body.replace(/^(Target creature you control deals damage equal to its power to target (?:creature|creature or planeswalker) you don't control)\. If the creature you control has trample, excess damage is dealt to (?:that creature's|that permanent's|its) controller instead$/, '$1 TRAMPLEEXCESS');
+  body = body.replace(/^Copy (target instant or sorcery spell(?: you control)?)\. You may choose new targets for the copy$/, 'COPYSPELL $1'); // Nivix Guildmage, Mirrorpool
+  body = body.replace(/^Return target creature card from your graveyard to the battlefield\. You gain life equal to (?:that creature's|its) toughness$/, 'REANIMATEGAINTOUGH'); // Cleric Class level 3
   body = body.replace(/^Destroy target creature\. Its controller loses life equal to its power plus its toughness$/, 'Destroy target creature LOSEPT'); // Phthisis
   body = body.replace(/^(~ deals \d+ damage to target creature)\. Excess damage is dealt to that creature's controller instead$/, '$1 EXCESSCONTROLLER'); // Pigment Storm
   body = body.replace(/^(Each (?:other player|opponent) discards a card)\. You draw a card for each card discarded this way$/, '$1 SYPHON'); // Syphon Mind
@@ -1441,6 +1445,8 @@ export function draftScript(card) {
   try { return draftScriptX(card); } finally { xFromCost = was; }
 }
 function draftScriptX(card) {
+  // a Class (layout 'class', or a custom card typed so): its levels (drafter-abilities.js)
+  if (card && !card.faces?.length && (card.layout === 'class' || card.layout === 'normal') && /\bClass\b/.test(String(card.type || '')) && /: Level \d$/m.test(card.text || '')) return draftClass({ ...card, layout: 'normal' }, draftScriptX);
   if (!card || !['normal', 'saga'].includes(card.layout) || card.faces?.length > 1) return null;
   if (/\bSpacecraft\b/.test(card.type || '') && /^Station\b/m.test(card.text || '')) return draftStation(card);
   if (/\bSaga\b/.test(card.type || '') && /^I — /m.test(card.text || '')) return draftSaga(card);

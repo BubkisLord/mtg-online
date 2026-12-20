@@ -263,6 +263,8 @@ export function abilityActivated(line, name) {
     extra.exileGraveCost = { filter: `card${k ? `.${k}` : ''}`, n, label: `${k ? `${k} ` : ''}card${n > 1 ? 's' : ''}` };
     l = l.replace(xg[0], '');
   }
+  // "{2}, {T}, Discard your hand: Draw a card for each creature you control." (Slate of Ancestry): the whole hand as the cost
+  if (/, Discard your hand(?=:)/.test(l)) { extra.discardHandCost = true; l = l.replace(/, Discard your hand(?=:)/, ''); }
   // "Discard a card: This creature gains hexproof until end of turn. Tap it." (Prognostic Sphinx): the discard is the whole cost
   const dc = /^Discard a card: (.+)$/.exec(l);
   if (dc) { const part = partOf(dc[1].replace(/\bthis creature\b/gi, '~')); return part && !part.may ? { cost: '', discardCost: true, ...part, ...extra, text: line.replace(/~/g, name) } : null; }
@@ -353,6 +355,7 @@ export function abilitySentence(s, ctx = {}) {
     const k = m[1] === 'Destroy' ? 'destroyAll' : 'exileAll', o = m[2] ? '.other' : '';
     return { effects: [{ oneOf: { prompt: `${m[1].toLowerCase()} each ${o ? 'other ' : ''}creature with odd or even mana value?`, options: ['Odd', 'Even'].map((q) => ({ label: q, do: [{ [k]: { filter: `creature${o}.mv${q}` } }] })) } }] };
   }
+  if (s === 'REANIMATEGAINTOUGH') return { target: { filter: 'card.creature.yourGraveyard' }, effects: [{ reanimateGainToughness: true }] };
   // "Destroy target creature. Its controller loses life equal to its power plus its toughness." (Phthisis; joined in drafter.js)
   if (/^Destroy target creature LOSEPT$/.test(s)) return { target: { filter: 'creature' }, effects: [{ destroyLosePT: true }] };
   // "~ deals 5 damage to target creature. Excess damage is dealt to that creature's controller instead." (Pigment Storm)
@@ -383,6 +386,18 @@ export function abilitySentence(s, ctx = {}) {
   if ((m = /^(Draw a card|You gain \d+ life|Scry \d+) if (you control an? [a-z]+)$/.exec(s)) && conditionOf(m[2])) { const r = sentence(m[1], ctx); return r && !r.target ? { effects: r.effects.map((e) => ({ ...e, onlyIf: conditionOf(m[2]) })) } : null; }
   // "Each opponent loses X life, where X is the number of creatures with defender you control." (Blight Pile)
   if ((m = /^(.+), where X is the number of creatures with ([a-z]+) you control$/.exec(s))) return sentence(`${m[1]}, where X is the number of creatures you control with ${m[2]}`, ctx);
+  // "Copy target instant or sorcery spell you control. You may choose new targets for the copy." (joined in drafter.js)
+  if ((m = /^COPYSPELL target instant or sorcery spell( you control)?$/.exec(s))) return { target: { filter: `spell.instantOrSorcery${m[1] ? '.you' : ''}` }, effects: [{ copyTargetSpell: true }] };
+  // "Return target Dinosaur card from your graveyard to your hand." (Atzocan Seer)
+  if ((m = /^Return target ([A-Z][a-z]+) card from your graveyard to your hand$/.exec(s))) return { target: { filter: `card.${m[1]}.yourGraveyard` }, effects: [{ toHand: true }] };
+  // "This creature gains your choice of reach, trample, or haste until end of turn." (Shifting Ceratops)
+  if ((m = /^(?:~|This creature) gains your choice of ([a-z ]+?), ([a-z ]+?),? or ([a-z ]+) until end of turn$/.exec(s))) return { effects: [{ oneOf: { prompt: 'which ability does it gain until end of turn?', options: [m[1], m[2], m[3]].map((k) => ({ label: cap(k), do: [{ grantKeyword: k, to: 'self' }] })) } }] };
+  // "Target legendary creature becomes a God in addition to its other types." (Tyrite Sanctum)
+  if ((m = /^(target [^.]+?) becomes an? ([A-Z][a-z]+) in addition to its other types$/i.exec(s))) { const t = targetPhrase(m[1]); return t && !t.upTo && !t.count ? { target: t, effects: [{ addTypesTarget: [m[2]] }] } : null; }
+  // "Creatures you control have base power and toughness X/X until end of turn, where X is the number of cards in your hand." (Jolrael)
+  if ((m = /^([Cc]reatures you control|~) (?:has|have) base power and toughness X\/X(?: until end of turn)?, where X is (?:the number of )?(.+?)(?: until end of turn)?$/.exec(s))) { const c = countPhrase(m[2]); return c ? { effects: [{ basePt: [{ forEach: c, times: 1 }, { forEach: c, times: 1 }], to: m[1] === '~' ? 'self' : 'all:creature.you' }] } : null; }
+  // "Each Elf creature you control has base power and toughness 5/5 and becomes a Dinosaur in addition to its other creature types until end of turn." (Allosaurus Shepherd)
+  if ((m = /^(?:Until end of turn, )?[Ee]ach ([A-Z][a-z]+) creature you control has base power and toughness (\d+)\/(\d+) and becomes an? ([A-Z][a-z]+) in addition to its other creature types(?: until end of turn)?$/.exec(s))) return { effects: [{ basePt: [Number(m[2]), Number(m[3])], to: `all:creature.you.${m[1]}` }, { addTypeEot: m[4], to: `all:creature.you.${m[1]}` }] };
   // "Destroy all creatures that aren't enchanted." (Winds of Rath)
   if (/^Destroy all creatures that aren't enchanted$/.test(s)) return { effects: [{ destroyAll: { filter: 'creature.notEnchanted' } }] };
   // "Draw a card if that creature has a +1/+1 counter on it." (Oblivion's Hunger)
@@ -476,4 +491,51 @@ function blockerList(p) {
     else return null;
   }
   return out.length ? out : null;
+}
+
+// A Class (rule 716): "{1}{R}: Level 2" lines split the text into levels. Each level's lines are drafted on their
+// own and run only from that level on (`if: { level: n }`, read by triggers.js); each "Level N" is a sorcery-speed
+// ability usable at level N−1 (effects-decks.js levelUp), and a level's "When this Class becomes level N, …" runs
+// as part of it. `draft` is drafter.js's draftScript. -> a script, or null when no Level line is found.
+export function draftClass(card, draft) {
+  const raw = String(card.text || '').split('\n').map((l) => l.trim()).filter((l) => l && !/^\(Gain the next level/.test(l));
+  if (!raw.some((l) => /^(?:\{[^}]+\})+: Level \d$/.test(l))) return null;
+  const levels = [{ n: 1, cost: null, lines: [], on: [] }];
+  for (const l of raw) {
+    const lv = /^((?:\{[^}]+\})+): Level (\d)$/.exec(l);
+    if (lv) { levels.push({ n: Number(lv[2]), cost: lv[1], lines: [], on: [] }); continue; }
+    const cur = levels.at(-1);
+    const be = /^When (?:this Class|~) becomes level (\d), (.+)$/.exec(l);
+    if (be && Number(be[1]) === cur.n) cur.on.push(be[2]); else cur.lines.push(l);
+  }
+  const script = { status: 'full', drafted: true };
+  const manual = [];
+  const gate = (x, n) => (n > 1 ? { ...x, if: x.if ? [].concat(x.if, { level: n }) : { level: n } } : x);
+  for (const lv of levels) {
+    if (lv.lines.length) {
+      const d = draft({ ...card, type: String(card.type || '').replace(/\s*—\s*Class$/, '').replace(/\bClass\b/, ''), text: lv.lines.join('\n').replace(/\bthis Class\b/g, 'this enchantment') });
+      if (!d) manual.push(...lv.lines);
+      else {
+        for (const k of Object.keys(d)) {
+          if (['status', 'drafted', 'manual'].includes(k)) continue;
+          if (k === 'static' || k === 'triggers' || k === 'activated') (script[k] ||= []).push(...d[k].map((x) => gate(x, lv.n)));
+          else if (lv.n === 1 && !(k in script)) script[k] = d[k];
+          else { manual.push(...lv.lines); break; }
+        }
+        if (d.manual) manual.push(...d.manual);
+      }
+    }
+    if (lv.n === 1) continue;
+    let extra = { do: [] };
+    if (lv.on.length) {
+      const part = partOf(`${cap(lv.on.join(' '))}`.replace(/\bthis Class\b/g, '~'));
+      if (!part || part.may) { manual.push(...lv.on.map((x) => `When this Class becomes level ${lv.n}, ${x}`)); extra = null; }
+      else extra = part;
+    }
+    const { do: more = [], ...rest } = extra || { do: [] };
+    if (rest.target && rest.upTo == null) rest.upTo = 1; // the level is gained even with nothing to target
+    (script.activated ||= []).push({ cost: lv.cost, speed: 'sorcery', activeIf: { levelIs: lv.n - 1 }, activeIfText: lv.n === 2 ? 'it is already level 2 or higher' : `it needs to be level ${lv.n - 1}`, ...rest, text: `${lv.cost}: Level ${lv.n}${lv.on.length && extra ? ` (when it becomes level ${lv.n}: ${lv.on.join(' ')})` : ''}`, do: [{ levelUp: lv.n }, ...more] });
+  }
+  if (manual.length) { script.status = 'partial'; script.manual = manual; }
+  return script;
 }
