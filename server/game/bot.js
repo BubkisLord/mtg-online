@@ -46,7 +46,7 @@ const mv = (st, o) => st.cards[o.card]?.mv ?? 0;
 const battlefield = (st, pid) => st.zones.battlefield.map((u) => st.objects[u]).filter((o) => o && o.controller === pid);
 
 function canAttack(st, o) {
-  return isCreature(st, o) && !o.tapped && !o.attacking && !has(st, o, 'defender') && !has(st, o, 'cantattack') && (!o.summoningSick || has(st, o, 'haste'));
+  return isCreature(st, o) && !o.tapped && !o.attacking && !o.live?.attackBlocked && !has(st, o, 'defender') && !has(st, o, 'cantattack') && (!o.summoningSick || has(st, o, 'haste'));
 }
 // Could this creature block that attacker? (flying needs flying or reach)
 // (fear: artifact or black; intimidate: artifact or a shared colour; can't be blocked at all)

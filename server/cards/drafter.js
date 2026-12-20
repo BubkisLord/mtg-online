@@ -21,7 +21,7 @@ export const MANA_LINE = (line) => {
   const l = stripReminder(line);
   if (isFilterLine(l)) return true; // signets and filter lands: mana.js
   const ab = parseManaAbilities(l);
-  if (ab.length === 1 && (!ab[0].extra || spendOnly(ab[0].extra) || /deals \d+ damage to you\.?$|^Activate only if you control \w+ or more lands\.?$|^Activate only if you control an? (?:artifact|creature|enchantment|[A-Z][a-z]+)\.?$|^Activate only if this land entered this turn or if you control a basic land\.?$/i.test(ab[0].extra))) return true;
+  if (ab.length === 1 && (!ab[0].extra || spendOnly(ab[0].extra) || /^If you control a creature with power \d+ or greater, add (?:\{[WUBRGC]\})+ instead\.$|deals \d+ damage to you\.?$|^Activate only if you control \w+ or more lands\.?$|^Activate only if you control an? (?:artifact|creature|enchantment|[A-Z][a-z]+)\.?$|^Activate only if this land entered this turn or if you control a basic land\.?$/i.test(ab[0].extra))) return true;
   return /^\{T\}: Add (\{[WUBRGC]\})+( or \{[WUBRGC]\})*\.$/.test(l) || /^\{T\}: Add (\{[WUBRGC]\}, )*\{[WUBRGC]\},? or \{[WUBRGC]\}\.$/.test(l);
 };
 
@@ -227,6 +227,9 @@ export function countPhrase(phrase) {
   if (/^cards? in your hand$/.test(p)) return 'hand';
   if (/^instant and(?:\/or)? sorcery cards in your graveyard$/.test(p)) return 'card.yourGraveyard.instantOrSorcery';
   if (/^opponents? you have$/.test(p)) return 'opponents';
+  if (/^cards you've drawn this turn$/.test(p)) return 'cardsDrawnThisTurn';
+  if (/^instant and sorcery cards you own in exile and in your graveyard$/.test(p)) return 'ability:spellsExileGrave'; // Crackling Drake (abilities.js)
+  if (/^instant and sorcery cards you own in exile and in your graveyard$/.test(p)) return 'ability:spellsExileGrave'; // Crackling Drake (abilities.js)
   // "for each +1/+1 counter on ~" (Hangarback Walker; as it last existed when it has died)
   let sc = /^((?:[+-]\d\/[+-]\d)|[a-z]+) counters? on ~$/.exec(p);
   if (sc) return `selfCounters:${sc[1]}`;
@@ -1269,6 +1272,7 @@ const CLONE_WHAT = {
   'any creature on the battlefield': 'creature', 'any artifact or creature on the battlefield': 'artifact|creature',
   'a creature you control': 'creature.you', 'a creature or planeswalker you control': 'creature|planeswalker.you',
   'a permanent you control': 'permanent.you', 'any artifact on the battlefield': 'artifact', 'any enchantment on the battlefield': 'enchantment',
+  'any Equipment on the battlefield': 'artifact.Equipment', // Masterwork of Ingenuity
 };
 function cloneOf(what, except) {
   let filter = CLONE_WHAT[what];
@@ -1684,7 +1688,7 @@ function draftScriptX(card) {
     if (!spell && (m = grantedLine(line, name))) { (script.static ||= []).push(...m); did = true; continue; }
     if (!spell && (m = staticLine(line))) { (script.static ||= []).push(...m); did = true; continue; }
     if (!spell && (m = activatedLine(line, name))) { (script.activated ||= []).push(m); did = true; continue; }
-    if (!spell && !TRIGGER.test(line) && (m = abilityStatic(line))) { (script.static ||= []).push(...m); did = true; continue; } // drafter-abilities.js
+    if (!spell && !TRIGGER.test(line) && (m = abilityStatic(line))) { if (m.script) Object.assign(script, m.script); else (script.static ||= []).push(...m); did = true; continue; } // drafter-abilities.js
     if (!spell && !TRIGGER.test(line) && (m = abilityActivated(line, name))) { (script.activated ||= []).push(m); did = true; continue; }
     // lane B (drafter-triggers.js): "When you cycle this card, …" (added to the cycling ability)
     if (!spell && !script.cycled && (m = cycledLine(line))) { script.cycled = m; did = true; continue; }

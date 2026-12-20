@@ -4,7 +4,7 @@
 // abilitySentence() for one sentence of an effect before its own templates.
 //
 // Engine pieces for what these produce are in game/abilities.js.
-import { staticLine, staticBits, activatedLine, sentence, filterOf, massFilter, countPhrase, conditionOf, SINGULAR } from './drafter.js';
+import { staticLine, staticBits, activatedLine, sentence, partOf, filterOf, massFilter, countPhrase, conditionOf, SINGULAR } from './drafter.js';
 
 const NUMW = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
 const num = (w) => (/^\d+$/.test(w) ? Number(w) : NUMW[String(w).toLowerCase()]);
@@ -56,7 +56,7 @@ export function abilityStatic(line) {
   // "Skeletons you control and other Zombies you control get +1/+1 and have deathtouch." (Death Baron)
   if ((m = /^([A-Z][a-z]+) you control and (other )?([A-Z][a-z]+) you control (get [+-]\d+\/[+-]\d+|have .+?)(?: and (have .+?))?\.$/.exec(line))) {
     const a = staticBits([m[4], m[5]], `creature.you.${SINGULAR(m[1])}`);
-    const b = staticBits([m[4], m[5]], `creature.you.${SINGULAR(m[3])}.not${SINGULAR(m[1])}${m[2] ? '.other' : ''}`);
+    const b = staticBits([m[4], m[5]], `creature.you.${SINGULAR(m[3])}.non${SINGULAR(m[1])}${m[2] ? '.other' : ''}`);
     return a && b ? [...a, ...b] : null;
   }
   // "As long as ~ is equipped, it has haste", "As long as ~ is monstrous, it has hexproof and indestructible",
@@ -75,7 +75,7 @@ export function abilityStatic(line) {
   if ((m = /^As long as ([^,]+), (.+)$/.exec(line)) && !/^(it|~) /.test(m[2])) {
     const cond = abilityCondition(m[1]);
     const inner = cond && (staticLine(cap(m[2])) || abilityStatic(cap(m[2])));
-    if (inner) return inner.map((b) => ({ ...b, if: b.if ? [b.if, cond] : cond }));
+    if (inner && !inner.script) return inner.map((b) => ({ ...b, if: b.if ? [b.if, cond] : cond }));
   }
   // "As long as equipped creature is legendary, it has hexproof." (Champion's Helm)
   if ((m = /^As long as (equipped|enchanted) creature is (legendary|attacking|tapped|untapped), it (has .+?|gets [+-]\d+\/[+-]\d+)\.$/.exec(line))) return staticBits([m[3].replace(/^has/, 'have').replace(/^gets/, 'get')], `creature.${m[1]}.${SELF_IS[m[2]]}`);
@@ -109,6 +109,46 @@ export function abilityStatic(line) {
   }
   // "Enchanted creature can't be the target of spells or abilities your opponents control." (Shielding Plax)
   if ((m = /^(Equipped|Enchanted) creature can't be the target of spells or abilities your opponents control\.$/.exec(line))) return [{ grant: ['hexproof'], filter: `creature.${m[1].toLowerCase()}` }];
+  // "~'s power is equal to the total number of instant and sorcery cards you own in exile and in your graveyard." (Crackling Drake)
+  if ((m = /^~'s (power and toughness are each|power is) equal to the total number of (.+)\.$/.exec(line)) && countPhrase(m[2])) return { script: { cdaPt: { count: countPhrase(m[2]), ...(/^power is/.test(m[1]) && { powerOnly: true }) } } };
+  // "Artifacts you control have shroud", "Lands you control have hexproof": a kind other than creatures
+  if ((m = /^(Artifacts|Enchantments|Lands|Permanents|Artifact creatures) you control (have .+?)\.$/.exec(line)) && !/ as long as /.test(line)) return staticBits([m[2]], `${{ Artifacts: 'artifact', Enchantments: 'enchantment', Lands: 'land', Permanents: 'permanent', 'Artifact creatures': 'creature.artifact' }[m[1]]}.you`);
+  // "Equipment you control have equip {0}" (Puresteel Paladin, with metalcraft's "as long as" read below)
+  if (line === 'Equipment you control have equip {0}.') return [{ equipFree: true }];
+  // "Enchanted creature gets -2/-2. It gets -5/-5 instead as long as you've completed a dungeon." (Precipitous Drop)
+  if ((m = /^(Enchanted|Equipped) creature gets ([+-]\d+)\/([+-]\d+)\. It gets ([+-]\d+)\/([+-]\d+) instead as long as (.+)\.$/.exec(line))) {
+    const cond = abilityCondition(m[6]);
+    if (!cond) return null;
+    const filter = `creature.${m[1].toLowerCase()}`;
+    return [{ anthem: [Number(m[2]), Number(m[3])], filter, if: { ability: { not: cond } } }, { anthem: [Number(m[4]), Number(m[5])], filter, if: cond }];
+  }
+  // "Other Elf creatures you control get +1/+1 for each +1/+1 counter on ~" (Joraga Warcaller)
+  if ((m = /^(Other )?([A-Z][a-z]+) creatures you control get ([+-]\d+)\/([+-]\d+) for each (.+)\.$/.exec(line)) && countPhrase(m[5])) {
+    const c = countPhrase(m[5]);
+    return [{ anthem: [{ forEach: c, times: Number(m[3]) }, { forEach: c, times: Number(m[4]) }], filter: ['creature', 'you', m[1] ? 'other' : null, SINGULAR(m[2])].filter(Boolean).join('.') }];
+  }
+  // "Creatures you control get +X/+X, where X is the number of cards you've drawn this turn." (Knowledge Is Power)
+  if ((m = /^(.+?) (gets?) \+X\/\+(X|0), where X is (?:the number of )?(.+)\.$/.exec(line)) && countPhrase(m[4])) {
+    const c = countPhrase(m[4]);
+    const inner = staticLine(`${m[1]} ${m[2]} +1/+1.`);
+    if (!inner || inner.length !== 1 || !inner[0].anthem) return null;
+    return [{ ...inner[0], anthem: [{ forEach: c, times: 1 }, m[3] === 'X' ? { forEach: c, times: 1 } : 0] }];
+  }
+  // "You can't lose the game and your opponents can't win the game." (Platinum Angel)
+  if (line === "You can't lose the game and your opponents can't win the game.") return [{ cantLoseGame: true }];
+  // Token replacements: "If one or more tokens would be created, twice that many …" (Primal Vigor: everyone's),
+  // "If two or more tokens would be created under your control, twice that many …" (Adrix and Nev),
+  // "… instead create those tokens plus an additional Treasure token." (Xorn), "… instead create one of each." (Academy Manufactor)
+  if (line === 'If one or more tokens would be created, twice that many of those tokens are created instead.') return [{ tokensTwiceAll: true }];
+  if (line === 'If two or more tokens would be created under your control, twice that many of those tokens are created instead.') return [{ tokensTwiceMin: 2 }];
+  if (line === 'If you would create one or more Treasure tokens, instead create those tokens plus an additional Treasure token.') return [{ treasurePlusOne: true }];
+  if (line === 'If you would create a Clue, Food, or Treasure token, instead create one of each.') return [{ clueFoodTreasure: true }];
+  // "<anything a static reads> as long as <condition>." (Indomitable Archangel, Puresteel Paladin)
+  if ((m = /^(.+?) as long as (.+)\.$/.exec(line)) && !/^(As long as|~ )/.test(line)) {
+    const cond = abilityCondition(m[2]);
+    const inner = cond && (staticLine(`${m[1]}.`) || abilityStatic(`${m[1]}.`));
+    if (inner && !inner.script) return inner.map((b) => ({ ...b, if: b.if ? [b.if, cond] : cond }));
+  }
   return null;
 }
 
@@ -152,6 +192,18 @@ export function abilityActivated(line, name) {
     extra.less = { forEach: c, times: Number(less[1]) };
     l = l.slice(0, less.index);
   }
+  // "Discard a card: This creature gains hexproof until end of turn. Tap it." (Prognostic Sphinx): the discard is the whole cost
+  const dc = /^Discard a card: (.+)$/.exec(l);
+  if (dc) { const part = partOf(dc[1].replace(/\bthis creature\b/gi, '~')); return part && !part.may ? { cost: '', discardCost: true, ...part, ...extra, text: line.replace(/~/g, name) } : null; }
+  // "Exhaust — {6}: …": each exhaust ability only once (triggers.js)
+  const ex = /^Exhaust — (.+)$/.exec(l);
+  if (ex) { extra.exhaust = true; l = ex[1]; }
+  // "{G}: Exile target card from a graveyard. If it was a creature card, put a +1/+1 counter on ~ and you gain 1 life." (Scavenging Ooze)
+  const oz = /^([^:]+): Exile target card from a graveyard\. If it was a creature card, put a \+1\/\+1 counter on ~ and you gain (\d+) life\.$/.exec(l);
+  if (oz) {
+    const def = activatedLine(`${oz[1]}: Exile target card from a graveyard.`, name);
+    return def && { ...def, ...extra, do: [{ exileGraveCardIfCreature: { counter: 1, life: Number(oz[2]) } }], text: line.replace(/~/g, name) };
+  }
   if (l === line && !exileSelf) return null; // nothing here drafter.js didn't already try
   const def = activatedLine(l, name);
   if (!def) return null;
@@ -189,6 +241,16 @@ export function abilitySentence(s, ctx = {}) {
     if (!f) return null;
     return { effects: [{ addCounter: { n: num(m[1]), kind: m[2] }, to: `all:${f}.enteredThisTurn` }] };
   }
+  // "Creatures your opponents control attack this turn if able." (Bident of Thassa)
+  if (/^Creatures your opponents control attack this turn if able$/.test(s)) return { effects: [{ grantKeyword: 'attacksEachCombat', to: 'all:creature.notYou' }] };
+  // "Tap it." / "Untap it." after an effect on this creature (Prognostic Sphinx)
+  if ((m = /^(Tap|Untap) (it|~)$/.exec(s)) && (m[2] === '~' || (ctx.it ?? 'self') === 'self')) return { effects: [{ tap: m[1] === 'Tap', to: 'self' }] };
+  // "Search your library for a card named ~, put it onto the battlefield, then shuffle." (Elvish Clancaller)
+  if ((m = /^Search your library for a card named ~, (?:reveal it, )?put it (onto the battlefield( tapped)?|into your hand), then shuffle$/.exec(s))) return { effects: [{ searchNamedSelf: { to: m[1].startsWith('onto') ? 'battlefield' : 'hand', ...(m[2] && { tapped: true }) } }] };
+  // "Search your library for an Aura card and/or an Equipment card, reveal them, put them into your hand, then shuffle." (Axgard Armory)
+  if ((m = /^Search your library for an? ([A-Z][a-z]+) card and\/or an? ([A-Z][a-z]+) card, reveal them, put them into your hand, then shuffle$/.exec(s))) return { effects: [{ search: { type: m[1], to: 'hand' } }, { search: { type: m[2], to: 'hand' } }] };
+  // "Put a double strike counter on ~": a counter whose kind is two words
+  if ((m = /^Put (a|an|one|two|three) (double strike|first strike) counters? on (~|it)$/.exec(s)) && (m[3] === '~' || (ctx.it ?? 'self') === 'self')) return { effects: [{ addCounter: { n: num(m[1]), kind: m[2] }, to: 'self' }] };
   // "Prevent all combat damage that would be dealt by target attacking creature this turn." (Kor Haven)
   if ((m = /^Prevent all combat damage that would be dealt by target (attacking |blocking |attacking or blocking )?creature this turn$/.exec(s))) return { target: { filter: `creature${m[1] ? `.${m[1].trim() === 'attacking or blocking' ? 'attackingOrBlocking' : m[1].trim()}` : ''}` }, effects: [{ preventCombatFrom: true }] };
   return null;
