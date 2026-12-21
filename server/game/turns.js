@@ -97,6 +97,13 @@ export function beginPlay(game) {
   game.turn = { number: 1, active: game.firstPlayer, step: 'main1' };
   for (const p of game.players) { p.landsPlayed = 0; p.lastLife = p.life; p.lostLifeThisTurn = false; p.lifeLostThisTurn = 0; }
   game.emit('turn', { number: 1, active: game.firstPlayer, text: `Turn 1: ${game.playerName(game.firstPlayer)}.` });
+  // Leylines: "If this card is in your opening hand, you may begin the game with it on the battlefield." (always taken)
+  for (const p of game.players) for (const u of [...(game.zones.byPlayer[p.id]?.hand || [])]) {
+    const o = game.objects.get(u);
+    if (!/^If this card is in your opening hand, you may begin the game with it on the battlefield\.$/m.test(game.card(o?.card)?.text || '')) continue;
+    moveObject(game, o, 'battlefield', { by: p.id, quiet: true });
+    game.emit('note', { text: `${p.name} begins the game with ${game.card(o.card).name} on the battlefield.` }, { by: null, manual: false });
+  }
   if (game.mode.firstPlayerDraws) drawCards(game, game.firstPlayer, 1, { by: game.firstPlayer });
   // a restarted game (Karn Liberated, restart.js): the cards left in exile enter under Karn's controller's control
   if (game.restartKeep) { const { pid, uids } = game.restartKeep; delete game.restartKeep; for (const u of uids) { const o = game.objects.get(u); if (o?.zone === 'exile') moveObject(game, o, 'battlefield', { by: null, quiet: true, controller: pid }); } }
