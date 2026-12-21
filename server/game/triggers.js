@@ -208,8 +208,14 @@ function collectNow(game, ev, memo) {
   // (a trigger stamped with a turn, "until end of turn" (emblemThisTurn), acts only during that turn)
   const emblems = [];
   for (const p of game.players || []) for (const em of p.lost ? [] : p.emblems || []) for (const t of em.triggers || []) if (t.turn == null || t.turn === game.turn?.number) emblems.push({ x: { uid: null, controller: p.id, emblem: true }, card: em.card, t: { ...t, emblem: em.from } });
+  // cards in graveyards whose triggered abilities work from there ("Landfall — … you may return this card from your
+  // graveyard to the battlefield": Bloodghast; Nether Traitor), seen as their owner's, once per event
+  let graveCache = null;
+  const grave = () => graveCache ??= (game.players || []).flatMap((p) => zoneList(game, 'graveyard', p.id).map((u) => game.objects.get(u)))
+    .filter((g) => g && g.uid !== ev.newUid).map((g) => ({ o: { ...g, controller: g.owner }, ts: triggersOfCard(game, g.card, g.face || 0).filter((t) => t.fromGraveyard) })).filter((x) => x.ts.length);
   const each = (on, fn) => {
-    for (const o of field) for (const t of triggersOf(game, o)) if (t.on === on && fn(o, t)) add(o.uid, o.card, o.controller, t, ev);
+    for (const o of field) for (const t of triggersOf(game, o)) if (t.on === on && !t.fromGraveyard && fn(o, t)) add(o.uid, o.card, o.controller, t, ev);
+    for (const { o, ts } of grave()) for (const t of ts) if (t.on === on && on !== 'etb' && on !== 'youCastSpell' && fn(o, t)) add(o.uid, o.card, o.owner, t, ev);
     for (const e of emblems) if (e.t.on === on && fn(e.x, e.t)) add(null, e.card, e.x.controller, e.t, ev);
   };
   // "Whenever another Dragon you control enters", "Whenever equipped creature dies", "Whenever a
@@ -220,13 +226,14 @@ function collectNow(game, ev, memo) {
     for (const o of field) {
       if (o.uid === x.uid) continue; // its own triggers: below
       for (const t of triggersOf(game, o)) {
-        if (t.on !== on || !t.who) continue;
+        if (t.on !== on || !t.who || t.fromGraveyard) continue;
         const hit = t.who === 'equipped' || t.who === 'enchanted'
           ? (attached ? attached.includes(o.uid) : o.attachedTo === x.uid)
           : matches(game, t.who, x, { controller: o.controller, source: o.uid });
         if (hit) add(o.uid, o.card, o.controller, t, { ...ev, subject: x.uid, subjectController: x.controller });
       }
     }
+    if (on !== 'etb') for (const { o, ts } of grave()) for (const t of ts) if (t.on === on && t.who && !['equipped', 'enchanted'].includes(t.who) && matches(game, t.who, x, { controller: o.owner, source: o.uid })) add(o.uid, o.card, o.owner, t, { ...ev, subject: x.uid, subjectController: x.controller });
     for (const e of emblems) if (e.t.on === on && e.t.who && !['equipped', 'enchanted'].includes(e.t.who) && matches(game, e.t.who, x, { controller: e.x.controller, source: null })) add(null, e.card, e.x.controller, e.t, { ...ev, subject: x.uid, subjectController: x.controller });
     // an Aura that went to the graveyard with it, before triggers were looked at (Angelic Destiny):
     // its "When enchanted creature dies" still triggers (look back in time, rule 603.10a)
@@ -408,6 +415,11 @@ function collectNow(game, ev, memo) {
     // "Whenever you cast a creature spell (of the chosen type)", "… an instant or sorcery spell"
     const spell = game.objects.get(ev.uid);
     each('youCastSpell', (x, t) => x.controller === ev.pid && !!spell && [].concat(t.spell).some((f) => matches(game, f, spell, { source: x.uid, controller: x.controller })));
+    // "Whenever you cast a multicolored spell, you may return this card from your graveyard to your hand." (the Eidolons)
+    if (spell) for (const u of zoneList(game, 'graveyard', ev.pid)) {
+      const g = game.objects.get(u);
+      if (g && g.uid !== spell.uid) for (const t of triggersOfCard(game, g.card, g.face || 0)) if (t.on === 'youCastSpell' && t.fromGraveyard && [].concat(t.spell).some((f) => matches(game, f, spell, { source: g.uid, controller: ev.pid }))) add(g.uid, g.card, ev.pid, t, ev);
+    }
     // Path of Ancestry: its mana cast a creature that shares a type with your commander
     each('manaCastsCommander', (x) => x.controller === ev.pid && ev.from === 'command' && (ev.paidBy || []).includes(x.uid)); // Study Hall
     each('manaCastsCommanderType', (x) => x.controller === ev.pid && ev.commanderType && (ev.paidBy || []).includes(x.uid));

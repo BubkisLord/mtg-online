@@ -1017,9 +1017,10 @@ function triggerOn0(words) {
   const c = /^Whenever (you cast|an opponent casts|a player casts) (?:an? )?(.+?) spell( of the chosen type)?$/.exec(w);
   if (c) {
     const alts = c[2].split(' or ').map((a) => a.split(' '));
-    if (!alts.every((ws) => ws.every((x) => /^(artifact|creature|enchantment|instant|sorcery|planeswalker|legendary|noncreature|[A-Z][a-z]+)$/.test(x)))) return null;
+    if (!alts.every((ws) => ws.every((x) => /^(artifact|creature|enchantment|instant|sorcery|planeswalker|legendary|noncreature|white|blue|black|red|green|multicolored|monocolored|colorless|[A-Z][a-z]+)$/.test(x)))) return null;
     const on = { 'you cast': 'youCastSpell', 'an opponent casts': 'opponentCastSpell', 'a player casts': 'anyoneCastSpell' }[c[1]];
-    return [{ on, spell: alts.map((ws) => ['spell', ...ws.map((x) => (x === 'noncreature' ? x : x[0].toUpperCase() + x.slice(1))), ...(c[3] ? ['chosenType'] : [])].join('.')) }];
+    const low = /^(noncreature|white|blue|black|red|green|multicolored|monocolored|colorless)$/; // "a multicolored spell" (the Eidolons), "a white spell"
+    return [{ on, spell: alts.map((ws) => ['spell', ...ws.map((x) => (low.test(x) ? x : x[0].toUpperCase() + x.slice(1))), ...(c[3] ? ['chosenType'] : [])].join('.')) }];
   }
   if (w === 'When ~ leaves the battlefield') return [{ on: 'leaves' }];
   // Ichor Wellspring: "When ~ enters or is put into a graveyard from the battlefield"
@@ -1879,7 +1880,7 @@ function draftScriptX(card) {
       const self = ons && ons.every((o) => !o.who) ? 'self' : 'eventObject';
       const part = ons && (!iff || cond) && (partOf(body, { it: self, on: ons.map((o) => o.on) }) || morePart(body, { it: self, on: ons.map((o) => o.on) }));
       if (!part || (cond && part.if)) { manual = true; (script.manual ||= []).push(stripReminder(raw)); continue; }
-      for (const o of ons) (script.triggers ||= []).push({ ...o, ...part, ...(cond && { if: cond }), ...(once && { oncePerTurn: true }), text: body.replace(/~/g, name) + (once ? ' (Once each turn.)' : '') });
+      for (const o of ons) (script.triggers ||= []).push({ ...o, ...part, ...(part.do?.some((e) => e.selfFromGraveyard) && { fromGraveyard: true }), ...(cond && { if: cond }), ...(once && { oncePerTurn: true }), text: body.replace(/~/g, name) + (once ? ' (Once each turn.)' : '') });
       did = true;
       continue;
     }

@@ -77,7 +77,11 @@ export function untapOthersSteps(game, active) {
 // "Your opponents can't cast spells during your turn." (Dragonlord Dromoka): why `pid` can't cast now, or null.
 export function castBlocked(game, pid) {
   const t = game.turn;
-  if (!t || t.active === pid) return null;
+  if (!t) return null;
+  // "Each player can't cast more than one spell each turn." (Arcane Laboratory, Eidolon of Rhetoric): { spellsPerTurn: 1 }
+  const most = allStatics(game).reduce((n, s) => (s.spellsPerTurn ? Math.min(n, s.spellsPerTurn) : n), Infinity);
+  if ((t.spellsCast?.[pid] || 0) >= most) return `no more than ${most === 1 ? 'one spell' : `${most} spells`} each turn`;
+  if (t.active === pid) return null;
   return allStatics(game).some((s) => s.opponentsNoCastYourTurn && s.controller === t.active) ? "only when it isn't the turn of an opponent whose permanent stops it" : null;
 }
 

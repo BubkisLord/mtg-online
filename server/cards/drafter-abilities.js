@@ -157,6 +157,8 @@ export function abilityStatic(line) {
   if ((m = /^Activated abilities of (creatures|artifacts|artifacts and creatures|nonland permanents) your opponents control can't be activated\.$/.exec(line))) return [{ grant: ['noActivate'], filter: `${{ creatures: 'creature', artifacts: 'artifact', 'artifacts and creatures': 'artifact|creature', 'nonland permanents': 'permanent.nonland' }[m[1]]}.notYou` }];
   // "Your opponents can't cast spells during your turn." (Dragonlord Dromoka)
   if (line === "Your opponents can't cast spells during your turn.") return [{ opponentsNoCastYourTurn: true }];
+  // "Each player can't cast more than one spell each turn." (Arcane Laboratory): mana.js asks abilities.js castBlocked
+  if ((m = /^Each player can't cast more than (one|two) spells? each turn\.$/.exec(line))) return [{ spellsPerTurn: m[1] === 'one' ? 1 : 2 }];
   // "Skip your draw step." (Damia, Sage of Stone): turns.js
   if (line === 'Skip your draw step.') return [{ skipDraw: true }];
   // "Creatures your opponents control get -1/-0." (Cumber Stone)
@@ -430,6 +432,9 @@ export function abilitySentence(s, ctx = {}) {
   if ((m = /^attach (?:~|this (?:Aura|Equipment)) to target creature( you control)?$/i.exec(s))) return { target: { filter: m[1] ? 'creature.you' : 'creature' }, effects: [{ attachSelfTo: true }] };
   // "At the beginning of your draw step, draw an additional card." (Grafted Skullcap, Gerrard)
   if (/^draw an additional card$/i.test(s) && ctx.on?.includes('yourDrawStep')) return { effects: [{ draw: 1 }] };
+  // "Whenever you cast a multicolored spell, you may return this card from your graveyard to your hand." (the Eidolons):
+  // the trigger then works from the graveyard (drafter.js marks it fromGraveyard)
+  if (ctx.on?.length && (m = /^return (?:this card|~) from your graveyard to (your hand|the battlefield( tapped)?)$/i.exec(s))) return { effects: [{ selfFromGraveyard: /hand/.test(m[1]) ? 'hand' : m[2] ? 'tapped' : true }] };
   // "Each player loses 1 life." (Blood-Toll Harpy), "Each player gains 2 life."
   if ((m = /^each player (loses|gains) (\d+) life$/i.exec(s))) return { effects: [{ [m[1].toLowerCase() === 'loses' ? 'loseLife' : 'gainLife']: Number(m[2]), to: 'eachPlayer' }] };
   // "Search your library for a card, put that card into your hand, then shuffle." (Demonic Tutor)
