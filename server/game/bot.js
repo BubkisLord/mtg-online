@@ -269,7 +269,8 @@ export function decide(game, pid, rng = Math.random) {
       if (has(st, atk, 'menace')) continue; // one blocker can't; the bot doesn't double-block
       const [ap, at] = pt(st, atk);
       const legal = st.mana?.blocks; // the server's word on what may block what (fear, intimidate…)
-      const free = mine.filter((x) => !used.has(x.uid) && !x.blocking && (legal ? !!legal[x.uid]?.includes(atk.uid) : canBlock(st, x, atk)))
+      const aloneOk = (x) => !(st.mana?.combatRules?.alone || []).includes(x.uid) || mine.some((b) => b.blocking && b.uid !== x.uid); // "can't block alone"
+      const free = mine.filter((x) => !used.has(x.uid) && !x.blocking && aloneOk(x) && (legal ? !!legal[x.uid]?.includes(atk.uid) : canBlock(st, x, atk)))
         .sort((x, y) => worth(st, x) - worth(st, y));
       const survives = (x) => pt(st, x)[1] > ap && !deathtouch(st, atk);
       const kills = (x) => pt(st, x)[0] >= at || deathtouch(st, x);
@@ -287,6 +288,17 @@ export function decide(game, pid, rng = Math.random) {
           .sort((p, q) => (worth(st, p[0]) + worth(st, p[1])) - (worth(st, q[0]) + worth(st, q[1])))[0];
         if (pair) { mem.doubleBlock = { atk: atk.uid, second: pair[1].uid, turn: st.turn.number }; return { type: 'block', uid: pair[0].uid, attacker: atk.uid }; }
       }
+    }
+    // the creatures' own requirements (combat.js combatRules): lures take every blocker that can block them, a
+    // "must be blocked" attacker takes one, and a creature that can't block alone doesn't
+    const rules = st.mana?.combatRules;
+    if (rules) {
+      const legal = st.mana?.blocks || {};
+      const can = (b, a) => (legal[b.uid] ? legal[b.uid].includes(a) : canBlock(st, b, st.objects[a]));
+      for (const b of mine) { const l = rules.lure.find((a) => can(b, a)); if (l && !rules.lure.includes(b.blocking)) return { type: 'block', uid: b.uid, attacker: l }; }
+      for (const a of rules.must) { if (mine.some((b) => b.blocking === a)) continue; const b = mine.filter((x) => !x.blocking && can(x, a)).sort((x, y) => worth(st, x) - worth(st, y))[0]; if (b) return { type: 'block', uid: b.uid, attacker: a }; }
+      const blocking = mine.filter((b) => b.blocking);
+      if (blocking.length === 1 && rules.alone.includes(blocking[0].uid)) return { type: 'block', uid: blocking[0].uid, attacker: null };
     }
     return { type: 'declareBlockers' };
   }
@@ -364,7 +376,10 @@ export function decide(game, pid, rng = Math.random) {
     }
     // easy forgets to attack about a third of the time
     if (easy() && ROLL('forget') < 0.33 && !battlefield(st, pid).some((o) => o.attacking)) return { type: 'nextStep' };
-    const plan = attackPlan(st, pid, me, mem);
+    let plan = attackPlan(st, pid, me, mem);
+    // "This creature can't attack alone.": not as the only attacker
+    const alone = st.mana?.combatRules?.alone || [];
+    if (plan.length === 1 && alone.includes(plan[0].uid)) plan = [];
     const next = plan.find((x) => !st.objects[x.uid].attacking);
     if (next) return { type: 'attack', uid: next.uid, target: next.target, ...(next.at && { at: next.at }) };
     return { type: 'nextStep' }; // confirm (no attackers: combat goes by)

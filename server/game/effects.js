@@ -1607,6 +1607,22 @@ export const EFFECTS = {
       },
     });
   },
+  // "Bolster N": N +1/+1 counters on the creature you control with the least toughness (you choose among ties)
+  bolster(game, ctx, n) {
+    n = Number(n) || 0;
+    const mine = game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => o.controller === ctx.controller && characteristics(game, o).creature);
+    if (!n || !mine.length) return null;
+    const least = Math.min(...mine.map((o) => characteristics(game, o).toughness || 0));
+    const tied = mine.filter((o) => (characteristics(game, o).toughness || 0) === least);
+    let pick = tied[0];
+    if (tied.length > 1) {
+      const ans = [].concat(ctx.answer ?? [])[0];
+      if (!ans) return { wait: { pid: ctx.controller, kind: 'resolve', private: false, prompt: `${ctx.name}: bolster ${n} — which creature with the least toughness?`, options: tied.map((o) => ({ value: o.uid, label: game.cardName(o), card: o.card })), min: 1, max: 1 } };
+      pick = tied.find((o) => o.uid === ans) || tied[0];
+    }
+    putCounters(game, pick, '+1/+1', n, ctx.controller);
+    return `${game.cardName(pick)} got ${n} +1/+1 counter${n === 1 ? '' : 's'} (bolster ${n})`;
+  },
   // Explore (a Map token): reveal the top card; a land goes to hand, otherwise a +1/+1 counter on the
   // creature and its controller may put the revealed card into their graveyard.
   explore(game, ctx, _v, eff) {

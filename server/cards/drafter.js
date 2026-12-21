@@ -709,6 +709,7 @@ function sentence0(s, ctx = {}) {
     return null;
   }
   if ((m = /^create (.+)$/i.exec(s))) { const tok = parseCreate(m[1]); return tok ? { effects: [{ createToken: tok }] } : null; }
+  if ((m = /^bolster (\d+|X)$/i.exec(s)) && m[1] !== 'X') return { effects: [{ bolster: Number(m[1]) }] };
   if (/^(?:~|it|this creature) explores$/i.test(s)) return { effects: [{ explore: true, to: 'self' }] };
   if ((m = /^(target creature you control) explores$/i.exec(s))) return { target: t(m[1]), effects: [{ explore: true }] };
   // "You may play an additional land this turn" (Explore, Escape to the Wilds)
@@ -980,6 +981,7 @@ function triggerOn0(words) {
   // "When this creature becomes the target of a spell or ability, sacrifice it." (Gossamer Phantasm, the Illusions)
   if (/^When(?:ever)? (?:~|this (?:creature|permanent)) becomes the target of a spell or ability$/.test(w)) return [{ on: 'becomesTarget' }];
   if (/^Whenever you cast a spell that targets (?:~|this (?:creature|permanent))$/.test(w)) return [{ on: 'youCastTargetingSelf' }]; // heroic
+  { const bl = /^Whenever (?:~|this creature) blocks an? (.+)$/.exec(w); if (bl) { const f = filterOf(bl[1]); if (f && /^creature/.test(f)) return [{ on: 'blocks', blocked: f }]; } } // "blocks a creature with flying"
   if (/^When(?:ever)? (?:~|this (?:creature|permanent)) becomes the target of a spell$/.test(w)) return [{ on: 'becomesTargetOfSpell' }];
   if (/^Whenever (?:~|this creature) becomes blocked$/.test(w)) return [{ on: 'becomesBlocked' }];
   if (/^Whenever (?:~|this creature) blocks$/.test(w)) return [{ on: 'blocks' }]; // Giant Badger
@@ -1726,6 +1728,11 @@ function draftScriptX(card) {
     // a restricted equip ability ("Equip Hero {3}", "Equip legendary creature {3}"): also the equip keyword
     if (/^Equip (?:[A-Z][a-z]+|legendary creature) ((?:\{[^}]+\})+)$/.test(stripReminder(raw).trim()) && /\bEquipment\b/.test(type)) continue;
     if (KEYWORD_LINE(raw) || MANA_LINE(raw)) continue;
+    // combat requirements (combat.js combatRules): "All creatures able to block ~ do so.", "~ must be blocked if able.",
+    // "~ can't attack alone.", "~ can't block alone.", "~ can't attack or block alone."
+    { const cr = !spell && stripReminder(raw).trim().split(name).join('~').replace(/\b[Tt]his creature\b/g, '~');
+      const RULES = { 'All creatures able to block ~ do so.': ['lure'], '~ must be blocked if able.': ['mustBeBlocked'], "~ can't attack alone.": ['cantAttackAlone'], "~ can't block alone.": ['cantBlockAlone'], "~ can't attack or block alone.": ['cantAttackAlone', 'cantBlockAlone'] };
+      if (cr && RULES[cr]) { for (const k of RULES[cr]) script[k] = true; did = true; continue; } }
     // "You may cast this card from your graveyard (as long as you control a Zombie)." (mana.js altCostsFor)
     { const cg = !spell && /^You may cast this card from your graveyard(?: as long as you control an? ([A-Z][a-z]+|artifact|creature|enchantment))?\.$/.exec(stripReminder(raw).trim());
       if (cg) { script.castFromGraveyard = cg[1] ? { ifControl: /^[a-z]/.test(cg[1]) ? `${cg[1]}.you` : `permanent.you.${cg[1]}` } : {}; did = true; continue; } }

@@ -153,6 +153,40 @@ export function legalBlocks(game, pid) {
   return out;
 }
 
+// Blocking and attacking requirements from the creatures' own text: "All creatures able to block ~ do so." (lure),
+// "This creature must be blocked if able." (must), "This creature can't attack or block alone." (alone). The
+// client and the bot read them; declareBlockers and declareAttackers enforce them.
+const ruleOf = (game, o, k) => !!scriptOf(game, o)?.[k];
+export function combatRules(game, pid) {
+  const c = game.combat;
+  if (!c) return null;
+  const out = { alone: [], lure: [], must: [] };
+  for (const u of game.zones.battlefield) {
+    const o = game.objects.get(u);
+    if (!o || !isCreature(game, o)) continue;
+    if (o.controller === pid && (ruleOf(game, o, 'cantAttackAlone') || ruleOf(game, o, 'cantBlockAlone'))) out.alone.push(u);
+    if (o.attacking === pid && ruleOf(game, o, 'lure')) out.lure.push(u);
+    if (o.attacking === pid && ruleOf(game, o, 'mustBeBlocked')) out.must.push(u);
+  }
+  return out.alone.length || out.lure.length || out.must.length ? out : null;
+}
+function blockProblem(game, p, mine) {
+  const attackers = game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => o?.attacking === p.id);
+  const lures = attackers.filter((a) => ruleOf(game, a, 'lure'));
+  const mineAll = game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => o.controller === p.id && isCreature(game, o));
+  for (const b of mineAll) {
+    if (lures.some((l) => l.uid === b.blocking)) continue;
+    const l = lures.find((x) => !cantBlock(game, b, x));
+    if (l) return `${game.cardName(b)} must block ${game.cardName(l)}: all creatures able to block it do so`;
+  }
+  for (const a of attackers.filter((x) => ruleOf(game, x, 'mustBeBlocked') && !mine.some((b) => b.blocking === x.uid))) {
+    const free = mineAll.find((b) => !b.blocking && !cantBlock(game, b, a));
+    if (free) return `${game.cardName(a)} must be blocked if able (${game.cardName(free)} can block it)`;
+  }
+  if (mine.length === 1 && ruleOf(game, mine[0], 'cantBlockAlone')) return `${game.cardName(mine[0])} can't block alone`;
+  return null;
+}
+
 // ---------- lifecycle (called from turns.js) ----------
 export function beginCombat(game) {
   game.combat = { declared: false, defenders: [], blocksDone: [], blockSeq: 0, damage: null };
@@ -623,6 +657,8 @@ function declareAttackers(game, p) {
   // an away player's turn goes by without their goaded creatures (nobody is there to declare them)
   const goad = p.id === game.turn.active && !isAway(p) && goadProblem(game, p.id);
   if (goad) throw new GameError(goad);
+  // "This creature can't attack alone." (Bonded Construct)
+  if (atk.length === 1 && ruleOf(game, atk[0], 'cantAttackAlone') && !atk[0].forcedAttack) throw new GameError(`${game.cardName(atk[0])} can't attack alone`);
   // "No more than one creature can attack The Eternal Wanderer each combat": { static: [{ oneAttacker: true }] }
   for (const pw of new Set(atk.map((o) => o.attackPerm).filter(Boolean))) {
     const t = game.objects.get(pw);
@@ -706,6 +742,7 @@ function declareBlockers(game, p, a) {
       if (n > 0 && n < 3 && /can't be blocked except by three or more creatures/.test(characteristics(game, at).text || '')) throw new GameError(`${game.cardName(at)} can be blocked only by three or more creatures`);
     }
   }
+  if (!a.force) { const why = blockProblem(game, p, mine); if (why) throw new GameError(why); }
   c.blocksDone.push(p.id);
   for (const b of mine) { const at = game.objects.get(b.blocking); if (at) at.blocked = true; }
   // "a creature that blocked or was blocked by a legendary creature this turn" (You Cannot Pass!)

@@ -327,7 +327,7 @@ function collectNow(game, ev, memo) {
   if (ev.type === 'block') {
     const b = game.objects.get(ev.uid);
     if (b) {
-      for (const t of triggersOf(game, b)) if (t.on === 'blocks' && own(t, b)) add(b.uid, b.card, b.controller, t, { ...ev, subject: b.uid });
+      for (const t of triggersOf(game, b)) if (t.on === 'blocks' && own(t, b) && (!t.blocked || (game.objects.get(ev.attacker) && matches(game, t.blocked, game.objects.get(ev.attacker), { controller: b.controller, source: b.uid })))) add(b.uid, b.card, b.controller, t, { ...ev, subject: b.uid }); // t.blocked: "blocks a creature with flying"
       watchers('blocks', b);
       // "Whenever ~ becomes blocked by a creature" (the Ring-bearer): once per blocker
       const atk = game.objects.get(ev.attacker);

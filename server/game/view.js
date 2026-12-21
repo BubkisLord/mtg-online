@@ -6,7 +6,7 @@ import { modeCount } from './sandbox.js';
 import { isAway, stopsOf, toDiscard } from './turns.js';
 import { castableFor, manaSources, landsElsewhereFor } from './mana.js';
 import { landsAllowed, cantLose } from './statics.js';
-import { combatWaitingOn, legalBlocks, cantAttack } from './combat.js';
+import { combatWaitingOn, legalBlocks, cantAttack, combatRules } from './combat.js';
 import { responsesFor, castTargetsFor, scriptFor, modesFor } from './effects.js';
 import { abilitiesFor } from './triggers.js';
 import { characteristics, isCreature, withStaticsMemo, withCharacteristicsMemo, ringBearerOf, copyOf } from './layers.js';
@@ -218,6 +218,7 @@ function readState(game, pid, { spectator = false } = {}) {
       creatureTypes: creatureTypesOf(game, me).slice(0, 12),
       // Defending: which attackers each of my creatures may block (flying, fear, intimidate…)
       blocks: legalBlocks(game, me),
+      combatRules: combatRules(game, me), // lure, must be blocked, can't attack or block alone (combat.js)
     } : null,
   };
 }
