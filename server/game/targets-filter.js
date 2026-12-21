@@ -220,6 +220,11 @@ export function countOf(game, spec, ctx = {}) {
     const best = (i, used) => (used.size === 4 || i >= list.length ? used.size : Math.max(best(i + 1, used), ...list[i].filter((r) => !used.has(r)).map((r) => best(i + 1, new Set([...used, r])))));
     return best(0, new Set());
   }
+  if (String(spec).startsWith('targetGrave:')) { // "the number of creature cards in target player's graveyard" (Corpse Augur)
+    const kind = spec.slice('targetGrave:'.length), pid = (ctx.targets || []).find((t) => game.playerById?.(t));
+    const ok = (c) => !kind || (kind === 'instant and sorcery' ? /\b(Instant|Sorcery)\b/.test(c?.type || '') : new RegExp(`\\b${kind[0].toUpperCase()}${kind.slice(1)}\\b`).test(c?.type || ''));
+    return pid ? (game.zones.byPlayer[pid]?.graveyard || []).filter((u) => ok(game.card(game.objects.get(u)?.card))).length : 0;
+  }
   if (spec === 'additionalPaid') return game.objects.get(ctx.stackUid)?.additionalPaid ? 1 : 0; // "If this spell's additional cost was paid" (Voltage Surge)
   if (spec === 'discardedMv') return game.objects.get(ctx.stackUid)?.discardedMv || 0; // the card discarded to pay for the ability
   if (spec === 'greatestPowerGrave') return Math.max(0, ...(game.zones.byPlayer[ctx.controller]?.graveyard || []).map((u) => game.objects.get(u)).filter((x) => x && /\bCreature\b/.test(game.card(x.card)?.type || '')).map((x) => Number(game.card(x.card)?.pt?.[0]) || 0)); // Carrion Grub

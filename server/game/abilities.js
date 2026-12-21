@@ -325,6 +325,12 @@ export function abilityEffects(effects) { EFFECTS_REF = effects; return {
     if (got.length) o.temp.keywords = [...new Set([...(o.temp.keywords || []), ...got])];
     return got.length ? `${game.cardName(o)} gains ${got.join(', ')} until end of turn` : null;
   },
+  // Rakdos Charm: "Each creature deals 1 damage to its controller."
+  creaturesHitControllers(game, ctx, n) {
+    const out = [];
+    for (const u of [...game.zones.battlefield]) { const o = game.objects.get(u); if (o && characteristics(game, o).creature) out.push(dealDamage(game, o, o.controller, n, { controller: o.controller })); }
+    return out.filter(Boolean).length ? `each creature dealt ${n} damage to its controller` : null;
+  },
   // "Exile ~." as a spell's last words: it's exiled instead of put into the graveyard (a permanent's own "Exile ~": exiled)
   exileSelfSpell(game, ctx) {
     const st = game.objects.get(ctx.stackUid);

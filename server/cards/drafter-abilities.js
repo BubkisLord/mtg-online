@@ -533,6 +533,8 @@ export function abilitySentence(s, ctx = {}) {
   if ((m = /^((?:Another )?target [^.]+?) becomes an artifact creature until end of turn$/i.exec(s))) { const t = targetPhrase(m[1].replace(/^Another/, 'another').replace(/^Target/, 'target')); return t && !t.upTo && !t.count ? { target: t, effects: [{ becomeCreature: 'target' }] } : null; }
   // "Creatures you control with defender can attack this turn as though they didn't have defender." (Wakestone Gargoyle)
   if (/^Creatures you control with defender can attack this turn as though they didn't have defender$/.test(s)) return { effects: [{ grantKeyword: 'ignoreDefender', to: 'all:creature.you.defender' }] };
+  // "Each creature deals 1 damage to its controller." (Rakdos Charm)
+  if ((m = /^Each creature deals (\d+) damage to its controller$/.exec(s))) return { effects: [{ creaturesHitControllers: Number(m[1]) }] };
   // "Destroy all creatures that aren't enchanted." (Winds of Rath)
   if (/^Destroy all creatures that aren't enchanted$/.test(s)) return { effects: [{ destroyAll: { filter: 'creature.notEnchanted' } }] };
   // "Draw a card if that creature has a +1/+1 counter on it." (Oblivion's Hunger)

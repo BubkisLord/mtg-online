@@ -277,7 +277,7 @@ export const SANDBOX = {
       if (sacrificedMany.length !== x) throw new GameError(`${name}: X is the number of creatures you sacrifice`);
     }
     // An additional cost: discard a card (another card in your hand).
-    if (script?.additional?.discard || (script?.additional?.discardOrLife && a.discard != null)) {
+    if (script?.additional?.discard || ((script?.additional?.discardOrLife || script?.additional?.discardOrMana) && a.discard != null)) {
       const d = a.discard != null ? game.objects.get(a.discard) : null;
       if (!d || d.zone !== 'hand' || d.owner !== p.id || d.uid === o.uid) throw new GameError(`Choose a card in your hand to discard for ${name}`);
       discarded = d;
@@ -341,6 +341,7 @@ export const SANDBOX = {
       let costStr = rebound ? '{0}' : kicked ? kickedCost(alt?.cost ?? f?.cost, kicker, kicked) : alt?.cost ?? null;
       if (esc?.mana) costStr = `${costStr ?? f?.cost ?? ''}${esc.mana.repeat(esc.times)}`;
       if (flashExtra) costStr = `${costStr ?? f?.cost ?? ''}${flashExtra}`;
+      if (script?.additional?.discardOrMana && a.discard == null) costStr = `${costStr ?? f?.cost ?? ''}${script.additional.discardOrMana}`; // "discard a card or pay {5}" (Lightning Axe): the mana, when no card was named
       const { cost, payment, tax } = paymentFor(game, p, o, { face, x, pay: a.pay ?? null, cost: costStr, help, targets: targets || [] });
       const price = costText(cost, x, tax);
       if (!payment) throw new GameError(`Not enough mana to cast ${name} (${price}${a.pay != null ? ' from the sources you picked' : ''})`);

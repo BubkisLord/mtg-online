@@ -217,10 +217,11 @@ export async function castCard(ctx, uid, { to = 'stack', manual = false, anyway 
   }
   // An additional cost: discard a card.
   if (chosen?.discard) {
-    if (!chosen.discard.length && !chosen.orLife) { ui.toast(`${chosen.name} needs another card in your hand to discard`, { kind: 'error' }); return; }
-    const d = await ui.pickOnTable(`${chosen.name}: click a card in your hand to discard${chosen.orLife ? `, or pay ${chosen.orLife} life` : ''}`, chosen.discard.map((u) => ({ value: u, label: targetLabel(state, u, ctx.me) })), chosen.orLife ? { extras: [{ value: 'life', label: `Pay ${chosen.orLife} life` }] } : {});
+    if (!chosen.discard.length && !chosen.orLife && !chosen.orMana) { ui.toast(`${chosen.name} needs another card in your hand to discard`, { kind: 'error' }); return; }
+    const or = chosen.orLife ? { value: 'life', label: `Pay ${chosen.orLife} life` } : chosen.orMana ? { value: 'mana', label: `Pay ${chosen.orMana} more` } : null;
+    const d = await ui.pickOnTable(`${chosen.name}: click a card in your hand to discard${chosen.orLife ? `, or pay ${chosen.orLife} life` : chosen.orMana ? `, or pay ${chosen.orMana} more` : ''}`, chosen.discard.map((u) => ({ value: u, label: targetLabel(state, u, ctx.me) })), or ? { extras: [or] } : {});
     if (!d) return;
-    if (d[0] !== 'life') action.discard = d[0];
+    if (d[0] !== 'life' && d[0] !== 'mana') action.discard = d[0];
   }
   // An additional cost: sacrifice a creature (Village Rites).
   if (chosen?.sacrifice) {

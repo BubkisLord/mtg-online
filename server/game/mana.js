@@ -423,6 +423,7 @@ export function manaSources(game, pid) {
       if (!st.landManaExtra) continue;
       if (st.onEnchanted ? game.objects.get(st.source)?.attachedTo !== uid : st.controller !== pid) continue;
       if (st.landManaExtra === 'any') units.push([...WUBRG]);
+      else if (st.landManaExtra === 'chosen') { const c = game.objects.get(st.source)?.chosenColor; if (c) units.push([c]); } // Utopia Sprawl's chosen color
       else if (st.landManaExtra === 'same') { if (units.length === 1 && units[0].length === 1) units.push([units[0][0]]); }
       else for (const c of st.landManaExtra) units.push([c]); // 'GG' (Overgrowth) adds two
     }

@@ -52,6 +52,7 @@ export function targetPhrase(s) {
   const sub = /^([A-Z][a-z]+(?:-[A-Z][a-z]+)?)(?: creature)?(?: or ([A-Z][a-z]+))?( you control| an opponent controls| you don't control)?$/.exec(m[3]);
   const NOT_CREATURE_TYPE = /^(Plains|Island|Swamp|Mountain|Forest|Desert|Gate|Locus|Lair|Cave|Sphere|Town|Equipment|Aura|Vehicle|Treasure|Clue|Food|Blood|Map|Powerstone|Incubator|Saga|Shrine|Curse|Room|Class|Case|Role|Spacecraft|Planet|Cartouche|Fortification|Contraption|Attraction|Lesson|Adventure|Trap|Arcane|Battle|Siege)$/;
   // "target Vehicle you control", "target Equipment": an artifact subtype (Peacewalker Colossus)
+  if (sub && !sub[2] && /^(Plains|Island|Swamp|Mountain|Forest)$/.test(sub[1])) return { filter: ['land', sub[1], sub[3] ? (/ you control/.test(sub[3]) ? 'you' : 'notYou') : null, other ? 'other' : null].filter(Boolean).join('.'), upTo }; // "Enchant Forest" (Utopia Sprawl)
   if (sub && !sub[2] && /^(Vehicle|Equipment|Treasure|Clue|Food)$/.test(sub[1])) return { filter: ['artifact', sub[1], sub[3] ? (/ you control/.test(sub[3]) ? 'you' : 'notYou') : null, other ? 'other' : null].filter(Boolean).join('.'), upTo };
   if (sub && ![sub[1], sub[2]].some((w) => w && (KIND[w.toLowerCase()] || NOT_CREATURE_TYPE.test(w)))) {
     return { filter: ['creature', sub[2] ? `${sub[1]}/${sub[2]}` : sub[1], sub[3] ? (/ you control/.test(sub[3]) ? 'you' : 'notYou') : null, other ? 'other' : null].filter(Boolean).join('.'), upTo };
@@ -376,6 +377,8 @@ function sentence0(s, ctx = {}) {
   // of Goblins you control to any target", "Target creature gets +X/+X until end of turn, where X is …"
   if ((m = /^(.+?) for each (.+)$/i.exec(s)) && countPhrase(m[2])) { const r = scaled(sentence(m[1], ctx), countPhrase(m[2])); if (r) return r; }
   if ((m = /^(.+?), where X is the number of (.+)$/i.exec(s)) && countPhrase(m[2]) && /\bX\b/.test(m[1])) { const r = scaled(sentence(m[1].replace(/\bX\b/g, '1'), ctx), countPhrase(m[2]), m[1].match(/\bX\b/g).length); if (r) return r; }
+  // "…, where X is the number of creature cards in target player's graveyard" (Corpse Augur): the target named in the count
+  if ((m = /^(.+?), where X is the number of (creature |land |instant and sorcery )?cards in target player's graveyard$/i.exec(s)) && /\bX\b/.test(m[1])) { const r = scaled(sentence(m[1].replace(/\bX\b/g, '1'), ctx), `targetGrave:${(m[2] || '').trim()}`, m[1].match(/\bX\b/g).length); if (r && !r.target) return { ...r, target: { filter: 'player' } }; }
   if ((m = /^(.+?), where X is (your life total|the amount of life you gained this turn)$/i.exec(s)) && /\bX\b/.test(m[1])) { const r = scaled(sentence(m[1].replace(/\bX\b/g, '1'), ctx), countPhrase(m[2]), m[1].match(/\bX\b/g).length); if (r) return r; } // Storm Herd
   if ((m = /^(.+?) deals damage equal to the number of (.+?) to (.+)$/i.exec(s)) && countPhrase(m[2])) { const r = scaled(sentence(`${m[1]} deals 1 damage to ${m[3]}`, ctx), countPhrase(m[2])); if (r) return r; }
   if ((m = /^(.+?) gains? life equal to the number of (.+)$/i.exec(s)) && countPhrase(m[2])) { const r = scaled(sentence(`${m[1]} gain 1 life`, ctx), countPhrase(m[2])); if (r) return r; }
@@ -1169,8 +1172,8 @@ export function staticLine(line) {
   // Mana auras: "Whenever enchanted land is tapped for mana, its controller adds an additional one mana of
   // any color" (Fertile Ground) / "{G}" (Wild Growth); "Whenever you tap a land for mana, add one mana of any
   // type that land produced." (Mirari's Wake). The auto-payer counts the extra mana (mana.js).
-  { const mm = /^Whenever enchanted land is tapped for mana, its controller adds an additional (one mana of any color|((?:\{[WUBRGC]\})+))\.$/.exec(line);
-    if (mm) return [{ landManaExtra: mm[2] ? mm[2].replace(/[{}]/g, '') : 'any', onEnchanted: true }]; }
+  { const mm = /^Whenever enchanted (?:land|Forest|Plains|Island|Swamp|Mountain) is tapped for mana, its controller adds an additional (one mana of any color|one mana of the chosen color|((?:\{[WUBRGC]\})+))\.$/.exec(line);
+    if (mm) return [{ landManaExtra: mm[2] ? mm[2].replace(/[{}]/g, '') : /chosen/.test(mm[1]) ? 'chosen' : 'any', onEnchanted: true }]; } // 'chosen': Utopia Sprawl
   if (line === 'Whenever you tap a land for mana, add one mana of any type that land produced.') return [{ landManaExtra: 'same' }];
   // "If you would gain life, you gain twice that much life instead." (Boon Reflection, Rhox Faithmender)
   if (line === 'If you would gain life, you gain twice that much life instead.') return [{ lifeGainDouble: true }];
@@ -1705,7 +1708,7 @@ function draftScriptX(card) {
     if (!spell && (m = new RegExp(`^~ enters tapped unless you control ${N} or more other ([A-Z][a-z]+?)s\\.$`).exec(line))) { script.entersTapped = { unlessCount: { type: m[2], n: num(m[1]) } }; did = true; continue; }
     if (!spell && (m = new RegExp(`^~ enters tapped unless your opponents control ${N} or more lands\\.$`).exec(line))) { script.entersTapped = { unlessOppLands: num(m[1]) }; did = true; continue; }
     if (!spell && (m = /^As ~ enters, you may pay (\d+) life\. If you don't, it enters tapped\.$/.exec(line))) { script.entersTapped = { payLife: Number(m[1]) }; did = true; continue; }
-    if (!spell && (m = /^(~ enters tapped\. )?As (?:it|~) enters, choose a colou?r(?: other than (white|blue|black|red|green))?\.$/.exec(line))) {
+    if (!spell && (m = /^(~ enters tapped\. )?As (?:it|~|this (?:Aura|enchantment|artifact|land|creature)) enters, choose a colou?r(?: other than (white|blue|black|red|green))?\.$/.exec(line))) {
       if (m[1]) script.entersTapped = true;
       script.chooseColor = m[2] ? { not: { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' }[m[2]] } : true;
       did = true; continue;
@@ -1730,6 +1733,7 @@ function draftScriptX(card) {
     if (sacMay && !sacMay.upTo && !sacMay.count) { script.additional = { ...script.additional, sacrificeMay: sacMay.filter }; did = true; continue; }
     if (spell && /^As an additional cost to cast (?:~|this spell), pay X life\.$/.test(line)) { script.additional = { ...script.additional, xLife: true }; did = true; continue; }
     if (/^As an additional cost to cast (?:~|this spell), discard a card\.$/.test(line)) { script.additional = { ...script.additional, discard: 1 }; did = true; continue; }
+    if (spell && (m = /^As an additional cost to cast (?:~|this spell), discard a card or pay (\{\d+\})\.$/.exec(line))) { script.additional = { ...script.additional, discardOrMana: m[1] }; did = true; continue; } // Lightning Axe
     // Giada: "Each other Angel you control enters with an additional +1/+1 counter on it for each Angel you already control."
     if (!spell && (m = /^Each other ([A-Z][a-z]+) you control enters with an additional \+1\/\+1 counter on it for each \1 you already control\.$/.exec(line))) { (script.static ||= []).push({ entersWith: { '+1/+1': { forEach: `creature.${m[1]}.you`, less: 1 } }, filter: `creature.${m[1]}.you.other` }); did = true; continue; }
     // "Each other creature you control of the chosen type enters with an additional +1/+1 counter on it"
