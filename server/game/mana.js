@@ -603,6 +603,7 @@ function reduced(game, o, cost, face = 0, targets = null) {
     : rule === 'perAttacking' || rule === 'perAttackingYou' ? game.zones.battlefield.map((u) => game.objects.get(u)).filter((x) => x.attacking && (rule === 'perAttacking' || x.controller === me)).length // Embercleave, Ancient Stone Idol
     : rule === 'perParty' ? partySize(game, me) // Journey to Oblivion (abilities.js)
     : rule === 'yourPower' ? game.zones.battlefield.map((u) => game.objects.get(u)).filter((x) => x.controller === me && characteristics(game, x).creature).reduce((s, x) => s + Math.max(0, characteristics(game, x).power || 0), 0) // Ghalta, Primal Hunger
+    : typeof rule === 'object' && rule.forEach ? countOf(game, rule.forEach, { controller: me, source: o.uid }) * (rule.times ?? 1) // "{1} less for each creature card in your graveyard" (Ghoultree)
     : rule === 'oppArtifactsMax' ? Math.max(0, ...opps.map((p) => game.zones.battlefield.filter((u) => { const x = game.objects.get(u); return x.controller === p.id && /\bArtifact\b/.test(characteristics(game, x).type); }).length)) // Cavern-Hoard Dragon
     : Number(rule) || 0;
   const type = castFaces(game.card(o.card))[face]?.type || '';

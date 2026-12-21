@@ -118,6 +118,9 @@ function sba(game) {
     // a battle with no defence left is defeated; one with no protector goes too (rule 704.5v, 704.5w)
     if (/\bBattle\b/.test(c.type) && !/\bPlaneswalker\b/.test(c.type) && o.defenseSet && (o.counters.defense || 0) <= 0) { gone.push([o, DEFEATED]); continue; }
     if (/\bBattle\b/.test(c.type) && o.defenseSet && o.protector === null) { gone.push([o, 'has no protector left']); continue; }
+    // "When you control no Islands, sacrifice this creature." (Dandân, the sea serpents): a script's sacrificeWhenNone
+    const swn = scriptOf(game, o, lost)?.sacrificeWhenNone;
+    if (swn && !game.zones.battlefield.some((u) => { const x = game.objects.get(u); return x.controller === o.controller && matches(game, swn.filter, x, { controller: o.controller, source: o.uid }); })) { gone.push([o, `is sacrificed: its controller controls no ${swn.label}`]); continue; }
     // a Saga with as many lore counters as its last chapter, and no chapter ability of its own
     // waiting or on the stack, is sacrificed (rule 714.4)
     const saga = scriptOf(game, o, lost)?.saga;
@@ -989,6 +992,7 @@ export function activationProblem(game, p, o, def) {
   if (def.speed === 'yourTurn' && game.turn?.active !== p.id) return 'only during your turn';
   if (def.activeIf && !checkIf(game, def.activeIf, { controller: p.id, source: o.uid })) return def.activeIfText || 'its condition isn\u2019t met';
   if (def.oncePerTurn && o.activatedTurn === game.turn?.number) return 'only once each turn';
+  if (def.timesPerTurn && o.uses?.[def.text]?.turn === game.turn?.number && o.uses[def.text].n >= def.timesPerTurn) return `no more than ${def.timesPerTurn === 2 ? 'twice' : `${def.timesPerTurn} times`} each turn`;
   if (def.exhaust && (o.exhausted || []).includes(def.text)) return 'exhaust: only once'; // "Activate each exhaust ability only once"
   if (def.powerUp && o.poweredUp) return 'power-up: only once';
   // a planeswalker's loyalty ability: one each turn per planeswalker, and a minus cost it can pay
@@ -1151,6 +1155,7 @@ export function activate(game, p, a) {
   for (const x of crew || []) x.tapped = true;
   for (const x of tapFor || []) x.tapped = true;
   o.activatedTurn = game.turn?.number;
+  if (ab.def.timesPerTurn) { const k = ab.def.text, t = game.turn?.number; const u = (o.uses ||= {}); u[k] = u[k]?.turn === t ? { turn: t, n: u[k].n + 1 } : { turn: t, n: 1 }; } // "Activate no more than twice each turn"
   if (ab.def.exhaust) o.exhausted = [...(o.exhausted || []), ab.def.text];
   // "Whenever an opponent activates an ability of an artifact, creature, or land …, if it isn't a mana ability" (Harsh Mentor)
   if (o.zone === 'battlefield' && /\b(Artifact|Creature|Land)\b/.test(characteristics(game, o).type) && !(ab.def.do || []).some((e) => e.addMana || e.addManaCombo)) record(game, { type: 'activatedAbility', pid: p.id, player: p.id, uid: o.uid });

@@ -69,7 +69,8 @@ export function targetPhrase(s) {
   else if ((q = /^(.+?) with (flying|trample|deathtouch|lifelink|haste|vigilance|menace|reach|defender|first strike|double strike)$/.exec(rest))) { rest = q[1]; quals.push(q[2]); } // "target creature with flying"
   rest = rest.replace(/^(non[a-z]+) ([a-z]+) or \1 ([a-z]+)$/, '$1 $2 or $3'); // "noncreature artifact or noncreature enchantment"
   // who controls it
-  if ((m = /^(.+?) (?:an opponent controls|you don't control|your opponents control)$/.exec(rest))) { rest = m[1]; quals.push('notYou'); }
+  if ((m = /^(.+?) defending player controls$/.exec(rest))) { rest = m[1]; quals.push('defending'); } // Master of Diversion
+  else if ((m = /^(.+?) (?:an opponent controls|you don't control|your opponents control)$/.exec(rest))) { rest = m[1]; quals.push('notYou'); }
   else if ((m = /^(.+?) you control$/.exec(rest))) { rest = m[1]; quals.push('you'); }
   else if ((m = /^(.+?) you own$/.exec(rest))) { rest = m[1]; quals.push('youOwn'); } // "target permanent you own" (Staff of Compleation)
   if (/^cards? from a graveyard$/.test(rest)) return { filter: 'card', upTo };
@@ -250,6 +251,7 @@ export function countPhrase(phrase) {
   let p = phrase.trim().replace(/^the number of /, '').replace(/ of that type$/, ' of the chosen type');
   if (/^cards? in your hand$/.test(p)) return 'hand';
   if (/^your life total$/.test(p)) return 'life'; // Storm Herd
+  if (/^instant (?:and|or) sorcery cards? in your graveyard$/.test(p)) return 'card.yourGraveyard.instantOrSorcery'; // Bedlam Reveler
   if (/^(?:permanent|creature|artifact|enchantment|land)s? destroyed this way$/.test(p)) return 'destroyedThisWay'; // Bane of Progress, Fracturing Gust
   if (/^creatures in your party$/.test(p)) return 'party'; // up to one each of Cleric, Rogue, Warrior and Wizard
   { const sn = /^(other )?snow permanents? you control$/.exec(p); if (sn) return `permanent.you.Snow${sn[1] ? '.other' : ''}`; } // Spirit of the Aldergard
@@ -629,9 +631,9 @@ function sentence0(s, ctx = {}) {
   }
   // a delayed trigger: "Its controller may draw up to two cards at the beginning of the next turn's
   // upkeep", "You draw a card at the beginning of the next turn's upkeep" (Arcane Denial)
-  if ((m = new RegExp(`^(you|its controller)(?: may)? draws? (?:up to )?${N} cards? at the beginning of the next (turn's upkeep|end step)$`, 'i').exec(s))) {
+  if ((m = new RegExp(`^(you|its controller|)(?: may)? ?draws? (?:up to )?${N} cards? at the beginning of the next (turn's upkeep|end step)$`, 'i').exec(s))) { // "Draw a card at the beginning of the next turn's upkeep" (Carrier Pigeons): you
     if (/^its/i.test(m[1]) && ctx.it !== 'target') return null;
-    return { effects: [{ delayed: { step: /upkeep/.test(m[3]) ? 'upkeep' : 'end', nextTurn: /upkeep/.test(m[3]), do: [{ draw: num(m[2]) }] }, to: /^you$/i.test(m[1]) ? 'you' : 'targetController' }] };
+    return { effects: [{ delayed: { step: /upkeep/.test(m[3]) ? 'upkeep' : 'end', nextTurn: /upkeep/.test(m[3]), do: [{ draw: num(m[2]) }] }, to: /^(?:you)?$/i.test(m[1]) ? 'you' : 'targetController' }] };
   }
   // Path to Exile, Assassin's Trophy: "Its controller may search their library for a basic land card, put
   // it onto the battlefield (tapped), then shuffle." (they pick, or find nothing)
@@ -876,7 +878,7 @@ export function partOf(text, ctx0 = {}) {
     return { ...base, do: base.do.map((e) => (e === was[0] ? { ...e, damage: { forEach: 'additionalPaid', times: num(ap[2]) - e.damage, plus: e.damage } } : e)) };
   }
   // "~ deals 3 damage to target creature. If that creature would die this turn, exile it instead."
-  const exi = /^(.+?)\. If (?:that|the) (?:creature|permanent|creature or planeswalker) would die this turn, exile it instead$/i.exec(body);
+  const exi = /^(.+?)\. If (?:(?:that|the) (?:creature|permanent|creature or planeswalker)|a creature dealt damage this way) would die this turn, exile it instead$/i.exec(body); // Pillar of Flame
   if (exi) {
     const base = partOf(exi[1], ctx0);
     if (!base?.target || base.target2 || base.may) return null;
@@ -1321,6 +1323,8 @@ export function activatedLine(line, name) {
   if (gy) return { cost: gy[1], from: 'graveyard', ...(gy[4] && { speed: 'sorcery' }), text: line.replace(/~/g, name), do: [{ selfFromGraveyard: gy[2] === 'your hand' ? 'hand' : gy[3] ? 'tapped' : true }] };
   const once = / Activate only once each turn\.$/.test(line);
   if (once) line = line.replace(/ Activate only once each turn\.$/, '');
+  const times = / Activate no more than (twice|three times) each turn\.$/.exec(line); // Pit Imp
+  if (times) line = line.replace(times[0], '');
   // "Activate only if you control a creature with power 4 or greater." (Bonders' Enclave)
   let onlyIf = null;
   const oi = / Activate only if ([^.]+)\.$/.exec(line);
@@ -1371,7 +1375,7 @@ export function activatedLine(line, name) {
   let part;
   try { part = partOf(m[2]); } finally { xFromCost = was; }
   if (!part) return null;
-  return { cost, ...(sacrificeCost && { sacrificeCost }), ...(discardCost && { discardCost: true }), ...(tapCost && { tapCost }), ...(sacrificeN > 1 && { sacrificeN }), ...(removeCounters && { removeCounters }), ...(lifeCost != null && { lifeCost }), ...(/Activate only as a sorcery\.$/.test(line) ? { speed: 'sorcery' } : {}), ...(once && { oncePerTurn: true }), ...part, ...(onlyIf && { if: part.if ? [part.if, onlyIf] : onlyIf }), text: (oi ? `${shown}${oi[0]}` : shown).replace(/~/g, name) };
+  return { cost, ...(sacrificeCost && { sacrificeCost }), ...(discardCost && { discardCost: true }), ...(tapCost && { tapCost }), ...(sacrificeN > 1 && { sacrificeN }), ...(removeCounters && { removeCounters }), ...(lifeCost != null && { lifeCost }), ...(/Activate only as a sorcery\.$/.test(line) ? { speed: 'sorcery' } : {}), ...(times && { timesPerTurn: times[1] === 'twice' ? 2 : 3 }), ...(once && { oncePerTurn: true }), ...part, ...(onlyIf && { if: part.if ? [part.if, onlyIf] : onlyIf }), text: (oi ? `${shown}${oi[0]}` : shown).replace(/~/g, name) };
 }
 
 // What a Clone may copy and its exceptions ("it's an artifact in addition to its other types", "it
@@ -1720,6 +1724,8 @@ function draftScriptX(card) {
     if (!spell && /^(?:~|This land) enters tapped unless you control a basic land\.$/.test(line)) { script.entersTapped = { unlessBasics: 1 }; did = true; continue; }
     if (!spell && /^~ enters tapped unless you control two or more other lands\.$/.test(line)) { script.entersTapped = { unlessLands: 2 }; did = true; continue; }
     if (!spell && (m = /^(?:~|This land) enters tapped unless a player has (\d+) or less life\.$/.exec(line))) { script.entersTapped = { unlessLifeAtMost: Number(m[1]) }; did = true; continue; } // Abandoned Campground
+    // "When you control no Islands, sacrifice this creature." (Dandân): checked with the state-based actions (triggers.js)
+    if (!spell && (m = /^When you control no ([A-Z][a-z]+)s, sacrifice (?:~|this creature|this permanent|this enchantment|it)\.$/.exec(line))) { script.sacrificeWhenNone = { filter: `permanent.${m[1]}`, label: `${m[1]}s` }; did = true; continue; }
     if (!spell && /^(?:~|This land) enters tapped unless you control a legendary creature\.$/.test(line)) { script.entersTapped = { unlessControl: ['Legendary Creature'] }; did = true; continue; } // Minas Tirith
     if (!spell && /^(?:~|This land) enters tapped unless you control a planeswalker\.$/.test(line)) { script.entersTapped = { unlessControl: ['Planeswalker'] }; did = true; continue; } // Dedicated Commons
     if (!spell && /^~ enters tapped unless you have two or more opponents\.$/.test(line)) { script.entersTapped = { unlessOpponents: 2 }; did = true; continue; }
@@ -1743,6 +1749,7 @@ function draftScriptX(card) {
       if (count) { script.cdaPt = { count, ...(/^power is/.test(m[1]) && { powerOnly: true }) }; did = true; continue; }
     }
     if (spell && /^This spell costs \{1\} less to cast for each creature on the battlefield\.$/.test(line)) { script.costLess = 'perCreature'; did = true; continue; }
+    if (spell && (m = /^This spell costs \{(\d)\} less to cast for each (.+)\.$/.exec(line)) && !/^creature on the battlefield$/.test(m[2]) && countPhrase(m[2])) { script.costLess = { forEach: countPhrase(m[2]), times: Number(m[1]) }; did = true; continue; } // Rolling Thunder kin
     // "This spell costs {1} less to cast if you control a creature with a +1/+1 counter on it." (Prehistoric Turtlesaurus)
     if ((m = /^This spell costs \{(\d)\} less to cast if (you .+)\.$/.exec(line)) && conditionOf(m[2]) && !/targets/.test(m[2])) { script.costLessIf = { n: Number(m[1]), if: conditionOf(m[2]) }; did = true; continue; }
     if ((m = /^This spell costs \{(\d)\} less to cast during your end step\.$/.exec(line))) { script.costLessIf = { n: Number(m[1]), if: { ability: { yourStep: 'end' } } }; did = true; continue; } // Closing Statement

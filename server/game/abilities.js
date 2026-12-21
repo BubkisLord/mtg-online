@@ -292,6 +292,13 @@ export function abilityEffects(effects) { EFFECTS_REF = effects; return {
     return out.join(', ') || 'nobody drew';
   },
   // Curse of the Swine: each exiled target's controller (as it was targeted) creates the token
+  // "{1}{W}: Attach this Aura to target creature you control." (Felidar Umbra), "{B}{B}: Attach this Equipment to …" (Cranial Plating)
+  attachSelfTo(game, ctx) {
+    const me = game.objects.get(ctx.source), t = game.objects.get(ctx.targets?.[0]);
+    if (!me || me.zone !== 'battlefield' || !t || t.zone !== 'battlefield' || !characteristics(game, t).creature || me.attachedTo === t.uid) return null;
+    me.attachedTo = t.uid;
+    return `${game.cardName(me)} is now attached to ${game.cardName(t)}`;
+  },
   // "Target creature deals damage to itself equal to its power." (Justice Strike, Inner Struggle)
   damageSelfPower(game, ctx) {
     const o = game.objects.get(ctx.targets?.[0]);

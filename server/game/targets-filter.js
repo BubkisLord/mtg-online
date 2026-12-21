@@ -85,6 +85,15 @@ export function matches(game, filter, target, ctx = {}) {
     if (q === 'ability' || q === 'orAbility') continue;
     if (q === 'you') { if (o.controller !== ctx.controller) return false; continue; }
     if (q === 'notYou') { if (o.controller === ctx.controller) return false; continue; }
+    // "target creature defending player controls" (Master of Diversion): the player the source is attacking (or whose
+    // planeswalker or battle it attacks); an opponent when it isn't attacking
+    if (q === 'defending') {
+      const src = ctx.source && game.objects?.get(ctx.source);
+      const perm = src?.attackPerm && game.objects.get(src.attackPerm);
+      const d = perm ? (perm.protector ?? perm.controller) : src?.attacking;
+      if (d ? o.controller !== d : o.controller === ctx.controller) return false;
+      continue;
+    }
     if (q === 'other') { if (o.uid === ctx.source) return false; continue; }
     if (q === 'youOwn') { if (o.owner !== ctx.controller) return false; continue; } // "another target permanent you own" (Aminatou)
     if (q === 'self') { if (o.uid !== ctx.source) return false; continue; }

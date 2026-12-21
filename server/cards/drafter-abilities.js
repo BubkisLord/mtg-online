@@ -214,6 +214,8 @@ export function abilityStatic(line) {
   // "This spell costs {1} less to cast for each attacking creature you control" (Embercleave), "… for each
   // attacking creature" (Ancient Stone Idol), "… for each creature in your party" (Journey to Oblivion)
   if ((m = /^This spell costs \{1\} less to cast for each (attacking creature you control|attacking creature|creature in your party)\.$/.exec(line))) return { script: { costLess: { 'attacking creature you control': 'perAttackingYou', 'attacking creature': 'perAttacking', 'creature in your party': 'perParty' }[m[1]] } };
+  // "This spell costs {1} less to cast for each creature card in your graveyard." (Ghoultree, Hollow Marauder): any count
+  if ((m = /^This spell costs \{(\d)\} less to cast for each (.+)\.$/.exec(line)) && countPhrase(m[2])) return { script: { costLess: { forEach: countPhrase(m[2]), times: Number(m[1]) } } };
   // "Creature spells you control can't be countered" (Rhythm of the Wild), "Green spells …", "Creature and enchantment spells …"
   if ((m = /^([A-Z][a-z]+)(?: and ([a-z]+))? spells you control can't be countered\.$/.exec(line))) {
     const C = { White: 'W', Blue: 'U', Black: 'B', Red: 'R', Green: 'G' };
@@ -422,6 +424,10 @@ export function abilitySentence(s, ctx = {}) {
     const type = [m[1], m[2] !== 'permanent' ? m[2][0].toUpperCase() + m[2].slice(1) : null].filter(Boolean).join(' ');
     return { effects: [{ search: { type, ...(m[3] && { mvLe: Number(m[3]) }), to: /battlefield/.test(m[4]) ? 'battlefield' : 'hand', ...(m[5] && { tapped: true }) } }] };
   }
+  // "Tap up to two target creatures. Those creatures don't untap during their controller's next untap step." (Frost Breath)
+  if (/^(?:those creatures|those permanents|they) don't untap during their controllers?'s? next untap steps?$/i.test(s) && ctx.it === 'target') return { effects: [{ skipNextUntap: true, to: 'target' }] };
+  // "Attach this Aura to target creature you control." (Felidar Umbra), "Attach this Equipment to target creature you control."
+  if ((m = /^attach (?:~|this (?:Aura|Equipment)) to target creature( you control)?$/i.exec(s))) return { target: { filter: m[1] ? 'creature.you' : 'creature' }, effects: [{ attachSelfTo: true }] };
   // "At the beginning of your draw step, draw an additional card." (Grafted Skullcap, Gerrard)
   if (/^draw an additional card$/i.test(s) && ctx.on?.includes('yourDrawStep')) return { effects: [{ draw: 1 }] };
   // "Each player loses 1 life." (Blood-Toll Harpy), "Each player gains 2 life."
