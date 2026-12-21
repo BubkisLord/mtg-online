@@ -278,6 +278,7 @@ function collectNow(game, ev, memo) {
     // "Whenever a card is put into your graveyard from anywhere" (Tamiyo, the Moon Sage's emblem)
     // "Whenever one or more cards are put into exile from your library and/or your graveyard" (Laelia): a batch trigger
     if (ev.to === 'exile' && (ev.from === 'library' || ev.from === 'graveyard') && !ev.token) each('cardsExiledFromYours', (x) => x.controller === (ev.owner ?? ev.controller));
+    if (ev.to === 'exile' && ev.from !== 'exile' && !ev.token) each('cardsExiledYourTurn', (x) => game.turn?.active === x.controller); // Stonebinder's Familiar
     if (ev.to === 'graveyard' && !ev.token && ev.newUid) each('cardToYourGraveyard', (x) => x.controller === (ev.owner ?? ev.controller));
     // "Whenever an artifact is put into your graveyard from the battlefield" (Daretti's emblem)
     if (ev.from === 'battlefield' && ev.to === 'graveyard' && !ev.token && /\bArtifact\b/.test(game.card(ev.card)?.type || '')) each('artifactToYourGraveyard', (x) => x.controller === (ev.owner ?? ev.controller));

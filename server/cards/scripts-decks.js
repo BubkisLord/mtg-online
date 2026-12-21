@@ -39,6 +39,10 @@ export const DECK_SCRIPTS = {
   "Edgar Markov's Coffin": { status: 'full', triggers: [{ on: 'yourUpkeep',
     text: 'At the beginning of your upkeep, create a 1/1 white and black Vampire creature token with lifelink and put a bloodline counter on Edgar Markov’s Coffin. Then if there are three or more bloodline counters on it, remove those counters and transform it.',
     do: [{ createToken: VAMPIRE_LIFELINK }, { addCounter: { n: 1, kind: 'bloodline' }, to: 'self' }, { transformSelf: true, onlyIf: BLOODLINE3 }, { clearCounters: 'bloodline', onlyIf: BLOODLINE3 }] }] },
+  // Auras and Equipment come back from the graveyard onto the enchanted creature; the anthem counts what is attached
+  'Mantle of the Ancients': { status: 'full', aura: 'creature.you',
+    triggers: [{ on: 'etb', target: 'card.yourGraveyard.Aura or card.yourGraveyard.Equipment', upTo: 99, text: 'When this Aura enters, return any number of target Aura and/or Equipment cards from your graveyard to the battlefield attached to enchanted creature.', do: [{ returnAttachedToHost: true }] }],
+    static: [{ anthem: [{ forEach: 'attachedToIt:Aura/Equipment', times: 1 }, { forEach: 'attachedToIt:Aura/Equipment', times: 1 }], filter: 'creature.enchanted' }] },
   // the land it finds becomes a lasting 0/0 Fractal, with a counter for each land that entered under your control this turn
   'Emergent Sequence': { status: 'full', spell: [{ do: [{ search: { type: 'Basic Land', to: 'battlefield', tapped: true } },
     { animate: { pt: [0, 0], types: ['Fractal'], colors: ['G', 'U'], lasting: true }, to: 'found' },

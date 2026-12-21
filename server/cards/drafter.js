@@ -1006,6 +1006,8 @@ function triggerOn0(words) {
   }
   // "Whenever you cast a creature spell of the chosen type", "Whenever you cast an instant or sorcery spell"
   // Magecraft: "Whenever you cast or copy an instant or sorcery spell" (a copy counts too: Demonstrate, storm)
+  // "Whenever one or more cards are put into exile during your turn" (Stonebinder's Familiar): a batch, once per event
+  if (w === 'Whenever one or more cards are put into exile during your turn') return [{ on: 'cardsExiledYourTurn', batch: true }];
   if (w === 'Whenever you cast or copy an instant or sorcery spell') return [{ on: 'youCastSpell', spell: ['spell.Instant', 'spell.Sorcery'] }, { on: 'youCopySpell', spell: ['spell.Instant', 'spell.Sorcery'] }];
   // "Whenever you cast a spell with mana value 5 or greater" (Radagast), "… a creature spell with mana value 4 or less"
   const mvc = /^Whenever (you cast|an opponent casts|a player casts) an? (?:(creature|noncreature|artifact|enchantment|instant|sorcery) )?spell with mana value (\d+) or (greater|less)$/.exec(w);

@@ -297,6 +297,20 @@ export function abilityEffects(effects) { EFFECTS_REF = effects; return {
     return out.join(', ') || 'nobody drew';
   },
   // Curse of the Swine: each exiled target's controller (as it was targeted) creates the token
+  // "return any number of target Aura and/or Equipment cards from your graveyard to the battlefield attached to enchanted
+  // creature" (Mantle of the Ancients): each target that is still there comes back on the creature the source is on
+  returnAttachedToHost(game, ctx) {
+    const src = game.objects.get(ctx.source), host = src && game.objects.get(src.attachedTo);
+    if (!host || host.zone !== 'battlefield') return 'it is attached to nothing';
+    const out = [];
+    for (const u of ctx.targets || []) {
+      const o = game.objects.get(u);
+      if (!o || o.zone !== 'graveyard') continue;
+      const { obj } = moveObject(game, o, 'battlefield', { by: null, quiet: true, controller: ctx.controller });
+      if (obj) { obj.attachedTo = host.uid; out.push(game.cardName(obj)); }
+    }
+    return out.length ? `${out.join(', ')} returned attached to ${game.cardName(host)}` : null;
+  },
   // "Until end of turn, you don't lose this mana as steps and phases end." (Savage Ventmaw): the pool as it stands now
   // stays until the turn ends (turns.js emptyPools)
   keepManaEot(game, ctx) {
