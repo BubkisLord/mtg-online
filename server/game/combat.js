@@ -300,6 +300,9 @@ export function autoDamage(game) {
   };
   // "Each creature you control assigns combat damage equal to its toughness rather than its power." (Huatli, the Sun's Heart)
   const dmgPower = (o) => { const pt = ptOf(game, o); return (staticsOf(game, o.controller).some((s) => s.assignToughness) ? pt.toughness : pt.power) || 0; };
+  // "You may have this creature assign its combat damage as though it weren't blocked." (Thorn Elemental, Indomitable
+  // Might): a static's `assignUnblocked`; taken by default, since that is why the card is played
+  const unblockedDamage = (o) => game.players.some((p) => staticsOf(game, p.id).some((s) => s.assignUnblocked && matches(game, s.filter, o, { source: s.source, controller: p.id })));
   for (const pass of passes) {
     const gone = new Set(all.filter(dead).map((o) => o.uid)); // died in the first pass: deal nothing now
     for (const a of atk) {
@@ -307,7 +310,7 @@ export function autoDamage(game) {
       const power = dmgPower(a);
       if (power <= 0) continue;
       const blockers = blockersOf.get(a.uid).filter((b) => !gone.has(b.uid) && b.zone === 'battlefield');
-      if (!a.blocked) { hit(a, power); continue; }
+      if (!a.blocked || unblockedDamage(a)) { hit(a, power); continue; }
       if (!blockers.length) { if (kw.get(a.uid).has('trample')) hit(a, power); continue; }
       let left = power;
       blockers.forEach((b, i) => {

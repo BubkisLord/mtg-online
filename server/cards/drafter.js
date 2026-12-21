@@ -62,6 +62,7 @@ export function targetPhrase(s) {
   // "with power 4 or greater", "with mana value 3 or less", "with no counters on it"
   let q;
   if ((q = /^(.+?) that entered (?:the battlefield )?this turn$/.exec(rest))) { rest = q[1]; quals.push('enteredThisTurn'); } // Ruins of Oran-Rief
+  if ((q = /^(.+?) with mana value less than or equal to the number of ([A-Z][a-z]+?)s you control$/.exec(m[3])) && TYPE_WORDS.has(q[2])) { rest = q[1].toLowerCase(); quals.push(`mvLeYour${q[2]}`); } // Dominating Vampire
   if ((q = /^(.+?) with (power|toughness|mana value) (\d+) or (greater|less)$/.exec(rest))) { rest = q[1]; quals.push(`${{ power: 'power', toughness: 'tough', 'mana value': 'mv' }[q[2]]}${q[4] === 'less' ? 'Le' : ''}${q[3]}`); }
   else if ((q = /^(.+?) with mana value (\d+)$/.exec(rest))) { rest = q[1]; quals.push(`mvEq${q[2]}`); } // Spell Snare
   else if ((q = /^(.+?) with no counters on it$/.exec(rest))) { rest = q[1]; quals.push('noCounters'); }
@@ -1111,6 +1112,7 @@ function conditionOf0(s) {
   if ((m = /^you haven't completed (Tomb of Annihilation|Lost Mine of Phandelver|Dungeon of the Mad Mage)$/.exec(s))) return { notCompletedDungeon: m[1] };
   if (/^(?:it|he|she|they|~|this (?:spell|creature|permanent|artifact|enchantment)) (?:was|were) kicked$/.test(s)) return { kicked: true };
   if (/^(?:this spell's|~'s) additional cost was paid$/.test(s)) return { additionalPaid: true }; // Voltage Surge
+  if (/^an opponent lost life this turn$/.test(s)) return 'opponentLostLife'; // Vampire Socialite
   if (/^\{S\} was spent to cast (?:this spell|it|~)$/.test(s)) return { ability: { snowSpent: true } }; // Berg Strider
   if ((m = /^X is (\d+) or (?:more|greater)$/.exec(s))) return { xAtLeast: Number(m[1]) }; // Martial Coup
   return null;

@@ -39,6 +39,10 @@ export const DECK_SCRIPTS = {
   "Edgar Markov's Coffin": { status: 'full', triggers: [{ on: 'yourUpkeep',
     text: 'At the beginning of your upkeep, create a 1/1 white and black Vampire creature token with lifelink and put a bloodline counter on Edgar Markov’s Coffin. Then if there are three or more bloodline counters on it, remove those counters and transform it.',
     do: [{ createToken: VAMPIRE_LIFELINK }, { addCounter: { n: 1, kind: 'bloodline' }, to: 'self' }, { transformSelf: true, onlyIf: BLOODLINE3 }, { clearCounters: 'bloodline', onlyIf: BLOODLINE3 }] }] },
+  // the land it finds becomes a lasting 0/0 Fractal, with a counter for each land that entered under your control this turn
+  'Emergent Sequence': { status: 'full', spell: [{ do: [{ search: { type: 'Basic Land', to: 'battlefield', tapped: true } },
+    { animate: { pt: [0, 0], types: ['Fractal'], colors: ['G', 'U'], lasting: true }, to: 'found' },
+    { addCounter: { forEach: 'land.you.enteredThisTurn', times: 1 }, to: 'found' }] }] },
   'Bloodline Keeper': { status: 'full', activated: [
     { cost: '{T}', text: '{T}: Create a 2/2 black Vampire creature token with flying.', do: [{ createToken: VAMPIRE_FLYER }] },
     { cost: '{B}', if: { control: 'permanent.you.Vampire', n: 5 }, text: '{B}: Transform this creature. Activate only if you control five or more Vampires.', do: [{ transformSelf: true }] },

@@ -51,6 +51,13 @@ function abilityCondition0(s) {
 
 // A static line -> [static abilities] or null.
 export function abilityStatic(line) {
+  // "Each other Vampire you control enters with an additional +1/+1 counter on it." (also under "As long as …": Vampire Socialite)
+  { const ew = /^Each other ([A-Z][a-z]+) you control enters with an additional \+1\/\+1 counter on it\.$/.exec(line); if (ew) return [{ entersWith: { '+1/+1': 1 }, filter: `creature.you.${ew[1]}.other` }]; }
+  // "You may have this creature assign its combat damage as though it weren't blocked." (Thorn Elemental), "Enchanted
+  // creature's controller may have it assign …" (Indomitable Might): combat.js deals it all to the player
+  if (/^You may have (?:~|this creature) assign its combat damage as though it weren't blocked\.$/.test(line)) return [{ assignUnblocked: true, filter: 'creature.self' }];
+  if (/^Creatures you control with trample have "You may have this creature assign its combat damage as though it weren't blocked\."$/.test(line)) return [{ assignUnblocked: true, filter: 'creature.you.trample' }]; // Proud Wildbonder
+  if (/^Enchanted creature's controller may have it assign its combat damage as though it weren't blocked\.$/.test(line)) return [{ assignUnblocked: true, filter: 'creature.enchanted' }];
   let m;
   // "This creature doesn't untap during your untap step." (Lurking Roper, Goblin Sharpshooter)
   if (/^(?:~|This (?:creature|artifact|land|permanent)) doesn't untap during your untap step\.$/.test(line)) return [{ grant: ['doesntUntap'], filter: 'permanent.self' }];
@@ -363,6 +370,9 @@ export function abilityActivated(line, name) {
 // One sentence of an effect drafter.js's sentence() doesn't read -> { effects, target? } or null.
 export function abilitySentence(s, ctx = {}) {
   let m;
+  // "If it's a Warrior, you may attach an Equipment you control to it." (Resolute Strike), "You may attach an Equipment you
+  // control to that creature." (Unexpected Request): effects.js mayAttach on the spell's target
+  if ((m = /^(?:If it's an? ([A-Z][a-z]+), )?(?:you may )?attach an Equipment you control to (?:it|that creature)$/i.exec(s)) && ctx.it === 'target') return { effects: [{ mayAttach: m[1] || '' }] };
   // "Then discard a card unless you attacked this turn." (Chart a Course)
   if ((m = /^(?:Then )?discard (a card|two cards) unless you attacked this turn$/i.exec(s))) return { effects: [{ discard: /^a/.test(m[1]) ? 1 : 2, onlyIf: { ability: { not: { attackedWith: 1 } } } }] };
   // Ram Through: "… deals damage equal to its power to target creature you don't control. If the creature you
