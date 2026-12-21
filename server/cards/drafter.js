@@ -70,6 +70,7 @@ export function targetPhrase(s) {
   else if ((q = /^(.+?) with (flying|trample|deathtouch|lifelink|haste|vigilance|menace|reach|defender|first strike|double strike)$/.exec(rest))) { rest = q[1]; quals.push(q[2]); } // "target creature with flying"
   else if ((q = /^(.+?) without (flying|trample|deathtouch|lifelink|haste|vigilance|menace|reach|defender|first strike|double strike)$/.exec(rest))) { rest = q[1]; quals.push(`non${q[2]}`); } // "target creature without flying" (Cephalid Retainer)
   rest = rest.replace(/^(non[a-z]+) ([a-z]+) or \1 ([a-z]+)$/, '$1 $2 or $3'); // "noncreature artifact or noncreature enchantment"
+  { const C2 = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' }; const cc = /^(white|blue|black|red|green) or (white|blue|black|red|green) (.+)$/.exec(rest); if (cc) { rest = cc[3]; quals.push(`colors${C2[cc[1]]}${C2[cc[2]]}`); } } // "a red or green creature" (Horned Kavu)
   // who controls it
   if ((m = /^(.+?) defending player controls$/.exec(rest))) { rest = m[1]; quals.push('defending'); } // Master of Diversion
   else if ((m = /^(.+?) (?:an opponent controls|you don't control|your opponents control)$/.exec(rest))) { rest = m[1]; quals.push('notYou'); }
@@ -236,6 +237,8 @@ export function recipient(phrase, ctx = {}) {
   // "All Zombies", "each other Elf": creatures of a type, everyone's (Lord of the Accursed)
   if ((m = /^([Ee]ach|[Aa]ll) (other )?([A-Z][a-z]+)$/.exec(p)) && !KIND[m[3].toLowerCase()] && !KIND[SINGULAR(m[3]).toLowerCase()]) return { to: `all:creature.${SINGULAR(m[3])}${m[2] ? '.other' : ''}` };
   if ((m = /^(each|all) (other )?(attacking )?creatures?$/i.exec(p))) return { to: `all:creature${m[2] ? '.other' : ''}${m[3] ? '.attacking' : ''}` };
+  // "Creatures without flying can't block this turn" (Falter), "Creatures with power 2 or less …": everyone's, a mass filter
+  if (/^creatures (?:with|without) /i.test(p)) { const f = massFilter(p); if (f && /^creature/.test(f)) return { to: `all:${f}` }; }
   // "each nonblack creature", "each creature your opponents control", "each other non-Vampire creature"
   if ((m = /^(each|all) (other )?(.+)$/i.exec(p)) && !/\b(target|you control)\b/.test(m[3])) {
     const f = massFilter(/s$/.test(m[3]) ? m[3] : `${m[3]}s`) || massFilter(m[3]);
@@ -626,6 +629,8 @@ function sentence0(s, ctx = {}) {
   if (/^return (?:~|this (?:enchantment|creature|artifact|permanent|Aura|Equipment|land|Vehicle)) to its owner's hand$/i.test(s)) return { effects: [{ toHand: true, to: 'self' }] };
   if (/^return a land you control to its owner's hand$/i.test(s)) return { target: { filter: 'land.you' }, effects: [{ toHand: true }] };
   if (/^return (?:a|another) creature you control to its owner's hand$/i.test(s)) return { target: { filter: /another/i.test(s) ? 'creature.you.other' : 'creature.you' }, effects: [{ toHand: true }] }; // Shrieking Drake (chosen as a target here too)
+  // "return a permanent you control", "return a red or green creature you control", "return another permanent you control" (Kor Skyfisher, Horned Kavu)
+  if ((m = /^return (a|an|another) (.+?) you control to its owner's hand$/i.exec(s))) { const f = t(`target ${m[2]} you control`); if (f && !f.upTo) return { target: { filter: `${f.filter}${/another/i.test(m[1]) && !/\.other/.test(f.filter) ? '.other' : ''}` }, effects: [{ toHand: true }] }; }
   if (/^(?:it|they|(?:a )?creatures? destroyed this way) can't be regenerated$/i.test(s)) return { effects: [] };
   if ((m = /^return (.+?) to (?:its owner's|their owners'|your) hand$/i.exec(s)) && t(m[1])) return { target: t(m[1]), effects: [{ toHand: true }] };
   // "When ~ dies, return it to its owner's hand / to the battlefield (tapped) under its owner's control"
@@ -847,6 +852,7 @@ export function partOf(text, ctx0 = {}) {
   body = body.replace(/^(Target creature you control deals damage equal to its power to target (?:creature|creature or planeswalker) you don't control)\. If the creature you control has trample, excess damage is dealt to (?:that creature's|that permanent's|its) controller instead$/, '$1 TRAMPLEEXCESS');
   body = body.replace(/^Copy (target instant or sorcery spell(?: you control)?)\. You may choose new targets for the copy$/, 'COPYSPELL $1'); // Nivix Guildmage, Mirrorpool
   body = body.replace(/^Return target creature card from your graveyard to the battlefield\. You gain life equal to (?:that creature's|its) toughness$/, 'REANIMATEGAINTOUGH'); // Cleric Class level 3
+  body = body.replace(/^Reveal the top card of your library and put that card into your hand\. You lose life equal to its mana value$/, 'BOBREVEAL'); // Dark Confidant
   body = body.replace(/^(Return target [^.]+? to its owner's hand)\. If you controlled that permanent, draw a card$/, '$1 BOUNCEDRAWIFMINE'); // Boomerang Basics
   body = body.replace(/^Choose target creature you control and target creature you don't control\. If ([^,]+), the creature you control gets ([+-]\d+)\/([+-]\d+)(?: and gains ([a-z ]+))? until end of turn\. Then those creatures fight each other$/, (_, c, p, t, k) => `BRAWL ${p}/${t} ${k || ''} IF ${c}`); // Blizzard Brawl
   body = body.replace(/^Exile (any number of target [^.]+|target [^.]+)\. Return (?:those cards|that card|it) to the battlefield under (?:their|its) owners?'s? control at the beginning of the next end step$/, 'EXILEUNTILEND $1'); // Eerie Interlude
@@ -1414,6 +1420,10 @@ export function activatedLine(line, name) {
   let lifeCost = null;
   const lc = /^([^:]*?),? Pay (?:(\d+) life|life equal to the number of colors in your commanders' color identity)(?=[,:])/.exec(line);
   if (lc) { lifeCost = lc[2] ? Number(lc[2]) : 'commanderColors'; line = lc[1] + line.slice(lc[0].length); }
+  // "Put a -1/-1 counter on this creature: Untap this creature." (Devoted Druid): counters on itself as the cost
+  let counterCost = null;
+  const pc = /^((?:[^:]*?, )?)Put an? (-1\/-1|\+1\/\+1) counter on (?:~|this creature)(?=[,:])/.exec(line);
+  if (pc) { counterCost = pc[2]; line = pc[1].replace(/, $/, '') + line.slice(pc[0].length); }
   // "Pay {E}{E}:" / "{T}, Pay {E}:" / "Pay eight {E}:": energy from your own counters
   let energyCost = 0;
   const ec = new RegExp(`^((?:[^:]*?, )?)Pay (?:((?:\\{E\\})+)|${N} \\{E\\})(?=[,:])`).exec(line);
@@ -1437,7 +1447,7 @@ export function activatedLine(line, name) {
   const tz = !tapCost && new RegExp(`^((?:[^:]*?, )?)Tap ${N} untapped ([A-Z][a-z]+) you control(?=[,:])`).exec(line);
   if (tz && !KIND[tz[3].toLowerCase()] && !KIND[SINGULAR(tz[3]).toLowerCase()]) { tapCost = { filter: `creature.${SINGULAR(tz[3])}.you.untapped`, n: /^an?$/.test(tz[2]) ? 1 : num(tz[2]) }; line = (tz[1].replace(/, $/, '') || '') + line.slice(tz[0].length); }
   const m = /^((?:\{[^}]+\}|, )*(?:, )?(?:Sacrifice ~|Sacrifice (?:a|an|another) [A-Za-z]+)?): (.+?)(?: Activate only as a sorcery\.)?$/.exec(line);
-  if (!m || (!m[1] && !tapCost && !discardCost && !removeCounters && !energyCost) || /\bAdd\b/.test(m[2])) return null;
+  if (!m || (!m[1] && !tapCost && !discardCost && !removeCounters && !energyCost && !counterCost) || /\bAdd\b/.test(m[2])) return null;
   // "Sacrifice a Goblin", "Sacrifice another creature": a cost paid with one of your permanents
   let sacrificeCost = null;
   const sm = /Sacrifice (a|an|another) ([A-Za-z]+)$/.exec(m[1]);
@@ -1457,7 +1467,7 @@ export function activatedLine(line, name) {
   let part;
   try { part = partOf(m[2]); } finally { xFromCost = was; }
   if (!part) return null;
-  return { cost, ...(sacrificeCost && { sacrificeCost }), ...(discardCost && { discardCost: true }), ...(tapCost && { tapCost }), ...(sacrificeN > 1 && { sacrificeN }), ...(removeCounters && { removeCounters }), ...(lifeCost != null && { lifeCost }), ...(energyCost && { energyCost }), ...(/Activate only as a sorcery\.$/.test(line) ? { speed: 'sorcery' } : {}), ...(times && { timesPerTurn: times[1] === 'twice' ? 2 : 3 }), ...(once && { oncePerTurn: true }), ...(preAtk && { speed: 'beforeAttackers' }), ...(yourTurn && { speed: 'yourTurn' }), ...part, ...(onlyIf && { if: part.if ? [part.if, onlyIf] : onlyIf }), text: `${oi ? `${shown}${oi[0]}` : shown}${preAtk ? ' Activate only during your turn, before attackers are declared.' : yourTurn ? ' Activate only during your turn.' : ''}`.replace(/~/g, name) };
+  return { cost, ...(sacrificeCost && { sacrificeCost }), ...(discardCost && { discardCost: true }), ...(tapCost && { tapCost }), ...(sacrificeN > 1 && { sacrificeN }), ...(removeCounters && { removeCounters }), ...(lifeCost != null && { lifeCost }), ...(energyCost && { energyCost }), ...(counterCost && { counterCost }), ...(/Activate only as a sorcery\.$/.test(line) ? { speed: 'sorcery' } : {}), ...(times && { timesPerTurn: times[1] === 'twice' ? 2 : 3 }), ...(once && { oncePerTurn: true }), ...(preAtk && { speed: 'beforeAttackers' }), ...(yourTurn && { speed: 'yourTurn' }), ...part, ...(onlyIf && { if: part.if ? [part.if, onlyIf] : onlyIf }), text: `${oi ? `${shown}${oi[0]}` : shown}${preAtk ? ' Activate only during your turn, before attackers are declared.' : yourTurn ? ' Activate only during your turn.' : ''}`.replace(/~/g, name) };
 }
 
 // What a Clone may copy and its exceptions ("it's an artifact in addition to its other types", "it

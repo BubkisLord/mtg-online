@@ -20,6 +20,7 @@ import { runEffect, EFFECTS, regenStops, orHand } from './effects.js';
 import { characteristics, scriptOf, lostAbilities, faceOf, hasKeyword, allStatics, ringBearerOf, withStaticsMemo, devotionTo } from './layers.js';
 import { legalTargets, targetCount, targetName, targetWord, pickTargets, slotTargets, canTarget } from './targets.js';
 import { matches, countOf, handCardFits, withAmounts, manaValueOf } from './targets-filter.js';
+import { putCounters } from './counters.js';
 import { KEYWORDS } from '../cards/keywords.js';
 import { moreTriggers, checkMore, trackTapped } from './triggers-more.js';
 import { scriptByName } from '../cards/registry.js';
@@ -1177,6 +1178,7 @@ export function activate(game, p, a) {
   if (c.tap) o.tapped = true;
   if (ab.def.lifeCost != null) payLife(game, p, lifeCostOf(game, p, ab.def));
   if (ab.def.energyCost) p.counters.energy -= ab.def.energyCost; // "Pay {E}{E}"
+  if (ab.def.counterCost) putCounters(game, o, ab.def.counterCost, 1, p.id); // "Put a -1/-1 counter on this creature:" (Devoted Druid; state-based actions follow)
   if (ab.def.discardHandCost) { const hand = [...zoneList(game, 'hand', p.id)]; for (const u of hand) moveObject(game, game.objects.get(u), 'graveyard', { by: p.id, quiet: true }); if (hand.length) (game.trig ||= []).push({ type: 'discards', pid: p.id, n: hand.length }); } // "Discard your hand" as a cost (Slate of Ancestry)
   if (ab.def.exileGraveCost) for (const x of graveCostCards(game, p.id, ab.def, o).slice(0, ab.def.exileGraveCost.n)) moveObject(game, x, 'exile', { by: p.id, quiet: true }); // "Exile a creature card from your graveyard" as a cost (abilities.js)
   if (ab.def.removeCounters) { const { kind, n } = ab.def.removeCounters; o.counters[kind] = (o.counters[kind] || 0) - n; if (o.counters[kind] <= 0) delete o.counters[kind]; }

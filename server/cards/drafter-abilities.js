@@ -72,6 +72,10 @@ export function abilityStatic(line) {
   }
   // "This creature can't be blocked as long as defending player controls the most creatures or is tied for the most." (Hooded Horror)
   if (/^(?:This creature|~) can't be blocked as long as defending player controls the most creatures or is tied for the most\.$/.test(line)) return [{ blockerCant: 'creature', filter: 'creature.self', ifDefenderMost: true, why: "can't be blocked while its defender has the most creatures" }];
+  // "As long as equipped creature is a Human, it gets an additional +1/+1." (Silver-Inlaid Dagger)
+  if ((m = /^As long as (equipped|enchanted) creature is an? ([A-Z][a-z]+), it gets an additional ([+-]\d+)\/([+-]\d+)\.$/.exec(line))) return [{ anthem: [Number(m[3]), Number(m[4])], filter: `creature.${m[1]}.${m[2]}` }];
+  // "This creature can't be blocked as long as defending player controls an artifact." (Neurok Spy, Bouncing Beebles)
+  if ((m = /^(?:This creature|~) can't be blocked as long as defending player controls an? (.+?)\.$/.exec(line))) { const f = /^[A-Z][a-z]+$/.test(m[1]) ? `permanent.${m[1]}` : filterOf(m[1]); if (f) return [{ blockerCant: 'creature', filter: 'creature.self', ifDefenderControls: f, why: `can't be blocked while its defender controls ${/^[aeiou]/i.test(m[1]) ? 'an' : 'a'} ${m[1]}` }]; }
   // "This creature can't be blocked by artifact creatures." (Argothian Pixies), "… by Walls." (Juggernaut), "… by creatures
   // with flying.": a blocker of that kind can't block it
   if ((m = /^(?:This creature|~) can't be blocked by (.+?)\.$/.exec(line)) && !/power|more than|except/.test(m[1])) {
@@ -483,6 +487,7 @@ export function abilitySentence(s, ctx = {}) {
   if (/^sacrifice it$/i.test(s) && (ctx.it ?? 'self') === 'self' && ctx.on?.some((o) => /^becomesTarget/.test(o))) return { effects: [{ sacrifice: 'self' }] };
   // "At the beginning of your upkeep, sacrifice this creature unless you pay {G}{G}." (Darba, Child of Gaea), "When this
   // land enters, sacrifice it unless you pay {1}." (Archway Commons): asked as it resolves (effects.js mayPay)
+  if ((m = /^sacrifice (?:~|it|this (?:creature|enchantment|artifact|land|Aura|permanent)) unless you discard a card( at random)?$/i.exec(s))) return { effects: [{ mayDiscard: m[1] ? { random: true } : true, mark: 'kept' }, { sacrifice: 'self', ifNotMarked: 'kept' }] }; // Masticore, Balduvian Horde
   if ((m = /^sacrifice (?:~|it|this (?:creature|enchantment|artifact|land|Aura|permanent)) unless you pay ((?:\{[0-9WUBRGCS]\})+)$/i.exec(s))) return { effects: [{ mayPay: m[1], mark: 'kept' }, { sacrifice: 'self', ifNotMarked: 'kept' }] };
   // "When this creature enters, sacrifice it unless {U} was spent to cast it." (Azorius Herald, Patagia Viper)
   if ((m = /^sacrifice (?:it|~|this creature) unless ((?:\{[WUBRG]\})+) was spent to cast it$/i.exec(s))) return { effects: [{ sacrifice: 'self', onlyIf: { ability: { not: { ability: { colorsPaid: m[1].replace(/[{}]/g, '') } } } } }] };
@@ -501,6 +506,7 @@ export function abilitySentence(s, ctx = {}) {
     const k = m[1] === 'Destroy' ? 'destroyAll' : 'exileAll', o = m[2] ? '.other' : '';
     return { effects: [{ oneOf: { prompt: `${m[1].toLowerCase()} each ${o ? 'other ' : ''}creature with odd or even mana value?`, options: ['Odd', 'Even'].map((q) => ({ label: q, do: [{ [k]: { filter: `creature${o}.mv${q}` } }] })) } }] };
   }
+  if (s === 'BOBREVEAL') return { effects: [{ revealTopLoseMv: true }] }; // Dark Confidant
   if (s === 'REANIMATEGAINTOUGH') return { target: { filter: 'card.creature.yourGraveyard' }, effects: [{ reanimateGainToughness: true }] };
   // "Destroy target creature. Its controller loses life equal to its power plus its toughness." (Phthisis; joined in drafter.js)
   if (/^Destroy target creature LOSEPT$/.test(s)) return { target: { filter: 'creature' }, effects: [{ destroyLosePT: true }] };

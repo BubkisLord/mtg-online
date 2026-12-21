@@ -1612,6 +1612,34 @@ export const EFFECTS = {
       },
     });
   },
+  // "sacrifice it unless you discard a card (at random)" (Masticore, Balduvian Horde): { mayDiscard: { random? }, mark }
+  mayDiscard(game, ctx, v, eff) {
+    const p = pl(game, ctx.controller);
+    const hand = p ? zoneList(game, 'hand', p.id) : [];
+    if (!p || !hand.length) return `${p?.name || 'They'} had no card to discard`;
+    const random = !!(v && v.random);
+    if (!ctx.answer) return { wait: { pid: p.id, kind: 'resolve', private: !random, prompt: `${ctx.name}: discard a card${random ? ' at random' : ''}? If you don't, it's sacrificed.`, options: random ? [{ value: 'yes', label: 'Discard a card at random', primary: true }, { value: 'no', label: "Don't (sacrifice it)" }] : [...hand.map((u) => ({ value: u, label: game.cardName(game.objects.get(u)), card: game.objects.get(u).card })), { value: 'no', label: "Don't (sacrifice it)" }], min: 1, max: 1 } };
+    const ans = [].concat(ctx.answer)[0];
+    const u = random ? (ans === 'yes' ? hand[Math.floor(rand() * hand.length)] : null) : hand.includes(ans) ? ans : null;
+    if (!u) return `${p.name} didn't discard`;
+    const name = game.cardName(game.objects.get(u));
+    moveObject(game, game.objects.get(u), 'graveyard', { by: p.id, quiet: true });
+    (game.trig ||= []).push({ type: 'discards', pid: p.id, n: 1 });
+    markPaid(game, ctx, eff);
+    return `${p.name} discarded ${name}`;
+  },
+  // Dark Confidant: "reveal the top card of your library and put that card into your hand. You lose life equal to its mana value."
+  revealTopLoseMv(game, ctx) {
+    const p = pl(game, ctx.controller);
+    const top = p && zoneList(game, 'library', p.id)[0];
+    if (!top) return null;
+    const o = game.objects.get(top);
+    const name = game.cardName(o), mv = manaValueOf(game, o);
+    game.emit('reveal', { pid: p.id, cards: [o.card], text: `${p.name} revealed ${name} (${ctx.name}).` }, { by: null, manual: false });
+    moveObject(game, o, 'hand', { by: p.id, quiet: true });
+    if (mv > 0) { p.life -= mv; p.lostLifeThisTurn = true; }
+    return `${p.name} put ${name} into their hand and lost ${mv} life`;
+  },
   // "Untap up to five lands." (Peregrine Drake): the controller's tapped lands, up to N of them
   untapLands(game, ctx, n) {
     const lands = game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => o.tapped && o.controller === ctx.controller && /\bLand\b/.test(characteristics(game, o).type)).slice(0, Number(n) || 0);

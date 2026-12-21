@@ -132,6 +132,7 @@ export function matches(game, filter, target, ctx = {}) {
     }
     const anyOf = /^any((?:[A-Z][a-z]+-)+[A-Z][a-z]+)$/.exec(q); // "a Wolf or a Werewolf": anyWolf-Werewolf
     if (anyOf) { if (!anyOf[1].split('-').some((w) => hasType(line, w))) return false; continue; }
+    { const cs = /^colors([WUBRG]{2,5})$/.exec(q); if (cs) { if (!colorsOf(game, o).some((c) => cs[1].includes(c))) return false; continue; } } // "red or green"
     if (q === 'dealtDamageThisTurn') { if (!(o.damage > 0) && !game.turn?.dmgBy?.[o.uid] && !game.turn?.damagedBy?.[o.uid]?.length) return false; continue; } // "that was dealt damage this turn"
     if (q === 'token') { if (!o.token) return false; continue; }
     if (q === 'nontoken') { if (o.token) return false; continue; }

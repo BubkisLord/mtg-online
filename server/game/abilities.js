@@ -148,6 +148,8 @@ export function blockRestriction(game, blocker, atk) {
       const mine = n(blocker.controller);
       if (game.players.some((p) => !p.lost && n(p.id) > mine)) continue;
     }
+    // "can't be blocked as long as defending player controls an artifact" (Neurok Spy): the blocker's controller defends
+    if (s.ifDefenderControls && !game.zones.battlefield.some((u) => { const x = game.objects.get(u); return x.controller === blocker.controller && matches(game, s.ifDefenderControls, x, { controller: blocker.controller, source: s.source }); })) continue;
     if (s.blockOnlyBy && !s.blockOnlyBy.some((f) => matches(game, f, blocker, ctx))) return s.why;
     if (s.blockerCant && matches(game, s.blockerCant, blocker, ctx)) return s.why;
   }
