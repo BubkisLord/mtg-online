@@ -68,6 +68,7 @@ export function moreTriggerOn(words, triggerOn) {
   // a subject with "with a +1/+1 counter on it" (Tenured Inkcaster), "without flying" (Luminous Broodmoth)
   if ((m = /^(Whenever (?:an?|another) .+?) with an? \+1\/\+1 counter on it( .+)$/.exec(w))) return withQual(both(m[1] + m[2]), 'withPlusCounter');
   if ((m = /^(Whenever (?:an?|another) .+?) without flying( .+)$/.exec(w))) return withQual(both(m[1] + m[2]), 'nonflying');
+  if ((m = /^(Whenever (?:an?|another) .+?) with power equal to its toughness( .+)$/.exec(w))) return withQual(both(m[1] + m[2]), 'powerEqTough'); // Master Symmetrist
   return null;
 }
 function withQual(ons, q) {

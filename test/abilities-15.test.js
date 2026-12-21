@@ -27,7 +27,7 @@ const EXTRA = [
   ['Ogre Test', '{4}{R}', 'Creature — Ogre', '', '5/5'],
 ];
 const db = dbWith(EXTRA);
-const T = table(Object.fromEntries([...EXTRA.map((c) => [c[0], 2]), ['Grizzly Bears', 6], ['Forest', 8], ['Island', 10], ['Plains', 10], ['Swamp', 10], ['Mountain', 8]]), db);
+const T = table(Object.fromEntries([...EXTRA.map((c) => [c[0], 2]), ['Wall Test', 6], ['Grizzly Bears', 6], ['Forest', 8], ['Island', 10], ['Plains', 10], ['Swamp', 10], ['Mountain', 8]]), db);
 const { playing, obj, lands, put, toHand, zone, choiceOf } = T;
 function resolve(g) { for (let i = 0; i < 20 && g.zones.stack.length; i++) for (const p of g.players) if (g.zones.stack.length) { try { g.act(p.id, { type: 'pass' }); } catch { /* not theirs */ } } }
 const on = (g, u) => g.zones.battlefield.includes(u);

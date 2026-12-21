@@ -19,6 +19,7 @@ import { staticsOf } from './statics.js';
 import { dealDamage } from './effects.js';
 import { drawCards } from './zones.js';
 import { copySpellFor } from './demonstrate.js';
+import { parseCost, manaSources, sourcesFor, solve, applyPayment, poolFor } from './mana.js';
 
 const COMBAT = new Set(['combat', 'attackers', 'blockers', 'firstStrike', 'damage', 'endCombat']);
 const CARD_TYPES = ['Artifact', 'Battle', 'Creature', 'Enchantment', 'Instant', 'Kindred', 'Land', 'Planeswalker', 'Sorcery'];
@@ -36,6 +37,7 @@ export function abilityIf(game, c, ctx) {
   }
   if (c.yourStep) return game.turn?.active === me && game.turn?.step === c.yourStep;
   if (c.inCombat) return COMBAT.has(game.turn?.step);
+  if (c.snowSpent) return !!(game.objects.get(ctx.stackUid)?.snowSpent || game.objects.get(ctx.source)?.snowSpent); // "If {S} was spent to cast this spell"
   if (c.rollIn) { const r = game.lastRoll?.result ?? 0; return r >= c.rollIn[0] && r <= c.rollIn[1]; } // a d20 table's row
   if (c.additionalPaid) return !!game.objects.get(ctx.stackUid ?? ctx.source)?.additionalPaid; // "If this spell's additional cost was paid" (Voltage Surge)
   if (c.step) return game.turn?.step === c.step; // "Activate only during the end of combat step" (Desert)
@@ -330,6 +332,24 @@ export function abilityEffects(effects) { EFFECTS_REF = effects; return {
     const out = [];
     for (const u of [...game.zones.battlefield]) { const o = game.objects.get(u); if (o && characteristics(game, o).creature) out.push(dealDamage(game, o, o.controller, n, { controller: o.controller })); }
     return out.filter(Boolean).length ? `each creature dealt ${n} damage to its controller` : null;
+  },
+  // Sokenzan Smelter: "you may pay {1} and sacrifice an artifact. If you do, …" (marks `paid` when both were done)
+  mayPayAndSacrifice(game, ctx, spec, eff) {
+    const p = game.playerById(ctx.controller);
+    if (!p) return null;
+    const pay = solve(parseCost(spec.cost), { pool: poolFor(game, p), sources: sourcesFor(game, manaSources(game, p.id), null), life: p.life, x: 0 });
+    const fodder = game.zones.battlefield.filter((u) => matches(game, spec.filter, game.objects.get(u), { controller: p.id, source: ctx.source }));
+    if (!pay || !fodder.length) return `${p.name} can't pay ${spec.cost} and sacrifice ${spec.label}`;
+    if (!ctx.answer) return { wait: { pid: p.id, kind: 'resolve', private: false, prompt: `${ctx.name}: pay ${spec.cost} and sacrifice ${spec.label}?`, options: [...fodder.map((u) => ({ value: u, label: `Sacrifice ${game.cardName(game.objects.get(u))}` })), { value: 'no', label: "Don't pay" }], min: 1, max: 1 } };
+    const pick = game.objects.get([].concat(ctx.answer)[0]);
+    if (!pick || !fodder.includes(pick.uid)) return `${p.name} didn't pay`;
+    const again = solve(parseCost(spec.cost), { pool: poolFor(game, p), sources: sourcesFor(game, manaSources(game, p.id).filter((x) => x.uid !== pick.uid), null), life: p.life, x: 0 });
+    if (!again) return `${p.name} can't pay ${spec.cost}`;
+    applyPayment(game, p, again);
+    moveObject(game, pick, 'graveyard', { by: p.id, quiet: true, sacrifice: true });
+    const r = game.objects.get(ctx.stackUid)?.resolving;
+    if (r && eff?.mark) (r.marks ||= {})[eff.mark] = true;
+    return `${p.name} paid ${spec.cost} and sacrificed ${game.cardName(pick)}`;
   },
   // "Exile ~." as a spell's last words: it's exiled instead of put into the graveyard (a permanent's own "Exile ~": exiled)
   exileSelfSpell(game, ctx) {

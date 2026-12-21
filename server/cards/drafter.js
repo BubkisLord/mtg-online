@@ -812,6 +812,7 @@ export function partOf(text, ctx0 = {}) {
   body = body.replace(/^(~ deals \d+ damage to target creature)\. Excess damage is dealt to that creature's controller instead$/, '$1 EXCESSCONTROLLER'); // Pigment Storm
   body = body.replace(/^(~ deals \d+ damage to target [^.]+)\. You gain life equal to the excess damage dealt this way$/, '$1 EXCESSLIFE'); // Razor Rings
   body = body.replace(/^Exile target ([^.]+)\. If it was dealt damage this turn, (create [^.]+)$/, 'EXILEIFDAMAGED $1 :: $2'); // Sold Out
+  body = body.replace(/^(?:[Yy]ou may p|P)ay ((?:\{[^}]+\})+) and sacrifice an? ([a-z]+)\. If you do, (.+)$/, 'MAYPAYSAC $1 :: $2 :: $3'); // Sokenzan Smelter
   body = body.replace(/^[Ii]t gains flying until end of turn if you control a creature with flying\. The same is true for (.+)$/, 'ORATOR flying, $1'); // Thunderous Orator
   body = body.replace(/^Destroy target (creature|artifact|creature or planeswalker) if it has mana value (\d+) or less\. (?:Revolt — )?Destroy that (?:creature|permanent) if it has mana value (\d+) or less instead if a permanent left the battlefield under your control this turn$/, 'FATALPUSH $1 :: $2 :: $3'); // Fatal Push
   body = body.replace(/^Choose (two|three) target creature cards in your graveyard\. Sacrifice a creature\. If you do, return the chosen cards to the battlefield( tapped)?$/, 'VICTIMIZE $1$2'); // Victimize
@@ -1110,6 +1111,7 @@ function conditionOf0(s) {
   if ((m = /^you haven't completed (Tomb of Annihilation|Lost Mine of Phandelver|Dungeon of the Mad Mage)$/.exec(s))) return { notCompletedDungeon: m[1] };
   if (/^(?:it|he|she|they|~|this (?:spell|creature|permanent|artifact|enchantment)) (?:was|were) kicked$/.test(s)) return { kicked: true };
   if (/^(?:this spell's|~'s) additional cost was paid$/.test(s)) return { additionalPaid: true }; // Voltage Surge
+  if (/^\{S\} was spent to cast (?:this spell|it|~)$/.test(s)) return { ability: { snowSpent: true } }; // Berg Strider
   if ((m = /^X is (\d+) or (?:more|greater)$/.exec(s))) return { xAtLeast: Number(m[1]) }; // Martial Coup
   return null;
 }

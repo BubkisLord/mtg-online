@@ -144,16 +144,18 @@ test('Ram Through sends excess to the controller only with trample; Power Word K
 test('Chart a Course discards unless you attacked; Dig Through Time keeps two; Skull Raid draws the shortfall', () => {
   const { g, a, b } = playing(2);
   lands(g, a.id, 'Island', 'Island');
-  const h0 = zone(g, a.id, 'hand').length;
-  cast(g, a.id, 'Chart Test');
+  const h0u = toHand(g, a.id, 'Chart Test'); // (the shuffle may already have dealt it)
+  const h0 = zone(g, a.id, 'hand').length - 1;
+  cast(g, a.id, 'Chart Test', { uid: h0u });
   resolve(g);
   let c = choiceOf(g, a.id);
   assert.ok(c, 'asked to discard');
   g.act(a.id, { type: 'choose', id: c.id, values: [c.options[0].value] });
   assert.equal(zone(g, a.id, 'hand').length, h0 + 2 - 1);
   lands(g, a.id, 'Island');
-  const h1 = zone(g, a.id, 'hand').length;
-  cast(g, a.id, 'Dig Test');
+  const h1u = toHand(g, a.id, 'Dig Test'); // (the shuffle may already have dealt it)
+  const h1 = zone(g, a.id, 'hand').length - 1;
+  cast(g, a.id, 'Dig Test', { uid: h1u });
   resolve(g);
   c = choiceOf(g, a.id);
   assert.equal(c.min, 2);
@@ -161,8 +163,9 @@ test('Chart a Course discards unless you attacked; Dig Through Time keeps two; S
   assert.equal(zone(g, a.id, 'hand').length, h1 + 2);
   for (const u of [...zone(g, b.id, 'hand')].slice(1)) g.act(b.id, { type: 'move', uid: u, to: 'graveyard' });
   lands(g, a.id, 'Swamp', 'Swamp', 'Swamp', 'Swamp');
-  const h2 = zone(g, a.id, 'hand').length;
-  cast(g, a.id, 'Skull Test', { targets: [b.id] });
+  const h2u = toHand(g, a.id, 'Skull Test');
+  const h2 = zone(g, a.id, 'hand').length - 1;
+  cast(g, a.id, 'Skull Test', { uid: h2u, targets: [b.id] });
   resolve(g);
   c = choiceOf(g, b.id);
   if (c) g.act(b.id, { type: 'choose', id: c.id, values: c.options.map((o) => o.value).slice(0, 1) });
@@ -181,16 +184,20 @@ test('Winds of Rath spares enchanted creatures; Windfall; Oblivion\'s Hunger dra
   resolve(g);
   assert.ok(g.zones.battlefield.includes(keep));
   assert.ok(!g.zones.battlefield.includes(gone));
-  const most = Math.max(zone(g, a.id, 'hand').length - 1, zone(g, b.id, 'hand').length);
   lands(g, a.id, 'Island', 'Island', 'Island');
-  cast(g, a.id, 'Windfall Test');
+  const wu = toHand(g, a.id, 'Windfall Test'); // (the shuffle may already have dealt it)
+  const most = Math.max(zone(g, a.id, 'hand').length - 1, zone(g, b.id, 'hand').length);
+  cast(g, a.id, 'Windfall Test', { uid: wu });
   resolve(g);
   assert.equal(zone(g, a.id, 'hand').length, most);
   assert.equal(zone(g, b.id, 'hand').length, most);
   lands(g, a.id, 'Swamp', 'Swamp');
   obj(g, keep).counters = { '+1/+1': 1 };
-  const h = zone(g, a.id, 'hand').length;
+  // (Windfall may have discarded both copies: one back from the graveyard)
+  const inYard = zone(g, a.id, 'graveyard').find((u) => g.cardName(obj(g, u)) === 'Hunger Test');
+  if (inYard && ![...zone(g, a.id, 'hand'), ...zone(g, a.id, 'library')].some((u) => g.cardName(obj(g, u)) === 'Hunger Test')) g.act(a.id, { type: 'move', uid: inYard, to: 'hand' });
   const hu = toHand(g, a.id, 'Hunger Test');
+  const h = zone(g, a.id, 'hand').length - 1;
   cast(g, a.id, 'Hunger Test', { uid: hu, targets: [keep] });
   resolve(g);
   assert.equal(zone(g, a.id, 'hand').length, h + 1);

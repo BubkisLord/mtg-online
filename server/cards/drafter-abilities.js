@@ -535,6 +535,8 @@ export function abilitySentence(s, ctx = {}) {
   if (/^Creatures you control with defender can attack this turn as though they didn't have defender$/.test(s)) return { effects: [{ grantKeyword: 'ignoreDefender', to: 'all:creature.you.defender' }] };
   // "Each creature deals 1 damage to its controller." (Rakdos Charm)
   if ((m = /^Each creature deals (\d+) damage to its controller$/.exec(s))) return { effects: [{ creaturesHitControllers: Number(m[1]) }] };
+  // "You may pay {1} and sacrifice an artifact. If you do, create …" (Sokenzan Smelter)
+  if ((m = /^MAYPAYSAC (\S+) :: ([a-z]+) :: (.+)$/.exec(s))) { const f = targetPhrase(`target ${m[2]} you control`); const r = f && sentence(cap(m[3]), ctx); return r && !r.target && !f.upTo ? { effects: [{ mayPayAndSacrifice: { cost: m[1], filter: f.filter, label: `an ${m[2]}`.replace(/^an ([^aeiou])/, 'a $1') }, mark: 'paid' }, ...r.effects.map((e) => ({ ...e, ifMarked: 'paid' }))] } : null; }
   // "Destroy all creatures that aren't enchanted." (Winds of Rath)
   if (/^Destroy all creatures that aren't enchanted$/.test(s)) return { effects: [{ destroyAll: { filter: 'creature.notEnchanted' } }] };
   // "Draw a card if that creature has a +1/+1 counter on it." (Oblivion's Hunger)

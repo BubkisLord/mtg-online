@@ -91,6 +91,7 @@ export function matches(game, filter, target, ctx = {}) {
     // "target creature defending player controls": the player the attack event names
     if (q === 'defending') { const d = ctx.event?.defender ?? ctx.event?.player; if (!d || o.controller !== d) return false; continue; }
     if (q === 'attacking') { if (!o.attacking) return false; continue; }
+    if (q === 'powerEqTough') { const c = live(game, o); if ((c.power ?? 0) !== (c.toughness ?? 0)) return false; continue; } // "with power equal to its toughness"
     if (q === 'attackingYou') { if (!o.attacking || o.attacking !== ctx.controller) return false; continue; } // "creatures attacking you" (Arachnogenesis)
     if (q === 'unblocked') { if (!o.attacking || o.blocked || !(['damage', 'endCombat'].includes(game.turn?.step) || (game.turn?.step === 'blockers' && game.combat?.blocksDone?.includes(o.attacking)))) return false; continue; } // ninjutsu: blockers are declared and none blocks it
     if (q === 'attackedThisTurn') { if (!o.temp?.attacked) return false; continue; }

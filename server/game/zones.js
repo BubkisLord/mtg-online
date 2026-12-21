@@ -117,6 +117,7 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
     insert(zoneList(game, to, obj.owner), obj.uid, to, index);
     if (to === 'battlefield') obj.enteredTurn = game.turn?.number ?? 0; // "if this land entered this turn" (mana.js)
     if (to === 'battlefield' && from === 'stack' && old.kicked) obj.kicked = old.kicked; // "if it was kicked"
+    if (to === 'battlefield' && from === 'stack' && old.snowSpent) obj.snowSpent = old.snowSpent; // "If {S} was spent to cast it"
     if (to === 'battlefield' && from === 'stack' && old.dashed) { // dash: haste, and back to its owner's hand at the next end step
       obj.temp = { ...obj.temp, keywords: [...(obj.temp?.keywords || []), 'haste'] };
       (game.delayed ||= []).push({ step: 'end', afterTurn: -1, controller: obj.controller, card: obj.card, do: [{ bounceUid: obj.uid }], text: `${game.cardName(obj)} returns to its owner's hand (dash)` });

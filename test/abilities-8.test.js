@@ -29,7 +29,7 @@ const EXTRA = [
   ['Jolrael Test', '{1}{G}', 'Legendary Creature — Cat Druid', '{4}{G}{G}: Until end of turn, creatures you control have base power and toughness X/X, where X is the number of cards in your hand.', '1/3'],
 ];
 const db = dbWith(EXTRA);
-const T = table(Object.fromEntries([...EXTRA.map((c) => [c[0], 2]), ['Grizzly Bears', 6], ['Forest', 14], ['Plains', 14], ['Island', 8], ['Mountain', 8]]), db);
+const T = table(Object.fromEntries([...EXTRA.map((c) => [c[0], 2]), ['Grizzly Bears', 6], ['Forest', 24], ['Plains', 14], ['Island', 8], ['Mountain', 8]]), db);
 const { playing, obj, lands, put, toHand, zone, abilities, life, tokens } = T;
 function resolve(g) { for (let i = 0; i < 20 && g.zones.stack.length; i++) for (const p of g.players) if (g.zones.stack.length) { try { g.act(p.id, { type: 'pass' }); } catch { /* not theirs */ } } }
 const ab = (g, pid, uid, re) => abilities(g, pid, uid)?.find((x) => re.test(x.text));
@@ -127,12 +127,12 @@ test('Nivix Guildmage copies your spell; Tyrite Sanctum makes a God; Slate disca
   assert.match(characteristics(g, obj(g, legend)).type, /\bGod\b/);
   assert.equal(obj(g, legend).counters?.['+1/+1'], 1);
   const slate = put(g, a.id, 'Slate Test');
+  const jo = put(g, a.id, 'Jolrael Test'); // before the Slate discards the hand it might be in
   lands(g, a.id, 'Forest', 'Forest', 'Forest', 'Forest');
   const creatures = g.zones.battlefield.filter((u) => obj(g, u).controller === a.id && characteristics(g, obj(g, u)).creature).length;
   activate(g, a.id, slate, /Draw a card/);
   resolve(g);
   assert.equal(zone(g, a.id, 'hand').length, creatures);
-  const jo = put(g, a.id, 'Jolrael Test');
   lands(g, a.id, 'Forest', 'Forest', 'Forest', 'Forest', 'Forest', 'Forest');
   const n = zone(g, a.id, 'hand').length;
   activate(g, a.id, jo, /base power/);
