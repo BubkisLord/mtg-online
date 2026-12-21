@@ -132,11 +132,12 @@ function choiceView(game, me) {
 function playerView(game, p) {
   const z = game.zones.byPlayer[p.id];
   const exile = game.zones.exile.reduce((n, uid) => n + (game.objects.get(uid)?.owner === p.id ? 1 : 0), 0);
+  // emblems: card is the source's card (its art on the emblem); lasts marks an effect shown with the emblems
   return {
     id: p.id, name: p.name, bot: p.bot, ...(p.bot && { botLevel: p.botLevel || 'medium', botStyle: p.botStyle || 'balanced' }), account: p.account, connected: p.connected,
     deck: p.deck, deckName: p.deckName, ready: p.ready, sleeve: p.sleeve || null,
     life: p.life, poison: p.poison, commanderDamage: p.commanderDamage, counters: p.counters,
-    manaPool: p.manaPool, manaOnly: p.manaOnly || [], landsPlayed: p.landsPlayed, emblems: (p.emblems || []).map((e) => ({ from: e.from, text: e.text, ...(e.src && { card: e.src }), ...(e.untilYourTurn ? { lasts: 'untilYourTurn' } : e.untilEot ? { lasts: 'eot' } : null), ...(e.ring && { ring: true }) })), // card: the source's card (its art on the emblem); lasts: an effect shown with the emblems, not one lure: p.lure || null, ring: p.ring ? { level: p.ring.level, times: p.ring.times, bearer: ringBearerOf(game, p.id) } : null,
+    manaPool: p.manaPool, manaOnly: p.manaOnly || [], landsPlayed: p.landsPlayed, emblems: (p.emblems || []).map((e) => ({ from: e.from, text: e.text, ...(e.src && { card: e.src }), ...(e.untilYourTurn ? { lasts: 'untilYourTurn' } : e.untilEot ? { lasts: 'eot' } : null), ...(e.ring && { ring: true }) })), lure: p.lure || null, ring: p.ring ? { level: p.ring.level, times: p.ring.times, bearer: ringBearerOf(game, p.id) } : null,
     dungeon: p.dungeon ? { name: p.dungeon.name, room: p.dungeon.room, rooms: DUNGEONS[p.dungeon.name]?.map((r) => ({ name: r.name, text: r.text, leads: r.leads })) || [] } : null, dungeonsDone: p.dungeonsDone || [], landsAllowed: game.phase === 'playing' ? landsAllowed(game, p.id) : 1, commanderCasts: p.commanderCasts,
     mulligans: p.mulligans, kept: p.kept, toBottom: p.toBottom, lost: !!p.lost, conceded: !!p.conceded,
     lossReason: p.lossReason || null, lossHint: lossReasons(game, p)[0] || null, away: isAway(p) /* gone long enough that the others may 'eliminate' them */,

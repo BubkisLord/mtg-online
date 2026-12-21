@@ -958,6 +958,14 @@ Simplifications, for now: attack triggers resolve before blockers are declared (
 - [x] Hovering an ability on the stack lights the permanent it came from, as well as drawing its target arrows.
 - [x] On small battlefield cards (crowded Commander and free-for-all boards) the power/toughness box is drawn larger so it stays readable.
 
+*Keywords, effects and emblems (21 Dec 2026)*
+
+- [x] Why a permanent is what it is: the server sends each effect on it (`server/game/layers.js` `explainEffects`, `test/effects-explain.test.js`) with where it came from and how long it lasts: pumps and keywords until end of turn (the spell that gave them), anthems and granted keywords (their permanent, or a player's emblem), until-your-next-turn effects, counters, stolen control, lost abilities, set P/T and types, shields.
+- [x] On the card: one star marker (green when it helps, red when it hurts, split when both) whose hover lists every effect; keywords it gained show their icon with a gold ring; abilities with no icon ("can't block") keep a word flag that says why.
+- [x] In its right-click preview: "Now 8/8 · flying (gained)" and an Effects list, one row per effect, the source a link that opens that card, keywords linked to the glossary.
+- [x] Emblems: a gold medallion chip per emblem on the player's plate, named for the card that made it (×2 for two the same; dashed for an effect that only lasts a while); click it to read the emblem as a card with its source's art. When a player gets one it shows large with its text, then flies to their plate.
+- [x] An ability gained or lost on the battlefield floats off the card (+Flying, −Hexproof) and the new icon pops.
+
 *Learning (game-night feedback, 14 Dec 2026)*
 
 - [x] A rules wiki on `Ctrl+K` / `⌘K` (and a button in the lobby and on the table): search keywords, terms, card types, effects, modes, the app's own features and every card, in an overlay that doesn't stop the game (see Rules wiki and tutorials).
