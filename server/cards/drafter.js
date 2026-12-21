@@ -15,7 +15,7 @@ export const stripReminder = (line) => line.replace(/\s*\([^)]*\)/g, '').trim();
 // "Flying, vigilance" or "Ward {2}": every word a keyword the engine runs by itself.
 // Commander deckbuilding keywords (Partner, Partner—Character select, Partner with X, Friends forever,
 // Choose a Background, Doctor's companion): checked when the deck is built (decks/format.js), nothing in play
-const DECKBUILDING = /^(?:Partner(?:—[A-Za-z' -]+| with [^(]+?)?|Friends forever|Choose a Background|Doctor's companion)$/;
+const DECKBUILDING = /^(?:If this card is in your opening hand, you may begin the game with it on the battlefield\.|Partner(?:—[A-Za-z' -]+| with [^(]+?)?|Friends forever|Choose a Background|Doctor's companion|A deck can have any number of cards named [^.]+\.|A deck can have up to (?:seven|nine) cards named [^.]+\.)$/;
 export const KEYWORD_LINE = (line) => DECKBUILDING.test(stripReminder(line).trim()) || stripReminder(line).replace(/^Affinity for (?:[A-Z][a-z]+s|tokens)$/, 'Affinity for artifacts').replace(/^Ward—(?:\{[^}]+\})*(?:,? ?Pay \d+ life)?\.?$/, 'Ward').replace(/^Suspend \d+—(?:\{[^}]+\})+$/, 'Suspend').replace(/\b[Pp]rotection from (?:the )?[A-Za-z]+(?: and from (?:the )?[A-Za-z]+)*(?: and [A-Za-z]+)?/g, 'Protection').split(/,\s*/).every((w) => { const k = KEYWORDS[w.replace(/\s*(\{[^}]+\})+$/, '').replace(/ \d+$/, '').toLowerCase()]; return !!k && (!k.alt || ['foretell', 'flashback', 'retrace', 'madness'].includes(k.glossary)) && !k.activated && k.rules !== 'condition'; }); // foretell and flashback: wholly the engine's (keywords.js)
 // A mana ability the engine taps for (mana.js), with pain damage or "only with N lands" riders.
 export const MANA_LINE = (line) => {
@@ -1773,6 +1773,9 @@ function draftScriptX(card) {
     if (/^Equip (?:[A-Z][a-z]+|legendary creature) ((?:\{[^}]+\})+)$/.test(stripReminder(raw).trim()) && /\bEquipment\b/.test(type)) continue;
     if (isFilterLine(stripReminder(raw)) && lines.filter((l) => isFilterLine(stripReminder(l))).indexOf(raw) > 0) { manual = true; (script.manual ||= []).push(stripReminder(raw)); continue; } // a second filter ability (mana.js reads one)
     if (KEYWORD_LINE(raw) || MANA_LINE(raw)) continue;
+    // "If ~ would be put into a graveyard from anywhere, reveal ~ and shuffle it into its owner's library instead." (zones.js);
+    // "When ~ is put into a graveyard from anywhere, shuffle it into its owner's library." (Guile: handled the same way)
+    if (/^(?:If ~ would be put into a graveyard from anywhere, reveal ~ and shuffle it into its owner's library instead|When ~ is put into a graveyard from anywhere, shuffle it into its owner's library)\.$/.test(stripReminder(raw).trim().split(name).join('~'))) { script.shuffleIntoLibrary = true; did = true; continue; }
     // "If this creature would die, exile it instead." (zones.js reads script.exileIfDies)
     if (!spell && /^If (?:~|this creature) would die, exile it instead\.$/.test(stripReminder(raw).trim().split(name).join('~'))) { script.exileIfDies = true; did = true; continue; }
     // combat requirements (combat.js combatRules): "All creatures able to block ~ do so.", "~ must be blocked if able.",
@@ -1827,7 +1830,7 @@ function draftScriptX(card) {
     if (!spell && /^Creatures with power less than (?:~|this creature)'s power can't block creatures you control\.$/.test(line)) { (script.static ||= []).push({ smallerCantBlock: true }); did = true; continue; }
     // Kalonian Hydra: only the +1/+1 counters double
     if (!spell && (m = /^Whenever ~ attacks, double the number of \+1\/\+1 counters on (each creature you control)\.$/.exec(line))) { (script.triggers ||= []).push({ on: 'attacks', text: raw, do: [{ doubleCounters: 'creature.you', kind: '+1/+1' }] }); did = true; continue; }
-    if (!spell && /^~ enters tapped\.$/.test(line)) { script.entersTapped = true; did = true; continue; }
+    if (!spell && /^~ enters (?:the battlefield )?tapped\.$/.test(line)) { script.entersTapped = true; did = true; continue; }
     // Rancor: "When this Aura is put into a graveyard from the battlefield, return it to its owner's hand."
     if (!spell && /^When (?:~|this (?:Aura|enchantment|artifact|permanent)) is put into a graveyard from the battlefield, return (?:it|~|that card) to its owner['’]s hand\.$/.test(line)) { (script.triggers ||= []).push({ on: 'putIntoGraveyard', text: raw, do: [{ toHand: true, to: 'diedCard' }] }); did = true; continue; }
     if (!spell && /^~ enters tapped unless you control two or more basic lands\.$/.test(line)) { script.entersTapped = { unlessBasics: 2 }; did = true; continue; }

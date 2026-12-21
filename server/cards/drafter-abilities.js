@@ -72,6 +72,9 @@ export function abilityStatic(line) {
   }
   // "This creature can't be blocked as long as defending player controls the most creatures or is tied for the most." (Hooded Horror)
   if (/^(?:This creature|~) can't be blocked as long as defending player controls the most creatures or is tied for the most\.$/.test(line)) return [{ blockerCant: 'creature', filter: 'creature.self', ifDefenderMost: true, why: "can't be blocked while its defender has the most creatures" }];
+  if (line === "Players can't gain life.") return [{ playersCantGainLife: true }]; // Everlasting Torment, Erebos's Titan's kin
+  if (line === "You can't gain life.") return [{ youCantGainLife: true }];
+  if (line === "Your opponents can't gain life.") return [{ opponentsCantGainLife: true }];
   // "As long as equipped creature is a Human, it gets an additional +1/+1." (Silver-Inlaid Dagger)
   if ((m = /^As long as (equipped|enchanted) creature is an? ([A-Z][a-z]+), it gets an additional ([+-]\d+)\/([+-]\d+)\.$/.exec(line))) return [{ anthem: [Number(m[3]), Number(m[4])], filter: `creature.${m[1]}.${m[2]}` }];
   // "This creature can't be blocked as long as defending player controls an artifact." (Neurok Spy, Bouncing Beebles)

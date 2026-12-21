@@ -94,6 +94,9 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
   // Madness: "If you discard this card, discard it into exile" (castable from there this turn: mana.js, sandbox.js)
   let madness = false;
   if (from === 'hand' && to === 'graveyard' && !old.token && /^Madness\b/m.test(game.card(old.card)?.text || '')) { to = 'exile'; madness = true; }
+  // "If ~ would be put into a graveyard from anywhere, reveal ~ and shuffle it into its owner's library instead." (Darksteel Colossus)
+  let shuffleBack = false;
+  if (to === 'graveyard' && !old.token && game.card(old.card) && scriptOf(game, { ...old, zone: from })?.shuffleIntoLibrary) { to = 'library'; shuffleBack = true; }
   // Unearth: "If it would leave the battlefield, exile it instead of putting it anywhere else."
   if (from === 'battlefield' && to !== 'exile' && old.unearthed) to = 'exile';
   // "If a creature an opponent controls would die, exile it instead" (Garruk, Veiled Butcher): { oppCreaturesExiled: true }
@@ -222,6 +225,7 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
     const back = moveObject(game, obj, 'battlefield', { by: null, controller: obj.owner }).obj;
     if (back) back.tapped = true;
   }
+  if (shuffleBack && obj) { shuffleLibrary(game, obj.owner); game.emit?.('note', { uid: obj.uid, text: `${game.cardName(obj)} was shuffled into ${game.playerName(obj.owner)}'s library instead.` }, { by: null, manual: false }); }
   if (madness && obj) { // Madness: castable from exile for its madness cost this turn; otherwise it goes to the graveyard (turns.js)
     obj.madness = game.turn?.number ?? 0;
     game.emit?.('note', { uid: obj.uid, text: `${game.cardName(obj)} was discarded into exile: ${game.playerName(obj.owner)} may cast it for its madness cost this turn.` }, { by: null, manual: false });

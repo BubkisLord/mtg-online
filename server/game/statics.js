@@ -15,7 +15,7 @@ import { characteristics } from './layers.js';
 
 // "If you would gain life, you gain that much life plus 1 instead" (Bilbo): the gain after replacements.
 // "you gain that much life plus 1" (Bilbo), then "you gain twice that much life instead" (Boon Reflection), once per such permanent
-export const lifeGained = (game, pid, n) => { if (!(n > 0)) return n; if (game.players.some((q) => q.id !== pid && !q.lost && staticsOf(game, q.id).some((s) => s.opponentsCantGainLife))) return 0; /* Tibalt, Rakish Instigator */ const st = staticsOf(game, pid); return (n + st.reduce((k, s) => k + (s.lifeGainPlus || 0), 0)) * 2 ** st.filter((s) => s.lifeGainDouble).length; };
+export const lifeGained = (game, pid, n) => { if (!(n > 0)) return n; if (game.players.some((q) => q.id !== pid && !q.lost && staticsOf(game, q.id).some((s) => s.opponentsCantGainLife))) return 0; if (game.players.some((q) => !q.lost && staticsOf(game, q.id).some((s) => s.playersCantGainLife))) return 0; /* "Players can't gain life." (Erebos's kin) */ if (staticsOf(game, pid).some((s) => s.youCantGainLife)) return 0; /* Tibalt, Rakish Instigator */ const st = staticsOf(game, pid); return (n + st.reduce((k, s) => k + (s.lifeGainPlus || 0), 0)) * 2 ** st.filter((s) => s.lifeGainDouble).length; };
 
 // "If another red source you control would deal damage to a permanent or player, it deals that much damage plus 1
 // to that permanent or player instead." (Jaya, Venerated Firemage: { redSourcePlus: 1 }); `pid` controls the source
