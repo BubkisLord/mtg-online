@@ -981,6 +981,7 @@ function triggerOn0(words) {
   // "When this creature becomes the target of a spell or ability, sacrifice it." (Gossamer Phantasm, the Illusions)
   if (/^When(?:ever)? (?:~|this (?:creature|permanent)) becomes the target of a spell or ability$/.test(w)) return [{ on: 'becomesTarget' }];
   if (/^Whenever you cast a spell that targets (?:~|this (?:creature|permanent))$/.test(w)) return [{ on: 'youCastTargetingSelf' }]; // heroic
+  if (/^Whenever a creature dealt damage by (?:~|this creature) this turn dies$/.test(w)) return [{ on: 'damagedBySelfDies' }]; // Sengir Vampire
   { const bl = /^Whenever (?:~|this creature) blocks an? (.+)$/.exec(w); if (bl) { const f = filterOf(bl[1]); if (f && /^creature/.test(f)) return [{ on: 'blocks', blocked: f }]; } } // "blocks a creature with flying"
   if (/^When(?:ever)? (?:~|this (?:creature|permanent)) becomes the target of a spell$/.test(w)) return [{ on: 'becomesTargetOfSpell' }];
   if (/^Whenever (?:~|this creature) becomes blocked$/.test(w)) return [{ on: 'becomesBlocked' }];
@@ -1727,11 +1728,12 @@ function draftScriptX(card) {
     if (/^[^—\n]{1,40} — Equip ((?:\{[^}]+\})+)$/.test(stripReminder(raw).trim()) && /\bEquipment\b/.test(type)) continue;
     // a restricted equip ability ("Equip Hero {3}", "Equip legendary creature {3}"): also the equip keyword
     if (/^Equip (?:[A-Z][a-z]+|legendary creature) ((?:\{[^}]+\})+)$/.test(stripReminder(raw).trim()) && /\bEquipment\b/.test(type)) continue;
+    if (isFilterLine(stripReminder(raw)) && lines.filter((l) => isFilterLine(stripReminder(l))).indexOf(raw) > 0) { manual = true; (script.manual ||= []).push(stripReminder(raw)); continue; } // a second filter ability (mana.js reads one)
     if (KEYWORD_LINE(raw) || MANA_LINE(raw)) continue;
     // combat requirements (combat.js combatRules): "All creatures able to block ~ do so.", "~ must be blocked if able.",
     // "~ can't attack alone.", "~ can't block alone.", "~ can't attack or block alone."
     { const cr = !spell && stripReminder(raw).trim().split(name).join('~').replace(/\b[Tt]his creature\b/g, '~');
-      const RULES = { 'All creatures able to block ~ do so.': ['lure'], '~ must be blocked if able.': ['mustBeBlocked'], "~ can't attack alone.": ['cantAttackAlone'], "~ can't block alone.": ['cantBlockAlone'], "~ can't attack or block alone.": ['cantAttackAlone', 'cantBlockAlone'] };
+      const RULES = { 'If damage would be dealt to ~, prevent that damage. Remove a +1/+1 counter from ~.': ['phantom'], 'All creatures able to block ~ do so.': ['lure'], '~ must be blocked if able.': ['mustBeBlocked'], "~ can't attack alone.": ['cantAttackAlone'], "~ can't block alone.": ['cantBlockAlone'], "~ can't attack or block alone.": ['cantAttackAlone', 'cantBlockAlone'] };
       if (cr && RULES[cr]) { for (const k of RULES[cr]) script[k] = true; did = true; continue; } }
     // "You may cast this card from your graveyard (as long as you control a Zombie)." (mana.js altCostsFor)
     { const cg = !spell && /^You may cast this card from your graveyard(?: as long as you control an? ([A-Z][a-z]+|artifact|creature|enchantment))?\.$/.exec(stripReminder(raw).trim());

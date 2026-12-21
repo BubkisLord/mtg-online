@@ -292,6 +292,8 @@ export function dealDamage(game, srcObj, t, n, ctx) {
     if (sheltered(o.controller, o.uid)) return `damage to ${game.cardName(o)} is prevented`;
     if (o.pacified?.both && pacified(game, o)) return `damage to ${game.cardName(o)} is prevented`; // Dovin, Hand of Control
     if (shieldStops(game, o)) return `a shield counter came off ${game.cardName(o)} instead of ${n} damage`;
+    // "If damage would be dealt to this creature, prevent that damage. Remove a +1/+1 counter from this creature." (Phantom Centaur)
+    if (scriptOf0(game, o)?.phantom) { if (o.counters?.['+1/+1'] > 0) { o.counters['+1/+1'] -= 1; if (!o.counters['+1/+1']) delete o.counters['+1/+1']; } return `damage to ${game.cardName(o)} is prevented, and a +1/+1 counter comes off it`; }
     const c = characteristics(game, o);
     if (/\bPlaneswalker\b/.test(c.type)) n = cappedDamage(game, o.controller, n);
     if (/\bPlaneswalker\b/.test(c.type) && !c.creature) {
@@ -309,6 +311,7 @@ export function dealDamage(game, srcObj, t, n, ctx) {
     }
     if (game.turn) { const rec = ((game.turn.dmgBy ||= {})[o.uid] ||= {}); const k = srcObj?.controller ?? controller; if (k) rec[k] = (rec[k] || 0) + n; } // Grothama: damage dealt to it this turn, by whose sources
     if (n > 0 && c.creature) record(game, { type: 'dealtDamage', uid: o.uid, n, source: srcObj?.uid ?? null }); // Enrage (triggers-more.js)
+    if (n > 0 && c.creature && srcObj && game.turn) { const l = ((game.turn.damagedBy ||= {})[o.uid] ||= []); if (!l.includes(srcObj.uid)) l.push(srcObj.uid); } // Sengir Vampire
     said = `${n} damage to ${game.cardName(o)}`;
     noteDealt(game, srcObj, n);
     if (/\bPlaneswalker\b/.test(c.type)) noteHit(game, srcObj, { perm: o.uid });

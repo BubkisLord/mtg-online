@@ -257,8 +257,13 @@ const BASIC = { Plains: 'W', Island: 'U', Swamp: 'B', Mountain: 'R', Forest: 'G'
 // {W}{W}." -> { cost: null (one generic) | ['R', 'W'] (one hybrid pip), units: [[...], [...]] } or null.
 // "{1}, {T}: Add one mana of any color." (Heap Gate, H.E.R.B.I.E.) filters too.
 // Opal Palace: "{1}, {T}: Add one mana of any color in your commander's color identity. If you spend this mana to cast your commander, …"
-const FILTER = /^\{(1|[WUBRG]\/[WUBRG])\}, \{T\}: Add ((?:\{[WUBRGC]\})+(?:(?:, | or |, or )(?:\{[WUBRGC]\})+)*|one mana of any colou?r(?: in your commander's colou?r identity)?)\.(?: If you spend this mana to cast your commander, [^\n]*)?$/m;
-const filterCombos = (what, identity = WUBRG) => (/^one mana/.test(what) ? (/identity$/.test(what) ? WUBRG.filter((c) => identity.includes(c)) : WUBRG).map((c) => [c]) : what.split(/, or |, | or /).map((x) => x.match(/[WUBRGC]/g)));
+// Any mana cost works ("{2}, {T}: Add one mana of any color." Celestial Prism; "{G}, {T}: …" Ceta Disciple; "{5}, {T}:
+// Add {W}{U}{B}{R}{G}." Crystal Quarry), and "Add four mana in any combination of colors." (Baxter Building).
+const FILTER = /^((?:\{(?:\d|[WUBRG](?:\/[WUBRG])?)\})+), \{T\}: Add ((?:\{[WUBRGC]\})+(?:(?:, | or |, or )(?:\{[WUBRGC]\})+)*|one mana of any colou?r(?: in your commander's colou?r identity)?|(?:two|three|four|five) mana in any combination of colou?rs)\.(?: If you spend this mana to cast your commander, [^\n]*)?$/m;
+const ANYN = { two: 2, three: 3, four: 4, five: 5 };
+const filterCombos = (what, identity = WUBRG) => (/ in any combination of colou?rs$/.test(what) ? [Array(ANYN[what.split(' ')[0]]).fill('*')] : /^one mana/.test(what) ? (/identity$/.test(what) ? WUBRG.filter((c) => identity.includes(c)) : WUBRG).map((c) => [c]) : what.split(/, or |, | or /).map((x) => x.match(/[WUBRGC]/g)));
+// the activation cost's slots: one per mana, null for generic, the colours for a coloured or hybrid pip
+const filterCost = (cost) => [...cost.matchAll(/\{([^}]+)\}/g)].flatMap(([, p]) => (/^\d$/.test(p) ? Array(Number(p)).fill(null) : [p.split('/')]));
 // the colours of a player's commanders ("your commander's color identity")
 const identityOf = (game, pid) => { const ids = new Set(); for (const x of game.objects.values()) if (x.isCommander && x.owner === pid) for (const c of game.card(x.card)?.identity || []) ids.add(c); return [...ids]; };
 export const isFilterLine = (line) => { const m = FILTER.exec(line); return !!m && filterCombos(m[2]).every((x, _, all) => x.length === all[0].length); };
@@ -271,8 +276,9 @@ export function filterAbilityOf(game, o) {
   if (!m) return null;
   const combos = filterCombos(m[2], identityOf(game, o.controller));
   if (!combos.length || !combos.every((c) => c.length === combos[0].length)) return null; // no commander: no colours
-  const units = combos[0].map((_, i) => [...new Set(combos.map((c) => c[i]))]);
-  return { cost: m[1] === '1' ? null : m[1].split('/'), units, ...(/If you spend this mana to cast your commander/.test(m[0]) && { commanderCounters: true }) };
+  const units = combos[0].map((_, i) => [...new Set(combos.flatMap((c) => (c[i] === '*' ? WUBRG : [c[i]])))]);
+  const slots = filterCost(m[1]);
+  return { cost: slots[0] ?? null, costSlots: slots, units, ...(/If you spend this mana to cast your commander/.test(m[0]) && { commanderCounters: true }) };
 }
 
 export function manaAbilitiesOf(game, o) {
@@ -502,7 +508,7 @@ export function solve(cost, { pool, sources, life = 0, x = 0, extraGeneric = 0, 
     for (let fm = 0; fm < 1 << filters.length; fm++) {
       const use = new Set(filters.filter((_, k) => fm & (1 << k)));
       const srcs = sources.map((s, i) => (use.has(i) ? { ...s, units: s.filter.units, extra: '', pain: {}, filtered: true } : s)).filter((s) => s.units.length);
-      const extra = [...use].map((i) => ({ colors: sources[i].filter.cost, notSrc: srcs.findIndex((s) => s.uid === sources[i].uid) }));
+      const extra = [...use].flatMap((i) => (sources[i].filter.costSlots || [sources[i].filter.cost]).map((colors) => ({ colors, notSrc: srcs.findIndex((s) => s.uid === sources[i].uid) })));
       const r = solveSlots([...slots, ...extra], { pool, sources: srcs, life, demand });
       if (r && (!best || r.score < best.score)) best = r;
     }

@@ -298,8 +298,10 @@ export function autoDamage(game) {
     if (n <= 0 || muted(src) || damageShielded(game, o) || sheltered(o) || protectedFrom(game, o, src)) return;
     n = shield(o.uid, n);
     if (n <= 0) return;
+    if (scriptOf(game, o)?.phantom) { ((out.phantom ||= {})[o.uid] = (out.phantom[o.uid] || 0) + 1); return; } // Phantom Centaur: prevented, a counter comes off per source
     out.creatures[o.uid] = (out.creatures[o.uid] || 0) + n;
     ((out.dmgBy ||= {})[o.uid] ||= {})[src.controller] = ((out.dmgBy[o.uid] || {})[src.controller] || 0) + n; // Grothama
+    ((out.srcBy ||= {})[o.uid] ||= []).push(src.uid); // "a creature dealt damage by ~ this turn" (Sengir Vampire)
     taken.set(o.uid, (taken.get(o.uid) || 0) + n);
     if (kw.get(src.uid).has('deathtouch')) touched.add(o.uid);
     if (kw.get(src.uid).has('wither') || kw.get(src.uid).has('infect')) (out.wither ||= {})[o.uid] = (out.wither[o.uid] || 0) + n; // as -1/-1 counters
@@ -444,6 +446,8 @@ function applyDamage(game, p, next, { mode, first }) {
   }
   if (first && next.prevented) for (const [key, n] of Object.entries(next.prevented)) useShield(game, key, n); // prevention shields used up
   if (!c.damage) { c.shielded = {}; c.lifeAt = Object.fromEntries((game.players || []).map((x) => [x.id, x.life])); } // a new damage step
+  if (first && next.phantom) for (const [u, k] of Object.entries(next.phantom)) { const o = game.objects.get(u); if (o?.counters?.['+1/+1'] > 0) { o.counters['+1/+1'] = Math.max(0, o.counters['+1/+1'] - k); if (!o.counters['+1/+1']) delete o.counters['+1/+1']; } }
+  if (game.turn && first && next.srcBy) for (const [u, srcs] of Object.entries(next.srcBy)) { const l = ((game.turn.damagedBy ||= {})[u] ||= []); for (const x of srcs) if (!l.includes(x)) l.push(x); }
   if (game.turn && next.dmgBy) { const list = (game.turn.combatDmgBy ||= []); if (first || !list.length) list.push(next.dmgBy); else list[list.length - 1] = next.dmgBy; } // Grothama (a re-deal replaces the last)
   for (const pid of new Set([...Object.keys(prev.players), ...Object.keys(next.players)])) {
     const t = game.playerById(pid);

@@ -5,6 +5,7 @@
 import { scriptByName } from './registry.js';
 
 import { KEYWORD_LINE, MANA_LINE, stripReminder } from './drafter.js';
+import { isFilterLine } from '../game/mana.js';
 import { handActions } from './hand-actions.js';
 
 // the older werewolves' transform lines (turns.js dayNight)
@@ -17,7 +18,8 @@ export function scriptStatus(card) {
     const s = scriptByName(f.name, card) || scriptByName(card.name, card);
     if (s) return s.status || 'full';
     const lines = String(f.text ?? card.text ?? '').split('\n').map((l) => l.trim()).filter(Boolean);
-    return lines.every((l) => KEYWORD_LINE(l) || MANA_LINE(l) || WEREWOLF_LINE.test(l) || !stripReminder(l)) ? 'full' : 'manual';
+    // one filter mana ability per permanent (mana.js filterAbilityOf reads the first): An-Havva Township's second stays by hand
+    return lines.every((l) => KEYWORD_LINE(l) || MANA_LINE(l) || WEREWOLF_LINE.test(l) || !stripReminder(l)) && lines.filter((l) => isFilterLine(stripReminder(l))).length <= 1 ? 'full' : 'manual';
   });
   if (per.every((x) => x === 'full')) return 'full';
   if (per.every((x) => x === 'manual')) return 'manual';
