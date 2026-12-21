@@ -438,6 +438,16 @@ export function abilitySentence(s, ctx = {}) {
   // the trigger then works from the graveyard (drafter.js marks it fromGraveyard)
   if (ctx.on?.length && (m = /^return (?:this card|~) from your graveyard to (your hand|the battlefield( tapped)?)$/i.exec(s))) return { effects: [{ selfFromGraveyard: /hand/.test(m[1]) ? 'hand' : m[2] ? 'tapped' : true }] };
   if (ctx.on?.length && /^put (?:this card|~) on top of your library$/i.test(s)) return { effects: [{ selfFromGraveyard: 'top' }] };
+  // "return up to one creature card with mana value 3 or less from your graveyard to the battlefield if you've completed a
+  // dungeon" (Barrowin of Clan Undurr): chosen as a target here (like the bounce lands), done only if the condition holds
+  if ((m = /^return up to one (.+? card(?: with [^,]+?)?) from your graveyard to the battlefield(?: if (.+))?$/i.exec(s))) {
+    const t = targetPhrase(`up to one target ${m[1]} from your graveyard`), cond = m[2] ? conditionOf(m[2]) : null;
+    if (!t || (m[2] && !cond)) return null;
+    return { target: t, effects: [{ reanimate: true, ...(cond && { onlyIf: cond }) }] };
+  }
+  // "When this creature dies, exile it, then return two creature cards at random from your graveyard to the battlefield." (Moldgraf Monstrosity)
+  if (/^exile it$/i.test(s) && ctx.on?.length && ctx.on.every((o) => o === 'dies') && (ctx.it ?? 'self') === 'self') return { effects: [{ returnDied: 'exile' }] };
+  if ((m = /^(?:then )?return (two|three|a) creature cards? at random from your graveyard to the battlefield$/i.exec(s))) return { effects: [{ reanimateRandom: { n: { a: 1, two: 2, three: 3 }[m[1].toLowerCase()], type: 'Creature' } }] };
   // "Each player loses 1 life." (Blood-Toll Harpy), "Each player gains 2 life."
   if ((m = /^each player (loses|gains) (\d+) life$/i.exec(s))) return { effects: [{ [m[1].toLowerCase() === 'loses' ? 'loseLife' : 'gainLife']: Number(m[2]), to: 'eachPlayer' }] };
   // "Search your library for a card, put that card into your hand, then shuffle." (Demonic Tutor)

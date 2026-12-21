@@ -19,6 +19,7 @@ import { staticsOf } from './statics.js';
 import { dealDamage } from './effects.js';
 import { drawCards } from './zones.js';
 import { copySpellFor } from './demonstrate.js';
+import { rand } from './util.js';
 import { parseCost, manaSources, sourcesFor, solve, applyPayment, poolFor } from './mana.js';
 
 const COMBAT = new Set(['combat', 'attackers', 'blockers', 'firstStrike', 'damage', 'endCombat']);
@@ -310,6 +311,17 @@ export function abilityEffects(effects) { EFFECTS_REF = effects; return {
       if (obj) { obj.attachedTo = host.uid; out.push(game.cardName(obj)); }
     }
     return out.length ? `${out.join(', ')} returned attached to ${game.cardName(host)}` : null;
+  },
+  // "return two creature cards at random from your graveyard to the battlefield" (Moldgraf Monstrosity): { reanimateRandom: { n, type } }
+  reanimateRandom(game, ctx, spec) {
+    const yard = zoneList(game, 'graveyard', ctx.controller).filter((u) => new RegExp(`\\b${spec.type || 'Creature'}\\b`).test(game.card(game.objects.get(u)?.card)?.type || ''));
+    const out = [];
+    for (let i = 0; i < (spec.n || 1) && yard.length; i++) {
+      const u = yard.splice(Math.floor(rand() * yard.length), 1)[0];
+      const { obj } = moveObject(game, game.objects.get(u), 'battlefield', { by: null, quiet: true, controller: ctx.controller });
+      if (obj) out.push(game.cardName(obj));
+    }
+    return out.length ? `returned ${out.join(' and ')} at random` : 'no creature cards to return';
   },
   // "Until end of turn, you don't lose this mana as steps and phases end." (Savage Ventmaw): the pool as it stands now
   // stays until the turn ends (turns.js emptyPools)

@@ -2057,6 +2057,7 @@ export const EFFECTS = {
   returnDied(game, ctx, where) {
     const o = game.objects.get(ctx.event?.uid);
     if (!o || o.zone !== 'graveyard') return null;
+    if (where === 'exile') { moveObject(game, o, 'exile', { by: null, quiet: true }); return `${game.cardName(o)} was exiled`; } // "When ~ dies, exile it" (Moldgraf Monstrosity)
     const to = where === 'hand' ? 'hand' : 'battlefield';
     const { obj } = moveObject(game, o, to, { by: null, quiet: true, ...(to === 'battlefield' && { controller: o.owner }) });
     if (obj && where === 'battlefieldTapped') obj.tapped = true;

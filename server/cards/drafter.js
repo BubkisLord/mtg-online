@@ -877,6 +877,7 @@ export function partOf(text, ctx0 = {}) {
     if (!base || was.length !== 1) return null;
     return { ...base, do: base.do.map((e) => (e === was[0] ? { ...e, damage: { forEach: 'additionalPaid', times: num(ap[2]) - e.damage, plus: e.damage } } : e)) };
   }
+  body = body.replace(/, then return (two|three|a) creature cards? at random from your graveyard/i, (x) => `. ${x.slice(7, 8).toUpperCase()}${x.slice(8)}`); // Moldgraf Monstrosity
   // "~ deals 3 damage to target creature. If that creature would die this turn, exile it instead."
   const exi = /^(.+?)\. If (?:(?:that|the) (?:creature|permanent|creature or planeswalker)|a creature dealt damage this way) would die this turn, exile it instead$/i.exec(body); // Pillar of Flame
   if (exi) {
