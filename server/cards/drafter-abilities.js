@@ -504,6 +504,9 @@ export function abilitySentence(s, ctx = {}) {
   if ((m = /^Prevent all combat damage that would be dealt this turn by non-([A-Z][a-z]+) creatures$/.exec(s))) return { effects: [{ preventCombatExcept: m[1] }] };
   // Demonic Gifts (joined in drafter.js): a pump, and if it dies this turn it comes back
   if ((m = /^DIESRETURN (.+)$/.exec(s))) { const r = sentence(`Target creature gets ${m[1]} until end of turn`, ctx); return r?.target && r.effects.length === 1 ? { ...r, effects: [...r.effects, { watchDies: { which: 0, text: "When this creature dies, return it to the battlefield under its owner's control", do: [{ returnDied: 'battlefield' }] } }] } : null; }
+  if ((m = /^VICTIMIZE (two|three)( tapped)?$/.exec(s))) return { target: { filter: 'card.creature.yourGraveyard', count: SINGULAR_NUM[m[1]] }, effects: [{ sacrificeEach: { filter: 'creature', n: 1, label: 'creature' }, to: 'you', mark: 'paid', must: true }, { reanimate: m[2] ? 'tapped' : true, ifMarked: 'paid' }] };
+  if ((m = /^FATALPUSH (.+) :: (\d+) :: (\d+)$/.exec(s))) { const t = targetPhrase(`target ${m[1]}`); return t ? { target: t, effects: [{ destroyIfMv: { le: Number(m[2]), revoltLe: Number(m[3]) } }] } : null; }
+  if ((m = /^ORATOR (.+)$/.exec(s))) { const kws = m[1].split(/,\s*(?:and\s+)?|\s+and\s+/).map((k) => k.trim()).filter(Boolean); return kws.every((k) => /^(flying|first strike|double strike|deathtouch|indestructible|lifelink|menace|trample|vigilance|reach|haste|hexproof)$/.test(k)) ? { effects: [{ keywordsIfYouHave: kws }] } : null; }
   if (s === 'WRATHRETURNONE') return { effects: [{ wrathReturnOne: true }] };
   // "Exile ~." closing a spell (Storm of Souls, Necromantic Selection): it goes to exile as it resolves
   if (/^Exile ~$/.test(s)) return { effects: [{ exileSelfSpell: true }] };

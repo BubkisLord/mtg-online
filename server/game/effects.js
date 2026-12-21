@@ -941,7 +941,7 @@ export const EFFECTS = {
     }
     return eachPlayerPicks(game, ctx, pids, n, {
       options: (pid) => zoneList(game, 'hand', pid),
-      optional: !!eff.mark,
+      optional: !!eff.mark && !eff.must,
       prompt: (k) => `${ctx.name}: discard ${k === 1 ? 'a card' : `${k} cards`}`,
       apply: (pid, picked, all) => {
         const names = picked.map((u) => game.cardName(game.objects.get(u)) || 'a card');
@@ -962,7 +962,7 @@ export const EFFECTS = {
     const pids = who(game, ctx, eff.to || 'eachOpponent').filter((t) => isPlayerId(game, t) && !shielded(game, ctx, t));
     return eachPlayerPicks(game, ctx, pids, spec.n || 1, {
       options: (pid) => game.zones.battlefield.filter((u) => { const o = game.objects.get(u); return o.controller === pid && matches(game, spec.filter, o, { controller: pid, source: ctx.source }); }),
-      optional: !!eff.mark,
+      optional: !!eff.mark && !eff.must,
       prompt: (k) => `${ctx.name}: sacrifice ${k === 1 ? `a ${spec.label || 'permanent'}` : `${k} ${spec.label || 'permanent'}s`}`,
       apply: (pid, picked) => {
         const names = picked.map((u) => game.cardName(game.objects.get(u)));

@@ -229,6 +229,12 @@ export async function castCard(ctx, uid, { to = 'stack', manual = false, anyway 
     if (!s) return;
     action.sacrifice = s[0];
   }
+  // An optional additional cost: "you may sacrifice an artifact" (Voltage Surge)
+  if (chosen?.sacrificeMay?.length) {
+    const s = await ui.pickOnTable(`${chosen.name}: click a permanent to sacrifice for the bigger effect, or skip`, chosen.sacrificeMay.map((u) => ({ value: u, label: targetLabel(state, u, ctx.me) })), { extras: [{ value: 'none', label: "Don't sacrifice" }] });
+    if (!s) return;
+    if (s[0] !== 'none') action.sacrifice = s[0];
+  }
   // "You may have this creature enter as a copy of …" (Clone): picked now, checked as it resolves
   if (chosen?.clone?.length) {
     const opts = chosen.clone.map((u) => ({ value: u, label: targetLabel(state, u, ctx.me) }));

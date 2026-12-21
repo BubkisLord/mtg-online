@@ -213,6 +213,14 @@ export function countOf(game, spec, ctx = {}) {
   // "the greatest mana value among artifacts you control" (Pyreswipe Hawk): 'greatestMv:<filter>'
   if (String(spec).startsWith('greatestMv:')) { const f = spec.slice('greatestMv:'.length); return Math.max(0, ...game.zones.battlefield.map((u) => game.objects.get(u)).filter((x) => matches(game, f, x, ctx)).map((x) => manaValueOf(game, x))); }
   if (String(spec).startsWith('colorsAmong:')) { const f = spec.slice('colorsAmong:'.length); return new Set(game.zones.battlefield.map((u) => game.objects.get(u)).filter((x) => matches(game, f, x, ctx)).flatMap((x) => live(game, x).colors || colorsOf(game, x))).size; } // "for each color among permanents you control"
+  if (spec === 'party') { // "the number of creatures in your party": the most of Cleric, Rogue, Warrior and Wizard filled, one creature each
+    const roles = ['Cleric', 'Rogue', 'Warrior', 'Wizard'];
+    const cs = game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => o.controller === ctx.controller && characteristics(game, o).creature).map((o) => roles.filter((r) => hasType(characteristics(game, o).type, r) || isChangeling(game, o, characteristics(game, o).type)));
+    const seen = {}, list = cs.filter((rs) => rs.length && (seen[rs.join()] = (seen[rs.join()] || 0) + 1) <= 4); // four of a kind are enough
+    const best = (i, used) => (used.size === 4 || i >= list.length ? used.size : Math.max(best(i + 1, used), ...list[i].filter((r) => !used.has(r)).map((r) => best(i + 1, new Set([...used, r])))));
+    return best(0, new Set());
+  }
+  if (spec === 'additionalPaid') return game.objects.get(ctx.stackUid)?.additionalPaid ? 1 : 0; // "If this spell's additional cost was paid" (Voltage Surge)
   if (spec === 'discardedMv') return game.objects.get(ctx.stackUid)?.discardedMv || 0; // the card discarded to pay for the ability
   if (spec === 'greatestPowerGrave') return Math.max(0, ...(game.zones.byPlayer[ctx.controller]?.graveyard || []).map((u) => game.objects.get(u)).filter((x) => x && /\bCreature\b/.test(game.card(x.card)?.type || '')).map((x) => Number(game.card(x.card)?.pt?.[0]) || 0)); // Carrion Grub
   if (String(spec).startsWith('greatestPower:')) {

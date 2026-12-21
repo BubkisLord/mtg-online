@@ -36,6 +36,7 @@ export function abilityIf(game, c, ctx) {
   }
   if (c.yourStep) return game.turn?.active === me && game.turn?.step === c.yourStep;
   if (c.inCombat) return COMBAT.has(game.turn?.step);
+  if (c.additionalPaid) return !!game.objects.get(ctx.stackUid ?? ctx.source)?.additionalPaid; // "If this spell's additional cost was paid" (Voltage Surge)
   if (c.step) return game.turn?.step === c.step; // "Activate only during the end of combat step" (Desert)
   if (c.notYourTurn) return !!game.turn && game.turn.active !== me;
   if (c.graveyardHas) return (game.zones.byPlayer[me]?.graveyard || []).some((u) => new RegExp(`\\b${c.graveyardHas}\\b`).test(game.card(game.objects.get(u)?.card)?.type || ''));
@@ -304,6 +305,24 @@ export function abilityEffects(effects) { EFFECTS_REF = effects; return {
     if (!o || o.zone !== 'battlefield' || !game.turn) return null;
     (game.turn.dieWatch ||= []).push({ uid: u, turn: game.turn.number, controller: ctx.controller, card: game.objects.get(ctx.stackUid)?.card ?? null, text: spec.text, do: spec.do });
     return null;
+  },
+  // Fatal Push: "Destroy target creature if it has mana value 2 or less. Revolt — … 4 or less instead if a permanent
+  // left the battlefield under your control this turn." (checked as it resolves)
+  destroyIfMv(game, ctx, spec) {
+    const o = game.objects.get(ctx.targets?.[0]);
+    if (!o || o.zone !== 'battlefield') return null;
+    const le = spec.revoltLe != null && game.turn?.leftUnder?.[ctx.controller] ? spec.revoltLe : spec.le, mv = manaValueOf(game, o);
+    if (mv > le) return `${game.cardName(o)} has mana value ${mv}: not destroyed`;
+    return EFFECTS_REF.destroy(game, ctx, true, {});
+  },
+  // Thunderous Orator: "it gains flying until end of turn if you control a creature with flying. The same is true for first strike, …"
+  keywordsIfYouHave(game, ctx, kws) {
+    const o = game.objects.get(ctx.source);
+    if (!o || o.zone !== 'battlefield') return null;
+    const mine = game.zones.battlefield.map((u) => game.objects.get(u)).filter((x) => x.controller === ctx.controller && characteristics(game, x).creature);
+    const got = kws.filter((k) => mine.some((x) => hasKeyword(game, x, k)));
+    if (got.length) o.temp.keywords = [...new Set([...(o.temp.keywords || []), ...got])];
+    return got.length ? `${game.cardName(o)} gains ${got.join(', ')} until end of turn` : null;
   },
   // "Exile ~." as a spell's last words: it's exiled instead of put into the graveyard (a permanent's own "Exile ~": exiled)
   exileSelfSpell(game, ctx) {

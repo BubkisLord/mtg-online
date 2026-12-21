@@ -70,7 +70,7 @@ test('the drafts: extra combats, untaps, discard costs, multi-line spells, batch
   assert.deepEqual([raid.on, raid.who, raid.batch], ['combatDamagePlayer', 'creature.you', true]);
   assert.deepEqual(d('Haste Test').triggers[0], { on: 'etb', who: 'creature.you.other', do: [{ grantKeyword: 'haste', to: 'eventObject' }], text: 'It gains haste until end of turn.' });
   assert.deepEqual(d("Ajani's Pridemate").triggers[0].on, 'youGainLife');
-  assert.equal(draftScript({ name: 'X', type: 'Instant', layout: 'normal', text: 'Destroy target creature.\nTap target land.' }), null, 'one target at most across the lines');
+  assert.deepEqual(draftScript({ name: 'X', type: 'Instant', layout: 'normal', text: 'Destroy target creature.\nTap target land.' })?.spell?.[0], { do: [{ destroy: true, to: 'target1' }, { tap: true, to: 'target2' }], target: 'creature', target2: 'land' }, 'two targets across the lines: one each (round 16)');
 });
 
 test('Relentless Assault: the attackers untap, then another combat and another main phase', () => {

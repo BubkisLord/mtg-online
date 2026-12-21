@@ -290,6 +290,11 @@ export const SANDBOX = {
     }
     // "As an additional cost to cast this spell, pay X life." (Toxic Deluge)
     if (script?.additional?.xLife && x > p.life) throw new GameError(`You can't pay ${x} life for ${name}`);
+    if (script?.additional?.sacrificeMay && a.sacrifice != null) { // "you may sacrifice an artifact" (Voltage Surge): only when one was named
+      const s = game.objects.get(a.sacrifice);
+      if (!s || !matches(game, script.additional.sacrificeMay, s, { controller: p.id, source: o.uid })) throw new GameError(`Choose a permanent you control to sacrifice for ${name}, or none`);
+      sacrificed = s;
+    }
     if (script?.additional?.sacrifice) {
       const s = a.sacrifice != null ? game.objects.get(a.sacrifice) : null;
       if (!s || !matches(game, script.additional.sacrifice, s, { controller: p.id, source: o.uid })) throw new GameError(`Choose a permanent you control to sacrifice for ${name}`);
@@ -427,6 +432,7 @@ export const SANDBOX = {
     if (obj && modes) obj.modes = modes;
     if (obj && modeTargets) obj.modeTargets = modeTargets;
     if (obj && x) obj.x = x;
+    if (obj && sacrificed && script?.additional?.sacrificeMay) obj.additionalPaid = true; // "If this spell's additional cost was paid"
     if (obj && colorsSpent) obj.colorsSpent = colorsSpent;
     if (obj && o.riotFromMana) { obj.riot = true; delete o.riotFromMana; } // riot from the mana spent (Domri, Chaos Bringer)
     if (obj && manaSpent) obj.manaSpent = manaSpent;

@@ -87,7 +87,8 @@ test('sentence templates', () => {
 test('whole cards: spells, triggers, enters tapped, and refusals', () => {
   assert.deepEqual(spellOf('Draw two cards.', 'Sorcery'), { do: [{ draw: 2 }] });
   assert.deepEqual(spellOf('Test Spell deals 3 damage to target creature. You gain 3 life.'), { target: 'creature', do: [{ damage: 3 }, { gainLife: 3 }] });
-  assert.equal(spellOf('Destroy target creature. Destroy target artifact.'), undefined, 'two targets: not drafted');
+  // two targeted sentences of standard effects: the first on the first target, the second on the second (round 16)
+  assert.deepEqual(spellOf('Destroy target creature. Destroy target artifact.'), { target: 'creature', target2: 'artifact', do: [{ destroy: true, to: 'target1' }, { destroy: true, to: 'target2' }] });
   assert.equal(spellOf('Choose one —\n• Draw a card.\n• Scry 2.'), undefined, 'modes are not templates');
   const temple = draftScript(card('Temple of Test', 'Land', 'This land enters tapped.\nWhen this land enters, scry 1. (Look at the top card of your library.)\n{T}: Add {W} or {B}.'));
   assert.deepEqual(temple, { status: 'full', drafted: true, entersTapped: true, triggers: [{ on: 'etb', do: [{ scry: 1 }], text: 'Scry 1.' }] });

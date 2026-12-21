@@ -116,7 +116,7 @@ export function targetPhrase(s) {
 }
 
 const TYPES = { creatures: 'Creature', artifacts: 'Artifact', enchantments: 'Enchantment', planeswalkers: 'Planeswalker', 'nonland permanents': null };
-const SEARCH = /^search your library for (a basic land card|a basic (Plains|Island|Swamp|Mountain|Forest) card|an? (Plains|Island|Swamp|Mountain|Forest) card|a land card), (?:reveal it, )?put (?:it|that card) (onto the battlefield( tapped)?|into your hand), then shuffle$/i;
+const SEARCH = /^search your library for (a basic land card|a snow land card|a basic (Plains|Island|Swamp|Mountain|Forest) card|an? (Plains|Island|Swamp|Mountain|Forest) card|a land card), (?:reveal it, )?put (?:it|that card) (onto the battlefield( tapped)?|into your hand), then shuffle$/i;
 
 // "a 1/1 white Soldier creature token with flying", "two tapped Treasure tokens", "a colorless
 // Equipment artifact token named Axe with "Equipped creature gets +1/+0" and equip {2}" -> a
@@ -245,6 +245,8 @@ export function countPhrase(phrase) {
   let p = phrase.trim().replace(/^the number of /, '').replace(/ of that type$/, ' of the chosen type');
   if (/^cards? in your hand$/.test(p)) return 'hand';
   if (/^your life total$/.test(p)) return 'life'; // Storm Herd
+  if (/^creatures in your party$/.test(p)) return 'party'; // up to one each of Cleric, Rogue, Warrior and Wizard
+  { const sn = /^(other )?snow permanents? you control$/.exec(p); if (sn) return `permanent.you.Snow${sn[1] ? '.other' : ''}`; } // Spirit of the Aldergard
   if (/^the discarded card's mana value$/.test(p)) return 'discardedMv'; // Mercurial Chemister
   if (/^creatures? attacking you$/.test(p)) return 'creature.attackingYou'; // Arachnogenesis
   { const ca = /^colou?rs? among (.+)$/.exec(p); if (ca) { const f = ca[1] === 'permanents you control' ? 'permanent.you' : massFilter(ca[1]); return f ? `colorsAmong:${f}` : null; } } // Faeburrow Elder, Shinestriker
@@ -719,7 +721,7 @@ function sentence0(s, ctx = {}) {
     if (x && y && !(x.target && y.target)) return { target: x.target || y.target, effects: [...x.effects, ...y.effects] };
   }
   if ((m = SEARCH.exec(s))) {
-    const type = m[1].toLowerCase() === 'a land card' ? 'Land' : m[2] ? `Basic Land.${m[2]}` : m[3] || 'Basic Land';
+    const type = m[1].toLowerCase() === 'a land card' ? 'Land' : m[1].toLowerCase() === 'a snow land card' ? 'Snow Land' : m[2] ? `Basic Land.${m[2]}` : m[3] || 'Basic Land';
     if (type.includes('.')) return { effects: [{ search: { type: `Basic ${m[2]}`, to: m[4].startsWith('onto') ? 'battlefield' : 'hand', ...(m[5] ? { tapped: true } : {}) } }] }; // "basic Forest": both words on the type line
     return { effects: [{ search: { type, to: m[4].startsWith('onto') ? 'battlefield' : 'hand', ...(m[5] ? { tapped: true } : {}) } }] };
   }
@@ -806,6 +808,9 @@ export function partOf(text, ctx0 = {}) {
   body = body.replace(/^(~ deals \d+ damage to target creature)\. Excess damage is dealt to that creature's controller instead$/, '$1 EXCESSCONTROLLER'); // Pigment Storm
   body = body.replace(/^(~ deals \d+ damage to target [^.]+)\. You gain life equal to the excess damage dealt this way$/, '$1 EXCESSLIFE'); // Razor Rings
   body = body.replace(/^Exile target ([^.]+)\. If it was dealt damage this turn, (create [^.]+)$/, 'EXILEIFDAMAGED $1 :: $2'); // Sold Out
+  body = body.replace(/^[Ii]t gains flying until end of turn if you control a creature with flying\. The same is true for (.+)$/, 'ORATOR flying, $1'); // Thunderous Orator
+  body = body.replace(/^Destroy target (creature|artifact|creature or planeswalker) if it has mana value (\d+) or less\. (?:Revolt — )?Destroy that (?:creature|permanent) if it has mana value (\d+) or less instead if a permanent left the battlefield under your control this turn$/, 'FATALPUSH $1 :: $2 :: $3'); // Fatal Push
+  body = body.replace(/^Choose (two|three) target creature cards in your graveyard\. Sacrifice a creature\. If you do, return the chosen cards to the battlefield( tapped)?$/, 'VICTIMIZE $1$2'); // Victimize
   body = body.replace(/^Destroy all creatures, then return a creature card put into a graveyard this way to the battlefield under your control\. It's a black Zombie in addition to its other colors and types/, 'WRATHRETURNONE'); // Necromantic Selection
   body = body.replace(/^Until end of turn, target creature gets ([+-]\d+\/[+-]\d+) and gains "When (?:this creature|~) dies, return it to the battlefield under its owner's control\.?"$/, 'DIESRETURN $1'); // Demonic Gifts
   body = body.replace(/^(Return (?:up to (?:one|two|three) )?target [^.]+ to the battlefield)\. Put a \+1\/\+1 counter on (?:each of those creatures|it|that creature)$/, '$1 WITHCOUNTER'); // Smile at Death
@@ -851,6 +856,14 @@ export function partOf(text, ctx0 = {}) {
     const n = num(ki[2] || ki[3]);
     return { ...base, do: base.do.map((e) => (e === was[0] ? { ...e, [key]: { forEach: 'kicked', times: n - e[key], plus: e[key] } } : e)) };
   }
+  // "~ deals 2 damage to target creature or planeswalker. If this spell's additional cost was paid, ~ deals 4 damage instead." (Voltage Surge)
+  const ap = /^(.+?)\. If this spell's additional cost was paid, (?:~|it) deals (\w+) damage instead$/i.exec(body);
+  if (ap) {
+    const base = partOf(ap[1], ctx0);
+    const was = base?.do.filter((e) => typeof e.damage === 'number');
+    if (!base || was.length !== 1) return null;
+    return { ...base, do: base.do.map((e) => (e === was[0] ? { ...e, damage: { forEach: 'additionalPaid', times: num(ap[2]) - e.damage, plus: e.damage } } : e)) };
+  }
   // "~ deals 3 damage to target creature. If that creature would die this turn, exile it instead."
   const exi = /^(.+?)\. If (?:that|the) (?:creature|permanent|creature or planeswalker) would die this turn, exile it instead$/i.exec(body);
   if (exi) {
@@ -862,6 +875,17 @@ export function partOf(text, ctx0 = {}) {
   for (const p of parts) {
     const r = sentence(p.trim().replace(/^then,? (?=\S)/i, ''), ctx);
     if (!r) return null;
+    // two targeted sentences: "Destroy target creature you don't control. Put a +1/+1 counter on up to one target creature you
+    // control." (Closing Statement): the first acts on the first target, the second on the second (standard effects only)
+    const STD = /^(destroy|exile|damage|tap|pump|addCounter|grantKeyword|toHand|untap)$/;
+    if (r.target && out.target && !out.target2 && !out.upTo && !out.count && !r.target.count && (r.target.upTo == null || r.target.upTo === 1) && !r.target2 && !r.second
+      && [...out.do, ...r.effects].every((e) => Object.keys(e).filter((k) => k !== 'to').every((k) => STD.test(k)) && (!('to' in e) || e.to === 'target'))) {
+      out.do = out.do.map((e) => ({ ...e, to: 'target1' }));
+      out.target2 = r.target.filter;
+      if (r.target.upTo) out.upTo2 = true;
+      out.do.push(...r.effects.map((e) => ({ ...e, to: 'target2' })));
+      continue;
+    }
     if (r.target) {
       if (out.target) return null;
       out.target = r.target.filter;
@@ -1081,6 +1105,7 @@ function conditionOf0(s) {
   if (/^you have the initiative$/.test(s)) return { haveInitiative: true };
   if ((m = /^you haven't completed (Tomb of Annihilation|Lost Mine of Phandelver|Dungeon of the Mad Mage)$/.exec(s))) return { notCompletedDungeon: m[1] };
   if (/^(?:it|he|she|they|~|this (?:spell|creature|permanent|artifact|enchantment)) (?:was|were) kicked$/.test(s)) return { kicked: true };
+  if (/^(?:this spell's|~'s) additional cost was paid$/.test(s)) return { additionalPaid: true }; // Voltage Surge
   if ((m = /^X is (\d+) or (?:more|greater)$/.exec(s))) return { xAtLeast: Number(m[1]) }; // Martial Coup
   return null;
 }
@@ -1671,11 +1696,15 @@ function draftScriptX(card) {
     if (spell && /^This spell costs \{1\} less to cast for each creature on the battlefield\.$/.test(line)) { script.costLess = 'perCreature'; did = true; continue; }
     // "This spell costs {1} less to cast if you control a creature with a +1/+1 counter on it." (Prehistoric Turtlesaurus)
     if ((m = /^This spell costs \{(\d)\} less to cast if (you .+)\.$/.exec(line)) && conditionOf(m[2]) && !/targets/.test(m[2])) { script.costLessIf = { n: Number(m[1]), if: conditionOf(m[2]) }; did = true; continue; }
+    if ((m = /^This spell costs \{(\d)\} less to cast during your end step\.$/.exec(line))) { script.costLessIf = { n: Number(m[1]), if: { ability: { yourStep: 'end' } } }; did = true; continue; } // Closing Statement
     // "This spell costs {2} less to cast if it targets a tapped creature." (Fate of the Sun-Cryst, Ride's End)
     if (spell && (m = /^This spell costs \{(\d)\} less to cast if it targets a tapped (creature|permanent)\.$/.exec(line))) { script.costLessTapped = Number(m[1]); if (m[2] === 'creature') script.costLessTappedCreature = true; did = true; continue; }
     // "As an additional cost to cast this spell, sacrifice a land" (Harrow, Deadly Dispute)
     const sacCost = (m = /^As an additional cost to cast (?:~|this spell), sacrifice an? ([a-z ]+?)\.$/.exec(line)) && targetPhrase(`target ${m[1]} you control`);
     if (sacCost && !sacCost.upTo && !sacCost.count) { script.additional = { ...script.additional, sacrifice: sacCost.filter }; did = true; continue; }
+    // "As an additional cost to cast this spell, you may sacrifice an artifact." (Voltage Surge): read by "If this spell's additional cost was paid"
+    const sacMay = spell && (m = /^As an additional cost to cast (?:~|this spell), you may sacrifice an? ([a-z ]+?)\.$/.exec(line)) && targetPhrase(`target ${m[1]} you control`);
+    if (sacMay && !sacMay.upTo && !sacMay.count) { script.additional = { ...script.additional, sacrificeMay: sacMay.filter }; did = true; continue; }
     if (spell && /^As an additional cost to cast (?:~|this spell), pay X life\.$/.test(line)) { script.additional = { ...script.additional, xLife: true }; did = true; continue; }
     if (/^As an additional cost to cast (?:~|this spell), discard a card\.$/.test(line)) { script.additional = { ...script.additional, discard: 1 }; did = true; continue; }
     // Giada: "Each other Angel you control enters with an additional +1/+1 counter on it for each Angel you already control."
@@ -1818,12 +1847,12 @@ function draftScriptX(card) {
       // "If this spell was kicked, instead …" / "… instead": the first part runs only when it wasn't
       let body = iff[2];
       const instead = /^instead |,? instead$/.test(body);
-      if (instead && !cond.kicked) return null;
+      if (instead && !cond.kicked && !cond.additionalPaid) return null;
       body = body.replace(/^instead /, '').replace(/,? instead$/, '');
       const first = partOf(spellLines.slice(0, -1).map((l) => l.replace(/\.$/, '')).join('. '));
       const then = first && partOf(body[0].toUpperCase() + body.slice(1), first.target ? { it: 'target' } : {});
-      if (!first || !then || then.target || (instead && first.if)) { if (!cond.kicked) return null; } // a kicked line the whole-text readers below may still know ("deals 4 damage instead")
-      else extra = [instead ? { ...first, if: { notKicked: true } } : first, { if: cond, ...(first.target && { target: first.target, ...(first.upTo && { upTo: first.upTo }), ...(first.count && { count: first.count }) }), do: then.do }];
+      if (!first || !then || then.target || (instead && first.if)) { if (!cond.kicked && !cond.additionalPaid) return null; } // a kicked line the whole-text readers below may still know ("deals 4 damage instead")
+      else extra = [instead ? { ...first, if: cond.additionalPaid ? { not: cond } : { notKicked: true } } : first, { if: cond, ...(first.target && { target: first.target, ...(first.upTo && { upTo: first.upTo }), ...(first.count && { count: first.count }) }), do: then.do }];
     }
     const part = !extra && partOf(spellLines.map((l) => l.replace(/\.$/, '')).join('. '));
     if (!extra && !part) return null;
