@@ -325,6 +325,7 @@ function collectNow(game, ev, memo) {
     each('creatureAttacksYouOrPw', (x, t) => x.controller !== ev.controller && ((!ev.defenderPerm && ev.defender === x.controller) || (t.pw && ev.defenderPerm === t.pw)));
     each('creatureAttacksYou', (x) => x.controller !== ev.controller && (ev.defender === x.controller || (ev.defenderPerm && game.objects.get(ev.defenderPerm)?.controller === x.controller)));
   }
+  if (ev.type === 'attackUnblocked') { const o = game.objects.get(ev.uid); if (o) { for (const t of triggersOf(game, o)) if (t.on === 'attacksUnblocked' && own(t, o)) add(o.uid, o.card, o.controller, t, { ...ev, subject: o.uid }); for (const x of game.zones.battlefield.map((u) => game.objects.get(u))) if (x?.attachedTo === o.uid) for (const t of triggersOf(game, x)) if (t.on === 'attachedAttacksUnblocked') add(x.uid, x.card, x.controller, t, { ...ev, subject: o.uid }); } }
   if (ev.type === 'block') {
     const b = game.objects.get(ev.uid);
     if (b) {
@@ -478,7 +479,8 @@ function collectNow(game, ev, memo) {
     if (ev.player && ev.player !== ev.controller && hitter?.temp?.hitLoses) add(hitter.uid, hitter.card, ev.controller, { on: 'hitLoses', text: 'Whenever this creature deals damage to an opponent, that player loses the game.', do: [{ loseGame: true, to: 'eventPlayer' }] }, ev);
     each('selfHitsWalker', (x) => x.uid === ev.uid && !!ev.perm);
     each('selfCombatHits', (x) => x.uid === ev.uid && !!ev.combat);
-    each('selfHitsPlayer', (x, t) => x.uid === ev.uid && !!ev.player && (!t.opponent || ev.player !== x.controller)); // "Whenever ~ deals damage to a player (an opponent)" (Abyssal Specter) // "Whenever ~ deals combat damage to a player or planeswalker" (Dreadhorde Butcher)
+    each('selfHitsPlayer', (x, t) => x.uid === ev.uid && !!ev.player && (!t.opponent || ev.player !== x.controller)); // "Whenever ~ deals damage to a player (an opponent)" (Abyssal Specter)
+    each('attachedHitsPlayer', (x, t) => x.attachedTo === ev.uid && !!ev.player && (!t.opponent || ev.player !== x.controller) && (!t.combat || !!ev.combat)); // "Whenever enchanted creature deals damage to an opponent" (Curiosity) // "Whenever ~ deals combat damage to a player or planeswalker" (Dreadhorde Butcher)
   }
   if (ev.type === 'combatDamageDealt') each('watchedDealsCombatDamage', (x, t) => (t.uids || []).includes(ev.uid));
   // "Whenever that creature deals damage this turn" (Niko Aris +1): combat or not (effects.js records noncombat damage while one is watched)
@@ -1013,6 +1015,7 @@ export function activationProblem(game, p, o, def) {
     if (game.turn?.active !== p.id || !['main1', 'main2'].includes(game.turn?.step) || game.zones.stack.length) return 'only as a sorcery (your main phase, empty stack)';
   }
   if (def.speed === 'yourTurn' && game.turn?.active !== p.id) return 'only during your turn';
+  if (def.speed === 'beforeAttackers' && (game.turn?.active !== p.id || !['untap', 'upkeep', 'draw', 'main1', 'beginCombat'].includes(game.turn?.step) || game.combat?.declared)) return 'only during your turn, before attackers are declared';
   if (def.activeIf && !checkIf(game, def.activeIf, { controller: p.id, source: o.uid })) return def.activeIfText || 'its condition isn\u2019t met';
   if (def.oncePerTurn && o.activatedTurn === game.turn?.number) return 'only once each turn';
   if (def.timesPerTurn && o.uses?.[def.text]?.turn === game.turn?.number && o.uses[def.text].n >= def.timesPerTurn) return `no more than ${def.timesPerTurn === 2 ? 'twice' : `${def.timesPerTurn} times`} each turn`;

@@ -1612,6 +1612,12 @@ export const EFFECTS = {
       },
     });
   },
+  // "Untap up to five lands." (Peregrine Drake): the controller's tapped lands, up to N of them
+  untapLands(game, ctx, n) {
+    const lands = game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => o.tapped && o.controller === ctx.controller && /\bLand\b/.test(characteristics(game, o).type)).slice(0, Number(n) || 0);
+    for (const o of lands) o.tapped = false;
+    return lands.length ? `untapped ${lands.length} land${lands.length === 1 ? '' : 's'}` : null;
+  },
   // "Look at target opponent's hand." (Telepathic Spies): the controller gets the table's look-at-a-hand panel
   lookAtHand(game, ctx, _v, eff) {
     const me = pl(game, ctx.controller);
@@ -1848,8 +1854,8 @@ export const EFFECTS = {
     return `the Ring tempts ${p.name}${bearer ? `: ${game.cardName(game.objects.get(bearer))} is their Ring-bearer` : ' (no creature to bear it)'}${p.ring.times > 1 ? ` (${p.ring.times} times this game)` : ''}`;
   },
   // the Ring's third ability: the creature that blocked the Ring-bearer is sacrificed at end of combat
-  sacrificeAtEndCombat(game, ctx) {
-    const o = game.objects.get(ctx.event?.blocker);
+  sacrificeAtEndCombat(game, ctx, v) {
+    const o = game.objects.get(v === 'self' ? ctx.source : ctx.event?.blocker); // 'self': "When ~ attacks or blocks, sacrifice it at end of combat" (Mardu Blazebringer)
     if (!o || o.zone !== 'battlefield') return null;
     o.sacrificeAtEndCombat = game.turn?.number ?? 0;
     return `${game.cardName(o)} will be sacrificed at end of combat`;

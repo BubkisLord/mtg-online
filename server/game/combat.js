@@ -301,6 +301,7 @@ export function autoDamage(game) {
     if (n <= 0 || muted(src) || damageShielded(game, o) || sheltered(o) || protectedFrom(game, o, src)) return;
     n = shield(o.uid, n);
     if (n <= 0) return;
+    if (scriptOf(game, o)?.preventCombatToSelf) { (out.prevented ||= {}); return; } // "Prevent all combat damage that would be dealt to ~" (Guard Gomazoa)
     if (scriptOf(game, o)?.phantom) { ((out.phantom ||= {})[o.uid] = (out.phantom[o.uid] || 0) + 1); return; } // Phantom Centaur: prevented, a counter comes off per source
     out.creatures[o.uid] = (out.creatures[o.uid] || 0) + n;
     ((out.dmgBy ||= {})[o.uid] ||= {})[src.controller] = ((out.dmgBy[o.uid] || {})[src.controller] || 0) + n; // Grothama
@@ -756,17 +757,26 @@ function declareBlockers(game, p, a) {
   const legend = (o) => /\bLegendary\b/.test(characteristics(game, o).type);
   for (const b of mine) { const at = game.objects.get(b.blocking); if (!at) continue; const t = (game.turn.blockedWithLegend ||= {}); if (legend(at)) t[b.uid] = true; if (legend(b)) t[at.uid] = true; }
   for (const b of mine) record(game, { type: 'block', uid: b.uid, controller: b.controller, attacker: b.blocking }); // "whenever ~ blocks"
+  unblockedNow(game, p.id);
   const text = mine.length
     ? `${p.name} blocks: ${mine.map((b) => `${game.cardName(b)} blocks ${game.cardName(game.objects.get(b.blocking))}`).join(', ')}.`
     : `${p.name} doesn't block.`;
   game.emit('declareBlockers', { pid: p.id, uids: mine.map((b) => b.uid), text }, { by: p.id });
 }
 
+// "Whenever ~ attacks and isn't blocked" (Crypt Cobra): each attacker at this defender that nobody blocked
+function unblockedNow(game, pid) {
+  for (const u of game.zones.battlefield) {
+    const o = game.objects.get(u);
+    if (o?.attacking === pid && !o.blocked) record(game, { type: 'attackUnblocked', uid: o.uid, controller: o.controller, defender: pid, player: pid });
+  }
+}
 // A defender with no creature that can block and nothing to cast is done blocking without a prompt.
 export function noBlockers(game, p) {
   const c = game.combat;
   if (!c?.declared || !c.defenders.includes(p.id) || c.blocksDone.includes(p.id)) return;
   c.blocksDone.push(p.id);
+  unblockedNow(game, p.id);
   game.emit('declareBlockers', { pid: p.id, uids: [], auto: true, text: `${p.name} has nothing that can block.` }, { by: null, manual: false });
 }
 
