@@ -6,6 +6,8 @@
 //   - a spell an opponent casts: shown large for a moment beside the stack, as it lands there
 //   - a player who goes out while the game goes on (free-for-all): their plate cracks and greys
 //   - mana added to a pool: its symbol flies from the permanent that was just tapped for it to the pool
+//   - an emblem a player gets: its medallion shows large with its text, then flies to their plate
+//   - an ability a permanent gains or loses (flying from a spell, an anthem's vigilance): +Flying / −Flying floats off it
 // Combat damage keeps its own choreography (anim.js); this skips what combat already showed.
 import { h, cardOf, cardName, playerColour, manaPipHTML, COLORS } from './util.js';
 import { renderCard } from '../card-frame.js';
@@ -15,7 +17,7 @@ import { ptCounter } from '../counters.js';
 // prev, next: two client states of the same game. me: the viewer (null for a spectator).
 // events: the events that came with `next`. Returns lists of changes worth showing.
 export function diffState(prev, next, { me = null, events = [] } = {}) {
-  const out = { life: [], damage: [], counters: [], cast: [], eliminated: [], mana: [] };
+  const out = { life: [], damage: [], counters: [], cast: [], eliminated: [], mana: [], emblems: [], keywords: [] };
   if (!prev || !next || prev.phase !== 'playing' || next.phase !== 'playing') return out;
   if (!events?.length) return out; // a resync or a reconnect: nothing happened just now
   // combat damage is drawn by the combat animation (lunges, the plate's own −N)
@@ -55,6 +57,14 @@ export function diffState(prev, next, { me = null, events = [] } = {}) {
     }
   }
 
+  // emblems a player just got (the Ring has its own chip and moments)
+  for (const p of next.players || []) {
+    const was = (prev.players || []).find((x) => x.id === p.id);
+    if (!was) continue;
+    const before = (was.emblems || []).filter((e) => !e.ring).length;
+    (p.emblems || []).filter((e) => !e.ring).slice(before).forEach((e) => out.emblems.push({ pid: p.id, from: e.from, text: e.text, lasts: e.lasts || null }));
+  }
+
   const wasOnField = new Set(prev.zones?.battlefield || []);
   for (const uid of next.zones?.battlefield || []) {
     if (!wasOnField.has(uid)) continue; // new arrivals get their entry animation instead
@@ -62,6 +72,12 @@ export function diffState(prev, next, { me = null, events = [] } = {}) {
     if (!a || !b) continue;
     const dmg = (b.damage || 0) - (a.damage || 0);
     if (dmg > 0 && !combatCreatures.has(uid)) out.damage.push({ uid, delta: dmg });
+    // abilities gained or lost while it stayed (not a face flipping, not a copy taking over)
+    if (a.live?.keywords && b.live?.keywords && a.card === b.card && (a.face || 0) === (b.face || 0)) {
+      const was = new Set(a.live.keywords.map((k) => String(k).toLowerCase())), now = new Set(b.live.keywords.map((k) => String(k).toLowerCase()));
+      const gained = [...now].filter((k) => !was.has(k)), lost = [...was].filter((k) => !now.has(k));
+      if (gained.length || lost.length) out.keywords.push({ uid, gained, lost });
+    }
     const kinds = new Set([...Object.keys(a.counters || {}), ...Object.keys(b.counters || {})]);
     for (const kind of kinds) {
       const d = (b.counters?.[kind] || 0) - (a.counters?.[kind] || 0);
@@ -211,7 +227,47 @@ export function playFeedback(ctx, diff, { plateFor, delay = 0 } = {}) {
         .addEventListener('finish', () => crack.remove());
     }
   }
+  for (const { uid, gained, lost } of diff.keywords || []) {
+    const n = ctx.nodes.get(uid);
+    if (!n?.isConnected) continue;
+    const say = (k) => (KW_SAY[k] || k).replace(/^./, (c) => c.toUpperCase());
+    const text = [...gained.map((k) => `+${say(k)}`), ...lost.map((k) => `−${say(k)}`)].slice(0, 3).join('  ');
+    floatText(ctx, (n.querySelector('.tb-face') || n).getBoundingClientRect(), text, gained.length ? 'gain.kwfloat' : 'loss.kwfloat', { delay: delay + 140 });
+    if (!reduce) for (const k of gained) n.querySelector(`.kwi[data-kw="${CSS.escape(k)}"]`)?.animate([{ transform: 'scale(1.8)', filter: 'brightness(2)' }, { transform: 'none', filter: 'none' }], { duration: 650, delay: delay + 140, easing: 'cubic-bezier(.2,1.4,.4,1)' });
+  }
+  (diff.emblems || []).forEach((em, i) => showEmblem(ctx, em, { plateFor, delay: delay + i * 1900 }));
   if (diff.cast.length) spotlight(ctx, diff.cast.at(-1));
+}
+
+const KW_SAY = { cantblock: "can't block", cantattack: "can't attack", unblockable: "can't be blocked", attackseachcombat: 'attacks if able', noactivate: 'no abilities' };
+const EMBLEM_MEDAL = '<svg viewBox="0 0 24 24" aria-hidden="true" class="tb-ico tb-emblem-ico"><path d="M12 1.5l8.5 4.9v9.8L12 21.1l-8.5-4.9V6.4z" fill="currentColor" fill-opacity=".18" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/><path d="M12 6.2l1.7 3.6 3.9.5-2.9 2.7.7 3.9L12 15l-3.4 1.9.7-3.9-2.9-2.7 3.9-.5z" fill="currentColor"/></svg>';
+// A player gets an emblem: the medallion and its words, large for a moment, then off to their plate's chip.
+export function showEmblem(ctx, em, { plateFor, delay = 0 } = {}) {
+  const st = ctx.state;
+  const who = st.players?.find((p) => p.id === em.pid);
+  const box = h('div.tb-emblemshow', { 'aria-hidden': 'true', style: { '--seat': playerColour(st, em.pid) } });
+  box.innerHTML = EMBLEM_MEDAL;
+  box.append(h('div.cap', {}, h('b', { text: who?.name || 'Someone' }), em.lasts ? ` gets an effect from ${em.from}` : ` gets an emblem from ${em.from}`), h('div.txt', { text: em.text }));
+  const reduce = ctx.settings.reduce;
+  const hold = Math.min(4200, 1800 + String(em.text).length * 18);
+  const go = () => {
+    ctx.root.append(box);
+    const chip = plateFor?.(em.pid)?.querySelector('.tb-chip.emblem:last-of-type');
+    const r = box.getBoundingClientRect(), to = chip?.getBoundingClientRect();
+    const dx = to?.width ? to.left + to.width / 2 - (r.left + r.width / 2) : 0, dy = to?.width ? to.top + to.height / 2 - (r.top + r.height / 2) : 0;
+    const total = 300 + hold + 520;
+    const a = box.animate(reduce
+      ? [{ opacity: 0, transform: 'translate(-50%, -50%)' }, { opacity: 1, offset: 0.1 }, { opacity: 1, offset: 0.85 }, { opacity: 0, transform: 'translate(-50%, -50%)' }]
+      : [
+        { opacity: 0, transform: 'translate(-50%, -50%) scale(.5) rotate(-8deg)' },
+        { opacity: 1, transform: 'translate(-50%, -50%) scale(1.04)', offset: 300 / total, easing: 'ease-out' },
+        { opacity: 1, transform: 'translate(-50%, -50%) scale(1)', offset: (300 + hold) / total, easing: 'cubic-bezier(.5,0,.3,1)' },
+        { opacity: 0, transform: `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px)) scale(.08)` },
+      ], { duration: total, fill: 'both' });
+    a.onfinish = () => { box.remove(); if (chip && !reduce) chip.animate([{ transform: 'scale(1.5)', filter: 'brightness(1.8)' }, { transform: 'none', filter: 'none' }], { duration: 500, easing: 'ease-out' }); };
+    a.oncancel = () => box.remove();
+  };
+  if (delay) setTimeout(go, delay); else go();
 }
 
 // An opponent's spell, shown large beside the stack for a moment as it lands there. It never takes

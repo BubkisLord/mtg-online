@@ -248,7 +248,7 @@ const SCRIPTING = {
 };
 function scriptingNote(card) {
   const info = card.scripting || (card.status && { status: card.status });
-  if (!info?.status || card.isToken && info.status === 'full') return null;
+  if (!info?.status || card.isEmblem || card.isToken && info.status === 'full') return null;
   const [label, sub] = SCRIPTING[info.status] || SCRIPTING.manual;
   const el = document.createElement('div');
   el.className = `pv-scripting pv-sc-${info.status}`;
@@ -343,7 +343,7 @@ export async function openPreview(card, { anchor, face = 0, actions = [], from, 
   }
   // one small button into the rules wiki, which then lists this card's pages (types, keywords, effects);
   // the keywords in its text already open their own glossary panels
-  const custom = customiser?.(card);
+  const custom = !card.isEmblem && customiser?.(card);
   if (custom) {
     const cz = document.createElement('button');
     cz.type = 'button'; cz.className = 'pv-wikibtn pv-custombtn';

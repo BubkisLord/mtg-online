@@ -112,3 +112,16 @@ test('mana added to a pool flies from the permanent just tapped for it', () => {
   // mana spent from a pool shows nothing
   assert.deepEqual(diffState(next, prev, { me: 'me', events: ev }).mana, []);
 });
+
+test('a new emblem and abilities gained or lost show; the Ring and a face flip do not', () => {
+  const prev = base(), next = base();
+  prev.players[1].emblems = [{ from: 'The Ring', text: 'x', ring: true }];
+  next.players[1].emblems = [{ from: 'The Ring', text: 'y', ring: true }, { from: "Elspeth, Sun's Champion", text: 'Creatures you control get +2/+2 and have flying.' }];
+  prev.objects.a.live = { keywords: ['trample'] };
+  next.objects.a.live = { keywords: ['flying', 'cantBlock'] };
+  const d = diffState(prev, next, { me: 'me', events: ev });
+  assert.deepEqual(d.emblems, [{ pid: 'opp', from: "Elspeth, Sun's Champion", text: 'Creatures you control get +2/+2 and have flying.', lasts: null }]);
+  assert.deepEqual(d.keywords, [{ uid: 'a', gained: ['flying', 'cantblock'], lost: ['trample'] }]);
+  next.objects.a.face = 1;
+  assert.deepEqual(diffState(prev, next, { me: 'me', events: ev }).keywords, []);
+});

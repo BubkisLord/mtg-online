@@ -7,6 +7,9 @@
 // rebuilt; plates, piles and panels re-render only the parts whose content changed.
 import { renderCard } from '../card-frame.js';
 import { h, esc, readSettings, keyName, keyLabel, store, cardOf, isLand, isPermanentCard, isCreature, isCreatureObj, objType, typeOf, cantAttackReason, effectivePT, cardName, playerColour, initials, ICON, manaPipHTML, cardBack, STEPS, STEP_LABEL, COLORS, COLOR_NAME, plural, clamp, printedPT, gainedKeywords } from './util.js';
+// An emblem's chip: a small medallion, and the card it came from in a word or two ("Elspeth", not "Elspeth, Sun's Champion")
+const EMBLEM_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true" class="tb-ico tb-emblem-ico"><path d="M12 1.5l8.5 4.9v9.8L12 21.1l-8.5-4.9V6.4z" fill="currentColor" fill-opacity=".18" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M12 6.2l1.7 3.6 3.9.5-2.9 2.7.7 3.9L12 15l-3.4 1.9.7-3.9-2.9-2.7 3.9-.5z" fill="currentColor"/></svg>';
+const shortSource = (from) => { const s = String(from || 'Emblem').replace(/ \(.*\)$/, ''); const head = s.split(',')[0].trim(); return head.length > 22 ? `${head.slice(0, 20)}…` : head; };
 import { makeObjNode, fillObjNode, cardEl } from './cards.js';
 import { onTokenArt } from '../token-art.js';
 import { makeUI } from './ui.js';
@@ -749,6 +752,30 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     if (p.classList.contains('mini') && zone === 'command') p.hidden = n === 0 && !isCommander();
   }
 
+  // a player's emblems, the same one twice shown once (×2), in the order they got them
+  function emblemGroups(p) {
+    const out = [];
+    (p.emblems || []).forEach((e, i) => {
+      const same = out.find((g) => g.e.from === e.from && g.e.text === e.text && g.e.lasts === e.lasts);
+      if (same) same.n++; else out.push({ e, i, n: 1 });
+    });
+    return out;
+  }
+  // An emblem as a card to read (opened from its chip): the card that made it lends its art.
+  async function openEmblem(pid, i, anchor) {
+    const p = ctx.state.players.find((x) => x.id === pid);
+    const e = p?.emblems?.[i];
+    if (!e || !ctx.preview?.openPreview) return;
+    const name = e.from.replace(/ \(.*\)$/, '');
+    const src = (e.card && ctx.state.cards?.[e.card]) || await ctx.preview.getCardByName?.(name).catch(() => null);
+    const n = emblemGroups(p).find((g) => g.e.from === e.from && g.e.text === e.text)?.n || 1;
+    const card = {
+      id: src?.id || `emblem:${e.from}`, art: src?.art || src?.faces?.[0]?.art || null, artId: src?.artId, name: e.lasts ? `${shortSource(e.from)}'s effect` : `${shortSource(e.from)} emblem`,
+      type: e.lasts ? `Effect — until ${e.lasts === 'eot' ? 'end of turn' : `${p.name}'s next turn`}` : 'Emblem', cost: '', colors: [], text: n > 1 ? `${e.text}\n(${p.name} has ${n} of these.)` : e.text,
+      flavor: `${p.name} got it from ${e.from}.`, isEmblem: true, set: src?.set || 'EMBLEM', status: 'full',
+    };
+    ctx.preview.openPreview(card, { anchor });
+  }
   function updatePlate(parts, p) {
     const { state } = ctx;
     const active = state.turn?.active === p.id;
@@ -779,9 +806,10 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     if (state.initiative === p.id) ch += '<span class="tb-chip dungeon" title="The initiative: ventures into Undercity as their upkeep begins. Deal combat damage to them to take it.">Initiative</span>';
     if (p.dungeon) { const r = p.dungeon.rooms[p.dungeon.room]; ch += `<span class="tb-chip dungeon" title="${esc(`${p.dungeon.name}, room ${p.dungeon.room + 1} of ${p.dungeon.rooms.length}: ${r?.name} — ${r?.text}${r?.leads?.length ? ` Next: ${r.leads.map((j) => p.dungeon.rooms[j]?.name).join(' or ')}.` : ' The last room: the dungeon is completed once its ability resolves.'}`)}">${esc(r?.name || p.dungeon.name)}</span>`; }
     if (p.dungeonsDone?.length) ch += `<span class="tb-chip dungeon done" title="${esc(`Completed: ${p.dungeonsDone.join(', ')}`)}">${p.dungeonsDone.length} dungeon${p.dungeonsDone.length === 1 ? '' : 's'} done</span>`;
-    for (const e of p.emblems || []) ch += e.from === 'The Ring' && p.ring
+    // emblems: a medallion each, named for the card that made it (two the same: ×2); click to read it
+    for (const { e, i, n } of emblemGroups(p)) ch += e.from === 'The Ring' && p.ring
       ? `<span class="tb-chip emblem ring" title="${esc(`The Ring (tempted ${p.ring.times} time${p.ring.times === 1 ? '' : 's'}; Ring-bearer: ${p.ring.bearer && state.objects[p.ring.bearer] ? cardName(cardOf(state, state.objects[p.ring.bearer])) : 'none'}): ${e.text}`)}">The Ring ${p.ring.level}/4</span>`
-      : `<span class="tb-chip emblem" title="${esc(`Emblem from ${e.from}: ${e.text}`)}">Emblem</span>`;
+      : `<button type="button" class="tb-chip emblem${e.lasts ? ' lasting' : ''}" data-act="emblem" data-pid="${esc(p.id)}" data-i="${i}" title="${esc(`${e.lasts ? `Until ${e.lasts === 'eot' ? 'end of turn' : 'their next turn'}` : 'Emblem'} from ${e.from}${n > 1 ? ` (×${n})` : ''}: ${e.text}\nClick to read it.`)}">${EMBLEM_ICON}<span>${esc(shortSource(e.from))}</span>${n > 1 ? `<b>×${n}</b>` : ''}</button>`;
     for (const [k, v] of Object.entries(p.counters || {})) if (v && k !== 'poison') ch += `<span class="tb-chip" title="${esc(k)}">${esc(k[0].toUpperCase() + k.slice(1))} ${v}</span>`;
     if (isCommander()) {
       for (const src of commanderSources(p.id)) {
@@ -1604,6 +1632,7 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
       case 'cmd': return ctx.me && ctx.send({ type: 'cmdDamage', pid: t.dataset.pid, from: t.dataset.from, delta: 1 });
       case 'mana': return ctx.me && ctx.send({ type: 'mana', color: t.dataset.c, delta: 1 });
       case 'poison': return ctx.me && ctx.send({ type: 'counter', pid: t.dataset.pid, kind: 'poison', delta: 1 });
+      case 'emblem': return openEmblem(t.dataset.pid, Number(t.dataset.i), t);
       case 'player-menu': return ctx.me && ui.openMenu(playerActions(ctx, t.dataset.pid), t, { title: st.players.find((p) => p.id === t.dataset.pid)?.name });
       case 'pile': return clickPile(t);
       case 'toggle-log': { ctx.logOpen = !ctx.logOpen; store.set('mtg.table.logOpen', ctx.logOpen); renderLog(); const l = el.log.querySelector('.tb-loglist'); l.scrollTop = l.scrollHeight; return; }

@@ -55,3 +55,13 @@ test('stolen control and an emblem anthem', () => {
   assert.deepEqual(fx.find((e) => e.kind === 'control'), { kind: 'control', text: `${a.name} controls it (owner: ${b.name})`, until: 'end of turn' });
   assert.equal(fx.find((e) => e.kind === 'anthem').from, `${a.name}'s emblem (Test Walker)`);
 });
+
+test('emblems reach the table with their source card and how long they last', () => {
+  const { g, a } = playing(2);
+  const p = g.playerById(a.id);
+  p.emblems = [{ from: 'Test Walker', text: 'Creatures you control get +1/+1.', src: 'walker-ref', static: [{ anthem: [1, 1] }] }, { from: 'Test Spell', text: 'Your creatures have hexproof.', untilYourTurn: true }];
+  assert.deepEqual(g.stateFor(a.id).players.find((x) => x.id === a.id).emblems, [
+    { from: 'Test Walker', text: 'Creatures you control get +1/+1.', card: 'walker-ref' },
+    { from: 'Test Spell', text: 'Your creatures have hexproof.', lasts: 'untilYourTurn' },
+  ]);
+});
