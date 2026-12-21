@@ -419,17 +419,24 @@ export function manaSources(game, pid) {
     const counterCost = costly ? { kind: costly.counter, colors: WUBRG.filter((c) => !free.has(c)) } : null;
     // Fertile Ground / Wild Growth on this land, Mirari's Wake for its controller: one more mana when it's
     // tapped (for "any type that land produced", only a land that makes one kind of mana)
-    if (/\bLand\b/.test(type) && !abilities[0].sacrifice) for (const st of allStatics(game)) {
+    // `creatures`: "Whenever you tap a creature for mana, add an additional {G}" (Badgermole Cub), `landCreature` only
+    // a land creature; `allPlayers`: "Whenever a player taps a land for mana" (Mana Flare); `landType`: "a Swamp",
+    // "a basic land", "a Mountain, Forest, or Plains" (Keeper of Progenitus)
+    if (!abilities[0].sacrifice && abilities[0].tap !== false) for (const st of allStatics(game)) {
       if (!st.landManaExtra) continue;
-      if (st.onEnchanted ? game.objects.get(st.source)?.attachedTo !== uid : st.controller !== pid) continue;
+      if (st.creatures ? !creature || (st.landCreature && !/\bLand\b/.test(type)) : !/\bLand\b/.test(type)) continue;
+      if (st.landType && !st.landType.split('|').some((t) => (t === 'basic' ? /\bBasic\b/.test(type) : new RegExp(`\\b${t}\\b`).test(type)))) continue;
+      if (st.onEnchanted ? game.objects.get(st.source)?.attachedTo !== uid : !st.allPlayers && st.controller !== pid) continue;
       if (st.landManaExtra === 'any') units.push([...WUBRG]);
+      else if (st.landManaExtra === 'any2') units.push([...WUBRG], [...WUBRG]); // "two mana in any combination of colors" (Market Festival)
       else if (st.landManaExtra === 'chosen') { const c = game.objects.get(st.source)?.chosenColor; if (c) units.push([c]); } // Utopia Sprawl's chosen color
       else if (st.landManaExtra === 'same') { if (units.length === 1 && units[0].length === 1) units.push([units[0][0]]); }
       else for (const c of st.landManaExtra) units.push([c]); // 'GG' (Overgrowth) adds two
     }
     const extra = (singles.length ? singles : abilities).map((a) => a.extra).filter((x) => x && !PAIN.test(x) && !/^Activate only if/i.test(x))[0] || '';
     const gain = Number(/^You gain (\d+) life\.$/.exec(extra)?.[1] || 0); // Pristine Talisman
-    out.push({ uid, units, creature, snow: /\bSnow\b/.test(type), extra, pain, ...(gain && { gain }), ...(lifePaid && { lifePaid }), ...(mill && { mill: 1, extra: 'milled a card' }), name: game.cardName(o), ...(filter && { filter }), ...(abilities[0].sacrifice && { sacrifice: true, extra: 'sacrificed it' }), ...(only?.colors.length && { only }), ...(counterCost?.colors.length && { counterCost }) });
+    const stays = /^This land doesn't untap during your next untap step\.$/.test(extra); // Cinder Marsh
+    out.push({ uid, units, creature, snow: /\bSnow\b/.test(type), extra: stays ? "it won't untap next untap step" : extra, pain, ...(gain && { gain }), ...(stays && { stays }), ...(lifePaid && { lifePaid }), ...(mill && { mill: 1, extra: 'milled a card' }), name: game.cardName(o), ...(filter && { filter }), ...(abilities[0].sacrifice && { sacrifice: true, extra: 'sacrificed it' }), ...(only?.colors.length && { only }), ...(counterCost?.colors.length && { counterCost }) });
   }
   return out;
 }
@@ -543,7 +550,7 @@ function solveSlots(slots, { pool, sources, life, demand }) {
     const s = sources[si];
     const hurt = painOf(s.pain, used);
     const counter = s.counterCost && used.some((c) => s.counterCost.colors.includes(c)) ? s.counterCost.kind : null;
-    res.tap.push({ uid: s.uid, made: used, name: s.name, extra: hurt ? (s.lifePaid ? `you paid ${hurt} life` : `it dealt ${hurt} damage to you`) : counter ? `removed a ${counter} counter` : s.extra, hurt, ...(s.sacrifice && { sacrifice: true }), ...(counter && { counter }), ...(s.gain && { gain: s.gain }), ...(s.mill && { mill: s.mill }), ...(s.filtered && s.filter?.commanderCounters && { commanderCounters: true }) });
+    res.tap.push({ uid: s.uid, made: used, name: s.name, extra: hurt ? (s.lifePaid ? `you paid ${hurt} life` : `it dealt ${hurt} damage to you`) : counter ? `removed a ${counter} counter` : s.extra, hurt, ...(s.sacrifice && { sacrifice: true }), ...(counter && { counter }), ...(s.gain && { gain: s.gain }), ...(s.stays && { stays: true }), ...(s.mill && { mill: s.mill }), ...(s.filtered && s.filter?.commanderCounters && { commanderCounters: true }) });
     // a source that makes more than was needed (Sol Ring for {1}) leaves the rest in the pool
     const rest = s.units.map((u) => u[0]);
     for (const c of used) { const k = rest.indexOf(c); if (k >= 0) rest.splice(k, 1); else rest.pop(); }
@@ -956,6 +963,7 @@ export function applyPayment(game, p, payment, spell = null, face = 0) {
     if (t.sacrifice) moveObject(game, o, 'graveyard', { by: p.id, quiet: true, sacrifice: true }); // Treasure
     else o.tapped = true;
     if (t.counter && o.counters?.[t.counter] > 0) o.counters[t.counter] -= 1; // Vivid lands
+    if (t.stays) o.skipNextUntap = true; // "This land doesn't untap during your next untap step."
     if (t.mill) { const top = game.zones.byPlayer[p.id]?.library?.[0]; if (top) moveObject(game, game.objects.get(top), 'graveyard', { by: p.id, quiet: true }); } // Millikin
   }
   if (payment.life) payLife(game, p, payment.life);

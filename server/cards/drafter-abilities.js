@@ -90,7 +90,7 @@ export function abilityStatic(line) {
   // Ascend: the engine gives the city's blessing itself (triggers.js cityBlessing); the line needs nothing more
   if (line === 'Ascend') return [];
   // "Other Elf creatures get +1/+1", "Sliver creatures have shroud", "All Slivers have shroud": everyone's
-  if ((m = /^(Other |All )?([A-Z][a-z]+)(?: creatures|s) (get [+-]\d+\/[+-]\d+|have .+?)(?: and (have .+?))?\.$/.exec(line)) && !COLORS.test(m[2]) && !NOT_TYPE.test(m[2]) && !/^(Creature|Artifact|Enchantment|Land|Commander)$/.test(m[2]) && !/ you control /.test(line)) {
+  if ((m = /^(Other |All )?([A-Z][a-z]+)(?: creatures|s) (get [+-]\d+\/[+-]\d+|have .+?)(?: and (have .+?))?\.$/.exec(line)) && !COLORS.test(m[2]) && !/^Non(?:white|blue|black|red|green)$/.test(m[2]) && !NOT_TYPE.test(m[2]) && !/^(Creature|Artifact|Enchantment|Land|Commander)$/.test(m[2]) && !/ you control /.test(line)) {
     if (m[1] === 'All ' && / creatures /.test(line)) return null;
     return staticBits([m[3], m[4]], ['creature', SINGULAR(m[2]), m[1] === 'Other ' ? 'other' : null].filter(Boolean).join('.'));
   }
@@ -162,6 +162,8 @@ export function abilityStatic(line) {
   // "Skip your draw step." (Damia, Sage of Stone): turns.js
   if (line === 'Skip your draw step.') return [{ skipDraw: true }];
   // "Creatures your opponents control get -1/-0." (Cumber Stone)
+  // "Red creatures get +1/+1." (Gauntlet of Might), "Nonblack creatures get -1/-1." (Ascendant Evincar): everyone's
+  if ((m = /^((?:Non)?(?:white|blue|black|red|green)) creatures get ([+-]\d+)\/([+-]\d+)\.$/i.exec(line))) return [{ anthem: [Number(m[2]), Number(m[3])], filter: `creature.${m[1].toLowerCase()}` }];
   if ((m = /^Creatures your opponents control get ([+-]\d+)\/([+-]\d+)\.$/.exec(line))) return [{ anthem: [Number(m[1]), Number(m[2])], filter: 'creature.notYou' }];
   // "You control enchanted creature." (Mind Control, Control Magic): as the Aura enters, its controller takes the creature
   // for as long as they control the Aura (zones.js setController's link: it goes back when the Aura leaves or changes hands)

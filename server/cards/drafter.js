@@ -22,7 +22,7 @@ export const MANA_LINE = (line) => {
   const l = stripReminder(line);
   if (isFilterLine(l)) return true; // signets and filter lands: mana.js
   const ab = parseManaAbilities(l);
-  if (ab.length === 1 && (!ab[0].extra || spendOnly(ab[0].extra) || /^If you control a creature with power \d+ or greater, add (?:\{[WUBRGC]\})+ instead\.$|^If you control an? [A-Z][^.]+? and an? [A-Z][^.]+?, add (?:\{[WUBRGC]\})+ instead\.$|deals \d+ damage to you\.?$|^Activate only if you control \w+ or more lands\.?$|^Activate only if you control an? (?:artifact|creature|enchantment|[A-Z][a-z]+)\.?$|^Activate only if this land entered this turn or if you control a basic land\.?$/i.test(ab[0].extra))) return true;
+  if (ab.length === 1 && (!ab[0].extra || spendOnly(ab[0].extra) || /^If you control a creature with power \d+ or greater, add (?:\{[WUBRGC]\})+ instead\.$|^If you control an? [A-Z][^.]+? and an? [A-Z][^.]+?, add (?:\{[WUBRGC]\})+ instead\.$|deals \d+ damage to you\.?$|^Activate only if you control \w+ or more lands\.?$|^Activate only if you control an? (?:artifact|creature|enchantment|[A-Z][a-z]+)\.?$|^Activate only if this land entered this turn or if you control a basic land\.?$|^This land doesn't untap during your next untap step\.$/i.test(ab[0].extra))) return true;
   return /^\{T\}: Add (\{[WUBRGC]\})+( or \{[WUBRGC]\})*\.$/.test(l) || /^\{T\}: Add (\{[WUBRGC]\}, )*\{[WUBRGC]\},? or \{[WUBRGC]\}\.$/.test(l);
 };
 
@@ -706,7 +706,7 @@ function sentence0(s, ctx = {}) {
     return null;
   }
   if ((m = /^create (.+)$/i.exec(s))) { const tok = parseCreate(m[1]); return tok ? { effects: [{ createToken: tok }] } : null; }
-  if (/^~ explores$/i.test(s)) return { effects: [{ explore: true, to: 'self' }] };
+  if (/^(?:~|it|this creature) explores$/i.test(s)) return { effects: [{ explore: true, to: 'self' }] };
   if ((m = /^(target creature you control) explores$/i.exec(s))) return { target: t(m[1]), effects: [{ explore: true }] };
   // "You may play an additional land this turn" (Explore, Escape to the Wilds)
   if ((m = new RegExp(`^you may play (an|${N}) additional lands? this turn$`, 'i').exec(s))) return { effects: [{ extraLand: /^an$/i.test(m[1]) ? 1 : num(m[2] || m[1]) }] };
@@ -1208,8 +1208,22 @@ export function staticLine(line) {
   // any color" (Fertile Ground) / "{G}" (Wild Growth); "Whenever you tap a land for mana, add one mana of any
   // type that land produced." (Mirari's Wake). The auto-payer counts the extra mana (mana.js).
   { const mm = /^Whenever enchanted (?:land|Forest|Plains|Island|Swamp|Mountain) is tapped for mana, its controller adds an additional (one mana of any color|one mana of the chosen color|((?:\{[WUBRGC]\})+))\.$/.exec(line);
-    if (mm) return [{ landManaExtra: mm[2] ? mm[2].replace(/[{}]/g, '') : /chosen/.test(mm[1]) ? 'chosen' : 'any', onEnchanted: true }]; } // 'chosen': Utopia Sprawl
+    if (mm) return [{ landManaExtra: mm[2] ? mm[2].replace(/[{}]/g, '') : /chosen/.test(mm[1]) ? 'chosen' : 'any', onEnchanted: true }]; }
+  if (line === 'Whenever enchanted land is tapped for mana, its controller adds an additional two mana in any combination of colors.') return [{ landManaExtra: 'any2', onEnchanted: true }]; // Market Festival // 'chosen': Utopia Sprawl
   if (line === 'Whenever you tap a land for mana, add one mana of any type that land produced.') return [{ landManaExtra: 'same' }];
+  // "Whenever a player taps a land for mana, that player adds one mana of any type that land produced." (Mana Flare),
+  // "Whenever you tap a Swamp for mana, add an additional {B}." (Crypt Ghast), "Whenever a Mountain is tapped for mana,
+  // its controller adds an additional {R}." (Gauntlet of Might), "Whenever you tap a creature for mana, add an
+  // additional {G}." (Badgermole Cub)
+  { const LT = '(land|basic land|land creature|creature|(?:Plains|Island|Swamp|Mountain|Forest)(?:, (?:Plains|Island|Swamp|Mountain|Forest))*,? (?:or (?:Plains|Island|Swamp|Mountain|Forest))?|Plains|Island|Swamp|Mountain|Forest)';
+    const ADD = '(one mana of any type that (?:land|creature) produced|an additional ((?:\\{[WUBRGC]\\})+)|an additional one mana of any color)';
+    const mt = new RegExp(`^Whenever (you tap an?|a player taps an?|an?) ${LT}(?: is tapped)? for mana, (?:add|that player adds|its controller adds) ${ADD}\\.$`).exec(line);
+    if (mt && (mt[1] !== 'a' && mt[1] !== 'an' || /is tapped/.test(line))) {
+      const kind = mt[2];
+      const landType = /^(land|creature|land creature)$/.test(kind) ? null : kind === 'basic land' ? 'basic' : kind.replace(/,? or /g, ', ').split(', ').filter(Boolean).join('|');
+      const extra = mt[4] ? mt[4].replace(/[{}]/g, '') : /any color/.test(mt[3]) ? 'any' : 'same';
+      return [{ landManaExtra: extra, ...(/creature/.test(kind) && { creatures: true }), ...(kind === 'land creature' && { landCreature: true }), ...(landType && { landType }), ...(!/^you/.test(mt[1]) && { allPlayers: true }) }];
+    } }
   // "If you would gain life, you gain twice that much life instead." (Boon Reflection, Rhox Faithmender)
   if (line === 'If you would gain life, you gain twice that much life instead.') return [{ lifeGainDouble: true }];
   let lg;
