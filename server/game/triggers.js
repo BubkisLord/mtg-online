@@ -20,6 +20,7 @@ import { runEffect, EFFECTS, regenStops, orHand } from './effects.js';
 import { characteristics, scriptOf, lostAbilities, faceOf, hasKeyword, allStatics, ringBearerOf, withStaticsMemo, devotionTo } from './layers.js';
 import { legalTargets, targetCount, targetName, targetWord, pickTargets, slotTargets, canTarget } from './targets.js';
 import { matches, countOf, handCardFits, withAmounts, manaValueOf } from './targets-filter.js';
+import { putCounters } from './counters.js';
 import { KEYWORDS } from '../cards/keywords.js';
 import { moreTriggers, checkMore, trackTapped } from './triggers-more.js';
 import { scriptByName } from '../cards/registry.js';
@@ -325,6 +326,7 @@ function collectNow(game, ev, memo) {
     each('creatureAttacksYouOrPw', (x, t) => x.controller !== ev.controller && ((!ev.defenderPerm && ev.defender === x.controller) || (t.pw && ev.defenderPerm === t.pw)));
     each('creatureAttacksYou', (x) => x.controller !== ev.controller && (ev.defender === x.controller || (ev.defenderPerm && game.objects.get(ev.defenderPerm)?.controller === x.controller)));
   }
+  if (ev.type === 'attackUnblocked') { const o = game.objects.get(ev.uid); if (o) { for (const t of triggersOf(game, o)) if (t.on === 'attacksUnblocked' && own(t, o)) add(o.uid, o.card, o.controller, t, { ...ev, subject: o.uid }); for (const x of game.zones.battlefield.map((u) => game.objects.get(u))) if (x?.attachedTo === o.uid) for (const t of triggersOf(game, x)) if (t.on === 'attachedAttacksUnblocked') add(x.uid, x.card, x.controller, t, { ...ev, subject: o.uid }); } }
   if (ev.type === 'block') {
     const b = game.objects.get(ev.uid);
     if (b) {
@@ -404,6 +406,7 @@ function collectNow(game, ev, memo) {
   }
   if (ev.type === 'scry') each('youScry', (x) => x.controller === ev.pid && ev.n > 0);
   if (ev.type === 'discards') each('youDiscard', (x) => x.controller === ev.pid && ev.n > 0); // "one or more cards": once per discard
+  if (ev.type === 'discards') for (let i = 0; i < Math.min(ev.n || 0, 20); i++) each('youDiscardEach', (x) => x.controller === ev.pid); // "Whenever you (cycle or) discard a card": once per card
   // Magecraft: "Whenever you cast or copy an instant or sorcery spell" (a copy: Demonstrate, storm)
   if (ev.type === 'copySpell') {
     const spell = game.objects.get(ev.uid);
@@ -442,6 +445,7 @@ function collectNow(game, ev, memo) {
     each('opponentUpkeep', (x) => ev.step === 'upkeep' && x.controller !== ev.active);
     each('yourDrawStep', (x) => ev.step === 'draw' && x.controller === ev.active);
     each('opponentDrawStep', (x) => ev.step === 'draw' && x.controller !== ev.active); // The Theorist, Jace Beleren
+    each('eachDrawStep', (x) => ev.step === 'draw'); // "At the beginning of each player's draw step" (Howling Mine's kin): "that player" is the active one
     each('yourCombat', (x) => ev.step === 'beginCombat' && x.controller === ev.active);
     each('eachCombat', () => ev.step === 'beginCombat');
     each('opponentCombat', (x) => ev.step === 'beginCombat' && x.controller !== ev.active);
@@ -475,7 +479,9 @@ function collectNow(game, ev, memo) {
     const hitter = game.objects.get(ev.uid);
     if (ev.player && ev.player !== ev.controller && hitter?.temp?.hitLoses) add(hitter.uid, hitter.card, ev.controller, { on: 'hitLoses', text: 'Whenever this creature deals damage to an opponent, that player loses the game.', do: [{ loseGame: true, to: 'eventPlayer' }] }, ev);
     each('selfHitsWalker', (x) => x.uid === ev.uid && !!ev.perm);
-    each('selfCombatHits', (x) => x.uid === ev.uid && !!ev.combat); // "Whenever ~ deals combat damage to a player or planeswalker" (Dreadhorde Butcher)
+    each('selfCombatHits', (x) => x.uid === ev.uid && !!ev.combat);
+    each('selfHitsPlayer', (x, t) => x.uid === ev.uid && !!ev.player && (!t.opponent || ev.player !== x.controller)); // "Whenever ~ deals damage to a player (an opponent)" (Abyssal Specter)
+    each('attachedHitsPlayer', (x, t) => x.attachedTo === ev.uid && !!ev.player && (!t.opponent || ev.player !== x.controller) && (!t.combat || !!ev.combat)); // "Whenever enchanted creature deals damage to an opponent" (Curiosity) // "Whenever ~ deals combat damage to a player or planeswalker" (Dreadhorde Butcher)
   }
   if (ev.type === 'combatDamageDealt') each('watchedDealsCombatDamage', (x, t) => (t.uids || []).includes(ev.uid));
   // "Whenever that creature deals damage this turn" (Niko Aris +1): combat or not (effects.js records noncombat damage while one is watched)
@@ -1010,6 +1016,7 @@ export function activationProblem(game, p, o, def) {
     if (game.turn?.active !== p.id || !['main1', 'main2'].includes(game.turn?.step) || game.zones.stack.length) return 'only as a sorcery (your main phase, empty stack)';
   }
   if (def.speed === 'yourTurn' && game.turn?.active !== p.id) return 'only during your turn';
+  if (def.speed === 'beforeAttackers' && (game.turn?.active !== p.id || !['untap', 'upkeep', 'draw', 'main1', 'beginCombat'].includes(game.turn?.step) || game.combat?.declared)) return 'only during your turn, before attackers are declared';
   if (def.activeIf && !checkIf(game, def.activeIf, { controller: p.id, source: o.uid })) return def.activeIfText || 'its condition isn\u2019t met';
   if (def.oncePerTurn && o.activatedTurn === game.turn?.number) return 'only once each turn';
   if (def.timesPerTurn && o.uses?.[def.text]?.turn === game.turn?.number && o.uses[def.text].n >= def.timesPerTurn) return `no more than ${def.timesPerTurn === 2 ? 'twice' : `${def.timesPerTurn} times`} each turn`;
@@ -1171,6 +1178,7 @@ export function activate(game, p, a) {
   if (c.tap) o.tapped = true;
   if (ab.def.lifeCost != null) payLife(game, p, lifeCostOf(game, p, ab.def));
   if (ab.def.energyCost) p.counters.energy -= ab.def.energyCost; // "Pay {E}{E}"
+  if (ab.def.counterCost) putCounters(game, o, ab.def.counterCost, 1, p.id); // "Put a -1/-1 counter on this creature:" (Devoted Druid; state-based actions follow)
   if (ab.def.discardHandCost) { const hand = [...zoneList(game, 'hand', p.id)]; for (const u of hand) moveObject(game, game.objects.get(u), 'graveyard', { by: p.id, quiet: true }); if (hand.length) (game.trig ||= []).push({ type: 'discards', pid: p.id, n: hand.length }); } // "Discard your hand" as a cost (Slate of Ancestry)
   if (ab.def.exileGraveCost) for (const x of graveCostCards(game, p.id, ab.def, o).slice(0, ab.def.exileGraveCost.n)) moveObject(game, x, 'exile', { by: p.id, quiet: true }); // "Exile a creature card from your graveyard" as a cost (abilities.js)
   if (ab.def.removeCounters) { const { kind, n } = ab.def.removeCounters; o.counters[kind] = (o.counters[kind] || 0) - n; if (o.counters[kind] <= 0) delete o.counters[kind]; }
