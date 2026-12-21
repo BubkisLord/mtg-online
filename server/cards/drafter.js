@@ -51,6 +51,8 @@ export function targetPhrase(s) {
   // "target Dwarf you control", "target Goblin or Orc you control", "target Elf": a creature type
   const sub = /^([A-Z][a-z]+(?:-[A-Z][a-z]+)?)(?: creature)?(?: or ([A-Z][a-z]+))?( you control| an opponent controls| you don't control)?$/.exec(m[3]);
   const NOT_CREATURE_TYPE = /^(Plains|Island|Swamp|Mountain|Forest|Desert|Gate|Locus|Lair|Cave|Sphere|Town|Equipment|Aura|Vehicle|Treasure|Clue|Food|Blood|Map|Powerstone|Incubator|Saga|Shrine|Curse|Room|Class|Case|Role|Spacecraft|Planet|Cartouche|Fortification|Contraption|Attraction|Lesson|Adventure|Trap|Arcane|Battle|Siege)$/;
+  // "target Vehicle you control", "target Equipment": an artifact subtype (Peacewalker Colossus)
+  if (sub && !sub[2] && /^(Vehicle|Equipment|Treasure|Clue|Food)$/.test(sub[1])) return { filter: ['artifact', sub[1], sub[3] ? (/ you control/.test(sub[3]) ? 'you' : 'notYou') : null, other ? 'other' : null].filter(Boolean).join('.'), upTo };
   if (sub && ![sub[1], sub[2]].some((w) => w && (KIND[w.toLowerCase()] || NOT_CREATURE_TYPE.test(w)))) {
     return { filter: ['creature', sub[2] ? `${sub[1]}/${sub[2]}` : sub[1], sub[3] ? (/ you control/.test(sub[3]) ? 'you' : 'notYou') : null, other ? 'other' : null].filter(Boolean).join('.'), upTo };
   }
@@ -67,6 +69,7 @@ export function targetPhrase(s) {
   // who controls it
   if ((m = /^(.+?) (?:an opponent controls|you don't control|your opponents control)$/.exec(rest))) { rest = m[1]; quals.push('notYou'); }
   else if ((m = /^(.+?) you control$/.exec(rest))) { rest = m[1]; quals.push('you'); }
+  else if ((m = /^(.+?) you own$/.exec(rest))) { rest = m[1]; quals.push('youOwn'); } // "target permanent you own" (Staff of Compleation)
   if (/^cards? from a graveyard$/.test(rest)) return { filter: 'card', upTo };
   if ((m = /^(creature|artifact|enchantment|land|instant or sorcery) cards? from a graveyard$/.exec(rest))) return { filter: `card.${m[1] === 'instant or sorcery' ? 'instantOrSorcery' : m[1]}`, upTo };
   if ((m = /^(creature|artifact|enchantment|land|permanent|instant or sorcery)? ?cards? (?:with (power|mana value) (\d+) or (greater|less) )?(?:from|in) your graveyard$/.exec(rest))) {
@@ -242,6 +245,7 @@ export function countPhrase(phrase) {
   let p = phrase.trim().replace(/^the number of /, '').replace(/ of that type$/, ' of the chosen type');
   if (/^cards? in your hand$/.test(p)) return 'hand';
   if (/^your life total$/.test(p)) return 'life'; // Storm Herd
+  if (/^the discarded card's mana value$/.test(p)) return 'discardedMv'; // Mercurial Chemister
   if (/^creatures? attacking you$/.test(p)) return 'creature.attackingYou'; // Arachnogenesis
   { const ca = /^colou?rs? among (.+)$/.exec(p); if (ca) { const f = ca[1] === 'permanents you control' ? 'permanent.you' : massFilter(ca[1]); return f ? `colorsAmong:${f}` : null; } } // Faeburrow Elder, Shinestriker
   if (/^the greatest power among creature cards in your graveyard$/.test(p)) return 'greatestPowerGrave'; // Carrion Grub
@@ -255,7 +259,7 @@ export function countPhrase(phrase) {
   if (/^instant and sorcery cards you own in exile and in your graveyard$/.test(p)) return 'ability:spellsExileGrave';
   if (/^card types among cards in your graveyard$/.test(p)) return 'ability:graveyardTypes'; // Deluge of Doom (abilities.js) // Crackling Drake (abilities.js)
   // "for each +1/+1 counter on ~" (Hangarback Walker; as it last existed when it has died)
-  let sc = /^((?:[+-]\d\/[+-]\d)|[a-z]+) counters? on ~$/.exec(p);
+  let sc = /^((?:[+-]\d\/[+-]\d)|[a-z]+) counters? on (?:~|this (?:artifact|creature|enchantment|land|permanent))$/.exec(p);
   if (sc) return `selfCounters:${sc[1]}`;
   if (/^colors? of mana spent to cast (?:this spell|it|~|this creature)$/.test(p)) return 'colorsSpent'; // Converge
   // "for each Equipment attached to it", "for each Aura and Equipment attached to it": on the creature it pumps (layers.js)

@@ -234,6 +234,7 @@ export function parseManaAbilities(text) {
     // "Add X mana of any one color, where X is the number of Elves on the battlefield." (Wirewood Channeler)
     else if ((m2 = /^X mana of any one colou?r, where X is the number of ([A-Z][a-z]+?)(?:e?s)? on the battlefield$/.exec(what))) choices = { perType: m2[1] === 'Elv' ? 'Elf' : m2[1], anyOne: true, everyone: true };
     else if (/^one mana of each color among permanents you control$/.test(what)) choices = { colorsAmong: true };
+    else if (/^X mana of any one colou?r, where X is the greatest toughness among other creatures you control$/.test(what)) choices = { greatestTough: true }; // Arbor Adherent
     // "Add {G} or one mana of the chosen color." (Thriving lands, Valgavoth's Lair): worked out on the battlefield
     else if (/^(?:((?:\{[WUBRG]\})) or )?one mana of the chosen colou?r$/i.test(what)) choices = { chosen: syms };
     // worked out on the battlefield (manaAbilitiesOf): the commander's colours, an opponent's lands'
@@ -306,6 +307,7 @@ export function manaAbilitiesOf(game, o) {
     // "Any colour in your commander's colour identity" (Arcane Signet, Command Tower): none without one.
     if (choices?.perType) { const t = choices.perType, all = choices.everyone; const n = game.zones.battlefield.filter((u) => { const x = game.objects.get(u); return (all || x.controller === o.controller) && new RegExp(`\\b${t}\\b`).test(characteristics(game, x).type); }).length; choices = !n ? [] : choices.anyOne ? WUBRG.map((c) => Array(n).fill(c)) : [Array(n).fill(choices.sym)]; }
     if (choices?.perKeyword) { const k = choices.perKeyword; const n = game.zones.battlefield.filter((u) => { const x = game.objects.get(u); return x.controller === o.controller && characteristics(game, x).creature && hasKeyword(game, x, k); }).length; choices = !n ? [] : choices.combo ? combos(Math.min(n, 8)) : [Array(n).fill(choices.sym)]; }
+    if (choices?.greatestTough) { const n = Math.max(0, ...game.zones.battlefield.map((u) => game.objects.get(u)).filter((x) => x.uid !== o.uid && x.controller === o.controller && characteristics(game, x).creature).map((x) => characteristics(game, x).toughness || 0)); choices = n ? WUBRG.map((c) => Array(n).fill(c)) : []; }
     if (choices?.colorsAmong) { const cs = WUBRG.filter((c) => game.zones.battlefield.some((u) => { const x = game.objects.get(u); return x.controller === o.controller && (characteristics(game, x).colors || []).includes(c); })); choices = cs.length ? [cs] : []; }
     if (choices?.lifeGained) { const n = game.playerById(o.controller)?.lifeGainedThisTurn || 0; choices = n ? WUBRG.map((c) => Array(n).fill(c)) : []; }
     if (choices?.perPower) { const n = Math.max(0, characteristics(game, o).power || 0); choices = n ? [Array(n).fill(choices.sym)] : []; }

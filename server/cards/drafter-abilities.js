@@ -240,10 +240,10 @@ export function abilityActivated(line, name) {
     return part && !part.may ? { cost: '', lifeCost: Number(pl[1]), ...part, ...(pl[3] && { oncePerTurn: true }), ...extra, text: line.replace(/~/g, name) } : null;
   }
   // "Activate only during your turn", "… during your upkeep", "… only during combat"
-  const dur = / Activate only during (your turn|your upkeep|combat|each opponent's turn|an opponent's turn)(?:, before attackers are declared)?\.$/.exec(l);
+  const dur = / Activate only during (your turn|your upkeep|combat|each opponent's turn|an opponent's turn|the end of combat step)(?:, before attackers are declared)?\.$/.exec(l);
   if (dur) {
     if (/before attackers/.test(dur[0])) return null;
-    extra.activeIf = { 'your turn': { yourTurn: true }, 'your upkeep': { ability: { yourStep: 'upkeep' } }, combat: { ability: { inCombat: true } }, "each opponent's turn": { ability: { notYourTurn: true } }, "an opponent's turn": { ability: { notYourTurn: true } } }[dur[1]];
+    extra.activeIf = { 'your turn': { yourTurn: true }, 'your upkeep': { ability: { yourStep: 'upkeep' } }, combat: { ability: { inCombat: true } }, "each opponent's turn": { ability: { notYourTurn: true } }, "an opponent's turn": { ability: { notYourTurn: true } }, 'the end of combat step': { ability: { step: 'endCombat' } } }[dur[1]];
     extra.activeIfText = `only during ${dur[1]}`;
     l = l.slice(0, dur.index) + l.slice(dur.index + dur[0].length - 1);
     l = l.replace(/\.\.$/, '.');
@@ -458,6 +458,8 @@ export function abilitySentence(s, ctx = {}) {
   }
   // "Exile any number of target creatures you control. Return those cards … at the beginning of the next end step." (Eerie Interlude)
   if ((m = /^EXILEUNTILEND (any number of target|target) (.+)$/.exec(s))) { const t = targetPhrase(`target ${m[2].replace(/creatures/, 'creature')}`); return t && !t.upTo && !t.count ? { target: { ...t, ...(m[1] !== 'target' && { upTo: 99 }) }, effects: [{ exileUntilEnd: {} }] } : null; }
+  // "This creature deals damage to target creature equal to the discarded card's mana value." (Mercurial Chemister)
+  if ((m = /^(?:~|This creature) deals damage to (target [^.]+?) equal to (the discarded card's mana value)$/.exec(s))) { const t = targetPhrase(m[1]); return t && !t.upTo && !t.count ? { target: t, effects: [{ damage: { forEach: countPhrase(m[2]), times: 1 } }] } : null; }
   // "~ deals damage to target creature equal to the number of Mountains you control." (Spitting Earth)
   if ((m = /^~ deals damage to (target [^.]+?) equal to the number of (.+)$/.exec(s))) { const t = targetPhrase(m[1]), c = countPhrase(m[2]); return t && c && !t.upTo && !t.count ? { target: t, effects: [{ damage: { forEach: c, times: 1 } }] } : null; }
   // "Target creature you control deals damage equal to its power to each other creature and each opponent." (Chandra's Ignition)
@@ -470,6 +472,8 @@ export function abilitySentence(s, ctx = {}) {
   if ((m = /^COUNTERTOKENS (.+)$/.exec(s))) { const r = sentence(`Create ${m[1].replace(/^(\d+\/\d+)/, 'a $1').replace(/ tokens\b/, ' token')}`, ctx); const e = r?.effects?.[0]?.createToken; return e && r.effects.length === 1 ? { target: { filter: 'spell' }, effects: [{ counterThenTokens: { token: e } }] } : null; }
   // "Mill three cards, then you may return a creature or land card from your graveyard to your hand." (Grapple with the Past)
   if ((m = /^Mill (two|three|four|five) cards, then you may return an? ([a-z]+) or ([a-z]+) card from your graveyard to your hand$/.exec(s))) return { effects: [{ millThenReturn: { n: SINGULAR_NUM[m[1]], types: [cap(m[2]), cap(m[3])] } }] };
+  // "Mill four cards, then return a creature card from your graveyard to the battlefield tapped." (Port of Karfell)
+  if ((m = /^Mill (two|three|four|five) cards, then return an? (creature|land|artifact) card from your graveyard to the battlefield( tapped)?$/.exec(s))) return { effects: [{ millThenReturn: { n: SINGULAR_NUM[m[1]], types: [cap(m[2])], to: 'battlefield', ...(m[3] && { tapped: true }), must: true } }] };
   // "Each player with fewer cards in hand than the player with the most cards in hand draws cards equal to the difference." (Tales of the Ancestors)
   if (/^Each player with fewer cards in hand than the player with the most cards in hand draws cards equal to the difference$/.test(s)) return { effects: [{ drawUpToMost: true }] };
   // "~ deals X damage to each creature without flying and each planeswalker." (Magmaquake), "… and each player." (Hurricane-likes)
@@ -503,6 +507,10 @@ export function abilitySentence(s, ctx = {}) {
   if (s === 'WRATHRETURNONE') return { effects: [{ wrathReturnOne: true }] };
   // "Exile ~." closing a spell (Storm of Souls, Necromantic Selection): it goes to exile as it resolves
   if (/^Exile ~$/.test(s)) return { effects: [{ exileSelfSpell: true }] };
+  // "Another target Vehicle you control becomes an artifact creature until end of turn." (Peacewalker Colossus)
+  if ((m = /^((?:Another )?target [^.]+?) becomes an artifact creature until end of turn$/i.exec(s))) { const t = targetPhrase(m[1].replace(/^Another/, 'another').replace(/^Target/, 'target')); return t && !t.upTo && !t.count ? { target: t, effects: [{ becomeCreature: 'target' }] } : null; }
+  // "Creatures you control with defender can attack this turn as though they didn't have defender." (Wakestone Gargoyle)
+  if (/^Creatures you control with defender can attack this turn as though they didn't have defender$/.test(s)) return { effects: [{ grantKeyword: 'ignoreDefender', to: 'all:creature.you.defender' }] };
   // "Destroy all creatures that aren't enchanted." (Winds of Rath)
   if (/^Destroy all creatures that aren't enchanted$/.test(s)) return { effects: [{ destroyAll: { filter: 'creature.notEnchanted' } }] };
   // "Draw a card if that creature has a +1/+1 counter on it." (Oblivion's Hunger)

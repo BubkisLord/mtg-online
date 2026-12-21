@@ -213,6 +213,7 @@ export function countOf(game, spec, ctx = {}) {
   // "the greatest mana value among artifacts you control" (Pyreswipe Hawk): 'greatestMv:<filter>'
   if (String(spec).startsWith('greatestMv:')) { const f = spec.slice('greatestMv:'.length); return Math.max(0, ...game.zones.battlefield.map((u) => game.objects.get(u)).filter((x) => matches(game, f, x, ctx)).map((x) => manaValueOf(game, x))); }
   if (String(spec).startsWith('colorsAmong:')) { const f = spec.slice('colorsAmong:'.length); return new Set(game.zones.battlefield.map((u) => game.objects.get(u)).filter((x) => matches(game, f, x, ctx)).flatMap((x) => live(game, x).colors || colorsOf(game, x))).size; } // "for each color among permanents you control"
+  if (spec === 'discardedMv') return game.objects.get(ctx.stackUid)?.discardedMv || 0; // the card discarded to pay for the ability
   if (spec === 'greatestPowerGrave') return Math.max(0, ...(game.zones.byPlayer[ctx.controller]?.graveyard || []).map((u) => game.objects.get(u)).filter((x) => x && /\bCreature\b/.test(game.card(x.card)?.type || '')).map((x) => Number(game.card(x.card)?.pt?.[0]) || 0)); // Carrion Grub
   if (String(spec).startsWith('greatestPower:')) {
     const f = spec.slice('greatestPower:'.length);

@@ -36,6 +36,7 @@ export function abilityIf(game, c, ctx) {
   }
   if (c.yourStep) return game.turn?.active === me && game.turn?.step === c.yourStep;
   if (c.inCombat) return COMBAT.has(game.turn?.step);
+  if (c.step) return game.turn?.step === c.step; // "Activate only during the end of combat step" (Desert)
   if (c.notYourTurn) return !!game.turn && game.turn.active !== me;
   if (c.graveyardHas) return (game.zones.byPlayer[me]?.graveyard || []).some((u) => new RegExp(`\\b${c.graveyardHas}\\b`).test(game.card(game.objects.get(u)?.card)?.type || ''));
   if (c.drawnAtLeast) return (game.turn?.drawn?.[me] || 0) >= c.drawnAtLeast;
@@ -264,10 +265,12 @@ export function abilityEffects(effects) { EFFECTS_REF = effects; return {
       for (const u of zoneList(game, 'library', pid).slice(0, spec.n)) moveObject(game, game.objects.get(u), 'graveyard', { by: null, quiet: true });
       const options = zoneList(game, 'graveyard', pid).map((u) => game.objects.get(u)).filter((o) => spec.types.some((t) => new RegExp(`\\b${t}\\b`).test(game.card(o.card)?.type || ''))).map((o) => ({ value: o.uid, label: game.cardName(o), card: o.card }));
       if (!options.length) return `milled ${spec.n}`;
-      return { wait: { pid, kind: 'resolve', private: false, prompt: `${ctx.name}: return a ${spec.types.join(' or ').toLowerCase()} card from your graveyard to your hand?`, options, min: 0, max: 1 } };
+      const where = spec.to === 'battlefield' ? `the battlefield${spec.tapped ? ' tapped' : ''}` : 'your hand';
+      return { wait: { pid, kind: 'resolve', private: false, prompt: `${ctx.name}: return a ${spec.types.join(' or ').toLowerCase()} card from your graveyard to ${where}${spec.must ? '' : '?'}`, options, min: spec.must ? 1 : 0, max: 1 } };
     }
     const o = game.objects.get([].concat(ctx.answer)[0]);
     if (!o || o.zone !== 'graveyard') return 'returned nothing';
+    if (spec.to === 'battlefield') { const { obj } = moveObject(game, o, 'battlefield', { by: null, quiet: true, controller: pid }); if (obj && spec.tapped) obj.tapped = true; return `returned ${game.cardName(o)} to the battlefield`; }
     moveObject(game, o, 'hand', { by: null, quiet: true });
     return `returned ${game.cardName(o)} to hand`;
   },
