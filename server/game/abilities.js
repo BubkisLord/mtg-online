@@ -292,6 +292,13 @@ export function abilityEffects(effects) { EFFECTS_REF = effects; return {
     return out.join(', ') || 'nobody drew';
   },
   // Curse of the Swine: each exiled target's controller (as it was targeted) creates the token
+  // "Target creature deals damage to itself equal to its power." (Justice Strike, Inner Struggle)
+  damageSelfPower(game, ctx) {
+    const o = game.objects.get(ctx.targets?.[0]);
+    if (!o || o.zone !== 'battlefield') return null;
+    const n = Math.max(0, characteristics(game, o).power || 0);
+    return n ? dealDamage(game, o, o.uid, n, { controller: o.controller }) : `${game.cardName(o)} has no power`;
+  },
   // "For each creature destroyed this way, its controller creates …" (March of Souls): game.lastDestroyedBy from destroyAll
   tokenEachDestroyed(game, ctx, spec) {
     const out = (game.lastDestroyedBy || []).map((pid) => EFFECTS_REF.createToken(game, { ...ctx, controller: pid }, { ...spec.token, n: 1 }, {}));

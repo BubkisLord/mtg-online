@@ -157,6 +157,10 @@ export function abilityStatic(line) {
   if ((m = /^Activated abilities of (creatures|artifacts|artifacts and creatures|nonland permanents) your opponents control can't be activated\.$/.exec(line))) return [{ grant: ['noActivate'], filter: `${{ creatures: 'creature', artifacts: 'artifact', 'artifacts and creatures': 'artifact|creature', 'nonland permanents': 'permanent.nonland' }[m[1]]}.notYou` }];
   // "Your opponents can't cast spells during your turn." (Dragonlord Dromoka)
   if (line === "Your opponents can't cast spells during your turn.") return [{ opponentsNoCastYourTurn: true }];
+  // "Skip your draw step." (Damia, Sage of Stone): turns.js
+  if (line === 'Skip your draw step.') return [{ skipDraw: true }];
+  // "Creatures your opponents control get -1/-0." (Cumber Stone)
+  if ((m = /^Creatures your opponents control get ([+-]\d+)\/([+-]\d+)\.$/.exec(line))) return [{ anthem: [Number(m[1]), Number(m[2])], filter: 'creature.notYou' }];
   // "You control enchanted creature." (Mind Control, Control Magic): as the Aura enters, its controller takes the creature
   // for as long as they control the Aura (zones.js setController's link: it goes back when the Aura leaves or changes hands)
   if (/^You control enchanted (creature|permanent|artifact|land)\.$/.test(line)) return { triggers: [{ on: 'etb', do: [{ gainControl: 'source', to: 'attached' }], text: 'You control enchanted creature.' }] };
@@ -418,6 +422,14 @@ export function abilitySentence(s, ctx = {}) {
     const type = [m[1], m[2] !== 'permanent' ? m[2][0].toUpperCase() + m[2].slice(1) : null].filter(Boolean).join(' ');
     return { effects: [{ search: { type, ...(m[3] && { mvLe: Number(m[3]) }), to: /battlefield/.test(m[4]) ? 'battlefield' : 'hand', ...(m[5] && { tapped: true }) } }] };
   }
+  // "At the beginning of your draw step, draw an additional card." (Grafted Skullcap, Gerrard)
+  if (/^draw an additional card$/i.test(s) && ctx.on?.includes('yourDrawStep')) return { effects: [{ draw: 1 }] };
+  // "Each player loses 1 life." (Blood-Toll Harpy), "Each player gains 2 life."
+  if ((m = /^each player (loses|gains) (\d+) life$/i.exec(s))) return { effects: [{ [m[1].toLowerCase() === 'loses' ? 'loseLife' : 'gainLife']: Number(m[2]), to: 'eachPlayer' }] };
+  // "Search your library for a card, put that card into your hand, then shuffle." (Demonic Tutor)
+  if (/^search your library for a card,(?: reveal it,)? put (?:it|that card) into your hand, then shuffle$/i.test(s)) return { effects: [{ search: { type: '', to: 'hand' } }] };
+  // "Target creature deals damage to itself equal to its power." (Justice Strike)
+  if (/^target creature deals damage to itself equal to its power$/i.test(s)) return { target: { filter: 'creature' }, effects: [{ damageSelfPower: true }] };
   // "When this creature becomes the target of a spell or ability, sacrifice it." (Illusions)
   if (/^sacrifice it$/i.test(s) && (ctx.it ?? 'self') === 'self' && ctx.on?.some((o) => /^becomesTarget/.test(o))) return { effects: [{ sacrifice: 'self' }] };
   // "At the beginning of your upkeep, sacrifice this creature unless you pay {G}{G}." (Darba, Child of Gaea), "When this

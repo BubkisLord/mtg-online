@@ -135,7 +135,9 @@ function enterStep(game, step) {
   if (step === 'upkeep' && game.initiative === turn.active) ventureNow(game, turn.active, 'The initiative', { undercity: true });
   if (step === 'draw') {
     const skip = turn.number === 1 && turn.active === game.firstPlayer && !game.mode.firstPlayerDraws;
-    if (!skip) drawCards(game, turn.active, 1, { by: turn.active });
+    // "Skip your draw step." (Necropotence, Damia): a static's skipDraw
+    if (allStatics(game).some((s) => s.skipDraw && s.controller === turn.active)) game.log(`${who} skips their draw step.`);
+    else if (!skip) drawCards(game, turn.active, 1, { by: turn.active });
     // Teferi, Who Slows the Sunset's emblem: "You draw a card during each opponent's draw step."
     for (const q of game.players || []) if (q.id !== turn.active && !q.lost && (q.emblems || []).some((e) => (e.static || []).some((s) => s.drawOnOpponentsDraw))) drawCards(game, q.id, 1, { by: q.id });
   }

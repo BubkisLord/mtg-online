@@ -604,6 +604,7 @@ function sentence0(s, ctx = {}) {
   if (/^put your commander into your hand from the command zone$/i.test(s)) return { effects: [{ commanderToHand: true }] };
   if (/^return (?:~|this (?:enchantment|creature|artifact|permanent|Aura|Equipment|land|Vehicle)) to its owner's hand$/i.test(s)) return { effects: [{ toHand: true, to: 'self' }] };
   if (/^return a land you control to its owner's hand$/i.test(s)) return { target: { filter: 'land.you' }, effects: [{ toHand: true }] };
+  if (/^return (?:a|another) creature you control to its owner's hand$/i.test(s)) return { target: { filter: /another/i.test(s) ? 'creature.you.other' : 'creature.you' }, effects: [{ toHand: true }] }; // Shrieking Drake (chosen as a target here too)
   if (/^(?:it|they|(?:a )?creatures? destroyed this way) can't be regenerated$/i.test(s)) return { effects: [] };
   if ((m = /^return (.+?) to (?:its owner's|their owners'|your) hand$/i.exec(s)) && t(m[1])) return { target: t(m[1]), effects: [{ toHand: true }] };
   // "When ~ dies, return it to its owner's hand / to the battlefield (tapped) under its owner's control"
@@ -1123,6 +1124,7 @@ function conditionOf0(s) {
   if ((m = /^you haven't completed (Tomb of Annihilation|Lost Mine of Phandelver|Dungeon of the Mad Mage)$/.exec(s))) return { notCompletedDungeon: m[1] };
   if (/^(?:it|he|she|they|~|this (?:spell|creature|permanent|artifact|enchantment)) (?:was|were) kicked$/.test(s)) return { kicked: true };
   if (/^(?:this spell's|~'s) additional cost was paid$/.test(s)) return { additionalPaid: true }; // Voltage Surge
+  if (/^(?:it's|~ is|this creature is) (attacking|blocking)$/.test(s)) return { ability: { selfIs: /attacking/.test(s) ? 'attacking' : 'blocking' } }; // Soltari Lancer
   if (/^an opponent lost life this turn$/.test(s)) return 'opponentLostLife'; // Vampire Socialite
   { const cp = /^((?:\{[WUBRG]\})+) was spent to cast (?:this spell|it|~)$/.exec(s); if (cp) return { ability: { colorsPaid: cp[1].replace(/[{}]/g, '') } }; } // Gruul Scrapper, Ribbons of Night
   if (/^\{S\} was spent to cast (?:this spell|it|~)$/.test(s)) return { ability: { snowSpent: true } }; // Berg Strider
@@ -1718,6 +1720,7 @@ function draftScriptX(card) {
     if (!spell && /^(?:~|This land) enters tapped unless you control a basic land\.$/.test(line)) { script.entersTapped = { unlessBasics: 1 }; did = true; continue; }
     if (!spell && /^~ enters tapped unless you control two or more other lands\.$/.test(line)) { script.entersTapped = { unlessLands: 2 }; did = true; continue; }
     if (!spell && (m = /^(?:~|This land) enters tapped unless a player has (\d+) or less life\.$/.exec(line))) { script.entersTapped = { unlessLifeAtMost: Number(m[1]) }; did = true; continue; } // Abandoned Campground
+    if (!spell && /^(?:~|This land) enters tapped unless you control a legendary creature\.$/.test(line)) { script.entersTapped = { unlessControl: ['Legendary Creature'] }; did = true; continue; } // Minas Tirith
     if (!spell && /^(?:~|This land) enters tapped unless you control a planeswalker\.$/.test(line)) { script.entersTapped = { unlessControl: ['Planeswalker'] }; did = true; continue; } // Dedicated Commons
     if (!spell && /^~ enters tapped unless you have two or more opponents\.$/.test(line)) { script.entersTapped = { unlessOpponents: 2 }; did = true; continue; }
     if (!spell && (m = /^~ enters tapped unless you control an? ([A-Z][a-z]+)(?: or an? ([A-Z][a-z]+))?\.$/.exec(line))) { script.entersTapped = { unlessControl: [m[1], m[2]].filter(Boolean) }; did = true; continue; }
