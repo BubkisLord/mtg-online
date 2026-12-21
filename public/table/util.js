@@ -212,3 +212,6 @@ export function cardBack(extra = '', sleeve = null) {
 
 export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
+
+// ---- effects on a permanent: shared with the card preview (public/effects-text.js) ----
+export { effectTone, effectLine, boardEffects, gainedKeywords } from '../effects-text.js';

@@ -9,7 +9,7 @@ import { landsAllowed, cantLose } from './statics.js';
 import { combatWaitingOn, legalBlocks, cantAttack, combatRules } from './combat.js';
 import { responsesFor, castTargetsFor, scriptFor, modesFor } from './effects.js';
 import { abilitiesFor } from './triggers.js';
-import { characteristics, isCreature, withStaticsMemo, withCharacteristicsMemo, ringBearerOf, copyOf } from './layers.js';
+import { characteristics, isCreature, withStaticsMemo, withCharacteristicsMemo, ringBearerOf, copyOf, explainEffects } from './layers.js';
 import { legalTargets } from './targets.js';
 import { matches } from './targets-filter.js';
 import { DUNGEONS } from './dungeons.js';
@@ -71,6 +71,8 @@ function clientObj(game, o, pid) {
     const c = characteristics(game, o);
     out.live = { power: c.power, toughness: c.toughness, keywords: [...c.keywords], type: c.type, creature: !!c.creature }; // type: a planeswalker that became a Dragon
     if (c.creature && o.controller === pid && game.combat && cantAttack(game, o)) out.live.attackBlocked = true; // a rule the bot can't read from keywords (Gadrak's "can't attack unless")
+    const fx = explainEffects(game, o); // what is changing it, and why (shown on the card and in its preview)
+    if (fx.length) out.effects = fx;
     if (c.goaders) out.goadedBy = [...new Set([...(o.goadedBy || []), ...c.goaders])]; // goaded by an Aura too
     // a Clone shows the card it copies (the frame), and remembers what it really is
     const cp = copyOf(o);
