@@ -2049,6 +2049,7 @@ export const EFFECTS = {
     const o = game.objects.get(ctx.source);
     if (!o || o.zone !== 'graveyard') return null;
     if (v === 'hand') { moveObject(game, o, 'hand', { by: null, quiet: true }); return `${game.cardName(o)} returned to ${game.playerName(o.owner)}'s hand`; }
+    if (v === 'top') { moveObject(game, o, 'library', { by: null, quiet: true, index: 0 }); return `${game.cardName(o)} went on top of ${game.playerName(o.owner)}'s library`; } // Moss-Pit Skeleton
     const { obj } = moveObject(game, o, 'battlefield', { by: null, quiet: true, controller: o.owner });
     if (obj && v === 'tapped') obj.tapped = true;
     return `${game.cardName(o)} returned to the battlefield`;

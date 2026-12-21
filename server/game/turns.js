@@ -29,7 +29,10 @@ const emptyPools = (game, next = null) => {
   for (const p of game.players) {
     // "You don't lose unspent red mana as steps and phases end" (Leyline Tyrant): { keepMana: 'R' }
     const kept = new Set(statics.filter((s) => s.keepMana && s.controller === p.id).map((s) => s.keepMana));
-    for (const k of Object.keys(p.manaPool)) if (!kept.has(k)) p.manaPool[k] = keep ? Math.min(p.manaPool[k], p.combatMana?.[k] || 0) : 0;
+    // "Until end of turn, you don't lose this mana as steps and phases end" (Savage Ventmaw): p.turnMana for this turn
+    const held = p.turnMana?.turn === game.turn?.number ? p.turnMana.mana : null;
+    for (const k of Object.keys(p.manaPool)) if (!kept.has(k)) p.manaPool[k] = Math.max(keep ? Math.min(p.manaPool[k], p.combatMana?.[k] || 0) : 0, Math.min(p.manaPool[k], held?.[k] || 0));
+    if (held) for (const k of Object.keys(held)) held[k] = Math.min(held[k], p.manaPool[k] || 0);
     if (keep && p.combatMana) for (const k of Object.keys(p.combatMana)) p.combatMana[k] = Math.min(p.combatMana[k], p.manaPool[k] || 0);
     else p.combatMana = {};
     p.manaOnly = [];

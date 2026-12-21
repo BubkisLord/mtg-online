@@ -393,10 +393,12 @@ function collectNow(game, ev, memo) {
     const x = game.objects.get(ev.uid);
     const fits = (o, t) => t.on === 'countersPut' && (!t.kind || t.kind === ev.kind) && (!t.byYou || ev.by === o.controller);
     for (const o of field) for (const t of triggersOf(game, o)) {
-      if (!fits(o, t)) continue;
+      if (!fits(o, t) || t.fromGraveyard) continue;
       const hit = t.who ? x && (o.uid !== x.uid || t.orSelf) && matches(game, t.who, x, { controller: o.controller, source: o.uid }) : o.uid === ev.uid;
       if (hit) add(o.uid, o.card, o.controller, t, { ...ev, subject: ev.uid, subjectController: x?.controller });
     }
+    // "…, if this card is in your graveyard, you may put this card on top of your library." (Moss-Pit Skeleton)
+    for (const { o, ts } of grave()) for (const t of ts) if (fits(o, t) && t.who && x && matches(game, t.who, x, { controller: o.owner, source: o.uid })) add(o.uid, o.card, o.owner, t, { ...ev, subject: ev.uid, subjectController: x.controller });
   }
   if (ev.type === 'scry') each('youScry', (x) => x.controller === ev.pid && ev.n > 0);
   if (ev.type === 'discards') each('youDiscard', (x) => x.controller === ev.pid && ev.n > 0); // "one or more cards": once per discard

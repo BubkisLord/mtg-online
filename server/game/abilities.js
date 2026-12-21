@@ -38,6 +38,7 @@ export function abilityIf(game, c, ctx) {
   if (c.yourStep) return game.turn?.active === me && game.turn?.step === c.yourStep;
   if (c.inCombat) return COMBAT.has(game.turn?.step);
   if (c.snowSpent) return !!(game.objects.get(ctx.stackUid)?.snowSpent || game.objects.get(ctx.source)?.snowSpent); // "If {S} was spent to cast this spell"
+  if (c.selfInGraveyard) return game.objects.get(ctx.source)?.zone === 'graveyard'; // "if this card is in your graveyard"
   if (c.colorsPaid) { // "if {W}{W} was spent to cast it": { colorsPaid: 'WW' }
     const paid = game.objects.get(ctx.stackUid)?.colorsPaid || game.objects.get(ctx.source)?.colorsPaid || {}; // the spell, or the permanent it became
     const need = {}; for (const ch of c.colorsPaid) need[ch] = (need[ch] || 0) + 1;
@@ -296,6 +297,14 @@ export function abilityEffects(effects) { EFFECTS_REF = effects; return {
     return out.join(', ') || 'nobody drew';
   },
   // Curse of the Swine: each exiled target's controller (as it was targeted) creates the token
+  // "Until end of turn, you don't lose this mana as steps and phases end." (Savage Ventmaw): the pool as it stands now
+  // stays until the turn ends (turns.js emptyPools)
+  keepManaEot(game, ctx) {
+    const p = game.playerById(ctx.controller);
+    if (!p) return null;
+    p.turnMana = { turn: game.turn?.number, mana: { ...p.manaPool } };
+    return `${p.name} keeps this mana until end of turn`;
+  },
   // "{1}{W}: Attach this Aura to target creature you control." (Felidar Umbra), "{B}{B}: Attach this Equipment to …" (Cranial Plating)
   attachSelfTo(game, ctx) {
     const me = game.objects.get(ctx.source), t = game.objects.get(ctx.targets?.[0]);

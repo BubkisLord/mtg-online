@@ -1128,6 +1128,7 @@ function conditionOf0(s) {
   if (/^(?:it|he|she|they|~|this (?:spell|creature|permanent|artifact|enchantment)) (?:was|were) kicked$/.test(s)) return { kicked: true };
   if (/^(?:this spell's|~'s) additional cost was paid$/.test(s)) return { additionalPaid: true }; // Voltage Surge
   if (/^(?:it's|~ is|this creature is) (attacking|blocking)$/.test(s)) return { ability: { selfIs: /attacking/.test(s) ? 'attacking' : 'blocking' } }; // Soltari Lancer
+  if (/^this card is in your graveyard$/.test(s)) return { ability: { selfInGraveyard: true } }; // Moss-Pit Skeleton (the trigger then works from the graveyard)
   if (/^an opponent lost life this turn$/.test(s)) return 'opponentLostLife'; // Vampire Socialite
   { const cp = /^((?:\{[WUBRG]\})+) was spent to cast (?:this spell|it|~)$/.exec(s); if (cp) return { ability: { colorsPaid: cp[1].replace(/[{}]/g, '') } }; } // Gruul Scrapper, Ribbons of Night
   if (/^\{S\} was spent to cast (?:this spell|it|~)$/.test(s)) return { ability: { snowSpent: true } }; // Berg Strider
@@ -1880,7 +1881,10 @@ function draftScriptX(card) {
       const self = ons && ons.every((o) => !o.who) ? 'self' : 'eventObject';
       const part = ons && (!iff || cond) && (partOf(body, { it: self, on: ons.map((o) => o.on) }) || morePart(body, { it: self, on: ons.map((o) => o.on) }));
       if (!part || (cond && part.if)) { manual = true; (script.manual ||= []).push(stripReminder(raw)); continue; }
-      for (const o of ons) (script.triggers ||= []).push({ ...o, ...part, ...(part.do?.some((e) => e.selfFromGraveyard) && { fromGraveyard: true }), ...(cond && { if: cond }), ...(once && { oncePerTurn: true }), text: body.replace(/~/g, name) + (once ? ' (Once each turn.)' : '') });
+      // a "you may" from the graveyard (Bloodghast, the Eidolons, Moss-Pit Skeleton) is asked as it resolves
+      const fromGrave = part.do?.some((e) => e.selfFromGraveyard) || cond?.ability?.selfInGraveyard;
+      if (fromGrave && part.may && !part.target && !part.do.some((e) => e.mark || e.ifMarked)) { delete part.may; part.do = [{ mayDo: body.replace(/^You may /i, '').replace(/\.$/, '').replace(/~/g, name), mark: 'may' }, ...part.do.map((e) => ({ ...e, ifMarked: 'may' }))]; }
+      for (const o of ons) (script.triggers ||= []).push({ ...o, ...part, ...(fromGrave && { fromGraveyard: true }), ...(cond && { if: cond }), ...(once && { oncePerTurn: true }), text: body.replace(/~/g, name) + (once ? ' (Once each turn.)' : '') });
       did = true;
       continue;
     }
