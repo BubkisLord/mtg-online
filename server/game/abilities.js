@@ -39,6 +39,8 @@ export function abilityIf(game, c, ctx) {
   if (c.yourStep) return game.turn?.active === me && game.turn?.step === c.yourStep;
   if (c.inCombat) return COMBAT.has(game.turn?.step);
   if (c.snowSpent) return !!(game.objects.get(ctx.stackUid)?.snowSpent || game.objects.get(ctx.source)?.snowSpent); // "If {S} was spent to cast this spell"
+  // "if you've cast three or more instant and sorcery spells this turn" (Arclight Phoenix), "… two or more spells …"
+  if (c.castAtLeast) return ((c.instSorc ? game.turn?.instSorcCast?.[me] : game.turn?.spellsCast?.[me]) || 0) >= c.castAtLeast;
   if (c.selfInGraveyard) return game.objects.get(ctx.source)?.zone === 'graveyard'; // "if this card is in your graveyard"
   if (c.colorsPaid) { // "if {W}{W} was spent to cast it": { colorsPaid: 'WW' }
     const paid = game.objects.get(ctx.stackUid)?.colorsPaid || game.objects.get(ctx.source)?.colorsPaid || {}; // the spell, or the permanent it became

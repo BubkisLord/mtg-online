@@ -50,6 +50,13 @@ export const KEYWORDS = {
     glossary: 'prowess', rules: 'trigger',
     triggers: [{ on: 'youCastNoncreature', text: 'Prowess: +1/+1 until end of turn.', do: [{ pump: [1, 1], to: 'self' }] }],
   },
+  // Annihilator N: whenever it attacks, the defending player sacrifices N permanents
+  annihilator: { glossary: 'annihilator', rules: 'trigger', triggers: [{ on: 'attacks', n: true, text: 'Annihilator: the defending player sacrifices N permanents.', do: [{ sacrificeEach: { filter: 'permanent', n: '$N', label: 'permanent' }, to: 'defendingPlayer' }] }] },
+  // Extort: whenever you cast a spell, you may pay {W/B}; if you do, each opponent loses 1 life and you gain that much
+  extort: {
+    glossary: 'extort', rules: 'trigger',
+    triggers: [{ on: 'youCast', text: 'Extort: you may pay {W/B}. If you do, each opponent loses 1 life and you gain that much life.', do: [{ mayPay: '{W/B}', mark: 'paid' }, { drainOpponents: { n: 1 }, ifMarked: 'paid' }] }],
+  },
   ward: {
     glossary: 'ward', rules: 'trigger',
     triggers: [{ on: 'becomesTargetOfOpponent', text: 'Ward: counter it unless its controller pays.', do: [{ ward: true }] }],

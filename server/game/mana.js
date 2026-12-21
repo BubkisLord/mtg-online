@@ -612,7 +612,7 @@ function reduced(game, o, cost, face = 0, targets = null) {
   const aff = /Affinity for ([A-Z]?[a-z]+?)s\b/.exec(castFaces(game.card(o.card))[face]?.text || game.card(o.card)?.text || '');
   if (aff && (castFaces(game.card(o.card))[face]?.keywords || game.card(o.card)?.keywords || []).some((k) => /^affinity/i.test(k))) {
     const t = aff[1][0].toUpperCase() + aff[1].slice(1);
-    n += game.zones.battlefield.filter((u) => { const x = game.objects.get(u); return x.controller === (o.controller ?? o.owner) && new RegExp(`\\b${t}\\b`).test(characteristics(game, x).type); }).length;
+    n += game.zones.battlefield.filter((u) => { const x = game.objects.get(u); return x.controller === (o.controller ?? o.owner) && (t === 'Token' ? !!x.token : new RegExp(`\\b${t}\\b`).test(characteristics(game, x).type)); }).length; // "Affinity for tokens" (Junk Winder)
   }
   // (an emblem's too: Saheeli, Filigree Master's "Artifact spells you cast cost {1} less to cast")
   const emblemStatics = (game.playerById(me)?.lost ? [] : game.playerById(me)?.emblems || []).flatMap((e) => e.static || []);

@@ -410,6 +410,7 @@ function collectNow(game, ev, memo) {
   }
   if (ev.type === 'cast') {
     if (game.turn) { game.turn.spellsCast = { ...(game.turn.spellsCast || {}), [ev.pid]: ((game.turn.spellsCast || {})[ev.pid] || 0) + 1 }; if (ev.noncreature) game.turn.noncreatureCast = { ...(game.turn.noncreatureCast || {}), [ev.pid]: true }; else game.turn.creatureCast = { ...(game.turn.creatureCast || {}), [ev.pid]: true }; const sp = game.objects.get(ev.uid); if (sp && /\b(?:Instant|Sorcery)\b/.test(characteristics(game, sp).type || '')) game.turn.instantSorceryCast = { ...(game.turn.instantSorceryCast || {}), [ev.pid]: ((game.turn.instantSorceryCast || {})[ev.pid] || 0) + 1 }; } // instantSorceryCast: Ral, Leyline Prodigy
+    { const sp = game.objects.get(ev.uid), tl = sp && !sp.ability ? game.card(sp.card)?.type || '' : ''; if (game.turn && /\b(Instant|Sorcery)\b/.test(tl)) (game.turn.instSorcCast ||= {})[ev.pid] = (game.turn.instSorcCast[ev.pid] || 0) + 1; } // Arclight Phoenix
     each('youCastNoncreature', (x) => x.controller === ev.pid && ev.noncreature);
     each('youCast', (x) => x.controller === ev.pid);
     // "When you cast this spell" (Sauron, Lord of the Rings)

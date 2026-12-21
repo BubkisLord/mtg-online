@@ -16,7 +16,7 @@ export const stripReminder = (line) => line.replace(/\s*\([^)]*\)/g, '').trim();
 // Commander deckbuilding keywords (Partner, Partner—Character select, Partner with X, Friends forever,
 // Choose a Background, Doctor's companion): checked when the deck is built (decks/format.js), nothing in play
 const DECKBUILDING = /^(?:Partner(?:—[A-Za-z' -]+| with [^(]+?)?|Friends forever|Choose a Background|Doctor's companion)$/;
-export const KEYWORD_LINE = (line) => DECKBUILDING.test(stripReminder(line).trim()) || stripReminder(line).replace(/^Affinity for [A-Z][a-z]+s$/, 'Affinity for artifacts').replace(/^Ward—(?:\{[^}]+\})*(?:,? ?Pay \d+ life)?\.?$/, 'Ward').replace(/^Suspend \d+—(?:\{[^}]+\})+$/, 'Suspend').replace(/\b[Pp]rotection from (?:the )?[A-Za-z]+(?: and from (?:the )?[A-Za-z]+)*(?: and [A-Za-z]+)?/g, 'Protection').split(/,\s*/).every((w) => { const k = KEYWORDS[w.replace(/\s*(\{[^}]+\})+$/, '').replace(/ \d+$/, '').toLowerCase()]; return !!k && (!k.alt || ['foretell', 'flashback', 'retrace', 'madness'].includes(k.glossary)) && !k.activated && k.rules !== 'condition'; }); // foretell and flashback: wholly the engine's (keywords.js)
+export const KEYWORD_LINE = (line) => DECKBUILDING.test(stripReminder(line).trim()) || stripReminder(line).replace(/^Affinity for (?:[A-Z][a-z]+s|tokens)$/, 'Affinity for artifacts').replace(/^Ward—(?:\{[^}]+\})*(?:,? ?Pay \d+ life)?\.?$/, 'Ward').replace(/^Suspend \d+—(?:\{[^}]+\})+$/, 'Suspend').replace(/\b[Pp]rotection from (?:the )?[A-Za-z]+(?: and from (?:the )?[A-Za-z]+)*(?: and [A-Za-z]+)?/g, 'Protection').split(/,\s*/).every((w) => { const k = KEYWORDS[w.replace(/\s*(\{[^}]+\})+$/, '').replace(/ \d+$/, '').toLowerCase()]; return !!k && (!k.alt || ['foretell', 'flashback', 'retrace', 'madness'].includes(k.glossary)) && !k.activated && k.rules !== 'condition'; }); // foretell and flashback: wholly the engine's (keywords.js)
 // A mana ability the engine taps for (mana.js), with pain damage or "only with N lands" riders.
 export const MANA_LINE = (line) => {
   const l = stripReminder(line);
@@ -79,6 +79,11 @@ export function targetPhrase(s) {
     const kindQ = m[1] === 'instant or sorcery' ? 'instantOrSorcery' : m[1] === 'permanent' ? 'permanentCard' : m[1] || null;
     const st = m[2] && `${m[2] === 'power' ? 'power' : 'mv'}${m[4] === 'less' ? 'Le' : ''}${m[3]}`;
     return { filter: ['card', kindQ, 'yourGraveyard', st, ...quals, other ? 'other' : null].filter(Boolean).join('.'), upTo };
+  }
+  // "target artifact, creature, or enchantment card from your graveyard", "target artifact or enchantment card in your graveyard"
+  if ((m = /^((?:(?:artifact|creature|enchantment|land|instant|sorcery|planeswalker|battle),? )+or (?:artifact|creature|enchantment|land|instant|sorcery|planeswalker|battle)) cards? (?:from|in) your graveyard$/.exec(rest)) && !/^instant or sorcery$/.test(m[1])) {
+    const kinds = m[1].replace(/,? or /, ' ').replace(/,/g, '').split(' ').filter(Boolean);
+    return { filter: ['card', 'yourGraveyard', `any${kinds.map((w) => w[0].toUpperCase() + w.slice(1)).join('-')}`, ...quals, other ? 'other' : null].filter(Boolean).join('.'), upTo };
   }
   // "target creature or planeswalker spell", "target artifact or enchantment spell"
   if ((m = /^(creature|artifact|enchantment|planeswalker|instant|sorcery) or (creature|artifact|enchantment|planeswalker|instant|sorcery) spell$/.exec(rest)) && !other) {
@@ -724,6 +729,8 @@ function sentence0(s, ctx = {}) {
   }
   // "When ~ leaves the battlefield, target opponent loses life equal to its power." (as it last was)
   if (ctx.on?.includes('leaves') && (m = /^(target opponent|target player|each opponent) loses life equal to (?:its|~'s) power$/i.exec(s))) return /^each/i.test(m[1]) ? { effects: [{ loseLife: { forEach: 'eventPower', times: 1 }, to: 'eachOpponent' }] } : { target: { filter: m[1].replace(/^target /i, '').toLowerCase() }, effects: [{ loseLife: { forEach: 'eventPower', times: 1 } }] };
+  // "each opponent loses 1 life and you gain that much life" (extort, Syndic of Tithes): what they actually lost, added up
+  if ((m = /^each opponent loses (\d+|one|two|three) life and you gain that much life$/i.exec(s))) return { effects: [{ drainOpponents: { n: num(m[1]) } }] };
   if ((m = /^(target opponent|target player|each opponent) loses that much life$/i.exec(s))) return /^each/i.test(m[1]) ? { effects: [{ loseLife: { forEach: 'eventN', times: 1 }, to: 'eachOpponent' }] } : { target: { filter: m[1].replace(/^target /i, '').toLowerCase() }, effects: [{ loseLife: { forEach: 'eventN', times: 1 } }] };
   if (/^you gain that much life$/i.test(s)) return { effects: [{ gainLife: { forEach: 'eventN', times: 1 } }] };
   if ((m = /^investigate( twice)?$/i.exec(s))) return { effects: [{ createToken: { kind: 'Clue', n: m[1] ? 2 : 1 } }] };
@@ -778,6 +785,8 @@ export function partOf(text, ctx0 = {}) {
     const cost = /^discard/i.test(pd[1]) ? { discard: 1, mark: 'paid' } : { sacrificeEach: { filter: `${kind}${pd[2].toLowerCase() === 'another' ? '.other' : ''}`, n: 1, label: kind }, to: 'you', mark: 'paid' };
     return { ...inner, may: true, do: [cost, ...inner.do.map((e) => ({ ...e, ifMarked: 'paid' }))] };
   }
+  // "You may pay {X}. When you do, put X +1/+1 counters on this creature." (Wildborn Preserver)
+  if (/^You may pay \{X\}\. When you do, put X \+1\/\+1 counters on (?:~|this creature)\.?$/i.test(text.trim())) return { do: [{ mayPay: { xUpTo: 20 }, mark: 'paid' }, { addCounter: { forEach: 'paidX', times: 1 }, to: 'self', ifMarked: 'paid' }] };
   // "You may pay {2}. If you do, draw a card." (Dawn of Hope, Mentor of the Meek): asked as it resolves
   const pp = /^You may pay (\{\d+\}|\{X\}, where X is less than or equal to the amount of life you gained)\. If you do, (.+)$/i.exec(text.trim());
   if (pp) {
@@ -1131,6 +1140,7 @@ function conditionOf0(s) {
   if (/^(?:it|he|she|they|~|this (?:spell|creature|permanent|artifact|enchantment)) (?:was|were) kicked$/.test(s)) return { kicked: true };
   if (/^(?:this spell's|~'s) additional cost was paid$/.test(s)) return { additionalPaid: true }; // Voltage Surge
   if (/^(?:it's|~ is|this creature is) (attacking|blocking)$/.test(s)) return { ability: { selfIs: /attacking/.test(s) ? 'attacking' : 'blocking' } }; // Soltari Lancer
+  { const cs = /^you've cast (two|three|four|five) or more (instant and sorcery )?spells this turn$/.exec(s); if (cs) return { ability: { castAtLeast: { two: 2, three: 3, four: 4, five: 5 }[cs[1]], ...(cs[2] && { instSorc: true }) } }; } // Arclight Phoenix
   if (/^this card is in your graveyard$/.test(s)) return { ability: { selfInGraveyard: true } }; // Moss-Pit Skeleton (the trigger then works from the graveyard)
   if (/^an opponent lost life this turn$/.test(s)) return 'opponentLostLife'; // Vampire Socialite
   { const cp = /^((?:\{[WUBRG]\})+) was spent to cast (?:this spell|it|~)$/.exec(s); if (cp) return { ability: { colorsPaid: cp[1].replace(/[{}]/g, '') } }; } // Gruul Scrapper, Ribbons of Night
@@ -1140,7 +1150,7 @@ function conditionOf0(s) {
 }
 
 // Static abilities: anthems and granted keywords, for your creatures or the equipped one.
-const GRANTABLE = '((?:plains|island|swamp|mountain|forest|desert)walk|skulk|cantBlock|attacksEachCombat|unblockable|flying|haste|vigilance|trample|lifelink|deathtouch|reach|menace|first strike|double strike|indestructible|hexproof|shroud|melee|myriad|evolve|prowess|ward \\{\\d+\\})';
+const GRANTABLE = '((?:plains|island|swamp|mountain|forest|desert)walk|skulk|cantBlock|attacksEachCombat|unblockable|flying|haste|vigilance|trample|lifelink|deathtouch|reach|menace|first strike|double strike|indestructible|hexproof|shroud|melee|myriad|evolve|prowess|extort|ward \\{\\d+\\})';
 export const SINGULAR = (w) => ({ Plains: 'Plains', Heroes: 'Hero', Armies: 'Army', Octopuses: 'Octopus', Oxen: 'Ox', Loci: 'Locus', Mummies: 'Mummy', Spies: 'Spy', Ponies: 'Pony', Fishes: 'Fish', Elves: 'Elf', Dwarves: 'Dwarf', Wolves: 'Wolf', Werewolves: 'Werewolf', Thieves: 'Thief', Mice: 'Mouse', Octopi: 'Octopus', Harpies: 'Harpy', Allies: 'Ally', Fungi: 'Fungus', Sphinxes: 'Sphinx', Foxes: 'Fox', Lynxes: 'Lynx', Mercenaries: 'Mercenary', Homunculi: 'Homunculus', Djinn: 'Djinn', Phoenixes: 'Phoenix' }[w] || w.replace(/s$/, ''));
 // A granted ability in quotes: "Enchanted land has "{T}: Add one mana of any color."", "Sliver creatures you
 // control have "Whenever this creature …"", "Equipped creature gets +1/+1 and has "{T}: …"", "All Slivers have
@@ -1325,6 +1335,12 @@ export function staticBits(bits, filter) {
 export function activatedLine(line, name) {
   // "{1}{B}: Return this card from your graveyard to the battlefield tapped." (Reassembling Skeleton): from the graveyard
   const gy = /^((?:\{[^}]+\})+): Return (?:this card|~) from your graveyard to (the battlefield( tapped)?|your hand)\.( Activate only as a sorcery\.)?$/.exec(line);
+  // "{2}{G}: Put this card from your graveyard into your library third from the top." (Bookwurm)
+  const gl = /^((?:\{[^}]+\})+): Put (?:this card|~) from your graveyard (?:into your library (second|third|fourth) from the top|on top of your library)\.$/.exec(line);
+  if (gl) return { cost: gl[1], from: 'graveyard', text: line.replace(/~/g, name), do: [{ selfFromGraveyard: gl[2] || 'top' }] };
+  // "Sacrifice two Eldrazi: Return this card from your graveyard to your hand." (Eldrazi Ravager): any other cost
+  const gyc = !gy && !gl && /^([^:]+): (Return (?:this card|~) from your graveyard to (the battlefield( tapped)?|your hand)\.)$/.exec(line);
+  if (gyc && !/\{T\}|~|Sacrifice this/.test(gyc[1])) { const a = activatedLine(`${gyc[1]}: Draw a card.`, name); if (a && a.do?.length === 1 && a.do[0].draw === 1) return { ...a, from: 'graveyard', text: line.replace(/~/g, name), do: [{ selfFromGraveyard: gyc[3] === 'your hand' ? 'hand' : gyc[4] ? 'tapped' : true }] }; }
   if (gy) return { cost: gy[1], from: 'graveyard', ...(gy[4] && { speed: 'sorcery' }), text: line.replace(/~/g, name), do: [{ selfFromGraveyard: gy[2] === 'your hand' ? 'hand' : gy[3] ? 'tapped' : true }] };
   const once = / Activate only once each turn\.$/.test(line);
   if (once) line = line.replace(/ Activate only once each turn\.$/, '');
@@ -1350,8 +1366,8 @@ export function activatedLine(line, name) {
   if (tc && ['artifact', 'creature', 'land', 'permanent', 'enchantment'].includes(tc[3])) { tapCost = { filter: `${tc[3]}.you.untapped`, n: /^an?$/.test(tc[2]) ? 1 : num(tc[2]) }; line = (tc[1].replace(/, $/, '') || '') + line.slice(tc[0].length); }
   // "Sacrifice two Foods", "Sacrifice three artifacts": that many, as the cost
   let sacrificeN = 0;
-  const sn = /(Sacrifice) (two|three|four|five) (other )?([A-Za-z]+?)s(?=:)/.exec(line);
-  if (sn) { sacrificeN = num(sn[2]); line = line.replace(sn[0], `${sn[1]} ${sn[3] ? 'another' : 'a'} ${sn[4]}`); }
+  const sn = /(Sacrifice) (two|three|four|five) (other )?([A-Za-z]+)(?=:)/.exec(line);
+  if (sn && (/s$/.test(sn[4]) || /^(Eldrazi|Djinn|Sheep|Fish)$/.test(sn[4]))) { sacrificeN = num(sn[2]); line = line.replace(sn[0], `${sn[1]} ${sn[3] ? 'another' : 'a'} ${/^[A-Z]/.test(sn[4]) ? SINGULAR(sn[4]) : sn[4].replace(/s$/, '')}`); }
   // "{1}{B}, {T}, Discard a card: …" (Cryptbreaker): a card from your hand as the cost
   let discardCost = false;
   const dc = /^([^:]*?),? Discard a card(?=:)/.exec(line);
