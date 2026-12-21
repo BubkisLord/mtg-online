@@ -253,6 +253,7 @@ export function countOf(game, spec, ctx = {}) {
     return (src?.zone === 'battlefield' ? src.counters?.[kind] : (ctx.event?.counters || ctx.event?.snap?.counters)?.[kind]) || 0;
   }
   if (spec === 'instantSorceryCastThisTurn') return game.turn?.instantSorceryCast?.[ctx.controller] || 0; // Ral, Leyline Prodigy
+  if (spec === 'destroyedThisWay') return game.lastDestroyed?.length || 0; // "for each permanent destroyed this way" (effects.js destroyAll)
   if (spec === 'lifeGainedThisTurn') { const p = game.playerById(ctx.controller); return p ? (p.lifeGainedThisTurn || 0) + Math.max(0, p.lastLife != null ? p.life - p.lastLife : 0) : 0; } // (+ what was gained since the last check: Fortifying Draught) // "the amount of life you gained this turn"
   // "its power" in a leaves-the-battlefield trigger: as it last was
   if (spec === 'eventPower') { const s = ctx.event?.snap; return s ? Math.max(0, characteristics(game, s).power ?? 0) : 0; }

@@ -180,6 +180,8 @@ function massFilter0(phrase) {
   if (/^other /i.test(phrase)) quals.push('other');
   let m;
   if ((m = /^(.+?) with (power|toughness|mana value) (\d+) or (greater|less)$/.exec(rest))) { rest = m[1]; quals.push(`${{ power: 'power', toughness: 'tough', 'mana value': 'mv' }[m[2]]}${m[4] === 'less' ? 'Le' : ''}${m[3]}`); }
+  // "all creatures with flying" (Whiptongue Hydra), "each creature without flying" (Hurricane's kin)
+  if ((m = /^(.+?) (with|without) (flying|reach|trample|haste|deathtouch|lifelink|vigilance|menace|defender|indestructible|hexproof)$/.exec(rest))) { rest = m[1]; quals.push(m[2] === 'with' ? m[3] : `non${m[3]}`); }
   if ((m = /^(.+?) that (?:aren't|are not) of the chosen type$/.exec(rest))) { rest = m[1]; quals.push('notChosenType'); }
   if ((m = /^(.+?) of the chosen type$/.exec(rest))) { rest = m[1]; quals.push('chosenType'); }
   if ((m = /^(.+?) (?:your opponents control|you don't control)$/.exec(rest))) { rest = m[1]; quals.push('notYou'); }
@@ -206,7 +208,7 @@ function massFilter0(phrase) {
 // Who an effect acts on: "~", "it" / "that creature" (what the trigger is about, or the target named
 // before), "equipped creature", "creatures you control", "other Elves you control", or a target.
 // -> { to } | { target } | null
-const KW_RE = '(flying|haste|trample|lifelink|deathtouch|vigilance|first strike|double strike|indestructible|hexproof|menace|reach)';
+const KW_RE = '(flying|haste|trample|lifelink|deathtouch|vigilance|first strike|double strike|indestructible|hexproof|shroud|menace|reach)';
 const ANIMATE = /^([Uu]ntil end of turn, )?(~|[Tt]his (?:land|artifact|Equipment|Vehicle)|[Tt]arget [a-z ]+? you control|[Ee]ach [a-z ]+? you control) becomes? an? (\d+)\/(\d+) ((?:(?:white|blue|black|red|green|colorless)(?:,? and |, | ))*)((?:[A-Z][A-Za-z-]+ )*)(artifact )?creatures?(?: with ([a-z ,]+?))?( until end of turn)?(?:,? that's still an? land)?$/;
 const COLOR_LETTER = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G', colorless: false };
 const ANIM_KW = new Set(['flying', 'haste', 'trample', 'lifelink', 'deathtouch', 'vigilance', 'first strike', 'double strike', 'indestructible', 'hexproof', 'menace', 'reach', 'defender']);
@@ -247,6 +249,7 @@ export function countPhrase(phrase) {
   let p = phrase.trim().replace(/^the number of /, '').replace(/ of that type$/, ' of the chosen type');
   if (/^cards? in your hand$/.test(p)) return 'hand';
   if (/^your life total$/.test(p)) return 'life'; // Storm Herd
+  if (/^(?:permanent|creature|artifact|enchantment|land)s? destroyed this way$/.test(p)) return 'destroyedThisWay'; // Bane of Progress, Fracturing Gust
   if (/^creatures in your party$/.test(p)) return 'party'; // up to one each of Cleric, Rogue, Warrior and Wizard
   { const sn = /^(other )?snow permanents? you control$/.exec(p); if (sn) return `permanent.you.Snow${sn[1] ? '.other' : ''}`; } // Spirit of the Aldergard
   if (/^the discarded card's mana value$/.test(p)) return 'discardedMv'; // Mercurial Chemister
@@ -328,7 +331,7 @@ function withX(v) {
   return v;
 }
 // (lane B's sentences, drafter-triggers.js, when none of these read it)
-export function sentence(s, ctx = {}) { return sentence0(s, ctx) || moreSentence(s, ctx); }
+export function sentence(s, ctx = {}) { if (/ if (?:\{[WUBRG]\})+ was spent to cast this spell$/i.test(s)) return abilitySentence(s, ctx); return sentence0(s, ctx) || moreSentence(s, ctx); } // "… if {U} was spent to cast this spell" first: drafter-abilities.js
 function sentence0(s, ctx = {}) {
   let m;
   // "Put a +1/+1 counter on each of up to two target creatures", "deals 3 damage to each of up to two
@@ -674,7 +677,7 @@ function sentence0(s, ctx = {}) {
     if (m[1] === '~') return { effects: [{ pump: [Number(m[2]), Number(m[3])], to: 'self' }] };
     if (t(m[1])) return { target: t(m[1]), effects: [{ pump: [Number(m[2]), Number(m[3])] }] };
   }
-  if ((m = /^(.+?) gains? (flying|haste|trample|lifelink|deathtouch|vigilance|first strike|indestructible|hexproof|menace) until end of turn$/i.exec(s))) {
+  if ((m = /^(.+?) gains? (flying|haste|trample|lifelink|deathtouch|vigilance|first strike|indestructible|hexproof|shroud|menace) until end of turn$/i.exec(s))) {
     if (m[1] === '~') return { effects: [{ grantKeyword: m[2].toLowerCase(), to: 'self' }] };
     if (t(m[1])) return { target: t(m[1]), effects: [{ grantKeyword: m[2].toLowerCase() }] };
   }
@@ -1113,6 +1116,7 @@ function conditionOf0(s) {
   if (/^(?:it|he|she|they|~|this (?:spell|creature|permanent|artifact|enchantment)) (?:was|were) kicked$/.test(s)) return { kicked: true };
   if (/^(?:this spell's|~'s) additional cost was paid$/.test(s)) return { additionalPaid: true }; // Voltage Surge
   if (/^an opponent lost life this turn$/.test(s)) return 'opponentLostLife'; // Vampire Socialite
+  { const cp = /^((?:\{[WUBRG]\})+) was spent to cast (?:this spell|it|~)$/.exec(s); if (cp) return { ability: { colorsPaid: cp[1].replace(/[{}]/g, '') } }; } // Gruul Scrapper, Ribbons of Night
   if (/^\{S\} was spent to cast (?:this spell|it|~)$/.test(s)) return { ability: { snowSpent: true } }; // Berg Strider
   if ((m = /^X is (\d+) or (?:more|greater)$/.exec(s))) return { xAtLeast: Number(m[1]) }; // Martial Coup
   return null;

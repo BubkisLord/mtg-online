@@ -335,7 +335,7 @@ export const SANDBOX = {
     }
     let paid = 'its cost is unknown, so nothing was paid';
     // the permanents whose mana paid for it: tapped now, or tapped this step for mana now spent from the pool
-    let snowSpent = 0, spentFrom = [], colorsSpent = 0, manaSpent = 0, treasureSpent = false, treasureCount = 0, opalSpent = false, phyLife = 0;
+    let snowSpent = 0, spentFrom = [], colorsSpent = 0, colorsPaid = null, manaSpent = 0, treasureSpent = false, treasureCount = 0, opalSpent = false, phyLife = 0;
     let reminders = [];
     if (card) {
       let costStr = rebound ? '{0}' : kicked ? kickedCost(alt?.cost ?? f?.cost, kicker, kicked) : alt?.cost ?? null;
@@ -368,6 +368,10 @@ export const SANDBOX = {
       spentFrom = payment.tap.map((t) => t.uid);
       // Converge: how many colors of mana paid for it
       colorsSpent = new Set([...payment.tap.flatMap((t) => t.made || []), ...Object.keys(payment.fromPool)].filter((c) => 'WUBRG'.includes(c))).size;
+      // "if {W}{W} was spent to cast it" (Catharsis, Ribbons of Night): how much of each color paid for it
+      colorsPaid = {};
+      for (const c of payment.tap.flatMap((t) => t.made || [])) if ('WUBRG'.includes(c)) colorsPaid[c] = (colorsPaid[c] || 0) + 1;
+      for (const [c, n] of Object.entries(payment.fromPool)) if ('WUBRG'.includes(c)) colorsPaid[c] = (colorsPaid[c] || 0) + n;
       // "X is the amount of mana spent to cast it" (Prossh): every pip, X and tax, less what life paid (Phyrexian)
       // "if mana from a Treasure was spent to cast it": a Treasure sacrificed to pay, or Treasure mana made this step in the pool
       opalSpent = payment.tap.some((t) => t.commanderCounters); // Opal Palace's mana spent on it
@@ -436,6 +440,7 @@ export const SANDBOX = {
     if (obj && x) obj.x = x;
     if (obj && sacrificed && script?.additional?.sacrificeMay) obj.additionalPaid = true; // "If this spell's additional cost was paid"
     if (obj && colorsSpent) obj.colorsSpent = colorsSpent;
+    if (obj && colorsPaid && Object.keys(colorsPaid).length) obj.colorsPaid = colorsPaid;
     if (obj && o.riotFromMana) { obj.riot = true; delete o.riotFromMana; } // riot from the mana spent (Domri, Chaos Bringer)
     if (obj && manaSpent) obj.manaSpent = manaSpent;
     if (obj && snowSpent) obj.snowSpent = snowSpent;

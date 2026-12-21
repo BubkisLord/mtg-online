@@ -862,7 +862,9 @@ export const EFFECTS = {
     if (above === null) return 'its target is gone: nothing is destroyed';
     const noRegen = noRegenFrom(game, ctx), regen = [];
     const gone = all.filter((o) => (above === undefined || (characteristics(game, o).power || 0) > above) && !hasKeyword(game, o, 'indestructible') && !shieldStops(game, o) && !(regenStops(game, o, noRegen) && regen.push(o)));
+    game.lastDestroyedBy = gone.map((o) => o.controller); // "its controller creates …" (abilities.js tokenEachDestroyed)
     for (const o of gone) moveObject(game, o, 'graveyard', { by: null, quiet: true });
+    game.lastDestroyed = gone.map((o) => o.uid); // "for each permanent destroyed this way" (targets-filter.js countOf)
     // "You gain 1 life for each creature destroyed this way" (Fumigate): { filter, gainEach: 1 }
     const gain = typeof type === 'object' && type.gainEach ? gainLifeFor(game, ctx.controller, gone.length * type.gainEach) : '';
     // "Draw a card for each creature destroyed this way" (Decree of Pain): { filter, drawEach: 1 }

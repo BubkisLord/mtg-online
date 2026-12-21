@@ -370,6 +370,29 @@ export function abilityActivated(line, name) {
 // One sentence of an effect drafter.js's sentence() doesn't read -> { effects, target? } or null.
 export function abilitySentence(s, ctx = {}) {
   let m;
+  // "Draw a card if {U} was spent to cast this spell", "~ deals 3 damage to each creature without flying if {R} was spent
+  // to cast this spell and 3 damage to each creature with flying if {G} was spent …" (Firespout, Moonhold, Dawnglow
+  // Infusion): each half's effects run only if that color paid for it; a half with no subject borrows the first's
+  if ((m = /^(.+?) if ((?:\{[WUBRG]\})+) was spent to cast this spell(?:,? and (.+?) if ((?:\{[WUBRG]\})+) was spent to cast this spell)?$/i.exec(s))) {
+    const gate = (r, c) => (r?.effects?.length && r.effects.every((e) => !e.onlyIf) ? r.effects.map((e) => ({ ...e, onlyIf: { ability: { colorsPaid: c.replace(/[{}]/g, '') } } })) : null);
+    const r1 = sentence(m[1], ctx), e1 = gate(r1, m[2]);
+    if (!e1) return null;
+    if (!m[3]) return { ...r1, effects: e1 };
+    const words = m[1].split(' ');
+    let r2 = sentence(m[3], ctx);
+    for (let k = 1; !r2?.effects?.length && k <= 3 && k < words.length; k++) r2 = sentence(`${words.slice(0, k).join(' ')} ${m[3]}`, ctx);
+    const e2 = gate(r2, m[4]);
+    if (!e2 || (r1.target && r2.target && r1.target !== r2.target) || (!r1.target && r2.target)) return null;
+    return { ...r1, effects: [...e1, ...e2] };
+  }
+  // "For each creature destroyed this way, its controller creates a 1/1 white Spirit creature token with flying." (March of
+  // Souls, Rampage of the Clans): after a destroyAll in the same ability
+  if ((m = /^For each (?:creature|permanent|artifact|enchantment|land) destroyed this way, its controller creates (.+)$/i.exec(s))) {
+    const r = sentence(`Create ${m[1]}`, ctx), e = r?.effects?.[0]?.createToken;
+    return e && r.effects.length === 1 && !r.target && (e.n ?? 1) === 1 ? { effects: [{ tokenEachDestroyed: { token: e } }] } : null;
+  }
+  // "When this creature enters, sacrifice it unless {U} was spent to cast it." (Azorius Herald, Patagia Viper)
+  if ((m = /^sacrifice (?:it|~|this creature) unless ((?:\{[WUBRG]\})+) was spent to cast it$/i.exec(s))) return { effects: [{ sacrifice: 'self', onlyIf: { ability: { not: { ability: { colorsPaid: m[1].replace(/[{}]/g, '') } } } } }] };
   // "If it's a Warrior, you may attach an Equipment you control to it." (Resolute Strike), "You may attach an Equipment you
   // control to that creature." (Unexpected Request): effects.js mayAttach on the spell's target
   if ((m = /^(?:If it's an? ([A-Z][a-z]+), )?(?:you may )?attach an Equipment you control to (?:it|that creature)$/i.exec(s)) && ctx.it === 'target') return { effects: [{ mayAttach: m[1] || '' }] };
