@@ -507,6 +507,25 @@ export function abilitySentence(s, ctx = {}) {
   if ((m = /^VICTIMIZE (two|three)( tapped)?$/.exec(s))) return { target: { filter: 'card.creature.yourGraveyard', count: SINGULAR_NUM[m[1]] }, effects: [{ sacrificeEach: { filter: 'creature', n: 1, label: 'creature' }, to: 'you', mark: 'paid', must: true }, { reanimate: m[2] ? 'tapped' : true, ifMarked: 'paid' }] };
   if ((m = /^FATALPUSH (.+) :: (\d+) :: (\d+)$/.exec(s))) { const t = targetPhrase(`target ${m[1]}`); return t ? { target: t, effects: [{ destroyIfMv: { le: Number(m[2]), revoltLe: Number(m[3]) } }] } : null; }
   if ((m = /^ORATOR (.+)$/.exec(s))) { const kws = m[1].split(/,\s*(?:and\s+)?|\s+and\s+/).map((k) => k.trim()).filter(Boolean); return kws.every((k) => /^(flying|first strike|double strike|deathtouch|indestructible|lifelink|menace|trample|vigilance|reach|haste|hexproof)$/.test(k)) ? { effects: [{ keywordsIfYouHave: kws }] } : null; }
+  if ((m = /^~ deals (\d+) damage to (?:that creature|it)$/.exec(s)) && ctx.it === 'target') return { effects: [{ damage: Number(m[1]), to: 'target' }] };
+  // "Choose target creature, then roll a d20." (Spiked Pit Trap, Power of Persuasion): the target the table's rows act on
+  if ((m = /^Choose (target [^,]+), then (roll a d\d+ DICEROWS .+)$/.exec(s))) { const t = targetPhrase(m[1]); const r = t && !t.upTo && !t.count && sentence(cap(m[2]), { ...ctx, it: 'target' }); return r && !r.target ? { target: t, effects: r.effects } : null; }
+  // a d20 table (joined in drafter.js): roll, then each row's effects only when the roll is in its range
+  if ((m = /^[Rr]oll a d(\d+) DICEROWS (.+)$/.exec(s))) {
+    const effects = [{ rollDie: Number(m[1]) }];
+    let lastToken = null;
+    for (const row of m[2].split(' || ')) {
+      const rr = /^(\d+)-(\d+)=(.+)$/.exec(row);
+      const text = rr && rr[3].replace(/§/g, '.').replace(/\.$/, '');
+      const those = text && /^Create (two|three|four|five) of those tokens$/.exec(text); // Swarming Goblins: the row above's token
+      const p = those ? (lastToken ? { do: [{ createToken: { ...lastToken, n: SINGULAR_NUM[those[1]] } }] } : null) : text && partOf(text, ctx);
+      const made = p?.do?.find((e) => e.createToken)?.createToken;
+      if (made) lastToken = made;
+      if (!p || p.target || p.target2 || p.may || p.if || p.do.some((e) => e.onlyIf)) return null;
+      effects.push(...p.do.map((e) => ({ ...e, onlyIf: { ability: { rollIn: [Number(rr[1]), Number(rr[2])] } } })));
+    }
+    return { effects };
+  }
   if (s === 'WRATHRETURNONE') return { effects: [{ wrathReturnOne: true }] };
   // "Exile ~." closing a spell (Storm of Souls, Necromantic Selection): it goes to exile as it resolves
   if (/^Exile ~$/.test(s)) return { effects: [{ exileSelfSpell: true }] };

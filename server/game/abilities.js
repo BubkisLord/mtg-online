@@ -36,6 +36,7 @@ export function abilityIf(game, c, ctx) {
   }
   if (c.yourStep) return game.turn?.active === me && game.turn?.step === c.yourStep;
   if (c.inCombat) return COMBAT.has(game.turn?.step);
+  if (c.rollIn) { const r = game.lastRoll?.result ?? 0; return r >= c.rollIn[0] && r <= c.rollIn[1]; } // a d20 table's row
   if (c.additionalPaid) return !!game.objects.get(ctx.stackUid ?? ctx.source)?.additionalPaid; // "If this spell's additional cost was paid" (Voltage Surge)
   if (c.step) return game.turn?.step === c.step; // "Activate only during the end of combat step" (Desert)
   if (c.notYourTurn) return !!game.turn && game.turn.active !== me;

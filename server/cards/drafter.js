@@ -537,6 +537,7 @@ function sentence0(s, ctx = {}) {
   // the targets are chosen in says how it's divided, which covers every split when it's one per target at most
   if ((m = /^(?:~|it) deals (\d+) damage divided as you choose among one, two, or three targets$/i.exec(s)) && num(m[1]) === 3) return { target: { filter: 'any', upTo: 3 }, effects: [{ damageDivided: 3 }] };
   if ((m = /^~ deals (\d+) damage to each opponent$/i.exec(s))) return { effects: [{ damage: num(m[1]), to: 'eachOpponent' }] };
+  if ((m = /^~ deals (\d+) damage to each player$/i.exec(s))) return { effects: [{ damage: num(m[1]), to: 'eachPlayer' }] };
   // Midnight Reaper: "~ deals 1 damage to you and you draw a card"
   if ((m = /^~ deals (\d+) damage to you(?: and you draw (a|\d+) cards?)?$/i.exec(s))) return { effects: [{ damage: num(m[1]), to: 'you' }, ...(m[2] ? [{ draw: m[2] === 'a' ? 1 : num(m[2]) }] : [])] };
   if ((m = /^~ deals (\d+) damage to each creature$/i.exec(s))) return { effects: [{ damageAll: num(m[1]) }] };
@@ -1504,7 +1505,16 @@ function draftSaga(card) {
 export function draftScript(card) {
   const was = xFromCost;
   xFromCost = /\{X\}/.test(card?.cost || '') || /^As an additional cost to cast (?:~|this spell), pay X life\.$/m.test(card?.text || '');
-  try { return typesChecked(draftScriptX(card)); } finally { xFromCost = was; }
+  try { return diceText(typesChecked(draftScriptX(card))); } finally { xFromCost = was; }
+}
+// A d20 table's ability text back as printed ("Roll a d20. 1—9 | Draw two cards. 10—19 | …")
+function diceText(v) {
+  if (!v || typeof v !== 'object') return v;
+  for (const [k, x] of Object.entries(v)) {
+    if (k === 'text' && typeof x === 'string' && x.includes(' DICEROWS ')) v[k] = x.replace(/([Rr]oll a d\d+) DICEROWS (.+?)\.?$/, (_, r, rows) => `${r}. ${rows.split(' || ').map((row) => { const [, lo, hi, t] = /^(\d+)-(\d+)=(.+)$/.exec(row) || []; return lo ? `${lo}${hi !== lo ? `—${hi}` : ''} | ${t.replace(/§/g, '.')}` : row; }).join(' ')}`);
+    else if (typeof x === 'object') diceText(x);
+  }
+  return v;
 }
 // After drafting: an ability whose filter names a made-up type (a phrase misread as "Those", "Nonblack" …) goes back
 // to the manual lines; anything else with one, a spell's text included, leaves the card undrafted.
@@ -1527,6 +1537,19 @@ function typesChecked(script) {
   if (!['static', 'activated', 'triggers', 'spell', 'replacements'].some((k) => out[k])) return null;
   return { ...out, status: 'partial', manual };
 }
+// A d20 table: "Roll a d20." followed by "1—9 | Draw two cards." rows, joined into the rolling line as one sentence
+// ("Roll a d20 DICEROWS 1-9=Draw two cards§ || …", periods kept as §) that abilitySentence reads row by row.
+function diceRows(lines) {
+  const out = [];
+  for (let i = 0; i < lines.length; i++) {
+    const roll = /([Rr]oll a d(\d+))\.$/.exec(lines[i]);
+    const rows = [];
+    let j = i + 1;
+    for (; roll && j < lines.length; j++) { const r = /^(\d+)(?:—(\d+))? \| (.+)$/.exec(lines[j]); if (!r) break; rows.push(`${r[1]}-${r[2] || r[1]}=${stripReminder(r[3]).replace(/\./g, '§')}`); }
+    if (roll && rows.length) { out.push(`${lines[i].slice(0, roll.index)}${roll[1]} DICEROWS ${rows.join(' || ')}.`); i = j - 1; } else out.push(lines[i]);
+  }
+  return out;
+}
 function draftScriptX(card) {
   // a Class (layout 'class', or a custom card typed so): its levels (drafter-abilities.js)
   if (card && !card.faces?.length && (card.layout === 'class' || card.layout === 'normal') && /\bClass\b/.test(String(card.type || '')) && /: Level \d$/m.test(card.text || '')) return draftClass({ ...card, layout: 'normal' }, draftScriptX);
@@ -1542,7 +1565,7 @@ function draftScriptX(card) {
   const first0 = /\bLegendary\b/.test(String(card.type || '')) && !/,/.test(name) ? name.split(' ')[0] : null;
   const first = first0 && first0.length > 3 && first0 !== short && /^[A-Z][\p{L}'-]+$/u.test(first0) && !new RegExp(`\\b${first0}\\b`).test(type.split('—')[1] || '') ? first0 : null; // not a subtype on its own type line (Sliver Hivelord: "Sliver creatures")
   // Ability words carry no rules ("Ferocious — You gain 4 life …", rule 207.2c): read the line without one
-  const lines = String(card.text || '').split('\n').map((l) => l.trim().replace(/^(Ferocious|Morbid|Raid|Revolt|Spell mastery|Delirium|Threshold|Metalcraft|Hellbent|Formidable|Fateful hour|Coven|Domain|Kinship|Lieutenant|Parley|Radiance|Undergrowth|Corrupted|Celebration|Valiant) — (?=[A-Z])/, '')).filter(Boolean);
+  const lines = diceRows(String(card.text || '').split('\n').map((l) => l.trim().replace(/^(Ferocious|Morbid|Raid|Revolt|Spell mastery|Delirium|Threshold|Metalcraft|Hellbent|Formidable|Fateful hour|Coven|Domain|Kinship|Lieutenant|Parley|Radiance|Undergrowth|Corrupted|Celebration|Valiant) — (?=[A-Z])/, '')).filter(Boolean));
   if (!lines.length) return null;
   const script = { status: 'full', drafted: true };
   const spell = /\b(Instant|Sorcery)\b/.test(type);
