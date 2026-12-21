@@ -732,6 +732,9 @@ function sentence0(s, ctx = {}) {
   }
   // "When ~ leaves the battlefield, target opponent loses life equal to its power." (as it last was)
   if (ctx.on?.includes('leaves') && (m = /^(target opponent|target player|each opponent) loses life equal to (?:its|~'s) power$/i.exec(s))) return /^each/i.test(m[1]) ? { effects: [{ loseLife: { forEach: 'eventPower', times: 1 }, to: 'eachOpponent' }] } : { target: { filter: m[1].replace(/^target /i, '').toLowerCase() }, effects: [{ loseLife: { forEach: 'eventPower', times: 1 } }] };
+  // energy: "you get {E}{E}", "you get that many {E}" (combat damage: the damage dealt)
+  if ((m = /^you get ((?:\{E\})+)$/i.exec(s))) return { effects: [{ getEnergy: m[1].length / 3 }] };
+  if (ctx.on?.length && /^you get that many \{E\}$/i.test(s)) return { effects: [{ getEnergy: { forEach: 'eventN', times: 1 } }] };
   // "each opponent loses 1 life and you gain that much life" (extort, Syndic of Tithes): what they actually lost, added up
   if ((m = /^each opponent loses (\d+|one|two|three) life and you gain that much life$/i.exec(s))) return { effects: [{ drainOpponents: { n: num(m[1]) } }] };
   if ((m = /^(target opponent|target player|each opponent) loses that much life$/i.exec(s))) return /^each/i.test(m[1]) ? { effects: [{ loseLife: { forEach: 'eventN', times: 1 }, to: 'eachOpponent' }] } : { target: { filter: m[1].replace(/^target /i, '').toLowerCase() }, effects: [{ loseLife: { forEach: 'eventN', times: 1 } }] };
@@ -976,6 +979,7 @@ function triggerOn0(words) {
   if (/^Whenever (?:enchanted|equipped) creature deals damage$/.test(w)) return [{ on: 'attachedDealsDamage' }];
   // "When this creature becomes the target of a spell or ability, sacrifice it." (Gossamer Phantasm, the Illusions)
   if (/^When(?:ever)? (?:~|this (?:creature|permanent)) becomes the target of a spell or ability$/.test(w)) return [{ on: 'becomesTarget' }];
+  if (/^Whenever you cast a spell that targets (?:~|this (?:creature|permanent))$/.test(w)) return [{ on: 'youCastTargetingSelf' }]; // heroic
   if (/^When(?:ever)? (?:~|this (?:creature|permanent)) becomes the target of a spell$/.test(w)) return [{ on: 'becomesTargetOfSpell' }];
   if (/^Whenever (?:~|this creature) becomes blocked$/.test(w)) return [{ on: 'becomesBlocked' }];
   if (/^Whenever (?:~|this creature) blocks$/.test(w)) return [{ on: 'blocks' }]; // Giant Badger
@@ -1374,6 +1378,10 @@ export function activatedLine(line, name) {
   let lifeCost = null;
   const lc = /^([^:]*?),? Pay (?:(\d+) life|life equal to the number of colors in your commanders' color identity)(?=[,:])/.exec(line);
   if (lc) { lifeCost = lc[2] ? Number(lc[2]) : 'commanderColors'; line = lc[1] + line.slice(lc[0].length); }
+  // "Pay {E}{E}:" / "{T}, Pay {E}:" / "Pay eight {E}:": energy from your own counters
+  let energyCost = 0;
+  const ec = new RegExp(`^((?:[^:]*?, )?)Pay (?:((?:\\{E\\})+)|${N} \\{E\\})(?=[,:])`).exec(line);
+  if (ec) { energyCost = ec[2] ? ec[2].length / 3 : num(ec[3]); line = ec[1].replace(/, $/, '') + line.slice(ec[0].length); }
   const rc = new RegExp(`^(?:([^:]*?),? )?Remove ${N} ((?:[+-]\\d\\/[+-]\\d)|[a-z]+) counters? from ~(?=:)`).exec(line);
   if (rc) { removeCounters = { n: num(rc[2]), kind: rc[3] }; line = (rc[1] || '') + line.slice(rc[0].length).replace(/^: It deals /, ': ~ deals '); }
   // "Tap two untapped artifacts you control:" (Whirler Rogue), "Tap an untapped creature you control,":
@@ -1393,7 +1401,7 @@ export function activatedLine(line, name) {
   const tz = !tapCost && new RegExp(`^((?:[^:]*?, )?)Tap ${N} untapped ([A-Z][a-z]+) you control(?=[,:])`).exec(line);
   if (tz && !KIND[tz[3].toLowerCase()] && !KIND[SINGULAR(tz[3]).toLowerCase()]) { tapCost = { filter: `creature.${SINGULAR(tz[3])}.you.untapped`, n: /^an?$/.test(tz[2]) ? 1 : num(tz[2]) }; line = (tz[1].replace(/, $/, '') || '') + line.slice(tz[0].length); }
   const m = /^((?:\{[^}]+\}|, )*(?:, )?(?:Sacrifice ~|Sacrifice (?:a|an|another) [A-Za-z]+)?): (.+?)(?: Activate only as a sorcery\.)?$/.exec(line);
-  if (!m || (!m[1] && !tapCost && !discardCost && !removeCounters) || /\bAdd\b/.test(m[2])) return null;
+  if (!m || (!m[1] && !tapCost && !discardCost && !removeCounters && !energyCost) || /\bAdd\b/.test(m[2])) return null;
   // "Sacrifice a Goblin", "Sacrifice another creature": a cost paid with one of your permanents
   let sacrificeCost = null;
   const sm = /Sacrifice (a|an|another) ([A-Za-z]+)$/.exec(m[1]);
@@ -1413,7 +1421,7 @@ export function activatedLine(line, name) {
   let part;
   try { part = partOf(m[2]); } finally { xFromCost = was; }
   if (!part) return null;
-  return { cost, ...(sacrificeCost && { sacrificeCost }), ...(discardCost && { discardCost: true }), ...(tapCost && { tapCost }), ...(sacrificeN > 1 && { sacrificeN }), ...(removeCounters && { removeCounters }), ...(lifeCost != null && { lifeCost }), ...(/Activate only as a sorcery\.$/.test(line) ? { speed: 'sorcery' } : {}), ...(times && { timesPerTurn: times[1] === 'twice' ? 2 : 3 }), ...(once && { oncePerTurn: true }), ...part, ...(onlyIf && { if: part.if ? [part.if, onlyIf] : onlyIf }), text: (oi ? `${shown}${oi[0]}` : shown).replace(/~/g, name) };
+  return { cost, ...(sacrificeCost && { sacrificeCost }), ...(discardCost && { discardCost: true }), ...(tapCost && { tapCost }), ...(sacrificeN > 1 && { sacrificeN }), ...(removeCounters && { removeCounters }), ...(lifeCost != null && { lifeCost }), ...(energyCost && { energyCost }), ...(/Activate only as a sorcery\.$/.test(line) ? { speed: 'sorcery' } : {}), ...(times && { timesPerTurn: times[1] === 'twice' ? 2 : 3 }), ...(once && { oncePerTurn: true }), ...part, ...(onlyIf && { if: part.if ? [part.if, onlyIf] : onlyIf }), text: (oi ? `${shown}${oi[0]}` : shown).replace(/~/g, name) };
 }
 
 // What a Clone may copy and its exceptions ("it's an artifact in addition to its other types", "it

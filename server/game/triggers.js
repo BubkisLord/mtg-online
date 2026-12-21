@@ -502,6 +502,8 @@ function collectNow(game, ev, memo) {
     const tg = game.objects.get(ev.uid), sp = ev.spell && game.objects.get(ev.spell);
     if (tg && tg.zone === 'battlefield' && sp && !sp.ability) for (const t of triggersOf(game, tg)) if (t.on === 'becomesTargetOfSpell') add(tg.uid, tg.card, tg.controller, t, ev);
     if (tg && tg.zone === 'battlefield' && sp) for (const t of triggersOf(game, tg)) if (t.on === 'becomesTarget') add(tg.uid, tg.card, tg.controller, t, ev); // "… of a spell or ability
+    // Heroic: "Whenever you cast a spell that targets ~" (once per spell, however many of its targets are this)
+    if (tg && tg.zone === 'battlefield' && sp && !sp.ability && sp.controller === tg.controller && !(sp.heroicDone ||= []).includes(tg.uid)) { sp.heroicDone.push(tg.uid); for (const t of triggersOf(game, tg)) if (t.on === 'youCastTargetingSelf') add(tg.uid, tg.card, tg.controller, t, ev); }
     // Ward: whenever this becomes the target of a spell or ability an opponent controls.
     const o = game.objects.get(ev.uid);
     if (o && o.zone === 'battlefield' && ev.by !== o.controller) {
@@ -1018,6 +1020,7 @@ export function activationProblem(game, p, o, def) {
     if (def.loyalty < 0 && (o.counters?.loyalty || 0) < -def.loyalty) return 'not enough loyalty';
   }
   if (def.lifeCost != null && p.life < lifeCostOf(game, p, def)) return `you need ${lifeCostOf(game, p, def)} life to pay`;
+  if (def.energyCost && (p.counters?.energy || 0) < def.energyCost) return `you need ${'{E}'.repeat(Math.min(def.energyCost, 10))} (${def.energyCost} energy) to pay`;
   if (def.removeCounters && (o.counters?.[def.removeCounters.kind] || 0) < def.removeCounters.n) return `it needs ${def.removeCounters.n === 1 ? `a ${def.removeCounters.kind} counter` : `${def.removeCounters.n} ${def.removeCounters.kind} counters`}`;
   if (def.exileGraveCost && graveCostCards(game, p.id, def, o).length < def.exileGraveCost.n) return `you need ${def.exileGraveCost.n === 1 ? 'a' : def.exileGraveCost.n} ${def.exileGraveCost.label} in your graveyard to exile`; // abilities.js
   if (def.if && !checkIf(game, def.if, { source: o.uid, controller: p.id })) return 'its condition is not met'; // a Spacecraft's "N+" ability
@@ -1166,6 +1169,7 @@ export function activate(game, p, a) {
   }
   if (c.tap) o.tapped = true;
   if (ab.def.lifeCost != null) payLife(game, p, lifeCostOf(game, p, ab.def));
+  if (ab.def.energyCost) p.counters.energy -= ab.def.energyCost; // "Pay {E}{E}"
   if (ab.def.discardHandCost) { const hand = [...zoneList(game, 'hand', p.id)]; for (const u of hand) moveObject(game, game.objects.get(u), 'graveyard', { by: p.id, quiet: true }); if (hand.length) (game.trig ||= []).push({ type: 'discards', pid: p.id, n: hand.length }); } // "Discard your hand" as a cost (Slate of Ancestry)
   if (ab.def.exileGraveCost) for (const x of graveCostCards(game, p.id, ab.def, o).slice(0, ab.def.exileGraveCost.n)) moveObject(game, x, 'exile', { by: p.id, quiet: true }); // "Exile a creature card from your graveyard" as a cost (abilities.js)
   if (ab.def.removeCounters) { const { kind, n } = ab.def.removeCounters; o.counters[kind] = (o.counters[kind] || 0) - n; if (o.counters[kind] <= 0) delete o.counters[kind]; }

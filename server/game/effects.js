@@ -1524,12 +1524,31 @@ export const EFFECTS = {
     }
     return out.filter(Boolean).join(', ') || null;
   },
+  // "You get {E}{E} (two energy counters)": counters on the player ({ getEnergy: n })
+  getEnergy(game, ctx, n) {
+    const p = pl(game, ctx.controller);
+    n = Math.max(0, Number(n) || 0);
+    if (!p || !n) return null;
+    p.counters ||= {};
+    p.counters.energy = (p.counters.energy || 0) + n;
+    return `${p.name} got ${'{E}'.repeat(Math.min(n, 10))}${n > 10 ? ` (${n})` : ''} (${p.counters.energy} energy)`;
+  },
   // "You may pay {2}. If you do, …" ({ mayPay: '{2}', mark }) and "you may pay {X}, where X is less than or
   // equal to the amount of life you gained. If you do, draw X cards." ({ mayPay: { xUpTo: <amount> }, mark }:
   // the X paid is 'paidX'). Asked only when the controller can pay.
   mayPay(game, ctx, v, eff) {
     const p = pl(game, ctx.controller);
     if (!p) return null;
+    // energy: "you may pay {E}{E}. If you do, …" (player energy counters)
+    if (typeof v === 'string' && /^(?:\{E\})+$/.test(v)) {
+      const n = v.length / 3;
+      if ((p.counters?.energy || 0) < n) return `${p.name} has too little energy to pay ${v}`;
+      if (!ctx.answer) return { wait: { pid: p.id, kind: 'resolve', private: false, prompt: `${ctx.name}: pay ${v}? (you have ${p.counters.energy})`, options: [{ value: 'pay', label: `Pay ${v}`, primary: true }, { value: 'no', label: "Don't pay" }], min: 1, max: 1 } };
+      if ([].concat(ctx.answer)[0] !== 'pay') return `${p.name} didn't pay ${v}`;
+      p.counters.energy -= n;
+      markPaid(game, ctx, eff);
+      return `${p.name} paid ${v}`;
+    }
     const r = game.objects.get(ctx.stackUid)?.resolving;
     const sources = sourcesFor(game, manaSources(game, p.id), null);
     const can = (cost) => solve(parseCost(cost), { pool: poolFor(game, p), sources, life: p.life, x: 0 });
