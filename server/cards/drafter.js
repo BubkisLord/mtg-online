@@ -67,6 +67,7 @@ export function targetPhrase(s) {
   else if ((q = /^(.+?) with mana value (\d+)$/.exec(rest))) { rest = q[1]; quals.push(`mvEq${q[2]}`); } // Spell Snare
   else if ((q = /^(.+?) with no counters on it$/.exec(rest))) { rest = q[1]; quals.push('noCounters'); }
   else if ((q = /^(.+?) with (flying|trample|deathtouch|lifelink|haste|vigilance|menace|reach|defender|first strike|double strike)$/.exec(rest))) { rest = q[1]; quals.push(q[2]); } // "target creature with flying"
+  else if ((q = /^(.+?) without (flying|trample|deathtouch|lifelink|haste|vigilance|menace|reach|defender|first strike|double strike)$/.exec(rest))) { rest = q[1]; quals.push(`non${q[2]}`); } // "target creature without flying" (Cephalid Retainer)
   rest = rest.replace(/^(non[a-z]+) ([a-z]+) or \1 ([a-z]+)$/, '$1 $2 or $3'); // "noncreature artifact or noncreature enchantment"
   // who controls it
   if ((m = /^(.+?) defending player controls$/.exec(rest))) { rest = m[1]; quals.push('defending'); } // Master of Diversion
@@ -571,6 +572,7 @@ function sentence0(s, ctx = {}) {
   if ((m = new RegExp(`^discard ${N} cards?$`, 'i').exec(s))) return { effects: [{ discard: num(m[1]) }] };
   // "discard two cards unless you discard an artifact card" (Thirst for Knowledge)
   if ((m = new RegExp(`^(?:then )?discard ${N} cards? unless you discard an? (artifact|creature|land|enchantment|instant|sorcery) card$`, 'i').exec(s))) return { effects: [{ discard: num(m[1]), unless: m[2][0].toUpperCase() + m[2].slice(1).toLowerCase() }] };
+  if ((m = /^look at (target opponent|target player)'s hand$/i.exec(s))) return { target: { filter: m[1].split(' ')[1].toLowerCase() }, effects: [{ lookAtHand: true }] }; // Telepathic Spies
   if ((m = new RegExp(`^each player discards ${N} cards?$`, 'i').exec(s))) return { effects: [{ discard: num(m[1]), to: 'eachPlayer' }] }; // Mind Twist's cousins: Earsplitting Rats
   if ((m = new RegExp(`^(each opponent|target opponent|target player) discards ${N} cards?$`, 'i').exec(s))) return /^each/i.test(m[1]) ? { effects: [{ discard: num(m[2]), to: 'eachOpponent' }] } : { target: { filter: m[1].split(' ')[1].toLowerCase() }, effects: [{ discard: num(m[2]), to: 'target' }] };
   if ((m = new RegExp(`^target (player|opponent) draws ${N} cards?$`, 'i').exec(s))) return { target: { filter: m[1].toLowerCase() }, effects: [{ draw: num(m[2]), to: 'target' }] };
@@ -664,6 +666,8 @@ function sentence0(s, ctx = {}) {
     return { effects: [{ gainLife: { amount: m[4] ? num(m[4]) : 'targetPower', who: 'targetController' } }] };
   }
   // the player in the event: "defending player loses 1 life", "that player discards a card"
+  // "At the beginning of each player's draw step, that player draws an additional card." (Kami of the Crescent Moon)
+  if (ctx.on?.includes('eachDrawStep') && (m = new RegExp(`^that player draws (?:an additional card|${N} additional cards)$`, 'i').exec(s))) return { effects: [{ draw: m[1] ? num(m[1]) : 1, to: 'activePlayer' }] };
   // "Whenever a player casts a noncreature spell, they lose 1 life." (Mai, Scornful Striker): "they" is the caster
   if (ctx.on?.length && [].concat(ctx.on).every((o) => /Cast/.test(o)) && (m = /^they (lose|discard|mill) (\S+) (life|cards?)$/i.exec(s))) s = `that player ${m[1]}s ${m[2]} ${m[3]}`;
   if (ctx.on?.length && (m = /^(?:defending player|that player) (loses (\d+) life|discards (a|\d+) cards?|mills (\d+) cards?)$/i.exec(s))) {
@@ -687,7 +691,8 @@ function sentence0(s, ctx = {}) {
   if ((m = /^regenerate (.+)$/i.exec(s)) && r(m[1])) return aimed(r(m[1]), [{ regenerate: true }]);
   if ((m = /^(tap|untap) ~$/i.exec(s))) return { effects: [{ tap: m[1].toLowerCase() === 'tap', to: 'self' }] }; // Retrofitter Foundry
   // "Put target artifact card from your graveyard on top of your library" (Academy Ruins), "… on the bottom of its owner's library"
-  if ((m = /^put (.+?) on (top|the bottom) of (?:your|its owner's) library$/i.exec(s)) && (m[1] === '~' || t(m[1]))) return m[1] === '~' ? { effects: [{ tuck: m[2] === 'top' ? 'top' : 'bottom', to: 'self' }] } : { target: t(m[1]), effects: [{ tuck: m[2] === 'top' ? 'top' : 'bottom', to: 'target' }] };
+  if ((m = /^put (.+?) on (top|the bottom) of (?:your|its owner's) library$/i.exec(s)) && /^this (?:creature|permanent|artifact|enchantment)$/i.test(m[1])) m[1] = '~';
+  if (m && /^put /i.test(s) && (m[1] === '~' || t(m[1]))) return m[1] === '~' ? { effects: [{ tuck: m[2] === 'top' ? 'top' : 'bottom', to: 'self' }] } : { target: t(m[1]), effects: [{ tuck: m[2] === 'top' ? 'top' : 'bottom', to: 'target' }] };
   if ((m = /^(tap|untap) (.+)$/i.exec(s)) && (t(m[2]) || /^(enchanted|equipped) creature$/i.test(m[2]))) return aimed(r(m[2]), [{ tap: m[1].toLowerCase() === 'tap' }]);
   if ((m = /^(.+?) (?:has|have) base power and toughness (\d+)\/(\d+) until end of turn$/i.exec(s)) && r(m[1])) return aimed(r(m[1]), [{ basePt: [Number(m[2]), Number(m[3])] }]);
   if ((m = /^(.+?) gets? ([+-]\d+)\/([+-]\d+) until end of turn$/i.exec(s))) {
@@ -951,7 +956,7 @@ const SKIP_TYPES = /\b(Saga|Class|Case|Room|Battle)\b/;
 const TRIGGER = /^((?:[A-Z][A-Za-z' ]+ — )?(?:When|Whenever|At) [^,]+), (.+)$/;
 const FIXED = {
   'At the beginning of your upkeep': 'yourUpkeep', 'At the beginning of each upkeep': 'eachUpkeep',
-  "At the beginning of each opponent's upkeep": 'opponentUpkeep', 'At the beginning of your draw step': 'yourDrawStep',
+  "At the beginning of each opponent's upkeep": 'opponentUpkeep', 'At the beginning of your draw step': 'yourDrawStep', 'Whenever you discard a card': 'youDiscardEach', 'Whenever you cycle or discard a card': 'youDiscardEach', "At the beginning of each player's draw step": 'eachDrawStep',
   'At the beginning of your precombat main phase': 'yourPrecombatMain', 'At the beginning of your first main phase': 'yourPrecombatMain',
   'At the beginning of combat on your turn': 'yourCombat', 'At the beginning of each combat': 'eachCombat',
   'At the beginning of your end step': 'yourEndStep', 'At the beginning of each end step': 'eachEndStep', 'At the beginning of the end step': 'eachEndStep',
@@ -989,6 +994,7 @@ function triggerOn0(words) {
   if (/^When(?:ever)? (?:~|this (?:creature|permanent)) becomes the target of a spell or ability$/.test(w)) return [{ on: 'becomesTarget' }];
   if (/^Whenever you cast a spell that targets (?:~|this (?:creature|permanent))$/.test(w)) return [{ on: 'youCastTargetingSelf' }]; // heroic
   if (/^Whenever a creature dealt damage by (?:~|this creature) this turn dies$/.test(w)) return [{ on: 'damagedBySelfDies' }]; // Sengir Vampire
+  { const dp = /^Whenever (?:~|this creature) deals damage to (a player|an opponent)$/.exec(w); if (dp) return [{ on: 'selfHitsPlayer', ...(dp[1] === 'an opponent' && { opponent: true }) }]; } // Abyssal Specter
   { const wa = /^Whenever you attack with (two|three|four|five|\d+) or more creatures$/.exec(w); if (wa) return [{ on: 'youAttack', atLeast: num(wa[1]), filter: 'creature' }]; } // Chivalric Alliance
   { const bl = /^Whenever (?:~|this creature) blocks an? (.+)$/.exec(w); if (bl) { const f = filterOf(bl[1]); if (f && /^creature/.test(f)) return [{ on: 'blocks', blocked: f }]; } } // "blocks a creature with flying"
   if (/^When(?:ever)? (?:~|this (?:creature|permanent)) becomes the target of a spell$/.test(w)) return [{ on: 'becomesTargetOfSpell' }];
@@ -1777,6 +1783,8 @@ function draftScriptX(card) {
     if (/^(?:This spell|~) can't be countered\.$/.test(line)) { script.uncounterable = true; did = true; continue; }
     // blocking rules read from the text in combat (combat.js evasion, cantBlock, declareBlockers)
     if (!spell && /^(?:~ can't be blocked by creatures with power \d+ or (?:less|greater)|Creatures with power less than (?:~|this creature)'s power can't block it|~ can't be blocked except by three or more creatures|~ can't block unless you control an? [A-Z][a-z]+(?: or (?:an? )?[A-Z][a-z]+)?)\.$/.test(line)) { did = true; continue; }
+    // Raid: "This creature enters with a +1/+1 counter on it if you attacked this turn." (zones.js)
+    if (!spell && (m = /^(?:Raid — )?~ enters with (an?|two|three) \+1\/\+1 counters? on it if you attacked this turn\.$/.exec(line))) { (script.entersWith ||= {})['+1/+1'] = { ifAttacked: num(m[1]) }; did = true; continue; }
     if (!spell && (m = /^~ enters with an? (charge|\+1\/\+1) counter on (?:it|him|her|them|~) for each time (?:it|he|she|they) (?:was|were) kicked\.$/.exec(line))) { (script.entersWith ||= {})[m[1]] = 'kicked'; did = true; continue; }
     // "If this creature was kicked, it enters with two +1/+1 counters on it and with first strike." (Academy Drake, Benalish Lancer)
     if (!spell && (m = new RegExp(`^If (?:~|this creature) was kicked, (?:it|~) enters with ${N} ((?:[+-]\\d\\/[+-]\\d)|[a-z]+) counters? on it(?: and with ([a-z ,]+))?\\.$`).exec(line))) {

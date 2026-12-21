@@ -404,6 +404,7 @@ function collectNow(game, ev, memo) {
   }
   if (ev.type === 'scry') each('youScry', (x) => x.controller === ev.pid && ev.n > 0);
   if (ev.type === 'discards') each('youDiscard', (x) => x.controller === ev.pid && ev.n > 0); // "one or more cards": once per discard
+  if (ev.type === 'discards') for (let i = 0; i < Math.min(ev.n || 0, 20); i++) each('youDiscardEach', (x) => x.controller === ev.pid); // "Whenever you (cycle or) discard a card": once per card
   // Magecraft: "Whenever you cast or copy an instant or sorcery spell" (a copy: Demonstrate, storm)
   if (ev.type === 'copySpell') {
     const spell = game.objects.get(ev.uid);
@@ -442,6 +443,7 @@ function collectNow(game, ev, memo) {
     each('opponentUpkeep', (x) => ev.step === 'upkeep' && x.controller !== ev.active);
     each('yourDrawStep', (x) => ev.step === 'draw' && x.controller === ev.active);
     each('opponentDrawStep', (x) => ev.step === 'draw' && x.controller !== ev.active); // The Theorist, Jace Beleren
+    each('eachDrawStep', (x) => ev.step === 'draw'); // "At the beginning of each player's draw step" (Howling Mine's kin): "that player" is the active one
     each('yourCombat', (x) => ev.step === 'beginCombat' && x.controller === ev.active);
     each('eachCombat', () => ev.step === 'beginCombat');
     each('opponentCombat', (x) => ev.step === 'beginCombat' && x.controller !== ev.active);
@@ -475,7 +477,8 @@ function collectNow(game, ev, memo) {
     const hitter = game.objects.get(ev.uid);
     if (ev.player && ev.player !== ev.controller && hitter?.temp?.hitLoses) add(hitter.uid, hitter.card, ev.controller, { on: 'hitLoses', text: 'Whenever this creature deals damage to an opponent, that player loses the game.', do: [{ loseGame: true, to: 'eventPlayer' }] }, ev);
     each('selfHitsWalker', (x) => x.uid === ev.uid && !!ev.perm);
-    each('selfCombatHits', (x) => x.uid === ev.uid && !!ev.combat); // "Whenever ~ deals combat damage to a player or planeswalker" (Dreadhorde Butcher)
+    each('selfCombatHits', (x) => x.uid === ev.uid && !!ev.combat);
+    each('selfHitsPlayer', (x, t) => x.uid === ev.uid && !!ev.player && (!t.opponent || ev.player !== x.controller)); // "Whenever ~ deals damage to a player (an opponent)" (Abyssal Specter) // "Whenever ~ deals combat damage to a player or planeswalker" (Dreadhorde Butcher)
   }
   if (ev.type === 'combatDamageDealt') each('watchedDealsCombatDamage', (x, t) => (t.uids || []).includes(ev.uid));
   // "Whenever that creature deals damage this turn" (Niko Aris +1): combat or not (effects.js records noncombat damage while one is watched)

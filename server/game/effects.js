@@ -1612,6 +1612,18 @@ export const EFFECTS = {
       },
     });
   },
+  // "Look at target opponent's hand." (Telepathic Spies): the controller gets the table's look-at-a-hand panel
+  lookAtHand(game, ctx, _v, eff) {
+    const me = pl(game, ctx.controller);
+    const out = [];
+    for (const pid of who(game, ctx, eff.to || 'target').filter((t) => isPlayerId(game, t))) {
+      const hand = zoneList(game, 'hand', pid);
+      if (me && hand.length) me.peek = { uids: [...hand], from: 'hand', of: pid, reason: ctx.name };
+      game.emit('peek', { pid: ctx.controller, of: pid, from: 'hand', text: `${game.playerName(ctx.controller)} looks at ${game.playerName(pid)}'s hand (${ctx.name}).` }, { by: null, manual: false });
+      out.push(`${game.playerName(ctx.controller)} looked at ${game.playerName(pid)}'s hand`);
+    }
+    return out.join(', ') || null;
+  },
   // "Bolster N": N +1/+1 counters on the creature you control with the least toughness (you choose among ties)
   bolster(game, ctx, n) {
     n = Number(n) || 0;
