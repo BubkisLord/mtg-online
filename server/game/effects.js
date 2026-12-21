@@ -18,7 +18,7 @@ import { protectedFrom } from './protection.js';
 import { characteristics, hasKeyword, isCreature, ringBearerOf, pacified, allStatics } from './layers.js';
 import { legalTargets, pickTargets, targetName, targetCount, xTargets, slotsStillLegal, canTarget } from './targets.js';
 import { checkIf, ask, record } from './triggers.js';
-import { matches, withAmounts, handCardFits, handCardWords, manaValueOf } from './targets-filter.js';
+import { matches, withAmounts, handCardFits, handCardWords, manaValueOf, countOf } from './targets-filter.js';
 import { tokenSpec } from '../cards/tokens.js';
 import { shuffle, rand } from './util.js';
 import { normCounterKind } from '../../public/counters.js';
@@ -199,6 +199,18 @@ const scriptOf0 = (game, o) => (o?.card ? scriptByName(game.card(o.card)?.name, 
 // Ajani Steadfast's emblem: "If a source would deal damage to you or a planeswalker you control, prevent all but 1 of that damage."
 // "Prevent all damage that would be dealt to you this turn" (Selfless Squire): true when it's stopped.
 // "Whenever damage that would be dealt to you is prevented, put that many +1/+1 counters on this creature."
+// "Prevent the next 3 damage that would be dealt to any target this turn" (Healing Salve, Alabaster Wall): this turn's
+// shields by player id or permanent uid. dealDamage uses them up; combat.js reads them and applyDamage uses them up.
+export function shieldLeft(game, key) { const s = game.preventShields; return s && s.turn === game.turn?.number ? s.map[key] || 0 : 0; }
+export function useShield(game, key, n) {
+  const left = shieldLeft(game, key), used = Math.min(left, Math.max(0, n));
+  if (used) game.preventShields.map[key] = left - used;
+  return used;
+}
+function addShield(game, key, n) {
+  if (game.preventShields?.turn !== game.turn?.number) game.preventShields = { turn: game.turn?.number, map: {} };
+  game.preventShields.map[key] = (game.preventShields.map[key] || 0) + n;
+}
 export function playerShielded(game, pid, n) {
   if (n <= 0 || game.turn?.preventAllTo?.[pid] !== game.turn?.number) return false;
   for (const u of game.zones.battlefield) {
@@ -244,6 +256,7 @@ export function dealDamage(game, srcObj, t, n, ctx) {
   if (red) n = redPlus(game, red, srcObj ? srcObj.controller : controller, n);
   if (n <= 0) return null;
   if (srcObj && pacified(game, srcObj)) return `${game.cardName(srcObj)}'s damage is prevented`;
+  { const key = isPlayerId(game, t) ? t : objOf(game, t)?.uid; const used = key ? useShield(game, key, n) : 0; n -= used; if (used && n <= 0) return `${used} damage to ${isPlayerId(game, t) ? pl(game, t)?.name : game.cardName(objOf(game, t))} is prevented`; }
   if (srcObj?.zone === 'battlefield' && characteristics(game, srcObj).creature) n *= 2 ** staticsOf(game, srcObj.controller).filter((s) => s.doubleCreatureDamage).length; // Gratuitous Violence
   // "Prevent all noncombat damage that would be dealt to you and other permanents you control." (The Wanderer;
   // this path is noncombat damage only: combat.js deals its own)
@@ -1626,6 +1639,18 @@ export const EFFECTS = {
       o.earthbent = true;
       putCounters(game, o, '+1/+1', n, ctx.controller);
       out.push(`${game.cardName(o)} was earthbent: a creature with haste and ${n} +1/+1 counter${n === 1 ? '' : 's'}`);
+    }
+    return out.join('; ') || null;
+  },
+  // "Prevent the next 2 damage that would be dealt to any target this turn": { preventNext: 2, to: 'target' | 'self' | 'you' }
+  preventNext(game, ctx, v, eff) {
+    const n = typeof v === 'object' ? countOf(game, v.forEach, ctx) * (v.times ?? 1) : v;
+    const out = [];
+    for (const t of who(game, ctx, eff.to)) {
+      const key = isPlayerId(game, t) ? t : objOf(game, t)?.uid;
+      if (!key || n <= 0) continue;
+      addShield(game, key, n);
+      out.push(`the next ${n} damage to ${isPlayerId(game, t) ? pl(game, t)?.name : game.cardName(objOf(game, t))} this turn will be prevented`);
     }
     return out.join('; ') || null;
   },

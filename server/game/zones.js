@@ -238,6 +238,7 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
 //   { maxLands: 2 }                   untapped only with two or fewer other lands (fast lands, Den of the Bugbear: 1)
 //   { unlessOppLands: 8 }             your opponents control eight or more lands (Turbulent lands)
 //   { unlessOpponents: 2 }            two or more opponents
+//   { unlessLifeAtMost: 13 }          a player has 13 or less life
 //   { unlessReveal: [types], orControl?: [types] }  reveal one from your hand (snarls, Gilt-Leaf Palace)
 //   { payLife: 2 }                    you may pay 2 life (shock lands): `enter.payLife` says whether you do
 // `enter` is what the player chose as it entered ({ payLife, color }); without it, the default.
@@ -256,6 +257,8 @@ function entersTapped(game, o, enter) {
     game.emit('life', { pid: p.id, delta: -rule.payLife, life: p.life, text: `${p.name} paid ${rule.payLife} life so ${game.cardName(o)} enters untapped (${p.life}).` }, { by: null, manual: false });
     return false;
   }
+  // "unless a player has 13 or less life" (the Innistrad horror lands): { unlessLifeAtMost: 13 }
+  if (rule.unlessLifeAtMost != null) return !game.players.some((p) => !p.lost && p.life <= rule.unlessLifeAtMost);
   if (rule.unlessOpponents) return game.players.filter((p) => !p.lost && p.id !== o.controller).length < rule.unlessOpponents;
   if (rule.unlessLands) return lands(others) < rule.unlessLands;
   if (rule.maxLands != null) return lands(others) > rule.maxLands;

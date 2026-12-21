@@ -11,7 +11,7 @@
 // (stays true once blocked). `permanents` is damage to planeswalkers and battles, taken off their
 // loyalty or defence counters.
 import { blockRestriction } from './abilities.js';
-import { monarchChanged, regenStops, playerShielded, lifeFloored } from './effects.js';
+import { monarchChanged, regenStops, playerShielded, lifeFloored, shieldLeft, useShield } from './effects.js';
 import { GameError } from './errors.js';
 import { staticsOf, lifeGained, cantLose, redPlus } from './statics.js';
 import { parseCost, solve, manaSources, sourcesFor, applyPayment, poolFor } from './mana.js';
@@ -56,7 +56,7 @@ const permLabel = (game, o) => isBattle(game, o)
   : `${game.cardName(o)} (${game.playerName(o.controller)}'s planeswalker)`;
 
 // Why a creature can't attack right now (null: it can). Unknown cards fall back on `force`.
-export function cantAttack(game, o) {
+export function cantAttack(game, o, defender) {
   if (o.zone !== 'battlefield') return 'it is not on the battlefield';
   if (!isCreature(game, o)) return 'it is not a creature';
   if (o.tapped) return 'it is tapped';
@@ -66,6 +66,13 @@ export function cantAttack(game, o) {
   // "Gadrak can't attack unless you control four or more artifacts": { cantAttackUnless: { filter, n } }
   const cu = scriptOf(game, o)?.cantAttackUnless;
   if (cu && game.zones.battlefield.filter((u) => { const x = game.objects.get(u); return x.controller === o.controller && matches(game, cu.filter, x, { controller: o.controller, source: o.uid }); }).length < cu.n) return `it can't attack unless you control ${cu.n} or more ${cu.what || 'of them'}`;
+  // "This creature can't attack unless defending player controls an Island." (Dandân): { attackUnlessDefender: { filter, label } };
+  // with no defender named yet, it can attack if any opponent would do
+  const ud = scriptOf(game, o)?.attackUnlessDefender;
+  if (ud) {
+    const opps = defender ? [defender] : game.players.filter((p) => !p.lost && p.id !== o.controller).map((p) => p.id);
+    if (!opps.some((pid) => game.zones.battlefield.some((u) => { const x = game.objects.get(u); return x.controller === pid && matches(game, ud.filter, x, { controller: pid, source: o.uid }); }))) return `it can't attack unless the defending player controls ${ud.label}`;
+  }
   const ca = o.untilTurn?.find((e) => e.cantAttack); // Twisted Caverns
   if (ca) return `it can't attack until ${game.playerName(ca.pid)}'s next turn`;
   if (o.summoningSick && !hasKeyword(game, o, 'haste')) return 'it has summoning sickness';
@@ -76,6 +83,7 @@ export function cantBlock(game, o, attacker) {
   if (!isCreature(game, o)) return 'it is not a creature';
   if (o.tapped) return 'it is tapped';
   if (hasKeyword(game, o, 'cantBlock')) return "it can't block";
+  if (attacker && hasKeyword(game, o, 'blockOnlyFlyers') && !hasKeyword(game, attacker, 'flying')) return 'it can block only creatures with flying'; // Ascending Aven
   if (o.lockedBy && game.objects.get(o.lockedBy)?.zone === 'battlefield') return "it can't attack or block";
   const cb = o.cantBlockUntil; // "Until your next turn, those creatures can't block"
   if (cb) return "it can't block until its taunter's next turn";
@@ -241,9 +249,21 @@ export function autoDamage(game) {
   const sheltered = (o) => o.attacking && staticsOf(game, o.controller).some((s) => s.preventCombatToAttacking && matches(game, s.preventCombatToAttacking, o, { controller: o.controller, source: s.source }));
   // "If a creature you control would deal damage to a permanent or player, it deals double that damage instead." (Gratuitous Violence)
   const twice = (src, n) => { n = redPlus(game, src, src.controller, n); return n > 0 && characteristics(game, src).creature ? n * 2 ** staticsOf(game, src.controller).filter((s) => s.doubleCreatureDamage).length : n; };
+  // "Prevent the next 3 damage that would be dealt to …" (effects.js shields): read here, used up when the damage is dealt
+  const left = new Map();
+  const shield = (key, n) => {
+    if (n <= 0) return n;
+    const l = left.has(key) ? left.get(key) : shieldLeft(game, key), used = Math.min(l, n);
+    if (!used) return n;
+    left.set(key, l - used);
+    (out.prevented ||= {})[key] = (out.prevented[key] || 0) + used;
+    return n - used;
+  };
   const toCreature = (src, o, n) => {
     n = twice(src, n);
     if (n <= 0 || muted(src) || damageShielded(game, o) || sheltered(o) || protectedFrom(game, o, src)) return;
+    n = shield(o.uid, n);
+    if (n <= 0) return;
     out.creatures[o.uid] = (out.creatures[o.uid] || 0) + n;
     ((out.dmgBy ||= {})[o.uid] ||= {})[src.controller] = ((out.dmgBy[o.uid] || {})[src.controller] || 0) + n; // Grothama
     taken.set(o.uid, (taken.get(o.uid) || 0) + n);
@@ -256,6 +276,8 @@ export function autoDamage(game) {
     // "Until your next turn, if that creature would deal combat damage to one of your opponents, it deals triple that damage to that player instead." (Jeska, Thrice Reborn)
     if (n > 0) n *= 3 ** (src.untilTurn || []).filter((e) => e.tripleToOpponents && e.pid !== pid).length;
     if (n <= 0 || muted(src) || playerShielded(game, pid, n)) return;
+    n = shield(pid, n);
+    if (n <= 0) return;
     if (kw.get(src.uid).has('infect')) (out.infect ||= {})[pid] = (out.infect[pid] || 0) + n; // infect: poison counters, not life (applied once, below)
     else out.players[pid] = (out.players[pid] || 0) + n;
     (out.bySource ||= []).push({ uid: src.uid, controller: src.controller, player: pid, n });
@@ -266,6 +288,8 @@ export function autoDamage(game) {
   const toPermanent = (src, o, n) => {
     n = twice(src, n);
     if (n <= 0 || muted(src) || damageShielded(game, o) || protectedFrom(game, o, src)) return;
+    n = shield(o.uid, n);
+    if (n <= 0) return;
     out.permanents[o.uid] = (out.permanents[o.uid] || 0) + n;
     if (/\bPlaneswalker\b/.test(characteristics(game, o).type)) (out.hits ||= []).push({ uid: src.uid, controller: src.controller, perm: o.uid, deathtouch: kw.get(src.uid).has('deathtouch') });
     dealt(src, n);
@@ -384,6 +408,7 @@ function applyDamage(game, p, next, { mode, first }) {
     o.counters[kind] = Math.max(0, (o.counters[kind] || 0) - delta);
     o[`${kind}Set`] = true;
   }
+  if (first && next.prevented) for (const [key, n] of Object.entries(next.prevented)) useShield(game, key, n); // prevention shields used up
   if (!c.damage) { c.shielded = {}; c.lifeAt = Object.fromEntries((game.players || []).map((x) => [x.id, x.life])); } // a new damage step
   if (game.turn && next.dmgBy) { const list = (game.turn.combatDmgBy ||= []); if (first || !list.length) list.push(next.dmgBy); else list[list.length - 1] = next.dmgBy; } // Grothama (a re-deal replaces the last)
   for (const pid of new Set([...Object.keys(prev.players), ...Object.keys(next.players)])) {
@@ -520,7 +545,7 @@ function attack(game, p, a) {
     if (game.turn.active !== p.id) throw new GameError('You can only attack on your own turn');
     if (game.turn.step !== 'attackers' || !c) throw new GameError('Attackers are chosen in the declare attackers step');
     if (c.declared) throw new GameError('Attackers have already been declared');
-    if (a.target != null) { const why = cantAttack(game, o); if (why) throw new GameError(`${game.cardName(o)} can't attack: ${why}`); }
+    if (a.target != null) { const why = cantAttack(game, o, a.target); if (why) throw new GameError(`${game.cardName(o)} can't attack: ${why}`); }
     if (o.cantAttackOwner && a.target === o.owner) throw new GameError(`${game.cardName(o)} can't attack its owner`); // Elrond of the White Council
     // Champions of Minas Tirith: "If they don't [pay], they can't attack you this combat."
     if (a.target != null && game.turn?.cantAttackThisCombat?.includes(a.target)) throw new GameError(`You didn't pay for Champions of Minas Tirith, so you can't attack ${game.playerName(a.target)} this combat`);
@@ -675,6 +700,9 @@ function declareBlockers(game, p, a) {
     for (const at of game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => o.attacking === p.id)) {
       const n = mine.filter((b) => b.blocking === at.uid).length;
       if (n === 1 && hasKeyword(game, at, 'menace')) throw new GameError(`${game.cardName(at)} has menace: block it with two or more creatures, or not at all`);
+      // "This creature can't be blocked by more than one creature." (Charging Rhino): a static's maxBlockedBy
+      const most = staticsOf(game, at.controller).filter((s) => s.maxBlockedBy && matches(game, s.filter, at, { controller: at.controller, source: s.source })).reduce((x, s) => Math.min(x, s.maxBlockedBy), Infinity);
+      if (n > most) throw new GameError(`${game.cardName(at)} can't be blocked by more than ${most === 1 ? 'one creature' : `${most} creatures`}`);
       if (n > 0 && n < 3 && /can't be blocked except by three or more creatures/.test(characteristics(game, at).text || '')) throw new GameError(`${game.cardName(at)} can be blocked only by three or more creatures`);
     }
   }

@@ -184,7 +184,7 @@ test('statics: anthems, granted keywords, equipment; activated abilities', () =>
   assert.deepEqual(st('Other Goblin creatures you control get +1/+1 and have haste.'), [{ anthem: [1, 1], filter: 'creature.you.other.Goblin' }, { grant: ['haste'], filter: 'creature.you.other.Goblin' }]);
   assert.deepEqual(st('White creatures you control have flying and vigilance.'), [{ grant: ['flying', 'vigilance'], filter: 'creature.you.white' }]);
   assert.deepEqual(st('Equipped creature gets +2/+0.\nEquip {1}', 'Artifact — Equipment'), [{ anthem: [2, 0], filter: 'creature.equipped' }]);
-  assert.equal(st('Nontoken creatures you control get +1/+1.'), undefined, 'not a subtype');
+  assert.deepEqual(st('Nontoken creatures you control get +1/+1.'), [{ anthem: [1, 1], filter: 'creature.you.nontoken' }]); // a qualifier, not a subtype
   assert.deepEqual(st('Commander creatures you control get +2/+2.'), [{ anthem: [2, 2], filter: 'creature.you.commander' }]);
   const act = draftScript(card('Test Rock', 'Artifact', '{T}: Add {C}{C}.\n{2}, {T}, Sacrifice this artifact: Draw two cards.')).activated;
   assert.deepEqual(act, [{ cost: '{2}, {T}, sacrifice', do: [{ draw: 2 }], text: '{2}, {T}, Sacrifice Test Rock: Draw two cards.' }]);

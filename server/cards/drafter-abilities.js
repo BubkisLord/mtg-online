@@ -157,6 +157,12 @@ export function abilityStatic(line) {
   if ((m = /^Activated abilities of (creatures|artifacts|artifacts and creatures|nonland permanents) your opponents control can't be activated\.$/.exec(line))) return [{ grant: ['noActivate'], filter: `${{ creatures: 'creature', artifacts: 'artifact', 'artifacts and creatures': 'artifact|creature', 'nonland permanents': 'permanent.nonland' }[m[1]]}.notYou` }];
   // "Your opponents can't cast spells during your turn." (Dragonlord Dromoka)
   if (line === "Your opponents can't cast spells during your turn.") return [{ opponentsNoCastYourTurn: true }];
+  // "This creature can block only creatures with flying." (Ascending Aven): combat.js cantBlock
+  if (/^(?:~|This creature) can block only creatures with flying\.$/.test(line)) return [{ grant: ['blockOnlyFlyers'], filter: 'creature.self' }];
+  // "This creature can't be blocked by more than one creature." (Charging Rhino): combat.js declareBlockers
+  if ((m = /^~ can't be blocked by more than (one|two) creatures?\.$/.exec(line))) return [{ maxBlockedBy: m[1] === 'one' ? 1 : 2, filter: 'creature.self' }];
+  // "This creature can't attack unless defending player controls an Island." (Dandân): combat.js cantAttack
+  if ((m = /^~ can't attack unless defending player controls an? ([A-Z][a-z]+)\.$/.exec(line))) return { script: { attackUnlessDefender: { filter: `permanent.${m[1]}`, label: `${/^[AEIOU]/.test(m[1]) ? 'an' : 'a'} ${m[1]}` } } };
   // "This creature can't attack unless you've cast a creature spell this turn." (Goblin Cohort)
   if ((m = /^~ can't (attack|block|attack or block) unless (.+)\.$/.exec(line))) {
     const cond = abilityCondition(m[2]) || (/^you control (\w+) or more lands$/.test(m[2]) && conditionOf(m[2]));
@@ -390,6 +396,18 @@ export function abilitySentence(s, ctx = {}) {
   if ((m = /^For each (?:creature|permanent|artifact|enchantment|land) destroyed this way, its controller creates (.+)$/i.exec(s))) {
     const r = sentence(`Create ${m[1]}`, ctx), e = r?.effects?.[0]?.createToken;
     return e && r.effects.length === 1 && !r.target && (e.n ?? 1) === 1 ? { effects: [{ tokenEachDestroyed: { token: e } }] } : null;
+  }
+  // "Prevent the next 2 damage that would be dealt to any target this turn" (Healing Salve, Alabaster Wall), "… to
+  // target creature …, where X is …", "… to you …", "… to it …": effects.js preventNext shields
+  if ((m = /^prevent the next (\d+|X) damage that would be dealt to (.+?) this turn(?:, where X is (.+))?$/i.exec(s))) {
+    const n = m[1] === 'X' ? (m[3] ? (countPhrase(m[3]) ? { forEach: countPhrase(m[3]), times: 1 } : null) : { forEach: 'X', times: 1 }) : Number(m[1]);
+    if (n == null) return null;
+    if (/^(?:~|this creature)$/i.test(m[2])) return { effects: [{ preventNext: n, to: 'self' }] };
+    if (/^you$/i.test(m[2])) return { effects: [{ preventNext: n, to: 'you' }] };
+    { const each = /^each (.+)$/i.exec(m[2]); const f = each && massFilter(each[1].replace(/^creature\b/, 'creatures')); if (f) return { effects: [{ preventNext: n, to: `all:${f}` }] }; } // Samite Censer-Bearer
+    if (/^(?:it|that creature)$/i.test(m[2])) return ctx.it === 'target' ? { effects: [{ preventNext: n, to: 'target' }] } : { effects: [{ preventNext: n, to: 'self' }] };
+    const t = /^(?:any target|target .+)$/i.test(m[2]) ? targetPhrase(m[2]) : null;
+    return t ? { target: t, effects: [{ preventNext: n, to: 'target' }] } : null;
   }
   // "When this creature enters, sacrifice it unless {U} was spent to cast it." (Azorius Herald, Patagia Viper)
   if ((m = /^sacrifice (?:it|~|this creature) unless ((?:\{[WUBRG]\})+) was spent to cast it$/i.exec(s))) return { effects: [{ sacrifice: 'self', onlyIf: { ability: { not: { ability: { colorsPaid: m[1].replace(/[{}]/g, '') } } } } }] };

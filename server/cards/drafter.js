@@ -110,6 +110,7 @@ export function targetPhrase(s) {
     else if (/^non-[a-z]+,?$/.test(w) && !KIND[w.slice(4).replace(',', '')]) quals.push(`non${w[4].toUpperCase()}${w.slice(5).replace(',', '')}`); // "non-Angel, non-Demon creature" (Power Word Kill)
     else if (w === 'creature' && kind === 'spell') quals.push('creature');
     else if (w === 'noncreature' && kind === 'spell') quals.push('noncreature');
+    else if (['artifact', 'enchantment', 'creature', 'land'].includes(KIND[w]) && kind !== 'spell' && KIND[w] !== kind) quals.push(KIND[w]); // "target artifact creature" (Argivian Blacksmith)
     else return null;
   }
   if (kind === 'spell' && quals.some((q) => q === 'you' || q === 'notYou')) return null;
@@ -601,7 +602,7 @@ function sentence0(s, ctx = {}) {
   // "return ~ to its owner's hand" (Encroaching Dragonstorm, when a Dragon you control enters)
   // Command Beacon: "Put your commander into your hand from the command zone."
   if (/^put your commander into your hand from the command zone$/i.test(s)) return { effects: [{ commanderToHand: true }] };
-  if (/^return (?:~|this (?:enchantment|creature|artifact|permanent)) to its owner's hand$/i.test(s)) return { effects: [{ toHand: true, to: 'self' }] };
+  if (/^return (?:~|this (?:enchantment|creature|artifact|permanent|Aura|Equipment|land|Vehicle)) to its owner's hand$/i.test(s)) return { effects: [{ toHand: true, to: 'self' }] };
   if (/^return a land you control to its owner's hand$/i.test(s)) return { target: { filter: 'land.you' }, effects: [{ toHand: true }] };
   if (/^(?:it|they|(?:a )?creatures? destroyed this way) can't be regenerated$/i.test(s)) return { effects: [] };
   if ((m = /^return (.+?) to (?:its owner's|their owners'|your) hand$/i.exec(s)) && t(m[1])) return { target: t(m[1]), effects: [{ toHand: true }] };
@@ -1260,10 +1261,12 @@ export function staticLine(line) {
   if (m && !COLOR[m[1].toLowerCase()]) return staticBits([m[2], m[3]], `creature.${m[1]}`);
   m = /^(Other )?[Cc]reatures you control with (flying|haste|vigilance|trample|lifelink|deathtouch|reach|menace|first strike|defender) (get [+-]\d+\/[+-]\d+|have .+?)(?: and (have .+?))?\.$/.exec(line);
   if (m) return staticBits([m[3], m[4]], ['creature', 'you', m[1] ? 'other' : null, m[2]].filter(Boolean).join('.'));
-  m = /^(Other )?(?:([A-Z][a-z]+|enchanted|equipped|artifact|enchantment|legendary|nontoken|token|white|blue|black|red|green) )?[Cc]reatures you control (get [+-]\d+\/[+-]\d+|have .+?)(?: and (have .+?))?\.$/.exec(line);
+  m = /^(Other )?(?:([A-Z][a-z]+|enchanted|equipped|artifact|enchantment|legendary|nontoken|token|attacking|blocking|tapped|untapped|white|blue|black|red|green) )?[Cc]reatures you control (get [+-]\d+\/[+-]\d+|have .+?)(?: and (have .+?))?\.$/.exec(line);
   if (m?.[2]) m[2] = m[2][0].toUpperCase() + m[2].slice(1);
   let filter;
-  if (m && m[2] && /^(Nontoken|Token|Commander|Legendary|Nonlegendary|Attacking|Tapped|Untapped)$/.test(m[2])) return null;
+  // "Attacking creatures you control get +1/+0" (Goblin Oriflamme), "Tapped creatures you control …", "Creature tokens …"
+  if (m && m[2] && /^(Nontoken|Token|Attacking|Blocking|Tapped|Untapped)$/.test(m[2])) m[2] = m[2].toLowerCase();
+  else if (m && m[2] && /^(Commander|Nonlegendary)$/.test(m[2])) return null;
   if (m && m[2] && /^(Enchanted|Equipped)$/.test(m[2])) m[2] = m[2] === 'Enchanted' ? 'isEnchanted' : 'isEquipped'; // Syr Armont
   if (m) filter = ['creature', 'you', m[1] ? 'other' : null, m[2] && !COLOR[m[2].toLowerCase()] ? m[2] : m[2] ? m[2].toLowerCase() : null].filter(Boolean).join('.');
   else if ((m = /^()()(Equipped|Enchanted) creature (gets [+-]\d+\/[+-]\d+|has .+?)(?: and (has .+?))?\.$/.exec(line))) { filter = `creature.${m[3].toLowerCase()}`; m = [m[0], m[1], m[2], m[4], m[5]]; }
@@ -1707,6 +1710,8 @@ function draftScriptX(card) {
     if (!spell && /^~ enters tapped unless you control two or more basic lands\.$/.test(line)) { script.entersTapped = { unlessBasics: 2 }; did = true; continue; }
     if (!spell && /^(?:~|This land) enters tapped unless you control a basic land\.$/.test(line)) { script.entersTapped = { unlessBasics: 1 }; did = true; continue; }
     if (!spell && /^~ enters tapped unless you control two or more other lands\.$/.test(line)) { script.entersTapped = { unlessLands: 2 }; did = true; continue; }
+    if (!spell && (m = /^(?:~|This land) enters tapped unless a player has (\d+) or less life\.$/.exec(line))) { script.entersTapped = { unlessLifeAtMost: Number(m[1]) }; did = true; continue; } // Abandoned Campground
+    if (!spell && /^(?:~|This land) enters tapped unless you control a planeswalker\.$/.test(line)) { script.entersTapped = { unlessControl: ['Planeswalker'] }; did = true; continue; } // Dedicated Commons
     if (!spell && /^~ enters tapped unless you have two or more opponents\.$/.test(line)) { script.entersTapped = { unlessOpponents: 2 }; did = true; continue; }
     if (!spell && (m = /^~ enters tapped unless you control an? ([A-Z][a-z]+)(?: or an? ([A-Z][a-z]+))?\.$/.exec(line))) { script.entersTapped = { unlessControl: [m[1], m[2]].filter(Boolean) }; did = true; continue; }
     if (!spell && (m = /^As ~ enters, you may reveal an? ([A-Z][a-z]+)(?: or (?:an? )?([A-Z][a-z]+))? card from your hand\. If you don't, ~ enters tapped\.$/.exec(line))) { script.entersTapped = { unlessReveal: [m[1], m[2]].filter(Boolean) }; did = true; continue; }
