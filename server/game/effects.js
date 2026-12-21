@@ -796,7 +796,7 @@ export const EFFECTS = {
     const o = game.objects.get(ctx.source);
     if (!o || o.zone !== 'battlefield') return null;
     if (o.monstrous) return `${game.cardName(o)} is already monstrous`;
-    const n = v === 'X' ? (game.objects.get(ctx.stackUid)?.x ?? ctx.x ?? 0) : Number(v) || 0;
+    const n = v === 'X' ? (game.objects.get(ctx.stackUid)?.x ?? ctx.x ?? 0) : v === 'lastRoll' ? game.lastRoll?.result ?? 0 : Number(v) || 0; // 'lastRoll': Clay Golem
     const put = putCounters(game, o, '+1/+1', n, ctx.controller);
     o.monstrous = true;
     record(game, { type: 'monstrous', uid: o.uid, controller: o.controller });
@@ -1623,9 +1623,10 @@ export const EFFECTS = {
       const o = objOf(game, t);
       if (!o || o.zone !== 'battlefield') continue;
       const { lasting, ...anim } = spec;
-      if (lasting) o.animated = { ...anim, pt: [...spec.pt] };
-      else o.temp = { ...o.temp, animate: { ...anim, pt: [...spec.pt] } };
-      out.push(`${game.cardName(o)} became a ${spec.pt.join('/')} creature${lasting ? '' : ' until end of turn'}`);
+      const pt = spec.pt.map((v) => (v === 'lastRoll' ? game.lastRoll?.result ?? 0 : v)); // "an X/X …, where X is the result" (Ebony Fly)
+      if (lasting) o.animated = { ...anim, pt };
+      else o.temp = { ...o.temp, animate: { ...anim, pt } };
+      out.push(`${game.cardName(o)} became a ${pt.join('/')} creature${lasting ? '' : ' until end of turn'}`);
     }
     return out.join('; ') || null;
   },
@@ -1717,7 +1718,7 @@ export const EFFECTS = {
     for (const t of who(game, ctx, eff.to || 'self')) {
       const o = objOf(game, t);
       if (!o || isPlayerId(game, t) || o.zone === 'library') continue;
-      const at = { top: 0, third: 2, fourth: 3, fifth: 4 }[where] ?? -1;
+      const at = where === 'lastRoll' ? game.lastRoll?.result ?? 0 : { top: 0, third: 2, fourth: 3, fifth: 4 }[where] ?? -1; // 'lastRoll': "just beneath the top X cards" (Underdark Rift)
       moveObject(game, o, 'library', { by: null, quiet: true, index: at });
       out.push(`put ${game.cardName(o)} ${at < 0 ? 'on the bottom of' : at === 0 ? 'on top of' : `${where} from the top of`} its owner's library`);
     }

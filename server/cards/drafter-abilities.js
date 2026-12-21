@@ -257,6 +257,8 @@ export function abilityActivated(line, name) {
   let l = line.replace(/Sacrifice this (Aura|Equipment|Saga|Fortification)(?=[,:])/, 'Sacrifice ~'); // Wolfwillow Haven
   // A named ability word before a cost: "Astral Projection — {1}{W}: …" (Robe of Stars); exhaust and boast are read below
   if ((m = /^([A-Z][A-Za-z' ]+) — (?=\{)/.exec(l)) && !/^(Exhaust|Boast|Channel|Forecast)$/.test(m[1])) l = l.slice(m[0].length);
+  // "{6}, Roll a d8: Monstrosity X, where X is the result." (Clay Golem): the roll is part of paying, then the effect
+  if ((m = /^((?:\{[^}]+\})+), Roll a d(\d+): Monstrosity X, where X is the result\.$/.exec(l))) return { cost: m[1], text: line.replace(/~/g, name), do: [{ rollDie: Number(m[2]) }, { monstrosity: 'lastRoll' }] };
   // "Pay 10 life: Untap all lands you control." (Beledros Witherbloom): life alone as the cost
   const pl = /^Pay (\d+) life: (.+?)( Activate only once each turn\.)?$/.exec(l);
   if (pl) {
@@ -448,6 +450,14 @@ export function abilitySentence(s, ctx = {}) {
   // "When this creature dies, exile it, then return two creature cards at random from your graveyard to the battlefield." (Moldgraf Monstrosity)
   if (/^exile it$/i.test(s) && ctx.on?.length && ctx.on.every((o) => o === 'dies') && (ctx.it ?? 'self') === 'self') return { effects: [{ returnDied: 'exile' }] };
   if ((m = /^(?:then )?return (two|three|a) creature cards? at random from your graveyard to the battlefield$/i.exec(s))) return { effects: [{ reanimateRandom: { n: { a: 1, two: 2, three: 3 }[m[1].toLowerCase()], type: 'Creature' } }] };
+  // dice results (after "Roll a dN"): "Put target … into its owner's library just beneath the top X cards of that library,
+  // where X is the result" (Underdark Rift), "Until end of turn, you may have ~ become an X/X Insect artifact creature with
+  // flying, where X is the result" (Ebony Fly), "Roll a d4 and create a number of Treasure tokens equal to the result" (Bucknard's)
+  if ((m = /^roll a d(\d+)$/i.exec(s)) && ctx.dice !== false) return { effects: [{ rollDie: Number(m[1]) }] }; // Ebony Fly, Underdark Rift
+  if ((m = /^put (target .+?) into its owner's library just beneath the top X cards of that library, where X is the result$/i.exec(s)) && targetPhrase(m[1])) return { target: targetPhrase(m[1]), effects: [{ tuck: 'lastRoll', to: 'target' }] };
+  if ((m = /^until end of turn, (?:you may have )?(?:~|this (?:artifact|creature|land)) becomes? an X\/X ([A-Z][a-z]+) (artifact )?creature( with flying)?, where X is the result$/i.exec(s))) return { effects: [{ animate: { pt: ['lastRoll', 'lastRoll'], types: [m[1]], ...(m[2] && { artifact: true }), ...(m[3] && { keywords: ['flying'] }) }, to: 'self' }] };
+  if ((m = /^roll a d(\d+) and create a number of (Treasure|Clue|Food) tokens equal to the result$/i.exec(s))) return { effects: [{ rollDie: Number(m[1]) }, { createToken: { kind: m[2], n: { forEach: 'lastRoll', times: 1 } } }] };
+  if (/^the player to your right gains control of (?:~|this (?:artifact|creature|permanent))$/i.test(s)) return { effects: [{ giveRight: true }] };
   // "Each player loses 1 life." (Blood-Toll Harpy), "Each player gains 2 life."
   if ((m = /^each player (loses|gains) (\d+) life$/i.exec(s))) return { effects: [{ [m[1].toLowerCase() === 'loses' ? 'loseLife' : 'gainLife']: Number(m[2]), to: 'eachPlayer' }] };
   // "Search your library for a card, put that card into your hand, then shuffle." (Demonic Tutor)

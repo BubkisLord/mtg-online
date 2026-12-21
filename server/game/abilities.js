@@ -13,7 +13,7 @@
 import { matches, manaValueOf, countOf } from './targets-filter.js';
 import { allStatics, characteristics, hasKeyword } from './layers.js';
 import { checkIf } from './triggers.js';
-import { moveObject, zoneList } from './zones.js';
+import { moveObject, zoneList, setController } from './zones.js';
 import { putCounters } from './counters.js';
 import { staticsOf } from './statics.js';
 import { dealDamage } from './effects.js';
@@ -322,6 +322,15 @@ export function abilityEffects(effects) { EFFECTS_REF = effects; return {
       if (obj) out.push(game.cardName(obj));
     }
     return out.length ? `returned ${out.join(' and ')} at random` : 'no creature cards to return';
+  },
+  // "The player to your right gains control of this artifact." (Bucknard's Everfull Purse): the player before you in turn order
+  giveRight(game, ctx) {
+    const o = game.objects.get(ctx.source), ps = (game.players || []).filter((p) => !p.lost);
+    const i = ps.findIndex((p) => p.id === ctx.controller);
+    if (!o || o.zone !== 'battlefield' || i < 0 || ps.length < 2) return null;
+    const to = ps[(i - 1 + ps.length) % ps.length];
+    setController(game, o, to.id);
+    return `${to.name} gains control of ${game.cardName(o)}`;
   },
   // "Until end of turn, you don't lose this mana as steps and phases end." (Savage Ventmaw): the pool as it stands now
   // stays until the turn ends (turns.js emptyPools)
