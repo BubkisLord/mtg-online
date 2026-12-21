@@ -785,6 +785,13 @@ export function altCostsFor(game, pid, card, o = null) {
     if (def.if === 'madness' && !(o?.zone === 'exile' && o.madness != null && o.owner === pid && o.madness === game.turn?.number)) continue; // madness: only the card discarded into exile this turn
     out.push({ alt: k, cost: alt.cost === 'own' ? card.cost : alt.cost, from: def.from || 'hand', ok, ...(alt.discardLand && { discardLand: true }), ...(alt.life && { life: alt.life }), ...(alt.faceDown && { faceDown: true, morph: alt.morph }), ...(alt.exileOthers && { exileOthers: alt.exileOthers }) });
   }
+  // "You may cast this card from your graveyard (as long as you control a Zombie)." (Skaab Ruinator, Gravecrawler):
+  // its own cost, from the graveyard; it isn't exiled after
+  const fromYard = o ? scriptOf(game, o)?.castFromGraveyard : null;
+  if (fromYard && o.zone === 'graveyard' && o.owner === pid) {
+    const ok = !fromYard.ifControl || game.zones.battlefield.some((u) => { const x = game.objects.get(u); return x.controller === pid && matches(game, fromYard.ifControl, x, { controller: pid, source: o.uid }); });
+    out.push({ alt: 'graveyard', cost: card.cost, from: 'graveyard', ok });
+  }
   // Aftermath (a split card): its second half is cast only from your graveyard, then exiled
   if ((card.keywords || []).some((w) => /^aftermath$/i.test(w)) && card.faces?.[1]) out.push({ alt: 'aftermath', cost: card.faces[1].cost, from: 'graveyard', ok: true, face: 1 });
   return out;

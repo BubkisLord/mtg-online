@@ -474,6 +474,7 @@ function collectNow(game, ev, memo) {
     const hitter = game.objects.get(ev.uid);
     if (ev.player && ev.player !== ev.controller && hitter?.temp?.hitLoses) add(hitter.uid, hitter.card, ev.controller, { on: 'hitLoses', text: 'Whenever this creature deals damage to an opponent, that player loses the game.', do: [{ loseGame: true, to: 'eventPlayer' }] }, ev);
     each('selfHitsWalker', (x) => x.uid === ev.uid && !!ev.perm);
+    each('selfCombatHits', (x) => x.uid === ev.uid && !!ev.combat); // "Whenever ~ deals combat damage to a player or planeswalker" (Dreadhorde Butcher)
   }
   if (ev.type === 'combatDamageDealt') each('watchedDealsCombatDamage', (x, t) => (t.uids || []).includes(ev.uid));
   // "Whenever that creature deals damage this turn" (Niko Aris +1): combat or not (effects.js records noncombat damage while one is watched)

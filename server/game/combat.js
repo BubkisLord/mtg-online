@@ -452,7 +452,7 @@ function applyDamage(game, p, next, { mode, first }) {
     // "Whenever ~ deals combat damage to a player"; and the monarch passes to whoever hit them
     for (const d of next.dealers || []) record(game, { type: 'combatDamageDealt', uid: d.uid, controller: d.controller, n: d.n });
     // a creature dealt damage to a player or planeswalker (Vraska, Swarm's Eminence; her Assassin)
-    for (const h of next.hits || []) record(game, { type: 'creatureHits', ...h });
+    for (const h of next.hits || []) record(game, { type: 'creatureHits', ...h, combat: true });
     // "Whenever one or more creatures you control deal combat damage to a player" (Jace, Cunning Castaway): once per controller
     for (const pid of new Set((next.bySource || []).map((d) => d.controller))) record(game, { type: 'combatDamagePlayers', controller: pid, uids: [...new Set((next.bySource || []).filter((d) => d.controller === pid).map((d) => d.uid))] });
     if (next.bySource?.length) record(game, { type: 'combatDamageHits', hits: next.bySource.map((d) => ({ uid: d.uid, controller: d.controller, player: d.player, n: d.n, snap: game.objects.get(d.uid) })) });

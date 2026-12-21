@@ -262,6 +262,7 @@ export function countPhrase(phrase) {
   { const sn = /^(other )?snow permanents? you control$/.exec(p); if (sn) return `permanent.you.Snow${sn[1] ? '.other' : ''}`; } // Spirit of the Aldergard
   if (/^the discarded card's mana value$/.test(p)) return 'discardedMv'; // Mercurial Chemister
   if (/^creatures? attacking you$/.test(p)) return 'creature.attackingYou'; // Arachnogenesis
+  { const at = /^(other )?attacking (creatures?|[A-Z][a-z]+) you control$/.exec(p); if (at) return ['creature', 'you', 'attacking', /^creature/.test(at[2]) ? null : SINGULAR(at[2]), at[1] ? 'other' : null].filter(Boolean).join('.'); } // Dwynen: "each attacking Elf you control"
   { const ca = /^colou?rs? among (.+)$/.exec(p); if (ca) { const f = ca[1] === 'permanents you control' ? 'permanent.you' : massFilter(ca[1]); return f ? `colorsAmong:${f}` : null; } } // Faeburrow Elder, Shinestriker
   if (/^the greatest power among creature cards in your graveyard$/.test(p)) return 'greatestPowerGrave'; // Carrion Grub
   { const g = /^the greatest power among (creatures you control|other creatures you control|creatures your opponents control)$/.exec(p); if (g) return `greatestPower:${{ 'creatures you control': 'creature.you', 'other creatures you control': 'creature.you.other', 'creatures your opponents control': 'creature.notYou' }[g[1]]}`; }
@@ -658,6 +659,8 @@ function sentence0(s, ctx = {}) {
     return { effects: [{ gainLife: { amount: m[4] ? num(m[4]) : 'targetPower', who: 'targetController' } }] };
   }
   // the player in the event: "defending player loses 1 life", "that player discards a card"
+  // "Whenever a player casts a noncreature spell, they lose 1 life." (Mai, Scornful Striker): "they" is the caster
+  if (ctx.on?.length && [].concat(ctx.on).every((o) => /Cast/.test(o)) && (m = /^they (lose|discard|mill) (\S+) (life|cards?)$/i.exec(s))) s = `that player ${m[1]}s ${m[2]} ${m[3]}`;
   if (ctx.on?.length && (m = /^(?:defending player|that player) (loses (\d+) life|discards (a|\d+) cards?|mills (\d+) cards?)$/i.exec(s))) {
     if (m[2]) return { effects: [{ loseLife: num(m[2]), to: 'eventPlayer' }] };
     if (m[3]) return { effects: [{ discard: m[3] === 'a' ? 1 : num(m[3]), to: 'eventPlayer' }] };
@@ -950,7 +953,7 @@ const FIXED = {
   'Whenever you attack': 'youAttack', 'Whenever you gain life': 'youGainLife', 'Whenever you discard one or more cards': 'youDiscard',
   'Whenever one or more creatures you control attack': 'youAttack', 'Whenever you attack with one or more creatures': 'youAttack',
 };
-const EVENT = { 'leaves the battlefield': 'leaves', enters: 'etb', 'enters the battlefield': 'etb', dies: 'dies', attacks: 'attacks', blocks: 'blocks', 'deals combat damage to a player': 'combatDamagePlayer' };
+const EVENT = { 'leaves the battlefield': 'leaves', enters: 'etb', 'enters the battlefield': 'etb', dies: 'dies', attacks: 'attacks', blocks: 'blocks', 'deals combat damage to a player': 'combatDamagePlayer', 'deals combat damage to a player or planeswalker': 'selfCombatHits', 'deals combat damage to an opponent': 'combatDamagePlayer' }; // you never attack yourself, so an opponent is any player
 // "creatures you control" -> "creature you control", "nontoken Elves you control" -> "nontoken Elf you control"
 function singularPhrase(p) {
   const wi = /^(.+?)( with .+)$/.exec(p);
@@ -1037,9 +1040,9 @@ function triggerOn0(words) {
   if (w === 'When ~ leaves the battlefield') return [{ on: 'leaves' }];
   // Ichor Wellspring: "When ~ enters or is put into a graveyard from the battlefield"
   if (/^When(?:ever)? ~ enters or is put into a graveyard from the battlefield$/.test(w)) return [{ on: 'etb' }, { on: 'putIntoGraveyard' }];
-  const m = /^When(?:ever)? (.+?) ((?:enters(?: the battlefield)?|dies|attacks|blocks|deals combat damage to a player)(?: or (?:enters|dies|attacks|blocks))?)$/.exec(w);
+  const m = /^When(?:ever)? (.+?) ((?:enters(?: the battlefield)?|dies|attacks|blocks|deals combat damage to (?:a player(?: or planeswalker)?|an opponent))(?: or (?:enters|dies|attacks|blocks))?)$/.exec(w);
   if (!m) return null;
-  const ons = m[2].split(' or ').map((e) => EVENT[e]);
+  const ons = m[2].replace('player or planeswalker', 'player§').split(' or ').map((e) => EVENT[e.replace('player§', 'player or planeswalker')]);
   if (ons.some((o) => !o)) return null;
   const subj = subjectOf(m[1]);
   if (!subj) return null;
@@ -1715,11 +1718,16 @@ function draftScriptX(card) {
     // a restricted equip ability ("Equip Hero {3}", "Equip legendary creature {3}"): also the equip keyword
     if (/^Equip (?:[A-Z][a-z]+|legendary creature) ((?:\{[^}]+\})+)$/.test(stripReminder(raw).trim()) && /\bEquipment\b/.test(type)) continue;
     if (KEYWORD_LINE(raw) || MANA_LINE(raw)) continue;
+    // "You may cast this card from your graveyard (as long as you control a Zombie)." (mana.js altCostsFor)
+    { const cg = !spell && /^You may cast this card from your graveyard(?: as long as you control an? ([A-Z][a-z]+|artifact|creature|enchantment))?\.$/.exec(stripReminder(raw).trim());
+      if (cg) { script.castFromGraveyard = cg[1] ? { ifControl: /^[a-z]/.test(cg[1]) ? `${cg[1]}.you` : `permanent.you.${cg[1]}` } : {}; did = true; continue; } }
     let line = stripReminder(raw).replace(/^(?:Converge|Threshold|Delirium|Hellbent|Morbid|Metalcraft|Ferocious|Spell mastery|Formidable|Revolt|Fateful hour|Coven|Corrupted|Domain|Adamant|Undergrowth|Lieutenant) — /, '').split(name).join('~');
     if (short.length > 3 && short !== name) line = line.split(short).join('~');
     // a legendary card goes by its first name ("Legolas Greenleaf": "Legolas can't be blocked…")
     if (first) line = line.replace(new RegExp(`\\b${first}\\b`, 'g'), '~');
     line = line.replace(selfWords, '~').replace(/\bput (?:it|that card) onto\b/, 'put it onto');
+    // a legendary character goes by "he" or "she" ("When Momo enters, he deals 4 damage …", "put a +1/+1 counter on him")
+    if (/\bLegendary\b.*\bCreature\b/.test(type) && /~/.test(line)) line = line.replace(/\b(?:he|she) (deals|gets|gains|can't|has|fights|explores)\b/g, 'it $1').replace(/\b(on|from|untap|tap|exile|return) (?:him|her)\b/g, '$1 ~').replace(/\b(?:his|her) (power|toughness)\b/g, "~'s $1");
     if (!line) continue;
     let m;
     // Kicker and multikicker: paid as it's cast (mana.js kickerOf); what it does is in the other lines.
@@ -1738,7 +1746,7 @@ function draftScriptX(card) {
     if (/^(?:This spell|~) can't be countered\.$/.test(line)) { script.uncounterable = true; did = true; continue; }
     // blocking rules read from the text in combat (combat.js evasion, cantBlock, declareBlockers)
     if (!spell && /^(?:~ can't be blocked by creatures with power \d+ or (?:less|greater)|Creatures with power less than (?:~|this creature)'s power can't block it|~ can't be blocked except by three or more creatures|~ can't block unless you control an? [A-Z][a-z]+(?: or (?:an? )?[A-Z][a-z]+)?)\.$/.test(line)) { did = true; continue; }
-    if (!spell && (m = /^~ enters with an? (charge|\+1\/\+1) counter on (?:it|him|her|them) for each time (?:it|he|she|they) (?:was|were) kicked\.$/.exec(line))) { (script.entersWith ||= {})[m[1]] = 'kicked'; did = true; continue; }
+    if (!spell && (m = /^~ enters with an? (charge|\+1\/\+1) counter on (?:it|him|her|them|~) for each time (?:it|he|she|they) (?:was|were) kicked\.$/.exec(line))) { (script.entersWith ||= {})[m[1]] = 'kicked'; did = true; continue; }
     // "If this creature was kicked, it enters with two +1/+1 counters on it and with first strike." (Academy Drake, Benalish Lancer)
     if (!spell && (m = new RegExp(`^If (?:~|this creature) was kicked, (?:it|~) enters with ${N} ((?:[+-]\\d\\/[+-]\\d)|[a-z]+) counters? on it(?: and with ([a-z ,]+))?\\.$`).exec(line))) {
       const kws = m[3] ? m[3].split(/,? and |, /).filter(Boolean) : [];
