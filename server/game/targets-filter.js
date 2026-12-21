@@ -266,6 +266,7 @@ export function countOf(game, spec, ctx = {}) {
   if (spec === 'lifeGainedThisTurn') { const p = game.playerById(ctx.controller); return p ? (p.lifeGainedThisTurn || 0) + Math.max(0, p.lastLife != null ? p.life - p.lastLife : 0) : 0; } // (+ what was gained since the last check: Fortifying Draught) // "the amount of life you gained this turn"
   // "its power" in a leaves-the-battlefield trigger: as it last was
   if (spec === 'eventPower') { const s = ctx.event?.snap; return s ? Math.max(0, characteristics(game, s).power ?? 0) : 0; }
+  if (spec === 'eventToughness') { const s = ctx.event?.snap; return s ? Math.max(0, characteristics(game, s).toughness ?? 0) : 0; }
   if (spec === 'paidX') return game.objects.get(ctx.stackUid)?.resolving?.paidX || 0; // "pay {X}… If you do, draw X cards"
   // amass "When you do": the amassed Army's power (Foray of Orcs, Grishnákh)
   if (spec === 'armyPower') { const u = game.objects.get(ctx.stackUid)?.amassed; const a = u && game.objects.get(u); return a?.zone === 'battlefield' ? Math.max(0, live(game, a).power || 0) : 0; }

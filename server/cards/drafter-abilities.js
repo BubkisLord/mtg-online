@@ -72,6 +72,12 @@ export function abilityStatic(line) {
   }
   // "This creature can't be blocked as long as defending player controls the most creatures or is tied for the most." (Hooded Horror)
   if (/^(?:This creature|~) can't be blocked as long as defending player controls the most creatures or is tied for the most\.$/.test(line)) return [{ blockerCant: 'creature', filter: 'creature.self', ifDefenderMost: true, why: "can't be blocked while its defender has the most creatures" }];
+  // "This creature can't be blocked by artifact creatures." (Argothian Pixies), "… by Walls." (Juggernaut), "… by creatures
+  // with flying.": a blocker of that kind can't block it
+  if ((m = /^(?:This creature|~) can't be blocked by (.+?)\.$/.exec(line)) && !/power|more than|except/.test(m[1])) {
+    const f = /^[A-Z][a-z]+s$/.test(m[1]) ? `creature.${SINGULAR(m[1])}` : filterOf(m[1].replace(/s\b(?= with|$)/, '').replace(/^creatures$/, 'creature'));
+    if (f && /^creature/.test(f)) return [{ blockerCant: f, filter: 'creature.self', why: `can't be blocked by ${m[1]}` }];
+  }
   // "Creatures your opponents control without flying or reach can't block creatures with power 2 or less." (Sidar Kondo)
   if ((m = /^Creatures your opponents control without flying or reach can't block creatures with power (\d+) or less\.$/.exec(line))) return [{ blockerCant: 'creature.notYou.nonflying.nonreach', filter: `creature.powerLe${m[1]}`, why: `can't be blocked by creatures without flying or reach (power ${m[1]} or less)` }];
   // "Nontoken creatures you control have riot." (Rhythm of the Wild): the choice as each enters (triggers.js)
@@ -162,6 +168,13 @@ export function abilityStatic(line) {
   // "Skip your draw step." (Damia, Sage of Stone): turns.js
   if (line === 'Skip your draw step.') return [{ skipDraw: true }];
   // "Creatures your opponents control get -1/-0." (Cumber Stone)
+  // "Noncreature spells cost {1} more to cast." (Thalia), "Artifact and enchantment spells your opponents cast cost {2} more
+  // to cast." (Aura of Silence), "Spells your opponents cast cost {1} more", "Red spells cost {2} more" is by colour: not here
+  if ((m = /^(noncreature |(?:(?:artifact|creature|enchantment|instant|sorcery|planeswalker)(?:,? (?:and|or) (?:artifact|creature|enchantment|instant|sorcery|planeswalker))* )?)spells (your opponents cast )?cost \{(\d)\} more to cast\.$/i.exec(line))) {
+    const kinds = /^noncreature$/i.test(m[1].trim()) ? '!Creature' : m[1].trim().split(/,? (?:and|or) /).filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1).toLowerCase()).join('|');
+    return [m[2] ? { taxOpponentSpells: { spells: kinds, n: Number(m[3]) } } : { taxAllSpells: { spells: kinds, n: Number(m[3]) } }];
+  }
+  if ((m = /^Spells your opponents cast that target (?:this creature|~) cost \{(\d)\} more to cast\.$/.exec(line))) return [{ taxTargetingSelf: Number(m[1]) }]; // Icefall Regent
   // "Red creatures get +1/+1." (Gauntlet of Might), "Nonblack creatures get -1/-1." (Ascendant Evincar): everyone's
   if ((m = /^((?:Non)?(?:white|blue|black|red|green)) creatures get ([+-]\d+)\/([+-]\d+)\.$/i.exec(line))) return [{ anthem: [Number(m[2]), Number(m[3])], filter: `creature.${m[1].toLowerCase()}` }];
   if ((m = /^Creatures your opponents control get ([+-]\d+)\/([+-]\d+)\.$/.exec(line))) return [{ anthem: [Number(m[1]), Number(m[2])], filter: 'creature.notYou' }];

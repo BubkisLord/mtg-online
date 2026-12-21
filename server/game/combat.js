@@ -85,6 +85,9 @@ export function cantBlock(game, o, attacker) {
   if (hasKeyword(game, o, 'cantBlock')) return "it can't block";
   if (attacker && hasKeyword(game, o, 'blockOnlyFlyers') && !hasKeyword(game, attacker, 'flying')) return 'it can block only creatures with flying'; // Ascending Aven
   if (o.lockedBy && game.objects.get(o.lockedBy)?.zone === 'battlefield') return "it can't attack or block";
+  // "This creature can't block creatures with power 2 or greater." (Brassclaw Orcs): { cantBlockFilter }
+  const cbf = scriptOf(game, o)?.cantBlockFilter;
+  if (attacker && cbf && matches(game, cbf.filter, attacker, { controller: o.controller, source: o.uid })) return `it can't block ${cbf.label}`;
   const cb = o.cantBlockUntil; // "Until your next turn, those creatures can't block"
   if (cb) return "it can't block until its taunter's next turn";
   // "This creature can't block unless you control a Goblin or Orc." (Olog-hai Crusher)

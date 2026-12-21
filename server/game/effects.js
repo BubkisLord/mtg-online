@@ -128,6 +128,8 @@ function who(game, ctx, to) {
     case 'eventObject': { const s = game.objects.get(ctx.event?.subject ?? ctx.event?.uid); return s && s.zone === 'battlefield' ? [s] : []; }
     // what the source is attached to ("equipped creature gets +1/+1 until end of turn")
     case 'eventBlocker': { const s = game.objects.get(ctx.event?.blocker); return s && s.zone === 'battlefield' ? [s] : []; } // Flanking: the creature blocking it
+    // "that creature" after "blocks or becomes blocked by a creature": the other creature in the block (Ashmouth Hound)
+    case 'eventOpponentCreature': { const u = ctx.event?.blocker && ctx.event.blocker !== ctx.source ? ctx.event.blocker : ctx.event?.attacker; const s = u && game.objects.get(u); return s && s.zone === 'battlefield' && s.uid !== ctx.source ? [s] : []; }
     case 'attached': { const s = game.objects.get(game.objects.get(ctx.source)?.attachedTo); return s && s.zone === 'battlefield' ? [s] : []; }
     case 'target': return ctx.targets.filter((t) => t != null);
     // a two-target part's first or second target
