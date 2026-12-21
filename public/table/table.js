@@ -6,7 +6,7 @@
 // Rendering is keyed: every visible object has one node per uid (ctx.nodes) that is moved, not
 // rebuilt; plates, piles and panels re-render only the parts whose content changed.
 import { renderCard } from '../card-frame.js';
-import { h, esc, readSettings, keyName, keyLabel, store, cardOf, isLand, isPermanentCard, isCreature, isCreatureObj, objType, typeOf, cantAttackReason, effectivePT, cardName, playerColour, initials, ICON, manaPipHTML, cardBack, STEPS, STEP_LABEL, COLORS, COLOR_NAME, plural, clamp } from './util.js';
+import { h, esc, readSettings, keyName, keyLabel, store, cardOf, isLand, isPermanentCard, isCreature, isCreatureObj, objType, typeOf, cantAttackReason, effectivePT, cardName, playerColour, initials, ICON, manaPipHTML, cardBack, STEPS, STEP_LABEL, COLORS, COLOR_NAME, plural, clamp, printedPT, gainedKeywords } from './util.js';
 import { makeObjNode, fillObjNode, cardEl } from './cards.js';
 import { onTokenArt } from '../token-art.js';
 import { makeUI } from './ui.js';
@@ -196,7 +196,10 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     if (shown && ctx.preview?.openPreview) {
       // a permanent's preview shows its loyalty now, in the shield
       const live = shown && obj.counters?.loyalty != null && ctx.state.zones?.battlefield?.includes(uid) ? { ...shown, loyalty: obj.counters.loyalty } : shown;
-      ctx.preview.openPreview(live, { anchor, face: obj.face || 0, actions });
+      // and what it is now: live P/T and abilities, and every effect on it with where it came from
+      const onBf = ctx.state.zones?.battlefield?.includes(uid) && !obj.faceDown;
+      const now = onBf && obj.live ? { power: obj.live.power, toughness: obj.live.toughness, printed: printedPT(shown, obj.face || 0), keywords: obj.live.keywords || [], gained: gainedKeywords(shown, obj) } : null;
+      ctx.preview.openPreview(live, { anchor, face: obj.face || 0, actions, effects: onBf ? obj.effects : null, now });
       return;
     }
     if (!actions.length && !shown) return;

@@ -68,6 +68,7 @@ export function getCardByName(name) {
 // Tokens without art borrow a real token printing's (token-art.js, shared with the table).
 export { findTokenCard, withTokenArt } from './token-art.js';
 import { findTokenCard, withTokenArt } from './token-art.js';
+import { effectTone } from './effects-text.js';
 
 // Seed the cache with cards the caller already has (e.g. state.cards from the server): { ref: card }.
 export function primeCards(cards) {
@@ -257,6 +258,33 @@ function scriptingNote(card) {
   return el;
 }
 
+// "Now 5/5, flying (gained)" and one row per effect on the permanent: what it does (keywords open the
+// glossary), which card it came from (opens that card) and how long it lasts.
+const FX_KIND = { pump: 'P/T', anthem: 'P/T', counter: 'Counters', keyword: 'Ability', lose: 'Lost', control: 'Control', copy: 'Copy', pt: 'P/T', type: 'Type', shield: 'Shield', goad: 'Goad' };
+function effectsBlock(effects, now) {
+  const list = effects || [];
+  const gained = now?.gained || [];
+  const ptNow = now && now.power != null ? `${now.power}/${now.toughness}` : '';
+  const ptWas = now?.printed ? `${now.printed[0]}/${now.printed[1]}` : '';
+  if (!list.length && !gained.length && !(ptNow && ptWas && ptNow !== ptWas)) return null;
+  const el = document.createElement('div');
+  el.className = 'pv-effects';
+  const kws = (now?.keywords || []).map((k) => `${linkTerms(k)}${gained.includes(String(k).toLowerCase()) ? '<i class="pv-fx-gained" title="Gained on the battlefield">gained</i>' : ''}`);
+  const head = [ptNow && `<b class="pv-fx-pt${ptWas && ptNow !== ptWas ? (now.power + now.toughness >= now.printed[0] + now.printed[1] ? ' up' : ' down') : ''}"${ptWas && ptNow !== ptWas ? ` title="Printed ${esc(ptWas)}"` : ''}>${esc(ptNow)}</b>`, kws.join(', ')].filter(Boolean).join(' · ');
+  el.innerHTML = `<div class="pv-fx-head"><span>Now</span>${head || '<i>as printed</i>'}</div>`
+    + (list.length ? `<ul class="pv-fx-list">${list.map((e, i) => `<li class="pv-fx ${effectTone(e) || 'flat'}"><span class="pv-fx-kind">${esc(FX_KIND[e.kind] || 'Effect')}</span><span class="pv-fx-text">${e.kind === 'keyword' ? linkTerms(e.text[0].toUpperCase() + e.text.slice(1)) : symbolsHTML(e.text)}${e.times > 1 ? ` <b>×${e.times}</b>` : ''}</span>${e.from || e.until ? `<span class="pv-fx-meta">${e.from ? `from ${/emblem|counter$/.test(e.from) ? esc(e.from) : `<button type="button" class="pv-fx-src" data-i="${i}" title="Preview ${esc(e.from)}">${esc(e.from)}</button>`}` : ''}${e.from && e.until ? ' · ' : ''}${e.until ? `until ${esc(e.until)}` : ''}</span>` : ''}</li>`).join('')}</ul>` : '');
+  for (const b of el.querySelectorAll('.pv-fx-src')) {
+    b.addEventListener('click', async () => {
+      const name = list[Number(b.dataset.i)]?.from?.replace(/ \(.*\)$/, '').replace(/ token$/, '');
+      b.classList.add('pv-busy');
+      const c = await getCardByName(name) || await findTokenCard({ name });
+      b.classList.remove('pv-busy');
+      if (c) openPreview(c, { from: b }); else { b.disabled = true; b.title = `${name} is not in the card index`; }
+    });
+  }
+  return el;
+}
+
 // What a related card's preview can do at the table (a token: "Create", "Amass Orcs 2"). The table
 // sets this while it is mounted: fn({ card, parent, component, name }) -> actions.
 let relatedActions = null;
@@ -269,7 +297,7 @@ let artFor = null;
 export function setArtChoices(fn) { artFor = fn || null; }
 const PALETTE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 0 0 0 18c1.1 0 1.8-.8 1.8-1.7 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-1 .8-1.7 1.8-1.7H17a4 4 0 0 0 4-4C21 6.6 17 3 12 3Z"/><circle cx="7.5" cy="11" r="1.2" fill="currentColor"/><circle cx="10" cy="7" r="1.2" fill="currentColor"/><circle cx="14.5" cy="7" r="1.2" fill="currentColor"/><circle cx="17" cy="11" r="1.2" fill="currentColor"/></svg>';
 
-export async function openPreview(card, { anchor, face = 0, actions = [], from } = {}) {
+export async function openPreview(card, { anchor, face = 0, actions = [], from, effects = null, now = null } = {}) {
   if (typeof card === 'string') card = await getCardData(card);
   if (!card) return null;
   const key = `card:${card.id || card.name}`;
@@ -344,6 +372,9 @@ export async function openPreview(card, { anchor, face = 0, actions = [], from }
   // how much of it the table runs (kept off the cards themselves, so the board stays clean)
   const sc = scriptingNote(card);
   if (sc) under.prepend(sc);
+  // a permanent on the table: what it is now and every effect changing it, with where each came from
+  const fx = effectsBlock(effects, now);
+  if (fx) under.prepend(fx);
   // action strip (sandbox tools from the table)
   if (p.actions.length) under.append(actionStrip(p, title));
   if (!under.childElementCount) under.remove();

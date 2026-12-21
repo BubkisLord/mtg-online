@@ -104,6 +104,16 @@ const shielded = (game, ctx, pid) => pid !== ctx.controller && allStatics(game).
 const objOf = (game, t) => (typeof t === 'string' ? game.objects.get(t) : t);
 
 // The objects or players an effect acts on.
+// Where an until-end-of-turn effect came from, kept beside it (o.temp.from) so the table can say why a
+// creature is bigger or has flying (layers.js explainEffects). Cleared with the rest of o.temp.
+function sourceName(game, ctx) {
+  const s = ctx?.source && game.objects.get(ctx.source);
+  return s ? game.cardName(s) : null;
+}
+function noteSource(game, o, ctx, entry) {
+  const from = sourceName(game, ctx);
+  if (from) (o.temp.from ||= []).push({ ...entry, from });
+}
 function who(game, ctx, to) {
   if (String(to).startsWith('pids:')) return String(to).slice(5).split(',').filter(Boolean); // a set worked out by the effect (Plaguecrafter)
   // "each opponent dealt combat damage this game by a creature named …" (Gollum, Obsessed Stalker)
@@ -665,7 +675,8 @@ export const EFFECTS = {
   // your next turn begins (turns.js) and read by combat.js and layers.js.
   untilYourTurn(game, ctx, spec, eff) {
     const list = who(game, ctx, eff.to).map((t) => objOf(game, t)).filter((o) => o?.zone === 'battlefield');
-    for (const o of list) (o.untilTurn ||= []).push({ pid: ctx.controller, ...spec });
+    const from = sourceName(game, ctx);
+    for (const o of list) (o.untilTurn ||= []).push({ pid: ctx.controller, ...spec, ...(from && { from }) });
     const what = spec.cantAttack ? "can't attack" : spec.tripleToOpponents ? 'deals triple combat damage to opponents' : spec.pump ? `gets ${spec.pump[0] >= 0 ? '+' : ''}${spec.pump[0]}/${spec.pump[1] >= 0 ? '+' : ''}${spec.pump[1]}` : 'is affected';
     return list.length ? `${list.map((o) => game.cardName(o)).join(', ')} ${what} until ${game.playerName(ctx.controller)}'s next turn` : null;
   },
@@ -1102,6 +1113,7 @@ export const EFFECTS = {
       const o = objOf(game, t);
       if (!o || o.zone !== 'battlefield') continue;
       (o.temp.pump ||= []).push([dp, dt]);
+      noteSource(game, o, ctx, { pump: [dp, dt] });
       out.push(`${game.cardName(o)} gets ${dp >= 0 ? '+' : ''}${dp}/${dt >= 0 ? '+' : ''}${dt} until end of turn`);
     }
     return out.join(', ') || null;
@@ -1377,6 +1389,7 @@ export const EFFECTS = {
       const o = objOf(game, t);
       if (!o || o.zone !== 'battlefield') continue;
       o.temp.keywords = [...new Set([...(o.temp.keywords || []), k])];
+      noteSource(game, o, ctx, { keyword: k });
       out.push(k === 'unblockable' ? `${game.cardName(o)} can't be blocked this turn` : `${game.cardName(o)} gains ${k} until end of turn`);
     }
     return out.join(', ') || null;

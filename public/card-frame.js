@@ -216,10 +216,13 @@ function kwRowHTML(card, f) {
   const have = new Set([...(card.keywords || [])].map((k) => k.toLowerCase()));
   // the face's own text decides on double-faced cards
   const text = (f.text || '').toLowerCase();
+  // keywords it gained on the battlefield (card.grantedKeywords, from the table) come first and glow
+  const gained = new Set((card.grantedKeywords || []).map((k) => String(k).toLowerCase()));
   const list = KW_ORDER.filter((k) => have.has(k) && (f.face == null || card.liveKeywords || new RegExp(`\\b${k}\\b`).test(text)))
-    .filter((k) => !(k === 'first strike' && have.has('double strike'))).slice(0, f.pt || f.loyalty != null || f.defense != null ? 3 : 4);
+    .filter((k) => !(k === 'first strike' && have.has('double strike')))
+    .sort((x, y) => gained.has(y) - gained.has(x)).slice(0, f.pt || f.loyalty != null || f.defense != null ? 3 : 4);
   if (!list.length) return '';
-  return `<div class="cf-kwrow">${list.map((k) => `<span class="kwi" title="${esc(k[0].toUpperCase() + k.slice(1))}"><svg viewBox="0 0 24 24"><path d="${KW_ICONS[k]}" fill-rule="evenodd"/></svg></span>`).join('')}</div>`;
+  return `<div class="cf-kwrow">${list.map((k) => `<span class="kwi${gained.has(k) ? ' gained' : ''}" data-kw="${esc(k)}" title="${esc(k[0].toUpperCase() + k.slice(1))}${gained.has(k) ? ' (gained)' : ''}"><svg viewBox="0 0 24 24"><path d="${KW_ICONS[k]}" fill-rule="evenodd"/></svg></span>`).join('')}</div>`;
 }
 
 // Double-faced indicator in the title bar: sun on the front, moon on the back.
