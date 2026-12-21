@@ -459,6 +459,12 @@ function collectNow(game, ev, memo) {
   if (ev.type === 'combatDamageDealt') each('watchedDealsCombatDamage', (x, t) => (t.uids || []).includes(ev.uid));
   // "Whenever that creature deals damage this turn" (Niko Aris +1): combat or not (effects.js records noncombat damage while one is watched)
   if (ev.type === 'combatDamageDealt' || ev.type === 'damageDealt') each('watchedDealsDamage', (x, t) => (t.uids || []).includes(ev.uid));
+  // "Whenever this creature deals damage, you gain that much life." (Exalted Angel), "Whenever enchanted creature deals
+  // damage, …" (Spirit Link): the amount is ev.n
+  if ((ev.type === 'combatDamageDealt' || ev.type === 'damageDealt') && ev.n > 0) {
+    each('dealsDamage', (x) => x.uid === ev.uid);
+    each('attachedDealsDamage', (x) => x.attachedTo === ev.uid);
+  }
   // "Whenever one or more creatures you control deal combat damage to a player this turn" (Jace, Cunning Castaway)
   // "Whenever your opponents are dealt combat damage, if any of that damage was dealt by a Warrior" (Mindblade Render): once per damage step
   if (ev.type === 'combatDamageHits') each('opponentsHitBy', (x, t) => ev.hits.some((h) => h.player !== x.controller && (!t.filter || (h.snap && matches(game, t.filter, h.snap, { controller: x.controller, source: x.uid })))));
@@ -475,6 +481,7 @@ function collectNow(game, ev, memo) {
     // "When this token becomes the target of a spell, sacrifice it." (Jace, Cunning Castaway's Illusion)
     const tg = game.objects.get(ev.uid), sp = ev.spell && game.objects.get(ev.spell);
     if (tg && tg.zone === 'battlefield' && sp && !sp.ability) for (const t of triggersOf(game, tg)) if (t.on === 'becomesTargetOfSpell') add(tg.uid, tg.card, tg.controller, t, ev);
+    if (tg && tg.zone === 'battlefield' && sp) for (const t of triggersOf(game, tg)) if (t.on === 'becomesTarget') add(tg.uid, tg.card, tg.controller, t, ev); // "… of a spell or ability
     // Ward: whenever this becomes the target of a spell or ability an opponent controls.
     const o = game.objects.get(ev.uid);
     if (o && o.zone === 'battlefield' && ev.by !== o.controller) {

@@ -157,6 +157,9 @@ export function abilityStatic(line) {
   if ((m = /^Activated abilities of (creatures|artifacts|artifacts and creatures|nonland permanents) your opponents control can't be activated\.$/.exec(line))) return [{ grant: ['noActivate'], filter: `${{ creatures: 'creature', artifacts: 'artifact', 'artifacts and creatures': 'artifact|creature', 'nonland permanents': 'permanent.nonland' }[m[1]]}.notYou` }];
   // "Your opponents can't cast spells during your turn." (Dragonlord Dromoka)
   if (line === "Your opponents can't cast spells during your turn.") return [{ opponentsNoCastYourTurn: true }];
+  // "You control enchanted creature." (Mind Control, Control Magic): as the Aura enters, its controller takes the creature
+  // for as long as they control the Aura (zones.js setController's link: it goes back when the Aura leaves or changes hands)
+  if (/^You control enchanted (creature|permanent|artifact|land)\.$/.test(line)) return { triggers: [{ on: 'etb', do: [{ gainControl: 'source', to: 'attached' }], text: 'You control enchanted creature.' }] };
   // "This creature can block only creatures with flying." (Ascending Aven): combat.js cantBlock
   if (/^(?:~|This creature) can block only creatures with flying\.$/.test(line)) return [{ grant: ['blockOnlyFlyers'], filter: 'creature.self' }];
   // "This creature can't be blocked by more than one creature." (Charging Rhino): combat.js declareBlockers
@@ -409,6 +412,17 @@ export function abilitySentence(s, ctx = {}) {
     const t = /^(?:any target|target .+)$/i.test(m[2]) ? targetPhrase(m[2]) : null;
     return t ? { target: t, effects: [{ preventNext: n, to: 'target' }] } : null;
   }
+  // "Search your library for a Rebel permanent card with mana value 3 or less, put it onto the battlefield, then shuffle."
+  // (the Rebel and Mercenary searchers), "… for a Goblin creature card, reveal it, put it into your hand …"
+  if ((m = /^search your library for an? (?:([A-Z][a-z]+) )?(creature|artifact|enchantment|permanent|land|instant|sorcery) card(?: with mana value (\d+) or less)?, (?:reveal it, )?put (?:it|that card) (onto the battlefield( tapped)?|into your hand), then shuffle$/i.exec(s)) && (m[1] || m[2] !== 'permanent')) {
+    const type = [m[1], m[2] !== 'permanent' ? m[2][0].toUpperCase() + m[2].slice(1) : null].filter(Boolean).join(' ');
+    return { effects: [{ search: { type, ...(m[3] && { mvLe: Number(m[3]) }), to: /battlefield/.test(m[4]) ? 'battlefield' : 'hand', ...(m[5] && { tapped: true }) } }] };
+  }
+  // "When this creature becomes the target of a spell or ability, sacrifice it." (Illusions)
+  if (/^sacrifice it$/i.test(s) && (ctx.it ?? 'self') === 'self' && ctx.on?.some((o) => /^becomesTarget/.test(o))) return { effects: [{ sacrifice: 'self' }] };
+  // "At the beginning of your upkeep, sacrifice this creature unless you pay {G}{G}." (Darba, Child of Gaea), "When this
+  // land enters, sacrifice it unless you pay {1}." (Archway Commons): asked as it resolves (effects.js mayPay)
+  if ((m = /^sacrifice (?:~|it|this (?:creature|enchantment|artifact|land|Aura|permanent)) unless you pay ((?:\{[0-9WUBRGCS]\})+)$/i.exec(s))) return { effects: [{ mayPay: m[1], mark: 'kept' }, { sacrifice: 'self', ifNotMarked: 'kept' }] };
   // "When this creature enters, sacrifice it unless {U} was spent to cast it." (Azorius Herald, Patagia Viper)
   if ((m = /^sacrifice (?:it|~|this creature) unless ((?:\{[WUBRG]\})+) was spent to cast it$/i.exec(s))) return { effects: [{ sacrifice: 'self', onlyIf: { ability: { not: { ability: { colorsPaid: m[1].replace(/[{}]/g, '') } } } } }] };
   // "If it's a Warrior, you may attach an Equipment you control to it." (Resolute Strike), "You may attach an Equipment you

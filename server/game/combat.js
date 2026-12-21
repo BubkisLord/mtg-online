@@ -243,7 +243,7 @@ export function autoDamage(game) {
   const muted = (src) => pacified(game, src) || !!src.temp?.noCombatDamage || (!!only && !new RegExp(`\\b${only}\\b`).test(characteristics(game, src).type));
   const dealt = (src, n) => {
     if (n > 0 && kw.get(src.uid).has('lifelink')) out.lifelink[src.controller] = (out.lifelink[src.controller] || 0) + n;
-    if (n > 0 && !(out.dealers ||= []).some((d) => d.uid === src.uid)) out.dealers.push({ uid: src.uid, controller: src.controller }); // "whenever it deals combat damage" (Tamiyo, Field Researcher)
+    if (n > 0) { const d = (out.dealers ||= []).find((x) => x.uid === src.uid); if (d) d.n += n; else out.dealers.push({ uid: src.uid, controller: src.controller, n }); } // "whenever it deals combat damage" (Tamiyo, Field Researcher)
   };
   // "Prevent all combat damage that would be dealt to attacking artifact creatures you control" (Losheel)
   const sheltered = (o) => o.attacking && staticsOf(game, o.controller).some((s) => s.preventCombatToAttacking && matches(game, s.preventCombatToAttacking, o, { controller: o.controller, source: s.source }));
@@ -450,7 +450,7 @@ function applyDamage(game, p, next, { mode, first }) {
       if (t) for (const [cid, n] of Object.entries(by)) t.commanderDamage[cid] = (t.commanderDamage[cid] || 0) + n;
     }
     // "Whenever ~ deals combat damage to a player"; and the monarch passes to whoever hit them
-    for (const d of next.dealers || []) record(game, { type: 'combatDamageDealt', uid: d.uid, controller: d.controller });
+    for (const d of next.dealers || []) record(game, { type: 'combatDamageDealt', uid: d.uid, controller: d.controller, n: d.n });
     // a creature dealt damage to a player or planeswalker (Vraska, Swarm's Eminence; her Assassin)
     for (const h of next.hits || []) record(game, { type: 'creatureHits', ...h });
     // "Whenever one or more creatures you control deal combat damage to a player" (Jace, Cunning Castaway): once per controller

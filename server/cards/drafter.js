@@ -955,7 +955,14 @@ function triggerOn0(words) {
   const w = words.replace(/^[A-Z][A-Za-z' ]+ — /, '');
   if (FIXED[w]) return [{ on: FIXED[w] }];
   // "Whenever ~ becomes blocked", "Whenever ~ blocks or becomes blocked" (once, at its first blocker: triggers.js)
+  // "Whenever this creature deals damage, …" (Exalted Angel), "Whenever enchanted (equipped) creature deals damage, …" (Spirit Link)
+  if (/^Whenever (?:~|this creature) deals damage$/.test(w)) return [{ on: 'dealsDamage' }];
+  if (/^Whenever (?:enchanted|equipped) creature deals damage$/.test(w)) return [{ on: 'attachedDealsDamage' }];
+  // "When this creature becomes the target of a spell or ability, sacrifice it." (Gossamer Phantasm, the Illusions)
+  if (/^When(?:ever)? (?:~|this (?:creature|permanent)) becomes the target of a spell or ability$/.test(w)) return [{ on: 'becomesTarget' }];
+  if (/^When(?:ever)? (?:~|this (?:creature|permanent)) becomes the target of a spell$/.test(w)) return [{ on: 'becomesTargetOfSpell' }];
   if (/^Whenever (?:~|this creature) becomes blocked$/.test(w)) return [{ on: 'becomesBlocked' }];
+  if (/^Whenever (?:~|this creature) blocks$/.test(w)) return [{ on: 'blocks' }]; // Giant Badger
   if (/^Whenever (?:~|this creature) blocks or becomes blocked$/.test(w)) return [{ on: 'blocks' }, { on: 'becomesBlocked' }];
   // Exalted's own words: "Whenever a creature you control attacks alone"
   if (w === 'Whenever a creature you control attacks alone') return [{ on: 'creatureYouControlAttacks', if: { attackedAlone: true } }];
@@ -1842,7 +1849,7 @@ function draftScriptX(card) {
     if (!spell && (m = grantedLine(line, name))) { (script.static ||= []).push(...m); did = true; continue; }
     if (!spell && (m = staticLine(line))) { (script.static ||= []).push(...m); did = true; continue; }
     if (!spell && (m = activatedLine(line, name))) { (script.activated ||= []).push(m); did = true; continue; }
-    if (!spell && !TRIGGER.test(line) && (m = abilityStatic(line))) { if (m.script) Object.assign(script, m.script); else (script.static ||= []).push(...m); did = true; continue; } // drafter-abilities.js
+    if (!spell && !TRIGGER.test(line) && (m = abilityStatic(line))) { if (m.script) Object.assign(script, m.script); else if (m.triggers) (script.triggers ||= []).push(...m.triggers); else (script.static ||= []).push(...m); did = true; continue; } // drafter-abilities.js
     if (!spell && !TRIGGER.test(line) && (m = abilityActivated(line, name))) { (script.activated ||= []).push(m); did = true; continue; }
     // lane B (drafter-triggers.js): "When you cycle this card, …" (added to the cycling ability)
     if (!spell && !script.cycled && (m = cycledLine(line))) { script.cycled = m; did = true; continue; }

@@ -239,8 +239,9 @@ function noteDealt(game, src, n) {
   if (!src) return;
   const turn = game.turn?.number ?? 0;
   src.dealt = src.dealt?.turn === turn ? { turn, n: src.dealt.n + n } : { turn, n };
-  // noncombat damage, for "whenever that creature deals damage this turn" (Niko Aris +1), while one watches
-  if (src.uid && game.players.some((p) => (p.emblems || []).some((e) => (e.triggers || []).some((t) => t.on === 'watchedDealsDamage' && (t.uids || []).includes(src.uid))))) record(game, { type: 'damageDealt', uid: src.uid, controller: src.controller });
+  // noncombat damage, for "whenever that creature deals damage this turn" (Niko Aris +1) and "Whenever this creature deals
+  // damage, you gain that much life" (triggers.js dealsDamage)
+  if (src.uid) record(game, { type: 'damageDealt', uid: src.uid, controller: src.controller, n });
 }
 // "Whenever a creature you control with deathtouch deals damage to a player or planeswalker" (Vraska,
 // Swarm's Eminence), "Whenever this token deals damage to a planeswalker": noncombat damage by a creature
@@ -2618,7 +2619,8 @@ function runSteps(game, ctx, key, build) {
     const { eff, extra } = st.steps[st.i];
     if (eff.onlyIf && !checkIf(game, eff.onlyIf, { ...ctx, ...extra })) continue;
     if (eff.ifMarked && !r.marks?.[eff.ifMarked]) continue; // "If you do" inside a step list (a Curse's "that attacking player may …")
-    const kind = Object.keys(eff).find((k) => !['to', 'mark', 'ifMarked', 'onlyIf'].includes(k));
+    if (eff.ifNotMarked && r.marks?.[eff.ifNotMarked]) continue; // "sacrifice it unless you pay": only when it wasn't paid
+    const kind = Object.keys(eff).find((k) => !['to', 'mark', 'ifMarked', 'ifNotMarked', 'onlyIf'].includes(k));
     if (!EFFECTS[kind]) throw new Error(`Unknown effect ${kind} in ${ctx.name}`);
     const ectx = { ...ctx, ...extra, answer };
     const e = withAmounts(game, eff, ectx);
@@ -2692,8 +2694,9 @@ export function resolveScripted(game, o, script, spellName, { ask }) {
       for (; r.eff < (p.do || []).length; r.eff++) {
         const eff = p.do[r.eff];
         if (eff.ifMarked && !r.marks?.[eff.ifMarked]) continue; // "If you do, …": only when it was paid
+        if (eff.ifNotMarked && r.marks?.[eff.ifNotMarked]) continue; // "sacrifice it unless you pay {1}": only when it wasn't
         if (eff.onlyIf && !checkIf(game, eff.onlyIf, ctx)) continue; // "Then if …": checked as it happens
-        const kind = Object.keys(eff).find((k) => !['to', 'mark', 'ifMarked', 'onlyIf'].includes(k));
+        const kind = Object.keys(eff).find((k) => !['to', 'mark', 'ifMarked', 'ifNotMarked', 'onlyIf'].includes(k));
         if (!EFFECTS[kind]) throw new Error(`Unknown effect ${kind} in the script for ${spellName}`);
         // counts ("for each creature you control") are read as the effect happens
         const ts = !p.target ? [] : r.per ? r.per[r.part] || [] : r.targets;
