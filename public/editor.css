@@ -59,6 +59,11 @@
 .ed-error svg { width: 18px; height: 18px; flex: none; }
 
 .ed-dlg .dlg-body { display: grid; gap: 18px; }
+.ed-rulerow { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; align-items: end; }
+.ed-rulerow .full { grid-column: 1 / -1; } .ed-rulerow .field { min-width: 0; }
+.ed-tap { display: flex; align-items: center; gap: 8px; height: 40px; font: 500 14px/1 var(--font-ui); color: var(--text-2); } .ed-tap input { width: 18px; height: 18px; accent-color: var(--brass); }
+.ed-says { margin: 0; padding: 14px 16px; border-left: 3px solid var(--brass); border-radius: 0 var(--r-md) var(--r-md) 0; background: rgba(255, 235, 200, .05); font: 400 17px/1.45 var(--font-text); color: var(--text); --ms: 17px; }
+#eRule { margin-left: auto; }
 .ed-two { display: grid; grid-template-columns: 1fr auto; gap: 14px; }
 .ed-accent input { width: 64px; height: 38px; padding: 3px; border: 1px solid var(--line-2); border-radius: var(--r-md); background: none; cursor: pointer; }
 .ed-icons { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }

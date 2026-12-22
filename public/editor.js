@@ -6,6 +6,7 @@ import { esc, icon, dialog, sym } from './settings.js';
 import { renderCard, symbolsHTML } from './card-frame.js';
 import { SET_ICONS, setIconSvg } from './set-icons.js';
 import { hintText } from './reviews.js';
+import { whenFor, whatFor, atFor, ruleText, KEYWORDS, TOKEN_COLORS } from './rule-builder.js';
 import { openCropper } from './art-crop.js';
 
 const $ = (id) => document.getElementById(id);
@@ -125,6 +126,51 @@ function newSet() {
   name.focus();
 }
 
+// "Add a rule": menus that write a line of rules text the table is sure to read (rule-builder.js)
+const last = { when: 'enters', what: 'draw', n: 1, at: '', cost: '{1}', tap: true, keyword: 'Flying', token: { p: 1, t: 1, color: 'white', kind: 'Soldier' } };
+function addRule() {
+  const type = E.form.type, r = last;
+  const d = dialog({ title: 'Add a rule', cls: 'ed-dlg ed-rule', body: '<div class="ed-rulerow"></div><blockquote class="ed-says" aria-live="polite"></blockquote>',
+    foot: `<button class="btn ghost" data-close>Cancel</button><button class="btn primary" id="rbGo">${icon('plus')}Add it</button>` });
+  const row = d.el.querySelector('.ed-rulerow'), says = d.el.querySelector('.ed-says');
+  const pick = (key, label, list, value, cls = '') => `<label class="field ${cls}"><span>${label}</span><select class="input" data-r="${key}">${list.map(([v, l]) => `<option value="${esc(v)}"${v === value ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label>`;
+  const num = (key, label, value, max, min = 0) => `<label class="field"><span>${label}</span><input class="input" type="number" data-r="${key}" min="${min}" max="${max}" value="${value}"></label>`;
+  const line = () => ruleText(r, { type, name: E.form.name });
+  const say = () => { says.innerHTML = symbolsHTML(line()); };
+  const draw = () => {
+    const whens = whenFor(type), whats = whatFor(type), what = whats.find((w) => w.id === r.what) || whats[0], ats = atFor(what, type);
+    r.what = what.id;
+    if (!whens.some((w) => w.id === r.when)) r.when = whens[0].id;
+    if (ats.length && !ats.some(([v]) => v === r.at)) r.at = ats[0][0];
+    const when = whens.find((w) => w.id === r.when);
+    row.innerHTML = [
+      what.keyword || whens.length < 2 ? '' : pick('when', 'When', whens.map((w) => [w.id, w.label]), r.when, 'full'),
+      when.cost && !what.keyword ? `<label class="field"><span>Cost</span><input class="input" data-r="cost" maxlength="40" value="${esc(r.cost)}" placeholder="1R" autocomplete="off"></label><label class="ed-tap"><input type="checkbox" data-r="tap"${r.tap ? ' checked' : ''}>Tap it too</label>` : '',
+      pick('what', 'What happens', whats.map((w) => [w.id, w.label]), r.what, 'full'),
+      what.keyword ? pick('keyword', 'Keyword', KEYWORDS.map((k) => [k, k]), r.keyword, 'full') : '',
+      what.n ? num('n', what.n, r.n, 10, 1) : '',
+      ats.length ? pick('at', 'Which', ats, r.at) : '',
+      what.token ? num('token.p', 'Power', r.token.p, 20) + num('token.t', 'Toughness', r.token.t, 20, 1) + pick('token.color', 'Colour', TOKEN_COLORS.map((c) => [c, c[0].toUpperCase() + c.slice(1)]), r.token.color)
+        + `<label class="field full"><span>Kind of creature</span><input class="input" data-r="token.kind" maxlength="30" value="${esc(r.token.kind)}" placeholder="Soldier" autocomplete="off"></label>` : '',
+    ].join('');
+    say();
+  };
+  row.addEventListener('input', (e) => {
+    const [key, sub] = e.target.dataset.r.split('.'), el = e.target;
+    const v = el.type === 'checkbox' ? el.checked : el.type === 'number' ? Math.min(+el.max, Math.max(+el.min, Math.round(+el.value) || 0)) : key === 'cost' ? braces(el.value) : el.value;
+    if (sub) r.token[sub] = v; else r[key] = v;
+    if (key === 'when' || key === 'what') { draw(); row.querySelector(`[data-r="${key}"]`).focus(); } else say();
+  });
+  d.el.querySelector('#rbGo').onclick = () => {
+    const el = $('f-text'), text = el.value.trimEnd(); // keywords go above the rest, as on real cards
+    el.value = r.what === 'keyword' ? [line().replace(/\.$/, ''), text].filter(Boolean).join('\n') : [text, line()].filter(Boolean).join('\n');
+    d.close(); el.focus(); el.dispatchEvent(new Event('input'));
+  };
+  draw();
+}
+// "1R" or "{1}{R}" -> "{1}{R}"
+const braces = (s) => (s.toUpperCase().match(/\{[^}]+\}|\d+|[WUBRGCX]/g) || []).map((x) => (x[0] === '{' ? x : `{${x}}`)).join('');
+
 const keywordRow = (k = {}) => `<div class="ed-kw"><input class="input" data-k="name" maxlength="30" placeholder="Force" aria-label="Keyword" value="${esc(k.name || '')}"><input class="input" data-k="param" maxlength="10" placeholder="N" aria-label="Its number, if it has one" title="Its number, if it has one: Force N" value="${esc(k.param || '')}">
   <input class="input" data-k="glossary" maxlength="600" placeholder="This gets +N/+N while you control another Jedi." aria-label="What it does" value="${esc(k.glossary || '')}"><button type="button" class="icon-btn" data-drop aria-label="Remove this keyword">${icon('x')}</button></div>`;
 function setupSet() {
@@ -196,7 +242,7 @@ function renderForm() {
     <div class="field"><span>Type</span><div class="ed-types" role="group" aria-label="Card types">${['Legendary', ...TYPES].map((x) => `<button type="button" class="chip${t.on.has(x) ? ' on' : ''}" data-type="${x}" aria-pressed="${t.on.has(x)}"${off}>${x}</button>`).join('')}</div></div>
     <div class="ed-top"><label class="field grow"><span>Subtypes</span><input class="input" id="f-sub" maxlength="50" placeholder="Human Jedi" value="${esc(t.sub)}" autocomplete="off"${off}></label>
       ${field('pt', 'Power / toughness', 'maxlength="9" placeholder="2/2"', 'ed-num')}${field('loyalty', 'Loyalty', 'maxlength="3" inputmode="numeric" placeholder="3"', 'ed-num')}${field('defense', 'Defence', 'maxlength="3" inputmode="numeric" placeholder="4"', 'ed-num')}</div>
-    <div class="field"><span class="ed-textlab">Rules text${mine ? `<span class="ed-syms" role="group" aria-label="Symbols">${SYMBOLS.map((s) => `<button type="button" data-sym="${s}" aria-label="Insert ${s}" title="Insert {${s}}">${sym(s, `{${s}}`)}</button>`).join('')}</span>` : ''}</span>
+    <div class="field"><span class="ed-textlab">Rules text${mine ? `<button type="button" class="btn ghost sm" id="eRule">${icon('plus')}Add a rule</button><span class="ed-syms" role="group" aria-label="Symbols">${SYMBOLS.map((s) => `<button type="button" data-sym="${s}" aria-label="Insert ${s}" title="Insert {${s}}">${sym(s, `{${s}}`)}</button>`).join('')}</span>` : ''}</span>
       <textarea class="input ed-text" id="f-text" data-f="text" rows="6" maxlength="1500" aria-label="Rules text" placeholder="Vigilance&#10;When this creature enters, draw a card."${off}>${esc(f.text)}</textarea></div>
     <label class="field"><span>Flavour text</span><textarea class="input ed-flavor" id="f-flavor" data-f="flavor" rows="2" maxlength="400"${off}>${esc(f.flavor)}</textarea></label>
     <div class="ed-top"><div class="field"><span>Rarity</span><div class="seg" role="group" aria-label="Rarity">${RARITY.map(([v, l]) => `<button type="button" data-rarity="${v}" class="${f.rarity === v ? 'on' : ''}" aria-pressed="${f.rarity === v}"${off}>${l}</button>`).join('')}</div></div>
@@ -223,6 +269,7 @@ function renderForm() {
     b.onmousedown = (e) => e.preventDefault(); // the cursor stays in the box being typed in
     b.onclick = () => { const el = $(`f-${target}`); el.focus(); el.setRangeText(`{${b.dataset.sym}}`, el.selectionStart, el.selectionEnd, 'end'); el.dispatchEvent(new Event('input')); };
   }
+  $('eRule').onclick = addRule;
   $('eArt').onchange = (e) => { if (e.target.files[0]) takeArt(e.target.files[0]); e.target.value = ''; };
   $('eNoArt').onclick = () => { const had = art || E.art; clearArt(); if (art) E.art = null; if (had) edited(); artButtons(); };
   artButtons(); kinds();

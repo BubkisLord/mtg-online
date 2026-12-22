@@ -220,6 +220,9 @@ smoke: try {
     await ann.click('#eSave'); await ann.locator('.ed-row.on', { hasText: 'Smoke Puff' }).waitFor();
     await ann.waitForFunction(() => { const i = document.querySelector('#eCard .cf-art img'); return i?.src.includes('/sets/') && i.naturalWidth > 0; }); // the saved art, from the server
     await ann.fill('#f-text', 'Smoke Puff deals 2 damage to any target.'); await ann.locator('.ed-status', { hasText: 'Runs by itself' }).waitFor();
+    await ann.click('#eRule'); await ann.selectOption('[data-r=what]', 'gain'); await ann.fill('[data-r=n]', '3'); await ann.locator('.ed-says', { hasText: 'You gain 3 life.' }).waitFor(); // a rule from the menus
+    if (SHOTS) { await ann.waitForTimeout(400); await ann.screenshot({ path: path.join(SHOTS, 'editor-rule.png') }); }
+    await ann.click('#rbGo'); await ann.locator('#eRuns li', { hasText: 'You gain 3 life.' }).locator('.mark svg').waitFor();
     if (SHOTS) await ann.screenshot({ path: path.join(SHOTS, 'editor.png') });
     await ann.click('#eTry'); await ann.locator('.tb-obj[data-zone=hand]').nth(1).waitFor();
     if (SHOTS) await ann.screenshot({ path: path.join(SHOTS, 'editor-try.png') });
