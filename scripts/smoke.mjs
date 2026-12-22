@@ -371,6 +371,42 @@ smoke: try {
     await cat.keyboard.press('d');
     await cat.getByText('Nothing is done by hand at this table').first().waitFor();
   });
+  await step('the same table on a phone', async () => {
+    const cat = shown, was = cat.viewportSize();
+    await cat.setViewportSize({ width: 844, height: 390 });
+    await railFits(cat);
+    await platesClear(cat, 2);
+    // press and hold a card in hand: it opens, as a right-click does, and letting go doesn't play it
+    const cdp = await cat.context().newCDPSession(cat);
+    await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true });
+    const box = await cat.locator('.tb-handlayer .tb-obj').first().boundingBox();
+    const x = box.x + box.width / 3, y = Math.min(380, box.y + 24);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+    await cat.waitForTimeout(900);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await cat.locator('.pv-panel, .pv-layer .mtg-card').first().waitFor({ timeout: 5000 });
+    await cat.keyboard.press('Escape');
+    await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: false });
+    // upright: no screen is wider than the phone
+    await cat.setViewportSize(was);
+    const dot = shown = await player('dot'); // cat is still in a game, and would be taken back to it
+    await dot.setViewportSize({ width: 390, height: 844 });
+    const fits = async (what) => { const [w, sticks] = await dot.evaluate(() => [document.documentElement.scrollWidth, [...document.querySelectorAll('.screen:not(.hidden) :is(button, input, h1, .panel)')].filter((e) => e.offsetParent && e.getBoundingClientRect().right > innerWidth + 1).map((e) => e.id || e.textContent.trim().slice(0, 20))]); if (w > 391 || sticks.length) throw new Error(`${what} is wider than a phone (${w}px): ${sticks.slice(0, 5).join('; ')}`); };
+    await home(dot);
+    await fits('the main menu');
+    await dot.click('#decksBtn');
+    await dot.locator('.lib-start, .deck-card').first().waitFor();
+    await fits('the deck library');
+    await dot.locator('#decks button', { hasText: 'Tavern' }).click();
+    await dot.click('#builderBtn');
+    await dot.locator('#bq').waitFor();
+    await fits('the deckbuilder');
+    await dot.click('#bBack');
+    await button(dot, 'Create game').click();
+    await dot.locator('#startBtn').waitFor();
+    await fits('the waiting room');
+    if (await dot.locator('#startBtn').evaluate((e) => e.getBoundingClientRect().bottom > innerHeight)) throw new Error('Start is off the screen');
+  });
   let eve, fay;
   await step('pay by hand, and order triggers', async () => {
     eve = shown = await player('eve');

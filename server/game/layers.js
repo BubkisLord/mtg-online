@@ -152,7 +152,17 @@ const losesAbilities = (game, x) => {
 // "gain control of that permanent, it loses all abilities" for as long as the source stays (Opportunistic Dragon): o.lockedBy
 // "Nonbasic lands are Mountains" (Blood Moon), "Enchanted land is an Island" (Spreading Seas): the statics that set a land's
 // type, read straight from the cards; such a land has no abilities of its own but the mana one that comes with the type
-const landSetters = (game) => (game.zones?.battlefield || []).flatMap((u) => { const x = game.objects.get(u); return x && !x.faceDown && !/\bLand\b/.test(typeLineOf(game, x)) ? (baseScript(game, x)?.static || []).filter((s) => s.landBecomes).map((s) => ({ ...s, source: u, controller: x.controller })) : []; });
+const landSetters = (game) => {
+  const read = () => {
+    const out = [];
+    for (const u of game.zones?.battlefield || []) {
+      const x = game.objects.get(u);
+      for (const st of (x && !x.faceDown && baseScript(game, x)?.static) || []) if (st.landBecomes && !/\bLand\b/.test(typeLineOf(game, x))) out.push({ ...st, source: u, controller: x.controller });
+    }
+    return out;
+  };
+  return staticsMemo?.game === game ? (staticsMemo.setters ??= read()) : read(); // once per view
+};
 const LAND_TYPES = /\b(Plains|Island|Swamp|Mountain|Forest|Desert|Gate|Lair|Locus|Cave|Mine|Power-Plant|Tower|Urza's|Sphere|Town|Cloud|Planet)\b/g;
 export const landLineAs = (line, t) => { const [front, back = ''] = String(line).split(/\s+—\s+/); return [front, [t, back.replace(LAND_TYPES, '').trim()].filter(Boolean).join(' ')].join(' — '); };
 const locked = (game, o) => !!o?.lockedBy && game.objects.get(o.lockedBy)?.zone === 'battlefield';

@@ -12,6 +12,7 @@ import { installWiki, WIKI_KEY, closeWiki } from './wiki.js';
 import { LESSONS, lessonsDone } from './lesson-data.js';
 import { tutorialGameDone } from './guide-data.js';
 import { setCustomTerms } from './glossary-data.js';
+import { installLongPress } from './long-press.js';
 
 const $ = (id) => document.getElementById(id);
 window.$ = $; // gamepad.js (a classic script) uses it
@@ -385,10 +386,11 @@ function setupTavern() {
   $('settingsBtn').innerHTML = icon('gear');
   for (const b of document.querySelectorAll('[data-open-settings]')) { b.innerHTML = icon('gear'); b.onclick = () => openSettings(); }
   $('settingsBtn').onclick = () => openSettings();
-  $('logout').innerHTML = `${icon('door')}Log out`;
+  $('logout').innerHTML = `${icon('door')}<span class="lbl">Log out</span>`;
   $('logout').onclick = async () => { await fetch('/api/logout', { method: 'POST' }); window.Session?.set(null); location.replace('/login.html'); };
   // Another player in this tab only: other tabs keep who they are.
-  $('switchUser').innerHTML = `${icon('refresh')}Switch player`;
+  $('switchUser').innerHTML = `${icon('refresh')}<span class="lbl">Switch player</span>`;
+  $('switchUser').ariaLabel = 'Switch player'; $('logout').ariaLabel = 'Log out'; // phones show only the icons
   $('switchUser').onclick = () => location.assign('/login.html?switch=1');
   const name = ME.player?.name || 'Spectator';
   $('whoami').innerHTML = `${avatar(name, { key: ME.player?.id || 'spectator' })}<div><div class="who-name">${esc(name)}</div><div class="who-role">${ME.host ? 'Host' : ME.player ? 'Player' : 'Spectator'}</div></div>`;
@@ -921,6 +923,7 @@ async function loadPreviewHandlers() {
   cardStatus().catch(() => {});
   loadPreviewHandlers();
   loadSetKeywords();
+  installLongPress();
   installWiki();
   connect();
   const replay = new URLSearchParams(location.search).get('replay');

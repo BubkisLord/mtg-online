@@ -49,6 +49,8 @@ test('an X/X token is one token of that size', () => {
 
 test('searches take only what they name; a changeling is every creature type', () => {
   const { g, a } = start(4);
+  // whatever was drawn goes back: both copies of one can be in the opening hand
+  for (const u of [...zone(g, a.id, 'hand')]) if (/^(Gobbo|Shifter|Huge) Test$/.test(names(g, [u])[0])) g.act(a.id, { type: 'move', uid: u, to: 'library', index: 0 });
   cast(g, a, 'Seek Goblin');
   const c = g.choices.find((x) => x.pid === a.id);
   const found = new Set(names(g, c.options.map((o) => o.value).filter((v) => g.objects.has(v))));

@@ -30,7 +30,7 @@ function client(account) {
     const msg = JSON.parse(m);
     if (msg.type === 'joined') c.me = msg.playerId;
     if (msg.type === 'state') c.state = msg.state;
-    if (msg.type === 'error') { c.errors.push(msg.message); console.error(`[${account.id}] ${msg.message}`); }
+    if (msg.type === 'error' && !/pass|respond/i.test(msg.message)) { c.errors.push(msg.message); console.error(`[${account.id}] ${msg.message}`); }
   });
   c.send = (m) => ws.send(JSON.stringify(m));
   c.act = (action) => c.send({ type: 'action', action });
@@ -57,7 +57,10 @@ if (!args.includes('--stay-mulligan')) {
   await sleep(300);
   // play a few turns: each active player plays a land and a cheap spell from hand, then ends the turn
   const turns = Number(opt('--turns', 3));
+  // everyone passes until the stack is empty (a trigger may have gone on it); choices are left to whoever has them
+  const settle = async () => { for (let i = 0; i < 40 && (cs[0].state.zones.stack.length || cs[0].state.priority); i++) { for (const c of cs) if (c.state.priority && c.me !== c.state.priority.by) c.act({ type: 'pass' }); await sleep(150); } };
   for (let t = 0; t < turns; t++) {
+    await settle();
     const s = cs[0].state;
     const active = cs.find((c) => c.me === s.turn.active);
     const hand = active.state.zones.byPlayer[active.me].hand.map((uid) => active.state.objects[uid]);
@@ -66,6 +69,7 @@ if (!args.includes('--stay-mulligan')) {
     if (land) { active.act({ type: 'move', uid: land.uid, to: 'battlefield' }); await sleep(120); }
     const spell = hand.find((o) => o !== land && /Creature|Artifact|Enchantment/.test(typeOf(o)) && (active.state.cards[o.card]?.mv ?? 9) <= Math.ceil((t + 1) / n));
     if (spell) { active.act({ type: 'move', uid: spell.uid, to: 'battlefield', free: true }); await sleep(120); }
+    await settle();
     active.act({ type: 'endTurn' }); await sleep(250);
   }
 }

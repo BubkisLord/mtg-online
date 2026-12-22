@@ -680,6 +680,7 @@
 .tb-stackitem.is-ability .tb-sname { font-style: italic; }
 .tb-choice { display: flex; align-items: center; gap: calc(var(--u) * 8); padding: calc(var(--u) * 6) calc(var(--u) * 8); border-radius: calc(var(--u) * 6); background: rgba(255,255,255,.06); font-size: max(11px, calc(var(--ut) * 12)); }
 .tb-choice[hidden] { display: none; }
+.tb-root .tb-btn[hidden] { display: none; } /* "Choose…" while someone else chooses */
 .tb-choice.mine { background: rgba(180,122,48,.25); box-shadow: inset 0 0 0 1px rgba(236,208,138,.5); }
 .tb-choice .tb-ctext { flex: 1; }
 .tb-dlg-wrap { flex-wrap: wrap; justify-content: flex-start; }
@@ -1114,3 +1115,34 @@
   --pm-art: repeating-linear-gradient(115deg, transparent 0 46px, #e6fff61c 46px 72px, transparent 72px 130px); }
 .mat-starmap { --pm-bg: radial-gradient(ellipse 80% 90% at 55% 40%, #24305c, #0b0f22 90%); --pm-edge: #b9c6ff55; --pm-art-o: .75;
   --pm-art: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='360' height='240' fill='%23dfe6ff' stroke='%23b9c6ff'%3E%3Cg stroke-width='.6' stroke-opacity='.45' fill='none'%3E%3Cpath d='M40 60 92 36 138 74 190 58M138 74 150 128M236 176 280 140 322 168 300 212ZM60 180 104 200'/%3E%3C/g%3E%3Cg stroke='none'%3E%3Ccircle cx='40' cy='60' r='1.8'/%3E%3Ccircle cx='92' cy='36' r='2.4'/%3E%3Ccircle cx='138' cy='74' r='1.8'/%3E%3Ccircle cx='190' cy='58' r='1.5'/%3E%3Ccircle cx='150' cy='128' r='2'/%3E%3Ccircle cx='236' cy='176' r='1.8'/%3E%3Ccircle cx='280' cy='140' r='2.5'/%3E%3Ccircle cx='322' cy='168' r='1.6'/%3E%3Ccircle cx='300' cy='212' r='2'/%3E%3Ccircle cx='60' cy='180' r='1.6'/%3E%3Ccircle cx='104' cy='200' r='2'/%3E%3Ccircle cx='220' cy='26' r='.9'/%3E%3Ccircle cx='330' cy='60' r='1'/%3E%3Ccircle cx='20' cy='130' r='.9'/%3E%3Ccircle cx='190' cy='210' r='.9'/%3E%3C/g%3E%3C/svg%3E"); }
+
+/* ---------- phone-sized screens (table.js applyScale): what can't fit goes; the turn banner still says the step ---------- */
+.tb-small { --lw: max(76px, calc(var(--u) * 158)); --rw: max(124px, calc(var(--u) * 292)); }
+.tb-small .tb-ladder { top: 8px; left: 8px; transform: none; width: calc(var(--lw) - 10px); gap: 2px; }
+.tb-small .tb-ladgroup, .tb-small .tb-ladfor, .tb-small .tb-ladkey > .tb-stopdot { display: none; }
+.tb-small .tb-ladhead { padding: 0 0 4px; margin: 0; }
+.tb-small .tb-turnno { letter-spacing: .06em; white-space: nowrap; }
+.tb-small .tb-ladkey { padding: 4px 0 0; flex-direction: column; align-items: flex-start; gap: 5px; }
+.tb-small .tb-fullctl { padding: 5px 8px; font-size: 10.5px; }
+.tb-small .tb-rail { padding: 8px 8px 10px 6px; gap: 7px; }
+.tb-small .tb-tablename, .tb-small .tb-pile-cap { display: none; }
+.tb-small .tb-railhead { justify-content: space-between; gap: 2px; }
+.tb-small .tb-railhead button { flex: 0 1 27px; min-width: 0; width: 27px; height: 27px; padding: 0; font-size: 13px; }
+.tb-small .tb-tool { min-height: 30px; }
+.tb-small .tb-actbtn { height: 44px; padding: 0 4px; }
+.tb-small .tb-act-main { white-space: nowrap; letter-spacing: .02em; }
+.tb-small .tb-tool kbd { display: none; }
+.tb-small .tb-myplate { left: 8px; bottom: 8px; }
+.tb-small .tb-plate .tb-portrait .tb-mono { font-size: 10px; }
+.tb-tall .tb-plate .tb-portrait .tb-mono { font-size: 7px; }
+.tb-tall::after { content: 'Turn your phone sideways for a bigger table'; position: absolute; left: var(--lw); right: var(--rw); top: calc(var(--mid) + 22px); text-align: center; font: 500 12px/1.3 var(--tb-sans); color: var(--tb-muted); pointer-events: none; }
+
+/* a finger on a card drags it or reads it (hold: long-press.js), never scrolls the page or selects its text */
+.tb-root { touch-action: manipulation; -webkit-touch-callout: none; }
+.tb-root .tb-obj, .tb-root .tb-pile { touch-action: none; }
+.tb-small .tb-mono-s { font-size: 0; } /* too small for initials: the colour is enough beside the name */
+.tb-small .tb-mull-foot kbd { display: none; }
+.tb-small .tb-mull-foot > * { min-height: 38px; padding-inline: 20px; }
+.tb-small .tb-choice { flex-direction: column; align-items: stretch; }
+.tb-small .tb-ladkey { max-width: none; }
+.tb-small .tb-fullctl { padding: 5px 6px; }

@@ -1119,3 +1119,45 @@ dialog.dlg.customise-dlg { width: min(1080px, 100vw - 32px); }
 .acct-temp { font-size: 15px; padding: 2px 6px; border-radius: 5px; background: rgba(0, 0, 0, .35); color: var(--brass-hi); user-select: all; }
 
 @media (max-width: 1240px) { #decks .appbar .lbl { display: none; } #decks .appbar-title { white-space: nowrap; } }
+
+/* ---------- phones: the menus and lists in one column, nothing wider than the screen ---------- */
+@media (max-width: 1100px) {
+  /* one column: the deck list scrolls by itself, and Ready and Start stay in reach */
+  .wait .dp-list { max-height: max(300px, 60vh); }
+  .wait-foot { position: sticky; bottom: 0; z-index: 5; background: linear-gradient(180deg, transparent, #14100c 9%); }
+}
+@media (max-width: 900px) {
+  .appbar { padding: 0 14px; gap: 8px; }
+  #decks .appbar-title .muted, .builder .appbar .spacer, .builder .appbar .tag { display: none; }
+  #builder { height: auto; min-height: 100vh; }
+  .b-results { min-height: 260px; max-height: 80vh; }
+}
+@media (max-width: 600px) {
+  .tavern-main { width: calc(100% - 28px); }
+  .tavern-hero { grid-template-columns: minmax(0, 1fr); }
+  .tavern .display { --fs-hero: 40px; }
+  .tavern .appbar .btn.ghost .lbl, .code-hint { display: none; }
+  .hero-actions > .btn { flex: 1 1 100%; }
+  .code-join { flex: 1 1 100%; }
+  .code-join input { flex: 1; width: auto; min-width: 0; }
+  .rejoin { display: grid; grid-template-columns: auto minmax(0, 1fr); }
+  .rejoin > .btn { grid-column: 1 / -1; justify-content: center; }
+  .table-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .wait .appbar-title h1 { font-size: 16px; } .wait .appbar .back { font-size: 0; gap: 0; padding: 0 8px; }
+  .wait-foot { flex-wrap: wrap; justify-content: center; padding-inline: 14px; gap: 8px; } .wait-foot > :first-child { flex: 1 1 100%; }
+  .invite { padding: 0 5px; } .invite span { display: none; }
+  .dp-body { grid-template-columns: minmax(0, 1fr); }
+  .dp-list { grid-template-columns: minmax(0, 1fr); }
+  .seat { padding-inline: 8px; }
+  .dp-preview { display: none; } /* the seat shows the deck you picked */
+  .tavern { overflow-x: clip; } /* the compass behind the title reaches past the edge */
+  .tavern .brand-name { display: none; }
+  .lib-start { grid-template-columns: minmax(0, 1fr); flex-direction: column; align-items: stretch; }
+  .lib-start > * { flex: none; }
+  .b-body { grid-template-columns: minmax(0, 1fr); padding: 0 10px 14px; }
+  .b-query, .chip-group { flex-wrap: wrap; }
+  .b-query .search { flex: 1 1 100%; }
+  .b-results { --res-w: 140px; }
+  .deck-name { flex: 1 1 50%; }
+  #builder .appbar, #decks .appbar { height: auto; flex-wrap: wrap; padding-block: 8px; }
+}
