@@ -4,6 +4,7 @@
 import { esc, icon, SIGIL, avatar, pips, dialog, openSettings, getSettings, onSettingsChange } from './settings.js';
 import { initDecks, openLibrary, openBuilder, refreshDecks, getDecks, cardData, deckThumb, groupOf, GROUP_ORDER, hoverCard, hideHover } from './decks.js';
 import { initOfficial, openOfficial } from './official.js';
+import { initStats, openStats } from './stats.js';
 import { installWiki, WIKI_KEY, closeWiki } from './wiki.js';
 import { LESSONS, lessonsDone } from './lesson-data.js';
 import { tutorialGameDone } from './guide-data.js';
@@ -52,7 +53,7 @@ async function api(path, opts = {}) {
   return data;
 }
 
-const TITLES = { lobby: 'MTG Online', waiting: 'Waiting room', table: 'In game', decks: 'Deck library', builder: 'Deckbuilder', official: 'Official decks' };
+const TITLES = { lobby: 'MTG Online', waiting: 'Waiting room', table: 'In game', decks: 'Deck library', builder: 'Deckbuilder', official: 'Official decks', stats: 'Player stats' };
 function show(name) {
   if (screen === name) return;
   screen = name;
@@ -859,6 +860,9 @@ async function loadPreviewHandlers() {
   setupWaiting();
   initDecks({ api, toast, askConfirm, show, ME, getPreview: () => preview, onDecksChanged: () => { if (state?.phase === 'lobby') renderWaiting(); }, backToTavern: () => show(state && state.phase === 'lobby' ? 'waiting' : 'lobby'), backLabel: () => (state && state.phase === 'lobby' ? `Table ${state.code}` : 'Tavern'), openOfficial: () => openOfficial() });
   initOfficial({ api, toast, show, ME, openLibrary, openBuilder, refreshDecks, cardData, hoverCard, hideHover });
+  initStats({ api, show, ME, modeName, getPreview: () => preview });
+  $('statsBtn').onclick = () => openStats();
+  if (!ME.player) $('statsBtn').textContent = 'Player stats';
   pruneSeats();
   show('lobby');
   refreshDecks().catch(() => {});

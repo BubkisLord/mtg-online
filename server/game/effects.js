@@ -11,7 +11,7 @@
 // An effect that needs a choice while resolving (scry, search) pauses resolution: the spell stays
 // on the stack, its controller chooses (triggers.js `choose`, or the scry look's peekDone), and
 // resolution carries on from that effect.
-import { noteDamage, noteRemoved, noteCountered } from './tally.js';
+import { noteDamage, noteHurt, noteCountered, during } from './tally.js';
 import { moveObject, zoneList, drawCards, shuffleLibrary, removeObject, newObject, creatureTypesOf, cleanType, searchOptions, searchPut, searchWords, setController, graveyardOptions, graveyardPut, becomeCopy } from './zones.js';
 import { afterSpell, castFaces, maxX, costText, parseCost, taxFor, timingProblem, manaSources, sourcesFor, solve, applyPayment, poolFor } from './mana.js';
 import { scriptByName } from '../cards/registry.js';
@@ -286,14 +286,15 @@ export function dealDamage(game, srcObj, t, n, ctx) {
     n = cappedDamage(game, p.id, n);
     if (srcObj && srcObj.zone === 'battlefield' && hasKeyword(game, srcObj, 'infect')) { // infect: poison counters instead of life loss
       p.poison = (p.poison || 0) + n;
+      noteDamage(game, srcObj.controller, p.id, srcObj, n, ctx);
       noteDealt(game, srcObj, n);
       noteHit(game, srcObj, { player: p.id });
       return `${n} damage to ${p.name} as poison counters (infect: ${p.poison})`;
     }
+    noteDamage(game, srcObj?.controller ?? controller, p.id, srcObj, n, ctx);
     n = lifeFloored(game, p.id, n, p.life);
     p.life -= n;
     p.damageThisTurn = (p.damageThisTurn || 0) + n;
-    if (p.id !== (srcObj?.controller ?? controller)) noteDamage(game, srcObj?.controller ?? controller, srcObj, n, ctx);
     noteDealt(game, srcObj, n);
     noteHit(game, srcObj, { player: p.id });
     said = `${n} damage to ${p.name} (${p.life})`;
@@ -327,6 +328,7 @@ export function dealDamage(game, srcObj, t, n, ctx) {
     if (n > 0 && c.creature) record(game, { type: 'dealtDamage', uid: o.uid, n, source: srcObj?.uid ?? null }); // Enrage (triggers-more.js)
     if (n > 0 && c.creature && srcObj && game.turn) { const l = ((game.turn.damagedBy ||= {})[o.uid] ||= []); if (!l.includes(srcObj.uid)) l.push(srcObj.uid); } // Sengir Vampire
     said = `${n} damage to ${game.cardName(o)}`;
+    if (n > 0) noteHurt(game, o, srcObj, controller);
     noteDealt(game, srcObj, n);
     if (/\bPlaneswalker\b/.test(c.type)) noteHit(game, srcObj, { perm: o.uid });
     // "Whenever this creature deals damage to a Goblin or Orc, destroy that creature." (East-Mark Cavalier)
@@ -782,7 +784,6 @@ export const EFFECTS = {
       if (hasKeyword(game, o, 'indestructible')) { out.push(`${game.cardName(o)} is indestructible`); continue; }
       if (shieldStops(game, o)) { out.push(`a shield counter came off ${game.cardName(o)} instead`); continue; }
       if (regenStops(game, o, noRegenFrom(game, ctx))) { out.push(`${game.cardName(o)} regenerated`); continue; }
-      noteRemoved(game, ctx, o);
       moveObject(game, o, 'graveyard', { by: null, quiet: true });
       out.push(`destroyed ${game.cardName(o)}`);
     }
@@ -1026,7 +1027,6 @@ export const EFFECTS = {
     for (const t of who(game, ctx, eff.to)) {
       const o = objOf(game, t);
       if (!o || isPlayerId(game, t)) continue;
-      if (o.zone === 'battlefield') noteRemoved(game, ctx, o);
       const { obj } = moveObject(game, o, 'exile', { by: null, quiet: true });
       if (until && obj && !o.token) obj.exiledUntil = anchor;
       if (eff.castable && obj && !o.token) obj.playableBy = { pid: ctx.controller, turn: game.turn?.number, whileExiled: true, anyMana: true }; // Hostage Taker
@@ -1111,6 +1111,7 @@ export const EFFECTS = {
       const o = objOf(game, t);
       if (!o || o.zone !== 'battlefield') continue;
       const put = putCounters(game, o, kind, n, ctx.controller);
+      if (put && kind === '-1/-1') noteHurt(game, o);
       out.push(`${put} ${kind} counter${put === 1 ? '' : 's'} on ${game.cardName(o)}`);
     }
     return out.join(', ') || null;
@@ -1122,6 +1123,7 @@ export const EFFECTS = {
       const o = objOf(game, t);
       if (!o || o.zone !== 'battlefield') continue;
       (o.temp.pump ||= []).push([dp, dt]);
+      if (dt < 0) noteHurt(game, o);
       noteSource(game, o, ctx, { pump: [dp, dt] });
       out.push(`${game.cardName(o)} gets ${dp >= 0 ? '+' : ''}${dp}/${dt >= 0 ? '+' : ''}${dt} until end of turn`);
     }
@@ -2735,7 +2737,7 @@ function runSteps(game, ctx, key, build) {
     if (!EFFECTS[kind]) throw new Error(`Unknown effect ${kind} in ${ctx.name}`);
     const ectx = { ...ctx, ...extra, answer };
     const e = withAmounts(game, eff, ectx);
-    const said = EFFECTS[kind](game, ectx, e[kind], e);
+    const said = during(game, ectx, kind, () => EFFECTS[kind](game, ectx, e[kind], e));
     answer = null;
     if (said && typeof said === 'object') return said;
     if (said) st.done.push(said);
@@ -2756,7 +2758,8 @@ export const EFFECT_KINDS = Object.keys(EFFECTS);
 export function runEffect(game, eff, ctx) {
   const kind = Object.keys(eff).find((k) => k !== 'to');
   if (!EFFECTS[kind]) throw new Error(`Unknown effect ${kind}`);
-  const said = EFFECTS[kind](game, { targets: [], targetControllers: [], part: {}, event: null, ...ctx }, eff[kind], eff);
+  const ectx = { targets: [], targetControllers: [], part: {}, event: null, ...ctx };
+  const said = during(game, ectx, kind, () => EFFECTS[kind](game, ectx, eff[kind], eff));
   return typeof said === 'string' ? said : null;
 }
 
@@ -2814,7 +2817,7 @@ export function resolveScripted(game, o, script, spellName, { ask }) {
         const tcs = r.per ? r.perControllers[r.part] || [] : r.targetControllers || [];
         const ectx = { ...ctx, part: p, targets: ts, targetControllers: tcs, answer: r.answer };
         const e = withAmounts(game, eff, ectx);
-        const said = EFFECTS[kind](game, ectx, e[kind], e);
+        const said = during(game, ectx, kind, () => EFFECTS[kind](game, ectx, e[kind], e));
         r.answer = null;
         if (said && typeof said === 'object') {
           if (said.wait) ask(game, { ...said.wait, resume: { uid: o.uid } });

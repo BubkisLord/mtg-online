@@ -1,6 +1,6 @@
 // Objects and zones: where every card is, who may see it, and moving it (with a new uid, rule 400.7).
 // Nothing here checks permissions; sandbox.js does that before calling in.
-import { noteDrawn } from './tally.js';
+import { noteDrawn, noteDamage, noteGone, noteBack } from './tally.js';
 import { opponentsEnterTapped } from './abilities.js';
 import { revealsTop, seesTop } from './statics.js';
 import { putCounters } from './counters.js';
@@ -87,7 +87,7 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
   // "When you play a card this way, Fires of Mount Doom deals 2 damage to each player."
   if (from === 'exile' && old.playableBy?.onPlay && (to === 'stack' || to === 'battlefield')) {
     const { damageEach, name } = old.playableBy.onPlay;
-    for (const p of game.players) if (!p.lost) p.life -= damageEach;
+    for (const p of game.players) if (!p.lost) { p.life -= damageEach; noteDamage(game, old.playableBy.pid, p.id, { ability: { name } }, damageEach); }
     game.emit?.('note', { text: `${name} deals ${damageEach} damage to each player.` }, { by: null, manual: false });
   }
   // "If that creature would die this turn, exile it instead" (effects.js exileIfDies, until end of turn)
@@ -195,6 +195,8 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
       }
     }
   }
+  if (from === 'battlefield' && (to === 'graveyard' || to === 'exile' || shuffleBack)) noteGone(game, old, was, { now: obj?.uid, sacrifice });
+  if (from === 'exile' && to === 'battlefield') noteBack(game, old.uid);
   if (to === 'exile' && from !== to && game.turn && !old.ability) game.turn.exiled = true; // "if a card was put into exile this turn" (Ashiok, Wicked Manipulator)
   if (was && from !== to) {
     const now = obj && to === 'battlefield' ? characteristics(game, obj) : was;
@@ -419,7 +421,7 @@ export function drawCards(game, pid, n, { by = pid, quiet = false, source = null
   for (let i = 0; i < n; i++) {
     if (cap !== Infinity && (game.turn?.drawn?.[pid] || 0) >= cap) break;
     // "If you would draw a card while your library has no cards in it, you win the game instead." (Jace, Wielder of Mysteries)
-    if (!lib.length && allStatics(game).some((s) => s.drawEmptyWins && s.controller === pid)) { for (const q of game.players) if (q.id !== pid && !q.lost) game.eliminate(q.id, 'effect'); break; }
+    if (!lib.length && allStatics(game).some((s) => s.drawEmptyWins && s.controller === pid)) { game.winFor(pid); break; }
     if (!lib.length) { game.playerById(pid).drewFromEmpty = true; break; }
     // Notion Thief: an opponent's draw, except the first in each of their draw steps, is the thief's controller's instead
     const thief = allStatics(game).find((s) => s.stealDraws && s.controller !== pid);
@@ -432,7 +434,7 @@ export function drawCards(game, pid, n, { by = pid, quiet = false, source = null
     if (nth === 1 && obj && /^Miracle /m.test(game.card(obj.card)?.text || '')) obj.miracle = game.turn.number; // miracle: castable for its cost this turn
     (game.trig ||= []).push({ type: 'cardDrawn', pid, nth }); // "Whenever a player draws a card" (one each); nth: their how-manyth this turn
   }
-  if (!quiet) noteDrawn(game, pid, drawn.length, source);
+  noteDrawn(game, pid, drawn.length, source); // a quiet draw too (opening hands aren't counted: tally.js)
   if (!quiet) {
     const who = game.playerName(pid);
     const short = (drawn.length < n ? ` (the library ran out after ${drawn.length})` : '') + (by && by !== pid ? ` (${game.playerName(by)}'s doing)` : '');

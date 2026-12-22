@@ -102,7 +102,7 @@ The engine runs the real turn structure, but players only see a step when they c
 
 **The stack** is an ordered list of spell and ability objects. Each one holds its source, its controller, its chosen targets, X and modes, and the paid costs. When it resolves, the engine re-checks its targets. If every target is now illegal, it "fizzles," as the rules say.
 
-**State-based actions** run before anyone gets priority: a player at 0 life or 10 poison loses, a creature with lethal damage or 0 toughness dies, the legend rule applies, and auras with no legal object fall off.
+**State-based actions** run before anyone gets priority: a player at 0 life or 10 poison loses (at once with the sandbox off; with it on the table offers the loss, except from combat damage), a creature with lethal damage or 0 toughness dies, the legend rule applies, and auras with no legal object fall off.
 
 ## Counterspells and response windows
 
@@ -291,7 +291,7 @@ The host picks a mode in the waiting room. A mode is a small settings object, so
 
 **Commander in v1.** The engine handles Commander's extra rules automatically: the command zone; commander tax (2 more mana for each earlier cast from the command zone); the owner's choice to send the commander to the command zone instead of the graveyard, exile, hand or library; losing to 21 combat damage from one commander; and deck checks for exactly 100 cards, singleton and colour identity. Two commanders (Partner, Partner with, Friends forever and the like, Background, Doctor's companion) each have their own tax and damage count.
 
-**Best of three** is a 1v1 option. Between games, the loser chooses who plays first, and the score shows in the corner.
+**Best of three** is a 1v1 option. The coin flip's winner chooses who plays first in game one, and the loser of each game chooses for the next (after a draw, whoever chose last), and the score shows in the corner.
 
 **Leaving a free-for-all.** When a player loses, everything they own leaves the game, and spells and abilities they control on the stack go away. The other players keep going, and the loser can stay to spectate.
 
@@ -299,7 +299,7 @@ The host picks a mode in the waiting room. A mode is a small settings object, so
 
 ## Lobby and game flow
 
-A game goes tavern → waiting room → mulligans → play → results → rematch, all on screens Clank already has, restyled. The host's choices are saved as the defaults for next time.
+A game goes tavern → waiting room → mulligans → play → results → rematch, all on screens Clank already has, restyled. The host's choices are saved on their profile, and their next table starts from them.
 
 **Tavern (main menu):** open games, Create game, Deckbuilder, Card editor, Deck library, Reviews (decks waiting for your approval, with a count badge), and Your record.
 
@@ -311,13 +311,13 @@ A game goes tavern → waiting room → mulligans → play → results → remat
 
 **Starting the game**
 
-- Seat order is random. In 1v1 a virtual coin flip decides who chooses play or draw; in best of three, the loser of the last game chooses.
+- Seat order is random. With two players a virtual coin flip decides who chooses to play or draw, before the hands are dealt; in best of three, the loser of the last game chooses. With three or more, a random player goes first.
 - **Mulligans** happen at the same time for everyone: you see your 7, then click Keep or Mulligan. After keeping, you put one card on the bottom per mulligan taken, by dragging. Commander's first mulligan is free.
 - Opening-hand actions (such as leylines) are offered before the first turn as a yes/no.
 
 **During the game:** **Concede** is in the menu with a confirm step. In free-for-all, a player who concedes leaves as if they'd lost. A disconnected player's turn plays out as passes after the timeout.
 
-**Results screen:** the winner, life totals, a turn-by-turn life graph, MVP cards (most damage, most cards drawn), and buttons for **Rematch** (same decks and seats), **Swap decks** and **Back to lobby**.
+**Results screen:** kept uncluttered (decided 22 Dec 2026): the winner, each player's life and life graph, and two buttons, **Back to lobby** and **Rematch** (same decks). Under them, small links: **View board**, **Swap decks** (not in practice, nor in the middle of a match) and **Details**, a dialog with the best cards (most damage, cards drawn, permanents removed, spells countered), each player's numbers and what the game earned you.
 
 **Spectators** can join from the share link with "Watch." They see the board and the stack but no hands, as in Clank.
 
@@ -595,7 +595,7 @@ Networking stays exactly as Clank does it: one Node server on the host's machine
 - `data/decks/`, `data/sets/` (custom sets) and `data/profiles/` are JSON files, as in Clank.
 - Games in progress are written to `data/games/` after every turn, so a server restart resumes them.
 - A lobby or finished game with no connected players for 10 minutes (`EMPTY_GAME_MS`) is removed. A game or match under way waits 24 hours (`EMPTY_PLAYING_MS`, decided 22 Dec 2026), then goes with its save. Each save carries a generation number (`GAMES_GEN` in `server/games-store.js`); raising it removes every older save at the next start, which is how games from before a breaking change are cleared out.
-- Game records feed Clank's profile pages: win rate by deck, most-played cards, and how often counters resolved.
+- Every finished game adds to each player's record in `data/profiles/` (`server/stats.js`): results by deck, mode and rival, cards played and what they did, how often counterspells worked, streaks and bests. Practice games count only in the plain totals. A profile file that can't be read is kept as `.bad` beside the new one.
 - Deck play counts are kept in `data/deck-plays.json` (`server/deck-plays-store.js`), apart from the deck files so a count never bumps a deck's version: each seat that starts a game with a library deck is one play (a rematch is a new play), people's and bots' seats counted apart, with wins, plays per mode and the last play. Practice, lesson and Tutorial games aren't counted. The library list carries each deck's `plays`, a deck's own page carries `played`, and `GET /api/decks/most-played?limit=&bots=1&mode=` ranks them.
 
 ## Hosting and security
@@ -979,6 +979,12 @@ Simplifications, for now: attack triggers resolve before blockers are declared (
 - [x] Quick fixes: bots aren't "Away"; the right-hand panel fits at 1440×810; `shot.mjs` and `dev-game.mjs` use accounts; the login limit counts each player behind Caddy; the results screen draws life by turn; "Approved decks only" is hidden until M4.
 - [x] A commander that dies, is exiled, or goes to its owner's hand or library: its owner is asked whether it goes to the command zone (`test/commander-return.test.js`); bots say yes.
 - [x] Report a problem (table menu; `server/reports.js`, `test/reports.test.js`): saves the game, its last turns (50 steps or more) and a note to `data/reports/`. The random numbers are recorded, so `npm run report -- replay` plays it again exactly, and `-- test` turns it into a test. Engine faults and refused bot moves report themselves.
+- [x] Automatic losses (`announceLosses` in `server/game/engine.js`, `test/results.test.js`, `test/game-nights.test.js`): with the sandbox off, 0 life, ten poison, 21 commander damage or a draw from an empty library loses at once, and players who lose together draw. It waits for a spell or ability that is halfway through resolving. With the sandbox on, the loss is still offered.
+- [x] Play or draw (`chooseFirst` in `server/game/engine.js`): with two players, the coin flip's winner chooses before the hands are dealt. In a best of three that is game one; after a drawn first game they choose again. A player away for a minute can be taken out here and during mulligans, so nobody waits for good.
+- [x] The lobby remembers (`readLobby` in `server/profiles-store.js`): a new table starts from the host's last mode, house rules and seats. A setting that no longer fits is left at its default.
+- [x] "Always yes" (`answerAlways` in `server/game/stack.js`): a tick on a card's "you may" question answers it yes for the rest of that game. **Ask me again** on your own name plate takes it back. Only you can see it.
+- [x] Results screen (`server/game/tally.js`): **Swap decks** and **Details** (best cards and each player's numbers): two players trade, more pass to the left.
+- [x] Player stats (`server/stats.js`, `public/stats.js`): cards, counterspells, rivals, streaks, bests and achievements, from every finished game that isn't practice.
 - [x] The three switches that did nothing (`test/switches.test.js`): **Auto-pay mana** off asks which sources pay for every spell, ability and Counter (a click on a pile of lands takes the next one); **Auto-order triggers** off asks a player with two or more different triggers which happens first (`askOrder` in `server/game/triggers.js`); **Sandbox for unscripted cards** off allows only decks the table runs in full, sideboard included in a best of three. Nothing is done by hand in those games (decided 22 Dec 2026; `server/game/by-hand.js`): the server refuses every by-hand action and the table doesn't offer it, Adjust damage and the "anyway" options included. A card that does the wrong thing there is a bug, for Report a problem. The nightly bot games run this way.
 - [x] Someone who leaves while the game waits on their choice no longer freezes a game of three or more (`answerForGone` in `server/game/stack.js`).
 - [x] Tables of five to eight: plates give their name a line of its own and their chips a row, and mine keeps clear of the phase ladder. The smoke test plays 5, 6 and 8 players with every commander-damage counter showing, at three window sizes, and fails on any overlap.

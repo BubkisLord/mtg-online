@@ -33,7 +33,7 @@ export function recordMatchGame(game, winner) {
   m.games.push({ winner: winner || null, turns: game.turn?.number || 0 });
   if (winner) m.wins[winner] = (m.wins[winner] || 0) + 1;
   // The loser chooses who plays first; after a draw, whoever chose last time (the first game: the coin flip's winner).
-  m.chooser = winner ? other(game, winner) : m.chooser || game.firstPlayer;
+  m.chooser = winner ? other(game, winner) : m.chooser || game.flipWinner || game.firstPlayer;
   m.choice = 'play';
   if (winner && m.wins[winner] > m.bestOf / 2) {
     m.over = true; m.winner = winner;

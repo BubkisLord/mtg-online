@@ -48,6 +48,11 @@ npm run backup -- restore            # the newest; or name one. Stop the server 
 
 A restore keeps what was there before in a `before-restore-….zip` beside the backups.
 
+## Player stats
+
+**All your stats** on the main screen shows a player's record: decks, cards, counterspells, rivals and achievements. It is kept in
+`data/profiles/`, one file per player, and is part of the nightly backup. The cards and rivals count from 22 December 2026 on.
+
 ## Problem reports
 
 **Report a problem** in the table menu saves the game, its last few turns and a note on the host, in `data/reports/`. Faults in

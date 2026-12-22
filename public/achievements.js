@@ -1,38 +1,56 @@
 // Achievements, worked out from a player's record (server/stats.js), so nothing is stored and a new one counts for games
-// already played. Used by the stats page and, for what a game just earned, by server/profiles-store.js.
-const cards = (s, k) => Math.max(0, ...Object.values(s.cards || {}).map((c) => c[k] || 0));
-// each: how far along (`at`) towards `need`
-const LIST = [
-  ['first-blood', 'First Blood', 'Win a game', 1, (p) => p.wins],
-  ['regular', 'Regular', 'Play 25 games', 25, (p) => p.games],
-  ['veteran', 'Veteran', 'Play 100 games', 100, (p) => p.games],
-  ['hot-hand', 'Hot Hand', 'Win 3 games in a row', 3, (p, s) => s.streak?.best],
-  ['unstoppable', 'Unstoppable', 'Win 7 games in a row', 7, (p, s) => s.streak?.best],
-  ['bounce-back', 'Bounce Back', 'Win again after losing 5 in a row', 1, (p, s) => (s.streak?.worst <= -5 && s.streak?.now > 0 ? 1 : 0)],
-  ['by-a-thread', 'By a Thread', 'Win with exactly 1 life left', 1, (p, s) => (s.best?.close?.n === 1 ? 1 : 0)],
-  ['blitz', 'Blitz', 'Win by turn 8', 1, (p, s) => (s.best?.quick && s.best.quick.n <= 8 ? 1 : 0)],
-  ['marathon', 'Marathon', 'Play a game that reaches turn 30', 30, (p, s) => s.best?.long?.n],
-  ['big-swing', 'Big Swing', 'Deal 10 damage to a player in one hit', 10, (p, s) => s.best?.hit?.n],
-  ['colossal', 'Colossal', 'Deal 20 damage to a player in one hit', 20, (p, s) => s.best?.hit?.n],
-  ['high-life', 'High Life', 'Reach 60 life', 60, (p, s) => s.best?.life?.n],
-  ['no', 'No.', 'Counter 10 spells', 10, (p, s) => s.countersWon],
-  ['absolutely-not', 'Absolutely Not', 'Counter 50 spells', 50, (p, s) => s.countersWon],
-  ['spellslinger', 'Spellslinger', 'Cast 500 spells', 500, (p, s) => s.spells],
-  ['card-shark', 'Card Shark', 'Draw 25 cards in one game', 25, (p, s) => s.best?.drawn?.n],
-  ['old-faithful', 'Old Faithful', 'Play the same card 50 times (lands don’t count)', 50, (p, s) => Math.max(0, ...Object.entries(s.cards || {}).filter(([n]) => !BASICS.has(n)).map(([, c]) => c.played))],
-  ['clean-up', 'Clean-up Crew', 'Remove 25 permanents with one card', 25, (p, s) => cards(s, 'removed')],
-  ['all-five', 'All Five', 'Cast 20 spells of every colour', 5, (p, s) => ['W', 'U', 'B', 'R', 'G'].filter((c) => (s.colours?.[c] || 0) >= 20).length],
-  ['toxic', 'Toxic', 'Win by poison', 1, (p, s) => s.ends?.won?.poison],
-  ['commanding', 'Commanding', 'Win by commander damage', 1, (p, s) => s.ends?.won?.commanderDamage],
-  ['librarian', 'Librarian', 'Win because their library ran out', 1, (p, s) => s.ends?.won?.emptyLibrary],
-  ['toolbox', 'Toolbox', 'Win with 5 different decks', 5, (p) => Object.values(p.byDeck || {}).filter((d) => d.wins > 0).length],
-  ['every-table', 'Every Table', 'Win a 1v1, a free-for-all and a Commander game', 3, (p) => ['1v1', 'ffa', 'commander'].filter((m) => p.byMode?.[m]?.wins > 0).length],
-];
-const BASICS = new Set(['Plains', 'Island', 'Swamp', 'Mountain', 'Forest', 'Wastes', 'Snow-Covered Plains', 'Snow-Covered Island', 'Snow-Covered Swamp', 'Snow-Covered Mountain', 'Snow-Covered Forest']);
+// already played. Used by the stats page and, for what a game just earned, by server/profiles-store.js. Pure; runs in Node too.
+// Once earned they should stay earned, so each is built on numbers that only ever go up (or bests that only get better).
+const BASICS = new Set(['Plains', 'Island', 'Swamp', 'Mountain', 'Forest', 'Wastes'].flatMap((n) => [n, `Snow-Covered ${n}`]));
 export const isBasic = (name) => BASICS.has(name);
 
+const most = (list, f) => list.reduce((m, x) => Math.max(m, f(x) || 0), 0);
+const cards = (s, k, lands = true) => most(Object.entries(s.cards || {}).filter(([n]) => lands || !isBasic(n)), ([, c]) => c?.[k]);
+const people = (s) => Object.entries(s.vs || {}).filter(([id]) => id !== 'bots').map(([, v]) => v);
+const wonBy = (reason) => (p, s) => s.ends?.won?.[reason];
+const turn = (n) => `turn ${n}`;
+
+// id, tier (1 bronze, 2 silver, 3 gold), title, text, need, how far along towards `need`, and for the yes-or-no ones how close they came
+const LIST = [
+  ['first-blood', 1, 'First Blood', 'Win a game', 1, (p) => p.wins],
+  ['ten-down', 1, 'Ten Down', 'Win 10 games', 10, (p) => p.wins],
+  ['fifty-up', 3, 'Fifty Up', 'Win 50 games', 50, (p) => p.wins],
+  ['regular', 1, 'Regular', 'Play 25 games', 25, (p) => p.games],
+  ['veteran', 3, 'Veteran', 'Play 100 games', 100, (p) => p.games],
+  ['game-night', 1, 'Game Night', 'Play 5 games in one day', 5, (p, s) => most(Object.values(s.days || {}), (d) => d?.games)],
+  ['hot-hand', 1, 'Hot Hand', 'Win 3 games in a row', 3, (p, s) => s.streak?.best],
+  ['unstoppable', 3, 'Unstoppable', 'Win 7 games in a row', 7, (p, s) => s.streak?.best],
+  // any streak but the worst itself means the worst one has ended, and only a win ends it
+  ['bounce-back', 2, 'Bounce Back', 'Win again after losing 5 in a row', 1, (p, s) => (s.streak?.bounced || (s.streak?.worst <= -5 && s.streak.now > s.streak.worst) ? 1 : 0)],
+  ['by-a-thread', 2, 'By a Thread', 'Win with exactly 1 life left', 1, (p, s) => (s.best?.close?.n === 1 ? 1 : 0), (s) => s.best?.close?.n && `Closest so far: ${s.best.close.n} life`],
+  ['blitz', 2, 'Blitz', 'Win by turn 8', 1, (p, s) => (s.best?.quick?.n && s.best.quick.n <= 8 ? 1 : 0), (s) => s.best?.quick?.n && `Fastest so far: ${turn(s.best.quick.n)}`],
+  ['marathon', 2, 'Marathon', 'Play a game that reaches turn 30', 30, (p, s) => s.best?.long?.n],
+  ['big-swing', 1, 'Big Swing', 'Deal 10 damage to a player in one hit', 10, (p, s) => s.best?.hit?.n],
+  ['colossal', 3, 'Colossal', 'Deal 20 damage to a player in one hit', 20, (p, s) => s.best?.hit?.n],
+  ['wrecking-ball', 2, 'Wrecking Ball', 'Deal 60 damage to players in one game', 60, (p, s) => s.best?.damage?.n],
+  ['high-life', 2, 'High Life', 'Reach 60 life', 60, (p, s) => s.best?.life?.n],
+  ['no', 1, 'No.', 'Counter 10 spells', 10, (p, s) => s.countersWon],
+  ['absolutely-not', 3, 'Absolutely Not', 'Counter 50 spells', 50, (p, s) => s.countersWon],
+  ['chain-reaction', 2, 'Chain Reaction', 'Cast 20 spells in one game', 20, (p, s) => s.best?.spells?.n],
+  ['spellslinger', 2, 'Spellslinger', 'Cast 500 spells', 500, (p, s) => s.spells],
+  ['card-shark', 2, 'Card Shark', 'Draw 25 cards in one game', 25, (p, s) => s.best?.drawn?.n],
+  ['old-faithful', 2, 'Old Faithful', 'Play the same card 50 times (basic lands don’t count)', 50, (p, s) => cards(s, 'played', false)],
+  ['clean-up', 2, 'Clean-up Crew', 'Remove 25 permanents with one card', 25, (p, s) => cards(s, 'removed')],
+  ['all-five', 2, 'All Five', 'Cast 20 spells of every colour', 5, (p, s) => ['W', 'U', 'B', 'R', 'G'].filter((c) => (s.colours?.[c] || 0) >= 20).length],
+  ['toxic', 3, 'Toxic', 'Win by poison', 1, wonBy('poison')],
+  ['commanding', 2, 'Commanding', 'Win by commander damage', 1, wonBy('commanderDamage')],
+  ['librarian', 3, 'Librarian', 'Win because their library ran out', 1, wonBy('emptyLibrary')],
+  ['old-rivals', 1, 'Old Rivals', 'Play 20 games against the same person', 20, (p, s) => most(people(s), (v) => v?.games)],
+  ['toolbox', 2, 'Toolbox', 'Win with 5 different decks', 5, (p) => Object.values(p.byDeck || {}).filter((d) => d?.wins > 0).length],
+  ['every-table', 2, 'Every Table', 'Win a 1v1, a free-for-all and a Commander game', 3, (p) => ['1v1', 'ffa', 'commander'].filter((m) => p.byMode?.[m]?.wins > 0).length],
+];
+
+// [{ id, tier, title, text, need, at (0 to need), done, note (how close, or null) }]
 export function achievements(prof) {
-  const s = prof?.stats || {};
-  return LIST.map(([id, title, text, need, f]) => { const at = Math.min(need, Math.max(0, f(prof || {}, s) || 0)); return { id, title, text, need, at, done: at >= need }; });
+  const p = prof || {}, s = p.stats || {};
+  return LIST.map(([id, tier, title, text, need, f, close]) => {
+    const at = Math.min(need, Math.max(0, f(p, s) || 0)), done = at >= need;
+    return { id, tier, title, text, need, at, done, note: (!done && close?.(s)) || null };
+  });
 }
 export const earned = (prof) => achievements(prof).filter((x) => x.done);

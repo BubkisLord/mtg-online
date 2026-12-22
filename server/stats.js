@@ -15,8 +15,22 @@ const dayOf = (at) => { const d = new Date(at); return `${d.getFullYear()}-${Str
 
 export const blankStats = (at) => ({ since: at, games: 0, wins: 0, turns: 0, ms: 0, ...Object.fromEntries(SUMS.map((k) => [k, 0])), mulligans: 0, colours: {}, cards: {}, vs: {}, seat: {}, ends: { won: {}, lost: {} }, days: {}, streak: { now: 0, best: 0, worst: 0 }, best: {} });
 
+// Stats as they were saved, with anything missing or of the wrong kind put right (an older version, a file edited by hand).
+const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+export function cleanStats(s, at = null) {
+  const b = blankStats(at), out = { ...b, ...(isObj(s) ? s : {}) };
+  for (const [k, v] of Object.entries(b)) {
+    if (typeof v === 'number') { if (!Number.isFinite(out[k])) out[k] = 0; }
+    else if (isObj(v)) out[k] = isObj(out[k]) ? { ...v, ...out[k] } : v;
+  }
+  for (const k of ['won', 'lost']) if (!isObj(out.ends[k])) out.ends[k] = {};
+  for (const k of ['now', 'best', 'worst']) if (!Number.isFinite(out.streak[k])) out.streak[k] = 0;
+  for (const k of ['cards', 'vs', 'seat', 'days', 'best']) for (const [n, v] of Object.entries(out[k])) if (!isObj(v)) delete out[k][n];
+  return out;
+}
+
 export function applyStats(prof, o, at) {
-  const s = (prof.stats = { ...blankStats(at), ...(prof.stats || {}) });
+  const s = (prof.stats = cleanStats(prof.stats, at));
   s.games++; if (o.won) s.wins++;
   s.turns += o.turns || 0; s.ms += o.ms || 0; s.mulligans += o.mulligans || 0;
   const t = o.tally || { cards: {}, colours: {} };
@@ -34,6 +48,7 @@ export function applyStats(prof, o, at) {
   // rivals: once each, however many bots there were
   const seen = new Set();
   for (const x of o.others) {
+    if (x.id && x.id === o.account) continue; // the same player in two seats is no rival of theirs
     const id = x.bot || !x.id ? 'bots' : x.id;
     if (seen.has(id) || (id === 'bots' && !x.bot)) continue; // a guest without an account is nobody in particular
     seen.add(id);
@@ -48,6 +63,7 @@ export function applyStats(prof, o, at) {
   add(s.days, dayOf(at), o.won);
   const days = Object.keys(s.days).sort();
   for (const d of days.slice(0, Math.max(0, days.length - MAX_DAYS))) delete s.days[d];
+  if (o.won && s.streak.now <= -5) s.streak.bounced = true; // the Bounce Back achievement
   if (!o.drawn) s.streak.now = o.won ? Math.max(0, s.streak.now) + 1 : Math.min(0, s.streak.now) - 1;
   s.streak.best = Math.max(s.streak.best, s.streak.now);
   s.streak.worst = Math.min(s.streak.worst, s.streak.now);

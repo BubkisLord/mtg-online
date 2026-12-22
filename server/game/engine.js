@@ -10,7 +10,7 @@ import { emptyPlayerZones, newObject, zoneList, ZONES, SHARED_ZONES, PLAYER_ZONE
 import { dealOpeningHands, mulligan, keep, bottom, maybeBeginPlay } from './mulligan.js';
 import { SANDBOX, SOCIAL } from './sandbox.js';
 import { playerLeaves, setStops, defaultStops } from './turns.js';
-import { STACK, syncStack, tickStack, resolveTop } from './stack.js';
+import { STACK, syncStack, tickStack, resolveTop, midResolution } from './stack.js';
 import { choose, activate } from './triggers.js';
 import { byHandProblem } from './by-hand.js';
 import { cascadeChose } from './cascade.js';
@@ -19,6 +19,7 @@ import { matchLive, beginMatch, matchFirst, sideboard, chooseFirst, endMatch } f
 
 // Actions that wait while anyone has a choice open (the sandbox's by-hand tools don't).
 const WAIT_FOR_CHOICE = new Set(['cast', 'activate', 'pass', 'hold', 'nextStep', 'endTurn', 'attack', 'declareAttackers', 'block', 'declareBlockers', 'combatDamage', 'discardToHand']);
+import { cantLose } from './statics.js';
 import { stateFor, eventsFor, compactCard, lossReasons, LOSS_TEXT } from './view.js';
 
 export { GameError };
@@ -51,6 +52,7 @@ const freshPlayerState = (life) => ({
   life, poison: 0, commanderDamage: {}, counters: {}, manaPool: MANA(), landsPlayed: 0, extraLandsThisTurn: 0, commanderCasts: 0, commanderTax: null,
   mulligans: 0, kept: false, toBottom: 0, lost: false, emblems: [] /* { from, text, static } */, conceded: false, drewFromEmpty: false, peek: null,
   lossReason: null /* why they are out: 'concede' | 'left' */, lossHint: null /* the loss last announced (view.js lossReasons) */,
+  alwaysYes: [] /* the "you may" questions answered yes from now on (stack.js answerAlways) */, skipTurns: 0, skipUntapSteps: 0, passUntil: null,
 });
 
 export class Game {
@@ -84,6 +86,7 @@ export class Game {
     this.priority = null; // the response window on the top of the stack (stack.js)
     this.firstPlayer = null;
     this.choosing = null; // the coin flip's winner, until they choose to play or draw
+    this.flipWinner = null; // …and who that was (match.js: they choose again after a drawn first game)
     this.tally = {}; // what each player's cards did (tally.js)
     this.startedAt = null;
     this.winner = null;
@@ -284,6 +287,7 @@ export class Game {
       for (const p of this.players) p.kept = true;
       return maybeBeginPlay(this);
     }
+    if (first !== this.players[0].id) this.flipWinner = this.players[0].id;
     if (mayChoose && this.players.length === 2 && first !== this.players[0].id) { this.choosing = this.players[0].id; return; }
     dealOpeningHands(this);
   }
@@ -357,17 +361,21 @@ export class Game {
   // State-based losses are offered, not forced (the sandbox trusts the table): the first time a player
   // hits one, it is logged; the state carries `suggestLoss` so the table can offer them "Concede?".
   // With the sandbox off nothing is left to the table: they lose at once, together if it happened together (a draw).
+  // Never halfway through a spell or ability (rule 704.4): it may still save them. Returns whether anyone lost.
   announceLosses() {
-    if (this.phase !== 'playing') return;
+    if (this.phase !== 'playing') return false;
     if (this.options.sandbox === false) {
-      for (let i = 0; i < 20 && this.phase === 'playing'; i++) {
+      let any = false;
+      for (let i = 0; i < 20 && this.phase === 'playing' && !midResolution(this); i++) {
         const out = this.players.map((p) => ({ p, reason: lossReasons(this, p)[0] })).filter((x) => x.reason);
-        if (!out.length) return;
+        for (const p of this.players) p.drewFromEmpty = false; // looked at once: a "can't lose" that goes away later doesn't bring it back
+        if (!out.length) return any;
+        any = true;
         for (const { p, reason } of out) { p.lost = true; p.lossReason = reason; this.emit('eliminated', { pid: p.id, reason, text: `${p.name} ${LOSS_TEXT[reason]} and loses the game.` }, { by: null, manual: false }); }
         for (const { p, reason } of out) if (this.phase === 'playing') playerLeaves(this, p, reason);
         syncStack(this); // the game goes on without them
       }
-      return;
+      return any;
     }
     for (const p of this.players) {
       const [reason = null] = lossReasons(this, p);
@@ -375,6 +383,7 @@ export class Game {
       p.lossHint = reason;
       if (reason) this.emit('lossHint', { pid: p.id, reason, text: `${p.name} ${LOSS_TEXT[reason]}: by the rules they lose the game (they may concede).` }, { by: null, manual: false });
     }
+    return false;
   }
 
   // Everything an action can change, deep-copied (the event log only grows, so a copy of the list is enough).
@@ -411,6 +420,8 @@ export class Game {
       case 'mulligan':
         if (p.lost) throw new GameError('You are out of this game');
         if (type === 'chooseFirst') return this.chooseFirst(p, action.choice);
+        // someone away can be taken out here too, or everyone would wait for them for good
+        if (type === 'eliminate') { SANDBOX.eliminate(this, p, action); return maybeBeginPlay(this); }
         if (this.choosing && type !== 'concede') throw new GameError(`${this.playerName(this.choosing)} is choosing who plays first`);
         if (type === 'keep') return keep(this, p);
         if (type === 'mulligan') return mulligan(this, p);
@@ -449,21 +460,32 @@ export class Game {
     this.tutorial = false; // …and so is a rematch of the Tutorial
     this.resetTable();
     // Only those still at the table stay ready: someone who left (or lost the connection) must come back
-    // and ready up again, so the host can't start a game with an empty seat.
-    for (const x of this.players) Object.assign(x, freshPlayerState(this.mode.life), { ready: !!x.deck && (x.bot || (x.connected && !next)) });
+    // and ready up again, so the host can't start a game with an empty seat (below).
+    for (const x of this.players) Object.assign(x, freshPlayerState(this.mode.life));
     this.emit('rematch', { text: next ? `${p.name} went on to game ${this.match.games.length + 1}: sideboard, then ready up.` : `${p.name} asked for a rematch${swap ? ' with the decks swapped' : ''}: back to the table.` }, { by: p.id });
     if (swap) {
       const had = this.players.map(({ deck, deckName }) => ({ deck, deckName }));
       this.players.forEach((x, i) => Object.assign(x, had[(i + had.length - 1) % had.length]));
       this.log(`Decks swapped: ${this.players.map((x) => `${x.name} has ${x.deckName || 'no deck'}`).join(', ')}.`);
     }
+    for (const x of this.players) x.ready = !!x.deck && (x.bot || (x.connected && !next)); // by the deck they have now
   }
 
   // A player who loses for a reason the table agrees on (not used by the sandbox itself).
   eliminate(pid, reason = 'lost') {
     const p = this.playerById(pid);
     if (!p || p.lost || (this.phase !== 'playing' && this.phase !== 'mulligan')) return;
+    if (reason === 'effect' && cantLose(this, p)) return; // Platinum Angel, Gideon's emblem
     playerLeaves(this, p, reason);
+  }
+
+  // "You win the game": everyone else loses, unless one of them can't lose (Platinum Angel: "your opponents can't win"),
+  // when nothing happens. -> whether it did
+  winFor(pid) {
+    const rest = this.players.filter((p) => p.id !== pid && !p.lost);
+    if (rest.some((p) => cantLose(this, p))) return false;
+    for (const p of rest) this.eliminate(p.id, 'effect');
+    return true;
   }
 
   // ---------- views ----------

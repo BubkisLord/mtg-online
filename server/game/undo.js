@@ -10,7 +10,7 @@ import { canSee, isHiddenZone } from './zones.js';
 import { randomUses } from './util.js';
 
 // These change nothing worth taking back, so they leave the last action as it is.
-const SOCIAL = new Set(['chat', 'emote', 'stops', 'hold', 'undo', 'requestUndo', 'answerUndo']);
+const SOCIAL = new Set(['chat', 'emote', 'stops', 'hold', 'undo', 'requestUndo', 'answerUndo', 'alwaysYes']);
 const SANDBOX_TYPES = new Set(['move', 'tap', 'untapAll', 'flip', 'transform', 'attach', 'control', 'counter', 'life', 'cmdDamage', 'token', 'amass', 'byHand', 'draw', 'mill', 'shuffle', 'peek', 'peekDone', 'reveal', 'mana', 'pt', 'keywords', 'prepare', 'note']);
 
 const seers = (game, o) => [null, ...game.players.map((p) => p.id)].filter((v) => canSee(game, o, v)).join();
@@ -62,7 +62,9 @@ const KEEP = ['connected', 'disconnectedAt', 'stops', 'askOrder', 'art', 'sleeve
 function takeBack(game, by) {
   const u = game.undo;
   const kept = new Map(game.players.map((p) => [p.id, Object.fromEntries(KEEP.map((k) => [k, p[k]]))]));
+  const yes = new Map(game.players.map((p) => [p.id, p.alwaysYes || []]));
   game.restoreState(u.snap.state);
+  for (const p of game.players) p.alwaysYes = (p.alwaysYes || []).filter((k) => yes.get(p.id).includes(k)); // an "ask me again" since then stands
   for (const p of game.players) for (const [k, v] of Object.entries(kept.get(p.id))) if (v === undefined) delete p[k]; else p[k] = v;
   game.undo = null; game.undoAsk = null;
   // a window that was open then gets its full time again

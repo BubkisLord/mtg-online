@@ -346,7 +346,7 @@ function detach(ws) {
       const p = entry.game.playerById(ws.playerId);
       if (p) { p.connected = false; p.disconnectedAt = Date.now(); }
       // Once they have been away long enough the others may move on without them: tell the table.
-      if (p && entry.game.phase === 'playing') setTimeout(() => { if (!p.connected && games.get(entry.game.code) === entry && entry.sockets.size) broadcast(entry); }, AWAY_MS + 500).unref();
+      if (p && ['mulligan', 'playing'].includes(entry.game.phase)) setTimeout(() => { if (!p.connected && games.get(entry.game.code) === entry && entry.sockets.size) broadcast(entry); }, AWAY_MS + 500).unref();
     }
   }
   if (entry.game.phase === 'lobby' && !inProgress(entry.game) && !entry.sockets.has(ws.playerId)) entry.game.removePlayer(ws.playerId);

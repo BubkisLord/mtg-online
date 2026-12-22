@@ -1,6 +1,6 @@
 // `npm run smoke`: the app in a real browser, on a throwaway data folder with the test fixture's cards. Two players
-// log in, open every screen, play the first turns of a 1v1 (cast nothing, undo a life change, concede into the next game
-// of a match), and one starts a Commander game against a bot and the Tutorial. It fails on any page error, server error or
+// log in, open every screen, toss the coin and play the first turns of a 1v1 (cast nothing, undo a life change, concede into
+// the next game of a match), two more pay, order triggers, answer "always yes" and swap decks after it, and one starts a Commander game against a bot and the Tutorial. It fails on any page error, server error or
 // step that can't be done. Needs Playwright (`npx playwright install chromium`; the GitHub check installs it).
 //   SMOKE_SHOTS=folder  also saves a picture after each step
 import fs from 'node:fs';
@@ -24,7 +24,7 @@ if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
 
 // cards and decks
 const leader = scryCard(['Smoke Captain', '{R}', 'Legendary Creature — Human Warrior', 'Haste', '2/2', ['Haste']], 900);
-const watchers = [['Smoke Healer', '{1}{G}', 'Creature — Elf Cleric', 'Whenever another creature you control enters, you gain 1 life.', '1/1'], ['Smoke Reader', '{1}{G}', 'Creature — Elf Wizard', 'Whenever another creature you control enters, draw a card.', '1/1']].map((c, i) => scryCard(c, 910 + i));
+const watchers = [['Smoke Healer', '{1}{G}', 'Creature — Elf Cleric', 'Whenever another creature you control enters, you gain 1 life.', '1/1'], ['Smoke Reader', '{1}{G}', 'Creature — Elf Wizard', 'Whenever another creature you control enters, draw a card.', '1/1'], ['Smoke Looter', '{1}{G}', 'Creature — Elf Rogue', 'Whenever another creature you control enters, you may draw a card. If you do, discard a card.', '1/1']].map((c, i) => scryCard(c, 910 + i));
 const index = buildIndex([...oracleFixture(), leader, ...watchers]);
 fs.mkdirSync(paths(DATA).dir, { recursive: true });
 fs.writeFileSync(paths(DATA).index, JSON.stringify(index));
@@ -32,7 +32,7 @@ fs.mkdirSync(path.join(DATA, 'decks'));
 const db = new CardDB(index);
 const deck = (id, name, list, opts) => fs.writeFileSync(path.join(DATA, 'decks', `${id}.json`), JSON.stringify({ ...deckOf(db, id, list, opts), name }));
 deck('smoke-duel', 'Smoke Duel', { Forest: 20, Mountain: 20, 'Grizzly Bears': 4, 'Hill Giant': 4, 'Gray Ogre': 4, 'Lightning Bolt': 4, 'Giant Growth': 4 });
-deck('smoke-triggers', 'Smoke Triggers', { Forest: 48, 'Smoke Healer': 4, 'Smoke Reader': 4, 'Grizzly Bears': 4 });
+deck('smoke-triggers', 'Smoke Triggers', { Forest: 44, 'Smoke Healer': 4, 'Smoke Reader': 4, 'Smoke Looter': 4, 'Grizzly Bears': 4 });
 deck('smoke-command', 'Smoke Command', { Mountain: 97, 'Hill Giant': 1, 'Gray Ogre': 1 }, { commander: 'Smoke Captain' });
 fs.writeFileSync(path.join(DATA, 'config.json'), JSON.stringify({ scryfall: { autoRefresh: false } }));
 
@@ -64,6 +64,15 @@ async function player(name) {
 }
 const button = (page, text) => page.locator('button:visible', { hasText: text }).first();
 const keep = (page) => button(page, /^Keep/).click();
+// The coin flip of a two-player game: whoever of `pages` won it chooses (a bot chooses for itself). -> the page that chose, or null
+const toss = async (pages, choice = 'Play') => {
+  for (let i = 0; i < 80; i++) {
+    for (const p of pages) if (await p.locator('.tb-flipopt').count()) { await p.locator('.tb-flipopt', { has: p.getByText(choice, { exact: true }) }).click(); await p.locator('.tb-flipopt').first().waitFor({ state: 'detached' }); return p; }
+    if (await button(pages[0], /^Keep/).count()) return null;
+    await pages[0].waitForTimeout(100);
+  }
+  throw new Error('no coin flip, and no opening hand');
+};
 const home = async (page) => { await page.goto(URL); await page.waitForSelector('#decksBtn:visible'); };
 // the whole table fits its panel: nothing on the right rail sticks out past the window
 const railFits = async (page) => {
@@ -118,6 +127,22 @@ try {
     for (const p of [ann, bob]) { await p.locator('[data-deck=smoke-duel]').click(); await p.locator('#readyBtn:not([disabled])').click(); }
     await ann.locator('#startBtn:not([disabled])').click();
   });
+  await step('the coin flip', async () => {
+    for (const p of [ann, bob]) await p.locator('.tb-flip').waitFor();
+    const won = await ann.locator('.tb-flipopt').count() ? ann : bob, other = won === ann ? bob : ann;
+    shown = won;
+    if (await won.locator('.tb-flipopt').count() !== 2 || await other.locator('.tb-flipopt').count()) throw new Error('not exactly one of them may choose');
+    await other.getByText('is choosing who plays first').waitFor();
+    for (const key of ['Escape', 'Space']) await won.keyboard.press(key); // neither answers it, or takes it away
+    await won.waitForTimeout(300);
+    if (await won.locator('.tb-flipopt').count() !== 2) throw new Error('Escape or Space closed the coin flip');
+    if (SHOTS) { await won.screenshot({ path: path.join(SHOTS, 'flip-won.png') }); await other.screenshot({ path: path.join(SHOTS, 'flip-lost.png') }); }
+    await toss([ann, bob], 'Draw');
+    await other.locator('.tb-mull-kicker', { hasText: 'You go first' }).waitFor();
+    await won.locator('.tb-mull-kicker', { hasText: 'goes first' }).waitFor();
+    await won.locator('.tb-banner', { hasText: 'You chose to draw' }).waitFor();
+    shown = ann;
+  });
   await step('start a 1v1', async () => { for (const p of [ann, bob]) await keep(p); await ann.locator('.tb-lifebtn.minus').last().waitFor({ state: 'attached' }); await railFits(ann); });
   await step('undo', async () => {
     const life = () => ann.locator('.tb-lifebtn.minus').last().evaluate((x) => x.parentElement.innerText);
@@ -148,6 +173,8 @@ try {
     await bob.locator('[aria-label="Table menu"]').click();
     await bob.getByText('Concede', { exact: true }).last().click();
     await bob.locator('button:visible', { hasText: 'Concede' }).last().click();
+    await button(bob, 'Next game').waitFor();
+    if (await bob.locator('.tb-results button', { hasText: 'Swap decks' }).count()) throw new Error('decks can be swapped in the middle of a match');
     await button(bob, 'Next game').click();
     await bob.locator('.side-row').first().waitFor();
     await bob.locator('[data-first=draw]').click();
@@ -163,6 +190,7 @@ try {
     await cat.locator('[data-deck=smoke-command]').click();
     await cat.locator('#readyBtn:not([disabled])').click();
     await cat.locator('#startBtn:not([disabled])').click();
+    await toss([cat]);
     await keep(cat);
     await cat.locator('.tb-mulligan').waitFor({ state: 'detached', timeout: 15000 }); // the bot decides on its hand
     await railFits(cat);
@@ -175,17 +203,19 @@ try {
     await cat.keyboard.press('d');
     await cat.getByText('Nothing is done by hand at this table').first().waitFor();
   });
+  let eve, fay;
   await step('pay by hand, and order triggers', async () => {
-    const eve = shown = await player('eve');
+    eve = shown = await player('eve');
     await eve.evaluate(() => localStorage.setItem('mtg.settings', JSON.stringify({ autoPay: false, autoOrder: false })));
     await home(eve);
     await button(eve, 'Create game').click();
     // against a person, not a bot: a bot passes at once, and the triggers would be gone before they could be counted
-    const fay = await player('fay');
+    fay = await player('fay');
     await eve.waitForSelector('#waiting:not(.hidden)');
     await fay.goto(`${URL}?game=${await eve.locator('#waitCode').innerText()}`);
-    for (const p of [eve, fay]) { await p.locator('[data-deck=smoke-triggers]').click(); await p.locator('#readyBtn:not([disabled])').click(); }
+    for (const [p, d] of [[eve, 'smoke-triggers'], [fay, 'smoke-duel']]) { await p.locator(`[data-deck=${d}]`).click(); await p.locator('#readyBtn:not([disabled])').click(); }
     await eve.locator('#startBtn:not([disabled])').click();
+    await toss([eve, fay]);
     for (const p of [eve, fay]) await keep(p);
     await eve.locator('.tb-mulligan').waitFor({ state: 'detached', timeout: 15000 });
     const l = await line(eve), f = await line(fay);
@@ -219,6 +249,94 @@ try {
     for (let i = 0; i < 20 && l.state.zones.stack.length !== 2; i++) await eve.waitForTimeout(100);
     if (l.state.zones.stack.length !== 2) throw new Error(`${l.state.zones.stack.length} triggers on the stack, not 2`);
     l.close();
+  });
+  await step('always yes', async () => {
+    const l = await line(eve), f = await line(fay), me = l.state.you, named = (n) => (u) => l.state.cards[l.state.objects[u]?.card]?.name === n;
+    // fay lets everything resolve
+    const until = async (what, ok) => { for (let i = 0; i < 80 && !ok(); i++) { if (f.state.priority?.mine) f.act({ type: 'pass' }); await eve.waitForTimeout(100); } if (!ok()) throw new Error(`never happened: ${what}`); };
+    const quiet = () => !l.state.zones.stack.length && !l.state.choice, mine = (z) => l.state.zones.byPlayer[me][z];
+    await until('the triggers resolve', quiet);
+    // by hand: only the Looter watches now, and three bears wait in hand
+    for (const n of ['Smoke Healer', 'Smoke Reader']) l.act({ type: 'move', uid: l.state.zones.battlefield.find(named(n)), to: 'graveyard' });
+    l.act({ type: 'peek', n: l.state.players.find((p) => p.id === me).counts.library });
+    await until('the library is open', () => l.state.peek);
+    l.act({ type: 'peekDone', hand: [...l.state.peek.uids.filter(named('Smoke Looter')).slice(0, 1), ...l.state.peek.uids.filter(named('Grizzly Bears')).slice(0, 3), ...l.state.peek.uids.filter(named('Forest')).slice(0, 3)] });
+    await until('the cards are in hand', () => mine('hand').some(named('Smoke Looter')));
+    l.act({ type: 'move', uid: mine('hand').find(named('Smoke Looter')), to: 'battlefield', free: true });
+    await until('the Looter is in play', () => l.state.zones.battlefield.some(named('Smoke Looter')) && quiet());
+    const bear = () => l.act({ type: 'move', uid: mine('hand').find(named('Grizzly Bears')), to: 'battlefield', free: true });
+    const discard = async (n) => { // the "if you do": a Forest, clicked in hand
+      await until(`choosing discard ${n}`, () => l.state.choice?.options?.length > 2);
+      await eve.locator('.tb-pickbar').waitFor();
+      await eve.locator(`.tb-obj[data-uid="${mine('hand').find(named('Forest'))}"]`).dispatchEvent('click');
+      await until(`discard ${n}`, () => mine('graveyard').filter(named('Forest')).length === n && quiet());
+    };
+    bear();
+    const ask = eve.locator('.tb-may .tb-dialog');
+    await until('the question', () => l.state.choice?.always);
+    await ask.waitFor();
+    await ask.locator('.tb-dlg-card .mtg-card', { hasText: 'Smoke Looter' }).waitFor();
+    await ask.locator('input[type=checkbox]').check();
+    await ask.locator('button:disabled', { hasText: 'No' }).waitFor();
+    if (SHOTS) await eve.screenshot({ path: path.join(SHOTS, 'always.png') });
+    await ask.locator('button', { hasText: 'Yes' }).click();
+    await discard(1);
+    bear(); // not asked this time: straight to the discard
+    await discard(2);
+    if (await ask.count()) throw new Error('asked again after "always yes"');
+    await eve.locator('.tb-plate.mine .tb-portrait').click({ button: 'right' });
+    if (SHOTS) await eve.screenshot({ path: path.join(SHOTS, 'ask-again.png') });
+    await eve.locator('.tb-menu button', { hasText: 'Ask me again: Smoke Looter' }).click();
+    await until('it is taken back', () => !l.state.alwaysYes.length);
+    bear();
+    await until('the question, again', () => l.state.choice?.always);
+    await ask.waitFor();
+    await eve.keyboard.press('2'); // No
+    await until('no is no', quiet);
+    if (mine('graveyard').filter(named('Forest')).length !== 2) throw new Error('No drew and discarded anyway');
+    l.close(); f.close();
+  });
+  await step('results, and swapped decks', async () => {
+    await fay.locator('[aria-label="Table menu"]').click();
+    await fay.getByText('Concede', { exact: true }).last().click();
+    await fay.locator('button:visible', { hasText: 'Concede' }).last().click();
+    for (const [p, title] of [[eve, 'Victory'], [fay, 'Defeat']]) {
+      await p.locator('.tb-res-title', { hasText: title }).waitFor();
+      if (await p.locator('.tb-res-card:visible, .tb-res-more:visible').count()) throw new Error('the results are cluttered: the details belong behind Details');
+      await p.waitForTimeout(2500); // everything has come in
+      for (const [width, height] of [[1920, 1080], [1280, 720], [1440, 810]]) {
+        await p.setViewportSize({ width, height }); await p.waitForTimeout(300);
+        const over = await p.locator('.tb-results').evaluate((e) => (e.scrollWidth > e.clientWidth + 1 ? 'too wide' : e.scrollHeight > e.clientHeight + 1 ? 'too tall' : ''));
+        if (over) throw new Error(`${title} at ${width}×${height} is ${over}`);
+      }
+      if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `results-${title}.png`) });
+      await p.locator('.tb-res-links button', { hasText: 'Details' }).click();
+      await p.locator('.tb-resdetails .tb-res-card', { hasText: 'Smoke Looter' }).waitFor(); // the most cards drawn
+      await p.locator('.tb-resdetails th', { hasText: 'Spells cast' }).waitFor();
+      if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `details-${title}.png`) });
+      await p.locator('.tb-resdetails button', { hasText: 'Close' }).click();
+    }
+    await button(eve, 'Swap decks').click();
+    for (const p of [eve, fay]) await p.waitForSelector('#waiting:not(.hidden)');
+    await eve.locator('[data-deck=smoke-duel][aria-pressed=true]').waitFor();
+    await fay.locator('[data-deck=smoke-triggers][aria-pressed=true]').waitFor();
+  });
+  await step('player stats', async () => {
+    shown = eve;
+    await eve.evaluate(() => sessionStorage.removeItem('mtg.game'));
+    await home(eve);
+    await eve.click('#statsBtn');
+    await eve.locator('.ps-main .panel').first().waitFor();
+    // the game she has just won is all there: the card she played, her rival and what it earned her
+    for (const t of ['Grizzly Bears', 'fay', 'First Blood']) await eve.locator('.ps-main', { hasText: t }).waitFor();
+    await button(eve, 'Most drawn').click(); // the looter was put there by hand, so never played, but it drew
+    await eve.locator('.ps-main', { hasText: 'Smoke Looter' }).waitFor();
+    const over = await eve.locator('#psScroll').evaluate((e) => e.scrollWidth > e.clientWidth + 1);
+    if (over) throw new Error('the stats page is too wide');
+    await eve.selectOption('#psPick', { label: 'fay' });
+    await eve.locator('#psWho', { hasText: 'fay' }).waitFor();
+    await eve.keyboard.press('Escape');
+    await eve.locator('#lobby:not(.hidden)').waitFor();
   });
   await step('change a password; the host resets one', async () => {
     shown = ann;

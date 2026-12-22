@@ -1235,6 +1235,7 @@ export function mountTable(host, { me, send, preview, onLeave, onReport, setting
     box.hidden = !c;
     // the choice moved on (answered elsewhere, or a new one): drop its picker
     if (choicePicking && (!c?.mine || c.id !== choicePicking)) { choicePicking = null; ctx.ui.cancelPick(); }
+    if (mayAsked && c?.id !== mayAsked) { mayAsked = null; ctx.ui.closeMay(); }
     if (!c) { choiceShown = null; return; }
     const who = ctx.state.players.find((p) => p.id === c.pid)?.name || 'Someone';
     box.querySelector('.tb-ctext').textContent = c.mine ? c.prompt : `${who} is choosing: ${c.prompt}`;
@@ -1243,6 +1244,7 @@ export function mountTable(host, { me, send, preview, onLeave, onReport, setting
     if (c.mine && choiceShown !== c.id) { choiceShown = c.id; openChoice(); }
   }
   let choiceShown = null;
+  let mayAsked = null; // the id of the "you may" question on screen
   let choicePicking = null; // the id of the choice whose cards are being clicked on the table
   // Cards and players are clicked where they are (a target, a card to discard or sacrifice); what
   // isn't on the table (a library search, a mode) opens as a sheet of cards or a list.
@@ -1261,7 +1263,10 @@ export function mountTable(host, { me, send, preview, onLeave, onReport, setting
       return;
     }
     if (c.always) { // "you may …": yes or no, and yes from now on
-      const v = await ctx.ui.askMay(c.prompt, { card: c.source || null });
+      if (mayAsked) return; // already open (perhaps folded away with "See the board")
+      mayAsked = c.id;
+      const v = await ctx.ui.askMay(c.prompt, { card: c.source || ctx.state.zones.stack.at(-1) || null });
+      if (mayAsked === c.id) mayAsked = null;
       if (v && ctx.state.choice?.id === c.id) ctx.send({ type: 'choose', id: c.id, values: [v.yes ? 'yes' : 'no'], ...(v.always && { always: true }) });
       return;
     }
@@ -1831,7 +1836,7 @@ export function mountTable(host, { me, send, preview, onLeave, onReport, setting
       ctx.preview?.closePreviews?.();
       return;
     }
-    if (ctx.overlays?.flipKey(e.key)) { e.preventDefault(); return; }
+    if (!e.ctrlKey && !e.altKey && !document.querySelector('.tb-scrim') && ctx.overlays?.flipKey(e.key)) { e.preventDefault(); return; }
     if (e.key === '?' && !document.querySelector('.tb-scrim')) { shortcutsHelp(); return; }
     if (document.querySelector('.tb-scrim')) return;
     if (is('nextStep')) {
@@ -1917,10 +1922,13 @@ export function mountTable(host, { me, send, preview, onLeave, onReport, setting
     try { coach.update(ctx.state, ctx.me); } catch (e) { console.error(e); }
     // coin flip announcement at the start
     const st = ctx.state;
+    if (st.choosing) ctx.seen.toss = st.choosing;
     if (!ctx.seen.coin && !st.choosing && (st.phase === 'mulligan' || (st.phase === 'playing' && st.turn?.number === 1 && prevPhase === 'mulligan'))) {
       ctx.seen.coin = true;
       const fp = st.players.find((p) => p.id === st.firstPlayer);
-      if (fp) ui.banner(fp.id === ctx.me ? 'You go first' : `${fp.name} goes first`, st.practice ? 'Practice game: tips appear on the right' : 'The coin has spoken', { coin: !st.practice, ms: 2300 });
+      const toss = st.players.find((p) => p.id === ctx.seen.toss); // who won the flip and chose
+      const why = toss ? `${toss.id === ctx.me ? 'You' : toss.name} chose to ${toss === fp ? 'play' : 'draw'}` : 'The coin has spoken';
+      if (fp) ui.banner(fp.id === ctx.me ? 'You go first' : `${fp.name} goes first`, st.practice ? 'Practice game: tips appear on the right' : why, { coin: !st.practice, ms: 2300 });
     }
     // the discard prompt opens by itself once per cleanup that needs it
     const dkey = st.discard > 0 && st.turn?.active === ctx.me ? `${st.turn.number}` : null;

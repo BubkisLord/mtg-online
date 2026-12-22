@@ -41,20 +41,20 @@ export function eventsFor(game, pid, sinceSeq = 0, limit = Infinity) {
   const evs = game.events;
   let i = evs.length;
   while (i > 0 && evs[i - 1].seq > sinceSeq && evs.length - i < limit) i--;
-  return evs.slice(i).map((e) => eventFor(e, pid));
+  return evs.slice(i).map((e) => eventFor(e, pid)).filter((e) => e.text || e.type !== 'info'); // a line meant for someone else alone ("always yes")
 }
 
 // State-based losses the table may want to act on (the sandbox only suggests them), most urgent first.
 export const LOSS_TEXT = { life: 'is at 0 or less life', poison: 'has 10 or more poison counters', commanderDamage: 'has taken 21 or more combat damage from one commander', emptyLibrary: 'tried to draw from an empty library' };
 export function lossReasons(game, p) {
-  if (p.lost || game.phase !== 'playing' || cantLose(game, p)) return [];
+  if (p.lost || game.phase !== 'playing') return [];
   const out = [];
   if (p.life <= 0) out.push('life');
   if (p.poison >= 10) out.push('poison');
   const lethal = game.mode?.commanderDamage;
   if (lethal && Object.values(p.commanderDamage || {}).some((n) => n >= lethal)) out.push('commanderDamage');
   if (p.drewFromEmpty) out.push('emptyLibrary');
-  return out;
+  return out.length && cantLose(game, p) ? [] : out;
 }
 
 function tokenStatus(t) {
@@ -191,7 +191,7 @@ function readState(game, pid, { spectator = false } = {}) {
   if (mine?.peek) peek = { ...mine.peek, uids: mine.peek.uids.filter((u) => objects[u]) };
   // A loss to offer: yours first (the table asks you "Concede?"), else the first other player's.
   let suggestLoss = null;
-  for (const p of [mine, ...game.players].filter(Boolean)) {
+  for (const p of game.options.sandbox === false ? [] : [mine, ...game.players].filter(Boolean)) { // sandbox off: it is automatic
     const [reason] = lossReasons(game, p);
     if (reason) { suggestLoss = { pid: p.id, reason, text: `${p.name} ${LOSS_TEXT[reason]}.` }; break; }
   }
@@ -210,7 +210,7 @@ function readState(game, pid, { spectator = false } = {}) {
     stops: mine ? { ...stopsOf(mine), passing: !!mine.passUntil, ...(mine.askOrder && { order: true }) } : null, // my phase stops (turns.js), and whether I'm passing until my turn
     discard: toDiscard(game), // cards the active player must discard at cleanup (hand size 7)
     choosing: game.phase === 'mulligan' ? game.choosing || null : null, // whoever won the coin flip, while they choose to play or draw
-    alwaysYes: mine?.alwaysYes || [],
+    alwaysYes: mine?.alwaysYes || [], // mine only
     choice: game.phase === 'playing' ? choiceView(game, me) : null, // someone choosing a target, a card…
     // Mine only: what I can cast now, and what each of my untapped mana sources makes.
     mana: mine && game.phase === 'playing' ? {

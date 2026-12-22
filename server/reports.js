@@ -31,9 +31,11 @@ export function trace(entry, step, fn) {
   while (segs.length > 2 && segs.slice(1).reduce((n, s) => n + s.steps.length, 0) >= KEEP_STEPS) segs.shift();
   const gone = game.players.filter((p) => !p.connected && !p.bot).map((p) => [p.id, p.disconnectedAt]);
   const used = [];
-  const s = { at: Date.now(), ...JSON.parse(JSON.stringify(step)), ...(gone.length && { gone }) };
+  const at = Date.now(), clock = Date.now;
+  const s = { at, ...JSON.parse(JSON.stringify(step)), ...(gone.length && { gone }) };
   const off = tapRandom((draw) => { const v = draw(); used.push(v); return v; });
-  try { return fn(); } catch (e) { s.error = e.message; throw e; } finally { off(); if (used.length) s.random = used; segs.at(-1).steps.push(s); }
+  Date.now = () => at; // the step sees one moment, the one a replay gives it (a slow step would set its timers later)
+  try { return fn(); } catch (e) { s.error = e.message; throw e; } finally { Date.now = clock; off(); if (used.length) s.random = used; segs.at(-1).steps.push(s); }
 }
 
 const noTokens = (g) => { for (const p of g.players) p.token = 'removed'; return g; };
@@ -115,6 +117,7 @@ export function replayReport(report, { until = Infinity, onStep = null } = {}) {
 export function comparable(g) {
   const { events, chat, code, actor, ...rest } = JSON.parse(JSON.stringify(g));
   for (const p of rest.players) { delete p.connected; delete p.disconnectedAt; delete p.token; delete p.art; }
-  if (rest.results) delete rest.results.endedAt;
+  delete rest.statsRecorded; // the records are kept by the server, after the game (profiles-store.js)
+  if (rest.results) { delete rest.results.endedAt; delete rest.results.earned; }
   return { ...rest, log: events.filter((e) => e.text).map((e) => e.text) };
 }

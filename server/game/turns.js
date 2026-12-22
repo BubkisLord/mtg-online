@@ -95,6 +95,9 @@ export function untapPermanents(game, pid, { untapStep = false } = {}) {
 // Mulligans are done: turn 1 starts in the first main phase. Only multiplayer modes let the first
 // player draw on turn 1 (the 1v1 first player skips it, rule 103.8a).
 export function beginPlay(game) {
+  // whoever was to go first left before it began: the next player still here does
+  const at = game.players.findIndex((p) => p.id === game.firstPlayer);
+  if (game.players[at]?.lost) game.firstPlayer = game.players.map((_, k) => game.players[(at + k) % game.players.length]).find((p) => !p.lost)?.id ?? game.firstPlayer;
   game.phase = 'playing';
   game.turn = { number: 1, active: game.firstPlayer, step: 'main1' };
   for (const p of game.players) { p.landsPlayed = 0; p.lastLife = p.life; p.lostLifeThisTurn = false; p.lifeLostThisTurn = 0; }
@@ -417,6 +420,11 @@ function stepOnce(game, p) {
 export function advance(game, { target = null, turnNo = game.turn?.number } = {}) {
   for (let guard = 0; guard < 8 * STEPS.length; guard++) {
     if (game.phase !== 'playing') return;
+    // Sandbox off: a loss counts at the step it happens in (a draw from an empty library), before the turn passes by itself.
+    if (game.options.sandbox === false) {
+      const n = game.turn.number;
+      if (game.announceLosses() && (game.phase !== 'playing' || game.turn.number !== n || game.priority)) return;
+    }
     if (game.turn.freshCombat) { game.turn.freshCombat = false; target = null; }
     let t = target != null && game.turn.number === turnNo ? target : null;
     const noAttack = game.turn.step === 'attackers' && game.combat && !game.combat.declared && !anyAttacker(game, game.turn.active);
@@ -538,6 +546,14 @@ export function playerLeaves(game, p, reason) {
   p.lossReason ||= reason;
   p.peek = null;
   for (const x of game.players) if (x.peek?.of === p.id) x.peek = null; // nothing left to look at (their hand or library)
+  if (game.choosing === p.id) game.choosing = null;
+  // an open window goes on without them; with everyone else done, it closes at once
+  const pr = game.priority;
+  if (pr?.players.includes(p.id)) {
+    for (const k of ['players', 'passed', 'holding']) pr[k] = pr[k].filter((id) => id !== p.id);
+    if (!pr.holding.length) pr.endsAt = pr.baseEndsAt;
+    if (pr.players.every((id) => pr.passed.includes(id))) pr.endsAt = pr.baseEndsAt = Date.now();
+  }
   const left = living(game);
   if (left.length <= 1 || game.phase === 'lobby') return gameOver(game, left[0]?.id || null, reason);
   for (const o of [...game.objects.values()]) {
@@ -546,7 +562,7 @@ export function playerLeaves(game, p, reason) {
     if (o.attacking === p.id) { o.attacking = null; o.attackPerm = null; o.blocked = false; }
     if (o.protector === p.id) o.protector = null; // a battle with no protector is put into the graveyard
   }
-  if (game.phase === 'playing' && game.turn.active === p.id) { clearEndOfTurn(game); passTurn(game); advance(game); }
+  if (game.phase === 'playing' && game.turn.active === p.id) { if (game.priority?.step) game.priority = null; clearEndOfTurn(game); passTurn(game); advance(game); }
   // the initiative passes to the active player (the next one in turn order when that was them)
   if (game.phase === 'playing' && game.initiative === p.id) {
     game.initiative = null;

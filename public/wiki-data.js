@@ -233,7 +233,7 @@ export const ARTICLES = [
   { id: 'draw step', title: 'Draw step', kind: 'turn', aliases: ['draw phase', 'first turn draw', 'play or draw', 'on the play', 'on the draw'],
     summary: 'You draw a card at the start of each of your turns, after untap and upkeep.',
     body: [
-      'In a two-player game the player who goes first skips their very first draw, to balance going first. In free-for-all and Commander everyone draws on their first turn.',
+      'In a two-player game the player who goes first skips their very first draw, to balance going first; the coin flip\'s winner chooses which they want. In free-for-all and Commander everyone draws on their first turn.',
       'If you have to draw from an empty library, you lose the next time the game checks [[state-based actions]].',
     ],
     related: ['turn', 'library', 'draw'] },
@@ -378,6 +378,7 @@ export const ARTICLES = [
     body: [
       { list: ['Your life total reaches 0 or less.', 'You have 10 or more [[poison]] counters.', 'You must draw a card but your library is empty.', 'Commander: 21 or more combat damage from a single commander ([[commander damage]]).', 'A card says you lose (or that someone wins).', 'You concede: allowed any time.'] },
       'These are checked as [[state-based actions]], so a player at 0 life loses even if they\'d gain life later in the turn.',
+      'At a table with the sandbox off you lose as soon as one of these is true, and players who lose together draw. With the sandbox on, the table asks whether you concede, except that lethal combat damage always counts at once.',
     ],
     related: ['life', 'poison', 'commander damage', 'state-based actions'] },
   { id: 'duration', title: 'Durations: until end of turn and more', kind: 'effect', aliases: ['until end of turn', 'this turn', 'for as long as', 'until your next turn', 'eot'],
@@ -393,7 +394,8 @@ export const ARTICLES = [
   { id: '1v1', title: '1v1', kind: 'mode', aliases: ['one versus one', 'duel', 'head to head', 'two player'],
     summary: 'Two players, 20 life each, decks of 60 or more with up to four copies of a card.',
     body: [
-      'The classic way to play. A coin flip decides who goes first, and the first player skips their first draw.',
+      'The classic way to play. The winner of a coin flip chooses to play first or to draw, before anyone sees their hand. Whoever plays first skips their first draw.',
+      'In a best of three, the loser of each game chooses for the next one.',
       'Each player draws seven cards and may [[mulligan]] (shuffle, draw seven, put one card on the bottom per mulligan).',
     ],
     related: ['free-for-all mode', 'commander mode', 'mulligan'] },
@@ -487,6 +489,27 @@ export const ARTICLES = [
       { tip: 'Nothing here is hidden: the log records every by-hand action, so everyone can see what changed.' },
     ],
     related: ['give keywords', 'automation status', 'tokens in the app'] },
+  { id: 'always yes', title: 'Always yes to a card\'s "you may"', kind: 'app', aliases: ['you may', 'may', 'stop asking', 'ask me again', 'optional trigger'],
+    summary: 'Tick "Always yes" on a card\'s question and it stops asking for the rest of the game.',
+    body: [
+      'When a card asks whether you want to do something, tick **Always yes to this** before you say yes. The same question from that card is then answered for you. Its other choices are still yours.',
+      'To be asked again, right-click your own name plate and pick **Ask me again**. Only you can see which cards you said it for.',
+    ],
+    related: ['triggered ability', 'response window'] },
+  { id: 'after the game', title: 'Results, rematches and Swap decks', kind: 'app', aliases: ['results', 'rematch', 'swap decks', 'swap', 'best cards', 'mvp'],
+    summary: 'The results screen shows who won and how the life totals went; Details has the best cards and each player\'s numbers. Rematch keeps the decks; Swap decks trades them.',
+    body: [
+      'Under **Details**, the best cards are the ones that dealt the most damage, drew the most cards, removed the most permanents and countered the most spells.',
+      '**Swap decks** is a rematch with the decks passed round: two players trade, three or more pass theirs to the left. It isn\'t offered in a practice game or in the middle of a best of three.',
+    ],
+    related: ['player stats', 'winning'] },
+  { id: 'player stats', title: 'Your stats and achievements', kind: 'app', aliases: ['stats', 'statistics', 'record', 'achievements', 'win rate', 'streak', 'most played cards', 'rivals'],
+    summary: 'Main screen, then "All your stats": your decks, cards, counterspells, rivals, streaks and achievements.',
+    body: [
+      'Every finished game counts, except practice games. Pick another player at the top to see theirs.',
+      'A game that earns you an achievement says so under Details on the results screen.',
+    ],
+    related: ['after the game'] },
   { id: 'undo', title: 'Undo', kind: 'app', aliases: ['take back', 'takeback', 'misclick', 'request undo', 'mistake'],
     summary: 'Press `Z` to take back your last action, until another player acts or passes.',
     body: [
@@ -564,7 +587,7 @@ export const ARTICLES = [
   { id: 'house rules', title: 'Waiting room and house rules', kind: 'app', aliases: ['lobby', 'waiting room', 'create game', 'join', 'invite', 'ready', 'response window length'],
     summary: 'The host picks the mode and house rules; everyone picks a deck and clicks Ready.',
     body: [
-      'Share the four-character table code or the invite link. The host sets the response window (2 to 8 seconds), whether triggered abilities get a window, and whether unscripted cards are allowed (the sandbox).',
+      'Share the four-character table code or the invite link. The host sets the response window (2 to 8 seconds), whether triggered abilities get a window, and whether unscripted cards are allowed (the sandbox). Your next table starts from the settings you chose last.',
       'Empty seats can take a [[bots|bot]].',
     ],
     related: ['response window', 'bots', 'decks in the app'] },

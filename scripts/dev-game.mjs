@@ -44,11 +44,14 @@ cs[0].send({ type: 'create' });
 await sleep(300);
 const code = cs[0].state.code;
 for (const c of cs.slice(1)) { c.send({ type: 'join', code }); await sleep(150); }
-if (mode !== '1v1') { cs[0].send({ type: 'option', key: 'mode', value: mode }); await sleep(200); }
+// a new table starts from the host's last settings: put right what this script needs (it plays cards by hand)
+for (const [key, value] of Object.entries({ mode, sandbox: true })) if (cs[0].state.options[key] !== value) { cs[0].send({ type: 'option', key, value }); await sleep(200); }
 for (const [i, c] of cs.entries()) { c.send({ type: 'deck', id: decks[i % decks.length] }); await sleep(150); c.act({ type: 'ready', ready: true }); await sleep(150); }
 cs[0].send({ type: 'start' });
 await sleep(500);
 if (cs[0].state.phase === 'lobby') { console.error('The game could not start (see above).'); process.exit(1); }
+const flip = cs.find((c) => c.me === cs[0].state.choosing); // two players: the coin flip's winner plays first, then the hands are dealt
+if (flip) { flip.act({ type: 'chooseFirst', choice: 'play' }); await sleep(300); }
 if (!args.includes('--stay-mulligan')) {
   for (const c of cs) { c.act({ type: 'keep' }); await sleep(150); }
   await sleep(300);
@@ -62,7 +65,7 @@ if (!args.includes('--stay-mulligan')) {
     const land = hand.find((o) => /Land/.test(typeOf(o)));
     if (land) { active.act({ type: 'move', uid: land.uid, to: 'battlefield' }); await sleep(120); }
     const spell = hand.find((o) => o !== land && /Creature|Artifact|Enchantment/.test(typeOf(o)) && (active.state.cards[o.card]?.mv ?? 9) <= Math.ceil((t + 1) / n));
-    if (spell) { active.act({ type: 'move', uid: spell.uid, to: 'battlefield' }); await sleep(120); }
+    if (spell) { active.act({ type: 'move', uid: spell.uid, to: 'battlefield', free: true }); await sleep(120); }
     active.act({ type: 'endTurn' }); await sleep(250);
   }
 }

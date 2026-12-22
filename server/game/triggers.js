@@ -838,7 +838,7 @@ export function choose(game, p, a, { resolveTop, cascade, cast }) {
     if (act === 'counterUnless') { // the spell's controller chose whether to pay (sandbox.js byHand counterSpell)
       const { uid, cost, exile, caster } = c.resume;
       const spell = game.objects.get(uid);
-      const said = spell?.zone === 'stack' ? EFFECTS.counterUnless(game, { controller: caster, name: source, targets: [uid], answer: values }, cost) : null;
+      const said = spell?.zone === 'stack' ? EFFECTS.counterUnless(game, { controller: caster, source: c.resume.from, name: source, targets: [uid], answer: values }, cost) : null;
       if (exile && spell) exileCountered(game, spell);
       game.emit('byHand', { text: `${said || 'the spell is gone'} (${source}).` }, { by: p.id });
       return;
@@ -918,7 +918,7 @@ export function choose(game, p, a, { resolveTop, cascade, cast }) {
     cascade?.(p, c, values);
   } else if (c.kind === 'resolve') {
     const o = game.objects.get(c.resume.uid);
-    if (a.always === true && c.always && values[0] === 'yes' && !(p.alwaysYes || []).includes(c.always)) { p.alwaysYes = [...(p.alwaysYes || []), c.always]; game.emit('info', { text: `${p.name} will say yes every time: ${c.always.replace(/\?$/, '')}.` }, { by: p.id }); }
+    if (a.always === true && c.always && values[0] === 'yes' && !(p.alwaysYes || []).includes(c.always)) { p.alwaysYes = [...(p.alwaysYes || []), c.always]; game.emit('info', {}, { by: p.id, priv: [{ to: [p.id], fields: { text: `You will say yes every time: ${c.always.replace(/\?$/, '')}.` } }] }); }
     if (o && o.zone === 'stack') { o.resolving.answer = values; resolveTop(game, o.uid); }
   }
 }

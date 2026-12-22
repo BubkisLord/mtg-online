@@ -467,7 +467,7 @@
 .tb-res-who { display: flex; flex-direction: column; gap: calc(var(--u) * 3); }
 .tb-res-who b { font: 600 max(11px, calc(var(--ut) * 17)) / 1.1 var(--tb-disp); }
 .tb-res-who span { font: italic max(11px, calc(var(--ut) * 14)) / 1.1 var(--tb-serif); color: var(--tb-muted); }
-.tb-res-life { display: flex; flex-direction: column; align-items: flex-end; }
+.tb-res-life { min-width: calc(var(--u) * 92); display: flex; flex-direction: column; align-items: flex-end; }
 .tb-res-life b { font: 700 max(11px, calc(var(--ut) * 28)) / 1 var(--tb-disp); }
 .tb-res-life span { font: 600 max(10px, calc(var(--ut) * 10)) / 1.4 var(--tb-sans); letter-spacing: .12em; text-transform: uppercase; color: var(--tb-muted); }
 .tb-res-p.winner .tb-res-life span { color: var(--tb-brass-hi); }
@@ -1013,11 +1013,13 @@
 .tb-always input { width: 1.15em; height: 1.15em; accent-color: var(--tb-brass); }
 
 /* results: best cards, the numbers, what you earned */
-.tb-results { overflow: auto; }
-.tb-res-best { display: grid; grid-template-columns: repeat(auto-fit, minmax(calc(var(--u) * 250), 1fr)); gap: calc(var(--u) * 10); width: 100%; max-width: calc(var(--u) * 900); }
+.tb-results { overflow: auto; place-items: safe center; padding: calc(var(--u) * 20) 0; }
+.tb-res-best { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: calc(var(--u) * 10); width: 100%; min-width: calc(var(--u) * 700); max-width: calc(var(--u) * 900); }
+.tb-res-best.n1 { min-width: 0; grid-template-columns: minmax(0, calc(var(--u) * 420)); justify-content: center; }
+.tb-res-best.n3 { grid-template-columns: repeat(3, minmax(0, 1fr)); min-width: calc(var(--u) * 860); }
 .tb-res-card { display: grid; grid-template-columns: calc(var(--u) * 84) 1fr; min-height: calc(var(--u) * 64); padding: 0; border: 1px solid color-mix(in srgb, var(--seat) 40%, var(--tb-line)); border-radius: calc(var(--u) * 12); background: rgba(255, 255, 255, .03); overflow: hidden; text-align: left; color: var(--tb-ink); cursor: pointer; }
 .tb-res-card:hover, .tb-res-card:focus-visible { border-color: var(--tb-brass-hi); }
-.tb-res-art { background: #2a1d14 center / cover; }
+.tb-res-art { background: var(--art, none) center / cover, radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--seat) 45%, #2a1d14), #1d140e); } /* the art may not be on this PC yet */
 .tb-res-cardtext { display: grid; align-content: center; gap: calc(var(--u) * 3); padding: calc(var(--u) * 8) calc(var(--u) * 12); min-width: 0; }
 .tb-res-cardtext em { font: 600 max(10px, calc(var(--ut) * 10)) / 1.2 var(--tb-sans); letter-spacing: .1em; text-transform: uppercase; color: var(--tb-brass-hi); }
 .tb-res-cardtext b { font: 600 max(12px, calc(var(--ut) * 15)) / 1.15 var(--tb-disp); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1031,3 +1033,26 @@
 .tb-res-earned { display: flex; flex-wrap: wrap; gap: calc(var(--u) * 8); justify-content: center; }
 .tb-res-earned span { padding: calc(var(--u) * 6) calc(var(--u) * 14); border-radius: 99px; border: 1px solid var(--tb-brass); background: rgba(236, 208, 138, .1); font: 500 max(12px, calc(var(--ut) * 14)) / 1.3 var(--tb-serif); color: var(--tb-ink); }
 .tb-res-earned b { color: var(--tb-brass-hi); }
+/* four or more players: a smaller heading and tighter rows, so a small screen still shows the buttons; more than four, two to a row */
+.many .tb-res-inner { gap: calc(var(--u) * 11); }
+.many .tb-res-crest { font-size: max(11px, calc(var(--ut) * 42)); }
+.many .tb-res-title { font-size: max(11px, calc(var(--ut) * 58)); }
+.many .tb-res-players { gap: calc(var(--u) * 6); margin-top: 0; }
+.many .tb-res-p { padding-top: calc(var(--u) * 6); padding-bottom: calc(var(--u) * 6); }
+.many .tb-res-foot { margin-top: calc(var(--u) * 8); }
+.crowd .tb-res-players { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: calc(var(--u) * 980); }
+.crowd .tb-res-who { min-width: 0; }
+.crowd .tb-res-who > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* a menu line made of a card's text wraps, rather than stretching the menu across the table */
+.tb-menu-label { max-width: calc(var(--u) * 400); white-space: normal; overflow-wrap: anywhere; }
+.tb-may .tb-dlg-body { max-width: calc(var(--u) * 640); }
+.tb-choice .tb-ctext { min-width: 0; overflow-wrap: anywhere; }
+.tb-choice .tb-cbtn { flex: none; }
+
+.tb-res-links { display: flex; gap: calc(var(--u) * 22); justify-content: center; }
+.tb-res-links button { padding: 6px 4px; border: 0; background: none; font: 500 max(13px, calc(var(--ut) * 15)) / 1.2 var(--tb-serif) !important; color: var(--tb-muted) !important; cursor: pointer; }
+.tb-res-links button:hover, .tb-res-links button:focus-visible { color: var(--tb-brass-hi) !important; text-decoration: underline; text-underline-offset: 4px; }
+.tb-resdetails .tb-dialog { width: min(94vw, max(460px, calc(var(--u) * 820))); max-height: 90vh; overflow: auto; }
+.tb-resdetails .tb-res-best { min-width: 0; margin: 0 auto calc(var(--u) * 16); }
+.tb-resdetails .tb-res-best.n3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.tb-resdetails .tb-res-earned { margin: calc(var(--u) * 14) 0; }

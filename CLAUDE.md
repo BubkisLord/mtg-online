@@ -43,7 +43,7 @@ When an item lands, remove it from `ROADMAP.md` and record it, ticked, in `DESIG
 GitHub can't block a failing merge on this repo's plan, so this rule is what protects `master`. Never push work straight to it.
 
 1. Work on a branch. While working, run only the tests for what you change: `npm test -- test/<file>.test.js`.
-2. When it's finished, merge the latest `origin/master` into the branch and push the branch. GitHub runs every test, and the app in a real browser (`npm run smoke`; `.github/workflows/tests.yml`, about 2 minutes). To read the result:
+2. When it's finished, merge the latest `origin/master` into the branch and push the branch. GitHub runs every test, and the app in a real browser (`npm run smoke`; `.github/workflows/tests.yml`, about 4 minutes). To read the result:
    `gh api repos/BubkisLord/mtg-online/commits/$(git rev-parse HEAD)/check-runs --jq '.check_runs[]|[.name,.status,.conclusion]'`
 3. Merge into `master` only when both **Tests** checks (`test` and `browser`) on your latest commit are green. If `master` moved on meanwhile, repeat step 2.
 4. If you can't read the check's result from where you are, run the whole of `npm test` (and `npm run smoke` for anything on screen) on the branch after step 2 and merge only if it passes.

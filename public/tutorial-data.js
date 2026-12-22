@@ -24,6 +24,7 @@ export const TUTORIALS = [
       ] },
       { title: 'Your deck and your hand', body: [
         'Your deck is your [[library]]: shuffled, face down, and secret. At the start you draw a hand of **seven cards**.',
+        'With two players, a coin flip comes before that. Its winner chooses to **play** first or to **draw**: whoever goes first skips their first draw.',
         'Don\'t like your hand? Take a [[mulligan]]: shuffle it away, draw seven again, then put one card on the bottom for each mulligan you\'ve taken. A good hand usually has two to four lands.',
         'Each turn you draw one more card. If you ever need to draw and your library is empty, you lose, but that rarely happens.',
       ] },
@@ -316,7 +317,7 @@ export const TUTORIALS = [
       ] },
       { title: 'Triggers', body: [
         '"When this enters" (an enters trigger) and "when this dies" are the most common. "Whenever" can happen many times; "at the beginning of" happens at a set step.',
-        'A trigger that says "you may" lets you choose as it resolves. If several of your triggers happen at once, you choose their order.',
+        'A trigger that says "you may" lets you choose as it resolves. For one that keeps asking, tick **Always yes to this**. If several of your triggers happen at once, you choose their order.',
         { cards: ['Llanowar Elves'] },
       ] },
     ] },

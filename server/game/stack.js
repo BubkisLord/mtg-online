@@ -88,6 +88,12 @@ export function syncStack(game, now = Date.now()) {
   game.priority = null;
 }
 
+// Is a spell or ability partway through resolving, waiting for someone's answer? (only looks)
+export const midResolution = (game) => {
+  const o = game.objects.get(top(game));
+  return !!o?.resolving && (!!game.choices?.length || game.players.some((p) => p.peek?.resume === o.uid));
+};
+
 // A spell partway through resolving that waits on its controller (a scry look still open).
 const resolvingWait = (game) => {
   const o = game.objects.get(top(game));
@@ -168,12 +174,13 @@ export const STACK = {
     if (pr.step) resumeAdvance(game, pr); else resolveTop(game);
     syncStack(game);
   },
-  // "Let me read that": the timer stops running out for up to 30 seconds. Everyone sees who is thinking.
+  // Ask me again: takes back an "always yes" (answerAlways). Only its player is told.
   alwaysYes(game, p, a) {
     if (!(p.alwaysYes || []).includes(a.key)) throw new GameError('You are asked about that already');
     p.alwaysYes = p.alwaysYes.filter((k) => k !== a.key);
-    game.emit('info', { text: `${p.name} will be asked again: ${a.key.replace(/\?$/, '')}.` }, { by: p.id });
+    game.emit('info', {}, { by: p.id, priv: [{ to: [p.id], fields: { text: `You will be asked again: ${a.key.replace(/\?$/, '')}.` } }] });
   },
+  // "Let me read that": the timer stops running out for up to 30 seconds. Everyone sees who is thinking.
   hold(game, p) {
     const pr = inWindow(game, p);
     if (pr.passed.includes(p.id)) throw new GameError('You have already passed');

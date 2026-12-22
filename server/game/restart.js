@@ -27,7 +27,7 @@ export function restartGame(game) {
   game.turn = null; game.extraTurns = []; game.delayed = []; game.cmdMoved = []; game.monarch = null; game.initiative = null; game.day = null;
   for (const p of players) {
     const life = game.mode.life;
-    Object.assign(p, { life, poison: 0, commanderDamage: {}, counters: {}, landsPlayed: 0, extraLandsThisTurn: 0, commanderCasts: 0, commanderTax: commanders[p.id].length > 1 ? {} : null, mulligans: 0, kept: false, toBottom: 0, emblems: [], drewFromEmpty: false, peek: null, lastLife: life, lifeLostThisTurn: 0 });
+    Object.assign(p, { life, poison: 0, commanderDamage: {}, counters: {}, landsPlayed: 0, extraLandsThisTurn: 0, commanderCasts: 0, commanderTax: commanders[p.id].length > 1 ? {} : null, mulligans: 0, kept: false, toBottom: 0, emblems: [], drewFromEmpty: false, peek: null, lossHint: null, alwaysYes: [], skipTurns: 0, skipUntapSteps: 0, passUntil: null, lastLife: life, lifeLostThisTurn: 0 });
     for (const k of Object.keys(p.manaPool || {})) p.manaPool[k] = 0;
     for (const card of refs[p.id]) zoneList(game, 'library', p.id).push(newObject(game, { card, owner: p.id, zone: 'library' }).uid);
     for (const c of commanders[p.id]) zoneList(game, 'command', p.id).push(newObject(game, { card: c.card, owner: p.id, zone: 'command', isCommander: true, commanderId: c.commanderId }).uid);

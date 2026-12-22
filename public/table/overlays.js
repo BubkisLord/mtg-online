@@ -4,7 +4,7 @@ import { renderCard } from '../card-frame.js';
 import { withTokenArt } from '../token-art.js';
 import { h, esc, cardOf, cardName, playerColour, initials, plural, ICON, tokenCard, clamp } from './util.js';
 import { cardEl } from './cards.js';
-import { moveObj } from './actions.js';
+import { moveObj, noHands } from './actions.js';
 import { nextLesson } from '../lesson-data.js';
 
 const COMMON_TOKENS = [
@@ -210,11 +210,11 @@ function makeOverlays(ctx) {
     }
     mull.selected = mull.selected.filter((u) => hand.includes(u));
     if (st.choosing) return renderFlip(st);
-    const stage = !me.kept ? 'decide' : me.toBottom > 0 ? 'bottom' : 'wait';
-    const sig = `${stage}|${hand.join(',')}|${me.mulligans}|${me.toBottom}|${mull.selected.join(',')}|${st.players.map((p) => `${p.id}:${p.kept}:${p.mulligans}:${p.toBottom}`).join(';')}|${ctx.u}`;
-    if (sig === mull.sig) return;
-    mull.sig = sig;
     const free = !!(st.mode?.freeMulligan || st.mode?.commander);
+    const stage = !me.kept ? 'decide' : me.toBottom > 0 ? 'bottom' : 'wait';
+    const sig = `${stage}|${hand.join(',')}|${me.mulligans}|${me.toBottom}|${mull.selected.join(',')}|${ctx.u}`;
+    if (sig === mull.sig) { drawOthers(st, free); return; } // someone else decided: my cards and buttons stay put, under the pointer
+    mull.sig = sig;
     const n = me.mulligans || 0;
     const bottomCount = free ? Math.max(0, n - 1) : n;
     const fp = st.players.find((p) => p.id === st.firstPlayer);
@@ -249,14 +249,23 @@ function makeOverlays(ctx) {
     } else if (stage === 'bottom') {
       foot.append(h('button.tb-btn.big.primary', { type: 'button', disabled: mull.selected.length !== me.toBottom, on: { click: () => ctx.send({ type: 'bottom', uids: mull.selected.slice() }) } }, `Put ${mull.selected.length}/${me.toBottom} on the bottom`));
     }
-    const others = h('div.tb-mull-players', {}, ...st.players.map((p) => h('div.tb-mull-p', { style: { '--seat': playerColour(st, p.id) }, class: p.kept ? 'kept' : '' },
-      h('span.tb-mono-s', { text: initials(p.name) }), h('span', { text: p.id === ctx.me ? 'You' : p.name }),
-      h('em', { text: p.kept ? (p.toBottom ? 'choosing bottom…' : `kept ${7 - (free ? Math.max(0, (p.mulligans || 0) - 1) : (p.mulligans || 0))}`) : p.mulligans ? `mulligan ${p.mulligans}…` : 'deciding…' }))));
-    mull.el.replaceChildren(h('div.tb-mull-inner', {}, head, row, foot, others));
+    mull.el.replaceChildren(h('div.tb-mull-inner', {}, head, row, foot, h('div.tb-mull-players')));
+    mull.others = '';
+    drawOthers(st, free);
     if (ctx.settings.duration && stage === 'decide' && !mull.dealt?.includes(hand.join(','))) {
       mull.dealt = (mull.dealt || '') + hand.join(',') + ';';
       [...row.children].forEach((c, i) => c.animate([{ opacity: 0, transform: 'translateY(40px) scale(.94)' }, { opacity: 1, transform: 'none' }], { duration: 320, delay: i * 55, easing: 'cubic-bezier(.2,.7,.3,1)', fill: 'backwards' }));
     }
+  }
+
+  // How far everyone is with their hands
+  function drawOthers(st, free) {
+    const sig = st.players.map((p) => `${p.id}:${p.kept}:${p.mulligans}:${p.toBottom}`).join(';');
+    if (sig === mull.others) return;
+    mull.others = sig;
+    mull.el.querySelector('.tb-mull-players').replaceChildren(...st.players.map((p) => h('div.tb-mull-p', { style: { '--seat': playerColour(st, p.id) }, class: p.kept ? 'kept' : '' },
+      h('span.tb-mono-s', { text: initials(p.name) }), h('span', { text: p.id === ctx.me ? 'You' : p.name }),
+      h('em', { text: p.kept ? (p.toBottom ? 'choosing bottom…' : `kept ${7 - (free ? Math.max(0, (p.mulligans || 0) - 1) : (p.mulligans || 0))}`) : p.mulligans ? `mulligan ${p.mulligans}…` : 'deciding…' }))));
   }
 
   // The coin flip in a two-player game: its winner plays or draws before the hands are dealt.
@@ -264,18 +273,24 @@ function makeOverlays(ctx) {
     const mine = st.choosing === ctx.me, sig = `flip|${st.choosing}`;
     if (sig === mull.sig) return;
     mull.sig = sig;
-    const pick = (choice) => ctx.send({ type: 'chooseFirst', choice });
     const who = st.players.find((p) => p.id === st.choosing)?.name || 'Someone';
     mull.el.replaceChildren(h('div.tb-mull-inner.tb-flip', {},
       h('div.tb-mull-head', {}, h('div.tb-mull-kicker', { text: 'Coin flip' }),
         h('h2.tb-mull-title', { text: mine ? 'You won the toss' : `${who} won the toss` }),
         h('p.tb-mull-sub', { text: mine ? 'Go first, or let them and draw an extra card.' : `${who} is choosing who plays first.` })),
       mine ? h('div.tb-flip-opts', {},
-        h('button.tb-flipopt', { type: 'button', on: { click: () => pick('play') } }, h('b', { text: 'Play' }), h('span', { text: 'You go first, and skip your first draw' }), h('kbd', { text: 'P' })),
-        h('button.tb-flipopt', { type: 'button', on: { click: () => pick('draw') } }, h('b', { text: 'Draw' }), h('span', { text: 'They go first; you draw on your first turn' }), h('kbd', { text: 'D' }))) : h('div.tb-flip-wait')));
+        h('button.tb-flipopt', { type: 'button', on: { click: () => pickFirst('play') } }, h('b', { text: 'Play' }), h('span', { text: 'You go first, and skip your first draw' }), h('kbd', { text: 'P' })),
+        h('button.tb-flipopt', { type: 'button', on: { click: () => pickFirst('draw') } }, h('b', { text: 'Draw' }), h('span', { text: 'They go first; you draw on your first turn' }), h('kbd', { text: 'D' }))) : h('div.tb-coin.tb-flip-coin', { 'aria-hidden': 'true' }, h('div.tb-coin-face'))));
+  }
+  // sent once: a second press before the answer comes back would only be refused
+  let pickedAt = 0;
+  function pickFirst(choice) {
+    if (Date.now() - pickedAt < 1500) return;
+    pickedAt = Date.now();
+    ctx.send({ type: 'chooseFirst', choice });
   }
   // P or D while choosing (table.js onKey)
-  const flipKey = (k) => { if (ctx.state?.choosing !== ctx.me || !ctx.me || !/^[pd]$/i.test(k)) return false; ctx.send({ type: 'chooseFirst', choice: /p/i.test(k) ? 'play' : 'draw' }); return true; };
+  const flipKey = (k) => { if (ctx.state?.choosing !== ctx.me || !ctx.me || !/^[pd]$/i.test(k)) return false; pickFirst(/p/i.test(k) ? 'play' : 'draw'); return true; };
 
   // ---------- results ----------
   function renderResults() {
@@ -283,6 +298,7 @@ function makeOverlays(ctx) {
     if (st.phase !== 'ended' || ctx.dismissed.results) { results?.el.remove(); results = null; return; }
     const sig = `${st.winner}|${Object.keys(st.results?.earned || {}).length}|${st.players.map((p) => `${p.life}${p.lost}${p.conceded}`).join()}`;
     if (results?.sig === sig) return;
+    const again = !!results; // the same results with more to say (what you earned): no second entrance
     results?.el.remove();
     const win = st.winner && st.winner === ctx.me;
     const winner = st.players.find((p) => p.id === st.winner);
@@ -294,7 +310,7 @@ function makeOverlays(ctx) {
     // a best-of-three match: the score, and the way on to its next game
     const mt = st.match, score = mt ? st.players.map((p) => `${p.id === ctx.me ? 'You' : p.name} ${mt.wins[p.id] || 0}`).join(' · ') : '';
     const matchLine = !mt ? null : mt.over ? `${mt.winner === ctx.me ? 'You win' : `${st.players.find((p) => p.id === mt.winner)?.name} wins`} the match · ${score}` : `Game ${mt.games.length} of the match · ${score}`;
-    const el = h(`div.tb-results${win ? '.win' : ''}${lost ? '.loss' : ''}`, {},
+    const el = h(`div.tb-results${win ? '.win' : ''}${lost ? '.loss' : ''}${st.players.length > 3 ? '.many' : ''}${st.players.length > 4 ? '.crowd' : ''}`, {},
       h('div.tb-res-inner', {},
         h('div.tb-res-crestwrap', {}, win && !ctx.settings.reduce ? h('div.tb-res-rays') : null, h('div.tb-res-crest', { html: win ? ICON.crown : ICON.sword })),
         h('h2.tb-res-title', { text: title }),
@@ -306,26 +322,37 @@ function makeOverlays(ctx) {
           lifeHist?.[p.id] ? sparkline(lifeHist[p.id]) : h('span'),
           h('div.tb-res-life', {}, h('b', { text: p.life }), h('span', { text: p.id === st.winner ? 'winner' : p.conceded ? 'conceded' : p.lossReason === 'left' ? 'left' : p.poison >= 10 ? 'poisoned' : 'life' })),
         ))),
-        bestRow(st), numbersRow(st), earnedRow(st),
         h('div.tb-res-foot', {},
-          h('button.tb-btn', { type: 'button', text: 'View board', on: { click: () => { ctx.dismissed.results = true; renderResults(); } } }),
           h('button.tb-btn', { type: 'button', text: 'Back to lobby', on: { click: () => ctx.onLeave() } }),
           ...(ctx.me && st.lesson ? lessonButtons(st, win) // a lesson: on to the next one, or the same board again (app.js, data-lesson)
             : ctx.me && st.tutorial ? [h('button.tb-btn.primary.big', { type: 'button', 'data-tutorial': '', text: 'Play the tutorial again' })] // app.js, data-tutorial
-            : [ctx.me && !st.practice && (!mt || mt.over) && st.players.length > 1 ? h('button.tb-btn', { type: 'button', text: 'Swap decks', title: st.players.length === 2 ? 'A rematch, each with the other’s deck' : 'A rematch, with every deck passed to the left', on: { click: () => ctx.send({ type: 'rematch', swap: true }) } }) : null, ctx.me ? h('button.tb-btn.primary.big', { type: 'button', text: !mt ? 'Rematch' : mt.over ? 'New match' : 'Next game', on: { click: () => ctx.send({ type: 'rematch' }) } }) : null]))));
+            : [ctx.me ? h('button.tb-btn.primary.big', { type: 'button', text: !mt ? 'Rematch' : mt.over ? 'New match' : 'Next game', on: { click: () => ctx.send({ type: 'rematch' }) } }) : null])),
+        // everything else is a quiet line of links (Mitchell, 22 Dec 2026: the win screen stays uncluttered)
+        h('div.tb-res-links', {},
+          h('button', { type: 'button', text: 'View board', on: { click: () => { ctx.dismissed.results = true; renderResults(); } } }),
+          ctx.me && !st.practice && (!mt || mt.over) && st.players.length > 1 ? h('button', { type: 'button', text: 'Swap decks', title: st.players.length === 2 ? 'A rematch, each with the other’s deck' : 'A rematch, with every deck passed to the left', on: { click: () => ctx.send({ type: 'rematch', swap: true }) } }) : null,
+          hasDetails(st) ? h('button', { type: 'button', text: 'Details', title: 'Best cards, everyone’s numbers and what you earned', on: { click: () => openDetails(st) } }) : null)));
     host.append(el);
     results = { el, sig };
-    if (ctx.settings.duration) resultsEntrance(el, { win, lost, reduce: ctx.settings.reduce });
+    if (ctx.settings.duration && !again) resultsEntrance(el, { win, lost, reduce: ctx.settings.reduce });
+  }
+  const hasDetails = (st) => !st.lesson && !!(st.results?.best?.length || st.results?.earned?.[ctx.me]?.length || Object.values(st.results?.totals || {}).some((t) => t.spells || t.damage));
+  function openDetails(st) {
+    ctx.ui.modal('tb-resdetails', (box, done) => {
+      box.append(h('h3.tb-dlg-title', { text: 'Game details' }));
+      for (const part of [bestRow(st), numbersRow(st), earnedRow(st)]) if (part) box.append(part);
+      box.append(h('div.tb-dlg-row', {}, h('button.tb-btn.primary', { type: 'button', text: 'Close', on: { click: () => done() } })));
+    });
   }
   // The game's best cards (server/game/tally.js), each for the thing it did most of.
   const BEST = { damage: ['Most damage', (n) => `${n} damage`], drawn: ['Most cards drawn', (n) => `${n} cards`], removed: ['Most removed', (n) => `${n} permanent${n === 1 ? '' : 's'}`], countered: ['Most countered', (n) => `${n} spell${n === 1 ? '' : 's'}`] };
   function bestRow(st) {
     const best = (st.results?.best || []).filter((b) => BEST[b.kind]).slice(0, 4);
     if (!best.length || st.lesson) return null;
-    return h('div.tb-res-best', {}, ...best.map((b) => {
+    return h(`div.tb-res-best.n${best.length}`, {}, ...best.map((b) => {
       const by = st.players.find((p) => p.id === b.pid);
       const el = h('button.tb-res-card', { type: 'button', style: { '--seat': playerColour(st, b.pid) }, title: `Read ${b.name}` },
-        h('span.tb-res-art', b.card ? { style: { backgroundImage: `url('/art/${encodeURIComponent(b.card)}.jpg')` } } : {}),
+        h('span.tb-res-art', b.card ? { style: { '--art': `url('/art/${encodeURIComponent(b.card)}.jpg')` } } : {}),
         h('span.tb-res-cardtext', {}, h('em', { text: BEST[b.kind][0] }), h('b', { text: b.name }), h('span', { text: `${BEST[b.kind][1](b.n)} · ${b.pid === ctx.me ? 'you' : by?.name || ''}` })));
       el.addEventListener('click', async () => { const c = st.cards?.[b.card] || await ctx.preview?.getCardByName?.(b.name).catch(() => null); if (c) ctx.preview?.openPreview?.(c, { anchor: el }); });
       return el;
@@ -337,7 +364,7 @@ function makeOverlays(ctx) {
     if (!t || st.lesson || !st.players.some((p) => t[p.id]?.spells || t[p.id]?.damage)) return null;
     const r = st.results, mins = r.startedAt && r.endedAt ? Math.round((Date.parse(r.endedAt) - Date.parse(r.startedAt)) / 60000) : 0;
     const cols = [['spells', 'Spells cast'], ['damage', 'Damage dealt'], ['drawn', 'Cards drawn'], ['gained', 'Life gained'], ['countersWon', 'Countered']].filter(([k]) => st.players.some((p) => t[p.id]?.[k]));
-    return h('details.tb-res-more', {}, h('summary', { text: `The numbers${mins ? ` · ${mins} min` : ''}` }),
+    return h('div.tb-res-more', {}, mins ? h('p', { text: `${st.turn?.number || '?'} turns in ${mins} min` }) : null,
       h('table', {}, h('thead', {}, h('tr', {}, h('th', { text: '' }), ...cols.map(([, l]) => h('th', { scope: 'col', text: l })))),
         h('tbody', {}, ...st.players.map((p) => h('tr', {}, h('th', { scope: 'row', text: p.id === ctx.me ? 'You' : p.name }), ...cols.map(([k]) => h('td', { text: t[p.id]?.[k] || 0 })))))));
   }
@@ -373,7 +400,12 @@ function makeOverlays(ctx) {
       const line = row.querySelector('.tb-spark polyline');
       if (line) line.animate([{ strokeDasharray: '400', strokeDashoffset: '400' }, { strokeDasharray: '400', strokeDashoffset: '0' }], { duration: 700, delay: at + 150, easing: 'ease-out', fill: 'backwards' });
     });
-    q('.tb-res-foot').animate([{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }], { duration: 400, delay: 1150 + rows.length * 130, easing: ease, fill: 'backwards' });
+    // then the best cards one by one, the numbers and what you earned; the buttons come with them, not after
+    const after = 1150 + rows.length * 130, rise = [{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }];
+    el.querySelectorAll('.tb-res-card').forEach((c, i) => c.animate(rise, { duration: 380, delay: after + i * 90, easing: ease, fill: 'backwards' }));
+    q('.tb-res-more')?.animate(rise, { duration: 380, delay: after + 200, easing: ease, fill: 'backwards' });
+    el.querySelectorAll('.tb-res-earned span').forEach((c, i) => c.animate([{ opacity: 0, transform: 'scale(.8)' }, { opacity: 1, transform: 'scale(1.05)', offset: 0.6 }, { opacity: 1, transform: 'none' }], { duration: 420, delay: after + 420 + i * 120, easing: ease, fill: 'backwards' }));
+    q('.tb-res-foot').animate(rise, { duration: 400, delay: after, easing: ease, fill: 'backwards' });
   }
   function countUp(node, end, delay, ms) {
     node.textContent = '0';
@@ -451,7 +483,7 @@ function makeOverlays(ctx) {
   const LOSS_SUB = { life: 'At 0 or less life you lose the game.', poison: 'With 10 or more poison counters you lose the game.', commanderDamage: 'You have taken 21 or more combat damage from one commander.', emptyLibrary: 'You tried to draw from an empty library.' };
   function renderLoss() {
     const sl = ctx.state.suggestLoss;
-    const mine = sl && ctx.me && sl.pid === ctx.me && ctx.state.phase === 'playing';
+    const mine = sl && ctx.me && sl.pid === ctx.me && ctx.state.phase === 'playing' && !noHands(ctx); // with nothing by hand, the server ends it itself
     if (!sl) ctx.dismissed.loss = null; // offer again if it happens again
     const key = mine ? `${sl.reason}` : null;
     if (!mine || ctx.dismissed.loss === key) { loss?.el.remove(); loss = null; return; }

@@ -461,7 +461,9 @@ test("server: a seat token rejoins only from the account that sat there; spectat
   ann.act({ type: 'ready', ready: true }); bo.act({ type: 'ready', ready: true });
   await ann.state((s) => s.players.every((p) => p.ready));
   ann.send({ type: 'start' });
-  await ann.state((s) => s.phase === 'mulligan');
+  const flip = (await ann.state((s) => s.phase === 'mulligan')).state.choosing; // the coin flip's winner chooses before the hands are dealt
+  (flip === annSeat.playerId ? ann : bo).act({ type: 'chooseFirst', choice: 'play' });
+  await ann.state((s) => s.phase === 'mulligan' && !s.choosing);
   ann.act({ type: 'keep' }); bo.act({ type: 'keep' });
   const { state } = await ann.state((s) => s.phase === 'playing');
   // Cy watches; with Ann's token he is still only a spectator

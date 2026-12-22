@@ -13,6 +13,7 @@
 <link rel="stylesheet" href="table.css">
 <link rel="stylesheet" href="preview.css">
 <link rel="stylesheet" href="wiki.css">
+<link rel="stylesheet" href="stats.css">
 </head>
 <body>
 <div id="app">
@@ -55,7 +56,7 @@
         </section>
 
         <section class="panel record-panel" aria-labelledby="recordTitle">
-          <header class="panel-head"><h2 id="recordTitle">Your record</h2></header>
+          <header class="panel-head"><h2 id="recordTitle">Your record</h2><span class="spacer"></span><button id="statsBtn" class="btn ghost sm">All your stats</button></header>
           <div id="record" class="record-body"></div>
         </section>
 
@@ -128,6 +129,8 @@
   <section id="builder" class="screen builder hidden" aria-label="Deckbuilder"></section>
   <!-- Official deck browser (official.js) -->
   <section id="official" class="screen library official hidden" aria-label="Official decks"></section>
+  <!-- Player stats (stats.js) -->
+  <section id="stats" class="screen stats hidden" aria-label="Player stats"></section>
 </div>
 <div id="banner" class="banner hidden" role="status" aria-live="polite"></div>
 <div id="toasts" aria-live="polite"></div>

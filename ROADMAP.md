@@ -28,24 +28,20 @@ Listed so nobody starts them twice.
 
 ### Better game nights
 
-1. **Choose to play or draw (S).** The coin flip's winner always goes first. In 1v1 they should choose, as the loser already does in a best of three.
-2. **Lobby remembers your settings (S).** Mode and house rules start from the defaults every time. Start from the host's last choices.
-3. **"Always yes" for a card's "you may" (S).** A tick box on the question, lasting for that game, so a repeated trigger stops asking.
-4. **Results screen (M).** Add the most valuable cards (most damage, most cards drawn) and **Swap decks** beside Rematch.
-5. **Richer player stats (S).** Most-played cards, and how often your counterspells resolved.
+1. **Ask before a plain "you may" (S).** A trigger such as "you may draw a card", with nothing to choose, is simply done today; nobody is asked (`place()` in `server/game/triggers.js` puts it straight on the stack when `def.may` has no target). Asking is bearable now that a question can be answered "always yes".
 
 ### Better deckbuilding
 
-6. **Collection (M).** Import the cards you own from a CSV or text list, show owned counts, and filter search to them. It can also show which baseline-deck cards you own.
-7. **Generate a deck (L).** Pick colours, a play style and an optional theme; get a legal deck in the editor; lock cards and reroll. It can keep to your collection, so it comes after item 6.
+2. **Collection (M).** Import the cards you own from a CSV or text list, show owned counts, and filter search to them. It can also show which baseline-deck cards you own.
+3. **Generate a deck (L).** Pick colours, a play style and an optional theme; get a legal deck in the editor; lock cards and reroll. It can keep to your collection, so it comes after item 2.
     *Done when* 50 generated decks are all legal and each finishes a bot game.
 
 ### Watching and checking
 
-8. **Replay viewer (M).** Problem reports already replay a game exactly from its last few turns. Keep the whole game and step through it on the table.
-9. **Win-rate reports (M).** One command that plays two decks 200 times and prints the result. Useful for tuning decks now, and M4's balance help needs it.
-10. **Play the tutorials automatically (S).** Tests win every short tutorial in the engine, but on screen they are only opened. Have the smoke test click through each one and the Tutorial.
-11. **Bring `DESIGN.md` up to date (S).** It says saved games are a list of actions and that the server sends only changes; the game keeps snapshots and sends the full state. Mitchell decides wherever the design, not the code, should win.
+4. **Replay viewer (M).** Problem reports already replay a game exactly from its last few turns. Keep the whole game and step through it on the table.
+5. **Win-rate reports (M).** One command that plays two decks 200 times and prints the result. Useful for tuning decks now, and M4's balance help needs it.
+6. **Play the tutorials automatically (S).** Tests win every short tutorial in the engine, but on screen they are only opened. Have the smoke test click through each one and the Tutorial.
+7. **Bring `DESIGN.md` up to date (S).** It says saved games are a list of actions and that the server sends only changes; the game keeps snapshots and sends the full state. Mitchell decides wherever the design, not the code, should win.
 
 ## Then: M4, custom cards (L)
 
@@ -55,7 +51,7 @@ The biggest missing feature, and the reason for the Star Wars deck. Build it in 
 2. **Card editor:** a form with a live card preview and art upload. Uploads need the safety rules in `DESIGN.md` from the start (images only, 5 MB, re-encoded, SVG icons cleaned); none exist yet.
 3. **Automatic rules:** run the existing drafter on the card's text and show which lines run by themselves.
 4. **Approval:** per deck version, with Reviews working and the "Approved decks only" lobby switch back (hidden until then).
-5. **Balance help:** power hints, version history and a 200-game sim report against the baselines (item 9).
+5. **Balance help:** power hints, version history and a 200-game sim report against the baselines (item 5).
 
 *Gate:* a custom set, approved by all three of you, played on a game night.
 

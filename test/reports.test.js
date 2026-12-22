@@ -66,6 +66,16 @@ test('it carries its own cards, no seat tokens, and only the last turns', () => 
   assert.deepEqual(comparable(replayReport(r).game), comparable(r.end));
 });
 
+test('a step that takes a while still replays exactly: a window opened late in it ends when it did', () => {
+  const entry = begin(), { game } = entry;
+  const slowly = (pid, action) => trace(entry, { pid, action }, () => { const t = performance.now(); while (performance.now() - t < 5); return game.act(pid, action); });
+  for (let i = 0; i < 1000 && !game.priority; i++) for (const p of game.players) { const a = decide(game, p.id); if (a) { slowly(p.id, a); break; } }
+  assert.ok(game.priority, 'a response window is open');
+  const file = saveReport(entry), r = readReport(file);
+  fs.rmSync(path.join(dir, 'reports', file)); // not the "last" report the test of npm run report looks at
+  assert.deepEqual(comparable(replayReport(r).game), comparable(game));
+});
+
 test('someone away then is away in the replay', () => {
   const entry = begin(), { game } = entry;
   play(entry, 2);

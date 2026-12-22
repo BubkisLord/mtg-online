@@ -1,7 +1,7 @@
 // The sandbox tools: every manual action a player can take at the table (docs/table-spec.md).
 // Trust is high (three friends), so anyone may handle anything in view; the server only enforces
 // what keeps hidden information hidden and the turn order honest. Every action is logged.
-import { notePlay, isCounterspell } from './tally.js';
+import { notePlay } from './tally.js';
 import { resolveTop } from './stack.js';
 import { GameError } from './errors.js';
 import { ZONES, isHiddenZone, zoneList, newObject, moveObject, drawCards, shuffleLibrary, canSee, cleanType, searchOptions, searchWords, setController, graveyardOptions, graveyardPut, exileCountered, becomeCopy } from './zones.js';
@@ -482,8 +482,8 @@ export const SANDBOX = {
     }
     // Demonstrate: the caster may copy it, and an opponent they choose copies it too (demonstrate.js)
     if (obj && to === 'stack' && !obj.token && !faceDownCast && hasDemonstrate(card)) startDemonstrate(game, p, obj);
+    if (obj) notePlay(game, p.id, obj, { face: f, script: scriptFor(game, obj) });
     if (obj && to === 'stack') {
-      notePlay(game, p.id, obj, { colors: game.card(obj.card)?.colors || [], counters: isCounterspell(scriptFor(game, obj)) });
       record(game, { type: 'cast', uid: obj.uid, pid: p.id, from, noncreature: !/\bCreature\b/.test(f?.type || ''), paidBy: spentFrom, commanderType: sharesCommanderType(game, p.id, f?.type) });
       for (const t of targets || []) if (game.objects.get(t)?.zone === 'battlefield') record(game, { type: 'targeted', uid: t, by: p.id, spell: obj.uid });
       noteCrime(game, p.id, [...(targets || []), ...(obj.modeTargets || []).flat().filter(Boolean)]); // committing a crime
@@ -1049,7 +1049,7 @@ export const SANDBOX = {
           const r = EFFECTS.counterUnless(game, c, act.unless);
           if (r?.wait) {
             const w = r.wait;
-            ask(game, { pid: w.pid, kind: 'byHand', private: false, prompt: w.prompt, options: w.options, min: 1, max: 1, resume: { act: 'counterUnless', uid: t.uid, cost: act.unless, exile: !!act.exile, caster: p.id, source: card.name } });
+            ask(game, { pid: w.pid, kind: 'byHand', private: false, prompt: w.prompt, options: w.options, min: 1, max: 1, resume: { act: 'counterUnless', uid: t.uid, cost: act.unless, exile: !!act.exile, caster: p.id, from: o.uid, source: card.name } });
             said = `${game.playerName(w.pid)} is asked to pay ${act.unless}`;
             break;
           }

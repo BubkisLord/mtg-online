@@ -127,6 +127,10 @@ test('a whole game against a bot: it keeps, plays lands and creatures, attacks a
   const ann = await connect('ann');
   ann.send({ type: 'create' });
   await ann.next((m) => m.type === 'joined');
+  // her last table was free-for-all, and a new one starts from that: back to a duel
+  assert.equal((await ann.state()).state.options.mode, 'ffa', 'the last settings are remembered');
+  ann.send({ type: 'option', key: 'mode', value: '1v1' });
+  await ann.state((s) => s.options.mode === '1v1');
   ann.send({ type: 'deck', id: 'lands' }); // Ann only plays Islands: the bot has to win by itself
   ann.send({ type: 'addBot' });
   await ann.state((s) => s.players.length === 2 && s.players.find((p) => p.bot)?.ready);

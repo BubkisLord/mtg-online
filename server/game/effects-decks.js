@@ -534,8 +534,8 @@ export const DECK_EFFECTS = {
   },
   // "you win the game"
   winGame(game, ctx) {
-    const out = [];
-    for (const q of game.players) if (q.id !== ctx.controller && !q.lost) { out.push(q.name); game.eliminate(q.id, 'effect'); }
+    const out = game.players.filter((q) => q.id !== ctx.controller && !q.lost).map((q) => q.name);
+    if (!game.winFor(ctx.controller)) return `${game.playerName(ctx.controller)} can't win the game now: an opponent can't lose`;
     return `${game.playerName(ctx.controller)} wins the game${out.length ? ` (${out.join(', ')} lost)` : ''}`;
   },
   // Hoard-Smelter Dragon: "Destroy target artifact. This creature gets +X/+0 until end of turn, where X is that

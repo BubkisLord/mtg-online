@@ -70,10 +70,10 @@ export function makeUI(ctx) {
   }
   // The first thing to focus: an input, else the main button, else the first button that answers
   // (never "See the board", or Enter would fold the dialog away).
-  const FOCUS = 'input, button.primary:not(:disabled), .tb-dlg-row button:not(:disabled), .tb-cardtile:not(:disabled)';
+  const FOCUS = 'input:not([type=checkbox]), button.primary:not(:disabled), .tb-dlg-row button:not(:disabled), .tb-cardtile:not(:disabled)';
   // Keys 1-9 answer the nth button that carries a key hint.
   function numberKey(e, box) {
-    if (e.ctrlKey || e.altKey || e.metaKey || !/^[1-9]$/.test(e.key) || e.target.closest?.('input, textarea, select')) return false;
+    if (e.ctrlKey || e.altKey || e.metaKey || !/^[1-9]$/.test(e.key) || e.target.closest?.('input:not([type=checkbox]), textarea, select')) return false;
     const b = box.querySelectorAll('[data-key]')[Number(e.key) - 1];
     if (!b || b.disabled) return false;
     e.preventDefault();
@@ -222,9 +222,14 @@ export function makeUI(ctx) {
     }, { card });
   }
 
-  // a card's "you may": { yes, always } (always: don't ask again this game), or null if put off
+  // A card's "you may": { yes, always } (always: don't ask again this game), or null if put off. closeMay() takes it down
+  // when the question is gone from the table (an undo, someone leaving).
+  let mayDone = null;
+  const closeMay = () => mayDone?.(null);
   function askMay(prompt, { card } = {}) {
-    return modal('tb-choose', (box, done) => {
+    let mine;
+    return modal('tb-choose.tb-may', (box, done) => {
+      mine = mayDone = done;
       const tick = h('input', { type: 'checkbox' });
       const answer = (yes) => done({ yes, always: yes && tick.checked });
       const no = h('button.tb-btn', { type: 'button', text: 'No', on: { click: () => answer(false) } });
@@ -233,7 +238,7 @@ export function makeUI(ctx) {
       box.append(h('h3.tb-dlg-title', { text: prompt }),
         h('label.tb-always', {}, tick, h('span', { text: 'Always yes to this, for the rest of the game' })),
         h('div.tb-dlg-row', {}, keyHint(h('button.tb-btn.primary', { type: 'button', text: 'Yes', on: { click: () => answer(true) } }), 0), keyHint(no, 1)));
-    }, { card });
+    }, { card }).then((v) => { if (mayDone === mine) mayDone = null; return v; });
   }
 
   // put every option in order: click them first to last (again to take one back). Resolves to their values
@@ -466,7 +471,7 @@ export function makeUI(ctx) {
   }
 
   return {
-    layer, openMenu, closeMenu, choose, confirm, pickMana, form, pickTarget, pickMany, pickList, pickOrder, askMay, pickOnTable, pickCards, refreshPick, cancelPick, toast, banner, modal,
+    layer, openMenu, closeMenu, choose, confirm, pickMana, form, pickTarget, pickMany, pickList, pickOrder, askMay, closeMay, pickOnTable, pickCards, refreshPick, cancelPick, toast, banner, modal,
     get menuOpen() { return !!menu; },
     escape() { if (cancelPick()) return true; if (menu) { closeMenu(); return true; } return false; },
     esc,

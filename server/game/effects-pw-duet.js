@@ -84,8 +84,7 @@ export const PW_DUET_EFFECTS = {
   winIfLibraryEmpty(game, ctx) {
     const lib = game.zones.byPlayer[ctx.controller]?.library || [];
     if (lib.length) return `${game.playerName(ctx.controller)}'s library still has ${lib.length} card${lib.length === 1 ? '' : 's'}`;
-    const out = [];
-    for (const q of game.players) if (q.id !== ctx.controller && !q.lost) { out.push(q.name); game.eliminate(q.id, 'effect'); }
+    if (!game.winFor(ctx.controller)) return `${game.playerName(ctx.controller)}'s library is empty, but an opponent can't lose the game`;
     return `${game.playerName(ctx.controller)}'s library is empty: they win the game`;
   },
 

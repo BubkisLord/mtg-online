@@ -920,8 +920,8 @@ export function playerActions(ctx, pid) {
     else A.push(...opponentLibraryActions(ctx, pid).map((x) => ({ ...x, group: 'library' })));
   }
   // Gone for a minute or more (the server sets `away`): the others may move their turn on, or take them out.
-  if (pid !== me && p.away && !p.lost && state.phase === 'playing') {
-    if (state.turn?.active === pid) A.push({ label: `End ${p.name}’s turn`, run: () => send({ type: 'endTurn' }) });
+  if (pid !== me && p.away && !p.lost && ['mulligan', 'playing'].includes(state.phase)) {
+    if (state.phase === 'playing' && state.turn?.active === pid) A.push({ label: `End ${p.name}’s turn`, run: () => send({ type: 'endTurn' }) });
     A.push({ label: `Remove ${p.name} from the game`, danger: true, run: async () => {
       if (await ctx.ui.confirm(`Remove ${p.name}? They left the table.`, 'Remove', { danger: true, sub: 'They leave the game as if they had conceded, and can’t come back to it.' })) send({ type: 'eliminate', pid });
     } });
