@@ -8,7 +8,7 @@ import { Game, GameError, MODES } from './game/engine.js';
 import { AWAY_MS, setStops, stopsOf } from './game/turns.js';
 import { randomCode } from './game/util.js';
 import { loadConfig, ConfigError, DATA_DIR } from './config.js';
-import { makeAuth, loadSecret, tokenOf, authCookie, rateLimiter } from './auth.js';
+import { makeAuth, loadSecret, tokenOf, authCookie, rateLimiter, addressOf } from './auth.js';
 import { makeAccounts, AccountError } from './accounts-store.js';
 import { getDeck, listDeckObjects, DeckError } from './decks-store.js';
 import { decide as botDecide, flavour as botFlavour, BOT_LEVELS, BOT_STYLES } from './game/bot.js';
@@ -92,7 +92,7 @@ function readBody(req, limit = 256 * 1024) {
     req.on('error', reject);
   });
 }
-const clientIp = (req) => req.socket.remoteAddress || 'unknown';
+const clientIp = (req) => addressOf(req.socket.remoteAddress, req.headers['x-forwarded-for']);
 const isHttps = (req) => req.headers['x-forwarded-proto'] === 'https' || !!req.socket.encrypted;
 const whoIs = (req) => auth.verify(tokenOf(req));
 

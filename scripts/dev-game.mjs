@@ -2,7 +2,9 @@
 // table can be opened (or screenshotted with scripts/shot.mjs) as the first player.
 //   node scripts/dev-game.mjs [--port 3000] [--mode 1v1|ffa|commander] [--decks id,id,...] [--turns 3] [--stay-mulligan]
 // Prints the game code, then stays running (holding seats 2..n) until killed.
+import path from 'node:path';
 import WebSocket from 'ws';
+import { makeAccounts } from '../server/accounts-store.js';
 import { loadConfig, DATA_DIR } from '../server/config.js';
 import { makeAuth, loadSecret, COOKIE } from '../server/auth.js';
 
@@ -15,10 +17,10 @@ const defaults = mode === 'commander'
   ? ['precon-eoc-world-shaper', 'precon-eoc-counter-intelligence', 'precon-msc-avengers-assemble', 'precon-tdc-temur-roar']
   : ['baseline-red-aggro', 'baseline-wu-control', 'baseline-bg-midrange', 'baseline-red-aggro'];
 const decks = (opt('--decks') || defaults.join(',')).split(',');
-const cfg = loadConfig();
-const auth = makeAuth({ secret: loadSecret(DATA_DIR), password: cfg.password, players: cfg.players });
-const accounts = cfg.players.slice(0, n);
-if (accounts.length < n) { console.error(`config.json lists ${cfg.players.length} players; ${mode} needs ${n}`); process.exit(1); }
+const store = makeAccounts({ file: path.join(DATA_DIR, 'accounts.json'), hosts: loadConfig().hosts });
+const auth = makeAuth({ secret: loadSecret(DATA_DIR), accounts: store });
+const accounts = store.list().slice(0, n);
+if (accounts.length < n) { console.error(`This server has ${accounts.length} accounts and ${mode} needs ${n}: make them in the app first (each tab can be a different player)`); process.exit(1); }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function client(account) {
@@ -46,6 +48,7 @@ if (mode !== '1v1') { cs[0].send({ type: 'option', key: 'mode', value: mode }); 
 for (const [i, c] of cs.entries()) { c.send({ type: 'deck', id: decks[i % decks.length] }); await sleep(150); c.act({ type: 'ready', ready: true }); await sleep(150); }
 cs[0].send({ type: 'start' });
 await sleep(500);
+if (cs[0].state.phase === 'lobby') { console.error('The game could not start (see above).'); process.exit(1); }
 if (!args.includes('--stay-mulligan')) {
   for (const c of cs) { c.act({ type: 'keep' }); await sleep(150); }
   await sleep(300);

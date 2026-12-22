@@ -56,7 +56,7 @@ export const GATE_DECKS = Object.fromEntries(fs.readdirSync(GATE_DIR).filter((f)
 export function scryCard([name, cost, type, text, pt = null, keywords = []], i = 0) {
   const colors = [...new Set((cost.match(/[WUBRG]/g) || []))];
   return {
-    object: 'card', oracle_id: `00000000-0000-4000-9000-${String(i + 1).padStart(12, '0')}`, layout: 'normal', cmc: [...cost.matchAll(/\{([^}]+)\}/g)].reduce((n, [, x]) => n + (/^\d+$/.test(x) ? Number(x) : x === 'X' ? 0 : 1), 0), colors, color_identity: colors, keywords,
+    object: 'card', oracle_id: `00000000-0000-4000-9000-${String(i + 1).padStart(12, '0')}`, layout: 'normal', cmc: [...cost.matchAll(/\{([^}]+)\}/g)].reduce((n, [, x]) => n + (/^\d+$/.test(x) ? Number(x) : x === 'X' ? 0 : /^2\//.test(x) ? 2 : 1), 0), colors, color_identity: colors, keywords,
     legalities: { commander: 'legal' }, set: 'tst', set_name: 'Test Set', rarity: 'common', name, mana_cost: cost, type_line: type, oracle_text: text,
     ...(pt && (/\bPlaneswalker\b/.test(type) ? { loyalty: pt } : /\bBattle\b/.test(type) ? { defense: pt } : { power: pt.split('/')[0], toughness: pt.split('/')[1] })),
   };

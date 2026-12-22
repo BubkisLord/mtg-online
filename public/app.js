@@ -641,7 +641,6 @@ function renderWaiting() {
         <span class="d">How long everyone else gets to respond to a spell. Closes early when all pass.</span></div>
       <div class="rule-row"><span class="t">Windows for triggers</span>${sw('triggerWindows', o.triggerWindows === 'always', dis)}<span class="d">Triggered abilities open a window too. Off is faster, but hints at who can respond.</span></div>
       <div class="rule-row"><span class="t">Sandbox for unscripted cards</span>${sw('sandbox', o.sandbox, dis)}<span class="d">Cards without a script are played by hand. Off: scripted cards only.</span></div>
-      <div class="rule-row"><span class="t">Approved decks only</span>${sw('approvedOnly', o.approvedOnly, dis)}<span class="d">Deck approvals arrive in Milestone 4. Until then every deck counts as approved.</span></div>
       `;
     const rw = $('rwRange');
     const fill = () => rw.style.setProperty('--fill', `${((rw.value - 2) / 6) * 100}%`);

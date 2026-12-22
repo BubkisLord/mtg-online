@@ -2,7 +2,7 @@
 
 What to work on next, in order. `DESIGN.md` says how things should work and keeps the history of finished work; this file only looks forward. Remove an item when it lands, and record it in `DESIGN.md`.
 
-*Written 22 December 2026 from a review of `master` at `f9356f7`; checks, partner commanders and best of three have landed since. Evidence: the code, the full test run (1,906 pass, 3 skipped), 90 bot games on the test-fixture cards, and a look at the main screens in Chromium.*
+*Written 22 December 2026 from a review of `master` at `f9356f7`; everything it listed under "Now" has landed since, and partner commanders and best of three. Evidence: the code, the full test run (1,906 pass, 3 skipped), 90 bot games on the test-fixture cards, and a look at the main screens in Chromium.*
 
 **Size:** S = one sitting, M = a few sittings, L = a milestone of its own.
 
@@ -24,33 +24,15 @@ Listed so nobody starts them twice.
 - Card automation, planeswalkers included.
 - Keyword, effect and emblem display (haste and the rest).
 
-## Now: make game night safe
-
-### 3. Finish the automatic checks (S)
-
-Tests on every push and nightly bot games are running (`.github/workflows/`). Still to add:
-
-- A small card fixture for the baseline decks. Two baseline tests skip when there is no card index, so GitHub's run misses them.
-- A browser smoke test: log in, open each screen, start a game against a bot, fail on page errors.
-
-### 4. Quick fixes (S each)
-
-- [ ] Every bot is tagged **Away** at the table: `table.js` shows it for any player not connected, and bots never are.
-- [ ] The right rail overflows at 1440×810, clipping Exile and End turn.
-- [ ] `scripts/shot.mjs` and `scripts/dev-game.mjs` still read `cfg.players` and `cfg.password`, which went when accounts arrived, so both crash.
-- [ ] Behind Caddy, the login limit counts all players as one address (`clientIp` reads the socket). Trust `X-Forwarded-For` from a local proxy only.
-- [ ] The results screen can draw a life graph, but the server never records life by turn.
-- [ ] "Approved decks only" is a lobby switch that does nothing. Hide it until M4.
-
 ## Next
 
-### 5. Commanders return to the command zone (S)
+### 1. Commanders return to the command zone (S)
 
 When a commander dies or is exiled by the engine, its owner has to move it back by hand; only a manual move offers the choice. `DESIGN.md` says the game offers it. Bots never move theirs, so they cast each commander once a game.
 
 *Done when:* the owner is asked once each time (graveyard, exile, hand or library), bots say yes, and tests cover two commanders dying together.
 
-### 6. Replays and bug reports (M)
+### 2. Replays and bug reports (M)
 
 Saves are snapshots, not the action list `DESIGN.md` describes, so a bug seen on game night can't be replayed. Start with a **Report a problem** button that saves the current state, the last 50 actions and a note. Full replays can follow.
 
@@ -63,7 +45,7 @@ The biggest missing feature, and the reason for the Star Wars deck. Build it in 
 1. **Custom set files:** load `data/sets/`, so custom cards show up in search, decks and games, played by hand.
 2. **Card editor:** a form with a live card preview and art upload.
 3. **Automatic rules:** run the existing drafter on the card's text and show which lines run by themselves.
-4. **Approval:** per deck version, with Reviews and the lobby switch working.
+4. **Approval:** per deck version, with Reviews working and the "Approved decks only" lobby switch back (hidden until then).
 5. **Balance help:** power hints, version history and a 200-game sim report against the baselines.
 
 *Gate:* a custom set, approved by all three of you, played on a game night.

@@ -97,6 +97,7 @@ export function beginPlay(game) {
   game.phase = 'playing';
   game.turn = { number: 1, active: game.firstPlayer, step: 'main1' };
   for (const p of game.players) { p.landsPlayed = 0; p.lastLife = p.life; p.lostLifeThisTurn = false; p.lifeLostThisTurn = 0; }
+  noteLife(game);
   game.emit('turn', { number: 1, active: game.firstPlayer, text: `Turn 1: ${game.playerName(game.firstPlayer)}.` });
   // Leylines: "If this card is in your opening hand, you may begin the game with it on the battlefield." (always taken)
   for (const p of game.players) for (const u of [...(game.zones.byPlayer[p.id]?.hand || [])]) {
@@ -225,6 +226,7 @@ function beginTurn(game, pid) {
   for (const u of game.zones.battlefield) { const o = game.objects.get(u); if (o?.goadedBy?.includes(pid)) { o.goadedBy = o.goadedBy.filter((x) => x !== pid); if (!o.goadedBy.length) delete o.goadedBy; } }
   // "until the end of your next turn": this is that next turn, the last one it may be played in
   for (const u of game.zones.exile || []) { const pb = game.objects.get(u)?.playableBy; if (pb?.untilNext && pb.pid === pid && pb.last == null && turn.number > pb.turn) pb.last = turn.number; }
+  noteLife(game);
   game.emit('turn', { number: turn.number, active: pid, text: `Turn ${turn.number}: ${game.playerName(pid)}.` }, { by: pid });
   // The untap step has no priority, so it happens and play moves straight on to upkeep.
   turn.step = 'untap';
@@ -551,11 +553,15 @@ export function playerLeaves(game, p, reason) {
   }
 }
 
+// Each player's life as every turn starts, for the graph on the results screen.
+const noteLife = (game) => { for (const p of game.players) ((game.lifeLog ||= {})[p.id] ||= []).push(p.life); };
+
 export function gameOver(game, winner, reason) {
+  noteLife(game);
   game.phase = 'ended';
   game.winner = winner;
   game.results = {
-    winner, reason, turns: game.turn?.number || 0, endedAt: new Date().toISOString(),
+    life: game.lifeLog, winner, reason, turns: game.turn?.number || 0, endedAt: new Date().toISOString(),
     players: game.players.map((p) => ({ id: p.id, name: p.name, deckName: p.deckName, life: p.life, poison: p.poison, lost: !!p.lost, conceded: !!p.conceded, lossReason: p.lossReason || null })),
   };
   game.emit('gameOver', { winner, text: winner ? `${game.playerName(winner)} wins the game.` : 'The game is over.' });

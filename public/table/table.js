@@ -696,7 +696,7 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
   function makePile(pid, zone, mini) {
     const p = h(`div.tb-pile${mini ? '.mini' : ''}`, { dataset: { pile: zone, pid, drop: zone, owner: pid } },
       h('div.tb-pile-card', {}, h('span.tb-pile-glyph', { html: PILE_ICON[zone] }), h('div.tb-pile-top'), h('span.tb-pile-n')),
-      mini ? null : h('div.tb-pile-cap', { text: PILE_LABEL[zone] }));
+      mini ? null : h('div.tb-pile-cap', { text: { graveyard: 'Grave', command: 'Cmdr' }[zone] || PILE_LABEL[zone] }));
     p.dataset.act = 'pile';
     p.addEventListener('contextmenu', (e) => {
       e.preventDefault();
@@ -790,7 +790,7 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     parts.plate.classList.toggle('out', !!(p.lost || p.conceded));
     parts.plate.classList.toggle('offline', p.connected === false);
     parts.portrait.querySelector('.tb-mono').textContent = initials(p.name);
-    const nameHtml = `<span class="tb-pn">${esc(p.name)}</span>${p.id === ctx.me ? '' : ''}${p.connected === false ? '<span class="tb-tag">away</span>' : ''}${p.lost || p.conceded ? `<span class="tb-tag">${p.conceded ? 'conceded' : 'out'}</span>` : ''}${state.suggestLoss?.pid === p.id && p.id !== ctx.me && !p.lost && !p.conceded ? `<span class="tb-tag danger" title="${esc(state.suggestLoss.text || '')}">${{ life: 'no life', poison: 'poisoned', commanderDamage: 'cmdr dmg', emptyLibrary: 'decked' }[state.suggestLoss.reason] || 'lost?'}</span>` : ''}`;
+    const nameHtml = `<span class="tb-pn">${esc(p.name)}</span>${p.id === ctx.me ? '' : ''}${p.connected === false && !p.bot ? '<span class="tb-tag">away</span>' : ''}${p.lost || p.conceded ? `<span class="tb-tag">${p.conceded ? 'conceded' : 'out'}</span>` : ''}${state.suggestLoss?.pid === p.id && p.id !== ctx.me && !p.lost && !p.conceded ? `<span class="tb-tag danger" title="${esc(state.suggestLoss.text || '')}">${{ life: 'no life', poison: 'poisoned', commanderDamage: 'cmdr dmg', emptyLibrary: 'decked' }[state.suggestLoss.reason] || 'lost?'}</span>` : ''}`;
     if (parts.name._h !== nameHtml) { parts.name.innerHTML = nameHtml; parts.name._h = nameHtml; }
     const pend = ctx.lifePending.get(p.id);
     const lifeN = parts.life.querySelector('.tb-life-n');

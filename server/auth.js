@@ -95,3 +95,12 @@ export function rateLimiter(max, ms, now = () => Date.now()) {
   setInterval(() => { const t = now(); for (const [k, l] of hits) if (!l.some((x) => t - x < ms)) hits.delete(k); }, 60000).unref?.();
   return { allow };
 }
+
+// Whose address a request came from, for the login limit. Behind a proxy on this machine (Caddy) every request comes
+// from this machine, and the proxy names the real one last in X-Forwarded-For. From anywhere else the header is only
+// a claim, so it is ignored.
+export function addressOf(remote, forwarded) {
+  const local = /^(::ffff:)?127\.|^::1$/.test(remote || '');
+  const named = local && String(forwarded || '').split(',').at(-1).trim();
+  return named || remote || 'unknown';
+}

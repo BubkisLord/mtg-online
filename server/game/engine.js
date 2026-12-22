@@ -84,6 +84,7 @@ export class Game {
     this.firstPlayer = null;
     this.winner = null;
     this.results = null;
+    this.lifeLog = {}; // { pid: [life as each turn began] } (turns.js)
     this.seed = null;
     this.rngState = 0;
     this.uidCounter = 0;

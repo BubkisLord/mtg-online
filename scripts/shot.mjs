@@ -1,7 +1,8 @@
 // Dev tool: screenshot a page of a running local server, logged in, with headless Chromium.
 //   node scripts/shot.mjs <url> <out.png> [--size 1600x900] [--player mitchell] [--wait 1500]
 //                         [--eval "js run in the page before the shot (may be async)"] [--full]
-// The login cookie is minted from config.json + data/secret.key, so it only works on the host.
+// The login cookie is minted from data/accounts.json + data/secret.key, so it only works on the host.
+// Uses `chromium` from the path, or the program in $CHROMIUM.
 // Prints console errors from the page. Several shots can run at once (each gets its own browser).
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -10,19 +11,21 @@ import path from 'node:path';
 import WebSocket from 'ws';
 import { loadConfig, DATA_DIR } from '../server/config.js';
 import { makeAuth, loadSecret, COOKIE } from '../server/auth.js';
+import { makeAccounts } from '../server/accounts-store.js';
 
 const args = process.argv.slice(2);
 const opt = (k, d) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : d; };
 const [url, out] = args.filter((a, i) => !a.startsWith('--') && !(i > 0 && args[i - 1].startsWith('--') && !['--full'].includes(args[i - 1])));
 if (!url || !out) { console.error('usage: node scripts/shot.mjs <url> <out.png> [--size WxH] [--player id] [--wait ms] [--eval js] [--full]'); process.exit(2); }
 const [W, H] = opt('--size', '1600x900').split('x').map(Number);
-const cfg = loadConfig();
-const player = opt('--player', cfg.players[0].id);
-const token = makeAuth({ secret: loadSecret(DATA_DIR), password: cfg.password, players: cfg.players }).issue(player === 'spectator' ? null : player);
+const accounts = makeAccounts({ file: path.join(DATA_DIR, 'accounts.json'), hosts: loadConfig().hosts });
+const player = opt('--player', accounts.list()[0]?.id);
+if (!player || (player !== 'spectator' && !accounts.get(player))) { console.error(player ? `No account "${player}" on this server` : 'No accounts yet: make one in the app first'); process.exit(1); }
+const token = makeAuth({ secret: loadSecret(DATA_DIR), accounts }).issue(player === 'spectator' ? null : player);
 
 const port = 9300 + Math.floor(Math.random() * 600);
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'shot-'));
-const chrome = spawn('chromium', ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, '--no-first-run', '--hide-scrollbars', `--window-size=${W},${H}`, 'about:blank'], { stdio: 'ignore' });
+const chrome = spawn(process.env.CHROMIUM || 'chromium', ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, '--no-first-run', '--hide-scrollbars', `--window-size=${W},${H}`, 'about:blank'], { stdio: 'ignore' });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let targets;
 for (let i = 0; i < 50 && !targets; i++) { await sleep(100); try { targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json(); } catch { /* starting */ } }

@@ -6,12 +6,14 @@ import { SEED } from './seed.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import path from 'node:path';
 import { Game } from '../server/game/engine.js';
 import { mulberry } from '../server/game/util.js';
-import { fixtureDb, deckOf } from './helpers.js';
+import { fixtureDb, deckOf, oracleFixture, FIXTURES } from './helpers.js';
 import { playGame } from './driver.js';
 import { parseDeckText } from '../server/decks/text.js';
 import { CardDB } from '../server/scryfall/cards.js';
+import { buildIndex } from '../server/scryfall/index.js';
 import { scriptStatus } from '../server/cards/status.js';
 
 const db = fixtureDb();
@@ -61,16 +63,18 @@ test(`baselines: ${GAMES} whole games per pairing, scripted cards only`, () => {
   assert.ok(['Lightning Bolt', 'Shock', 'Searing Spear', 'Skewer the Critics'].some((n) => cast.has(n)), 'burn was aimed and cast');
 });
 
-// The other baselines need the real card index (data/, from `npm run scryfall`): every card in them is
-// fully scripted, and each plays a whole game against the next one with nothing done by hand.
-const real = CardDB.load(process.env.MTG_DATA || 'data');
+// The other baselines: every card in them is fully scripted, and each plays a whole game against the next one with
+// nothing done by hand. On the real card index where there is one (data/, from `npm run scryfall`), else on the
+// fixture and test/fixtures/baseline-cards.json, the other cards' real text (Scryfall, 22 Dec 2026).
+const index = CardDB.load(process.env.MTG_DATA || 'data');
+const real = index.size ? index : new CardDB(buildIndex([...oracleFixture(), ...JSON.parse(fs.readFileSync(path.join(FIXTURES, 'baseline-cards.json'), 'utf8'))]));
 const EXTRA = Object.keys(DECKS).filter((n) => !CORE.includes(n));
-test('baselines: every card in every baseline deck is fully scripted', { skip: !real.size && 'no card index' }, () => {
+test('baselines: every card in every baseline deck is fully scripted', () => {
   for (const [deck, counts] of Object.entries(DECKS)) {
     for (const name of Object.keys(counts)) assert.equal(scriptStatus(real.named(name)), 'full', `${deck}: ${name}`);
   }
 });
-test('baselines: the extra decks each play a whole game', { skip: !real.size && 'no card index' }, () => {
+test('baselines: the extra decks each play a whole game', () => {
   let state = SEED ^ 0xdec5;
   const rng = () => { const [v, s] = mulberry(state); state = s; return v; };
   EXTRA.forEach((x, i) => {

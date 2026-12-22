@@ -156,3 +156,17 @@ test('a single game is just as it was: no match, and a rematch keeps everyone re
   g.act(a.id, { type: 'rematch' });
   assert.ok(g.players.every((p) => p.ready));
 });
+
+test('the results carry each player’s life turn by turn, for the graph', () => {
+  const { g, a, b, decks } = lobby(1);
+  g.start(decks);
+  for (const p of g.players) g.act(p.id, { type: 'keep' });
+  g.act(a.id, { type: 'life', pid: a.id, delta: -4 });
+  g.act(g.turn.active, { type: 'endTurn' });
+  for (let i = 0; i < 9 && g.turn.number === 1; i++) g.tick(g.priority.endsAt);
+  g.act(b.id, { type: 'life', pid: b.id, delta: 3 });
+  lose(g, a);
+  assert.deepEqual(g.results.life, { [a.id]: [20, 16, 16], [b.id]: [20, 20, 23] });
+  g.act(a.id, { type: 'rematch' });
+  assert.deepEqual(g.lifeLog, {});
+});
