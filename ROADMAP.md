@@ -2,7 +2,7 @@
 
 What to work on next, in order. `DESIGN.md` says how things should work and keeps the history of finished work; this file only looks forward. Remove an item when it lands, and record it in `DESIGN.md`.
 
-*Reviewed 22 December 2026 at `187ec80`: every promise in `DESIGN.md` searched for in the code, bot games with 2, 4 and 8 players, all 13 short tutorials opened in Chromium, and an 8-player Commander table looked at on screen.*
+*Reviewed 22 December 2026 at `187ec80`: about 25 of the main promises in `DESIGN.md` searched for in the code, bot games with 2, 4 and 8 players, all 13 short tutorials opened in Chromium, and an 8-player Commander table looked at on screen.*
 
 **Size:** S = one sitting, M = a few sittings, L = a milestone of its own.
 
