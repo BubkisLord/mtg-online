@@ -10,7 +10,7 @@
 // blockOrder (when it blocked: the attacker deals damage to its blockers in that order), blocked
 // (stays true once blocked). `permanents` is damage to planeswalkers and battles, taken off their
 // loyalty or defence counters.
-import { noteDamage, forgetHurt } from './tally.js';
+import { noteDamage, forgetHurt, noteAttack } from './tally.js';
 import { blockRestriction } from './abilities.js';
 import { monarchChanged, regenStops, playerShielded, lifeFloored, shieldLeft, useShield } from './effects.js';
 import { GameError } from './errors.js';
@@ -714,6 +714,7 @@ function declareAttackers(game, p) {
   c.defenders = [...new Set(atk.map((o) => o.attacking))];
   const at = (o) => { const t = o.attackPerm && game.objects.get(o.attackPerm); return t ? game.cardName(t) : game.playerName(o.attacking); };
   const by = [...new Set(atk.map((o) => o.attackPerm || o.attacking))].map((key) => { const list = atk.filter((o) => (o.attackPerm || o.attacking) === key); return `${list.map((o) => game.cardName(o)).join(', ')} at ${at(list[0])}`; });
+  noteAttack(game, p.id, atk.length);
   game.emit('declareAttackers', { uids: atk.map((o) => o.uid), text: `${p.name} attacks with ${plural(atk.length, 'creature')}: ${by.join('; ')}.${paidTax}` }, { by: p.id });
   goToStep(game, 'blockers');
 }

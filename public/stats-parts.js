@@ -228,13 +228,45 @@ const G = {
   duel: '<path d="M4 4l12.5 12.5M20 4 7.5 16.5M14 18.5l4.5-4.5M10 18.5 5.5 14M17 17l3 3M7 17l-3 3"/>',
   tools: '<path d="M3.5 9.5h17V19a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1V9.5ZM8.5 9.5V6a1.5 1.5 0 0 1 1.5-1.5h4A1.5 1.5 0 0 1 15.5 6v3.5M3.5 14h6.5M14 14h6.5M10 12.5h4v3h-4z"/>',
   table: '<ellipse cx="12" cy="11" rx="6" ry="3.5"/><path d="M12 14.5V20M8.5 20h7"/><circle cx="12" cy="4" r="1.5"/><circle cx="3.5" cy="12" r="1.5"/><circle cx="20.5" cy="12" r="1.5"/>',
+  unknown: '<path d="M8.5 9a3.6 3.6 0 1 1 5.6 3c-1.4.9-2.1 1.6-2.1 3.2M12 19v.01"/>',
+  dove: '<path d="M4 13c3 .5 4.5-.5 6-3 .8-3.5 3-5.5 6-5.5 0 1 .5 1.700 1.500 2L20.500 8l-2.500 1.500c0 5-3 8-8 8L6 20.500l.5-3.700C5 16 4.200 14.700 4 13ZM10 10c1.500 1.500 3.500 2 5.500 1.500"/>',
+  mirror: '<path d="M12 2.800 19 6v6c0 4.300-2.800 7.300-7 9.200-4.200-1.900-7-4.900-7-9.200V6l7-3.200Z"/><path d="M9 12.500 14 7.500M11 15l3.500-3.500"/>',
+  grave: '<path d="M6.500 20V10a5.500 5.500 0 0 1 11 0v10M4 20h16M12 8v6M9.500 10.500h5"/>',
+  glass: '<path d="M7 3.500h10l-1.200 17H8.200L7 3.500ZM7.600 12c1.500-1 3 1 4.500 0s3-1 4.300 0"/>',
+  coin: '<ellipse cx="12" cy="7.500" rx="7" ry="3"/><path d="M5 7.500v4c0 1.700 3.100 3 7 3s7-1.300 7-3v-4M8.500 18.500l-1.500 2M15.500 18.500l1.500 2M12 18.500V21"/>',
+  empty: '<path d="M5 6h10l4 4v9H5V6ZM15 6v4h4" stroke-dasharray="2.200 2"/>',
+  curtain: '<path d="M3.500 4h17M5 4c0 6-.5 10-1.500 14 3-.5 5-4 5.500-14M19 4c0 6 .5 10 1.500 14-3-.5-5-4-5.500-14M8 20h8"/>',
+  prism: '<path d="M12 4 19 17H5L12 4ZM2.500 11.500l6 .5M14.500 10.500l7-2M15.300 12l6.200 0M16.200 13.700l5.300 2"/>',
+  fork: '<path d="M7 3v5a2.500 2.500 0 0 0 5 0V3M9.500 3v18M16.500 21V12.500M16.500 12.500c-2 0-2.500-2-2-9.500 3 1 4 4.500 4 9.500h-2Z"/>',
+  house: '<path d="m3.500 11.500 8.500-7 8.500 7M6 10v10h12V10M10.500 20v-5.500h3V20"/>',
+  blade: '<path d="M12 2.500 14 6v9h-4V6l2-3.500ZM7 15h10M12 15v5M10.500 21h3"/>',
+  robot: '<path d="M6 8.500h12v9H6v-9ZM12 8.500V5M12 4.500v.01M9.500 12v1M14.500 12v1M9.500 15.500h5M3.500 11.500v3M20.500 11.500v3M9 20.500h6"/>',
+  twin: '<circle cx="8" cy="9" r="4.500"/><circle cx="16" cy="15" r="4.500"/><path d="m6.500 7.500 3 3M9.500 7.500l-3 3M14.500 13.500l3 3M17.500 13.500l-3 3"/>',
+  mask: '<path d="M3.500 8c3-1.500 6-1 8.500.5C14.500 7 17.500 6.500 20.500 8c.3 5-2 8-5 8-1.500 0-2.500-1-3.500-2.500C11 15 10 16 8.500 16c-3 0-5.300-3-5-8ZM7 10.500l2.500 1M17 10.500l-2.500 1"/>',
+  pawns: '<circle cx="12" cy="6.500" r="2.500"/><path d="M9 18c0-4 1.500-5 1.500-7.500h3c0 2.500 1.500 3.500 1.500 7.500H9ZM7.500 21h9M4.500 18c0-2.500 1-3.500 1.200-5M19.500 18c0-2.500-1-3.500-1.200-5M5.500 10.500v.01M18.500 10.500v.01"/>',
+  nope: '<circle cx="12" cy="12" r="8.500"/><path d="M8 14.500V9.500l4 5v-5M15.500 9.500v3M15.500 14.700v.01"/>',
+  cloud: '<path d="M7 14.500a4 4 0 0 1 .3-8A5.500 5.500 0 0 1 17.500 8a3.500 3.500 0 0 1-.5 6.500H7ZM9 17l-1 3M13 17l-1 3M17 17l-1 3"/>',
+  rocket: '<path d="M12 2.500c3 2.500 4 6 4 9.500l-1.500 4h-5L8 12c0-3.500 1-7 4-9.500ZM12 8.500v.01M8 12l-3 3.500V19l4.500-3M16 12l3 3.500V19l-4.500-3M11 18.500l1 3 1-3"/>',
+  wave: '<path d="M3 17c4 0 4.500-11 11-11 3 0 4.500 2 4.500 4-1.500-1.200-4-.8-4 1.500 0 3 3 4 6.500 4M3 20.500h18"/>',
+  loop: '<path d="M18.500 8A8 8 0 1 0 20 12.500M18.700 3.500V8h-4.500M12 8v4.500l3 1.800"/>',
+  kin: '<circle cx="7" cy="7" r="2.300"/><circle cx="17" cy="7" r="2.300"/><circle cx="12" cy="13" r="1.900"/><path d="M3 18c0-4 1.500-6 4-6 1 0 1.800.4 2.300 1M21 18c0-4-1.500-6-4-6-1 0-1.800.4-2.300 1M8.500 20.500c0-3 1.300-4 3.500-4s3.500 1 3.500 4"/>',
+  crowd: '<path d="M4 8v.01M9.300 6v.01M14.700 6v.01M20 8v.01M6.500 12v.01M12 11v.01M17.500 12v.01M4 16.500v.01M9.300 16.500v.01M14.700 16.500v.01M20 16.500v.01" stroke-width="3.200"/>',
+  giant: '<circle cx="12" cy="4.500" r="2"/><path d="M12 8c-4 0-6 1.500-7 6l2.500.5L9 12v8.500h2V16h2v4.500h2V12l1.500 2.500L19 14c-1-4.500-3-6-7-6ZM3 21h18"/>',
+  star3: '<path d="m12 3 1.300 2.700 2.900.4-2.100 2 .5 2.900-2.600-1.400L9.400 11l.5-2.900-2.100-2 2.900-.4L12 3ZM6 13l1 2 2.200.3-1.600 1.500.4 2.200-2-1-2 1 .4-2.200-1.600-1.500L5 15l1-2ZM18 13l1 2 2.200.3-1.600 1.500.4 2.200-2-1-2 1 .4-2.200-1.600-1.500L17 15l1-2Z"/>',
+  sack: '<path d="M9 3.500h6L13.500 7h-3L9 3.500ZM10.500 7C6.500 9 4.500 12.500 4.500 16c0 3 2 4.500 7.500 4.500s7.500-1.500 7.500-4.500c0-3.500-2-7-6-9M12 11v6M14 12.200c-1.200-1-4-.6-4 .6 0 1.500 4 .9 4 2.500 0 1.300-3 1.600-4 .5"/>',
+  stack: '<path d="M6 17.500h12v3H6v-3ZM5 13h12v3H5v-3ZM7 8.500h12v3H7v-3ZM6 4h12v3H6V4Z"/>',
+  foot: '<path d="M4 15c3 0 5-1 6-4V4.500h5V12c1.500 2 5 1.500 5 4.500V19H4v-4ZM4 21h16"/>',
+  leaf: '<path d="M4.500 5h11l4 4v10h-15V5ZM15.500 5v4h4M8 15.500l6-5M12 10.500h2v2"/>',
+  skull: '<path d="M5 11a7 7 0 0 1 14 0c0 2.500-1 4-2.500 5v3.500h-9V16C6 15 5 13.500 5 11ZM10.500 19.500V17M13.500 19.500V17M9 11.500v.6M15 11.500v.6M12 13.500l-.7 1.300h1.400L12 13.500Z"/>',
+  down: '<path d="M4 20h16M6 17l5-2.500M18 17l-5-2.500M8 5l3 5M16 5l-3 5M12 3.500V10M5.500 11.500 10 13M18.500 11.500 14 13"/>',
+  owl: '<path d="M5 4.500c1.500 1.200 3 1.500 7 1.500s5.500-.3 7-1.500c.5 2 .5 4 0 6 .5 6-2 10-7 10s-7.500-4-7-10c-.5-2-.5-4 0-6Z"/><circle cx="9" cy="10.500" r="2"/><circle cx="15" cy="10.500" r="2"/><path d="m11.300 13 .7 1.500.7-1.500"/>',
 };
-const FACE = { 'first-blood': 'sword', 'ten-down': 'ten', 'fifty-up': 'laurel', regular: 'mug', veteran: 'helm', 'game-night': 'moon', 'hot-hand': 'flame', unstoppable: 'comet', 'bounce-back': 'spring', 'by-a-thread': 'thread', blitz: 'bolt', marathon: 'hourglass', 'big-swing': 'fist', colossal: 'mountain', 'wrecking-ball': 'ball', 'high-life': 'heart', no: 'hand', 'absolutely-not': 'wall', 'chain-reaction': 'chain', spellslinger: 'spark', 'card-shark': 'fan', 'old-faithful': 'oak', 'clean-up': 'broom', 'all-five': 'five', toxic: 'vial', commanding: 'crown', librarian: 'book', 'old-rivals': 'duel', toolbox: 'tools', 'every-table': 'table' };
+const FACE = { pacifist: 'dove', 'not-a-scratch': 'mirror', 'back-from-the-dead': 'grave', 'glass-half-full': 'glass', shoestring: 'coin', 'nothing-left': 'empty', 'empty-stage': 'curtain', 'full-spectrum': 'prism', 'peasants-revolt': 'fork', 'nobody-home': 'house', highlander: 'blade', 'machine-breaker': 'robot', 'double-kill': 'twin', 'stolen-thunder': 'mask', 'token-gesture': 'pawns', 'no-you': 'nope', 'storm-warning': 'cloud', 'to-the-moon': 'rocket', 'clean-sweep': 'wave', 'groundhog-day': 'loop', 'family-reunion': 'kin', 'the-horde': 'crowd', 'absolute-unit': 'giant', 'war-council': 'star3', 'grand-heist': 'sack', hoarder: 'stack', 'own-goal': 'foot', 'paper-cut': 'leaf', overkill: 'skull', 'everybody-loses': 'down', 'night-shift': 'owl', 'first-blood': 'sword', 'ten-down': 'ten', 'fifty-up': 'laurel', regular: 'mug', veteran: 'helm', 'game-night': 'moon', 'hot-hand': 'flame', unstoppable: 'comet', 'bounce-back': 'spring', 'by-a-thread': 'thread', blitz: 'bolt', marathon: 'hourglass', 'big-swing': 'fist', colossal: 'mountain', 'wrecking-ball': 'ball', 'high-life': 'heart', no: 'hand', 'absolutely-not': 'wall', 'chain-reaction': 'chain', spellslinger: 'spark', 'card-shark': 'fan', 'old-faithful': 'oak', 'clean-up': 'broom', 'all-five': 'five', toxic: 'vial', commanding: 'crown', librarian: 'book', 'old-rivals': 'duel', toolbox: 'tools', 'every-table': 'table' };
 const glyph = (k) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${G[k] || G.spark}</svg>`;
 // A struck coin: bronze has a plain edge, silver a milled one, gold a sunburst.
 const burst = (n, r1, r2) => Array.from({ length: n * 2 }, (_, i) => { const a = (Math.PI * i) / n - Math.PI / 2, r = i % 2 ? r2 : r1; return `${(32 + r * Math.cos(a)).toFixed(1)},${(32 + r * Math.sin(a)).toFixed(1)}`; }).join(' ');
 const EDGE = { 1: '<circle cx="32" cy="32" r="28.5"/>', 2: `<polygon points="${burst(28, 30.5, 28)}"/>`, 3: `<polygon points="${burst(16, 31.5, 26)}"/>` };
-const medal = (x) => `<svg class="sp-medal" viewBox="0 0 64 64" aria-hidden="true"><g class="e">${EDGE[x.tier]}</g><circle class="f" cx="32" cy="32" r="22.5"/><circle class="r" cx="32" cy="32" r="22.5"/><path class="s" d="M14.5 25a19 19 0 0 1 24-11"/><g class="g" transform="translate(18.5 18.5) scale(1.125)" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${G[FACE[x.id]] || G.spark}</g></svg>`;
+const medal = (x, quiet = false) => `<svg class="sp-medal" viewBox="0 0 64 64" aria-hidden="true"><g class="e">${EDGE[x.tier]}</g><circle class="f" cx="32" cy="32" r="22.5"/><circle class="r" cx="32" cy="32" r="22.5"/><path class="s" d="M14.5 25a19 19 0 0 1 24-11"/><g class="g" transform="translate(18.5 18.5) scale(1.125)" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${G[quiet ? 'unknown' : FACE[x.id]] || G.spark}</g></svg>`;
 const TIER = { 1: 'Bronze', 2: 'Silver', 3: 'Gold' };
 
 export function achievementsPanel(box, prof, ctx) {
@@ -243,10 +275,16 @@ export function achievementsPanel(box, prof, ctx) {
   const got = all.filter((x) => x.done).sort((a, b) => b.tier - a.tier), left = all.filter((x) => !x.done).sort((a, b) => b.at / b.need - a.at / a.need || !!b.note - !!a.note || a.tier - b.tier);
   const next = left.find((x) => x.need > 1 && x.at);
   const says = !got.length ? (next ? 'The first is on its way.' : 'All still to play for. The first one only takes a win.') : !left.length ? 'Every last one. Nothing left to prove.' : next ? `Next up: ${next.title}, ${nf(next.need - next.at)} to go` : `${left.length} still to find`;
-  const tile = (x) => `<li class="sp-ach t${x.tier}${x.done ? ' done' : ''}">${medal(x)}<div><b>${esc(x.title)}<span class="sr-only"> (${TIER[x.tier]}, ${x.done ? 'earned' : 'not yet earned'})</span></b><p>${esc(x.text)}</p>${x.done ? '' : x.need > 1
+  const under = (x) => (x.done || x.kind !== 'career' ? '' : x.need > 1
     ? `<div class="sp-prog"><span role="progressbar" aria-label="${esc(x.title)}" aria-valuemin="0" aria-valuemax="${x.need}" aria-valuenow="${x.at}"><i style="width:${(x.at / x.need) * 100}%"></i></span><em>${nf(x.at)} of ${nf(x.need)}</em></div>`
-    : `<em class="sp-hint">${esc(x.note || 'Not yet')}</em>`}</div></li>`;
+    : `<em class="sp-hint">${esc(x.note || 'Not yet')}</em>`);
+  const tile = (x) => { // a secret says only its hint until it's earned
+    const quiet = x.kind === 'secret' && !x.done, title = quiet ? 'Secret' : x.title;
+    return `<li class="sp-ach t${x.tier}${x.done ? ' done' : ''}">${medal(x, quiet)}<div><b>${esc(title)}<span class="sr-only"> (${TIER[x.tier]}, ${x.done ? 'earned' : 'not yet earned'})</span></b><p>${quiet ? `<i>${esc(x.hint)}</i>` : esc(x.text)}</p>${under(x)}</div></li>`;
+  };
   const tally = [3, 2, 1].map((t) => { const of = all.filter((x) => x.tier === t); return `<li class="t${t}"><i aria-hidden="true"></i>${TIER[t]} <b>${of.filter((x) => x.done).length}</b> of ${of.length}</li>`; }).join('');
+  const group = (h, list) => (list.length ? `<h3 class="sp-h">${h}</h3><ul class="sp-achs">${list.map(tile).join('')}</ul>` : '');
+  const kind = (k) => left.filter((x) => x.kind === k);
   box.innerHTML = `<div class="sp-total"><p class="sp-count"><b>${got.length}</b> of ${all.length}</p><div><p>${esc(says)}</p><span class="sp-line"><i style="width:${(got.length / all.length) * 100}%"></i></span></div><ul>${tally}</ul></div>
-    ${got.length ? `<h3 class="sp-h">Earned</h3><ul class="sp-achs">${got.map(tile).join('')}</ul>` : ''}${left.length ? `<h3 class="sp-h">Still to earn</h3><ul class="sp-achs">${left.map(tile).join('')}</ul>` : ''}`;
+    ${group('Earned', got)}${group('In a single game', kind('feat'))}${group('Secrets', kind('secret'))}${group('Over time', kind('career'))}`;
 }

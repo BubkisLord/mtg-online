@@ -21,6 +21,7 @@ import { objectActions, libraryActions, opponentLibraryActions, playerActions, m
 import { snapshot, playEvents, finishAll } from './anim.js';
 import { showRolls } from './dice.js';
 import { renderOverlays } from './overlays.js';
+import { soundsFor } from './sounds.js';
 import { diffState, playFeedback, stackTargetLinks, dismissSpotlight } from './feedback.js';
 import { mountCoach } from './coach.js';
 
@@ -1180,6 +1181,7 @@ export function mountTable(host, { me, send, preview, onLeave, onReport, setting
       playFeedback(ctx, diff, { plateFor, delay: fought ? 420 : 0 });
       outSweep(diff.eliminated); // before eventEffects, so the next turn's band waits for it
     }
+    makeSounds(ctx.shownState, state, events || []);
     ctx.shownState = state;
     if (events?.length) eventEffects(events);
     if (before && events?.length) showRolls(ctx, events);
@@ -1588,6 +1590,14 @@ export function mountTable(host, { me, send, preview, onLeave, onReport, setting
     if (!ctx.settings.duration) { ui.toast(`${title}. ${sub[0].toUpperCase()}${sub.slice(1)}.`, { ms: 2600 }); return; }
     const ms = sweep(list[0].pid, title, sub, { out: true, mine: meOut, hold: 1500 });
     sweepFree = performance.now() + ms;
+  }
+  function makeSounds(prev, next, events) {
+    const S = window.Sound; if (!S) return;
+    const { play, alert } = soundsFor(prev, next, { me: ctx.me, events });
+    // a blow is heard as it lands: the attackers have to get there first (anim.js)
+    const fought = !ctx.settings.reduce && events.some((e) => e.type === 'combatDamage' && !e.adjusted);
+    if (play.length) S.play(play, fought ? 0.2 : 0);
+    if (alert && (alert !== 'respond' || S.chime)) S.alert(alert);
   }
   function eventEffects(events) {
     for (const ev of events) {

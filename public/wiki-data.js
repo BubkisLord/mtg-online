@@ -508,7 +508,8 @@ export const ARTICLES = [
     summary: 'Main screen, then "All your stats": your decks, cards, counterspells, rivals, streaks and achievements.',
     body: [
       'Every finished game counts, except practice games. Pick another player at the top to see theirs.',
-      'A game that earns you an achievement says so under Details on the results screen.',
+      'Achievements come in three kinds: ones that add up over time, ones you earn in a single game by doing something unusual, and secrets that show only a hint. The single-game ones and the secrets count from 22 December 2026.',
+      'Winning ones need the others beaten: a concession doesn’t count. A game that earns you an achievement says so under Details on the results screen.',
     ],
     related: ['after the game'] },
   { id: 'undo', title: 'Undo', kind: 'app', aliases: ['take back', 'takeback', 'misclick', 'request undo', 'mistake'],

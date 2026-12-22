@@ -3,6 +3,7 @@
 //     colours: { W: n … }, cards: { [name]: { card, played, games, wins, damage, drawn, removed, countered } },
 //     vs: { [account | 'bots']: { name, games, wins, losses } }, seat: { play: { games, wins }, draw: { games, wins } },
 //     ends: { won: { reason: n }, lost: { reason: n } }, days: { 'YYYY-MM-DD': { games, wins } }, streak: { now, best, worst },
+//     feats: { [id]: { at, deck, turn } } (the first time: game/feats.js, public/achievements.js),
 //     best: { hit, damage, spells, drawn, life, quick, long, close, comeback… : { n, at, deck, … } } }
 // `streak.now` is above 0 in wins, below in losses. Practice games are left out.
 const MAX_CARDS = 600, MAX_DAYS = 400;
@@ -13,7 +14,7 @@ const add = (o, k, won) => { const x = own(o, k) ? o[k] : (o[k] = { games: 0, wi
 // a day by the host's clock: a game night past midnight belongs to the day it ended
 const dayOf = (at) => { const d = new Date(at); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
-export const blankStats = (at) => ({ since: at, games: 0, wins: 0, turns: 0, ms: 0, ...Object.fromEntries(SUMS.map((k) => [k, 0])), mulligans: 0, colours: {}, cards: {}, vs: {}, seat: {}, ends: { won: {}, lost: {} }, days: {}, streak: { now: 0, best: 0, worst: 0 }, best: {} });
+export const blankStats = (at) => ({ since: at, games: 0, wins: 0, turns: 0, ms: 0, ...Object.fromEntries(SUMS.map((k) => [k, 0])), mulligans: 0, colours: {}, cards: {}, vs: {}, seat: {}, ends: { won: {}, lost: {} }, days: {}, streak: { now: 0, best: 0, worst: 0 }, best: {}, feats: {} });
 
 // Stats as they were saved, with anything missing or of the wrong kind put right (an older version, a file edited by hand).
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -25,7 +26,7 @@ export function cleanStats(s, at = null) {
   }
   for (const k of ['won', 'lost']) if (!isObj(out.ends[k])) out.ends[k] = {};
   for (const k of ['now', 'best', 'worst']) if (!Number.isFinite(out.streak[k])) out.streak[k] = 0;
-  for (const k of ['cards', 'vs', 'seat', 'days', 'best']) for (const [n, v] of Object.entries(out[k])) if (!isObj(v)) delete out[k][n];
+  for (const k of ['cards', 'vs', 'seat', 'days', 'best', 'feats']) for (const [n, v] of Object.entries(out[k])) if (!isObj(v)) delete out[k][n];
   return out;
 }
 
@@ -67,6 +68,9 @@ export function applyStats(prof, o, at) {
   if (!o.drawn) s.streak.now = o.won ? Math.max(0, s.streak.now) + 1 : Math.min(0, s.streak.now) - 1;
   s.streak.best = Math.max(s.streak.best, s.streak.now);
   s.streak.worst = Math.min(s.streak.worst, s.streak.now);
+  for (const [id, turn] of Object.entries(t.feats || {})) if (!own(s.feats, id) && id !== '__proto__') s.feats[id] = { at, deck: o.deckName || null, turn };
+  const hour = new Date(at).getHours(); // the host's clock
+  if (hour >= 2 && hour < 5 && o.turns > 1) s.feats['night-shift'] ||= { at, deck: o.deckName || null, turn: o.turns };
   // personal bests
   const put = (k, n, less, extra) => { if (n == null || !Number.isFinite(n)) return; const b = s.best[k]; if (!b || (less ? n < b.n : n > b.n)) s.best[k] = { n, at, deck: o.deckName || null, ...extra }; };
   if (t.big) put('hit', t.big.n, false, { card: t.big.card, name: t.big.name });
