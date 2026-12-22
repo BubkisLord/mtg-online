@@ -81,6 +81,25 @@ npm run report -- test last my-bug   # make a test of it (test/report-my-bug.tes
 Every finished game is kept in `data/replays/` (the last 200) and can be watched again, turn by turn and from any seat: **Watch**
 beside a game on the stats page, or **Watch replay** on the results. They aren't in the nightly backup.
 
+## Win rates
+
+Two decks play each other 200 times, bot against bot, taking turns to go first. It prints how often each wins, how sure that
+is, and how the games ended. 1v1 takes under a minute on four cores, Commander several. A result says how the bots do with a deck, not how you would.
+
+```bash
+npm run win-rate                                         # the decks to choose from
+npm run win-rate -- "mono-red aggro" wu-control          # a name or id, or part of one, or a list under decks/
+npm run win-rate -- krenko edgar --games 50 --seed 2     # also --mode 1v1|commander, --level easy|medium|hard, --json
+npm run win-rate -- red-aggro wu-control --game 12       # just game 12 of those, with its log
+```
+
+The same seed gives the same games until the cards, bots or rules change.
+
+## Custom sets
+
+Your own cards live in `data/sets/<set-id>/set.json`, with their art beside it. The format is in DESIGN.md ("Custom set"). The
+server reads them when it starts and prints any card it had to leave out, and why. In the deckbuilder, `is:custom` finds them all.
+
 ## Layout
 
 | Path | What |
