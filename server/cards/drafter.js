@@ -16,7 +16,7 @@ export const stripReminder = (line) => line.replace(/\s*\([^)]*\)/g, '').trim();
 // Commander deckbuilding keywords (Partner, Partner—Character select, Partner with X, Friends forever,
 // Choose a Background, Doctor's companion): checked when the deck is built (decks/format.js), nothing in play
 const DECKBUILDING = /^(?:If this card is in your opening hand, you may begin the game with it on the battlefield\.|Partner(?:—[A-Za-z' -]+| with [^(]+?)?|Friends forever|Choose a Background|Doctor's companion|A deck can have any number of cards named [^.]+\.|A deck can have up to (?:seven|nine) cards named [^.]+\.)$/;
-export const KEYWORD_LINE = (line) => DECKBUILDING.test(stripReminder(line).trim()) || stripReminder(line).replace(/^Affinity for (?:[A-Z][a-z]+s|tokens)$/, 'Affinity for artifacts').replace(/^Ward—(?:\{[^}]+\})*(?:,? ?Pay \d+ life)?\.?$/, 'Ward').replace(/^Suspend \d+—(?:\{[^}]+\})+$/, 'Suspend').replace(/^Reinforce \d+—(?:\{[^}]+\})+$/, 'Reinforce').replace(/\b[Pp]rotection from (?:the )?[A-Za-z]+(?: and from (?:the )?[A-Za-z]+)*(?: and [A-Za-z]+)?/g, 'Protection').split(/,\s*/).every((w) => { const k = KEYWORDS[w.replace(/\s*(\{[^}]+\})+$/, '').replace(/ \d+$/, '').toLowerCase()]; return !!k && (!k.alt || ['foretell', 'flashback', 'retrace', 'madness', 'dash', 'morph', 'spectacle', 'harmonize', 'web-slinging'].includes(k.glossary)) && (!k.activated || k.glossary === 'outlast') && k.rules !== 'condition'; }); // foretell and flashback: wholly the engine's (keywords.js)
+export const KEYWORD_LINE = (line) => DECKBUILDING.test(stripReminder(line).trim()) || stripReminder(line).replace(/^Affinity for (?:[A-Z][a-z]+s|tokens)$/, 'Affinity for artifacts').replace(/^Ward—(?:\{[^}]+\})*(?:,? ?Pay \d+ life)?\.?$/, 'Ward').replace(/^Suspend \d+—(?:\{[^}]+\})+$/, 'Suspend').replace(/^Reinforce \d+—(?:\{[^}]+\})+$/, 'Reinforce').replace(/\b[Pp]rotection from (?:the )?[A-Za-z]+(?: and from (?:the )?[A-Za-z]+)*(?: and [A-Za-z]+)?/g, 'Protection').split(/,\s*/).every((w) => { const k = KEYWORDS[w.replace(/\s*(\{[^}]+\})+$/, '').replace(/ \d+$/, '').toLowerCase()]; return !!k && (!k.alt || ['foretell', 'flashback', 'retrace', 'madness', 'dash', 'morph', 'spectacle', 'harmonize', 'web-slinging', 'blitz', 'warp', 'surge', 'mayhem', 'jump-start'].includes(k.glossary)) && (!k.activated || k.glossary === 'outlast') && k.rules !== 'condition'; }); // foretell and flashback: wholly the engine's (keywords.js)
 // A mana ability the engine taps for (mana.js), with pain damage or "only with N lands" riders.
 export const MANA_LINE = (line) => {
   const l = stripReminder(line);
@@ -695,6 +695,9 @@ function sentence0(s, ctx = {}) {
   if ((m = /^counter target (activated or triggered ability|spell, activated ability, or triggered ability)$/i.exec(s))) return { target: { filter: /^spell/i.test(m[1]) ? 'spell.orAbility' : 'spell.ability' }, effects: [{ counter: 'target' }] };
   if ((m = /^counter (.+) unless its controller pays ((?:\{[0-9WUBRGC]\})+)$/i.exec(s)) && t(m[1])?.filter.startsWith('spell')) return { target: t(m[1]), effects: [{ counterUnless: m[2] }] };
   if ((m = /^counter (.+)$/i.exec(s)) && t(m[1])?.filter.startsWith('spell')) return { target: t(m[1]), effects: [{ counter: 'target' }] };
+  if ((m = /^switch (.+?)['’]s power and toughness until end of turn$/i.exec(s))) { const r = recipient(m[1], ctx); if (r?.to) return { effects: [{ switchPt: true, to: r.to }] }; if (t(m[1])) return { target: t(m[1]), effects: [{ switchPt: true, to: 'target' }] }; return null; }
+  // "~ deals 5 damage divided as you choose among any number of targets" / "one or two target creatures"
+  if ((m = /^(?:~|it) deals (\d+) damage divided as you choose among (one or two|one, two, or three|any number of) (targets|target creatures(?: and\/or planeswalkers)?)$/i.exec(s))) return { target: { filter: m[3] === 'targets' ? 'any' : /planeswalkers/.test(m[3]) ? 'creature|planeswalker' : 'creature', upTo: Math.min(Number(m[1]), { 'one or two': 2, 'one, two, or three': 3 }[m[2].toLowerCase()] || 20) }, effects: [{ damageSplit: Number(m[1]) }] };
   // Threaten: "gain control of target creature until end of turn"; Mind Flayer: "… for as long as you control ~"
   if ((m = /^(?:until end of turn, )?gain control of (.+?)(?: (until end of turn)| for as long as you control ~)?$/i.exec(s)) && t(m[1]) && !/\b(?:each|all|up to)\b/i.test(m[1])) {
     const eot = m[2] || /^until end of turn, /i.test(s);
@@ -836,6 +839,11 @@ export function partOf(text, ctx0 = {}) {
   let may = false;
   let body = text.trim().replace(/\.$/, '').replace(/\."$/, '"');
   if (/^you may /i.test(body)) { may = true; body = body.replace(/^you may /i, ''); body = body[0].toUpperCase() + body.slice(1); }
+  // Threaten's older wordings, as Act of Treason has it
+  body = body.replace(/^Untap (target [^.]+?) and gain control of it until end of turn\. (?:That creature|It) gains haste until end of turn/, 'Gain control of $1 until end of turn. Untap that creature. It gains haste until end of turn');
+  body = body.replace(/^Until end of turn, you gain control of (target [^.]+?) and it gains haste\. Untap (?:that creature|it)/, 'Gain control of $1 until end of turn. Untap that creature. It gains haste until end of turn');
+  // "create a 1/1 colorless Eldrazi Scion creature token. It has "Sacrifice this token: Add {C}."": as if printed "with …"
+  body = body.replace(/(\bcreate [^".]+? creature tokens?)\. (?:It has|They have) ("[^"]+")/i, '$1 with $2').replace(/\."$/, '"');
   // "Draw a card, then discard a card" etc are not templates; split on ". " and on ", then "
   // impulse draw: "Exile the top card of your library. You may play that card this turn."
   body = body.replace(new RegExp(`Exile the top (card|${N} cards|X cards) of your library\\. (?:You may play (?:that card|them|those cards|it|cards exiled this way) (this turn|until the end of your next turn|until your next end step)|(Until end of turn|Until the end of your next turn), you may play (?:that card|them|those cards|it|cards exiled this way))(?=\\.|$)`, 'i'), (_, w, k, a, b) => `IMPULSE ${w === 'card' ? 1 : w === 'X cards' ? 'X' : num(k)}${/next turn/i.test(a || b || '') ? ' NEXT' : /next end step/i.test(a || '') ? ' ENDSTEP' : ''}`);
@@ -1690,7 +1698,7 @@ function draftScriptX(card) {
   if (!lines.length) return null;
   const script = { status: 'full', drafted: true };
   const spell = /\b(Instant|Sorcery)\b/.test(type);
-  const selfWords = /\b(this (?:creature|land|artifact|enchantment|spell|Equipment|Aura|Vehicle|Spacecraft|token)|this)\b(?= (?:deals|enters|dies|attacks|gets|gains|leaves|has|can't|is the chosen type|enter as a copy|or another))|(?<=Sacrifice )this (?:creature|land|artifact|enchantment|Vehicle|Spacecraft)|(?<=(?:counters?|counter) (?:on|from) )this (?:creature|artifact|enchantment|land|Spacecraft)|(?<=: (?:Untap|Tap) )this (?:creature|artifact|land)(?=\.)/gi;
+  const selfWords = /\b(this (?:creature|land|artifact|enchantment|spell|Equipment|Aura|Vehicle|Spacecraft|token)|this)\b(?= (?:deals|enters|dies|attacks|gets|gains|leaves|has|can't|is the chosen type|enter as a copy|or another))|(?<=Sacrifice )this (?:creature|land|artifact|enchantment|Vehicle|Spacecraft|token)|(?<=[Ss]witch )this creature(?='s)|(?<=(?:counters?|counter) (?:on|from) )this (?:creature|artifact|enchantment|land|Spacecraft)|(?<=: (?:Untap|Tap) )this (?:creature|artifact|land)(?=\.)/gi;
   let did = false, manual = false, spellLines = null, overload = false;
   // "Choose one —" then "• …" lines: a modal spell, each mode a part
   const HEAD = /^Choose (one|two|one or more|one or both)(?: —|\. If you control a commander as you cast (?:this spell|~|[^,]+), you may choose both instead\.)$/;

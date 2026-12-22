@@ -5,7 +5,7 @@ import { opponentsEnterTapped } from './abilities.js';
 import { revealsTop, seesTop } from './statics.js';
 import { putCounters } from './counters.js';
 
-import { characteristics, scriptOf, allStatics, copyOf } from './layers.js';
+import { isCreature, characteristics, scriptOf, allStatics, copyOf } from './layers.js';
 import { matches, manaValueOf, countOf } from './targets-filter.js';
 import { cascadeEnds } from './cascade.js';
 
@@ -129,6 +129,13 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
       obj.temp = { ...obj.temp, keywords: [...(obj.temp?.keywords || []), 'haste'] };
       (game.delayed ||= []).push({ step: 'end', afterTurn: -1, controller: obj.controller, card: obj.card, do: [{ bounceUid: obj.uid }], text: `${game.cardName(obj)} returns to its owner's hand (dash)` });
     }
+    if (to === 'battlefield' && from === 'stack' && old.blitzed) { // blitz: haste, "when this dies, draw a card" (triggers.js), sacrificed at the next end step
+      obj.blitzed = true;
+      obj.keywordsKept = [...new Set([...(obj.keywordsKept || []), 'haste'])];
+      (game.delayed ||= []).push({ step: 'end', afterTurn: -1, controller: obj.controller, card: obj.card, do: [{ sacrificeUid: obj.uid }], text: `Sacrifice ${game.cardName(obj)} (blitz)` });
+    }
+    if (to === 'battlefield' && from === 'stack' && old.warped) (game.delayed ||= []).push({ step: 'end', afterTurn: -1, controller: obj.controller, card: obj.card, do: [{ warpOut: obj.uid }], text: `Exile ${game.cardName(obj)} (warp); its owner may cast it on a later turn` });
+    if (from === 'hand' && to === 'graveyard') obj.discardedTurn = game.turn?.number; // mayhem
     if (to === 'battlefield' && from === 'stack' && old.x) obj.x = old.x;
     if (to === 'battlefield' && from === 'stack' && old.hasteOnEntry != null && old.hasteOnEntry === game.turn?.number) obj.temp = { ...obj.temp, keywords: [...(obj.temp?.keywords || []), 'haste'] }; // "it gains haste until end of turn" said of a spell (Tyvar Kell's emblem)
     if (to === 'battlefield' && from === 'stack' && old.webSlung) obj.webSlung = old.webSlung; // "if it was cast using web-slinging" // "When ~ enters, create X tokens"
@@ -176,6 +183,8 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
       // Vanishing N / Fading N: it enters with N time (fade) counters (keywords.js entersWithN)
       for (const m of (game.card(obj.card)?.text || '').matchAll(/^(Vanishing|Fading) (\d+)/gm)) if (!obj.token) putCounters(game, obj, m[1] === 'Fading' ? 'fade' : 'time', Number(m[2]), obj.controller);
       for (const m of (game.card(obj.card)?.text || '').matchAll(/^(Bloodthirst|Modular) (\d+)/gm)) if (!obj.token && (m[1] === 'Modular' || game.players.some((x) => x.id !== obj.controller && x.damageThisTurn > 0))) putCounters(game, obj, '+1/+1', Number(m[2]), obj.controller);
+      // Sunburst: for each colour of mana spent on it, a +1/+1 counter on a creature, a charge counter on anything else
+      if (!obj.token && obj.colorsSpent && /^Sunburst\b/m.test(game.card(obj.card)?.text || '')) putCounters(game, obj, isCreature(game, obj) ? '+1/+1' : 'charge', obj.colorsSpent, obj.controller);
       if (scriptOf(game, obj)?.entersPrepared) obj.prepared = true; // "This creature enters prepared."
       // Escape: "This creature escapes with two +1/+1 counters on it."
       if (obj.escaped) { const m = /escapes with (an?|one|two|three|four|five|\d+) (\+1\/\+1|[a-z]+) counters? on it/i.exec(game.card(obj.card)?.text || ''); if (m) putCounters(game, obj, m[2], ({ a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5 })[m[1].toLowerCase()] || Number(m[1]) || 1, obj.controller); }

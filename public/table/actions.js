@@ -68,7 +68,7 @@ function castItems(ctx, uid) {
   for (const f of faces) {
     for (const a of f.alts || []) {
       const can = a.ok && (f.now !== false || a.anyTime);
-      const why2 = a.met === false ? 'no opponent lost life this turn' : !a.ok ? 'not enough mana' : f.now === false ? f.late : '';
+      const why2 = a.met === false ? (a.why ? `only if ${a.why}` : 'no opponent lost life this turn') : !a.ok ? 'not enough mana' : f.now === false ? f.late : '';
       out.push({ label: `Cast with ${a.alt} ${a.cost}${why2 ? ` (${why2})` : ''}`, group: 'primary', disabled: !can, run: () => castCard(ctx, uid, { alt: a.alt }) });
     }
   }

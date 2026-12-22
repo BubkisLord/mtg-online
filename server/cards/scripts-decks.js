@@ -214,10 +214,7 @@ export const DECK_SCRIPTS = {
   'Nogi, Draco-Zealot': { status: 'full', static: [{ costLess: 1, spells: 'Dragon' }],
     triggers: [{ on: 'attacks', if: { control: 'creature.you.Dragon', n: 3 }, text: 'Whenever Nogi attacks, if you control three or more Dragons, until end of turn, Nogi becomes a Dragon with base power and toughness 5/5 and gains flying.', do: [{ addTypeEot: 'Dragon', to: 'self' }, { basePt: [5, 5], to: 'self' }, { grantKeyword: 'flying', to: 'self' }] }] },
   'Opportunistic Dragon': { status: 'full', triggers: [{ on: 'etb', target: 'creature.Human.notYou or artifact.notYou', text: 'When this creature enters, choose target Human or artifact an opponent controls. For as long as this creature remains on the battlefield, gain control of that permanent, it loses all abilities, and it can’t attack or block.', do: [{ lockAndTake: true }] }] },
-  'Skarrgan Hellkite': { status: 'full', triggers: [{ on: 'etb', text: 'Riot (This creature enters with your choice of a +1/+1 counter or haste.)', modes: [
-    { text: 'A +1/+1 counter', do: [{ addCounter: 1, to: 'self' }] },
-    { text: 'Haste', do: [{ keepKeyword: 'haste', to: 'self' }] },
-  ] }],
+  'Skarrgan Hellkite': { status: 'full', // riot: keywords.js
     activated: [{ cost: '{3}{R}', if: { selfCounters: { kind: '+1/+1', n: 1 } }, target: 'any', upTo: 2, text: '{3}{R}: This creature deals 2 damage divided as you choose among one or two targets. Activate only if this creature has a +1/+1 counter on it.', do: [{ damageSplit: 2 }] }] },
   'Spit Flame': { status: 'full', spell: [{ target: 'creature', do: [{ damage: 4, to: 'target' }] }],
     triggers: [{ on: 'etb', who: 'creature.you.Dragon', fromGraveyard: true, text: 'Whenever a Dragon you control enters, you may pay {R}. If you do, return this card from your graveyard to your hand.', do: [{ mayPay: '{R}', mark: 'paid' }, { selfFromGraveyard: 'hand', ifMarked: 'paid' }] }] },

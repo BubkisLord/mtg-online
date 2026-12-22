@@ -313,6 +313,7 @@ function compute(game, o) {
   for (const [dp, dt] of o.temp?.pump || []) add(dp, dt);
   for (const e of o.untilTurn || []) if (e.pump) add(...e.pump); // "until your next turn" (Fungi Cavern)
   for (const s of statics) if (s.anthem && matches(game, s.filter || 'creature.you', o, s)) { const [dp, dt] = withAmounts(game, s.anthem, { ...s, subject: o.uid }); add(dp, dt); }
+  if (onField && o.temp?.switched) [p, t] = [t, p]; // layer 7d, after everything else
   c.power = notCreature ? null : p; c.toughness = notCreature ? null : t;
   return c;
 }
@@ -402,6 +403,7 @@ export function explainEffects(game, o) {
   if (lostHere(game, o, null)) {
     const aura = (game.zones?.battlefield || []).map((u) => game.objects.get(u)).find((x) => x?.attachedTo === o.uid && losesAbilities(game, x));
     const ut = o.untilTurn?.find((e) => e.loseAll);
+  if (o.temp?.switched) push({ kind: 'pt', text: 'Power and toughness switched', until: 'end of turn' });
     push({ kind: 'lose', text: 'Has lost all its abilities', from: aura ? game.cardName(aura) : locked(game, o) ? nameOf(o.lockedBy) : ut?.from || null, until: ut ? next(ut.pid) : null });
   }
   const statics = allStatics(game);

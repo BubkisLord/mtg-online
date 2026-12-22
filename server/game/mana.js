@@ -127,6 +127,11 @@ const blocksPending = (game, now = Date.now()) => (game.combat.defenders || []).
   const p = game.playerById(pid);
   return p && !game.combat.blocksDone.includes(pid) && !p.lost && !(!p.bot && !p.connected && now - (p.disconnectedAt || 0) >= 60000);
 });
+// Sorcery speed: your own turn, a main phase, an empty stack. Why not, or null.
+export function sorceryProblem(game, pid) {
+  const t = game.turn;
+  return t?.active !== pid ? 'only on your own turn' : t.step !== 'main1' && t.step !== 'main2' ? 'only in one of your main phases' : game.zones.stack.length ? 'only while the stack is empty' : null;
+}
 export const hasFlash = (card) => (card?.keywords || []).some((k) => /^flash$/i.test(k));
 export function timingProblem(game, pid, card, f) {
   // Blocks are declared before the attacking player gets priority in the declare blockers step (rule
@@ -797,6 +802,9 @@ export function altCostsFor(game, pid, card, o = null) {
     if (!alt) continue;
     const ok = (def.if !== 'opponentLostLife' || game.players.some((x) => x.id !== pid && !x.lost && x.lostLifeThisTurn))
       && (def.if !== 'tappedCreature' || game.zones.battlefield.some((u) => { const x = game.objects.get(u); return x.controller === pid && x.tapped && /\bCreature\b/.test(characteristics(game, x).type); })) && (!alt.life || (game.playerById(pid)?.life ?? 0) >= alt.life)
+      && (def.if !== 'castAnother' || (game.turn?.spellsCast?.[pid] || 0) > 0)
+      && (def.if !== 'discardedNow' || (o?.discardedTurn != null && o.discardedTurn === game.turn?.number))
+      && (def.if !== 'cardInHand' || (game.zones.byPlayer[pid]?.hand || []).length > 0)
       // escape: enough other cards in your graveyard to exile
       && (def.if !== 'escapeExile' || (game.zones.byPlayer[pid]?.graveyard || []).filter((u) => u !== o?.uid).length >= (alt.exileOthers || 0))
       // foretell: a card you foretold on an earlier turn
@@ -804,7 +812,7 @@ export function altCostsFor(game, pid, card, o = null) {
       && (def.if !== 'foretold' || (o?.zone === 'exile' && o.owner === pid && o.foretold != null && o.foretold < (game.turn?.number ?? 0)));
     if (def.if === 'foretold' && !(o?.zone === 'exile' && o.foretold != null)) continue;
     if (def.if === 'madness' && !(o?.zone === 'exile' && o.madness != null && o.owner === pid && o.madness === game.turn?.number)) continue; // madness: only the card discarded into exile this turn
-    out.push({ alt: k, cost: alt.cost === 'own' ? card.cost : alt.cost, from: def.from || 'hand', ok, ...(alt.discardLand && { discardLand: true }), ...(alt.life && { life: alt.life }), ...(alt.faceDown && { faceDown: true, morph: alt.morph }), ...(alt.exileOthers && { exileOthers: alt.exileOthers }) });
+    out.push({ alt: k, cost: alt.cost === 'own' ? card.cost : alt.cost, from: def.from || 'hand', ok, ...(def.why && { why: def.why }), ...(alt.discardLand && { discardLand: true }), ...(alt.discardAny && { discardAny: true }), ...(alt.life && { life: alt.life }), ...(alt.faceDown && { faceDown: true, morph: alt.morph }), ...(alt.exileOthers && { exileOthers: alt.exileOthers }) });
   }
   // "You may cast this card from your graveyard (as long as you control a Zombie)." (Skaab Ruinator, Gravecrawler):
   // its own cost, from the graveyard; it isn't exiled after
@@ -880,6 +888,11 @@ export function castableFor(game, pid) {
       continue;
     }
     if (!playableFromExile(game, o, pid)) continue;
+    if (o.playableBy.plotted) { // a card I plotted on an earlier turn: free, at sorcery speed
+      const late = sorceryProblem(game, pid);
+      out[uid] = castFaces(game.card(o.card)).filter((f) => !isLandType(f.type)).map((f) => ({ face: f.face, name: f.name, cost: '{0}', ok: true, now: !late, late, maxX: 0, hasX: false, permanent: isPermanentType(f.type), from: 'exile', free: true, via: 'plot' }));
+      continue;
+    }
     if (o.playableBy.free) { // Hideaway: free, during resolution in the rules (so not held to its timing here)
       const list = castFaces(game.card(o.card)).filter((f) => !isLandType(f.type)).map((f) => ({ face: f.face, name: f.name, cost: '{0}', ok: true, now: true, late: null, maxX: 0, hasX: false, permanent: isPermanentType(f.type), from: 'exile', free: true, via: 'hideaway' }));
       if (list.length) out[uid] = list;
@@ -1039,6 +1052,7 @@ export function playableFromExile(game, o, pid) {
   if (pb.ifControl && !game.zones.battlefield.some((u) => { const x = game.objects.get(u); if (x?.controller !== pid) return false; const t = characteristics(game, x).type; return /\bPlaneswalker\b/.test(t) && new RegExp(`\\b${pb.ifControl}\\b`).test(t); })) return false;
   const n = game.turn?.number;
   if (pb.commanderAttack) return !!game.turn?.commanderAttacked?.[pid]; // Neriv: "during any turn you attacked with a commander"
+  if (pb.after) return n > pb.turn; // plot and warp: a later turn than this
   if (pb.whileExiled) return true; // "for as long as it remains exiled" (Hostage Taker)
   return n === pb.turn || (!!pb.untilNext && n > pb.turn && (pb.last == null || n <= pb.last));
 }

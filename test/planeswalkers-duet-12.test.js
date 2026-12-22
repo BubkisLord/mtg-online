@@ -211,6 +211,7 @@ test("Vivien, Monsters' Advocate: casts creatures from the top, +1 Beast with a 
   assert.ok(beast && kw(g, beast.uid, 'trample') && !kw(g, beast.uid, 'reach'));
   assert.deepEqual(pt(g, beast.uid), [3, 3]);
   // −2: Hill Giant (4) finds a creature of 3 or less
+  toTop(g, a.id, 'Grizzly Bears'); // one is there to find, however the deck was shuffled
   use(g, a.id, v, -2);
   T.lands(g, a.id, 'Mountain', 'Mountain', 'Mountain', 'Mountain');
   cast(g, a.id, 'Hill Giant'); resolveAll(g);

@@ -1,11 +1,11 @@
 // Effects for the cards that finish the library Commander decks and raise the precons (scripts-decks.js).
-import { EFFECTS, dealDamage } from './effects.js';
+import { EFFECTS, dealDamage, who, objOf } from './effects.js';
 import { moveObject, zoneList, shuffleLibrary, drawCards, newObject, setController, becomeCopy } from './zones.js';
 import { putAbility } from './triggers.js';
 import { scriptByName } from '../cards/registry.js';
 import { matches, countOf, withAmounts, manaValueOf } from './targets-filter.js';
 import { rand, shuffle } from './util.js';
-import { characteristics } from './layers.js';
+import { characteristics, isCreature } from './layers.js';
 import { putCounters } from './counters.js';
 import { copyFor, retarget } from './demonstrate.js';
 import { castFaces } from './mana.js';
@@ -369,6 +369,12 @@ export const DECK_EFFECTS = {
     const o = game.objects.get(ctx.event?.subject ?? ctx.event?.uid);
     if (!o || o.zone !== 'battlefield') return null;
     return dealDamage(game, o, o.controller, n, ctx);
+  },
+  // "Switch target creature's power and toughness until end of turn": after everything else that changes them (layers.js)
+  switchPt(game, ctx, v, eff) {
+    const list = who(game, ctx, eff.to).map((u) => objOf(game, u)).filter((o) => o?.zone === 'battlefield' && isCreature(game, o));
+    for (const o of list) o.temp = { ...o.temp, switched: !o.temp?.switched };
+    return list.length ? `switched ${list.map((o) => game.cardName(o)).join(', ')}'s power and toughness` : null;
   },
   // Stormbreath Dragon: "it deals damage to each opponent equal to the number of cards in that player's hand"
   damageEachOppHandSize(game, ctx) {

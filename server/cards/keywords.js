@@ -165,6 +165,18 @@ export const KEYWORDS = {
   // the generic part by its power (sandbox.js: a.harmonize, or the smallest creature that makes it payable)
   harmonize: { glossary: 'harmonize', rules: 'casting', alt: (text) => altCost(text, 'Harmonize'), from: 'graveyard' },
   dash: { glossary: 'dash', rules: 'casting', alt: (text) => altCost(text, 'Dash') },
+  // Blitz {cost}: haste, a card when it dies, and sacrificed at the next end step (zones.js obj.blitzed, triggers.js BLITZ)
+  blitz: { glossary: 'blitz', rules: 'casting', alt: (text) => altCost(text, 'Blitz') },
+  // Warp {cost}: exiled at the next end step; its owner may cast it from exile on a later turn (zones.js obj.warped)
+  warp: { glossary: 'warp', rules: 'casting', alt: (text) => altCost(text, 'Warp') },
+  surge: { glossary: 'surge', rules: 'casting', alt: (text) => altCost(text, 'Surge'), if: 'castAnother', why: 'you have cast another spell this turn' },
+  // Mayhem {cost}: from your graveyard, the turn you discarded it (zones.js obj.discardedTurn)
+  mayhem: { glossary: 'mayhem', rules: 'casting', alt: (text) => altCost(text, 'Mayhem'), from: 'graveyard', if: 'discardedNow', why: 'you discarded it this turn' },
+  // Jump-start: from your graveyard for its own cost and a discarded card, then exiled (sandbox.js cast)
+  'jump-start': { glossary: 'jump-start', rules: 'casting', alt: () => ({ cost: 'own', discardAny: true }), from: 'graveyard', if: 'cardInHand', why: 'you have a card to discard' },
+  // Plot {cost}: a sorcery-speed special action that exiles it from your hand; cast it free on a later turn, at sorcery speed
+  // (triggers.js activate, mana.js playableFromExile)
+  plot: { glossary: 'plot', rules: 'casting', fromHand: (text) => { const m = /^Plot ((?:\{[^}]+\})+)/m.exec(text || ''); return m ? { cost: m[1], from: 'hand', plot: true, speed: 'sorcery', text: `Plot ${m[1]}: exile it. Cast it free on a later turn, when you could cast a sorcery.`, do: [] } : null; } },
   miracle: { glossary: 'miracle', rules: 'casting' }, // mana.js altCostsFor: the first card drawn this turn
   aftermath: { glossary: 'aftermath', rules: 'casting' }, // mana.js altCostsFor: the second half, from the graveyard
   evoke: { glossary: 'evoke', rules: 'casting', alt: (text) => altCost(text, 'Evoke') },
@@ -172,6 +184,7 @@ export const KEYWORDS = {
   overload: { glossary: 'overload', rules: 'casting', alt: (text) => altCost(text, 'Overload') },
   // Web-slinging: also return a tapped creature you control to its owner's hand (sandbox.js cast; obj.webSlung)
   'web-slinging': { glossary: 'web-slinging', rules: 'casting', alt: (text) => altCost(text, 'Web-slinging'), if: 'tappedCreature' },
+  megamorph: { glossary: 'morph', rules: 'casting', alt: (text) => { const m = /^Megamorph ((?:\{[^}]+\})+)/m.exec(text || ''); return m ? { cost: '{3}', faceDown: true, morph: m[1] } : null; } }, // as morph, and a +1/+1 counter as it's turned up
   // Morph {cost}: cast face down as a 2/2 creature for {3} (sandbox.js cast, alt.faceDown); turn it face up any
   // time you could pay the morph cost (triggers.js activatedOf: a special action, no stack)
   morph: { glossary: 'morph', rules: 'casting', alt: (text) => { const m = /^Morph ((?:\{[^}]+\})+)/m.exec(text || ''); return m ? { cost: '{3}', faceDown: true, morph: m[1] } : null; } },
@@ -217,6 +230,17 @@ export const KEYWORDS = {
   eternalize: { glossary: 'eternalize', rules: 'activated', fromGraveyard: (text) => zombieCopy(text, 'Eternalize', { colors: ['B'], pt: [4, 4] }, "a token copy that's a 4/4 black Zombie") },
   // Renown N, once: combat damage to a player puts N +1/+1 counters on it (effects-decks.js renown)
   renown: { glossary: 'renown', rules: 'trigger', triggers: [{ on: 'combatDamagePlayer', n: true, if: { ability: { not: { ability: { selfIs: 'renowned' } } } }, text: 'Renown: it isn\'t renowned yet, so it gets N +1/+1 counters and becomes renowned.', do: [{ renown: '$N' }] }] },
+  // Riot, unleash and devour: the choice as it enters. Unleashed: it can't block while it has a +1/+1 counter (combat.js cantBlock)
+  riot: { glossary: 'riot', rules: 'trigger', triggers: [{ on: 'etb', text: 'Riot (This creature enters with your choice of a +1/+1 counter or haste.)', modes: [
+    { text: 'A +1/+1 counter', do: [{ addCounter: 1, to: 'self' }] },
+    { text: 'Haste', do: [{ keepKeyword: 'haste', to: 'self' }] },
+  ] }] },
+  unleash: { glossary: 'unleash', rules: 'trigger', triggers: [{ on: 'etb', text: 'Unleash: it may enter with a +1/+1 counter; with one, it can\'t block.', modes: [
+    { text: 'A +1/+1 counter (it can\'t block)', do: [{ addCounter: 1, to: 'self' }] },
+    { text: 'No counter (it can block)', do: [{ note: 'it has no counter, so it can block' }] },
+  ] }] },
+  devour: { glossary: 'devour', rules: 'trigger', triggers: [{ on: 'etb', n: true, printed: /^Devour \d/m, /* not "Devour Food 3": that card's own script */ text: 'Devour N: you may sacrifice any number of creatures; N +1/+1 counters for each.', do: [{ devour: { filter: 'creature', n: '$N', label: 'creatures' } }] }] },
+  sunburst: { glossary: 'sunburst', rules: 'static' }, // zones.js: a counter for each colour of mana spent
   // Bloodthirst N and modular N: +1/+1 counters it enters with (zones.js reads the number)
   bloodthirst: { glossary: 'bloodthirst', rules: 'static' },
   modular: { glossary: 'modular', rules: 'trigger', dies: [{ on: 'dies', if: 'hadPlusCounters', target: 'creature.artifact', upTo: 1, text: 'Modular: you may put its +1/+1 counters on target artifact creature.', do: [{ modular: true }] }] },

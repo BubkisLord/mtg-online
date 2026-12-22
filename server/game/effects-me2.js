@@ -42,6 +42,16 @@ Object.assign(ME2_EFFECTS, {
     moveObject(game, o, 'hand', { by: null, quiet: true });
     return `${game.cardName(o)} returned to its owner's hand`;
   },
+  // Nothing happens but the line in the log: { note: 'it has no counter' }
+  note(game, ctx, text) { return `${ctx.name}: ${text}`; },
+  // warp: exiled at the end step; its owner may cast it from there on a later turn, at its own cost
+  warpOut(game, ctx, uid) {
+    const o = game.objects.get(uid);
+    if (!o || o.zone !== 'battlefield') return 'it has left the battlefield';
+    const { obj } = moveObject(game, o, 'exile', { by: null, quiet: true });
+    if (obj && obj.zone === 'exile') obj.playableBy = { pid: obj.owner, turn: game.turn?.number, after: true, castOnly: true };
+    return `${game.cardName(obj || o)} was exiled (warp)`;
+  },
   // "Return all creature cards with power N or less from your graveyard to your hand." (Dawn)
   yardCreaturesToHand(game, ctx, maxPower) {
     const yard = (game.zones.byPlayer[ctx.controller]?.graveyard || []).filter((u) => {

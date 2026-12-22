@@ -31,9 +31,11 @@ import { dungeonsSba, venture as ventureStep } from './dungeons.js';
 // A battle with no defence left is defeated (rule 704.5v); a Siege then casts its back face.
 const DEFEATED = 'is defeated';
 export const isSiege = (game, o) => { const c = game.card(o?.card); return !!c && c.faces?.length > 1 && /\bSiege\b/.test(c.faces[0]?.type || c.type || ''); };
-import { parseCost, solve, manaSources, pickSources, sourcesFor, applyPayment, poolFor, costText, isLandType, payLife, timingProblem, castFaces } from './mana.js';
+import { parseCost, solve, manaSources, pickSources, sourcesFor, applyPayment, poolFor, costText, isLandType, payLife, timingProblem, sorceryProblem, castFaces } from './mana.js';
 
 const MAX_SETTLE = 50;
+// A creature cast for its blitz cost has "When this creature dies, draw a card."
+const BLITZ = { on: 'dies', text: 'Blitz: draw a card.', do: [{ draw: 1 }] };
 // Riot gained from somewhere else (Domri, Chaos Bringer's mana): "enters with your choice of a +1/+1 counter or haste"
 const RIOT = { on: 'etb', text: 'Riot (This creature enters with your choice of a +1/+1 counter or haste.)', modes: [
   { text: 'A +1/+1 counter', do: [{ addCounter: 1, to: 'self' }] },
@@ -63,7 +65,7 @@ function triggersOfObj(game, o) {
   }
   // the Ring's abilities, on its bearer (RING in effects.js: tempting raises the level)
   if (o.zone === 'battlefield' && ringBearerOf(game, o.controller) === o.uid) out.push(...RING_TRIGGERS.slice(0, Math.max(0, (game.playerById(o.controller).ring.level || 0) - 1)).map((t) => ({ ...t, from: 'the Ring' })));
-  if (o.zone === 'battlefield') for (const k of characteristics(game, o).keywords) for (const t of (KEYWORDS[k] || KEYWORDS[k.replace(/ \{.*$/, '')])?.triggers || []) out.push(withKeywordN({ ...t, from: k, ...(/^ward \{/.test(k) && { do: t.do.map((e) => (e.ward ? { ward: k } : e)) }) }, faceOf(game, o).text, k)); // 'ward {2}' granted by an Aura
+  if (o.zone === 'battlefield') for (const k of characteristics(game, o).keywords) for (const t of (KEYWORDS[k] || KEYWORDS[k.replace(/ \{.*$/, '')])?.triggers || []) if (!t.printed || t.printed.test(faceOf(game, o).text || '')) out.push(withKeywordN({ ...t, from: k, ...(/^ward \{/.test(k) && { do: t.do.map((e) => (e.ward ? { ward: k } : e)) }) }, faceOf(game, o).text, k)); // 'ward {2}' granted by an Aura
   return out;
 }
 // A keyword with a number ("Bushido 2", "Afflict 3", "Afterlife 1", "Toxic 2"): "$N" in its effects is that number,
@@ -318,6 +320,7 @@ function collectNow(game, ev, memo) {
     if (ev.from === 'battlefield' && ev.to === 'graveyard' && ev.creature) {
       for (const t of ev.token ? ev.tokenScript?.triggers || [] : triggersOfCard(game, ev.card, ev.face)) if (t.on === 'dies' && own(t, { isCommander: ev.isCommander ?? game.objects.get(ev.newUid)?.isCommander })) add(ev.oldUid, ev.card, ev.controller, t, { ...ev, subject: ev.oldUid });
       for (const k of ev.keywords || []) for (const t of KEYWORDS[k]?.dies || []) add(ev.oldUid, ev.card, ev.controller, withKeywordN(t, game.card(ev.card)?.text, k), ev);
+      if (ev.snap?.blitzed) add(ev.oldUid, ev.card, ev.controller, BLITZ, ev);
       each('creatureYouControlDies', (x, t) => x.controller === ev.controller && x.uid !== ev.oldUid && !(t.nontoken && ev.token));
       each('creatureDies', () => true); // "Whenever a creature dies" (Liliana, Defiant Necromancer's emblem)
       each('damagedBySelfDies', (x) => (game.turn?.damagedBy?.[ev.oldUid] || []).includes(x.uid)); // "Whenever a creature dealt damage by ~ this turn dies"
@@ -992,7 +995,7 @@ export function activatedOf(game, o) {
   }
   // Morph: a face-down permanent of yours turns face up for its morph cost, any time (a special action)
   if (o.zone === 'battlefield' && o.faceDown && !o.token) {
-    const m = /^Morph ((?:\{[^}]+\})+)/m.exec(game.card(o.card)?.text || '');
+    const m = /^(?:Morph|Megamorph) ((?:\{[^}]+\})+)/m.exec(game.card(o.card)?.text || '');
     return m ? [{ index: 0, def: { cost: m[1], turnFaceUp: true, text: `Turn it face up (morph ${m[1]})` }, text: `Turn it face up (morph ${m[1]})` }] : [];
   }
   if (o.zone !== 'battlefield' || o.faceDown) return [];
@@ -1048,6 +1051,7 @@ export function activationProblem(game, p, o, def) {
   if (def.foretell && game.turn?.active !== p.id && !allStatics(game).some((s) => s.foretellAnyTurn && s.controller === p.id)) return 'foretell only during your turn';
   // Suspend: any time you could cast the card
   if (def.suspend && o.zone === 'hand') { const card = game.card(o.card); const late = card && timingProblem(game, p.id, card, castFaces(card)[0]); if (late) return `suspend only ${late}`; }
+  if (def.plot) { const late = sorceryProblem(game, p.id); if (late) return `plot ${late}`; }
   if (def.from === 'hand') return o.zone === 'hand' && o.owner === p.id ? null : 'only from your hand';
   if (def.from === 'graveyard' && !(o.zone === 'graveyard' && o.owner === p.id)) return 'only from your graveyard';
   if (def.from !== 'graveyard' && o.controller !== p.id) return 'it is not yours';
@@ -1201,6 +1205,12 @@ export function activate(game, p, a) {
   const payment = solve(cost, { pool: poolFor(game, p), sources, life: p.life, x });
   if (!payment) throw new GameError(`Not enough mana to activate that (${costText(cost)}${a.pay != null ? ' from the sources you picked' : ''})`);
   applyPayment(game, p, payment);
+  if (ab.def.plot) { // plot: a special action; exiled face up, castable free from a later turn on
+    const { obj } = moveObject(game, o, 'exile', { by: p.id, quiet: true });
+    if (obj) obj.playableBy = { pid: p.id, turn: game.turn?.number, after: true, free: true, plotted: true, castOnly: true };
+    game.emit('plot', { uid: obj?.uid, text: `${p.name} plotted ${game.cardName(obj || o)}: they may cast it free on a later turn.` }, { by: p.id });
+    return;
+  }
   if (ab.def.foretell) { // foretell: a special action; the card is exiled face down until a later turn
     const { obj } = moveObject(game, o, 'exile', { by: p.id, quiet: true, faceDown: true });
     if (obj) obj.foretold = game.turn?.number ?? 0;
@@ -1216,6 +1226,7 @@ export function activate(game, p, a) {
   }
   if (ab.def.turnFaceUp) { // morph: a special action, so nothing goes on the stack
     o.faceDown = false;
+    if (/^Megamorph\b/m.test(game.card(o.card)?.text || '')) putCounters(game, o, '+1/+1', 1, p.id);
     game.emit('flip', { uid: o.uid, faceDown: false, card: o.card, text: `${p.name} turned a face-down creature face up for its morph cost: ${game.cardName(o)}.` }, { by: p.id });
     record(game, { type: 'turnedFaceUp', uid: o.uid, pid: p.id });
     return;

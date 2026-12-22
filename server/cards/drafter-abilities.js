@@ -318,6 +318,9 @@ export function abilityActivated(line, name) {
     extra.less = { forEach: c, times: Number(less[1]) };
     l = l.slice(0, less.index);
   }
+  // "Bloodrush — {R}, Discard this card: Target attacking creature gets +3/+3 until end of turn."
+  const br = /^(?:Bloodrush — )?((?:\{[^}]+\})+), Discard (?:this card|~): (.+)$/.exec(l);
+  if (br) { const part = partOf(br[2]); return part?.target && !part.may ? { cost: `${br[1]}, discard`, from: 'hand', ...part, ...extra, text: line.replace(/~/g, name) } : null; }
   // "{2}{B}, Exile this card from your graveyard: You draw a card and you lose 1 life." (Unwilling Ingredient)
   const eg = /^((?:\{[^}]+\})+), Exile this card from your graveyard: (.+)$/.exec(l);
   if (eg) { const part = partOf(eg[2]); return part && !part.may ? { cost: `${eg[1]}, exile`, from: 'graveyard', ...part, ...extra, text: line.replace(/~/g, name) } : null; }
@@ -360,14 +363,15 @@ export function abilityActivated(line, name) {
   // Mana for a cost other than {T} alone: "Sacrifice a creature: Add {C}{C}." (Ashnod's Altar), "{T}, Sacrifice
   // another Goblin: Add {B}{R}." (Bolg's Company), "{T}, Tap an untapped creature you control: Add one mana of
   // any color." (Jaspera Sentinel). Read like any activated ability; the mana goes to the pool as it resolves.
-  const mana = /^([^:]+): Add ((?:\{[WUBRGC]\})+|one mana of any colou?r)\.$/.exec(l);
-  if (mana && !/^\{T\}$/.test(mana[1]) && /Sacrifice|Tap an untapped|Tap another untapped|Discard|Pay \d+ life/.test(mana[1])) {
+  // … or for mana alone, at any time: "{2}: Add one mana of any color.", "{1}: Add {W}, {B}, or {G}. Activate only once each turn."
+  const mana = /^([^:]+): Add ((?:\{[WUBRGC]\})+|one mana of any colou?r|\{[WUBRG]\}(?:, \{[WUBRG]\})*,? or \{[WUBRG]\})\.( Draw a card\.)?( Activate only once each turn\.)?$/.exec(l);
+  if (mana && !/^\{T\}$/.test(mana[1]) && /^(?:\{(?:\d|[WUBRG])\})+$|Sacrifice|Tap an untapped|Tap another untapped|Discard|Pay \d+ life/.test(mana[1])) {
     const tapAnother = /, Tap another untapped creature you control$/.test(mana[1]);
-    const def = activatedLine(`${mana[1].replace(/, Tap another untapped creature you control$/, ', Tap an untapped creature you control')}: You gain 1 life.`, name);
+    const def = activatedLine(`${mana[1].replace(/, Tap another untapped creature you control$/, ', Tap an untapped creature you control')}: You gain 1 life.${mana[4] || ''}`, name);
     if (!def || def.target) return null;
     if (tapAnother) { if (!def.tapCost) return null; def.tapCost = { ...def.tapCost, filter: `${def.tapCost.filter}.other` }; }
-    const add = /^one/.test(mana[2]) ? { addManaCombo: { n: 1 } } : { addMana: mana[2] };
-    return { ...def, ...extra, do: [add], text: line.replace(/~/g, name) };
+    const add = /^one/.test(mana[2]) ? { addManaCombo: { n: 1 } } : / or /.test(mana[2]) ? { addManaCombo: { n: 1, among: mana[2].replace(/[^WUBRG]/g, '') } } : { addMana: mana[2] };
+    return { ...def, ...extra, do: [add, ...(mana[3] ? [{ draw: 1 }] : [])], text: line.replace(/~/g, name) };
   }
   // "Return target creature card from your graveyard to the battlefield. That creature gains haste. At the
   // beginning of the next end step, sacrifice it." (Apprentice Necromancer); "… It gains haste. Exile it at the

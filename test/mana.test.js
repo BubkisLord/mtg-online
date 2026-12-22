@@ -148,8 +148,8 @@ test('a creature with summoning sickness is not a mana source; next turn it is',
   endTurn(g, a.id);
   endTurn(g, b.id);
   // turn 3: Forest + Elves = {G}{G}, enough for nothing red but two green pips' worth of generic
-  const fire = toHand(g, a.id, 'Fire // Ice');
-  throwsGame(() => g.act(a.id, { type: 'cast', uid: fire }), /\{1\}\{R\}/);
+  const fire = toHand(g, a.id, 'Fire // Ice'); // (Fire: 2 damage divided among one or two targets)
+  throwsGame(() => g.act(a.id, { type: 'cast', uid: fire, targets: [b.id] }), /\{1\}\{R\}/);
   const s = g.stateFor(a.id).mana;
   assert.equal(Object.keys(s.sources).length, 2);
   assert.ok(Object.values(s.sources).some((x) => x.creature));

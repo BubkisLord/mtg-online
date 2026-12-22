@@ -994,25 +994,26 @@ export function mountTable(host, { me, send, preview, onLeave, onReport, onRepla
     Object.assign(el.handZone.style, { left: `${zr.left}px`, width: `${Math.max(0, zr.right - zr.left)}px`, top: `${zr.top}px` });
   }
 
-  // Cards I can cast from my graveyard (flashback and the like): a smoky strip just right of the hand,
+  // Cards I can cast from my graveyard (flashback and the like) or from exile (foretold, plotted, on an adventure, "you may
+  // cast it this turn"): a smoky strip just right of the hand,
   // apart from it, each showing its cost, so they aren't forgotten. Click to cast. Returns the hand's new right edge.
   const costPips = (cost) => String(cost).replace(/\{([^}]+)\}/g, (m, c) => manaPipHTML(c.replace('/', ''))) ;
   function layoutFlashback(right, rootR, cw) {
     const st = ctx.state, cast = st.mana?.castable || {};
     const gy = (ctx.me && st.zones.byPlayer?.[ctx.me]?.graveyard) || [];
-    const items = gy.filter((u) => cast[u]?.some((f) => f.from === 'graveyard'));
+    const items = [...gy.filter((u) => cast[u]?.some((f) => f.from === 'graveyard')), ...(st.zones.exile || []).filter((u) => st.objects[u] && cast[u]?.some((f) => f.from === 'exile'))];
     const key = items.map((u) => { const f = cast[u][0]; return `${u}:${f.cost}:${f.ok && f.now !== false}`; }).join('|');
     const fw = cw; // hand size
     if (el.flashback._key !== key) {
       el.flashback._key = key;
       el.flashback.replaceChildren();
       for (const uid of items) {
-        const f = cast[uid][0], a = f.alts?.[0];
+        const f = cast[uid][0], a = f.alts?.[0], how = a?.alt || f.via || 'cast';
         const ok = !!(a?.ok ?? f.ok) && f.now !== false;
         const c = cardEl(ctx, st.objects[uid], 'hand');
         c.style.setProperty('--cw', `${fw}px`);
-        const item = h('div.tb-fb-item', { title: `${a?.alt || 'Cast'} from your graveyard: ${a?.cost || f.cost}${ok ? '' : ` (${f.late || 'not enough mana'})`}` }, c,
-          h('div.tb-fb-cost', { html: `<span>${esc(a?.alt || 'cast')}</span> ${costPips(a?.cost || f.cost || '')}` }));
+        const item = h('div.tb-fb-item', { title: `${how[0].toUpperCase()}${how.slice(1)} from ${f.from === 'exile' ? 'exile' : 'your graveyard'}: ${a?.cost || f.cost}${ok ? '' : ` (${f.late || 'not enough mana'})`}` }, c,
+          h('div.tb-fb-cost', { html: `<span>${esc(how)}</span> ${costPips(a?.cost || f.cost || '')}` }));
         item.classList.toggle('ok', ok);
         item.addEventListener('click', (e) => { e.stopPropagation(); castCard(ctx, uid, { alt: a?.alt || null }); });
         item.addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation(); const card = cardOf(st, st.objects[uid]); if (card && ctx.preview?.openPreview) ctx.preview.openPreview(card, { anchor: c }); });

@@ -119,6 +119,7 @@ function castInfo(game, me) {
       if (add?.discardOrMana) f.orMana = add.discardOrMana; // "discard a card or pay {5}"
       if (add?.discardOrLife) f.orLife = add.discardOrLife; // "discard a card or pay 3 life"
       // Retrace (from the graveyard): a land card to discard
+      if (o.zone === 'graveyard' && f.alts?.some((a) => a.discardAny)) f.discard = [...zoneList(game, 'hand', me)]; // jump-start
       if (o.zone === 'graveyard' && f.alts?.some((a) => a.discardLand)) f.discard = zoneList(game, 'hand', me).filter((u) => /\bLand\b/.test(game.card(game.objects.get(u)?.card)?.type || ''));
       if (add?.sacrificeX) f.sacrificeX = game.zones.battlefield.filter((u) => matches(game, add.sacrificeX, game.objects.get(u), { controller: me, source: uid })); // "sacrifice X creatures"
       if (add?.sacrificeMay) f.sacrificeMay = game.zones.battlefield.filter((u) => matches(game, add.sacrificeMay, game.objects.get(u), { controller: me, source: uid })); // "you may sacrifice": optional
