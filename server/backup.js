@@ -1,6 +1,6 @@
 // Backups of data/ (DESIGN.md "Backups"): one zip a night, the last 14 kept, checked after writing.
 // Everything the players made is in it: accounts, profiles, decks, sets, play counts, saved games. Left out:
-// what can be downloaded again (card data, art, MTGJSON), and secret.key, which signs logins (a backup may
+// what can be downloaded again (card data, art, MTGJSON), replays (large, and only for looking back), and secret.key, which signs logins (a backup may
 // live in a cloud folder; without it everyone just logs in again). Passwords are in accounts.json as hashes.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -8,7 +8,7 @@ import { makeZip, readZip } from './zip.js';
 
 export const KEEP = 14;
 const NIGHT_HOUR = 4; // local time
-const SKIP = new Set(['scryfall', 'art', 'mtgjson', 'backups', 'secret.key']);
+const SKIP = new Set(['scryfall', 'art', 'mtgjson', 'replays', 'backups', 'secret.key']);
 const NAME = /^mtg-\d{4}-\d{2}-\d{2}-\d{6}\.zip$/;
 const two = (n) => String(n).padStart(2, '0');
 const nameAt = (d) => `mtg-${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}-${two(d.getHours())}${two(d.getMinutes())}${two(d.getSeconds())}.zip`;

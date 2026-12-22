@@ -487,7 +487,7 @@ function actionStrip(p, title) {
     seg.setAttribute('aria-label', 'Move to');
     seg.innerHTML = '<span class="pv-move-label" aria-hidden="true">Move to</span><div class="pv-segs"></div>';
     const segs = seg.lastElementChild;
-    const cols = moves.length <= 4 ? moves.length : Math.ceil(moves.length / 2);
+    const cols = moves.length <= 3 ? moves.length : moves.length === 4 ? 2 : 3; // more would cut the names off
     segs.style.setProperty('--cols', cols);
     // the last segment fills out a short last row, so the control stays a clean rectangle
     segs.style.setProperty('--last-span', cols * Math.ceil(moves.length / cols) - moves.length + 1);

@@ -31,7 +31,7 @@ Browser client                Node server (host PC)                Disk on the h
                               - Bots + sims (extended)
 ```
 
-The browser and server talk over one WebSocket: players send actions, and the server sends back filtered events. The server is the only place rules run, and it reads and writes plain JSON files on the host's disk.
+The browser and server talk over one WebSocket: players send actions, and the server sends each of them the table as they may see it. The server is the only place rules run, and it reads and writes plain JSON files on the host's disk.
 
 **Module map (server)**
 
@@ -571,24 +571,25 @@ Bots come last and are optional. They play only decks made entirely of fully scr
 
 ## Networking, hidden information and persistence
 
-Networking stays exactly as Clank does it: one Node server on the host's machine, WebSockets with `ws`, game codes and share links, LAN or port-forwarding. Two changes are needed for Magic: the server sends changes instead of the whole state, and the response timer is kept by the server.
+Networking stays as Clank does it: one Node server on the host's machine, WebSockets with `ws`, game codes and share links, LAN or port-forwarding, and the whole filtered state after every change. One thing is new for Magic: the response timer is kept by the server.
 
 **Messages**
 
 | Direction | Message | Purpose |
 | --- | --- | --- |
-| Client → server | `act { type, … }` | every player intent: cast, activate, attack, block, pass, counter, sandbox action |
-| Client → server | `hold` / `pass` | response-window controls |
-| Server → client | `state` | full filtered state, on join and reconnect |
-| Server → client | `events […]` | filtered event batch after each action; the client applies it and animates |
-| Server → client | `window { id, endsAt, canRespond }` | opens a response window; `canRespond` is sent only to that player |
-| Server → client | `error { msg }` | an illegal action, with the reason shown as a toast |
+| Client → server | `create`, `join`, `leave`, `practice` | tables: make one, sit or watch, get up, play a tutorial |
+| Client → server | `option`, `deck`, `addBot`, `botDeck`, `botSettings`, `kick`, `start` | the waiting room |
+| Client → server | `action { action: { type, … } }` | every player intent at the table: cast, activate, attack, block, pass, hold, counter, sandbox action |
+| Client → server | `looks`, `report` | card art changed mid-game; a problem report |
+| Server → client | `joined`, `kicked`, `closed`, `build` | which seat is yours, and when the page should start over |
+| Server → client | `state { state, events }` | after every change: the full filtered state, and the events since the last one, which drive the animations and sounds |
+| Server → client | `error { message }` | an illegal action, with the reason shown as a toast |
 
-**Why events instead of full state.** Clank sends the whole state after every change, which is fine for Clank's size. A Magic board with 40 permanents and a long log is much bigger, and events also drive the animations. The server still sends a full `state` every 50 events, so a client that drifts heals itself.
+**Why the full state.** The first plan was to send only changes. The full state turned out simpler and it can't drift, so a reconnect or a missed message needs nothing special. The cost is size: up to about 130 KB per player in most bot games and 224 KB with 8 players, before compression (`perMessageDeflate` is on). Sending less is in `ROADMAP.md`, for when a remote friend sees lag.
 
-**Hidden information.** The server never sends what a player can't see: opponents' hands, library order, or face-down cards. `stateFor` and an `eventsFor` filter strip them, as Clank already does for the dragon's knowledge. Your own `canRespond` flag is sent only to you, so a modified client can't tell who holds a counter.
+**Hidden information.** The server never sends what a player can't see: opponents' hands, library order, or face-down cards. `stateFor` and an `eventsFor` filter strip them, as Clank already does for the dragon's knowledge. What you could respond with (`mana.responses`) is sent only to you, so a modified client can't tell who holds a counter.
 
-**Timing.** The server owns every timer. The client shows a countdown to `endsAt` and corrects for clock skew measured when it connects. A counter that arrives after the window closed is refused, and the refusal says so.
+**Timing.** The server owns every timer. The client is told how long is left (`priority.endsIn`), not when it ends, so clocks that disagree don't matter. A counter that arrives after the window closed is refused, and the refusal says so.
 
 **Reconnects** keep the seat for the browser tab, as in Clank. While a player is disconnected, their response windows still run and time out as passes, so the game never freezes. After 2 minutes away, the others can vote to pause.
 
@@ -597,6 +598,7 @@ Networking stays exactly as Clank does it: one Node server on the host's machine
 - `data/decks/`, `data/sets/` (custom sets) and `data/profiles/` are JSON files, as in Clank.
 - Games in progress are written to `data/games/` after every turn, so a server restart resumes them.
 - A lobby or finished game with no connected players for 10 minutes (`EMPTY_GAME_MS`) is removed. A game or match under way waits 24 hours (`EMPTY_PLAYING_MS`, decided 22 Dec 2026), then goes with its save. Each save carries a generation number (`GAMES_GEN` in `server/games-store.js`); raising it removes every older save at the next start, which is how games from before a breaking change are cleared out.
+- Every finished game (practice ones apart) is kept whole as a replay in `data/replays/`: see Data formats.
 - Every finished game adds to each player's record in `data/profiles/` (`server/stats.js`): results by deck, mode and rival, cards played and what they did, how often counterspells worked, streaks and bests. Practice games count only in the plain totals. A profile file that can't be read is kept as `.bad` beside the new one.
 - Deck play counts are kept in `data/deck-plays.json` (`server/deck-plays-store.js`), apart from the deck files so a count never bumps a deck's version: each seat that starts a game with a library deck is one play (a rematch is a new play), people's and bots' seats counted apart, with wins, plays per mode and the last play. Practice, lesson and Tutorial games aren't counted. The library list carries each deck's `plays`, a deck's own page carries `played`, and `GET /api/decks/most-played?limit=&bots=1&mode=` ranks them.
 
@@ -670,7 +672,9 @@ Card entries use the same definition shape as in Card scripting, plus a version 
 
 Approval is valid only while every `cardVersions` entry still matches the set's current versions, which is how editing a card reopens review.
 
-**Saved game** (`data/games/<code>.json`): the seed, the mode and settings, the decks as they were at the start, and the list of player actions. Loading replays the actions from the seed, which also gives free replays and makes bug reports reproducible. A snapshot every 10 turns keeps loading fast.
+**Saved game** (`data/games/<code>.json`): the whole game as it stands (`Game.toJSON`), written again at every turn, at game over and when everyone has left. Loading puts it back as it was. A list of actions played again from the seed was the first plan; a snapshot survives a change to the engine, which such a list would not.
+
+**Replay** (`data/replays/<when>-<code>.gz`, and a `.json` with who played): each turn as it began, then every step with the time and random numbers it used, one gzip part per turn, and the game's cards at the end. A turn is played again from its own start when someone watches it (`server/replays.js`), so a later engine change can bend one turn, never the whole game. The last 200 are kept; they are left out of the nightly backup.
 
 ## Roadmap
 
@@ -1018,6 +1022,11 @@ Simplifications, for now: attack triggers resolve before blockers are declared (
 - [x] A play counter for each deck (`server/deck-plays-store.js`, `test/deck-plays.test.js`): one play per seat each time a game starts, bots apart, plus wins, plays per mode and the last play, so the most-played decks can be ranked (`GET /api/decks/most-played`).
 - [x] Show the ranking: a Shelves / Most played switch in the deck library (one list, most played first, "Played N times" on each tile; the choice is remembered), and on the main screen's record "Your most played" (your finished games) beside "The table’s most played" (every game started). *(Not yet seen in a browser: no headless browser here.)*
 - [x] Each deck's own page in the deck builder has an "At the table" stats section: games played, wins, win rate (of finished games; the counts also keep `finished`), the last game, plays by mode, and bots' games apart. *(Not yet seen in a browser.)*
+
+*Watching and checking (23 Dec 2026)*
+
+- [x] Replay viewer (`server/replays.js`, `public/replay.js`, `test/replays.test.js`): every finished game can be watched again on the table, from **Watch** in a player's recent games or **Watch replay** on the results. Step or play through it (← → Space, Page Up and Page Down for turns), jump to any turn, and see it from any seat, that player's hand included. Any player with an account can watch; a game of a match opens once the match is over. Practice games aren't kept.
+- [x] This document says what the code does about saved games and messages: snapshots, and the full state after every change.
 
 ## Risks and decisions
 

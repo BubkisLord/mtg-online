@@ -67,6 +67,14 @@ export const avatar = (name, { cls = '', dot = null, key = name } = {}) => `<spa
 const WUBRG = ['W', 'U', 'B', 'R', 'G'];
 export const sym = (s, title = s) => `<img class="ms" src="/symbols/${encodeURIComponent(s)}.svg" alt="${esc(title)}" title="${esc(title)}" draggable="false">`;
 export const pips = (colours = []) => `<span class="pips">${(colours.length ? WUBRG.filter((c) => colours.includes(c)) : ['C']).map((c) => sym(c, COLOUR_NAME[c])).join('')}</span>`;
+// A symbol that can't be had (Scryfall out of reach, or its files not here yet) is drawn as a plain disc with its letter.
+const DISC = { W: '#f3ecd0', U: '#aed8ee', B: '#c5bdb8', R: '#f3a98d', G: '#a3cfae' };
+addEventListener('error', (e) => {
+  const s = e.target?.matches?.('img.ms') && /\/symbols\/([^/]+)\.svg$/.exec(e.target.src)?.[1];
+  if (!s) return;
+  const t = decodeURIComponent(s).replace(/[^A-Za-z0-9½∞]/g, '').slice(0, 2);
+  e.target.src = `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><circle cx="10" cy="10" r="10" fill="${DISC[t] || '#ccc4bd'}"/><text x="10" y="14.6" text-anchor="middle" font-family="Georgia,serif" font-weight="700" font-size="${t.length > 1 ? 10 : 13}" fill="#1c1610">${t}</text></svg>`)}`;
+}, true);
 export const COLOUR_NAME = { W: 'White', U: 'Blue', B: 'Black', R: 'Red', G: 'Green', C: 'Colourless' };
 
 // A <dialog> built from parts. Resolves with the value passed to close(), or null on Esc / backdrop.

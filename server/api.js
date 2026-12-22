@@ -20,6 +20,8 @@ import { DATA_DIR } from './config.js';
 import { clearCookie } from './auth.js';
 import { publicProfile } from './profiles-store.js';
 import { makeOfficialApi } from './official-api.js';
+import zlib from 'node:zlib';
+import { readReplay, replayInfo, replayPart, replayOpen, hasReplay } from './replays.js';
 
 export function makeApi({ getDb, auth, games, anyoneHere, refreshCards, isImporting, ai = null, BUILD, json, readBody, serveFile, HttpError }) {
   let db = getDb();
@@ -220,6 +222,23 @@ function deckForClient(d, who) {
     throw new HttpError(405, 'Method not allowed');
   }
 
+  // GET /api/replays/<id>: who played, and its turns. /api/replays/<id>/<part>?seat=<player id>: that stretch as the seat
+  // saw it. For players, once the game (and its match) is over: every hand can be seen in it.
+  function replaysApi(req, res, url, who) {
+    if (!who.player) throw new HttpError(403, 'Log in as a player to watch replays');
+    const [id, part] = url.pathname.slice('/api/replays/'.length).split('/');
+    const meta = readReplay(id);
+    if (!meta) throw new HttpError(404, 'That replay is no longer kept');
+    if (!replayOpen(meta, games)) throw new HttpError(403, 'You can watch it once the match is over');
+    if (part === undefined) return json(res, 200, replayInfo(meta));
+    const seat = url.searchParams.get('seat') || meta.players[0].id;
+    const out = /^\d{1,4}$/.test(part) ? replayPart(meta, Number(part), seat) : null;
+    if (!out) throw new HttpError(404, 'No such turn');
+    if (!/\bgzip\b/.test(req.headers['accept-encoding'] || '')) return json(res, 200, out);
+    res.writeHead(200, { 'content-type': 'application/json', 'content-encoding': 'gzip', 'cache-control': 'no-store' });
+    return res.end(zlib.gzipSync(JSON.stringify(out)));
+  }
+
 return async function api(req, res, url, who, token) {
     db = getDb();
     const p = url.pathname;
@@ -244,11 +263,12 @@ return async function api(req, res, url, who, token) {
     if (p === '/api/decks' || p.startsWith('/api/decks/')) return decksApi(req, res, url, who);
     if (p === '/api/cards' || p.startsWith('/api/cards/')) return cardsApi(req, res, url, who);
     if (p === '/api/official' || p.startsWith('/api/official/')) return officialApi(req, res, url, who);
+    if (p.startsWith('/api/replays/')) return replaysApi(req, res, url, who);
     if (p === '/api/symbols') return serveFile(res, scryPaths(DATA_DIR).symbols);
     if (p.startsWith('/api/profile/')) { // a player with no finished games yet gets an empty record
       const id = decodeURIComponent(p.slice('/api/profile/'.length));
       const prof = publicProfile(id);
-      if (prof) return json(res, 200, prof);
+      if (prof) return json(res, 200, { ...prof, recent: prof.recent.map(({ replay, ...r }) => (hasReplay(replay) ? { ...r, replay } : r)) });
       const player = auth.players.find((x) => x.id === id);
       return player ? json(res, 200, { id, name: player.name, games: 0, wins: 0, byDeck: {}, byMode: {}, recent: [] }) : json(res, 404, { error: 'No such player' });
     }

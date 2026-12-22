@@ -32,6 +32,7 @@ import { makeApi } from './api.js';
 import { warmUp } from './decks/generate.js';
 import { saveGame, loadGame, loadAllGames, deleteGame, inProgress } from './games-store.js';
 import { trace, saveReport } from './reports.js';
+import { saveTurns, finishReplay } from './replays.js';
 import { startBackups } from './backup.js';
 import { syncLibrary } from './decks/library-sync.js';
 import { practiceDecks, practiceDeck, setupLesson, lessonFirst, setupTutorial } from './practice.js';
@@ -89,6 +90,10 @@ function persist(entry) {
   try {
     if (inProgress(entry.game) || entry.game.phase === 'ended') saveGame(entry.game);
   } catch (e) { console.error(`could not save game ${entry.game.code}: ${e.message}`); }
+  try { saveTurns(entry); } catch (e) { console.error(`could not save the replay of ${entry.game.code}: ${e.message}`); }
+}
+function keepReplay(entry) {
+  try { const id = finishReplay(entry); if (id && entry.game.results) entry.game.results.replay = id; } catch (e) { console.error(`could not keep the replay of ${entry.game.code}: ${e.message}`); }
 }
 for (const game of loadAllGames({ db })) {
   games.set(game.code, { ...newEntry(game), waiting: true });
@@ -259,7 +264,7 @@ function broadcast(entry) {
   const { game, sockets } = entry;
   armClock(entry);
   runBots(entry);
-  if (game.phase === 'ended') { if (!game.statsRecorded) recordEnd(game); recordGame(game); }
+  if (game.phase === 'ended') { if (!game.statsRecorded) { recordEnd(game); keepReplay(entry); } recordGame(game); }
   const since = entry.sentSeq ?? game.eventSeq;
   entry.sentSeq = game.eventSeq;
   let watched = null;

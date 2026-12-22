@@ -64,7 +64,7 @@ export function outcomesOf(game) {
     first: game.players.length === 2 && game.firstPlayer && game.turn ? game.firstPlayer === p.id : null,
     mulligans: p.mulligans || 0,
     others: game.players.filter((x) => x !== p).map((x) => ({ id: x.bot ? null : x.account || null, name: x.name, bot: !!x.bot, won: x.id === winner })),
-    tally: game.tally?.[p.id] || null, practice: !!game.practice,
+    tally: game.tally?.[p.id] || null, practice: !!game.practice, replay: r.replay || null,
   }));
 }
 
@@ -75,7 +75,7 @@ export function applyOutcome(prof, o, at = new Date().toISOString()) {
   d.games++; if (o.won) d.wins++;
   const m = (prof.byMode[o.mode] ||= { games: 0, wins: 0 });
   m.games++; if (o.won) m.wins++;
-  prof.recent = [{ at, won: o.won, deck: o.deckName, mode: o.mode, players: o.players, ...(o.drawn && { drawn: true }), ...(o.turns && { turns: o.turns }), ...(o.others && { vs: o.others.map((x) => x.name) }) }, ...prof.recent].slice(0, RECENT);
+  prof.recent = [{ at, won: o.won, deck: o.deckName, mode: o.mode, players: o.players, ...(o.drawn && { drawn: true }), ...(o.turns && { turns: o.turns }), ...(o.others && { vs: o.others.map((x) => x.name) }), ...(o.replay && { replay: o.replay }) }, ...prof.recent].slice(0, RECENT);
   if (!o.practice && o.others) applyStats(prof, o, at); // the fuller numbers (stats.js); a practice game isn't one of them
   return prof;
 }

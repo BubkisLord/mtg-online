@@ -76,6 +76,11 @@ npm run report -- replay last        # play it again with today's code
 npm run report -- test last my-bug   # make a test of it (test/report-my-bug.test.js)
 ```
 
+## Replays
+
+Every finished game is kept in `data/replays/` (the last 200) and can be watched again, turn by turn and from any seat: **Watch**
+beside a game on the stats page, or **Watch replay** on the results. They aren't in the nightly backup.
+
 ## Layout
 
 | Path | What |

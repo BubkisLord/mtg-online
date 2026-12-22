@@ -25,13 +25,15 @@ import { soundsFor } from './sounds.js';
 import { diffState, playFeedback, stackTargetLinks, dismissSpotlight } from './feedback.js';
 import { mountCoach } from './coach.js';
 
-export function mountTable(host, { me, send, preview, onLeave, onReport, settings: settingsApi } = {}) {
+export function mountTable(host, { me, send, preview, onLeave, onReport, onReplay, controls, settings: settingsApi } = {}) {
+  // controls: a replay's own buttons (replay.js), in place of the big one
   const root = h('div.tb-root', { tabindex: '-1' });
   host.append(root);
   const ctx = {
     root, me, preview: preview || null, state: null, nodes: new Map(), settingsApi: settingsApi || null, settings: readSettings(settingsApi?.getSettings?.()),
     hoverUid: null, hoverPile: null, handHover: null, handGap: null, zoomPid: null, lifePending: new Map(),
     logOpen: store.get('mtg.table.logShown', false), seen: { coin: false, lastPhase: null }, dismissed: {},
+    onReplay: onReplay || null,
     onLeave: onLeave || (() => root.dispatchEvent(new CustomEvent('table:leave', { bubbles: true }))),
   };
   ctx.send = (action) => { try { send?.(action); } catch (e) { console.error(e); } };
@@ -78,6 +80,7 @@ export function mountTable(host, { me, send, preview, onLeave, onReport, setting
     h('button.tb-iconbtn', { type: 'button', dataset: { act: 'table-menu' }, title: 'Menu', 'aria-label': 'Table menu', html: ICON.dots }));
   el.rail.append(el.railhead, el.log, el.stack, el.piles, el.action);
   root.append(el.felt, el.opps, el.mid, el.myField, el.bf, el.ladder, el.plate, el.handZone, el.hand, el.flashback, el.rail, el.over);
+  if (controls) { el.action.replaceWith(controls); root.classList.add('replay'); } // el.action is still drawn, unseen
   const coach = mountCoach(root); // a practice game's tips (coach-data.js)
   ctx.el = el;
 
@@ -658,7 +661,8 @@ export function mountTable(host, { me, send, preview, onLeave, onReport, setting
 
   // ---------- seats ----------
   const seatEls = new Map(); // opponent pid -> { seat, bar, field, plate parts }
-  function selfId() { return ctx.me && ctx.state.players.some((p) => p.id === ctx.me) ? ctx.me : ctx.state.players[0]?.id; }
+  // whose side of the table this is: mine; the seat a replay is seen from (state.seat); else the first player's
+  function selfId() { const id = ctx.me || ctx.state.seat; return id && ctx.state.players.some((p) => p.id === id) ? id : ctx.state.players[0]?.id; }
   function opponents() {
     const ps = ctx.state.players, me0 = selfId();
     const i = ps.findIndex((p) => p.id === me0);
@@ -959,6 +963,7 @@ export function mountTable(host, { me, send, preview, onLeave, onReport, setting
 
   function handUids() {
     const mine = ctx.me && ctx.state.zones.byPlayer?.[ctx.me]?.hand;
+    if (!ctx.me && ctx.state.seat) return ctx.state.zones.byPlayer?.[ctx.state.seat]?.hand || []; // a replay
     return mine ? orderedHand(ctx, mine) : [];
   }
 
@@ -1320,6 +1325,7 @@ export function mountTable(host, { me, send, preview, onLeave, onReport, setting
     box._key = key;
     const bar = box.querySelector('.tb-wbar i');
     box._anim?.cancel();
+    if (pr.paused) return; // a replay: no clock is running
     const from = Math.min(1, pr.endsIn / pr.length);
     // the last second warms to red, so a pass-or-respond moment doesn't slip by unnoticed
     const dur = Math.max(1, pr.endsIn);

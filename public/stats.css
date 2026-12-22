@@ -112,6 +112,7 @@
 .ps-games td { padding: 8px 16px 8px 0; border-top: 1px solid var(--line); color: var(--text-2); }
 .ps-games td:nth-child(2) { color: var(--text); }
 .ps-games .n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ps-watch { width: 1%; text-align: right; }
 .ps-games tr > :last-child { padding-right: 0; }
 .ps-res { display: inline-flex; align-items: center; gap: 9px; color: var(--text); }
 

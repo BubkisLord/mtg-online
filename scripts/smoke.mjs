@@ -401,6 +401,9 @@ try {
       if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `details-${title}.png`) });
       await p.locator('.tb-resdetails button', { hasText: 'Close' }).click();
     }
+    // the replay from here comes back to these results
+    await button(eve, 'Watch replay').click(); await eve.locator('.replay-bar').waitFor();
+    await eve.locator('.replay-bar [data-close]').click(); await eve.locator('#tableRoot .tb-res-title', { hasText: 'Victory' }).waitFor();
     await button(eve, 'Swap decks').click();
     for (const p of [eve, fay]) await p.waitForSelector('#waiting:not(.hidden)');
     await eve.locator('[data-deck=smoke-duel][aria-pressed=true]').waitFor();
@@ -421,6 +424,23 @@ try {
     if (SHOTS) await ach.screenshot({ path: path.join(SHOTS, 'achievements.png') });
     const over = await eve.locator('#psScroll').evaluate((e) => e.scrollWidth > e.clientWidth + 1);
     if (over) throw new Error('the stats page is too wide');
+    // that game again, step by step, from both sides of the table
+    await button(eve, 'Watch').click();
+    const bar = eve.locator('.replay-bar'), turn = () => eve.locator('.replay-bar [data-set=turn]').evaluate((x) => x.selectedOptions[0].textContent);
+    await bar.waitFor();
+    await eve.locator('.replay-scrub[max]:not([max="0"])').waitFor();
+    if (await turn() !== 'Opening hands') throw new Error(`the replay began at ${await turn()}`);
+    await eve.keyboard.press('Space'); await eve.locator('[data-do=play][aria-pressed=false]').waitFor();
+    await eve.keyboard.press('PageDown'); await eve.waitForFunction(() => /^1 ·/.test(document.querySelector('.replay-bar [data-set=turn]').selectedOptions[0].textContent));
+    await eve.keyboard.press('ArrowRight'); await eve.waitForFunction(() => document.querySelector('.replay-scrub').value === '1');
+    await eve.locator('#replay .tb-handlayer .tb-obj').first().waitFor();
+    if (SHOTS) { await eve.waitForTimeout(700); await eve.screenshot({ path: path.join(SHOTS, 'replay.png') }); }
+    await eve.locator('.replay-bar [data-set=seat]').selectOption({ label: 'fay' });
+    await eve.locator('#replay .tb-plate.mine .tb-pn', { hasText: 'fay' }).waitFor();
+    await eve.locator('.replay-bar [data-set=turn]').selectOption({ index: await eve.locator('.replay-bar [data-set=turn] option').count() - 1 });
+    await eve.keyboard.press('PageDown'); await eve.locator('#replay .tb-res-title', { hasText: 'eve wins' }).waitFor();
+    await bar.locator('[data-close]').click();
+    await eve.locator('#stats:not(.hidden)').waitFor();
     await eve.selectOption('#psPick', { label: 'fay' });
     await eve.locator('#psWho', { hasText: 'fay' }).waitFor();
     await eve.keyboard.press('Escape');

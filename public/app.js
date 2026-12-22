@@ -5,6 +5,7 @@ import { esc, icon, SIGIL, avatar, pips, dialog, openSettings, getSettings, onSe
 import { initDecks, openLibrary, openBuilder, refreshDecks, getDecks, cardData, deckThumb, groupOf, GROUP_ORDER, hoverCard, hideHover } from './decks.js';
 import { initOfficial, openOfficial } from './official.js';
 import { initStats, openStats } from './stats.js';
+import { initReplay, openReplay, closeReplay } from './replay.js';
 import { installWiki, WIKI_KEY, closeWiki } from './wiki.js';
 import { LESSONS, lessonsDone } from './lesson-data.js';
 import { tutorialGameDone } from './guide-data.js';
@@ -53,9 +54,10 @@ async function api(path, opts = {}) {
   return data;
 }
 
-const TITLES = { lobby: 'MTG Online', waiting: 'Waiting room', table: 'In game', decks: 'Deck library', builder: 'Deckbuilder', official: 'Official decks', stats: 'Player stats' };
+const TITLES = { lobby: 'MTG Online', waiting: 'Waiting room', table: 'In game', decks: 'Deck library', builder: 'Deckbuilder', official: 'Official decks', stats: 'Player stats', replay: 'Replay' };
 function show(name) {
   if (screen === name) return;
+  if (screen === 'replay') closeReplay();
   screen = name;
   for (const s of Object.keys(TITLES)) {
     const el = $(s);
@@ -136,6 +138,7 @@ function leaveLocal() {
 
 function render(events) {
   if (!state) return;
+  if (screen === 'replay' && replayFrom === 'table' && state.phase !== 'ended') { toast('Your table is starting the next game'); endReplay(); return; }
   const inRoom = ['lobby', 'waiting', 'table'].includes(screen) || wantRoom;
   if (state.phase === 'lobby') {
     teardownTable();
@@ -178,7 +181,7 @@ function ensureTable() {
       const mod = await import('./table/table.js');
       if (tableFor !== key) return null;
       root.innerHTML = '';
-      t = mod.mountTable(root, { me, send: (action) => send({ type: 'action', action }), preview: pv, onLeave: leaveTable, onReport: (note) => send({ type: 'report', note }), settings: { getSettings, onSettingsChange, openSettings } });
+      t = mod.mountTable(root, { me, send: (action) => send({ type: 'action', action }), preview: pv, onLeave: leaveTable, onReport: (note) => send({ type: 'report', note }), onReplay: watchReplay, settings: { getSettings, onSettingsChange, openSettings } });
     } catch (e) {
       console.warn('The table could not be loaded:', e);
       t = fallbackTable(root, e);
@@ -229,6 +232,21 @@ function fallbackTable(root, err) {
 //   window 'mtg:open-settings'  -> open the settings dialog
 //   onLeave() / 'table:leave'   -> leave the table (a confirm first while the game is on)
 //   window 'mtg:settings'       <- dispatched by settings.js on every change, so the table applies it live
+// ---------------------------------------------------------------- replays (replay.js)
+let replayFrom = 'lobby'; // the screen it was opened from, to go back to
+function watchReplay(id) {
+  if (screen !== 'replay') replayFrom = screen || 'lobby';
+  if (screen === 'table') teardownTable(); // its keys would still play; it is drawn again on the way back
+  show('replay');
+  if (!state) history.replaceState(null, '', `/?replay=${encodeURIComponent(id)}`);
+  openReplay(id);
+}
+function endReplay() {
+  if (screen !== 'replay') return;
+  if (!state) history.replaceState(null, '', '/');
+  if (replayFrom === 'table' && state) { wantRoom = true; render([]); } else show(replayFrom === 'table' ? 'lobby' : replayFrom);
+}
+
 let leaving = false;
 async function leaveTable() {
   if (leaving || !state) return;
@@ -860,7 +878,8 @@ async function loadPreviewHandlers() {
   setupWaiting();
   initDecks({ ai: !!STATIC.ai, api, toast, askConfirm, show, ME, getPreview: () => preview, onDecksChanged: () => { if (state?.phase === 'lobby') renderWaiting(); }, backToTavern: () => show(state && state.phase === 'lobby' ? 'waiting' : 'lobby'), backLabel: () => (state && state.phase === 'lobby' ? `Table ${state.code}` : 'Tavern'), openOfficial: () => openOfficial() });
   initOfficial({ api, toast, show, ME, openLibrary, openBuilder, refreshDecks, cardData, hoverCard, hideHover });
-  initStats({ api, show, ME, modeName, getPreview: () => preview });
+  initStats({ api, show, ME, modeName, getPreview: () => preview, watch: watchReplay });
+  initReplay({ api, toast, loadPreview, close: endReplay, me: () => ME.player?.id, settings: { getSettings, onSettingsChange, openSettings } });
   $('statsBtn').onclick = () => openStats();
   if (!ME.player) $('statsBtn').textContent = 'Player stats';
   pruneSeats();
@@ -871,6 +890,8 @@ async function loadPreviewHandlers() {
   loadPreviewHandlers();
   installWiki();
   connect();
+  const replay = new URLSearchParams(location.search).get('replay');
+  if (replay && ME.player) watchReplay(replay);
   if (ME.tempPassword) openSettings({ tab: 'account' }); // the host reset it: choose your own
 })();
 

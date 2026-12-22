@@ -48,6 +48,8 @@ export function initStats(c) {
     const b = e.target.closest('[data-more]');
     if (b) { const k = b.dataset.more; more[k] = !more[k]; $(`ps-${k}`).innerHTML = k === 'decks' ? decks() : recent(); $('psMain').querySelector(`[data-more="${k}"]`)?.focus({ preventScroll: true }); }
     if (e.target.closest('[data-retry]')) load(who);
+    const w = e.target.closest('[data-watch]');
+    if (w) ctx.watch(w.dataset.watch);
   });
   const over = (e) => { const el = e.target.closest?.('[data-tip]'); if (el && !el.closest('.sp')) showTip(el); else hideTip(); }; // .sp: stats-parts.js has its own
   root.addEventListener('mouseover', over);
@@ -282,9 +284,9 @@ function ends() {
 
 // ---------------------------------------------------------------- recent games
 function recent() {
-  const list = prof.recent;
+  const list = prof.recent, replays = !!ctx.ME?.player && list.some((r) => r.replay);
   if (!list.length) return later();
-  return `<div class="ps-scrollx"><table class="ps-games"><thead><tr><th scope="col">Result</th><th scope="col">Deck</th><th scope="col">Against</th><th scope="col">Mode</th><th scope="col" class="n">Turns</th><th scope="col" class="n">When</th></tr></thead><tbody>${(more.recent ? list : list.slice(0, GAMES)).map((r) => {
+  return `<div class="ps-scrollx"><table class="ps-games"><thead><tr><th scope="col">Result</th><th scope="col">Deck</th><th scope="col">Against</th><th scope="col">Mode</th><th scope="col" class="n">Turns</th><th scope="col" class="n">When</th>${replays ? '<th scope="col"><span class="sr-only">Replay</span></th>' : ''}</tr></thead><tbody>${(more.recent ? list : list.slice(0, GAMES)).map((r) => {
     const [c, l, w] = outcome(r);
-    return `<tr><td><span class="ps-res"><span class="ps-wl ${c}" aria-hidden="true">${l}</span>${w}</span></td><td>${esc(r.deck || 'Unknown deck')}</td><td>${esc(against(r) || '–')}</td><td>${esc(ctx.modeName(r.mode))}</td><td class="n">${r.turns ? num(r.turns) : '–'}</td><td class="n" title="${esc(new Date(r.at).toLocaleString())}">${esc(dateOf(r.at))}</td></tr>`; }).join('')}</tbody></table></div>${moreBtn('recent', list.length, GAMES)}`;
+    return `<tr><td><span class="ps-res"><span class="ps-wl ${c}" aria-hidden="true">${l}</span>${w}</span></td><td>${esc(r.deck || 'Unknown deck')}</td><td>${esc(against(r) || '–')}</td><td>${esc(ctx.modeName(r.mode))}</td><td class="n">${r.turns ? num(r.turns) : '–'}</td><td class="n" title="${esc(new Date(r.at).toLocaleString())}">${esc(dateOf(r.at))}</td>${replays ? `<td class="ps-watch">${r.replay ? `<button type="button" class="btn ghost sm" data-watch="${esc(r.replay)}">${icon('play')}Watch</button>` : ''}</td>` : ''}</tr>`; }).join('')}</tbody></table></div>${moreBtn('recent', list.length, GAMES)}`;
 }

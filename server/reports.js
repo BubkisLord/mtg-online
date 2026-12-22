@@ -27,7 +27,9 @@ export function trace(entry, step, fn) {
   if (!running(game)) return fn();
   const segs = entry.trace ||= [];
   const key = `${game.phase}:${game.turn?.number}`;
-  if (segs.at(-1)?.key !== key) segs.push({ key, start: JSON.stringify(game), steps: [] });
+  // A new turn, or one already saved for the replay (replays.js). lead: the log as the last step before it found it.
+  if (segs.at(-1)?.key !== key || segs.at(-1).saved) segs.push({ key, start: JSON.stringify(game), steps: [], lead: segs.at(-1)?.seq ?? null });
+  segs.at(-1).seq = game.eventSeq;
   while (segs.length > 2 && segs.slice(1).reduce((n, s) => n + s.steps.length, 0) >= KEEP_STEPS) segs.shift();
   const gone = game.players.filter((p) => !p.connected && !p.bot).map((p) => [p.id, p.disconnectedAt]);
   const used = [];
@@ -38,10 +40,10 @@ export function trace(entry, step, fn) {
   try { return fn(); } catch (e) { s.error = e.message; throw e; } finally { Date.now = clock; off(); if (used.length) s.random = used; segs.at(-1).steps.push(s); }
 }
 
-const noTokens = (g) => { for (const p of g.players) p.token = 'removed'; return g; };
+export const noTokens = (g) => { for (const p of g.players) p.token = 'removed'; return g; };
 
 // The cards the game holds, so a report plays anywhere, with or without the card index it came from.
-function cardsIn(game, extra) {
+export function cardsIn(game, extra) {
   const db = game.db, out = new Map();
   const add = (c) => { if (c && !out.has(c.id)) { out.set(c.id, c); for (const r of c.related || []) add(db.get(r.id || r)); } };
   for (const g of [game, ...extra]) {
@@ -90,12 +92,17 @@ export function readReport(file) {
 // Play a report again from its start. -> { game, results: [{ step, error }] }: each step's outcome this time. `until`: stop
 // before that step. The clock and the random numbers are the recorded ones; where the code now asks for more, or fewer,
 // the rest of that step's come from Math.random (the game has gone another way, as it does once the bug is fixed).
-export function replayReport(report, { until = Infinity, onStep = null } = {}) {
+export function replayReport(report, opts) {
   if (!report.start) throw new Error('this report has no steps to play: it was made before the game had begun');
+  return replaySteps(report, opts);
+}
+// onStart(game) and onStep(result, index, game) see the clock of that moment.
+export function replaySteps(report, { until = Infinity, onStart = null, onStep = null } = {}) {
   const db = new CardDB({ cards: report.cards });
   const game = Game.fromJSON(JSON.parse(JSON.stringify(report.start)), { db });
   const results = [], now = Date.now;
   try {
+    if (onStart && report.steps.length) { Date.now = () => report.steps[0].at; onStart(game); }
     for (const [i, s] of report.steps.entries()) {
       if (i >= until) break;
       Date.now = () => s.at;

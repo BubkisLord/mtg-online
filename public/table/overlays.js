@@ -331,6 +331,7 @@ function makeOverlays(ctx) {
         h('div.tb-res-links', {},
           h('button', { type: 'button', text: 'View board', on: { click: () => { ctx.dismissed.results = true; renderResults(); } } }),
           ctx.me && !st.practice && (!mt || mt.over) && st.players.length > 1 ? h('button', { type: 'button', text: 'Swap decks', title: st.players.length === 2 ? 'A rematch, each with the other’s deck' : 'A rematch, with every deck passed to the left', on: { click: () => ctx.send({ type: 'rematch', swap: true }) } }) : null,
+          ctx.me && ctx.onReplay && st.results?.replay && (!mt || mt.over) ? h('button', { type: 'button', text: 'Watch replay', on: { click: () => ctx.onReplay(st.results.replay) } }) : null,
           hasDetails(st) ? h('button', { type: 'button', text: 'Details', title: 'Best cards, everyone’s numbers and what you earned', on: { click: () => openDetails(st) } }) : null)));
     host.append(el);
     results = { el, sig };

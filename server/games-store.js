@@ -6,6 +6,7 @@ import path from 'node:path';
 import { DATA_DIR } from './config.js';
 import { Game, SAVE_SCHEMA } from './game/engine.js';
 import { matchLive } from './game/match.js';
+import { dropReplay } from './replays.js';
 
 const dir = () => path.join(process.env.MTG_DATA || DATA_DIR, 'games');
 const CODE_RE = /^[A-Z0-9]{1,8}$/;
@@ -75,5 +76,6 @@ export function loadAllGames({ db = null } = {}) {
 
 export function deleteGame(code) {
   if (!CODE_RE.test(code || '')) return;
+  try { dropReplay(code); } catch (e) { console.warn(`could not delete the replay of ${code}: ${e.message}`); }
   try { fs.unlinkSync(file(code)); } catch (e) { if (e.code !== 'ENOENT') console.warn(`could not delete saved game ${code}: ${e.message}`); }
 }
