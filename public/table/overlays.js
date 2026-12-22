@@ -320,7 +320,7 @@ function makeOverlays(ctx) {
           h('span.tb-res-mono', { text: initials(p.name) }),
           h('div.tb-res-who', {}, h('b', { text: p.id === ctx.me ? `${p.name} (you)` : p.name }), h('span', { text: p.deckName || '' })),
           lifeHist?.[p.id] ? sparkline(lifeHist[p.id]) : h('span'),
-          h('div.tb-res-life', {}, h('b', { text: p.life }), h('span', { text: p.id === st.winner ? 'winner' : p.conceded ? 'conceded' : p.lossReason === 'left' ? 'left' : p.poison >= 10 ? 'poisoned' : 'life' })),
+          h('div.tb-res-life', {}, h('b', { text: p.life }), h('span', { text: p.id === st.winner ? 'winner' : p.lossReason === 'left' ? 'left' : p.poison >= 10 ? 'poisoned' : p.conceded && p.life > 0 ? 'conceded' : 'life' })),
         ))),
         h('div.tb-res-foot', {},
           h('button.tb-btn', { type: 'button', text: 'Back to lobby', on: { click: () => ctx.onLeave() } }),
