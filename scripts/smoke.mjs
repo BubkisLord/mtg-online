@@ -478,7 +478,9 @@ try {
     if (await turn() !== 'Opening hands') throw new Error(`the replay began at ${await turn()}`);
     await eve.keyboard.press('Space'); await eve.locator('[data-do=play][aria-pressed=false]').waitFor();
     await eve.keyboard.press('PageDown'); await eve.waitForFunction(() => /^1 ·/.test(document.querySelector('.replay-bar [data-set=turn]').selectedOptions[0].textContent));
-    await eve.keyboard.press('ArrowRight'); await eve.waitForFunction(() => document.querySelector('.replay-scrub').value === '1');
+    // one step on: inside turn 1, or into turn 2 when fay won the flip and turn 1 is only her passing it
+    const alone = await eve.locator('.replay-scrub').evaluate((x) => x.max === '0');
+    await eve.keyboard.press('ArrowRight'); await eve.waitForFunction((one) => { const b = document.querySelector('.replay-bar'); return /^(\d+)/.exec(b.querySelector('[data-set=turn]').selectedOptions[0].textContent)?.[1] === (one ? '2' : '1') && b.querySelector('.replay-scrub').value === (one ? '0' : '1'); }, alone);
     await eve.locator('#replay .tb-handlayer .tb-obj').first().waitFor();
     if (SHOTS) { await eve.waitForTimeout(700); await eve.screenshot({ path: path.join(SHOTS, 'replay.png') }); }
     await eve.locator('.replay-bar [data-set=seat]').selectOption({ label: 'fay' });
