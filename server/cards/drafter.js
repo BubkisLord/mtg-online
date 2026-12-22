@@ -1144,14 +1144,15 @@ function filterOf0(phrase) {
 export function conditionOf(s) { return conditionOf0(s) ?? moreCondition(s) ?? abilityCondition(s); } // abilityCondition: drafter-abilities.js
 function conditionOf0(s) {
   let m;
-  if (/^you control a creature with a \+1\/\+1 counter on it$/.test(s)) return { control: 'creature.you.withPlusCounter' };
-  if ((m = new RegExp(`^you control ${N} or more (.+)$`).exec(s))) { const f = filterOf(`${m[2].replace(/s$/, '')} you control`) || filterOf(`${SINGULAR(m[2])} you control`); return f ? { control: f, n: num(m[1]) } : null; }
+  if ((m = /^you control (a|another) creature with a \+1\/\+1 counter on it$/.exec(s))) return { control: `creature.you${m[1] === 'another' ? '.other' : ''}.withPlusCounter` };
+  if ((m = new RegExp(`^you control ${N} or more (other )?(.+)$`).exec(s))) { const f = filterOf(`${m[3].replace(/s$/, '')} you control`) || filterOf(`${SINGULAR(m[3])} you control`); return f ? { control: m[2] ? `${f}.other` : f, n: num(m[1]) } : null; }
   if ((m = /^you control no (.+)$/.exec(s))) { const f = filterOf(`${SINGULAR(m[1])} you control`) || filterOf(`${m[1].replace(/s$/, '')} you control`); return f ? { controlNone: f } : null; }
+  const other = /^you control another /.test(s) ? '.other' : ''; // not itself: Dwynen's Elite, Ballynock Cohort
   if ((m = /^you control (?:an?|another) (.+?) with (power|toughness|mana value) (\d+) or (greater|less)$/.exec(s))) {
     const f = filterOf(`${m[1]} you control`);
-    return f ? { control: `${f}.${{ power: 'power', toughness: 'tough', 'mana value': 'mv' }[m[2]]}${m[4] === 'less' ? 'Le' : ''}${m[3]}` } : null;
+    return f ? { control: `${f}${other}.${{ power: 'power', toughness: 'tough', 'mana value': 'mv' }[m[2]]}${m[4] === 'less' ? 'Le' : ''}${m[3]}` } : null;
   }
-  if ((m = /^you control (?:an?|another) (.+)$/.exec(s))) { const f = filterOf(`${m[1]} you control`); return f ? { control: f } : null; }
+  if ((m = /^you control (?:an?|another) (.+)$/.exec(s))) { const f = filterOf(`${m[1]} you control`); return f ? { control: `${f}${other}` } : null; }
   if (/^you have an enduring story$/.test(s)) return 'storied'; // Storied (triggers.js checkIf)
   if (/^you gained life this turn$/.test(s)) return { gainedLife: 1 };
   // Threshold: "there are seven or more cards in your graveyard" (or "seven or more cards are in your graveyard")
