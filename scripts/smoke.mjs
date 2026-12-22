@@ -214,6 +214,7 @@ try {
   await step('change a password; the host resets one', async () => {
     shown = ann;
     const old = await ann.evaluate(() => sessionStorage.getItem('mtg.auth'));
+    await ann.evaluate(() => sessionStorage.removeItem('mtg.game')); // else the page goes back to her table while the gear is being clicked
     await home(ann);
     await ann.locator('button:visible[aria-label*="ettings"]').first().click();
     await ann.locator('[data-tab=account]').click();
