@@ -108,6 +108,7 @@ function connect() {
       if (me !== msg.playerId) teardownTable();
       me = msg.playerId;
       wantRoom = true;
+      if (trying) trying = msg.code === trying || trying === true ? msg.code : null;
       sessionStorage.setItem('mtg.game', msg.code);
       if (msg.token) saveSeat(msg.code, msg.token);
       if (msg.notice) toast(msg.notice);
@@ -249,7 +250,7 @@ function endReplay() {
   if (replayFrom === 'table' && state) { wantRoom = true; render([]); } else show(replayFrom === 'table' ? 'lobby' : replayFrom);
 }
 
-let leaving = false;
+let leaving = false, trying = null; // trying: the code of the table a custom card is being tried at (true until it opens)
 async function leaveTable() {
   if (leaving || !state) return;
   leaving = true;
@@ -257,8 +258,10 @@ async function leaveTable() {
     const playing = state.phase === 'playing' && !state.spectator && !state.practice; // a practice game needs no warning
     if (playing && !(await askConfirm('Your seat stays yours: you can come back from the tavern while the game is on.', { title: 'Leave the table?', ok: 'Leave', cancel: 'Stay' }))) return;
     send({ type: 'leave' });
-    if (state?.phase === 'ended') forgetSeat(state.code);
+    const back = trying === state.code;
+    if (state?.phase === 'ended' || back) forgetSeat(state.code);
     leaveLocal();
+    if (back) openEditor(); // from "Try it": back to the card
   } finally { leaving = false; }
 }
 addEventListener('mtg:open-settings', () => openSettings());
@@ -917,6 +920,7 @@ function practise(what) {
   if (state && me && (state.phase === 'playing' || state.phase === 'mulligan') && !state.spectator && !state.practice) { toast('Finish or leave this game first', 'error'); return; }
   closeWiki();
   wantRoom = true;
+  trying = !!what.card;
   send({ type: 'practice', ...what });
 }
 

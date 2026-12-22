@@ -195,8 +195,9 @@ try {
     if (SHOTS) await ann.screenshot({ path: path.join(SHOTS, 'editor.png') });
     await ann.click('#eTry'); await ann.locator('.tb-obj[data-zone=hand]').nth(1).waitFor();
     if (SHOTS) await ann.screenshot({ path: path.join(SHOTS, 'editor-try.png') });
-    await ann.locator('.tb-railhead button').last().click(); await ann.getByText(/^Leave/).first().click(); await ann.locator('dialog button', { hasText: 'Leave' }).click();
-    await ann.click('#builderBtn'); await ann.fill('#bq', 'is:custom'); await ann.locator('#bResults .mtg-card', { hasText: 'Smoke Puff' }).waitFor();
+    await ann.locator('.tb-railhead button').last().click(); await ann.getByText(/^Leave/).first().click();
+    await ann.locator('.ed-row.on', { hasText: 'Smoke Puff' }).waitFor(); // back at the card
+    await ann.click('#eBack'); await ann.click('#builderBtn'); await ann.fill('#bq', 'is:custom'); await ann.locator('#bResults .mtg-card', { hasText: 'Smoke Puff' }).waitFor();
     await home(ann);
   });
   await step('settings', async () => { await ann.locator('button:visible[aria-label*="ettings"]').first().click(); await ann.getByRole('tab', { name: 'Sound' }).click(); await ann.locator('[data-test-sound=cast]').click(); await ann.waitForFunction(() => window.Sound.recent.includes('cast')); if (SHOTS) await ann.screenshot({ path: path.join(SHOTS, 'settings-sound.png') }); await ann.locator('dialog[open]').waitFor(); await ann.keyboard.press('Escape'); await ann.locator('dialog[open]').waitFor({ state: 'detached' }); });
