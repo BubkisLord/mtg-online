@@ -40,6 +40,7 @@ const CASES = {
   toolbox: [{ byDeck: { a: wins(3), b: wins(1), c: wins(1), d: wins(1), e: { games: 4, wins: 0 } } }, { byDeck: { a: wins(3), b: wins(1), c: wins(1), d: wins(1), e: wins(1) } }],
   'every-table': [{ byMode: { '1v1': wins(5), ffa: wins(1) } }, { byMode: { '1v1': wins(1), ffa: wins(1), commander: wins(1) } }],
 };
+for (const x of achievements({})) if (x.kind !== 'career') CASES[x.id] = [{ stats: { feats: { other: {} } } }, { stats: { feats: { [x.id]: { at: 'x' } } } }];
 const get = (prof, id) => achievements(prof).find((x) => x.id === id);
 
 test('a new player has earned nothing, and odd records do not throw', () => {
@@ -49,7 +50,7 @@ test('a new player has earned nothing, and odd records do not throw', () => {
 test('ids and titles are unique and every achievement is complete', () => {
   const all = achievements({});
   for (const k of ['id', 'title']) assert.equal(new Set(all.map((x) => x[k])).size, all.length);
-  for (const x of all) { assert.ok(x.text && x.need >= 1, x.id); assert.ok([1, 2, 3].includes(x.tier), x.id); }
+  for (const x of all) { assert.ok(x.text && x.need >= 1, x.id); assert.ok([1, 2, 3].includes(x.tier), x.id); assert.ok(x.kind !== 'secret' || x.hint, x.id); }
   assert.deepEqual(all.map((x) => x.id).sort(), Object.keys(CASES).sort(), 'each one has a case in this test');
 });
 for (const [id, [short, got]] of Object.entries(CASES)) test(`${id}: earned only when it is reached`, () => {
@@ -85,4 +86,14 @@ test('the card gallery ranks by the chosen number, leaves out basics, and needs 
 test('the colour verdict', () => {
   for (const [c, want] of [[{ U: 50, B: 40, R: 5 }, 'Mostly blue-black'], [{ G: 40, W: 40 }, 'All green-white'], [{ R: 95, G: 5 }, 'Almost all red'], [{ R: 10 }, 'All red'], [{ C: 60, R: 10 }, 'Mostly colourless'],
     [{ W: 20, U: 20, B: 20, R: 20, G: 20 }, 'A bit of everything'], [{ R: 60, G: 15, W: 13, U: 12 }, 'Mostly red, with some green'], [{}, null], [undefined, null]]) assert.equal(colourVerdict(c), want);
+});
+test('feats are kept the first time only, and Night Shift goes by the host’s clock', () => {
+  const prof = {}, o = (feats) => ({ won: false, others: [], deckName: 'D', turns: 9, tally: { cards: {}, colours: {}, feats } });
+  const at = (h) => new Date(2026, 11, 22, h, 30).toISOString();
+  applyStats(prof, o({ overkill: 7 }), at(20));
+  applyStats(prof, o({ overkill: 3, 'no-you': 4 }), at(21));
+  assert.deepEqual(prof.stats.feats.overkill, { at: at(20), deck: 'D', turn: 7 });
+  assert.deepEqual(earned(prof).map((x) => x.id).sort(), ['no-you', 'overkill']);
+  applyStats(prof, o({}), at(5)); assert.equal(get(prof, 'night-shift').done, false);
+  applyStats(prof, o({}), at(3)); assert.equal(get(prof, 'night-shift').done, true);
 });

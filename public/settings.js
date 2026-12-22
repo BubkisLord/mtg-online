@@ -215,7 +215,7 @@ function pane(tab) {
       ${row('Response chime', 'A short, distinct chime when a response window opens and you have a legal response.', `<button class="btn sm ghost" data-test-sound="turn">${icon('play')} Test</button>${sw('sound.chime', s.sound.chime)}`)}</div>`;
     case 'keys': return `<div class="set-group"><div class="keys">
       ${KEY_ACTIONS.map((a) => `<div class="key-row"><span>${esc(a.label)}</span><button class="key-btn" data-bind="${a.id}" title="Click, then press a key">${esc(keyLabel(s.keybinds[a.id]))}</button><button class="icon-btn" data-unbind="${a.id}" title="Back to ${esc(keyLabel(a.def))}" aria-label="Reset">${icon('refresh')}</button></div>`).join('')}
-      </div><p class="muted small" style="margin-top:12px">Click a key, then press the new one. Esc cancels. A gamepad works too, as in Clank.</p></div>`;
+      </div></div>`;
     case 'account': return '<div class="set-group" data-account><p class="muted">One moment…</p></div>';
     default: return '';
   }

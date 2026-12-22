@@ -2,6 +2,7 @@
 // cleanup), auto-pass through steps where nobody stops (DESIGN.md "Auto-pass rules"), and players
 // leaving the game.
 import { bestCards, totals } from './tally.js';
+import { noteOut, noteBoard, finishFeats } from './feats.js';
 import { recordMatchGame } from './match.js';
 import { untapOthersSteps } from './abilities.js';
 import { GameError } from './errors.js';
@@ -231,6 +232,7 @@ function beginTurn(game, pid) {
   // "until the end of your next turn": this is that next turn, the last one it may be played in
   for (const u of game.zones.exile || []) { const pb = game.objects.get(u)?.playableBy; if (pb?.untilNext && pb.pid === pid && pb.last == null && turn.number > pb.turn) pb.last = turn.number; }
   noteLife(game);
+  noteBoard(game);
   game.emit('turn', { number: turn.number, active: pid, text: `Turn ${turn.number}: ${game.playerName(pid)}.` }, { by: pid });
   // The untap step has no priority, so it happens and play moves straight on to upkeep.
   turn.step = 'untap';
@@ -545,6 +547,7 @@ function passTurn(game) {
 export function playerLeaves(game, p, reason) {
   p.lost = true;
   p.lossReason ||= reason;
+  noteOut(game, p);
   p.peek = null;
   for (const x of game.players) if (x.peek?.of === p.id) x.peek = null; // nothing left to look at (their hand or library)
   if (game.choosing === p.id) game.choosing = null;
@@ -577,6 +580,7 @@ const noteLife = (game) => { for (const p of game.players) ((game.lifeLog ||= {}
 
 export function gameOver(game, winner, reason) {
   noteLife(game);
+  finishFeats(game, winner);
   game.phase = 'ended';
   game.winner = winner;
   game.results = {

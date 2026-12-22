@@ -2,6 +2,7 @@
 // game (so undo and a replay count right), by card name; never sent out before the game ends (view.js).
 //   game.tally = { [pid]: { cards: { [name]: { card, played, damage, drawn, removed, countered } }, spells, lands, damage, drawn, gained,
 //     countersTried, countersWon, countersLost, colours: { W: n … }, topLife, big: { n, name, card } } }
+//   and for feats.js: attacks, low (the least life they were at), hurt (they lost life), storm: { turn, n }, outs, feats: { [id]: turn }
 // damage: to opponents, combat and not (infect too), but not life lost. drawn: by the card's controller.
 // removed: opponents' permanents destroyed, exiled or sacrificed because of a card: by its effect, or as they die the same turn
 // of its damage, -N/-N or -1/-1 counters. Not a bounce, a flicker, or a creature that combat damage finished off.
@@ -12,6 +13,8 @@ export function tallyOf(game, pid) {
   game.tally ||= {};
   return (game.tally[pid] ||= blank());
 }
+// The first time a player does something worth an achievement (feats.js, public/achievements.js), and on which turn.
+export function mark(game, pid, id) { (tallyOf(game, pid).feats ||= {})[id] ??= game.turn?.number ?? 0; }
 const real = (game, pid) => !!pid && game.phase === 'playing' && game.players.some((p) => p.id === pid);
 
 // What is acting now: the outermost spell or ability whose effect is running (effects.js), so that whatever leaves the
@@ -53,17 +56,26 @@ export function notePlay(game, pid, o, { land = false, face = null, script = nul
     t.spells++;
     for (const x of colors.length ? colors : ['C']) t.colours[x] = (t.colours[x] || 0) + 1;
     if (!o.faceDown && isCounterspell(script)) t.countersTried++;
+    const turn = game.turn?.number ?? 0;
+    t.storm = t.storm?.turn === turn ? { turn, n: t.storm.n + 1 } : { turn, n: 1 };
+    if (t.storm.n >= 10) mark(game, pid, 'storm-warning');
+    if (o.x >= 10) mark(game, pid, 'to-the-moon');
   }
   const c = o.token ? null : line(game, pid, cardOf(game, o)); // a copy that is cast is a spell, not a card played
   if (c) c.played++;
 }
 // n damage by `pid` to player `to`, from `src` (an object) or, with none, from the spell or ability resolving (ctx)
 export function noteDamage(game, pid, to, src, n, ctx = null) {
-  if (!real(game, pid) || pid === to || !(n > 0)) return;
+  if (!real(game, pid) || !(n > 0)) return;
+  const by = src || sourceOf(game, ctx) || sourceOf(game, actingIn(game)?.ctx), o = game.objects.get(by?.ability?.source) || by;
+  ((game.tallyHits ||= {})[to] ||= []).push({ pid, n, token: !!o?.token && !o.token.spellCopy, stolen: !o?.token && !!o?.owner && o.owner !== pid });
+  if (pid === to) return;
   const t = tallyOf(game, pid), id = cardOf(game, src || sourceOf(game, ctx) || sourceOf(game, actingIn(game)?.ctx)), c = line(game, pid, id);
   t.damage += n;
   if (c) { c.damage += n; if (n > (t.big?.n || 0)) t.big = { n, name: id.name, card: c.card }; }
 }
+// The damage a player has taken since they were last seen above 0 life (noteLife): what finished them, once they're out.
+export const hitsOn = (game, pid) => game.tallyHits?.[pid] || [];
 // `ctx`: what made them draw, when it isn't what is acting now (Notion Thief)
 export function noteDrawn(game, pid, n, ctx = null) {
   if (!real(game, pid) || !(n > 0)) return;
@@ -97,13 +109,19 @@ export function noteGone(game, o, was, { now = null, sacrifice = false } = {}) {
   const c = line(game, pid, id);
   if (!c) return;
   c.removed++;
-  if (a && now) a.gone.set(now, c);
+  // how many this card has removed this turn, all at once or not
+  const turn = game.turn?.number ?? 0, key = `${pid}:${id.name}`;
+  if (game.tallySwept?.turn !== turn) game.tallySwept = { turn, by: {} };
+  if ((game.tallySwept.by[key] = (game.tallySwept.by[key] || 0) + 1) >= 8) mark(game, pid, 'clean-sweep');
+  if (a && now) a.gone.set(now, { c, key });
 }
 // Exiled and returned by the same effect: it wasn't removed after all.
-export function noteBack(game, uid) { const a = actingIn(game), c = a?.gone.get(uid); if (c) { c.removed--; a.gone.delete(uid); } }
-export function noteCountered(game, ctx, spell) {
+export function noteBack(game, uid) { const a = actingIn(game), x = a?.gone.get(uid); if (x) { x.c.removed--; if (game.tallySwept?.by[x.key]) game.tallySwept.by[x.key]--; a.gone.delete(uid); } }
+// script: the countered spell's own
+export function noteCountered(game, ctx, spell, script = null) {
   if (!real(game, ctx?.controller) || spell.controller === ctx.controller) return;
   tallyOf(game, ctx.controller).countersWon++;
+  if (!spell.faceDown && isCounterspell(script)) mark(game, ctx.controller, 'no-you');
   if (real(game, spell.controller)) tallyOf(game, spell.controller).countersLost++;
   const c = line(game, ctx.controller, cardOf(game, sourceOf(game, ctx)));
   if (c) c.countered++;
@@ -113,7 +131,10 @@ export function noteLife(game, p, gained = 0) {
   const t = tallyOf(game, p.id);
   t.gained += gained;
   t.topLife = Math.max(t.topLife, p.life);
+  if (p.lastLife != null && p.life < p.lastLife) t.hurt = true;
+  if (p.life > 0) { t.low = Math.min(t.low ?? p.life, p.life); if (game.tallyHits) delete game.tallyHits[p.id]; }
 }
+export function noteAttack(game, pid, n) { if (n && real(game, pid)) { const t = tallyOf(game, pid); t.attacks = (t.attacks || 0) + n; } }
 // Does this script counter a spell? Of a modal spell being cast, only the modes chosen count (effects.js withModes).
 export const isCounterspell = (script) => /"counter(Unless|ThenTokens)?":/.test(JSON.stringify(script?.spell || script?.modes || null));
 
@@ -135,9 +156,9 @@ export function totals(game) {
     const t = game.tally[p.id];
     t.gained += Math.max(0, p.life - p.lastLife); t.topLife = Math.max(t.topLife, p.life); p.lastLife = p.life;
   }
-  delete game.tallyHurt;
+  delete game.tallyHurt; delete game.tallyHits; delete game.tallySwept;
   return Object.fromEntries(game.players.map((p) => {
-    const { cards, colours, ...t } = game.tally?.[p.id] || blank();
+    const { cards, colours, feats, storm, outs, attacks, low, hurt, ...t } = game.tally?.[p.id] || blank();
     return [p.id, t];
   }));
 }

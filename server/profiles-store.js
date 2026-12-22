@@ -5,6 +5,7 @@ import path from 'node:path';
 import { DATA_DIR } from './config.js';
 import { sleeveOk } from '../public/sleeves.js';
 import { applyStats, cleanStats } from './stats.js';
+import { outReason } from './game/feats.js';
 import { earned } from '../public/achievements.js';
 
 const dir = () => path.join(process.env.MTG_DATA || DATA_DIR, 'profiles');
@@ -57,9 +58,9 @@ export function outcomesOf(game) {
   return game.players.filter((p) => p.account && !p.bot).map((p) => ({
     pid: p.id, account: p.account, name: p.name, won: p.id === winner, drawn: !winner, deck: p.deck, deckName: p.deckName,
     mode: game.options.mode, players: game.players.length,
-    turns: game.turn?.number || 0, ms, life: p.life, lossReason: p.lossReason || null,
+    turns: game.turn?.number || 0, ms, life: p.life, lossReason: outReason(p),
     // how the last of the others went out, when I won
-    beat: p.id === winner ? game.players.filter((x) => x.lost).at(-1)?.lossReason || null : null,
+    beat: p.id === winner ? outReason(game.players.filter((x) => x.lost).at(-1) || {}) : null,
     first: game.players.length === 2 && game.firstPlayer && game.turn ? game.firstPlayer === p.id : null,
     mulligans: p.mulligans || 0,
     others: game.players.filter((x) => x !== p).map((x) => ({ id: x.bot ? null : x.account || null, name: x.name, bot: !!x.bot, won: x.id === winner })),
