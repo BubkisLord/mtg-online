@@ -173,7 +173,7 @@ try {
     await ann.click('#bSave'); await ann.locator('#bOwner', { hasText: 'Yours' }).waitFor();
   });
   await step('rules wiki', async () => { await home(ann); await ann.keyboard.press('Control+k'); await ann.getByText('What do you want to look up?').waitFor(); await ann.keyboard.press('Escape'); });
-  await step('settings', async () => { await ann.locator('button:visible[aria-label*="ettings"]').first().click(); await ann.locator('dialog[open]').waitFor(); await ann.keyboard.press('Escape'); await ann.locator('dialog[open]').waitFor({ state: 'detached' }); });
+  await step('settings', async () => { await ann.locator('button:visible[aria-label*="ettings"]').first().click(); await ann.getByRole('tab', { name: 'Sound' }).click(); await ann.locator('[data-test-sound=cast]').click(); await ann.waitForFunction(() => window.Sound.recent.includes('cast')); if (SHOTS) await ann.screenshot({ path: path.join(SHOTS, 'settings-sound.png') }); await ann.locator('dialog[open]').waitFor(); await ann.keyboard.press('Escape'); await ann.locator('dialog[open]').waitFor({ state: 'detached' }); });
   await step('waiting room', async () => {
     await button(ann, 'Create game').click();
     await ann.waitForSelector('#waiting:not(.hidden)');
@@ -199,6 +199,19 @@ try {
     shown = ann;
   });
   await step('start a 1v1', async () => { for (const p of [ann, bob]) await keep(p); await ann.locator('.tb-lifebtn.minus').last().waitFor({ state: 'attached' }); await railFits(ann); });
+  await step('sound', async () => {
+    // someone's turn has begun and a card has been drawn or a table shuffled: heard, and the browser is really playing
+    const s = await ann.evaluate(() => ({ state: window.Sound.state, recent: [...window.Sound.recent] }));
+    if (s.state !== 'running') throw new Error(`the browser's audio is ${s.state}`);
+    if (!s.recent.length) throw new Error('no sound was made at the table');
+    // and each one can be heard: not silent, not clipped
+    const bad = await ann.evaluate(async () => {
+      const out = [];
+      for (const k of window.Sound.kinds) { const d = (await window.Sound.render(k)).getChannelData(0); let peak = 0; for (const x of d) peak = Math.max(peak, Math.abs(x)); if (peak < 0.08 || peak > 0.98) out.push(`${k} ${peak.toFixed(2)}`); }
+      return out;
+    });
+    if (bad.length) throw new Error(`too quiet or too loud: ${bad.join(', ')}`);
+  });
   await step('undo', async () => {
     const life = () => ann.locator('.tb-lifebtn.minus').last().evaluate((x) => x.parentElement.innerText);
     const was = await life();
@@ -388,6 +401,9 @@ try {
     for (const t of ['Grizzly Bears', 'fay', 'First Blood']) await eve.locator('.ps-main', { hasText: t }).waitFor();
     await button(eve, 'Most drawn').click(); // the looter was put there by hand, so never played, but it drew
     await eve.locator('.ps-main', { hasText: 'Smoke Looter' }).waitFor();
+    const ach = eve.locator('.ps-main .panel', { hasText: 'Pacifist' }); await ach.scrollIntoViewIfNeeded();
+    await ach.locator('.sp-ach', { hasText: 'Secret' }).first().waitFor();
+    if (SHOTS) await ach.screenshot({ path: path.join(SHOTS, 'achievements.png') });
     const over = await eve.locator('#psScroll').evaluate((e) => e.scrollWidth > e.clientWidth + 1);
     if (over) throw new Error('the stats page is too wide');
     await eve.selectOption('#psPick', { label: 'fay' });

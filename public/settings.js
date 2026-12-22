@@ -210,9 +210,9 @@ function pane(tab) {
     case 'sound': return `<div class="set-group">
       ${row('Sound', 'All game sound on or off.', sw('sound.muted', !s.sound.muted).replace('data-set="sound.muted"', 'data-set="sound.muted" data-invert'))}
       ${row('Master volume', '', range('sound.master', s.sound.master, 0, 100, 5, '%', 'Master volume'))}
-      ${row('Effects', 'Cards, combat, life changes.', range('sound.effects', s.sound.effects, 0, 100, 5, '%', 'Effects volume'))}
-      ${row('Alerts', 'Your turn, and anything that needs you.', range('sound.alerts', s.sound.alerts, 0, 100, 5, '%', 'Alerts volume'))}
-      ${row('Response chime', 'A short, distinct chime when a response window opens and you have a legal response.', `<button class="btn sm ghost" data-test-sound="turn">${icon('play')} Test</button>${sw('sound.chime', s.sound.chime)}`)}</div>`;
+      ${row('Effects', 'Cards, combat, life changes.', `<button class="btn sm ghost" data-test-sound="cast">${icon('play')} Test</button>${range('sound.effects', s.sound.effects, 0, 100, 5, '%', 'Effects volume')}`)}
+      ${row('Alerts', 'Your turn, and anything that needs you.', `<button class="btn sm ghost" data-test-sound="turn">${icon('play')} Test</button>${range('sound.alerts', s.sound.alerts, 0, 100, 5, '%', 'Alerts volume')}`)}
+      ${row('Response chime', 'A short, distinct chime when a response window opens and you have a legal response.', `<button class="btn sm ghost" data-test-sound="respond">${icon('play')} Test</button>${sw('sound.chime', s.sound.chime)}`)}</div>`;
     case 'keys': return `<div class="set-group"><div class="keys">
       ${KEY_ACTIONS.map((a) => `<div class="key-row"><span>${esc(a.label)}</span><button class="key-btn" data-bind="${a.id}" title="Click, then press a key">${esc(keyLabel(s.keybinds[a.id]))}</button><button class="icon-btn" data-unbind="${a.id}" title="Back to ${esc(keyLabel(a.def))}" aria-label="Reset">${icon('refresh')}</button></div>`).join('')}
       </div></div>`;
@@ -323,7 +323,7 @@ export function openSettings({ tab = 'gameplay' } = {}) {
     const u = e.target.closest('[data-unbind]');
     if (u) { const a = KEY_ACTIONS.find((x) => x.id === u.dataset.unbind); setSetting(`keybinds.${a.id}`, a.def); return show(current); }
     const ts = e.target.closest('[data-test-sound]');
-    if (ts) { window.Sound?.alert?.(ts.dataset.testSound); return; }
+    if (ts) { const k = ts.dataset.testSound; if (k === 'cast') window.Sound?.play(k); else window.Sound?.alert(k); return; }
     if (e.target.closest('[data-reset]')) { resetAll(); show(current); }
   });
   // arrow keys move between the section tabs
