@@ -61,7 +61,7 @@ function snapshot(deck, db) {
   const count = (l) => { const m = {}; for (const e of l) m[e.card] = (m[e.card] || 0) + e.qty; return m; };
   return {
     version: deck.version, main: count([...entries({ ...deck, sideboard: [] })]), side: count(deck.sideboard),
-    cards: Object.fromEntries(customRefs(deck).map((r) => { const c = db.get(r); return [r, c ? { version: c.custom?.version, ...Object.fromEntries(PRINTED.filter((k) => c[k] != null).map((k) => [k, c[k]])) } : null]; })),
+    cards: Object.fromEntries(customRefs(deck).map((r) => { const c = db.get(r); return [r, c ? { version: c.custom?.version, ...Object.fromEntries(PRINTED.filter((k) => c[k] != null).map((k) => [k, (k === 'text' && c.printed) || c[k]])) } : null]; })),
     words: wordsOf(deck, db),
   };
 }

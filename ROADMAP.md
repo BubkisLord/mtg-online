@@ -14,7 +14,7 @@ What to work on next, in order. `DESIGN.md` says how things should work and keep
 | M1 Sandbox table | Done; game-night fixes continue |
 | M2 Core rules | Done |
 | M3 Scripting | Gate passed; card coverage keeps growing |
-| M4 Custom cards | **Started.** Built: card editor, rules from menus, reviews, power hints and sim reports. Waiting for its gate: your first approved set on a game night |
+| M4 Custom cards | **Started.** Built: card editor, rules from menus, keywords that play, reviews, power hints and sim reports. Waiting for its gate: your first approved set on a game night |
 | M5 Bots and extras | Bots, saved games and best of three done; sim reports done (with M4) |
 
 ## Already under way
@@ -24,11 +24,9 @@ Listed so nobody starts them twice.
 - Card automation, planeswalkers included.
 - Keyword, effect and emblem display (haste and the rest).
 
-## Next: M4, custom cards (L)
+## Next: M4's gate
 
-The biggest missing feature, and the reason for the Star Wars deck. Build it in slices that can each be played:
-
-1. **Custom keywords that run (optional):** a set's own keyword, such as "Force 2", is only explained today; the table can't play it. It would be built from the same menus as **Add a rule**, once per set.
+Everything planned for custom cards is built. What's left is yours: make a set, have it approved, and play it.
 
 *Gate:* a custom set, approved by all three of you, played on a game night.
 

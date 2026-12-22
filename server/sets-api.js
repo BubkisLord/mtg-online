@@ -5,7 +5,7 @@
 //   GET    /api/sets/<id>               the set, its cards as written and `view`: each as the table draws it
 //   PUT    /api/sets/<id>               { name?, accent?, keywords? }      DELETE: the set and its pictures
 //   PUT    /api/sets/<id>/icon          { builtIn } or { svg } or {} for none
-//   POST   /api/sets/<id>/preview       { card, id? } -> { card, lines: [{ text, auto }], hints (power-hints.js), error }: nothing saved
+//   POST   /api/sets/<id>/preview       { card, id? } -> { card, lines: [{ text, auto, read? }], hints (power-hints.js), error }: nothing saved
 //   POST   /api/sets/<id>/cards         { card } -> the set, and `saved`: the new card's id
 //   PUT    /api/sets/<id>/cards/<card>  { card }                           DELETE: the card
 //   PUT    /api/sets/<id>/art/<card>    the picture itself                 DELETE: no art
@@ -15,19 +15,20 @@ import { publicCard, normName } from './scryfall/cards.js';
 import { powerHints } from './cards/power-hints.js';
 import { stripReminder } from './cards/drafter.js';
 import { listDeckObjects } from './decks-store.js';
-import { SetError, MAX_UPLOAD, SET_ID, readSet, cleanCard, compactCustom, knownKeywords, createSet, updateSet, deleteSet, saveCard, deleteCard, saveArt, saveIcon } from './sets-store.js';
+import { SetError, MAX_UPLOAD, SET_ID, readSet, cleanCard, compactCustom, readKeywords, knownKeywords, createSet, updateSet, deleteSet, saveCard, deleteCard, saveArt, saveIcon } from './sets-store.js';
 
 const uploads = rateLimiter(30, 60000);
 const dataDir = () => process.env.MTG_DATA || DATA_DIR;
 
 // The rules text line by line, and whether the table runs each by itself. auto: true, false, or null where only the card as a whole is known.
-export function ruleLines(card) {
+export function ruleLines(card, words = [], known = new Map()) {
   const { status, scripting } = publicCard(card);
   const plain = (s) => stripReminder(String(s)).replaceAll(card.name, '~').replace(/\bthis (?:creature|artifact|enchantment|land|spell|card|permanent|vehicle|aura|equipment)\b/gi, '~').replace(/[.\s]+$/, '').toLowerCase();
   const byHand = (scripting.manual || []).map(plain);
-  return String(card.text || '').split('\n').filter(Boolean).map((text) => {
-    const t = plain(text);
-    return { text, auto: status === 'full' || !t ? true : status === 'manual' ? false : !byHand.length ? null : !byHand.some((m) => m.includes(t) || t.includes(m)) };
+  const auto = (text) => { const t = plain(text); return status === 'full' || !t ? true : status === 'manual' ? false : !byHand.length ? null : !byHand.some((m) => m.includes(t) || t.includes(m)); };
+  return readKeywords(card.printed ?? card.text, words, known, card.type).filter(([text]) => text).map(([text, read]) => {
+    const each = read.split('\n').map(auto);
+    return { text, auto: each.includes(false) ? false : each.includes(null) ? null : true, ...(read !== text && { read }) };
   });
 }
 
@@ -87,7 +88,7 @@ export function makeSetsApi({ getDb, reloadSets, json, readBody, HttpError }) {
         const view = compactCustom(set, card, keywords(db));
         let error = null;
         try { nameFree(db, card.name, `${id}/${was?.id}`); } catch (e) { error = e.message; }
-        return json(res, 200, { card: publicCard(view), lines: ruleLines(view), hints: powerHints(view, db), error });
+        return json(res, 200, { card: publicCard(view), lines: ruleLines(view, set.keywords, keywords(db)), hints: powerHints(view, db), error });
       } catch (e) { if (e instanceof SetError) return json(res, 200, { card: null, lines: [], error: e.message }); throw e; }
     }
     if (part === 'cards') {

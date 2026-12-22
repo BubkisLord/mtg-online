@@ -117,6 +117,7 @@ function matches(c, { key, op, value }) {
 // What the client needs to draw a card frame (drops legality and set lists).
 export function publicCard(c) {
   if (!c) return null;
-  const { restricted, related, ...rest } = c;
-  return { ...rest, related, status: scriptStatus(c), scripting: scriptInfo(c) }; // the frame's F / P / M badge
+  const { restricted, related, printed, ...rest } = c;
+  return { ...rest, ...(printed && { text: printed }), related, // a set's own keywords as written (sets-store.js readKeywords)
+    status: scriptStatus(c), scripting: scriptInfo(c) }; // the frame's F / P / M badge
 }

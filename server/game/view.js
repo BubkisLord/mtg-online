@@ -25,8 +25,8 @@ export const setPrintStyle = (fn) => { printStyle = fn; };
 
 export function compactCard(c) {
   if (!c) return null;
-  const { legal, restricted, ...rest } = c;
-  return { ...rest, status: scriptStatus(c), scripting: scriptInfo(c) }; // how much the engine runs: the frame's F / P / M badge
+  const { legal, restricted, printed, ...rest } = c;
+  return { ...rest, ...(printed && { text: printed }), status: scriptStatus(c), scripting: scriptInfo(c) }; // how much the engine runs: the frame's F / P / M badge
 }
 
 // Merge the private halves of an event addressed to this receiver; drop the bookkeeping.

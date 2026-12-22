@@ -180,7 +180,7 @@ function setupSet() {
       <label class="field ed-accent"><span>Colour</span><input type="color" id="ssAccent" value="${esc(set.accent || '#c8a35a')}"></label></div>
     <div class="field"><span>Icon</span><div class="ed-icons" role="group" aria-label="Icon"><button type="button" data-icon="" aria-pressed="${!set.icon}">None</button>${SET_ICONS.map((n) => `<button type="button" data-icon="${n}" aria-pressed="false" aria-label="${n}" title="${n[0].toUpperCase()}${n.slice(1)}">${setIconSvg(n)}</button>`).join('')}
       <label class="btn sm ed-file">${icon('upload')}Your own SVG<input type="file" accept=".svg,image/svg+xml" hidden></label></div></div>
-    <div class="field"><span>Keywords</span><p class="muted small">Your own words, such as “Force 2”. Right-click one on a card to read what it does.</p><div id="ssKw">${set.keywords.map(keywordRow).join('')}</div><button type="button" class="btn sm" id="ssAdd">${icon('plus')}Add a keyword</button></div>`,
+    <div class="field"><span>Keywords</span><p class="muted small">Your own words, such as “Force 2”. Say what each does the way a card would, and the table plays it. Right-click one on a card to read it.</p><div id="ssKw">${set.keywords.map(keywordRow).join('')}</div><button type="button" class="btn sm" id="ssAdd">${icon('plus')}Add a keyword</button></div>`,
     foot: `<button class="btn ghost danger" id="ssDelete">${icon('trash')}Delete the set</button><span style="flex:1"></span><button class="btn ghost" data-close>Cancel</button><button class="btn primary" id="ssSave">${icon('save')}Save</button>` });
   const q = (s) => d.el.querySelector(s);
   let mark; // undefined: as it is
@@ -329,7 +329,7 @@ function draw() {
 function runs(card, lines) {
   const [label, sub] = RUNS[card.status];
   return `<h3 class="ed-status st-${card.status}"><i class="ed-dot st-${card.status}"></i>${label}</h3>${lines?.length ? '' : `<p class="muted small">${sub}</p>`}
-    ${lines?.length ? `<ul class="ed-lines">${lines.map((l) => `<li><span class="mark">${l.auto ? icon('check') : '<i class="ed-dot st-partial"></i>'}</span><span>${symbolsHTML(l.text)}${l.auto ? '' : `<span class="tag">${l.auto === false ? 'By hand' : 'Partly'}</span>`}</span></li>`).join('')}</ul>` : ''}`;
+    ${lines?.length ? `<ul class="ed-lines">${lines.map((l) => `<li><span class="mark">${l.auto ? icon('check') : '<i class="ed-dot st-partial"></i>'}</span><span>${symbolsHTML(l.text)}${l.auto ? '' : `<span class="tag">${l.auto === false ? 'By hand' : 'Partly'}</span>`}${l.read ? `<small class="ed-read">${symbolsHTML(l.read).replaceAll('\n', '<br>')}</small>` : ''}</span></li>`).join('')}</ul>` : ''}`;
 }
 
 // ---------------------------------------------------------------- saving

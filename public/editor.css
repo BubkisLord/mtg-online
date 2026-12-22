@@ -55,6 +55,7 @@
 .ed-lines .mark { display: grid; place-items: center; height: 20px; }
 .ed-lines .mark svg { width: 17px; height: 17px; color: var(--ok); }
 .ed-lines .tag { margin-left: 8px; vertical-align: 1px; color: var(--warn); background: rgba(227, 180, 94, .13); }
+.ed-read { display: block; margin-top: 3px; font-size: 13px; color: var(--muted); }
 .ed-error { display: flex; gap: 9px; margin: 0 0 12px; padding: 10px 12px; border-radius: var(--r-md); background: rgba(227, 180, 94, .1); color: #f0cd8c; font: 400 14px/1.4 var(--font-ui); }
 .ed-error svg { width: 18px; height: 18px; flex: none; }
 

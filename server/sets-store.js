@@ -2,6 +2,7 @@
 // becomes a compact card like Scryfall's (scryfall/index.js), with the ref "set-id/card-id", so search,
 // decks, the drafter and the table treat it as any other card. A set or card that can't be read is left
 // out and named in `problems`; it never stops the server.
+import { TYPE_WORDS } from './cards/subtypes.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -102,6 +103,24 @@ export function cleanSet(raw, id = raw?.id) {
   return { set: { schema: SET_SCHEMA, id, name, owner: line(raw.owner, 24) || null, icon: cleanFile(raw.icon, 'Icon'), accent: /^#[0-9a-f]{6}$/i.test(raw.accent || '') ? raw.accent.toLowerCase() : null, keywords, cards }, problems };
 }
 
+// A set's own keyword plays as what its explanation says: "Flying, Force 2" -> "Flying" and "This creature gets +2/+2 as long as
+// you control another Jedi." -> [[the line as printed, what the table reads]]. Nothing for a real keyword's name, or a number left out.
+export function readKeywords(text, words = [], known = new Map(), type = '') {
+  const own = words.filter((k) => !known.has(k.name.toLowerCase()));
+  const me = /\bCreature\b/.test(type) ? 'creature' : /\b(Artifact|Enchantment|Land)\b/.exec(type)?.[1].toLowerCase() || 'permanent';
+  return String(text || '').split('\n').map((printed) => {
+    const plain = [], said = [];
+    for (const part of printed.replace(/\([^)]*\)/g, '').trim().split(/,\s*/)) {
+      const k = own.find((w) => part.toLowerCase() === w.name.toLowerCase() || part.toLowerCase().startsWith(`${w.name.toLowerCase()} `));
+      const n = k && part.slice(k.name.length).trim();
+      if (!k || !!k.param !== !!n || !/^(?:\d+|X|(?:\{[^}]+\})+)?$/i.test(n)) { plain.push(part); continue; }
+      said.push((k.param ? k.glossary.replace(new RegExp(`(?<![A-Za-z])${k.param.replace(/[^A-Za-z0-9]/g, '\\$&')}(?![A-Za-z])`, 'g'), () => n) : k.glossary)
+        .replace(/\bthis(?= (?:gets|has|gains|enters|attacks|dies|deals|can't|leaves)\b)/gi, (w) => `${w} ${me}`).replace(/ while (?=you|it's|it is)/g, ' as long as ').replace(/1 (card|counter|creature|token)\b/g, 'a $1'));
+    }
+    return [printed, said.length ? [...(plain.length ? [plain.join(', ')] : []), ...said].join('\n') : printed];
+  });
+}
+
 // The keywords a card's lines start with ("Flying, ward {2}"), as Scryfall lists them. known: every real keyword, in small letters -> as written.
 export function keywordsIn(text, known) {
   const out = new Set();
@@ -123,20 +142,22 @@ export function knownKeywords(cards) {
 }
 
 // A set's card as the rest of the app knows cards.
+const kindsIn = (set) => new Set(set.cards.flatMap((c) => (c.type.split('—')[1] || '').split(/\s+/)).filter((w) => /^[A-Z]/.test(w)));
 export function compactCustom(set, c, known = new Map()) {
-  const rules = c.text.replace(/\([^)]*\)/g, '');
+  const read = readKeywords(c.text, set.keywords, known, c.type).map((x) => x[1]).join('\n'); // what the rules go by
+  const rules = read.replace(/\([^)]*\)/g, '');
   const lands = /\bLand\b/.test(c.type) ? Object.keys(BASIC_MANA).filter((t) => new RegExp(`\\b${t}\\b`).test(c.type)).map((t) => BASIC_MANA[t]) : [];
   const adds = [...rules.matchAll(/\bAdd ([^.]+)/g)].map((m) => m[1]).join(' ');
   const made = new Set([...lands, ...(/\bany (?:one )?colou?r\b|combination of colou?rs/.test(adds) ? WUBRG : [...adds.matchAll(/\{([WUBRGC])\}/g)].map((m) => m[1]))]);
   const produces = [...WUBRG, 'C'].filter((x) => made.has(x));
   const colors = c.colors || coloursIn(c.cost);
-  const keywords = keywordsIn(c.text, known);
-  // changes whenever the card does: a new draft of its rules (cards/registry.js) and a new address for its art
-  const rev = crypto.createHash('sha256').update(JSON.stringify(c)).digest('base64url').slice(0, 8);
+  const keywords = keywordsIn(read, known);
+  // changes whenever the card does, or its set's keywords or creature types that it names: a new draft of its rules (cards/registry.js) and a new address for its art
+  const rev = crypto.createHash('sha256').update(JSON.stringify([c, read, [...kindsIn(set)].filter((w) => read.includes(w)).sort()])).digest('base64url').slice(0, 8);
   return {
     id: `${set.id}/${c.id}`, name: c.name, ...(c.cost && { cost: c.cost }), mv: manaValue(c.cost), colors,
     identity: WUBRG.filter((x) => colors.includes(x) || lands.includes(x) || coloursIn(rules).includes(x)), type: c.type,
-    ...(c.text && { text: c.text }), ...(c.flavor && { flavor: c.flavor }), ...(c.pt && { pt: c.pt }), ...(c.loyalty != null && { loyalty: c.loyalty }), ...(c.defense != null && { defense: c.defense }),
+    ...(read && { text: read }), ...(read !== c.text && { printed: c.text }), ...(c.flavor && { flavor: c.flavor }), ...(c.pt && { pt: c.pt }), ...(c.loyalty != null && { loyalty: c.loyalty }), ...(c.defense != null && { defense: c.defense }),
     ...(keywords.length && { keywords }), ...(produces.length && { produces }), layout: /\bSaga\b/.test(c.type) ? 'saga' : /\bClass\b/.test(c.type) ? 'class' : 'normal',
     set: set.id, setName: set.name, rarity: c.rarity, ...(c.artist && { artist: c.artist }), ...(c.art && { customArt: `/sets/${set.id}/${c.art}?v=${rev}` }),
     custom: { version: c.version, rev, ...(set.icon && { icon: set.icon }) }, // icon: the file, in /sets/<set-id>/
@@ -172,6 +193,8 @@ export function loadSets(dataDir) {
 export function customCards(sets, real) {
   const cards = [], problems = [], names = new Map(), codes = new Set(), known = knownKeywords(real);
   for (const c of real) { if (!c.token) names.set(c.name.toLowerCase(), 'a real card'); if (c.set) codes.add(c.set.toLowerCase()); }
+  // their creature types count as real ones on every card: "Destroy target Droid."
+  for (const set of sets) for (const w of kindsIn(set)) TYPE_WORDS.add(w);
   for (const set of sets) {
     if (codes.has(set.id)) { problems.push({ set: set.id, text: `"${set.id}" is a real set's code: give the folder and the id another name` }); continue; }
     for (const c of set.cards) {

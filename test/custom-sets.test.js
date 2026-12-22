@@ -7,7 +7,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { buildIndex, paths } from '../server/scryfall/index.js';
-import { CardDB } from '../server/scryfall/cards.js';
+import { CardDB, publicCard } from '../server/scryfall/cards.js';
 import { cleanSet, cleanCard, cleanCost, manaValue, SetError } from '../server/sets-store.js';
 import { cleanSvg } from '../server/svg-clean.js';
 import { SET_ICONS, setIconSvg } from '../public/set-icons.js';
@@ -15,6 +15,7 @@ import { checkDeck, cleanDeck } from '../server/decks/format.js';
 import { parseDeckText, resolveDeck } from '../server/decks/text.js';
 import { scriptStatus } from '../server/cards/status.js';
 import { Game, MODES } from '../server/game/engine.js';
+import { characteristics } from '../server/game/layers.js';
 import { findTerm, setCustomTerms, TERM_PATTERN } from '../public/glossary-data.js';
 import { oracleFixture, tempDir, signUp, freePort } from './helpers.js';
 
@@ -128,6 +129,38 @@ test("a set's keywords open in the glossary, but never replace a real term", () 
   assert.equal([...'Force 2 and flying'.matchAll(TERM_PATTERN)].length, 2);
   setCustomTerms([]);
   assert.equal(findTerm('Force'), null);
+});
+
+test("a set's own keywords play as what they say, and its types count on every card", () => {
+  const cards = [
+    { id: 'knight', name: 'Temple Knight', cost: 'w', type: 'Creature — Human Jedi', pt: '1/1', text: 'Flying, Force 2 (May it be with you.)' },
+    { id: 'twin', name: 'Temple Twin', cost: 'w', type: 'Creature — Human Jedi', pt: '1/1', text: 'Force' },
+    { id: 'droid', name: 'Tin Droid', cost: '1', type: 'Artifact Creature — Droid', pt: '1/1', text: 'Salute' },
+    { id: 'emp', name: 'Ion Pulse', cost: 'b', type: 'Instant', text: 'Destroy target Droid.' },
+    { id: 'bird', name: 'Real Bird', cost: 'u', type: 'Creature — Bird', pt: '1/1', text: 'Flying' },
+  ];
+  const keywords = [...SET.keywords, { name: 'Salute', glossary: 'Everyone stands up.' }, { name: 'Flying', glossary: 'This creature gets +9/+9.' }];
+  const dir = dataWith({ 'star-wars': { ...SET, keywords, cards } }), db = CardDB.load(dir);
+  const at = (id) => db.get(`star-wars/${id}`), status = (id) => publicCard(at(id)).status;
+  assert.deepEqual(['knight', 'twin', 'droid', 'emp', 'bird'].map(status), ['full', 'manual', 'manual', 'full', 'full'], 'a number left out, or words the table can\'t read, stay by hand');
+  assert.equal(at('knight').text, 'Flying\nThis creature gets +2/+2 as long as you control another Jedi.');
+  assert.equal(publicCard(at('knight')).text, cards[0].text, 'the card says what was written');
+  const g = new Game('KEYW', { db }), byPid = {}, main = ['knight', 'twin'].map((c) => ({ card: `star-wars/${c}`, qty: 30 }));
+  g.setOption('mode', '1v1');
+  for (const n of ['Ann', 'Bo']) { const p = g.addPlayer(n, { account: n }); byPid[p.id] = { id: `d${n}`, name: 'Jedi', format: 'constructed', main, sideboard: [] }; g.chooseDeck(p.id, byPid[p.id]); g.setReady(p.id, true); }
+  g.start(byPid);
+  for (const p of g.players) g.act(p.id, { type: 'keep' });
+  const a = g.turn.active;
+  const put = (card) => { const o = [...g.objects.values()].find((x) => x.owner === a && x.zone === 'library' && x.card === card); g.act(a, { type: 'peek', n: 60 }); g.act(a, { type: 'peekDone', hand: [o.uid] }); const u = [...g.objects.values()].find((x) => x.owner === a && x.zone === 'hand' && x.card === card).uid; g.act(a, { type: 'move', uid: u, to: 'battlefield', free: true }); return [...g.objects.values()].find((x) => x.owner === a && x.zone === 'battlefield' && x.card === card).uid; };
+  const size = (u) => { const c = characteristics(g, g.objects.get(u)); return [c.power, c.toughness]; };
+  const one = put('star-wars/knight');
+  assert.deepEqual(size(one), [1, 1]);
+  put('star-wars/twin');
+  assert.deepEqual(size(one), [3, 3], 'another Jedi');
+  assert.equal(g.stateFor(a).cards['star-wars/knight'].text, cards[0].text);
+  const rev = at('knight').custom.rev;
+  fs.writeFileSync(path.join(dir, 'sets/star-wars/set.json'), JSON.stringify({ ...SET, keywords: [{ ...SET.keywords[0], glossary: 'This gets +N/+0.' }], cards }));
+  assert.notEqual(db.reloadSets(dir).get('star-wars/knight').custom.rev, rev, 'a keyword changed: its cards are read again');
 });
 
 // ---------- over HTTP ----------
