@@ -206,7 +206,7 @@ try {
   let eve, fay;
   await step('pay by hand, and order triggers', async () => {
     eve = shown = await player('eve');
-    await eve.evaluate(() => localStorage.setItem('mtg.settings', JSON.stringify({ autoPay: false, autoOrder: false })));
+    await eve.evaluate(() => localStorage.setItem('mtg.settings', JSON.stringify({ autoPay: false, autoOrder: false, askMay: true })));
     await home(eve);
     await button(eve, 'Create game').click();
     // against a person, not a bot: a bot passes at once, and the triggers would be gone before they could be counted
@@ -222,6 +222,8 @@ try {
     if (f.state.turn.active === f.state.you) f.act({ type: 'endTurn' });
     f.close();
     for (let i = 0; i < 80 && !(l.state.turn?.active === l.state.you && l.state.turn.step === 'main1'); i++) await eve.waitForTimeout(250);
+    for (let i = 0; i < 20 && !l.state.stops.may; i++) await eve.waitForTimeout(100);
+    if (!l.state.stops.may || !l.state.stops.order) throw new Error('the server was not told about the settings');
     // the board, put there by hand: two watchers, two Forests, and a bear to cast
     const me = l.state.you, named = (n) => (u) => l.state.cards[l.state.objects[u]?.card]?.name === n;
     const size = l.state.players.find((p) => p.id === me).counts.library;

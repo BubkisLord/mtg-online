@@ -1878,7 +1878,7 @@ export function mountTable(host, { me, send, preview, onLeave, onReport, setting
   // ---------- settings & resize ----------
   const onSettings = (fresh) => {
     ctx.settings = readSettings(fresh && typeof fresh === 'object' && !(fresh instanceof Event) ? fresh : ctx.settingsApi?.getSettings?.());
-    if (ctx.state) { layout(); renderAction(); tellOrder(); }
+    if (ctx.state) { layout(); renderAction(); tellAsks(); }
   };
   window.addEventListener('storage', onSettings);
   window.addEventListener('mtg:settings', onSettings);
@@ -1895,14 +1895,14 @@ export function mountTable(host, { me, send, preview, onLeave, onReport, setting
   // the table never scrolls: a focus or scroll-into-view can still shift an overflow-hidden box
   root.addEventListener('scroll', () => { if (root.scrollTop || root.scrollLeft) root.scrollTo(0, 0); });
 
-  // The server orders my triggers, so it is told when Auto-order triggers is off (once per change).
-  let toldOrder = null;
-  function tellOrder() {
-    const st = ctx.state, want = ctx.settings.autoOrder === false;
-    if (!ctx.me || !st?.stops || st.phase !== 'playing' || !!st.stops.order === want) { toldOrder = null; return; }
-    if (toldOrder === want) return;
-    toldOrder = want;
-    ctx.send({ type: 'stops', order: want });
+  // The server orders my triggers and answers a plain "you may" for me, so it is told when Settings says otherwise (once per change).
+  let toldAsks = null;
+  function tellAsks() {
+    const st = ctx.state, order = ctx.settings.autoOrder === false, may = ctx.settings.askMay === true, want = `${order}|${may}`;
+    if (!ctx.me || !st?.stops || st.phase !== 'playing' || (!!st.stops.order === order && !!st.stops.may === may)) { toldAsks = null; return; }
+    if (toldAsks === want) return;
+    toldAsks = want;
+    ctx.send({ type: 'stops', order, may });
   }
 
   // ---------- public API ----------
@@ -1918,7 +1918,7 @@ export function mountTable(host, { me, send, preview, onLeave, onReport, setting
     ctx.settings = readSettings(ctx.settingsApi?.getSettings?.());
     applyScale();
     render(events);
-    tellOrder();
+    tellAsks();
     try { coach.update(ctx.state, ctx.me); } catch (e) { console.error(e); }
     // coin flip announcement at the start
     const st = ctx.state;

@@ -109,6 +109,7 @@ export const DEFAULTS = Object.freeze({
   sound: { master: 80, effects: 80, alerts: 90, chime: true, muted: false },
   autoPay: true,
   autoOrder: true,
+  askMay: false,                  // true: asked about every "you may", also those with nothing to choose
   followActive: false,            // free-for-all: maximise whoever's turn it is (yours: back to your own choice)
   keybinds: Object.fromEntries(KEY_ACTIONS.map((a) => [a.id, a.def])),
 });
@@ -194,6 +195,7 @@ function pane(tab) {
     case 'gameplay': return `<div class="set-group">
       ${row('Auto-pay mana', 'Tap the right lands for you when you cast or use an ability. Off: pick them yourself every time.', sw('autoPay', s.autoPay))}
       ${row('Auto-order triggers', 'Put triggers that happen together on the stack for you. Off: you choose which happens first.', sw('autoOrder', s.autoOrder))}
+      ${row('Always ask about “you may”', 'When a card says you may do something, like draw a card, it just happens for you. On: you’re asked yes or no first.', sw('askMay', s.askMay))}
       ${row('Phase stops', 'Steps where nobody stops pass by themselves. Click steps on the phase ladder, on the left of the table: on your turn they mark where the game waits for you (your main phases always do); on other turns, where you get a window to respond (only when you have something to cast). Default: their end step. Full control (F) stops everywhere. Kept on your account, so every game starts with them.', `<span class="tag">In game</span>`)}
       <p class="muted small" style="margin-top:12px">Settings are kept in this browser only and never change the rules for anyone else.</p></div>`;
     case 'display': return `<div class="set-group">

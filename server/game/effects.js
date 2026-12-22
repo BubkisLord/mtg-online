@@ -2802,6 +2802,19 @@ export function resolveScripted(game, o, script, spellName, { ask }) {
     // last-known mana values of the targets ("that permanent's mana value" after it's destroyed)
     r.targetMvs ??= (r.targets || []).map((t) => { const x = game.objects.get(t); return x ? manaValueOf(game, x) : 0; });
     const ctx = { stackUid: o.uid, source: ab ? ab.source : o.uid, controller: o.controller, event: ab?.event || null, name: spellName, targetMvs: r.targetMvs };
+    // "You may draw a card", with nothing to choose, just happens, unless its controller asked to be asked (Settings › Ask
+    // about every "you may": p.askMay). One whose effects ask for themselves (mayDo, may) isn't asked twice.
+    const me = ab?.def.may && !ab.def.target && !r.mayAsked ? game.playerById(o.controller) : null;
+    if (me?.askMay && !me.bot && checkIf(game, ab.def.if, ctx) && !(ab.def.do || []).some((e) => 'mayDo' in e || 'may' in e)) {
+      if (!r.answer) {
+        const q = `${spellName}: ${(ab.def.text || 'use its ability').replace(/^You may (.)/, (_, c) => c.toLowerCase()).replace(/\.$/, '')}`;
+        ask(game, { pid: me.id, kind: 'resolve', prompt: `${q}?`, always: q, options: [{ value: 'yes', label: 'Yes', primary: true }, { value: 'no', label: 'No' }], min: 1, max: 1, resume: { uid: o.uid } });
+        return 'wait';
+      }
+      const yes = [].concat(r.answer)[0] === 'yes';
+      r.mayAsked = true; r.answer = null;
+      if (!yes) { r.part = parts.length; r.done.push(`${me.name} chose not to`); }
+    }
     for (; r.part < parts.length; r.part++, r.eff = 0) {
       const p = parts[r.part];
       if (r.eff === 0 && !checkIf(game, p.if, ctx)) continue;

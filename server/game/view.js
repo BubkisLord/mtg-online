@@ -207,7 +207,7 @@ function readState(game, pid, { spectator = false } = {}) {
     chat: game.chat.slice(-50),
     peek,
     suggestLoss,
-    stops: mine ? { ...stopsOf(mine), passing: !!mine.passUntil, ...(mine.askOrder && { order: true }) } : null, // my phase stops (turns.js), and whether I'm passing until my turn
+    stops: mine ? { ...stopsOf(mine), passing: !!mine.passUntil, ...(mine.askOrder && { order: true }), ...(mine.askMay && { may: true }) } : null, // my phase stops (turns.js), and whether I'm passing until my turn
     discard: toDiscard(game), // cards the active player must discard at cleanup (hand size 7)
     choosing: game.phase === 'mulligan' ? game.choosing || null : null, // whoever won the coin flip, while they choose to play or draw
     alwaysYes: mine?.alwaysYes || [], // mine only

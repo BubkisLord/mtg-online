@@ -58,7 +58,7 @@ export function settleUndo(game, seen) {
 }
 
 // Settings and connections as they are now, not as they were.
-const KEEP = ['connected', 'disconnectedAt', 'stops', 'askOrder', 'art', 'sleeve'];
+const KEEP = ['connected', 'disconnectedAt', 'stops', 'askOrder', 'askMay', 'art', 'sleeve'];
 function takeBack(game, by) {
   const u = game.undo;
   const kept = new Map(game.players.map((p) => [p.id, Object.fromEntries(KEEP.map((k) => [k, p[k]]))]));

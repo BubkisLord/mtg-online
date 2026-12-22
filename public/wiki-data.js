@@ -494,6 +494,7 @@ export const ARTICLES = [
     body: [
       'When a card asks whether you want to do something, tick **Always yes to this** before you say yes. The same question from that card is then answered for you. Its other choices are still yours.',
       'To be asked again, right-click your own name plate and pick **Ask me again**. Only you can see which cards you said it for.',
+      'A "you may" with nothing to choose, such as drawing a card, just happens for you. To be asked about those too, turn on **Always ask about “you may”** in Settings.',
     ],
     related: ['triggered ability', 'response window'] },
   { id: 'after the game', title: 'Results, rematches and Swap decks', kind: 'app', aliases: ['results', 'rematch', 'swap decks', 'swap', 'best cards', 'mvp'],

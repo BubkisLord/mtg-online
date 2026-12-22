@@ -185,7 +185,7 @@ Casting follows the real order: announce, choose modes and X, choose targets, pa
 - **Modal spells** ("choose one—"): a small menu of the modes before targeting.
 - **Additional and alternative costs** (kicker, flashback, discard or sacrifice as a cost): a toggle on the cast menu, which opens when the card has more than one way to cast it.
 - **Order of simultaneous triggers:** you get a drag-to-order list only when you control two or more triggers that matter; otherwise the engine orders them.
-- **"May" abilities:** a yes/no toast with an "always yes for this card" tick box.
+- **"May" abilities:** one with nothing to choose ("you may draw a card") just happens, unless you turn on **Always ask about “you may”** in Settings (decided 22 Dec 2026). A question has an "always yes for the rest of the game" tick box.
 
 **Card types and layouts**
 
@@ -454,6 +454,7 @@ Settings are per player and saved in the browser, like Clank's profile key. Noth
 | Card size | 80% to 130% of the default sizes | 100% |
 | Auto-pay mana | on, or always pick manually | on |
 | Auto-order triggers | on, or always ask | on |
+| Always ask about "you may" | off (it just happens), or on | off |
 | Phase stops | per step, for your turn and opponents' turns | your Main 1, Main 2 and declare blockers |
 | Colour-blind mode | frame colours get a letter badge (W, U, B, R, G), and tapped cards get a pattern as well as the rotation | off |
 | Reduce motion | no tilts, slides or screen shake | follows the system setting |
@@ -983,6 +984,7 @@ Simplifications, for now: attack triggers resolve before blockers are declared (
 - [x] Play or draw (`chooseFirst` in `server/game/engine.js`): with two players, the coin flip's winner chooses before the hands are dealt. In a best of three that is game one; after a drawn first game they choose again. A player away for a minute can be taken out here and during mulligans, so nobody waits for good.
 - [x] The lobby remembers (`readLobby` in `server/profiles-store.js`): a new table starts from the host's last mode, house rules and seats. A setting that no longer fits is left at its default.
 - [x] "Always yes" (`answerAlways` in `server/game/stack.js`): a tick on a card's "you may" question answers it yes for the rest of that game. **Ask me again** on your own name plate takes it back. Only you can see it.
+- [x] **Always ask about “you may”** (Settings, off by default; `p.askMay` in `server/game/effects.js resolveScripted`, `test/ask-may.test.js`): a "you may" with nothing to choose is asked as it resolves instead of just happening.
 - [x] Results screen (`server/game/tally.js`): **Swap decks** and **Details** (best cards and each player's numbers): two players trade, more pass to the left.
 - [x] Player stats (`server/stats.js`, `public/stats.js`): cards, counterspells, rivals, streaks, bests and achievements, from every finished game that isn't practice.
 - [x] The three switches that did nothing (`test/switches.test.js`): **Auto-pay mana** off asks which sources pay for every spell, ability and Counter (a click on a pile of lands takes the next one); **Auto-order triggers** off asks a player with two or more different triggers which happens first (`askOrder` in `server/game/triggers.js`); **Sandbox for unscripted cards** off allows only decks the table runs in full, sideboard included in a best of three. Nothing is done by hand in those games (decided 22 Dec 2026; `server/game/by-hand.js`): the server refuses every by-hand action and the table doesn't offer it, Adjust damage and the "anyway" options included. A card that does the wrong thing there is a bug, for Report a problem. The nightly bot games run this way.
