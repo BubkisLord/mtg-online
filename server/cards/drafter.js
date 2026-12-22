@@ -10,6 +10,7 @@ import { KEYWORDS } from './keywords.js';
 import { parseManaAbilities, isFilterLine, spendOnly } from '../game/mana.js';
 import { TOKENS } from './tokens.js';
 import { normalizeTriggerLine, moreTriggerOn, moreCondition, moreSentence, morePart, cycledLine, moreRecipient } from './drafter-triggers.js';
+import { deckSentence, deckPart } from './drafter-decks.js';
 
 export const stripReminder = (line) => line.replace(/\s*\([^)]*\)/g, '').trim();
 // "Flying, vigilance" or "Ward {2}": every word a keyword the engine runs by itself.
@@ -262,6 +263,7 @@ const aimed = (r, effects) => (r.target ? { target: r.target, effects } : { effe
 export function countPhrase(phrase) {
   let p = phrase.trim().replace(/^the number of /, '').replace(/ of that type$/, ' of the chosen type');
   if (/^cards? in your hand$/.test(p)) return 'hand';
+  { const bl = /^(basic|snow|nonbasic) lands? you control$/.exec(p); if (bl) return `land.you.${{ basic: 'basic', snow: 'Snow', nonbasic: 'nonBasic' }[bl[1]]}`; } // Phylath
   if (/^your life total$/.test(p)) return 'life'; // Storm Herd
   if (/^instant (?:and|or) sorcery cards? in your graveyard$/.test(p)) return 'card.yourGraveyard.instantOrSorcery'; // Bedlam Reveler
   if (/^(?:permanent|creature|artifact|enchantment|land)s? destroyed this way$/.test(p)) return 'destroyedThisWay'; // Bane of Progress, Fracturing Gust
@@ -310,6 +312,11 @@ export function countPhrase(phrase) {
 }
 // A drafted sentence whose one amount is 1, scaled by a count: { forEach, times } in place of the 1
 // (pump: both numbers). null if it has no single amount to scale.
+function xAmount(words, ctx) {
+  if (/^that (?:spell|creature|card|permanent)'s mana value$/.test(words) && ctx.on?.length) return 'eventMv';
+  if (/^(?:that creature|its|~)'?s? power$/.test(words) && ctx.on?.length && ctx.on.every((o) => ['dies', 'leaves'].includes(o))) return 'eventPower';
+  return countPhrase(words);
+}
 function scaled(res, count, many = 1) {
   if (!res || (res.effects.length !== 1 && res.effects.length !== many)) return null;
   if (res.effects.length > 1) { // "You draw X cards and lose X life, where X is …": each amount scaled
@@ -347,7 +354,7 @@ function withX(v) {
   return v;
 }
 // (lane B's sentences, drafter-triggers.js, when none of these read it)
-export function sentence(s, ctx = {}) { if (/ if (?:\{[WUBRG]\})+ was spent to cast this spell$/i.test(s)) return abilitySentence(s, ctx); return sentence0(s, ctx) || moreSentence(s, ctx); } // "… if {U} was spent to cast this spell" first: drafter-abilities.js
+export function sentence(s, ctx = {}) { if (/ if (?:\{[WUBRG]\})+ was spent to cast this spell$/i.test(s)) return abilitySentence(s, ctx); return sentence0(s, ctx) || moreSentence(s, ctx) || deckSentence(s, ctx); } // "… if {U} was spent to cast this spell" first: drafter-abilities.js
 function sentence0(s, ctx = {}) {
   let m;
   // "Put a +1/+1 counter on each of up to two target creatures", "deals 3 damage to each of up to two
@@ -396,6 +403,13 @@ function sentence0(s, ctx = {}) {
   // Counted amounts: "Draw a card for each creature you control", "~ deals damage equal to the number
   // of Goblins you control to any target", "Target creature gets +X/+X until end of turn, where X is …"
   if ((m = /^(.+?) for each (.+)$/i.exec(s)) && countPhrase(m[2])) { const r = scaled(sentence(m[1], ctx), countPhrase(m[2])); if (r) return r; }
+  // "create an X/X green Spirit creature token, where X is the number of lands you control" (Kura): the size is the count, not how many
+  if ((m = /^(create (?:an?|two|three) (?:tapped )?)X\/X ([^"]+?)(?:, where X is (.+))?$/i.exec(s))) {
+    const amount = m[3] ? xAmount(m[3], ctx) : xFromCost ? 'X' : null;
+    const r = amount && sentence(`${m[1].replace(/ an /i, ' a ')}1/1 ${m[2]}`, ctx);
+    if (r?.effects.length === 1 && r.effects[0].createToken?.pt) return { ...r, effects: [{ ...r.effects[0], createToken: { ...r.effects[0].createToken, pt: [{ forEach: amount, times: 1 }, { forEach: amount, times: 1 }] } }] };
+    return null;
+  }
   if ((m = /^(.+?), where X is the number of (.+)$/i.exec(s)) && countPhrase(m[2]) && /\bX\b/.test(m[1])) { const r = scaled(sentence(m[1].replace(/\bX\b/g, '1'), ctx), countPhrase(m[2]), m[1].match(/\bX\b/g).length); if (r) return r; }
   // "…, where X is the number of creature cards in target player's graveyard" (Corpse Augur): the target named in the count
   if ((m = /^(.+?), where X is the number of (creature |land |instant and sorcery )?cards in target player's graveyard$/i.exec(s)) && /\bX\b/.test(m[1])) { const r = scaled(sentence(m[1].replace(/\bX\b/g, '1'), ctx), `targetGrave:${(m[2] || '').trim()}`, m[1].match(/\bX\b/g).length); if (r && !r.target) return { ...r, target: { filter: 'player' } }; }
@@ -938,6 +952,7 @@ export function partOf(text, ctx0 = {}) {
     if (!base?.target || base.target2 || base.may) return null;
     return { ...base, do: [{ exileIfDies: true }, ...base.do] };
   }
+  { const dp = !may && deckPart(body, ctx0); if (dp) return dp; } // "If …, it deals 3 damage instead" (drafter-decks.js)
   const parts = splitSentences(body);
   for (let pi = 0; pi < parts.length; pi++) {
     const p = parts[pi];
@@ -2043,11 +2058,10 @@ function draftScriptX(card) {
     let extra = null;
     const iff = spellLines.length > 1 && /^(?:[A-Z][a-z]+(?: [a-z]+)? — )?If ([^,]+), (.+?)\.?$/.exec(spellLines.at(-1));
     const cond = iff && conditionOf(iff[1]);
-    if (cond) {
+    if (cond && (cond.kicked || cond.additionalPaid || !/^instead |,? instead$/.test(iff[2]))) { // other "… instead" lines: partOf reads the whole text (drafter-decks.js)
       // "If this spell was kicked, instead …" / "… instead": the first part runs only when it wasn't
       let body = iff[2];
       const instead = /^instead |,? instead$/.test(body);
-      if (instead && !cond.kicked && !cond.additionalPaid) return null;
       body = body.replace(/^instead /, '').replace(/,? instead$/, '');
       const first = partOf(spellLines.slice(0, -1).map((l) => l.replace(/\.$/, '')).join('. '));
       const then = first && partOf(body[0].toUpperCase() + body.slice(1), first.target ? { it: 'target' } : {});

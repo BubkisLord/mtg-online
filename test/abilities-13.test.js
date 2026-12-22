@@ -31,9 +31,12 @@ test('every card here plays fully', () => {
 });
 
 test('a phrase misread as made-up types is left to the player, not drafted as a filter', () => {
-  const r = draft('Creature — Kraken', 'When this creature enters, tap all creatures your opponents control, then put a stun counter on each of those creatures.', [5, 5]);
+  const r = draft('Creature — Kraken', 'When this creature enters, goad all creatures your opponents control, then put a stun counter on each of those creatures.', [5, 5]);
   assert.ok(!r || r.status !== 'full', JSON.stringify(r));
   assert.ok(!JSON.stringify(r || {}).includes('Those'));
+  // the same words after "tap all" are read (22 Dec 2026): stun counters on what was tapped
+  const t = draft('Creature — Kraken', 'When this creature enters, tap all creatures your opponents control, then put a stun counter on each of those creatures.', [5, 5]);
+  assert.deepEqual(t.triggers[0].do, [{ tap: true, to: 'all:creature.notYou' }, { addCounter: { n: 1, kind: 'stun' }, to: 'all:creature.notYou' }]);
   // a custom creature type on the card's own type line still reads
   const own = draft('Creature — Gnomeling', 'Other Gnomelings you control get +1/+1.', [1, 1]);
   assert.equal(own?.static?.[0]?.filter, 'creature.you.other.Gnomeling');

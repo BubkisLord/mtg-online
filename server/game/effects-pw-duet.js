@@ -254,7 +254,7 @@ export const PW_DUET_EFFECTS = {
       const p = playerOf(game, t);
       if (!p) continue;
       const hand = game.zones.byPlayer[p.id].hand, gone = [];
-      for (let i = 0; i < (n || 1) && hand.length; i++) { const u = hand[Math.floor(rand() * hand.length)]; gone.push(game.cardName(game.objects.get(u))); moveObject(game, game.objects.get(u), 'graveyard', { by: p.id, quiet: true }); }
+      for (let i = 0; i < (n ?? 1) && hand.length; i++) { const u = hand[Math.floor(rand() * hand.length)]; gone.push(game.cardName(game.objects.get(u))); moveObject(game, game.objects.get(u), 'graveyard', { by: p.id, quiet: true }); }
       if (gone.length) (game.trig ||= []).push({ type: 'discards', pid: p.id, n: gone.length });
       out.push(`${p.name} discarded ${gone.join(', ') || 'nothing'} at random`);
     }

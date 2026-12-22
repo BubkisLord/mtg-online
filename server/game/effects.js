@@ -32,6 +32,7 @@ import { PW_DUET_EFFECTS } from './effects-pw-duet.js';
 import { ME2_EFFECTS } from './effects-me2.js';
 import { abilityEffects, tokensMade, oneOfEach, spellUncounterable } from './abilities.js';
 import { DECK_EFFECTS } from './effects-decks.js';
+import { DECK2_EFFECTS } from './effects-decks2.js';
 import { TRIGGER_EFFECTS, setEffects } from './effects-triggers.js';
 
 // The script for an object as it would be cast (face: which half), or null when it is manual.
@@ -1162,7 +1163,7 @@ export const EFFECTS = {
     const p = pl(game, pid);
     if (!p) return null;
     if (searchBlocked(game, p.id)) return `${p.name} can't search their library (an opponent's Ashiok)`;
-    const n = spec.n || 1;
+    const n = spec.n ?? 1;
     if (!ctx.answer) {
       const options = searchOptions(game, p.id, spec);
       const where = Array.isArray(spec.to) ? ` (the first onto the battlefield${spec.tapped ? ' tapped' : ''}, the next into your hand)` : '';
@@ -2749,6 +2750,7 @@ Object.assign(EFFECTS, PW_EFFECTS); // planeswalker effects (effects-pw.js)
 Object.assign(EFFECTS, PW_DUET_EFFECTS); // planeswalker effects added by Duet (effects-pw-duet.js)
 Object.assign(EFFECTS, ME2_EFFECTS); // the last Middle-earth cards (effects-me2.js)
 Object.assign(EFFECTS, DECK_EFFECTS); // cards that finish the library decks (effects-decks.js)
+Object.assign(EFFECTS, DECK2_EFFECTS); // … and the ready-made decks (effects-decks2.js)
 Object.assign(EFFECTS, TRIGGER_EFFECTS); setEffects(EFFECTS); // triggered abilities, lane B (effects-triggers.js)
 Object.assign(EFFECTS, abilityEffects(EFFECTS)); // lane C effects (abilities.js)
 export const EFFECT_KINDS = Object.keys(EFFECTS);

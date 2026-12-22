@@ -504,14 +504,22 @@ export function clearEndOfTurn(game) {
 // A library search ({ search: { type, anyOf?, n, to, tapped?, untapIfLands? } }, by hand too): the cards
 // that fit (type: words the type line must all have; anyOf: one of these), one option per copy up to N
 // of each card (two Forests for Cultivate).
-export function searchOptions(game, pid, spec) {
-  const n = spec.n || 1;
+const NOT_CREATURE_TYPE = /^(?:Creature|Land|Artifact|Enchantment|Planeswalker|Instant|Sorcery|Battle|Legendary|Basic|Snow|Equipment|Aura|Vehicle|Saga|Shrine|Curse|Rune|Class|Room|Case|Arcane|Trap|Lesson|Adventure|Food|Clue|Treasure|Map|Plains|Island|Swamp|Mountain|Forest|Desert|Gate|Cave|Locus|Lair|Town|Sphere|Spacecraft|Planet)$/;
+export function searchOptions(game, pid, spec, zone = 'library') {
+  const n = spec.n ?? 1;
   const words = String(spec.type || '').split(/\s+/).filter(Boolean);
-  const fits = zoneList(game, 'library', pid).filter((u) => {
-    const line = game.card(game.objects.get(u).card)?.type || '';
-    return words.every((w) => new RegExp(`\\b${w}\\b`).test(line)) && (!spec.anyOf || spec.anyOf.some((w) => new RegExp(`\\b${w}\\b`).test(line)))
+  const PT = [['powerLe', 0, -1], ['powerGe', 0, 1], ['toughLe', 1, -1], ['toughGe', 1, 1]].filter(([k]) => spec[k] != null);
+  const fits = zoneList(game, zone, pid).filter((u) => {
+    const card = game.card(game.objects.get(u).card), line = card?.type || '';
+    // a changeling is every creature type, in a library too
+    const is = (w) => new RegExp(`\\b${w}\\b`).test(line) || (!NOT_CREATURE_TYPE.test(w) && (card?.keywords || []).some((k) => /^changeling$/i.test(k)));
+    return words.every(is) && (!spec.anyOf || spec.anyOf.some(is))
       && (!spec.named || game.card(game.objects.get(u).card)?.name === spec.named) // "a card named Nissa's Chosen"
       && (spec.mvLe == null || manaValueOf(game, game.objects.get(u)) <= spec.mvLe) // "with mana value X or less"
+      && (spec.mvGe == null || manaValueOf(game, game.objects.get(u)) >= spec.mvGe)
+      && (!spec.permanent || !/\b(Instant|Sorcery)\b/.test(line)) // "a permanent card"
+      && ((!PT.length && spec.ptGe == null && spec.ptLe == null) || ((pt) => pt && PT.every(([k, i, d]) => d * (pt[i] - spec[k]) >= 0)
+        && (spec.ptGe == null || Math.max(...pt) >= spec.ptGe) && (spec.ptLe == null || Math.min(...pt) <= spec.ptLe))(printedPt(game, u))) // "with power or toughness 6 or greater" (Rootless Yew)
       && (spec.mvEq == null || manaValueOf(game, game.objects.get(u)) === spec.mvEq) // "with mana value equal to …" (Vivien on the Hunt)
       && (!spec.colorsAny || (game.card(game.objects.get(u).card)?.colors || []).some((c) => spec.colorsAny.includes(c))); // "a blue or black creature card" (Kaito Shizuki's emblem)
   });
@@ -521,19 +529,22 @@ export function searchOptions(game, pid, spec) {
   return fits.filter((u) => { const c = key(u); const k = seen.get(c) || 0; if (k >= cap) return false; seen.set(c, k + 1); return true; })
     .map((u) => ({ value: u, label: game.cardName(game.objects.get(u)), card: game.objects.get(u).card }));
 }
+const printedPt = (game, u) => { const c = game.card(game.objects.get(u).card), pt = c?.faces?.[0]?.pt || c?.pt; return pt ? pt.map((x) => parseInt(x, 10) || 0) : null; };
 export const searchWords = (spec) => {
-  const n = spec.n || 1;
+  const n = spec.n ?? 1;
   if (spec.named) return `a card named ${spec.named}`;
   let what = spec.anyOf ? [String(spec.type || '').toLowerCase(), spec.anyOf.join(', ').replace(/, ([^,]+)$/, ' or $1')].filter(Boolean).join(' ') : String(spec.type || 'card').toLowerCase();
   if (spec.colorsAny) what = `${spec.colorsAny.map((c) => ({ W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green' })[c]).join(' or ')} ${what}`;
-  const mv = (spec.mvEq != null ? ` with mana value ${spec.mvEq}` : '') + (spec.diffNames ? ' with different names' : '');
+  if (spec.permanent) what = 'permanent';
+  const stat = [['power', 'power'], ['tough', 'toughness'], ['pt', 'power or toughness'], ['mv', 'mana value']].flatMap(([k, w]) => ['Le', 'Ge'].filter((x) => spec[k + x] != null).map((x) => ` with ${w} ${spec[k + x]} or ${x === 'Le' ? 'less' : 'greater'}`)).join('');
+  const mv = stat + (spec.mvEq != null ? ` with mana value ${spec.mvEq}` : '') + (spec.diffNames ? ' with different names' : '');
   return n > 1 ? `up to ${n} ${what} cards${mv}` : `${/^[aeiou]/i.test(what) ? 'an' : 'a'} ${what} card${mv}`;
 };
 // The cards found go where the search says (to: 'hand', 'battlefield', 'top' of the library after the
 // shuffle, or a list: the first onto the battlefield, the next into the hand); then the library is shuffled.
 export function searchPut(game, pid, spec, answer) {
   const p = game.playerById(pid);
-  const n = spec.n || 1;
+  const n = spec.n ?? 1;
   const fits = new Set(searchOptions(game, pid, { ...spec, n: 99 }).map((o) => o.value));
   let picks = (answer || []).slice(0, n).map((u) => u && game.objects.get(u)).filter((o) => o && o.zone === 'library' && o.owner === pid && fits.has(o.uid));
   if (spec.diffNames) { const names = new Set(); picks = picks.filter((o) => { const k = game.cardName(o); if (names.has(k)) return false; names.add(k); return true; }); }
