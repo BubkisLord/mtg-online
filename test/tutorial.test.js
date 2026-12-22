@@ -113,6 +113,7 @@ const SPINE = ['welcome', 'land1', 'end1', 'bot1', 'draw', 'land2', 'cast1', 'si
 test('following the guide walks through every opening step in order, then the game plays out', () => {
   assert.equal(GUIDE_STEPS, SPINE.length);
   const moments = new Set();
+  let whole = 0; // games that showed every step
   for (let i = 0; i < 5; i++) {
     const { g, me, order, tips } = run(SEED ^ (0x707 + i), {
       check: (tip) => {
@@ -123,7 +124,11 @@ test('following the guide walks through every opening step in order, then the ga
       },
     });
     const spine = order.filter((s) => SPINE.includes(s)).filter((s, j, a) => s !== a[j - 1]); // a moment may come between
-    assert.deepEqual(spine, SPINE, `game ${i}: ${order.join(' ')}`);
+    // Giant Growth in the first fight (the guide's own tip there) spends the mana for the creature after combat: that step goes by
+    const grew = order.indexOf('growth') > 0 && order.indexOf('growth') < order.indexOf('end3') && !order.includes('main2');
+    if (!grew) whole++;
+    assert.deepEqual(spine, SPINE.filter((x) => !grew || x !== 'main2'), `game ${i}: ${order.join(' ')}`);
+    if (grew) assert.ok(g.zones.byPlayer[me].graveyard.some((u) => g.cardName(g.objects.get(u)) === 'Giant Growth'), `game ${i}: Giant Growth was cast`);
     for (const s of order) if (!SPINE.includes(s)) moments.add(s);
     assert.equal(g.phase, 'ended', `game ${i} ended`);
     // the learner did what the steps asked: three lands and the Bears by turn 5, and attacked the bot
@@ -131,6 +136,7 @@ test('following the guide walks through every opening step in order, then the ga
     const last = tips.at(-1);
     assert.match(last.id, /^guide:end:(won|lost)$/);
   }
+  assert.ok(whole >= 1, 'a game with every step');
   for (const m of ['stack', 'attacked']) assert.ok(moments.has(m), `the "${m}" moment came up: ${[...moments].join(', ')}`);
 });
 

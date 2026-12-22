@@ -1445,6 +1445,7 @@ export function mountTable(host, { me, send, preview, onLeave, onReport, onRepla
     return null;
   }
 
+  let pressedAt = -Infinity, heldUntil = 0; // the big button: when you last pressed it (the change that follows is your own doing), and until when it takes no press
   function renderAction() {
     const st = ctx.state;
     const btn = el.action.querySelector('[data-act="primary"]');
@@ -1463,6 +1464,11 @@ export function mountTable(host, { me, send, preview, onLeave, onReport, onRepla
     else { const a = st.players.find((p) => p.id === st.turn?.active); main = `${a?.name || 'Their'}’s turn`; sub = 'Waiting'; mode = 'off'; }
     btn.querySelector('.tb-act-main').textContent = main;
     btn.querySelector('.tb-act-sub').textContent = sub;
+    // The window ran out by itself: a Pass click already on its way is not meant for what the button says now (primary())
+    if (mode !== btn.dataset.mode) {
+      if (btn.dataset.mode === 'pass' && performance.now() - pressedAt > 1500) heldUntil = performance.now() + 350;
+      pressedAt = -Infinity;
+    }
     btn.dataset.mode = mode;
     btn.disabled = mode === 'off';
     // declaring attackers: "All attack" beside the confirm / "No attacks" button
@@ -1776,7 +1782,8 @@ export function mountTable(host, { me, send, preview, onLeave, onReport, onRepla
   function primary() {
     const st = ctx.state;
     if (st.phase === 'ended') { ctx.dismissed.results = false; renderOverlays(ctx); return; }
-    if (st.phase !== 'playing') return;
+    if (st.phase !== 'playing' || performance.now() < heldUntil) return;
+    pressedAt = performance.now();
     switch (el.action.querySelector('[data-act="primary"]').dataset.mode) {
       case 'combat': return ctx.send({ type: 'nextStep', to: 'attackers' });
       case 'attack': return ctx.send({ type: 'declareAttackers' });
@@ -1865,8 +1872,7 @@ export function mountTable(host, { me, send, preview, onLeave, onReport, onRepla
       if (e.repeat) { if (!ctx.passHeld && st.phase === 'playing' && ctx.me && !st.players.find((p) => p.id === ctx.me)?.lost) startPassing(); return; }
       if (st.phase === 'playing' && st.stops?.passing) { ctx.send({ type: 'stops', passing: false }); ui.toast('Stopped passing'); return; }
       if (ctx.overlays?.confirm()) return;
-      if (st.phase === 'playing' && st.priority?.mine) { ctx.send({ type: 'pass' }); return; }
-      if (st.phase === 'playing') primary();
+      if (st.phase === 'playing') primary(); // in a window: Pass
       return;
     }
     if (!ctx.me || st.phase !== 'playing' || e.ctrlKey || e.altKey) return;

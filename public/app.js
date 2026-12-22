@@ -408,7 +408,7 @@ function setupTavern() {
   tile('decksBtn', 'library', 'Deck library', 'Your decks, friends’ decks and precons');
   tile('builderBtn', 'hammer', 'Deckbuilder', 'Search every card; build, tune and check');
   tile('editorBtn', 'quill', 'Card editor', 'Design custom cards and sets');
-  tile('reviewsBtn', 'seal', 'Reviews', 'Decks waiting for your approval', '<span class="tile-count hidden" id="reviewsCount"></span>');
+  tile('reviewsBtn', 'seal', 'Reviews', 'Decks waiting for your approval', `<span class="tile-count hidden" id="reviewsCount"></span><span class="tile-go">${icon('chevron')}</span>`);
   $('reviewsBtn').onclick = () => openReviews();
   $('wikiBtn').innerHTML = icon('help');
   $('wikiBtn').title = `Rules wiki (${WIKI_KEY})`;

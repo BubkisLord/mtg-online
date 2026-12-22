@@ -129,6 +129,7 @@ export function setupTutorial(game, db, setup, { you, bot }) {
     for (const card of [...top, ...below]) lib.push(newObject(game, { card, owner: pid, zone: 'library' }).uid);
   }
   game.trig = [];
+  game.playerById(bot).botLevel = 'easy'; // a first game should be won: a beginner's plain plan beats easy about 19 times in 20, medium 1 in 4
   game.tutorial = true;
   game.log('Tutorial: your first game, one step at a time.');
 }

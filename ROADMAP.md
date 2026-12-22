@@ -24,13 +24,7 @@ Listed so nobody starts them twice.
 - Card automation, planeswalkers included.
 - Keyword, effect and emblem display (haste and the rest).
 
-## Next
-
-### Watching and checking
-
-1. **Play the tutorials automatically (S).** Tests win every short tutorial in the engine, but on screen they are only opened. Have the smoke test click through each one and the Tutorial.
-
-## Then: M4, custom cards (L)
+## Next: M4, custom cards (L)
 
 The biggest missing feature, and the reason for the Star Wars deck. Build it in slices that can each be played:
 

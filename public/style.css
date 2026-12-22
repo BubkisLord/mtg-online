@@ -296,7 +296,7 @@ button.chip:hover { border-color: var(--line-3); color: var(--text); }
 .panel-head .spacer { flex: 1; }
 .panel-body { padding: 4px 20px 20px; }
 .rule { height: 1px; border: 0; margin: 0; background: linear-gradient(90deg, transparent, var(--line-2) 15%, var(--line-2) 85%, transparent); }
-.empty { display: grid; place-items: center; gap: 10px; text-align: center; padding: 28px 16px; color: var(--muted); font-style: italic; }
+.empty { display: grid; place-items: center; gap: 10px; text-align: center; padding: 28px 16px; color: var(--muted); font-style: italic; text-wrap: balance; }
 .empty > svg { width: 40px; height: 40px; color: var(--faint); }
 
 /* ---------------------------------------------------------------- screens */

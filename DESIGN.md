@@ -1013,7 +1013,7 @@ Simplifications, for now: attack triggers resolve before blockers are declared (
 - [x] Lessons for first strike, deathtouch and the stack (countering the bot's Lightning Bolt).
 - [x] The coach explains the keywords in a fight (flying, reach, vigilance, first and double strike, trample, deathtouch, lifelink, menace, defender, prowess) on its attack, block and cast tips, two at most. The lobby's Learn tile opens the Learn tab, which lists the lessons.
 - [x] Rework after Mitchell tried it (15 Dec 2026): a guided Tutorial game and the short tutorials on the main screen, a glow on what to click, one small Rules button in previews instead of the wiki chips, no Learn tile or lesson lists in the wiki (`test/tutorial.test.js`).
-- [ ] Try the Tutorial, the short tutorials and the wiki on screen: none of the rework has been seen in a browser yet (the tests drive the engine and the server only).
+- [x] Try the Tutorial, the short tutorials and the wiki on screen: the smoke test plays every tutorial and opens the wiki.
 
 *Stats (16 Dec 2026)*
 
@@ -1036,6 +1036,8 @@ Simplifications, for now: attack triggers resolve before blockers are declared (
 - [x] **Approved decks only** in the lobby (on for each new table). Off: a deck that isn't approved can be played once everyone at the table ticks **Allow unapproved decks**; the game is marked "Playtest" in the stats. With one person at the table (alone or with bots) nobody has to approve. Requiring approval for decks of real cards isn't built.
 - [x] Power hints (`server/cards/power-hints.js`, `test/power-hints.test.js`), under the card in the editor and beside each custom card in Reviews: the cheapest real card that does as much, for a creature's body with its abilities and for a spell with one well-known effect (damage, drawing, killing, countering…). Real cards with a drawback don't count. Other text gets no hint; that is for the reviewers.
 - [x] Smarter bots (`server/game/bot.js`, `test/bot-tricks.test.js`), medium and hard: a pump spell waits until blocks are in, then wins a fight (attacking or blocking) or takes the last points of life; spare mana goes into a creature's own pump when that turns its fight; with a trick in hand, creatures are cast after combat; a creature with flash comes down to win a block or at an opponent's end step. Easy bots still waste their tricks. Against the old bot with the same decks, the first version won 56% and 55% of 100 games each with Mono-Green Stompy.
+- [x] The tutorials are played on screen by the smoke test (`scripts/smoke-tutorials.mjs`): the Tutorial and all 13 short ones, to their wins, with real clicks and drags; `npm run smoke -- --only tutorials` runs just those. It showed the Tutorial was hard to win, so its bot now plays on Easy: a plain attack-with-everything plan wins 38 of 40 shuffles, up from 10.
+- [x] The big action button ignores a press for a third of a second after a Pass window runs out by itself, so a Pass clicked just as the window runs out no longer skips your main phase.
 - [x] Deck coverage by play (`server/cards/coverage.js`, `test/coverage.test.js`): `npm run coverage -- played` ranks the cards done by hand by how often their decks are played, so automation follows game night.
 - [x] Sim reports (`server/sims.js`): from a deck's review, 200 games between bots against the three baselines, in a low-priority process of its own. For 60-card decks the table runs in full. The report goes when the deck or its cards change. It starts with a button, not by itself, so it never slows a game night unasked.
 
