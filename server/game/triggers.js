@@ -89,7 +89,23 @@ function sagaBusy(game, uid) {
   return (game.choices || []).some((c) => JSON.stringify(c.resume || {}).includes(uid));
 }
 
+// Commanders (rule 903.9): one that died, was exiled, or went to its owner's hand or library may go to the command zone. It
+// reached the other zone first, so what triggers on it dying still does.
+function askCommanders(game) {
+  const moved = game.cmdMoved || [];
+  if (!moved.length) return;
+  game.cmdMoved = [];
+  const at = { graveyard: 'in the graveyard', exile: 'in exile', hand: 'in your hand', library: 'in your library' };
+  for (const uid of moved) {
+    const o = game.objects.get(uid);
+    if (!o || !at[o.zone] || !game.playerById(o.owner) || game.playerById(o.owner).lost) continue; // back in play already (a flicker)
+    const name = game.cardName(o);
+    ask(game, { pid: o.owner, kind: 'commander', prompt: `Send ${name} to the command zone?`, options: [{ value: 'command', label: 'Command zone' }, { value: 'stay', label: `Leave it ${at[o.zone]}` }], min: 1, max: 1, resume: { uid, name } });
+  }
+}
+
 function sba(game) {
+  askCommanders(game);
   let changed = false;
   const dead = [];
   const gone = [];
@@ -781,6 +797,10 @@ export function choose(game, p, a, { resolveTop, cascade, cast }) {
   } else if (c.kind === 'triggerMode') {
     // each mode chosen goes on as its own ability, the first printed on top (it resolves first)
     for (const v of values.map(Number).sort((x, y) => y - x)) place(game, withMode(c.resume.trigger, v));
+  } else if (c.kind === 'commander') {
+    const o = game.objects.get(c.resume.uid);
+    if (values[0] === 'command' && o && o.zone !== 'command') moveObject(game, o, 'command', { by: null });
+    else game.emit('commanderStays', { pid: p.id, text: `${p.name} left ${c.resume.name} where it is.` }, { by: p.id });
   } else if (c.kind === 'legend') {
     for (const uid of c.resume.uids) {
       const o = game.objects.get(uid);

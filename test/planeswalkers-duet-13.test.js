@@ -295,6 +295,7 @@ test('Tevesh Szat: +2 Thrulls, +1 sacrifices for two cards (three for a commande
   use(g, a.id, t, 1);
   answer(g, a.id, (o) => [o.find((x) => x.value === giant).value]);
   assert.equal(hand(g, a), h + 3, 'a commander: three cards');
+  answer(g, a.id, () => ['stay']); // …and its owner is asked whether it goes to the command zone
   h = hand(g, a);
   use(g, a.id, t, 1);
   answer(g, a.id, (o) => [o.find((x) => x.value === 'none').value]);

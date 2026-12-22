@@ -161,6 +161,7 @@ export const SANDBOX = {
     const fromCommand = o.zone === 'command' && o.isCommander && to === 'stack';
     const enter = to === 'battlefield' ? { payLife: a.payLife === true, color: typeof a.color === 'string' ? a.color.slice(0, 1) : null, type: typeof a.chooseType === 'string' ? a.chooseType : null, copy: typeof a.copy === 'string' ? a.copy.slice(0, 40) : null, protector: typeof a.protector === 'string' ? a.protector.slice(0, 40) : null, chapter: Number.isInteger(a.chapter) ? a.chapter : null } : null;
     const { obj } = moveObject(game, o, to, { index, faceDown: !!a.faceDown, controller, by: p.id, enter });
+    if (obj && o.owner === p.id && game.cmdMoved) game.cmdMoved = game.cmdMoved.filter((u) => u !== obj.uid); // your own commander, by hand: the table asked before sending it
     if (fromCommand) {
       countCommanderCast(game, obj, p.id);
     }

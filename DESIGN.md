@@ -977,6 +977,7 @@ Simplifications, for now: attack triggers resolve before blockers are declared (
 - [x] Undo (`server/game/undo.js`, `test/undo.test.js`): `Z` takes back your last action until someone else acts or passes (a bot's pass doesn't count); Request undo asks whoever did the last sandbox action. Never once a hidden card was seen or anything random happened.
 - [x] GitHub checks finished: `npm run smoke` drives the app in a real browser on every push, and all twelve baseline decks play on `test/fixtures/baseline-cards.json` with no card index.
 - [x] Quick fixes: bots aren't "Away"; the right-hand panel fits at 1440×810; `shot.mjs` and `dev-game.mjs` use accounts; the login limit counts each player behind Caddy; the results screen draws life by turn; "Approved decks only" is hidden until M4.
+- [x] A commander that dies, is exiled, or goes to its owner's hand or library: its owner is asked whether it goes to the command zone (`test/commander-return.test.js`); bots say yes.
 
 *Learning (game-night feedback, 14 Dec 2026)*
 

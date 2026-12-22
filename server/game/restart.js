@@ -24,7 +24,7 @@ export function restartGame(game) {
   game.objects = new Map();
   game.zones = { battlefield: [], stack: [], exile: [], byPlayer: Object.fromEntries(game.players.map((p) => [p.id, emptyPlayerZones()])) };
   game.combat = null; game.priority = null; game.choices = []; game.trig = []; game.pendingTriggers = [];
-  game.turn = null; game.extraTurns = []; game.delayed = []; game.monarch = null; game.initiative = null; game.day = null;
+  game.turn = null; game.extraTurns = []; game.delayed = []; game.cmdMoved = []; game.monarch = null; game.initiative = null; game.day = null;
   for (const p of players) {
     const life = game.mode.life;
     Object.assign(p, { life, poison: 0, commanderDamage: {}, counters: {}, landsPlayed: 0, extraLandsThisTurn: 0, commanderCasts: 0, commanderTax: commanders[p.id].length > 1 ? {} : null, mulligans: 0, kept: false, toBottom: 0, emblems: [], drewFromEmpty: false, peek: null, lastLife: life, lifeLostThisTurn: 0 });

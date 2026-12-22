@@ -118,6 +118,9 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
       token: old.token, isCommander: old.isCommander, commanderId: old.commanderId,
     });
     insert(zoneList(game, to, obj.owner), obj.uid, to, index);
+    // a commander put into one of these may go to the command zone instead: its owner is asked once play settles (triggers.js
+    // askCommanders). Not for a move between two hidden zones (drawn, or put on the bottom), which nobody else knows was it.
+    if (old.isCommander && !old.token && ['graveyard', 'exile', 'hand', 'library'].includes(to) && from !== to && from !== 'command' && !(isHiddenZone(from) && isHiddenZone(to))) (game.cmdMoved ||= []).push(obj.uid);
     if (to === 'battlefield') obj.enteredTurn = game.turn?.number ?? 0; // "if this land entered this turn" (mana.js)
     if (to === 'battlefield' && from === 'stack' && old.kicked) obj.kicked = old.kicked; // "if it was kicked"
     if (to === 'battlefield' && from === 'stack' && old.snowSpent) obj.snowSpent = old.snowSpent; // "If {S} was spent to cast it"

@@ -212,6 +212,7 @@ export function decide(game, pid, rng = Math.random) {
   // A choice the engine waits on (a trigger's target, a search, the legend rule).
   const ch = st.choice;
   if (ch?.mine) {
+    if (ch.kind === 'commander') return { type: 'choose', id: ch.id, values: ['command'] };
     const ownerOf = (v) => st.objects[v]?.controller ?? (st.players.some((p) => p.id === v) ? v : null);
     const mineFirst = (ch.min ?? 1) === 0 || ch.kind === 'legend';
     const rank = (v) => (st.objects[v] ? (st.objects[v].controller === pid ? worth(st, st.objects[v]) : aim(st.objects[v])) : st.players.some((p) => p.id === v && v !== pid) ? threat(st, pid, st.players.find((p) => p.id === v), mem) : 0);

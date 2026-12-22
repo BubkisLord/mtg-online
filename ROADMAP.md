@@ -26,13 +26,7 @@ Listed so nobody starts them twice.
 
 ## Next
 
-### 1. Commanders return to the command zone (S)
-
-When a commander dies or is exiled by the engine, its owner has to move it back by hand; only a manual move offers the choice. `DESIGN.md` says the game offers it. Bots never move theirs, so they cast each commander once a game.
-
-*Done when:* the owner is asked once each time (graveyard, exile, hand or library), bots say yes, and tests cover two commanders dying together.
-
-### 2. Replays and bug reports (M)
+### 1. Replays and bug reports (M)
 
 Saves are snapshots, not the action list `DESIGN.md` describes, so a bug seen on game night can't be replayed. Start with a **Report a problem** button that saves the current state, the last 50 actions and a note. Full replays can follow.
 
