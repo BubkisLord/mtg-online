@@ -93,6 +93,8 @@ npm run win-rate -- krenko edgar --games 50 --seed 2     # also --mode 1v1|comma
 npm run win-rate -- red-aggro wu-control --game 12       # just game 12 of those, with its log
 ```
 
+`npm run coverage -- played` lists the cards you still play by hand, those in your most played decks first.
+
 The same seed gives the same games until the cards, bots or rules change.
 
 ## Custom sets
