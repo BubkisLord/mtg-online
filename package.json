@@ -13,6 +13,7 @@
     "baselines": "node scripts/import-baselines.mjs",
     "library": "node scripts/import-baselines.mjs && node scripts/import-precons.mjs --picks decks/precon-picks.txt",
     "coverage": "node scripts/script-coverage.mjs",
+    "backup": "node scripts/backup.mjs",
     "bot-games": "node scripts/bot-games.mjs"
   },
   "dependencies": {

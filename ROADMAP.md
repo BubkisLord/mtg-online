@@ -26,12 +26,6 @@ Listed so nobody starts them twice.
 
 ## Now: make game night safe
 
-### 1. Back up `data/` (S)
-
-`DESIGN.md` promises a nightly zip with 14 copies kept. There is no backup code, so one bad disk loses every account, deck and record.
-
-*Done when:* backups run nightly and at server start, old ones are pruned, and a restore has been tested. Leave out card data and art, which can be downloaded again.
-
 ### 2. Undo (M)
 
 `DESIGN.md` describes `Z` to take back a misclick and **Request undo** for sandbox actions. Neither exists. The engine already snapshots the game before every action to roll back refused moves, which is a good base.

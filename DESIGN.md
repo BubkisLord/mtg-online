@@ -618,7 +618,7 @@ The game runs on one PC with port-forwarding, which puts it on the open internet
 
 **HTTPS (recommended).** A free dynamic-DNS name plus a Let's Encrypt certificate (Caddy in front of Node does both automatically) means passwords never cross the internet in plain text. Without it, the game still works over plain HTTP, but set it up before sharing the address.
 
-**Backups.** The `data/` folder is zipped nightly into `backups/`, and the last 14 copies are kept. Custom sets and decks are the only things that can't be re-downloaded, and they're small.
+**Backups.** The `data/` folder is zipped nightly into `backups/` (or `backupDir` in the config), and the last 14 copies are kept (`server/backup.js`; restoring: README). Custom sets and decks are the only things that can't be re-downloaded, and they're small.
 
 **Updates.** The host runs `git pull && npm install && npm start`. Games in progress are saved per turn, so a restart costs at most one turn of play.
 
@@ -973,6 +973,7 @@ Simplifications, for now: attack triggers resolve before blockers are declared (
 - [x] Bots obey forced and forbidden attacks (Territorial Hellkite, Champions of Minas Tirith), aim a discounted spell at a target that earns the discount, and cast their commanders. A forced attack on a player you gave up attacking is no longer required.
 - [x] Partner commanders (`public/partners.js`, `test/partners.test.js`): which cards pair, both in the deck checker and the deckbuilder ("Find a second commander"); a tax for each commander.
 - [x] Best of three (`server/game/match.js`, `test/match.test.js`): a 1v1 house rule. First to two; sideboarding in the waiting room between games, private to each player; the loser chooses to play or draw; saved between games.
+- [x] Nightly backups of `data/`, 14 kept, with a tested restore (`server/backup.js`, `test/backup.test.js`).
 
 *Learning (game-night feedback, 14 Dec 2026)*
 

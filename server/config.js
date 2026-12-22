@@ -22,6 +22,8 @@ export function cleanConfig(raw = {}) {
     port: Number(raw.port) || 3000,
     host: String(raw.host || '0.0.0.0'),
     hosts,
+    // where the nightly backups go: another disk or a synced folder is safest. Beside data/ unless set.
+    backupDir: raw.backupDir ? path.resolve(ROOT, String(raw.backupDir)) : process.env.MTG_DATA ? path.join(DATA_DIR, 'backups') : path.join(ROOT, 'backups'),
     scryfall: { autoRefresh: raw.scryfall?.autoRefresh !== false },
   };
 }

@@ -21,6 +21,22 @@ and the host can force a refresh from the tavern.
 To add one official precon without the bulk download, open the deck library and press **Official decks**: it browses
 every deck MTGJSON lists and imports the one you pick (fetching any cards the index lacks from Scryfall).
 
+## Backups
+
+The server zips accounts, decks, profiles and saved games into `backups/` every night at 4 am (or when it next starts, if
+the PC was off) and keeps the last 14. Card data and art are left out: they download again.
+
+**`backups/` is on the same disk as the game, so it doesn't survive that disk failing.** Point it at another drive or a
+synced folder in `config.json`: `"backupDir": "D:/mtg-backups"`.
+
+```bash
+npm run backup                       # one now
+npm run backup -- list
+npm run backup -- restore            # the newest; or name one. Stop the server first.
+```
+
+A restore keeps what was there before in a `before-restore-….zip` beside the backups.
+
 ## Layout
 
 | Path | What |

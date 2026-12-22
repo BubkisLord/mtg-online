@@ -1,5 +1,6 @@
 node_modules/
 data/
+backups/
 config.json
 .DS_Store
 .claude/worktrees/

@@ -29,6 +29,7 @@ const withSleeve = (deck, p) => {
 };
 import { makeApi } from './api.js';
 import { saveGame, loadGame, loadAllGames, deleteGame, inProgress } from './games-store.js';
+import { startBackups } from './backup.js';
 import { syncLibrary } from './decks/library-sync.js';
 import { practiceDecks, practiceDeck, setupLesson, lessonFirst, setupTutorial } from './practice.js';
 import { TUTORIAL } from '../public/guide-data.js';
@@ -679,6 +680,7 @@ setTimeout(maybeRefresh, 2000).unref();
 setInterval(maybeRefresh, 12 * 3600 * 1000).unref();
 
 server.listen(PORT, HOST, () => {
+  startBackups({ dataDir: DATA_DIR, dir: config.backupDir });
   const ifaces = Object.values(os.networkInterfaces()).flat().filter((i) => i && i.family === 'IPv4' && !i.internal).map((i) => i.address);
   console.log(`MTG table listening on http://localhost:${PORT}  (${db.size} cards indexed, ${auth.players.length} accounts)`);
   for (const ip of ifaces) console.log(`  LAN: http://${ip}:${PORT}`);
