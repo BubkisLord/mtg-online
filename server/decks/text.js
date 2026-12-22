@@ -11,7 +11,7 @@ const HEADERS = {
 const LINE_RE = /^(\d+)\s*[xX]?\s+(.+?)\s*$/;
 const TAIL_RE = /\s+(?:\(([A-Za-z0-9]{2,6})\)|\[([A-Za-z0-9]{2,6})\])(?:\s+([A-Za-z0-9★-]+))?(?:\s+\*[A-Z]+\*)*\s*$|\s+\*[A-Z]+\*\s*$/;
 
-export function parseDeckText(text) {
+export function parseDeckText(text, { maxQty = 250 } = {}) {
   const out = { name: null, main: [], sideboard: [], commander: [], errors: [] };
   let section = 'main', usedHeaders = false, blankAfterCards = false;
   const lines = String(text ?? '').replace(/\r/g, '').split('\n');
@@ -31,7 +31,7 @@ export function parseDeckText(text) {
     const qty = m ? Number(m[1]) : 1;
     let name = (m ? m[2] : line).replace(TAIL_RE, '').replace(/\s+\*CMDR\*$/i, '').trim();
     const isCmdr = /\*CMDR\*/i.test(line);
-    if (!name || qty < 1 || qty > 250) { out.errors.push({ line: i + 1, text: raw.trim(), reason: 'not a card line' }); return; }
+    if (!name || qty < 1 || qty > maxQty) { out.errors.push({ line: i + 1, text: raw.trim(), reason: 'not a card line' }); return; }
     name = name.replace(/\s*\/\/?\s*/g, (s) => (s.includes('//') ? ' // ' : s)); // "Fire//Ice" -> "Fire // Ice"
     out[isCmdr ? 'commander' : into].push({ name, qty });
   });

@@ -5,6 +5,9 @@ import { readPlays, playsOf, mostPlayed } from './deck-plays-store.js';
 import { listDeckObjects, summary, getDeck, saveDeck, saveCosmetics, deleteDeck, DeckError } from './decks-store.js';
 import { printsOf } from './scryfall/prints.js';
 import { readSleeve, saveSleeve, readArt, saveArt } from './profiles-store.js';
+import { readCollection, saveCollection, addToCollection } from './collection-store.js';
+import { parseCollection, resolveCollection } from './decks/collection-text.js';
+import { alwaysOwned, ownedOf } from '../public/owned.js';
 import { shelfOf } from './decks/shelves.js';
 import { parseDeckText, resolveDeck, exportDeckText } from './decks/text.js';
 import { checkDeck, cleanDeck } from './decks/format.js';
@@ -64,7 +67,9 @@ function deckForClient(d, who) {
     if (!me && req.method !== 'GET') throw new HttpError(403, 'Spectators can only look');
     if (req.method === 'GET' && !id) {
       const plays = readPlays(); // people's plays per deck (deck-plays-store.js), so the library can sort by them
-      return json(res, 200, listDeckObjects().map((d) => ({ ...librarySummary(d), mine: !!me && d.owner === me, shelf: shelfOf(d, me), plays: plays.decks[d.id]?.plays || 0, wins: plays.decks[d.id]?.wins || 0 })));
+      const owned = me ? readCollection(me).cards : {};
+      const have = Object.keys(owned).length ? (d) => { const o = ownedOf(d, owned, (ref) => db.get(ref)); return { owned: { have: o.have, total: o.total } }; } : () => ({});
+      return json(res, 200, listDeckObjects().map((d) => ({ ...librarySummary(d), ...have(d), mine: !!me && d.owner === me, shelf: shelfOf(d, me), plays: plays.decks[d.id]?.plays || 0, wins: plays.decks[d.id]?.wins || 0 })));
     }
     if (req.method === 'GET' && id === 'most-played') { // ?limit=20&bots=1&mode=commander: decks ranked by plays
       const q = url.searchParams;
@@ -142,7 +147,7 @@ function deckForClient(d, who) {
     return cards.map((c, i) => [score(c), i, c]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((x) => x[2]);
   }
 
-  function cardsApi(req, res, url) {
+  function cardsApi(req, res, url, who) {
     const rest = url.pathname.slice('/api/cards'.length).replace(/^\//, '');
     if (!rest && url.searchParams.has('ids')) { // a batch of cards by id (the deckbuilder's deck list)
       const ids = url.searchParams.get('ids').split(',').filter(Boolean).slice(0, 300);
@@ -151,7 +156,13 @@ function deckForClient(d, who) {
     if (!rest) {
       const q = url.searchParams.get('q') || '';
       const limit = Math.max(1, Math.min(200, Math.floor(Number(url.searchParams.get('limit'))) || 60)); // a negative limit would slice off the end, not cap
-      return json(res, 200, { count: db.size, cards: rankSearch(db.search(q, { limit: 4000 }), q).slice(0, limit).map(publicCard) });
+      let only = null;
+      if (url.searchParams.get('owned') === '1') { // the cards this player owns
+        const owned = who.player ? readCollection(who.player.id).cards : {};
+        only = (c) => !!owned[c.id] || (!c.token && alwaysOwned(c));
+      }
+      const found = db.search(q, { limit: only ? 1e6 : 4000, only });
+      return json(res, 200, { count: db.size, found: found.length, cards: rankSearch(found, q).slice(0, limit).map(publicCard) });
     }
     if (rest === 'random') { // one random card matching a search (the tavern's decorative hand)
       const pool = db.search(url.searchParams.get('q') || '', { limit: 1e6 }).filter((c) => !c.faces?.length || c.layout === 'transform' || c.layout === 'modal_dfc');
@@ -168,6 +179,34 @@ function deckForClient(d, who) {
   }
   
   
+  // The cards a player owns, by name: the collection dialog lists them, the deckbuilder counts them.
+  const collectionOut = (c) => {
+    const cards = Object.entries(c.cards).map(([card, qty]) => ({ card, qty, name: db.get(card)?.name || card })).sort((a, b) => a.name.localeCompare(b.name));
+    return { cards, unique: cards.length, total: cards.reduce((s, x) => s + x.qty, 0), updatedAt: c.updatedAt };
+  };
+  async function collectionApi(req, res, who) {
+    const me = who.player?.id;
+    if (req.method === 'GET') return json(res, 200, collectionOut(readCollection(me)));
+    if (!me) throw new HttpError(403, 'Spectators can only look');
+    if (req.method === 'POST') { // { text, mode: 'add' | 'replace', allowUnknown }
+      const body = await readBody(req, 12 * 1024 * 1024); // a CSV of a big collection runs to megabytes
+      const parsed = parseCollection(body?.text);
+      const r = resolveCollection(parsed, db);
+      if (!Object.keys(r.cards).length) throw new DeckError(db.size ? 'No cards found in that list' : 'The card index is empty: run the Scryfall import first');
+      const skipped = [...r.unknown, ...parsed.errors.map((e) => `Line ${e.line}: ${e.text}`)];
+      if (skipped.length && !body?.allowUnknown) return json(res, 422, { error: `${skipped.length} line${skipped.length === 1 ? '' : 's'} not recognised`, unknown: skipped.slice(0, 200), found: Object.values(r.cards).reduce((s, n) => s + n, 0) });
+      const added = Object.values(r.cards).reduce((s, n) => s + n, 0);
+      return json(res, 200, { ...collectionOut(body?.mode === 'replace' ? saveCollection(me, r.cards) : addToCollection(me, r.cards)), added });
+    }
+    if (req.method === 'PUT') { // { card, qty }: how many of one card
+      const { card, qty } = (await readBody(req)) || {};
+      if (!db.get(card) || !Number.isInteger(qty) || qty < 0) throw new HttpError(400, 'Which card, and how many?');
+      return json(res, 200, collectionOut(saveCollection(me, { ...readCollection(me).cards, [card]: qty })));
+    }
+    if (req.method === 'DELETE') return json(res, 200, collectionOut(saveCollection(me, {})));
+    throw new HttpError(405, 'Method not allowed');
+  }
+
 return async function api(req, res, url, who, token) {
     db = getDb();
     const p = url.pathname;
@@ -177,6 +216,7 @@ return async function api(req, res, url, who, token) {
       if (req.method === 'PUT') { const b = await readBody(req); return json(res, 200, { art: saveArt(who.player.id, b?.card, b?.print || null) }); }
       return json(res, 200, { art: readArt(who.player.id) });
     }
+    if (p === '/api/me/collection') return collectionApi(req, res, who);
     if (p === '/api/me/sleeve' && req.method === 'PUT') { // the default sleeve for decks that don't pick one
       if (!who.player) throw new HttpError(403, 'Spectators have no sleeve');
       return json(res, 200, { sleeve: saveSleeve(who.player.id, (await readBody(req))?.sleeve) });
@@ -189,7 +229,7 @@ return async function api(req, res, url, who, token) {
         .map((g) => ({ code: g.game.code, phase: g.game.phase, mode: g.game.options.mode, players: g.game.players.map((x) => x.name), you: mine(g) })));
     }
     if (p === '/api/decks' || p.startsWith('/api/decks/')) return decksApi(req, res, url, who);
-    if (p === '/api/cards' || p.startsWith('/api/cards/')) return cardsApi(req, res, url);
+    if (p === '/api/cards' || p.startsWith('/api/cards/')) return cardsApi(req, res, url, who);
     if (p === '/api/official' || p.startsWith('/api/official/')) return officialApi(req, res, url, who);
     if (p === '/api/symbols') return serveFile(res, scryPaths(DATA_DIR).symbols);
     if (p.startsWith('/api/profile/')) { // a player with no finished games yet gets an empty record

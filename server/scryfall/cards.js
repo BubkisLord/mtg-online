@@ -38,11 +38,13 @@ export class CardDB {
   get(id) { return this.byId.get(id) || null; }
   named(name) { const k = normName(name); return this.byName.get(k) || this.byFace.get(k) || null; }
 
-  search(q, { limit = 60 } = {}) {
+  // only: a test each card must also pass (the cards a player owns); with it, an empty search lists them all
+  search(q, { limit = 60, only = null } = {}) {
     const terms = parseQuery(q);
-    if (!terms.length) return [];
+    if (!terms.length && !only) return [];
     const out = [];
     for (const c of this.cards) {
+      if (only && !only(c)) continue;
       if (c.token && !terms.some((t) => t.key === 'is' && t.value === 'token')) continue;
       if (terms.every((t) => t.neg !== matches(c, t))) { out.push(c); if (out.length >= limit) break; }
     }

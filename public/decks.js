@@ -7,6 +7,8 @@
 import { raise } from './top-layer.js';
 import { esc, icon, avatar, pips, sym, dialog, COLOUR_NAME } from './settings.js';
 import { renderCard, symbolsHTML } from './card-frame.js';
+import { alwaysOwned, ownedOf } from './owned.js';
+import { initCollection, loadCollection, openCollection, ownedMap, hasCollection } from './collection.js';
 import { canCommand, canPair, pairing, wantsPartner } from './partners.js';
 
 const $ = (id) => document.getElementById(id);
@@ -27,9 +29,17 @@ const playerName = (id) => ctx.ME.players?.find((p) => p.id === id)?.name || id;
 
 export function initDecks(c) {
   ctx = c;
+  initCollection({ ...c, onCollectionChanged });
   buildLibrary();
   buildBuilder();
   addEventListener('keydown', onKey);
+}
+
+// The collection dialog changed something: redraw whichever screen is open.
+function onCollectionChanged() {
+  if (!hasCollection()) B.ownedOnly = false;
+  refreshDecks().catch(() => {});
+  if (!$('builder').classList.contains('hidden')) { renderDeckList(); search(); }
 }
 
 export async function refreshDecks() {
@@ -144,6 +154,7 @@ function buildLibrary() {
       <div class="appbar-title"><h1>Deck library</h1><span class="muted small ui" id="libCount"></span></div>
       <span class="spacer"></span>
       <button class="btn" id="libOfficial" title="Browse every official precon and import one in a click">${icon('library')}Official decks</button>
+      <button class="btn" id="libCollection" title="The cards you own">${icon('cards')}Collection</button>
       <button class="btn" id="libImport">${icon('upload')}Import a list</button>
       <button class="btn primary" id="libNew">${icon('plus')}New deck</button>
       <button class="icon-btn gear" id="libGear" aria-label="Settings" title="Settings">${icon('gear')}</button>
@@ -162,6 +173,7 @@ function buildLibrary() {
   $('libGear').onclick = () => import('./settings.js').then((m) => m.openSettings());
   $('libNew').onclick = () => openBuilder(null);
   $('libImport').onclick = () => importDialog();
+  $('libCollection').onclick = openCollection;
   $('libOfficial').onclick = () => ctx.openOfficial?.();
   $('libSearch').oninput = () => { lib.q = $('libSearch').value.trim().toLowerCase(); renderLibrary(); };
   for (const b of $('decks').querySelectorAll('[data-colour]')) b.onclick = () => {
@@ -225,7 +237,7 @@ function renderLibrary() {
       <span class="art"${d.keyCard ? ` style="background-image:url('/art/${encodeURIComponent(d.keyCard)}.jpg')"` : ''}>
         <span class="tag">${d.format === 'commander' ? 'Commander' : 'Constructed'}</span>
         ${pips(d.identity)}
-        <span class="count num">${d.cards} cards</span>
+        <span class="count num"${d.owned ? ` title="You own ${d.owned.have} of its ${d.owned.total} cards"` : ''}>${d.owned ? `${d.owned.have} of ${d.owned.total} owned` : `${d.cards} cards`}</span>
       </span>
       <span class="info">
         <span class="nm">${esc(d.name)}</span>
@@ -386,7 +398,7 @@ function exportDialog() {
 }
 
 // ================================================================ builder
-const B = { id: null, deck: null, mine: true, owner: null, dirty: false, check: null, played: null, q: '', colours: new Set(), type: null, mv: null, cmdOnly: false, pairing: false, results: [] };
+const B = { id: null, deck: null, mine: true, owner: null, dirty: false, check: null, played: null, q: '', colours: new Set(), type: null, mv: null, cmdOnly: false, ownedOnly: false, pairing: false, results: [] };
 const blankDeck = () => ({ name: 'Untitled deck', format: 'constructed', commander: null, main: [], sideboard: [], tags: [] });
 
 function buildBuilder() {
@@ -413,6 +425,7 @@ function buildBuilder() {
         <div class="b-search-head">
           <div class="b-query">
             <div class="search">${icon('search')}<input id="bq" class="input" placeholder='Search cards: a name, or t:creature c:g mv<=3 o:"draw a card"' spellcheck="false" autocomplete="off" aria-label="Search cards"></div>
+            <button class="chip" data-owned aria-pressed="false" title="Only cards you own">${icon('check')}Owned</button>
             <button class="chip cmd-only" data-cmd aria-pressed="false" title="Only cards that can be your commander">${icon('crown')}Commanders</button>
             <div style="position:relative"><button class="btn" id="bHelp" aria-expanded="false">${icon('help')}Syntax</button></div>
           </div>
@@ -464,6 +477,7 @@ function buildBuilder() {
   for (const b of $('bChips').querySelectorAll('[data-c]')) b.onclick = () => { const c = b.dataset.c; if (B.colours.has(c)) B.colours.delete(c); else B.colours.add(c); search(); };
   for (const b of $('bChips').querySelectorAll('[data-t]')) b.onclick = () => { B.type = B.type === b.dataset.t ? null : b.dataset.t; search(); };
   for (const b of $('bChips').querySelectorAll('[data-mv]')) b.onclick = () => { B.mv = B.mv === b.dataset.mv ? null : b.dataset.mv; search(); };
+  $('builder').querySelector('[data-owned]').onclick = () => { if (!hasCollection()) return openCollection(); B.ownedOnly = !B.ownedOnly; search(); }; // nothing imported yet: that comes first
   $('builder').querySelector('.b-query [data-cmd]').onclick = () => { B.cmdOnly = !B.cmdOnly; search(); };
 }
 
@@ -504,7 +518,7 @@ export async function openBuilder(id) {
   }
   renderBuilderChrome();
   $('bList').innerHTML = `<div class="loading" style="height:200px"><span class="spin"></span></div>`;
-  await loadCards([...B.deck.main.map((e) => e.card), ...B.deck.sideboard.map((e) => e.card), B.deck.commander, B.deck.partner].filter(Boolean));
+  await Promise.all([loadCollection(), loadCards([...B.deck.main.map((e) => e.card), ...B.deck.sideboard.map((e) => e.card), B.deck.commander, B.deck.partner].filter(Boolean))]);
   renderDeckList();
   search();
   if (!id) setTimeout(() => $('bq').focus(), 50);
@@ -590,9 +604,10 @@ async function search() {
   for (const b of $('bChips').querySelectorAll('[data-mv]')) press(b, B.mv === b.dataset.mv);
   const cmdChip = $('builder').querySelector('.b-query [data-cmd]');
   cmdChip.classList.toggle('on', B.cmdOnly); cmdChip.setAttribute('aria-pressed', String(B.cmdOnly));
+  press($('builder').querySelector('[data-owned]'), B.ownedOnly);
   const q = buildQuery();
   const box = $('bResults');
-  const typed = $('bq').value.trim() || B.colours.size || B.type || B.mv || B.cmdOnly || pairingUp();
+  const typed = $('bq').value.trim() || B.colours.size || B.type || B.mv || B.cmdOnly || B.ownedOnly || pairingUp();
   if (!typed) {
     const ex = ['t:creature c:g mv<=2', 'o:"draw a card" c:u', 't:instant c:r', B.deck.format === 'commander' ? 'is:commander c:wb' : 'k:flying c:w', 't:land o:"add {"'];
     box.innerHTML = `<div class="hint empty" style="padding:70px 20px">${icon('search')}<span style="font-size:19px;color:var(--text-2)">Search every card</span><span>Type a name, use the chips above, or try one of these:</span><div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;font-style:normal">${ex.map((x) => `<button class="chip" data-ex="${esc(x)}"><code>${esc(x)}</code></button>`).join('')}</div></div>`;
@@ -602,12 +617,13 @@ async function search() {
   }
   const seq = ++searchSeq;
   let res;
-  try { res = await ctx.api(`/api/cards?q=${encodeURIComponent(q)}&limit=90`); } catch (e) { box.innerHTML = `<div class="hint empty">${esc(e.message)}</div>`; return; }
+  try { res = await ctx.api(`/api/cards?q=${encodeURIComponent(q)}&limit=90${B.ownedOnly ? '&owned=1' : ''}`); } catch (e) { box.innerHTML = `<div class="hint empty">${esc(e.message)}</div>`; return; }
   if (seq !== searchSeq) return;
+  B.more = B.ownedOnly ? res.found - res.cards.length : 0;
   B.results = res.cards.map(remember);
   if (pairingUp()) B.results = B.results.filter((c) => canPair(known.get(B.deck.commander), c));
   if (!res.count) { box.innerHTML = `<div class="hint empty">No card data yet: the host needs to update it from the tavern.</div>`; return; }
-  if (!B.results.length) { box.innerHTML = `<div class="hint empty" style="padding:60px 20px">${icon('search')}<span>No cards match <code style="color:var(--brass-hi)">${esc(q)}</code></span></div>`; return; }
+  if (!B.results.length) { box.innerHTML = `<div class="hint empty" style="padding:60px 20px">${icon('search')}<span>${B.ownedOnly ? 'You own no cards that match' : 'No cards match'} <code style="color:var(--brass-hi)">${esc(q)}</code></span></div>`; return; }
   renderResults();
 }
 
@@ -628,6 +644,8 @@ function renderResults() {
     wrap.append(el);
     const n = counts.get(c.id), sb = side.get(c.id);
     if (n || sb) wrap.insertAdjacentHTML('beforeend', `<span class="in-deck${n ? '' : ' side-only'}" title="${[n && `${n} in the deck`, sb && `${sb} in the sideboard`].filter(Boolean).join(', ')}">${c.id === B.deck.commander || c.id === B.deck.partner ? icon('crown') : n || ''}${sb ? `<small>+${sb}</small>` : ''}</span>`);
+    const own = alwaysOwned(c) ? 0 : ownedMap()[c.id];
+    if (own) wrap.insertAdjacentHTML('beforeend', `<span class="own" title="You own ${own}">Own ${own}</span>`);
     wrap.insertAdjacentHTML('beforeend', `<div class="r-actions"><button class="btn sm primary" data-add aria-label="Add ${esc(c.name)} to the deck">${icon('plus')}Add</button>${isCmd ? (lead && !B.deck.partner && canPair(lead, c) ? `<button class="btn sm" data-partner aria-label="Make ${esc(c.name)} the second commander" title="Commands the deck together with ${esc(lead.name)}">${icon('crown')}Partner</button>` : canCommand(c) ? `<button class="btn sm" data-cmd aria-label="Make ${esc(c.name)} the commander">${icon('crown')}Commander</button>` : '') : `<button class="btn sm" data-side aria-label="Add ${esc(c.name)} to the sideboard" title="Add to the sideboard">${icon('swap')}Side</button>`}</div>`);
     wrap.onclick = (e) => { hideHover(); if (e.target.closest('[data-cmd]')) setCommander(c); else if (e.target.closest('[data-partner]')) setPartner(c); else if (e.target.closest('[data-side]')) add(c, 1, 'side'); else add(c); };
     wrap.onmouseenter = () => hoverCard(wrap, c.id);
@@ -635,6 +653,7 @@ function renderResults() {
     frag.append(wrap);
   }
   box.replaceChildren(frag);
+  if (B.more > 0) box.insertAdjacentHTML('beforeend', `<p class="muted small more">${B.more.toLocaleString()} more that you own: narrow the search to see them.</p>`);
 }
 
 // ---------------------------------------------------------------- deck edits
@@ -721,13 +740,14 @@ function renderDeckList(flash = null, flashZone = 'main') {
   const target = cmdFmt ? 100 : 60;
   $('bCount').innerHTML = `<b class="${cmdFmt ? (total === 100 ? 'ok' : total > 100 ? 'over' : '') : total >= 60 ? 'ok' : ''}">${total}</b> / ${target}${cmdFmt ? '' : '+'}`;
   $('bCount').title = cmdFmt ? 'Commander decks have exactly 100 cards, commanders included' : 'Constructed decks have at least 60 cards';
+  const short = new Map(hasCollection() ? ownedOf(d, ownedMap(), (r) => known.get(r)).missing.map((m) => [m.card, m.qty]) : []);
   const line = (e, zone) => {
     const c = known.get(e.card);
     const nm = esc(c?.name || e.name || e.card);
     return `<div class="card-line" data-line="${esc(e.card)}" data-zone="${zone}">
       <span class="qty"><button data-dec aria-label="One fewer ${nm}">−</button><b>${e.qty}</b><button data-inc aria-label="One more ${nm}">+</button></span>
       <span class="nm${c ? '' : ' unknown'}" data-card-ref="${esc(e.card)}" title="${c ? '' : 'Not in the card index'}">${nm}</span>
-      <span class="cost">${c ? symbolsHTML(frontCost(c)) : ''}</span>
+      <span class="cost">${short.has(e.card) ? `<small class="short" title="You own ${ownedMap()[e.card] || 0}; this deck needs ${short.get(e.card)} more">own ${ownedMap()[e.card] || 0}</small>` : ''}${c ? symbolsHTML(frontCost(c)) : ''}</span>
       ${cmdFmt && zone === 'main' ? '' : `<button class="swap" data-swap title="${zone === 'side' ? 'Move one to the deck' : 'Move one to the sideboard'}" aria-label="${zone === 'side' ? `Move one ${nm} to the deck` : `Move one ${nm} to the sideboard`}">${icon('swap')}</button>`}
     </div>`;
   };
@@ -847,10 +867,26 @@ function renderStats() {
       <span class="bar"><i style="width:${total ? (full / total) * 100 : 0}%"></i></span>
       <p>${full || partial ? `<b>${full} of ${total}</b> cards fully automated${partial ? `, ${partial} partly` : ''}. The rest play in the sandbox, by hand.` : total ? 'No card in this deck is scripted yet: every card plays in the sandbox, by hand.' : 'Scripted cards play themselves; the rest play in the sandbox, by hand.'}</p>
     </div>${byHandList(byHand)}</div>
+    ${collectionSection()}
     ${playedSection()}
     ${checks}`;
   $('bStats').querySelector('.by-hand')?.addEventListener('toggle', (ev) => { B.byHandOpen = ev.target.open; });
+  const miss = $('bStats').querySelector('.missing');
+  miss?.addEventListener('toggle', () => { B.missingOpen = miss.open; });
+  const copy = $('bStats').querySelector('[data-copy-missing]');
+  if (copy) copy.onclick = () => navigator.clipboard.writeText(copy.dataset.copyMissing).then(() => ctx.toast('List copied', 'ok'), () => ctx.toast('The browser didn’t allow copying', 'error'));
   if (!B.check) scheduleCheck();
+}
+
+// How much of the deck you own, and what is missing (nothing until you've imported a collection).
+function collectionSection() {
+  if (!hasCollection()) return '';
+  const o = ownedOf(B.deck, ownedMap(), (r) => known.get(r));
+  const n = o.missing.reduce((s, m) => s + m.qty, 0);
+  return `<div class="stats-sec"><h3>Collection</h3><div class="auto-meter">
+      <span class="bar"><i style="width:${o.total ? (o.have / o.total) * 100 : 0}%"></i></span>
+      <p>You own <b>${o.have} of ${o.total}</b> cards${o.sideTotal ? `, and ${o.sideHave} of ${o.sideTotal} in the sideboard` : ''}.</p>
+    </div>${n ? `<details class="by-hand missing"${B.missingOpen ? ' open' : ''}><summary>${n} missing</summary><ul class="by-hand-list">${o.missing.map((m) => `<li><span class="q num">${m.qty}</span><span class="nm">${esc(m.name)}</span></li>`).join('')}</ul><button class="btn sm" data-copy-missing="${esc(o.missing.map((m) => `${m.qty} ${m.name}`).join('\n'))}">${icon('copy')}Copy this list</button></details>` : ''}</div>`;
 }
 
 // How this deck has done at the table (server/deck-plays-store.js): games started with it, wins, the

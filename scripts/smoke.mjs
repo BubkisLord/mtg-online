@@ -117,6 +117,27 @@ try {
   await step('log in', async () => { ann = shown = await player('ann'); bob = await player('bob'); });
   await step('deck library', async () => { await ann.click('#decksBtn'); await ann.getByText('Smoke Duel').first().waitFor(); });
   await step('deckbuilder', async () => { await ann.getByText('Smoke Duel').first().click(); await ann.fill('#bq', 'bears'); await ann.locator('.result').first().waitFor(); });
+  await step('collection', async () => {
+    await ann.locator('[data-owned]').click(); // nothing imported yet: it opens the import
+    await ann.locator('#colFile').setInputFiles({ name: 'cards.csv', mimeType: 'text/csv', buffer: Buffer.from('Count,Name\n4,Grizzly Bears\n1,"Lightning Bolt"\n2,No Such Card\n') });
+    if (SHOTS) await ann.screenshot({ path: path.join(SHOTS, 'collection-file.png') });
+    await ann.click('#colGo');
+    await ann.locator('.col-dlg .unknown-list', { hasText: 'No Such Card' }).waitFor();
+    if (SHOTS) await ann.screenshot({ path: path.join(SHOTS, 'collection-unknown.png') });
+    await ann.click('#colAnyway');
+    const bolt = ann.locator('.col-row', { hasText: 'Lightning Bolt' });
+    await bolt.locator('[data-step="1"]').click(); await bolt.locator('[data-step="1"]').click();
+    await bolt.locator('b', { hasText: '3' }).waitFor();
+    if (SHOTS) await ann.screenshot({ path: path.join(SHOTS, 'collection-cards.png') });
+    await ann.keyboard.press('Escape');
+    await ann.locator('#bStats', { hasText: 'You own 47 of 60 cards' }).waitFor();
+    await ann.locator('.card-line', { hasText: 'Lightning Bolt' }).locator('.short', { hasText: 'own 3' }).waitFor();
+    await ann.fill('#bq', ''); await ann.locator('[data-owned]').click();
+    await ann.locator('.result .own', { hasText: 'Own 4' }).waitFor();
+    if (SHOTS) await ann.screenshot({ path: path.join(SHOTS, 'collection-owned.png') });
+    await ann.locator('.missing summary').click();
+  });
+  await step('decks you own', async () => { await ann.click('#bBack'); await ann.locator('[data-deck=smoke-duel]', { hasText: '47 of 60 owned' }).waitFor(); if (SHOTS) await ann.waitForTimeout(500); });
   await step('rules wiki', async () => { await home(ann); await ann.keyboard.press('Control+k'); await ann.getByText('What do you want to look up?').waitFor(); await ann.keyboard.press('Escape'); });
   await step('settings', async () => { await ann.locator('button:visible[aria-label*="ettings"]').first().click(); await ann.locator('dialog[open]').waitFor(); await ann.keyboard.press('Escape'); await ann.locator('dialog[open]').waitFor({ state: 'detached' }); });
   await step('waiting room', async () => {

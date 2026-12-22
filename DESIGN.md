@@ -488,7 +488,7 @@ Decks are built in a workshop grown from Clank's deck editor. There are three wa
 4. It adds basic lands split by colour pips, plus any dual lands that match.
 5. The result opens in the editor for tweaking, and **Reroll** keeps locked cards.
 
-**Collection mode.** Import what you own, either a CSV from a collection app or a text list. Search can then be limited to cards you own, the generator can be limited to them, and owned counts show on every card.
+**Collection mode.** Import what you own (**Collection** in the library), either a CSV from a collection app or a text list. Search can then be limited to cards you own, the generator can be limited to them, and owned counts show on every card.
 
 **Commander decks** get a commander slot in the editor, and the stats panel checks the 100-card count, singleton and colour identity as you build.
 
@@ -985,6 +985,7 @@ Simplifications, for now: attack triggers resolve before blockers are declared (
 - [x] The lobby remembers (`readLobby` in `server/profiles-store.js`): a new table starts from the host's last mode, house rules and seats. A setting that no longer fits is left at its default.
 - [x] "Always yes" (`answerAlways` in `server/game/stack.js`): a tick on a card's "you may" question answers it yes for the rest of that game. **Ask me again** on your own name plate takes it back. Only you can see it.
 - [x] **Always ask about “you may”** (Settings, off by default; `p.askMay` in `server/game/effects.js resolveScripted`, `test/ask-may.test.js`): a "you may" with nothing to choose is asked as it resolves instead of just happening.
+- [x] Collection (22 Dec 2026, `test/collection.test.js`): each player imports the cards they own, from a collection app's CSV or a text list (`server/decks/collection-text.js`), added to what they have or replacing it, and can change counts by hand. Saved per account in `data/collections/`. The library shows how much of each deck they own; the deckbuilder shows owned counts, marks and lists what a deck is missing, and **Owned** keeps search to their cards. The five basic lands always count as owned.
 - [x] Results screen (`server/game/tally.js`): **Swap decks** and **Details** (best cards and each player's numbers): two players trade, more pass to the left.
 - [x] Player stats (`server/stats.js`, `public/stats.js`): cards, counterspells, rivals, streaks, bests and achievements, from every finished game that isn't practice.
 - [x] The three switches that did nothing (`test/switches.test.js`): **Auto-pay mana** off asks which sources pay for every spell, ability and Counter (a click on a pile of lands takes the next one); **Auto-order triggers** off asks a player with two or more different triggers which happens first (`askOrder` in `server/game/triggers.js`); **Sandbox for unscripted cards** off allows only decks the table runs in full, sideboard included in a best of three. Nothing is done by hand in those games (decided 22 Dec 2026; `server/game/by-hand.js`): the server refuses every by-hand action and the table doesn't offer it, Adjust damage and the "anyway" options included. A card that does the wrong thing there is a bug, for Report a problem. The nightly bot games run this way.

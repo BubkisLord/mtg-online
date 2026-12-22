@@ -28,16 +28,15 @@ Listed so nobody starts them twice.
 
 ### Better deckbuilding
 
-1. **Collection (M).** Import the cards you own from a CSV or text list, show owned counts, and filter search to them. It can also show which baseline-deck cards you own.
-2. **Generate a deck (L).** Pick colours, a play style and an optional theme; get a legal deck in the editor; lock cards and reroll. It can keep to your collection, so it comes after item 1.
+1. **Generate a deck (L).** Pick colours, a play style and an optional theme; get a legal deck in the editor; lock cards and reroll. It can keep to your collection.
     *Done when* 50 generated decks are all legal and each finishes a bot game.
 
 ### Watching and checking
 
-3. **Replay viewer (M).** Problem reports already replay a game exactly from its last few turns. Keep the whole game and step through it on the table.
-4. **Win-rate reports (M).** One command that plays two decks 200 times and prints the result. Useful for tuning decks now, and M4's balance help needs it.
-5. **Play the tutorials automatically (S).** Tests win every short tutorial in the engine, but on screen they are only opened. Have the smoke test click through each one and the Tutorial.
-6. **Bring `DESIGN.md` up to date (S).** It says saved games are a list of actions and that the server sends only changes; the game keeps snapshots and sends the full state. Mitchell decides wherever the design, not the code, should win.
+2. **Replay viewer (M).** Problem reports already replay a game exactly from its last few turns. Keep the whole game and step through it on the table.
+3. **Win-rate reports (M).** One command that plays two decks 200 times and prints the result. Useful for tuning decks now, and M4's balance help needs it.
+4. **Play the tutorials automatically (S).** Tests win every short tutorial in the engine, but on screen they are only opened. Have the smoke test click through each one and the Tutorial.
+5. **Bring `DESIGN.md` up to date (S).** It says saved games are a list of actions and that the server sends only changes; the game keeps snapshots and sends the full state. Mitchell decides wherever the design, not the code, should win.
 
 ## Then: M4, custom cards (L)
 
@@ -47,7 +46,7 @@ The biggest missing feature, and the reason for the Star Wars deck. Build it in 
 2. **Card editor:** a form with a live card preview and art upload. Uploads need the safety rules in `DESIGN.md` from the start (images only, 5 MB, re-encoded, SVG icons cleaned); none exist yet.
 3. **Automatic rules:** run the existing drafter on the card's text and show which lines run by themselves.
 4. **Approval:** per deck version, with Reviews working and the "Approved decks only" lobby switch back (hidden until then).
-5. **Balance help:** power hints, version history and a 200-game sim report against the baselines (item 4).
+5. **Balance help:** power hints, version history and a 200-game sim report against the baselines (item 3).
 
 *Gate:* a custom set, approved by all three of you, played on a game night.
 

@@ -674,6 +674,22 @@ dialog.dlg.off-dlg { width: min(1040px, 100vw - 32px); }
 .result .in-deck svg { width: 13px; height: 13px; }
 .result .in-deck small { font: 600 10.5px/1 var(--font-ui); margin-left: 2px; opacity: .8; }
 .result .in-deck.side-only { background: var(--bg-4); color: var(--text-2); border: 1px solid var(--line-3); }
+.result .own { position: absolute; z-index: 2; bottom: -9px; left: 50%; translate: -50% 0; height: 22px; padding: 0 8px; display: grid; place-items: center; border-radius: var(--r-pill); background: var(--bg-1); border: 1px solid var(--line-3); color: var(--text-2); font: 600 11px/1 var(--font-ui); }
+.b-results .more { grid-column: 1 / -1; }
+.card-line .short { font: 500 11.5px/1 var(--font-ui); color: var(--warn); margin-right: 5px; white-space: nowrap; }
+.missing .btn { margin-top: 10px; }
+.col-dlg .seg { justify-self: start; }
+.col-dlg [data-pane] { display: grid; gap: 14px; }
+.col-dlg [data-pane].hidden { display: none; }
+.col-list { height: min(420px, 46vh); overflow: auto; }
+.col-row { display: grid; grid-template-columns: minmax(0, 1fr) auto 3.2em auto; align-items: center; gap: 6px; padding: 2px 4px; border-radius: 7px; }
+.col-row:hover { background: rgba(255, 235, 200, .05); }
+.col-row .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.col-row b { text-align: center; }
+.col-row.none { opacity: .5; }
+.col-file { display: flex; align-items: center; gap: 12px; }
+.col-file input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.col-file .btn:focus-within { box-shadow: var(--sh-focus); }
 .result .r-actions .btn.primary { background: linear-gradient(180deg, #e2c27e, #b48b40); }
 
 .b-side { min-height: 0; display: grid; grid-template-columns: 360px 300px; gap: 16px; }
