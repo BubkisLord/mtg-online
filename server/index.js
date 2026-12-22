@@ -305,7 +305,7 @@ function detach(ws) {
       if (p && entry.game.phase === 'playing') setTimeout(() => { if (!p.connected && games.get(entry.game.code) === entry && entry.sockets.size) broadcast(entry); }, AWAY_MS + 500).unref();
     }
   }
-  if (entry.game.phase === 'lobby' && !entry.sockets.has(ws.playerId)) entry.game.removePlayer(ws.playerId);
+  if (entry.game.phase === 'lobby' && !inProgress(entry.game) && !entry.sockets.has(ws.playerId)) entry.game.removePlayer(ws.playerId);
   entry.lastActivity = Date.now();
   broadcast(entry);
   closeIfEmpty(entry);
@@ -476,7 +476,7 @@ wss.on('connection', (ws, req) => {
           if (p && p.account && p.account !== who.player?.id) p = null; // a seat token works only for the account that sat there
           p ||= who.player ? entry.game.players.find((x) => x.account === who.player.id) : null; // your seat, from another tab
           // A full lobby (four seats) can still be watched.
-          const full = !p && entry.game.phase === 'lobby' && entry.game.players.length >= entry.game.seatLimit();
+          const full = !p && entry.game.phase === 'lobby' && (inProgress(entry.game) || entry.game.players.length >= entry.game.seatLimit()); // a match keeps its seats
           if (!p && (msg.spectate || who.spectator || kicked || full || entry.game.phase !== 'lobby')) {
             if (!anyoneHere(entry) && !entry.waiting) throw new GameError('Everyone has left that game');
             attachSpectator(ws, entry, full && !msg.spectate ? 'That table is full: you are watching it' : null);
@@ -566,7 +566,8 @@ wss.on('connection', (ws, req) => {
           const away = entry.game.players.filter((p) => !p.bot && !p.connected);
           if (away.length) throw new GameError(`${away.map((p) => p.name).join(' and ')} ${away.length === 1 ? 'is' : 'are'} not at the table: wait for them, or remove them`);
           const decks = {};
-          for (const p of entry.game.players) {
+          // Between the games of a match the lists are the match's own (match.js): sideboarded, whatever the library says now.
+          for (const p of inProgress(entry.game) ? [] : entry.game.players) {
             const deck = p.deck && findDeck(p.deck);
             if (!deck) throw new GameError(`${p.name}'s deck is gone: pick another`);
             // Checked again: the deck may have been edited, or the mode changed, since it was picked (a rematch keeps decks).
@@ -607,8 +608,8 @@ wss.on('connection', (ws, req) => {
             if (me?.account && !me.bot && ['mine', 'theirs', 'full', 'skip'].some((k) => k in msg.action)) saveStops(me.account, stopsOf(me));
           }
           if (`${game.phase}:${game.turn?.number}` !== before) { // a new turn, game over, or a rematch
-            if (game.phase === 'lobby') deleteGame(game.code); else persist(entry);
-          }
+            if (game.phase === 'lobby' && !inProgress(game)) deleteGame(game.code); else persist(entry);
+          } else if (game.phase === 'lobby') { if (inProgress(game)) persist(entry); else deleteGame(game.code); } // sideboarding, or the match called off
           broadcast(entry);
           break;
         }

@@ -5,12 +5,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DATA_DIR } from './config.js';
 import { Game, SAVE_SCHEMA } from './game/engine.js';
+import { matchLive } from './game/match.js';
 
 const dir = () => path.join(process.env.MTG_DATA || DATA_DIR, 'games');
 const CODE_RE = /^[A-Z0-9]{1,8}$/;
 const file = (code) => path.join(dir(), `${code}.json`);
 const STALE_MS = 14 * 24 * 3600 * 1000; // an abandoned save is dropped after two weeks
-export const inProgress = (game) => game.phase === 'mulligan' || game.phase === 'playing';
+// (between the games of a match counts: it is saved, and its seats are kept)
+export const inProgress = (game) => game.phase === 'mulligan' || game.phase === 'playing' || matchLive(game);
 // Saves from before this generation are dropped unread (14 Dec 2026: every game started before the
 // empty-game clean-up went, once). Bump it to clear all saved games again.
 export const GAMES_GEN = 2;

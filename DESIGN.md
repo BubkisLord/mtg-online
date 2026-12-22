@@ -289,7 +289,7 @@ The host picks a mode in the waiting room. A mode is a small settings object, so
 | Mulligan | London (draw 7, bottom 1 per mulligan) | London | London, first one free |
 | Extra rules | none | turn order random; a player who loses leaves the game with their cards | command zone, commander tax, 21 commander damage |
 
-**Commander in v1.** The engine handles Commander's extra rules automatically: the command zone; commander tax (2 more mana for each earlier cast from the command zone); the owner's choice to send the commander to the command zone instead of the graveyard, exile, hand or library; losing to 21 combat damage from one commander; and deck checks for exactly 100 cards, singleton and colour identity. Partner commanders are sandbox-only at first.
+**Commander in v1.** The engine handles Commander's extra rules automatically: the command zone; commander tax (2 more mana for each earlier cast from the command zone); the owner's choice to send the commander to the command zone instead of the graveyard, exile, hand or library; losing to 21 combat damage from one commander; and deck checks for exactly 100 cards, singleton and colour identity. Two commanders (Partner, Partner with, Friends forever and the like, Background, Doctor's companion) each have their own tax and damage count.
 
 **Best of three** is a 1v1 option. Between games, the loser chooses who plays first, and the score shows in the corner.
 
@@ -966,6 +966,13 @@ Simplifications, for now: attack triggers resolve before blockers are declared (
 - [x] In its right-click preview: "Now 8/8 · flying (gained)" and an Effects list, one row per effect, the source a link that opens that card, keywords linked to the glossary.
 - [x] Emblems: a gold medallion chip per emblem on the player's plate, named for the card that made it (×2 for two the same; dashed for an effect that only lasts a while); click it to read the emblem as a card with its source's art. When a player gets one it shows large with its text, then flies to their plate.
 - [x] An ability gained or lost on the battlefield floats off the card (+Flying, −Hexproof) and the new icon pops.
+
+*Checks, partners and matches (22 Dec 2026)*
+
+- [x] GitHub checks: every push runs all tests, and 60 random-deck bot games run nightly (`scripts/bot-games.mjs`). Work merges into `master` only when green (CLAUDE.md, Merging).
+- [x] Bots obey forced and forbidden attacks (Territorial Hellkite, Champions of Minas Tirith), aim a discounted spell at a target that earns the discount, and cast their commanders. A forced attack on a player you gave up attacking is no longer required.
+- [x] Partner commanders (`public/partners.js`, `test/partners.test.js`): which cards pair, both in the deck checker and the deckbuilder ("Find a second commander"); a tax for each commander.
+- [x] Best of three (`server/game/match.js`, `test/match.test.js`): a 1v1 house rule. First to two; sideboarding in the waiting room between games, private to each player; the loser chooses to play or draw; saved between games.
 
 *Learning (game-night feedback, 14 Dec 2026)*
 

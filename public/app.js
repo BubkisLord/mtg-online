@@ -571,6 +571,7 @@ function legalDecks() {
 
 function renderWaiting() {
   const m = state.mode, o = state.options, host = isHost();
+  const match = liveMatch();
   $('waitCode').textContent = state.code;
   $('waitMode').textContent = m.name;
   $('shareLink').textContent = `${location.origin}/?game=${state.code}`;
@@ -587,14 +588,15 @@ function renderWaiting() {
     const d = p.deck && deckById(p.deck);
     seatsHtml.push(`<div class="seat${p.id === me ? ' you' : ''}${p.ready ? ' ready' : ''}">
       ${p.id === me ? '<span class="tag brass you-tag">You</span>' : ''}
+      ${match ? `<span class="tag brass match-wins" title="Games won in this match">${match.wins[p.id] || 0}</span>` : ''}
       ${host && p.id !== me ? `<button class="icon-btn kick" data-kick="${esc(p.id)}" title="Remove ${esc(p.name)} from the table" aria-label="Remove ${esc(p.name)}">${icon('x')}</button>` : ''}
       ${avatar(p.name, { cls: 'lg', dot: p.connected ? 'on' : 'away', key: p.account || p.name })}
       <div class="seat-name">${p.id === (state.host ?? state.players[0]?.id) ? `<span title="Host">${icon('crown')}</span>` : ''}<span>${esc(p.name)}</span></div>
       ${p.bot ? '<span class="tag bot-tag" title="Played by the server: lands, creatures, attacks, blocks and counters">Bot</span>' : ''}
-      ${p.bot && host
+      ${p.bot && host && !match
     ? `<div class="seat-bot-pick"><select class="seat-bot-deck" data-bot-deck="${esc(p.id)}" aria-label="${esc(p.name)}'s deck">${(legalDecks().some((x) => x.id === p.deck) ? [] : [{ id: '', name: 'No legal deck' }]).concat(legalDecks()).map((x) => `<option value="${esc(x.id)}"${x.id === p.deck ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select><button class="icon-btn die-btn" data-bot-reroll="${esc(p.id)}" title="Reroll: another random deck legal in ${esc(m.name)}" aria-label="Reroll ${esc(p.name)}'s deck">${icon('dice')}</button></div>`
     : `<div class="seat-deck${p.deckName ? '' : ' none'}">${p.deckName ? esc(p.deckName) : p.connected ? (p.id === me ? 'Pick a deck below' : 'Choosing a deck…') : 'Away'}</div>`}
-      ${p.bot ? botPersona(p, host) : ''}
+      ${p.bot ? botPersona(p, host && !match) : ''}
       ${p.bot ? botDeckWarning(p.deck) : ''}
       ${d ? pips(d.identity) : '<span class="pips-gap"></span>'}
       <div class="seat-state">${p.ready ? `<span class="tag ok">${icon('check').replace('<svg', '<svg style="width:12px;height:12px;margin-right:4px"')}Ready</span>` : `<span class="tag">${p.connected ? 'Not ready' : 'Disconnected'}</span>`}</div>
@@ -602,7 +604,7 @@ function renderWaiting() {
   }
   // the + tile is a narrow column on the right, spanning every row, so it never wraps out of sight
   const seatTiles = seatsHtml.length, cols = Math.min(4, seatTiles), rows = Math.ceil(seatTiles / cols);
-  const canAdd = host && n < m.maxPlayers;
+  const canAdd = host && !match && n < m.maxPlayers;
   if (canAdd) seatsHtml.push(`<button class="seat add-seat" style="grid-column: ${cols + 1}; grid-row: 1 / span ${rows}" data-add-seat title="Add a seat (up to ${m.maxPlayers})">${icon('plus')}<span class="seat-open-t">Add a seat</span><span class="muted small">${n} of ${m.maxPlayers}</span></button>`);
   $('seats').style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))${canAdd ? ' 88px' : ''}`;
   $('seats').innerHTML = seatsHtml.join('');
@@ -618,21 +620,22 @@ function renderWaiting() {
   };
   for (const b of $('seats').querySelectorAll('[data-kick]')) b.onclick = async () => {
     const p = state.players.find((x) => x.id === b.dataset.kick);
-    if (p?.bot || await askConfirm(`${p?.name || 'They'} will be removed from this table and can't rejoin it.`, { title: 'Remove player?', ok: 'Remove', danger: true })) send({ type: 'kick', playerId: b.dataset.kick });
+    if (p?.bot || await askConfirm(`${p?.name || 'They'} will be removed from this table and can't rejoin it.`, { title: match ? 'Remove player and end the match?' : 'Remove player?', ok: 'Remove', danger: true })) send({ type: 'kick', playerId: b.dataset.kick });
   };
 
   // mode and house rules (only rebuilt when they change, so a slider isn't reset mid-drag)
   $('hostOnly').classList.toggle('hidden', host);
-  const sig = JSON.stringify([o, host]);
+  const sig = JSON.stringify([o, host, !!match]);
   if ($('houseRules').dataset.sig !== sig) {
     $('houseRules').dataset.sig = sig;
-    $('modeCards').innerHTML = Object.values(STATIC.modes).map((x) => `<button class="mode-card${x.id === o.mode ? ' on' : ''}" data-mode="${x.id}" ${host ? '' : 'disabled'} aria-pressed="${x.id === o.mode}"><b class="mode-name">${esc(x.name)}</b><span class="players">${playersRange(x)} players</span><span>${esc(MODE_BLURB[x.id] || '')}</span></button>`).join('');
+    $('modeCards').innerHTML = Object.values(STATIC.modes).map((x) => `<button class="mode-card${x.id === o.mode ? ' on' : ''}" data-mode="${x.id}" ${host && !match ? '' : 'disabled'} aria-pressed="${x.id === o.mode}"><b class="mode-name">${esc(x.name)}</b><span class="players">${playersRange(x)} players</span><span>${esc(MODE_BLURB[x.id] || '')}</span></button>`).join('');
     const howto = { '1v1': ['tutorial:basics', 'New to Magic? How to play'], ffa: ['tutorial:ffa', 'How free-for-all differs from a duel'], commander: ['tutorial:commander', 'How Commander works'] }[o.mode];
     $('modeHowto').classList.toggle('hidden', !howto);
     if (howto) { $('modeHowto').dataset.wiki = howto[0]; $('modeHowto').textContent = howto[1]; }
     for (const b of $('modeCards').querySelectorAll('[data-mode]')) b.onclick = () => { if (b.dataset.mode !== o.mode) send({ type: 'option', key: 'mode', value: b.dataset.mode }); };
-    const dis = host ? '' : 'disabled';
-    $('houseRules').innerHTML = `
+    const dis = host && !match ? '' : 'disabled';
+    $('houseRules').innerHTML = `${m.maxPlayers === 2 ? `
+      <div class="rule-row"><span class="t">Best of three</span>${sw('bestOf', o.bestOf === 3, dis)}<span class="d">First to two wins. Sideboard between games; the loser chooses who plays first.</span></div>` : ''}
       <div class="rule-row"><span class="t">Response window</span><span class="val num" id="rwVal">${o.responseWindow} s</span>
         <input class="range" type="range" min="2" max="8" step="1" value="${o.responseWindow}" id="rwRange" ${dis} aria-label="Response window in seconds">
         <span class="d">How long everyone else gets to respond to a spell. Closes early when all pass.</span></div>
@@ -645,16 +648,95 @@ function renderWaiting() {
     fill();
     rw.oninput = () => { $('rwVal').textContent = `${rw.value} s`; fill(); };
     rw.onchange = () => send({ type: 'option', key: 'responseWindow', value: Number(rw.value) });
-    for (const c of $('houseRules').querySelectorAll('input[data-opt]')) c.onchange = () => send({ type: 'option', key: c.dataset.opt, value: c.dataset.opt === 'triggerWindows' ? (c.checked ? 'always' : 'canRespond') : c.checked });
+    for (const c of $('houseRules').querySelectorAll('input[data-opt]')) c.onchange = () => send({ type: 'option', key: c.dataset.opt, value: c.dataset.opt === 'bestOf' ? (c.checked ? 3 : 1) : c.dataset.opt === 'triggerWindows' ? (c.checked ? 'always' : 'canRespond') : c.checked });
   }
 
-  renderDeckChoices();
+  document.querySelector('.deck-pick').classList.toggle('in-match', !!match);
+  if (match) renderSideboarding(match); else { $('deckPickTitle').textContent = 'Your deck'; side = null; renderDeckChoices(); }
   renderFoot();
 }
+
 const sw = (key, on, dis) => `<label class="switch"><input type="checkbox" data-opt="${key}" ${on ? 'checked' : ''} ${dis}><span class="track"></span></label>`;
 
+// ---------------------------------------------------------------- between the games of a match (server/game/match.js)
+const liveMatch = () => (state?.match && !state.match.over && state.phase === 'lobby' ? state.match : null);
+let side = null; // my unsent list, while it is short of a legal deck: { key, main: Map(card -> qty) }
+const sumQty = (l) => l.reduce((n, e) => n + e.qty, 0);
+
+async function renderSideboarding(match) {
+  const game = match.games.length + 1, p = mine();
+  const nameOf = (id) => (id === me ? 'You' : state.players.find((x) => x.id === id)?.name || 'They');
+  const score = state.players.map((x) => match.wins[x.id] || 0).join('–');
+  $('deckPickTitle').textContent = `Game ${game} of the match`;
+  $('deckCount').textContent = `Best of ${match.bestOf} · ${score}`;
+  const box = $('deckChoices'), info = $('deckPreview');
+  delete box.dataset.sig; previewFor = undefined;
+
+  // who plays first
+  const first = match.choice === 'draw' ? state.players.find((x) => x.id !== match.chooser)?.id : match.chooser;
+  const choose = match.chooser === me;
+  info.innerHTML = `<div class="match-first"><h3>Who plays first</h3>
+      ${choose ? `<p>You lost the last game, so you choose.</p><div class="seg" role="radiogroup" aria-label="Play or draw">${[['play', 'Play first'], ['draw', 'Draw first']].map(([v, l]) => `<button type="button" role="radio" aria-checked="${match.choice === v}" class="${match.choice === v ? 'on' : ''}" data-first="${v}">${l}</button>`).join('')}</div>`
+    : `<p>${esc(nameOf(match.chooser))} lost the last game and chooses.</p>`}
+      <p class="muted small">${first === me ? 'You play first and skip your first draw.' : `${esc(nameOf(first))} plays first and skips the first draw.`}</p>
+      ${p ? '<button class="btn sm ghost" id="endMatch">End the match</button>' : ''}</div>`;
+  for (const b of info.querySelectorAll('[data-first]')) b.onclick = () => { if (b.dataset.first !== match.choice) act({ type: 'chooseFirst', choice: b.dataset.first }); };
+  if (match.games.at(-1)?.winner == null && choose) info.querySelector('p').textContent = 'The last game was a draw, so you choose again.';
+  else if (match.games.at(-1)?.winner == null) info.querySelector('p').textContent = `The last game was a draw: ${nameOf(match.chooser)} chooses again.`;
+  const end = info.querySelector('#endMatch');
+  if (end) end.onclick = async () => { if (await askConfirm(`The score is ${score}. Nobody wins the match, and you can both change decks.`, { title: 'End the match?', ok: 'End match', danger: true })) act({ type: 'endMatch' }); };
+
+  if (!match.main) { box.innerHTML = `<div class="empty">${icon('eye')}<span>The players are sideboarding for game ${game}.</span></div>`; return; }
+  const pool = new Map();
+  for (const e of [...match.registered.main, ...match.registered.sideboard]) { const x = pool.get(e.card); if (x) x.qty += e.qty; else pool.set(e.card, { ...e }); }
+  const key = `${state.code}:${game}`;
+  const server = new Map(match.main.map((e) => [e.card, e.qty]));
+  if (side?.key !== key) side = null; // a new game: start from what the server has
+  const list = side?.main || server;
+  const cards = new Map(await Promise.all([...pool.keys()].map(async (ref) => [ref, await cardData(ref)])));
+  if (liveMatch() !== match) return; // a newer state came in meanwhile, and draws itself
+  const inMain = (ref) => list.get(ref) || 0;
+  const order = [...pool.values()].sort((x, y) => (cards.get(x.card)?.mv ?? 99) - (cards.get(y.card)?.mv ?? 99) || (cards.get(x.card)?.name || x.name || '').localeCompare(cards.get(y.card)?.name || y.name || ''));
+  const mainN = [...list.values()].reduce((a, b) => a + b, 0), sideN = sumQty(order) - mainN;
+  const min = state.mode.deckMin, bad = mainN < min ? `${min - mainN} more card${min - mainN === 1 ? '' : 's'} needed` : sideN > match.sideMax ? `Sideboard over ${match.sideMax}` : '';
+  const row = (e, zone) => {
+    const n = zone === 'main' ? inMain(e.card) : e.qty - inMain(e.card), nm = esc(cards.get(e.card)?.name || e.name || e.card);
+    return n ? `<button type="button" class="side-row" data-move="${esc(e.card)}" data-zone="${zone}" title="${zone === 'main' ? 'Move one to the sideboard' : 'Move one into the deck'}" aria-label="${n} ${nm}: ${zone === 'main' ? 'move one to the sideboard' : 'move one into the deck'}"><b>${n}</b><span data-card-ref="${esc(e.card)}">${nm}</span>${icon('swap')}</button>` : '';
+  };
+  const keep = [...box.querySelectorAll('.side-list')].map((x) => x.scrollTop);
+  const isLand = (e) => /\bLand\b/.test(cards.get(e.card)?.type || '');
+  const changed = order.some((e) => inMain(e.card) !== (match.registered.main.find((x) => x.card === e.card)?.qty || 0));
+  box.innerHTML = `<div class="side-cols">
+      <section><h3>Deck <span class="${mainN < min ? 'bad' : ''}">${mainN}</span></h3><div class="side-list">${[...order.filter((e) => !isLand(e)), ...order.filter(isLand)].map((e) => row(e, 'main')).join('')}</div></section>
+      <section><h3>Sideboard <span class="${sideN > match.sideMax ? 'bad' : ''}">${sideN}</span></h3><div class="side-list">${order.map((e) => row(e, 'side')).join('') || '<p class="muted small">This deck has no sideboard. Add one in the deckbuilder for your next match.</p>'}</div></section>
+    </div><div class="side-foot"><span class="${bad ? 'bad' : 'muted'}" role="status">${bad || 'Click a card to move one across.'}</span><button type="button" class="btn sm ghost" id="sideReset"${changed ? '' : ' disabled'}>Reset to the original deck</button></div>`;
+  box.querySelectorAll('.side-list').forEach((x, i) => { x.scrollTop = keep[i] || 0; });
+  const submit = (next) => {
+    const n = [...next.values()].reduce((a, b) => a + b, 0);
+    side = { key, main: next };
+    if (n >= min && sumQty(order) - n <= match.sideMax) act({ type: 'sideboard', main: [...next].map(([card, qty]) => ({ card, qty })) });
+    else if (p.ready) act({ type: 'ready', ready: false });
+    renderSideboarding(match); renderFoot();
+  };
+  for (const b of box.querySelectorAll('[data-move]')) b.onclick = () => {
+    const next = new Map(list), n = (next.get(b.dataset.move) || 0) + (b.dataset.zone === 'main' ? -1 : 1);
+    if (n > 0) next.set(b.dataset.move, n); else next.delete(b.dataset.move);
+    const again = `[data-move="${CSS.escape(b.dataset.move)}"][data-zone="${b.dataset.zone}"]`;
+    submit(next);
+    setTimeout(() => box.querySelector(again)?.focus(), 0);
+  };
+  box.querySelector('#sideReset').onclick = () => submit(new Map(match.registered.main.map((e) => [e.card, e.qty])));
+}
+// A list that isn't legal yet can't be readied: the server still has the last legal one.
+function sideboardProblem() {
+  const m = liveMatch();
+  if (!m?.main || !side) return '';
+  const n = [...side.main.values()].reduce((a, b) => a + b, 0), all = sumQty(m.registered.main) + sumQty(m.registered.sideboard);
+  return n < state.mode.deckMin ? `Your deck needs ${state.mode.deckMin} cards (it has ${n}).` : all - n > m.sideMax ? `Your sideboard holds ${m.sideMax} cards at most (it has ${all - n}).` : '';
+}
+
 function renderDeckChoices(force = false) {
-  if (!state) return;
+  if (!state || liveMatch()) return;
   const p = mine();
   const q = $('deckSearch').value.trim().toLowerCase();
   const all = legalDecks();
@@ -699,6 +781,7 @@ function renderDeckChoices(force = false) {
 
 let previewFor = null;
 async function renderDeckPreview(id) {
+  if (liveMatch()) return;
   const box = $('deckPreview');
   if (previewFor === id && box.childElementCount) return;
   previewFor = id;
@@ -738,6 +821,8 @@ function renderFoot() {
   else if (away.length) reason = `${names(away)} ${away.length === 1 ? 'is' : 'are'} not at the table. ${host ? 'Wait for them, or remove them.' : 'Waiting for them to come back.'}`;
   else if (noDeck.length) reason = `Waiting for ${names(noDeck)} to choose a deck.`;
   else if (notReady.length) reason = `Waiting for ${names(notReady)} to be ready.`;
+  const sideBad = sideboardProblem();
+  if (sideBad) reason = sideBad;
   const ok = !reason;
   $('waitStatus').className = `wait-status${ok ? ' ok' : ''}`;
   $('waitStatus').innerHTML = `${icon(ok ? 'ok' : 'info')}<span>${esc(ok ? (host ? 'Everyone is ready. Start when you like.' : 'Everyone is ready. Waiting for the host to start.') : reason)}</span>`;
@@ -745,8 +830,8 @@ function renderFoot() {
   if (p) {
     $('readyBtn').classList.toggle('on', !!p.ready);
     $('readyBtn').innerHTML = `<span class="box">${icon('check')}</span>${p.ready ? 'Ready' : 'Ready?'}`;
-    $('readyBtn').disabled = !p.deck;
-    $('readyBtn').title = p.deck ? (p.ready ? 'Click to stand down' : 'Tell the table you are ready') : 'Pick a deck first';
+    $('readyBtn').disabled = !p.deck || !!sideBad;
+    $('readyBtn').title = sideBad || (p.deck ? (p.ready ? 'Click to stand down' : 'Tell the table you are ready') : 'Pick a deck first');
     $('readyBtn').setAttribute('aria-pressed', String(!!p.ready));
   }
   $('startBtn').classList.toggle('hidden', !host);

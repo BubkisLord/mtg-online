@@ -1090,6 +1090,11 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     if (before && events.some((e) => e.type === 'turn')) staggerUntap(state);
     root.dataset.phase = state.phase;
     el.railhead.querySelector('.tb-tn-code').textContent = state.code || '';
+    // in a best-of-three match the game and the score (mine first) stand where "Table" does
+    const mt = state.match, tk = el.railhead.querySelector('.tb-tn-k');
+    const byMe = mt ? [...state.players].sort((x, y) => (y.id === ctx.me) - (x.id === ctx.me)) : [];
+    tk.textContent = mt ? `G${mt.games.length + (state.phase === 'ended' ? 0 : 1)} ${byMe.map((p) => mt.wins[p.id] || 0).join('–')}` : 'Table';
+    tk.title = mt ? `Best of ${mt.bestOf}, game ${mt.games.length + (state.phase === 'ended' ? 0 : 1)}: ${byMe.map((p) => `${p.name} ${mt.wins[p.id] || 0}`).join(', ')}` : '';
     root.classList.toggle('spectator', !ctx.me);
 
     // opponent seats

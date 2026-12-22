@@ -13,6 +13,7 @@ import { playerLeaves, setStops, defaultStops } from './turns.js';
 import { STACK, syncStack, tickStack, resolveTop } from './stack.js';
 import { choose, activate } from './triggers.js';
 import { cascadeChose } from './cascade.js';
+import { matchLive, beginMatch, matchFirst, sideboard, chooseFirst, endMatch } from './match.js';
 
 // Actions that wait while anyone has a choice open (the sandbox's by-hand tools don't).
 const WAIT_FOR_CHOICE = new Set(['cast', 'activate', 'pass', 'hold', 'nextStep', 'endTurn', 'attack', 'declareAttackers', 'block', 'declareBlockers', 'combatDamage', 'discardToHand']);
@@ -34,6 +35,7 @@ const DEFAULT_OPTIONS = {
   triggerWindows: 'always', // 'always' (uniform, leaks nothing) or 'canRespond' (faster, leaks a little)
   sandbox: true,           // false: scripted cards only (needed for bots)
   approvedOnly: true,      // only approved decks, unless everyone ticks "allow unapproved"
+  bestOf: 1,               // 3: a best-of-three match with sideboarding (match.js), 1v1 only
   seats: null,             // seats at the table (slots), set by the host; null: the mode's default
 };
 
@@ -60,6 +62,7 @@ export class Game {
     this.practice = false; // a practice game against a bot, with the coach's tips (index.js 'practice')
     this.lesson = null; // a lesson game's id (public/lesson-data.js): a set-up board, see server/practice.js
     this.tutorial = false; // the guided Tutorial game (public/guide-data.js, server/practice.js setupTutorial)
+    this.match = null; // a best-of-three match in progress (match.js)
     this.db = db;
     this.resetTable();
     this.events = [];
@@ -131,7 +134,7 @@ export class Game {
 
   // ---------- lobby ----------
   addPlayer(name, { bot = false, account = null } = {}) {
-    if (this.phase !== 'lobby') throw new GameError('The game has already started');
+    if (this.phase !== 'lobby' || matchLive(this)) throw new GameError('The game has already started');
     if (this.players.length >= 8) throw new GameError('The table is full (eight players)');
     const p = {
       id: `p${crypto.randomBytes(4).toString('hex')}`,
@@ -150,6 +153,7 @@ export class Game {
     const i = this.players.findIndex((p) => p.id === pid);
     if (i < 0) return;
     const [p] = this.players.splice(i, 1);
+    this.match = null; // a match is between these two
     if (this.hostId === pid) this.hostId = this.players[0]?.id || null;
     this.log(`${p.name} ${reason}.`);
   }
@@ -167,12 +171,19 @@ export class Game {
 
   setOption(key, value) {
     if (this.phase !== 'lobby') throw new GameError('Options are fixed once the game starts');
+    if (matchLive(this)) throw new GameError('Options are fixed until the match is over');
     switch (key) {
       case 'mode':
         if (!MODES[value]) throw new GameError('No such mode');
         this.options.mode = value;
+        if (MODES[value].maxPlayers !== 2) this.options.bestOf = 1;
         if (this.options.seats != null) this.options.seats = Math.min(MODES[value].maxPlayers, Math.max(MODES[value].minPlayers, this.options.seats, this.players.length));
         for (const p of this.players) p.ready = false; // a deck legal before may not be now
+        break;
+      case 'bestOf':
+        if (![1, 3].includes(value)) throw new GameError('A match is one game or best of three');
+        if (value === 3 && this.mode.maxPlayers !== 2) throw new GameError('Best of three is for 1v1');
+        this.options.bestOf = value;
         break;
       case 'responseWindow': {
         const n = Math.round(Number(value));
@@ -203,6 +214,7 @@ export class Game {
     const p = this.playerById(pid);
     if (!p) throw new GameError('Not in this game');
     if (this.phase !== 'lobby') throw new GameError('Decks are fixed once the game starts');
+    if (matchLive(this)) throw new GameError('Decks are fixed until the match is over');
     p.deck = deck?.id || null;
     p.deckName = deck?.name || null;
     p.ready = false;
@@ -228,6 +240,8 @@ export class Game {
     if (this.options.seats != null && this.players.length < this.options.seats) throw new GameError(`${this.options.seats - this.players.length} seat${this.options.seats - this.players.length === 1 ? ' is' : 's are'} still open: fill or remove them`);
     if (this.players.some((p) => !p.ready)) throw new GameError('Everyone must be ready');
     if (db) this.db = db;
+    if (this.options.bestOf > 1 && !matchLive(this)) beginMatch(this, decks);
+    if (matchLive(this)) { decks = this.match.decks; first = matchFirst(this) || first; } // sideboarded lists; the loser's choice
     this.resetTable();
     this.seed = randomSeed();
     this.rngState = this.seed;
@@ -245,6 +259,7 @@ export class Game {
       p.art = decks[p.id]?.cosmetics?.art || null;
     }
     this.phase = 'mulligan';
+    if (matchLive(this)) this.log(`Best of ${this.match.bestOf}: game ${this.match.games.length + 1}.`);
     this.log(`The game begins: ${m.name}. Seats: ${this.players.map((p) => p.name).join(', ')}.`);
     this.log(first === this.players[0].id ? `${this.players[0].name} plays first.` : this.players.length === 2
       ? `Coin flip: ${this.players[0].name} won the toss and plays first.`
@@ -323,9 +338,9 @@ export class Game {
 
   // Everything an action can change, deep-copied (the event log only grows, so a copy of the list is enough).
   snapshot() {
-    const { players, objects, zones, turn, combat, priority, phase, firstPlayer, winner, results, rngState, uidCounter, hostId, statsRecorded, choices, choiceSeq, trig, pendingTriggers } = this;
+    const { players, objects, zones, turn, combat, priority, phase, firstPlayer, winner, results, rngState, uidCounter, hostId, statsRecorded, choices, choiceSeq, trig, pendingTriggers, match } = this;
     return {
-      state: cloneState({ players, objects, zones, turn, combat, priority, phase, firstPlayer, winner, results, rngState, uidCounter, hostId, statsRecorded, choices, choiceSeq, trig, pendingTriggers }),
+      state: cloneState({ players, objects, zones, turn, combat, priority, phase, firstPlayer, winner, results, rngState, uidCounter, hostId, statsRecorded, choices, choiceSeq, trig, pendingTriggers, match }),
       events: [...this.events], eventSeq: this.eventSeq, chat: [...this.chat],
     };
   }
@@ -342,6 +357,9 @@ export class Game {
     switch (this.phase) {
       case 'lobby':
         if (type === 'ready') return this.setReady(p.id, action.ready);
+        if (type === 'sideboard') return sideboard(this, p, action);
+        if (type === 'chooseFirst') return chooseFirst(this, p, action);
+        if (type === 'endMatch') return endMatch(this, p);
         throw new GameError('The game has not started');
       case 'mulligan':
         if (p.lost) throw new GameError('You are out of this game');
@@ -370,14 +388,16 @@ export class Game {
 
   // Back to the waiting room with the same players and decks; ready to start again.
   rematch(p) {
+    const next = matchLive(this); // the match goes on: sideboard, then ready up
+    if (!next) this.match = null;
     this.phase = 'lobby';
     this.lesson = null; // a rematch of a lesson is a whole practice game
     this.tutorial = false; // …and so is a rematch of the Tutorial
     this.resetTable();
     // Only those still at the table stay ready: someone who left (or lost the connection) must come back
     // and ready up again, so the host can't start a game with an empty seat.
-    for (const x of this.players) Object.assign(x, freshPlayerState(this.mode.life), { ready: !!x.deck && (x.bot || x.connected) });
-    this.emit('rematch', { text: `${p.name} asked for a rematch: back to the table.` }, { by: p.id });
+    for (const x of this.players) Object.assign(x, freshPlayerState(this.mode.life), { ready: !!x.deck && (x.bot || (x.connected && !next)) });
+    this.emit('rematch', { text: next ? `${p.name} went on to game ${this.match.games.length + 1}: sideboard, then ready up.` : `${p.name} asked for a rematch: back to the table.` }, { by: p.id });
   }
 
   // A player who loses for a reason the table agrees on (not used by the sandbox itself).

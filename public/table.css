@@ -954,3 +954,5 @@
 .tb-emblemshow .cap { font: 600 13px/1.3 var(--tb-sans); color: #e8cd8c; letter-spacing: .03em; }
 .tb-emblemshow .cap b { color: var(--seat, #fff); }
 .tb-emblemshow .txt { font: 500 15px/1.4 var(--tb-serif, Georgia, serif); }
+
+.tb-res-match { margin: 0; font: 600 16px/1.4 var(--font-ui, sans-serif); color: var(--brass-hi, #e8cd8f); text-align: center; }

@@ -1,6 +1,7 @@
 // Turns and steps: whose turn it is, what each step does by itself (untap, draw, end-of-turn
 // cleanup), auto-pass through steps where nobody stops (DESIGN.md "Auto-pass rules"), and players
 // leaving the game.
+import { recordMatchGame } from './match.js';
 import { untapOthersSteps } from './abilities.js';
 import { GameError } from './errors.js';
 import { STEPS, drawCards, clearEndOfTurn, removeObject, moveObject, zoneList } from './zones.js';
@@ -558,4 +559,5 @@ export function gameOver(game, winner, reason) {
     players: game.players.map((p) => ({ id: p.id, name: p.name, deckName: p.deckName, life: p.life, poison: p.poison, lost: !!p.lost, conceded: !!p.conceded, lossReason: p.lossReason || null })),
   };
   game.emit('gameOver', { winner, text: winner ? `${game.playerName(winner)} wins the game.` : 'The game is over.' });
+  recordMatchGame(game, winner);
 }

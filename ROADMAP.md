@@ -2,7 +2,7 @@
 
 What to work on next, in order. `DESIGN.md` says how things should work and keeps the history of finished work; this file only looks forward. Remove an item when it lands, and record it in `DESIGN.md`.
 
-*Written 22 December 2026 from a review of `master` at `f9356f7`. Evidence: the code, the full test run (1,906 pass, 3 skipped), 90 bot games on the test-fixture cards, and a look at the main screens in Chromium.*
+*Written 22 December 2026 from a review of `master` at `f9356f7`; checks, partner commanders and best of three have landed since. Evidence: the code, the full test run (1,906 pass, 3 skipped), 90 bot games on the test-fixture cards, and a look at the main screens in Chromium.*
 
 **Size:** S = one sitting, M = a few sittings, L = a milestone of its own.
 
@@ -15,7 +15,7 @@ What to work on next, in order. `DESIGN.md` says how things should work and keep
 | M2 Core rules | Done |
 | M3 Scripting | Gate passed; card coverage keeps growing |
 | M4 Custom cards | **Not started.** Card editor and Reviews are "Soon" tiles |
-| M5 Bots and extras | Bots and saved games done; best of three and sim reports not started |
+| M5 Bots and extras | Bots, saved games and best of three done; sim reports not started |
 
 ## Already under way
 
@@ -26,13 +26,13 @@ Listed so nobody starts them twice.
 
 ## Now: make game night safe
 
-### 2. Back up `data/` (S)
+### 1. Back up `data/` (S)
 
 `DESIGN.md` promises a nightly zip with 14 copies kept. There is no backup code, so one bad disk loses every account, deck and record.
 
 *Done when:* backups run nightly and at server start, old ones are pruned, and a restore has been tested. Leave out card data and art, which can be downloaded again.
 
-### 3. Undo (M)
+### 2. Undo (M)
 
 `DESIGN.md` describes `Z` to take back a misclick and **Request undo** for sandbox actions. Neither exists. The engine already snapshots the game before every action to roll back refused moves, which is a good base.
 
@@ -41,14 +41,14 @@ Listed so nobody starts them twice.
 
 *Done when:* both work in 1v1 and Commander, and tests show an undo can't leak a drawn or revealed card.
 
-### 4. Finish the automatic checks (S)
+### 3. Finish the automatic checks (S)
 
 Tests on every push and nightly bot games are running (`.github/workflows/`). Still to add:
 
 - A small card fixture for the baseline decks. Two baseline tests skip when there is no card index, so GitHub's run misses them.
 - A browser smoke test: log in, open each screen, start a game against a bot, fail on page errors.
 
-### 5. Quick fixes (S each)
+### 4. Quick fixes (S each)
 
 - [ ] Every bot is tagged **Away** at the table: `table.js` shows it for any player not connected, and bots never are.
 - [ ] The right rail overflows at 1440×810, clipping Exile and End turn.
@@ -57,21 +57,15 @@ Tests on every push and nightly bot games are running (`.github/workflows/`). St
 - [ ] The results screen can draw a life graph, but the server never records life by turn.
 - [ ] "Approved decks only" is a lobby switch that does nothing. Hide it until M4.
 
-## Next: finish the promised modes
+## Next
 
-### 6. Partner commanders (M)
+### 5. Commanders return to the command zone (S)
 
-Decks accept a partner and both cards reach the command zone, but the deck checker calls them sandbox-only. Commander tax is one count per player (`commanderCasts`), so partners share it when each should have its own.
+When a commander dies or is exiled by the engine, its owner has to move it back by hand; only a manual move offers the choice. `DESIGN.md` says the game offers it. Bots never move theirs, so they cast each commander once a game.
 
-*Done when:* tax is counted per commander, pairings are checked (Partner, Partner with, Friends forever, Background), and a partner deck plays a full game.
+*Done when:* the owner is asked once each time (graveyard, exile, hand or library), bots say yes, and tests cover two commanders dying together.
 
-### 7. Best of three and sideboarding (M)
-
-Planned for 1v1, not started. Decks already store sideboards.
-
-*Done when:* a match keeps score, players can sideboard between games, and the loser chooses who goes first.
-
-### 8. Replays and bug reports (M)
+### 6. Replays and bug reports (M)
 
 Saves are snapshots, not the action list `DESIGN.md` describes, so a bug seen on game night can't be replayed. Start with a **Report a problem** button that saves the current state, the last 50 actions and a note. Full replays can follow.
 

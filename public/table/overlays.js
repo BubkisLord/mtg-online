@@ -272,11 +272,15 @@ function makeOverlays(ctx) {
     const sub = st.winner ? `${ctx.me && !win ? `${winner?.name} wins · ` : ''}Turn ${st.turn?.number ?? '?'}${modeName ? ` · ${modeName}` : ''}` : 'No one is left standing';
     const lifeHist = st.results?.life || st.results?.lifeHistory || null;
     const lost = ctx.me && st.winner && !win;
+    // a best-of-three match: the score, and the way on to its next game
+    const mt = st.match, score = mt ? st.players.map((p) => `${p.id === ctx.me ? 'You' : p.name} ${mt.wins[p.id] || 0}`).join(' · ') : '';
+    const matchLine = !mt ? null : mt.over ? `${mt.winner === ctx.me ? 'You win' : `${st.players.find((p) => p.id === mt.winner)?.name} wins`} the match · ${score}` : `Game ${mt.games.length} of the match · ${score}`;
     const el = h(`div.tb-results${win ? '.win' : ''}${lost ? '.loss' : ''}`, {},
       h('div.tb-res-inner', {},
         h('div.tb-res-crestwrap', {}, win && !ctx.settings.reduce ? h('div.tb-res-rays') : null, h('div.tb-res-crest', { html: win ? ICON.crown : ICON.sword })),
         h('h2.tb-res-title', { text: title }),
         h('p.tb-res-sub', { text: sub }),
+        matchLine ? h('p.tb-res-match', { text: matchLine }) : null,
         h('div.tb-res-players', {}, ...[...st.players].sort((a, b) => (b.id === st.winner) - (a.id === st.winner)).map((p) => h(`div.tb-res-p${p.id === st.winner ? '.winner' : ''}`, { style: { '--seat': playerColour(st, p.id) } },
           h('span.tb-res-mono', { text: initials(p.name) }),
           h('div.tb-res-who', {}, h('b', { text: p.id === ctx.me ? `${p.name} (you)` : p.name }), h('span', { text: p.deckName || '' })),
@@ -288,7 +292,7 @@ function makeOverlays(ctx) {
           h('button.tb-btn', { type: 'button', text: 'Back to lobby', on: { click: () => ctx.onLeave() } }),
           ...(ctx.me && st.lesson ? lessonButtons(st, win) // a lesson: on to the next one, or the same board again (app.js, data-lesson)
             : ctx.me && st.tutorial ? [h('button.tb-btn.primary.big', { type: 'button', 'data-tutorial': '', text: 'Play the tutorial again' })] // app.js, data-tutorial
-            : [ctx.me ? h('button.tb-btn.primary.big', { type: 'button', text: 'Rematch', on: { click: () => ctx.send({ type: 'rematch' }) } }) : null]))));
+            : [ctx.me ? h('button.tb-btn.primary.big', { type: 'button', text: !mt ? 'Rematch' : mt.over ? 'New match' : 'Next game', on: { click: () => ctx.send({ type: 'rematch' }) } }) : null]))));
     host.append(el);
     results = { el, sig };
     if (ctx.settings.duration) resultsEntrance(el, { win, lost, reduce: ctx.settings.reduce });
