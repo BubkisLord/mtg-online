@@ -1,6 +1,6 @@
 // Approval of decks with custom cards (DESIGN.md "Custom cards and approval"). One file per deck in data/approvals:
 //   { schema: 1, deck, version, submittedAt, reviewers: [account], verdicts: { [account]: { verdict: 'approve'|'changes', at, stamp, saw } },
-//     comments: [{ by, at, text, card?, version }] }
+//     comments: [{ by, at, text, card?, version }], sim?: { stamp, …report (sims.js) } }
 // A deck with no custom card needs none of this. Otherwise it is
 //   draft      not sent for review, or its list changed since: only its owner sees it in the library
 //   in-review  sent; somebody hasn't looked at it as it is now
@@ -48,7 +48,7 @@ export function approvalOf(deck, db, rec = undefined) {
   if (!customRefs(deck).length) return null;
   rec = rec === undefined ? read(deck.id) : rec;
   const stamp = stampOf(deck, db);
-  if (!rec || rec.version !== deck.version) return { status: 'draft', stamp, version: deck.version, sent: !!rec, reviewers: [] };
+  if (!rec || rec.version !== deck.version) return { status: 'draft', stamp, version: deck.version, sent: !!rec?.submittedAt, reviewers: [] };
   const reviewers = rec.reviewers.map((id) => { const v = rec.verdicts[id]; return { id, verdict: v?.stamp === stamp ? v.verdict : null, before: v && v.stamp !== stamp ? v.verdict : null }; });
   const status = reviewers.some((r) => r.verdict === 'changes') ? 'changes' : reviewers.every((r) => r.verdict === 'approve') ? 'approved' : 'in-review';
   return { status, stamp, version: deck.version, sent: true, reviewers };
@@ -94,7 +94,7 @@ export function reviewOf(deck, db, who) {
   const me = who.player?.id, mine = owns(deck, who), last = rec?.verdicts[me];
   return {
     ...a, mine, canReview: a.status !== 'draft' && a.reviewers.some((r) => r.id === me), submittedAt: rec?.submittedAt || null,
-    comments: rec?.comments || [], ...(last && last.stamp !== a.stamp && last.saw && { since: { verdict: last.verdict, at: last.at, ...changesSince(last.saw, snapshot(deck, db)) } }),
+    comments: rec?.comments || [], ...(rec?.sim?.stamp === a.stamp && { sim: rec.sim }), ...(last && last.stamp !== a.stamp && last.saw && { since: { verdict: last.verdict, at: last.at, ...changesSince(last.saw, snapshot(deck, db)) } }),
   };
 }
 
@@ -105,7 +105,7 @@ export function submit(deck, db, who, accounts) {
   if (gone.length) throw new ApprovalError(`${gone.join(', ')} ${gone.length === 1 ? 'is' : 'are'} missing: take ${gone.length === 1 ? 'it' : 'them'} out of the deck first`);
   const rec = read(deck.id);
   if (rec?.version === deck.version) throw new ApprovalError('This version is already with the others');
-  write({ schema: 1, deck: deck.id, version: deck.version, submittedAt: new Date().toISOString(), reviewers: accounts.map((a) => a.id).filter((id) => id !== who.player.id), verdicts: rec?.verdicts || {}, comments: rec?.comments || [] });
+  write({ schema: 1, deck: deck.id, version: deck.version, submittedAt: new Date().toISOString(), reviewers: accounts.map((a) => a.id).filter((id) => id !== who.player.id), verdicts: rec?.verdicts || {}, comments: rec?.comments || [], ...(rec?.sim && { sim: rec.sim }) });
 }
 
 // verdict: 'approve', 'changes', or none for a comment alone. stamp: the deck the reviewer was looking at.
@@ -126,6 +126,13 @@ export function review(deck, db, who, { verdict = null, stamp = null, text = '',
   } else if (!text) throw new ApprovalError('Write something first');
   if (text) rec.comments = [...rec.comments, { by: me, at: new Date().toISOString(), text, ...(card && { card }), version: deck.version, stamp: a.stamp, ...(verdict && { verdict }) }].slice(-MAX_COMMENTS);
   write(rec);
+}
+
+// A sim report, kept while the deck is as it was when the games began.
+export function saveSim(deck, db, stamp, report) {
+  if (approvalOf(deck, db)?.stamp !== stamp) return false;
+  write({ schema: 1, deck: deck.id, version: 0, reviewers: [], verdicts: {}, comments: [], ...read(deck.id), sim: { stamp, ...report } });
+  return true;
 }
 
 // Back to a draft; what was said stays.

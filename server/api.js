@@ -13,10 +13,12 @@ import { steer, AiError } from './decks/generate-ai.js';
 import { shelfOf } from './decks/shelves.js';
 import { parseDeckText, resolveDeck, exportDeckText } from './decks/text.js';
 import { checkDeck, cleanDeck } from './decks/format.js';
+import { makeSims } from './sims.js';
+import { powerHints } from './cards/power-hints.js';
 import { publicCard } from './scryfall/cards.js';
 import { makeSetsApi } from './sets-api.js';
-import { approvalFor, reviewOf, submit, review, withdraw, forgetApproval, customRefs, ApprovalError } from './approvals.js';
-import { scriptStatus } from './cards/status.js';
+import { approvalFor, reviewOf, submit, review, withdraw, saveSim, forgetApproval, customRefs, ApprovalError } from './approvals.js';
+import { scriptStatus, byHandCards } from './cards/status.js';
 import { paths as scryPaths } from './scryfall/index.js';
 import { DATA_DIR } from './config.js';
 import { clearCookie } from './auth.js';
@@ -70,7 +72,23 @@ function deckForClient(d, who) {
   // /api/reviews: decks with custom cards (approvals.js; public/reviews.js)
   //   GET            { waiting: how many wait for me, decks: [library rows with `approval` and `mine`] }: mine, and those sent for review
   //   GET    /<deck> { deck, cards: { ref: card }, review }
+  //   POST   /<deck> { sim: true }: play the 200 games against the baselines
   //   POST   /<deck> { submit: true } or { verdict?, stamp, text?, card? }     DELETE: back to a draft
+  const sims = makeSims({ onProgress: (id) => onReview?.({ deck: id }), onDone: (id, stamp, report, error) => {
+    const deck = getDeck(id);
+    if (deck && report) saveSim(deck, db, stamp, report);
+    if (error) simFailed.set(id, stamp); else simFailed.delete(id);
+    onReview?.({ deck: id });
+  } });
+  const simFailed = new Map(); // deck -> the stamp its games could not be played for
+  // Why a deck can't have a sim report, or null
+  function noSim(deck) {
+    if (deck.format === 'commander') return 'The baseline decks are 60-card decks, so a Commander deck has no sim report.';
+    const hand = byHandCards(deck, db);
+    if (hand.length) return `Bots can't play ${hand.slice(0, 3).join(', ')}${hand.length > 3 ? ` and ${hand.length - 3} more` : ''} by hand, so there is no sim report.`;
+    const check = checkDeck(deck, MODES['1v1'], db);
+    return check.ok ? null : `Not legal yet: ${check.errors[0]}.`;
+  }
   async function reviewsApi(req, res, url, who) {
     const id = decodeURIComponent(url.pathname.slice('/api/reviews'.length).replace(/^\//, '')), me = who.player?.id;
     if (!me) throw new HttpError(403, 'Log in as a player to review decks');
@@ -80,7 +98,9 @@ function deckForClient(d, who) {
     }
     const deck = getDeck(id), answer = (code = 200) => {
       const r = reviewOf(deck, db, who), refs = [deck.commander, deck.partner, ...deck.main.map((e) => e.card), ...deck.sideboard.map((e) => e.card), ...(r?.since ? [...r.since.main, ...r.since.side].map((x) => x.card) : [])];
-      return json(res, code, { deck: { ...librarySummary(deck), commander: deck.commander, partner: deck.partner || null, main: deck.main, sideboard: deck.sideboard }, review: r, cards: Object.fromEntries([...new Set(refs)].filter((x) => x && db.get(x)).map((x) => [x, publicCard(db.get(x))])) });
+      return json(res, code, { hints: Object.fromEntries(customRefs(deck).filter((x) => db.get(x)).map((x) => [x, powerHints(db.get(x), db)])),
+        sim: { no: noSim(deck), running: sims.running(id), failed: simFailed.get(id) === r?.stamp && !r?.sim },
+        deck: { ...librarySummary(deck), commander: deck.commander, partner: deck.partner || null, main: deck.main, sideboard: deck.sideboard }, review: r, cards: Object.fromEntries([...new Set(refs)].filter((x) => x && db.get(x)).map((x) => [x, publicCard(db.get(x))])) });
     };
     if (!deck || !customRefs(deck).length) throw new HttpError(404, 'That deck has nothing to review');
     try {
@@ -88,10 +108,16 @@ function deckForClient(d, who) {
       if (r.status === 'draft' && !r.mine) throw new HttpError(404, 'That deck isn’t up for review');
       if (req.method === 'GET') return answer();
       if (req.method === 'DELETE') withdraw(deck, who);
-      else if (req.method === 'POST') { const body = (await readBody(req)) || {}; if (body.submit) submit(deck, db, who, auth.players); else review(deck, db, who, body); }
+      else if (req.method === 'POST') { const body = (await readBody(req)) || {}; if (body.submit) submit(deck, db, who, auth.players); else if (body.sim) {
+        const no = noSim(deck);
+        if (no) throw new HttpError(400, no);
+        if (!r.mine && !r.canReview) throw new HttpError(403, 'You aren’t reviewing this deck');
+        sims.start(id, r.stamp);
+        simFailed.delete(id);
+      } else review(deck, db, who, body); }
       else throw new HttpError(405, 'Method not allowed');
     } catch (e) { throw e instanceof ApprovalError ? new HttpError(e.code, e.message) : e; }
-    onReview?.(deck, who);
+    onReview?.();
     return answer();
   }
 

@@ -27,7 +27,7 @@ before(async () => {
   fs.mkdirSync(paths(dir).dir, { recursive: true });
   fs.writeFileSync(paths(dir).index, JSON.stringify(buildIndex(oracleFixture())));
   fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify({ hosts: ['ann'], scryfall: { autoRefresh: false } }));
-  proc = spawn(process.execPath, [path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'server/index.js')], { env: { ...process.env, MTG_CONFIG: path.join(dir, 'config.json'), MTG_DATA: dir, LIBRARY_SYNC: '0', PORT: String(PORT), HOST: '127.0.0.1', PUBLIC_IP: '0' }, stdio: ['ignore', 'pipe', 'inherit'] });
+  proc = spawn(process.execPath, [path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'server/index.js')], { env: { ...process.env, MTG_CONFIG: path.join(dir, 'config.json'), MTG_DATA: dir, LIBRARY_SYNC: '0', SIM_GAMES: '3', PORT: String(PORT), HOST: '127.0.0.1', PUBLIC_IP: '0' }, stdio: ['ignore', 'pipe', 'inherit'] });
   await new Promise((ok, no) => { proc.stdout.on('data', (d) => /listening/.test(d) && ok()); proc.on('exit', () => no(new Error('no server'))); });
   for (const who of ['ann', 'bo', 'cy']) cookies[who] = await signUp(BASE, who);
   assert.equal((await api('bo', 'POST', 'sets', { name: 'Star Wars' })).status, 201);
@@ -133,6 +133,24 @@ test('once approved, any table takes it; taking it back makes it a draft', async
   await ann.until((s) => s.players.some((p) => p.unapproved), 'no longer approved');
   assert.equal((await status()).comments.length, 1, 'what was said stays');
   bo.close(); ann.close();
+});
+
+test('a sim report plays the baselines, and goes when the deck changes', async () => {
+  const had = await api('bo', 'GET', `reviews/${deck.id}`);
+  assert.equal(had.sim.no, null);
+  assert.equal(had.hints['star-wars/eager-padawan'].length, 1, 'and power hints come with each custom card');
+  assert.ok((await review('bo', { sim: true })).sim.running);
+  let r;
+  for (let i = 0; i < 240 && !(r = (await status()).sim); i++) await new Promise((ok) => setTimeout(ok, 250));
+  assert.deepEqual(r.against.map((a) => a.id), ['baseline-red-aggro', 'baseline-wu-control', 'baseline-bg-midrange']);
+  assert.ok(r.against.every((a) => a.wins + a.losses + a.draws + a.unfinished === 1));
+  await review('bo', { submit: true });
+  assert.ok((await status()).sim, 'sending it changes nothing in it');
+  await api('bo', 'PUT', 'sets/star-wars/cards/eager-padawan', { card: { ...CARD, text: 'Wave your arms.' } });
+  const now = await api('bo', 'GET', `reviews/${deck.id}`);
+  assert.equal(now.review.sim, undefined);
+  assert.match(now.sim.no, /Eager Padawan by hand/);
+  assert.equal((await review('bo', { sim: true })).status, 400);
 });
 
 test('a playtest game is marked on the record', () => {

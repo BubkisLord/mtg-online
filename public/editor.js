@@ -5,6 +5,7 @@
 import { esc, icon, dialog, sym } from './settings.js';
 import { renderCard, symbolsHTML } from './card-frame.js';
 import { SET_ICONS, setIconSvg } from './set-icons.js';
+import { hintText } from './reviews.js';
 import { openCropper } from './art-crop.js';
 
 const $ = (id) => document.getElementById(id);
@@ -274,7 +275,7 @@ function draw() {
       const r = await post('POST', `${E.set.id}/preview`, { card: E.form, id: E.id });
       if (n !== seq) return;
       if (r.card) paint(r.card);
-      $('eRuns').innerHTML = `${r.error ? `<p class="ed-error">${icon('alert')}<span>${esc(r.error)}</span></p>` : ''}${r.card ? runs(r.card, r.lines) : ''}`;
+      $('eRuns').innerHTML = `${r.error ? `<p class="ed-error">${icon('alert')}<span>${esc(r.error)}</span></p>` : ''}${r.card ? runs(r.card, r.lines) : ''}${r.hints?.length ? `<h3 class="ed-status ed-power">Next to real cards</h3><ul class="rv-hints">${r.hints.map((h) => `<li class="${h.level}">${hintText(h)}</li>`).join('')}</ul>` : ''}`;
     } catch (e) { if (n === seq) $('eRuns').innerHTML = `<p class="ed-error">${icon('alert')}<span>${esc(e.message)}</span></p>`; }
   }, 220);
 }

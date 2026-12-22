@@ -460,10 +460,11 @@ function markApprovals(game) {
   for (const p of game.players) { const deck = on && p.deck && findDeck(p.deck); p.unapproved = !!deck && !isApproved(deck, db); }
 }
 // Someone sent a deck for review, or answered: every open page's count, and the tables where it is in play.
-function onReview() {
-  const msg = JSON.stringify({ type: 'reviews' });
+// progress: { deck }, a sim report under way: only for the page showing that deck.
+function onReview(progress = null) {
+  const msg = JSON.stringify({ type: 'reviews', ...progress });
   for (const ws of wss.clients) if (ws.readyState === ws.OPEN && !String(ws.viewer).startsWith('spectator@')) ws.send(msg);
-  for (const e of games.values()) if (e.game.phase === 'lobby') broadcast(e);
+  if (!progress) for (const e of games.values()) if (e.game.phase === 'lobby') broadcast(e);
 }
 // May this deck be played at this table: legal for the mode, and with the sandbox house rule off, nothing played by hand.
 function deckCheck(deck, game) {

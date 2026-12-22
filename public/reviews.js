@@ -8,6 +8,8 @@ import { renderCard, symbolsHTML } from './card-frame.js';
 const plural = (n, what) => `${n} ${what}${n === 1 ? '' : 's'}`;
 const $ = (id) => document.getElementById(id);
 export const APPROVAL = { draft: ['Draft', ''], 'in-review': ['In review', 'brass'], changes: ['Changes asked for', 'warn'], approved: ['Approved', 'ok'] };
+// a power hint, the real card it names opening on a right-click (server/cards/power-hints.js)
+export const hintText = (h) => h.cards.reduce((t, c) => t.replace(esc(c.name), `<span class="hint-card" data-card-ref="${esc(c.id)}">${esc(c.name)}</span>`), esc(h.text));
 export const approvalTag = (a) => (a ? `<span class="tag ${APPROVAL[a.status][1]}">${APPROVAL[a.status][0]}${a.status === 'in-review' && a.of ? ` ${a.done}/${a.of}` : ''}</span>` : '');
 const FIELD = { name: 'Name', cost: 'Cost', type: 'Type', text: 'Text', pt: 'Power / toughness', loyalty: 'Loyalty', defense: 'Defence', colors: 'Colours' };
 
@@ -30,7 +32,8 @@ async function loadList() {
   if (b) { b.textContent = count; b.classList.toggle('hidden', !count); b.setAttribute('aria-label', `${count} waiting`); }
 }
 let later = null;
-export function reviewsChanged() { // several answers in a row are one look
+export function reviewsChanged(only = null) {
+  if (only) { if (isOpen() && R.id === only) openDeck(only, true); return; } // its sim report moved on // several answers in a row are one look
   clearTimeout(later);
   later = setTimeout(async () => {
     try { await loadList(); if (isOpen()) { drawList(); if (R.id) await openDeck(R.id, true); } } catch (e) { console.warn('reviews:', e.message); }
@@ -87,6 +90,16 @@ const comment = (c, { card = false } = {}) => `<li>${avatar(realName(c.by), { cl
   <span class="muted small">${when(c.at)}${c.version !== R.data.deck.version ? ` · version ${c.version}` : ''}</span><p>${card && c.card ? `<b>${esc(cardName(c.card))}:</b> ` : ''}${esc(c.text)}</p></div></li>`;
 const show = (f, v) => (v == null || v === '' ? '<i>nothing</i>' : f === 'pt' ? esc(v.join('/')) : f === 'colors' ? esc(v.join(' ') || 'none') : symbolsHTML(String(v)));
 
+const hintsHTML = (l) => (l?.length ? `<ul class="rv-hints">${l.map((h) => `<li class="${h.level}">${hintText(h)}</li>`).join('')}</ul>` : '');
+const pct = (x) => `${Math.round(x * 100)}%`;
+function simHTML({ no, running, failed }, r) {
+  const again = `<button type="button" class="btn sm" id="rSim">${icon('play')}${failed ? 'Try again' : 'Play the games'}</button>`;
+  const body = running ? `<p>Playing: ${running.done} of ${running.of} games…</p><div class="rv-bar"><i style="width:${(running.done / running.of) * 100}%"></i></div>`
+    : r.sim ? `<table><tbody>${r.sim.against.map((a) => `<tr><th scope="row">${esc(a.name)}</th><td class="rv-bar"><i style="width:${(a.winRate || 0) * 100}%"></i></td><td class="num">${a.winRate == null ? '–' : `<b>${pct(a.winRate)}</b>`}</td><td class="muted">${a.interval ? `likely ${pct(a.interval[0])} to ${pct(a.interval[1])}` : ''}${a.unfinished ? ` · ${a.unfinished} not finished` : ''}</td></tr>`).join('')}</tbody></table><p class="muted small">How often it won, over ${r.sim.games} games between bots.</p>`
+      : no ? `<p class="muted">${esc(no)}</p>` : `<p class="muted">${failed ? 'The games couldn’t be played.' : 'Bots play it 200 times against the three baseline decks. It takes a few minutes.'}</p>${r.mine || r.canReview ? again : ''}`;
+  return `<h3>Sim report</h3><section class="rv-sim">${body}</section>`;
+}
+
 function sinceHTML(s) {
   if (!s) return '';
   const moved = (l, where) => l.map((x) => `<li>${x.to > x.from ? `<b class="up">+${x.to - x.from}</b>` : `<b class="down">−${x.from - x.to}</b>`} ${esc(cardName(x.card))}${where}</li>`).join('');
@@ -117,8 +130,9 @@ function drawDeck(keep = false) {
     ${state ? `<p class="rv-state">${state}</p>` : ''}
     ${sinceHTML(r.since)}
     <h3>Custom cards</h3>
-    <div class="rv-cards">${custom.map((ref) => `<div class="rv-card" data-ref="${esc(ref)}"><div class="rv-face"></div><div class="rv-n">${[qty(ref, all) && `${qty(ref, all)} in the deck`, qty(ref, d.sideboard) && `${qty(ref, d.sideboard)} in the sideboard`].filter(Boolean).join(', ')}</div>
+    <div class="rv-cards">${custom.map((ref) => `<div class="rv-card" data-ref="${esc(ref)}"><div class="rv-face"></div><div class="rv-n">${[qty(ref, all) && `${qty(ref, all)} in the deck`, qty(ref, d.sideboard) && `${qty(ref, d.sideboard)} in the sideboard`].filter(Boolean).join(', ')}</div>${hintsHTML(R.data.hints[ref])}
       <ul class="rv-talk">${r.comments.filter((c) => c.card === ref).map((c) => comment(c)).join('')}</ul>${r.status === 'draft' ? '' : `<button type="button" class="btn ghost sm" data-say="${esc(ref)}">${icon('edit')}Comment</button>`}</div>`).join('')}</div>
+    ${simHTML(R.data.sim, r)}
     <h3>The rest</h3><ul class="rv-rest">${list(all) || '<li class="muted">Nothing else.</li>'}</ul>
     ${list(d.sideboard) ? `<h3>Sideboard</h3><ul class="rv-rest">${list(d.sideboard)}</ul>` : ''}
     ${general.length ? `<h3>Comments</h3><ul class="rv-talk">${general.map((c) => comment(c, { card: true })).join('')}</ul>` : ''}
@@ -135,6 +149,7 @@ function drawDeck(keep = false) {
   on('rSay', () => { if (!text.value.trim()) return text.focus(); answer({ text: text.value }); });
   on('rYes', () => answer({ verdict: 'approve', stamp: r.stamp, text: text.value }, `${d.name} approved`));
   on('rChanges', () => { if (!text.value.trim() && !r.comments.some((c) => c.by === ctx.ME.player.id && c.stamp === r.stamp)) { ctx.toast('Say what you’d change first', 'error'); return text.focus(); } answer({ verdict: 'changes', stamp: r.stamp, text: text.value }, 'Sent back with your comments'); });
+  on('rSim', () => answer({ sim: true }, null, true));
   on('rEdit', () => ctx.openBuilder(d.id));
   on('rSend', () => answer({ submit: true }, r.reviewers.length || (ctx.ME.players?.length || 0) > 1 ? 'Sent: the others can review it now' : 'Approved: there’s nobody else to ask'));
   on('rBackOut', async () => { if (await ctx.askConfirm('The others can’t see it until you send it again. Their comments stay.', { title: 'Take this deck back?', ok: 'Take it back' })) answer(null); });

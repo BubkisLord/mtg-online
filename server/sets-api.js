@@ -5,13 +5,14 @@
 //   GET    /api/sets/<id>               the set, its cards as written and `view`: each as the table draws it
 //   PUT    /api/sets/<id>               { name?, accent?, keywords? }      DELETE: the set and its pictures
 //   PUT    /api/sets/<id>/icon          { builtIn } or { svg } or {} for none
-//   POST   /api/sets/<id>/preview       { card, id? } -> { card, lines: [{ text, auto }], error }: nothing saved
+//   POST   /api/sets/<id>/preview       { card, id? } -> { card, lines: [{ text, auto }], hints (power-hints.js), error }: nothing saved
 //   POST   /api/sets/<id>/cards         { card } -> the set, and `saved`: the new card's id
 //   PUT    /api/sets/<id>/cards/<card>  { card }                           DELETE: the card
 //   PUT    /api/sets/<id>/art/<card>    the picture itself                 DELETE: no art
 import { DATA_DIR } from './config.js';
 import { rateLimiter } from './auth.js';
 import { publicCard, normName } from './scryfall/cards.js';
+import { powerHints } from './cards/power-hints.js';
 import { stripReminder } from './cards/drafter.js';
 import { listDeckObjects } from './decks-store.js';
 import { SetError, MAX_UPLOAD, SET_ID, readSet, cleanCard, compactCustom, knownKeywords, createSet, updateSet, deleteSet, saveCard, deleteCard, saveArt, saveIcon } from './sets-store.js';
@@ -86,7 +87,7 @@ export function makeSetsApi({ getDb, reloadSets, json, readBody, HttpError }) {
         const view = compactCustom(set, card, keywords(db));
         let error = null;
         try { nameFree(db, card.name, `${id}/${was?.id}`); } catch (e) { error = e.message; }
-        return json(res, 200, { card: publicCard(view), lines: ruleLines(view), error });
+        return json(res, 200, { card: publicCard(view), lines: ruleLines(view), hints: powerHints(view, db), error });
       } catch (e) { if (e instanceof SetError) return json(res, 200, { card: null, lines: [], error: e.message }); throw e; }
     }
     if (part === 'cards') {

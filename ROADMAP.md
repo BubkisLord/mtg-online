@@ -14,8 +14,8 @@ What to work on next, in order. `DESIGN.md` says how things should work and keep
 | M1 Sandbox table | Done; game-night fixes continue |
 | M2 Core rules | Done |
 | M3 Scripting | Gate passed; card coverage keeps growing |
-| M4 Custom cards | **Started.** The card editor and Reviews work; power hints and sim reports are left |
-| M5 Bots and extras | Bots, saved games and best of three done; sim reports not started |
+| M4 Custom cards | **Started.** Built: card editor, reviews, power hints and sim reports. Waiting for its gate: your first approved set on a game night |
+| M5 Bots and extras | Bots, saved games and best of three done; sim reports done (with M4) |
 
 ## Already under way
 
@@ -34,8 +34,7 @@ Listed so nobody starts them twice.
 
 The biggest missing feature, and the reason for the Star Wars deck. Build it in slices that can each be played:
 
-1. **Balance help:** power hints (in the editor and beside each custom card in Reviews) and a 200-game sim report against the baselines (`winRate()` in `server/decks/win-rate.js` plays them).
-2. **Building rules from menus (optional):** for text the table can't read, pick effects (target → effect → amount) in the editor, as `DESIGN.md` describes. Custom keywords would run the same way; today they are only explained.
+1. **Building rules from menus (optional):** for text the table can't read, pick effects (target → effect → amount) in the editor, as `DESIGN.md` describes. Custom keywords would run the same way; today they are only explained.
 
 *Gate:* a custom set, approved by all three of you, played on a game night.
 

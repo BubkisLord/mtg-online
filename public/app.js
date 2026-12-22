@@ -121,7 +121,7 @@ function connect() {
       forgetSeat(msg.code); leaveLocal();
       toast(msg.type === 'kicked' ? 'The host removed you from that table' : 'That table has closed');
     } else if (msg.type === 'reviews') { // a deck was sent for review or answered, or a custom card changed
-      reviewsChanged(); refreshDecks().catch(() => {});
+      reviewsChanged(msg.deck); if (!msg.deck) refreshDecks().catch(() => {});
     } else if (msg.type === 'reported') {
       toast('Report saved on the host’s PC. Thanks!', 'ok');
     } else if (msg.type === 'error') {

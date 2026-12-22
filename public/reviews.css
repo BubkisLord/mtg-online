@@ -51,3 +51,12 @@
 .tile-count { display: grid; place-items: center; min-width: 24px; height: 24px; padding: 0 7px; border-radius: 12px; background: var(--brass); color: #1d150a; font: 700 13px/1 var(--font-ui); }
 .tile-count.hidden { display: none; }
 @media (max-width: 900px) { .reviews { height: auto; min-height: 100vh; } .rv-body { grid-template-columns: minmax(0, 1fr); } .rv-foot { flex-wrap: wrap; } }
+
+/* power hints (also under the card in the editor) and the sim report */
+.rv-hints { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; font: 400 13.5px/1.4 var(--font-ui); color: var(--muted); }
+.rv-hints li { padding-left: 12px; border-left: 3px solid var(--line-2); } .rv-hints .ok { color: var(--muted); } .rv-hints .edge { border-color: var(--warn); color: var(--text-2); } .rv-hints .high { border-color: var(--err); color: var(--text); }
+.hint-card { text-decoration: underline; text-decoration-color: var(--brass); text-underline-offset: 3px; cursor: help; }
+.rv-sim table { border-collapse: collapse; font: 400 14px/1.4 var(--font-ui); } .rv-sim th { padding: 6px 18px 6px 0; font-weight: 500; text-align: left; } .rv-sim td { padding: 6px 12px 6px 0; }
+.rv-sim p { margin-bottom: 8px; }
+.rv-bar { position: relative; } div.rv-bar { max-width: 420px; height: 8px; } td.rv-bar { width: 220px; }
+.rv-bar::before, .rv-bar i { content: ''; position: absolute; left: 0; top: 50%; height: 8px; margin-top: -4px; border-radius: 4px; } .rv-bar::before { right: 12px; background: var(--bg-4); } div.rv-bar::before { right: 0; } .rv-bar i { background: var(--brass); max-width: calc(100% - 12px); }
