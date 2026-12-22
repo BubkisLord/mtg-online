@@ -54,6 +54,11 @@ Changes to only `.md` files or `docs/` don't run the checks and can be merged at
 Every night `.github/workflows/nightly.yml` plays 60 bot games with random decks (`npm run bot-games`). If it fails, its log
 gives the command that replays the game; fixing that comes before new work.
 
+## Bug reports
+
+A report from the table (`data/reports/`, on the host's PC) replays exactly: `npm run report -- show|replay|test <file>` (README). Start from
+one when there is one: make it a test, see it fail, then fix it.
+
 ## Ending Your Response
 
 List the next few items in `ROADMAP.md`, asking whether you should work on that next. If there's something specific not included in the roadmap, ask that as well. Finally, if there is nothing in the roadmap then make suggestions for things that can be added to roadmap and worked on next.

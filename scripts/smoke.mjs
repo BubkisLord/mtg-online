@@ -93,6 +93,14 @@ try {
     await ann.waitForTimeout(600);
     if (await life() !== was) throw new Error(`life is ${await life()}, it was ${was}`);
   });
+  await step('report a problem', async () => {
+    await ann.locator('[aria-label="Table menu"]').click();
+    await ann.getByText('Report a problem…').click();
+    await ann.locator('.tb-report textarea').fill('The smoke test says hello');
+    await button(ann, 'Send report').click();
+    await ann.getByText('Report saved').waitFor();
+    if (fs.readdirSync(path.join(DATA, 'reports')).length !== 1) throw new Error('no report on disk');
+  });
   await step('concede, then sideboard for game two', async () => {
     shown = bob;
     await bob.locator('[aria-label="Table menu"]').click();

@@ -66,6 +66,32 @@ async function connect(who) {
   return { ws, next, send, state, inbox, act: (action) => send({ type: 'action', action }) };
 }
 
+test('Report a problem: the game is kept on the host with the note, and replays; not from a lobby', async () => {
+  const ann = await connect('ann');
+  ann.send({ type: 'create' });
+  await ann.next((m) => m.type === 'joined');
+  ann.send({ type: 'report', note: 'x' });
+  assert.match((await ann.next((m) => m.type === 'error')).message, /no game to report/);
+  ann.send({ type: 'addBot' });
+  const { state } = await ann.next((m) => m.type === 'state' && m.state.players.length === 2);
+  ann.send({ type: 'deck', id: state.players[1].deck });
+  ann.send({ type: 'action', action: { type: 'ready', ready: true } });
+  ann.send({ type: 'start' });
+  await ann.next((m) => m.type === 'state' && m.state.phase === 'mulligan');
+  ann.send({ type: 'action', action: { type: 'keep' } });
+  await ann.next((m) => m.type === 'state' && m.state.phase === 'playing');
+  ann.send({ type: 'action', action: { type: 'roll', sides: 6 } });
+  ann.send({ type: 'report', note: 'The bot is odd' });
+  await ann.next((m) => m.type === 'reported');
+  const files = fs.readdirSync(path.join(dataDir, 'reports'));
+  assert.equal(files.length, 1);
+  const { readReport, replayReport, comparable } = await import('../server/reports.js');
+  const r = readReport(path.join(dataDir, 'reports', files[0]));
+  assert.equal(r.note, 'The bot is odd'); assert.equal(r.auto, false);
+  assert.deepEqual(comparable(replayReport(r).game), comparable(r.end));
+  ann.close?.(); ann.ws?.close();
+});
+
 test('the host seats a bot: it takes a gate deck and is ready; only the host can add or change one', async () => {
   const ann = await connect('ann');
   const bo = await connect('bo');

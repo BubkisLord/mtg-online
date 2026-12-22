@@ -960,3 +960,6 @@
 
 .tb-undo { flex: 1 0 100%; color: var(--tb-brass-hi) !important; }
 .tb-undo[hidden] { display: none; }
+
+.tb-report textarea { width: 100%; min-height: calc(var(--u) * 90); resize: vertical; box-sizing: border-box; }
+.tb-report .tb-dialog { width: min(92vw, max(340px, calc(var(--u) * 560))); }

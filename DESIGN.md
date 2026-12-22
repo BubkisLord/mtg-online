@@ -594,7 +594,7 @@ Networking stays exactly as Clank does it: one Node server on the host's machine
 
 - `data/decks/`, `data/sets/` (custom sets) and `data/profiles/` are JSON files, as in Clank.
 - Games in progress are written to `data/games/` after every turn, so a server restart resumes them.
-- A lobby or game with no connected players for 10 minutes (`EMPTY_GAME_MS`) is removed, save and all. Each save carries a generation number (`GAMES_GEN` in `server/games-store.js`); raising it removes every older save at the next start, which is how games from before a breaking change are cleared out.
+- A lobby or finished game with no connected players for 10 minutes (`EMPTY_GAME_MS`) is removed. A game or match under way waits 24 hours (`EMPTY_PLAYING_MS`, decided 22 Dec 2026), then goes with its save. Each save carries a generation number (`GAMES_GEN` in `server/games-store.js`); raising it removes every older save at the next start, which is how games from before a breaking change are cleared out.
 - Game records feed Clank's profile pages: win rate by deck, most-played cards, and how often counters resolved.
 - Deck play counts are kept in `data/deck-plays.json` (`server/deck-plays-store.js`), apart from the deck files so a count never bumps a deck's version: each seat that starts a game with a library deck is one play (a rematch is a new play), people's and bots' seats counted apart, with wins, plays per mode and the last play. Practice, lesson and Tutorial games aren't counted. The library list carries each deck's `plays`, a deck's own page carries `played`, and `GET /api/decks/most-played?limit=&bots=1&mode=` ranks them.
 
@@ -978,6 +978,8 @@ Simplifications, for now: attack triggers resolve before blockers are declared (
 - [x] GitHub checks finished: `npm run smoke` drives the app in a real browser on every push, and all twelve baseline decks play on `test/fixtures/baseline-cards.json` with no card index.
 - [x] Quick fixes: bots aren't "Away"; the right-hand panel fits at 1440×810; `shot.mjs` and `dev-game.mjs` use accounts; the login limit counts each player behind Caddy; the results screen draws life by turn; "Approved decks only" is hidden until M4.
 - [x] A commander that dies, is exiled, or goes to its owner's hand or library: its owner is asked whether it goes to the command zone (`test/commander-return.test.js`); bots say yes.
+- [x] Report a problem (table menu; `server/reports.js`, `test/reports.test.js`): saves the game, its last turns (50 steps or more) and a note to `data/reports/`. The random numbers are recorded, so `npm run report -- replay` plays it again exactly, and `-- test` turns it into a test. Engine faults and refused bot moves report themselves.
+- [x] A game under way is kept for 24 hours with nobody there (lobbies and practice games: 10 minutes).
 
 *Learning (game-night feedback, 14 Dec 2026)*
 

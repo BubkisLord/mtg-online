@@ -24,7 +24,7 @@ import { renderOverlays } from './overlays.js';
 import { diffState, playFeedback, stackTargetLinks, dismissSpotlight } from './feedback.js';
 import { mountCoach } from './coach.js';
 
-export function mountTable(host, { me, send, preview, onLeave, settings: settingsApi } = {}) {
+export function mountTable(host, { me, send, preview, onLeave, onReport, settings: settingsApi } = {}) {
   const root = h('div.tb-root', { tabindex: '-1' });
   host.append(root);
   const ctx = {
@@ -1677,6 +1677,7 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
         { label: 'Settings', icon: ICON.gear, run: () => openSettings() },
         { label: 'Keyboard shortcuts', icon: ICON.keys, key: '?', run: () => shortcutsHelp() },
         { label: 'Rules wiki', icon: ICON.book, key: /Mac|iPhone|iPad/.test(navigator.platform || '') ? '⌘K' : 'Ctrl+K', run: () => import('../wiki.js').then((m) => m.openWiki({ tab: 'search' })) },
+        ...(ctx.me && onReport ? [{ label: 'Report a problem…', icon: ICON.flag, run: () => reportProblem() }] : []),
         ...(ctx.me && st.phase === 'playing' && !selfPlayer()?.lost && !selfPlayer()?.conceded ? [{ label: 'Concede', icon: ICON.flag, danger: true, group: 'end', run: async () => { if (await ui.confirm('Concede this game?', 'Concede', { danger: true, sub: st.players.length > 2 ? 'The others play on; you can stay and watch.' : 'Your opponent wins the game.' })) ctx.send({ type: 'concede' }); } }] : []),
         { label: st.phase === 'playing' && ctx.me ? 'Leave table' : 'Back to the tavern', icon: ICON.door, group: 'end', run: () => ctx.onLeave() },
       ], t, { title: `Table ${st.code || ''}`, align: 'end' });
@@ -1778,6 +1779,18 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     if (u?.mine) ctx.send({ type: 'undo' });
     else if (u?.canAsk) { ctx.send({ type: 'requestUndo' }); ui.toast('Asked them to take it back'); }
     else ui.toast(u?.ask ? 'Waiting for an answer' : 'Nothing to take back: only your last action, before anyone else acts, and not once hidden cards were seen', { ms: 3200 });
+  }
+
+  // The game and its last turns, kept on the host's PC with what you say went wrong (server/reports.js)
+  function reportProblem() {
+    ui.modal('tb-report', (box, done) => {
+      const text = h('textarea.tb-input', { rows: '4', maxlength: '1000', 'aria-label': 'What went wrong?', placeholder: 'My Lightning Bolt hit the wrong creature' });
+      const submit = () => { onReport?.(text.value); done(true); };
+      box.append(h('h3.tb-dlg-title', { text: 'What went wrong?' }), h('p.tb-dlg-sub', { text: 'Say what happened and what you expected. The last few turns are saved on the host’s PC, hidden cards included. The game goes on.' }), text,
+        h('div.tb-dlg-row', {}, h('button.tb-btn', { type: 'button', text: 'Cancel', on: { click: () => done(null) } }), h('button.tb-btn.primary', { type: 'button', text: 'Send report', on: { click: submit } })));
+      text.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) submit(); });
+      setTimeout(() => text.focus(), 0);
+    });
   }
 
   function shortcutsHelp() {

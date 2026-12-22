@@ -29,6 +29,7 @@ const withSleeve = (deck, p) => {
 };
 import { makeApi } from './api.js';
 import { saveGame, loadGame, loadAllGames, deleteGame, inProgress } from './games-store.js';
+import { trace, saveReport } from './reports.js';
 import { startBackups } from './backup.js';
 import { syncLibrary } from './decks/library-sync.js';
 import { practiceDecks, practiceDeck, setupLesson, lessonFirst, setupTutorial } from './practice.js';
@@ -56,10 +57,19 @@ setPrintStyle((oracleId, printId) => cachedPrintStyle(process.env.MTG_DATA || DA
 const loginLimit = rateLimiter(Number(process.env.LOGIN_LIMIT || 10), 60000);
 let db = CardDB.load(DATA_DIR);
 let importing = null;
+const reportLimit = rateLimiter(5, 60000);
+// The commit this server runs, for reports: which code to look at.
+const VERSION = (() => { try { const git = path.join(__dirname, '..', '.git'), head = fs.readFileSync(path.join(git, 'HEAD'), 'utf8').trim(); return (head.startsWith('ref: ') ? fs.readFileSync(path.join(git, head.slice(5)), 'utf8').trim() : head).slice(0, 12); } catch { return null; } })();
+// A fault in the engine, or a stuck bot, reports itself: once per game for each message.
+function autoReport(entry, e) {
+  if ((entry.reported ||= new Set()).has(e.message) || entry.reported.size >= 5) return;
+  entry.reported.add(e.message);
+  try { console.error(`Reported by itself: data/reports/${saveReport(entry, { auto: true, note: e.message, version: VERSION })}`); } catch (x) { console.error(`could not save a report: ${x.message}`); }
+}
 const games = new Map(); // code -> { game, sockets: Map<playerId, Set<ws>>, sentSeq, waiting }
 // kicked: seat tokens and accounts the host removed from the lobby (they may still watch).
 // emptySince: when the last person left (null while anyone is connected). A game nobody has been in
-// for EMPTY_MS is removed, save and all.
+// for emptyLimit() is removed, save and all.
 // A new seat for an account starts with the phase stops it last set (profiles-store.js).
 function seat(p) {
   const s = p?.account && !p.bot ? readStops(p.account) : null;
@@ -68,6 +78,8 @@ function seat(p) {
 }
 const newEntry = (game) => ({ game, sockets: new Map(), kicked: new Set(), lastActivity: Date.now(), sentSeq: game.eventSeq, waiting: false, emptySince: Date.now() });
 const EMPTY_MS = Number(process.env.EMPTY_GAME_MS ?? 10 * 60 * 1000);
+const EMPTY_PLAYING_MS = Number(process.env.EMPTY_PLAYING_MS ?? 24 * 3600 * 1000); // a game (or match) under way waits a day (decided 22 Dec 2026)
+const emptyLimit = (game) => (inProgress(game) && !game.practice ? EMPTY_PLAYING_MS : EMPTY_MS);
 
 // A game in progress is saved at every turn, at game over, and whenever everyone has left it,
 // so a restart or a dropped connection never loses more than the current turn.
@@ -239,8 +251,9 @@ function armClock(entry) {
   entry.clock = setTimeout(() => {
     if (games.get(entry.game.code) !== entry) return;
     try {
-      if (entry.game.tick()) { persist(entry); broadcast(entry); } else armClock(entry);
-    } catch (e) { console.error(`game ${entry.game.code}: the stack clock failed:`, e); }
+      const now = Date.now();
+      if (trace(entry, { tick: now }, () => entry.game.tick(now))) { persist(entry); broadcast(entry); } else armClock(entry);
+    } catch (e) { console.error(`game ${entry.game.code}: the stack clock failed:`, e); autoReport(entry, e); }
   }, Math.max(0, pr.endsAt - Date.now()) + 25);
   entry.clock.unref?.();
 }
@@ -326,7 +339,7 @@ function botDelay(game) {
 }
 function botMove(entry, p) {
   if (entry.botStuck?.[p.id] === entry.game.eventSeq) return null; // nothing has changed since it got stuck
-  try { return botDecide(entry.game, p.id); } catch (e) { console.error(`game ${entry.game.code}: bot ${p.name} could not decide:`, e); return null; }
+  try { return botDecide(entry.game, p.id); } catch (e) { console.error(`game ${entry.game.code}: bot ${p.name} could not decide:`, e); autoReport(entry, e); return null; }
 }
 function runBots(entry) {
   const { game } = entry;
@@ -346,18 +359,20 @@ function botStep(entry) {
     const a = botMove(entry, p);
     if (!a) continue;
     try {
-      game.act(p.id, a); acted = true;
+      trace(entry, { pid: p.id, action: a }, () => game.act(p.id, a)); acted = true;
       const line = botFlavour(game, p.id, a);
-      if (line) game.log(line);
+      if (line) trace(entry, { log: line }, () => game.log(line));
     } catch (e) {
       if (!(e instanceof GameError)) console.error(`game ${game.code}: bot ${p.name} broke the game with ${JSON.stringify(a)}:`, e);
+      autoReport(entry, e instanceof GameError ? new Error(`${p.name} (bot) was refused: ${e.message}`) : e); // a rules player should never be
       // A refused move: try the plain ways on (pass, next step) before giving up until something changes.
       for (const f of [{ type: 'pass' }, { type: 'nextStep' }]) {
         if (f.type === a.type) continue;
-        try { game.act(p.id, f); acted = true; break; } catch { /* try the next */ }
+        try { trace(entry, { pid: p.id, action: f }, () => game.act(p.id, f)); acted = true; break; } catch { /* try the next */ }
       }
       if (!acted) {
-        game.log(`${p.name} (bot) is stuck: “${e.message}” when it tried ${a.type}. It tries again when something changes.`);
+        const line = `${p.name} (bot) is stuck: “${e.message}” when it tried ${a.type}. It tries again when something changes.`;
+        trace(entry, { log: line }, () => game.log(line));
         (entry.botStuck ||= {})[p.id] = game.eventSeq;
         acted = true; // the log line is news
       }
@@ -603,7 +618,7 @@ wss.on('connection', (ws, req) => {
           entry.lastActivity = Date.now();
           const { game } = entry;
           const before = `${game.phase}:${game.turn?.number}`;
-          game.act(ws.playerId, msg.action || {});
+          trace(entry, { pid: ws.playerId, action: msg.action || {} }, () => game.act(ws.playerId, msg.action || {}));
           if (msg.action?.type === 'stops') { // your stops come with you to the next game
             const me = game.playerById(ws.playerId);
             if (me?.account && !me.bot && ['mine', 'theirs', 'full', 'skip'].some((k) => k in msg.action)) saveStops(me.account, stopsOf(me));
@@ -625,12 +640,22 @@ wss.on('connection', (ws, req) => {
           broadcast(entry);
           break;
         }
+        case 'report': { // "Report a problem" (reports.js): the game and its last turns, kept on the host's disk
+          const entry = gameOf(ws);
+          if (isSpectator(ws.playerId)) throw new GameError('Only players at the table can report a problem');
+          if (entry.game.phase === 'lobby') throw new GameError('There is no game to report yet');
+          if (!reportLimit.allow(ws.playerId)) throw new GameError('That is a lot of reports: wait a minute');
+          const name = saveReport(entry, { by: who.player?.name || null, note: msg.note, version: VERSION });
+          console.log(`Problem reported by ${who.player?.name} in game ${entry.game.code}: data/reports/${name}`);
+          send(ws, { type: 'reported' });
+          break;
+        }
         case 'leave': detach(ws); ws.gameCode = null; break;
         default: break;
       }
     } catch (e) {
       if (e instanceof GameError) send(ws, { type: 'error', message: e.message, ...(e.gone && { gone: e.gone }) });
-      else { console.error(e); send(ws, { type: 'error', message: 'Server error: ' + e.message }); }
+      else { console.error(e); const g = games.get(ws.gameCode); if (g) autoReport(g, e); send(ws, { type: 'error', message: 'Server error: ' + e.message }); }
     }
   });
   ws.on('close', () => detach(ws));
@@ -643,24 +668,26 @@ const ENDED_IDLE_MS = 30 * 60 * 1000;
 function purgeIdle(now = Date.now()) {
   for (const [code, e] of games) {
     if (e.game.phase === 'ended' && e.lastActivity < now - ENDED_IDLE_MS) closeGame(e);
-    else if (e.lastActivity < now - IDLE_MS && e.sockets.size === 0) { persist(e); games.delete(code); }
+    else if (e.lastActivity < now - IDLE_MS && e.sockets.size === 0 && !inProgress(e.game)) { // one in progress waits for dropEmpty, so it stays on the open-games list
+      persist(e); games.delete(code); }
   }
 }
 setInterval(purgeIdle, 600000).unref();
 
-// A game nobody has been in for ten minutes (bots don't count) is removed, its save too: it leaves
+// A game nobody has been in for a while (bots don't count; emptyLimit: a day under way, else ten minutes) is removed, its save too: it leaves
 // the open-games list and can't be rejoined.
 function dropEmpty(now = Date.now()) {
   for (const e of [...games.values()]) {
     if (anyoneHere(e)) { e.emptySince = null; continue; }
     e.emptySince ||= now;
-    if (now - e.emptySince < EMPTY_MS) continue;
-    console.log(`Removed game ${e.game.code}: nobody has been in it for ${Math.round(EMPTY_MS / 60000)} minutes.`);
+    const limit = emptyLimit(e.game);
+    if (now - e.emptySince < limit) continue;
+    console.log(`Removed game ${e.game.code}: nobody has been in it for ${limit >= 3600000 ? `${Math.round(limit / 3600000)} hours` : `${Math.round(limit / 60000)} minutes`}.`);
     closeGame(e);
     deleteGame(e.game.code);
   }
 }
-setInterval(dropEmpty, Math.max(250, Math.min(30000, EMPTY_MS / 4))).unref();
+setInterval(dropEmpty, Math.max(250, Math.min(30000, EMPTY_MS / 4, EMPTY_PLAYING_MS / 4))).unref();
 
 // Save every game in progress on the way down, so a restart resumes mid-turn.
 function shutdown() {

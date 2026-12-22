@@ -26,12 +26,6 @@ Listed so nobody starts them twice.
 
 ## Next
 
-### 1. Replays and bug reports (M)
-
-Saves are snapshots, not the action list `DESIGN.md` describes, so a bug seen on game night can't be replayed. Start with a **Report a problem** button that saves the current state, the last 50 actions and a note. Full replays can follow.
-
-*Done when:* a report from a real game can be loaded locally and turned into a test.
-
 ## Then: M4, custom cards (L)
 
 The biggest missing feature, and the reason for the Star Wars deck. Build it in slices that can each be played:
@@ -57,4 +51,3 @@ The biggest missing feature, and the reason for the Star Wars deck. Build it in 
 
 - [ ] Check the three baseline decks against the cards you own.
 - [ ] Play the Tutorial and short tutorials through. The Tutorial's first screen, the wiki and the Most played view open without page errors, but nobody has played the lessons on screen.
-- [ ] Decide how long an empty game is kept. It is deleted, save included, after 10 minutes with nobody connected, so a long dinner break or an outage ends the game. Suggested: 24 hours for a game in progress.

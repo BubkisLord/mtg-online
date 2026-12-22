@@ -494,6 +494,13 @@ export const ARTICLES = [
       'Anything that showed a hidden card, shuffled a library or rolled a die can\'t be taken back.',
     ],
     related: ['by hand'] },
+  { id: 'report a problem', title: 'Reporting a problem', kind: 'app', aliases: ['bug', 'report', 'broken', 'glitch', 'wrong'],
+    summary: 'Table menu, then "Report a problem…": say what went wrong, and the last few turns are saved with it.',
+    body: [
+      'Report it as soon as you see it: the last turns are kept, not the whole game. The game carries on.',
+      'The report stays on the host\'s PC and holds everyone\'s hidden cards, so the game can be played again and fixed.',
+    ],
+    related: ['undo', 'by hand'] },
   { id: 'give keywords', title: 'Giving a card keywords', kind: 'app', aliases: ['custom keywords', 'grant keyword', 'add keyword', 'keywords this turn', 'give flying'],
     summary: 'Right-click a permanent, More, then "Give keywords this turn…" to switch keywords on for the rest of the turn.',
     body: [

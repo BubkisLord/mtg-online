@@ -1,6 +1,6 @@
 // Empty games go (game night, 14 Dec 2026): a game nobody has been in for ten minutes is removed, its
 // save too, and saves from before the clear-out are dropped at start-up. The server runs here with a
-// short wait (EMPTY_GAME_MS) so the test doesn't sit for ten minutes.
+// short waits (EMPTY_GAME_MS, and EMPTY_PLAYING_MS for a game under way, a day in real life).
 import './seed.js';
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -20,7 +20,7 @@ const PORT = await freePort();
 const BASE = `http://127.0.0.1:${PORT}`;
 const dataDir = tempDir('empty-games');
 const gamesDir = path.join(dataDir, 'games');
-const EMPTY_MS = 1500;
+const EMPTY_MS = 1000, PLAYING_MS = 4000; // a lobby; a game under way
 let proc;
 let out = '';
 after(() => proc?.kill());
@@ -49,7 +49,7 @@ async function start() {
   save(playing('OLD1')); // from before the clear-out: no generation mark
   save(playing('NEW1'), { gen: GAMES_GEN });
   proc = spawn(process.execPath, [path.join(ROOT, 'server/index.js')], {
-    env: { ...process.env, MTG_CONFIG: path.join(dataDir, 'config.json'), MTG_DATA: dataDir, LIBRARY_SYNC: '0', PORT: String(PORT), HOST: '127.0.0.1', CLOSE_GRACE: '0', EMPTY_GAME_MS: String(EMPTY_MS) },
+    env: { ...process.env, MTG_CONFIG: path.join(dataDir, 'config.json'), MTG_DATA: dataDir, LIBRARY_SYNC: '0', PORT: String(PORT), HOST: '127.0.0.1', CLOSE_GRACE: '0', EMPTY_GAME_MS: String(EMPTY_MS), EMPTY_PLAYING_MS: String(PLAYING_MS) },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   proc.stdout.on('data', (d) => { out += d; });
@@ -76,11 +76,14 @@ test('saves from before the clear-out are dropped; a game nobody is in goes afte
   const cookie = await signUp(BASE, 'ann');
   const list = async () => (await (await fetch(`${BASE}/api/games`, { headers: { cookie } })).json()).map((g) => g.code);
   assert.deepEqual(await list(), ['NEW1']);
-  // a table with someone at it stays, however long
+  // a table with someone at it stays, however long; the game under way outlasts the wait for an empty lobby
   const ann = await connect(cookie);
   ann.send({ type: 'create', name: 'Ann' });
   const { code } = await ann.wait((m) => m.type === 'joined');
   await sleep(EMPTY_MS * 2);
+  assert.deepEqual((await list()).sort(), ['NEW1', code].sort(), 'a game under way is kept for longer');
+  assert.deepEqual(files(), ['NEW1.json']);
+  await sleep(PLAYING_MS);
   assert.deepEqual(await list(), [code], 'the empty saved game went; the one Ann sits at stayed');
   assert.deepEqual(files(), [], 'its save went with it');
   assert.match(out, /Removed game NEW1: nobody has been in it/);

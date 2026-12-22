@@ -112,6 +112,8 @@ function connect() {
     } else if (msg.type === 'kicked' || msg.type === 'closed') {
       forgetSeat(msg.code); leaveLocal();
       toast(msg.type === 'kicked' ? 'The host removed you from that table' : 'That table has closed');
+    } else if (msg.type === 'reported') {
+      toast('Report saved on the host’s PC. Thanks!', 'ok');
     } else if (msg.type === 'error') {
       if (msg.gone) { forgetSeat(msg.gone); if (state?.code === msg.gone || !state) leaveLocal(); }
       toast(msg.message, 'error');
@@ -174,7 +176,7 @@ function ensureTable() {
       const mod = await import('./table/table.js');
       if (tableFor !== key) return null;
       root.innerHTML = '';
-      t = mod.mountTable(root, { me, send: (action) => send({ type: 'action', action }), preview: pv, onLeave: leaveTable, settings: { getSettings, onSettingsChange, openSettings } });
+      t = mod.mountTable(root, { me, send: (action) => send({ type: 'action', action }), preview: pv, onLeave: leaveTable, onReport: (note) => send({ type: 'report', note }), settings: { getSettings, onSettingsChange, openSettings } });
     } catch (e) {
       console.warn('The table could not be loaded:', e);
       t = fallbackTable(root, e);

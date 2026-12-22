@@ -3,7 +3,7 @@
 // tracked by the server, card effects are carried out by hand (sandbox.js). Rules arrive in M2
 // behind the same act / stateFor shape.
 import crypto from 'node:crypto';
-import { shuffle, mulberry, randomSeed, isSeeded, countRandom } from './util.js';
+import { shuffle, mulberry, randomSeed, isSeeded, countRandom, draw } from './util.js';
 import { cloneState } from './clone.js';
 import { GameError } from './errors.js';
 import { emptyPlayerZones, newObject, zoneList, ZONES, SHARED_ZONES, PLAYER_ZONES, STEPS } from './zones.js';
@@ -105,13 +105,13 @@ export class Game {
   // brute-forced from a known opening hand), and the replayable seeded one under seedRandom (tests).
   random() {
     countRandom();
-    if (this.secureRng) return crypto.randomInt(2 ** 48 - 1) / (2 ** 48 - 1);
+    if (this.secureRng) return draw(() => crypto.randomInt(2 ** 48 - 1) / (2 ** 48 - 1));
     const [v, s] = mulberry(this.rngState); this.rngState = s; return v;
   }
   shuffle(arr) { return shuffle(arr, () => this.random()); }
   // Unguessable and never reused within a game (the counter survives save and load). The random part
   // never comes from the shuffle's generator, so uids say nothing about library order.
-  newUid() { this.uidCounter += 1; return `o${this.uidCounter.toString(36)}${crypto.randomBytes(3).readUIntBE(0, 3).toString(36).padStart(5, '0')}`; }
+  newUid() { this.uidCounter += 1; return `o${this.uidCounter.toString(36)}${draw(() => crypto.randomBytes(3).readUIntBE(0, 3)).toString(36).padStart(5, '0')}`; }
   card(ref) { return (ref && this.db?.get(ref)) || null; }
   // Compact card data is the same every time: cached per card DB (a Scryfall refresh swaps the DB).
   compactCardByRef(ref) {

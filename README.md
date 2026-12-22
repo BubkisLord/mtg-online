@@ -37,6 +37,18 @@ npm run backup -- restore            # the newest; or name one. Stop the server 
 
 A restore keeps what was there before in a `before-restore-….zip` beside the backups.
 
+## Problem reports
+
+**Report a problem** in the table menu saves the game, its last few turns and a note on the host, in `data/reports/`. Faults in
+the engine and refused bot moves save one by themselves. They hold everyone's hidden cards, so they never leave the host by themselves.
+
+```bash
+npm run report                       # the list
+npm run report -- show last          # what happened, step by step ("last", or a name from the list)
+npm run report -- replay last        # play it again with today's code
+npm run report -- test last my-bug   # make a test of it (test/report-my-bug.test.js)
+```
+
 ## Layout
 
 | Path | What |
