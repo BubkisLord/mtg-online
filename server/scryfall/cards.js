@@ -17,7 +17,7 @@ function add(map, name, card) {
 
 export class CardDB {
   constructor(index = { cards: [] }) {
-    this.meta = { builtAt: index.builtAt || null, source: index.source || null };
+    this.meta = { builtAt: index.builtAt || null, source: index.source || null, schema: index.schema || 0 };
     this.cards = index.cards || [];
     this.byId = new Map();
     this.byName = new Map();   // full card names

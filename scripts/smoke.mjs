@@ -4,6 +4,7 @@
 // step that can't be done. Needs Playwright (`npx playwright install chromium`; the GitHub check installs it).
 //   SMOKE_SHOTS=folder  also saves a picture after each step
 import fs from 'node:fs';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
@@ -34,7 +35,11 @@ const deck = (id, name, list, opts) => fs.writeFileSync(path.join(DATA, 'decks',
 deck('smoke-duel', 'Smoke Duel', { Forest: 20, Mountain: 20, 'Grizzly Bears': 4, 'Hill Giant': 4, 'Gray Ogre': 4, 'Lightning Bolt': 4, 'Giant Growth': 4 });
 deck('smoke-triggers', 'Smoke Triggers', { Forest: 44, 'Smoke Healer': 4, 'Smoke Reader': 4, 'Smoke Looter': 4, 'Grizzly Bears': 4 });
 deck('smoke-command', 'Smoke Command', { Mountain: 97, 'Hill Giant': 1, 'Gray Ogre': 1 }, { commander: 'Smoke Captain' });
-fs.writeFileSync(path.join(DATA, 'config.json'), JSON.stringify({ scryfall: { autoRefresh: false } }));
+// a stand-in for the language model that can fill in the deck generator's form
+const model = http.createServer((req, res) => { req.resume(); res.end(JSON.stringify({ message: { content: JSON.stringify({ style: 'aggro', colours: ['R'], themes: ['goblins'], favour: ['haste'], avoid: ['defender'], cards: ['Lightning Bolt'], amounts: { creatures: 'more' }, summary: 'Goblins, fast and in numbers.' }) } })); });
+await new Promise((ok) => model.listen(0, '127.0.0.1', ok));
+model.unref();
+fs.writeFileSync(path.join(DATA, 'config.json'), JSON.stringify({ scryfall: { autoRefresh: false }, ai: { model: 'stand-in', url: `http://127.0.0.1:${model.address().port}` } }));
 
 const PORT = await freePort(), URL = `http://127.0.0.1:${PORT}/`;
 const problems = [];
@@ -137,7 +142,36 @@ try {
     if (SHOTS) await ann.screenshot({ path: path.join(SHOTS, 'collection-owned.png') });
     await ann.locator('.missing summary').click();
   });
-  await step('decks you own', async () => { await ann.click('#bBack'); await ann.locator('[data-deck=smoke-duel]', { hasText: '47 of 60 owned' }).waitFor(); if (SHOTS) await ann.waitForTimeout(500); });
+  await step('decks you own', async () => { await ann.click('#bBack'); await ann.locator('[data-deck=smoke-duel]', { hasText: '47 of 60 owned' }).waitFor(); if (SHOTS) await ann.waitForTimeout(500);
+    await ann.setViewportSize({ width: 1100, height: 700 }); // every button in the bar stays on screen
+    if (await ann.locator('#decks .appbar').evaluate((b) => { const r = (s) => b.querySelector(s).getBoundingClientRect(); return r('#libGear').right > innerWidth || r('.appbar-title h1').right > r('#libOfficial').left || r('.appbar-title').height > 56; })) throw new Error('the library bar is too wide for a small window');
+    if (SHOTS) await ann.screenshot({ path: path.join(SHOTS, 'library-small.png') });
+    await ann.setViewportSize({ width: 1440, height: 810 }); });
+  await step('generate a deck', async () => {
+    await ann.locator('#libGenerate').click();
+    await ann.fill('#genText', 'fast goblins'); await ann.click('#genAsk');
+    await ann.locator('#genSaid', { hasText: 'Goblins, fast' }).waitFor();
+    if (await ann.inputValue('#genTheme') !== 'goblins') throw new Error('the description did not fill in the theme');
+    if (SHOTS) await ann.screenshot({ path: path.join(SHOTS, 'generate-form.png') });
+    await ann.click('#genGo');
+    await ann.locator('.gen-bar').waitFor();
+    await ann.locator('#bCount', { hasText: '60' }).waitFor();
+    const spells = () => ann.locator('.card-line:has([data-lock])').evaluateAll((l) => l.map((x) => `${x.querySelector('.qty b').textContent} ${x.querySelector('.nm').textContent}`));
+    const first = await spells();
+    await ann.locator('[data-lock]').first().click();
+    await ann.locator('[data-reroll]').click(); await ann.locator('[data-genback]').waitFor();
+    const second = await spells();
+    if (!second.includes(first[0])) throw new Error(`the locked ${first[0]} went`);
+    if (String(second) === String(first)) throw new Error('the reroll changed nothing');
+    if (SHOTS) { await ann.waitForTimeout(400); await ann.screenshot({ path: path.join(SHOTS, 'generate-deck.png') }); }
+    await ann.locator('[data-genback]').click(); await ann.locator('[data-genback]').waitFor({ state: 'detached' });
+    if (String(await spells()) !== String(first)) throw new Error('Undo did not bring the first deck back');
+    await ann.locator('[data-regen]').click(); await ann.locator('dialog [data-format=commander]').click(); await ann.fill('#genCmd', 'smoke');
+    await ann.locator('[data-cmd]', { hasText: 'Smoke Captain' }).last().click();
+    if (SHOTS) await ann.screenshot({ path: path.join(SHOTS, 'generate-commander.png') });
+    await ann.keyboard.press('Escape'); await ann.locator('dialog[open]').waitFor({ state: 'detached' });
+    await ann.click('#bSave'); await ann.locator('#bOwner', { hasText: 'Yours' }).waitFor();
+  });
   await step('rules wiki', async () => { await home(ann); await ann.keyboard.press('Control+k'); await ann.getByText('What do you want to look up?').waitFor(); await ann.keyboard.press('Escape'); });
   await step('settings', async () => { await ann.locator('button:visible[aria-label*="ettings"]').first().click(); await ann.locator('dialog[open]').waitFor(); await ann.keyboard.press('Escape'); await ann.locator('dialog[open]').waitFor({ state: 'detached' }); });
   await step('waiting room', async () => {

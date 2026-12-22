@@ -24,6 +24,8 @@ export function cleanConfig(raw = {}) {
     hosts,
     // where the nightly backups go: another disk or a synced folder is safest. Beside data/ unless set.
     backupDir: raw.backupDir ? path.resolve(ROOT, String(raw.backupDir)) : process.env.MTG_DATA ? path.join(DATA_DIR, 'backups') : path.join(ROOT, 'backups'),
+    // a language model on this PC for the deck generator (docs/ai.md); null: off
+    ai: raw.ai?.model ? { model: String(raw.ai.model), url: String(raw.ai.url || 'http://127.0.0.1:11434') } : null,
     scryfall: { autoRefresh: raw.scryfall?.autoRefresh !== false },
   };
 }

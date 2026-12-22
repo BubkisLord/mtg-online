@@ -4,18 +4,22 @@
 // cards are the real ones in test/fixtures. The nightly GitHub check runs it.
 //   npm run bot-games -- --games 20 --seed 7 [--only duel|ffa|commander]
 //   --game 12   replay just that game of the seed
+//   --generated  decks from the deck generator (any style, colours and theme) instead of random ones; each must be legal
 import fs from 'node:fs';
 import path from 'node:path';
-import { Game } from '../server/game/engine.js';
+import { Game, MODES } from '../server/game/engine.js';
 import { mulberry, seedRandom } from '../server/game/util.js';
 import { CardDB } from '../server/scryfall/cards.js';
 import { buildIndex } from '../server/scryfall/index.js';
 import { scriptStatus } from '../server/cards/status.js';
+import { generateDeck } from '../server/decks/generate.js';
+import { checkDeck } from '../server/decks/format.js';
+import { STYLES, THEMES } from '../public/deck-themes.js';
 import { playGame } from '../test/driver.js';
 import { FIXTURES, deckOf } from '../test/helpers.js';
 
 const opt = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i < 0 ? d : process.argv[i + 1]; };
-const GAMES = Number(opt('games', 20)), SEED = Number(opt('seed', 1)), ONE = opt('game', null), ONLY = opt('only', null);
+const GAMES = Number(opt('games', 20)), SEED = Number(opt('seed', 1)), ONE = opt('game', null), ONLY = opt('only', null), GENERATED = process.argv.includes('--generated');
 if (!Number.isInteger(GAMES) || GAMES < 1 || !Number.isInteger(SEED)) { console.error('--games and --seed are whole numbers'); process.exit(2); }
 
 const real = new Map();
@@ -50,6 +54,21 @@ function randomDeck(rng, id, commander) {
   return deckOf(db, id, list, { commander: cmd?.name || null });
 }
 
+// Any style, with up to three colours and now and then a theme. The small set of cards here can't fill every wish: then it asks again.
+let made = 0;
+function generated(rng, id, commander) {
+  for (let tries = 0; tries < 20; tries++) {
+    const colours = Object.keys(BASIC).filter(() => rng() < 0.35).slice(0, 3);
+    let d;
+    try { d = generateDeck({ format: commander ? 'commander' : 'constructed', style: pick(rng, Object.keys(STYLES)), colours, themes: rng() < 0.6 ? [pick(rng, [...Object.keys(THEMES), 'elves', 'goblins', 'zombies', 'dragons'])] : [], autoOnly: true }, db, { rng }); } catch (e) { if (/^(Only|No commander)/.test(e.message)) continue; throw e; }
+    const r = checkDeck(d, MODES[commander ? 'commander' : '1v1'], db);
+    if (!r.ok || r.warnings.length) throw new Error(`Illegal deck ${d.name}: ${[...r.errors, ...r.warnings].join('; ')}`);
+    made++;
+    return { ...d, schema: 1, id, owner: 'test', version: 1, tags: [], source: 'generated' };
+  }
+  throw new Error('No deck could be generated in 20 tries');
+}
+
 function play(n) {
   const kind = kinds[n % kinds.length];
   let state = (SEED * 1009 + n) >>> 0;
@@ -61,7 +80,7 @@ function play(n) {
   const decks = {};
   for (let i = 0; i < kind.players; i++) {
     const p = g.addPlayer(`Bot ${i + 1}`, { bot: true });
-    decks[p.id] = randomDeck(rng, `random-${i + 1}`, kind.mode === 'commander');
+    decks[p.id] = (GENERATED ? generated : randomDeck)(rng, `random-${i + 1}`, kind.mode === 'commander');
     g.chooseDeck(p.id, decks[p.id]); g.setReady(p.id, true);
   }
   g.start(decks, { choose: true });
@@ -73,9 +92,9 @@ const failed = [];
 for (const n of todo) {
   try { play(n); } catch (e) {
     failed.push(n);
-    console.error(`\nGame ${n} (${kinds[n % kinds.length].id}): ${e.message}\n  replay: npm run bot-games -- --seed ${SEED} --game ${n}${ONLY ? ` --only ${ONLY}` : ''}`);
+    console.error(`\nGame ${n} (${kinds[n % kinds.length].id}): ${e.message}\n  replay: npm run bot-games -- --seed ${SEED} --game ${n}${ONLY ? ` --only ${ONLY}` : ''}${GENERATED ? ' --generated' : ''}`);
     if (!/^(Refused|Stalled|No end)/.test(e.message)) console.error(e.stack);
   }
 }
-console.log(`\n${todo.length - failed.length} of ${todo.length} bot games finished (seed ${SEED}, ${cards.length} cards).`);
+console.log(`\n${todo.length - failed.length} of ${todo.length} bot games finished (seed ${SEED}, ${cards.length} cards${GENERATED ? `, ${made} generated decks, all legal` : ''}).`);
 process.exit(failed.length ? 1 : 0);

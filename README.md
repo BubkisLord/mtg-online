@@ -53,6 +53,12 @@ A restore keeps what was there before in a `before-restore-….zip` beside the b
 **All your stats** on the main screen shows a player's record: decks, cards, counterspells, rivals and achievements. It is kept in
 `data/profiles/`, one file per player, and is part of the nightly backup. The cards and rivals count from 22 December 2026 on.
 
+## Generating decks
+
+**Generate** in the deck library builds a legal deck from a format, colours, a play style and a theme. It scores cards by how often
+people play them, which needs card data from 22 December 2026 on: the server fetches it by itself at the next start.
+[docs/ai.md](docs/ai.md) adds an optional AI box, run by a small model on the host's PC.
+
 ## Collections
 
 **Collection** in the deck library imports the cards a player owns, from a CSV or a list. Each player has their own, in

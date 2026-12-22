@@ -858,7 +858,7 @@ async function loadPreviewHandlers() {
   }
   setupTavern();
   setupWaiting();
-  initDecks({ api, toast, askConfirm, show, ME, getPreview: () => preview, onDecksChanged: () => { if (state?.phase === 'lobby') renderWaiting(); }, backToTavern: () => show(state && state.phase === 'lobby' ? 'waiting' : 'lobby'), backLabel: () => (state && state.phase === 'lobby' ? `Table ${state.code}` : 'Tavern'), openOfficial: () => openOfficial() });
+  initDecks({ ai: !!STATIC.ai, api, toast, askConfirm, show, ME, getPreview: () => preview, onDecksChanged: () => { if (state?.phase === 'lobby') renderWaiting(); }, backToTavern: () => show(state && state.phase === 'lobby' ? 'waiting' : 'lobby'), backLabel: () => (state && state.phase === 'lobby' ? `Table ${state.code}` : 'Tavern'), openOfficial: () => openOfficial() });
   initOfficial({ api, toast, show, ME, openLibrary, openBuilder, refreshDecks, cardData, hoverCard, hideHover });
   initStats({ api, show, ME, modeName, getPreview: () => preview });
   $('statsBtn').onclick = () => openStats();

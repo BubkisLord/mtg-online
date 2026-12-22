@@ -8,6 +8,8 @@ import { readSleeve, saveSleeve, readArt, saveArt } from './profiles-store.js';
 import { readCollection, saveCollection, addToCollection } from './collection-store.js';
 import { parseCollection, resolveCollection } from './decks/collection-text.js';
 import { alwaysOwned, ownedOf } from '../public/owned.js';
+import { generateDeck } from './decks/generate.js';
+import { steer, AiError } from './decks/generate-ai.js';
 import { shelfOf } from './decks/shelves.js';
 import { parseDeckText, resolveDeck, exportDeckText } from './decks/text.js';
 import { checkDeck, cleanDeck } from './decks/format.js';
@@ -19,7 +21,7 @@ import { clearCookie } from './auth.js';
 import { publicProfile } from './profiles-store.js';
 import { makeOfficialApi } from './official-api.js';
 
-export function makeApi({ getDb, auth, games, anyoneHere, refreshCards, isImporting, BUILD, json, readBody, serveFile, HttpError }) {
+export function makeApi({ getDb, auth, games, anyoneHere, refreshCards, isImporting, ai = null, BUILD, json, readBody, serveFile, HttpError }) {
   let db = getDb();
   const officialApi = makeOfficialApi({ dataDir: DATA_DIR, getDb: () => db, json, readBody, HttpError });
 function deckForClient(d, who) {
@@ -60,6 +62,7 @@ function deckForClient(d, who) {
     return value;
   }
 
+  let steering = false; // one description at a time: the model shares the PC with the games
   async function decksApi(req, res, url, who) {
     const rest = url.pathname.slice('/api/decks'.length).replace(/^\//, '');
     const [id, sub] = rest.split('/').map(decodeURIComponent);
@@ -93,6 +96,16 @@ function deckForClient(d, who) {
       if (r.unknown.length && !body?.allowUnknown) return json(res, 422, { error: `${r.unknown.length} card name${r.unknown.length === 1 ? '' : 's'} not found`, unknown: r.unknown, lineErrors: parsed.errors });
       return json(res, 200, { name: parsed.name || null, format: body?.format || (r.commander ? 'commander' : 'constructed'), commander: r.commander || null, partner: r.partner || null, main: r.main, sideboard: r.sideboard, unknown: r.unknown });
     }
+    if (req.method === 'POST' && id === 'generate') { // the form's choices -> a deck, saving nothing (decks/generate.js)
+      return json(res, 200, generateDeck(await readBody(req), db, { owned: readCollection(me).cards }));
+    }
+    if (req.method === 'POST' && id === 'steer') { // { text, format }: a description -> the form's choices, by the host's language model
+      if (!ai) throw new HttpError(404, 'The host hasn’t set up the AI (docs/ai.md)');
+      if (steering) throw new HttpError(429, 'The AI is busy with someone else’s deck. Try again in a moment.');
+      const body = await readBody(req);
+      steering = true;
+      try { return json(res, 200, await steer(body?.text, db, { ...ai, format: body?.format })); } catch (e) { throw e instanceof AiError ? new HttpError(502, e.message) : e; } finally { steering = false; }
+    }
     if (req.method === 'POST' && id === 'import') { // { name, text, format? }
       const body = await readBody(req);
       const parsed = parseDeckText(body?.text);
@@ -103,7 +116,7 @@ function deckForClient(d, who) {
       const saved = saveDeck({ name: body?.name || parsed.name || 'Imported deck', format, commander: r.commander, partner: r.partner, main: r.main, sideboard: r.sideboard, source: 'imported', tags: body?.tags }, { owner: me });
       return json(res, 201, deckForClient(saved, who));
     }
-    if (req.method === 'POST' && !id) return json(res, 201, deckForClient(saveDeck({ ...(await readBody(req)), source: 'built' }, { owner: me }), who));
+    if (req.method === 'POST' && !id) { const body = await readBody(req); return json(res, 201, deckForClient(saveDeck({ ...body, source: body?.source === 'generated' ? 'generated' : 'built' }, { owner: me }), who)); }
     const deck = getDeck(id);
     if (!deck) throw new HttpError(404, 'No such deck');
     if (req.method === 'GET' && sub === 'check') {
@@ -222,7 +235,7 @@ return async function api(req, res, url, who, token) {
       return json(res, 200, { sleeve: saveSleeve(who.player.id, (await readBody(req))?.sleeve) });
     }
     if (p === '/api/me') return json(res, 200, { player: who.player, sleeve: who.player ? readSleeve(who.player.id) : null, host: who.host, spectator: who.spectator, tempPassword: !!who.player && auth.isTemp(who.player.id), players: auth.players, build: BUILD, token });
-    if (p === '/api/static') return json(res, 200, { ...Game.staticData(), cards: { count: db.size, ...db.meta } });
+    if (p === '/api/static') return json(res, 200, { ...Game.staticData(), cards: { count: db.size, ...db.meta }, ai: !!ai });
     if (p === '/api/games') { // open tables; 'you' marks one where this account already has a seat (any browser)
       const mine = (g) => !!who.player && g.game.players.some((x) => x.account === who.player.id);
       return json(res, 200, [...games.values()].filter((g) => g.game.phase !== 'ended' && (anyoneHere(g) || mine(g)))

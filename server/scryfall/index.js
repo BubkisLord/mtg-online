@@ -11,7 +11,7 @@ import readline from 'node:readline';
 export const API = 'https://api.scryfall.com';
 // Scryfall asks every client for a User-Agent and an Accept header.
 export const HEADERS = { 'User-Agent': 'MTGOnlineTable/0.1 (private hobby table)', Accept: 'application/json;q=0.9,*/*;q=0.8' };
-export const INDEX_SCHEMA = 1;
+export const INDEX_SCHEMA = 2; // 2: with each card's rank. An older index is rebuilt at the next start
 export const REFRESH_MS = 7 * 864e5; // weekly
 
 const FORMATS = ['standard', 'pioneer', 'modern', 'legacy', 'vintage', 'commander', 'pauper'];
@@ -53,6 +53,7 @@ export function compactCard(c) {
     layout: c.layout,
     token: c.layout === 'token' || c.layout === 'double_faced_token' || c.layout === 'emblem' || undefined,
     legal,
+    rank: c.edhrec_rank, // how often Commander decks run it, 1 = the most: the deck generator's idea of a good card
     restricted: FORMATS.filter((f) => c.legalities?.[f] === 'restricted'),
     set: c.set, setName: c.set_name, rarity: c.rarity, artist: c.artist,
     art: c.image_uris?.art_crop, image: c.image_uris?.normal,
@@ -98,7 +99,7 @@ export async function importScryfall({ dataDir, fetchFn = fetch, log = console.l
   fs.mkdirSync(P.dir, { recursive: true });
   const meta = await getJson(fetchFn, `${API}/bulk-data/oracle-cards`);
   let current = null;
-  try { current = JSON.parse(fs.readFileSync(P.index, 'utf8')).source; } catch { /* none yet */ }
+  try { current = JSON.parse(fs.readFileSync(P.index, 'utf8')); current = current.schema === INDEX_SCHEMA ? current.source : null; } catch { /* none yet */ }
   if (!force && current?.updatedAt === meta.updated_at && fs.existsSync(P.index)) {
     log(`Scryfall: index already matches ${meta.updated_at}`);
     touch(P.index);

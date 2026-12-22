@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
-import { compactCard, buildIndex, importScryfall, symbolFile, paths } from '../server/scryfall/index.js';
+import { INDEX_SCHEMA, compactCard, buildIndex, importScryfall, symbolFile, paths } from '../server/scryfall/index.js';
 import { CardDB, parseQuery, normName } from '../server/scryfall/cards.js';
 import { cachedArt } from '../server/scryfall/art.js';
 import { oracleFixture, fixtureDb, tempDir } from './helpers.js';
@@ -37,7 +37,7 @@ test('the index skips art cards, marks tokens, and a real card wins a name clash
   const idx = buildIndex(oracleFixture());
   assert.ok(!idx.cards.some((c) => c.layout === 'art_series'));
   assert.equal(idx.cards.find((c) => c.name === 'Soldier').token, true);
-  assert.equal(idx.schema, 1);
+  assert.equal(idx.schema, INDEX_SCHEMA);
 });
 
 test('name lookups ignore case, accents and curly quotes', () => {

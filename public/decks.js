@@ -9,6 +9,7 @@ import { esc, icon, avatar, pips, sym, dialog, COLOUR_NAME } from './settings.js
 import { renderCard, symbolsHTML } from './card-frame.js';
 import { alwaysOwned, ownedOf } from './owned.js';
 import { initCollection, loadCollection, openCollection, ownedMap, hasCollection } from './collection.js';
+import { openGenerate } from './generate.js';
 import { canCommand, canPair, pairing, wantsPartner } from './partners.js';
 
 const $ = (id) => document.getElementById(id);
@@ -153,9 +154,10 @@ function buildLibrary() {
       <button class="btn ghost back" id="libBack">${icon('back')}Tavern</button>
       <div class="appbar-title"><h1>Deck library</h1><span class="muted small ui" id="libCount"></span></div>
       <span class="spacer"></span>
-      <button class="btn" id="libOfficial" title="Browse every official precon and import one in a click">${icon('library')}Official decks</button>
-      <button class="btn" id="libCollection" title="The cards you own">${icon('cards')}Collection</button>
-      <button class="btn" id="libImport">${icon('upload')}Import a list</button>
+      <button class="btn" id="libOfficial" title="Browse every official precon and import one in a click">${icon('library')}<span class="lbl">Official decks</span></button>
+      <button class="btn" id="libCollection" title="The cards you own">${icon('cards')}<span class="lbl">Collection</span></button>
+      <button class="btn" id="libImport" title="Import a list">${icon('upload')}<span class="lbl">Import a list</span></button>
+      <button class="btn" id="libGenerate" title="Pick colours and a style, and get a legal deck to edit">${icon('wand')}Generate</button>
       <button class="btn primary" id="libNew">${icon('plus')}New deck</button>
       <button class="icon-btn gear" id="libGear" aria-label="Settings" title="Settings">${icon('gear')}</button>
     </header>
@@ -171,6 +173,7 @@ function buildLibrary() {
     <div class="lib-body"><div class="lib-inner" id="libGroups"></div></div>`;
   $('libBack').onclick = () => ctx.backToTavern();
   $('libGear').onclick = () => import('./settings.js').then((m) => m.openSettings());
+  $('libGenerate').onclick = () => generateDialog();
   $('libNew').onclick = () => openBuilder(null);
   $('libImport').onclick = () => importDialog();
   $('libCollection').onclick = openCollection;
@@ -249,8 +252,9 @@ function renderLibrary() {
   };
   const firstDeck = `<div class="lib-start">
       <span class="lib-start-icon">${icon('hammer')}</span>
-      <div class="lib-start-text"><b>You haven’t built a deck yet</b><span>Start from scratch, paste a list from MTGA or Moxfield, or open any deck below and copy it to your decks.</span></div>
+      <div class="lib-start-text"><b>You haven’t built a deck yet</b><span>Start from scratch, generate one, paste a list from MTGA or Moxfield, or open any deck below and copy it to your decks.</span></div>
       <button class="btn" data-import>${icon('upload')}Import a list</button>
+      <button class="btn" data-generate>${icon('wand')}Generate</button>
       <button class="btn primary" data-new>${icon('plus')}New deck</button>
     </div>`;
   const order = played ? Object.keys(groups) : [...GROUP_ORDER, ...Object.keys(groups).filter((g) => !GROUP_ORDER.includes(g))];
@@ -287,6 +291,7 @@ function renderLibrary() {
   for (const b of $('libGroups').querySelectorAll('[data-less]')) b.onclick = () => { lib.all.delete(b.dataset.less); renderLibrary(); };
   for (const b of $('libGroups').querySelectorAll('[data-deck]')) b.onclick = () => openBuilder(b.dataset.deck);
   for (const nb of $('libGroups').querySelectorAll('[data-new]')) nb.onclick = () => openBuilder(null);
+  const gb = $('libGroups').querySelector('[data-generate]'); if (gb) gb.onclick = () => generateDialog();
   const ib = $('libGroups').querySelector('[data-import]'); if (ib) ib.onclick = () => importDialog();
 }
 
@@ -397,8 +402,53 @@ function exportDialog() {
   };
 }
 
+// ================================================================ generate
+// The form (generate.js) and what comes back: an unsaved deck in the builder, with a lock on each card and Reroll,
+// which keeps the locked cards and picks the rest again.
+async function generateDialog(options = null) {
+  if (!ctx.ME.player) return ctx.toast('Spectators can only look', 'error');
+  await loadCollection();
+  openGenerate(ctx, { options, ai: ctx.ai, hasCollection: hasCollection(), onDeck: async (o) => {
+    const inPlace = !!options && !$('builder').classList.contains('hidden');
+    const r = await askDeck({ ...o, keep: inPlace && o.format === B.deck.format ? lockedCards() : [] });
+    if (!inPlace) await openBuilder(null);
+    const locks = inPlace && B.gen && o.format === B.deck.format ? B.gen.locks : new Set();
+    await takeDeck(r, { options: o, locks });
+  } });
+}
+const askDeck = (o) => ctx.api('/api/decks/generate', { method: 'POST', body: JSON.stringify(o) });
+const lockedCards = () => B.deck.main.filter((e) => B.gen?.locks.has(e.card)).map(({ card, qty }) => ({ card, qty }));
+async function takeDeck(r, { options, locks, was = null }) {
+  const d = B.deck, named = !B.gen ? /^Untitled deck$/.test(d.name) : d.name === B.gen.name;
+  await loadCards([...r.main.map((e) => e.card), r.commander].filter(Boolean));
+  Object.assign(d, { format: r.format, commander: r.commander, partner: null, main: r.main.map((e) => ({ ...e })), source: 'generated', ...(named && { name: r.name }) });
+  B.gen = { options, locks, was, name: d.name, colours: r.colours, theme: r.theme, notes: r.notes };
+  markDirty(); renderDeckList(); search();
+}
+async function reroll() {
+  const d = B.deck, g = B.gen, b = $('bList').querySelector('[data-reroll]');
+  b.disabled = true; b.classList.add('busy');
+  try {
+    const was = { main: d.main.map((e) => ({ ...e })), theme: g.theme, notes: g.notes };
+    // a surprise commander or colours stay as they came out: Change makes new ones
+    const r = await askDeck({ ...g.options, commander: d.commander, colours: g.colours, keep: lockedCards(), last: d.main.filter((e) => !g.locks.has(e.card)).map((e) => e.card) });
+    if (B.gen !== g) return; // another deck was opened meanwhile
+    await takeDeck(r, { options: g.options, locks: g.locks, was });
+  } catch (e) { ctx.toast(e.message, 'error'); b.disabled = false; b.classList.remove('busy'); }
+}
+function genBack() {
+  Object.assign(B.gen, { theme: B.gen.was.theme, notes: B.gen.was.notes });
+  B.deck.main = B.gen.was.main; B.gen.was = null;
+  markDirty(); renderDeckList(); search();
+}
+function genBar() {
+  const g = B.gen; if (!g) return '';
+  return `<div class="gen-bar"><div class="gen-acts"><button class="btn sm primary" data-reroll title="Pick every card without a lock again">${icon('refresh')}Reroll</button><button class="btn sm" data-regen title="Back to the form">Change</button>${g.was ? '<button class="btn sm ghost" data-genback title="Back to the cards before the last reroll">Undo</button>' : ''}</div>
+    <p>Lock ${icon('lock')} the cards you want to keep.${g.theme ? ` ${g.theme.fit} of ${g.theme.of} spells fit the theme (${esc(g.theme.names.join(', '))}).` : ''}</p>${g.notes.map((n) => `<p class="warn">${esc(n)}</p>`).join('')}</div>`;
+}
+
 // ================================================================ builder
-const B = { id: null, deck: null, mine: true, owner: null, dirty: false, check: null, played: null, q: '', colours: new Set(), type: null, mv: null, cmdOnly: false, ownedOnly: false, pairing: false, results: [] };
+const B = { id: null, deck: null, mine: true, owner: null, dirty: false, check: null, played: null, q: '', colours: new Set(), type: null, mv: null, cmdOnly: false, ownedOnly: false, pairing: false, results: [], gen: null };
 const blankDeck = () => ({ name: 'Untitled deck', format: 'constructed', commander: null, main: [], sideboard: [], tags: [] });
 
 function buildBuilder() {
@@ -506,7 +556,7 @@ export async function openBuilder(id) {
   closeSampleHand();
   const from = ['waiting', 'lobby', 'decks'].find((x) => !$(x).classList.contains('hidden'));
   if (from || !B.from) B.from = from || 'decks';
-  Object.assign(B, { id: null, deck: blankDeck(), mine: !!ctx.ME.player, owner: ctx.ME.player?.id || null, dirty: false, check: null, version: null, played: null });
+  Object.assign(B, { id: null, deck: blankDeck(), mine: !!ctx.ME.player, owner: ctx.ME.player?.id || null, dirty: false, check: null, version: null, played: null, gen: null });
   ctx.show('builder');
   $('bBack').innerHTML = `${icon('back')}${esc(BACK[B.from].label())}`;
   if (id) {
@@ -676,6 +726,7 @@ function add(c, n = 1, zone = 'main') {
   const list = listOf(zone);
   const e = list.find((x) => x.card === c.id);
   if (e) e.qty += n; else list.push({ card: c.id, qty: n, name: c.name });
+  if (zone === 'main' && !isBasic(c)) B.gen?.locks.add(c.id); // a card you put in yourself stays through a reroll
   known.set(c.id, c);
   markDirty(); renderDeckList(c.id, zone); renderResults();
   if (zone === 'side') ctx.toast(`${c.name} added to the sideboard`);
@@ -741,6 +792,7 @@ function renderDeckList(flash = null, flashZone = 'main') {
   $('bCount').innerHTML = `<b class="${cmdFmt ? (total === 100 ? 'ok' : total > 100 ? 'over' : '') : total >= 60 ? 'ok' : ''}">${total}</b> / ${target}${cmdFmt ? '' : '+'}`;
   $('bCount').title = cmdFmt ? 'Commander decks have exactly 100 cards, commanders included' : 'Constructed decks have at least 60 cards';
   const short = new Map(hasCollection() ? ownedOf(d, ownedMap(), (r) => known.get(r)).missing.map((m) => [m.card, m.qty]) : []);
+  const locks = B.gen?.locks;
   const line = (e, zone) => {
     const c = known.get(e.card);
     const nm = esc(c?.name || e.name || e.card);
@@ -748,7 +800,8 @@ function renderDeckList(flash = null, flashZone = 'main') {
       <span class="qty"><button data-dec aria-label="One fewer ${nm}">−</button><b>${e.qty}</b><button data-inc aria-label="One more ${nm}">+</button></span>
       <span class="nm${c ? '' : ' unknown'}" data-card-ref="${esc(e.card)}" title="${c ? '' : 'Not in the card index'}">${nm}</span>
       <span class="cost">${short.has(e.card) ? `<small class="short" title="You own ${ownedMap()[e.card] || 0}; this deck needs ${short.get(e.card)} more">own ${ownedMap()[e.card] || 0}</small>` : ''}${c ? symbolsHTML(frontCost(c)) : ''}</span>
-      ${cmdFmt && zone === 'main' ? '' : `<button class="swap" data-swap title="${zone === 'side' ? 'Move one to the deck' : 'Move one to the sideboard'}" aria-label="${zone === 'side' ? `Move one ${nm} to the deck` : `Move one ${nm} to the sideboard`}">${icon('swap')}</button>`}
+      ${locks && zone === 'main' && !isBasic(c) ? `<button class="swap lock${locks.has(e.card) ? ' on' : ''}" data-lock aria-pressed="${locks.has(e.card)}" title="${locks.has(e.card) ? 'Kept when you reroll' : 'Keep this when you reroll'}" aria-label="Keep ${nm} when you reroll">${icon('lock')}</button>` : ''}
+      ${(cmdFmt || locks) && zone === 'main' ? '' : `<button class="swap" data-swap title="${zone === 'side' ? 'Move one to the deck' : 'Move one to the sideboard'}" aria-label="${zone === 'side' ? `Move one ${nm} to the deck` : `Move one ${nm} to the sideboard`}">${icon('swap')}</button>`}
     </div>`;
   };
   const cmd = cmdFmt ? (() => {
@@ -762,15 +815,18 @@ function renderDeckList(flash = null, flashZone = 'main') {
   const sorted = (l) => l.slice().sort((a, b) => (known.get(a.card)?.mv ?? 99) - (known.get(b.card)?.mv ?? 99) || (known.get(a.card)?.name || a.name || '').localeCompare(known.get(b.card)?.name || b.name || ''));
   const body = TYPE_ORDER.filter((t) => groups[t]).map((t) => `<div class="type-group"><h3>${PLURAL[t]}<span class="n">${groups[t].reduce((s, e) => s + e.qty, 0)}</span></h3>${sorted(groups[t]).map((e) => line(e, 'main')).join('')}</div>`).join('');
   const side = sideN || !cmdFmt ? `<div class="type-group side-group"><h3>Sideboard<span class="n">${sideN}</span>${sideN > 15 && !cmdFmt ? '<span class="tag err" title="Sideboards hold up to 15 cards">Over 15</span>' : ''}</h3>${sideN ? sorted(d.sideboard).map((e) => line(e, 'side')).join('') : `<p class="side-empty">Empty. Use ${icon('swap')} on a card, or <b>Side</b> on a search result.</p>`}</div>` : '';
-  box.innerHTML = cmd + (body ? body + side : `<div class="empty">${icon('cards')}<span>The deck is empty.<br>Click cards on the left to add them.</span></div>${sideN ? side : ''}`);
+  box.classList.toggle('gen', !!B.gen);
+  box.innerHTML = genBar() + cmd + (body ? body + side : `<div class="empty">${icon('cards')}<span>The deck is empty.<br>Click cards on the left to add them.</span></div>${sideN ? side : ''}`);
   box.scrollTop = keepScroll;
   for (const l of box.querySelectorAll('[data-line]')) {
     const ref = l.dataset.line, zone = l.dataset.zone;
     l.querySelector('[data-inc]').onclick = () => change(ref, +1, zone);
     l.querySelector('[data-dec]').onclick = () => change(ref, -1, zone);
+    const lk = l.querySelector('[data-lock]'); if (lk) lk.onclick = () => { if (!locks.delete(ref)) locks.add(ref); renderDeckList(); };
     const sw = l.querySelector('[data-swap]'); if (sw) sw.onclick = () => swapZone(ref, zone);
   }
   for (const n of box.querySelectorAll('[data-card-ref]')) { n.onmouseenter = () => hoverCard(n, n.dataset.cardRef, 'left'); n.onmouseleave = hideHover; }
+  for (const [k, fn] of [['reroll', reroll], ['regen', () => generateDialog(B.gen.options)], ['genback', genBack]]) { const b = box.querySelector(`[data-${k}]`); if (b) b.onclick = fn; }
   const un = box.querySelector('[data-uncmd]');
   const find = box.querySelector('[data-findpair]');
   if (find) find.onclick = () => { B.pairing = !B.pairing; renderDeckList(); search(); };
@@ -926,7 +982,7 @@ async function save() {
   const d = B.deck;
   if (!d.name.trim()) { ctx.toast('Give the deck a name first', 'error'); $('bName').focus(); return false; }
   if (d.format === 'commander' && !d.commander) { ctx.toast('A Commander deck needs a commander before it can be saved', 'error'); return false; }
-  const body = { name: d.name.trim(), format: d.format, commander: d.commander, partner: d.partner, main: d.main, sideboard: d.sideboard, tags: (d.tags || []).filter((t) => !['baseline', 'precon'].includes(t)) };
+  const body = { ...(d.source && { source: d.source }), name: d.name.trim(), format: d.format, commander: d.commander, partner: d.partner, main: d.main, sideboard: d.sideboard, tags: (d.tags || []).filter((t) => !['baseline', 'precon'].includes(t)) };
   $('bSave').disabled = true;
   try {
     let saved;

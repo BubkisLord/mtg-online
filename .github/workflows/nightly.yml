@@ -17,3 +17,5 @@ jobs:
         with: { node-version: 22, cache: npm }
       - run: npm ci
       - run: npm run bot-games -- --games 60 --seed "$(date +%Y%m%d)"
+      - run: npm run bot-games -- --games 30 --generated --seed "$(date +%Y%m%d)"
+        if: success() || failure()

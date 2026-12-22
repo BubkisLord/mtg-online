@@ -15,7 +15,7 @@ import { decide as botDecide, flavour as botFlavour, BOT_LEVELS, BOT_STYLES } fr
 import { checkDeck } from './decks/format.js';
 import { byHandCards } from './cards/status.js';
 import { CardDB } from './scryfall/cards.js';
-import { importScryfall, indexAge, paths as scryPaths, REFRESH_MS } from './scryfall/index.js';
+import { importScryfall, indexAge, paths as scryPaths, REFRESH_MS, INDEX_SCHEMA } from './scryfall/index.js';
 import { cachedArt, cachedSetIcon } from './scryfall/art.js';
 import { cachedPrintArt, cachedPrintStyle } from './scryfall/prints.js';
 import { setPrintStyle } from './game/view.js';
@@ -29,6 +29,7 @@ const withSleeve = (deck, p) => {
   return { ...deck, cosmetics: { ...c, sleeve: c.sleeve || readSleeve(p.account) || undefined, art: { ...(c.art || {}), ...readArt(p.account) } } };
 };
 import { makeApi } from './api.js';
+import { warmUp } from './decks/generate.js';
 import { saveGame, loadGame, loadAllGames, deleteGame, inProgress } from './games-store.js';
 import { trace, saveReport } from './reports.js';
 import { startBackups } from './backup.js';
@@ -176,13 +177,13 @@ async function resetPassword(req, res, who) {
 async function refreshCards({ force = false } = {}) {
   if (importing) return importing;
   importing = importScryfall({ dataDir: DATA_DIR, force, log: (m) => console.log(m) })
-    .then(() => { db = CardDB.load(DATA_DIR); })
+    .then(() => { db = CardDB.load(DATA_DIR); warmUp(db); })
     .finally(() => { importing = null; });
   return importing;
 }
 
 // The open-games list also shows saved games waiting for their players to come back.
-const api = makeApi({ getDb: () => db, auth, games, anyoneHere: (e) => anyoneHere(e) || (e.waiting && inProgress(e.game)), refreshCards, isImporting: () => !!importing, BUILD, json, readBody, serveFile, HttpError });
+const api = makeApi({ getDb: () => db, auth, games, anyoneHere: (e) => anyoneHere(e) || (e.waiting && inProgress(e.game)), refreshCards, isImporting: () => !!importing, ai: config.ai, BUILD, json, readBody, serveFile, HttpError });
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
@@ -745,11 +746,12 @@ process.on('SIGTERM', shutdown);
 
 // Card data: refresh from Scryfall weekly (and on first start) unless the host turned it off.
 function maybeRefresh() {
-  if (!config.scryfall.autoRefresh || indexAge(DATA_DIR) < REFRESH_MS) return;
-  console.log('Scryfall data is missing or over a week old: refreshing in the background…');
+  if (!config.scryfall.autoRefresh || (indexAge(DATA_DIR) < REFRESH_MS && db.meta.schema === INDEX_SCHEMA)) return;
+  console.log('Scryfall data is missing, over a week old or in an older format: refreshing in the background…');
   refreshCards().catch((e) => console.error('Scryfall import failed:', e.message));
 }
 setTimeout(maybeRefresh, 2000).unref();
+setTimeout(() => warmUp(db), 3000).unref();
 setInterval(maybeRefresh, 12 * 3600 * 1000).unref();
 
 server.listen(PORT, HOST, () => {

@@ -678,6 +678,34 @@ dialog.dlg.off-dlg { width: min(1040px, 100vw - 32px); }
 .b-results .more { grid-column: 1 / -1; }
 .card-line .short { font: 500 11.5px/1 var(--font-ui); color: var(--warn); margin-right: 5px; white-space: nowrap; }
 .missing .btn { margin-top: 10px; }
+.card-line .lock.on { opacity: 1; color: var(--brass-hi); }
+.gen .card-line .lock { opacity: .45; } .gen .card-line .lock:hover, .gen .card-line .lock.on { opacity: 1; }
+.gen-bar { margin: 0 14px 10px; padding: 10px 12px; border-radius: var(--r-md); border: 1px solid var(--line); background: rgba(10, 8, 6, .3); display: grid; gap: 8px; font: 13px/1.4 var(--font-ui); color: var(--text-2); }
+.gen-bar p svg { width: 13px; height: 13px; vertical-align: -2px; color: var(--brass-hi); }
+.gen-bar .warn { color: var(--warn); }
+.gen-acts { display: flex; gap: 6px; }
+.gen-dlg .dlg-body { gap: 18px; }
+.gen-dlg .field { gap: 9px; justify-items: start; align-items: flex-start; }
+.gen-dlg .field > .input { width: 100%; }
+.gen-dlg .field em { font: 400 13px/1 var(--font-ui); letter-spacing: 0; text-transform: none; margin-left: 6px; }
+.gen-row { display: flex; gap: 14px; flex-wrap: wrap; align-items: flex-start; }
+.gen-switches { gap: 28px; }
+.gen-cmd { flex: 1; min-width: 260px; display: grid; gap: 8px; } .gen-cmd.hidden { display: none; }
+.gen-found, .gen-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.gen-chips .chip svg { width: 11px; height: 11px; }
+#genFine { display: grid; gap: 8px; } #genFine:empty, #genMsg:empty, #genSaid:empty { display: none; }
+.gen-styles { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; width: 100%; }
+.gen-styles button { display: grid; gap: 5px; align-content: start; padding: 11px 12px; text-align: left; border-radius: var(--r-md); border: 1px solid var(--line-2); background: rgba(255, 235, 200, .03); color: var(--text); }
+.gen-styles button:hover { border-color: var(--line-3); }
+.gen-styles button.on { border-color: rgba(232, 205, 143, .6); background: rgba(200, 163, 90, .14); }
+.gen-styles b { font: 600 14.5px/1.1 var(--font-ui); } .gen-styles .on b { color: var(--brass-hi); }
+.gen-styles small { font: 12.5px/1.3 var(--font-ui); color: var(--muted); }
+.gen-more summary { cursor: pointer; font: 14px/1 var(--font-ui); color: var(--text-2); }
+.gen-amounts { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; margin-top: 12px; }
+.gen-amounts label { display: grid; gap: 5px; font: 13px/1 var(--font-ui); color: var(--text-2); }
+.gen-ai { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: end; padding: 14px; border-radius: var(--r-md); border: 1px solid var(--line-2); background: rgba(200, 163, 90, .05); }
+.gen-ai textarea { font: 15px/1.4 var(--font-ui); resize: none; }
+.gen-ai p { grid-column: 1 / -1; }
 .col-dlg .seg { justify-self: start; }
 .col-dlg [data-pane] { display: grid; gap: 14px; }
 .col-dlg [data-pane].hidden { display: none; }
@@ -1070,3 +1098,5 @@ dialog.dlg.customise-dlg { width: min(1080px, 100vw - 32px); }
 .acct-msg.ok { color: var(--ok); }
 .acct-note { padding: 10px 12px; border: 1px solid var(--brass-hi); border-radius: 8px; }
 .acct-temp { font-size: 15px; padding: 2px 6px; border-radius: 5px; background: rgba(0, 0, 0, .35); color: var(--brass-hi); user-select: all; }
+
+@media (max-width: 1240px) { #decks .appbar .lbl { display: none; } #decks .appbar-title { white-space: nowrap; } }

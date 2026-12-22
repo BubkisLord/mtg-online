@@ -578,10 +578,10 @@ export const ARTICLES = [
     summary: 'The gear button: card size, animation speed, sound, auto-pay, colour-blind mode, reduce motion and keybinds.',
     body: ['Settings are saved in your browser and only change your own screen. If cards or text look too small, raise the card size.'],
     related: ['keyboard shortcuts'] },
-  { id: 'decks in the app', title: 'Decks, the deckbuilder and precons', kind: 'app', aliases: ['deck library', 'deckbuilder', 'deck builder', 'precon', 'precons', 'official decks', 'import deck', 'collection', 'owned cards'],
+  { id: 'decks in the app', title: 'Decks, the deckbuilder and precons', kind: 'app', aliases: ['deck library', 'deckbuilder', 'deck builder', 'precon', 'precons', 'official decks', 'import deck', 'collection', 'owned cards', 'generate a deck', 'deck generator'],
     summary: 'The Workshop in the tavern holds your deck library, the deckbuilder and the official precon browser.',
     body: [
-      { list: ['**Deck library**: every deck on this table, yours and your friends\'.', '**Deckbuilder**: search every card, build, and paste or export lists like "4 Lightning Bolt".', '**Official decks**: browse preconstructed decks by set and colour and import one in a click.', '**Collection**: import the cards you own (a CSV from your collection app, or a list). The library then says how much of each deck you own, and the deckbuilder shows owned counts, lists what a deck is missing and can search only cards you own.'] },
+      { list: ['**Deck library**: every deck on this table, yours and your friends\'.', '**Deckbuilder**: search every card, build, and paste or export lists like "4 Lightning Bolt".', '**Official decks**: browse preconstructed decks by set and colour and import one in a click.', '**Generate**: pick a format, colours, a play style and a theme and get a legal deck to edit. A theme makes fitting cards score higher; it never forces every card to fit. Lock the cards you like and press Reroll for new ones around them.', '**Collection**: import the cards you own (a CSV from your collection app, or a list). The library then says how much of each deck you own, and the deckbuilder shows owned counts, lists what a deck is missing and can search only cards you own.'] },
       'In the waiting room the deck list only shows decks legal for the chosen mode.',
     ],
     related: ['automation status', 'house rules'] },
