@@ -6,6 +6,7 @@
 //   draftScript(card) -> script | null
 import { backupTrigger, maxSpeedAbility } from './drafter-keywords.js';
 import { TYPE_WORDS } from './subtypes.js';
+import { blanketStatic, blanketCount, blanketCondition, blanketSubject } from './drafter-blanket.js';
 import { abilityStatic, abilityActivated, abilitySentence, draftClass, abilityCondition } from './drafter-abilities.js';
 import { KEYWORDS } from './keywords.js';
 import { parseManaAbilities, isFilterLine, spendOnly } from '../game/mana.js';
@@ -211,7 +212,7 @@ function massFilter0(phrase) {
   for (const w of words) {
     if (w === 'tapped' || w === 'untapped' || w === 'token' || w === 'nontoken' || w === 'attacking') quals.push(w);
     else if (w === 'equipped' || w === 'enchanted') quals.push(w === 'equipped' ? 'isEquipped' : 'isEnchanted'); // "each equipped attacking creature" (Dáin Ironfoot)
-    else if (w === 'monocolored' || w === 'multicolored' || w === 'blocking') quals.push(w);
+    else if (['monocolored', 'multicolored', 'blocking', 'colorless', 'historic', 'goaded', 'commander', 'renowned', 'monstrous'].includes(w)) quals.push(w);
     else if (COLOR[w]) quals.push(w);
     else if ((m = /^non-?([a-z]+)$/.exec(w))) quals.push(`non${m[1][0].toUpperCase()}${m[1].slice(1)}`.replace(/^non(Land|Creature|Artifact|Enchantment|Black|White|Blue|Red|Green|Token)$/, (x, y) => `non${y.toLowerCase()}`));
     else if (/^[a-z]+$/.test(w) && !KIND[w]) quals.push(w[0].toUpperCase() + w.slice(1));
@@ -223,13 +224,17 @@ function massFilter0(phrase) {
 // Who an effect acts on: "~", "it" / "that creature" (what the trigger is about, or the target named
 // before), "equipped creature", "creatures you control", "other Elves you control", or a target.
 // -> { to } | { target } | null
-const KW_RE = '(flying|haste|trample|lifelink|deathtouch|vigilance|first strike|double strike|indestructible|hexproof|shroud|menace|reach)';
+const KW_RE = '(flying|haste|trample|lifelink|deathtouch|vigilance|first strike|double strike|indestructible|hexproof|shroud|menace|reach|fear|intimidate|shadow|horsemanship|wither|infect|skulk)';
 const ANIMATE = /^([Uu]ntil end of turn, )?(~|[Tt]his (?:land|artifact|Equipment|Vehicle)|[Tt]arget [a-z ]+? you control|[Ee]ach [a-z ]+? you control) becomes? an? (\d+)\/(\d+) ((?:(?:white|blue|black|red|green|colorless)(?:,? and |, | ))*)((?:[A-Z][A-Za-z-]+ )*)(artifact )?creatures?(?: with ([a-z ,]+?))?( until end of turn)?(?:,? that's still an? land)?$/;
 const COLOR_LETTER = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G', colorless: false };
 const ANIM_KW = new Set(['flying', 'haste', 'trample', 'lifelink', 'deathtouch', 'vigilance', 'first strike', 'double strike', 'indestructible', 'hexproof', 'menace', 'reach', 'defender']);
+// in a "Whenever ~ blocks or becomes blocked by a creature" trigger of its own, "that creature" is the other one
+const inBlock = (ctx) => !!ctx.on?.length && ctx.it !== 'target' && ctx.it !== 'eventObject' && ctx.on.every((o) => o === 'blocks' || o === 'blockedBy');
 export function recipient(phrase, ctx = {}) {
   const p = phrase.trim();
   if (p === '~') return { to: 'self' };
+  if (ctx.they && /^(?:they|those creatures|those permanents)$/i.test(p)) return { to: ctx.they };
+  if (/^that creature$/i.test(p) && inBlock(ctx)) return { to: 'eventOpponentCreature' }; // Wall of Frost: the creature it blocked, not itself
   if (/^(it|that creature|they)$/i.test(p)) return ctx.it === 'target' ? { to: 'target' } : { to: ctx.it || 'self' };
   if (/^(equipped|enchanted) creature$/i.test(p)) return { to: 'attached' };
   let m = /^(each|all)? ?(other )?(attacking )?(.+?) you control$/i.exec(p);
@@ -255,7 +260,12 @@ export function recipient(phrase, ctx = {}) {
     if (f && /^creature\b/.test(f)) return { to: `all:${f}` };
   }
   const tp = targetPhrase(p);
-  return tp ? { target: tp } : moreRecipient(p, ctx);
+  if (tp) return { target: tp };
+  const more = moreRecipient(p, ctx);
+  if (more) return more;
+  // "Blocking creatures", "White creatures", "All Slivers" (drafter-blanket.js)
+  const all = !(ctx.it === 'target' && /^(?:all |each )?other /i.test(p)) && blanketSubject(p); // "Other creatures can't attack" after a target: other than that one
+  return all ? { to: `all:${all}` } : null;
 }
 // A recipient into a sentence result: { to } goes on each effect, a target on the sentence.
 const aimed = (r, effects) => (r.target ? { target: r.target, effects } : { effects: effects.map((e) => ({ ...e, to: r.to })) });
@@ -265,6 +275,7 @@ const aimed = (r, effects) => (r.target ? { target: r.target, effects } : { effe
 export function countPhrase(phrase) {
   let p = phrase.trim().replace(/^the number of /, '').replace(/ of that type$/, ' of the chosen type');
   if (/^cards? in your hand$/.test(p)) return 'hand';
+  { const b = blanketCount(p); if (b) return b; } // Domain, Fathomless descent (drafter-blanket.js)
   if (/^the amount of \{S\} spent to cast (?:this spell|~|it)$/.test(p)) return 'snowSpent'; // Graven Lore
   if (/^the greatest number of creatures you control that have a creature type in common$/.test(p)) return 'mostSharedType'; // Skemfar Shadowsage
   if (/^other creature on the battlefield that shares (?:at least one|a) creature type with it$/.test(p)) return 'sharesTypeWithIt'; // Coat of Arms
@@ -590,6 +601,11 @@ function sentence0(s, ctx = {}) {
   // "~ deals 2 damage to any target and 3 damage to you" (Goblin Artillery, Fireslinger)
   if ((m = /^~ deals (\d+) damage to (any target|target creature|target player|target creature or player) and (\d+) damage to you$/i.exec(s))) { const tp = m[2] === 'any target' ? { filter: 'any' } : targetPhrase(m[2]); if (tp) return { target: tp, effects: [{ damage: num(m[1]) }, { damage: num(m[3]), to: 'you' }] }; }
   // "~ deals 1 damage to that creature" after "blocks or becomes blocked by a creature" (Ashmouth Hound), "destroy that creature"
+  if ((m = /^you gain (hexproof|shroud) until end of turn$/i.exec(s))) return { effects: [{ playerShield: m[1] }] };
+  if (inBlock(ctx) && /^destroy that creature at end of combat$/i.test(s)) return { effects: [{ destroyAtEndCombat: true, to: 'eventOpponentCreature' }] }; // Cockatrice
+  if (inBlock(ctx) && (m = /^(destroy|exile|tap) that creature$/i.exec(s))) return { effects: [{ [m[1].toLowerCase()]: true, to: 'eventOpponentCreature' }] };
+  if (inBlock(ctx) && /^return that creature to its owner's hand$/i.test(s)) return { effects: [{ toHand: true, to: 'eventOpponentCreature' }] };
+  if (inBlock(ctx) && /^(?:that creature can't be regenerated this turn|you gain life equal to that creature's .+)$/i.test(s)) return null;
   if (ctx.on?.length && ctx.on.every((o) => o === 'blocks' || o === 'blockedBy') && (m = /^(?:~|it) deals (\d+) damage to that creature$/i.exec(s))) return { effects: [{ damage: num(m[1]), to: 'eventOpponentCreature' }] };
   // Midnight Reaper: "~ deals 1 damage to you and you draw a card"
   if ((m = /^~ deals (\d+) damage to you(?: and you draw (a|\d+) cards?)?$/i.exec(s))) return { effects: [{ damage: num(m[1]), to: 'you' }, ...(m[2] ? [{ draw: m[2] === 'a' ? 1 : num(m[2]) }] : [])] };
@@ -993,6 +1009,8 @@ function partOf0(text, ctx0) {
       if (r.target.count) out.count = r.target.count; // "two target creatures", "X target creatures"
       ctx.it = 'target'; // "Put a +1/+1 counter on target creature. It gains trample…"
     } else if (r.effects.length && r.effects.every((e) => e.to === 'self')) ctx.it = 'self'; // "Put a +1/+1 counter on ~. It can't be blocked this turn."
+    // "Untap all creatures you control. They gain …" (Flying Crane Technique): all of those
+    { const e = !r.target && r.effects.at(-1), all = e && (typeof e.untapAll === 'string' ? `all:${e.untapAll}` : /^all:/.test(e.to || '') ? e.to : null); ctx.they = r.target ? null : all || (e && ctx.they) || null; }
     // a second target: "Target creature you control fights target creature …", or "It fights target
     // creature …" after a targeted sentence (what came before acts on the first)
     const second = r.target2 || r.second;
@@ -1060,10 +1078,12 @@ function triggerOn0(words) {
   { const dp = /^Whenever (?:~|this creature) deals damage to (a player|an opponent)$/.exec(w); if (dp) return [{ on: 'selfHitsPlayer', ...(dp[1] === 'an opponent' && { opponent: true }) }]; } // Abyssal Specter
   { const ap = /^Whenever (?:enchanted|equipped) creature deals damage to (a player|an opponent)$/.exec(w); if (ap) return [{ on: 'attachedHitsPlayer', ...(ap[1] === 'an opponent' && { opponent: true }) }]; } // Curiosity
   { const wa = /^Whenever you attack with (two|three|four|five|\d+) or more creatures$/.exec(w); if (wa) return [{ on: 'youAttack', atLeast: num(wa[1]), filter: 'creature' }]; } // Chivalric Alliance
-  { const bl = /^Whenever (?:~|this creature) blocks an? (.+)$/.exec(w); if (bl) { const f = filterOf(bl[1]); if (f && /^creature/.test(f)) return [{ on: 'blocks', blocked: f }]; } } // "blocks a creature with flying"
+  { const bb = /^When(?:ever)? (?:~|this creature) (blocks or )?becomes blocked by an? (.+)$/.exec(w); if (bb && bb[2] !== 'creature') { const f = blockFilter(bb[2]); if (f) return [...(bb[1] ? [{ on: 'blocks', blocked: f }] : []), { on: 'blockedBy', blocked: f }]; } } // Cockatrice: "by a non-Wall creature"
+  { const bl = /^When(?:ever)? (?:~|this creature) blocks an? (.+)$/.exec(w); if (bl) { const f = filterOf(bl[1]); if (f && /^creature/.test(f)) return [{ on: 'blocks', blocked: f }]; } } // "blocks a creature with flying"
   if (/^When(?:ever)? (?:~|this (?:creature|permanent)) becomes the target of a spell$/.test(w)) return [{ on: 'becomesTargetOfSpell' }];
   // the back face's own trigger: "When this creature transforms into Avacyn, the Purifier"; "enters or transforms into"
   { const tf = /^When(?:ever)? (?:~|this (?:creature|permanent|artifact|enchantment|land|Vehicle)) (enters or )?(?:transforms|converts) into (?:~|[A-Z].*?)( or dies)?$/.exec(w); if (tf && !/ and at the | or at the /.test(w)) return [...(tf[1] ? [{ on: 'etb' }] : []), { on: 'transformsInto' }, ...(tf[2] ? [{ on: 'dies' }] : [])]; }
+  { const bt = /^Whenever (?:~|this creature) and at least (one|two|three) other creatures? attack$/.exec(w); if (bt) return [{ on: 'attacks', if: { attackedWith: num(bt[1]) + 1 } }]; } // Battalion
   if (/^Whenever (?:~|this creature) becomes blocked$/.test(w)) return [{ on: 'becomesBlocked' }];
   if (/^Whenever (?:~|this creature) blocks$/.test(w)) return [{ on: 'blocks' }]; // Giant Badger
   if (/^Whenever (?:~|this creature) blocks or becomes blocked$/.test(w)) return [{ on: 'blocks' }, { on: 'becomesBlocked' }];
@@ -1141,6 +1161,12 @@ function triggerOn0(words) {
   return ons.map((on) => ({ on, ...subj }));
 }
 // The subject of a trigger -> {} (this permanent), { who: 'equipped' }, { who: filter, orSelf? }, or null.
+// "green or white creature", "non-Wall creature", "creature with flying" -> a creature filter, or null
+function blockFilter(p) {
+  const two = /^(white|blue|black|red|green) or (white|blue|black|red|green) creature$/.exec(p);
+  const f = two ? `creature.colors${COLOR[two[1]]}${COLOR[two[2]]}` : filterOf(p);
+  return f && /^creature\b/.test(f) ? f : null;
+}
 export function subjectOf(phrase) {
   if (phrase === '~') return {};
   if (/^(equipped|enchanted) creature$/.test(phrase)) return { who: phrase.split(' ')[0] };
@@ -1192,7 +1218,7 @@ function filterOf0(phrase) {
   return [kind, ...quals].join('.');
 }
 // "if you control an artifact", "if you gained life this turn" -> a condition (triggers.js checkIf), or null.
-export function conditionOf(s) { return conditionOf0(s) ?? moreCondition(s) ?? abilityCondition(s); } // abilityCondition: drafter-abilities.js
+export function conditionOf(s) { return conditionOf0(s) ?? moreCondition(s) ?? abilityCondition(s) ?? blanketCondition(s); } // abilityCondition: drafter-abilities.js
 function conditionOf0(s) {
   let m;
   if ((m = /^you control (a|another) creature with a \+1\/\+1 counter on it$/.exec(s))) return { control: `creature.you${m[1] === 'another' ? '.other' : ''}.withPlusCounter` };
@@ -1250,7 +1276,7 @@ function conditionOf0(s) {
 }
 
 // Static abilities: anthems and granted keywords, for your creatures or the equipped one.
-const GRANTABLE = '((?:plains|island|swamp|mountain|forest|desert)walk|skulk|cantBlock|attacksEachCombat|unblockable|flying|haste|vigilance|trample|lifelink|deathtouch|reach|menace|first strike|double strike|indestructible|hexproof|shroud|melee|myriad|evolve|prowess|extort|ward \\{\\d+\\})';
+const GRANTABLE = '((?:plains|island|swamp|mountain|forest|desert)walk|skulk|fear|intimidate|shadow|horsemanship|wither|infect|cantBlock|attacksEachCombat|unblockable|flying|haste|vigilance|trample|lifelink|deathtouch|reach|menace|first strike|double strike|indestructible|hexproof|shroud|melee|myriad|evolve|prowess|extort|ward \\{\\d+\\})';
 export const SINGULAR = (w) => ({ Plains: 'Plains', Heroes: 'Hero', Armies: 'Army', Octopuses: 'Octopus', Oxen: 'Ox', Loci: 'Locus', Mummies: 'Mummy', Spies: 'Spy', Ponies: 'Pony', Fishes: 'Fish', Elves: 'Elf', Dwarves: 'Dwarf', Wolves: 'Wolf', Werewolves: 'Werewolf', Thieves: 'Thief', Mice: 'Mouse', Octopi: 'Octopus', Harpies: 'Harpy', Allies: 'Ally', Fungi: 'Fungus', Sphinxes: 'Sphinx', Foxes: 'Fox', Lynxes: 'Lynx', Mercenaries: 'Mercenary', Homunculi: 'Homunculus', Djinn: 'Djinn', Phoenixes: 'Phoenix' }[w] || w.replace(/s$/, ''));
 // A granted ability in quotes: "Enchanted land has "{T}: Add one mana of any color."", "Sliver creatures you
 // control have "Whenever this creature …"", "Equipped creature gets +1/+1 and has "{T}: …"", "All Slivers have
@@ -1263,7 +1289,7 @@ const GRANT_SUBJECT = (s) => {
   if ((m = /^All ([A-Z][a-z]+?)s$/.exec(s))) return `permanent.${m[1]}`;
   if ((m = /^([A-Z][a-z]+?)s you control$/.exec(s)) && !/^(Creature|Artifact|Land|Enchantment|Permanent|Token)$/.test(m[1])) return `permanent.you.${m[1]}`;
   const f = massFilter(s) || massFilter(s.replace(/^[a-z]/, (c) => c.toUpperCase()));
-  return f && /^(creature|land|artifact|permanent|enchantment)\b/.test(f) ? f : null;
+  return f && /^(creature|land|artifact|permanent|enchantment)\b/.test(f) ? f : f ? null : blanketSubject(s);
 };
 function grantedAbility(inner, name) {
   const said = inner.replace(/~/g, 'this creature');
@@ -1850,7 +1876,7 @@ function draftScriptX(card) {
     // "You may cast this card from your graveyard (as long as you control a Zombie)." (mana.js altCostsFor)
     { const cg = !spell && /^You may cast this card from your graveyard(?: as long as you control an? ([A-Z][a-z]+|artifact|creature|enchantment))?\.$/.exec(stripReminder(raw).trim());
       if (cg) { script.castFromGraveyard = cg[1] ? { ifControl: /^[a-z]/.test(cg[1]) ? `${cg[1]}.you` : `permanent.you.${cg[1]}` } : {}; did = true; continue; } }
-    let line = stripReminder(raw).replace(/^(?:Converge|Threshold|Delirium|Hellbent|Morbid|Metalcraft|Ferocious|Spell mastery|Formidable|Revolt|Fateful hour|Coven|Corrupted|Domain|Adamant|Undergrowth|Lieutenant) — /, '').split(name).join('~');
+    let line = stripReminder(raw).replace(/^(?:Converge|Threshold|Delirium|Hellbent|Morbid|Metalcraft|Ferocious|Spell mastery|Formidable|Revolt|Fateful hour|Coven|Corrupted|Domain|Adamant|Undergrowth|Lieutenant|Celebration|Descend \d+|Fathomless descent|Vivid|Chroma) — /, '').split(name).join('~');
     if (short.length > 3 && short !== name) line = line.split(short).join('~');
     // a legendary card goes by its first name ("Legolas Greenleaf": "Legolas can't be blocked…")
     if (first) line = line.replace(new RegExp(`\\b${first}\\b`, 'g'), '~');
@@ -1933,7 +1959,7 @@ function draftScriptX(card) {
     if (spell && /^This spell costs \{1\} less to cast for each creature on the battlefield\.$/.test(line)) { script.costLess = 'perCreature'; did = true; continue; }
     if (spell && (m = /^This spell costs \{(\d)\} less to cast for each (.+)\.$/.exec(line)) && !/^creature on the battlefield$/.test(m[2]) && countPhrase(m[2])) { script.costLess = { forEach: countPhrase(m[2]), times: Number(m[1]) }; did = true; continue; } // Rolling Thunder kin
     // "This spell costs {1} less to cast if you control a creature with a +1/+1 counter on it." (Prehistoric Turtlesaurus)
-    if ((m = /^This spell costs \{(\d)\} less to cast if ((?:you|a creature|an opponent) .+)\.$/.exec(line)) && conditionOf(m[2]) && !/targets/.test(m[2])) { script.costLessIf = { n: Number(m[1]), if: conditionOf(m[2]) }; did = true; continue; }
+    if ((m = /^This spell costs \{(\d)\} less to cast if ((?:you|a creature|an opponent|there are) .+)\.$/.exec(line)) && conditionOf(m[2]) && !/targets/.test(m[2])) { script.costLessIf = { n: Number(m[1]), if: conditionOf(m[2]) }; did = true; continue; }
     if ((m = /^This spell costs \{(\d)\} less to cast during your end step\.$/.exec(line))) { script.costLessIf = { n: Number(m[1]), if: { ability: { yourStep: 'end' } } }; did = true; continue; } // Closing Statement
     // "This spell costs {2} less to cast if it targets a tapped creature." (Fate of the Sun-Cryst, Ride's End)
     if (spell && (m = /^This spell costs \{(\d)\} less to cast if it targets a tapped (creature|permanent)\.$/.exec(line))) { script.costLessTapped = Number(m[1]); if (m[2] === 'creature') script.costLessTappedCreature = true; did = true; continue; }
@@ -2058,6 +2084,7 @@ function draftScriptX(card) {
     if (!spell && (m = staticLine(line))) { (script.static ||= []).push(...m); did = true; continue; }
     if (!spell && (m = activatedLine(line, name))) { (script.activated ||= []).push(m); did = true; continue; }
     if (!spell && !TRIGGER.test(line) && (m = abilityStatic(line))) { if (m.script) Object.assign(script, m.script); else if (m.triggers) (script.triggers ||= []).push(...m.triggers); else (script.static ||= []).push(...m); did = true; continue; } // drafter-abilities.js
+    if (!spell && !TRIGGER.test(line) && (m = blanketStatic(line))) { (script.static ||= []).push(...m); did = true; continue; } // drafter-blanket.js
     if (!spell && !TRIGGER.test(line) && (m = abilityActivated(line, name))) { (script.activated ||= []).push(m); did = true; continue; }
     // lane B (drafter-triggers.js): "When you cycle this card, …" (added to the cycling ability)
     if ((m = deckLine(line, spell, name))) { for (const [k, v] of Object.entries(m)) script[k] = Array.isArray(v) ? [...(script[k] || []), ...v] : v; did = true; continue; } // drafter-decks.js

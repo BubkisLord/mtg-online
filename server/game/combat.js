@@ -12,7 +12,7 @@
 // loyalty or defence counters.
 import { noteDamage, forgetHurt, noteAttack } from './tally.js';
 import { blockRestriction } from './abilities.js';
-import { monarchChanged, regenStops, playerShielded, lifeFloored, shieldLeft, useShield } from './effects.js';
+import { EFFECTS, monarchChanged, regenStops, playerShielded, lifeFloored, shieldLeft, useShield } from './effects.js';
 import { GameError } from './errors.js';
 import { staticsOf, lifeGained, cantLose, redPlus } from './statics.js';
 import { parseCost, solve, manaSources, sourcesFor, applyPayment, poolFor } from './mana.js';
@@ -235,6 +235,14 @@ export function endCombat(game) {
     if (o?.sacrificeAtEndCombat && o.sacrificeAtEndCombat === game.turn?.number) {
       game.emit('ringSacrifice', { uid, text: `${game.playerName(o.controller)} sacrifices ${game.cardName(o)} (it blocked a Ring-bearer).` }, { by: null, manual: false });
       moveObject(game, o, 'graveyard', { by: o.controller, quiet: true, sacrifice: true });
+    }
+    // "destroy that creature at end of combat" (Cockatrice)
+    if (o?.destroyAtEndCombat && o.destroyAtEndCombat.turn === game.turn?.number) {
+      const { by, controller } = o.destroyAtEndCombat;
+      delete o.destroyAtEndCombat;
+      const said = EFFECTS.destroy(game, { source: by, controller, targets: [uid], name: '' }, true, { to: 'target' });
+      if (said) game.emit('dies', { uids: [uid], text: `End of combat: ${said}.` }, { by: null, manual: false });
+      continue;
     }
     // Myriad's token copies are exiled at end of combat
     if (o?.exileAtEndCombat != null && o.exileAtEndCombat === game.turn?.number) {
@@ -573,6 +581,23 @@ const waitingOn = (game) => (game.combat?.defenders || []).filter((pid) => !game
 
 // Declare attackers: done in the declare attackers step, then confirmed with declareAttackers. `force`
 // skips the checks (a card the engine doesn't understand); the log says so.
+// What the attackers chosen so far cost their player (Propaganda, Ghostly Prison): { tax, taxed: ['{2} to attack Bo'], pay: how it
+// would be paid, or null if it can't be }
+export function attackTax(game, p) {
+  const atk = game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => o.controller === p.id && o.attacking && !o.attackPerm);
+  let tax = 0;
+  const taxed = [];
+  for (const pid of new Set(atk.map((o) => o.attacking))) {
+    if (!game.playerById(pid)) continue;
+    const each = staticsOf(game, pid).reduce((n, st) => n + (st.attackTax || 0), 0);
+    if (!each) continue;
+    const k = atk.filter((o) => o.attacking === pid).length;
+    tax += each * k;
+    taxed.push(`{${each * k}} to attack ${game.playerName(pid)}`);
+  }
+  const pay = tax ? solve(parseCost(`{${tax}}`), { pool: poolFor(game, p), sources: sourcesFor(game, manaSources(game, p.id), null), life: p.life, x: 0 }) : null;
+  return { tax, taxed, pay };
+}
 function attack(game, p, a) {
   const o = battlefieldObj(game, a.uid);
   const force = !!a.force;
@@ -685,20 +710,9 @@ function declareAttackers(game, p) {
     if (t && (scriptOf(game, t)?.static || []).some((s) => s.oneAttacker) && atk.filter((o) => o.attackPerm === pw).length > 1) throw new GameError(`No more than one creature can attack ${game.cardName(t)} each combat`);
   }
   // Propaganda, Ghostly Prison: {N} for each creature attacking that player, paid now or no attack
-  let tax = 0;
-  const taxed = [];
-  for (const pid of new Set(atk.filter((o) => !o.attackPerm).map((o) => o.attacking))) {
-    if (!game.playerById(pid)) continue;
-    const each = staticsOf(game, pid).reduce((n, st) => n + (st.attackTax || 0), 0);
-    if (!each) continue;
-    const k = atk.filter((o) => o.attacking === pid && !o.attackPerm).length;
-    tax += each * k;
-    taxed.push(`{${each * k}} to attack ${game.playerName(pid)}`);
-  }
+  const { tax, taxed, pay } = attackTax(game, p);
   let paidTax = '';
   if (tax) {
-    const cost = parseCost(`{${tax}}`);
-    const pay = solve(cost, { pool: poolFor(game, p), sources: sourcesFor(game, manaSources(game, p.id), null), life: p.life, x: 0 });
     if (!pay) throw new GameError(`Attacking costs ${taxed.join(' and ')}: not enough mana. Take some attackers back.`);
     applyPayment(game, p, pay);
     paidTax = ` ${p.name} paid ${taxed.join(' and ')}.`;

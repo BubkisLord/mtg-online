@@ -222,7 +222,7 @@ function beginTurn(game, pid) {
   for (const u of game.zones.battlefield) { const o = game.objects.get(u); if (o.cantBlockUntil?.pid === pid) delete o.cantBlockUntil; if (o.untilTurn?.some((e) => e.pid === pid)) { o.untilTurn = o.untilTurn.filter((e) => e.pid !== pid); if (!o.untilTurn.length) delete o.untilTurn; } } // "until your next turn" (Taunt from the Rampart)
   for (const p of game.players) { p.landsPlayed = 0; p.extraLandsThisTurn = 0; p.drewFromEmpty = false; p.lostLifeThisTurn = false; p.lifeLostThisTurn = 0; p.lifeGainedThisTurn = 0; p.damageThisTurn = 0; p.lastLife = p.life; }
   turn.creatureDied = false; turn.exiled = false; turn.crimes = {}; turn.creaturesDied = 0; turn.nontokenDied = 0; turn.modesUsed = {}; turn.tokensMade = {}; turn.commanderAttacked = {};
-  turn.humanEntered = {}; turn.typesEntered = {}; turn.elfEntered = {}; turn.drawn = {}; turn.blockedWithLegend = {}; turn.tokenMade = {}; turn.foodEntered = {}; // "this turn" trackers
+  turn.humanEntered = {}; turn.typesEntered = {}; turn.elfEntered = {}; turn.drawn = {}; turn.blockedWithLegend = {}; turn.tokenMade = {}; turn.playerShield = {}; turn.foodEntered = {}; // "this turn" trackers
   turn.preventCombat = false; turn.preventCombatExcept = null;
   dayNight(game, lastActive, turn.spellsCast || {});
   turn.extraPhases = []; turn.queue = []; turn.resumeTo = null; turn.combats = 0; turn.spellsCast = {}; turn.instSorcCast = {}; turn.damagedBy = {}; turn.attackedWith = 0; turn.dmgBy = {}; turn.combatDmgBy = []; turn.tokenDouble = {}; turn.creaturesUncounterable = {}; turn.noncreatureCast = {}; turn.creatureCast = {}; turn.stripHexInd = [];
@@ -489,6 +489,8 @@ export function goToStep(game, step) { enterStep(game, step); }
 export function endTurn(game, p) {
   requireActive(game, p, 'end the turn');
   if (game.turn.step === 'damage') leaveDamageStep(game);
+  // ending the turn from combat still ends the combat: what happens "at end of combat" does (Cockatrice, myriad's copies)
+  if (game.combat && COMBAT_STEPS.includes(game.turn.step) && game.turn.step !== 'endCombat') endCombat(game);
   // Too many cards: the turn stops in cleanup for the discard (discard() then passes the turn).
   if (zoneList(game, 'hand', game.turn.active).length > handLimit(game, game.turn.active)) {
     if (game.turn.step !== 'cleanup') { game.combat = null; enterStep(game, 'cleanup'); }

@@ -150,6 +150,11 @@ const losesAbilities = (game, x) => {
   return (scriptByName(card?.name, card)?.static || []).some((s) => s.loseAbilities);
 };
 // "gain control of that permanent, it loses all abilities" for as long as the source stays (Opportunistic Dragon): o.lockedBy
+// "Nonbasic lands are Mountains" (Blood Moon), "Enchanted land is an Island" (Spreading Seas): the statics that set a land's
+// type, read straight from the cards; such a land has no abilities of its own but the mana one that comes with the type
+const landSetters = (game) => (game.zones?.battlefield || []).flatMap((u) => { const x = game.objects.get(u); return x && !x.faceDown && !/\bLand\b/.test(typeLineOf(game, x)) ? (baseScript(game, x)?.static || []).filter((s) => s.landBecomes).map((s) => ({ ...s, source: u, controller: x.controller })) : []; });
+const LAND_TYPES = /\b(Plains|Island|Swamp|Mountain|Forest|Desert|Gate|Lair|Locus|Cave|Mine|Power-Plant|Tower|Urza's|Sphere|Town|Cloud|Planet)\b/g;
+export const landLineAs = (line, t) => { const [front, back = ''] = String(line).split(/\s+—\s+/); return [front, [t, back.replace(LAND_TYPES, '').trim()].filter(Boolean).join(' ')].join(' — '); };
 const locked = (game, o) => !!o?.lockedBy && game.objects.get(o.lockedBy)?.zone === 'battlefield';
 function abilitiesLost(game, o) {
   if (locked(game, o) || o.loseAll || (o.zone === 'battlefield' && o.untilTurn?.some((e) => e.loseAll))) return true; // o.loseAll: "loses all abilities" for good (Oko, Thief of Crowns); untilTurn loseAll: until your next turn (Will Kenrith)
@@ -157,6 +162,7 @@ function abilitiesLost(game, o) {
     const x = game.objects.get(u);
     if (x?.attachedTo === o.uid && losesAbilities(game, x)) return true;
   }
+  if (/\bLand\b/.test(typeLineOf(game, o)) && landSetters(game).some((s) => matches(game, s.filter, o, s))) return true;
   return false;
 }
 // The permanents that have lost all abilities, in one pass over the battlefield (for a caller about to
@@ -168,6 +174,8 @@ export function lostAbilities(game) {
     if (x?.attachedTo && losesAbilities(game, x)) out.add(x.attachedTo);
     if (locked(game, x) || x?.loseAll || x?.untilTurn?.some((e) => e.loseAll)) out.add(u);
   }
+  const set = landSetters(game);
+  if (set.length) for (const u of game.zones.battlefield) { const x = game.objects.get(u); if (/\bLand\b/.test(typeLineOf(game, x)) && set.some((s) => matches(game, s.filter, x, s))) out.add(u); }
   return out;
 }
 // while the statics are memoised (a read-only pass), the same set is read once
@@ -306,6 +314,10 @@ function compute(game, o) {
   if (onField && o.imprint && !o.temp?.pt) { [p, t] = o.imprint.pt; for (const st of o.imprint.subtypes) if (!new RegExp(`\\b${st}\\b`).test(c.type)) c.type = `${c.type} ${st}`; }
   // "Enchanted creature is a Treefolk with base power and toughness 0/4 and loses all abilities." (Lignify)
   if (onField && lostHere(game, o, null)) { keywords.clear(); c.text = ''; }
+  // "Nonbasic lands are Mountains" (Blood Moon): the land types it had are gone
+  if (onField && /\bLand\b/.test(c.type)) for (const s of statics) if (s.landBecomes && matches(game, s.filter, o, s)) c.type = landLineAs(c.type, s.landBecomes);
+  // the Archetypes: "… lose flying and can't have or gain flying"
+  for (const s of statics) if (s.strip && matches(game, s.filter, o, s)) for (const k of s.strip) keywords.delete(k);
   // "Enchanted creature is an Insect artifact creature … and loses all other … card types" (Darksteel Mutation): { setType }
   for (const s of statics) if (s.setType && matches(game, s.filter, o, s)) { const sub = c.type.split(/\s*—\s*/)[1]; c.type = sub ? `${s.setType} — ${sub}` : s.setType; c.creature = isCreatureType(s.setType); }
   for (const s of statics) if (s.setSubtype && matches(game, s.filter, o, s)) c.type = `${c.type.split(/\s*—\s*/)[0]} — ${s.setSubtype}`;

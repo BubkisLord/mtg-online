@@ -30,6 +30,9 @@ function targetable(game, t, ctrl, srcObj = null) {
   // abilities you control as though they didn't have hexproof" (Kaya, Bane of the Dead): { ignoreHexproof: true }
   const ignore = ctrl != null && allStatics(game).some((st) => st.ignoreHexproof && st.controller === ctrl);
   // "You have hexproof.": not by an opponent
+  // "You have shroud" (Ivory Mask, True Believer), "You gain shroud until end of turn": not even by yourself
+  if (typeof t === 'string' && (game.turn?.playerShield?.[t] === 'shroud' || allStatics(game).some((st) => st.playerShroud && st.controller === t))) return false;
+  if (typeof t === 'string' && t !== ctrl && !ignore && game.turn?.playerShield?.[t]) return false; // "You gain hexproof until end of turn"
   if (typeof t === 'string') return t === ctrl || ignore || !allStatics(game).some((st) => st.playerHexproof && st.controller === t);
   if (t.zone !== 'battlefield') return true;
   if (hasKeyword(game, t, 'shroud')) return false;

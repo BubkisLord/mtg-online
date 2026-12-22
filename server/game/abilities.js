@@ -50,6 +50,8 @@ export function abilityIf(game, c, ctx) {
   }
   if (c.rollIn) { const r = game.lastRoll?.result ?? 0; return r >= c.rollIn[0] && r <= c.rollIn[1]; } // a d20 table's row
   if (c.hadPlusAtLeast) return (ctx.event?.counters?.['+1/+1'] || 0) >= c.hadPlusAtLeast; // Ochre Jelly, as it died
+  if (c.opponentPoison) return game.players.some((p) => !p.lost && p.id !== me && (p.poison || 0) >= c.opponentPoison); // Corrupted
+  if (c.nonlandEntered) return (game.turn?.typesEntered?.[me] || []).filter((t) => !/\bLand\b/.test(t)).length >= c.nonlandEntered; // Celebration
   if (c.maxSpeed) return (game.playerById(me)?.speed || 0) >= 4;
   if (c.wasCast) return !!game.objects.get(ctx.source)?.castFrom;
   // Guardian Project: the creature that entered shares its name with none of your other creatures or creature cards in your graveyard
@@ -111,6 +113,8 @@ export function castBlocked(game, pid) {
 export function abilityCount(game, name, ctx) {
   const me = ctx.controller;
   if (name === 'spellsExileGrave') return [...game.objects.values()].filter((o) => o.owner === me && !o.token && (o.zone === 'graveyard' || o.zone === 'exile') && /\b(Instant|Sorcery)\b/.test(game.card(o.card)?.type || '')).length;
+  // basic land types among your lands; by filter, not characteristics: it is asked while a creature's own size is worked out
+  if (name === 'domain') return ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest'].filter((w) => game.zones.battlefield.some((u) => matches(game, `land.you.${w}`, game.objects.get(u), { controller: me, source: ctx.source }))).length;
   if (name === 'graveyardTypes') { const kinds = new Set(); for (const u of game.zones.byPlayer[me]?.graveyard || []) { const t = game.card(game.objects.get(u)?.card)?.type || ''; for (const k of CARD_TYPES) if (new RegExp(`\\b${k}\\b`).test(t)) kinds.add(k); } return kinds.size; } // Deluge of Doom
   { const hs = /^handShort(\d+)$/.exec(name); if (hs) { const t = game.objects.get(ctx.targets?.[0]); return t ? Math.max(0, Number(hs[1]) - zoneList(game, 'hand', t.controller).length) : 0; } } // Flunk
   throw new Error(`Unknown ability count ${name}`);
@@ -143,10 +147,10 @@ export function oneOfEach(game, pid, spec) {
 
 // "Creature spells you control can't be countered" (Rhythm of the Wild): is this spell on the stack protected?
 export function spellUncounterable(game, o) {
-  const st = allStatics(game).filter((s) => s.uncounterableSpells && s.controller === o.controller);
+  const st = allStatics(game).filter((s) => s.uncounterableSpells && (s.uncounterableSpells.anyone || s.controller === o.controller));
   if (!st.length) return false;
   const c = characteristics(game, o);
-  return st.some((s) => (s.uncounterableSpells.color ? (c.colors || []).includes(s.uncounterableSpells.color) : s.uncounterableSpells.types.some((t) => new RegExp(`\\b${t}\\b`).test(c.type || ''))));
+  return st.some((s) => (s.uncounterableSpells.all ? true : s.uncounterableSpells.color ? (c.colors || []).includes(s.uncounterableSpells.color) : s.uncounterableSpells.types.some((t) => new RegExp(`\\b${t}\\b`).test(c.type || ''))));
 }
 // "Equipment you control have equip {0}" (Puresteel Paladin): is this player's equip free?
 export const equipFree = (game, pid) => allStatics(game).some((s) => s.equipFree && s.controller === pid);

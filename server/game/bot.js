@@ -320,7 +320,7 @@ export function decide(game, pid, rng = Math.random) {
     const rules = st.mana?.combatRules;
     if (rules) {
       const legal = st.mana?.blocks || {};
-      const can = (b, a) => (legal[b.uid] ? legal[b.uid].includes(a) : canBlock(st, b, st.objects[a]));
+      const can = (b, a) => (st.mana?.blocks ? !!legal[b.uid]?.includes(a) : canBlock(st, b, st.objects[a])); // not listed: it can block nothing (shadow)
       for (const b of mine) { const l = rules.lure.find((a) => can(b, a) && mine.filter((x) => can(x, a)).length >= crowd(st, st.objects[a])); if (l && !rules.lure.includes(b.blocking)) return { type: 'block', uid: b.uid, attacker: l }; }
       for (const a of rules.must) { if (crowd(st, st.objects[a]) > 1 || mine.some((b) => b.blocking === a)) continue; const b = mine.filter((x) => !x.blocking && can(x, a)).sort((x, y) => worth(st, x) - worth(st, y))[0]; if (b) return { type: 'block', uid: b.uid, attacker: a }; }
       const blocking = mine.filter((b) => b.blocking);
@@ -399,6 +399,12 @@ export function decide(game, pid, rng = Math.random) {
     return step === 'main1' ? { type: 'nextStep', to: 'attackers' } : { type: 'nextStep' };
   }
   if (step === 'attackers' && c && !c.declared) {
+    // Propaganda: more attackers than it can pay for -> take them back, weakest first, and attack with the rest
+    if (st.mana?.attackCost && !st.mana.attackCost.ok) {
+      const least = battlefield(st, pid).filter((o) => o.attacking && !o.attackPerm).sort((x, y) => pt(st, x)[0] - pt(st, y)[0])[0];
+      if (least) { mem.taxed = st.turn.number; return { type: 'attack', uid: least.uid, target: null }; }
+    }
+    if (mem.taxed != null && mem.taxed === st.turn.number) return { type: 'nextStep' };
     // "This creature attacks that player this combat if able" (Territorial Hellkite), as the engine enforces it
     // (combat.js goadProblem: goad comes before it).
     for (const o of battlefield(st, pid)) {
@@ -711,6 +717,19 @@ function spellPlay(st, pid, opp, hand, castable, step) {
           continue;
         }
         const mine = t.legal.map((u) => st.objects[u]).filter((x) => x && x.controller === pid && isCreature(st, x)).sort((x, y) => pt(st, y)[0] - pt(st, x)[0])[0];
+        // "Target player draws two cards … up to one target creature" (Cost of Brilliance): itself, and its own creature
+        if (/target (?:player|opponent)\b/i.test(text) && t.legal.includes(opp.id)) {
+          if (/target player draws/i.test(text) && t.legal.includes(pid) && /\+1\/\+1 counter|gets \+/.test(text) && (mine || t.min < 2)) return cast(mine ? [pid, mine.uid] : [pid]);
+          continue;
+        }
+        // "Destroy target land. ~ deals 13 damage to target creature." (Into the Maw of Hell): one of theirs for each
+        const words = [...text.matchAll(/\btarget (artifact|creature|enchantment|land|planeswalker)\b(?! you control)/gi)].map((m) => m[1][0].toUpperCase() + m[1].slice(1).toLowerCase());
+        if (words.length === 2 && words[0] !== words[1] && !/target \w+ you control/i.test(text)) {
+          const pool = t.legal.map((u) => st.objects[u]).filter(theirs);
+          const [x, y] = words.map((k) => best(pool.filter((z) => new RegExp(`\\b${k}\\b`).test(typeOf(st, z))), aim));
+          if (x && y && x !== y && /destroy|exile|damage/i.test(text)) return cast([x.uid, y.uid]);
+          continue;
+        }
         const prey = mine && best(t.legal.map((u) => st.objects[u]).filter((x) => theirs(x) && isCreature(st, x) && pt(st, x)[1] <= pt(st, mine)[0]), aim);
         if (prey) return cast([mine.uid, prey.uid]);
         continue;

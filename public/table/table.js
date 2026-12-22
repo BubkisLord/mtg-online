@@ -1442,7 +1442,8 @@ export function mountTable(host, { me, send, preview, onLeave, onReport, onRepla
     if (mine && step === 'main1') return { main: 'To combat', sub: 'choose attackers', mode: 'combat' };
     if (mine && step === 'attackers' && c && !c.declared) {
       const n = myCount((o) => o.attacking);
-      return n ? { main: `Attack with ${n}`, sub: 'confirm attackers', mode: 'attack' } : { main: 'No attacks', sub: 'skip combat', mode: 'attack' };
+      const tax = st.mana?.attackCost; // Ghostly Prison and its kin
+      return n ? { main: `Attack with ${n}`, sub: tax ? (tax.ok ? `costs ${tax.n} mana` : `can’t pay ${tax.n} mana`) : 'confirm attackers', mode: 'attack' } : { main: 'No attacks', sub: 'skip combat', mode: 'attack' };
     }
     if (step === 'blockers' && c?.declared && c.defenders?.includes(ctx.me) && !c.blocksDone?.includes(ctx.me)) {
       const n = myCount((o) => o.blocking);

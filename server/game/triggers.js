@@ -359,7 +359,7 @@ function collectNow(game, ev, memo) {
       watchers('blocks', b);
       // "Whenever ~ becomes blocked by a creature" (the Ring-bearer): once per blocker
       const atk = game.objects.get(ev.attacker);
-      if (atk) for (const t of triggersOf(game, atk)) if (t.on === 'blockedBy') add(atk.uid, atk.card, atk.controller, t, { ...ev, subject: atk.uid, blocker: b.uid });
+      if (atk) for (const t of triggersOf(game, atk)) if (t.on === 'blockedBy' && (!t.blocked || matches(game, t.blocked, b, { controller: atk.controller, source: atk.uid }))) add(atk.uid, atk.card, atk.controller, t, { ...ev, subject: atk.uid, blocker: b.uid });
       // "Whenever ~ becomes blocked": once, at its first blocker (Bushido, Afflict); the defending player is the blocker's controller
       if (atk && !atk.temp?.becameBlocked) {
         (atk.temp ||= {}).becameBlocked = true;
@@ -722,7 +722,7 @@ export function putAbility(game, { source, card, controller, def, event = null, 
   noteCrime(game, controller, targets);
   return o;
 }
-const slimEvent = (ev) => { if (!ev) return null; const { type, player, uid, oldUid, newUid, pid, controller, defender, defenderPerm, spell, subject, n } = ev; return { type, player: player ?? defender ?? pid ?? null, uid: uid ?? newUid ?? oldUid ?? null, controller: controller ?? pid ?? null, spell: spell ?? null, subject: subject ?? null, n: n ?? null, ...(defenderPerm && { defenderPerm }), ...(ev.snap && { snap: ev.snap }), ...(ev.counters?.['+1/+1'] && { counters: { '+1/+1': ev.counters['+1/+1'] } }), ...(ev.blocker && { blocker: ev.blocker }), ...(defender && { defender }), ...(ev.votes && { votes: ev.votes }), ...(ev.uids && { uids: ev.uids }), ...(ev.by && { by: ev.by }), ...(ev.stackUid && { stackUid: ev.stackUid }), ...(ev.card && { card: ev.card, face: ev.face || 0 }), ...(ev.from && { from: ev.from }), ...(ev.round != null && { round: ev.round }), ...(ev.perm && { perm: ev.perm }) }; };
+const slimEvent = (ev) => { if (!ev) return null; const { type, player, uid, oldUid, newUid, pid, controller, defender, defenderPerm, spell, subject, n } = ev; return { type, player: player ?? defender ?? pid ?? null, uid: uid ?? newUid ?? oldUid ?? null, controller: controller ?? pid ?? null, spell: spell ?? null, subject: subject ?? null, n: n ?? null, ...(defenderPerm && { defenderPerm }), ...(ev.type === 'block' && ev.attacker && { attacker: ev.attacker }), ...(ev.snap && { snap: ev.snap }), ...(ev.counters?.['+1/+1'] && { counters: { '+1/+1': ev.counters['+1/+1'] } }), ...(ev.blocker && { blocker: ev.blocker }), ...(defender && { defender }), ...(ev.votes && { votes: ev.votes }), ...(ev.uids && { uids: ev.uids }), ...(ev.by && { by: ev.by }), ...(ev.stackUid && { stackUid: ev.stackUid }), ...(ev.card && { card: ev.card, face: ev.face || 0 }), ...(ev.from && { from: ev.from }), ...(ev.round != null && { round: ev.round }), ...(ev.perm && { perm: ev.perm }) }; };
 
 // One trigger: straight onto the stack, or a choice first. Returns false when it waits on a choice.
 function place(game, t) {

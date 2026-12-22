@@ -16,7 +16,7 @@
 //     target: an object, or a player id; ctx: { source: uid, controller: pid }
 import { abilityCount } from './abilities.js';
 import { castsOf } from './mana.js';
-import { faceOf, characteristics, KEYWORD_WORDS, devotionTo } from './layers.js';
+import { faceOf, characteristics, KEYWORD_WORDS, devotionTo, allStatics, landLineAs } from './layers.js';
 
 const COLOR = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' };
 const TYPE_WORDS = ['creature', 'land', 'artifact', 'enchantment', 'planeswalker', 'instant', 'sorcery', 'battle'];
@@ -49,6 +49,20 @@ const isChangeling = (game, o, line) => hasType(line, 'Creature') && (faceOf(gam
 const subtypesOf = (line) => (/\bCreature\b/.test(line) ? (line.split(/\s+[—-]\s+/)[1] || '').split(/\s+/).filter((w) => w && isSubtype(w)) : []);
 const colorsOf = (game, o) => (o.faceDown ? [] : faceOf(game, o).colors || []);
 
+// A land's types with what other permanents make of it (Urborg, Blood Moon). Their own filters read the printed types.
+const BASIC_LAND = /^(Plains|Island|Swamp|Mountain|Forest)$/;
+let readingLand = false;
+function landTypes(game, o, line) {
+  if (readingLand) return line;
+  readingLand = true;
+  try {
+    for (const s of allStatics(game)) {
+      if (s.landBecomes && matches(game, s.filter, o, s)) line = landLineAs(line, s.landBecomes);
+      else if (s.addSubtype && BASIC_LAND.test(s.addSubtype) && matches(game, s.filter, o, s)) line += ` ${s.addSubtype}`;
+    }
+  } finally { readingLand = false; }
+  return line;
+}
 export function matches(game, filter, target, ctx = {}) {
   // "artifact or enchantment or creature.flying": whole filters, any one of them ("target artifact,
   // enchantment, or creature with flying"); '|' shares its qualifiers, ' or ' doesn't
@@ -195,6 +209,8 @@ export function matches(game, filter, target, ctx = {}) {
     if (q === 'colored') { if (!colorsOf(game, o).length && !(live(game, o).colors || []).length) return false; continue; } // "that's one or more colors"
     if (q === 'noCounters') { if (Object.values(o.counters || {}).some((n) => n > 0)) return false; continue; }
     if (/^[A-Z]\w*\//.test(q)) { if (!q.split('/').some((t) => hasType(line, t) || (isSubtype(t) && isChangeling(game, o, line)))) return false; continue; } // "Goblin or Orc"
+    if (/^was(Plains|Island|Swamp|Mountain|Forest)$/.test(q)) { if (!hasType(line, q.slice(3))) return false; continue; } // its printed type (Conversion)
+    if (BASIC_LAND.test(q) && o.zone === 'battlefield' && hasType(line, 'Land')) { if (!hasType(landTypes(game, o, line), q)) return false; continue; }
     if (/^[A-Z]/.test(q)) { if (!hasType(line, q) && !(isSubtype(q) && isChangeling(game, o, line))) return false; continue; }
     if (TYPE_WORDS.includes(q)) { if (!hasType(line, q)) return false; continue; }
     throw new Error(`Unknown filter word "${q}" in ${filter}`);

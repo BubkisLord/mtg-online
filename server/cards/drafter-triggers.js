@@ -138,6 +138,7 @@ export function moreSentence(s, ctx = {}) {
   if (/^(?:~|it|this creature) can attack this turn as though it didn't have defender$/i.test(s)) return { effects: [{ grantKeyword: 'ignoreDefender', to: ctx.it === 'target' ? 'target' : 'self' }] };
 
   // Frost Trickster: "That creature doesn't untap during its controller's next untap step."
+  if (/^that creature doesn't untap during its controller's next untap step$/i.test(s) && ctx.it !== 'target' && ctx.on?.length && ctx.on.every((o) => o === 'blocks' || o === 'blockedBy')) return { effects: [{ skipNextUntap: true, to: 'eventOpponentCreature' }] }; // Wall of Frost
   if (/^(?:that creature|it|that permanent) doesn't untap during its controller's next untap step$/i.test(s) && ['target', 'self', 'eventObject'].includes(ctx.it ?? 'self')) return { effects: [{ skipNextUntap: true, to: ctx.it ?? 'self' }] };
   return null;
 }

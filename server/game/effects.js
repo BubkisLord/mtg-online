@@ -1942,6 +1942,18 @@ export const EFFECTS = {
     o.sacrificeAtEndCombat = game.turn?.number ?? 0;
     return `${game.cardName(o)} will be sacrificed at end of combat`;
   },
+  // "You gain hexproof until end of turn" (The Needs of the Many): targets.js targetable
+  playerShield(game, ctx, v) {
+    if (!game.turn) return null;
+    (game.turn.playerShield ||= {})[ctx.controller] = game.turn.playerShield?.[ctx.controller] === 'shroud' ? 'shroud' : v;
+    return `${game.playerName(ctx.controller)} has ${v} until end of turn`;
+  },
+  // "destroy that creature at end of combat" (Cockatrice): combat.js endCombat
+  destroyAtEndCombat(game, ctx, v, eff) {
+    const list = who(game, ctx, eff.to).map((t) => objOf(game, t)).filter((o) => o?.zone === 'battlefield');
+    for (const o of list) o.destroyAtEndCombat = { turn: game.turn?.number ?? 0, by: ctx.source, controller: ctx.controller };
+    return list.length ? `${list.map((o) => game.cardName(o)).join(', ')} will be destroyed at end of combat` : null;
+  },
   // Proliferate: choose any number of permanents and players with counters; each gets another
   // counter of each kind already there. { proliferate: n } (n times; default once)
   proliferate(game, ctx, n) {

@@ -8,7 +8,7 @@ import { modeCount } from './sandbox.js';
 import { isAway, stopsOf, toDiscard } from './turns.js';
 import { creatureCardsIn, castFaces, castableFor, manaSources, landsElsewhereFor, paymentFor } from './mana.js';
 import { landsAllowed, cantLose } from './statics.js';
-import { combatWaitingOn, legalBlocks, cantAttack, combatRules } from './combat.js';
+import { combatWaitingOn, legalBlocks, cantAttack, combatRules, attackTax } from './combat.js';
 import { responsesFor, castTargetsFor, scriptFor, modesFor } from './effects.js';
 import { abilitiesFor } from './triggers.js';
 import { characteristics, allStatics, scriptOf, isCreature, withStaticsMemo, withCharacteristicsMemo, ringBearerOf, copyOf, explainEffects } from './layers.js';
@@ -175,6 +175,11 @@ function priorityView(game, me) {
   };
 }
 
+function attackCostOf(game, me) {
+  if (game.turn?.active !== me || game.turn.step !== 'attackers' || !game.combat || game.combat.declared) return {};
+  const { tax, pay } = attackTax(game, game.playerById(me));
+  return tax ? { attackCost: { n: tax, ok: !!pay } } : {};
+}
 export function stateFor(game, pid, opts = {}) { return withStaticsMemo(game, () => withCharacteristicsMemo(game, () => readState(game, pid, opts))); }
 function readState(game, pid, { spectator = false } = {}) {
   const me = spectator ? null : pid;
@@ -242,6 +247,7 @@ function readState(game, pid, { spectator = false } = {}) {
       creatureTypes: creatureTypesOf(game, me).slice(0, 12),
       // Defending: which attackers each of my creatures may block (flying, fear, intimidate…)
       blocks: legalBlocks(game, me),
+      ...attackCostOf(game, me), // Propaganda: what the chosen attackers cost, and whether it can be paid
       combatRules: combatRules(game, me), // lure, must be blocked, can't attack or block alone (combat.js)
     } : null,
   };
