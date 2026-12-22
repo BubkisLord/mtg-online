@@ -308,6 +308,11 @@ button.chip:hover { border-color: var(--line-3); color: var(--text); }
 .appbar .spacer { flex: 1; }
 .appbar-title { display: flex; align-items: baseline; gap: 12px; min-width: 0; }
 .appbar-title h1 { font-size: 22px; letter-spacing: .06em; white-space: nowrap; }
+/* solid once the page has scrolled under it, so nothing reads through the name */
+@supports (animation-timeline: scroll()) {
+  .appbar::before { content: ''; position: absolute; inset: 0 0 -10px; z-index: -1; opacity: 0; pointer-events: none; background: linear-gradient(180deg, #14100c 78%, transparent); animation: appbar-solid linear both; animation-timeline: scroll(); animation-range: 0 60px; }
+  @keyframes appbar-solid { to { opacity: 1; } }
+}
 .brand { display: flex; align-items: center; gap: 11px; color: var(--text); text-decoration: none; }
 .brand svg { width: 30px; height: 30px; }
 .brand-name { font: 700 19px/1 var(--font-display); letter-spacing: .14em; text-transform: uppercase; }
@@ -384,7 +389,7 @@ button.chip:hover { border-color: var(--line-3); color: var(--text); }
 .stat span { display: block; margin-top: 7px; font: 600 10.5px/1 var(--font-ui); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
 .record-cols { display: grid; gap: 14px; padding: 16px 20px 18px; }
 .record-cols h3 { font: 600 10.5px/1 var(--font-ui); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); margin-bottom: 8px; }
-.record-empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 16px 28px 22px; text-align: center; font-style: italic; color: var(--muted); }
+.record-empty { text-wrap: balance; flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 16px 28px 22px; text-align: center; font-style: italic; color: var(--muted); }
 .record-empty svg { width: 30px; height: 30px; color: var(--faint); }
 .mini-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 15px; }
 .mini-list li { display: flex; align-items: center; gap: 8px; min-width: 0; }
@@ -768,7 +773,7 @@ dialog.dlg.off-dlg { width: min(1040px, 100vw - 32px); }
 .card-line .stat-ico { width: 15px; height: 15px; color: var(--faint); }
 
 .stats-sec { padding: 4px 18px 16px; }
-.stats-empty { display: grid; justify-items: center; gap: 10px; padding: 26px 26px 24px; text-align: center; font-style: italic; color: var(--muted); border-bottom: 1px solid var(--line); }
+.stats-empty { text-wrap: balance; display: grid; justify-items: center; gap: 10px; padding: 26px 26px 24px; text-align: center; font-style: italic; color: var(--muted); border-bottom: 1px solid var(--line); }
 .stats-empty svg { width: 30px; height: 30px; color: var(--faint); }
 .stats-empty + .stats-sec { padding-top: 14px; }
 .stats-sec + .stats-sec { border-top: 1px solid var(--line); padding-top: 14px; }
