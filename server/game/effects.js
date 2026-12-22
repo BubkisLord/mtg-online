@@ -272,7 +272,7 @@ export function dealDamage(game, srcObj, t, n, ctx) {
   if (n <= 0) return null;
   if (srcObj && pacified(game, srcObj)) return `${game.cardName(srcObj)}'s damage is prevented`;
   { const key = isPlayerId(game, t) ? t : objOf(game, t)?.uid; const used = key ? useShield(game, key, n) : 0; n -= used; if (used && n <= 0) return `${used} damage to ${isPlayerId(game, t) ? pl(game, t)?.name : game.cardName(objOf(game, t))} is prevented`; }
-  if (srcObj?.zone === 'battlefield' && characteristics(game, srcObj).creature) n *= 2 ** staticsOf(game, srcObj.controller).filter((s) => s.doubleCreatureDamage).length; // Gratuitous Violence
+  if (srcObj?.zone === 'battlefield' && characteristics(game, srcObj).creature) n *= 2 ** staticsOf(game, srcObj.controller).filter((s) => s.doubleCreatureDamage || (s.doubleDamageFrom && matches(game, s.doubleDamageFrom, srcObj, { controller: srcObj.controller, source: s.source }))).length; // Gratuitous Violence
   // "Prevent all noncombat damage that would be dealt to you and other permanents you control." (The Wanderer;
   // this path is noncombat damage only: combat.js deals its own)
   const sheltered = (pid, uid) => staticsOf(game, pid).some((s) => s.preventNoncombatToYou && s.source !== uid);
@@ -472,6 +472,7 @@ export const EFFECTS = {
       if (!t.ability && game.turn?.creaturesUncounterable?.[t.controller] && characteristics(game, t).creature) { out.push(`${name} can't be countered this turn`); continue; } // Domri, Anarch of Bolas
       if (t.ability) { removeObject(game, t); out.push(`countered ${name}'s ability`); continue; }
       noteCountered(game, ctx, t, scriptFor(game, t));
+      record(game, { type: 'spellCountered', pid: ctx.controller, uid: t.uid });
       const { obj } = moveObject(game, t, t.flashback || eff?.exile ? 'exile' : 'graveyard', { by: null, quiet: true });
       game.emit('countered', { uid: t.uid, newUid: obj?.uid ?? null, card: t.faceDown ? undefined : t.card, by: ctx.controller,
         text: `${game.playerName(t.controller)}'s ${name} was countered by ${ctx.name}${obj ? ` and went to ${t.flashback || eff?.exile ? 'exile' : `${game.playerName(t.owner)}'s graveyard`}` : ' (a copy: it ceases to exist)'}.` }, { by: null, manual: false });
@@ -1512,6 +1513,27 @@ export const EFFECTS = {
     const spell = ctx.event?.spell && game.objects.get(ctx.event.spell);
     if (!spell || spell.zone !== 'stack') return null;
     const p = game.playerById(spell.controller);
+    // "Ward—Discard a card." (Westgate Regent), "Ward—Sacrifice a creature." …: that player chooses what to give up, or lets it be countered
+    const other = p && !granted && /^Ward—(?:(Discard) (a|two|three) cards?|Sacrifice (a|an|two|three) (creature|permanent|artifact|land|enchantment)s?)\.?(?: \(|$)/m.exec(characteristics(game, src || {}).text || '');
+    if (other) {
+      const n = { a: 1, an: 1, two: 2, three: 3 }[other[2] || other[3]];
+      const pool = other[1] ? [...zoneList(game, 'hand', p.id)] : game.zones.battlefield.filter((u) => { const o = game.objects.get(u); return o.controller === p.id && matches(game, other[4], o, { controller: p.id }); });
+      const what = other[1] ? `discard ${n === 1 ? 'a card' : `${n} cards`}` : `sacrifice ${n === 1 ? `${other[3]} ${other[4]}` : `${n} ${other[4]}s`}`;
+      if (pool.length >= n) {
+        const r = game.objects.get(ctx.stackUid)?.resolving || {};
+        if (!r.wardAsked) {
+          if (!ctx.answer) return { wait: { pid: p.id, kind: 'resolve', private: false, prompt: `${ctx.name}'s ward: ${what}, or ${game.cardName(spell)} is countered`, options: [{ value: 'pay', label: what[0].toUpperCase() + what.slice(1), primary: true }, { value: 'no', label: 'Let it be countered' }], min: 1, max: 1 } };
+          if ([].concat(ctx.answer)[0] === 'pay') { r.wardAsked = true; ctx = { ...ctx, answer: null }; }
+        }
+        if (r.wardAsked) {
+          if (!ctx.answer) return { wait: { pid: p.id, kind: 'resolve', private: !!other[1], prompt: `${ctx.name}'s ward: ${what}`, options: pool.map((u) => ({ value: u, label: game.cardName(game.objects.get(u)), card: game.objects.get(u).card })), min: n, max: n } };
+          const picked = [].concat(ctx.answer).filter((u) => pool.includes(u)).slice(0, n), names = picked.map((u) => game.cardName(game.objects.get(u)));
+          for (const u of picked) moveObject(game, game.objects.get(u), 'graveyard', { by: p.id, quiet: true, ...(!other[1] && { sacrifice: true }) });
+          if (other[1] && picked.length) record(game, { type: 'discards', pid: p.id, n: picked.length });
+          return `${p.name} ${other[1] ? 'discarded' : 'sacrificed'} ${names.join(', ')} for ward`;
+        }
+      }
+    }
     if (m && p && (m[1] || m[2])) {
       const life = Number(m[2] || 0);
       const pay = m[1] ? solve(parseCost(m[1]), { pool: poolFor(game, p), sources: sourcesFor(game, manaSources(game, p.id), null), life: p.life, x: 0 }) : {};

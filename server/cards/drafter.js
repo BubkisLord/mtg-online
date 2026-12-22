@@ -10,7 +10,7 @@ import { KEYWORDS } from './keywords.js';
 import { parseManaAbilities, isFilterLine, spendOnly } from '../game/mana.js';
 import { TOKENS } from './tokens.js';
 import { normalizeTriggerLine, moreTriggerOn, moreCondition, moreSentence, morePart, cycledLine, moreRecipient } from './drafter-triggers.js';
-import { deckSentence, deckPart } from './drafter-decks.js';
+import { deckSentence, deckPart, deckBody, deckTriggerOn, deckLine } from './drafter-decks.js';
 
 export const stripReminder = (line) => line.replace(/\s*\([^)]*\)/g, '').trim();
 // "Flying, vigilance" or "Ward {2}": every word a keyword the engine runs by itself.
@@ -19,7 +19,7 @@ export const stripReminder = (line) => line.replace(/\s*\([^)]*\)/g, '').trim();
 const DECKBUILDING = /^(?:If this card is in your opening hand, you may begin the game with it on the battlefield\.|Partner(?:—[A-Za-z' -]+| with [^(]+?)?|Friends forever|Choose a Background|Doctor's companion|A deck can have any number of cards named [^.]+\.|A deck can have up to (?:seven|nine) cards named [^.]+\.)$/;
 // the older werewolves' transform lines (turns.js dayNight)
 export const OLD_WEREWOLF = /^At the beginning of each upkeep, if (no spells were cast|a player cast two or more spells) last turn, transform [^.]+\.$/;
-export const KEYWORD_LINE = (line) => DECKBUILDING.test(stripReminder(line).trim()) || stripReminder(line).replace(/^Affinity for (?:[A-Z][a-z]+s|tokens)$/, 'Affinity for artifacts').replace(/^Ward—(?:\{[^}]+\})*(?:,? ?Pay \d+ life)?\.?$/, 'Ward').replace(/^Suspend \d+—(?:\{[^}]+\})+$/, 'Suspend').replace(/^Reinforce \d+—(?:\{[^}]+\})+$/, 'Reinforce').replace(/\b[Pp]rotection from (?:the )?[A-Za-z]+(?: and from (?:the )?[A-Za-z]+)*(?: and [A-Za-z]+)?/g, 'Protection').split(/,\s*/).every((w) => { const k = KEYWORDS[w.replace(/\s*(\{[^}]+\})+$/, '').replace(/ \d+$/, '').toLowerCase()]; return !!k && (!k.alt || ['foretell', 'flashback', 'retrace', 'madness', 'dash', 'morph', 'spectacle', 'harmonize', 'web-slinging', 'blitz', 'warp', 'surge', 'mayhem', 'jump-start', 'disturb', 'more than meets the eye'].includes(k.glossary)) && (!k.activated || k.glossary === 'outlast') && k.rules !== 'condition'; }); // foretell and flashback: wholly the engine's (keywords.js)
+export const KEYWORD_LINE = (line) => DECKBUILDING.test(stripReminder(line).trim()) || stripReminder(line).replace(/^Affinity for (?:[A-Z][a-z]+s|tokens)$/, 'Affinity for artifacts').replace(/^Ward—(?:(?:\{[^}]+\})*(?:,? ?Pay \d+ life)?|Discard (?:a|two|three) cards?|Sacrifice (?:an?|two|three) (?:creature|permanent|artifact|land|enchantment)s?)\.?$/, 'Ward').replace(/^Suspend \d+—(?:\{[^}]+\})+$/, 'Suspend').replace(/^Reinforce \d+—(?:\{[^}]+\})+$/, 'Reinforce').replace(/\b[Pp]rotection from (?:the )?[A-Za-z]+(?: and from (?:the )?[A-Za-z]+)*(?: and [A-Za-z]+)?/g, 'Protection').split(/,\s*/).every((w) => { const k = KEYWORDS[w.replace(/\s*(\{[^}]+\})+$/, '').replace(/ \d+$/, '').toLowerCase()]; return !!k && (!k.alt || ['foretell', 'flashback', 'retrace', 'madness', 'dash', 'morph', 'spectacle', 'harmonize', 'web-slinging', 'blitz', 'warp', 'surge', 'mayhem', 'jump-start', 'disturb', 'more than meets the eye'].includes(k.glossary)) && (!k.activated || k.glossary === 'outlast') && k.rules !== 'condition'; }); // foretell and flashback: wholly the engine's (keywords.js)
 // A mana ability the engine taps for (mana.js), with pain damage or "only with N lands" riders.
 export const MANA_LINE = (line) => {
   const l = stripReminder(line);
@@ -263,6 +263,9 @@ const aimed = (r, effects) => (r.target ? { target: r.target, effects } : { effe
 export function countPhrase(phrase) {
   let p = phrase.trim().replace(/^the number of /, '').replace(/ of that type$/, ' of the chosen type');
   if (/^cards? in your hand$/.test(p)) return 'hand';
+  if (/^the amount of \{S\} spent to cast (?:this spell|~|it)$/.test(p)) return 'snowSpent'; // Graven Lore
+  if (/^the greatest number of creatures you control that have a creature type in common$/.test(p)) return 'mostSharedType'; // Skemfar Shadowsage
+  if (/^other creature on the battlefield that shares (?:at least one|a) creature type with it$/.test(p)) return 'sharesTypeWithIt'; // Coat of Arms
   { const bl = /^(basic|snow|nonbasic) lands? you control$/.exec(p); if (bl) return `land.you.${{ basic: 'basic', snow: 'Snow', nonbasic: 'nonBasic' }[bl[1]]}`; } // Phylath
   if (/^your life total$/.test(p)) return 'life'; // Storm Herd
   if (/^instant (?:and|or) sorcery cards? in your graveyard$/.test(p)) return 'card.yourGraveyard.instantOrSorcery'; // Bedlam Reveler
@@ -312,6 +315,7 @@ export function countPhrase(phrase) {
 }
 // A drafted sentence whose one amount is 1, scaled by a count: { forEach, times } in place of the 1
 // (pump: both numbers). null if it has no single amount to scale.
+export function withXCost(on, fn) { const was = xFromCost; xFromCost = on; try { return fn(); } finally { xFromCost = was; } }
 function xAmount(words, ctx) {
   if (/^that (?:spell|creature|card|permanent)'s mana value$/.test(words) && ctx.on?.length) return 'eventMv';
   if (/^(?:that creature|its|~)'?s? power$/.test(words) && ctx.on?.length && ctx.on.every((o) => ['dies', 'leaves'].includes(o))) return 'eventPower';
@@ -329,7 +333,7 @@ function scaled(res, count, many = 1) {
   const v = e[k];
   if (k === 'pump') e.pump = v.map(by);
   // "You gain 4 life for each creature …" (Shamanic Revelation): N times the count
-  else if (['draw', 'damage', 'loseLife', 'mill', 'addCounter'].includes(k) && Number.isInteger(v) && v > 0 && v < SENTINEL) e[k] = by(v);
+  else if (['draw', 'damage', 'loseLife', 'mill', 'addCounter', 'scry', 'surveil', 'discard', 'impulse'].includes(k) && Number.isInteger(v) && v > 0 && v < SENTINEL) e[k] = by(v);
   else if (k === 'gainLife' && ((Number.isInteger(v) && v > 0 && v < SENTINEL) || Number.isInteger(v?.amount))) e.gainLife = typeof v === 'number' ? by(v) : { ...v, amount: by(v.amount) };
   else if (k === 'createToken' && typeof v === 'object' && !v.n) e.createToken = { ...v, n: by(1) };
   else return null;
@@ -410,10 +414,12 @@ function sentence0(s, ctx = {}) {
     if (r?.effects.length === 1 && r.effects[0].createToken?.pt) return { ...r, effects: [{ ...r.effects[0], createToken: { ...r.effects[0].createToken, pt: [{ forEach: amount, times: 1 }, { forEach: amount, times: 1 }] } }] };
     return null;
   }
+  // "scry X, where X is the number of …, then draw three cards"
+  if ((m = /^([^.,"]+), (where X is [^.,"]+), then ([^."]+)$/i.exec(s)) && /\bX\b/.test(m[1])) { const x = sentence(`${m[1]}, ${m[2]}`, ctx), y = x && sentence(/\bX\b/.test(m[3]) ? `${m[3]}, ${m[2]}` : m[3], ctx); if (y && !y.target && !x.may && !y.may) return { ...x, effects: [...x.effects, ...y.effects] }; }
   if ((m = /^(.+?), where X is the number of (.+)$/i.exec(s)) && countPhrase(m[2]) && /\bX\b/.test(m[1])) { const r = scaled(sentence(m[1].replace(/\bX\b/g, '1'), ctx), countPhrase(m[2]), m[1].match(/\bX\b/g).length); if (r) return r; }
   // "…, where X is the number of creature cards in target player's graveyard" (Corpse Augur): the target named in the count
   if ((m = /^(.+?), where X is the number of (creature |land |instant and sorcery )?cards in target player's graveyard$/i.exec(s)) && /\bX\b/.test(m[1])) { const r = scaled(sentence(m[1].replace(/\bX\b/g, '1'), ctx), `targetGrave:${(m[2] || '').trim()}`, m[1].match(/\bX\b/g).length); if (r && !r.target) return { ...r, target: { filter: 'player' } }; }
-  if ((m = /^(.+?), where X is (your life total|the amount of life you gained this turn)$/i.exec(s)) && /\bX\b/.test(m[1])) { const r = scaled(sentence(m[1].replace(/\bX\b/g, '1'), ctx), countPhrase(m[2]), m[1].match(/\bX\b/g).length); if (r) return r; } // Storm Herd
+  if ((m = /^(.+?), where X is (your life total|the amount of life you gained this turn|the greatest number of creatures you control that have a creature type in common|the amount of \{S\} spent to cast (?:this spell|~))$/i.exec(s)) && /\bX\b/.test(m[1])) { const r = scaled(sentence(m[1].replace(/\bX\b/g, '1'), ctx), countPhrase(m[2]), m[1].match(/\bX\b/g).length); if (r) return r; } // Storm Herd
   if ((m = /^(.+?) deals damage equal to the number of (.+?) to (.+)$/i.exec(s)) && countPhrase(m[2])) { const r = scaled(sentence(`${m[1]} deals 1 damage to ${m[3]}`, ctx), countPhrase(m[2])); if (r) return r; }
   if ((m = /^(.+?) gains? life equal to the number of (.+)$/i.exec(s)) && countPhrase(m[2])) { const r = scaled(sentence(`${m[1]} gain 1 life`, ctx), countPhrase(m[2])); if (r) return r; }
   if ((m = /^(?:then )?you lose life equal to the number of (.+)$/i.exec(s)) && countPhrase(m[1])) { const r = scaled(sentence('you lose 1 life', ctx), countPhrase(m[1])); if (r) return r; }
@@ -822,7 +828,8 @@ function splitSentences(text) {
 }
 
 // A run of sentences -> one script part { target?, upTo?, do } (at most one target), or null.
-export function partOf(text, ctx0 = {}) {
+export function partOf(text, ctx0 = {}) { return partOf0(text, ctx0) || deckBody(text, ctx0); } // deckBody: drafter-decks.js
+function partOf0(text, ctx0) {
   // A wheel of your own hand: "Discard all the cards in your hand, then draw that many cards." / "You may
   // discard all the cards in your hand. If you do, draw that many cards." (Forgotten Creation)
   const wh = /^(You may discard all the cards in your hand\. If you do,|Discard (?:all the cards in your hand|your hand), then) draw that many cards\.?$/i.exec(text.trim());
@@ -1031,7 +1038,7 @@ function singularPhrase(p) {
 }
 // "When ~ enters", "Whenever another Dragon you control enters or attacks", "Whenever equipped
 // creature dies" -> [{ on, who?, orSelf? }] or null.
-export function triggerOn(words) { return triggerOn0(words) || moreTriggerOn(words, triggerOn0); }
+export function triggerOn(words) { return triggerOn0(words) || moreTriggerOn(words, triggerOn0) || deckTriggerOn(words); }
 function triggerOn0(words) {
   const w = words.replace(/^[A-Z][A-Za-z' ]+ — /, '');
   if (FIXED[w]) return [{ on: FIXED[w] }];
@@ -1220,6 +1227,10 @@ function conditionOf0(s) {
   if (/^you have the initiative$/.test(s)) return { haveInitiative: true };
   if ((m = /^you haven't completed (Tomb of Annihilation|Lost Mine of Phandelver|Dungeon of the Mad Mage)$/.exec(s))) return { notCompletedDungeon: m[1] };
   if (/^(?:it|he|she|they|~|this (?:spell|creature|permanent|artifact|enchantment)) (?:was|were) kicked$/.test(s)) return { kicked: true };
+  if (/^the (?:\{[^}]+\})+ cost was paid$/.test(s)) return { ability: { altPaid: true } }; // Baleful Mastery
+  if (/^(?:you cast (?:it|him|her|them|~) from your hand|(?:it was|this spell was|~ was) cast from your hand)$/.test(s)) return { castFrom: 'hand' };
+  if (/^(?:you cast (?:it|him|her|them|~)|(?:it was|he was|she was|~ was) cast)$/.test(s)) return { ability: { wasCast: true } }; // "When ~ enters, if you cast it, …"
+  if (/^it doesn't have the same name as another creature you control or a creature card in your graveyard$/.test(s)) return { ability: { eventNewName: true } }; // Guardian Project
   if (/^(?:this spell's|~'s) additional cost was paid$/.test(s)) return { additionalPaid: true }; // Voltage Surge
   if (/^(?:it's|~ is|this creature is) (attacking|blocking)$/.test(s)) return { ability: { selfIs: /attacking/.test(s) ? 'attacking' : 'blocking' } }; // Soltari Lancer
   { const cs = /^you've cast (two|three|four|five) or more (instant and sorcery )?spells this turn$/.exec(s); if (cs) return { ability: { castAtLeast: { two: 2, three: 3, four: 4, five: 5 }[cs[1]], ...(cs[2] && { instSorc: true }) } }; } // Arclight Phoenix
@@ -2017,7 +2028,8 @@ function draftScriptX(card) {
     if (!spell && !TRIGGER.test(line) && (m = abilityStatic(line))) { if (m.script) Object.assign(script, m.script); else if (m.triggers) (script.triggers ||= []).push(...m.triggers); else (script.static ||= []).push(...m); did = true; continue; } // drafter-abilities.js
     if (!spell && !TRIGGER.test(line) && (m = abilityActivated(line, name))) { (script.activated ||= []).push(m); did = true; continue; }
     // lane B (drafter-triggers.js): "When you cycle this card, …" (added to the cycling ability)
-    if (!spell && !script.cycled && (m = cycledLine(line))) { script.cycled = m; did = true; continue; }
+    if ((m = deckLine(line, spell, name))) { for (const [k, v] of Object.entries(m)) script[k] = Array.isArray(v) ? [...(script[k] || []), ...v] : v; did = true; continue; } // drafter-decks.js
+    if (!spell && !script.cycled && (m = cycledLine(line, /^Cycling \{X\}/m.test(card.text || '')))) { script.cycled = m; did = true; continue; }
     if (!spell) line = normalizeTriggerLine(line);
     if (!spell && (m = TRIGGER.exec(line))) {
       const untapped = / enters untapped$/.test(m[1]);

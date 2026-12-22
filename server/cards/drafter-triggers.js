@@ -3,7 +3,7 @@
 // "if"s (conditionOf), more sentences (sentence) and more trigger bodies (the whole text after the
 // comma). Nothing here runs for a line the drafter already reads, so no card that drafts today changes.
 // The engine side of these triggers is in game/triggers-more.js.
-import { subjectOf, partOf, filterOf, sentence, countPhrase } from './drafter.js';
+import { subjectOf, partOf, filterOf, sentence, countPhrase, withXCost } from './drafter.js';
 
 // A line as the drafter should read it. Oxford-comma lists in a cast trigger ("Whenever you cast an
 // instant, sorcery, or Wizard spell, …", Sram's "an Aura, Equipment, or Vehicle spell") become "or"
@@ -241,11 +241,12 @@ export function morePart(body, ctx = {}) {
 }
 
 // "When you cycle this card, …" -> the script's `cycled` part (game/triggers.js adds it to the cycling ability).
-export function cycledLine(line) {
+export function cycledLine(line, paysX = false) {
   const m = /^When you cycle (?:this card|~), (.+)$/.exec(line);
-  if (!m || /\bX\b/.test(m[1])) return null;
-  const part = partOf(m[1][0].toUpperCase() + m[1].slice(1));
-  if (!part || part.may || part.target2 || part.count) return null;
+  if (!m) return null;
+  const part = withXCost(paysX, () => partOf(m[1][0].toUpperCase() + m[1].slice(1))); // "Cycling {X}{1}{U}": X is what was paid (Shark Typhoon)
+  if (!part || part.target2 || part.count || (part.may && !part.target)) return null;
+  if (part.may) part.upTo = 1; // "you may have it deal …" (Gempalm Incinerator): with no target it does nothing
   return { ...(part.target && { target: part.target, ...(part.upTo && { upTo: part.upTo }) }), text: line, do: part.do };
 }
 

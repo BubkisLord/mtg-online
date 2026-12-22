@@ -102,6 +102,9 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
   if (to === 'graveyard' && !old.token && game.card(old.card) && scriptOf(game, { ...old, zone: from })?.exileFromAnywhere) to = 'exile';
   // Unearth: "If it would leave the battlefield, exile it instead of putting it anywhere else."
   if (from === 'battlefield' && to !== 'exile' && old.unearthed) to = 'exile';
+  // "If a nontoken creature an opponent owns would die or a creature card not on the battlefield would be put into an opponent's
+  // graveyard, exile that card instead." (Anafenza, the Foremost): { oppCreatureCardsExiled: true }
+  if (to === 'graveyard' && !old.token && !old.ability && allStatics(game).some((s) => s.oppCreatureCardsExiled && s.controller !== old.owner) && (from === 'battlefield' ? characteristics(game, old).creature : /\bCreature\b/.test(game.card(old.card)?.type || ''))) to = 'exile';
   // "If a creature an opponent controls would die, exile it instead" (Garruk, Veiled Butcher): { oppCreaturesExiled: true }
   if (from === 'battlefield' && to === 'graveyard' && !old.ability && allStatics(game).some((s) => s.oppCreaturesExiled && s.controller !== old.controller) && characteristics(game, old).creature) to = 'exile';
   // What it was, for triggers ("when this dies") and morbid: read before it leaves.
@@ -126,6 +129,7 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
     if (old.isCommander && !old.token && ['graveyard', 'exile', 'hand', 'library'].includes(to) && from !== to && from !== 'command' && !(isHiddenZone(from) && isHiddenZone(to))) (game.cmdMoved ||= []).push(obj.uid);
     if (to === 'battlefield') obj.enteredTurn = game.turn?.number ?? 0; // "if this land entered this turn" (mana.js)
     if (to === 'battlefield' && from === 'stack' && old.kicked) obj.kicked = old.kicked; // "if it was kicked"
+    if (to === 'battlefield' && from === 'stack' && old.castFrom) obj.castFrom = old.castFrom; // "if you cast it (from your hand)"
     if (to === 'battlefield' && from === 'stack' && old.snowSpent) obj.snowSpent = old.snowSpent; // "If {S} was spent to cast it"
     if (to === 'battlefield' && from === 'stack' && old.dashed) { // dash: haste, and back to its owner's hand at the next end step
       obj.temp = { ...obj.temp, keywords: [...(obj.temp?.keywords || []), 'haste'] };
@@ -440,6 +444,9 @@ export function drawCards(game, pid, n, { by = pid, quiet = false, source = null
     const firstInDrawStep = game.turn?.step === 'draw' && game.turn.active === pid && !game.turn.drawStepDrew?.[pid];
     if (game.turn?.step === 'draw' && game.turn.active === pid) (game.turn.drawStepDrew ||= {})[pid] = true;
     if (thief && !firstInDrawStep && !game.playerById(thief.controller)?.lost) { drawCards(game, thief.controller, 1, { by, quiet, source: { source: thief.source } }); continue; }
+    // "If you would draw a card, exile the top card of your library face down instead." (Asmodeus the Archfiend)
+    const contract = allStatics(game).find((s) => s.drawsExiled && s.controller === pid);
+    if (contract) { const { obj: x } = moveObject(game, game.objects.get(lib[0]), 'exile', { by, quiet: true, faceDown: true }); if (x) x.exiledWith = contract.source; continue; }
     const { obj } = moveObject(game, game.objects.get(lib[0]), 'hand', { by, quiet: true });
     drawn.push(obj);
     const nth = game.turn ? ((game.turn.drawn ||= {})[pid] = (game.turn.drawn[pid] || 0) + 1) : 0;

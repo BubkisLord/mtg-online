@@ -670,6 +670,10 @@ function reduced(game, o, cost, face = 0, targets = null) {
     const coloured = cost.pips.filter((x) => x.kind === 'mana').length;
     cost = { ...cost, generic: cost.generic + coloured, pips: cost.pips.filter((x) => x.kind !== 'mana') };
   }
+  // "costs {2} less to cast if it targets a blue spell" (Mystical Dispute): { costLessTarget: { n, filter } }; before its targets are
+  // known, whether there is one it could target
+  const lt = scriptOf(game, o)?.costLessTarget;
+  if (lt && (targets ? targets.map((u) => game.objects.get(u) || u) : [...game.zones.battlefield, ...game.zones.stack].map((u) => game.objects.get(u))).some((x) => x && matches(game, lt.filter, x, { controller: me, source: o.uid }))) n += lt.n;
   if (tappedOk) n += lessTapped;
   if (damagedOk) n += lessDamaged;
   // "Flashback … This spell costs {X} less to cast this way, where X is the greatest mana value of a commander you own on the battlefield or in the command zone." (Visions of Glory)
@@ -693,6 +697,7 @@ function reduced(game, o, cost, face = 0, targets = null) {
   for (const st of allStatics(game)) if (st.taxAllSpells && taxed(st.taxAllSpells.spells)) more += st.taxAllSpells.n;
   // "Spells your opponents cast that target this creature cost {2} more to cast." (Icefall Regent)
   for (const st of allStatics(game)) if (st.taxTargetingSelf && st.controller !== me && targets?.includes(st.source)) more += st.taxTargetingSelf;
+  if (o.zone === 'exile' && o.playableBy?.more) more += o.playableBy.more; // "A spell cast this way costs {2} more to cast." (Elite Spellbinder)
   if (more) cost = { ...cost, generic: cost.generic + more };
   return n ? { ...cost, less: (cost.less || 0) + n } : cost; // taken off the generic part, X included
 }
@@ -826,6 +831,10 @@ export function altCostsFor(game, pid, card, o = null) {
     const ok = !fromYard.ifControl || game.zones.battlefield.some((u) => { const x = game.objects.get(u); return x.controller === pid && matches(game, fromYard.ifControl, x, { controller: pid, source: o.uid }); });
     out.push({ alt: 'graveyard', cost: card.cost, from: 'graveyard', ok });
   }
+  if (o?.zone === 'graveyard' && o.flashbackGiven != null && o.flashbackGiven === game.turn?.number && o.owner === pid && !out.some((a) => a.alt === 'flashback')) out.push({ alt: 'flashback', cost: card.cost, from: 'graveyard', ok: true }); // Snapcaster Mage
+  // "You may pay {1}{B} rather than pay this spell's mana cost." (Baleful Mastery, the Bringers): { payInstead }
+  const instead = o && o.zone === 'hand' ? scriptOf(game, o)?.payInstead : null;
+  if (instead) out.push({ alt: 'its other cost', cost: instead, from: 'hand', ok: true });
   // Aftermath (a split card): its second half is cast only from your graveyard, then exiled
   if ((card.keywords || []).some((w) => /^aftermath$/i.test(w)) && card.faces?.[1]) out.push({ alt: 'aftermath', cost: card.faces[1].cost, from: 'graveyard', ok: true, face: 1 });
   return out;

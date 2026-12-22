@@ -287,7 +287,7 @@ export function autoDamage(game) {
   // "Prevent all combat damage that would be dealt to attacking artifact creatures you control" (Losheel)
   const sheltered = (o) => o.attacking && staticsOf(game, o.controller).some((s) => s.preventCombatToAttacking && matches(game, s.preventCombatToAttacking, o, { controller: o.controller, source: s.source }));
   // "If a creature you control would deal damage to a permanent or player, it deals double that damage instead." (Gratuitous Violence)
-  const twice = (src, n) => { n = redPlus(game, src, src.controller, n); return n > 0 && characteristics(game, src).creature ? n * 2 ** staticsOf(game, src.controller).filter((s) => s.doubleCreatureDamage).length : n; };
+  const twice = (src, n) => { n = redPlus(game, src, src.controller, n); return n > 0 && characteristics(game, src).creature ? n * 2 ** staticsOf(game, src.controller).filter((s) => s.doubleCreatureDamage || (s.doubleDamageFrom && matches(game, s.doubleDamageFrom, src, { controller: src.controller, source: s.source }))).length : n; }; // doubleDamageFrom: Calamity Bearer's Giants
   // "Prevent the next 3 damage that would be dealt to …" (effects.js shields): read here, used up when the damage is dealt
   const left = new Map();
   const shield = (key, n) => {

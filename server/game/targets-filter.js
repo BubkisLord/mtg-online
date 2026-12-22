@@ -46,6 +46,7 @@ function live(game, o) {
 // Changeling counts as every creature type, not as a card type or supertype
 const isSubtype = (w) => !/^(Creature|Land|Artifact|Enchantment|Planeswalker|Instant|Sorcery|Battle|Legendary|Basic|Snow|Token|Equipment|Aura|Vehicle)$/.test(w);
 const isChangeling = (game, o, line) => hasType(line, 'Creature') && (faceOf(game, o).keywords || []).some((k) => /^changeling$/i.test(k));
+const subtypesOf = (line) => (/\bCreature\b/.test(line) ? (line.split(/\s+[—-]\s+/)[1] || '').split(/\s+/).filter((w) => w && isSubtype(w)) : []);
 const colorsOf = (game, o) => (o.faceDown ? [] : faceOf(game, o).colors || []);
 
 export function matches(game, filter, target, ctx = {}) {
@@ -185,6 +186,9 @@ export function matches(game, filter, target, ctx = {}) {
       continue;
     }
     // "a creature with the least power among creatures they control" (Witch-king)
+    if (q === 'mvLeTheirYard') { if (manaValueOf(game, o) > (game.zones.byPlayer[o.controller]?.graveyard?.length || 0)) return false; continue; } // Drown in the Loch
+    if (q === 'onYourCreature') { const h = o.attachedTo && game.objects.get(o.attachedTo); if (!h || h.controller !== ctx.controller || !hasType(typeLine(game, h), 'Creature')) return false; continue; } // Halvar
+    if (q === 'equippedByHost') { const h = game.objects.get(ctx.source)?.attachedTo; if (!h || !game.objects.get(h) || !hasType(typeLine(game, game.objects.get(h)), 'Equipment') || game.objects.get(h).attachedTo !== o.uid) return false; continue; } // the Runes, on an Equipment
     if (q === 'leastPower') { const ps = game.zones.battlefield.map((u) => game.objects.get(u)).filter((x) => x.controller === o.controller && hasType(typeLine(game, x), 'Creature')).map((x) => live(game, x).power ?? 0); if ((live(game, o).power ?? 0) > Math.min(...ps)) return false; continue; }
     // "the greatest power among creatures that player controls" (Professor Onyx): among its controller's
     if (q === 'greatestPower') { const ps = game.zones.battlefield.map((u) => game.objects.get(u)).filter((x) => x.controller === o.controller && hasType(typeLine(game, x), 'Creature')).map((x) => live(game, x).power ?? 0); if ((live(game, o).power ?? 0) < Math.max(...ps)) return false; continue; }
@@ -294,6 +298,24 @@ export function countOf(game, spec, ctx = {}) {
   if (String(spec).startsWith('handShortOf:')) return Math.max(0, Number(spec.slice('handShortOf:'.length)) - (game.zones.byPlayer[ctx.controller]?.hand?.length || 0)); // "draw cards equal to the difference"
   if (spec === 'isMonarch') return game.monarch === ctx.controller ? 1 : 0;
   // Shared Animosity: the other attackers sharing a creature type with the creature the event is about
+  if (spec === 'snowSpent') return game.objects.get(ctx.stackUid)?.snowSpent || game.objects.get(ctx.source)?.snowSpent || 0; // Graven Lore
+  if (spec === 'eventPowerDiff') { const s = game.objects.get(ctx.source), x = ctx.event?.snap; return s && x ? Math.max(0, (characteristics(game, x).power || 0) - (characteristics(game, s).power || 0)) : 0; } // Drizzt Do'Urden
+  // "the greatest number of creatures you control that have a creature type in common" (Skemfar Shadowsage)
+  if (spec === 'mostSharedType') {
+    const mine = game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => o.controller === ctx.controller && hasType(characteristics(game, o).type, 'Creature'));
+    const n = new Map(); let all = 0;
+    for (const o of mine) { const line = characteristics(game, o).type; if (isChangeling(game, o, line)) all++; else for (const t of subtypesOf(line)) n.set(t, (n.get(t) || 0) + 1); }
+    return all + Math.max(0, ...n.values());
+  }
+  // "each creature gets +1/+1 for each other creature on the battlefield that shares at least one creature type with it" (Coat of
+  // Arms): read from the type lines without the statics, as this is asked while they are worked out
+  if (spec === 'sharesTypeWithIt') {
+    const me = game.objects.get(ctx.subject);
+    if (!me) return 0;
+    const line = typeLine(game, me), any = isChangeling(game, me, line), subs = subtypesOf(line);
+    if (!any && !subs.length) return 0;
+    return game.zones.battlefield.map((u) => game.objects.get(u)).filter((x) => x.uid !== me.uid && hasType(typeLine(game, x), 'Creature')).filter((x) => { const l = typeLine(game, x), o = isChangeling(game, x, l), t = subtypesOf(l); return (any && (o || t.length)) || (o && subs.length) || t.some((w) => subs.includes(w)); }).length;
+  }
   if (spec === 'sharedTypeAttackers') {
     const me = game.objects.get(ctx.event?.uid);
     if (!me) return 0;

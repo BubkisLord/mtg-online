@@ -49,6 +49,22 @@ export function abilityIf(game, c, ctx) {
     return Object.entries(need).every(([ch, n]) => (paid[ch] || 0) >= n);
   }
   if (c.rollIn) { const r = game.lastRoll?.result ?? 0; return r >= c.rollIn[0] && r <= c.rollIn[1]; } // a d20 table's row
+  if (c.hadPlusAtLeast) return (ctx.event?.counters?.['+1/+1'] || 0) >= c.hadPlusAtLeast; // Ochre Jelly, as it died
+  if (c.wasCast) return !!game.objects.get(ctx.source)?.castFrom;
+  // Guardian Project: the creature that entered shares its name with none of your other creatures or creature cards in your graveyard
+  if (c.eventNewName) {
+    const x = game.objects.get(ctx.event?.subject ?? ctx.event?.newUid);
+    if (!x) return false;
+    const n = game.cardName(x), isCreature = (o) => /\bCreature\b/.test(o.zone === 'battlefield' ? characteristics(game, o).type : game.card(o.card)?.type || '');
+    return ![...game.zones.battlefield, ...(game.zones.byPlayer[me]?.graveyard || [])].map((u) => game.objects.get(u)).some((o) => o.uid !== x.uid && (o.zone === 'graveyard' || o.controller === me) && isCreature(o) && game.cardName(o) === n);
+  }
+  if (c.selfHasType) { const o = game.objects.get(ctx.source); return !!o && new RegExp(`\\b${c.selfHasType}\\b`).test(characteristics(game, o).type); }
+  if (c.eventPowerOver) { // "if that creature's power is greater than ~'s power" (Yorvo), "if it had power greater than ~'s power" (Drizzt)
+    const s = game.objects.get(ctx.source), x = ctx.event?.snap || game.objects.get(ctx.event?.subject);
+    return !!s && !!x && s.zone === 'battlefield' && (characteristics(game, x).power || 0) > (characteristics(game, s).power || 0);
+  }
+  if (c.typeEntered) return (game.turn?.typesEntered?.[me] || []).some((line) => c.typeEntered.some((w) => new RegExp(`\\b${w}\\b`).test(line))); // Cleaving Reaper
+  if (c.altPaid) return !!game.objects.get(ctx.stackUid ?? ctx.source)?.altPaid;
   if (c.additionalPaid) return !!game.objects.get(ctx.stackUid ?? ctx.source)?.additionalPaid; // "If this spell's additional cost was paid" (Voltage Surge)
   if (c.step) return game.turn?.step === c.step; // "Activate only during the end of combat step" (Desert)
   if (c.notYourTurn) return !!game.turn && game.turn.active !== me;

@@ -290,7 +290,7 @@ function collectNow(game, ev, memo) {
     }
     // "When ~ leaves the battlefield" (its own trigger, read from what it was)
     if (ev.from === 'battlefield' && ev.to !== 'battlefield') {
-      for (const t of ev.token ? ev.tokenScript?.triggers || [] : triggersOfCard(game, ev.card, ev.face)) if (t.on === 'leaves') add(ev.oldUid, ev.card, ev.controller, t, { ...ev, subject: ev.oldUid });
+      for (const t of ev.token ? ev.tokenScript?.triggers || [] : triggersOfCard(game, ev.card, ev.face)) if (t.on === 'leaves' && own(t)) add(ev.oldUid, ev.card, ev.controller, t, { ...ev, subject: ev.oldUid });
       // "Whenever a creature token (you control) leaves the battlefield" (Twilight Drover, Zurgo Stormrender): read from how it was
       if (ev.snap) watchers('leaves', ev.snap);
     }
@@ -308,6 +308,7 @@ function collectNow(game, ev, memo) {
       if (/\bHuman\b/.test(line)) (game.turn.humanEntered ||= {})[ev.controller] = [...(game.turn.humanEntered?.[ev.controller] || []), ev.newUid];
       if (/\bElf\b/.test(line)) (game.turn.elfEntered ||= {})[ev.controller] = [...(game.turn.elfEntered?.[ev.controller] || []), ev.newUid];
     }
+    if (ev.to === 'battlefield' && game.turn && game.objects.get(ev.newUid)) ((game.turn.typesEntered ||= {})[ev.controller] ||= []).push(characteristics(game, game.objects.get(ev.newUid)).type); // "if you had an Angel or Berserker enter … this turn"
     if (ev.to === 'battlefield' && ev.token && game.turn) (game.turn.tokenMade ||= {})[ev.controller] = true; // "if you created a token this turn"
     if (ev.to === 'battlefield' && ev.token && ev.from == null && game.turn) (game.turn.tokensMade ||= {})[ev.controller] = (game.turn.tokensMade[ev.controller] || 0) + 1; // "the number of tokens you created this turn" (Thalisse)
     if (ev.to === 'battlefield' && game.turn && game.objects.get(ev.newUid) && /\bFood\b/.test(characteristics(game, game.objects.get(ev.newUid)).type)) (game.turn.foodEntered ||= {})[ev.controller] = true;
@@ -402,6 +403,7 @@ function collectNow(game, ev, memo) {
   if (ev.type === 'lifeGain') each('youGainLife', (x) => x.controller === ev.pid);
   // Chandra, Fire Artisan: her own ability, also when the damage that took the counters off put her into the graveyard
   if (ev.type === 'loyaltyRemoved') { const o = game.objects.get(ev.uid); for (const t of o?.zone === 'battlefield' ? triggersOf(game, o) : triggersOfCard(game, ev.card, ev.face)) if (t.on === 'loyaltyRemoved') add(ev.uid, ev.card, ev.controller, t, ev); }
+  if (ev.type === 'spellCountered') each('youCounterSpell', (x) => x.controller === ev.pid); // Baral, Chief of Compliance
   if (ev.type === 'expend') each('youExpend', (x, t) => x.controller === ev.pid && t.expend === ev.n); // "Whenever you expend 4" ({ on: 'youExpend', expend: 4 })
   if (ev.type === 'artifactTapped') each('artifactYouControlTapped', (x) => x.controller === ev.pid);
   // "Whenever an opponent taps an artifact for mana" (Treasure Nabber)
@@ -724,7 +726,7 @@ function place(game, t) {
   // "choose one —": the mode first (only those with something to target), then it's that mode's trigger
   if (def.modes) {
     const src = { uid: null, sourceUid: t.source, controller: t.controller, event: t.event };
-    const used = def.modesOncePerTurn ? game.turn?.modesUsed?.[t.source] || [] : []; // "choose one that hasn't been chosen this turn"
+    const used = def.modesOnce ? game.objects.get(t.source)?.modesChosen || [] : def.modesOncePerTurn ? /* modesOnce: "choose one that hasn't been chosen" (Henrika Domnathi) */ game.turn?.modesUsed?.[t.source] || [] : []; // "choose one that hasn't been chosen this turn"
     const ok = def.modes.map((m, i) => ({ m, i })).filter(({ m, i }) => !used.includes(i) && (!m.target || canTarget(game, src, m, t.controller)));
     if (!ok.length) {
       game.emit('trigger', { card: t.card, pid: t.controller, text: `${name}'s ability has no mode that can be chosen, so it does nothing.` }, { by: null, manual: false });
@@ -739,6 +741,7 @@ function place(game, t) {
     });
     return false;
   }
+  if (def.modesOnce && t.modeOf != null && game.objects.get(t.source)) (game.objects.get(t.source).modesChosen ||= []).push(t.modeOf);
   if (def.modesOncePerTurn && t.modeOf != null && game.turn) ((game.turn.modesUsed ||= {})[t.source] ||= []).push(t.modeOf);
   if (!def.target) { putAbility(game, { ...t, name }); return true; }
   const src = { uid: null, sourceUid: t.source, controller: t.controller, event: t.event };

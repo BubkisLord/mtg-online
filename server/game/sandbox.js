@@ -454,6 +454,7 @@ export const SANDBOX = {
     if (obj && o.riotFromMana) { obj.riot = true; delete o.riotFromMana; } // riot from the mana spent (Domri, Chaos Bringer)
     if (obj && manaSpent) obj.manaSpent = manaSpent;
     if (obj && snowSpent) obj.snowSpent = snowSpent;
+    if (obj && alt?.alt === 'its other cost') obj.altPaid = true; // "If the {1}{B} cost was paid" (Baleful Mastery)
     if (obj && treasureSpent) { obj.treasureMana = true; obj.treasureCount = treasureCount; }
     if (obj && to === 'stack') obj.castFrom = from; // "if this spell was cast from exile"
     if (obj && alt?.alt === 'foretell') obj.foretold = true; // "if this spell was foretold"
