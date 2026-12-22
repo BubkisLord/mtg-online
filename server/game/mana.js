@@ -3,7 +3,7 @@
 // Auto-pay taps the sources that leave the most options open: pool mana first, then plain sources
 // (basics before duals, lands before creatures), keeping the colours the rest of the hand needs.
 import { castBlocked, partySize } from './abilities.js';
-import { hasKeyword, allStatics, scriptOf, characteristics, lostAbilities } from './layers.js';
+import { hasKeyword, allStatics, scriptOf, characteristics, lostAbilities, typeLineOf } from './layers.js';
 import { matches, countOf } from './targets-filter.js';
 import { KEYWORDS } from '../cards/keywords.js';
 import { GameError } from './errors.js';
@@ -52,8 +52,10 @@ export function castFaces(card) {
   if (['split', 'adventure', 'modal_dfc', 'prepare'].includes(card.layout) && faces.length > 1) {
     return faces.map((f, i) => ({ face: i, name: f.name, cost: f.cost || '', type: f.type || '' }));
   }
-  return [{ face: 0, name: card.name, cost: card.cost ?? faces[0]?.cost ?? '', type: card.type || faces[0]?.type || '' }];
+  return [{ face: 0, name: card.name, cost: card.cost ?? faces[0]?.cost ?? '', type: (faces.length > 1 && !['split', 'adventure', 'prepare'].includes(card.layout) && faces[0].type) || card.type || faces[0]?.type || '' }];
 }
+// One face as it is cast: also the back of a transforming card (disturb, "More Than Meets the Eye")
+export const castFace = (card, i) => castFaces(card)[i] || (card?.faces?.[i] ? { face: i, name: card.faces[i].name, cost: '', type: card.faces[i].type || '' } : undefined);
 // Where a resolved spell goes instead of the graveyard: an Adventure (cast as its Adventure half) is
 // exiled, and its owner may cast the creature later from exile; an Omen is shuffled into its owner's
 // library. null: the usual place.
@@ -71,6 +73,8 @@ export const onAdventure = (game, o, pid) => o?.zone === 'exile' && o.adventureB
 export const isLandType = (type) => /\bLand\b/.test(type || '') && !/\bCreature\b/.test(type || '');
 export const isPermanentType = (type) => /\b(Creature|Artifact|Enchantment|Planeswalker|Land|Battle)\b/.test(type || '');
 
+// The face of a card that is played as a land: a land's own front, else the back of a spell/land card. null: none.
+export const landFaceOf = (card, want = null) => { const fs = castFaces(card).filter((f) => isLandType(f.type)); return (fs.find((f) => f.face === want) || (want == null && fs[0]) || null)?.face ?? null; };
 // ---------- timing ----------
 // Instants and cards with flash can be cast any time you could respond; everything else only at
 // sorcery speed: your own turn, a main phase, and an empty stack. Returns why not, or null.
@@ -111,7 +115,7 @@ export function landsElsewhereFor(game, pid) {
   const consider = (uid) => {
     const o = game.objects.get(uid);
     const card = game.card(o.card);
-    if (!card || !isLandType(card.type)) return;
+    if (!card || landFaceOf(card) == null) return;
     const from = landPlayFrom(game, pid, o);
     if (!from) return;
     out[uid] = { now: !late, late, from, via: from === 'exile' ? 'impulse draw' : ((ls) => (ls.source ? game.cardName(game.objects.get(ls.source)) : ls.name))(landsFromSource(game, pid, from)) };
@@ -347,10 +351,10 @@ export function manaAbilitiesOf(game, o) {
       const ids = new Set();
       for (const u of game.zones.battlefield) {
         const x = game.objects.get(u);
-        if (x.controller === o.controller || !/\bLand\b/.test(game.card(x.card)?.type || x.token?.types || '')) continue;
+        if (x.controller === o.controller || !/\bLand\b/.test(typeLineOf(game, x))) continue;
         const card = game.card(x.card);
-        for (const ab of parseManaAbilities(card?.text || '')) if (Array.isArray(ab.choices)) for (const ch of ab.choices) for (const c of ch) if (c !== 'C') ids.add(c);
-        for (const [t, c] of Object.entries(BASIC)) if (new RegExp(`\\b${t}\\b`).test(card?.type || '')) ids.add(c);
+        for (const ab of parseManaAbilities((x.face && card?.faces?.[x.face]?.text) || card?.text || card?.faces?.[0]?.text || '')) if (Array.isArray(ab.choices)) for (const ch of ab.choices) for (const c of ch) if (c !== 'C') ids.add(c);
+        for (const [t, c] of Object.entries(BASIC)) if (new RegExp(`\\b${t}\\b`).test(typeLineOf(game, x))) ids.add(c);
       }
       choices = WUBRG.filter((c) => ids.has(c)).map((c) => [c]);
     }
@@ -380,7 +384,7 @@ export function manaAbilitiesOf(game, o) {
     const need = /Activate only if you control (\w+) or more lands/i.exec(a.extra || '');
     if (need) {
       const n = { two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7 }[need[1].toLowerCase()] ?? Number(need[1]);
-      const lands = game.zones.battlefield.filter((u) => { const x = game.objects.get(u); return x.controller === o.controller && /\bLand\b/.test(game.card(x.card)?.type || ''); }).length;
+      const lands = game.zones.battlefield.filter((u) => { const x = game.objects.get(u); return x.controller === o.controller && /\bLand\b/.test(typeLineOf(game, x)); }).length;
       if (lands < n) return false;
     }
     return true;
@@ -402,7 +406,7 @@ export function manaSources(game, pid) {
     if (o.tapped && !(abilities[0]?.sacrifice && !abilities[0].tap)) continue; // Gold needs no untapping
     const filter = filterAbilityOf(game, o);
     if (!abilities.length && !filter) continue;
-    const type = abilities[0]?.type || game.card(o.card)?.type || '';
+    const type = abilities[0]?.type || typeLineOf(game, o);
     const creature = /\bCreature\b/.test(type);
     if (creature && o.summoningSick && !hasHaste(game, o)) continue;
     if (!abilities.length) { out.push({ uid, units: [], filter, creature, snow: /\bSnow\b/.test(type), extra: '', pain: {}, name: game.cardName(o) }); continue; }
@@ -785,7 +789,8 @@ export function altCostsFor(game, pid, card, o = null) {
   if (!card) return [];
   const out = [];
   // Miracle: the first card you drew this turn, cast for its miracle cost at any time this turn while it stays in hand
-  const mir = /^Miracle ((?:\{[^}]+\})+)/m.exec(card.text || '');
+  const text = card.text || card.faces?.[0]?.text || ''; // a two-faced card's text is on its faces
+  const mir = /^Miracle ((?:\{[^}]+\})+)/m.exec(text);
   if (mir && o?.zone === 'hand' && o.miracle != null && o.miracle === game.turn?.number) out.push({ alt: 'miracle', cost: mir[1], from: 'hand', ok: true, anyTime: true });
   // "You may cast spells from your hand without paying their mana costs." (Tamiyo, Field Researcher's emblem)
   if ((!o || o.zone === 'hand') && (game.playerById(pid)?.emblems || []).some((e) => (e.static || []).some((s) => s.castFromHandFree && (s.turn == null || s.turn === game.turn?.number)))) out.push({ alt: 'free', cost: '{0}', from: 'hand', ok: true });
@@ -798,7 +803,7 @@ export function altCostsFor(game, pid, card, o = null) {
   }
   for (const k of (card.keywords || []).map((w) => w.toLowerCase())) {
     const def = KEYWORDS[k];
-    const alt = def?.alt?.(card.text || '');
+    const alt = def?.alt?.(text);
     if (!alt) continue;
     const ok = (def.if !== 'opponentLostLife' || game.players.some((x) => x.id !== pid && !x.lost && x.lostLifeThisTurn))
       && (def.if !== 'tappedCreature' || game.zones.battlefield.some((u) => { const x = game.objects.get(u); return x.controller === pid && x.tapped && /\bCreature\b/.test(characteristics(game, x).type); })) && (!alt.life || (game.playerById(pid)?.life ?? 0) >= alt.life)
@@ -812,7 +817,7 @@ export function altCostsFor(game, pid, card, o = null) {
       && (def.if !== 'foretold' || (o?.zone === 'exile' && o.owner === pid && o.foretold != null && o.foretold < (game.turn?.number ?? 0)));
     if (def.if === 'foretold' && !(o?.zone === 'exile' && o.foretold != null)) continue;
     if (def.if === 'madness' && !(o?.zone === 'exile' && o.madness != null && o.owner === pid && o.madness === game.turn?.number)) continue; // madness: only the card discarded into exile this turn
-    out.push({ alt: k, cost: alt.cost === 'own' ? card.cost : alt.cost, from: def.from || 'hand', ok, ...(def.why && { why: def.why }), ...(alt.discardLand && { discardLand: true }), ...(alt.discardAny && { discardAny: true }), ...(alt.life && { life: alt.life }), ...(alt.faceDown && { faceDown: true, morph: alt.morph }), ...(alt.exileOthers && { exileOthers: alt.exileOthers }) });
+    out.push({ alt: k, cost: alt.cost === 'own' ? card.cost : alt.cost, from: def.from || 'hand', ok, ...(def.why && { why: def.why }), ...(alt.discardLand && { discardLand: true }), ...(alt.discardAny && { discardAny: true }), ...(alt.life && { life: alt.life }), ...(alt.face && { face: alt.face }), ...(alt.faceDown && { faceDown: true, morph: alt.morph }), ...(alt.exileOthers && { exileOthers: alt.exileOthers }) });
   }
   // "You may cast this card from your graveyard (as long as you control a Zombie)." (Skaab Ruinator, Gravecrawler):
   // its own cost, from the graveyard; it isn't exiled after
@@ -945,7 +950,7 @@ export function castableFor(game, pid) {
     const fb = altCostsFor(game, pid, card, o).filter((a) => a.from === 'graveyard');
     if (!fb.length) continue;
     const fi = fb[0].face || 0; // aftermath: the second half
-    const f = castFaces(card)[fi];
+    const f = castFace(card, fi);
     const late = timingProblem(game, pid, card, f);
     const alts = fb.map((a) => ({ ...a, met: a.ok !== false, ok: a.ok !== false && maxX(game, p, o, fi, a.cost) >= 0 }));
     out[uid] = [{ face: fi, name: f.name, cost: alts[0].cost, ok: alts.some((a) => a.ok), now: !late, late, maxX: 0, hasX: false, permanent: isPermanentType(f.type), alts, normal: false, from: 'graveyard' }];

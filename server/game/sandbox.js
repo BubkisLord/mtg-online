@@ -8,7 +8,7 @@ import { ZONES, isHiddenZone, zoneList, newObject, moveObject, drawCards, shuffl
 import { afterBlocks, nextStep, endTurn, playerLeaves, isAway, AWAY_MS, untapPermanents, discardToHandSize } from './turns.js';
 import { maybeBeginPlay } from './mulligan.js';
 import { COMBAT } from './combat.js';
-import { castFaces, isLandType, isPermanentType, paymentFor, applyPayment, costText, manaSources, timingProblem, sorceryProblem, landProblem, landPlayFrom, altCostsFor, painOf, kickerOf, kickedCost, helpAvailable, helpFrom, reboundNow, freeFromExile, castFromTopBy, castsOf, countCommanderCast } from './mana.js';
+import { castFaces, isLandType, landFaceOf, isPermanentType, paymentFor, applyPayment, costText, manaSources, timingProblem, sorceryProblem, landProblem, landPlayFrom, altCostsFor, painOf, kickerOf, kickedCost, helpAvailable, helpFrom, reboundNow, freeFromExile, castFromTopBy, castsOf, countCommanderCast } from './mana.js';
 import { record, ask, noteCrime } from './triggers.js';
 import { matches, handCardFits, handCardWords, manaValueOf } from './targets-filter.js';
 import { targetName } from './targets.js';
@@ -16,7 +16,7 @@ import { scriptFor, chooseTargets, chooseModeTargets, targetedParts, withModes, 
 import { normCounterKind } from '../../public/counters.js';
 import { handActions } from '../cards/hand-actions.js';
 import { scriptInfo } from '../cards/status.js';
-import { characteristics, isCreature } from './layers.js';
+import { characteristics, isCreature, typeLineOf } from './layers.js';
 import { rand } from './util.js';
 import { startCascade, cascadeCount } from './cascade.js';
 import { startDemonstrate, hasDemonstrate } from './demonstrate.js';
@@ -140,14 +140,16 @@ export const SANDBOX = {
     // hand or the command zone onto the battlefield, is only for effects that skip the cost: it says
     // so (`free`) and the log tells the table.
     const card = game.card(o.card);
+    // a spell/land card is played as its land when asked: { play: true } or { face }
+    const playedFace = card && !o.token && !a.faceDown && to === 'battlefield' && (a.play || a.face != null || isLandType(card.type)) ? landFaceOf(card, a.face ?? null) : null;
     const castLike = (to === 'stack' && o.zone !== 'stack')
-      || (to === 'battlefield' && (o.zone === 'hand' || o.zone === 'command') && !o.token && !(card && isLandType(card.type)));
+      || (to === 'battlefield' && (o.zone === 'hand' || o.zone === 'command') && !o.token && !(card && (isLandType(card.type) || playedFace != null)));
     if (castLike && !a.free) throw new GameError(`Cast ${nameFor(game, o, p.id)} to pay for it, or put it there without paying its mana cost`);
     // A land from your hand onto the battlefield is your land for the turn, unless an effect puts it
     // there (`free`: Growth Spiral and the like). From another zone it is a play only when asked
     // (`play`), and only where a static allows it (Crucible of Worlds: the graveyard). `anyway`: the
     // escape for an unscripted card that allows it (an extra land drop, an impulse-draw exile).
-    const isLandCard = !o.token && !a.faceDown && !!card && isLandType(card.type);
+    const isLandCard = playedFace != null;
     const landPlay = to === 'battlefield' && isLandCard && !a.free && (o.zone === 'hand' || (!!a.play && o.zone !== 'battlefield'));
     if (a.play && !landPlay) throw new GameError('Only a land card is played onto the battlefield');
     const fromOk = !landPlay || o.zone === 'hand' || !!landPlayFrom(game, p.id, o);
@@ -160,7 +162,7 @@ export const SANDBOX = {
     if (late && !a.anyway) throw new GameError(`Lands are played ${late}`);
     // Only casting (command zone -> stack) counts for commander tax; putting it straight onto the battlefield is not a cast.
     const fromCommand = o.zone === 'command' && o.isCommander && to === 'stack';
-    const enter = to === 'battlefield' ? { payLife: a.payLife === true, color: typeof a.color === 'string' ? a.color.slice(0, 1) : null, type: typeof a.chooseType === 'string' ? a.chooseType : null, copy: typeof a.copy === 'string' ? a.copy.slice(0, 40) : null, protector: typeof a.protector === 'string' ? a.protector.slice(0, 40) : null, chapter: Number.isInteger(a.chapter) ? a.chapter : null } : null;
+    const enter = to === 'battlefield' ? { payLife: a.payLife === true, color: typeof a.color === 'string' ? a.color.slice(0, 1) : null, type: typeof a.chooseType === 'string' ? a.chooseType : null, copy: typeof a.copy === 'string' ? a.copy.slice(0, 40) : null, protector: typeof a.protector === 'string' ? a.protector.slice(0, 40) : null, chapter: Number.isInteger(a.chapter) ? a.chapter : null, ...(playedFace && { face: playedFace }) } : null;
     const { obj } = moveObject(game, o, to, { index, faceDown: !!a.faceDown, controller, by: p.id, enter });
     if (obj && o.owner === p.id && game.cmdMoved) game.cmdMoved = game.cmdMoved.filter((u) => u !== obj.uid); // your own commander, by hand: the table asked before sending it
     if (fromCommand) {
@@ -197,8 +199,10 @@ export const SANDBOX = {
     // a defeated Siege, cast transformed (its back face) free from exile as its trigger resolves
     const transformed = a.transformed === true;
     if (transformed && !(o.zone === 'exile' && o.castTransformedBy === p.id && card?.faces?.length > 1)) throw new GameError('Only a defeated Siege is cast transformed, as its trigger resolves');
-    const face = transformed ? 1 : a.face == null ? 0 : int(a.face, 'face', 0, Math.max(0, faces.length - 1));
-    const f = transformed ? { face: 1, name: card.faces[1].name, cost: '', type: card.faces[1].type || '' } : faces[face];
+    // cast from its back face for an alternative cost: disturb (from a graveyard), "More Than Meets the Eye"
+    const backAlt = !transformed && card?.layout === 'transform' && (a.alt === 'more than meets the eye' || (o.zone === 'graveyard' && (a.alt == null || a.alt === 'disturb') && /^Disturb \{/m.test(card.faces?.[0]?.text || '') && !(o.playableBy?.pid === p.id)));
+    const face = transformed || backAlt ? 1 : a.face == null ? 0 : int(a.face, 'face', 0, Math.max(0, faces.length - 1));
+    const f = transformed || backAlt ? { face: 1, name: card.faces[1].name, cost: '', type: card.faces[1].type || '' } : faces[face];
     if (f && isLandType(f.type)) throw new GameError('Lands are played, not cast');
     const to = a.to ?? 'stack';
     if (to !== 'stack' && to !== 'battlefield') throw new GameError('A spell goes on the stack');
@@ -439,7 +443,7 @@ export const SANDBOX = {
       if (exileCopies) { if (!--copyOf.playableBy.copies) delete copyOf.playableBy; } else copyOf.prepared = false;
     } else ({ obj } = moveObject(game, o, to, { by: p.id, controller: p.id, enter: to === 'battlefield' ? enter : null, faceDown: faceDownCast }));
     if (obj && enter && to === 'stack') obj.enter = enter;
-    if (obj && face && (transformed || ['modal_dfc', 'adventure', 'prepare', 'split'].includes(card?.layout))) obj.face = face;
+    if (obj && face && (transformed || backAlt || ['modal_dfc', 'adventure', 'prepare', 'split'].includes(card?.layout))) obj.face = face;
     if (obj && targets) obj.targets = targets;
     if (obj && modes) obj.modes = modes;
     if (obj && modeTargets) obj.modeTargets = modeTargets;
@@ -537,7 +541,7 @@ export const SANDBOX = {
       for (const c of colors) p.manaPool[c] = Math.min(LIMITS.mana, p.manaPool[c] + 1);
       o.madeMana = { at: stamp, colors, paid };
       made = ` paying {${paid}} for ${colors.map((c) => `{${c}}`).join('')}`;
-    } else if (src && src.units.length && o.tapped && (isLandType(game.card(o.card)?.type) || o.token?.types?.includes('Land') || a.mana)) {
+    } else if (src && src.units.length && o.tapped && (isLandType(typeLineOf(game, o)) || a.mana)) {
       const want = typeof a.mana === 'string' ? a.mana.toUpperCase() : null;
       const colors = src.units.map((u) => {
         if (u.length === 1) return u[0];

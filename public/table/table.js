@@ -17,7 +17,7 @@ import { makeDrag } from './drag.js';
 import { layoutSeat, fitWidth } from './field.js';
 import { orderedHand, saveHandOrder, layoutHand, gapIndex } from './hand.js';
 import { castCard, pickPayment, noHands, sayNoHands } from './actions.js';
-import { objectActions, libraryActions, opponentLibraryActions, playerActions, moveObj, tapObj, needsCast, canCast, whyNotCast, landNow, playFromHand, resolveStackObj, zoneOf, targetLabel, tokenActions } from './actions.js';
+import { objectActions, libraryActions, opponentLibraryActions, playerActions, moveObj, tapObj, needsCast, canCast, backLand, whyNotCast, landNow, playFromHand, resolveStackObj, zoneOf, targetLabel, tokenActions } from './actions.js';
 import { snapshot, playEvents, finishAll } from './anim.js';
 import { showRolls } from './dice.js';
 import { renderOverlays } from './overlays.js';
@@ -144,7 +144,7 @@ export function mountTable(host, { me, send, preview, onLeave, onReport, onRepla
         if (!l.ok) { ctx.ui.toast(`Lands are played ${l.why}${noHands(ctx) ? '' : ' (right-click: Play anyway; Shift-drag: put it there by an effect)'}`, { kind: 'error' }); return false; }
       }
       // a spell you can't pay for goes back to your hand
-      if (needsCast(ctx, uid, to) && !canCast(ctx, uid)) {
+      if (needsCast(ctx, uid, to) && !canCast(ctx, uid) && !(to === 'battlefield' && backLand(ctx, uid)?.now)) {
         const name = cardName(cardOf(ctx.state, ctx.state.objects[uid]));
         const why = whyNotCast(ctx, uid);
         ctx.ui.toast(why?.timing ? `${name} can be cast ${why.text}${noHands(ctx) ? '' : ' (right-click: Cast anyway)'}` : `Not enough mana for ${name}`, { kind: 'error' });
@@ -1040,7 +1040,7 @@ export function mountTable(host, { me, send, preview, onLeave, onReport, onRepla
       const c = cardOf(st, st.objects[uid]);
       if (!c) continue;
       if (isLand(c)) { if (st.mana?.castable?.[uid]?.some((f) => f.land && f.now !== false)) s.add(uid); }
-      else if (st.mana?.castable?.[uid]?.some((f) => f.ok && f.now !== false && !f.land)) s.add(uid);
+      else if (st.mana?.castable?.[uid]?.some((f) => f.ok && f.now !== false)) s.add(uid); // a land on the back counts too
     }
     return s;
   }

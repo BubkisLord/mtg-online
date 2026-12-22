@@ -84,6 +84,12 @@ function faceKeywords(card, f) {
   return out;
 }
 
+// The printed type line of the face showing (no effects): cheap, for checks over the whole battlefield.
+export function typeLineOf(game, o) {
+  if (o?.token && !o.token.spellCopy) return String(o.token.types || '');
+  const card = game.card(o?.card);
+  return (card?.layout !== 'split' && card?.faces?.[o.face || 0]?.type) || card?.type || '';
+}
 // The name of the face an object shows (faceOf's name, without building the whole face: scriptOf asks often).
 function faceName(card, o) {
   const f = card?.faces?.[o.face || 0];
@@ -192,7 +198,7 @@ function readStatics(game) {
   for (const p of game.players || []) for (const uid of (p.lost ? [] : game.zones.byPlayer[p.id]?.graveyard || [])) {
     const o = game.objects.get(uid);
     const gs = o && scriptOf(game, o)?.graveyardStatic;
-    if (!gs || (gs.ifControl && !game.zones.battlefield.some((u) => { const x = game.objects.get(u); return x.controller === p.id && new RegExp(`\\b${gs.ifControl}\\b`).test(game.card(x.card)?.type || x.token?.types || ''); }))) continue; // printed types: no layers here
+    if (!gs || (gs.ifControl && !game.zones.battlefield.some((u) => { const x = game.objects.get(u); return x.controller === p.id && new RegExp(`\\b${gs.ifControl}\\b`).test(typeLineOf(game, x)); }))) continue; // printed types: no layers here
     for (const ab of gs.static) out.push({ ...ab, source: uid, controller: p.id });
   }
   const lost = lostAbilities(game);

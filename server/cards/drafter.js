@@ -16,7 +16,9 @@ export const stripReminder = (line) => line.replace(/\s*\([^)]*\)/g, '').trim();
 // Commander deckbuilding keywords (Partner, Partner—Character select, Partner with X, Friends forever,
 // Choose a Background, Doctor's companion): checked when the deck is built (decks/format.js), nothing in play
 const DECKBUILDING = /^(?:If this card is in your opening hand, you may begin the game with it on the battlefield\.|Partner(?:—[A-Za-z' -]+| with [^(]+?)?|Friends forever|Choose a Background|Doctor's companion|A deck can have any number of cards named [^.]+\.|A deck can have up to (?:seven|nine) cards named [^.]+\.)$/;
-export const KEYWORD_LINE = (line) => DECKBUILDING.test(stripReminder(line).trim()) || stripReminder(line).replace(/^Affinity for (?:[A-Z][a-z]+s|tokens)$/, 'Affinity for artifacts').replace(/^Ward—(?:\{[^}]+\})*(?:,? ?Pay \d+ life)?\.?$/, 'Ward').replace(/^Suspend \d+—(?:\{[^}]+\})+$/, 'Suspend').replace(/^Reinforce \d+—(?:\{[^}]+\})+$/, 'Reinforce').replace(/\b[Pp]rotection from (?:the )?[A-Za-z]+(?: and from (?:the )?[A-Za-z]+)*(?: and [A-Za-z]+)?/g, 'Protection').split(/,\s*/).every((w) => { const k = KEYWORDS[w.replace(/\s*(\{[^}]+\})+$/, '').replace(/ \d+$/, '').toLowerCase()]; return !!k && (!k.alt || ['foretell', 'flashback', 'retrace', 'madness', 'dash', 'morph', 'spectacle', 'harmonize', 'web-slinging', 'blitz', 'warp', 'surge', 'mayhem', 'jump-start'].includes(k.glossary)) && (!k.activated || k.glossary === 'outlast') && k.rules !== 'condition'; }); // foretell and flashback: wholly the engine's (keywords.js)
+// the older werewolves' transform lines (turns.js dayNight)
+export const OLD_WEREWOLF = /^At the beginning of each upkeep, if (no spells were cast|a player cast two or more spells) last turn, transform [^.]+\.$/;
+export const KEYWORD_LINE = (line) => DECKBUILDING.test(stripReminder(line).trim()) || stripReminder(line).replace(/^Affinity for (?:[A-Z][a-z]+s|tokens)$/, 'Affinity for artifacts').replace(/^Ward—(?:\{[^}]+\})*(?:,? ?Pay \d+ life)?\.?$/, 'Ward').replace(/^Suspend \d+—(?:\{[^}]+\})+$/, 'Suspend').replace(/^Reinforce \d+—(?:\{[^}]+\})+$/, 'Reinforce').replace(/\b[Pp]rotection from (?:the )?[A-Za-z]+(?: and from (?:the )?[A-Za-z]+)*(?: and [A-Za-z]+)?/g, 'Protection').split(/,\s*/).every((w) => { const k = KEYWORDS[w.replace(/\s*(\{[^}]+\})+$/, '').replace(/ \d+$/, '').toLowerCase()]; return !!k && (!k.alt || ['foretell', 'flashback', 'retrace', 'madness', 'dash', 'morph', 'spectacle', 'harmonize', 'web-slinging', 'blitz', 'warp', 'surge', 'mayhem', 'jump-start', 'disturb', 'more than meets the eye'].includes(k.glossary)) && (!k.activated || k.glossary === 'outlast') && k.rules !== 'condition'; }); // foretell and flashback: wholly the engine's (keywords.js)
 // A mana ability the engine taps for (mana.js), with pain damage or "only with N lands" riders.
 export const MANA_LINE = (line) => {
   const l = stripReminder(line);
@@ -937,9 +939,18 @@ export function partOf(text, ctx0 = {}) {
     return { ...base, do: [{ exileIfDies: true }, ...base.do] };
   }
   const parts = splitSentences(body);
-  for (const p of parts) {
+  for (let pi = 0; pi < parts.length; pi++) {
+    const p = parts[pi];
     const r = sentence(p.trim().replace(/^then,? (?=\S)/i, ''), ctx);
-    if (!r) return null;
+    // "Draw a card, then transform this creature": two steps no rule reads as one
+    if (!r) {
+      const cut = /["“]/.test(p) ? -1 : p.lastIndexOf(', then ');
+      if (cut < 1 || (/, then that player /.test(p) && !/\btarget (?:player|opponent)\b/.test(p))) return null; // "that player": whose permanent it was (Dinrova Horror)
+      const next = p.slice(cut + 7);
+      parts.splice(pi, 1, p.slice(0, cut), next[0].toUpperCase() + next.slice(1));
+      pi--;
+      continue;
+    }
     // two targeted sentences: "Destroy target creature you don't control. Put a +1/+1 counter on up to one target creature you
     // control." (Closing Statement): the first acts on the first target, the second on the second (standard effects only)
     const STD = /^(destroy|exile|damage|tap|pump|addCounter|grantKeyword|toHand|untap)$/;
@@ -973,7 +984,7 @@ export function partOf(text, ctx0 = {}) {
   return out.do.length ? out : null;
 }
 
-const SKIP_TYPES = /\b(Saga|Class|Case|Room|Battle)\b/;
+const SKIP_TYPES = /\b(Saga|Class|Case|Room)\b/;
 
 // Triggered abilities: the trigger words -> engine events (triggers.js).
 const TRIGGER = /^((?:[A-Z][A-Za-z' ]+ — )?(?:When|Whenever|At) [^,]+), (.+)$/;
@@ -1022,6 +1033,8 @@ function triggerOn0(words) {
   { const wa = /^Whenever you attack with (two|three|four|five|\d+) or more creatures$/.exec(w); if (wa) return [{ on: 'youAttack', atLeast: num(wa[1]), filter: 'creature' }]; } // Chivalric Alliance
   { const bl = /^Whenever (?:~|this creature) blocks an? (.+)$/.exec(w); if (bl) { const f = filterOf(bl[1]); if (f && /^creature/.test(f)) return [{ on: 'blocks', blocked: f }]; } } // "blocks a creature with flying"
   if (/^When(?:ever)? (?:~|this (?:creature|permanent)) becomes the target of a spell$/.test(w)) return [{ on: 'becomesTargetOfSpell' }];
+  // the back face's own trigger: "When this creature transforms into Avacyn, the Purifier"; "enters or transforms into"
+  { const tf = /^When(?:ever)? (?:~|this (?:creature|permanent|artifact|enchantment|land|Vehicle)) (enters or )?(?:transforms|converts) into (?:~|[A-Z].*?)( or dies)?$/.exec(w); if (tf && !/ and at the | or at the /.test(w)) return [...(tf[1] ? [{ on: 'etb' }] : []), { on: 'transformsInto' }, ...(tf[2] ? [{ on: 'dies' }] : [])]; }
   if (/^Whenever (?:~|this creature) becomes blocked$/.test(w)) return [{ on: 'becomesBlocked' }];
   if (/^Whenever (?:~|this creature) blocks$/.test(w)) return [{ on: 'blocks' }]; // Giant Badger
   if (/^Whenever (?:~|this creature) blocks or becomes blocked$/.test(w)) return [{ on: 'blocks' }, { on: 'becomesBlocked' }];
@@ -1451,8 +1464,8 @@ export function activatedLine(line, name) {
   if (sn && (/s$/.test(sn[4]) || /^(Eldrazi|Djinn|Sheep|Fish)$/.test(sn[4]))) { sacrificeN = num(sn[2]); line = line.replace(sn[0], `${sn[1]} ${sn[3] ? 'another' : 'a'} ${/^[A-Z]/.test(sn[4]) ? SINGULAR(sn[4]) : sn[4].replace(/s$/, '')}`); }
   // "{1}{B}, {T}, Discard a card: …" (Cryptbreaker): a card from your hand as the cost
   let discardCost = false;
-  const dc = /^([^:]*?),? Discard a card(?=:)/.exec(line);
-  if (dc) { discardCost = true; line = dc[1] + line.slice(dc[0].length); }
+  const dc = /^(?:([^:]*?),? )?Discard a card(?=:)/.exec(line);
+  if (dc) { discardCost = true; line = (dc[1] || '') + line.slice(dc[0].length); }
   // "Tap three untapped Zombies you control:" (Cryptbreaker): a creature type
   const tz = !tapCost && new RegExp(`^((?:[^:]*?, )?)Tap ${N} untapped ([A-Z][a-z]+) you control(?=[,:])`).exec(line);
   if (tz && !KIND[tz[3].toLowerCase()] && !KIND[SINGULAR(tz[3]).toLowerCase()]) { tapCost = { filter: `creature.${SINGULAR(tz[3])}.you.untapped`, n: /^an?$/.test(tz[2]) ? 1 : num(tz[2]) }; line = (tz[1].replace(/, $/, '') || '') + line.slice(tz[0].length); }
@@ -1698,7 +1711,7 @@ function draftScriptX(card) {
   if (!lines.length) return null;
   const script = { status: 'full', drafted: true };
   const spell = /\b(Instant|Sorcery)\b/.test(type);
-  const selfWords = /\b(this (?:creature|land|artifact|enchantment|spell|Equipment|Aura|Vehicle|Spacecraft|token)|this)\b(?= (?:deals|enters|dies|attacks|gets|gains|leaves|has|can't|is the chosen type|enter as a copy|or another))|(?<=Sacrifice )this (?:creature|land|artifact|enchantment|Vehicle|Spacecraft|token)|(?<=[Ss]witch )this creature(?='s)|(?<=(?:counters?|counter) (?:on|from) )this (?:creature|artifact|enchantment|land|Spacecraft)|(?<=: (?:Untap|Tap) )this (?:creature|artifact|land)(?=\.)/gi;
+  const selfWords = /\b(this (?:creature|land|artifact|enchantment|spell|Equipment|Aura|Vehicle|Spacecraft|Siege|Saga|token)|this)\b(?= (?:deals|enters|dies|attacks|gets|gains|leaves|has|can't|is the chosen type|enter as a copy|or another))|(?<=Sacrifice )this (?:creature|land|artifact|enchantment|Vehicle|Spacecraft|token)|(?<=[Ss]witch )this creature(?='s)|(?<=(?:counters?|counter) (?:on|from) )this (?:creature|artifact|enchantment|land|Spacecraft)|(?<=: (?:Untap|Tap) )this (?:creature|artifact|land)(?=\.)/gi;
   let did = false, manual = false, spellLines = null, overload = false;
   // "Choose one —" then "• …" lines: a modal spell, each mode a part
   const HEAD = /^Choose (one|two|one or more|one or both)(?: —|\. If you control a commander as you cast (?:this spell|~|[^,]+), you may choose both instead\.)$/;
@@ -1786,6 +1799,10 @@ function draftScriptX(card) {
     // "If ~ would be put into a graveyard from anywhere, reveal ~ and shuffle it into its owner's library instead." (zones.js);
     // "When ~ is put into a graveyard from anywhere, shuffle it into its owner's library." (Guile: handled the same way)
     if (/^(?:If ~ would be put into a graveyard from anywhere, reveal ~ and shuffle it into its owner's library instead|When ~ is put into a graveyard from anywhere, shuffle it into its owner's library)\.$/.test(stripReminder(raw).trim().split(name).join('~'))) { script.shuffleIntoLibrary = true; did = true; continue; }
+    if (!spell && /^If ~ would be put into a graveyard from anywhere, exile it instead\.$/.test(stripReminder(raw).trim().split(name).join('~').replace(/\bthis (?:creature|artifact|enchantment|Aura|permanent)\b/, '~'))) { script.exileFromAnywhere = true; did = true; continue; } // disturb
+    if (OLD_WEREWOLF.test(stripReminder(raw))) continue; // turns.js dayNight flips them
+    // Living metal: "During your turn, this Vehicle is also a creature."
+    if (/^Living metal$/i.test(stripReminder(raw).trim())) { (script.static ||= []).push({ animateSelf: {}, when: 'yourTurn' }); did = true; continue; }
     // "If this creature would die, exile it instead." (zones.js reads script.exileIfDies)
     if (!spell && /^If (?:~|this creature) would die, exile it instead\.$/.test(stripReminder(raw).trim().split(name).join('~'))) { script.exileIfDies = true; did = true; continue; }
     // combat requirements (combat.js combatRules): "All creatures able to block ~ do so.", "~ must be blocked if able.",

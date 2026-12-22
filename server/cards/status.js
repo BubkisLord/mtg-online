@@ -4,12 +4,10 @@
 // otherwise. Basic lands and vanilla creatures are full.
 import { scriptByName } from './registry.js';
 
-import { KEYWORD_LINE, MANA_LINE, stripReminder } from './drafter.js';
+import { KEYWORD_LINE, MANA_LINE, OLD_WEREWOLF, stripReminder } from './drafter.js';
 import { isFilterLine } from '../game/mana.js';
 import { handActions } from './hand-actions.js';
 
-// the older werewolves' transform lines (turns.js dayNight)
-const WEREWOLF_LINE = /^At the beginning of each upkeep, if (no spells were cast|a player cast two or more spells) last turn, transform [^.]+\.$/;
 export function scriptStatus(card) {
   if (!card) return 'manual';
   const faces = card.faces?.length > 1 ? card.faces : [card];
@@ -19,7 +17,7 @@ export function scriptStatus(card) {
     if (s) return s.status || 'full';
     const lines = String(f.text ?? card.text ?? '').split('\n').map((l) => l.trim()).filter(Boolean);
     // one filter mana ability per permanent (mana.js filterAbilityOf reads the first): An-Havva Township's second stays by hand
-    return lines.every((l) => KEYWORD_LINE(l) || MANA_LINE(l) || WEREWOLF_LINE.test(l) || !stripReminder(l)) && lines.filter((l) => isFilterLine(stripReminder(l))).length <= 1 ? 'full' : 'manual';
+    return lines.every((l) => KEYWORD_LINE(l) || MANA_LINE(l) || OLD_WEREWOLF.test(l) || !stripReminder(l)) && lines.filter((l) => isFilterLine(stripReminder(l))).length <= 1 ? 'full' : 'manual';
   });
   if (per.every((x) => x === 'full')) return 'full';
   if (per.every((x) => x === 'manual')) return 'manual';
@@ -37,10 +35,13 @@ export function byHandCards(deck, db, { sideboard = false } = {}) {
 export function scriptInfo(card) {
   const status = scriptStatus(card);
   if (!card) return { status };
-  const s = scriptByName(card.name, card);
+  const two = !['split', 'adventure', 'prepare'].includes(card.layout) && card.faces?.length > 1; // each face its own script
+  const s = scriptByName(card.name, card) || (two ? scriptByName(card.faces[0].name, card) : null);
+  const back = two && !scriptByName(card.name, card) ? scriptByName(card.faces[1].name, card) : null;
   // What the player picks as it enters the battlefield (shock lands' life, a Thriving land's colour)
   const enters = { ...(s?.entersTapped?.payLife && { payLife: s.entersTapped.payLife }), ...(s?.chooseColor && { chooseColor: s.chooseColor === true ? {} : s.chooseColor }), ...(s?.chooseType && { chooseType: true }), ...(s?.readAhead && { readAhead: s.saga?.last || 1 }) };
-  const info = { status, ...(s?.drafted && { drafted: true }), ...(s?.manual?.length && { manual: s.manual }), ...(Object.keys(enters).length && { enters }) };
+  const info = { status, ...(s?.drafted && { drafted: true }), ...(s?.manual?.length && { manual: s.manual }), ...(Object.keys(enters).length && { enters }), ...(back?.entersTapped?.payLife && { entersBack: { payLife: back.entersTapped.payLife } }) };
+  if (back?.manual?.length) info.manual = [...(info.manual || []), ...back.manual];
   // buttons for what the table does by hand: "Amass Goblins…", "Create a Food token" (hand-actions.js)
   const byHand = handActions(card, info);
   return byHand.length ? { ...info, byHand: byHand.map(({ spec, ...a }) => a) } : info;

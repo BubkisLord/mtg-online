@@ -55,6 +55,16 @@ const freshPlayerState = (life) => ({
   alwaysYes: [] /* the "you may" questions answered yes from now on (stack.js answerAlways) */, skipTurns: 0, skipUntapSteps: 0, passUntil: null,
 });
 
+// Everywhere but on the battlefield or the stack a two-faced card is only its front face (rule 712.8): "Artifact // Land"
+// is an artifact card. In a game its type line is the front's; a permanent's own is layers.js typeLineOf or characteristics.
+const FRONTS = new WeakMap();
+export function frontTyped(card) {
+  if (!card || !['transform', 'modal_dfc', 'flip'].includes(card.layout) || !card.faces?.[0]?.type || card.type === card.faces[0].type) return card;
+  let front = FRONTS.get(card);
+  if (!front) FRONTS.set(card, front = { ...card, type: card.faces[0].type });
+  return front;
+}
+
 export class Game {
   // db: the CardDB (names for the log and card data for clients). Not saved; given again on load.
   constructor(code, { db = null } = {}) {
@@ -120,16 +130,16 @@ export class Game {
   // Unguessable and never reused within a game (the counter survives save and load). The random part
   // never comes from the shuffle's generator, so uids say nothing about library order.
   newUid() { this.uidCounter += 1; return `o${this.uidCounter.toString(36)}${draw(() => crypto.randomBytes(3).readUIntBE(0, 3)).toString(36).padStart(5, '0')}`; }
-  card(ref) { return (ref && this.db?.get(ref)) || null; }
+  card(ref) { return (ref && frontTyped(this.db?.get(ref))) || null; }
   // Compact card data is the same every time: cached per card DB (a Scryfall refresh swaps the DB).
   compactCardByRef(ref) {
     if (this._cardCache?.db !== this.db) this._cardCache = { db: this.db, map: new Map() };
     let c = this._cardCache.map.get(ref);
-    if (!c) this._cardCache.map.set(ref, c = compactCard(this.card(ref)) || { id: ref, name: this.cardNames[ref] || 'Unknown card', unknown: true });
+    if (!c) this._cardCache.map.set(ref, c = compactCard(this.db?.get(ref)) || { id: ref, name: this.cardNames[ref] || 'Unknown card', unknown: true });
     return c;
   }
   cardNameByRef(ref) { return this.card(ref)?.name || this.cardNames[ref] || 'a card'; }
-  cardName(o) { const cp = o.temp?.copied || [...(o.untilTurn || [])].reverse().find((e) => e.copied)?.copied || o.copied; if (cp) return `${cp.name || (cp.token ? cp.token.name : this.cardNameByRef(cp.card))} (${o.token ? `${o.token.name} token` : this.cardNameByRef(o.card)})`; if (o.token) return `${o.token.name} token`; const c = o.zone === 'battlefield' && this.card(o.card); if (c?.layout === 'transform' && c.faces?.[o.face || 0]?.name) return c.faces[o.face || 0].name; return this.cardNameByRef(o.card); } // a transforming card on the battlefield: the face that's up
+  cardName(o) { const cp = o.temp?.copied || [...(o.untilTurn || [])].reverse().find((e) => e.copied)?.copied || o.copied; if (cp) return `${cp.name || (cp.token ? cp.token.name : this.cardNameByRef(cp.card))} (${o.token ? `${o.token.name} token` : this.cardNameByRef(o.card)})`; if (o.token) return `${o.token.name} token`; const c = o.zone === 'battlefield' && this.card(o.card); if (['transform', 'modal_dfc'].includes(c?.layout) && c.faces?.[o.face || 0]?.name) return c.faces[o.face || 0].name; return this.cardNameByRef(o.card); } // a transforming card on the battlefield: the face that's up
   commanderRef(cid) { for (const o of this.objects.values()) if (o.commanderId === cid) return o.card; return null; }
   playerName(pid) { return this.playerById(pid)?.name || 'Someone'; }
   playerById(id) { return this.players.find((p) => p.id === id) || null; }

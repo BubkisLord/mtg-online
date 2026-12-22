@@ -41,8 +41,8 @@ export function scriptFor(game, o, face = o?.face || 0) {
   if (!o || o.faceDown || (o.token && !o.token.spellCopy)) return null; // a storm copy runs the card's script
   const card = game.card(o.card);
   if (!card) return null;
-  const name = castFaces(card)[face]?.name || card.name;
-  const script = withModes(scriptByName(name, card), o.modes);
+  const name = (card.layout === 'transform' ? card.faces?.[face]?.name : castFaces(card)[face]?.name) || card.name;
+  const script = withModes(scriptByName(name, card) || (name !== card.name ? scriptByName(card.name, card) : null), o.modes);
   return o.overloaded && script?.overload ? { ...script, spell: script.overload } : script; // cast for its overload cost
 }
 

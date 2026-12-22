@@ -689,6 +689,7 @@ function checkObjectIf(game, c, ctx) {
   if (c.selfAttacked) return !!game.objects.get(ctx.source)?.temp?.attacked; // "if Kytheon … attacked this combat"
   if (c.targetIs) { const so = game.objects.get(ctx.stackUid); const t = game.objects.get((ctx.targets || so?.resolving?.targets || so?.targets)?.[0]); return !!t && matches(game, c.targetIs, t, { controller: ctx.controller, source: ctx.source }); } // "If it's a Vampire" (Sorin, Imperious Bloodlord)
   if (c.targetCounters) { const so = game.objects.get(ctx.stackUid); const t = game.objects.get((ctx.targets || so?.resolving?.targets || so?.targets)?.[0]); return !!t && (t.counters?.[c.targetCounters.kind] || 0) >= c.targetCounters.n; } // "if that creature has three or more +1/+1 counters"
+  if (c.selfCounters?.atMost != null) return (game.objects.get(ctx.source)?.counters?.[c.selfCounters.kind] || 0) <= c.selfCounters.atMost; // "if it has no ice counters on it"
   if (c.selfCounters) return (game.objects.get(ctx.source)?.counters?.[c.selfCounters.kind] || 0) >= c.selfCounters.n; // station "N+"
   const more = checkMore(game, c, ctx); // lane B's conditions (triggers-more.js)
   if (more !== undefined) return more;

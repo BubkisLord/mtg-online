@@ -31,10 +31,14 @@ function abilityCondition0(s) {
   if ((m = /^you control (\w+) or more lands with the same name$/.exec(s)) && num(m[1])) return { ability: { sameNameLands: num(m[1]) } }; // Endless Atlas
   if ((m = /^you control (\w+) or more (snow|legendary|basic|colorless|multicolored|tapped|untapped) permanents$/.exec(s)) && num(m[1])) return { ability: { controlCount: { filter: `permanent.you.${{ snow: 'Snow', legendary: 'Legendary', basic: 'basic' }[m[2]] || m[2]}`, n: num(m[1]) } } }; // Blizzard Brawl
   if (/^an opponent controls more lands than you$/.test(s)) return { ability: { opponentMoreLands: true } }; // Gift of Estates
-  if ((m = /^you have at least (\d+) life more than your starting life total$/.exec(s))) return { ability: { lifeAboveStart: Number(m[1]) } };
   if (/^you've cast a creature spell this turn$/.test(s)) return { ability: { castCreature: true } };
   if ((m = /^(?:~|it|this (?:creature|artifact|enchantment|land|permanent|Vehicle)) is (equipped|enchanted|monstrous|renowned|attacking|blocking|untapped|tapped)$/.exec(s))) return { ability: { selfIs: SELF_IS[m[1]] } };
+  if ((m = /^(?:it|~|this [a-z]+) has no ([a-z]+|[+-]\d\/[+-]\d) counters on it$/i.exec(s))) return { selfCounters: { kind: m[1], atMost: 0 } }; // Thing in the Ice
+  if ((m = /^(?:there are (\w+) or more ([a-z]+|[+-]\d\/[+-]\d) counters on (?:it|~|this [a-z]+)|(?:it|this [a-z]+) has (\w+) or more ([a-z]+|[+-]\d\/[+-]\d) counters on it)$/i.exec(s)) && num(m[1] || m[3])) return { selfCounters: { kind: m[2] || m[4], n: num(m[1] || m[3]) } };
+  if ((m = /^you have at least (\d+) life more than your starting life total$/.exec(s))) return { ability: { lifeAboveStart: Number(m[1]) } };
+  if ((m = /^you have (\d+) or less life$/.exec(s))) return { ability: { yourLifeAtMost: Number(m[1]) } }; // Arguel's Blood Fast
   if ((m = /^~ has (\w+) or more ([a-z]+) counters on it$/.exec(s)) && num(m[1])) return { selfCounters: { kind: m[2], n: num(m[1]) } };
+  if (/^you control three or more creatures with different powers$/.test(s)) return 'coven';
   if ((m = /^there are (\w+) or more card types among cards in your graveyard$/.exec(s)) && num(m[1])) return { ability: { graveyardTypes: num(m[1]) } };
   if (/^it's your upkeep$/.test(s)) return { ability: { yourStep: 'upkeep' } };
   if (/^you have the city's blessing$/.test(s)) return { cityBlessing: true }; // ascend
@@ -473,6 +477,17 @@ export function abilitySentence(s, ctx = {}) {
     if (!t || (m[2] && !cond)) return null;
     return { target: t, effects: [{ reanimate: true, ...(cond && { onlyIf: cond }) }] };
   }
+  // "remove an ice counter from this creature" (as an effect, not a cost)
+  if ((m = /^remove (an?|one|two|three|all) ([a-z]+|[+-]\d\/[+-]\d) counters? from (?:~|it|this [a-z]+)$/i.exec(s)) && (ctx.it ?? 'self') === 'self' && !/^all$/i.test(m[1])) return { effects: [{ takeCounters: { kind: m[2], n: num(m[1]) } }] };
+  if (/^remove them and transform (?:it|~)$/i.test(s)) return { effects: [{ takeCounters: { all: true } }, { transformSelf: true }] };
+  if (/^transform (?:him|her)$/i.test(s)) return { effects: [{ transformSelf: true }] };
+  if ((m = /^(?:return this card|then return this card|return ~) to the battlefield( tapped and)? transformed under (your|its owner's) control$/i.exec(s))) return { effects: [{ returnSourceTransformed: m[2] === 'your' ? 'you' : true, ...(m[1] && { tapped: true }) }] };
+  // two-faced cards: "transform this creature", "convert it", "exile this Saga, then return it to the battlefield transformed
+  // under your control", "return it to the battlefield transformed under its owner's control" (as it dies)
+  if (/^(?:transform|convert) it$/i.test(s) && (ctx.it ?? 'self') === 'self') return { effects: [{ transformSelf: true }] };
+  if (/^(?:transform|convert) (?:~|this (?:creature|artifact|enchantment|land|Saga|Vehicle|Equipment|Aura|permanent))$/i.test(s)) return { effects: [{ transformSelf: true }] };
+  if ((m = /^exile (?:~|this (?:creature|artifact|enchantment|land|Saga|Vehicle|Equipment|Aura|permanent)), then return (?:it|him|her|them) to the battlefield transformed under (your|its owner's|his owner's|her owner's|their owner's) control$/i.exec(s))) return { effects: [{ exileReturnTransformed: m[1] === 'your' ? 'you' : true }] };
+  if (ctx.on?.length && ctx.on.every((o) => o === 'dies') && (ctx.it ?? 'self') === 'self' && (m = /^return (?:it|him|her|~) to the battlefield( tapped and)? transformed under (your|(?:its|his|her) owner's) control$/i.exec(s))) return { effects: [{ returnDiedTransformed: true, ...(m[1] && { tapped: true }), ...(m[2] === 'your' && { yours: true }) }] };
   // "When this creature dies, exile it, then return two creature cards at random from your graveyard to the battlefield." (Moldgraf Monstrosity)
   if (/^exile it$/i.test(s) && ctx.on?.length && ctx.on.every((o) => o === 'dies') && (ctx.it ?? 'self') === 'self') return { effects: [{ returnDied: 'exile' }] };
   if ((m = /^(?:then )?return (two|three|a) creature cards? at random from your graveyard to the battlefield$/i.exec(s))) return { effects: [{ reanimateRandom: { n: { a: 1, two: 2, three: 3 }[m[1].toLowerCase()], type: 'Creature' } }] };
@@ -584,7 +599,7 @@ export function abilitySentence(s, ctx = {}) {
   // "Search your library for up to three Plains cards, reveal them, put them into your hand, then shuffle." (Gift of Estates)
   if ((m = /^Search your library for up to (two|three|four) (Plains|Island|Swamp|Mountain|Forest) cards, reveal them, put them into your hand, then shuffle$/.exec(s))) return { effects: [{ search: { type: m[2], n: SINGULAR_NUM[m[1]], to: 'hand' } }] };
   // A sentence with its own condition: "If an opponent controls more lands than you, search your library for …" (Gift of Estates)
-  if ((m = /^If ([^,]+), (.+)$/.exec(s))) {
+  if ((m = /^[Ii]f ([^,]+), (.+)$/.exec(s))) {
     const cond = conditionOf(m[1]);
     const r = cond && sentence(cap(m[2]), ctx);
     if (r && r.effects?.length && !r.effects.some((e) => e.onlyIf)) return { ...r, effects: r.effects.map((e) => ({ ...e, onlyIf: cond })) };

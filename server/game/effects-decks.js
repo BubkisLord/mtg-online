@@ -62,11 +62,12 @@ export const DECK_EFFECTS = {
     return `${game.cardName(o)} was sacrificed (echo not paid)`;
   },
   // "When ~ dies, return it to the battlefield transformed under its owner's control." (Edgar, Charmed Groom)
-  returnDiedTransformed(game, ctx) {
+  returnDiedTransformed(game, ctx, _v, eff) {
     const o = game.objects.get(ctx.event?.uid);
     if (!o || o.zone !== 'graveyard' || (game.card(o.card)?.faces?.length || 0) < 2) return null;
-    const { obj } = moveObject(game, o, 'battlefield', { by: null, quiet: true, controller: o.owner, enter: { face: 1 } });
+    const { obj } = moveObject(game, o, 'battlefield', { by: null, quiet: true, controller: eff?.yours ? ctx.controller : o.owner, enter: { face: 1 } });
     if (!obj) return null;
+    if (eff?.tapped) obj.tapped = true;
     game.emit('transform', { uid: obj.uid, face: 1, text: `${ctx.name}: it returned to the battlefield transformed into ${game.cardName(obj)}.` }, { by: null, manual: false });
     return `returned transformed as ${game.cardName(obj)}`;
   },
@@ -371,6 +372,28 @@ export const DECK_EFFECTS = {
     return dealDamage(game, o, o.controller, n, ctx);
   },
   // "Switch target creature's power and toughness until end of turn": after everything else that changes them (layers.js)
+  // "remove an ice counter from this creature" (Thing in the Ice); { all } takes every counter ("remove them and transform it")
+  takeCounters(game, ctx, { kind, n = 1, all }) {
+    const o = game.objects.get(ctx.source);
+    if (!o || o.zone !== 'battlefield') return null;
+    if (all) { o.counters = {}; return `removed the counters from ${game.cardName(o)}`; }
+    if (!(o.counters?.[kind] > 0)) return null;
+    const off = Math.min(n, o.counters[kind]);
+    o.counters[kind] -= off;
+    if (!o.counters[kind]) delete o.counters[kind];
+    return `removed ${off === 1 ? 'a' : off} ${kind} counter${off === 1 ? '' : 's'} from ${game.cardName(o)}`;
+  },
+  // "return this card to the battlefield transformed under your control" (Skin Invasion): the source, from its owner's graveyard
+  returnSourceTransformed(game, ctx, v, eff) {
+    const card = game.objects.get(ctx.stackUid)?.card ?? ctx.card, src = game.objects.get(ctx.source);
+    const o = src?.zone === 'graveyard' ? src : game.players.flatMap((p) => zoneList(game, 'graveyard', p.id)).map((u) => game.objects.get(u)).filter((x) => x?.card === card).at(-1);
+    if (!o || (game.card(o.card)?.faces?.length || 0) < 2) return null;
+    const { obj } = moveObject(game, o, 'battlefield', { by: null, quiet: true, controller: v === 'you' ? ctx.controller : o.owner, enter: { face: 1 } });
+    if (!obj) return null;
+    if (eff?.tapped) obj.tapped = true;
+    game.emit('transform', { uid: obj.uid, face: 1, text: `${ctx.name}: it returned to the battlefield transformed into ${game.cardName(obj)}.` }, { by: null, manual: false });
+    return `returned transformed as ${game.cardName(obj)}`;
+  },
   switchPt(game, ctx, v, eff) {
     const list = who(game, ctx, eff.to).map((u) => objOf(game, u)).filter((o) => o?.zone === 'battlefield' && isCreature(game, o));
     for (const o of list) o.temp = { ...o.temp, switched: !o.temp?.switched };

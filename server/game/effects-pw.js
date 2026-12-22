@@ -62,12 +62,12 @@ export const PW_EFFECTS = {
   },
   // "exile ~, then return it to the battlefield transformed under its owner's control" (Liliana, Heretical
   // Healer; Jace, Vryn's Prodigy): a new object on its back face, with that face's loyalty. `mark` for "If you do".
-  exileReturnTransformed(game, ctx, _v, eff) {
+  exileReturnTransformed(game, ctx, v, eff) {
     const o = game.objects.get(ctx.source);
     if (!o || o.zone !== 'battlefield' || o.token || (game.card(o.card)?.faces?.length || 0) < 2) return null;
     const { obj } = moveObject(game, o, 'exile', { by: null, quiet: true });
     if (!obj) return null;
-    const { obj: back } = moveObject(game, obj, 'battlefield', { by: null, quiet: true, controller: obj.owner, enter: { face: 1 } });
+    const { obj: back } = moveObject(game, obj, 'battlefield', { by: null, quiet: true, controller: v === 'you' ? ctx.controller : obj.owner, enter: { face: 1 } });
     if (!back) return null;
     mark(game, ctx, eff);
     game.emit('transform', { uid: back.uid, face: 1, text: `${ctx.name} was exiled and returned transformed as ${game.cardName(back)}.` }, { by: null, manual: false });

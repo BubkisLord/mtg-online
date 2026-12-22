@@ -42,6 +42,9 @@ export function landNow(ctx, uid) {
   const f = (ctx.state.mana?.castable?.[uid] || []).find((x) => x.land);
   return f ? { ok: f.now !== false, why: f.late || null } : { ok: true, why: null };
 }
+// A spell in my hand with a land on its back (Turntimber Symbiosis): that land, as the server lists it.
+export const backLand = (ctx, uid) => (isLand(cardOf(ctx.state, ctx.state.objects[uid])) ? null : (ctx.state.mana?.castable?.[uid] || []).find((f) => f.land) || null);
+const playBack = (ctx, uid, f) => moveObj(ctx, uid, 'battlefield', { play: true, face: f.face });
 // Why it can't be cast now, for a toast or a menu label: no mana, or sorcery-speed timing.
 export function whyNotCast(ctx, uid) {
   const spells = (ctx.state.mana?.castable?.[uid] || []).filter((f) => !f.land);
@@ -375,7 +378,10 @@ export async function tapObj(ctx, uid, { forMana = false } = {}) {
 export async function moveObj(ctx, uid, to, extra = {}) {
   const { manual, ...rest } = extra;
   if (noHands(ctx) && (!['battlefield', 'stack'].includes(to) || rest.free || rest.anyway || rest.faceDown)) return sayNoHands(ctx);
-  if (!rest.free && needsCast(ctx, uid, to)) return castCard(ctx, uid, { to, manual });
+  if (!rest.free && !rest.play && needsCast(ctx, uid, to)) {
+    const land = to === 'battlefield' && backLand(ctx, uid);
+    return land && land.now !== false ? playFromHand(ctx, uid, { manual, to }) : castCard(ctx, uid, { to, manual });
+  }
   extra = rest;
   const obj = ctx.state.objects[uid];
   if (obj?.isCommander && ['graveyard', 'exile', 'hand', 'library'].includes(to) && obj.owner === ctx.me) {
@@ -387,7 +393,7 @@ export async function moveObj(ctx, uid, to, extra = {}) {
   const action = { type: 'move', uid, to, ...extra };
   if (to !== 'library') delete action.index;
   if (to === 'battlefield' && obj?.zone !== 'battlefield') {
-    const asks = await entersChoices(ctx, obj);
+    const asks = await entersChoices(ctx, obj, extra.face || 0);
     if (!asks) return;
     Object.assign(action, asks);
   }
@@ -404,12 +410,12 @@ async function chooseChapter(ctx, name, last, card) {
 // What a card asks as it enters: "you may pay 2 life; if you don't, it enters tapped" (shock lands),
 // "choose a color" (Thriving lands). null: the player cancelled.
 const COLOR_OPTS = [['W', 'White'], ['U', 'Blue'], ['B', 'Black'], ['R', 'Red'], ['G', 'Green']];
-async function entersChoices(ctx, obj) {
+async function entersChoices(ctx, obj, face = 0) {
   const card = cardOf(ctx.state, obj);
-  const enters = card?.scripting?.enters;
+  const enters = face ? card?.scripting?.entersBack : card?.scripting?.enters;
   if (!enters) return {};
   const out = {};
-  const name = cardName(card, obj.face || 0);
+  const name = cardName(card, face || obj.face || 0);
   if (enters.chooseColor) {
     const opts = COLOR_OPTS.filter(([c]) => c !== enters.chooseColor.not).map(([value, label]) => ({ value, label }));
     const color = await ctx.ui.choose(`${name}: choose a colour`, opts, { card });
@@ -448,7 +454,7 @@ async function chooseCreatureType(ctx, name, card = null) {
   return t || null;
 }
 
-export function playFromHand(ctx, uid, { manual = false } = {}) {
+export function playFromHand(ctx, uid, { manual = false, to = 'stack' } = {}) {
   const obj = ctx.state.objects[uid];
   const card = cardOf(ctx.state, obj);
   if (!card) return;
@@ -457,7 +463,13 @@ export function playFromHand(ctx, uid, { manual = false } = {}) {
     if (!l.ok) { ctx.ui.toast(`Lands are played ${l.why}${noHands(ctx) ? '' : ' (right-click: Play anyway)'}`, { kind: 'error' }); return; }
     moveObj(ctx, uid, 'battlefield');
   }
-  else castCard(ctx, uid, { manual });
+  else {
+    const land = backLand(ctx, uid), spell = canCast(ctx, uid), name = cardName(card);
+    if (!land || land.now === false) return castCard(ctx, uid, { to, manual });
+    if (!spell && ctx.state.mana?.castable?.[uid]?.length) return playBack(ctx, uid, land);
+    ctx.ui.choose(`${name}: cast it, or play its land?`, [{ label: `Cast ${name}`, value: 'cast', primary: true }, { label: `Play ${land.name} (your land for the turn)`, value: 'land' }], { card: uid })
+      .then((v) => (v === 'land' ? playBack(ctx, uid, land) : v && castCard(ctx, uid, { to, manual })));
+  }
 }
 
 // resolve the top of the stack by hand: permanents to the battlefield, the rest to the graveyard
@@ -536,6 +548,8 @@ export function objectActions(ctx, uid) {
       mv('To battlefield, not played (an effect)', 'battlefield', { free: true });
     } else {
       A.push(...castItems(ctx, uid));
+      const back = backLand(ctx, uid);
+      if (back) A.push({ label: back.now !== false ? `Play as a land (${back.name})` : `Play as a land (${back.late})`, group: 'primary', disabled: back.now === false, run: () => playBack(ctx, uid, back) });
       A.push(...abilityItems(ctx, uid)); // cycling, landcycling
       mv('To stack without paying', 'stack', { free: true });
       mv('To battlefield without paying', 'battlefield', { free: true });

@@ -338,6 +338,9 @@ export function decide(game, pid, rng = Math.random) {
   if (step === 'main1' || step === 'main2') {
     const land = hand.find((o) => isLand(st, o) && castable[o.uid]?.some((f) => f.land && f.now));
     if (land) return { type: 'move', uid: land.uid, to: 'battlefield', ...(st.cards[land.card]?.scripting?.enters?.payLife && { payLife: (st.players.find((p) => p.id === pid)?.life ?? 0) > 10 }) };
+    // a spell with a land on its back is its land when it has no other and is short of them
+    const backLand = battlefield(st, pid).filter((o) => isLand(st, o)).length < 5 && hand.map((o) => ({ o, f: castable[o.uid]?.find((f) => f.land && f.now) })).find((x) => x.f);
+    if (backLand) return { type: 'move', uid: backLand.o.uid, to: 'battlefield', play: true, face: backLand.f.face, ...(st.cards[backLand.o.card]?.scripting?.entersBack?.payLife && { payLife: (st.players.find((p) => p.id === pid)?.life ?? 0) > 10 }) };
     // Cast the biggest creature it can; hold counters for the opponent's turn.
     // (the creature face itself: an adventure's cheaper spell half doesn't count)
     pickFrom = (uids) => [...uids].sort((x, y) => (isLand(st, st.objects[y]) - isLand(st, st.objects[x])) || (mv(st, st.objects[x]) - mv(st, st.objects[y])))[0];

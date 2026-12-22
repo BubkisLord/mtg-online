@@ -5,7 +5,7 @@ import { opponentsEnterTapped } from './abilities.js';
 import { revealsTop, seesTop } from './statics.js';
 import { putCounters } from './counters.js';
 
-import { isCreature, characteristics, scriptOf, allStatics, copyOf } from './layers.js';
+import { isCreature, characteristics, scriptOf, allStatics, copyOf, typeLineOf } from './layers.js';
 import { matches, manaValueOf, countOf } from './targets-filter.js';
 import { cascadeEnds } from './cascade.js';
 
@@ -64,7 +64,7 @@ export function removeObject(game, obj) {
   if (i >= 0) list.splice(i, 1);
   game.objects.delete(obj.uid);
   // an Aura keeps pointing at what's gone, so the state-based check puts it into the graveyard (rule 704.5m)
-  for (const o of game.objects.values()) if (o.attachedTo === obj.uid && !(o.zone === 'battlefield' && /\bAura\b/.test(game.card(o.card)?.type || ''))) o.attachedTo = null;
+  for (const o of game.objects.values()) if (o.attachedTo === obj.uid && !(o.zone === 'battlefield' && /\bAura\b/.test(typeLineOf(game, o)))) o.attachedTo = null;
 }
 
 function insert(list, uid, zone, index) {
@@ -98,6 +98,8 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
   // "If ~ would be put into a graveyard from anywhere, reveal ~ and shuffle it into its owner's library instead." (Darksteel Colossus)
   let shuffleBack = false;
   if (to === 'graveyard' && !old.token && game.card(old.card) && scriptOf(game, { ...old, zone: from })?.shuffleIntoLibrary) { to = 'library'; shuffleBack = true; }
+  // "If ~ would be put into a graveyard from anywhere, exile it instead." (the back faces of disturb cards)
+  if (to === 'graveyard' && !old.token && game.card(old.card) && scriptOf(game, { ...old, zone: from })?.exileFromAnywhere) to = 'exile';
   // Unearth: "If it would leave the battlefield, exile it instead of putting it anywhere else."
   if (from === 'battlefield' && to !== 'exile' && old.unearthed) to = 'exile';
   // "If a creature an opponent controls would die, exile it instead" (Garruk, Veiled Butcher): { oppCreaturesExiled: true }

@@ -29,6 +29,7 @@ export function abilityIf(game, c, ctx) {
   const me = ctx.controller;
   if (c.not) return !checkIf(game, c.not, ctx);
   if (c.selfIs) { const o = game.objects.get(ctx.source); return !!o && o.zone === 'battlefield' && matches(game, `permanent.${c.selfIs}`, o, { controller: me, source: o.uid }); }
+  if (c.yourLifeAtMost != null) return (game.playerById(me)?.life ?? 0) <= c.yourLifeAtMost;
   if (c.lifeAboveStart != null) return (game.playerById(me)?.life ?? 0) >= (game.mode?.life ?? 20) + c.lifeAboveStart;
   if (c.castCreature) return !!game.turn?.creatureCast?.[me];
   if (c.graveyardTypes) {

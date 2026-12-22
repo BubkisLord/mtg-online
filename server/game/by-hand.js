@@ -1,7 +1,8 @@
 // The lobby's "Sandbox for unscripted cards" off: every deck runs by itself (index.js deckCheck), so nothing is done by hand
 // (decided 22 Dec 2026). What is left is playing: lands, casting, abilities, mana, combat, answers to what the game asks.
 // A card that doesn't do what it should is a bug, for "Report a problem".
-import { castableFor, manaSources, isLandType } from './mana.js';
+import { castableFor, manaSources, isLandType, landFaceOf } from './mana.js';
+import { typeLineOf } from './layers.js';
 
 const PLAY = new Set(['cast', 'activate', 'move', 'tap', 'attack', 'declareAttackers', 'block', 'declareBlockers', 'combatDamage',
   'nextStep', 'endTurn', 'discardToHand', 'peekDone', 'pass', 'hold', 'choose', 'concede', 'eliminate', 'undo', 'requestUndo', 'answerUndo', 'alwaysYes']);
@@ -21,7 +22,7 @@ function isPlay(game, p, a) {
     case 'cast': return (a.to ?? 'stack') === 'stack' && !a.transformed && (castableFor(game, p.id)[a.uid] || []).some((f) => !f.land && f.face === (a.face ?? 0));
     // the one move left is playing a land
     case 'move': return !!o && a.to === 'battlefield' && !a.faceDown && o.owner === p.id && [null, p.id].includes(a.controller ?? a.owner ?? null)
-      && !o.token && isLandType(game.card(o.card)?.type || '') && (o.zone === 'hand' || (!!a.play && o.zone !== 'battlefield'));
+      && !o.token && (a.face != null || a.play || isLandType(game.card(o.card)?.type)) && landFaceOf(game.card(o.card), a.face ?? null) != null && (o.zone === 'hand' || (!!a.play && o.zone !== 'battlefield'));
     case 'tap': return !o || forMana(game, p, o, a);
     case 'combatDamage': return a.assign == null; // the engine's numbers stand
     case 'peekDone': return !!p.peek?.resume || !['top', 'bottom', 'graveyard', 'hand', 'exile'].some((k) => a[k]?.length);
@@ -42,5 +43,5 @@ function forMana(game, p, o, a) {
   if (a.tapped === false || a.mana === false) return false;
   const src = manaSources(game, p.id).find((s) => s.uid === o.uid);
   if (!src) return false;
-  return !!src.filter || (src.units.length > 0 && (isLandType(game.card(o.card)?.type || '') || !!o.token?.types?.includes('Land') || !!a.mana));
+  return !!src.filter || (src.units.length > 0 && (isLandType(typeLineOf(game, o)) || !!o.token?.types?.includes('Land') || !!a.mana));
 }

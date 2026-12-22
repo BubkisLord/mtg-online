@@ -2,7 +2,7 @@
 // effects.js, the same way effects-pw.js is.
 import { EFFECTS, who, dealDamage } from './effects.js';
 import { moveObject, setController, drawCards, newObject, zoneList, shuffleLibrary, becomeCopy } from './zones.js';
-import { characteristics } from './layers.js';
+import { characteristics, typeLineOf } from './layers.js';
 import { scriptByName } from '../cards/registry.js';
 import { putCounters } from './counters.js';
 import { matches, countOf, manaValueOf } from './targets-filter.js';
@@ -137,7 +137,7 @@ export const PW_DUET_EFFECTS = {
     const moves = [];
     for (const u of game.zones.battlefield) {
       const o = game.objects.get(u);
-      if (o.uid === ctx.source || /\bLand\b/.test(game.card(o.card)?.type || o.token?.types || '')) continue;
+      if (o.uid === ctx.source || /\bLand\b/.test(typeLineOf(game, o))) continue;
       const taker = [...from].find(([, giver]) => giver === o.controller)?.[0];
       if (taker && taker !== o.controller) moves.push([o, taker]);
     }

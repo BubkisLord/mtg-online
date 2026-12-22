@@ -156,6 +156,9 @@ export const KEYWORDS = {
   madness: { glossary: 'madness', rules: 'casting', alt: (text) => altCost(text, 'Madness'), from: 'exile', if: 'madness' },
   // Retrace: cast it from your graveyard for its mana cost, discarding a land card as well (mana.js altCostsFor, sandbox.js)
   retrace: { glossary: 'retrace', rules: 'casting', alt: (text) => (/^Retrace\b/m.test(text || '') ? { cost: 'own', discardLand: true } : null), from: 'graveyard', if: 'landInHand' },
+  // cast from its back face
+  disturb: { glossary: 'disturb', rules: 'casting', alt: (text) => { const c = altCost(text, 'Disturb'); return c && { ...c, face: 1 }; }, from: 'graveyard' },
+  'more than meets the eye': { glossary: 'more than meets the eye', rules: 'casting', alt: (text) => { const c = altCost(text, 'More Than Meets the Eye'); return c && { ...c, face: 1 }; } },
   flashback: { glossary: 'flashback', rules: 'casting', alt: (text) => altCost(text, 'Flashback'), from: 'graveyard' },
   // Foretell: during your turn, pay {2} and exile it from your hand face down (a special action, triggers.js
   // activate); cast it on a later turn for its foretell cost (mana.js altCostsFor, sandbox.js cast)
