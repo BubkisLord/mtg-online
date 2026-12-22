@@ -619,10 +619,12 @@ export function activeLure(game, pid) {
 export const goadersOf = (game, o) => [...new Set([...(o.goadedBy || []), ...(characteristics(game, o).goaders || [])])];
 export function goadProblem(game, pid) {
   const opps = opponentsOf(game, pid).map((x) => x.id);
-  const taxed = (t) => staticsOf(game, t).some((st) => st.attackTax);
+  // An attack that costs something, or that the player gave up the right to make (Champions of Minas Tirith), isn't required.
+  const barred = (t) => !!game.turn?.cantAttackThisCombat?.includes(t);
+  const taxed = (t) => barred(t) || staticsOf(game, t).some((st) => st.attackTax);
   // "During target opponent's next turn, creatures that player controls attack Gideon Jura if able"
   const lure = activeLure(game, pid);
-  if (lure) for (const uid of game.zones.battlefield) {
+  if (lure && !barred(game.objects.get(lure.uid).controller)) for (const uid of game.zones.battlefield) {
     const o = game.objects.get(uid);
     if (lure.only && !lure.only.includes(uid)) continue;
     if (o.controller !== pid || !isCreature(game, o) || o.attackPerm === lure.uid || (!o.attacking && cantAttack(game, o))) continue;

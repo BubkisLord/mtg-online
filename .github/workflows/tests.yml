@@ -1,0 +1,24 @@
+# Every push to any branch runs the whole test suite. Work goes on a branch and is merged into master
+# once this is green (see CLAUDE.md, "Merging").
+name: Tests
+on:
+  push:
+    paths-ignore: ['**.md', 'docs/**']
+  workflow_dispatch:
+# A newer push to the same branch cancels the run before it (saves Actions minutes). master is left
+# to finish, so every merge there gets its own result.
+concurrency:
+  group: tests-${{ github.ref == 'refs/heads/master' && github.sha || github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm test

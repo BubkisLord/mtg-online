@@ -1,0 +1,19 @@
+# Whole bot games with random decks, once a night (03:17 in Perth): finds the refused moves, stalls and crashes no
+# single card test covers. The seed changes daily; a failure prints the command that replays it.
+name: Nightly bot games
+on:
+  schedule:
+    - cron: '17 19 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  games:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run bot-games -- --games 60 --seed "$(date +%Y%m%d)"

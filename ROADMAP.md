@@ -26,17 +26,6 @@ Listed so nobody starts them twice.
 
 ## Now: make game night safe
 
-### 1. Fix the bot's forced and forbidden attacks (S)
-
-14 of the 90 bot games stopped on a move the engine refused, all from two cards:
-
-- **Territorial Hellkite:** the bot doesn't attack the player it must, so it can't leave declare attackers. At a real table it is stuck until a person presses Next step.
-- **Champions of Minas Tirith:** the bot attacks a player it didn't pay to attack.
-
-`bot.js` reads neither `o.mustAttack` nor `turn.cantAttackThisCombat`.
-
-*Done when:* both cards have a bot test, and the games in item 4 finish without a refused move.
-
 ### 2. Back up `data/` (S)
 
 `DESIGN.md` promises a nightly zip with 14 copies kept. There is no backup code, so one bad disk loses every account, deck and record.
@@ -52,16 +41,12 @@ Listed so nobody starts them twice.
 
 *Done when:* both work in 1v1 and Commander, and tests show an undo can't leak a drawn or revealed card.
 
-### 4. Automatic checks on every push (M)
+### 4. Finish the automatic checks (S)
 
-Several lanes merge into `master` many times a day, with no CI to catch a bad merge.
+Tests on every push and nightly bot games are running (`.github/workflows/`). Still to add:
 
-- Run `npm test` in GitHub Actions on every push and pull request.
-- Add a small card fixture for the baseline decks. Two baseline tests skip when there is no card index, so CI would miss them.
-- Add seeded 2- and 4-player bot games, Commander included. `scripts/precon-games.mjs` only seats two. This is what found item 1.
-- Add a browser smoke test: log in, open each screen, start a game against a bot, fail on page errors.
-
-*Done when:* a broken merge shows red without anyone running tests by hand.
+- A small card fixture for the baseline decks. Two baseline tests skip when there is no card index, so GitHub's run misses them.
+- A browser smoke test: log in, open each screen, start a game against a bot, fail on page errors.
 
 ### 5. Quick fixes (S each)
 

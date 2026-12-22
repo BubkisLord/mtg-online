@@ -12,7 +12,8 @@
     "precons": "node scripts/import-precons.mjs",
     "baselines": "node scripts/import-baselines.mjs",
     "library": "node scripts/import-baselines.mjs && node scripts/import-precons.mjs --picks decks/precon-picks.txt",
-    "coverage": "node scripts/script-coverage.mjs"
+    "coverage": "node scripts/script-coverage.mjs",
+    "bot-games": "node scripts/bot-games.mjs"
   },
   "dependencies": {
     "ws": "^8.18.0"

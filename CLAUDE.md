@@ -21,7 +21,7 @@ if code and design disagree, ask before changing the design.
   and each browser tab logs in separately, so one browser can sit several players.
 - Baseline decks: mono-red aggro, white-blue control, black-green midrange (60 cards, fully scripted first).
   Then bulk-import precons from MTGJSON AllDeckFiles.
-- Always merge finished work into `master` and push it (decided 15 Dec 2026).
+- Always merge finished work into `master` and push it (decided 15 Dec 2026), once its checks are green (decided 22 Dec 2026; see Merging).
 - Bots are optional and come last (M5); they may play any deck, with a warning when it isn't fully scripted (decided 12 Dec 2026).
 
 ## Conventions (inherited from Clank)
@@ -35,11 +35,26 @@ if code and design disagree, ask before changing the design.
 
 ## Where to start
 
-Milestone 0, using the "First tasks" checklist at the end of the Roadmap section in `DESIGN.md`.
-Tick items off in `DESIGN.md` as they land.
+`ROADMAP.md` lists what to work on next, in order. Take the first item nobody has started, unless told otherwise.
+When an item lands, remove it from `ROADMAP.md` and record it, ticked, in `DESIGN.md`.
+
+## Merging
+
+GitHub can't block a failing merge on this repo's plan, so this rule is what protects `master`. Never push work straight to it.
+
+1. Work on a branch. While working, run only the tests for what you change: `npm test -- test/<file>.test.js`.
+2. When it's finished, merge the latest `origin/master` into the branch and push the branch. GitHub runs every test (`.github/workflows/tests.yml`, a few minutes).
+3. Merge into `master` only when the **Tests** check on your latest commit is green. If `master` moved on meanwhile, repeat step 2.
+4. If you can't read the check's result from where you are, run the whole of `npm test` on the branch after step 2 and merge only if it passes.
+5. Red check: fix it on the branch. Never merge past it, and never skip or weaken a test to get it green.
+
+Changes to only `.md` files or `docs/` don't run the checks and can be merged at once.
+
+Every night `.github/workflows/nightly.yml` plays 60 bot games with random decks (`npm run bot-games`). If it fails, its log
+gives the command that replays the game; fixing that comes before new work.
 
 ## Ending Your Response
 
-List the next few uncompleted options in the DESIGN.md roadmap asking whether you should work on that next. If there's something specific not included in the roadmap, ask that as well. Finally, if there is nothing in the roadmap then make suggestions for things that can be added to roadmap and worked on next.
+List the next few items in `ROADMAP.md`, asking whether you should work on that next. If there's something specific not included in the roadmap, ask that as well. Finally, if there is nothing in the roadmap then make suggestions for things that can be added to roadmap and worked on next.
 
-If there are new changes and the requested feature has been complete, then automatically commit, push and merge changes to master. If it is incomplete, or may not have been to expected standard then do not merge until I fix or give go-ahead.
+If there are new changes and the requested feature has been complete, then automatically commit, push and merge changes to master (as in Merging). If it is incomplete, or may not have been to expected standard then do not merge until I fix or give go-ahead.

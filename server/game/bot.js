@@ -145,6 +145,8 @@ export function threat(st, pid, p, mem) {
   return t + (jitter ? ROLL(`threat:${p.id}`) * jitter : 0);
 }
 const opponents = (st, pid) => st.players.filter((p) => p.id !== pid && !p.lost);
+// who it may attack this combat (not a player whose "pay or you can't attack me" it turned down: Champions of Minas Tirith)
+const attackable = (st, pid) => opponents(st, pid).filter((p) => !st.turn?.cantAttackThisCombat?.includes(p.id));
 // How much an opponent's thing is worth removing: its worth, more when its controller is the big threat.
 function aimer(st, pid, mem) {
   const opps = opponents(st, pid);
@@ -366,10 +368,16 @@ export function decide(game, pid, rng = Math.random) {
     return step === 'main1' ? { type: 'nextStep', to: 'attackers' } : { type: 'nextStep' };
   }
   if (step === 'attackers' && c && !c.declared) {
+    // "This creature attacks that player this combat if able" (Territorial Hellkite), as the engine enforces it
+    // (combat.js goadProblem: goad comes before it).
+    for (const o of battlefield(st, pid)) {
+      const must = !o.goadedBy?.length && o.mustAttack?.turn === st.turn?.number ? o.mustAttack.player : null;
+      if (must && canAttack(st, o) && attackable(st, pid).some((x) => x.id === must)) return { type: 'attack', uid: o.uid, target: must };
+    }
     // Goaded creatures (and ones that attack each combat if able) attack first, at a player who didn't goad them where there is one.
     for (const o of battlefield(st, pid)) {
       if (!(o.goadedBy?.length || has(st, o, 'attackseachcombat')) || !canAttack(st, o)) continue;
-      const opps = st.players.filter((x) => x.id !== pid && !x.lost);
+      const opps = attackable(st, pid);
       const others = opps.filter((x) => !(o.goadedBy || []).includes(x.id));
       const t = (others.length ? others : opps)[0];
       if (t) return { type: 'attack', uid: o.uid, target: t.id };
@@ -396,7 +404,8 @@ export function decide(game, pid, rng = Math.random) {
 // 3. each other creature attacks where no blocker eats it: a planeswalker it can finish (or one near its
 //    ultimate), else the focus opponent, else any opponent it can safely hit.
 function attackPlan(st, pid, me, mem) {
-  const opps = opponents(st, pid);
+  const opps = attackable(st, pid);
+  if (!opps.length) return [];
   const mine = battlefield(st, pid).filter((o) => isCreature(st, o));
   const ready = mine.filter((o) => canAttack(st, o) || o.attacking);
   const power = (o) => pt(st, o)[0] * (has(st, o, 'double strike') ? 2 : 1);
@@ -422,8 +431,8 @@ function attackPlan(st, pid, me, mem) {
     return ready.filter((o) => power(o) > 0 && canAttack(st, o)).map((o) => ({ uid: o.uid, target: victim.id }));
   }
   // crack-back: the most any one opponent could swing at it next turn
-  const swing = Math.max(0, ...opps.map((p) => battlefield(st, p.id).filter((o) => isCreature(st, o) && !has(st, o, 'defender')).reduce((n, o) => n + power(o), 0)));
-  const theirBiggest = opps.flatMap((p) => battlefield(st, p.id).filter((o) => isCreature(st, o))).map(power).sort((x, y) => y - x);
+  const swing = Math.max(0, ...opponents(st, pid).map((p) => battlefield(st, p.id).filter((o) => isCreature(st, o) && !has(st, o, 'defender')).reduce((n, o) => n + power(o), 0)));
+  const theirBiggest = opponents(st, pid).flatMap((p) => battlefield(st, p.id).filter((o) => isCreature(st, o))).map(power).sort((x, y) => y - x);
   const home = new Set();
   let left = swing;
   const guard = me.life / Math.max(0.3, P.keepHome); // a cautious bot guards as if it had less life

@@ -8,6 +8,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { table } from './table.js';
 import { oracleFixture, FIXTURES, endTurn as endTurnH } from './helpers.js';
+import { decide } from '../server/game/bot.js';
 import { DECK_EFFECTS } from '../server/game/effects-decks.js';
 import { buildIndex } from '../server/scryfall/index.js';
 import { CardDB } from '../server/scryfall/cards.js';
@@ -240,6 +241,30 @@ test('Territorial Hellkite must attack an opponent it didn’t attack last comba
   const ctxRun = DECK_EFFECTS.territorial(g, { source: t, controller: a.id });
   assert.match(ctxRun, /tapped/);
   assert.ok(obj(g, t).tapped);
+});
+
+test('the bot sends Territorial Hellkite at the player it must attack, so it can leave the step', () => {
+  const { g, a, b } = playing();
+  const t = put(g, a.id, 'Territorial Hellkite');
+  toCombat(g, a);
+  if (g.turn.step !== 'attackers') g.act(a.id, { type: 'nextStep', to: 'attackers' });
+  assert.throws(() => g.act(a.id, { type: 'nextStep' }), /this combat if able/);
+  const act = decide(g, a.id, () => 0.5);
+  assert.deepEqual(act, { type: 'attack', uid: t, target: b.id });
+  g.act(a.id, act);
+  g.act(a.id, { type: 'nextStep' });
+});
+
+test('barred from attacking a player (Champions of Minas Tirith unpaid): the bot doesn’t try, and Territorial Hellkite isn’t held to it', () => {
+  const { g, a, b } = playing();
+  put(g, a.id, 'Territorial Hellkite');
+  put(g, a.id, 'Grizzly Bears');
+  toCombat(g, a);
+  if (g.turn.step !== 'attackers') g.act(a.id, { type: 'nextStep', to: 'attackers' });
+  g.turn.cantAttackThisCombat = [b.id]; // what turning the payment down leaves (effects-me2.js)
+  assert.deepEqual(decide(g, a.id, () => 0.5), { type: 'nextStep' });
+  g.act(a.id, { type: 'nextStep' });
+  assert.notEqual(g.turn.step, 'attackers');
 });
 
 test('Thunderbreak Regent hits the opponent who targets a Dragon', () => {
