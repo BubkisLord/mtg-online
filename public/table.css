@@ -958,7 +958,10 @@
 
 .tb-res-match { margin: 0; font: 600 16px/1.4 var(--font-ui, sans-serif); color: var(--brass-hi, #e8cd8f); text-align: center; }
 
-.tb-undo { flex: 1 0 100%; color: var(--tb-brass-hi) !important; }
+.tb-undo { flex: 1 0 100%; }
+.tb-tools { flex-direction: column; flex-wrap: nowrap; }
+.tb-tool { flex: none; width: 100%; }
+.tb-logbox { display: none; }
 .tb-undo[hidden] { display: none; }
 
 .tb-report textarea { width: 100%; min-height: calc(var(--u) * 90); resize: vertical; box-sizing: border-box; }
