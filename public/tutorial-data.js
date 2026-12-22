@@ -152,8 +152,7 @@ export const TUTORIALS = [
         { list: [
           '**Right-click a permanent**: counters, P/T until end of turn, tap, move zones, attach, gain control, notes.',
           '**More, then "Give keywords this turn…"**: switch on flying, trample, haste, menace and more. The rules use them at once and they wear off at end of turn.',
-          '**Right-click a player** (or yourself): life, poison, energy, draw, mill, scry, search, reveal, dice.',
-          '**Token** button: make any token.',
+          '**Right-click a player** (or yourself): life, poison, energy, make any token, untap all, draw, mill, scry, search, reveal, dice.',
           'Options that say "anyway" or "by hand" skip the rules checks, for cards that break the rules.',
         ] },
         { tip: 'Choice dialogs have a "See the board" button: fold it away, look at the board, then come back.' },

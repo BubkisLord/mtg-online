@@ -262,12 +262,19 @@ export async function castCard(ctx, uid, { to = 'stack', manual = false, anyway 
     if (!t) return;
     action.chooseType = t;
   }
-  if (manual) {
-    const pay = await ui.pickMany(`Click the lands and other sources that pay for ${name}`, (u) => !!state.mana?.sources?.[u], 'Cast');
-    if (!pay) return;
-    action.pay = pay;
-  }
+  const altCost = action.alt && chosen?.alts?.find((a) => a.alt === action.alt)?.cost;
+  const pay = await pickPayment(ctx, name, chosen && (altCost || `${chosen.cost || ''}${(chosen.kicker?.cost || '').repeat(Number(action.kicked) || 0)}`), { manual });
+  if (pay === null) return;
+  if (pay) action.pay = pay;
   ctx.send(action);
+}
+
+// Settings › Auto-pay mana, off: which sources pay is asked every time something costs mana (`cost` is its text).
+// -> undefined: the engine pays; null: cancelled; else the uids picked (none is fine: the pool pays)
+export async function pickPayment(ctx, name, cost, { manual = false, okLabel = 'Cast' } = {}) {
+  const costsMana = /\{(?!0\}|T\}|Q\}|E\})[^}]+\}/.test(cost || '');
+  if (!manual && !(ctx.settings?.autoPay === false && costsMana && Object.keys(ctx.state.mana?.sources || {}).length)) return undefined;
+  return ctx.ui.pickMany(`Click the lands and other sources that pay for ${name}${costsMana ? ` (${cost})` : ''}`, (u) => !!ctx.state.mana?.sources?.[u], okLabel);
 }
 
 // Keywords until end of turn, toggled by hand (a card's "has flying as long as…"); the rules the
@@ -327,7 +334,9 @@ export async function activateAbility(ctx, uid, ab) {
   const legal = ab.targets && sacrifice ? ab.targets.filter((u) => u !== sacrifice) : ab.targets;
   const t = ab.targets ? await chooseTargets(ctx, ab.text, { legal, min: ab.upTo != null ? 0 : 1, max: ab.upTo ?? 1 }, { source: uid }) : [];
   if (!t) return;
-  ctx.send({ type: 'activate', uid, index: ab.index, ...(t.length && { targets: t }), ...(sacrifice && { sacrifice }), ...(discard && { discard }), ...(crew && { crew }), ...(tapWith && { tapWith }), ...(x != null && { x }) });
+  const pay = await pickPayment(ctx, ab.text, ab.cost, { okLabel: 'Activate' });
+  if (pay === null) return;
+  ctx.send({ type: 'activate', uid, index: ab.index, ...(pay && { pay }), ...(t.length && { targets: t }), ...(sacrifice && { sacrifice }), ...(discard && { discard }), ...(crew && { crew }), ...(tapWith && { tapWith }), ...(x != null && { x }) });
 }
 function abilityItems(ctx, uid) {
   return (ctx.state.mana?.abilities?.[uid] || []).map((ab) => ({
@@ -887,6 +896,8 @@ export function playerActions(ctx, pid) {
   ];
   if (pid !== me) A.push({ label: 'Look at their hand', run: () => send({ type: 'peek', of: pid }) });
   if (pid === me) {
+    A.push({ label: 'Create a token…', group: 'table', run: () => ctx.overlays?.tokenDialog() });
+    A.push({ label: 'Untap all', key: keyLabel(ctx.settings?.keybinds?.untapAll || 'U'), group: 'table', run: () => send({ type: 'untapAll' }) });
     A.push({ label: 'Roll a die…', group: 'dice', run: async () => {
       const sides = await ctx.ui.choose('Roll which die?', [...[4, 6, 8, 10, 12, 20].map((d) => ({ label: `d${d}`, value: d, primary: d === 20 })), { label: 'Cancel', value: null }]);
       if (sides) send({ type: 'roll', sides, die: true });

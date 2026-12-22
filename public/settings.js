@@ -38,6 +38,7 @@ const P = {
   trash: '<path d="M4 7h16M9.5 7V4.5h5V7M6 7l1 13h10l1-13"/>',
   save: '<path d="M5 3h11l3 3v13a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V3Z"/><path d="M8 3v5h7V3M8 21v-6h8v6"/>',
   sound: '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4v-5Z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/>',
+  user: '<circle cx="12" cy="8" r="3.8"/><path d="M4.5 20c.8-3.9 3.8-6 7.5-6s6.7 2.1 7.5 6"/>',
   keyboard: '<rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 10h.01M9.5 10h.01M13 10h.01M16.5 10h.01M7 14h10"/>',
   eye: '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>',
   motion: '<path d="M3 12h4l3-7 4 14 3-7h4"/>',
@@ -180,6 +181,7 @@ const TABS = [
   { id: 'motion', label: 'Motion', icon: 'motion' },
   { id: 'sound', label: 'Sound', icon: 'sound' },
   { id: 'keys', label: 'Keybinds', icon: 'keyboard' },
+  { id: 'account', label: 'Account', icon: 'user' },
 ];
 const sw = (path, on) => `<label class="switch"><input type="checkbox" data-set="${path}" ${on ? 'checked' : ''}><span class="track"></span></label>`;
 const row = (t, d, ctl) => `<div class="set-row"><div class="t">${t}</div>${d ? `<div class="d">${d}</div>` : ''}<div class="ctl">${ctl}</div></div>`;
@@ -190,8 +192,8 @@ function pane(tab) {
   const s = settings;
   switch (tab) {
     case 'gameplay': return `<div class="set-group">
-      ${row('Auto-pay mana', 'Tap the right lands for you when you cast. Off: always pick them yourself.', sw('autoPay', s.autoPay))}
-      ${row('Auto-order triggers', 'Put your simultaneous triggers on the stack in a sensible order. Off: always ask.', sw('autoOrder', s.autoOrder))}
+      ${row('Auto-pay mana', 'Tap the right lands for you when you cast or use an ability. Off: pick them yourself every time.', sw('autoPay', s.autoPay))}
+      ${row('Auto-order triggers', 'Put triggers that happen together on the stack for you. Off: you choose which happens first.', sw('autoOrder', s.autoOrder))}
       ${row('Phase stops', 'Steps where nobody stops pass by themselves. Click steps on the phase ladder, on the left of the table: on your turn they mark where the game waits for you (your main phases always do); on other turns, where you get a window to respond (only when you have something to cast). Default: their end step. Full control (F) stops everywhere. Kept on your account, so every game starts with them.', `<span class="tag">In game</span>`)}
       <p class="muted small" style="margin-top:12px">Settings are kept in this browser only and never change the rules for anyone else.</p></div>`;
     case 'display': return `<div class="set-group">
@@ -212,8 +214,54 @@ function pane(tab) {
     case 'keys': return `<div class="set-group"><div class="keys">
       ${KEY_ACTIONS.map((a) => `<div class="key-row"><span>${esc(a.label)}</span><button class="key-btn" data-bind="${a.id}" title="Click, then press a key">${esc(keyLabel(s.keybinds[a.id]))}</button><button class="icon-btn" data-unbind="${a.id}" title="Back to ${esc(keyLabel(a.def))}" aria-label="Reset">${icon('refresh')}</button></div>`).join('')}
       </div><p class="muted small" style="margin-top:12px">Click a key, then press the new one. Esc cancels. A gamepad works too, as in Clank.</p></div>`;
+    case 'account': return '<div class="set-group" data-account><p class="muted">One moment…</p></div>';
     default: return '';
   }
+}
+
+// ---------------------------------------------------------------- Account: my password, and (for the host) resetting others'
+const post = async (url, body) => {
+  const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).catch(() => { throw new Error('Can’t reach the server'); });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || `Error ${r.status}`);
+  return data;
+};
+async function accountPane(box) {
+  const me = await fetch('/api/me').then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  if (!box.isConnected) return;
+  if (!me?.player) { box.innerHTML = `<p class="muted">${me ? 'You are watching as a spectator, without an account.' : 'Can’t reach the server.'}</p>`; return; }
+  const others = me.host ? me.players.filter((p) => p.id !== me.player.id) : [];
+  const field = (id, label, auto, min = '') => `<label class="field"><span>${label}</span><input class="input" id="${id}" type="password" autocomplete="${auto}" required maxlength="200" ${min}></label>`;
+  box.innerHTML = `
+    ${me.tempPassword ? '<p class="acct-note">The host gave you a temporary password. Choose your own now.</p>' : ''}
+    <h3>Change password</h3>
+    <form class="acct-form"><input type="text" autocomplete="username" value="${esc(me.player.id)}" hidden>
+      ${field('pwNow', me.tempPassword ? 'Temporary password' : 'Current password', 'current-password')}
+      ${field('pwNew', 'New password', 'new-password', 'minlength="6"')}
+      ${field('pwAgain', 'New password again', 'new-password')}
+      <div class="acct-go"><button class="btn primary sm" type="submit">Change password</button><span class="acct-msg" role="status"></span></div>
+      <p class="muted small">Signs ${esc(me.player.name)} out in every other tab and browser.</p>
+    </form>
+    ${others.length ? `<h3>Players</h3>${others.map((p) => row(esc(p.name), `Username: ${esc(p.id)}`, `<button class="btn ghost sm" data-reset-pw="${esc(p.id)}">Reset password</button>`)).join('')}` : ''}`;
+  const form = box.querySelector('form'), msg = box.querySelector('.acct-msg');
+  const say = (text, ok) => { msg.textContent = text; msg.classList.toggle('ok', !!ok); };
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const [now, next, again] = ['pwNow', 'pwNew', 'pwAgain'].map((id) => form.querySelector(`#${id}`).value);
+    if (next !== again) { say('The new passwords don’t match'); return; }
+    const go = form.querySelector('button');
+    go.disabled = true; say('');
+    const change = post('/api/me/password', { current: now, next }).then((r) => window.Session?.set(r.token));
+    if (window.Session) window.Session.changing = change.catch(() => {}); // the socket waits for the new login before it reconnects
+    try { await change; form.reset(); box.querySelector('.acct-note')?.remove(); say('Password changed', true); } catch (err) { say(err.message); } finally { go.disabled = false; }
+  };
+  for (const b of box.querySelectorAll('[data-reset-pw]')) b.onclick = async () => {
+    // a second click confirms: it signs them out, even out of a game
+    if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'Sure? Signs them out'; b.classList.add('danger'); return; }
+    b.disabled = true;
+    const at = b.closest('.set-row').querySelector('.d');
+    try { const r = await post('/api/players/reset-password', { player: b.dataset.resetPw }); at.innerHTML = `Temporary password: <code class="acct-temp">${esc(r.password)}</code> Pass it on now: it isn’t shown again.`; b.remove(); } catch (err) { at.textContent = err.message; b.disabled = false; }
+  };
 }
 
 let open = null;
@@ -235,6 +283,8 @@ export function openSettings({ tab = 'gameplay' } = {}) {
     paneEl.innerHTML = pane(t);
     for (const r of paneEl.querySelectorAll('input[type=range]')) fill(r);
     if (t === 'display') sample();
+    el.querySelector('[data-reset]').classList.toggle('hidden', t === 'account'); // it is the settings that go back, never the account
+    if (t === 'account') accountPane(paneEl.querySelector('[data-account]'));
     markClashes();
   }
   const fill = (r) => r.style.setProperty('--fill', `${((r.value - r.min) / (r.max - r.min)) * 100}%`);

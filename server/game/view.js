@@ -207,7 +207,7 @@ function readState(game, pid, { spectator = false } = {}) {
     chat: game.chat.slice(-50),
     peek,
     suggestLoss,
-    stops: mine ? { ...stopsOf(mine), passing: !!mine.passUntil } : null, // my phase stops (turns.js), and whether I'm passing until my turn
+    stops: mine ? { ...stopsOf(mine), passing: !!mine.passUntil, ...(mine.askOrder && { order: true }) } : null, // my phase stops (turns.js), and whether I'm passing until my turn
     discard: toDiscard(game), // cards the active player must discard at cleanup (hand size 7)
     choice: game.phase === 'playing' ? choiceView(game, me) : null, // someone choosing a target, a card…
     // Mine only: what I can cast now, and what each of my untapped mana sources makes.

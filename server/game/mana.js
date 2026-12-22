@@ -595,7 +595,7 @@ function demandFor(game, pid, exceptUid) {
 }
 
 // The sources a manual payment may use: the listed uids, each an untapped mana source of yours.
-function pickSources(game, pid, pay) {
+export function pickSources(game, pid, pay) {
   const all = manaSources(game, pid);
   if (pay == null) return all;
   if (!Array.isArray(pay) || pay.length > 100) throw new GameError('Bad list of mana sources');

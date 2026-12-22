@@ -21,6 +21,17 @@ and the host can force a refresh from the tavern.
 To add one official precon without the bulk download, open the deck library and press **Official decks**: it browses
 every deck MTGJSON lists and imports the one you pick (fetching any cards the index lacks from Scryfall).
 
+## Playing over the internet
+
+Set up HTTPS before you share the address, or passwords travel as plain text: [docs/https.md](docs/https.md), about half an hour.
+
+**Forgotten passwords:** the host resets other players' in **Settings › Account**. If the host forgets theirs, run this on
+the host's PC (the server can stay on). Both give a temporary password.
+
+```bash
+npm run password -- <username>
+```
+
 ## Backups
 
 The server zips accounts, decks, profiles and saved games into `backups/` every night at 4 am (or when it next starts, if

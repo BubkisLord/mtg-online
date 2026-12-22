@@ -34,7 +34,7 @@ const DEFAULT_OPTIONS = {
   mode: '1v1',
   responseWindow: 4,       // seconds, 2-8
   triggerWindows: 'always', // 'always' (uniform, leaks nothing) or 'canRespond' (faster, leaks a little)
-  sandbox: true,           // false: scripted cards only (needed for bots)
+  sandbox: true,           // false: only decks the engine runs in full (index.js deckCheck)
   approvedOnly: true,      // only approved decks, unless everyone ticks "allow unapproved"
   bestOf: 1,               // 3: a best-of-three match with sideboarding (match.js), 1v1 only
   seats: null,             // seats at the table (slots), set by the host; null: the mode's default
@@ -208,7 +208,11 @@ export class Game {
         if (!['always', 'canRespond'].includes(value)) throw new GameError('Bad trigger window setting');
         this.options.triggerWindows = value;
         break;
-      case 'sandbox': case 'approvedOnly':
+      case 'sandbox':
+        this.options.sandbox = !!value;
+        for (const p of this.players) p.ready = false; // a deck allowed before may not be now
+        break;
+      case 'approvedOnly':
         this.options[key] = !!value;
         break;
       default: throw new GameError('Unknown option');

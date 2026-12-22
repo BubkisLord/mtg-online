@@ -13,6 +13,7 @@ import { makeAccounts, AccountError } from './accounts-store.js';
 import { getDeck, listDeckObjects, DeckError } from './decks-store.js';
 import { decide as botDecide, flavour as botFlavour, BOT_LEVELS, BOT_STYLES } from './game/bot.js';
 import { checkDeck } from './decks/format.js';
+import { byHandCards } from './cards/status.js';
 import { CardDB } from './scryfall/cards.js';
 import { importScryfall, indexAge, paths as scryPaths, REFRESH_MS } from './scryfall/index.js';
 import { cachedArt, cachedSetIcon } from './scryfall/art.js';
@@ -145,6 +146,33 @@ async function login(req, res) {
   return json(res, 200, { ok: true, token, player: who.player }, { 'set-cookie': authCookie(token, { secure: isHttps(req) }) });
 }
 
+// A new password signs that account out everywhere: its sockets close here, and their tokens no longer verify.
+function signOut(id) { for (const ws of wss.clients) if (ws.viewer === id) ws.close(4001, 'The password changed'); }
+// POST { current, next }: my own. Answers with a new login for this tab.
+async function changePassword(req, res, who) {
+  if (req.method !== 'POST') throw new HttpError(405, 'Method not allowed');
+  if (!who.player) throw new HttpError(403, 'Spectators have no password');
+  if (!loginLimit.allow(clientIp(req))) throw new HttpError(429, 'Too many tries: wait a minute');
+  const body = (await readBody(req, 2048)) || {};
+  let token;
+  try { token = auth.changePassword(who.player.id, String(body.current ?? ''), String(body.next ?? '')); } catch (e) {
+    throw e instanceof AccountError ? new HttpError(400, e.message) : e;
+  }
+  json(res, 200, { ok: true, token }, { 'set-cookie': authCookie(token, { secure: isHttps(req) }) });
+  signOut(who.player.id);
+}
+// POST { player }: the host resets someone's. Answers with a temporary password to pass on.
+async function resetPassword(req, res, who) {
+  if (req.method !== 'POST') throw new HttpError(405, 'Method not allowed');
+  if (!who.host) throw new HttpError(403, 'Only the host can reset a password');
+  const id = String(((await readBody(req, 2048)) || {}).player ?? '');
+  if (id === who.player.id) throw new HttpError(400, 'Change your own password instead');
+  let password;
+  try { password = auth.resetPassword(id); } catch (e) { throw e instanceof AccountError ? new HttpError(400, e.message) : e; }
+  json(res, 200, { ok: true, password }, { 'cache-control': 'no-store' });
+  signOut(id);
+}
+
 async function refreshCards({ force = false } = {}) {
   if (importing) return importing;
   importing = importScryfall({ dataDir: DATA_DIR, force, log: (m) => console.log(m) })
@@ -164,6 +192,8 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname.startsWith('/api/')) {
       const who = whoIs(req);
       if (!who) throw new HttpError(401, 'Log in first');
+      if (url.pathname === '/api/me/password') return await changePassword(req, res, who);
+      if (url.pathname === '/api/players/reset-password') return await resetPassword(req, res, who);
       return await api(req, res, url, who, tokenOf(req));
     }
     if (url.pathname.startsWith('/art/p/')) { // an art variation (scryfall/prints.js)
@@ -389,13 +419,21 @@ function botStep(entry) {
 // A deck by id: the library's, or a practice game's (practice.js; a rematch keeps the same decks).
 const findDeck = (id) => practiceDeck(db, id) || getDeck(id);
 function legalDeckIds(game) {
-  return listDeckObjects().filter((d) => checkDeck(d, game.mode, db).ok).map((d) => d.id);
+  return listDeckObjects().filter((d) => deckCheck(d, game).ok).map((d) => d.id);
+}
+// May this deck be played at this table: legal for the mode, and with the sandbox house rule off, nothing played by hand.
+function deckCheck(deck, game) {
+  const check = checkDeck(deck, game.mode, db);
+  if (!check.ok || game.options.sandbox) return check;
+  const hand = byHandCards(deck, db, { sideboard: game.options.bestOf > 1 });
+  if (!hand.length) return check;
+  return { ...check, ok: false, errors: [`this table is set to automated cards only, and ${hand.length === 1 ? `${hand[0]} is` : `${hand.length} of its cards are`} played by hand${hand.length > 1 ? ` (${hand.slice(0, 3).join(', ')}${hand.length > 3 ? '…' : ''})` : ''}`] };
 }
 function seatBot(game, p, deckId = null) {
   let deck = deckId ? findDeck(String(deckId)) : null;
   if (deckId && !deck) throw new GameError('No such deck');
   if (deck) {
-    const check = checkDeck(deck, game.mode, db);
+    const check = deckCheck(deck, game);
     if (!check.ok) throw new GameError(`That deck isn't legal for ${game.mode.name}: ${check.errors[0]}`);
   } else {
     const ids = legalDeckIds(game);
@@ -506,11 +544,15 @@ wss.on('connection', (ws, req) => {
           const entry = gameOf(ws);
           hostOnly(entry, ws, 'change the settings');
           entry.game.setOption(String(msg.key), msg.value);
+          if (msg.key === 'sandbox' && !msg.value) for (const p of entry.game.players) { // a deck this rules out is put down
+            const deck = !p.bot && p.deck && findDeck(p.deck);
+            if (deck && !deckCheck(deck, entry.game).ok) entry.game.chooseDeck(p.id, null);
+          }
           // A bot stays ready across a mode change: same deck if still legal, else another one.
           for (const p of entry.game.players) {
             if (!p.bot) continue;
             const deck = p.deck && findDeck(p.deck);
-            try { seatBot(entry.game, p, deck && checkDeck(deck, entry.game.mode, db).ok ? p.deck : null); } catch {
+            try { seatBot(entry.game, p, deck && deckCheck(deck, entry.game).ok ? p.deck : null); } catch {
               // No deck is legal in this mode: the bot drops its old one and isn't ready until one is.
               entry.game.chooseDeck(p.id, null);
             }
@@ -569,7 +611,7 @@ wss.on('connection', (ws, req) => {
           if (isSpectator(ws.playerId)) throw new GameError('You are watching this game');
           const deck = getDeck(String(msg.id || ''));
           if (!deck) throw new GameError('No such deck');
-          const check = checkDeck(deck, entry.game.mode, db);
+          const check = deckCheck(deck, entry.game);
           if (!check.ok) throw new GameError(`That deck isn't legal for ${entry.game.mode.name}: ${check.errors[0]}`);
           entry.game.chooseDeck(ws.playerId, deck);
           broadcast(entry);
@@ -587,7 +629,7 @@ wss.on('connection', (ws, req) => {
             const deck = p.deck && findDeck(p.deck);
             if (!deck) throw new GameError(`${p.name}'s deck is gone: pick another`);
             // Checked again: the deck may have been edited, or the mode changed, since it was picked (a rematch keeps decks).
-            const check = checkDeck(deck, entry.game.mode, db);
+            const check = deckCheck(deck, entry.game);
             if (!check.ok) throw new GameError(`${p.name}'s deck isn't legal for ${entry.game.mode.name}: ${check.errors[0]}`);
             decks[p.id] = withSleeve(deck, p);
           }
@@ -710,13 +752,18 @@ server.listen(PORT, HOST, () => {
   startBackups({ dataDir: DATA_DIR, dir: config.backupDir });
   const ifaces = Object.values(os.networkInterfaces()).flat().filter((i) => i && i.family === 'IPv4' && !i.internal).map((i) => i.address);
   console.log(`MTG table listening on http://localhost:${PORT}  (${db.size} cards indexed, ${auth.players.length} accounts)`);
-  for (const ip of ifaces) console.log(`  LAN: http://${ip}:${PORT}`);
-  console.log('  For play over the internet, forward TCP port', PORT, 'on your router to this machine (HTTPS via Caddy recommended).');
-  // The public address friends join on (asks api.ipify.org once; PUBLIC_IP=0 turns it off)
-  if (process.env.PUBLIC_IP !== '0') {
-    fetch('https://api.ipify.org', { signal: AbortSignal.timeout(4000) }).then((r) => r.text()).then((ip) => {
-      if (/^[\d.]+$|^[\da-f:]+$/i.test(ip.trim())) console.log(`  Public: http://${ip.trim()}:${PORT}   <- send this to your friends (needs the port forward)`);
-    }).catch(() => console.log('  Public IP: could not look it up (offline?)'));
+  // Only this PC can reach it: a web server in front (Caddy, docs/https.md) lets friends in, at its own address.
+  const behindProxy = /^(127\.|::1$|localhost$)/.test(HOST);
+  if (behindProxy) console.log('  Private to this PC. Friends join on the https address (docs/https.md).');
+  else {
+    for (const ip of ifaces) console.log(`  LAN: http://${ip}:${PORT}`);
+    console.log(`  To play over the internet, set up HTTPS first (docs/https.md): without it, passwords travel as plain text.`);
+    // The public address (asks api.ipify.org once; PUBLIC_IP=0 turns it off)
+    if (process.env.PUBLIC_IP !== '0') {
+      fetch('https://api.ipify.org', { signal: AbortSignal.timeout(4000) }).then((r) => r.text()).then((ip) => {
+        if (/^[\d.]+$|^[\da-f:]+$/i.test(ip.trim())) console.log(`  Public, unencrypted: http://${ip.trim()}:${PORT}   (needs TCP port ${PORT} forwarded on your router)`);
+      }).catch(() => console.log('  Public IP: could not look it up (offline?)'));
+    }
   }
   // New deck lists from a pull: import them without a manual step (skipped while the card index is empty).
   if (db.size && process.env.LIBRARY_SYNC !== '0') syncLibrary({ dataDir: DATA_DIR }).catch((e) => console.error('Library sync failed:', e.message));

@@ -16,7 +16,7 @@ import { makeUI } from './ui.js';
 import { makeDrag } from './drag.js';
 import { layoutSeat, fitWidth } from './field.js';
 import { orderedHand, saveHandOrder, layoutHand, gapIndex } from './hand.js';
-import { castCard } from './actions.js';
+import { castCard, pickPayment } from './actions.js';
 import { objectActions, libraryActions, opponentLibraryActions, playerActions, moveObj, tapObj, needsCast, canCast, whyNotCast, landNow, playFromHand, resolveStackObj, zoneOf, targetLabel, tokenActions } from './actions.js';
 import { snapshot, playEvents, finishAll } from './anim.js';
 import { showRolls } from './dice.js';
@@ -64,8 +64,6 @@ export function mountTable(host, { me, send, preview, onLeave, onReport, setting
   el.action = h('section.tb-actions', {},
     h('div.tb-tools', {},
       h('button.tb-tool.tb-undo', { type: 'button', dataset: { act: 'undo' }, hidden: true, html: '<span>Undo</span><kbd></kbd>' }),
-      h('button.tb-tool', { type: 'button', dataset: { act: 'token' }, title: 'Create a token', html: `${ICON.token}<span>Token</span>` }),
-      h('button.tb-tool', { type: 'button', dataset: { act: 'untapAll' }, title: 'Untap all (U)', html: `${ICON.untap}<span>Untap all</span>` }),
       h('button.tb-tool.tb-endturn', { type: 'button', dataset: { act: 'endTurn' }, title: 'End turn', html: '<span>End turn</span><kbd></kbd>' })),
     h('button.tb-btn.small.tb-adjdmg', { type: 'button', dataset: { act: 'adjust-damage' }, hidden: true, 'aria-label': 'Adjust damage', title: 'Change how much damage each creature and player took, until combat moves on', text: 'Adjust damage' }),
     h('div.tb-actrow', {},
@@ -883,8 +881,12 @@ export function mountTable(host, { me, send, preview, onLeave, onReport, setting
     root.style.setProperty('--myb', `${myb}px`);
     // the midline sits where both battlefields get the same height
     let oppTop = (seatEls.size > 1 ? 100 : 96) * uc;
-    const firstPlate = seatEls.size ? [...seatEls.values()][0].parts.plate : null;
-    if (firstPlate?.isConnected) { const pr = firstPlate.getBoundingClientRect(), rr = root.getBoundingClientRect(); if (pr.height) oppTop = pr.bottom - rr.top + 6 * uc; }
+    // boards start under the tallest plate (commander damage and the like can add a row to one)
+    const open = [...seatEls.values()].filter((s) => s.parts.plate.isConnected && !s.seat.classList.contains('collapsed'));
+    if (open.length) {
+      const deep = Math.max(...open.map((s) => { const pr = s.parts.plate.getBoundingClientRect(); return pr.height ? pr.bottom - s.seat.getBoundingClientRect().top : 0; }));
+      if (deep) oppTop = Math.min(...open.map((s) => s.seat.getBoundingClientRect().top)) - root.getBoundingClientRect().top + deep + 6 * uc;
+    }
     root.style.setProperty('--opptop', `${oppTop}px`);
     root.style.setProperty('--mid', `${Math.round((H - myb + oppTop) / 2)}px`);
     root.classList.toggle('tb-narrow', W / H < 1.6);
@@ -1061,6 +1063,7 @@ export function mountTable(host, { me, send, preview, onLeave, onReport, setting
     const n = seatEls.size;
     root.classList.toggle('ffa', n > 1);
     root.classList.toggle('duel', n <= 1);
+    root.classList.toggle('crowd', n >= 4); // five or more players: plates give their chips a row of their own
     el.opps.dataset.n = n;
     el.opps.classList.toggle('has-zoom', !!ctx.zoomPid);
     for (const [pid, s] of seatEls) {
@@ -1251,6 +1254,11 @@ export function mountTable(host, { me, send, preview, onLeave, onReport, setting
       return;
     }
     const opts = c.options.map((o) => ({ value: o.value, label: o.label || targetLabel(ctx.state, o.value, ctx.me), card: o.card, disabled: o.disabled }));
+    if (c.order) {
+      const v = await ctx.ui.pickOrder(c.prompt, opts);
+      if (v && ctx.state.choice?.id === c.id) ctx.send({ type: 'choose', id: c.id, values: v });
+      return;
+    }
     const min = c.min ?? 1, max = c.max ?? 1;
     choicePicking = c.id;
     const picked = await ctx.ui.pickOnTable(c.prompt, opts, { min, max, okLabel: min === 0 ? 'Done (none is fine)' : 'Done', source: c.source || null });
@@ -1326,11 +1334,9 @@ export function mountTable(host, { me, send, preview, onLeave, onReport, setting
       if (!pick) return;
     }
     const action = { type: 'cast', uid: pick.r.uid, face: pick.r.face, targets: [pick.t] };
-    if (manual) {
-      const pay = await ctx.ui.pickMany(`Click the lands and other sources that pay for ${pick.r.name}`, (u) => !!ctx.state.mana?.sources?.[u], 'Cast');
-      if (!pay) return;
-      action.pay = pay;
-    }
+    const pay = await pickPayment(ctx, pick.r.name, pick.r.cost, { manual });
+    if (pay === null) return;
+    if (pay) action.pay = pay;
     ctx.send(action);
   }
 
@@ -1456,7 +1462,6 @@ export function mountTable(host, { me, send, preview, onLeave, onReport, setting
       ub.querySelector('kbd').textContent = kb('undo');
       ub.title = `${un.mine ? 'Take back' : 'Ask them to take back'}: ${un.text}`;
     }
-    el.action.querySelector('[data-act="untapAll"]').title = `Untap all (${kb('untapAll')})`;
     btn.title = mode !== 'off' && mode !== 'results' ? `${main} (${kb('nextStep')})` : '';
     const c = st.combat;
     el.action.querySelector('.tb-adjdmg').hidden = !(ctx.me && st.phase === 'playing' && st.turn?.step === 'damage' && c?.damage && !c.damage.final && !selfPlayer()?.lost);
@@ -1655,8 +1660,6 @@ export function mountTable(host, { me, send, preview, onLeave, onReport, setting
       case 'pile': return clickPile(t);
       case 'toggle-log': { ctx.logOpen = !ctx.logOpen; store.set('mtg.table.logOpen', ctx.logOpen); renderLog(); const l = el.log.querySelector('.tb-loglist'); l.scrollTop = l.scrollHeight; return; }
       case 'emote': return ctx.send({ type: 'emote', kind: t.dataset.kind });
-      case 'token': return ctx.overlays?.tokenDialog();
-      case 'untapAll': return ctx.send({ type: 'untapAll' });
       case 'undo': return takeBack();
       case 'endTurn': return ctx.send({ type: 'endTurn' });
       case 'primary': return primary();
@@ -1860,7 +1863,7 @@ export function mountTable(host, { me, send, preview, onLeave, onReport, setting
   // ---------- settings & resize ----------
   const onSettings = (fresh) => {
     ctx.settings = readSettings(fresh && typeof fresh === 'object' && !(fresh instanceof Event) ? fresh : ctx.settingsApi?.getSettings?.());
-    if (ctx.state) { layout(); renderAction(); }
+    if (ctx.state) { layout(); renderAction(); tellOrder(); }
   };
   window.addEventListener('storage', onSettings);
   window.addEventListener('mtg:settings', onSettings);
@@ -1877,6 +1880,16 @@ export function mountTable(host, { me, send, preview, onLeave, onReport, setting
   // the table never scrolls: a focus or scroll-into-view can still shift an overflow-hidden box
   root.addEventListener('scroll', () => { if (root.scrollTop || root.scrollLeft) root.scrollTo(0, 0); });
 
+  // The server orders my triggers, so it is told when Auto-order triggers is off (once per change).
+  let toldOrder = null;
+  function tellOrder() {
+    const st = ctx.state, want = ctx.settings.autoOrder === false;
+    if (!ctx.me || !st?.stops || st.phase !== 'playing' || !!st.stops.order === want) { toldOrder = null; return; }
+    if (toldOrder === want) return;
+    toldOrder = want;
+    ctx.send({ type: 'stops', order: want });
+  }
+
   // ---------- public API ----------
   function update(state, events = []) {
     const prevPhase = ctx.state?.phase;
@@ -1890,6 +1903,7 @@ export function mountTable(host, { me, send, preview, onLeave, onReport, setting
     ctx.settings = readSettings(ctx.settingsApi?.getSettings?.());
     applyScale();
     render(events);
+    tellOrder();
     try { coach.update(ctx.state, ctx.me); } catch (e) { console.error(e); }
     // coin flip announcement at the start
     const st = ctx.state;

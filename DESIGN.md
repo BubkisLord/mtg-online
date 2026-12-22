@@ -295,7 +295,7 @@ The host picks a mode in the waiting room. A mode is a small settings object, so
 
 **Leaving a free-for-all.** When a player loses, everything they own leaves the game, and spells and abilities they control on the stack go away. The other players keep going, and the loser can stay to spectate.
 
-**House rules** are lobby toggles rather than separate modes: the response window length, triggered-ability windows on or off, the sandbox allowed or scripted-only (needed for bots), and whether only approved decks may be used.
+**House rules** are lobby toggles rather than separate modes: the response window length, triggered-ability windows on or off, the sandbox allowed or fully automated decks only, and whether only approved decks may be used.
 
 ## Lobby and game flow
 
@@ -979,6 +979,12 @@ Simplifications, for now: attack triggers resolve before blockers are declared (
 - [x] Quick fixes: bots aren't "Away"; the right-hand panel fits at 1440×810; `shot.mjs` and `dev-game.mjs` use accounts; the login limit counts each player behind Caddy; the results screen draws life by turn; "Approved decks only" is hidden until M4.
 - [x] A commander that dies, is exiled, or goes to its owner's hand or library: its owner is asked whether it goes to the command zone (`test/commander-return.test.js`); bots say yes.
 - [x] Report a problem (table menu; `server/reports.js`, `test/reports.test.js`): saves the game, its last turns (50 steps or more) and a note to `data/reports/`. The random numbers are recorded, so `npm run report -- replay` plays it again exactly, and `-- test` turns it into a test. Engine faults and refused bot moves report themselves.
+- [x] The three switches that did nothing (`test/switches.test.js`): **Auto-pay mana** off asks which sources pay for every spell, ability and Counter (a click on a pile of lands takes the next one); **Auto-order triggers** off asks a player with two or more different triggers which happens first (`askOrder` in `server/game/triggers.js`); **Sandbox for unscripted cards** off allows only decks the table runs in full, sideboard included in a best of three. By-hand tools still work in those games, to put a mistake right.
+- [x] Someone who leaves while the game waits on their choice no longer freezes a game of three or more (`answerForGone` in `server/game/stack.js`).
+- [x] Tables of five to eight: plates give their name a line of its own and their chips a row, and mine keeps clear of the phase ladder. The smoke test plays 5, 6 and 8 players with every commander-damage counter showing, at three window sizes, and fails on any overlap.
+- [x] Passwords: **Settings › Account** changes yours; the host resets anyone else's to a temporary one, and `npm run password -- <username>` does it on the host's PC. A login token names the password it was made under, so either one signs that account out everywhere else.
+- [x] HTTPS guide: `docs/https.md` (DuckDNS and Caddy).
+- [x] The Token and Untap all buttons are gone from the table's panel (Mitchell, 22 Dec 2026: most cards are automated now). Both are in the menu on your own name plate, and `U` still untaps.
 - [x] A game under way is kept for 24 hours with nobody there (lobbies and practice games: 10 minutes).
 
 *Learning (game-night feedback, 14 Dec 2026)*

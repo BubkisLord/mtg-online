@@ -30,7 +30,7 @@ export function makeAuth({ secret, accounts, now = () => Date.now() }) {
   const sign = (body) => crypto.createHmac('sha256', key).update(body).digest('base64url');
 
   function issue(playerId) {
-    const body = b64(JSON.stringify({ p: playerId || null, exp: now() + TOKEN_DAYS * 864e5 }));
+    const body = b64(JSON.stringify({ p: playerId || null, exp: now() + TOKEN_DAYS * 864e5, ...(playerId && { v: accounts.rev(playerId) }) }));
     return `${body}.${sign(body)}`;
   }
 
@@ -44,6 +44,7 @@ export function makeAuth({ secret, accounts, now = () => Date.now() }) {
     if (!(data.exp > now())) return null;
     if (data.p == null) return { player: null, spectator: true, host: false };
     const a = accounts.get(data.p);
+    if (a && (data.v || 0) !== accounts.rev(a.id)) return null; // the password has changed since
     return a ? { player: { id: a.id, name: a.name, host: a.host }, spectator: false, host: a.host } : null;
   }
 
@@ -56,7 +57,10 @@ export function makeAuth({ secret, accounts, now = () => Date.now() }) {
   const register = (fields) => issue(accounts.create(fields).id);
   const spectate = () => issue(null);
 
-  return { issue, verify, login, register, spectate, get players() { return accounts.list(); } };
+  // -> a token under the new password; every earlier one is dead (throws AccountError)
+  function changePassword(id, current, next) { accounts.changePassword(id, current, next); return issue(id); }
+
+  return { issue, verify, changePassword, resetPassword: accounts.resetPassword, isTemp: accounts.isTemp, login, register, spectate, get players() { return accounts.list(); } };
 }
 
 // The token a request carries: its Authorization header (this tab), else the cookie (a new tab).

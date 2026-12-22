@@ -1045,3 +1045,12 @@ dialog.dlg.customise-dlg { width: min(1080px, 100vw - 32px); }
 .match-first h3, .match-first p { margin: 0; }
 .match-wins { position: absolute; right: 10px; bottom: 10px; }
 .cmd-find { margin: 0 14px 10px; }
+
+/* Settings › Account */
+.acct-form { display: grid; gap: 12px; max-width: 340px; margin: 10px 0 20px; }
+.acct-form .input { height: 40px; }
+.acct-go { display: flex; align-items: center; gap: 12px; }
+.acct-msg { font-size: 14px; color: #e08a78; }
+.acct-msg.ok { color: var(--ok); }
+.acct-note { padding: 10px 12px; border: 1px solid var(--brass-hi); border-radius: 8px; }
+.acct-temp { font-size: 15px; padding: 2px 6px; border-radius: 5px; background: rgba(0, 0, 0, .35); color: var(--brass-hi); user-select: all; }

@@ -25,6 +25,7 @@
 
   window.Session = {
     ready,
+    changing: null, // while this tab's password is being changed (settings.js): its new login
     get token() { return token; },
     set(t) { token = t || null; if (t) sessionStorage.setItem(KEY, t); else sessionStorage.removeItem(KEY); },
     // WebSocket subprotocols that carry this tab's login.

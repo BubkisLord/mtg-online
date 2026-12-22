@@ -30,7 +30,7 @@ import { dungeonsSba, venture as ventureStep } from './dungeons.js';
 // A battle with no defence left is defeated (rule 704.5v); a Siege then casts its back face.
 const DEFEATED = 'is defeated';
 export const isSiege = (game, o) => { const c = game.card(o?.card); return !!c && c.faces?.length > 1 && /\bSiege\b/.test(c.faces[0]?.type || c.type || ''); };
-import { parseCost, solve, manaSources, sourcesFor, applyPayment, poolFor, costText, isLandType, payLife, timingProblem, castFaces } from './mana.js';
+import { parseCost, solve, manaSources, pickSources, sourcesFor, applyPayment, poolFor, costText, isLandType, payLife, timingProblem, castFaces } from './mana.js';
 
 const MAX_SETTLE = 50;
 // Riot gained from somewhere else (Domri, Chaos Bringer's mana): "enters with your choice of a +1/+1 counter or haste"
@@ -772,6 +772,21 @@ export function ask(game, c) {
 export const choiceFor = (game, pid) => (game.choices || []).find((c) => c.pid === pid) || null;
 export const waitingOnChoice = (game) => (game.choices || [])[0] || null;
 
+// Settings › Auto-order triggers, off (`p.askOrder`): a player with two or more different triggers waiting next puts them in
+// order before any goes on the stack. True while the engine waits for their answer.
+const triggerLabel = (game, t) => `${t.name || game.card(t.card)?.name || 'A permanent'}: ${t.def.text || 'its ability'}`;
+function askOrder(game) {
+  const list = game.pendingTriggers, first = list[0], p = game.playerById(first.controller);
+  if (first.ordered || !p?.askOrder || p.bot || p.lost) return false;
+  const end = list.findIndex((t) => t.controller !== p.id || t.ordered);
+  const run = list.slice(0, end < 0 ? list.length : end);
+  for (const t of run) t.ordered = true;
+  const labels = run.map((t) => triggerLabel(game, t));
+  if (new Set(labels).size < 2) return false; // the same ability over and over: no order to choose
+  ask(game, { pid: p.id, kind: 'triggerOrder', order: true, prompt: 'Which of your triggers happens first?', options: run.map((t, i) => ({ value: String(i), label: labels[i], card: t.card })), min: run.length, max: run.length, resume: {} });
+  return true;
+}
+
 // The `choose` action: { id, values: [...] } (a subset of the option values, min..max of them).
 export function choose(game, p, a, { resolveTop, cascade, cast }) {
   const c = (game.choices || []).find((x) => x.id === a.id);
@@ -794,6 +809,10 @@ export function choose(game, p, a, { resolveTop, cascade, cast }) {
     else if (!keep.length && (t.def.may || targetCount(t.def)[0] === 0 || !values.length)) {
       game.emit('trigger', { card: t.card, pid: t.controller, text: `${p.name} chose no target for ${name}'s ability.` }, { by: p.id });
     } else putAbility(game, { ...t, name, targets: keep });
+  } else if (c.kind === 'triggerOrder') {
+    // first to happen goes on the stack last
+    const run = game.pendingTriggers.splice(0, values.length);
+    game.pendingTriggers.unshift(...values.map((v) => run[Number(v)]).reverse());
   } else if (c.kind === 'triggerMode') {
     // each mode chosen goes on as its own ability, the first printed on top (it resolves first)
     for (const v of values.map(Number).sort((x, y) => y - x)) place(game, withMode(c.resume.trigger, v));
@@ -940,6 +959,7 @@ export function settle(game) {
     found.sort((a, b) => order.indexOf(a.controller) - order.indexOf(b.controller));
     game.pendingTriggers = [...(game.pendingTriggers || []), ...found];
     while (game.pendingTriggers.length) {
+      if (askOrder(game)) return;
       const t = game.pendingTriggers.shift();
       if (!place(game, t)) return;
     }
@@ -1168,13 +1188,13 @@ export function activate(game, p, a) {
     if (crewPower(game, crew) < ab.def.crew) throw new GameError(`Crew ${ab.def.crew}: tap creatures with total power ${ab.def.crew} or more`);
   }
   const cost = abilityManaCost(game, o, ab.def, targets);
-  const sources = sourcesFor(game, manaSources(game, p.id), null).filter((s) => !(c.tap && s.uid === o.uid));
+  const sources = sourcesFor(game, pickSources(game, p.id, a.pay ?? null), null).filter((s) => !(c.tap && s.uid === o.uid));
   // {X}: the value chosen (a.x)
   const x = cost.x ? Math.max(0, Math.min(99, Math.floor(Number(a.x) || 0))) : 0;
   // "−X": X loyalty counters, at most as many as it has
   const lx = ab.def.loyaltyX ? Math.max(0, Math.min(o.counters?.loyalty || 0, Math.floor(Number(a.x) || 0))) : 0;
   const payment = solve(cost, { pool: poolFor(game, p), sources, life: p.life, x });
-  if (!payment) throw new GameError(`Not enough mana to activate that (${costText(cost)})`);
+  if (!payment) throw new GameError(`Not enough mana to activate that (${costText(cost)}${a.pay != null ? ' from the sources you picked' : ''})`);
   applyPayment(game, p, payment);
   if (ab.def.foretell) { // foretell: a special action; the card is exiled face down until a later turn
     const { obj } = moveObject(game, o, 'exile', { by: p.id, quiet: true, faceDown: true });

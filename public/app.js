@@ -91,6 +91,7 @@ function connect() {
     const wait = Math.min(8000, 700 * 2 ** retry++);
     setTimeout(async () => {
       // Logged out: api() went to the login page. A network error (the server is restarting) keeps retrying.
+      await window.Session?.changing; // a new password: this tab's new login is on its way
       try { await api('/api/me'); } catch (e) { if (e.message === 'Logged out') return; }
       connect();
     }, wait);
@@ -568,7 +569,7 @@ function botDeckPopup(pid, d) {
 
 function legalDecks() {
   if (!state) return [];
-  return getDecks().filter((d) => d.legal?.[state.options.mode]);
+  return getDecks().filter((d) => d.legal?.[state.options.mode] && (state.options.sandbox || (d.scripted && d.scripted.full >= d.scripted.total)));
 }
 
 function renderWaiting() {
@@ -642,7 +643,7 @@ function renderWaiting() {
         <input class="range" type="range" min="2" max="8" step="1" value="${o.responseWindow}" id="rwRange" ${dis} aria-label="Response window in seconds">
         <span class="d">How long everyone else gets to respond to a spell. Closes early when all pass.</span></div>
       <div class="rule-row"><span class="t">Windows for triggers</span>${sw('triggerWindows', o.triggerWindows === 'always', dis)}<span class="d">Triggered abilities open a window too. Off is faster, but hints at who can respond.</span></div>
-      <div class="rule-row"><span class="t">Sandbox for unscripted cards</span>${sw('sandbox', o.sandbox, dis)}<span class="d">Cards without a script are played by hand. Off: scripted cards only.</span></div>
+      <div class="rule-row"><span class="t">Sandbox for unscripted cards</span>${sw('sandbox', o.sandbox, dis)}<span class="d">Cards the table can’t run are played by hand. Off: only fully automated decks may be chosen.</span></div>
       `;
     const rw = $('rwRange');
     const fill = () => rw.style.setProperty('--fill', `${((rw.value - 2) / 6) * 100}%`);
@@ -742,17 +743,17 @@ function renderDeckChoices(force = false) {
   const q = $('deckSearch').value.trim().toLowerCase();
   const all = legalDecks();
   const list = all.filter((d) => !q || d.name.toLowerCase().includes(q) || d.tags?.some((t) => t.includes(q)));
-  const sig = JSON.stringify([state.options.mode, p?.deck, q, getDecks().length, !!state.spectator]);
+  const sig = JSON.stringify([state.options.mode, state.options.sandbox, p?.deck, q, getDecks().length, !!state.spectator]);
   const box = $('deckChoices');
   $('randomDeck').disabled = !p || !all.length;
   $('deckSearch').disabled = !p;
   if (box.dataset.sig !== sig || force) {
     box.dataset.sig = sig;
-    $('deckCount').textContent = p ? `${all.length} legal for ${state.mode.name}` : '';
+    $('deckCount').textContent = p ? `${all.length} ${state.options.sandbox ? 'legal' : 'automated'} for ${state.mode.name}` : '';
     if (!p) {
       box.innerHTML = `<div class="empty">${icon('eye')}<span>You're watching this table.<br>Spectators see the board, never a hand.</span></div>`;
     } else if (!all.length) {
-      box.innerHTML = `<div class="empty">${icon('library')}<span>No decks are legal for ${esc(state.mode.name)} yet.</span><button class="btn sm" id="toLibrary">Open the deck library</button></div>`;
+      box.innerHTML = `<div class="empty">${icon('library')}<span>${state.options.sandbox ? `No decks are legal for ${esc(state.mode.name)} yet.` : `No fully automated deck for ${esc(state.mode.name)}. The host can turn on “Sandbox for unscripted cards”.`}</span><button class="btn sm" id="toLibrary">Open the deck library</button></div>`;
       $('toLibrary').onclick = () => openLibrary();
     } else if (!list.length) {
       box.innerHTML = `<div class="empty">No deck matches “${esc(q)}”.</div>`;
@@ -866,6 +867,7 @@ async function loadPreviewHandlers() {
   loadPreviewHandlers();
   installWiki();
   connect();
+  if (ME.tempPassword) openSettings({ tab: 'account' }); // the host reset it: choose your own
 })();
 
 // A practice game (server 'practice'): me against a bot, with the coach's tips. data-tutorial starts

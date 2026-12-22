@@ -358,20 +358,24 @@ function markPaid(game, ctx, eff) {
 function eachPlayerPicks(game, ctx, pids, n, { options, prompt, apply, optional = false }) {
   const r = game.objects.get(ctx.stackUid)?.resolving;
   const key = r ? `${r.part}:${r.eff}` : '-';
-  const st = r ? ((r.each ||= {})[key] ||= { i: 0, said: [] }) : { i: 0, said: [] };
-  if (ctx.answer && st.i < pids.length) {
-    const opts = options(pids[st.i]);
-    st.said.push(apply(pids[st.i], [].concat(ctx.answer).filter((u) => opts.includes(u)).slice(0, n), false));
-    st.i++;
+  const st = r ? ((r.each ||= {})[key] ||= { done: [], said: [] }) : { done: [], said: [] };
+  // kept by player, not by place in the list: someone may leave the game while another is choosing
+  if (ctx.answer && pids.includes(st.asked)) {
+    const opts = options(st.asked);
+    st.said.push(apply(st.asked, [].concat(ctx.answer).filter((u) => opts.includes(u)).slice(0, n), false));
+    st.done.push(st.asked);
   }
-  for (; st.i < pids.length; st.i++) {
-    const pid = pids[st.i];
+  st.asked = null;
+  for (const pid of pids) {
+    if (st.done.includes(pid)) continue;
+    st.done.push(pid);
     if (!pl(game, pid)) continue;
     const opts = options(pid);
     const k = Math.min(n, opts.length);
     if (!k) continue;
     if (opts.length <= k && !optional) { st.said.push(apply(pid, [...opts], true)); continue; }
     // optional: "You may sacrifice a land. If you do, …" (choosing none pays nothing)
+    st.done.pop(); st.asked = pid;
     return { wait: { pid, kind: 'resolve', prompt: prompt(k) + (optional ? ' (or choose none)' : ''), options: opts.map((u) => ({ value: u, label: game.cardName(game.objects.get(u)), card: game.objects.get(u).card })), min: optional ? 0 : k, max: k } };
   }
   if (r?.each) delete r.each[key];

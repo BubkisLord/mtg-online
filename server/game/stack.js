@@ -28,11 +28,30 @@ function windowPlayers(game, o, now) {
   return game.players.filter((p) => !p.lost && p.id !== o.controller && !isAway(p, now)).map((p) => p.id);
 }
 
+// A player who has left can't answer what the game was asking them, so nobody waits for them: their own triggers go with
+// them, and an effect of someone else's still resolving carries on without them (or, asking again, takes the least it can).
+function answerForGone(game) {
+  const gone = (pid) => !!game.playerById(pid)?.lost;
+  if (game.pendingTriggers?.some((t) => gone(t.controller))) game.pendingTriggers = game.pendingTriggers.filter((t) => !gone(t.controller));
+  const asked = new Set();
+  for (let i = 0; i < MAX_RESOLVES && game.phase === 'playing'; i++) {
+    const c = (game.choices || []).find((x) => gone(x.pid));
+    if (!c) return;
+    game.choices = game.choices.filter((x) => x !== c);
+    const o = c.kind === 'resolve' ? game.objects.get(c.resume?.uid) : null;
+    if (o?.zone !== 'stack' || !o.resolving) continue;
+    o.resolving.answer = asked.has(o.uid) ? c.options.filter((x) => !x.disabled).slice(0, c.min || 0).map((x) => x.value) : null;
+    asked.add(o.uid);
+    resolveTop(game, o.uid);
+  }
+}
+
 // Bring `game.priority` in line with the stack: no stack, no window; a new top object, a new window.
 // A window nobody is in resolves at once (an opponent who is away holds nothing up).
 export function syncStack(game, now = Date.now()) {
   if (game.phase !== 'playing') { game.priority = null; return; }
   for (let i = 0; i < MAX_RESOLVES; i++) {
+    answerForGone(game);
     if (game.restartPending && !resolvingWait(game)) { restartGame(game); return; } // Karn Liberated −14 (restart.js)
     // A spell or ability partway through resolving (waiting on a scry, a choice) finishes first: what
     // triggered meanwhile goes on the stack after it, not on top of it (rule 603.3), which would strand it.

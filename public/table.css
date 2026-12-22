@@ -963,3 +963,34 @@
 
 .tb-report textarea { width: 100%; min-height: calc(var(--u) * 90); resize: vertical; box-sizing: border-box; }
 .tb-report .tb-dialog { width: min(92vw, max(340px, calc(var(--u) * 560))); }
+
+/* putting triggers in order (Settings, Auto-order triggers off): the number is when each happens */
+.tb-orderlist { display: grid; gap: calc(var(--u) * 8); margin: calc(var(--u) * 4) 0 calc(var(--u) * 14); }
+.tb-orderlist > .tb-btn { justify-content: flex-start; text-align: left; white-space: normal; gap: calc(var(--u) * 12); }
+.tb-ordern { flex: none; width: 1.7em; line-height: 1.7em; border-radius: 50%; text-align: center; background: rgba(0, 0, 0, .28); }
+
+/* Five or more players: names, hands and piles share a narrow plate, so the chips (commander damage, poison, emblems) get
+   a row of their own under them, on every plate. */
+.crowd .tb-seat:not(.collapsed) .tb-pinfo, .crowd .tb-plate.mine .tb-pinfo { display: contents; }
+.crowd .tb-plate .tb-pname { grid-area: info; min-width: 0; }
+.crowd .tb-plate .tb-chips { grid-area: chips; }
+.crowd .tb-plate.mine { grid-template-areas: "por life info" "chips chips chips" "mana mana mana"; padding-top: calc(var(--u) * 8); padding-bottom: calc(var(--u) * 8); row-gap: calc(var(--u) * 5); }
+.crowd .tb-plate.mine .tb-portrait { width: calc(var(--u) * 48); height: calc(var(--u) * 48); }
+.crowd .tb-plate.mine .tb-life-n { font-size: max(11px, calc(var(--ut) * 32)); }
+.crowd .tb-plate.mine .tb-mana { padding-top: calc(var(--u) * 5); }
+.crowd .tb-chips { gap: calc(var(--u) * 3); }
+.crowd .tb-chip.cmd { padding: calc(var(--u) * 2) calc(var(--u) * 5); gap: calc(var(--u) * 2); font-size: max(10px, calc(var(--ut) * 11)); }
+.crowd .tb-ladder { gap: calc(var(--u) * 3); }
+.crowd .tb-ladder .tb-step { padding-top: calc(var(--u) * 2); padding-bottom: calc(var(--u) * 2); }
+/* the name has the first line to itself, whole; life, hand and piles share the second */
+.crowd .tb-seat:not(.collapsed) .tb-plate { grid-template-columns: auto auto minmax(0, 1fr) auto; grid-template-areas: "por info info info" "por life hand piles" "chips chips chips chips"; column-gap: calc(var(--u) * 7); row-gap: calc(var(--u) * 4); padding: calc(var(--u) * 6) calc(var(--u) * 12) calc(var(--u) * 6) calc(var(--u) * 8); border-radius: calc(var(--u) * 20); }
+.crowd .tb-opps .tb-seat:not(.collapsed) .tb-portrait { width: calc(var(--u) * 36); height: calc(var(--u) * 36); }
+.crowd .tb-seat:not(.collapsed) .tb-pname { align-self: end; }
+.crowd .tb-seat:not(.collapsed) .tb-minipiles { gap: calc(var(--u) * 5); padding-left: calc(var(--u) * 6); }
+.crowd .tb-seat:not(.collapsed) .tb-minipiles .tb-pile.mini { --pw: calc(var(--u) * 22); }
+.crowd .tb-seat:not(.collapsed) .tb-life-n { min-width: 0; font-size: max(11px, calc(var(--ut) * 22)); }
+.crowd .tb-seat:not(.collapsed) .tb-handbacks { min-width: 0; padding-right: calc(var(--ut) * 18); align-self: center; }
+.crowd .tb-seat:not(.collapsed) .tb-handbacks i { width: calc(var(--u) * 11); height: calc(var(--u) * 16); margin-left: calc(var(--u) * -8); }
+.crowd .tb-seat:not(.collapsed) .tb-handbacks i:first-child { margin-left: 0; }
+.crowd .tb-seat:not(.collapsed) .tb-handbacks i:nth-of-type(n+4) { display: none; } /* three backs stand for the hand; the number says how many */
+.crowd .tb-seat:not(.collapsed) .tb-chips:not(:empty) { padding-top: calc(var(--u) * 5); }

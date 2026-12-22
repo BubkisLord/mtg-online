@@ -13,6 +13,7 @@
     "baselines": "node scripts/import-baselines.mjs",
     "library": "node scripts/import-baselines.mjs && node scripts/import-precons.mjs --picks decks/precon-picks.txt",
     "coverage": "node scripts/script-coverage.mjs",
+    "password": "node scripts/password.mjs",
     "backup": "node scripts/backup.mjs",
     "report": "node scripts/report.mjs",
     "smoke": "node scripts/smoke.mjs",

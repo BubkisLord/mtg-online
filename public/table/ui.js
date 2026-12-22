@@ -222,6 +222,30 @@ export function makeUI(ctx) {
     }, { card });
   }
 
+  // put every option in order: click them first to last (again to take one back). Resolves to their values
+  function pickOrder(title, options, { sub = 'Click them in the order they should happen.', okLabel = 'Done' } = {}) {
+    return modal('tb-choose', (box, done) => {
+      const order = [];
+      const list = h('div.tb-orderlist');
+      const ok = h('button.tb-btn.primary', { type: 'button', text: okLabel, on: { click: () => done([...order]) } });
+      const sync = () => {
+        // the last one left has only one place to go
+        if (order.length === options.length - 1) order.push(options.find((o) => !order.includes(o.value)).value);
+        ok.disabled = order.length !== options.length;
+        for (const b of list.children) { const i = order.indexOf(b._v); b.classList.toggle('on', i >= 0); b.setAttribute('aria-pressed', String(i >= 0)); b.querySelector('.tb-ordern').textContent = i >= 0 ? i + 1 : '·'; }
+      };
+      options.forEach((o, k) => {
+        const b = h('button.tb-btn.tb-toggle', { type: 'button', on: { click: () => { const i = order.indexOf(o.value); if (i >= 0) order.splice(i); else order.push(o.value); sync(); } } }, h('b.tb-ordern'), h('span', { text: o.label }));
+        b._v = o.value;
+        if (k < 9) b.dataset.key = String(k + 1);
+        list.append(b);
+      });
+      box.append(h('h3.tb-dlg-title', { text: title }), h('p.tb-dlg-sub', { text: sub }), list,
+        h('div.tb-dlg-row', {}, h('button.tb-btn', { type: 'button', text: 'As they are', on: { click: () => done(options.map((o) => o.value)) } }), ok));
+      sync();
+    });
+  }
+
   // click a permanent on the battlefield
   function pickTarget(prompt, filter, cb) {
     cancelPick();
@@ -246,14 +270,17 @@ export function makeUI(ctx) {
       const chosen = new Set();
       const ok = h('button.tb-btn.primary', { type: 'button', text: okLabel, on: { click: () => { const out = [...chosen]; finish(); resolve(out); } } });
       const bar = h('div.tb-pickbar', {}, h('span', { text: prompt }), ok, h('button.tb-btn.ghost', { type: 'button', text: 'Cancel', on: { click: () => cancelPick() } }));
-      const mark = () => { for (const n of ctx.root.querySelectorAll('.tb-obj.tb-picked')) if (!chosen.has(n.dataset.uid)) n.classList.remove('tb-picked'); for (const u of chosen) ctx.nodes?.get(u)?.classList.add('tb-picked'); };
+      const mark = () => { for (const n of ctx.root.querySelectorAll('.tb-obj.tb-picked')) if (!chosen.has(n.dataset.uid)) n.classList.remove('tb-picked'); for (const u of chosen) ctx.nodes?.get(u)?.classList.add('tb-picked'); ok.textContent = chosen.size ? `${okLabel} (${chosen.size})` : okLabel; };
       const onClick = (e) => {
         const node = e.target.closest('.tb-obj[data-uid]');
         if (!node) return;
         e.stopPropagation(); e.preventDefault();
         const uid = node.dataset.uid;
         if (!filter(uid)) return;
-        if (chosen.has(uid)) chosen.delete(uid); else chosen.add(uid);
+        // a pile of the same card: each click takes the next one, and once all are taken the next click puts them back
+        const pile = node._group ? [...(ctx.nodes || [])].filter(([u, n]) => n._group === node._group && n.dataset.zone === node.dataset.zone && filter(u)).map(([u]) => u) : [uid];
+        const free = pile.find((u) => !chosen.has(u));
+        if (!chosen.has(uid)) chosen.add(uid); else if (free) chosen.add(free); else for (const u of pile) chosen.delete(u);
         mark();
       };
       const finish = () => { chosen.clear(); mark(); bar.remove(); ctx.root.removeEventListener('click', onClick, true); ctx.root.classList.remove('tb-picking'); picking = null; };
@@ -425,7 +452,7 @@ export function makeUI(ctx) {
   }
 
   return {
-    layer, openMenu, closeMenu, choose, confirm, pickMana, form, pickTarget, pickMany, pickList, pickOnTable, pickCards, refreshPick, cancelPick, toast, banner, modal,
+    layer, openMenu, closeMenu, choose, confirm, pickMana, form, pickTarget, pickMany, pickList, pickOrder, pickOnTable, pickCards, refreshPick, cancelPick, toast, banner, modal,
     get menuOpen() { return !!menu; },
     escape() { if (cancelPick()) return true; if (menu) { closeMenu(); return true; } return false; },
     esc,
