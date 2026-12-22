@@ -12,7 +12,7 @@ import { table } from './table.js';
 import { dbWith, oracleFixture, scryCard, tempDir, deckOf, freePort } from './helpers.js';
 import { buildIndex, paths } from '../server/scryfall/index.js';
 import { byHandCards, scriptStatus } from '../server/cards/status.js';
-import { pickPayment } from '../public/table/actions.js';
+import { pickPayment, objectActions, playerActions } from '../public/table/actions.js';
 
 const EXTRA = [
   ['Gain Test', '{1}{W}', 'Creature — Cleric', 'Whenever another creature you control enters, you gain 1 life.', '1/1'],
@@ -117,6 +117,67 @@ test('someone who leaves while the game waits on their choice holds nobody up', 
   x.g.act(second.pid, { type: 'choose', id: second.id, values: [second.options[0].value] });
   resolveAll(x.g);
   assert.equal(x.g.zones.stack.length, 0);
+});
+
+// ---- the sandbox off: nothing by hand (server/game/by-hand.js)
+const strict = (n = 2) => { const t = playing(n); return { ...t, off: () => { t.g.options.sandbox = false; } }; }; // the board is set up by hand first
+test('sandbox off: every by-hand tool is refused, in words that point to Report a problem', () => {
+  const { g, a, b, off } = strict();
+  const bear = put(g, a.id, 'Grizzly Bears'), land = put(g, a.id, 'Forest'), inHand = toHand(g, a.id, 'Grizzly Bears'), dead = toHand(g, a.id, 'Forest');
+  g.act(a.id, { type: 'move', uid: dead, to: 'graveyard' });
+  const yard = zone(g, a.id, 'graveyard').at(-1);
+  off();
+  const by = [
+    { type: 'life', pid: b.id, delta: -5 }, { type: 'draw', n: 1 }, { type: 'mill', n: 1 }, { type: 'shuffle' }, { type: 'peek', n: 3 }, { type: 'reveal', uid: inHand },
+    { type: 'mana', color: 'G', delta: 1 }, { type: 'counter', uid: bear, kind: '+1/+1', delta: 1 }, { type: 'counter', pid: b.id, kind: 'poison', delta: 1 }, { type: 'pt', uid: bear, pt: [9, 9] },
+    { type: 'keywords', uid: bear, keywords: ['flying'] }, { type: 'token', name: 'Soldier', pt: [1, 1], types: 'Creature' }, { type: 'amass', kind: 'Orc', n: 2 }, { type: 'control', uid: bear, to: b.id },
+    { type: 'attach', uid: bear, to: land }, { type: 'flip', uid: bear }, { type: 'transform', uid: bear }, { type: 'note', uid: bear, text: 'hi' }, { type: 'untapAll' }, { type: 'cmdDamage', pid: b.id, from: 'x', delta: 1 },
+    { type: 'tap', uid: bear }, { type: 'tap', uid: land, mana: false }, { type: 'move', uid: bear, to: 'graveyard' }, { type: 'move', uid: inHand, to: 'battlefield', free: true },
+    { type: 'move', uid: inHand, to: 'stack', free: true }, { type: 'move', uid: yard, to: 'hand' }, { type: 'move', uid: yard, to: 'battlefield' }, { type: 'move', uid: yard, to: 'battlefield', play: true, anyway: true },
+    { type: 'cast', uid: inHand, anyway: true }, { type: 'cast', uid: inHand, to: 'battlefield' }, { type: 'attack', uid: bear, target: b.id, force: true }, { type: 'combatDamage', assign: {} },
+  ];
+  for (const x of by) assert.throws(() => g.act(a.id, x), /by hand at this table.*Report a problem/, JSON.stringify(x));
+  g.options.sandbox = true;
+  g.act(a.id, { type: 'counter', uid: bear, kind: '+1/+1', delta: 1 }); // and with it on they all still work
+});
+
+test('sandbox off: playing the game is untouched, and mana spent is not given back by untapping', () => {
+  const { g, a, b, off } = strict();
+  const lands = [put(g, a.id, 'Forest'), put(g, a.id, 'Forest')], bear = toHand(g, a.id, 'Grizzly Bears'), land = toHand(g, a.id, 'Forest');
+  off();
+  g.act(a.id, { type: 'tap', uid: lands[0] });
+  assert.equal(a.manaPool.G, 1);
+  g.act(a.id, { type: 'tap', uid: lands[0] }); // a misclick, taken back
+  assert.equal(a.manaPool.G, 0);
+  for (const u of lands) g.act(a.id, { type: 'tap', uid: u });
+  g.act(a.id, { type: 'cast', uid: bear });
+  assert.throws(() => g.act(a.id, { type: 'tap', uid: lands[0] }), /by hand/);
+  resolveAll(g);
+  g.act(a.id, { type: 'move', uid: land, to: 'battlefield' });
+  assert.equal(a.landsPlayed, 1);
+  assert.throws(() => g.act(a.id, { type: 'move', uid: toHandNow(g, a), to: 'battlefield' }), /once a turn/, 'the rules still answer for themselves');
+  g.act(a.id, { type: 'nextStep', to: 'attackers' });
+  g.act(a.id, { type: 'chat', text: 'gg' });
+  g.act(a.id, { type: 'roll', sides: 6, die: true });
+  g.act(b.id, { type: 'concede' });
+  assert.equal(g.phase, 'ended');
+});
+const toHandNow = (g, p) => zone(g, p.id, 'hand').find((u) => /Land/.test(db.get(obj(g, u).card).type));
+
+test('sandbox off: the table offers no by-hand tool', () => {
+  const { g, a, b, off } = strict();
+  const bear = put(g, a.id, 'Grizzly Bears'), land = put(g, a.id, 'Forest'), gob = put(g, a.id, 'Pump Test'), inHand = toHand(g, a.id, 'Grizzly Bears');
+  put(g, a.id, 'Mountain');
+  const labels = (uid) => objectActions({ state: g.stateFor(a.id), me: a.id, send() {}, ui: {}, settings: {} }, uid).map((x) => x.label);
+  assert.ok(labels(bear).includes('To graveyard'));
+  off();
+  assert.deepEqual(labels(bear), []);
+  assert.deepEqual(labels(land), ['Tap']);
+  assert.equal(labels(gob).length, 1, 'its own ability');
+  assert.deepEqual(labels(inHand).map((x) => x.split(' ')[0]), ['Cast', 'Cast,']);
+  const player = (pid) => playerActions({ state: g.stateFor(a.id), me: a.id, send() {}, ui: {}, settings: {} }, pid).map((x) => x.label);
+  assert.deepEqual(player(b.id), []);
+  assert.deepEqual(player(a.id), ['Roll a die…', 'Flip a coin']);
 });
 
 // ---- the lobby rule and passwords, on a real server

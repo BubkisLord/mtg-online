@@ -482,6 +482,7 @@ export const ARTICLES = [
     body: [
       'Under every card\'s preview the table says whether it **runs by itself**, **partly**, or **by hand**, and which lines you need to do yourself.',
       'Right-click a card or a player for tools: move to any zone, tap, counters, P/T changes, tokens, life, poison, draw, mill, scry, search, reveal, notes, gain control, attach. Options marked "anyway" or "by hand" skip the rules checks.',
+      'A table whose host turned **Sandbox for unscripted cards** off has none of this: only fully automated decks play there, and a card that does the wrong thing is one for **Report a problem** in the table menu.',
       'A spell with an effect the table can\'t do still resolves; the log reminds you to carry out its text.',
       { tip: 'Nothing here is hidden: the log records every by-hand action, so everyone can see what changed.' },
     ],

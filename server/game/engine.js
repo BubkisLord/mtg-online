@@ -12,6 +12,7 @@ import { SANDBOX, SOCIAL } from './sandbox.js';
 import { playerLeaves, setStops, defaultStops } from './turns.js';
 import { STACK, syncStack, tickStack, resolveTop } from './stack.js';
 import { choose, activate } from './triggers.js';
+import { byHandProblem } from './by-hand.js';
 import { cascadeChose } from './cascade.js';
 import { UNDO, beforeAction, noteAction, settleUndo } from './undo.js';
 import { matchLive, beginMatch, matchFirst, sideboard, chooseFirst, endMatch } from './match.js';
@@ -34,7 +35,7 @@ const DEFAULT_OPTIONS = {
   mode: '1v1',
   responseWindow: 4,       // seconds, 2-8
   triggerWindows: 'always', // 'always' (uniform, leaks nothing) or 'canRespond' (faster, leaks a little)
-  sandbox: true,           // false: only decks the engine runs in full (index.js deckCheck)
+  sandbox: true,           // false: only decks the engine runs in full (index.js deckCheck), and nothing by hand (by-hand.js)
   approvedOnly: true,      // only approved decks, unless everyone ticks "allow unapproved"
   bestOf: 1,               // 3: a best-of-three match with sideboarding (match.js), 1v1 only
   seats: null,             // seats at the table (slots), set by the host; null: the mode's default
@@ -389,6 +390,8 @@ export class Game {
         throw new GameError('Finish mulligans first');
       case 'playing':
         if (p.lost) throw new GameError('You are out of this game');
+        const hands = byHandProblem(this, p, action);
+        if (hands) throw new GameError(hands);
         if (type === 'choose') return choose(this, p, action, { resolveTop, cascade: (pl, c, values) => cascadeChose(this, pl, c, values, (pp, act) => SANDBOX.cast(this, pp, act)), cast: (pp, act) => SANDBOX.cast(this, pp, act) });
         if (Object.hasOwn(UNDO, type)) return UNDO[type](this, p, action);
         if (this.choices?.length && WAIT_FOR_CHOICE.has(type)) {

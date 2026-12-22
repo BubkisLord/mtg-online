@@ -28,6 +28,10 @@ export function needsCast(ctx, uid, to) {
   if (to === 'stack') return from !== 'stack';
   return to === 'battlefield' && (from === 'hand' || from === 'command') && !isLand(cardOf(ctx.state, obj));
 }
+// A table with the sandbox off: nothing is done by hand (server/game/by-hand.js refuses it; here it isn't offered).
+export const noHands = (ctx) => ctx.state?.options?.sandbox === false;
+export const sayNoHands = (ctx) => ctx.ui.toast('Nothing is done by hand at this table. If a card isn’t doing what it should, use Report a problem in the table menu', { ms: 4200 });
+
 // What the server says I can pay for and cast now (hand and command zone); elsewhere the server decides.
 export function canCast(ctx, uid) {
   const faces = ctx.state.mana?.castable?.[uid];
@@ -57,8 +61,8 @@ function castItems(ctx, uid) {
   if (!fromYard) {
     const normal = !faces.length || faces.some((f) => f.normal !== false && f.ok && f.now !== false);
     const late = faces.find((f) => f.now === false)?.late;
-    out.push({ label: normal ? `Cast${cost}` : `Cast${cost} (${late || why?.text || 'not enough mana'})`, group: 'primary', disabled: !normal, run: () => castCard(ctx, uid) });
-    out.push({ label: 'Cast, choosing the mana…', group: 'primary', disabled: !normal, run: () => castCard(ctx, uid, { manual: true }) });
+    out.push({ label: normal ? `Cast${cost}` : `Cast${cost} (${late || why?.text || 'not enough mana'})`, group: 'primary', cast: true, disabled: !normal, run: () => castCard(ctx, uid) });
+    out.push({ label: 'Cast, choosing the mana…', group: 'primary', cast: true, disabled: !normal, run: () => castCard(ctx, uid, { manual: true }) });
   }
   // alternative costs: flashback (from a graveyard), evoke, spectacle, overload
   for (const f of faces) {
@@ -68,7 +72,7 @@ function castItems(ctx, uid) {
       out.push({ label: `Cast with ${a.alt} ${a.cost}${why2 ? ` (${why2})` : ''}`, group: 'primary', disabled: !can, run: () => castCard(ctx, uid, { alt: a.alt }) });
     }
   }
-  if (why?.timing) out.push({ label: 'Cast anyway (ignore timing)', group: 'primary', run: () => castCard(ctx, uid, { anyway: true }) });
+  if (why?.timing) out.push({ label: 'Cast anyway (ignore timing)', group: 'primary', hands: true, run: () => castCard(ctx, uid, { anyway: true }) });
   return out;
 }
 
@@ -98,6 +102,7 @@ const escalateText = (e) => (e.mana ? e.mana : e.tap ? 'tap an untapped creature
 
 // Cast: pick the half (split cards) and X, optionally pick the mana sources (`manual`), then send it.
 export async function castCard(ctx, uid, { to = 'stack', manual = false, anyway = false, alt = null } = {}) {
+  if (noHands(ctx)) { if (anyway) return sayNoHands(ctx); to = 'stack'; }
   const { state, ui } = ctx;
   const card = cardOf(state, state.objects[uid]);
   const name = cardName(card);
@@ -351,16 +356,17 @@ export async function tapObj(ctx, uid, { forMana = false } = {}) {
   const o = state.objects[uid];
   if (!o) return;
   const src = !o.tapped && o.controller === ctx.me ? state.mana?.sources?.[uid] : null;
+  if (noHands(ctx) && !(o.tapped ? isLand(cardOf(state, o)) || forMana : src && (!src.creature || forMana))) return; // nothing to tap it for
   if (src && (!src.creature || forMana)) {
     const multi = src.units.find((u) => u.length > 1);
     if (multi) {
       const c = await ctx.ui.choose(`Tap ${cardName(cardOf(state, o))} for which mana?`, [
         ...multi.map((m, i) => ({ label: `${COLOR_NAME[m] || m} {${m}}`, value: m, primary: i === 0 })),
-        { label: 'No mana', value: 'none' }], { card: uid });
+        ...(noHands(ctx) ? [] : [{ label: 'No mana', value: 'none' }])], { card: uid });
       if (!c) return;
       return ctx.send(c === 'none' ? { type: 'tap', uid, mana: false } : { type: 'tap', uid, mana: c });
     }
-    if (forMana) return ctx.send({ type: 'tap', uid, mana: src.units[0][0] });
+    if ((forMana || (noHands(ctx) && !isLand(cardOf(state, o)))) && src.units.length) return ctx.send({ type: 'tap', uid, mana: src.units[0][0] });
   }
   ctx.send({ type: 'tap', uid });
 }
@@ -368,6 +374,7 @@ export async function tapObj(ctx, uid, { forMana = false } = {}) {
 // move with the Commander replacement question
 export async function moveObj(ctx, uid, to, extra = {}) {
   const { manual, ...rest } = extra;
+  if (noHands(ctx) && (!['battlefield', 'stack'].includes(to) || rest.free || rest.anyway || rest.faceDown)) return sayNoHands(ctx);
   if (!rest.free && needsCast(ctx, uid, to)) return castCard(ctx, uid, { to, manual });
   extra = rest;
   const obj = ctx.state.objects[uid];
@@ -447,7 +454,7 @@ export function playFromHand(ctx, uid, { manual = false } = {}) {
   if (!card) return;
   if (isLand(card)) {
     const l = landNow(ctx, uid);
-    if (!l.ok) { ctx.ui.toast(`Lands are played ${l.why} (right-click: Play anyway)`, { kind: 'error' }); return; }
+    if (!l.ok) { ctx.ui.toast(`Lands are played ${l.why}${noHands(ctx) ? '' : ' (right-click: Play anyway)'}`, { kind: 'error' }); return; }
     moveObj(ctx, uid, 'battlefield');
   }
   else castCard(ctx, uid, { manual });
@@ -478,7 +485,7 @@ export function objectActions(ctx, uid) {
       if (card?.layout === 'prepare') A.push({ label: obj.prepared ? 'Unprepare' : 'Prepare', group: 'other', run: () => send({ type: 'prepare', uid, on: !obj.prepared }) });
       A.push(...abilityItems(ctx, uid));
       const walker = !!card && /\bPlaneswalker\b/.test(objType(card, obj)) && !isCreatureObj(card, obj); // its loyalty abilities come first
-      A.push({ label: obj.tapped ? 'Untap' : 'Tap', key: keyLabel(ctx.settings?.keybinds?.tapHovered || 'T'), group: walker ? 'other' : 'primary', run: () => tapObj(ctx, uid) });
+      A.push({ label: obj.tapped ? 'Untap' : 'Tap', key: keyLabel(ctx.settings?.keybinds?.tapHovered || 'T'), group: walker ? 'other' : 'primary', hands: !(isLand(card) && (obj.tapped || state.mana?.sources?.[uid])), run: () => tapObj(ctx, uid) });
       if (!obj.tapped && state.mana?.sources?.[uid]?.creature) A.push({ label: 'Tap for mana', group: 'primary', run: () => tapObj(ctx, uid, { forMana: true }) });
       if (isCreatureObj(card, obj) || obj.attacking) A.push(...combatActions(ctx, uid));
       A.push({ label: '+1/+1 counter', group: 'counters', run: () => send({ type: 'counter', uid, kind: '+1/+1', delta: 1 }) });
@@ -525,7 +532,7 @@ export function objectActions(ctx, uid) {
     if (card && isLand(card)) {
       const l = landNow(ctx, uid);
       A.push({ label: l.ok ? 'Play land' : `Play land (${l.why})`, group: 'primary', disabled: !l.ok, run: () => playFromHand(ctx, uid) });
-      if (!l.ok) A.push({ label: 'Play anyway (extra land drop)', group: 'primary', run: () => moveObj(ctx, uid, 'battlefield', { anyway: true }) });
+      if (!l.ok) A.push({ label: 'Play anyway (extra land drop)', group: 'primary', hands: true, run: () => moveObj(ctx, uid, 'battlefield', { anyway: true }) });
       mv('To battlefield, not played (an effect)', 'battlefield', { free: true });
     } else {
       A.push(...castItems(ctx, uid));
@@ -541,7 +548,7 @@ export function objectActions(ctx, uid) {
     A.push({ label: 'Reveal', group: 'other', run: () => send({ type: 'reveal', uid }) });
   } else if (zone === 'stack') {
     if (mine) {
-      A.push({ label: card && isPermanentCard(card) ? 'Resolve (to battlefield)' : 'Resolve (to graveyard)', group: 'primary', run: () => resolveStackObj(ctx, uid) });
+      A.push({ label: card && isPermanentCard(card) ? 'Resolve (to battlefield)' : 'Resolve (to graveyard)', group: 'primary', hands: true, run: () => resolveStackObj(ctx, uid) });
       mv('Countered (to graveyard)', 'graveyard');
       mv('To hand', 'hand');
       mv('Exile', 'exile');
@@ -556,7 +563,7 @@ export function objectActions(ctx, uid) {
     if (card && isLand(card) && zone !== 'command') {
       const l = state.mana?.landsElsewhere?.[uid];
       if (l) A.push({ label: l.now ? `Play land (${l.via})` : `Play land (${l.late})`, group: 'primary', disabled: !l.now, run: () => moveObj(ctx, uid, 'battlefield', { play: true }) });
-      else A.push({ label: 'Play land anyway (a card lets me)', group: 'primary', run: () => moveObj(ctx, uid, 'battlefield', { play: true, anyway: true }) });
+      else A.push({ label: 'Play land anyway (a card lets me)', group: 'primary', hands: true, run: () => moveObj(ctx, uid, 'battlefield', { play: true, anyway: true }) });
     }
     mv('To hand', 'hand');
     mv(card && isLand(card) ? 'To battlefield, not played (an effect)' : 'To battlefield', 'battlefield');
@@ -579,6 +586,7 @@ export function objectActions(ctx, uid) {
   if (card && !obj.faceDown && (zone === 'battlefield' || zone === 'stack') && mine) A.push(...byHandActions(ctx, uid, card));
   // "Return ~ from your graveyard to the battlefield" (Bloodghast): from the graveyard
   if (card && zone === 'graveyard' && owned) A.push(...byHandActions(ctx, uid, card, { graveyard: true }));
+  if (noHands(ctx)) return A.filter((a) => a.group === 'primary' && !a.hands && !(a.cast && !state.mana?.castable?.[uid]));
   // primary first, then the card's own text, counters, other tools, and the moves last (preview.js may fold the 'move' group)
   const ORDER = ['primary', 'card', 'counters', 'other', 'move'];
   return A.map((a, i) => ({ a, i })).sort((x, y) => (ORDER.indexOf(x.a.group || 'primary') - ORDER.indexOf(y.a.group || 'primary')) || x.i - y.i).map((x) => x.a);
@@ -595,18 +603,18 @@ function combatActions(ctx, uid) {
   const A = [];
   const choosing = c && step === 'attackers' && !c.declared && state.turn.active === me;
   if (obj.attacking) {
-    A.push({ label: 'Stop attacking', group: 'primary', run: () => send({ type: 'attack', uid, target: null, ...(choosing ? {} : { force: true }) }) });
+    A.push({ label: 'Stop attacking', group: 'primary', hands: !choosing, run: () => send({ type: 'attack', uid, target: null, ...(choosing ? {} : { force: true }) }) });
   } else if (choosing) {
     const why = cantAttackReason(card, obj);
     for (const p of opps) {
       const who = opps.length > 1 ? ` ${p.name}` : '';
       if (!why) A.push({ label: `Attack${who}`, group: 'primary', run: () => { ctx.attackTarget = p.id; send({ type: 'attack', uid, target: p.id }); } });
-      else A.push({ label: `Attack${who} anyway (${why.replace(/^it (has|is) /, '')})`, group: 'primary', run: () => send({ type: 'attack', uid, target: p.id, force: true }) });
+      else A.push({ label: `Attack${who} anyway (${why.replace(/^it (has|is) /, '')})`, group: 'primary', hands: true, run: () => send({ type: 'attack', uid, target: p.id, force: true }) });
     }
     // opponents' planeswalkers and the battles it doesn't protect
     for (const t of (ctx.attackOptions?.(null) || []).filter((x) => x.at)) {
       if (!why) A.push({ label: `Attack ${t.label}`, group: 'primary', run: () => { ctx.attackTarget = t.key; send({ type: 'attack', uid, target: t.target, at: t.at }); } });
-      else A.push({ label: `Attack ${t.label} anyway (${why.replace(/^it (has|is) /, '')})`, group: 'primary', run: () => send({ type: 'attack', uid, target: t.target, at: t.at, force: true }) });
+      else A.push({ label: `Attack ${t.label} anyway (${why.replace(/^it (has|is) /, '')})`, group: 'primary', hands: true, run: () => send({ type: 'attack', uid, target: t.target, at: t.at, force: true }) });
     }
   } else if (state.phase === 'playing') {
     for (const p of opps) A.push({ label: `Mark as attacking${opps.length > 1 ? ` ${p.name}` : ''} (by hand)`, group: 'other', run: () => send({ type: 'attack', uid, target: p.id, force: true }) });
@@ -894,10 +902,11 @@ export function playerActions(ctx, pid) {
       if (r && r.kind && Number(r.delta)) send({ type: 'counter', pid, kind: r.kind.trim(), delta: Number(r.delta) });
     } },
   ];
-  if (pid !== me) A.push({ label: 'Look at their hand', run: () => send({ type: 'peek', of: pid }) });
+  if (noHands(ctx)) A.length = 0;
+  if (pid !== me && !noHands(ctx)) A.push({ label: 'Look at their hand', run: () => send({ type: 'peek', of: pid }) });
   if (pid === me) {
-    A.push({ label: 'Create a token…', group: 'table', run: () => ctx.overlays?.tokenDialog() });
-    A.push({ label: 'Untap all', key: keyLabel(ctx.settings?.keybinds?.untapAll || 'U'), group: 'table', run: () => send({ type: 'untapAll' }) });
+    if (!noHands(ctx)) A.push({ label: 'Create a token…', group: 'table', run: () => ctx.overlays?.tokenDialog() });
+    if (!noHands(ctx)) A.push({ label: 'Untap all', key: keyLabel(ctx.settings?.keybinds?.untapAll || 'U'), group: 'table', run: () => send({ type: 'untapAll' }) });
     A.push({ label: 'Roll a die…', group: 'dice', run: async () => {
       const sides = await ctx.ui.choose('Roll which die?', [...[4, 6, 8, 10, 12, 20].map((d) => ({ label: `d${d}`, value: d, primary: d === 20 })), { label: 'Cancel', value: null }]);
       if (sides) send({ type: 'roll', sides, die: true });
@@ -905,7 +914,7 @@ export function playerActions(ctx, pid) {
     A.push({ label: 'Flip a coin', group: 'dice', run: () => send({ type: 'roll', sides: 2 }) });
   }
   // their library (or yours): the same tools as the library piles
-  if (!p.lost && !p.conceded) {
+  if (!p.lost && !p.conceded && !noHands(ctx)) {
     if (pid === me) A.push(...libraryActions(ctx).filter((x) => x.stepper != null && x.label !== 'Surveil' && x.label !== 'Look at top').map((x) => ({ ...x, group: 'library' })), { label: 'Shuffle your library', group: 'library', run: () => send({ type: 'shuffle' }) });
     else A.push(...opponentLibraryActions(ctx, pid).map((x) => ({ ...x, group: 'library' })));
   }
@@ -926,7 +935,7 @@ const NUMBER_WORDS = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, 
 const singular = (w) => String(w).replace(/ies$/, 'y').replace(/(?<!s)s$/, '');
 export function tokenActions(ctx, { card, parent } = {}) {
   const { state, me, send } = ctx;
-  if (!card || !me || state?.phase !== 'playing' || !state.players?.some((p) => p.id === me && !p.lost && !p.conceded)) return [];
+  if (!card || !me || noHands(ctx) || state?.phase !== 'playing' || !state.players?.some((p) => p.id === me && !p.lost && !p.conceded)) return [];
   const type = String(card.type || card.types || 'Token Creature');
   const pt = Array.isArray(card.pt) && card.pt.length === 2 ? card.pt.map(String) : null;
   const token = { name: card.name, types: type, colors: card.colors || [], text: card.text || '', ...(pt && { pt }), ...(card.id && { card: card.id }) };
@@ -963,7 +972,7 @@ function theirCardActions(ctx, uid, card, zone) {
   if (isLand(card)) {
     const l = state.mana?.landsElsewhere?.[uid];
     if (l) A.push({ label: l.now ? `Play land (${l.via})` : `Play land (${l.late})`, group: 'primary', disabled: !l.now, run: () => moveObj(ctx, uid, 'battlefield', { play: true, controller: me }) });
-    else A.push({ label: 'Play land (a card lets me)', group: 'primary', run: () => moveObj(ctx, uid, 'battlefield', { play: true, anyway: true, controller: me }) });
+    else A.push({ label: 'Play land (a card lets me)', group: 'primary', hands: true, run: () => moveObj(ctx, uid, 'battlefield', { play: true, anyway: true, controller: me }) });
   } else {
     const granted = (state.mana?.castable?.[uid] || []).some((f) => !f.land);
     const items = castItems(ctx, uid);

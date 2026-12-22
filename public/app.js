@@ -643,7 +643,7 @@ function renderWaiting() {
         <input class="range" type="range" min="2" max="8" step="1" value="${o.responseWindow}" id="rwRange" ${dis} aria-label="Response window in seconds">
         <span class="d">How long everyone else gets to respond to a spell. Closes early when all pass.</span></div>
       <div class="rule-row"><span class="t">Windows for triggers</span>${sw('triggerWindows', o.triggerWindows === 'always', dis)}<span class="d">Triggered abilities open a window too. Off is faster, but hints at who can respond.</span></div>
-      <div class="rule-row"><span class="t">Sandbox for unscripted cards</span>${sw('sandbox', o.sandbox, dis)}<span class="d">Cards the table can’t run are played by hand. Off: only fully automated decks may be chosen.</span></div>
+      <div class="rule-row"><span class="t">Sandbox for unscripted cards</span>${sw('sandbox', o.sandbox, dis)}<span class="d">Cards the table can’t run are played by hand. Off: only fully automated decks, and nothing is done by hand.</span></div>
       `;
     const rw = $('rwRange');
     const fill = () => rw.style.setProperty('--fill', `${((rw.value - 2) / 6) * 100}%`);

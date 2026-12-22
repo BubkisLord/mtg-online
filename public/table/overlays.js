@@ -63,7 +63,7 @@ function makeOverlays(ctx) {
     const label = { graveyard: 'Graveyard', exile: 'Exile', command: 'Command zone' }[zone] || zone;
     const panel = h('div.tb-sheet-panel', {},
       h('header.tb-sheet-head', {}, h('h3', {}, h('span.tb-seatdot', { style: { '--seat': playerColour(ctx.state, pid) } }), `${label}`, h('span.tb-sheet-sub', { text: ` · ${owner?.id === ctx.me ? 'yours' : owner?.name || ''} · ${plural(uids.length, 'card')}` })),
-        h('span.tb-sheet-hint', { text: pid === ctx.me ? 'Drag a card out to move it · right-click for tools' : zone === 'graveyard' || zone === 'exile' ? 'Right-click to read a card, or play it' : 'Right-click to read a card' }),
+        h('span.tb-sheet-hint', { text: pid === ctx.me && ctx.state.options?.sandbox !== false ? 'Drag a card out to move it · right-click for tools' : zone === 'graveyard' || zone === 'exile' ? 'Right-click to read a card, or play it' : 'Right-click to read a card' }),
         h('button.tb-iconbtn', { type: 'button', html: ICON.close, 'aria-label': 'Close', on: { click: closePile } })));
     const grid = h('div.tb-sheet-grid');
     if (!uids.length) grid.append(h('div.tb-empty', { text: 'Empty' }));
@@ -75,7 +75,7 @@ function makeOverlays(ctx) {
       c.addEventListener('contextmenu', (e) => { e.preventDefault(); ctx.openCardMenu(uid, c); });
       if (pid === ctx.me) {
         ctx.drag.bind(c, () => ({ uid, from: zone }));
-        c.addEventListener('dblclick', () => moveObj(ctx, uid, 'hand'));
+        if (ctx.state.options?.sandbox !== false) c.addEventListener('dblclick', () => moveObj(ctx, uid, 'hand'));
       }
       grid.append(c);
     }

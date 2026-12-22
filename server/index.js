@@ -424,7 +424,7 @@ function legalDeckIds(game) {
 // May this deck be played at this table: legal for the mode, and with the sandbox house rule off, nothing played by hand.
 function deckCheck(deck, game) {
   const check = checkDeck(deck, game.mode, db);
-  if (!check.ok || game.options.sandbox) return check;
+  if (!check.ok || game.options.sandbox !== false) return check;
   const hand = byHandCards(deck, db, { sideboard: game.options.bestOf > 1 });
   if (!hand.length) return check;
   return { ...check, ok: false, errors: [`this table is set to automated cards only, and ${hand.length === 1 ? `${hand[0]} is` : `${hand.length} of its cards are`} played by hand${hand.length > 1 ? ` (${hand.slice(0, 3).join(', ')}${hand.length > 3 ? '…' : ''})` : ''}`] };

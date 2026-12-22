@@ -158,6 +158,8 @@ try {
     await cat.click('[data-mode=commander]');
     await cat.locator('[data-add-bot]').first().click();
     for (let i = 0; i < 2; i++) { await cat.locator('[data-remove-seat]').first().click(); await cat.waitForTimeout(250); }
+    await cat.locator('label.switch:has([data-opt=sandbox])').click(); // nothing by hand at this one
+    await cat.locator('[data-opt=sandbox]:not(:checked)').waitFor({ state: 'attached' });
     await cat.locator('[data-deck=smoke-command]').click();
     await cat.locator('#readyBtn:not([disabled])').click();
     await cat.locator('#startBtn:not([disabled])').click();
@@ -165,6 +167,13 @@ try {
     await cat.locator('.tb-mulligan').waitFor({ state: 'detached', timeout: 15000 }); // the bot decides on its hand
     await railFits(cat);
     if (await cat.getByText('away', { exact: true }).count()) throw new Error('the bot is shown as away');
+    if (await cat.locator('.tb-lifebtn:visible').count()) throw new Error('life can still be changed by hand');
+    await cat.locator('.tb-plate.mine .tb-portrait').click({ button: 'right' });
+    const menu = await cat.locator('.tb-menu [role=menuitem], .tb-menu button').allInnerTexts();
+    if (menu.length !== 2 || !/die/.test(menu[0]) || !/coin/.test(menu[1])) throw new Error(`by-hand tools are still offered: ${menu.join(', ')}`);
+    await cat.keyboard.press('Escape');
+    await cat.keyboard.press('d');
+    await cat.getByText('Nothing is done by hand at this table').first().waitFor();
   });
   await step('pay by hand, and order triggers', async () => {
     const eve = shown = await player('eve');

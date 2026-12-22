@@ -16,7 +16,7 @@ import { makeUI } from './ui.js';
 import { makeDrag } from './drag.js';
 import { layoutSeat, fitWidth } from './field.js';
 import { orderedHand, saveHandOrder, layoutHand, gapIndex } from './hand.js';
-import { castCard, pickPayment } from './actions.js';
+import { castCard, pickPayment, noHands, sayNoHands } from './actions.js';
 import { objectActions, libraryActions, opponentLibraryActions, playerActions, moveObj, tapObj, needsCast, canCast, whyNotCast, landNow, playFromHand, resolveStackObj, zoneOf, targetLabel, tokenActions } from './actions.js';
 import { snapshot, playEvents, finishAll } from './anim.js';
 import { showRolls } from './dice.js';
@@ -134,15 +134,15 @@ export function mountTable(host, { me, send, preview, onLeave, onReport, setting
       }
       // a land you can't play now goes back to your hand (Shift-drag: put it there by an effect)
       if (to === 'battlefield' && payload.from === 'hand' && isLand(cardOf(ctx.state, ctx.state.objects[uid]))) {
-        if (e.shiftKey) { moveObj(ctx, uid, 'battlefield', { free: true }); return true; }
+        if (e.shiftKey && !noHands(ctx)) { moveObj(ctx, uid, 'battlefield', { free: true }); return true; }
         const l = landNow(ctx, uid);
-        if (!l.ok) { ctx.ui.toast(`Lands are played ${l.why} (right-click: Play anyway; Shift-drag: put it there by an effect)`, { kind: 'error' }); return false; }
+        if (!l.ok) { ctx.ui.toast(`Lands are played ${l.why}${noHands(ctx) ? '' : ' (right-click: Play anyway; Shift-drag: put it there by an effect)'}`, { kind: 'error' }); return false; }
       }
       // a spell you can't pay for goes back to your hand
       if (needsCast(ctx, uid, to) && !canCast(ctx, uid)) {
         const name = cardName(cardOf(ctx.state, ctx.state.objects[uid]));
         const why = whyNotCast(ctx, uid);
-        ctx.ui.toast(why?.timing ? `${name} can be cast ${why.text} (right-click: Cast anyway)` : `Not enough mana for ${name}`, { kind: 'error' });
+        ctx.ui.toast(why?.timing ? `${name} can be cast ${why.text}${noHands(ctx) ? '' : ' (right-click: Cast anyway)'}` : `Not enough mana for ${name}`, { kind: 'error' });
         return false;
       }
       moveObj(ctx, uid, to, { manual: e.shiftKey });
@@ -318,7 +318,7 @@ export function mountTable(host, { me, send, preview, onLeave, onReport, setting
     const show = (target, at) => { showAttack(uid, target, at); redrawCombat(); };
     if (o.attacking) { show(null); return ctx.send({ type: 'attack', uid, target: null }); }
     const why = cantAttackReason(cardOf(st, o), o);
-    if (why && !force) { ui.toast(`${cardName(cardOf(st, o), o.face)} can’t attack: ${why}. Right-click it to attack anyway.`, { kind: 'error', ms: 3600 }); return undefined; }
+    if (why && !force) { ui.toast(`${cardName(cardOf(st, o), o.face)} can’t attack: ${why}.${noHands(ctx) ? '' : ' Right-click it to attack anyway.'}`, { kind: 'error', ms: 3600 }); return undefined; }
     const t = await askAttackTarget(attackOptions(force ? null : o), `${cardName(cardOf(st, o), o.face)}: click what to attack`, 'Hold Shift and click several creatures to send them at one target together.', uid);
     if (!t || ctx.state.combat?.declared) return undefined;
     show(t.target, t.at);
@@ -1100,6 +1100,7 @@ export function mountTable(host, { me, send, preview, onLeave, onReport, setting
     tk.textContent = mt ? `G${mt.games.length + (state.phase === 'ended' ? 0 : 1)} ${byMe.map((p) => mt.wins[p.id] || 0).join('–')}` : 'Table';
     tk.title = mt ? `Best of ${mt.bestOf}, game ${mt.games.length + (state.phase === 'ended' ? 0 : 1)}: ${byMe.map((p) => `${p.name} ${mt.wins[p.id] || 0}`).join(', ')}` : '';
     root.classList.toggle('spectator', !ctx.me);
+    root.classList.toggle('no-hands', noHands(ctx));
 
     // opponent seats
     const opps = opponents();
@@ -1464,7 +1465,7 @@ export function mountTable(host, { me, send, preview, onLeave, onReport, setting
     }
     btn.title = mode !== 'off' && mode !== 'results' ? `${main} (${kb('nextStep')})` : '';
     const c = st.combat;
-    el.action.querySelector('.tb-adjdmg').hidden = !(ctx.me && st.phase === 'playing' && st.turn?.step === 'damage' && c?.damage && !c.damage.final && !selfPlayer()?.lost);
+    el.action.querySelector('.tb-adjdmg').hidden = !(ctx.me && st.phase === 'playing' && st.turn?.step === 'damage' && c?.damage && !c.damage.final && !selfPlayer()?.lost && !noHands(ctx));
     const out = !!(selfPlayer()?.lost || selfPlayer()?.conceded);
     for (const b of el.action.querySelectorAll('.tb-tool:not(.tb-endturn)')) b.disabled = !ctx.me || st.phase !== 'playing' || out;
     root.classList.toggle('tb-out', out && st.phase === 'playing');
@@ -1656,7 +1657,7 @@ export function mountTable(host, { me, send, preview, onLeave, onReport, setting
       case 'mana': return ctx.me && ctx.send({ type: 'mana', color: t.dataset.c, delta: 1 });
       case 'poison': return ctx.me && ctx.send({ type: 'counter', pid: t.dataset.pid, kind: 'poison', delta: 1 });
       case 'emblem': return openEmblem(t.dataset.pid, Number(t.dataset.i), t);
-      case 'player-menu': return ctx.me && ui.openMenu(playerActions(ctx, t.dataset.pid), t, { title: st.players.find((p) => p.id === t.dataset.pid)?.name });
+      case 'player-menu': if (ctx.me && !playerActions(ctx, t.dataset.pid).length) return sayNoHands(ctx); return ctx.me && ui.openMenu(playerActions(ctx, t.dataset.pid), t, { title: st.players.find((p) => p.id === t.dataset.pid)?.name });
       case 'pile': return clickPile(t);
       case 'toggle-log': { ctx.logOpen = !ctx.logOpen; store.set('mtg.table.logOpen', ctx.logOpen); renderLog(); const l = el.log.querySelector('.tb-loglist'); l.scrollTop = l.scrollHeight; return; }
       case 'emote': return ctx.send({ type: 'emote', kind: t.dataset.kind });
@@ -1694,7 +1695,7 @@ export function mountTable(host, { me, send, preview, onLeave, onReport, setting
     if (t.dataset.act === 'mana') { e.preventDefault(); ctx.send({ type: 'mana', color: t.dataset.c, delta: -1 }); }
     if (t.dataset.act === 'poison') { e.preventDefault(); ctx.send({ type: 'counter', pid: t.dataset.pid, kind: 'poison', delta: -1 }); }
     if (t.dataset.act === 'life') { e.preventDefault(); bumpLife(t.dataset.pid, -Number(t.dataset.d)); }
-    if (t.dataset.act === 'player-menu') { e.preventDefault(); if (ctx.me) ui.openMenu(playerActions(ctx, t.dataset.pid), t); }
+    if (t.dataset.act === 'player-menu') { e.preventDefault(); const items = playerActions(ctx, t.dataset.pid); if (ctx.me) { if (items.length) ui.openMenu(items, t); else sayNoHands(ctx); } }
   });
   // click on an opponent strip's empty field zooms it (free-for-all)
   el.opps.addEventListener('click', (e) => {
@@ -1716,6 +1717,7 @@ export function mountTable(host, { me, send, preview, onLeave, onReport, setting
     if (!ctx.me || ctx.state.phase !== 'playing') return;
     const pl = ctx.state.players.find((x) => x.id === pid);
     if (!pl) return;
+    if (noHands(ctx)) return sayNoHands(ctx);
     const n = pl.counts?.library ?? 0;
     if (pid === ctx.me) return ui.openMenu(libraryActions(ctx), anchor, { title: `Library · ${n}` });
     if (pl.lost || pl.conceded || selfPlayer()?.lost) return;
@@ -1799,7 +1801,8 @@ export function mountTable(host, { me, send, preview, onLeave, onReport, setting
   function shortcutsHelp() {
     ui.modal('tb-help', (box, done) => {
       box.append(h('h3.tb-dlg-title', { text: 'Keyboard and mouse' }));
-      const rows = [[kb('nextStep'), 'Next step · confirm'], [`Hold ${kb('nextStep')}`, 'Pass until your next turn (a spell or ability stops it)'], [kb('endTurn'), 'End turn'], [kb('undo'), 'Take back your last action, or ask for the last by-hand one'], [kb('draw'), 'Draw a card'], [kb('mill'), 'Mill a card'], [kb('scry'), 'Scry 1'], [kb('shuffle'), 'Shuffle your library'], [kb('untapAll'), 'Untap all'], [kb('tapHovered'), 'Tap or untap the card under the mouse'], [kb('hold'), 'Hold the response timer'], [kb('fullControl'), 'Full control: stop at every step'], [kb('close'), 'Close overlays · zoom out'], [/Mac|iPhone|iPad/.test(navigator.platform || '') ? '⌘K' : 'Ctrl+K', 'Search the rules wiki and tutorials'], ['Click', 'Tap or untap your permanent'], ['Double-click', 'Play a card from your hand (paying with your lands)'], ['Shift + double-click', 'Cast, picking which lands pay'], ['Drag', 'Move a card between zones'], ['Right-click', 'Read a card · its tools'], ['Shift-click ±', 'Life ±5']];
+      const rows = [[kb('nextStep'), 'Next step · confirm'], [`Hold ${kb('nextStep')}`, 'Pass until your next turn (a spell or ability stops it)'], [kb('endTurn'), 'End turn'], [kb('undo'), 'Take back your last action, or ask for the last by-hand one'], [kb('draw'), 'Draw a card'], [kb('mill'), 'Mill a card'], [kb('scry'), 'Scry 1'], [kb('shuffle'), 'Shuffle your library'], [kb('untapAll'), 'Untap all'], [kb('tapHovered'), 'Tap or untap the card under the mouse'], [kb('hold'), 'Hold the response timer'], [kb('fullControl'), 'Full control: stop at every step'], [kb('close'), 'Close overlays · zoom out'], [/Mac|iPhone|iPad/.test(navigator.platform || '') ? '⌘K' : 'Ctrl+K', 'Search the rules wiki and tutorials'], ['Click', 'Tap or untap your permanent'], ['Double-click', 'Play a card from your hand (paying with your lands)'], ['Shift + double-click', 'Cast, picking which lands pay'], ['Drag', 'Move a card between zones'], ['Right-click', 'Read a card · its tools'], ['Shift-click ±', 'Life ±5']].filter(([, v]) => !noHands(ctx) || !/^(Draw a card|Mill a card|Scry 1|Shuffle your|Untap all|Tap or untap the card|Life ±5|Move a card)/.test(v))
+        .map(([k, v]) => (noHands(ctx) ? [k, v.replace('Tap or untap your permanent', 'Tap a land for mana').replace(', or ask for the last by-hand one', '')] : [k, v]));
       box.append(h('div.tb-keys', { html: rows.map(([k, v]) => `<kbd>${esc(k)}</kbd><span>${esc(v)}</span>`).join('') }));
       box.append(h('div.tb-dlg-row', {}, h('button.tb-btn', { type: 'button', text: 'Rebind keys…', on: { click: () => { done(); openSettings(); } } }), h('button.tb-btn.primary', { type: 'button', text: 'Close', on: { click: () => done() } })));
     });
@@ -1839,6 +1842,7 @@ export function mountTable(host, { me, send, preview, onLeave, onReport, setting
     if (!ctx.me || st.phase !== 'playing' || e.ctrlKey || e.altKey) return;
     if (is('hold') && st.priority?.mine) { e.preventDefault(); ctx.send({ type: 'hold' }); return; }
     if (is('fullControl')) { e.preventDefault(); toggleFull(); return; }
+    if (noHands(ctx) && ['draw', 'mill', 'scry', 'shuffle', 'untapAll'].some(is)) { e.preventDefault(); sayNoHands(ctx); return; }
     if (is('endTurn')) { if (st.turn?.active === ctx.me) { e.preventDefault(); ctx.send({ type: 'endTurn' }); } }
     else if (is('draw')) { e.preventDefault(); ctx.send({ type: 'draw', n: 1 }); }
     else if (is('mill')) { e.preventDefault(); ctx.send({ type: 'mill', n: 1 }); }

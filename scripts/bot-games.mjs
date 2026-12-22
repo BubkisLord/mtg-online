@@ -57,6 +57,7 @@ function play(n) {
   seedRandom((SEED * 7919 + n) >>> 0);
   const g = new Game('BOTS', { db });
   g.setOption('mode', kind.mode);
+  g.setOption('sandbox', false); // every card here runs by itself: a bot's play must never count as by hand (by-hand.js)
   const decks = {};
   for (let i = 0; i < kind.players; i++) {
     const p = g.addPlayer(`Bot ${i + 1}`, { bot: true });
