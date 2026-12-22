@@ -125,7 +125,7 @@ export const SCRIPTS = {
   'Fellwar Stone': { status: 'full' },
   'Temple of the False God': { status: 'full' }, // "five or more lands": mana.js
   // Its colourless {T} ability counts too (the engine doesn't tell its two mana abilities apart).
-  'Study Hall': { status: 'full', triggers: [{ on: 'manaCastsCommander', text: 'Its mana cast your commander: scry X, where X is the number of times your commander has been cast from the command zone.', do: [{ scry: { forEach: 'commanderCasts' } }] }] },
+  'Study Hall': { status: 'full', triggers: [{ on: 'manaCastsCommander', text: 'Its mana cast your commander: scry X, where X is the number of times your commander has been cast from the command zone.', do: [{ scry: { forEach: 'castCommanderCasts' } }] }] },
   'Path of Ancestry': { status: 'full', entersTapped: true, triggers: [{ on: 'manaCastsCommanderType', text: 'Its mana cast a creature that shares a type with your commander: scry 1.', do: [{ scry: 1 }] }] },
   "Commander's Sphere": { status: 'full', activated: [{ cost: 'sacrifice', text: 'Sacrifice: draw a card.', do: [{ draw: 1 }] }] },
   'Mind Stone': { status: 'full', activated: [{ cost: '{1}, {T}, sacrifice', text: '{1}, {T}, Sacrifice: draw a card.', do: [{ draw: 1 }] }] },

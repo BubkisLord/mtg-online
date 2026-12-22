@@ -328,10 +328,12 @@ export function decide(game, pid, rng = Math.random) {
     // (the creature face itself: an adventure's cheaper spell half doesn't count)
     pickFrom = (uids) => [...uids].sort((x, y) => (isLand(st, st.objects[y]) - isLand(st, st.objects[x])) || (mv(st, st.objects[x]) - mv(st, st.objects[y])))[0];
     const creatureFace = (o) => castable[o.uid]?.find((f) => f.ok && f.now && f.normal !== false && payable(f) && /\bCreature\b/.test(st.cards[o.card]?.faces?.[f.face || 0]?.type || st.cards[o.card]?.type || ''));
-    const spells = hand.filter((o) => isCreature(st, o) && creatureFace(o))
+    // its commanders too, from the command zone (castable already counts each one's tax)
+    const command = (st.zones.byPlayer[pid].command || []).map((u) => st.objects[u]).filter((o) => o?.isCommander);
+    const spells = [...hand, ...command].filter((o) => isCreature(st, o) && creatureFace(o))
       .sort((x, y) => mv(st, y) - mv(st, x));
     if (spells.length) { const f = creatureFace(spells[0]); return { type: 'cast', uid: spells[0].uid, face: f.face, ...kick(f) }; }
-    const other = spellPlay(st, pid, opp, hand, castable, step);
+    const other = spellPlay(st, pid, opp, [...hand, ...command.filter((o) => !isCreature(st, o))], castable, step);
     if (other) return other;
     // A planeswalker: its ultimate when it can; a minus that removes something worth it while the
     // walker lives; otherwise its plus (or zero), aimed at the best thing of an opponent's.
@@ -555,6 +557,13 @@ function spellPlay(st, pid, opp, hand, castable, step) {
     let text = textOf(st, o);
     let t = f.targets;
     let modes;
+    // "costs {3} less to cast if it targets a creature that was dealt damage this turn": castable counts the discount
+    // whenever some target would earn it, so it aims at one that does
+    const deal = /costs \{\d+\} less to cast if it targets a (tapped|creature that was dealt damage)/i.exec(text)?.[1];
+    if (deal && t?.legal) {
+      t = { ...t, legal: t.legal.filter((u) => (/^tapped/i.test(deal) ? st.objects[u]?.tapped : st.objects[u]?.damage > 0)) };
+      if (!t.legal.length) continue;
+    }
     // a modal spell: the first mode that removes or burns something of the opponent's
     if (f.modes) {
       if ((f.choose || 1) !== 1) continue;

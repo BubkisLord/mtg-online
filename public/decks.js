@@ -7,6 +7,7 @@
 import { raise } from './top-layer.js';
 import { esc, icon, avatar, pips, sym, dialog, COLOUR_NAME } from './settings.js';
 import { renderCard, symbolsHTML } from './card-frame.js';
+import { canCommand, canPair, pairing, wantsPartner } from './partners.js';
 
 const $ = (id) => document.getElementById(id);
 let ctx = null;
@@ -67,7 +68,6 @@ const typeOf = (c) => TYPE_ORDER.find((t) => frontType(c).split('—')[0].includ
 const isLand = (c) => /\bLand\b/.test(frontType(c));
 const isBasic = (c) => /\bBasic\b/.test(c?.type || '') && /\bLand\b/.test(c?.type || '');
 const anyNumber = (c) => /A deck can have any number of cards named/i.test(c?.text || '');
-const canCommand = (c) => { const t = c?.type || ''; return /can be your commander/i.test(c?.text || '') || (/\bLegendary\b/.test(t) && (/\bCreature\b/.test(t) || (/\b(Vehicle|Spacecraft)\b/.test(t) && !!c.pt))); };
 const WUBRG = ['W', 'U', 'B', 'R', 'G'];
 function pipCounts(cost = '') {
   const out = {};
@@ -359,15 +359,15 @@ async function replaceList(r) {
   d.main = r.main.map((e) => ({ ...e }));
   d.sideboard = (r.sideboard || []).map((e) => ({ ...e }));
   if (/^Untitled deck$/.test(d.name) && r.name) d.name = r.name;
-  await loadCards([...d.main, ...d.sideboard].map((e) => e.card).concat(d.commander ? [d.commander] : []));
+  await loadCards([...d.main, ...d.sideboard].map((e) => e.card).concat([d.commander, d.partner].filter(Boolean)));
   markDirty(); renderBuilderChrome(); renderDeckList(); search();
-  ctx.toast(`List replaced: ${d.main.reduce((s, e) => s + e.qty, 0) + (d.commander ? 1 : 0)} cards. Save to keep it.`, 'ok');
+  ctx.toast(`List replaced: ${d.main.reduce((s, e) => s + e.qty, 0) + (d.commander ? 1 : 0) + (d.partner ? 1 : 0)} cards. Save to keep it.`, 'ok');
 }
 
 function deckText(deck) {
   const nm = (e) => known.get(e.card)?.name || e.name || e.card;
   const lines = [];
-  if (deck.commander) lines.push('Commander', `1 ${nm({ card: deck.commander })}`, '');
+  if (deck.commander) lines.push('Commander', ...[deck.commander, deck.partner].filter(Boolean).map((card) => `1 ${nm({ card })}`), '');
   lines.push('Deck', ...deck.main.map((e) => `${e.qty} ${nm(e)}`));
   if (deck.sideboard?.length) lines.push('', 'Sideboard', ...deck.sideboard.map((e) => `${e.qty} ${nm(e)}`));
   return lines.join('\n');
@@ -386,7 +386,7 @@ function exportDialog() {
 }
 
 // ================================================================ builder
-const B = { id: null, deck: null, mine: true, owner: null, dirty: false, check: null, played: null, q: '', colours: new Set(), type: null, mv: null, cmdOnly: false, results: [] };
+const B = { id: null, deck: null, mine: true, owner: null, dirty: false, check: null, played: null, q: '', colours: new Set(), type: null, mv: null, cmdOnly: false, pairing: false, results: [] };
 const blankDeck = () => ({ name: 'Untitled deck', format: 'constructed', commander: null, main: [], sideboard: [], tags: [] });
 
 function buildBuilder() {
@@ -440,7 +440,7 @@ function buildBuilder() {
   $('bName').oninput = () => { B.deck.name = $('bName').value; markDirty(); };
   $('bFormat').onchange = () => {
     B.deck.format = $('bFormat').value;
-    if (B.deck.format !== 'commander' && B.deck.commander) { B.deck.main.unshift({ card: B.deck.commander, qty: 1, name: known.get(B.deck.commander)?.name }); B.deck.commander = null; }
+    if (B.deck.format !== 'commander' && B.deck.commander) { for (const r of [B.deck.partner, B.deck.commander].filter(Boolean)) B.deck.main.unshift({ card: r, qty: 1, name: known.get(r)?.name }); B.deck.commander = null; B.deck.partner = null; }
     markDirty(); renderBuilderChrome(); renderDeckList(); search();
   };
   $('bNew').onclick = () => leaveBuilder(() => openBuilder(null));
@@ -504,7 +504,7 @@ export async function openBuilder(id) {
   }
   renderBuilderChrome();
   $('bList').innerHTML = `<div class="loading" style="height:200px"><span class="spin"></span></div>`;
-  await loadCards([...B.deck.main.map((e) => e.card), ...B.deck.sideboard.map((e) => e.card), B.deck.commander].filter(Boolean));
+  await loadCards([...B.deck.main.map((e) => e.card), ...B.deck.sideboard.map((e) => e.card), B.deck.commander, B.deck.partner].filter(Boolean));
   renderDeckList();
   search();
   if (!id) setTimeout(() => $('bq').focus(), 50);
@@ -553,9 +553,20 @@ async function leaveBuilder(next) {
 }
 
 // ---------------------------------------------------------------- search
+// "Find a second commander": only cards that may command beside the one chosen, whatever their colours.
+const pairingUp = () => B.pairing && B.deck.format === 'commander' && !B.deck.partner && wantsPartner(known.get(B.deck.commander));
+function pairQuery(c) {
+  const p = pairing(c)[0];
+  if (!p) return /\bDoctor\b/.test(c.type) ? 'o:"doctor\'s companion"' : '';
+  if (p.kind === 'with') return `"${p.name}"`;
+  if (p.kind === 'background') return 't:background';
+  if (p.kind === 'doctor') return 't:"time lord doctor"';
+  return `is:commander o:"${p.kind === 'partner' ? 'partner' : p.kind.slice(8)}"`;
+}
 function buildQuery() {
   const parts = [$('bq').value.trim()];
   const cmd = B.deck.format === 'commander' ? known.get(B.deck.commander) : null;
+  const identity = [...new Set([...(cmd?.identity || []), ...(known.get(B.deck.partner)?.identity || [])])];
   if (B.colours.size) {
     const cols = [...B.colours].filter((c) => c !== 'C').join('').toLowerCase();
     parts.push(cols ? `id<=${cols}` : 'c:c');
@@ -564,8 +575,9 @@ function buildQuery() {
   if (B.type) parts.push(`t:${B.type.toLowerCase()}`);
   if (B.mv) parts.push(B.mv.endsWith('+') ? `mv>=${parseInt(B.mv, 10)}` : `mv=${B.mv}`);
   if (B.deck.format === 'commander') {
-    if (B.cmdOnly) parts.push('is:commander');
-    else if (cmd) parts.push(`id<=${(cmd.identity || []).join('').toLowerCase() || 'c'}`);
+    if (pairingUp()) parts.push(pairQuery(cmd));
+    else if (B.cmdOnly) parts.push('is:commander');
+    else if (cmd) parts.push(`id<=${identity.join('').toLowerCase() || 'c'}`);
   }
   return parts.filter(Boolean).join(' ');
 }
@@ -580,7 +592,7 @@ async function search() {
   cmdChip.classList.toggle('on', B.cmdOnly); cmdChip.setAttribute('aria-pressed', String(B.cmdOnly));
   const q = buildQuery();
   const box = $('bResults');
-  const typed = $('bq').value.trim() || B.colours.size || B.type || B.mv || B.cmdOnly;
+  const typed = $('bq').value.trim() || B.colours.size || B.type || B.mv || B.cmdOnly || pairingUp();
   if (!typed) {
     const ex = ['t:creature c:g mv<=2', 'o:"draw a card" c:u', 't:instant c:r', B.deck.format === 'commander' ? 'is:commander c:wb' : 'k:flying c:w', 't:land o:"add {"'];
     box.innerHTML = `<div class="hint empty" style="padding:70px 20px">${icon('search')}<span style="font-size:19px;color:var(--text-2)">Search every card</span><span>Type a name, use the chips above, or try one of these:</span><div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;font-style:normal">${ex.map((x) => `<button class="chip" data-ex="${esc(x)}"><code>${esc(x)}</code></button>`).join('')}</div></div>`;
@@ -593,6 +605,7 @@ async function search() {
   try { res = await ctx.api(`/api/cards?q=${encodeURIComponent(q)}&limit=90`); } catch (e) { box.innerHTML = `<div class="hint empty">${esc(e.message)}</div>`; return; }
   if (seq !== searchSeq) return;
   B.results = res.cards.map(remember);
+  if (pairingUp()) B.results = B.results.filter((c) => canPair(known.get(B.deck.commander), c));
   if (!res.count) { box.innerHTML = `<div class="hint empty">No card data yet: the host needs to update it from the tavern.</div>`; return; }
   if (!B.results.length) { box.innerHTML = `<div class="hint empty" style="padding:60px 20px">${icon('search')}<span>No cards match <code style="color:var(--brass-hi)">${esc(q)}</code></span></div>`; return; }
   renderResults();
@@ -602,7 +615,8 @@ function renderResults() {
   const box = $('bResults');
   const counts = new Map(B.deck.main.map((e) => [e.card, e.qty]));
   const side = new Map(B.deck.sideboard.map((e) => [e.card, e.qty]));
-  if (B.deck.commander) counts.set(B.deck.commander, (counts.get(B.deck.commander) || 0) + 1);
+  for (const r of [B.deck.commander, B.deck.partner]) if (r) counts.set(r, (counts.get(r) || 0) + 1);
+  const lead = known.get(B.deck.commander);
   const frag = document.createDocumentFragment();
   const isCmd = B.deck.format === 'commander';
   for (const c of B.results) {
@@ -613,9 +627,9 @@ function renderResults() {
     el.style.setProperty('--w', 'var(--res-w)');
     wrap.append(el);
     const n = counts.get(c.id), sb = side.get(c.id);
-    if (n || sb) wrap.insertAdjacentHTML('beforeend', `<span class="in-deck${n ? '' : ' side-only'}" title="${[n && `${n} in the deck`, sb && `${sb} in the sideboard`].filter(Boolean).join(', ')}">${c.id === B.deck.commander ? icon('crown') : n || ''}${sb ? `<small>+${sb}</small>` : ''}</span>`);
-    wrap.insertAdjacentHTML('beforeend', `<div class="r-actions"><button class="btn sm primary" data-add aria-label="Add ${esc(c.name)} to the deck">${icon('plus')}Add</button>${isCmd ? (canCommand(c) ? `<button class="btn sm" data-cmd aria-label="Make ${esc(c.name)} the commander">${icon('crown')}Commander</button>` : '') : `<button class="btn sm" data-side aria-label="Add ${esc(c.name)} to the sideboard" title="Add to the sideboard">${icon('swap')}Side</button>`}</div>`);
-    wrap.onclick = (e) => { hideHover(); if (e.target.closest('[data-cmd]')) setCommander(c); else if (e.target.closest('[data-side]')) add(c, 1, 'side'); else add(c); };
+    if (n || sb) wrap.insertAdjacentHTML('beforeend', `<span class="in-deck${n ? '' : ' side-only'}" title="${[n && `${n} in the deck`, sb && `${sb} in the sideboard`].filter(Boolean).join(', ')}">${c.id === B.deck.commander || c.id === B.deck.partner ? icon('crown') : n || ''}${sb ? `<small>+${sb}</small>` : ''}</span>`);
+    wrap.insertAdjacentHTML('beforeend', `<div class="r-actions"><button class="btn sm primary" data-add aria-label="Add ${esc(c.name)} to the deck">${icon('plus')}Add</button>${isCmd ? (lead && !B.deck.partner && canPair(lead, c) ? `<button class="btn sm" data-partner aria-label="Make ${esc(c.name)} the second commander" title="Commands the deck together with ${esc(lead.name)}">${icon('crown')}Partner</button>` : canCommand(c) ? `<button class="btn sm" data-cmd aria-label="Make ${esc(c.name)} the commander">${icon('crown')}Commander</button>` : '') : `<button class="btn sm" data-side aria-label="Add ${esc(c.name)} to the sideboard" title="Add to the sideboard">${icon('swap')}Side</button>`}</div>`);
+    wrap.onclick = (e) => { hideHover(); if (e.target.closest('[data-cmd]')) setCommander(c); else if (e.target.closest('[data-partner]')) setPartner(c); else if (e.target.closest('[data-side]')) add(c, 1, 'side'); else add(c); };
     wrap.onmouseenter = () => hoverCard(wrap, c.id);
     wrap.onmouseleave = hideHover;
     frag.append(wrap);
@@ -630,14 +644,14 @@ function maxCopies(c) {
   return B.deck.format === 'commander' ? 1 : 4;
 }
 const listOf = (zone) => (zone === 'side' ? B.deck.sideboard : B.deck.main);
-const copiesOf = (ref) => [...B.deck.main, ...B.deck.sideboard].filter((e) => e.card === ref).reduce((s, e) => s + e.qty, 0) + (B.deck.commander === ref ? 1 : 0);
+const copiesOf = (ref) => [...B.deck.main, ...B.deck.sideboard].filter((e) => e.card === ref).reduce((s, e) => s + e.qty, 0) + (B.deck.commander === ref ? 1 : 0) + (B.deck.partner === ref ? 1 : 0);
 function limitToast(c, max) {
   ctx.toast(max === 1 ? `Commander decks are singleton: one ${c.name} at most` : `At most ${max} copies of ${c.name}, counting the sideboard`, 'error');
 }
 function add(c, n = 1, zone = 'main') {
   if (!B.mine && !ctx.ME.player) return;
   const d = B.deck;
-  if (d.commander === c.id) return ctx.toast(`${c.name} is your commander`, 'error');
+  if (d.commander === c.id || d.partner === c.id) return ctx.toast(`${c.name} is your commander`, 'error');
   const max = maxCopies(c);
   if (copiesOf(c.id) + n > max) return limitToast(c, max);
   const list = listOf(zone);
@@ -672,11 +686,25 @@ function setCommander(c) {
   const d = B.deck;
   if (d.commander && d.commander !== c.id) ctx.toast(`${known.get(d.commander)?.name || 'The old commander'} moved to the deck`);
   if (d.commander && d.commander !== c.id) d.main.push({ card: d.commander, qty: 1, name: known.get(d.commander)?.name });
+  if (d.partner === c.id) d.partner = null;
+  // the second commander stays only where it still fits the new one
+  if (d.partner && !canPair(c, known.get(d.partner))) { d.main.push({ card: d.partner, qty: 1, name: known.get(d.partner)?.name }); d.partner = null; }
   d.main = d.main.filter((e) => e.card !== c.id);
   d.sideboard = d.sideboard.filter((e) => e.card !== c.id);
   d.commander = c.id;
   known.set(c.id, c);
   if (/^Untitled deck$/.test(d.name)) { d.name = c.name.split(',')[0].split(' // ')[0]; }
+  markDirty(); renderDeckList(); search();
+}
+
+// A second commander, for a pair that may command together (partners.js).
+function setPartner(c) {
+  const d = B.deck;
+  d.main = d.main.filter((e) => e.card !== c.id);
+  d.sideboard = d.sideboard.filter((e) => e.card !== c.id);
+  d.partner = c.id;
+  B.pairing = false;
+  known.set(c.id, c);
   markDirty(); renderDeckList(); search();
 }
 
@@ -687,12 +715,12 @@ function renderDeckList(flash = null, flashZone = 'main') {
   const keepScroll = box.scrollTop;
   const groups = {};
   for (const e of d.main) (groups[typeOf(known.get(e.card))] ||= []).push(e);
-  const total = d.main.reduce((s, e) => s + e.qty, 0) + (d.commander ? 1 : 0);
+  const total = d.main.reduce((s, e) => s + e.qty, 0) + (d.commander ? 1 : 0) + (d.partner ? 1 : 0);
   const sideN = d.sideboard.reduce((s, e) => s + e.qty, 0);
   const cmdFmt = d.format === 'commander';
   const target = cmdFmt ? 100 : 60;
   $('bCount').innerHTML = `<b class="${cmdFmt ? (total === 100 ? 'ok' : total > 100 ? 'over' : '') : total >= 60 ? 'ok' : ''}">${total}</b> / ${target}${cmdFmt ? '' : '+'}`;
-  $('bCount').title = cmdFmt ? 'Commander decks have exactly 100 cards, the commander included' : 'Constructed decks have at least 60 cards';
+  $('bCount').title = cmdFmt ? 'Commander decks have exactly 100 cards, commanders included' : 'Constructed decks have at least 60 cards';
   const line = (e, zone) => {
     const c = known.get(e.card);
     const nm = esc(c?.name || e.name || e.card);
@@ -705,7 +733,10 @@ function renderDeckList(flash = null, flashZone = 'main') {
   };
   const cmd = cmdFmt ? (() => {
     const c = known.get(d.commander);
-    return c ? `<div class="cmd-slot" data-card-ref="${esc(c.id)}"><span class="thumb" style="background-image:url('/art/${encodeURIComponent(c.id)}.jpg')"></span><div style="min-width:0;flex:1"><div class="label">Commander</div><div class="nm">${esc(c.name)}</div><div style="margin-top:5px">${pips(c.identity)}</div></div><button class="icon-btn" data-uncmd title="Move back to the deck" aria-label="Move ${esc(c.name)} back to the deck">${icon('x')}</button></div>`
+    const p2 = known.get(d.partner);
+    const second = d.partner ? `<div class="cmd-slot" data-card-ref="${esc(d.partner)}"><span class="thumb" style="background-image:url('/art/${encodeURIComponent(d.partner)}.jpg')"></span><div style="min-width:0;flex:1"><div class="label">Second commander</div><div class="nm">${esc(p2?.name || d.partner)}</div><div style="margin-top:5px">${pips(p2?.identity || [])}</div></div><button class="icon-btn" data-unpartner title="Move back to the deck" aria-label="Move ${esc(p2?.name || 'the second commander')} back to the deck">${icon('x')}</button></div>`
+      : c && wantsPartner(c) ? `<button type="button" class="btn sm ghost cmd-find${B.pairing ? ' on' : ''}" data-findpair aria-pressed="${B.pairing}">${icon('crown')}${B.pairing ? 'Showing cards that can join it' : 'Find a second commander'}</button>` : '';
+    return c ? `<div class="cmd-slot" data-card-ref="${esc(c.id)}"><span class="thumb" style="background-image:url('/art/${encodeURIComponent(c.id)}.jpg')"></span><div style="min-width:0;flex:1"><div class="label">Commander</div><div class="nm">${esc(c.name)}</div><div style="margin-top:5px">${pips(c.identity)}</div></div><button class="icon-btn" data-uncmd title="Move back to the deck" aria-label="Move ${esc(c.name)} back to the deck">${icon('x')}</button></div>` + second
       : `<div class="cmd-slot empty-slot">${icon('crown')}<span>No commander yet. Find a legendary creature and press <b>Commander</b> on it, or use the <b>Commanders</b> filter.</span></div>`;
   })() : '';
   const sorted = (l) => l.slice().sort((a, b) => (known.get(a.card)?.mv ?? 99) - (known.get(b.card)?.mv ?? 99) || (known.get(a.card)?.name || a.name || '').localeCompare(known.get(b.card)?.name || b.name || ''));
@@ -721,7 +752,12 @@ function renderDeckList(flash = null, flashZone = 'main') {
   }
   for (const n of box.querySelectorAll('[data-card-ref]')) { n.onmouseenter = () => hoverCard(n, n.dataset.cardRef, 'left'); n.onmouseleave = hideHover; }
   const un = box.querySelector('[data-uncmd]');
-  if (un) un.onclick = () => { d.main.push({ card: d.commander, qty: 1, name: known.get(d.commander)?.name }); d.commander = null; markDirty(); renderDeckList(); search(); };
+  const find = box.querySelector('[data-findpair]');
+  if (find) find.onclick = () => { B.pairing = !B.pairing; renderDeckList(); search(); };
+  const un2 = box.querySelector('[data-unpartner]');
+  if (un2) un2.onclick = () => { d.main.push({ card: d.partner, qty: 1, name: known.get(d.partner)?.name }); d.partner = null; markDirty(); renderDeckList(); search(); };
+  // the first commander goes back to the deck: the second takes its place
+  if (un) un.onclick = () => { d.main.push({ card: d.commander, qty: 1, name: known.get(d.commander)?.name }); d.commander = d.partner || null; d.partner = null; markDirty(); renderDeckList(); search(); };
   if (flash) { const el = box.querySelector(`[data-line="${CSS.escape(flash)}"][data-zone="${flashZone}"]`); if (el) { el.scrollIntoView({ block: 'nearest' }); el.animate?.([{ background: 'rgba(200,163,90,.25)' }, { background: 'transparent' }], { duration: 700 }); } }
   renderStats();
 }
@@ -733,14 +769,14 @@ function scheduleCheck() { clearTimeout(checkTimer); checkTimer = setTimeout(run
 async function runCheck() {
   const d = B.deck;
   try {
-    B.check = await ctx.api(`/api/decks/check?mode=${d.format === 'commander' ? 'commander' : '1v1'}`, { method: 'POST', body: JSON.stringify({ format: d.format, commander: d.commander, main: d.main, sideboard: d.sideboard }) });
+    B.check = await ctx.api(`/api/decks/check?mode=${d.format === 'commander' ? 'commander' : '1v1'}`, { method: 'POST', body: JSON.stringify({ format: d.format, commander: d.commander, partner: d.partner, main: d.main, sideboard: d.sideboard }) });
   } catch (e) { B.check = { ok: false, errors: [e.message], warnings: [] }; }
   renderStats();
 }
 
 function renderStats() {
   const d = B.deck;
-  const entries = [...d.main, ...(d.commander ? [{ card: d.commander, qty: 1 }] : [])];
+  const entries = [...d.main, ...[d.commander, d.partner].filter(Boolean).map((card) => ({ card, qty: 1 }))];
   const total = entries.reduce((s, e) => s + e.qty, 0);
   const curve = Array.from({ length: 8 }, () => ({ cre: 0, other: 0 }));
   let lands = 0, creatures = 0, spells = 0, mvSum = 0, mvN = 0, full = 0, partial = 0;
@@ -1036,7 +1072,7 @@ function renderSample() {
   q('sStats').innerHTML = [
     ['Hand', SH.hand.length], ['Lands', lands], ['Library', SH.library.length], ['Drawn', SH.drawn],
     SH.mulls ? [SH.mulls === 1 ? 'Mulligan' : 'Mulligans', SH.mulls] : null, SH.graveyard.length ? ['Graveyard', SH.graveyard.length] : null,
-  ].filter(Boolean).map(([k, v]) => `<span><b class="num">${v}</b>${k}</span>`).join('') + (cmd ? `<span class="sample-cmd" data-card-ref="${esc(cmd.id)}" title="Your commander waits in the command zone">${icon('crown')}${esc(cmd.name)}</span>` : '');
+  ].filter(Boolean).map(([k, v]) => `<span><b class="num">${v}</b>${k}</span>`).join('') + (cmd ? `<span class="sample-cmd" data-card-ref="${esc(cmd.id)}" title="Your commander waits in the command zone">${icon('crown')}${esc([cmd, known.get(B.deck.partner)].filter(Boolean).map((c) => c.name).join(' and '))}</span>` : '');
   const note = q('sNote');
   note.hidden = !SH.toBottom;
   note.innerHTML = SH.toBottom ? `${icon('swap')}<span>London mulligan: click <b>${SH.toBottom}</b> card${SH.toBottom === 1 ? '' : 's'} to put on the bottom of your library.</span>` : '';

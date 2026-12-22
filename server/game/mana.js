@@ -568,7 +568,18 @@ const leastWanted = (colors, demand) => [...colors].sort((a, b) => (demand[a] ||
 
 // ---------- game-aware ----------
 // Commander tax for casting this object now.
-export const taxFor = (game, o) => (o.zone === 'command' && o.isCommander ? 2 * (game.playerById(o.owner)?.commanderCasts || 0) : 0);
+// Tax is counted for each commander by itself (rule 903.8). p.commanderCasts is every cast from the command zone; with two
+// commanders p.commanderTax says whose they were ({ commanderId: n }), and is null with one.
+export const castsOf = (game, o) => { const p = game.playerById(o?.owner); return (p?.commanderTax ? p.commanderTax[o.commanderId] : p?.commanderCasts) || 0; };
+export const taxFor = (game, o) => (o.zone === 'command' && o.isCommander ? 2 * castsOf(game, o) : 0);
+// A commander was cast from the command zone: count it and say what it costs next time.
+export function countCommanderCast(game, obj, by) {
+  const p = game.playerById(obj.owner);
+  p.commanderCasts += 1;
+  if (p.commanderTax) p.commanderTax[obj.commanderId] = (p.commanderTax[obj.commanderId] || 0) + 1;
+  const n = castsOf(game, obj);
+  game.emit('commanderCast', { pid: p.id, uid: obj.uid, casts: n, text: `${p.name} has cast ${p.commanderTax ? game.cardName(obj) : 'their commander'} ${n === 1 ? 'once' : `${n} times`} (tax now {${2 * n}}).` }, { by });
+}
 
 // Coloured pips the player's other cards in hand and command zone still want.
 function demandFor(game, pid, exceptUid) {

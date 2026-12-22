@@ -44,7 +44,7 @@ const MANA = () => ({ W: 0, U: 0, B: 0, R: 0, G: 0, C: 0 });
 
 // Fields a player gets for a game, reset at every start (and rematch).
 const freshPlayerState = (life) => ({
-  life, poison: 0, commanderDamage: {}, counters: {}, manaPool: MANA(), landsPlayed: 0, extraLandsThisTurn: 0, commanderCasts: 0,
+  life, poison: 0, commanderDamage: {}, counters: {}, manaPool: MANA(), landsPlayed: 0, extraLandsThisTurn: 0, commanderCasts: 0, commanderTax: null,
   mulligans: 0, kept: false, toBottom: 0, lost: false, emblems: [] /* { from, text, static } */, conceded: false, drewFromEmpty: false, peek: null,
   lossReason: null /* why they are out: 'concede' | 'left' */, lossHint: null /* the loss last announced (view.js lossReasons) */,
 });
@@ -269,6 +269,7 @@ export class Game {
     // the sideboard: the cards "you own from outside the game" (Vivien, Arkbow Ranger −5); none in Commander
     if (!this.mode.commander) { p.sideboard = []; for (const e of deck.sideboard || []) { if (e.name) this.cardNames[e.card] = e.name; for (let i = 0; i < e.qty; i++) p.sideboard.push(e.card); } }
     if (!this.mode.commander) return;
+    if (deck.commander && deck.partner) p.commanderTax = {}; // two commanders: a tax each (mana.js castsOf)
     [deck.commander, deck.partner].filter(Boolean).forEach((card, i) => {
       const o = newObject(this, { card, owner: p.id, zone: 'command', isCommander: true, commanderId: `cmd-${p.id}-${i}` });
       zoneList(this, 'command', p.id).push(o.uid);

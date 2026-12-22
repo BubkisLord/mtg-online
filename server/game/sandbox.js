@@ -7,7 +7,7 @@ import { ZONES, isHiddenZone, zoneList, newObject, moveObject, drawCards, shuffl
 import { afterBlocks, nextStep, endTurn, playerLeaves, isAway, AWAY_MS, untapPermanents, discardToHandSize } from './turns.js';
 import { maybeBeginPlay } from './mulligan.js';
 import { COMBAT } from './combat.js';
-import { castFaces, isLandType, isPermanentType, paymentFor, applyPayment, costText, manaSources, timingProblem, landProblem, landPlayFrom, altCostsFor, painOf, kickerOf, kickedCost, helpAvailable, helpFrom, reboundNow, freeFromExile, castFromTopBy } from './mana.js';
+import { castFaces, isLandType, isPermanentType, paymentFor, applyPayment, costText, manaSources, timingProblem, landProblem, landPlayFrom, altCostsFor, painOf, kickerOf, kickedCost, helpAvailable, helpFrom, reboundNow, freeFromExile, castFromTopBy, castsOf, countCommanderCast } from './mana.js';
 import { record, ask, noteCrime } from './triggers.js';
 import { matches, handCardFits, handCardWords, manaValueOf } from './targets-filter.js';
 import { targetName } from './targets.js';
@@ -162,9 +162,7 @@ export const SANDBOX = {
     const enter = to === 'battlefield' ? { payLife: a.payLife === true, color: typeof a.color === 'string' ? a.color.slice(0, 1) : null, type: typeof a.chooseType === 'string' ? a.chooseType : null, copy: typeof a.copy === 'string' ? a.copy.slice(0, 40) : null, protector: typeof a.protector === 'string' ? a.protector.slice(0, 40) : null, chapter: Number.isInteger(a.chapter) ? a.chapter : null } : null;
     const { obj } = moveObject(game, o, to, { index, faceDown: !!a.faceDown, controller, by: p.id, enter });
     if (fromCommand) {
-      const owner = game.playerById(o.owner);
-      owner.commanderCasts += 1;
-      game.emit('commanderCast', { pid: owner.id, uid: obj.uid, casts: owner.commanderCasts, text: `${owner.name} has cast their commander ${owner.commanderCasts === 1 ? 'once' : `${owner.commanderCasts} times`} (tax now {${2 * owner.commanderCasts}}).` }, { by: p.id });
+      countCommanderCast(game, obj, p.id);
     }
     if (landPlay && obj) {
       game.playerById(obj.controller).landsPlayed += 1;
@@ -494,11 +492,10 @@ export const SANDBOX = {
       if (!obj.token && !faceDownCast) startCascade(game, p, obj, cascadeCount(card) + grantedCascade(game, p, obj, from, face)); // Cascade (cascade.js): a choice that holds the stack
     }
     if (fromCommand) {
-      p.commanderCasts += 1;
-      game.emit('commanderCast', { pid: p.id, uid: obj.uid, casts: p.commanderCasts, text: `${p.name} has cast their commander ${p.commanderCasts === 1 ? 'once' : `${p.commanderCasts} times`} (tax now {${2 * p.commanderCasts}}).` }, { by: p.id });
+      countCommanderCast(game, obj, p.id);
     }
     // Opal Palace: "it enters with a number of additional +1/+1 counters on it equal to the number of times it's been cast from the command zone this game"
-    if (opalSpent && obj?.isCommander && p.commanderCasts) obj.opalCounters = p.commanderCasts;
+    if (opalSpent && obj?.isCommander && castsOf(game, obj)) obj.opalCounters = castsOf(game, obj);
   },
 
   // Tapping your own land (or another mana source, with `mana`) adds its mana to your pool; `mana`

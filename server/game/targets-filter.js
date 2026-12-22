@@ -15,6 +15,7 @@
 //   matches(game, filter, target, ctx) -> boolean
 //     target: an object, or a player id; ctx: { source: uid, controller: pid }
 import { abilityCount } from './abilities.js';
+import { castsOf } from './mana.js';
 import { faceOf, characteristics, KEYWORD_WORDS, devotionTo } from './layers.js';
 
 const COLOR = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' };
@@ -306,6 +307,7 @@ export function countOf(game, spec, ctx = {}) {
   if (spec === 'lastRoll') return game.lastRoll?.result || 0; // "equal to the result" (effects.js rollDie)
   if (spec === 'eventN') return ctx.event?.n || 0; // "that many": the trigger's count (cards discarded)
   if (spec === 'cardsDrawnThisTurn') return game.turn?.drawn?.[ctx.controller] || 0; // "for each card you've drawn this turn" (Niko Aris)
+  if (spec === 'castCommanderCasts') { const o = game.objects.get(ctx.event?.uid); return o?.isCommander ? castsOf(game, o) : game.playerById(ctx.controller)?.commanderCasts || 0; } // Study Hall: the commander just cast, not both partners
   if (spec === 'commanderCasts') return game.playerById(ctx.controller)?.commanderCasts || 0; // "the number of times it's been cast from the command zone"
   // "a card for each tapped creature target player controls" (Tamiyo, the Moon Sage)
   if (spec === 'targetPlayerTappedCreatures') { const t = (ctx.targets || []).find((x) => typeof x === 'string' && game.playerById(x)); return t ? game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => o.controller === t && o.tapped && live(game, o).creature).length : 0; }

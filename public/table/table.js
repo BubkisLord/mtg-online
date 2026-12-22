@@ -742,11 +742,16 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     p.classList.toggle('is-empty', n === 0);
     p.querySelector('.tb-pile-n').textContent = n;
     let tax = '';
-    if (zone === 'command' && pl?.commanderCasts) tax = ` · tax +${pl.commanderCasts * 2}`;
+    let taxes = ''; // two commanders: a tax each, in the order they sit in the zone
+    if (zone === 'command' && pl?.commanderTax) {
+      const here = uids.map((u) => ctx.state.objects[u]).filter((o) => o?.isCommander);
+      const by = here.map((o) => [cardName(cardOf(ctx.state, o)), 2 * (pl.commanderTax[o.commanderId] || 0)]);
+      if (by.some(([, n]) => n)) { taxes = by.map(([, n]) => `+${n}`).join(' / '); tax = ` · tax: ${by.map(([nm, n]) => `${nm} +${n}`).join(', ')}`; }
+    } else if (zone === 'command' && pl?.commanderCasts) { taxes = `+${pl.commanderCasts * 2}`; tax = ` · tax ${taxes}`; }
     const whose = pid === ctx.me ? '' : `${ctx.state.players.find((x) => x.id === pid)?.name || 'Their'}’s `;
     p.title = `${whose}${whose ? PILE_LABEL[zone].toLowerCase() : PILE_LABEL[zone]}: ${plural(n, 'card')}${tax}${pid === ctx.me ? (zone === 'library' ? ' · click for draw, mill, scry…' : ' · click to open, drag the top card out') : zone === 'library' ? '' : ' · click to open; right-click a card to play it if a card lets you'}`;
     p.classList.toggle('taxed', !!tax);
-    p.dataset.tax = tax ? `+${pl.commanderCasts * 2}` : '';
+    p.dataset.tax = taxes;
     p.hidden = zone === 'command' && !isCommander();
     // another player's exile stays in view even when empty, so there is always somewhere to look (and click)
     if (p.classList.contains('mini') && zone === 'command') p.hidden = n === 0 && !isCommander();

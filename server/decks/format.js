@@ -1,12 +1,13 @@
 // The deck JSON format (data/decks/<id>.json) and the per-mode legality checks.
 //   { schema: 1, id, name, owner, format: 'constructed'|'commander', version,
-//     commander: null | card ref, partner?: card ref (sandbox only),
+//     commander: null | card ref, partner?: card ref (a second commander: public/partners.js),
 //     main: [{ card, qty, name }], sideboard: [...], tags: [], source: 'built'|'generated'|'imported',
 //     cosmetics?: { sleeve, art: { oracleId: printId } }, updatedAt }
 // A card ref is a Scryfall oracle id, or "set-id/card-id" for a custom card. `name` is kept beside
 // each ref so the file stays readable and diffable.
 
 import { sleeveOk } from '../../public/sleeves.js';
+import { canCommand, canPair } from '../../public/partners.js';
 
 export const DECK_SCHEMA = 1;
 export class DeckError extends Error {}
@@ -81,14 +82,6 @@ export function cleanCosmetics(c) {
 const count = (list) => list.reduce((s, e) => s + e.qty, 0);
 const isBasic = (c) => /\bBasic\b/.test(c?.type || '') && /\bLand\b/.test(c?.type || '');
 const anyNumber = (c) => /A deck can have any number of cards named/i.test(c?.text || '');
-// a legendary creature, a legendary Vehicle or Spacecraft with P/T (rule 903.3, 2025), or "can be your commander"
-const canCommand = (c) => {
-  const t = c?.type || '';
-  if (/can be your commander/i.test(c?.text || '')) return true;
-  if (!/\bLegendary\b/.test(t)) return false;
-  return /\bCreature\b/.test(t) || (/\b(Vehicle|Spacecraft)\b/.test(t) && !!c.pt);
-};
-
 // Legality for a mode (from game/engine.js MODES). db: { get(ref) }. Returns { ok, errors, warnings }.
 export function checkDeck(deck, mode, db) {
   const errors = [], warnings = [];
@@ -107,8 +100,11 @@ export function checkDeck(deck, mode, db) {
   if (mode.commander) {
     const cmd = db.get(deck.commander);
     if (!deck.commander) errors.push('Pick a commander');
-    else if (cmd && !canCommand(cmd)) errors.push(`${cmd.name} can't be a commander`);
-    if (deck.partner) warnings.push('Partner commanders are sandbox-only for now');
+    const second = deck.partner && db.get(deck.partner);
+    // A Background only commands beside a "Choose a Background" creature, in either place.
+    const pair = cmd && second && canPair(cmd, second);
+    if (deck.commander && cmd && !canCommand(cmd) && !pair) errors.push(`${cmd.name} can't be a commander`);
+    if (cmd && second && !pair) errors.push(`${cmd.name} and ${second.name} can't be commanders together: each needs a partner ability that fits the other`);
     const identity = new Set([...(cmd?.identity || []), ...(db.get(deck.partner)?.identity || [])]);
     for (const e of deck.main) {
       const c = db.get(e.card);
