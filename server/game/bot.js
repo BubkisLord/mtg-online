@@ -184,9 +184,18 @@ export function hopeless(game, st, pid) {
   })());
 }
 
+// The options in one graveyard ("… from a single graveyard"): an opponent's before the bot's own, and the one with most of them.
+function oneYardOf(st, pid, options) {
+  const by = {};
+  for (const o of options) (by[st.objects[o.value]?.owner] ||= []).push(o);
+  return Object.entries(by).sort(([p, x], [q, y]) => (p === pid) - (q === pid) || y.length - x.length)[0]?.[1] || [];
+}
+
 export function decide(game, pid, rng = Math.random) {
   const st = game.stateFor(pid);
   for (const f of Object.values(st.mana?.castable || {}).flat()) if (f.dear) for (const t of [f.targets, ...(f.modes || []).map((m) => m.targets)]) if (t?.legal) t.legal = t.legal.filter((u) => !f.dear.includes(u));
+  for (const f of Object.values(st.mana?.castable || {}).flat()) for (const t of [f.targets, ...(f.modes || []).map((m) => m.targets)]) if (t?.sameOwner) t.legal = oneYardOf(st, pid, t.legal.map((value) => ({ value }))).map((o) => o.value);
+  for (const ab of Object.values(st.mana?.abilities || {}).flat()) if (ab.aim?.min > 1 || ab.aim?.x) ab.ok = false; // it aims an ability at one thing at most
   P = profileOf(game, pid);
   ROLL = dice(game, pid);
   fodderFrom = fodderPicker(st, pid);
@@ -221,6 +230,7 @@ export function decide(game, pid, rng = Math.random) {
   const ch = st.choice;
   if (ch?.mine) {
     if (ch.kind === 'commander') return { type: 'choose', id: ch.id, values: ['command'] };
+    if (ch.sameOwner) { const from = oneYardOf(st, pid, ch.options); return { type: 'choose', id: ch.id, values: ((ch.min ?? 1) === 0 && st.objects[from[0]?.value]?.owner === pid ? [] : from.slice(0, ch.max ?? 1)).map((o) => o.value) }; }
     const ownerOf = (v) => st.objects[v]?.controller ?? (st.players.some((p) => p.id === v) ? v : null);
     const mineFirst = (ch.min ?? 1) === 0 || ch.kind === 'legend';
     const rank = (v) => (st.objects[v] ? (st.objects[v].controller === pid ? worth(st, st.objects[v]) : aim(st.objects[v])) : st.players.some((p) => p.id === v && v !== pid) ? threat(st, pid, st.players.find((p) => p.id === v), mem) : 0);

@@ -19,7 +19,7 @@ import { GameError } from './errors.js';
 import { moveObject, newObject, removeObject, zoneList, searchPut, graveyardPut, exileCountered } from './zones.js';
 import { runEffect, EFFECTS, regenStops, orHand } from './effects.js';
 import { characteristics, scriptOf, lostAbilities, faceOf, hasKeyword, allStatics, ringBearerOf, withStaticsMemo, devotionTo } from './layers.js';
-import { legalTargets, targetCount, targetName, targetWord, pickTargets, slotTargets, canTarget } from './targets.js';
+import { legalTargets, targetCount, xTargets, oneYard, targetName, targetWord, pickTargets, slotTargets, canTarget } from './targets.js';
 import { matches, countOf, handCardFits, withAmounts, manaValueOf } from './targets-filter.js';
 import { putCounters } from './counters.js';
 import { KEYWORDS } from '../cards/keywords.js';
@@ -762,7 +762,7 @@ function place(game, t) {
     pid: t.controller, kind: 'trigger', source: t.source, // the table draws its aiming arrow from it
     prompt: `${name}: ${def.text || 'choose'}${optional ? ' (or choose none)' : ''}`,
     options: legal.map((v) => ({ value: v, label: targetName(game, v), card: game.objects.get(v)?.card })),
-    min: optional ? 0 : min, max: Math.max(1, max),
+    min: optional ? 0 : min, max: Math.max(1, max), ...(def.sameOwner && { sameOwner: true }),
     resume: { trigger: { ...t, event: slimEvent(t.event) } },
   });
   return false;
@@ -809,6 +809,7 @@ export function choose(game, p, a, { resolveTop, cascade, cast }) {
   const values = Array.isArray(a.values) ? a.values : [];
   if (new Set(values).size !== values.length || values.some((v) => !c.options.some((o) => o.value === v && !o.disabled))) throw new GameError('Choose from the options given');
   if (values.length < c.min || values.length > c.max) throw new GameError(c.min === c.max ? `Choose ${c.min}` : `Choose ${c.min} to ${c.max}`);
+  if (c.sameOwner && !oneYard(game, c, values)) throw new GameError('Choose cards from one graveyard');
   game.choices = game.choices.filter((x) => x !== c);
   if (c.kind === 'trigger') {
     const t = c.resume.trigger;
@@ -1316,7 +1317,7 @@ export function abilitiesFor(game, pid) {
       const crew = ab.def.crew || ab.def.station ? game.zones.battlefield.map((u) => game.objects.get(u)).filter((x) => crewable(game, x, pid, o)) : null;
       const why2 = why || (sacrifice && sacrifice.length < (ab.def.sacrificeN || 1) ? (ab.def.bounceCost ? 'nothing to return' : 'nothing to sacrifice') : null) || (hand && !hand.length ? 'no card to discard' : null) || (crew && crewPower(game, crew) < (ab.def.crew || 0) ? `not enough power to crew ${ab.def.crew}` : null) || (ab.def.station && !crew.length ? 'no other untapped creature to tap' : null) || (ab.def.tapCost && tapCandidates(game, pid, o, ab.def).length < ab.def.tapCost.n ? `not enough untapped ${ab.def.tapCost.filter.split('.')[0]}s to tap` : null);
       if (ab.def.loyaltyX) maxX = o.counters?.loyalty || 0;
-      return { index: ab.index, text: ab.text, cost: ab.def.cost, ...((cost.x || ab.def.loyaltyX) && { hasX: true, maxX }), ...(ab.def.loyalty != null && { loyalty: ab.def.loyaltyX ? '−X' : ab.def.loyalty }), ...(ab.def.manual && { manual: true }), ok: !why2 && !!pay && (!targets || canTarget(game, src, ab.def, pid)), why: why2, targets, upTo: ab.def.upTo ?? null, ...(ab.def.lifeCost != null && { life: lifeCostOf(game, p, ab.def) }), ...(ab.def.removeCounters && { removeCounters: ab.def.removeCounters }), ...(ab.def.from && { from: ab.def.from }), ...(ab.def.speed && { speed: ab.def.speed }), ...(sacrifice && { sacrifice, ...(ab.def.sacrificeN > 1 && { sacrificeN: ab.def.sacrificeN }), ...(ab.def.bounceCost && { bounce: true }) }), ...(hand && { discard: hand }), ...(tapWith && { tapWith: { n: ab.def.tapCost.n, options: tapWith } }),
+      return { index: ab.index, text: ab.text, cost: ab.def.cost, ...((cost.x || ab.def.loyaltyX) && { hasX: true, maxX }), ...(ab.def.loyalty != null && { loyalty: ab.def.loyaltyX ? '−X' : ab.def.loyalty }), ...(ab.def.manual && { manual: true }), ok: !why2 && !!pay && (!targets || canTarget(game, src, ab.def, pid)), why: why2, targets, upTo: ab.def.upTo ?? null, ...(targets && { aim: { min: targetCount(ab.def)[0], max: Math.min(99, targetCount(ab.def)[1]), ...(xTargets(ab.def) && { x: ab.def.count === 'X' ? 'exactly' : 'upTo' }), ...(ab.def.sameOwner && { sameOwner: true }) } }), ...(ab.def.lifeCost != null && { life: lifeCostOf(game, p, ab.def) }), ...(ab.def.removeCounters && { removeCounters: ab.def.removeCounters }), ...(ab.def.from && { from: ab.def.from }), ...(ab.def.speed && { speed: ab.def.speed }), ...(sacrifice && { sacrifice, ...(ab.def.sacrificeN > 1 && { sacrificeN: ab.def.sacrificeN }), ...(ab.def.bounceCost && { bounce: true }) }), ...(hand && { discard: hand }), ...(tapWith && { tapWith: { n: ab.def.tapCost.n, options: tapWith } }),
         ...(crew && { crew: { n: ab.def.crew || 0, ...(ab.def.station && { one: true }), creatures: crew.map((x) => ({ uid: x.uid, power: Math.max(0, characteristics(game, x).power || 0) })) } }) };
     });
   }

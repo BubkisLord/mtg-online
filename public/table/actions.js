@@ -98,7 +98,11 @@ export async function chooseTargets(ctx, title, t, { source = null } = {}) {
   const { legal, min = 1, max = 1 } = t;
   if (legal.length < min) { ctx.ui.toast(`${title}: no legal target`, { kind: 'error' }); return null; }
   if (min === max && legal.length === min) return legal.slice();
-  return ctx.ui.pickOnTable(title, legal.map((u) => ({ value: u, label: targetLabel(ctx.state, u, ctx.me) })), { min, max, source });
+  for (;;) {
+    const picked = await ctx.ui.pickOnTable(title, legal.map((u) => ({ value: u, label: targetLabel(ctx.state, u, ctx.me) })), { min, max, source });
+    if (!picked || !t.sameOwner || new Set(picked.map((u) => ctx.state.objects[u]?.owner)).size < 2) return picked;
+    ctx.ui.toast('Choose cards from one graveyard', { kind: 'error' });
+  }
 }
 
 const escalateText = (e) => (e.mana ? e.mana : e.tap ? 'tap an untapped creature you control' : e.discard ? 'discard a card' : `pay ${e.life} life`);
@@ -341,7 +345,7 @@ export async function activateAbility(ctx, uid, ab) {
     x = Math.max(0, Math.min(ab.maxX, Math.floor(Number(r.x) || 0)));
   }
   const legal = ab.targets && sacrifice ? ab.targets.filter((u) => u !== sacrifice) : ab.targets;
-  const t = ab.targets ? await chooseTargets(ctx, ab.text, { legal, min: ab.upTo != null ? 0 : 1, max: ab.upTo ?? 1 }, { source: uid }) : [];
+  const t = ab.targets ? await chooseTargets(ctx, ab.text, { ...ab.aim, legal, ...(ab.aim?.x && { min: ab.aim.x === 'exactly' ? x ?? 0 : 0, max: x ?? 0 }) }, { source: uid }) : [];
   if (!t) return;
   const pay = await pickPayment(ctx, ab.text, ab.cost, { okLabel: 'Activate' });
   if (pay === null) return;

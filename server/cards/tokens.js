@@ -18,6 +18,15 @@ export const TOKENS = {
     types: 'Token Artifact — Map', text: '{1}, {T}, Sacrifice this token: Target creature you control explores. Activate only as a sorcery.',
     script: { activated: [{ cost: '{1}, {T}, sacrifice', speed: 'sorcery', target: 'creature.you', text: '{1}, {T}, Sacrifice: Target creature you control explores.', do: [{ explore: true }] }] },
   },
+  Lander: {
+    types: 'Token Artifact — Lander', text: '{2}, {T}, Sacrifice this token: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.',
+    script: { activated: [{ cost: '{2}, {T}, sacrifice', text: '{2}, {T}, Sacrifice: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.', do: [{ search: { type: 'Basic Land', to: 'battlefield', tapped: true } }] }] },
+  },
+  // Incubate: comes with N +1/+1 counters; the {2} turns it over (game/effects-more.js)
+  Incubator: {
+    types: 'Token Artifact — Incubator', text: '{2}: Transform this token. (It becomes a 0/0 Phyrexian artifact creature.)',
+    script: { activated: [{ cost: '{2}', text: '{2}: Transform this token.', do: [{ hatch: true }] }] },
+  },
   Blood: {
     types: 'Token Artifact — Blood', text: '{1}, {T}, Discard a card, Sacrifice this token: Draw a card.',
     script: { activated: [{ cost: '{1}, {T}, sacrifice', discardCost: 1, text: '{1}, {T}, Discard a card, Sacrifice: Draw a card.', do: [{ draw: 1 }] }] },

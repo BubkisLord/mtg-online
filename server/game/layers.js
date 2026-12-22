@@ -270,6 +270,7 @@ function compute(game, o) {
   if (o.temp?.creature && !c.creature) { c.creature = true; c.type = c.type.replace(/^((?:Legendary )?(?:Artifact ))?/, (x) => `${x || 'Artifact '}Creature `).replace(/\s+/g, ' '); }
   const onField = o.zone === 'battlefield';
   // "becomes an artifact in addition to its other types" until end of turn (Stone by Sunlight)
+  if (onField && o.temp?.creatureType && c.creature) c.type = `${c.type.split(' — ')[0]} — ${o.temp.creatureType}`; // "becomes the creature type of your choice until end of turn"
   for (const t of (onField && o.temp?.types) || []) if (!new RegExp(`\\b${t}\\b`).test(c.type)) c.type = c.type.replace(/^((?:Legendary |Snow )*)/, `$1${t} `);
   // "Until end of turn, this land becomes a 3/3 red and green Elemental creature with hexproof. It's
   // still a land." (o.temp.animate), and earthbend's lasting 0/0 creature with haste (o.animated)
@@ -421,6 +422,7 @@ export function explainEffects(game, o) {
   if (o.temp?.pt) push({ kind: 'pt', text: `Base power and toughness ${o.temp.pt[0]}/${o.temp.pt[1]}`, until: 'end of turn' });
   const anim = o.temp?.animate || o.animated || o.untilTurn?.find((e) => e.animate)?.animate;
   if (anim) push({ kind: 'type', text: `Is a${anim.pt ? ` ${anim.pt[0]}/${anim.pt[1]}` : ''} creature${anim.keywords?.length ? ` with ${[].concat(anim.keywords).map(keywordWords).join(', ')}` : ''}`, until: o.temp?.animate ? 'end of turn' : o.untilTurn?.find((e) => e.animate) ? next(o.untilTurn.find((e) => e.animate).pid) : null });
+  if (o.temp?.creatureType) push({ kind: 'type', text: `Is a ${o.temp.creatureType}`, until: 'end of turn' });
   if (o.temp?.creature) push({ kind: 'type', text: 'Is an artifact creature', until: 'end of turn' });
   for (const t of o.temp?.types || []) push({ kind: 'type', text: `Is also ${/^[AEIOU]/.test(t) ? 'an' : 'a'} ${t}`, until: 'end of turn' });
   for (const s of statics) {

@@ -1,0 +1,133 @@
+// Effects for the wordings in cards/drafter-more.js. Tests: test/more-wordings.test.js.
+import { EFFECTS, who, objOf } from './effects.js';
+import { moveObject, zoneList, creatureTypesOf, cleanType } from './zones.js';
+import { rand } from './util.js';
+import { matches } from './targets-filter.js';
+import { characteristics, isCreature } from './layers.js';
+import { putCounters } from './counters.js';
+
+const answers = (ctx) => [].concat(ctx.answer ?? []);
+const optionOf = (game, u) => ({ value: u, label: game.cardName(game.objects.get(u)), card: game.objects.get(u).card });
+const COLORS = ['white', 'blue', 'black', 'red', 'green'];
+const scratch = (game, ctx) => game.objects.get(ctx.stackUid)?.resolving;
+const live = (game, u) => { const o = game.objects.get(u); return o?.zone === 'battlefield' ? o : null; };
+const one = (game, ctx, eff) => who(game, ctx, eff?.to || 'self').map((x) => objOf(game, x)).find((o) => o?.zone === 'battlefield') || null;
+
+export const MORE_EFFECTS = {
+  // "… gains protection from the color of your choice until end of turn" { protectColor: true, to }
+  protectColor(game, ctx, _v, eff) {
+    const c = answers(ctx)[0];
+    if (!c) return { wait: { pid: ctx.controller, kind: 'resolve', prompt: `${ctx.name}: protection from which color?`, options: COLORS.map((x) => ({ value: x, label: x[0].toUpperCase() + x.slice(1) })), min: 1, max: 1 } };
+    return COLORS.includes(c) ? EFFECTS.grantKeyword(game, ctx, `protection from ${c}`, eff) : null;
+  },
+  // "… gains your choice of flying or haste until end of turn" { grantOneOf: [words], to }
+  grantOneOf(game, ctx, words, eff) {
+    const w = answers(ctx)[0];
+    if (!w) return { wait: { pid: ctx.controller, kind: 'resolve', prompt: `${ctx.name}: which one?`, options: words.map((x) => ({ value: x, label: x[0].toUpperCase() + x.slice(1) })), min: 1, max: 1 } };
+    return words.includes(w) ? EFFECTS.grantKeyword(game, ctx, w, eff) : null;
+  },
+  // Manifest dread: look at the top two cards, manifest one (face down, a 2/2), the other into your graveyard
+  manifestDread(game, ctx) {
+    const pid = ctx.controller, top = zoneList(game, 'library', pid).slice(0, 2);
+    if (!top.length) return `${game.playerName(pid)} has no cards to manifest`;
+    const u = top.length === 1 ? top[0] : answers(ctx)[0];
+    if (!u) return { wait: { pid, kind: 'resolve', private: true, prompt: `${ctx.name}: manifest one face down, the other goes to your graveyard`, options: top.map((x) => optionOf(game, x)), min: 1, max: 1 } };
+    if (!top.includes(u)) return null;
+    moveObject(game, game.objects.get(u), 'battlefield', { by: null, faceDown: true, controller: pid, quiet: true });
+    for (const x of top) if (x !== u) moveObject(game, game.objects.get(x), 'graveyard', { by: null, quiet: true });
+    return `${game.playerName(pid)} manifested dread`;
+  },
+  // "~ endures N": put N +1/+1 counters on it, or create an N/N white Spirit creature token
+  endure(game, ctx, n, eff) {
+    const o = one(game, ctx, eff), token = () => EFFECTS.createToken(game, ctx, { name: 'Spirit', pt: [n, n], colors: ['W'], types: 'Token Creature — Spirit', keywords: [] }, {});
+    if (!o) return token();
+    const a = answers(ctx)[0];
+    if (!a) return { wait: { pid: ctx.controller, kind: 'resolve', prompt: `${ctx.name} endures ${n}`, options: [{ value: 'counters', label: `${n} +1/+1 counter${n === 1 ? '' : 's'}`, primary: true }, { value: 'token', label: `A ${n}/${n} Spirit` }], min: 1, max: 1 } };
+    if (a === 'token') return token();
+    putCounters(game, o, '+1/+1', n, ctx.controller);
+    return `${game.cardName(o)} got ${n} +1/+1 counter${n === 1 ? '' : 's'}`;
+  },
+  // Incubate N: an Incubator token with N +1/+1 counters and "{2}: Transform this token"
+  incubate(game, ctx, n) {
+    const had = new Set(game.zones.battlefield), said = EFFECTS.createToken(game, ctx, { kind: 'Incubator' }, {});
+    for (const u of game.zones.battlefield) if (!had.has(u) && game.objects.get(u).token?.name === 'Incubator') putCounters(game, game.objects.get(u), '+1/+1', n, ctx.controller);
+    return said && `${said} with ${n} +1/+1 counter${n === 1 ? '' : 's'}`;
+  },
+  hatch(game, ctx) {
+    const o = live(game, ctx.source);
+    if (o?.token?.name !== 'Incubator') return null;
+    o.token = { name: 'Phyrexian Token', types: 'Token Artifact Creature — Phyrexian', pt: [0, 0], colors: [], keywords: [], text: '' };
+    return `the Incubator became a Phyrexian creature`;
+  },
+  // "… unless you return a land you control to its owner's hand" { bounceOwn: { filter, n, not?, what }, mark }
+  bounceOwn(game, ctx, spec, eff) {
+    const fits = game.zones.battlefield.filter((u) => { const o = game.objects.get(u); return o.controller === ctx.controller && matches(game, spec.filter, o, { controller: ctx.controller, source: ctx.source }) && !(spec.not && new RegExp(`\\b${spec.not}\\b`).test(characteristics(game, o).type)); });
+    if (fits.length < spec.n) return null;
+    if (ctx.answer === undefined || ctx.answer === null) return { wait: { pid: ctx.controller, kind: 'resolve', prompt: `${ctx.name}: return ${spec.n === 1 ? `a ${spec.what}` : spec.n} to its owner's hand, or skip to sacrifice it`, options: fits.map((u) => optionOf(game, u)), min: 0, max: spec.n } };
+    const go = answers(ctx).filter((u) => fits.includes(u));
+    if (go.length !== spec.n) return null;
+    const names = go.map((u) => game.cardName(game.objects.get(u)));
+    for (const u of go) moveObject(game, game.objects.get(u), 'hand', { by: ctx.controller, quiet: true });
+    const r = scratch(game, ctx);
+    if (r) (r.marks ||= {})[eff.mark] = true;
+    return `returned ${names.join(' and ')}`;
+  },
+  // "untap it and remove it from combat" (Gustcloak Harrier) { leaveCombat: { untap } }
+  leaveCombat(game, ctx, { untap }, eff) {
+    const o = one(game, ctx, eff);
+    if (!o) return null;
+    if (untap) o.tapped = false;
+    for (const x of game.objects.values()) if (x.blocking === o.uid) x.blocking = null;
+    o.attacking = null; o.attackPerm = null; o.blocking = null; o.blocked = false; o.blockOrder = 0;
+    return `${game.cardName(o)} left combat`;
+  },
+  // "remove a +1/+1 counter from it at end of combat" (Clockwork Beetle)
+  windDown(game, ctx) {
+    if (!live(game, ctx.source)) return null;
+    (game.delayed ||= []).push({ step: 'endCombat', afterTurn: -1, controller: ctx.controller, card: game.objects.get(ctx.source).card, do: [{ loseCounterOn: ctx.source }] });
+    return null;
+  },
+  loseCounterOn(game, ctx, u) {
+    const o = live(game, u);
+    if (!(o?.counters?.['+1/+1'] > 0)) return null;
+    o.counters['+1/+1'] -= 1;
+    if (!o.counters['+1/+1']) delete o.counters['+1/+1'];
+    return `${game.cardName(o)} lost a +1/+1 counter`;
+  },
+  // "it gets +1/+1 until end of turn for each creature blocking it"
+  perBlocker(game, ctx, [p, t], eff) {
+    const o = one(game, ctx, eff), n = o ? game.zones.battlefield.filter((u) => game.objects.get(u).blocking === o.uid).length : 0;
+    return n ? EFFECTS.pump(game, ctx, [p * n, t * n], { to: eff.to || 'self' }) : null;
+  },
+  // "becomes the creature type of your choice until end of turn" (Mistform Dreamer)
+  typeOfChoice(game, ctx, _v, eff) {
+    if (ctx.answer == null) return { wait: { pid: ctx.controller, kind: 'resolve', prompt: `${ctx.name}: which creature type?`, options: creatureTypesOf(game, ctx.controller).slice(0, 12).map((x) => ({ value: x, label: x })), min: 1, max: 1 } };
+    const w = cleanType(answers(ctx)[0]);
+    const os = w ? who(game, ctx, eff.to).map((x) => objOf(game, x)).filter((o) => o?.zone === 'battlefield' && isCreature(game, o)) : [];
+    for (const o of os) o.temp.creatureType = w;
+    return os.length ? `${os.map((o) => game.cardName(o)).join(', ')} became a ${w} until end of turn` : null;
+  },
+  // "Distribute three +1/+1 counters among …": one on each target, then you say where each of the rest goes
+  spreadCounters(game, ctx, n) {
+    const ts = (ctx.targets || []).map((t) => objOf(game, t)).filter((o) => o?.zone === 'battlefield'), r = scratch(game, ctx);
+    if (!ts.length) return null;
+    const share = Object.fromEntries(ts.map((o) => [o.uid, 1])), spare = n - ts.length;
+    if (ts.length === 1) share[ts[0].uid] = n;
+    else if (spare > 0) {
+      const given = r ? (r.spread ||= []) : [];
+      const a = answers(ctx)[0];
+      if (a && share[a]) given.push(a);
+      if (given.length < spare) return { wait: { pid: ctx.controller, kind: 'resolve', prompt: `${ctx.name}: where does ${spare - given.length === 1 ? 'the last counter' : 'the next counter'} go? (each target has one already)`, options: ts.map((o) => optionOf(game, o.uid)), min: 1, max: 1 } };
+      for (const u of given) share[u]++;
+    }
+    for (const o of ts) putCounters(game, o, '+1/+1', share[o.uid], ctx.controller);
+    return ts.map((o) => `${game.cardName(o)} got ${share[o.uid]} +1/+1 counter${share[o.uid] === 1 ? '' : 's'}`).join(', ');
+  },
+  // "Flip a coin": a win marks what follows "If you win the flip" { flipCoin: mark }
+  flipCoin(game, ctx, mark) {
+    const won = rand() < 0.5, r = scratch(game, ctx);
+    if (won && r) (r.marks ||= {})[mark] = true;
+    game.emit('coin', { pid: ctx.controller, text: `${game.playerName(ctx.controller)} flipped a coin for ${ctx.name}: ${won ? 'won' : 'lost'}.` }, { by: null, manual: false });
+    return null;
+  },
+};

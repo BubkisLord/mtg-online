@@ -455,9 +455,14 @@ export function makeUI(ctx) {
     return true;
   }
 
+  // Short notices, one above the other and clear of the turn banner; the same one twice shows once.
+  let notices = null;
   function toast(text, { ms = 2600, kind = '' } = {}) {
-    const t = h(`div.tb-toast${kind ? `.${kind}` : ''}`, { text });
-    layer.append(t);
+    if (!notices?.isConnected) layer.append(notices = h('div.tb-toasts'));
+    for (const old of [...notices.children]) if (old.textContent === text) old.remove();
+    while (notices.children.length > 2) notices.firstChild.remove();
+    const t = h(`div.tb-toast${kind ? `.${kind}` : ''}${String(text).length > 48 ? '.long' : ''}`, { text });
+    notices.append(t);
     setTimeout(() => t.classList.add('out'), ms);
     setTimeout(() => t.remove(), ms + 400);
   }

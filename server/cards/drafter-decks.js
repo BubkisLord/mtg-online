@@ -3,6 +3,7 @@
 // Engine side: game/effects-decks2.js.
 import { sentence, partOf, filterOf, massFilter, countPhrase, conditionOf, targetPhrase, triggerOn, activatedLine, staticLine, SINGULAR } from './drafter.js';
 import { TYPE_WORDS } from './subtypes.js';
+import { sentenceMore, bodyMore } from './drafter-more.js';
 
 const NUMW = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
 const NUM = '(a|an|one|two|three|four|five|six|seven|eight|nine|ten|\\d+)';
@@ -107,7 +108,7 @@ export function deckSentence(s, ctx = {}) {
     const f = massFilter(m[1]), but = m[2].split(/,? and |, /).filter(Boolean).map((w) => (/^[a-z]/.test(w) ? w.replace(/s$/, '') : `non${SINGULAR(w)}`));
     if (f && but.every((w) => w.startsWith('non') || CARD_TYPES.has(w))) return { effects: [{ bounceAll: [f, ...but.map((w) => (w.startsWith('non') ? w : `non${w}`))].join('.') }] };
   }
-  return null;
+  return sentenceMore(s, ctx); // drafter-more.js
 }
 
 // A whole body whose last sentence takes another's place when something holds (Fiery Impulse, Galvanize): "~ deals 2 damage to
@@ -175,7 +176,7 @@ export function deckBody(text, ctx) {
     if (!r || JSON.stringify(r).includes('"self"')) return null; // the source may be gone
     return { do: [{ emblemThisTurn: { text: `${body}.`, triggers: ons.map((o) => ({ ...o, ...r, text: `${cap(m[2])}.` })) } }] };
   }
-  return twoTargets(body, ctx);
+  return bodyMore(text, ctx) || twoTargets(body, ctx);
 }
 
 export function deckTriggerOn(words) {

@@ -84,6 +84,8 @@ export const targetCount = (part, x = null) => {
   if (part.count === 'X') return x == null ? [0, ANY] : [x, x];
   return [part.count || 1, part.count || 1];
 };
+// "… from a single graveyard"
+export const oneYard = (game, part, uids) => !part.sameOwner || new Set(uids.map((u) => game.objects.get(u)?.owner)).size < 2;
 export const xTargets = (part) => part?.count === 'X' || part?.upTo === 'X';
 
 // Two-target parts: the chosen targets put in their slots, in either order -> [first, second?] or null.
@@ -156,7 +158,7 @@ export function pickTargets(game, src, part, wanted, { name = 'It', controller =
   if (wanted.length < min || wanted.length > max) throw new GameError(`${name} takes ${min === max ? min : `${min} to ${max}`} target${max === 1 ? '' : 's'}`);
   for (const t of wanted) if (!legal.includes(t)) throw new GameError(`${name} can't target that`);
   // "up to two target cards from a single graveyard" (Kaya, Orzhov Usurper)
-  if (part.sameOwner && new Set(wanted.map((t) => game.objects.get(t)?.owner)).size > 1) throw new GameError(`${name}'s targets must all come from one graveyard`);
+  if (!oneYard(game, part, wanted)) throw new GameError(`${name}'s targets must all come from one graveyard`);
   // "target artifact, target creature, target enchantment, and target land" (Decimate): one target for each type
   if (part.typeSlots && !fillsSlots(game, wanted, part.typeSlots)) throw new GameError(`${name} needs one target for each of: ${part.typeSlots.join(', ').toLowerCase()}`);
   return [...wanted];

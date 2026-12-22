@@ -19,6 +19,7 @@ export function backupTrigger(card, draft) {
     const s = draft({ ...card, text: other.join('\n') });
     if (!s || s.status !== 'full' || Object.keys(s).some((k) => !EXTRA.has(k))) return null;
     triggers = s.triggers || []; activated = s.activated || [];
+    if (!triggers.length && !activated.length) return null; // a line the rules read from the card's own text (Chomping Kavu's evasion)
     if (triggers.some((t) => ['dies', 'leaves', 'etb', 'castSelf'].includes(t.on) && !t.who) || activated.some((a) => a.from)) return null;
   }
   return { on: 'etb', target: 'creature', text: `Backup ${n}: put ${n === 1 ? 'a +1/+1 counter' : `${n} +1/+1 counters`} on target creature. If that's another creature, it gains this creature's abilities until end of turn.`, do: [{ backup: { n, ...(keywords.length && { keywords }), ...(triggers.length && { triggers }), ...(activated.length && { activated }) } }] };

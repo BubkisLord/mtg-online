@@ -33,6 +33,7 @@ import { ME2_EFFECTS } from './effects-me2.js';
 import { abilityEffects, tokensMade, oneOfEach, spellUncounterable } from './abilities.js';
 import { DECK_EFFECTS } from './effects-decks.js';
 import { DECK2_EFFECTS } from './effects-decks2.js';
+import { MORE_EFFECTS } from './effects-more.js';
 import { TRIGGER_EFFECTS, setEffects } from './effects-triggers.js';
 import { KEYWORD_EFFECTS } from './effects-keywords.js';
 
@@ -64,7 +65,7 @@ export function modesFor(game, o, face, pid) {
     if (!part.target) return { index, text: part.text, ok: true, targets: null };
     const [min, max] = targetCount(part);
     const legal = legalTargets(game, { ...o, controller: pid }, part, pid);
-    return { index, text: part.text, ok: canTarget(game, { ...o, controller: pid }, part, pid), targets: { legal, min, max, spell: String(part.target).startsWith('spell'), ...(xTargets(part) && { x: part.count === 'X' ? 'exactly' : 'upTo' }) } };
+    return { index, text: part.text, ok: canTarget(game, { ...o, controller: pid }, part, pid), targets: { legal, min, max, spell: String(part.target).startsWith('spell'), ...(part.sameOwner && { sameOwner: true }), ...(xTargets(part) && { x: part.count === 'X' ? 'exactly' : 'upTo' }) } };
   });
 }
 
@@ -1566,6 +1567,7 @@ export const EFFECTS = {
       const spell = game.objects.get(uid);
       if (!spell || spell.zone !== 'stack') continue;
       const p = game.playerById(spell.controller);
+      if (typeof cost === 'number') cost = `{${Math.max(0, cost)}}`; // {X}, "{1} for each …" (withAmounts)
       const pay = p && solve(parseCost(cost), { pool: poolFor(game, p), sources: sourcesFor(game, manaSources(game, p.id), null), life: p.life, x: 0 });
       // one spell: its controller chooses whether to pay (they may keep their mana); several: paid when they can
       if (pay && ctx.targets.length === 1 && !ctx.answer) {
@@ -2775,6 +2777,7 @@ Object.assign(EFFECTS, PW_DUET_EFFECTS); // planeswalker effects added by Duet (
 Object.assign(EFFECTS, ME2_EFFECTS); // the last Middle-earth cards (effects-me2.js)
 Object.assign(EFFECTS, DECK_EFFECTS); // cards that finish the library decks (effects-decks.js)
 Object.assign(EFFECTS, KEYWORD_EFFECTS); // cumulative upkeep, enlist, backup … (effects-keywords.js)
+Object.assign(EFFECTS, MORE_EFFECTS); // the words of cards/drafter-more.js
 Object.assign(EFFECTS, DECK2_EFFECTS); // … and the ready-made decks (effects-decks2.js)
 Object.assign(EFFECTS, TRIGGER_EFFECTS); setEffects(EFFECTS); // triggered abilities, lane B (effects-triggers.js)
 Object.assign(EFFECTS, abilityEffects(EFFECTS)); // lane C effects (abilities.js)
@@ -2901,7 +2904,7 @@ export function castTargetsFor(game, o, face, pid) {
   const part = targetedPart(scriptFor(game, o, face));
   if (!part) return null;
   const [min, max] = targetCount(part);
-  return { legal: legalTargets(game, { ...o, controller: pid }, part, pid), min, max, spell: String(part.target).startsWith('spell'), ...(xTargets(part) && { x: part.count === 'X' ? 'exactly' : 'upTo' }) };
+  return { legal: legalTargets(game, { ...o, controller: pid }, part, pid), min, max, spell: String(part.target).startsWith('spell'), ...(part.sameOwner && { sameOwner: true }), ...(xTargets(part) && { x: part.count === 'X' ? 'exactly' : 'upTo' }) };
 }
 
 // For the response window, sent only to this player: the scripted counters in hand or the command

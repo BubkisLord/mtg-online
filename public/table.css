@@ -542,9 +542,11 @@
 .tb-cpick.on { opacity: 1; border-color: var(--tb-brass-hi); box-shadow: 0 0 calc(var(--u) * 10) rgba(236,208,138,.45); }
 
 .tb-pickbar { position: absolute; left: 50%; top: calc(var(--mid) - var(--u) * 24); transform: translateX(-50%); display: flex; gap: calc(var(--u) * 14); align-items: center; padding: calc(var(--u) * 8) calc(var(--u) * 8) calc(var(--u) * 8) calc(var(--u) * 20); border-radius: 999px; background: #1d2a3d; border: 1px solid var(--tb-blue); font: 600 max(11px, calc(var(--ut) * 14)) / 1 var(--tb-sans); color: #dfeaff; box-shadow: 0 calc(var(--u) * 10) calc(var(--u) * 30) rgba(0,0,0,.5); }
-.tb-toast { position: absolute; left: 50%; top: calc(var(--mid) - var(--u) * 60); transform: translateX(-50%); padding: calc(var(--u) * 10) calc(var(--u) * 26); border-radius: 999px; background: linear-gradient(180deg, rgba(44, 34, 26, .96), rgba(26, 20, 15, .96)); border: 1px solid var(--tb-line-2); font: 600 max(11px, calc(var(--ut) * 16)) / 1 var(--tb-disp); letter-spacing: .08em; color: var(--tb-ink); box-shadow: 0 calc(var(--u) * 10) calc(var(--u) * 30) rgba(0,0,0,.5); animation: tb-pop .2s ease-out; transition: opacity .35s, transform .35s; pointer-events: none !important; }
+.tb-toasts { position: absolute; left: var(--lw, 0px); right: var(--rw, 0px); bottom: calc(100% - var(--mid, 50%) + var(--u) * 54); z-index: 24; display: flex; flex-direction: column; align-items: center; gap: calc(var(--u) * 6); pointer-events: none !important; }
+.tb-toast { max-width: min(calc(var(--u) * 640), 92%); text-align: center; padding: calc(var(--u) * 10) calc(var(--u) * 26); border-radius: 999px; background: linear-gradient(180deg, rgba(44, 34, 26, .96), rgba(26, 20, 15, .96)); border: 1px solid var(--tb-line-2); font: 600 max(11px, calc(var(--ut) * 16)) / 1 var(--tb-disp); letter-spacing: .08em; color: var(--tb-ink); box-shadow: 0 calc(var(--u) * 10) calc(var(--u) * 30) rgba(0,0,0,.5); animation: tb-pop .2s ease-out; transition: opacity .35s, transform .35s; pointer-events: none !important; }
 .tb-toast.turn { color: var(--tb-brass-hi); border-color: var(--tb-brass); }
-.tb-toast.out { opacity: 0; transform: translateX(-50%) translateY(calc(var(--u) * -10)); }
+.tb-toast.long { font: 500 max(12px, calc(var(--ut) * 15)) / 1.4 var(--font-ui); letter-spacing: 0; border-radius: calc(var(--u) * 14); }
+.tb-toast.out { opacity: 0; transform: translateY(calc(var(--u) * -10)); }
 .tb-banner { position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: calc(var(--u) * 10); padding: calc(var(--u) * 26) calc(var(--u) * 60); border-radius: calc(var(--u) * 24); background: radial-gradient(ellipse at 50% 0%, rgba(201,164,90,.25), transparent 70%), linear-gradient(180deg, rgba(40, 30, 22, .97), rgba(20, 15, 11, .97)); border: 1px solid var(--tb-brass); box-shadow: 0 calc(var(--u) * 30) calc(var(--u) * 90) rgba(0,0,0,.7); z-index: 5; animation: tb-pop .3s ease-out; transition: opacity .45s, transform .45s; pointer-events: none !important; }
 .tb-banner.out { opacity: 0; transform: translate(-50%, -54%); }
 .tb-banner-title { font: 700 max(11px, calc(var(--ut) * 34)) / 1.1 var(--tb-disp); letter-spacing: .06em; color: #fff3d8; }
@@ -594,6 +596,7 @@
 /* an empty battlefield of yours says what it is for, quietly */
 .tb-myfield.is-empty::after { content: 'Your battlefield · drag a card here, or double-click it in your hand'; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); white-space: nowrap;
   font: italic max(11px, calc(var(--ut) * 15)) / 1 var(--tb-serif); color: rgba(201, 164, 90, .32); letter-spacing: .02em; pointer-events: none; }
+.tb-myfield.is-empty[data-mat]::after { color: rgba(255, 250, 235, .72); text-shadow: 0 1px 3px rgba(0, 0, 0, .7); }
 .tb-dragging .tb-myfield.is-empty::after { color: rgba(236, 208, 138, .6); }
 
 /* ---------- combat ---------- */
