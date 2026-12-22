@@ -85,7 +85,22 @@ export function setupLesson(game, db, lesson, { you, bot }) {
     const pr = game.priority;
     if (pr) pr.endsAt = pr.baseEndsAt = Date.now() + LESSON_WINDOW_MS;
   }
-  game.log(`Lesson: ${lesson.title}. ${lesson.goal}`);
+  game.log(lesson.id ? `Lesson: ${lesson.title}. ${lesson.goal}` : `You’re ${lesson.title}. ${lesson.goal}`);
+}
+
+// Trying out a custom card (the card editor): it is in hand, with mana of every colour and something on each side to aim
+// at. Lands and creatures are the practice decks' own kinds, which the card index is known to have.
+export function setupTrial(game, db, card, { you, bot }) {
+  const basics = ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest'].filter((n) => db.named(n));
+  const decks = practiceDecks(db);
+  const bodies = (deck) => deck.main.map((e) => db.get(e.card)).filter((c) => /\bCreature\b/.test(c?.type || '')).sort((a, b) => a.mv - b.mv).map((c) => c.name).slice(0, 2);
+  const others = bodies(decks.you), foes = bodies(decks.bot);
+  setupLesson(game, db, {
+    id: null, title: `trying out ${card.name}`, goal: 'Two copies are in your hand. Leave whenever you’ve seen enough.',
+    you: { life: 20, battlefield: [...basics, ...basics, ...others], hand: [card.name, card.name] },
+    bot: { life: 20, battlefield: ['Forest', 'Forest', ...foes], hand: [] },
+  }, { you, bot });
+  delete game.lesson;
 }
 
 // The Tutorial game (public/guide-data.js TUTORIAL): a whole practice game with a fixed start, so the

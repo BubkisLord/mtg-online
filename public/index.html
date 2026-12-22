@@ -14,6 +14,7 @@
 <link rel="stylesheet" href="preview.css">
 <link rel="stylesheet" href="wiki.css">
 <link rel="stylesheet" href="stats.css">
+<link rel="stylesheet" href="editor.css">
 </head>
 <body>
 <div id="app">
@@ -65,7 +66,7 @@
           <nav class="tiles" aria-labelledby="workshopTitle">
             <button class="tile" id="decksBtn"></button>
             <button class="tile" id="builderBtn"></button>
-            <button class="tile" id="editorBtn" disabled></button>
+            <button class="tile" id="editorBtn"></button>
             <button class="tile" id="reviewsBtn" disabled></button>
           </nav>
         </section>
@@ -131,6 +132,9 @@
   <section id="official" class="screen library official hidden" aria-label="Official decks"></section>
   <!-- Player stats (stats.js) -->
   <section id="stats" class="screen stats hidden" aria-label="Player stats"></section>
+
+  <!-- Card editor (editor.js) -->
+  <section id="editor" class="screen editor hidden" aria-label="Card editor"></section>
 
   <!-- replay.js: a finished game, step by step -->
   <section id="replay" class="screen table-screen hidden" aria-label="Replay"></section>

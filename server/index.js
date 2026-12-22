@@ -36,7 +36,7 @@ import { trace, saveReport } from './reports.js';
 import { saveTurns, finishReplay } from './replays.js';
 import { startBackups } from './backup.js';
 import { syncLibrary } from './decks/library-sync.js';
-import { practiceDecks, practiceDeck, setupLesson, lessonFirst, setupTutorial } from './practice.js';
+import { practiceDecks, practiceDeck, setupLesson, lessonFirst, setupTutorial, setupTrial } from './practice.js';
 import { TUTORIAL } from '../public/guide-data.js';
 import { lessonById } from '../public/lesson-data.js';
 
@@ -192,8 +192,13 @@ async function refreshCards({ force = false } = {}) {
   return importing;
 }
 
+// After an edit in the card editor. A table still in its lobby takes the new cards; a game under way keeps the ones it began with.
+function reloadSets() {
+  db = db.reloadSets(DATA_DIR);
+  for (const e of games.values()) if (e.game.phase === 'lobby') e.game.db = db;
+}
 // The open-games list also shows saved games waiting for their players to come back.
-const api = makeApi({ getDb: () => db, auth, games, anyoneHere: (e) => anyoneHere(e) || (e.waiting && inProgress(e.game)), refreshCards, isImporting: () => !!importing, ai: config.ai, BUILD, json, readBody, serveFile, HttpError });
+const api = makeApi({ getDb: () => db, auth, games, anyoneHere: (e) => anyoneHere(e) || (e.waiting && inProgress(e.game)), refreshCards, reloadSets, isImporting: () => !!importing, ai: config.ai, BUILD, json, readBody, serveFile, HttpError });
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
@@ -230,8 +235,6 @@ const server = http.createServer(async (req, res) => {
     }
     if (url.pathname.startsWith('/seticons/')) {
       const name = url.pathname.slice(10);
-      const own = db.sets.find((s) => s.icon && `${s.id}.svg` === name);
-      if (own) return serveSetFile(res, setFile(`${own.id}/${own.icon}`, DATA_DIR), 'no-cache');
       const icon = (n) => cachedSetIcon(DATA_DIR, n).catch((e) => { console.warn(e.message); return null; });
       let file = await icon(name);
       // Child sets (y-, p-, t-prefixed: Alchemy, promos, tokens) often have no icon of their own: use the parent's.
@@ -529,7 +532,12 @@ wss.on('connection', (ws, req) => {
           // A lesson (msg.lesson, public/lesson-data.js): a board set up for one idea instead of a whole game.
           const lesson = typeof msg.lesson === 'string' ? lessonById(msg.lesson) : null;
           if (msg.lesson && !lesson) throw new GameError('No such lesson');
-          if (lesson) {
+          const trying = msg.card ? db.get(msg.card) : null;
+          if (msg.card && !trying?.custom) throw new GameError('No such card');
+          if (trying) {
+            game.start({}, { db, first: p.id });
+            setupTrial(game, db, trying, { you: p.id, bot: bot.id });
+          } else if (lesson) {
             game.start({}, { db, first: lessonFirst(lesson, { you: p.id, bot: bot.id }) });
             setupLesson(game, db, lesson, { you: p.id, bot: bot.id });
           } else if (msg.tutorial) { // the guided Tutorial game (public/guide-data.js): a whole game from a set start

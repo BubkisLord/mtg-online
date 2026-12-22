@@ -48,6 +48,8 @@ export function reducedMotion() {
 
 // ── Card data (in-memory cache of /api/cards lookups) ─────────────────────────────────────────
 const cardCache = new Map();
+// A custom card ("set/card") changes in the card editor: fetched again when next needed.
+export function forgetCustom() { for (const k of cardCache.keys()) if (k.startsWith('name:') || k.includes('/')) cardCache.delete(k); }
 function cachedFetch(key, url) {
   if (!cardCache.has(key)) {
     cardCache.set(key, fetch(url, { credentials: 'same-origin' })
@@ -415,7 +417,7 @@ function actionButton(act, cls, label = act.label) {
   const b = document.createElement('button');
   b.type = 'button';
   b.className = `${cls}${act.danger ? ' pv-danger' : ''}`;
-  b.innerHTML = `${act.icon ? `<span class="pv-icon" aria-hidden="true">${esc(act.icon)}</span>` : ''}<span class="pv-txt">${esc(label)}</span>${kbdHTML(act)}`;
+  b.innerHTML = `${act.icon ? `<span class="pv-icon" aria-hidden="true">${esc(act.icon)}</span>` : ''}<span class="pv-txt">${symbolsHTML(label)}</span>${kbdHTML(act)}`;
   if (label !== act.label) { b.title = act.label; b.setAttribute('aria-label', act.label); }
   if (act.key) b.setAttribute('aria-keyshortcuts', act.key);
   if (act.disabled) b.disabled = true;

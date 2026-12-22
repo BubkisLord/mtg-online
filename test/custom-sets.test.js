@@ -9,6 +9,8 @@ import { fileURLToPath } from 'node:url';
 import { buildIndex, paths } from '../server/scryfall/index.js';
 import { CardDB } from '../server/scryfall/cards.js';
 import { cleanSet, cleanCard, cleanCost, manaValue, SetError } from '../server/sets-store.js';
+import { cleanSvg } from '../server/svg-clean.js';
+import { SET_ICONS, setIconSvg } from '../public/set-icons.js';
 import { checkDeck, cleanDeck } from '../server/decks/format.js';
 import { parseDeckText, resolveDeck } from '../server/decks/text.js';
 import { scriptStatus } from '../server/cards/status.js';
@@ -130,7 +132,7 @@ test("a set's keywords open in the glossary, but never replace a real term", () 
 
 // ---------- over HTTP ----------
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-let proc, BASE, cookie;
+let proc, BASE, DATA, cookie, other;
 before(async () => {
   const dir = dataWith({ 'star-wars': SET }), PORT = await freePort();
   fs.writeFileSync(path.join(dir, 'sets/star-wars/padawan.webp'), 'art');
@@ -138,9 +140,10 @@ before(async () => {
   BASE = `http://127.0.0.1:${PORT}`;
   const cfg = path.join(dir, 'config.json');
   fs.writeFileSync(cfg, JSON.stringify({ hosts: ['bo'], scryfall: { autoRefresh: false } }));
+  DATA = dir;
   proc = spawn(process.execPath, [path.join(ROOT, 'server/index.js')], { env: { ...process.env, MTG_CONFIG: cfg, MTG_DATA: dir, LIBRARY_SYNC: '0', PORT: String(PORT), HOST: '127.0.0.1' } });
   await new Promise((resolve, reject) => { proc.stdout.on('data', (d) => { if (String(d).includes('listening')) resolve(); }); proc.on('exit', (c) => reject(new Error(`server exited ${c}`))); });
-  cookie = await signUp(BASE, 'bo');
+  cookie = await signUp(BASE, 'bo'); other = await signUp(BASE, 'cy');
 });
 after(() => proc?.kill());
 const get = (p) => fetch(`${BASE}${p}`, { headers: { cookie } });
@@ -156,6 +159,80 @@ test('the server lists sets and serves their cards, art and icon, and nothing el
   assert.match(art.headers.get('content-security-policy'), /sandbox/);
   assert.equal(await (await get(`/art/${encodeURIComponent('star-wars/padawan')}.jpg`)).text(), 'art', 'thumbnails ask here');
   assert.equal((await get(`/art/${encodeURIComponent('star-wars/duel')}.jpg`)).status, 404, 'no art');
-  assert.match(await (await get('/seticons/star-wars.svg')).text(), /<svg/);
+  assert.match(await (await get(`/sets/star-wars/${cards[0].custom.icon}`)).text(), /<svg/);
   for (const p of ['/sets/star-wars/set.json', '/sets/star-wars/..%2f..%2fconfig.json', '/sets/star-wars/%2e%2e/%2e%2e/config.json']) assert.notEqual((await get(p)).status, 200, p);
+});
+
+// ---------- the card editor ----------
+const call = async (method, p, body, as = cookie) => {
+  const raw = Buffer.isBuffer(body);
+  const r = await fetch(`${BASE}/api/sets${p}`, { method, headers: { cookie: as, ...(!raw && { 'content-type': 'application/json' }) }, body: raw ? body : body && JSON.stringify(body) });
+  return { status: r.status, ...(await r.json()) };
+};
+const FALCON = { name: 'Old Freighter', cost: '3', type: 'Artifact — Vehicle', pt: '4/4', text: 'Flying\nCrew 2\nWhen this vehicle leaves, everyone cheers loudly.' };
+
+test('the editor: make a set, a card and its keyword; only the owner may change them', async () => {
+  const set = await call('POST', '', { name: 'Space Junk!', accent: '#336699' });
+  assert.deepEqual([set.status, set.id, set.owner, set.mine], [201, 'space-junk', 'bo', true]);
+  assert.equal((await call('POST', '', { name: 'Space Junk' })).id, 'space-junk-2', 'a second of the name gets its own id');
+  const made = await call('POST', '/space-junk/cards', { card: FALCON });
+  assert.deepEqual([made.status, made.saved, made.view[0].cost, made.view[0].id], [201, 'old-freighter', '{3}', 'space-junk/old-freighter']);
+  assert.ok((await (await get('/api/cards?q=freighter')).json()).cards.length, 'in search at once');
+  const same = await call('PUT', '/space-junk/cards/old-freighter', { card: { ...FALCON, version: 9, id: 'x' } });
+  assert.equal(same.cards[0].version, 1, 'nothing changed');
+  const renamed = await call('PUT', '/space-junk/cards/old-freighter', { card: { ...FALCON, name: 'Older Freighter' } });
+  assert.deepEqual([renamed.cards[0].id, renamed.cards[0].name, renamed.cards[0].version], ['old-freighter', 'Older Freighter', 2]);
+  assert.deepEqual((await call('PUT', '/space-junk', { keywords: [{ name: 'Hyperdrive', glossary: 'It may attack the turn it arrives.' }] })).keywords.map((k) => k.name), ['Hyperdrive']);
+  assert.equal((await call('PUT', '/space-junk', { keywords: [{ name: 'Empty', glossary: '' }] })).status, 400);
+  for (const [m, p, b] of [['PUT', '/space-junk', { name: 'Mine' }], ['DELETE', '/space-junk'], ['POST', '/space-junk/cards', { card: FALCON }], ['PUT', '/space-junk/cards/old-freighter', { card: FALCON }], ['DELETE', '/space-junk/cards/old-freighter'], ['PUT', '/space-junk/icon', { builtIn: 'star' }], ['DELETE', '/space-junk/art/old-freighter']]) assert.equal((await call(m, p, b, other)).status, 403, `${m} ${p}`);
+  assert.equal((await call('GET', '/space-junk', null, other)).mine, false);
+});
+
+test('the editor: names must be new, and a preview says which lines run', async () => {
+  assert.match((await call('POST', '/space-junk/cards', { card: { name: 'Lightning Bolt', cost: 'R', type: 'Instant' } })).error, /real card/);
+  assert.match((await call('POST', '/space-junk/cards', { card: { name: 'eager padawan', cost: 'R', type: 'Instant' } })).error, /Star Wars already has/);
+  const p = await call('POST', '/space-junk/preview', { card: FALCON });
+  assert.deepEqual([p.error, p.card.status, p.lines.map((l) => l.auto)], [null, 'partial', [true, true, false]]);
+  assert.match((await call('POST', '/space-junk/preview', { card: { ...FALCON, pt: '' } })).error, /power and toughness/);
+  assert.equal((await call('GET', '/space-junk')).cards.length, 1, 'nothing saved');
+});
+
+test('the editor: a card or set in a deck can\'t be deleted', async () => {
+  const r = await fetch(`${BASE}/api/decks`, { method: 'POST', headers: { cookie, 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Junkers', main: [{ card: 'space-junk/old-freighter', qty: 4 }] }) });
+  assert.equal(r.status, 201);
+  assert.match((await call('DELETE', '/space-junk/cards/old-freighter')).error, /Junkers/);
+  assert.equal((await call('DELETE', '/space-junk')).status, 409);
+  assert.equal((await call('DELETE', '/space-junk-2')).ok, true);
+  assert.equal(fs.existsSync(path.join(DATA, 'sets/space-junk-2')), false);
+});
+
+test('art is drawn again as WebP; anything that is not a picture is refused', async () => {
+  const { default: sharp } = await import('sharp');
+  const png = await sharp({ create: { width: 2000, height: 1000, channels: 3, background: '#336699' } }).withExif({ IFD0: { Copyright: 'SECRET-PLACE' } }).png().toBuffer();
+  assert.ok(png.includes('SECRET-PLACE'));
+  const r = await call('PUT', '/space-junk/art/old-freighter', png);
+  assert.equal(r.status, 200);
+  assert.match(r.cards[0].art, /^old-freighter-[0-9a-f]{8}\.webp$/);
+  const kept = Buffer.from(await (await get(r.view[0].customArt)).arrayBuffer()), info = await sharp(kept).metadata();
+  assert.deepEqual([info.format, info.width], ['webp', 1400]);
+  assert.ok(!kept.includes('SECRET-PLACE'), 'camera data is gone');
+  const before = fs.readdirSync(path.join(DATA, 'sets/space-junk')).length;
+  for (const bad of ['<svg xmlns="http://www.w3.org/2000/svg"><script>1</script></svg>', 'GIF89a......', '<html>', '']) assert.equal((await call('PUT', '/space-junk/art/old-freighter', Buffer.from(bad))).status, 400, bad);
+  assert.equal((await call('PUT', '/space-junk/art/old-freighter', Buffer.concat([png.subarray(0, 60), Buffer.alloc(200)]))).status, 400, 'a broken PNG');
+  assert.equal(fs.readdirSync(path.join(DATA, 'sets/space-junk')).length, before);
+  assert.equal((await call('DELETE', '/space-junk/art/old-freighter')).cards[0].art, null);
+});
+
+test('set icons: built in, or an SVG with only its shapes kept', async () => {
+  for (const name of SET_ICONS) assert.equal(cleanSvg(setIconSvg(name)).match(/<path/g).length, 1, name);
+  const nasty = `<?xml version="1.0"?><!DOCTYPE svg [<!ENTITY x "y">]><svg width="20" height="10" onload="alert(1)"><script>alert(2)</script><style>@import url(//x)</style>
+    <a href="javascript:alert(3)"><circle r="9"/></a><g style="fill:#f00;behavior:url(x)" onclick="x"><path d="M0 0h5" fill="url(#a)" onmouseover="alert(4)"/></g><image href="//x"/><foreignObject><iframe src="//x"/></foreignObject><rect width="4" height="4" x="1&quot;"/></svg>`;
+  assert.equal(cleanSvg(nasty), '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 10"><g><g fill="#f00"><path d="M0 0h5"/></g><rect width="4" height="4"/></g></svg>');
+  assert.equal(cleanSvg('<svg viewBox="0 0 1 1"><script>x</script></svg>'), null);
+  assert.equal(cleanSvg('hello'), null);
+  const r = await call('PUT', '/space-junk/icon', { svg: nasty });
+  assert.match(await (await get(`/sets/space-junk/${r.icon}`)).text(), /^<svg[^>]*><g><g fill="#f00">/);
+  assert.match((await call('PUT', '/space-junk/icon', { builtIn: 'sword' })).icon, /^icon-/);
+  assert.equal((await call('PUT', '/space-junk/icon', { builtIn: 'constructor' })).status, 400);
+  assert.equal((await call('PUT', '/space-junk/icon', {})).icon, null);
 });

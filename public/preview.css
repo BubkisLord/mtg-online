@@ -79,10 +79,10 @@
 .pv-more.pv-on .pv-chev { transform: rotate(180deg); }
 
 /* move targets: one compact segmented control */
-.pv-move { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.pv-move { display: flex; flex-direction: column; align-items: stretch; gap: 6px; min-width: 0; } /* the label above: beside it, the names had no room */
 .pv-move-label { flex: none; white-space: nowrap; font: 600 10px/1.25 var(--pv-ui); text-transform: uppercase; letter-spacing: .12em; color: var(--pv-muted); }
 .pv-segs {
-  flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr));
+  min-width: 0; display: grid; grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr));
   border: 1px solid rgba(201, 165, 90, .28); border-radius: 8px; overflow: hidden;
   background: rgba(0, 0, 0, .18);
 }

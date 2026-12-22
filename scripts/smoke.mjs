@@ -9,6 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
+import sharp from 'sharp';
 import WebSocket from 'ws';
 import { fileURLToPath } from 'node:url';
 import { buildIndex, paths } from '../server/scryfall/index.js';
@@ -178,6 +179,26 @@ try {
     await ann.click('#bSave'); await ann.locator('#bOwner', { hasText: 'Yours' }).waitFor();
   });
   await step('rules wiki', async () => { await home(ann); await ann.keyboard.press('Control+k'); await ann.getByText('What do you want to look up?').waitFor(); await ann.keyboard.press('Escape'); });
+  await step('card editor', async () => { // a set, a card with art, an edit, a name that is taken, the deckbuilder, and a table to try it at
+    await ann.click('#editorBtn'); await ann.click('#eFirst'); await ann.fill('#nsName', 'Smoke Signals'); await ann.click('#nsGo');
+    await ann.fill('#f-name', 'Lightning Bolt'); await ann.click('[data-type=Creature]'); await ann.click('[data-type=Instant]');
+    await ann.locator('#eRuns .ed-error', { hasText: 'is a real card' }).waitFor();
+    await ann.fill('#f-name', 'Smoke Puff'); await ann.fill('#f-cost', 'r'); await ann.fill('#f-text', 'Smoke Puff deals 2 damage to any target.\nWave your arms.');
+    await ann.locator('#eRuns li', { hasText: 'Wave your arms.' }).locator('.tag', { hasText: 'By hand' }).waitFor();
+    const png = await sharp({ create: { width: 900, height: 900, channels: 3, background: '#7a4' } }).png().toBuffer();
+    await ann.setInputFiles('#eArt', { name: 'puff.png', mimeType: 'image/png', buffer: png });
+    await ann.locator('.crop-box img').waitFor(); if (SHOTS) await ann.screenshot({ path: path.join(SHOTS, 'editor-crop.png') });
+    await ann.click('#cropGo'); await ann.locator('.crop-box').waitFor({ state: 'detached' });
+    await ann.click('#eSave'); await ann.locator('.ed-row.on', { hasText: 'Smoke Puff' }).waitFor();
+    await ann.waitForFunction(() => { const i = document.querySelector('#eCard .cf-art img'); return i?.src.includes('/sets/') && i.naturalWidth > 0; }); // the saved art, from the server
+    await ann.fill('#f-text', 'Smoke Puff deals 2 damage to any target.'); await ann.locator('.ed-status', { hasText: 'Runs by itself' }).waitFor();
+    if (SHOTS) await ann.screenshot({ path: path.join(SHOTS, 'editor.png') });
+    await ann.click('#eTry'); await ann.locator('.tb-obj[data-zone=hand]').nth(1).waitFor();
+    if (SHOTS) await ann.screenshot({ path: path.join(SHOTS, 'editor-try.png') });
+    await ann.locator('.tb-railhead button').last().click(); await ann.getByText(/^Leave/).first().click(); await ann.locator('dialog button', { hasText: 'Leave' }).click();
+    await ann.click('#builderBtn'); await ann.fill('#bq', 'is:custom'); await ann.locator('#bResults .mtg-card', { hasText: 'Smoke Puff' }).waitFor();
+    await home(ann);
+  });
   await step('settings', async () => { await ann.locator('button:visible[aria-label*="ettings"]').first().click(); await ann.getByRole('tab', { name: 'Sound' }).click(); await ann.locator('[data-test-sound=cast]').click(); await ann.waitForFunction(() => window.Sound.recent.includes('cast')); if (SHOTS) await ann.screenshot({ path: path.join(SHOTS, 'settings-sound.png') }); await ann.locator('dialog[open]').waitFor(); await ann.keyboard.press('Escape'); await ann.locator('dialog[open]').waitFor({ state: 'detached' }); });
   await step('waiting room', async () => {
     await button(ann, 'Create game').click();

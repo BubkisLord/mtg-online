@@ -21,6 +21,7 @@
     "win-rate": "node scripts/win-rate.mjs"
   },
   "dependencies": {
+    "sharp": "^0.35.6",
     "ws": "^8.18.0"
   },
   "license": "UNLICENSED"

@@ -242,25 +242,30 @@ const missingSets = new Set();
 const probedSets = new Set();
 function iconSet(card) {
   const set = String(card.set || '').toLowerCase();
-  if (card.custom) return card.custom.icon && /^[a-z0-9-]{1,40}$/.test(set) ? set : '';
   if (!/^[a-z0-9]{2,6}$/.test(set)) return '';
   return card.token && /^t[a-z0-9]{3,5}$/.test(set) ? set.slice(1) : set;
 }
-function probeSet(set) {
-  if (probedSets.has(set) || typeof Image === 'undefined') return;
-  probedSets.add(set);
+// a custom set's icon is a file beside it (server/sets-store.js)
+function iconUrl(card) {
+  if (card.custom) return /^[a-z0-9-]+$/.test(card.set || '') && /^[a-z0-9_-]+\.(?:svg|webp|png)$/i.test(card.custom.icon || '') ? `/sets/${card.set}/${card.custom.icon}` : '';
+  const set = iconSet(card);
+  return set && `/seticons/${set}.svg`;
+}
+function probeSet(url) {
+  if (probedSets.has(url) || typeof Image === 'undefined') return;
+  probedSets.add(url);
   const img = new Image();
   img.onerror = () => {
-    missingSets.add(set);
-    for (const el of document.querySelectorAll(`.set-icon[data-set="${set}"]`)) el.remove();
+    missingSets.add(url);
+    for (const el of document.querySelectorAll(`.set-icon[data-icon="${url}"]`)) el.remove();
   };
-  img.src = `/seticons/${set}.svg`;
+  img.src = url;
 }
 function setIconHTML(card) {
-  const set = iconSet(card);
-  if (!set || missingSets.has(set)) return '';
-  probeSet(set);
-  return `<span class="set-icon rarity-${esc(card.rarity || 'common')}" data-set="${set}" style="--icon: url('/seticons/${set}.svg')" title="${esc(card.setName || card.set)}${card.rarity ? ` · ${esc(card.rarity)}` : ''}"></span>`;
+  const url = iconUrl(card);
+  if (!url || missingSets.has(url)) return '';
+  probeSet(url);
+  return `<span class="set-icon rarity-${esc(card.rarity || 'common')}" data-icon="${url}" style="--icon: url('${url}')" title="${esc(card.setName || card.set)}${card.rarity ? ` · ${esc(card.rarity)}` : ''}"></span>`;
 }
 
 function titleHTML(f, card, { dfc = null, cost = true } = {}) {

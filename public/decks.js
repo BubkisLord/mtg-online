@@ -58,6 +58,8 @@ export function cardData(ref) {
   return cache.get(ref);
 }
 const known = new Map(); // ref -> card, once loaded (sync access for rendering)
+// After an edit in the card editor: custom cards ("set/card") are fetched again when next needed.
+export function forgetCustom() { for (const m of [cache, known]) for (const k of m.keys()) if (k.includes('/')) m.delete(k); }
 async function loadCards(refs) {
   const missing = [...new Set(refs)].filter((r) => r && !cache.has(r));
   for (let i = 0; i < missing.length; i += 100) {

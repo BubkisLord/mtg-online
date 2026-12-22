@@ -14,6 +14,7 @@ import { shelfOf } from './decks/shelves.js';
 import { parseDeckText, resolveDeck, exportDeckText } from './decks/text.js';
 import { checkDeck, cleanDeck } from './decks/format.js';
 import { publicCard } from './scryfall/cards.js';
+import { makeSetsApi } from './sets-api.js';
 import { scriptStatus } from './cards/status.js';
 import { paths as scryPaths } from './scryfall/index.js';
 import { DATA_DIR } from './config.js';
@@ -23,8 +24,9 @@ import { makeOfficialApi } from './official-api.js';
 import zlib from 'node:zlib';
 import { readReplay, replayInfo, replayPart, replayOpen, hasReplay } from './replays.js';
 
-export function makeApi({ getDb, auth, games, anyoneHere, refreshCards, isImporting, ai = null, BUILD, json, readBody, serveFile, HttpError }) {
+export function makeApi({ getDb, auth, games, anyoneHere, refreshCards, reloadSets, isImporting, ai = null, BUILD, json, readBody, serveFile, HttpError }) {
   let db = getDb();
+  const setsApi = makeSetsApi({ getDb, reloadSets, json, readBody, HttpError });
   const officialApi = makeOfficialApi({ dataDir: DATA_DIR, getDb: () => db, json, readBody, HttpError });
 function deckForClient(d, who) {
     const nameOf = (ref) => db.get(ref)?.name || ref;
@@ -263,7 +265,7 @@ return async function api(req, res, url, who, token) {
     if (p === '/api/decks' || p.startsWith('/api/decks/')) return decksApi(req, res, url, who);
     if (p === '/api/cards' || p.startsWith('/api/cards/')) return cardsApi(req, res, url, who);
     if (p === '/api/official' || p.startsWith('/api/official/')) return officialApi(req, res, url, who);
-    if (p === '/api/sets' && req.method === 'GET') return json(res, 200, { sets: db.sets.map(({ cards, ...s }) => ({ ...s, cards: cards.length })), problems: db.setProblems });
+    if (p === '/api/sets' || p.startsWith('/api/sets/')) return setsApi(req, res, url, who);
     if (p.startsWith('/api/replays/')) return replaysApi(req, res, url, who);
     if (p === '/api/symbols') return serveFile(res, scryPaths(DATA_DIR).symbols);
     if (p.startsWith('/api/profile/')) { // a player with no finished games yet gets an empty record

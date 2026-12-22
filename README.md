@@ -97,8 +97,11 @@ The same seed gives the same games until the cards, bots or rules change.
 
 ## Custom sets
 
-Your own cards live in `data/sets/<set-id>/set.json`, with their art beside it. The format is in DESIGN.md ("Custom set"). The
-server reads them when it starts and prints any card it had to leave out, and why. In the deckbuilder, `is:custom` finds them all.
+Design your own cards in the **Card editor** on the main screen. Each set is a folder, `data/sets/<set-id>/`, with a `set.json` (the
+format is in DESIGN.md, "Custom set") and its pictures; to share one, copy the folder. Files changed by hand are read when the server
+starts, which prints any card it had to leave out, and why. In the deckbuilder, `is:custom` finds them all.
+
+Uploading art needs the `sharp` package: run `npm install` once after updating.
 
 ## Layout
 

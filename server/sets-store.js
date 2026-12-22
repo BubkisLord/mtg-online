@@ -7,6 +7,8 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { DATA_DIR } from './config.js';
 import { parseCost } from './game/mana.js';
+import { cleanSvg } from './svg-clean.js';
+import { setIconSvg } from '../public/set-icons.js';
 
 export const SET_SCHEMA = 1;
 export class SetError extends Error {}
@@ -137,7 +139,7 @@ export function compactCustom(set, c, known = new Map()) {
     ...(c.text && { text: c.text }), ...(c.flavor && { flavor: c.flavor }), ...(c.pt && { pt: c.pt }), ...(c.loyalty != null && { loyalty: c.loyalty }), ...(c.defense != null && { defense: c.defense }),
     ...(keywords.length && { keywords }), ...(produces.length && { produces }), layout: /\bSaga\b/.test(c.type) ? 'saga' : /\bClass\b/.test(c.type) ? 'class' : 'normal',
     set: set.id, setName: set.name, rarity: c.rarity, ...(c.artist && { artist: c.artist }), ...(c.art && { customArt: `/sets/${set.id}/${c.art}?v=${rev}` }),
-    custom: { version: c.version, rev, ...(set.icon && { icon: true }) },
+    custom: { version: c.version, rev, ...(set.icon && { icon: set.icon }) }, // icon: the file, in /sets/<set-id>/
   };
 }
 
@@ -186,4 +188,108 @@ export function customCards(sets, real) {
 export function setFile(name, dataDir) {
   const [id, file, more] = String(name).split('/');
   return more === undefined && SET_ID.test(id || '') && FILE.test(file || '') ? path.join(setsDir(dataDir), id, file) : null;
+}
+
+// ---------- writing (the card editor: sets-api.js) ----------
+const slug = (s, max, other) => String(s).toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f'’]/g, '').replace(/[^a-z0-9]+/g, '-').slice(0, max).replace(/^-+|-+$/g, '') || other;
+const freeId = (base, taken) => { let id = base; for (let n = 2; taken(id); n++) id = `${base.slice(0, 36)}-${n}`; return id; };
+
+function write(set, dataDir) {
+  const { set: clean, problems } = cleanSet(set); // the file must read back whole
+  if (problems.length) throw new SetError(problems[0].replace(/^card \d+ \([^)]*\): /, ''));
+  const file = path.join(setsDir(dataDir), clean.id, 'set.json');
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const tmp = `${file}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(clean, null, 2));
+  fs.renameSync(tmp, file);
+  return clean;
+}
+function mustRead(id, dataDir) {
+  const r = readSet(id, dataDir);
+  if (!r) throw new SetError('No such set');
+  // the editor writes the whole file, and would lose what it couldn't read
+  if (r.problems.length) throw new SetError(`set.json has a card the editor can't read, so it won't change the file: ${r.problems[0]}`);
+  return r.set;
+}
+const pick = (o, keys) => Object.fromEntries(keys.filter((k) => o?.[k] !== undefined).map((k) => [k, o[k]]));
+
+// realCode(id): is it a real set's code?
+export function createSet({ name, accent = null }, { owner, realCode = () => false, dataDir } = {}) {
+  if (!line(name, 40)) throw new SetError('A set needs a name');
+  const id = freeId(slug(name, 40, 'set'), (x) => realCode(x) || fs.existsSync(path.join(setsDir(dataDir), x)));
+  return write({ schema: SET_SCHEMA, id, name, owner, accent, icon: null, keywords: [], cards: [] }, dataDir);
+}
+export function updateSet(id, change, { dataDir } = {}) {
+  const set = mustRead(id, dataDir);
+  for (const k of Array.isArray(change?.keywords) ? change.keywords : []) {
+    if (!/^[A-Za-z][A-Za-z' -]*$/.test(line(k?.name, 30))) throw new SetError('A keyword is a word or two, letters only');
+    if (!lines(k?.glossary, 600)) throw new SetError(`${line(k.name, 30)} needs a line saying what it does`);
+  }
+  const keywords = change?.keywords?.map?.((k) => ({ ...pick(set.keywords.find((x) => x.name.toLowerCase() === line(k.name, 30).toLowerCase()), ['rules']), ...pick(k, ['name', 'param', 'glossary']) }));
+  return write({ ...set, ...pick(change, ['name', 'accent']), ...(keywords && { keywords }) }, dataDir);
+}
+export function deleteSet(id, { dataDir } = {}) {
+  if (!SET_ID.test(id || '') || !fs.existsSync(path.join(setsDir(dataDir), id, 'set.json'))) throw new SetError('No such set');
+  fs.rmSync(path.join(setsDir(dataDir), id), { recursive: true });
+}
+
+const PRINTED = ['name', 'cost', 'type', 'text', 'flavor', 'pt', 'loyalty', 'defense', 'colors', 'rarity', 'artist'];
+// A new card (no id), or a change to one: its version goes up when anything on it changes.
+export function saveCard(setId, raw, { id = null, dataDir } = {}) {
+  const set = mustRead(setId, dataDir);
+  const i = id ? set.cards.findIndex((c) => c.id === id) : set.cards.length;
+  if (i < 0) throw new SetError('No such card');
+  const was = set.cards[i];
+  if (!was && set.cards.length >= 1000) throw new SetError('A set holds at most 1,000 cards');
+  const card = cleanCard({ ...pick(raw, PRINTED), id: id || freeId(slug(raw?.name, 48, 'card'), (x) => set.cards.some((c) => c.id === x)), art: was?.art || null, version: was?.version || 1 });
+  if (was && JSON.stringify(was) === JSON.stringify(card)) return { set, card: was };
+  if (was) card.version += 1;
+  set.cards[i] = card;
+  return { set: write(set, dataDir), card };
+}
+export function deleteCard(setId, id, { dataDir } = {}) {
+  const set = mustRead(setId, dataDir), card = set.cards.find((c) => c.id === id);
+  if (!card) throw new SetError('No such card');
+  return write({ ...set, cards: set.cards.filter((c) => c !== card) }, dataDir);
+}
+
+// ---------- pictures ----------
+// A picture that is replaced stays in the folder, under its own name: games under way and replays still show it.
+export const MAX_UPLOAD = 5 * 1024 * 1024;
+const kindOf = (b) => (b.length > 12 && b.readUInt32BE(0) === 0x89504e47 ? 'png' : b[0] === 0xff && b[1] === 0xd8 ? 'jpeg' : b.toString('latin1', 0, 4) === 'RIFF' && b.toString('latin1', 8, 12) === 'WEBP' ? 'webp' : null);
+// A PNG, JPEG or WebP drawn again as WebP, so nothing hidden in the file survives (its location and camera data included).
+export async function cleanPicture(bytes) {
+  if (bytes.length > MAX_UPLOAD) throw new SetError('A picture can be 5 MB at most');
+  const kind = kindOf(bytes);
+  if (!kind) throw new SetError('Art is a PNG, JPEG or WebP picture');
+  let sharp;
+  try { ({ default: sharp } = await import('sharp')); } catch { throw new SetError('The host needs to run `npm install` before art can be uploaded'); }
+  try {
+    return await sharp(bytes, { limitInputPixels: 60e6, failOn: 'error' }).rotate().resize({ width: 1400, height: 1400, fit: 'inside', withoutEnlargement: true }).webp({ quality: 86 }).toBuffer();
+  } catch { throw new SetError('That picture can’t be read'); }
+}
+const named = (base, bytes, ext) => `${base}-${crypto.createHash('sha256').update(bytes).digest('hex').slice(0, 8)}.${ext}`;
+
+// bytes null: take the art away
+export async function saveArt(setId, id, bytes, { dataDir } = {}) {
+  const picture = bytes && await cleanPicture(bytes);
+  const set = mustRead(setId, dataDir), card = set.cards.find((c) => c.id === id); // read after the wait: it may have changed
+  if (!card) throw new SetError('No such card');
+  const was = card.art;
+  card.art = picture ? named(id, picture, 'webp') : null;
+  if (card.art === was) return { set, card };
+  if (picture) fs.writeFileSync(path.join(setsDir(dataDir), setId, card.art), picture);
+  card.version += 1;
+  return { set: write(set, dataDir), card };
+}
+// builtIn: a name from public/set-icons.js; svg: an uploaded file's text; neither: no icon
+export function saveIcon(setId, { builtIn = null, svg = null }, { dataDir } = {}) {
+  const set = mustRead(setId, dataDir);
+  if (svg && svg.length > 200000) throw new SetError('An icon can be 200 KB at most');
+  const clean = builtIn ? setIconSvg(builtIn) : svg ? cleanSvg(svg) : null;
+  if (!clean && (builtIn || svg)) throw new SetError(builtIn ? 'No such icon' : 'That SVG has no plain shapes to use as an icon');
+  const was = set.icon, icon = clean ? named('icon', clean, 'svg') : null;
+  if (icon === was) return set;
+  if (icon) fs.writeFileSync(path.join(setsDir(dataDir), setId, icon), clean);
+  return write({ ...set, icon }, dataDir);
 }

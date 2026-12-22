@@ -2,9 +2,10 @@
 // mounting the game table (table/table.js) when a game starts. Decks live in decks.js, player
 // settings and the small shared UI helpers in settings.js.
 import { esc, icon, SIGIL, avatar, pips, dialog, openSettings, getSettings, onSettingsChange } from './settings.js';
-import { initDecks, openLibrary, openBuilder, refreshDecks, getDecks, cardData, deckThumb, groupOf, GROUP_ORDER, hoverCard, hideHover } from './decks.js';
+import { forgetCustom, initDecks, openLibrary, openBuilder, refreshDecks, getDecks, cardData, deckThumb, groupOf, GROUP_ORDER, hoverCard, hideHover } from './decks.js';
 import { initOfficial, openOfficial } from './official.js';
 import { initStats, openStats } from './stats.js';
+import { initEditor, openEditor } from './editor.js';
 import { initReplay, openReplay, closeReplay } from './replay.js';
 import { installWiki, WIKI_KEY, closeWiki } from './wiki.js';
 import { LESSONS, lessonsDone } from './lesson-data.js';
@@ -55,7 +56,7 @@ async function api(path, opts = {}) {
   return data;
 }
 
-const TITLES = { lobby: 'MTG Online', waiting: 'Waiting room', table: 'In game', decks: 'Deck library', builder: 'Deckbuilder', official: 'Official decks', stats: 'Player stats', replay: 'Replay' };
+const TITLES = { lobby: 'MTG Online', waiting: 'Waiting room', table: 'In game', decks: 'Deck library', builder: 'Deckbuilder', official: 'Official decks', stats: 'Player stats', editor: 'Card editor', replay: 'Replay' };
 function show(name) {
   if (screen === name) return;
   if (screen === 'replay') closeReplay();
@@ -400,7 +401,7 @@ function setupTavern() {
   const tile = (id, ic, title, desc, extra = '') => { $(id).innerHTML = `<span class="tile-icon">${icon(ic)}</span><span class="tile-text"><span class="tile-title">${title}</span><span class="tile-desc">${desc}</span></span>${extra || `<span class="tile-go">${icon('chevron')}</span>`}`; };
   tile('decksBtn', 'library', 'Deck library', 'Your decks, friends’ decks and precons');
   tile('builderBtn', 'hammer', 'Deckbuilder', 'Search every card; build, tune and check');
-  tile('editorBtn', 'quill', 'Card editor', 'Design custom cards and sets', '<span class="tag">Soon</span>');
+  tile('editorBtn', 'quill', 'Card editor', 'Design custom cards and sets');
   tile('reviewsBtn', 'seal', 'Reviews', 'Decks waiting for your approval', '<span class="tag">Soon</span>');
   $('wikiBtn').innerHTML = icon('help');
   $('wikiBtn').title = `Rules wiki (${WIKI_KEY})`;
@@ -409,6 +410,7 @@ function setupTavern() {
   renderLearnNudge();
   $('decksBtn').onclick = () => openLibrary();
   $('builderBtn').onclick = () => openBuilder(null);
+  $('editorBtn').onclick = () => openEditor();
   $('refreshCards').innerHTML = `${icon('refresh')}Update card data`;
   $('refreshCards').classList.toggle('hidden', !ME.host);
   $('refreshCards').onclick = async () => {
@@ -882,6 +884,7 @@ async function loadPreviewHandlers() {
   initDecks({ ai: !!STATIC.ai, api, toast, askConfirm, show, ME, getPreview: () => preview, onDecksChanged: () => { if (state?.phase === 'lobby') renderWaiting(); }, backToTavern: () => show(state && state.phase === 'lobby' ? 'waiting' : 'lobby'), backLabel: () => (state && state.phase === 'lobby' ? `Table ${state.code}` : 'Tavern'), openOfficial: () => openOfficial() });
   initOfficial({ api, toast, show, ME, openLibrary, openBuilder, refreshDecks, cardData, hoverCard, hideHover });
   initStats({ api, show, ME, modeName, getPreview: () => preview, watch: watchReplay });
+  initEditor({ api, toast, askConfirm, show, ME, tryCard: (card) => practise({ card }), onSetsChanged: () => { forgetCustom(); preview?.forgetCustom(); loadSetKeywords(); } });
   initReplay({ api, toast, loadPreview, close: endReplay, me: () => ME.player?.id, settings: { getSettings, onSettingsChange, openSettings } });
   $('statsBtn').onclick = () => openStats();
   if (!ME.player) $('statsBtn').textContent = 'Player stats';
@@ -906,12 +909,16 @@ document.addEventListener('click', (e) => {
   const b = e.target.closest?.('[data-practice], [data-lesson], [data-tutorial]');
   if (!b) return;
   e.preventDefault();
+  practise(b.dataset.lesson ? { lesson: b.dataset.lesson } : b.hasAttribute('data-tutorial') ? { tutorial: true } : {});
+});
+// what: { lesson }, { tutorial: true }, { card } (the card editor's "Try it") or nothing for a plain game
+function practise(what) {
   if (!ME?.player) { toast('Log in as a player to play a practice game', 'error'); return; }
   if (state && me && (state.phase === 'playing' || state.phase === 'mulligan') && !state.spectator && !state.practice) { toast('Finish or leave this game first', 'error'); return; }
   closeWiki();
   wantRoom = true;
-  send(b.dataset.lesson ? { type: 'practice', lesson: b.dataset.lesson } : b.hasAttribute('data-tutorial') ? { type: 'practice', tutorial: true } : { type: 'practice' });
-});
+  send({ type: 'practice', ...what });
+}
 
 // keyboard: Esc from the deck screens goes back
 addEventListener('keydown', (e) => {
