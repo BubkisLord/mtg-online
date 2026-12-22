@@ -20,7 +20,7 @@ export const stripReminder = (line) => line.replace(/\s*\([^)]*\)/g, '').trim();
 const DECKBUILDING = /^(?:If this card is in your opening hand, you may begin the game with it on the battlefield\.|Partner(?:—[A-Za-z' -]+| with [^(]+?)?|Friends forever|Choose a Background|Doctor's companion|A deck can have any number of cards named [^.]+\.|A deck can have up to (?:seven|nine) cards named [^.]+\.)$/;
 // the older werewolves' transform lines (turns.js dayNight)
 export const OLD_WEREWOLF = /^At the beginning of each upkeep, if (no spells were cast|a player cast two or more spells) last turn, transform [^.]+\.$/;
-export const KEYWORD_LINE = (line) => DECKBUILDING.test(stripReminder(line).trim()) || stripReminder(line).replace(/^Affinity for (?:[A-Z][a-z]+s|tokens)$/, 'Affinity for artifacts').replace(/^Ward—(?:(?:\{[^}]+\})*(?:,? ?Pay \d+ life)?|Discard (?:a|two|three) cards?|Sacrifice (?:an?|two|three) (?:creature|permanent|artifact|land|enchantment)s?)\.?$/, 'Ward').replace(/^Cumulative upkeep—Pay \d+ life\.?$/, 'Cumulative upkeep').replace(/^Suspend \d+—(?:\{[^}]+\})+$/, 'Suspend').replace(/^Reinforce \d+—(?:\{[^}]+\})+$/, 'Reinforce').replace(/\b[Pp]rotection from (?:the )?[A-Za-z]+(?: and from (?:the )?[A-Za-z]+)*(?: and [A-Za-z]+)?/g, 'Protection').split(/,\s*/).every((w) => { const k = KEYWORDS[w.replace(/\s*(\{[^}]+\})+$/, '').replace(/ \d+$/, '').toLowerCase()]; return !!k && (!k.alt || ['foretell', 'flashback', 'retrace', 'madness', 'dash', 'morph', 'spectacle', 'harmonize', 'web-slinging', 'blitz', 'warp', 'surge', 'mayhem', 'jump-start', 'disturb', 'more than meets the eye', 'bestow'].includes(k.glossary)) && (!k.activated || k.glossary === 'outlast') && !['condition', 'drafted'].includes(k.rules); }); // foretell and flashback: wholly the engine's (keywords.js)
+export const KEYWORD_LINE = (line) => DECKBUILDING.test(stripReminder(line).trim()) || stripReminder(line).replace(/^Affinity for (?:[A-Z][a-z]+s|tokens)$/, 'Affinity for artifacts').replace(/^Ward—(?:(?:\{[^}]+\})*(?:,? ?Pay \d+ life)?|Discard (?:a|two|three) cards?|Sacrifice (?:an?|two|three) (?:creature|permanent|artifact|land|enchantment)s?)\.?$/, 'Ward').replace(/^Cumulative upkeep—Pay \d+ life\.?$/, 'Cumulative upkeep').replace(/^Suspend \d+—(?:\{[^}]+\})+$/, 'Suspend').replace(/^Reinforce \d+—(?:\{[^}]+\})+$/, 'Reinforce').replace(/\b[Pp]rotection from (?:the )?[A-Za-z]+(?: and from (?:the )?[A-Za-z]+)*(?: and [A-Za-z]+)?/g, 'Protection').split(/,\s*/).every((w) => { const k = KEYWORDS[w.replace(/\s*(\{[^}]+\})+$/, '').replace(/ \d+$/, '').toLowerCase()]; return !!k && (!k.alt || ['foretell', 'flashback', 'retrace', 'madness', 'dash', 'morph', 'disguise', 'freerunning', 'spectacle', 'harmonize', 'web-slinging', 'blitz', 'warp', 'surge', 'mayhem', 'jump-start', 'disturb', 'more than meets the eye', 'bestow'].includes(k.glossary)) && (!k.activated || k.glossary === 'outlast') && !['condition', 'drafted'].includes(k.rules); }); // foretell and flashback: wholly the engine's (keywords.js)
 // A mana ability the engine taps for (mana.js), with pain damage or "only with N lands" riders.
 export const MANA_LINE = (line) => {
   const l = stripReminder(line);
@@ -1039,12 +1039,17 @@ function singularPhrase(p) {
 }
 // "When ~ enters", "Whenever another Dragon you control enters or attacks", "Whenever equipped
 // creature dies" -> [{ on, who?, orSelf? }] or null.
+// "Whenever ~ deals combat damage to a creature, … that creature": the creature it hit
+const hitsCreature = (ons, line) => ons.every((o) => o.on === 'combatDamageCreature') && /\bthat creature\b/.test(line) && !/\b(?:it|its)\b/.test(line.replace(/tap that creature and it doesn't untap during its/, ''));
 export function triggerOn(words) { return triggerOn0(words) || moreTriggerOn(words, triggerOn0) || deckTriggerOn(words); }
 function triggerOn0(words) {
   const w = words.replace(/^[A-Z][A-Za-z' ]+ — /, '');
   if (FIXED[w]) return [{ on: FIXED[w] }];
   // "Whenever ~ becomes blocked", "Whenever ~ blocks or becomes blocked" (once, at its first blocker: triggers.js)
   // "Whenever this creature deals damage, …" (Exalted Angel), "Whenever enchanted (equipped) creature deals damage, …" (Spirit Link)
+  if (/^Whenever (?:~|this (?:creature|land)) deals combat damage to a creature$/.test(w)) return [{ on: 'combatDamageCreature' }];
+  if (/^When(?:ever)? (?:~|this (?:creature|permanent)) is turned face up$/.test(w)) return [{ on: 'turnedFaceUp' }];
+  if (/^Whenever (?:~|this creature) enters or is turned face up$|^When (?:~|this creature) enters or is turned face up$/.test(w)) return [{ on: 'etb' }, { on: 'turnedFaceUp' }];
   if (/^Whenever (?:~|this creature) deals damage$/.test(w)) return [{ on: 'dealsDamage' }];
   if (/^Whenever (?:enchanted|equipped) creature deals damage$/.test(w)) return [{ on: 'attachedDealsDamage' }];
   // "When this creature becomes the target of a spell or ability, sacrifice it." (Gossamer Phantasm, the Illusions)
@@ -1408,7 +1413,7 @@ export function staticLine(line) {
   return staticBits([m[3], m[4]], filter);
 }
 function attachedBits(pred, filter) {
-  const bits = pred.split(/,? (?:and )?(?=(?:gets|has|is|can't) )/);
+  const bits = pred.split(/,? (?:and )?(?=(?:gets|has|is|can't|attacks) )/);
   const out = [];
   for (const bit of bits) {
     let k;
@@ -1421,6 +1426,7 @@ function attachedBits(pred, filter) {
       out.push({ grant: kws, filter });
     }
     else if (bit === "can't block") out.push({ grant: ['cantBlock'], filter });
+    else if (bit === "can't be blocked") out.push({ grant: ['unblockable'], filter });
     else if (bit === 'attacks each combat if able') out.push({ grant: ['attacksEachCombat'], filter });
     else if (bit === 'is goaded') out.push({ goad: true, filter });
     else if ((k = /^is an? ([A-Z][a-z]+) in addition to its other types$/.exec(bit))) out.push({ addSubtype: k[1], filter });
@@ -1939,6 +1945,11 @@ function draftScriptX(card) {
     if (spell && /^As an additional cost to cast (?:~|this spell), pay X life\.$/.test(line)) { script.additional = { ...script.additional, xLife: true }; did = true; continue; }
     if (/^As an additional cost to cast (?:~|this spell), discard a card\.$/.test(line)) { script.additional = { ...script.additional, discard: 1 }; did = true; continue; }
     if (spell && (m = /^As an additional cost to cast (?:~|this spell), discard a card or pay (\{\d+\})\.$/.exec(line))) { script.additional = { ...script.additional, discardOrMana: m[1] }; did = true; continue; } // Lightning Axe
+    // "sacrifice a creature or pay {3}{B}" (Eaten Alive), "exile a creature card from your graveyard" (the Skaabs), "discard a card at random"
+    if ((m = /^As an additional cost to cast (?:~|this spell), sacrifice (an? [a-z ]+?) or pay ((?:\{[^}]+\})+)\.$/.exec(line))) { const t = targetPhrase(`target ${m[1].replace(/^an? /, '')} you control`); if (t && !t.upTo && !t.count) { script.additional = { ...script.additional, sacrificeOrMana: { filter: t.filter, mana: m[2] } }; did = true; continue; } }
+    if (/^As an additional cost to cast (?:~|this spell), exile a creature card from your graveyard\.$/.test(line)) { script.additional = { ...script.additional, exileCreatureCard: true }; did = true; continue; }
+    if (/^As an additional cost to cast (?:~|this spell), discard a card at random\.$/.test(line)) { script.additional = { ...script.additional, discardRandom: true }; did = true; continue; }
+    if ((m = /^You may cast (?:~|this spell) as though it had flash if you pay ((?:\{[^}]+\})+) more to cast it\.$/.exec(line))) { script.flashCost = m[1]; did = true; continue; } // Rout
     // Giada: "Each other Angel you control enters with an additional +1/+1 counter on it for each Angel you already control."
     if (!spell && (m = /^Each other ([A-Z][a-z]+) you control enters with an additional \+1\/\+1 counter on it for each \1 you already control\.$/.exec(line))) { (script.static ||= []).push({ entersWith: { '+1/+1': { forEach: `creature.${m[1]}.you`, less: 1 } }, filter: `creature.${m[1]}.you.other` }); did = true; continue; }
     // "Each other creature you control of the chosen type enters with an additional +1/+1 counter on it"
@@ -1968,10 +1979,10 @@ function draftScriptX(card) {
     // Converge: "This creature enters with a +1/+1 counter on it for each color of mana spent to cast it."
     if (!spell && (m = /^~ enters with an? (\+1\/\+1|[a-z]+) counter on it for each color of mana spent to cast it\.$/.exec(line))) { (script.entersWith ||= {})[m[1]] = 'colorsSpent'; did = true; continue; }
     if (!spell && (m = /^~ enters with X (\+1\/\+1|[a-z]+) counters on it\.$/.exec(line))) { (script.entersWith ||= {})[m[1]] = 'X'; did = true; continue; }
-    if (!spell && (m = /^Creatures can't attack you unless their controller pays \{(\d+)\} for each creature they control that's attacking you\.$/.exec(line))) { (script.static ||= []).push({ attackTax: Number(m[1]) }); did = true; continue; }
+    if (!spell && (m = /^Creatures can't attack you(?: or planeswalkers you control)? unless their controller pays \{(\d+)\} for each (?:creature they control that's attacking you|of those creatures)\.$/.exec(line))) { (script.static ||= []).push({ attackTax: Number(m[1]) }); did = true; continue; }
     if (!spell && /^You have no maximum hand size\.$/.test(line)) { (script.static ||= []).push({ noMaxHandSize: true }); did = true; continue; }
     if (spell && /^Overload (\{[^}]+\})+$/.test(line)) { overload = true; continue; }
-    if (/^(Flashback|Spectacle|Web-slinging|Morph|Foretell)(?: |—)(\{[^}]+\})+(?:, [Pp]ay \d+ life)?\.?$/.test(line)) continue; // alternative costs: keywords.js
+    if (/^(Flashback|Spectacle|Web-slinging|Morph|Disguise|Freerunning|Foretell)(?: |—)(\{[^}]+\})+(?:, [Pp]ay \d+ life)?\.?$/.test(line)) continue; // alternative costs: keywords.js
     if (/^Escape—(\{[^}]+\})+, [Ee]xile (\w+) other cards? from your graveyard\.$/.test(line)) continue; // keywords.js escape
     if (!spell && /^(?:~|This (?:creature|permanent|artifact|enchantment)) escapes with (an?|one|two|three|four|five|\d+) (\+1\/\+1|[a-z]+) counters? on it\.$/.test(line)) continue; // zones.js
     // Theros gods: "As long as your devotion to red is less than five, ~ isn't a creature." (layers.js)
@@ -2052,7 +2063,7 @@ function draftScriptX(card) {
       const iff = /^if ([^,]+), (.+)$/.exec(rest);
       if (iff && !untapped) { cond = conditionOf(iff[1]); rest = iff[2]; }
       const body = rest[0].toUpperCase() + rest.slice(1);
-      const self = ons && ons.every((o) => !o.who) ? 'self' : 'eventObject';
+      const self = ons && ons.every((o) => !o.who) && !hitsCreature(ons, line) ? 'self' : 'eventObject';
       const part = ons && (!iff || cond) && (partOf(body, { it: self, on: ons.map((o) => o.on) }) || morePart(body, { it: self, on: ons.map((o) => o.on) }));
       if (!part || (cond && part.if)) { manual = true; (script.manual ||= []).push(stripReminder(raw)); continue; }
       // a "you may" from the graveyard (Bloodghast, the Eidolons, Moss-Pit Skeleton) is asked as it resolves

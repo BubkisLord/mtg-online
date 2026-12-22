@@ -190,6 +190,8 @@ export const KEYWORDS = {
   megamorph: { glossary: 'morph', rules: 'casting', alt: (text) => { const m = /^Megamorph ((?:\{[^}]+\})+)/m.exec(text || ''); return m ? { cost: '{3}', faceDown: true, morph: m[1] } : null; } }, // as morph, and a +1/+1 counter as it's turned up
   // Morph {cost}: cast face down as a 2/2 creature for {3} (sandbox.js cast, alt.faceDown); turn it face up any
   // time you could pay the morph cost (triggers.js activatedOf: a special action, no stack)
+  disguise: { glossary: 'disguise', rules: 'casting', alt: (text) => { const m = /^Disguise ((?:\{[^}]+\})+)/m.exec(text || ''); return m ? { cost: '{3}', faceDown: true, morph: m[1] } : null; } }, // as morph, and it has ward {2} face down (layers.js)
+  freerunning: { glossary: 'freerunning', rules: 'casting', alt: (text) => altCost(text, 'Freerunning'), if: 'assassinHit' },
   morph: { glossary: 'morph', rules: 'casting', alt: (text) => { const m = /^Morph ((?:\{[^}]+\})+)/m.exec(text || ''); return m ? { cost: '{3}', faceDown: true, morph: m[1] } : null; } },
   // Escape—{cost}, Exile N other cards from your graveyard: cast from the graveyard (sandbox.js cast exiles them;
   // "escapes with" counters in zones.js)

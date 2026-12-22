@@ -256,7 +256,7 @@ const cdaReading = new Set();
 function compute(game, o) {
   const f = faceOf(game, o);
   if (o.bestowed) { f.type = bestowedType(f.type); f.pt = null; }
-  if (o.faceDown) return { name: 'Face-down', type: o.faceDownAs?.type || 'Creature', creature: true, power: o.faceDownAs?.pt?.[0] ?? 2, toughness: o.faceDownAs?.pt?.[1] ?? 2, keywords: new Set(), colors: [], text: '' }; // faceDownAs: Tezzeret, Cruel Machinist's 5/5 artifact creatures
+  if (o.faceDown) return { name: 'Face-down', type: o.faceDownAs?.type || 'Creature', creature: true, power: o.faceDownAs?.pt?.[0] ?? 2, toughness: o.faceDownAs?.pt?.[1] ?? 2, keywords: new Set(/^Disguise /m.test(game.card(o.card)?.text || '') && o.zone !== 'exile' ? ['ward {2}'] : []), colors: [], text: '' }; // faceDownAs: Tezzeret, Cruel Machinist's 5/5 artifact creatures
   const keywords = new Set(f.keywords.map((k) => String(k).toLowerCase()));
   if (o.token || copyOf(o)?.token) for (const k of tokenKeywords(f.text)) keywords.add(k);
   for (const k of o.temp?.keywords || []) keywords.add(CAMEL[String(k).toLowerCase()] || String(k).toLowerCase());
@@ -295,6 +295,7 @@ function compute(game, o) {
   if (notCreature) { c.creature = false; c.type = c.type.replace(/\s*\bCreature\b/, '').replace(/\s+/g, ' ').trim(); }
   // keyword counters (rule 122.1b): a flying counter gives flying, and so on
   if (onField) for (const k of KEYWORD_WORDS) if (o.counters?.[k] > 0) keywords.add(k);
+  for (const k of (onField && o.temp?.loses) || []) keywords.delete(k); // "Target creature loses flying until end of turn"
   for (const e of (onField && o.untilTurn) || []) if (e.loseKeyword) keywords.delete(e.loseKeyword); // "until your next turn … loses flying" (Mu Yanling, Sky Dancer)
   let [p, t] = o.temp?.pt ? o.temp.pt : anim?.pt ? [...anim.pt] : (f.pt ? f.pt.map(num) : [null, null]);
   // "Equipped creature has base power and toughness 7/7" (a static, layer 7b)

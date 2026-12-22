@@ -13,7 +13,41 @@ const scratch = (game, ctx) => game.objects.get(ctx.stackUid)?.resolving;
 const live = (game, u) => { const o = game.objects.get(u); return o?.zone === 'battlefield' ? o : null; };
 const one = (game, ctx, eff) => who(game, ctx, eff?.to || 'self').map((x) => objOf(game, x)).find((o) => o?.zone === 'battlefield') || null;
 
+const temp = (o) => (o.temp ||= {});
 export const MORE_EFFECTS = {
+  // "Target creature can't block ~ this turn"
+  cantBlockMe(game, ctx, _v, eff) {
+    const me = live(game, ctx.source), t = one(game, ctx, { to: eff.to || 'target' });
+    if (!me || !t) return null;
+    (temp(me).notBlockedBy ||= []).push(t.uid);
+    return `${game.cardName(t)} can't block ${game.cardName(me)} this turn`;
+  },
+  // "All creatures able to block target creature this turn do so", "Target creature must be blocked this turn if able": { combatRule: 'lure' | 'mustBeBlocked', to }
+  combatRule(game, ctx, rule, eff) {
+    const o = one(game, ctx, eff);
+    if (!o) return null;
+    (temp(o).rules ||= []).push(rule);
+    return rule === 'lure' ? `every creature able to block ${game.cardName(o)} this turn does` : `${game.cardName(o)} must be blocked this turn if able`;
+  },
+  // "Target creature loses flying until end of turn"
+  loseKeyword(game, ctx, word, eff) {
+    const os = who(game, ctx, eff.to || 'target').map((x) => objOf(game, x)).filter((o) => o?.zone === 'battlefield');
+    for (const o of os) (temp(o).loses ||= []).push(word);
+    return os.length ? `${os.map((o) => game.cardName(o)).join(', ')} lost ${word} until end of turn` : null;
+  },
+  // "You may tap or untap target creature"
+  tapOrUntap(game, ctx, _v, eff) {
+    const o = one(game, ctx, { to: eff.to || 'target' });
+    if (!o) return null;
+    const a = answers(ctx)[0];
+    if (!a) return { wait: { pid: ctx.controller, kind: 'resolve', prompt: `${ctx.name}: tap or untap ${game.cardName(o)}?`, options: [{ value: 'tap', label: 'Tap it', primary: !o.tapped }, { value: 'untap', label: 'Untap it', primary: !!o.tapped }, { value: 'no', label: 'Neither' }], min: 1, max: 1 } };
+    return a === 'no' ? null : EFFECTS.tap(game, ctx, a === 'tap', { to: eff.to || 'target' });
+  },
+  // "At the beginning of your next upkeep, pay {3}{U}{U}. If you don't, you lose the game." (the Pacts) { nextUpkeepPay: '{3}{U}{U}' }
+  nextUpkeepPay(game, ctx, mana) {
+    (game.delayed ||= []).push({ step: 'upkeep', afterTurn: game.turn?.number ?? 0, turnOf: ctx.controller, controller: ctx.controller, card: game.objects.get(ctx.stackUid)?.card ?? null, do: [{ mayPay: mana, mark: 'paid' }, { loseGame: true, to: 'you', ifNotMarked: 'paid' }], text: `${ctx.name}: pay ${mana} or lose the game` });
+    return `${game.playerName(ctx.controller)} must pay ${mana} at their next upkeep or lose the game`;
+  },
   // "… gains protection from the color of your choice until end of turn" { protectColor: true, to }
   protectColor(game, ctx, _v, eff) {
     const c = answers(ctx)[0];

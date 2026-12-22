@@ -6,7 +6,7 @@ import { undoView } from './undo.js';
 import { canSee, handOpenTo, isHiddenZone, zoneList, creatureTypesOf, cloneOptions } from './zones.js';
 import { modeCount } from './sandbox.js';
 import { isAway, stopsOf, toDiscard } from './turns.js';
-import { castableFor, manaSources, landsElsewhereFor, paymentFor } from './mana.js';
+import { creatureCardsIn, castFaces, castableFor, manaSources, landsElsewhereFor, paymentFor } from './mana.js';
 import { landsAllowed, cantLose } from './statics.js';
 import { combatWaitingOn, legalBlocks, cantAttack, combatRules } from './combat.js';
 import { responsesFor, castTargetsFor, scriptFor, modesFor } from './effects.js';
@@ -124,6 +124,12 @@ function castInfo(game, me) {
       if (o.zone === 'graveyard' && f.alts?.some((a) => a.discardLand)) f.discard = zoneList(game, 'hand', me).filter((u) => /\bLand\b/.test(game.card(game.objects.get(u)?.card)?.type || ''));
       if (add?.sacrificeX) f.sacrificeX = game.zones.battlefield.filter((u) => matches(game, add.sacrificeX, game.objects.get(u), { controller: me, source: uid })); // "sacrifice X creatures"
       if (add?.sacrificeMay) f.sacrificeMay = game.zones.battlefield.filter((u) => matches(game, add.sacrificeMay, game.objects.get(u), { controller: me, source: uid })); // "you may sacrifice": optional
+      if (add?.sacrificeOrMana) { f.sacrificeMay = game.zones.battlefield.filter((u) => matches(game, add.sacrificeOrMana.filter, game.objects.get(u), { controller: me, source: uid })); f.orMana = add.sacrificeOrMana.mana;
+        f.orManaOk = !!f.ok && !!paymentFor(game, game.playerById(me), o, { face: f.face, cost: `${f.free ? '' : castFaces(game.card(o.card))[f.face]?.cost || ''}${f.orMana}` }).payment; // whether the mana way can be paid
+        if (!f.sacrificeMay.length && !f.orManaOk && !f.alts?.some((x) => x.ok)) f.ok = false;
+      }
+      if (add?.exileCreatureCard) { f.exileCard = creatureCardsIn(game, me, uid); if (!f.exileCard.length) f.ok = false; }
+      if (add?.discardRandom && !zoneList(game, 'hand', me).some((u) => u !== uid)) f.ok = false;
       if (add?.sacrifice) f.sacrifice = game.zones.battlefield.filter((u) => matches(game, add.sacrifice, game.objects.get(u), { controller: me, source: uid }));
       // "You may have this creature enter as a copy of …": what it could copy right now
       const clone = scriptFor(game, o, f.face)?.clone;

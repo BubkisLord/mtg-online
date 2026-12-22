@@ -644,12 +644,13 @@ const kick = (f) => ({
   ...(f?.kicker?.max > 0 && { kicked: f.kicker.multi ? f.kicker.max : true }),
   ...(f?.discard?.length && pickFrom && { discard: pickFrom(f.discard) }),
   ...(f?.sacrifice && fodderFrom(f.sacrifice) && { sacrifice: fodderFrom(f.sacrifice) }),
+  ...(f?.orMana && f.sacrificeMay && !f.orManaOk && fodderFrom(f.sacrificeMay) && { sacrifice: fodderFrom(f.sacrificeMay) }), // "or pay {3}": the mana when it can
   ...(f?.hasX && !f.xLife && f.maxX > 0 && !(f?.kicker?.max > 0) && !f.needsHelp && { x: f.maxX }), // X spells: as big as it can pay
   // convoke / delve / improvise: only when mana alone can't, with the fewest helpers (the server's pick)
   ...(f?.needsHelp && f.help?.least && { convoke: f.help.least.convoke, delve: f.help.least.delve }),
 });
 // Whether the bot can pay a spell's additional costs (a sacrifice only with a spare token).
-const payable = (f) => (!f.sacrifice || !!fodderFrom(f.sacrifice)) && (!f.discard || f.discard.length > 0) && (!f.needsHelp || !!f.help?.least);
+const payable = (f) => (!(f.orMana && f.sacrificeMay) || f.orManaOk || !!fodderFrom(f.sacrificeMay)) && (!f.sacrifice || !!fodderFrom(f.sacrifice)) && (!f.discard || f.discard.length > 0) && (!f.needsHelp || !!f.help?.least);
 
 function spellPlay(st, pid, opp, hand, castable, step) {
   const opps = opponents(st, pid);
@@ -703,6 +704,12 @@ function spellPlay(st, pid, opp, hand, castable, step) {
       }
       // two targets (a fight or bite): my biggest creature at something of theirs it kills
       if (t.min > 1 || t.max > 1) {
+        // "3 damage to target creature and 2 damage to target player" (Hungry Flames): their creature and them
+        if (/target creature and \d+ damage to target (?:player|opponent)/i.test(text)) {
+          const c = best(t.legal.map((u) => st.objects[u]).filter((x) => theirs(x) && isCreature(st, x)), aim);
+          if (c && t.legal.includes(opp.id)) return cast([c.uid, opp.id]);
+          continue;
+        }
         const mine = t.legal.map((u) => st.objects[u]).filter((x) => x && x.controller === pid && isCreature(st, x)).sort((x, y) => pt(st, y)[0] - pt(st, x)[0])[0];
         const prey = mine && best(t.legal.map((u) => st.objects[u]).filter((x) => theirs(x) && isCreature(st, x) && pt(st, x)[1] <= pt(st, mine)[0]), aim);
         if (prey) return cast([mine.uid, prey.uid]);

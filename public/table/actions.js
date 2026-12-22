@@ -243,8 +243,18 @@ export async function castCard(ctx, uid, { to = 'stack', manual = false, anyway 
     if (!s) return;
     action.sacrifice = s[0];
   }
+  // An additional cost: a creature card exiled from the graveyard (Headless Skaab)
+  if (chosen?.exileCard?.length > 1) {
+    const s = await ui.pickOnTable(`${chosen.name}: choose a creature card in your graveyard to exile`, chosen.exileCard.map((u) => ({ value: u, label: targetLabel(state, u, ctx.me) })));
+    if (!s) return;
+    action.exileCard = s[0];
+  }
   // An optional additional cost: "you may sacrifice an artifact" (Voltage Surge)
-  if (chosen?.sacrificeMay?.length) {
+  if (chosen?.sacrificeMay?.length && chosen.orMana) {
+    const s = await ui.pickOnTable(`${chosen.name}: click a permanent to sacrifice, or pay ${chosen.orMana} more`, chosen.sacrificeMay.map((u) => ({ value: u, label: targetLabel(state, u, ctx.me) })), { extras: [{ value: 'mana', label: `Pay ${chosen.orMana} more` }] });
+    if (!s) return;
+    if (s[0] !== 'mana') action.sacrifice = s[0];
+  } else if (chosen?.sacrificeMay?.length) {
     const s = await ui.pickOnTable(`${chosen.name}: click a permanent to sacrifice for the bigger effect, or skip`, chosen.sacrificeMay.map((u) => ({ value: u, label: targetLabel(state, u, ctx.me) })), { extras: [{ value: 'none', label: "Don't sacrifice" }] });
     if (!s) return;
     if (s[0] !== 'none') action.sacrifice = s[0];

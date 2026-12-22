@@ -258,6 +258,8 @@ export function parseManaAbilities(text) {
     else if (syms.length === 1 && (m2 = /^\{[WUBRGC]\} for each (\S+) counter on (?:~|this \w+)$/i.exec(what))) choices = { perCounter: m2[1], sym: syms[0] };
     if (choices) out.push({ choices, extra: m[2].trim().replace(/^Activate only as an instant\.$/, ''), ...(lifeCost && { lifeCost }), ...(millCost && { millCost: 1 }) });
   }
+  // "{T}, Pay {E}: Add one mana of any color." (Aether Hub): energy is a counter you have
+  if (/^\{T\}, Pay \{E\}: Add one mana of any colou?r\.$/m.test(String(text || '').replace(/ ?\([^)]*\)/g, ''))) out.push({ choices: WUBRG.map((c) => [c]), extra: '', counter: 'energy' });
   // "{T}, Remove a charge counter from this land: Add one mana of any color." (Vivid lands)
   for (const m of String(text || '').matchAll(/^\{T\}, Remove an? (\w+) counter from [^:]+: Add one mana of any colou?r\.$/gm)) out.push({ choices: WUBRG.map((c) => [c]), extra: '', counter: m[1] });
   return out;
@@ -376,7 +378,7 @@ export function manaAbilitiesOf(game, o) {
     return { ...a, choices, type, ...(only && { only, extra: '' }) };
   }).filter((a) => {
     if (!a.choices.length) return false;
-    if (a.counter && !(o.counters?.[a.counter] > 0)) return false;
+    if (a.counter === 'energy' ? !(game.playerById(o.controller)?.counters?.energy > 0) : a.counter && !(o.counters?.[a.counter] > 0)) return false;
     // "Activate only if you control five or more lands." (Temple of the False God)
     // "Activate only if you control an artifact." (Spire of Industry)
     const kind = /Activate only if you control an? (artifact|creature|enchantment|[A-Z][a-z]+)\b/i.exec(a.extra || '');
@@ -397,16 +399,25 @@ export function manaAbilitiesOf(game, o) {
 
 const hasHaste = (game, o) => hasKeyword(game, o, 'haste');
 
+// The counter a mana ability costs: one on the permanent (Vivid lands), or an energy of its controller's (Aether Hub). n -1 gives it back.
+export function spendCounter(p, o, kind, n = 1) {
+  const on = kind === 'energy' ? (p.counters ||= {}) : (o.counters ||= {});
+  on[kind] = Math.max(0, (on[kind] || 0) - n);
+}
+
 // The untapped permanents a player can tap for mana right now.
 export function manaSources(game, pid) {
   const out = [];
   // "Activated abilities of artifacts your opponents control can't be activated" (Karn, the Great Creator): mana abilities too
+  let energy = game.playerById(pid)?.counters?.energy || 0;
   const noAct = allStatics(game).some((s) => [].concat(s.grant || []).includes('noActivate'));
   for (const uid of game.zones.battlefield) {
     const o = game.objects.get(uid);
     if (o.controller !== pid) continue;
     if ((noAct || o.untilTurn?.some((e) => e.keyword === 'noActivate')) && hasKeyword(game, o, 'noActivate')) continue;
-    const abilities = manaAbilitiesOf(game, o);
+    let abilities = manaAbilitiesOf(game, o);
+    // energy is shared: only as many of these as there is energy for
+    if (!o.tapped && abilities.some((a) => a.counter === 'energy') && energy-- <= 0) abilities = abilities.filter((a) => a.counter !== 'energy');
     if (o.tapped && !(abilities[0]?.sacrifice && !abilities[0].tap)) continue; // Gold needs no untapping
     const filter = filterAbilityOf(game, o);
     if (!abilities.length && !filter) continue;
@@ -783,6 +794,9 @@ export function maxX(game, p, o, face = 0, costStr = null, help = null) {
   return x;
 }
 
+// The creature cards in a player's graveyard ("As an additional cost to cast this spell, exile a creature card from your graveyard").
+export const creatureCardsIn = (game, pid, except) => (game.zones.byPlayer[pid]?.graveyard || []).filter((u) => u !== except && /\bCreature\b/.test(game.card(game.objects.get(u)?.card)?.type || ''));
+
 // Kicker: an optional additional cost ("Kicker {4}", "Multikicker {2}": any number of times) -> { cost, multi } | null.
 export function kickerOf(card, face = 0) {
   const text = (card?.faces?.length > 1 ? card.faces[face]?.text : null) ?? card?.text ?? card?.faces?.[0]?.text ?? '';
@@ -816,6 +830,7 @@ export function altCostsFor(game, pid, card, o = null) {
     if (!alt) continue;
     const ok = (def.if !== 'opponentLostLife' || game.players.some((x) => x.id !== pid && !x.lost && x.lostLifeThisTurn))
       && (def.if !== 'tappedCreature' || game.zones.battlefield.some((u) => { const x = game.objects.get(u); return x.controller === pid && x.tapped && /\bCreature\b/.test(characteristics(game, x).type); })) && (!alt.life || (game.playerById(pid)?.life ?? 0) >= alt.life)
+      && (def.if !== 'assassinHit' || !!game.turn?.assassinHit?.[pid]) // freerunning
       && (def.if !== 'castAnother' || (game.turn?.spellsCast?.[pid] || 0) > 0)
       && (def.if !== 'discardedNow' || (o?.discardedTurn != null && o.discardedTurn === game.turn?.number))
       && (def.if !== 'cardInHand' || (game.zones.byPlayer[pid]?.hand || []).length > 0)
@@ -1021,7 +1036,7 @@ export function applyPayment(game, p, payment, spell = null, face = 0) {
     const o = game.objects.get(t.uid);
     if (t.sacrifice) moveObject(game, o, 'graveyard', { by: p.id, quiet: true, sacrifice: true }); // Treasure
     else o.tapped = true;
-    if (t.counter && o.counters?.[t.counter] > 0) o.counters[t.counter] -= 1; // Vivid lands
+    if (t.counter) spendCounter(p, o, t.counter); // Vivid lands
     if (t.stays) o.skipNextUntap = true; // "This land doesn't untap during your next untap step."
     if (t.mill) { const top = game.zones.byPlayer[p.id]?.library?.[0]; if (top) moveObject(game, game.objects.get(top), 'graveyard', { by: p.id, quiet: true }); } // Millikin
   }

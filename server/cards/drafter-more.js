@@ -13,6 +13,16 @@ const it = (ctx) => ctx.it || 'self';
 
 export function sentenceMore(s, ctx = {}) {
   let m, r;
+  if (/^untap that (?:creature|permanent|artifact)$/i.test(s) && ctx.it && ctx.it !== 'self') return { effects: [{ tap: false, to: it(ctx) }] };
+  if ((m = /^(target .+?) can't block (?:~|this creature) this turn$/i.exec(s))) { const t = targetPhrase(m[1]); if (t && !t.upTo && !t.count) return { target: t, effects: [{ cantBlockMe: true }] }; }
+  if ((m = /^all creatures able to block (target .+?|~|this creature) this turn do so$/i.exec(s))) { const t = /^target/i.test(m[1]) ? targetPhrase(m[1]) : null; if (t || !/^target/i.test(m[1])) return { ...(t && { target: t }), effects: [{ combatRule: 'lure', to: t ? 'target' : 'self' }] }; }
+  if ((m = /^(target .+?|~|this creature|it) must be blocked this turn if able$/i.exec(s))) { const t = /^target/i.test(m[1]) ? targetPhrase(m[1]) : null; if (t || !/^target/i.test(m[1])) return { ...(t && { target: t }), effects: [{ combatRule: 'mustBeBlocked', to: t ? 'target' : /^it$/i.test(m[1]) ? it(ctx) : 'self' }] }; }
+  if ((m = /^(target .+?) loses (flying|reach|defender|trample|first strike|deathtouch|lifelink|vigilance|haste|indestructible|hexproof|menace) until end of turn$/i.exec(s))) { const t = targetPhrase(m[1]); if (t) return { target: t, effects: [{ loseKeyword: m[2].toLowerCase(), to: 'target' }] }; }
+  if ((m = /^(?:you may )?tap or untap (target .+)$/i.exec(s))) { const t = targetPhrase(m[1]); if (t && !t.upTo && !t.count) return { target: t, effects: [{ tapOrUntap: true }] }; }
+  if ((m = /^target blocking creature (gets .+)$/i.exec(s))) { r = sentence(`Target creature ${m[1]}`, ctx); if (r?.target?.filter === 'creature') return { ...r, target: { ...r.target, filter: 'creature.blocking' } }; }
+  // "tap that creature and it doesn't untap during its controller's next untap step" (Kashi-Tribe Reaver)
+  if (/^tap that creature and it doesn't untap during its controller's next untap step$/i.test(s) && ctx.on?.includes('combatDamageCreature')) return { effects: [{ tap: true, to: 'eventObject' }, { skipNextUntap: true, to: 'eventObject' }] };
+  if (/^destroy that creature$/i.test(s) && ctx.on?.includes('combatDamageCreature')) return { effects: [{ destroy: true, to: 'eventObject' }] };
   if ((m = /^discover (\d+)$/i.exec(s))) return { effects: [{ discover: Number(m[1]) }] };
   if (/^take an extra turn after this one$/i.test(s)) return { effects: [{ extraTurn: true }] };
   if (/^you win the game$/i.test(s)) return { effects: [{ winGame: true }] };
@@ -98,6 +108,16 @@ export function bodyMore(text, ctx) {
   }
   if ((m = new RegExp(`^Each opponent loses ${NUM} life\\. You gain life equal to the life lost this way$`).exec(body))) return { do: [{ drainEachOpponent: num(m[1]) }] };
   if ((m = new RegExp(`^Exile (up to )?${NUM} target cards from a single graveyard$`).exec(body))) return { target: 'card', ...(m[1] ? { upTo: num(m[2]) } : { count: num(m[2]) }), sameOwner: true, do: [{ exile: true }] };
+  // the Pacts
+  if ((m = /^(.+\.) At the beginning of your next upkeep, pay ((?:\{[^}]+\})+)\. If you don't, you lose the game$/.exec(body)) || (m = /^()At the beginning of your next upkeep, pay ((?:\{[^}]+\})+)\. If you don't, you lose the game$/.exec(body))) {
+    const a = m[1] ? partOf(m[1], ctx) : { do: [] };
+    return a ? { ...a, do: [...a.do, { nextUpkeepPay: m[2] }] } : null;
+  }
+  // "~ deals 3 damage to each creature. If a creature dealt damage this way would die this turn, exile it instead." (Anger of the Gods)
+  if ((m = /^(.+ damage to each creature)\. If a creature dealt damage this way would die this turn, exile it instead$/.exec(body))) {
+    const a = partOf(`${m[1]}.`, ctx);
+    if (a && !a.target) return { ...a, do: [{ exileIfDies: true, to: 'all:creature' }, ...a.do] };
+  }
   // "Flip a coin. If you win the flip, draw a card. If you lose the flip, …"
   if ((m = /^Flip a coin\. If you (win|lose) the flip, ([^."]+)(?:\. If you (win|lose) the flip, ([^."]+))?$/.exec(body)) && m[1] !== m[3]) {
     const a = partOf(cap(m[2]), ctx), b = m[4] ? partOf(cap(m[4]), a?.target ? { ...ctx, it: 'target' } : ctx) : { do: [] }; // "it": the target (Orcish Captain)

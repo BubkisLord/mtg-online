@@ -509,6 +509,8 @@ function collectNow(game, ev, memo) {
     each('selfHitsPlayer', (x, t) => x.uid === ev.uid && !!ev.player && (!t.opponent || ev.player !== x.controller)); // "Whenever ~ deals damage to a player (an opponent)" (Abyssal Specter)
     each('attachedHitsPlayer', (x, t) => x.attachedTo === ev.uid && !!ev.player && (!t.opponent || ev.player !== x.controller) && (!t.combat || !!ev.combat)); // "Whenever enchanted creature deals damage to an opponent" (Curiosity) // "Whenever ~ deals combat damage to a player or planeswalker" (Dreadhorde Butcher)
   }
+  if (ev.type === 'turnedFaceUp') each('turnedFaceUp', (x) => x.uid === ev.uid);
+  if (ev.type === 'combatDamageCreature') each('combatDamageCreature', (x) => x.uid === ev.source);
   if (ev.type === 'combatDamageDealt') each('watchedDealsCombatDamage', (x, t) => (t.uids || []).includes(ev.uid));
   // "Whenever that creature deals damage this turn" (Niko Aris +1): combat or not (effects.js records noncombat damage while one is watched)
   if (ev.type === 'combatDamageDealt' || ev.type === 'damageDealt') each('watchedDealsDamage', (x, t) => (t.uids || []).includes(ev.uid));
@@ -1003,8 +1005,8 @@ export function activatedOf(game, o) {
   }
   // Morph: a face-down permanent of yours turns face up for its morph cost, any time (a special action)
   if (o.zone === 'battlefield' && o.faceDown && !o.token) {
-    const m = /^(?:Morph|Megamorph) ((?:\{[^}]+\})+)/m.exec(game.card(o.card)?.text || '');
-    return m ? [{ index: 0, def: { cost: m[1], turnFaceUp: true, text: `Turn it face up (morph ${m[1]})` }, text: `Turn it face up (morph ${m[1]})` }] : [];
+    const m = /^(?:Morph|Megamorph|Disguise) ((?:\{[^}]+\})+)/m.exec(game.card(o.card)?.text || '');
+    return m ? [{ index: 0, def: { cost: m[1], turnFaceUp: true, text: `Turn it face up (${m[1]})` }, text: `Turn it face up (${m[1]})` }] : [];
   }
   if (o.zone !== 'battlefield' || o.faceDown) return [];
   const out = [];

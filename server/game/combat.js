@@ -101,6 +101,7 @@ export function cantBlock(game, o, attacker) {
     const src = game.objects.get(ab.source);
     if (src && (ptOf(game, o).power ?? 0) < (ptOf(game, src).power ?? 0)) return `its power is less than ${game.cardName(src)}'s`;
   }
+  if (attacker?.temp?.notBlockedBy?.includes(o.uid)) return `it can't block ${game.cardName(attacker)} this turn`;
   if (attacker?.temp?.unblockableBy?.includes(o.controller)) return `${game.cardName(attacker)} can't be blocked by your creatures this turn`;
   // "Wraiths you control have protection from Ring-bearers" (Lord of the Nazgûl)
   if (attacker && ringBearerOf(game, o.controller) === o.uid && staticsOf(game, attacker.controller).some((s) => s.protectFromRingBearers && /\bWraith\b/.test(characteristics(game, attacker).type))) return `${game.cardName(attacker)} has protection from Ring-bearers`;
@@ -161,7 +162,7 @@ export function legalBlocks(game, pid) {
 // Blocking and attacking requirements from the creatures' own text: "All creatures able to block ~ do so." (lure),
 // "This creature must be blocked if able." (must), "This creature can't attack or block alone." (alone). The
 // client and the bot read them; declareBlockers and declareAttackers enforce them.
-const ruleOf = (game, o, k) => !!scriptOf(game, o)?.[k];
+const ruleOf = (game, o, k) => !!scriptOf(game, o)?.[k] || !!o.temp?.rules?.includes(k);
 export function combatRules(game, pid) {
   const c = game.combat;
   if (!c) return null;
@@ -501,6 +502,10 @@ function applyDamage(game, p, next, { mode, first }) {
     for (const h of next.hits || []) record(game, { type: 'creatureHits', ...h, combat: true });
     // "Whenever one or more creatures you control deal combat damage to a player" (Jace, Cunning Castaway): once per controller
     for (const pid of new Set((next.bySource || []).map((d) => d.controller))) record(game, { type: 'combatDamagePlayers', controller: pid, uids: [...new Set((next.bySource || []).filter((d) => d.controller === pid).map((d) => d.uid))] });
+    // freerunning: "if you dealt combat damage to a player this turn with an Assassin or commander"
+    for (const d of next.bySource || []) { const x = game.objects.get(d.uid); if (x && game.turn && (x.isCommander || /\bAssassin\b/.test(characteristics(game, x).type))) (game.turn.assassinHit ||= {})[d.controller] = true; }
+    // "Whenever ~ deals combat damage to a creature"
+    for (const [uid, from] of Object.entries(next.srcBy || {})) for (const src of new Set(from)) record(game, { type: 'combatDamageCreature', uid, source: src });
     if (next.bySource?.length) record(game, { type: 'combatDamageHits', hits: next.bySource.map((d) => ({ uid: d.uid, controller: d.controller, player: d.player, n: d.n, snap: game.objects.get(d.uid) })) });
     for (const d of next.bySource || []) {
       noteDamage(game, d.controller, d.player, game.objects.get(d.uid), d.n);

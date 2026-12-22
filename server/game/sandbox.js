@@ -8,7 +8,7 @@ import { ZONES, isHiddenZone, zoneList, newObject, moveObject, drawCards, shuffl
 import { afterBlocks, nextStep, endTurn, playerLeaves, isAway, AWAY_MS, untapPermanents, discardToHandSize } from './turns.js';
 import { maybeBeginPlay } from './mulligan.js';
 import { COMBAT } from './combat.js';
-import { castFaces, isLandType, landFaceOf, isPermanentType, paymentFor, applyPayment, costText, manaSources, timingProblem, sorceryProblem, landProblem, landPlayFrom, altCostsFor, painOf, kickerOf, kickedCost, helpAvailable, helpFrom, reboundNow, freeFromExile, castFromTopBy, castsOf, countCommanderCast } from './mana.js';
+import { creatureCardsIn, spendCounter, castFaces, isLandType, landFaceOf, isPermanentType, paymentFor, applyPayment, costText, manaSources, timingProblem, sorceryProblem, landProblem, landPlayFrom, altCostsFor, painOf, kickerOf, kickedCost, helpAvailable, helpFrom, reboundNow, freeFromExile, castFromTopBy, castsOf, countCommanderCast } from './mana.js';
 import { record, ask, noteCrime } from './triggers.js';
 import { matches, handCardFits, handCardWords, manaValueOf } from './targets-filter.js';
 import { targetName } from './targets.js';
@@ -288,6 +288,18 @@ export const SANDBOX = {
       if (!d || d.zone !== 'hand' || d.owner !== p.id || d.uid === o.uid) throw new GameError(`Choose a card in your hand to discard for ${name}`);
       discarded = d;
     }
+    if (script?.additional?.discardRandom) {
+      const hand = (game.zones.byPlayer[p.id].hand || []).filter((u) => u !== o.uid);
+      if (!hand.length) throw new GameError(`${name} needs another card in your hand to discard`);
+      discarded = game.objects.get(hand[Math.floor(rand() * hand.length)]);
+    }
+    // "exile a creature card from your graveyard" (Headless Skaab): the one named ({ exileCard }), else the cheapest
+    let yardExiled = null;
+    if (script?.additional?.exileCreatureCard) {
+      const yard = creatureCardsIn(game, p.id, o.uid);
+      yardExiled = a.exileCard != null ? yard.find((u) => u === a.exileCard) : yard.sort((u, v) => manaValueOf(game, game.objects.get(u)) - manaValueOf(game, game.objects.get(v)))[0];
+      if (!yardExiled) throw new GameError(`${name} needs a creature card in your graveyard to exile`);
+    }
     // Retrace: a land card discarded as it's cast from the graveyard
     if (alt?.discardLand) {
       const d = a.discard != null ? game.objects.get(a.discard) : null;
@@ -304,6 +316,11 @@ export const SANDBOX = {
     if (script?.additional?.sacrificeMay && a.sacrifice != null) { // "you may sacrifice an artifact" (Voltage Surge): only when one was named
       const s = game.objects.get(a.sacrifice);
       if (!s || !matches(game, script.additional.sacrificeMay, s, { controller: p.id, source: o.uid })) throw new GameError(`Choose a permanent you control to sacrifice for ${name}, or none`);
+      sacrificed = s;
+    }
+    if (script?.additional?.sacrificeOrMana && a.sacrifice != null) { // "sacrifice a creature or pay {3}{B}": the mana when nothing was named
+      const s = game.objects.get(a.sacrifice);
+      if (!s || !matches(game, script.additional.sacrificeOrMana.filter, s, { controller: p.id, source: o.uid })) throw new GameError(`Choose a permanent you control to sacrifice for ${name}, or pay ${script.additional.sacrificeOrMana.mana}`);
       sacrificed = s;
     }
     if (script?.additional?.sacrifice) {
@@ -353,6 +370,7 @@ export const SANDBOX = {
       if (esc?.mana) costStr = `${costStr ?? f?.cost ?? ''}${esc.mana.repeat(esc.times)}`;
       if (flashExtra) costStr = `${costStr ?? f?.cost ?? ''}${flashExtra}`;
       if (script?.additional?.discardOrMana && a.discard == null) costStr = `${costStr ?? f?.cost ?? ''}${script.additional.discardOrMana}`; // "discard a card or pay {5}" (Lightning Axe): the mana, when no card was named
+      if (script?.additional?.sacrificeOrMana && a.sacrifice == null) costStr = `${costStr ?? f?.cost ?? ''}${script.additional.sacrificeOrMana.mana}`;
       const { cost, payment, tax } = paymentFor(game, p, o, { face, x, pay: a.pay ?? null, cost: costStr, help, targets: targets || [] });
       const price = costText(cost, x, tax);
       if (!payment) throw new GameError(`Not enough mana to cast ${name} (${price}${a.pay != null ? ' from the sources you picked' : ''})`);
@@ -371,6 +389,7 @@ export const SANDBOX = {
       if (script?.additional?.xLife && x) p.life -= x;
       if (lifeInstead) p.life -= lifeInstead;
       if (esc?.life) p.life -= esc.life * esc.times;
+      if (yardExiled) moveObject(game, game.objects.get(yardExiled), 'exile', { by: p.id });
       for (const u of escapeExile || []) moveObject(game, game.objects.get(u), 'exile', { by: p.id, quiet: true });
       if (esc?.tap) for (const u of escalated) game.objects.get(u).tapped = true;
       for (const u of convoke) game.objects.get(u).tapped = true;
@@ -563,12 +582,12 @@ export const SANDBOX = {
       const gain = src.gain ? lifeGained(game, p.id, src.gain) : 0; // Pristine Talisman
       if (gain) p.life += gain;
       const counter = src.counterCost && colors.some((c) => src.counterCost.colors.includes(c)) ? src.counterCost.kind : null;
-      if (counter) o.counters[counter] -= 1; // Vivid lands
+      if (counter) spendCounter(p, o, counter); // Vivid lands
       o.madeMana = { at: stamp, colors, hurt, counter, gain };
       record(game, { type: 'manaTap', uid: o.uid, pid: p.id, artifact: /\bArtifact\b/.test(characteristics(game, o).type) });
       made = ` for ${colors.map((c) => `{${c}}`).join('')}${hurt ? ` (it dealt ${hurt} damage to ${p.name}: ${p.life})` : counter ? ` (removing a ${counter} counter)` : src.extra ? ` (${src.extra})` : ''}`;
     } else if (was && !o.tapped && o.madeMana) {
-      if (o.madeMana.at === stamp) { for (const c of o.madeMana.colors) p.manaPool[c] = Math.max(0, p.manaPool[c] - 1); if (o.madeMana.hurt) p.life += o.madeMana.hurt; if (o.madeMana.gain) p.life -= o.madeMana.gain; if (o.madeMana.paid) p.manaPool[o.madeMana.paid] += 1; if (o.madeMana.counter) o.counters[o.madeMana.counter] = (o.counters[o.madeMana.counter] || 0) + 1; }
+      if (o.madeMana.at === stamp) { for (const c of o.madeMana.colors) p.manaPool[c] = Math.max(0, p.manaPool[c] - 1); if (o.madeMana.hurt) p.life += o.madeMana.hurt; if (o.madeMana.gain) p.life -= o.madeMana.gain; if (o.madeMana.paid) p.manaPool[o.madeMana.paid] += 1; if (o.madeMana.counter) spendCounter(p, o, o.madeMana.counter, -1); }
       o.madeMana = null;
     }
     emitAbout(game, p, 'tap', { uid: o.uid, tapped: o.tapped }, [o], (n) => `${p.name} ${o.tapped ? 'tapped' : 'untapped'} ${n}${made}.`);
