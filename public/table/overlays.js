@@ -420,7 +420,24 @@ function makeOverlays(ctx) {
     if (ctx.settings.duration) el.animate([{ opacity: 0, transform: 'translate(-50%, 16px)' }, { opacity: 1, transform: 'translate(-50%, 0)' }], { duration: 260, easing: 'cubic-bezier(.2,.7,.3,1)' });
   }
 
+  // ---------- "Take it back?": someone asked to undo what you did last by hand ----------
+  let ask = null;
+  function renderUndoAsk() {
+    const u = ctx.state.undo, mine = u?.ask?.mine && ctx.state.phase === 'playing';
+    if (!mine) { ask?.remove(); ask = null; return; }
+    if (ask) return;
+    const by = ctx.state.players.find((p) => p.id === u.ask.by)?.name || 'Someone';
+    const answer = (accept) => ctx.send({ type: 'answerUndo', accept });
+    ask = h('div.tb-losscard.tb-undoask', { role: 'alertdialog', 'aria-label': 'Take it back?' },
+      h('div.tb-loss-text', {}, h('b', { text: `${by} asks you to take that back` }), h('span', { text: u.text })),
+      h('div.tb-loss-btns', {},
+        h('button.tb-btn', { type: 'button', text: 'Keep it', on: { click: () => answer(false) } }),
+        h('button.tb-btn.primary', { type: 'button', text: 'Take it back', on: { click: () => answer(true) } })));
+    host.append(ask);
+  }
+
   function render() {
+    renderUndoAsk();
     renderLoss();
     renderMulligan();
     renderPeek();

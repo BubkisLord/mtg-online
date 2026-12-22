@@ -2,6 +2,7 @@
 // leaves the server, so it is where hidden information is stripped: other players' hands, every
 // library's order and contents, face-down identities, seat tokens, and other players' peeks.
 import { matchView } from './match.js';
+import { undoView } from './undo.js';
 import { canSee, handOpenTo, isHiddenZone, zoneList, creatureTypesOf, cloneOptions } from './zones.js';
 import { modeCount } from './sandbox.js';
 import { isAway, stopsOf, toDiscard } from './turns.js';
@@ -196,7 +197,7 @@ function readState(game, pid, { spectator = false } = {}) {
   }
   return {
     code: game.code, phase: game.phase, options: game.options, seats: game.seatCount?.() ?? null, mode: game.mode, host: game.hostId, practice: !!game.practice, lesson: game.lesson || null, tutorial: !!game.tutorial,
-    you: me, spectator, match: matchView(game, me),
+    you: me, spectator, match: matchView(game, me), undo: undoView(game, me),
     turn: game.turn, day: game.day || null, combat: combatView(game), priority: priorityView(game, me), firstPlayer: game.firstPlayer, winner: game.winner, results: game.results,
     players: game.players.map((p) => playerView(game, p)), monarch: game.monarch || null, initiative: game.initiative || null,
     objects,

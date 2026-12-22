@@ -272,7 +272,7 @@ A card the engine can't run still gets played: it goes on the stack and resolves
 
 **Partial cards** run what they can. For example, a creature with a scripted flying ability and an unscripted triggered ability flies on its own, and when the trigger fires the banner appears just for that ability.
 
-**Trust and undo.** Sandbox actions are trusted, because the three of you are friends. Any player can open **Request undo** on the last manual action. It rolls back if the acting player accepts, using the event log to restore the state. Scripted actions can't be undone this way, so the engine stays the source of truth.
+**Trust and undo.** Sandbox actions are trusted, because the three of you are friends. Any player can open **Request undo** on the last manual action. It rolls back if the acting player accepts, from the copy of the game kept before each action. Scripted actions can't be undone this way, so the engine stays the source of truth.
 
 ## Game modes
 
@@ -974,6 +974,7 @@ Simplifications, for now: attack triggers resolve before blockers are declared (
 - [x] Partner commanders (`public/partners.js`, `test/partners.test.js`): which cards pair, both in the deck checker and the deckbuilder ("Find a second commander"); a tax for each commander.
 - [x] Best of three (`server/game/match.js`, `test/match.test.js`): a 1v1 house rule. First to two; sideboarding in the waiting room between games, private to each player; the loser chooses to play or draw; saved between games.
 - [x] Nightly backups of `data/`, 14 kept, with a tested restore (`server/backup.js`, `test/backup.test.js`).
+- [x] Undo (`server/game/undo.js`, `test/undo.test.js`): `Z` takes back your last action until someone else acts or passes (a bot's pass doesn't count); Request undo asks whoever did the last sandbox action. Never once a hidden card was seen or anything random happened.
 
 *Learning (game-night feedback, 14 Dec 2026)*
 

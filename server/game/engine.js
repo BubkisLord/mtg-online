@@ -3,7 +3,7 @@
 // tracked by the server, card effects are carried out by hand (sandbox.js). Rules arrive in M2
 // behind the same act / stateFor shape.
 import crypto from 'node:crypto';
-import { shuffle, mulberry, randomSeed, isSeeded } from './util.js';
+import { shuffle, mulberry, randomSeed, isSeeded, countRandom } from './util.js';
 import { cloneState } from './clone.js';
 import { GameError } from './errors.js';
 import { emptyPlayerZones, newObject, zoneList, ZONES, SHARED_ZONES, PLAYER_ZONES, STEPS } from './zones.js';
@@ -13,6 +13,7 @@ import { playerLeaves, setStops, defaultStops } from './turns.js';
 import { STACK, syncStack, tickStack, resolveTop } from './stack.js';
 import { choose, activate } from './triggers.js';
 import { cascadeChose } from './cascade.js';
+import { UNDO, beforeAction, noteAction, settleUndo } from './undo.js';
 import { matchLive, beginMatch, matchFirst, sideboard, chooseFirst, endMatch } from './match.js';
 
 // Actions that wait while anyone has a choice open (the sandbox's by-hand tools don't).
@@ -62,6 +63,8 @@ export class Game {
     this.practice = false; // a practice game against a bot, with the coach's tips (index.js 'practice')
     this.lesson = null; // a lesson game's id (public/lesson-data.js): a set-up board, see server/practice.js
     this.tutorial = false; // the guided Tutorial game (public/guide-data.js, server/practice.js setupTutorial)
+    this.undo = null; // the last action, to take back (undo.js); never saved
+    this.undoAsk = null;
     this.match = null; // a best-of-three match in progress (match.js)
     this.db = db;
     this.resetTable();
@@ -72,6 +75,7 @@ export class Game {
   }
 
   resetTable() {
+    this.undo = null; this.undoAsk = null;
     this.objects = new Map();
     this.zones = { battlefield: [], stack: [], exile: [], byPlayer: {} };
     this.turn = null;
@@ -99,6 +103,7 @@ export class Game {
   // Shuffles use the OS's secure random source in real games (a 32-bit seeded generator could be
   // brute-forced from a known opening hand), and the replayable seeded one under seedRandom (tests).
   random() {
+    countRandom();
     if (this.secureRng) return crypto.randomInt(2 ** 48 - 1) / (2 ** 48 - 1);
     const [v, s] = mulberry(this.rngState); this.rngState = s; return v;
   }
@@ -301,6 +306,7 @@ export class Game {
     const type = action.type;
     if (typeof type !== 'string' || type.length > 32) throw new GameError('Bad action');
     const snap = this.snapshot();
+    const before = beforeAction(this, pid, type);
     this.actor = pid;
     try {
       this.dispatch(p, type, action);
@@ -310,6 +316,7 @@ export class Game {
       this.restore(snap);
       throw e;
     } finally { this.actor = null; }
+    noteAction(this, p, action, snap, before); // what `undo` would take back
   }
 
   // The server's clock: a response window that has run out resolves the top of the stack. Returns
@@ -320,6 +327,7 @@ export class Game {
     try {
       const changed = tickStack(this, now);
       this.announceLosses();
+      if (changed) settleUndo(this, this.players.some((p) => !p.bot && !p.lost && p.id !== this.undo?.pid)); // a window ran out on someone
       return changed;
     } catch (e) { this.restore(snap); throw e; }
   }
@@ -338,17 +346,23 @@ export class Game {
 
   // Everything an action can change, deep-copied (the event log only grows, so a copy of the list is enough).
   snapshot() {
-    const { players, objects, zones, turn, combat, priority, phase, firstPlayer, winner, results, rngState, uidCounter, hostId, statsRecorded, choices, choiceSeq, trig, pendingTriggers, match } = this;
-    return {
-      state: cloneState({ players, objects, zones, turn, combat, priority, phase, firstPlayer, winner, results, rngState, uidCounter, hostId, statsRecorded, choices, choiceSeq, trig, pendingTriggers, match }),
-      events: [...this.events], eventSeq: this.eventSeq, chat: [...this.chat],
-    };
+    return { state: cloneState(this.changeable()), events: [...this.events], eventSeq: this.eventSeq, chat: [...this.chat] };
   }
-  restore(snap) {
-    const { players, ...rest } = snap.state;
+  // The game's own fields but for what no action changes, the log, and what isn't state (caches, the last action to undo).
+  changeable() {
+    const { db, code, options, cardNames, events, eventSeq, chat, actor, undo, undoAsk, _cardCache, ...rest } = this;
+    return rest;
+  }
+  restoreState(state) {
+    const { players, ...rest } = state;
+    for (const k of Object.keys(this.changeable())) if (!(k in state)) delete this[k]; // set since (a monarch, a delayed trigger)
     // Player objects keep their identity (the server holds on to them): refill them in place.
     for (const saved of players) { const live = this.playerById(saved.id); if (live) { for (const k of Object.keys(live)) delete live[k]; Object.assign(live, saved); } }
-    Object.assign(this, rest, { events: snap.events, eventSeq: snap.eventSeq, chat: snap.chat });
+    Object.assign(this, rest);
+  }
+  restore(snap) {
+    this.restoreState(snap.state);
+    Object.assign(this, { events: snap.events, eventSeq: snap.eventSeq, chat: snap.chat });
   }
 
   dispatch(p, type, action) {
@@ -371,6 +385,7 @@ export class Game {
       case 'playing':
         if (p.lost) throw new GameError('You are out of this game');
         if (type === 'choose') return choose(this, p, action, { resolveTop, cascade: (pl, c, values) => cascadeChose(this, pl, c, values, (pp, act) => SANDBOX.cast(this, pp, act)), cast: (pp, act) => SANDBOX.cast(this, pp, act) });
+        if (Object.hasOwn(UNDO, type)) return UNDO[type](this, p, action);
         if (this.choices?.length && WAIT_FOR_CHOICE.has(type)) {
           const c = this.choices[0];
           throw new GameError(c.pid === p.id ? `Choose first: ${c.prompt}` : `Waiting for ${this.playerName(c.pid)} to choose`);
@@ -413,7 +428,7 @@ export class Game {
 
   // ---------- persistence: plain JSON (Maps as arrays); the db is not part of it ----------
   toJSON() {
-    const { db, actor, objects, _cardCache, ...rest } = this;
+    const { db, actor, objects, undo, undoAsk, _cardCache, ...rest } = this;
     return { ...rest, objects: [...objects.entries()] };
   }
 

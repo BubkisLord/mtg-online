@@ -15,7 +15,10 @@ export function mulberry(state) {
 }
 let source = Math.random;
 let seeded = false;
-export const rand = () => source();
+let uses = 0; // how often anything random was asked for (undo.js: a second try at a roll isn't a takeback)
+export const randomUses = () => uses;
+export const countRandom = () => { uses += 1; };
+export const rand = () => { uses += 1; return source(); };
 export function seedRandom(seed) { seeded = seed != null; source = seeded ? makeRng(seed) : Math.random; }
 // A new game's seed: replayable under seedRandom (tests), otherwise from the OS's secure random source,
 // since anyone who could guess it would know every library's order.

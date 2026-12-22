@@ -349,7 +349,7 @@
 .tb-mypiles.cmdr .tb-pile-cap { font-size: max(9px, calc(var(--ut) * 9)); letter-spacing: .1em; }
 
 .tb-actions { flex: none; display: flex; flex-direction: column; gap: calc(var(--u) * 8); }
-.tb-tools { display: flex; gap: calc(var(--u) * 6); }
+.tb-tools { display: flex; flex-wrap: wrap; gap: calc(var(--u) * 6); }
 .tb-tool { flex: 1; display: flex; align-items: center; justify-content: center; gap: calc(var(--u) * 5); padding: calc(var(--u) * 7) calc(var(--u) * 4); border-radius: calc(var(--u) * 10); border: 1px solid var(--tb-line); background: rgba(24,18,14,.7);
   font: 600 max(11px, calc(var(--ut) * 11)) / 1 var(--tb-sans) !important; color: var(--tb-muted) !important; letter-spacing: .02em; white-space: nowrap; }
 .tb-tool .tb-ico { font-size: max(11px, calc(var(--ut) * 14)); }
@@ -956,3 +956,6 @@
 .tb-emblemshow .txt { font: 500 15px/1.4 var(--tb-serif, Georgia, serif); }
 
 .tb-res-match { margin: 0; font: 600 16px/1.4 var(--font-ui, sans-serif); color: var(--brass-hi, #e8cd8f); text-align: center; }
+
+.tb-undo { flex: 1 0 100%; color: var(--tb-brass-hi) !important; }
+.tb-undo[hidden] { display: none; }

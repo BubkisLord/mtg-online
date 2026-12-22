@@ -26,15 +26,6 @@ Listed so nobody starts them twice.
 
 ## Now: make game night safe
 
-### 2. Undo (M)
-
-`DESIGN.md` describes `Z` to take back a misclick and **Request undo** for sandbox actions. Neither exists. The engine already snapshots the game before every action to roll back refused moves, which is a good base.
-
-- `Z`: your own last action, until someone else acts or passes, and never after hidden information was revealed.
-- Request undo: anyone asks, the player who acted accepts.
-
-*Done when:* both work in 1v1 and Commander, and tests show an undo can't leak a drawn or revealed card.
-
 ### 3. Finish the automatic checks (S)
 
 Tests on every push and nightly bot games are running (`.github/workflows/`). Still to add:

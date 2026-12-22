@@ -63,6 +63,7 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
   el.piles = h('section.tb-mypiles');
   el.action = h('section.tb-actions', {},
     h('div.tb-tools', {},
+      h('button.tb-tool.tb-undo', { type: 'button', dataset: { act: 'undo' }, hidden: true, html: '<span>Undo</span><kbd></kbd>' }),
       h('button.tb-tool', { type: 'button', dataset: { act: 'token' }, title: 'Create a token', html: `${ICON.token}<span>Token</span>` }),
       h('button.tb-tool', { type: 'button', dataset: { act: 'untapAll' }, title: 'Untap all (U)', html: `${ICON.untap}<span>Untap all</span>` }),
       h('button.tb-tool.tb-endturn', { type: 'button', dataset: { act: 'endTurn' }, title: 'End turn', html: '<span>End turn</span><kbd></kbd>' })),
@@ -1448,6 +1449,13 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     et.disabled = !(mine && st.phase === 'playing');
     et.querySelector('kbd').textContent = kb('endTurn');
     et.title = `End turn (${kb('endTurn')})`;
+    const ub = el.action.querySelector('[data-act="undo"]'), un = st.phase === 'playing' ? st.undo : null;
+    ub.hidden = !(un?.mine || un?.canAsk);
+    if (!ub.hidden) {
+      ub.querySelector('span').textContent = un.mine ? 'Undo' : 'Request undo';
+      ub.querySelector('kbd').textContent = kb('undo');
+      ub.title = `${un.mine ? 'Take back' : 'Ask them to take back'}: ${un.text}`;
+    }
     el.action.querySelector('[data-act="untapAll"]').title = `Untap all (${kb('untapAll')})`;
     btn.title = mode !== 'off' && mode !== 'results' ? `${main} (${kb('nextStep')})` : '';
     const c = st.combat;
@@ -1649,6 +1657,7 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
       case 'emote': return ctx.send({ type: 'emote', kind: t.dataset.kind });
       case 'token': return ctx.overlays?.tokenDialog();
       case 'untapAll': return ctx.send({ type: 'untapAll' });
+      case 'undo': return takeBack();
       case 'endTurn': return ctx.send({ type: 'endTurn' });
       case 'primary': return primary();
       case 'allAttack': return allAttack();
@@ -1763,11 +1772,18 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
   }
   const selfPlayer = () => ctx.state?.players.find((p) => p.id === ctx.me);
   const kb = (id) => keyLabel(ctx.settings.keybinds?.[id]);
+  // Z and the Undo button: your own last action, else ask whoever did the last thing by hand (server/game/undo.js)
+  function takeBack() {
+    const u = ctx.state.undo;
+    if (u?.mine) ctx.send({ type: 'undo' });
+    else if (u?.canAsk) { ctx.send({ type: 'requestUndo' }); ui.toast('Asked them to take it back'); }
+    else ui.toast(u?.ask ? 'Waiting for an answer' : 'Nothing to take back: only your last action, before anyone else acts, and not once hidden cards were seen', { ms: 3200 });
+  }
 
   function shortcutsHelp() {
     ui.modal('tb-help', (box, done) => {
       box.append(h('h3.tb-dlg-title', { text: 'Keyboard and mouse' }));
-      const rows = [[kb('nextStep'), 'Next step · confirm'], [`Hold ${kb('nextStep')}`, 'Pass until your next turn (a spell or ability stops it)'], [kb('endTurn'), 'End turn'], [kb('draw'), 'Draw a card'], [kb('mill'), 'Mill a card'], [kb('scry'), 'Scry 1'], [kb('shuffle'), 'Shuffle your library'], [kb('untapAll'), 'Untap all'], [kb('tapHovered'), 'Tap or untap the card under the mouse'], [kb('hold'), 'Hold the response timer'], [kb('fullControl'), 'Full control: stop at every step'], [kb('close'), 'Close overlays · zoom out'], [/Mac|iPhone|iPad/.test(navigator.platform || '') ? '⌘K' : 'Ctrl+K', 'Search the rules wiki and tutorials'], ['Click', 'Tap or untap your permanent'], ['Double-click', 'Play a card from your hand (paying with your lands)'], ['Shift + double-click', 'Cast, picking which lands pay'], ['Drag', 'Move a card between zones'], ['Right-click', 'Read a card · its tools'], ['Shift-click ±', 'Life ±5']];
+      const rows = [[kb('nextStep'), 'Next step · confirm'], [`Hold ${kb('nextStep')}`, 'Pass until your next turn (a spell or ability stops it)'], [kb('endTurn'), 'End turn'], [kb('undo'), 'Take back your last action, or ask for the last by-hand one'], [kb('draw'), 'Draw a card'], [kb('mill'), 'Mill a card'], [kb('scry'), 'Scry 1'], [kb('shuffle'), 'Shuffle your library'], [kb('untapAll'), 'Untap all'], [kb('tapHovered'), 'Tap or untap the card under the mouse'], [kb('hold'), 'Hold the response timer'], [kb('fullControl'), 'Full control: stop at every step'], [kb('close'), 'Close overlays · zoom out'], [/Mac|iPhone|iPad/.test(navigator.platform || '') ? '⌘K' : 'Ctrl+K', 'Search the rules wiki and tutorials'], ['Click', 'Tap or untap your permanent'], ['Double-click', 'Play a card from your hand (paying with your lands)'], ['Shift + double-click', 'Cast, picking which lands pay'], ['Drag', 'Move a card between zones'], ['Right-click', 'Read a card · its tools'], ['Shift-click ±', 'Life ±5']];
       box.append(h('div.tb-keys', { html: rows.map(([k, v]) => `<kbd>${esc(k)}</kbd><span>${esc(v)}</span>`).join('') }));
       box.append(h('div.tb-dlg-row', {}, h('button.tb-btn', { type: 'button', text: 'Rebind keys…', on: { click: () => { done(); openSettings(); } } }), h('button.tb-btn.primary', { type: 'button', text: 'Close', on: { click: () => done() } })));
     });
@@ -1812,6 +1828,7 @@ export function mountTable(host, { me, send, preview, onLeave, settings: setting
     else if (is('mill')) { e.preventDefault(); ctx.send({ type: 'mill', n: 1 }); }
     else if (is('scry')) { e.preventDefault(); ctx.send({ type: 'peek', n: 1, reason: 'scry' }); }
     else if (is('shuffle')) { e.preventDefault(); ctx.send({ type: 'shuffle' }); }
+    else if (is('undo')) { e.preventDefault(); takeBack(); }
     else if (is('untapAll')) { e.preventDefault(); ctx.send({ type: 'untapAll' }); }
     else if (is('tapHovered') && ctx.hoverUid && st.zones.battlefield.includes(ctx.hoverUid) && st.objects[ctx.hoverUid]?.controller === ctx.me) { e.preventDefault(); tapObj(ctx, ctx.hoverUid); }
   }

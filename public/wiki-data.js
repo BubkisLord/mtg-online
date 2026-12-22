@@ -477,7 +477,7 @@ export const ARTICLES = [
       'Every check has a "by hand" escape in the right-click menu, for cards that change the combat rules.',
     ],
     related: ['combat phase', 'tutorial:deep-combat', 'by hand'] },
-  { id: 'by hand', title: 'Doing things by hand (the sandbox)', kind: 'app', aliases: ['sandbox', 'manual', 'unscripted', 'anyway', 'resolve by hand', 'fix', 'undo'],
+  { id: 'by hand', title: 'Doing things by hand (the sandbox)', kind: 'app', aliases: ['sandbox', 'manual', 'unscripted', 'anyway', 'resolve by hand', 'fix'],
     summary: 'Cards the table doesn\'t understand still work: you carry out their text yourself with the right-click menus.',
     body: [
       'Under every card\'s preview the table says whether it **runs by itself**, **partly**, or **by hand**, and which lines you need to do yourself.',
@@ -486,6 +486,14 @@ export const ARTICLES = [
       { tip: 'Nothing here is hidden: the log records every by-hand action, so everyone can see what changed.' },
     ],
     related: ['give keywords', 'automation status', 'tokens in the app'] },
+  { id: 'undo', title: 'Undo', kind: 'app', aliases: ['take back', 'takeback', 'misclick', 'request undo', 'mistake'],
+    summary: 'Press `Z` to take back your last action, until another player acts or passes.',
+    body: [
+      'Cast the wrong card or tapped the wrong land? The Undo button (or `Z`) puts the game back as it was.',
+      'If someone else did the last thing by hand (moved a card, changed a life total), the button says **Request undo**, and they decide.',
+      'Anything that showed a hidden card, shuffled a library or rolled a die can\'t be taken back.',
+    ],
+    related: ['by hand'] },
   { id: 'give keywords', title: 'Giving a card keywords', kind: 'app', aliases: ['custom keywords', 'grant keyword', 'add keyword', 'keywords this turn', 'give flying'],
     summary: 'Right-click a permanent, More, then "Give keywords this turn…" to switch keywords on for the rest of the turn.',
     body: [

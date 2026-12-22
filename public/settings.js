@@ -93,6 +93,7 @@ export const KEY_ACTIONS = [
   { id: 'scry', label: 'Scry 1', def: 'Y' },
   { id: 'shuffle', label: 'Shuffle your library', def: 'H' },
   { id: 'untapAll', label: 'Untap all', def: 'U' },
+  { id: 'undo', label: 'Take back your last action', def: 'Z' },
   { id: 'tapHovered', label: 'Tap or untap the hovered card', def: 'T' },
   { id: 'hold', label: 'Hold the response timer (read the card)', def: 'R' },
   { id: 'fullControl', label: 'Full control: stop at every step', def: 'F' },
