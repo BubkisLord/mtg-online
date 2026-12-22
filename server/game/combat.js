@@ -10,6 +10,7 @@
 // blockOrder (when it blocked: the attacker deals damage to its blockers in that order), blocked
 // (stays true once blocked). `permanents` is damage to planeswalkers and battles, taken off their
 // loyalty or defence counters.
+import { noteDamage } from './tally.js';
 import { blockRestriction } from './abilities.js';
 import { monarchChanged, regenStops, playerShielded, lifeFloored, shieldLeft, useShield } from './effects.js';
 import { GameError } from './errors.js';
@@ -499,6 +500,7 @@ function applyDamage(game, p, next, { mode, first }) {
     for (const pid of new Set((next.bySource || []).map((d) => d.controller))) record(game, { type: 'combatDamagePlayers', controller: pid, uids: [...new Set((next.bySource || []).filter((d) => d.controller === pid).map((d) => d.uid))] });
     if (next.bySource?.length) record(game, { type: 'combatDamageHits', hits: next.bySource.map((d) => ({ uid: d.uid, controller: d.controller, player: d.player, n: d.n, snap: game.objects.get(d.uid) })) });
     for (const d of next.bySource || []) {
+      noteDamage(game, d.controller, game.objects.get(d.uid), d.n);
       record(game, { type: 'combatDamagePlayer', uid: d.uid, controller: d.controller, player: d.player, n: d.n });
       // who this creature hit this turn (Steel Hellkite: "whose controller was dealt combat damage by this creature this turn")
       const hitter = game.objects.get(d.uid);

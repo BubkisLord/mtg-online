@@ -83,6 +83,9 @@ export class Game {
     this.combat = null;
     this.priority = null; // the response window on the top of the stack (stack.js)
     this.firstPlayer = null;
+    this.choosing = null; // the coin flip's winner, until they choose to play or draw
+    this.tally = {}; // what each player's cards did (tally.js)
+    this.startedAt = null;
     this.winner = null;
     this.results = null;
     this.lifeLog = {}; // { pid: [life as each turn began] } (turns.js)
@@ -241,8 +244,9 @@ export class Game {
   // decks: { [pid]: deck object (decks/format.js) }. Seats are shuffled, a coin flip picks who goes
   // first (they take seat 0), libraries are built and shuffled, commanders go to the command zone,
   // and everyone is dealt 7 for mulligans. With no cards at all (lobby tests) play begins at once.
+  // `choose`: in a two-player game the coin flip's winner chooses to play or draw, before the hands are dealt.
   // `first`: a player who plays first without the coin flip (a practice game puts the learner first).
-  start(decks = {}, { db, first = null } = {}) {
+  start(decks = {}, { db, first = null, choose: mayChoose = false } = {}) {
     if (this.phase !== 'lobby') throw new GameError('Already started');
     const m = this.mode;
     if (this.players.length < m.minPlayers || this.players.length > m.maxPlayers) {
@@ -270,15 +274,27 @@ export class Game {
       p.art = decks[p.id]?.cosmetics?.art || null;
     }
     this.phase = 'mulligan';
+    this.startedAt = new Date().toISOString();
     if (matchLive(this)) this.log(`Best of ${this.match.bestOf}: game ${this.match.games.length + 1}.`);
     this.log(`The game begins: ${m.name}. Seats: ${this.players.map((p) => p.name).join(', ')}.`);
     this.log(first === this.players[0].id ? `${this.players[0].name} plays first.` : this.players.length === 2
-      ? `Coin flip: ${this.players[0].name} won the toss and plays first.`
+      ? `Coin flip: ${this.players[0].name} won the toss${mayChoose ? '.' : ' and plays first.'}`
       : `Random pick: ${this.players[0].name} plays first.`);
     if (this.players.every((p) => !zoneList(this, 'library', p.id).length)) {
       for (const p of this.players) p.kept = true;
       return maybeBeginPlay(this);
     }
+    if (mayChoose && this.players.length === 2 && first !== this.players[0].id) { this.choosing = this.players[0].id; return; }
+    dealOpeningHands(this);
+  }
+
+  // The coin flip's winner plays or draws; then the hands are dealt.
+  chooseFirst(p, choice) {
+    if (this.choosing !== p.id) throw new GameError(this.choosing ? `${this.playerName(this.choosing)} won the coin flip and chooses` : 'That is settled');
+    if (!['play', 'draw'].includes(choice)) throw new GameError('Choose to play or to draw');
+    this.choosing = null;
+    if (choice === 'draw') { this.players.push(this.players.shift()); this.firstPlayer = this.players[0].id; } // the first player sits in seat 0
+    this.log(`${p.name} chose to ${choice}: ${this.players[0].name} plays first.`);
     dealOpeningHands(this);
   }
 
@@ -340,8 +356,19 @@ export class Game {
 
   // State-based losses are offered, not forced (the sandbox trusts the table): the first time a player
   // hits one, it is logged; the state carries `suggestLoss` so the table can offer them "Concede?".
+  // With the sandbox off nothing is left to the table: they lose at once, together if it happened together (a draw).
   announceLosses() {
     if (this.phase !== 'playing') return;
+    if (this.options.sandbox === false) {
+      for (let i = 0; i < 20 && this.phase === 'playing'; i++) {
+        const out = this.players.map((p) => ({ p, reason: lossReasons(this, p)[0] })).filter((x) => x.reason);
+        if (!out.length) return;
+        for (const { p, reason } of out) { p.lost = true; p.lossReason = reason; this.emit('eliminated', { pid: p.id, reason, text: `${p.name} ${LOSS_TEXT[reason]} and loses the game.` }, { by: null, manual: false }); }
+        for (const { p, reason } of out) if (this.phase === 'playing') playerLeaves(this, p, reason);
+        syncStack(this); // the game goes on without them
+      }
+      return;
+    }
     for (const p of this.players) {
       const [reason = null] = lossReasons(this, p);
       if (reason === p.lossHint) continue;
@@ -383,6 +410,8 @@ export class Game {
         throw new GameError('The game has not started');
       case 'mulligan':
         if (p.lost) throw new GameError('You are out of this game');
+        if (type === 'chooseFirst') return this.chooseFirst(p, action.choice);
+        if (this.choosing && type !== 'concede') throw new GameError(`${this.playerName(this.choosing)} is choosing who plays first`);
         if (type === 'keep') return keep(this, p);
         if (type === 'mulligan') return mulligan(this, p);
         if (type === 'bottom') return bottom(this, p, action.uids);
@@ -403,15 +432,17 @@ export class Game {
         if (!Object.hasOwn(SANDBOX, type)) throw new GameError('Unknown action');
         return SANDBOX[type](this, p, action);
       case 'ended':
-        if (type === 'rematch') return this.rematch(p);
+        if (type === 'rematch') return this.rematch(p, { swap: action.swap === true });
         throw new GameError('The game is over');
       default: throw new GameError('Bad game phase');
     }
   }
 
   // Back to the waiting room with the same players and decks; ready to start again.
-  rematch(p) {
+  // swap: everyone passes their deck to the player on their left (two players trade).
+  rematch(p, { swap = false } = {}) {
     const next = matchLive(this); // the match goes on: sideboard, then ready up
+    if (swap && (next || this.practice)) throw new GameError(next ? 'Decks are fixed until the match is over' : 'A practice game keeps its decks');
     if (!next) this.match = null;
     this.phase = 'lobby';
     this.lesson = null; // a rematch of a lesson is a whole practice game
@@ -420,7 +451,12 @@ export class Game {
     // Only those still at the table stay ready: someone who left (or lost the connection) must come back
     // and ready up again, so the host can't start a game with an empty seat.
     for (const x of this.players) Object.assign(x, freshPlayerState(this.mode.life), { ready: !!x.deck && (x.bot || (x.connected && !next)) });
-    this.emit('rematch', { text: next ? `${p.name} went on to game ${this.match.games.length + 1}: sideboard, then ready up.` : `${p.name} asked for a rematch: back to the table.` }, { by: p.id });
+    this.emit('rematch', { text: next ? `${p.name} went on to game ${this.match.games.length + 1}: sideboard, then ready up.` : `${p.name} asked for a rematch${swap ? ' with the decks swapped' : ''}: back to the table.` }, { by: p.id });
+    if (swap) {
+      const had = this.players.map(({ deck, deckName }) => ({ deck, deckName }));
+      this.players.forEach((x, i) => Object.assign(x, had[(i + had.length - 1) % had.length]));
+      this.log(`Decks swapped: ${this.players.map((x) => `${x.name} has ${x.deckName || 'no deck'}`).join(', ')}.`);
+    }
   }
 
   // A player who loses for a reason the table agrees on (not used by the sandbox itself).

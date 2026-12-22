@@ -96,11 +96,14 @@ test('two players start a game over WebSocket and each sees only their own hand'
   bo.act({ type: 'ready', ready: true });
   await ann.state((s) => s.players.every((p) => p.ready));
   ann.send({ type: 'start' });
-  const a = await ann.state((s) => s.phase === 'mulligan');
-  const b = (await bo.state((s) => s.phase === 'mulligan'));
+  const flip = await ann.state((s) => s.phase === 'mulligan');
+  assert.ok(flip.events.some((e) => /Coin flip/.test(e.text)), 'the new events come with the state');
+  assert.equal(flip.state.zones.byPlayer[annSeat.playerId].hand.length, 0, 'no hand before the choice');
+  (flip.state.choosing === annSeat.playerId ? ann : bo).act({ type: 'chooseFirst', choice: 'play' });
+  const a = await ann.state((s) => s.phase === 'mulligan' && !s.choosing);
+  const b = (await bo.state((s) => s.phase === 'mulligan' && !s.choosing));
   assert.equal(a.state.zones.byPlayer[annSeat.playerId].hand.length, 7);
   assert.equal(a.state.zones.byPlayer[boSeat.playerId].hand, null);
-  assert.ok(a.events.some((e) => /Coin flip/.test(e.text)), 'the new events come with the state');
   const annHand = a.state.zones.byPlayer[annSeat.playerId].hand;
   const seenByBo = JSON.stringify(b);
   for (const u of annHand) assert.ok(!seenByBo.includes(u));

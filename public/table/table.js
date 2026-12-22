@@ -1260,6 +1260,11 @@ export function mountTable(host, { me, send, preview, onLeave, onReport, setting
       if (v && ctx.state.choice?.id === c.id) ctx.send({ type: 'choose', id: c.id, values: v });
       return;
     }
+    if (c.always) { // "you may …": yes or no, and yes from now on
+      const v = await ctx.ui.askMay(c.prompt, { card: c.source || null });
+      if (v && ctx.state.choice?.id === c.id) ctx.send({ type: 'choose', id: c.id, values: [v.yes ? 'yes' : 'no'], ...(v.always && { always: true }) });
+      return;
+    }
     const min = c.min ?? 1, max = c.max ?? 1;
     choicePicking = c.id;
     const picked = await ctx.ui.pickOnTable(c.prompt, opts, { min, max, okLabel: min === 0 ? 'Done (none is fine)' : 'Done', source: c.source || null });
@@ -1826,6 +1831,7 @@ export function mountTable(host, { me, send, preview, onLeave, onReport, setting
       ctx.preview?.closePreviews?.();
       return;
     }
+    if (ctx.overlays?.flipKey(e.key)) { e.preventDefault(); return; }
     if (e.key === '?' && !document.querySelector('.tb-scrim')) { shortcutsHelp(); return; }
     if (document.querySelector('.tb-scrim')) return;
     if (is('nextStep')) {
@@ -1911,7 +1917,7 @@ export function mountTable(host, { me, send, preview, onLeave, onReport, setting
     try { coach.update(ctx.state, ctx.me); } catch (e) { console.error(e); }
     // coin flip announcement at the start
     const st = ctx.state;
-    if (!ctx.seen.coin && (st.phase === 'mulligan' || (st.phase === 'playing' && st.turn?.number === 1 && prevPhase === 'mulligan'))) {
+    if (!ctx.seen.coin && !st.choosing && (st.phase === 'mulligan' || (st.phase === 'playing' && st.turn?.number === 1 && prevPhase === 'mulligan'))) {
       ctx.seen.coin = true;
       const fp = st.players.find((p) => p.id === st.firstPlayer);
       if (fp) ui.banner(fp.id === ctx.me ? 'You go first' : `${fp.name} goes first`, st.practice ? 'Practice game: tips appear on the right' : 'The coin has spoken', { coin: !st.practice, ms: 2300 });

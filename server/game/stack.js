@@ -46,12 +46,26 @@ function answerForGone(game) {
   }
 }
 
+// "Always yes for this card" (p.alwaysYes, set by the answer in triggers.js choose): the same "you may" is answered without
+// asking, for the rest of the game or until they take it back (the `alwaysYes` action).
+function answerAlways(game) {
+  for (let i = 0; i < MAX_RESOLVES && game.phase === 'playing'; i++) {
+    const c = (game.choices || []).find((x) => x.kind === 'resolve' && x.always && (game.playerById(x.pid)?.alwaysYes || []).includes(x.always));
+    const o = c && game.objects.get(c.resume?.uid);
+    if (!o || o.zone !== 'stack' || !o.resolving) return;
+    game.choices = game.choices.filter((x) => x !== c);
+    o.resolving.answer = ['yes'];
+    resolveTop(game, o.uid);
+  }
+}
+
 // Bring `game.priority` in line with the stack: no stack, no window; a new top object, a new window.
 // A window nobody is in resolves at once (an opponent who is away holds nothing up).
 export function syncStack(game, now = Date.now()) {
   if (game.phase !== 'playing') { game.priority = null; return; }
   for (let i = 0; i < MAX_RESOLVES; i++) {
     answerForGone(game);
+    answerAlways(game);
     if (game.restartPending && !resolvingWait(game)) { restartGame(game); return; } // Karn Liberated −14 (restart.js)
     // A spell or ability partway through resolving (waiting on a scry, a choice) finishes first: what
     // triggered meanwhile goes on the stack after it, not on top of it (rule 603.3), which would strand it.
@@ -155,6 +169,11 @@ export const STACK = {
     syncStack(game);
   },
   // "Let me read that": the timer stops running out for up to 30 seconds. Everyone sees who is thinking.
+  alwaysYes(game, p, a) {
+    if (!(p.alwaysYes || []).includes(a.key)) throw new GameError('You are asked about that already');
+    p.alwaysYes = p.alwaysYes.filter((k) => k !== a.key);
+    game.emit('info', { text: `${p.name} will be asked again: ${a.key.replace(/\?$/, '')}.` }, { by: p.id });
+  },
   hold(game, p) {
     const pr = inWindow(game, p);
     if (pr.passed.includes(p.id)) throw new GameError('You have already passed');

@@ -1,6 +1,7 @@
 // Turns and steps: whose turn it is, what each step does by itself (untap, draw, end-of-turn
 // cleanup), auto-pass through steps where nobody stops (DESIGN.md "Auto-pass rules"), and players
 // leaving the game.
+import { bestCards, totals } from './tally.js';
 import { recordMatchGame } from './match.js';
 import { untapOthersSteps } from './abilities.js';
 import { GameError } from './errors.js';
@@ -562,7 +563,8 @@ export function gameOver(game, winner, reason) {
   game.phase = 'ended';
   game.winner = winner;
   game.results = {
-    life: game.lifeLog, winner, reason, turns: game.turn?.number || 0, endedAt: new Date().toISOString(),
+    life: game.lifeLog, winner, reason, turns: game.turn?.number || 0, startedAt: game.startedAt || null, endedAt: new Date().toISOString(),
+    best: bestCards(game), totals: totals(game), first: game.firstPlayer,
     players: game.players.map((p) => ({ id: p.id, name: p.name, deckName: p.deckName, life: p.life, poison: p.poison, lost: !!p.lost, conceded: !!p.conceded, lossReason: p.lossReason || null })),
   };
   game.emit('gameOver', { winner, text: winner ? `${game.playerName(winner)} wins the game.` : 'The game is over.' });

@@ -64,7 +64,7 @@ function play(n) {
     decks[p.id] = randomDeck(rng, `random-${i + 1}`, kind.mode === 'commander');
     g.chooseDeck(p.id, decks[p.id]); g.setReady(p.id, true);
   }
-  g.start(decks);
+  g.start(decks, { choose: true });
   playGame(g, { rng });
 }
 

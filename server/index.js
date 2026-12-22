@@ -20,7 +20,7 @@ import { cachedArt, cachedSetIcon } from './scryfall/art.js';
 import { cachedPrintArt, cachedPrintStyle } from './scryfall/prints.js';
 import { setPrintStyle } from './game/view.js';
 import { recordStart, recordEnd } from './deck-plays-store.js';
-import { recordGame, readStops, saveStops, readSleeve, readArt } from './profiles-store.js';
+import { recordGame, readStops, saveStops, readSleeve, readArt, readLobby, saveLobby } from './profiles-store.js';
 // Looks for the game: a deck with no sleeve of its own takes its player's default,
 // and the player's own card art choices (over any the deck itself names).
 const withSleeve = (deck, p) => {
@@ -473,7 +473,10 @@ wss.on('connection', (ws, req) => {
           while (games.has(code)) code = randomCode();
           const entry = newEntry(new Game(code, { db }));
           games.set(code, entry);
-          attach(ws, entry, seat(entry.game.addPlayer(name, { account: who.player.id })));
+          const host = seat(entry.game.addPlayer(name, { account: who.player.id }));
+          // the settings this host chose last time; one that no longer fits is left at its default
+          for (const [k, v] of Object.entries(readLobby(who.player.id))) { try { entry.game.setOption(k, v); } catch { /* the default stands */ } }
+          attach(ws, entry, host);
           break;
         }
         case 'practice': { // a practice game: me against a bot, fixed decks, I play first, the coach's tips on
@@ -544,6 +547,7 @@ wss.on('connection', (ws, req) => {
           const entry = gameOf(ws);
           hostOnly(entry, ws, 'change the settings');
           entry.game.setOption(String(msg.key), msg.value);
+          { const me = entry.game.playerById(ws.playerId); if (me?.account) saveLobby(me.account, entry.game.options); } // kept for their next table
           if (msg.key === 'sandbox' && !msg.value) for (const p of entry.game.players) { // a deck this rules out is put down
             const deck = !p.bot && p.deck && findDeck(p.deck);
             if (deck && !deckCheck(deck, entry.game).ok) entry.game.chooseDeck(p.id, null);
@@ -633,7 +637,7 @@ wss.on('connection', (ws, req) => {
             if (!check.ok) throw new GameError(`${p.name}'s deck isn't legal for ${entry.game.mode.name}: ${check.errors[0]}`);
             decks[p.id] = withSleeve(deck, p);
           }
-          entry.game.start(decks, { db });
+          entry.game.start(decks, { db, choose: true });
           recordStart(entry.game); // one play for each seat's deck (deck-plays-store.js)
           persist(entry);
           broadcast(entry);

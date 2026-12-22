@@ -998,3 +998,36 @@
 /* a table where nothing is done by hand (the sandbox off): life, mana, counters and commander damage are only read */
 .no-hands .tb-lifebtn { display: none; }
 .no-hands .tb-mana-pip, .no-hands .tb-chip.cmd, .no-hands .tb-chip.poison { pointer-events: none; }
+
+/* the coin flip */
+.tb-flip-opts { display: flex; gap: calc(var(--u) * 20); justify-content: center; }
+.tb-flipopt { position: relative; display: grid; gap: calc(var(--u) * 8); width: calc(var(--u) * 300); min-width: 210px; padding: calc(var(--u) * 28) calc(var(--u) * 24); border: 1px solid var(--tb-line-2, var(--tb-line)); border-radius: calc(var(--u) * 18); background: linear-gradient(180deg, rgba(236, 208, 138, .1), rgba(0, 0, 0, .25)); color: var(--tb-ink); cursor: pointer; text-align: center; transition: transform .15s, border-color .15s; }
+.tb-flipopt b { font: 700 max(18px, calc(var(--ut) * 32)) / 1 var(--tb-disp); color: var(--tb-brass-hi); }
+.tb-flipopt span { font: 500 max(13px, calc(var(--ut) * 16)) / 1.3 var(--tb-serif); color: var(--tb-muted); }
+.tb-flipopt kbd { position: absolute; top: 8px; right: 10px; font: 600 11px/1 var(--tb-sans); opacity: .5; }
+.tb-flipopt:hover, .tb-flipopt:focus-visible { border-color: var(--tb-brass-hi); transform: translateY(-3px); }
+.tb-reduce .tb-flipopt:hover { transform: none; }
+
+/* "always yes" */
+.tb-always { display: flex; align-items: center; gap: calc(var(--u) * 10); margin: calc(var(--u) * 4) 0 calc(var(--u) * 16); font: 500 max(13px, calc(var(--ut) * 15)) / 1.3 var(--tb-serif); color: var(--tb-muted); cursor: pointer; }
+.tb-always input { width: 1.15em; height: 1.15em; accent-color: var(--tb-brass); }
+
+/* results: best cards, the numbers, what you earned */
+.tb-results { overflow: auto; }
+.tb-res-best { display: grid; grid-template-columns: repeat(auto-fit, minmax(calc(var(--u) * 250), 1fr)); gap: calc(var(--u) * 10); width: 100%; max-width: calc(var(--u) * 900); }
+.tb-res-card { display: grid; grid-template-columns: calc(var(--u) * 84) 1fr; min-height: calc(var(--u) * 64); padding: 0; border: 1px solid color-mix(in srgb, var(--seat) 40%, var(--tb-line)); border-radius: calc(var(--u) * 12); background: rgba(255, 255, 255, .03); overflow: hidden; text-align: left; color: var(--tb-ink); cursor: pointer; }
+.tb-res-card:hover, .tb-res-card:focus-visible { border-color: var(--tb-brass-hi); }
+.tb-res-art { background: #2a1d14 center / cover; }
+.tb-res-cardtext { display: grid; align-content: center; gap: calc(var(--u) * 3); padding: calc(var(--u) * 8) calc(var(--u) * 12); min-width: 0; }
+.tb-res-cardtext em { font: 600 max(10px, calc(var(--ut) * 10)) / 1.2 var(--tb-sans); letter-spacing: .1em; text-transform: uppercase; color: var(--tb-brass-hi); }
+.tb-res-cardtext b { font: 600 max(12px, calc(var(--ut) * 15)) / 1.15 var(--tb-disp); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tb-res-cardtext span { font: 500 max(12px, calc(var(--ut) * 13)) / 1.2 var(--tb-serif); color: var(--tb-muted); }
+.tb-res-more { font: 500 max(12px, calc(var(--ut) * 14)) / 1.4 var(--tb-serif); color: var(--tb-muted); text-align: center; }
+.tb-res-more summary { cursor: pointer; }
+.tb-res-more table { margin: calc(var(--u) * 8) auto 0; border-collapse: collapse; }
+.tb-res-more th, .tb-res-more td { padding: calc(var(--u) * 4) calc(var(--u) * 14); text-align: right; font-variant-numeric: tabular-nums; }
+.tb-res-more th[scope=row] { text-align: left; color: var(--tb-ink); }
+.tb-res-more td { color: var(--tb-ink); }
+.tb-res-earned { display: flex; flex-wrap: wrap; gap: calc(var(--u) * 8); justify-content: center; }
+.tb-res-earned span { padding: calc(var(--u) * 6) calc(var(--u) * 14); border-radius: 99px; border: 1px solid var(--tb-brass); background: rgba(236, 208, 138, .1); font: 500 max(12px, calc(var(--ut) * 14)) / 1.3 var(--tb-serif); color: var(--tb-ink); }
+.tb-res-earned b { color: var(--tb-brass-hi); }

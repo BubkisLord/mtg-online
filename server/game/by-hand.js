@@ -4,7 +4,7 @@
 import { castableFor, manaSources, isLandType } from './mana.js';
 
 const PLAY = new Set(['cast', 'activate', 'move', 'tap', 'attack', 'declareAttackers', 'block', 'declareBlockers', 'combatDamage',
-  'nextStep', 'endTurn', 'discardToHand', 'peekDone', 'pass', 'hold', 'choose', 'concede', 'eliminate', 'undo', 'requestUndo', 'answerUndo']);
+  'nextStep', 'endTurn', 'discardToHand', 'peekDone', 'pass', 'hold', 'choose', 'concede', 'eliminate', 'undo', 'requestUndo', 'answerUndo', 'alwaysYes']);
 export const NO_HANDS = 'Nothing is done by hand at this table. If a card isn’t doing what it should, use Report a problem in the table menu';
 
 // Why this action is by hand (null: it is an ordinary play, for the rules to check as always).

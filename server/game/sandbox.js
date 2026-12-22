@@ -1,6 +1,7 @@
 // The sandbox tools: every manual action a player can take at the table (docs/table-spec.md).
 // Trust is high (three friends), so anyone may handle anything in view; the server only enforces
 // what keeps hidden information hidden and the turn order honest. Every action is logged.
+import { notePlay, isCounterspell } from './tally.js';
 import { resolveTop } from './stack.js';
 import { GameError } from './errors.js';
 import { ZONES, isHiddenZone, zoneList, newObject, moveObject, drawCards, shuffleLibrary, canSee, cleanType, searchOptions, searchWords, setController, graveyardOptions, graveyardPut, exileCountered, becomeCopy } from './zones.js';
@@ -166,6 +167,7 @@ export const SANDBOX = {
       countCommanderCast(game, obj, p.id);
     }
     if (landPlay && obj) {
+      notePlay(game, p.id, obj, { land: true });
       game.playerById(obj.controller).landsPlayed += 1;
       if (o.zone !== 'hand') game.emit('landPlay', { uid: obj.uid, from: o.zone, text: `${p.name} played ${game.cardName(obj)} from ${o.zone === 'library' ? 'the top of their library' : o.zone === 'graveyard' ? 'their graveyard' : o.zone}.` }, { by: p.id });
       if (late || !fromOk) game.emit('extraLand', { uid: obj.uid, text: `${p.name} played ${game.cardName(obj)} outside the usual land rule${late ? ` (lands are played ${late})` : ''}.` }, { by: p.id });
@@ -481,6 +483,7 @@ export const SANDBOX = {
     // Demonstrate: the caster may copy it, and an opponent they choose copies it too (demonstrate.js)
     if (obj && to === 'stack' && !obj.token && !faceDownCast && hasDemonstrate(card)) startDemonstrate(game, p, obj);
     if (obj && to === 'stack') {
+      notePlay(game, p.id, obj, { colors: game.card(obj.card)?.colors || [], counters: isCounterspell(scriptFor(game, obj)) });
       record(game, { type: 'cast', uid: obj.uid, pid: p.id, from, noncreature: !/\bCreature\b/.test(f?.type || ''), paidBy: spentFrom, commanderType: sharesCommanderType(game, p.id, f?.type) });
       for (const t of targets || []) if (game.objects.get(t)?.zone === 'battlefield') record(game, { type: 'targeted', uid: t, by: p.id, spell: obj.uid });
       noteCrime(game, p.id, [...(targets || []), ...(obj.modeTargets || []).flat().filter(Boolean)]); // committing a crime

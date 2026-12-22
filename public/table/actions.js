@@ -907,6 +907,7 @@ export function playerActions(ctx, pid) {
   if (pid === me) {
     if (!noHands(ctx)) A.push({ label: 'Create a token…', group: 'table', run: () => ctx.overlays?.tokenDialog() });
     if (!noHands(ctx)) A.push({ label: 'Untap all', key: keyLabel(ctx.settings?.keybinds?.untapAll || 'U'), group: 'table', run: () => send({ type: 'untapAll' }) });
+    for (const key of state.alwaysYes || []) A.push({ label: `Ask me again: ${key.replace(/\?$/, '')}`, group: 'always', run: () => send({ type: 'alwaysYes', key }) });
     A.push({ label: 'Roll a die…', group: 'dice', run: async () => {
       const sides = await ctx.ui.choose('Roll which die?', [...[4, 6, 8, 10, 12, 20].map((d) => ({ label: `d${d}`, value: d, primary: d === 20 })), { label: 'Cancel', value: null }]);
       if (sides) send({ type: 'roll', sides, die: true });

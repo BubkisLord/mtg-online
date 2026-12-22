@@ -11,6 +11,7 @@
 // An effect that needs a choice while resolving (scry, search) pauses resolution: the spell stays
 // on the stack, its controller chooses (triggers.js `choose`, or the scry look's peekDone), and
 // resolution carries on from that effect.
+import { noteDamage, noteRemoved, noteCountered } from './tally.js';
 import { moveObject, zoneList, drawCards, shuffleLibrary, removeObject, newObject, creatureTypesOf, cleanType, searchOptions, searchPut, searchWords, setController, graveyardOptions, graveyardPut, becomeCopy } from './zones.js';
 import { afterSpell, castFaces, maxX, costText, parseCost, taxFor, timingProblem, manaSources, sourcesFor, solve, applyPayment, poolFor } from './mana.js';
 import { scriptByName } from '../cards/registry.js';
@@ -292,6 +293,7 @@ export function dealDamage(game, srcObj, t, n, ctx) {
     n = lifeFloored(game, p.id, n, p.life);
     p.life -= n;
     p.damageThisTurn = (p.damageThisTurn || 0) + n;
+    if (p.id !== (srcObj?.controller ?? controller)) noteDamage(game, srcObj?.controller ?? controller, srcObj, n, ctx);
     noteDealt(game, srcObj, n);
     noteHit(game, srcObj, { player: p.id });
     said = `${n} damage to ${p.name} (${p.life})`;
@@ -466,6 +468,7 @@ export const EFFECTS = {
       if (!t.ability && (scriptFor(game, t)?.uncounterable || spellUncounterable(game, t))) { out.push(`${name} can't be countered`); continue; } // spellUncounterable: Rhythm of the Wild (abilities.js)
       if (!t.ability && game.turn?.creaturesUncounterable?.[t.controller] && characteristics(game, t).creature) { out.push(`${name} can't be countered this turn`); continue; } // Domri, Anarch of Bolas
       if (t.ability) { removeObject(game, t); out.push(`countered ${name}'s ability`); continue; }
+      noteCountered(game, ctx, t);
       const { obj } = moveObject(game, t, t.flashback || eff?.exile ? 'exile' : 'graveyard', { by: null, quiet: true });
       game.emit('countered', { uid: t.uid, newUid: obj?.uid ?? null, card: t.faceDown ? undefined : t.card, by: ctx.controller,
         text: `${game.playerName(t.controller)}'s ${name} was countered by ${ctx.name}${obj ? ` and went to ${t.flashback || eff?.exile ? 'exile' : `${game.playerName(t.owner)}'s graveyard`}` : ' (a copy: it ceases to exist)'}.` }, { by: null, manual: false });
@@ -779,6 +782,7 @@ export const EFFECTS = {
       if (hasKeyword(game, o, 'indestructible')) { out.push(`${game.cardName(o)} is indestructible`); continue; }
       if (shieldStops(game, o)) { out.push(`a shield counter came off ${game.cardName(o)} instead`); continue; }
       if (regenStops(game, o, noRegenFrom(game, ctx))) { out.push(`${game.cardName(o)} regenerated`); continue; }
+      noteRemoved(game, ctx, o);
       moveObject(game, o, 'graveyard', { by: null, quiet: true });
       out.push(`destroyed ${game.cardName(o)}`);
     }
@@ -1022,6 +1026,7 @@ export const EFFECTS = {
     for (const t of who(game, ctx, eff.to)) {
       const o = objOf(game, t);
       if (!o || isPlayerId(game, t)) continue;
+      if (o.zone === 'battlefield') noteRemoved(game, ctx, o);
       const { obj } = moveObject(game, o, 'exile', { by: null, quiet: true });
       if (until && obj && !o.token) obj.exiledUntil = anchor;
       if (eff.castable && obj && !o.token) obj.playableBy = { pid: ctx.controller, turn: game.turn?.number, whileExiled: true, anyMana: true }; // Hostage Taker
@@ -1064,7 +1069,7 @@ export const EFFECTS = {
     for (const pid of pids) {
       const p = pl(game, pid);
       if (!p) continue;
-      drawCards(game, p.id, n, { by: null });
+      drawCards(game, p.id, n, { by: null, source: ctx });
       out.push(`${p.name} drew ${n === 1 ? 'a card' : `${n} cards`}`);
     }
     return out.join(', ') || null;
@@ -2293,7 +2298,7 @@ export const EFFECTS = {
     const st = game.objects.get(ctx.stackUid)?.resolving || {};
     const key = `may:${spec.prompt}:${ctx.controller}`;
     if (!st[key]) {
-      if (!ctx.answer) return { wait: { pid: ctx.controller, kind: 'resolve', prompt: `${ctx.name}: ${spec.prompt}`, options: [{ value: 'yes', label: 'Yes', primary: true }, { value: 'no', label: 'No' }], min: 1, max: 1 } };
+      if (!ctx.answer) return { wait: { pid: ctx.controller, kind: 'resolve', prompt: `${ctx.name}: ${spec.prompt}`, always: `${ctx.name}: ${spec.prompt}`, options: [{ value: 'yes', label: 'Yes', primary: true }, { value: 'no', label: 'No' }], min: 1, max: 1 } };
       if (ctx.answer[0] !== 'yes') return `${game.playerName(ctx.controller)} declined`;
       st[key] = true;
       ctx = { ...ctx, answer: null };

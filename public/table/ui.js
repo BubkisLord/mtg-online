@@ -222,6 +222,20 @@ export function makeUI(ctx) {
     }, { card });
   }
 
+  // a card's "you may": { yes, always } (always: don't ask again this game), or null if put off
+  function askMay(prompt, { card } = {}) {
+    return modal('tb-choose', (box, done) => {
+      const tick = h('input', { type: 'checkbox' });
+      const answer = (yes) => done({ yes, always: yes && tick.checked });
+      const no = h('button.tb-btn', { type: 'button', text: 'No', on: { click: () => answer(false) } });
+      const sync = () => { no.disabled = tick.checked; };
+      tick.addEventListener('change', sync);
+      box.append(h('h3.tb-dlg-title', { text: prompt }),
+        h('label.tb-always', {}, tick, h('span', { text: 'Always yes to this, for the rest of the game' })),
+        h('div.tb-dlg-row', {}, keyHint(h('button.tb-btn.primary', { type: 'button', text: 'Yes', on: { click: () => answer(true) } }), 0), keyHint(no, 1)));
+    }, { card });
+  }
+
   // put every option in order: click them first to last (again to take one back). Resolves to their values
   function pickOrder(title, options, { sub = 'Click them in the order they should happen.', okLabel = 'Done' } = {}) {
     return modal('tb-choose', (box, done) => {
@@ -452,7 +466,7 @@ export function makeUI(ctx) {
   }
 
   return {
-    layer, openMenu, closeMenu, choose, confirm, pickMana, form, pickTarget, pickMany, pickList, pickOrder, pickOnTable, pickCards, refreshPick, cancelPick, toast, banner, modal,
+    layer, openMenu, closeMenu, choose, confirm, pickMana, form, pickTarget, pickMany, pickList, pickOrder, askMay, pickOnTable, pickCards, refreshPick, cancelPick, toast, banner, modal,
     get menuOpen() { return !!menu; },
     escape() { if (cancelPick()) return true; if (menu) { closeMenu(); return true; } return false; },
     esc,

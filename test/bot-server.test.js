@@ -77,7 +77,9 @@ test('Report a problem: the game is kept on the host with the note, and replays;
   ann.send({ type: 'deck', id: state.players[1].deck });
   ann.send({ type: 'action', action: { type: 'ready', ready: true } });
   ann.send({ type: 'start' });
-  await ann.next((m) => m.type === 'state' && m.state.phase === 'mulligan');
+  // the coin flip: whoever wins it chooses (the bot by itself)
+  { const { state: s } = await ann.next((m) => m.type === 'state' && m.state.phase === 'mulligan'); if (s.choosing === s.you) ann.act({ type: 'chooseFirst', choice: 'play' }); }
+  await ann.next((m) => m.type === 'state' && m.state.phase === 'mulligan' && !m.state.choosing);
   ann.send({ type: 'action', action: { type: 'keep' } });
   await ann.next((m) => m.type === 'state' && m.state.phase === 'playing');
   ann.send({ type: 'action', action: { type: 'roll', sides: 6 } });
@@ -143,6 +145,7 @@ test('a whole game against a bot: it keeps, plays lands and creatures, attacks a
     for (const e of events) if (e.by === botId) botActs.add(e.type);
     if (s.phase === 'ended') break;
     const me = s.players.find((p) => !p.bot);
+    if (s.choosing) { if (s.choosing === me.id) ann.act({ type: 'chooseFirst', choice: 'draw' }); continue; }
     if (s.phase === 'mulligan') { if (!me.kept) ann.act({ type: 'keep' }); continue; }
     if (s.suggestLoss?.pid === me.id) { ann.act({ type: 'concede' }); continue; }
     if (s.priority?.mine) { ann.act({ type: 'pass' }); continue; }

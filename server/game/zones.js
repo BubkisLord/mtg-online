@@ -1,5 +1,6 @@
 // Objects and zones: where every card is, who may see it, and moving it (with a new uid, rule 400.7).
 // Nothing here checks permissions; sandbox.js does that before calling in.
+import { noteDrawn } from './tally.js';
 import { opponentsEnterTapped } from './abilities.js';
 import { revealsTop, seesTop } from './statics.js';
 import { putCounters } from './counters.js';
@@ -410,7 +411,7 @@ export function shuffleLibrary(game, pid) {
 }
 
 // Draw n: top of library to hand. The drawer is told which cards; everyone else only how many.
-export function drawCards(game, pid, n, { by = pid, quiet = false } = {}) {
+export function drawCards(game, pid, n, { by = pid, quiet = false, source = null } = {}) {
   const lib = zoneList(game, 'library', pid);
   const drawn = [];
   // "Each opponent can't draw more than one card each turn" (Narset, Parter of Veils)
@@ -424,13 +425,14 @@ export function drawCards(game, pid, n, { by = pid, quiet = false } = {}) {
     const thief = allStatics(game).find((s) => s.stealDraws && s.controller !== pid);
     const firstInDrawStep = game.turn?.step === 'draw' && game.turn.active === pid && !game.turn.drawStepDrew?.[pid];
     if (game.turn?.step === 'draw' && game.turn.active === pid) (game.turn.drawStepDrew ||= {})[pid] = true;
-    if (thief && !firstInDrawStep && !game.playerById(thief.controller)?.lost) { drawCards(game, thief.controller, 1, { by, quiet }); continue; }
+    if (thief && !firstInDrawStep && !game.playerById(thief.controller)?.lost) { drawCards(game, thief.controller, 1, { by, quiet, source: { source: thief.source } }); continue; }
     const { obj } = moveObject(game, game.objects.get(lib[0]), 'hand', { by, quiet: true });
     drawn.push(obj);
     const nth = game.turn ? ((game.turn.drawn ||= {})[pid] = (game.turn.drawn[pid] || 0) + 1) : 0;
     if (nth === 1 && obj && /^Miracle /m.test(game.card(obj.card)?.text || '')) obj.miracle = game.turn.number; // miracle: castable for its cost this turn
     (game.trig ||= []).push({ type: 'cardDrawn', pid, nth }); // "Whenever a player draws a card" (one each); nth: their how-manyth this turn
   }
+  if (!quiet) noteDrawn(game, pid, drawn.length, source);
   if (!quiet) {
     const who = game.playerName(pid);
     const short = (drawn.length < n ? ` (the library ran out after ${drawn.length})` : '') + (by && by !== pid ? ` (${game.playerName(by)}'s doing)` : '');

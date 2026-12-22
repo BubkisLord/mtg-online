@@ -13,6 +13,7 @@
 //
 // A choice: { id, pid, kind, prompt, options: [{ value, label, card? }], min, max, resume }.
 // Its controller answers with the `choose` action.
+import { noteLife } from './tally.js';
 import { abilityIf, equipFree, riotGranted, graveCostCards } from './abilities.js';
 import { GameError } from './errors.js';
 import { moveObject, newObject, removeObject, zoneList, searchPut, graveyardPut, exileCountered } from './zones.js';
@@ -188,6 +189,7 @@ function sba(game) {
 function track(game) {
   if (game.phase !== 'playing') return;
   for (const p of game.players) {
+    noteLife(game, p, p.lastLife != null ? Math.max(0, p.life - p.lastLife) : 0);
     if (p.lastLife != null && p.life < p.lastLife) { p.lostLifeThisTurn = true; p.lifeLostThisTurn = (p.lifeLostThisTurn || 0) + (p.lastLife - p.life); } // how much: Lolth, Spider Queen's emblem
     // "Whenever you gain life": a rise since the last look (lifelink, gain effects)
     if (p.lastLife != null && p.life > p.lastLife && !p.lost) { p.lifeGainedThisTurn = (p.lifeGainedThisTurn || 0) + (p.life - p.lastLife); record(game, { type: 'lifeGain', pid: p.id, n: p.life - p.lastLife }); }
@@ -916,6 +918,7 @@ export function choose(game, p, a, { resolveTop, cascade, cast }) {
     cascade?.(p, c, values);
   } else if (c.kind === 'resolve') {
     const o = game.objects.get(c.resume.uid);
+    if (a.always === true && c.always && values[0] === 'yes' && !(p.alwaysYes || []).includes(c.always)) { p.alwaysYes = [...(p.alwaysYes || []), c.always]; game.emit('info', { text: `${p.name} will say yes every time: ${c.always.replace(/\?$/, '')}.` }, { by: p.id }); }
     if (o && o.zone === 'stack') { o.resolving.answer = values; resolveTop(game, o.uid); }
   }
 }

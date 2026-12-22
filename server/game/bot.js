@@ -187,6 +187,7 @@ export function decide(game, pid, rng = Math.random) {
   if (!me || me.lost) return null;
 
   if (st.phase === 'mulligan') {
+    if (st.choosing) return st.choosing === pid ? { type: 'chooseFirst', choice: 'play' } : null;
     if (!me.kept) {
       // medium and hard look at the lands: hard sends back 0-1 or 6-7 landers, medium only 0 or 7 (twice at most)
       const hand = st.zones.byPlayer[pid].hand.map((u) => st.objects[u]).filter(Boolean);

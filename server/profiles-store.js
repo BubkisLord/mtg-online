@@ -4,10 +4,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DATA_DIR } from './config.js';
 import { sleeveOk } from '../public/sleeves.js';
+import { applyStats } from './stats.js';
+import { earned } from '../public/achievements.js';
 
 const dir = () => path.join(process.env.MTG_DATA || DATA_DIR, 'profiles');
 const ID_RE = /^[a-z0-9-]{1,24}$/;
-const RECENT = 12;
+const RECENT = 60;
 const file = (id) => path.join(dir(), `${id}.json`);
 
 const blank = (id) => ({ schema: 1, id, name: null, createdAt: new Date().toISOString(), updatedAt: null, games: 0, wins: 0, byDeck: {}, byMode: {}, recent: [] });
@@ -32,9 +34,18 @@ export function outcomesOf(game) {
   if (game.phase !== 'ended') return [];
   const alive = game.players.filter((p) => !p.lost);
   const winner = alive.length === 1 ? alive[0].id : null;
+  const r = game.results || {};
+  const ms = r.startedAt && r.endedAt ? Math.max(0, Date.parse(r.endedAt) - Date.parse(r.startedAt)) : 0;
   return game.players.filter((p) => p.account && !p.bot).map((p) => ({
-    account: p.account, name: p.name, won: p.id === winner, deck: p.deck, deckName: p.deckName,
+    account: p.account, name: p.name, won: p.id === winner, drawn: !winner, deck: p.deck, deckName: p.deckName,
     mode: game.options.mode, players: game.players.length,
+    turns: game.turn?.number || 0, ms, life: p.life, lossReason: p.lossReason || null,
+    // how the last of the others went out, when I won
+    beat: p.id === winner ? game.players.filter((x) => x.lost).at(-1)?.lossReason || null : null,
+    first: game.players.length === 2 && game.firstPlayer ? game.firstPlayer === p.id : null,
+    mulligans: p.mulligans || 0,
+    others: game.players.filter((x) => x !== p).map((x) => ({ id: x.bot ? null : x.account || null, name: x.name, bot: !!x.bot, won: x.id === winner })),
+    tally: game.tally?.[p.id] || null, practice: !!game.practice,
   }));
 }
 
@@ -45,7 +56,8 @@ export function applyOutcome(prof, o, at = new Date().toISOString()) {
   d.games++; if (o.won) d.wins++;
   const m = (prof.byMode[o.mode] ||= { games: 0, wins: 0 });
   m.games++; if (o.won) m.wins++;
-  prof.recent = [{ at, won: o.won, deck: o.deckName, mode: o.mode, players: o.players }, ...prof.recent].slice(0, RECENT);
+  prof.recent = [{ at, won: o.won, deck: o.deckName, mode: o.mode, players: o.players, ...(o.drawn && { drawn: true }), ...(o.turns && { turns: o.turns }), ...(o.others && { vs: o.others.map((x) => x.name) }) }, ...prof.recent].slice(0, RECENT);
+  if (!o.practice && o.others) applyStats(prof, o, at); // the fuller numbers (stats.js); a practice game isn't one of them
   return prof;
 }
 
@@ -53,8 +65,29 @@ export function recordGame(game) {
   if (game.statsRecorded) return;
   game.statsRecorded = true;
   for (const o of outcomesOf(game)) {
-    try { writeProfile(applyOutcome(readProfile(o.account) || blank(o.account), o)); } catch (e) { console.warn(`could not save stats for ${o.name}: ${e.message}`); }
+    try {
+      const prof = readProfile(o.account) || blank(o.account);
+      const had = new Set(earned(prof).map((x) => x.id));
+      writeProfile(applyOutcome(prof, o));
+      // what this game earned them, for the results screen
+      const fresh = earned(prof).filter((x) => !had.has(x.id));
+      const seat = game.players.find((p) => p.account === o.account && !p.bot);
+      if (fresh.length && game.results && seat) (game.results.earned ||= {})[seat.id] = fresh.map(({ id, title, text }) => ({ id, title, text }));
+    } catch (e) { console.warn(`could not save stats for ${o.name}: ${e.message}`); }
   }
+}
+
+// The lobby starts from the host's last choices (index.js 'create' and 'option').
+const LOBBY_KEYS = ['mode', 'bestOf', 'responseWindow', 'triggerWindows', 'sandbox', 'seats'];
+export function readLobby(id) {
+  const s = readProfile(id)?.lobby;
+  return s && typeof s === 'object' ? Object.fromEntries(LOBBY_KEYS.filter((k) => s[k] != null).map((k) => [k, s[k]])) : {};
+}
+export function saveLobby(id, options) {
+  if (!ID_RE.test(id || '')) return;
+  const prof = readProfile(id) || blank(id);
+  prof.lobby = Object.fromEntries(LOBBY_KEYS.map((k) => [k, options[k] ?? null]));
+  try { writeProfile(prof); } catch (e) { console.warn(`could not save the lobby settings of ${id}: ${e.message}`); }
 }
 
 // Phase stops (game/turns.js) follow the player from game to game: kept on their profile, and put on
@@ -98,4 +131,10 @@ export function saveArt(id, card, print) {
   return art;
 }
 
-export const publicProfile = readProfile;
+// What anyone may see of a player: their record, not their settings.
+export function publicProfile(id) {
+  const p = readProfile(id);
+  if (!p) return null;
+  const { stops, lobby, art, sleeve, ...rest } = p;
+  return rest;
+}
