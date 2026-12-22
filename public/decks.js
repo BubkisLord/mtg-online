@@ -4,6 +4,7 @@
 //   openBuilder(id|null)  the editor (#builder); null starts a new deck
 //   refreshDecks()        reload the deck list (GET /api/decks: summaries with identity, key card, legality)
 //   getDecks(), cardData(ref), deckThumb(deck), groupOf(deck), GROUP_ORDER: shared with the waiting room
+import { APPROVAL, approvalTag } from './reviews.js';
 import { raise } from './top-layer.js';
 import { esc, icon, avatar, pips, sym, dialog, COLOUR_NAME } from './settings.js';
 import { renderCard, symbolsHTML } from './card-frame.js';
@@ -240,7 +241,7 @@ function renderLibrary() {
     const friend = groupOf(d) === 'Friends’ decks';
     return `<button class="deck-tile" data-deck="${esc(d.id)}" ${d.keyCard ? `data-card-ref="${esc(d.keyCard)}"` : ''}>
       <span class="art"${d.keyCard ? ` style="background-image:url('/art/${encodeURIComponent(d.keyCard)}.jpg')"` : ''}>
-        <span class="tag">${d.format === 'commander' ? 'Commander' : 'Constructed'}</span>
+        <span class="tag">${d.format === 'commander' ? 'Commander' : 'Constructed'}</span>${approvalTag(d.approval)}
         ${pips(d.identity)}
         <span class="count num"${d.owned ? ` title="You own ${d.owned.have} of its ${d.owned.total} cards"` : ''}>${d.owned ? `${d.owned.have} of ${d.owned.total} owned` : `${d.cards} cards`}</span>
       </span>
@@ -462,6 +463,7 @@ function buildBuilder() {
       <span id="bDirty" class="dirty hidden" role="status"><i class="dirty-dot"></i>Unsaved</span>
       <select id="bFormat" class="input" style="width:auto;height:32px" aria-label="Format"><option value="constructed">Constructed</option><option value="commander">Commander</option></select>
       <span id="bOwner" class="tag"></span>
+      <button class="btn sm hidden" id="bReview"></button>
       <span class="spacer"></span>
       <button class="btn ghost" id="bNew" title="Start a new deck">${icon('plus')}<span class="lbl">New</span></button>
       <button class="btn ghost" id="bImport" title="Import a deck list">${icon('upload')}<span class="lbl">Import</span></button>
@@ -500,6 +502,7 @@ function buildBuilder() {
         </section>
       </div>
     </div>`;
+  $('bReview').onclick = () => ctx.openReviews(B.id);
   $('bBack').onclick = () => leaveBuilder(() => BACK[B.from || 'decks'].go());
   $('bGear').onclick = () => import('./settings.js').then((m) => m.openSettings());
   $('bName').oninput = () => { B.deck.name = $('bName').value; markDirty(); };
@@ -552,19 +555,20 @@ const BACK = {
   waiting: { label: () => ctx.backLabel?.() || 'Table', go: () => ctx.backToTavern() },
   lobby: { label: () => 'Tavern', go: () => ctx.show('lobby') },
   decks: { label: () => 'Library', go: () => openLibrary() },
+  reviews: { label: () => 'Reviews', go: () => ctx.openReviews(B.id) },
 };
 export async function openBuilder(id) {
   hideHover();
   closeSampleHand();
-  const from = ['waiting', 'lobby', 'decks'].find((x) => !$(x).classList.contains('hidden'));
+  const from = ['waiting', 'lobby', 'decks', 'reviews'].find((x) => !$(x).classList.contains('hidden'));
   if (from || !B.from) B.from = from || 'decks';
-  Object.assign(B, { id: null, deck: blankDeck(), mine: !!ctx.ME.player, owner: ctx.ME.player?.id || null, dirty: false, check: null, version: null, played: null, gen: null });
+  Object.assign(B, { id: null, deck: blankDeck(), mine: !!ctx.ME.player, owner: ctx.ME.player?.id || null, dirty: false, check: null, version: null, played: null, gen: null, approval: null });
   ctx.show('builder');
   $('bBack').innerHTML = `${icon('back')}${esc(BACK[B.from].label())}`;
   if (id) {
     try {
       const d = await ctx.api(`/api/decks/${encodeURIComponent(id)}`);
-      Object.assign(B, { id: d.id, mine: !!d.mine, owner: d.owner, version: d.version, check: d.check, played: d.played || null });
+      Object.assign(B, { id: d.id, mine: !!d.mine, owner: d.owner, version: d.version, check: d.check, played: d.played || null, approval: d.approval });
       B.deck = { name: d.name, format: d.format, commander: d.commander, partner: d.partner, main: d.main.map((e) => ({ ...e })), sideboard: d.sideboard.map((e) => ({ ...e })), tags: d.tags || [] };
     } catch (e) { ctx.toast(e.message, 'error'); return openLibrary(); }
   }
@@ -585,6 +589,9 @@ function renderBuilderChrome() {
   $('bOwner').textContent = owner;
   $('bOwner').className = `tag${B.mine ? '' : ' brass'}`;
   $('bOwner').title = B.mine || !B.id ? '' : 'You can change it here, then keep your version as a copy in your decks';
+  const review = B.mine && B.id && B.approval;
+  $('bReview').classList.toggle('hidden', !review);
+  if (review) { $('bReview').innerHTML = `${icon('seal')}${B.approval.status === 'draft' ? 'Send for review' : APPROVAL[B.approval.status][0]}`; $('bReview').title = 'Custom cards need everyone’s approval before a normal game'; $('bReview').disabled = B.dirty; }
   const canSave = !!ctx.ME.player;
   $('bSave').disabled = !canSave || (B.mine && B.id && !B.dirty);
   $('bSave').innerHTML = B.mine || !B.id ? `${icon('save')}${B.id ? 'Save' : 'Save deck'}` : `${icon('copy')}Copy to my decks`;
@@ -992,7 +999,7 @@ async function save() {
     else if (B.id && !B.dirty) saved = await ctx.api(`/api/decks/${encodeURIComponent(B.id)}/clone`, { method: 'POST', body: '{}' });
     else saved = await ctx.api('/api/decks', { method: 'POST', body: JSON.stringify({ ...body, name: B.id && !B.mine && body.name === B.deck.name ? body.name : body.name }) });
     const copied = B.id && !B.mine;
-    Object.assign(B, { id: saved.id, mine: true, owner: saved.owner, version: saved.version, dirty: false, check: saved.check, played: saved.played || null }); // a copy starts its own count
+    Object.assign(B, { id: saved.id, mine: true, owner: saved.owner, version: saved.version, dirty: false, check: saved.check, played: saved.played || null, approval: saved.approval }); // a copy starts its own count
     B.deck.name = saved.name;
     ctx.toast(copied ? `Copied to your decks as “${saved.name}”` : `Saved “${saved.name}”`, 'ok');
     renderBuilderChrome(); renderStats();

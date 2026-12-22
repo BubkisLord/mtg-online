@@ -101,6 +101,9 @@ Design your own cards in the **Card editor** on the main screen. Each set is a f
 format is in DESIGN.md, "Custom set") and its pictures; to share one, copy the folder. Files changed by hand are read when the server
 starts, which prints any card it had to leave out, and why. In the deckbuilder, `is:custom` finds them all.
 
+A deck with custom cards needs everyone's approval: send it from **Reviews** (or **Send for review** in the deckbuilder). To play one before that,
+the host turns off **Approved decks only** and everyone at the table ticks **Allow unapproved decks**.
+
 Uploading art needs the `sharp` package: run `npm install` once after updating.
 
 ## Layout

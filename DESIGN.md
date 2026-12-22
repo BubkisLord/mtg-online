@@ -662,15 +662,13 @@ Card entries hold what is printed on the card, plus a version number: `id`, `nam
 
 ```json
 {
-  "deck": "star-wars-jedi", "version": 4, "status": "in-review",
-  "cardVersions": { "star-wars/lightsaber-duel": 2 },
-  "verdicts": [{ "by": "friend1", "verdict": "approve", "at": "…" }],
-  "comments": [{ "by": "friend2", "card": "star-wars/lightsaber-duel", "text": "…" }],
-  "sim": { "games": 200, "winRate": { "red-aggro": 0.52, "wu-control": 0.47 } }
+  "schema": 1, "deck": "star-wars-jedi", "version": 4, "submittedAt": "…", "reviewers": ["friend1", "friend2"],
+  "verdicts": { "friend1": { "verdict": "approve", "at": "…", "stamp": "v4 star-wars/lightsaber-duel@2", "saw": { … } } },
+  "comments": [{ "by": "friend2", "at": "…", "card": "star-wars/lightsaber-duel", "text": "…", "version": 4 }]
 }
 ```
 
-Approval is valid only while every `cardVersions` entry still matches the set's current versions, which is how editing a card reopens review.
+`stamp` names the deck's version, its custom cards' versions and their keywords. A verdict counts only while its stamp is still the deck's, which is how editing a card reopens review. `saw` is the list and the cards as that reviewer saw them.
 
 **Saved game** (`data/games/<code>.json`): the whole game as it stands (`Game.toJSON`), written again at every turn, at game over and when everyone has left. Loading puts it back as it was. A list of actions played again from the seed was the first plan; a snapshot survives a change to the engine, which such a list would not.
 
@@ -1034,6 +1032,8 @@ Simplifications, for now: attack triggers resolve before blockers are declared (
 - [x] Custom set files (`server/sets-store.js`, `test/custom-sets.test.js`): sets in `data/sets/` load at start, and their cards appear in search (`is:custom`, `set:star-wars`), deck lists, the deckbuilder and games, with their own art, set icon and glossary keywords. Search knows `set:` for real sets too.
 - [x] The card editor (`public/editor.js`, `public/art-crop.js`, `server/sets-api.js`, `test/custom-sets.test.js`): make a set (name, colour, one of twelve icons or your own SVG, keywords) and design its cards beside the live card frame. Under the card, each rules line is marked as run by the table or left to you. **Try it** opens a practice table with two copies in hand and mana of every colour. Only the owner changes a set; a card in a deck can't be deleted; every change raises the card's version.
 - [x] Uploads (`server/sets-store.js`, `server/svg-clean.js`): art is PNG, JPEG or WebP, 5 MB at most, 30 a minute, drawn again as WebP with `sharp`, which drops everything else in the file. SVG icons are rebuilt from plain shapes only.
+- [x] Approval (`server/approvals.js`, `public/reviews.js`, `test/approvals.test.js`): the **Reviews** screen, with a live count on the main screen. A deck with custom cards is a draft only its owner sees, until sent. Reviewers are everyone with an account when it was sent. They comment on the deck or on one card, approve, or ask for changes. An answer counts for the deck, its custom cards and their set's keywords exactly as they were: a changed card or keyword brings it straight back to review, a changed list makes it a draft again, and each reviewer sees what changed since their last answer.
+- [x] **Approved decks only** in the lobby (on for each new table). Off: a deck that isn't approved can be played once everyone at the table ticks **Allow unapproved decks**; the game is marked "Playtest" in the stats. With one person at the table (alone or with bots) nobody has to approve. Requiring approval for decks of real cards isn't built.
 
 ## Risks and decisions
 

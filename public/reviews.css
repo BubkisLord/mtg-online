@@ -1,0 +1,53 @@
+/* Reviews (reviews.js): the decks on the left, the one being looked at on the right. */
+.reviews { display: flex; flex-direction: column; height: 100vh; }
+.reviews .appbar { position: relative; flex: none; }
+.rv-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 310px minmax(0, 1fr); gap: 16px; padding: 0 20px 18px; }
+.rv-body.none { grid-template-columns: minmax(0, 1fr); } .rv-body.none .rv-list { display: none; }
+.rv-body > .panel { min-height: 0; }
+.rv-list { overflow: auto; padding: 6px 10px 12px; }
+.rv-list h2 { padding: 14px 10px 8px; font-size: 16px; }
+.rv-row { display: grid; grid-template-columns: 1fr auto; gap: 3px 10px; align-items: center; width: 100%; padding: 9px 10px; border: 0; border-radius: var(--r-md); background: transparent; color: var(--text-2); text-align: left; }
+.rv-row:hover { background: rgba(255, 235, 200, .05); }
+.rv-row.on { background: rgba(200, 163, 90, .16); }
+.rv-row .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 15px/1.3 var(--font-ui); color: var(--text); }
+.rv-row .sub { grid-column: 1 / -1; font: 400 13px/1.3 var(--font-ui); color: var(--muted); }
+
+.rv-deck { display: flex; flex-direction: column; overflow: hidden; }
+.rv-deck > .empty { margin: auto; }
+.rv-none { max-width: 440px; font-style: normal; } .rv-none h2 { font-size: 22px; color: var(--text); }
+.rv-scroll { flex: 1; min-height: 0; overflow: auto; padding: 20px 24px; }
+.rv-scroll h3 { margin: 24px 0 12px; font-size: 16px; }
+.rv-head { display: flex; align-items: flex-start; gap: 14px; }
+.rv-head h2 { font-size: 24px; } .rv-head .facts { display: flex; align-items: center; gap: 8px; margin-top: 4px; font: 400 14px/1.4 var(--font-ui); color: var(--muted); }
+.rv-who { display: flex; flex-wrap: wrap; gap: 8px 22px; margin: 16px 0 0; padding: 0; list-style: none; font: 500 14px/1.3 var(--font-ui); }
+.rv-who li { display: flex; align-items: center; gap: 8px; }
+.rv-said { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font: 400 13.5px/1.3 var(--font-ui); } .rv-said svg { width: 15px; height: 15px; }
+.rv-said.approve { color: var(--ok); } .rv-said.changes { color: var(--warn); }
+.rv-state { margin-top: 14px; color: var(--text-2); }
+.rv-since { margin-top: 18px; padding: 14px 18px; border: 1px solid rgba(200, 163, 90, .32); border-radius: var(--r-lg); background: rgba(200, 163, 90, .07); }
+.rv-since h3 { margin: 0 0 8px; }
+.rv-since ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; font: 400 14px/1.45 var(--font-ui); }
+.rv-since .up { color: var(--ok); } .rv-since .down { color: #f2a596; }
+.rv-diff { display: grid; grid-template-columns: 120px minmax(0, 1fr) minmax(0, 1fr); gap: 12px; padding: 3px 0; }
+
+.rv-diff del, .rv-diff ins { white-space: pre-line; }
+.rv-diff del { color: var(--muted); } .rv-diff ins { text-decoration: none; color: var(--text); }
+.rv-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 24px 20px; }
+.rv-card { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0; }
+.rv-face .mtg-card { --w: 250px !important; }
+.rv-n { font: 500 13px/1.3 var(--font-ui); color: var(--muted); }
+.rv-talk { display: grid; gap: 12px; width: 100%; margin: 0; padding: 0; list-style: none; } .rv-talk:empty { display: none; }
+.rv-talk li { display: flex; gap: 9px; font: 400 14px/1.45 var(--font-ui); } .rv-talk li > div { min-width: 0; }
+.rv-talk p { overflow-wrap: anywhere; color: var(--text-2); } .rv-talk .rv-said, .rv-talk .muted { margin-left: 7px; }
+.rv-say { width: 100%; } .rv-say > div { display: flex; justify-content: flex-end; gap: 6px; margin-top: 6px; }
+.rv-rest { columns: 230px; column-gap: 28px; margin: 0; padding: 0; list-style: none; font: 400 14px/1.3 var(--font-ui); }
+.rv-rest li { display: flex; gap: 9px; padding: 4px 0; break-inside: avoid; } .rv-rest b { width: 18px; text-align: right; color: var(--muted); font-weight: 500; }
+.rv-rest li > span:nth-child(2) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rv-rest .cost { flex: none; } .rv-rest .cost img.ms { --ms: 14px; }
+.rv-foot { display: flex; align-items: center; gap: 10px; padding: 14px 20px; border-top: 1px solid var(--line); background: rgba(10, 8, 6, .28); }
+.rv-head .spacer, .rv-foot .spacer { flex: 1; }
+.rv-deck textarea { font: 400 15px/1.45 var(--font-ui); }
+.rv-foot textarea { flex: 1; min-width: 120px; min-height: 40px; max-height: 140px; resize: vertical; }
+.tile-count { display: grid; place-items: center; min-width: 24px; height: 24px; padding: 0 7px; border-radius: 12px; background: var(--brass); color: #1d150a; font: 700 13px/1 var(--font-ui); }
+.tile-count.hidden { display: none; }
+@media (max-width: 900px) { .reviews { height: auto; min-height: 100vh; } .rv-body { grid-template-columns: minmax(0, 1fr); } .rv-foot { flex-wrap: wrap; } }

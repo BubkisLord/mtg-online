@@ -15,6 +15,7 @@
 <link rel="stylesheet" href="wiki.css">
 <link rel="stylesheet" href="stats.css">
 <link rel="stylesheet" href="editor.css">
+<link rel="stylesheet" href="reviews.css">
 </head>
 <body>
 <div id="app">
@@ -67,7 +68,7 @@
             <button class="tile" id="decksBtn"></button>
             <button class="tile" id="builderBtn"></button>
             <button class="tile" id="editorBtn"></button>
-            <button class="tile" id="reviewsBtn" disabled></button>
+            <button class="tile" id="reviewsBtn"></button>
           </nav>
         </section>
 
@@ -115,6 +116,7 @@
     </main>
     <footer class="wait-foot">
       <div id="waitStatus" class="wait-status"></div>
+      <label id="allowBox" class="allow-unapproved hidden"><span class="switch"><input type="checkbox" id="allowUnapproved"><span class="track"></span></span>Allow unapproved decks</label>
       <button id="readyBtn" class="btn ready-toggle"></button>
       <button id="startBtn" class="btn primary lg">Start game</button>
     </footer>
@@ -135,6 +137,9 @@
 
   <!-- Card editor (editor.js) -->
   <section id="editor" class="screen editor hidden" aria-label="Card editor"></section>
+
+  <!-- Reviews (reviews.js) -->
+  <section id="reviews" class="screen reviews hidden" aria-label="Reviews"></section>
 
   <!-- replay.js: a finished game, step by step -->
   <section id="replay" class="screen table-screen hidden" aria-label="Replay"></section>

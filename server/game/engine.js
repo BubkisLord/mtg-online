@@ -63,6 +63,7 @@ export class Game {
     this.players = [];
     this.options = { ...DEFAULT_OPTIONS };
     this.hostId = null;
+    this.playtest = false; // everyone agreed to play with a deck that isn't approved (approvals.js); marked in the stats
     this.practice = false; // a practice game against a bot, with the coach's tips (index.js 'practice')
     this.lesson = null; // a lesson game's id (public/lesson-data.js): a set-up board, see server/practice.js
     this.tutorial = false; // the guided Tutorial game (public/guide-data.js, server/practice.js setupTutorial)
@@ -221,6 +222,7 @@ export class Game {
         break;
       case 'approvedOnly':
         this.options[key] = !!value;
+        for (const p of this.players) p.allowUnapproved = false;
         break;
       default: throw new GameError('Unknown option');
     }
@@ -413,6 +415,7 @@ export class Game {
     switch (this.phase) {
       case 'lobby':
         if (type === 'ready') return this.setReady(p.id, action.ready);
+        if (type === 'allowUnapproved') { p.allowUnapproved = !!action.on; return; }
         if (type === 'sideboard') return sideboard(this, p, action);
         if (type === 'chooseFirst') return chooseFirst(this, p, action);
         if (type === 'endMatch') return endMatch(this, p);
@@ -454,7 +457,7 @@ export class Game {
   rematch(p, { swap = false } = {}) {
     const next = matchLive(this); // the match goes on: sideboard, then ready up
     if (swap && (next || this.practice)) throw new GameError(next ? 'Decks are fixed until the match is over' : 'A practice game keeps its decks');
-    if (!next) this.match = null;
+    if (!next) { this.match = null; this.playtest = false; for (const x of this.players) x.allowUnapproved = false; }
     this.phase = 'lobby';
     this.lesson = null; // a rematch of a lesson is a whole practice game
     this.tutorial = false; // …and so is a rematch of the Tutorial

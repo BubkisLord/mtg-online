@@ -200,6 +200,30 @@ try {
     await ann.click('#eBack'); await ann.click('#builderBtn'); await ann.fill('#bq', 'is:custom'); await ann.locator('#bResults .mtg-card', { hasText: 'Smoke Puff' }).waitFor();
     await home(ann);
   });
+  await step('reviews', async () => { // a deck with a custom card: sent, sent back, changed, approved; and what a table says meanwhile
+    const bea = await player('bea');
+    const api = (page, method, url, body) => page.evaluate(async ([m, u, b]) => (await fetch(`/api/${u}`, { method: m, headers: { 'content-type': 'application/json' }, body: b && JSON.stringify(b) })).json(), [method, url, body]);
+    const land = (await api(ann, 'GET', 'cards/named?name=Mountain')).id;
+    const deck = await api(ann, 'POST', 'decks', { name: 'Smoke and Fire', format: 'constructed', main: [{ card: 'smoke-signals/smoke-puff', qty: 4 }, { card: land, qty: 56 }] });
+    if (!deck.id) throw new Error(JSON.stringify(deck));
+    await home(ann); await ann.click('#reviewsBtn'); await ann.click('#rSend');
+    await bea.locator('#reviewsCount', { hasText: '1' }).waitFor(); await bea.click('#reviewsBtn');
+    await bea.locator('[data-say]').click(); await bea.fill('.rv-say textarea', 'Two for one mana?'); await bea.keyboard.press('Enter');
+    await bea.locator('.rv-card .rv-talk li').waitFor(); await bea.click('#rChanges');
+    await ann.locator('.rv-head .tag', { hasText: 'Changes asked for' }).waitFor();
+    await api(ann, 'PUT', 'sets/smoke-signals/cards/smoke-puff', { card: { name: 'Smoke Puff', cost: '1R', type: 'Instant', text: 'Smoke Puff deals 2 damage to any target.' } });
+    await bea.locator('.rv-since', { hasText: 'Smoke Puff' }).waitFor(); if (SHOTS) await bea.screenshot({ path: path.join(SHOTS, 'reviews.png') });
+    await home(ann); await ann.click('#createBtn'); await ann.locator('.deck-row', { hasText: 'Smoke and Fire' }).click();
+    const code = (await ann.locator('#waitCode').textContent()).trim();
+    await bea.click('#rBack'); await bea.fill('#code', code); await bea.locator('#waiting:not(.hidden)').waitFor();
+    await ann.locator('#waitStatus', { hasText: 'Your deck isn’t approved' }).waitFor();
+    await ann.locator('label.switch:has([data-opt=approvedOnly])').click(); await ann.locator('#allowBox').click(); await bea.locator('#allowBox').click();
+    await ann.waitForFunction(() => document.querySelector('#allowUnapproved').checked);
+    if (SHOTS) await ann.screenshot({ path: path.join(SHOTS, 'unapproved.png') });
+    await bea.click('#waitLeave'); await bea.click('#reviewsBtn'); await bea.click('#rYes');
+    await bea.locator('.rv-who li', { hasText: 'You' }).locator('.rv-said.approve').waitFor(); await bea.locator('.rv-head .tag', { hasText: 'In review 1/2' }).waitFor(); // bob hasn’t answered
+    await ann.click('#waitLeave'); await home(ann); await bea.close();
+  });
   await step('settings', async () => { await ann.locator('button:visible[aria-label*="ettings"]').first().click(); await ann.getByRole('tab', { name: 'Sound' }).click(); await ann.locator('[data-test-sound=cast]').click(); await ann.waitForFunction(() => window.Sound.recent.includes('cast')); if (SHOTS) await ann.screenshot({ path: path.join(SHOTS, 'settings-sound.png') }); await ann.locator('dialog[open]').waitFor(); await ann.keyboard.press('Escape'); await ann.locator('dialog[open]').waitFor({ state: 'detached' }); });
   await step('waiting room', async () => {
     await button(ann, 'Create game').click();

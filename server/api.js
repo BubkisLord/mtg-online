@@ -15,6 +15,7 @@ import { parseDeckText, resolveDeck, exportDeckText } from './decks/text.js';
 import { checkDeck, cleanDeck } from './decks/format.js';
 import { publicCard } from './scryfall/cards.js';
 import { makeSetsApi } from './sets-api.js';
+import { approvalFor, reviewOf, submit, review, withdraw, forgetApproval, customRefs, ApprovalError } from './approvals.js';
 import { scriptStatus } from './cards/status.js';
 import { paths as scryPaths } from './scryfall/index.js';
 import { DATA_DIR } from './config.js';
@@ -24,14 +25,14 @@ import { makeOfficialApi } from './official-api.js';
 import zlib from 'node:zlib';
 import { readReplay, replayInfo, replayPart, replayOpen, hasReplay } from './replays.js';
 
-export function makeApi({ getDb, auth, games, anyoneHere, refreshCards, reloadSets, isImporting, ai = null, BUILD, json, readBody, serveFile, HttpError }) {
+export function makeApi({ getDb, auth, games, anyoneHere, refreshCards, reloadSets, onReview, isImporting, ai = null, BUILD, json, readBody, serveFile, HttpError }) {
   let db = getDb();
   const setsApi = makeSetsApi({ getDb, reloadSets, json, readBody, HttpError });
   const officialApi = makeOfficialApi({ dataDir: DATA_DIR, getDb: () => db, json, readBody, HttpError });
 function deckForClient(d, who) {
     const nameOf = (ref) => db.get(ref)?.name || ref;
     const mode = d.format === 'commander' ? MODES.commander : MODES['1v1'];
-    return { ...d, mine: d.owner === who.player?.id, check: checkDeck(d, mode, db), text: exportDeckText(d, nameOf), played: playsOf(d.id) };
+    return { ...d, mine: d.owner === who.player?.id, check: checkDeck(d, mode, db), text: exportDeckText(d, nameOf), played: playsOf(d.id), approval: approvalFor(d, db, who.player?.id) };
   }
   
   // What the library and the waiting room show for each deck without opening it: colour identity,
@@ -66,6 +67,34 @@ function deckForClient(d, who) {
     return value;
   }
 
+  // /api/reviews: decks with custom cards (approvals.js; public/reviews.js)
+  //   GET            { waiting: how many wait for me, decks: [library rows with `approval` and `mine`] }: mine, and those sent for review
+  //   GET    /<deck> { deck, cards: { ref: card }, review }
+  //   POST   /<deck> { submit: true } or { verdict?, stamp, text?, card? }     DELETE: back to a draft
+  async function reviewsApi(req, res, url, who) {
+    const id = decodeURIComponent(url.pathname.slice('/api/reviews'.length).replace(/^\//, '')), me = who.player?.id;
+    if (!me) throw new HttpError(403, 'Log in as a player to review decks');
+    if (!id) {
+      const decks = listDeckObjects().map((d) => ({ d, approval: approvalFor(d, db, me), mine: d.owner === me || (!d.owner && who.host) })).filter((x) => x.approval && (x.mine || x.approval.status !== 'draft'));
+      return json(res, 200, { waiting: decks.filter((x) => x.approval.waiting).length, decks: decks.map(({ d, approval, mine }) => ({ ...librarySummary(d), approval, mine, custom: customRefs(d).length })) });
+    }
+    const deck = getDeck(id), answer = (code = 200) => {
+      const r = reviewOf(deck, db, who), refs = [deck.commander, deck.partner, ...deck.main.map((e) => e.card), ...deck.sideboard.map((e) => e.card), ...(r?.since ? [...r.since.main, ...r.since.side].map((x) => x.card) : [])];
+      return json(res, code, { deck: { ...librarySummary(deck), commander: deck.commander, partner: deck.partner || null, main: deck.main, sideboard: deck.sideboard }, review: r, cards: Object.fromEntries([...new Set(refs)].filter((x) => x && db.get(x)).map((x) => [x, publicCard(db.get(x))])) });
+    };
+    if (!deck || !customRefs(deck).length) throw new HttpError(404, 'That deck has nothing to review');
+    try {
+      const r = reviewOf(deck, db, who);
+      if (r.status === 'draft' && !r.mine) throw new HttpError(404, 'That deck isn’t up for review');
+      if (req.method === 'GET') return answer();
+      if (req.method === 'DELETE') withdraw(deck, who);
+      else if (req.method === 'POST') { const body = (await readBody(req)) || {}; if (body.submit) submit(deck, db, who, auth.players); else review(deck, db, who, body); }
+      else throw new HttpError(405, 'Method not allowed');
+    } catch (e) { throw e instanceof ApprovalError ? new HttpError(e.code, e.message) : e; }
+    onReview?.(deck, who);
+    return answer();
+  }
+
   let steering = false; // one description at a time: the model shares the PC with the games
   async function decksApi(req, res, url, who) {
     const rest = url.pathname.slice('/api/decks'.length).replace(/^\//, '');
@@ -76,7 +105,8 @@ function deckForClient(d, who) {
       const plays = readPlays(); // people's plays per deck (deck-plays-store.js), so the library can sort by them
       const owned = me ? readCollection(me).cards : {};
       const have = Object.keys(owned).length ? (d) => { const o = ownedOf(d, owned, (ref) => db.get(ref)); return { owned: { have: o.have, total: o.total } }; } : () => ({});
-      return json(res, 200, listDeckObjects().map((d) => ({ ...librarySummary(d), ...have(d), mine: !!me && d.owner === me, shelf: shelfOf(d, me), plays: plays.decks[d.id]?.plays || 0, wins: plays.decks[d.id]?.wins || 0 })));
+      const shown = listDeckObjects().map((d) => ({ d, approval: approvalFor(d, db, me) })).filter(({ d, approval }) => approval?.status !== 'draft' || !me || d.owner === me || (!d.owner && who.host)); // a draft is its owner's alone
+      return json(res, 200, shown.map(({ d, approval }) => ({ ...librarySummary(d), ...(approval && { approval }), ...have(d), mine: !!me && d.owner === me, shelf: shelfOf(d, me), plays: plays.decks[d.id]?.plays || 0, wins: plays.decks[d.id]?.wins || 0 })));
     }
     if (req.method === 'GET' && id === 'most-played') { // ?limit=20&bots=1&mode=commander: decks ranked by plays
       const q = url.searchParams;
@@ -139,7 +169,7 @@ function deckForClient(d, who) {
     if (req.method === 'PUT') return json(res, 200, deckForClient(saveDeck(await readBody(req), { id, owner: me }), who));
     if (req.method === 'DELETE') { // deleting decks is host-only
       if (!who.host) throw new HttpError(403, 'Only the host can delete decks');
-      deleteDeck(id);
+      deleteDeck(id); forgetApproval(id);
       return json(res, 200, { ok: true });
     }
     throw new HttpError(405, 'Method not allowed');
@@ -265,6 +295,7 @@ return async function api(req, res, url, who, token) {
     if (p === '/api/decks' || p.startsWith('/api/decks/')) return decksApi(req, res, url, who);
     if (p === '/api/cards' || p.startsWith('/api/cards/')) return cardsApi(req, res, url, who);
     if (p === '/api/official' || p.startsWith('/api/official/')) return officialApi(req, res, url, who);
+    if (p === '/api/reviews' || p.startsWith('/api/reviews/')) return reviewsApi(req, res, url, who);
     if (p === '/api/sets' || p.startsWith('/api/sets/')) return setsApi(req, res, url, who);
     if (p.startsWith('/api/replays/')) return replaysApi(req, res, url, who);
     if (p === '/api/symbols') return serveFile(res, scryPaths(DATA_DIR).symbols);

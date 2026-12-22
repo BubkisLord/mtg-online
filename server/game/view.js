@@ -137,7 +137,7 @@ function playerView(game, p) {
   // emblems: card is the source's card (its art on the emblem); lasts marks an effect shown with the emblems
   return {
     id: p.id, name: p.name, bot: p.bot, ...(p.bot && { botLevel: p.botLevel || 'medium', botStyle: p.botStyle || 'balanced' }), account: p.account, connected: p.connected,
-    deck: p.deck, deckName: p.deckName, ready: p.ready, sleeve: p.sleeve || null,
+    deck: p.deck, deckName: p.deckName, ready: p.ready, ...(p.unapproved && { unapproved: true }), ...(p.allowUnapproved && { allowUnapproved: true }), sleeve: p.sleeve || null,
     life: p.life, poison: p.poison, commanderDamage: p.commanderDamage, counters: p.counters,
     manaPool: p.manaPool, manaOnly: p.manaOnly || [], landsPlayed: p.landsPlayed, emblems: (p.emblems || []).map((e) => ({ from: e.from, text: e.text, ...(e.src && { card: e.src }), ...(e.untilYourTurn ? { lasts: 'untilYourTurn' } : e.untilEot ? { lasts: 'eot' } : null), ...(e.ring && { ring: true }) })), lure: p.lure || null, ring: p.ring ? { level: p.ring.level, times: p.ring.times, bearer: ringBearerOf(game, p.id) } : null,
     dungeon: p.dungeon ? { name: p.dungeon.name, room: p.dungeon.room, rooms: DUNGEONS[p.dungeon.name]?.map((r) => ({ name: r.name, text: r.text, leads: r.leads })) || [] } : null, dungeonsDone: p.dungeonsDone || [], landsAllowed: game.phase === 'playing' ? landsAllowed(game, p.id) : 1, commanderCasts: p.commanderCasts, commanderTax: p.commanderTax || null,
@@ -196,7 +196,7 @@ function readState(game, pid, { spectator = false } = {}) {
     if (reason) { suggestLoss = { pid: p.id, reason, text: `${p.name} ${LOSS_TEXT[reason]}.` }; break; }
   }
   return {
-    code: game.code, phase: game.phase, options: game.options, seats: game.seatCount?.() ?? null, mode: game.mode, host: game.hostId, practice: !!game.practice, lesson: game.lesson || null, tutorial: !!game.tutorial,
+    code: game.code, phase: game.phase, options: game.options, seats: game.seatCount?.() ?? null, mode: game.mode, host: game.hostId, practice: !!game.practice, ...(game.playtest && { playtest: true }), lesson: game.lesson || null, tutorial: !!game.tutorial,
     you: me, spectator, match: matchView(game, me), undo: undoView(game, me),
     turn: game.turn, day: game.day || null, combat: combatView(game), priority: priorityView(game, me), firstPlayer: game.firstPlayer, winner: game.winner, results: game.results,
     players: game.players.map((p) => playerView(game, p)), monarch: game.monarch || null, initiative: game.initiative || null,

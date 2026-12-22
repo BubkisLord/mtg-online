@@ -5,6 +5,7 @@ import { esc, icon, SIGIL, avatar, pips, dialog, openSettings, getSettings, onSe
 import { forgetCustom, initDecks, openLibrary, openBuilder, refreshDecks, getDecks, cardData, deckThumb, groupOf, GROUP_ORDER, hoverCard, hideHover } from './decks.js';
 import { initOfficial, openOfficial } from './official.js';
 import { initStats, openStats } from './stats.js';
+import { initReviews, openReviews, reviewsChanged, approvalTag } from './reviews.js';
 import { initEditor, openEditor } from './editor.js';
 import { initReplay, openReplay, closeReplay } from './replay.js';
 import { installWiki, WIKI_KEY, closeWiki } from './wiki.js';
@@ -56,7 +57,7 @@ async function api(path, opts = {}) {
   return data;
 }
 
-const TITLES = { lobby: 'MTG Online', waiting: 'Waiting room', table: 'In game', decks: 'Deck library', builder: 'Deckbuilder', official: 'Official decks', stats: 'Player stats', editor: 'Card editor', replay: 'Replay' };
+const TITLES = { lobby: 'MTG Online', waiting: 'Waiting room', table: 'In game', decks: 'Deck library', builder: 'Deckbuilder', official: 'Official decks', stats: 'Player stats', editor: 'Card editor', reviews: 'Reviews', replay: 'Replay' };
 function show(name) {
   if (screen === name) return;
   if (screen === 'replay') closeReplay();
@@ -119,6 +120,8 @@ function connect() {
     } else if (msg.type === 'kicked' || msg.type === 'closed') {
       forgetSeat(msg.code); leaveLocal();
       toast(msg.type === 'kicked' ? 'The host removed you from that table' : 'That table has closed');
+    } else if (msg.type === 'reviews') { // a deck was sent for review or answered, or a custom card changed
+      reviewsChanged(); refreshDecks().catch(() => {});
     } else if (msg.type === 'reported') {
       toast('Report saved on the host’s PC. Thanks!', 'ok');
     } else if (msg.type === 'error') {
@@ -405,7 +408,8 @@ function setupTavern() {
   tile('decksBtn', 'library', 'Deck library', 'Your decks, friends’ decks and precons');
   tile('builderBtn', 'hammer', 'Deckbuilder', 'Search every card; build, tune and check');
   tile('editorBtn', 'quill', 'Card editor', 'Design custom cards and sets');
-  tile('reviewsBtn', 'seal', 'Reviews', 'Decks waiting for your approval', '<span class="tag">Soon</span>');
+  tile('reviewsBtn', 'seal', 'Reviews', 'Decks waiting for your approval', '<span class="tile-count hidden" id="reviewsCount"></span>');
+  $('reviewsBtn').onclick = () => openReviews();
   $('wikiBtn').innerHTML = icon('help');
   $('wikiBtn').title = `Rules wiki (${WIKI_KEY})`;
   $('wikiBtn').setAttribute('aria-label', 'Rules wiki');
@@ -506,6 +510,7 @@ const MODE_BLURB = {
 const playersRange = (m) => (m.minPlayers === m.maxPlayers ? `${m.minPlayers}` : `${m.minPlayers}–${m.maxPlayers}`);
 
 function setupWaiting() {
+  $('allowUnapproved').onchange = (e) => act({ type: 'allowUnapproved', on: e.target.checked });
   $('waitLeave').innerHTML = `${icon('back')}Tavern`;
   $('waitLeave').onclick = async () => {
     send({ type: 'leave' }); if (state) forgetSeat(state.code); leaveLocal();
@@ -594,6 +599,12 @@ function botDeckPopup(pid, d) {
 
 function legalDecks() {
   if (!state) return [];
+  return allLegal().filter((d) => !needsYes(d));
+}
+// Custom cards need everyone's approval (server/approvals.js), except where one person plays alone or against bots.
+const withOthers = () => state.players.filter((p) => !p.bot).length > 1;
+const needsYes = (d) => state.options.approvedOnly && withOthers() && d.approval && d.approval.status !== 'approved';
+function allLegal() {
   return getDecks().filter((d) => d.legal?.[state.options.mode] && (state.options.sandbox || (d.scripted && d.scripted.full >= d.scripted.total)));
 }
 
@@ -669,6 +680,7 @@ function renderWaiting() {
         <span class="d">How long everyone else gets to respond to a spell. Closes early when all pass.</span></div>
       <div class="rule-row"><span class="t">Windows for triggers</span>${sw('triggerWindows', o.triggerWindows === 'always', dis)}<span class="d">Triggered abilities open a window too. Off is faster, but hints at who can respond.</span></div>
       <div class="rule-row"><span class="t">Sandbox for unscripted cards</span>${sw('sandbox', o.sandbox, dis)}<span class="d">Cards the table can’t run are played by hand. Off: only fully automated decks, and nothing is done by hand.</span></div>
+      <div class="rule-row"><span class="t">Approved decks only</span>${sw('approvedOnly', o.approvedOnly, dis)}<span class="d">Decks with custom cards need everyone’s approval first (Reviews). Off: they can be played once everyone at the table allows it.</span></div>
       `;
     const rw = $('rwRange');
     const fill = () => rw.style.setProperty('--fill', `${((rw.value - 2) / 6) * 100}%`);
@@ -766,9 +778,9 @@ function renderDeckChoices(force = false) {
   if (!state || liveMatch()) return;
   const p = mine();
   const q = $('deckSearch').value.trim().toLowerCase();
-  const all = legalDecks();
-  const list = all.filter((d) => !q || d.name.toLowerCase().includes(q) || d.tags?.some((t) => t.includes(q)));
-  const sig = JSON.stringify([state.options.mode, state.options.sandbox, p?.deck, q, getDecks().length, !!state.spectator]);
+  const all = legalDecks(), waiting = allLegal().filter((d) => d.mine && needsYes(d)); // mine, shown but not to be picked yet
+  const list = [...all, ...waiting].filter((d) => !q || d.name.toLowerCase().includes(q) || d.tags?.some((t) => t.includes(q)));
+  const sig = JSON.stringify([state.options.mode, state.options.sandbox, p?.deck, q, getDecks().length, !!state.spectator, state.options.approvedOnly && withOthers(), getDecks().map((d) => d.approval?.status || '').join('')]);
   const box = $('deckChoices');
   $('randomDeck').disabled = !p || !all.length;
   $('deckSearch').disabled = !p;
@@ -777,7 +789,7 @@ function renderDeckChoices(force = false) {
     $('deckCount').textContent = p ? `${all.length} ${state.options.sandbox ? 'legal' : 'automated'} for ${state.mode.name}` : '';
     if (!p) {
       box.innerHTML = `<div class="empty">${icon('eye')}<span>You're watching this table.<br>Spectators see the board, never a hand.</span></div>`;
-    } else if (!all.length) {
+    } else if (!all.length && !waiting.length) {
       box.innerHTML = `<div class="empty">${icon('library')}<span>${state.options.sandbox ? `No decks are legal for ${esc(state.mode.name)} yet.` : `No fully automated deck for ${esc(state.mode.name)}. The host can turn on “Sandbox for unscripted cards”.`}</span><button class="btn sm" id="toLibrary">Open the deck library</button></div>`;
       $('toLibrary').onclick = () => openLibrary();
     } else if (!list.length) {
@@ -790,10 +802,10 @@ function renderDeckChoices(force = false) {
       for (const d of list) (groups[d.format === 'commander' && state.options.mode !== 'commander' ? CMD : groupOf(d)] ||= []).push(d);
       const label = (g) => (g === CMD ? `${g} <span class="dp-group-note">100-card singleton, playable as constructed</span>` : esc(g));
       box.innerHTML = [...GROUP_ORDER, CMD].filter((g) => groups[g]).map((g) => `<div class="dp-group">${label(g)}</div>${groups[g].map((d) => `
-        <button class="deck-row${p.deck === d.id ? ' on' : ''}" data-deck="${esc(d.id)}" aria-pressed="${p.deck === d.id}">
+        <button class="deck-row${p.deck === d.id ? ' on' : ''}" data-deck="${esc(d.id)}" aria-pressed="${p.deck === d.id}"${waiting.includes(d) ? ' disabled title="Everyone has to approve its custom cards first: see Reviews"' : ''}>
           ${deckThumb(d)}
           <span style="min-width:0"><div class="nm">${esc(d.name)}</div><div class="sub">${pips(d.identity)}<span>${d.cards} cards</span></div></span>
-          ${p.deck === d.id ? `<span class="tag brass">${icon('check').replace('<svg', '<svg style="width:12px;height:12px;margin-right:4px"')}Chosen</span>` : ''}
+          ${p.deck === d.id ? `<span class="tag brass">${icon('check').replace('<svg', '<svg style="width:12px;height:12px;margin-right:4px"')}Chosen</span>` : waiting.includes(d) || (d.approval && d.approval.status !== 'approved') ? approvalTag(d.approval) : ''}
         </button>`).join('')}`).join('');
       for (const b of box.querySelectorAll('[data-deck]')) {
         b.onclick = () => { if (b.dataset.deck !== mine()?.deck) send({ type: 'deck', id: b.dataset.deck }); };
@@ -848,6 +860,15 @@ function renderFoot() {
   else if (away.length) reason = `${names(away)} ${away.length === 1 ? 'is' : 'are'} not at the table. ${host ? 'Wait for them, or remove them.' : 'Waiting for them to come back.'}`;
   else if (noDeck.length) reason = `Waiting for ${names(noDeck)} to choose a deck.`;
   else if (notReady.length) reason = `Waiting for ${names(notReady)} to be ready.`;
+  const unapproved = players.filter((x) => x.unapproved), unsure = unapproved.length ? players.filter((x) => !x.bot && !x.allowUnapproved) : [];
+  if (!reason || notReady.length) {
+    if (unapproved.length && state.options.approvedOnly) reason = `${unapproved.length === 1 && unapproved[0].id === me ? 'Your deck isn’t' : `${names(unapproved)} brought ${unapproved.length === 1 ? 'a deck that isn’t' : 'decks that aren’t'}`} approved. Pick another, or ${host ? 'turn' : 'ask the host to turn'} off “Approved decks only”.`;
+    else if (!reason && unsure.length) reason = `Waiting for ${names(unsure)} to allow unapproved decks.`;
+  }
+  const ask = !!p && !!unapproved.length && !state.options.approvedOnly;
+  $('allowBox').classList.toggle('hidden', !ask);
+  $('allowBox').title = ask ? `${names(unapproved)}: a deck not everyone has approved. The game is marked as a playtest.` : '';
+  $('allowUnapproved').checked = !!p?.allowUnapproved;
   const sideBad = sideboardProblem();
   if (sideBad) reason = sideBad;
   const ok = !reason;
@@ -884,9 +905,10 @@ async function loadPreviewHandlers() {
   }
   setupTavern();
   setupWaiting();
-  initDecks({ ai: !!STATIC.ai, api, toast, askConfirm, show, ME, getPreview: () => preview, onDecksChanged: () => { if (state?.phase === 'lobby') renderWaiting(); }, backToTavern: () => show(state && state.phase === 'lobby' ? 'waiting' : 'lobby'), backLabel: () => (state && state.phase === 'lobby' ? `Table ${state.code}` : 'Tavern'), openOfficial: () => openOfficial() });
+  initDecks({ openReviews, ai: !!STATIC.ai, api, toast, askConfirm, show, ME, getPreview: () => preview, onDecksChanged: () => { if (state?.phase === 'lobby') renderWaiting(); }, backToTavern: () => show(state && state.phase === 'lobby' ? 'waiting' : 'lobby'), backLabel: () => (state && state.phase === 'lobby' ? `Table ${state.code}` : 'Tavern'), openOfficial: () => openOfficial() });
   initOfficial({ api, toast, show, ME, openLibrary, openBuilder, refreshDecks, cardData, hoverCard, hideHover });
   initStats({ api, show, ME, modeName, getPreview: () => preview, watch: watchReplay });
+  initReviews({ api, toast, askConfirm, show, ME, openBuilder, refreshDecks });
   initEditor({ api, toast, askConfirm, show, ME, tryCard: (card) => practise({ card }), onSetsChanged: () => { forgetCustom(); preview?.forgetCustom(); loadSetKeywords(); } });
   initReplay({ api, toast, loadPreview, close: endReplay, me: () => ME.player?.id, settings: { getSettings, onSettingsChange, openSettings } });
   $('statsBtn').onclick = () => openStats();

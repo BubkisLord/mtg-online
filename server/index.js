@@ -31,6 +31,8 @@ const withSleeve = (deck, p) => {
 };
 import { makeApi } from './api.js';
 import { warmUp } from './decks/generate.js';
+import { matchLive } from './game/match.js';
+import { isApproved } from './approvals.js';
 import { saveGame, loadGame, loadAllGames, deleteGame, inProgress } from './games-store.js';
 import { trace, saveReport } from './reports.js';
 import { saveTurns, finishReplay } from './replays.js';
@@ -196,9 +198,10 @@ async function refreshCards({ force = false } = {}) {
 function reloadSets() {
   db = db.reloadSets(DATA_DIR);
   for (const e of games.values()) if (e.game.phase === 'lobby') e.game.db = db;
+  onReview(); // an edited card sends its decks back to review
 }
 // The open-games list also shows saved games waiting for their players to come back.
-const api = makeApi({ getDb: () => db, auth, games, anyoneHere: (e) => anyoneHere(e) || (e.waiting && inProgress(e.game)), refreshCards, reloadSets, isImporting: () => !!importing, ai: config.ai, BUILD, json, readBody, serveFile, HttpError });
+const api = makeApi({ getDb: () => db, auth, games, anyoneHere: (e) => anyoneHere(e) || (e.waiting && inProgress(e.game)), refreshCards, reloadSets, onReview, isImporting: () => !!importing, ai: config.ai, BUILD, json, readBody, serveFile, HttpError });
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
@@ -283,6 +286,7 @@ const anyoneHere = (entry) => entry.game.players.some((p) => !p.bot && p.connect
 // Each receiver gets its own filtered state plus the events since the last broadcast it may see.
 function broadcast(entry) {
   const { game, sockets } = entry;
+  if (game.phase === 'lobby') markApprovals(game);
   armClock(entry);
   runBots(entry);
   if (game.phase === 'ended') { if (!game.statsRecorded) { recordEnd(game); keepReplay(entry); } recordGame(game); }
@@ -448,9 +452,23 @@ const findDeck = (id) => practiceDeck(db, id) || getDeck(id);
 function legalDeckIds(game) {
   return listDeckObjects().filter((d) => deckCheck(d, game).ok).map((d) => d.id);
 }
+// Custom cards need everyone's approval (approvals.js), except where one person plays alone or against bots.
+const needsApproval = (game) => !matchLive(game) && game.players.filter((p) => !p.bot).length > 1;
+// Marks the seats whose deck isn't approved, for the waiting room.
+function markApprovals(game) {
+  const on = needsApproval(game);
+  for (const p of game.players) { const deck = on && p.deck && findDeck(p.deck); p.unapproved = !!deck && !isApproved(deck, db); }
+}
+// Someone sent a deck for review, or answered: every open page's count, and the tables where it is in play.
+function onReview() {
+  const msg = JSON.stringify({ type: 'reviews' });
+  for (const ws of wss.clients) if (ws.readyState === ws.OPEN && !String(ws.viewer).startsWith('spectator@')) ws.send(msg);
+  for (const e of games.values()) if (e.game.phase === 'lobby') broadcast(e);
+}
 // May this deck be played at this table: legal for the mode, and with the sandbox house rule off, nothing played by hand.
 function deckCheck(deck, game) {
   const check = checkDeck(deck, game.mode, db);
+  if (check.ok && game.options.approvedOnly !== false && needsApproval(game) && !isApproved(deck, db)) return { ...check, ok: false, errors: ['it has custom cards, and not everyone has approved it'] };
   if (!check.ok || game.options.sandbox !== false) return check;
   const hand = byHandCards(deck, db, { sideboard: game.options.bestOf > 1 });
   if (!hand.length) return check;
@@ -580,7 +598,7 @@ wss.on('connection', (ws, req) => {
           hostOnly(entry, ws, 'change the settings');
           entry.game.setOption(String(msg.key), msg.value);
           { const me = entry.game.playerById(ws.playerId); if (me?.account) saveLobby(me.account, entry.game.options); } // kept for their next table
-          if (msg.key === 'sandbox' && !msg.value) for (const p of entry.game.players) { // a deck this rules out is put down
+          if ((msg.key === 'sandbox' && !msg.value) || (msg.key === 'approvedOnly' && msg.value)) for (const p of entry.game.players) { // a deck this rules out is put down
             const deck = !p.bot && p.deck && findDeck(p.deck);
             if (deck && !deckCheck(deck, entry.game).ok) entry.game.chooseDeck(p.id, null);
           }
@@ -668,6 +686,12 @@ wss.on('connection', (ws, req) => {
             const check = deckCheck(deck, entry.game);
             if (!check.ok) throw new GameError(`${p.name}'s deck isn't legal for ${entry.game.mode.name}: ${check.errors[0]}`);
             decks[p.id] = withSleeve(deck, p);
+          }
+          if (!inProgress(entry.game)) {
+            markApprovals(entry.game);
+            const playtest = entry.game.players.some((p) => p.unapproved), wait = playtest ? entry.game.players.filter((p) => !p.bot && !p.allowUnapproved) : [];
+            if (wait.length) throw new GameError(`Waiting for ${wait.map((p) => p.name).join(' and ')} to allow unapproved decks`);
+            entry.game.playtest = playtest;
           }
           entry.game.start(decks, { db, choose: true });
           recordStart(entry.game); // one play for each seat's deck (deck-plays-store.js)
