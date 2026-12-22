@@ -39,10 +39,11 @@ test('every card here plays fully', () => {
 test('Commune with Lava exiles X to play through your next turn; Eyeblight Massacre spares Elves', () => {
   const { g, a, b } = playing(2);
   lands(g, a.id, 'Mountain', 'Mountain', 'Mountain', 'Mountain');
+  toHand(g, a.id, 'Lava Test'); // it may already be in the opening hand
   const lib = zone(g, a.id, 'library').length;
   cast(g, a.id, 'Lava Test', { x: 2 });
   resolve(g);
-  assert.equal(zone(g, a.id, 'library').length, lib - 1 - 2, 'the spell came from the library too');
+  assert.equal(zone(g, a.id, 'library').length, lib - 2);
   assert.equal(g.zones.exile.filter((u) => obj(g, u).playableBy?.untilNext).length, 2);
   const elf = put(g, a.id, 'Elf Test');
   const bears = put(g, b.id, 'Grizzly Bears');
