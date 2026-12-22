@@ -15,6 +15,27 @@ const one = (game, ctx, eff) => who(game, ctx, eff?.to || 'self').map((x) => obj
 
 const temp = (o) => (o.temp ||= {});
 export const MORE_EFFECTS = {
+  // Detain: until your next turn it can't attack or block, and its activated abilities can't be activated
+  detain(game, ctx) {
+    const list = (ctx.targets || []).map((u) => game.objects.get(u)).filter((o) => o?.zone === 'battlefield');
+    for (const o of list) { (o.untilTurn ||= []).push({ pid: ctx.controller, cantAttack: true, from: ctx.name }, { pid: ctx.controller, keyword: 'noActivate', from: ctx.name }); o.cantBlockUntil = { pid: ctx.controller, after: game.turn?.number ?? 0 }; }
+    return list.length ? `${list.map((o) => game.cardName(o)).join(', ')} ${list.length === 1 ? 'is' : 'are'} detained until ${game.playerName(ctx.controller)}'s next turn` : null;
+  },
+  // "Target creature and all other creatures with the same name as that creature get -3/-3 until end of turn"
+  pumpSameName(game, ctx, pt) {
+    const t = game.objects.get(ctx.targets?.[0]);
+    if (t?.zone !== 'battlefield') return null;
+    const all = game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => o.uid === t.uid || (!o.faceDown && !t.faceDown && characteristics(game, o).creature && game.cardName(o).replace(/ token$/, '') === game.cardName(t).replace(/ token$/, '')));
+    return EFFECTS.pump(game, { ...ctx, targets: all.map((o) => o.uid) }, pt, { to: 'target' });
+  },
+  // "return it to the battlefield under its owner's control. It's an enchantment."
+  returnAsEnchantment(game, ctx) {
+    const o = game.objects.get(ctx.event?.uid);
+    if (o?.zone !== 'graveyard') return null;
+    const { obj } = moveObject(game, o, 'battlefield', { by: null, quiet: true, controller: o.owner, as: 'enchantment' });
+    if (obj) obj.nowEnchantment = true;
+    return `${game.cardName(o)} returned to the battlefield as an enchantment`;
+  },
   // "Target creature can't block ~ this turn"
   cantBlockMe(game, ctx, _v, eff) {
     const me = live(game, ctx.source), t = one(game, ctx, { to: eff.to || 'target' });

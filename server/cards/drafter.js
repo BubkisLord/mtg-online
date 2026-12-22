@@ -20,7 +20,7 @@ export const stripReminder = (line) => line.replace(/\s*\([^)]*\)/g, '').trim();
 const DECKBUILDING = /^(?:If this card is in your opening hand, you may begin the game with it on the battlefield\.|Partner(?:—[A-Za-z' -]+| with [^(]+?)?|Friends forever|Choose a Background|Doctor's companion|A deck can have any number of cards named [^.]+\.|A deck can have up to (?:seven|nine) cards named [^.]+\.)$/;
 // the older werewolves' transform lines (turns.js dayNight)
 export const OLD_WEREWOLF = /^At the beginning of each upkeep, if (no spells were cast|a player cast two or more spells) last turn, transform [^.]+\.$/;
-export const KEYWORD_LINE = (line) => DECKBUILDING.test(stripReminder(line).trim()) || stripReminder(line).replace(/^Affinity for (?:[A-Z][a-z]+s|tokens)$/, 'Affinity for artifacts').replace(/^Ward—(?:(?:\{[^}]+\})*(?:,? ?Pay \d+ life)?|Discard (?:a|two|three) cards?|Sacrifice (?:an?|two|three) (?:creature|permanent|artifact|land|enchantment)s?)\.?$/, 'Ward').replace(/^Cumulative upkeep—Pay \d+ life\.?$/, 'Cumulative upkeep').replace(/^Suspend \d+—(?:\{[^}]+\})+$/, 'Suspend').replace(/^Reinforce \d+—(?:\{[^}]+\})+$/, 'Reinforce').replace(/\b[Pp]rotection from (?:the )?[A-Za-z]+(?: and from (?:the )?[A-Za-z]+)*(?: and [A-Za-z]+)?/g, 'Protection').split(/,\s*/).every((w) => { const k = KEYWORDS[w.replace(/\s*(\{[^}]+\})+$/, '').replace(/ \d+$/, '').toLowerCase()]; return !!k && (!k.alt || ['foretell', 'flashback', 'retrace', 'madness', 'dash', 'morph', 'disguise', 'freerunning', 'spectacle', 'harmonize', 'web-slinging', 'blitz', 'warp', 'surge', 'mayhem', 'jump-start', 'disturb', 'more than meets the eye', 'bestow'].includes(k.glossary)) && (!k.activated || k.glossary === 'outlast') && !['condition', 'drafted'].includes(k.rules); }); // foretell and flashback: wholly the engine's (keywords.js)
+export const KEYWORD_LINE = (line) => DECKBUILDING.test(stripReminder(line).trim()) || stripReminder(line).replace(/^Affinity for (?:[A-Z][a-z]+s|tokens|creatures|enchantments)$/, 'Affinity for artifacts').replace(/^Ward—(?:(?:\{[^}]+\})*(?:,? ?Pay \d+ life)?|Discard (?:a|two|three) cards?|Sacrifice (?:an?|two|three) (?:creature|permanent|artifact|land|enchantment)s?)\.?$/, 'Ward').replace(/^Cumulative upkeep—Pay \d+ life\.?$/, 'Cumulative upkeep').replace(/^Suspend \d+—(?:\{[^}]+\})+$/, 'Suspend').replace(/^Reinforce \d+—(?:\{[^}]+\})+$/, 'Reinforce').replace(/\b[Pp]rotection from (?:the )?[A-Za-z]+(?: and from (?:the )?[A-Za-z]+)*(?: and [A-Za-z]+)?/g, 'Protection').split(/,\s*/).every((w) => { const k = KEYWORDS[w.replace(/\s*(\{[^}]+\})+$/, '').replace(/ \d+$/, '').toLowerCase()]; return !!k && (!k.alt || ['foretell', 'flashback', 'retrace', 'madness', 'dash', 'morph', 'disguise', 'freerunning', 'spectacle', 'harmonize', 'web-slinging', 'blitz', 'warp', 'surge', 'mayhem', 'jump-start', 'disturb', 'more than meets the eye', 'bestow'].includes(k.glossary)) && (!k.activated || k.glossary === 'outlast') && !['condition', 'drafted'].includes(k.rules); }); // foretell and flashback: wholly the engine's (keywords.js)
 // A mana ability the engine taps for (mana.js), with pain damage or "only with N lands" riders.
 export const MANA_LINE = (line) => {
   const l = stripReminder(line);
@@ -43,6 +43,7 @@ export function targetPhrase(s) {
   // "up to two target …", "two target …", "X target …" / "up to X target …" (X: the sentinel, while drafting)
   // "up to one other target creature": up to one, another
   { const o = /^up to (one|two|three) other target (.+)$/i.exec(s.trim()); if (o) { const r = targetPhrase(`another target ${o[2]}`); return r && r.upTo == null ? { ...r, upTo: num(o[1]) } : null; } }
+  if (/^any number of (?:other )?target /i.test(s.trim())) { const r = targetPhrase(s.trim().replace(/^any number of/i, 'up to five')); return r?.upTo === 5 ? { ...r, upTo: 20 } : null; }
   let m = /^(?:(up to (one|two|three|four|five|7777)) |(two|three|four|five|six|7777) )?(?:another )?target (.+)$/i.exec(s.trim());
   if (/^any target$/i.test(s.trim())) return { filter: 'any' };
   if (!m) return null;
@@ -1595,7 +1596,7 @@ export function digKinds(phrase) {
 const PLURAL = (w) => (/(ch|sh|s|x)$/.test(w) ? `${w}es` : /[^aeiou]y$/.test(w) ? `${w.slice(0, -1)}ies` : `${w}s`);
 function overloaded(text, how) {
   const kinds = '(creature|artifact|enchantment|permanent|land|planeswalker|player|opponent)';
-  let out = text.replace(new RegExp(`\\btarget ((?:[a-z'-]+ )*?)${kinds}\\b`, 'g'), (_, q, k) => (how === 'each' ? `each ${q}${k}` : `all ${q}${PLURAL(k)}`));
+  let out = text.replace(new RegExp(`\\btarget ((?:[a-z'-]+ )*?)${kinds}\\b`, 'gi'), (w, q, k) => { const t = how === 'each' ? `each ${q}${k}` : `all ${q}${PLURAL(k)}`; return w[0] === 'T' ? t[0].toUpperCase() + t.slice(1) : t; });
   if (how === 'all') out = out.replace(/to its owner's hand/g, "to their owners' hands");
   return out;
 }
@@ -1950,6 +1951,17 @@ function draftScriptX(card) {
     if (/^As an additional cost to cast (?:~|this spell), exile a creature card from your graveyard\.$/.test(line)) { script.additional = { ...script.additional, exileCreatureCard: true }; did = true; continue; }
     if (/^As an additional cost to cast (?:~|this spell), discard a card at random\.$/.test(line)) { script.additional = { ...script.additional, discardRandom: true }; did = true; continue; }
     if ((m = /^You may cast (?:~|this spell) as though it had flash if you pay ((?:\{[^}]+\})+) more to cast it\.$/.exec(line))) { script.flashCost = m[1]; did = true; continue; } // Rout
+    // Undaunted; Ravenous (X +1/+1 counters, and a card when X is 5 or more)
+    if (/^Undaunted$/.test(stripReminder(raw).trim())) { script.costLess = 'perOpponent'; did = true; continue; }
+    if (/^Ravenous$/.test(stripReminder(raw).trim())) { (script.entersWith ||= {})['+1/+1'] = 'X'; (script.triggers ||= []).push({ on: 'etb', if: { xAtLeast: 5 }, text: 'Ravenous: draw a card when it enters if X is 5 or more.', do: [{ draw: 1 }] }); did = true; continue; }
+    // "Cast this spell only during the declare attackers step and only if you've been attacked this step."
+    if (spell && /^Cast (?:~|this spell) only during the declare attackers step and only if you've been attacked this step\.$/.test(line)) { script.castWhenAttacked = true; did = true; continue; }
+    // the Duskmourn Enduring creatures: back as an enchantment that isn't a creature
+    if (!spell && /^When ~ dies, if it was a creature, return it to the battlefield under its owner's control\. It's an enchantment\.$/.test(stripReminder(raw).trim().split(name).join('~'))) { (script.triggers ||= []).push({ on: 'dies', text: raw, do: [{ returnAsEnchantment: true }] }); did = true; continue; }
+    // "{T}, Sacrifice this artifact: Add three mana of any one color." (Black Lotus)
+    if (!spell && (m = /^\{T\}, Sacrifice (?:~|this artifact|this creature|this land): Add (two|three) mana of any one colou?r\.$/.exec(line))) { script.manaSac = { n: num(m[1]) }; did = true; continue; }
+    // "This creature has trample as long as it has a +1/+1 counter on it."
+    if (!spell && (m = /^(?:~|This creature) has ([a-z ]+?) as long as it has a \+1\/\+1 counter on it\.$/.exec(line)) && KEYWORDS[m[1]]) { (script.static ||= []).push({ grant: [m[1]], filter: 'creature.self.withPlusCounter' }); did = true; continue; }
     // Giada: "Each other Angel you control enters with an additional +1/+1 counter on it for each Angel you already control."
     if (!spell && (m = /^Each other ([A-Z][a-z]+) you control enters with an additional \+1\/\+1 counter on it for each \1 you already control\.$/.exec(line))) { (script.static ||= []).push({ entersWith: { '+1/+1': { forEach: `creature.${m[1]}.you`, less: 1 } }, filter: `creature.${m[1]}.you.other` }); did = true; continue; }
     // "Each other creature you control of the chosen type enters with an additional +1/+1 counter on it"

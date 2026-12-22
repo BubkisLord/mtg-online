@@ -611,7 +611,8 @@ export const EFFECTS = {
   // target creature", Primordial Hydra on itself). `kind` keeps it to one kind of counter.
   doubleCounters(game, ctx, filter, eff = {}) {
     let n = 0;
-    const only = eff.to ? new Set(who(game, ctx, eff.to).map((t) => objOf(game, t)?.uid).filter(Boolean)) : null;
+    const aimed = eff.to || (filter === true && 'target');
+    const only = aimed ? new Set(who(game, ctx, aimed).map((t) => objOf(game, t)?.uid).filter(Boolean)) : null;
     for (const u of game.zones.battlefield) {
       const o = game.objects.get(u);
       if (!o.counters || (only ? !only.has(u) : !matches(game, filter, o, { controller: ctx.controller, source: ctx.source }))) continue;
@@ -782,16 +783,18 @@ export const EFFECTS = {
   },
   destroy(game, ctx, v, eff) {
     const out = [];
-    const xMax = v?.firstX ? (game.objects.get(ctx.stackUid)?.x || 0) : Infinity;
+    const xMax = v?.firstX ? (game.objects.get(ctx.stackUid)?.x || 0) : Infinity, gone = [], byWhom = [];
     for (const t of who(game, ctx, eff.to).slice(0, xMax)) {
       const o = objOf(game, t);
       if (!o || o.zone !== 'battlefield') continue;
       if (hasKeyword(game, o, 'indestructible')) { out.push(`${game.cardName(o)} is indestructible`); continue; }
       if (shieldStops(game, o)) { out.push(`a shield counter came off ${game.cardName(o)} instead`); continue; }
       if (regenStops(game, o, noRegenFrom(game, ctx))) { out.push(`${game.cardName(o)} regenerated`); continue; }
+      gone.push(o.uid); byWhom.push(o.controller);
       moveObject(game, o, 'graveyard', { by: null, quiet: true });
       out.push(`destroyed ${game.cardName(o)}`);
     }
+    game.lastDestroyed = gone; game.lastDestroyedBy = byWhom; // "for each creature destroyed this way"
     return out.join(', ') || null;
   },
   // Damage to each creature (or each matching permanent): { damageAll: 13 } or { damageAll: 'creatureCount' }
@@ -1855,7 +1858,7 @@ export const EFFECTS = {
     for (const t of who(game, ctx, eff.to || 'self')) {
       const o = objOf(game, t);
       if (!o || isPlayerId(game, t) || o.zone === 'library') continue;
-      const at = where === 'lastRoll' ? game.lastRoll?.result ?? 0 : { top: 0, third: 2, fourth: 3, fifth: 4 }[where] ?? -1; // 'lastRoll': "just beneath the top X cards" (Underdark Rift)
+      const at = where === 'lastRoll' ? game.lastRoll?.result ?? 0 : { top: 0, second: 1, third: 2, fourth: 3, fifth: 4 }[where] ?? -1; // 'lastRoll': "just beneath the top X cards" (Underdark Rift)
       moveObject(game, o, 'library', { by: null, quiet: true, index: at });
       out.push(`put ${game.cardName(o)} ${at < 0 ? 'on the bottom of' : at === 0 ? 'on top of' : `${where} from the top of`} its owner's library`);
     }

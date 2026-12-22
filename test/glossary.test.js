@@ -64,3 +64,11 @@ test('TERM_PATTERN finds multiword terms before their shorter parts, word-bounde
   assert.deepEqual(matches('Exile target creature. Create two tokens.').map((m) => findTerm(m).term), ['exile', 'target', 'create', 'token']);
   assert.deepEqual(matches('first\nstrike'), ['first\nstrike'], 'whitespace inside a term may vary');
 });
+
+test('rarer keywords have entries, and everyday words link only where they are the keyword', () => {
+  for (const k of ['Threshold', 'Raid', 'Manifest dread', 'Typecycling', 'Discover', 'Saddle', 'Hideaway', 'Domain', 'Support', "Council's dilemma", 'For Mirrodin!']) assert.ok(findTerm(k), k);
+  assert.deepEqual(matches('Raid — When this enters, if you attacked this turn'), ['raid', 'enters', 'attacked']);
+  assert.deepEqual(matches('Support 2.'), ['support']);
+  assert.deepEqual(matches('Craft with artifact {2}'), ['craft']);
+  assert.deepEqual(matches('a raid in support of the void champion, a gift of survival'), []);
+});

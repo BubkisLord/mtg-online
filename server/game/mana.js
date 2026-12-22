@@ -5,6 +5,7 @@
 import { castBlocked, partySize } from './abilities.js';
 import { hasKeyword, allStatics, scriptOf, characteristics, lostAbilities, typeLineOf } from './layers.js';
 import { matches, countOf } from './targets-filter.js';
+import { scriptByName } from '../cards/registry.js';
 import { KEYWORDS } from '../cards/keywords.js';
 import { GameError } from './errors.js';
 import { moveObject } from './zones.js';
@@ -146,6 +147,9 @@ export function timingProblem(game, pid, card, f) {
   // 509.1), so the attacker's trick waits until the defenders have chosen. (A defender may still cast
   // while choosing blocks: that prompt is their window, see turns.js pauseAt.)
   if (card && f && pid === game.turn?.active && game.turn.step === 'blockers' && game.combat?.declared && blocksPending(game)) return 'once blockers are declared';
+  // "Cast this spell only during the declare attackers step and only if you've been attacked this step."
+  // (blocks still to be chosen: that prompt is the defender's window after attacks)
+  if (card && f && scriptByName(card.name, card)?.castWhenAttacked && !(['attackers', 'blockers'].includes(game.turn?.step) && game.combat?.declared && game.combat.defenders.includes(pid) && !game.combat.blocksDone.includes(pid))) return "once you've been attacked, in the declare attackers step";
   // "Each opponent can cast spells only any time they could cast a sorcery." (Teferi, Time Raveler)
   // "Your opponents can't cast noncreature spells." (Narset Transcendent's emblem: { opponentsNoNoncreature })
   if (card && f && !/\bCreature\b/.test(f.type || '') && allStatics(game).some((s) => s.opponentsNoNoncreature && s.controller !== pid)) return "only once no opponent's emblem stops noncreature spells";

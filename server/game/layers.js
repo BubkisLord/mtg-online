@@ -91,6 +91,7 @@ export function typeLineOf(game, o) {
   if (o?.token && !o.token.spellCopy) return String(o.token.types || '');
   const card = game.card(o?.card);
   if (o?.bestowed) return bestowedType(card?.type);
+  if (o?.nowEnchantment) return 'Enchantment';
   return (card?.layout !== 'split' && card?.faces?.[o.face || 0]?.type) || card?.type || '';
 }
 // The name of the face an object shows (faceOf's name, without building the whole face: scriptOf asks often).
@@ -256,6 +257,7 @@ const cdaReading = new Set();
 function compute(game, o) {
   const f = faceOf(game, o);
   if (o.bestowed) { f.type = bestowedType(f.type); f.pt = null; }
+  if (o.nowEnchantment) { f.type = 'Enchantment'; f.pt = null; } // the Enduring creatures, back from the graveyard
   if (o.faceDown) return { name: 'Face-down', type: o.faceDownAs?.type || 'Creature', creature: true, power: o.faceDownAs?.pt?.[0] ?? 2, toughness: o.faceDownAs?.pt?.[1] ?? 2, keywords: new Set(/^Disguise /m.test(game.card(o.card)?.text || '') && o.zone !== 'exile' ? ['ward {2}'] : []), colors: [], text: '' }; // faceDownAs: Tezzeret, Cruel Machinist's 5/5 artifact creatures
   const keywords = new Set(f.keywords.map((k) => String(k).toLowerCase()));
   if (o.token || copyOf(o)?.token) for (const k of tokenKeywords(f.text)) keywords.add(k);

@@ -23,6 +23,15 @@ export function sentenceMore(s, ctx = {}) {
   // "tap that creature and it doesn't untap during its controller's next untap step" (Kashi-Tribe Reaver)
   if (/^tap that creature and it doesn't untap during its controller's next untap step$/i.test(s) && ctx.on?.includes('combatDamageCreature')) return { effects: [{ tap: true, to: 'eventObject' }, { skipNextUntap: true, to: 'eventObject' }] };
   if (/^destroy that creature$/i.test(s) && ctx.on?.includes('combatDamageCreature')) return { effects: [{ destroy: true, to: 'eventObject' }] };
+  // "Destroy all Islands"
+  if ((m = /^destroy all (Plains|Islands|Swamps|Mountains|Forests)$/i.exec(s))) return { effects: [{ destroyAll: cap(m[1].toLowerCase()).replace(/([^n])s$|(ain)s$/, (w, x, y) => (/^Plains$/i.test(m[1]) ? w : x || y)) }] };
+  // "Detain target creature an opponent controls"
+  if ((m = /^detain (target .+)$/i.exec(s))) { const t = targetPhrase(m[1]); if (t) return { target: t, effects: [{ detain: true, to: 'target' }] }; }
+  // "Target creature and all other creatures with the same name as that creature get -3/-3 until end of turn"
+  if ((m = /^(target .+?) and all other creatures with the same name as that creature get ([+-]\d+)\/([+-]\d+) until end of turn$/i.exec(s))) { const t = targetPhrase(m[1]); if (t && !t.upTo && !t.count) return { target: t, effects: [{ pumpSameName: [Number(m[2]), Number(m[3])] }] }; }
+  // "Put target creature into its owner's library second from the top"
+  if ((m = /^put (target .+?) into its owner's library (second|third|fourth|fifth) from the top$/i.exec(s))) { const t = targetPhrase(m[1]); if (t && !t.upTo && !t.count) return { target: t, effects: [{ tuck: m[2].toLowerCase(), to: 'target' }] }; }
+  if ((m = /^put any number of target (.+? cards) from your graveyard on top of your library$/i.exec(s))) { const t = targetPhrase(`any number of target ${m[1]} from your graveyard`); if (t) return { target: t, effects: [{ tuck: 'top', to: 'target' }] }; }
   if ((m = /^discover (\d+)$/i.exec(s))) return { effects: [{ discover: Number(m[1]) }] };
   if (/^take an extra turn after this one$/i.test(s)) return { effects: [{ extraTurn: true }] };
   if (/^you win the game$/i.test(s)) return { effects: [{ winGame: true }] };
@@ -57,7 +66,7 @@ export function sentenceMore(s, ctx = {}) {
   if (/^manifest dread$/i.test(s)) return { effects: [{ manifestDread: true }] };
   // "Return up to three target creatures to their owners' hands", "Return two target creatures to their owners' hands"
   if ((m = new RegExp(`^(return|put) ((?:up to )?(?:${NUM}|any number of) target .+?) (?:to their owners' hands|on top of (your|their owners') librar(?:y|ies)(?: in any order)?)$`, 'i').exec(s))) {
-    const t = targetPhrase(m[2].replace(/^any number of/i, 'up to ten').replace(/cards from your graveyard/, 'cards from your graveyard'));
+    const t = targetPhrase(m[2].replace(/cards from your graveyard/, 'cards from your graveyard'));
     if (t && /^return/i.test(m[1]) === / hands$/.test(s)) return { target: t, effects: [/^return/i.test(m[1]) ? { toHand: true } : { tuck: 'top', to: 'target' }] };
   }
   // "Counter target spell unless its controller pays {X}" (this spell's X), "… {1} for each artifact you control"

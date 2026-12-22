@@ -10,6 +10,8 @@
 //
 // No DOM here: the module is also imported by the node tests.
 
+import { MORE } from './glossary-more.js';
+
 export const GLOSSARY = [
   // ── Evergreen and common keyword abilities ───────────────────────────────────────────────
   { term: 'flying', aliases: ['flier', 'fliers', 'flyer', 'flyers'], kind: 'keyword', rule: '702.9',
@@ -210,7 +212,7 @@ export const GLOSSARY = [
   { term: 'persist', aliases: [], kind: 'keyword', rule: '702.79',
     text: 'When this dies, if it had no -1/-1 counters on it, return it to the battlefield with a -1/-1 counter.',
     example: 'Your 3/3 dies and returns as a 2/2.', related: ['dies', '+1/+1 counter', 'undying'] },
-  { term: 'landcycling', aliases: ['basic landcycling', 'plainscycling', 'islandcycling', 'swampcycling', 'mountaincycling', 'forestcycling'], kind: 'keyword', rule: '702.29e',
+  { term: 'landcycling', aliases: ['typecycling', 'wizardcycling', 'slivercycling', 'basic landcycling', 'plainscycling', 'islandcycling', 'swampcycling', 'mountaincycling', 'forestcycling'], kind: 'keyword', rule: '702.29e',
     text: 'Pay the cost and discard this card from your hand: search your library for a land card of that type, put it into your hand, then shuffle.',
     example: 'Swampcycling {2}: discard it to find a Swamp.', related: ['cycling', 'search'] },
   { term: 'evoke', aliases: [], kind: 'keyword', rule: '702.74',
@@ -675,6 +677,7 @@ export const GLOSSARY = [
     text: 'The owner of a card is the player who started the game with it in their deck. The controller of a permanent or spell is whoever currently runs it; often the same player.',
     example: 'You steal their creature: you control it, but it goes to their graveyard when it dies.', related: [] },
 ];
+GLOSSARY.push(...MORE.filter((m) => !GLOSSARY.some((e) => e.term === m.term || e.aliases.includes(m.term)))); // the rarer ones
 
 // ── Lookup ──────────────────────────────────────────────────────────────────────────────────
 export const normTerm = (s) => String(s ?? '').toLowerCase().replace(/[\u2018\u2019]/g, "'").replace(/[\u2010-\u2013]/g, '-').replace(/\s+/g, ' ').trim();
@@ -700,8 +703,9 @@ const escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s
 
 // Matches any term or alias in running text: longest first, case-insensitive, bounded by non-word
 // characters (so "first strike" wins over a shorter term, and "+1/+1 counter" works despite "+").
+// A term with `when` links only where that follows it ("Raid — …", not "a raid"): its word is an everyday one.
 // Group 1 is the matched text; pass it to findTerm(). Global: reset lastIndex or use matchAll/replace.
-const pattern = () => new RegExp(`(?<![A-Za-z0-9'])((?:${[...BY_KEY.keys()].sort((a, b) => b.length - a.length || a.localeCompare(b)).map(escRe).join('|')})(?:es|s|ed|d)?)(?![A-Za-z0-9])`, 'gi');
+const pattern = () => new RegExp(`(?<![A-Za-z0-9'])((?:${[...BY_KEY.keys()].sort((a, b) => b.length - a.length || a.localeCompare(b)).map((k) => `${escRe(k)}${BY_KEY.get(k).when ? `(?=${BY_KEY.get(k).when})` : ''}`).join('|')})(?:es|s|ed|d)?)(?![A-Za-z0-9])`, 'gi');
 export let TERM_PATTERN = pattern();
 
 // The keywords of the custom sets ({ id, name, keywords } from /api/sets), in place of the last ones given. A real term
