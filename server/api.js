@@ -4,7 +4,7 @@ import { Game, MODES } from './game/engine.js';
 import { readPlays, playsOf, mostPlayed } from './deck-plays-store.js';
 import { listDeckObjects, summary, getDeck, saveDeck, saveCosmetics, deleteDeck, DeckError } from './decks-store.js';
 import { printsOf } from './scryfall/prints.js';
-import { readSleeve, saveSleeve, readArt, saveArt } from './profiles-store.js';
+import { readSleeve, saveSleeve, readPlaymat, savePlaymat, readArt, saveArt } from './profiles-store.js';
 import { readCollection, saveCollection, addToCollection } from './collection-store.js';
 import { parseCollection, resolveCollection } from './decks/collection-text.js';
 import { alwaysOwned, ownedOf } from '../public/owned.js';
@@ -27,7 +27,7 @@ import { makeOfficialApi } from './official-api.js';
 import zlib from 'node:zlib';
 import { readReplay, replayInfo, replayPart, replayOpen, hasReplay } from './replays.js';
 
-export function makeApi({ getDb, auth, games, anyoneHere, refreshCards, reloadSets, onReview, isImporting, ai = null, BUILD, json, readBody, serveFile, HttpError }) {
+export function makeApi({ getDb, auth, games, anyoneHere, refreshCards, reloadSets, onReview, onPlaymat, isImporting, ai = null, BUILD, json, readBody, serveFile, HttpError }) {
   let db = getDb();
   const setsApi = makeSetsApi({ getDb, reloadSets, json, readBody, HttpError });
   const officialApi = makeOfficialApi({ dataDir: DATA_DIR, getDb: () => db, json, readBody, HttpError });
@@ -311,7 +311,13 @@ return async function api(req, res, url, who, token) {
       if (!who.player) throw new HttpError(403, 'Spectators have no sleeve');
       return json(res, 200, { sleeve: saveSleeve(who.player.id, (await readBody(req))?.sleeve) });
     }
-    if (p === '/api/me') return json(res, 200, { player: who.player, sleeve: who.player ? readSleeve(who.player.id) : null, host: who.host, spectator: who.spectator, tempPassword: !!who.player && auth.isTemp(who.player.id), players: auth.players, build: BUILD, token });
+    if (p === '/api/me/playmat' && req.method === 'PUT') { // for every deck they play
+      if (!who.player) throw new HttpError(403, 'Spectators have no playmat');
+      const playmat = savePlaymat(who.player.id, (await readBody(req))?.playmat);
+      onPlaymat?.(who.player.id, playmat);
+      return json(res, 200, { playmat });
+    }
+    if (p === '/api/me') return json(res, 200, { player: who.player, sleeve: who.player ? readSleeve(who.player.id) : null, playmat: who.player ? readPlaymat(who.player.id) : null, host: who.host, spectator: who.spectator, tempPassword: !!who.player && auth.isTemp(who.player.id), players: auth.players, build: BUILD, token });
     if (p === '/api/static') return json(res, 200, { ...Game.staticData(), cards: { count: db.size, ...db.meta }, ai: !!ai });
     if (p === '/api/games') { // open tables; 'you' marks one where this account already has a seat (any browser)
       const mine = (g) => !!who.player && g.game.players.some((x) => x.account === who.player.id);

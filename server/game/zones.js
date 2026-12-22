@@ -130,6 +130,7 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
     if (to === 'battlefield') obj.enteredTurn = game.turn?.number ?? 0; // "if this land entered this turn" (mana.js)
     if (to === 'battlefield' && from === 'stack' && old.kicked) obj.kicked = old.kicked; // "if it was kicked"
     if (to === 'battlefield' && from === 'stack' && old.castFrom) obj.castFrom = old.castFrom; // "if you cast it (from your hand)"
+    if (to === 'battlefield' && from === 'stack' && old.bestowed && enterBestowed(old)) obj.bestowed = true;
     if (to === 'battlefield' && from === 'stack' && old.snowSpent) obj.snowSpent = old.snowSpent; // "If {S} was spent to cast it"
     if (to === 'battlefield' && from === 'stack' && old.dashed) { // dash: haste, and back to its owner's hand at the next end step
       obj.temp = { ...obj.temp, keywords: [...(obj.temp?.keywords || []), 'haste'] };
@@ -429,6 +430,8 @@ export function shuffleLibrary(game, pid) {
 }
 
 // Draw n: top of library to hand. The drawer is told which cards; everyone else only how many.
+// a bestowed spell that still has something to enchant enters as an Aura; else as a creature (rule 702.103e)
+const enterBestowed = (spell) => !spell.bestowFizzled;
 export function drawCards(game, pid, n, { by = pid, quiet = false, source = null } = {}) {
   const lib = zoneList(game, 'library', pid);
   const drawn = [];
@@ -439,6 +442,17 @@ export function drawCards(game, pid, n, { by = pid, quiet = false, source = null
     // "If you would draw a card while your library has no cards in it, you win the game instead." (Jace, Wielder of Mysteries)
     if (!lib.length && allStatics(game).some((s) => s.drawEmptyWins && s.controller === pid)) { game.winFor(pid); break; }
     if (!lib.length) { game.playerById(pid).drewFromEmpty = true; break; }
+    // Dredge, chosen ahead of this draw (triggers.js activate): mill N, and that card comes back instead
+    const back = game.playerById(pid).dredge && game.objects.get(game.playerById(pid).dredge);
+    if (game.playerById(pid).dredge) delete game.playerById(pid).dredge;
+    const mills = back?.zone === 'graveyard' && back.owner === pid ? Number(/^Dredge (\d+)/m.exec(game.card(back.card)?.text || '')?.[1]) : 0;
+    if (mills && lib.length >= mills) {
+      for (let k = 0; k < mills; k++) moveObject(game, game.objects.get(lib[0]), 'graveyard', { by, quiet: true });
+      const name = game.cardName(back);
+      moveObject(game, back, 'hand', { by, quiet: true });
+      game.emit?.('note', { text: `${game.playerName(pid)} dredged ${name} (milled ${mills}).` }, { by: null, manual: false });
+      continue;
+    }
     // Notion Thief: an opponent's draw, except the first in each of their draw steps, is the thief's controller's instead
     const thief = allStatics(game).find((s) => s.stealDraws && s.controller !== pid);
     const firstInDrawStep = game.turn?.step === 'draw' && game.turn.active === pid && !game.turn.drawStepDrew?.[pid];

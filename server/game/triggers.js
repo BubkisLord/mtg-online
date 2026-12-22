@@ -14,7 +14,7 @@
 // A choice: { id, pid, kind, prompt, options: [{ value, label, card? }], min, max, resume }.
 // Its controller answers with the `choose` action.
 import { noteLife } from './tally.js';
-import { abilityIf, equipFree, riotGranted, graveCostCards } from './abilities.js';
+import { abilityIf, equipFree, riotGranted, graveCostCards, trackSpeed } from './abilities.js';
 import { GameError } from './errors.js';
 import { moveObject, newObject, removeObject, zoneList, searchPut, graveyardPut, exileCountered } from './zones.js';
 import { runEffect, EFFECTS, regenStops, orHand } from './effects.js';
@@ -31,7 +31,7 @@ import { dungeonsSba, venture as ventureStep } from './dungeons.js';
 // A battle with no defence left is defeated (rule 704.5v); a Siege then casts its back face.
 const DEFEATED = 'is defeated';
 export const isSiege = (game, o) => { const c = game.card(o?.card); return !!c && c.faces?.length > 1 && /\bSiege\b/.test(c.faces[0]?.type || c.type || ''); };
-import { parseCost, solve, manaSources, pickSources, sourcesFor, applyPayment, poolFor, costText, isLandType, payLife, timingProblem, sorceryProblem, castFaces } from './mana.js';
+import { parseCost, solve, manaSources, pickSources, sourcesFor, applyPayment, poolFor, costText, isLandType, payLife, timingProblem, sorceryProblem, castFaces, splitSecond } from './mana.js';
 
 const MAX_SETTLE = 50;
 // A creature cast for its blitz cost has "When this creature dies, draw a card."
@@ -58,6 +58,7 @@ function triggersOfObj(game, o) {
   const out = [];
   const script = scriptOf(game, o);
   for (const t of script?.triggers || []) out.push({ ...t, from: 'card' });
+  if (o.zone === 'battlefield') for (const t of o.temp?.triggers || []) out.push({ ...t, from: 'granted' }); // until end of turn (backup)
   // granted by a static: Other creatures have "Whenever this creature attacks, you may have it fight Grothama" ('$granter': the static's permanent)
   if (o.zone === 'battlefield') for (const st of allStatics(game)) {
     if (!st.grantTriggers || st.source === o.uid || !matches(game, st.filter, o, { controller: st.controller, source: st.source })) continue;
@@ -145,6 +146,7 @@ function sba(game) {
     // waiting or on the stack, is sacrificed (rule 714.4)
     const saga = scriptOf(game, o, lost)?.saga;
     if (saga && (o.counters?.lore || 0) >= saga.last && !sagaBusy(game, o.uid)) { gone.push([o, 'has finished its last chapter']); continue; }
+    if (o.bestowed && !game.zones.battlefield.includes(o.attachedTo)) { delete o.bestowed; o.attachedTo = null; changed = true; continue; } // it's a creature again
     if (/\bAura\b/.test(c.type) && o.attachedTo && !game.zones.battlefield.includes(o.attachedTo)) { gone.push([o, 'is attached to nothing']); continue; }
     if (o.attachedTo && !game.zones.battlefield.includes(o.attachedTo)) { o.attachedTo = null; changed = true; }
   }
@@ -204,6 +206,7 @@ function track(game) {
     if (o.lastLoyalty != null && l < o.lastLoyalty) record(game, { type: 'loyaltyRemoved', uid: u, n: o.lastLoyalty - l, controller: o.controller, card: o.card, face: o.face });
     o.lastLoyalty = l;
   }
+  trackSpeed(game); // "Start your engines!" (abilities.js)
   trackTapped(game, record); // "Whenever ~ becomes tapped" (triggers-more.js)
   // "Whenever an artifact you control becomes tapped" (Tezzeret, Betrayer of Flesh's emblem): a tap since the last look
   const wanted = game.players.some((p) => (p.emblems || []).some((em) => (em.triggers || []).some((t) => t.on === 'artifactYouControlTapped')));
@@ -992,7 +995,7 @@ export function activatedOf(game, o) {
     const out = [];
     const from = o.zone === 'hand' ? 'fromHand' : 'fromGraveyard'; // cycling; encore
     const cycled = from === 'fromHand' ? scriptOf(game, o)?.cycled : null; // "When you cycle this card, …"
-    for (const k of f.keywords.map((w) => w.toLowerCase())) { const make = KEYWORDS[k]?.[from]; const def = make && make(f.text, f); if (def) out.push(cycled && /cycling$/.test(k) ? { ...def, ...(cycled.target && { target: cycled.target, upTo: cycled.upTo }), text: `${def.text} ${cycled.text}`, do: [...def.do, ...cycled.do] } : def); }
+    for (const k of f.keywords.map((w) => w.toLowerCase())) { const make = KEYWORDS[k]?.[from]; const def = make && make(f.text, { ...f, mv: manaValueOf(game, o) }); if (def) out.push(cycled && /cycling$/.test(k) ? { ...def, ...(cycled.target && { target: cycled.target, upTo: cycled.upTo }), text: `${def.text} ${cycled.text}`, do: [...def.do, ...cycled.do] } : def); }
     // A script's own abilities that work from the graveyard (Reassembling Skeleton) or hand.
     for (const def of scriptOf(game, o)?.activated || []) if (def.from === o.zone) out.push(def);
     return out.map((def, index) => ({ index, def, text: def.text || costLabel(def.cost) }));
@@ -1006,6 +1009,7 @@ export function activatedOf(game, o) {
   const out = [];
   const script = scriptOf(game, o);
   for (const def of script?.activated || []) if (!def.from) out.push(def);
+  for (const def of o.temp?.activated || []) out.push(def); // backup
   // granted by a static (Koth's emblem: "Mountains you control have '{T}: This land deals 1 damage to any target.'")
   for (const st of allStatics(game)) if (st.grantActivated && matches(game, st.filter, o, { controller: st.controller, source: st.source })) out.push(st.grantActivated);
   // Nicol Bolas, the Dragon-God: "has all loyalty abilities of all other planeswalkers on the battlefield"
@@ -1055,6 +1059,8 @@ export function activationProblem(game, p, o, def) {
   if (def.foretell && game.turn?.active !== p.id && !allStatics(game).some((s) => s.foretellAnyTurn && s.controller === p.id)) return 'foretell only during your turn';
   // Suspend: any time you could cast the card
   if (def.suspend && o.zone === 'hand') { const card = game.card(o.card); const late = card && timingProblem(game, p.id, card, castFaces(card)[0]); if (late) return `suspend only ${late}`; }
+  if (splitSecond(game)) return 'not while a split second spell is on the stack';
+  if (def.dredge) { if (p.dredge === o.uid) return 'your next draw will already return it'; if (zoneList(game, 'library', p.id).length < def.dredge) return 'too few cards in your library'; }
   if (def.plot) { const late = sorceryProblem(game, p.id); if (late) return `plot ${late}`; }
   if (def.from === 'hand') return o.zone === 'hand' && o.owner === p.id ? null : 'only from your hand';
   if (def.from === 'graveyard' && !(o.zone === 'graveyard' && o.owner === p.id)) return 'only from your graveyard';
@@ -1209,6 +1215,11 @@ export function activate(game, p, a) {
   const payment = solve(cost, { pool: poolFor(game, p), sources, life: p.life, x });
   if (!payment) throw new GameError(`Not enough mana to activate that (${costText(cost)}${a.pay != null ? ' from the sources you picked' : ''})`);
   applyPayment(game, p, payment);
+  if (ab.def.dredge) { // dredge: chosen ahead of the draw it replaces (zones.js drawCards)
+    p.dredge = o.uid;
+    game.emit('note', { text: `${p.name} will dredge ${game.cardName(o)} instead of their next draw.` }, { by: p.id });
+    return;
+  }
   if (ab.def.plot) { // plot: a special action; exiled face up, castable free from a later turn on
     const { obj } = moveObject(game, o, 'exile', { by: p.id, quiet: true });
     if (obj) obj.playableBy = { pid: p.id, turn: game.turn?.number, after: true, free: true, plotted: true, castOnly: true };

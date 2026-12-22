@@ -25,6 +25,13 @@ import { soundsFor } from './sounds.js';
 import { diffState, playFeedback, stackTargetLinks, dismissSpotlight } from './feedback.js';
 import { mountCoach } from './coach.js';
 
+// A player's playmat (public/playmats.js) under their half of the table
+function layMat(field, id) {
+  if ((field.dataset.mat || '') === (id || '')) return;
+  field.querySelector(':scope > .pm')?.remove();
+  if (id) { field.dataset.mat = id; field.prepend(h('i.pm', { class: `pm mat-${id}`, 'aria-hidden': 'true' })); } else delete field.dataset.mat;
+}
+
 export function mountTable(host, { me, send, preview, onLeave, onReport, onReplay, controls, settings: settingsApi } = {}) {
   // controls: a replay's own buttons (replay.js), in place of the big one
   const root = h('div.tb-root', { tabindex: '-1' });
@@ -820,6 +827,7 @@ export function mountTable(host, { me, send, preview, onLeave, onReport, onRepla
     for (const { e, i, n } of emblemGroups(p)) ch += e.from === 'The Ring' && p.ring
       ? `<span class="tb-chip emblem ring" title="${esc(`The Ring (tempted ${p.ring.times} time${p.ring.times === 1 ? '' : 's'}; Ring-bearer: ${p.ring.bearer && state.objects[p.ring.bearer] ? cardName(cardOf(state, state.objects[p.ring.bearer])) : 'none'}): ${e.text}`)}">The Ring ${p.ring.level}/4</span>`
       : `<button type="button" class="tb-chip emblem${e.lasts ? ' lasting' : ''}" data-act="emblem" data-pid="${esc(p.id)}" data-i="${i}" title="${esc(`${e.lasts ? `Until ${e.lasts === 'eot' ? 'end of turn' : 'their next turn'}` : 'Emblem'} from ${e.from}${n > 1 ? ` (×${n})` : ''}: ${e.text}\nClick to read it.`)}">${EMBLEM_ICON}<span>${esc(shortSource(e.from))}</span>${n > 1 ? `<b>×${n}</b>` : ''}</button>`;
+    if (p.speed) ch += `<span class="tb-chip" title="Speed ${p.speed} of 4: goes up once on each of their turns in which an opponent loses life">${p.speed >= 4 ? 'Max speed' : `Speed ${p.speed}`}</span>`;
     for (const [k, v] of Object.entries(p.counters || {})) if (v && k !== 'poison') ch += `<span class="tb-chip" title="${esc(k)}">${esc(k[0].toUpperCase() + k.slice(1))} ${v}</span>`;
     if (isCommander()) {
       for (const src of commanderSources(p.id)) {
@@ -1126,11 +1134,13 @@ export function mountTable(host, { me, send, preview, onLeave, onReport, onRepla
       if (el.opps.children[i] !== s.seat) el.opps.insertBefore(s.seat, el.opps.children[i] || null);
       s.seat.style.setProperty('--seat', playerColour(state, p.id));
       s.seat.classList.toggle('active', state.turn?.active === p.id);
+      layMat(s.field, p.playmat);
       updatePlate(s.parts, p);
     });
 
     // my plate + piles
     const selfP = state.players.find((p) => p.id === selfId());
+    layMat(el.myField, selfP?.playmat);
     if (selfP) {
       if (!ctx.myParts || ctx.myParts.pid !== selfP.id) {
         ctx.myParts = { ...buildPlate(selfP.id, true), pid: selfP.id };

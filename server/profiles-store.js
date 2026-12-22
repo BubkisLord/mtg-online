@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DATA_DIR } from './config.js';
 import { sleeveOk } from '../public/sleeves.js';
+import { playmatOk } from '../public/playmats.js';
 import { applyStats, cleanStats } from './stats.js';
 import { outReason } from './game/feats.js';
 import { earned } from '../public/achievements.js';
@@ -132,6 +133,16 @@ export function saveSleeve(id, sleeve) {
   return prof.sleeve;
 }
 
+// The playmat (public/playmats.js) a player lays on their half of the table, with every deck.
+export function readPlaymat(id) { const m = readProfile(id)?.playmat; return playmatOk(m) ? m : null; }
+export function savePlaymat(id, playmat) {
+  if (!ID_RE.test(id || '')) return null;
+  const prof = readProfile(id) || blank(id);
+  prof.playmat = playmatOk(playmat) ? playmat : null;
+  writeProfile(prof);
+  return prof.playmat;
+}
+
 // Card art: the printing a player wants for each card, in every deck they play ({ oracleId: printId }).
 const UUID = /^[0-9a-f-]{36}$/;
 export function readArt(id) {
@@ -153,6 +164,6 @@ export function saveArt(id, card, print) {
 export function publicProfile(id) {
   const p = readProfile(id);
   if (!p) return null;
-  const { stops, lobby, art, sleeve, ...rest } = p;
+  const { stops, lobby, art, sleeve, playmat, ...rest } = p;
   return rest;
 }

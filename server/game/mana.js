@@ -137,7 +137,11 @@ export function sorceryProblem(game, pid) {
   return t?.active !== pid ? 'only on your own turn' : t.step !== 'main1' && t.step !== 'main2' ? 'only in one of your main phases' : game.zones.stack.length ? 'only while the stack is empty' : null;
 }
 export const hasFlash = (card) => (card?.keywords || []).some((k) => /^flash$/i.test(k));
+// Split second: while such a spell is on the stack, no spells and no abilities other than mana abilities
+export const splitSecond = (game) => (game.zones?.stack || []).some((u) => { const s = game.objects.get(u); return s && !s.ability && !s.faceDown && /^Split second\b/m.test(game.card(s.card)?.text || ''); });
+
 export function timingProblem(game, pid, card, f) {
+  if (card && f && splitSecond(game)) return 'once the split second spell has resolved';
   // Blocks are declared before the attacking player gets priority in the declare blockers step (rule
   // 509.1), so the attacker's trick waits until the defenders have chosen. (A defender may still cast
   // while choosing blocks: that prompt is their window, see turns.js pauseAt.)
@@ -782,8 +786,8 @@ export function maxX(game, p, o, face = 0, costStr = null, help = null) {
 // Kicker: an optional additional cost ("Kicker {4}", "Multikicker {2}": any number of times) -> { cost, multi } | null.
 export function kickerOf(card, face = 0) {
   const text = (card?.faces?.length > 1 ? card.faces[face]?.text : null) ?? card?.text ?? card?.faces?.[0]?.text ?? '';
-  const m = /^(Multi)?(?:[Kk]icker|Offspring|(Buyback)) ((?:\{[^}]+\})+)(?: \(|$)/m.exec(text); // offspring and buyback: an optional cost paid like kicker
-  return m ? { cost: m[3], multi: !!m[1], ...(m[2] && { buyback: true }) } : null;
+  const m = /^(?:(Multi)?[Kk]icker|(Offspring|Buyback|Squad|Replicate)) ((?:\{[^}]+\})+)(?: \(|$)/m.exec(text); // offspring and buyback: an optional cost paid like kicker
+  return m ? { cost: m[3], multi: !!m[1] || /^(Squad|Replicate)$/.test(m[2] || ''), ...(m[2] && { word: m[2] }), ...(m[2] === 'Buyback' && { buyback: true }) } : null;
 }
 // The cost with kicker paid `times` times on top.
 export const kickedCost = (base, kicker, times) => (times > 0 && kicker ? `${base || ''}${kicker.cost.repeat(times)}` : base);
@@ -868,7 +872,7 @@ export function castableFor(game, pid) {
       // kicker: the cost and how many times it can be paid now
       const k = kickerOf(game.card(o.card), f.face);
       let kick = null;
-      if (k && mx >= 0) { let n = 0; while (n < (k.multi ? 9 : 1) && maxX(game, p, o, f.face, kickedCost(f.cost, k, n + 1)) >= 0) n++; kick = { cost: k.cost, multi: k.multi, max: n, ...(k.buyback && { buyback: true }) }; }
+      if (k && mx >= 0) { let n = 0; while (n < (k.multi ? 9 : 1) && maxX(game, p, o, f.face, kickedCost(f.cost, k, n + 1)) >= 0) n++; kick = { cost: k.cost, multi: k.multi, max: n, ...(k.word && { word: k.word }), ...(k.buyback && { buyback: true }) }; }
       return { face: f.face, name: f.name, cost: costText(reduced(game, o, parseCost(f.cost), f.face), 0, taxFor(game, o)), ok: mx >= 0 || alts.some((a) => a.ok) || !!help?.ok, now: !late, late, ...(scriptOf(game, o)?.additional?.xLife && mx >= 0 ? { maxX: Math.max(0, p.life), hasX: true, xLife: true } : { maxX: Math.max(0, mx), hasX: parseCost(f.cost).x > 0 }), permanent: isPermanentType(f.type), ...(alts.length && { alts, normal: mx >= 0 }), ...(kick && { kicker: kick }), ...(help && { help }), ...(mx < 0 && !alts.some((a) => a.ok) && help?.ok && { needsHelp: true }) };
     });
   }

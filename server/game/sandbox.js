@@ -19,7 +19,7 @@ import { scriptInfo } from '../cards/status.js';
 import { characteristics, isCreature, typeLineOf } from './layers.js';
 import { rand } from './util.js';
 import { startCascade, cascadeCount } from './cascade.js';
-import { startDemonstrate, hasDemonstrate } from './demonstrate.js';
+import { startDemonstrate, hasDemonstrate, copyFor, retarget } from './demonstrate.js';
 import { lifeGained, staticsOf } from './statics.js';
 import { venture, takeInitiativeNow } from './dungeons.js';
 
@@ -252,6 +252,7 @@ export const SANDBOX = {
     const faceDownCast = !!alt?.faceDown;
     // A scripted spell with a target picks it now: the one named, or the only choice (a counter: the top spell).
     let script = to === 'stack' && !faceDownCast ? scriptFor(game, foretoldCast ? { ...o, faceDown: false } : o, face) : null;
+    if (alt?.alt === 'bestow') script = { ...script, aura: 'creature' }; // an Aura spell with enchant creature
     if (script?.overload && alt?.alt === 'overload') script = { ...script, spell: script.overload }; // "each", no targets
     // A modal spell: the modes chosen ({ modes: [i…] }), as many as it says, at most one that targets.
     let modes = null;
@@ -478,6 +479,7 @@ export const SANDBOX = {
     if (obj && webSlung) obj.webSlung = webSlung;
     if (obj && to === 'stack' && topHaste) obj.hasteOnEntry = game.turn?.number;
     if (obj && alt?.alt === 'evoke') obj.evoked = true;
+    if (obj && alt?.alt === 'bestow') obj.bestowed = true;
     if (obj && alt?.alt === 'overload') obj.overloaded = true;
     // Storm: a copy for each spell cast before it this turn, on top, with the same targets and modes
     // (copies aren't cast; each ceases to exist as it leaves the stack).
@@ -492,11 +494,16 @@ export const SANDBOX = {
       }
       if (before) game.emit('storm', { uid: obj.uid, text: `Storm: ${before} ${before === 1 ? 'copy' : 'copies'} of ${name}${targets?.length ? ', with the same targets' : ''}.` }, { by: null, manual: false });
     }
+    // Replicate: a copy for each time it was paid, each with new targets if you like
+    if (obj && to === 'stack' && kicked && kicker?.word === 'Replicate') {
+      for (let i = 0; i < kicked; i++) retarget(game, copyFor(game, obj, p, name), name);
+      game.emit('storm', { uid: obj.uid, text: `Replicate: ${kicked} ${kicked === 1 ? 'copy' : 'copies'} of ${name}.` }, { by: null, manual: false });
+    }
     // Demonstrate: the caster may copy it, and an opponent they choose copies it too (demonstrate.js)
     if (obj && to === 'stack' && !obj.token && !faceDownCast && hasDemonstrate(card)) startDemonstrate(game, p, obj);
     if (obj) notePlay(game, p.id, obj, { face: f, script: scriptFor(game, obj) });
     if (obj && to === 'stack') {
-      record(game, { type: 'cast', uid: obj.uid, pid: p.id, from, noncreature: !/\bCreature\b/.test(f?.type || ''), paidBy: spentFrom, commanderType: sharesCommanderType(game, p.id, f?.type) });
+      record(game, { type: 'cast', uid: obj.uid, pid: p.id, from, noncreature: obj.bestowed || !/\bCreature\b/.test(f?.type || ''), paidBy: spentFrom, commanderType: sharesCommanderType(game, p.id, f?.type) });
       for (const t of targets || []) if (game.objects.get(t)?.zone === 'battlefield') record(game, { type: 'targeted', uid: t, by: p.id, spell: obj.uid });
       noteCrime(game, p.id, [...(targets || []), ...(obj.modeTargets || []).flat().filter(Boolean)]); // committing a crime
       // Expend N: "as you spend your Nth total mana to cast spells during a turn" (Bloomburrow)

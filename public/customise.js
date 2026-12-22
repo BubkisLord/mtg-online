@@ -85,7 +85,7 @@ export async function openCustomise({ api, toast, me, deckId, cards = null, focu
   function showSleeves() {
     const shown = looks.sleeve || mySleeve || DEFAULT_SLEEVE;
     const tile = (id, label, note, on) => `<button type="button" class="cz-sleeve${on ? ' on' : ''}" data-sleeve="${esc(id)}" aria-pressed="${on}"><span class="cz-back" data-back="${esc(id === 'default' ? mySleeve || DEFAULT_SLEEVE : id)}"></span><b>${esc(label)}</b><span class="muted small">${esc(note)}</span></button>`;
-    pane.innerHTML = `<p class="small muted">Everyone sees your sleeve on your library and your hidden cards.</p>
+    pane.innerHTML = `<p class="small muted">Everyone sees your sleeve on your library and your hidden cards. Your playmat is in Settings.</p>
       <div class="cz-grid sleeves">${tile('default', 'My default', SLEEVES.find((s) => s.id === (mySleeve || DEFAULT_SLEEVE))?.name || '', !looks.sleeve)}${SLEEVES.map((s) => tile(s.id, s.name, s.note, looks.sleeve === s.id)).join('')}</div>
       <div class="cz-row"><button class="btn" data-default ${looks.sleeve && looks.sleeve !== mySleeve ? '' : 'disabled'}>${icon('check')}Make ${esc(SLEEVES.find((s) => s.id === shown)?.name || '')} my default for every deck</button></div>`;
     for (const b of pane.querySelectorAll('[data-back]')) {

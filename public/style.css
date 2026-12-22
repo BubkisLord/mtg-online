@@ -1056,15 +1056,18 @@ dialog.dlg.customise-dlg { width: min(1080px, 100vw - 32px); }
 .cz-grid { display: grid; gap: 12px; }
 .cz-grid.sleeves { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
 .cz-grid.prints { grid-template-columns: repeat(auto-fill, minmax(166px, 1fr)); }
-.cz-sleeve, .cz-print {
+.cz-grid.mats { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
+[data-playmats] > p:first-child { margin: 4px 0 12px; }
+.cz-matview { position: relative; width: 100%; aspect-ratio: 2.4; border-radius: 8px; order: -1; }
+.cz-sleeve, .cz-print, .cz-mat {
   display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 10px 6px; text-align: center;
   border: 1px solid var(--line); border-radius: var(--r-md); background: rgba(10, 8, 6, .35); color: var(--text);
   transition: border-color var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease);
 }
-.cz-sleeve:hover, .cz-print:hover { border-color: var(--brass); transform: translateY(-2px); }
-.cz-sleeve.on, .cz-print.on { border-color: var(--brass-hi); box-shadow: 0 0 0 2px var(--brass-hi), 0 6px 18px rgba(0, 0, 0, .45); }
-.cz-sleeve b, .cz-print b { font: 600 13px/1.2 var(--font-ui); }
-.cz-sleeve .small, .cz-print .small { line-height: 1.25; }
+.cz-sleeve:hover, .cz-print:hover, .cz-mat:hover { border-color: var(--brass); transform: translateY(-2px); }
+.cz-sleeve.on, .cz-print.on, .cz-mat.on { border-color: var(--brass-hi); box-shadow: 0 0 0 2px var(--brass-hi), 0 6px 18px rgba(0, 0, 0, .45); }
+.cz-sleeve b, .cz-print b, .cz-mat b { font: 600 13px/1.2 var(--font-ui); }
+.cz-sleeve .small, .cz-print .small, .cz-mat .small { line-height: 1.25; }
 .cz-sleeve > .mtg-card { order: -1; pointer-events: none; }
 .cz-card .mtg-card { pointer-events: none; }
 .cz-row { margin-top: 16px; }

@@ -256,6 +256,25 @@ export const KEYWORDS = {
   scavenge: { glossary: 'scavenge', rules: 'activated', fromGraveyard: (text, face) => { const m = /^Scavenge ((?:\{[^}]+\})+)/m.exec(text || ''), n = Number(face?.pt?.[0]); return m && n >= 0 ? { cost: `${m[1]}, exile`, from: 'graveyard', speed: 'sorcery', target: 'creature', text: `Scavenge ${m[1]}: exile it to put ${n} +1/+1 counter${n === 1 ? '' : 's'} on target creature.`, do: [{ addCounter: n }] } : null; } },
   ingest: { glossary: 'ingest', rules: 'trigger', triggers: [{ on: 'combatDamagePlayer', text: 'Ingest: that player exiles the top card of their library.', do: [{ ingest: true }] }] },
   rampage: { glossary: 'rampage', rules: 'trigger', triggers: [{ on: 'becomesBlocked', n: true, text: 'Rampage: +N/+N until end of turn for each creature blocking it beyond the first.', do: [{ rampage: '$N' }] }] },
+  // Bestow {cost}: cast as an Aura with enchant creature; unattached, it's a creature again (effects.js scriptFor, layers.js, triggers.js sba: obj.bestowed)
+  bestow: { glossary: 'bestow', rules: 'casting', alt: (text) => altCost(text, 'Bestow') },
+  // Speed: 1 as you first control it, then one more on each of your turns in which an opponent loses life, to 4 (abilities.js trackSpeed)
+  'start your engines!': { glossary: 'start your engines', rules: 'static' },
+  // Cumulative upkeep {1} / —Pay 1 life: an age counter each upkeep, then pay that much for each, or sacrifice it (effects-keywords.js)
+  'cumulative upkeep': { glossary: 'cumulative upkeep', rules: 'trigger', triggers: [{ on: 'yourUpkeep', text: 'Cumulative upkeep: put an age counter on it, then pay its upkeep cost for each age counter or sacrifice it.', do: [{ cumulative: true }] }] },
+  'split second': { glossary: 'split second', rules: 'casting' }, // mana.js timingProblem, triggers.js whyNot
+  // Enlist: tap a creature that isn't attacking to add its power until end of turn (effects-keywords.js)
+  enlist: { glossary: 'enlist', rules: 'trigger', triggers: [{ on: 'attacks', text: "Enlist: you may tap a creature you control that isn't attacking and has no summoning sickness; add its power to this creature's until end of turn.", do: [{ enlist: true }] }] },
+  // Transmute {cost}: discard it at sorcery speed to find a card with the same mana value
+  transmute: { glossary: 'transmute', rules: 'activated', fromHand: (text, face) => { const m = /^Transmute ((?:\{[^}]+\})+)/m.exec(text || ''), mv = face?.mv; return m && mv != null ? { cost: `${m[1]}, discard`, from: 'hand', speed: 'sorcery', text: `Transmute ${m[1]}: discard it to search for a card with mana value ${mv}, and put it into your hand.`, do: [{ search: { mvEq: mv, to: 'hand' } }] } : null; } },
+  // Dredge N, from your graveyard: your next draw is N cards milled and this card back instead (zones.js drawCards; p.dredge)
+  dredge: { glossary: 'dredge', rules: 'activated', fromGraveyard: (text) => { const m = /^Dredge (\d+)/m.exec(text || ''); return m ? { cost: '', from: 'graveyard', dredge: Number(m[1]), text: `Dredge ${m[1]}: instead of your next draw, mill ${m[1] === '1' ? 'a card' : `${m[1]} cards`} and return this to your hand.`, do: [] } : null; } },
+  // Paid as the spell is cast, like kicker (mana.js kickerOf); what they do is in drafter-keywords.js and sandbox.js
+  squad: { glossary: 'squad', rules: 'drafted' },
+  replicate: { glossary: 'replicate', rules: 'drafted' },
+  casualty: { glossary: 'casualty', rules: 'drafted' },
+  conspire: { glossary: 'conspire', rules: 'drafted' },
+  backup: { glossary: 'backup', rules: 'drafted' },
   morbid: { glossary: 'morbid', rules: 'condition' },
   landfall: { glossary: 'landfall', rules: 'condition' },
   scry: { glossary: 'scry', rules: 'action' },

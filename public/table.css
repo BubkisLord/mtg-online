@@ -1083,3 +1083,27 @@
 .replay-bar label:nth-of-type(2), .replay-bar label:nth-of-type(3) { grid-column: auto; }
 .replay-bar select { width: 100%; min-width: 0; padding: 5px 6px; border: 1px solid var(--tb-line); border-radius: 7px; background: #1d1713; color: var(--tb-ink); font: inherit; text-overflow: ellipsis; }
 .replay .tb-results { right: var(--rw); } /* the controls stay in reach beside the result */
+
+/* ---------- playmats (public/playmats.js): one per player, under their field; also the picker's swatches ---------- */
+.pm { position: absolute; inset: 0; border-radius: inherit; pointer-events: none; overflow: hidden; background: var(--pm-bg); box-shadow: inset 0 0 0 1px var(--pm-edge), inset 0 0 0 5px rgba(0, 0, 0, .16), inset 0 0 0 6px color-mix(in srgb, var(--pm-edge) 55%, transparent), inset 0 0 60px rgba(0, 0, 0, .45); }
+.pm::before { content: ''; position: absolute; inset: 0; background: var(--pm-art); opacity: var(--pm-art-o, .5); }
+.tb-root .pm { border-radius: calc(var(--u) * 18); opacity: .8; }
+.tb-seat .pm { transform: scaleY(-1); }
+.pm.mat-none { box-shadow: inset 0 0 0 1px rgba(236, 208, 138, .12); }
+.mat-none { --pm-bg: linear-gradient(180deg, #251b14, #20170f); --pm-edge: transparent; --pm-art: none; }
+.mat-leather { --pm-bg: radial-gradient(ellipse 80% 90% at 50% 45%, #5b3822, #2f1b10 90%); --pm-edge: #c9a45a88; --pm-art-o: .35;
+  --pm-art: repeating-linear-gradient(45deg, transparent 0 22px, #c9a45a33 22px 23px), repeating-linear-gradient(-45deg, transparent 0 22px, #c9a45a33 22px 23px); }
+.mat-tide { --pm-bg: linear-gradient(180deg, #1d5474, #0c2740 75%); --pm-edge: #8fc3dd77;
+  --pm-art: repeating-radial-gradient(ellipse 60% 90% at 22% 115%, transparent 0 24px, #9fd4ec2e 24px 25.5px), repeating-radial-gradient(ellipse 50% 80% at 88% -15%, transparent 0 30px, #9fd4ec24 30px 31.5px); }
+.mat-grove { --pm-bg: radial-gradient(ellipse 90% 100% at 60% 40%, #3b5a2c, #16260f 95%); --pm-edge: #b4c06a77;
+  --pm-art: repeating-radial-gradient(ellipse 45% 62% at 74% 48%, transparent 0 15px, #d3dc8a26 15px 17px, transparent 17px 27px, #d3dc8a18 27px 28px); }
+.mat-forge { --pm-bg: radial-gradient(ellipse 85% 70% at 50% 118%, #c4501a, #5a200c 45%, #191210 88%); --pm-edge: #f0914a66;
+  --pm-art: radial-gradient(circle at 18% 72%, #ffb768 0 1.5px, transparent 2.5px), radial-gradient(circle at 33% 54%, #ff9a4a 0 1px, transparent 2px), radial-gradient(circle at 47% 78%, #ffd08a 0 1.5px, transparent 2.5px), radial-gradient(circle at 62% 60%, #ff9a4a 0 1px, transparent 2px), radial-gradient(circle at 74% 80%, #ffb768 0 2px, transparent 3px), radial-gradient(circle at 86% 50%, #ff9a4a 0 1px, transparent 2px), radial-gradient(circle at 8% 44%, #ff9a4a 0 1px, transparent 2px); --pm-art-o: .8; }
+.mat-chapel { --pm-bg: radial-gradient(ellipse 80% 100% at 50% 100%, #8b7443, #40341f 85%); --pm-edge: #f0dfa877;
+  --pm-art: repeating-conic-gradient(from 270deg at 50% 100%, #fff0b81f 0 4deg, transparent 4deg 12deg); }
+.mat-crypt { --pm-bg: radial-gradient(ellipse 60% 80% at 25% 30%, #55407a, transparent 75%), radial-gradient(ellipse 60% 80% at 80% 75%, #3d3463, transparent 75%), #17151f; --pm-edge: #a897d566;
+  --pm-art: linear-gradient(#b9a8e62b 1px, transparent 1px) 0 0 / 100% 34px, linear-gradient(90deg, #b9a8e61f 1px, transparent 1px) 0 0 / 68px 34px; --pm-art-o: .55; }
+.mat-aurora { --pm-bg: linear-gradient(115deg, #0d2b33 5%, #1f7067 32%, #21395e 55%, #7d3b62 80%, #26162c 100%); --pm-edge: #9be0d066;
+  --pm-art: repeating-linear-gradient(115deg, transparent 0 46px, #e6fff61c 46px 72px, transparent 72px 130px); }
+.mat-starmap { --pm-bg: radial-gradient(ellipse 80% 90% at 55% 40%, #24305c, #0b0f22 90%); --pm-edge: #b9c6ff55; --pm-art-o: .75;
+  --pm-art: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='360' height='240' fill='%23dfe6ff' stroke='%23b9c6ff'%3E%3Cg stroke-width='.6' stroke-opacity='.45' fill='none'%3E%3Cpath d='M40 60 92 36 138 74 190 58M138 74 150 128M236 176 280 140 322 168 300 212ZM60 180 104 200'/%3E%3C/g%3E%3Cg stroke='none'%3E%3Ccircle cx='40' cy='60' r='1.8'/%3E%3Ccircle cx='92' cy='36' r='2.4'/%3E%3Ccircle cx='138' cy='74' r='1.8'/%3E%3Ccircle cx='190' cy='58' r='1.5'/%3E%3Ccircle cx='150' cy='128' r='2'/%3E%3Ccircle cx='236' cy='176' r='1.8'/%3E%3Ccircle cx='280' cy='140' r='2.5'/%3E%3Ccircle cx='322' cy='168' r='1.6'/%3E%3Ccircle cx='300' cy='212' r='2'/%3E%3Ccircle cx='60' cy='180' r='1.6'/%3E%3Ccircle cx='104' cy='200' r='2'/%3E%3Ccircle cx='220' cy='26' r='.9'/%3E%3Ccircle cx='330' cy='60' r='1'/%3E%3Ccircle cx='20' cy='130' r='.9'/%3E%3Ccircle cx='190' cy='210' r='.9'/%3E%3C/g%3E%3C/svg%3E"); }

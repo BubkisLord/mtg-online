@@ -119,9 +119,10 @@ export function resolveTop(game, uid = top(game)) {
   if (script && resolveScripted(game, o, script, name, { ask })) return;
   game.priority = null;
   // An Aura spell enters attached to what it targeted; with that gone it goes to the graveyard.
-  const aura = permanent && !o.faceDown ? scriptFor(game, o)?.aura : null;
+  const aura = permanent && !o.faceDown && !o.bestowFizzled ? scriptFor(game, o)?.aura : null;
   if (aura && o.targets?.length) {
     const host = o.targets.find((t) => legalTargets(game, o, targetedPart({ aura }), o.controller).includes(t));
+    if (!host && o.bestowed) { o.bestowFizzled = true; o.targets = []; resolveTop(game, uid); return; } // it resolves as a creature
     if (!host) {
       const { obj } = moveObject(game, o, 'graveyard', { by: null, quiet: true });
       game.emit('resolve', { uid, newUid: obj?.uid ?? null, to: 'graveyard', fizzled: true, text: `${name} has nothing legal to enchant, so it goes to ${game.playerName(o.owner)}'s graveyard.` }, { by: null, manual: false });

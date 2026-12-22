@@ -1657,7 +1657,7 @@ export const PW_DUET_EFFECTS = {
     const p = playerOf(game, ctx.controller);
     const spell = game.objects.get(ctx.event?.subject);
     if (!p || !spell || spell.zone !== 'stack') return null;
-    const fits = game.zones.battlefield.filter((u) => { const o = game.objects.get(u); return o.controller === p.id && characteristics(game, o).creature; });
+    const fits = game.zones.battlefield.filter((u) => { const o = game.objects.get(u); return o.controller === p.id && characteristics(game, o).creature && (characteristics(game, o).power || 0) >= (spec?.min || 0); });
     if (!fits.length) return null;
     const name = game.cardName(spell);
     if (!ctx.answer) return { wait: { pid: p.id, kind: 'resolve', prompt: `Casualty (${name}): sacrifice a creature to copy it?${spec?.loyalty ? ' The copy isn\u2019t legendary and has starting loyalty equal to its power.' : ''}`, options: [...fits.map((u) => { const o = game.objects.get(u); return { value: u, label: `Sacrifice ${game.cardName(o)} (power ${characteristics(game, o).power || 0})`, card: o.card }; }), { value: 'none', label: 'No casualty' }], min: 1, max: 1 } };
@@ -1669,6 +1669,7 @@ export const PW_DUET_EFFECTS = {
     moveObject(game, o, 'graveyard', { by: p.id, quiet: true, sacrifice: true });
     const cp = copyFor(game, spell, p, name);
     if (spec?.loyalty) Object.assign(cp.token, { notLegendary: true, loyalty: x });
+    if (!spec?.loyalty) retarget(game, cp, name);
     return `${p.name} sacrificed ${fodder} (casualty ${x}); a copy of ${name} goes on the stack${spec?.loyalty ? ` with starting loyalty ${x}` : ''}`;
   },
   // "If you control a Demon or Devil, you gain 2 life." { gainIfControl: { n: 2, filters: ['permanent.you.Demon', 'permanent.you.Devil'] } }

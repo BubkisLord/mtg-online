@@ -4,6 +4,7 @@
 // manual. Each template has a test (test/drafter.test.js); a drafted script carries `drafted: true`.
 //
 //   draftScript(card) -> script | null
+import { backupTrigger, maxSpeedAbility } from './drafter-keywords.js';
 import { TYPE_WORDS } from './subtypes.js';
 import { abilityStatic, abilityActivated, abilitySentence, draftClass, abilityCondition } from './drafter-abilities.js';
 import { KEYWORDS } from './keywords.js';
@@ -19,7 +20,7 @@ export const stripReminder = (line) => line.replace(/\s*\([^)]*\)/g, '').trim();
 const DECKBUILDING = /^(?:If this card is in your opening hand, you may begin the game with it on the battlefield\.|Partner(?:—[A-Za-z' -]+| with [^(]+?)?|Friends forever|Choose a Background|Doctor's companion|A deck can have any number of cards named [^.]+\.|A deck can have up to (?:seven|nine) cards named [^.]+\.)$/;
 // the older werewolves' transform lines (turns.js dayNight)
 export const OLD_WEREWOLF = /^At the beginning of each upkeep, if (no spells were cast|a player cast two or more spells) last turn, transform [^.]+\.$/;
-export const KEYWORD_LINE = (line) => DECKBUILDING.test(stripReminder(line).trim()) || stripReminder(line).replace(/^Affinity for (?:[A-Z][a-z]+s|tokens)$/, 'Affinity for artifacts').replace(/^Ward—(?:(?:\{[^}]+\})*(?:,? ?Pay \d+ life)?|Discard (?:a|two|three) cards?|Sacrifice (?:an?|two|three) (?:creature|permanent|artifact|land|enchantment)s?)\.?$/, 'Ward').replace(/^Suspend \d+—(?:\{[^}]+\})+$/, 'Suspend').replace(/^Reinforce \d+—(?:\{[^}]+\})+$/, 'Reinforce').replace(/\b[Pp]rotection from (?:the )?[A-Za-z]+(?: and from (?:the )?[A-Za-z]+)*(?: and [A-Za-z]+)?/g, 'Protection').split(/,\s*/).every((w) => { const k = KEYWORDS[w.replace(/\s*(\{[^}]+\})+$/, '').replace(/ \d+$/, '').toLowerCase()]; return !!k && (!k.alt || ['foretell', 'flashback', 'retrace', 'madness', 'dash', 'morph', 'spectacle', 'harmonize', 'web-slinging', 'blitz', 'warp', 'surge', 'mayhem', 'jump-start', 'disturb', 'more than meets the eye'].includes(k.glossary)) && (!k.activated || k.glossary === 'outlast') && k.rules !== 'condition'; }); // foretell and flashback: wholly the engine's (keywords.js)
+export const KEYWORD_LINE = (line) => DECKBUILDING.test(stripReminder(line).trim()) || stripReminder(line).replace(/^Affinity for (?:[A-Z][a-z]+s|tokens)$/, 'Affinity for artifacts').replace(/^Ward—(?:(?:\{[^}]+\})*(?:,? ?Pay \d+ life)?|Discard (?:a|two|three) cards?|Sacrifice (?:an?|two|three) (?:creature|permanent|artifact|land|enchantment)s?)\.?$/, 'Ward').replace(/^Cumulative upkeep—Pay \d+ life\.?$/, 'Cumulative upkeep').replace(/^Suspend \d+—(?:\{[^}]+\})+$/, 'Suspend').replace(/^Reinforce \d+—(?:\{[^}]+\})+$/, 'Reinforce').replace(/\b[Pp]rotection from (?:the )?[A-Za-z]+(?: and from (?:the )?[A-Za-z]+)*(?: and [A-Za-z]+)?/g, 'Protection').split(/,\s*/).every((w) => { const k = KEYWORDS[w.replace(/\s*(\{[^}]+\})+$/, '').replace(/ \d+$/, '').toLowerCase()]; return !!k && (!k.alt || ['foretell', 'flashback', 'retrace', 'madness', 'dash', 'morph', 'spectacle', 'harmonize', 'web-slinging', 'blitz', 'warp', 'surge', 'mayhem', 'jump-start', 'disturb', 'more than meets the eye', 'bestow'].includes(k.glossary)) && (!k.activated || k.glossary === 'outlast') && !['condition', 'drafted'].includes(k.rules); }); // foretell and flashback: wholly the engine's (keywords.js)
 // A mana ability the engine taps for (mana.js), with pain damage or "only with N lands" riders.
 export const MANA_LINE = (line) => {
   const l = stripReminder(line);
@@ -1855,6 +1856,14 @@ function draftScriptX(card) {
     if (/^(?:Multi)?[Kk]icker (?:\{[^}]+\})+$/.test(line)) { script.kicker = true; continue; }
     if (/^Buyback (?:\{[^}]+\})+$/.test(line)) continue;
     // Offspring {cost}: paid like kicker (mana.js kickerOf); then a 1/1 token copy as it enters
+    // Squad {cost}: any number of times, then that many token copies as it enters. Replicate: copies as it's cast (sandbox.js)
+    if (!spell && /^Squad (?:\{[^}]+\})+$/.test(line)) { (script.triggers ||= []).push({ on: 'etb', if: { kicked: true }, text: 'Squad — When this enters, create a token copy of it for each time its squad cost was paid.', do: [{ copyToken: { forEach: 'kicked', times: 1 }, to: 'self' }] }); did = true; continue; }
+    if (spell && /^Replicate (?:\{[^}]+\})+$/.test(line)) { script.kicker = true; continue; }
+    if (spell && (m = /^Casualty (\d+)$/.exec(line))) { (script.triggers ||= []).push({ on: 'castSelf', text: `Casualty ${m[1]}: you may sacrifice a creature with power ${m[1]} or greater to copy it.`, do: [{ casualtyCopy: { min: Number(m[1]) } }] }); continue; }
+    if (spell && /^Conspire$/.test(line)) { (script.triggers ||= []).push({ on: 'castSelf', text: 'Conspire: you may tap two untapped creatures you control that share a color with it to copy it.', do: [{ conspire: true }] }); continue; }
+    if (/^Split second$/.test(line)) continue;
+    if (!spell && /^Backup (\d+)$/.test(line)) { const b = backupTrigger(card, draftScript); if (b) { (script.triggers ||= []).push(b); did = true; continue; } }
+    if (/^Max speed — /.test(line)) { const x = maxSpeedAbility(line, card, draftScript); if (x) { for (const [k, v] of Object.entries(x)) script[k] = [...(script[k] || []), ...v]; did = true; continue; } }
     if (!spell && /^Offspring (?:\{[^}]+\})+$/.test(line)) { (script.triggers ||= []).push({ on: 'etb', if: { kicked: true }, text: 'Offspring — When this creature enters, if its offspring cost was paid, create a 1/1 token copy of it.', do: [{ copyToken: 1, to: 'self', pt: [1, 1] }] }); did = true; continue; } // Buyback: paid like kicker (mana.js kickerOf); it returns to hand as it resolves
     // Escalate: paid for each mode chosen beyond the first (sandbox.js): mana, tapping a creature, a discard or life
     if (script.modes && (m = /^Escalate(?: ((?:\{[^}]+\})+)|—(Tap an untapped creature you control|Discard a card|Pay (\d+) life))\.?$/.exec(line))) {

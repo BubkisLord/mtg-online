@@ -286,7 +286,9 @@ export class Game {
       this.buildLibrary(p, decks[p.id]);
       // looks: the deck's sleeve and art printings (view.js shows art only on cards a viewer can see)
       p.sleeve = decks[p.id]?.cosmetics?.sleeve || null;
+      p.playmat = decks[p.id]?.cosmetics?.playmat || null;
       p.art = decks[p.id]?.cosmetics?.art || null;
+      p.lessons = (decks[p.id]?.sideboard || []).flatMap((e) => (/\bLesson\b/.test(this.card(e.card)?.type || '') ? Array(e.qty || 1).fill(e.card) : [])); // what "learn" can take
     }
     this.phase = 'mulligan';
     this.startedAt = new Date().toISOString();

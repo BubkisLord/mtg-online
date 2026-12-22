@@ -103,6 +103,7 @@ function castInfo(game, me) {
       if (f.land) continue;
       const t = castTargetsFor(game, o, f.face, me);
       if (t) f.targets = t;
+      if (f.alts?.some((x) => x.alt === 'bestow')) f.bestow = castTargetsFor(game, { ...o, bestowed: true }, f.face, me); // what it could enchant
       const modes = modesFor(game, o, f.face, me);
       if (modes) { const [least, most] = modeCount(game, scriptFor(game, o, f.face), me); f.modes = modes; f.choose = most; f.chooseMin = least; const sc = scriptFor(game, o, f.face); if (sc?.repeatModes) f.repeatModes = true; if (sc?.kickedChooseAny) f.kickedChooseAny = sc.modes.length; }
       // the targets that make it cost more than I can pay ("spells that target this creature cost {2} more"): the bot leaves them alone
@@ -147,8 +148,8 @@ function playerView(game, p) {
   // emblems: card is the source's card (its art on the emblem); lasts marks an effect shown with the emblems
   return {
     id: p.id, name: p.name, bot: p.bot, ...(p.bot && { botLevel: p.botLevel || 'medium', botStyle: p.botStyle || 'balanced' }), account: p.account, connected: p.connected,
-    deck: p.deck, deckName: p.deckName, ready: p.ready, ...(p.unapproved && { unapproved: true }), ...(p.allowUnapproved && { allowUnapproved: true }), sleeve: p.sleeve || null,
-    life: p.life, poison: p.poison, commanderDamage: p.commanderDamage, counters: p.counters,
+    deck: p.deck, deckName: p.deckName, ready: p.ready, ...(p.unapproved && { unapproved: true }), ...(p.allowUnapproved && { allowUnapproved: true }), sleeve: p.sleeve || null, ...(p.playmat && { playmat: p.playmat }),
+    life: p.life, poison: p.poison, commanderDamage: p.commanderDamage, counters: p.counters, ...(p.speed && { speed: p.speed }),
     manaPool: p.manaPool, manaOnly: p.manaOnly || [], landsPlayed: p.landsPlayed, emblems: (p.emblems || []).map((e) => ({ from: e.from, text: e.text, ...(e.src && { card: e.src }), ...(e.untilYourTurn ? { lasts: 'untilYourTurn' } : e.untilEot ? { lasts: 'eot' } : null), ...(e.ring && { ring: true }) })), lure: p.lure || null, ring: p.ring ? { level: p.ring.level, times: p.ring.times, bearer: ringBearerOf(game, p.id) } : null,
     dungeon: p.dungeon ? { name: p.dungeon.name, room: p.dungeon.room, rooms: DUNGEONS[p.dungeon.name]?.map((r) => ({ name: r.name, text: r.text, leads: r.leads })) || [] } : null, dungeonsDone: p.dungeonsDone || [], landsAllowed: game.phase === 'playing' ? landsAllowed(game, p.id) : 1, commanderCasts: p.commanderCasts, commanderTax: p.commanderTax || null,
     mulligans: p.mulligans, kept: p.kept, toBottom: p.toBottom, lost: !!p.lost, conceded: !!p.conceded,

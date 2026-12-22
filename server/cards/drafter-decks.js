@@ -94,6 +94,7 @@ export function deckSentence(s, ctx = {}) {
     const x = sentence(`Create ${m[2]} ${m[4]}${m[5] || ''}`, ctx), t = x?.effects.length === 1 && x.effects[0].createToken;
     if (t?.types) return { effects: [{ createToken: { ...t, name: m[1], types: t.types.replace(/^Token /, 'Token Legendary ') } }] };
   }
+  if (/^learn$/i.test(s)) return { effects: [{ learn: true }] };
   // "that card gains flashback until end of turn. The flashback cost is equal to its mana cost." (Snapcaster Mage)
   if ((m = /^(target .+? card in your graveyard) gains flashback until end of turn$/i.exec(s))) { const t = targetPhrase(m[1].replace(/ in your graveyard$/, ' from your graveyard')); if (t) return { target: t, effects: [{ gainFlashback: true }] }; }
   if (/^the flashback cost is equal to (?:its|that card's) mana cost$/i.test(s)) return { effects: [] };

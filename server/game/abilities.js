@@ -50,6 +50,7 @@ export function abilityIf(game, c, ctx) {
   }
   if (c.rollIn) { const r = game.lastRoll?.result ?? 0; return r >= c.rollIn[0] && r <= c.rollIn[1]; } // a d20 table's row
   if (c.hadPlusAtLeast) return (ctx.event?.counters?.['+1/+1'] || 0) >= c.hadPlusAtLeast; // Ochre Jelly, as it died
+  if (c.maxSpeed) return (game.playerById(me)?.speed || 0) >= 4;
   if (c.wasCast) return !!game.objects.get(ctx.source)?.castFrom;
   // Guardian Project: the creature that entered shares its name with none of your other creatures or creature cards in your graveyard
   if (c.eventNewName) {
@@ -596,3 +597,18 @@ export function abilityEffects(effects) { EFFECTS_REF = effects; return {
     return obj ? `${game.cardName(obj)} returned to the battlefield${v.tapped ? ' tapped' : ''}` : null;
   },
 }; }
+
+// Speed (rule 702.179): it starts at 1 as you first control something with "Start your engines!", then goes up by one, once on each
+// of your turns, when an opponent loses life; 4 is max speed. Read with the state-based checks.
+export function trackSpeed(game) {
+  for (const p of game.players) {
+    if (p.lost) continue;
+    if (!p.speed && game.zones.battlefield.some((u) => { const o = game.objects.get(u); return o.controller === p.id && !o.faceDown && characteristics(game, o).keywords.has('start your engines!'); })) {
+      p.speed = 1;
+      game.emit('note', { text: `${p.name} started their engines: speed 1.` }, { by: null, manual: false });
+    } else if (p.speed && p.speed < 4 && game.turn?.active === p.id && p.speedTurn !== game.turn.number && game.players.some((x) => x.id !== p.id && x.lostLifeThisTurn)) {
+      p.speed += 1; p.speedTurn = game.turn.number;
+      game.emit('note', { text: `${p.name}'s speed is now ${p.speed}${p.speed === 4 ? ' (max speed)' : ''}.` }, { by: null, manual: false });
+    }
+  }
+}

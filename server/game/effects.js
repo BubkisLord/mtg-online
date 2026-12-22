@@ -34,6 +34,7 @@ import { abilityEffects, tokensMade, oneOfEach, spellUncounterable } from './abi
 import { DECK_EFFECTS } from './effects-decks.js';
 import { DECK2_EFFECTS } from './effects-decks2.js';
 import { TRIGGER_EFFECTS, setEffects } from './effects-triggers.js';
+import { KEYWORD_EFFECTS } from './effects-keywords.js';
 
 // The script for an object as it would be cast (face: which half), or null when it is manual.
 // An ability on the stack is its own one-part script.
@@ -44,6 +45,7 @@ export function scriptFor(game, o, face = o?.face || 0) {
   if (!card) return null;
   const name = (card.layout === 'transform' ? card.faces?.[face]?.name : castFaces(card)[face]?.name) || card.name;
   const script = withModes(scriptByName(name, card) || (name !== card.name ? scriptByName(card.name, card) : null), o.modes);
+  if (o.bestowed && script) return { ...script, aura: 'creature' }; // cast for its bestow cost: an Aura (rule 702.103)
   return o.overloaded && script?.overload ? { ...script, spell: script.overload } : script; // cast for its overload cost
 }
 
@@ -2772,6 +2774,7 @@ Object.assign(EFFECTS, PW_EFFECTS); // planeswalker effects (effects-pw.js)
 Object.assign(EFFECTS, PW_DUET_EFFECTS); // planeswalker effects added by Duet (effects-pw-duet.js)
 Object.assign(EFFECTS, ME2_EFFECTS); // the last Middle-earth cards (effects-me2.js)
 Object.assign(EFFECTS, DECK_EFFECTS); // cards that finish the library decks (effects-decks.js)
+Object.assign(EFFECTS, KEYWORD_EFFECTS); // cumulative upkeep, enlist, backup … (effects-keywords.js)
 Object.assign(EFFECTS, DECK2_EFFECTS); // … and the ready-made decks (effects-decks2.js)
 Object.assign(EFFECTS, TRIGGER_EFFECTS); setEffects(EFFECTS); // triggered abilities, lane B (effects-triggers.js)
 Object.assign(EFFECTS, abilityEffects(EFFECTS)); // lane C effects (abilities.js)

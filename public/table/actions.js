@@ -149,7 +149,7 @@ export async function castCard(ctx, uid, { to = 'stack', manual = false, anyway 
     // Kicker: pay it or not (multikicker: how many times), when there's mana for it.
     if (f.kicker?.max > 0 && !alt) {
       if (f.kicker.multi) {
-        const r = await ui.form(`Multikicker ${f.kicker.cost} for ${f.name}: how many times? (at most ${f.kicker.max})`, [{ name: 'n', label: 'Times', type: 'number', value: f.kicker.max }], { card: uid });
+        const r = await ui.form(`${f.kicker.word || 'Multikicker'} ${f.kicker.cost} for ${f.name}: how many times? (at most ${f.kicker.max})`, [{ name: 'n', label: 'Times', type: 'number', value: f.kicker.max }], { card: uid });
         if (!r) return;
         const n = clamp(Math.floor(Number(r.n) || 0), 0, f.kicker.max);
         if (n) action.kicked = n;
@@ -217,6 +217,7 @@ export async function castCard(ctx, uid, { to = 'stack', manual = false, anyway 
     action.sacrificeMany = s;
     action.x = s.length;
   }
+  if (alt === 'bestow' && chosen?.bestow) chosen = { ...chosen, targets: chosen.bestow }; // an Aura: the creature it enchants
   if (chosen?.targets && action.to === 'stack' && alt !== 'overload') { // overloaded: "each", no targets
     const tsp = chosen.sacrificeX && chosen.targets.x ? { ...chosen.targets, min: Math.min(action.x, chosen.targets.legal.length), max: action.x } : chosen.targets;
     const ts = tsp.max === 0 ? [] : await chooseTargets(ctx, `${chosen.name}: choose ${tsp.max > 1 ? 'targets' : 'a target'}`, tsp, { source: uid });

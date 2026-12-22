@@ -281,6 +281,14 @@ smoke: try {
     shown = ann;
   });
   await step('start a 1v1', async () => { for (const p of [ann, bob]) await keep(p); await ann.locator('.tb-lifebtn.minus').last().waitFor({ state: 'attached' }); await railFits(ann); });
+  await step('playmat', async () => { // chosen at the table, and seen from across it
+    await ann.evaluate(() => dispatchEvent(new Event('mtg:open-settings')));
+    await ann.getByRole('tab', { name: 'Playmat' }).click(); await ann.click('[data-mat=tide]'); await ann.locator('[data-mat=tide].on').waitFor();
+    if (SHOTS) await ann.screenshot({ path: path.join(SHOTS, 'playmats.png') });
+    await ann.click('.settings-dlg .btn[data-close]');
+    await ann.locator('.tb-myfield .pm.mat-tide').waitFor({ state: 'attached' });
+    await bob.locator('.tb-seat .pm.mat-tide').waitFor({ state: 'attached' });
+  });
   await step('sound', async () => {
     // someone's turn has begun and a card has been drawn or a table shuffled: heard, and the browser is really playing
     const s = await ann.evaluate(() => ({ state: window.Sound.state, recent: [...window.Sound.recent] }));

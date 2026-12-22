@@ -12,7 +12,7 @@ process.env.MTG_DATA = data;
 const { cleanDeck } = await import('../server/decks/format.js');
 const { saveDeck, saveCosmetics, readDeck } = await import('../server/decks-store.js');
 const { printsOf, cachedPrintArt, compactPrint, frameStyleOf } = await import('../server/scryfall/prints.js');
-const { readSleeve, saveSleeve, readArt, saveArt } = await import('../server/profiles-store.js');
+const { readSleeve, saveSleeve, readPlaymat, savePlaymat, readArt, saveArt } = await import('../server/profiles-store.js');
 const db = fixtureDb();
 const bolt = db.named('Lightning Bolt').id;
 const P1 = '11111111-1111-1111-1111-111111111111', P2 = '22222222-2222-2222-2222-222222222222';
@@ -73,13 +73,22 @@ test('printings: compacted, cached, and only listed art is fetched', async () =>
   assert.equal(compactPrint({ id: P1 }), null, 'no art, no entry');
 });
 
+test('a playmat per player; the bare table is no choice', () => {
+  assert.equal(savePlaymat('ann', 'tide'), 'tide');
+  assert.equal(readPlaymat('ann'), 'tide');
+  assert.equal(savePlaymat('ann', 'none'), null);
+  assert.equal(savePlaymat('ann', '"><b>'), null);
+});
+
 test('in game: the sleeve shows for everyone, chosen art only on cards the viewer can see', () => {
   const T = table({ 'Lightning Bolt': 20 });
   const { g, a, b } = T.playing();
   g.playerById(a.id).sleeve = 'azure';
+  g.playerById(a.id).playmat = 'forge';
   g.playerById(a.id).art = { [T.db.named('Lightning Bolt').id]: P1 };
   const hand = T.zone(g, a.id, 'hand')[0];
   assert.equal(g.stateFor(a.id).objects[hand].art, P1, 'mine: I see my art');
   assert.equal(g.stateFor(b.id).objects[hand]?.art, undefined, 'theirs: a hidden card says nothing');
   assert.equal(g.stateFor(b.id).players.find((p) => p.id === a.id).sleeve, 'azure');
+  assert.equal(g.stateFor(b.id).players.find((p) => p.id === a.id).playmat, 'forge');
 });

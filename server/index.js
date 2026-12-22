@@ -21,13 +21,13 @@ import { setFile } from './sets-store.js';
 import { cachedPrintArt, cachedPrintStyle } from './scryfall/prints.js';
 import { setPrintStyle } from './game/view.js';
 import { recordStart, recordEnd } from './deck-plays-store.js';
-import { recordGame, readStops, saveStops, readSleeve, readArt, readLobby, saveLobby } from './profiles-store.js';
-// Looks for the game: a deck with no sleeve of its own takes its player's default,
-// and the player's own card art choices (over any the deck itself names).
+import { recordGame, readStops, saveStops, readSleeve, readPlaymat, readArt, readLobby, saveLobby } from './profiles-store.js';
+// Looks for the game: a deck with no sleeve of its own takes its player's default, with the player's playmat
+// and own card art choices (over any the deck itself names).
 const withSleeve = (deck, p) => {
   if (!p.account || p.bot) return deck;
   const c = deck.cosmetics || {};
-  return { ...deck, cosmetics: { ...c, sleeve: c.sleeve || readSleeve(p.account) || undefined, art: { ...(c.art || {}), ...readArt(p.account) } } };
+  return { ...deck, cosmetics: { ...c, sleeve: c.sleeve || readSleeve(p.account) || undefined, playmat: readPlaymat(p.account) || undefined, art: { ...(c.art || {}), ...readArt(p.account) } } };
 };
 import { makeApi } from './api.js';
 import { warmUp } from './decks/generate.js';
@@ -201,7 +201,7 @@ function reloadSets() {
   onReview(); // an edited card sends its decks back to review
 }
 // The open-games list also shows saved games waiting for their players to come back.
-const api = makeApi({ getDb: () => db, auth, games, anyoneHere: (e) => anyoneHere(e) || (e.waiting && inProgress(e.game)), refreshCards, reloadSets, onReview, isImporting: () => !!importing, ai: config.ai, BUILD, json, readBody, serveFile, HttpError });
+const api = makeApi({ getDb: () => db, auth, games, anyoneHere: (e) => anyoneHere(e) || (e.waiting && inProgress(e.game)), refreshCards, reloadSets, onReview, onPlaymat, isImporting: () => !!importing, ai: config.ai, BUILD, json, readBody, serveFile, HttpError });
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
@@ -284,6 +284,16 @@ const isSpectator = (id) => String(id).startsWith('spec_');
 const anyoneHere = (entry) => entry.game.players.some((p) => !p.bot && p.connected);
 
 // Each receiver gets its own filtered state plus the events since the last broadcast it may see.
+// A new playmat shows at once at every table its player sits at.
+function onPlaymat(account, playmat) {
+  for (const entry of games.values()) {
+    const mine = entry.game.players.filter((p) => p.account === account && !p.bot && (p.playmat || null) !== playmat);
+    if (entry.game.phase === 'lobby' || !mine.length) continue;
+    for (const p of mine) p.playmat = playmat;
+    broadcast(entry);
+  }
+}
+
 function broadcast(entry) {
   const { game, sockets } = entry;
   if (game.phase === 'lobby') markApprovals(game);
