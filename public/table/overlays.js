@@ -20,6 +20,8 @@ const COMMON_TOKENS = [
   { name: 'Clue', colors: [], types: 'Artifact — Clue', text: '{2}, Sacrifice this artifact: Draw a card.' },
 ];
 
+// Who chose, after a coin flip: "bob chose to draw"
+export const whyFirst = (ctx, fp) => { const t = ctx.state.players.find((p) => p.id === ctx.seen.toss); return t ? `${t.id === ctx.me ? 'you' : t.name} chose to ${t === fp ? 'play' : 'draw'}` : ''; };
 export function renderOverlays(ctx) {
   if (!ctx.overlays) ctx.overlays = makeOverlays(ctx);
   ctx.overlays.render();
@@ -219,7 +221,7 @@ function makeOverlays(ctx) {
     const bottomCount = free ? Math.max(0, n - 1) : n;
     const fp = st.players.find((p) => p.id === st.firstPlayer);
     const head = h('div.tb-mull-head',
-      {}, h('div.tb-mull-kicker', { text: fp ? (fp.id === ctx.me ? 'You go first' : `${fp.name} goes first`) : 'Opening hand' }),
+      {}, h('div.tb-mull-kicker', {}, fp && !n && stage === 'decide' && h('i.tb-mull-coin'), h('span', { text: fp ? [fp.id === ctx.me ? 'You go first' : `${fp.name} goes first`, whyFirst(ctx, fp)].filter(Boolean).join(' · ') : 'Opening hand' })),
       h('h2.tb-mull-title', { text: stage === 'decide' ? (n ? `Mulligan ${n}` : 'Your opening hand') : stage === 'bottom' ? `Put ${plural(me.toBottom, 'card')} on the bottom` : 'Hand kept' }),
       h('p.tb-mull-sub', { text: stage === 'decide' ? (n ? `Keeping means putting ${plural(bottomCount, 'card')} on the bottom.${free && n === 1 ? ' Your first mulligan is free.' : ''}` : free ? 'Commander: your first mulligan is free.' : 'Keep these seven, or shuffle and draw a new seven.') : stage === 'bottom' ? `Click ${me.toBottom === 1 ? 'the card' : 'cards'} to send to the bottom, in order.` : 'Waiting for the others to decide…' }));
     const cw = clamp((innerWidth - U(240)) / Math.max(7, hand.length) - U(14), U(120), U(224)) * ctx.settings.cardScale;

@@ -20,7 +20,7 @@ import { castCard, pickPayment, noHands, sayNoHands } from './actions.js';
 import { objectActions, libraryActions, opponentLibraryActions, playerActions, moveObj, tapObj, needsCast, canCast, backLand, whyNotCast, landNow, playFromHand, resolveStackObj, zoneOf, targetLabel, tokenActions } from './actions.js';
 import { snapshot, playEvents, finishAll } from './anim.js';
 import { showRolls } from './dice.js';
-import { renderOverlays } from './overlays.js';
+import { renderOverlays, whyFirst } from './overlays.js';
 import { soundsFor } from './sounds.js';
 import { diffState, playFeedback, stackTargetLinks, dismissSpotlight } from './feedback.js';
 import { mountCoach } from './coach.js';
@@ -1962,9 +1962,8 @@ export function mountTable(host, { me, send, preview, onLeave, onReport, onRepla
     if (!ctx.seen.coin && !st.choosing && (st.phase === 'mulligan' || (st.phase === 'playing' && st.turn?.number === 1 && prevPhase === 'mulligan'))) {
       ctx.seen.coin = true;
       const fp = st.players.find((p) => p.id === st.firstPlayer);
-      const toss = st.players.find((p) => p.id === ctx.seen.toss); // who won the flip and chose
-      const why = toss ? `${toss.id === ctx.me ? 'You' : toss.name} chose to ${toss === fp ? 'play' : 'draw'}` : 'The coin has spoken';
-      if (fp) ui.banner(fp.id === ctx.me ? 'You go first' : `${fp.name} goes first`, st.practice ? 'Practice game: tips appear on the right' : why, { coin: !st.practice, ms: 2300 });
+      const why = fp && whyFirst(ctx, fp).replace(/^you/, 'You') || 'The coin has spoken';
+      if (fp && !root.querySelector('.tb-mull-kicker')) ui.banner(fp.id === ctx.me ? 'You go first' : `${fp.name} goes first`, st.practice ? 'Practice game: tips appear on the right' : why, { coin: !st.practice, ms: 2300 });
     }
     // the discard prompt opens by itself once per cleanup that needs it
     const dkey = st.discard > 0 && st.turn?.active === ctx.me ? `${st.turn.number}` : null;

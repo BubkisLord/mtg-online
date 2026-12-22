@@ -552,6 +552,9 @@ button.chip:hover { border-color: var(--line-3); color: var(--text); }
 .table-fallback ol { margin: 0; padding-left: 20px; max-height: 260px; overflow: auto; font-size: 15px; color: var(--text-2); }
 .loading { display: grid; place-items: center; gap: 14px; height: 100%; color: var(--muted); font-style: italic; }
 .loading .spin { width: 26px; height: 26px; border-width: 3px; }
+/* before the app has loaded: only when that takes a moment */
+.boot { position: fixed; inset: 0; align-content: center; animation: boot-in .3s .4s both; }
+@keyframes boot-in { from { opacity: 0; } }
 
 /* ---------------------------------------------------------------- deck library */
 .library { display: flex; flex-direction: column; height: 100vh; }

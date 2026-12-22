@@ -7,6 +7,7 @@ import { WebSocketServer } from 'ws';
 import { Game, GameError, MODES } from './game/engine.js';
 import { AWAY_MS, setStops, stopsOf } from './game/turns.js';
 import { randomCode } from './game/util.js';
+import { sendFile, sendJson } from './static.js';
 import { loadConfig, ConfigError, DATA_DIR } from './config.js';
 import { makeAuth, loadSecret, tokenOf, authCookie, rateLimiter, addressOf } from './auth.js';
 import { makeAccounts, AccountError } from './accounts-store.js';
@@ -53,7 +54,6 @@ const CLOSE_GRACE = Number(process.env.CLOSE_GRACE ?? 3000);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(__dirname, '..', 'public');
 const BUILD = Date.now().toString(36); // a page from an older server start reloads itself on reconnect
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.ttf': 'font/ttf' };
 // A set with no icon at Scryfall (or none we can fetch right now) gets an empty icon instead of a 404.
 const BLANK_SVG = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"/>');
 
@@ -106,7 +106,7 @@ for (const game of loadAllGames({ db })) {
 }
 
 // ---------------- HTTP helpers ----------------
-const json = (res, code, body, headers = {}) => { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store', ...headers }); res.end(JSON.stringify(body)); };
+const json = sendJson;
 export class HttpError extends Error { constructor(code, msg) { super(msg); this.code = code; } }
 function readBody(req, limit = 256 * 1024) {
   return new Promise((resolve, reject) => {
@@ -120,20 +120,14 @@ const clientIp = (req) => addressOf(req.socket.remoteAddress, req.headers['x-for
 const isHttps = (req) => req.headers['x-forwarded-proto'] === 'https' || !!req.socket.encrypted;
 const whoIs = (req) => auth.verify(tokenOf(req));
 
-function serveFile(res, full, cache = 'no-cache', headers = {}) {
-  fs.readFile(full, (err, data) => {
-    if (err) { res.writeHead(404); return res.end('Not found'); }
-    res.writeHead(200, { 'content-type': MIME[path.extname(full)] || 'application/octet-stream', 'cache-control': cache, 'x-content-type-options': 'nosniff', ...headers });
-    res.end(data);
-  });
-}
+const serveFile = (res, full, cache, headers) => sendFile(res, full, { cache, headers });
 // A picture from a custom set. An SVG opened by its address could run scripts as this site: the policy stops them.
 const serveSetFile = (res, file, cache) => serveFile(res, file, cache, { 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox" });
 function serveStatic(res, pathname) {
   const file = path.normalize(pathname === '/' ? '/index.html' : pathname).replace(/^(\.\.[/\\])+/, '');
   const full = path.join(PUBLIC, file);
   if (!full.startsWith(PUBLIC + path.sep)) { res.writeHead(403); return res.end(); }
-  serveFile(res, full);
+  return sendFile(res, full, { root: PUBLIC });
 }
 
 // ---------------- API ----------------

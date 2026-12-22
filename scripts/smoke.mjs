@@ -277,7 +277,7 @@ smoke: try {
     await toss([ann, bob], 'Draw');
     await other.locator('.tb-mull-kicker', { hasText: 'You go first' }).waitFor();
     await won.locator('.tb-mull-kicker', { hasText: 'goes first' }).waitFor();
-    await won.locator('.tb-banner', { hasText: 'You chose to draw' }).waitFor();
+    await won.locator('.tb-mull-kicker', { hasText: 'you chose to draw' }).waitFor();
     shown = ann;
   });
   await step('start a 1v1', async () => { for (const p of [ann, bob]) await keep(p); await ann.locator('.tb-lifebtn.minus').last().waitFor({ state: 'attached' }); await railFits(ann); });

@@ -60,6 +60,7 @@ async function api(path, opts = {}) {
 const TITLES = { lobby: 'MTG Online', waiting: 'Waiting room', table: 'In game', decks: 'Deck library', builder: 'Deckbuilder', official: 'Official decks', stats: 'Player stats', editor: 'Card editor', reviews: 'Reviews', replay: 'Replay' };
 function show(name) {
   if (screen === name) return;
+  $('boot')?.remove();
   if (screen === 'replay') closeReplay();
   screen = name;
   for (const s of Object.keys(TITLES)) {
@@ -148,7 +149,7 @@ function render(events) {
   const inRoom = ['lobby', 'waiting', 'table'].includes(screen) || wantRoom;
   if (state.phase === 'lobby') {
     teardownTable();
-    if (inRoom) { show('waiting'); wantRoom = false; }
+    if (inRoom) { show('waiting'); wantRoom = false; import('./table/table.js').catch(() => {}); } // the table's code comes while everyone gets ready
     renderWaiting();
   } else {
     if (inRoom) { show('table'); wantRoom = false; }
