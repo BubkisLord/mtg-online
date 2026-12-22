@@ -17,6 +17,7 @@ import { byHandCards } from './cards/status.js';
 import { CardDB } from './scryfall/cards.js';
 import { importScryfall, indexAge, paths as scryPaths, REFRESH_MS, INDEX_SCHEMA } from './scryfall/index.js';
 import { cachedArt, cachedSetIcon } from './scryfall/art.js';
+import { setFile } from './sets-store.js';
 import { cachedPrintArt, cachedPrintStyle } from './scryfall/prints.js';
 import { setPrintStyle } from './game/view.js';
 import { recordStart, recordEnd } from './deck-plays-store.js';
@@ -59,6 +60,8 @@ const auth = makeAuth({ secret: loadSecret(DATA_DIR), accounts });
 setPrintStyle((oracleId, printId) => cachedPrintStyle(process.env.MTG_DATA || DATA_DIR, oracleId, printId)); // borderless art on the table
 const loginLimit = rateLimiter(Number(process.env.LOGIN_LIMIT || 10), 60000);
 let db = CardDB.load(DATA_DIR);
+for (const s of db.sets) console.log(`Custom set ${s.name}: ${s.cards.length} card${s.cards.length === 1 ? '' : 's'}`);
+for (const x of db.setProblems) console.warn(`Custom set ${x.set}: ${x.text}`);
 let importing = null;
 const reportLimit = rateLimiter(5, 60000);
 // The commit this server runs, for reports: which code to look at.
@@ -115,13 +118,15 @@ const clientIp = (req) => addressOf(req.socket.remoteAddress, req.headers['x-for
 const isHttps = (req) => req.headers['x-forwarded-proto'] === 'https' || !!req.socket.encrypted;
 const whoIs = (req) => auth.verify(tokenOf(req));
 
-function serveFile(res, full, cache = 'no-cache') {
+function serveFile(res, full, cache = 'no-cache', headers = {}) {
   fs.readFile(full, (err, data) => {
     if (err) { res.writeHead(404); return res.end('Not found'); }
-    res.writeHead(200, { 'content-type': MIME[path.extname(full)] || 'application/octet-stream', 'cache-control': cache, 'x-content-type-options': 'nosniff' });
+    res.writeHead(200, { 'content-type': MIME[path.extname(full)] || 'application/octet-stream', 'cache-control': cache, 'x-content-type-options': 'nosniff', ...headers });
     res.end(data);
   });
 }
+// A picture from a custom set. An SVG opened by its address could run scripts as this site: the policy stops them.
+const serveSetFile = (res, file, cache) => serveFile(res, file, cache, { 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox" });
 function serveStatic(res, pathname) {
   const file = path.normalize(pathname === '/' ? '/index.html' : pathname).replace(/^(\.\.[/\\])+/, '');
   const full = path.join(PUBLIC, file);
@@ -207,13 +212,26 @@ const server = http.createServer(async (req, res) => {
       if (!file) { res.writeHead(404); return res.end(); }
       return serveFile(res, file, 'public, max-age=604800');
     }
+    if (url.pathname.startsWith('/sets/')) { // a custom set's art, by a name that changes with the card
+      const file = setFile(url.pathname.slice(6), DATA_DIR);
+      if (!file) { res.writeHead(404); return res.end(); }
+      return serveSetFile(res, file, 'public, max-age=604800');
+    }
     if (url.pathname.startsWith('/art/')) {
+      const own = /^([a-z0-9-]+)%2F([a-z0-9-]+)\.jpg$/.exec(url.pathname.slice(5)); // a custom card's, asked for like any other (thumbnails)
+      if (own) {
+        const file = setFile((db.get(`${own[1]}/${own[2]}`)?.customArt || '').replace(/^\/sets\/|\?.*$/g, ''), DATA_DIR);
+        if (!file) { res.writeHead(404); return res.end(); }
+        return serveSetFile(res, file, 'no-cache');
+      }
       const file = await cachedArt(DATA_DIR, db, url.pathname.slice(5)).catch((e) => { console.warn(e.message); return null; });
       if (!file) { res.writeHead(404); return res.end(); }
       return serveFile(res, file, 'public, max-age=604800');
     }
     if (url.pathname.startsWith('/seticons/')) {
       const name = url.pathname.slice(10);
+      const own = db.sets.find((s) => s.icon && `${s.id}.svg` === name);
+      if (own) return serveSetFile(res, setFile(`${own.id}/${own.icon}`, DATA_DIR), 'no-cache');
       const icon = (n) => cachedSetIcon(DATA_DIR, n).catch((e) => { console.warn(e.message); return null; });
       let file = await icon(name);
       // Child sets (y-, p-, t-prefixed: Alchemy, promos, tokens) often have no icon of their own: use the parent's.

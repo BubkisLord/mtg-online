@@ -23,7 +23,7 @@ export function scriptByName(name, card = null) {
     if (!drafts.has(key)) drafts.set(key, draftScript({ ...card, name: f.name, cost: f.cost || '', type: f.type || '', text: f.text || '', pt: f.pt || null, layout: 'normal', faces: undefined }));
     return drafts.get(key);
   }
-  const key = card.id || card.name;
+  const key = card.custom ? `${card.id}@${card.custom.rev}` : card.id || card.name; // a custom card changes as it is edited
   if (!drafts.has(key)) drafts.set(key, draftScript(card));
   return drafts.get(key);
 }

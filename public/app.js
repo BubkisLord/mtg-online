@@ -9,6 +9,7 @@ import { initReplay, openReplay, closeReplay } from './replay.js';
 import { installWiki, WIKI_KEY, closeWiki } from './wiki.js';
 import { LESSONS, lessonsDone } from './lesson-data.js';
 import { tutorialGameDone } from './guide-data.js';
+import { setCustomTerms } from './glossary-data.js';
 
 const $ = (id) => document.getElementById(id);
 window.$ = $; // gamepad.js (a classic script) uses it
@@ -861,6 +862,8 @@ function renderFoot() {
 }
 
 // ---------------------------------------------------------------- start
+// The custom sets' own keywords, for the glossary (public/glossary-data.js).
+async function loadSetKeywords() { try { setCustomTerms((await api('/api/sets')).sets); } catch (e) { console.warn('custom sets:', e.message); } }
 async function loadPreviewHandlers() {
   const pv = await loadPreview();
   try { pv?.installPreviewHandlers?.(); } catch (e) { console.warn('preview handlers failed:', e); }
@@ -888,6 +891,7 @@ async function loadPreviewHandlers() {
   renderHeroFan();
   cardStatus().catch(() => {});
   loadPreviewHandlers();
+  loadSetKeywords();
   installWiki();
   connect();
   const replay = new URLSearchParams(location.search).get('replay');

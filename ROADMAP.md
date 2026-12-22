@@ -14,7 +14,7 @@ What to work on next, in order. `DESIGN.md` says how things should work and keep
 | M1 Sandbox table | Done; game-night fixes continue |
 | M2 Core rules | Done |
 | M3 Scripting | Gate passed; card coverage keeps growing |
-| M4 Custom cards | **Not started.** Card editor and Reviews are "Soon" tiles |
+| M4 Custom cards | **Started.** Set files work (written by hand); the card editor and Reviews are "Soon" tiles |
 | M5 Bots and extras | Bots, saved games and best of three done; sim reports not started |
 
 ## Already under way
@@ -28,18 +28,16 @@ Listed so nobody starts them twice.
 
 ### Watching and checking
 
-1. **Win-rate reports (M).** One command that plays two decks 200 times and prints the result. Useful for tuning decks now, and M4's balance help needs it.
-2. **Play the tutorials automatically (S).** Tests win every short tutorial in the engine, but on screen they are only opened. Have the smoke test click through each one and the Tutorial.
+1. **Play the tutorials automatically (S).** Tests win every short tutorial in the engine, but on screen they are only opened. Have the smoke test click through each one and the Tutorial.
 
 ## Then: M4, custom cards (L)
 
 The biggest missing feature, and the reason for the Star Wars deck. Build it in slices that can each be played:
 
-1. **Custom set files:** load `data/sets/`, so custom cards show up in search, decks and games, played by hand.
-2. **Card editor:** a form with a live card preview and art upload. Uploads need the safety rules in `DESIGN.md` from the start (images only, 5 MB, re-encoded, SVG icons cleaned); none exist yet.
-3. **Automatic rules:** run the existing drafter on the card's text and show which lines run by themselves.
-4. **Approval:** per deck version, with Reviews working and the "Approved decks only" lobby switch back (hidden until then).
-5. **Balance help:** power hints, version history and a 200-game sim report against the baselines (item 2).
+1. **Card editor:** a form with a live card preview and art upload. Uploads need the safety rules in `DESIGN.md` from the start (images only, 5 MB, re-encoded, SVG icons cleaned); none exist yet.
+2. **Automatic rules:** run the existing drafter on the card's text and show which lines run by themselves.
+3. **Approval:** per deck version, with Reviews working and the "Approved decks only" lobby switch back (hidden until then).
+4. **Balance help:** power hints, version history and a 200-game sim report against the baselines (`winRate()` in `server/decks/win-rate.js` plays them).
 
 *Gate:* a custom set, approved by all three of you, played on a game night.
 

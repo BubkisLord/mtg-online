@@ -589,9 +589,22 @@ export function findTerm(word) {
 }
 
 const escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s+').replace(/-/g, '[-\u2010-\u2013]');
-const FORMS = [...BY_KEY.keys()].sort((a, b) => b.length - a.length || a.localeCompare(b));
 
 // Matches any term or alias in running text: longest first, case-insensitive, bounded by non-word
 // characters (so "first strike" wins over a shorter term, and "+1/+1 counter" works despite "+").
 // Group 1 is the matched text; pass it to findTerm(). Global: reset lastIndex or use matchAll/replace.
-export const TERM_PATTERN = new RegExp(`(?<![A-Za-z0-9'])((?:${FORMS.map(escRe).join('|')})(?:es|s|ed|d)?)(?![A-Za-z0-9])`, 'gi');
+const pattern = () => new RegExp(`(?<![A-Za-z0-9'])((?:${[...BY_KEY.keys()].sort((a, b) => b.length - a.length || a.localeCompare(b)).map(escRe).join('|')})(?:es|s|ed|d)?)(?![A-Za-z0-9])`, 'gi');
+export let TERM_PATTERN = pattern();
+
+// The keywords of the custom sets ({ id, name, keywords } from /api/sets), in place of the last ones given. A real term
+// keeps its own entry. `set` is the set's id: only its cards link the word (preview.js), since it may be an ordinary one.
+export function setCustomTerms(sets = []) {
+  for (const [k, e] of BY_KEY) if (e.set) BY_KEY.delete(k);
+  for (const s of sets) {
+    for (const k of s.keywords || []) {
+      const key = normTerm(k.name);
+      if (!BY_KEY.has(key)) BY_KEY.set(key, { term: key, aliases: [], kind: 'custom', set: s.id, setName: s.name, param: k.param, text: k.glossary, example: '', related: [] });
+    }
+  }
+  TERM_PATTERN = pattern();
+}

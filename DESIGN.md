@@ -656,7 +656,7 @@ Everything saved is a readable JSON file under `data/`, so decks and custom sets
 }
 ```
 
-Card entries use the same definition shape as in Card scripting, plus a version number per card.
+Card entries hold what is printed on the card, plus a version number: `id`, `name`, `cost` ("{1}{R}" or "1R"), `type`, `text`, `flavor`, `pt` ("2/1"), `loyalty`, `defense`, `rarity`, `artist`, `art` (a file in the folder), and `colors` when they aren't the cost's. The rules come from the text, read by the same generator as for real cards; what it can't read is played by hand. `server/sets-store.js` checks each file: a set or card that doesn't pass is left out and named in the server's log and `/api/sets`. A custom card can't share a real card's name, nor a set a real set's code. They have one face.
 
 **Approval record** (`data/approvals/<deck-id>.json`)
 
@@ -1027,6 +1027,11 @@ Simplifications, for now: attack triggers resolve before blockers are declared (
 
 - [x] Replay viewer (`server/replays.js`, `public/replay.js`, `test/replays.test.js`): every finished game can be watched again on the table, from **Watch** in a player's recent games or **Watch replay** on the results. Step or play through it (← → Space, Page Up and Page Down for turns), jump to any turn, and see it from any seat, that player's hand included. Any player with an account can watch; a game of a match opens once the match is over. Practice games aren't kept.
 - [x] This document says what the code does about saved games and messages: snapshots, and the full state after every change.
+- [x] Win-rate reports (`npm run win-rate`, `server/decks/win-rate.js`, `test/win-rate.test.js`): two decks play each other 200 times, bot against bot, in worker threads, taking turns to go first. It prints each deck's win rate with its margin, who went first and how the games ended; the same seed gives the same games.
+
+*Custom cards (M4, from 23 Dec 2026)*
+
+- [x] Custom set files (`server/sets-store.js`, `test/custom-sets.test.js`): sets in `data/sets/` load at start, and their cards appear in search (`is:custom`, `set:star-wars`), deck lists, the deckbuilder and games, with their own art, set icon and glossary keywords. Search knows `set:` for real sets too.
 
 ## Risks and decisions
 

@@ -242,6 +242,7 @@ const missingSets = new Set();
 const probedSets = new Set();
 function iconSet(card) {
   const set = String(card.set || '').toLowerCase();
+  if (card.custom) return card.custom.icon && /^[a-z0-9-]{1,40}$/.test(set) ? set : '';
   if (!/^[a-z0-9]{2,6}$/.test(set)) return '';
   return card.token && /^t[a-z0-9]{3,5}$/.test(set) ? set.slice(1) : set;
 }
@@ -326,7 +327,7 @@ function statsHTML(f, type) {
 
 function footHTML(card, status) {
   const r = RARITY_LETTER[card.rarity] || '';
-  const set = card.set ? String(card.set).toUpperCase() : card.token ? 'TOKEN' : 'CUSTOM';
+  const set = card.custom ? String(card.setName || card.set).toUpperCase() : card.set ? String(card.set).toUpperCase() : card.token ? 'TOKEN' : 'CUSTOM';
   return `<div class="cf-foot"><div class="cf-info"><span>${r ? `${r} · ` : ''}${esc(set)}${card.token ? '' : ' · EN'}</span><span class="cf-artist">${card.artist ? `Illus. ${esc(card.artist)}` : '&nbsp;'}</span></div>${statusHTML(status)}</div>`;
 }
 const statusHTML = (status) => `<span class="status status-${esc(status)}" title="${esc(STATUS_LABEL[status] || status)}">${esc(String(status)[0]?.toUpperCase() || '?')}</span>`;

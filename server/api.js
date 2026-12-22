@@ -38,7 +38,7 @@ function deckForClient(d, who) {
   const RARITY = { mythic: 4, rare: 3, special: 3, uncommon: 2, common: 1 };
   const libCache = new Map();
   function librarySummary(d) {
-    const key = `${d.id}:${d.version}:${d.updatedAt}:${db.size}`;
+    const key = `${d.id}:${d.version}:${d.updatedAt}:${db.stamp}`;
     const hit = libCache.get(d.id);
     if (hit?.key === key) return hit.value;
     const all = [...d.main, ...(d.commander ? [{ card: d.commander, qty: 1 }] : []), ...(d.partner ? [{ card: d.partner, qty: 1 }] : [])];
@@ -51,7 +51,7 @@ function deckForClient(d, who) {
       const type = c?.type || '';
       if (/\bLand\b/.test(type)) { lands += e.qty; continue; }
       if (/\bCreature\b/.test(type)) creatures += e.qty;
-      const score = (RARITY[c?.rarity] || 0) * 100 + (c?.mv || 0) * 10 + Math.min(e.qty, 4) + (c?.art ? 1000 : 0);
+      const score = (RARITY[c?.rarity] || 0) * 100 + (c?.mv || 0) * 10 + Math.min(e.qty, 4) + (c?.art || c?.customArt ? 1000 : 0);
       if (c && score > keyScore) { keyScore = score; keyCard = c.id; }
     }
     const legal = {}, why = {};
@@ -157,7 +157,7 @@ function deckForClient(d, who) {
         const n = norm(c.name), faces = (c.faces || []).map((f) => norm(f.name));
         s = n === name || faces.includes(name) ? 0 : n.startsWith(name) ? 1 : wordStart.test(n) ? 2 : 3;
       }
-      return s * 2 + (c.legal?.length ? 0 : 1);
+      return s * 2 + (c.legal?.length || c.custom ? 0 : 1);
     };
     return cards.map((c, i) => [score(c), i, c]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((x) => x[2]);
   }
@@ -263,6 +263,7 @@ return async function api(req, res, url, who, token) {
     if (p === '/api/decks' || p.startsWith('/api/decks/')) return decksApi(req, res, url, who);
     if (p === '/api/cards' || p.startsWith('/api/cards/')) return cardsApi(req, res, url, who);
     if (p === '/api/official' || p.startsWith('/api/official/')) return officialApi(req, res, url, who);
+    if (p === '/api/sets' && req.method === 'GET') return json(res, 200, { sets: db.sets.map(({ cards, ...s }) => ({ ...s, cards: cards.length })), problems: db.setProblems });
     if (p.startsWith('/api/replays/')) return replaysApi(req, res, url, who);
     if (p === '/api/symbols') return serveFile(res, scryPaths(DATA_DIR).symbols);
     if (p.startsWith('/api/profile/')) { // a player with no finished games yet gets an empty record

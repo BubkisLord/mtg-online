@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import { paths } from './index.js';
 import { scriptStatus, scriptInfo } from '../cards/status.js';
+import { loadSets, customCards } from '../sets-store.js';
 
 // Lowercase, accents off, curly quotes straightened: "Lim-Dûl's Vault" ~ "lim-dul's vault".
 export const normName = (s) => String(s ?? '').normalize('NFKD').replace(/[̀-ͯ]/g, '')
@@ -15,10 +16,18 @@ function add(map, name, card) {
   if (!had || (had.token && !card.token)) map.set(k, card);
 }
 
+let made = 0;
 export class CardDB {
-  constructor(index = { cards: [] }) {
+  // custom: loadSets' answer, the players' own sets (sets-store.js), listed before the real cards
+  constructor(index = { cards: [] }, custom = null) {
     this.meta = { builtAt: index.builtAt || null, source: index.source || null, schema: index.schema || 0 };
-    this.cards = index.cards || [];
+    this.real = index.cards || [];
+    const own = custom ? customCards(custom.sets, this.real) : { cards: [], problems: [] };
+    this.index = index;
+    this.sets = custom?.sets || [];
+    this.setProblems = [...(custom?.problems || []), ...own.problems];
+    this.cards = own.cards.length ? [...own.cards, ...this.real] : this.real;
+    this.stamp = ++made; // tells one version of the cards from the next (cached deck summaries)
     this.byId = new Map();
     this.byName = new Map();   // full card names
     this.byFace = new Map();   // face and half names ("Fire", "Insectile Aberration"): only when no card has that full name
@@ -31,8 +40,12 @@ export class CardDB {
   }
 
   static load(dataDir) {
-    try { return new CardDB(JSON.parse(fs.readFileSync(paths(dataDir).index, 'utf8'))); } catch { return new CardDB(); }
+    let index;
+    try { index = JSON.parse(fs.readFileSync(paths(dataDir).index, 'utf8')); } catch { /* not downloaded yet */ }
+    return new CardDB(index, loadSets(dataDir));
   }
+  // The same cards with the custom sets as they are now. A new CardDB: a game under way keeps the cards it began with.
+  reloadSets(dataDir) { return new CardDB(this.index, loadSets(dataDir)); }
 
   get size() { return this.cards.length; }
   get(id) { return this.byId.get(id) || null; }
@@ -91,9 +104,10 @@ function matches(c, { key, op, value }) {
       return sub; // ':' and '>=': at least these colours
     }
     case 'r': case 'rarity': return (c.rarity || '').startsWith(value);
-    case 'f': case 'format': case 'legal': return (c.legal || []).includes(value);
+    case 'f': case 'format': case 'legal': return !!c.custom || (c.legal || []).includes(value);
+    case 's': case 'set': case 'e': case 'edition': return c.set === value || normName(c.setName) === normName(value);
     case 'k': case 'keyword': return (c.keywords || []).some((k) => k.toLowerCase() === value);
-    case 'is': return value === 'token' ? !!c.token : value === 'commander' ? /legendary/i.test(c.type || '') && /creature|planeswalker/i.test(c.type || '') : false;
+    case 'is': return value === 'token' ? !!c.token : value === 'custom' ? !!c.custom : value === 'commander' ? /legendary/i.test(c.type || '') && /creature|planeswalker/i.test(c.type || '') : false;
     case 'pow': case 'power': { const n = Number(c.pt?.[0]); return !Number.isNaN(n) && cmp(n, op, Number(value)); }
     case 'tou': case 'toughness': { const n = Number(c.pt?.[1]); return !Number.isNaN(n) && cmp(n, op, Number(value)); }
     default: return normName(c.name).includes(normName(`${key}${op}${value}`));

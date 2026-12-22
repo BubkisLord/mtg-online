@@ -1,7 +1,8 @@
 // What a player owns against what a deck needs. Shared by the server (the library) and the page (the deckbuilder).
 // owned: { cardId: copies }. The five basic lands always count as owned: nobody lists them all.
+// So do custom cards: there are no copies of them to own.
 const BASICS = new Set(['Plains', 'Island', 'Swamp', 'Mountain', 'Forest']);
-export const alwaysOwned = (card) => BASICS.has(card?.name);
+export const alwaysOwned = (card) => BASICS.has(card?.name) || !!card?.custom;
 
 // The deck (commanders included) first, then the sideboard from what is left.
 // -> { total, have, sideTotal, sideHave, missing: [{ card, name, qty }] }, missing covering both

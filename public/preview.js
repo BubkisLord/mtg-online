@@ -25,7 +25,7 @@ import { findTerm, TERM_PATTERN } from './glossary-data.js';
 import { wikiLinksForCard } from './wiki-data.js';
 
 const MARGIN = 16, GAP = 14, TAB_W = 40, TERM_W = 384, HOVER_W = 300, HOVER_DELAY = 300;
-const KIND_LABEL = { keyword: 'Keyword ability', action: 'Keyword action', game: 'Game term' };
+const KIND_LABEL = { keyword: 'Keyword ability', action: 'Keyword action', game: 'Game term', custom: 'Custom keyword' };
 const RELATED_LABEL = { token: 'Token', meld_part: 'Melds with', meld_result: 'Melds into' };
 // Game words too common to underline inside card text (they are still linked inside glossary panels).
 const CARD_TEXT_SKIP = new Set(['spell', 'permanent', 'target', 'library', 'graveyard', 'battlefield', 'hand', 'life', 'draw', 'cast',
@@ -84,7 +84,7 @@ export function linkTerms(text, self = null) {
   for (const m of String(text ?? '').matchAll(TERM_PATTERN)) {
     out += symbolsHTML(text.slice(last, m.index));
     const e = findTerm(m[1]);
-    out += e && e !== self ? kwSpan(e, m[1]) : esc(m[1]);
+    out += e && e !== self && (!e.set || e.set === self?.set) ? kwSpan(e, m[1]) : esc(m[1]);
     last = m.index + m[0].length;
   }
   return out + symbolsHTML(text.slice(last));
@@ -116,7 +116,7 @@ function enhanceCardText(cardEl) {
     let html = '', last = 0, changed = false;
     for (const m of text.matchAll(TERM_PATTERN)) {
       const e = findTerm(m[1]);
-      if (!e || CARD_TEXT_SKIP.has(e.term)) continue;
+      if (!e || CARD_TEXT_SKIP.has(e.term) || (e.set && !String(cardEl.dataset.card).startsWith(`${e.set}/`))) continue;
       html += esc(text.slice(last, m.index)) + kwSpan(e, m[1]);
       last = m.index + m[0].length; changed = true;
     }
@@ -616,19 +616,19 @@ export function openGlossary(term, { from, anchor } = {}) {
   body.className = 'pv-body';
   if (entry) {
     const related = [...new Set([...(entry.related || []), ...[...`${entry.text} ${entry.example}`.matchAll(TERM_PATTERN)].map((m) => findTerm(m[1])?.term)])]
-      .filter((t) => t && t !== entry.term).slice(0, 8);
+      .filter((t) => t && t !== entry.term && (entry.set || !findTerm(t)?.set)).slice(0, 8);
     body.innerHTML = `
       <header class="pv-head">
         <div class="pv-kind">${esc(KIND_LABEL[entry.kind] || 'Term')}</div>
-        <h2 id="${headId}" class="pv-title">${esc(title)}</h2>
+        <h2 id="${headId}" class="pv-title">${esc(title)}${entry.param ? ` ${esc(entry.param)}` : ''}</h2>
         ${closeButton(`Close ${title}`)}
       </header>
       <div class="pv-rule-hair" aria-hidden="true"></div>
       <p class="pv-text">${linkTerms(entry.text, entry)}</p>
-      <figure class="pv-example"><figcaption>Example</figcaption><p>${linkTerms(entry.example, entry)}</p></figure>
+      ${entry.example ? `<figure class="pv-example"><figcaption>Example</figcaption><p>${linkTerms(entry.example, entry)}</p></figure>` : ''}
       ${related.length ? `<div class="pv-relterms"><div class="pv-label">Related terms</div><div class="pv-chips">${related.map((t) => `<button type="button" class="kw pv-chip" data-term="${esc(t)}">${esc(cap(t))}</button>`).join('')}</div></div>` : ''}
-      <footer class="pv-cr">Comprehensive Rules <span>${esc(entry.rule)}</span>${entry.aliases.length ? `<span class="pv-aka">also: ${entry.aliases.slice(0, 3).map(esc).join(', ')}</span>` : ''}</footer>
-      <a href="#" class="pv-wikilink" data-wiki="term:${esc(entry.term)}">Open in the rules wiki</a>`;
+      ${entry.set ? `<footer class="pv-cr">From the custom set ${esc(entry.setName)}</footer>` : `<footer class="pv-cr">Comprehensive Rules <span>${esc(entry.rule)}</span>${entry.aliases.length ? `<span class="pv-aka">also: ${entry.aliases.slice(0, 3).map(esc).join(', ')}</span>` : ''}</footer>
+      <a href="#" class="pv-wikilink" data-wiki="term:${esc(entry.term)}">Open in the rules wiki</a>`}`;
   } else {
     body.innerHTML = `
       <header class="pv-head"><div class="pv-kind">Term</div><h2 id="${headId}" class="pv-title">${esc(title)}</h2>${closeButton(`Close ${title}`)}</header>

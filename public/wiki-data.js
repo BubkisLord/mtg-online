@@ -727,7 +727,7 @@ export function wikiLinksForCard(card, { limit = 8 } = {}) {
   // glossary terms: keywords first, then keyword actions, then game words (the everyday ones left out)
   const terms = new Map();
   for (const k of card.keywords || []) { const g = findTerm(k); if (g) terms.set(g.term, g); }
-  for (const m of text.matchAll(TERM_PATTERN)) { const g = findTerm(m[1]); if (g && !EVERYDAY.has(g.term)) terms.set(g.term, g); }
+  for (const m of text.matchAll(TERM_PATTERN)) { const g = findTerm(m[1]); if (g && !g.set && !EVERYDAY.has(g.term)) terms.set(g.term, g); }
   const order = { keyword: 0, action: 1, game: 2 };
   for (const g of [...terms.values()].sort((a, b) => (order[a.kind] ?? 3) - (order[b.kind] ?? 3))) add({ type: 'term', entry: g, key: `term:${g.term}` });
   return out.slice(0, limit);
