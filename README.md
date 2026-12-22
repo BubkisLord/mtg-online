@@ -99,3 +99,6 @@ npm test
 
 Seeded like Clank's (`SEED=123 node --test test/…` replays a failure). Fixtures in `test/fixtures/` stand in for Scryfall
 and MTGJSON, so tests never touch the network.
+
+`npm run smoke` drives the app in a real browser (Playwright) and plays every tutorial to its win. For the tutorials alone:
+`npm run smoke -- --only tutorials`, or by id, such as `--only haste,the-stack` (`tutorial` is the whole guided game).

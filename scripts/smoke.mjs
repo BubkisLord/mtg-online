@@ -1,7 +1,8 @@
 // `npm run smoke`: the app in a real browser, on a throwaway data folder with the test fixture's cards. Two players
 // log in, open every screen, toss the coin and play the first turns of a 1v1 (cast nothing, undo a life change, concede into
-// the next game of a match), two more pay, order triggers, answer "always yes" and swap decks after it, and one starts a Commander game against a bot and the Tutorial. It fails on any page error, server error or
-// step that can't be done. Needs Playwright (`npx playwright install chromium`; the GitHub check installs it).
+// the next game of a match), two more pay, order triggers, answer "always yes" and swap decks after it, one starts a Commander game against a bot, and the Tutorial and every short tutorial are played to their wins (smoke-tutorials.mjs).
+// It fails on any page error, server error or step that can't be done. Needs Playwright (`npx playwright install chromium`; the GitHub check installs it).
+//   --only tutorials    just the tutorials; or one or more of them by id: --only haste,the-stack (`tutorial` is the whole guided game)
 //   SMOKE_SHOTS=folder  also saves a picture after each step
 import fs from 'node:fs';
 import http from 'node:http';
@@ -10,10 +11,16 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import WebSocket from 'ws';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { buildIndex, paths } from '../server/scryfall/index.js';
 import { CardDB } from '../server/scryfall/cards.js';
 import { oracleFixture, scryCard, deckOf, freePort } from '../test/helpers.js';
+import { playTutorials, TUTORIAL_IDS } from './smoke-tutorials.mjs';
+import { winnableSeed } from './tutorial-player.mjs';
+
+const at = process.argv.indexOf('--only'), only = at < 0 ? null : String(process.argv[at + 1] || '').split(',').filter(Boolean);
+const tutorials = !only || only.includes('tutorials') ? TUTORIAL_IDS : only;
+if (only && (!only.length || tutorials.some((id) => !TUTORIAL_IDS.includes(id)))) { console.error(`--only takes "tutorials", or any of: ${TUTORIAL_IDS.join(', ')}`); process.exit(2); }
 
 let chromium;
 try { ({ chromium } = createRequire(process.env.PLAYWRIGHT_FROM || import.meta.url)('playwright')); } catch { console.error('Playwright is missing: npm install --no-save playwright && npx playwright install chromium'); process.exit(2); }
@@ -41,12 +48,18 @@ await new Promise((ok) => model.listen(0, '127.0.0.1', ok));
 model.unref();
 fs.writeFileSync(path.join(DATA, 'config.json'), JSON.stringify({ scryfall: { autoRefresh: false }, ai: { model: 'stand-in', url: `http://127.0.0.1:${model.address().port}` } }));
 
-const PORT = await freePort(), URL = `http://127.0.0.1:${PORT}/`;
-const problems = [];
-const server = spawn(process.execPath, [path.join(ROOT, 'server/index.js')], { env: { ...process.env, MTG_DATA: DATA, MTG_CONFIG: path.join(DATA, 'config.json'), PORT, HOST: '127.0.0.1', LIBRARY_SYNC: '0', PUBLIC_IP: '0' }, stdio: ['ignore', 'pipe', 'pipe'] });
-// art and symbols can't be fetched here; anything else on stderr is a fault
-server.stderr.on('data', (d) => { const t = String(d).trim(); if (t && !/fetch failed|Could not fetch|art|symbol/i.test(t)) problems.push(`server: ${t.slice(0, 500)}`); });
-await new Promise((ok, no) => { server.stdout.on('data', (d) => /listening/.test(d) && ok()); server.on('exit', () => no(new Error('the server did not start'))); });
+const problems = [], servers = [];
+// The app on a port of its own. -> its address
+async function serve(data, env = {}, args = []) {
+  const port = await freePort();
+  const server = spawn(process.execPath, [...args, path.join(ROOT, 'server/index.js')], { env: { ...process.env, MTG_DATA: data, MTG_CONFIG: path.join(DATA, 'config.json'), PORT: port, HOST: '127.0.0.1', LIBRARY_SYNC: '0', PUBLIC_IP: '0', ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
+  servers.push(server);
+  // art and symbols can't be fetched here; anything else on stderr is a fault
+  server.stderr.on('data', (d) => { const t = String(d).trim(); if (t && !/fetch failed|Could not fetch|art|symbol/i.test(t)) problems.push(`server: ${t.slice(0, 500)}`); });
+  await new Promise((ok, no) => { server.stdout.on('data', (d) => /listening/.test(d) && ok()); server.on('exit', () => no(new Error('the server did not start'))); });
+  return `http://127.0.0.1:${port}/`;
+}
+const URL = await serve(DATA);
 
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM || undefined }); // CHROMIUM: use this browser, not Playwright's own
 let shown = null, n = 0;
@@ -54,11 +67,11 @@ async function step(name, fn) {
   try { await fn(); console.log(`ok   ${name}`); } catch (e) { problems.push(`${name}: ${e.message.split('\n').slice(0, 4).join(' ')}`); console.log(`FAIL ${name}`); }
   if (SHOTS && shown) await shown.screenshot({ path: path.join(SHOTS, `${String(++n).padStart(2, '0')}-${name.replace(/\W+/g, '-')}.png`) }).catch(() => {});
 }
-async function player(name) {
+async function player(name, url = URL) {
   const page = await (await browser.newContext({ viewport: { width: 1440, height: 810 } })).newPage();
   page.setDefaultTimeout(8000);
   page.on('pageerror', (e) => problems.push(`${name}'s page: ${e.message}`));
-  await page.goto(URL);
+  await page.goto(url);
   await page.click('#tabCreate');
   await page.fill('#user', name); await page.fill('#name', name); await page.fill('#pw', `smoke-${name}-1`);
   await page.click('#go');
@@ -122,7 +135,22 @@ const line = async (page) => {
   return { act: (action) => ws.send(JSON.stringify({ type: 'action', action })), get state() { return state; }, close: () => ws.close() };
 };
 
-try {
+// The tutorials, on a server of their own: its bots don't dawdle, and its first shuffle is one the Tutorial can be won from.
+async function playThemAll() {
+  for (const c of browser.contexts()) await c.close(); // the tables played so far would go on drawing, and slow these down
+  shown = null;
+  const data = path.join(DATA, 'tutorials');
+  fs.mkdirSync(paths(data).dir, { recursive: true });
+  fs.copyFileSync(paths(DATA).index, paths(data).index);
+  const { seed, turn } = tutorials.includes('tutorial') ? winnableSeed(db, 34) : { seed: 1 };
+  if (turn) console.log(`     (the Tutorial's shuffle: seed ${seed}, won on turn ${turn} when played on the engine)`);
+  const seeded = `import { seedRandom } from ${JSON.stringify(pathToFileURL(path.join(ROOT, 'server/game/util.js')).href)}; seedRandom(${seed});`;
+  const url = await serve(data, { BOT_PACE: '0.1' }, ['--import', `data:text/javascript,${encodeURIComponent(seeded)}`]);
+  await playTutorials({ ids: tutorials, shots: SHOTS, player: (name) => player(name, url), report: (name, error, ms) => { if (error) problems.push(`${name} ${error.message}`); console.log(`${error ? 'FAIL' : 'ok  '} ${name} (${(ms / 1000).toFixed(1)} s)`); } });
+}
+
+smoke: try {
+  if (only) { await playThemAll(); break smoke; }
   let ann, bob;
   await step('log in', async () => { ann = shown = await player('ann'); bob = await player('bob'); });
   await step('deck library', async () => { await ann.click('#decksBtn'); await ann.getByText('Smoke Duel').first().waitFor(); });
@@ -468,11 +496,11 @@ try {
     await page.setViewportSize({ width: 1440, height: 810 }); await page.waitForTimeout(300);
     await page.context().close().catch(() => {}); shown = null;
   });
-  await step('Tutorial', async () => { const dan = shown = await player('dan'); await dan.locator('#lobby button:visible', { hasText: 'Start the tutorial' }).first().click(); await button(dan, 'Let’s play').click(); await dan.waitForTimeout(500); });
+  await playThemAll();
 } finally {
   await browser.close();
-  await new Promise((ok) => { server.on('exit', ok); server.kill(); });
+  await Promise.all(servers.map((server) => new Promise((ok) => { if (server.exitCode != null) return ok(); server.on('exit', ok); server.kill(); })));
   fs.rmSync(DATA, { recursive: true, force: true });
 }
 if (problems.length) { console.error(`\n${problems.length} problem${problems.length === 1 ? '' : 's'}:\n- ${problems.join('\n- ')}`); process.exit(1); }
-console.log('\nEvery screen opened and played without an error.');
+console.log(only ? '\nEvery one played to its win without an error.' : '\nEvery screen opened and played without an error.');
