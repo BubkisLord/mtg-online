@@ -5,6 +5,8 @@
 //   npm run bot-games -- --games 20 --seed 7 [--only duel|ffa|commander]
 //   --game 12   replay just that game of the seed
 //   --generated  decks from the deck generator (any style, colours and theme) instead of random ones; each must be legal
+//   --all        every automatic card in this computer's card index (data/), not only the fixtures'
+//   --match "renown|modular"   half of each deck from the cards whose text says so
 import fs from 'node:fs';
 import path from 'node:path';
 import { Game, MODES } from '../server/game/engine.js';
@@ -16,10 +18,11 @@ import { generateDeck } from '../server/decks/generate.js';
 import { checkDeck } from '../server/decks/format.js';
 import { STYLES, THEMES } from '../public/deck-themes.js';
 import { playGame } from '../test/driver.js';
+import { DATA_DIR } from '../server/config.js';
 import { FIXTURES, deckOf } from '../test/helpers.js';
 
 const opt = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i < 0 ? d : process.argv[i + 1]; };
-const GAMES = Number(opt('games', 20)), SEED = Number(opt('seed', 1)), ONE = opt('game', null), ONLY = opt('only', null), GENERATED = process.argv.includes('--generated');
+const GAMES = Number(opt('games', 20)), SEED = Number(opt('seed', 1)), ONE = opt('game', null), ONLY = opt('only', null), GENERATED = process.argv.includes('--generated'), ALL = process.argv.includes('--all'), MATCH = opt('match', null) && new RegExp(opt('match'), 'i');
 if (!Number.isInteger(GAMES) || GAMES < 1 || !Number.isInteger(SEED)) { console.error('--games and --seed are whole numbers'); process.exit(2); }
 
 const real = new Map();
@@ -27,9 +30,8 @@ for (const f of fs.readdirSync(FIXTURES).filter((x) => x.endsWith('.json')).sort
   const list = JSON.parse(fs.readFileSync(path.join(FIXTURES, f), 'utf8'));
   if (Array.isArray(list)) for (const c of list) if (c.oracle_id && !real.has(c.oracle_id)) real.set(c.oracle_id, c);
 }
-const index = buildIndex([...real.values()]);
-const db = new CardDB(index);
-const cards = Object.values(index.cards).filter((c) => scriptStatus(c) === 'full' && !/\bToken\b/.test(c.type)).sort((a, b) => (a.id < b.id ? -1 : 1));
+const db = ALL ? CardDB.load(DATA_DIR) : new CardDB(buildIndex([...real.values()]));
+const cards = db.real.filter((c) => !c.token && (!ALL || db.named(c.name) === c)).filter((c) => scriptStatus(c) === 'full' && !/\bToken\b/.test(c.type)).sort((a, b) => (a.id < b.id ? -1 : 1));
 const spells = cards.filter((c) => !/\bBasic\b/.test(c.type));
 const legends = cards.filter((c) => /\bLegendary\b.*\bCreature\b/.test(c.type));
 const BASIC = { W: 'Plains', U: 'Island', B: 'Swamp', R: 'Mountain', G: 'Forest' };
@@ -43,11 +45,15 @@ function randomDeck(rng, id, commander) {
   const cmd = commander ? pick(rng, legends) : null;
   const colours = cmd ? (cmd.identity || []) : [pick(rng, Object.keys(BASIC)), pick(rng, Object.keys(BASIC))];
   const pool = spells.filter((c) => c !== cmd && within(c, colours));
+  const liked = MATCH ? pool.filter((c) => MATCH.test(c.text || '')) : [];
   const list = {};
   let left = commander ? 99 : 60;
   for (let n = Math.min(commander ? 62 : 36, pool.length); n > 0; n--) {
-    const i = Math.floor(rng() * pool.length);
-    list[pool[i].name] = 1; pool.splice(i, 1); left--;
+    const from = liked.length && n % 2 ? liked : pool;
+    const i = Math.floor(rng() * from.length);
+    const [c] = from.splice(i, 1);
+    if (list[c.name]) continue; // already in as a liked one
+    list[c.name] = 1; left--;
   }
   const lands = colours.length ? colours : ['G'];
   for (let i = 0; left > 0; i++, left--) { const b = BASIC[lands[i % lands.length]]; list[b] = (list[b] || 0) + 1; }
@@ -92,7 +98,7 @@ const failed = [];
 for (const n of todo) {
   try { play(n); } catch (e) {
     failed.push(n);
-    console.error(`\nGame ${n} (${kinds[n % kinds.length].id}): ${e.message}\n  replay: npm run bot-games -- --seed ${SEED} --game ${n}${ONLY ? ` --only ${ONLY}` : ''}${GENERATED ? ' --generated' : ''}`);
+    console.error(`\nGame ${n} (${kinds[n % kinds.length].id}): ${e.message}\n  replay: npm run bot-games -- --seed ${SEED} --game ${n}${ONLY ? ` --only ${ONLY}` : ''}${GENERATED ? ' --generated' : ''}${ALL ? ' --all' : ''}${MATCH ? ` --match "${opt('match')}"` : ''}`);
     if (!/^(Refused|Stalled|No end)/.test(e.message)) console.error(e.stack);
   }
 }

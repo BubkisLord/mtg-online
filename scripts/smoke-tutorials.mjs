@@ -76,18 +76,29 @@ class Learner {
   // The card's own spot that nothing covers: cards in a hand and in a pile overlap.
   async card(uid, how = {}) {
     const node = this.page.locator(`.tb-obj[data-uid="${uid}"]`);
-    let position = null;
-    for (let i = 0; i < 100 && !position; i++) {
-      position = await node.evaluate((n) => {
+    // the spot is looked for again when it can't be pressed: the card beside it may have slid over it since (it moves up as it attacks)
+    for (let tries = 1; ; tries++) {
+      const position = await this.spot(node);
+      if (!position) throw new Error(`${nameOf(this.st, this.st.objects[uid])} is covered: there is nowhere to click it`);
+      const at = { position, timeout: tries < 8 ? 2500 : 20000 };
+      try {
+        if (how.drag) return await node.dragTo(this.page.locator(how.drag), { sourcePosition: position, timeout: at.timeout });
+        return await (how.double ? node.dblclick(at) : node.click({ ...at, button: how.button || 'left' }));
+      } catch (e) { if (tries >= 8 || !/Timeout/.test(e.message)) throw e; }
+    }
+  }
+  // A point of the card that nothing covers, or null after five seconds without one.
+  async spot(node) {
+    for (let i = 0; i < 100; i++) {
+      const position = await node.evaluate((n) => {
         const r = n.getBoundingClientRect(), at = [0.5, 0.3, 0.7, 0.15, 0.85, 0.05, 0.95];
         for (const y of at) for (const x of at) if (document.elementFromPoint(r.left + r.width * x, r.top + r.height * y)?.closest('.tb-obj') === n) return { x: r.width * x, y: r.height * y };
         return null;
       });
-      if (!position) await this.page.waitForTimeout(50);
+      if (position) return position;
+      await this.page.waitForTimeout(50);
     }
-    if (!position) throw new Error(`${nameOf(this.st, this.st.objects[uid])} is covered: there is nowhere to click it`);
-    if (how.drag) return node.dragTo(this.page.locator(how.drag), { sourcePosition: position });
-    return how.double ? node.dblclick({ position }) : node.click({ position, button: how.button || 'left' });
+    return null;
   }
   // The big button, when it offers this (combat, attack, block, damage, pass, next).
   async press(mode) {
@@ -269,7 +280,7 @@ export async function playTutorials({ ids, player, report, shots }) {
   async function play(t, id, title, fn) {
     const began = Date.now();
     let error = null;
-    try { await fn(); if (t.faults.length) throw new Error(t.faults.join('; ')); } catch (e) { error = new Error(`(${id}) while ${t.doing}: ${e.message.split('\n').slice(0, 6).join(' ')} [${t.trail.join(' · ')}]`); }
+    try { await fn(); if (t.faults.length) throw new Error(t.faults.join('; ')); } catch (e) { error = new Error(`(${id}) while ${t.doing}: ${e.message.split('\n').slice(0, 14).join(' ')} [${t.trail.join(' · ')}]`); }
     await shoot(t.page, `${id}${error ? '-FAILED' : ''}`);
     report(title, error, Date.now() - began);
     t.faults.length = 0;

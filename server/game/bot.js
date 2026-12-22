@@ -51,6 +51,10 @@ const battlefield = (st, pid) => st.zones.battlefield.map((u) => st.objects[u]).
 function canAttack(st, o) {
   return isCreature(st, o) && !o.tapped && !o.attacking && !o.live?.attackBlocked && !has(st, o, 'defender') && !has(st, o, 'cantattack') && (!o.summoningSick || has(st, o, 'haste'));
 }
+// May it attack this player? ("unless defending player controls an Island")
+const mayHit = (o, q) => !o.live?.attackOnly || o.live.attackOnly.includes(q);
+// How many creatures it takes to block it.
+const crowd = (st, o) => (/can't be blocked except by three or more creatures/.test(st.cards[o.card]?.text || o.token?.text || '') ? 3 : has(st, o, 'menace') ? 2 : 1);
 // Could this creature block that attacker? (flying needs flying or reach)
 // (fear: artifact or black; intimidate: artifact or a shared colour; can't be blocked at all)
 const colors = (st, o) => st.cards[o.card]?.colors || o.token?.colors || [];
@@ -182,6 +186,7 @@ export function hopeless(game, st, pid) {
 
 export function decide(game, pid, rng = Math.random) {
   const st = game.stateFor(pid);
+  for (const f of Object.values(st.mana?.castable || {}).flat()) if (f.dear) for (const t of [f.targets, ...(f.modes || []).map((m) => m.targets)]) if (t?.legal) t.legal = t.legal.filter((u) => !f.dear.includes(u));
   P = profileOf(game, pid);
   ROLL = dice(game, pid);
   fodderFrom = fodderPicker(st, pid);
@@ -277,7 +282,7 @@ export function decide(game, pid, rng = Math.random) {
         if (db?.atk === atk.uid && db.turn === st.turn.number && mine.some((x) => x.uid === db.second && !x.blocking && !used.has(x.uid))) { mem.doubleBlock = null; return { type: 'block', uid: db.second, attacker: atk.uid }; }
         continue;
       }
-      if (has(st, atk, 'menace')) continue; // one blocker can't; the bot doesn't double-block
+      if (crowd(st, atk) > 1) continue; // one blocker can't; the bot doesn't double-block
       const [ap, at] = pt(st, atk);
       const legal = st.mana?.blocks; // the server's word on what may block what (fear, intimidate…)
       const aloneOk = (x) => !(st.mana?.combatRules?.alone || []).includes(x.uid) || mine.some((b) => b.blocking && b.uid !== x.uid); // "can't block alone"
@@ -306,8 +311,8 @@ export function decide(game, pid, rng = Math.random) {
     if (rules) {
       const legal = st.mana?.blocks || {};
       const can = (b, a) => (legal[b.uid] ? legal[b.uid].includes(a) : canBlock(st, b, st.objects[a]));
-      for (const b of mine) { const l = rules.lure.find((a) => can(b, a)); if (l && !rules.lure.includes(b.blocking)) return { type: 'block', uid: b.uid, attacker: l }; }
-      for (const a of rules.must) { if (mine.some((b) => b.blocking === a)) continue; const b = mine.filter((x) => !x.blocking && can(x, a)).sort((x, y) => worth(st, x) - worth(st, y))[0]; if (b) return { type: 'block', uid: b.uid, attacker: a }; }
+      for (const b of mine) { const l = rules.lure.find((a) => can(b, a) && mine.filter((x) => can(x, a)).length >= crowd(st, st.objects[a])); if (l && !rules.lure.includes(b.blocking)) return { type: 'block', uid: b.uid, attacker: l }; }
+      for (const a of rules.must) { if (crowd(st, st.objects[a]) > 1 || mine.some((b) => b.blocking === a)) continue; const b = mine.filter((x) => !x.blocking && can(x, a)).sort((x, y) => worth(st, x) - worth(st, y))[0]; if (b) return { type: 'block', uid: b.uid, attacker: a }; }
       const blocking = mine.filter((b) => b.blocking);
       if (blocking.length === 1 && rules.alone.includes(blocking[0].uid)) return { type: 'block', uid: blocking[0].uid, attacker: null };
     }
@@ -385,12 +390,12 @@ export function decide(game, pid, rng = Math.random) {
     // (combat.js goadProblem: goad comes before it).
     for (const o of battlefield(st, pid)) {
       const must = !o.goadedBy?.length && o.mustAttack?.turn === st.turn?.number ? o.mustAttack.player : null;
-      if (must && canAttack(st, o) && attackable(st, pid).some((x) => x.id === must)) return { type: 'attack', uid: o.uid, target: must };
+      if (must && canAttack(st, o) && mayHit(o, must) && attackable(st, pid).some((x) => x.id === must)) return { type: 'attack', uid: o.uid, target: must };
     }
     // Goaded creatures (and ones that attack each combat if able) attack first, at a player who didn't goad them where there is one.
     for (const o of battlefield(st, pid)) {
       if (!(o.goadedBy?.length || has(st, o, 'attackseachcombat')) || !canAttack(st, o)) continue;
-      const opps = attackable(st, pid);
+      const opps = attackable(st, pid).filter((x) => mayHit(o, x.id));
       const others = opps.filter((x) => !(o.goadedBy || []).includes(x.id));
       const t = (others.length ? others : opps)[0];
       if (t) return { type: 'attack', uid: o.uid, target: t.id };
@@ -426,13 +431,13 @@ function attackPlan(st, pid, me, mem) {
   const canBeBlockedBy = (o, p) => blockersOf(p).filter((b) => canBlock(st, b, o));
   // "creatures that player controls attack Gideon Jura if able": everything goes at it
   const lu = me.lure, luObj = lu && st.objects[lu.uid];
-  if (luObj && (st.turn?.number ?? 0) > lu.after && (lu.on == null || lu.on === st.turn?.number)) return ready.map((o) => ({ uid: o.uid, target: luObj.controller, at: luObj.uid }));
+  if (luObj && (st.turn?.number ?? 0) > lu.after && (lu.on == null || lu.on === st.turn?.number)) return ready.filter((o) => mayHit(o, luObj.controller)).map((o) => ({ uid: o.uid, target: luObj.controller, at: luObj.uid }));
   // lethal: their untapped blockers stop the biggest attackers one each (menace needs two)
   const lethalOn = (p) => {
-    const atk = ready.filter((o) => power(o) > 0 && (!o.attacking || o.attacking === p.id)).sort((x, y) => power(y) - power(x));
+    const atk = ready.filter((o) => power(o) > 0 && mayHit(o, p.id) && (!o.attacking || o.attacking === p.id)).sort((x, y) => power(y) - power(x));
     let blockers = blockersOf(p).length, dmg = 0;
     for (const o of atk) {
-      const need = has(st, o, 'menace') ? 2 : 1;
+      const need = crowd(st, o);
       if (canBeBlockedBy(o, p).length && blockers >= need) { blockers -= need; if (has(st, o, 'trample')) dmg += Math.max(0, power(o) - 3); continue; }
       dmg += power(o);
     }
@@ -441,7 +446,7 @@ function attackPlan(st, pid, me, mem) {
   const killable = easy() ? [] : opps.filter(lethalOn);
   if (killable.length) {
     const victim = best(killable, (p) => threat(st, pid, p, mem));
-    return ready.filter((o) => power(o) > 0 && canAttack(st, o)).map((o) => ({ uid: o.uid, target: victim.id }));
+    return ready.filter((o) => power(o) > 0 && canAttack(st, o) && mayHit(o, victim.id)).map((o) => ({ uid: o.uid, target: victim.id }));
   }
   // crack-back: the most any one opponent could swing at it next turn
   const swing = Math.max(0, ...opponents(st, pid).map((p) => battlefield(st, p.id).filter((o) => isCreature(st, o) && !has(st, o, 'defender')).reduce((n, o) => n + power(o), 0)));
@@ -464,9 +469,9 @@ function attackPlan(st, pid, me, mem) {
     // careful bots won't even trade an attacker; aggressive ones send cheap bodies in anyway
     const kills = (b, x) => (pt(st, b)[0] >= pt(st, x)[1] || deathtouch(st, b));
     const reckless = P.aggression >= 0.8 && worth(st, o) <= 5 && ROLL(`reckless:${o.uid}`) < P.aggression - 0.3;
-    const safe = (q) => reckless || !blockersOf(q).some((b) => canBlock(st, b, o) && (P.aggression < 0.35 ? kills(b, o) : eats(st, b, o)));
+    const safe = (q) => mayHit(o, q.id) && (reckless || !blockersOf(q).some((b) => canBlock(st, b, o) && (P.aggression < 0.35 ? kills(b, o) : eats(st, b, o))));
     if ((easy() || P.chaos) && ROLL(`wild:${o.uid}`) < (easy() ? 0.4 : P.chaos)) { // any opponent at all
-      const q = opps[Math.floor(ROLL(`who:${o.uid}`) * opps.length)];
+      const some = opps.filter((x) => mayHit(o, x.id)), q = some[Math.floor(ROLL(`who:${o.uid}`) * some.length)];
       if (q) { plan.push({ uid: o.uid, target: q.id }); continue; }
     }
     const w = walkers.filter((x) => safe(opps.find((q) => q.id === x.controller)) && (x.counters?.loyalty || 0) - (hitWalker[x.uid] || 0) > 0)

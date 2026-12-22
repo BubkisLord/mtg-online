@@ -6,12 +6,12 @@ import { undoView } from './undo.js';
 import { canSee, handOpenTo, isHiddenZone, zoneList, creatureTypesOf, cloneOptions } from './zones.js';
 import { modeCount } from './sandbox.js';
 import { isAway, stopsOf, toDiscard } from './turns.js';
-import { castableFor, manaSources, landsElsewhereFor } from './mana.js';
+import { castableFor, manaSources, landsElsewhereFor, paymentFor } from './mana.js';
 import { landsAllowed, cantLose } from './statics.js';
 import { combatWaitingOn, legalBlocks, cantAttack, combatRules } from './combat.js';
 import { responsesFor, castTargetsFor, scriptFor, modesFor } from './effects.js';
 import { abilitiesFor } from './triggers.js';
-import { characteristics, isCreature, withStaticsMemo, withCharacteristicsMemo, ringBearerOf, copyOf, explainEffects } from './layers.js';
+import { characteristics, allStatics, scriptOf, isCreature, withStaticsMemo, withCharacteristicsMemo, ringBearerOf, copyOf, explainEffects } from './layers.js';
 import { legalTargets } from './targets.js';
 import { matches } from './targets-filter.js';
 import { DUNGEONS } from './dungeons.js';
@@ -73,6 +73,8 @@ function clientObj(game, o, pid) {
     const c = characteristics(game, o);
     out.live = { power: c.power, toughness: c.toughness, keywords: [...c.keywords], type: c.type, creature: !!c.creature }; // type: a planeswalker that became a Dragon
     if (c.creature && o.controller === pid && game.combat && cantAttack(game, o)) out.live.attackBlocked = true; // a rule the bot can't read from keywords (Gadrak's "can't attack unless")
+    // "can't attack unless defending player controls an Island": the players it may attack, when that isn't everyone
+    else if (c.creature && o.controller === pid && game.combat && scriptOf(game, o)?.attackUnlessDefender) out.live.attackOnly = game.players.filter((p) => !p.lost && p.id !== pid && !cantAttack(game, o, p.id)).map((p) => p.id);
     const fx = explainEffects(game, o); // what is changing it, and why (shown on the card and in its preview)
     if (fx.length) out.effects = fx;
     if (c.goaders) out.goadedBy = [...new Set([...(o.goadedBy || []), ...c.goaders])]; // goaded by an Aura too
@@ -94,6 +96,7 @@ function clientObj(game, o, pid) {
 // My castable cards, with what each face would target and any additional cost to choose.
 function castInfo(game, me) {
   const out = castableFor(game, me);
+  const warded = allStatics(game).some((s) => (s.taxTargeting || s.taxTargetingSelf) && s.controller !== me);
   for (const [uid, faces] of Object.entries(out)) {
     const o = game.objects.get(uid);
     for (const f of faces) {
@@ -102,6 +105,12 @@ function castInfo(game, me) {
       if (t) f.targets = t;
       const modes = modesFor(game, o, f.face, me);
       if (modes) { const [least, most] = modeCount(game, scriptFor(game, o, f.face), me); f.modes = modes; f.choose = most; f.chooseMin = least; const sc = scriptFor(game, o, f.face); if (sc?.repeatModes) f.repeatModes = true; if (sc?.kickedChooseAny) f.kickedChooseAny = sc.modes.length; }
+      // the targets that make it cost more than I can pay ("spells that target this creature cost {2} more"): the bot leaves them alone
+      if (warded && f.ok) {
+        const p = game.playerById(me), aimed = [t, ...(modes || []).map((m) => m.targets)].flatMap((x) => x?.legal || []);
+        const dear = [...new Set(aimed)].filter((u) => game.objects.get(u)?.zone === 'battlefield' && !paymentFor(game, p, o, { face: f.face, targets: [u] }).payment);
+        if (dear.length) f.dear = dear;
+      }
       // Escalate: its cost, and what could pay it (creatures to tap, cards to discard)
       const esc = modes && scriptFor(game, o, f.face)?.escalate;
       if (esc) f.escalate = { ...esc, ...(esc.tap && { creatures: game.zones.battlefield.filter((u) => { const c = game.objects.get(u); return c.controller === me && !c.tapped && isCreature(game, c); }) }), ...(esc.discard && { hand: zoneList(game, 'hand', me).filter((u) => u !== uid) }) };
