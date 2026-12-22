@@ -7,13 +7,15 @@
 // Its plan is simple: keep any hand, play a land, cast its biggest creature, aim removal and burn at
 // the opponent's biggest creature (or their face), pump its own, draw cards, equip, counter the
 // opponent's spells when it can, attack where no blocker eats the attacker, block to survive or trade
-// (or chump when the attack would kill it), and discard lands first at cleanup. Choices: an optional
+// (or chump when the attack would kill it), pump whoever a trick or its own ability wins a fight for, keep
+// creatures with flash for an opponent's turn, and discard lands first at cleanup. Choices: an optional
 // one ("you may", "up to") takes its own things, a forced one the opponent's.
 //
 //   decide(game, pid, rng) -> an action, or null (nothing to do: waiting on someone else)
 //
 // Difficulty (p.botLevel) and personality (p.botStyle) shape every choice (BOT_LEVELS, BOT_STYLES):
-//   easy    keeps any hand, misreads threats, aims at random now and then, forgets attacks, never trades
+//   easy    keeps any hand, misreads threats, aims at random now and then, forgets attacks, never trades,
+//           throws its tricks away before combat and flashes nothing in
 //   medium  the full threat maths: focus, lethal checks, crack-back safety, value-based removal and blocks
 //   hard    as medium, plus mulligans bad hands, double-blocks, counters only what matters, and sends
 //           burn at the face when its hand has the reach to finish someone
@@ -244,7 +246,7 @@ export function decide(game, pid, rng = Math.random) {
     // An opponent's end step with nothing on the stack: crack a Clue, eat a Food with the mana it held up.
     if (!top && st.turn.step === 'end' && st.turn.active !== pid) {
       const hand = st.zones.byPlayer[pid].hand.map((u) => st.objects[u]).filter(Boolean);
-      const used = tokenPlay(st, pid, me, opp, hand, 'end');
+      const used = tokenPlay(st, pid, me, opp, hand, 'end') || (!easy() && endStepPlay(st, hand));
       if (used) return used;
     }
     return { type: 'pass' };
@@ -255,6 +257,11 @@ export function decide(game, pid, rng = Math.random) {
   const step = st.turn.step;
   const active = st.turn.active === pid;
 
+  // Defending, before the blocks are confirmed: a creature with flash that eats an attacker, or a trick that wins a fight.
+  if (step === 'blockers' && c?.declared && c.defenders.includes(pid) && !c.blocksDone.includes(pid) && !easy()) {
+    const a = ambush(st, pid) || pumpFight(st, pid) || trick(st, pid);
+    if (a) return a;
+  }
   // Defending: block an attacker with a creature that survives it or trades with it (or chump when
   // the attack would be lethal), one block at a time, then confirm.
   if (step === 'blockers' && c?.declared && c.defenders.includes(pid) && !c.blocksDone.includes(pid)) {
@@ -332,9 +339,11 @@ export function decide(game, pid, rng = Math.random) {
     const creatureFace = (o) => castable[o.uid]?.find((f) => f.ok && f.now && f.normal !== false && payable(f) && /\bCreature\b/.test(st.cards[o.card]?.faces?.[f.face || 0]?.type || st.cards[o.card]?.type || ''));
     // its commanders too, from the command zone (castable already counts each one's tax)
     const command = (st.zones.byPlayer[pid].command || []).map((u) => st.objects[u]).filter((o) => o?.isCommander);
-    const spells = [...hand, ...command].filter((o) => isCreature(st, o) && creatureFace(o))
+    const spells = [...hand, ...command].filter((o) => isCreature(st, o) && creatureFace(o) && !(waits(st, o) && !easy()))
       .sort((x, y) => mv(st, y) - mv(st, x));
-    if (spells.length) { const f = creatureFace(spells[0]); return { type: 'cast', uid: spells[0].uid, face: f.face, ...kick(f) }; }
+    // with a trick in hand and an attack to make, creatures wait for the second main phase: the mana may be needed
+    const holdsTrick = !easy() && step === 'main1' && spells.length > 0 && tricksIn(st, pid).length > 0 && attackPlan(st, pid, me, mem).length > 0;
+    if (spells.length && !holdsTrick) { const f = creatureFace(spells[0]); return { type: 'cast', uid: spells[0].uid, face: f.face, ...kick(f) }; }
     const other = spellPlay(st, pid, opp, [...hand, ...command.filter((o) => !isCreature(st, o))], castable, step);
     if (other) return other;
     // A planeswalker: its ultimate when it can; a minus that removes something worth it while the
@@ -397,7 +406,7 @@ export function decide(game, pid, rng = Math.random) {
     return { type: 'nextStep' }; // confirm (no attackers: combat goes by)
   }
   if (step === 'blockers' && c?.declared && c.waiting?.length) return null; // the defender is choosing
-  if (step === 'blockers' && c?.declared) { const pump = combatPump(st, pid); if (pump) return pump; }
+  if (step === 'blockers' && c?.declared) { const pump = (!easy() && (pumpFight(st, pid) || trick(st, pid))) || combatPump(st, pid); if (pump) return pump; }
   return { type: 'nextStep' };
 }
 
@@ -517,6 +526,83 @@ function burnInHand(st, pid) {
     .reduce((n, t) => n + (+(t.match(/deals? (\d+) damage/i) || [])[1] || 0), 0);
 }
 
+// ---- Combat tricks and flash (medium and hard) -------------------------------------------------
+// An instant that pumps a creature until end of turn: what it gives, or null. "Target creature gets +3/+3 and gains
+// first strike until end of turn."
+export function trickOf(st, o) {
+  const t = textOf(st, o);
+  if (!/\bInstant\b/.test(typeOf(st, o)) || !/until end of turn/i.test(t)) return null;
+  const m = /target creature(?: you control)? gets \+(\d+)\/\+(\d+)/i.exec(t);
+  const kw = (k) => new RegExp(`gains?\\b[^.]*\\b${k}\\b`, 'i').test(t);
+  return m && { p: +m[1], t: +m[2], first: kw('first strike'), indestructible: kw('indestructible'), deathtouch: kw('deathtouch') };
+}
+// The tricks it could cast (cheapest first), whatever they may target. now: only those castable at this moment.
+const tricksIn = (st, pid, now = false) => (st.zones.byPlayer[pid]?.hand || []).map((u) => st.objects[u]).filter(Boolean)
+  .map((o) => ({ o, give: trickOf(st, o), f: st.mana?.castable?.[o.uid]?.find((f) => f.ok && (!now || f.now) && f.normal !== false && !f.modes && payable(f)) }))
+  .filter((x) => x.give && x.f).sort((x, y) => mv(st, x.o) - mv(st, y.o));
+
+// What a fight is worth to the owner of `me` against `foes`: the creatures it kills less itself if it dies.
+function fight(st, me, foes, give = {}) {
+  const [p0, t0] = pt(st, me), p = p0 + (give.p || 0), left = t0 + (give.t || 0) - (me.damage || 0);
+  const first = (o) => has(st, o, 'first strike') || has(st, o, 'double strike');
+  const mineFirst = give.first || first(me), touch = give.deathtouch || deathtouch(st, me);
+  const need = (f) => (has(st, f, 'indestructible') ? Infinity : touch ? 1 : pt(st, f)[1] - (f.damage || 0));
+  let dmg = p, won = 0;
+  const dead = new Set();
+  for (const f of [...foes].sort((x, y) => need(x) - need(y))) { if (dmg < 1 || need(f) > dmg) break; dmg -= need(f); won += worth(st, f); dead.add(f.uid); }
+  const hitBy = foes.filter((f) => pt(st, f)[0] > 0 && !(mineFirst && !first(f) && dead.has(f.uid)));
+  const dies = !give.indestructible && !has(st, me, 'indestructible') && (hitBy.some((f) => deathtouch(st, f)) || hitBy.reduce((n, f) => n + pt(st, f)[0], 0) >= left);
+  return won - (dies ? worth(st, me) : 0);
+}
+
+// Blocks are in: a trick that turns a fight (it saves its creature, or kills one it wouldn't have), or that finishes
+// a player off through an unblocked attacker. Worth a card only when it wins about a card's worth.
+function trick(st, pid) {
+  const tricks = tricksIn(st, pid, true);
+  if (!tricks.length) return null;
+  const all = st.zones.battlefield.map((u) => st.objects[u]).filter(Boolean);
+  const mine = all.filter((o) => o.controller === pid && isCreature(st, o));
+  const cast = ({ o, f }, uid) => ({ type: 'cast', uid: o.uid, face: f.face, targets: [uid], ...kick(f) });
+  const blockersOf = (o) => all.filter((b) => b.blocking === o.uid);
+  const strikes = (o) => (has(st, o, 'double strike') ? 2 : 1);
+  // the last points of life: every trick it can pay for may be needed, so they are counted together
+  for (const p of opponents(st, pid)) {
+    const free = mine.filter((o) => o.attacking === p.id && !blockersOf(o).length);
+    const coming = free.reduce((n, o) => n + pt(st, o)[0] * strikes(o), 0);
+    const runner = best(free, (o) => strikes(o) * 100 + pt(st, o)[0]);
+    if (!runner || coming >= p.life) continue;
+    const t = tricks.find((x) => x.f.targets?.legal.includes(runner.uid) && coming + x.give.p * strikes(runner) >= p.life);
+    if (t) return cast(t, runner.uid);
+  }
+  let pick = null;
+  for (const { o, foes } of fights(st, pid)) {
+    const as = fight(st, o, foes);
+    for (const t of tricks) {
+      if (!t.f.targets?.legal.includes(o.uid)) continue;
+      const gain = fight(st, o, foes, t.give) - as;
+      if (gain >= 4 && (!pick || gain > pick.gain)) pick = { gain, t, uid: o.uid };
+    }
+  }
+  return pick && cast(pick.t, pick.uid);
+}
+
+// A creature with flash waits for an opponent's turn: to eat an attacker, or for their end step.
+const waits = (st, o) => isCreature(st, o) && has(st, o, 'flash');
+const flashFace = (st, o) => st.mana?.castable?.[o.uid]?.find((f) => f.ok && f.now && f.normal !== false && payable(f) && !f.modes);
+function ambush(st, pid) {
+  const attackers = st.zones.battlefield.map((u) => st.objects[u]).filter((o) => o?.attacking === pid);
+  if (!attackers.length) return null;
+  const hand = (st.zones.byPlayer[pid]?.hand || []).map((u) => st.objects[u]).filter((o) => o && waits(st, o));
+  const o = hand.find((x) => flashFace(st, x) && attackers.some((a) => canBlock(st, x, a) && !has(st, a, 'menace') && worth(st, a) >= 4 && fight(st, x, [a]) > 0));
+  const f = o && flashFace(st, o);
+  return f ? { type: 'cast', uid: o.uid, face: f.face, ...kick(f) } : null;
+}
+function endStepPlay(st, hand) {
+  const o = hand.filter((x) => waits(st, x) && flashFace(st, x)).sort((x, y) => mv(st, y) - mv(st, x))[0];
+  const f = o && flashFace(st, o);
+  return f ? { type: 'cast', uid: o.uid, face: f.face, ...kick(f) } : null;
+}
+
 // A noncreature spell worth casting now: removal or burn at the opponent's biggest creature it kills
 // (or their face, for burn), a pump on its own best creature, card draw in the second main phase, a
 // board wipe when it is behind on creatures. Counters stay in hand; additional and alternative costs
@@ -608,7 +694,7 @@ function spellPlay(st, pid, opp, hand, castable, step) {
       const dmg = Number(kickedDmg || /deals (\d+) damage/.exec(text)?.[1] || 0);
       if (helps(text)) {
         const best = t.legal.map((u) => st.objects[u]).filter((x) => x && x.controller === pid && isCreature(st, x)).sort((x, y) => pt(st, y)[0] - pt(st, x)[0])[0];
-        if (best && step === 'main1') return cast([best.uid]);
+        if (best && step === 'main1' && (easy() || !trickOf(st, o))) return cast([best.uid]); // tricks: in combat (trick())
         continue;
       }
       // burn: a lethal shot at any opponent first
@@ -715,6 +801,38 @@ function tokenPlay(st, pid, me, opp, hand, when) {
       if (/draw/i.test(text)) return go(discard ? { discard } : {});
       const life = /gain (\d+) life/i.exec(text);
       if (life && me.life <= (st.mode?.life || 20) - Number(life[1])) return go();
+    }
+  }
+  return null;
+}
+
+// Its creatures in a fight, each with what it fights: a blocker alone against its attacker, an attacker against its blockers.
+function fights(st, pid) {
+  const all = st.zones.battlefield.map((u) => st.objects[u]).filter(Boolean);
+  return all.filter((o) => o.controller === pid && isCreature(st, o)).map((o) => {
+    const foes = o.blocking ? all.filter((a) => a.uid === o.blocking) : o.attacking ? all.filter((b) => b.blocking === o.uid) : [];
+    // a blocker with company: the others' damage counts too, so the attacker may be dying anyway
+    return { o, foes: o.blocking && all.some((b) => b.blocking === o.blocking && b.uid !== o.uid) ? [] : foes };
+  }).filter((x) => x.foes.length);
+}
+// The pump abilities it can pay for with spare lands: { uid, ab, p, t, cost }.
+function pumpAbilities(st) {
+  return Object.entries(st.mana?.abilities || {}).filter(([uid]) => st.objects[uid]?.zone === 'battlefield').flatMap(([uid, list]) => list
+    .filter((ab) => ab.ok && ab.loyalty == null && !ab.sacrifice && !ab.discard && !ab.tapWith && !ab.life && !ab.hasX && !/\{T\}|sacrifice/i.test(ab.cost || '') && manaValue(ab.cost) > 0)
+    .map((ab) => ({ uid, ab, cost: manaValue(ab.cost), m: /gets \+(\d+)\/([+-])(\d+)/i.exec(ab.text || '') })).filter((x) => x.m)
+    .map(({ m, ...x }) => ({ ...x, p: +m[1], t: (m[2] === '-' ? -1 : 1) * +m[3] })));
+}
+// Spare mana into a creature's own pump when enough of it turns the fight ("{B}: this creature gets +1/+1").
+function pumpFight(st, pid) {
+  const spare = battlefield(st, pid).filter((o) => isLand(st, o) && !o.tapped).length;
+  const pumps = pumpAbilities(st).filter((x) => x.cost <= spare);
+  if (!pumps.length) return null;
+  for (const { o, foes } of fights(st, pid)) {
+    const as = fight(st, o, foes);
+    for (const { uid, ab, p, t, cost } of pumps) {
+      if (ab.targets ? !ab.targets.includes(o.uid) : uid !== o.uid) continue;
+      const most = /only once each turn/i.test(ab.text) ? 1 : Math.floor(spare / cost);
+      for (let n = 1; n <= most; n++) if (fight(st, o, foes, { p: p * n, t: t * n }) > as) return { type: 'activate', uid, index: ab.index, ...(ab.targets && { targets: [o.uid] }) };
     }
   }
   return null;
