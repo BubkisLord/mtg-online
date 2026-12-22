@@ -104,7 +104,7 @@ export const TUTORIALS = [
           '**Bottom**: your hand. Hover to lift a card; your life, poison and mana pool sit on your plate beside it.',
           '**Middle**: the battlefield. Yours is below, opponents\' above.',
           '**Left**: the phase ladder: whose turn it is, which step, and your stops.',
-          '**Right**: the log and chat, the stack with its response timer, your library and graveyard, and the main action button.',
+          '**Right**: the stack with its response timer, your library and graveyard, and the main action button. The speech bubble at the top opens the log and chat.',
         ] },
         'Free-for-all games give each opponent a strip at the top. Click an empty part of a strip to zoom in, `Esc` to zoom back out.',
       ] },

@@ -83,6 +83,7 @@ test('Mercurial Chemister deals the discarded card\'s mana value', () => {
 
 test('Port of Karfell mills four and returns a creature card tapped; Arbor Adherent taps for the biggest toughness', () => {
   const { g, a } = playing(2);
+  for (const n of ['Adherent Test', 'Wall Test']) toHand(g, a.id, n); // one of each held, so the mill can't take them all
   const port = put(g, a.id, 'Port Test');
   const bear = toHand(g, a.id, 'Grizzly Bears');
   g.act(a.id, { type: 'move', uid: bear, to: 'graveyard' });

@@ -338,7 +338,7 @@ The table copies MTGA's layout because it already solves "lots of cards, one scr
 | Stack panel | right edge, middle | spells and abilities top-down, the response timer, Counter and Pass |
 | Phase ladder | left edge | the steps; the current one lit; click a step to set a stop |
 | Action button | bottom right | context-sensitive: Pass, Attack, Block, Next, End turn |
-| Log | collapsible, right edge | the event log with card names you can hover |
+| Log and chat | hidden; a button at the top right opens it (decided 23 Dec 2026) | the event log with card names you can hover, emotes and chat; a dot on the button says someone spoke |
 
 **Free-for-all layout.** You stay at the bottom. Up to three opponents share the top half as side-by-side strips, each with its own mini bar and battlefield. Clicking a strip zooms it to full width; pressing `Esc` zooms back out.
 

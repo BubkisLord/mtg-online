@@ -48,7 +48,7 @@ const server = spawn(process.execPath, [path.join(ROOT, 'server/index.js')], { e
 server.stderr.on('data', (d) => { const t = String(d).trim(); if (t && !/fetch failed|Could not fetch|art|symbol/i.test(t)) problems.push(`server: ${t.slice(0, 500)}`); });
 await new Promise((ok, no) => { server.stdout.on('data', (d) => /listening/.test(d) && ok()); server.on('exit', () => no(new Error('the server did not start'))); });
 
-const browser = await chromium.launch();
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM || undefined }); // CHROMIUM: use this browser, not Playwright's own
 let shown = null, n = 0;
 async function step(name, fn) {
   try { await fn(); console.log(`ok   ${name}`); } catch (e) { problems.push(`${name}: ${e.message.split('\n').slice(0, 4).join(' ')}`); console.log(`FAIL ${name}`); }
@@ -82,12 +82,19 @@ const home = async (page) => { await page.goto(URL); await page.waitForSelector(
 // the whole table fits its panel: nothing on the right rail sticks out past the window
 const railFits = async (page) => {
   const over = await page.locator('.tb-rail').evaluate((rail) => { const edge = rail.querySelector('.tb-mypiles').getBoundingClientRect().right; return [...rail.querySelectorAll('.tb-pile:not([hidden]), .tb-tool:not([hidden]), .tb-actbtn:not([hidden]), .tb-iconbtn')].filter((x) => { const r = x.getBoundingClientRect(); return r.width && (r.right > edge + 0.5 || r.bottom > innerHeight + 0.5); }).map((x) => x.title || x.className); });
+  const under = await page.locator('.tb-railhead').evaluate((head) => { const code = document.createRange(); code.selectNodeContents(head.querySelector('.tb-tablename')); return code.getBoundingClientRect().right > head.querySelector('.tb-iconbtn').getBoundingClientRect().left; });
+  if (under) throw new Error('the table code runs under the buttons beside it');
   if (over.length) throw new Error(`sticks out of the right-hand panel: ${over.join('; ')}`);
 };
 
 // Every plate's own parts keep clear of each other, names are whole, and my plate keeps clear of the phase ladder.
+// (A resize is laid out over the next frames, so an overlap counts once it has stayed for three seconds.)
 const platesClear = async (page, size) => {
-  const bad = await page.locator('.tb-root, .tb').first().evaluate(() => {
+  let bad = [];
+  for (let i = 0; i < 12; i++) { bad = await overlaps(page); if (!bad.length) return; await page.waitForTimeout(250); }
+  throw new Error(`${size} players: ${bad.join('; ')}`);
+};
+const overlaps = (page) => page.locator('.tb-root, .tb').first().evaluate(() => {
     const out = [], box = (e) => e.getBoundingClientRect(), shown = (e) => e && box(e).width > 0 && getComputedStyle(e).visibility !== 'hidden';
     const hit = (a, b) => { const x = box(a), y = box(b); return Math.min(x.right, y.right) - Math.max(x.left, y.left) > 1 && Math.min(x.bottom, y.bottom) - Math.max(x.top, y.top) > 1; };
     for (const plate of document.querySelectorAll('.tb-plate')) {
@@ -102,8 +109,6 @@ const platesClear = async (page, size) => {
     plates.forEach((a, i) => { for (const b of plates.slice(i + 1)) if (hit(a, b)) out.push('two plates overlap'); });
     return [...new Set(out)];
   });
-  if (bad.length) throw new Error(`${size} players: ${bad.join('; ')}`);
-};
 // A second connection for a player in the browser: for what takes many clicks on screen.
 const line = async (page) => {
   const [token, code] = await page.evaluate(() => [sessionStorage.getItem('mtg.auth'), sessionStorage.getItem('mtg.game')]);
@@ -221,6 +226,16 @@ try {
     await ann.waitForTimeout(600);
     if (await life() !== was) throw new Error(`life is ${await life()}, it was ${was}`);
   });
+  await step('log and chat', async () => {
+    if (await ann.locator('.tb-logbox').isVisible()) throw new Error('the log is open before anyone asked for it');
+    await bob.locator('.tb-logbtn').click();
+    await bob.fill('.tb-chatin', 'good luck'); await bob.keyboard.press('Enter');
+    await ann.locator('.tb-logbtn.unread').click();
+    await ann.locator('.tb-logline.chat', { hasText: 'good luck' }).waitFor();
+    if (SHOTS) await ann.screenshot({ path: path.join(SHOTS, 'log-open.png') });
+    for (const p of [ann, bob]) { await p.locator('.tb-logclose').click(); await p.locator('.tb-logbox').waitFor({ state: 'hidden' }); }
+    if (await ann.locator('.tb-logbtn.unread').count()) throw new Error('still marked unread after reading it');
+  });
   await step('a token, from my own menu', async () => {
     await ann.locator('.tb-plate.mine .tb-portrait').click({ button: 'right' });
     await ann.getByText('Create a token…').click();
@@ -240,7 +255,7 @@ try {
     shown = bob;
     await bob.locator('[aria-label="Table menu"]').click();
     await bob.getByText('Concede', { exact: true }).last().click();
-    await bob.locator('button:visible', { hasText: 'Concede' }).last().click();
+    await bob.locator('.tb-dialog button', { hasText: 'Concede' }).click(); // not the menu's own Concede, still fading out
     await button(bob, 'Next game').waitFor();
     if (await bob.locator('.tb-results button', { hasText: 'Swap decks' }).count()) throw new Error('decks can be swapped in the middle of a match');
     await button(bob, 'Next game').click();

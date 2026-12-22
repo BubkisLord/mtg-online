@@ -137,8 +137,10 @@
 .learn-nudge { display: flex; align-items: center; gap: 14px; margin-top: 20px; padding: 12px 14px 12px 16px; max-width: 560px; border-radius: var(--r-md, 10px); border: 1px solid rgba(232, 205, 143, .28); background: rgba(200, 163, 90, .08); font: 15px/1.4 var(--font-ui, system-ui); color: var(--text-2, #cbbda5); }
 .learn-nudge b { color: var(--text, #ede3d0); }
 .learn-nudge .spacer { flex: 1; }
-.mode-howto { display: block; text-align: center; margin: 14px 0 4px; padding: 9px 14px; border: 1px dashed rgba(232, 205, 143, .3); border-radius: var(--r-md, 10px); text-decoration: none; font: 500 14px/1.3 var(--font-ui, system-ui); }
-.mode-howto:hover { background: rgba(200, 163, 90, .08); }
+.mode-howto { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 10px 16px 0; padding: 10px 14px; border: 1px solid var(--line, rgba(226, 200, 156, .12)); border-radius: var(--r-md, 10px); background: rgba(200, 163, 90, .06); font: 500 13.5px/1.3 var(--font-ui, system-ui); text-align: center; text-decoration: none; transition: background .15s, border-color .15s; }
+.mode-howto.hidden { display: none; }
+.mode-howto::after { content: '›'; font-size: 17px; line-height: .8; opacity: .7; }
+.mode-howto:hover { background: rgba(200, 163, 90, .13); border-color: rgba(232, 205, 143, .4); }
 #wikiBtn kbd { margin-left: 6px; padding: 2px 6px; border-radius: 4px; border: 1px solid var(--line-2, rgba(226, 200, 156, .2)); font: 600 11.5px/1.2 var(--font-ui, system-ui); color: var(--muted, #95876f); }
 .tb-iconbtn.tb-wikibtn svg { width: 60%; height: 60%; }
 

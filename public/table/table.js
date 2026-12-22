@@ -31,7 +31,7 @@ export function mountTable(host, { me, send, preview, onLeave, onReport, setting
   const ctx = {
     root, me, preview: preview || null, state: null, nodes: new Map(), settingsApi: settingsApi || null, settings: readSettings(settingsApi?.getSettings?.()),
     hoverUid: null, hoverPile: null, handHover: null, handGap: null, zoomPid: null, lifePending: new Map(),
-    logOpen: store.get('mtg.table.logOpen', true), seen: { coin: false, lastPhase: null }, dismissed: {},
+    logOpen: store.get('mtg.table.logShown', false), seen: { coin: false, lastPhase: null }, dismissed: {},
     onLeave: onLeave || (() => root.dispatchEvent(new CustomEvent('table:leave', { bubbles: true }))),
   };
   ctx.send = (action) => { try { send?.(action); } catch (e) { console.error(e); } };
@@ -56,7 +56,7 @@ export function mountTable(host, { me, send, preview, onLeave, onReport, setting
     over: h('div.tb-overlays'),
   };
   el.log = h('section.tb-logbox', {},
-    h('button.tb-loghead', { type: 'button', dataset: { act: 'toggle-log' } }, h('span.tb-logtitle', { text: 'Log' }), h('span.tb-logticker'), h('span.tb-chev', { html: ICON.chevron })),
+    h('div.tb-loghead', {}, h('span.tb-logtitle', { text: 'Log and chat' }), h('button.tb-logclose', { type: 'button', dataset: { act: 'toggle-log' }, title: 'Hide the log', 'aria-label': 'Hide the log', html: ICON.close })),
     h('div.tb-logbody', {}, h('div.tb-loglist'),
       h('div.tb-emotes', {}, ...[['nice', 'Nice'], ['thinking', 'Thinking'], ['oops', 'Oops'], ['gg', 'Good game']].map(([k, l]) => h('button.tb-emote', { type: 'button', dataset: { act: 'emote', kind: k }, text: l }))),
       h('form.tb-chat', {}, h('input.tb-chatin', { placeholder: 'Say something…', maxlength: '200', 'aria-label': 'Chat' }), h('button.tb-chatsend', { type: 'submit', html: ICON.send, 'aria-label': 'Send' }))));
@@ -72,6 +72,7 @@ export function mountTable(host, { me, send, preview, onLeave, onReport, setting
       h('button.tb-actbtn', { type: 'button', dataset: { act: 'primary' } }, h('span.tb-act-main'), h('span.tb-act-sub'))));
   el.railhead = h('header.tb-railhead', {},
     h('div.tb-tablename', {}, h('span.tb-tn-k', { text: 'Table' }), h('span.tb-tn-code')),
+    h('button.tb-iconbtn.tb-logbtn', { type: 'button', dataset: { act: 'toggle-log' }, title: 'Log and chat', 'aria-label': 'Log and chat', 'aria-expanded': 'false', html: ICON.chat }),
     h('button.tb-iconbtn.tb-wikibtn', { type: 'button', dataset: { wiki: 'search' }, title: `Rules wiki (${/Mac|iPhone|iPad/.test(navigator.platform || '') ? '⌘K' : 'Ctrl+K'})`, 'aria-label': 'Rules wiki', html: ICON.book }),
     h('button.tb-iconbtn', { type: 'button', dataset: { act: 'settings' }, title: 'Settings', 'aria-label': 'Settings', html: ICON.gear }),
     h('button.tb-iconbtn', { type: 'button', dataset: { act: 'table-menu' }, title: 'Menu', 'aria-label': 'Table menu', html: ICON.dots }));
@@ -1485,7 +1486,7 @@ export function mountTable(host, { me, send, preview, onLeave, onReport, setting
   }
 
   // ---------- log & chat ----------
-  let logSeen = 0;
+  let logSeen = null; // how many messages from others you have seen (null: just sat down)
   function renderLog() {
     const st = ctx.state;
     const list = el.log.querySelector('.tb-loglist');
@@ -1507,12 +1508,14 @@ export function mountTable(host, { me, send, preview, onLeave, onReport, setting
       if (atBottom || !ctx.logInit) { list.scrollTop = list.scrollHeight; requestAnimationFrame(() => { list.scrollTop = list.scrollHeight; }); }
       ctx.logInit = true;
     }
-    const last = items.at(-1);
-    el.log.querySelector('.tb-logticker').textContent = last ? (last.type === 'chat' ? `${st.players.find((p) => p.id === last.by)?.name || ''}: ${last.message ?? last.text}` : last.text || '') : '';
+    // shut unless asked for (the button in the rail's header): the space goes to the stack. A dot says someone spoke meanwhile.
     el.log.classList.toggle('open', !!ctx.logOpen);
-    const unseen = items.length - logSeen;
-    if (ctx.logOpen) logSeen = items.length;
-    el.log.classList.toggle('unread', !ctx.logOpen && unseen > 0 && logSeen > 0);
+    const said = items.filter((e) => (e.type === 'chat' || e.type === 'emote') && e.by !== ctx.me).length;
+    if (ctx.logOpen || logSeen == null || said < logSeen) logSeen = said;
+    const btn = el.railhead.querySelector('.tb-logbtn');
+    btn.classList.toggle('on', !!ctx.logOpen);
+    btn.classList.toggle('unread', said > logSeen);
+    btn.setAttribute('aria-expanded', String(!!ctx.logOpen));
   }
   const EMOTE_TEXT = { nice: 'Nice!', thinking: 'Thinking…', oops: 'Oops', gg: 'Good game' };
 
@@ -1679,7 +1682,7 @@ export function mountTable(host, { me, send, preview, onLeave, onReport, setting
       case 'emblem': return openEmblem(t.dataset.pid, Number(t.dataset.i), t);
       case 'player-menu': if (ctx.me && !playerActions(ctx, t.dataset.pid).length) return sayNoHands(ctx); return ctx.me && ui.openMenu(playerActions(ctx, t.dataset.pid), t, { title: st.players.find((p) => p.id === t.dataset.pid)?.name });
       case 'pile': return clickPile(t);
-      case 'toggle-log': { ctx.logOpen = !ctx.logOpen; store.set('mtg.table.logOpen', ctx.logOpen); renderLog(); const l = el.log.querySelector('.tb-loglist'); l.scrollTop = l.scrollHeight; return; }
+      case 'toggle-log': { ctx.logOpen = !ctx.logOpen; store.set('mtg.table.logShown', ctx.logOpen); renderLog(); const l = el.log.querySelector('.tb-loglist'); l.scrollTop = l.scrollHeight; return; }
       case 'emote': return ctx.send({ type: 'emote', kind: t.dataset.kind });
       case 'undo': return takeBack();
       case 'endTurn': return ctx.send({ type: 'endTurn' });

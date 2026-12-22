@@ -427,9 +427,9 @@ export const ARTICLES = [
 
   // ── Using the table ──────────────────────────────────────────────────────────────────────
   { id: 'table layout', title: 'The table screen', kind: 'app', aliases: ['layout', 'screen', 'ui', 'interface', 'where is'],
-    summary: 'You at the bottom, opponents at the top, the stack and log on the right, the turn ladder on the left.',
+    summary: 'You at the bottom, opponents at the top, the stack on the right, the turn ladder on the left.',
     body: [
-      { list: ['**Bottom**: your hand, fanned. Hover to lift a card, drag it to play it.', '**Middle**: the battlefield. Yours below the line, theirs above.', '**Left**: the phase ladder. It shows the turn and step; click a step to set a stop.', '**Right rail**: the log and chat, the stack with its response window, your library, graveyard, exile and command zone, and the main action button.', '**Your plate**: life, poison, mana pool and commander damage. Click to change them.'] },
+      { list: ['**Bottom**: your hand, fanned. Hover to lift a card, drag it to play it.', '**Middle**: the battlefield. Yours below the line, theirs above.', '**Left**: the phase ladder. It shows the turn and step; click a step to set a stop.', '**Right rail**: the stack with its response window, your library, graveyard, exile and command zone, and the main action button. The speech-bubble button at its top opens the log and chat.', '**Your plate**: life, poison, mana pool and commander damage. Click to change them.'] },
       'In free-for-all each opponent gets a strip at the top. Click an empty part of a strip (or its corner button) to zoom in.',
     ],
     related: ['tutorial:app', 'playing cards', 'previews'] },
