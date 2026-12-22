@@ -76,6 +76,20 @@ npm run report -- replay last        # play it again with today's code
 npm run report -- test last my-bug   # make a test of it (test/report-my-bug.test.js)
 ```
 
+## Win rates
+
+Two decks play each other 200 times, bot against bot, taking turns to go first. It prints how often each wins, how sure that
+is, and how the games ended. 1v1 takes under a minute on four cores, Commander several. A result says how the bots do with a deck, not how you would.
+
+```bash
+npm run win-rate                                         # the decks to choose from
+npm run win-rate -- "mono-red aggro" wu-control          # a name or id, or part of one, or a list under decks/
+npm run win-rate -- krenko edgar --games 50 --seed 2     # also --mode 1v1|commander, --level easy|medium|hard, --json
+npm run win-rate -- red-aggro wu-control --game 12       # just game 12 of those, with its log
+```
+
+The same seed gives the same games until the cards, bots or rules change.
+
 ## Layout
 
 | Path | What |
