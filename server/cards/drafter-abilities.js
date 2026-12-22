@@ -14,7 +14,7 @@ const cap = (s) => s[0].toUpperCase() + s.slice(1);
 
 // "~ is equipped", "~ is monstrous", "equipped creature is legendary": the source (or what it's
 // attached to) is something, as a condition ({ ability: { selfIs | attachedIs: qual } }, abilities.js)
-const SELF_IS = { equipped: 'isEquipped', enchanted: 'isEnchanted', monstrous: 'monstrous', attacking: 'attacking', blocking: 'blocking', untapped: 'untapped', tapped: 'tapped', legendary: 'Legendary' };
+const SELF_IS = { equipped: 'isEquipped', enchanted: 'isEnchanted', monstrous: 'monstrous', renowned: 'renowned', attacking: 'attacking', blocking: 'blocking', untapped: 'untapped', tapped: 'tapped', legendary: 'Legendary' };
 
 // More conditions than drafter.js conditionOf knows: "you have 30 or more life", "you've cast a
 // creature spell this turn", "you have at least 7 life more than your starting life total".
@@ -33,7 +33,7 @@ function abilityCondition0(s) {
   if (/^an opponent controls more lands than you$/.test(s)) return { ability: { opponentMoreLands: true } }; // Gift of Estates
   if ((m = /^you have at least (\d+) life more than your starting life total$/.exec(s))) return { ability: { lifeAboveStart: Number(m[1]) } };
   if (/^you've cast a creature spell this turn$/.test(s)) return { ability: { castCreature: true } };
-  if ((m = /^(?:~|it|this (?:creature|artifact|enchantment|land|permanent|Vehicle)) is (equipped|enchanted|monstrous|attacking|blocking|untapped|tapped)$/.exec(s))) return { ability: { selfIs: SELF_IS[m[1]] } };
+  if ((m = /^(?:~|it|this (?:creature|artifact|enchantment|land|permanent|Vehicle)) is (equipped|enchanted|monstrous|renowned|attacking|blocking|untapped|tapped)$/.exec(s))) return { ability: { selfIs: SELF_IS[m[1]] } };
   if ((m = /^~ has (\w+) or more ([a-z]+) counters on it$/.exec(s)) && num(m[1])) return { selfCounters: { kind: m[2], n: num(m[1]) } };
   if ((m = /^there are (\w+) or more card types among cards in your graveyard$/.exec(s)) && num(m[1])) return { ability: { graveyardTypes: num(m[1]) } };
   if (/^it's your upkeep$/.test(s)) return { ability: { yourStep: 'upkeep' } };

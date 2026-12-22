@@ -16,7 +16,7 @@ export const stripReminder = (line) => line.replace(/\s*\([^)]*\)/g, '').trim();
 // Commander deckbuilding keywords (Partner, Partner—Character select, Partner with X, Friends forever,
 // Choose a Background, Doctor's companion): checked when the deck is built (decks/format.js), nothing in play
 const DECKBUILDING = /^(?:If this card is in your opening hand, you may begin the game with it on the battlefield\.|Partner(?:—[A-Za-z' -]+| with [^(]+?)?|Friends forever|Choose a Background|Doctor's companion|A deck can have any number of cards named [^.]+\.|A deck can have up to (?:seven|nine) cards named [^.]+\.)$/;
-export const KEYWORD_LINE = (line) => DECKBUILDING.test(stripReminder(line).trim()) || stripReminder(line).replace(/^Affinity for (?:[A-Z][a-z]+s|tokens)$/, 'Affinity for artifacts').replace(/^Ward—(?:\{[^}]+\})*(?:,? ?Pay \d+ life)?\.?$/, 'Ward').replace(/^Suspend \d+—(?:\{[^}]+\})+$/, 'Suspend').replace(/\b[Pp]rotection from (?:the )?[A-Za-z]+(?: and from (?:the )?[A-Za-z]+)*(?: and [A-Za-z]+)?/g, 'Protection').split(/,\s*/).every((w) => { const k = KEYWORDS[w.replace(/\s*(\{[^}]+\})+$/, '').replace(/ \d+$/, '').toLowerCase()]; return !!k && (!k.alt || ['foretell', 'flashback', 'retrace', 'madness'].includes(k.glossary)) && !k.activated && k.rules !== 'condition'; }); // foretell and flashback: wholly the engine's (keywords.js)
+export const KEYWORD_LINE = (line) => DECKBUILDING.test(stripReminder(line).trim()) || stripReminder(line).replace(/^Affinity for (?:[A-Z][a-z]+s|tokens)$/, 'Affinity for artifacts').replace(/^Ward—(?:\{[^}]+\})*(?:,? ?Pay \d+ life)?\.?$/, 'Ward').replace(/^Suspend \d+—(?:\{[^}]+\})+$/, 'Suspend').replace(/^Reinforce \d+—(?:\{[^}]+\})+$/, 'Reinforce').replace(/\b[Pp]rotection from (?:the )?[A-Za-z]+(?: and from (?:the )?[A-Za-z]+)*(?: and [A-Za-z]+)?/g, 'Protection').split(/,\s*/).every((w) => { const k = KEYWORDS[w.replace(/\s*(\{[^}]+\})+$/, '').replace(/ \d+$/, '').toLowerCase()]; return !!k && (!k.alt || ['foretell', 'flashback', 'retrace', 'madness', 'dash', 'morph', 'spectacle', 'harmonize', 'web-slinging'].includes(k.glossary)) && (!k.activated || k.glossary === 'outlast') && k.rules !== 'condition'; }); // foretell and flashback: wholly the engine's (keywords.js)
 // A mana ability the engine taps for (mana.js), with pain damage or "only with N lands" riders.
 export const MANA_LINE = (line) => {
   const l = stripReminder(line);
@@ -507,6 +507,7 @@ function sentence0(s, ctx = {}) {
   // "You take the initiative." (dungeons.js: you venture into Undercity)
   if (/^you take the initiative$/i.test(s)) return { effects: [{ initiative: true }] };
   // "Monstrosity 3." (If this creature isn't monstrous, put three +1/+1 counters on it and it becomes monstrous.)
+  if ((m = /^adapt (\d+|X)$/i.exec(s))) return { effects: [{ adapt: m[1] === 'X' ? 'X' : Number(m[1]) }] };
   if ((m = /^monstrosity (\d+|X)$/i.exec(s))) return { effects: [{ monstrosity: m[1] === 'X' ? 'X' : Number(m[1]) }] };
   if (/^proliferate$/i.test(s)) return { effects: [{ proliferate: 1 }] };
   if ((m = /^proliferate (twice|three times)$/i.exec(s))) return { effects: [{ proliferate: m[1] === 'twice' ? 2 : 3 }] };
@@ -1731,7 +1732,7 @@ function draftScriptX(card) {
     head = head.replace(selfWords, '~');
     const m = TRIGGER.exec(head.replace(/, choose (?:one|one or both) —$/, ', X'));
     const ons = m && triggerOn(m[1]);
-    if (!ons || bullets.length < 2) continue;
+    if (!ons || bullets.length < 2 || !/^X$/.test(m[2])) continue; // words before "choose one" would be lost (Gerrard and Hanna)
     const self = ons.every((o) => !o.who) ? 'self' : 'eventObject';
     const modes = bullets.map((b0) => {
       const b = b0.replace(/^[A-Z][^—.]{0,40} — /, '');

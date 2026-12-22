@@ -215,6 +215,20 @@ export const KEYWORDS = {
   // (embalm) or a black 4/4 (eternalize), with no mana cost (effects.js graveyardCopy). Sorcery speed.
   embalm: { glossary: 'embalm', rules: 'activated', fromGraveyard: (text) => zombieCopy(text, 'Embalm', { colors: ['W'] }, "a token copy that's white and a Zombie") },
   eternalize: { glossary: 'eternalize', rules: 'activated', fromGraveyard: (text) => zombieCopy(text, 'Eternalize', { colors: ['B'], pt: [4, 4] }, "a token copy that's a 4/4 black Zombie") },
+  // Renown N, once: combat damage to a player puts N +1/+1 counters on it (effects-decks.js renown)
+  renown: { glossary: 'renown', rules: 'trigger', triggers: [{ on: 'combatDamagePlayer', n: true, if: { ability: { not: { ability: { selfIs: 'renowned' } } } }, text: 'Renown: it isn\'t renowned yet, so it gets N +1/+1 counters and becomes renowned.', do: [{ renown: '$N' }] }] },
+  // Bloodthirst N and modular N: +1/+1 counters it enters with (zones.js reads the number)
+  bloodthirst: { glossary: 'bloodthirst', rules: 'static' },
+  modular: { glossary: 'modular', rules: 'trigger', dies: [{ on: 'dies', if: 'hadPlusCounters', target: 'creature.artifact', upTo: 1, text: 'Modular: you may put its +1/+1 counters on target artifact creature.', do: [{ modular: true }] }] },
+  // Training: attacks beside a creature with greater power
+  training: { glossary: 'training', rules: 'trigger', triggers: [{ on: 'attacks', if: { attacksWithGreater: true }, text: 'Training: it attacked with a creature with greater power, so it gets a +1/+1 counter.', do: [{ addCounter: 1, to: 'self' }] }] },
+  outlast: { glossary: 'outlast', rules: 'activated', activated: (text) => { const m = /^Outlast ((?:\{[^}]+\})+)/m.exec(text || ''); return m ? { cost: `${m[1]}, {T}`, speed: 'sorcery', text: `Outlast ${m[1]}: tap it to put a +1/+1 counter on it.`, do: [{ addCounter: 1, to: 'self' }] } : null; } },
+  soulshift: { glossary: 'soulshift', rules: 'trigger', dies: [{ on: 'dies', n: true, target: 'card.Spirit.yourGraveyard.mvLe$N', upTo: 1, text: 'Soulshift: you may return target Spirit card with mana value N or less from your graveyard to your hand.', do: [{ toHand: true }] }] },
+  // Reinforce N—{cost}: discard it for N +1/+1 counters on a creature. Scavenge {cost}: the same from the graveyard, for its power
+  reinforce: { glossary: 'reinforce', rules: 'activated', fromHand: (text) => { const m = /^Reinforce (\d+)—((?:\{[^}]+\})+)/m.exec(text || ''); return m ? { cost: `${m[2]}, discard`, from: 'hand', target: 'creature', text: `Reinforce ${m[1]}—${m[2]}: discard it to put ${m[1] === '1' ? 'a +1/+1 counter' : `${m[1]} +1/+1 counters`} on target creature.`, do: [{ addCounter: Number(m[1]) }] } : null; } },
+  scavenge: { glossary: 'scavenge', rules: 'activated', fromGraveyard: (text, face) => { const m = /^Scavenge ((?:\{[^}]+\})+)/m.exec(text || ''), n = Number(face?.pt?.[0]); return m && n >= 0 ? { cost: `${m[1]}, exile`, from: 'graveyard', speed: 'sorcery', target: 'creature', text: `Scavenge ${m[1]}: exile it to put ${n} +1/+1 counter${n === 1 ? '' : 's'} on target creature.`, do: [{ addCounter: n }] } : null; } },
+  ingest: { glossary: 'ingest', rules: 'trigger', triggers: [{ on: 'combatDamagePlayer', text: 'Ingest: that player exiles the top card of their library.', do: [{ ingest: true }] }] },
+  rampage: { glossary: 'rampage', rules: 'trigger', triggers: [{ on: 'becomesBlocked', n: true, text: 'Rampage: +N/+N until end of turn for each creature blocking it beyond the first.', do: [{ rampage: '$N' }] }] },
   morbid: { glossary: 'morbid', rules: 'condition' },
   landfall: { glossary: 'landfall', rules: 'condition' },
   scry: { glossary: 'scry', rules: 'action' },

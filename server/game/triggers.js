@@ -71,7 +71,7 @@ function triggersOfObj(game, o) {
 function withKeywordN(t, text, k) {
   if (!t.n) return t;
   const n = Number(new RegExp(`^${k} (\\d+)`, 'mi').exec(text || '')?.[1] || 1);
-  return JSON.parse(JSON.stringify(t).replaceAll('"$N"', String(n)));
+  return JSON.parse(JSON.stringify(t).replaceAll('"$N"', String(n)).replaceAll('$N', String(n)));
 }
 function triggersOfCard(game, cardRef, face = 0) {
   const card = game.card(cardRef);
@@ -569,6 +569,7 @@ export function checkIf(game, cond, ctx) {
   if (cond === 'exiledThisTurn') return !!game.turn?.exiled; // Ashiok, Wicked Manipulator's Nightmares
   if (cond === 'crime' || cond === 'noCrime') return !!game.turn?.crimes?.[ctx.controller] === (cond === 'crime'); // "if you've committed a crime this turn" (Oko, the Ringleader)
   if (cond === 'selfUntapped') return game.objects.get(ctx.source)?.tapped === false; // "When this land enters untapped
+  if (cond === 'hadPlusCounters') return ctx.event?.counters?.['+1/+1'] > 0;
   if (cond === 'noPlusCounters') return !(ctx.event?.counters?.['+1/+1'] > 0);
   if (cond === 'noMinusCounters') return !(ctx.event?.counters?.['-1/-1'] > 0);
   // Coven: three or more creatures you control with different powers
@@ -641,6 +642,7 @@ function checkObjectIf(game, c, ctx) {
   // "Whenever you attack with this creature and/or your commander" (Ainok Strike Leader)
   if (c.attackWithSelfOrCommander) return (ctx.event?.uids || []).some((u) => u === ctx.source || (game.objects.get(u)?.isCommander && game.objects.get(u)?.controller === me));
   if (c.webSlung) return !!game.objects.get(ctx.source)?.webSlung; // "if they were cast using web-slinging"
+  if (c.attacksWithGreater) { const o = game.objects.get(ctx.source), n = o ? characteristics(game, o).power || 0 : 0; return !!o && game.zones.battlefield.some((u) => { const x = game.objects.get(u); return u !== o.uid && x.attacking && x.controller === o.controller && (characteristics(game, x).power || 0) > n; }); } // training
   if (c.attackedAlone) return game.zones.battlefield.filter((u) => { const o = game.objects.get(u); return o.attacking && o.controller === me; }).length === 1; // "attacks alone"
   if (c.totalPower != null) return game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => o.controller === me && characteristics(game, o).creature).reduce((n, o) => n + Math.max(0, characteristics(game, o).power || 0), 0) >= c.totalPower;
   if (c.opponentDealt != null) return game.players.some((p) => p.id !== me && (p.damageThisTurn || 0) >= c.opponentDealt);
@@ -709,7 +711,7 @@ export function putAbility(game, { source, card, controller, def, event = null, 
   noteCrime(game, controller, targets);
   return o;
 }
-const slimEvent = (ev) => { if (!ev) return null; const { type, player, uid, oldUid, newUid, pid, controller, defender, defenderPerm, spell, subject, n } = ev; return { type, player: player ?? defender ?? pid ?? null, uid: uid ?? newUid ?? oldUid ?? null, controller: controller ?? pid ?? null, spell: spell ?? null, subject: subject ?? null, n: n ?? null, ...(defenderPerm && { defenderPerm }), ...(ev.snap && { snap: ev.snap }), ...(ev.blocker && { blocker: ev.blocker }), ...(defender && { defender }), ...(ev.votes && { votes: ev.votes }), ...(ev.uids && { uids: ev.uids }), ...(ev.by && { by: ev.by }), ...(ev.stackUid && { stackUid: ev.stackUid }), ...(ev.card && { card: ev.card, face: ev.face || 0 }), ...(ev.from && { from: ev.from }), ...(ev.round != null && { round: ev.round }), ...(ev.perm && { perm: ev.perm }) }; };
+const slimEvent = (ev) => { if (!ev) return null; const { type, player, uid, oldUid, newUid, pid, controller, defender, defenderPerm, spell, subject, n } = ev; return { type, player: player ?? defender ?? pid ?? null, uid: uid ?? newUid ?? oldUid ?? null, controller: controller ?? pid ?? null, spell: spell ?? null, subject: subject ?? null, n: n ?? null, ...(defenderPerm && { defenderPerm }), ...(ev.snap && { snap: ev.snap }), ...(ev.counters?.['+1/+1'] && { counters: { '+1/+1': ev.counters['+1/+1'] } }), ...(ev.blocker && { blocker: ev.blocker }), ...(defender && { defender }), ...(ev.votes && { votes: ev.votes }), ...(ev.uids && { uids: ev.uids }), ...(ev.by && { by: ev.by }), ...(ev.stackUid && { stackUid: ev.stackUid }), ...(ev.card && { card: ev.card, face: ev.face || 0 }), ...(ev.from && { from: ev.from }), ...(ev.round != null && { round: ev.round }), ...(ev.perm && { perm: ev.perm }) }; };
 
 // One trigger: straight onto the stack, or a choice first. Returns false when it waits on a choice.
 function place(game, t) {
@@ -983,7 +985,7 @@ export function activatedOf(game, o) {
     const out = [];
     const from = o.zone === 'hand' ? 'fromHand' : 'fromGraveyard'; // cycling; encore
     const cycled = from === 'fromHand' ? scriptOf(game, o)?.cycled : null; // "When you cycle this card, …"
-    for (const k of f.keywords.map((w) => w.toLowerCase())) { const make = KEYWORDS[k]?.[from]; const def = make && make(f.text); if (def) out.push(cycled && /cycling$/.test(k) ? { ...def, ...(cycled.target && { target: cycled.target, upTo: cycled.upTo }), text: `${def.text} ${cycled.text}`, do: [...def.do, ...cycled.do] } : def); }
+    for (const k of f.keywords.map((w) => w.toLowerCase())) { const make = KEYWORDS[k]?.[from]; const def = make && make(f.text, f); if (def) out.push(cycled && /cycling$/.test(k) ? { ...def, ...(cycled.target && { target: cycled.target, upTo: cycled.upTo }), text: `${def.text} ${cycled.text}`, do: [...def.do, ...cycled.do] } : def); }
     // A script's own abilities that work from the graveyard (Reassembling Skeleton) or hand.
     for (const def of scriptOf(game, o)?.activated || []) if (def.from === o.zone) out.push(def);
     return out.map((def, index) => ({ index, def, text: def.text || costLabel(def.cost) }));

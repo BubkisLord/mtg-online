@@ -176,6 +176,39 @@ export const DECK_EFFECTS = {
     if (!(n > 0)) return null;
     return EFFECTS.createToken(game, ctx, { ...WARRIOR, n, tapped: true, attacking: true, attackingPlayer: sub.attacking, sacrificeAtEnd: true }, {});
   },
+  // Renown N, Adapt N: +1/+1 counters, once (renown) or while it has none (adapt)
+  renown(game, ctx, n) {
+    const o = game.objects.get(ctx.source);
+    if (!o || o.zone !== 'battlefield' || o.renowned) return null;
+    o.renowned = true;
+    const put = putCounters(game, o, '+1/+1', n, ctx.controller);
+    return `${game.cardName(o)} became renowned with ${put} +1/+1 counter${put === 1 ? '' : 's'}`;
+  },
+  adapt(game, ctx, v) {
+    const o = game.objects.get(ctx.source), n = v === 'X' ? game.objects.get(ctx.stackUid)?.x ?? ctx.x ?? 0 : v;
+    if (!o || o.zone !== 'battlefield') return null;
+    if (o.counters?.['+1/+1'] > 0) return `${game.cardName(o)} already has a +1/+1 counter, so it doesn't adapt`;
+    const put = putCounters(game, o, '+1/+1', n, ctx.controller);
+    return `${game.cardName(o)} adapted: ${put} +1/+1 counter${put === 1 ? '' : 's'}`;
+  },
+  // Modular: the counters it had as it died, on the target
+  modular(game, ctx) {
+    const o = game.objects.get(ctx.targets?.[0]), n = ctx.event?.counters?.['+1/+1'] || 0;
+    if (!o || o.zone !== 'battlefield' || !n) return null;
+    const put = putCounters(game, o, '+1/+1', n, ctx.controller);
+    return `${game.cardName(o)} got ${put} +1/+1 counter${put === 1 ? '' : 's'} (modular)`;
+  },
+  ingest(game, ctx) {
+    const pid = ctx.event?.player, top = pid && zoneList(game, 'library', pid)[0];
+    if (!top) return null;
+    const name = game.cardName(game.objects.get(top));
+    moveObject(game, game.objects.get(top), 'exile', { by: null, quiet: true });
+    return `${game.playerName(pid)} exiled ${name}`;
+  },
+  rampage(game, ctx, n) {
+    const o = game.objects.get(ctx.source), more = Math.max(0, game.zones.battlefield.filter((u) => game.objects.get(u).blocking === o?.uid).length - 1);
+    return o && more ? EFFECTS.pump(game, ctx, [n * more, n * more], { to: 'self' }) : null;
+  },
   // Fabricate N: "put N +1/+1 counters on it or create N 1/1 colorless Servo artifact creature tokens"
   fabricate(game, ctx, v) {
     const me = game.objects.get(ctx.source);
