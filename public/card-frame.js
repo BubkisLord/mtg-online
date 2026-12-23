@@ -210,19 +210,34 @@ const KW_ICONS = {
   indestructible: 'M12 1l10 8-10 14L2 9zm0 4.2L6.4 9.4 12 17.3l5.6-7.9z',
   defender: 'M2 4h20v5H2zm0 6h9v5H2zm11 0h9v5h-9zM2 16h20v5H2z',
   flash: 'M12 1l2.6 7.4H22l-6 4.6 2.3 7.6L12 16l-6.3 4.6L8 13 2 8.4h7.4z',
+  protection: 'M12 1l10 4v6c0 6-4.3 10.3-10 12C6.3 21.3 2 17 2 11V5zM10.6 6.5v4.1H6.5v2.8h4.1v4.1h2.8v-4.1h4.1v-2.8h-4.1V6.5z',
+  shroud: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 3a7 7 0 0 1 5.6 11.2L7.8 6.4A7 7 0 0 1 12 5zM6.4 7.8l9.8 9.8A7 7 0 0 1 6.4 7.8z',
+  prowess: 'M12 1.5l2.2 5.6 5.8-1.6-3.3 5 4.8 3.4-6 .5.6 6-4.1-4.4-4.1 4.4.6-6-6-.5 4.8-3.4-3.3-5 5.8 1.6z',
+  infect: 'M12 2s7 8 7 13a7 7 0 0 1-14 0c0-5 7-13 7-13zm-3 12.5a1.6 1.6 0 1 0 3.2 0 1.6 1.6 0 1 0-3.2 0zm3.6-3.2a1.1 1.1 0 1 0 2.2 0 1.1 1.1 0 1 0-2.2 0z',
+  toxic: 'M12 2s7 8 7 13a7 7 0 0 1-14 0c0-5 7-13 7-13zm-3 12.5a1.6 1.6 0 1 0 3.2 0 1.6 1.6 0 1 0-3.2 0z',
+  landwalk: 'M7 2.5c2 0 3 2 3 4.5S9 11.5 7 11.5 4 9.5 4 7s1-4.5 3-4.5zM5 13h4.5v2.5a2.2 2.2 0 0 1-4.5 0zm12-5.5c2 0 3 2 3 4.5s-1 4.5-3 4.5-3-2-3-4.5 1-4.5 3-4.5zM14.8 18h4.5v2.5a2.2 2.2 0 0 1-4.5 0z',
 };
-const KW_ORDER = ['flying', 'first strike', 'double strike', 'deathtouch', 'lifelink', 'trample', 'vigilance', 'haste', 'menace', 'reach', 'hexproof', 'ward', 'indestructible', 'defender', 'flash'];
+const KW_ORDER = ['flying', 'first strike', 'double strike', 'deathtouch', 'lifelink', 'trample', 'vigilance', 'haste', 'menace', 'reach', 'hexproof', 'shroud', 'ward', 'protection', 'indestructible', 'infect', 'toxic', 'prowess', 'landwalk', 'defender', 'flash'];
+// which icon a keyword wears ("Swampwalk" walks like any landwalk; "protection from red" is protection)
+export const kwIconKey = (k) => { const s = String(k).toLowerCase(); return /walk$/.test(s) ? 'landwalk' : /^protection\b/.test(s) ? 'protection' : /^toxic\b/.test(s) ? 'toxic' : /^ward\b/.test(s) ? 'ward' : s; };
 function kwRowHTML(card, f) {
-  const have = new Set([...(card.keywords || [])].map((k) => k.toLowerCase()));
+  // keyword (as the card words it) by icon: "Swampwalk" under landwalk
+  const byIcon = new Map();
+  for (const k of card.keywords || []) { const key = kwIconKey(k); if (KW_ICONS[key] && !byIcon.has(key)) byIcon.set(key, String(k).toLowerCase()); }
   // the face's own text decides on double-faced cards
   const text = (f.text || '').toLowerCase();
   // keywords it gained on the battlefield (card.grantedKeywords, from the table) come first and glow
-  const gained = new Set((card.grantedKeywords || []).map((k) => String(k).toLowerCase()));
-  const list = KW_ORDER.filter((k) => have.has(k) && (f.face == null || card.liveKeywords || new RegExp(`\\b${k}\\b`).test(text)))
-    .filter((k) => !(k === 'first strike' && have.has('double strike')))
-    .sort((x, y) => gained.has(y) - gained.has(x)).slice(0, f.pt || f.loyalty != null || f.defense != null ? 3 : 4);
-  if (!list.length) return '';
-  return `<div class="cf-kwrow">${list.map((k) => `<span class="kwi${gained.has(k) ? ' gained' : ''}" data-kw="${esc(k)}" title="${esc(k[0].toUpperCase() + k.slice(1))}${gained.has(k) ? ' (gained)' : ''}"><svg viewBox="0 0 24 24"><path d="${KW_ICONS[k]}" fill-rule="evenodd"/></svg></span>`).join('')}</div>`;
+  const gained = new Set((card.grantedKeywords || []).map((k) => kwIconKey(k)));
+  const all = KW_ORDER.filter((k) => byIcon.has(k) && (f.face == null || card.liveKeywords || new RegExp(`\\b${byIcon.get(k)}\\b`).test(text)))
+    .filter((k) => !(k === 'first strike' && byIcon.has('double strike')))
+    .sort((x, y) => gained.has(y) - gained.has(x));
+  if (!all.length) return '';
+  // room for 3 beside a P/T box (4 without); past that, a "+N" that names the rest
+  const room = f.pt || f.loyalty != null || f.defense != null ? 3 : 4;
+  const list = all.length > room ? all.slice(0, room - 1) : all;
+  const rest = all.slice(list.length);
+  const name = (k) => { const w = byIcon.get(k); return w[0].toUpperCase() + w.slice(1); };
+  return `<div class="cf-kwrow">${list.map((k) => `<span class="kwi${gained.has(k) ? ' gained' : ''}" data-kw="${esc(byIcon.get(k))}" title="${esc(name(k))}${gained.has(k) ? ' (gained)' : ''}"><svg viewBox="0 0 24 24"><path d="${KW_ICONS[k]}" fill-rule="evenodd"/></svg></span>`).join('')}${rest.length ? `<span class="kwi kwi-more${rest.some((k) => gained.has(k)) ? ' gained' : ''}" data-kw-more="${esc(rest.map((k) => byIcon.get(k)).join('|'))}" title="${esc(`Also: ${rest.map(name).join(', ')}`)}">+${rest.length}</span>` : ''}</div>`;
 }
 
 // Double-faced indicator in the title bar: sun on the front, moon on the back.

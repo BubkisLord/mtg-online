@@ -999,6 +999,8 @@ Simplifications, for now: attack triggers resolve before blockers are declared (
 - [x] In its right-click preview: "Now 8/8 · flying (gained)" and an Effects list, one row per effect, the source a link that opens that card, keywords linked to the glossary.
 - [x] Emblems: a gold medallion chip per emblem on the player's plate, named for the card that made it (×2 for two the same; dashed for an effect that only lasts a while); click it to read the emblem as a card with its source's art. When a player gets one it shows large with its text, then flies to their plate.
 - [x] An ability gained or lost on the battlefield floats off the card (+Flying, −Hexproof) and the new icon pops.
+- [x] Keyword explanations (23 Dec 2026): hovering a card on the table shows, beside it, the effects on it now and a reminder box for each of its keywords (its glossary line; gained ones marked), the way a card game explains keywords on hover. Right-click a keyword icon on a battlefield card to open that keyword's glossary panel; its tooltip says where a gained one came from.
+- [x] More keyword icons on compact cards: shroud, protection, infect, toxic, prowess and landwalk (any *walk). When a card has more keywords than the row has room for, the last slot is a "+N" that names the rest.
 
 *Checks, partners and matches (22 Dec 2026)*
 

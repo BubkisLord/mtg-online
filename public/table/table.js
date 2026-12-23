@@ -173,8 +173,18 @@ export function mountTable(host, { me, send, preview, onLeave, onReport, onRepla
   let fbPrev = null, fbTimer = null;
   function hideFallbackPreview() { clearTimeout(fbTimer); fbPrev?.remove(); fbPrev = null; }
   function upgradeHover(node) {
-    if (!node._pv && node._getCard && ctx.preview?.attachHoverPreview) { node._pv = true; ctx.preview.attachHoverPreview(node, node._getCard); }
+    if (!node._pv && node._getCard && ctx.preview?.attachHoverPreview) { node._pv = true; ctx.preview.attachHoverPreview(node, node._getCard, { extra: () => liveInfo(node.dataset.uid) }); }
   }
+  // what a permanent is now, for its previews: live P/T and abilities, and every effect on it
+  function liveInfo(uid) {
+    const obj = ctx.state?.objects?.[uid];
+    const card = obj && cardOf(ctx.state, obj);
+    if (!card || (obj.faceDown && obj.controller !== ctx.me)) return { keywords: false };
+    const onBf = ctx.state.zones?.battlefield?.includes(uid) && !obj.faceDown;
+    if (!onBf || !obj.live) return {};
+    return { effects: obj.effects || [], now: { power: obj.live.power, toughness: obj.live.toughness, printed: printedPT(card, obj.face || 0), keywords: obj.live.keywords || [], gained: gainedKeywords(card, obj) } };
+  }
+  ctx.liveInfo = liveInfo;
   function hoverPreview(node, getCard) {
     node._getCard = getCard;
     upgradeHover(node);
@@ -211,9 +221,8 @@ export function mountTable(host, { me, send, preview, onLeave, onReport, onRepla
       // a permanent's preview shows its loyalty now, in the shield
       const live = shown && obj.counters?.loyalty != null && ctx.state.zones?.battlefield?.includes(uid) ? { ...shown, loyalty: obj.counters.loyalty } : shown;
       // and what it is now: live P/T and abilities, and every effect on it with where it came from
-      const onBf = ctx.state.zones?.battlefield?.includes(uid) && !obj.faceDown;
-      const now = onBf && obj.live ? { power: obj.live.power, toughness: obj.live.toughness, printed: printedPT(shown, obj.face || 0), keywords: obj.live.keywords || [], gained: gainedKeywords(shown, obj) } : null;
-      ctx.preview.openPreview(live, { anchor, face: obj.face || 0, actions, effects: onBf ? obj.effects : null, now });
+      const info = liveInfo(uid);
+      ctx.preview.openPreview(live, { anchor, face: obj.face || 0, actions, effects: info.effects || null, now: info.now || null });
       return;
     }
     if (!actions.length && !shown) return;
@@ -233,7 +242,13 @@ export function mountTable(host, { me, send, preview, onLeave, onReport, onRepla
       n.addEventListener('pointerleave', () => { if (ctx.hoverUid === uid) ctx.hoverUid = null; if (n.dataset.zone === 'hand') setHandHover(null, uid); else if (n._group) setPileHover(null, n._group); });
       n.addEventListener('click', (e) => { if (e.button === 0) clickNode(uid, n, e); });
       n.addEventListener('dblclick', (e) => { if (n.dataset.zone === 'hand' && ctx.me) playFromHand(ctx, uid, { manual: e.shiftKey }); });
-      n.addEventListener('contextmenu', (e) => { e.preventDefault(); openCardMenu(uid, n.querySelector('.tb-face') || n); });
+      n.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        // right-click a keyword icon on the card: what that keyword means (the glossary), not the card menu
+        const kw = e.target.closest?.('.kwi[data-kw], .kwi[data-kw-more]');
+        if (kw && ctx.preview?.openGlossary) { e.stopPropagation(); ctx.preview.openGlossary(kw.dataset.kw || kw.dataset.kwMore.split('|')[0], { anchor: kw }); return; }
+        openCardMenu(uid, n.querySelector('.tb-face') || n);
+      });
       drag.bind(n, () => {
         const o = ctx.state.objects[uid];
         if (!o || !ctx.me) return null;

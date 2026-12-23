@@ -116,6 +116,19 @@ export function fillObjNode(ctx, el, obj, size, { showOwnFaceDown = true } = {})
     const plate = ptHtml ? `<span>${ptHtml}</span>` : '';
     if (ptEl._html !== plate) { ptEl.innerHTML = plate; ptEl._html = plate; }
   }
+  // keyword icons: say where a gained one came from; right-click one for what it means (table.js)
+  const kwis = el.querySelectorAll('.tb-face .kwi[data-kw]');
+  if (kwis.length) {
+    const fxKey = JSON.stringify(obj.effects || []);
+    if (el._kwFx !== fxKey || el._kwSig !== el._sig) {
+      el._kwFx = fxKey; el._kwSig = el._sig;
+      for (const k of kwis) {
+        const kw = k.dataset.kw;
+        const why = (obj.effects || []).filter((e) => e.kind === 'keyword' && e.keyword === kw).map((e) => `${e.from ? `from ${e.from}` : 'gained'}${e.until ? `, until ${e.until}` : ''}`);
+        k.title = `${kw[0].toUpperCase()}${kw.slice(1)}${why.length ? ` (${why.join('; ')})` : k.classList.contains('gained') ? ' (gained)' : ''}\nRight-click: what it means`;
+      }
+    }
+  }
   // small flags: note, revealed, temporary keywords
   const flags = el.querySelector('.tb-flags');
   let fh = '';
