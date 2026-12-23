@@ -652,6 +652,7 @@ export const EFFECTS = {
     game.lastRoll = { pid: ctx.controller, result };
     const who = game.playerName(ctx.controller);
     game.emit('roll', { pid: ctx.controller, sides: n, results: [result], add: 0, text: `${who} rolled a d${n} for ${ctx.name}: ${result}.` }, { by: null, manual: false });
+    record(game, { type: 'dieRolled', pid: ctx.controller, sides: n, natural: result }); // "Whenever you roll a die's highest natural result" (effects-lanec.js)
     return `rolled ${result}`;
   },
   transformSelf(game, ctx) {

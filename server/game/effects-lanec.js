@@ -4,6 +4,11 @@ import { moveObject, zoneList } from './zones.js';
 import { shuffle } from './util.js';
 import { characteristics } from './layers.js';
 import { putCounters } from './counters.js';
+import { copyFor, retarget } from './demonstrate.js';
+import { countOf, matches, manaValueOf } from './targets-filter.js';
+import { record } from './triggers.js';
+import { rand } from './util.js';
+import { EFFECTS } from './effects.js';
 
 const picks = (ctx) => [...new Set([].concat(ctx.answer ?? []))];
 const opt = (game, u) => ({ value: u, label: game.cardName(game.objects.get(u)), card: game.objects.get(u).card });
@@ -14,7 +19,139 @@ const toBottom = (game, pid, uids) => {
   for (const u of shuffle([...uids])) { const i = lib.indexOf(u); if (i >= 0) { lib.splice(i, 1); lib.push(u); } }
 };
 
+// "Whenever you roll a die's highest natural result" (Netherese Puzzle-Ward): rollDie records 'dieRolled' (effects.js)
+export function laneCTriggers(game, ev, { each }) {
+  if (ev.type === 'dieRolled' && ev.natural === ev.sides) each('youRollMax', (x) => x.controller === ev.pid);
+  // "Whenever equipped creature deals combat damage" (Holy Avenger, Sword of Hours): combat.js records how much (n)
+  if (ev.type === 'combatDamageDealt') each('attachedDealsCombatDamage', (x) => x.attachedTo === ev.uid);
+}
+const roll = (game, ctx, sides) => { const r = 1 + Math.floor(rand() * sides); record(game, { type: 'dieRolled', pid: ctx.controller, sides, natural: r }); return r; };
+
 export function laneCEffects() { return {
+  // Gryff's Boon: "Return this card from your graveyard to the battlefield attached to target creature." { returnAttachedTo: true }
+  returnAttachedTo(game, ctx) {
+    const me = game.objects.get(ctx.source), t = game.objects.get(ctx.targets?.[0]);
+    if (!me || me.zone !== 'graveyard' || !t || t.zone !== 'battlefield') return null;
+    const o = moveObject(game, me, 'battlefield', { by: ctx.controller, quiet: true, controller: ctx.controller }).obj;
+    if (o) o.attachedTo = t.uid;
+    return `${game.cardName(o || me)} returned attached to ${game.cardName(t)}`;
+  },
+  // Holy Avenger: "you may put an Aura card from your hand onto the battlefield attached to it." { auraFromHandOnto: true }
+  auraFromHandOnto(game, ctx) {
+    const me = ctx.controller, host = game.objects.get(ctx.event?.uid);
+    if (!host || host.zone !== 'battlefield') return null;
+    const auras = zoneList(game, 'hand', me).filter((u) => /\bAura\b/.test(game.card(game.objects.get(u)?.card)?.type || ''));
+    if (!auras.length) return 'no Aura card in hand';
+    if (!ctx.answer) return wait(me, `${ctx.name}: put which Aura onto ${game.cardName(host)}?`, [...auras.map((u) => opt(game, u)), { value: 'none', label: 'None' }], 1, 1);
+    const u = picks(ctx).find((v) => auras.includes(v));
+    if (!u) return null;
+    const o = moveObject(game, game.objects.get(u), 'battlefield', { by: me, quiet: true, controller: me }).obj;
+    if (o) o.attachedTo = host.uid;
+    return `${game.cardName(o)} entered attached to ${game.cardName(host)}`;
+  },
+  // Sword of Hours: "roll a d12. If the result is greater than the damage dealt or the result is 12, double the number of
+  // +1/+1 counters on that creature." (after rollDie) { hoursDouble: true }
+  hoursDouble(game, ctx) {
+    const host = game.objects.get(ctx.event?.uid), r = game.lastRoll?.result || 0;
+    if (!host || host.zone !== 'battlefield' || !(r > (ctx.event?.n || 0) || r === 12)) return `${r} isn't enough`;
+    const n = host.counters?.['+1/+1'] || 0;
+    if (n > 0) putCounters(game, host, '+1/+1', n, ctx.controller);
+    return `${game.cardName(host)} has ${n * 2} +1/+1 counters`;
+  },
+  // Catti-brie: "Remove all +1/+1 counters from Catti-brie: It deals X damage to target attacking or blocking creature an
+  // opponent controls, where X is the number of counters removed this way." (removed as it resolves) { cattiShot: true }
+  cattiShot(game, ctx) {
+    const me = game.objects.get(ctx.source), t = game.objects.get(ctx.targets?.[0]);
+    const n = me?.zone === 'battlefield' ? me.counters?.['+1/+1'] || 0 : 0;
+    if (me && n) delete me.counters['+1/+1'];
+    if (!n || !t || t.zone !== 'battlefield') return `${n} counters removed`;
+    return EFFECTS.damage(game, { ...ctx, targets: [t.uid] }, n, { to: 'target' });
+  },
+  // "Roll two d6 and choose one result. … that result … the other result" (the Endeavors): game.lastRoll { result, other }
+  rollTwoChoose(game, ctx, sides) {
+    const st = (game.objects.get(ctx.stackUid)?.resolving) || (ctx.resolving ||= {}), me = ctx.controller;
+    if (!st.dice) {
+      st.dice = [roll(game, ctx, sides), roll(game, ctx, sides)];
+      game.emit('roll', { pid: me, sides, results: [...st.dice], add: 0, text: `${game.playerName(me)} rolled two d${sides} for ${ctx.name}: ${st.dice.join(' and ')}.` }, { by: null, manual: false });
+      if (st.dice[0] !== st.dice[1]) return wait(me, `${ctx.name}: which result is "that result"? (the other is the other result)`, st.dice.map((d, i) => ({ value: String(i), label: `${d} (the other is ${st.dice[1 - i]})` })), 1, 1, { private: false });
+    }
+    const i = Number([].concat(ctx.answer ?? '0')[0]) === 1 ? 1 : 0;
+    game.lastRoll = { pid: me, result: st.dice[i], other: st.dice[1 - i] };
+    delete st.dice;
+    return `${game.playerName(me)} chose ${game.lastRoll.result}; the other result is ${game.lastRoll.other}`;
+  },
+  // "Roll a d20 and add the number of cards in your hand" (Diviner's Portent) / "… the total mana value of those cards"
+  // (Song of Inspiration: targetsMv): { rollAdd: { sides, add?: n, targetsMv? } }; game.lastRoll { result: the total, added }
+  rollAdd(game, ctx, spec) {
+    const me = ctx.controller;
+    const add = spec.targetsMv ? (ctx.targets || []).map((u) => game.objects.get(u)).filter((o) => o?.zone === 'graveyard').reduce((n, o) => n + manaValueOf(game, o), 0) : Number(spec.add) || 0;
+    const r = roll(game, ctx, spec.sides);
+    game.lastRoll = { pid: me, result: r + add, added: add, natural: r };
+    game.emit('roll', { pid: me, sides: spec.sides, results: [r], add, text: `${game.playerName(me)} rolled a d${spec.sides} for ${ctx.name}: ${r}${add ? ` + ${add} = ${r + add}` : ''}.` }, { by: null, manual: false });
+    return `rolled ${r}${add ? ` + ${add} = ${r + add}` : ''}`;
+  },
+  // Valiant Endeavor: "Destroy each creature with power greater than or equal to that result." { destroyPowerAtLeast: n }
+  destroyPowerAtLeast(game, ctx, n) {
+    const gone = [];
+    for (const u of [...game.zones.battlefield]) { const o = game.objects.get(u); const c = o && characteristics(game, o); if (c?.creature && (c.power || 0) >= n) { const r = EFFECTS.destroy(game, { ...ctx, targets: [u] }, true, { to: 'target' }); if (r) gone.push(r); } }
+    return gone.join(', ') || `no creature has power ${n} or greater`;
+  },
+  // Grave Endeavor: "Return a creature card from your graveyard to the battlefield with a number of +1/+1 counters on it
+  // equal to that result." { reanimateWithCounters: n }
+  reanimateWithCounters(game, ctx, n) {
+    const me = ctx.controller, yard = zoneList(game, 'graveyard', me).filter((u) => /\bCreature\b/.test(game.card(game.objects.get(u)?.card)?.type || '') && u !== ctx.stackUid);
+    if (!yard.length) return 'no creature card in the graveyard';
+    if (yard.length > 1 && !ctx.answer) return wait(me, `${ctx.name}: return which creature card (with ${n} +1/+1 counters)?`, yard.map((u) => opt(game, u)), 1, 1, { private: false });
+    const u = picks(ctx).find((v) => yard.includes(v)) || yard[0];
+    const o = moveObject(game, game.objects.get(u), 'battlefield', { by: me, quiet: true, controller: me }).obj;
+    if (o && n > 0) putCounters(game, o, '+1/+1', n, me);
+    return `${o ? game.cardName(o) : 'it'} returned with ${n} +1/+1 counters`;
+  },
+  // Multiple Choice: "you may choose a player. They return a creature they control to its owner's hand." { chooseBounce: true }
+  chooseBounce(game, ctx) {
+    const st = (game.objects.get(ctx.stackUid)?.resolving) || (ctx.resolving ||= {}), me = ctx.controller;
+    const live = game.players.filter((p) => !p.lost);
+    if (!st.bouncer) {
+      if (!ctx.answer) return wait(me, `${ctx.name}: choose a player to return a creature they control to its owner's hand?`, [...live.map((p) => ({ value: p.id, label: p.name })), { value: 'none', label: 'No one' }], 1, 1, { private: false });
+      const pick = [].concat(ctx.answer)[0];
+      if (!live.some((p) => p.id === pick)) return `${game.playerName(me)} chose no one`;
+      st.bouncer = pick;
+      ctx.answer = null;
+    }
+    const pid = st.bouncer, mine = game.zones.battlefield.filter((u) => { const o = game.objects.get(u); return o.controller === pid && characteristics(game, o).creature; });
+    if (!mine.length) { delete st.bouncer; return `${game.playerName(pid)} controls no creature`; }
+    if (mine.length > 1 && !ctx.answer) return wait(pid, `${ctx.name}: return a creature you control to its owner's hand`, mine.map((u) => opt(game, u)), 1, 1, { private: false });
+    const u = picks(ctx).find((v) => mine.includes(v)) || mine[0];
+    delete st.bouncer;
+    const name = game.cardName(game.objects.get(u));
+    moveObject(game, game.objects.get(u), 'hand', { by: pid, quiet: true });
+    return `${game.playerName(pid)} returned ${name} to its owner's hand`;
+  },
+  // "The next instant or sorcery spell you cast this turn costs {X} less to cast, where X is …" (Kaza, Roil Chaser:
+  // the Wizards you control; Maelstrom Muse: this creature's power) as the ability resolves. An end-of-turn emblem
+  // that its first instant or sorcery drops. { nextSpellLess: { count?, power? } }
+  nextSpellLess(game, ctx, spec) {
+    const p = game.playerById(ctx.controller), src = game.objects.get(ctx.source);
+    if (!p) return null;
+    const x = spec.power ? Math.max(0, src?.zone === 'battlefield' ? characteristics(game, src).power || 0 : 0) : countOf(game, spec.count, { controller: p.id, source: ctx.source });
+    if (x <= 0) return `X is 0`;
+    const tag = `nextIS:${ctx.stackUid ?? ''}:${turnNo(game)}`;
+    EFFECTS.emblem(game, ctx, { text: `The next instant or sorcery spell you cast this turn costs {${x}} less to cast.`, untilEot: true, tag,
+      static: [{ costLess: x, spells: 'Instant|Sorcery' }],
+      triggers: [{ on: 'youCastSpell', spell: ['spell.Instant', 'spell.Sorcery'], text: 'That was the cheaper spell.', do: [{ dropEmblem: tag }] }] }, {});
+    return `${p.name}'s next instant or sorcery spell this turn costs {${x}} less`;
+  },
+  // "When you cast this spell, copy it if you control a planeswalker, Cleric, Druid, Shaman, Warlock, or Wizard."
+  // (Mentor's Guidance): { copySelfIf: [filter, …] } on a castSelf trigger
+  copySelfIf(game, ctx, filters) {
+    const spell = game.objects.get(ctx.event?.subject), p = game.playerById(ctx.controller);
+    if (!p || !spell || spell.zone !== 'stack') return null;
+    if (![].concat(filters).some((f) => countOf(game, f, { controller: p.id, source: ctx.source }) > 0)) return `${p.name} controls none of those`;
+    const name = game.cardName(spell);
+    const cp = copyFor(game, spell, p, name);
+    retarget(game, cp, name);
+    return `a copy of ${name} goes on the stack`;
+  },
   // Ascendant Spirit's steps: { ascend: { need?, types?, pt?, counters?: { kind: n }, flag? } } on itself. "If this creature is a
   // Warrior, …": nothing happens otherwise. Types and base P/T replace the old ones for good; flag: a gained ability's mark.
   ascend(game, ctx, spec) {

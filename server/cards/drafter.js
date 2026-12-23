@@ -127,6 +127,7 @@ export function targetPhrase(s) {
     else if (/^non-[a-z]+,?$/.test(w) && !KIND[w.slice(4).replace(',', '')]) quals.push(`non${w[4].toUpperCase()}${w.slice(5).replace(',', '')}`); // "non-Angel, non-Demon creature" (Power Word Kill)
     else if (w === 'creature' && kind === 'spell') quals.push('creature');
     else if (w === 'noncreature' && kind === 'spell') quals.push('noncreature');
+    else if (/^(instant|sorcery|artifact|enchantment|planeswalker)$/.test(w) && kind === 'spell') quals.push(w[0].toUpperCase() + w.slice(1)); // "target instant spell" (Bant Charm)
     else if (['artifact', 'enchantment', 'creature', 'land'].includes(KIND[w]) && kind !== 'spell' && KIND[w] !== kind) quals.push(KIND[w]); // "target artifact creature" (Argivian Blacksmith)
     else return null;
   }
@@ -377,6 +378,8 @@ function withX(v) {
 export function sentence(s, ctx = {}) { if (/ if (?:\{[WUBRG]\})+ was spent to cast this spell$/i.test(s)) return abilitySentence(s, ctx); return sentence0(s, ctx) || moreSentence(s, ctx) || deckSentence(s, ctx); } // "… if {U} was spent to cast this spell" first: drafter-abilities.js
 function sentence0(s, ctx = {}) {
   let m;
+  // "… among X target creatures and/or planeswalkers" (Meteor Swarm): exactly X targets
+  if ((m = /^(?:~|it) deals (\d+) damage divided as you choose among X (targets|target creatures(?: and\/or planeswalkers)?)$/i.exec(s)) && xFromCost) return { target: { filter: m[2] === 'targets' ? 'any' : /planeswalkers/.test(m[2]) ? 'creature|planeswalker' : 'creature', count: 'X' }, effects: [{ damageSplit: Number(m[1]) }] };
   // "Put a +1/+1 counter on each of up to two target creatures", "deals 3 damage to each of up to two
   // target creatures": the same as "… up to two target creatures" (each target gets it)
   // Support N: "Put a +1/+1 counter on each of up to N other target creatures."
@@ -1341,6 +1344,8 @@ function grantedLine(line, name) {
   return cond ? out.map((b) => ({ ...b, if: cond })) : out;
 }
 export function staticLine(line) {
+  // "Equipped creature gets +10/+10 and loses flying." (Colossus Hammer; layers.js loseKeyword)
+  { const m = /^(Equipped|Enchanted) creature gets ([+-]\d+)\/([+-]\d+) and loses ([a-z ]+)\.$/.exec(line); if (m && KEYWORDS[m[4]]) { const filter = `creature.${m[1].toLowerCase()}`; return [{ anthem: [Number(m[2]), Number(m[3])], filter }, { loseKeyword: m[4], filter }]; } }
   // "During your turn, ~ has first strike.": the same as "As long as it's your turn"
   if (/^During your turn, /.test(line)) return staticLine(line.replace(/^During your turn, /, "As long as it's your turn, "));
   // Player hexproof: "You have hexproof." (Metropolis Reformer); Shalai: "You, planeswalkers you control,
@@ -2116,6 +2121,8 @@ function draftScriptX(card) {
     if (!spell && (m = grantedLine(line, name))) { (script.static ||= []).push(...m); did = true; continue; }
     if (!spell && (m = staticLine(line))) { (script.static ||= []).push(...m); did = true; continue; }
     if (!spell && (m = activatedLine(line, name))) { (script.activated ||= []).push(m); did = true; continue; }
+    // an instant's or sorcery's ability from the hand: "{U/R}{U/R}, Discard this card: Create a Treasure token." (Creative Outburst)
+    if (spell && /^(?:\{[^}]+\})+, Discard (?:this card|~): /.test(line) && (m = abilityActivated(line, name))?.from === 'hand') { (script.activated ||= []).push(m); did = true; continue; }
     if (!spell && !TRIGGER.test(line) && (m = abilityStatic(line))) { if (m.script) Object.assign(script, m.script); else if (m.triggers) (script.triggers ||= []).push(...m.triggers); else (script.static ||= []).push(...m); did = true; continue; } // drafter-abilities.js
     if (!spell && !TRIGGER.test(line) && (m = blanketStatic(line))) { (script.static ||= []).push(...m); did = true; continue; } // drafter-blanket.js
     if (!spell && !TRIGGER.test(line) && (m = abilityActivated(line, name))) { (script.activated ||= []).push(m); did = true; continue; }

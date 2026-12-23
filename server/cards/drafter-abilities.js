@@ -324,7 +324,7 @@ export function abilityActivated(line, name) {
   }
   // "Bloodrush — {R}, Discard this card: Target attacking creature gets +3/+3 until end of turn."
   const br = /^(?:Bloodrush — )?((?:\{[^}]+\})+), Discard (?:this card|~): (.+)$/.exec(l);
-  if (br) { const part = partOf(br[2]); return part?.target && !part.may ? { cost: `${br[1]}, discard`, from: 'hand', ...part, ...extra, text: line.replace(/~/g, name) } : null; }
+  if (br) { const part = partOf(br[2]); return part && !part.may ? { cost: `${br[1]}, discard`, from: 'hand', ...part, ...extra, text: line.replace(/~/g, name) } : null; }
   // "{2}{B}, Exile this card from your graveyard: You draw a card and you lose 1 life." (Unwilling Ingredient)
   const eg = /^((?:\{[^}]+\})+), Exile this card from your graveyard: (.+)$/.exec(l);
   if (eg) { const part = partOf(eg[2]); return part && !part.may ? { cost: `${eg[1]}, exile`, from: 'graveyard', ...part, ...extra, text: line.replace(/~/g, name) } : null; }
