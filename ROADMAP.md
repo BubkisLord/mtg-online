@@ -34,4 +34,3 @@ Everything planned for custom cards is built. What's left is yours: make a set, 
 
 - **Split up the largest files:** `effects.js` (2,895 lines), `effects-pw-duet.js` (2,601) and `drafter.js` (2,044) are where parallel lanes are most likely to collide. Do it while no lane is running.
 - **Smaller updates:** the server sends the full state after every action, up to about 130 KB per player in most bot games and 224 KB with 8 players. Only worth changing if a remote friend sees lag.
-- **Foil or animated sleeves.**

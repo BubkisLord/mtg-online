@@ -11,6 +11,11 @@ export const SLEEVES = [
   { id: 'royal', name: 'Royal', note: 'Gold on imperial purple' },
   { id: 'storm', name: 'Stormcloud', note: 'Electric blue on slate' },
   { id: 'rose', name: 'Rosewood', note: 'Blush pink on dark wood' },
+  // foil and moving ones (still when motion is reduced)
+  { id: 'prism', name: 'Prism Foil', note: 'Rainbow foil that catches the light' },
+  { id: 'gilded', name: 'Gilded Foil', note: 'Beaten gold with a passing shine' },
+  { id: 'starfall', name: 'Starfall', note: 'Stars that twinkle on midnight blue' },
+  { id: 'molten', name: 'Molten Core', note: 'Embers rising through black rock' },
 ];
 export const SLEEVE_IDS = new Set(SLEEVES.map((s) => s.id));
 export const DEFAULT_SLEEVE = 'oxblood';

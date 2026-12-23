@@ -511,14 +511,14 @@ Decks are built in a workshop grown from Clank's deck editor. There are three wa
 
 Decided 15 Dec 2026. In the deckbuilder, **Customise** (your own saved decks) opens two tabs. Looks never change play, so they save at once, without a new deck version, and other players' approval of a custom deck stands.
 
-- **Sleeve:** the back everyone sees on your library, hand and face-down cards. Ten of our own designs (`public/sleeves.js`; colours in `card-frame.css .sleeve-<id>`), recolouring the house oxblood-and-brass back. A deck can use its own sleeve or the player's default, which is kept on their profile (`PUT /api/me/sleeve`).
+- **Sleeve:** the back everyone sees on your library, hand and face-down cards. Fourteen of our own designs (`public/sleeves.js`; colours in `card-frame.css .sleeve-<id>`), recolouring the house oxblood-and-brass back. A deck can use its own sleeve or the player's default, which is kept on their profile (`PUT /api/me/sleeve`).
 - **Card art:** the player's own, per card, used in every deck they play (kept on their profile, `GET/PUT /api/me/art`). Any printing with its own art (Scryfall `unique=art`, borderless, showcase, retro frames and Secret Lair included), labelled with set, frame style, artist and year. The list is cached a month in `data/scryfall/prints/`, each art the first time it's asked for (`/art/p/<oracleId>/<printId>.jpg`); only printings in the card's own list are served. Custom cards and tokens keep their own art. (Decided 15 Dec 2026: art is a personal setting, not a deck's.)
 - **In game:** the looks go on the player (`p.sleeve`; `p.art` from their profile, over any the deck names). The sleeve is public; a chosen printing is attached only to cards the viewer can already see, so art choices never reveal a deck list.
 - **From any card preview:** a **Customise** button (paint palette, left of Rules) opens that card's printings, wherever the preview is (tavern, library, deckbuilder, table). Previews show your chosen art. In a game in progress your copies change at once (the `looks` message). `preview.js setCustomiser`, `setArtChoices`; `customise.js openCardArt`.
 - A deck stores its sleeve as `cosmetics: { sleeve }`. Editing the list keeps it. The deckbuilder's Customise dialog has the sleeve and, for convenience, the deck's cards' art (still your personal choice).
 - Borderless and full-art printings draw with the art across the whole card and the rules on frosted glass; extended-art printings widen the art box to the frame's sides (`card.artStyle`, from the cached printings list: `prints.js cachedPrintStyle`, sent as `artStyle` beside `art`). Showcase and retro printings keep our normal frame.
 - **Playmat:** what lies under a player's half of the table. Eight designs of our own and the bare table (`public/playmats.js`; drawn in `table.css .mat-<id>`), one per player for every deck, picked in Settings > Playmat and kept on their profile. A change shows at once at every table they sit at.
-- Not yet: animated or foil sleeves.
+- **Foil and moving sleeves** (22 Dec 2026): Prism Foil, Gilded Foil, Starfall and Molten Core, picked like the others; still when motion is reduced.
 
 ## Custom cards and approval
 
