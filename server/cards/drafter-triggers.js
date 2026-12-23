@@ -245,7 +245,8 @@ export function morePart(body, ctx = {}) {
 export function cycledLine(line, paysX = false) {
   const m = /^When you cycle (?:this card|~), (.+)$/.exec(line);
   if (!m) return null;
-  const part = withXCost(paysX, () => partOf(m[1][0].toUpperCase() + m[1].slice(1))); // "Cycling {X}{1}{U}": X is what was paid (Shark Typhoon)
+  const part = withXCost(paysX, () => partOf(m[1][0].toUpperCase() + m[1].slice(1).replace('reveal that card,', 'reveal it,'))); // "Cycling {X}{1}{U}": X is what was paid (Shark Typhoon)
+  if (part?.may && !part.target && part.do.length === 1 && part.do[0].search) delete part.may; // finding nothing is the "no" (Krosan Tusker)
   if (!part || part.target2 || part.count || (part.may && !part.target)) return null;
   if (part.may) part.upTo = 1; // "you may have it deal …" (Gempalm Incinerator): with no target it does nothing
   return { ...(part.target && { target: part.target, ...(part.upTo && { upTo: part.upTo }) }), text: line, do: part.do };

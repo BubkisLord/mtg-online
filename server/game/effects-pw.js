@@ -2,8 +2,9 @@
 // (effects.js). Each is { name(game, ctx, value, eff) }: a string for the log, null for nothing, or
 // { wait } to ask a player and be called again with ctx.answer.
 import { moveObject, zoneList, drawCards, shuffleLibrary } from './zones.js';
-import { characteristics } from './layers.js';
-import { matches, manaValueOf } from './targets-filter.js';
+import { characteristics, scriptOf } from './layers.js';
+import { noteBend } from './effects-bend.js';
+import { matches, manaValueOf, countOf } from './targets-filter.js';
 import { who, objOf, pl, EFFECTS } from './effects.js';
 
 const typeLine = (game, o) => (o.token ? o.token.types : game.card(o.card)?.faces?.[o.face || 0]?.type ?? game.card(o.card)?.type) || '';
@@ -392,12 +393,16 @@ export const PW_EFFECTS = {
     return `exiled Ajani and ${hit.length} artifact${hit.length === 1 ? '' : 's'} and creatures`;
   },
   // Firebending N (keywords.js): N red mana that stays until end of combat (turns.js emptyPools keeps it)
-  firebend(game, ctx) {
+  firebend(game, ctx, v) {
     const o = game.objects.get(ctx.source), p = pl(game, ctx.controller);
     if (!o || !p) return null;
     const card = o.card && game.card(o.card);
     const text = (o.face && card?.faces?.[o.face]?.text) || card?.text || o.token?.text || '';
-    const n = Number(/firebending (\d+)/i.exec(text)?.[1] || 1);
+    // granted with its number ("gains firebending 4"), "Firebending X, where X is …" (script firebendX), else from its text
+    const fx = typeof v === 'number' ? null : scriptOf(game, o)?.firebendX;
+    const n = typeof v === 'number' ? v : fx ? Math.max(0, countOf(game, fx, ctx)) : Number(/firebending (\d+)/i.exec(text)?.[1] || 1);
+    noteBend(game, p.id, 'fire');
+    if (!n) return null;
     p.manaPool.R = (p.manaPool.R || 0) + n;
     (p.combatMana ||= {}).R = (p.combatMana.R || 0) + n;
     return `${p.name} added ${'{R}'.repeat(n)} (until end of combat)`;

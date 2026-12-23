@@ -34,6 +34,7 @@ import { abilityEffects, tokensMade, oneOfEach, spellUncounterable } from './abi
 import { DECK_EFFECTS } from './effects-decks.js';
 import { DECK2_EFFECTS } from './effects-decks2.js';
 import { MORE_EFFECTS } from './effects-more.js';
+import { BEND_EFFECTS, noteBend, payWaterbend } from './effects-bend.js';
 import { TRIGGER_EFFECTS, setEffects } from './effects-triggers.js';
 import { KEYWORD_EFFECTS } from './effects-keywords.js';
 
@@ -229,6 +230,7 @@ function addShield(game, key, n) {
   game.preventShields.map[key] = (game.preventShields.map[key] || 0) + n;
 }
 export function playerShielded(game, pid, n) {
+  if (n > 0 && game.playerById(pid)?.timeOut) return true; // Teferi's Protection
   if (n <= 0 || game.turn?.preventAllTo?.[pid] !== game.turn?.number) return false;
   for (const u of game.zones.battlefield) {
     const o = game.objects.get(u);
@@ -267,6 +269,11 @@ function noteHit(game, srcObj, where) {
   if (!srcObj || srcObj.zone !== 'battlefield' || !characteristics(game, srcObj).creature) return;
   record(game, { type: 'creatureHits', uid: srcObj.uid, controller: srcObj.controller, deathtouch: hasKeyword(game, srcObj, 'deathtouch'), ...where });
 }
+// "Lesson spells you control have lifelink" (Lo and Li): the spell that is resolving
+function spellLifelink(game, ctx) {
+  const sp = game.objects.get(ctx?.stackUid);
+  return !!sp && !sp.ability && staticsOf(game, sp.controller).some((s) => s.spellLifelink && new RegExp(`\\b${s.spellLifelink}\\b`).test(game.card(sp.card)?.type || ''));
+}
 export function dealDamage(game, srcObj, t, n, ctx) {
   const { controller } = ctx || {};
   // Jaya, Venerated Firemage: a red spell or permanent of yours deals 1 more (the spell is its own source)
@@ -279,7 +286,7 @@ export function dealDamage(game, srcObj, t, n, ctx) {
   // "Prevent all noncombat damage that would be dealt to you and other permanents you control." (The Wanderer;
   // this path is noncombat damage only: combat.js deals its own)
   const sheltered = (pid, uid) => staticsOf(game, pid).some((s) => s.preventNoncombatToYou && s.source !== uid);
-  const lifelink = srcObj && srcObj.zone === 'battlefield' && hasKeyword(game, srcObj, 'lifelink');
+  const lifelink = (srcObj && srcObj.zone === 'battlefield' && hasKeyword(game, srcObj, 'lifelink')) || (!srcObj && spellLifelink(game, ctx));
   const deathtouch = srcObj && srcObj.zone === 'battlefield' && hasKeyword(game, srcObj, 'deathtouch');
   let said;
   if (isPlayerId(game, t)) {
@@ -994,9 +1001,11 @@ export const EFFECTS = {
       prompt: (k) => `${ctx.name}: discard ${k === 1 ? 'a card' : `${k} cards`}`,
       apply: (pid, picked, all) => {
         const names = picked.map((u) => game.cardName(game.objects.get(u)) || 'a card');
+        const st0 = game.objects.get(ctx.stackUid)?.resolving;
         const nonland = picked.some((u) => !/\bLand\b/.test(characteristics(game, game.objects.get(u)).type));
         for (const u of picked) moveObject(game, game.objects.get(u), 'graveyard', { by: pid, quiet: true });
         if (picked.length) (game.trig ||= []).push({ type: 'discards', pid, n: picked.length });
+        if (nonland && st0) (st0.marks ||= {}).nonland = true; // "When you discard a nonland card this way"
         if (picked.length) markPaid(game, ctx, eff);
         // connive: a nonland card discarded puts a +1/+1 counter on the creature that connived
         const src = eff.connive && game.objects.get(ctx.source);
@@ -1139,7 +1148,8 @@ export const EFFECTS = {
   },
   // Return target card from a graveyard to its owner's hand.
   toHand(game, ctx, _v, eff) {
-    const out = [];
+    const out = [], sp = eff.to === 'self' && game.objects.get(ctx.stackUid);
+    if (sp?.zone === 'stack' && !sp.ability) { sp.backToHand = true; return null; } // "return ~ to its owner's hand": as it finishes resolving (Pulse of the Fields)
     for (const t of who(game, ctx, eff.to)) {
       const o = objOf(game, t);
       if (!o || isPlayerId(game, t)) continue;
@@ -1172,6 +1182,7 @@ export const EFFECTS = {
     if (searchBlocked(game, p.id)) return `${p.name} can't search their library (an opponent's Ashiok)`;
     const n = spec.n ?? 1;
     if (!ctx.answer) {
+      record(game, { type: 'searchedLibrary', pid: p.id }); // "Whenever an opponent searches their library"
       const options = searchOptions(game, p.id, spec);
       const where = Array.isArray(spec.to) ? ` (the first onto the battlefield${spec.tapped ? ' tapped' : ''}, the next into your hand)` : '';
       return { wait: { pid: p.id, kind: 'resolve', private: true, prompt: `Search your library for ${searchWords(spec)}${where}`, options, min: 0, max: Math.min(n, options.length) } };
@@ -1191,10 +1202,11 @@ export const EFFECTS = {
     if (!top.length) return null;
     const what = (spec.kinds || []).map((ws) => ws.join(' ').replace(/!/g, 'non').toLowerCase()).join(' or ') || 'any';
     const fits = (u) => {
-      const line = game.card(game.objects.get(u).card)?.type || '';
+      const card = game.card(game.objects.get(u).card), line = card?.type || '';
       // '!Creature': must not have that word ("a noncreature, nonland card")
+      if (spec.powerLe != null && !(Number(game.card(game.objects.get(u).card)?.pt?.[0]) <= spec.powerLe)) return false; // "with power 3 or less"
       if (spec.mvLe != null && manaValueOf(game, game.objects.get(u)) > spec.mvLe) return false; // "with mana value 3 or less" (Elspeth Resplendent)
-      return !spec.kinds?.length || spec.kinds.some((ws) => ws.every((w) => (w === 'Permanent' ? !/\b(Instant|Sorcery)\b/.test(line) : w.startsWith('!') ? !new RegExp(`\\b${w.slice(1)}\\b`, 'i').test(line) : new RegExp(`\\b${w}\\b`, 'i').test(line))));
+      return !spec.kinds?.length || spec.kinds.some((ws) => ws.every((w) => (COLOR_WORDS[w] ? (card?.colors || []).includes(COLOR_WORDS[w]) : w === 'Permanent' ? !/\b(Instant|Sorcery)\b/.test(line) : w.startsWith('!') ? !new RegExp(`\\b${w.slice(1)}\\b`, 'i').test(line) : new RegExp(`\\b${w}\\b`, 'i').test(line))));
     };
     const hide = spec.to === 'hideaway'; // Hideaway: one of them exiled face down, kept for the source
     const where = spec.to === 'battlefield' ? `onto the battlefield${spec.tapped ? ' tapped' : ''}` : 'into your hand';
@@ -1418,9 +1430,9 @@ export const EFFECTS = {
   // phase"): queued after the phase this resolves in (turns.js plays them).
   extraCombat(game, ctx, v) {
     if (!game.turn) return null;
-    const { n = 1, main = false } = typeof v === 'object' ? v : { n: v || 1 };
+    const { n = 1, main = false, only = null } = typeof v === 'object' ? v : { n: v || 1 };
     const after = ['beginCombat', 'attackers', 'blockers', 'damage', 'endCombat'].includes(game.turn.step) ? 'combat' : 'main';
-    for (let i = 0; i < n; i++) (game.turn.extraPhases ||= []).push({ after, main });
+    for (let i = 0; i < n; i++) (game.turn.extraPhases ||= []).push({ after, main, ...(only && { only }) });
     return `${game.playerName(game.turn.active)} gets an additional combat phase${main ? ' and main phase' : ''}`;
   },
   // "Untap all creatures you control" ({ untapAll: 'creature.you' }); with `to`, those (target, it).
@@ -1515,6 +1527,12 @@ export const EFFECTS = {
     // a granted ward carries its cost in the keyword ("ward {2}", Sheltered by Ghosts; Thorin grants
     // "ward {1}" to a creature with its own Ward {3}: each trigger pays its own)
     const granted = typeof v === 'string' ? v : src && [...characteristics(game, src).keywords].find((k) => /^ward \{/.test(k));
+    // "Ward—Waterbend {4}": artifacts and creatures can help
+    const wb = !granted && /^Ward—Waterbend (\{\d+\})/m.exec(src ? characteristics(game, src).text : '');
+    if (wb && ctx.event?.spell && game.objects.get(ctx.event.spell)?.zone === 'stack') {
+      const who = game.playerById(game.objects.get(ctx.event.spell).controller);
+      if (who && payWaterbend(game, who, wb[1])) return `${who.name} waterbent ${wb[1]} for ward`;
+    }
     const m = /Ward(?:—|\s+)((?:\{[^}]+\})*)(?:,? ?Pay (\d+) life)?/i.exec(granted || (src ? characteristics(game, src).text : ''));
     const spell = ctx.event?.spell && game.objects.get(ctx.event.spell);
     if (!spell || spell.zone !== 'stack') return null;
@@ -1782,6 +1800,7 @@ export const EFFECTS = {
       putCounters(game, o, '+1/+1', n, ctx.controller);
       out.push(`${game.cardName(o)} was earthbent: a creature with haste and ${n} +1/+1 counter${n === 1 ? '' : 's'}`);
     }
+    if (out.length) noteBend(game, ctx.controller, 'earth');
     return out.join('; ') || null;
   },
   // "Prevent the next 2 damage that would be dealt to any target this turn": { preventNext: 2, to: 'target' | 'self' | 'you' }
@@ -2793,6 +2812,7 @@ Object.assign(EFFECTS, ME2_EFFECTS); // the last Middle-earth cards (effects-me2
 Object.assign(EFFECTS, DECK_EFFECTS); // cards that finish the library decks (effects-decks.js)
 Object.assign(EFFECTS, KEYWORD_EFFECTS); // cumulative upkeep, enlist, backup … (effects-keywords.js)
 Object.assign(EFFECTS, MORE_EFFECTS); // the words of cards/drafter-more.js
+Object.assign(EFFECTS, BEND_EFFECTS); // bending, and the cards around it (effects-bend.js)
 Object.assign(EFFECTS, DECK2_EFFECTS); // … and the ready-made decks (effects-decks2.js)
 Object.assign(EFFECTS, TRIGGER_EFFECTS); setEffects(EFFECTS); // triggered abilities, lane B (effects-triggers.js)
 Object.assign(EFFECTS, abilityEffects(EFFECTS)); // lane C effects (abilities.js)
@@ -2898,7 +2918,7 @@ export function resolveScripted(game, o, script, spellName, { ask }) {
   if (obj && o.rebound && !o.flashback) obj.reboundBy = { pid: o.controller, after: game.turn?.number ?? 0 };
   if (obj && after === 'exile') obj.adventureBy = o.owner;
   if (obj && after === 'library') shuffleLibrary(game, o.owner);
-  const where = obj ? (after === 'hand' ? `back to ${game.playerName(o.owner)}'s hand (buyback)` : after === 'exile' ? 'into exile on an adventure (its creature can be cast from there)' : after === 'library' ? `into ${game.playerName(o.owner)}'s library, shuffled` : to === 'exile' ? `into exile${o.flashback ? ' (flashback)' : o.rebound ? ' (rebound: castable free in the next upkeep)' : ''}` : `into ${game.playerName(o.owner)}'s graveyard`) : '(a copy: it ceases to exist)';
+  const where = obj ? (after === 'hand' ? `back to ${game.playerName(o.owner)}'s hand${o.buyback ? ' (buyback)' : ''}` : after === 'exile' ? 'into exile on an adventure (its creature can be cast from there)' : after === 'library' ? `into ${game.playerName(o.owner)}'s library, shuffled` : to === 'exile' ? `into exile${o.flashback ? ' (flashback)' : o.rebound ? ' (rebound: castable free in the next upkeep)' : ''}` : `into ${game.playerName(o.owner)}'s graveyard`) : '(a copy: it ceases to exist)';
   const text = r.fizzled ? `${spellName} has no legal target left, so it does nothing and goes ${where}.`
     : `${spellName} resolved${done.length ? ` (${done.join(', ')})` : ''} and went ${where}.`;
   game.emit('resolve', { uid: o.uid, newUid: obj?.uid ?? null, to, scripted: true, fizzled: r.fizzled, text }, { by: null, manual: false });
@@ -2948,9 +2968,10 @@ export function responsesFor(game, pid) {
 }
 
 // one kind of a dig's `kinds` (a list of type-line words, '!Word' for "non-")
+const COLOR_WORDS = { White: 'W', Blue: 'U', Black: 'B', Red: 'R', Green: 'G' };
 function dig1Fits(game, u, ws) {
-  const line = game.card(game.objects.get(u).card)?.type || '';
-  return ws.every((w) => (w === 'Permanent' ? !/\b(Instant|Sorcery)\b/.test(line) : w.startsWith('!') ? !new RegExp(`\\b${w.slice(1)}\\b`, 'i').test(line) : new RegExp(`\\b${w}\\b`, 'i').test(line)));
+  const card = game.card(game.objects.get(u).card), line = card?.type || '';
+  return ws.every((w) => (COLOR_WORDS[w] ? (card?.colors || []).includes(COLOR_WORDS[w]) : w === 'Permanent' ? !/\b(Instant|Sorcery)\b/.test(line) : w.startsWith('!') ? !new RegExp(`\\b${w.slice(1)}\\b`, 'i').test(line) : new RegExp(`\\b${w}\\b`, 'i').test(line)));
 }
 export { targetName, who, objOf, pl, isPlayerId };
 

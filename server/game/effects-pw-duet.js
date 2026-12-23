@@ -1132,7 +1132,7 @@ export const PW_DUET_EFFECTS = {
     const out = [];
     for (const t of who(game, ctx, eff.to || 'target')) {
       const o = game.objects.get(t);
-      if (!o || o.zone !== 'battlefield') continue;
+      if (!o || !['battlefield', 'graveyard'].includes(o.zone)) continue;
       const name = game.cardName(o);
       const { obj } = moveObject(game, o, 'exile', { by: null, quiet: true });
       if (obj) obj.exiledWith = ctx.source;

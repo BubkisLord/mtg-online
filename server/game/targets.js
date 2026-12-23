@@ -33,6 +33,7 @@ function targetable(game, t, ctrl, srcObj = null) {
   // "You have shroud" (Ivory Mask, True Believer), "You gain shroud until end of turn": not even by yourself
   if (typeof t === 'string' && (game.turn?.playerShield?.[t] === 'shroud' || allStatics(game).some((st) => st.playerShroud && st.controller === t))) return false;
   if (typeof t === 'string' && t !== ctrl && !ignore && game.turn?.playerShield?.[t]) return false; // "You gain hexproof until end of turn"
+  if (typeof t === 'string' && game.playerById(t)?.timeOut) return false; // Teferi's Protection: protection from everything
   if (typeof t === 'string') return t === ctrl || ignore || !allStatics(game).some((st) => st.playerHexproof && st.controller === t);
   if (t.zone !== 'battlefield') return true;
   if (hasKeyword(game, t, 'shroud')) return false;

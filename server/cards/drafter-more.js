@@ -1,5 +1,6 @@
 // Still more sentences the drafter reads (23 Dec 2026): asked after everything else, so no card that drafts without these changes.
 // Most give words to effects the hand-written cards already had; the rest are in game/effects-more.js.
+import { bendSentence, bendBody } from './drafter-bend.js';
 import { sentence, partOf, filterOf, massFilter, countPhrase, targetPhrase } from './drafter.js';
 
 const NUMW = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
@@ -103,7 +104,7 @@ export function sentenceMore(s, ctx = {}) {
     const n = num(m[1]), k = /one, two, or three/.test(s) ? 3 : /one or two/.test(s) ? 2 : m[2] ? num(m[2]) : n;
     return { target: { filter: `creature${m[3] ? '.you' : ''}`, upTo: typeof n === 'number' ? Math.min(n, k) : 'X' }, effects: [{ spreadCounters: n }] };
   }
-  return null;
+  return bendSentence(s, ctx); // drafter-bend.js
 }
 
 const REST = /^(?: and|\.) (?:put )?(?:the rest|all other cards revealed this way) (?:on the bottom of your library(?: in (?:a random|any) order)?|into your graveyard)$/i;
@@ -137,5 +138,5 @@ export function bodyMore(text, ctx) {
     const { do: _a, ...ta } = a, { do: _b, ...tb } = b;
     return { ...ta, ...tb, do: [{ flipCoin: 'won' }, ...when(a.do, m[1] === 'win'), ...when(b.do, m[3] === 'win')] };
   }
-  return null;
+  return bendBody(text, ctx);
 }

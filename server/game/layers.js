@@ -61,7 +61,7 @@ export function faceOf(game, o) {
   return {
     card,
     name: faceName(card, o),
-    type: withAddedTypes(((o.token?.notLegendary ? String((f?.type && !split ? f.type : card?.type) || '').replace(/\bLegendary\s+/, '') : null) || (f?.type && !split ? f.type : card?.type) || o.token?.types?.join?.(' ') || o.token?.types || ''), o.addTypes),
+    type: withAddedTypes(((o.token?.notLegendary ? String((f?.type && !split ? f.type : card?.type) || '').replace(/\bLegendary\s+/, '') : null) || (f?.type && !split ? f.type : card?.type) || o.token?.types?.join?.(' ') || o.token?.types || ''), o.moreTypes ? [...(o.addTypes || []), ...o.moreTypes] : o.addTypes),
     pt: o.token?.pt || (f && !split ? f.pt : null) || card?.pt || null,
     keywords: card?.faces?.length > 1 && f && !split && card?.keywords ? faceKeywords(card, f) : card?.keywords || o.token?.keywords || [],
     text: o.token ? o.token.text || '' : (f && !split ? f.text : card?.text) || '',
@@ -374,12 +374,29 @@ function yourTurnAnimate(game, o) {
   // "As long as ~ has seven or more loyalty counters on him, he's a 7/7 Dragon God creature" (Grand Master of Flowers):
   // { animateSelf: {…}, when: { loyaltyAtLeast: 7 } }
   if (o.counters?.loyalty > 0) { const lw = (scriptOf(game, o)?.static || []).find((s) => s.animateSelf && s.when?.loyaltyAtLeast); if (lw && o.counters.loyalty >= lw.when.loyaltyAtLeast) return lw.animateSelf; }
+  // "As long as ~ has three or more fire counters on it, it's an artifact creature." (War Balloon): { creatureWhile: condition }
+  const cw = (scriptOf(game, o)?.static || []).find((s) => s.creatureWhile);
+  if (cw && checkIf(game, cw.creatureWhile, { controller: o.controller, source: o.uid })) return { artifact: true };
   if (game.turn?.active !== o.controller) return null;
   const own = (scriptOf(game, o)?.static || []).find((s) => s.animateSelf && s.when === 'yourTurn')?.animateSelf;
   if (own) return own;
   // "During your turn, each non-Equipment artifact … you control with mana value 4 or greater is a 4/4 Elemental creature" (Bello)
   for (const st of allStatics(game)) if (st.animateOthers && st.controller === o.controller && matches(game, st.filter, o, { controller: st.controller, source: st.source })) return st.animateOthers;
   return null;
+}
+// A permanent's type line with what animates it, for filters (targets-filter.js)
+let asking = false; // what an animation depends on ("as long as you control …") reads the plain types
+export function animatedLine(game, o, line) {
+  if (asking) return line;
+  asking = true;
+  try {
+    // (what animates itself by a condition is never a land: skipping them keeps this cheap)
+    const anim = o.temp?.animate || o.animated || o.untilTurn?.find((e) => e.animate)?.animate || (/\bLand\b/.test(line) ? null : yourTurnAnimate(game, o));
+    if (!anim) return line;
+    const c = { type: line };
+    animated(c, anim, new Set());
+    return c.type;
+  } finally { asking = false; }
 }
 function animated(c, anim, keywords) {
   let [main, sub = ''] = c.type.split(/\s*—\s*/);

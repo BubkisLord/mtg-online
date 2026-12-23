@@ -4,6 +4,7 @@
 import { sentence, partOf, filterOf, massFilter, countPhrase, conditionOf, targetPhrase, triggerOn, activatedLine, staticLine, SINGULAR } from './drafter.js';
 import { TYPE_WORDS } from './subtypes.js';
 import { sentenceMore, bodyMore } from './drafter-more.js';
+import { bendTriggerOn, bendLine } from './drafter-bend.js';
 
 const NUMW = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
 const NUM = '(a|an|one|two|three|four|five|six|seven|eight|nine|ten|\\d+)';
@@ -184,7 +185,7 @@ export function deckTriggerOn(words) {
   // "Whenever this creature attacks or becomes the target of a spell" (Goldspan Dragon)
   const m = /^(Whenever (?:~|this creature)) (.+?) or (becomes the target of a spell(?: or ability)?)$/.exec(words);
   const a = m && triggerOn(`${m[1]} ${m[2]}`), b = a && triggerOn(`${m[1]} ${m[3]}`);
-  return a && b ? [...a, ...b] : null;
+  return a && b ? [...a, ...b] : bendTriggerOn(words);
 }
 
 // Lines that set something on the script itself
@@ -211,5 +212,5 @@ export function deckLine(line, spell, name) {
   // Equipment, it has "Equipped creature gets +1/+0 and has haste.""
   if (!spell && (m = /^As long as enchanted permanent is a creature, it ((?:gets|has) .+)$/.exec(line))) { const st = staticLine(`Enchanted creature ${m[1]}`); return st && { static: st }; }
   if (!spell && (m = /^As long as enchanted permanent is an Equipment, it has "(Equipped creature .+)"$/.exec(line))) { const st = staticLine(m[1]); return st && { static: st.map((x) => ({ ...x, filter: 'creature.equippedByHost' })) }; }
-  return null;
+  return bendLine(line, spell, name);
 }

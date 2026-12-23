@@ -8,8 +8,9 @@ import { ZONES, isHiddenZone, zoneList, newObject, moveObject, drawCards, shuffl
 import { afterBlocks, nextStep, endTurn, playerLeaves, isAway, AWAY_MS, untapPermanents, discardToHandSize } from './turns.js';
 import { maybeBeginPlay } from './mulligan.js';
 import { COMBAT } from './combat.js';
-import { creatureCardsIn, spendCounter, castFaces, isLandType, landFaceOf, isPermanentType, paymentFor, applyPayment, costText, manaSources, timingProblem, sorceryProblem, landProblem, landPlayFrom, altCostsFor, painOf, kickerOf, kickedCost, helpAvailable, helpFrom, reboundNow, freeFromExile, castFromTopBy, castsOf, countCommanderCast } from './mana.js';
+import { playableFromExile, creatureCardsIn, spendCounter, castFaces, isLandType, landFaceOf, isPermanentType, paymentFor, applyPayment, costText, manaSources, timingProblem, sorceryProblem, landProblem, landPlayFrom, altCostsFor, painOf, kickerOf, kickedCost, helpAvailable, helpFrom, reboundNow, freeFromExile, castFromTopBy, castsOf, countCommanderCast } from './mana.js';
 import { record, ask, noteCrime } from './triggers.js';
+import { noteBend } from './effects-bend.js';
 import { matches, handCardFits, handCardWords, manaValueOf } from './targets-filter.js';
 import { targetName } from './targets.js';
 import { scriptFor, chooseTargets, chooseModeTargets, targetedParts, withModes, runEffect, EFFECTS } from './effects.js';
@@ -222,7 +223,7 @@ export const SANDBOX = {
       || (o.zone === 'hand' && o.playableBy?.fromHand && o.playableBy.pid === p.id && o.playableBy.turn === game.turn?.number) // Rishkar's Expertise
       || freeYard; // Goblin Dark-Dwellers: free from a graveyard
     const madnessCast = o.zone === 'exile' && o.madness != null && o.madness === game.turn?.number && o.owner === p.id && !rebound; // cast for its madness cost, at any time
-    const late = rebound && o.playableBy?.plotted ? sorceryProblem(game, p.id) : rebound || madnessCast || (a.alt === 'miracle' && o.miracle === game.turn?.number) ? null : timingProblem(game, p.id, card, f);
+    const late = rebound && o.playableBy?.plotted ? sorceryProblem(game, p.id) : rebound || madnessCast || (a.alt === 'miracle' && o.miracle === game.turn?.number) || o.playableBy?.flash && playableFromExile(game, o, p.id) ? null : timingProblem(game, p.id, card, f);
     // "You may cast this spell as though it had flash if you pay {2} more to cast it." (Rout): { flashCost: '{2}' }
     const flashExtra = late && !a.anyway && to === 'stack' ? scriptFor(game, o, face)?.flashCost || null : null;
     if (late && !a.anyway && !flashExtra) throw new GameError(`${name} can be cast ${late}`);
@@ -342,10 +343,18 @@ export const SANDBOX = {
     const kicker = card ? kickerOf(card, face) : null;
     const kicked = !kicker || !a.kicked ? 0 : a.kicked === true ? 1 : int(a.kicked, 'kicked', 0, kicker.multi ? 20 : 1);
     // Convoke (creatures tapped to help pay) and delve (graveyard cards exiled to help pay)
-    const av = helpAvailable(game, p.id, o);
-    const convoke = [...new Set(Array.isArray(a.convoke) ? a.convoke : [])];
+    const av = helpAvailable(game, p.id, o, { kicked: !!kicked });
+    let convoke = [...new Set(Array.isArray(a.convoke) ? a.convoke : [])];
+    // waterbend with nothing named: the fewest artifacts and creatures that make it payable, if mana alone doesn't
+    if (av.waterbend && av.creatures.length && !convoke.length && a.pay == null && card) {
+      const base = kicked ? kickedCost(f?.cost, kicker, kicked) : null, order = [];
+      while (!paymentFor(game, p, o, { face, x, cost: base, help: order.length ? { ...helpFrom(game, order, [], card), tapped: order } : null, targets: targets || [] }).payment && order.length < av.creatures.length) order.push(av.creatures.filter((u) => !order.includes(u)).sort((u, v) => (!!game.objects.get(v).summoningSick - !!game.objects.get(u).summoningSick) || ((characteristics(game, game.objects.get(u)).power || 0) - (characteristics(game, game.objects.get(v)).power || 0)))[0]);
+      convoke = order;
+    }
+    const waterMost = av.waterbend ? (av.waterbend.cost === '{X}' ? x : Number(av.waterbend.cost.slice(1, -1))) : null;
+    if (waterMost != null && convoke.length > waterMost) throw new GameError(`Waterbend ${av.waterbend.cost}: tap at most ${waterMost} to help pay`);
     const delve = [...new Set(Array.isArray(a.delve) ? a.delve : [])];
-    if (convoke.some((u) => !av.creatures.includes(u))) throw new GameError(av.improvise ? `Improvise ${name} with untapped artifacts you control${av.convoke ? ' (or convoke with creatures)' : ''}` : `Convoke ${name} with untapped creatures you control`);
+    if (convoke.some((u) => !av.creatures.includes(u))) throw new GameError(av.waterbend ? `Waterbend ${name} with untapped artifacts and creatures you control` : av.improvise ? `Improvise ${name} with untapped artifacts you control${av.convoke ? ' (or convoke with creatures)' : ''}` : `Convoke ${name} with untapped creatures you control`);
     if (delve.some((u) => !av.graveyard.includes(u))) throw new GameError(`Delve ${name} with other cards from your graveyard`);
     let help = convoke.length || delve.length ? { ...helpFrom(game, convoke, delve, card), tapped: convoke } : null;
     // Harmonize: a creature you control tapped to take its power off the generic part ({ harmonize: uid }; else
@@ -366,7 +375,7 @@ export const SANDBOX = {
     let snowSpent = 0, spentFrom = [], colorsSpent = 0, colorsPaid = null, manaSpent = 0, treasureSpent = false, treasureCount = 0, opalSpent = false, phyLife = 0;
     let reminders = [];
     if (card) {
-      let costStr = rebound ? '{0}' : kicked ? kickedCost(alt?.cost ?? f?.cost, kicker, kicked) : alt?.cost ?? null;
+      let costStr = rebound ? '{0}' : o.zone === 'exile' && o.playableBy?.cost && !alt && playableFromExile(game, o, p.id) ? o.playableBy.cost : kicked ? kickedCost(alt?.cost ?? f?.cost, kicker, kicked) : alt?.cost ?? null;
       if (esc?.mana) costStr = `${costStr ?? f?.cost ?? ''}${esc.mana.repeat(esc.times)}`;
       if (flashExtra) costStr = `${costStr ?? f?.cost ?? ''}${flashExtra}`;
       if (script?.additional?.discardOrMana && a.discard == null) costStr = `${costStr ?? f?.cost ?? ''}${script.additional.discardOrMana}`; // "discard a card or pay {5}" (Lightning Axe): the mana, when no card was named
@@ -393,6 +402,7 @@ export const SANDBOX = {
       for (const u of escapeExile || []) moveObject(game, game.objects.get(u), 'exile', { by: p.id, quiet: true });
       if (esc?.tap) for (const u of escalated) game.objects.get(u).tapped = true;
       for (const u of convoke) game.objects.get(u).tapped = true;
+      if (av.waterbend && (!av.waterbend.may || kicked)) noteBend(game, p.id, 'water');
       if (harmonizer) harmonizer.tapped = true;
       for (const u of delve) moveObject(game, game.objects.get(u), 'exile', { by: p.id, quiet: true });
       spentFrom = payment.tap.map((t) => t.uid);

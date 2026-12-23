@@ -4,6 +4,7 @@
 // manual. Each template has a test (test/drafter.test.js); a drafted script carries `drafted: true`.
 //
 //   draftScript(card) -> script | null
+import { bendCondition, bendCountPhrase, waterbendAbility } from './drafter-bend.js';
 import { backupTrigger, maxSpeedAbility } from './drafter-keywords.js';
 import { TYPE_WORDS } from './subtypes.js';
 import { blanketStatic, blanketCount, blanketCondition, blanketSubject } from './drafter-blanket.js';
@@ -163,13 +164,14 @@ export function parseCreate(s) {
   for (const part of (withText || '').split(/,? and |, /).map((x) => x.trim()).filter(Boolean)) {
     let q;
     if (TOKEN_KEYWORDS.includes(part.toLowerCase())) { keywords.push(part.toLowerCase()); lines.push(part[0].toUpperCase() + part.slice(1)); }
+    else if ((q = /^firebending (\d+)$/i.exec(part))) { keywords.push('firebending'); lines.push(`Firebending ${q[1]}`); }
     else if ((q = /^equip ((?:\{[^}]+\})+)$/i.exec(part))) { keywords.push('Equip'); lines.push(`Equip ${q[1]}`); }
     else if ((q = /^Q(\d+)$/.exec(part))) lines.push(...quotes[q[1]].replace(/~/g, name).split('\n').map((l) => (/[.)]$/.test(l) || TOKEN_KEYWORDS.includes(l.toLowerCase()) ? l : `${l}.`)));
     else return null;
   }
   const spec = { ...(n > 1 && { n }), name, pt: power ? [Number(power), Number(tough)] : null, colors, types, keywords, text: lines.join('\n'), ...(tapped && { tapped: true }) };
   // abilities beyond keywords: draft them as the token's own script
-  const own = lines.filter((l) => !TOKEN_KEYWORDS.includes(l.toLowerCase()));
+  const own = lines.filter((l) => !TOKEN_KEYWORDS.includes(l.toLowerCase()) && !/^Firebending \d+$/.test(l));
   if (own.length) {
     const script = draftScript({ name, type: types.replace(/^Token /, ''), text: own.join('\n'), layout: 'normal' });
     if (!script || script.status !== 'full') return null;
@@ -275,7 +277,7 @@ const aimed = (r, effects) => (r.target ? { target: r.target, effects } : { effe
 export function countPhrase(phrase) {
   let p = phrase.trim().replace(/^the number of /, '').replace(/ of that type$/, ' of the chosen type');
   if (/^cards? in your hand$/.test(p)) return 'hand';
-  { const b = blanketCount(p); if (b) return b; } // Domain, Fathomless descent (drafter-blanket.js)
+  { const b = blanketCount(p) || bendCountPhrase(p); if (b) return b; } // Domain, Fathomless descent (drafter-blanket.js)
   if (/^the amount of \{S\} spent to cast (?:this spell|~|it)$/.test(p)) return 'snowSpent'; // Graven Lore
   if (/^the greatest number of creatures you control that have a creature type in common$/.test(p)) return 'mostSharedType'; // Skemfar Shadowsage
   if (/^other creature on the battlefield that shares (?:at least one|a) creature type with it$/.test(p)) return 'sharesTypeWithIt'; // Coat of Arms
@@ -1127,7 +1129,7 @@ function triggerOn0(words) {
   if (b) {
     const subj = subjectOf(`${b[1] ? 'another' : 'a'} ${singularPhrase(b[2])}`);
     const on = { enter: 'etb', die: 'dies', 'deal combat damage to a player': 'combatDamagePlayer', attack: 'attacks' }[b[3]];
-    return subj ? [{ on, ...subj, batch: true }] : null;
+    return subj ? [{ on, ...subj, batch: true, ...(!b[1] && subj.who && !subj.orSelf && { orSelf: 'fits' }) }] : null;
   }
   // "Whenever you cast a creature spell of the chosen type", "Whenever you cast an instant or sorcery spell"
   // Magecraft: "Whenever you cast or copy an instant or sorcery spell" (a copy counts too: Demonstrate, storm)
@@ -1218,7 +1220,7 @@ function filterOf0(phrase) {
   return [kind, ...quals].join('.');
 }
 // "if you control an artifact", "if you gained life this turn" -> a condition (triggers.js checkIf), or null.
-export function conditionOf(s) { return conditionOf0(s) ?? moreCondition(s) ?? abilityCondition(s) ?? blanketCondition(s); } // abilityCondition: drafter-abilities.js
+export function conditionOf(s) { return conditionOf0(s) ?? moreCondition(s) ?? abilityCondition(s) ?? blanketCondition(s) ?? bendCondition(s); } // abilityCondition: drafter-abilities.js
 function conditionOf0(s) {
   let m;
   if ((m = /^you control (a|another) creature with a \+1\/\+1 counter on it$/.exec(s))) return { control: `creature.you${m[1] === 'another' ? '.other' : ''}.withPlusCounter` };
@@ -1474,6 +1476,7 @@ export function staticBits(bits, filter) {
 
 // Activated abilities: "{2}, {T}, Sacrifice ~: Draw a card." (mana, tap and sacrificing itself only).
 export function activatedLine(line, name) {
+  if (/^(?:Exhaust — )?Waterbend \{/.test(line)) return waterbendAbility(line, name); // drafter-bend.js
   // "{1}{B}: Return this card from your graveyard to the battlefield tapped." (Reassembling Skeleton): from the graveyard
   const gy = /^((?:\{[^}]+\})+): Return (?:this card|~) from your graveyard to (the battlefield( tapped)?|your hand)\.( Activate only as a sorcery\.)?$/.exec(line);
   // "{2}{G}: Put this card from your graveyard into your library third from the top." (Bookwurm)
@@ -1704,9 +1707,15 @@ function draftSaga(card) {
   return script;
 }
 
+// A card's short name as "~"; one of three letters (Mai, Yue, Koh) only as a word of its own
+function shorten(line, short, name) {
+  if (short === name || (short.length < 4 && !/^\p{L}{3}$/u.test(short))) return line;
+  return short.length > 3 ? line.split(short).join('~') : line.replace(new RegExp(`(?<![\\p{L}'])${short}(?![\\p{L}])(?! (?:\\w+ )?(?:artifact|creature|token|card)\\b)`, 'gu'), '~');
+}
 export function draftScript(card) {
   const was = xFromCost;
   xFromCost = /\{X\}/.test(card?.cost || '') || /^As an additional cost to cast (?:~|this spell), pay X life\.$/m.test(card?.text || '');
+  if (/\{D\}/.test(card?.text || '')) return null; // land drops as a cost (Boulder Jockey)
   try { return diceText(typesChecked(draftScriptX(card))); } finally { xFromCost = was; }
 }
 // A d20 table's ability text back as printed ("Roll a d20. 1—9 | Draw two cards. 10—19 | …")
@@ -1774,7 +1783,7 @@ function draftScriptX(card) {
   const selfWords = /\b(this (?:creature|land|artifact|enchantment|spell|Equipment|Aura|Vehicle|Spacecraft|Siege|Saga|token)|this)\b(?= (?:deals|enters|dies|attacks|gets|gains|leaves|has|can't|is the chosen type|enter as a copy|or another))|(?<=Sacrifice )this (?:creature|land|artifact|enchantment|Vehicle|Spacecraft|token)|(?<=[Ss]witch )this creature(?='s)|(?<=(?:counters?|counter) (?:on|from) )this (?:creature|artifact|enchantment|land|Spacecraft)|(?<=: (?:Untap|Tap) )this (?:creature|artifact|land)(?=\.)/gi;
   let did = false, manual = false, spellLines = null, overload = false;
   // "Choose one —" then "• …" lines: a modal spell, each mode a part
-  const HEAD = /^Choose (one|two|one or more|one or both)(?: —|\. If you control a commander as you cast (?:this spell|~|[^,]+), you may choose both instead\.)$/;
+  const HEAD = /^Choose (one|two|one or more|one or both)(?: —|\. If you control a commander as you cast (?:this spell|~|[^,]+), you may choose both instead\.)$|^Choose (three)\. You may choose the same mode more than once\.$/;
   const ci = lines.findIndex((l) => HEAD.test(l));
   if (ci >= 0) {
     if (!spell || script.spell) return null;
@@ -1786,13 +1795,14 @@ function draftScriptX(card) {
     for (const b0 of bullets) {
       const b = b0.replace(/^[A-Z][^—.]{0,40} — /, ''); // a named mode: "Fight! — …"
       let line = stripReminder(b).split(name).join('~');
-      if (short.length > 3 && short !== name) line = line.split(short).join('~');
+      line = shorten(line, short, name);
       const part = partOf(line.replace(selfWords, '~'));
       if (!part || part.may) return null;
       modes.push({ ...part, text: b.replace(/\.$/, '') });
     }
     script.modes = modes;
-    const kind = HEAD.exec(lines[ci])[1];
+    const kind = HEAD.exec(lines[ci])[1] || HEAD.exec(lines[ci])[2];
+    if (kind === 'three') { script.choose = 3; script.repeatModes = true; } // Fiery Confluence
     // how many: exactly two; one or more (any number, at least one); one or both; both with a commander
     if (kind === 'two') script.choose = 2;
     else if (kind === 'one or more') { script.choose = modes.length; script.chooseMin = 1; }
@@ -1809,7 +1819,7 @@ function draftScriptX(card) {
     const bullets = [];
     for (; j < lines.length && lines[j].startsWith('•'); j++) bullets.push(lines[j].replace(/^•\s*/, ''));
     let head = stripReminder(lines[ti]).split(name).join('~');
-    if (short.length > 3 && short !== name) head = head.split(short).join('~'); // "When Atsushi dies, choose one —"
+    head = shorten(head, short, name); // "When Atsushi dies, choose one —"
     head = head.replace(selfWords, '~');
     const m = TRIGGER.exec(head.replace(/, choose (?:one|one or both) —$/, ', X'));
     const ons = m && triggerOn(m[1]);
@@ -1818,7 +1828,7 @@ function draftScriptX(card) {
     const modes = bullets.map((b0) => {
       const b = b0.replace(/^[A-Z][^—.]{0,40} — /, '');
       let line = stripReminder(b).split(name).join('~');
-      if (short.length > 3 && short !== name) line = line.split(short).join('~');
+      line = shorten(line, short, name);
       const part = partOf(line.replace(selfWords, '~'), { it: self, on: ons.map((o) => o.on) });
       return part && { ...part, text: b.replace(/\.$/, '') };
     });
@@ -1877,7 +1887,7 @@ function draftScriptX(card) {
     { const cg = !spell && /^You may cast this card from your graveyard(?: as long as you control an? ([A-Z][a-z]+|artifact|creature|enchantment))?\.$/.exec(stripReminder(raw).trim());
       if (cg) { script.castFromGraveyard = cg[1] ? { ifControl: /^[a-z]/.test(cg[1]) ? `${cg[1]}.you` : `permanent.you.${cg[1]}` } : {}; did = true; continue; } }
     let line = stripReminder(raw).replace(/^(?:Converge|Threshold|Delirium|Hellbent|Morbid|Metalcraft|Ferocious|Spell mastery|Formidable|Revolt|Fateful hour|Coven|Corrupted|Domain|Adamant|Undergrowth|Lieutenant|Celebration|Descend \d+|Fathomless descent|Vivid|Chroma) — /, '').split(name).join('~');
-    if (short.length > 3 && short !== name) line = line.split(short).join('~');
+    line = shorten(line, short, name);
     // a legendary card goes by its first name ("Legolas Greenleaf": "Legolas can't be blocked…")
     if (first) line = line.replace(new RegExp(`\\b${first}\\b`, 'g'), '~');
     line = line.replace(selfWords, '~').replace(/\bput (?:it|that card) onto\b/, 'put it onto');

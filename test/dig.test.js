@@ -18,7 +18,7 @@ const EXTRA = [
   ['Mulch Test', '{1}{G}', 'Sorcery', 'Reveal the top four cards of your library. Put all land cards revealed this way into your hand and the rest into your graveyard.'],
   ['Tavern Test', '{1}{G}', 'Sorcery', 'Look at the top five cards of your library. You may reveal any number of creature cards from among them and put them into your hand. Put the rest on the bottom of your library in a random order.'],
   ['Narset Test', '{2}{U}', 'Sorcery', 'Look at the top four cards of your library. You may reveal a noncreature, nonland card from among them and put it into your hand. Put the rest on the bottom of your library in a random order.'],
-  ['Sense Test', '{G}', 'Sorcery', 'Look at the top X cards of your library, where X is the number of lands you control. You may reveal a creature or land card from among them and put it into your hand. Put the rest on the bottom of your library in a random order.'],
+  ['Sense Test', '{G}', 'Sorcery', 'Look at the top X cards of your library, where X is the number of games you have won today. You may reveal a creature or land card from among them and put it into your hand. Put the rest on the bottom of your library in a random order.'],
   ['Puzzle Test', '{2}{R}', 'Sorcery', 'Reveal the top five cards of your library. Put up to two instant and/or sorcery cards from among them into your hand and the rest into your graveyard.'],
   ['Bolt Test', '{R}', 'Instant', 'Then the moon sings.'],
   ['Bear Test', '{1}{G}', 'Creature — Bear', '', '2/2'],

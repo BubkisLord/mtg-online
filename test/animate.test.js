@@ -20,7 +20,7 @@ const EXTRA = [
   ['Bend Test', '{1}{G}', 'Creature — Badger Mole', 'When this creature enters, earthbend 2. (Target land you control becomes a 0/0 creature with haste that\'s still a land. Put two +1/+1 counters on it. When it dies or is exiled, return it to the battlefield tapped.)', '2/2'],
   ['Ravine Test', '', 'Land', '{2}{R}{G}: Until end of turn, this land becomes a 3/3 red and green Elemental creature with "Whenever this creature attacks, put a +1/+1 counter on it." It\'s still a land.'],
   ['Spinner Test', '{1}{G}', 'Enchantment Creature — Human', "{3}{G}: Target land you control becomes an X/X Elemental creature with trample and haste until end of turn, where X is the number of enchantments you control. It's still a land.", '2/3'],
-  ['Rock Test', '{2}{G}', 'Sorcery', 'Earthbend X, where X is the number of Forests you control. (Target land you control becomes a 0/0 creature with haste that\'s still a land.)'],
+  ['Rock Test', '{2}{G}', 'Sorcery', 'Earthbend X, where X is the number of games you have won today. (Target land you control becomes a 0/0 creature with haste that\'s still a land.)'],
   ['Sword Test', '{3}', 'Artifact — Equipment', 'When equipped creature dies, you may have this Equipment become a 2/1 Construct artifact creature with flying and ward {1}. If you do, it isn\'t an Equipment.\nEquip {2}'],
 ];
 const db = dbWith(EXTRA);

@@ -16,14 +16,16 @@
 //     target: an object, or a player id; ctx: { source: uid, controller: pid }
 import { abilityCount } from './abilities.js';
 import { castsOf } from './mana.js';
-import { faceOf, characteristics, KEYWORD_WORDS, devotionTo, allStatics, landLineAs } from './layers.js';
+import { animatedLine, faceOf, characteristics, KEYWORD_WORDS, devotionTo, allStatics, landLineAs } from './layers.js';
 
 const COLOR = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' };
 const TYPE_WORDS = ['creature', 'land', 'artifact', 'enchantment', 'planeswalker', 'instant', 'sorcery', 'battle'];
 
 function typeLine(game, o) {
   if (o.faceDown) return 'Creature';
-  return String(faceOf(game, o).type || '');
+  const line = String(faceOf(game, o).type || '');
+  // an earthbent land, a crewed Vehicle: a creature too (layers.js)
+  return o.zone === 'battlefield' && !/\bCreature\b/.test(line) ? animatedLine(game, o, line) : line;
 }
 const hasType = (line, word) => new RegExp(`\\b${word}\\b`, 'i').test(line);
 // Mana value from the face's cost ({X} counts 0, a hybrid one, {2/W} two)
@@ -137,6 +139,7 @@ export function matches(game, filter, target, ctx = {}) {
     if (q === 'attackingOrBlocking') { if (!o.attacking && !o.blocking) return false; continue; }
     if (q === 'basic') { if (!hasType(line, 'Basic')) return false; continue; }
     if (q === 'yourGraveyard') { if (o.zone !== 'graveyard' || o.owner !== ctx.controller) return false; continue; }
+    if (q === 'eventPlayerYard') { if (o.zone !== 'graveyard' || o.owner !== (ctx.event?.player ?? ctx.event?.pid)) return false; continue; } // "from that player's graveyard"
     if (q === 'opponentsGraveyard') { if (o.zone !== 'graveyard' || o.owner === ctx.controller) return false; continue; } // "in your opponents' graveyards"
     if (COLOR[q]) { if (!colorsOf(game, o).includes(COLOR[q])) return false; continue; }
     const non = /^non(.+)$/.exec(q);

@@ -141,7 +141,7 @@ export function resolveTop(game, uid = top(game)) {
   if (obj && after === 'library') shuffleLibrary(game, o.owner);
   if (obj && o.face && !after) obj.face = o.face;
   if (obj && o.evoked) obj.evoked = true;
-  const where = permanent ? 'onto the battlefield' : !obj ? '(a copy: it ceases to exist)' : after === 'hand' ? `back to ${game.playerName(o.owner)}'s hand (buyback)` : after === 'exile' ? 'into exile on an adventure (its creature can be cast from there)' : after === 'library' ? `into ${game.playerName(o.owner)}'s library, shuffled` : `into ${game.playerName(o.owner)}'s graveyard`;
+  const where = permanent ? 'onto the battlefield' : !obj ? '(a copy: it ceases to exist)' : after === 'hand' ? `back to ${game.playerName(o.owner)}'s hand${o.buyback ? ' (buyback)' : ''}` : after === 'exile' ? 'into exile on an adventure (its creature can be cast from there)' : after === 'library' ? `into ${game.playerName(o.owner)}'s library, shuffled` : `into ${game.playerName(o.owner)}'s graveyard`;
   const effect = !permanent && card ? ' Carry out its effect by hand.' : '';
   game.emit('resolve', { uid, newUid: obj?.uid ?? null, to: permanent ? 'battlefield' : after || 'graveyard', text: `${name} resolved ${where}.${effect}` }, { by: null, manual: false });
 }

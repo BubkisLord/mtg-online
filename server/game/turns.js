@@ -34,7 +34,10 @@ const emptyPools = (game, next = null) => {
     const kept = new Set(statics.filter((s) => s.keepMana && s.controller === p.id).map((s) => s.keepMana));
     // "Until end of turn, you don't lose this mana as steps and phases end" (Savage Ventmaw): p.turnMana for this turn
     const held = p.turnMana?.turn === game.turn?.number ? p.turnMana.mana : null;
+    const had = Object.values(p.manaPool).reduce((a, b) => a + b, 0);
     for (const k of Object.keys(p.manaPool)) if (!kept.has(k)) p.manaPool[k] = Math.max(keep ? Math.min(p.manaPool[k], p.combatMana?.[k] || 0) : 0, Math.min(p.manaPool[k], held?.[k] || 0));
+    // "If you would lose unspent mana, that mana becomes red instead." (Ozai, the Phoenix King)
+    if (statics.some((s) => s.manaTurnsRed && s.controller === p.id)) p.manaPool.R = (p.manaPool.R || 0) + had - Object.values(p.manaPool).reduce((a, b) => a + b, 0);
     if (held) for (const k of Object.keys(held)) held[k] = Math.min(held[k], p.manaPool[k] || 0);
     if (keep && p.combatMana) for (const k of Object.keys(p.combatMana)) p.combatMana[k] = Math.min(p.combatMana[k], p.manaPool[k] || 0);
     else p.combatMana = {};
@@ -74,6 +77,8 @@ export function untapPermanents(game, pid, { untapStep = false } = {}) {
     if (untapStep) o.summoningSick = false; // continuously controlled since the start of this turn
     if (!o.tapped) continue;
     if (untapStep && o.skipNextUntap) { delete o.skipNextUntap; continue; } // "It doesn't untap during its controller's next untap step"
+    // Ty Lee: "for as long as you control ~"
+    if (o.tapLock) { const by = game.objects.get(o.tapLock.by); if (by?.zone !== 'battlefield' || by.controller !== o.tapLock.pid) delete o.tapLock; else if (untapStep) continue; }
     if (untapStep && hasKeyword(game, o, 'doesntUntap')) continue;
     if (untapStep && hasKeyword(game, o, 'doesntUntapUnlessMonarch') && game.monarch !== o.controller) continue; // Fall from Favor // "doesn't untap during its controller's untap step"
     if (o.counters.stun > 0) {
@@ -212,6 +217,7 @@ function beginTurn(game, pid) {
   turn.active = pid;
   game.combat = null;
   const me = game.playerById(pid);
+  if (me) delete me.timeOut; // Teferi's Protection
   if (me) me.passUntil = null; // "Pass until…" ends when your turn comes round
   // "Until your next turn, …" kept on the player as a lasting effect (Jace, Architect of Thought's +1)
   // (untilPid: whose next turn ends it, when it sits on another player: Will Kenrith's −2)
@@ -221,7 +227,7 @@ function beginTurn(game, pid) {
   for (const u of game.zones.phased || []) { const o = game.objects.get(u); if (o?.phaseHold?.pid === pid && !o.phaseHold.seen) o.phaseHold.seen = turn.number; }
   for (const u of game.zones.battlefield) { const o = game.objects.get(u); if (o.cantBlockUntil?.pid === pid) delete o.cantBlockUntil; if (o.untilTurn?.some((e) => e.pid === pid)) { o.untilTurn = o.untilTurn.filter((e) => e.pid !== pid); if (!o.untilTurn.length) delete o.untilTurn; } } // "until your next turn" (Taunt from the Rampart)
   for (const p of game.players) { p.landsPlayed = 0; p.extraLandsThisTurn = 0; p.drewFromEmpty = false; p.lostLifeThisTurn = false; p.lifeLostThisTurn = 0; p.lifeGainedThisTurn = 0; p.damageThisTurn = 0; p.lastLife = p.life; }
-  turn.creatureDied = false; turn.exiled = false; turn.crimes = {}; turn.creaturesDied = 0; turn.nontokenDied = 0; turn.modesUsed = {}; turn.tokensMade = {}; turn.commanderAttacked = {};
+  turn.creatureDied = false; turn.exiled = false; turn.crimes = {}; turn.bends = {}; turn.discarded = {}; turn.landEntered = {}; turn.sacrificed = {}; turn.resolves = {}; turn.creaturesDied = 0; turn.nontokenDied = 0; turn.modesUsed = {}; turn.tokensMade = {}; turn.commanderAttacked = {};
   turn.humanEntered = {}; turn.typesEntered = {}; turn.elfEntered = {}; turn.drawn = {}; turn.blockedWithLegend = {}; turn.tokenMade = {}; turn.playerShield = {}; turn.foodEntered = {}; // "this turn" trackers
   turn.preventCombat = false; turn.preventCombatExcept = null;
   dayNight(game, lastActive, turn.spellsCast || {});
@@ -388,6 +394,7 @@ export const phaseKind = (step) => (COMBAT_STEPS.includes(step) ? 'combat' : ste
 function extraPhaseNext(game) {
   const t = game.turn;
   const step = t.step;
+  if (step === 'endCombat') t.attackOnly = null;
   const kind = step === 'endCombat' ? 'combat' : step === 'main1' || step === 'main2' ? 'main' : null;
   if (!kind) return null;
   t.queue ||= [];
@@ -395,10 +402,11 @@ function extraPhaseNext(game) {
   if (due.length) {
     t.extraPhases = t.extraPhases.filter((e) => e.after !== kind);
     if (t.resumeTo == null) t.resumeTo = STEPS[STEPS.indexOf(step) + 1];
-    t.queue.unshift(...due.flatMap((e) => (e.main ? ['combat', 'main'] : ['combat'])));
+    t.queue.unshift(...due.flatMap((e) => (e.main ? ['combat', 'main'] : [e.only ? `combat:${e.only}` : 'combat'])));
   }
   if (t.queue.length) {
-    const ph = t.queue.shift();
+    const [ph, only = null] = t.queue.shift().split(':'); // 'combat:Land': "Only land creatures can attack during that combat phase"
+    if (ph === 'combat') t.attackOnly = only;
     game.emit('extraPhase', { phase: ph, text: `${game.playerName(t.active)}: an additional ${ph === 'combat' ? 'combat' : 'main'} phase.` }, { by: null, manual: false });
     t.freshCombat = true; // a "go to main 2" on the way doesn't skip it
     return ph === 'combat' ? 'beginCombat' : 'main2';

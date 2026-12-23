@@ -135,13 +135,14 @@ export async function castCard(ctx, uid, { to = 'stack', manual = false, anyway 
     chosen = f;
     if (to === 'battlefield' && !f.permanent) action.to = 'stack';
     if (f.hasX) {
-      const r = await ui.form(f.xLife ? `${f.name}: pay X life (at most ${f.maxX})` : `Choose X for ${f.name} (at most ${f.maxX})`, [{ name: 'x', label: 'X', type: 'number', value: f.maxX }], { card: uid });
+      const mostX = Math.max(f.maxX, f.help?.maxX || 0); // waterbend {X}: with everything that can help pay
+      const r = await ui.form(f.xLife ? `${f.name}: pay X life (at most ${mostX})` : `Choose X for ${f.name} (at most ${mostX})`, [{ name: 'x', label: 'X', type: 'number', value: mostX }], { card: uid });
       if (!r) return;
-      action.x = clamp(Math.floor(Number(r.x) || 0), 0, f.maxX);
+      action.x = clamp(Math.floor(Number(r.x) || 0), 0, mostX);
     }
     // Convoke / delve: which creatures to tap and which graveyard cards to exile to help pay.
     if (f.help?.creatures?.length && !alt) {
-      const c = await ui.pickOnTable(f.help.improvise && !f.help.convoke ? `Improvise ${f.name}: click the artifacts to tap to help pay (each pays {1})` : `Convoke ${f.name}: click the creatures to tap to help pay (each pays {1} or one of its colour)`, f.help.creatures.map((u) => ({ value: u, label: targetLabel(state, u, ctx.me) })), { min: 0, max: f.help.creatures.length, okLabel: 'Continue' });
+      const c = await ui.pickOnTable(f.help.waterbend ? `Waterbend for ${f.name}: click artifacts and creatures to tap to help pay (each pays {1}; none: as few as it takes)` : f.help.improvise && !f.help.convoke ? `Improvise ${f.name}: click the artifacts to tap to help pay (each pays {1})` : `Convoke ${f.name}: click the creatures to tap to help pay (each pays {1} or one of its colour)`, f.help.creatures.map((u) => ({ value: u, label: targetLabel(state, u, ctx.me) })), { min: 0, max: f.help.creatures.length, okLabel: 'Continue' });
       if (!c) return;
       if (c.length) action.convoke = c;
     }
@@ -161,6 +162,11 @@ export async function castCard(ctx, uid, { to = 'stack', manual = false, anyway 
         const k = f.kicker.buyback ? await ui.choose(`Pay buyback for ${f.name}?`, [{ label: `Buyback (+${f.kicker.cost})`, value: 'yes', primary: true }, { label: 'No buyback', value: 'no' }, { label: 'Cancel', value: null }], { card: uid }) : await ui.choose(`Kick ${f.name}?`, [{ label: `Kicked (+${f.kicker.cost})`, value: 'yes', primary: true }, { label: 'Not kicked', value: 'no' }, { label: 'Cancel', value: null }], { card: uid });
         if (!k) return;
         if (k === 'yes') action.kicked = true;
+        if (k === 'yes' && f.kicker.help?.length) { // "you may waterbend {6}"
+          const c = await ui.pickOnTable(`Waterbend ${f.kicker.cost}: click artifacts and creatures to tap to help pay (each pays {1}; none: as few as it takes)`, f.kicker.help.map((u) => ({ value: u, label: targetLabel(state, u, ctx.me) })), { min: 0, max: f.kicker.help.length });
+          if (!c) return;
+          if (c.length) action.convoke = c;
+        }
       }
     }
   }
@@ -357,9 +363,15 @@ export async function activateAbility(ctx, uid, ab) {
   const legal = ab.targets && sacrifice ? ab.targets.filter((u) => u !== sacrifice) : ab.targets;
   const t = ab.targets ? await chooseTargets(ctx, ab.text, { ...ab.aim, legal, ...(ab.aim?.x && { min: ab.aim.x === 'exactly' ? x ?? 0 : 0, max: x ?? 0 }) }, { source: uid }) : [];
   if (!t) return;
-  const pay = await pickPayment(ctx, ab.text, ab.cost, { okLabel: 'Activate' });
+  // Waterbend {3}: artifacts and creatures that help pay (none picked: as few as it takes)
+  let convoke = null;
+  if (ab.waterbend) {
+    convoke = await ctx.ui.pickOnTable(`${ab.text}: click artifacts and creatures to tap to help pay (each pays {1}; none: as few as it takes)`, ab.waterbend.map((u) => ({ value: u, label: targetLabel(ctx.state, u, ctx.me) })), { min: 0, max: ab.waterbend.length });
+    if (!convoke) return;
+  }
+  const pay = convoke ? undefined : await pickPayment(ctx, ab.text, ab.cost, { okLabel: 'Activate' });
   if (pay === null) return;
-  ctx.send({ type: 'activate', uid, index: ab.index, ...(pay && { pay }), ...(t.length && { targets: t }), ...(sacrifice && { sacrifice }), ...(discard && { discard }), ...(crew && { crew }), ...(tapWith && { tapWith }), ...(x != null && { x }) });
+  ctx.send({ type: 'activate', uid, index: ab.index, ...(convoke?.length && { convoke }), ...(pay && { pay }), ...(t.length && { targets: t }), ...(sacrifice && { sacrifice }), ...(discard && { discard }), ...(crew && { crew }), ...(tapWith && { tapWith }), ...(x != null && { x }) });
 }
 function abilityItems(ctx, uid) {
   return (ctx.state.mana?.abilities?.[uid] || []).map((ab) => ({

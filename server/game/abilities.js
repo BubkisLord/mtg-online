@@ -20,6 +20,7 @@ import { dealDamage } from './effects.js';
 import { drawCards } from './zones.js';
 import { copySpellFor } from './demonstrate.js';
 import { rand } from './util.js';
+import { bendCount, bendIf } from './effects-bend.js';
 import { parseCost, manaSources, sourcesFor, solve, applyPayment, poolFor } from './mana.js';
 
 const COMBAT = new Set(['combat', 'attackers', 'blockers', 'firstStrike', 'damage', 'endCombat']);
@@ -28,6 +29,7 @@ const CARD_TYPES = ['Artifact', 'Battle', 'Creature', 'Enchantment', 'Instant', 
 export function abilityIf(game, c, ctx) {
   const me = ctx.controller;
   if (c.not) return !checkIf(game, c.not, ctx);
+  { const b = bendIf(game, c, ctx); if (b !== undefined) return b; } // effects-bend.js
   if (c.selfIs) { const o = game.objects.get(ctx.source); return !!o && o.zone === 'battlefield' && matches(game, `permanent.${c.selfIs}`, o, { controller: me, source: o.uid }); }
   if (c.yourLifeAtMost != null) return (game.playerById(me)?.life ?? 0) <= c.yourLifeAtMost;
   if (c.lifeAboveStart != null) return (game.playerById(me)?.life ?? 0) >= (game.mode?.life ?? 20) + c.lifeAboveStart;
@@ -117,6 +119,7 @@ export function abilityCount(game, name, ctx) {
   if (name === 'domain') return ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest'].filter((w) => game.zones.battlefield.some((u) => matches(game, `land.you.${w}`, game.objects.get(u), { controller: me, source: ctx.source }))).length;
   if (name === 'graveyardTypes') { const kinds = new Set(); for (const u of game.zones.byPlayer[me]?.graveyard || []) { const t = game.card(game.objects.get(u)?.card)?.type || ''; for (const k of CARD_TYPES) if (new RegExp(`\\b${k}\\b`).test(t)) kinds.add(k); } return kinds.size; } // Deluge of Doom
   { const hs = /^handShort(\d+)$/.exec(name); if (hs) { const t = game.objects.get(ctx.targets?.[0]); return t ? Math.max(0, Number(hs[1]) - zoneList(game, 'hand', t.controller).length) : 0; } } // Flunk
+  { const b = bendCount(game, name, ctx); if (b !== undefined) return b; } // effects-bend.js
   throw new Error(`Unknown ability count ${name}`);
 }
 

@@ -76,6 +76,7 @@ export function cantAttack(game, o, defender) {
   }
   const ca = o.untilTurn?.find((e) => e.cantAttack); // Twisted Caverns
   if (ca) return `it can't attack until ${game.playerName(ca.pid)}'s next turn`;
+  if (game.turn?.attackOnly && !matches(game, `creature.${game.turn.attackOnly}`, o, {})) return 'only land creatures can attack this combat'; // Bumi, Unleashed
   if (o.summoningSick && !hasKeyword(game, o, 'haste')) return 'it has summoning sickness';
   return null;
 }
@@ -85,6 +86,7 @@ export function cantBlock(game, o, attacker) {
   if (o.tapped) return 'it is tapped';
   if (hasKeyword(game, o, 'cantBlock')) return "it can't block";
   if (o.counters?.['+1/+1'] > 0 && hasKeyword(game, o, 'unleash')) return "it's unleashed: it can't block while it has a +1/+1 counter";
+  if (attacker) for (const k of characteristics(game, o).keywords || []) if (String(k).startsWith('blockOnly:') && !matches(game, `creature.${k.slice(10)}`, attacker, {})) return `it can block only ${k.slice(10)}s`; // Realm of Koh's Spirits
   if (attacker && hasKeyword(game, o, 'blockOnlyFlyers') && !hasKeyword(game, attacker, 'flying')) return 'it can block only creatures with flying'; // Ascending Aven
   if (o.lockedBy && game.objects.get(o.lockedBy)?.zone === 'battlefield') return "it can't attack or block";
   // "This creature can't block creatures with power 2 or greater." (Brassclaw Orcs): { cantBlockFilter }
@@ -778,6 +780,13 @@ function declareBlockers(game, p, a) {
     }
   }
   if (!a.force) { const why = blockProblem(game, p, mine); if (why) throw new GameError(why); }
+  // "As long as this creature is attacking, creatures can't block unless their controller pays {1} for each of those creatures." (Archangel of Tithes)
+  const toll = a.force ? 0 : mine.length * staticsOf(game, game.turn.active).reduce((n, s) => n + (s.blockTax || 0), 0);
+  if (toll) {
+    const pay = solve(parseCost(`{${toll}}`), { pool: poolFor(game, p), sources: sourcesFor(game, manaSources(game, p.id), null), life: p.life, x: 0 });
+    if (!pay) throw new GameError(`Blocking costs {${toll}} here ({${toll / mine.length}} for each blocker)`);
+    applyPayment(game, p, pay);
+  }
   c.blocksDone.push(p.id);
   for (const b of mine) { const at = game.objects.get(b.blocking); if (at) at.blocked = true; }
   // "a creature that blocked or was blocked by a legendary creature this turn" (You Cannot Pass!)
