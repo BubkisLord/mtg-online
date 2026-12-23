@@ -88,7 +88,7 @@ export function bendSentence(s, ctx = {}) {
   if ((m = /^put an? ([a-z]+(?: strike)?) counter on (?:~|this (?:Vehicle|creature|enchantment|artifact))$/i.exec(s)) && !/additional|number/.test(m[1])) return { effects: [{ addCounter: { n: 1, kind: m[1].toLowerCase() }, to: 'self' }] };
   if ((m = /^put X \+1\/\+1 counters on (?:~|him|her|them|it)$/i.exec(s)) && ctx.on?.length) return { effects: [{ addCounter: by('X'), to: 'self' }] };
   if ((m = /^put a \+1\/\+1 counter on them$/i.exec(s)) && ctx.on?.length && it(ctx) === 'self') return { effects: [{ addCounter: 1, to: 'self' }] };
-  if (/^put its counters on (?:~|this creature)$/i.test(s) && ctx.on?.length) return { effects: [{ takeCounters: true }] };
+  if (/^put its counters on (?:~|this creature)$/i.test(s) && ctx.on?.length) return { effects: [{ inheritCounters: true }] };
   if (/^(?:then )?draw half X cards, rounded down$/i.test(s)) return { effects: [{ draw: by('ability:halfX') }] };
   // --- lasting and one-off things
   if (/^exile this Saga, then return it to the battlefield transformed under your control$/i.test(s)) return { effects: [{ exileReturnTransformed: 'you' }] };

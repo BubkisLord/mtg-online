@@ -490,3 +490,14 @@ test('a spell that returns itself to hand; a look for historic or red cards', ()
     x.answer([]);
   }
 });
+
+// effects.js puts every file's effects in one table: a second one of the same name would quietly replace the first
+test('no bending effect takes the name of another file\'s effect', async () => {
+  const fs = await import('node:fs');
+  const dir = new URL('../server/game/', import.meta.url);
+  const { BEND_EFFECTS } = await import('../server/game/effects-bend.js');
+  for (const f of fs.readdirSync(dir).filter((x) => /^effects.*\.js$/.test(x) && x !== 'effects-bend.js')) {
+    const text = fs.readFileSync(new URL(f, dir), 'utf8');
+    for (const k of Object.keys(BEND_EFFECTS)) assert.ok(!new RegExp(`^  ${k}(\\(|:)`, 'm').test(text), `${k} is in ${f} too`);
+  }
+});

@@ -221,7 +221,7 @@ export const BEND_EFFECTS = {
     return `${game.cardName(obj)} joined the attack; it returns to hand at the next end step`;
   },
   // "put its counters on ~": the counters of the creature that died (Buzzard-Wasp Colony)
-  takeCounters(game, ctx) {
+  inheritCounters(game, ctx) {
     const o = game.objects.get(ctx.source), had = Object.entries(ctx.event?.snap?.counters || ctx.event?.counters || {}).filter(([, n]) => n > 0);
     if (!o || o.zone !== 'battlefield' || !had.length) return null;
     for (const [k, n] of had) putCounters(game, o, k, n, ctx.controller);
