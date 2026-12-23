@@ -55,6 +55,14 @@ export const TOKENS = {
     types: 'Token Artifact — Clue', text: '{2}, Sacrifice this token: Draw a card.',
     script: { activated: [{ cost: '{2}, sacrifice', text: '{2}, Sacrifice: Draw a card.', do: [{ draw: 1 }] }] },
   },
+  // Roles (rule 111.10i): Aura tokens. A creature keeps only the newest Role each player controls on it (effects-lanec.js role)
+  'Cursed Role': { types: 'Token Enchantment — Aura Role', text: 'Enchant creature\nEnchanted creature has base power and toughness 1/1.', script: { aura: 'creature', static: [{ basePt: [1, 1], filter: 'creature.enchanted' }] } },
+  'Monster Role': { types: 'Token Enchantment — Aura Role', text: 'Enchant creature\nEnchanted creature gets +1/+1 and has trample.', script: { aura: 'creature', static: [{ anthem: [1, 1], filter: 'creature.enchanted' }, { grant: ['trample'], filter: 'creature.enchanted' }] } },
+  'Royal Role': { types: 'Token Enchantment — Aura Role', text: 'Enchant creature\nEnchanted creature gets +1/+1 and has ward {1}.', script: { aura: 'creature', static: [{ anthem: [1, 1], filter: 'creature.enchanted' }, { grant: ['ward {1}'], filter: 'creature.enchanted' }] } },
+  'Sorcerer Role': { types: 'Token Enchantment — Aura Role', text: 'Enchant creature\nEnchanted creature gets +1/+1 and has "Whenever this creature attacks, scry 1."', script: { aura: 'creature', static: [{ anthem: [1, 1], filter: 'creature.enchanted' }, { grantTriggers: [{ on: 'attacks', do: [{ scry: 1 }], text: 'Whenever this creature attacks, scry 1.' }], filter: 'creature.enchanted' }] } },
+  'Virtuous Role': { types: 'Token Enchantment — Aura Role', text: 'Enchant creature\nEnchanted creature gets +1/+1 for each enchantment you control.', script: { aura: 'creature', static: [{ anthem: [{ forEach: 'enchantment.you', times: 1 }, { forEach: 'enchantment.you', times: 1 }], filter: 'creature.enchanted' }] } },
+  'Wicked Role': { types: 'Token Enchantment — Aura Role', text: 'Enchant creature\nEnchanted creature gets +1/+1.\nWhen this Aura is put into a graveyard from the battlefield, each opponent loses 1 life.', script: { aura: 'creature', static: [{ anthem: [1, 1], filter: 'creature.enchanted' }], triggers: [{ on: 'putIntoGraveyard', text: 'When this Aura is put into a graveyard from the battlefield, each opponent loses 1 life.', do: [{ loseLife: 1, to: 'eachOpponent' }] }] } },
+  'Young Hero Role': { types: 'Token Enchantment — Aura Role', text: 'Enchant creature\nEnchanted creature has "Whenever this creature attacks, if its toughness is 3 or less, put a +1/+1 counter on it."', script: { aura: 'creature', static: [{ grantTriggers: [{ on: 'attacks', do: [{ youngHero: true }], text: 'Whenever this creature attacks, if its toughness is 3 or less, put a +1/+1 counter on it.' }], filter: 'creature.enchanted' }] } },
 };
 
 // The full spec for createToken: a predefined kind filled in, or the spec as given.

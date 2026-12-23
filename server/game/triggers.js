@@ -336,6 +336,7 @@ function collectNow(game, ev, memo) {
     if (ev.sacrificed && ev.snap) each('youSacrifice', (x, t) => x.controller === ev.controller && (!t.filter || matches(game, t.filter, ev.snap, { controller: x.controller, source: x.uid })));
     // "When this Aura is put into a graveyard from the battlefield, …" (Rancor): any permanent, not only creatures
     if (ev.from === 'battlefield' && ev.to === 'graveyard' && !ev.token) for (const t of triggersOfCard(game, ev.card, ev.face)) if (t.on === 'putIntoGraveyard') add(ev.oldUid, ev.card, ev.controller, t, { ...ev, uid: ev.newUid });
+    if (ev.from === 'battlefield' && ev.to === 'graveyard' && ev.token && !ev.card) for (const t of ev.tokenScript?.triggers || []) if (t.on === 'putIntoGraveyard') add(ev.oldUid, null, ev.controller, t, { ...ev, uid: ev.newUid }); // a Wicked Role
     // a ghostform counter's ability (Kaya the Inexorable +1): "When this creature dies or is put into exile, return it to its owner's hand and create a 1/1 white Spirit creature token with flying."
     if (ev.from === 'battlefield' && (ev.to === 'exile' || ev.to === 'graveyard') && ev.creature && ev.snap?.ghostform) add(ev.oldUid, ev.card, ev.controller, GHOSTFORM, { ...ev, uid: ev.newUid });
     if (ev.from === 'battlefield' && ev.to === 'graveyard' && ev.creature) {
@@ -1188,6 +1189,8 @@ function abilityManaCost(game, o, def, targets) {
   if (def.equip) for (const s of allStatics(game)) if (s.equipLessOnHost && s.controller === o.controller) { const host = game.objects.get(s.source)?.attachedTo; if (host && (!targets?.[0] || targets[0] === host)) cost.generic = Math.max(0, cost.generic - s.equipLessOnHost); }
   // "Equip abilities you activate cost {1} less to activate" (Nahiri, Storm of Stone, during your turn): { equipYouLess: n }
   if (def.equip) cost.generic = Math.max(0, cost.generic - allStatics(game).filter((s) => s.equipYouLess && s.controller === o.controller).reduce((n, s) => n + s.equipYouLess, 0));
+  // Tithe Taker: "During your turn, … abilities your opponents activate cost {1} more to activate unless they're mana abilities."
+  for (const s of allStatics(game)) if (s.taxOpponentAbilities && s.controller !== o.controller && (!s.yourTurn || game.turn?.active === s.controller)) cost.generic += s.taxOpponentAbilities;
   return cost;
 }
 

@@ -283,7 +283,8 @@ const aimed = (r, effects) => (r.target ? { target: r.target, effects } : { effe
 export function countPhrase(phrase) {
   let p = phrase.trim().replace(/^the number of /, '').replace(/ of that type$/, ' of the chosen type');
   if (/^cards? in your hand$/.test(p)) return 'hand';
-  if (/^(?:its|~'s|this creature's) power$/.test(p)) return 'selfPower'; // "draw cards equal to its power" (Champion of Wits)
+  if (/^(?:its|~'s|this creature's) power$/.test(p)) return 'selfPower';
+  if (/^Auras? you control that(?:'s| are) attached to (?:a )?creatures?$/.test(p)) return 'enchantment.you.Aura.onCreature'; // Sage's Reverie // "draw cards equal to its power" (Champion of Wits)
   { const b = blanketCount(p) || bendCountPhrase(p); if (b) return b; } // Domain, Fathomless descent (drafter-blanket.js)
   if (/^the amount of \{S\} spent to cast (?:this spell|~|it)$/.test(p)) return 'snowSpent'; // Graven Lore
   if (/^the greatest number of creatures you control that have a creature type in common$/.test(p)) return 'mostSharedType'; // Skemfar Shadowsage
@@ -382,6 +383,18 @@ function withX(v) {
 // (lane B's sentences, drafter-triggers.js, when none of these read it)
 export function sentence(s, ctx = {}) { if (/ if (?:\{[WUBRG]\})+ was spent to cast this spell$/i.test(s)) return abilitySentence(s, ctx); return sentence0(s, ctx) || moreSentence(s, ctx) || deckSentence(s, ctx); } // "… if {U} was spent to cast this spell" first: drafter-abilities.js
 function sentence0(s, ctx = {}) {
+  // "When this Aura enters, enchanted creature fights up to one target creature you don't control." (Warbriar Blessing)
+  { const ef = /^enchanted creature fights (.+)$/i.exec(s); if (ef) { const r = sentence0(`~ fights ${ef[1]}`, ctx); if (r?.effects?.length === 1 && r.effects[0].fight === 'self') return { ...r, effects: [{ fight: 'attached' }] }; } }
+  { let m;
+  // "create a Monster Role token attached to target creature you control" / "… attached to that creature" / "… to it" (effects-lanec.js role)
+  if ((m = /^create an? (Cursed|Monster|Royal|Sorcerer|Virtuous|Wicked|Young Hero) Role token attached to (.+)$/i.exec(s))) {
+    const kind = m[1].replace(/^\w/, (c) => c.toUpperCase());
+    if (/\btarget\b/.test(m[2])) { const tp = targetPhrase(m[2]); if (tp?.filter && /^(creature|permanent)/.test(tp.filter)) return { target: tp, effects: [{ role: kind }] }; }
+    else if (/^(?:that creature|it|that permanent)$/i.test(m[2]) && ctx.it === 'target') return { effects: [{ role: kind, to: 'target' }] }; // after a targeted sentence (Monstrous Rage)
+    else if (/^(?:that creature|it|that permanent)$/i.test(m[2]) && ctx.on?.length) return { effects: [{ role: kind, to: ctx.on.includes('etb') && (ctx.it ?? 'self') === 'self' ? 'self' : 'eventObject' }] };
+    else if (/^(?:~|this creature)$/i.test(m[2])) return { effects: [{ role: kind, to: 'self' }] };
+  }
+  }
   let m;
   // "… among X target creatures and/or planeswalkers" (Meteor Swarm): exactly X targets
   if ((m = /^(?:~|it) deals (\d+) damage divided as you choose among X (targets|target creatures(?: and\/or planeswalkers)?)$/i.exec(s)) && xFromCost) return { target: { filter: m[2] === 'targets' ? 'any' : /planeswalkers/.test(m[2]) ? 'creature|planeswalker' : 'creature', count: 'X' }, effects: [{ damageSplit: Number(m[1]) }] };
@@ -1175,6 +1188,7 @@ function triggerOn0(words) {
   if (w === 'When ~ leaves the battlefield') return [{ on: 'leaves' }];
   // Ichor Wellspring: "When ~ enters or is put into a graveyard from the battlefield"
   if (/^When(?:ever)? ~ enters or is put into a graveyard from the battlefield$/.test(w)) return [{ on: 'etb' }, { on: 'putIntoGraveyard' }];
+  if (/^When this Aura is put into a graveyard from the battlefield$/.test(w)) return [{ on: 'putIntoGraveyard' }];
   const m = /^When(?:ever)? (.+?) ((?:enters(?: the battlefield)?|dies|attacks|blocks|deals combat damage to (?:a player(?: or planeswalker)?|an opponent)|becomes blocked by a creature)(?: or (?:enters|dies|attacks|blocks))?)$/.exec(w);
   if (!m) return null;
   const ons = m[2].replace('player or planeswalker', 'player§').split(' or ').map((e) => EVENT[e.replace('player§', 'player or planeswalker')]);

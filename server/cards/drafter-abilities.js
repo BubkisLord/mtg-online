@@ -86,7 +86,7 @@ export function abilityStatic(line) {
   // "This creature can't be blocked by artifact creatures." (Argothian Pixies), "… by Walls." (Juggernaut), "… by creatures
   // with flying.": a blocker of that kind can't block it
   if ((m = /^(?:This creature|~) can't be blocked by (.+?)\.$/.exec(line)) && !/power|more than|except/.test(m[1])) {
-    const f = /^[A-Z][a-z]+s$/.test(m[1]) ? `creature.${SINGULAR(m[1])}` : filterOf(m[1].replace(/s\b(?= with|$)/, '').replace(/^creatures$/, 'creature'));
+    const f = m[1] === 'Oxen' ? 'creature.Ox' : /^[A-Z][a-z]+s$/.test(m[1]) ? `creature.${SINGULAR(m[1])}` : filterOf(m[1].replace(/s\b(?= with|$)/, '').replace(/^creatures$/, 'creature'));
     if (f && /^creature/.test(f)) return [{ blockerCant: f, filter: 'creature.self', why: `can't be blocked by ${m[1]}` }];
   }
   // "Creatures your opponents control without flying or reach can't block creatures with power 2 or less." (Sidar Kondo)
@@ -172,6 +172,9 @@ export function abilityStatic(line) {
   }
   // "Activated abilities of creatures your opponents control can't be activated." (Linvala, Keeper of Silence)
   if ((m = /^Activated abilities of (creatures|artifacts|artifacts and creatures|nonland permanents) your opponents control can't be activated\.$/.exec(line))) return [{ grant: ['noActivate'], filter: `${{ creatures: 'creature', artifacts: 'artifact', 'artifacts and creatures': 'artifact|creature', 'nonland permanents': 'permanent.nonland' }[m[1]]}.notYou` }];
+  // "During your turn, spells your opponents cast cost {1} more to cast and abilities your opponents activate cost {1} more to
+  // activate unless they're mana abilities." (Tithe Taker; mana.js, triggers.js abilityManaCost)
+  if ((m = /^During your turn, spells your opponents cast cost \{(\d)\} more to cast and abilities your opponents activate cost \{(\d)\} more to activate unless they're mana abilities\.$/.exec(line))) return [{ taxOpponentSpells: { spells: '', n: Number(m[1]), yourTurn: true } }, { taxOpponentAbilities: Number(m[2]), yourTurn: true }];
   // "Your opponents can't cast spells during your turn." (Dragonlord Dromoka)
   if (line === "Your opponents can't cast spells during your turn.") return [{ opponentsNoCastYourTurn: true }];
   // "Each player can't cast more than one spell each turn." (Arcane Laboratory): mana.js asks abilities.js castBlocked

@@ -207,6 +207,7 @@ export function matches(game, filter, target, ctx = {}) {
     }
     // "a creature with the least power among creatures they control" (Witch-king)
     if (q === 'mvLeTheirYard') { if (manaValueOf(game, o) > (game.zones.byPlayer[o.controller]?.graveyard?.length || 0)) return false; continue; } // Drown in the Loch
+    if (q === 'onCreature') { const h = o.attachedTo && game.objects.get(o.attachedTo); if (!h || h.zone !== 'battlefield' || !hasType(typeLine(game, h), 'Creature')) return false; continue; } // "Aura you control that's attached to a creature" (Sage's Reverie)
     if (q === 'onYourCreature') { const h = o.attachedTo && game.objects.get(o.attachedTo); if (!h || h.controller !== ctx.controller || !hasType(typeLine(game, h), 'Creature')) return false; continue; } // Halvar
     if (q === 'equippedByHost') { const h = game.objects.get(ctx.source)?.attachedTo; if (!h || !game.objects.get(h) || !hasType(typeLine(game, game.objects.get(h)), 'Equipment') || game.objects.get(h).attachedTo !== o.uid) return false; continue; } // the Runes, on an Equipment
     if (q === 'leastPower') { const ps = game.zones.battlefield.map((u) => game.objects.get(u)).filter((x) => x.controller === o.controller && hasType(typeLine(game, x), 'Creature')).map((x) => live(game, x).power ?? 0); if ((live(game, o).power ?? 0) > Math.min(...ps)) return false; continue; }

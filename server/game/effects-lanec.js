@@ -9,7 +9,8 @@ import { countOf, matches, manaValueOf } from './targets-filter.js';
 import { record } from './triggers.js';
 import { staticsOf } from './statics.js';
 import { rand } from './util.js';
-import { EFFECTS } from './effects.js';
+import { EFFECTS, who } from './effects.js';
+import { scriptByName } from '../cards/registry.js';
 
 const picks = (ctx) => [...new Set([].concat(ctx.answer ?? []))];
 const opt = (game, u) => ({ value: u, label: game.cardName(game.objects.get(u)), card: game.objects.get(u).card });
@@ -40,6 +41,23 @@ function cardToken(game, pid, id, ex = {}) {
   o.summoningSick = true; o.enteredTurn = game.turn?.number ?? 0;
   (game.trig ||= []).push({ type: 'move', from: null, to: 'battlefield', oldUid: null, newUid: o.uid, card: id, face: 0, controller: pid, owner: pid, token: true, creature: /\bCreature\b/.test(front), land: /\bLand\b/.test(front), keywords: [], counters: {} });
   return o;
+}
+
+// May this Aura card (in a hand or graveyard) enchant `host`? By its "Enchant …" (script.aura)
+function canEnchant(game, aura, host) {
+  const card = game.card(aura?.card);
+  const want = card && scriptByName(card.name, card)?.aura;
+  if (!want || want === 'player' || !host || host.zone !== 'battlefield') return false;
+  if (want === 'creature') return !!characteristics(game, host).creature;
+  return matches(game, want, host, { controller: aura.owner, source: aura.uid });
+}
+const isAuraCard = (game, o) => /\bAura\b/.test(String(game.card(o?.card)?.type || ''));
+function putAuraOn(game, pid, u, host) {
+  const o = game.objects.get(u);
+  if (!o || !canEnchant(game, o, host)) return null;
+  const { obj } = moveObject(game, o, 'battlefield', { by: pid, quiet: true, controller: pid });
+  if (obj) obj.attachedTo = host.uid;
+  return obj;
 }
 
 export function laneCTriggers(game, ev, { each }) {
@@ -562,6 +580,134 @@ export function laneCEffects() { return {
     if (r?.wait) return r;
     delete st.n;
     return [`${game.playerName(me)} sacrificed ${n} Zombie${n === 1 ? '' : 's'}`, r].filter(Boolean).join('; ');
+  },
+  // Roles (rule 111.10i, 303.7): "Create a Monster Role token attached to target creature." The creature keeps only the newest
+  // Role this player controls on it. { role: 'Monster', to }
+  role(game, ctx, kind, eff) {
+    const out = [];
+    for (const t of who(game, ctx, eff.to)) {
+      const c = typeof t === 'string' ? game.objects.get(t) : t;
+      if (!c || c.zone !== 'battlefield' || !characteristics(game, c).creature) continue;
+      EFFECTS.createToken(game, ctx, { kind: `${kind} Role` }, {});
+      const r = game.objects.get(game.zones.battlefield.at(-1));
+      if (!r || r.token?.name !== `${kind} Role`) continue;
+      r.attachedTo = c.uid;
+      for (const u of [...game.zones.battlefield]) { const x = game.objects.get(u); if (x !== r && x.attachedTo === c.uid && x.controller === r.controller && /\bRole\b/.test(x.token?.types || '')) moveObject(game, x, 'graveyard', { by: null, quiet: true }); }
+      out.push(`${game.cardName(c)} got a ${kind} Role`);
+    }
+    return out.join(', ') || null;
+  },
+  // Young Hero Role: "Whenever this creature attacks, if its toughness is 3 or less, put a +1/+1 counter on it."
+  youngHero(game, ctx) {
+    const o = game.objects.get(ctx.source);
+    if (!o || o.zone !== 'battlefield' || (characteristics(game, o).toughness ?? 0) > 3) return null;
+    putCounters(game, o, '+1/+1', 1, ctx.controller);
+    return `${game.cardName(o)} got a +1/+1 counter`;
+  },
+  // Ox Drover: "target opponent creates a 2/4 white Ox creature token and you draw a card." { oxDrover: true }
+  oxDrover(game, ctx) {
+    const made = EFFECTS.createToken(game, ctx, { name: 'Ox', pt: [2, 4], colors: ['W'], types: 'Token Creature — Ox', keywords: [], text: '' }, { to: 'target' });
+    return [made, EFFECTS.draw(game, ctx, 1, {})].filter(Boolean).join('; ');
+  },
+  // Ajani's Chosen: "create a 2/2 white Cat creature token. If that enchantment is an Aura, you may attach it to the token."
+  ajaniCat(game, ctx) {
+    const st = stOf(game, ctx);
+    if (!st.cat) {
+      EFFECTS.createToken(game, ctx, { name: 'Cat', pt: [2, 2], colors: ['W'], types: 'Token Creature — Cat', keywords: [], text: '' }, {});
+      st.cat = game.zones.battlefield.at(-1);
+      const e = game.objects.get(ctx.event?.newUid ?? ctx.event?.uid);
+      if (e?.zone === 'battlefield' && /\bAura\b/.test(characteristics(game, e).type) && e.controller === ctx.controller) { st.aura = e.uid; return wait(ctx.controller, `${ctx.name}: attach ${game.cardName(e)} to the Cat?`, [{ value: 'yes', label: 'Attach it' }, { value: 'no', label: 'Leave it' }], 1, 1); }
+    }
+    const a = game.objects.get(st.aura), cat = game.objects.get(st.cat);
+    delete st.cat; delete st.aura;
+    if (a && cat && picks(ctx)[0] === 'yes' && a.zone === 'battlefield' && cat.zone === 'battlefield') { a.attachedTo = cat.uid; return `created a Cat and attached ${game.cardName(a)} to it`; }
+    return 'created a 2/2 Cat';
+  },
+  // Retether: "Return each Aura card from your graveyard to the battlefield. Only creatures can be enchanted this way." Each goes on
+  // a creature its controller picks. { retether: true }
+  retether(game, ctx) {
+    const me = ctx.controller, st = stOf(game, ctx);
+    st.left ??= zoneList(game, 'graveyard', me).filter((u) => isAuraCard(game, game.objects.get(u)));
+    st.n ??= 0;
+    if (st.asked) { const host = game.objects.get(picks(ctx)[0]); if (putAuraOn(game, me, st.asked, host)) st.n++; delete st.asked; }
+    while (st.left.length) {
+      const u = st.left.shift(), a = game.objects.get(u);
+      const hosts = game.zones.battlefield.filter((h) => canEnchant(game, a, game.objects.get(h)) && characteristics(game, game.objects.get(h)).creature);
+      if (!hosts.length) continue;
+      if (hosts.length === 1) { if (putAuraOn(game, me, u, game.objects.get(hosts[0]))) st.n++; continue; }
+      st.asked = u;
+      return wait(me, `${ctx.name}: put ${game.cardName(a)} onto which creature?`, hosts.map((h) => opt(game, h)), 1, 1);
+    }
+    const n = st.n; delete st.left; delete st.n;
+    return `${game.playerName(me)} returned ${n} Aura${n === 1 ? '' : 's'}`;
+  },
+  // Unfinished Business: "Return target creature card from your graveyard to the battlefield, then return up to two target Aura
+  // and/or Equipment cards from your graveyard to the battlefield attached to that creature." { unfinishedBusiness: true }
+  unfinishedBusiness(game, ctx) {
+    const me = ctx.controller, st = stOf(game, ctx);
+    if (!st.host) {
+      const c = game.objects.get(ctx.targets?.[0]);
+      if (!c || c.zone !== 'graveyard') return null;
+      st.host = moveObject(game, c, 'battlefield', { by: me, quiet: true, controller: me }).obj?.uid;
+      const host = game.objects.get(st.host);
+      const can = zoneList(game, 'graveyard', me).filter((u) => { const x = game.objects.get(u); return (isAuraCard(game, x) && canEnchant(game, x, host)) || /\bEquipment\b/.test(game.card(x.card)?.type || ''); });
+      if (host && can.length) return wait(me, `${ctx.name}: return up to two Aura and/or Equipment cards attached to ${game.cardName(host)}`, can.map((u) => opt(game, u)), 0, Math.min(2, can.length));
+    }
+    const host = game.objects.get(st.host); delete st.host;
+    if (!host) return null;
+    const out = [`${game.cardName(host)} returned to the battlefield`];
+    for (const u of picks(ctx).slice(0, 2)) {
+      const x = game.objects.get(u);
+      if (!x || x.zone !== 'graveyard' || x.owner !== me) continue;
+      if (isAuraCard(game, x)) { const a = putAuraOn(game, me, u, host); if (a) out.push(`${game.cardName(a)} attached`); }
+      else if (/\bEquipment\b/.test(game.card(x.card)?.type || '')) { const { obj } = moveObject(game, x, 'battlefield', { by: me, quiet: true, controller: me }); if (obj) { obj.attachedTo = host.uid; out.push(`${game.cardName(obj)} attached`); } }
+    }
+    return out.join('; ');
+  },
+  // Songbirds' Blessing: "reveal cards from the top of your library until you reveal an Aura card. You may put that card onto the
+  // battlefield. If you don't, put it into your hand. Put the rest on the bottom of your library in a random order."
+  songbirds(game, ctx) {
+    const me = ctx.controller, st = stOf(game, ctx);
+    if (!st.found) {
+      const lib = zoneList(game, 'library', me), shown = [];
+      let hit = null;
+      for (const u of lib) { shown.push(u); if (isAuraCard(game, game.objects.get(u))) { hit = u; break; } }
+      toBottom(game, me, shown.filter((u) => u !== hit));
+      if (!hit) return `${game.playerName(me)} revealed no Aura card`;
+      st.found = hit;
+      const hosts = game.zones.battlefield.filter((h) => canEnchant(game, game.objects.get(hit), game.objects.get(h)));
+      return wait(me, `${ctx.name}: put ${game.cardName(game.objects.get(hit))} onto the battlefield (on which permanent), or into your hand?`, [...hosts.map((h) => opt(game, h)), { value: 'hand', label: 'Into my hand' }], 1, 1);
+    }
+    const u = st.found; delete st.found;
+    const host = game.objects.get(picks(ctx)[0]);
+    const a = host && putAuraOn(game, me, u, host);
+    if (a) return `${game.cardName(a)} entered attached to ${game.cardName(host)}`;
+    const o = game.objects.get(u);
+    if (o?.zone === 'library') moveObject(game, o, 'hand', { by: me, quiet: true });
+    return `${game.playerName(me)} put ${o ? game.cardName(o) : 'the Aura'} into their hand`;
+  },
+  // Liberated Livestock: "create a 1/1 white Cat creature token with lifelink, a 1/1 white Bird creature token with flying, and a 2/4
+  // white Ox creature token. For each of those tokens, you may put an Aura card from your hand and/or graveyard onto the battlefield
+  // attached to it." { livestock: true }
+  livestock(game, ctx) {
+    const me = ctx.controller, st = stOf(game, ctx);
+    if (!st.toks) {
+      st.toks = [];
+      for (const [name, pt, kw] of [['Cat', [1, 1], 'lifelink'], ['Bird', [1, 1], 'flying'], ['Ox', [2, 4], null]]) {
+        EFFECTS.createToken(game, ctx, { name, pt, colors: ['W'], types: `Token Creature — ${name}`, keywords: kw ? [kw] : [], text: kw ? kw[0].toUpperCase() + kw.slice(1) : '' }, {});
+        st.toks.push(game.zones.battlefield.at(-1));
+      }
+      st.i = 0;
+    } else if (st.asked) { const u = picks(ctx)[0]; if (u && u !== 'none') putAuraOn(game, me, u, game.objects.get(st.toks[st.i])); st.i++; delete st.asked; }
+    for (; st.i < st.toks.length; st.i++) {
+      const host = game.objects.get(st.toks[st.i]);
+      const auras = [...zoneList(game, 'hand', me), ...zoneList(game, 'graveyard', me)].filter((u) => isAuraCard(game, game.objects.get(u)) && canEnchant(game, game.objects.get(u), host));
+      if (!auras.length) continue;
+      st.asked = true;
+      return wait(me, `${ctx.name}: put an Aura from your hand or graveyard onto the ${game.cardName(host)}?`, [...auras.map((u) => opt(game, u)), { value: 'none', label: 'None' }], 1, 1);
+    }
+    delete st.toks; delete st.i;
+    return `${game.playerName(me)} created a Cat, a Bird and an Ox`;
   },
   // Florian, Voldaren Scion: "look at the top X cards of your library, where X is the total amount of life your opponents
   // lost this turn. Exile one of those cards and put the rest on the bottom of your library in a random order. You may

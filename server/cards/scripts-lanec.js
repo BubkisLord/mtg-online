@@ -89,4 +89,18 @@ export const LANEC_SCRIPTS = {
   'Hour of Eternity': { status: 'full', spell: [{ target: 'card.creature.yourGraveyard', count: 'X', do: [{ hourOfEternity: true }] }] },
   'Cleaver Skaab': { status: 'full', activated: [{ cost: '{3}, {T}', sacrificeCost: 'creature.you.Zombie.other', text: '{3}, {T}, Sacrifice another Zombie: Create two tokens that are copies of the sacrificed creature.', do: [{ copiesOfSacrificed: 2 }] }] },
   'Ravenous Rotbelly': { status: 'full', triggers: [{ on: 'etb', text: 'When this creature enters, you may sacrifice up to three Zombies. When you sacrifice one or more Zombies this way, each opponent sacrifices that many creatures of their choice.', do: [{ rotbelly: 3 }] }] },
+  // round 47 (Virtue and Valor)
+  'Ox Drover': { status: 'full', static: [{ blockerCant: 'creature.Ox', filter: 'creature.self', why: "can't be blocked by Oxen" }],
+    triggers: ['etb', 'attacks'].map((on) => ({ on, target: 'opponent', text: 'Whenever this creature enters or attacks, target opponent creates a 2/4 white Ox creature token and you draw a card.', do: [{ oxDrover: true }] })) },
+  "Ajani's Chosen": { status: 'full', triggers: [{ on: 'etb', who: 'enchantment.you', text: 'Whenever an enchantment you control enters, create a 2/2 white Cat creature token. If that enchantment is an Aura, you may attach it to the token.', do: [{ ajaniCat: true }] }] },
+  'Timber Paladin': { status: 'full', static: [
+    { basePt: [3, 3], filter: 'creature.self', if: { ability: { aurasOnSelf: [1, 1] } } },
+    { basePt: [5, 5], filter: 'creature.self', if: { ability: { aurasOnSelf: [2, 2] } } },
+    { grant: ['vigilance'], filter: 'creature.self', if: { ability: { aurasOnSelf: [2, 99] } } },
+    { basePt: [10, 10], filter: 'creature.self', if: { ability: { aurasOnSelf: [3, 99] } } },
+    { grant: ['trample'], filter: 'creature.self', if: { ability: { aurasOnSelf: [3, 99] } } }] },
+  'Retether': { status: 'full', spell: [{ do: [{ retether: true }] }] },
+  'Unfinished Business': { status: 'full', spell: [{ target: 'card.creature.yourGraveyard', do: [{ unfinishedBusiness: true }] }] },
+  "Songbirds' Blessing": { status: 'full', aura: 'creature', triggers: [{ on: 'attacks', who: 'enchanted', text: 'Whenever enchanted creature attacks, reveal cards from the top of your library until you reveal an Aura card. You may put that card onto the battlefield. If you don\'t, put it into your hand. Put the rest on the bottom of your library in a random order.', do: [{ songbirds: true }] }] },
+  'Liberated Livestock': { status: 'full', triggers: [{ on: 'dies', text: 'When this creature dies, create a 1/1 white Cat creature token with lifelink, a 1/1 white Bird creature token with flying, and a 2/4 white Ox creature token. For each of those tokens, you may put an Aura card from your hand and/or graveyard onto the battlefield attached to it.', do: [{ livestock: true }] }] },
 };

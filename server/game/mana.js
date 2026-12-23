@@ -735,7 +735,7 @@ function reduced(game, o, cost, face = 0, targets = null) {
   // Dovin, Hand of Control: "Artifact, instant, and sorcery spells your opponents cast cost {1} more to cast."
   // spells: 'A|B' (any of those types), '!Creature' (Thalia: "Noncreature spells"), '' (every spell)
   const taxed = (spells) => !spells || (spells.startsWith('!') ? !new RegExp(`\\b(?:${spells.slice(1)})\\b`).test(type) : new RegExp(`\\b(?:${spells})\\b`).test(type));
-  for (const st of allStatics(game)) if (st.taxOpponentSpells && st.controller !== me && taxed(st.taxOpponentSpells.spells)) more += st.taxOpponentSpells.n;
+  for (const st of allStatics(game)) if (st.taxOpponentSpells && st.controller !== me && taxed(st.taxOpponentSpells.spells) && (!st.taxOpponentSpells.yourTurn || game.turn?.active === st.controller)) more += st.taxOpponentSpells.n;
   // Feroz's Ban: "Creature spells cost {2} more to cast." (everyone's)
   for (const st of allStatics(game)) if (st.taxAllSpells && taxed(st.taxAllSpells.spells)) more += st.taxAllSpells.n;
   // "Spells your opponents cast that target this creature cost {2} more to cast." (Icefall Regent)
