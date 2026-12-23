@@ -341,4 +341,6 @@
 .pv-fx-src { border: 0; padding: 0; background: none; color: #e8cd8c; font: inherit; text-decoration: underline dotted; cursor: pointer; }
 .pv-fx-src:hover, .pv-fx-src:focus-visible { color: #fff3c4; }
 .pv-fx-src.pv-busy { opacity: .6; }
+.pv-fx[data-fx-src] { cursor: default; }
+.pv-fx[data-fx-src]:hover { background: rgba(143, 211, 255, .12); }
 .pv-effects + .pv-scripting, .pv-effects + .pv-tools, .pv-effects + .pv-actions { border-top: 1px solid rgba(201, 165, 90, .18); padding-top: 8px; }

@@ -26,6 +26,7 @@ test('a pump and a keyword until end of turn say which card gave them', () => {
   cast(g, a.id, 'Growth Test', { targets: [bear] }); settle(g);
   cast(g, a.id, 'Wings Test', { targets: [bear] }); settle(g);
   const fx = explainEffects(g, obj(g, bear));
+  // a spell that has gone to the graveyard is named but has nothing to light up
   assert.deepEqual(fx.find((e) => e.kind === 'pump'), { kind: 'pump', text: '+3/+3', from: 'Growth Test', until: 'end of turn' });
   const fly = fx.find((e) => e.kind === 'keyword');
   assert.equal(fly.text, 'flying'); assert.equal(fly.from, 'Growth Test'.replace('Growth', 'Wings')); assert.equal(fly.until, 'end of turn');
@@ -37,10 +38,11 @@ test('anthems and granted keywords name their source; counters are listed; no ef
   const { g, a, b } = playing(2);
   const bear = put(g, a.id, 'Grizzly Bears');
   const theirs = put(g, b.id, 'Grizzly Bears');
-  put(g, a.id, 'Anthem Test'); put(g, a.id, 'Banner Test');
+  const anthem = put(g, a.id, 'Anthem Test'); put(g, a.id, 'Banner Test');
   obj(g, bear).counters['+1/+1'] = 2;
   const fx = explainEffects(g, obj(g, bear));
-  assert.ok(fx.some((e) => e.kind === 'anthem' && e.text === '+1/+1' && e.from === 'Anthem Test'));
+  // src: the permanent it comes from, so the table can light it up
+  assert.ok(fx.some((e) => e.kind === 'anthem' && e.text === '+1/+1' && e.from === 'Anthem Test' && e.src === anthem));
   assert.ok(fx.some((e) => e.kind === 'keyword' && e.text === 'vigilance' && e.from === 'Banner Test' && !e.until));
   assert.ok(fx.some((e) => e.kind === 'counter' && e.text === '2 +1/+1 counters'));
   assert.equal(g.stateFor(a.id).objects[theirs].effects, undefined);
