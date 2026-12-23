@@ -101,6 +101,8 @@ test('Druid of Purification: each player picks one of the others’ artifacts or
 test('Kindred Summons: as many of the chosen type as you control', () => {
   const { g, a } = playing(2);
   put(g, a.id, 'Bear Test');
+  const hand = zone(g, a.id, 'hand'); // a Bear in the opening hand can't be revealed: back into the library with it
+  for (const u of hand.filter((x) => g.cardName(obj(g, x)) === 'Bear Test')) { hand.splice(hand.indexOf(u), 1); zone(g, a.id, 'library').push(u); obj(g, u).zone = 'library'; }
   lands(g, a.id, ...Array(7).fill('Forest'));
   cast(g, a.id, 'Kindred Summons'); settle(g, (o) => o.value === 'Bear');
   assert.equal(named(g, 'Bear Test').length, 2);
