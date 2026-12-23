@@ -31,6 +31,7 @@ import { DECK2_SCRIPTS } from './scripts-decks2.js';
 import { AVATAR_SCRIPTS } from './scripts-avatar.js';
 import { PRECON_SCRIPTS } from './scripts-precon.js';
 import { PRECON2_SCRIPTS } from './scripts-precon2.js';
+import { LANEC_SCRIPTS } from './scripts-lanec.js';
 
 export const SCRIPTS = {
   // ---- Counters (M2)
@@ -202,4 +203,5 @@ export const SCRIPTS = {
   ...PRECON_SCRIPTS, // Scrappy Survivors, Eldrazi Unbound, Klingon Fury (scripts-precon.js)
   ...PRECON2_SCRIPTS, // Planar Portal, Deep Clue Sea, Draconic Domination (scripts-precon2.js)
   ...AVATAR_SCRIPTS, // … the Avatar, angel and Xenagos ones (scripts-avatar.js)
+  ...LANEC_SCRIPTS, // one-off deck cards (scripts-lanec.js)
 };

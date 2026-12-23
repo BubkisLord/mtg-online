@@ -37,6 +37,7 @@ import { MORE_EFFECTS } from './effects-more.js';
 import { BEND_EFFECTS, noteBend, payWaterbend } from './effects-bend.js';
 import { preconEffects, auraHome } from './effects-precon.js';
 import { precon2Effects, tokenSwap } from './effects-precon2.js';
+import { laneCEffects } from './effects-lanec.js';
 import { TRIGGER_EFFECTS, setEffects } from './effects-triggers.js';
 import { KEYWORD_EFFECTS } from './effects-keywords.js';
 
@@ -2821,6 +2822,7 @@ Object.assign(EFFECTS, MORE_EFFECTS); // the words of cards/drafter-more.js
 Object.assign(EFFECTS, BEND_EFFECTS); // bending, and the cards around it (effects-bend.js)
 Object.assign(EFFECTS, preconEffects()); // Scrappy Survivors, Eldrazi Unbound, Klingon Fury (effects-precon.js)
 Object.assign(EFFECTS, precon2Effects()); // Planar Portal, Deep Clue Sea, Draconic Domination (effects-precon2.js)
+Object.assign(EFFECTS, laneCEffects()); // one-off deck cards (effects-lanec.js)
 Object.assign(EFFECTS, DECK2_EFFECTS); // … and the ready-made decks (effects-decks2.js)
 Object.assign(EFFECTS, TRIGGER_EFFECTS); setEffects(EFFECTS); // triggered abilities, lane B (effects-triggers.js)
 Object.assign(EFFECTS, abilityEffects(EFFECTS)); // lane C effects (abilities.js)

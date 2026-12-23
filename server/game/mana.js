@@ -680,10 +680,10 @@ function reduced(game, o, cost, face = 0, targets = null) {
   const type = castFaces(game.card(o.card))[face]?.type || '';
   // Affinity for artifacts: {1} less for each artifact you control
   // (and "Affinity for Foods": {1} less for each Food)
-  const aff = /Affinity for ([A-Z]?[a-z]+?)s\b/.exec(castFaces(game.card(o.card))[face]?.text || game.card(o.card)?.text || '');
+  const aff = /Affinity for (?:snow (land)|([A-Z]?[a-z]+?))s\b/.exec(castFaces(game.card(o.card))[face]?.text || game.card(o.card)?.text || ''); // "snow lands" (Icebreaker Kraken)
   if (aff && (castFaces(game.card(o.card))[face]?.keywords || game.card(o.card)?.keywords || []).some((k) => /^affinity/i.test(k))) {
-    const t = aff[1][0].toUpperCase() + aff[1].slice(1);
-    n += game.zones.battlefield.filter((u) => { const x = game.objects.get(u); return x.controller === (o.controller ?? o.owner) && (t === 'Token' ? !!x.token : new RegExp(`\\b${t}\\b`).test(characteristics(game, x).type)); }).length; // "Affinity for tokens" (Junk Winder)
+    const t = aff[1] ? 'Land' : aff[2][0].toUpperCase() + aff[2].slice(1);
+    n += game.zones.battlefield.filter((u) => { const x = game.objects.get(u); return x.controller === (o.controller ?? o.owner) && (t === 'Token' ? !!x.token : new RegExp(`\\b${t}\\b`).test(characteristics(game, x).type)) && (!aff[1] || /\bSnow\b/.test(characteristics(game, x).type)); }).length; // "Affinity for tokens" (Junk Winder)
   }
   // (an emblem's too: Saheeli, Filigree Master's "Artifact spells you cast cost {1} less to cast")
   const emblemStatics = (game.playerById(me)?.lost ? [] : game.playerById(me)?.emblems || []).flatMap((e) => e.static || []);
