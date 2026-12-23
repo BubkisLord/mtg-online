@@ -7,6 +7,7 @@ import { putCounters } from './counters.js';
 import { copyFor, retarget } from './demonstrate.js';
 import { countOf, matches, manaValueOf } from './targets-filter.js';
 import { record } from './triggers.js';
+import { staticsOf } from './statics.js';
 import { rand } from './util.js';
 import { EFFECTS } from './effects.js';
 
@@ -22,12 +23,110 @@ const toBottom = (game, pid, uids) => {
 // "Whenever you roll a die's highest natural result" (Netherese Puzzle-Ward): rollDie records 'dieRolled' (effects.js)
 export function laneCTriggers(game, ev, { each }) {
   if (ev.type === 'dieRolled' && ev.natural === ev.sides) each('youRollMax', (x) => x.controller === ev.pid);
+  if (ev.type === 'dieRolled' && ev.first) each('youRollDice', (x) => x.controller === ev.pid); // Barbarian Class
   // "Whenever equipped creature deals combat damage" (Holy Avenger, Sword of Hours): combat.js records how much (n)
   if (ev.type === 'combatDamageDealt') each('attachedDealsCombatDamage', (x) => x.attachedTo === ev.uid);
+  // "Whenever a source you control deals 5 or more damage to a player" (Dragonborn Champion): noncombat (effects.js) and combat
+  if (ev.type === 'playerDamaged') each('yourSourceBigHit', (x, t) => x.controller === ev.by && ev.n >= (t.n || 5));
+  if (ev.type === 'combatDamageHits') for (const h of ev.hits || []) each('yourSourceBigHit', (x, t) => x.controller === h.controller && h.n >= (t.n || 5));
+  // "Whenever enchanted player casts a noncreature spell" (Maddening Hex)
+  if (ev.type === 'cast' && ev.noncreature) each('enchantedPlayerCastsNoncreature', (x) => x.enchantedPlayer === ev.pid);
 }
-const roll = (game, ctx, sides) => { const r = 1 + Math.floor(rand() * sides); record(game, { type: 'dieRolled', pid: ctx.controller, sides, natural: r }); return r; };
+// one die (first: the first of what is rolled together, for "Whenever you roll one or more dice"); Barbarian Class rolls one
+// more and ignores the lowest (rollExtraDie)
+const roll = (game, ctx, sides, first = true) => {
+  let r = 1 + Math.floor(rand() * sides);
+  if (first && staticsOf(game, ctx.controller).some((s) => s.rollExtraDie)) r = Math.max(r, 1 + Math.floor(rand() * sides));
+  record(game, { type: 'dieRolled', pid: ctx.controller, sides, natural: r, first }); return r;
+};
+
+// Neverwinter Hydra: "As this creature enters, roll X d6. It enters with a number of +1/+1 counters on it equal to the total
+// of those results." (zones.js entersWith { diceX: 6 })
+export function rollXDice(game, o, x, sides) {
+  if (!x) return 0;
+  const ctx = { controller: o.controller, name: game.cardName(o) };
+  const dice = Array.from({ length: x }, (_, i) => roll(game, ctx, sides, i === 0)), total = dice.reduce((a, b) => a + b, 0);
+  game.lastRoll = { pid: o.controller, result: total };
+  game.emit('roll', { pid: o.controller, sides, results: dice, add: 0, text: `${game.playerName(o.controller)} rolled ${x} d${sides} for ${ctx.name}: ${dice.join(', ')} (${total}).` }, { by: null, manual: false });
+  return total;
+}
 
 export function laneCEffects() { return {
+  // Demanding Dragon: "it deals 5 damage to target opponent unless that player sacrifices a creature of their choice."
+  // { damageUnlessSac: { n, filter, label } }
+  damageUnlessSac(game, ctx, spec) {
+    const pid = (ctx.targets || []).find((t) => game.playerById(t)), p = pid && game.playerById(pid);
+    if (!p || p.lost) return null;
+    const mine = game.zones.battlefield.filter((u) => { const o = game.objects.get(u); return o.controller === pid && matches(game, spec.filter, o, { controller: pid, source: ctx.source }); });
+    const hurt = () => { const src = game.objects.get(ctx.source); return EFFECTS.damage(game, { ...ctx, targets: [pid], source: src?.zone === 'battlefield' ? src.uid : ctx.source }, spec.n, { to: 'target' }); };
+    if (!mine.length) return hurt();
+    if (!ctx.answer) return wait(pid, `${ctx.name}: sacrifice a ${spec.label}, or take ${spec.n} damage`, [...mine.map((u) => ({ ...opt(game, u), label: `Sacrifice ${game.cardName(game.objects.get(u))}` })), { value: 'damage', label: `Take ${spec.n} damage` }], 1, 1, { private: false });
+    const u = picks(ctx).find((v) => mine.includes(v));
+    if (!u) return hurt();
+    const name = game.cardName(game.objects.get(u));
+    moveObject(game, game.objects.get(u), 'graveyard', { by: pid, quiet: true, sacrifice: true });
+    return `${p.name} sacrificed ${name}`;
+  },
+  // Bag of Tricks: "Reveal cards from the top of your library until you reveal a creature card with mana value equal to the
+  // result. Put that card onto the battlefield and the rest on the bottom of your library in a random order." { revealUntilMv: true }
+  revealUntilMv(game, ctx) {
+    const me = ctx.controller, want = game.lastRoll?.result ?? -1, lib = zoneList(game, 'library', me), seen = [];
+    let hit = null;
+    for (const u of [...lib]) { const o = game.objects.get(u); seen.push(u); if (/\bCreature\b/.test(game.card(o.card)?.type || '') && manaValueOf(game, o) === want) { hit = u; break; } }
+    if (seen.length) game.emit('reveal', { pid: me, text: `${game.playerName(me)} revealed ${seen.length} card${seen.length === 1 ? '' : 's'}${hit ? `, ending with ${game.cardName(game.objects.get(hit))}` : ''}.` }, { by: null, manual: false });
+    let said = `no creature card with mana value ${want}`;
+    if (hit) { const o = moveObject(game, game.objects.get(hit), 'battlefield', { by: me, quiet: true, controller: me }).obj; said = `${game.cardName(o)} entered`; }
+    toBottom(game, me, seen.filter((u) => u !== hit));
+    return said;
+  },
+  // Druid of Purification: "starting with you, each player may choose an artifact or enchantment you don't control. Destroy
+  // each permanent chosen this way." { druidPicks: true }
+  druidPicks(game, ctx) {
+    const me = ctx.controller, st = (game.objects.get(ctx.stackUid)?.resolving) || (ctx.resolving ||= {});
+    const order = (() => { const l = game.players.filter((p) => !p.lost), i = Math.max(0, l.findIndex((p) => p.id === me)); return [...l.slice(i), ...l.slice(0, i)].map((p) => p.id); })();
+    const can = () => game.zones.battlefield.filter((u) => { const o = game.objects.get(u); return o.controller !== me && /\b(Artifact|Enchantment)\b/.test(characteristics(game, o).type || ''); });
+    st.druid ||= { i: 0, chosen: [] };
+    if (ctx.answer != null && st.druid.i < order.length) { const u = picks(ctx).find((v) => can().includes(v)); if (u) st.druid.chosen.push(u); st.druid.i++; ctx.answer = null; }
+    for (; st.druid.i < order.length; st.druid.i++) {
+      const pid = order[st.druid.i];
+      if (!can().length) continue;
+      return wait(pid, `${ctx.name}: choose an artifact or enchantment ${game.playerName(me)} doesn't control to destroy, or none`, [...can().map((u) => opt(game, u)), { value: 'none', label: 'None' }], 1, 1, { private: false });
+    }
+    const chosen = [...new Set(st.druid.chosen)];
+    delete st.druid;
+    const out = chosen.map((u) => EFFECTS.destroy(game, { ...ctx, targets: [u] }, true, { to: 'target' })).filter(Boolean);
+    return out.join(', ') || 'nothing was chosen';
+  },
+  // Kindred Summons: "Choose a creature type. Reveal cards from the top of your library until you reveal X creature cards of
+  // the chosen type, where X is the number of creatures you control of that type. Put those cards onto the battlefield, then
+  // shuffle the rest of the revealed cards into your library." { kindredSummons: true }
+  kindredSummons(game, ctx) {
+    const me = ctx.controller;
+    const mineTypes = new Map();
+    for (const u of game.zones.battlefield) { const o = game.objects.get(u), c = characteristics(game, o); if (o.controller !== me || !c.creature) continue; for (const t of (c.type.split(/\s+—\s+/)[1] || '').split(/\s+/).filter(Boolean)) mineTypes.set(t, (mineTypes.get(t) || 0) + 1); }
+    if (!mineTypes.size) return 'no creatures to count';
+    const types = [...mineTypes.keys()].sort((a, b) => mineTypes.get(b) - mineTypes.get(a));
+    if (types.length > 1 && !ctx.answer) return wait(me, `${ctx.name}: choose a creature type`, types.map((t) => ({ value: t, label: `${t} (${mineTypes.get(t)})` })), 1, 1, { private: false });
+    const type = types.includes([].concat(ctx.answer ?? [])[0]) ? [].concat(ctx.answer)[0] : types[0], x = mineTypes.get(type);
+    const lib = zoneList(game, 'library', me), seen = [], hits = [];
+    for (const u of [...lib]) { if (hits.length >= x) break; const o = game.objects.get(u); seen.push(u); const t = game.card(o.card)?.type || ''; if (/\bCreature\b/.test(t) && (new RegExp(`\\b${type}\\b`).test(t) || (game.card(o.card)?.keywords || []).some((k) => /^changeling$/i.test(k)))) hits.push(u); }
+    const names = hits.map((u) => game.cardName(game.objects.get(u)));
+    for (const u of hits) moveObject(game, game.objects.get(u), 'battlefield', { by: me, quiet: true, controller: me });
+    const rest = seen.filter((u) => !hits.includes(u));
+    for (const u of rest) { const i = lib.indexOf(u); if (i >= 0) lib.splice(i, 1); }
+    lib.push(...rest); const sh = shuffle([...lib]); lib.splice(0, lib.length, ...sh);
+    return `${game.playerName(me)} chose ${type}: ${names.length ? names.join(', ') : 'nothing'} entered`;
+  },
+  // Maddening Hex: "roll a d6. This Aura deals damage to that player equal to the result. Then attach this Aura to another
+  // one of your opponents chosen at random." { hexJump: true } (after rollDie)
+  hexJump(game, ctx) {
+    const hex = game.objects.get(ctx.source), pid = hex?.enchantedPlayer;
+    if (!hex || hex.zone !== 'battlefield' || !pid) return null;
+    const said = EFFECTS.damage(game, { ...ctx, targets: [pid] }, game.lastRoll?.result || 0, { to: 'target' });
+    const others = game.players.filter((p) => !p.lost && p.id !== ctx.controller && p.id !== pid);
+    if (others.length) { const q = others[Math.floor(rand() * others.length)]; hex.enchantedPlayer = q.id; return `${said || ''}; ${game.cardName(hex)} moved to ${q.name}`; }
+    return said;
+  },
   // Gryff's Boon: "Return this card from your graveyard to the battlefield attached to target creature." { returnAttachedTo: true }
   returnAttachedTo(game, ctx) {
     const me = game.objects.get(ctx.source), t = game.objects.get(ctx.targets?.[0]);
@@ -71,7 +170,7 @@ export function laneCEffects() { return {
   rollTwoChoose(game, ctx, sides) {
     const st = (game.objects.get(ctx.stackUid)?.resolving) || (ctx.resolving ||= {}), me = ctx.controller;
     if (!st.dice) {
-      st.dice = [roll(game, ctx, sides), roll(game, ctx, sides)];
+      st.dice = [roll(game, ctx, sides), roll(game, ctx, sides, false)];
       game.emit('roll', { pid: me, sides, results: [...st.dice], add: 0, text: `${game.playerName(me)} rolled two d${sides} for ${ctx.name}: ${st.dice.join(' and ')}.` }, { by: null, manual: false });
       if (st.dice[0] !== st.dice[1]) return wait(me, `${ctx.name}: which result is "that result"? (the other is the other result)`, st.dice.map((d, i) => ({ value: String(i), label: `${d} (the other is ${st.dice[1 - i]})` })), 1, 1, { private: false });
     }

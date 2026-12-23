@@ -312,6 +312,7 @@ export function dealDamage(game, srcObj, t, n, ctx) {
     p.damageThisTurn = (p.damageThisTurn || 0) + n;
     noteDealt(game, srcObj, n);
     noteHit(game, srcObj, { player: p.id });
+    record(game, { type: 'playerDamaged', by: srcObj?.controller ?? controller, player: p.id, n }); // "Whenever a source you control deals 5 or more damage to a player" (effects-lanec.js)
     said = `${n} damage to ${p.name} (${p.life})`;
   } else {
     const o = objOf(game, t);
@@ -648,11 +649,13 @@ export const EFFECTS = {
   // { forEach: 'lastRoll' } ("a number of Treasure tokens equal to the result").
   rollDie(game, ctx, sides) {
     const n = Math.max(2, Number(sides) || 20);
-    const result = 1 + Math.floor(rand() * n);
+    let result = 1 + Math.floor(rand() * n);
+    // Barbarian Class: "If you would roll one or more dice, instead roll that many dice plus one and ignore the lowest roll."
+    if (staticsOf(game, ctx.controller).some((s) => s.rollExtraDie)) result = Math.max(result, 1 + Math.floor(rand() * n));
     game.lastRoll = { pid: ctx.controller, result };
     const who = game.playerName(ctx.controller);
     game.emit('roll', { pid: ctx.controller, sides: n, results: [result], add: 0, text: `${who} rolled a d${n} for ${ctx.name}: ${result}.` }, { by: null, manual: false });
-    record(game, { type: 'dieRolled', pid: ctx.controller, sides: n, natural: result }); // "Whenever you roll a die's highest natural result" (effects-lanec.js)
+    record(game, { type: 'dieRolled', pid: ctx.controller, sides: n, natural: result, first: true }); // "Whenever you roll a die's highest natural result", "Whenever you roll one or more dice" (effects-lanec.js)
     return `rolled ${result}`;
   },
   transformSelf(game, ctx) {

@@ -3,6 +3,20 @@
 const LAST = { forEach: 'lastRoll' }, OTHER = { forEach: 'otherRoll' };
 const IN = (lo, hi) => ({ ability: { rollIn: [lo, hi] } });
 export const LANEC_SCRIPTS = {
+  // ---- Draconic Rage
+  'Demanding Dragon': { status: 'full', triggers: [{ on: 'etb', target: 'opponent', text: 'When this creature enters, it deals 5 damage to target opponent unless that player sacrifices a creature of their choice.', do: [{ damageUnlessSac: { n: 5, filter: 'creature', label: 'creature' } }] }] },
+  'Dragonborn Champion': { status: 'full', triggers: [{ on: 'yourSourceBigHit', n: 5, text: 'Whenever a source you control deals 5 or more damage to a player, draw a card.', do: [{ draw: 1 }] }] },
+  'Neverwinter Hydra': { status: 'full', entersWith: { '+1/+1': { diceX: 6 } } }, // zones.js; trample and ward: keywords
+  'Bag of Tricks': { status: 'full', activated: [{ cost: '{4}{G}, {T}', text: '{4}{G}, {T}: Roll a d8. Reveal cards from the top of your library until you reveal a creature card with mana value equal to the result. Put that card onto the battlefield and the rest on the bottom of your library in a random order.', do: [{ rollDie: 8 }, { revealUntilMv: true }] }] },
+  'Druid of Purification': { status: 'full', triggers: [{ on: 'etb', text: "When this creature enters, starting with you, each player may choose an artifact or enchantment you don't control. Destroy each permanent chosen this way.", do: [{ druidPicks: true }] }] },
+  'Kindred Summons': { status: 'full', spell: [{ do: [{ kindredSummons: true }] }] },
+  'Maddening Hex': { status: 'full', aura: 'player', triggers: [{ on: 'enchantedPlayerCastsNoncreature', text: 'Whenever enchanted player casts a noncreature spell, roll a d6. This Aura deals damage to that player equal to the result. Then attach this Aura to another one of your opponents chosen at random.', do: [{ rollDie: 6 }, { hexJump: true }] }] },
+  'Barbarian Class': { status: 'full',
+    static: [{ rollExtraDie: true }, { grant: ['haste'], filter: 'creature.you', if: { level: 3 } }],
+    triggers: [{ on: 'youRollDice', if: { level: 2 }, target: 'creature.you', text: 'Whenever you roll one or more dice, target creature you control gets +2/+0 and gains menace until end of turn.', do: [{ pump: [2, 0] }, { grantKeyword: 'menace' }] }],
+    activated: [
+      { cost: '{1}{R}', speed: 'sorcery', activeIf: { levelIs: 1 }, activeIfText: 'it is already level 2 or higher', text: '{1}{R}: Level 2', do: [{ levelUp: 2 }] },
+      { cost: '{2}{R}', speed: 'sorcery', activeIf: { levelIs: 2 }, activeIfText: 'it needs to be level 2', text: '{2}{R}: Level 3', do: [{ levelUp: 3 }] }] },
   // ---- equipment and auras (attachedDealsCombatDamage: effects-lanec.js laneCTriggers)
   "Gryff's Boon": { status: 'full', aura: 'creature', static: [{ anthem: [1, 0], filter: 'creature.enchanted' }, { grant: ['flying'], filter: 'creature.enchanted' }],
     activated: [{ cost: '{3}{W}', from: 'graveyard', speed: 'sorcery', target: 'creature', text: '{3}{W}: Return this card from your graveyard to the battlefield attached to target creature. Activate only as a sorcery.', do: [{ returnAttachedTo: true }] }] },
