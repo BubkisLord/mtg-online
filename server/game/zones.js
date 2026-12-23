@@ -1,6 +1,7 @@
 // Objects and zones: where every card is, who may see it, and moving it (with a new uid, rule 400.7).
 // Nothing here checks permissions; sandbox.js does that before calling in.
 import { noteDrawn, noteDamage, noteGone, noteBack } from './tally.js';
+import { rollXDice } from './effects-lanec.js';
 import { opponentsEnterTapped } from './abilities.js';
 import { revealsTop, seesTop } from './statics.js';
 import { putCounters } from './counters.js';
@@ -202,7 +203,7 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
       for (const [kind, v] of Object.entries(scriptOf(game, obj)?.entersWith || {})) {
         // Read ahead: the chapter chosen (1 to its last), and the chapters below it never trigger
         if (v === 'chapter') { const last = scriptOf(game, obj)?.saga?.last || 1; obj.readAhead = Math.max(1, Math.min(last, Number(enter?.chapter) || 1)); putCounters(game, obj, kind, obj.readAhead, obj.controller); continue; }
-        const n = v?.ifOppLostLife != null ? (game.players.some((x) => x.id !== obj.controller && !x.lost && x.lostLifeThisTurn) ? v.ifOppLostLife : 0) : v?.ifDied != null ? (game.turn?.creatureDied ? v.ifDied : 0) : v?.ifAttacked != null ? (game.turn?.active === obj.controller && game.turn?.attackedWith ? v.ifAttacked : 0) : v?.ifKicked != null ? (from === 'stack' && old.kicked ? v.ifKicked : 0) : v && typeof v === 'object' ? countOf(game, v.forEach, { controller: obj.controller, source: obj.uid }) * (v.times || 1) : v === 'X' || v === 'X2' ? (from === 'stack' ? (old.x || 0) * (v === 'X2' ? 2 : 1) : 0) : v === 'kicked' ? (from === 'stack' ? old.kicked || 0 : 0) : v === 'colorsSpent' ? (from === 'stack' ? old.colorsSpent || 0 : 0) : v;
+        const n = v?.ifOppLostLife != null ? (game.players.some((x) => x.id !== obj.controller && !x.lost && x.lostLifeThisTurn) ? v.ifOppLostLife : 0) : v?.ifDied != null ? (game.turn?.creatureDied ? v.ifDied : 0) : v?.ifAttacked != null ? (game.turn?.active === obj.controller && game.turn?.attackedWith ? v.ifAttacked : 0) : v?.ifKicked != null ? (from === 'stack' && old.kicked ? v.ifKicked : 0) : v?.diceX != null ? (from === 'stack' ? rollXDice(game, obj, old.x || 0, v.diceX) : 0) : v && typeof v === 'object' ? countOf(game, v.forEach, { controller: obj.controller, source: obj.uid }) * (v.times || 1) : v === 'X' || v === 'X2' ? (from === 'stack' ? (old.x || 0) * (v === 'X2' ? 2 : 1) : 0) : v === 'kicked' ? (from === 'stack' ? old.kicked || 0 : 0) : v === 'colorsSpent' ? (from === 'stack' ? old.colorsSpent || 0 : 0) : v;
         if (n) putCounters(game, obj, kind, n, obj.controller);
       }
       if (from === 'stack' && old.suspendCast) obj.keywordsKept = [...new Set([...(obj.keywordsKept || []), 'haste'])]; // suspend

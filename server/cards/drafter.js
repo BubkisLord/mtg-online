@@ -2128,7 +2128,7 @@ function draftScriptX(card) {
     if (!spell && !TRIGGER.test(line) && (m = abilityActivated(line, name))) { (script.activated ||= []).push(m); did = true; continue; }
     // lane B (drafter-triggers.js): "When you cycle this card, …" (added to the cycling ability)
     if ((m = deckLine(line, spell, name))) { for (const [k, v] of Object.entries(m)) script[k] = Array.isArray(v) ? [...(script[k] || []), ...v] : v; did = true; continue; } // drafter-decks.js
-    if (!spell && !script.cycled && (m = cycledLine(line, /^Cycling \{X\}/m.test(card.text || '')))) { script.cycled = m; did = true; continue; }
+    if (!script.cycled && /^When you cycle (?:this card|~), /.test(line) && (m = cycledLine(line, /^Cycling \{X\}/m.test(card.text || '')))) { script.cycled = m; did = true; continue; } // an instant's or sorcery's too (Decree of Savagery)
     if (!spell) line = normalizeTriggerLine(line);
     if (!spell && (m = TRIGGER.exec(line))) {
       const untapped = / enters untapped$/.test(m[1]);

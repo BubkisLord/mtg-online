@@ -281,6 +281,8 @@ export function parseManaAbilities(text) {
   if (/^\{T\}, Pay \{E\}: Add one mana of any colou?r\.$/m.test(String(text || '').replace(/ ?\([^)]*\)/g, ''))) out.push({ choices: WUBRG.map((c) => [c]), extra: '', counter: 'energy' });
   // "{T}, Remove a charge counter from this land: Add one mana of any color." (Vivid lands)
   for (const m of String(text || '').matchAll(/^\{T\}, Remove an? (\w+) counter from [^:]+: Add one mana of any colou?r\.$/gm)) out.push({ choices: WUBRG.map((c) => [c]), extra: '', counter: m[1] });
+  // "{T}, Remove a component counter from this artifact: Add two mana of different colors." (Component Pouch)
+  for (const m of String(text || '').matchAll(/^\{T\}, Remove an? (\w+) counter from [^:]+: Add two mana of different colou?rs\.$/gm)) out.push({ choices: WUBRG.flatMap((c, i) => WUBRG.slice(i + 1).map((d) => [c, d])), extra: '', counter: m[1] });
   return out;
 }
 
@@ -468,7 +470,7 @@ export function manaSources(game, pid) {
     if (mill && !(game.zones.byPlayer[pid]?.library || []).length) continue; // nothing to mill: can't pay
     // Colours only a counter-costing ability makes (Vivid lands): taking one removes a counter.
     const free = new Set(singles.filter((a) => !a.counter).flatMap((a) => a.choices.map((c) => c[0])));
-    const costly = singles.find((a) => a.counter);
+    const costly = singles.find((a) => a.counter) || abilities.find((a) => a.counter && a.counter !== 'energy' && a.choices[0]?.length > 1); // Component Pouch: two mana for a counter
     const counterCost = costly ? { kind: costly.counter, colors: WUBRG.filter((c) => !free.has(c)) } : null;
     // Fertile Ground / Wild Growth on this land, Mirari's Wake for its controller: one more mana when it's
     // tapped (for "any type that land produced", only a land that makes one kind of mana)
