@@ -1,8 +1,8 @@
 // One-off effects of cards in the decks that the drafter doesn't read (lane C, round 42 on: Florian, …).
 // The hand-written scripts are in cards/scripts-lanec.js.
-import { moveObject, zoneList } from './zones.js';
+import { moveObject, zoneList, newObject } from './zones.js';
 import { shuffle } from './util.js';
-import { characteristics } from './layers.js';
+import { characteristics, hasKeyword } from './layers.js';
 import { putCounters } from './counters.js';
 import { copyFor, retarget } from './demonstrate.js';
 import { countOf, matches, manaValueOf } from './targets-filter.js';
@@ -21,11 +21,36 @@ const toBottom = (game, pid, uids) => {
 };
 
 // "Whenever you roll a die's highest natural result" (Netherese Puzzle-Ward): rollDie records 'dieRolled' (effects.js)
+const ZOMBIE = (n = 1, more = {}) => ({ ...(n !== 1 && { n }), name: 'Zombie', pt: [2, 2], colors: ['B'], types: 'Token Creature — Zombie', keywords: [], text: '', ...more });
+const stOf = (game, ctx) => (game.objects.get(ctx.stackUid)?.resolving) || (ctx.resolving ||= {});
+const isCreatureCard = (game, o) => /\bCreature\b/.test(String(game.card(o?.card)?.type || ''));
+// Each listed player mills n: the cards now in graveyards
+const millAll = (game, pids, n) => pids.flatMap((pid) => zoneList(game, 'library', pid).slice(0, n).map((u) => moveObject(game, game.objects.get(u), 'graveyard', { by: null, quiet: true }).obj).filter(Boolean).map((o) => o.uid));
+const alive = (game) => game.players.filter((p) => !p.lost).map((p) => p.id);
+// A token that's a copy of a card (by id), with exceptions: { pt, colors, sub (its creature types instead), addSub, keywords }
+function cardToken(game, pid, id, ex = {}) {
+  const card = game.card(id);
+  if (!card) return null;
+  const [front, back = ''] = String(card.type || '').split(/\s+—\s+/);
+  const sub = ex.sub ? ex.sub.join(' ') : [back, ...(ex.addSub || [])].filter(Boolean).join(' ');
+  const pt = ex.pt || (card.pt ? card.pt.map(Number) : null);
+  const o = newObject(game, { card: id, owner: pid, controller: pid, zone: 'battlefield', token: { name: card.name, pt, colors: ex.colors || [...(card.colors || [])], types: `Token ${front}${sub ? ` — ${sub}` : ''}`, text: card.text || '', keywords: [...(card.keywords || []).map((k) => k.toLowerCase()), ...(ex.keywords || [])] } });
+  if (ex.sub) o.animated = { main: front, types: [...ex.sub], ...(ex.colors && { colors: [...ex.colors] }), ...(ex.pt && { pt: [...ex.pt] }) }; // "except it's a 4/4 black Zombie": its creature types replaced
+  game.zones.battlefield.push(o.uid);
+  o.summoningSick = true; o.enteredTurn = game.turn?.number ?? 0;
+  (game.trig ||= []).push({ type: 'move', from: null, to: 'battlefield', oldUid: null, newUid: o.uid, card: id, face: 0, controller: pid, owner: pid, token: true, creature: /\bCreature\b/.test(front), land: /\bLand\b/.test(front), keywords: [], counters: {} });
+  return o;
+}
+
 export function laneCTriggers(game, ev, { each }) {
   if (ev.type === 'dieRolled' && ev.natural === ev.sides) each('youRollMax', (x) => x.controller === ev.pid);
   if (ev.type === 'dieRolled' && ev.first) each('youRollDice', (x) => x.controller === ev.pid); // Barbarian Class
+  // "At the beginning of enchanted player's upkeep" (Curse of Unbinding)
+  if (ev.type === 'step' && ev.step === 'upkeep') each('enchantedPlayerUpkeep', (x) => x.enchantedPlayer === ev.active);
   // Immovable Rod: once it untaps, "for as long as this artifact remains tapped" is over
   if (ev.type === 'untapped') for (const u of game.zones.battlefield) { const x = game.objects.get(u); if (x.lockTapped && x.lockedBy === ev.uid) { delete x.lockedBy; delete x.lockTapped; } }
+  // Decayed: "When it attacks, sacrifice it at end of combat."
+  if (ev.type === 'attack') { const a = game.objects.get(ev.uid); if (a && hasKeyword(game, a, 'decayed')) (game.delayed ||= []).push({ step: 'endCombat', afterTurn: -1, controller: a.controller, card: a.card, do: [{ sacrificeUid: a.uid }], text: `Decayed: sacrifice ${game.cardName(a)}` }); }
   // "Whenever you attack with a creature an opponent owns" (Nihiloor)
   if (ev.type === 'attack') { const a = game.objects.get(ev.uid); if (a && a.owner !== a.controller) each('youAttackWithStolen', (x) => x.controller === a.controller && a.owner !== x.controller); }
   // "Whenever equipped creature deals combat damage" (Holy Avenger, Sword of Hours): combat.js records how much (n)
@@ -393,6 +418,150 @@ export function laneCEffects() { return {
     if (!src || src.zone !== 'battlefield' || !src.tapped || !o || o.zone !== 'battlefield') return null;
     o.lockedBy = src.uid; o.lockTapped = true;
     return `${game.cardName(o)} loses all abilities and can't attack or block for as long as ${game.cardName(src)} remains tapped`;
+  },
+  // Stitcher Geralf: "Each player mills three cards. Exile up to two creature cards put into graveyards this way. Create an X/X
+  // blue Zombie creature token, where X is the total power of the cards exiled this way." { stitcher: 3 }
+  stitcher(game, ctx, n) {
+    const st = stOf(game, ctx);
+    if (!st.milled) { st.milled = millAll(game, alive(game), n).filter((u) => isCreatureCard(game, game.objects.get(u))); if (st.milled.length && !ctx.answer) return wait(ctx.controller, `${ctx.name}: exile up to two creature cards milled this way (an X/X Zombie, X their total power)`, st.milled.map((u) => opt(game, u)), 0, Math.min(2, st.milled.length)); }
+    const chosen = picks(ctx).filter((u) => st.milled.includes(u) && game.objects.get(u)?.zone === 'graveyard').slice(0, 2);
+    delete st.milled;
+    const x = chosen.reduce((t, u) => t + (parseInt(game.card(game.objects.get(u).card)?.pt?.[0], 10) || 0), 0);
+    const names = chosen.map((u) => { const o = game.objects.get(u), nm = game.cardName(o); moveObject(game, o, 'exile', { by: null, quiet: true }); return nm; });
+    const made = x > 0 ? EFFECTS.createToken(game, ctx, { name: 'Zombie', pt: [x, x], colors: ['U'], types: 'Token Creature — Zombie', keywords: [], text: '' }, {}) : null;
+    return [`each player milled ${n}`, names.length ? `exiled ${names.join(' and ')}` : null, made].filter(Boolean).join('; ');
+  },
+  // Dread Summons: "Each player mills X cards. For each creature card put into a graveyard this way, you create a tapped 2/2 black
+  // Zombie creature token." { dreadSummons: 'X' }
+  dreadSummons(game, ctx) {
+    const x = game.objects.get(ctx.stackUid)?.x ?? ctx.x ?? 0;
+    const n = millAll(game, alive(game), x).filter((u) => isCreatureCard(game, game.objects.get(u))).length;
+    const made = n ? EFFECTS.createToken(game, ctx, ZOMBIE(n, { tapped: true }), {}) : null;
+    return [`each player milled ${x}`, made || 'no creature cards'].join('; ');
+  },
+  // Endless Ranks of the Dead: "create X 2/2 black Zombie creature tokens, where X is half the number of Zombies you control,
+  // rounded down." { halfZombies: true }
+  halfZombies(game, ctx) {
+    const n = Math.floor(countOf(game, 'permanent.you.Zombie', ctx) / 2);
+    return n ? EFFECTS.createToken(game, ctx, ZOMBIE(n), {}) : `${game.playerName(ctx.controller)} controls fewer than two Zombies`;
+  },
+  // Aetherspouts: "For each attacking creature, its owner puts it on their choice of the top or bottom of their library."
+  aetherspouts(game, ctx) {
+    const st = stOf(game, ctx);
+    st.left ??= game.zones.battlefield.filter((u) => game.objects.get(u).attacking != null);
+    st.said ||= [];
+    if (st.asked) {
+      const o = game.objects.get(st.asked), top = picks(ctx)[0] !== 'bottom';
+      if (o?.zone === 'battlefield') { moveObject(game, o, 'library', { by: null, quiet: true, index: top ? 0 : -1 }); st.said.push(`${game.cardName(o)} to the ${top ? 'top' : 'bottom'}`); }
+      delete st.asked;
+    }
+    const next = st.left.shift();
+    if (next) {
+      const o = game.objects.get(next);
+      if (o?.zone === 'battlefield') { st.asked = next; return wait(o.owner, `${ctx.name}: put ${game.cardName(o)} on the top or the bottom of your library?`, [{ value: 'top', label: 'Top' }, { value: 'bottom', label: 'Bottom' }], 1, 1, { private: false }); }
+      return EFFECTS.aetherspouts(game, { ...ctx, answer: null });
+    }
+    const out = st.said.join(', ');
+    delete st.left; delete st.said;
+    return out || 'no attacking creatures';
+  },
+  // Rooftop Storm is a static (mana.js payZeroFor); Curse of Unbinding: "that player reveals cards from the top of their library
+  // until they reveal a creature card. Put that card onto the battlefield under your control. That player puts the rest of the
+  // revealed cards into their graveyard." { unbinding: true }
+  unbinding(game, ctx) {
+    const pid = game.objects.get(ctx.source)?.enchantedPlayer;
+    if (!pid || !game.playerById(pid)) return null;
+    const lib = zoneList(game, 'library', pid), shown = [];
+    let hit = null;
+    for (const u of [...lib]) { const o = game.objects.get(u); shown.push(o); if (isCreatureCard(game, o)) { hit = o; break; } }
+    if (hit) moveObject(game, hit, 'battlefield', { by: null, quiet: true, controller: ctx.controller });
+    for (const o of shown) if (o !== hit && o.zone === 'library') moveObject(game, o, 'graveyard', { by: null, quiet: true });
+    return `${game.playerName(pid)} revealed ${shown.length} card${shown.length === 1 ? '' : 's'}${hit ? `; ${game.playerName(ctx.controller)} put ${game.cardName(hit)} onto the battlefield` : ''}`;
+  },
+  // Dark Salvation: "Target player creates X 2/2 black Zombie creature tokens, then up to one target creature gets -1/-1 until end
+  // of turn for each Zombie that player controls." { darkSalvation: true } (targets: player, creature)
+  darkSalvation(game, ctx) {
+    const x = game.objects.get(ctx.stackUid)?.x ?? ctx.x ?? 0;
+    const [pid, cu] = ctx.targets || [];
+    const p = game.playerById(pid);
+    const made = p && x ? EFFECTS.createToken(game, { ...ctx, targets: [pid] }, ZOMBIE(x), { to: 'target' }) : null;
+    const n = p ? countOf(game, 'permanent.you.Zombie', { controller: pid }) : 0;
+    const c = game.objects.get(cu);
+    const shrank = c?.zone === 'battlefield' && n ? EFFECTS.pump(game, { ...ctx, targets: [cu] }, [-n, -n], { to: 'target' }) : null;
+    return [made, shrank].filter(Boolean).join('; ') || null;
+  },
+  // Ghouls' Night Out: "For each player, choose a creature card in that player's graveyard. Put those cards onto the battlefield
+  // under your control. They're black Zombies in addition to their other colors and types and they gain decayed." { ghoulsNight: true }
+  ghoulsNight(game, ctx) {
+    const st = stOf(game, ctx), me = ctx.controller;
+    st.ps ??= alive(game); st.got ||= [];
+    if (st.asked) { const u = picks(ctx)[0]; if (zoneList(game, 'graveyard', st.asked).includes(u)) st.got.push(u); delete st.asked; }
+    while (st.ps.length) {
+      const pid = st.ps.shift();
+      const can = zoneList(game, 'graveyard', pid).filter((u) => isCreatureCard(game, game.objects.get(u)));
+      if (!can.length) continue;
+      if (can.length === 1) { st.got.push(can[0]); continue; }
+      st.asked = pid;
+      return wait(me, `${ctx.name}: choose a creature card in ${game.playerName(pid)}'s graveyard`, can.map((u) => opt(game, u)), 1, 1);
+    }
+    const names = [];
+    for (const u of st.got) {
+      const o = game.objects.get(u);
+      if (o?.zone !== 'graveyard') continue;
+      const { obj } = moveObject(game, o, 'battlefield', { by: null, quiet: true, controller: me });
+      if (obj) { obj.addColors = [...new Set([...(obj.addColors || []), 'B'])]; obj.addTypes = [...new Set([...(obj.addTypes || []), 'Zombie'])]; obj.keywordsKept = [...(obj.keywordsKept || []), 'decayed']; names.push(game.cardName(obj)); }
+    }
+    delete st.ps; delete st.got;
+    return names.length ? `${game.playerName(me)} put ${names.join(', ')} onto the battlefield as decayed black Zombies` : 'no creature cards in graveyards';
+  },
+  // Tomb Tyrant: "Return a Zombie creature card at random from your graveyard to the battlefield." { randomZombieBack: true }
+  randomZombieBack(game, ctx) {
+    const can = zoneList(game, 'graveyard', ctx.controller).filter((u) => { const t = String(game.card(game.objects.get(u).card)?.type || ''); return /\bCreature\b/.test(t) && /\bZombie\b/.test(t); });
+    if (!can.length) return null;
+    const o = game.objects.get(can[Math.floor(rand() * can.length)]);
+    moveObject(game, o, 'battlefield', { by: null, quiet: true, controller: ctx.controller });
+    return `${game.cardName(o)} returned to the battlefield`;
+  },
+  // Hour of Eternity: "Exile X target creature cards from your graveyard. For each card exiled this way, create a token that's a copy
+  // of that card, except it's a 4/4 black Zombie." { hourOfEternity: true }
+  hourOfEternity(game, ctx) {
+    const out = [];
+    for (const u of ctx.targets || []) {
+      const o = game.objects.get(u);
+      if (o?.zone !== 'graveyard') continue;
+      const id = o.card;
+      moveObject(game, o, 'exile', { by: null, quiet: true });
+      if (cardToken(game, ctx.controller, id, { pt: [4, 4], colors: ['B'], sub: ['Zombie'] })) out.push(game.card(id).name);
+    }
+    return out.length ? `${game.playerName(ctx.controller)} made 4/4 black Zombie copies of ${out.join(', ')}` : null;
+  },
+  // Cleaver Skaab: "Create two tokens that are copies of the sacrificed creature." { copiesOfSacrificed: 2 } (triggers.js keeps
+  // what was sacrificed as the cost on the ability: st.sacrificed[0].card)
+  copiesOfSacrificed(game, ctx, n) {
+    const was = (game.objects.get(ctx.stackUid)?.sacrificed || []).at(-1);
+    if (!was?.card && was?.token) { for (let i = 0; i < n; i++) EFFECTS.createToken(game, ctx, structuredClone(was.token), {}); return `${game.playerName(ctx.controller)} created ${n} copies of ${was.token.name}`; }
+    if (!was?.card) return null;
+    for (let i = 0; i < n; i++) cardToken(game, ctx.controller, was.card);
+    return `${game.playerName(ctx.controller)} created ${n} copies of ${game.card(was.card)?.name || 'it'}`;
+  },
+  // Ravenous Rotbelly: "you may sacrifice up to three Zombies. When you sacrifice one or more Zombies this way, each opponent
+  // sacrifices that many creatures of their choice." { rotbelly: 3 }
+  rotbelly(game, ctx, most) {
+    const me = ctx.controller, st = stOf(game, ctx);
+    const mine = game.zones.battlefield.filter((u) => { const o = game.objects.get(u); return o.controller === me && /\bZombie\b/.test(characteristics(game, o).type); });
+    if (st.n == null) {
+      if (!ctx.answer) return mine.length ? wait(me, `${ctx.name}: sacrifice up to ${most} Zombies? (each opponent sacrifices that many creatures)`, mine.map((u) => opt(game, u)), 0, Math.min(most, mine.length)) : null;
+      const chosen = picks(ctx).filter((u) => mine.includes(u)).slice(0, most);
+      for (const u of chosen) moveObject(game, game.objects.get(u), 'graveyard', { by: me, quiet: true, sacrifice: true });
+      st.n = chosen.length;
+      if (!st.n) { delete st.n; return `${game.playerName(me)} sacrificed no Zombies`; }
+      ctx = { ...ctx, answer: null };
+    }
+    const n = st.n;
+    const r = EFFECTS.sacrificeEach(game, ctx, { filter: 'creature', n, label: 'creature' }, { to: 'eachOpponent' });
+    if (r?.wait) return r;
+    delete st.n;
+    return [`${game.playerName(me)} sacrificed ${n} Zombie${n === 1 ? '' : 's'}`, r].filter(Boolean).join('; ');
   },
   // Florian, Voldaren Scion: "look at the top X cards of your library, where X is the total amount of life your opponents
   // lost this turn. Exile one of those cards and put the rest on the bottom of your library in a random order. You may

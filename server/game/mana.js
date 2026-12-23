@@ -4,7 +4,7 @@
 // (basics before duals, lands before creatures), keeping the colours the rest of the hand needs.
 import { castBlocked, partySize } from './abilities.js';
 import { hasKeyword, allStatics, scriptOf, characteristics, lostAbilities, typeLineOf } from './layers.js';
-import { matches, countOf } from './targets-filter.js';
+import { matches, countOf, handCardFits } from './targets-filter.js';
 import { scriptByName } from '../cards/registry.js';
 import { KEYWORDS } from '../cards/keywords.js';
 import { GameError } from './errors.js';
@@ -903,6 +903,15 @@ export function altCostsFor(game, pid, card, o = null) {
     if (def.if === 'foretold' && !(o?.zone === 'exile' && o.foretold != null)) continue;
     if (def.if === 'madness' && !(o?.zone === 'exile' && o.madness != null && o.owner === pid && o.madness === game.turn?.number)) continue; // madness: only the card discarded into exile this turn
     out.push({ alt: k, cost: alt.cost === 'own' ? card.cost : alt.cost, from: def.from || 'hand', ok, ...(def.why && { why: def.why }), ...(alt.discardLand && { discardLand: true }), ...(alt.discardAny && { discardAny: true }), ...(alt.life && { life: alt.life }), ...(alt.face && { face: alt.face }), ...(alt.faceDown && { faceDown: true, morph: alt.morph }), ...(alt.exileOthers && { exileOthers: alt.exileOthers }) });
+  }
+  // "You may pay {0} rather than pay the mana cost for Zombie creature spells you cast." (Rooftop Storm): { payZeroFor: handCardFits spec }
+  if (o && ['hand', 'command'].includes(o.zone) && !out.some((x) => x.alt === 'free') && staticsOf(game, pid).some((x) => x.payZeroFor && handCardFits(game, o, x.payZeroFor))) out.push({ alt: 'free', cost: '{0}', from: o.zone, ok: true });
+  // "Once during each of your turns, you may cast a Zombie creature spell from your graveyard." (Gisa and Geralf, Karador,
+  // Lurrus, Danitha, Rivaz): its own cost, once per source each of your turns (sandbox.js marks p.yardOnce)
+  if (o?.zone === 'graveyard' && o.owner === pid && game.turn?.active === pid) {
+    const used = game.playerById(pid)?.yardOnce;
+    const s = staticsOf(game, pid).find((x) => x.castFromYardOnce && !(used?.turn === game.turn?.number && used.from.includes(x.source)) && handCardFits(game, o, x.castFromYardOnce));
+    if (s) out.push({ alt: 'graveyard', cost: card.cost, from: 'graveyard', ok: true, yardOnce: s.source });
   }
   // "You may cast this card from your graveyard (as long as you control a Zombie)." (Skaab Ruinator, Gravecrawler):
   // its own cost, from the graveyard; it isn't exiled after

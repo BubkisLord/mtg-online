@@ -29,6 +29,7 @@ export const KEYWORDS = {
   vigilance: { glossary: 'vigilance', rules: 'combat' },
   haste: { glossary: 'haste', rules: 'combat' },
   menace: { glossary: 'menace', rules: 'combat' },
+  decayed: { glossary: 'decayed', rules: 'combat' }, // can't block; sacrificed at end of combat when it attacks (combat.js, effects-lanec.js)
   dethrone: { glossary: 'dethrone', rules: 'triggered', triggers: [{ on: 'attacks', if: { defenderMostLife: true }, text: 'Dethrone: it attacks the player with the most life, so it gets a +1/+1 counter.', do: [{ addCounter: 1, to: 'self' }] }] },
   defender: { glossary: 'defender', rules: 'combat' },
   fear: { glossary: 'fear', rules: 'combat' },

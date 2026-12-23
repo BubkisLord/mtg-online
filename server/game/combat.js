@@ -85,6 +85,7 @@ export function cantBlock(game, o, attacker) {
   if (!isCreature(game, o)) return 'it is not a creature';
   if (o.tapped) return 'it is tapped';
   if (hasKeyword(game, o, 'cantBlock')) return "it can't block";
+  if (hasKeyword(game, o, 'decayed')) return "it can't block (decayed)";
   if (o.counters?.['+1/+1'] > 0 && hasKeyword(game, o, 'unleash')) return "it's unleashed: it can't block while it has a +1/+1 counter";
   if (attacker) for (const k of characteristics(game, o).keywords || []) if (String(k).startsWith('blockOnly:') && !matches(game, `creature.${k.slice(10)}`, attacker, {})) return `it can block only ${k.slice(10)}s`; // Realm of Koh's Spirits
   if (attacker && hasKeyword(game, o, 'blockOnlyFlyers') && !hasKeyword(game, attacker, 'flying')) return 'it can block only creatures with flying'; // Ascending Aven

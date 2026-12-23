@@ -1356,7 +1356,7 @@ export function activate(game, p, a) {
   if (ab.def.loyaltyX) st.x = lx;
   if (!ab.def.mana && !(ab.def.do || []).some((e) => e.addMana || e.addManaCombo)) record(game, { type: 'abilityActivated', uid: o.uid, stackUid: st.uid, controller: p.id });
   if (ab.def.loyalty != null) record(game, { type: 'loyaltyActivated', uid: o.uid, controller: p.id }); // "Whenever you activate a loyalty ability" (Ajani Unrelenting)
-  if (fodderWas) st.sacrificed = [fodderWas]; // "the sacrificed creature's power" (Greater Good)
+  if (fodderWas) st.sacrificed = [{ ...fodderWas, card: fodder.card, ...(fodder.token && { token: structuredClone(fodder.token) }) }]; // "the sacrificed creature's power" (Greater Good); Cleaver Skaab copies it
   if (discard) st.discardedMv = Number(game.card(discard.card)?.mv) || 0; // "equal to the discarded card's mana value" (Mercurial Chemister)
   if (discard) st.discardedCreature = /\bCreature\b/.test(game.card(discard.card)?.type || ''); // "If the discarded card was a creature card" (Moria Scavenger)
   if (ab.def.station) st.stationPower = Math.max(0, characteristics(game, crew[0]).power || 0);

@@ -454,6 +454,7 @@ export const SANDBOX = {
     else game.emit('cast', { card: o.card, face, x, targets, modes, text: `${p.name} cast ${name}${x ? ` with X = ${x}` : ''}${chose}${aimed}: ${paid}.${late ? ` Cast outside its timing (${late.replace(/^only /, 'normally only ')}).` : ''}${reminders.length ? ` Remember: ${reminders.join(' ')}` : ''}` }, { by: p.id });
     if (alt?.monolith) p.monolith = { turn: game.turn?.number, n: (p.monolith?.turn === game.turn?.number ? p.monolith.n : 0) + 1 };
     if (alt?.once) p.freeOnceTurn = game.turn?.number; // Chandra, Pride of Avishkar's emblem: used for this turn
+    if (alt?.yardOnce) p.yardOnce = { turn: game.turn?.number, from: [...(p.yardOnce?.turn === game.turn?.number ? p.yardOnce.from : []), alt.yardOnce] }; // Gisa and Geralf
     if (esc?.discard) for (const u of escalated) {
       const d = game.objects.get(u);
       moveObject(game, d, 'graveyard', { by: p.id, quiet: true });

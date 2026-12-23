@@ -76,4 +76,17 @@ export const LANEC_SCRIPTS = {
     { on: 'youAttackWithStolen', text: 'Whenever you attack with a creature an opponent owns, you gain 2 life and that player loses 2 life.', do: [{ drainOwner: 2 }] }] },
   'Immovable Rod': { status: 'full', mayStayTapped: true, triggers: [{ on: 'becomesUntapped', text: 'Whenever this artifact becomes untapped, venture into the dungeon.', do: [{ venture: true }] }],
     activated: [{ cost: '{3}{W}, {T}', target: 'permanent.other', text: "{3}{W}, {T}: For as long as this artifact remains tapped, another target permanent loses all abilities and can't attack or block.", do: [{ lockWhileTapped: true }] }] },
+  // round 46 (Undead Unleashed)
+  'Stitcher Geralf': { status: 'full', activated: [{ cost: '{2}{U}, {T}', text: '{2}{U}, {T}: Each player mills three cards. Exile up to two creature cards put into graveyards this way. Create an X/X blue Zombie creature token, where X is the total power of the cards exiled this way.', do: [{ stitcher: 3 }] }] },
+  'Dread Summons': { status: 'full', spell: [{ do: [{ dreadSummons: 'X' }] }] },
+  'Endless Ranks of the Dead': { status: 'full', triggers: [{ on: 'yourUpkeep', text: 'At the beginning of your upkeep, create X 2/2 black Zombie creature tokens, where X is half the number of Zombies you control, rounded down.', do: [{ halfZombies: true }] }] },
+  'Aetherspouts': { status: 'full', spell: [{ do: [{ aetherspouts: true }] }] },
+  'Curse of Unbinding': { status: 'full', aura: 'player', triggers: [{ on: 'enchantedPlayerUpkeep', text: "At the beginning of enchanted player's upkeep, that player reveals cards from the top of their library until they reveal a creature card. Put that card onto the battlefield under your control. That player puts the rest of the revealed cards into their graveyard.", do: [{ unbinding: true }] }] },
+  'Dark Salvation': { status: 'full', spell: [{ target: 'player', target2: 'creature', upTo2: true, do: [{ darkSalvation: true }] }] },
+  "Ghouls' Night Out": { status: 'full', spell: [{ do: [{ ghoulsNight: true }] }] },
+  'Tomb Tyrant': { status: 'full', static: [{ anthem: [1, 1], filter: 'creature.you.Zombie.other' }],
+    activated: [{ cost: '{2}{B}, {T}', sacrificeCost: 'creature.you', activeIf: [{ yourTurn: true }, { graveyardCount: { count: 'card.creature.Zombie.yourGraveyard', n: 3 } }], activeIfText: 'only during your turn and only if there are at least three Zombie creature cards in your graveyard', text: '{2}{B}, {T}, Sacrifice a creature: Return a Zombie creature card at random from your graveyard to the battlefield. Activate only during your turn and only if there are at least three Zombie creature cards in your graveyard.', do: [{ randomZombieBack: true }] }] },
+  'Hour of Eternity': { status: 'full', spell: [{ target: 'card.creature.yourGraveyard', count: 'X', do: [{ hourOfEternity: true }] }] },
+  'Cleaver Skaab': { status: 'full', activated: [{ cost: '{3}, {T}', sacrificeCost: 'creature.you.Zombie.other', text: '{3}, {T}, Sacrifice another Zombie: Create two tokens that are copies of the sacrificed creature.', do: [{ copiesOfSacrificed: 2 }] }] },
+  'Ravenous Rotbelly': { status: 'full', triggers: [{ on: 'etb', text: 'When this creature enters, you may sacrifice up to three Zombies. When you sacrifice one or more Zombies this way, each opponent sacrifices that many creatures of their choice.', do: [{ rotbelly: 3 }] }] },
 };

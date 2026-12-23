@@ -144,7 +144,7 @@ const SEARCH = /^search your library for (a basic land card|a snow land card|a b
 // "a 1/1 white Soldier creature token with flying", "two tapped Treasure tokens", "a colorless
 // Equipment artifact token named Axe with "Equipped creature gets +1/+0" and equip {2}" -> a
 // createToken spec, or null. Quoted abilities are drafted like a card's text and must all be understood.
-const TOKEN_KEYWORDS = ['changeling', 'flying', 'haste', 'vigilance', 'lifelink', 'deathtouch', 'trample', 'reach', 'menace', 'first strike', 'double strike', 'indestructible', 'hexproof', 'defender'];
+const TOKEN_KEYWORDS = ['changeling', 'flying', 'haste', 'vigilance', 'lifelink', 'deathtouch', 'trample', 'reach', 'menace', 'first strike', 'double strike', 'indestructible', 'hexproof', 'defender', 'decayed'];
 export function parseCreate(s) {
   // "… tokens that are tapped and attacking" (Hero of Bladehold)
   const ta = /,? (?:that are|that's|which are) tapped and attacking$/.exec(s.trim());
@@ -1591,6 +1591,16 @@ const CLONE_WHAT = {
   'a permanent you control': 'permanent.you', 'any artifact on the battlefield': 'artifact', 'any enchantment on the battlefield': 'enchantment',
   'any Equipment on the battlefield': 'artifact.Equipment', // Masterwork of Ingenuity
 };
+// "creature", "Zombie creature", "Aura or Equipment", "permanent spell with mana value 2 or less" -> a handCardFits spec, or null
+const PERMANENT_TYPES = ['Artifact', 'Creature', 'Enchantment', 'Land', 'Planeswalker', 'Battle'];
+function yardCastSpec(w) {
+  let m;
+  if ((m = /^permanent(?: spell)? with mana value (\d+) or less$/.exec(w))) return { types: PERMANENT_TYPES, mvLe: Number(m[1]) };
+  if (/^(creature|artifact|enchantment|instant|sorcery|permanent)$/.test(w)) return { types: w === 'permanent' ? PERMANENT_TYPES : [w[0].toUpperCase() + w.slice(1)] };
+  if ((m = /^([A-Z][a-z]+) creature$/.exec(w))) return { allTypes: [m[1], 'Creature'] };
+  if ((m = /^([A-Z][a-z]+) or ([A-Z][a-z]+)$/.exec(w))) return { types: [m[1], m[2]] };
+  return null;
+}
 function cloneOf(what, except) {
   let filter = CLONE_WHAT[what];
   const pw = /^a creature you control with power (\d+) or greater$/.exec(what);
@@ -2106,6 +2116,12 @@ function draftScriptX(card) {
     // The top of your library: look at it any time, play lands from it, cast creature spells from it
     if (!spell && /^You may look at the top card of your library any time\.$/.test(line)) { (script.static ||= []).push({ seeTop: true }); did = true; continue; }
     if (!spell && /^You may play lands from the top of your library\.$/.test(line)) { (script.static ||= []).push({ playLandsFrom: 'libraryTop' }); did = true; continue; }
+    // "You may pay {0} rather than pay the mana cost for Zombie creature spells you cast." (Rooftop Storm; mana.js altCostsFor)
+    { const pz = !spell && /^You may pay \{0\} rather than pay the mana cost for (.+?) spells you cast\.$/.exec(line); const spec = pz && yardCastSpec(pz[1]);
+      if (spec) { (script.static ||= []).push({ payZeroFor: spec }); did = true; continue; } }
+    // "Once during each of your turns, you may cast a Zombie creature spell from your graveyard." (mana.js altCostsFor)
+    { const yo = !spell && /^Once during each of your turns, you may cast an? (.+?)(?: spells?)? from your graveyard\.$/.exec(line); const spec = yo && yardCastSpec(yo[1]);
+      if (spec) { (script.static ||= []).push({ castFromYardOnce: spec }); did = true; continue; } }
     if (!spell && /^You may play lands from your graveyard\.$/.test(line)) { (script.static ||= []).push({ playLandsFrom: 'graveyard' }); did = true; continue; }
     if (!spell && /^Play with the top card of your library revealed\.$/.test(line)) { (script.static ||= []).push({ revealTop: true }); did = true; continue; }
     if (!spell && /^Coven — As long as you control three or more creatures with different powers, you may cast creature spells from the top of your library\.$/.test(line)) { (script.static ||= []).push({ castFromTop: { creature: true }, if: 'coven' }); did = true; continue; }

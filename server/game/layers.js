@@ -392,9 +392,21 @@ function yourTurnAnimate(game, o) {
   for (const st of allStatics(game)) if (st.animateOthers && st.controller === o.controller && matches(game, st.filter, o, { controller: st.controller, source: st.source })) return st.animateOthers;
   return null;
 }
+// (read straight from the cards, as landSetters does: asking allStatics for every land made big games crawl)
+const landAnimators = (game) => {
+  const read = () => {
+    const out = [];
+    for (const u of game.zones?.battlefield || []) {
+      const x = game.objects.get(u);
+      for (const st of (x && !x.faceDown && !x.token && baseScript(game, x)?.static) || []) if (st.animateLands) out.push({ ...st, source: u, controller: x.controller });
+    }
+    return out;
+  };
+  return staticsMemo?.game === game ? (staticsMemo.landAnim ??= read()) : read();
+};
 function landAnimator(game, o) {
   if (!/\bLand\b/.test(game.card(o.card)?.type || '')) return null;
-  for (const st of allStatics(game)) if (st.animateLands && st.controller === o.controller && new RegExp(`\\b${st.animateLands.type}\\b`).test(game.card(o.card)?.type || '')) return st.animateLands.as;
+  for (const st of landAnimators(game)) if (st.controller === o.controller && new RegExp(`\\b${st.animateLands.type}\\b`).test(game.card(o.card)?.type || '')) return st.animateLands.as;
   return null;
 }
 // A permanent's type line with what animates it, for filters (targets-filter.js)
