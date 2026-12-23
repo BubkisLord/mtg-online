@@ -129,7 +129,14 @@ function castInfo(game, me) {
         f.orManaOk = !!f.ok && !!paymentFor(game, game.playerById(me), o, { face: f.face, cost: `${f.free ? '' : castFaces(game.card(o.card))[f.face]?.cost || ''}${f.orMana}` }).payment; // whether the mana way can be paid
         if (!f.sacrificeMay.length && !f.orManaOk && !f.alts?.some((x) => x.ok)) f.ok = false;
       }
-      if (add?.reveal) { f.reveal = revealable(game, me, add.reveal, uid); if (!f.reveal.length) f.ok = false; }
+      if (add?.reveal) {
+        f.reveal = revealable(game, me, add.reveal, uid);
+        if (add.reveal.orMana) { // "reveal an Elf card from your hand or pay {3}"
+          f.orMana = add.reveal.orMana;
+          f.orManaOk = !!f.ok && !!paymentFor(game, game.playerById(me), o, { face: f.face, cost: `${f.free ? '' : castFaces(game.card(o.card))[f.face]?.cost || ''}${f.orMana}` }).payment;
+          if (!f.reveal.length && !f.orManaOk) f.ok = false;
+        } else if (!f.reveal.length) f.ok = false;
+      }
       if (add?.exileCreatureCard) { f.exileCard = creatureCardsIn(game, me, uid); if (!f.exileCard.length) f.ok = false; }
       if (add?.discardRandom && !zoneList(game, 'hand', me).some((u) => u !== uid)) f.ok = false;
       if (add?.sacrifice) f.sacrifice = game.zones.battlefield.filter((u) => matches(game, add.sacrifice, game.objects.get(u), { controller: me, source: uid }));

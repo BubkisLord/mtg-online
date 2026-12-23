@@ -250,7 +250,11 @@ export async function castCard(ctx, uid, { to = 'stack', manual = false, anyway 
     action.sacrifice = s[0];
   }
   // An additional cost: a card in hand shown to everyone (Titan's Presence)
-  if (chosen?.reveal) {
+  if (chosen?.reveal && chosen.orMana) { // "reveal an Elf card from your hand or pay {3}" (Wren's Run Vanquisher)
+    const s = chosen.reveal.length ? await ui.pickOnTable(`${chosen.name}: click a card in your hand to reveal, or pay ${chosen.orMana} more`, chosen.reveal.map((u) => ({ value: u, label: targetLabel(state, u, ctx.me) })), { extras: [{ value: 'mana', label: `Pay ${chosen.orMana} more` }] }) : ['mana'];
+    if (!s) return;
+    if (s[0] !== 'mana') action.reveal = s[0];
+  } else if (chosen?.reveal) {
     if (!chosen.reveal.length) { ui.toast(`${chosen.name} needs a card in your hand to reveal`, { kind: 'error' }); return; }
     const s = await ui.pickOnTable(`${chosen.name}: click the card in your hand to reveal`, chosen.reveal.map((u) => ({ value: u, label: targetLabel(state, u, ctx.me) })));
     if (!s) return;

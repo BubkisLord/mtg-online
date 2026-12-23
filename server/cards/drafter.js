@@ -29,7 +29,7 @@ export const MANA_LINE = (line) => {
   const l = stripReminder(line);
   if (isFilterLine(l)) return true; // signets and filter lands: mana.js
   const ab = parseManaAbilities(l);
-  if (ab.length === 1 && (!ab[0].extra || spendOnly(ab[0].extra) || /^If you control a creature with power \d+ or greater, add (?:\{[WUBRGC]\})+ instead\.$|^If you control an? [A-Z][^.]+? and an? [A-Z][^.]+?, add (?:\{[WUBRGC]\})+ instead\.$|deals \d+ damage to you\.?$|^Activate only if you control \w+ or more lands\.?$|^Activate only if you control an? (?:artifact|creature|enchantment|[A-Z][a-z]+)\.?$|^Activate only if this land entered this turn or if you control a basic land\.?$|^This land doesn't untap during your next untap step\.$/i.test(ab[0].extra))) return true;
+  if (ab.length === 1 && (!ab[0].extra || spendOnly(ab[0].extra) || /^If you control a creature with power \d+ or greater, add (?:\{[WUBRGC]\})+ instead\.$|^If you control an? [A-Z][^.]+? and an? [A-Z][^.]+?, add (?:\{[WUBRGC]\})+ instead\.$|deals \d+ damage to you\.?$|^Activate only if you control \w+ or more lands\.?$|^Activate only if you control an? (?:artifact|creature|enchantment|[A-Z][a-z]+)\.?$|^Activate only if this land entered this turn or if you control a basic land\.?$|^This land doesn't untap during your next untap step\.$|^If that mana is spent to cast a non-Human creature spell, that creature enters with an additional \+1\/\+1 counter on it\.$/i.test(ab[0].extra))) return true; // Animal Attendant: sandbox.js
   return /^\{T\}: Add (\{[WUBRGC]\})+( or \{[WUBRGC]\})*\.$/.test(l) || /^\{T\}: Add (\{[WUBRGC]\}, )*\{[WUBRGC]\},? or \{[WUBRGC]\}\.$/.test(l);
 };
 
@@ -849,6 +849,16 @@ function splitSentences(text) {
 }
 
 // A run of sentences -> one script part { target?, upTo?, do } (at most one target), or null.
+// Two targeted sentences in one ability (partOf0): 'T' for a step on the target, 'S' for one only on you, null otherwise
+const TWO_STD = /^(destroy|exile|damage|tap|pump|addCounter|grantKeyword|toHand|untap|counter)$/, TWO_TO = /^(gainLife|draw)$/, TWO_SELF = /^(draw|mill|scry|gainLife|surveil|createToken)$/;
+function twoTargetKind(e) {
+  const ks = Object.keys(e).filter((k) => k !== 'to');
+  if (ks.every((k) => TWO_STD.test(k)) && (!('to' in e) || e.to === 'target') && (!('counter' in e) || e.counter === 'target')) return 'T';
+  if (ks.every((k) => TWO_TO.test(k)) && e.to === 'target') return 'T';
+  if (ks.every((k) => TWO_SELF.test(k)) && (!('to' in e) || e.to === 'you')) return 'S';
+  return null;
+}
+const aimAt = (e, slot) => (twoTargetKind(e) !== 'T' ? e : 'counter' in e ? { ...e, counter: slot } : { ...e, to: slot });
 export function partOf(text, ctx0 = {}) { return partOf0(text, ctx0) || deckBody(text, ctx0); } // deckBody: drafter-decks.js
 function partOf0(text, ctx0) {
   // A wheel of your own hand: "Discard all the cards in your hand, then draw that many cards." / "You may
@@ -996,13 +1006,14 @@ function partOf0(text, ctx0) {
     }
     // two targeted sentences: "Destroy target creature you don't control. Put a +1/+1 counter on up to one target creature you
     // control." (Closing Statement): the first acts on the first target, the second on the second (standard effects only)
-    const STD = /^(destroy|exile|damage|tap|pump|addCounter|grantKeyword|toHand|untap)$/;
+    // Also "Counter target spell. … Untap target land." (Sokka's Haiku) and "… deals 3 damage to any target. Target player
+    // gains 3 life." (Lorehold Command); steps that act only on you ("draw a card, then mill three cards") stay as they are.
     if (r.target && out.target && !out.target2 && !out.upTo && !out.count && !r.target.count && (r.target.upTo == null || r.target.upTo === 1) && !r.target2 && !r.second
-      && [...out.do, ...r.effects].every((e) => Object.keys(e).filter((k) => k !== 'to').every((k) => STD.test(k)) && (!('to' in e) || e.to === 'target'))) {
-      out.do = out.do.map((e) => ({ ...e, to: 'target1' }));
+      && [...out.do, ...r.effects].every((e) => twoTargetKind(e))) {
+      out.do = out.do.map((e) => aimAt(e, 'target1'));
       out.target2 = r.target.filter;
       if (r.target.upTo) out.upTo2 = true;
-      out.do.push(...r.effects.map((e) => ({ ...e, to: 'target2' })));
+      out.do.push(...r.effects.map((e) => aimAt(e, 'target2')));
       continue;
     }
     if (r.target) {
@@ -1768,7 +1779,7 @@ function diceRows(lines) {
 function draftScriptX(card) {
   // a Class (layout 'class', or a custom card typed so): its levels (drafter-abilities.js)
   if (card && !card.faces?.length && (card.layout === 'class' || card.layout === 'normal') && /\bClass\b/.test(String(card.type || '')) && /: Level \d$/m.test(card.text || '')) return draftClass({ ...card, layout: 'normal' }, draftScriptX);
-  if (!card || !['normal', 'saga'].includes(card.layout) || card.faces?.length > 1) return null;
+  if (!card || !['normal', 'saga', 'meld'].includes(card.layout) || card.faces?.length > 1) return null;
   if (/\bSpacecraft\b/.test(card.type || '') && /^Station\b/m.test(card.text || '')) return draftStation(card);
   if (/\bSaga\b/.test(card.type || '') && /^I — /m.test(card.text || '')) return draftSaga(card);
   const type = String(card.type || '');
@@ -1965,10 +1976,15 @@ function draftScriptX(card) {
       did = true; continue;
     }
     if (!spell && (m = new RegExp(`^~ enters tapped with ${N} (charge|\\+1/\\+1|oil|stun) counters? on it\\.$`).exec(line))) { script.entersTapped = true; (script.entersWith ||= {})[m[2]] = num(m[1]); did = true; continue; }
-    // "~'s power and toughness are each equal to the number of artifacts you control." (a CDA, layers.js)
-    if (!spell && (m = /^~'s (power and toughness are each|power is) equal to (?:the number of (.+)|(your life total))\.$/.exec(line))) {
-      const count = m[3] ? 'life' : countPhrase(m[2]);
-      if (count) { script.cdaPt = { count, ...(/^power is/.test(m[1]) && { powerOnly: true }) }; did = true; continue; }
+    // "~'s power and toughness are each equal to the number of artifacts you control." (a CDA, layers.js); "… equal to 1
+    // plus the number of lands you control" (Allosaurus Rider)
+    if (!spell && (m = /^~'s (power and toughness are each|power is) equal to (?:(\d+) plus )?(?:the number of (.+)|(your life total))\.$/.exec(line))) {
+      const count = m[4] ? 'life' : countPhrase(m[3]);
+      if (count) { script.cdaPt = { count, ...(/^power is/.test(m[1]) && { powerOnly: true }), ...(m[2] && { plus: Number(m[2]) }) }; did = true; continue; }
+    }
+    // "Forests you control are 1/1 green Elf creatures that are still lands." (Ambush Commander; layers.js)
+    if (!spell && (m = /^(Forests|Plains|Islands|Swamps|Mountains) you control are (\d+)\/(\d+) (white|blue|black|red|green) ([A-Z][a-z]+) creatures that are still lands\.$/.exec(line))) {
+      (script.static ||= []).push({ animateLands: { type: SINGULAR(m[1]), as: { pt: [Number(m[2]), Number(m[3])], colors: [COLOR[m[4]]], types: [m[5]] } } }); did = true; continue;
     }
     if (spell && /^This spell costs \{1\} less to cast for each creature on the battlefield\.$/.test(line)) { script.costLess = 'perCreature'; did = true; continue; }
     if (spell && (m = /^This spell costs \{(\d)\} less to cast for each (.+)\.$/.exec(line)) && !/^creature on the battlefield$/.test(m[2]) && countPhrase(m[2])) { script.costLess = { forEach: countPhrase(m[2]), times: Number(m[1]) }; did = true; continue; } // Rolling Thunder kin
@@ -1986,6 +2002,8 @@ function draftScriptX(card) {
     if (spell && /^As an additional cost to cast (?:~|this spell), pay X life\.$/.test(line)) { script.additional = { ...script.additional, xLife: true }; did = true; continue; }
     if (/^As an additional cost to cast (?:~|this spell), discard a card\.$/.test(line)) { script.additional = { ...script.additional, discard: 1 }; did = true; continue; }
     if (spell && (m = /^As an additional cost to cast (?:~|this spell), discard a card or pay (\{\d+\})\.$/.exec(line))) { script.additional = { ...script.additional, discardOrMana: m[1] }; did = true; continue; } // Lightning Axe
+    // "As an additional cost to cast this spell, reveal an Elf card from your hand or pay {3}." (Wren's Run Vanquisher; sandbox.js)
+    if ((m = /^As an additional cost to cast (?:~|this spell), reveal an? ([A-Z][a-z]+) card from your hand or pay ((?:\{[^}]+\})+)\.$/.exec(line))) { script.additional = { ...script.additional, reveal: { type: m[1], label: `a${/^[AEIOU]/.test(m[1]) ? 'n' : ''} ${m[1]} card`, orMana: m[2] } }; did = true; continue; }
     // "sacrifice a creature or pay {3}{B}" (Eaten Alive), "exile a creature card from your graveyard" (the Skaabs), "discard a card at random"
     if ((m = /^As an additional cost to cast (?:~|this spell), sacrifice (an? [a-z ]+?) or pay ((?:\{[^}]+\})+)\.$/.exec(line))) { const t = targetPhrase(`target ${m[1].replace(/^an? /, '')} you control`); if (t && !t.upTo && !t.count) { script.additional = { ...script.additional, sacrificeOrMana: { filter: t.filter, mana: m[2] } }; did = true; continue; } }
     if (/^As an additional cost to cast (?:~|this spell), exile a creature card from your graveyard\.$/.test(line)) { script.additional = { ...script.additional, exileCreatureCard: true }; did = true; continue; }

@@ -203,6 +203,8 @@ export function deckLine(line, spell, name) {
   }
   // "You may pay {1}{B} rather than pay this spell's mana cost." (Baleful Mastery): an alternative cost (mana.js altCostsFor)
   if ((m = /^You may pay ((?:\{[^}]+\})+) rather than pay this spell's mana cost\.$/.exec(line))) return { payInstead: m[1] };
+  // "You may exile two green cards from your hand rather than pay this spell's mana cost." (Allosaurus Rider; mana.js, sandbox.js)
+  if ((m = /^You may exile (a|one|two|three) (white|blue|black|red|green) cards? from your hand rather than pay this spell's mana cost\.$/.exec(line))) return { exileInstead: { n: { a: 1, one: 1, two: 2, three: 3 }[m[1]], color: { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' }[m[2]], label: `${m[1]} ${m[2]} card${m[1] === 'a' || m[1] === 'one' ? '' : 's'}` } };
   // "Boast — {1}: Draw a card." (activate only if this creature attacked this turn, and only once each turn)
   if (!spell && (m = /^Boast — (.+)$/.exec(line.replace(/\s*\(Activate only if this creature attacked.*\)$/, '')))) {
     const a = activatedLine(m[1], name);

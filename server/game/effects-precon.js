@@ -89,7 +89,8 @@ export function preconTriggers(game, ev, { each, out }) {
 }
 export const creatureSpellsBarred = (game) => { const no = game.noCreatureSpells; return !!no && !(no.on != null && (game.turn?.number ?? 0) > no.on); };
 // "reveal a colorless creature card from your hand" (an additional cost): the cards that would do
-export const revealable = (game, pid, spec, not) => zoneList(game, 'hand', pid).filter((u) => { const o = game.objects.get(u); return u !== not && /\bCreature\b/.test(printed(game, o)) && (!spec.colorless || colorlessCard(game, o)); });
+// spec.type: "reveal an Elf card from your hand or pay {3}" (Wren's Run Vanquisher): a card of that type, creature or not
+export const revealable = (game, pid, spec, not) => zoneList(game, 'hand', pid).filter((u) => { const o = game.objects.get(u); return u !== not && (spec.type ? new RegExp(`\\b${spec.type}\\b`).test(printed(game, o)) : /\bCreature\b/.test(printed(game, o))) && (!spec.colorless || colorlessCard(game, o)); });
 // Kozilek: whether a card in hand matches a spell's mana value
 export const sameMvPair = (game, pid) => { const mv = new Set(zoneList(game, 'hand', pid).map((u) => manaValueOf(game, game.objects.get(u)))); return game.zones.stack.map((u) => game.objects.get(u)).some((o) => !o.ability && mv.has(manaValueOf(game, o))); };
 // World at War: "At the beginning of that combat, untap all creatures that attacked this turn."

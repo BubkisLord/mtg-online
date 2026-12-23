@@ -341,6 +341,7 @@ function compute(game, o) {
   if (cda) {
     let n = 0;
     if (!cdaReading.has(o.uid)) { cdaReading.add(o.uid); try { n = countOf(game, cda.count, { controller: o.controller, source: o.uid }) * (cda.times || 1); } finally { cdaReading.delete(o.uid); } }
+    n += cda.plus || 0; // "1 plus the number of lands you control"
     p = n; if (!cda.powerOnly) t = n; else if (t == null) t = 0;
   }
   const add = (dp, dt) => { if (p != null) p += dp; if (t != null) t += dt; };
@@ -372,6 +373,9 @@ export function devotionTo(game, pid, colors) {
 // An animated permanent: a creature (and an artifact, if it says so) with its other types, the
 // creature types added, its new colours (if any) and keywords.
 function yourTurnAnimate(game, o) {
+  // "Forests you control are 1/1 green Elf creatures that are still lands." (Ambush Commander): by the printed land type
+  const al = landAnimator(game, o);
+  if (al) return al;
   // "As long as ~ has seven or more loyalty counters on him, he's a 7/7 Dragon God creature" (Grand Master of Flowers):
   // { animateSelf: {…}, when: { loyaltyAtLeast: 7 } }
   if (o.counters?.loyalty > 0) { const lw = (scriptOf(game, o)?.static || []).find((s) => s.animateSelf && s.when?.loyaltyAtLeast); if (lw && o.counters.loyalty >= lw.when.loyaltyAtLeast) return lw.animateSelf; }
@@ -385,6 +389,11 @@ function yourTurnAnimate(game, o) {
   for (const st of allStatics(game)) if (st.animateOthers && st.controller === o.controller && matches(game, st.filter, o, { controller: st.controller, source: st.source })) return st.animateOthers;
   return null;
 }
+function landAnimator(game, o) {
+  if (!/\bLand\b/.test(game.card(o.card)?.type || '')) return null;
+  for (const st of allStatics(game)) if (st.animateLands && st.controller === o.controller && new RegExp(`\\b${st.animateLands.type}\\b`).test(game.card(o.card)?.type || '')) return st.animateLands.as;
+  return null;
+}
 // A permanent's type line with what animates it, for filters (targets-filter.js)
 let asking = false; // what an animation depends on ("as long as you control …") reads the plain types
 export function animatedLine(game, o, line) {
@@ -392,7 +401,7 @@ export function animatedLine(game, o, line) {
   asking = true;
   try {
     // (what animates itself by a condition is never a land: skipping them keeps this cheap)
-    const anim = o.temp?.animate || o.animated || o.untilTurn?.find((e) => e.animate)?.animate || (/\bLand\b/.test(line) ? null : yourTurnAnimate(game, o));
+    const anim = o.temp?.animate || o.animated || o.untilTurn?.find((e) => e.animate)?.animate || (/\bLand\b/.test(line) ? landAnimator(game, o) : yourTurnAnimate(game, o));
     // crewed, or a Spacecraft with enough charge counters (as characteristics has it above)
     if (o.temp?.creature || o.counters?.charge && o.counters.charge >= (scriptPart(game, o, 'station')?.creatureAt ?? Infinity)) line = line.replace(/^((?:Legendary )?(?:Artifact ))?/, (x) => `${x || 'Artifact '}Creature `).replace(/\s+/g, ' ');
     if (!anim) return line;

@@ -477,7 +477,7 @@ export const EFFECTS = {
   counter(game, ctx, _v, eff) {
     const out = [];
     // `to: 'eventSpell'`: the spell a cast trigger is about (Jace, Unraveler of Secrets' emblem)
-    for (const uid of eff?.to === 'eventSpell' ? [ctx.event?.uid].filter(Boolean) : ctx.targets) {
+    for (const uid of eff?.to === 'eventSpell' ? [ctx.event?.uid].filter(Boolean) : _v === 'target1' || _v === 'target2' ? who(game, ctx, _v) : ctx.targets) { // target1/2: a two-target part (Sokka's Haiku)
       const t = game.objects.get(uid);
       if (!t || t.zone !== 'stack') continue;
       const name = t.faceDown ? 'a face-down spell' : game.cardName(t);
