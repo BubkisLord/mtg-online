@@ -911,7 +911,7 @@ export function altCostsFor(game, pid, card, o = null) {
   if (o?.zone === 'graveyard' && o.owner === pid && game.turn?.active === pid) {
     const used = game.playerById(pid)?.yardOnce;
     const s = staticsOf(game, pid).find((x) => x.castFromYardOnce && !(used?.turn === game.turn?.number && used.from.includes(x.source)) && handCardFits(game, o, x.castFromYardOnce));
-    if (s) out.push({ alt: 'graveyard', cost: card.cost, from: 'graveyard', ok: true, yardOnce: s.source });
+    if (s) out.push({ alt: 'graveyard', cost: card.cost, from: 'graveyard', ok: true, yardOnce: s.source, ...(s.castFromYardOnce.exileAfter && { yardOnceExile: true }) });
   }
   // "You may cast this card from your graveyard (as long as you control a Zombie)." (Skaab Ruinator, Gravecrawler):
   // its own cost, from the graveyard; it isn't exiled after

@@ -169,7 +169,7 @@ export const landLineAs = (line, t) => { const [front, back = ''] = String(line)
 export const lockHolds = (game, o) => { const s = o?.lockedBy && game.objects.get(o.lockedBy); return !!s && s.zone === 'battlefield' && (!o.lockTapped || !!s.tapped); };
 const locked = lockHolds;
 function abilitiesLost(game, o) {
-  if (locked(game, o) || o.loseAll || (o.zone === 'battlefield' && o.untilTurn?.some((e) => e.loseAll))) return true; // o.loseAll: "loses all abilities" for good (Oko, Thief of Crowns); untilTurn loseAll: until your next turn (Will Kenrith)
+  if (locked(game, o) || o.loseAll || (o.zone === 'battlefield' && (o.temp?.loseAll || o.untilTurn?.some((e) => e.loseAll)))) return true; // o.loseAll: "loses all abilities" for good (Oko, Thief of Crowns); untilTurn loseAll: until your next turn (Will Kenrith)
   for (const u of game.zones?.battlefield || []) {
     const x = game.objects.get(u);
     if (x?.attachedTo === o.uid && losesAbilities(game, x)) return true;
@@ -184,7 +184,7 @@ export function lostAbilities(game) {
   for (const u of game.zones?.battlefield || []) {
     const x = game.objects.get(u);
     if (x?.attachedTo && losesAbilities(game, x)) out.add(x.attachedTo);
-    if (locked(game, x) || x?.loseAll || x?.untilTurn?.some((e) => e.loseAll)) out.add(u);
+    if (locked(game, x) || x?.loseAll || x?.temp?.loseAll || x?.untilTurn?.some((e) => e.loseAll)) out.add(u); // temp: until end of turn (Polymorphist's Jest)
   }
   const set = landSetters(game);
   if (set.length) for (const u of game.zones.battlefield) { const x = game.objects.get(u); if (/\bLand\b/.test(typeLineOf(game, x)) && set.some((s) => matches(game, s.filter, x, s))) out.add(u); }

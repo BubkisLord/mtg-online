@@ -1627,6 +1627,7 @@ function yardCastSpec(w) {
   if (/^(creature|artifact|enchantment|instant|sorcery|permanent)$/.test(w)) return { types: w === 'permanent' ? PERMANENT_TYPES : [w[0].toUpperCase() + w.slice(1)] };
   if ((m = /^([A-Z][a-z]+) creature$/.exec(w))) return { allTypes: [m[1], 'Creature'] };
   if ((m = /^([A-Z][a-z]+) or ([A-Z][a-z]+)$/.exec(w))) return { types: [m[1], m[2]] };
+  if ((m = /^(instant|sorcery|artifact|enchantment|creature) or (instant|sorcery|artifact|enchantment|creature)$/.exec(w))) return { types: [m[1], m[2]].map((t) => t[0].toUpperCase() + t.slice(1)) };
   return null;
 }
 function cloneOf(what, except) {
@@ -2148,8 +2149,8 @@ function draftScriptX(card) {
     { const pz = !spell && /^You may pay \{0\} rather than pay the mana cost for (.+?) spells you cast\.$/.exec(line); const spec = pz && yardCastSpec(pz[1]);
       if (spec) { (script.static ||= []).push({ payZeroFor: spec }); did = true; continue; } }
     // "Once during each of your turns, you may cast a Zombie creature spell from your graveyard." (mana.js altCostsFor)
-    { const yo = !spell && /^Once during each of your turns, you may cast an? (.+?)(?: spells?)? from your graveyard\.$/.exec(line); const spec = yo && yardCastSpec(yo[1]);
-      if (spec) { (script.static ||= []).push({ castFromYardOnce: spec }); did = true; continue; } }
+    { const yo = !spell && /^Once during each of your turns, you may cast an? (.+?)(?: spells?)? from your graveyard\.( If a spell cast this way would be put into your graveyard, exile it instead\.)?$/.exec(line); const spec = yo && yardCastSpec(yo[1]);
+      if (spec) { (script.static ||= []).push({ castFromYardOnce: { ...spec, ...(yo[2] && { exileAfter: true }) } }); did = true; continue; } }
     if (!spell && /^You may play lands from your graveyard\.$/.test(line)) { (script.static ||= []).push({ playLandsFrom: 'graveyard' }); did = true; continue; }
     if (!spell && /^Play with the top card of your library revealed\.$/.test(line)) { (script.static ||= []).push({ revealTop: true }); did = true; continue; }
     if (!spell && /^Coven — As long as you control three or more creatures with different powers, you may cast creature spells from the top of your library\.$/.test(line)) { (script.static ||= []).push({ castFromTop: { creature: true }, if: 'coven' }); did = true; continue; }

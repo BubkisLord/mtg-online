@@ -588,7 +588,7 @@ export function abilityEffects(effects) { EFFECTS_REF = effects; return {
     if (spec.haste) obj.keywordsKept = [...new Set([...(obj.keywordsKept || []), 'haste'])];
     if (spec.exileIfLeaves) obj.unearthed = true;
     const name = game.cardName(obj);
-    (game.delayed ||= []).push({ step: 'end', afterTurn: -1, controller: ctx.controller, card: null, do: [spec.atEnd === 'exile' ? { exileUid: obj.uid } : { sacrificeUid: obj.uid }], text: `${ctx.name}: ${spec.atEnd === 'exile' ? 'exile' : 'sacrifice'} ${name}` });
+    (game.delayed ||= []).push({ step: 'end', afterTurn: -1, ...(spec.yourEnd && { turnOf: ctx.controller }), controller: ctx.controller, card: null, do: [spec.atEnd === 'exile' ? { exileUid: obj.uid } : { sacrificeUid: obj.uid }], text: `${ctx.name}: ${spec.atEnd === 'exile' ? 'exile' : 'sacrifice'} ${name}` });
     return `${name} returned to the battlefield with haste until the next end step`;
   },
   // "Exile target creature. Return that card to the battlefield under its owner's control at the beginning of

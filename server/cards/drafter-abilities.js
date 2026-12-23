@@ -333,12 +333,17 @@ export function abilityActivated(line, name) {
   if (eg) { const part = partOf(eg[2]); return part && !part.may ? { cost: `${eg[1]}, exile`, from: 'graveyard', ...part, ...extra, text: line.replace(/~/g, name) } : null; }
   // "{1}{G}, Exile a creature card from your graveyard: Investigate. You gain 2 life." (Ongoing Investigation): cards
   // from your graveyard as the cost
-  const xg = /, Exile (a|an|two|three) ((?:[a-z]+ )?)cards? from your graveyard(?=:)/.exec(l);
+  const xg = /, Exile (a|an|two|three|X) ((?:[a-z]+ )?)cards? from your graveyard(?=:)/.exec(l);
   if (xg) {
-    const n = /^an?$/.test(xg[1]) ? 1 : num(xg[1]);
+    const n = xg[1] === 'X' ? 'X' : /^an?$/.test(xg[1]) ? 1 : num(xg[1]);
     const k = xg[2].trim();
     if (k && !/^(creature|artifact|land|instant|sorcery|enchantment)$/.test(k)) return null;
-    extra.exileGraveCost = { filter: `card${k ? `.${k}` : ''}`, n, label: `${k ? `${k} ` : ''}card${n > 1 ? 's' : ''}` };
+    if (n === 'X' && !/\{X\}/.test(l) && /\bX\b/.test(l.split(':').slice(1).join(':'))) { // "Exile X cards from your graveyard" (Taigam): X is how many
+      const r = l.replace(xg[0], '').replace(/^([^:]+):/, '$1, {X}:'); // read with X as if paid, then the {X} taken back out of the cost
+      const rest = activatedLine(r, name);
+      return rest && /, \{X\}$/.test(rest.cost) && { ...rest, cost: rest.cost.replace(/, \{X\}$/, ''), exileGraveCost: { filter: `card${k ? `.${k}` : ''}`, n, label: `${k ? `${k} ` : ''}cards` }, text: line.replace(/~/g, name) };
+    }
+    extra.exileGraveCost = { filter: `card${k ? `.${k}` : ''}`, n, label: `${k ? `${k} ` : ''}card${n === 'X' || n > 1 ? 's' : ''}` };
     l = l.replace(xg[0], '');
   }
   // "{2}, {T}, Discard your hand: Draw a card for each creature you control." (Slate of Ancestry): the whole hand as the cost

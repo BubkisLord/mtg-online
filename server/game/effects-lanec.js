@@ -843,6 +843,39 @@ export function laneCEffects() { return {
   },
   // Kindred Charge: "Choose a creature type. For each creature you control of the chosen type, create a token that's a copy of that
   // creature. Those tokens gain haste. Exile them at the beginning of the next end step." { kindredCharge: true }
+  // Magus of the Abyss: "At the beginning of each player's upkeep, destroy target nonartifact creature that player controls of
+  // their choice. It can't be regenerated." The player whose upkeep it is picks. { magusAbyss: true }
+  magusAbyss(game, ctx) {
+    const pid = game.turn?.active;
+    const opts = game.zones.battlefield.filter((u) => { const o = game.objects.get(u); const c = characteristics(game, o); return o.controller === pid && c.creature && !/\bArtifact\b/.test(c.type); });
+    if (!pid || !opts.length) return `${game.playerName(pid)} controls no nonartifact creature`;
+    if (opts.length > 1 && !ctx.answer) return wait(pid, `${ctx.name}: choose a nonartifact creature of yours to destroy`, opts.map((u) => ({ value: u, label: game.cardName(game.objects.get(u)), card: game.objects.get(u).card })), 1, 1);
+    const u = opts.includes(picks(ctx)[0]) ? picks(ctx)[0] : opts[0];
+    return EFFECTS.destroy(game, { ...ctx, targets: [u] }, true, { to: 'target' });
+  },
+  // Polymorphist's Jest: "Until end of turn, each creature target player controls loses all abilities and becomes a blue Frog with
+  // base power and toughness 1/1." { frogJest: true }
+  frogJest(game, ctx) {
+    const pid = (ctx.targets || [])[0];
+    const out = [];
+    for (const u of game.zones.battlefield) {
+      const o = game.objects.get(u), c = characteristics(game, o);
+      if (o.controller !== pid || !c.creature) continue;
+      o.temp ||= {};
+      o.temp.loseAll = true;
+      o.temp.animate = { main: c.type.split(' — ')[0], types: ['Frog'], colors: ['U'], pt: [1, 1] };
+      out.push(game.cardName(o));
+    }
+    return out.length ? `${out.join(', ')} became 1/1 blue Frogs with no abilities until end of turn` : null;
+  },
+  // Marchesa, the Black Rose: "Whenever a creature you control with a +1/+1 counter on it dies, return that card to the battlefield
+  // under your control at the beginning of the next end step." { returnDiedAtEnd: true }
+  returnDiedAtEnd(game, ctx) {
+    const d = [ctx.event?.newUid, ctx.event?.uid].map((u) => game.objects.get(u)).find((x) => x?.zone === 'graveyard');
+    if (!d) return null;
+    (game.delayed ||= []).push({ step: 'end', afterTurn: -1, controller: ctx.controller, card: null, do: [{ returnFrom: { uid: d.uid, from: 'graveyard', to: 'battlefield', controller: ctx.controller } }], text: `${ctx.name}: return ${game.cardName(d)} to the battlefield` });
+    return `${game.cardName(d)} returns at the beginning of the next end step`;
+  },
   kindredCharge(game, ctx) {
     const me = ctx.controller;
     const mine = game.zones.battlefield.filter((u) => { const o = game.objects.get(u); return o.controller === me && characteristics(game, o).creature; });

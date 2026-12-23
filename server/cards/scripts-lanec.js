@@ -133,5 +133,11 @@ export const LANEC_SCRIPTS = {
   'Kindred Boon': { status: 'full', chooseType: true,
     activated: [{ cost: '{1}{W}', target: 'creature.you.chosenType', text: '{1}{W}: Put a divinity counter on target creature you control of the chosen type.', do: [{ addCounter: { kind: 'divinity', n: 1 } }] }],
     static: [{ grant: ['indestructible'], filter: 'creature.you.counter-divinity' }] },
+  // Arcane Wizardry (round 50)
+  'Magus of the Abyss': { status: 'full', triggers: [{ on: 'eachUpkeep', text: "At the beginning of each player's upkeep, destroy target nonartifact creature that player controls of their choice. It can't be regenerated.", do: [{ magusAbyss: true }] }] },
+  "Polymorphist's Jest": { status: 'full', spell: [{ target: 'player', do: [{ frogJest: true }] }] },
+  'Memory Plunder': { status: 'full', spell: [{ target: 'card.opponentsGraveyard.instantOrSorcery', do: [{ castFromHandFree: { fromTarget: true } }] }] },
+  'Puppeteer Clique': { status: 'full', triggers: [{ on: 'etb', target: 'card.creature.opponentsGraveyard', text: "When this creature enters, put target creature card from an opponent's graveyard onto the battlefield under your control. It gains haste. At the beginning of your next end step, exile it.", do: [{ reanimateUntilEnd: { haste: true, atEnd: 'exile', yourEnd: true } }] }] },
+  'Marchesa, the Black Rose': { status: 'full', static: [{ grant: 'dethrone', filter: 'creature.you.other' }], triggers: [{ on: 'dies', who: 'creature.you.counter-+1/+1', orSelf: 'fits', text: 'Whenever a creature you control with a +1/+1 counter on it dies, return that card to the battlefield under your control at the beginning of the next end step.', do: [{ returnDiedAtEnd: true }] }] },
   'Kindred Charge': { status: 'full', spell: [{ do: [{ kindredCharge: true }] }] },
 };

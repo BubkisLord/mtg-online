@@ -65,6 +65,7 @@ export function moreTriggerOn(words, triggerOn) {
   if ((m = /^Whenever (an?|another) (.+?) becomes blocked$/.exec(w))) { const s = subjectOf(`${m[1]} ${m[2]}`); return s?.who ? [{ on: 'becomesBlocked', ...s }] : null; }
   // "Whenever a token you control leaves the battlefield" (read from how it was)
   if ((m = /^Whenever (an?|another) (.+?) leaves the battlefield$/.exec(w))) { const s = subjectOf(`${m[1]} ${m[2]}`); return s?.who ? [{ on: 'leaves', ...s }] : null; }
+  if ((m = /^Whenever (~ or another .+?) leaves the battlefield$/.exec(w))) { const s = subjectOf(m[1]); return s?.who ? [{ on: 'leaves', ...s }] : null; } // Vela the Night-Clad
   // a subject with "with a +1/+1 counter on it" (Tenured Inkcaster), "without flying" (Luminous Broodmoth)
   if ((m = /^(Whenever (?:an?|another) .+?) with an? \+1\/\+1 counter on it( .+)$/.exec(w))) return withQual(both(m[1] + m[2]), 'withPlusCounter');
   if ((m = /^(Whenever (?:an?|another) .+?) without flying( .+)$/.exec(w))) return withQual(both(m[1] + m[2]), 'nonflying');
