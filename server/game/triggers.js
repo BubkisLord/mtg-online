@@ -29,6 +29,7 @@ import { demonstrated, copyTargeted } from './demonstrate.js';
 import { noteBend } from './effects-bend.js';
 import { preconTriggers, chooseAuraHost, sameMvPair } from './effects-precon.js';
 import { precon2Triggers, mayRevealed, xFodderOf } from './effects-precon2.js';
+import { laneCTriggers } from './effects-lanec.js';
 import { dungeonsSba, venture as ventureStep } from './dungeons.js';
 
 // A battle with no defence left is defeated (rule 704.5v); a Siege then casts its back face.
@@ -575,6 +576,7 @@ function collectNow(game, ev, memo) {
   preconTriggers(game, ev, { each, out }); // effects-precon.js
   precon2Triggers(game, ev, { each, out, add, field, triggersOf }); // effects-precon2.js
   moreTriggers(game, ev, { each, watchers, add, own, triggersOf }); // lane B's events (triggers-more.js)
+  laneCTriggers(game, ev, { each }); // one-off deck cards (effects-lanec.js)
   // Conditions on the trigger itself (Mulldrifter's evoke sacrifice, "if you control an artifact").
   return out.filter((t) => checkIf(game, t.def.if, { source: t.source, controller: t.controller, event: t.event }));
 }
@@ -1174,6 +1176,8 @@ function abilityManaCost(game, o, def, targets) {
   if (def.less != null) cost.generic = Math.max(0, cost.generic - withAmounts(game, def.less, { controller: o.controller, source: o.uid }));
   // "Equip {4}. This ability costs {3} less to activate if you're the monarch." (Crown of Gondor): { equipLess: count }
   if (def.equip && scriptOf(game, o)?.equipLess != null) cost.generic = Math.max(0, cost.generic - withAmounts(game, scriptOf(game, o).equipLess, { controller: o.controller, source: o.uid }));
+  // "Equip {10}. This ability costs {X} less to activate, where X is the power of the creature it targets." (Belt of Giant Strength)
+  if (def.equip && targets?.[0] && scriptOf(game, o)?.equipLessTargetPower) { const t = game.objects.get(targets[0]); if (t?.zone === 'battlefield') cost.generic = Math.max(0, cost.generic - Math.max(0, characteristics(game, t).power || 0)); }
   if (def.equip && targets?.[0]) {
     const t = game.objects.get(targets[0]);
     const less = (scriptOf(game, t)?.static || []).reduce((n, s) => n + (s.equipCostLess || 0), 0);

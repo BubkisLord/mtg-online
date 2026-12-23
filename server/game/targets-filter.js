@@ -284,7 +284,8 @@ export function countOf(game, spec, ctx = {}) {
   // "for each Equipment attached to it" (Bruenor): what is attached to the creature being pumped (ctx.subject)
   if (String(spec).startsWith('attachedToIt:')) {
     const kinds = spec.slice('attachedToIt:'.length).split('/');
-    return game.zones.battlefield.filter((u) => { const x = game.objects.get(u); return ctx.subject && x.attachedTo === ctx.subject && kinds.some((k) => hasType(typeLine(game, x), k)); }).length;
+    const it = ctx.subject ?? ctx.source; // its own trigger: "for each Equipment attached to it" (Catti-brie)
+    return game.zones.battlefield.filter((u) => { const x = game.objects.get(u); return it && x.attachedTo === it && kinds.some((k) => hasType(typeLine(game, x), k)); }).length;
   }
   if (String(spec).startsWith('selfCounters:')) {
     const kind = spec.slice('selfCounters:'.length);
@@ -350,6 +351,8 @@ export function countOf(game, spec, ctx = {}) {
   if (spec === 'targetLivePower') { const o = game.objects.get(ctx.targets?.[0]); return o?.zone === 'battlefield' ? Math.max(0, live(game, o).power || 0) : 0; }
   if (spec === 'targetYours') { const o = game.objects.get(ctx.targets?.[0]); return o?.zone === 'battlefield' && o.controller === ctx.controller ? 1 : 0; }
   if (spec === 'lastRoll') return game.lastRoll?.result || 0; // "equal to the result" (effects.js rollDie)
+  if (spec === 'otherRoll') return game.lastRoll?.other || 0; // "the other result" of two dice (the Endeavors: effects-lanec.js)
+  if (spec === 'rollAdded') return game.lastRoll?.added || 0; // what a roll added (Song of Inspiration: their total mana value)
   if (spec === 'eventN') return ctx.event?.n || 0; // "that many": the trigger's count (cards discarded)
   if (spec === 'cardsDrawnThisTurn') return game.turn?.drawn?.[ctx.controller] || 0; // "for each card you've drawn this turn" (Niko Aris)
   if (spec === 'castCommanderCasts') { const o = game.objects.get(ctx.event?.uid); return o?.isCommander ? castsOf(game, o) : game.playerById(ctx.controller)?.commanderCasts || 0; } // Study Hall: the commander just cast, not both partners
