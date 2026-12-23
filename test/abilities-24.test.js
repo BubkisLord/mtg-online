@@ -52,9 +52,10 @@ test('skip the draw step; the Skullcap draws one more', () => {
   const toMain = (gg, aa, bb, cap) => {
     if (cap) put(gg, aa.id, 'Skullcap Test');
     endTurn(gg, aa.id); settle(gg);
+    const before = zone(gg, aa.id, 'hand').length; // cards drawn in the next turn (the Skullcap may have come out of the hand)
     endTurn(gg, bb.id); settle(gg);
     for (let i = 0; i < 5 && gg.turn.step !== 'main1'; i++) { try { gg.act(aa.id, { type: 'nextStep' }); } catch { /* */ } settle(gg); }
-    return zone(gg, aa.id, 'hand').length;
+    return zone(gg, aa.id, 'hand').length - before;
   };
   const p1 = playing(2), p2 = playing(2);
   assert.equal(toMain(p2.g, p2.a, p2.b, true), toMain(p1.g, p1.a, p1.b, false) + 1, 'one more card with the Skullcap');

@@ -1,6 +1,6 @@
 // One-off effects of cards in the decks that the drafter doesn't read (lane C, round 42 on: Florian, …).
 // The hand-written scripts are in cards/scripts-lanec.js.
-import { moveObject, zoneList, newObject } from './zones.js';
+import { moveObject, zoneList, newObject, setController } from './zones.js';
 import { shuffle } from './util.js';
 import { characteristics, hasKeyword } from './layers.js';
 import { putCounters } from './counters.js';
@@ -843,6 +843,50 @@ export function laneCEffects() { return {
   },
   // Kindred Charge: "Choose a creature type. For each creature you control of the chosen type, create a token that's a copy of that
   // creature. Those tokens gain haste. Exile them at the beginning of the next end step." { kindredCharge: true }
+  // Fell Shepherd: "return to your hand all creature cards that were put into your graveyard from the battlefield this turn" { fallenToHand: 'hand' }
+  fallenToHand(game, ctx, to) {
+    const t = turnNo(game);
+    const those = zoneList(game, 'graveyard', ctx.controller).filter((u) => { const o = game.objects.get(u); return o.fellTurn === t && isCreatureCard(game, o); });
+    for (const u of those) moveObject(game, game.objects.get(u), to === 'battlefield' ? 'battlefield' : 'hand', { by: null, quiet: true, ...(to === 'battlefield' && { controller: ctx.controller }) });
+    return those.length ? `${those.length} creature card${those.length === 1 ? '' : 's'} returned to ${to === 'battlefield' ? 'the battlefield' : 'hand'}` : 'no creature cards died this turn';
+  },
+  // Fecundity: "Whenever a creature dies, that creature's controller may draw a card." { eventControllerMayDraw: 1 }
+  eventControllerMayDraw(game, ctx, n) {
+    const pid = ctx.event?.controller ?? ctx.event?.snap?.controller;
+    if (!pid || !game.playerById(pid) || game.playerById(pid).lost) return null;
+    if (!ctx.answer) return wait(pid, `${ctx.name}: draw a card?`, [{ value: 'yes', label: 'Draw a card' }, { value: 'no', label: "Don't draw" }], 1, 1);
+    if (picks(ctx)[0] !== 'yes') return `${game.playerName(pid)} didn't draw`;
+    return EFFECTS.draw(game, { ...ctx, controller: pid }, n || 1, { to: 'you' });
+  },
+  // Brooding Saurian: "At the beginning of each end step, each player gains control of all nontoken permanents they own." { ownersTakeBack: true }
+  ownersTakeBack(game) {
+    const out = [];
+    for (const u of [...game.zones.battlefield]) {
+      const o = game.objects.get(u);
+      if (!o || o.token || o.controller === o.owner || !game.playerById(o.owner) || game.playerById(o.owner).lost) continue;
+      setController(game, o, o.owner);
+      out.push(`${game.playerName(o.owner)} took back ${game.cardName(o)}`);
+    }
+    return out.join(', ') || null;
+  },
+  // Deepfire Elemental: "{X}{X}{1}: Destroy target artifact or creature with mana value X." (checked as it resolves) { destroyMvX: true }
+  destroyMvX(game, ctx) {
+    const x = game.objects.get(ctx.stackUid)?.x ?? ctx.x ?? 0;
+    const o = game.objects.get(ctx.targets?.[0]);
+    if (!o || o.zone !== 'battlefield') return null;
+    if (manaValueOf(game, o) !== x) return `${game.cardName(o)} doesn't have mana value ${x}`;
+    return EFFECTS.destroy(game, ctx, true, { to: 'target' });
+  },
+  // Sudden Demise: "Choose a color. Sudden Demise deals X damage to each creature of the chosen color." { colorSweep: true }
+  colorSweep(game, ctx) {
+    const x = game.objects.get(ctx.stackUid)?.x ?? ctx.x ?? 0;
+    const C = { W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green' };
+    if (!ctx.answer) return wait(ctx.controller, `${ctx.name}: choose a color`, Object.entries(C).map(([k, v]) => ({ value: k, label: `${v[0].toUpperCase()}${v.slice(1)} (${game.zones.battlefield.filter((u) => { const o = game.objects.get(u); const c = characteristics(game, o); return c.creature && (c.colors || []).includes(k); }).length} creatures)` })), 1, 1);
+    const k = C[picks(ctx)[0]] ? picks(ctx)[0] : 'W';
+    const hit = game.zones.battlefield.filter((u) => { const o = game.objects.get(u); const c = characteristics(game, o); return c.creature && (c.colors || []).includes(k); });
+    if (!hit.length || !x) return `no ${C[k]} creature was dealt damage`;
+    return EFFECTS.damage(game, { ...ctx, targets: hit }, x, { to: 'target' });
+  },
   // Magus of the Abyss: "At the beginning of each player's upkeep, destroy target nonartifact creature that player controls of
   // their choice. It can't be regenerated." The player whose upkeep it is picks. { magusAbyss: true }
   magusAbyss(game, ctx) {

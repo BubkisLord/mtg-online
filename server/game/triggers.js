@@ -154,7 +154,8 @@ function sba(game) {
     if (/\bBattle\b/.test(c.type) && o.defenseSet && o.protector === null) { gone.push([o, 'has no protector left']); continue; }
     // "When you control no Islands, sacrifice this creature." (Dandân, the sea serpents): a script's sacrificeWhenNone
     const swn = scriptOf(game, o, lost)?.sacrificeWhenNone;
-    if (swn && !game.zones.battlefield.some((u) => { const x = game.objects.get(u); return x.controller === o.controller && matches(game, swn.filter, x, { controller: o.controller, source: o.uid }); })) { gone.push([o, `is sacrificed: its controller controls no ${swn.label}`]); continue; }
+    const swnCount = swn ? game.zones.battlefield.filter((u) => { const x = game.objects.get(u); return x.controller === o.controller && matches(game, swn.filter, x, { controller: o.controller, source: o.uid }); }).length : 0;
+    if (swn && (swn.atLeast ? swnCount >= swn.atLeast : !swnCount)) { gone.push([o, swn.atLeast ? `is sacrificed: its controller controls ${swnCount} ${swn.label}` : `is sacrificed: its controller controls no ${swn.label}`]); continue; } // atLeast: "When you control seven or more Thrulls" (Endrek Sahr)
     // a Saga with as many lore counters as its last chapter, and no chapter ability of its own
     // waiting or on the stack, is sacrificed (rule 714.4)
     const saga = scriptOf(game, o, lost)?.saga;
