@@ -249,6 +249,13 @@ export async function castCard(ctx, uid, { to = 'stack', manual = false, anyway 
     if (!s) return;
     action.sacrifice = s[0];
   }
+  // An additional cost: a card in hand shown to everyone (Titan's Presence)
+  if (chosen?.reveal) {
+    if (!chosen.reveal.length) { ui.toast(`${chosen.name} needs a card in your hand to reveal`, { kind: 'error' }); return; }
+    const s = await ui.pickOnTable(`${chosen.name}: click the card in your hand to reveal`, chosen.reveal.map((u) => ({ value: u, label: targetLabel(state, u, ctx.me) })));
+    if (!s) return;
+    action.reveal = s[0];
+  }
   // An additional cost: a creature card exiled from the graveyard (Headless Skaab)
   if (chosen?.exileCard?.length > 1) {
     const s = await ui.pickOnTable(`${chosen.name}: choose a creature card in your graveyard to exile`, chosen.exileCard.map((u) => ({ value: u, label: targetLabel(state, u, ctx.me) })));
@@ -325,7 +332,7 @@ export async function activateAbility(ctx, uid, ab) {
   let sacrifice = null;
   if (ab.sacrifice) {
     const n = ab.sacrificeN || 1; // "Sacrifice two Foods"
-    const s = await ctx.ui.pickOnTable(`${ab.text}: click ${n === 1 ? 'what' : `the ${n}`} to ${ab.bounce ? 'return to its owner\'s hand' : 'sacrifice'}`, ab.sacrifice.map((u) => ({ value: u, label: targetLabel(ctx.state, u, ctx.me) })), { min: n, max: n });
+    const s = await ctx.ui.pickOnTable(`${ab.text}: click ${n === 1 ? 'what' : `the ${n}`} to ${ab.counterFrom ? `take a ${ab.counterFrom} counter from` : ab.bounce ? 'return to its owner\'s hand' : 'sacrifice'}`, ab.sacrifice.map((u) => ({ value: u, label: targetLabel(ctx.state, u, ctx.me) })), { min: n, max: n });
     if (!s) return;
     sacrifice = n === 1 ? s[0] : s;
   }

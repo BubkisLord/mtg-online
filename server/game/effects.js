@@ -18,7 +18,7 @@ import { scriptByName } from '../cards/registry.js';
 import { protectedFrom } from './protection.js';
 import { characteristics, hasKeyword, isCreature, ringBearerOf, pacified, allStatics } from './layers.js';
 import { legalTargets, pickTargets, targetName, targetCount, xTargets, slotsStillLegal, canTarget } from './targets.js';
-import { checkIf, ask, record } from './triggers.js';
+import { checkIf, ask, record, untapOne } from './triggers.js';
 import { matches, withAmounts, handCardFits, handCardWords, manaValueOf, countOf } from './targets-filter.js';
 import { tokenSpec } from '../cards/tokens.js';
 import { shuffle, rand } from './util.js';
@@ -35,6 +35,7 @@ import { DECK_EFFECTS } from './effects-decks.js';
 import { DECK2_EFFECTS } from './effects-decks2.js';
 import { MORE_EFFECTS } from './effects-more.js';
 import { BEND_EFFECTS, noteBend, payWaterbend } from './effects-bend.js';
+import { preconEffects, auraHome } from './effects-precon.js';
 import { TRIGGER_EFFECTS, setEffects } from './effects-triggers.js';
 import { KEYWORD_EFFECTS } from './effects-keywords.js';
 
@@ -1439,7 +1440,7 @@ export const EFFECTS = {
   untapAll(game, ctx, filter, eff) {
     const list = eff.to ? who(game, ctx, eff.to).map((t) => objOf(game, t)) : game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => matches(game, filter, o, { controller: ctx.controller, source: ctx.source }));
     let n = 0;
-    for (const o of list) if (o?.tapped) { o.tapped = false; n++; }
+    for (const o of list) if (o?.tapped) { untapOne(game, o); n++; }
     return n ? `untapped ${n === 1 ? game.cardName(list.find((o) => !o.tapped)) : `${n} permanents`}` : null;
   },
   // "You become the monarch": you draw at the beginning of your end step; combat damage to you passes it on.
@@ -1658,7 +1659,7 @@ export const EFFECTS = {
     const o = game.objects.get(ctx.source);
     if (!o || o.zone !== 'battlefield' || (o.counters?.[spec.kind] || 0) < spec.n) return null;
     delete o.counters[spec.kind];
-    if (spec.untap) o.tapped = false;
+    if (spec.untap) untapOne(game, o);
     return `${game.cardName(o)}: ${spec.kind} counters removed${spec.untap ? ', untapped' : ''}`;
   },
   // "The player to your right gains control of this artifact." (Hithlain Rope) { passControl: 'rightPlayer' }
@@ -1715,7 +1716,7 @@ export const EFFECTS = {
   // "Untap up to five lands." (Peregrine Drake): the controller's tapped lands, up to N of them
   untapLands(game, ctx, n) {
     const lands = game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => o.tapped && o.controller === ctx.controller && /\bLand\b/.test(characteristics(game, o).type)).slice(0, Number(n) || 0);
-    for (const o of lands) o.tapped = false;
+    for (const o of lands) untapOne(game, o);
     return lands.length ? `untapped ${lands.length} land${lands.length === 1 ? '' : 's'}` : null;
   },
   // "Look at target opponent's hand." (Telepathic Spies): the controller gets the table's look-at-a-hand panel
@@ -2247,6 +2248,7 @@ export const EFFECTS = {
       if (obj && v?.counter) putCounters(game, obj, '+1/+1', v.counter, ctx.controller); // "Put a +1/+1 counter on each of those creatures" (Smile at Death)
       if (obj && v?.haste) obj.temp = { ...obj.temp, keywords: [...(obj.temp?.keywords || []), 'haste'] }; // "It gains haste" (Liliana, Waker of the Dead's emblem)
       // "That creature is a black Zombie in addition to its other colors and types" (Liliana, Death's Majesty)
+      if (obj) auraHome(game, obj, ctx.name); // an Aura: its controller chooses what it enchants (effects-precon.js)
       if (obj && v?.addTypes) obj.addTypes = [...(obj.addTypes || []), ...v.addTypes];
       if (obj && v?.addColors) obj.addColors = [...(obj.addColors || []), ...v.addColors];
       out.push(`returned ${game.cardName(o)} to the battlefield`);
@@ -2813,6 +2815,7 @@ Object.assign(EFFECTS, DECK_EFFECTS); // cards that finish the library decks (ef
 Object.assign(EFFECTS, KEYWORD_EFFECTS); // cumulative upkeep, enlist, backup … (effects-keywords.js)
 Object.assign(EFFECTS, MORE_EFFECTS); // the words of cards/drafter-more.js
 Object.assign(EFFECTS, BEND_EFFECTS); // bending, and the cards around it (effects-bend.js)
+Object.assign(EFFECTS, preconEffects()); // Scrappy Survivors, Eldrazi Unbound, Klingon Fury (effects-precon.js)
 Object.assign(EFFECTS, DECK2_EFFECTS); // … and the ready-made decks (effects-decks2.js)
 Object.assign(EFFECTS, TRIGGER_EFFECTS); setEffects(EFFECTS); // triggered abilities, lane B (effects-triggers.js)
 Object.assign(EFFECTS, abilityEffects(EFFECTS)); // lane C effects (abilities.js)

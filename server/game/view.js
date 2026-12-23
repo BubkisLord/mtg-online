@@ -8,12 +8,13 @@ import { modeCount } from './sandbox.js';
 import { isAway, stopsOf, toDiscard } from './turns.js';
 import { creatureCardsIn, castFaces, castableFor, manaSources, landsElsewhereFor, paymentFor } from './mana.js';
 import { landsAllowed, cantLose } from './statics.js';
-import { combatWaitingOn, legalBlocks, cantAttack, combatRules, attackTax } from './combat.js';
+import { combatWaitingOn, legalBlocks, cantAttack, combatRules, attackTax, goadersOf } from './combat.js';
 import { responsesFor, castTargetsFor, scriptFor, modesFor } from './effects.js';
 import { abilitiesFor } from './triggers.js';
 import { characteristics, allStatics, scriptOf, isCreature, withStaticsMemo, withCharacteristicsMemo, ringBearerOf, copyOf, explainEffects } from './layers.js';
 import { legalTargets } from './targets.js';
 import { matches } from './targets-filter.js';
+import { revealable } from './effects-precon.js';
 import { DUNGEONS } from './dungeons.js';
 import { scriptStatus, scriptInfo } from '../cards/status.js';
 import { KEYWORD_LINE, MANA_LINE, stripReminder } from '../cards/drafter.js';
@@ -77,7 +78,7 @@ function clientObj(game, o, pid) {
     else if (c.creature && o.controller === pid && game.combat && scriptOf(game, o)?.attackUnlessDefender) out.live.attackOnly = game.players.filter((p) => !p.lost && p.id !== pid && !cantAttack(game, o, p.id)).map((p) => p.id);
     const fx = explainEffects(game, o); // what is changing it, and why (shown on the card and in its preview)
     if (fx.length) out.effects = fx;
-    if (c.goaders) out.goadedBy = [...new Set([...(o.goadedBy || []), ...c.goaders])]; // goaded by an Aura too
+    if (c.goaders || o.goadLinks) { const by = goadersOf(game, o); if (by.length) out.goadedBy = by; } // goaded by an Aura, or by Kang, too
     // a Clone shows the card it copies (the frame), and remembers what it really is
     const cp = copyOf(o);
     if (cp?.card) Object.assign(out, { card: cp.card, face: cp.face || 0, cloneOf: o.card, live: { ...out.live, name: c.name, type: c.type } });
@@ -128,6 +129,7 @@ function castInfo(game, me) {
         f.orManaOk = !!f.ok && !!paymentFor(game, game.playerById(me), o, { face: f.face, cost: `${f.free ? '' : castFaces(game.card(o.card))[f.face]?.cost || ''}${f.orMana}` }).payment; // whether the mana way can be paid
         if (!f.sacrificeMay.length && !f.orManaOk && !f.alts?.some((x) => x.ok)) f.ok = false;
       }
+      if (add?.reveal) { f.reveal = revealable(game, me, add.reveal, uid); if (!f.reveal.length) f.ok = false; }
       if (add?.exileCreatureCard) { f.exileCard = creatureCardsIn(game, me, uid); if (!f.exileCard.length) f.ok = false; }
       if (add?.discardRandom && !zoneList(game, 'hand', me).some((u) => u !== uid)) f.ok = false;
       if (add?.sacrifice) f.sacrifice = game.zones.battlefield.filter((u) => matches(game, add.sacrifice, game.objects.get(u), { controller: me, source: uid }));

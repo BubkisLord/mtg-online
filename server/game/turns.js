@@ -16,6 +16,7 @@ import { scriptByName } from '../cards/registry.js';
 import { KEYWORD_LINE, MANA_LINE } from '../cards/drafter.js';
 import { allStatics, hasKeyword, scriptOf } from './layers.js';
 import { ventureNow, takeInitiativeNow } from './dungeons.js';
+import { untapAttackers } from './effects-precon.js';
 
 const STEP_NAMES = { untap: 'untap', upkeep: 'upkeep', draw: 'draw step', main1: 'first main phase', beginCombat: 'beginning of combat', attackers: 'declare attackers', blockers: 'declare blockers', damage: 'combat damage', endCombat: 'end of combat', main2: 'second main phase', end: 'end step', cleanup: 'cleanup' };
 export const stepName = (s) => STEP_NAMES[s] || s;
@@ -229,7 +230,7 @@ function beginTurn(game, pid) {
   for (const p of game.players) { p.landsPlayed = 0; p.extraLandsThisTurn = 0; p.drewFromEmpty = false; p.lostLifeThisTurn = false; p.lifeLostThisTurn = 0; p.lifeGainedThisTurn = 0; p.damageThisTurn = 0; p.lastLife = p.life; }
   turn.creatureDied = false; turn.exiled = false; turn.crimes = {}; turn.bends = {}; turn.discarded = {}; turn.landEntered = {}; turn.sacrificed = {}; turn.resolves = {}; turn.creaturesDied = 0; turn.nontokenDied = 0; turn.modesUsed = {}; turn.tokensMade = {}; turn.commanderAttacked = {};
   turn.humanEntered = {}; turn.typesEntered = {}; turn.elfEntered = {}; turn.drawn = {}; turn.blockedWithLegend = {}; turn.tokenMade = {}; turn.playerShield = {}; turn.foodEntered = {}; // "this turn" trackers
-  turn.preventCombat = false; turn.preventCombatExcept = null;
+  turn.preventCombat = false; turn.preventCombatExcept = null; turn.attackedPlayers = {}; turn.nonlandDiscarded = {}; turn.stripHexShroud = [];
   dayNight(game, lastActive, turn.spellsCast || {});
   turn.extraPhases = []; turn.queue = []; turn.resumeTo = null; turn.combats = 0; turn.spellsCast = {}; turn.instSorcCast = {}; turn.damagedBy = {}; turn.attackedWith = 0; turn.dmgBy = {}; turn.combatDmgBy = []; turn.tokenDouble = {}; turn.creaturesUncounterable = {}; turn.noncreatureCast = {}; turn.creatureCast = {}; turn.stripHexInd = [];
   emptyPools(game);
@@ -398,15 +399,17 @@ function extraPhaseNext(game) {
   const kind = step === 'endCombat' ? 'combat' : step === 'main1' || step === 'main2' ? 'main' : null;
   if (!kind) return null;
   t.queue ||= [];
-  const due = (t.extraPhases || []).filter((e) => e.after === kind);
+  const now = (e) => e.after === kind || (e.after === 'main2' && step === 'main2'); // main2: World at War
+  const due = (t.extraPhases || []).filter(now);
   if (due.length) {
-    t.extraPhases = t.extraPhases.filter((e) => e.after !== kind);
+    t.extraPhases = t.extraPhases.filter((e) => !now(e));
     if (t.resumeTo == null) t.resumeTo = STEPS[STEPS.indexOf(step) + 1];
-    t.queue.unshift(...due.flatMap((e) => (e.main ? ['combat', 'main'] : [e.only ? `combat:${e.only}` : 'combat'])));
+    t.queue.unshift(...due.flatMap((e) => (e.main ? [e.untap ? 'combat::untap' : 'combat', 'main'] : [e.only ? `combat:${e.only}` : 'combat'])));
   }
   if (t.queue.length) {
-    const [ph, only = null] = t.queue.shift().split(':'); // 'combat:Land': "Only land creatures can attack during that combat phase"
-    if (ph === 'combat') t.attackOnly = only;
+    const [ph, only = null, untap = null] = t.queue.shift().split(':'); // 'combat:Land': "Only land creatures can attack during that combat phase"
+    if (ph === 'combat') t.attackOnly = only || null;
+    if (untap) untapAttackers(game);
     game.emit('extraPhase', { phase: ph, text: `${game.playerName(t.active)}: an additional ${ph === 'combat' ? 'combat' : 'main'} phase.` }, { by: null, manual: false });
     t.freshCombat = true; // a "go to main 2" on the way doesn't skip it
     return ph === 'combat' ? 'beginCombat' : 'main2';
@@ -493,6 +496,17 @@ export function afterBlocks(game) {
 
 // Straight to a step, leaving out the ones between (no attackers: blockers and damage are skipped).
 export function goToStep(game, step) { enterStep(game, step); }
+// After Merciful Mandate has resolved: the rest of the stack is exiled and combat is over
+export function finishCombatEnd(game) {
+  if (!game.endingCombat) return false;
+  delete game.endingCombat;
+  for (const u of [...game.zones.stack]) moveObject(game, game.objects.get(u), 'exile', { by: null, quiet: true });
+  if (game.combat) endCombat(game);
+  for (const o of game.zones.battlefield.map((u) => game.objects.get(u))) { delete o.attacking; delete o.attackPerm; delete o.blocking; }
+  game.combat = null;
+  goToStep(game, 'endCombat');
+  return true;
+}
 
 export function endTurn(game, p) {
   requireActive(game, p, 'end the turn');

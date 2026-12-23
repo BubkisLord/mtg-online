@@ -9,7 +9,7 @@ import { matches, countOf, manaValueOf } from './targets-filter.js';
 import { copyFor, retarget } from './demonstrate.js';
 import { castFaces } from './mana.js';
 import { rand, shuffle } from './util.js';
-import { record } from './triggers.js';
+import { record, untapOne } from './triggers.js';
 import { phaseOut } from './phasing.js';
 
 const playerOf = (game, t) => { const p = typeof t === 'string' ? game.playerById(t) : null; return p && !p.lost ? p : null; };
@@ -445,7 +445,7 @@ export const PW_DUET_EFFECTS = {
     if (!ctx.answer) return { wait: { pid: p.id, kind: 'resolve', prompt: `Untap up to ${n} permanents (${ctx.name})`, options: tapped.map((o) => ({ value: o.uid, label: game.cardName(o), card: o.card })), min: 0, max: Math.min(n, tapped.length) } };
     delete p.untapOwed;
     const picks = [...new Set([].concat(ctx.answer))].slice(0, n).map((u) => game.objects.get(u)).filter((o) => o?.zone === 'battlefield' && o.controller === p.id && o.tapped);
-    for (const o of picks) o.tapped = false;
+    for (const o of picks) untapOne(game, o);
     return picks.length ? `${p.name} untapped ${picks.map((o) => game.cardName(o)).join(', ')}` : `${p.name} untapped nothing`;
   },
 
@@ -566,7 +566,7 @@ export const PW_DUET_EFFECTS = {
       const kind = !got.creature && /\bCreature\b/.test(type) ? 'creature' : !got.land && /\bLand\b/.test(type) ? 'land' : null;
       if (!kind) continue;
       got[kind] = true;
-      if (o.tapped) { o.tapped = false; out.push(game.cardName(o)); }
+      if (o.tapped) { untapOne(game, o); out.push(game.cardName(o)); }
     }
     return out.length ? `untapped ${out.join(', ')}` : null;
   },
@@ -1966,7 +1966,7 @@ export const PW_DUET_EFFECTS = {
     if (theirs.length) EFFECTS.gainControl(game, { ...ctx, targets: theirs.map((o) => o.uid) }, 'eot', { to: 'target' });
     for (const o of all) {
       if (o.zone !== 'battlefield' || o.controller !== ctx.controller) continue;
-      o.tapped = false;
+      untapOne(game, o);
       o.temp = { ...o.temp, keywords: [...new Set([...(o.temp?.keywords || []), 'haste'])] };
     }
     return `took ${theirs.length} nonland permanent${theirs.length === 1 ? '' : 's'} until end of turn, untapped everything and gave it haste`;
@@ -2100,7 +2100,7 @@ export const PW_DUET_EFFECTS = {
       if (ch.creature && c < 2) c++;
       else if (/\bLand\b/.test(String(ch.type || '')) && l < 2) l++;
       else continue;
-      o.tapped = false;
+      untapOne(game, o);
       out.push(game.cardName(o));
     }
     return out.length ? `untapped ${out.join(', ')}` : null;
@@ -2182,7 +2182,7 @@ export const PW_DUET_EFFECTS = {
   untapArtifactCounter(game, ctx) {
     const o = game.objects.get(ctx.targets?.[0]);
     if (!o || o.zone !== 'battlefield') return null;
-    o.tapped = false;
+    untapOne(game, o);
     const c = characteristics(game, o);
     const both = c.creature && /\bArtifact\b/.test(c.type);
     if (both) putCounters(game, o, '+1/+1', 1, ctx.controller);

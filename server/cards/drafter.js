@@ -4,6 +4,7 @@
 // manual. Each template has a test (test/drafter.test.js); a drafted script carries `drafted: true`.
 //
 //   draftScript(card) -> script | null
+import { preconGranted } from './drafter-precon.js';
 import { bendCondition, bendCountPhrase, waterbendAbility } from './drafter-bend.js';
 import { backupTrigger, maxSpeedAbility } from './drafter-keywords.js';
 import { TYPE_WORDS } from './subtypes.js';
@@ -1295,6 +1296,7 @@ const GRANT_SUBJECT = (s) => {
 };
 function grantedAbility(inner, name) {
   const said = inner.replace(/~/g, 'this creature');
+  if (/ This ability triggers only once each turn\.$/.test(inner)) { const g = grantedAbility(inner.replace(/ This ability triggers only once each turn\.$/, ''), name); return g?.grantTriggers ? { grantTriggers: g.grantTriggers.map((t) => ({ ...t, oncePerTurn: true, text: said })) } : null; } // Well Rested
   inner = inner.replace(/\bthis (?:creature|permanent|artifact|land|token|Equipment)\b/g, '~');
   let m;
   if ((m = /^\{T\}: Add (one mana of any colou?r|(?:\{[WUBRGC]\})+)\.$/.exec(inner))) return { grantMana: /^one/.test(m[1]) ? 'any' : m[1].replace(/[{}]/g, '') };
@@ -1314,6 +1316,8 @@ function grantedAbility(inner, name) {
 }
 function grantedLine(line, name) {
   const m = /^(?:[A-Z][a-z]+ — )?(?:As long as ([^,]+), )?(.+?) (?:(gets? [+-]\d+\/[+-]\d+),? and )?(?:has|have) "([^"]+)"$/.exec(line);
+  const more = preconGranted(line); // "gets +5/+5 and has first strike, trample, haste, and "Whenever …"" (drafter-precon.js)
+  if (more) { const q = grantedLine(more.quoted, name); return q && [...more.base, ...q]; }
   if (!m) return null;
   const filter = GRANT_SUBJECT(m[2]);
   const cond = m[1] ? conditionOf(m[1]) : null;

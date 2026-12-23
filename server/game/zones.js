@@ -219,6 +219,7 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
     const now = obj && to === 'battlefield' ? characteristics(game, obj) : was;
     const creature = to === 'battlefield' ? now.creature : was.creature;
     if (from === 'battlefield' && to === 'graveyard' && was.creature && game.turn) { game.turn.creatureDied = true; game.turn.creaturesDied = (game.turn.creaturesDied || 0) + 1; if (!old.token) game.turn.nontokenDied = (game.turn.nontokenDied || 0) + 1; } // Bone Devourer: "the number of creatures that died this turn"
+    if (from === 'battlefield' && to === 'graveyard' && obj) obj.fellFrom = old.uid; // Cass, Hand of Vengeance
     if (from === 'battlefield' && to === 'graveyard' && obj) obj.fellTurn = game.turn?.number ?? 0; // Twilight Shepherd
     (game.trig ||= []).push({ type: 'move', from, to, oldUid: old.uid, newUid: obj?.uid ?? null, card: old.card, face: old.face || 0, controller: obj && to === 'battlefield' ? obj.controller : old.controller, owner: old.owner,
       token: !!old.token, tokenScript: old.token?.script || null, creature, ...(sacrifice && from === 'battlefield' && { sacrificed: true }), land: /\bLand\b/.test(now.type), keywords: [...was.keywords], counters: { ...old.counters },
@@ -325,7 +326,7 @@ function chooseColorOnEntry(game, o, enter) {
 // `clone`: { filter, front, sub, notLegendary, name, keywords, counters: [{ kind, n ('X' too), if }] }).
 // The player's pick (`enter.copy`: a uid, or 'none' to enter as itself), else the biggest one it may copy.
 export function cloneOptions(game, pid, self = null) {
-  return (spec) => game.zones.battlefield.filter((u) => u !== self?.uid && matches(game, spec.filter, game.objects.get(u), { controller: pid, source: self?.uid }));
+  return (spec) => (spec.graveyards ? game.players.flatMap((p) => game.zones.byPlayer[p.id]?.graveyard || []).filter((u) => u !== self?.uid && /\bCreature\b/.test(game.card(game.objects.get(u).card)?.type || '')) : game.zones.battlefield).filter((u) => spec.graveyards || u !== self?.uid && matches(game, spec.filter, game.objects.get(u), { controller: pid, source: self?.uid }));
 }
 function cloneOnEntry(game, o, enter, x) {
   const spec = scriptOf(game, o)?.clone;

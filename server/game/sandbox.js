@@ -11,6 +11,7 @@ import { COMBAT } from './combat.js';
 import { playableFromExile, creatureCardsIn, spendCounter, castFaces, isLandType, landFaceOf, isPermanentType, paymentFor, applyPayment, costText, manaSources, timingProblem, sorceryProblem, landProblem, landPlayFrom, altCostsFor, painOf, kickerOf, kickedCost, helpAvailable, helpFrom, reboundNow, freeFromExile, castFromTopBy, castsOf, countCommanderCast } from './mana.js';
 import { record, ask, noteCrime } from './triggers.js';
 import { noteBend } from './effects-bend.js';
+import { revealable } from './effects-precon.js';
 import { matches, handCardFits, handCardWords, manaValueOf } from './targets-filter.js';
 import { targetName } from './targets.js';
 import { scriptFor, chooseTargets, chooseModeTargets, targetedParts, withModes, runEffect, EFFECTS } from './effects.js';
@@ -49,6 +50,7 @@ function grantedCascade(game, p, spell, from, face) {
   const type = castFaces(game.card(spell.card))[face || 0]?.type || game.card(spell.card)?.type || '';
   for (const st of staticsOf(game, p.id)) {
     if (st.cascadeSpells && (!st.fromHand || from === 'hand') && new RegExp(`\\b(?:${st.cascadeSpells})\\b`).test(type)) n++;
+    if (st.cascadeColorless && (!st.fromHand || from === 'hand') && !(game.card(spell.card)?.colors || []).length && manaValueOf(game, spell) >= (st.minMv || 0)) n += st.cascadeColorless; // Zhulodok, Void Gorger
     if (st.cascadeTreasureFirst && spell.treasureMana && !(game.turn?.treasureCascade || {})[p.id]) n++;
   }
   if (spell.treasureMana && game.turn) (game.turn.treasureCascade ||= {})[p.id] = true;
@@ -220,7 +222,7 @@ export const SANDBOX = {
     const jaya = o.zone === 'graveyard' && o.owner === p.id && (p.emblems || []).some((e) => (e.static || []).some((st) => st.castInstantSorceryFromYard)) && /\b(Instant|Sorcery)\b/.test(castFaces(game.card(o.card))[a.face ?? 0]?.type || '');
     const exileAfterFree = (yardOk && !!o.playableBy.exileAfter) || jaya;
     const rebound = transformed || (o.zone === 'exile' && (reboundNow(game, o, p.id) || freeFromExile(game, o, p.id))) // rebound, Hideaway, a Siege's back face: free
-      || (o.zone === 'hand' && o.playableBy?.fromHand && o.playableBy.pid === p.id && o.playableBy.turn === game.turn?.number) // Rishkar's Expertise
+      || ((o.zone === 'hand' || o.zone === 'command') && o.playableBy?.fromHand && o.playableBy.pid === p.id && o.playableBy.turn === game.turn?.number) // Rishkar's Expertise
       || freeYard; // Goblin Dark-Dwellers: free from a graveyard
     const madnessCast = o.zone === 'exile' && o.madness != null && o.madness === game.turn?.number && o.owner === p.id && !rebound; // cast for its madness cost, at any time
     const late = rebound && o.playableBy?.plotted ? sorceryProblem(game, p.id) : rebound || madnessCast || (a.alt === 'miracle' && o.miracle === game.turn?.number) || o.playableBy?.flash && playableFromExile(game, o, p.id) ? null : timingProblem(game, p.id, card, f);
@@ -300,6 +302,13 @@ export const SANDBOX = {
       const yard = creatureCardsIn(game, p.id, o.uid);
       yardExiled = a.exileCard != null ? yard.find((u) => u === a.exileCard) : yard.sort((u, v) => manaValueOf(game, game.objects.get(u)) - manaValueOf(game, game.objects.get(v)))[0];
       if (!yardExiled) throw new GameError(`${name} needs a creature card in your graveyard to exile`);
+    }
+    // "reveal a colorless creature card from your hand" (Titan's Presence): { additional: { reveal: { … } } }, the card named (a.reveal)
+    let revealed = null;
+    if (script?.additional?.reveal) {
+      const d = a.reveal != null ? game.objects.get(a.reveal) : null;
+      if (!d || !revealable(game, p.id, script.additional.reveal, o.uid).includes(d.uid)) throw new GameError(`Choose ${script.additional.reveal.label} in your hand to reveal for ${name}`);
+      revealed = { name: game.cardName(d), mv: manaValueOf(game, d), power: Math.max(0, parseInt(game.card(d.card)?.pt?.[0], 10) || 0) };
     }
     // Retrace: a land card discarded as it's cast from the graveyard
     if (alt?.discardLand) {
@@ -410,8 +419,8 @@ export const SANDBOX = {
       colorsSpent = new Set([...payment.tap.flatMap((t) => t.made || []), ...Object.keys(payment.fromPool)].filter((c) => 'WUBRG'.includes(c))).size;
       // "if {W}{W} was spent to cast it" (Catharsis, Ribbons of Night): how much of each color paid for it
       colorsPaid = {};
-      for (const c of payment.tap.flatMap((t) => t.made || [])) if ('WUBRG'.includes(c)) colorsPaid[c] = (colorsPaid[c] || 0) + 1;
-      for (const [c, n] of Object.entries(payment.fromPool)) if ('WUBRG'.includes(c)) colorsPaid[c] = (colorsPaid[c] || 0) + n;
+      for (const c of payment.tap.flatMap((t) => t.made || [])) if ('WUBRGC'.includes(c)) colorsPaid[c] = (colorsPaid[c] || 0) + 1;
+      for (const [c, n] of Object.entries(payment.fromPool)) if ('WUBRGC'.includes(c)) colorsPaid[c] = (colorsPaid[c] || 0) + n;
       // "X is the amount of mana spent to cast it" (Prossh): every pip, X and tax, less what life paid (Phyrexian)
       // "if mana from a Treasure was spent to cast it": a Treasure sacrificed to pay, or Treasure mana made this step in the pool
       opalSpent = payment.tap.some((t) => t.commanderCounters); // Opal Palace's mana spent on it
@@ -436,6 +445,7 @@ export const SANDBOX = {
     const chose = modes ? ` choosing “${modes.map((i) => script.modes[i].text || `mode ${i + 1}`).join('” and “')}”` : '';
     if (faceDownCast) game.emit('cast', { faceDown: true, text: `${p.name} cast a face-down creature spell: ${paid}.` }, { by: p.id });
     else game.emit('cast', { card: o.card, face, x, targets, modes, text: `${p.name} cast ${name}${x ? ` with X = ${x}` : ''}${chose}${aimed}: ${paid}.${late ? ` Cast outside its timing (${late.replace(/^only /, 'normally only ')}).` : ''}${reminders.length ? ` Remember: ${reminders.join(' ')}` : ''}` }, { by: p.id });
+    if (alt?.monolith) p.monolith = { turn: game.turn?.number, n: (p.monolith?.turn === game.turn?.number ? p.monolith.n : 0) + 1 };
     if (alt?.once) p.freeOnceTurn = game.turn?.number; // Chandra, Pride of Avishkar's emblem: used for this turn
     if (esc?.discard) for (const u of escalated) {
       const d = game.objects.get(u);
@@ -505,6 +515,7 @@ export const SANDBOX = {
     if (obj && to === 'stack' && from === 'hand' && (card?.keywords || []).some((k) => /^rebound$/i.test(k))) obj.rebound = true;
     // "When you next cast an instant or sorcery spell from your hand this turn, it gains rebound." (p.reboundNext: that turn)
     if (obj && to === 'stack' && from === 'hand' && p.reboundNext === game.turn?.number && /\b(Instant|Sorcery)\b/.test(f?.type || '')) { obj.rebound = true; delete p.reboundNext; }
+    if (obj && revealed) { obj.revealed = revealed; game.emit('reveal', { pid: p.id, text: `${p.name} revealed ${revealed.name} to cast ${name}.` }, { by: p.id }); }
     if (obj && webSlung) obj.webSlung = webSlung;
     if (obj && to === 'stack' && topHaste) obj.hasteOnEntry = game.turn?.number;
     if (obj && alt?.alt === 'evoke') obj.evoked = true;

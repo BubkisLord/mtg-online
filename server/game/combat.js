@@ -653,7 +653,8 @@ export function activeLure(game, pid) {
   lu.on = n;
   return lu;
 }
-export const goadersOf = (game, o) => [...new Set([...(o.goadedBy || []), ...(characteristics(game, o).goaders || [])])];
+// goadLinks: "goaded for as long as you control Kang" ({ src, pid })
+export const goadersOf = (game, o) => [...new Set([...(o.goadedBy || []), ...(characteristics(game, o).goaders || []), ...(o.goadLinks || []).filter((l) => { const s = game.objects.get(l.src); return s?.zone === 'battlefield' && s.controller === l.pid; }).map((l) => l.pid)])];
 export function goadProblem(game, pid) {
   const opps = opponentsOf(game, pid).map((x) => x.id);
   // An attack that costs something, or that the player gave up the right to make (Champions of Minas Tirith), isn't required.
@@ -731,6 +732,8 @@ function declareAttackers(game, p) {
   for (const o of atk) { o.temp.attacked = true; o.temp.attacks = (o.temp.attacks || 0) + 1; delete o.temp.becameBlocked; } // "creatures that attacked this turn", "for the first time each turn"
   for (const o of atk) record(game, { type: 'attack', uid: o.uid, defender: o.attacking, ...(o.attackPerm && { defenderPerm: o.attackPerm }), controller: o.controller });
   if (game.turn) game.turn.attackedWith = (game.turn.attackedWith || 0) + atk.length;
+  // "the number of opponents you attacked this turn" (Battlefront): the players themselves, not their planeswalkers
+  if (game.turn) (game.turn.attackedPlayers ||= {})[p.id] = [...new Set([...(game.turn.attackedPlayers[p.id] || []), ...atk.filter((o) => !o.attackPerm).map((o) => o.attacking)])];
   if (game.turn && atk.some((o) => o.isCommander)) (game.turn.commanderAttacked ||= {})[p.id] = true; // "during any turn you attacked with a commander" (Neriv) // "if you attacked with three or more creatures this turn"
   record(game, { type: 'attackers', controller: p.id, uids: atk.map((o) => o.uid) }); // "whenever you attack"
   c.defenders = [...new Set(atk.map((o) => o.attacking))];

@@ -15,6 +15,7 @@
 //   matches(game, filter, target, ctx) -> boolean
 //     target: an object, or a player id; ctx: { source: uid, controller: pid }
 import { abilityCount } from './abilities.js';
+import { preconWord } from './effects-precon.js';
 import { castsOf } from './mana.js';
 import { animatedLine, faceOf, characteristics, KEYWORD_WORDS, devotionTo, allStatics, landLineAs } from './layers.js';
 
@@ -65,6 +66,7 @@ function landTypes(game, o, line) {
   } finally { readingLand = false; }
   return line;
 }
+const goadLinked = (game, o) => (o.goadLinks || []).some((l) => { const s = game.objects.get(l.src); return s?.zone === 'battlefield' && s.controller === l.pid; }); // Kang, Suspicious Captain
 export function matches(game, filter, target, ctx = {}) {
   // "artifact or enchantment or creature.flying": whole filters, any one of them ("target artifact,
   // enchantment, or creature with flying"); '|' shares its qualifiers, ' or ' doesn't
@@ -133,6 +135,7 @@ export function matches(game, filter, target, ctx = {}) {
     if (q === 'withPlusCounter') { if (!(o.counters?.['+1/+1'] > 0)) return false; continue; }
     if (q === 'withMinusCounter') { if (!(o.counters?.['-1/-1'] > 0)) return false; continue; } // Liliana, Death Wielder
     { const pl = /^ptLe(\d+)$/.exec(q); if (pl) { const c = live(game, o); if (!((c.power ?? 0) <= Number(pl[1]) || (c.toughness ?? 0) <= Number(pl[1]))) return false; continue; } } // "power or toughness 1 or less" (Tetsuko)
+    { const w = preconWord(game, q, o, ctx); if (w != null) { if (!w) return false; continue; } } // effects-precon.js
     if (q === 'renowned') { if (!o.renowned) return false; continue; }
     if (q === 'monstrous') { if (!o.monstrous) return false; continue; } // "as long as ~ is monstrous"
     if (q === 'blocking') { if (!o.blocking) return false; continue; }
@@ -181,7 +184,7 @@ export function matches(game, filter, target, ctx = {}) {
     if (q === 'mvLeEvent') { const sp = game.objects.get(ctx.event?.uid); if (sp && manaValueOf(game, o) > manaValueOf(game, sp)) return false; continue; }
     // "with lesser mana value" than the permanent the event names (Scrap Trawler: the artifact that went to a graveyard)
     if (q === 'mvLtEvent') { const e = ctx.event; if (!e?.card || manaValueOf(game, o) >= manaValueOf(game, { card: e.card, face: e.face || 0 })) return false; continue; }
-    if (q === 'goaded') { if (!(o.goadedBy?.length || characteristics(game, o).goaders?.length)) return false; continue; } // "a goaded creature"
+    if (q === 'goaded') { if (!(o.goadedBy?.length || characteristics(game, o).goaders?.length || goadLinked(game, o))) return false; continue; } // "a goaded creature"
     if (q === 'enteredThisTurn') { if (o.enteredTurn !== (game.turn?.number ?? 0)) return false; continue; } // "that entered this turn"
     if (KEYWORD_WORDS.includes(q)) { if (!live(game, o).keywords.has(q)) return false; continue; }
     const pw = /^power(\d+)$/.exec(q);
@@ -286,7 +289,7 @@ export function countOf(game, spec, ctx = {}) {
   if (String(spec).startsWith('selfCounters:')) {
     const kind = spec.slice('selfCounters:'.length);
     const src = game.objects.get(ctx.source);
-    return (src?.zone === 'battlefield' ? src.counters?.[kind] : (ctx.event?.counters || ctx.event?.snap?.counters)?.[kind]) || 0;
+    return (src?.zone === 'battlefield' ? src.counters?.[kind] : (ctx.event?.counters || ctx.event?.snap?.counters || game.objects.get(ctx.stackUid)?.countersWere)?.[kind]) || 0; // countersWere: sacrificed to pay for this (Blast Zone)
   }
   if (spec === 'instantSorceryCastThisTurn') return game.turn?.instantSorceryCast?.[ctx.controller] || 0; // Ral, Leyline Prodigy
   if (spec === 'destroyedThisWay') return game.lastDestroyed?.length || 0; // "for each permanent destroyed this way" (effects.js destroyAll)
@@ -377,7 +380,7 @@ export function countOf(game, spec, ctx = {}) {
   return n;
 }
 // A value with counts in it ({ forEach: spec, times?, plus? }, anywhere inside arrays and objects) -> numbers.
-const NESTED = new Set(['do', 'most', 'each', 'perVoted', 'unvoted', 'emblem']); // an emblem's statics count as they apply (Ellywick Tumblestrum), not as it's made
+const NESTED = new Set(['do', 'most', 'each', 'perVoted', 'unvoted', 'emblem', 'script']); // a token's own text counts as it goes too (Urza's Constructs); // an emblem's statics count as they apply (Ellywick Tumblestrum), not as it's made
 export function withAmounts(game, v, ctx = {}) {
   if (Array.isArray(v)) return v.map((x) => withAmounts(game, x, ctx));
   if (v && typeof v === 'object') {

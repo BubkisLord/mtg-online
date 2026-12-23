@@ -309,6 +309,7 @@ function compute(game, o) {
   }
   // Shadowspear: "Permanents your opponents control lose hexproof and indestructible until end of turn."
   if (onField && (game.turn?.stripHexInd || []).some((pid) => pid !== o.controller)) { keywords.delete('hexproof'); keywords.delete('indestructible'); }
+  if (onField && (game.turn?.stripHexShroud || []).some((pid) => pid !== o.controller)) { keywords.delete('hexproof'); keywords.delete('shroud'); } // Arcane Lighthouse
   // Theros gods: "As long as your devotion to red is less than five, ~ isn't a creature."
   const dev = onField ? (scriptOf(game, o)?.static || []).find((s) => s.devotionCreature)?.devotionCreature : null;
   const notCreature = !!dev && devotionTo(game, o.controller, dev.colors) < dev.n;

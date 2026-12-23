@@ -1,6 +1,7 @@
 // The words of the Avatar: The Last Airbender cards, and what the decks around them use (23 Dec 2026): bending, experience counters,
 // Lessons, Vehicles that become creatures. Asked after the drafter's other rules; the effects are in game/effects-bend.js.
 import { sentence, partOf, targetPhrase, countPhrase, conditionOf, massFilter, triggerOn, activatedLine } from './drafter.js';
+import { preconCountPhrase, preconCondition, preconTriggerOn, preconSentence, preconBody, preconLine } from './drafter-precon.js';
 import { abilityActivated } from './drafter-abilities.js';
 
 const NUMW = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
@@ -16,7 +17,7 @@ export function bendCountPhrase(p) {
   if (/^\+1\/\+1 counters? on lands you control$/.test(p)) return 'ability:landCounters';
   if (/^players? who discarded a card this turn$/.test(p)) return 'ability:discardersThisTurn';
   if (/^twice the number of Foods you control$/.test(p)) return 'ability:foods2';
-  return null;
+  return preconCountPhrase(p); // drafter-precon.js
 }
 export function bendCondition(s) {
   let m;
@@ -37,7 +38,7 @@ export function bendCondition(s) {
     const a = conditionOf(m[1]), b = conditionOf(m[2]);
     return a && b ? { ability: { [/^you cast/.test(s) ? 'allOf' : 'anyOf']: [a, b] } } : null;
   }
-  return null;
+  return preconCondition(s); // drafter-precon.js
 }
 export function bendTriggerOn(w) {
   let m;
@@ -56,7 +57,7 @@ export function bendTriggerOn(w) {
   if (/^Whenever another permanent you control leaves the battlefield$/.test(w)) return [{ on: 'leaves', who: 'permanent.you.other' }];
   // "… leaves the battlefield during your turn", "… enters during combat"
   if ((m = /^(.+) during (your turn|combat)$/.exec(w))) { const r = triggerOn(m[1]); return r && r.every((o) => !o.if) ? r.map((o) => ({ ...o, if: m[2] === 'combat' ? { ability: { inCombatNow: true } } : { yourTurn: true } })) : null; }
-  return null;
+  return preconTriggerOn(w); // drafter-precon.js
 }
 const it = (ctx) => ctx.it || 'self';
 
@@ -109,7 +110,7 @@ export function bendSentence(s, ctx = {}) {
   if ((m = /^(?:~|this creature) has base power and toughness (\d+)\/(\d+) until end of turn$/i.exec(s))) return { effects: [{ basePt: [Number(m[1]), Number(m[2])], to: 'self' }] };
   if (/^return to your hand all cards in your graveyard that were put there from the battlefield this turn$/i.test(s)) return { effects: [{ returnFallen: true }] };
   if (/^put target nonland permanent into its owner's library just beneath the top (?:X|7777) cards of that library$/i.test(s)) return { target: { filter: 'permanent.nonland' }, effects: [{ tuckBeneath: by('X') }] };
-  return null;
+  return preconSentence(s, ctx); // drafter-precon.js
 }
 // "any number of other target nonland permanents you control", "up to one other target nonland permanent"
 function otherTargets(words) {
@@ -180,7 +181,7 @@ export function bendBody(text, ctx) {
   if ((m = /^You may search your library for (.+?), reveal that card, put it into your hand, then shuffle$/.exec(body))) { a = partOf(`You may search your library for ${m[1]}, reveal it, put it into your hand, then shuffle`, ctx); return a; }
   // "Return target creature card from your graveyard to your hand. If this spell was kicked, instead put that card onto the battlefield tapped."
   if (/^Return target creature card from your graveyard to your hand\. If this spell was kicked, instead put that card onto the battlefield tapped$/.test(body)) return { target: 'card.yourGraveyard.Creature', do: [{ reanimate: { tapped: true }, onlyIf: { kicked: true } }, { toHand: true, onlyIf: { notKicked: true } }] };
-  return null;
+  return preconBody(text, ctx); // drafter-precon.js
 }
 
 // Lines that set something on the script itself
@@ -194,7 +195,7 @@ export function bendLine(line, spell, name) {
   if ((m = /^Firebending X, where X is (.+)\.$/.exec(line))) { const c = /^(?:~|this creature)'s power$/.test(m[1]) ? 'selfPower' : countPhrase(m[1]); return c && { firebendX: c }; }
   if ((m = /^~'s power is equal to (the number of .+)\.$/.exec(line))) { const c = countPhrase(m[1]); return c && { cdaPt: { count: c, powerOnly: true } }; }
   if (spell && (m = /^As an additional cost to cast (?:~|this spell), pay (\{\d+\}) or sacrifice an artifact or creature\.$/.exec(line))) return { additional: { sacrificeMay: 'artifact|creature', orMana: m[1] } };
-  if (spell) return null;
+  if (spell) return preconLine(line, spell, name);
   // "As long as ~ has three or more fire counters on it, it's an artifact creature."
   if ((m = /^As long as (.+), (?:it's|~ is|this Vehicle is) an artifact creature\.$/.exec(line))) { const c = conditionOf(m[1]); return c && { static: [{ creatureWhile: c }] }; }
   if ((m = /^You may cast ([A-Z][a-z]+) spells from the top of your library\.$/.exec(line))) return { static: [{ castFromTop: { type: m[1] } }] };
@@ -205,7 +206,7 @@ export function bendLine(line, spell, name) {
   if ((m = /^Noncreature spells you cast cost \{(\d)\} less to cast as long as (.+)\.$/.exec(line))) { const c = conditionOf(m[2]); return c && { static: [{ costLess: Number(m[1]), spells: '!Creature', if: c }] }; }
   if (/^Each land and Ally you control has "\{T\}: Add one mana of any color\."$/.test(line)) return { static: [{ grantMana: 'any', filter: 'land.you or permanent.you.Ally' }] };
   if ((m = /^As long as (?:~|this creature) is (untapped|attacking), creatures can't (attack you or planeswalkers you control|block) unless their controller pays \{(\d)\} for each of those creatures\.$/.exec(line))) return { static: [{ [m[2] === 'block' ? 'blockTax' : 'attackTax']: Number(m[3]), if: { ability: { selfIs: m[1] } } }] };
-  return null;
+  return preconLine(line, spell, name); // drafter-precon.js
 }
 export function waterbendAbility(line, name) {
   const m = /^(Exhaust — )?Waterbend ((?:\{(?:\d+|X)\}).*)$/.exec(line);

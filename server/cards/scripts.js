@@ -29,6 +29,7 @@ import { MARVEL_SCRIPTS } from './scripts-marvel.js';
 import { DECK_SCRIPTS } from './scripts-decks.js';
 import { DECK2_SCRIPTS } from './scripts-decks2.js';
 import { AVATAR_SCRIPTS } from './scripts-avatar.js';
+import { PRECON_SCRIPTS } from './scripts-precon.js';
 
 export const SCRIPTS = {
   // ---- Counters (M2)
@@ -197,5 +198,6 @@ export const SCRIPTS = {
   ...MARVEL_SCRIPTS, // the Marvel cards (scripts-marvel.js)
   ...DECK2_SCRIPTS, // … and the ready-made decks (scripts-decks2.js)
   ...DECK_SCRIPTS, // cards that finish the library decks (scripts-decks.js)
+  ...PRECON_SCRIPTS, // Scrappy Survivors, Eldrazi Unbound, Klingon Fury (scripts-precon.js)
   ...AVATAR_SCRIPTS, // … the Avatar, angel and Xenagos ones (scripts-avatar.js)
 };

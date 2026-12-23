@@ -21,6 +21,7 @@ import { drawCards } from './zones.js';
 import { copySpellFor } from './demonstrate.js';
 import { rand } from './util.js';
 import { bendCount, bendIf } from './effects-bend.js';
+import { preconCount, preconIf } from './effects-precon.js';
 import { parseCost, manaSources, sourcesFor, solve, applyPayment, poolFor } from './mana.js';
 
 const COMBAT = new Set(['combat', 'attackers', 'blockers', 'firstStrike', 'damage', 'endCombat']);
@@ -30,6 +31,7 @@ export function abilityIf(game, c, ctx) {
   const me = ctx.controller;
   if (c.not) return !checkIf(game, c.not, ctx);
   { const b = bendIf(game, c, ctx); if (b !== undefined) return b; } // effects-bend.js
+  { const b = preconIf(game, c, ctx); if (b !== undefined) return b; } // effects-precon.js
   if (c.selfIs) { const o = game.objects.get(ctx.source); return !!o && o.zone === 'battlefield' && matches(game, `permanent.${c.selfIs}`, o, { controller: me, source: o.uid }); }
   if (c.yourLifeAtMost != null) return (game.playerById(me)?.life ?? 0) <= c.yourLifeAtMost;
   if (c.lifeAboveStart != null) return (game.playerById(me)?.life ?? 0) >= (game.mode?.life ?? 20) + c.lifeAboveStart;
@@ -120,6 +122,7 @@ export function abilityCount(game, name, ctx) {
   if (name === 'graveyardTypes') { const kinds = new Set(); for (const u of game.zones.byPlayer[me]?.graveyard || []) { const t = game.card(game.objects.get(u)?.card)?.type || ''; for (const k of CARD_TYPES) if (new RegExp(`\\b${k}\\b`).test(t)) kinds.add(k); } return kinds.size; } // Deluge of Doom
   { const hs = /^handShort(\d+)$/.exec(name); if (hs) { const t = game.objects.get(ctx.targets?.[0]); return t ? Math.max(0, Number(hs[1]) - zoneList(game, 'hand', t.controller).length) : 0; } } // Flunk
   { const b = bendCount(game, name, ctx); if (b !== undefined) return b; } // effects-bend.js
+  { const b = preconCount(game, name, ctx); if (b !== undefined) return b; } // effects-precon.js
   throw new Error(`Unknown ability count ${name}`);
 }
 
@@ -164,6 +167,7 @@ export const cantLoseGame = (game, pid) => staticsOf(game, pid).some((s) => s.ca
 // Blocking rules from statics: { blockOnlyBy: [filters], filter } ("can't be blocked except by legendary creatures")
 // and { blockerCant: filter, filter } (Sidar Kondo): why `blocker` can't block `atk`, or null (combat.js evasion)
 export function blockRestriction(game, blocker, atk) {
+  if (atk.temp?.hasteBlockersOnly && !hasKeyword(game, blocker, 'haste')) return 'can be blocked only by creatures with haste this turn'; // Agility Bobblehead
   for (const s of allStatics(game)) {
     if (!s.blockOnlyBy && !s.blockerCant) continue;
     const ctx = { controller: s.controller, source: s.source };

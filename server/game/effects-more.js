@@ -1,4 +1,5 @@
 // Effects for the wordings in cards/drafter-more.js. Tests: test/more-wordings.test.js.
+import { untapOne } from './triggers.js';
 import { EFFECTS, who, objOf } from './effects.js';
 import { moveObject, zoneList, creatureTypesOf, cleanType } from './zones.js';
 import { rand } from './util.js';
@@ -131,7 +132,7 @@ export const MORE_EFFECTS = {
   leaveCombat(game, ctx, { untap }, eff) {
     const o = one(game, ctx, eff);
     if (!o) return null;
-    if (untap) o.tapped = false;
+    if (untap) untapOne(game, o);
     for (const x of game.objects.values()) if (x.blocking === o.uid) x.blocking = null;
     o.attacking = null; o.attackPerm = null; o.blocking = null; o.blocked = false; o.blockOrder = 0;
     return `${game.cardName(o)} left combat`;

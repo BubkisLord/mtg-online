@@ -10,7 +10,7 @@
 // moves on to the next step.
 import { GameError } from './errors.js';
 import { moveObject, shuffleLibrary } from './zones.js';
-import { isAway, resumeAdvance } from './turns.js';
+import { isAway, resumeAdvance, finishCombatEnd } from './turns.js';
 import { isPermanentType, castFaces, afterSpell } from './mana.js';
 import { scriptFor, resolveScripted, targetedPart } from './effects.js';
 import { legalTargets } from './targets.js';
@@ -70,6 +70,7 @@ export function syncStack(game, now = Date.now()) {
     // A spell or ability partway through resolving (waiting on a scry, a choice) finishes first: what
     // triggered meanwhile goes on the stack after it, not on top of it (rule 603.3), which would strand it.
     if (resolvingWait(game)) { if (!game.priority?.step) game.priority = null; return; }
+    finishCombatEnd(game); // Merciful Mandate
     settle(game); // state-based actions, and triggers onto the stack
     if (game.phase !== 'playing') { game.priority = null; return; }
     // Someone is choosing (a target for a trigger, a card from a search, a scry): everything waits.

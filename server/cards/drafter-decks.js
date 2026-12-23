@@ -165,7 +165,7 @@ export function deckBody(text, ctx) {
   // "You may have target opponent discard a card at random" (Nath), "you may have it deal X damage to target creature, where …"
   if ((m = new RegExp(`^You may have (it|~|this creature|that creature|target [a-z ]+?|each [a-z ]+?) (${Object.keys(VERBS).join('|')}) (.+)$`, 'i').exec(body))) {
     r = partOf(`${m[1] === '~' ? '~' : cap(m[1])} ${VERBS[m[2].toLowerCase()]} ${m[3]}`, ctx);
-    return r && !r.may ? { ...r, may: true } : null;
+    if (r) return r.may ? null : { ...r, may: true };
   }
   // "Whenever you cast a spell this turn, put a +1/+1 counter on target creature you control" (Showdown of the Skalds): a watch that
   // lasts the turn, on the player ({ emblemThisTurn })

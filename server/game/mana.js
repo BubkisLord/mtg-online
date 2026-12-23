@@ -11,6 +11,7 @@ import { GameError } from './errors.js';
 import { moveObject } from './zones.js';
 import { landsAllowed, landsFromSource, staticsOf, castFromTopStatics, lifeGained } from './statics.js';
 import { checkIf } from './triggers.js';
+import { creatureSpellsBarred } from './effects-precon.js';
 
 export const COLORS = ['W', 'U', 'B', 'R', 'G', 'C'];
 const WUBRG = ['W', 'U', 'B', 'R', 'G'];
@@ -153,12 +154,13 @@ export function timingProblem(game, pid, card, f) {
   // "Each opponent can cast spells only any time they could cast a sorcery." (Teferi, Time Raveler)
   // "Your opponents can't cast noncreature spells." (Narset Transcendent's emblem: { opponentsNoNoncreature })
   if (card && f && !/\bCreature\b/.test(f.type || '') && allStatics(game).some((s) => s.opponentsNoNoncreature && s.controller !== pid)) return "only once no opponent's emblem stops noncreature spells";
+  if (card && f && /\b(Creature|Planeswalker)\b/.test(f.type || '') && creatureSpellsBarred(game)) return "once Single Combat's effect ends";
   if (card && f && castBlocked(game, pid)) return castBlocked(game, pid); // Dragonlord Dromoka (abilities.js)
   const hush = card && f && allStatics(game).some((s) => s.opponentsSorceryOnly && s.controller !== pid);
   if (!hush && (!card || !f || /\bInstant\b/.test(f.type) || hasFlash(card))) return null;
   if (!card || !f) return null;
   // "you may cast creature spells as though they had flash" (a static or emblem's `flashFor: 'Creature'`)
-  if (!hush && allStatics(game).some((s) => s.flashFor && s.controller === pid && !(s.firstEachTurn && game.turn?.creatureCast?.[pid]) && new RegExp(`\\b${s.flashFor}\\b`).test(f.type || ''))) return null;
+  if (!hush && allStatics(game).some((s) => s.flashFor && s.controller === pid && !(s.firstEachTurn && game.turn?.creatureCast?.[pid]) && new RegExp(`\\b${s.flashFor}\\b`).test(f.type || '') && !(s.flashColorless && (f.colors || card.colors || []).length))) return null;
   const t = game.turn;
   if (t?.active !== pid) return 'only on your own turn';
   if (t.step !== 'main1' && t.step !== 'main2') return 'only in one of your main phases';
@@ -172,8 +174,9 @@ export function timingProblem(game, pid, card, f) {
 // (any one alternative, all its words on the spell's type line); null when it isn't one we read.
 const TYPE_WORD = /^(artifact|creature|enchantment|instant|sorcery|planeswalker|legendary|[A-Z][a-z]+)$/;
 export function spendOnly(extra) {
-  const m = /^Spend this mana only to cast (?:an? )?(.+?) spells?( of the chosen type)?(?: or (?:to )?activate .+)?\.?$/.exec(String(extra || '').trim());
+  const m = /^Spend this mana only to cast (?:an? )?(.+?) spells?( of the chosen type)?(?: or (?:to )?activate .+?)?\.?(?: Activate only if you control \w+ or more lands\.?)?$/.exec(String(extra || '').trim());
   if (!m) return null;
+  if (/^colorless(?: [A-Z][a-z]+)?$/.test(m[1])) return { alts: [m[1].split(' ').slice(1)], chosen: false, colorless: true, ...(/ to activate an ability\.?$/.test(extra) && { abilities: true }) }; // Shrine of the Forsaken Gods, Eldrazi Temple
   const alts = m[1].split(/ and\/or | or |, /).map((alt) => alt.split(' ')); // "Aura and/or Equipment" (Codsworth)
   if (!alts.every((ws) => ws.every((w) => TYPE_WORD.test(w)))) return null;
   return { alts: alts.map((ws) => ws.map((w) => w[0].toUpperCase() + w.slice(1))), chosen: !!m[2] };
@@ -181,8 +184,9 @@ export function spendOnly(extra) {
 // Can mana with this restriction pay for that spell? (type: the face's type line; changeling: every creature type)
 export function spendOk(only, spell, chosenType = null) {
   if (!only) return true;
-  if (!spell) return false; // abilities: only for spells here
+  if (!spell) return !!only.abilities; // abilities: "or to activate an ability" (Sage of the Unknowable)
   const has = (w) => new RegExp(`\\b${w}\\b`).test(spell.type) || (spell.changeling && /\bCreature\b/.test(spell.type) && !/^(Creature|Artifact|Enchantment|Instant|Sorcery|Planeswalker|Legendary|Land)$/.test(w));
+  if (only.colorless && !spell.colorless) return false;
   if (only.chosen && !(chosenType && has(chosenType))) return false;
   return only.alts.some((ws) => ws.every(has));
 }
@@ -190,13 +194,14 @@ export function spendOk(only, spell, chosenType = null) {
 // colours only a restricted ability makes are dropped where the restriction doesn't allow them.
 export function sourcesFor(game, sources, spell) {
   return sources.flatMap((s) => {
+    if (s.rich && spendOk(s.rich.only, spell, game.objects.get(s.uid)?.chosenType)) return [{ ...s, units: s.rich.units }]; // Eldrazi Temple
     if (!s.only || spendOk(s.only, spell, game.objects.get(s.uid)?.chosenType)) return [s];
     const units = s.units.map((u) => u.filter((c) => !s.only.colors.includes(c))).filter((u) => u.length);
     return units.length || s.filter ? [{ ...s, units }] : [];
   });
 }
 // What a spell is, for restricted mana: its face's type line and whether it has changeling.
-export const spellOf = (game, o, face = 0) => { const f = castFaces(game.card(o.card))[face]; return { type: f?.type || '', changeling: (f?.keywords || game.card(o.card)?.keywords || []).some((k) => /^changeling$/i.test(k)) }; };
+export const spellOf = (game, o, face = 0) => { const f = castFaces(game.card(o.card))[face]; return { type: f?.type || '', colorless: !(f?.colors || game.card(o.card)?.colors || []).length, changeling: (f?.keywords || game.card(o.card)?.keywords || []).some((k) => /^changeling$/i.test(k)) }; };
 
 const NUMS = { two: 2, three: 3, four: 4, five: 5 };
 // Every way to make n mana in any combination of colours (unordered): [['W','W'], ['W','U'], …]
@@ -216,6 +221,7 @@ export function parseManaAbilities(text) {
     // "{T}, Pay 1 life: Add one mana of any color." (Spire of Industry): the life is paid like pain
     // "{T}, Mill a card: Add {C}." (Millikin): the top card of the library goes to the graveyard
     line = line.replace(/^\{T\}: For each colou?r among permanents you control, add one mana of that colou?r\.$/, '{T}: Add one mana of each color among permanents you control.'); // Faeburrow Elder
+    line = line.replace(/^(?:[A-Z][a-z]+ — )?\{T\}: Choose a colou?r\. Add an amount of mana of that colou?r equal to the number of opponents you attacked this turn\.$/, '{T}: Add BATTLEFRONT.');
     const millCost = /^\{T\}, Mill a card:/.test(line);
     if (millCost) line = line.replace(', Mill a card:', ':');
     const m = /^\{T\}(?:, Pay (\d+) life)?: Add ([^.]+)\.\s*(.*)$/.exec(line);
@@ -252,6 +258,8 @@ export function parseManaAbilities(text) {
     else if ((m2 = /^X mana of any one colou?r, where X is the number of ([A-Z][a-z]+?)(?:e?s)? on the battlefield$/.exec(what))) choices = { perType: m2[1] === 'Elv' ? 'Elf' : m2[1], anyOne: true, everyone: true };
     else if (/^one mana of each color among permanents you control$/.test(what)) choices = { colorsAmong: true };
     else if (/^X mana of any one colou?r, where X is the greatest power among creatures you control$/.test(what)) choices = { greatestTough: true, power: true }; // Avatar Kyoshi
+    else if (syms.length === 1 && /^an amount of \{[WUBRGC]\} equal to the greatest power among creatures you control$/.test(what)) choices = { greatestTough: true, power: true, sym: syms[0] }; // Bighorner Rancher
+    else if (what === 'BATTLEFRONT') choices = { attackedOpponents: true }; // The Beacon of Kahless
     else if (/^X mana of any one colou?r, where X is the greatest toughness among other creatures you control$/.test(what)) choices = { greatestTough: true }; // Arbor Adherent
     // "Add {G} or one mana of the chosen color." (Thriving lands, Valgavoth's Lair): worked out on the battlefield
     else if (/^(?:((?:\{[WUBRG]\})) or )?one mana of the chosen colou?r$/i.test(what)) choices = { chosen: syms };
@@ -335,6 +343,7 @@ export function manaAbilitiesOf(game, o) {
     if (choices?.perKeyword) { const k = choices.perKeyword; const n = game.zones.battlefield.filter((u) => { const x = game.objects.get(u); return x.controller === o.controller && characteristics(game, x).creature && hasKeyword(game, x, k); }).length; choices = !n ? [] : choices.combo ? combos(Math.min(n, 8)) : [Array(n).fill(choices.sym)]; }
     if (choices?.greatestTough) { const n = Math.max(0, ...game.zones.battlefield.map((u) => game.objects.get(u)).filter((x) => (choices.power || x.uid !== o.uid) && x.controller === o.controller && characteristics(game, x).creature).map((x) => characteristics(game, x)[choices.power ? 'power' : 'toughness'] || 0)); choices = n ? WUBRG.map((c) => Array(n).fill(c)) : []; }
     if (choices?.colorsAmong) { const cs = WUBRG.filter((c) => game.zones.battlefield.some((u) => { const x = game.objects.get(u); return x.controller === o.controller && (characteristics(game, x).colors || []).includes(c); })); choices = cs.length ? [cs] : []; }
+    if (choices?.attackedOpponents) { const n = (game.turn?.attackedPlayers?.[o.controller] || []).length; choices = n ? WUBRG.map((c) => Array(n).fill(c)) : []; }
     if (choices?.lifeGained) { const n = game.playerById(o.controller)?.lifeGainedThisTurn || 0; choices = n ? WUBRG.map((c) => Array(n).fill(c)) : []; }
     if (choices?.perPower) { const n = Math.max(0, characteristics(game, o).power || 0); choices = n ? [Array(n).fill(choices.sym)] : []; }
     // Raucous Audience: "Add {G}. If you control a creature with power 4 or greater, add {G}{G} instead."
@@ -443,6 +452,9 @@ export function manaSources(game, pid) {
     const restricted = singles.filter((a) => a.only);
     const open = new Set(singles.filter((a) => !a.only).flatMap((a) => a.choices.map((c) => c[0])));
     const only = restricted.length ? { ...restricted[0].only, colors: [...new Set(restricted.flatMap((a) => a.choices.map((c) => c[0])))].filter((c) => !open.has(c)) } : (!singles.length && abilities[0].only ? { ...abilities[0].only, colors: COLORS } : null);
+    // "{T}: Add {C}. {T}: Add {C}{C}. Spend this mana only …" (Eldrazi Temple, Shrine of the Forsaken Gods): more of it, where that's allowed
+    const more = singles.length ? abilities.find((a) => a.only && a.choices.length === 1 && a.choices[0].length > units.length) : null;
+    const rich = more && { only: more.only, units: more.choices[0].map((c) => [c]) };
     const pain = {};
     for (const a of abilities) { const m = PAIN.exec(a.extra || ''); const n = a.lifeCost || (m ? Number(m[1]) : 0); if (n) for (const ch of a.choices) for (const c of ch) pain[c] = Math.max(pain[c] || 0, n); }
     const lifePaid = abilities.some((a) => a.lifeCost);
@@ -471,7 +483,7 @@ export function manaSources(game, pid) {
     const extra = (singles.length ? singles : abilities).map((a) => a.extra).filter((x) => x && !PAIN.test(x) && !/^Activate only if/i.test(x))[0] || '';
     const gain = Number(/^You gain (\d+) life\.$/.exec(extra)?.[1] || 0); // Pristine Talisman
     const stays = /^This land doesn't untap during your next untap step\.$/.test(extra); // Cinder Marsh
-    out.push({ uid, units, creature, snow: /\bSnow\b/.test(type), extra: stays ? "it won't untap next untap step" : extra, pain, ...(gain && { gain }), ...(stays && { stays }), ...(lifePaid && { lifePaid }), ...(mill && { mill: 1, extra: 'milled a card' }), name: game.cardName(o), ...(filter && { filter }), ...(abilities[0].sacrifice && { sacrifice: true, extra: 'sacrificed it' }), ...(only?.colors.length && { only }), ...(counterCost?.colors.length && { counterCost }) });
+    out.push({ uid, units, creature, snow: /\bSnow\b/.test(type), extra: stays ? "it won't untap next untap step" : extra, pain, ...(gain && { gain }), ...(stays && { stays }), ...(lifePaid && { lifePaid }), ...(mill && { mill: 1, extra: 'milled a card' }), name: game.cardName(o), ...(filter && { filter }), ...(abilities[0].sacrifice && { sacrifice: true, extra: 'sacrificed it' }), ...(rich && { rich }), ...(only?.colors.length && { only }), ...(counterCost?.colors.length && { counterCost }) });
   }
   return out;
 }
@@ -695,6 +707,8 @@ function reduced(game, o, cost, face = 0, targets = null) {
   // known, whether there is one it could target
   const lt = scriptOf(game, o)?.costLessTarget;
   if (lt && (targets ? targets.map((u) => game.objects.get(u) || u) : [...game.zones.battlefield, ...game.zones.stack].map((u) => game.objects.get(u))).some((x) => x && matches(game, lt.filter, x, { controller: me, source: o.uid }))) n += lt.n;
+  // Strong Back: "Aura spells you cast that target enchanted creature cost {3} less to cast." (before the target is known: if they could)
+  if (/\bAura\b/.test(type)) for (const st of staticsOf(game, me)) if (st.auraLessOnHost) { const host = game.objects.get(st.source)?.attachedTo; if (host && (!targets?.length || targets.includes(host))) n += st.auraLessOnHost; }
   if (tappedOk) n += lessTapped;
   if (damagedOk) n += lessDamaged;
   // "Flashback … This spell costs {X} less to cast this way, where X is the greatest mana value of a commander you own on the battlefield or in the command zone." (Visions of Glory)
@@ -851,6 +865,11 @@ export function altCostsFor(game, pid, card, o = null) {
   const em = (k) => (game.playerById(pid)?.emblems || []).some((e) => (e.static || []).some((s) => s[k]));
   // "Once during each of your turns, you may cast a spell without paying its mana cost." (Chandra, Pride of Avishkar's emblem)
   if ((!o || o.zone === 'hand') && game.turn?.active === pid && game.playerById(pid)?.freeOnceTurn !== game.turn?.number && !out.some((x) => x.alt === 'free') && em('freeOncePerYourTurn')) out.push({ alt: 'free', cost: '{0}', from: 'hand', ok: true, once: true });
+  // "Once each turn, you may pay {0} rather than pay the mana cost for a colorless spell you cast from your hand." (Darksteel Monolith)
+  if (o?.zone === 'hand' && !(card.colors || []).length && !/\bLand\b/.test(card.type || '') && !out.some((x) => x.alt === 'free')) {
+    const used = game.playerById(pid)?.monolith;
+    if (staticsOf(game, pid).filter((s) => s.freeColorlessEachTurn).length > (used?.turn === game.turn?.number ? used.n : 0)) out.push({ alt: 'free', cost: '{0}', from: 'hand', ok: true, monolith: true });
+  }
   // "Instant and sorcery cards in your graveyard have retrace." (Wrenn and Six's emblem)
   if ((!o || o.zone === 'graveyard') && /\b(?:Instant|Sorcery)\b/.test(card.type || '') && !(card.keywords || []).some((w) => /^retrace$/i.test(w)) && em('retraceInstantSorcery')) {
     out.push({ alt: 'retrace', cost: card.cost, from: 'graveyard', ok: (game.zones.byPlayer[pid]?.hand || []).some((u) => /\bLand\b/.test(game.card(game.objects.get(u)?.card)?.type || '')), discardLand: true });
@@ -1102,6 +1121,7 @@ export function castFromTopBy(game, pid, o) {
   if (!card) return null;
   return castFromTopStatics(game, pid).find((s) => {
     const want = s.castFromTop;
+    if (want.artifactOrColorless && !/\bArtifact\b/.test(card.type || '') && (card.colors || []).length) return false; // Mystic Forge
     if (want.type && !new RegExp(`\\b${want.type}\\b`).test(card.type || '')) return false; // "You may cast Ally spells from the top of your library."
     if (want.creature && !/\bCreature\b/.test(card.type || '')) return false;
     if (want.minPower != null && !(Number(card.pt?.[0]) >= want.minPower)) return false;

@@ -27,6 +27,7 @@ import { moreTriggers, checkMore, trackTapped } from './triggers-more.js';
 import { scriptByName } from '../cards/registry.js';
 import { demonstrated, copyTargeted } from './demonstrate.js';
 import { noteBend } from './effects-bend.js';
+import { preconTriggers, chooseAuraHost, sameMvPair } from './effects-precon.js';
 import { dungeonsSba, venture as ventureStep } from './dungeons.js';
 
 // A battle with no defence left is defeated (rule 704.5v); a Siege then casts its back face.
@@ -43,6 +44,8 @@ const RIOT = { on: 'etb', text: 'Riot (This creature enters with your choice of 
   { text: 'Haste', do: [{ keepKeyword: 'haste', to: 'self' }] },
 ] };
 export const record = (game, ev) => { (game.trig ||= []).push(ev); };
+// Untap one permanent, saying so ("Whenever this creature becomes untapped")
+export function untapOne(game, o) { if (o?.tapped) { o.tapped = false; record(game, { type: 'untapped', uid: o.uid, controller: o.controller }); } }
 
 // ---------------- the scripts of an object ----------------
 // Triggered abilities of a permanent (from its card and its keywords) or of a card by name (a card
@@ -59,7 +62,7 @@ const GHOSTFORM = { on: 'leaves', text: 'When this creature dies or is put into 
 function keywordTriggers(k) {
   const f = /^firebending (\d+)$/.exec(k);
   if (f) return KEYWORDS.firebending.triggers.map((t) => ({ ...t, do: [{ firebend: Number(f[1]) }] }));
-  return (KEYWORDS[k] || KEYWORDS[k.replace(/ \{.*$/, '')])?.triggers || [];
+  return (KEYWORDS[k] || KEYWORDS[k.replace(/ (?:\{.*|\d+)$/, '')])?.triggers || [];
 }
 function triggersOfObj(game, o) {
   const out = [];
@@ -80,7 +83,7 @@ function triggersOfObj(game, o) {
 // read from the card's text (1 when it isn't there, as for a granted keyword)
 function withKeywordN(t, text, k) {
   if (!t.n) return t;
-  const n = Number(new RegExp(`^${k} (\\d+)`, 'mi').exec(text || '')?.[1] || 1);
+  const n = Number(/ (\d+)$/.exec(k)?.[1] || new RegExp(`^${k} (\\d+)`, 'mi').exec(text || '')?.[1] || 1); // granted: 'annihilator 2'
   return JSON.parse(JSON.stringify(t).replaceAll('"$N"', String(n)).replaceAll('$N', String(n)));
 }
 function triggersOfCard(game, cardRef, face = 0) {
@@ -231,6 +234,7 @@ const turnOf = (game) => game.turn?.active;
 // and each permanent's triggered abilities once (2,000 tokens entering used to take minutes).
 function collect(game, ev) { return withStaticsMemo(game, () => collectNow(game, ev, new Map())); }
 function collectNow(game, ev, memo) {
+  if (ev.attached?.length) ev.attachedAs = ev.attached.map((u) => { const l = game.leftNow?.get(u), o = l?.snap || game.objects.get(u); return o && { uid: u, kind: /\bAura\b/.test(characteristics(game, o).type) ? 'Aura' : /\bEquipment\b/.test(characteristics(game, o).type) ? 'Equipment' : '', by: o.controller }; }).filter(Boolean); // "if it was enchanted", "… that were attached to it"
   const triggersOf = (g, o) => { let t = memo.get(o); if (!t) memo.set(o, (t = triggersOfObj(g, o))); return t; };
   const out = [];
   const add = (src, card, controller, t, event) => out.push({ source: src, card, controller, def: t, event });
@@ -566,6 +570,7 @@ function collectNow(game, ev, memo) {
       watchers('becomesTargetOfOpponent', o); // "Whenever a Dragon you control becomes the target of a spell or ability an opponent controls" (Thunderbreak Regent)
     }
   }
+  preconTriggers(game, ev, { each, out }); // effects-precon.js
   moreTriggers(game, ev, { each, watchers, add, own, triggersOf }); // lane B's events (triggers-more.js)
   // Conditions on the trigger itself (Mulldrifter's evoke sacrifice, "if you control an artifact").
   return out.filter((t) => checkIf(game, t.def.if, { source: t.source, controller: t.controller, event: t.event }));
@@ -742,10 +747,11 @@ export function putAbility(game, { source, card, controller, def, event = null, 
   noteCrime(game, controller, targets);
   return o;
 }
-const slimEvent = (ev) => { if (!ev) return null; const { type, player, uid, oldUid, newUid, pid, controller, defender, defenderPerm, spell, subject, n } = ev; return { type, player: player ?? defender ?? pid ?? null, uid: uid ?? newUid ?? oldUid ?? null, controller: controller ?? pid ?? null, spell: spell ?? null, subject: subject ?? null, n: n ?? null, ...(defenderPerm && { defenderPerm }), ...(ev.type === 'block' && ev.attacker && { attacker: ev.attacker }), ...(ev.snap && { snap: ev.snap }), ...(ev.counters?.['+1/+1'] && { counters: { '+1/+1': ev.counters['+1/+1'] } }), ...(ev.blocker && { blocker: ev.blocker }), ...(defender && { defender }), ...(ev.votes && { votes: ev.votes }), ...(ev.uids && { uids: ev.uids }), ...(ev.by && { by: ev.by }), ...(ev.stackUid && { stackUid: ev.stackUid }), ...(ev.card && { card: ev.card, face: ev.face || 0 }), ...(ev.from && { from: ev.from }), ...(ev.round != null && { round: ev.round }), ...(ev.perm && { perm: ev.perm }) }; };
+const slimEvent = (ev) => { if (!ev) return null; const { type, player, uid, oldUid, newUid, pid, controller, defender, defenderPerm, spell, subject, n } = ev; return { type, player: player ?? defender ?? pid ?? null, uid: uid ?? newUid ?? oldUid ?? null, controller: controller ?? pid ?? null, spell: spell ?? null, subject: subject ?? null, n: n ?? null, ...(defenderPerm && { defenderPerm }), ...(ev.type === 'block' && ev.attacker && { attacker: ev.attacker }), ...(ev.snap && { snap: ev.snap }), ...(ev.attachedAs?.length && { attachedAs: ev.attachedAs }), ...(ev.counters?.['+1/+1'] && { counters: { '+1/+1': ev.counters['+1/+1'] } }), ...(ev.blocker && { blocker: ev.blocker }), ...(defender && { defender }), ...(ev.votes && { votes: ev.votes }), ...(ev.uids && { uids: ev.uids }), ...(ev.by && { by: ev.by }), ...(ev.stackUid && { stackUid: ev.stackUid }), ...(ev.card && { card: ev.card, face: ev.face || 0 }), ...(ev.from && { from: ev.from }), ...(ev.round != null && { round: ev.round }), ...(ev.perm && { perm: ev.perm }) }; };
 
 // One trigger: straight onto the stack, or a choice first. Returns false when it waits on a choice.
 function place(game, t) {
+  if (t.def.upTo && typeof t.def.upTo === 'object') t = { ...t, def: { ...t.def, upTo: withAmounts(game, t.def.upTo, { controller: t.controller, source: t.source, event: t.event }) } }; // "up to X target creatures, where X is …"
   const def = t.def;
   const name = t.name || game.card(t.card)?.name || 'A permanent'; // a room ability: its dungeon's name
   // "choose one —": the mode first (only those with something to target), then it's that mode's trigger
@@ -947,6 +953,11 @@ export function choose(game, p, a, { resolveTop, cascade, cast }) {
     if (!ok && c.resume.orHand) orHand(game, p, c.resume.orHand);
     // "up to three spells" / "any number of …" (Ashiok, Nightmare Muse; Chandra Ablaze): asked again after each
     if (ok && c.resume.again) EFFECTS.castFromHandFree(game, { controller: p.id, name: c.resume.again.name }, c.resume.again.spec);
+  } else if (c.kind === 'abilityTargets') { // Abstruse Archaic's copy
+    const cp = game.objects.get(c.resume.uid);
+    if (cp?.zone === 'stack') cp.targets = values;
+  } else if (c.kind === 'auraHost') {
+    chooseAuraHost(game, p, c, values);
   } else if (c.kind === 'demonstrate') {
     demonstrated(game, p, c, values);
   } else if (c.kind === 'copyTargets') {
@@ -1014,7 +1025,11 @@ const playersFrom = (game, pid) => {
 // ---------------- activated abilities ----------------
 // An object's activated abilities other than mana abilities: from its script and its keywords
 // (equip). [{ index, def, text }]
+// "Up to X target creatures you control …, where X is the number of Bobbleheads you control": X as it's activated
 export function activatedOf(game, o) {
+  return activatedOf0(game, o).map((ab) => (ab.def.upTo && typeof ab.def.upTo === 'object' ? { ...ab, def: { ...ab.def, upTo: withAmounts(game, ab.def.upTo, { controller: o.controller, source: o.uid }) } } : ab));
+}
+function activatedOf0(game, o) {
   if ((o.zone === 'hand' || o.zone === 'graveyard') && !o.faceDown) {
     const f = faceOf(game, o);
     const out = [];
@@ -1159,6 +1174,8 @@ function abilityManaCost(game, o, def, targets) {
     const less = (scriptOf(game, t)?.static || []).reduce((n, s) => n + (s.equipCostLess || 0), 0);
     cost.generic = Math.max(0, cost.generic - less);
   }
+  // Strong Back: "Equip abilities you activate that target enchanted creature cost {3} less to activate."
+  if (def.equip) for (const s of allStatics(game)) if (s.equipLessOnHost && s.controller === o.controller) { const host = game.objects.get(s.source)?.attachedTo; if (host && (!targets?.[0] || targets[0] === host)) cost.generic = Math.max(0, cost.generic - s.equipLessOnHost); }
   // "Equip abilities you activate cost {1} less to activate" (Nahiri, Storm of Stone, during your turn): { equipYouLess: n }
   if (def.equip) cost.generic = Math.max(0, cost.generic - allStatics(game).filter((s) => s.equipYouLess && s.controller === o.controller).reduce((n, s) => n + s.equipYouLess, 0));
   return cost;
@@ -1194,6 +1211,8 @@ export function activate(game, p, a) {
   const src = { uid: null, sourceUid: o.uid, controller: p.id };
   const targets = ab.def.target ? pickTargets(game, src, ab.def, a.targets ?? null, { name }) : null;
   const c = parseAbilityCost(ab.def.cost);
+  // "Discard a card with mana value X: Counter target spell with mana value X." (Kozilek)
+  if (ab.def.discardMvTarget) { const d = a.discard != null && game.objects.get(a.discard), t = game.objects.get(targets?.[0]); if (!d || !t || d.zone !== 'hand' || manaValueOf(game, d) !== manaValueOf(game, t)) throw new GameError(`${name}: discard a card with the same mana value as that spell (${t ? manaValueOf(game, t) : '?'})`); }
   // "Sacrifice a Goblin": the permanent named, one the filter allows
   let fodder = null;
   if (ab.def.sacrificeCost && ab.def.sacrificeN > 1) { // "Sacrifice two Foods": that many different ones
@@ -1304,19 +1323,22 @@ export function activate(game, p, a) {
     o.loyaltyUses = o.loyaltyTurn === game.turn?.number ? (o.loyaltyUses || 0) + 1 : 1;
     o.loyaltyTurn = game.turn?.number;
   }
-  const card = o.card;
+  const card = o.card, countersWere = c.sacrifice && Object.keys(o.counters || {}).length ? { ...o.counters } : null;
   if (c.sacrifice) moveObject(game, o, 'graveyard', { by: p.id, quiet: true, sacrifice: true });
   const fodderName = fodder && [].concat(fodder).map((f) => game.cardName(f)).join(', ');
   const fodderWas = fodder && !Array.isArray(fodder) && (({ power, toughness }) => ({ power: power || 0, toughness: toughness || 0, mv: fodder.token ? 0 : manaValueOf(game, fodder), legendary: /\bLegendary\b/.test(characteristics(game, fodder).type) }))(characteristics(game, fodder));
   // "Return an artifact you control to its owner's hand" as a cost (Master Transmuter): { sacrificeCost: filter, bounceCost: true }
-  for (const f of [].concat(fodder || [])) moveObject(game, f, ab.def.bounceCost ? 'hand' : 'graveyard', { by: p.id, quiet: true, ...(!ab.def.bounceCost && { sacrifice: true }) });
+  // "Remove a quest counter from a permanent you control" (Duchess): { sacrificeCost: 'permanent.you.has-quest', counterFrom: 'quest' }
+  if (ab.def.counterFrom) for (const f of [].concat(fodder || [])) { f.counters[ab.def.counterFrom] -= 1; if (!(f.counters[ab.def.counterFrom] > 0)) delete f.counters[ab.def.counterFrom]; }
+  else for (const f of [].concat(fodder || [])) moveObject(game, f, ab.def.bounceCost ? 'hand' : 'graveyard', { by: p.id, quiet: true, ...(!ab.def.bounceCost && { sacrifice: true }) });
   const discardName = discard && game.cardName(discard);
   if (discard) { moveObject(game, discard, 'graveyard', { by: p.id, quiet: true }); record(game, { type: 'discard', pid: p.id, card: discard.card }); record(game, { type: 'discards', pid: p.id, n: 1 }); }
   if (c.discard) { moveObject(game, o, 'graveyard', { by: p.id, quiet: true }); record(game, { type: 'discard', pid: p.id, card }); record(game, { type: 'discards', pid: p.id, n: 1 }); }
   if (c.exile && (o.zone === 'graveyard' || o.zone === 'battlefield')) moveObject(game, o, 'exile', { by: p.id, quiet: true }); // "Exile ~" as a cost (Hanged Executioner) or from the graveyard (encore)
-  game.emit('activate', { uid: o.uid, pid: p.id, text: `${p.name} ${c.discard ? `discarded ${name}` : c.exile ? `exiled ${name} from their graveyard` : `activated ${name}'s ability`}${c.sacrifice ? ' (sacrificing it)' : ''}${fodder ? ` (${ab.def.bounceCost ? 'returning' : 'sacrificing'} ${fodderName}${ab.def.bounceCost ? ' to hand' : ''})` : ''}${discard ? ` (discarding ${discardName})` : ''}${crew ? ` (tapping ${crew.map((x) => game.cardName(x)).join(', ')})` : ''}${tapFor ? ` (tapping ${tapFor.map((x) => game.cardName(x)).join(', ')})` : ''}${ab.def.text ? `: ${ab.def.text}` : ''}${ab.def.manual ? ' (not automated: carry it out by hand when it resolves)' : ''}.` }, { by: p.id });
+  game.emit('activate', { uid: o.uid, pid: p.id, text: `${p.name} ${c.discard ? `discarded ${name}` : c.exile ? `exiled ${name} from their graveyard` : `activated ${name}'s ability`}${c.sacrifice ? ' (sacrificing it)' : ''}${fodder ? ` (${ab.def.counterFrom ? `a ${ab.def.counterFrom} counter from` : ab.def.bounceCost ? 'returning' : 'sacrificing'} ${fodderName}${ab.def.bounceCost ? ' to hand' : ''})` : ''}${discard ? ` (discarding ${discardName})` : ''}${crew ? ` (tapping ${crew.map((x) => game.cardName(x)).join(', ')})` : ''}${tapFor ? ` (tapping ${tapFor.map((x) => game.cardName(x)).join(', ')})` : ''}${ab.def.text ? `: ${ab.def.text}` : ''}${ab.def.manual ? ' (not automated: carry it out by hand when it resolves)' : ''}.` }, { by: p.id });
   const st = putAbility(game, { source: o.uid, card, controller: p.id, def: ab.def, kind: 'activated', targets, name });
   if (cost.x) st.x = x;
+  if (countersWere) st.countersWere = countersWere; // "the number of charge counters on this land", sacrificed to pay
   if (ab.def.loyaltyX) st.x = lx;
   if (!ab.def.mana && !(ab.def.do || []).some((e) => e.addMana || e.addManaCombo)) record(game, { type: 'abilityActivated', uid: o.uid, stackUid: st.uid, controller: p.id });
   if (ab.def.loyalty != null) record(game, { type: 'loyaltyActivated', uid: o.uid, controller: p.id }); // "Whenever you activate a loyalty ability" (Ajani Unrelenting)
@@ -1351,9 +1373,9 @@ export function abilitiesFor(game, pid) {
       const hand = ab.def.discardCost ? (game.zones.byPlayer[pid]?.hand || []).filter((u) => u !== o.uid) : null;
       const tapWith = ab.def.tapCost ? game.zones.battlefield.filter((u) => !(parseAbilityCost(ab.def.cost).tap && u === o.uid) && matches(game, ab.def.tapCost.filter, game.objects.get(u), { controller: pid, source: o.uid })) : null;
       const crew = ab.def.crew || ab.def.station ? game.zones.battlefield.map((u) => game.objects.get(u)).filter((x) => crewable(game, x, pid, o)) : null;
-      const why2 = why || (sacrifice && sacrifice.length < (ab.def.sacrificeN || 1) ? (ab.def.bounceCost ? 'nothing to return' : 'nothing to sacrifice') : null) || (hand && !hand.length ? 'no card to discard' : null) || (crew && crewPower(game, crew) < (ab.def.crew || 0) ? `not enough power to crew ${ab.def.crew}` : null) || (ab.def.station && !crew.length ? 'no other untapped creature to tap' : null) || (ab.def.tapCost && tapCandidates(game, pid, o, ab.def).length < ab.def.tapCost.n ? `not enough untapped ${ab.def.tapCost.filter.split('.')[0]}s to tap` : null);
+      const why2 = why || (sacrifice && sacrifice.length < (ab.def.sacrificeN || 1) ? (ab.def.counterFrom ? `no ${ab.def.counterFrom} counter to remove` : ab.def.bounceCost ? 'nothing to return' : 'nothing to sacrifice') : null) || (hand && !hand.length ? 'no card to discard' : null) || (ab.def.discardMvTarget && !sameMvPair(game, pid) ? 'no spell with the mana value of a card in your hand' : null) || (crew && crewPower(game, crew) < (ab.def.crew || 0) ? `not enough power to crew ${ab.def.crew}` : null) || (ab.def.station && !crew.length ? 'no other untapped creature to tap' : null) || (ab.def.tapCost && tapCandidates(game, pid, o, ab.def).length < ab.def.tapCost.n ? `not enough untapped ${ab.def.tapCost.filter.split('.')[0]}s to tap` : null);
       if (ab.def.loyaltyX) maxX = o.counters?.loyalty || 0;
-      return { index: ab.index, text: ab.text, cost: ab.def.cost, ...((cost.x || ab.def.loyaltyX) && { hasX: true, maxX }), ...(benders?.length && { waterbend: benders }), ...(ab.def.loyalty != null && { loyalty: ab.def.loyaltyX ? '−X' : ab.def.loyalty }), ...(ab.def.manual && { manual: true }), ok: !why2 && !!pay && (!targets || canTarget(game, src, ab.def, pid)), why: why2, targets, upTo: ab.def.upTo ?? null, ...(targets && { aim: { min: targetCount(ab.def)[0], max: Math.min(99, targetCount(ab.def)[1]), ...(xTargets(ab.def) && { x: ab.def.count === 'X' ? 'exactly' : 'upTo' }), ...(ab.def.sameOwner && { sameOwner: true }) } }), ...(ab.def.lifeCost != null && { life: lifeCostOf(game, p, ab.def) }), ...(ab.def.removeCounters && { removeCounters: ab.def.removeCounters }), ...(ab.def.from && { from: ab.def.from }), ...(ab.def.speed && { speed: ab.def.speed }), ...(sacrifice && { sacrifice, ...(ab.def.sacrificeN > 1 && { sacrificeN: ab.def.sacrificeN }), ...(ab.def.bounceCost && { bounce: true }) }), ...(hand && { discard: hand }), ...(tapWith && { tapWith: { n: ab.def.tapCost.n, options: tapWith } }),
+      return { index: ab.index, text: ab.text, cost: ab.def.cost, ...((cost.x || ab.def.loyaltyX) && { hasX: true, maxX }), ...(benders?.length && { waterbend: benders }), ...(ab.def.loyalty != null && { loyalty: ab.def.loyaltyX ? '−X' : ab.def.loyalty }), ...(ab.def.manual && { manual: true }), ok: !why2 && !!pay && (!targets || canTarget(game, src, ab.def, pid)), why: why2, targets, upTo: ab.def.upTo ?? null, ...(targets && { aim: { min: targetCount(ab.def)[0], max: Math.min(99, targetCount(ab.def)[1]), ...(xTargets(ab.def) && { x: ab.def.count === 'X' ? 'exactly' : 'upTo' }), ...(ab.def.sameOwner && { sameOwner: true }) } }), ...(ab.def.lifeCost != null && { life: lifeCostOf(game, p, ab.def) }), ...(ab.def.removeCounters && { removeCounters: ab.def.removeCounters }), ...(ab.def.from && { from: ab.def.from }), ...(ab.def.speed && { speed: ab.def.speed }), ...(sacrifice && { sacrifice, ...(ab.def.sacrificeN > 1 && { sacrificeN: ab.def.sacrificeN }), ...(ab.def.bounceCost && { bounce: true }), ...(ab.def.counterFrom && { counterFrom: ab.def.counterFrom }) }), ...(ab.def.discardMvTarget && { sameMv: true }), ...(hand && { discard: hand }), ...(tapWith && { tapWith: { n: ab.def.tapCost.n, options: tapWith } }),
         ...(crew && { crew: { n: ab.def.crew || 0, ...(ab.def.station && { one: true }), creatures: crew.map((x) => ({ uid: x.uid, power: Math.max(0, characteristics(game, x).power || 0) })) } }) };
     });
   }

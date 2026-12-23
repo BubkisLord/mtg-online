@@ -649,6 +649,7 @@ function fodderPicker(st, pid) {
 const kick = (f) => ({
   ...(f?.kicker?.max > 0 && { kicked: f.kicker.multi ? f.kicker.max : true }),
   ...(f?.discard?.length && pickFrom && { discard: pickFrom(f.discard) }),
+  ...(f?.reveal?.length && { reveal: f.reveal[0] }),
   ...(f?.sacrifice && fodderFrom(f.sacrifice) && { sacrifice: fodderFrom(f.sacrifice) }),
   ...(f?.orMana && f.sacrificeMay && !f.orManaOk && fodderFrom(f.sacrificeMay) && { sacrifice: fodderFrom(f.sacrificeMay) }), // "or pay {3}": the mana when it can
   ...(f?.hasX && !f.xLife && f.maxX > 0 && !(f?.kicker?.max > 0) && !f.needsHelp && { x: f.maxX }), // X spells: as big as it can pay
@@ -786,7 +787,7 @@ function tokenPlay(st, pid, me, opp, hand, when) {
     const o = st.objects[uid];
     if (!o) continue;
     for (const ab of list) {
-      if (!ab.ok || ab.loyalty != null || ab.crew || ab.tapWith || ab.hasX) continue;
+      if (!ab.ok || ab.loyalty != null || ab.crew || ab.tapWith || ab.hasX || ab.sameMv || ab.counterFrom) continue; // sameMv: Kozilek
       // which costs it pays: a sacrifice, life (keeping 8 to spare), counters off the permanent, the card
       // exiled from its graveyard (encore, embalm, eternalize), or a spare land cycled from hand
       const fromYard = o.zone === 'graveyard' && ab.from === 'graveyard';

@@ -1,6 +1,7 @@
 // Effects for planeswalkers (and the double-faced creatures that become them), merged into EFFECTS
 // (effects.js). Each is { name(game, ctx, value, eff) }: a string for the log, null for nothing, or
 // { wait } to ask a player and be called again with ctx.answer.
+import { untapOne } from './triggers.js';
 import { moveObject, zoneList, drawCards, shuffleLibrary } from './zones.js';
 import { characteristics, scriptOf } from './layers.js';
 import { noteBend } from './effects-bend.js';
@@ -252,7 +253,7 @@ export const PW_EFFECTS = {
     if (!list.length) return null;
     const pick = list.length <= spec.n ? list : ctx.answer ? ctx.answer.filter((u) => list.includes(u)).slice(0, spec.n) : null;
     if (!pick) return { wait: { pid: ctx.controller, kind: 'resolve', prompt: `${ctx.name || 'Untap'}: untap up to ${spec.n}`, options: opts(game, list), min: 0, max: spec.n } };
-    for (const u of pick) game.objects.get(u).tapped = false;
+    for (const u of pick) untapOne(game, game.objects.get(u));
     return pick.length ? `untapped ${pick.map((u) => game.cardName(game.objects.get(u))).join(', ')}` : null;
   },
   // "Add {R} for each Mountain you control." { addManaEach: { color: 'R', n } } (n: a count)
@@ -289,7 +290,7 @@ export const PW_EFFECTS = {
     const o = objOf(game, ctx.targets?.[0]);
     if (!o || o.zone !== 'battlefield') return null;
     EFFECTS.gainControl(game, ctx, 'eot', { to: 'target' });
-    o.tapped = false;
+    untapOne(game, o);
     EFFECTS.grantKeyword(game, ctx, 'haste', { to: 'target' });
     const small = manaValueOf(game, o) <= maxMv;
     if (small) (game.delayed ||= []).push({ step: 'end', afterTurn: -1, controller: ctx.controller, card: null, do: [{ sacrificeUid: o.uid }], text: `${ctx.name}: sacrifice ${game.cardName(o)}` });
