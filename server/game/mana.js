@@ -176,6 +176,9 @@ export function timingProblem(game, pid, card, f) {
 // (any one alternative, all its words on the spell's type line); null when it isn't one we read.
 const TYPE_WORD = /^(artifact|creature|enchantment|instant|sorcery|planeswalker|legendary|[A-Z][a-z]+)$/;
 export function spendOnly(extra) {
+  // "…only to foretell a card from your hand or cast an instant or sorcery spell" (Karfell Harbinger): foretell too
+  const fore = /^Spend this mana only to foretell a card from your hand or (cast .+)$/.exec(String(extra || '').trim());
+  if (fore) { const o = spendOnly(`Spend this mana only to ${fore[1]}`); return o && { ...o, foretell: true }; }
   const m = /^Spend this mana only to cast (?:an? )?(.+?) spells?( of the chosen type)?(?: or (?:to )?activate .+?)?\.?(?: Activate only if you control \w+ or more lands\.?)?$/.exec(String(extra || '').trim());
   if (!m) return null;
   if (/^colorless(?: [A-Z][a-z]+)?$/.test(m[1])) return { alts: [m[1].split(' ').slice(1)], chosen: false, colorless: true, ...(/ to activate an ability\.?$/.test(extra) && { abilities: true }) }; // Shrine of the Forsaken Gods, Eldrazi Temple
@@ -186,6 +189,7 @@ export function spendOnly(extra) {
 // Can mana with this restriction pay for that spell? (type: the face's type line; changeling: every creature type)
 export function spendOk(only, spell, chosenType = null) {
   if (!only) return true;
+  if (spell?.foretell) return !!only.foretell; // paying to foretell a card (triggers.js)
   if (!spell) return !!only.abilities; // abilities: "or to activate an ability" (Sage of the Unknowable)
   const has = (w) => new RegExp(`\\b${w}\\b`).test(spell.type) || (spell.changeling && /\bCreature\b/.test(spell.type) && !/^(Creature|Artifact|Enchantment|Instant|Sorcery|Planeswalker|Legendary|Land)$/.test(w));
   if (only.colorless && !spell.colorless) return false;
@@ -676,10 +680,10 @@ function reduced(game, o, cost, face = 0, targets = null) {
   const type = castFaces(game.card(o.card))[face]?.type || '';
   // Affinity for artifacts: {1} less for each artifact you control
   // (and "Affinity for Foods": {1} less for each Food)
-  const aff = /Affinity for ([A-Z]?[a-z]+?)s\b/.exec(castFaces(game.card(o.card))[face]?.text || game.card(o.card)?.text || '');
+  const aff = /Affinity for (?:snow (land)|([A-Z]?[a-z]+?))s\b/.exec(castFaces(game.card(o.card))[face]?.text || game.card(o.card)?.text || ''); // "snow lands" (Icebreaker Kraken)
   if (aff && (castFaces(game.card(o.card))[face]?.keywords || game.card(o.card)?.keywords || []).some((k) => /^affinity/i.test(k))) {
-    const t = aff[1][0].toUpperCase() + aff[1].slice(1);
-    n += game.zones.battlefield.filter((u) => { const x = game.objects.get(u); return x.controller === (o.controller ?? o.owner) && (t === 'Token' ? !!x.token : new RegExp(`\\b${t}\\b`).test(characteristics(game, x).type)); }).length; // "Affinity for tokens" (Junk Winder)
+    const t = aff[1] ? 'Land' : aff[2][0].toUpperCase() + aff[2].slice(1);
+    n += game.zones.battlefield.filter((u) => { const x = game.objects.get(u); return x.controller === (o.controller ?? o.owner) && (t === 'Token' ? !!x.token : new RegExp(`\\b${t}\\b`).test(characteristics(game, x).type)) && (!aff[1] || /\bSnow\b/.test(characteristics(game, x).type)); }).length; // "Affinity for tokens" (Junk Winder)
   }
   // (an emblem's too: Saheeli, Filigree Master's "Artifact spells you cast cost {1} less to cast")
   const emblemStatics = (game.playerById(me)?.lost ? [] : game.playerById(me)?.emblems || []).flatMap((e) => e.static || []);
@@ -913,11 +917,16 @@ export function altCostsFor(game, pid, card, o = null) {
   if (['hand', 'command'].includes(o?.zone) && !/^(?:Basic )?(?:Snow )?(?:Legendary )?Land\b/.test(card.type || '') && staticsOf(game, pid).some((s) => s.payFiveColors)) out.push({ alt: 'Fist of Suns', cost: '{W}{U}{B}{R}{G}', from: 'hand', ok: true });
   const instead = o && o.zone === 'hand' ? scriptOf(game, o)?.payInstead : null;
   if (instead) out.push({ alt: 'its other cost', cost: instead, from: 'hand', ok: true });
+  // "You may exile two green cards from your hand rather than pay this spell's mana cost." (Allosaurus Rider): { exileInstead }
+  const pitch = o && o.zone === 'hand' ? scriptOf(game, o)?.exileInstead : null;
+  if (pitch) out.push({ alt: `exile ${pitch.label}`, cost: '{0}', from: 'hand', ok: pitchCards(game, pid, pitch, o.uid).length >= pitch.n, exileFromHand: pitch });
   // Aftermath (a split card): its second half is cast only from your graveyard, then exiled
   if ((card.keywords || []).some((w) => /^aftermath$/i.test(w)) && card.faces?.[1]) out.push({ alt: 'aftermath', cost: card.faces[1].cost, from: 'graveyard', ok: true, face: 1 });
   return out;
 }
 
+// The cards in hand that can be exiled to pay an exileInstead cost (any other card of that colour)
+export const pitchCards = (game, pid, pitch, not) => (game.zones.byPlayer[pid]?.hand || []).filter((u) => u !== not && (game.card(game.objects.get(u)?.card)?.colors || []).includes(pitch.color));
 // For the client: which of my cards in hand and the command zone can be cast now, per face.
 // ok: the mana is there; now: the timing allows it (late: why not). { uid: [{ face, name, cost, ok, now, late, maxX, land }] }
 export function castableFor(game, pid) {

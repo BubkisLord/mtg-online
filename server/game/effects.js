@@ -37,6 +37,7 @@ import { MORE_EFFECTS } from './effects-more.js';
 import { BEND_EFFECTS, noteBend, payWaterbend } from './effects-bend.js';
 import { preconEffects, auraHome } from './effects-precon.js';
 import { precon2Effects, tokenSwap } from './effects-precon2.js';
+import { laneCEffects } from './effects-lanec.js';
 import { TRIGGER_EFFECTS, setEffects } from './effects-triggers.js';
 import { KEYWORD_EFFECTS } from './effects-keywords.js';
 
@@ -477,7 +478,7 @@ export const EFFECTS = {
   counter(game, ctx, _v, eff) {
     const out = [];
     // `to: 'eventSpell'`: the spell a cast trigger is about (Jace, Unraveler of Secrets' emblem)
-    for (const uid of eff?.to === 'eventSpell' ? [ctx.event?.uid].filter(Boolean) : ctx.targets) {
+    for (const uid of eff?.to === 'eventSpell' ? [ctx.event?.uid].filter(Boolean) : _v === 'target1' || _v === 'target2' ? who(game, ctx, _v) : ctx.targets) { // target1/2: a two-target part (Sokka's Haiku)
       const t = game.objects.get(uid);
       if (!t || t.zone !== 'stack') continue;
       const name = t.faceDown ? 'a face-down spell' : game.cardName(t);
@@ -2821,6 +2822,7 @@ Object.assign(EFFECTS, MORE_EFFECTS); // the words of cards/drafter-more.js
 Object.assign(EFFECTS, BEND_EFFECTS); // bending, and the cards around it (effects-bend.js)
 Object.assign(EFFECTS, preconEffects()); // Scrappy Survivors, Eldrazi Unbound, Klingon Fury (effects-precon.js)
 Object.assign(EFFECTS, precon2Effects()); // Planar Portal, Deep Clue Sea, Draconic Domination (effects-precon2.js)
+Object.assign(EFFECTS, laneCEffects()); // one-off deck cards (effects-lanec.js)
 Object.assign(EFFECTS, DECK2_EFFECTS); // … and the ready-made decks (effects-decks2.js)
 Object.assign(EFFECTS, TRIGGER_EFFECTS); setEffects(EFFECTS); // triggered abilities, lane B (effects-triggers.js)
 Object.assign(EFFECTS, abilityEffects(EFFECTS)); // lane C effects (abilities.js)

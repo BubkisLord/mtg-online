@@ -32,6 +32,7 @@ export function abilityIf(game, c, ctx) {
   if (c.not) return !checkIf(game, c.not, ctx);
   { const b = bendIf(game, c, ctx); if (b !== undefined) return b; } // effects-bend.js
   { const b = preconIf(game, c, ctx); if (b !== undefined) return b; } // effects-precon.js
+  if (c.selfFlag) { const o = game.objects.get(ctx.source); return !!o && o.zone === 'battlefield' && !!o[c.selfFlag]; } // an ability it gained (Ascendant Spirit: effects-lanec.js)
   if (c.selfIs) { const o = game.objects.get(ctx.source); return !!o && o.zone === 'battlefield' && matches(game, `permanent.${c.selfIs}`, o, { controller: me, source: o.uid }); }
   if (c.yourLifeAtMost != null) return (game.playerById(me)?.life ?? 0) <= c.yourLifeAtMost;
   if (c.lifeAboveStart != null) return (game.playerById(me)?.life ?? 0) >= (game.mode?.life ?? 20) + c.lifeAboveStart;

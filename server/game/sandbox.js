@@ -8,7 +8,7 @@ import { ZONES, isHiddenZone, zoneList, newObject, moveObject, drawCards, shuffl
 import { afterBlocks, nextStep, endTurn, playerLeaves, isAway, AWAY_MS, untapPermanents, discardToHandSize } from './turns.js';
 import { maybeBeginPlay } from './mulligan.js';
 import { COMBAT } from './combat.js';
-import { playableFromExile, creatureCardsIn, spendCounter, castFaces, isLandType, landFaceOf, isPermanentType, paymentFor, applyPayment, costText, manaSources, timingProblem, sorceryProblem, landProblem, landPlayFrom, altCostsFor, painOf, kickerOf, kickedCost, helpAvailable, helpFrom, reboundNow, freeFromExile, castFromTopBy, castsOf, countCommanderCast } from './mana.js';
+import { playableFromExile, creatureCardsIn, spendCounter, castFaces, isLandType, landFaceOf, isPermanentType, paymentFor, applyPayment, costText, manaSources, timingProblem, sorceryProblem, landProblem, landPlayFrom, altCostsFor, painOf, kickerOf, kickedCost, helpAvailable, helpFrom, reboundNow, freeFromExile, castFromTopBy, castsOf, countCommanderCast, pitchCards } from './mana.js';
 import { record, ask, noteCrime } from './triggers.js';
 import { noteBend } from './effects-bend.js';
 import { revealable } from './effects-precon.js';
@@ -19,6 +19,7 @@ import { normCounterKind } from '../../public/counters.js';
 import { handActions } from '../cards/hand-actions.js';
 import { scriptInfo } from '../cards/status.js';
 import { characteristics, isCreature, typeLineOf } from './layers.js';
+const ATTENDANT = /If that mana is spent to cast a non-Human creature spell, that creature enters with an additional \+1\/\+1 counter on it\./; // Animal Attendant
 import { rand } from './util.js';
 import { startCascade, cascadeCount } from './cascade.js';
 import { startDemonstrate, hasDemonstrate, copyFor, retarget } from './demonstrate.js';
@@ -309,7 +310,7 @@ export const SANDBOX = {
     }
     // "reveal a colorless creature card from your hand" (Titan's Presence): { additional: { reveal: { … } } }, the card named (a.reveal)
     let revealed = null;
-    if (script?.additional?.reveal) {
+    if (script?.additional?.reveal && (a.reveal != null || !script.additional.reveal.orMana)) { // orMana: or pay that much more (below)
       const d = a.reveal != null ? game.objects.get(a.reveal) : null;
       if (!d || !revealable(game, p.id, script.additional.reveal, o.uid).includes(d.uid)) throw new GameError(`Choose ${script.additional.reveal.label} in your hand to reveal for ${name}`);
       revealed = { name: game.cardName(d), mv: manaValueOf(game, d), power: Math.max(0, parseInt(game.card(d.card)?.pt?.[0], 10) || 0) };
@@ -385,13 +386,14 @@ export const SANDBOX = {
     }
     let paid = 'its cost is unknown, so nothing was paid';
     // the permanents whose mana paid for it: tapped now, or tapped this step for mana now spent from the pool
-    let snowSpent = 0, spentFrom = [], colorsSpent = 0, colorsPaid = null, manaSpent = 0, treasureSpent = false, treasureCount = 0, opalSpent = false, phyLife = 0;
+    let snowSpent = 0, spentFrom = [], colorsSpent = 0, colorsPaid = null, manaSpent = 0, treasureSpent = false, treasureCount = 0, opalSpent = false, attendantSpent = 0, phyLife = 0;
     let reminders = [];
     if (card) {
       let costStr = rebound ? '{0}' : o.zone === 'exile' && o.playableBy?.cost && !alt && playableFromExile(game, o, p.id) ? o.playableBy.cost : kicked ? kickedCost(alt?.cost ?? f?.cost, kicker, kicked) : alt?.cost ?? null;
       if (esc?.mana) costStr = `${costStr ?? f?.cost ?? ''}${esc.mana.repeat(esc.times)}`;
       if (flashExtra) costStr = `${costStr ?? f?.cost ?? ''}${flashExtra}`;
       if (script?.additional?.discardOrMana && a.discard == null) costStr = `${costStr ?? f?.cost ?? ''}${script.additional.discardOrMana}`; // "discard a card or pay {5}" (Lightning Axe): the mana, when no card was named
+      if (script?.additional?.reveal?.orMana && a.reveal == null) costStr = `${costStr ?? f?.cost ?? ''}${script.additional.reveal.orMana}`; // "reveal an Elf card from your hand or pay {3}"
       if (script?.additional?.sacrificeOrMana && a.sacrifice == null) costStr = `${costStr ?? f?.cost ?? ''}${script.additional.sacrificeOrMana.mana}`;
       const { cost, payment, tax } = paymentFor(game, p, o, { face, x, pay: a.pay ?? null, cost: costStr, help, targets: targets || [] });
       const price = costText(cost, x, tax);
@@ -428,6 +430,7 @@ export const SANDBOX = {
       // "X is the amount of mana spent to cast it" (Prossh): every pip, X and tax, less what life paid (Phyrexian)
       // "if mana from a Treasure was spent to cast it": a Treasure sacrificed to pay, or Treasure mana made this step in the pool
       opalSpent = payment.tap.some((t) => t.commanderCounters); // Opal Palace's mana spent on it
+      attendantSpent = payment.tap.filter((t) => ATTENDANT.test(game.card(game.objects.get(t.uid)?.card)?.text || '')).length; // Animal Attendant's mana
       snowSpent = payment.tap.filter((t) => /\bSnow\b/.test(characteristics(game, game.objects.get(t.uid) || {}).type || '')).reduce((n, t) => n + (t.made?.length || 1), 0); // "If {S} was spent to cast this spell" (Berg Strider)
       treasureSpent = payment.tap.some((t) => t.sacrifice) || (Object.keys(payment.fromPool).length > 0 && p.treasureManaAt === `${game.turn?.number}:${game.turn?.step}`);
       treasureCount = payment.tap.filter((t) => t.sacrifice).reduce((n, t) => n + (t.made?.length || 1), 0) || (treasureSpent ? 1 : 0); // how much (Kalain, Reclusive Painter)
@@ -456,6 +459,12 @@ export const SANDBOX = {
       moveObject(game, d, 'graveyard', { by: p.id, quiet: true });
       record(game, { type: 'discards', pid: p.id, n: 1 });
       game.emit('discard', { uid: d.uid, text: `${p.name} discarded ${game.cardName(d)} to escalate ${name}.` }, { by: p.id });
+    }
+    if (alt?.exileFromHand) { // Allosaurus Rider: the cards named (a.exileHand), else the cheapest ones of that colour
+      const can = pitchCards(game, p.id, alt.exileFromHand, o.uid);
+      const named = [].concat(a.exileHand ?? []).filter((u) => can.includes(u));
+      const pick = [...new Set([...named, ...can.sort((x, y) => manaValueOf(game, game.objects.get(x)) - manaValueOf(game, game.objects.get(y)))])].slice(0, alt.exileFromHand.n);
+      for (const u of pick) { const d = game.objects.get(u); moveObject(game, d, 'exile', { by: p.id, quiet: true }); game.emit('exile', { uid: d.uid, text: `${p.name} exiled ${game.cardName(d)} from their hand to cast ${name}.` }, { by: p.id }); }
     }
     if (discarded) {
       moveObject(game, discarded, 'graveyard', { by: p.id, quiet: true });
@@ -571,6 +580,8 @@ export const SANDBOX = {
     }
     // Opal Palace: "it enters with a number of additional +1/+1 counters on it equal to the number of times it's been cast from the command zone this game"
     if (opalSpent && obj?.isCommander && castsOf(game, obj)) obj.opalCounters = castsOf(game, obj);
+    // Animal Attendant: "If that mana is spent to cast a non-Human creature spell, that creature enters with an additional +1/+1 counter on it."
+    if (attendantSpent && obj && characteristics(game, obj).creature && !/\bHuman\b/.test(characteristics(game, obj).type || '')) obj.opalCounters = (obj.opalCounters || 0) + attendantSpent;
   },
 
   // Tapping your own land (or another mana source, with `mana`) adds its mana to your pool; `mana`

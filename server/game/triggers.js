@@ -1258,7 +1258,7 @@ export function activate(game, p, a) {
   // "Sacrifice X Treasures" (Grim Hireling), "Sacrifice X Clues" (Lonis): X (a.x) of them, tapped ones first; they can't also pay the mana
   const xFodder = ab.def.sacrificeXCost ? xFodderOf(game, p.id, o, ab.def).slice(0, Math.max(0, Math.floor(Number(a.x) || 0))) : [];
   const cost = abilityManaCost(game, o, ab.def, targets);
-  const sources = sourcesFor(game, pickSources(game, p.id, a.pay ?? null), null).filter((s) => !(c.tap && s.uid === o.uid) && !xFodder.includes(s.uid));
+  const sources = sourcesFor(game, pickSources(game, p.id, a.pay ?? null), ab.def.foretell ? { foretell: true } : null).filter((s) => !(c.tap && s.uid === o.uid) && !xFodder.includes(s.uid));
   // {X}: the value chosen (a.x)
   const x = cost.x ? Math.max(ab.def.minX || 0, Math.min(99, Math.floor(Number(a.x) || 0))) : 0;
   // "−X": X loyalty counters, at most as many as it has
@@ -1372,7 +1372,7 @@ export function abilitiesFor(game, pid) {
       const src = { uid: null, sourceUid: o.uid, controller: pid };
       const targets = ab.def.target ? legalTargets(game, src, ab.def, pid) : null;
       const cost = abilityManaCost(game, o, ab.def, null);
-      const paySources = sourcesFor(game, manaSources(game, pid), null).filter((s) => s.uid !== o.uid || !parseAbilityCost(ab.def.cost).tap);
+      const paySources = sourcesFor(game, manaSources(game, pid), ab.def.foretell ? { foretell: true } : null).filter((s) => s.uid !== o.uid || !parseAbilityCost(ab.def.cost).tap);
       const xFodder = ab.def.sacrificeXCost ? xFodderOf(game, pid, o, ab.def) : null; // "Sacrifice X Treasures"
       const without = (x) => (xFodder ? paySources.filter((s) => !xFodder.slice(0, x).includes(s.uid)) : paySources);
       const benders = ab.def.waterbend ? waterbenders(game, pid, parseAbilityCost(ab.def.cost).tap ? o.uid : null) : null;

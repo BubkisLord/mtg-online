@@ -75,6 +75,8 @@ function clientObj(game, o, pid) {
     out.live = { power: c.power, toughness: c.toughness, keywords: [...c.keywords], type: c.type, creature: !!c.creature }; // type: a planeswalker that became a Dragon
     if (c.creature && o.controller === pid && game.combat && cantAttack(game, o)) out.live.attackBlocked = true; // a rule the bot can't read from keywords (Gadrak's "can't attack unless")
     // "can't attack unless defending player controls an Island": the players it may attack, when that isn't everyone
+    // "This creature can't attack its owner." (Elrond of the White Council's vote): everyone else
+    else if (c.creature && o.controller === pid && game.combat && o.cantAttackOwner && o.owner !== pid) out.live.attackOnly = game.players.filter((p) => !p.lost && p.id !== pid && p.id !== o.owner).map((p) => p.id);
     else if (c.creature && o.controller === pid && game.combat && scriptOf(game, o)?.attackUnlessDefender) out.live.attackOnly = game.players.filter((p) => !p.lost && p.id !== pid && !cantAttack(game, o, p.id)).map((p) => p.id);
     const fx = explainEffects(game, o); // what is changing it, and why (shown on the card and in its preview)
     if (fx.length) out.effects = fx;
@@ -129,7 +131,14 @@ function castInfo(game, me) {
         f.orManaOk = !!f.ok && !!paymentFor(game, game.playerById(me), o, { face: f.face, cost: `${f.free ? '' : castFaces(game.card(o.card))[f.face]?.cost || ''}${f.orMana}` }).payment; // whether the mana way can be paid
         if (!f.sacrificeMay.length && !f.orManaOk && !f.alts?.some((x) => x.ok)) f.ok = false;
       }
-      if (add?.reveal) { f.reveal = revealable(game, me, add.reveal, uid); if (!f.reveal.length) f.ok = false; }
+      if (add?.reveal) {
+        f.reveal = revealable(game, me, add.reveal, uid);
+        if (add.reveal.orMana) { // "reveal an Elf card from your hand or pay {3}"
+          f.orMana = add.reveal.orMana;
+          f.orManaOk = !!f.ok && !!paymentFor(game, game.playerById(me), o, { face: f.face, cost: `${f.free ? '' : castFaces(game.card(o.card))[f.face]?.cost || ''}${f.orMana}` }).payment;
+          if (!f.reveal.length && !f.orManaOk) f.ok = false;
+        } else if (!f.reveal.length) f.ok = false;
+      }
       if (add?.exileCreatureCard) { f.exileCard = creatureCardsIn(game, me, uid); if (!f.exileCard.length) f.ok = false; }
       if (add?.discardRandom && !zoneList(game, 'hand', me).some((u) => u !== uid)) f.ok = false;
       if (add?.sacrifice) f.sacrifice = game.zones.battlefield.filter((u) => matches(game, add.sacrifice, game.objects.get(u), { controller: me, source: uid }));
