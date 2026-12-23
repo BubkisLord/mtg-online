@@ -49,7 +49,7 @@ export function canSee(game, obj, pid) {
   if (obj.zone === 'hand') return pid === obj.owner || handOpenTo(game, obj.owner, pid);
   // a library is hidden, except a top card revealed by a static (Oracle of Mul Daya, Courser of Kruphix)
   if (obj.zone === 'library') return game.zones.byPlayer[obj.owner]?.library[0] === obj.uid && (revealsTop(game, obj.owner) || (pid === obj.owner && seesTop(game, pid)));
-  if (obj.faceDown) return pid != null && (pid === obj.owner || pid === obj.controller);
+  if (obj.faceDown) return pid != null && !obj.hiddenFromOwner && (pid === obj.owner || pid === obj.controller); // hiddenFromOwner: Gonti's card, seen by who may cast it (revealedTo)
   return true;
 }
 // "Your opponents play with their hands revealed" (Inzerva, Master of Insights' emblem): an emblem static of the viewer's
@@ -100,6 +100,8 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
   if (to === 'graveyard' && !old.token && game.card(old.card) && scriptOf(game, { ...old, zone: from })?.shuffleIntoLibrary) { to = 'library'; shuffleBack = true; }
   // "If ~ would be put into a graveyard from anywhere, exile it instead." (the back faces of disturb cards)
   if (to === 'graveyard' && !old.token && game.card(old.card) && scriptOf(game, { ...old, zone: from })?.exileFromAnywhere) to = 'exile';
+  // "If a Warlock you control would die, exile it instead." (Lorcan): { yoursDieExiled: 'Warlock' }
+  if (from === 'battlefield' && to === 'graveyard' && !old.ability && allStatics(game).some((s) => s.yoursDieExiled && s.controller === old.controller && characteristics(game, old).creature && new RegExp(`\\b${s.yoursDieExiled}\\b`).test(characteristics(game, old).type))) to = 'exile';
   // Unearth: "If it would leave the battlefield, exile it instead of putting it anywhere else."
   if (from === 'battlefield' && to !== 'exile' && old.unearthed) to = 'exile';
   // "If a nontoken creature an opponent owns would die or a creature card not on the battlefield would be put into an opponent's
@@ -108,6 +110,7 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
   // "If a creature an opponent controls would die, exile it instead" (Garruk, Veiled Butcher): { oppCreaturesExiled: true }
   if (from === 'battlefield' && to === 'graveyard' && !old.ability && allStatics(game).some((s) => s.oppCreaturesExiled && s.controller !== old.controller) && characteristics(game, old).creature) to = 'exile';
   // What it was, for triggers ("when this dies") and morbid: read before it leaves.
+  if (from === 'battlefield' && to === 'graveyard' && game.turn) game.turn.permanentsDied = (game.turn.permanentsDied || 0) + 1; // gravestorm
   const was = (from === 'battlefield' || to === 'battlefield') && !old.ability ? characteristics(game, old) : null;
   if (old.ability) { removeObject(game, old); return { obj: null, old }; } // an ability leaving the stack just ends
   const visibleBefore = { public: canSee(game, old, null), seers: seersOf(game, old) };
@@ -129,6 +132,7 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
     if (old.isCommander && !old.token && ['graveyard', 'exile', 'hand', 'library'].includes(to) && from !== to && from !== 'command' && !(isHiddenZone(from) && isHiddenZone(to))) (game.cmdMoved ||= []).push(obj.uid);
     if (to === 'battlefield') obj.enteredTurn = game.turn?.number ?? 0; // "if this land entered this turn" (mana.js)
     if (to === 'battlefield' && from === 'stack' && old.kicked) obj.kicked = old.kicked; // "if it was kicked"
+    if (to === 'battlefield' && from === 'stack' && old.dragonShown) obj.dragonShown = true; // Orator of Ojutai
     if (to === 'battlefield' && from === 'stack' && old.castFrom) obj.castFrom = old.castFrom; // "if you cast it (from your hand)"
     if (to === 'battlefield' && from === 'stack' && old.bestowed && enterBestowed(old)) obj.bestowed = true;
     if (to === 'battlefield' && from === 'stack' && old.snowSpent) obj.snowSpent = old.snowSpent; // "If {S} was spent to cast it"
@@ -439,6 +443,9 @@ export function drawCards(game, pid, n, { by = pid, quiet = false, source = null
   const drawn = [];
   // "Each opponent can't draw more than one card each turn" (Narset, Parter of Veils)
   const cap = allStatics(game).filter((s) => s.opponentsDrawMax != null && s.controller !== pid).reduce((m, s) => Math.min(m, s.opponentsDrawMax), Infinity);
+  // "If you would draw a card except the first one you draw in each of your draw steps, draw two cards instead." (Teferi's Ageless Insight)
+  const twice = 2 ** allStatics(game).filter((s) => s.doubleDraws && s.controller === pid).length - 1;
+  let extra = 0;
   for (let i = 0; i < n; i++) {
     if (cap !== Infinity && (game.turn?.drawn?.[pid] || 0) >= cap) break;
     // "If you would draw a card while your library has no cards in it, you win the game instead." (Jace, Wielder of Mysteries)
@@ -459,6 +466,7 @@ export function drawCards(game, pid, n, { by = pid, quiet = false, source = null
     const thief = allStatics(game).find((s) => s.stealDraws && s.controller !== pid);
     const firstInDrawStep = game.turn?.step === 'draw' && game.turn.active === pid && !game.turn.drawStepDrew?.[pid];
     if (game.turn?.step === 'draw' && game.turn.active === pid) (game.turn.drawStepDrew ||= {})[pid] = true;
+    if (extra > 0) extra--; else if (twice && !firstInDrawStep) { extra = twice; n += twice; }
     if (thief && !firstInDrawStep && !game.playerById(thief.controller)?.lost) { drawCards(game, thief.controller, 1, { by, quiet, source: { source: thief.source } }); continue; }
     // "If you would draw a card, exile the top card of your library face down instead." (Asmodeus the Archfiend)
     const contract = allStatics(game).find((s) => s.drawsExiled && s.controller === pid);

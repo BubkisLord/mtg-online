@@ -11,6 +11,7 @@ import { legalTargets, targetCount, targetName } from './targets.js';
 import { protectedFrom } from './protection.js';
 import { putCounters } from './counters.js';
 import { shuffle, rand } from './util.js';
+import { precon2Count, precon2If, precon2Word } from './effects-precon2.js';
 
 const picks = (ctx) => [...new Set([].concat(ctx.answer ?? []))];
 const opt = (game, u, more = '') => ({ value: u, label: `${game.cardName(game.objects.get(u))}${more}`, card: game.objects.get(u).card });
@@ -41,7 +42,7 @@ export function preconCount(game, name, ctx) {
   if (name === 'otherAttachments') return Math.max(0, attachments(game, ctx.event?.uid ?? ctx.source).length - 1);
   // "the greatest toughness among other creatures you control" (its source may have been sacrificed to pay for it)
   if (name === 'greatestOtherToughness') return Math.max(0, ...field(game).filter((o) => o.controller === me && o.uid !== ctx.source && isIt(game, o, 'Creature')).map((o) => characteristics(game, o).toughness || 0));
-  return undefined;
+  return precon2Count(game, name, ctx);
 }
 // Conditions ({ ability: { … } }); undefined when it isn't one of these
 export function preconIf(game, c, ctx) {
@@ -52,7 +53,7 @@ export function preconIf(game, c, ctx) {
   if (c.hostEquipment) { const host = game.objects.get(ctx.source)?.attachedTo; return !!host && field(game).filter((x) => x.attachedTo === host && isIt(game, x, 'Equipment')).length >= c.hostEquipment; }
   if (c.handUnder) return zoneList(game, 'hand', ctx.controller).length < c.handUnder; // "if you have fewer than seven cards in hand"
   if (c.colorlessSpent) return (game.objects.get(ctx.stackUid)?.colorsPaid?.C || 0) >= c.colorlessSpent; // Adamant, with {C}
-  return undefined;
+  return precon2If(game, c, ctx);
 }
 // Filter words; null when it isn't one of these
 export function preconWord(game, q, o, ctx) {
@@ -63,7 +64,7 @@ export function preconWord(game, q, o, ctx) {
   if (q === 'fromColorless') { const s = game.objects.get(o.ability?.source); return s && s.zone === 'battlefield' ? !(characteristics(game, s).colors || []).length : !!o.card && colorlessCard(game, o); }
   const has = /^has-(\w+)$/.exec(q);
   if (has) return (o.counters?.[has[1]] || 0) > 0;
-  return null;
+  return precon2Word(game, q, o, ctx);
 }
 // More events a trigger can watch
 export function preconTriggers(game, ev, { each, out }) {
@@ -444,6 +445,8 @@ export function preconEffects() { return {
     for (const p of living(game)) drawCards(game, p.id, 1, { by: null, source: ctx });
     const self = game.objects.get(ctx.source);
     if (how === 'counters' && nonland && self?.zone === 'battlefield') out.push(`${putCounters(game, self, '+1/+1', nonland, ctx.controller)} +1/+1 counters on ${game.cardName(self)}`);
+    if (how === 'investigate' && nonland) out.push(EFFECTS.createToken(game, ctx, { kind: 'Clue', n: nonland }, {})); // Innocuous Researcher
+    if (how === 'mana' && nonland) out.push(EFFECTS.addMana(game, ctx, '{G}', { times: nonland }), EFFECTS.gainLife(game, ctx, nonland, { to: 'you' })); // Selvala
     if (how === 'damage' && mv) { const opps = living(game).filter((p) => p.id !== ctx.controller), t = opps[Math.floor(rand() * opps.length)]; if (t) out.push(EFFECTS.damage(game, { ...ctx, targets: [t.id] }, mv, { to: 'target' })); }
     return said(out);
   },

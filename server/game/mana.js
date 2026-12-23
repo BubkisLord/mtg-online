@@ -12,6 +12,7 @@ import { moveObject } from './zones.js';
 import { landsAllowed, landsFromSource, staticsOf, castFromTopStatics, lifeGained } from './statics.js';
 import { checkIf } from './triggers.js';
 import { creatureSpellsBarred } from './effects-precon.js';
+import { sharedOpen, eminenceOf } from './effects-precon2.js';
 
 export const COLORS = ['W', 'U', 'B', 'R', 'G', 'C'];
 const WUBRG = ['W', 'U', 'B', 'R', 'G'];
@@ -98,11 +99,12 @@ export function landProblem(game, pid) {
 // Worlds, 'libraryTop' with Oracle of Mul Daya). Returns the zone key, or null if this isn't a place
 // lands can be played from (exile, a library card that isn't on top, no permission).
 export function landPlayFrom(game, pid, o) {
+  // impulse draw (a card of anyone's: Fiend of the Shadows), an adventure; "you may cast spells from among them" is for spells only
+  if (o.zone === 'exile') return (!o.playableBy?.castOnly && playableFromExile(game, o, pid)) || onAdventure(game, o, pid) ? 'exile' : null;
   if (o.owner !== pid) return null;
   if (o.zone === 'hand') return 'hand';
   if (o.zone === 'graveyard') return landsFromSource(game, pid, 'graveyard') ? 'graveyard' : null;
   if (o.zone === 'library') return game.zones.byPlayer[pid].library[0] === o.uid && landsFromSource(game, pid, 'libraryTop') ? 'libraryTop' : null;
-  if (o.zone === 'exile') return playableFromExile(game, o, pid) || onAdventure(game, o, pid) ? 'exile' : null; // impulse draw, an adventure
   return null;
 }
 
@@ -424,7 +426,7 @@ export function manaSources(game, pid) {
   const out = [];
   // "Activated abilities of artifacts your opponents control can't be activated" (Karn, the Great Creator): mana abilities too
   let energy = game.playerById(pid)?.counters?.energy || 0;
-  const noAct = allStatics(game).some((s) => [].concat(s.grant || []).includes('noActivate'));
+  const noAct = allStatics(game).some((s) => [].concat(s.grant || []).includes('noActivate')) || game.zones.battlefield.some((u) => game.objects.get(u).temp?.keywords?.includes('noActivate')); // the second: Koma, this turn
   for (const uid of game.zones.battlefield) {
     const o = game.objects.get(uid);
     if (o.controller !== pid) continue;
@@ -681,7 +683,7 @@ function reduced(game, o, cost, face = 0, targets = null) {
   }
   // (an emblem's too: Saheeli, Filigree Master's "Artifact spells you cast cost {1} less to cast")
   const emblemStatics = (game.playerById(me)?.lost ? [] : game.playerById(me)?.emblems || []).flatMap((e) => e.static || []);
-  for (const st of [...staticsOf(game, o.controller ?? o.owner), ...emblemStatics]) {
+  for (const st of [...staticsOf(game, o.controller ?? o.owner), ...emblemStatics, ...eminenceOf(game, me, o)]) {
     if (!st.costLess || (!st.spells && !st.color && !st.notFromHand && !st.anySpell)) continue; // anySpell: "The next spell you cast" (Saheeli, the Gifted)
     if (st.if && !checkIf(game, st.if, { controller: st.controller ?? me, source: st.source })) continue;
     if (st.notFromHand && o.zone === 'hand') continue; // Sage of the Beyond: "Spells you cast from anywhere other than your hand"
@@ -732,6 +734,8 @@ function reduced(game, o, cost, face = 0, targets = null) {
   for (const st of allStatics(game)) if (st.taxAllSpells && taxed(st.taxAllSpells.spells)) more += st.taxAllSpells.n;
   // "Spells your opponents cast that target this creature cost {2} more to cast." (Icefall Regent)
   for (const st of allStatics(game)) if (st.taxTargetingSelf && st.controller !== me && targets?.includes(st.source)) more += st.taxTargetingSelf;
+  // Monastery Siege: "Spells your opponents cast that target you or a permanent you control cost {2} more to cast."
+  for (const st of allStatics(game)) if (st.taxTargetingYours && st.controller !== me && targets?.some((u) => u === st.controller || (game.objects.get(u)?.zone === 'battlefield' && game.objects.get(u).controller === st.controller))) more += st.taxTargetingYours;
   if (o.zone === 'exile' && o.playableBy?.more) more += o.playableBy.more; // "A spell cast this way costs {2} more to cast." (Elite Spellbinder)
   if (more) cost = { ...cost, generic: cost.generic + more };
   return n ? { ...cost, less: (cost.less || 0) + n } : cost; // taken off the generic part, X included
@@ -780,6 +784,7 @@ export function castHelpOf(card) {
 // pays {1}), my other graveyard cards (delve).
 export function helpAvailable(game, pid, o, { kicked = false } = {}) {
   const h = castHelpOf(game.card(o.card));
+  if (!h.improvise && !/\bArtifact\b/.test(game.card(o.card)?.type || '') && staticsOf(game, pid).some((s) => s.improviseNonartifact)) h.improvise = true; // Inspiring Statuary
   if (h.waterbend) return { waterbend: h.waterbend, creatures: !h.waterbend.may || kicked ? waterbenders(game, pid) : [], graveyard: [] };
   return {
     creatures: h.convoke || h.improvise ? game.zones.battlefield.filter((u) => { const x = game.objects.get(u); const c = characteristics(game, x); return x.controller === pid && !x.tapped && ((h.convoke && c.creature) || (h.improvise && /\bArtifact\b/.test(c.type))); }) : [],
@@ -904,6 +909,8 @@ export function altCostsFor(game, pid, card, o = null) {
   // "You may pay {1}{B} rather than pay this spell's mana cost." (Baleful Mastery, the Bringers): { payInstead }
   // "If you control a commander, you may cast this spell without paying its mana cost." (Flawless Maneuver and its cycle)
   if (o?.zone === 'hand' && /^If you control a commander, you may cast this spell without paying its mana cost\.$/m.test(text)) out.push({ alt: 'free', cost: '{0}', from: 'hand', ok: game.zones.battlefield.some((u) => { const x = game.objects.get(u); return x.isCommander && x.controller === pid; }) });
+  // "You may pay {W}{U}{B}{R}{G} rather than pay the mana cost for spells you cast." (Fist of Suns)
+  if (['hand', 'command'].includes(o?.zone) && !/^(?:Basic )?(?:Snow )?(?:Legendary )?Land\b/.test(card.type || '') && staticsOf(game, pid).some((s) => s.payFiveColors)) out.push({ alt: 'Fist of Suns', cost: '{W}{U}{B}{R}{G}', from: 'hand', ok: true });
   const instead = o && o.zone === 'hand' ? scriptOf(game, o)?.payInstead : null;
   if (instead) out.push({ alt: 'its other cost', cost: instead, from: 'hand', ok: true });
   // Aftermath (a split card): its second half is cast only from your graveyard, then exiled
@@ -980,7 +987,9 @@ export function castableFor(game, pid) {
       continue;
     }
     if (o.playableBy.free) { // Hideaway: free, during resolution in the rules (so not held to its timing here)
-      const list = castFaces(game.card(o.card)).filter((f) => !isLandType(f.type)).map((f) => ({ face: f.face, name: f.name, cost: '{0}', ok: true, now: true, late: null, maxX: 0, hasX: false, permanent: isPermanentType(f.type), from: 'exile', free: true, via: 'hideaway' }));
+      // (`timed`: for as long as it stays exiled, so at the card's own timing: Intet, the Dreamer)
+      const when = (f) => { const late = o.playableBy.timed ? timingProblem(game, pid, game.card(o.card), f) : null; return { now: !late, late }; };
+      const list = castFaces(game.card(o.card)).filter((f) => !isLandType(f.type)).map((f) => ({ face: f.face, name: f.name, cost: '{0}', ok: true, ...when(f), maxX: 0, hasX: false, permanent: isPermanentType(f.type), from: 'exile', free: true, via: 'hideaway' }));
       if (list.length) out[uid] = list;
       continue;
     }
@@ -1050,13 +1059,15 @@ export function restrictedFits(game, o, face, only) {
   const type = (card?.faces?.length > 1 ? card.faces[face || 0]?.type : null) ?? card?.type ?? card?.faces?.[0]?.type ?? '';
   // '!Creature': "spend this mana only to cast a noncreature spell" (Narset of the Ancient Way)
   const has = (w) => new RegExp(`\\b${w}\\b`, 'i').test(type);
-  const pos = only.filter((w) => !w.startsWith('!')), neg = only.filter((w) => w.startsWith('!'));
+  const pos = only.filter((w) => !/^[!@]/.test(w)), neg = only.filter((w) => w.startsWith('!'));
   return (!pos.length || pos.some(has)) && neg.every((w) => !has(w.slice(1)));
 }
-export function poolFor(game, p, o = null, face = 0) {
+// `source`: whose ability is being paid for ("… or activate abilities of Dragons": '@Dragon')
+export function poolFor(game, p, o = null, face = 0, source = null) {
   if (!p.manaOnly?.length) return p.manaPool;
   const pool = { ...p.manaPool };
-  for (const r of p.manaOnly) if (!restrictedFits(game, o, face, r.only)) pool[r.c] = Math.max(0, (pool[r.c] || 0) - r.n);
+  const type = source ? characteristics(game, source).type : '';
+  for (const r of p.manaOnly) if (!restrictedFits(game, o, face, r.only) && !(source && r.only.some((w) => w.startsWith('@') && new RegExp(`\\b${w.slice(1)}\\b`).test(type)))) pool[r.c] = Math.max(0, (pool[r.c] || 0) - r.n);
   return pool;
 }
 // After paying: restricted mana that fits the spell is spent first; what is left can't exceed the pool.
@@ -1136,7 +1147,10 @@ export function castFromTopBy(game, pid, o) {
 
 export function playableFromExile(game, o, pid) {
   const pb = o?.playableBy;
+  if (pb?.shared) return sharedOpen(game, pb, pid); // Share the Spoils (effects-precon2.js)
   if (!pb || pb.pid !== pid) return false;
+  if (pb.whileSource && game.objects.get(pb.whileSource)?.zone !== 'battlefield') return false; // "for as long as Intet remains on the battlefield"
+  if (pb.when && !checkIf(game, pb.when, { controller: pid, source: pb.whileSource })) return false; // Theater of Horrors: "During your turn, if an opponent lost life this turn"
   // "You may cast this card from exile as long as you control a Lukka planeswalker." (ifControl: 'Lukka')
   if (pb.ifControl && !game.zones.battlefield.some((u) => { const x = game.objects.get(u); if (x?.controller !== pid) return false; const t = characteristics(game, x).type; return /\bPlaneswalker\b/.test(t) && new RegExp(`\\b${pb.ifControl}\\b`).test(t); })) return false;
   const n = game.turn?.number;

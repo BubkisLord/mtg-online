@@ -22,6 +22,7 @@ import { characteristics, isCreature, typeLineOf } from './layers.js';
 import { rand } from './util.js';
 import { startCascade, cascadeCount } from './cascade.js';
 import { startDemonstrate, hasDemonstrate, copyFor, retarget } from './demonstrate.js';
+import { notePlayedFromExile, askReveal } from './effects-precon2.js';
 import { lifeGained, staticsOf } from './statics.js';
 import { venture, takeInitiativeNow } from './dungeons.js';
 
@@ -51,8 +52,10 @@ function grantedCascade(game, p, spell, from, face) {
   for (const st of staticsOf(game, p.id)) {
     if (st.cascadeSpells && (!st.fromHand || from === 'hand') && new RegExp(`\\b(?:${st.cascadeSpells})\\b`).test(type)) n++;
     if (st.cascadeColorless && (!st.fromHand || from === 'hand') && !(game.card(spell.card)?.colors || []).length && manaValueOf(game, spell) >= (st.minMv || 0)) n += st.cascadeColorless; // Zhulodok, Void Gorger
+    if (st.cascadeFirstExile && from === 'exile' && !game.turn?.exileCast?.[p.id]) n++; // Wild-Magic Sorcerer
     if (st.cascadeTreasureFirst && spell.treasureMana && !(game.turn?.treasureCascade || {})[p.id]) n++;
   }
+  if (from === 'exile' && game.turn) (game.turn.exileCast ||= {})[p.id] = true;
   if (spell.treasureMana && game.turn) (game.turn.treasureCascade ||= {})[p.id] = true;
   return n;
 }
@@ -166,13 +169,14 @@ export const SANDBOX = {
     // Only casting (command zone -> stack) counts for commander tax; putting it straight onto the battlefield is not a cast.
     const fromCommand = o.zone === 'command' && o.isCommander && to === 'stack';
     const enter = to === 'battlefield' ? { payLife: a.payLife === true, color: typeof a.color === 'string' ? a.color.slice(0, 1) : null, type: typeof a.chooseType === 'string' ? a.chooseType : null, copy: typeof a.copy === 'string' ? a.copy.slice(0, 40) : null, protector: typeof a.protector === 'string' ? a.protector.slice(0, 40) : null, chapter: Number.isInteger(a.chapter) ? a.chapter : null, ...(playedFace && { face: playedFace }) } : null;
-    const { obj } = moveObject(game, o, to, { index, faceDown: !!a.faceDown, controller, by: p.id, enter });
+    const { obj } = moveObject(game, o, to, { index, faceDown: !!a.faceDown, controller: controller ?? (landPlay && o.owner !== p.id ? p.id : null), by: p.id, enter });
     if (obj && o.owner === p.id && game.cmdMoved) game.cmdMoved = game.cmdMoved.filter((u) => u !== obj.uid); // your own commander, by hand: the table asked before sending it
     if (fromCommand) {
       countCommanderCast(game, obj, p.id);
     }
     if (landPlay && obj) {
       notePlay(game, p.id, obj, { land: true });
+      if (o.zone === 'exile') notePlayedFromExile(game, p.id, obj, o);
       game.playerById(obj.controller).landsPlayed += 1;
       if (o.zone !== 'hand') game.emit('landPlay', { uid: obj.uid, from: o.zone, text: `${p.name} played ${game.cardName(obj)} from ${o.zone === 'library' ? 'the top of their library' : o.zone === 'graveyard' ? 'their graveyard' : o.zone}.` }, { by: p.id });
       if (late || !fromOk) game.emit('extraLand', { uid: obj.uid, text: `${p.name} played ${game.cardName(obj)} outside the usual land rule${late ? ` (lands are played ${late})` : ''}.` }, { by: p.id });
@@ -220,12 +224,12 @@ export const SANDBOX = {
     const freeYard = yardOk && !o.playableBy.paid; // Jace, Telepath Unbound: castable, but paid for
     // Jaya Ballard's emblem: "You may cast instant and sorcery spells from your graveyard. If a spell cast this way would be put into your graveyard, exile it instead."
     const jaya = o.zone === 'graveyard' && o.owner === p.id && (p.emblems || []).some((e) => (e.static || []).some((st) => st.castInstantSorceryFromYard)) && /\b(Instant|Sorcery)\b/.test(castFaces(game.card(o.card))[a.face ?? 0]?.type || '');
-    const exileAfterFree = (yardOk && !!o.playableBy.exileAfter) || jaya;
+    const exileAfterFree = (yardOk && !!o.playableBy.exileAfter) || jaya || (o.zone === 'exile' && !!o.playableBy?.exileAfter && playableFromExile(game, o, p.id)); // … or from exile: Dire Fleet Daredevil
     const rebound = transformed || (o.zone === 'exile' && (reboundNow(game, o, p.id) || freeFromExile(game, o, p.id))) // rebound, Hideaway, a Siege's back face: free
       || ((o.zone === 'hand' || o.zone === 'command') && o.playableBy?.fromHand && o.playableBy.pid === p.id && o.playableBy.turn === game.turn?.number) // Rishkar's Expertise
       || freeYard; // Goblin Dark-Dwellers: free from a graveyard
     const madnessCast = o.zone === 'exile' && o.madness != null && o.madness === game.turn?.number && o.owner === p.id && !rebound; // cast for its madness cost, at any time
-    const late = rebound && o.playableBy?.plotted ? sorceryProblem(game, p.id) : rebound || madnessCast || (a.alt === 'miracle' && o.miracle === game.turn?.number) || o.playableBy?.flash && playableFromExile(game, o, p.id) ? null : timingProblem(game, p.id, card, f);
+    const late = rebound && o.playableBy?.plotted ? sorceryProblem(game, p.id) : (rebound && !(o.zone === 'exile' && o.playableBy?.timed)) || madnessCast || (a.alt === 'miracle' && o.miracle === game.turn?.number) || o.playableBy?.flash && playableFromExile(game, o, p.id) ? null : timingProblem(game, p.id, card, f);
     // "You may cast this spell as though it had flash if you pay {2} more to cast it." (Rout): { flashCost: '{2}' }
     const flashExtra = late && !a.anyway && to === 'stack' ? scriptFor(game, o, face)?.flashCost || null : null;
     if (late && !a.anyway && !flashExtra) throw new GameError(`${name} can be cast ${late}`);
@@ -254,7 +258,7 @@ export const SANDBOX = {
     // Morph: a face-down 2/2 creature spell with no abilities, so no script, targets or modes
     const faceDownCast = !!alt?.faceDown;
     // A scripted spell with a target picks it now: the one named, or the only choice (a counter: the top spell).
-    let script = to === 'stack' && !faceDownCast ? scriptFor(game, foretoldCast ? { ...o, faceDown: false } : o, face) : null;
+    let script = to === 'stack' && !faceDownCast ? scriptFor(game, foretoldCast || (o.zone === 'exile' && o.faceDown) ? { ...o, faceDown: false } : o, face) : null;
     if (alt?.alt === 'bestow') script = { ...script, aura: 'creature' }; // an Aura spell with enchant creature
     if (script?.overload && alt?.alt === 'overload') script = { ...script, spell: script.overload }; // "each", no targets
     // A modal spell: the modes chosen ({ modes: [i…] }), as many as it says, at most one that targets.
@@ -534,6 +538,12 @@ export const SANDBOX = {
       }
       if (before) game.emit('storm', { uid: obj.uid, text: `Storm: ${before} ${before === 1 ? 'copy' : 'copies'} of ${name}${targets?.length ? ', with the same targets' : ''}.` }, { by: null, manual: false });
     }
+    // Gravestorm: a copy for each permanent put into a graveyard from the battlefield this turn
+    if (obj && to === 'stack' && !faceDownCast && (card?.keywords || []).some((k) => /^gravestorm$/i.test(k))) {
+      const k = Math.min(game.turn?.permanentsDied || 0, 40);
+      for (let i = 0; i < k; i++) copyFor(game, obj, p, name);
+      if (k) game.emit('storm', { uid: obj.uid, text: `Gravestorm: ${k} ${k === 1 ? 'copy' : 'copies'} of ${name}.` }, { by: null, manual: false });
+    }
     // Replicate: a copy for each time it was paid, each with new targets if you like
     if (obj && to === 'stack' && kicked && kicker?.word === 'Replicate') {
       for (let i = 0; i < kicked; i++) retarget(game, copyFor(game, obj, p, name), name);
@@ -542,6 +552,8 @@ export const SANDBOX = {
     // Demonstrate: the caster may copy it, and an opponent they choose copies it too (demonstrate.js)
     if (obj && to === 'stack' && !obj.token && !faceDownCast && hasDemonstrate(card)) startDemonstrate(game, p, obj);
     if (obj) notePlay(game, p.id, obj, { face: f, script: scriptFor(game, obj) });
+    if (obj && to === 'stack' && from === 'exile') notePlayedFromExile(game, p.id, obj, o);
+    if (obj && to === 'stack' && !faceDownCast && scriptFor(game, obj)?.dragonReveal) askReveal(game, p, obj);
     if (obj && to === 'stack') {
       record(game, { type: 'cast', uid: obj.uid, pid: p.id, from, noncreature: obj.bestowed || !/\bCreature\b/.test(f?.type || ''), paidBy: spentFrom, commanderType: sharesCommanderType(game, p.id, f?.type) });
       for (const t of targets || []) if (game.objects.get(t)?.zone === 'battlefield') record(game, { type: 'targeted', uid: t, by: p.id, spell: obj.uid });

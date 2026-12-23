@@ -215,10 +215,12 @@ function beginTurn(game, pid) {
   const { turn } = game;
   turn.number += 1;
   const lastActive = turn.active; // whose turn just ended (day/night)
+  if (lastActive) (turn.attackedLast ||= {})[lastActive] = turn.attackedPlayers?.[lastActive] || []; // "if that player attacked you during their last turn" (O-Kagachi)
   turn.active = pid;
   game.combat = null;
   const me = game.playerById(pid);
   if (me) delete me.timeOut; // Teferi's Protection
+  if (me) delete me.noCastYet; // Innocuous Researcher: "you can't cast spells until your next turn"
   if (me) me.passUntil = null; // "Pass until…" ends when your turn comes round
   // "Until your next turn, …" kept on the player as a lasting effect (Jace, Architect of Thought's +1)
   // (untilPid: whose next turn ends it, when it sits on another player: Will Kenrith's −2)
@@ -230,6 +232,7 @@ function beginTurn(game, pid) {
   for (const p of game.players) { p.landsPlayed = 0; p.extraLandsThisTurn = 0; p.drewFromEmpty = false; p.lostLifeThisTurn = false; p.lifeLostThisTurn = 0; p.lifeGainedThisTurn = 0; p.damageThisTurn = 0; p.lastLife = p.life; }
   turn.creatureDied = false; turn.exiled = false; turn.crimes = {}; turn.bends = {}; turn.discarded = {}; turn.landEntered = {}; turn.sacrificed = {}; turn.resolves = {}; turn.creaturesDied = 0; turn.nontokenDied = 0; turn.modesUsed = {}; turn.tokensMade = {}; turn.commanderAttacked = {};
   turn.humanEntered = {}; turn.typesEntered = {}; turn.elfEntered = {}; turn.drawn = {}; turn.blockedWithLegend = {}; turn.tokenMade = {}; turn.playerShield = {}; turn.foodEntered = {}; // "this turn" trackers
+  turn.permanentsDied = 0; turn.exileCast = {}; turn.investigated = {};
   turn.preventCombat = false; turn.preventCombatExcept = null; turn.attackedPlayers = {}; turn.nonlandDiscarded = {}; turn.stripHexShroud = [];
   dayNight(game, lastActive, turn.spellsCast || {});
   turn.extraPhases = []; turn.queue = []; turn.resumeTo = null; turn.combats = 0; turn.spellsCast = {}; turn.instSorcCast = {}; turn.damagedBy = {}; turn.attackedWith = 0; turn.dmgBy = {}; turn.combatDmgBy = []; turn.tokenDouble = {}; turn.creaturesUncounterable = {}; turn.noncreatureCast = {}; turn.creatureCast = {}; turn.stripHexInd = [];
@@ -582,6 +585,7 @@ export function playerLeaves(game, p, reason) {
     if (!pr.holding.length) pr.endsAt = pr.baseEndsAt;
     if (pr.players.every((id) => pr.passed.includes(id))) pr.endsAt = pr.baseEndsAt = Date.now();
   }
+  (game.trig ||= []).push({ type: 'playerLost', pid: p.id }); // Share the Spoils
   const left = living(game);
   if (left.length <= 1 || game.phase === 'lobby') return gameOver(game, left[0]?.id || null, reason);
   for (const o of [...game.objects.values()]) {

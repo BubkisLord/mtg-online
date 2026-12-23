@@ -36,6 +36,7 @@ import { DECK2_EFFECTS } from './effects-decks2.js';
 import { MORE_EFFECTS } from './effects-more.js';
 import { BEND_EFFECTS, noteBend, payWaterbend } from './effects-bend.js';
 import { preconEffects, auraHome } from './effects-precon.js';
+import { precon2Effects, tokenSwap } from './effects-precon2.js';
 import { TRIGGER_EFFECTS, setEffects } from './effects-triggers.js';
 import { KEYWORD_EFFECTS } from './effects-keywords.js';
 
@@ -267,7 +268,8 @@ function noteDealt(game, src, n) {
 // Swarm's Eminence), "Whenever this token deals damage to a planeswalker": noncombat damage by a creature
 // (combat.js records combat damage the same way)
 function noteHit(game, srcObj, where) {
-  if (!srcObj || srcObj.zone !== 'battlefield' || !characteristics(game, srcObj).creature) return;
+  if (!srcObj || srcObj.zone !== 'battlefield') return;
+  if (!characteristics(game, srcObj).creature) { if (where.player && srcObj.temp?.rebuke) record(game, { type: 'permanentHits', uid: srcObj.uid, ...where }); return; } // Hellish Rebuke
   record(game, { type: 'creatureHits', uid: srcObj.uid, controller: srcObj.controller, deathtouch: hasKeyword(game, srcObj, 'deathtouch'), ...where });
 }
 // "Lesson spells you control have lifelink" (Lo and Li): the spell that is resolving
@@ -2059,7 +2061,8 @@ export const EFFECTS = {
     }
     return out.length ? `${game.cardName(src)}: a token copy attacks ${out.join(', ')}` : null;
   },
-  copyToken(game, ctx, n, eff) {
+  copyToken(game, ctx, asked, eff) {
+    let n = asked;
     const out = [];
     const p = pl(game, ctx.controller);
     if (!p) return null;
@@ -2072,6 +2075,7 @@ export const EFFECTS = {
       const token = src.token && !src.card ? { ...src.token } : { name: c.name, pt: card?.pt ? null : src.token?.pt || null, colors: [...(c.colors || [])], types: `Token ${c.type}`, text: c.text || '', keywords: [...(card?.keywords || src.token?.keywords || [])], copy: true, ...(script && { script }) };
       if (eff.notLegendary) { token.types = String(token.types).replace(/\bLegendary\s+/, ''); token.notLegendary = true; } // "except it isn't legendary"
       if (eff.pt) token.pt = [...eff.pt]; // offspring: "a 1/1 token copy of it"
+      n = tokensMade(game, p.id, token, (asked || 1) * (game.turn?.tokenDouble?.[p.id] ? 2 ** game.turn.tokenDouble[p.id] : 1) * 2 ** staticsOf(game, p.id).filter((s) => s.doubleTokens).length); // twice that many (Adrix and Nev)
       for (let i = 0; i < (n || 1); i++) {
         const o = newObject(game, { card: src.card || null, owner: p.id, controller: p.id, zone: 'battlefield', token: structuredClone(token) });
         game.zones.battlefield.push(o.uid);
@@ -2800,7 +2804,7 @@ function runSteps(game, ctx, key, build) {
     if (!EFFECTS[kind]) throw new Error(`Unknown effect ${kind} in ${ctx.name}`);
     const ectx = { ...ctx, ...extra, answer };
     const e = withAmounts(game, eff, ectx);
-    const said = during(game, ectx, kind, () => EFFECTS[kind](game, ectx, e[kind], e));
+    const said = tokenSwap(game, ectx, kind, e) ?? during(game, ectx, kind, () => EFFECTS[kind](game, ectx, e[kind], e)); // tokenSwap: Esix
     answer = null;
     if (said && typeof said === 'object') return said;
     if (said) st.done.push(said);
@@ -2816,6 +2820,7 @@ Object.assign(EFFECTS, KEYWORD_EFFECTS); // cumulative upkeep, enlist, backup â€
 Object.assign(EFFECTS, MORE_EFFECTS); // the words of cards/drafter-more.js
 Object.assign(EFFECTS, BEND_EFFECTS); // bending, and the cards around it (effects-bend.js)
 Object.assign(EFFECTS, preconEffects()); // Scrappy Survivors, Eldrazi Unbound, Klingon Fury (effects-precon.js)
+Object.assign(EFFECTS, precon2Effects()); // Planar Portal, Deep Clue Sea, Draconic Domination (effects-precon2.js)
 Object.assign(EFFECTS, DECK2_EFFECTS); // â€¦ and the ready-made decks (effects-decks2.js)
 Object.assign(EFFECTS, TRIGGER_EFFECTS); setEffects(EFFECTS); // triggered abilities, lane B (effects-triggers.js)
 Object.assign(EFFECTS, abilityEffects(EFFECTS)); // lane C effects (abilities.js)
@@ -2898,7 +2903,7 @@ export function resolveScripted(game, o, script, spellName, { ask }) {
         const tcs = r.per ? r.perControllers[r.part] || [] : r.targetControllers || [];
         const ectx = { ...ctx, part: p, targets: ts, targetControllers: tcs, answer: r.answer };
         const e = withAmounts(game, eff, ectx);
-        const said = during(game, ectx, kind, () => EFFECTS[kind](game, ectx, e[kind], e));
+        const said = tokenSwap(game, ectx, kind, e) ?? during(game, ectx, kind, () => EFFECTS[kind](game, ectx, e[kind], e)); // tokenSwap: Esix
         r.answer = null;
         if (said && typeof said === 'object') {
           if (said.wait) ask(game, { ...said.wait, resume: { uid: o.uid } });

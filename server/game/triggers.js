@@ -28,6 +28,7 @@ import { scriptByName } from '../cards/registry.js';
 import { demonstrated, copyTargeted } from './demonstrate.js';
 import { noteBend } from './effects-bend.js';
 import { preconTriggers, chooseAuraHost, sameMvPair } from './effects-precon.js';
+import { precon2Triggers, mayRevealed, xFodderOf } from './effects-precon2.js';
 import { dungeonsSba, venture as ventureStep } from './dungeons.js';
 
 // A battle with no defence left is defeated (rule 704.5v); a Siege then casts its back face.
@@ -159,6 +160,7 @@ function sba(game) {
     if (o.bestowed && !game.zones.battlefield.includes(o.attachedTo)) { delete o.bestowed; o.attachedTo = null; changed = true; continue; } // it's a creature again
     if (/\bAura\b/.test(c.type) && o.attachedTo && !game.zones.battlefield.includes(o.attachedTo)) { gone.push([o, 'is attached to nothing']); continue; }
     if (o.attachedTo && !game.zones.battlefield.includes(o.attachedTo)) { o.attachedTo = null; changed = true; }
+    if (o.attachedTo && !o.faceDown && /\bClue\b/.test(c.type) && !/\b(Aura|Equipment|Fortification)\b/.test(c.type)) { o.attachedTo = null; changed = true; } // no longer an Equipment (Armed with Proof has left)
   }
   if (dead.length) {
     const names = dead.map((o) => game.cardName(o));
@@ -571,6 +573,7 @@ function collectNow(game, ev, memo) {
     }
   }
   preconTriggers(game, ev, { each, out }); // effects-precon.js
+  precon2Triggers(game, ev, { each, out, add, field, triggersOf }); // effects-precon2.js
   moreTriggers(game, ev, { each, watchers, add, own, triggersOf }); // lane B's events (triggers-more.js)
   // Conditions on the trigger itself (Mulldrifter's evoke sacrifice, "if you control an artifact").
   return out.filter((t) => checkIf(game, t.def.if, { source: t.source, controller: t.controller, event: t.event }));
@@ -956,6 +959,8 @@ export function choose(game, p, a, { resolveTop, cascade, cast }) {
   } else if (c.kind === 'abilityTargets') { // Abstruse Archaic's copy
     const cp = game.objects.get(c.resume.uid);
     if (cp?.zone === 'stack') cp.targets = values;
+  } else if (c.kind === 'mayReveal') { // Orator of Ojutai, as it's cast
+    mayRevealed(game, p, c, values);
   } else if (c.kind === 'auraHost') {
     chooseAuraHost(game, p, c, values);
   } else if (c.kind === 'demonstrate') {
@@ -983,11 +988,14 @@ export function settle(game) {
     game.trig = [];
     game.trigRound = (game.trigRound || 0) + 1; // which events happened together (Kaya, Spirits' Justice)
     // "Whenever one or more …": a batch trigger fires once for everything that happened together
-    const seen = new Set();
+    const seen = new Map();
     game.leftNow = new Map(evs.filter((ev) => ev.type === 'move' && ev.from === 'battlefield').map((ev) => [ev.oldUid, ev]));
     let collected;
     try { collected = withStaticsMemo(game, () => { const memo = new Map(); return evs.flatMap((ev) => collectNow(game, ev, memo)); }); } finally { delete game.leftNow; }
     const found = collected.filter((t) => {
+      // "Whenever one or more …": one trigger for all of them; "that many" (eventN) is how many there were
+      const key = t.def.batch ? `${t.source}|${t.def.on}|${t.def.who}|${t.def.text}` : null, first = key && seen.get(key);
+      if (first) { if (t.event && t.event.n == null && first.event) first.event.n++; return false; }
       // "This ability triggers only once each turn."
       if (t.def.oncePerTurn) {
         const o = game.objects.get(t.source), n = game.turn?.number;
@@ -998,10 +1006,7 @@ export function settle(game) {
           once[t.def.text] = n;
         }
       }
-      if (!t.def.batch) return true;
-      const key = `${t.source}|${t.def.on}|${t.def.who}|${t.def.text}`;
-      if (seen.has(key)) return false;
-      seen.add(key);
+      if (key) { if (t.event && t.event.n == null) t.event = { ...t.event, n: 1 }; seen.set(key, t); }
       return true;
     });
     // APNAP: the active player's triggers go on first (and so resolve last), then each other player
@@ -1250,8 +1255,10 @@ export function activate(game, p, a) {
     if (crew.some((x) => !crewable(game, x, p.id, o))) throw new GameError('Crew with untapped creatures you control');
     if (crewPower(game, crew) < ab.def.crew) throw new GameError(`Crew ${ab.def.crew}: tap creatures with total power ${ab.def.crew} or more`);
   }
+  // "Sacrifice X Treasures" (Grim Hireling), "Sacrifice X Clues" (Lonis): X (a.x) of them, tapped ones first; they can't also pay the mana
+  const xFodder = ab.def.sacrificeXCost ? xFodderOf(game, p.id, o, ab.def).slice(0, Math.max(0, Math.floor(Number(a.x) || 0))) : [];
   const cost = abilityManaCost(game, o, ab.def, targets);
-  const sources = sourcesFor(game, pickSources(game, p.id, a.pay ?? null), null).filter((s) => !(c.tap && s.uid === o.uid));
+  const sources = sourcesFor(game, pickSources(game, p.id, a.pay ?? null), null).filter((s) => !(c.tap && s.uid === o.uid) && !xFodder.includes(s.uid));
   // {X}: the value chosen (a.x)
   const x = cost.x ? Math.max(ab.def.minX || 0, Math.min(99, Math.floor(Number(a.x) || 0))) : 0;
   // "−X": X loyalty counters, at most as many as it has
@@ -1261,11 +1268,11 @@ export function activate(game, p, a) {
   if (ab.def.waterbend) {
     const can = waterbenders(game, p.id, c.tap ? o.uid : null), named = [...new Set([].concat(a.convoke ?? []))];
     if (named.some((u) => !can.includes(u))) throw new GameError('Waterbend with untapped artifacts and creatures you control');
-    const opts = { pool: poolFor(game, p), sources, life: p.life, x };
+    const opts = { pool: poolFor(game, p, null, 0, o), sources, life: p.life, x };
     water = named.length ? { tapped: named, payment: waterPay(cost, opts, named) } : waterHelp(game, cost, opts, can);
     if (named.length > (cost.generic || 0) + (cost.x || 0) * x) throw new GameError('That is more than it takes to waterbend this');
   }
-  const payment = water ? water.payment : ab.def.waterbend ? null : solve(cost, { pool: poolFor(game, p), sources, life: p.life, x });
+  const payment = water ? water.payment : ab.def.waterbend ? null : solve(cost, { pool: poolFor(game, p, null, 0, o), sources, life: p.life, x });
   if (!payment) throw new GameError(`Not enough mana to activate that (${costText(cost)}${a.pay != null ? ' from the sources you picked' : ''})`);
   applyPayment(game, p, payment);
   if (water) { for (const u of water.tapped) game.objects.get(u).tapped = true; noteBend(game, p.id, 'water'); }
@@ -1331,6 +1338,7 @@ export function activate(game, p, a) {
   // "Remove a quest counter from a permanent you control" (Duchess): { sacrificeCost: 'permanent.you.has-quest', counterFrom: 'quest' }
   if (ab.def.counterFrom) for (const f of [].concat(fodder || [])) { f.counters[ab.def.counterFrom] -= 1; if (!(f.counters[ab.def.counterFrom] > 0)) delete f.counters[ab.def.counterFrom]; }
   else for (const f of [].concat(fodder || [])) moveObject(game, f, ab.def.bounceCost ? 'hand' : 'graveyard', { by: p.id, quiet: true, ...(!ab.def.bounceCost && { sacrifice: true }) });
+  for (const u of xFodder) moveObject(game, game.objects.get(u), 'graveyard', { by: p.id, quiet: true, sacrifice: true });
   const discardName = discard && game.cardName(discard);
   if (discard) { moveObject(game, discard, 'graveyard', { by: p.id, quiet: true }); record(game, { type: 'discard', pid: p.id, card: discard.card }); record(game, { type: 'discards', pid: p.id, n: 1 }); }
   if (c.discard) { moveObject(game, o, 'graveyard', { by: p.id, quiet: true }); record(game, { type: 'discard', pid: p.id, card }); record(game, { type: 'discards', pid: p.id, n: 1 }); }
@@ -1338,6 +1346,7 @@ export function activate(game, p, a) {
   game.emit('activate', { uid: o.uid, pid: p.id, text: `${p.name} ${c.discard ? `discarded ${name}` : c.exile ? `exiled ${name} from their graveyard` : `activated ${name}'s ability`}${c.sacrifice ? ' (sacrificing it)' : ''}${fodder ? ` (${ab.def.counterFrom ? `a ${ab.def.counterFrom} counter from` : ab.def.bounceCost ? 'returning' : 'sacrificing'} ${fodderName}${ab.def.bounceCost ? ' to hand' : ''})` : ''}${discard ? ` (discarding ${discardName})` : ''}${crew ? ` (tapping ${crew.map((x) => game.cardName(x)).join(', ')})` : ''}${tapFor ? ` (tapping ${tapFor.map((x) => game.cardName(x)).join(', ')})` : ''}${ab.def.text ? `: ${ab.def.text}` : ''}${ab.def.manual ? ' (not automated: carry it out by hand when it resolves)' : ''}.` }, { by: p.id });
   const st = putAbility(game, { source: o.uid, card, controller: p.id, def: ab.def, kind: 'activated', targets, name });
   if (cost.x) st.x = x;
+  if (ab.def.sacrificeXCost) st.x = xFodder.length;
   if (countersWere) st.countersWere = countersWere; // "the number of charge counters on this land", sacrificed to pay
   if (ab.def.loyaltyX) st.x = lx;
   if (!ab.def.mana && !(ab.def.do || []).some((e) => e.addMana || e.addManaCombo)) record(game, { type: 'abilityActivated', uid: o.uid, stackUid: st.uid, controller: p.id });
@@ -1364,18 +1373,21 @@ export function abilitiesFor(game, pid) {
       const targets = ab.def.target ? legalTargets(game, src, ab.def, pid) : null;
       const cost = abilityManaCost(game, o, ab.def, null);
       const paySources = sourcesFor(game, manaSources(game, pid), null).filter((s) => s.uid !== o.uid || !parseAbilityCost(ab.def.cost).tap);
+      const xFodder = ab.def.sacrificeXCost ? xFodderOf(game, pid, o, ab.def) : null; // "Sacrifice X Treasures"
+      const without = (x) => (xFodder ? paySources.filter((s) => !xFodder.slice(0, x).includes(s.uid)) : paySources);
       const benders = ab.def.waterbend ? waterbenders(game, pid, parseAbilityCost(ab.def.cost).tap ? o.uid : null) : null;
-      const payAt = (x) => { const opts = { pool: poolFor(game, p), sources: paySources, life: p.life, x }; return benders ? waterHelp(game, cost, opts, benders)?.payment : solve(cost, opts); };
-      const pay = payAt(ab.def.minX || 0);
+      const payAt = (x) => { const opts = { pool: poolFor(game, p, null, 0, o), sources: without(x), life: p.life, x }; return benders ? waterHelp(game, cost, opts, benders)?.payment : solve(cost, opts); };
+      const pay = payAt(ab.def.sacrificeXCost ? 0 : ab.def.minX || 0);
       let maxX = ab.def.minX || 0; // {X}: the most it can pay
       if (cost.x && pay) while (maxX < 20 && payAt(maxX + 1)) maxX++;
+      if (xFodder && pay) while (maxX < xFodder.length && payAt(maxX + 1)) maxX++;
       const sacrifice = ab.def.sacrificeCost ? game.zones.battlefield.filter((u) => matches(game, ab.def.sacrificeCost, game.objects.get(u), { controller: pid, source: o.uid })) : null;
       const hand = ab.def.discardCost ? (game.zones.byPlayer[pid]?.hand || []).filter((u) => u !== o.uid) : null;
       const tapWith = ab.def.tapCost ? game.zones.battlefield.filter((u) => !(parseAbilityCost(ab.def.cost).tap && u === o.uid) && matches(game, ab.def.tapCost.filter, game.objects.get(u), { controller: pid, source: o.uid })) : null;
       const crew = ab.def.crew || ab.def.station ? game.zones.battlefield.map((u) => game.objects.get(u)).filter((x) => crewable(game, x, pid, o)) : null;
       const why2 = why || (sacrifice && sacrifice.length < (ab.def.sacrificeN || 1) ? (ab.def.counterFrom ? `no ${ab.def.counterFrom} counter to remove` : ab.def.bounceCost ? 'nothing to return' : 'nothing to sacrifice') : null) || (hand && !hand.length ? 'no card to discard' : null) || (ab.def.discardMvTarget && !sameMvPair(game, pid) ? 'no spell with the mana value of a card in your hand' : null) || (crew && crewPower(game, crew) < (ab.def.crew || 0) ? `not enough power to crew ${ab.def.crew}` : null) || (ab.def.station && !crew.length ? 'no other untapped creature to tap' : null) || (ab.def.tapCost && tapCandidates(game, pid, o, ab.def).length < ab.def.tapCost.n ? `not enough untapped ${ab.def.tapCost.filter.split('.')[0]}s to tap` : null);
       if (ab.def.loyaltyX) maxX = o.counters?.loyalty || 0;
-      return { index: ab.index, text: ab.text, cost: ab.def.cost, ...((cost.x || ab.def.loyaltyX) && { hasX: true, maxX }), ...(benders?.length && { waterbend: benders }), ...(ab.def.loyalty != null && { loyalty: ab.def.loyaltyX ? '−X' : ab.def.loyalty }), ...(ab.def.manual && { manual: true }), ok: !why2 && !!pay && (!targets || canTarget(game, src, ab.def, pid)), why: why2, targets, upTo: ab.def.upTo ?? null, ...(targets && { aim: { min: targetCount(ab.def)[0], max: Math.min(99, targetCount(ab.def)[1]), ...(xTargets(ab.def) && { x: ab.def.count === 'X' ? 'exactly' : 'upTo' }), ...(ab.def.sameOwner && { sameOwner: true }) } }), ...(ab.def.lifeCost != null && { life: lifeCostOf(game, p, ab.def) }), ...(ab.def.removeCounters && { removeCounters: ab.def.removeCounters }), ...(ab.def.from && { from: ab.def.from }), ...(ab.def.speed && { speed: ab.def.speed }), ...(sacrifice && { sacrifice, ...(ab.def.sacrificeN > 1 && { sacrificeN: ab.def.sacrificeN }), ...(ab.def.bounceCost && { bounce: true }), ...(ab.def.counterFrom && { counterFrom: ab.def.counterFrom }) }), ...(ab.def.discardMvTarget && { sameMv: true }), ...(hand && { discard: hand }), ...(tapWith && { tapWith: { n: ab.def.tapCost.n, options: tapWith } }),
+      return { index: ab.index, text: ab.text, cost: ab.def.cost, ...((cost.x || ab.def.loyaltyX || xFodder) && { hasX: true, maxX }), ...(benders?.length && { waterbend: benders }), ...(ab.def.loyalty != null && { loyalty: ab.def.loyaltyX ? '−X' : ab.def.loyalty }), ...(ab.def.manual && { manual: true }), ok: !why2 && !!pay && (!targets || canTarget(game, src, ab.def, pid)), why: why2, targets, upTo: ab.def.upTo ?? null, ...(targets && { aim: { min: targetCount(ab.def)[0], max: Math.min(99, targetCount(ab.def)[1]), ...(xTargets(ab.def) && { x: ab.def.count === 'X' ? 'exactly' : 'upTo' }), ...(ab.def.sameOwner && { sameOwner: true }) } }), ...(ab.def.lifeCost != null && { life: lifeCostOf(game, p, ab.def) }), ...(ab.def.removeCounters && { removeCounters: ab.def.removeCounters }), ...(ab.def.from && { from: ab.def.from }), ...(ab.def.speed && { speed: ab.def.speed }), ...(sacrifice && { sacrifice, ...(ab.def.sacrificeN > 1 && { sacrificeN: ab.def.sacrificeN }), ...(ab.def.bounceCost && { bounce: true }), ...(ab.def.counterFrom && { counterFrom: ab.def.counterFrom }) }), ...(ab.def.discardMvTarget && { sameMv: true }), ...(hand && { discard: hand }), ...(tapWith && { tapWith: { n: ab.def.tapCost.n, options: tapWith } }),
         ...(crew && { crew: { n: ab.def.crew || 0, ...(ab.def.station && { one: true }), creatures: crew.map((x) => ({ uid: x.uid, power: Math.max(0, characteristics(game, x).power || 0) })) } }) };
     });
   }

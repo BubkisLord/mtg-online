@@ -13,7 +13,7 @@ import { checkIf } from './triggers.js';
 import { counterPT } from '../../public/counters.js';
 
 // rules words the engine spells in camel case ("can't block" until end of turn, set by hand or by a card)
-const CAMEL = { cantblock: 'cantBlock', cantattack: 'cantAttack', attackseachcombat: 'attacksEachCombat' };
+const CAMEL = { cantblock: 'cantBlock', cantattack: 'cantAttack', attackseachcombat: 'attacksEachCombat', noactivate: 'noActivate' };
 export const KEYWORD_WORDS = ['flying', 'reach', 'haste', 'vigilance', 'trample', 'deathtouch', 'lifelink', 'first strike', 'double strike', 'menace', 'defender', 'hexproof', 'shroud', 'indestructible', 'flash', 'prowess'];
 // a token's keywords, read from its rules text: built once per text, since every layer pass asks again
 const KEYWORD_RES = KEYWORD_WORDS.map((k) => [k, new RegExp(`(^|[\\s,.])${k}([\\s,.]|$)`, 'i')]);
@@ -276,7 +276,7 @@ function compute(game, o) {
   const f = faceOf(game, o);
   if (o.bestowed) { f.type = bestowedType(f.type); f.pt = null; }
   if (o.nowEnchantment) { f.type = 'Enchantment'; f.pt = null; } // the Enduring creatures, back from the graveyard
-  if (o.faceDown) return { name: 'Face-down', type: o.faceDownAs?.type || 'Creature', creature: true, power: o.faceDownAs?.pt?.[0] ?? 2, toughness: o.faceDownAs?.pt?.[1] ?? 2, keywords: new Set(/^Disguise /m.test(game.card(o.card)?.text || '') && o.zone !== 'exile' ? ['ward {2}'] : []), colors: [], text: '' }; // faceDownAs: Tezzeret, Cruel Machinist's 5/5 artifact creatures
+  if (o.faceDown) return { name: 'Face-down', type: o.faceDownAs?.type || 'Creature', creature: true, power: o.faceDownAs?.pt?.[0] ?? 2, toughness: o.faceDownAs?.pt?.[1] ?? 2, keywords: new Set((o.cloaked || /^Disguise /m.test(game.card(o.card)?.text || '')) && o.zone !== 'exile' ? ['ward {2}'] : []), colors: [], text: '' }; // faceDownAs: Tezzeret, Cruel Machinist's 5/5 artifact creatures
   const keywords = new Set(f.keywords.map((k) => String(k).toLowerCase()));
   if (o.token || copyOf(o)?.token) for (const k of tokenKeywords(f.text)) keywords.add(k);
   for (const k of o.temp?.keywords || []) keywords.add(CAMEL[String(k).toLowerCase()] || String(k).toLowerCase());
