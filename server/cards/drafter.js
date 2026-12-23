@@ -71,6 +71,7 @@ export function targetPhrase(s) {
   const quals = [];
   // "with power 4 or greater", "with mana value 3 or less", "with no counters on it"
   let q;
+  if ((q = /^(.+?) (with (?:flying|trample|deathtouch|lifelink|haste|vigilance|menace|reach|defender)) (an opponent controls|you control|you don't control)$/.exec(rest))) rest = `${q[1]} ${q[3]} ${q[2]}`; // "creature with flying an opponent controls" (Arbor Colossus)
   if ((q = /^(.+?) that entered (?:the battlefield )?this turn$/.exec(rest))) { rest = q[1]; quals.push('enteredThisTurn'); } // Ruins of Oran-Rief
   if ((q = /^(.+?) that was dealt damage this turn$/.exec(rest))) { rest = q[1]; quals.push('dealtDamageThisTurn'); } // Rooftop Assassin
   if ((q = /^(.+?) with mana value less than or equal to the number of ([A-Z][a-z]+?)s you control$/.exec(m[3])) && TYPE_WORDS.has(q[2])) { rest = q[1].toLowerCase(); quals.push(`mvLeYour${q[2]}`); } // Dominating Vampire
@@ -292,6 +293,7 @@ export function countPhrase(phrase) {
   if (/^the greatest number of creatures you control that have a creature type in common$/.test(p)) return 'mostSharedType'; // Skemfar Shadowsage
   if (/^other creature on the battlefield that shares (?:at least one|a) creature type with it$/.test(p)) return 'sharesTypeWithIt'; // Coat of Arms
   { const bl = /^(basic|snow|nonbasic) lands? you control$/.exec(p); if (bl) return `land.you.${{ basic: 'basic', snow: 'Snow', nonbasic: 'nonBasic' }[bl[1]]}`; } // Phylath
+  if (/^(?:nontoken )?creatures? (?:cards? )?(?:that (?:was|were) )?put into your graveyard from the battlefield this turn$/.test(p)) return 'yourFallenThisTurn'; // Caller of the Claw
   { const dp = /^(lands?|creatures?|artifacts?|enchantments?|permanents?) defending player controls$/.exec(p); if (dp) return `${dp[1].replace(/s$/, '')}.defending`; } // Terra Ravager
   if (/^your life total$/.test(p)) return 'life'; // Storm Herd
   if (/^instant (?:and|or) sorcery cards? in your graveyard$/.test(p)) return 'card.yourGraveyard.instantOrSorcery'; // Bedlam Reveler
@@ -459,6 +461,16 @@ function sentence0(s, ctx = {}) {
   if ((m = /^(.+?), where X is the number of (.+)$/i.exec(s)) && countPhrase(m[2]) && /\bX\b/.test(m[1])) { const r = scaled(sentence(m[1].replace(/\bX\b/g, '1'), ctx), countPhrase(m[2]), m[1].match(/\bX\b/g).length); if (r) return r; }
   // "…, where X is the number of creature cards in target player's graveyard" (Corpse Augur): the target named in the count
   if ((m = /^(.+?), where X is the number of (creature |land |instant and sorcery )?cards in target player's graveyard$/i.exec(s)) && /\bX\b/.test(m[1])) { const r = scaled(sentence(m[1].replace(/\bX\b/g, '1'), ctx), `targetGrave:${(m[2] || '').trim()}`, m[1].match(/\bX\b/g).length); if (r && !r.target) return { ...r, target: { filter: 'player' } }; }
+  // "Until end of turn, target creature loses all abilities and becomes a green Snake with base power and toughness 1/1" (Snakeform),
+  // "… each creature target player controls …" (Polymorphist's Jest)
+  if ((m = /^until end of turn, (target creature|each creature target player controls) loses? all abilities and becomes? an? (white|blue|black|red|green) ([A-Z][a-z]+) with base power and toughness (\d+)\/(\d+)$/i.exec(s))) {
+    const each = /^each/i.test(m[1]);
+    return { target: { filter: each ? 'player' : 'creature' }, effects: [{ loseAllBecome: { types: [m[3]], colors: [COLOR_LETTER[m[2].toLowerCase()]], pt: [Number(m[4]), Number(m[5])] }, to: each ? 'creaturesOfTarget' : 'target' }] };
+  }
+  // "destroy that creature at end of combat" (Ohran Viper)
+  if (ctx.on?.length && ctx.on.every((o) => o === 'combatDamageCreature') && /^destroy that creature at end of combat$/i.test(s)) return { effects: [{ destroyAtEndCombat: true, to: 'eventObject' }] };
+  // "that player loses half their life, rounded up" (Scytheclaw)
+  if (ctx.on?.length && (m = /^(that player|defending player|target player|each opponent) loses half (?:their|his or her) life, rounded (up|down)$/i.exec(s))) return { ...(/^target/i.test(m[1]) && { target: { filter: 'player' } }), effects: [{ loseHalfLife: m[2].toLowerCase(), to: { 'that player': 'eventPlayer', 'defending player': 'defendingPlayer', 'target player': 'target', 'each opponent': 'eachOpponent' }[m[1].toLowerCase()] }] };
   if (/^return to your hand all creature cards (?:in your graveyard )?that were put into your graveyard from the battlefield this turn$/i.test(s)) return { effects: [{ fallenToHand: 'hand' }] }; // Fell Shepherd
   if (ctx.on?.length && (m = /^(.+?), where X is that spell's mana value$/i.exec(s)) && /\bX\b/.test(m[1])) { const r = scaled(sentence(m[1].replace(/\bX\b/g, '1').replace(/^create 1 /i, 'create a ').replace(/ tokens\b/, ' token'), ctx), 'eventMv', m[1].match(/\bX\b/g).length); if (r) return r; } // Endrek Sahr
   if ((m = /^(.+?), where X is (your life total|the amount of life you gained this turn|the greatest number of creatures you control that have a creature type in common|the amount of \{S\} spent to cast (?:this spell|~))$/i.exec(s)) && /\bX\b/.test(m[1])) { const r = scaled(sentence(m[1].replace(/\bX\b/g, '1'), ctx), countPhrase(m[2]), m[1].match(/\bX\b/g).length); if (r) return r; } // Storm Herd
@@ -1226,6 +1238,8 @@ function filterOf0(phrase) {
   let rest = phrase.trim();
   const quals = [];
   let m;
+  // "creature with flying an opponent controls" (Arbor Colossus): read as "creature an opponent controls with flying"
+  if ((m = /^(.+?) (with [a-z]+) (an opponent controls|you control|you don't control)$/.exec(rest))) return filterOf0(`${m[1]} ${m[3]} ${m[2]}`);
   // "creature or artifact you control": either kind, the rest the same
   if ((m = /^(creature|artifact|enchantment|land|planeswalker) or (creature|artifact|enchantment|land|planeswalker|Vehicle|Spacecraft)( .+)?$/.exec(rest))) {
     const f = filterOf(`${m[1]}${m[3] || ''}`);
@@ -2106,6 +2120,7 @@ function draftScriptX(card) {
     // Converge: "This creature enters with a +1/+1 counter on it for each color of mana spent to cast it."
     if (!spell && (m = /^~ enters with an? (\+1\/\+1|[a-z]+) counter on it for each color of mana spent to cast it\.$/.exec(line))) { (script.entersWith ||= {})[m[1]] = 'colorsSpent'; did = true; continue; }
     if (!spell && (m = /^~ enters with X (\+1\/\+1|[a-z]+) counters on it\.$/.exec(line))) { (script.entersWith ||= {})[m[1]] = 'X'; did = true; continue; }
+    if (!spell && (m = /^~ enters with X (\+1\/\+1|[a-z]+) counters on it, where X is (.+)\.$/.exec(line)) && countPhrase(m[2])) { (script.entersWith ||= {})[m[1]] = { forEach: countPhrase(m[2]), times: 1 }; did = true; continue; } // Prime Speaker Zegana
     if (!spell && (m = /^Creatures can't attack you(?: or planeswalkers you control)? unless their controller pays \{(\d+)\} for each (?:creature they control that's attacking you|of those creatures)\.$/.exec(line))) { (script.static ||= []).push({ attackTax: Number(m[1]) }); did = true; continue; }
     if (!spell && /^You have no maximum hand size\.$/.test(line)) { (script.static ||= []).push({ noMaxHandSize: true }); did = true; continue; }
     if (spell && /^Overload (\{[^}]+\})+$/.test(line)) { overload = true; continue; }

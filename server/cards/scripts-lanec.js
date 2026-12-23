@@ -135,7 +135,6 @@ export const LANEC_SCRIPTS = {
     static: [{ grant: ['indestructible'], filter: 'creature.you.counter-divinity' }] },
   // Arcane Wizardry (round 50)
   'Magus of the Abyss': { status: 'full', triggers: [{ on: 'eachUpkeep', text: "At the beginning of each player's upkeep, destroy target nonartifact creature that player controls of their choice. It can't be regenerated.", do: [{ magusAbyss: true }] }] },
-  "Polymorphist's Jest": { status: 'full', spell: [{ target: 'player', do: [{ frogJest: true }] }] },
   'Memory Plunder': { status: 'full', spell: [{ target: 'card.opponentsGraveyard.instantOrSorcery', do: [{ castFromHandFree: { fromTarget: true } }] }] },
   'Puppeteer Clique': { status: 'full', triggers: [{ on: 'etb', target: 'card.creature.opponentsGraveyard', text: "When this creature enters, put target creature card from an opponent's graveyard onto the battlefield under your control. It gains haste. At the beginning of your next end step, exile it.", do: [{ reanimateUntilEnd: { haste: true, atEnd: 'exile', yourEnd: true } }] }] },
   'Marchesa, the Black Rose': { status: 'full', static: [{ grant: 'dethrone', filter: 'creature.you.other' }], triggers: [{ on: 'dies', who: 'creature.you.counter-+1/+1', orSelf: 'fits', text: 'Whenever a creature you control with a +1/+1 counter on it dies, return that card to the battlefield under your control at the beginning of the next end step.', do: [{ returnDiedAtEnd: true }] }] },
@@ -145,5 +144,8 @@ export const LANEC_SCRIPTS = {
   'Deepfire Elemental': { status: 'full', activated: [{ cost: '{X}{X}{1}', target: 'artifact|creature', text: '{X}{X}{1}: Destroy target artifact or creature with mana value X.', do: [{ destroyMvX: true }] }] },
   'Sudden Demise': { status: 'full', spell: [{ do: [{ colorSweep: true }] }] },
   'Mass Mutiny': { status: 'full', spell: [{ target: 'creature.notYou', upTo: 3, onePerController: true, do: [{ gainControl: 'eot' }, { tap: false }, { grantKeyword: 'haste', to: 'target' }] }] },
+  // Swell the Host (round 52)
+  Skullwinder: { status: 'full', triggers: [{ on: 'etb', target: 'card.yourGraveyard', text: 'When this creature enters, return target card from your graveyard to your hand, then choose an opponent. That player returns a card from their graveyard to their hand.', do: [{ skullwinder: true }] }] },
+  'Biomantic Mastery': { status: 'full', spell: [{ target: 'player', target2: 'player', do: [{ drawForTheirCreatures: true }] }] },
   'Kindred Charge': { status: 'full', spell: [{ do: [{ kindredCharge: true }] }] },
 };

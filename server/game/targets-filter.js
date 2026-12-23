@@ -367,6 +367,7 @@ export function countOf(game, spec, ctx = {}) {
   if (spec === 'nontokenDiedThisTurn') return game.turn?.nontokenDied || 0; // Gadrak: "each nontoken creature that died this turn"
   // "the greatest mana value among permanents you control" (Will of the Temur)
   if (spec === 'greatestMvYou') return Math.max(0, ...game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => o.controller === ctx.controller).map((o) => manaValueOf(game, o)));
+  if (spec === 'yourFallenThisTurn') { const t = game.turn?.number ?? 0; return (game.zones.byPlayer[ctx.controller]?.graveyard || []).filter((u) => { const o = game.objects.get(u); return o?.fellTurn === t && /\bCreature\b/.test(String(game.card(o.card)?.type || '')); }).length; } // Caller of the Claw: nontoken creatures put into your graveyard from the battlefield this turn
   if (spec === 'creaturesDiedThisTurn') return game.turn?.creaturesDied || 0; // "the number of creatures that died this turn"
   if (spec === 'tokensMadeThisTurn') return game.turn?.tokensMade?.[ctx.controller] || 0; // "the number of tokens you created this turn"
   // "the number of differently named tokens you control" (Neriv)

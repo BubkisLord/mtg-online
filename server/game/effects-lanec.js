@@ -887,6 +887,67 @@ export function laneCEffects() { return {
     if (!hit.length || !x) return `no ${C[k]} creature was dealt damage`;
     return EFFECTS.damage(game, { ...ctx, targets: hit }, x, { to: 'target' });
   },
+  // "loses all abilities and becomes a green Snake with base power and toughness 1/1" until end of turn (Snakeform, Polymorphist's
+  // Jest): { loseAllBecome: { types, colors, pt }, to: 'target' | 'creaturesOfTarget' }
+  loseAllBecome(game, ctx, spec, eff) {
+    const ids = eff.to === 'creaturesOfTarget'
+      ? game.zones.battlefield.filter((u) => { const o = game.objects.get(u); return (ctx.targets || []).includes(o.controller) && characteristics(game, o).creature; })
+      : who(game, ctx, eff.to || 'target').map((x) => (typeof x === 'string' ? x : x?.uid));
+    const out = [];
+    for (const u of ids) {
+      const o = game.objects.get(u);
+      if (!o || o.zone !== 'battlefield') continue;
+      const c = characteristics(game, o);
+      o.temp ||= {};
+      o.temp.loseAll = true;
+      o.temp.animate = { main: c.type.split(' — ')[0].replace(/\bArtifact Creature\b/, 'Artifact Creature'), types: spec.types, colors: spec.colors, pt: spec.pt };
+      out.push(game.cardName(o));
+    }
+    return out.length ? `${out.join(', ')} became ${spec.pt.join('/')} ${spec.types.join(' ')}${out.length > 1 ? 's' : ''} with no abilities until end of turn` : null;
+  },
+  // Scytheclaw: "that player loses half their life, rounded up" { loseHalfLife: 'up' | 'down', to }
+  loseHalfLife(game, ctx, round, eff) {
+    const out = [];
+    for (const pid of who(game, ctx, eff.to || 'eventPlayer')) {
+      const p = game.playerById(pid);
+      if (!p || p.lost || p.life <= 0) continue;
+      const n = round === 'down' ? Math.floor(p.life / 2) : Math.ceil(p.life / 2);
+      const r = EFFECTS.loseLife(game, { ...ctx, targets: [pid] }, n, { to: 'target' });
+      if (r) out.push(r);
+    }
+    return out.join('; ') || null;
+  },
+  // Skullwinder: "return target card from your graveyard to your hand, then choose an opponent. That player returns a card from
+  // their graveyard to their hand." { skullwinder: true } (st.swStage: 1 opponent to choose, 2 their card)
+  skullwinder(game, ctx) {
+    const me = ctx.controller, st = stOf(game, ctx);
+    let ans = ctx.answer ? picks(ctx)[0] : null;
+    if (!st.swStage) {
+      const t = game.objects.get(ctx.targets?.[0]);
+      if (t?.zone === 'graveyard' && t.owner === me) moveObject(game, t, 'hand', { by: me, quiet: true });
+      st.swStage = 1; ans = null;
+    }
+    if (st.swStage === 1) {
+      const opps = game.players.filter((p) => p.id !== me && !p.lost).map((p) => p.id);
+      if (!opps.length) { delete st.swStage; return null; }
+      if (opps.length > 1 && !ans) return wait(me, `${ctx.name}: choose an opponent to return a card from their graveyard`, opps.map((pid) => ({ value: pid, label: `${game.playerName(pid)} (${zoneList(game, 'graveyard', pid).length} cards in graveyard)` })), 1, 1);
+      st.swOpp = opps.includes(ans) ? ans : opps[0]; st.swStage = 2; ans = null;
+    }
+    const opp = st.swOpp, yard = zoneList(game, 'graveyard', opp);
+    if (!yard.length) { delete st.swStage; delete st.swOpp; return `${game.playerName(opp)} has no card in their graveyard`; }
+    if (!ans) return wait(opp, `${ctx.name}: return a card from your graveyard to your hand`, yard.map((u) => opt(game, u)), 1, 1);
+    const u = yard.includes(ans) ? ans : yard[0], name = game.cardName(game.objects.get(u));
+    moveObject(game, game.objects.get(u), 'hand', { by: opp, quiet: true });
+    delete st.swStage; delete st.swOpp;
+    return `${game.playerName(opp)} returned ${name} to their hand`;
+  },
+  // Biomantic Mastery: "Draw a card for each creature target player controls, then draw a card for each creature another target
+  // player controls." { drawForTheirCreatures: true }
+  drawForTheirCreatures(game, ctx) {
+    const pids = [...new Set((ctx.targets || []).slice(0, 2))];
+    const n = pids.reduce((k, pid) => k + game.zones.battlefield.filter((u) => { const o = game.objects.get(u); return o.controller === pid && characteristics(game, o).creature; }).length, 0);
+    return n ? EFFECTS.draw(game, ctx, n, { to: 'you' }) : 'no creatures: no cards drawn';
+  },
   // Magus of the Abyss: "At the beginning of each player's upkeep, destroy target nonartifact creature that player controls of
   // their choice. It can't be regenerated." The player whose upkeep it is picks. { magusAbyss: true }
   magusAbyss(game, ctx) {
@@ -896,21 +957,6 @@ export function laneCEffects() { return {
     if (opts.length > 1 && !ctx.answer) return wait(pid, `${ctx.name}: choose a nonartifact creature of yours to destroy`, opts.map((u) => ({ value: u, label: game.cardName(game.objects.get(u)), card: game.objects.get(u).card })), 1, 1);
     const u = opts.includes(picks(ctx)[0]) ? picks(ctx)[0] : opts[0];
     return EFFECTS.destroy(game, { ...ctx, targets: [u] }, true, { to: 'target' });
-  },
-  // Polymorphist's Jest: "Until end of turn, each creature target player controls loses all abilities and becomes a blue Frog with
-  // base power and toughness 1/1." { frogJest: true }
-  frogJest(game, ctx) {
-    const pid = (ctx.targets || [])[0];
-    const out = [];
-    for (const u of game.zones.battlefield) {
-      const o = game.objects.get(u), c = characteristics(game, o);
-      if (o.controller !== pid || !c.creature) continue;
-      o.temp ||= {};
-      o.temp.loseAll = true;
-      o.temp.animate = { main: c.type.split(' — ')[0], types: ['Frog'], colors: ['U'], pt: [1, 1] };
-      out.push(game.cardName(o));
-    }
-    return out.length ? `${out.join(', ')} became 1/1 blue Frogs with no abilities until end of turn` : null;
   },
   // Marchesa, the Black Rose: "Whenever a creature you control with a +1/+1 counter on it dies, return that card to the battlefield
   // under your control at the beginning of the next end step." { returnDiedAtEnd: true }
