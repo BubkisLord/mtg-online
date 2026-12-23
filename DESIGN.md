@@ -1003,6 +1003,7 @@ Simplifications, for now: attack triggers resolve before blockers are declared (
 - [x] An ability gained or lost on the battlefield floats off the card (+Flying, −Hexproof) and the new icon pops.
 - [x] Keyword explanations (23 Dec 2026): hovering a card on the table shows, beside it, the effects on it now and a reminder box for each of its keywords (its glossary line; gained ones marked), the way a card game explains keywords on hover. Right-click a keyword icon on a battlefield card to open that keyword's glossary panel; its tooltip says where a gained one came from.
 - [x] More keyword icons on compact cards: shroud, protection, infect, toxic, prowess and landwalk (any *walk). When a card has more keywords than the row has room for, the last slot is a "+N" that names the rest.
+- [x] Point at an effect and its source lights up on the table: the star marker lights every permanent behind it, a gained keyword's icon lights the one that gave it, and so does a row of the Effects list in a preview (effects carry `src`, the source permanent's uid, while it is on the battlefield).
 
 *Checks, partners and matches (22 Dec 2026)*
 

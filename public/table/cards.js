@@ -125,6 +125,8 @@ export function fillObjNode(ctx, el, obj, size, { showOwnFaceDown = true } = {})
       for (const k of kwis) {
         const kw = k.dataset.kw;
         const why = (obj.effects || []).filter((e) => e.kind === 'keyword' && e.keyword === kw).map((e) => `${e.from ? `from ${e.from}` : 'gained'}${e.until ? `, until ${e.until}` : ''}`);
+        const srcs = [...new Set((obj.effects || []).filter((e) => e.kind === 'keyword' && e.keyword === kw && e.src).map((e) => e.src))];
+        if (srcs.length) k.dataset.fxSrc = srcs.join(' '); else delete k.dataset.fxSrc;
         k.title = `${kw[0].toUpperCase()}${kw.slice(1)}${why.length ? ` (${why.join('; ')})` : k.classList.contains('gained') ? ' (gained)' : ''}\nRight-click: what it means`;
       }
     }
@@ -152,7 +154,8 @@ export function fillObjNode(ctx, el, obj, size, { showOwnFaceDown = true } = {})
     const tones = new Set(fx.map(effectTone));
     const tone = tones.has('down') && tones.has('up') ? 'mixed' : tones.has('down') ? 'down' : tones.has('up') ? 'up' : '';
     const n = fx.reduce((s, e) => s + (e.times || 1), 0);
-    fh += `<span class="tb-flag fx ${tone}" title="${esc(`${n === 1 ? 'An effect' : `${n} effects`} on it (right-click for the card):\n${fx.map((e) => `• ${effectLine(e)}`).join('\n')}`)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l2.2 6.6L21 9l-5.4 4.2L17.6 21 12 16.8 6.4 21l2-7.8L3 9l6.8-.4z"/></svg>${n > 1 ? `<b>${n}</b>` : ''}</span>`;
+    const srcs = [...new Set(fx.map((e) => e.src).filter(Boolean))].join(' ');
+    fh += `<span class="tb-flag fx ${tone}"${srcs ? ` data-fx-src="${esc(srcs)}"` : ''} title="${esc(`${n === 1 ? 'An effect' : `${n} effects`} on it (right-click for the card):\n${fx.map((e) => `• ${effectLine(e)}`).join('\n')}`)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l2.2 6.6L21 9l-5.4 4.2L17.6 21 12 16.8 6.4 21l2-7.8L3 9l6.8-.4z"/></svg>${n > 1 ? `<b>${n}</b>` : ''}</span>`;
   }
   if (flags._html !== fh) { flags.innerHTML = fh; flags._html = fh; }
   return el;

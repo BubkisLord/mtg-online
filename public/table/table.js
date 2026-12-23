@@ -1711,6 +1711,20 @@ export function mountTable(host, { me, send, preview, onLeave, onReport, onRepla
     pile.animate([{ transform: 'none', filter: 'none' }, { transform: 'scale(1.1)', filter: 'brightness(1.5)', offset: 0.35 }, { transform: 'none', filter: 'none' }], { duration: 300, delay: Math.max(0, delay - 40), easing: 'ease-out' });
   }
 
+  // ---------- effects: point at one (the star marker, a gained keyword's icon, a row in a preview) and the
+  // permanent it comes from lights up on the table ----------
+  let fxLit = [];
+  function lightSources(list) {
+    for (const n of fxLit) n.classList.remove('tb-fxsrc');
+    fxLit = list.map((u) => ctx.nodes.get(u)).filter((n) => n?.isConnected);
+    for (const n of fxLit) n.classList.add('tb-fxsrc');
+  }
+  const onFxOver = (e) => {
+    const t = e.target.closest?.('[data-fx-src]');
+    if (t && (root.contains(t) || t.closest('.pv-layer, .pv-hover'))) lightSources(t.dataset.fxSrc.split(' ')); else if (fxLit.length) lightSources([]);
+  };
+  document.addEventListener('pointerover', onFxOver);
+
   // ---------- clicks (delegated) ----------
   root.addEventListener('click', (e) => {
     const t = e.target.closest('[data-act]');
@@ -1995,6 +2009,7 @@ export function mountTable(host, { me, send, preview, onLeave, onReport, onRepla
     coach.destroy();
     ctx.preview?.setRelatedActions?.(null);
     document.removeEventListener('keydown', onKey);
+    document.removeEventListener('pointerover', onFxOver);
     document.removeEventListener('keyup', onKeyUp);
     document.removeEventListener('keyup', onShiftUp);
     window.removeEventListener('blur', onBlurSel);

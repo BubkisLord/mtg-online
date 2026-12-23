@@ -121,7 +121,7 @@ function sourceName(game, ctx) {
 }
 function noteSource(game, o, ctx, entry) {
   const from = sourceName(game, ctx);
-  if (from) (o.temp.from ||= []).push({ ...entry, from });
+  if (from) (o.temp.from ||= []).push({ ...entry, from, ...(ctx?.source && { uid: ctx.source }) });
 }
 function who(game, ctx, to) {
   if (String(to).startsWith('pids:')) return String(to).slice(5).split(',').filter(Boolean); // a set worked out by the effect (Plaguecrafter)
@@ -706,7 +706,7 @@ export const EFFECTS = {
   untilYourTurn(game, ctx, spec, eff) {
     const list = who(game, ctx, eff.to).map((t) => objOf(game, t)).filter((o) => o?.zone === 'battlefield');
     const from = sourceName(game, ctx);
-    for (const o of list) (o.untilTurn ||= []).push({ pid: ctx.controller, ...spec, ...(from && { from }) });
+    for (const o of list) (o.untilTurn ||= []).push({ pid: ctx.controller, ...spec, ...(from && { from, fromUid: ctx.source }) });
     const what = spec.cantAttack ? "can't attack" : spec.tripleToOpponents ? 'deals triple combat damage to opponents' : spec.pump ? `gets ${spec.pump[0] >= 0 ? '+' : ''}${spec.pump[0]}/${spec.pump[1] >= 0 ? '+' : ''}${spec.pump[1]}` : 'is affected';
     return list.length ? `${list.map((o) => game.cardName(o)).join(', ')} ${what} until ${game.playerName(ctx.controller)}'s next turn` : null;
   },

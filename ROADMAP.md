@@ -22,7 +22,6 @@ What to work on next, in order. `DESIGN.md` says how things should work and keep
 Listed so nobody starts them twice.
 
 - Card automation, planeswalkers included.
-- Keyword, effect and emblem display (haste and the rest).
 
 ## Next: M4's gate
 

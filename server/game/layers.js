@@ -453,7 +453,11 @@ export function explainEffects(game, o) {
   const nameOf = (u) => { const x = u && game.objects.get(u); return x ? game.cardName(x) : null; };
   const who = (id) => game.playerById?.(id)?.name || 'someone';
   const srcOf = (s) => (s.emblem ? `${who(s.controller)}'s emblem${s.emblemFrom ? ` (${s.emblemFrom})` : ''}` : nameOf(s.source));
+  // src: the permanent it came from, while that is on the battlefield (the table lights it up)
+  const onField = (u) => (u && game.objects.get(u)?.zone === 'battlefield' ? u : null);
+  const srcUid = (s) => (s.emblem ? null : onField(s.source));
   const push = (e) => {
+    if (e.src === null || e.src === undefined) delete e.src;
     // the same effect from the same place twice (two +1/+1 pumps from one card): one line, ×2
     const same = out.find((x) => x.kind === e.kind && x.text === e.text && x.from === e.from && x.until === e.until);
     if (same) same.times = (same.times || 1) + 1; else out.push(e);
@@ -462,7 +466,7 @@ export function explainEffects(game, o) {
   // control
   if (o.controller !== o.owner || o.stolen) {
     const st = o.stolen;
-    push({ kind: 'control', text: `${who(o.controller)} controls it (owner: ${who(o.owner)})`, ...(st?.link && { from: nameOf(st.link) }), until: st?.until === 'eot' ? 'end of turn' : st?.until?.pid ? `the end of ${next(st.until.pid)}` : st?.link ? `as long as they control ${nameOf(st.link) || 'it'}` : null });
+    push({ kind: 'control', text: `${who(o.controller)} controls it (owner: ${who(o.owner)})`, ...(st?.link && { from: nameOf(st.link), src: onField(st.link) }), until: st?.until === 'eot' ? 'end of turn' : st?.until?.pid ? `the end of ${next(st.until.pid)}` : st?.link ? `as long as they control ${nameOf(st.link) || 'it'}` : null });
   }
   // copies
   const cp = copyOf(o);
@@ -472,7 +476,7 @@ export function explainEffects(game, o) {
     const aura = (game.zones?.battlefield || []).map((u) => game.objects.get(u)).find((x) => x?.attachedTo === o.uid && losesAbilities(game, x));
     const ut = o.untilTurn?.find((e) => e.loseAll);
   if (o.temp?.switched) push({ kind: 'pt', text: 'Power and toughness switched', until: 'end of turn' });
-    push({ kind: 'lose', text: 'Has lost all its abilities', from: aura ? game.cardName(aura) : locked(game, o) ? nameOf(o.lockedBy) : ut?.from || null, until: ut ? next(ut.pid) : null });
+    push({ kind: 'lose', text: 'Has lost all its abilities', from: aura ? game.cardName(aura) : locked(game, o) ? nameOf(o.lockedBy) : ut?.from || null, src: aura?.uid || (locked(game, o) ? onField(o.lockedBy) : onField(ut?.fromUid)), until: ut ? next(ut.pid) : null });
   }
   const statics = allStatics(game);
   // set P/T and types
@@ -484,9 +488,9 @@ export function explainEffects(game, o) {
   for (const t of o.temp?.types || []) push({ kind: 'type', text: `Is also ${/^[AEIOU]/.test(t) ? 'an' : 'a'} ${t}`, until: 'end of turn' });
   for (const s of statics) {
     if (!s.filter && !s.basePt && !s.setType && !s.addSubtype) continue;
-    if (s.basePt && matches(game, s.filter, o, s)) push({ kind: 'pt', text: `Base power and toughness ${s.basePt[0]}/${s.basePt[1]}`, from: srcOf(s) });
-    if (s.setType && matches(game, s.filter, o, s)) push({ kind: 'type', text: `Is ${/^[AEIOU]/.test(s.setType) ? 'an' : 'a'} ${s.setType}`, from: srcOf(s) });
-    if (s.addSubtype && matches(game, s.filter, o, s)) push({ kind: 'type', text: `Is also ${/^[AEIOU]/.test(s.addSubtype) ? 'an' : 'a'} ${s.addSubtype}`, from: srcOf(s) });
+    if (s.basePt && matches(game, s.filter, o, s)) push({ kind: 'pt', text: `Base power and toughness ${s.basePt[0]}/${s.basePt[1]}`, from: srcOf(s), src: srcUid(s) });
+    if (s.setType && matches(game, s.filter, o, s)) push({ kind: 'type', text: `Is ${/^[AEIOU]/.test(s.setType) ? 'an' : 'a'} ${s.setType}`, from: srcOf(s), src: srcUid(s) });
+    if (s.addSubtype && matches(game, s.filter, o, s)) push({ kind: 'type', text: `Is also ${/^[AEIOU]/.test(s.addSubtype) ? 'an' : 'a'} ${s.addSubtype}`, from: srcOf(s), src: srcUid(s) });
   }
   // counters (the preview has no badges)
   for (const [k, n] of Object.entries(o.counters || {})) if (n > 0) push({ kind: 'counter', text: `${n} ${k} counter${n === 1 ? '' : 's'}` });
@@ -494,37 +498,38 @@ export function explainEffects(game, o) {
   const pumpSrc = [...(o.temp?.from || [])].filter((e) => e.pump);
   for (const pp of o.temp?.pump || []) {
     const i = pumpSrc.findIndex((e) => e.pump[0] === pp[0] && e.pump[1] === pp[1]);
-    const from = i >= 0 ? pumpSrc.splice(i, 1)[0].from : null;
-    push({ kind: 'pump', text: ptText(pp), from, until: 'end of turn' });
+    const got = i >= 0 ? pumpSrc.splice(i, 1)[0] : null;
+    push({ kind: 'pump', text: ptText(pp), from: got?.from || null, src: onField(got?.uid), until: 'end of turn' });
   }
-  for (const e of o.untilTurn || []) if (e.pump) push({ kind: 'pump', text: ptText(e.pump), from: e.from || null, until: next(e.pid) });
-  if (characteristics(game, o).creature) for (const e of honed(game)) if (e.attachedTo === o.uid) push({ kind: 'pump', text: ptText([e.counters.hone, 0]), from: game.cardName(e) });
+  for (const e of o.untilTurn || []) if (e.pump) push({ kind: 'pump', text: ptText(e.pump), from: e.from || null, src: onField(e.fromUid), until: next(e.pid) });
+  if (characteristics(game, o).creature) for (const e of honed(game)) if (e.attachedTo === o.uid) push({ kind: 'pump', text: ptText([e.counters.hone, 0]), from: game.cardName(e), src: e.uid });
   for (const s of statics) {
     if (!s.anthem || !matches(game, s.filter || 'creature.you', o, s)) continue;
     const [dp, dt] = withAmounts(game, s.anthem, { ...s, subject: o.uid });
-    if (dp || dt) push({ kind: 'anthem', text: ptText([dp, dt]), from: srcOf(s) });
+    if (dp || dt) push({ kind: 'anthem', text: ptText([dp, dt]), from: srcOf(s), src: srcUid(s) });
   }
   // abilities
   const kwSrc = [...(o.temp?.from || [])].filter((e) => e.keyword);
   for (const k of o.temp?.keywords || []) {
     const i = kwSrc.findIndex((e) => String(e.keyword).toLowerCase() === String(k).toLowerCase());
-    push({ kind: 'keyword', text: keywordWords(k), keyword: String(k).toLowerCase(), from: i >= 0 ? kwSrc.splice(i, 1)[0].from : null, until: 'end of turn' });
+    const got = i >= 0 ? kwSrc.splice(i, 1)[0] : null;
+    push({ kind: 'keyword', text: keywordWords(k), keyword: String(k).toLowerCase(), from: got?.from || null, src: onField(got?.uid), until: 'end of turn' });
   }
   for (const k of o.keywordsKept || []) push({ kind: 'keyword', text: keywordWords(k), keyword: String(k).toLowerCase(), until: 'it leaves the battlefield' });
   for (const e of o.untilTurn || []) {
-    if (e.keyword) push({ kind: 'keyword', text: keywordWords(e.keyword), keyword: e.keyword, from: e.from || null, until: next(e.pid) });
-    if (e.loseKeyword) push({ kind: 'lose', text: `Loses ${keywordWords(e.loseKeyword)}`, from: e.from || null, until: next(e.pid) });
-    if (e.cantAttack) push({ kind: 'keyword', text: "can't attack", keyword: 'cantattack', from: e.from || null, until: next(e.pid) });
-    if (e.cantBlock) push({ kind: 'keyword', text: "can't block", keyword: 'cantblock', from: e.from || null, until: next(e.pid) });
-    if (e.tripleToOpponents) push({ kind: 'keyword', text: 'deals triple combat damage to opponents', from: e.from || null, until: next(e.pid) });
+    if (e.keyword) push({ kind: 'keyword', text: keywordWords(e.keyword), keyword: e.keyword, from: e.from || null, src: onField(e.fromUid), until: next(e.pid) });
+    if (e.loseKeyword) push({ kind: 'lose', text: `Loses ${keywordWords(e.loseKeyword)}`, from: e.from || null, src: onField(e.fromUid), until: next(e.pid) });
+    if (e.cantAttack) push({ kind: 'keyword', text: "can't attack", keyword: 'cantattack', from: e.from || null, src: onField(e.fromUid), until: next(e.pid) });
+    if (e.cantBlock) push({ kind: 'keyword', text: "can't block", keyword: 'cantblock', from: e.from || null, src: onField(e.fromUid), until: next(e.pid) });
+    if (e.tripleToOpponents) push({ kind: 'keyword', text: 'deals triple combat damage to opponents', from: e.from || null, src: onField(e.fromUid), until: next(e.pid) });
   }
   for (const k of KEYWORD_WORDS) if (o.counters?.[k] > 0) push({ kind: 'keyword', text: k, keyword: k, from: `a ${k} counter` });
   for (const s of statics) {
     for (const key of ['grant', 'grantAfter']) {
       if (!s[key] || !matches(game, s.filter || 'creature.you', o, s)) continue;
-      for (const k of [].concat(s[key])) push({ kind: 'keyword', text: keywordWords(k), keyword: String(k).toLowerCase(), from: srcOf(s) });
+      for (const k of [].concat(s[key])) push({ kind: 'keyword', text: keywordWords(k), keyword: String(k).toLowerCase(), from: srcOf(s), src: srcUid(s) });
     }
-    if (s.goad && matches(game, s.filter, o, s)) push({ kind: 'goad', text: `Goaded by ${who(s.controller)}`, from: srcOf(s) });
+    if (s.goad && matches(game, s.filter, o, s)) push({ kind: 'goad', text: `Goaded by ${who(s.controller)}`, from: srcOf(s), src: srcUid(s) });
   }
   if ((game.turn?.stripHexInd || []).some((pid) => pid !== o.controller)) push({ kind: 'lose', text: 'Loses hexproof and indestructible', until: 'end of turn' });
   // shields and riders
