@@ -1,6 +1,18 @@
 // One-off cards in the decks whose words the drafter doesn't read (lane C, round 42 on). Their effects are in
 // game/effects-lanec.js.
 export const LANEC_SCRIPTS = {
+  // the modes by X: 1, 2, 3, or 4 and more (all of them); xIn: abilities.js
+  'Multiple Choice': { status: 'full', spell: [{ do: [
+    { scry: 1, onlyIf: { ability: { xIn: [1, 1] } } }, { draw: 1, onlyIf: { ability: { xIn: [1, 1] } } },
+    { chooseBounce: true, onlyIf: { ability: { xIn: [2, 2] } } },
+    { createToken: { name: 'Elemental', pt: [4, 4], colors: ['U', 'R'], types: 'Token Creature — Elemental', keywords: [], text: '' }, onlyIf: { ability: { xIn: [3, 3] } } },
+    { scry: 1, onlyIf: { ability: { xIn: [4, 99] } } }, { draw: 1, onlyIf: { ability: { xIn: [4, 99] } } },
+    { chooseBounce: true, onlyIf: { ability: { xIn: [4, 99] } } },
+    { createToken: { name: 'Elemental', pt: [4, 4], colors: ['U', 'R'], types: 'Token Creature — Elemental', keywords: [], text: '' }, onlyIf: { ability: { xIn: [4, 99] } } }] }] },
+  'Kaza, Roil Chaser': { status: 'full', activated: [{ cost: '{T}', text: '{T}: The next instant or sorcery spell you cast this turn costs {X} less to cast, where X is the number of Wizards you control as this ability resolves.', do: [{ nextSpellLess: { count: 'permanent.you.Wizard' } }] }] },
+  'Maelstrom Muse': { status: 'full', triggers: [{ on: 'attacks', text: "Whenever this creature attacks, the next instant or sorcery spell you cast this turn costs {X} less to cast, where X is this creature's power as this ability resolves.", do: [{ nextSpellLess: { power: true } }] }] },
+  "Mentor's Guidance": { status: 'full', triggers: [{ on: 'castSelf', text: 'When you cast this spell, copy it if you control a planeswalker, Cleric, Druid, Shaman, Warlock, or Wizard.', do: [{ copySelfIf: ['planeswalker.you', 'creature.you.Cleric', 'creature.you.Druid', 'creature.you.Shaman', 'creature.you.Warlock', 'creature.you.Wizard'] }] }],
+    spell: [{ do: [{ scry: 1 }, { draw: 1 }] }] },
   'Ascendant Spirit': { status: 'full',
     activated: [
       { cost: '{S}{S}', text: '{S}{S}: This creature becomes a Spirit Warrior with base power and toughness 2/3.', do: [{ ascend: { types: ['Spirit', 'Warrior'], pt: [2, 3] } }] },

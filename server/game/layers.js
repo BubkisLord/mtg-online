@@ -317,6 +317,7 @@ function compute(game, o) {
   // keyword counters (rule 122.1b): a flying counter gives flying, and so on
   if (onField) for (const k of KEYWORD_WORDS) if (o.counters?.[k] > 0) keywords.add(k);
   for (const k of (onField && o.temp?.loses) || []) keywords.delete(k); // "Target creature loses flying until end of turn"
+  for (const s of statics) if (s.loseKeyword && matches(game, s.filter, o, s)) keywords.delete(s.loseKeyword); // "Equipped creature gets +10/+10 and loses flying." (Colossus Hammer)
   for (const e of (onField && o.untilTurn) || []) if (e.loseKeyword) keywords.delete(e.loseKeyword); // "until your next turn … loses flying" (Mu Yanling, Sky Dancer)
   let [p, t] = o.temp?.pt ? o.temp.pt : anim?.pt ? [...anim.pt] : (f.pt ? f.pt.map(num) : [null, null]);
   // "Equipped creature has base power and toughness 7/7" (a static, layer 7b)

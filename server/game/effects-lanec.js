@@ -4,6 +4,9 @@ import { moveObject, zoneList } from './zones.js';
 import { shuffle } from './util.js';
 import { characteristics } from './layers.js';
 import { putCounters } from './counters.js';
+import { copyFor, retarget } from './demonstrate.js';
+import { countOf } from './targets-filter.js';
+import { EFFECTS } from './effects.js';
 
 const picks = (ctx) => [...new Set([].concat(ctx.answer ?? []))];
 const opt = (game, u) => ({ value: u, label: game.cardName(game.objects.get(u)), card: game.objects.get(u).card });
@@ -15,6 +18,51 @@ const toBottom = (game, pid, uids) => {
 };
 
 export function laneCEffects() { return {
+  // Multiple Choice: "you may choose a player. They return a creature they control to its owner's hand." { chooseBounce: true }
+  chooseBounce(game, ctx) {
+    const st = (game.objects.get(ctx.stackUid)?.resolving) || (ctx.resolving ||= {}), me = ctx.controller;
+    const live = game.players.filter((p) => !p.lost);
+    if (!st.bouncer) {
+      if (!ctx.answer) return wait(me, `${ctx.name}: choose a player to return a creature they control to its owner's hand?`, [...live.map((p) => ({ value: p.id, label: p.name })), { value: 'none', label: 'No one' }], 1, 1, { private: false });
+      const pick = [].concat(ctx.answer)[0];
+      if (!live.some((p) => p.id === pick)) return `${game.playerName(me)} chose no one`;
+      st.bouncer = pick;
+      ctx.answer = null;
+    }
+    const pid = st.bouncer, mine = game.zones.battlefield.filter((u) => { const o = game.objects.get(u); return o.controller === pid && characteristics(game, o).creature; });
+    if (!mine.length) { delete st.bouncer; return `${game.playerName(pid)} controls no creature`; }
+    if (mine.length > 1 && !ctx.answer) return wait(pid, `${ctx.name}: return a creature you control to its owner's hand`, mine.map((u) => opt(game, u)), 1, 1, { private: false });
+    const u = picks(ctx).find((v) => mine.includes(v)) || mine[0];
+    delete st.bouncer;
+    const name = game.cardName(game.objects.get(u));
+    moveObject(game, game.objects.get(u), 'hand', { by: pid, quiet: true });
+    return `${game.playerName(pid)} returned ${name} to its owner's hand`;
+  },
+  // "The next instant or sorcery spell you cast this turn costs {X} less to cast, where X is …" (Kaza, Roil Chaser:
+  // the Wizards you control; Maelstrom Muse: this creature's power) as the ability resolves. An end-of-turn emblem
+  // that its first instant or sorcery drops. { nextSpellLess: { count?, power? } }
+  nextSpellLess(game, ctx, spec) {
+    const p = game.playerById(ctx.controller), src = game.objects.get(ctx.source);
+    if (!p) return null;
+    const x = spec.power ? Math.max(0, src?.zone === 'battlefield' ? characteristics(game, src).power || 0 : 0) : countOf(game, spec.count, { controller: p.id, source: ctx.source });
+    if (x <= 0) return `X is 0`;
+    const tag = `nextIS:${ctx.stackUid ?? ''}:${turnNo(game)}`;
+    EFFECTS.emblem(game, ctx, { text: `The next instant or sorcery spell you cast this turn costs {${x}} less to cast.`, untilEot: true, tag,
+      static: [{ costLess: x, spells: 'Instant|Sorcery' }],
+      triggers: [{ on: 'youCastSpell', spell: ['spell.Instant', 'spell.Sorcery'], text: 'That was the cheaper spell.', do: [{ dropEmblem: tag }] }] }, {});
+    return `${p.name}'s next instant or sorcery spell this turn costs {${x}} less`;
+  },
+  // "When you cast this spell, copy it if you control a planeswalker, Cleric, Druid, Shaman, Warlock, or Wizard."
+  // (Mentor's Guidance): { copySelfIf: [filter, …] } on a castSelf trigger
+  copySelfIf(game, ctx, filters) {
+    const spell = game.objects.get(ctx.event?.subject), p = game.playerById(ctx.controller);
+    if (!p || !spell || spell.zone !== 'stack') return null;
+    if (![].concat(filters).some((f) => countOf(game, f, { controller: p.id, source: ctx.source }) > 0)) return `${p.name} controls none of those`;
+    const name = game.cardName(spell);
+    const cp = copyFor(game, spell, p, name);
+    retarget(game, cp, name);
+    return `a copy of ${name} goes on the stack`;
+  },
   // Ascendant Spirit's steps: { ascend: { need?, types?, pt?, counters?: { kind: n }, flag? } } on itself. "If this creature is a
   // Warrior, …": nothing happens otherwise. Types and base P/T replace the old ones for good; flag: a gained ability's mark.
   ascend(game, ctx, spec) {
