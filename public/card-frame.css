@@ -473,6 +473,8 @@
 /* a keyword it gained on the battlefield (a pump spell's flying, an anthem's vigilance): gold ring and glow */
 .kwi.gained { background: radial-gradient(circle at 35% 30%, rgba(122, 92, 34, .98), rgba(40, 26, 8, .98) 70%); box-shadow: 0 0 0 .6cqw #f3d98a, 0 0 2.4cqw rgba(243, 217, 138, .85), 0 .5cqw .8cqw rgba(0, 0, 0, .6); }
 .kwi.gained svg { fill: #fff6d8; }
+.kwi-more { font: 800 7cqw/1 system-ui, sans-serif; color: #f4efe6; letter-spacing: -.02em; }
+.kwi-more.gained { color: #fff6d8; }
 .cf-dot {
   right: 7.4cqw; top: 10.1cqw; width: 4.6cqw; height: 4.6cqw; border-radius: 50%; z-index: 4;
   background: #6b6b6b; box-shadow: 0 0 0 .5cqw rgba(0, 0, 0, .6), inset 0 .5cqw .4cqw rgba(255, 255, 255, .35);

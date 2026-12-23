@@ -260,10 +260,29 @@ function scriptingNote(card) {
   return el;
 }
 
+// What each keyword on a card means, beside its hover preview (the reminder boxes a card game shows
+// on hover): its glossary line, gained ones marked. Rarer and set keywords come from the glossary too.
+function keywordNotes(keywords, gained = []) {
+  const seen = new Set(), rows = [];
+  for (const k of keywords || []) {
+    const e = findTerm(String(k));
+    if (!e || seen.has(e.term)) continue;
+    seen.add(e.term);
+    const g = gained.includes(String(k).toLowerCase());
+    rows.push(`<div class="pv-kwnote${g ? ' gained' : ''}"><b>${esc(String(k)[0].toUpperCase() + String(k).slice(1))}</b>${g ? '<i class="pv-fx-gained">gained</i>' : ''}<span>${symbolsHTML(e.text)}</span></div>`);
+    if (rows.length >= 6) break;
+  }
+  if (!rows.length) return null;
+  const el = document.createElement('div');
+  el.className = 'pv-kwnotes';
+  el.innerHTML = rows.join('');
+  return el;
+}
+
 // "Now 5/5, flying (gained)" and one row per effect on the permanent: what it does (keywords open the
 // glossary), which card it came from (opens that card) and how long it lasts.
 const FX_KIND = { pump: 'P/T', anthem: 'P/T', counter: 'Counters', keyword: 'Ability', lose: 'Lost', control: 'Control', copy: 'Copy', pt: 'P/T', type: 'Type', shield: 'Shield', goad: 'Goad' };
-function effectsBlock(effects, now) {
+function effectsBlock(effects, now, { still = false } = {}) {
   const list = effects || [];
   const gained = now?.gained || [];
   const ptNow = now && now.power != null ? `${now.power}/${now.toughness}` : '';
@@ -274,7 +293,7 @@ function effectsBlock(effects, now) {
   const kws = (now?.keywords || []).map((k) => `${linkTerms(k)}${gained.includes(String(k).toLowerCase()) ? '<i class="pv-fx-gained" title="Gained on the battlefield">gained</i>' : ''}`);
   const head = [ptNow && `<b class="pv-fx-pt${ptWas && ptNow !== ptWas ? (now.power + now.toughness >= now.printed[0] + now.printed[1] ? ' up' : ' down') : ''}"${ptWas && ptNow !== ptWas ? ` title="Printed ${esc(ptWas)}"` : ''}>${esc(ptNow)}</b>`, kws.join(', ')].filter(Boolean).join(' · ');
   el.innerHTML = `<div class="pv-fx-head"><span>Now</span>${head || '<i>as printed</i>'}</div>`
-    + (list.length ? `<ul class="pv-fx-list">${list.map((e, i) => `<li class="pv-fx ${effectTone(e) || 'flat'}"><span class="pv-fx-kind">${esc(FX_KIND[e.kind] || 'Effect')}</span><span class="pv-fx-text">${e.kind === 'keyword' ? linkTerms(e.text[0].toUpperCase() + e.text.slice(1)) : symbolsHTML(e.text)}${e.times > 1 ? ` <b>×${e.times}</b>` : ''}</span>${e.from || e.until ? `<span class="pv-fx-meta">${e.from ? `from ${/emblem|counter$/.test(e.from) ? esc(e.from) : `<button type="button" class="pv-fx-src" data-i="${i}" title="Preview ${esc(e.from)}">${esc(e.from)}</button>`}` : ''}${e.from && e.until ? ' · ' : ''}${e.until ? `until ${esc(e.until)}` : ''}</span>` : ''}</li>`).join('')}</ul>` : '');
+    + (list.length ? `<ul class="pv-fx-list">${list.map((e, i) => `<li class="pv-fx ${effectTone(e) || 'flat'}"><span class="pv-fx-kind">${esc(FX_KIND[e.kind] || 'Effect')}</span><span class="pv-fx-text">${e.kind === 'keyword' ? linkTerms(e.text[0].toUpperCase() + e.text.slice(1)) : symbolsHTML(e.text)}${e.times > 1 ? ` <b>×${e.times}</b>` : ''}</span>${e.from || e.until ? `<span class="pv-fx-meta">${e.from ? `from ${still || /emblem|counter$/.test(e.from) ? esc(e.from) : `<button type="button" class="pv-fx-src" data-i="${i}" title="Preview ${esc(e.from)}">${esc(e.from)}</button>`}` : ''}${e.from && e.until ? ' · ' : ''}${e.until ? `until ${esc(e.until)}` : ''}</span>` : ''}</li>`).join('')}</ul>` : '');
   for (const b of el.querySelectorAll('.pv-fx-src')) {
     b.addEventListener('click', async () => {
       const name = list[Number(b.dataset.i)]?.from?.replace(/ \(.*\)$/, '').replace(/ token$/, '');
@@ -778,7 +797,7 @@ function placeHover() {
   el.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
 }
 
-async function showHover(owner, getCard, face) {
+async function showHover(owner, getCard, face, extra) {
   let card = getCard();
   card = await (typeof card === 'string' ? getCardData(card) : card);
   if (card) card = await withTokenArt(card);
@@ -791,13 +810,21 @@ async function showHover(owner, getCard, face) {
   raise(hover.el); // above an open dialog and its blur
   const cardEl = renderCard(card, { size: 'hover', face });
   cardEl.style.setProperty('--w', `${HOVER_W}px`);
-  hover.el.replaceChildren(cardEl);
+  // beside it: what is changing it now, and what its keywords mean (extra(): { effects, now } from the table)
+  const more = extra?.() || null;
+  const side = document.createElement('div');
+  side.className = 'pv-hoverside';
+  const fx = more ? effectsBlock(more.effects, more.now, { still: true }) : null;
+  const notes = more?.keywords !== false ? keywordNotes(more?.now?.keywords || card.keywords, more?.now?.gained || []) : null;
+  if (fx) side.append(fx);
+  if (notes) side.append(notes);
+  hover.el.replaceChildren(cardEl, ...(side.childElementCount ? [side] : []));
   hover.el.classList.toggle('pv-still', reducedMotion());
   placeHover();
   hover.el.classList.add('pv-show');
 }
 
-export function attachHoverPreview(element, getCard, { delay = HOVER_DELAY, face } = {}) {
+export function attachHoverPreview(element, getCard, { delay = HOVER_DELAY, face, extra = null } = {}) {
   const enter = (e) => {
     // a page can hold hover previews back for a while (the table does, while aiming a blocker)
     if (isPreviewOpen() || e.buttons || element.closest('.pv-hover-off')) return;
@@ -805,7 +832,7 @@ export function attachHoverPreview(element, getCard, { delay = HOVER_DELAY, face
     hover.owner = element;
     hover.pos = { x: e.clientX, y: e.clientY };
     const f = face ?? (Number(element.dataset.face) || 0);
-    hover.timer = setTimeout(() => showHover(element, getCard, f), delay);
+    hover.timer = setTimeout(() => showHover(element, getCard, f, extra), delay);
   };
   const move = (e) => {
     if (hover.owner !== element) return;

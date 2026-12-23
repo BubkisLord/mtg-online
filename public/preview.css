@@ -271,6 +271,17 @@
 /* a box-shadow on the card itself (not a filter on the wrapper): cheaper to paint while it follows the mouse */
 .pv-hover .mtg-card { box-shadow: 0 0 0 1px rgba(0, 0, 0, .6), 0 4px 10px rgba(0, 0, 0, .45), 0 16px 36px rgba(0, 0, 0, .5); }
 .pv-hover.pv-show { opacity: 1; }
+/* beside the hover card: the effects on it now and what its keywords mean */
+.pv-hover:has(.pv-hoverside) { display: flex; align-items: flex-start; gap: 8px; }
+.pv-hoverside { width: 230px; display: flex; flex-direction: column; gap: 6px; }
+.pv-hoverside .pv-effects { font-size: 11.5px; padding: 6px 8px; background: rgba(16, 20, 34, .94); }
+.pv-hoverside .pv-fx { padding: 3px 5px 3px 7px; }
+.pv-kwnotes { display: flex; flex-direction: column; gap: 4px; }
+.pv-kwnote { padding: 6px 9px; border-radius: 8px; background: rgba(20, 15, 10, .94); border: 1px solid rgba(201, 165, 90, .35); box-shadow: 0 6px 16px rgba(0, 0, 0, .45); font: 500 11.5px/1.35 system-ui, sans-serif; color: rgba(255, 240, 215, .88); }
+.pv-kwnote b { display: inline-block; margin-right: 6px; color: #f3d98a; font-size: 12.5px; }
+.pv-kwnote span { display: block; margin-top: 2px; }
+.pv-kwnote.gained { border-color: #f3d98a; box-shadow: 0 0 10px rgba(243, 217, 138, .3), 0 6px 16px rgba(0, 0, 0, .45); }
+.pv-kwnote .ms { width: 1em; height: 1em; vertical-align: -.12em; }
 
 /* ── reduced motion ───────────────────────────────────────────────────────── */
 .pv-still, .pv-still *, .pv-hover.pv-still { transition: none !important; animation: none !important; }
