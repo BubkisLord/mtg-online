@@ -392,6 +392,8 @@ export function animatedLine(game, o, line) {
   try {
     // (what animates itself by a condition is never a land: skipping them keeps this cheap)
     const anim = o.temp?.animate || o.animated || o.untilTurn?.find((e) => e.animate)?.animate || (/\bLand\b/.test(line) ? null : yourTurnAnimate(game, o));
+    // crewed, or a Spacecraft with enough charge counters (as characteristics has it above)
+    if (o.temp?.creature || o.counters?.charge && o.counters.charge >= (scriptPart(game, o, 'station')?.creatureAt ?? Infinity)) line = line.replace(/^((?:Legendary )?(?:Artifact ))?/, (x) => `${x || 'Artifact '}Creature `).replace(/\s+/g, ' ');
     if (!anim) return line;
     const c = { type: line };
     animated(c, anim, new Set());

@@ -8,6 +8,7 @@ import { dbWith } from './helpers.js';
 import { characteristics, hasKeyword } from '../server/game/layers.js';
 import { scriptStatus } from '../server/cards/status.js';
 import { castableFor } from '../server/game/mana.js';
+import { matches } from '../server/game/targets-filter.js';
 
 const CARDS = [
   ["Airbender's Reversal","{R}","Instant — Lesson","Choose one —\n• Destroy target attacking creature.\n• Airbend target creature you control.","",["Airbend"]],
@@ -61,6 +62,7 @@ const CARDS = [
   ["Fiery Confluence","{R}","Sorcery","Choose three. You may choose the same mode more than once.\n• Fiery Confluence deals 1 damage to each creature.\n• Fiery Confluence deals 2 damage to each opponent.\n• Destroy target artifact.","",[]],
   ['Bear', '{R}', 'Creature — Bear', '', '2/2'], ['Bird', '{R}', 'Creature — Bird', 'Flying', '1/4', ['Flying']], ['Ogre', '{R}', 'Creature — Ogre', '', '6/6'],
   ['Pal', '{R}', 'Creature — Human Ally', '', '1/1'], ['Rock', '{R}', 'Artifact', '{T}: Add {C}.'], ['Zap', '{R}', 'Instant — Lesson', 'Zap deals 2 damage to any target.'],
+  ['Cart', '{2}', 'Artifact — Vehicle', 'Crew 1', '3/2', ['Crew']],
   ['Pulse', '{R}', 'Instant', 'You gain 4 life. Then if an opponent has more life than you, return Pulse to its owner\'s hand.'],
   ['Relic Search', '{R}', 'Sorcery', 'Look at the top five cards of your library. You may reveal a historic card from among them and put it into your hand. Put the rest on the bottom of your library in a random order.'],
   ['Red Search', '{R}', 'Sorcery', 'Look at the top five cards of your library. You may reveal a red card from among them and put it into your hand. Put the rest on the bottom of your library in a random order.'],
@@ -489,6 +491,20 @@ test('a spell that returns itself to hand; a look for historic or red cards', ()
     assert.ok(ok.includes(want) && !ok.includes('Mountain'), `${spell}: ${ok}`);
     x.answer([]);
   }
+});
+
+test('a crewed Vehicle is a creature for targets, until end of turn', () => {
+  const x = start(['Cart', 'Bolt']), { g, a } = x;
+  const cart = x.put(g, a.id, 'Cart');
+  const rider = x.put(g, a.id, 'Bear');
+  const fits = () => matches(g, 'creature.you', x.o(cart), { controller: a.id });
+  assert.equal(fits(), false);
+  x.o(rider).sick = false;
+  g.act(a.id, { type: 'activate', uid: cart, index: g.stateFor(a.id).mana.abilities[cart].find((v) => v.crew).index, crew: [rider] }); x.s();
+  assert.equal(fits(), true, 'crewed');
+  const bolt = x.toHand(g, a.id, 'Bolt');
+  x.play(a, 'Bolt', { uid: bolt, targets: [cart] });
+  assert.ok(!g.zones.battlefield.includes(cart), 'Bolt hit it');
 });
 
 // effects.js puts every file's effects in one table: a second one of the same name would quietly replace the first
