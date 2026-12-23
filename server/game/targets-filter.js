@@ -207,6 +207,7 @@ export function matches(game, filter, target, ctx = {}) {
     }
     // "a creature with the least power among creatures they control" (Witch-king)
     if (q === 'mvLeTheirYard') { if (manaValueOf(game, o) > (game.zones.byPlayer[o.controller]?.graveyard?.length || 0)) return false; continue; } // Drown in the Loch
+    if (q === 'tougherThanPower') { const c = characteristics(game, o); if (!((c.toughness ?? 0) > (c.power ?? 0))) return false; continue; } // "with toughness greater than its power" (Bedrock Tortoise)
     if (q === 'onCreature') { const h = o.attachedTo && game.objects.get(o.attachedTo); if (!h || h.zone !== 'battlefield' || !hasType(typeLine(game, h), 'Creature')) return false; continue; } // "Aura you control that's attached to a creature" (Sage's Reverie)
     if (q === 'onYourCreature') { const h = o.attachedTo && game.objects.get(o.attachedTo); if (!h || h.controller !== ctx.controller || !hasType(typeLine(game, h), 'Creature')) return false; continue; } // Halvar
     if (q === 'equippedByHost') { const h = game.objects.get(ctx.source)?.attachedTo; if (!h || !game.objects.get(h) || !hasType(typeLine(game, game.objects.get(h)), 'Equipment') || game.objects.get(h).attachedTo !== o.uid) return false; continue; } // the Runes, on an Equipment
@@ -240,6 +241,7 @@ export function countOf(game, spec, ctx = {}) {
   }
   if (String(spec).startsWith('ability:')) return abilityCount(game, spec.slice('ability:'.length), ctx); // abilities.js
   if (spec === 'life') return game.playerById(ctx.controller)?.life || 0; // "equal to your life total"
+  if (spec === 'otherToughnessTotal') return game.zones.battlefield.reduce((n, u) => { const o = game.objects.get(u); if (u === ctx.source || o.controller !== ctx.controller) return n; const c = characteristics(game, o); return c.creature ? n + Math.max(0, c.toughness || 0) : n; }, 0); // Towering Titan
   if (spec === 'hand') return game.zones.byPlayer[ctx.controller]?.hand?.length || 0;
   if (spec === 'dungeonsDone') return new Set(game.playerById(ctx.controller)?.dungeonsDone || []).size; // "for each differently named dungeon you've completed"
 

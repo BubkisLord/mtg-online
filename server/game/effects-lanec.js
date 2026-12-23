@@ -709,6 +709,116 @@ export function laneCEffects() { return {
     delete st.toks; delete st.i;
     return `${game.playerName(me)} created a Cat, a Bird and an Ox`;
   },
+  // Wall of Reverence: "you may gain life equal to the power of target creature you control." { gainTargetPower: true }
+  gainTargetPower(game, ctx) {
+    const o = game.objects.get(ctx.targets?.[0]);
+    if (!o || o.zone !== 'battlefield') return null;
+    const n = Math.max(0, characteristics(game, o).power || 0);
+    return n ? EFFECTS.gainLife(game, ctx, n, { to: 'you' }) : null;
+  },
+  // Canopy Gargantuan: "put a number of +1/+1 counters on each other creature you control equal to that creature's toughness."
+  countersByToughness(game, ctx) {
+    const out = [];
+    for (const u of game.zones.battlefield) {
+      const o = game.objects.get(u), c = characteristics(game, o);
+      if (u === ctx.source || o.controller !== ctx.controller || !c.creature || !(c.toughness > 0)) continue;
+      putCounters(game, o, '+1/+1', c.toughness, ctx.controller); out.push(`${game.cardName(o)} +${c.toughness}`);
+    }
+    return out.length ? `+1/+1 counters: ${out.join(', ')}` : null;
+  },
+  // Walking Bulwark: "Until end of turn, target creature with defender gains haste, can attack as though it didn't have defender,
+  // and assigns combat damage equal to its toughness rather than its power." { bulwark: true }
+  bulwark(game, ctx) {
+    const o = game.objects.get(ctx.targets?.[0]);
+    if (!o || o.zone !== 'battlefield') return null;
+    o.temp.keywords = [...new Set([...(o.temp.keywords || []), 'haste', 'ignoreDefender'])];
+    o.temp.assignToughness = true;
+    return `${game.cardName(o)} gains haste, can attack and deals damage equal to its toughness this turn`;
+  },
+  // Tree of Redemption: "Exchange your life total with this creature's toughness." { treeSwap: true }
+  treeSwap(game, ctx) {
+    const o = game.objects.get(ctx.source), p = game.playerById(ctx.controller);
+    if (!o || o.zone !== 'battlefield' || !p) return null;
+    const t = characteristics(game, o).toughness || 0, life = p.life;
+    o.toughSet = life; // its toughness becomes your old life total (layers.js)
+    p.life = t;
+    return `${p.name}'s life is now ${t}; ${game.cardName(o)}'s toughness is now ${life}`;
+  },
+  // Jaws of Defeat: "target opponent loses life equal to the difference between that creature's power and its toughness."
+  jawsOfDefeat(game, ctx) {
+    const o = game.objects.get(ctx.event?.newUid ?? ctx.event?.uid);
+    const c = o?.zone === 'battlefield' ? characteristics(game, o) : null;
+    const n = c ? Math.abs((c.power || 0) - (c.toughness || 0)) : 0;
+    return n ? EFFECTS.loseLife(game, ctx, n, { to: 'target' }) : 'no difference';
+  },
+  // Tip the Scales: "Sacrifice a creature. When you do, all creatures get -X/-X until end of turn, where X is the sacrificed
+  // creature's toughness." { tipScales: true }
+  tipScales(game, ctx) {
+    const me = ctx.controller;
+    const mine = game.zones.battlefield.filter((u) => { const o = game.objects.get(u); return o.controller === me && characteristics(game, o).creature; });
+    if (!mine.length) return `${game.playerName(me)} has no creature to sacrifice`;
+    if (mine.length > 1 && !ctx.answer) return wait(me, `${ctx.name}: sacrifice which creature? (all creatures get -X/-X, X its toughness)`, mine.map((u) => opt(game, u)), 1, 1);
+    const o = game.objects.get(picks(ctx).find((u) => mine.includes(u)) || mine[0]);
+    const x = Math.max(0, characteristics(game, o).toughness || 0), name = game.cardName(o);
+    moveObject(game, o, 'graveyard', { by: me, quiet: true, sacrifice: true });
+    if (x) EFFECTS.pump(game, ctx, [-x, -x], { to: 'all:creature' });
+    return `${game.playerName(me)} sacrificed ${name}; all creatures get -${x}/-${x} until end of turn`;
+  },
+  // Expel the Interlopers: "Choose a number between 0 and 10. Destroy all creatures with power greater than or equal to the chosen
+  // number." { expel: true }
+  expel(game, ctx) {
+    const me = ctx.controller;
+    if (!ctx.answer) return wait(me, `${ctx.name}: choose a number from 0 to 10 (creatures with at least that much power are destroyed)`, Array.from({ length: 11 }, (_, i) => ({ value: String(i), label: String(i) })), 1, 1, { private: false });
+    const n = Math.max(0, Math.min(10, Number(picks(ctx)[0]) || 0));
+    const doomed = game.zones.battlefield.filter((u) => { const c = characteristics(game, game.objects.get(u)); return c.creature && (c.power || 0) >= n; });
+    const r = doomed.length ? EFFECTS.destroy(game, { ...ctx, targets: doomed }, true, { to: 'target' }) : null;
+    return `${game.playerName(me)} chose ${n}${r ? `; ${r}` : ''}`;
+  },
+  // Slaughter the Strong: "Each player chooses any number of creatures they control with total power 4 or less, then sacrifices
+  // all other creatures they control." Each keeps the strongest set it can (its own pick, one at a time). { slaughter: 4 }
+  slaughter(game, ctx, cap) {
+    const st = stOf(game, ctx);
+    st.ps ??= alive(game); st.keep ||= {}; st.i ??= 0;
+    const creatures = (pid) => game.zones.battlefield.filter((u) => { const o = game.objects.get(u); return o.controller === pid && characteristics(game, o).creature; });
+    const pw = (u) => Math.max(0, characteristics(game, game.objects.get(u)).power || 0);
+    if (st.asked) { const pid = st.asked; for (const u of picks(ctx)) if (u !== 'done' && creatures(pid).includes(u)) (st.keep[pid] ||= []).push(u); if (picks(ctx).includes('done') || !picks(ctx).length) st.i++; delete st.asked; }
+    while (st.i < st.ps.length) {
+      const pid = st.ps[st.i], kept = st.keep[pid] || [], used = kept.reduce((n, u) => n + pw(u), 0);
+      const can = creatures(pid).filter((u) => !kept.includes(u) && used + pw(u) <= cap);
+      if (!can.length) { st.i++; continue; }
+      st.asked = pid;
+      return wait(pid, `${ctx.name}: keep which creature? (total power ${cap} or less; ${cap - used} left) — the others are sacrificed`, [...can.map((u) => opt(game, u)), { value: 'done', label: 'Keep no more' }], 1, 1, { private: false });
+    }
+    const out = [];
+    for (const pid of st.ps) { const gone = creatures(pid).filter((u) => !(st.keep[pid] || []).includes(u)); for (const u of gone) moveObject(game, game.objects.get(u), 'graveyard', { by: pid, quiet: true, sacrifice: true }); if (gone.length) out.push(`${game.playerName(pid)} sacrificed ${gone.length}`); }
+    delete st.ps; delete st.keep; delete st.i;
+    return out.join('; ') || 'nobody sacrificed anything';
+  },
+  // Reunion of the House: "Return any number of target creature cards with total power 10 or less from your graveyard to the
+  // battlefield." Chosen as it resolves, one at a time. { reunion: 10 }
+  reunion(game, ctx, cap) {
+    const me = ctx.controller, st = stOf(game, ctx);
+    st.got ||= [];
+    const pw = (u) => parseInt(game.card(game.objects.get(u).card)?.pt?.[0], 10) || 0;
+    if (ctx.answer) { const u = picks(ctx)[0]; if (u && u !== 'done') st.got.push(u); else st.reuEnd = true; }
+    const used = st.got.reduce((n, u) => n + pw(u), 0);
+    const can = st.reuEnd ? [] : zoneList(game, 'graveyard', me).filter((u) => !st.got.includes(u) && isCreatureCard(game, game.objects.get(u)) && used + pw(u) <= cap);
+    if (can.length) return wait(me, `${ctx.name}: return which creature card? (total power ${cap} or less; ${cap - used} left)`, [...can.map((u) => opt(game, u)), { value: 'done', label: 'No more' }], 1, 1);
+    const names = st.got.map((u) => { const o = game.objects.get(u); if (o?.zone !== 'graveyard') return null; moveObject(game, o, 'battlefield', { by: me, quiet: true, controller: me }); return game.cardName(o); }).filter(Boolean);
+    delete st.got; delete st.reuEnd;
+    return names.length ? `${game.playerName(me)} returned ${names.join(', ')}` : 'nothing returned';
+  },
+  // Betor, Ancestor's Voice: counters on the first target equal to the life you gained this turn; the second target (a creature card
+  // in your graveyard) returns if its mana value is at most the life you lost this turn. { betorEnd: true }
+  betorEnd(game, ctx) {
+    const p = game.playerById(ctx.controller), out = [];
+    const [a, b] = ctx.targets || [];
+    const c = game.objects.get(a), gained = countOf(game, 'lifeGainedThisTurn', ctx), lost = (p?.lifeLostThisTurn || 0) + Math.max(0, (p?.lastLife ?? p?.life ?? 0) - (p?.life ?? 0));
+    if (c?.zone === 'battlefield' && gained > 0) { putCounters(game, c, '+1/+1', gained, ctx.controller); out.push(`${game.cardName(c)} got ${gained} +1/+1 counters`); }
+    const y = game.objects.get(b);
+    if (y?.zone === 'graveyard' && manaValueOf(game, y) <= lost) { moveObject(game, y, 'battlefield', { by: ctx.controller, quiet: true, controller: ctx.controller }); out.push(`${game.cardName(y)} returned to the battlefield`); }
+    return out.join('; ') || null;
+  },
   // Florian, Voldaren Scion: "look at the top X cards of your library, where X is the total amount of life your opponents
   // lost this turn. Exile one of those cards and put the rest on the bottom of your library in a random order. You may
   // play the exiled card this turn."

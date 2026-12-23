@@ -27,7 +27,7 @@ const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 // ---------- what a creature is: asked of the layers (layers.js) ----------
 import { protectedFrom } from './protection.js';
-import { isCreature, keywordsOf, hasKeyword, ptOf, characteristics, ringBearerOf, scriptOf, pacified, faceOf, lockHolds } from './layers.js';
+import { isCreature, keywordsOf, hasKeyword, ptOf, characteristics, ringBearerOf, scriptOf, pacified, faceOf, lockHolds, allStatics } from './layers.js';
 const isArtifact = (game, o) => /\bArtifact\b/.test(characteristics(game, o).type);
 const colorsOf = (game, o) => characteristics(game, o).colors || [];
 export { isCreature, keywordsOf, hasKeyword, ptOf };
@@ -377,7 +377,11 @@ export function autoDamage(game) {
     return !firstPass || !k.has('first strike') || k.has('double strike');
   };
   // "Each creature you control assigns combat damage equal to its toughness rather than its power." (Huatli, the Sun's Heart)
-  const dmgPower = (o) => { const pt = ptOf(game, o); return (staticsOf(game, o.controller).some((s) => s.assignToughness) ? pt.toughness : pt.power) || 0; };
+  // "assigns combat damage equal to its toughness rather than its power": a static (Doran, Belligerent Brontodon, Baldin during your
+  // turn, Bedrock Tortoise's tougher creatures, Arcades' defenders) or this turn only (o.temp.assignToughness: Plagon)
+  const byToughness = (o) => !!o.temp?.assignToughness || allStatics(game).some((s) => s.assignToughness && (s.assignToughness.everyone || s.controller === o.controller)
+    && (!s.assignToughness.yourTurn || game.turn?.active === s.controller) && (!s.assignToughness.filter || matches(game, s.assignToughness.filter, o, { controller: s.controller, source: s.source })));
+  const dmgPower = (o) => { const pt = ptOf(game, o); return (byToughness(o) ? pt.toughness : pt.power) || 0; };
   // "You may have this creature assign its combat damage as though it weren't blocked." (Thorn Elemental, Indomitable
   // Might): a static's `assignUnblocked`; taken by default, since that is why the card is played
   const unblockedDamage = (o) => game.players.some((p) => staticsOf(game, p.id).some((s) => s.assignUnblocked && matches(game, s.filter, o, { source: s.source, controller: p.id })));

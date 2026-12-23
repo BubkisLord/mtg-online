@@ -3,7 +3,7 @@
 // "if"s (conditionOf), more sentences (sentence) and more trigger bodies (the whole text after the
 // comma). Nothing here runs for a line the drafter already reads, so no card that drafts today changes.
 // The engine side of these triggers is in game/triggers-more.js.
-import { subjectOf, partOf, filterOf, sentence, countPhrase, withXCost } from './drafter.js';
+import { subjectOf, partOf, filterOf, sentence, countPhrase, withXCost, targetPhrase } from './drafter.js';
 
 // A line as the drafter should read it. Oxford-comma lists in a cast trigger ("Whenever you cast an
 // instant, sorcery, or Wizard spell, …", Sram's "an Aura, Equipment, or Vehicle spell") become "or"
@@ -135,6 +135,8 @@ export function moreSentence(s, ctx = {}) {
   // "return target Vampire or Wizard creature card from your graveyard to the battlefield" (Bloodline Necromancer)
   if ((m = /^return target ([A-Z][a-z]+)(?: or ([A-Z][a-z]+))? creature card from your graveyard to the battlefield( tapped)?$/i.exec(s))) return { target: { filter: `card.creature.yourGraveyard.${[m[1], m[2]].filter(Boolean).join('/')}` }, effects: [{ reanimate: m[3] ? 'tapped' : true }] };
   // "~ can attack this turn as though it didn't have defender" (Prismari Pledgemage; combat.js reads the keyword)
+  // "Target creature with defender can attack this turn as though it didn't have defender." (Assault Formation)
+  if ((m = /^(target creature(?: with defender)?(?: you control)?) can attack this turn as though it didn't have defender$/i.exec(s)) && targetPhrase(m[1])) return { target: targetPhrase(m[1]), effects: [{ grantKeyword: 'ignoreDefender', to: 'target' }] };
   if (/^(?:~|it|this creature) can attack this turn as though it didn't have defender$/i.test(s)) return { effects: [{ grantKeyword: 'ignoreDefender', to: ctx.it === 'target' ? 'target' : 'self' }] };
 
   // Frost Trickster: "That creature doesn't untap during its controller's next untap step."

@@ -284,6 +284,8 @@ export function countPhrase(phrase) {
   let p = phrase.trim().replace(/^the number of /, '').replace(/ of that type$/, ' of the chosen type');
   if (/^cards? in your hand$/.test(p)) return 'hand';
   if (/^(?:its|~'s|this creature's) power$/.test(p)) return 'selfPower';
+  if (/^creatures? (?:you control )?with defender(?: you control)?$/.test(p)) return 'creature.you.defender'; // Wingmantle Chaplain
+  if (/^the total toughness of other creatures you control$/.test(p)) return 'otherToughnessTotal'; // Towering Titan
   if (/^Auras? you control that(?:'s| are) attached to (?:a )?creatures?$/.test(p)) return 'enchantment.you.Aura.onCreature'; // Sage's Reverie // "draw cards equal to its power" (Champion of Wits)
   { const b = blanketCount(p) || bendCountPhrase(p); if (b) return b; } // Domain, Fathomless descent (drafter-blanket.js)
   if (/^the amount of \{S\} spent to cast (?:this spell|~|it)$/.test(p)) return 'snowSpent'; // Graven Lore
@@ -1364,6 +1366,18 @@ function grantedLine(line, name) {
   return cond ? out.map((b) => ({ ...b, if: cond })) : out;
 }
 export function staticLine(line) {
+  // "Each creature assigns combat damage equal to its toughness rather than its power." (Doran), "Each creature you control …"
+  // (Belligerent Brontodon), "… with toughness greater than its power …" (Bedrock Tortoise), "… with defender …" (Arcades),
+  // "During your turn, each creature …" (Baldin): { assignToughness: { everyone?, yourTurn?, filter? } } (combat.js)
+  { const m = /^(During your turn, )?[Ee]ach creature( you control)?( with toughness greater than its power| with defender)? assigns combat damage equal to its toughness rather than its power( and can attack as though it didn't have defender)?\.$/.exec(line);
+    if (m) { const filter = m[3] ? (/defender/.test(m[3]) ? 'creature.defender' : 'creature.tougherThanPower') : null;
+      return [{ assignToughness: { ...(!m[2] && { everyone: true }), ...(m[1] && { yourTurn: true }), ...(filter && { filter }) } }, ...(m[4] ? [{ grant: ['ignoredefender'], filter: 'creature.you.defender' }] : [])]; } }
+  // "… can attack as though it didn't have defender" (Ogre Jailbreaker, Ghalta the Immovable): a grant of ignoreDefender (combat.js),
+  // drafted as if it were a keyword the line gives
+  if (/can attack as though (?:it|they) didn't have defender/.test(line) && !/\bflying\b/.test(line)) {
+    const r = staticLine(line.replace(/can attack as though it didn't have defender/, 'has flying').replace(/can attack as though they didn't have defender/, 'have flying'));
+    return r && r.some((b) => (b.grant || []).includes('flying')) ? r.map((b) => (b.grant ? { ...b, grant: b.grant.map((k) => (k === 'flying' ? 'ignoredefender' : k)) } : b)) : null;
+  }
   // "Equipped creature gets +10/+10 and loses flying." (Colossus Hammer; layers.js loseKeyword)
   { const m = /^(Equipped|Enchanted) creature gets ([+-]\d+)\/([+-]\d+) and loses ([a-z ]+)\.$/.exec(line); if (m && KEYWORDS[m[4]]) { const filter = `creature.${m[1].toLowerCase()}`; return [{ anthem: [Number(m[2]), Number(m[3])], filter }, { loseKeyword: m[4], filter }]; } }
   // "During your turn, ~ has first strike.": the same as "As long as it's your turn"
@@ -1833,7 +1847,7 @@ function draftScriptX(card) {
   if (!lines.length) return null;
   const script = { status: 'full', drafted: true };
   const spell = /\b(Instant|Sorcery)\b/.test(type);
-  const selfWords = /\b(this (?:creature|land|artifact|enchantment|spell|Equipment|Aura|Vehicle|Spacecraft|Siege|Saga|token)|this)\b(?= (?:deals|enters|dies|attacks|gets|gains|leaves|has|can't|is the chosen type|enter as a copy|or another))|(?<=Sacrifice )this (?:creature|land|artifact|enchantment|Vehicle|Spacecraft|token)|(?<=[Ss]witch )this creature(?='s)|(?<=(?:counters?|counter) (?:on|from) )this (?:creature|artifact|enchantment|land|Spacecraft)|(?<=: (?:Untap|Tap) )this (?:creature|artifact|land)(?=\.)/gi;
+  const selfWords = /\b(this (?:creature|land|artifact|enchantment|spell|Equipment|Aura|Vehicle|Spacecraft|Siege|Saga|token)|this)\b(?= (?:deals|enters|dies|attacks|gets|gains|leaves|has|can't|can attack as though|is the chosen type|enter as a copy|or another))|(?<=Sacrifice )this (?:creature|land|artifact|enchantment|Vehicle|Spacecraft|token)|(?<=[Ss]witch )this creature(?='s)|(?<=(?:counters?|counter) (?:on|from) )this (?:creature|artifact|enchantment|land|Spacecraft)|(?<=: (?:Untap|Tap) )this (?:creature|artifact|land)(?=\.)/gi;
   let did = false, manual = false, spellLines = null, overload = false;
   // "Choose one —" then "• …" lines: a modal spell, each mode a part
   const HEAD = /^Choose (one|two|one or more|one or both)(?: —|\. If you control a commander as you cast (?:this spell|~|[^,]+), you may choose both instead\.)$|^Choose (three)\. You may choose the same mode more than once\.$/;
