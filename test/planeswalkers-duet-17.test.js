@@ -262,14 +262,16 @@ test('Oko, the Ringleader: a copy of a creature at combat; +1 discards fewer aft
   // +1 with no crime: draw two, discard two
   let h = hand(g, a);
   use(g, a.id, o, 1);
-  answer(g, a.id, (opts) => opts.slice(0, 2).map((x) => x.value));
+  // (discard what the −5 doesn't need, so a Bears and an Ornithopter are still in the library or hand)
+  const spare = (opts) => [...opts.filter((x) => !/Grizzly Bears|Ornithopter/.test(x.label || '')), ...opts.filter((x) => /Grizzly Bears|Ornithopter/.test(x.label || ''))];
+  answer(g, a.id, (opts) => spare(opts).slice(0, 2).map((x) => x.value));
   assert.equal(hand(g, a), h);
   // a crime (Shock at b), then +1: draw two, discard one
   lands(g, a.id, 'Mountain');
   cast(g, a.id, 'Shock', { targets: [b.id] }); resolveAll(g);
   h = hand(g, a);
   use(g, a.id, o, 1);
-  answer(g, a.id, (opts) => [opts[0].value]);
+  answer(g, a.id, (opts) => [spare(opts)[0].value]);
   assert.equal(hand(g, a), h + 1);
   // −1: a 3/3 Elk
   use(g, a.id, o, -1);

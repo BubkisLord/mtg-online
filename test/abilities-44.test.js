@@ -86,7 +86,8 @@ test('Bag of Tricks puts a creature with the rolled mana value onto the battlefi
   g.act(a.id, { type: 'activate', uid: bag, index: 0 }); settle(g);
   const r = g.lastRoll.result;
   const want = { 1: 'Elf Test', 2: 'Bear Test', 5: 'Dragonborn Champion' }[r];
-  if (want) assert.ok(named(g, want).length >= 1, `${want} for ${r}`);
+  // a 2 may also find Neverwinter Hydra ({X}{G}{G}: mana value 2), which enters with no counters and dies
+  if (want) assert.ok(named(g, want).length >= 1 || (r === 2 && zone(g, a.id, 'graveyard').some((u) => g.cardName(obj(g, u)) === 'Neverwinter Hydra')), `${want} for ${r}`);
 });
 
 test('Druid of Purification: each player picks one of the others’ artifacts or enchantments', () => {
