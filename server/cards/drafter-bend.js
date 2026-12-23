@@ -157,6 +157,8 @@ export function bendBody(text, ctx) {
   // "You may draw a card for each experience counter you have. If you do, discard a card."
   if ((m = /^You may (draw a card for each .+?)\. If you do, (discard an? card)$/.exec(body))) { a = partOf(cap(m[1]), ctx); return a && !a.may && !a.target ? { may: true, do: [...a.do, { discard: 1 }] } : null; }
   if ((m = /^You may draw (a card|two cards)\. If you do, discard a card$/.exec(body))) return { do: [{ mayDo: `draw ${m[1]}, then discard a card`, mark: 'may' }, { draw: m[1] === 'a card' ? 1 : 2, ifMarked: 'may' }, { discard: 1, ifMarked: 'may' }] };
+  // "you may draw cards equal to its power. If you do, discard two cards." (Champion of Wits)
+  if ((m = /^You may draw cards equal to (?:its|~'s) power\. If you do, discard (a card|two cards|three cards)$/.exec(body))) return { do: [{ mayDo: `draw cards equal to its power, then discard ${m[1]}`, mark: 'may' }, { draw: { forEach: 'selfPower', times: 1 }, ifMarked: 'may' }, { discard: { 'a card': 1, 'two cards': 2, 'three cards': 3 }[m[1]], ifMarked: 'may' }] };
   // "Draw a card, then discard a card. When you discard a nonland card this way, put a +1/+1 counter on target creature you control."
   if ((m = /^Draw a card, then discard a card\. When you discard a nonland card this way, (.+)$/.exec(body))) { a = partOf(cap(m[1]), ctx); return a && !a.may ? { do: [{ draw: 1 }, { discard: 1 }, { reflex: { ...a, text: `${cap(m[1])}.` }, ifMarked: 'nonland' }] } : null; }
   // "You may tap it. When you do, destroy target creature with power 4 or less." / "Put a quest counter on ~. When you do, if it has four or more …, …"

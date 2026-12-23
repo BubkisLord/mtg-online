@@ -63,4 +63,17 @@ export const LANEC_SCRIPTS = {
     activated: [{ cost: '', sacrificeCost: 'land.you.Snow', sacrificeN: 3, bounceCost: true, text: "Return three snow lands you control to their owner's hand: Return this creature to its owner's hand.", do: [{ toHand: true, to: 'self' }] }] },
   'Dancing Sword': { status: 'full', static: [{ anthem: [2, 1], filter: 'creature.equipped' }], triggers: [{ on: 'dies', who: 'equipped', may: true, text: "When equipped creature dies, you may have this Equipment become a 2/1 Construct artifact creature with flying and ward {1}. If you do, it isn't an Equipment.", do: [{ becomesConstruct: { pt: [2, 1], keywords: ['flying', 'ward {1}'] } }] }] },
   'Florian, Voldaren Scion': { status: 'full', triggers: [{ on: 'yourPostcombatMain', text: 'At the beginning of each of your postcombat main phases, look at the top X cards of your library, where X is the total amount of life your opponents lost this turn. Exile one of those cards and put the rest on the bottom of your library in a random order. You may play the exiled card this turn.', do: [{ florianLook: true }] }] },
+  // round 45 (Dungeons of Death)
+  'Wand of Orcus': { status: 'full', triggers: [
+    ...['attacks', 'blocks'].map((on) => ({ on, who: 'equipped', text: 'Whenever equipped creature attacks or blocks, it and Zombies you control gain deathtouch until end of turn.', do: [{ grantKeyword: 'deathtouch', to: 'eventObject' }, { grantKeyword: 'deathtouch', to: 'all:permanent.you.Zombie' }] })),
+    { on: 'combatDamagePlayer', who: 'equipped', text: 'Whenever equipped creature deals combat damage to a player, create that many 2/2 black Zombie creature tokens.', do: [{ createToken: { n: { forEach: 'eventN', times: 1 }, name: 'Zombie', pt: [2, 2], colors: ['B'], types: 'Token Creature — Zombie', keywords: [], text: '' } }] }] },
+  'Vanish into Memory': { status: 'full', spell: [{ target: 'creature', do: [{ vanishIntoMemory: true }] }] },
+  'Revivify': { status: 'full', spell: [{ do: [{ revivify: true }] }] },
+  'Cataclysmic Gearhulk': { status: 'full', triggers: [{ on: 'etb', text: 'When this creature enters, each player chooses an artifact, a creature, an enchantment, and a planeswalker from among the nonland permanents they control, then sacrifices the rest.', do: [{ keepOneOfEach: ['Artifact', 'Creature', 'Enchantment', 'Planeswalker'] }] }] },
+  'Hama Pashar, Ruin Seeker': { status: 'full', static: [{ roomTwice: true }] },
+  'Nihiloor': { status: 'full', triggers: [
+    { on: 'etb', text: "When Nihiloor enters, for each opponent, tap up to one untapped creature you control. When you do, gain control of target creature that player controls with power less than or equal to the tapped creature's power for as long as you control Nihiloor.", do: [{ nihiloor: true }] },
+    { on: 'youAttackWithStolen', text: 'Whenever you attack with a creature an opponent owns, you gain 2 life and that player loses 2 life.', do: [{ drainOwner: 2 }] }] },
+  'Immovable Rod': { status: 'full', mayStayTapped: true, triggers: [{ on: 'becomesUntapped', text: 'Whenever this artifact becomes untapped, venture into the dungeon.', do: [{ venture: true }] }],
+    activated: [{ cost: '{3}{W}, {T}', target: 'permanent.other', text: "{3}{W}, {T}: For as long as this artifact remains tapped, another target permanent loses all abilities and can't attack or block.", do: [{ lockWhileTapped: true }] }] },
 };

@@ -24,6 +24,10 @@ const toBottom = (game, pid, uids) => {
 export function laneCTriggers(game, ev, { each }) {
   if (ev.type === 'dieRolled' && ev.natural === ev.sides) each('youRollMax', (x) => x.controller === ev.pid);
   if (ev.type === 'dieRolled' && ev.first) each('youRollDice', (x) => x.controller === ev.pid); // Barbarian Class
+  // Immovable Rod: once it untaps, "for as long as this artifact remains tapped" is over
+  if (ev.type === 'untapped') for (const u of game.zones.battlefield) { const x = game.objects.get(u); if (x.lockTapped && x.lockedBy === ev.uid) { delete x.lockedBy; delete x.lockTapped; } }
+  // "Whenever you attack with a creature an opponent owns" (Nihiloor)
+  if (ev.type === 'attack') { const a = game.objects.get(ev.uid); if (a && a.owner !== a.controller) each('youAttackWithStolen', (x) => x.controller === a.controller && a.owner !== x.controller); }
   // "Whenever equipped creature deals combat damage" (Holy Avenger, Sword of Hours): combat.js records how much (n)
   if (ev.type === 'combatDamageDealt') each('attachedDealsCombatDamage', (x) => x.attachedTo === ev.uid);
   // "Whenever a source you control deals 5 or more damage to a player" (Dragonborn Champion): noncombat (effects.js) and combat
@@ -271,6 +275,124 @@ export function laneCEffects() { return {
     delete o.attachedTo;
     o.animated = { main: 'Artifact Creature', types: ['Construct'], pt: [...spec.pt], keywords: [...(spec.keywords || [])] };
     return `${game.cardName(o)} became a ${spec.pt.join('/')} Construct artifact creature`;
+  },
+  // Vanish into Memory: "Exile target creature. You draw cards equal to that creature's power. At the beginning of your next
+  // upkeep, return that card to the battlefield under its owner's control. If you do, discard cards equal to that creature's
+  // toughness." { vanishIntoMemory: true }; the return is { vanishReturn: { uid, toughness } } (a delayed trigger)
+  vanishIntoMemory(game, ctx) {
+    const o = game.objects.get(ctx.targets?.[0]);
+    if (!o || o.zone !== 'battlefield') return null;
+    const c = characteristics(game, o), power = Math.max(0, c.power || 0), toughness = Math.max(0, c.toughness || 0), name = game.cardName(o);
+    const { obj } = moveObject(game, o, 'exile', { by: null, quiet: true });
+    const drew = power ? EFFECTS.draw(game, ctx, power, {}) : null;
+    if (obj) (game.delayed ||= []).push({ step: 'upkeep', afterTurn: turnNo(game), turnOf: ctx.controller, controller: ctx.controller, card: obj.card,
+      do: [{ vanishReturn: { uid: obj.uid, toughness } }], text: `${ctx.name}: return ${name} to the battlefield` });
+    return [`${name} was exiled`, drew].filter(Boolean).join('; ');
+  },
+  vanishReturn(game, ctx, spec) {
+    const st = (game.objects.get(ctx.stackUid)?.resolving) || (ctx.resolving ||= {});
+    if (!st.vanished) {
+      const o = game.objects.get(spec.uid);
+      if (!o || o.zone !== 'exile') return 'that card has left exile';
+      moveObject(game, o, 'battlefield', { by: null, quiet: true, controller: o.owner });
+      st.vanished = `${game.cardName(o)} returned to the battlefield`;
+    }
+    if (!spec.toughness) return st.vanished;
+    const r = EFFECTS.discard(game, ctx, spec.toughness, { to: 'you' });
+    return r?.wait || r?.waitPeek ? r : [st.vanished, r].filter(Boolean).join('; ');
+  },
+  // Revivify: "Roll a d20 and add the number of creature cards in your graveyard that were put there from the battlefield
+  // this turn. 1—14 | Return all [those cards] to your hand. 15+ | Return those cards to the battlefield." { revivify: true }
+  revivify(game, ctx) {
+    const me = ctx.controller, t = turnNo(game);
+    const those = zoneList(game, 'graveyard', me).filter((u) => { const o = game.objects.get(u); return o.fellTurn === t && /\bCreature\b/.test(String(game.card(o.card)?.type || '')); });
+    const r = roll(game, ctx, 20), total = r + those.length;
+    game.lastRoll = { pid: me, result: total };
+    game.emit('roll', { pid: me, sides: 20, results: [r], add: those.length, text: `${game.playerName(me)} rolled ${r} + ${those.length} = ${total} for ${ctx.name}.` }, { by: null, manual: false });
+    const to = total >= 15 ? 'battlefield' : 'hand';
+    for (const u of those) moveObject(game, game.objects.get(u), to, { by: null, quiet: true, ...(to === 'battlefield' && { controller: me }) });
+    return `${total}: ${those.length ? `${those.length} creature card${those.length === 1 ? '' : 's'} returned to ${to === 'hand' ? 'hand' : 'the battlefield'}` : 'no creature cards to return'}`;
+  },
+  // Cataclysmic Gearhulk: "each player chooses an artifact, a creature, an enchantment, and a planeswalker from among the nonland
+  // permanents they control, then sacrifices the rest." { keepOneOfEach: ['Artifact', 'Creature', 'Enchantment', 'Planeswalker'] }
+  keepOneOfEach(game, ctx, types) {
+    const st = (game.objects.get(ctx.stackUid)?.resolving) || (ctx.resolving ||= {});
+    const players = game.players.filter((p) => !p.lost).map((p) => p.id);
+    const nonland = (pid) => game.zones.battlefield.filter((u) => { const o = game.objects.get(u); return o.controller === pid && !/\bLand\b/.test(characteristics(game, o).type); });
+    st.keep ||= {}; st.step ??= 0;
+    if (st.asked) { const [pid] = st.asked; const u = picks(ctx).find((v) => nonland(pid).includes(v)); if (u) (st.keep[pid] ||= []).push(u); delete st.asked; st.step++; }
+    for (; st.step < players.length * types.length; st.step++) {
+      const pid = players[Math.floor(st.step / types.length)], type = types[st.step % types.length];
+      const can = nonland(pid).filter((u) => new RegExp(`\\b${type}\\b`).test(characteristics(game, game.objects.get(u)).type));
+      if (!can.length) continue;
+      if (can.length === 1) { (st.keep[pid] ||= []).push(can[0]); continue; }
+      st.asked = [pid];
+      return wait(pid, `${ctx.name}: keep which ${type.toLowerCase()}? The nonland permanents you don't choose are sacrificed`, can.map((u) => opt(game, u)), 1, 1, { private: false });
+    }
+    const out = [];
+    for (const pid of players) {
+      const gone = nonland(pid).filter((u) => !(st.keep[pid] || []).includes(u));
+      for (const u of gone) moveObject(game, game.objects.get(u), 'graveyard', { by: pid, quiet: true, sacrifice: true });
+      if (gone.length) out.push(`${game.playerName(pid)} sacrificed ${gone.length}`);
+    }
+    delete st.keep; delete st.step;
+    return out.join('; ') || 'nothing was sacrificed';
+  },
+  // Nihiloor: "you gain 2 life and that player loses 2 life" (the attacking creature's owner). { drainOwner: 2 }
+  drainOwner(game, ctx, n) {
+    const a = game.objects.get(ctx.event?.uid), owner = a && game.playerById(a.owner);
+    if (!owner) return null;
+    const me = game.playerById(ctx.controller);
+    EFFECTS.gainLife(game, ctx, n, { to: 'you' });
+    EFFECTS.loseLife(game, ctx, n, { to: `pids:${owner.id}` });
+    return `${me.name} gained ${n} life and ${owner.name} lost ${n} life`;
+  },
+  // Nihiloor: "for each opponent, tap up to one untapped creature you control. When you do, gain control of target creature that
+  // player controls with power less than or equal to the tapped creature's power for as long as you control Nihiloor." { nihiloor: true }
+  nihiloor(game, ctx) {
+    const me = ctx.controller, src = game.objects.get(ctx.source);
+    const st = (game.objects.get(ctx.stackUid)?.resolving) || (ctx.resolving ||= {});
+    const opps = game.players.filter((p) => !p.lost && p.id !== me).map((p) => p.id);
+    const kw = (o) => [...(characteristics(game, o).keywords || [])];
+    const mine = () => game.zones.battlefield.filter((u) => { const o = game.objects.get(u); return o.controller === me && !o.tapped && characteristics(game, o).creature; });
+    const theirs = (pid, pw) => game.zones.battlefield.filter((u) => { const o = game.objects.get(u), c = characteristics(game, o); return o.controller === pid && c.creature && (c.power || 0) <= pw && !kw(o).some((k) => /^(hexproof|shroud)$/i.test(k)); });
+    st.i ??= 0; st.said ||= [];
+    if (st.ask) {
+      const a = picks(ctx)[0];
+      if (st.ask === 'tap') {
+        const o = mine().includes(a) && game.objects.get(a);
+        if (o) { o.tapped = true; st.tapped = o.uid; st.power = characteristics(game, o).power || 0; st.said.push(`tapped ${game.cardName(o)}`); } else st.i++;
+      } else {
+        const o = theirs(opps[st.i], st.power).includes(a) && game.objects.get(a);
+        if (o && src?.zone === 'battlefield') st.said.push(EFFECTS.gainControl(game, { ...ctx, targets: [o.uid] }, 'source', { to: 'target' }));
+        delete st.tapped; st.i++;
+      }
+      delete st.ask;
+    }
+    for (; st.i < opps.length; ) {
+      const pid = opps[st.i];
+      if (st.tapped == null) {
+        const can = mine().filter((u) => theirs(pid, characteristics(game, game.objects.get(u)).power || 0).length);
+        if (!can.length) { st.i++; continue; }
+        st.ask = 'tap';
+        return wait(me, `${ctx.name}: tap an untapped creature you control to take a creature ${game.playerName(pid)} controls with power up to its power? (or choose none)`, can.map((u) => opt(game, u)), 0, 1);
+      }
+      const can = theirs(pid, st.power);
+      if (!can.length) { delete st.tapped; st.i++; continue; }
+      st.ask = 'take';
+      return wait(me, `${ctx.name}: gain control of which creature ${game.playerName(pid)} controls?`, can.map((u) => opt(game, u)), 1, 1);
+    }
+    const out = st.said.filter(Boolean).join('; ');
+    delete st.i; delete st.said;
+    return out || 'nothing was taken';
+  },
+  // Immovable Rod: "For as long as this artifact remains tapped, another target permanent loses all abilities and can't attack
+  // or block." (layers.js lockHolds) { lockWhileTapped: true }
+  lockWhileTapped(game, ctx) {
+    const src = game.objects.get(ctx.source), o = game.objects.get(ctx.targets?.[0]);
+    if (!src || src.zone !== 'battlefield' || !src.tapped || !o || o.zone !== 'battlefield') return null;
+    o.lockedBy = src.uid; o.lockTapped = true;
+    return `${game.cardName(o)} loses all abilities and can't attack or block for as long as ${game.cardName(src)} remains tapped`;
   },
   // Florian, Voldaren Scion: "look at the top X cards of your library, where X is the total amount of life your opponents
   // lost this turn. Exile one of those cards and put the rest on the bottom of your library in a random order. You may

@@ -27,7 +27,7 @@ const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 // ---------- what a creature is: asked of the layers (layers.js) ----------
 import { protectedFrom } from './protection.js';
-import { isCreature, keywordsOf, hasKeyword, ptOf, characteristics, ringBearerOf, scriptOf, pacified, faceOf } from './layers.js';
+import { isCreature, keywordsOf, hasKeyword, ptOf, characteristics, ringBearerOf, scriptOf, pacified, faceOf, lockHolds } from './layers.js';
 const isArtifact = (game, o) => /\bArtifact\b/.test(characteristics(game, o).type);
 const colorsOf = (game, o) => characteristics(game, o).colors || [];
 export { isCreature, keywordsOf, hasKeyword, ptOf };
@@ -63,7 +63,7 @@ export function cantAttack(game, o, defender) {
   if (o.tapped) return 'it is tapped';
   if (hasKeyword(game, o, 'defender') && !hasKeyword(game, o, 'ignoredefender')) return 'it has defender'; // "as though it didn't have defender" (drafter-triggers.js)
   if (hasKeyword(game, o, 'cantAttack')) return "it can't attack";
-  if (o.lockedBy && game.objects.get(o.lockedBy)?.zone === 'battlefield') return "it can't attack or block"; // Opportunistic Dragon
+  if (lockHolds(game, o)) return "it can't attack or block"; // Opportunistic Dragon
   // "Gadrak can't attack unless you control four or more artifacts": { cantAttackUnless: { filter, n } }
   const cu = scriptOf(game, o)?.cantAttackUnless;
   if (cu && game.zones.battlefield.filter((u) => { const x = game.objects.get(u); return x.controller === o.controller && matches(game, cu.filter, x, { controller: o.controller, source: o.uid }); }).length < cu.n) return `it can't attack unless you control ${cu.n} or more ${cu.what || 'of them'}`;
@@ -88,7 +88,7 @@ export function cantBlock(game, o, attacker) {
   if (o.counters?.['+1/+1'] > 0 && hasKeyword(game, o, 'unleash')) return "it's unleashed: it can't block while it has a +1/+1 counter";
   if (attacker) for (const k of characteristics(game, o).keywords || []) if (String(k).startsWith('blockOnly:') && !matches(game, `creature.${k.slice(10)}`, attacker, {})) return `it can block only ${k.slice(10)}s`; // Realm of Koh's Spirits
   if (attacker && hasKeyword(game, o, 'blockOnlyFlyers') && !hasKeyword(game, attacker, 'flying')) return 'it can block only creatures with flying'; // Ascending Aven
-  if (o.lockedBy && game.objects.get(o.lockedBy)?.zone === 'battlefield') return "it can't attack or block";
+  if (lockHolds(game, o)) return "it can't attack or block";
   // "This creature can't block creatures with power 2 or greater." (Brassclaw Orcs): { cantBlockFilter }
   const cbf = scriptOf(game, o)?.cantBlockFilter;
   if (attacker && cbf && matches(game, cbf.filter, attacker, { controller: o.controller, source: o.uid })) return `it can't block ${cbf.label}`;

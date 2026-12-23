@@ -96,7 +96,10 @@ export function preconBody(text, ctx = {}) {
     return a?.do.length === 1 && a.do[0].createToken?.n === 2 ? { ...a, do: [{ createToken: { ...a.do[0].createToken, n: by(`selfCounters:${m[2]}`) } }] } : null;
   }
   // "you may put a creature card with mana value 3 or less from your hand onto the battlefield"
-  if ((m = /^You may put an? (creature|artifact|enchantment|permanent|land) card with mana value (\d+) or less from your hand onto the battlefield$/i.exec(body))) return { do: [{ putFromHand: { cards: { types: [cap(m[1])], mvLe: Number(m[2]) } } }] };
+  if ((m = /^You may put an? (creature|artifact|enchantment|permanent|land) card with mana value (\d+|less than or equal to that creature's power)(?: or less)? from your hand onto the battlefield$/i.exec(body)) && (/^\d/.test(m[2]) ? /or less from/.test(body) : ctx.on?.length && ctx.on.every((o) => o === 'dies'))) {
+    const types = m[1].toLowerCase() === 'permanent' ? ['Artifact', 'Creature', 'Enchantment', 'Land', 'Planeswalker', 'Battle'] : [cap(m[1])];
+    return { do: [{ putFromHand: { cards: { types, mvLe: /^\d/.test(m[2]) ? Number(m[2]) : 'eventPower' } } }] }; // Minn: "… less than or equal to that creature's power" (the one that died)
+  }
   // "one or two target Klingons and/or Warriors you control gain flying until end of turn"
   if ((m = /^One or two target (creatures|[A-Z][a-z]+s and\/or [A-Z][a-z]+s) you control (gain .+ until end of turn)$/i.exec(body))) {
     const k = KINDS2.exec(`${m[1]} you control`);

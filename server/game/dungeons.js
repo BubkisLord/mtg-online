@@ -4,6 +4,7 @@
 // completes it once that room's ability has left the stack (a state-based action, sba in triggers.js).
 // Player state: p.dungeon = { name, room } and p.dungeonsDone = [names].
 import { record, ask } from './triggers.js';
+import { staticsOf } from './statics.js';
 
 const sac = (filter, label) => ({ sacrificeEach: { filter, n: 1, label }, to: 'you' });
 const token = (name, pt, color, types, keywords = []) => ({ createToken: { name, pt, colors: [color], types, keywords, text: '' } });
@@ -63,7 +64,9 @@ function enter(game, p, name, i) {
   const room = DUNGEONS[name][i];
   p.dungeon = { name, room: i };
   const def = { ...room.part, text: `${room.name} — ${room.text}`, room: true };
-  (game.pendingTriggers ||= []).push({ source: null, card: dungeonCard(game, name), controller: p.id, def, event: null, name });
+  // "Room abilities of dungeons you own trigger an additional time." (Hama Pashar, Ruin Seeker)
+  const times = 1 + staticsOf(game, p.id).filter((s) => s.roomTwice).length;
+  for (let k = 0; k < times; k++) (game.pendingTriggers ||= []).push({ source: null, card: dungeonCard(game, name), controller: p.id, def, event: null, name });
   record(game, { type: 'room', pid: p.id, dungeon: name, room: i });
   game.emit('venture', { pid: p.id, dungeon: name, room: i, text: `${p.name} ${i === 0 ? `entered ${name}: ` : 'moved on to '}${room.name}.` }, { by: null, manual: false });
 }

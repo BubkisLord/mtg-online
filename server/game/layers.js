@@ -165,7 +165,9 @@ const landSetters = (game) => {
 };
 const LAND_TYPES = /\b(Plains|Island|Swamp|Mountain|Forest|Desert|Gate|Lair|Locus|Cave|Mine|Power-Plant|Tower|Urza's|Sphere|Town|Cloud|Planet)\b/g;
 export const landLineAs = (line, t) => { const [front, back = ''] = String(line).split(/\s+—\s+/); return [front, [t, back.replace(LAND_TYPES, '').trim()].filter(Boolean).join(' ')].join(' — '); };
-const locked = (game, o) => !!o?.lockedBy && game.objects.get(o.lockedBy)?.zone === 'battlefield';
+// o.lockTapped: only while the source stays tapped (Immovable Rod: "For as long as this artifact remains tapped")
+export const lockHolds = (game, o) => { const s = o?.lockedBy && game.objects.get(o.lockedBy); return !!s && s.zone === 'battlefield' && (!o.lockTapped || !!s.tapped); };
+const locked = lockHolds;
 function abilitiesLost(game, o) {
   if (locked(game, o) || o.loseAll || (o.zone === 'battlefield' && o.untilTurn?.some((e) => e.loseAll))) return true; // o.loseAll: "loses all abilities" for good (Oko, Thief of Crowns); untilTurn loseAll: until your next turn (Will Kenrith)
   for (const u of game.zones?.battlefield || []) {

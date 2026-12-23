@@ -41,6 +41,8 @@ const KIND = { creature: 'creature', creatures: 'creature', artifact: 'artifact'
 
 // "target creature an opponent controls" -> { filter: 'creature.notYou', upTo }; null if not understood.
 export function targetPhrase(s) {
+  // "target nonartifact, nonblack creature" (Shriekmaw): the comma between the non- words reads as a space
+  if (/\bnon[a-z]+, non[a-z]+ /i.test(s)) return targetPhrase(s.replace(/\b(non[a-z]+), (?=non[a-z]+ )/gi, '$1 '));
   // "target creature you control other than ~": another target creature you control
   if (/^target .+ other than ~$/i.test(s.trim())) return targetPhrase(s.trim().replace(/^target /i, 'another target ').replace(/ other than ~$/, ''));
   // "up to two target …", "two target …", "X target …" / "up to X target …" (X: the sentinel, while drafting)
@@ -175,7 +177,9 @@ export function parseCreate(s) {
   // abilities beyond keywords: draft them as the token's own script
   const own = lines.filter((l) => !TOKEN_KEYWORDS.includes(l.toLowerCase()) && !/^Firebending \d+$/.test(l));
   if (own.length) {
-    const script = draftScript({ name, type: types.replace(/^Token /, ''), text: own.join('\n'), layout: 'normal' });
+    // a token named for its creature type ("Illusion") would read "each other Illusion you control" as itself: draft it under another name
+    const typed = new RegExp(`\\b${name}\\b`).test(types.split('—')[1] || '') && own.some((l) => new RegExp(`\\b(?:other|another|each) ${name}\\b`).test(l));
+    const script = draftScript({ name: typed ? `${name} token` : name, type: types.replace(/^Token /, ''), text: own.join('\n'), layout: 'normal' });
     if (!script || script.status !== 'full') return null;
     const { status, drafted, ...rest } = script;
     if (Object.keys(rest).length) spec.script = rest;
@@ -279,6 +283,7 @@ const aimed = (r, effects) => (r.target ? { target: r.target, effects } : { effe
 export function countPhrase(phrase) {
   let p = phrase.trim().replace(/^the number of /, '').replace(/ of that type$/, ' of the chosen type');
   if (/^cards? in your hand$/.test(p)) return 'hand';
+  if (/^(?:its|~'s|this creature's) power$/.test(p)) return 'selfPower'; // "draw cards equal to its power" (Champion of Wits)
   { const b = blanketCount(p) || bendCountPhrase(p); if (b) return b; } // Domain, Fathomless descent (drafter-blanket.js)
   if (/^the amount of \{S\} spent to cast (?:this spell|~|it)$/.test(p)) return 'snowSpent'; // Graven Lore
   if (/^the greatest number of creatures you control that have a creature type in common$/.test(p)) return 'mostSharedType'; // Skemfar Shadowsage
@@ -443,6 +448,7 @@ function sentence0(s, ctx = {}) {
   if ((m = /^(.+?) gains? life equal to the number of (.+)$/i.exec(s)) && countPhrase(m[2])) { const r = scaled(sentence(`${m[1]} gain 1 life`, ctx), countPhrase(m[2])); if (r) return r; }
   if ((m = /^(?:then )?you lose life equal to the number of (.+)$/i.exec(s)) && countPhrase(m[1])) { const r = scaled(sentence('you lose 1 life', ctx), countPhrase(m[1])); if (r) return r; }
   if ((m = /^(you )?draw cards equal to the number of (.+)$/i.exec(s)) && countPhrase(m[2])) { const r = scaled(sentence('draw a card', ctx), countPhrase(m[2])); if (r) return r; }
+  if ((m = /^(you )?draw cards equal to ((?:its|~'s|this creature's) power)$/i.exec(s)) && (ctx.it ?? 'self') === 'self') { const r = scaled(sentence('draw a card', ctx), 'selfPower'); if (r) return r; } // Champion of Wits
   if (ctx.on?.length && (m = /^attach (?:this Equipment|this|~) to (it|that token|the amassed Army)$/i.exec(s))) return { effects: [{ attachSelf: /amassed/i.test(m[1]) ? 'amassed' : 'created' }] };
   if ((m = /^DIG (\d+) (hand|battlefield|battlefieldTapped) (graveyard|bottom|anyOrder)(?: (ONE|UPTO\d|ANY|ALL|EXACT\d))? ::(?: (.*))?$/.exec(s))) {
     const kinds = m[5]?.trim() ? digKinds(m[5].trim()) : [];
@@ -1049,7 +1055,7 @@ const SKIP_TYPES = /\b(Saga|Class|Case|Room)\b/;
 const TRIGGER = /^((?:[A-Z][A-Za-z' ]+ — )?(?:When|Whenever|At) [^,]+), (.+)$/;
 const FIXED = {
   'At the beginning of your upkeep': 'yourUpkeep', 'At the beginning of each upkeep': 'eachUpkeep',
-  "At the beginning of each opponent's upkeep": 'opponentUpkeep', 'At the beginning of your draw step': 'yourDrawStep', 'Whenever you discard a card': 'youDiscardEach', 'Whenever you cycle or discard a card': 'youDiscardEach', "At the beginning of each player's draw step": 'eachDrawStep',
+  "At the beginning of each opponent's upkeep": 'opponentUpkeep', 'At the beginning of your draw step': 'yourDrawStep', 'Whenever you discard a card': 'youDiscardEach', 'Whenever you cycle or discard a card': 'youDiscardEach', 'Whenever you cycle or discard another card': 'youDiscardEach', "At the beginning of each player's draw step": 'eachDrawStep',
   'At the beginning of your precombat main phase': 'yourPrecombatMain', 'At the beginning of your first main phase': 'yourPrecombatMain',
   'At the beginning of combat on your turn': 'yourCombat', 'At the beginning of each combat': 'eachCombat',
   'At the beginning of your end step': 'yourEndStep', 'At the beginning of each end step': 'eachEndStep', 'At the beginning of the end step': 'eachEndStep',
@@ -1602,6 +1608,8 @@ function cloneOf(what, except) {
       || take(/^(?:it's|it is) an? ([A-Z][a-z]+) in addition to its other types/, (mm) => { c.sub = [...(c.sub || []), mm[1]]; })
       || take(/^(?:his|her|its|their) name is ([^,]+?)(?=,|$)/, (mm) => { c.name = mm[1] === '~' ? true : mm[1]; })
       || take(/^(?:it|he|she) has (flying|haste|changeling|menace|trample|vigilance)/, (mm) => { (c.keywords ||= []).push({ word: mm[1] }); })
+      // "it has "When this creature becomes the target of a spell or ability, sacrifice it."" (Phantasmal Image; zones.js)
+      || take(/^(?:it|he|she) has "When (?:this creature|~) becomes the target of a spell or ability, sacrifice it\."/, () => { (c.triggers ||= []).push({ on: 'becomesTarget', text: 'When this creature becomes the target of a spell or ability, sacrifice it.', do: [{ sacrifice: 'self' }] }); })
       || take(/^(?:it )?enters with (an|a|one|two|three|X) additional (\+1\/\+1|loyalty) counters? on it(?: if it's an? (creature|planeswalker))?/, (mm) => { (c.counters ||= []).push({ kind: mm[2], n: WORD[mm[1]], ...(mm[3] && { if: mm[3][0].toUpperCase() + mm[3].slice(1) }) }); })
       || take(/^if it's a creature, it enters with (an|a|one|two|three|X) additional \+1\/\+1 counters? on it and has (changeling|flying|haste)/, (mm) => { (c.counters ||= []).push({ kind: '+1/+1', n: WORD[mm[1]], if: 'Creature' }); (c.keywords ||= []).push({ word: mm[2], if: 'Creature' }); });
     if (!ok) return null;
@@ -2035,7 +2043,7 @@ function draftScriptX(card) {
       if (f && /\.you\b/.test(f)) { (script.static ||= []).push({ entersWith: { [m[3]]: 1 }, filter: m[1] ? `${f}.other` : f }); did = true; continue; }
     }
     // Clone: "You may have ~ enter as a copy of any creature on the battlefield[, except …]."
-    if (!spell && (m = /^(?:Strange new worlds — )?You may have ~ enter as a copy of (.+?)(?:, except (.+))?\.$/.exec(line))) {
+    if (!spell && (m = /^(?:Strange new worlds — )?You may have ~ enter as a copy of (.+?)(?:, except (.+?))?(?:\.|(?<=\."))$/.exec(line))) {
       const c = cloneOf(m[1], m[2]);
       if (c) { script.clone = c; did = true; continue; }
     }

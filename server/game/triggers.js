@@ -70,6 +70,7 @@ function triggersOfObj(game, o) {
   const out = [];
   const script = scriptOf(game, o);
   for (const t of script?.triggers || []) out.push({ ...t, from: 'card' });
+  for (const t of o.copied?.extraTriggers || []) out.push({ ...t, from: 'card' }); // a clone's added ability (Phantasmal Image)
   if (o.zone === 'battlefield') for (const t of o.temp?.triggers || []) out.push({ ...t, from: 'granted' }); // until end of turn (backup)
   // granted by a static: Other creatures have "Whenever this creature attacks, you may have it fight Grothama" ('$granter': the static's permanent)
   if (o.zone === 'battlefield') for (const st of allStatics(game)) {

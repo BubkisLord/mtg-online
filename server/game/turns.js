@@ -81,6 +81,8 @@ export function untapPermanents(game, pid, { untapStep = false } = {}) {
     // Ty Lee: "for as long as you control ~"
     if (o.tapLock) { const by = game.objects.get(o.tapLock.by); if (by?.zone !== 'battlefield' || by.controller !== o.tapLock.pid) delete o.tapLock; else if (untapStep) continue; }
     if (untapStep && hasKeyword(game, o, 'doesntUntap')) continue;
+    // "You may choose not to untap this artifact during your untap step." (Immovable Rod): it stays tapped while its lock holds
+    if (untapStep && scriptOf(game, o)?.mayStayTapped && game.zones.battlefield.some((u) => { const x = game.objects.get(u); return x.lockTapped && x.lockedBy === o.uid; })) continue;
     if (untapStep && hasKeyword(game, o, 'doesntUntapUnlessMonarch') && game.monarch !== o.controller) continue; // Fall from Favor // "doesn't untap during its controller's untap step"
     if (o.counters.stun > 0) {
       o.counters.stun -= 1;

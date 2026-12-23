@@ -2336,6 +2336,7 @@ export const EFFECTS = {
     if (!p) return null;
     // "with mana value less than or equal to that damage" (Broodcaller Scourge): { mvLe: 'eventN' }
     if (spec.cards?.mvLe === 'eventN') spec = { ...spec, cards: { ...spec.cards, mvLe: Number(ctx.event?.n) || 0 } };
+    if (spec.cards?.mvLe === 'eventPower') spec = { ...spec, cards: { ...spec.cards, mvLe: countOf(game, 'eventPower', ctx) } }; // Minn, Wily Illusionist
     const fits = zoneList(game, 'hand', p.id).filter((u) => handCardFits(game, game.objects.get(u), spec.cards));
     if (ctx.answer) {
       // `any`: "Put any number of land cards from your hand onto the battlefield tapped" (Wrenn and Seven)
