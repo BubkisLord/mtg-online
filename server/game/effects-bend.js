@@ -227,13 +227,6 @@ export const BEND_EFFECTS = {
     for (const [k, n] of had) putCounters(game, o, k, n, ctx.controller);
     return `${game.cardName(o)} got ${had.map(([k, n]) => `${n} ${k}`).join(', ')} counter${had.length === 1 && had[0][1] === 1 ? '' : 's'}`;
   },
-  bounceUid(game, ctx, uid) {
-    const o = game.objects.get(uid);
-    if (!o || o.zone !== 'battlefield') return null;
-    const name = game.cardName(o);
-    moveObject(game, o, 'hand', { by: null, quiet: true });
-    return `${name} returned to hand`;
-  },
   // "you may put it into its owner's library third from the top": where it went (its graveyard or exile) { selfToLibrary: 3 }
   selfToLibrary(game, ctx, n) {
     const o = game.objects.get(ctx.event?.newUid ?? ctx.event?.uid);
