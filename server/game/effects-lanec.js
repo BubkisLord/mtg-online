@@ -819,6 +819,47 @@ export function laneCEffects() { return {
     if (y?.zone === 'graveyard' && manaValueOf(game, y) <= lost) { moveObject(game, y, 'battlefield', { by: ctx.controller, quiet: true, controller: ctx.controller }); out.push(`${game.cardName(y)} returned to the battlefield`); }
     return out.join('; ') || null;
   },
+  // Patron of the Vein: "exile it and put a +1/+1 counter on each Vampire you control." { patronVein: true }
+  patronVein(game, ctx) {
+    const d = [ctx.event?.newUid, ctx.event?.uid].map((u) => game.objects.get(u)).find((x) => x?.zone === 'graveyard');
+    if (d) moveObject(game, d, 'exile', { by: null, quiet: true });
+    let n = 0;
+    for (const u of game.zones.battlefield) { const o = game.objects.get(u); if (o.controller === ctx.controller && /\bVampire\b/.test(characteristics(game, o).type)) { putCounters(game, o, '+1/+1', 1, ctx.controller); n++; } }
+    return `${d ? 'exiled it; ' : ''}${n} Vampire${n === 1 ? '' : 's'} got a +1/+1 counter`;
+  },
+  // Crimson Honor Guard: "At the beginning of each player's end step, this creature deals 4 damage to that player unless they
+  // control a commander." { honorGuard: 4 }
+  honorGuard(game, ctx, n) {
+    const pid = game.turn?.active, src = game.objects.get(ctx.source);
+    if (!pid || !src || src.zone !== 'battlefield') return null;
+    if (game.zones.battlefield.some((u) => { const o = game.objects.get(u); return o.controller === pid && o.isCommander; })) return `${game.playerName(pid)} controls a commander`;
+    return EFFECTS.damage(game, { ...ctx, targets: [pid] }, n, { to: 'target' });
+  },
+  // Drana, Kalastria Bloodchief: "Target creature gets -0/-X until end of turn and Drana gets +X/+0 until end of turn." { drana: true }
+  drana(game, ctx) {
+    const x = game.objects.get(ctx.stackUid)?.x ?? ctx.x ?? 0;
+    const out = [EFFECTS.pump(game, ctx, [0, -x], { to: 'target' }), EFFECTS.pump(game, ctx, [x, 0], { to: 'self' })];
+    return out.filter(Boolean).join('; ') || null;
+  },
+  // Kindred Charge: "Choose a creature type. For each creature you control of the chosen type, create a token that's a copy of that
+  // creature. Those tokens gain haste. Exile them at the beginning of the next end step." { kindredCharge: true }
+  kindredCharge(game, ctx) {
+    const me = ctx.controller;
+    const mine = game.zones.battlefield.filter((u) => { const o = game.objects.get(u); return o.controller === me && characteristics(game, o).creature; });
+    const types = [...new Set(mine.flatMap((u) => String(characteristics(game, game.objects.get(u)).type).split(/\s+—\s+/)[1]?.split(/\s+/) || []))].filter(Boolean);
+    if (!types.length) return `${game.playerName(me)} controls no creature with a creature type`;
+    if (types.length > 1 && !ctx.answer) return wait(me, `${ctx.name}: choose a creature type`, types.map((t) => ({ value: t, label: `${t} (${mine.filter((u) => new RegExp(`\\b${t}\\b`).test(characteristics(game, game.objects.get(u)).type)).length})` })), 1, 1, { private: false });
+    const t = types.includes(picks(ctx)[0]) ? picks(ctx)[0] : types[0];
+    const made = [];
+    for (const u of mine.filter((x) => new RegExp(`\\b${t}\\b`).test(characteristics(game, game.objects.get(x)).type))) {
+      if (!EFFECTS.copyToken(game, { ...ctx, targets: [u] }, 1, { to: 'target' })) continue;
+      const c = game.objects.get(game.zones.battlefield.at(-1));
+      c.keywordsKept = [...new Set([...(c.keywordsKept || []), 'haste'])];
+      (game.delayed ||= []).push({ step: 'end', afterTurn: -1, controller: me, card: null, do: [{ exileUid: c.uid }], text: `${ctx.name}: exile the token copy` });
+      made.push(game.cardName(c));
+    }
+    return `${game.playerName(me)} chose ${t} and made ${made.length} hasty token cop${made.length === 1 ? 'y' : 'ies'}`;
+  },
   // Florian, Voldaren Scion: "look at the top X cards of your library, where X is the total amount of life your opponents
   // lost this turn. Exile one of those cards and put the rest on the bottom of your library in a random order. You may
   // play the exiled card this turn."

@@ -115,4 +115,23 @@ export const LANEC_SCRIPTS = {
   'Expel the Interlopers': { status: 'full', spell: [{ do: [{ expel: true }] }] },
   'Slaughter the Strong': { status: 'full', spell: [{ do: [{ slaughter: 4 }] }] },
   'Reunion of the House': { status: 'full', spell: [{ do: [{ reunion: 10 }, { exileSelfSpell: true }] }] },
+  // round 49 (Vampiric Bloodlust)
+  'Licia, Sanguine Tribune': { status: 'full', costLess: { forEach: 'lifeGainedThisTurn', times: 1 },
+    activated: [{ cost: '', lifeCost: 5, oncePerTurn: true, activeIf: { yourTurn: true }, activeIfText: 'only during your turn', text: 'Pay 5 life: Put three +1/+1 counters on Licia. Activate only during your turn and only once each turn.', do: [{ addCounter: 3, to: 'self' }] }] },
+  'Mathas, Fiend Seeker': { status: 'full',
+    triggers: [{ on: 'yourEndStep', target: 'creature.notYou', text: 'At the beginning of your end step, put a bounty counter on target creature an opponent controls.', do: [{ addCounter: { kind: 'bounty', n: 1 } }] }],
+    static: [{ grantTriggers: [{ on: 'dies', text: 'When this creature dies, each opponent draws a card and gains 2 life.', do: [{ draw: 1, to: 'eachOpponent' }, { gainLife: 2, to: 'eachOpponent' }] }], filter: 'creature.counter-bounty' }] },
+  'Patron of the Vein': { status: 'full', triggers: [
+    { on: 'etb', target: 'creature.notYou', text: 'When this creature enters, destroy target creature an opponent controls.', do: [{ destroy: true }] },
+    { on: 'dies', who: 'creature.notYou', text: 'Whenever a creature an opponent controls dies, exile it and put a +1/+1 counter on each Vampire you control.', do: [{ patronVein: true }] }] },
+  'Crimson Honor Guard': { status: 'full', triggers: [{ on: 'eachEndStep', text: "At the beginning of each player's end step, this creature deals 4 damage to that player unless they control a commander.", do: [{ honorGuard: 4 }] }] },
+  'Anowon, the Ruin Sage': { status: 'full', triggers: [{ on: 'yourUpkeep', text: 'At the beginning of your upkeep, each player sacrifices a non-Vampire creature of their choice.', do: [{ sacrificeEach: { filter: 'creature.nonVampire', n: 1, label: 'non-Vampire creature' }, to: 'eachPlayer' }] }] },
+  'Drana, Kalastria Bloodchief': { status: 'full', activated: [{ cost: '{X}{B}{B}', target: 'creature', text: '{X}{B}{B}: Target creature gets -0/-X until end of turn and Drana gets +X/+0 until end of turn.', do: [{ drana: true }] }] },
+  'Vein Drinker': { status: 'full', activated: [{ cost: '{R}, {T}', target: 'creature', text: '{R}, {T}: This creature deals damage equal to its power to target creature. That creature deals damage equal to its power to this creature.', do: [{ fight: 'self' }] }] },
+  'Bloodhusk Ritualist': { status: 'full', triggers: [{ on: 'etb', target: 'opponent', text: 'When this creature enters, target opponent discards a card for each time it was kicked.', do: [{ discard: { forEach: 'kicked', times: 1 }, to: 'target' }] }] },
+  'Blade of the Bloodchief': { status: 'full', triggers: [{ on: 'dies', who: 'creature', text: 'Whenever a creature dies, put a +1/+1 counter on equipped creature. If equipped creature is a Vampire, put two +1/+1 counters on it instead.', do: [{ addCounter: 1, to: 'attached', onlyIf: { ability: { not: { ability: { equippedIs: 'Vampire' } } } } }, { addCounter: 2, to: 'attached', onlyIf: { ability: { equippedIs: 'Vampire' } } }] }] },
+  'Kindred Boon': { status: 'full', chooseType: true,
+    activated: [{ cost: '{1}{W}', target: 'creature.you.chosenType', text: '{1}{W}: Put a divinity counter on target creature you control of the chosen type.', do: [{ addCounter: { kind: 'divinity', n: 1 } }] }],
+    static: [{ grant: ['indestructible'], filter: 'creature.you.counter-divinity' }] },
+  'Kindred Charge': { status: 'full', spell: [{ do: [{ kindredCharge: true }] }] },
 };

@@ -131,6 +131,7 @@ export function matches(game, filter, target, ctx = {}) {
     // "target equipped creature": any Equipment (or Aura) attached to it
     if (q === 'notEnchanted') { if (game.zones.battlefield.some((u) => { const x = game.objects.get(u); return x?.attachedTo === o.uid && hasType(characteristics(game, x).type, 'Aura'); })) return false; continue; } // "that aren't enchanted" (Winds of Rath)
     if (q === 'isEquipped' || q === 'isEnchanted') { const t = q === 'isEquipped' ? 'Equipment' : 'Aura'; if (!game.zones.battlefield.some((u) => { const x = game.objects.get(u); return x?.attachedTo === o.uid && hasType(characteristics(game, x).type, t); })) return false; continue; }
+    if (q.startsWith('counter-')) { if (!(o.counters?.[q.slice(8)] > 0)) return false; continue; } // "with a bounty counter on it" (Mathas), "a divinity counter" (Kindred Boon)
     if (q === 'withCounter') { if (!Object.values(o.counters || {}).some((n) => n > 0)) return false; continue; }
     if (q === 'withPlusCounter') { if (!(o.counters?.['+1/+1'] > 0)) return false; continue; }
     if (q === 'withMinusCounter') { if (!(o.counters?.['-1/-1'] > 0)) return false; continue; } // Liliana, Death Wielder
