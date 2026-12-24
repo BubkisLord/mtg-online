@@ -1212,7 +1212,9 @@ function tapCandidates(game, pid, o, def, c = parseAbilityCost(def.cost)) {
 
 // Crew: an untapped creature you control other than the Vehicle; their total power.
 const crewable = (game, x, pid, vehicle) => !!x && x.zone === 'battlefield' && x.controller === pid && !x.tapped && x.uid !== vehicle.uid && characteristics(game, x).creature;
-const crewPower = (game, xs) => xs.reduce((n, x) => n + Math.max(0, characteristics(game, x).power || 0), 0);
+// "This token crews Vehicles as though its power were 2 greater" (the Pilot token): a static crewBonus
+const crewBonusOf = (game, x) => (scriptOf(game, x)?.static || []).reduce((n, s) => n + (s.crewBonus || 0), 0);
+const crewPower = (game, xs) => xs.reduce((n, x) => n + Math.max(0, (characteristics(game, x).power || 0) + crewBonusOf(game, x)), 0);
 
 // The `activate` action: { uid, index, targets? }. Costs are paid (mana auto-paid, tap, sacrifice),
 // then the ability goes on the stack.
@@ -1405,7 +1407,7 @@ export function abilitiesFor(game, pid) {
       const yardXCost = ab.def.exileGraveCost?.n === 'X';
       if (yardXCost) maxX = graveCostCards(game, pid, ab.def, o).length;
       return { index: ab.index, text: ab.text, cost: ab.def.cost, ...((cost.x || ab.def.loyaltyX || xFodder || yardXCost) && { hasX: true, maxX }), ...(benders?.length && { waterbend: benders }), ...(ab.def.loyalty != null && { loyalty: ab.def.loyaltyX ? '−X' : ab.def.loyalty }), ...(ab.def.manual && { manual: true }), ok: !why2 && !!pay && (!targets || canTarget(game, src, ab.def, pid)), why: why2, targets, upTo: ab.def.upTo ?? null, ...(targets && { aim: { min: targetCount(ab.def)[0], max: Math.min(99, targetCount(ab.def)[1]), ...(xTargets(ab.def) && { x: ab.def.count === 'X' ? 'exactly' : 'upTo' }), ...(ab.def.sameOwner && { sameOwner: true }) } }), ...(ab.def.lifeCost != null && { life: lifeCostOf(game, p, ab.def) }), ...(ab.def.removeCounters && { removeCounters: ab.def.removeCounters }), ...(ab.def.from && { from: ab.def.from }), ...(ab.def.speed && { speed: ab.def.speed }), ...(sacrifice && { sacrifice, ...(ab.def.sacrificeN > 1 && { sacrificeN: ab.def.sacrificeN }), ...(ab.def.bounceCost && { bounce: true }), ...(ab.def.counterFrom && { counterFrom: ab.def.counterFrom }) }), ...(ab.def.discardMvTarget && { sameMv: true }), ...(hand && { discard: hand }), ...(tapWith && { tapWith: { n: ab.def.tapCost.n, options: tapWith } }),
-        ...(crew && { crew: { n: ab.def.crew || 0, ...(ab.def.station && { one: true }), creatures: crew.map((x) => ({ uid: x.uid, power: Math.max(0, characteristics(game, x).power || 0) })) } }) };
+        ...(crew && { crew: { n: ab.def.crew || 0, ...(ab.def.station && { one: true }), creatures: crew.map((x) => ({ uid: x.uid, power: Math.max(0, (characteristics(game, x).power || 0) + crewBonusOf(game, x)) })) } }) };
     });
   }
   return out;

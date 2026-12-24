@@ -147,5 +147,14 @@ export const LANEC_SCRIPTS = {
   // Swell the Host (round 52)
   Skullwinder: { status: 'full', triggers: [{ on: 'etb', target: 'card.yourGraveyard', text: 'When this creature enters, return target card from your graveyard to your hand, then choose an opponent. That player returns a card from their graveyard to their hand.', do: [{ skullwinder: true }] }] },
   'Biomantic Mastery': { status: 'full', spell: [{ target: 'player', target2: 'player', do: [{ drawForTheirCreatures: true }] }] },
+  // Squirreled Away (round 53)
+  'Skyfisher Spider': { status: 'full', triggers: [
+    { on: 'etb', target: 'permanent.nonland', text: 'When this creature enters, you may sacrifice another creature. When you do, destroy target nonland permanent.', do: [{ sacrificeEach: { filter: 'creature.other', n: 1, label: 'creature' }, to: 'you', mark: 'paid' }, { destroy: true, ifMarked: 'paid' }] },
+    { on: 'dies', may: true, text: 'When this creature dies, you may gain 1 life for each creature card in your graveyard. If you do, exile this card from your graveyard.', do: [{ gainLife: { forEach: 'card.yourGraveyard.Creature', times: 1 } }, { exileEventCard: true }] }] },
+  "Windgrace's Judgment": { status: 'full', spell: [{ target: 'permanent.notYou.nonland', upTo: 3, onePerController: true, do: [{ destroy: true }] }] },
+  'Swarmyard Massacre': { status: 'full', spell: [{ do: [{ createToken: { n: 2, name: 'Squirrel', pt: [1, 1], colors: ['G'], types: 'Token Creature — Squirrel', keywords: [], text: '' } }, { vermin: ['Insect', 'Rat', 'Spider', 'Squirrel'] }] }] },
+  'Cache Grab': { status: 'full', spell: [{ do: [{ cacheGrab: 4 }] }] },
+  // Buckle Up
+  'Ironsoul Enforcer': { status: 'full', triggers: [{ on: 'creatureYouControlAttacks', target: 'card.artifact.yourGraveyard', if: [{ attackedAlone: true }, { ability: { attackerSelfOrCommander: true } }], text: 'Whenever this creature or a commander you control attacks alone, return target artifact card from your graveyard to the battlefield.', do: [{ reanimate: true }] }] },
   'Kindred Charge': { status: 'full', spell: [{ do: [{ kindredCharge: true }] }] },
 };

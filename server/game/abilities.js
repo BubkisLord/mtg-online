@@ -85,6 +85,8 @@ export function abilityIf(game, c, ctx) {
   if (c.opponentLifeAtMost != null) return game.players.some((p) => !p.lost && p.id !== me && p.life <= c.opponentLifeAtMost);
   if (c.sameNameLands) { const n = new Map(); for (const u of game.zones.battlefield) { const o = game.objects.get(u); if (o.controller === me && /\bLand\b/.test(characteristics(game, o).type)) n.set(game.cardName(o), (n.get(game.cardName(o)) || 0) + 1); } return Math.max(0, ...n.values()) >= c.sameNameLands; } // Endless Atlas
   if (c.controlCount) return game.zones.battlefield.filter((u) => matches(game, c.controlCount.filter, game.objects.get(u), { controller: me, source: ctx.source })).length >= c.controlCount.n;
+  if (c.attackerSelfOrCommander) { const a = game.objects.get(ctx.event?.uid); return !!a && (a.uid === ctx.source || !!a.isCommander); } // Ironsoul Enforcer: "this creature or a commander you control attacks"
+  if (c.defenderMoreLands) { const d = ctx.event?.player ?? ctx.event?.defender; const lands = (pid) => game.zones.battlefield.filter((u) => { const o = game.objects.get(u); return o.controller === pid && /\bLand\b/.test(characteristics(game, o).type); }).length; return !!d && game.playerById(d) && lands(d) > lands(me); } // Aerial Surveyor: "if defending player controls more lands than you"
   if (c.opponentMoreLands) { const lands = (pid) => game.zones.battlefield.filter((u) => { const o = game.objects.get(u); return o.controller === pid && /\bLand\b/.test(characteristics(game, o).type); }).length; return game.players.some((p) => !p.lost && p.id !== me && lands(p.id) > lands(me)); }
   throw new Error(`Unknown ability condition ${JSON.stringify(c)}`);
 }

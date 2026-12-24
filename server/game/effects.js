@@ -1374,7 +1374,8 @@ export const EFFECTS = {
       o.summoningSick = true; o.enteredTurn = game.turn?.number ?? 0;
       if (spec.tapped) o.tapped = true;
       // "tapped and attacking": the player the attack is going to (the trigger's, else the first defender)
-      if (spec.attacking && game.combat) { o.tapped = true; o.attacking = spec.attackingPlayer ?? (ctx.event?.player && game.playerById(ctx.event.player) ? ctx.event.player : game.combat.defenders?.[0] ?? null); }
+      if (spec.attacking && game.combat) { o.tapped = !spec.notTapped; // notTapped: "that are attacking", not "tapped and attacking" (Parhelion II)
+        o.attacking = spec.attackingPlayer ?? (ctx.event?.player && game.playerById(ctx.event.player) ? ctx.event.player : game.combat.defenders?.[0] ?? null); }
       if (spec.tempKeywords) o.temp.keywords = [...new Set([...(o.temp.keywords || []), ...spec.tempKeywords])]; // "That token gains haste until end of turn"
       if (spec.sacrificeAtEnd) (game.delayed ||= []).push({ step: 'end', afterTurn: -1, controller: p.id, card: null, do: [{ sacrificeUid: o.uid }], text: `${ctx.name}: sacrifice the ${spec.name} token` }); // mobilize: "Sacrifice it at the beginning of the next end step"
       if (spec.sacrificeAtEndCombat) o.sacrificeAtEndCombat = game.turn?.number ?? 0;

@@ -41,6 +41,8 @@ const KIND = { creature: 'creature', creatures: 'creature', artifact: 'artifact'
 
 // "target creature an opponent controls" -> { filter: 'creature.notYou', upTo }; null if not understood.
 export function targetPhrase(s) {
+  // "target creature or Vehicle card …" (Imperial Recovery Unit): either type
+  if (/\btarget creature or Vehicle card\b/i.test(s)) { const r = targetPhrase(s.replace(/creature or Vehicle card/i, 'creature card')); return r && /^card\.creature\b/.test(r.filter || '') ? { ...r, filter: r.filter.replace(/^card\.creature/, 'card.Creature/Vehicle') } : null; }
   // "target nonartifact, nonblack creature" (Shriekmaw): the comma between the non- words reads as a space
   if (/\bnon[a-z]+, non[a-z]+ /i.test(s)) return targetPhrase(s.replace(/\b(non[a-z]+), (?=non[a-z]+ )/gi, '$1 '));
   // "target creature you control other than ~": another target creature you control
@@ -150,6 +152,8 @@ export function parseCreate(s) {
   // "… tokens that are tapped and attacking" (Hero of Bladehold)
   const ta = /,? (?:that are|that's|which are) tapped and attacking$/.exec(s.trim());
   if (ta) { const r = parseCreate(s.trim().slice(0, ta.index)); return r ? { ...r, tapped: true, attacking: true } : null; }
+  const at = /,? (?:that are|that's|which are) attacking$/.exec(s.trim()); // Parhelion II
+  if (at) { const r = parseCreate(s.trim().slice(0, at.index)); return r ? { ...r, attacking: true, notTapped: true } : null; }
   const quotes = [];
   const body = s.replace(/"([^"]*)"/g, (_, q) => `Q${quotes.push(q) - 1}`).trim();
   const m = new RegExp(`^${N} (tapped )?(?:(\\d+)/(\\d+) )?((?:(?:white|blue|black|red|green|colorless)(?:,? and |, | )?)*?)((?:[A-Z][a-z]+ )*)(legendary )?(artifact )?(creature )?tokens?(?: named ([A-Z][A-Za-z' ~]+?))?(?: with (.+))?$`).exec(body);
@@ -293,6 +297,7 @@ export function countPhrase(phrase) {
   if (/^the greatest number of creatures you control that have a creature type in common$/.test(p)) return 'mostSharedType'; // Skemfar Shadowsage
   if (/^other creature on the battlefield that shares (?:at least one|a) creature type with it$/.test(p)) return 'sharesTypeWithIt'; // Coat of Arms
   { const bl = /^(basic|snow|nonbasic) lands? you control$/.exec(p); if (bl) return `land.you.${{ basic: 'basic', snow: 'Snow', nonbasic: 'nonBasic' }[bl[1]]}`; } // Phylath
+  { const ao = /^other ([A-Z][a-z]+?)s? and\/or ([A-Z][a-z]+?)s? you control$/.exec(p); if (ao) return `permanent.you.other.${ao[1]}/${ao[2]}`; } // Honored Dreyleader: "other Squirrel and/or Food you control"
   if (/^(?:nontoken )?creatures? (?:cards? )?(?:that (?:was|were) )?put into your graveyard from the battlefield this turn$/.test(p)) return 'yourFallenThisTurn'; // Caller of the Claw
   { const dp = /^(lands?|creatures?|artifacts?|enchantments?|permanents?) defending player controls$/.exec(p); if (dp) return `${dp[1].replace(/s$/, '')}.defending`; } // Terra Ravager
   if (/^your life total$/.test(p)) return 'life'; // Storm Herd
@@ -472,9 +477,13 @@ function sentence0(s, ctx = {}) {
   // "that player loses half their life, rounded up" (Scytheclaw)
   if (ctx.on?.length && (m = /^(that player|defending player|target player|each opponent) loses half (?:their|his or her) life, rounded (up|down)$/i.exec(s))) return { ...(/^target/i.test(m[1]) && { target: { filter: 'player' } }), effects: [{ loseHalfLife: m[2].toLowerCase(), to: { 'that player': 'eventPlayer', 'defending player': 'defendingPlayer', 'target player': 'target', 'each opponent': 'eachOpponent' }[m[1].toLowerCase()] }] };
   if (/^return to your hand all creature cards (?:in your graveyard )?that were put into your graveyard from the battlefield this turn$/i.test(s)) return { effects: [{ fallenToHand: 'hand' }] }; // Fell Shepherd
+  // "exile this card from your graveyard" after it died (Skyfisher Spider)
+  if (ctx.on?.length && ctx.on.every((o) => o === 'dies') && /^exile (?:this card|it|~) from your graveyard$/i.test(s)) return { effects: [{ exileEventCard: true }] };
+  // "create X tapped 1/1 … tokens, where X is this creature's power" in a dies trigger (Nested Shambler): its power as it last was
+  if (ctx.on?.length && ctx.on.every((o) => ['dies', 'leaves'].includes(o)) && (m = /^(.+?), where X is (?:this creature's|its|~'s) power$/i.exec(s)) && /\bX\b/.test(m[1])) { const r = scaled(sentence(m[1].replace(/\bX\b/g, '1').replace(/^create 1 /i, 'create a ').replace(/ tokens\b/, ' token'), ctx), 'eventPower', m[1].match(/\bX\b/g).length); if (r) return r; }
   if (ctx.on?.length && (m = /^(.+?), where X is that spell's mana value$/i.exec(s)) && /\bX\b/.test(m[1])) { const r = scaled(sentence(m[1].replace(/\bX\b/g, '1').replace(/^create 1 /i, 'create a ').replace(/ tokens\b/, ' token'), ctx), 'eventMv', m[1].match(/\bX\b/g).length); if (r) return r; } // Endrek Sahr
   if ((m = /^(.+?), where X is (your life total|the amount of life you gained this turn|the greatest number of creatures you control that have a creature type in common|the amount of \{S\} spent to cast (?:this spell|~))$/i.exec(s)) && /\bX\b/.test(m[1])) { const r = scaled(sentence(m[1].replace(/\bX\b/g, '1'), ctx), countPhrase(m[2]), m[1].match(/\bX\b/g).length); if (r) return r; } // Storm Herd
-  if ((m = /^(.+?) deals damage equal to the number of (.+?) to (.+)$/i.exec(s)) && countPhrase(m[2])) { const r = scaled(sentence(`${m[1]} deals 1 damage to ${m[3]}`, ctx), countPhrase(m[2])); if (r) return r; }
+  if ((m = /^(.+?) deals damage equal to (twice )?the number of (.+?) to (.+)$/i.exec(s)) && countPhrase(m[3])) { const r = scaled(sentence(`${m[1]} deals ${m[2] ? 2 : 1} damage to ${m[4]}`, ctx), countPhrase(m[3])); if (r) return r; } // "twice the number of Vehicles you control" (Surgehacker Mech)
   if ((m = /^(.+?) gains? life equal to the number of (.+)$/i.exec(s)) && countPhrase(m[2])) { const r = scaled(sentence(`${m[1]} gain 1 life`, ctx), countPhrase(m[2])); if (r) return r; }
   if ((m = /^(?:then )?you lose life equal to the number of (.+)$/i.exec(s)) && countPhrase(m[1])) { const r = scaled(sentence('you lose 1 life', ctx), countPhrase(m[1])); if (r) return r; }
   if ((m = /^(you )?draw cards equal to the number of (.+)$/i.exec(s)) && countPhrase(m[2])) { const r = scaled(sentence('draw a card', ctx), countPhrase(m[2])); if (r) return r; }
@@ -1186,6 +1195,7 @@ function triggerOn0(words) {
   // Magecraft: "Whenever you cast or copy an instant or sorcery spell" (a copy counts too: Demonstrate, storm)
   // "Whenever one or more cards are put into exile during your turn" (Stonebinder's Familiar): a batch, once per event
   if (w === 'Whenever one or more cards are put into exile during your turn') return [{ on: 'cardsExiledYourTurn', batch: true }];
+  if (w === 'Whenever you cast a historic spell') return [{ on: 'youCastSpell', spell: ['spell.historic'] }]; // Teshar
   if (w === 'Whenever you cast or copy an instant or sorcery spell') return [{ on: 'youCastSpell', spell: ['spell.Instant', 'spell.Sorcery'] }, { on: 'youCopySpell', spell: ['spell.Instant', 'spell.Sorcery'] }];
   // "Whenever you cast a spell with mana value 5 or greater" (Radagast), "… a creature spell with mana value 4 or less"
   const mvc = /^Whenever (you cast|an opponent casts|a player casts) an? (?:(creature|noncreature|artifact|enchantment|instant|sorcery) )?spell with mana value (\d+) or (greater|less)$/.exec(w);
@@ -2028,6 +2038,7 @@ function draftScriptX(card) {
     if (!spell && /^~ enters tapped unless you control two or more other lands\.$/.test(line)) { script.entersTapped = { unlessLands: 2 }; did = true; continue; }
     if (!spell && (m = /^(?:~|This land) enters tapped unless a player has (\d+) or less life\.$/.exec(line))) { script.entersTapped = { unlessLifeAtMost: Number(m[1]) }; did = true; continue; } // Abandoned Campground
     // "When you control no Islands, sacrifice this creature." (Dandân): checked with the state-based actions (triggers.js)
+    if (!spell && (m = /^(?:This token|This creature|~) crews Vehicles as though its power were (\d+) greater\.$/.exec(line))) { (script.static ||= []).push({ crewBonus: Number(m[1]) }); did = true; continue; } // the Pilot token (Shorikai)
     if (!spell && (m = /^When you control (two|three|four|five|six|seven|eight|nine|ten) or more ([A-Z][a-z]+)s, sacrifice (?:~|this creature|this permanent|it)\.$/.exec(line))) { script.sacrificeWhenNone = { filter: `permanent.${m[2]}`, label: `${m[2]}s`, atLeast: num(m[1]) }; did = true; continue; } // Endrek Sahr
     if (!spell && (m = /^When you control no ([A-Z][a-z]+)s, sacrifice (?:~|this creature|this permanent|this enchantment|it)\.$/.exec(line))) { script.sacrificeWhenNone = { filter: `permanent.${m[1]}`, label: `${m[1]}s` }; did = true; continue; }
     if (!spell && /^(?:~|This land) enters tapped unless you control a legendary creature\.$/.test(line)) { script.entersTapped = { unlessControl: ['Legendary Creature'] }; did = true; continue; } // Minas Tirith

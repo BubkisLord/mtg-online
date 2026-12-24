@@ -31,6 +31,7 @@ function abilityCondition0(s) {
   if ((m = /^you control (\w+) or more lands with the same name$/.exec(s)) && num(m[1])) return { ability: { sameNameLands: num(m[1]) } }; // Endless Atlas
   if ((m = /^you control (\w+) or more (snow|legendary|basic|colorless|multicolored|tapped|untapped) permanents$/.exec(s)) && num(m[1])) return { ability: { controlCount: { filter: `permanent.you.${{ snow: 'Snow', legendary: 'Legendary', basic: 'basic' }[m[2]] || m[2]}`, n: num(m[1]) } } }; // Blizzard Brawl
   if (/^an opponent controls more lands than you$/.test(s)) return { ability: { opponentMoreLands: true } }; // Gift of Estates
+  if (/^defending player controls more lands than you$/.test(s)) return { ability: { defenderMoreLands: true } }; // Aerial Surveyor
   if (/^you've cast a creature spell this turn$/.test(s)) return { ability: { castCreature: true } };
   if ((m = /^(?:~|it|this (?:creature|artifact|enchantment|land|permanent|Vehicle)) is (equipped|enchanted|monstrous|renowned|attacking|blocking|untapped|tapped)$/.exec(s))) return { ability: { selfIs: SELF_IS[m[1]] } };
   if ((m = /^(?:it|~|this [a-z]+) has no ([a-z]+|[+-]\d\/[+-]\d) counters on it$/i.exec(s))) return { selfCounters: { kind: m[1], atMost: 0 } }; // Thing in the Ice

@@ -948,6 +948,43 @@ export function laneCEffects() { return {
     const n = pids.reduce((k, pid) => k + game.zones.battlefield.filter((u) => { const o = game.objects.get(u); return o.controller === pid && characteristics(game, o).creature; }).length, 0);
     return n ? EFFECTS.draw(game, ctx, n, { to: 'you' }) : 'no creatures: no cards drawn';
   },
+  // Skyfisher Spider: "exile this card from your graveyard" (the card that died) { exileEventCard: true }
+  exileEventCard(game, ctx) {
+    const o = [ctx.event?.newUid, ctx.event?.uid].map((u) => game.objects.get(u)).find((x) => x?.zone === 'graveyard');
+    if (!o) return null;
+    const name = game.cardName(o);
+    moveObject(game, o, 'exile', { by: null, quiet: true });
+    return `${name} was exiled from the graveyard`;
+  },
+  // Swarmyard Massacre: "each creature that isn't an Insect, Rat, Spider, or Squirrel gets -1/-1 until end of turn for each creature
+  // you control that's an Insect, Rat, Spider, or Squirrel." { vermin: ['Insect', 'Rat', 'Spider', 'Squirrel'] }
+  vermin(game, ctx, types) {
+    const re = new RegExp(`\\b(${types.join('|')})\\b`);
+    const isV = (o) => re.test(characteristics(game, o).type);
+    const n = game.zones.battlefield.filter((u) => { const o = game.objects.get(u); return o.controller === ctx.controller && characteristics(game, o).creature && isV(o); }).length;
+    const hit = game.zones.battlefield.filter((u) => { const o = game.objects.get(u); return characteristics(game, o).creature && !isV(o); });
+    if (!n || !hit.length) return null;
+    return EFFECTS.pump(game, { ...ctx, targets: hit }, [-n, -n], { to: 'target' });
+  },
+  // Cache Grab: "Mill four cards. You may put a permanent card from among the cards milled this way into your hand. If you control a
+  // Squirrel or returned a Squirrel card to your hand this way, create a Food token." { cacheGrab: 4 }
+  cacheGrab(game, ctx, n) {
+    const me = ctx.controller, st = stOf(game, ctx);
+    if (!st.cgMilled) {
+      const before = new Set(zoneList(game, 'graveyard', me));
+      EFFECTS.mill(game, ctx, n, { to: 'you' });
+      st.cgMilled = zoneList(game, 'graveyard', me).filter((u) => !before.has(u));
+    }
+    const perm = st.cgMilled.filter((u) => { const o = game.objects.get(u); return o?.zone === 'graveyard' && /\b(Artifact|Creature|Enchantment|Land|Planeswalker|Battle)\b/.test(String(game.card(o.card)?.type || '')); });
+    if (perm.length && !ctx.answer) return wait(me, `${ctx.name}: put a permanent card from among the milled cards into your hand?`, [...perm.map((u) => opt(game, u)), { value: 'none', label: 'None' }], 1, 1);
+    const pick = perm.includes(picks(ctx)[0]) ? picks(ctx)[0] : null;
+    let squirrelBack = false, took = null;
+    if (pick) { const o = game.objects.get(pick); took = game.cardName(o); squirrelBack = /\bSquirrel\b/.test(String(game.card(o.card)?.type || '')); moveObject(game, o, 'hand', { by: me, quiet: true }); }
+    delete st.cgMilled;
+    const squirrel = squirrelBack || game.zones.battlefield.some((u) => { const o = game.objects.get(u); return o.controller === me && /\bSquirrel\b/.test(characteristics(game, o).type); });
+    const food = squirrel ? EFFECTS.createToken(game, ctx, { kind: 'Food' }, {}) : null;
+    return [took && `${took} went to hand`, food].filter(Boolean).join('; ') || null;
+  },
   // Magus of the Abyss: "At the beginning of each player's upkeep, destroy target nonartifact creature that player controls of
   // their choice. It can't be regenerated." The player whose upkeep it is picks. { magusAbyss: true }
   magusAbyss(game, ctx) {
