@@ -959,10 +959,11 @@ test('Spellbound Dragon grows by what you throw away', () => {
 
 test('Orator of Ojutai: a Dragon shown, or controlled, draws a card', () => {
   const x = start(['Orator of Ojutai']), { g, a } = x;
-  const w = x.toHand(g, a.id, 'Whelp'), h = x.hand(a).length;
-  x.cast(g, a.id, 'Orator of Ojutai'); x.s();
+  // the Orator taken into hand first (it may already be there from the opening hand): cast, then one card drawn
+  const w = x.toHand(g, a.id, 'Whelp'), or = x.toHand(g, a.id, 'Orator of Ojutai'), h = x.hand(a).length;
+  x.cast(g, a.id, 'Orator of Ojutai', { uid: or }); x.s();
   x.answer(w); x.s();
-  assert.equal(x.hand(a).length, h + 1);
+  assert.equal(x.hand(a).length, h);
   g.act(a.id, { type: 'move', uid: w, to: 'library' });
   for (const u of [...x.hand(a)]) if (nm(x, u) === 'Whelp') g.act(a.id, { type: 'move', uid: u, to: 'library' });
   const n = x.hand(a).length;
