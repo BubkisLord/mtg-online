@@ -19,7 +19,7 @@ import { GameError } from './errors.js';
 import { moveObject, newObject, removeObject, zoneList, searchPut, graveyardPut, exileCountered } from './zones.js';
 import { runEffect, EFFECTS, regenStops, orHand } from './effects.js';
 import { characteristics, scriptOf, lostAbilities, faceOf, hasKeyword, allStatics, ringBearerOf, withStaticsMemo, devotionTo } from './layers.js';
-import { legalTargets, targetCount, xTargets, oneYard, targetName, targetWord, pickTargets, slotTargets, canTarget } from './targets.js';
+import { legalTargets, targetCount, xTargets, oneYard, oneEach, targetName, targetWord, pickTargets, slotTargets, canTarget } from './targets.js';
 import { matches, countOf, handCardFits, withAmounts, manaValueOf } from './targets-filter.js';
 import { putCounters } from './counters.js';
 import { KEYWORDS } from '../cards/keywords.js';
@@ -859,6 +859,7 @@ export function choose(game, p, a, { resolveTop, cascade, cast }) {
     const legal = legalTargets(game, src, t.def, t.controller);
     let keep = values.filter((v) => legal.includes(v));
     if (t.def.target2) keep = slotTargets(game, src, t.def, keep, t.controller) || [];
+    if (!oneEach(game, t.def, keep)) throw new GameError(`${name}: choose at most one for each player`); // "controlled by different players" (Protector of the Wastes)
     // "up to one target" with none chosen: it still resolves, doing what doesn't need a target (Aragorn)
     if (!keep.length && !values.length && t.def.upTo && !t.def.may && targetCount(t.def)[0] === 0 && t.def.do?.some((e) => e.to && e.to !== 'target')) putAbility(game, { ...t, name, targets: [] });
     else if (!keep.length && (t.def.may || targetCount(t.def)[0] === 0 || !values.length)) {

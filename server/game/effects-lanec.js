@@ -1091,6 +1091,32 @@ export function laneCEffects() { return {
     const p = dino ? EFFECTS.pump(game, ctx, [2, 0], { to: 'self' }) : null;
     return [r, p].filter(Boolean).join('; ') || null;
   },
+  // Foster: "reveal cards from the top of your library until you reveal a creature card. Put that card into your hand and the rest
+  // into your graveyard." { revealCreatureRestToYard: true }
+  revealCreatureRestToYard(game, ctx) {
+    const me = ctx.controller, lib = zoneList(game, 'library', me);
+    const seen = [];
+    let hit = null;
+    for (const u of [...lib]) { const o = game.objects.get(u); if (isCreatureCard(game, o)) { hit = o; break; } seen.push(o); }
+    const name = hit && game.cardName(hit);
+    if (hit) moveObject(game, hit, 'hand', { by: me, quiet: true });
+    for (const o of seen) moveObject(game, o, 'graveyard', { by: me, quiet: true });
+    return `${hit ? `${name} went to hand` : 'no creature card revealed'}; ${seen.length} other card${seen.length === 1 ? '' : 's'} to the graveyard`;
+  },
+  // Demonic Covenant: "create a 5/5 black Demon creature token with flying, then mill two cards. If two cards that share all their
+  // card types were milled this way, sacrifice this enchantment." { covenantEnd: true }
+  covenantEnd(game, ctx) {
+    const me = ctx.controller, src = game.objects.get(ctx.source);
+    const made = EFFECTS.createToken(game, ctx, { name: 'Demon', pt: [5, 5], colors: ['B'], types: 'Token Creature — Demon', keywords: ['flying'], text: 'Flying' }, {});
+    const before = new Set(zoneList(game, 'graveyard', me));
+    EFFECTS.mill(game, ctx, 2, { to: 'you' });
+    const milled = zoneList(game, 'graveyard', me).filter((u) => !before.has(u)).map((u) => game.objects.get(u));
+    const kinds = (o) => (String(game.card(o.card)?.type || '').split(/\s+—\s+/)[0].match(/\b(Artifact|Battle|Creature|Enchantment|Instant|Kindred|Land|Planeswalker|Sorcery)\b/g) || []).sort().join(' ');
+    const same = milled.length === 2 && kinds(milled[0]) === kinds(milled[1]);
+    let sac = null;
+    if (same && src?.zone === 'battlefield') { moveObject(game, src, 'graveyard', { by: me, quiet: true, sacrifice: true }); sac = `the milled cards share their card types: ${game.cardName(src)} is sacrificed`; }
+    return [made, `milled ${milled.map((o) => game.cardName(o)).join(' and ') || 'nothing'}`, sac].filter(Boolean).join('; ');
+  },
   // Magus of the Abyss: "At the beginning of each player's upkeep, destroy target nonartifact creature that player controls of
   // their choice. It can't be regenerated." The player whose upkeep it is picks. { magusAbyss: true }
   magusAbyss(game, ctx) {

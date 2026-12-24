@@ -301,6 +301,8 @@ export function countPhrase(phrase) {
   if (/^(?:nontoken )?creatures? (?:cards? )?(?:that (?:was|were) )?put into your graveyard from the battlefield this turn$/.test(p)) return 'yourFallenThisTurn'; // Caller of the Claw
   { const dp = /^(lands?|creatures?|artifacts?|enchantments?|permanents?) defending player controls$/.exec(p); if (dp) return `${dp[1].replace(/s$/, '')}.defending`; } // Terra Ravager
   { const dv = /^your devotion to (white|blue|black|red|green)(?: and (white|blue|black|red|green))?$/.exec(p); if (dv) return `devotion:${COLOR_LETTER[dv[1]]}${dv[2] ? COLOR_LETTER[dv[2]] : ''}`; } // Evangel of Heliod
+  if (/^spells? you've cast this turn$/.test(p)) return 'spellsYouCastThisTurn'; // Murmuration
+  if (/^creatures? that attacked this turn$/.test(p)) return 'attackedThisTurn'; // Rowdy Research
   if (/^your life total$/.test(p)) return 'life'; // Storm Herd
   if (/^instant (?:and|or) sorcery cards? in your graveyard$/.test(p)) return 'card.yourGraveyard.instantOrSorcery'; // Bedlam Reveler
   if (/^(?:permanent|creature|artifact|enchantment|land)s? destroyed this way$/.test(p)) return 'destroyedThisWay'; // Bane of Progress, Fracturing Gust

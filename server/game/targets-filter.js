@@ -241,6 +241,8 @@ export function countOf(game, spec, ctx = {}) {
     return new Set(votes.filter(([p, x]) => p !== ctx.controller && !mine.has(x)).map(([p]) => p)).size;
   }
   if (String(spec).startsWith('ability:')) return abilityCount(game, spec.slice('ability:'.length), ctx); // abilities.js
+  if (spec === 'spellsYouCastThisTurn') return game.turn?.spellsCast?.[ctx.controller] || 0; // Murmuration: "for each spell you've cast this turn"
+  if (spec === 'attackedThisTurn') return game.turn?.attackedWith || 0; // Rowdy Research: "each creature that attacked this turn"
   if (spec === 'life') return game.playerById(ctx.controller)?.life || 0; // "equal to your life total"
   if (spec === 'otherToughnessTotal') return game.zones.battlefield.reduce((n, u) => { const o = game.objects.get(u); if (u === ctx.source || o.controller !== ctx.controller) return n; const c = characteristics(game, o); return c.creature ? n + Math.max(0, c.toughness || 0) : n; }, 0); // Towering Titan
   if (spec === 'hand') return game.zones.byPlayer[ctx.controller]?.hand?.length || 0;
