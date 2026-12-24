@@ -202,6 +202,24 @@ export const LANEC_SCRIPTS = {
   'Shadow Kin': { status: 'full', triggers: [{ on: 'yourUpkeep', keep: true, text: 'At the beginning of your upkeep, each player mills three cards. You may exile a creature card from among the cards milled this way. If you do, this creature becomes a copy of that card, except it has this ability.', do: [{ shadowKin: 3 }] }] },
   'Arcane Artisan': { status: 'full', activated: [{ cost: '{2}{U}, {T}', target: 'player', text: "{2}{U}, {T}: Target player draws a card, then exiles a card from their hand. If a creature card is exiled this way, that player creates a token that's a copy of that card.", do: [{ artisan: true }] }],
     triggers: [{ on: 'leaves', text: 'When this creature leaves the battlefield, exile all tokens created with it at the beginning of the next end step.', do: [{ exileMadeTokensAtEnd: true }] }] },
+  // ---- cards exiled with a permanent (system 2, borrowed.js) ----
+  'Dark Impostor': { status: 'full', borrowActivated: { filter: 'exiled.creature' }, activated: [{ cost: '{4}{B}{B}', target: 'creature', text: '{4}{B}{B}: Exile target creature and put a +1/+1 counter on Dark Impostor.', do: [{ exile: true }, { addCounter: 1, to: 'self' }] }] },
+  "Hazel's Brewmaster": { status: 'full', grantBorrowed: { filter: 'permanent.you.Food', from: 'exiled', only: 'exiled.creature' }, triggers: [
+    { on: 'etb', target: 'card', upTo: 1, text: "Whenever Hazel's Brewmaster enters or attacks, exile up to one target card from a graveyard and create a Food token.", do: [{ exile: true }, { createToken: { kind: 'Food' } }] },
+    { on: 'attacks', target: 'card', upTo: 1, text: "Whenever Hazel's Brewmaster enters or attacks, exile up to one target card from a graveyard and create a Food token.", do: [{ exile: true }, { createToken: { kind: 'Food' } }] }] },
+  'Koh, the Face Stealer': { status: 'full', borrowActivated: { chosen: true, triggers: true }, activated: [{ cost: '', lifeCost: 1, text: 'Pay 1 life: Choose a creature card exiled with Koh.', do: [{ borrowChoose: 'exiled.creature' }] }], triggers: [
+    { on: 'etb', target: 'creature.other', upTo: 1, text: 'When Koh enters, exile up to one other target creature.', do: [{ exile: true }] },
+    { on: 'dies', who: 'creature.nontoken.other', may: true, text: 'Whenever another nontoken creature dies, you may exile it.', do: [{ exileEventCard: true }] }] },
+  'Mairsil, the Pretender': { status: 'full', borrowActivated: { cage: true, onceEach: true }, triggers: [{ on: 'etb', text: 'When Mairsil enters, you may exile an artifact or creature card from your hand or graveyard and put a cage counter on it.', do: [{ cageCard: ['Artifact', 'Creature'] }] }] },
+  'Prowling Geistcatcher': { status: 'full', triggers: [
+    { on: 'youSacrifice', filter: 'creature.other', text: 'Whenever you sacrifice another creature, exile it. If that creature was a token, put a +1/+1 counter on this creature.', do: [{ geistcatch: true }] },
+    { on: 'leaves', text: 'When this creature leaves the battlefield, return each card exiled with it to the battlefield under your control.', do: [{ returnExiledWith: 'you' }] }] },
+  'Bronzebeak Foragers': { status: 'full', triggers: [{ on: 'etb', target: 'permanent.nonland.notYou', upTo: 3, onePerController: true, text: 'When this creature enters, for each opponent, exile up to one target nonland permanent that player controls until this creature leaves the battlefield.', do: [{ exile: 'untilSourceLeaves' }] }],
+    activated: [{ cost: '{X}{W}', text: '{X}{W}: Put target card with mana value X exiled with this creature into its owner\'s graveyard. You gain X life.', do: [{ purgeExiledX: true }] }] },
+  "Colfenor's Urn": { status: 'full', triggers: [
+    { on: 'dies', who: 'creature.you.tough4', orSelf: false, may: true, text: 'Whenever a creature with toughness 4 or greater is put into your graveyard from the battlefield, you may exile it.', do: [{ exileEventCard: true }] },
+    { on: 'eachEndStep', if: { ability: { exiledWithAtLeast: 3 } }, text: 'At the beginning of the end step, if three or more cards have been exiled with this artifact, sacrifice it. If you do, return those cards to the battlefield under their owner\'s control.', do: [{ urnBreak: 3 }] }] },
+  'Kheru Mind-Eater': { status: 'full', triggers: [{ on: 'combatDamagePlayer', text: 'Whenever this creature deals combat damage to a player, that player exiles a card from their hand face down.', do: [{ mindEat: true }] }] },
   'Mirror Match': { status: 'full', castDuring: ['blockers'], spell: [{ do: [{ mirrorMatch: true }] }] },
   'Kindred Charge': { status: 'full', spell: [{ do: [{ kindredCharge: true }] }] },
 };

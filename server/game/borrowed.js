@@ -1,0 +1,57 @@
+// "Has all activated abilities of all creature cards exiled with it" (Dark Impostor), "Foods you control have all activated
+// abilities of all creature cards exiled with this creature" (Hazel's Brewmaster), "Mairsil has all activated abilities of all
+// cards you own in exile with cage counters on them" and "Koh has all activated and triggered abilities of the last chosen card".
+// A permanent's script says what it borrows from: { borrowActivated: { filter, cage?, onceEach?, chosen? } } or
+// { grantBorrowed: { filter (what gets them), from (cards exiled with this permanent) } }. Cards exiled by a permanent's ability
+// carry `exiledWith` (effects.js exile).
+import { scriptOf, faceOf, characteristics } from './layers.js';
+import { matches } from './targets-filter.js';
+import { KEYWORDS } from '../cards/keywords.js';
+
+export const exiledWithSource = (game, src) => [...game.objects.values()].filter((x) => x.zone === 'exile' && src && (x.exiledWith === src || x.exiledUntil === src));
+
+// the activated abilities a card shows (its script's and its keywords'), not mana or loyalty abilities
+function printedActivated(game, x) {
+  const out = [];
+  for (const def of scriptOf(game, x)?.activated || []) if (!def.from && def.loyalty == null && !def.manual) out.push(def);
+  const f = faceOf(game, x);
+  for (const k of (f.keywords || []).map((w) => w.toLowerCase())) {
+    const make = KEYWORDS[k]?.activated;
+    if (make) for (const def of [].concat(make(f.text) || [])) out.push(def);
+  }
+  return out;
+}
+
+function sourcesFor(game, holder, spec) {
+  if (spec.chosen) { const x = game.objects.get(holder.borrowChosen); return x?.zone === 'exile' ? [x] : []; }
+  const pool = spec.cage
+    ? [...game.objects.values()].filter((x) => x.zone === 'exile' && x.owner === holder.controller && x.counters?.cage > 0)
+    : exiledWithSource(game, holder.uid);
+  return pool.filter((x) => !spec.filter || matches(game, spec.filter, x, { controller: holder.controller, source: holder.uid }));
+}
+
+const tagged = (game, x, def, spec) => ({ ...def, text: `${def.text || def.cost} (${game.cardName(x)}'s)`, borrowedFrom: x.uid, ...(spec.onceEach && { timesPerTurn: 1 }) });
+
+// what `o` (a permanent) borrows
+export function borrowedActivated(game, o) {
+  if (o.zone !== 'battlefield') return [];
+  const out = [];
+  const spec = scriptOf(game, o)?.borrowActivated;
+  if (spec) for (const x of sourcesFor(game, o, spec)) for (const def of printedActivated(game, x)) out.push(tagged(game, x, def, spec));
+  if (o.temp?.borrowFrom) for (const u of o.temp.borrowFrom) { const x = game.objects.get(u); if (x) for (const def of printedActivated(game, x)) out.push(tagged(game, x, def, {})); } // Havengul Lich
+  for (const u of game.zones.battlefield) {
+    const b = game.objects.get(u);
+    const g = b && scriptOf(game, b)?.grantBorrowed;
+    if (!g || !matches(game, g.filter, o, { controller: b.controller, source: b.uid })) continue;
+    for (const x of sourcesFor(game, b, { ...g, filter: g.only })) for (const def of printedActivated(game, x)) out.push(tagged(game, x, def, g));
+  }
+  return out;
+}
+
+// Koh: "and triggered abilities of the last chosen card"
+export function borrowedTriggers(game, o) {
+  const spec = o.zone === 'battlefield' && scriptOf(game, o)?.borrowActivated;
+  if (!spec?.triggers) return [];
+  return sourcesFor(game, o, spec).flatMap((x) => (scriptOf(game, x)?.triggers || []).map((t) => ({ ...t, from: 'card' })));
+}
+export const borrowedName = (game, o) => characteristics(game, o).name;

@@ -1054,6 +1054,7 @@ export const EFFECTS = {
       if (!o || isPlayerId(game, t)) continue;
       const { obj } = moveObject(game, o, 'exile', { by: null, quiet: true });
       if (until && obj && !o.token) obj.exiledUntil = anchor;
+      if (obj && ctx.source && !o.token) obj.exiledWith = ctx.source; // "cards exiled with it" (borrowed.js)
       if (eff.castable && obj && !o.token) obj.playableBy = { pid: ctx.controller, turn: game.turn?.number, whileExiled: true, anyMana: true }; // Hostage Taker
       out.push(`exiled ${game.cardName(o)}${until ? ` until ${game.cardName(game.objects.get(anchor))} leaves the battlefield` : ''}`);
     }

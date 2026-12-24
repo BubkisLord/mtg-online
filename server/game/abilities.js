@@ -10,6 +10,7 @@
 //   { ability: { not: cond } }             cond doesn't hold
 // Statics: { opponentsEnterTapped: filter }, { untapOthersSteps: 'self' | filter },
 // { opponentsNoCastYourTurn: true }. Effects: preventCombatFrom.
+import { exiledWithSource } from './borrowed.js';
 import { matches, manaValueOf, countOf } from './targets-filter.js';
 import { allStatics, characteristics, hasKeyword } from './layers.js';
 import { checkIf } from './triggers.js';
@@ -36,6 +37,7 @@ export function abilityIf(game, c, ctx) {
   // "As long as this creature is enchanted by exactly two Auras" (Timber Paladin): [least, most]
   if (c.equippedIs) { const h = game.objects.get(game.objects.get(ctx.source)?.attachedTo); return !!h && h.zone === 'battlefield' && new RegExp(`\\b${c.equippedIs}\\b`).test(characteristics(game, h).type); } // Blade of the Bloodchief
   if (c.aurasOnSelf) { const n = (game.zones?.battlefield || []).filter((u) => { const x = game.objects.get(u); return x.attachedTo === ctx.source && /\bAura\b/.test(x.token?.types || game.card(x.card)?.type || ''); }).length; return n >= c.aurasOnSelf[0] && n <= c.aurasOnSelf[1]; }
+  if (c.exiledWithAtLeast != null) return exiledWithSource(game, ctx.source).length >= c.exiledWithAtLeast; // Colfenor's Urn (borrowed.js)
   if (c.selfFlag) { const o = game.objects.get(ctx.source); return !!o && o.zone === 'battlefield' && !!o[c.selfFlag]; } // an ability it gained (Ascendant Spirit: effects-lanec.js)
   if (c.selfIs) { const o = game.objects.get(ctx.source); return !!o && o.zone === 'battlefield' && matches(game, `permanent.${c.selfIs}`, o, { controller: me, source: o.uid }); }
   if (c.yourLifeAtMost != null) return (game.playerById(me)?.life ?? 0) <= c.yourLifeAtMost;

@@ -11,6 +11,7 @@ import { staticsOf } from './statics.js';
 import { rand } from './util.js';
 import { EFFECTS, who } from './effects.js';
 import { scriptByName } from '../cards/registry.js';
+import { exiledWithSource } from './borrowed.js';
 
 const picks = (ctx) => [...new Set([].concat(ctx.answer ?? []))];
 const opt = (game, u) => ({ value: u, label: game.cardName(game.objects.get(u)), card: game.objects.get(u).card });
@@ -953,7 +954,8 @@ export function laneCEffects() { return {
     const o = [ctx.event?.newUid, ctx.event?.uid].map((u) => game.objects.get(u)).find((x) => x?.zone === 'graveyard');
     if (!o) return null;
     const name = game.cardName(o);
-    moveObject(game, o, 'exile', { by: null, quiet: true });
+    const { obj } = moveObject(game, o, 'exile', { by: null, quiet: true });
+    if (obj && ctx.source) obj.exiledWith = ctx.source; // Koh, Colfenor's Urn: "cards exiled with it"
     return `${name} was exiled from the graveyard`;
   },
   // Swarmyard Massacre: "each creature that isn't an Insect, Rat, Spider, or Squirrel gets -1/-1 until end of turn for each creature
@@ -1213,6 +1215,93 @@ export function laneCEffects() { return {
       out.push(characteristics(game, at).name);
     }
     return out.length ? `copies block ${out.join(', ')}` : 'no creature is attacking you';
+  },
+  // ---- cards exiled with a permanent (borrowed.js) ----
+  // Koh, the Face Stealer: "Pay 1 life: Choose a creature card exiled with Koh." { borrowChoose: 'card.creature' }
+  borrowChoose(game, ctx, filter) {
+    const src = game.objects.get(ctx.source);
+    if (src?.zone !== 'battlefield') return null;
+    const can = exiledWithSource(game, src.uid).filter((x) => matches(game, filter, x, { controller: ctx.controller, source: src.uid })).map((x) => x.uid);
+    if (!can.length) return 'no card is exiled with it';
+    if (!ctx.answer) return wait(ctx.controller, `${ctx.name}: choose a card exiled with it`, can.map((u) => opt(game, u)), 1, 1);
+    const u = picks(ctx).find((x) => can.includes(x));
+    if (!u) return null;
+    src.borrowChosen = u;
+    return `chose ${game.cardName(game.objects.get(u))}`;
+  },
+  // Mairsil, the Pretender: "you may exile an artifact or creature card from your hand or graveyard and put a cage counter on it."
+  // { cageCard: ['Artifact', 'Creature'] }
+  cageCard(game, ctx, types) {
+    const me = ctx.controller;
+    const re = new RegExp(`\\b(${types.join('|')})\\b`);
+    const can = [...zoneList(game, 'hand', me), ...zoneList(game, 'graveyard', me)].filter((u) => re.test(String(game.card(game.objects.get(u).card)?.type || '')));
+    if (!can.length) return 'no artifact or creature card to exile';
+    if (!ctx.answer) return wait(me, `${ctx.name}: exile an artifact or creature card from your hand or graveyard with a cage counter?`, can.map((u) => opt(game, u)), 0, 1);
+    const u = picks(ctx).find((x) => can.includes(x));
+    if (!u) return 'exiled nothing';
+    const name = game.cardName(game.objects.get(u));
+    const { obj } = moveObject(game, game.objects.get(u), 'exile', { by: me, quiet: true });
+    if (!obj) return null;
+    obj.exiledWith = ctx.source;
+    putCounters(game, obj, 'cage', 1, me);
+    return `exiled ${name} with a cage counter`;
+  },
+  // Prowling Geistcatcher: "Whenever you sacrifice another creature, exile it. If that creature was a token, put a +1/+1 counter on
+  // this creature." { geistcatch: true }
+  geistcatch(game, ctx) {
+    if (ctx.event?.token) { const me = game.objects.get(ctx.source); if (me?.zone === 'battlefield') putCounters(game, me, '+1/+1', 1, ctx.controller); return 'it was a token: a +1/+1 counter'; }
+    return EFFECTS.exileEventCard(game, ctx);
+  },
+  // "return each card exiled with it to the battlefield under your control" { returnExiledWith: 'you' | 'owner' }
+  returnExiledWith(game, ctx, under) {
+    const out = [];
+    const src = game.objects.get(ctx.source);
+    const ids = [...new Set([ctx.source, src?.fellFrom, ctx.event?.oldUid, ctx.event?.uid].filter(Boolean))]; // a leaves-the-battlefield trigger: its old uid
+    for (const x of ids.flatMap((u) => exiledWithSource(game, u))) {
+      const name = game.cardName(x);
+      if (!/\b(Artifact|Creature|Enchantment|Land|Planeswalker|Battle)\b/.test(String(game.card(x.card)?.type || ''))) continue;
+      moveObject(game, x, 'battlefield', { by: ctx.controller, controller: under === 'you' ? ctx.controller : x.owner });
+      out.push(name);
+    }
+    return out.length ? `returned ${out.join(', ')}` : 'no card is exiled with it';
+  },
+  // Bronzebeak Foragers: "{X}{W}: Put target card with mana value X exiled with this creature into its owner's graveyard. You gain X life."
+  // { purgeExiledX: true }
+  purgeExiledX(game, ctx) {
+    const x = game.objects.get(ctx.stackUid)?.x ?? ctx.x ?? 0;
+    const can = exiledWithSource(game, ctx.source).filter((o) => manaValueOf(game, o) === x).map((o) => o.uid);
+    if (!can.length) return `no card with mana value ${x} is exiled with it`;
+    if (!ctx.answer) return wait(ctx.controller, `${ctx.name}: put which card into its owner's graveyard?`, can.map((u) => opt(game, u)), 1, 1);
+    const u = picks(ctx).find((v) => can.includes(v));
+    if (!u) return null;
+    const name = game.cardName(game.objects.get(u));
+    moveObject(game, game.objects.get(u), 'graveyard', { by: ctx.controller, quiet: true });
+    const gain = x > 0 ? EFFECTS.gainLife(game, ctx, x, {}) : null;
+    return [`put ${name} into its owner's graveyard`, gain].filter(Boolean).join('; ');
+  },
+  // Colfenor's Urn: "if three or more cards have been exiled with this artifact, sacrifice it. If you do, return those cards to the
+  // battlefield under their owner's control." { urnBreak: 3 }
+  urnBreak(game, ctx, n) {
+    const src = game.objects.get(ctx.source);
+    const cards = exiledWithSource(game, ctx.source);
+    if (src?.zone !== 'battlefield' || cards.length < n) return null;
+    moveObject(game, src, 'graveyard', { by: ctx.controller, sacrifice: true });
+    return `sacrificed it; ${EFFECTS.returnExiledWith(game, ctx, 'owner')}`;
+  },
+  // Kheru Mind-Eater: "that player exiles a card from their hand face down. You may look at cards exiled with this creature, and you
+  // may play lands and cast spells from among those cards." { mindEat: true }
+  mindEat(game, ctx) {
+    const pid = ctx.event?.player;
+    const hand = pid ? zoneList(game, 'hand', pid) : [];
+    if (!hand.length) return 'their hand is empty';
+    if (!ctx.answer) return wait(pid, `${ctx.name}: exile a card from your hand face down`, hand.map((u) => opt(game, u)), 1, 1);
+    const u = picks(ctx).find((v) => hand.includes(v)) || hand[0];
+    const { obj } = moveObject(game, game.objects.get(u), 'exile', { by: pid, quiet: true, faceDown: true });
+    if (!obj) return null;
+    obj.exiledWith = ctx.source;
+    obj.revealedTo = [ctx.controller];
+    obj.playableBy = { pid: ctx.controller, turn: turnNo(game), whileExiled: true, whileSource: ctx.source };
+    return `${game.playerName(pid)} exiled a card face down`;
   },
   // Magus of the Abyss: "At the beginning of each player's upkeep, destroy target nonartifact creature that player controls of
   // their choice. It can't be regenerated." The player whose upkeep it is picks. { magusAbyss: true }

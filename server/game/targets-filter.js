@@ -96,6 +96,7 @@ export function matches(game, filter, target, ctx = {}) {
     // 'spell.ability': an activated or triggered ability on the stack (Sublime Epiphany); 'spell.orAbility': either
     case 'spell': if (o.zone !== 'stack' || (!quals.includes('orAbility') && !o.ability !== !quals.includes('ability'))) return false; break;
     case 'card': if (o.zone !== 'graveyard') return false; break;
+    case 'exiled': if (o.zone !== 'exile') return false; break; // a card in exile (borrowed.js: "creature cards exiled with it")
     default:
       // a subtype as the kind ('creature|Vehicle': "target creature or Vehicle")
       if (!TYPE_WORDS.includes(kind) && !/^(Vehicle|Equipment|Aura|Spacecraft)$/.test(kind)) return false;

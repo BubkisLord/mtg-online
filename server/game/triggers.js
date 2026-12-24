@@ -30,6 +30,7 @@ import { noteBend } from './effects-bend.js';
 import { preconTriggers, chooseAuraHost, sameMvPair } from './effects-precon.js';
 import { precon2Triggers, mayRevealed, xFodderOf } from './effects-precon2.js';
 import { laneCTriggers } from './effects-lanec.js';
+import { borrowedActivated, borrowedTriggers } from './borrowed.js';
 import { dungeonsSba, venture as ventureStep } from './dungeons.js';
 
 // A battle with no defence left is defeated (rule 704.5v); a Siege then casts its back face.
@@ -71,6 +72,7 @@ function triggersOfObj(game, o) {
   const script = scriptOf(game, o);
   for (const t of script?.triggers || []) out.push({ ...t, from: 'card' });
   for (const t of o.copied?.extraTriggers || []) out.push({ ...t, from: 'card' }); // a clone's added ability (Phantasmal Image)
+  if (o.zone === 'battlefield') out.push(...borrowedTriggers(game, o)); // Koh, the Face Stealer
   if (o.zone === 'battlefield') for (const t of o.temp?.triggers || []) out.push({ ...t, from: 'granted' }); // until end of turn (backup)
   // granted by a static: Other creatures have "Whenever this creature attacks, you may have it fight Grothama" ('$granter': the static's permanent)
   if (o.zone === 'battlefield') for (const st of allStatics(game)) {
@@ -1066,6 +1068,7 @@ function activatedOf0(game, o) {
   for (const def of o.temp?.activated || []) out.push(def); // backup
   // granted by a static (Koth's emblem: "Mountains you control have '{T}: This land deals 1 damage to any target.'")
   for (const st of allStatics(game)) if (st.grantActivated && matches(game, st.filter, o, { controller: st.controller, source: st.source })) out.push(st.grantActivated);
+  out.push(...borrowedActivated(game, o)); // Dark Impostor, Mairsil, Koh, Hazel's Brewmaster (borrowed.js)
   // Nicol Bolas, the Dragon-God: "has all loyalty abilities of all other planeswalkers on the battlefield"
   if (script?.borrowLoyalty) for (const u of game.zones.battlefield) {
     const x = game.objects.get(u);
@@ -1132,7 +1135,7 @@ export function activationProblem(game, p, o, def) {
   if (def.speed === 'beforeAttackers' && (game.turn?.active !== p.id || !['untap', 'upkeep', 'draw', 'main1', 'beginCombat'].includes(game.turn?.step) || game.combat?.declared)) return 'only during your turn, before attackers are declared';
   if (def.activeIf && !checkIf(game, def.activeIf, { controller: p.id, source: o.uid })) return def.activeIfText || 'its condition isn\u2019t met';
   if (def.oncePerTurn && o.activatedTurn === game.turn?.number) return 'only once each turn';
-  if (def.timesPerTurn && o.uses?.[def.text]?.turn === game.turn?.number && o.uses[def.text].n >= def.timesPerTurn) return `no more than ${def.timesPerTurn === 2 ? 'twice' : `${def.timesPerTurn} times`} each turn`;
+  if (def.timesPerTurn && o.uses?.[def.text]?.turn === game.turn?.number && o.uses[def.text].n >= def.timesPerTurn) return def.timesPerTurn === 1 ? 'only once each turn' : `no more than ${def.timesPerTurn === 2 ? 'twice' : `${def.timesPerTurn} times`} each turn`;
   if (def.exhaust && (o.exhausted || []).includes(def.text)) return 'exhaust: only once'; // "Activate each exhaust ability only once"
   if (def.powerUp && o.poweredUp) return 'power-up: only once';
   // a planeswalker's loyalty ability: one each turn per planeswalker, and a minus cost it can pay
