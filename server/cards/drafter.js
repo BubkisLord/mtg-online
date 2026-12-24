@@ -300,6 +300,7 @@ export function countPhrase(phrase) {
   { const ao = /^other ([A-Z][a-z]+?)s? and\/or ([A-Z][a-z]+?)s? you control$/.exec(p); if (ao) return `permanent.you.other.${ao[1]}/${ao[2]}`; } // Honored Dreyleader: "other Squirrel and/or Food you control"
   if (/^(?:nontoken )?creatures? (?:cards? )?(?:that (?:was|were) )?put into your graveyard from the battlefield this turn$/.test(p)) return 'yourFallenThisTurn'; // Caller of the Claw
   { const dp = /^(lands?|creatures?|artifacts?|enchantments?|permanents?) defending player controls$/.exec(p); if (dp) return `${dp[1].replace(/s$/, '')}.defending`; } // Terra Ravager
+  { const dv = /^your devotion to (white|blue|black|red|green)(?: and (white|blue|black|red|green))?$/.exec(p); if (dv) return `devotion:${COLOR_LETTER[dv[1]]}${dv[2] ? COLOR_LETTER[dv[2]] : ''}`; } // Evangel of Heliod
   if (/^your life total$/.test(p)) return 'life'; // Storm Herd
   if (/^instant (?:and|or) sorcery cards? in your graveyard$/.test(p)) return 'card.yourGraveyard.instantOrSorcery'; // Bedlam Reveler
   if (/^(?:permanent|creature|artifact|enchantment|land)s? destroyed this way$/.test(p)) return 'destroyedThisWay'; // Bane of Progress, Fracturing Gust
@@ -738,6 +739,15 @@ function sentence0(s, ctx = {}) {
     return { effects: [{ sacrificeEach: { filter: k === 'nonland permanent' ? 'permanent.nonland' : k, n: m[1] ? num(m[1]) : 1, label: k }, to: 'you' }] };
   }
   // edicts: "Each opponent sacrifices a creature (of their choice)", "Target player sacrifices an artifact"
+  // "each opponent sacrifices a nontoken enchantment of their choice, then sacrifices a nontoken creature of their choice" (Vile Mutilator)
+  if ((m = /^(each opponent|each player|target opponent|target player) sacrifices (.+?), then sacrifices (.+)$/i.exec(s))) {
+    const a = sentence(`${m[1]} sacrifices ${m[2]}`, ctx), b = a && sentence(`${m[1]} sacrifices ${m[3]}`, ctx);
+    if (a && b && JSON.stringify(a.target || null) === JSON.stringify(b.target || null)) return { ...(a.target && { target: a.target }), effects: [...a.effects, ...b.effects] };
+  }
+  if ((m = new RegExp(`^(each opponent|each player|target opponent|target player) sacrifices (?:a|an|${N}) nontoken (creature|artifact|enchantment|land|permanent)s?(?: of their choice)?$`, 'i').exec(s))) {
+    const r = sentence(`${m[1]} sacrifices ${m[2] ? `${m[2]} ` : 'a '}${m[3]}${m[2] && !/^(a|an)$/i.test(m[2]) ? 's' : ''}`.replace(/sacrifices a (artifact|enchantment)/i, 'sacrifices an $1'), ctx);
+    if (r) return { ...r, effects: r.effects.map((e) => (e.sacrificeEach ? { ...e, sacrificeEach: { ...e.sacrificeEach, filter: `${e.sacrificeEach.filter}.nontoken`, label: `nontoken ${e.sacrificeEach.label}` } } : e)) };
+  }
   if ((m = new RegExp(`^(each opponent|each player|target opponent|target player) sacrifices (?:a|an|${N}) (creature|artifact|enchantment|land|planeswalker|permanent|nonland permanent|creature or planeswalker|artifact or creature)s?(?: of their choice)?$`, 'i').exec(s))) {
     const filter = { 'nonland permanent': 'permanent.nonland', 'creature or planeswalker': 'creature|planeswalker', 'artifact or creature': 'artifact|creature' }[m[3].toLowerCase()] || m[3].toLowerCase();
     const n = /^(a|an)$/i.test(m[2] || 'a') ? 1 : num(m[2]);
@@ -966,7 +976,7 @@ function partOf0(text, ctx0) {
   body = body.replace(/^Reveal the top card of your library and put that card into your hand\. You lose life equal to its mana value$/, 'BOBREVEAL'); // Dark Confidant
   body = body.replace(/^(Return target [^.]+? to its owner's hand)\. If you controlled that permanent, draw a card$/, '$1 BOUNCEDRAWIFMINE'); // Boomerang Basics
   body = body.replace(/^Choose target creature you control and target creature you don't control\. If ([^,]+), the creature you control gets ([+-]\d+)\/([+-]\d+)(?: and gains ([a-z ]+))? until end of turn\. Then those creatures fight each other$/, (_, c, p, t, k) => `BRAWL ${p}/${t} ${k || ''} IF ${c}`); // Blizzard Brawl
-  body = body.replace(/^Exile (any number of target [^.]+|target [^.]+)\. Return (?:those cards|that card|it) to the battlefield under (?:their|its) owners?'s? control at the beginning of the next end step$/, 'EXILEUNTILEND $1'); // Eerie Interlude
+  body = body.replace(/^Exile (any number of target [^.]+|(?:another )?target [^.]+)\. Return (?:those cards|that card|it) to the battlefield under (?:their|its) owners?'s? control at the beginning of the next end step$/, 'EXILEUNTILEND $1'); // Eerie Interlude
   body = body.replace(/^(Exile target opponent's graveyard)\. For each creature card exiled this way, create (.+)$/, 'GRAVESPIRITS $2'); // Release to Memory
   body = body.replace(/^Counter target spell\. Create X (.+), where X is that spell's mana value$/, 'COUNTERTOKENS $1'); // Access Denied
   body = body.replace(/^Destroy target creature\. Its controller loses life equal to its power plus its toughness$/, 'Destroy target creature LOSEPT'); // Phthisis
@@ -2182,6 +2192,7 @@ function draftScriptX(card) {
     { const yo = !spell && /^Once during each of your turns, you may cast an? (.+?)(?: spells?)? from your graveyard\.( If a spell cast this way would be put into your graveyard, exile it instead\.)?$/.exec(line); const spec = yo && yardCastSpec(yo[1]);
       if (spec) { (script.static ||= []).push({ castFromYardOnce: { ...spec, ...(yo[2] && { exileAfter: true }) } }); did = true; continue; } }
     if (!spell && /^You may play lands from your graveyard\.$/.test(line)) { (script.static ||= []).push({ playLandsFrom: 'graveyard' }); did = true; continue; }
+    if (!spell && (m = /^You may play (Forest|Plains|Island|Swamp|Mountain)s? from your graveyard\.$/.exec(line))) { (script.static ||= []).push({ playLandsFrom: 'graveyard', landType: m[1] }); did = true; continue; } // Titania, Nature's Force
     if (!spell && /^Play with the top card of your library revealed\.$/.test(line)) { (script.static ||= []).push({ revealTop: true }); did = true; continue; }
     if (!spell && /^Coven — As long as you control three or more creatures with different powers, you may cast creature spells from the top of your library\.$/.test(line)) { (script.static ||= []).push({ castFromTop: { creature: true }, if: 'coven' }); did = true; continue; }
     if (!spell && (m = /^You may cast creature spells( of the chosen type| with power (\d+) or greater)? from the top of your library\.( If you cast a creature spell this way, it gains haste until end of turn\.)?$/.exec(line))) {

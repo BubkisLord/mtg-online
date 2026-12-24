@@ -615,12 +615,12 @@ export function abilitySentence(s, ctx = {}) {
   }
   // "Exile target creature you control, then return it to the battlefield under its owner's control." (Momentary
   // Blink); "Exile two target artifacts, creatures, and/or lands you control, then return those cards …" (Ghostly Flicker)
-  if ((m = /^Exile (target creature you control|two target artifacts, creatures, and\/or lands you control|two target creatures you control), then return (?:it|that card|those cards) to the battlefield under (?:its owner's|their owners'|your) control$/.exec(s))) {
-    const t = /^two target artifacts/.test(m[1]) ? { filter: 'artifact|creature|land.you', count: 2 } : /^two/.test(m[1]) ? { filter: 'creature.you', count: 2 } : { filter: 'creature.you' };
+  if ((m = /^Exile (target creature you control|another target creature you control|any number of target nonland permanents you control|two target artifacts, creatures, and\/or lands you control|two target creatures you control), then return (?:it|that card|those cards) to the battlefield under (?:its owner's|their owners'|their owner's|your) control$/.exec(s))) {
+    const t = /^two target artifacts/.test(m[1]) ? { filter: 'artifact|creature|land.you', count: 2 } : /^two/.test(m[1]) ? { filter: 'creature.you', count: 2 } : /^any number/.test(m[1]) ? { filter: 'permanent.you.nonland', upTo: 99 } : /^another/.test(m[1]) ? { filter: 'creature.you.other' } : { filter: 'creature.you' }; // Brago; Soulherder
     return { target: t, effects: [{ blink: true }] };
   }
   // "Exile any number of target creatures you control. Return those cards … at the beginning of the next end step." (Eerie Interlude)
-  if ((m = /^EXILEUNTILEND (any number of target|target) (.+)$/.exec(s))) { const t = targetPhrase(`target ${m[2].replace(/creatures/, 'creature')}`); return t && !t.upTo && !t.count ? { target: { ...t, ...(m[1] !== 'target' && { upTo: 99 }) }, effects: [{ exileUntilEnd: {} }] } : null; }
+  if ((m = /^EXILEUNTILEND (any number of target|another target|target) (.+)$/.exec(s))) { const t = targetPhrase(`${m[1] === 'another target' ? 'another ' : ''}target ${m[2].replace(/creatures/, 'creature')}`); return t && !t.upTo && !t.count ? { target: { ...t, ...(/^any/.test(m[1]) && { upTo: 99 }) }, effects: [{ exileUntilEnd: {} }] } : null; }
   // "This creature deals damage to target creature equal to the discarded card's mana value." (Mercurial Chemister)
   if ((m = /^(?:~|This creature) deals damage to (target [^.]+?) equal to (the discarded card's mana value)$/.exec(s))) { const t = targetPhrase(m[1]); return t && !t.upTo && !t.count ? { target: t, effects: [{ damage: { forEach: countPhrase(m[2]), times: 1 } }] } : null; }
   // "~ deals damage to target creature equal to the number of Mountains you control." (Spitting Earth)

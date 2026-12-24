@@ -156,5 +156,12 @@ export const LANEC_SCRIPTS = {
   'Cache Grab': { status: 'full', spell: [{ do: [{ cacheGrab: 4 }] }] },
   // Buckle Up
   'Ironsoul Enforcer': { status: 'full', triggers: [{ on: 'creatureYouControlAttacks', target: 'card.artifact.yourGraveyard', if: [{ attackedAlone: true }, { ability: { attackerSelfOrCommander: true } }], text: 'Whenever this creature or a commander you control attacks alone, return target artifact card from your graveyard to the battlefield.', do: [{ reanimate: true }] }] },
+  // Phantom Premonition (round 54)
+  'Stoic Farmer': { status: 'full', triggers: [{ on: 'etb', text: 'When this creature enters, search your library for a basic Plains card and reveal it. If an opponent controls more lands than you, put it onto the battlefield tapped. Otherwise, put it into your hand. Then shuffle.', do: [{ search: { type: 'Basic Plains', to: 'hand' }, onlyIf: { ability: { not: { ability: { opponentMoreLands: true } } } } }, { search: { type: 'Basic Plains', to: 'battlefield', tapped: true }, onlyIf: { ability: { opponentMoreLands: true } } }] }] }, // the hand first: putting the Plains onto the battlefield can change the count
+  // Death Toll
+  'Noxious Gearhulk': { status: 'full', triggers: [{ on: 'etb', target: 'creature.other', may: true, text: 'When this creature enters, you may destroy another target creature. If a creature is destroyed this way, you gain life equal to its toughness.', do: [{ destroyGainToughness: true }] }] },
+  'Deadbridge Chant': { status: 'full', triggers: [
+    { on: 'etb', text: 'When this enchantment enters, mill ten cards.', do: [{ mill: 10, to: 'you' }] },
+    { on: 'yourUpkeep', text: "At the beginning of your upkeep, choose a card at random in your graveyard. If it's a creature card, put it onto the battlefield. Otherwise, put it into your hand.", do: [{ randomFromYard: true }] }] },
   'Kindred Charge': { status: 'full', spell: [{ do: [{ kindredCharge: true }] }] },
 };

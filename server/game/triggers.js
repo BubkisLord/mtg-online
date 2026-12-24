@@ -314,6 +314,7 @@ function collectNow(game, ev, memo) {
       for (const t of ev.token ? ev.tokenScript?.triggers || [] : triggersOfCard(game, ev.card, ev.face)) if (t.on === 'leaves' && own(t)) add(ev.oldUid, ev.card, ev.controller, t, { ...ev, subject: ev.oldUid });
       // "Whenever a creature token (you control) leaves the battlefield" (Twilight Drover, Zurgo Stormrender): read from how it was
       if (ev.snap) watchers('leaves', ev.snap);
+      if (ev.snap && ev.to === 'exile') watchers('exiledFromBattlefield', ev.snap); // "Whenever a creature is exiled from the battlefield" (Soulherder)
     }
     // revolt ("if a permanent left the battlefield under your control this turn"); "if a Food entered the battlefield under your control this turn"
     if (ev.from === 'battlefield' && ev.to !== 'battlefield' && game.turn) (game.turn.leftUnder ||= {})[ev.controller] = true;
@@ -321,7 +322,7 @@ function collectNow(game, ev, memo) {
     // "Whenever one or more cards are put into exile from your library and/or your graveyard" (Laelia): a batch trigger
     if (ev.to === 'exile' && (ev.from === 'library' || ev.from === 'graveyard') && !ev.token) each('cardsExiledFromYours', (x) => x.controller === (ev.owner ?? ev.controller));
     if (ev.to === 'exile' && ev.from !== 'exile' && !ev.token) each('cardsExiledYourTurn', (x) => game.turn?.active === x.controller); // Stonebinder's Familiar
-    if (ev.to === 'graveyard' && !ev.token && ev.newUid) each('cardToYourGraveyard', (x) => x.controller === (ev.owner ?? ev.controller));
+    if (ev.to === 'graveyard' && !ev.token && ev.newUid) each('cardToYourGraveyard', (x, t) => x.controller === (ev.owner ?? ev.controller) && (!t.filter || matches(game, t.filter, game.objects.get(ev.newUid), { controller: x.controller, source: x.uid }))); // filter: "a land card" (Skola Grovedancer)
     // "Whenever an artifact is put into your graveyard from the battlefield" (Daretti's emblem)
     if (ev.from === 'battlefield' && ev.to === 'graveyard' && !ev.token && /\bArtifact\b/.test(game.card(ev.card)?.type || '')) each('artifactToYourGraveyard', (x) => x.controller === (ev.owner ?? ev.controller));
     if (ev.to === 'battlefield' && game.turn && game.objects.get(ev.newUid)) {

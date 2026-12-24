@@ -103,7 +103,7 @@ export function landPlayFrom(game, pid, o) {
   if (o.zone === 'exile') return (!o.playableBy?.castOnly && playableFromExile(game, o, pid)) || onAdventure(game, o, pid) ? 'exile' : null;
   if (o.owner !== pid) return null;
   if (o.zone === 'hand') return 'hand';
-  if (o.zone === 'graveyard') return landsFromSource(game, pid, 'graveyard') ? 'graveyard' : null;
+  if (o.zone === 'graveyard') return landsFromSource(game, pid, 'graveyard', o) ? 'graveyard' : null;
   if (o.zone === 'library') return game.zones.byPlayer[pid].library[0] === o.uid && landsFromSource(game, pid, 'libraryTop') ? 'libraryTop' : null;
   return null;
 }
@@ -122,7 +122,7 @@ export function landsElsewhereFor(game, pid) {
     if (!card || landFaceOf(card) == null) return;
     const from = landPlayFrom(game, pid, o);
     if (!from) return;
-    out[uid] = { now: !late, late, from, via: from === 'exile' ? 'impulse draw' : ((ls) => (ls.source ? game.cardName(game.objects.get(ls.source)) : ls.name))(landsFromSource(game, pid, from)) };
+    out[uid] = { now: !late, late, from, via: from === 'exile' ? 'impulse draw' : ((ls) => (ls.source ? game.cardName(game.objects.get(ls.source)) : ls.name))(landsFromSource(game, pid, from, game.objects.get(uid))) };
   };
   for (const uid of z.graveyard) consider(uid);
   if (z.library[0]) consider(z.library[0]);

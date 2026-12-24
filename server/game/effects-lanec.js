@@ -985,6 +985,26 @@ export function laneCEffects() { return {
     const food = squirrel ? EFFECTS.createToken(game, ctx, { kind: 'Food' }, {}) : null;
     return [took && `${took} went to hand`, food].filter(Boolean).join('; ') || null;
   },
+  // Noxious Gearhulk: "you may destroy another target creature. If a creature is destroyed this way, you gain life equal to its
+  // toughness." { destroyGainToughness: true }
+  destroyGainToughness(game, ctx) {
+    const o = game.objects.get(ctx.targets?.[0]);
+    if (!o || o.zone !== 'battlefield') return null;
+    const t = Math.max(0, characteristics(game, o).toughness || 0), name = game.cardName(o);
+    const r = EFFECTS.destroy(game, { ...ctx, targets: [o.uid] }, true, { to: 'target' });
+    if (game.objects.get(o.uid)?.zone === 'battlefield') return r; // not destroyed (indestructible, regenerated)
+    const g = t ? EFFECTS.gainLife(game, ctx, t, { to: 'you' }) : null;
+    return [r || `${name} was destroyed`, g].filter(Boolean).join('; ');
+  },
+  // Deadbridge Chant: "choose a card at random in your graveyard. If it's a creature card, put it onto the battlefield. Otherwise,
+  // put it into your hand." { randomFromYard: true }
+  randomFromYard(game, ctx) {
+    const me = ctx.controller, yard = zoneList(game, 'graveyard', me);
+    if (!yard.length) return `${game.playerName(me)}'s graveyard is empty`;
+    const o = game.objects.get(yard[Math.floor(rand() * yard.length)]), name = game.cardName(o), creature = isCreatureCard(game, o);
+    moveObject(game, o, creature ? 'battlefield' : 'hand', { by: me, quiet: true, ...(creature && { controller: me }) });
+    return `${name} (chosen at random) ${creature ? 'returned to the battlefield' : "went to its owner's hand"}`;
+  },
   // Magus of the Abyss: "At the beginning of each player's upkeep, destroy target nonartifact creature that player controls of
   // their choice. It can't be regenerated." The player whose upkeep it is picks. { magusAbyss: true }
   magusAbyss(game, ctx) {

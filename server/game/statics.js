@@ -54,8 +54,10 @@ export function landsAllowed(game, pid) {
 }
 
 // The permanent that lets this player play lands from `from` ('graveyard' | 'libraryTop'), or null.
-export function landsFromSource(game, pid, from) {
-  return staticsOf(game, pid).find((s) => s.playLandsFrom === from)
+// `o`: the land card asked about, for a static that names a land type ({ playLandsFrom, landType: 'Forest' }: Titania, Nature's Force)
+export function landsFromSource(game, pid, from, o = null) {
+  const fits = (s) => !s.landType || !o || new RegExp(`\\b${s.landType}\\b`).test(String(game.card(o.card)?.type || ''));
+  return staticsOf(game, pid).find((s) => s.playLandsFrom === from && fits(s))
     || (from === 'graveyard' && (game.playerById(pid)?.emblems || []).flatMap((e) => (e.static || []).map((s) => ({ ...s, source: null, name: e.from }))).find((s) => s.playLandsFrom === from)) // an emblem (Wrenn and Realmbreaker)
     || null;
 }

@@ -259,7 +259,13 @@ function uuidsIn(text, refs) {
 // Random actions, valid and not, from every seat. After each: a refusal changed nothing, nothing but a
 // GameError escaped, the game still holds together (the save check), and no receiver was sent a hidden
 // card's uid, a face-down identity, a seat token, or the ref of a card they have never been able to see.
-test('random walk: refusals are clean, the game stays consistent, hidden information stays hidden', () => {
+test('random walk: refusals are clean, the game stays consistent, hidden information stays hidden', (t) => {
+  // a revealed card shows for 3 s of wall-clock time: a clock that moves only between steps, so a reveal can't run out between
+  // reading a state and checking it (a slow machine could see it shown in one and hidden in the other)
+  const realNow = Date.now;
+  let clock = realNow();
+  Date.now = () => clock;
+  t.after(() => { Date.now = realNow; });
   const pick = (arr) => arr[Math.floor(rand() * arr.length)];
   const junk = () => pick([null, undefined, 0, -1, 1e9, NaN, '', 'x', [], {}, true, '__proto__', 'toString', '7', 1.5]);
   const TYPES = ['move', 'move', 'move', 'tap', 'untapAll', 'flip', 'transform', 'attach', 'control', 'counter', 'life', 'cmdDamage', 'token', 'draw', 'mill', 'shuffle', 'peek', 'peekDone', 'peekDone', 'reveal', 'mana', 'pt', 'attack', 'attack', 'declareAttackers', 'block', 'declareBlockers', 'combatDamage', 'pass', 'pass', 'hold', 'note', 'nextStep', 'nextStep', 'endTurn', 'chat', 'emote', 'bogus'];
@@ -272,6 +278,7 @@ test('random walk: refusals are clean, the game stays consistent, hidden informa
     const learn = () => { for (const v of viewers) for (const o of g.objects.values()) if (o.card && canSee(g, o, v)) ever.get(v).add(o.card); };
     learn();
     for (let i = 0; i < 400 && g.phase !== 'ended'; i++) {
+      clock += 250;
       const p = rand() < 0.6 && g.turn ? g.playerById(g.turn.active) : pick(g.players);
       const uids = [...g.objects.keys()];
       const uid = rand() < 0.05 ? junk() : rand() < 0.6 ? pick(uids.filter((u) => g.objects.get(u).owner === p.id)) : pick(uids);
