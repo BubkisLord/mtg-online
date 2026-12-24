@@ -163,5 +163,19 @@ export const LANEC_SCRIPTS = {
   'Deadbridge Chant': { status: 'full', triggers: [
     { on: 'etb', text: 'When this enchantment enters, mill ten cards.', do: [{ mill: 10, to: 'you' }] },
     { on: 'yourUpkeep', text: "At the beginning of your upkeep, choose a card at random in your graveyard. If it's a creature card, put it onto the battlefield. Otherwise, put it into your hand.", do: [{ randomFromYard: true }] }] },
+  // Sliver Swarm, Family Matters (round 55)
+  'Synapse Sliver': { status: 'full', triggers: [{ on: 'combatDamagePlayer', who: 'creature.Sliver', orSelf: 'fits', text: 'Whenever a Sliver deals combat damage to a player, its controller may draw a card.', do: [{ eventControllerMayDraw: 1 }] }] },
+  'Brood Sliver': { status: 'full', triggers: [{ on: 'combatDamagePlayer', who: 'creature.Sliver', orSelf: 'fits', text: 'Whenever a Sliver deals combat damage to a player, its controller may create a 1/1 colorless Sliver creature token.', do: [{ eventControllerMayToken: { name: 'Sliver', pt: [1, 1], colors: [], types: 'Token Creature — Sliver', keywords: [], text: '' } }] }] },
+  'Hibernation Sliver': { status: 'full', static: [{ grantActivated: { cost: '', lifeCost: 2, text: "Pay 2 life: Return this permanent to its owner's hand.", do: [{ toHand: true, to: 'self' }] }, filter: 'permanent.Sliver' }] },
+  'Spiteful Sliver': { status: 'full', static: [{ grantTriggers: [{ on: 'dealtDamage', target: 'player|planeswalker', text: 'Whenever this creature is dealt damage, it deals that much damage to target player or planeswalker.', do: [{ damage: { forEach: 'eventN', times: 1 } }] }], filter: 'creature.you.Sliver' }] },
+  'Harsh Mercy': { status: 'full', spell: [{ do: [{ harshMercy: true }] }] },
+  'Luminous Broodmoth': { status: 'full', triggers: [{ on: 'dies', who: 'creature.you.nonflying', text: "Whenever a creature you control without flying dies, return it to the battlefield under its owner's control with a flying counter on it.", do: [{ returnDiedWithCounter: 'flying' }] }] },
+  'Storm of Souls': { status: 'full', spell: [{ do: [{ stormOfSouls: true }, { exileSpell: true }] }] },
+  'Stolen by the Fae': { status: 'full', spell: [{ target: 'creature', do: [{ stolenByFae: true }] }] },
+  // Veloci-Ramp-Tor
+  'Deathgorge Scavenger': { status: 'full', triggers: [
+    { on: 'etb', target: 'card', may: true, text: 'When this creature enters, you may exile target card from a graveyard. If a creature card is exiled this way, you gain 2 life. If a noncreature card is exiled this way, this creature gets +1/+1 until end of turn.', do: [{ deathgorge: true }] },
+    { on: 'attacks', target: 'card', may: true, text: 'Whenever this creature attacks, you may exile target card from a graveyard. If a creature card is exiled this way, you gain 2 life. If a noncreature card is exiled this way, this creature gets +1/+1 until end of turn.', do: [{ deathgorge: true }] }] },
+  'Marauding Raptor': { status: 'full', static: [{ costLess: 1, spells: 'Creature' }], triggers: [{ on: 'etb', who: 'creature.you.other', text: 'Whenever another creature you control enters, this creature deals 2 damage to it. If a Dinosaur is dealt damage this way, this creature gets +2/+0 until end of turn.', do: [{ raptorBite: 2 }] }] },
   'Kindred Charge': { status: 'full', spell: [{ do: [{ kindredCharge: true }] }] },
 };

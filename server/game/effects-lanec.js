@@ -852,7 +852,7 @@ export function laneCEffects() { return {
   },
   // Fecundity: "Whenever a creature dies, that creature's controller may draw a card." { eventControllerMayDraw: 1 }
   eventControllerMayDraw(game, ctx, n) {
-    const pid = ctx.event?.controller ?? ctx.event?.snap?.controller;
+    const pid = ctx.event?.controller ?? ctx.event?.snap?.controller ?? game.objects.get(ctx.event?.subject)?.controller; // Synapse Sliver: the Sliver's controller
     if (!pid || !game.playerById(pid) || game.playerById(pid).lost) return null;
     if (!ctx.answer) return wait(pid, `${ctx.name}: draw a card?`, [{ value: 'yes', label: 'Draw a card' }, { value: 'no', label: "Don't draw" }], 1, 1);
     if (picks(ctx)[0] !== 'yes') return `${game.playerName(pid)} didn't draw`;
@@ -1004,6 +1004,92 @@ export function laneCEffects() { return {
     const o = game.objects.get(yard[Math.floor(rand() * yard.length)]), name = game.cardName(o), creature = isCreatureCard(game, o);
     moveObject(game, o, creature ? 'battlefield' : 'hand', { by: me, quiet: true, ...(creature && { controller: me }) });
     return `${name} (chosen at random) ${creature ? 'returned to the battlefield' : "went to its owner's hand"}`;
+  },
+  // Brood Sliver: "its controller may create a 1/1 colorless Sliver creature token" { eventControllerMayToken: spec }
+  eventControllerMayToken(game, ctx, spec) {
+    const pid = ctx.event?.controller ?? game.objects.get(ctx.event?.subject)?.controller;
+    if (!pid || !game.playerById(pid) || game.playerById(pid).lost) return null;
+    if (!ctx.answer) return wait(pid, `${ctx.name}: create a ${spec.name} token?`, [{ value: 'yes', label: `Create a ${spec.pt.join('/')} ${spec.name}` }, { value: 'no', label: 'No token' }], 1, 1);
+    if (picks(ctx)[0] !== 'yes') return `${game.playerName(pid)} made no token`;
+    return EFFECTS.createToken(game, { ...ctx, controller: pid }, spec, {});
+  },
+  // Luminous Broodmoth: "return it to the battlefield under its owner's control with a flying counter on it" { returnDiedWithCounter: 'flying' }
+  returnDiedWithCounter(game, ctx, kind) {
+    const o = [ctx.event?.newUid, ctx.event?.uid].map((u) => game.objects.get(u)).find((x) => x?.zone === 'graveyard');
+    if (!o) return null;
+    const name = game.cardName(o);
+    const { obj } = moveObject(game, o, 'battlefield', { by: null, quiet: true, controller: o.owner });
+    if (obj) putCounters(game, obj, kind, 1, obj.controller);
+    return `${name} returned to the battlefield with a ${kind} counter`;
+  },
+  // Harsh Mercy: "Each player chooses a creature type. Destroy all creatures that aren't of a type chosen this way. They can't be
+  // regenerated." { harshMercy: true } (st.hmTypes: the types chosen so far, in turn order)
+  harshMercy(game, ctx) {
+    const st = stOf(game, ctx);
+    st.hmTypes ||= [];
+    const order = game.players.filter((p) => !p.lost).map((p) => p.id);
+    const creatures = () => game.zones.battlefield.filter((u) => characteristics(game, game.objects.get(u)).creature);
+    const typesOf = (u) => String(characteristics(game, game.objects.get(u)).type).split(/\s+—\s+/)[1]?.split(/\s+/).filter(Boolean) || [];
+    if (ctx.answer) st.hmTypes.push(picks(ctx)[0]);
+    while (st.hmTypes.length < order.length) {
+      const pid = order[st.hmTypes.length];
+      const mine = [...new Set(creatures().filter((u) => game.objects.get(u).controller === pid).flatMap(typesOf))];
+      const all = [...new Set(creatures().flatMap(typesOf))];
+      const opts = [...mine, ...all.filter((t) => !mine.includes(t))];
+      if (!opts.length) { st.hmTypes.push(null); continue; }
+      return wait(pid, `${ctx.name}: choose a creature type to keep`, opts.map((t) => ({ value: t, label: `${t} (${creatures().filter((u) => typesOf(u).includes(t)).length})` })), 1, 1);
+    }
+    const keep = st.hmTypes.filter(Boolean);
+    delete st.hmTypes;
+    const doomed = creatures().filter((u) => !typesOf(u).some((t) => keep.includes(t)));
+    const chosen = keep.length ? `chosen: ${[...new Set(keep)].join(', ')}` : 'no types chosen';
+    return doomed.length ? `${chosen}; ${EFFECTS.destroy(game, { ...ctx, targets: doomed }, true, { to: 'target' }) || ''}` : chosen;
+  },
+  // Storm of Souls: "Return all creature cards from your graveyard to the battlefield. Each of them is a 1/1 Spirit with flying in
+  // addition to its other types." { stormOfSouls: true }
+  stormOfSouls(game, ctx) {
+    const me = ctx.controller;
+    const cards = zoneList(game, 'graveyard', me).filter((u) => isCreatureCard(game, game.objects.get(u)));
+    const names = [];
+    for (const u of cards) {
+      const { obj } = moveObject(game, game.objects.get(u), 'battlefield', { by: me, quiet: true, controller: me });
+      if (!obj) continue;
+      obj.animated = { types: ['Spirit'], pt: [1, 1], keywords: ['flying'] };
+      names.push(game.cardName(obj));
+    }
+    return names.length ? `${names.join(', ')} returned as 1/1 Spirits with flying` : 'no creature cards to return';
+  },
+  // Stolen by the Fae: "Return target creature with mana value X to its owner's hand. You create X 1/1 blue Faerie creature tokens
+  // with flying." { stolenByFae: true }
+  stolenByFae(game, ctx) {
+    const x = game.objects.get(ctx.stackUid)?.x ?? ctx.x ?? 0;
+    const o = game.objects.get(ctx.targets?.[0]);
+    if (!o || o.zone !== 'battlefield') return null;
+    if (manaValueOf(game, o) !== x) return `${game.cardName(o)} doesn't have mana value ${x}`;
+    const name = game.cardName(o);
+    moveObject(game, o, 'hand', { by: null, quiet: true });
+    const t = x ? EFFECTS.createToken(game, ctx, { n: x, name: 'Faerie', pt: [1, 1], colors: ['U'], types: 'Token Creature — Faerie', keywords: ['flying'], text: 'Flying' }, {}) : null;
+    return [`${name} returned to its owner's hand`, t].filter(Boolean).join('; ');
+  },
+  // Deathgorge Scavenger: "exile target card from a graveyard. If a creature card is exiled this way, you gain 2 life. If a noncreature
+  // card is exiled this way, this creature gets +1/+1 until end of turn." { deathgorge: true }
+  deathgorge(game, ctx) {
+    const o = game.objects.get(ctx.targets?.[0]);
+    if (!o || o.zone !== 'graveyard') return null;
+    const name = game.cardName(o), creature = isCreatureCard(game, o);
+    moveObject(game, o, 'exile', { by: ctx.controller, quiet: true });
+    const more = creature ? EFFECTS.gainLife(game, ctx, 2, { to: 'you' }) : EFFECTS.pump(game, ctx, [1, 1], { to: 'self' });
+    return [`exiled ${name}`, more].filter(Boolean).join('; ');
+  },
+  // Marauding Raptor: "this creature deals 2 damage to it. If a Dinosaur is dealt damage this way, this creature gets +2/+0 until end of
+  // turn." { raptorBite: 2 }
+  raptorBite(game, ctx, n) {
+    const o = game.objects.get(ctx.event?.newUid ?? ctx.event?.subject ?? ctx.event?.uid);
+    if (!o || o.zone !== 'battlefield') return null;
+    const dino = /\bDinosaur\b/.test(characteristics(game, o).type);
+    const r = EFFECTS.damage(game, { ...ctx, targets: [o.uid] }, n, { to: 'target' });
+    const p = dino ? EFFECTS.pump(game, ctx, [2, 0], { to: 'self' }) : null;
+    return [r, p].filter(Boolean).join('; ') || null;
   },
   // Magus of the Abyss: "At the beginning of each player's upkeep, destroy target nonartifact creature that player controls of
   // their choice. It can't be regenerated." The player whose upkeep it is picks. { magusAbyss: true }
