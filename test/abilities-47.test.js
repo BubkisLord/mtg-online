@@ -194,7 +194,7 @@ test('Liberated Livestock leaves three tokens, each may get an Aura', () => {
   put(g, a.id, 'Liberated Livestock');
   toYard(g, a.id, 'Pump Aura');
   lands(g, a.id, ...Array(3).fill('Plains'));
-  cast(g, a.id, 'Wrath Test'); settle(g);
+  cast(g, a.id, 'Wrath Test'); settle(g, (o) => /Pump Aura/.test(o.label || '')); // other Auras in the opening hand are offered too
   for (const n of ['Cat token', 'Bird token', 'Ox token']) assert.equal(named(g, n).length, 1, n);
   assert.ok(g.zones.battlefield.some((u) => g.cardName(obj(g, u)) === 'Pump Aura' && obj(g, u).attachedTo));
 });

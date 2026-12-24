@@ -78,6 +78,8 @@ test('Bronze Guardian counts artifacts for its power and gives the others ward {
 test('Losheel draws once for artifact creatures entering, and attacking artifact creatures take no combat damage', () => {
   const { g, a, b } = playing();
   put(g, a.id, 'Losheel, Clockwork Scholar'); settle(g);
+  // an Ornithopter in the opening hand would be put from there and hide the draw
+  for (const u of zone(g, a.id, 'hand').filter((x) => g.cardName(obj(g, x)) === 'Ornithopter')) { zone(g, a.id, 'hand').splice(zone(g, a.id, 'hand').indexOf(u), 1); zone(g, a.id, 'library').push(u); obj(g, u).zone = 'library'; }
   const h = zone(g, a.id, 'hand').length;
   put(g, a.id, 'Ornithopter'); settle(g);
   assert.equal(zone(g, a.id, 'hand').length, h + 1);
