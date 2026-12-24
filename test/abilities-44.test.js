@@ -3,6 +3,7 @@
 // damage to a player", "roll X d6" as it enters, reveal-until by a die, each player choosing what to destroy, Kindred
 // Summons, an Aura on a player that jumps, Barbarian Class (an extra die, and a trigger whenever you roll), and an
 // instant's "When you cycle this card" (Decree of Savagery).
+import { manaValueOf } from '../server/game/targets-filter.js';
 import './seed.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -85,9 +86,11 @@ test('Bag of Tricks puts a creature with the rolled mana value onto the battlefi
   lands(g, a.id, ...Array(5).fill('Forest'));
   g.act(a.id, { type: 'activate', uid: bag, index: 0 }); settle(g);
   const r = g.lastRoll.result;
-  const want = { 1: 'Elf Test', 2: 'Bear Test', 5: 'Dragonborn Champion' }[r];
+  // the deck has other creatures too (Demanding Dragon is a 5), so any creature card with that mana value counts;
   // a 2 may also find Neverwinter Hydra ({X}{G}{G}: mana value 2), which enters with no counters and dies
-  if (want) assert.ok(named(g, want).length >= 1 || (r === 2 && zone(g, a.id, 'graveyard').some((u) => g.cardName(obj(g, u)) === 'Neverwinter Hydra')), `${want} for ${r}`);
+  const hit = [...g.zones.battlefield, ...zone(g, a.id, 'graveyard')].map((u) => obj(g, u)).find((o) => o.owner === a.id && /\bCreature\b/.test(g.card(o.card)?.type || '') && manaValueOf(g, o) === r);
+  const anyInLibrary = [...g.objects.values()].some((o) => o.owner === a.id && /\bCreature\b/.test(g.card(o.card)?.type || '') && manaValueOf(g, o) === r);
+  if (anyInLibrary) assert.ok(hit, `a creature with mana value ${r}`);
 });
 
 test('Druid of Purification: each player picks one of the others’ artifacts or enchantments', () => {
