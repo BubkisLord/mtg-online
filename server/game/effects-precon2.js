@@ -115,7 +115,7 @@ export function eminenceOf(game, pid, spell) {
   return out;
 }
 // What "Sacrifice X Treasures" may take: tapped ones first
-export const xFodderOf = (game, pid, o, def) => field(game).filter((x) => matches(game, def.sacrificeXCost, x, { controller: pid, source: o.uid })).sort((a, b) => (b.tapped ? 1 : 0) - (a.tapped ? 1 : 0)).map((x) => x.uid);
+export const xFodderOf = (game, pid, o, def) => field(game).filter((x) => matches(game, def.sacrificeXCost, x, { controller: pid, source: o.uid })).sort((a, b) => (a.uid === o.uid) - (b.uid === o.uid) || (b.token ? 1 : 0) - (a.token ? 1 : 0) || (b.tapped ? 1 : 0) - (a.tapped ? 1 : 0)).map((x) => x.uid); // tokens first, the source itself last (Chatterfang)
 
 // Orator of Ojutai: "you may reveal a Dragon card from your hand" as it's cast. Asked only when it matters: a Dragon already
 // controlled does the same, and the spell remembers either (dragonShown).

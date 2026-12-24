@@ -276,7 +276,7 @@ export const SANDBOX = {
     }
     // Several targeted modes: a list of targets for each ({ targets: [[…], […]] }); the spell's targets are all of them.
     const modeTargets = modes && targetedParts(script).length > 1 ? chooseModeTargets(game, { ...o, face, x }, script, a.targets ?? null, p.id) : null;
-    const targets = modeTargets ? [...new Set(modeTargets.flat().filter((t) => t != null))] : script ? chooseTargets(game, { ...o, face, x }, script, Array.isArray(a.targets) && a.targets.length === 1 && Array.isArray(a.targets[0]) ? a.targets[0] : a.targets ?? null, p.id) : null;
+    const targets = modeTargets ? [...new Set(modeTargets.flat().filter((t) => t != null))] : script ? chooseTargets(game, { ...o, face, x, kickedNow: !!a.kicked }, script, Array.isArray(a.targets) && a.targets.length === 1 && Array.isArray(a.targets[0]) ? a.targets[0] : a.targets ?? null, p.id) : null;
     // An additional cost: sacrifice a creature (Village Rites).
     let sacrificed = null, discarded = null, lifeInstead = 0, sacrificedMany = [];
     // "As an additional cost to cast this spell, discard a card or pay 3 life." (Bitter Triumph): a card, else the life

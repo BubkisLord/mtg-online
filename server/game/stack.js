@@ -136,8 +136,9 @@ export function resolveTop(game, uid = top(game)) {
     return;
   }
   const after = !permanent ? afterSpell(game, o) : null; // an Adventure: exiled; an Omen: shuffled in
-  const { obj } = moveObject(game, o, permanent ? 'battlefield' : after || (o.rebound ? 'exile' : 'graveyard'), { by: null, quiet: true, faceDown: o.faceDown, enter: o.enter || null });
+  const { obj } = moveObject(game, o, permanent ? 'battlefield' : after || (o.rebound || o.rodExile ? 'exile' : 'graveyard'), { by: null, quiet: true, faceDown: o.faceDown, enter: o.enter || null });
   if (obj && o.rebound && !permanent) obj.reboundBy = { pid: o.controller, after: game.turn?.number ?? 0 };
+  if (obj && o.rodExile && !o.rebound && !permanent && obj.zone === 'exile') obj.exiledWith = o.rodExile; // Rod of Absorption
   if (obj && after === 'exile') obj.adventureBy = o.owner;
   if (obj && after === 'library') shuffleLibrary(game, o.owner);
   if (obj && o.face && !after) obj.face = o.face;

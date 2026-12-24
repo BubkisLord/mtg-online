@@ -50,7 +50,7 @@ function targetable(game, t, ctrl, srcObj = null) {
 const slot = (part, i) => ({ target: i ? part.target2 : part.target });
 export function legalTargets(game, src, part, controller = src.controller) {
   if (part.target2) return [...new Set([...legalTargets(game, src, slot(part, 0), controller), ...legalTargets(game, src, slot(part, 1), controller)])];
-  const filter = part.target;
+  const filter = part.kickedTarget && (src.kicked || src.kickedNow) ? part.kickedTarget : part.target; // "If this spell was kicked, exile target nonland permanent instead" (Tear Asunder)
   if (!filter) return [];
   const ctx = { source: src.sourceUid || src.ability?.source || src.uid, controller, event: src.event || src.ability?.event };
   const kind = String(filter).split('.')[0];

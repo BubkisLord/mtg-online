@@ -10,13 +10,14 @@
 // blockOrder (when it blocked: the attacker deals damage to its blockers in that order), blocked
 // (stays true once blocked). `permanents` is damage to planeswalkers and battles, taken off their
 // loyalty or defence counters.
+import { altisaurCap, zombieMills } from './replacements.js';
 import { noteDamage, forgetHurt, noteAttack } from './tally.js';
 import { blockRestriction } from './abilities.js';
 import { EFFECTS, monarchChanged, regenStops, playerShielded, lifeFloored, shieldLeft, useShield } from './effects.js';
 import { GameError } from './errors.js';
 import { staticsOf, lifeGained, cantLose, redPlus } from './statics.js';
 import { parseCost, solve, manaSources, sourcesFor, applyPayment, poolFor } from './mana.js';
-import { moveObject } from './zones.js';
+import { moveObject, zoneList, releaseControl } from './zones.js';
 import { record } from './triggers.js';
 import { takeInitiativeNow } from './dungeons.js';
 import { goToStep, playerLeaves, isAway } from './turns.js';
@@ -332,6 +333,7 @@ export function autoDamage(game) {
     if (n <= 0 || muted(src) || playerShielded(game, pid, n)) return;
     n = shield(pid, n);
     if (n <= 0) return;
+    if (zombieMills(game, src)) { (out.mill ||= {})[pid] = (out.mill[pid] || 0) + n; return; } // Undead Alchemist: mills instead of damage
     if (kw.get(src.uid).has('infect')) (out.infect ||= {})[pid] = (out.infect[pid] || 0) + n; // infect: poison counters, not life (applied once, below)
     else out.players[pid] = (out.players[pid] || 0) + n;
     (out.bySource ||= []).push({ uid: src.uid, controller: src.controller, player: pid, n });
@@ -343,6 +345,7 @@ export function autoDamage(game) {
     n = twice(src, n);
     if (n <= 0 || muted(src) || damageShielded(game, o) || protectedFrom(game, o, src)) return;
     n = shield(o.uid, n);
+    n = altisaurCap(game, o, n); // Temple Altisaur
     if (n <= 0) return;
     out.permanents[o.uid] = (out.permanents[o.uid] || 0) + n;
     if (/\bPlaneswalker\b/.test(characteristics(game, o).type)) (out.hits ||= []).push({ uid: src.uid, controller: src.controller, perm: o.uid, deathtouch: kw.get(src.uid).has('deathtouch') });
@@ -486,7 +489,7 @@ function applyDamage(game, p, next, { mode, first }) {
     // a shield counter takes the damage instead (once per combat damage step; a re-deal keeps it off)
     c.shielded ||= {};
     if (!c.shielded[uid] && delta > 0 && !prev.creatures[uid] && o.counters?.shield > 0) {
-      o.counters.shield -= 1; if (!o.counters.shield) delete o.counters.shield;
+      o.counters.shield -= 1; if (!o.counters.shield) { delete o.counters.shield; if (o.stolen?.until === 'shield') releaseControl(game, (x) => x === o); } // Shield Broker
       c.shielded[uid] = true;
     }
     if (c.shielded[uid]) continue;
@@ -507,6 +510,7 @@ function applyDamage(game, p, next, { mode, first }) {
     for (const d of next.bySource || []) { const x = game.objects.get(d.uid), tox = x ? toxicOf(game, x) : 0, t = game.playerById(d.player); if (tox > 0 && t && !t.lost) t.poison = (t.poison || 0) + tox; }
     // infect: the damage to players was poison counters
     for (const [pid, n] of Object.entries(next.infect || {})) { const t = game.playerById(pid); if (t && !t.lost) t.poison = (t.poison || 0) + n; }
+    for (const [pid, n] of Object.entries(next.mill || {})) for (const u of zoneList(game, 'library', pid).slice(0, n)) moveObject(game, game.objects.get(u), 'graveyard', { by: null, quiet: true }); // Undead Alchemist
     for (const [pid, by] of Object.entries(next.cmd)) {
       const t = game.playerById(pid);
       if (t) for (const [cid, n] of Object.entries(by)) t.commanderDamage[cid] = (t.commanderDamage[cid] || 0) + n;

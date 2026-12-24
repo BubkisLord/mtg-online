@@ -93,6 +93,9 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
   }
   // "If that creature would die this turn, exile it instead" (effects.js exileIfDies, until end of turn)
   if (from === 'battlefield' && to === 'graveyard' && (old.temp?.exileIfDies || scriptOf(game, old)?.exileIfDies || old.counters?.finality > 0)) to = 'exile'; // a finality counter: exiled instead // "If this creature would die, exile it instead" (Wildwood Escort)
+  // Cosmic Intervention: "If a permanent you control would be put into a graveyard from the battlefield this turn, exile it instead."
+  let cosmic = false;
+  if (from === 'battlefield' && to === 'graveyard' && game.turn?.cosmic?.[old.controller] === game.turn.number) { to = 'exile'; cosmic = true; }
   // Madness: "If you discard this card, discard it into exile" (castable from there this turn: mana.js, sandbox.js)
   let madness = false;
   if (from === 'hand' && to === 'graveyard' && !old.token && /^Madness\b/m.test(game.card(old.card)?.text || '')) { to = 'exile'; madness = true; }
@@ -260,6 +263,7 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
     obj.madness = game.turn?.number ?? 0;
     game.emit?.('note', { uid: obj.uid, text: `${game.cardName(obj)} was discarded into exile: ${game.playerName(obj.owner)} may cast it for its madness cost this turn.` }, { by: null, manual: false });
   }
+  if (cosmic && obj && !old.token) obj.cosmicReturn = old.controller; // returned at the next end step (effects-lanec.js cosmicReturn)
   return { obj, old };
 }
 

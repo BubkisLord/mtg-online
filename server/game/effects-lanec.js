@@ -1216,6 +1216,54 @@ export function laneCEffects() { return {
     }
     return out.length ? `copies block ${out.join(', ')}` : 'no creature is attacking you';
   },
+  // ---- replacement effects (system 4, replacements.js) ----
+  // Cosmic Intervention: "If a permanent you control would be put into a graveyard from the battlefield this turn, exile it instead.
+  // Return it to the battlefield under its owner's control at the beginning of the next end step." { cosmicIntervention: true }
+  cosmicIntervention(game, ctx) {
+    if (!game.turn) return null;
+    (game.turn.cosmic ||= {})[ctx.controller] = game.turn.number;
+    (game.delayed ||= []).push({ step: 'end', afterTurn: -1, controller: ctx.controller, card: null, do: [{ cosmicReturn: ctx.controller }], text: `${ctx.name}: return the exiled permanents` });
+    return 'permanents you control are exiled instead of going to the graveyard this turn';
+  },
+  cosmicReturn(game, ctx, pid) {
+    const out = [];
+    for (const o of [...game.objects.values()].filter((x) => x.zone === 'exile' && x.cosmicReturn === pid)) {
+      delete o.cosmicReturn;
+      out.push(game.cardName(o));
+      moveObject(game, o, 'battlefield', { by: null, controller: o.owner });
+    }
+    return out.length ? `returned ${out.join(', ')}` : 'nothing to return';
+  },
+  // Shield Broker: "put a shield counter on target noncommander creature you don't control. You gain control of that creature for as
+  // long as it has a shield counter on it." { shieldSteal: true }
+  shieldSteal(game, ctx) {
+    const o = game.objects.get(ctx.targets?.[0]);
+    if (o?.zone !== 'battlefield') return null;
+    putCounters(game, o, 'shield', 1, ctx.controller);
+    setController(game, o, ctx.controller, { until: 'shield' });
+    return `${game.playerName(ctx.controller)} gained control of ${game.cardName(o)}`;
+  },
+  // Undead Alchemist: "exile that card and create a 2/2 black Zombie creature token." { exileMilledZombie: true }
+  exileMilledZombie(game, ctx) {
+    const said = EFFECTS.exileEventCard(game, ctx);
+    if (!said) return null;
+    return `${said}; ${EFFECTS.createToken(game, ctx, ZOMBIE(), {})}`;
+  },
+  // Rod of Absorption: "Whenever a player casts an instant or sorcery spell, exile it instead of putting it into a graveyard as it
+  // resolves." (stack.js reads the mark) { rodMark: true }
+  rodMark(game, ctx) {
+    const sp = game.objects.get(ctx.event?.uid);
+    if (sp?.zone !== 'stack') return null;
+    sp.rodExile = ctx.source;
+    return `${game.cardName(sp)} will be exiled as it resolves`;
+  },
+  // Rod of Absorption: cast spells from among cards exiled with it with total mana value X or less, free. { rodCast: true }
+  rodCast(game, ctx) {
+    const x = game.objects.get(ctx.stackUid)?.x ?? 0;
+    const cards = exiledWithSource(game, ctx.source).map((o) => o.uid);
+    if (!cards.length) return 'no card is exiled with it';
+    return EFFECTS.castFromHandFree(game, ctx, { zones: ['exile'], only: cards, mvLe: x, budget: x, count: 99, anyOwner: true, prompt: `cast a spell exiled with it (mana value ${x} or less in all) without paying its mana cost?` });
+  },
   // ---- creature types (system 3) ----
   // Progenitor's Icon: "{T}: The next spell of the chosen type you cast this turn can be cast as though it had flash." { flashNextType: true }
   flashNextType(game, ctx) {

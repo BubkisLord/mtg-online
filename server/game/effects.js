@@ -11,8 +11,9 @@
 // An effect that needs a choice while resolving (scry, search) pauses resolution: the spell stays
 // on the stack, its controller chooses (triggers.js `choose`, or the scry look's peekDone), and
 // resolution carries on from that effect.
+import { altisaurCap, umbraMystic, extraSquirrels } from './replacements.js';
 import { noteDamage, noteHurt, noteCountered, during } from './tally.js';
-import { moveObject, zoneList, drawCards, shuffleLibrary, removeObject, newObject, creatureTypesOf, cleanType, searchOptions, searchPut, searchWords, setController, graveyardOptions, graveyardPut, becomeCopy } from './zones.js';
+import { moveObject, zoneList, drawCards, shuffleLibrary, removeObject, newObject, creatureTypesOf, cleanType, searchOptions, searchPut, searchWords, setController, graveyardOptions, graveyardPut, becomeCopy, releaseControl } from './zones.js';
 import { afterSpell, castFaces, maxX, costText, parseCost, taxFor, timingProblem, manaSources, sourcesFor, solve, applyPayment, poolFor } from './mana.js';
 import { scriptByName } from '../cards/registry.js';
 import { protectedFrom } from './protection.js';
@@ -190,7 +191,7 @@ function who(game, ctx, to) {
 export function shieldStops(game, o) {
   if (!(o?.counters?.shield > 0)) return false;
   o.counters.shield -= 1;
-  if (!o.counters.shield) delete o.counters.shield;
+  if (!o.counters.shield) { delete o.counters.shield; if (o.stolen?.until === 'shield') releaseControl(game, (x) => x === o); } // Shield Broker
   return true;
 }
 
@@ -200,7 +201,7 @@ export function shieldStops(game, o) {
 export function regenStops(game, o, noRegen = false) {
   // Umbra armor (totem armor): "If enchanted creature would be destroyed, instead remove all damage from it
   // and destroy this Aura." Not regeneration, so "can't be regenerated" doesn't stop it.
-  const umbra = o && game.zones.battlefield.map((u) => game.objects.get(u)).find((a) => a.attachedTo === o.uid && !a.faceDown && /\b(Umbra|Totem) armor\b/i.test((a.card ? game.card(a.card)?.text : a.token?.text) || '')); // a token Aura too (Estrid's Mask)
+  const umbra = o && game.zones.battlefield.map((u) => game.objects.get(u)).find((a) => a.attachedTo === o.uid && !a.faceDown && (/\b(Umbra|Totem) armor\b/i.test((a.card ? game.card(a.card)?.text : a.token?.text) || '') || (/\bAura\b/.test(characteristics(game, a).type) && umbraMystic(game, o)))); // a token Aura too (Estrid's Mask)
   if (umbra) {
     o.damage = 0; o.deathtouched = false;
     game.emit('umbra', { uid: o.uid, text: `${game.cardName(umbra)} was destroyed instead of ${game.cardName(o)} (umbra armor).` }, { by: null, manual: false });
@@ -323,6 +324,7 @@ export function dealDamage(game, srcObj, t, n, ctx) {
     if (sheltered(o.controller, o.uid)) return `damage to ${game.cardName(o)} is prevented`;
     if (o.pacified?.both && pacified(game, o)) return `damage to ${game.cardName(o)} is prevented`; // Dovin, Hand of Control
     if (shieldStops(game, o)) return `a shield counter came off ${game.cardName(o)} instead of ${n} damage`;
+    n = altisaurCap(game, o, n); // Temple Altisaur
     // "If damage would be dealt to this creature, prevent that damage. Remove a +1/+1 counter from this creature." (Phantom Centaur)
     if (scriptOf0(game, o)?.phantom) { if (o.counters?.['+1/+1'] > 0) { o.counters['+1/+1'] -= 1; if (!o.counters['+1/+1']) delete o.counters['+1/+1']; } return `damage to ${game.cardName(o)} is prevented, and a +1/+1 counter comes off it`; }
     const c = characteristics(game, o);
@@ -755,7 +757,7 @@ export const EFFECTS = {
     // `zones` + `legendary`: "a legendary spell from your hand, from your graveyard, or from among cards you own in exile" (Kaya the Inexorable's emblem)
     // `opponents`: from among face-up cards your opponents own in exile (Ashiok, Nightmare Muse −7)
     // `colors`/`kinds`: "red instant and/or sorcery cards" (Chandra Ablaze −7); `count`: how many in all (asked again after each)
-    const ownerOk = (x) => (spec.opponents ? x.owner !== p.id : x.owner === p.id);
+    const ownerOk = (x) => (spec.anyOwner ? true : spec.opponents ? x.owner !== p.id : x.owner === p.id); // anyOwner: Rod of Absorption
     const pool = spec.fromTarget ? (ctx.targets || []).filter((u) => game.objects.get(u)?.zone === 'graveyard')
       : spec.zones ? spec.zones.flatMap((z) => (z === 'exile' ? (game.zones.exile || []).filter((u) => { const x = game.objects.get(u); return x && ownerOk(x) && !x.faceDown && x.card; }) : zoneList(game, z, p.id)))
         : zoneList(game, 'hand', p.id).filter((u) => !spec.only || spec.only.includes(u));
@@ -778,7 +780,7 @@ export const EFFECTS = {
     }
     if (!options.length && spec.orHand) return orHand(game, p, spec.orHand); // discover: "If you don't cast it, put that card into your hand"
     if (!options.length) return `${p.name} has nothing to cast free`;
-    ask(game, { pid: p.id, kind: 'castFree', private: false, prompt: spec.prompt ? `${ctx.name}: ${spec.prompt}` : spec.fromTarget ? `${ctx.name}: cast it from your graveyard without paying its mana cost?` : spec.only ? `${ctx.name}: cast one of them without paying its mana cost?` : `${ctx.name}: cast a spell with mana value ${spec.mvLe} or less from your hand free?`, options, min: 0, max: 1, resume: { faces, ...(spec.fromTarget && { fromGraveyard: true, exileAfter: !!spec.exileAfter, anyOwner: true }), ...(spec.zones && { zones: spec.zones }), ...(spec.orHand && { orHand: spec.orHand }), ...(spec.opponents && { opponents: true }), ...(spec.count > 1 && { again: { name: ctx.name, spec: { ...spec, count: spec.count - 1 } } }) } });
+    ask(game, { pid: p.id, kind: 'castFree', private: false, prompt: spec.prompt ? `${ctx.name}: ${spec.prompt}` : spec.fromTarget ? `${ctx.name}: cast it from your graveyard without paying its mana cost?` : spec.only ? `${ctx.name}: cast one of them without paying its mana cost?` : `${ctx.name}: cast a spell with mana value ${spec.mvLe} or less from your hand free?`, options, min: 0, max: 1, resume: { faces, ...(spec.fromTarget && { fromGraveyard: true, exileAfter: !!spec.exileAfter, anyOwner: true }), ...(spec.zones && { zones: spec.zones }), ...(spec.orHand && { orHand: spec.orHand }), ...(spec.opponents && { opponents: true }), ...(spec.anyOwner && { anyOwner: true }), ...(spec.count > 1 && { again: { name: ctx.name, spec: { ...spec, count: spec.count - 1 } } }) } });
     return `${p.name} may cast a spell free`;
   },
   castTransformed(game, ctx) {
@@ -1391,6 +1393,8 @@ export const EFFECTS = {
     for (const k of oneOfEach(game, p.id, spec)) EFFECTS.createToken(game, { ...ctx, controller: p.id }, { kind: k, n: spec.n ?? 1, oneOfEach: true }, { noExtraFood: true }); // Academy Manufactor (abilities.js)
     const extra = eff?.noExtraFood ? 0 : staticsOf(game, p.id).filter((s) => s.extraFood).length;
     const food = extra ? EFFECTS.createToken(game, { ...ctx, controller: p.id }, { kind: 'Food', n: extra }, { noExtraFood: true }) : null;
+    const sq = eff?.noExtraFood ? 0 : extraSquirrels(game, p.id); // Chatterfang
+    if (sq) EFFECTS.createToken(game, { ...ctx, controller: p.id }, { name: 'Squirrel', pt: [1, 1], colors: ['G'], types: 'Token Creature — Squirrel', keywords: [], text: '', n: n * sq }, { noExtraFood: true });
     return `${p.name} created ${n === 1 ? 'a' : n}${spec.tapped ? ' tapped' : ''} ${spec.pt ? `${spec.pt.join('/')} ` : ''}${spec.name} token${n === 1 ? '' : 's'}${food ? ` (and ${extra === 1 ? 'a' : extra} Food)` : ''}`;
   },
   // Amass Zombies N: put N +1/+1 counters on an Army you control; with none, first create a 0/0 black
@@ -2941,9 +2945,10 @@ export function resolveScripted(game, o, script, spellName, { ask }) {
     return true;
   }
   const after = !o.flashback && !r.fizzled ? afterSpell(game, o) : null; // an Adventure: exiled; an Omen: shuffled in
-  const to = o.flashback || o.rebound || o.exileAfter ? 'exile' : after || 'graveyard';
+  const to = o.flashback || o.rebound || o.exileAfter || (o.rodExile && !after) ? 'exile' : after || 'graveyard'; // rodExile: Rod of Absorption
   const { obj } = moveObject(game, o, to, { by: null, quiet: true });
   if (obj && o.rebound && !o.flashback) obj.reboundBy = { pid: o.controller, after: game.turn?.number ?? 0 };
+  if (obj && o.rodExile && obj.zone === 'exile' && !o.flashback && !o.rebound) obj.exiledWith = o.rodExile;
   if (obj && after === 'exile') obj.adventureBy = o.owner;
   if (obj && after === 'library') shuffleLibrary(game, o.owner);
   const where = obj ? (after === 'hand' ? `back to ${game.playerName(o.owner)}'s hand${o.buyback ? ' (buyback)' : ''}` : after === 'exile' ? 'into exile on an adventure (its creature can be cast from there)' : after === 'library' ? `into ${game.playerName(o.owner)}'s library, shuffled` : to === 'exile' ? `into exile${o.flashback ? ' (flashback)' : o.rebound ? ' (rebound: castable free in the next upkeep)' : ''}` : `into ${game.playerName(o.owner)}'s graveyard`) : '(a copy: it ceases to exist)';

@@ -323,6 +323,8 @@ function collectNow(game, ev, memo) {
     // "Whenever a card is put into your graveyard from anywhere" (Tamiyo, the Moon Sage's emblem)
     // "Whenever one or more cards are put into exile from your library and/or your graveyard" (Laelia): a batch trigger
     if (ev.to === 'exile' && (ev.from === 'library' || ev.from === 'graveyard') && !ev.token) each('cardsExiledFromYours', (x) => x.controller === (ev.owner ?? ev.controller));
+    // "Whenever a creature card is put into an opponent's graveyard from their library" (Undead Alchemist)
+    if (ev.to === 'graveyard' && ev.from === 'library' && !ev.token && ev.newUid) each('cardMilledOpponent', (x, t) => (ev.owner ?? ev.controller) !== x.controller && (!t.filter || matches(game, t.filter, game.objects.get(ev.newUid), { controller: x.controller, source: x.uid })));
     if (ev.to === 'exile' && ev.from !== 'exile' && !ev.token) each('cardsExiledYourTurn', (x) => game.turn?.active === x.controller); // Stonebinder's Familiar
     if (ev.to === 'graveyard' && !ev.token && ev.newUid) each('cardToYourGraveyard', (x, t) => x.controller === (ev.owner ?? ev.controller) && (!t.filter || matches(game, t.filter, game.objects.get(ev.newUid), { controller: x.controller, source: x.uid }))); // filter: "a land card" (Skola Grovedancer)
     // "Whenever an artifact is put into your graveyard from the battlefield" (Daretti's emblem)
@@ -968,7 +970,7 @@ export function choose(game, p, a, { resolveTop, cascade, cast }) {
     try { cast?.(p, { uid, face: c.resume.faces?.[uid] ?? 0, ...(target && { targets: [target] }) }); } catch (e) { ok = false; if (prev) o.playableBy = prev; else delete o.playableBy; game.emit('cast', { text: `${game.cardName(o)} couldn't be cast (${e.message}).` }, { by: null, manual: false }); }
     if (!ok && c.resume.orHand) orHand(game, p, c.resume.orHand);
     // "up to three spells" / "any number of …" (Ashiok, Nightmare Muse; Chandra Ablaze): asked again after each
-    if (ok && c.resume.again) EFFECTS.castFromHandFree(game, { controller: p.id, name: c.resume.again.name }, c.resume.again.spec);
+    if (ok && c.resume.again) { const sp = { ...c.resume.again.spec }; if (sp.budget != null) { sp.budget -= manaValueOf(game, o); sp.mvLe = sp.budget; sp.only = (sp.only || []).filter((u) => u !== uid); sp.count = 99; } if (sp.budget == null || (sp.budget >= 0 && sp.only.length)) EFFECTS.castFromHandFree(game, { controller: p.id, name: c.resume.again.name }, sp); } // Rod of Absorption: a total mana value
   } else if (c.kind === 'abilityTargets') { // Abstruse Archaic's copy
     const cp = game.objects.get(c.resume.uid);
     if (cp?.zone === 'stack') cp.targets = values;
