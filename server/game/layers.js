@@ -308,7 +308,8 @@ function compute(game, o) {
   // "… and is an Angel in addition to its other types" (Angelic Destiny); "… and is goaded" (an Aura):
   // the goad lasts as long as the static does, by the static's controller.
   for (const s of statics) {
-    if (s.addSubtype && matches(game, s.filter, o, s) && !new RegExp(`\\b${s.addSubtype}\\b`).test(c.type)) c.type = c.type.includes('—') ? `${c.type} ${s.addSubtype}` : `${c.type} — ${s.addSubtype}`;
+    const sub = s.addSubtype === 'chosen' ? game.objects.get(s.source)?.chosenType : s.addSubtype; // Rukarumel: "are the chosen type in addition"
+    if (sub && matches(game, s.filter, o, s) && !new RegExp(`\\b${sub}\\b`).test(c.type)) c.type = c.type.includes('—') ? `${c.type} ${sub}` : `${c.type} — ${sub}`;
     if (s.goad && matches(game, s.filter, o, s)) (c.goaders ||= []).push(s.controller);
   }
   // Shadowspear: "Permanents your opponents control lose hexproof and indestructible until end of turn."
@@ -505,7 +506,7 @@ export function explainEffects(game, o) {
     if (!s.filter && !s.basePt && !s.setType && !s.addSubtype) continue;
     if (s.basePt && matches(game, s.filter, o, s)) push({ kind: 'pt', text: `Base power and toughness ${s.basePt[0]}/${s.basePt[1]}`, from: srcOf(s), src: srcUid(s) });
     if (s.setType && matches(game, s.filter, o, s)) push({ kind: 'type', text: `Is ${/^[AEIOU]/.test(s.setType) ? 'an' : 'a'} ${s.setType}`, from: srcOf(s), src: srcUid(s) });
-    if (s.addSubtype && matches(game, s.filter, o, s)) push({ kind: 'type', text: `Is also ${/^[AEIOU]/.test(s.addSubtype) ? 'an' : 'a'} ${s.addSubtype}`, from: srcOf(s), src: srcUid(s) });
+    { const sub = s.addSubtype === 'chosen' ? game.objects.get(s.source)?.chosenType : s.addSubtype; if (sub && matches(game, s.filter, o, s)) push({ kind: 'type', text: `Is also ${/^[AEIOU]/.test(sub) ? 'an' : 'a'} ${sub}`, from: srcOf(s), src: srcUid(s) }); }
   }
   // counters (the preview has no badges)
   for (const [k, n] of Object.entries(o.counters || {})) if (n > 0) push({ kind: 'counter', text: `${n} ${k} counter${n === 1 ? '' : 's'}` });

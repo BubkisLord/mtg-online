@@ -92,7 +92,7 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
     game.emit?.('note', { text: `${name} deals ${damageEach} damage to each player.` }, { by: null, manual: false });
   }
   // "If that creature would die this turn, exile it instead" (effects.js exileIfDies, until end of turn)
-  if (from === 'battlefield' && to === 'graveyard' && (old.temp?.exileIfDies || scriptOf(game, old)?.exileIfDies)) to = 'exile'; // "If this creature would die, exile it instead" (Wildwood Escort)
+  if (from === 'battlefield' && to === 'graveyard' && (old.temp?.exileIfDies || scriptOf(game, old)?.exileIfDies || old.counters?.finality > 0)) to = 'exile'; // a finality counter: exiled instead // "If this creature would die, exile it instead" (Wildwood Escort)
   // Madness: "If you discard this card, discard it into exile" (castable from there this turn: mana.js, sandbox.js)
   let madness = false;
   if (from === 'hand' && to === 'graveyard' && !old.token && /^Madness\b/m.test(game.card(old.card)?.text || '')) { to = 'exile'; madness = true; }

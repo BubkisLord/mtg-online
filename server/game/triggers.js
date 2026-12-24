@@ -471,6 +471,8 @@ function collectNow(game, ev, memo) {
     each('youCopySpell', (x, t) => x.controller === ev.pid && !!spell && [].concat(t.spell).some((f) => matches(game, f, spell, { source: x.uid, controller: x.controller })));
   }
   if (ev.type === 'cast') {
+    // Progenitor's Icon: "The next spell of the chosen type you cast this turn can be cast as though it had flash."
+    { const list = game.turn?.flashNext?.[ev.pid], sp = game.objects.get(ev.uid); if (list?.length && sp && !sp.ability) { const i = list.findIndex((t) => matches(game, `spell.${t}`, sp, { controller: ev.pid })); if (i >= 0) list.splice(i, 1); } }
     if (game.turn) { game.turn.spellsCast = { ...(game.turn.spellsCast || {}), [ev.pid]: ((game.turn.spellsCast || {})[ev.pid] || 0) + 1 }; if (ev.noncreature) game.turn.noncreatureCast = { ...(game.turn.noncreatureCast || {}), [ev.pid]: (Number(game.turn.noncreatureCast?.[ev.pid]) || 0) + 1 }; else game.turn.creatureCast = { ...(game.turn.creatureCast || {}), [ev.pid]: true }; const sp = game.objects.get(ev.uid); if (sp && /\b(?:Instant|Sorcery)\b/.test(characteristics(game, sp).type || '')) game.turn.instantSorceryCast = { ...(game.turn.instantSorceryCast || {}), [ev.pid]: ((game.turn.instantSorceryCast || {})[ev.pid] || 0) + 1 }; } // instantSorceryCast: Ral, Leyline Prodigy
     { const sp = game.objects.get(ev.uid), tl = sp && !sp.ability ? game.card(sp.card)?.type || '' : ''; if (game.turn && /\b(Instant|Sorcery)\b/.test(tl)) (game.turn.instSorcCast ||= {})[ev.pid] = (game.turn.instSorcCast[ev.pid] || 0) + 1; } // Arclight Phoenix
     each('youCastNoncreature', (x) => x.controller === ev.pid && ev.noncreature);
@@ -1006,7 +1008,7 @@ export function settle(game) {
     const found = collected.filter((t) => {
       // "Whenever one or more …": one trigger for all of them; "that many" (eventN) is how many there were
       const key = t.def.batch ? `${t.source}|${t.def.on}|${t.def.who}|${t.def.text}` : null, first = key && seen.get(key);
-      if (first) { if (t.event && t.event.n == null && first.event) first.event.n++; return false; }
+      if (first) { if (t.event && t.event.n == null && first.event) { first.event.n++; if (t.event.uid) (first.event.uids ||= [first.event.uid]).push(t.event.uid); } return false; } // `uids`: "one of them" (Descendants' Fury)
       // "This ability triggers only once each turn."
       if (t.def.oncePerTurn) {
         const o = game.objects.get(t.source), n = game.turn?.number;

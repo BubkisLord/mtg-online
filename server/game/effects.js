@@ -19,7 +19,7 @@ import { protectedFrom } from './protection.js';
 import { characteristics, hasKeyword, isCreature, ringBearerOf, pacified, allStatics } from './layers.js';
 import { legalTargets, pickTargets, targetName, targetCount, xTargets, slotsStillLegal, canTarget } from './targets.js';
 import { checkIf, ask, record, untapOne } from './triggers.js';
-import { matches, withAmounts, handCardFits, handCardWords, manaValueOf, countOf } from './targets-filter.js';
+import { matches, withAmounts, handCardFits, handCardWords, manaValueOf, countOf, everyTypeFor } from './targets-filter.js';
 import { tokenSpec } from '../cards/tokens.js';
 import { shuffle, rand } from './util.js';
 import { normCounterKind } from '../../public/counters.js';
@@ -1215,7 +1215,10 @@ export const EFFECTS = {
       // '!Creature': must not have that word ("a noncreature, nonland card")
       if (spec.powerLe != null && !(Number(game.card(game.objects.get(u).card)?.pt?.[0]) <= spec.powerLe)) return false; // "with power 3 or less"
       if (spec.mvLe != null && manaValueOf(game, game.objects.get(u)) > spec.mvLe) return false; // "with mana value 3 or less" (Elspeth Resplendent)
-      return !spec.kinds?.length || spec.kinds.some((ws) => ws.every((w) => (COLOR_WORDS[w] ? (card?.colors || []).includes(COLOR_WORDS[w]) : w === 'Permanent' ? !/\b(Instant|Sorcery)\b/.test(line) : w.startsWith('!') ? !new RegExp(`\\b${w.slice(1)}\\b`, 'i').test(line) : new RegExp(`\\b${w}\\b`, 'i').test(line))));
+      // 'chosenType': "a creature card of the chosen type" (Icon of Ancestry, For the Ancestors), a changeling too
+      const chosen = game.objects.get(ctx.stackUid)?.chosenType || game.objects.get(ctx.source)?.chosenType;
+      const typeOk = (w) => !!chosen && /\bCreature\b/.test(line) && (new RegExp(`\\b${chosen}\\b`).test(line) || (card?.keywords || []).some((k) => /^changeling$/i.test(k)) || everyTypeFor(game, game.objects.get(u)));
+      return !spec.kinds?.length || spec.kinds.some((ws) => ws.every((w) => w === 'chosenType' ? typeOk(w) : (COLOR_WORDS[w] ? (card?.colors || []).includes(COLOR_WORDS[w]) : w === 'Permanent' ? !/\b(Instant|Sorcery)\b/.test(line) : w.startsWith('!') ? !new RegExp(`\\b${w.slice(1)}\\b`, 'i').test(line) : new RegExp(`\\b${w}\\b`, 'i').test(line))));
     };
     const hide = spec.to === 'hideaway'; // Hideaway: one of them exiled face down, kept for the source
     const where = spec.to === 'battlefield' ? `onto the battlefield${spec.tapped ? ' tapped' : ''}` : 'into your hand';
@@ -2263,7 +2266,8 @@ export const EFFECTS = {
       if (!o || o.zone !== 'graveyard') continue;
       const { obj } = moveObject(game, o, 'battlefield', { by: null, quiet: true, controller: ctx.controller });
       if (obj && (v === 'tapped' || v?.tapped)) obj.tapped = true;
-      if (obj && v?.counter) putCounters(game, obj, '+1/+1', v.counter, ctx.controller); // "Put a +1/+1 counter on each of those creatures" (Smile at Death)
+      if (obj && v?.counter) putCounters(game, obj, '+1/+1', v.counter, ctx.controller);
+      if (obj && v?.finality) putCounters(game, obj, 'finality', 1, ctx.controller); // "with a finality counter on it" (From the Rubble) // "Put a +1/+1 counter on each of those creatures" (Smile at Death)
       if (obj && v?.haste) obj.temp = { ...obj.temp, keywords: [...(obj.temp?.keywords || []), 'haste'] }; // "It gains haste" (Liliana, Waker of the Dead's emblem)
       // "That creature is a black Zombie in addition to its other colors and types" (Liliana, Death's Majesty)
       if (obj) auraHome(game, obj, ctx.name); // an Aura: its controller chooses what it enchants (effects-precon.js)
@@ -3001,10 +3005,13 @@ export { targetName, who, objOf, pl, isPlayerId };
 
 
 // Discover: a card found and not cast goes to its owner's hand.
-export function orHand(game, p, uid) {
+export function orHand(game, p, spec) {
+  const uid = typeof spec === 'object' ? spec.uid : spec;
   const o = game.objects.get(uid);
   if (o?.zone !== 'exile') return null;
   delete o.playableBy;
+  // { uid, bottom: true }: "If you don't cast it, put it on the bottom of your library" (Descendants' Path)
+  if (spec?.bottom) { const { obj } = moveObject(game, o, 'library', { by: p.id, quiet: true }); const lib = zoneList(game, 'library', o.owner); if (obj && lib[0] === obj.uid) { lib.shift(); lib.push(obj.uid); } return `${game.cardName(o)} went to the bottom of ${p.name}'s library`; }
   moveObject(game, o, 'hand', { by: p.id, quiet: true });
   return `${p.name} put ${game.cardName(o)} into their hand`;
 }

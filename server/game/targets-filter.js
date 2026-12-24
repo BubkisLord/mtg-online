@@ -17,6 +17,7 @@
 import { abilityCount } from './abilities.js';
 import { preconWord } from './effects-precon.js';
 import { castsOf } from './mana.js';
+import { scriptByName } from '../cards/registry.js';
 import { animatedLine, faceOf, characteristics, KEYWORD_WORDS, devotionTo, allStatics, landLineAs } from './layers.js';
 
 const COLOR = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' };
@@ -48,7 +49,26 @@ function live(game, o) {
 }
 // Changeling counts as every creature type, not as a card type or supertype
 const isSubtype = (w) => !/^(Creature|Land|Artifact|Enchantment|Planeswalker|Instant|Sorcery|Battle|Legendary|Basic|Snow|Token|Equipment|Aura|Vehicle)$/.test(w);
-const isChangeling = (game, o, line) => hasType(line, 'Creature') && (faceOf(game, o).keywords || []).some((k) => /^changeling$/i.test(k));
+const isChangeling = (game, o, line) => hasType(line, 'Creature') && ((faceOf(game, o).keywords || []).some((k) => /^changeling$/i.test(k)) || everyTypeFor(game, o));
+// Do two objects share a creature type? (a changeling, or a creature under Maskwood Nexus, shares every one)
+export function sharesCreatureType(game, a, b) {
+  if (!a || !b) return false;
+  const la = a.zone === 'battlefield' ? characteristics(game, a).type : typeLine(game, a), lb = b.zone === 'battlefield' ? characteristics(game, b).type : typeLine(game, b);
+  if (!hasType(la, 'Creature') && !/\bKindred\b/.test(la)) return false;
+  if (!hasType(lb, 'Creature') && !/\bKindred\b/.test(lb)) return false;
+  const sa = subtypesOf(la.replace(/\bKindred\b/, 'Creature')), sb = subtypesOf(lb.replace(/\bKindred\b/, 'Creature'));
+  const ca = isChangeling(game, a, la), cb = isChangeling(game, b, lb);
+  if (ca) return cb || sb.length > 0;
+  if (cb) return sa.length > 0;
+  return sa.some((t) => sb.includes(t));
+}
+// Maskwood Nexus: "Creatures you control are every creature type. The same is true for creature spells you control and creature
+// cards you own that aren't on the battlefield." ({ everyCreatureType: true } on a permanent's script)
+export function everyTypeFor(game, o) {
+  if (!game?.zones?.battlefield || !o) return false;
+  const pid = o.zone === 'battlefield' || o.zone === 'stack' ? o.controller : o.owner;
+  return game.zones.battlefield.some((u) => { const x = game.objects.get(u); return x?.controller === pid && !x.faceDown && !!scriptByName(game.card(x.card)?.name, game.card(x.card))?.everyCreatureType; });
+}
 const subtypesOf = (line) => (/\bCreature\b/.test(line) ? (line.split(/\s+[—-]\s+/)[1] || '').split(/\s+/).filter((w) => w && isSubtype(w)) : []);
 const colorsOf = (game, o) => (o.faceDown ? [] : faceOf(game, o).colors || []);
 
@@ -122,6 +142,7 @@ export function matches(game, filter, target, ctx = {}) {
     if (q === 'defending') { const d = ctx.event?.defender ?? ctx.event?.player; if (!d || o.controller !== d) return false; continue; }
     if (q === 'attacking') { if (!o.attacking) return false; continue; }
     { const mc = /^mvLeYour([A-Z][a-z]+)$/.exec(q); if (mc) { const n = game.zones.battlefield.filter((u) => { const x = game.objects.get(u); return x.controller === ctx.controller && hasType(typeLine(game, x), mc[1]); }).length; if (manaValueOf(game, o) > n) return false; continue; } } // "with mana value less than or equal to the number of Vampires you control"
+    if (q === 'sharesTypeWithSource') { const src = game.objects.get(ctx.source); if (!src || src.uid === o.uid || !sharesCreatureType(game, src, o)) return false; continue; } // "that shares a creature type with it" (Titan of Littjara)
     if (q === 'powerEqTough') { const c = live(game, o); if ((c.power ?? 0) !== (c.toughness ?? 0)) return false; continue; } // "with power equal to its toughness"
     if (q === 'attackingYou') { if (!o.attacking || o.attacking !== ctx.controller) return false; continue; } // "creatures attacking you" (Arachnogenesis)
     if (q === 'unblocked') { if (!o.attacking || o.blocked || !(['damage', 'endCombat'].includes(game.turn?.step) || (game.turn?.step === 'blockers' && game.combat?.blocksDone?.includes(o.attacking)))) return false; continue; } // ninjutsu: blockers are declared and none blocks it

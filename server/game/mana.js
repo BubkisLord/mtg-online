@@ -4,7 +4,7 @@
 // (basics before duals, lands before creatures), keeping the colours the rest of the hand needs.
 import { castBlocked, partySize } from './abilities.js';
 import { hasKeyword, allStatics, scriptOf, characteristics, lostAbilities, typeLineOf } from './layers.js';
-import { matches, countOf, handCardFits } from './targets-filter.js';
+import { matches, countOf, handCardFits, everyTypeFor } from './targets-filter.js';
 import { scriptByName } from '../cards/registry.js';
 import { KEYWORDS } from '../cards/keywords.js';
 import { GameError } from './errors.js';
@@ -162,6 +162,8 @@ export function timingProblem(game, pid, card, f) {
   const hush = card && f && allStatics(game).some((s) => s.opponentsSorceryOnly && s.controller !== pid);
   if (!hush && (!card || !f || /\bInstant\b/.test(f.type) || hasFlash(card))) return null;
   if (!card || !f) return null;
+  // Progenitor's Icon: the next spell of a type this turn (triggers.js uses it up when it's cast)
+  if (!hush && (game.turn?.flashNext?.[pid] || []).some((t) => new RegExp(`\\b${t}\\b`).test(f.type || '') || ((card.keywords || []).some((k) => /^changeling$/i.test(k)) && /\bCreature\b/.test(f.type || '')))) return null;
   // "you may cast creature spells as though they had flash" (a static or emblem's `flashFor: 'Creature'`)
   if (!hush && allStatics(game).some((s) => s.flashFor && s.controller === pid && !(s.firstEachTurn && game.turn?.creatureCast?.[pid]) && new RegExp(`\\b${s.flashFor}\\b`).test(f.type || '') && !(s.flashColorless && (f.colors || card.colors || []).length))) return null;
   const t = game.turn;
@@ -208,7 +210,7 @@ export function sourcesFor(game, sources, spell) {
   });
 }
 // What a spell is, for restricted mana: its face's type line and whether it has changeling.
-export const spellOf = (game, o, face = 0) => { const f = castFaces(game.card(o.card))[face]; return { type: f?.type || '', colorless: !(f?.colors || game.card(o.card)?.colors || []).length, changeling: (f?.keywords || game.card(o.card)?.keywords || []).some((k) => /^changeling$/i.test(k)) }; };
+export const spellOf = (game, o, face = 0) => { const f = castFaces(game.card(o.card))[face]; return { type: f?.type || '', colorless: !(f?.colors || game.card(o.card)?.colors || []).length, changeling: (f?.keywords || game.card(o.card)?.keywords || []).some((k) => /^changeling$/i.test(k)) || everyTypeFor(game, o) }; }; // Maskwood Nexus
 
 const NUMS = { two: 2, three: 3, four: 4, five: 5 };
 // Every way to make n mana in any combination of colours (unordered): [['W','W'], ['W','U'], …]

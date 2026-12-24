@@ -5,7 +5,7 @@ import { shuffle } from './util.js';
 import { characteristics, hasKeyword } from './layers.js';
 import { putCounters } from './counters.js';
 import { copyFor, retarget } from './demonstrate.js';
-import { countOf, matches, manaValueOf } from './targets-filter.js';
+import { countOf, matches, manaValueOf, sharesCreatureType, everyTypeFor as everyTypeLike } from './targets-filter.js';
 import { record } from './triggers.js';
 import { staticsOf } from './statics.js';
 import { rand } from './util.js';
@@ -1215,6 +1215,59 @@ export function laneCEffects() { return {
       out.push(characteristics(game, at).name);
     }
     return out.length ? `copies block ${out.join(', ')}` : 'no creature is attacking you';
+  },
+  // ---- creature types (system 3) ----
+  // Progenitor's Icon: "{T}: The next spell of the chosen type you cast this turn can be cast as though it had flash." { flashNextType: true }
+  flashNextType(game, ctx) {
+    const t = game.objects.get(ctx.source)?.chosenType;
+    if (!t || !game.turn) return 'no type was chosen';
+    ((game.turn.flashNext ||= {})[ctx.controller] ||= []).push(t);
+    return `the next ${t} spell this turn can be cast as though it had flash`;
+  },
+  // Descendants' Path: "reveal the top card of your library. If it's a creature card that shares a creature type with a creature you
+  // control, you may cast it without paying its mana cost. If you don't cast it, put it on the bottom of your library." { pathReveal: true }
+  pathReveal(game, ctx) {
+    const me = ctx.controller, p = game.playerById(me);
+    const top = game.objects.get(zoneList(game, 'library', me)[0]);
+    if (!top) return null;
+    const name = game.cardName(top);
+    game.emit('reveal', { pid: me, card: top.card, text: `${p.name} revealed ${name}.` }, { by: null, manual: false });
+    const mine = game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => o.controller === me && characteristics(game, o).creature);
+    const fits = /\bCreature\b/.test(String(game.card(top.card)?.type || '')) && mine.some((o) => sharesCreatureType(game, o, top));
+    if (!fits) { toBottom(game, me, [top.uid]); return `${name} went to the bottom of the library`; }
+    const { obj } = moveObject(game, top, 'exile', { by: null, quiet: true });
+    if (!obj) return null;
+    return EFFECTS.castFromHandFree(game, ctx, { zones: ['exile'], only: [obj.uid], orHand: { uid: obj.uid, bottom: true }, prompt: `cast ${name} without paying its mana cost? (If you don't, it goes to the bottom of your library.)` });
+  },
+  // Descendants' Fury: "you may sacrifice one of them. If you do, reveal cards from the top of your library until you reveal a creature
+  // card that shares a creature type with the sacrificed creature. Put that card onto the battlefield and the rest on the bottom of your
+  // library in a random order." { furyDig: true }
+  furyDig(game, ctx) {
+    const me = ctx.controller;
+    const can = [...new Set([].concat(ctx.event?.uids || ctx.event?.uid || []))].filter((u) => { const o = game.objects.get(u); return o?.zone === 'battlefield' && o.controller === me; });
+    if (!can.length) return null;
+    if (!ctx.answer) return wait(me, `${ctx.name}: sacrifice one of them?`, can.map((u) => opt(game, u)), 0, 1);
+    const u = picks(ctx).find((x) => can.includes(x));
+    if (!u) return 'sacrificed nothing';
+    const o = game.objects.get(u), name = game.cardName(o);
+    const line = characteristics(game, o).type;
+    const changeling = hasKeyword(game, o, 'changeling') || everyTypeLike(game, o);
+    moveObject(game, o, 'graveyard', { by: me, sacrifice: true });
+    const subs = (l) => (String(l).split(/\s+[—-]\s+/)[1] || '').split(/\s+/).filter(Boolean);
+    const want = subs(line);
+    const lib = zoneList(game, 'library', me), seen = [];
+    let hit = null;
+    for (const v of [...lib]) {
+      const x = game.objects.get(v), l = String(game.card(x.card)?.type || '');
+      const xc = /\bCreature\b/.test(l) && ((game.card(x.card)?.keywords || []).some((k) => /^changeling$/i.test(k)) || everyTypeLike(game, x));
+      if (/\bCreature\b/.test(l) && (changeling ? subs(l).length || xc : xc ? want.length : subs(l).some((t) => want.includes(t)))) { hit = x; break; }
+      seen.push(v);
+    }
+    const names = [...seen.map((v) => game.cardName(game.objects.get(v))), ...(hit ? [game.cardName(hit)] : [])];
+    if (names.length) game.emit('reveal', { pid: me, text: `${game.playerName(me)} revealed ${names.join(', ')}.` }, { by: null, manual: false });
+    if (hit) moveObject(game, hit, 'battlefield', { by: me, quiet: true, controller: me });
+    toBottom(game, me, seen);
+    return `sacrificed ${name}${hit ? `; ${game.cardName(hit)} entered` : '; no creature card shared a type'}`;
   },
   // ---- cards exiled with a permanent (borrowed.js) ----
   // Koh, the Face Stealer: "Pay 1 life: Choose a creature card exiled with Koh." { borrowChoose: 'card.creature' }
