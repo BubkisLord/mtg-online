@@ -2070,11 +2070,13 @@ export const EFFECTS = {
   copyToken(game, ctx, asked, eff) {
     let n = asked;
     const out = [];
-    const p = pl(game, ctx.controller);
+    // forPid: who creates them ("its controller creates two tokens", Saw in Half)
+    const p = pl(game, eff.forPid ?? ctx.controller);
     if (!p) return null;
     for (const t of who(game, ctx, eff.to)) {
       const src = objOf(game, t);
-      if (!src || !(src.zone === 'battlefield' || (eff.fromGraveyard && src.zone === 'graveyard')) || isPlayerId(game, t)) continue; // fromGraveyard: "artifact card in a graveyard" (Daretti)
+      // fromGraveyard: "artifact card in a graveyard" (Daretti); fromExile: "a copy of the exiled card" (Phantom Steed)
+      if (!src || !(src.zone === 'battlefield' || (eff.fromGraveyard && src.zone === 'graveyard') || (eff.fromExile && src.zone === 'exile')) || isPlayerId(game, t)) continue;
       const c = characteristics(game, src);
       const card = src.card ? game.card(src.card) : null;
       const script = src.token ? src.token.script : card ? scriptByName(c.name, card) : null;
@@ -2087,10 +2089,15 @@ export const EFFECTS = {
         game.zones.battlefield.push(o.uid);
         o.summoningSick = true; o.enteredTurn = game.turn?.number ?? 0;
         if (eff.addArtifact) o.addTypes = ['Artifact']; // "except it's an artifact in addition to its other types" (Saheeli Rai)
+        if (eff.addSub) o.addTypes = [...(o.addTypes || []), eff.addSub]; // "an Illusion in addition to its other types" (Phantom Steed)
         if (eff.haste) o.keywordsKept = ['haste']; // "That token gains haste"
+        // "The token enters tapped and attacking that player" (Echoing Assault, Phantom Steed): what the copied creature attacks, else the event's player
+        if (eff.tappedAttacking && game.combat) { o.tapped = true; o.attacking = src.attacking || (ctx.event?.player && game.playerById(ctx.event.player) ? ctx.event.player : game.combat.defenders?.[0] ?? null); }
         (game.trig ||= []).push({ type: 'move', from: null, to: 'battlefield', oldUid: null, newUid: o.uid, card: o.card, face: 0, controller: p.id, owner: p.id, token: true, creature: c.creature, land: /\bLand\b/.test(c.type), keywords: [...c.keywords], counters: {} });
         if (eff.exileAtEnd) (game.delayed ||= []).push({ step: 'end', afterTurn: -1, controller: p.id, card: null, do: [{ exileUid: o.uid }], text: `${ctx.name}: exile the ${c.name} token` });
-        if (eff.sacAtEnd) (game.delayed ||= []).push({ step: 'end', afterTurn: -1, controller: p.id, card: null, do: [{ sacrificeUid: o.uid }], text: `${ctx.name}: sacrifice the ${c.name} token` }); // Chandra, Flameshaper +1 // "Exile it at the beginning of the next end step"
+        if (eff.sacAtEnd) (game.delayed ||= []).push({ step: 'end', afterTurn: -1, controller: p.id, card: null, do: [{ sacrificeUid: o.uid }], text: `${ctx.name}: sacrifice the ${c.name} token` }); // Chandra, Flameshaper +1
+        if (eff.sacEndCombat) (game.delayed ||= []).push({ step: 'endCombat', afterTurn: -1, controller: p.id, card: null, do: [{ sacrificeUid: o.uid }], text: `${ctx.name}: sacrifice the ${c.name} token` }); // Phantom Steed
+        if (eff.mark) ((game.objects.get(ctx.source) || {}).madeTokens ||= []).push(o.uid); // "tokens created with it" (Arcane Artisan) // "Exile it at the beginning of the next end step"
       }
       out.push(`${p.name} created ${n > 1 ? `${n} tokens that are copies` : 'a token that is a copy'} of ${c.name}`);
     }

@@ -1,6 +1,6 @@
 // One-off effects of cards in the decks that the drafter doesn't read (lane C, round 42 on: Florian, …).
 // The hand-written scripts are in cards/scripts-lanec.js.
-import { moveObject, zoneList, newObject, setController } from './zones.js';
+import { moveObject, zoneList, newObject, setController, becomeCopy } from './zones.js';
 import { shuffle } from './util.js';
 import { characteristics, hasKeyword } from './layers.js';
 import { putCounters } from './counters.js';
@@ -1116,6 +1116,103 @@ export function laneCEffects() { return {
     let sac = null;
     if (same && src?.zone === 'battlefield') { moveObject(game, src, 'graveyard', { by: me, quiet: true, sacrifice: true }); sac = `the milled cards share their card types: ${game.cardName(src)} is sacrificed`; }
     return [made, `milled ${milled.map((o) => game.cardName(o)).join(' and ') || 'nothing'}`, sac].filter(Boolean).join('; ');
+  },
+  // ---- copies with changes ----
+  // Saw in Half: "Destroy target creature. If that creature dies this way, its controller creates two tokens that are copies of that
+  // creature, except their power is half that creature's power and their toughness is half that creature's toughness. Round up each
+  // time." { sawInHalf: true }
+  sawInHalf(game, ctx) {
+    const o = game.objects.get(ctx.targets?.[0]);
+    if (!o || o.zone !== 'battlefield') return null;
+    const c = characteristics(game, o), who0 = o.controller, uid = o.uid;
+    const pt = [Math.ceil(Math.max(0, c.power || 0) / 2), Math.ceil(Math.max(0, c.toughness || 0) / 2)];
+    const r = EFFECTS.destroy(game, { ...ctx, targets: [uid] }, true, { to: 'target' });
+    const dead = zoneList(game, 'graveyard', o.owner).map((u) => game.objects.get(u)).find((x) => x.fellFrom === uid);
+    if (!dead || o.token) return r;
+    const made = EFFECTS.copyToken(game, { ...ctx, targets: [dead.uid] }, 2, { to: 'target', fromGraveyard: true, pt, forPid: who0 });
+    return [r, made].filter(Boolean).join('; ');
+  },
+  // Phantom Steed: "create a tapped and attacking token that's a copy of the exiled card, except it's an Illusion in addition to its
+  // other types. Sacrifice that token at end of combat." { steedCopy: true } (the card it exiled until it leaves)
+  steedCopy(game, ctx) {
+    const ex = (game.zones.exile || []).map((u) => game.objects.get(u)).filter((x) => x?.exiledUntil === ctx.source);
+    if (!ex.length) return 'no card exiled with it';
+    return EFFECTS.copyToken(game, { ...ctx, targets: ex.map((x) => x.uid) }, 1, { to: 'target', fromExile: true, addSub: 'Illusion', tappedAttacking: true, sacEndCombat: true });
+  },
+  // Sunfrill Imitator: "you may have it become a copy of another target Dinosaur you control, except its name is Sunfrill Imitator and
+  // it has this ability." { becomeCopyKeep: { name } } (the trigger itself comes along: its script's own)
+  becomeCopyKeep(game, ctx, spec) {
+    const self = game.objects.get(ctx.source), src = game.objects.get(ctx.targets?.[0]);
+    if (!self || self.zone !== 'battlefield' || !src || !['battlefield', 'graveyard', 'exile'].includes(src.zone)) return null;
+    const own = (scriptByName(game.card(self.card)?.name, game.card(self.card))?.triggers || []).filter((t) => t.keep); // the ability marked keep: "it has this ability"
+    return becomeCopy(game, self, src, { ...(spec.name && { name: spec.name }), triggers: own }, ctx.controller);
+  },
+  // Shadow Kin: "each player mills three cards. You may exile a creature card from among the cards milled this way. If you do, this
+  // creature becomes a copy of that card, except it has this ability." { shadowKin: 3 }
+  shadowKin(game, ctx, n) {
+    const me = ctx.controller, st = stOf(game, ctx);
+    if (!st.skMilled) {
+      st.skMilled = [];
+      for (const p of game.players.filter((x) => !x.lost)) {
+        const before = new Set(zoneList(game, 'graveyard', p.id));
+        EFFECTS.mill(game, { ...ctx, controller: p.id }, n, { to: 'you' });
+        st.skMilled.push(...zoneList(game, 'graveyard', p.id).filter((u) => !before.has(u)));
+      }
+    }
+    const opts = st.skMilled.filter((u) => { const o = game.objects.get(u); return o?.zone === 'graveyard' && isCreatureCard(game, o); });
+    if (opts.length && !ctx.answer) return wait(me, `${ctx.name}: exile a creature card it becomes a copy of?`, [...opts.map((u) => opt(game, u)), { value: 'none', label: "Don't exile one" }], 1, 1);
+    delete st.skMilled;
+    const pick = opts.includes(picks(ctx)[0]) ? picks(ctx)[0] : null;
+    if (!pick) return 'it stays as it is';
+    const { obj } = moveObject(game, game.objects.get(pick), 'exile', { by: me, quiet: true });
+    const self = game.objects.get(ctx.source);
+    if (!obj || !self || self.zone !== 'battlefield') return `exiled ${game.cardName(obj || {})}`;
+    const own = (scriptByName(game.card(self.card)?.name, game.card(self.card))?.triggers || []).filter((t) => t.keep);
+    return becomeCopy(game, self, obj, { triggers: own }, me);
+  },
+  // Arcane Artisan: "Target player draws a card, then exiles a card from their hand. If a creature card is exiled this way, that player
+  // creates a token that's a copy of that card." { artisan: true } (the tokens are marked as made with it)
+  artisan(game, ctx) {
+    const pid = (ctx.targets || [])[0];
+    if (!pid || !game.playerById(pid)) return null;
+    const st = stOf(game, ctx);
+    if (!st.arDrew) { EFFECTS.draw(game, { ...ctx, controller: pid }, 1, { to: 'you' }); st.arDrew = true; }
+    const hand = zoneList(game, 'hand', pid);
+    if (!hand.length) { delete st.arDrew; return `${game.playerName(pid)} has no card to exile`; }
+    if (!ctx.answer) return wait(pid, `${ctx.name}: exile a card from your hand`, hand.map((u) => opt(game, u)), 1, 1);
+    delete st.arDrew;
+    const u = hand.includes(picks(ctx)[0]) ? picks(ctx)[0] : hand[0], name = game.cardName(game.objects.get(u));
+    const creature = isCreatureCard(game, game.objects.get(u));
+    const { obj } = moveObject(game, game.objects.get(u), 'exile', { by: pid, quiet: true });
+    if (!creature || !obj) return `${game.playerName(pid)} exiled ${name}`;
+    const made = EFFECTS.copyToken(game, { ...ctx, targets: [obj.uid] }, 1, { to: 'target', fromExile: true, forPid: pid, mark: true });
+    return [`${game.playerName(pid)} exiled ${name}`, made].filter(Boolean).join('; ');
+  },
+  // Arcane Artisan: "When this creature leaves the battlefield, exile all tokens created with it at the beginning of the next end step."
+  // { exileMadeTokensAtEnd: true } (read from what it was)
+  exileMadeTokensAtEnd(game, ctx) {
+    const was = ctx.event?.snap || game.objects.get(ctx.source);
+    const toks = (was?.madeTokens || []).filter((u) => game.objects.get(u)?.zone === 'battlefield');
+    for (const u of toks) (game.delayed ||= []).push({ step: 'end', afterTurn: -1, controller: ctx.controller, card: null, do: [{ exileUid: u }], text: `${ctx.name}: exile the tokens created with it` });
+    return toks.length ? `${toks.length} token${toks.length === 1 ? '' : 's'} will be exiled at the beginning of the next end step` : null;
+  },
+  // Mirror Match: "For each creature attacking you or a planeswalker you control, create a token that's a copy of that creature and
+  // that's blocking that creature. Exile those tokens at end of combat." { mirrorMatch: true }
+  mirrorMatch(game, ctx) {
+    const me = ctx.controller;
+    const attackers = game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => o.attacking && (o.attacking === me || (o.attackPerm && game.objects.get(o.attackPerm)?.controller === me) || game.objects.get(o.attacking)?.controller === me));
+    const out = [];
+    for (const at of attackers) {
+      const before = new Set(game.zones.battlefield);
+      EFFECTS.copyToken(game, { ...ctx, targets: [at.uid] }, 1, { to: 'target' });
+      for (const u of game.zones.battlefield.filter((x) => !before.has(x))) {
+        const t = game.objects.get(u);
+        t.blocking = at.uid; at.blocked = true;
+        (game.delayed ||= []).push({ step: 'endCombat', afterTurn: -1, controller: me, card: null, do: [{ exileUid: u }], text: `${ctx.name}: exile the token` });
+      }
+      out.push(characteristics(game, at).name);
+    }
+    return out.length ? `copies block ${out.join(', ')}` : 'no creature is attacking you';
   },
   // Magus of the Abyss: "At the beginning of each player's upkeep, destroy target nonartifact creature that player controls of
   // their choice. It can't be regenerated." The player whose upkeep it is picks. { magusAbyss: true }

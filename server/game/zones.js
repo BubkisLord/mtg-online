@@ -343,7 +343,7 @@ function cloneOnEntry(game, o, enter, x) {
   const src = game.objects.get(pick);
   const base = copyBase(src);
   const srcName = characteristics(game, src).name;
-  o.copied = { ...base, front: [...(base.front || []), ...(spec.front || [])], sub: [...(base.sub || []), ...(spec.sub || [])], notLegendary: base.notLegendary || !!spec.notLegendary, ...(spec.name && { name: spec.name }) };
+  o.copied = { ...base, front: [...(base.front || []), ...(spec.front || [])], sub: [...(base.sub || []), ...(spec.sub || [])], notLegendary: base.notLegendary || !!spec.notLegendary, ...(spec.name && { name: spec.name }), ...(spec.vehicle && { vehicle: spec.vehicle }) };
   const isA = (t) => new RegExp(`\\b${t}\\b`).test(characteristics(game, o).type);
   const kw = (spec.keywords || []).filter((k) => !k.if || isA(k.if)).map((k) => k.word);
   if (kw.length) o.copied.keywords = [...(o.copied.keywords || []), ...kw];
@@ -362,7 +362,8 @@ const copyBase = (src) => (copyOf(src) ? structuredClone(copyOf(src)) : { card: 
 export function becomeCopy(game, o, src, spec = {}, pid = o.controller) {
   const base = copyBase(src);
   const copy = { ...base, front: [...(base.front || []), ...(spec.front || [])], notLegendary: base.notLegendary || !!spec.notLegendary,
-    ...(spec.keywords?.length && { keywords: [...(base.keywords || []), ...spec.keywords] }), ...(spec.pt && { pt: spec.pt }), ...(spec.name && { name: spec.name }) };
+    ...(spec.keywords?.length && { keywords: [...(base.keywords || []), ...spec.keywords] }), ...(spec.pt && { pt: spec.pt }), ...(spec.name && { name: spec.name }),
+    ...(spec.triggers?.length && { extraTriggers: structuredClone(spec.triggers) }) }; // "except it has this ability" (Sunfrill Imitator, Shadow Kin)
   const srcName = src.zone === 'battlefield' ? characteristics(game, src).name : game.cardName(src);
   if (spec.until === 'eot') o.temp.copied = copy;
   else if (spec.until === 'yourTurn') (o.untilTurn ||= []).push({ pid, copied: copy });

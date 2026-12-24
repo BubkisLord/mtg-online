@@ -110,6 +110,8 @@ function copiedFace(game, o) {
   if (c.notLegendary) type = type.replace(/\bLegendary\s+/, '');
   for (const t of [...(c.front || [])].reverse()) if (!new RegExp(`\\b${t}\\b`).test(type)) type = `${t} ${type}`;
   for (const t of c.sub || []) if (!new RegExp(`\\b${t}\\b`).test(type)) type = type.includes('—') ? `${type} ${t}` : `${type} — ${t}`;
+  // "except it's a Vehicle artifact with crew 3 and it loses all other card types" (Imposter Mech)
+  if (c.vehicle) return { ...f, name: c.name || f.name, type: `${/\bLegendary\b/.test(type) ? 'Legendary ' : ''}Artifact — Vehicle`, text: `${f.text || ''}\nCrew ${c.vehicle}`, keywords: [...f.keywords.filter((k) => !/^crew$/i.test(k)), 'Crew'], ...(c.pt && { pt: c.pt }) };
   return { ...f, name: c.name || f.name, type, keywords: [...f.keywords, ...(c.keywords || [])], ...(c.pt && { pt: c.pt }) };
 }
 

@@ -1653,7 +1653,7 @@ export function activatedLine(line, name) {
 // enters with X additional +1/+1 counters on it", "it isn't legendary", "his name is …"); null when
 // any part isn't understood.
 const CLONE_WHAT = {
-  'any creature on the battlefield': 'creature', 'any artifact or creature on the battlefield': 'artifact|creature',
+  'any creature on the battlefield': 'creature', 'a creature an opponent controls': 'creature.notYou', 'any artifact or creature on the battlefield': 'artifact|creature',
   'a creature you control': 'creature.you', 'a creature or planeswalker you control': 'creature|planeswalker.you',
   'a permanent you control': 'permanent.you', 'any artifact on the battlefield': 'artifact', 'any enchantment on the battlefield': 'enchantment',
   'any Equipment on the battlefield': 'artifact.Equipment', // Masterwork of Ingenuity
@@ -1670,6 +1670,7 @@ function yardCastSpec(w) {
   return null;
 }
 function cloneOf(what, except) {
+  if (what === 'any creature card in a graveyard' && !except) return { filter: 'card.creature', graveyards: true }; // Body Double
   let filter = CLONE_WHAT[what];
   const pw = /^a creature you control with power (\d+) or greater$/.exec(what);
   if (pw) filter = `creature.you.power${pw[1]}`;
@@ -1681,6 +1682,7 @@ function cloneOf(what, except) {
   for (let guard = 0; rest && guard < 8; guard++) {
     const ok = take(/^(?:it|he|she) (?:is|isn't|'s|’s) (?:not )?legendary(?=,|$| and)/, () => { c.notLegendary = true; })
       || take(/^it isn't legendary/, () => { c.notLegendary = true; })
+      || take(/^it's a Vehicle artifact with crew (\d+) and it loses all other card types/, (mm) => { c.vehicle = Number(mm[1]); }) // Imposter Mech
       || take(/^(?:it's|it is) an? (artifact|enchantment) in addition to its other types/, (mm) => { c.front = [...(c.front || []), mm[1][0].toUpperCase() + mm[1].slice(1)]; })
       || take(/^(?:it's|it is) legendary and snow in addition to its other types/, () => { c.front = [...(c.front || []), 'Legendary', 'Snow']; })
       || take(/^(?:it's|it is) an? ([A-Z][a-z]+) in addition to its other types/, (mm) => { c.sub = [...(c.sub || []), mm[1]]; })
@@ -2108,6 +2110,8 @@ function draftScriptX(card) {
     if (/^Ravenous$/.test(stripReminder(raw).trim())) { (script.entersWith ||= {})['+1/+1'] = 'X'; (script.triggers ||= []).push({ on: 'etb', if: { xAtLeast: 5 }, text: 'Ravenous: draw a card when it enters if X is 5 or more.', do: [{ draw: 1 }] }); did = true; continue; }
     // "Cast this spell only during the declare attackers step and only if you've been attacked this step."
     if (spell && /^Cast (?:~|this spell) only during the declare attackers step and only if you've been attacked this step\.$/.test(line)) { script.castWhenAttacked = true; did = true; continue; }
+    // "Cast this spell only during the declare blockers step." (Mirror Match), "Cast this spell only during combat." (Cauldron Dance)
+    if (spell && (m = /^Cast (?:~|this spell) only during (the declare blockers step|the declare attackers step|combat)\.$/.exec(line))) { script.castDuring = { 'the declare blockers step': ['blockers'], 'the declare attackers step': ['attackers'], combat: ['beginCombat', 'attackers', 'blockers', 'damage', 'endCombat'] }[m[1]]; did = true; continue; }
     // the Duskmourn Enduring creatures: back as an enchantment that isn't a creature
     if (!spell && /^When ~ dies, if it was a creature, return it to the battlefield under its owner's control\. It's an enchantment\.$/.test(stripReminder(raw).trim().split(name).join('~'))) { (script.triggers ||= []).push({ on: 'dies', text: raw, do: [{ returnAsEnchantment: true }] }); did = true; continue; }
     // "{T}, Sacrifice this artifact: Add three mana of any one color." (Black Lotus)

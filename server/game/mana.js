@@ -153,6 +153,7 @@ export function timingProblem(game, pid, card, f) {
   // "Cast this spell only during the declare attackers step and only if you've been attacked this step."
   // (blocks still to be chosen: that prompt is the defender's window after attacks)
   if (card && f && scriptByName(card.name, card)?.castWhenAttacked && !(['attackers', 'blockers'].includes(game.turn?.step) && game.combat?.declared && game.combat.defenders.includes(pid) && !game.combat.blocksDone.includes(pid))) return "once you've been attacked, in the declare attackers step";
+  { const cd = card && f && scriptByName(card.name, card)?.castDuring; if (cd && !cd.includes(game.turn?.step)) return cd.length === 1 ? `only during the ${{ blockers: 'declare blockers', attackers: 'declare attackers' }[cd[0]] || cd[0]} step` : 'only during combat'; } // Mirror Match, Cauldron Dance
   // "Each opponent can cast spells only any time they could cast a sorcery." (Teferi, Time Raveler)
   // "Your opponents can't cast noncreature spells." (Narset Transcendent's emblem: { opponentsNoNoncreature })
   if (card && f && !/\bCreature\b/.test(f.type || '') && allStatics(game).some((s) => s.opponentsNoNoncreature && s.controller !== pid)) return "only once no opponent's emblem stops noncreature spells";
