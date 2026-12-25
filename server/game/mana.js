@@ -163,9 +163,9 @@ export function timingProblem(game, pid, card, f) {
   if (!hush && (!card || !f || /\bInstant\b/.test(f.type) || hasFlash(card))) return null;
   if (!card || !f) return null;
   // Progenitor's Icon: the next spell of a type this turn (triggers.js uses it up when it's cast)
-  if (!hush && (game.turn?.flashNext?.[pid] || []).some((t) => new RegExp(`\\b${t}\\b`).test(f.type || '') || ((card.keywords || []).some((k) => /^changeling$/i.test(k)) && /\bCreature\b/.test(f.type || '')))) return null;
+  if (!hush && (game.turn?.flashNext?.[pid] || []).some((t) => t === '*' || new RegExp(`\\b${t}\\b`).test(f.type || '') || ((card.keywords || []).some((k) => /^changeling$/i.test(k)) && /\bCreature\b/.test(f.type || '')))) return null;
   // "you may cast creature spells as though they had flash" (a static or emblem's `flashFor: 'Creature'`)
-  if (!hush && allStatics(game).some((s) => s.flashFor && s.controller === pid && !(s.firstEachTurn && game.turn?.creatureCast?.[pid]) && new RegExp(`\\b${s.flashFor}\\b`).test(f.type || '') && !(s.flashColorless && (f.colors || card.colors || []).length))) return null;
+  if (!hush && allStatics(game).some((s) => s.flashFor && (s.controller === pid || s.flashAnyPlayer) && !(s.firstEachTurn && game.turn?.creatureCast?.[pid]) && new RegExp(`\\b${s.flashFor}\\b`).test(f.type || '') && !(s.flashColorless && (f.colors || card.colors || []).length))) return null;
   const t = game.turn;
   if (t?.active !== pid) return 'only on your own turn';
   if (t.step !== 'main1' && t.step !== 'main2') return 'only in one of your main phases';

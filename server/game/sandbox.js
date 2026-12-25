@@ -1,6 +1,7 @@
 // The sandbox tools: every manual action a player can take at the table (docs/table-spec.md).
 // Trust is high (three friends), so anyone may handle anything in view; the server only enforces
 // what keeps hidden information hidden and the turn order honest. Every action is logged.
+import { scriptByName } from '../cards/registry.js';
 import { notePlay } from './tally.js';
 import { resolveTop } from './stack.js';
 import { GameError } from './errors.js';
@@ -230,7 +231,7 @@ export const SANDBOX = {
       || ((o.zone === 'hand' || o.zone === 'command') && o.playableBy?.fromHand && o.playableBy.pid === p.id && o.playableBy.turn === game.turn?.number) // Rishkar's Expertise
       || freeYard; // Goblin Dark-Dwellers: free from a graveyard
     const madnessCast = o.zone === 'exile' && o.madness != null && o.madness === game.turn?.number && o.owner === p.id && !rebound; // cast for its madness cost, at any time
-    const late = rebound && o.playableBy?.plotted ? sorceryProblem(game, p.id) : (rebound && !(o.zone === 'exile' && o.playableBy?.timed)) || madnessCast || (a.alt === 'miracle' && o.miracle === game.turn?.number) || o.playableBy?.flash && playableFromExile(game, o, p.id) ? null : timingProblem(game, p.id, card, f);
+    const late = rebound && o.playableBy?.plotted ? sorceryProblem(game, p.id) : (rebound && !(o.zone === 'exile' && o.playableBy?.timed)) || madnessCast || (a.alt === 'miracle' && o.miracle === game.turn?.number) || o.playableBy?.flash && playableFromExile(game, o, p.id) || (scriptByName(card?.name, card)?.flashIfTargetsCommander && (Array.isArray(a.targets) ? a.targets : []).some((t) => game.objects.get(t)?.isCommander && game.objects.get(t)?.zone === 'battlefield')) ? null : timingProblem(game, p.id, card, f); // Timely Ward
     // "You may cast this spell as though it had flash if you pay {2} more to cast it." (Rout): { flashCost: '{2}' }
     const flashExtra = late && !a.anyway && to === 'stack' ? scriptFor(game, o, face)?.flashCost || null : null;
     if (late && !a.anyway && !flashExtra) throw new GameError(`${name} can be cast ${late}`);
@@ -565,6 +566,7 @@ export const SANDBOX = {
     if (obj && to === 'stack' && from === 'exile') notePlayedFromExile(game, p.id, obj, o);
     if (obj && to === 'stack' && !faceDownCast && scriptFor(game, obj)?.dragonReveal) askReveal(game, p, obj);
     if (obj && to === 'stack') {
+      { const lich = game.objects.get(game.turn?.lich?.[o.uid]); if (lich?.zone === 'battlefield') lich.temp = { ...lich.temp, borrowCards: [...(lich.temp?.borrowCards || []), o.card] }; } // Havengul Lich: that card's activated abilities until end of turn
       record(game, { type: 'cast', uid: obj.uid, pid: p.id, from, noncreature: obj.bestowed || !/\bCreature\b/.test(f?.type || ''), paidBy: spentFrom, commanderType: sharesCommanderType(game, p.id, f?.type) });
       for (const t of targets || []) if (game.objects.get(t)?.zone === 'battlefield') record(game, { type: 'targeted', uid: t, by: p.id, spell: obj.uid });
       noteCrime(game, p.id, [...(targets || []), ...(obj.modeTargets || []).flat().filter(Boolean)]); // committing a crime

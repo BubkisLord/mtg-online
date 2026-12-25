@@ -1217,6 +1217,52 @@ export function laneCEffects() { return {
     }
     return out.length ? `copies block ${out.join(', ')}` : 'no creature is attacking you';
   },
+  // ---- casting from other zones, and flash (system 6) ----
+  // Havengul Lich: "You may cast target creature card in a graveyard this turn. When you cast it this turn, this creature gains all
+  // activated abilities of that card until end of turn." (triggers.js reads game.turn.lich on cast) { lichCast: true }
+  lichCast(game, ctx) {
+    const o = game.objects.get(ctx.targets?.[0]);
+    if (o?.zone !== 'graveyard' || !game.turn) return null;
+    o.playableBy = { pid: ctx.controller, turn: game.turn.number, fromGraveyard: true, paid: true };
+    ((game.turn.lich ||= {})[o.uid] = ctx.source);
+    return `${game.playerName(ctx.controller)} may cast ${game.cardName(o)} this turn`;
+  },
+  // Extract Brain: "Target opponent chooses X cards from their hand. Look at those cards. You may cast a spell from among them without
+  // paying its mana cost." { extractBrain: true }
+  extractBrain(game, ctx) {
+    const me = ctx.controller, opp = ctx.targets?.[0], st = stOf(game, ctx);
+    const x = game.objects.get(ctx.stackUid)?.x ?? 0;
+    const hand = opp ? zoneList(game, 'hand', opp) : [];
+    if (!hand.length || x <= 0) return 'no cards were chosen';
+    if (!st.shown) {
+      if (hand.length > x && !ctx.answer) return wait(opp, `${ctx.name}: choose ${x} card${x === 1 ? '' : 's'} from your hand for ${game.playerName(me)} to look at`, hand.map((u) => opt(game, u)), x, x);
+      st.shown = hand.length > x ? picks(ctx).filter((u) => hand.includes(u)).slice(0, x) : [...hand];
+      ctx.answer = null;
+      for (const u of st.shown) { const o = game.objects.get(u); o.revealedTo = [...new Set([...(o.revealedTo || []), me])]; }
+      const spells = st.shown.filter((u) => !/\bLand\b/.test(String(game.card(game.objects.get(u).card)?.type || '')));
+      if (!spells.length) return `${game.playerName(me)} looked at ${st.shown.length} cards: no spell among them`;
+      return wait(me, `${ctx.name}: cast one of these without paying its mana cost? (${st.shown.map((u) => game.cardName(game.objects.get(u))).join(', ')})`, [...spells.map((u) => opt(game, u)), { value: 'none', label: 'Cast none' }], 1, 1);
+    }
+    const u = picks(ctx).find((v) => st.shown.includes(v) && game.objects.get(v)?.zone === 'hand');
+    if (!u) return 'cast nothing';
+    const { obj } = moveObject(game, game.objects.get(u), 'exile', { by: null, quiet: true });
+    if (!obj) return null;
+    return EFFECTS.castFromHandFree(game, ctx, { zones: ['exile'], only: [obj.uid], anyOwner: true, orHand: obj.uid, prompt: `cast ${game.cardName(obj)} without paying its mana cost?` });
+  },
+  // Magus of the Mind: "Shuffle your library, then exile the top X cards, where X is one plus the number of spells cast this turn.
+  // Until end of turn, you may play lands and cast spells from among cards exiled this way without paying their mana costs." { magusMind: true }
+  magusMind(game, ctx) {
+    const me = ctx.controller;
+    const x = 1 + Object.values(game.turn?.spellsCast || {}).reduce((n, k) => n + k, 0);
+    const lib = zoneList(game, 'library', me);
+    lib.splice(0, lib.length, ...shuffle([...lib]));
+    const names = [];
+    for (const u of lib.slice(0, x)) {
+      const { obj } = moveObject(game, game.objects.get(u), 'exile', { by: null, quiet: true });
+      if (obj) { obj.playableBy = { pid: me, turn: turnNo(game), free: true }; names.push(game.cardName(obj)); }
+    }
+    return names.length ? `exiled ${names.join(', ')}: playable free this turn` : 'exiled nothing';
+  },
   // ---- Auras and Equipment (system 5) ----
   // Sword of the Squeak: "you may attach this Equipment to that creature" (the creature that entered) { attachToEvent: true }
   attachToEvent(game, ctx) {
@@ -1331,11 +1377,11 @@ export function laneCEffects() { return {
   },
   // ---- creature types (system 3) ----
   // Progenitor's Icon: "{T}: The next spell of the chosen type you cast this turn can be cast as though it had flash." { flashNextType: true }
-  flashNextType(game, ctx) {
-    const t = game.objects.get(ctx.source)?.chosenType;
+  flashNextType(game, ctx, v) {
+    const t = v === 'any' ? '*' : game.objects.get(ctx.source)?.chosenType; // 'any': "The next spell you cast this turn" (Ride the Avalanche)
     if (!t || !game.turn) return 'no type was chosen';
     ((game.turn.flashNext ||= {})[ctx.controller] ||= []).push(t);
-    return `the next ${t} spell this turn can be cast as though it had flash`;
+    return `the next ${t === '*' ? '' : `${t} `}spell this turn can be cast as though it had flash`;
   },
   // Descendants' Path: "reveal the top card of your library. If it's a creature card that shares a creature type with a creature you
   // control, you may cast it without paying its mana cost. If you don't cast it, put it on the bottom of your library." { pathReveal: true }

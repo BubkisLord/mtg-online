@@ -1133,7 +1133,8 @@ export const EFFECTS = {
   addCounter(game, ctx, v, eff) {
     const spec = typeof v === 'object' ? v : { n: v };
     const kind = normCounterKind(spec.kind || '+1/+1');
-    const n = spec.morbid != null && game.turn?.creatureDied ? spec.morbid : spec.n;
+    const n0 = spec.morbid != null && game.turn?.creatureDied ? spec.morbid : spec.n;
+    const n = n0 && typeof n0 === 'object' ? withAmounts(game, n0, ctx) : n0; // { forEach }: "where X is the mana value of that spell" (Ride the Avalanche)
     const out = [];
     for (const t of who(game, ctx, eff.to)) {
       const o = objOf(game, t);

@@ -202,6 +202,23 @@ export const LANEC_SCRIPTS = {
   'Shadow Kin': { status: 'full', triggers: [{ on: 'yourUpkeep', keep: true, text: 'At the beginning of your upkeep, each player mills three cards. You may exile a creature card from among the cards milled this way. If you do, this creature becomes a copy of that card, except it has this ability.', do: [{ shadowKin: 3 }] }] },
   'Arcane Artisan': { status: 'full', activated: [{ cost: '{2}{U}, {T}', target: 'player', text: "{2}{U}, {T}: Target player draws a card, then exiles a card from their hand. If a creature card is exiled this way, that player creates a token that's a copy of that card.", do: [{ artisan: true }] }],
     triggers: [{ on: 'leaves', text: 'When this creature leaves the battlefield, exile all tokens created with it at the beginning of the next end step.', do: [{ exileMadeTokensAtEnd: true }] }] },
+  // ---- casting from other zones, and flash (system 6) ----
+  'Emry, Lurker of the Loch': { status: 'full', triggers: [{ on: 'etb', text: 'When Emry enters, mill four cards.', do: [{ mill: 4 }] }],
+    activated: [{ cost: '{T}', target: 'card.artifact.yourGraveyard', text: '{T}: Choose target artifact card in your graveyard. You may cast that card this turn.', do: [{ castFromYard: true }] }] },
+  'Havengul Lich': { status: 'full', activated: [{ cost: '{1}', target: 'card.creature', text: '{1}: You may cast target creature card in a graveyard this turn. When you cast it this turn, this creature gains all activated abilities of that card until end of turn.', do: [{ lichCast: true }] }] },
+  'Extract Brain': { status: 'full', spell: [{ target: 'opponent', text: 'Target opponent chooses X cards from their hand. Look at those cards. You may cast a spell from among them without paying its mana cost.', do: [{ extractBrain: true }] }] },
+  'Magus of the Mind': { status: 'full', activated: [{ cost: '{U}, {T}, Sacrifice this creature', text: '{U}, {T}, Sacrifice this creature: Shuffle your library, then exile the top X cards, where X is one plus the number of spells cast this turn. Until end of turn, you may play lands and cast spells from among cards exiled this way without paying their mana costs.', do: [{ magusMind: true }] }] },
+  'Quick Sliver': { status: 'full', static: [{ flashFor: 'Sliver', flashAnyPlayer: true }] },
+  'Ride the Avalanche': { status: 'full', spell: [{ do: [{ flashNextType: 'any' }, { emblemThisTurn: { text: 'When you next cast a spell this turn, put X +1/+1 counters on up to one target creature, where X is the mana value of that spell.', triggers: [{ on: 'youCastSpell', oncePerTurn: true, target: 'creature', upTo: 1, text: 'Put X +1/+1 counters on up to one target creature, where X is the mana value of that spell.', do: [{ addCounter: { n: { forEach: 'eventMv', times: 1 } }, to: 'target' }], spell: ['spell'] }] } }] }] },
+  'Timely Ward': { status: 'full', aura: 'creature', flashIfTargetsCommander: true, static: [{ grant: ['indestructible'], filter: 'creature.enchanted' }] },
+  "Fortune Teller's Talent": { status: 'full', static: [
+    { seeTop: true },
+    { castFromTop: {}, if: [{ level: 2 }, { ability: { castAtLeast: 1 } }] },
+    { playLandsFrom: 'libraryTop', if: [{ level: 2 }, { ability: { castAtLeast: 1 } }] },
+    { costLess: 2, notFromHand: true, if: { level: 3 } }],
+    activated: [
+      { cost: '{3}{U}', speed: 'sorcery', activeIf: { levelIs: 1 }, activeIfText: 'it is already level 2 or higher', text: '{3}{U}: Level 2', do: [{ levelUp: 2 }] },
+      { cost: '{2}{U}', speed: 'sorcery', activeIf: { levelIs: 2 }, activeIfText: 'it needs to be level 2', text: '{2}{U}: Level 3', do: [{ levelUp: 3 }] }] },
   // ---- Auras and Equipment (system 5) ----
   'Daybreak Coronet': { status: 'full', aura: 'creature.isEnchantedOther', static: [{ anthem: [3, 3], filter: 'creature.enchanted' }, { grant: ['first strike', 'vigilance', 'lifelink'], filter: 'creature.enchanted' }] },
   'Noble Quarry': { status: 'full', lure: true, lureEnchanted: true, static: [{ anthem: [1, 1], filter: 'creature.enchanted' }] },

@@ -38,7 +38,7 @@ export function borrowedActivated(game, o) {
   const out = [];
   const spec = scriptOf(game, o)?.borrowActivated;
   if (spec) for (const x of sourcesFor(game, o, spec)) for (const def of printedActivated(game, x)) out.push(tagged(game, x, def, spec));
-  if (o.temp?.borrowFrom) for (const u of o.temp.borrowFrom) { const x = game.objects.get(u); if (x) for (const def of printedActivated(game, x)) out.push(tagged(game, x, def, {})); } // Havengul Lich
+  for (const card of o.temp?.borrowCards || []) { const x = { uid: `borrowed-${card}`, card, face: 0, zone: 'exile', owner: o.owner, controller: o.controller }; for (const def of printedActivated(game, x)) out.push(tagged(game, x, def, {})); } // Havengul Lich
   for (const u of game.zones.battlefield) {
     const b = game.objects.get(u);
     const g = b && scriptOf(game, b)?.grantBorrowed;
