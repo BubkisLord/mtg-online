@@ -1217,6 +1217,86 @@ export function laneCEffects() { return {
     }
     return out.length ? `copies block ${out.join(', ')}` : 'no creature is attacking you';
   },
+  // ---- batch 7 ----
+  // Graft: move a +1/+1 counter from this permanent onto the creature that entered { graftMove: true }
+  graftMove(game, ctx) {
+    const src = game.objects.get(ctx.source), to = game.objects.get(ctx.event?.newUid ?? ctx.event?.uid);
+    if (src?.zone !== 'battlefield' || to?.zone !== 'battlefield' || !(src.counters?.['+1/+1'] > 0)) return null;
+    src.counters['+1/+1'] -= 1; if (!src.counters['+1/+1']) delete src.counters['+1/+1'];
+    putCounters(game, to, '+1/+1', 1, ctx.controller);
+    return `moved a +1/+1 counter onto ${game.cardName(to)}`;
+  },
+  // Regal Sliver's granted ability: "Slivers you control get +1/+1 until end of turn if you're the monarch. Otherwise, you become the
+  // monarch." { regalSliver: true }
+  regalSliver(game, ctx) {
+    if (game.monarch === ctx.controller) {
+      const slivers = game.zones.battlefield.filter((u) => { const o = game.objects.get(u); return o.controller === ctx.controller && matches(game, 'creature.you.Sliver', o, { controller: ctx.controller }); });
+      return EFFECTS.pump(game, { ...ctx, targets: slivers }, [1, 1], { to: 'target' }) || 'Slivers get +1/+1';
+    }
+    return EFFECTS.monarch(game, ctx, true, {});
+  },
+  // Culling Ritual: "Destroy each nonland permanent with mana value 2 or less. Add {B} or {G} for each permanent destroyed this way."
+  // { cullingRitual: true }
+  cullingRitual(game, ctx) {
+    const st = stOf(game, ctx);
+    if (st.n == null) {
+      const hit = game.zones.battlefield.filter((u) => { const o = game.objects.get(u); return !/\bLand\b/.test(characteristics(game, o).type) && manaValueOf(game, o) <= 2; });
+      EFFECTS.destroy(game, { ...ctx, targets: hit }, true, { to: 'target' });
+      st.n = hit.filter((u) => game.objects.get(u)?.zone !== 'battlefield').length;
+      if (!st.n) return 'nothing was destroyed';
+    }
+    return EFFECTS.addManaCombo(game, ctx, { n: st.n, among: 'BG' });
+  },
+  // Comet Storm: "Choose any target, then choose another target for each time this spell was kicked. Comet Storm deals X damage to each
+  // of them." (targets: one plus the kicks; the damage is X) { cometStorm: true }
+  cometStorm(game, ctx) {
+    const st = game.objects.get(ctx.stackUid), x = st?.x ?? 0, n = 1 + (st?.kicked || 0);
+    const ts = (ctx.targets || []).slice(0, n);
+    return EFFECTS.damage(game, { ...ctx, targets: ts }, x, { to: 'target' });
+  },
+  // Ezuri's Predation: "For each creature your opponents control, create a 4/4 green Phyrexian Beast creature token. Each of those
+  // tokens fights a different one of those creatures." { ezuriPredation: true }
+  ezuriPredation(game, ctx) {
+    const me = ctx.controller;
+    const theirs = game.zones.battlefield.filter((u) => { const o = game.objects.get(u); return o.controller !== me && characteristics(game, o).creature; });
+    const out = [];
+    for (const u of theirs) {
+      const before = new Set(game.zones.battlefield);
+      EFFECTS.createToken(game, ctx, { name: 'Phyrexian Beast', pt: [4, 4], colors: ['G'], types: 'Token Creature — Phyrexian Beast', keywords: [], text: '' }, {});
+      const made = game.zones.battlefield.find((x) => !before.has(x) && game.cardName(game.objects.get(x)).startsWith('Phyrexian Beast'));
+      if (made && game.objects.get(u)?.zone === 'battlefield') out.push(EFFECTS.fight(game, { ...ctx, targets: [made, u] }, 'targets') || '');
+    }
+    return `${theirs.length} Phyrexian Beasts${out.length ? `; ${out.filter(Boolean).join(', ')}` : ''}`;
+  },
+  // Cauldron Dance: "Return target creature card from your graveyard to the battlefield. That creature gains haste. Return it to your
+  // hand at the beginning of the next end step. You may put a creature card from your hand onto the battlefield. That creature gains
+  // haste. Its controller sacrifices it at the beginning of the next end step." { cauldronDance: true }
+  cauldronDance(game, ctx) {
+    const me = ctx.controller, st = stOf(game, ctx), out = [];
+    const haste = (o) => { o.temp = { ...o.temp, keywords: [...(o.temp?.keywords || []), 'haste'] }; };
+    if (!st.back) {
+      st.back = true;
+      const t = game.objects.get(ctx.targets?.[0]);
+      if (t?.zone === 'graveyard') {
+        const { obj } = moveObject(game, t, 'battlefield', { by: me, controller: me });
+        if (obj) { haste(obj); (game.delayed ||= []).push({ step: 'end', afterTurn: -1, controller: me, card: null, do: [{ toHandUid: obj.uid }], text: `${ctx.name}: return it to your hand` }); out.push(`${game.cardName(obj)} returned`); }
+      }
+      const hand = zoneList(game, 'hand', me).filter((u) => /\bCreature\b/.test(String(game.card(game.objects.get(u).card)?.type || '')));
+      if (hand.length) return wait(me, `${ctx.name}: put a creature card from your hand onto the battlefield? (It is sacrificed at the next end step.)`, hand.map((u) => opt(game, u)), 0, 1);
+    }
+    const u = picks(ctx).find((v) => game.objects.get(v)?.zone === 'hand');
+    if (u) {
+      const { obj } = moveObject(game, game.objects.get(u), 'battlefield', { by: me, controller: me });
+      if (obj) { haste(obj); (game.delayed ||= []).push({ step: 'end', afterTurn: -1, controller: me, card: null, do: [{ sacrificeUid: obj.uid }], text: `${ctx.name}: sacrifice it` }); out.push(`${game.cardName(obj)} entered`); }
+    }
+    return out.join('; ') || 'nothing happened';
+  },
+  toHandUid(game, ctx, uid) {
+    const o = game.objects.get(uid);
+    if (o?.zone !== 'battlefield') return null;
+    moveObject(game, o, 'hand', { by: null });
+    return `${game.cardName(o)} returned to its owner's hand`;
+  },
   // ---- casting from other zones, and flash (system 6) ----
   // Havengul Lich: "You may cast target creature card in a graveyard this turn. When you cast it this turn, this creature gains all
   // activated abilities of that card until end of turn." (triggers.js reads game.turn.lich on cast) { lichCast: true }
@@ -1471,8 +1551,9 @@ export function laneCEffects() { return {
     const ids = [...new Set([ctx.source, src?.fellFrom, ctx.event?.oldUid, ctx.event?.uid].filter(Boolean))]; // a leaves-the-battlefield trigger: its old uid
     for (const x of ids.flatMap((u) => exiledWithSource(game, u))) {
       const name = game.cardName(x);
-      if (!/\b(Artifact|Creature|Enchantment|Land|Planeswalker|Battle)\b/.test(String(game.card(x.card)?.type || ''))) continue;
-      moveObject(game, x, 'battlefield', { by: ctx.controller, controller: under === 'you' ? ctx.controller : x.owner });
+      if (under !== 'hand' && !/\b(Artifact|Creature|Enchantment|Land|Planeswalker|Battle)\b/.test(String(game.card(x.card)?.type || ''))) continue;
+      if (under === 'hand') moveObject(game, x, 'hand', { by: ctx.controller }); // "return the exiled cards to their owners' hands" (Angel of Serenity)
+      else moveObject(game, x, 'battlefield', { by: ctx.controller, controller: under === 'you' ? ctx.controller : x.owner });
       out.push(name);
     }
     return out.length ? `returned ${out.join(', ')}` : 'no card is exiled with it';

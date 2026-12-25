@@ -2107,6 +2107,9 @@ function draftScriptX(card) {
     if ((m = /^You may cast (?:~|this spell) as though it had flash if you pay ((?:\{[^}]+\})+) more to cast it\.$/.exec(line))) { script.flashCost = m[1]; did = true; continue; } // Rout
     // Undaunted; Ravenous (X +1/+1 counters, and a card when X is 5 or more)
     if (/^Undaunted$/.test(stripReminder(raw).trim())) { script.costLess = 'perOpponent'; did = true; continue; }
+    // Graft N: "This permanent enters with N +1/+1 counters on it. Whenever another creature enters, you may move a +1/+1 counter from this
+    // permanent onto it." (Llanowar Reborn)
+    if ((m = /^Graft (\d+)$/.exec(stripReminder(raw).trim()))) { (script.entersWith ||= {})['+1/+1'] = Number(m[1]); (script.triggers ||= []).push({ on: 'etb', who: 'creature.other', may: true, if: { ability: { selfCountersAtLeast: { kind: '+1/+1', n: 1 } } }, text: 'Graft: you may move a +1/+1 counter from this permanent onto the creature that entered.', do: [{ graftMove: true }] }); did = true; continue; }
     if (/^Ravenous$/.test(stripReminder(raw).trim())) { (script.entersWith ||= {})['+1/+1'] = 'X'; (script.triggers ||= []).push({ on: 'etb', if: { xAtLeast: 5 }, text: 'Ravenous: draw a card when it enters if X is 5 or more.', do: [{ draw: 1 }] }); did = true; continue; }
     // "Cast this spell only during the declare attackers step and only if you've been attacked this step."
     if (spell && /^Cast (?:~|this spell) only during the declare attackers step and only if you've been attacked this step\.$/.test(line)) { script.castWhenAttacked = true; did = true; continue; }

@@ -52,6 +52,9 @@ export function legalTargets(game, src, part, controller = src.controller) {
   if (part.target2) return [...new Set([...legalTargets(game, src, slot(part, 0), controller), ...legalTargets(game, src, slot(part, 1), controller)])];
   const filter = part.kickedTarget && (src.kicked || src.kickedNow) ? part.kickedTarget : part.target; // "If this spell was kicked, exile target nonland permanent instead" (Tear Asunder)
   if (!filter) return [];
+  // alternatives of different kinds ("other target creatures from the battlefield and/or creature cards from graveyards", Angel of
+  // Serenity): each looked for where it lives
+  { const alts = String(filter).split(' or '); if (alts.length > 1 && new Set(alts.map((x) => x.split('.')[0] === 'card')).size > 1) return [...new Set(alts.flatMap((x) => legalTargets(game, src, { ...part, target: x, kickedTarget: undefined }, controller)))]; }
   const ctx = { source: src.sourceUid || src.ability?.source || src.uid, controller, event: src.event || src.ability?.event };
   const kind = String(filter).split('.')[0];
   const out = [];

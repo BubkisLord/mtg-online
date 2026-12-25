@@ -482,6 +482,7 @@ export function manaSources(game, pid) {
     // "a basic land", "a Mountain, Forest, or Plains" (Keeper of Progenitus)
     if (!abilities[0].sacrifice && abilities[0].tap !== false) for (const st of allStatics(game)) {
       if (!st.landManaExtra) continue;
+      if (st.whileMonarch && game.monarch !== pid) continue; // Regal Behemoth: "while you're the monarch"
       if (st.creatures ? !creature || (st.landCreature && !/\bLand\b/.test(type)) : !/\bLand\b/.test(type)) continue;
       if (st.landType && !st.landType.split('|').some((t) => (t === 'basic' ? /\bBasic\b/.test(type) : new RegExp(`\\b${t}\\b`).test(type)))) continue;
       if (st.onEnchanted ? game.objects.get(st.source)?.attachedTo !== uid : !st.allPlayers && st.controller !== pid) continue;

@@ -202,6 +202,19 @@ export const LANEC_SCRIPTS = {
   'Shadow Kin': { status: 'full', triggers: [{ on: 'yourUpkeep', keep: true, text: 'At the beginning of your upkeep, each player mills three cards. You may exile a creature card from among the cards milled this way. If you do, this creature becomes a copy of that card, except it has this ability.', do: [{ shadowKin: 3 }] }] },
   'Arcane Artisan': { status: 'full', activated: [{ cost: '{2}{U}, {T}', target: 'player', text: "{2}{U}, {T}: Target player draws a card, then exiles a card from their hand. If a creature card is exiled this way, that player creates a token that's a copy of that card.", do: [{ artisan: true }] }],
     triggers: [{ on: 'leaves', text: 'When this creature leaves the battlefield, exile all tokens created with it at the beginning of the next end step.', do: [{ exileMadeTokensAtEnd: true }] }] },
+  // ---- batch 7 ----
+  'Regal Behemoth': { status: 'full', static: [{ landManaExtra: 'any', whileMonarch: true }], triggers: [{ on: 'etb', text: 'When this creature enters, you become the monarch.', do: [{ monarch: true }] }] },
+  'Regal Sliver': { status: 'full', static: [{ grantTriggers: [{ on: 'etb', text: "When this creature enters, Slivers you control get +1/+1 until end of turn if you're the monarch. Otherwise, you become the monarch.", do: [{ regalSliver: true }] }], filter: 'creature.you.Sliver' }] },
+  'Vile Requiem': { status: 'full', triggers: [{ on: 'yourUpkeep', may: true, text: 'At the beginning of your upkeep, you may put a verse counter on this enchantment.', do: [{ addCounter: { n: 1, kind: 'verse' }, to: 'self' }] }],
+    activated: [{ cost: '{1}{B}, sacrifice', target: 'creature.nonblack', upTo: { forEach: 'selfCounters:verse', times: 1 }, text: "{1}{B}, Sacrifice this enchantment: Destroy up to X target nonblack creatures, where X is the number of verse counters on this enchantment. They can't be regenerated.", do: [{ destroy: true, noRegen: true }] }] },
+  'Night Soil': { status: 'full', activated: [{ cost: '{1}', exileGraveCost: { n: 2, filter: 'card.creature', anyGraveyard: true }, text: '{1}, Exile two creature cards from a single graveyard: Create a 1/1 green Saproling creature token.', do: [{ createToken: { name: 'Saproling', pt: [1, 1], colors: ['G'], types: 'Token Creature — Saproling', keywords: [], text: '' } }] }] },
+  'Culling Ritual': { status: 'full', spell: [{ do: [{ cullingRitual: true }] }] },
+  'Comet Storm': { status: 'full', spell: [{ target: 'any', upTo: 20, text: 'Choose any target, then choose another target for each time this spell was kicked. Comet Storm deals X damage to each of them.', do: [{ cometStorm: true }] }] },
+  "Ezuri's Predation": { status: 'full', spell: [{ do: [{ ezuriPredation: true }] }] },
+  'Angel of Serenity': { status: 'full', triggers: [
+    { on: 'etb', target: 'creature.other or card.creature', upTo: 3, may: true, text: 'When this creature enters, you may exile up to three other target creatures from the battlefield and/or creature cards from graveyards.', do: [{ exile: true }] },
+    { on: 'leaves', text: "When this creature leaves the battlefield, return the exiled cards to their owners' hands.", do: [{ returnExiledWith: 'hand' }] }] },
+  'Cauldron Dance': { status: 'full', castDuring: ['beginCombat', 'attackers', 'blockers', 'damage', 'endCombat'], spell: [{ target: 'card.creature.yourGraveyard', do: [{ cauldronDance: true }] }] },
   // ---- casting from other zones, and flash (system 6) ----
   'Emry, Lurker of the Loch': { status: 'full', triggers: [{ on: 'etb', text: 'When Emry enters, mill four cards.', do: [{ mill: 4 }] }],
     activated: [{ cost: '{T}', target: 'card.artifact.yourGraveyard', text: '{T}: Choose target artifact card in your graveyard. You may cast that card this turn.', do: [{ castFromYard: true }] }] },

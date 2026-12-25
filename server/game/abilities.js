@@ -37,6 +37,7 @@ export function abilityIf(game, c, ctx) {
   // "As long as this creature is enchanted by exactly two Auras" (Timber Paladin): [least, most]
   if (c.equippedIs) { const h = game.objects.get(game.objects.get(ctx.source)?.attachedTo); return !!h && h.zone === 'battlefield' && new RegExp(`\\b${c.equippedIs}\\b`).test(characteristics(game, h).type); } // Blade of the Bloodchief
   if (c.aurasOnSelf) { const n = (game.zones?.battlefield || []).filter((u) => { const x = game.objects.get(u); return x.attachedTo === ctx.source && /\bAura\b/.test(x.token?.types || game.card(x.card)?.type || ''); }).length; return n >= c.aurasOnSelf[0] && n <= c.aurasOnSelf[1]; }
+  if (c.selfCountersAtLeast) { const o = game.objects.get(ctx.source); return (o?.counters?.[c.selfCountersAtLeast.kind] || 0) >= c.selfCountersAtLeast.n; } // Graft
   if (c.exiledWithAtLeast != null) return exiledWithSource(game, ctx.source).length >= c.exiledWithAtLeast; // Colfenor's Urn (borrowed.js)
   if (c.selfFlag) { const o = game.objects.get(ctx.source); return !!o && o.zone === 'battlefield' && !!o[c.selfFlag]; } // an ability it gained (Ascendant Spirit: effects-lanec.js)
   if (c.selfIs) { const o = game.objects.get(ctx.source); return !!o && o.zone === 'battlefield' && matches(game, `permanent.${c.selfIs}`, o, { controller: me, source: o.uid }); }
@@ -205,7 +206,10 @@ export function riotGranted(game, o) {
 // "Exile a creature card from your graveyard" as a cost (Ongoing Investigation): the cards that can pay it, the
 // oldest first, never the source itself ({ exileGraveCost: { filter, n, label } })
 export function graveCostCards(game, pid, def, src) {
-  return (game.zones.byPlayer[pid]?.graveyard || []).map((u) => game.objects.get(u)).filter((x) => x && x.uid !== src?.uid && matches(game, def.exileGraveCost.filter, x, { controller: pid, source: src?.uid }));
+  const of = (q) => (game.zones.byPlayer[q]?.graveyard || []).map((u) => game.objects.get(u)).filter((x) => x && x.uid !== src?.uid && matches(game, def.exileGraveCost.filter, x, { controller: pid, source: src?.uid }));
+  // "Exile two creature cards from a single graveyard" (Night Soil): yours if it has enough, else the first that does
+  if (def.exileGraveCost.anyGraveyard) { const n = Number(def.exileGraveCost.n) || 1; for (const q of [pid, ...(game.players || []).map((x) => x.id).filter((x) => x !== pid)]) { const l = of(q); if (l.length >= n) return l; } return of(pid); }
+  return of(pid);
 }
 
 var EFFECTS_REF; // (var: set while the modules are still loading) effects.js's table, handed over as it loads (the modules load each other)
