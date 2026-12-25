@@ -450,6 +450,10 @@ function collectNow(game, ev, memo) {
   if (ev.type === 'manaTap' && ev.artifact) each('opponentTapsArtifactForMana', (x) => x.controller !== ev.pid);
   if (ev.type === 'landPlayed') { const o = game.objects.get(ev.uid); if (o && matches(game, 'permanent.twoTypes', o, {})) each('youPlayTwoTypes', (x) => x.controller === ev.pid); }
   if (ev.type === 'libraryShuffled') each('playerShuffles', () => true);
+  // Hero of Bretagard: "Whenever one or more cards are put into exile from your hand or a spell or ability you control exiles one or more
+  // permanents from the battlefield, put that many +1/+1 counters on this creature."
+  if (ev.type === 'exiledPermanents') each('yourExiles', (x) => x.controller === ev.pid);
+  if (ev.type === 'move' && ev.from === 'hand' && ev.to === 'exile') each('yourExiles', (x) => x.controller === ev.owner);
   if (ev.type === 'crewed') { const o = game.objects.get(ev.uid); if (o?.zone === 'battlefield') for (const t of triggersOf(game, o)) if (t.on === 'becomesCrewed') add(o.uid, o.card, o.controller, t, ev); }
   if (ev.type === 'activatedAbility') each('opponentActivates', (x, t) => x.controller !== ev.pid && (!t.of || (!!game.objects.get(ev.uid) && matches(game, t.of, game.objects.get(ev.uid), { controller: x.controller, source: x.uid })))); // `of`: "of a creature or land" (Runic Armasaur)
   // "Whenever the Ring tempts you"
@@ -1034,6 +1038,7 @@ export function settle(game) {
     const found = collected.filter((t) => {
       // "Whenever one or more …": one trigger for all of them; "that many" (eventN) is how many there were
       const key = t.def.batch ? `${t.source}|${t.def.on}|${t.def.who}|${t.def.text}` : null, first = key && seen.get(key);
+      if (first && t.def.batchSum && t.event && first.event) { first.event.n = (first.event.n ?? 1) + (t.event.n ?? 1); return false; } // "that many", from events that each count some (Hero of Bretagard)
       if (first) { if (t.event && t.event.n == null && first.event) { first.event.n++; if (t.event.uid) (first.event.uids ||= [first.event.uid]).push(t.event.uid); } return false; } // `uids`: "one of them" (Descendants' Fury)
       // "This ability triggers only once each turn."
       if (t.def.oncePerTurn) {
@@ -1050,6 +1055,9 @@ export function settle(game) {
     });
     // APNAP: the active player's triggers go on first (and so resolve last), then each other player
     // in turn order. Within one player, the order they triggered in.
+    // "If a creature you control attacking causes a triggered ability of a permanent you control to trigger, that ability triggers an
+    // additional time." (Wulfgar of Icewind Dale; Wayta for a creature of yours being dealt damage): { triggersAgain: 'attacking' | 'damaged' }
+    for (const t of [...found]) for (let k = extraTriggers(game, t); k > 0; k--) found.push({ ...t });
     const order = playersFrom(game, game.turn?.active);
     found.sort((a, b) => order.indexOf(a.controller) - order.indexOf(b.controller));
     game.pendingTriggers = [...(game.pendingTriggers || []), ...found];
@@ -1060,6 +1068,14 @@ export function settle(game) {
     }
     if (!changed && !evs.length && !(game.trig || []).length) return;
   }
+}
+function extraTriggers(game, t) {
+  const src = t.source && game.objects.get(t.source);
+  if (!src || src.zone !== 'battlefield' || src.controller !== t.controller || !t.event) return 0;
+  const why = (t.event.type === 'attackers' && t.event.controller === t.controller) || (t.event.type === 'attack' && game.objects.get(t.event.uid)?.controller === t.controller) ? 'attacking'
+    : t.event.type === 'dealtDamage' && (game.objects.get(t.event.uid) || game.leftNow?.get(t.event.uid)?.snap)?.controller === t.controller ? 'damaged' : null;
+  if (!why) return 0;
+  return game.zones.battlefield.filter((u) => { const o = game.objects.get(u); return o.controller === t.controller && scriptOf(game, o)?.triggersAgain === why; }).length;
 }
 const playersFrom = (game, pid) => {
   const i = Math.max(0, game.players.findIndex((p) => p.id === pid));
@@ -1105,8 +1121,9 @@ function activatedOf0(game, o) {
   }
   const text = faceOf(game, o).text;
   for (const k of characteristics(game, o).keywords) {
-    const make = KEYWORDS[k]?.activated;
-    if (make) for (const def of [].concat(make(text) || [])) out.push(def);
+    const kb = KEYWORDS[k] ? k : k.replace(/ (\d+)$/, ''), kn = kb !== k ? /(\d+)$/.exec(k)[1] : null; // a granted 'crew 5' (Swift Reconfiguration)
+    const make = KEYWORDS[kb]?.activated;
+    if (make) for (const def of [].concat(make(kn && !new RegExp(`^${kb} \\d`, 'mi').test(text || '') ? `${kb[0].toUpperCase()}${kb.slice(1)} ${kn}` : text) || [])) out.push(def);
   }
   // A planeswalker's printed loyalty abilities that aren't scripted can still be activated: the
   // loyalty cost is paid (once a turn, as a sorcery) and the player carries out the effect by hand.
@@ -1210,6 +1227,8 @@ function abilityManaCost(game, o, def, targets) {
     }
     cost.generic = Math.max(0, cost.generic - spare);
   }
+  // "This ability costs {2} less to activate if it targets two creatures you control." (Wayta): { lessIfOwnTargets: 2 }
+  if (def.lessIfOwnTargets && targets?.length >= 2 && targets.every((u) => game.objects.get(u)?.controller === o.controller)) cost.generic = Math.max(0, cost.generic - def.lessIfOwnTargets);
   // "This ability costs {1} less to activate for each legendary creature you control": { less: count }
   if (def.less != null) cost.generic = Math.max(0, cost.generic - withAmounts(game, def.less, { controller: o.controller, source: o.uid }));
   // "Equip {4}. This ability costs {3} less to activate if you're the monarch." (Crown of Gondor): { equipLess: count }

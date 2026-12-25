@@ -339,6 +339,7 @@ function compute(game, o) {
   // "Enchanted creature is an Insect artifact creature … and loses all other … card types" (Darksteel Mutation): { setType }
   for (const s of statics) if (s.setType && matches(game, s.filter, o, s)) { const sub = c.type.split(/\s*—\s*/)[1]; c.type = sub ? `${s.setType} — ${sub}` : s.setType; c.creature = isCreatureType(s.setType); }
   for (const s of statics) if (s.setSubtype && matches(game, s.filter, o, s)) c.type = `${c.type.split(/\s*—\s*/)[0]} — ${s.setSubtype}`;
+  if (o.temp?.creature && !c.creature && statics.some((s) => s.setType && matches(game, s.filter, o, s))) { c.creature = true; c.type = c.type.replace(/^((?:Legendary )?(?:Artifact ))?/, (x) => `${x || 'Artifact '}Creature `).replace(/\s+/g, ' '); } // crewed after it became a Vehicle
   for (const s of statics) if (s.setColors && matches(game, s.filter, o, s)) c.colors = [...s.setColors]; // "is a green Elk creature" (Kenrith's Transformation)
   // "… and has indestructible, and it loses all other abilities": granted after the loss ({ grantAfter })
   for (const s of statics) if (s.grantAfter && matches(game, s.filter, o, s)) for (const k of [].concat(s.grantAfter)) keywords.add(k);

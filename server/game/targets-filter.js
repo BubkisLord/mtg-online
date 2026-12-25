@@ -153,6 +153,7 @@ export function matches(game, filter, target, ctx = {}) {
     // "target equipped creature": any Equipment (or Aura) attached to it
     if (q === 'notEnchanted') { if (game.zones.battlefield.some((u) => { const x = game.objects.get(u); return x?.attachedTo === o.uid && hasType(characteristics(game, x).type, 'Aura'); })) return false; continue; } // "that aren't enchanted" (Winds of Rath)
     if (q === 'isEnchantedOther') { if (!game.zones.battlefield.some((u) => { const x = game.objects.get(u); return x?.attachedTo === o.uid && u !== ctx.source && hasType(characteristics(game, x).type, 'Aura'); })) return false; continue; } // "Enchant creature with another Aura attached to it" (Daybreak Coronet)
+    if (q === 'hasForetell') { if (!(game.card(o.card)?.keywords || []).some((k) => /^foretell$/i.test(k))) return false; continue; } // "card with foretell" (Niko Defies Destiny)
     if (q === 'basePowerOne') { if (Number((faceOf(game, o).pt || [])[0]) !== 1) return false; continue; } // "with base power 1" (Rapid Augmenter)
     if (q === 'twoTypes') { const t = game.card(o.card)?.type || o.token?.types || ''; if ((t.match(/\b(Artifact|Battle|Creature|Enchantment|Instant|Kindred|Tribal|Land|Planeswalker|Sorcery)\b/g) || []).length < 2) return false; continue; } // "a card with two or more card types" (Rendmaw)
     if (q === 'basePtOne') { const pt = (faceOf(game, o).pt || []).map(Number); if (!(pt[0] === 1 || pt[1] === 1)) return false; continue; } // "with base power or toughness 1" (Sword of the Squeak)
@@ -301,6 +302,7 @@ export function countOf(game, spec, ctx = {}) {
   if (spec === 'additionalPaid') return game.objects.get(ctx.stackUid)?.additionalPaid ? 1 : 0; // "If this spell's additional cost was paid" (Voltage Surge)
   if (spec === 'graveyardTypes') { const k = new Set(); for (const u of game.zones.byPlayer[ctx.controller]?.graveyard || []) for (const t of (game.card(game.objects.get(u)?.card)?.type || '').match(/\b(Artifact|Battle|Creature|Enchantment|Instant|Kindred|Land|Planeswalker|Sorcery)\b/g) || []) k.add(t); return k.size; } // Ursine Monstrosity
   if (spec === 'selfPowerWas') { const st = game.objects.get(ctx.stackUid); return st?.powerWas ?? Math.max(0, game.objects.get(ctx.source)?.zone === 'battlefield' ? live(game, game.objects.get(ctx.source)).power || 0 : 0); } // sacrificed as the cost
+  if (spec === 'foretoldInExile') { let n = 0; for (const x of game.objects.values()) if (x.zone === 'exile' && x.foretold != null && x.owner === ctx.controller) n += 1; return n; } // Niko Defies Destiny
   if (spec === 'countersRemoved') return game.objects.get(ctx.stackUid)?.countersRemoved || 0; // "Remove all … counters" as the cost
   if (spec === 'discardedMv') return game.objects.get(ctx.stackUid)?.discardedMv || 0; // the card discarded to pay for the ability
   if (spec === 'greatestPowerGrave') return Math.max(0, ...(game.zones.byPlayer[ctx.controller]?.graveyard || []).map((u) => game.objects.get(u)).filter((x) => x && /\bCreature\b/.test(game.card(x.card)?.type || '')).map((x) => Number(game.card(x.card)?.pt?.[0]) || 0)); // Carrion Grub

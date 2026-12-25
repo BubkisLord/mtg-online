@@ -193,6 +193,7 @@ export function spendOnly(extra) {
 export function spendOk(only, spell, chosenType = null) {
   if (!only) return true;
   if (spell?.foretell) return !!only.foretell; // paying to foretell a card (triggers.js)
+  if (only.foretellSpells) return !!spell?.hasForetell; // "…or cast spells that have foretell" (Niko Defies Destiny)
   if (!spell) return !!only.abilities; // abilities: "or to activate an ability" (Sage of the Unknowable)
   const has = (w) => new RegExp(`\\b${w}\\b`).test(spell.type) || (spell.changeling && /\bCreature\b/.test(spell.type) && !/^(Creature|Artifact|Enchantment|Instant|Sorcery|Planeswalker|Legendary|Land)$/.test(w));
   if (only.colorless && !spell.colorless) return false;
@@ -210,7 +211,7 @@ export function sourcesFor(game, sources, spell) {
   });
 }
 // What a spell is, for restricted mana: its face's type line and whether it has changeling.
-export const spellOf = (game, o, face = 0) => { const f = castFaces(game.card(o.card))[face]; return { type: f?.type || '', colorless: !(f?.colors || game.card(o.card)?.colors || []).length, changeling: (f?.keywords || game.card(o.card)?.keywords || []).some((k) => /^changeling$/i.test(k)) || everyTypeFor(game, o) }; }; // Maskwood Nexus
+export const spellOf = (game, o, face = 0) => { const f = castFaces(game.card(o.card))[face]; return { type: f?.type || '', hasForetell: (f?.keywords || game.card(o.card)?.keywords || []).some((k) => /^foretell$/i.test(k)), colorless: !(f?.colors || game.card(o.card)?.colors || []).length, changeling: (f?.keywords || game.card(o.card)?.keywords || []).some((k) => /^changeling$/i.test(k)) || everyTypeFor(game, o) }; }; // Maskwood Nexus
 
 const NUMS = { two: 2, three: 3, four: 4, five: 5 };
 // Every way to make n mana in any combination of colours (unordered): [['W','W'], ['W','U'], …]
@@ -748,6 +749,9 @@ function reduced(game, o, cost, face = 0, targets = null) {
   for (const st of allStatics(game)) if (st.taxTargetingYours && st.controller !== me && targets?.some((u) => u === st.controller || (game.objects.get(u)?.zone === 'battlefield' && game.objects.get(u).controller === st.controller))) more += st.taxTargetingYours;
   if (o.zone === 'exile' && o.playableBy?.more) more += o.playableBy.more; // "A spell cast this way costs {2} more to cast." (Elite Spellbinder)
   if (more) cost = { ...cost, generic: cost.generic + more };
+  // "This spell costs {U} less to cast for each instant and sorcery spell you've cast this turn." (Demilich): { costLessPips: { color, forEach } }
+  const lp = scriptOf(game, o)?.costLessPips;
+  if (lp) { let k = countOf(game, lp.forEach, { controller: me, source: o.uid }); cost = { ...cost, pips: cost.pips.filter((p) => !(k > 0 && p.kind === 'mana' && p.colors.length === 1 && p.colors[0] === lp.color && k-- > 0)) }; }
   return n ? { ...cost, less: (cost.less || 0) + n } : cost; // taken off the generic part, X included
 }
 
@@ -856,6 +860,16 @@ export function maxX(game, p, o, face = 0, costStr = null, help = null) {
 export const creatureCardsIn = (game, pid, except) => (game.zones.byPlayer[pid]?.graveyard || []).filter((u) => u !== except && /\bCreature\b/.test(game.card(game.objects.get(u)?.card)?.type || ''));
 
 // Kicker: an optional additional cost ("Kicker {4}", "Multikicker {2}": any number of times) -> { cost, multi } | null.
+// "Each Sliver spell you cast has replicate. The replicate cost is equal to its mana cost." (Hatchery Sliver): a static's grantReplicate,
+// for a spell with no kicker of its own
+export function kickerFor(game, pid, card, face = 0) {
+  const own = kickerOf(card, face);
+  if (own || !card) return own;
+  const type = castFaces(card)[face]?.type || card.type || '';
+  const g = staticsOf(game, pid).find((s) => s.grantReplicate && new RegExp(`\\b${s.grantReplicate}\\b`).test(type));
+  const cost = castFaces(card)[face]?.cost ?? card.cost;
+  return g && cost ? { cost, multi: true, word: 'Replicate' } : null;
+}
 export function kickerOf(card, face = 0) {
   const text = (card?.faces?.length > 1 ? card.faces[face]?.text : null) ?? card?.text ?? card?.faces?.[0]?.text ?? '';
   const tk = /^Kicker—Tap an untapped ([A-Z][a-z]+) you control\b/m.exec(text); // Blood Tribute: a creature tapped in place of mana
@@ -921,6 +935,10 @@ export function altCostsFor(game, pid, card, o = null) {
   }
   // "You may cast this card from your graveyard (as long as you control a Zombie)." (Skaab Ruinator, Gravecrawler):
   // its own cost, from the graveyard; it isn't exiled after
+  // "You may cast this card from your graveyard by exiling four instant and/or sorcery cards from your graveyard in addition to paying its
+  // other costs." (Demilich): { yardCastExile: { n, types } }
+  const yce = o ? scriptOf(game, o)?.yardCastExile : null;
+  if (yce && o.zone === 'graveyard' && o.owner === pid) out.push({ alt: 'from graveyard', cost: card.cost, from: 'graveyard', ok: (game.zones.byPlayer[pid]?.graveyard || []).filter((u) => u !== o.uid && new RegExp(`\\b(?:${yce.types})\\b`).test(game.card(game.objects.get(u)?.card)?.type || '')).length >= yce.n, exileOthers: yce.n, exileTypes: yce.types });
   const fromYard = o ? scriptOf(game, o)?.castFromGraveyard : null;
   if (fromYard && o.zone === 'graveyard' && o.owner === pid) {
     const ok = !fromYard.ifControl || game.zones.battlefield.some((u) => { const x = game.objects.get(u); return x.controller === pid && matches(game, fromYard.ifControl, x, { controller: pid, source: o.uid }); });
@@ -976,7 +994,7 @@ export function castableFor(game, pid) {
         if (help.ok && mx < 0) help.least = leastHelp(game, p, o, f.face, av); // the fewest helpers that do it (bots use it)
       }
       // kicker: the cost and how many times it can be paid now
-      const k = kickerOf(game.card(o.card), f.face);
+      const k = kickerFor(game, pid, game.card(o.card), f.face);
       let kick = null;
       const kHelp = av.waterbend?.may ? waterbenders(game, pid) : null; // "you may waterbend {6}": what could help pay it
       if (k?.tapType && !game.zones.battlefield.some((u) => { const x = game.objects.get(u); return x.controller === pid && !x.tapped && new RegExp(`\\b${k.tapType}\\b`).test(characteristics(game, x).type); })) { /* no untapped Vampire to tap: no kicker */ } else
@@ -1048,7 +1066,8 @@ export function castableFor(game, pid) {
   // The top card of my library, when a static lets me cast it (Realmwalker, Thundermane Dragon).
   const top = z.library[0] && game.objects.get(z.library[0]);
   const via = top && castFromTopBy(game, pid, top);
-  if (via) {
+  const pitOk = !via?.castFromTop?.sacrificeNonland || game.zones.battlefield.some((u) => { const x = game.objects.get(u); return x.controller === pid && !/\bLand\b/.test(characteristics(game, x).type); });
+  if (via && pitOk) {
     const faces = castFaces(game.card(top.card)).filter((f) => !isLandType(f.type));
     const list = faces.map((f) => {
       const mx = maxX(game, p, top, f.face);
@@ -1092,7 +1111,9 @@ export function restrictedFits(game, o, face, only) {
   const type = (card?.faces?.length > 1 ? card.faces[face || 0]?.type : null) ?? card?.type ?? card?.faces?.[0]?.type ?? '';
   // '!Creature': "spend this mana only to cast a noncreature spell" (Narset of the Ancient Way)
   const has = (w) => new RegExp(`\\b${w}\\b`, 'i').test(type);
-  const pos = only.filter((w) => !/^[!@]/.test(w)), neg = only.filter((w) => w.startsWith('!'));
+  // '%foretell': "Spend this mana only to foretell cards or cast spells that have foretell" (Niko Defies Destiny)
+  if (only.includes('%foretell')) return (card?.keywords || []).some((k) => /^foretell$/i.test(k));
+  const pos = only.filter((w) => !/^[!@%]/.test(w)), neg = only.filter((w) => w.startsWith('!'));
   return (!pos.length || pos.some(has)) && neg.every((w) => !has(w.slice(1)));
 }
 // `source`: whose ability is being paid for ("… or activate abilities of Dragons": '@Dragon')

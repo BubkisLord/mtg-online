@@ -9,7 +9,7 @@ import { ZONES, isHiddenZone, zoneList, newObject, moveObject, drawCards, shuffl
 import { afterBlocks, nextStep, endTurn, playerLeaves, isAway, AWAY_MS, untapPermanents, discardToHandSize } from './turns.js';
 import { maybeBeginPlay } from './mulligan.js';
 import { COMBAT } from './combat.js';
-import { playableFromExile, creatureCardsIn, spendCounter, castFaces, isLandType, landFaceOf, isPermanentType, paymentFor, applyPayment, costText, manaSources, timingProblem, sorceryProblem, landProblem, landPlayFrom, altCostsFor, painOf, kickerOf, kickedCost, helpAvailable, helpFrom, reboundNow, freeFromExile, castFromTopBy, castsOf, countCommanderCast, pitchCards } from './mana.js';
+import { kickerFor, playableFromExile, creatureCardsIn, spendCounter, castFaces, isLandType, landFaceOf, isPermanentType, paymentFor, applyPayment, costText, manaSources, timingProblem, sorceryProblem, landProblem, landPlayFrom, altCostsFor, painOf, kickerOf, kickedCost, helpAvailable, helpFrom, reboundNow, freeFromExile, castFromTopBy, castsOf, countCommanderCast, pitchCards } from './mana.js';
 import { record, ask, noteCrime } from './triggers.js';
 import { noteBend } from './effects-bend.js';
 import { revealable } from './effects-precon.js';
@@ -252,8 +252,8 @@ export const SANDBOX = {
     }
     // Escape: the other graveyard cards exiled as it's cast (a.escapeExile, else the ones at the bottom of the pile)
     let escapeExile = null;
-    if (alt?.alt === 'escape') {
-      const others = zoneList(game, 'graveyard', p.id).filter((u) => u !== o.uid);
+    if (alt?.alt === 'escape' || alt?.exileTypes) {
+      const others = zoneList(game, 'graveyard', p.id).filter((u) => u !== o.uid && (!alt.exileTypes || new RegExp(`\\b(?:${alt.exileTypes})\\b`).test(game.card(game.objects.get(u)?.card)?.type || '')));
       const named = [...new Set([].concat(a.escapeExile ?? []))].filter((u) => others.includes(u));
       escapeExile = named.length === alt.exileOthers ? named : others.slice(0, alt.exileOthers);
       if (escapeExile.length !== alt.exileOthers) throw new GameError(`Escape ${name}: exile ${alt.exileOthers} other cards from your graveyard`);
@@ -359,7 +359,7 @@ export const SANDBOX = {
     }
     if (esc?.life && esc.life * esc.times > p.life) throw new GameError(`You can't pay ${esc.life * esc.times} life to escalate ${name}`);
     // Kicker paid as it's cast ({ kicked: true } or a count for multikicker)
-    const kicker = card ? kickerOf(card, face) : null;
+    const kicker = card ? kickerFor(game, p.id, card, face) : null;
     const kicked = !kicker || !a.kicked ? 0 : a.kicked === true ? 1 : int(a.kicked, 'kicked', 0, kicker.multi ? 20 : 1);
     // "Kicker—Tap an untapped Vampire you control" (Blood Tribute): the one named (a.kickTap), else the first
     const kickTapped = kicked && kicker?.tapType ? (() => { const ok = (x) => x && x.zone === 'battlefield' && x.controller === p.id && !x.tapped && new RegExp(`\\b${kicker.tapType}\\b`).test(characteristics(game, x).type); const named = a.kickTap != null ? game.objects.get(a.kickTap) : null; const t = named ? (ok(named) ? named : null) : game.zones.battlefield.map((u) => game.objects.get(u)).find(ok); if (!t) throw new GameError(`${name}: tap an untapped ${kicker.tapType} you control to kick it`); return t; })() : null;
@@ -378,6 +378,24 @@ export const SANDBOX = {
     if (convoke.some((u) => !av.creatures.includes(u))) throw new GameError(av.waterbend ? `Waterbend ${name} with untapped artifacts and creatures you control` : av.improvise ? `Improvise ${name} with untapped artifacts you control${av.convoke ? ' (or convoke with creatures)' : ''}` : `Convoke ${name} with untapped creatures you control`);
     if (delve.some((u) => !av.graveyard.includes(u))) throw new GameError(`Delve ${name} with other cards from your graveyard`);
     let help = convoke.length || delve.length ? { ...helpFrom(game, convoke, delve, card), tapped: convoke } : null;
+    // "As an additional cost to cast this spell, you may exile any number of creature cards from your graveyard. This spell costs {2} less to
+    // cast for each card exiled this way." (Gorex): { additional: { exileCreaturesLess: 2 } }, the cards named in a.exileCards
+    // Into the Pit: "You may cast spells from the top of your library by sacrificing a nonland permanent in addition to paying their other
+    // costs." (castFromTop.sacrificeNonland): the one named (a.sacrifice), else the cheapest token or permanent
+    const pitSac = o.zone === 'library' && castFromTopBy(game, p.id, o)?.castFromTop?.sacrificeNonland ? (() => {
+      const ok = (x) => x && x.zone === 'battlefield' && x.controller === p.id && !/\bLand\b/.test(characteristics(game, x).type);
+      const named = a.sacrifice != null ? game.objects.get(a.sacrifice) : null;
+      const t = named ? (ok(named) ? named : null) : game.zones.battlefield.map((u) => game.objects.get(u)).filter(ok).sort((x, y) => (y.token ? 1 : 0) - (x.token ? 1 : 0) || manaValueOf(game, x) - manaValueOf(game, y))[0];
+      if (!t) throw new GameError(`${name}: sacrifice a nonland permanent to cast it from the top of your library`);
+      return t;
+    })() : null;
+    // Plumb the Forbidden: "As an additional cost to cast this spell, you may sacrifice one or more creatures. When you do, copy this spell
+    // for each creature sacrificed this way." ({ additional: { sacrificeCopies: filter } }, the creatures named in a.sacrifices)
+    const plumbSac = script?.additional?.sacrificeCopies ? [...new Set([].concat(a.sacrifices ?? []))].map((u) => game.objects.get(u)) : [];
+    if (plumbSac.some((x) => !x || x.zone !== 'battlefield' || x.controller !== p.id || !matches(game, script.additional.sacrificeCopies, x, { controller: p.id, source: o.uid }))) throw new GameError(`${name}: sacrifice creatures you control`);
+    const gorexCards = script?.additional?.exileCreaturesLess ? [...new Set([].concat(a.exileCards ?? []))] : [], gorexExiled = [];
+    if (gorexCards.some((u) => { const x = game.objects.get(u); return !x || x.zone !== 'graveyard' || x.owner !== p.id || x.uid === o.uid || !/\bCreature\b/.test(game.card(x.card)?.type || ''); })) throw new GameError(`${name}: exile creature cards from your own graveyard`);
+    if (gorexCards.length) help = { ...(help || {}), delve: (help?.delve || 0) + gorexCards.length * script.additional.exileCreaturesLess, tapped: [...(help?.tapped || [])] };
     // Harmonize: a creature you control tapped to take its power off the generic part ({ harmonize: uid }; else
     // the smallest one that makes the spell payable, when it isn't payable without)
     let harmonizer = null;
@@ -422,6 +440,8 @@ export const SANDBOX = {
       if (esc?.life) p.life -= esc.life * esc.times;
       if (yardExiled) moveObject(game, game.objects.get(yardExiled), 'exile', { by: p.id });
       if (kickTapped) kickTapped.tapped = true;
+      if (pitSac) moveObject(game, pitSac, 'graveyard', { by: p.id, quiet: true, sacrifice: true });
+      for (const x of plumbSac) moveObject(game, x, 'graveyard', { by: p.id, quiet: true, sacrifice: true });
       for (const u of yardX) moveObject(game, game.objects.get(u), 'exile', { by: p.id, quiet: true });
       for (const u of escapeExile || []) moveObject(game, game.objects.get(u), 'exile', { by: p.id, quiet: true });
       if (esc?.tap) for (const u of escalated) game.objects.get(u).tapped = true;
@@ -429,6 +449,7 @@ export const SANDBOX = {
       if (av.waterbend && (!av.waterbend.may || kicked)) noteBend(game, p.id, 'water');
       if (harmonizer) harmonizer.tapped = true;
       for (const u of delve) moveObject(game, game.objects.get(u), 'exile', { by: p.id, quiet: true });
+      for (const u of gorexCards) { const { obj: ex } = moveObject(game, game.objects.get(u), 'exile', { by: p.id, quiet: true }); if (ex) gorexExiled.push(ex); }
       spentFrom = payment.tap.map((t) => t.uid);
       // Converge: how many colors of mana paid for it
       colorsSpent = new Set([...payment.tap.flatMap((t) => t.made || []), ...Object.keys(payment.fromPool)].filter((c) => 'WUBRG'.includes(c))).size;
@@ -505,6 +526,8 @@ export const SANDBOX = {
       game.zones.stack.push(obj.uid);
       if (exileCopies) { if (!--copyOf.playableBy.copies) delete copyOf.playableBy; } else copyOf.prepared = false;
     } else ({ obj } = moveObject(game, o, to, { by: p.id, controller: p.id, enter: to === 'battlefield' ? enter : null, faceDown: faceDownCast }));
+    for (const ex of gorexExiled) if (obj) ex.exiledWith = obj.uid;
+    if (obj && plumbSac.length) for (let i = 0; i < plumbSac.length; i++) { const cp = copyFor(game, obj, p, name); if (cp) retarget(game, cp, name); } // Plumb the Forbidden // "a card exiled with Gorex": tied to the spell, then the permanent (zones.js)
     if (obj && enter && to === 'stack') obj.enter = enter;
     if (obj && face && (transformed || backAlt || ['modal_dfc', 'adventure', 'prepare', 'split'].includes(card?.layout))) obj.face = face;
     if (obj && targets) obj.targets = targets;

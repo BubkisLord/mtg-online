@@ -37,6 +37,7 @@ export function abilityIf(game, c, ctx) {
   // "As long as this creature is enchanted by exactly two Auras" (Timber Paladin): [least, most]
   if (c.equippedIs) { const h = game.objects.get(game.objects.get(ctx.source)?.attachedTo); return !!h && h.zone === 'battlefield' && new RegExp(`\\b${c.equippedIs}\\b`).test(characteristics(game, h).type); } // Blade of the Bloodchief
   if (c.aurasOnSelf) { const n = (game.zones?.battlefield || []).filter((u) => { const x = game.objects.get(u); return x.attachedTo === ctx.source && /\bAura\b/.test(x.token?.types || game.card(x.card)?.type || ''); }).length; return n >= c.aurasOnSelf[0] && n <= c.aurasOnSelf[1]; }
+  if (c.firstLifeGain) { const p = game.playerById(me); return !!p && (p.lifeGainedThisTurn || 0) <= (ctx.event?.n || 0); } // "Whenever you gain life for the first time each turn" (Gourmand's Talent)
   if (c.otherAttackers) return game.zones.battlefield.some((u) => u !== ctx.source && game.objects.get(u)?.attacking != null && game.objects.get(u).controller === me); // "Whenever Arthur and at least one other creature attack"
   if (c.selfCountersAtLeast) { const o = game.objects.get(ctx.source); return (o?.counters?.[c.selfCountersAtLeast.kind] || 0) >= c.selfCountersAtLeast.n; } // Graft
   if (c.exiledWithAtLeast != null) return exiledWithSource(game, ctx.source).length >= c.exiledWithAtLeast; // Colfenor's Urn (borrowed.js)

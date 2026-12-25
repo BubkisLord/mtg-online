@@ -42,7 +42,7 @@ const emptyPools = (game, next = null) => {
     if (held) for (const k of Object.keys(held)) held[k] = Math.min(held[k], p.manaPool[k] || 0);
     if (keep && p.combatMana) for (const k of Object.keys(p.combatMana)) p.combatMana[k] = Math.min(p.combatMana[k], p.manaPool[k] || 0);
     else p.combatMana = {};
-    p.manaOnly = [];
+    p.manaOnly = held ? (p.manaOnly || []).filter((r) => (p.manaPool[r.c] || 0) > 0).map((r) => ({ ...r, n: Math.min(r.n, p.manaPool[r.c]) })) : []; // kept mana keeps its rider (Klauth: only for spells)
     p.manaRiot = [];
   }
 };

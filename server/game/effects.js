@@ -940,6 +940,7 @@ export const EFFECTS = {
   exileAll(game, ctx, { filter }) {
     const all = game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => matches(game, filter, o, { controller: ctx.controller, source: ctx.source }));
     for (const o of all) moveObject(game, o, 'exile', { by: null, quiet: true });
+    if (all.length) record(game, { type: 'exiledPermanents', pid: ctx.controller, n: all.length }); // Hero of Bretagard
     return all.length ? `exiled ${all.map((o) => game.cardName(o)).join(', ')}` : 'nothing to exile';
   },
   // "Discard N cards" (you, or `to`: target player / each opponent): each chooses from their hand.
@@ -1052,15 +1053,18 @@ export const EFFECTS = {
     const until = v === 'untilSourceLeaves' || v === 'untilTarget2Leaves';
     const anchor = v === 'untilTarget2Leaves' ? ctx.targets?.[1] : ctx.source; // "until target enchantment you control leaves the battlefield" (Calix)
     if (until && game.objects.get(anchor)?.zone !== 'battlefield') return `${v === 'untilTarget2Leaves' ? 'the other target' : 'its source'} is gone: nothing is exiled`;
+    let fromField = 0;
     for (const t of who(game, ctx, eff.to)) {
       const o = objOf(game, t);
       if (!o || isPlayerId(game, t)) continue;
+      if (o.zone === 'battlefield') fromField += 1;
       const { obj } = moveObject(game, o, 'exile', { by: null, quiet: true });
       if (until && obj && !o.token) obj.exiledUntil = anchor;
       if (obj && ctx.source && !o.token) obj.exiledWith = ctx.source; // "cards exiled with it" (borrowed.js)
       if (eff.castable && obj && !o.token) obj.playableBy = { pid: ctx.controller, turn: game.turn?.number, whileExiled: true, anyMana: true }; // Hostage Taker
       out.push(`exiled ${game.cardName(o)}${until ? ` until ${game.cardName(game.objects.get(anchor))} leaves the battlefield` : ''}`);
     }
+    if (fromField) record(game, { type: 'exiledPermanents', pid: ctx.controller, n: fromField }); // Hero of Bretagard
     return out.join(', ') || null;
   },
   // You gain N life; { amount: 'targetPower', who: 'targetController' } (Swords to Plowshares).

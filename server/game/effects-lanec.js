@@ -18,6 +18,17 @@ const picks = (ctx) => [...new Set([].concat(ctx.answer ?? []))];
 const opt = (game, u) => ({ value: u, label: game.cardName(game.objects.get(u)), card: game.objects.get(u).card });
 const wait = (pid, prompt, options, min, max, more = {}) => ({ wait: { pid, kind: 'resolve', private: true, prompt, options, min, max, ...more } });
 const turnNo = (game) => game.turn?.number ?? 0;
+// "Copy it. You may cast the copy." / "Cast the copies if able without paying their mana costs." (Demilich, Spelltwine): a copy of the card
+// put on the stack as a spell its controller cast, its targets chosen for it
+function castCopyOf(game, pid, x) {
+  const card = game.card(x.card), name = card?.faces?.[0]?.name || card?.name || game.cardName(x);
+  const cp = newObject(game, { card: x.card, owner: pid, controller: pid, zone: 'stack', token: { spellCopy: true, name, text: card?.faces?.[0]?.text ?? card?.text ?? '' } });
+  cp.face = 0;
+  game.zones.stack.push(cp.uid);
+  record(game, { type: 'cast', uid: cp.uid, pid, from: 'exile', noncreature: !/\bCreature\b/.test(card?.type || '') });
+  retarget(game, cp, name);
+  return name;
+}
 const toBottom = (game, pid, uids) => {
   const lib = zoneList(game, 'library', pid);
   for (const u of shuffle([...uids])) { const i = lib.indexOf(u); if (i >= 0) { lib.splice(i, 1); lib.push(u); } }
@@ -1718,6 +1729,56 @@ export function laneCEffects() { return {
     const sp = ctx.event?.spell;
     if (!sp || game.objects.get(sp)?.zone !== 'stack') return null;
     return EFFECTS.counterUnless(game, { ...ctx, targets: [sp] }, '{2}', {});
+  },
+  // Spelltwine: "Exile target instant or sorcery card from your graveyard and target instant or sorcery card from an opponent's graveyard.
+  // Copy those cards. Cast the copies if able without paying their mana costs. Exile Spelltwine."
+  spelltwine(game, ctx) {
+    const me = ctx.controller, out = [], ex = [];
+    for (const u of ctx.targets || []) { const o = game.objects.get(u); if (o?.zone !== 'graveyard') continue; const { obj } = moveObject(game, o, 'exile', { by: me, quiet: true }); if (obj) ex.push(obj); }
+    for (const x of ex) out.push(`cast a copy of ${castCopyOf(game, me, x)}`);
+    const self = game.objects.get(ctx.stackUid);
+    if (self) self.exileAfter = true;
+    return out.join('; ') || 'nothing to copy';
+  },
+  // Demilich: "exile up to one target instant or sorcery card from your graveyard. Copy it. You may cast the copy."
+  demilichCopy(game, ctx) {
+    const st = stOf(game, ctx), me = ctx.controller;
+    if (!st.ex) {
+      const o = game.objects.get(ctx.targets?.[0]);
+      if (o?.zone !== 'graveyard') return 'no card to exile';
+      st.ex = moveObject(game, o, 'exile', { by: me, quiet: true }).obj?.uid;
+      if (!st.ex) return null;
+      return wait(me, `${ctx.name || 'Demilich'}: cast the copy of ${game.cardName(game.objects.get(st.ex))}?`, [{ value: 'yes', label: 'Cast the copy' }, { value: 'no', label: "Don't cast it" }], 1, 1);
+    }
+    if (!picks(ctx).includes('yes')) return 'exiled it; the copy was not cast';
+    return `cast a copy of ${castCopyOf(game, me, game.objects.get(st.ex))}`;
+  },
+  // Gorex, the Tombshell: "choose a card at random exiled with Gorex and put that card into its owner's hand"
+  gorexReturn(game, ctx) {
+    const src = game.objects.get(ctx.source);
+    const ids = [...new Set([ctx.source, src?.fellFrom, ctx.event?.oldUid, ctx.event?.uid].filter(Boolean))];
+    const pool = ids.flatMap((u) => exiledWithSource(game, u));
+    if (!pool.length) return 'no card is exiled with it';
+    const x = pool[Math.floor(rand() * pool.length)], name = game.cardName(x);
+    moveObject(game, x, 'hand', { by: ctx.controller });
+    return `${name} went to its owner's hand`;
+  },
+  // Klauth, Unrivaled Ancient: "add X mana in any combination of colors, where X is the total power of attacking creatures. Spend this mana
+  // only to cast spells. Until end of turn, you don't lose this mana as steps and phases end." (chosen a colour at a time)
+  klauthMana(game, ctx) {
+    const st = stOf(game, ctx), p = game.playerById(ctx.controller);
+    if (!p) return null;
+    if (st.left == null) { st.left = game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => o.attacking != null && characteristics(game, o).creature).reduce((n, o) => n + Math.max(0, characteristics(game, o).power || 0), 0); st.got = ''; }
+    const v = st.asked ? picks(ctx)[0] : null;
+    st.asked = false;
+    if (v) { const [c, all] = String(v).split(':'); const k = all ? st.left : 1; for (let i = 0; i < k; i++) EFFECTS.addMana(game, ctx, `{${c}}`, { only: [] }); st.left -= k; st.got += c.repeat(k); }
+    if (st.left > 0) {
+      st.asked = true;
+      const opts = 'WUBRG'.split('').flatMap((c) => [{ value: c, label: `One {${c}}` }, { value: `${c}:all`, label: `All ${st.left} left as {${c}}` }]);
+      return wait(ctx.controller, `${ctx.name || 'Klauth'}: add ${st.left} more mana (any combination of colours, only for spells)`, opts, 1, 1);
+    }
+    if (st.got) { const held = p.turnMana?.turn === game.turn?.number ? p.turnMana.mana : {}; p.turnMana = { turn: game.turn?.number, mana: { ...held } }; for (const c of st.got) p.turnMana.mana[c] = (p.turnMana.mana[c] || 0) + 1; }
+    return st.got ? `added ${[...st.got].map((c) => `{${c}}`).join('')} (only for spells, until end of turn)` : 'no mana: no attacking power';
   },
   toHandUid(game, ctx, uid) {
     const o = game.objects.get(uid);

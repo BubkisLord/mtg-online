@@ -197,6 +197,7 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
       }
       // Vanishing N / Fading N: it enters with N time (fade) counters (keywords.js entersWithN)
       for (const m of (game.card(obj.card)?.text || '').matchAll(/^(Vanishing|Fading) (\d+)/gm)) if (!obj.token) putCounters(game, obj, m[1] === 'Fading' ? 'fade' : 'time', Number(m[2]), obj.controller);
+      if (from === 'stack') for (const x of game.objects.values()) if (x.exiledWith === old.uid && x.zone === 'exile') x.exiledWith = obj.uid; // cards exiled with the spell stay with the permanent (Gorex)
       if (from === 'stack' && old.bloodthirst && game.players.some((x) => x.id !== obj.controller && x.damageThisTurn > 0)) putCounters(game, obj, '+1/+1', old.bloodthirst, obj.controller); // "it gains bloodthirst 3" (Bloodlord of Vaasgoth)
       for (const m of (game.card(obj.card)?.text || '').matchAll(/^(Bloodthirst|Modular) (\d+)/gm)) if (!obj.token && (m[1] === 'Modular' || game.players.some((x) => x.id !== obj.controller && x.damageThisTurn > 0))) putCounters(game, obj, '+1/+1', Number(m[2]), obj.controller);
       // Sunburst: for each colour of mana spent on it, a +1/+1 counter on a creature, a charge counter on anything else
