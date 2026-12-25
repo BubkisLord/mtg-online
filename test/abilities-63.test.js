@@ -87,9 +87,10 @@ test('Spelltwine: copies of both cards are cast', () => {
   const { g, a, b } = playing(2);
   const mine = toYard(g, a.id, 'Draw Test'), theirs = toYard(g, b.id, 'Draw Test');
   lands(g, a.id, ...Array(6).fill('Island'));
+  const sp = toHand(g, a.id, 'Spelltwine'); // may already be in the opening hand
   const h = zone(g, a.id, 'hand').length;
-  g.act(a.id, { type: 'cast', uid: toHand(g, a.id, 'Spelltwine'), targets: [mine, theirs] }); settle(g);
-  assert.equal(zone(g, a.id, 'hand').length, h + 2);
+  g.act(a.id, { type: 'cast', uid: sp, targets: [mine, theirs] }); settle(g);
+  assert.equal(zone(g, a.id, 'hand').length, h - 1 + 2);
   assert.ok([...g.objects.values()].some((o) => o.zone === 'exile' && g.cardName(o) === 'Spelltwine'));
 });
 
@@ -153,9 +154,10 @@ test('Plumb the Forbidden: a copy for each creature sacrificed', () => {
   const { g, a } = playing(2);
   const c1 = put(g, a.id, 'Bear Test'), c2 = put(g, a.id, 'Bear Test');
   lands(g, a.id, 'Swamp', 'Swamp');
+  const pf = toHand(g, a.id, 'Plumb the Forbidden'); // may already be in the opening hand
   const h = zone(g, a.id, 'hand').length;
-  g.act(a.id, { type: 'cast', uid: toHand(g, a.id, 'Plumb the Forbidden'), sacrifices: [c1, c2] }); settle(g);
-  assert.equal(zone(g, a.id, 'hand').length, h + 3);
+  g.act(a.id, { type: 'cast', uid: pf, sacrifices: [c1, c2] }); settle(g);
+  assert.equal(zone(g, a.id, 'hand').length, h - 1 + 3);
   assert.equal(a.life, 17);
 });
 
