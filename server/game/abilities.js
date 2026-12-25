@@ -37,6 +37,7 @@ export function abilityIf(game, c, ctx) {
   // "As long as this creature is enchanted by exactly two Auras" (Timber Paladin): [least, most]
   if (c.equippedIs) { const h = game.objects.get(game.objects.get(ctx.source)?.attachedTo); return !!h && h.zone === 'battlefield' && new RegExp(`\\b${c.equippedIs}\\b`).test(characteristics(game, h).type); } // Blade of the Bloodchief
   if (c.aurasOnSelf) { const n = (game.zones?.battlefield || []).filter((u) => { const x = game.objects.get(u); return x.attachedTo === ctx.source && /\bAura\b/.test(x.token?.types || game.card(x.card)?.type || ''); }).length; return n >= c.aurasOnSelf[0] && n <= c.aurasOnSelf[1]; }
+  if (c.otherAttackers) return game.zones.battlefield.some((u) => u !== ctx.source && game.objects.get(u)?.attacking != null && game.objects.get(u).controller === me); // "Whenever Arthur and at least one other creature attack"
   if (c.selfCountersAtLeast) { const o = game.objects.get(ctx.source); return (o?.counters?.[c.selfCountersAtLeast.kind] || 0) >= c.selfCountersAtLeast.n; } // Graft
   if (c.exiledWithAtLeast != null) return exiledWithSource(game, ctx.source).length >= c.exiledWithAtLeast; // Colfenor's Urn (borrowed.js)
   if (c.selfFlag) { const o = game.objects.get(ctx.source); return !!o && o.zone === 'battlefield' && !!o[c.selfFlag]; } // an ability it gained (Ascendant Spirit: effects-lanec.js)
@@ -65,6 +66,9 @@ export function abilityIf(game, c, ctx) {
   if (c.opponentPoison) return game.players.some((p) => !p.lost && p.id !== me && (p.poison || 0) >= c.opponentPoison); // Corrupted
   if (c.nonlandEntered) return (game.turn?.typesEntered?.[me] || []).filter((t) => !/\bLand\b/.test(t)).length >= c.nonlandEntered; // Celebration
   if (c.maxSpeed) return (game.playerById(me)?.speed || 0) >= 4;
+  if (c.eventNotCast) return !game.objects.get(ctx.event?.subject ?? ctx.event?.newUid ?? ctx.event?.uid)?.castFrom; // "if it wasn't cast" (Rapid Augmenter)
+  // "a noncreature spell with mana value less than this creature's power" (Pollywog Prodigy)
+  if (c.eventSpellMvBelowPower) { const sp = game.objects.get(ctx.event?.uid), me2 = game.objects.get(ctx.source); return !!sp && !!me2 && manaValueOf(game, sp) < (characteristics(game, me2).power || 0); }
   if (c.wasCast) return !!game.objects.get(ctx.source)?.castFrom;
   // Guardian Project: the creature that entered shares its name with none of your other creatures or creature cards in your graveyard
   if (c.eventNewName) {

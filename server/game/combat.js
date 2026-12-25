@@ -673,7 +673,7 @@ export function activeLure(game, pid) {
   return lu;
 }
 // goadLinks: "goaded for as long as you control Kang" ({ src, pid })
-export const goadersOf = (game, o) => [...new Set([...(o.goadedBy || []), ...(characteristics(game, o).goaders || []), ...(o.goadLinks || []).filter((l) => { const s = game.objects.get(l.src); return s?.zone === 'battlefield' && s.controller === l.pid; }).map((l) => l.pid)])];
+export const goadersOf = (game, o) => [...new Set([...(o.goadedBy || []), ...(o.goadedForever || []), ...(characteristics(game, o).goaders || []), ...(o.goadLinks || []).filter((l) => { const s = game.objects.get(l.src); return s?.zone === 'battlefield' && s.controller === l.pid; }).map((l) => l.pid)])];
 export function goadProblem(game, pid) {
   const opps = opponentsOf(game, pid).map((x) => x.id);
   // An attack that costs something, or that the player gave up the right to make (Champions of Minas Tirith), isn't required.

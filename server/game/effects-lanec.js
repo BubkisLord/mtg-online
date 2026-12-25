@@ -9,7 +9,7 @@ import { countOf, matches, manaValueOf, sharesCreatureType, everyTypeFor as ever
 import { record } from './triggers.js';
 import { staticsOf } from './statics.js';
 import { rand } from './util.js';
-import { EFFECTS, who } from './effects.js';
+import { EFFECTS, who, dealDamage } from './effects.js';
 import { scriptByName } from '../cards/registry.js';
 import { auraHome } from './effects-precon.js';
 import { exiledWithSource } from './borrowed.js';
@@ -1334,6 +1334,196 @@ export function laneCEffects() { return {
       return wait(ctx.controller, `${game.cardName(src)}: move a +1/+1 counter onto which creature? (${src.counters['+1/+1']} left)`, [{ value: 'done', label: 'Stop moving counters' }, ...others.map((x) => opt(game, x))], 1, 1);
     }
     return st.moved ? `moved ${st.moved} +1/+1 counter${st.moved === 1 ? '' : 's'}` : 'moved no counters';
+  },
+  // Skyclave Apparition, leaving: "the exiled card's owner creates an X/X blue Illusion creature token, where X is the mana value of
+  // the exiled card"
+  skyclaveIllusions(game, ctx) {
+    const src = game.objects.get(ctx.source), out = [];
+    const ids = [...new Set([ctx.source, src?.fellFrom, ctx.event?.oldUid, ctx.event?.uid].filter(Boolean))];
+    for (const x of ids.flatMap((u) => exiledWithSource(game, u))) {
+      const mv = manaValueOf(game, x);
+      out.push(EFFECTS.createToken(game, { ...ctx, controller: x.owner }, { name: 'Illusion', pt: [mv, mv], colors: ['U'], types: 'Token Creature — Illusion', keywords: [], text: '' }, {}));
+    }
+    return out.filter(Boolean).join('; ') || 'no card is exiled with it';
+  },
+  // Plague Boiler: "Put a plague counter on this artifact or remove a plague counter from it." Then, as its other ability says, with
+  // three or more: "sacrifice it. If you do, destroy all nonland permanents." { plague: 'choose' | 1 }
+  plague(game, ctx, v) {
+    const src = game.objects.get(ctx.source);
+    if (src?.zone !== 'battlefield') return null;
+    let d = v === 'choose' ? null : v;
+    if (v === 'choose') {
+      if (!(src.counters?.plague > 0)) d = 1;
+      else if (ctx.answer == null) return wait(ctx.controller, `${game.cardName(src)}: put a plague counter on it, or remove one?`, [{ value: 'add', label: `Put one on (${src.counters.plague + 1})` }, { value: 'remove', label: `Remove one (${src.counters.plague - 1})` }], 1, 1);
+      else d = picks(ctx).includes('remove') ? -1 : 1;
+    }
+    if (d > 0) putCounters(game, src, 'plague', d, ctx.controller);
+    else { src.counters.plague -= 1; if (!src.counters.plague) delete src.counters.plague; }
+    const said = `${game.cardName(src)} has ${src.counters?.plague || 0} plague counter${src.counters?.plague === 1 ? '' : 's'}`;
+    if ((src.counters?.plague || 0) < 3) return said;
+    EFFECTS.sacrificeUid(game, ctx, src.uid);
+    if (game.zones.battlefield.includes(src.uid)) return said;
+    return [said, 'sacrificed it', EFFECTS.destroyAll(game, ctx, { filter: 'permanent.nonLand' })].filter(Boolean).join('; ');
+  },
+  // Empty the Laboratory: "Sacrifice X Zombies, then reveal cards from the top of your library until you reveal a number of Zombie
+  // creature cards equal to the number of Zombies sacrificed this way. Put those cards onto the battlefield and the rest on the bottom"
+  emptyLab(game, ctx) {
+    const me = ctx.controller, x = game.objects.get(ctx.stackUid)?.x || 0;
+    const zs = game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => o.controller === me && /\bZombie\b/.test(characteristics(game, o).type) && characteristics(game, o).creature)
+      .sort((a, b) => (b.token ? 1 : 0) - (a.token ? 1 : 0) || manaValueOf(game, a) - manaValueOf(game, b)).slice(0, x);
+    for (const o of zs) EFFECTS.sacrificeUid(game, ctx, o.uid);
+    const n = zs.length, lib = zoneList(game, 'library', me), aside = [], hits = [];
+    while (n && lib.length && hits.length < n) {
+      const o = game.objects.get(lib[0]), c = game.card(o.card);
+      if (/\bCreature\b/.test(c?.type || '') && /\bZombie\b/.test(c?.type || '')) { hits.push(game.cardName(o)); moveObject(game, o, 'battlefield', { by: me, controller: me }); } else aside.push(lib.shift());
+    }
+    lib.push(...shuffle(aside));
+    return `sacrificed ${n} Zombie${n === 1 ? '' : 's'}${hits.length ? `; put ${hits.join(', ')} onto the battlefield` : ''}`;
+  },
+  // Replicating Ring: "put a night counter on this artifact. Then if it has eight or more night counters on it, remove all of them and
+  // create eight colorless snow artifact tokens named Replicated Ring with "{T}: Add one mana of any color.""
+  ringNight(game, ctx) {
+    const src = game.objects.get(ctx.source);
+    if (src?.zone !== 'battlefield') return null;
+    putCounters(game, src, 'night', 1, ctx.controller);
+    if ((src.counters?.night || 0) < 8) return `${game.cardName(src)} has ${src.counters.night} night counter${src.counters.night === 1 ? '' : 's'}`;
+    delete src.counters.night;
+    return EFFECTS.createToken(game, ctx, { n: 8, name: 'Replicated Ring', colors: [], types: 'Token Snow Artifact', keywords: [], text: '{T}: Add one mana of any color.' }, {});
+  },
+  // Old Stickfingers: "When you cast this spell, reveal cards from the top of your library until you reveal X creature cards. Put all
+  // creature cards revealed this way into your graveyard, then put the rest on the bottom of your library in a random order."
+  stickfingers(game, ctx) {
+    const me = ctx.controller, x = game.objects.get(ctx.event?.subject)?.x || 0, lib = zoneList(game, 'library', me), aside = [], hits = [];
+    while (x && lib.length && hits.length < x) {
+      const o = game.objects.get(lib[0]);
+      if (/\bCreature\b/.test(game.card(o.card)?.type || '')) { hits.push(game.cardName(o)); moveObject(game, o, 'graveyard', { by: me, quiet: true }); } else aside.push(lib.shift());
+    }
+    lib.push(...shuffle(aside));
+    return hits.length ? `put ${hits.join(', ')} into the graveyard` : 'no creature card revealed';
+  },
+  // Wrathful Raptors: "Whenever a Dinosaur you control is dealt damage, it deals that much damage to any target that isn't a Dinosaur."
+  raptorStrike(game, ctx) {
+    const o = game.objects.get(ctx.event?.subject), n = ctx.event?.n || 0;
+    return (ctx.targets || []).map((t) => dealDamage(game, o?.zone === 'battlefield' ? o : null, t, n, { ...ctx, source: o?.uid ?? ctx.source })).filter(Boolean).join(', ') || null;
+  },
+  // Loamcrafter Faun: "you may discard one or more land cards. When you do, return up to that many target nonland permanent cards from
+  // your graveyard to your hand."
+  loamFaun(game, ctx) {
+    const me = ctx.controller, st = stOf(game, ctx);
+    if (!st.step) {
+      st.step = 1;
+      const lands = zoneList(game, 'hand', me).filter((u) => /\bLand\b/.test(game.card(game.objects.get(u).card)?.type || ''));
+      if (!lands.length) return 'no land card to discard';
+      return wait(me, `${ctx.name || 'Loamcrafter Faun'}: discard any number of land cards (then return that many nonland permanent cards from your graveyard)`, lands.map((u) => opt(game, u)), 0, lands.length);
+    }
+    if (st.step === 1) {
+      st.step = 2;
+      const ds = picks(ctx).filter((u) => game.objects.get(u)?.zone === 'hand');
+      for (const u of ds) moveObject(game, game.objects.get(u), 'graveyard', { by: me });
+      if (ds.length) (game.trig ||= []).push({ type: 'discards', pid: me, n: ds.length });
+      st.n = ds.length;
+      const yard = zoneList(game, 'graveyard', me).filter((u) => { const t = game.card(game.objects.get(u).card)?.type || ''; return /\b(Artifact|Creature|Enchantment|Planeswalker|Battle)\b/.test(t) && !/\bLand\b/.test(t); });
+      if (!st.n || !yard.length) return st.n ? `discarded ${st.n}; no nonland permanent card to return` : 'discarded nothing';
+      return wait(me, `Return up to ${st.n} nonland permanent card${st.n === 1 ? '' : 's'} from your graveyard to your hand`, yard.map((u) => opt(game, u)), 0, Math.min(st.n, yard.length));
+    }
+    const back = picks(ctx).filter((u) => game.objects.get(u)?.zone === 'graveyard').slice(0, st.n);
+    const names = back.map((u) => game.cardName(game.objects.get(u)));
+    for (const u of back) moveObject(game, game.objects.get(u), 'hand', { by: me });
+    return `discarded ${st.n}; returned ${names.join(', ') || 'nothing'}`;
+  },
+  // Cemetery Tampering: "you may mill three cards. Then if there are twenty or more cards in your graveyard, you may play the exiled
+  // card without paying its mana cost." (the may is only for the mill; the play is offered either way)
+  cemeteryTamper(game, ctx) {
+    const st = stOf(game, ctx);
+    if (!st.asked) { st.asked = true; return wait(ctx.controller, `${ctx.name || 'Cemetery Tampering'}: mill three cards?`, [{ value: 'yes', label: 'Mill three' }, { value: 'no', label: "Don't mill" }], 1, 1); }
+    const milled = picks(ctx).includes('yes') ? EFFECTS.mill(game, ctx, 3, {}) : null;
+    return [milled, EFFECTS.playHidden(game, ctx, { if: { graveyardSize: 20 } })].filter(Boolean).join('; ');
+  },
+  // Reincarnation's granted trigger: "return a creature card from its owner's graveyard to the battlefield under the control of that
+  // creature's owner" (the card chosen by whoever controls the trigger)
+  reincarnate(game, ctx) {
+    const owner = ctx.event?.snap?.owner ?? ctx.event?.owner ?? game.objects.get(ctx.source)?.owner;
+    const yard = owner ? zoneList(game, 'graveyard', owner).filter((u) => /\bCreature\b/.test(game.card(game.objects.get(u).card)?.type || '')) : [];
+    if (!yard.length) return 'no creature card to return';
+    const u = picks(ctx).find((v) => yard.includes(v));
+    if (!u) return wait(ctx.controller, `Reincarnation: return which creature card from ${game.playerName(owner)}'s graveyard?`, yard.map((x) => opt(game, x)), 1, 1);
+    const name = game.cardName(game.objects.get(u));
+    moveObject(game, game.objects.get(u), 'battlefield', { by: ctx.controller, controller: owner });
+    return `${name} returned under ${game.playerName(owner)}'s control`;
+  },
+  // Insatiable Frugivore: "create a Food token, then you may exile three cards from your graveyard. If you do, repeat this process."
+  frugivore(game, ctx) {
+    const st = stOf(game, ctx), me = ctx.controller;
+    st.foods ||= 0;
+    if (ctx.answer != null && st.asked) {
+      st.asked = false;
+      if (!picks(ctx).includes('yes')) return `created ${st.foods} Food${st.foods === 1 ? '' : 's'}`;
+      for (const u of zoneList(game, 'graveyard', me).slice(0, 3)) moveObject(game, game.objects.get(u), 'exile', { by: me, quiet: true });
+    }
+    for (let i = 0; i < 40; i++) {
+      EFFECTS.createToken(game, ctx, { kind: 'Food' }, {}); st.foods += 1;
+      if (zoneList(game, 'graveyard', me).length < 3) break;
+      st.asked = true;
+      return wait(me, `${ctx.name || 'Insatiable Frugivore'}: exile three cards from your graveyard to create another Food? (${zoneList(game, 'graveyard', me).length} there)`, [{ value: 'yes', label: 'Exile three' }, { value: 'no', label: 'Stop' }], 1, 1);
+    }
+    return `created ${st.foods} Food${st.foods === 1 ? '' : 's'}`;
+  },
+  // Arthur, Marigold Knight: "look at the top six cards of your library. You may put a creature card from among them onto the
+  // battlefield tapped and attacking. Put the rest on the bottom of your library in a random order. Return that creature to its
+  // owner's hand at end of combat."
+  arthurDig(game, ctx) {
+    const me = ctx.controller, st = stOf(game, ctx), lib = zoneList(game, 'library', me);
+    if (!st.top) {
+      st.top = lib.slice(0, 6);
+      const cs = st.top.filter((u) => /\bCreature\b/.test(game.card(game.objects.get(u).card)?.type || ''));
+      if (cs.length) return wait(me, `${ctx.name || 'Arthur'}: put a creature card onto the battlefield tapped and attacking?`, cs.map((u) => opt(game, u)), 0, 1, { reveal: st.top });
+    }
+    const u = picks(ctx).find((v) => st.top.includes(v) && game.objects.get(v)?.zone === 'library'), out = [];
+    if (u) {
+      const { obj } = moveObject(game, game.objects.get(u), 'battlefield', { by: me, controller: me });
+      if (obj) {
+        obj.tapped = true;
+        if (game.combat) obj.attacking = game.objects.get(ctx.source)?.attacking ?? game.combat.defenders?.[0] ?? null;
+        (game.delayed ||= []).push({ step: 'endCombat', afterTurn: -1, controller: me, card: null, do: [{ toHandUid: obj.uid }], text: `${ctx.name || 'Arthur'}: return it to its owner's hand` });
+        out.push(`${game.cardName(obj)} entered tapped and attacking`);
+      }
+    }
+    toBottom(game, me, st.top.filter((x) => game.objects.get(x)?.zone === 'library'));
+    return out.join('; ') || 'put the cards on the bottom';
+  },
+  // Katsumasa, the Animator: "target noncreature artifact you control becomes an artifact creature and gains flying. If it's not a
+  // Vehicle, it has base power and toughness 1/1 until end of turn."
+  katsumasa(game, ctx) {
+    const o = game.objects.get(ctx.targets?.[0]);
+    if (o?.zone !== 'battlefield') return null;
+    if (/\bVehicle\b/.test(characteristics(game, o).type)) { o.temp = { ...o.temp, creature: true, keywords: [...(o.temp?.keywords || []), 'flying'] }; return `${game.cardName(o)} became an artifact creature with flying until end of turn`; }
+    o.temp = { ...o.temp, animate: { pt: [1, 1], keywords: ['flying'] } };
+    return `${game.cardName(o)} became a 1/1 artifact creature with flying until end of turn`;
+  },
+  // Portal Mage: "When this creature enters during the declare attackers step, you may reselect which player or permanent target
+  // attacking creature is attacking."
+  portalMage(game, ctx) {
+    const o = game.objects.get(ctx.targets?.[0]);
+    if (!o || o.zone !== 'battlefield' || o.attacking == null || !game.combat) return null;
+    const opps = game.players.filter((p) => !p.lost && p.id !== o.controller);
+    const perms = game.zones.battlefield.map((u) => game.objects.get(u)).filter((x) => opps.some((p) => p.id === x.controller) && /\bPlaneswalker\b/.test(characteristics(game, x).type));
+    const u = picks(ctx)[0];
+    if (u == null) return wait(ctx.controller, `${ctx.name || 'Portal Mage'}: what should ${game.cardName(o)} attack now?`, [{ value: 'keep', label: 'Leave it as it is' }, ...opps.map((p) => ({ value: p.id, label: p.name })), ...perms.map((x) => opt(game, x.uid))], 1, 1);
+    if (u === 'keep') return 'the attack stays as it was';
+    const perm = game.objects.get(u);
+    o.attacking = perm ? perm.controller : u; o.attackPerm = perm ? perm.uid : null;
+    return `${game.cardName(o)} now attacks ${perm ? game.cardName(perm) : game.playerName(u)}`;
+  },
+  // Rendmaw, Creaking Nest: "each player creates a tapped 2/2 black Bird creature token with flying. The tokens are goaded for the rest
+  // of the game."
+  rendmawBirds(game, ctx) {
+    const out = [];
+    for (const p of game.players.filter((x) => !x.lost)) {
+      const before = new Set(game.zones.battlefield);
+      out.push(EFFECTS.createToken(game, { ...ctx, controller: p.id }, { name: 'Bird', pt: [2, 2], colors: ['B'], types: 'Token Creature — Bird', keywords: ['flying'], text: 'Flying', tapped: true }, {}));
+      for (const u of game.zones.battlefield.filter((x) => !before.has(x))) { const o = game.objects.get(u); o.tapped = true; o.goadedForever = [...new Set([...(o.goadedForever || []), ctx.controller])]; }
+    }
+    return out.filter(Boolean).join('; ');
   },
   toHandUid(game, ctx, uid) {
     const o = game.objects.get(uid);

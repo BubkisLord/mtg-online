@@ -8,7 +8,7 @@ import { matches, countOf, handCardFits, everyTypeFor } from './targets-filter.j
 import { scriptByName } from '../cards/registry.js';
 import { KEYWORDS } from '../cards/keywords.js';
 import { GameError } from './errors.js';
-import { moveObject } from './zones.js';
+import { moveObject, zoneList } from './zones.js';
 import { landsAllowed, landsFromSource, staticsOf, castFromTopStatics, lifeGained } from './statics.js';
 import { checkIf } from './triggers.js';
 import { creatureSpellsBarred } from './effects-precon.js';
@@ -972,7 +972,7 @@ export function castableFor(game, pid) {
       let kick = null;
       const kHelp = av.waterbend?.may ? waterbenders(game, pid) : null; // "you may waterbend {6}": what could help pay it
       if (k && mx >= 0) { let n = 0; while (n < (k.multi ? 9 : 1) && maxX(game, p, o, f.face, kickedCost(f.cost, k, n + 1), kHelp && { ...helpFrom(game, kHelp, [], game.card(o.card)), tapped: kHelp }) >= 0) n++; kick = { ...(kHelp?.length && { help: kHelp }), cost: k.cost, multi: k.multi, max: n, ...(k.word && { word: k.word }), ...(k.buyback && { buyback: true }) }; }
-      return { face: f.face, name: f.name, cost: costText(reduced(game, o, parseCost(withWater(game, o, f.cost)), f.face), 0, taxFor(game, o)), ok: mx >= 0 || alts.some((a) => a.ok) || !!help?.ok, now: !late, late, ...(scriptOf(game, o)?.additional?.xLife && mx >= 0 ? { maxX: Math.max(0, p.life), hasX: true, xLife: true } : { maxX: Math.max(0, mx), hasX: parseCost(withWater(game, o, f.cost)).x > 0 }), permanent: isPermanentType(f.type), ...(alts.length && { alts, normal: mx >= 0 }), ...(kick && { kicker: kick }), ...(help && { help }), ...(mx < 0 && !alts.some((a) => a.ok) && help?.ok && { needsHelp: true }) };
+      return { face: f.face, name: f.name, cost: costText(reduced(game, o, parseCost(withWater(game, o, f.cost)), f.face), 0, taxFor(game, o)), ok: mx >= 0 || alts.some((a) => a.ok) || !!help?.ok, now: !late, late, ...(scriptOf(game, o)?.additional?.xLife && mx >= 0 ? { maxX: Math.max(0, p.life), hasX: true, xLife: true } : { maxX: Math.max(0, scriptOf(game, o)?.additional?.xYard ? Math.min(mx, zoneList(game, 'graveyard', p.id).length) : mx), hasX: parseCost(withWater(game, o, f.cost)).x > 0 }), permanent: isPermanentType(f.type), ...(alts.length && { alts, normal: mx >= 0 }), ...(kick && { kicker: kick }), ...(help && { help }), ...(mx < 0 && !alts.some((a) => a.ok) && help?.ok && { needsHelp: true }) };
     });
   }
   // Cards exiled that I may play this turn (or until the end of my next turn) (Junk tokens, impulse draw): cast from exile.

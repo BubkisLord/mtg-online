@@ -1789,6 +1789,7 @@ export const EFFECTS = {
   becomeCreature(game, ctx, to) {
     const os = who(game, ctx, to === true ? 'self' : to).map((x) => objOf(game, x)).filter((o) => o && o.zone === 'battlefield');
     for (const o of os) o.temp = { ...o.temp, creature: true };
+    if (to === 'self' || to === true) for (const o of os) record(game, { type: 'crewed', uid: o.uid, controller: o.controller }); // "Whenever this Vehicle becomes crewed" (Mobilizer Mech)
     return os.length ? `${os.map((o) => game.cardName(o)).join(', ')} became an artifact creature until end of turn` : null;
   },
   // "Until end of turn, this land becomes a 3/3 red and green Elemental creature with hexproof. It's

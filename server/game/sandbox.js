@@ -180,6 +180,7 @@ export const SANDBOX = {
       notePlay(game, p.id, obj, { land: true });
       if (o.zone === 'exile') notePlayedFromExile(game, p.id, obj, o);
       game.playerById(obj.controller).landsPlayed += 1;
+      record(game, { type: 'landPlayed', pid: p.id, uid: obj.uid }); // "whenever you play a card with two or more card types" (Rendmaw)
       if (o.zone !== 'hand') game.emit('landPlay', { uid: obj.uid, from: o.zone, text: `${p.name} played ${game.cardName(obj)} from ${o.zone === 'library' ? 'the top of their library' : o.zone === 'graveyard' ? 'their graveyard' : o.zone}.` }, { by: p.id });
       if (late || !fromOk) game.emit('extraLand', { uid: obj.uid, text: `${p.name} played ${game.cardName(obj)} outside the usual land rule${late ? ` (lands are played ${late})` : ''}.` }, { by: p.id });
     }
@@ -329,6 +330,9 @@ export const SANDBOX = {
     }
     // "As an additional cost to cast this spell, pay X life." (Toxic Deluge)
     if (script?.additional?.xLife && x > p.life) throw new GameError(`You can't pay ${x} life for ${name}`);
+    // "As an additional cost to cast this spell, exile X cards from your graveyard." (Skeletal Scrying): the oldest first
+    const yardX = script?.additional?.xYard && x ? (game.zones.byPlayer[p.id].graveyard || []).slice(0, x) : [];
+    if (script?.additional?.xYard && x > (game.zones.byPlayer[p.id].graveyard || []).length) throw new GameError(`${name}: there aren't ${x} cards in your graveyard to exile`);
     if (script?.additional?.sacrificeMay && a.sacrifice != null) { // "you may sacrifice an artifact" (Voltage Surge): only when one was named
       const s = game.objects.get(a.sacrifice);
       if (!s || !matches(game, script.additional.sacrificeMay, s, { controller: p.id, source: o.uid })) throw new GameError(`Choose a permanent you control to sacrifice for ${name}, or none`);
@@ -415,6 +419,7 @@ export const SANDBOX = {
       if (lifeInstead) p.life -= lifeInstead;
       if (esc?.life) p.life -= esc.life * esc.times;
       if (yardExiled) moveObject(game, game.objects.get(yardExiled), 'exile', { by: p.id });
+      for (const u of yardX) moveObject(game, game.objects.get(u), 'exile', { by: p.id, quiet: true });
       for (const u of escapeExile || []) moveObject(game, game.objects.get(u), 'exile', { by: p.id, quiet: true });
       if (esc?.tap) for (const u of escalated) game.objects.get(u).tapped = true;
       for (const u of convoke) game.objects.get(u).tapped = true;

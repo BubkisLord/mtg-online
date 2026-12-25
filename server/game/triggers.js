@@ -448,7 +448,9 @@ function collectNow(game, ev, memo) {
   if (ev.type === 'artifactTapped') each('artifactYouControlTapped', (x) => x.controller === ev.pid);
   // "Whenever an opponent taps an artifact for mana" (Treasure Nabber)
   if (ev.type === 'manaTap' && ev.artifact) each('opponentTapsArtifactForMana', (x) => x.controller !== ev.pid);
-  if (ev.type === 'activatedAbility') each('opponentActivates', (x) => x.controller !== ev.pid);
+  if (ev.type === 'landPlayed') { const o = game.objects.get(ev.uid); if (o && matches(game, 'permanent.twoTypes', o, {})) each('youPlayTwoTypes', (x) => x.controller === ev.pid); }
+  if (ev.type === 'crewed') { const o = game.objects.get(ev.uid); if (o?.zone === 'battlefield') for (const t of triggersOf(game, o)) if (t.on === 'becomesCrewed') add(o.uid, o.card, o.controller, t, ev); }
+  if (ev.type === 'activatedAbility') each('opponentActivates', (x, t) => x.controller !== ev.pid && (!t.of || (!!game.objects.get(ev.uid) && matches(game, t.of, game.objects.get(ev.uid), { controller: x.controller, source: x.uid })))); // `of`: "of a creature or land" (Runic Armasaur)
   // "Whenever the Ring tempts you"
   if (ev.type === 'voted') each('playersVoted', () => true); // "Whenever players finish voting"
   if (ev.type === 'ringTempts') each('ringTempts', (x) => x.controller === ev.pid);
@@ -496,6 +498,7 @@ function collectNow(game, ev, memo) {
     { const sp = game.objects.get(ev.uid), tl = sp && !sp.ability ? game.card(sp.card)?.type || '' : ''; if (game.turn && /\b(Instant|Sorcery)\b/.test(tl)) (game.turn.instSorcCast ||= {})[ev.pid] = (game.turn.instSorcCast[ev.pid] || 0) + 1; } // Arclight Phoenix
     each('youCastNoncreature', (x) => x.controller === ev.pid && ev.noncreature);
     each('youCast', (x) => x.controller === ev.pid);
+    { const sp = game.objects.get(ev.uid); if (sp && !sp.ability) each('youPlayTwoTypes', (x) => x.controller === ev.pid && matches(game, 'spell.twoTypes', sp, {})); } // Rendmaw: "whenever you play a card with two or more card types"
     // "When you cast this spell" (Sauron, Lord of the Rings)
     const self = game.objects.get(ev.uid);
     if (self) for (const t of triggersOf(game, self)) if (t.on === 'castSelf') add(self.uid, self.card, ev.pid, t, { ...ev, subject: self.uid });
