@@ -808,6 +808,7 @@ export const EFFECTS = {
       if (shieldStops(game, o)) { out.push(`a shield counter came off ${game.cardName(o)} instead`); continue; }
       if (regenStops(game, o, noRegenFrom(game, ctx))) { out.push(`${game.cardName(o)} regenerated`); continue; }
       gone.push(o.uid); byWhom.push(o.controller);
+      if (game.turn && o.controller !== ctx.controller && !characteristics(game, o).creature) (game.turn.oppDestroyedNoncreature ||= {})[o.controller] = true; // Cobra Trap
       moveObject(game, o, 'graveyard', { by: null, quiet: true });
       out.push(`destroyed ${game.cardName(o)}`);
     }
@@ -2974,7 +2975,7 @@ export function castTargetsFor(game, o, face, pid) {
   const part = targetedPart(scriptFor(game, o, face));
   if (!part) return null;
   const [min, max] = targetCount(part);
-  return { legal: legalTargets(game, { ...o, controller: pid }, part, pid), min, max, spell: String(part.target).startsWith('spell'), ...(part.sameOwner && { sameOwner: true }), ...(xTargets(part) && { x: part.count === 'X' ? 'exactly' : 'upTo' }) };
+  return { legal: legalTargets(game, { ...o, controller: pid }, part, pid), min, max, spell: String(part.target).startsWith('spell'), ...(part.sameOwner && { sameOwner: true }), ...(part.typeSlots && { typeSlots: part.typeSlots }), ...(xTargets(part) && { x: part.count === 'X' ? 'exactly' : 'upTo' }) };
 }
 
 // For the response window, sent only to this player: the scripted counters in hand or the command

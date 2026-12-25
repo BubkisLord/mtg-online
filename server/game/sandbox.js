@@ -361,6 +361,8 @@ export const SANDBOX = {
     // Kicker paid as it's cast ({ kicked: true } or a count for multikicker)
     const kicker = card ? kickerOf(card, face) : null;
     const kicked = !kicker || !a.kicked ? 0 : a.kicked === true ? 1 : int(a.kicked, 'kicked', 0, kicker.multi ? 20 : 1);
+    // "Kicker—Tap an untapped Vampire you control" (Blood Tribute): the one named (a.kickTap), else the first
+    const kickTapped = kicked && kicker?.tapType ? (() => { const ok = (x) => x && x.zone === 'battlefield' && x.controller === p.id && !x.tapped && new RegExp(`\\b${kicker.tapType}\\b`).test(characteristics(game, x).type); const named = a.kickTap != null ? game.objects.get(a.kickTap) : null; const t = named ? (ok(named) ? named : null) : game.zones.battlefield.map((u) => game.objects.get(u)).find(ok); if (!t) throw new GameError(`${name}: tap an untapped ${kicker.tapType} you control to kick it`); return t; })() : null;
     // Convoke (creatures tapped to help pay) and delve (graveyard cards exiled to help pay)
     const av = helpAvailable(game, p.id, o, { kicked: !!kicked });
     let convoke = [...new Set(Array.isArray(a.convoke) ? a.convoke : [])];
@@ -419,6 +421,7 @@ export const SANDBOX = {
       if (lifeInstead) p.life -= lifeInstead;
       if (esc?.life) p.life -= esc.life * esc.times;
       if (yardExiled) moveObject(game, game.objects.get(yardExiled), 'exile', { by: p.id });
+      if (kickTapped) kickTapped.tapped = true;
       for (const u of yardX) moveObject(game, game.objects.get(u), 'exile', { by: p.id, quiet: true });
       for (const u of escapeExile || []) moveObject(game, game.objects.get(u), 'exile', { by: p.id, quiet: true });
       if (esc?.tap) for (const u of escalated) game.objects.get(u).tapped = true;

@@ -123,7 +123,7 @@ export function slotsStillLegal(game, src, part, ts, controller = src.controller
 // when nothing was named (counters: the top spell; the table's old one-click Counter).
 // Whether the chosen targets can be matched one to one with the types listed (an artifact creature fills either slot).
 function fillsSlots(game, uids, slots) {
-  if (uids.length !== slots.length) return false;
+  if (uids.length > slots.length) return false; // fewer: "up to one target artifact, up to one target creature, …" (Convert to Slime)
   const types = uids.map((u) => { const o = game.objects.get(u); return o ? characteristics(game, o).type : ''; });
   const used = new Array(slots.length).fill(-1);
   const tryFill = (i, seen) => {

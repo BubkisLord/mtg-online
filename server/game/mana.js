@@ -858,6 +858,8 @@ export const creatureCardsIn = (game, pid, except) => (game.zones.byPlayer[pid]?
 // Kicker: an optional additional cost ("Kicker {4}", "Multikicker {2}": any number of times) -> { cost, multi } | null.
 export function kickerOf(card, face = 0) {
   const text = (card?.faces?.length > 1 ? card.faces[face]?.text : null) ?? card?.text ?? card?.faces?.[0]?.text ?? '';
+  const tk = /^Kicker—Tap an untapped ([A-Z][a-z]+) you control\b/m.exec(text); // Blood Tribute: a creature tapped in place of mana
+  if (tk) return { cost: '', multi: false, tapType: tk[1] };
   const m = /^(?:(Multi)?[Kk]icker|(Offspring|Buyback|Squad|Replicate)) ((?:\{[^}]+\})+)(?: \(|$)/m.exec(text); // offspring and buyback: an optional cost paid like kicker
   const water = m ? null : waterbendOf(card);
   if (water) return water.may ? { cost: water.cost, multi: false, word: 'Waterbend' } : null;
@@ -930,6 +932,12 @@ export function altCostsFor(game, pid, card, o = null) {
   if (o?.zone === 'hand' && /^If you control a commander, you may cast this spell without paying its mana cost\.$/m.test(text)) out.push({ alt: 'free', cost: '{0}', from: 'hand', ok: game.zones.battlefield.some((u) => { const x = game.objects.get(u); return x.isCommander && x.controller === pid; }) });
   // "You may pay {W}{U}{B}{R}{G} rather than pay the mana cost for spells you cast." (Fist of Suns)
   if (['hand', 'command'].includes(o?.zone) && !/^(?:Basic )?(?:Snow )?(?:Legendary )?Land\b/.test(card.type || '') && staticsOf(game, pid).some((s) => s.payFiveColors)) out.push({ alt: 'Fist of Suns', cost: '{W}{U}{B}{R}{G}', from: 'hand', ok: true });
+  // "If a noncreature permanent under your control was destroyed this turn by a spell or ability an opponent controlled, you may pay {G}
+  // rather than pay this spell's mana cost." (Cobra Trap): { payInsteadIf: { cost, flag } }, the flag kept for the turn by player
+  // a card foretold by Ethereal Valkyrie: "Its foretell cost is its mana cost reduced by {2}" (o.foretoldCost)
+  if (o?.zone === 'exile' && o.foretold != null && o.foretoldCost != null) out.push({ alt: 'foretell', cost: o.foretoldCost, from: 'exile', ok: o.owner === pid && o.foretold < (game.turn?.number ?? 0) });
+  const insteadIf = o && o.zone === 'hand' ? scriptOf(game, o)?.payInsteadIf : null;
+  if (insteadIf) out.push({ alt: 'its trap cost', cost: insteadIf.cost, from: 'hand', ok: !!game.turn?.[insteadIf.flag]?.[pid] });
   const instead = o && o.zone === 'hand' ? scriptOf(game, o)?.payInstead : null;
   if (instead) out.push({ alt: 'its other cost', cost: instead, from: 'hand', ok: true });
   // "You may exile two green cards from your hand rather than pay this spell's mana cost." (Allosaurus Rider): { exileInstead }
@@ -971,6 +979,7 @@ export function castableFor(game, pid) {
       const k = kickerOf(game.card(o.card), f.face);
       let kick = null;
       const kHelp = av.waterbend?.may ? waterbenders(game, pid) : null; // "you may waterbend {6}": what could help pay it
+      if (k?.tapType && !game.zones.battlefield.some((u) => { const x = game.objects.get(u); return x.controller === pid && !x.tapped && new RegExp(`\\b${k.tapType}\\b`).test(characteristics(game, x).type); })) { /* no untapped Vampire to tap: no kicker */ } else
       if (k && mx >= 0) { let n = 0; while (n < (k.multi ? 9 : 1) && maxX(game, p, o, f.face, kickedCost(f.cost, k, n + 1), kHelp && { ...helpFrom(game, kHelp, [], game.card(o.card)), tapped: kHelp }) >= 0) n++; kick = { ...(kHelp?.length && { help: kHelp }), cost: k.cost, multi: k.multi, max: n, ...(k.word && { word: k.word }), ...(k.buyback && { buyback: true }) }; }
       return { face: f.face, name: f.name, cost: costText(reduced(game, o, parseCost(withWater(game, o, f.cost)), f.face), 0, taxFor(game, o)), ok: mx >= 0 || alts.some((a) => a.ok) || !!help?.ok, now: !late, late, ...(scriptOf(game, o)?.additional?.xLife && mx >= 0 ? { maxX: Math.max(0, p.life), hasX: true, xLife: true } : { maxX: Math.max(0, scriptOf(game, o)?.additional?.xYard ? Math.min(mx, zoneList(game, 'graveyard', p.id).length) : mx), hasX: parseCost(withWater(game, o, f.cost)).x > 0 }), permanent: isPermanentType(f.type), ...(alts.length && { alts, normal: mx >= 0 }), ...(kick && { kicker: kick }), ...(help && { help }), ...(mx < 0 && !alts.some((a) => a.ok) && help?.ok && { needsHelp: true }) };
     });

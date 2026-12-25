@@ -23,6 +23,7 @@
 // weakest, how readily it trades, how picky it is with removal; a chaotic one throws in surprises.
 // It also talks a little (flavour()): a line in the log now and then, in its own voice.
 import { counterPT } from '../../public/counters.js';
+import { characteristics } from './layers.js';
 
 const typeOf = (st, o) => {
   if (o?.live?.type) return o.live.type; // what it is now (an Aura can make a creature a Treasure: Minimus Containment)
@@ -191,7 +192,18 @@ function oneYardOf(st, pid, options) {
   return Object.entries(by).sort(([p, x], [q, y]) => (p === pid) - (q === pid) || y.length - x.length)[0]?.[1] || [];
 }
 
+// "up to one target artifact, up to one target creature, and up to one target enchantment" (Convert to Slime, typeSlots): the bot's
+// targets, best first, kept only while each still has a slot of its own
 export function decide(game, pid, rng = Math.random) {
+  const a = decide0(game, pid, rng);
+  if (a?.type !== 'cast' || !Array.isArray(a.targets) || a.targets.some((t) => typeof t !== 'string')) return a;
+  const slots = game.stateFor(pid).mana?.castable?.[a.uid]?.find((f) => (f.face ?? 0) === (a.face ?? 0))?.targets?.typeSlots;
+  if (!slots) return a;
+  const free = [...slots], keep = [];
+  for (const t of a.targets) { const ty = game.objects.get(t) ? characteristics(game, game.objects.get(t)).type : ''; const k = free.findIndex((s) => new RegExp(`\\b${s}\\b`).test(ty)); if (k >= 0) { free.splice(k, 1); keep.push(t); } }
+  return { ...a, targets: keep };
+}
+function decide0(game, pid, rng = Math.random) {
   const st = game.stateFor(pid);
   for (const f of Object.values(st.mana?.castable || {}).flat()) if (f.dear) for (const t of [f.targets, ...(f.modes || []).map((m) => m.targets)]) if (t?.legal) t.legal = t.legal.filter((u) => !f.dear.includes(u));
   for (const f of Object.values(st.mana?.castable || {}).flat()) for (const t of [f.targets, ...(f.modes || []).map((m) => m.targets)]) if (t?.sameOwner) t.legal = oneYardOf(st, pid, t.legal.map((value) => ({ value }))).map((o) => o.value);

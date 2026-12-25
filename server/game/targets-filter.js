@@ -299,6 +299,8 @@ export function countOf(game, spec, ctx = {}) {
     return pid ? (game.zones.byPlayer[pid]?.graveyard || []).filter((u) => ok(game.card(game.objects.get(u)?.card))).length : 0;
   }
   if (spec === 'additionalPaid') return game.objects.get(ctx.stackUid)?.additionalPaid ? 1 : 0; // "If this spell's additional cost was paid" (Voltage Surge)
+  if (spec === 'graveyardTypes') { const k = new Set(); for (const u of game.zones.byPlayer[ctx.controller]?.graveyard || []) for (const t of (game.card(game.objects.get(u)?.card)?.type || '').match(/\b(Artifact|Battle|Creature|Enchantment|Instant|Kindred|Land|Planeswalker|Sorcery)\b/g) || []) k.add(t); return k.size; } // Ursine Monstrosity
+  if (spec === 'selfPowerWas') { const st = game.objects.get(ctx.stackUid); return st?.powerWas ?? Math.max(0, game.objects.get(ctx.source)?.zone === 'battlefield' ? live(game, game.objects.get(ctx.source)).power || 0 : 0); } // sacrificed as the cost
   if (spec === 'countersRemoved') return game.objects.get(ctx.stackUid)?.countersRemoved || 0; // "Remove all … counters" as the cost
   if (spec === 'discardedMv') return game.objects.get(ctx.stackUid)?.discardedMv || 0; // the card discarded to pay for the ability
   if (spec === 'greatestPowerGrave') return Math.max(0, ...(game.zones.byPlayer[ctx.controller]?.graveyard || []).map((u) => game.objects.get(u)).filter((x) => x && /\bCreature\b/.test(game.card(x.card)?.type || '')).map((x) => Number(game.card(x.card)?.pt?.[0]) || 0)); // Carrion Grub

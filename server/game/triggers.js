@@ -449,6 +449,7 @@ function collectNow(game, ev, memo) {
   // "Whenever an opponent taps an artifact for mana" (Treasure Nabber)
   if (ev.type === 'manaTap' && ev.artifact) each('opponentTapsArtifactForMana', (x) => x.controller !== ev.pid);
   if (ev.type === 'landPlayed') { const o = game.objects.get(ev.uid); if (o && matches(game, 'permanent.twoTypes', o, {})) each('youPlayTwoTypes', (x) => x.controller === ev.pid); }
+  if (ev.type === 'libraryShuffled') each('playerShuffles', () => true);
   if (ev.type === 'crewed') { const o = game.objects.get(ev.uid); if (o?.zone === 'battlefield') for (const t of triggersOf(game, o)) if (t.on === 'becomesCrewed') add(o.uid, o.card, o.controller, t, ev); }
   if (ev.type === 'activatedAbility') each('opponentActivates', (x, t) => x.controller !== ev.pid && (!t.of || (!!game.objects.get(ev.uid) && matches(game, t.of, game.objects.get(ev.uid), { controller: x.controller, source: x.uid })))); // `of`: "of a creature or land" (Runic Armasaur)
   // "Whenever the Ring tempts you"
@@ -593,6 +594,8 @@ function collectNow(game, ev, memo) {
   if (ev.type === 'targeted') {
     // "When this token becomes the target of a spell, sacrifice it." (Jace, Cunning Castaway's Illusion)
     const tg = game.objects.get(ev.uid), sp = ev.spell && game.objects.get(ev.spell);
+    // "Whenever a Sliver creature you control becomes the target of a spell or ability an opponent controls" (Diffusion Sliver)
+    if (tg && tg.zone === 'battlefield' && sp && sp.controller !== tg.controller && characteristics(game, tg).creature && /\bSliver\b/.test(characteristics(game, tg).type)) each('yourSliverTargetedByOpponent', (x) => x.controller === tg.controller);
     if (tg && tg.zone === 'battlefield' && sp && !sp.ability) for (const t of triggersOf(game, tg)) if (t.on === 'becomesTargetOfSpell') add(tg.uid, tg.card, tg.controller, t, ev);
     if (tg && tg.zone === 'battlefield' && sp) for (const t of triggersOf(game, tg)) if (t.on === 'becomesTarget') add(tg.uid, tg.card, tg.controller, t, ev); // "… of a spell or ability
     // Heroic: "Whenever you cast a spell that targets ~" (once per spell, however many of its targets are this)
@@ -1378,6 +1381,7 @@ export function activate(game, p, a) {
     o.loyaltyTurn = game.turn?.number;
   }
   const card = o.card, countersWere = c.sacrifice && Object.keys(o.counters || {}).length ? { ...o.counters } : null;
+  const powerWas = c.sacrifice && o.zone === 'battlefield' ? characteristics(game, o).power ?? 0 : null; // "where X is this creature's power" (Wall of Limbs)
   if (c.sacrifice) moveObject(game, o, 'graveyard', { by: p.id, quiet: true, sacrifice: true });
   const fodderName = fodder && [].concat(fodder).map((f) => game.cardName(f)).join(', ');
   const fodderWas = fodder && !Array.isArray(fodder) && (({ power, toughness }) => ({ power: power || 0, toughness: toughness || 0, mv: fodder.token ? 0 : manaValueOf(game, fodder), legendary: /\bLegendary\b/.test(characteristics(game, fodder).type) }))(characteristics(game, fodder));
@@ -1396,6 +1400,7 @@ export function activate(game, p, a) {
   if (ab.def.sacrificeXCost) st.x = xFodder.length;
   if (ab.def.exileGraveCost?.n === 'X') st.x = yardX;
   if (countersRemoved != null) st.countersRemoved = countersRemoved;
+  if (powerWas != null) st.powerWas = Math.max(0, powerWas);
   if (countersWere) st.countersWere = countersWere; // "the number of charge counters on this land", sacrificed to pay
   if (ab.def.loyaltyX) st.x = lx;
   if (!ab.def.mana && !(ab.def.do || []).some((e) => e.addMana || e.addManaCombo)) record(game, { type: 'abilityActivated', uid: o.uid, stackUid: st.uid, controller: p.id });

@@ -1525,6 +1525,200 @@ export function laneCEffects() { return {
     }
     return out.filter(Boolean).join('; ');
   },
+  // Ursine Monstrosity: "mill a card and choose an opponent at random. This creature attacks that player this combat if able. Until end
+  // of turn, this creature gains indestructible and gets +1/+1 for each card type among cards in your graveyard."
+  ursineCombat(game, ctx) {
+    const o = game.objects.get(ctx.source);
+    const milled = EFFECTS.mill(game, ctx, 1, {});
+    const opps = game.players.filter((p) => !p.lost && p.id !== ctx.controller);
+    const pick = opps.length ? opps[Math.floor(rand() * opps.length)] : null;
+    if (o?.zone !== 'battlefield') return milled;
+    if (pick) o.mustAttack = { player: pick.id, turn: game.turn?.number };
+    const n = countOf(game, 'graveyardTypes', ctx);
+    o.temp = { ...o.temp, keywords: [...(o.temp?.keywords || []), 'indestructible'] };
+    const pumped = EFFECTS.pump(game, ctx, [n, n], { to: 'self' });
+    return [milled, pick && `${game.cardName(o)} attacks ${pick.name} this combat if able`, pumped].filter(Boolean).join('; ');
+  },
+  // Convert to Slime: "Destroy up to one target artifact, up to one target creature, and up to one target enchantment. Delirium — Then if
+  // there are four or more card types among cards in your graveyard, create an X/X green Ooze creature token, where X is the total mana
+  // value of permanents destroyed this way."
+  convertSlime(game, ctx) {
+    const mv = new Map((ctx.targets || []).map((u) => [u, game.objects.get(u) ? manaValueOf(game, game.objects.get(u)) : 0]));
+    const said = EFFECTS.destroy(game, ctx, true, { to: 'target' });
+    const x = (game.lastDestroyed || []).reduce((n, u) => n + (mv.get(u) || 0), 0);
+    const ooze = countOf(game, 'graveyardTypes', ctx) >= 4 ? EFFECTS.createToken(game, ctx, { name: 'Ooze', pt: [x, x], colors: ['G'], types: 'Token Creature — Ooze', keywords: [], text: '' }, {}) : null;
+    return [said, ooze].filter(Boolean).join('; ') || 'nothing destroyed';
+  },
+  // Widespread Panic: "that player puts a card from their hand on top of their library"
+  panicTop(game, ctx) {
+    const pid = ctx.event?.pid ?? ctx.event?.player, hand = pid ? zoneList(game, 'hand', pid) : [];
+    if (!hand.length) return null;
+    const u = picks(ctx).find((v) => hand.includes(v));
+    if (!u) return wait(pid, `${ctx.name || 'Widespread Panic'}: put a card from your hand on top of your library`, hand.map((x) => opt(game, x)), 1, 1);
+    const { obj } = moveObject(game, game.objects.get(u), 'library', { by: pid, quiet: true });
+    const lib = zoneList(game, 'library', pid);
+    if (obj) { lib.splice(lib.indexOf(obj.uid), 1); lib.unshift(obj.uid); }
+    return `${game.playerName(pid)} put a card from their hand on top of their library`;
+  },
+  // Vindictive Lich: "choose one or more. Each mode must target a different player." (opponents, picked one mode at a time)
+  lichModes(game, ctx) {
+    const st = stOf(game, ctx), me = ctx.controller;
+    const MODES = ['sacrifices a creature', 'discards two cards', 'loses 5 life'];
+    const opps = game.players.filter((p) => !p.lost && p.id !== me);
+    if (!opps.length) return 'no opponent';
+    if (!st.modes) {
+      if (ctx.answer == null || st.asked !== 'modes') { st.asked = 'modes'; return wait(me, `${ctx.name || 'Vindictive Lich'}: choose one or more (each for a different opponent)`, MODES.map((m, i) => ({ value: String(i), label: `Target opponent ${m}` })), 1, Math.min(3, opps.length)); }
+      st.modes = picks(ctx).map(Number).filter((i) => i >= 0 && i < 3).slice(0, opps.length); st.done = []; st.used = []; st.asked = null;
+    }
+    while (st.done.length < st.modes.length) {
+      const i = st.modes[st.done.length], left = opps.filter((p) => !st.used.includes(p.id));
+      let pid = left.length === 1 ? left[0].id : null;
+      if (!pid && st.asked === `p${i}`) pid = picks(ctx).find((v) => left.some((p) => p.id === v));
+      if (!pid) { st.asked = `p${i}`; return wait(me, `${ctx.name || 'Vindictive Lich'}: which opponent ${MODES[i]}?`, left.map((p) => ({ value: p.id, label: p.name })), 1, 1); }
+      st.used.push(pid); st.done.push({ i, pid }); st.asked = null;
+    }
+    st.out ||= []; st.idx ||= 0;
+    while (st.idx < st.done.length) {
+      const { i, pid } = st.done[st.idx], c = { ...ctx, targets: [pid], answer: st.waiting === st.idx ? ctx.answer : undefined, resolving: (st.sub ||= {})[st.idx] ||= {} };
+      const r = i === 0 ? EFFECTS.sacrificeEach(game, c, { filter: 'creature', n: 1, label: 'creature' }, { to: 'target' }) : i === 1 ? EFFECTS.discard(game, c, 2, { to: 'target' }) : EFFECTS.loseLife(game, c, 5, { to: 'target' });
+      if (r?.wait) { st.waiting = st.idx; return r; }
+      st.out.push(r); st.idx += 1; st.waiting = null;
+    }
+    return st.out.filter((x) => x && typeof x === 'string').join('; ') || null;
+  },
+  // Shadrix Silverquill: "you may choose two. Each mode must target a different player."
+  shadrixModes(game, ctx) {
+    const st = stOf(game, ctx), me = ctx.controller;
+    const MODES = ['creates a 2/1 Inkling with flying', 'draws a card and loses 1 life', 'puts a +1/+1 counter on each creature they control'];
+    const ps = game.players.filter((p) => !p.lost);
+    if (!st.pair) {
+      if (st.asked !== 'pair') { st.asked = 'pair'; const pairs = [[0, 1], [0, 2], [1, 2]]; return wait(me, `${ctx.name || 'Shadrix Silverquill'}: choose two modes, each for a different player, or none`, [{ value: 'none', label: 'Choose none' }, ...pairs.map(([x, y]) => ({ value: `${x}${y}`, label: `Target player ${MODES[x]} / another ${MODES[y]}` }))], 1, 1); }
+      const v = picks(ctx)[0];
+      if (!v || v === 'none' || ps.length < 2) return 'no modes chosen';
+      st.pair = [Number(v[0]), Number(v[1])]; st.who = []; st.asked = null;
+    }
+    while (st.who.length < 2) {
+      const i = st.pair[st.who.length], left = ps.filter((p) => !st.who.includes(p.id));
+      let pid = st.asked === `p${st.who.length}` ? picks(ctx).find((v) => left.some((p) => p.id === v)) : null;
+      if (!pid) { st.asked = `p${st.who.length}`; return wait(me, `${ctx.name || 'Shadrix Silverquill'}: which player ${MODES[i]}?`, left.map((p) => ({ value: p.id, label: p.name })), 1, 1); }
+      st.who.push(pid); st.asked = null;
+    }
+    const out = st.pair.map((i, k) => {
+      const pid = st.who[k], c = { ...ctx, targets: [pid] };
+      if (i === 0) return EFFECTS.createToken(game, { ...ctx, controller: pid }, { name: 'Inkling', pt: [2, 1], colors: ['W', 'B'], types: 'Token Creature — Inkling', keywords: ['flying'], text: 'Flying' }, {});
+      if (i === 1) return [EFFECTS.draw(game, c, 1, { to: 'target' }), EFFECTS.loseLife(game, c, 1, { to: 'target' })].filter(Boolean).join(', ');
+      const cs = game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => o.controller === pid && characteristics(game, o).creature);
+      for (const o of cs) putCounters(game, o, '+1/+1', 1, me);
+      return `${cs.length} of ${game.playerName(pid)}'s creatures got a +1/+1 counter`;
+    });
+    return out.filter(Boolean).join('; ');
+  },
+  // Capricious Efreet: "choose target nonland permanent you control and up to two target nonland permanents you don't control. Destroy one
+  // of them at random."
+  efreet(game, ctx) {
+    const st = stOf(game, ctx), me = ctx.controller;
+    const mine = game.zones.battlefield.filter((u) => { const o = game.objects.get(u); return o.controller === me && !/\bLand\b/.test(characteristics(game, o).type); });
+    const theirs = game.zones.battlefield.filter((u) => { const o = game.objects.get(u); return o.controller !== me && !/\bLand\b/.test(characteristics(game, o).type) && !hasKeyword(game, o, 'hexproof') && !hasKeyword(game, o, 'shroud'); });
+    if (!st.mine) {
+      if (st.asked !== 'mine') { st.asked = 'mine'; if (!mine.length) return 'no nonland permanent of yours'; return wait(me, `${ctx.name || 'Capricious Efreet'}: choose a nonland permanent you control`, mine.map((u) => opt(game, u)), 1, 1); }
+      st.mine = picks(ctx).find((u) => mine.includes(u)) || mine[0];
+      if (theirs.length) { st.asked = 'theirs'; return wait(me, `${ctx.name || 'Capricious Efreet'}: choose up to two nonland permanents you don't control`, theirs.map((u) => opt(game, u)), 0, Math.min(2, theirs.length)); }
+    }
+    const pool = [st.mine, ...(st.asked === 'theirs' ? picks(ctx).filter((u) => theirs.includes(u)).slice(0, 2) : [])].filter((u) => game.objects.get(u)?.zone === 'battlefield');
+    if (!pool.length) return 'nothing left to destroy';
+    const hit = pool[Math.floor(rand() * pool.length)];
+    return `chose ${game.cardName(game.objects.get(hit))} at random; ${EFFECTS.destroy(game, { ...ctx, targets: [hit] }, true, { to: 'target' }) || 'it survived'}`;
+  },
+  // Rose Room Treasurer: "create a Treasure token if this is the first or second time this ability has resolved this turn. Otherwise, you may
+  // pay {X}. When you do, this creature deals X damage to any target."
+  roseRoom(game, ctx) {
+    const st = stOf(game, ctx), o = game.objects.get(ctx.source);
+    if (!st.counted) {
+      st.counted = true;
+      const k = o ? (o.roseCount?.turn === game.turn?.number ? o.roseCount.n : 0) + 1 : 3;
+      if (o) o.roseCount = { turn: game.turn?.number, n: k };
+      if (k <= 2) return EFFECTS.createToken(game, ctx, { kind: 'Treasure' }, {});
+      st.paying = true;
+    }
+    if (st.paying) {
+      const r = EFFECTS.mayPay(game, { ...ctx, answer: st.payAsked ? ctx.answer : undefined }, { xUpTo: 20 }, {});
+      if (r?.wait) { st.payAsked = true; return r; }
+      st.paying = false;
+      st.x = game.objects.get(ctx.stackUid)?.resolving?.paidX || 0;
+      if (!st.x) return typeof r === 'string' ? r : "didn't pay";
+      const ts = [...game.players.filter((p) => !p.lost).map((p) => ({ value: p.id, label: p.name })), ...game.zones.battlefield.filter((u) => { const x = game.objects.get(u), c = characteristics(game, x); return (c.creature || /\b(Planeswalker|Battle)\b/.test(c.type)) && !(x.controller !== ctx.controller && (hasKeyword(game, x, 'hexproof') || hasKeyword(game, x, 'shroud'))); }).map((u) => opt(game, u))];
+      st.aim = true;
+      return wait(ctx.controller, `${ctx.name || 'Rose Room Treasurer'}: deal ${st.x} damage to which target?`, ts, 1, 1);
+    }
+    const t = picks(ctx)[0];
+    if (!t) return null;
+    return dealDamage(game, o?.zone === 'battlefield' ? o : null, t, st.x, ctx) || null;
+  },
+  // Chaos Dragon: "each player rolls a d20. If one or more opponents had the highest result, this creature can't attack those players or
+  // planeswalkers they control this combat."
+  chaosRolls(game, ctx) {
+    const ps = game.players.filter((p) => !p.lost), rolls = ps.map((p) => ({ p, r: 1 + Math.floor(rand() * 20) }));
+    const top = Math.max(...rolls.map((x) => x.r)), o = game.objects.get(ctx.source);
+    const blocked = rolls.filter((x) => x.r === top && x.p.id !== ctx.controller).map((x) => x.p.id);
+    if (o?.zone === 'battlefield') o.cantAttackPlayers = { turn: game.turn?.number, pids: blocked };
+    return `rolled ${rolls.map((x) => `${x.p.name} ${x.r}`).join(', ')}${blocked.length ? `; it can't attack ${blocked.map((id) => game.playerName(id)).join(', ')} this combat` : ''}`;
+  },
+  // Bloodlord of Vaasgoth: "Whenever you cast a Vampire creature spell, it gains bloodthirst 3." (read by zones.js as it enters)
+  bloodthirstSpell(game, ctx, n) {
+    const sp = game.objects.get(ctx.event?.uid);
+    if (sp?.zone !== 'stack') return null;
+    sp.bloodthirst = Math.max(sp.bloodthirst || 0, Number(n) || 3);
+    return `${game.cardName(sp)} gained bloodthirst ${n}`;
+  },
+  // Blood Tribute: "Target opponent loses half their life, rounded up. If this spell was kicked, you gain life equal to the life lost"
+  bloodTribute(game, ctx) {
+    const p = game.playerById(ctx.targets?.find((t) => game.playerById(t)));
+    if (!p) return null;
+    const before = p.life, lost = Math.ceil(Math.max(0, p.life) / 2);
+    EFFECTS.loseLife(game, { ...ctx, targets: [p.id] }, lost, { to: 'target' });
+    const gone = Math.max(0, before - p.life);
+    const kicked = game.objects.get(ctx.stackUid)?.kicked;
+    return `${p.name} lost ${gone} life${kicked && gone ? `; ${EFFECTS.gainLife(game, ctx, gone, {}) || ''}` : ''}`;
+  },
+  // Shifting Shadow's granted upkeep trigger: "destroy this creature. Reveal cards from the top of your library until you reveal a creature
+  // card. Put that card onto the battlefield and attach Shifting Shadow to it, then put all other cards revealed this way on the bottom of
+  // your library in a random order." { shadowShift: '$granter' }
+  shadowShift(game, ctx, aura) {
+    const me = ctx.controller, out = [EFFECTS.destroy(game, { ...ctx, targets: [ctx.source] }, true, { to: 'target' })];
+    const lib = zoneList(game, 'library', me), aside = [];
+    let got = null;
+    while (lib.length && !got) {
+      const o = game.objects.get(lib[0]);
+      if (/\bCreature\b/.test(game.card(o.card)?.type || '')) { got = moveObject(game, o, 'battlefield', { by: me, controller: me }).obj; } else aside.push(lib.shift());
+    }
+    lib.push(...shuffle(aside));
+    const a = game.objects.get(aura);
+    if (got && a?.zone === 'battlefield') { a.attachedTo = got.uid; out.push(`${game.cardName(got)} entered with ${game.cardName(a)}`); } else if (got) out.push(`${game.cardName(got)} entered`);
+    return out.filter(Boolean).join('; ');
+  },
+  // Ethereal Valkyrie: "draw a card, then exile a card from your hand face down. It becomes foretold. Its foretell cost is its mana cost
+  // reduced by {2}."
+  valkyrie(game, ctx) {
+    const st = stOf(game, ctx), me = ctx.controller;
+    if (!st.drew) { st.drew = true; st.said = EFFECTS.draw(game, ctx, 1, {}); }
+    const hand = zoneList(game, 'hand', me);
+    if (!hand.length) return st.said;
+    const u = picks(ctx).find((v) => hand.includes(v));
+    if (!u) return wait(me, `${ctx.name || 'Ethereal Valkyrie'}: exile a card from your hand face down (it becomes foretold, for its mana cost less {2})`, hand.map((x) => opt(game, x)), 1, 1);
+    const card = game.card(game.objects.get(u).card);
+    const cost = String(card?.cost || card?.faces?.[0]?.cost || '');
+    const m = /\{(\d+)\}/.exec(cost);
+    const left = m ? Math.max(0, Number(m[1]) - 2) : 0, less = m ? cost.replace(m[0], left ? `{${left}}` : '') : cost;
+    const { obj } = moveObject(game, game.objects.get(u), 'exile', { by: me, quiet: true, faceDown: true });
+    if (obj) { obj.foretold = game.turn?.number ?? 0; obj.foretoldCost = less || '{0}'; record(game, { type: 'foretold', uid: obj.uid, pid: me }); }
+    return [st.said, 'foretold a card'].filter(Boolean).join('; ');
+  },
+  // Diffusion Sliver: "counter that spell or ability unless its controller pays {2}"
+  diffusionTax(game, ctx) {
+    const sp = ctx.event?.spell;
+    if (!sp || game.objects.get(sp)?.zone !== 'stack') return null;
+    return EFFECTS.counterUnless(game, { ...ctx, targets: [sp] }, '{2}', {});
+  },
   toHandUid(game, ctx, uid) {
     const o = game.objects.get(uid);
     if (o?.zone !== 'battlefield') return null;

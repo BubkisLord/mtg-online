@@ -85,6 +85,9 @@ export function cantAttack(game, o, defender) {
     const opps = defender ? [defender] : game.players.filter((p) => !p.lost && p.id !== o.controller).map((p) => p.id);
     if (!opps.some((pid) => game.zones.battlefield.some((u) => { const x = game.objects.get(u); return x.controller === pid && matches(game, ud.filter, x, { controller: pid, source: o.uid }); }))) return `it can't attack unless the defending player controls ${ud.label}`;
   }
+  // Chaos Dragon: "this creature can't attack those players or planeswalkers they control this combat" (o.cantAttackPlayers)
+  const cp = o.cantAttackPlayers?.turn === game.turn?.number ? o.cantAttackPlayers.pids : null;
+  if (cp?.length && (defender != null ? cp.includes(defender) : !game.players.some((p) => !p.lost && p.id !== o.controller && !cp.includes(p.id)))) return "it can't attack that player this combat";
   const ca = o.untilTurn?.find((e) => e.cantAttack); // Twisted Caverns
   if (ca) return `it can't attack until ${game.playerName(ca.pid)}'s next turn`;
   if (game.turn?.attackOnly && !matches(game, `creature.${game.turn.attackOnly}`, o, {})) return 'only land creatures can attack this combat'; // Bumi, Unleashed
