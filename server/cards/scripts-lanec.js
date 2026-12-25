@@ -202,6 +202,20 @@ export const LANEC_SCRIPTS = {
   'Shadow Kin': { status: 'full', triggers: [{ on: 'yourUpkeep', keep: true, text: 'At the beginning of your upkeep, each player mills three cards. You may exile a creature card from among the cards milled this way. If you do, this creature becomes a copy of that card, except it has this ability.', do: [{ shadowKin: 3 }] }] },
   'Arcane Artisan': { status: 'full', activated: [{ cost: '{2}{U}, {T}', target: 'player', text: "{2}{U}, {T}: Target player draws a card, then exiles a card from their hand. If a creature card is exiled this way, that player creates a token that's a copy of that card.", do: [{ artisan: true }] }],
     triggers: [{ on: 'leaves', text: 'When this creature leaves the battlefield, exile all tokens created with it at the beginning of the next end step.', do: [{ exileMadeTokensAtEnd: true }] }] },
+  // ---- Auras and Equipment (system 5) ----
+  'Daybreak Coronet': { status: 'full', aura: 'creature.isEnchantedOther', static: [{ anthem: [3, 3], filter: 'creature.enchanted' }, { grant: ['first strike', 'vigilance', 'lifelink'], filter: 'creature.enchanted' }] },
+  'Noble Quarry': { status: 'full', lure: true, lureEnchanted: true, static: [{ anthem: [1, 1], filter: 'creature.enchanted' }] },
+  'Eidolon of Countless Battles': { status: 'full', static: [
+    { anthem: [{ forEach: 'creature.you', times: 1 }, { forEach: 'creature.you', times: 1 }], filter: 'creature.self or creature.enchanted' },
+    { anthem: [{ forEach: 'permanent.you.Aura', times: 1 }, { forEach: 'permanent.you.Aura', times: 1 }], filter: 'creature.self or creature.enchanted' }] },
+  'Siona, Captain of the Pyleas': { status: 'full', triggers: [
+    { on: 'etb', text: 'When Siona enters, look at the top seven cards of your library. You may reveal an Aura card from among them and put it into your hand. Put the rest on the bottom of your library in a random order.', do: [{ dig: { n: 7, kinds: [['Aura']], to: 'hand', rest: 'bottom' } }] },
+    { on: 'auraAttachedYours', text: 'Whenever an Aura you control becomes attached to a creature you control, create a 1/1 white Human Soldier creature token.', do: [{ createToken: { name: 'Human Soldier', pt: [1, 1], colors: ['W'], types: 'Token Creature — Human Soldier', keywords: [], text: '' } }] }] },
+  'Sword of the Squeak': { status: 'full', static: [{ anthem: [{ forEach: 'creature.you.basePtOne', times: 1 }, { forEach: 'creature.you.basePtOne', times: 1 }], filter: 'creature.equipped' }],
+    triggers: [{ on: 'etb', who: 'creature.you.Hamster/Mouse/Rat/Squirrel', may: true, text: 'Whenever a Hamster, Mouse, Rat, or Squirrel you control enters, you may attach this Equipment to that creature.', do: [{ attachToEvent: true }] }] },
+  'Knickknack Ouphe': { status: 'full', entersWith: { '+1/+1': 'X' }, triggers: [{ on: 'etb', text: 'When this creature enters, reveal the top X cards of your library. You may put any number of Aura cards with mana value X or less from among them onto the battlefield. Then put all cards revealed this way that weren\'t put onto the battlefield on the bottom of your library in a random order.', do: [{ ouphe: true }] }] },
+  'Armed and Armored': { status: 'full', spell: [{ do: [{ armedAndArmored: 'Dwarf' }] }] },
+  'Dance of the Manse': { status: 'full', spell: [{ target: 'card.yourGraveyard.artifact or card.yourGraveyard.enchantment.nonAura', upTo: 'X', text: 'Return up to X target artifact and/or non-Aura enchantment cards each with mana value X or less from your graveyard to the battlefield. If X is 6 or more, those permanents are 4/4 creatures in addition to their other types.', do: [{ danceManse: true }] }] },
   // ---- replacement effects (system 4, replacements.js) ----
   'Chatterfang, Squirrel General': { status: 'full', extraSquirrels: true, activated: [{ cost: '{B}', sacrificeXCost: 'creature.you.Squirrel', target: 'creature', text: '{B}, Sacrifice X Squirrels: Target creature gets +X/-X until end of turn.', do: [{ pump: [{ forEach: 'X', times: 1 }, { forEach: 'X', times: -1 }] }] }] },
   'Temple Altisaur': { status: 'full', altisaur: true },

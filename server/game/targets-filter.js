@@ -152,6 +152,8 @@ export function matches(game, filter, target, ctx = {}) {
     if (q === 'equipped' || q === 'enchanted') { if (game.objects.get(ctx.source)?.attachedTo !== o.uid) return false; continue; }
     // "target equipped creature": any Equipment (or Aura) attached to it
     if (q === 'notEnchanted') { if (game.zones.battlefield.some((u) => { const x = game.objects.get(u); return x?.attachedTo === o.uid && hasType(characteristics(game, x).type, 'Aura'); })) return false; continue; } // "that aren't enchanted" (Winds of Rath)
+    if (q === 'isEnchantedOther') { if (!game.zones.battlefield.some((u) => { const x = game.objects.get(u); return x?.attachedTo === o.uid && u !== ctx.source && hasType(characteristics(game, x).type, 'Aura'); })) return false; continue; } // "Enchant creature with another Aura attached to it" (Daybreak Coronet)
+    if (q === 'basePtOne') { const pt = (faceOf(game, o).pt || []).map(Number); if (!(pt[0] === 1 || pt[1] === 1)) return false; continue; } // "with base power or toughness 1" (Sword of the Squeak)
     if (q === 'isEquipped' || q === 'isEnchanted') { const t = q === 'isEquipped' ? 'Equipment' : 'Aura'; if (!game.zones.battlefield.some((u) => { const x = game.objects.get(u); return x?.attachedTo === o.uid && hasType(characteristics(game, x).type, t); })) return false; continue; }
     if (q.startsWith('counter-')) { if (!(o.counters?.[q.slice(8)] > 0)) return false; continue; } // "with a bounty counter on it" (Mathas), "a divinity counter" (Kindred Boon)
     if (q === 'withCounter') { if (!Object.values(o.counters || {}).some((n) => n > 0)) return false; continue; }

@@ -11,6 +11,7 @@ import { staticsOf } from './statics.js';
 import { rand } from './util.js';
 import { EFFECTS, who } from './effects.js';
 import { scriptByName } from '../cards/registry.js';
+import { auraHome } from './effects-precon.js';
 import { exiledWithSource } from './borrowed.js';
 
 const picks = (ctx) => [...new Set([].concat(ctx.answer ?? []))];
@@ -1215,6 +1216,70 @@ export function laneCEffects() { return {
       out.push(characteristics(game, at).name);
     }
     return out.length ? `copies block ${out.join(', ')}` : 'no creature is attacking you';
+  },
+  // ---- Auras and Equipment (system 5) ----
+  // Sword of the Squeak: "you may attach this Equipment to that creature" (the creature that entered) { attachToEvent: true }
+  attachToEvent(game, ctx) {
+    const src = game.objects.get(ctx.source), host = game.objects.get(ctx.event?.newUid ?? ctx.event?.uid);
+    if (src?.zone !== 'battlefield' || host?.zone !== 'battlefield' || host.controller !== src.controller) return null;
+    src.attachedTo = host.uid;
+    return `${game.cardName(src)} is attached to ${game.cardName(host)}`;
+  },
+  // Armed and Armored: "Vehicles you control become artifact creatures until end of turn. Choose a Dwarf you control. Attach any
+  // number of Equipment you control to it." { armedAndArmored: 'Dwarf' }
+  armedAndArmored(game, ctx, type) {
+    const me = ctx.controller, st = stOf(game, ctx);
+    const mine = () => game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => o.controller === me);
+    if (!st.animated) {
+      st.animated = true;
+      for (const v of mine().filter((o) => /\bVehicle\b/.test(characteristics(game, o).type))) v.temp = { ...v.temp, creature: true };
+    }
+    const dwarves = mine().filter((o) => characteristics(game, o).creature && matches(game, `creature.${type}`, o, { controller: me }));
+    const eqs = mine().filter((o) => /\bEquipment\b/.test(characteristics(game, o).type));
+    if (!dwarves.length) return `no ${type} to equip`;
+    if (!st.dwarf) {
+      if (dwarves.length > 1 && !ctx.answer) return wait(me, `${ctx.name}: choose a ${type} you control`, dwarves.map((o) => opt(game, o.uid)), 1, 1);
+      st.dwarf = dwarves.length > 1 ? picks(ctx).find((u) => dwarves.some((o) => o.uid === u)) || dwarves[0].uid : dwarves[0].uid;
+      ctx.answer = null;
+      if (eqs.length) return wait(me, `${ctx.name}: attach which Equipment to ${game.cardName(game.objects.get(st.dwarf))}?`, eqs.map((o) => opt(game, o.uid)), 0, eqs.length);
+    }
+    const chosen = picks(ctx).filter((u) => eqs.some((o) => o.uid === u));
+    for (const u of chosen) game.objects.get(u).attachedTo = st.dwarf;
+    return chosen.length ? `attached ${chosen.map((u) => game.cardName(game.objects.get(u))).join(', ')} to ${game.cardName(game.objects.get(st.dwarf))}` : 'attached nothing';
+  },
+  // Dance of the Manse: the targets with mana value X or less return; with X of 6 or more they are 4/4 creatures too. { danceManse: true }
+  danceManse(game, ctx) {
+    const x = game.objects.get(ctx.stackUid)?.x ?? 0, out = [];
+    for (const u of ctx.targets || []) {
+      const o = game.objects.get(u);
+      if (o?.zone !== 'graveyard' || manaValueOf(game, o) > x) continue;
+      const { obj } = moveObject(game, o, 'battlefield', { by: ctx.controller, controller: ctx.controller });
+      if (obj && x >= 6) obj.animated = { pt: [4, 4], types: [], colors: [], keywords: [] };
+      if (obj) out.push(game.cardName(obj));
+    }
+    return out.length ? `returned ${out.join(', ')}${x >= 6 ? ' as 4/4 creatures' : ''}` : 'returned nothing';
+  },
+  // Knickknack Ouphe: "reveal the top X cards of your library. You may put any number of Aura cards with mana value X or less from
+  // among them onto the battlefield. Then put all cards revealed this way that weren't put onto the battlefield on the bottom of your
+  // library in a random order." { ouphe: true }
+  ouphe(game, ctx) {
+    const me = ctx.controller, src = game.objects.get(ctx.source);
+    const x = src?.x ?? src?.counters?.['+1/+1'] ?? 0;
+    const st = stOf(game, ctx);
+    if (!st.top) {
+      st.top = zoneList(game, 'library', me).slice(0, x);
+      if (!st.top.length) return 'revealed nothing';
+      game.emit('reveal', { pid: me, text: `${game.playerName(me)} revealed ${st.top.map((u) => game.cardName(game.objects.get(u))).join(', ')}.` }, { by: null, manual: false });
+    }
+    const can = st.top.filter((u) => { const o = game.objects.get(u); return o?.zone === 'library' && /\bAura\b/.test(String(game.card(o.card)?.type || '')) && manaValueOf(game, o) <= x; });
+    if (can.length && !ctx.answer) return wait(me, `${ctx.name}: put which Aura cards onto the battlefield?`, can.map((u) => opt(game, u)), 0, can.length);
+    const out = [];
+    for (const u of picks(ctx).filter((v) => can.includes(v))) {
+      const { obj } = moveObject(game, game.objects.get(u), 'battlefield', { by: me, controller: me });
+      if (obj) { auraHome(game, obj, ctx.name); out.push(game.cardName(obj)); }
+    }
+    toBottom(game, me, st.top.filter((u) => game.objects.get(u)?.zone === 'library'));
+    return out.length ? `put ${out.join(', ')} onto the battlefield` : 'put no Aura onto the battlefield';
   },
   // ---- replacement effects (system 4, replacements.js) ----
   // Cosmic Intervention: "If a permanent you control would be put into a graveyard from the battlefield this turn, exile it instead.

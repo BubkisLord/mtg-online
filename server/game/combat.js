@@ -166,7 +166,7 @@ export function legalBlocks(game, pid) {
 // Blocking and attacking requirements from the creatures' own text: "All creatures able to block ~ do so." (lure),
 // "This creature must be blocked if able." (must), "This creature can't attack or block alone." (alone). The
 // client and the bot read them; declareBlockers and declareAttackers enforce them.
-const ruleOf = (game, o, k) => !!scriptOf(game, o)?.[k] || !!o.temp?.rules?.includes(k);
+const ruleOf = (game, o, k) => !!scriptOf(game, o)?.[k] || !!o.temp?.rules?.includes(k) || (k === 'lure' && game.zones.battlefield.some((u) => { const x = game.objects.get(u); return x?.attachedTo === o.uid && !!scriptOf(game, x)?.lureEnchanted; })); // Noble Quarry: "or enchanted creature"
 export function combatRules(game, pid) {
   const c = game.combat;
   if (!c) return null;

@@ -123,8 +123,21 @@ function askCommanders(game) {
   }
 }
 
+// "Whenever an Aura you control becomes attached to a creature you control" (Siona): an attachment that is new since the last
+// look is recorded as an 'attached' event
+function noteAttachments(game) {
+  const first = !game.attachSeen, seen = game.attachSeen || {}, now = {}; // the first look (a game loaded from disk) only takes note
+  for (const u of game.zones.battlefield) {
+    const o = game.objects.get(u);
+    if (!o?.attachedTo) continue;
+    now[u] = o.attachedTo;
+    if (!first && seen[u] !== o.attachedTo) record(game, { type: 'attached', uid: u, host: o.attachedTo, controller: o.controller });
+  }
+  game.attachSeen = now;
+}
 function sba(game) {
   askCommanders(game);
+  noteAttachments(game);
   let changed = false;
   const dead = [];
   const gone = [];
@@ -471,6 +484,10 @@ function collectNow(game, ev, memo) {
   if (ev.type === 'copySpell') {
     const spell = game.objects.get(ev.uid);
     each('youCopySpell', (x, t) => x.controller === ev.pid && !!spell && [].concat(t.spell).some((f) => matches(game, f, spell, { source: x.uid, controller: x.controller })));
+  }
+  if (ev.type === 'attached') {
+    const au = game.objects.get(ev.uid), host = game.objects.get(ev.host);
+    if (au && host && /\bAura\b/.test(characteristics(game, au).type) && characteristics(game, host).creature) each('auraAttachedYours', (x) => x.controller === au.controller && host.controller === x.controller);
   }
   if (ev.type === 'cast') {
     // Progenitor's Icon: "The next spell of the chosen type you cast this turn can be cast as though it had flash."
