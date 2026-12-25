@@ -172,7 +172,7 @@ test('untap step: a tapped permanent with stun counters stays tapped and loses o
   g.act(a.id, { type: 'counter', uid: land, kind: 'stun', delta: 2 });
   g.act(a.id, { type: 'counter', uid: elf, kind: 'stun', delta: 1 });
   endTurn(g, a.id);
-  endTurn(g, b.id); // a's untap step: both stay tapped, each loses a stun counter
+  if (g.turn.active === b.id) endTurn(g, b.id); // a's untap step: both stay tapped, each loses a stun counter (b's turn may already have passed by itself: nothing it could play)
   assert.equal(obj(g, land).tapped, true);
   assert.deepEqual(obj(g, land).counters, { stun: 1 });
   assert.equal(obj(g, elf).tapped, true);
@@ -185,7 +185,7 @@ test('untap step: a tapped permanent with stun counters stays tapped and loses o
   assert.deepEqual(obj(g, land).counters, {});
   g.act(a.id, { type: 'counter', uid: elf, kind: 'stun', delta: 1 }); // untapped: the counter waits
   endTurn(g, a.id);
-  endTurn(g, b.id);
+  if (g.turn.active === b.id) endTurn(g, b.id);
   assert.equal(obj(g, land).tapped, false, 'no stun counters left: it untaps');
   assert.deepEqual(obj(g, elf).counters, { stun: 1 }, 'an untapped permanent keeps its stun counter');
   g.act(a.id, { type: 'tap', uid: elf });
