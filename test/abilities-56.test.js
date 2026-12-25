@@ -9,6 +9,7 @@ import { dbWith } from './helpers.js';
 import { scriptStatus } from '../server/cards/status.js';
 import { characteristics } from '../server/game/layers.js';
 import { castableFor } from '../server/game/mana.js';
+import { decide } from '../server/game/bot.js';
 
 const EXTRA = [
   ['Murmuration', '{4}{W}', 'Enchantment', "Birds you control get +1/+1 and have vigilance.\nAt the beginning of your end step, for each spell you've cast this turn, create a 1/2 blue Bird creature token with flying named Storm Crow."],
@@ -93,6 +94,18 @@ test('Protector of the Wastes: up to two artifacts or enchantments of different 
   g.act(ch.pid, { type: 'choose', id: ch.id, values: [x, y] }); settle(g);
   assert.equal(named(g, 'Relic Test').length, 1);
   assert.equal(named(g, 'Shard Test').length, 0);
+});
+
+test("Protector of the Wastes: the bot picks one of each player's", () => {
+  const { g, a } = playing(3);
+  put(g, a.id, 'Shard Test'); put(g, a.id, 'Relic Test'); // the bot's own two, which it may pick for an "up to" target
+  lands(g, a.id, ...Array(6).fill('Plains'));
+  cast(g, a.id, 'Protector of the Wastes');
+  for (let i = 0; i < 10 && !g.choices[0]; i++) { if (g.priority) g.tick(g.priority.endsAt); }
+  const ch = g.choices[0];
+  const bot = decide(g, ch.pid, () => 0.5);
+  assert.ok(bot.values.length <= 1);
+  g.act(ch.pid, bot);
 });
 
 test('Demonic Covenant: a Demon at your end step; attacking Demons draw', () => {

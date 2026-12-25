@@ -237,7 +237,8 @@ export function decide(game, pid, rng = Math.random) {
     const group = (v) => ((ownerOf(v) === pid) === mineFirst ? 0 : 1);
     const sorted = ch.options.filter((o) => !o.disabled).map((o, i) => ({ o, i }))
       .sort((x, y) => group(x.o.value) - group(y.o.value) || (ch.kind === 'legend' ? x.i - y.i : rank(y.o.value) - rank(x.o.value) || x.i - y.i)).map((x) => x.o);
-    const take = sorted.filter((o) => ch.kind !== 'trigger' || (ch.min ?? 1) > 0 || ownerOf(o.value) === pid || ownerOf(o.value) == null).slice(0, ch.max ?? 1);
+    const ctrlSeen = new Set(); // "controlled by different players" (Protector of the Wastes): one for each controller
+    const take = sorted.filter((o) => ch.kind !== 'trigger' || (ch.min ?? 1) > 0 || ownerOf(o.value) === pid || ownerOf(o.value) == null).filter((o) => !ch.onePerController || !ctrlSeen.has(ownerOf(o.value)) && ctrlSeen.add(ownerOf(o.value))).slice(0, ch.max ?? 1);
     return { type: 'choose', id: ch.id, values: take.slice(0, Math.max(ch.min ?? 1, take.length)).map((o) => o.value) };
   }
   if (ch) return null; // someone else is choosing

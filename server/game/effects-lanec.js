@@ -1291,6 +1291,50 @@ export function laneCEffects() { return {
     }
     return out.join('; ') || 'nothing happened';
   },
+  // Day of the Dragons: "exile all creatures you control. Then create that many 5/5 red Dragon creature tokens with flying." The
+  // exiled cards stay tied to it, for its leaves-the-battlefield trigger (returnExiledWith 'you').
+  dragonsDay(game, ctx) {
+    const mine = game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => o.controller === ctx.controller && characteristics(game, o).creature);
+    for (const o of mine) { const { obj } = moveObject(game, o, 'exile', { by: ctx.controller, quiet: true }); if (obj) obj.exiledWith = ctx.source; }
+    const made = mine.length ? EFFECTS.createToken(game, ctx, { n: mine.length, name: 'Dragon', pt: [5, 5], colors: ['R'], types: 'Token Creature — Dragon', keywords: ['flying'], text: 'Flying' }, {}) : null;
+    return [mine.length ? `exiled ${mine.length} creature${mine.length === 1 ? '' : 's'}` : 'no creature to exile', made].filter(Boolean).join('; ');
+  },
+  // Synthetic Destiny: "Exile all creatures you control. At the beginning of the next end step, reveal cards from the top of your
+  // library until you reveal that many creature cards, put all creature cards revealed this way onto the battlefield, then shuffle"
+  syntheticDestiny(game, ctx) {
+    const mine = game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => o.controller === ctx.controller && characteristics(game, o).creature);
+    for (const o of mine) moveObject(game, o, 'exile', { by: ctx.controller, quiet: true });
+    if (mine.length) (game.delayed ||= []).push({ step: 'end', afterTurn: -1, controller: ctx.controller, card: null, do: [{ syntheticReveal: mine.length }], text: `${ctx.name || 'Synthetic Destiny'}: reveal until ${mine.length} creature card${mine.length === 1 ? '' : 's'}` });
+    return mine.length ? `exiled ${mine.map((o) => game.cardName(o)).join(', ')}` : 'no creature to exile';
+  },
+  syntheticReveal(game, ctx, n) {
+    const me = ctx.controller, lib = zoneList(game, 'library', me), shown = [], hits = [];
+    const aside = []; // the top of the library is its first card
+    while (lib.length && hits.length < n) {
+      const o = game.objects.get(lib[0]);
+      shown.push(o);
+      if (/\bCreature\b/.test(String(game.card(o.card)?.type || ''))) { hits.push(game.cardName(o)); moveObject(game, o, 'battlefield', { by: me, controller: me }); } else aside.push(lib.shift());
+    }
+    lib.push(...aside); // the rest go back, then the library is shuffled
+    shuffle(lib);
+    return `revealed ${shown.length} card${shown.length === 1 ? '' : 's'}; ${hits.length ? `put ${hits.join(', ')} onto the battlefield` : 'no creature card'}`;
+  },
+  // Forgotten Ancient: "you may move any number of +1/+1 counters from this creature onto other creatures", one at a time
+  ancientMove(game, ctx) {
+    const src = game.objects.get(ctx.source), st = stOf(game, ctx);
+    st.moved ||= 0;
+    const u = picks(ctx).find((v) => v !== 'done');
+    if (u && src?.zone === 'battlefield' && src.counters?.['+1/+1'] > 0 && game.objects.get(u)?.zone === 'battlefield') {
+      src.counters['+1/+1'] -= 1; if (!src.counters['+1/+1']) delete src.counters['+1/+1'];
+      putCounters(game, game.objects.get(u), '+1/+1', 1, ctx.controller); st.moved += 1;
+    }
+    const done = picks(ctx).includes('done') || (ctx.answer != null && !u);
+    const others = game.zones.battlefield.filter((x) => x !== ctx.source && characteristics(game, game.objects.get(x)).creature);
+    if (!done && src?.zone === 'battlefield' && src.counters?.['+1/+1'] > 0 && others.length && st.moved < 60) {
+      return wait(ctx.controller, `${game.cardName(src)}: move a +1/+1 counter onto which creature? (${src.counters['+1/+1']} left)`, [{ value: 'done', label: 'Stop moving counters' }, ...others.map((x) => opt(game, x))], 1, 1);
+    }
+    return st.moved ? `moved ${st.moved} +1/+1 counter${st.moved === 1 ? '' : 's'}` : 'moved no counters';
+  },
   toHandUid(game, ctx, uid) {
     const o = game.objects.get(uid);
     if (o?.zone !== 'battlefield') return null;

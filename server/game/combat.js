@@ -57,12 +57,22 @@ const permLabel = (game, o) => isBattle(game, o)
   ? `${game.cardName(o)} (a battle ${game.playerName(o.protector)} protects)`
   : `${game.cardName(o)} (${game.playerName(o.controller)}'s planeswalker)`;
 
+// "This creature can attack players who attacked you during their last turn as though it didn't have defender." (Weathered
+// Sentinels): { defenderVs: 'attackedYou' }; with no defender named yet, it can attack if any opponent would do
+export function defenderAttackable(game, o) {
+  if (scriptOf(game, o)?.defenderVs !== 'attackedYou') return null;
+  return game.players.filter((p) => !p.lost && p.id !== o.controller && (game.turn?.attackedLast?.[p.id] || []).includes(o.controller)).map((p) => p.id);
+}
+function defenderMayAttack(game, o, defender) {
+  const ok = defenderAttackable(game, o);
+  return !!ok && (defender != null ? ok.includes(defender) : ok.length > 0);
+}
 // Why a creature can't attack right now (null: it can). Unknown cards fall back on `force`.
 export function cantAttack(game, o, defender) {
   if (o.zone !== 'battlefield') return 'it is not on the battlefield';
   if (!isCreature(game, o)) return 'it is not a creature';
   if (o.tapped) return 'it is tapped';
-  if (hasKeyword(game, o, 'defender') && !hasKeyword(game, o, 'ignoredefender')) return 'it has defender'; // "as though it didn't have defender" (drafter-triggers.js)
+  if (hasKeyword(game, o, 'defender') && !hasKeyword(game, o, 'ignoredefender') && !defenderMayAttack(game, o, defender)) return 'it has defender'; // "as though it didn't have defender" (drafter-triggers.js)
   if (hasKeyword(game, o, 'cantAttack')) return "it can't attack";
   if (lockHolds(game, o)) return "it can't attack or block"; // Opportunistic Dragon
   // "Gadrak can't attack unless you control four or more artifacts": { cantAttackUnless: { filter, n } }

@@ -297,6 +297,7 @@ export function countOf(game, spec, ctx = {}) {
     return pid ? (game.zones.byPlayer[pid]?.graveyard || []).filter((u) => ok(game.card(game.objects.get(u)?.card))).length : 0;
   }
   if (spec === 'additionalPaid') return game.objects.get(ctx.stackUid)?.additionalPaid ? 1 : 0; // "If this spell's additional cost was paid" (Voltage Surge)
+  if (spec === 'countersRemoved') return game.objects.get(ctx.stackUid)?.countersRemoved || 0; // "Remove all … counters" as the cost
   if (spec === 'discardedMv') return game.objects.get(ctx.stackUid)?.discardedMv || 0; // the card discarded to pay for the ability
   if (spec === 'greatestPowerGrave') return Math.max(0, ...(game.zones.byPlayer[ctx.controller]?.graveyard || []).map((u) => game.objects.get(u)).filter((x) => x && /\bCreature\b/.test(game.card(x.card)?.type || '')).map((x) => Number(game.card(x.card)?.pt?.[0]) || 0)); // Carrion Grub
   if (String(spec).startsWith('greatestPower:')) {

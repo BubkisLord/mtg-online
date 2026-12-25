@@ -583,6 +583,7 @@ function collectNow(game, ev, memo) {
   if (ev.type === 'combatDamageHits') for (const [x, ts, card] of [...field.map((o) => [o, triggersOf(game, o), o.card]), ...emblems.map((e) => [e.x, [e.t], e.card])]) for (const t of ts) if (t.on === 'yoursHitPlayer') {
     const byPlayer = new Map();
     for (const h of ev.hits) if (h.controller === x.controller && (!t.opponent || h.player !== x.controller) && (!t.filter || (h.snap && matches(game, t.filter, h.snap, { controller: x.controller, source: x.uid })))) byPlayer.set(h.player, (byPlayer.get(h.player) || 0) + (h.n || 0));
+    if (t.countPlayers) { if (byPlayer.size) add(x.uid, card, x.controller, t, { ...ev, n: byPlayer.size }); continue; } // "equal to the number of opponents dealt damage this way" (Hordewing Skaab)
     for (const [pid, n] of byPlayer) add(x.uid, card, x.controller, t, { ...ev, player: pid, n });
   }
   if (ev.type === 'combatDamagePlayers') each('creaturesYouControlHitPlayer', (x, t) => x.controller === ev.controller && (t.turn == null || t.turn === game.turn?.number));
@@ -825,7 +826,7 @@ function place(game, t) {
     pid: t.controller, kind: 'trigger', source: t.source, // the table draws its aiming arrow from it
     prompt: `${name}: ${def.text || 'choose'}${optional ? ' (or choose none)' : ''}`,
     options: legal.map((v) => ({ value: v, label: targetName(game, v), card: game.objects.get(v)?.card })),
-    min: optional ? 0 : min, max: Math.max(1, max), ...(def.sameOwner && { sameOwner: true }),
+    min: optional ? 0 : min, max: Math.max(1, max), ...(def.sameOwner && { sameOwner: true }), ...(def.onePerController && { onePerController: true }),
     resume: { trigger: { ...t, event: slimEvent(t.event) } },
   });
   return false;
@@ -1166,7 +1167,7 @@ export function activationProblem(game, p, o, def) {
   }
   if (def.lifeCost != null && p.life < lifeCostOf(game, p, def)) return `you need ${lifeCostOf(game, p, def)} life to pay`;
   if (def.energyCost && (p.counters?.energy || 0) < def.energyCost) return `you need ${'{E}'.repeat(Math.min(def.energyCost, 10))} (${def.energyCost} energy) to pay`;
-  if (def.removeCounters && (o.counters?.[def.removeCounters.kind] || 0) < def.removeCounters.n) return `it needs ${def.removeCounters.n === 1 ? `a ${def.removeCounters.kind} counter` : `${def.removeCounters.n} ${def.removeCounters.kind} counters`}`;
+  if (def.removeCounters && def.removeCounters.n !== 'all' && (o.counters?.[def.removeCounters.kind] || 0) < def.removeCounters.n) return `it needs ${def.removeCounters.n === 1 ? `a ${def.removeCounters.kind} counter` : `${def.removeCounters.n} ${def.removeCounters.kind} counters`}`;
   if (def.exileGraveCost && def.exileGraveCost.n !== 'X' && graveCostCards(game, p.id, def, o).length < def.exileGraveCost.n) return `you need ${def.exileGraveCost.n === 1 ? 'a' : def.exileGraveCost.n} ${def.exileGraveCost.label} in your graveyard to exile`; // abilities.js
   if (def.if && !checkIf(game, def.if, { source: o.uid, controller: p.id })) return 'its condition is not met'; // a Spacecraft's "N+" ability
   return null;
@@ -1355,7 +1356,8 @@ export function activate(game, p, a) {
   if (ab.def.counterCost) putCounters(game, o, ab.def.counterCost, 1, p.id); // "Put a -1/-1 counter on this creature:" (Devoted Druid; state-based actions follow)
   if (ab.def.discardHandCost) { const hand = [...zoneList(game, 'hand', p.id)]; for (const u of hand) moveObject(game, game.objects.get(u), 'graveyard', { by: p.id, quiet: true }); if (hand.length) (game.trig ||= []).push({ type: 'discards', pid: p.id, n: hand.length }); } // "Discard your hand" as a cost (Slate of Ancestry)
   if (ab.def.exileGraveCost) for (const x of graveCostCards(game, p.id, ab.def, o).slice(0, ab.def.exileGraveCost.n === 'X' ? yardX : ab.def.exileGraveCost.n)) moveObject(game, x, 'exile', { by: p.id, quiet: true }); // "Exile a creature card from your graveyard" as a cost (abilities.js)
-  if (ab.def.removeCounters) { const { kind, n } = ab.def.removeCounters; o.counters[kind] = (o.counters[kind] || 0) - n; if (o.counters[kind] <= 0) delete o.counters[kind]; }
+  let countersRemoved = null; // "Remove all eyeball counters from this artifact" (Jar of Eyeballs): X is how many came off
+  if (ab.def.removeCounters) { const { kind } = ab.def.removeCounters, n = ab.def.removeCounters.n === 'all' ? (o.counters?.[kind] || 0) : ab.def.removeCounters.n; countersRemoved = n; o.counters[kind] = (o.counters[kind] || 0) - n; if (o.counters[kind] <= 0) delete o.counters[kind]; }
   for (const x of crew || []) x.tapped = true;
   for (const x of tapFor || []) x.tapped = true;
   o.activatedTurn = game.turn?.number;
@@ -1390,6 +1392,7 @@ export function activate(game, p, a) {
   if (cost.x) st.x = x;
   if (ab.def.sacrificeXCost) st.x = xFodder.length;
   if (ab.def.exileGraveCost?.n === 'X') st.x = yardX;
+  if (countersRemoved != null) st.countersRemoved = countersRemoved;
   if (countersWere) st.countersWere = countersWere; // "the number of charge counters on this land", sacrificed to pay
   if (ab.def.loyaltyX) st.x = lx;
   if (!ab.def.mana && !(ab.def.do || []).some((e) => e.addMana || e.addManaCombo)) record(game, { type: 'abilityActivated', uid: o.uid, stackUid: st.uid, controller: p.id });

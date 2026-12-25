@@ -215,6 +215,24 @@ export const LANEC_SCRIPTS = {
     { on: 'etb', target: 'creature.other or card.creature', upTo: 3, may: true, text: 'When this creature enters, you may exile up to three other target creatures from the battlefield and/or creature cards from graveyards.', do: [{ exile: true }] },
     { on: 'leaves', text: "When this creature leaves the battlefield, return the exiled cards to their owners' hands.", do: [{ returnExiledWith: 'hand' }] }] },
   'Cauldron Dance': { status: 'full', castDuring: ['beginCombat', 'attackers', 'blockers', 'damage', 'endCombat'], spell: [{ target: 'card.creature.yourGraveyard', do: [{ cauldronDance: true }] }] },
+  // ---- batch 8 ----
+  "Boss's Chauffeur": { status: 'full', entersWith: { '+1/+1': { forEach: 'creature.you.other', times: 1, plus: 1 } }, triggers: [
+    { on: 'etb', who: 'creature.you.other', text: "Alliance — Whenever another creature you control enters, put a +1/+1 counter on this creature.", do: [{ addCounter: 1, to: 'self' }] },
+    { on: 'dies', text: 'When this creature dies, create a 1/1 green and white Citizen creature token for each +1/+1 counter on it.', do: [{ createToken: { n: { forEach: 'selfCounters:+1/+1', times: 1 }, name: 'Citizen', pt: [1, 1], colors: ['G', 'W'], types: 'Token Creature — Citizen', keywords: [], text: '' } }] }] },
+  'Jar of Eyeballs': { status: 'full', triggers: [{ on: 'dies', who: 'creature.you', text: 'Whenever a creature you control dies, put two eyeball counters on this artifact.', do: [{ addCounter: { n: 2, kind: 'eyeball' }, to: 'self' }] }],
+    activated: [{ cost: '{3}, {T}', removeCounters: { n: 'all', kind: 'eyeball' }, text: '{3}, {T}, Remove all eyeball counters from this artifact: Look at the top X cards of your library, where X is the number of eyeball counters removed this way. Put one of them into your hand and the rest on the bottom of your library in any order.', do: [{ dig: { n: { forEach: 'countersRemoved', times: 1 }, kinds: [], to: 'hand', rest: 'bottom', order: 'any', must: 1 } }] }] },
+  'Forgotten Ancient': { status: 'full', triggers: [
+    { on: 'anyoneCastSpell', spell: 'spell', may: true, text: 'Whenever a player casts a spell, you may put a +1/+1 counter on this creature.', do: [{ addCounter: 1, to: 'self' }] },
+    { on: 'yourUpkeep', if: { ability: { selfCountersAtLeast: { kind: '+1/+1', n: 1 } } }, text: 'At the beginning of your upkeep, you may move any number of +1/+1 counters from this creature onto other creatures.', do: [{ ancientMove: true }] }] },
+  'Lazotep Sliver': { status: 'full', static: [{ grant: ['afflict 2'], filter: 'creature.you.Sliver' }], triggers: [
+    { on: 'dies', who: 'permanent.you.nontoken.Sliver', text: 'Whenever a nontoken Sliver you control dies, amass Slivers 2.', do: [{ amass: { type: 'Sliver', n: 2 } }] }] },
+  'Hordewing Skaab': { status: 'full', static: [{ grant: ['flying'], filter: 'creature.you.other.Zombie' }], triggers: [
+    { on: 'yoursHitPlayer', filter: 'creature.Zombie', opponent: true, countPlayers: true, may: true, text: 'Whenever one or more Zombies you control deal combat damage to one or more of your opponents, you may draw cards equal to the number of opponents dealt damage this way. If you do, discard that many cards.', do: [{ draw: { forEach: 'eventN', times: 1 } }, { discard: { forEach: 'eventN', times: 1 } }] }] },
+  'Weathered Sentinels': { status: 'full', defenderVs: 'attackedYou', triggers: [{ on: 'attacks', text: 'Whenever this creature attacks, it gets +3/+3 and gains indestructible until end of turn.', do: [{ pump: [3, 3], to: 'self' }, { grantKeyword: 'indestructible', to: 'self' }] }] },
+  'Day of the Dragons': { status: 'full', triggers: [
+    { on: 'etb', text: 'When this enchantment enters, exile all creatures you control. Then create that many 5/5 red Dragon creature tokens with flying.', do: [{ dragonsDay: true }] },
+    { on: 'leaves', text: 'When this enchantment leaves the battlefield, sacrifice all Dragons you control. Then return the exiled cards to the battlefield under your control.', do: [{ sacrificeAll: { filter: 'creature.you.Dragon' } }, { returnExiledWith: 'you' }] }] },
+  'Synthetic Destiny': { status: 'full', spell: [{ do: [{ syntheticDestiny: true }] }] },
   // ---- casting from other zones, and flash (system 6) ----
   'Emry, Lurker of the Loch': { status: 'full', triggers: [{ on: 'etb', text: 'When Emry enters, mill four cards.', do: [{ mill: 4 }] }],
     activated: [{ cost: '{T}', target: 'card.artifact.yourGraveyard', text: '{T}: Choose target artifact card in your graveyard. You may cast that card this turn.', do: [{ castFromYard: true }] }] },
