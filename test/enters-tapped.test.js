@@ -124,7 +124,9 @@ test('Vivid lands: two charge counters, each spent for a colour other than their
 
 test('reveal lands enter untapped when you hold the right card, by themselves', () => {
   const { g, a } = playing();
-  for (const u of [...T.zone(g, a.id, 'hand')]) if (obj(g, u).card === T.ref('Elvish Mystic')) g.act(a.id, { type: 'move', uid: u, to: 'graveyard' });
+  // any Elf in the opening hand goes to the bottom of the library (not the graveyard), so one can still be fetched below
+  const hand = T.zone(g, a.id, 'hand'), lib = T.zone(g, a.id, 'library');
+  for (const u of [...hand]) if (obj(g, u).card === T.ref('Elvish Mystic')) { hand.splice(hand.indexOf(u), 1); lib.push(u); obj(g, u).zone = 'library'; }
   assert.equal(tapped(g, enter(g, a.id, 'Gilt-Leaf Palace')), true, 'no Elf in hand');
   toHand(g, a.id, 'Elvish Mystic');
   assert.equal(tapped(g, enter(g, a.id, 'Gilt-Leaf Palace')), false);
