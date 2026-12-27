@@ -1,0 +1,239 @@
+// Laying out the table: scale, each battlefield, the hand, cards castable from other zones, and the seat order.
+// A part of the game table: mountTable (table.js) installs it and shares its state through `tp`. Split out of table.js on 27 Dec 2026.
+import { h, esc, cardOf, isLand, manaPipHTML } from './util.js';
+import { cardEl } from './cards.js';
+import { layoutSeat, fitWidth } from './field.js';
+import { orderedHand, layoutHand } from './hand.js';
+import { castCard } from './actions.js';
+
+export function installLayout(tp, { ctx, el, root }) {
+  // ---------- layout (positions only) ----------
+  function scaleUnit() {
+    const r = root.getBoundingClientRect();
+    return { u: Math.min(r.width / 1920, r.height / 1080), W: r.width, H: r.height };
+  }
+  function applyScale() {
+    const { u, W, H } = scaleUnit();
+    ctx.u = u;
+    // chrome (text, buttons, panels) keeps a readable floor on small screens; cards follow u exactly
+    const uc = Math.max(u, Math.min(0.8, W / 1600, H / 900));
+    // phone sized: the ladder folds to the turn number and its switches, captions go (table.css, .tb-small)
+    const small = H < 560 || W < 760;
+    root.classList.toggle('tb-small', small);
+    root.classList.toggle('tb-tall', small && H > W);
+    ctx.uc = uc;
+    root.style.setProperty('--u', `${uc}px`);
+    // text has its own unit: it shrinks less than the layout on a laptop (at most to 92% of the
+    // 1080p size, before each rule's own floor in px) and follows the Text size setting
+    const ut = Math.max(uc, small ? 0.6 : 0.92) * (ctx.settings.textScale || 1);
+    ctx.ut = ut;
+    root.style.setProperty('--ut', `${ut}px`);
+    root.style.setProperty('--tb-card', `${u * ctx.settings.cardScale}px`);
+    // the resting hand shows ~64% of each card; my battlefield ends just above it
+    const handCh = 180 * u * ctx.settings.cardScale * 88 / 63;
+    ctx.handShow = 0.64;
+    const myb = Math.round(handCh * ctx.handShow + 6 * u);
+    root.style.setProperty('--myb', `${myb}px`);
+    // the midline sits where both battlefields get the same height
+    let oppTop = (tp.seatEls.size > 1 ? 100 : 96) * uc;
+    // boards start under the tallest plate (commander damage and the like can add a row to one)
+    const open = [...tp.seatEls.values()].filter((s) => s.parts.plate.isConnected && !s.seat.classList.contains('collapsed'));
+    if (open.length) {
+      const deep = Math.max(...open.map((s) => { const pr = s.parts.plate.getBoundingClientRect(); return pr.height ? pr.bottom - s.seat.getBoundingClientRect().top : 0; }));
+      if (deep) oppTop = Math.min(...open.map((s) => s.seat.getBoundingClientRect().top)) - root.getBoundingClientRect().top + deep + 6 * uc;
+    }
+    root.style.setProperty('--opptop', `${oppTop}px`);
+    root.style.setProperty('--mid', `${Math.round((H - myb + oppTop) / 2)}px`);
+    root.classList.toggle('tb-narrow', W / H < 1.6);
+    root.classList.toggle('tb-cb', !!ctx.settings.colourBlind);
+    root.classList.toggle('tb-reduce', !!ctx.settings.reduce || ctx.settings.animation === 'off');
+    root.style.setProperty('--tb-dur', `${ctx.settings.reduce ? 0 : ctx.settings.duration}ms`);
+  }
+  function layoutField() {
+    if (!ctx.state) return;
+    const rootR = root.getBoundingClientRect();
+    const rel = (r) => ({ x: r.left - rootR.left, y: r.top - rootR.top, w: r.width, h: r.height });
+    const k = ctx.settings.cardScale;
+    const maxW = 156 * ctx.u * k, minW = 44 * ctx.u;
+    const bf = ctx.state.zones.battlefield;
+    // attachments that sit on someone else's permanent are laid out with their host
+    const foreign = new Map();
+    for (const uid of bf) {
+      const o = ctx.state.objects[uid];
+      const host = o?.attachedTo && ctx.state.objects[o.attachedTo];
+      if (host && bf.includes(host.uid) && host.controller !== o.controller) {
+        if (!foreign.has(host.uid)) foreign.set(host.uid, []);
+        foreign.get(host.uid).push(uid);
+      }
+    }
+    const foreignSet = new Set([...foreign.values()].flat());
+    const seats = [{ pid: tp.selfId(), field: el.myField, mirror: false }];
+    for (const [pid, s] of tp.seatEls) seats.push({ pid, field: s.field, mirror: true, hidden: s.seat.classList.contains('collapsed') });
+    for (const seat of seats) seat.rect = rel(seat.field.getBoundingClientRect());
+    // a duel shares one card size between both halves so the table reads as balanced
+    const duel = seats.length === 2;
+    const shared = duel ? Math.min(...seats.map((x) => fitWidth(x.rect.h))) : null;
+    const seatUids = (pid) => bf.filter((u) => ctx.state.objects[u]?.controller === pid && !foreignSet.has(u));
+    // side-by-side opponent strips share one card size (the most crowded strip sets it), so the top
+    // half reads as one even row of boards rather than a patchwork of scales
+    let stripW = null;
+    const strips = seats.filter((x) => x.mirror && !x.hidden && x.rect.h >= 20);
+    if (strips.length > 1) {
+      stripW = Math.min(...strips.map((x) => layoutSeat(ctx.state, x.rect, seatUids(x.pid), { cw: Math.min(maxW, fitWidth(x.rect.h)), minW, mirror: true, foreignAttachments: foreign }).cw));
+    }
+    el.myField.classList.toggle('is-empty', !!ctx.me && ctx.state.phase === 'playing' && !seatUids(tp.selfId()).length);
+    for (const seat of seats) {
+      const uids = seatUids(seat.pid);
+      const rect = seat.rect;
+      if (seat.hidden || rect.h < 20) {
+        // collapsed strip: park its cards at the bar, invisible
+        for (const uid of uids) { const n = ctx.nodes.get(uid); if (n) n.classList.add('parked'); }
+        continue;
+      }
+      const want = Math.min(maxW, seat.mirror && stripW ? stripW : (shared ?? fitWidth(rect.h)));
+      const { placements, cw } = layoutSeat(ctx.state, rect, uids, { cw: want, minW, mirror: seat.mirror, hoverKey: ctx.hoverPile, foreignAttachments: foreign });
+      seat.field.style.setProperty('--fcw', `${cw}px`);
+      for (const pl of placements) {
+        const n = ctx.nodes.get(pl.uid);
+        if (!n) continue;
+        n.classList.remove('parked');
+        n.style.setProperty('--cw', `${pl.cw.toFixed(1)}px`);
+        n.style.transform = `translate(${pl.x.toFixed(1)}px, ${pl.y.toFixed(1)}px)`;
+        n.style.zIndex = pl.z;
+        n._group = pl.group && ctx.state.objects[pl.uid] ? pl.group : null;
+        n.classList.toggle('mirror', seat.mirror);
+        n.classList.toggle('attachment', !!pl.attachment);
+        n.classList.toggle('small', pl.cw < 92 * ctx.u);
+        if (pl.pile) n.dataset.pile = pl.pile; else delete n.dataset.pile;
+      }
+    }
+  }
+  function handUids() {
+    const mine = ctx.me && ctx.state.zones.byPlayer?.[ctx.me]?.hand;
+    if (!ctx.me && ctx.state.seat) return ctx.state.zones.byPlayer?.[ctx.state.seat]?.hand || []; // a replay
+    return mine ? orderedHand(ctx, mine) : [];
+  }
+  function layoutHandNodes() {
+    if (!ctx.state) return;
+    const rootR = root.getBoundingClientRect();
+    const u = ctx.u, cw = 180 * u * ctx.settings.cardScale;
+    const left = el.plate.getBoundingClientRect().right - rootR.left + 20 * ctx.uc;
+    let right = el.rail.getBoundingClientRect().left - rootR.left - 20 * ctx.uc;
+    right = layoutFlashback(right, rootR, cw);
+    const uids = handUids();
+    const dragging = tp.drag.payload?.from === 'hand' ? tp.drag.payload.uid : null;
+    const list = dragging && ctx.handGap != null ? uids.filter((x) => x !== dragging) : uids;
+    const geom = layoutHand(list, { left, right, bottom: rootR.height, cw, show: ctx.handShow || 0.64, hover: ctx.handHover, gapAt: ctx.handGap, dragging: !!dragging });
+    ctx.handGeom = geom;
+    const playable = playableSet();
+    for (const pl of geom.placements) {
+      const n = ctx.nodes.get(pl.uid);
+      if (!n) continue;
+      n.style.setProperty('--cw', `${pl.cw}px`);
+      n.style.transform = `translate(${pl.x.toFixed(1)}px, ${pl.y.toFixed(1)}px) rotate(${pl.rot.toFixed(2)}deg) scale(${pl.scale})`;
+      n.style.zIndex = pl.z;
+      n.classList.toggle('lifted', pl.scale > 1);
+      n.classList.toggle('playable', playable.has(pl.uid));
+    }
+    // the drop zone covers the resting hand
+    const zr = { left, right, top: rootR.height - geom.ch * (ctx.handShow || 0.64) - 10 * u };
+    Object.assign(el.handZone.style, { left: `${zr.left}px`, width: `${Math.max(0, zr.right - zr.left)}px`, top: `${zr.top}px` });
+  }
+  // Cards I can cast from my graveyard (flashback and the like) or from exile (foretold, plotted, on an adventure, "you may
+  // cast it this turn"): a smoky strip just right of the hand,
+  // apart from it, each showing its cost, so they aren't forgotten. Click to cast. Returns the hand's new right edge.
+  const costPips = (cost) => String(cost).replace(/\{([^}]+)\}/g, (m, c) => manaPipHTML(c.replace('/', ''))) ;
+  function layoutFlashback(right, rootR, cw) {
+    const st = ctx.state, cast = st.mana?.castable || {};
+    const gy = (ctx.me && st.zones.byPlayer?.[ctx.me]?.graveyard) || [];
+    const items = [...gy.filter((u) => cast[u]?.some((f) => f.from === 'graveyard')), ...(st.zones.exile || []).filter((u) => st.objects[u] && cast[u]?.some((f) => f.from === 'exile'))];
+    const key = items.map((u) => { const f = cast[u][0]; return `${u}:${f.cost}:${f.ok && f.now !== false}`; }).join('|');
+    const fw = cw; // hand size
+    if (el.flashback._key !== key) {
+      el.flashback._key = key;
+      el.flashback.replaceChildren();
+      for (const uid of items) {
+        const f = cast[uid][0], a = f.alts?.[0], how = a?.alt || f.via || 'cast';
+        const ok = !!(a?.ok ?? f.ok) && f.now !== false;
+        const c = cardEl(ctx, st.objects[uid], 'hand');
+        c.style.setProperty('--cw', `${fw}px`);
+        const item = h('div.tb-fb-item', { title: `${how[0].toUpperCase()}${how.slice(1)} from ${f.from === 'exile' ? 'exile' : 'your graveyard'}: ${a?.cost || f.cost}${ok ? '' : ` (${f.late || 'not enough mana'})`}` }, c,
+          h('div.tb-fb-cost', { html: `<span>${esc(how)}</span> ${costPips(a?.cost || f.cost || '')}` }));
+        item.classList.toggle('ok', ok);
+        item.addEventListener('click', (e) => { e.stopPropagation(); castCard(ctx, uid, { alt: a?.alt || null }); });
+        item.addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation(); const card = cardOf(st, st.objects[uid]); if (card && ctx.preview?.openPreview) ctx.preview.openPreview(card, { anchor: c }); });
+        el.flashback.append(item);
+      }
+    }
+    if (!items.length) { el.flashback.style.display = 'none'; return right; }
+    el.flashback.style.display = '';
+    const real = el.flashback.firstChild?.firstChild?.offsetWidth || fw; // the card's rendered width
+    const step = real * 1.02, ch = real * 88 / 63, w = real + step * (items.length - 1);
+    Object.assign(el.flashback.style, { left: `${right - w}px`, top: `${rootR.height - ch * (ctx.handShow || 0.64)}px`, width: `${w}px`, height: `${ch}px` });
+    [...el.flashback.children].forEach((n, i) => { n.style.left = `${i * step}px`; });
+    return right - w - real * 1.5; // a card and a half of gap keeps it apart from the hand
+  }
+  function playableSet() {
+    const s = new Set();
+    const st = ctx.state, mine = ctx.me;
+    if (!mine || st.phase !== 'playing') return s;
+    const p = st.players.find((x) => x.id === mine);
+    if (!p || p.lost || p.conceded) return s;
+    // the server's castable list knows the rules: timing, flash, instant halves, one land a turn
+    for (const uid of st.zones.byPlayer?.[mine]?.hand || []) {
+      const c = cardOf(st, st.objects[uid]);
+      if (!c) continue;
+      if (isLand(c)) { if (st.mana?.castable?.[uid]?.some((f) => f.land && f.now !== false)) s.add(uid); }
+      else if (st.mana?.castable?.[uid]?.some((f) => f.ok && f.now !== false)) s.add(uid); // a land on the back counts too
+    }
+    return s;
+  }
+  function layout() {
+    if (!ctx.state) return;
+    applyScale();
+    layoutSeatsCss();
+    layoutField();
+    layoutHandNodes();
+    tp.drawCombatLines();
+    tp.drawTargets();
+  }
+  // Settings › Maximise the active player: an opponent's turn maximises their board; your own turn goes
+  // back to the board you chose (none by default). Checked as the turn changes, so a click mid-turn sticks.
+  function followActive() {
+    const st = ctx.state, active = st?.turn?.active;
+    if (!ctx.settings.followActive || tp.seatEls.size < 2 || !active || st.phase !== 'playing') { ctx.followedTurn = null; return; }
+    const key = `${st.turn.number}:${active}`;
+    if (ctx.followedTurn === key) return;
+    ctx.followedTurn = key;
+    ctx.zoomPid = active !== tp.selfId() && tp.seatEls.has(active) ? active : (ctx.userZoom && tp.seatEls.has(ctx.userZoom) ? ctx.userZoom : null);
+  }
+  function layoutSeatsCss() {
+    followActive();
+    const n = tp.seatEls.size;
+    root.classList.toggle('ffa', n > 1);
+    root.classList.toggle('duel', n <= 1);
+    root.classList.toggle('crowd', n >= 4); // five or more players: plates give their chips a row of their own
+    el.opps.dataset.n = n;
+    el.opps.classList.toggle('has-zoom', !!ctx.zoomPid);
+    for (const [pid, s] of tp.seatEls) {
+      s.seat.classList.toggle('zoomed', ctx.zoomPid === pid);
+      s.seat.classList.toggle('collapsed', !!ctx.zoomPid && ctx.zoomPid !== pid);
+    }
+  }
+  // The untap step: the active player's permanents straighten one after another, not all at once.
+  // The delay goes on before the class changes, so the transition picks it up.
+  function staggerUntap(state) {
+    if (!ctx.settings.duration || ctx.settings.reduce) return;
+    const was = ctx.shownState?.objects || {};
+    let i = 0;
+    for (const uid of state.zones?.battlefield || []) {
+      if (!was[uid]?.tapped || state.objects[uid]?.tapped) continue;
+      const tilt = ctx.nodes.get(uid)?.querySelector('.tb-tilt');
+      if (!tilt) continue;
+      tilt.style.transitionDelay = `${Math.min(i++, 12) * 45}ms`;
+      setTimeout(() => { tilt.style.transitionDelay = ''; }, 1200);
+    }
+  }
+
+  Object.assign(tp, { applyScale, layoutField, handUids, layoutHandNodes, layout, staggerUntap });
+}
