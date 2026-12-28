@@ -1060,6 +1060,16 @@ dialog.dlg.customise-dlg { width: min(1080px, 100vw - 32px); }
 .cz-grid.sleeves { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
 .cz-grid.prints { grid-template-columns: repeat(auto-fill, minmax(166px, 1fr)); }
 .cz-grid.mats { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
+/* Settings > Playmat (playmat-picker.js) */
+.mat-now { display: grid; gap: 10px; margin-bottom: 14px; }
+.mat-now .cz-matview { max-width: 460px; aspect-ratio: 3.7; } /* the shape of your half in a 1v1 */
+.mat-place { display: flex; align-items: center; gap: 12px; max-width: 460px; font: 500 13px/1 var(--font-ui); color: var(--text-2); }
+.mat-place .range { flex: 1; }
+.mat-tabs { width: max-content; max-width: 100%; margin-bottom: 12px; }
+.mat-pane > * + * { margin-top: 10px; }
+.mat-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.mat-found { min-height: 160px; }
+.mat-more { display: block; margin: 14px auto 0; }
 [data-playmats] > p:first-child { margin: 4px 0 12px; }
 .cz-matview { position: relative; width: 100%; aspect-ratio: 2.4; border-radius: 8px; order: -1; }
 .cz-sleeve, .cz-print, .cz-mat {

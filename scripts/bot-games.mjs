@@ -7,6 +7,7 @@
 //   --generated  decks from the deck generator (any style, colours and theme) instead of random ones; each must be legal
 //   --all        every automatic card in this computer's card index (data/), not only the fixtures'
 //   --match "renown|modular"   half of each deck from the cards whose text says so
+//   --again file.json   first replays the games that failed last time and are listed there; the file then holds what still fails
 import fs from 'node:fs';
 import path from 'node:path';
 import { Game, MODES } from '../server/game/engine.js';
@@ -75,11 +76,11 @@ function generated(rng, id, commander) {
   throw new Error('No deck could be generated in 20 tries');
 }
 
-function play(n) {
+function play(n, seed = SEED) {
   const kind = kinds[n % kinds.length];
-  let state = (SEED * 1009 + n) >>> 0;
+  let state = (seed * 1009 + n) >>> 0;
   const rng = () => { const [v, s] = mulberry(state); state = s; return v; };
-  seedRandom((SEED * 7919 + n) >>> 0);
+  seedRandom((seed * 7919 + n) >>> 0);
   const g = new Game('BOTS', { db });
   g.setOption('mode', kind.mode);
   g.setOption('sandbox', false); // every card here runs by itself: a bot's play must never count as by hand (by-hand.js)
@@ -93,14 +94,28 @@ function play(n) {
   playGame(g, { rng });
 }
 
+// The seed changes nightly, so a game that failed would never be seen again: --again keeps it on a list until it finishes.
+// Each kind of run (its flags) looks after its own games in the file.
+const FLAGS = `${ONLY ? ` --only ${ONLY}` : ''}${GENERATED ? ' --generated' : ''}${ALL ? ' --all' : ''}${MATCH ? ` --match "${opt('match')}"` : ''}`;
+const AGAIN = opt('again', null);
+let listed = [];
+try { listed = AGAIN && fs.existsSync(AGAIN) ? JSON.parse(fs.readFileSync(AGAIN, 'utf8')).games : []; } catch { console.error(`${AGAIN} can't be read: starting a new list`); }
+const before = listed.filter((x) => x.flags === FLAGS), others = listed.filter((x) => x.flags !== FLAGS);
+
 const todo = ONE !== null ? [Number(ONE)] : Array.from({ length: GAMES }, (_, i) => i);
-const failed = [];
-for (const n of todo) {
-  try { play(n); } catch (e) {
-    failed.push(n);
-    console.error(`\nGame ${n} (${kinds[n % kinds.length].id}): ${e.message}\n  replay: npm run bot-games -- --seed ${SEED} --game ${n}${ONLY ? ` --only ${ONLY}` : ''}${GENERATED ? ' --generated' : ''}${ALL ? ' --all' : ''}${MATCH ? ` --match "${opt('match')}"` : ''}`);
+const failed = [], stuck = [];
+const attempt = (seed, n) => {
+  try { play(n, seed); return true; } catch (e) {
+    console.error(`\nGame ${n} (${kinds[n % kinds.length].id}): ${e.message}\n  replay: npm run bot-games -- --seed ${seed} --game ${n}${FLAGS}`);
     if (!/^(Refused|Stalled|No end)/.test(e.message)) console.error(e.stack);
+    stuck.push({ seed, game: n, flags: FLAGS });
+    return false;
   }
-}
+};
+if (before.length) console.log(`Again: ${before.length} that failed before.`);
+const still = before.filter((x) => !attempt(x.seed, x.game)).length;
+for (const n of todo) if (!before.some((x) => x.seed === SEED && x.game === n) && !attempt(SEED, n)) failed.push(n);
+if (AGAIN) fs.writeFileSync(AGAIN, JSON.stringify({ schema: 1, games: [...others, ...stuck].slice(-50) }));
+if (before.length) console.log(`\n${before.length - still} of ${before.length} that failed before now finish.`);
 console.log(`\n${todo.length - failed.length} of ${todo.length} bot games finished (seed ${SEED}, ${cards.length} cards${GENERATED ? `, ${made} generated decks, all legal` : ''}).`);
-process.exit(failed.length ? 1 : 0);
+process.exit(stuck.length ? 1 : 0);

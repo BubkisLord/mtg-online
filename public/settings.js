@@ -238,25 +238,6 @@ const post = async (url, body) => {
   if (!r.ok) throw new Error(data.error || `Error ${r.status}`);
   return data;
 };
-// Your half of the table (public/playmats.js; drawn in table.css): kept with the account, and changed at once at every table you sit at
-async function playmatPane(box) {
-  const [me, { PLAYMATS }] = await Promise.all([fetch('/api/me').then((r) => (r.ok ? r.json() : null)).catch(() => null), import('./playmats.js')]);
-  if (!box.isConnected) return;
-  if (!me?.player) { box.innerHTML = `<p class="muted">${me ? 'You are watching as a spectator, without a half of the table.' : 'Can’t reach the server.'}</p>`; return; }
-  let mine = me.playmat || 'none';
-  box.innerHTML = `<p class="small muted">Lies under your half of the table, whichever deck you play. Everyone at the table sees it.</p>
-    <div class="cz-grid mats">${PLAYMATS.map((m) => `<button type="button" class="cz-mat" data-mat="${m.id}"><span class="cz-matview"><i class="pm mat-${m.id}"></i></span><b>${esc(m.name)}</b><span class="muted small">${esc(m.note)}</span></button>`).join('')}</div><p class="acct-msg" role="status"></p>`;
-  const mark = () => { for (const b of box.querySelectorAll('[data-mat]')) { const on = b.dataset.mat === mine; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); } };
-  mark();
-  box.onclick = async (e) => {
-    const b = e.target.closest('[data-mat]');
-    if (!b) return;
-    const r = await fetch('/api/me/playmat', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ playmat: b.dataset.mat }) }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
-    box.querySelector('.acct-msg').textContent = r ? '' : 'That wasn’t saved. Try again.';
-    if (r) { mine = r.playmat || 'none'; mark(); }
-  };
-}
-
 async function accountPane(box) {
   const me = await fetch('/api/me').then((r) => (r.ok ? r.json() : null)).catch(() => null);
   if (!box.isConnected) return;
@@ -316,7 +297,7 @@ export function openSettings({ tab = 'gameplay' } = {}) {
     if (t === 'display') sample();
     el.querySelector('[data-reset]').classList.toggle('hidden', t === 'account' || t === 'playmat'); // it is the settings that go back, never the account
     if (t === 'account') accountPane(paneEl.querySelector('[data-account]'));
-    if (t === 'playmat') playmatPane(paneEl.querySelector('[data-playmats]'));
+    if (t === 'playmat') { const box = paneEl.querySelector('[data-playmats]'); import('./playmat-picker.js').then((m) => m.playmatPane(box), () => { box.innerHTML = '<p class="muted">Can’t reach the server.</p>'; }); }
     markClashes();
   }
   const fill = (r) => r.style.setProperty('--fill', `${((r.value - r.min) / (r.max - r.min)) * 100}%`);

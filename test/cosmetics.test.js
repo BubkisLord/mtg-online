@@ -5,7 +5,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { fixtureDb, tempDir } from './helpers.js';
+import sharp from 'sharp';
 import { table } from './table.js';
+import { matPicture, matAt } from '../public/playmats.js';
 
 const data = tempDir('cosmetics');
 process.env.MTG_DATA = data;
@@ -13,6 +15,7 @@ const { cleanDeck } = await import('../server/decks/format.js');
 const { saveDeck, saveCosmetics, readDeck } = await import('../server/decks-store.js');
 const { printsOf, cachedPrintArt, compactPrint, frameStyleOf } = await import('../server/scryfall/prints.js');
 const { readSleeve, saveSleeve, readPlaymat, savePlaymat, readArt, saveArt } = await import('../server/profiles-store.js');
+const { saveMatPicture, matPictures, matFile } = await import('../server/playmat-pictures.js');
 const db = fixtureDb();
 const bolt = db.named('Lightning Bolt').id;
 const P1 = '11111111-1111-1111-1111-111111111111', P2 = '22222222-2222-2222-2222-222222222222';
@@ -78,6 +81,26 @@ test('a playmat per player; the bare table is no choice', () => {
   assert.equal(readPlaymat('ann'), 'tide');
   assert.equal(savePlaymat('ann', 'none'), null);
   assert.equal(savePlaymat('ann', '"><b>'), null);
+});
+
+test('a playmat can be a card’s art or your own picture, never someone else’s or a made-up address', async () => {
+  const art = `art:${bolt}/${P1}`;
+  assert.equal(savePlaymat('ann', art), art);
+  assert.equal(savePlaymat('ann', `${art}@30`), `${art}@30`);
+  assert.deepEqual(matPicture(`${art}@30`), { url: `/art/p/${bolt}/${P1}.jpg`, y: 30, art: `${bolt}/${P1}`, own: null });
+  assert.equal(matPicture(art).y, 50, 'the middle unless it says');
+  assert.equal(matAt(`${art}@30`, 140), `${art}@100`);
+  for (const bad of [`${art}@101`, 'art:x/y', `art:${bolt}/${P1}"); x`, 'pic:../../etc', `${art}\n`]) assert.equal(savePlaymat('ann', bad), null, bad);
+  const png = (r) => sharp({ create: { width: 2600, height: 900, channels: 3, background: { r, g: 90, b: 60 } } }).png().toBuffer();
+  const mine = await saveMatPicture('ann', await png(10), { dataDir: data });
+  assert.equal(savePlaymat('ann', mine), mine);
+  assert.equal(savePlaymat('bob', mine), null, 'it is ann’s');
+  assert.equal((await sharp(matFile(`${mine.slice(4)}.webp`, data)).metadata()).width, 2000);
+  assert.equal(matFile('../accounts.json', data), null);
+  for (const r of [60, 110, 160]) await saveMatPicture('ann', await png(r), { dataDir: data });
+  assert.equal(matPictures('ann', { dataDir: data }).length, 3, 'the last three are kept');
+  assert.deepEqual(matPictures('an', { dataDir: data }), []);
+  await assert.rejects(saveMatPicture('ann', Buffer.from('<svg onload=x>'), { dataDir: data }), /PNG, JPEG or WebP/);
 });
 
 test('in game: the sleeve shows for everyone, chosen art only on cards the viewer can see', () => {

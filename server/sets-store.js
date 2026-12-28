@@ -281,14 +281,14 @@ export function deleteCard(setId, id, { dataDir } = {}) {
 export const MAX_UPLOAD = 5 * 1024 * 1024;
 const kindOf = (b) => (b.length > 12 && b.readUInt32BE(0) === 0x89504e47 ? 'png' : b[0] === 0xff && b[1] === 0xd8 ? 'jpeg' : b.toString('latin1', 0, 4) === 'RIFF' && b.toString('latin1', 8, 12) === 'WEBP' ? 'webp' : null);
 // A PNG, JPEG or WebP drawn again as WebP, so nothing hidden in the file survives (its location and camera data included).
-export async function cleanPicture(bytes) {
+export async function cleanPicture(bytes, { side = 1400 } = {}) {
   if (bytes.length > MAX_UPLOAD) throw new SetError('A picture can be 5 MB at most');
   const kind = kindOf(bytes);
-  if (!kind) throw new SetError('Art is a PNG, JPEG or WebP picture');
+  if (!kind) throw new SetError('It has to be a PNG, JPEG or WebP picture');
   let sharp;
   try { ({ default: sharp } = await import('sharp')); } catch { throw new SetError('The host needs to run `npm install` before art can be uploaded'); }
   try {
-    return await sharp(bytes, { limitInputPixels: 60e6, failOn: 'error' }).rotate().resize({ width: 1400, height: 1400, fit: 'inside', withoutEnlargement: true }).webp({ quality: 86 }).toBuffer();
+    return await sharp(bytes, { limitInputPixels: 60e6, failOn: 'error' }).rotate().resize({ width: side, height: side, fit: 'inside', withoutEnlargement: true }).webp({ quality: 86 }).toBuffer();
   } catch { throw new SetError('That picture can’t be read'); }
 }
 const named = (base, bytes, ext) => `${base}-${crypto.createHash('sha256').update(bytes).digest('hex').slice(0, 8)}.${ext}`;

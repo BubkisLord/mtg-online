@@ -300,6 +300,25 @@ smoke: try {
     await ann.click('.settings-dlg .btn[data-close]');
     await ann.locator('.tb-myfield .pm.mat-tide').waitFor({ state: 'attached' });
     await bob.locator('.tb-seat .pm.mat-tide').waitFor({ state: 'attached' });
+    // a card's art, moved down a little (its printings are put in the cache here: Scryfall can't be asked)
+    const card = db.named('Lightning Bolt').id, print = '11111111-1111-4111-8111-111111111111', at = (...p) => { const f = path.join(DATA, ...p); fs.mkdirSync(path.dirname(f), { recursive: true }); return f; };
+    const scene = (sky, land) => sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="1000"><defs><linearGradient id="s" x2="0" y2="1"><stop stop-color="${sky}"/><stop offset="1" stop-color="#f4c98a"/></linearGradient></defs><rect width="1400" height="1000" fill="url(#s)"/><circle cx="1000" cy="330" r="90" fill="#fff3d0"/><path d="M0 640 260 380 520 620 800 340 1130 650 1400 470V1000H0Z" fill="${land}"/></svg>`)).jpeg().toBuffer();
+    fs.writeFileSync(at('scryfall', 'prints', `${card}.json`), JSON.stringify({ schema: 1, oracleId: card, prints: [{ id: print, set: 'tst', setName: 'Smoke Set', released: '2020-01-01', artist: 'Smoke Artist', style: 'normal', art: 'https://cards.scryfall.io/art_crop/x.jpg' }] }));
+    fs.writeFileSync(at('art', 'prints', `${print}.jpg`), await scene('#38598c', '#22402f'));
+    await ann.evaluate(() => dispatchEvent(new Event('mtg:open-settings')));
+    await ann.getByRole('tab', { name: 'Playmat' }).click(); await ann.getByRole('tab', { name: 'Card art' }).click();
+    await ann.fill('.mat-search input', 'lightning bolt'); await ann.locator('.mat-found [data-card]').first().click();
+    await ann.locator('.cz-mat', { hasText: 'Smoke Artist' }).click(); await ann.locator('.cz-mat.on').waitFor();
+    await ann.locator('.mat-place input').fill('80');
+    if (SHOTS) await ann.screenshot({ path: path.join(SHOTS, 'playmat-art.png') });
+    await bob.locator(`.tb-seat [data-mat$="${print}@80"] .mat-picture`).waitFor({ state: 'attached' });
+    // a picture of their own
+    await ann.getByRole('tab', { name: 'Your picture' }).click();
+    await ann.setInputFiles('.mat-file input', { name: 'mat.jpg', mimeType: 'image/jpeg', buffer: await scene('#7c3f58', '#2b2035') });
+    await ann.locator('.cz-mat.on', { hasText: 'Newest picture' }).waitFor();
+    await ann.click('.settings-dlg .btn[data-close]');
+    const own = await bob.locator('.tb-seat .mat-picture').evaluate((e) => /url\("([^"]+)"/.exec(getComputedStyle(e).backgroundImage)?.[1]);
+    if (!/\/mats\/ann-/.test(own || '') || !(await bob.request.get(own)).ok()) throw new Error(`Ann's picture isn't there from across the table (${own})`);
   });
   await step('sound', async () => {
     // someone's turn has begun and a card has been drawn or a table shuffled: heard, and the browser is really playing

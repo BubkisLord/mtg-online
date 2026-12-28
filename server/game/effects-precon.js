@@ -273,7 +273,8 @@ export function preconEffects() { return {
     return `${p.name} sacrificed ${name}${to.length ? ` and copied it onto ${list(to.map((o) => game.cardName(o)))}` : ''}`;
   },
   // Single Combat: "Each player chooses a creature or planeswalker they control, then sacrifices the rest."
-  keepOnlyOne(game, ctx, filter) {
+  // vow: "puts a vow counter on" the one they keep, which "can't attack you … for as long as it has a vow counter on it" (Promise of Loyalty; combat.js vowedTo)
+  keepOnlyOne(game, ctx, filter, eff = {}) {
     const st = state(game, ctx).keep ||= { kept: {} }, mine = (pid) => field(game).filter((o) => o.controller === pid && matches(game, filter, o, {})).map((o) => o.uid);
     if (ctx.answer && st.asked) { st.kept[st.asked] = picks(ctx).find((u) => mine(st.asked).includes(u)) || mine(st.asked)[0]; st.asked = null; }
     for (const p of living(game)) {
@@ -283,9 +284,16 @@ export function preconEffects() { return {
       st.asked = p.id;
       return wait(p.id, `${ctx.name}: choose the one you keep`, m.map((u) => opt(game, u)), 1, 1);
     }
-    const gone = [];
+    const gone = [], vowed = [];
+    if (eff.vow) for (const p of living(game)) {
+      const o = game.objects.get(st.kept[p.id]);
+      if (o?.zone !== 'battlefield') continue;
+      if (putCounters(game, o, 'vow', 1, p.id) === 0) continue;
+      o.vows = [...new Set([...(o.vows || []), ctx.controller])];
+      vowed.push(game.cardName(o));
+    }
     for (const p of living(game)) for (const u of mine(p.id)) if (u !== st.kept[p.id]) { gone.push(game.cardName(game.objects.get(u))); moveObject(game, game.objects.get(u), 'graveyard', { by: p.id, quiet: true, sacrifice: true }); }
-    return gone.length ? `sacrificed ${list(gone)}` : 'nobody had anything to sacrifice';
+    return [vowed.length && `vow counters on ${list(vowed)}`, gone.length ? `sacrificed ${list(gone)}` : 'nobody had anything to sacrifice'].filter(Boolean).join('; ');
   },
   noCreatureSpells(game, ctx) {
     game.noCreatureSpells = { pid: ctx.controller, after: game.turn?.number ?? 0 };

@@ -35,7 +35,7 @@ export function ruleLines(card, words = [], known = new Map()) {
 // The decks that use a card, or any card of a set ("star-wars/")
 const decksUsing = (ref) => listDeckObjects().filter((d) => [d.commander, d.partner, ...d.main.map((e) => e.card), ...d.sideboard.map((e) => e.card)].some((r) => r && (ref.endsWith('/') ? r.startsWith(ref) : r === ref))).map((d) => d.name);
 
-function readRaw(req, limit, HttpError) {
+export function readRaw(req, limit, HttpError) {
   return new Promise((resolve, reject) => {
     let size = 0; const chunks = [];
     req.on('data', (c) => { size += c.length; if (size > limit) { reject(new HttpError(413, 'A picture can be 5 MB at most')); req.destroy(); } else chunks.push(c); });

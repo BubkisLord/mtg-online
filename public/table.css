@@ -1101,6 +1101,10 @@
 .pm::before { content: ''; position: absolute; inset: 0; background: var(--pm-art); opacity: var(--pm-art-o, .5); }
 .tb-root .pm { border-radius: calc(var(--u) * 18); opacity: .8; }
 .tb-seat .pm { transform: scaleY(-1); }
+/* a card's art, or the player's own picture; the far seat's stands upright too, where our patterns are mirrored */
+.mat-picture { --pm-edge: #e9d9b088; --pm-art: linear-gradient(rgba(12, 9, 7, .3), rgba(12, 9, 7, .18) 45%, rgba(12, 9, 7, .34)); --pm-art-o: 1; background: #17120e var(--pm-pic) center var(--pm-y, 50%) / cover no-repeat; }
+.tb-root .mat-picture { opacity: .9; }
+.tb-seat .mat-picture { transform: none; }
 .pm.mat-none { box-shadow: inset 0 0 0 1px rgba(236, 208, 138, .12); }
 .mat-none { --pm-bg: linear-gradient(180deg, #251b14, #20170f); --pm-edge: transparent; --pm-art: none; }
 .mat-leather { --pm-bg: radial-gradient(ellipse 80% 90% at 50% 45%, #5b3822, #2f1b10 90%); --pm-edge: #c9a45a88; --pm-art-o: .35;

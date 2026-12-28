@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DATA_DIR } from './config.js';
 import { sleeveOk } from '../public/sleeves.js';
-import { playmatOk } from '../public/playmats.js';
+import { playmatOk, matPicture } from '../public/playmats.js';
 import { applyStats, cleanStats } from './stats.js';
 import { outReason } from './game/feats.js';
 import { earned } from '../public/achievements.js';
@@ -138,7 +138,8 @@ export function readPlaymat(id) { const m = readProfile(id)?.playmat; return pla
 export function savePlaymat(id, playmat) {
   if (!ID_RE.test(id || '')) return null;
   const prof = readProfile(id) || blank(id);
-  prof.playmat = playmatOk(playmat) ? playmat : null;
+  const own = matPicture(playmat)?.own; // a picture of their own, not someone else's
+  prof.playmat = playmatOk(playmat) && (!own || own.slice(0, -13) === id) ? playmat : null;
   writeProfile(prof);
   return prof.playmat;
 }

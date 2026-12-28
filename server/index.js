@@ -19,6 +19,7 @@ import { CardDB } from './scryfall/cards.js';
 import { importScryfall, indexAge, paths as scryPaths, REFRESH_MS, INDEX_SCHEMA } from './scryfall/index.js';
 import { cachedArt, cachedSetIcon } from './scryfall/art.js';
 import { setFile } from './sets-store.js';
+import { matFile } from './playmat-pictures.js';
 import { cachedPrintArt, cachedPrintStyle } from './scryfall/prints.js';
 import { setPrintStyle } from './game/view.js';
 import { recordStart, recordEnd } from './deck-plays-store.js';
@@ -213,6 +214,11 @@ const server = http.createServer(async (req, res) => {
       const file = await cachedPrintArt(process.env.MTG_DATA || DATA_DIR, url.pathname.slice(7)).catch((e) => { console.warn(e.message); return null; });
       if (!file) { res.writeHead(404); return res.end(); }
       return serveFile(res, file, 'public, max-age=604800');
+    }
+    if (url.pathname.startsWith('/mats/')) { // a player's own playmat; its name changes with the picture
+      const file = matFile(url.pathname.slice(6), process.env.MTG_DATA || DATA_DIR);
+      if (!file) { res.writeHead(404); return res.end(); }
+      return serveSetFile(res, file, 'public, max-age=604800');
     }
     if (url.pathname.startsWith('/sets/')) { // a custom set's art, by a name that changes with the card
       const file = setFile(url.pathname.slice(6), DATA_DIR);

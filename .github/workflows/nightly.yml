@@ -1,5 +1,6 @@
 # Whole bot games with random decks, once a night (03:17 in Perth): finds the refused moves, stalls and crashes no
-# single card test covers. The seed changes daily; a failure prints the command that replays it.
+# single card test covers. The seed changes daily; a failure prints the command that replays it, and that game is
+# played again every night (failed-games.json, kept in the Actions cache) until it finishes.
 name: Nightly bot games
 on:
   schedule:
@@ -16,6 +17,11 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - run: npm ci
-      - run: npm run bot-games -- --games 60 --seed "$(date +%Y%m%d)"
-      - run: npm run bot-games -- --games 30 --generated --seed "$(date +%Y%m%d)"
+      - uses: actions/cache/restore@v4
+        with: { path: failed-games.json, key: failed-games-none, restore-keys: failed-games- }
+      - run: npm run bot-games -- --games 60 --again failed-games.json --seed "$(date +%Y%m%d)"
+      - run: npm run bot-games -- --games 30 --generated --again failed-games.json --seed "$(date +%Y%m%d)"
         if: success() || failure()
+      - uses: actions/cache/save@v4
+        if: always() && hashFiles('failed-games.json') != ''
+        with: { path: failed-games.json, key: 'failed-games-${{ github.run_id }}-${{ github.run_attempt }}' }

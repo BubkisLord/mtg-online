@@ -67,6 +67,8 @@ function defenderMayAttack(game, o, defender) {
   const ok = defenderAttackable(game, o);
   return !!ok && (defender != null ? ok.includes(defender) : ok.length > 0);
 }
+// The players a creature with a vow counter can't attack (o.vows, set by Promise of Loyalty): for as long as the counter stays.
+export const vowedTo = (o) => (o.counters?.vow > 0 ? o.vows || [] : []);
 // Why a creature can't attack right now (null: it can). Unknown cards fall back on `force`.
 export function cantAttack(game, o, defender) {
   if (o.zone !== 'battlefield') return 'it is not on the battlefield';
@@ -88,6 +90,8 @@ export function cantAttack(game, o, defender) {
   // Chaos Dragon: "this creature can't attack those players or planeswalkers they control this combat" (o.cantAttackPlayers)
   const cp = o.cantAttackPlayers?.turn === game.turn?.number ? o.cantAttackPlayers.pids : null;
   if (cp?.length && (defender != null ? cp.includes(defender) : !game.players.some((p) => !p.lost && p.id !== o.controller && !cp.includes(p.id)))) return "it can't attack that player this combat";
+  const vows = vowedTo(o); // Promise of Loyalty
+  if (vows.length && (defender != null ? vows.includes(defender) : !game.players.some((p) => !p.lost && p.id !== o.controller && !vows.includes(p.id)))) return `it can't attack ${defender != null ? game.playerName(defender) : 'anyone'} while it has a vow counter`;
   const ca = o.untilTurn?.find((e) => e.cantAttack); // Twisted Caverns
   if (ca) return `it can't attack until ${game.playerName(ca.pid)}'s next turn`;
   if (game.turn?.attackOnly && !matches(game, `creature.${game.turn.attackOnly}`, o, {})) return 'only land creatures can attack this combat'; // Bumi, Unleashed
@@ -696,11 +700,12 @@ export function goadProblem(game, pid) {
     // "~ attacks each combat if able" (Juggernaut): at anyone, unless attacking would cost something
     // Territorial Hellkite: "This creature attacks that player this combat if able" (o.mustAttack, effects-decks.js)
     const ma = o.controller === pid && o.mustAttack?.turn === game.turn?.number && !goaders.length ? o.mustAttack.player : null;
-    if (ma && o.attacking !== ma && !game.playerById(ma)?.lost && !taxed(ma) && (o.attacking || !cantAttack(game, o))) return `${game.cardName(o)} attacks ${game.playerName(ma)} this combat if able`;
-    if (!goaders.length && o.controller === pid && !o.attacking && hasKeyword(game, o, 'attacksEachCombat') && !cantAttack(game, o) && opps.some((t) => !taxed(t))) return `${game.cardName(o)} attacks each combat if able`;
+    if (ma && !vowedTo(o).includes(ma) && o.attacking !== ma && !game.playerById(ma)?.lost && !taxed(ma) && (o.attacking || !cantAttack(game, o))) return `${game.cardName(o)} attacks ${game.playerName(ma)} this combat if able`;
+    if (!goaders.length && o.controller === pid && !o.attacking && hasKeyword(game, o, 'attacksEachCombat') && !cantAttack(game, o) && opps.some((t) => !taxed(t) && !vowedTo(o).includes(t))) return `${game.cardName(o)} attacks each combat if able`;
     if (!goaders.length || !isCreature(game, o)) continue;
-    const others = opps.filter((t) => !goaders.includes(t));
-    const allowed = (others.length ? others : opps).filter((t) => !taxed(t));
+    const open = opps.filter((t) => !vowedTo(o).includes(t)); // a vow keeps it off some of them, goaded or not
+    const others = open.filter((t) => !goaders.includes(t));
+    const allowed = (others.length ? others : open).filter((t) => !taxed(t));
     const names = (list) => list.map((t) => game.playerName(t)).join(' or ');
     // attacking a planeswalker or battle isn't attacking a player (rule 701.15b)
     if (!o.attacking || o.attackPerm) {
@@ -712,7 +717,7 @@ export function goadProblem(game, pid) {
   return null;
 }
 export const goadedTargets = (game, o) => {
-  const opps = opponentsOf(game, o.controller).map((x) => x.id);
+  const opps = opponentsOf(game, o.controller).map((x) => x.id).filter((t) => !vowedTo(o).includes(t));
   const goaders = goadersOf(game, o);
   const others = opps.filter((t) => !goaders.includes(t));
   return others.length ? others : opps;

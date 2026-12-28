@@ -8,7 +8,7 @@ import { modeCount } from './sandbox.js';
 import { isAway, stopsOf, toDiscard } from './turns.js';
 import { creatureCardsIn, castFaces, castableFor, manaSources, landsElsewhereFor, paymentFor } from './mana.js';
 import { landsAllowed, cantLose } from './statics.js';
-import { combatWaitingOn, legalBlocks, cantAttack, combatRules, attackTax, goadersOf, defenderAttackable } from './combat.js';
+import { combatWaitingOn, legalBlocks, cantAttack, combatRules, attackTax, goadersOf, defenderAttackable, vowedTo } from './combat.js';
 import { responsesFor, castTargetsFor, scriptFor, modesFor } from './effects.js';
 import { abilitiesFor } from './triggers.js';
 import { characteristics, allStatics, scriptOf, isCreature, withStaticsMemo, withCharacteristicsMemo, ringBearerOf, copyOf, explainEffects } from './layers.js';
@@ -77,7 +77,7 @@ function clientObj(game, o, pid) {
     // "can't attack unless defending player controls an Island": the players it may attack, when that isn't everyone
     // "This creature can't attack its owner." (Elrond of the White Council's vote): everyone else
     else if (c.creature && o.controller === pid && game.combat && o.cantAttackOwner && o.owner !== pid) out.live.attackOnly = game.players.filter((p) => !p.lost && p.id !== pid && p.id !== o.owner).map((p) => p.id);
-    else if (c.creature && o.controller === pid && game.combat && o.cantAttackPlayers?.turn === game.turn?.number) out.live.attackOnly = game.players.filter((p) => !p.lost && p.id !== pid && !cantAttack(game, o, p.id)).map((p) => p.id); // Chaos Dragon
+    else if (c.creature && o.controller === pid && game.combat && (o.cantAttackPlayers?.turn === game.turn?.number || vowedTo(o).length)) out.live.attackOnly = game.players.filter((p) => !p.lost && p.id !== pid && !cantAttack(game, o, p.id)).map((p) => p.id); // Chaos Dragon, Promise of Loyalty
     else if (c.creature && o.controller === pid && game.combat && defenderAttackable(game, o) && c.keywords?.includes?.('defender')) out.live.attackOnly = defenderAttackable(game, o); // Weathered Sentinels
     else if (c.creature && o.controller === pid && game.combat && scriptOf(game, o)?.attackUnlessDefender) out.live.attackOnly = game.players.filter((p) => !p.lost && p.id !== pid && !cantAttack(game, o, p.id)).map((p) => p.id);
     const fx = explainEffects(game, o); // what is changing it, and why (shown on the card and in its preview)

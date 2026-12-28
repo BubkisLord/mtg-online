@@ -16,7 +16,9 @@ import { checkDeck, cleanDeck } from './decks/format.js';
 import { makeSims } from './sims.js';
 import { powerHints } from './cards/power-hints.js';
 import { publicCard } from './scryfall/cards.js';
-import { makeSetsApi } from './sets-api.js';
+import { makeSetsApi, readRaw } from './sets-api.js';
+import { SetError, MAX_UPLOAD } from './sets-store.js';
+import { saveMatPicture, matPictures } from './playmat-pictures.js';
 import { approvalFor, reviewOf, submit, review, withdraw, saveSim, forgetApproval, customRefs, ApprovalError } from './approvals.js';
 import { scriptStatus, byHandCards } from './cards/status.js';
 import { paths as scryPaths } from './scryfall/index.js';
@@ -317,7 +319,15 @@ return async function api(req, res, url, who, token) {
       onPlaymat?.(who.player.id, playmat);
       return json(res, 200, { playmat });
     }
-    if (p === '/api/me') return json(res, 200, { player: who.player, sleeve: who.player ? readSleeve(who.player.id) : null, playmat: who.player ? readPlaymat(who.player.id) : null, host: who.host, spectator: who.spectator, tempPassword: !!who.player && auth.isTemp(who.player.id), players: auth.players, build: BUILD, token });
+    if (p === '/api/me/playmat/picture' && req.method === 'PUT') { // a picture of their own: kept, and laid at once
+      if (!who.player) throw new HttpError(403, 'Spectators have no playmat');
+      let id;
+      try { id = await saveMatPicture(who.player.id, await readRaw(req, MAX_UPLOAD, HttpError)); } catch (e) { if (e instanceof SetError) throw new HttpError(400, e.message); throw e; }
+      const playmat = savePlaymat(who.player.id, id);
+      onPlaymat?.(who.player.id, playmat);
+      return json(res, 200, { playmat, matPictures: matPictures(who.player.id) });
+    }
+    if (p === '/api/me') return json(res, 200, { player: who.player, sleeve: who.player ? readSleeve(who.player.id) : null, playmat: who.player ? readPlaymat(who.player.id) : null, matPictures: who.player ? matPictures(who.player.id) : [], host: who.host, spectator: who.spectator, tempPassword: !!who.player && auth.isTemp(who.player.id), players: auth.players, build: BUILD, token });
     if (p === '/api/static') return json(res, 200, { ...Game.staticData(), cards: { count: db.size, ...db.meta }, ai: !!ai });
     if (p === '/api/games') { // open tables; 'you' marks one where this account already has a seat (any browser)
       const mine = (g) => !!who.player && g.game.players.some((x) => x.account === who.player.id);

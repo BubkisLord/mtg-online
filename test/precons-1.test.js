@@ -8,6 +8,7 @@ import { table } from './table.js';
 import { dbWith } from './helpers.js';
 import { characteristics, hasKeyword } from '../server/game/layers.js';
 import { scriptStatus } from '../server/cards/status.js';
+import { cantAttack, goadProblem, goadedTargets } from '../server/game/combat.js';
 import { castableFor } from '../server/game/mana.js';
 import { matches } from '../server/game/targets-filter.js';
 import { preconEffects } from '../server/game/effects-precon.js';
@@ -26,6 +27,7 @@ const CARDS = [
   ["Inventory Management","{R}","Instant","Split second\nFor each Aura and Equipment you control, you may attach it to a creature you control.","",["Split second"]],
   ["Moira Brown, Guide Author","{R}","Legendary Creature — Human Citizen","When Moira Brown enters, create a colorless Book Equipment artifact token named Wasteland Survival Guide with \"Equipped creature gets +1/+1 for each quest counter among permanents you control\" and equip {1}.\nWhenever you attack, put a quest counter on target nonland permanent you control.","2/3",[]],
   ["Three Dog, Galaxy News DJ","{R}","Legendary Creature — Human Bard","Whenever you attack, you may pay {2} and sacrifice an Aura attached to Three Dog. When you sacrifice an Aura this way, for each other attacking creature you control, create a token that's a copy of that Aura attached to that creature.","1/5",[]],
+  ["Promise of Loyalty","{R}","Sorcery","Each player puts a vow counter on a creature they control and sacrifices the rest. Each of those creatures can't attack you or planeswalkers you control for as long as it has a vow counter on it.","",[]],
   ["Single Combat","{R}","Sorcery","Each player chooses a creature or planeswalker they control, then sacrifices the rest. Players can't cast creature or planeswalker spells until the end of your next turn.","",[]],
   ["Bighorner Rancher","{R}","Creature — Human Ranger","Vigilance\n{T}: Add an amount of {G} equal to the greatest power among creatures you control.\nSacrifice this creature: You gain life equal to the greatest toughness among other creatures you control.","2/5",["Vigilance"]],
   ["Super Mutant Scavenger","{R}","Creature — Mutant Warrior","Trample\nWhen this creature enters or dies, return up to one target Aura or Equipment card from your graveyard to your hand.","5/5",["Trample"]],
@@ -356,6 +358,31 @@ test('Single Combat: one each, and no creature spells until the end of your next
   assert.ok(!cast(a), 'and your next');
   x.turn(); while (g.turn.step !== 'main1') g.act(b.id, { type: 'nextStep' });
   assert.ok(cast(b), 'then it is over');
+});
+
+test('Promise of Loyalty: one creature each is kept, and can’t attack its caster while it has its vow counter', () => {
+  const x = start(['Promise of Loyalty', 'Ogre'], { n: 3 }), { g, a, b, c } = x;
+  const mine = x.put(g, a.id, 'Bear'), theirs = [x.put(g, b.id, 'Bear'), x.put(g, b.id, 'Ogre')];
+  x.play(a, 'Promise of Loyalty');
+  assert.equal(g.choices[0].pid, b.id, 'only the player with a choice is asked');
+  x.answer(theirs[1]);
+  assert.ok(g.objects.has(mine) && !g.objects.has(theirs[0]));
+  assert.equal(x.o(mine).counters.vow, 1);
+  const ogre = x.o(theirs[1]);
+  assert.equal(ogre.counters.vow, 1);
+  ogre.summoningSick = false;
+  assert.match(cantAttack(g, ogre, a.id), /vow counter/);
+  assert.equal(cantAttack(g, ogre, c.id), null, 'anyone else');
+  assert.equal(cantAttack(g, ogre), null);
+  x.turn(); g.act(b.id, { type: 'nextStep', to: 'attackers' });
+  assert.deepEqual(g.stateFor(b.id).objects[theirs[1]].live.attackOnly, [c.id], 'the table and the bot know');
+  assert.throws(() => { g.act(b.id, { type: 'attack', uid: theirs[1], target: a.id }); g.act(b.id, { type: 'declareAttackers' }); }, /can't attack/);
+  ogre.goadedBy = [c.id]; // goaded by the only player it may attack: that's who it attacks
+  assert.deepEqual(goadedTargets(g, ogre), [c.id]);
+  g.act(b.id, { type: 'attack', uid: theirs[1], target: c.id });
+  assert.equal(goadProblem(g, b.id), null, 'no attack is asked for that it can’t make');
+  delete ogre.counters.vow;
+  assert.equal(cantAttack(g, ogre, a.id), null, 'the counter is gone, and the vow with it');
 });
 
 test('the Bobbleheads count themselves', () => {

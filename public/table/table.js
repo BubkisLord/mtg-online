@@ -26,6 +26,7 @@ import { installCombat } from './table-combat.js';
 import { installSeats } from './table-seats.js';
 import { installLayout } from './table-layout.js';
 import { installPanels } from './table-panels.js';
+import { matLook } from '../playmats.js';
 import { installFx } from './table-fx.js';
 import { installInput } from './table-input.js';
 
@@ -33,7 +34,7 @@ import { installInput } from './table-input.js';
 function layMat(field, id) {
   if ((field.dataset.mat || '') === (id || '')) return;
   field.querySelector(':scope > .pm')?.remove();
-  if (id) { field.dataset.mat = id; field.prepend(h('i.pm', { class: `pm mat-${id}`, 'aria-hidden': 'true' })); } else delete field.dataset.mat;
+  if (id) { const { cls, style } = matLook(id), mat = h('i.pm', { class: cls, 'aria-hidden': 'true' }); mat.style.cssText = style; field.dataset.mat = id; field.prepend(mat); } else delete field.dataset.mat;
 }
 
 export function mountTable(host, { me, send, preview, onLeave, onReport, onReplay, controls, settings: settingsApi } = {}) {
