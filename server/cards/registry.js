@@ -10,8 +10,18 @@ const drafts = new Map();
 const HAND_WRITTEN = new Map(Object.entries(SCRIPTS));
 const FACED = new Set(['adventure', 'prepare', 'split', 'transform', 'modal_dfc']);
 
-// The script for a card (or one face of it, by name): hand-written, drafted, or null.
+// The script for a card (or one face of it, by name): hand-written, drafted, or null. Every view of the
+// table asks this hundreds of times, so a printed card's answers are kept with the card itself.
+const known = new WeakMap(); // card -> Map(name -> script)
 export function scriptByName(name, card = null) {
+  if (!card || card.custom) return findScript(name, card);
+  let names = known.get(card);
+  if (!names) known.set(card, names = new Map());
+  let s = names.get(name);
+  if (s === undefined) names.set(name, s = findScript(name, card));
+  return s;
+}
+function findScript(name, card) {
   const own = HAND_WRITTEN.get(name);
   if (own) return own;
   if (!card) return null;
