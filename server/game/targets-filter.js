@@ -124,6 +124,7 @@ export function matches(game, filter, target, ctx = {}) {
   }
   for (const q of quals) {
     if (q === 'ability' || q === 'orAbility') continue;
+    if (q === 'oneTarget') { if ([o.targets, ...(o.modeTargets || [])].flat().filter((t, i, all) => t != null && all.indexOf(t) === i).length !== 1) return false; continue; } // "with a single target" (Bolt Bend)
     if (q === 'you') { if (o.controller !== ctx.controller) return false; continue; }
     if (q === 'notYou') { if (o.controller === ctx.controller) return false; continue; }
     // "target creature defending player controls" (Master of Diversion): the player the source is attacking (or whose

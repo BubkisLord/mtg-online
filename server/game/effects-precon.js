@@ -32,6 +32,7 @@ const lastPower = (game, ctx, u) => { const o = game.objects.get(u); return Math
 export function preconCount(game, name, ctx) {
   const me = ctx.controller;
   if (name === 'opponentsAttacked') return (game.turn?.attackedPlayers?.[me] || []).length;
+  if (name === 'targetHand') return game.zones.byPlayer[(ctx.targets || []).find((t) => game.playerById(t))]?.hand.length || 0; // "for each card in target opponent's hand" (Jeska's Will)
   if (name === 'questCounters') return field(game).filter((o) => o.controller === me).reduce((n, o) => n + (o.counters?.quest || 0), 0);
   if (name === 'mostCreatures') return Math.max(0, ...living(game).map((p) => field(game).filter((o) => o.controller === p.id && isIt(game, o, 'Creature')).length));
   if (name === 'noncreatureArtifactMv') return field(game).filter((o) => o.controller === me && isIt(game, o, 'Artifact') && !isIt(game, o, 'Creature')).reduce((n, o) => n + manaValueOf(game, o), 0);

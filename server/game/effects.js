@@ -35,6 +35,7 @@ import { DECK2_EFFECTS } from './effects-decks2.js';
 import { MORE_EFFECTS } from './effects-more.js';
 import { BEND_EFFECTS } from './effects-bend.js';
 import { preconEffects } from './effects-precon.js';
+import { stapleEffects } from './effects-staples.js';
 import { precon2Effects, tokenSwap } from './effects-precon2.js';
 import { laneCEffects } from './effects-lanec.js';
 import { laneCEffects2 } from './effects-lanec-2.js';
@@ -429,6 +430,7 @@ Object.assign(EFFECTS, DECK_EFFECTS); // cards that finish the library decks (ef
 Object.assign(EFFECTS, KEYWORD_EFFECTS); // cumulative upkeep, enlist, backup … (effects-keywords.js)
 Object.assign(EFFECTS, MORE_EFFECTS); // the words of cards/drafter-more.js
 Object.assign(EFFECTS, BEND_EFFECTS); // bending, and the cards around it (effects-bend.js)
+Object.assign(EFFECTS, stapleEffects()); // the most-played Commander cards (effects-staples.js)
 Object.assign(EFFECTS, preconEffects()); // Scrappy Survivors, Eldrazi Unbound, Klingon Fury (effects-precon.js)
 Object.assign(EFFECTS, precon2Effects()); // Planar Portal, Deep Clue Sea, Draconic Domination (effects-precon2.js)
 Object.assign(EFFECTS, laneCEffects(), laneCEffects2(), laneCEffects3(), laneCEffects4()); // one-off deck cards (effects-lanec*.js)

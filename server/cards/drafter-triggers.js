@@ -126,6 +126,10 @@ export function moreSentence(s, ctx = {}) {
   // "search your library for a basic land card, reveal it, then shuffle and put that card on top" (Campus Guide); "a card" (Vampiric Tutor)
   if ((m = /^search your library for (a basic land card, reveal it|a card),? then shuffle and put that card on top$/i.exec(s))) return { effects: [{ search: { type: /basic/.test(m[1]) ? 'Basic Land' : '', to: 'top' } }] };
   if ((m = /^search your library for an? ([A-Z][a-z]+|land|creature|artifact|enchantment|instant|sorcery) card, reveal it, then shuffle and put that card on top$/i.exec(s))) return { effects: [{ search: { type: m[1][0].toUpperCase() + m[1].slice(1), to: 'top' } }] };
+  // "… an instant or sorcery card, reveal it, then shuffle and put that card on top" (Mystical Tutor), "put the card on top" (Worldly Tutor)
+  if ((m = /^search your library for an? ([a-z]+)(?: or ([a-z]+))? card, reveal it, then shuffle and put (?:that|the) card on top$/i.exec(s)) && [m[1], m[2] || 'land'].every((w) => /^(?:land|creature|artifact|enchantment|instant|sorcery|planeswalker)$/.test(w))) { const w = [m[1], m[2]].filter(Boolean).map((x) => x[0].toUpperCase() + x.slice(1)); return { effects: [{ search: { type: w[1] ? '' : w[0], ...(w[1] && { anyOf: w }), to: 'top' } }] }; }
+  // "search your library for a card, put that card into your graveyard, then shuffle" (Entomb), "for up to three creature cards, put them …" (Buried Alive)
+  if ((m = /^search your library for (?:an?|up to (two|three)) (?:(creature|land|artifact|enchantment|instant|sorcery) )?cards?, put (?:that card|it|them) into your graveyard, then shuffle$/i.exec(s))) return { effects: [{ search: { type: m[2] ? m[2][0].toUpperCase() + m[2].slice(1) : '', ...(m[1] && { n: m[1] === 'two' ? 2 : 3 }), to: 'graveyard' } }] };
   // "draw cards equal to the difference" after "if you have fewer than seven cards in hand" (Kozilek)
   if (/^draw cards equal to the difference$/i.test(s)) return { effects: [{ drawUpTo: 7 }] };
   // "put a land card from your hand onto the battlefield tapped" (Arboreal Grazer), "a creature card", "an Elf card"

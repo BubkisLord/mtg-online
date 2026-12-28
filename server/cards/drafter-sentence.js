@@ -443,7 +443,7 @@ function sentence0(s, ctx = {}) {
   // "At the beginning of each player's draw step, that player draws an additional card." (Kami of the Crescent Moon)
   if (ctx.on?.includes('eachDrawStep') && (m = new RegExp(`^that player draws (?:an additional card|${N} additional cards)$`, 'i').exec(s))) return { effects: [{ draw: m[1] ? num(m[1]) : 1, to: 'activePlayer' }] };
   // "Whenever a player casts a noncreature spell, they lose 1 life." (Mai, Scornful Striker): "they" is the caster
-  if (ctx.on?.length && [].concat(ctx.on).every((o) => /Cast/.test(o)) && (m = /^they (lose|discard|mill) (\S+) (life|cards?)$/i.exec(s))) s = `that player ${m[1]}s ${m[2]} ${m[3]}`;
+  if (ctx.on?.length && [].concat(ctx.on).every((o) => /Cast|^opponentDraws$/.test(o)) && (m = /^they (lose|discard|mill) (\S+) (life|cards?)$/i.exec(s))) s = `that player ${m[1]}s ${m[2]} ${m[3]}`;
   if (ctx.on?.length && (m = /^(?:defending player|that player) (loses (\d+) life|discards (a|\d+) cards?|mills (\d+) cards?)$/i.exec(s))) {
     if (m[2]) return { effects: [{ loseLife: num(m[2]), to: 'eventPlayer' }] };
     if (m[3]) return { effects: [{ discard: m[3] === 'a' ? 1 : num(m[3]), to: 'eventPlayer' }] };

@@ -182,6 +182,9 @@ export function spendOnly(extra) {
   // "…only to foretell a card from your hand or cast an instant or sorcery spell" (Karfell Harbinger): foretell too
   const fore = /^Spend this mana only to foretell a card from your hand or (cast .+)$/.exec(String(extra || '').trim());
   if (fore) { const o = spendOnly(`Spend this mana only to ${fore[1]}`); return o && { ...o, foretell: true }; }
+  // "…, and that spell can't be countered." (Cavern of Souls, Delighted Halfling): sandbox.js marks the spell it paid for
+  const safe = /^(Spend this mana only to cast [^,]+), and that spell can't be countered\.$/.exec(String(extra || '').trim());
+  if (safe) { const o = spendOnly(`${safe[1]}.`); return o && { ...o, safe: true }; }
   const m = /^Spend this mana only to cast (?:an? )?(.+?) spells?( of the chosen type)?(?: or (?:to )?activate .+?)?\.?(?: Activate only if you control \w+ or more lands\.?)?$/.exec(String(extra || '').trim());
   if (!m) return null;
   if (/^colorless(?: [A-Z][a-z]+)?$/.test(m[1])) return { alts: [m[1].split(' ').slice(1)], chosen: false, colorless: true, ...(/ to activate an ability\.?$/.test(extra) && { abilities: true }) }; // Shrine of the Forsaken Gods, Eldrazi Temple
@@ -232,6 +235,7 @@ export function parseManaAbilities(text) {
     // "{T}, Mill a card: Add {C}." (Millikin): the top card of the library goes to the graveyard
     line = line.replace(/^\{T\}: For each colou?r among permanents you control, add one mana of that colou?r\.$/, '{T}: Add one mana of each color among permanents you control.'); // Faeburrow Elder
     line = line.replace(/^(?:[A-Z][a-z]+ — )?\{T\}: Choose a colou?r\. Add an amount of mana of that colou?r equal to the number of opponents you attacked this turn\.$/, '{T}: Add BATTLEFRONT.');
+    line = line.replace(/^(?:Metalcraft|Vivid) — (?=\{T\}:)/, '').replace(/^\{T\}: For each colou?r among permanents you control, add one mana of that colou?r\.$/, '{T}: Add one mana of each color among permanents you control.'); // Mox Opal, Bloom Tender
     const millCost = /^\{T\}, Mill a card:/.test(line);
     if (millCost) line = line.replace(', Mill a card:', ':');
     const m = /^\{T\}(?:, Pay (\d+) life)?: Add ([^.]+)\.\s*(.*)$/.exec(line);
@@ -276,6 +280,8 @@ export function parseManaAbilities(text) {
     // worked out on the battlefield (manaAbilitiesOf): the commander's colours, an opponent's lands'
     else if (/^one mana of any colou?r in your commanders?'s? colou?r identity$/i.test(what)) choices = 'identity';
     else if (/^one mana of any colou?r that a land an opponent controls could produce$/i.test(what)) choices = 'opponentLands';
+    else if (/^one mana of any type that a land you control could produce$/i.test(what)) choices = 'yourLands'; // Reflecting Pool
+    else if (/^one mana of any colou?r among legendary creatures and planeswalkers you control$/i.test(what)) choices = 'legendColors'; // Mox Amber
     // "Add {C} for each charge counter on this artifact" (Everflowing Chalice), "{G} for each +1/+1
     // counter on this creature" (Gyre Sage): worked out on the battlefield
     else if (syms.length === 1 && (m2 = /^\{[WUBRGC]\} for each (\S+) counter on (?:~|this \w+)$/i.exec(what))) choices = { perCounter: m2[1], sym: syms[0] };
@@ -379,16 +385,17 @@ export function manaAbilitiesOf(game, o) {
       choices = WUBRG.filter((c) => ids.has(c)).map((c) => [c]);
     }
     // "Any colour a land an opponent controls could produce" (Exotic Orchard, Fellwar Stone).
-    if (choices === 'opponentLands') {
-      const ids = new Set();
+    if (choices === 'legendColors') { const cs = new Set(game.zones.battlefield.map((u) => game.objects.get(u)).filter((x) => x.controller === o.controller).map((x) => characteristics(game, x)).filter((c) => /\bPlaneswalker\b/.test(c.type) || (c.creature && /\bLegendary\b/.test(c.type))).flatMap((c) => c.colors || [])); choices = WUBRG.filter((c) => cs.has(c)).map((c) => [c]); }
+    if (choices === 'opponentLands' || choices === 'yourLands') {
+      const mine = choices === 'yourLands', ids = new Set(); // yours: any type, so {C} too
       for (const u of game.zones.battlefield) {
         const x = game.objects.get(u);
-        if (x.controller === o.controller || !/\bLand\b/.test(typeLineOf(game, x))) continue;
+        if ((x.controller === o.controller) !== mine || !/\bLand\b/.test(typeLineOf(game, x))) continue;
         const card = game.card(x.card);
-        for (const ab of parseManaAbilities((x.face && card?.faces?.[x.face]?.text) || card?.text || card?.faces?.[0]?.text || '')) if (Array.isArray(ab.choices)) for (const ch of ab.choices) for (const c of ch) if (c !== 'C') ids.add(c);
+        for (const ab of parseManaAbilities((x.face && card?.faces?.[x.face]?.text) || card?.text || card?.faces?.[0]?.text || '')) if (Array.isArray(ab.choices)) for (const ch of ab.choices) for (const c of ch) if (c !== 'C' || mine) ids.add(c);
         for (const [t, c] of Object.entries(BASIC)) if (new RegExp(`\\b${t}\\b`).test(typeLineOf(game, x))) ids.add(c);
       }
-      choices = WUBRG.filter((c) => ids.has(c)).map((c) => [c]);
+      choices = [...WUBRG, 'C'].filter((c) => ids.has(c)).map((c) => [c]);
     }
     // Nissa, Who Shakes the World: "Whenever you tap a Forest for mana, add an additional {G}."
     if (o.zone === 'battlefield' && Array.isArray(choices) && /\bForest\b/.test(characteristics(game, o).type)) {
@@ -413,6 +420,7 @@ export function manaAbilitiesOf(game, o) {
     if (/Activate only if this land entered this turn or if you control a basic land/i.test(a.extra || '')
       && o.enteredTurn !== (game.turn?.number ?? 0)
       && !game.zones.battlefield.some((u) => { const x = game.objects.get(u); return x.controller === o.controller && /\bBasic\b.*\bLand\b/.test(characteristics(game, x).type); })) return false;
+    if (/^Activate only if you control three or more artifacts/i.test(a.extra || '')) return game.zones.battlefield.filter((u) => { const x = game.objects.get(u); return x.controller === o.controller && /\bArtifact\b/.test(characteristics(game, x).type); }).length >= 3; // Metalcraft: Mox Opal
     const need = /Activate only if you control (\w+) or more lands/i.exec(a.extra || '');
     if (need) {
       const n = { two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7 }[need[1].toLowerCase()] ?? Number(need[1]);
@@ -960,7 +968,7 @@ export function altCostsFor(game, pid, card, o = null) {
   if (instead) out.push({ alt: 'its other cost', cost: instead, from: 'hand', ok: true });
   // "You may exile two green cards from your hand rather than pay this spell's mana cost." (Allosaurus Rider): { exileInstead }
   const pitch = o && o.zone === 'hand' ? scriptOf(game, o)?.exileInstead : null;
-  if (pitch) out.push({ alt: `exile ${pitch.label}`, cost: '{0}', from: 'hand', ok: pitchCards(game, pid, pitch, o.uid).length >= pitch.n, exileFromHand: pitch });
+  if (pitch) out.push({ alt: `exile ${pitch.label}`, cost: '{0}', from: 'hand', ok: pitchCards(game, pid, pitch, o.uid).length >= pitch.n && (game.playerById(pid)?.life ?? 0) >= (pitch.life || 0) && !(pitch.notYourTurn && game.turn?.active === pid), exileFromHand: pitch, ...(pitch.life && { life: pitch.life }) }); // Force of Will: 1 life too; Force of Negation: not on your turn
   // Aftermath (a split card): its second half is cast only from your graveyard, then exiled
   if ((card.keywords || []).some((w) => /^aftermath$/i.test(w)) && card.faces?.[1]) out.push({ alt: 'aftermath', cost: card.faces[1].cost, from: 'graveyard', ok: true, face: 1 });
   return out;

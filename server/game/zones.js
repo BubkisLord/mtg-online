@@ -485,7 +485,7 @@ export function drawCards(game, pid, n, { by = pid, quiet = false, source = null
     drawn.push(obj);
     const nth = game.turn ? ((game.turn.drawn ||= {})[pid] = (game.turn.drawn[pid] || 0) + 1) : 0;
     if (nth === 1 && obj && /^Miracle /m.test(game.card(obj.card)?.text || '')) obj.miracle = game.turn.number; // miracle: castable for its cost this turn
-    (game.trig ||= []).push({ type: 'cardDrawn', pid, nth }); // "Whenever a player draws a card" (one each); nth: their how-manyth this turn
+    (game.trig ||= []).push({ type: 'cardDrawn', pid, nth, ...(firstInDrawStep && { drawStep: true }) }); // "Whenever a player draws a card" (one each); nth: their how-manyth this turn
   }
   noteDrawn(game, pid, drawn.length, source); // a quiet draw too (opening hands aren't counted: tally.js)
   if (!quiet) {
@@ -579,7 +579,8 @@ export const searchWords = (spec) => {
   if (spec.permanent) what = 'permanent';
   const stat = [['power', 'power'], ['tough', 'toughness'], ['pt', 'power or toughness'], ['mv', 'mana value']].flatMap(([k, w]) => ['Le', 'Ge'].filter((x) => spec[k + x] != null).map((x) => ` with ${w} ${spec[k + x]} or ${x === 'Le' ? 'less' : 'greater'}`)).join('');
   const mv = stat + (spec.mvEq != null ? ` with mana value ${spec.mvEq}` : '') + (spec.diffNames ? ' with different names' : '');
-  return n > 1 ? `up to ${n} ${what} cards${mv}` : `${/^[aeiou]/i.test(what) ? 'an' : 'a'} ${what} card${mv}`;
+  const card = what === 'card' ? 'card' : `${what} card`;
+  return n > 1 ? `up to ${n} ${card}s${mv}` : `${/^[aeiou]/i.test(card) ? 'an' : 'a'} ${card}${mv}`;
 };
 // The cards found go where the search says (to: 'hand', 'battlefield', 'top' of the library after the
 // shuffle, or a list: the first onto the battlefield, the next into the hand); then the library is shuffled.
@@ -595,6 +596,8 @@ export function searchPut(game, pid, spec, answer) {
     const first = types(picks[0]);
     picks = [picks[0], ...picks.slice(1).filter((o) => types(o).some((t) => first.includes(t)))];
   }
+  // "Search your library for a card" (Demonic Tutor) doesn't reveal it, so the log doesn't name it; one that asks for a kind of card does
+  const nameOf = (o, to) => (/^(?:a card|up to \d+ cards)$/.test(searchWords(spec)) && (to === 'hand' || to === 'top') ? 'a card' : game.cardName(o));
   const found = [];
   const top = [];
   game.lastFound = [];
@@ -609,7 +612,7 @@ export function searchPut(game, pid, spec, answer) {
       const lands = game.zones.battlefield.filter((u) => { const x = game.objects.get(u); return x.controller === pid && /\bLand\b/.test(characteristics(game, x).type); }).length;
       if (lands >= spec.untapIfLands) obj.tapped = false;
     }
-    found.push(`${game.cardName(o)}${to === 'battlefield' ? ` onto the battlefield${obj?.tapped ? ' tapped' : ''}` : to === 'hand' ? ' into their hand' : ''}`);
+    found.push(`${nameOf(o, to)}${to === 'battlefield' ? ` onto the battlefield${obj?.tapped ? ' tapped' : ''}` : to === 'hand' ? ' into their hand' : to === 'graveyard' ? ' into their graveyard' : ''}`);
   });
   shuffleLibrary(game, pid);
   // "then shuffle and put that card on top"
@@ -617,7 +620,7 @@ export function searchPut(game, pid, spec, answer) {
     const lib = zoneList(game, 'library', pid);
     lib.splice(lib.indexOf(o.uid), 1);
     lib.unshift(o.uid);
-    found.push(`${game.cardName(o)} on top of their library`);
+    found.push(`${nameOf(o, 'top')} on top of their library`);
   }
   return found.length ? `${p.name} searched their library: ${found.join(', ')}` : `${p.name} searched their library and found nothing`;
 }

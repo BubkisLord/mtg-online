@@ -223,7 +223,7 @@ function sba(game) {
 function track(game) {
   if (game.phase !== 'playing') return;
   for (const p of game.players) {
-    if (p.timeOut) p.life = p.timeOut.life; // Teferi's Protection: "your life total can't change"
+    if (p.timeOut?.life != null) p.life = p.timeOut.life; // Teferi's Protection: "your life total can't change"
     noteLife(game, p, p.lastLife != null ? Math.max(0, p.life - p.lastLife) : 0);
     if (p.lastLife != null && p.life < p.lastLife) { p.lostLifeThisTurn = true; p.lifeLostThisTurn = (p.lifeLostThisTurn || 0) + (p.lastLife - p.life); } // how much: Lolth, Spider Queen's emblem
     // "Whenever you gain life": a rise since the last look (lifelink, gain effects)
@@ -484,6 +484,7 @@ function collectNow(game, ev, memo) {
   }
   if (ev.type === 'searchedLibrary') each('opponentSearches', (x) => x.controller !== ev.pid);
   if (ev.type === 'bend') each('youBend', (x) => x.controller === ev.pid);
+  if (ev.type === 'cardDrawn' && !ev.drawStep) each('opponentDrawsExtra', (x) => x.controller !== ev.pid); // Orcish Bowmasters
   if (ev.type === 'cardDrawn' && ev.nth === 2) each('opponentDrawsSecond', (x) => x.controller !== ev.pid);
   if (ev.type === 'discards') each('youDiscard', (x) => x.controller === ev.pid && ev.n > 0); // "one or more cards": once per discard
   if (ev.type === 'discards') for (let i = 0; i < Math.min(ev.n || 0, 20); i++) each('youDiscardEach', (x) => x.controller === ev.pid); // "Whenever you (cycle or) discard a card": once per card
@@ -522,6 +523,7 @@ function collectNow(game, ev, memo) {
     each('anyoneCastsFromGraveyard', () => ev.from === 'graveyard');
     each('youCastFromExile', (x) => x.controller === ev.pid && ev.from === 'exile'); // Quintorius Kand
     each('opponentCasts', (x) => x.controller !== ev.pid);
+    if (ev.noncreature) each('opponentCastsNoncreature', (x) => x.controller !== ev.pid); // Mystic Remora
     if (ev.noncreature && game.turn?.noncreatureCast?.[ev.pid] === 1) each('opponentFirstNoncreature', (x) => x.controller !== ev.pid); // Esper Sentinel
     // "Whenever an opponent casts an instant or sorcery spell" (Arasta), "Whenever a player casts a creature spell"
     each('opponentCastSpell', (x, t) => x.controller !== ev.pid && !!spell && [].concat(t.spell).some((f) => matches(game, f, spell, { source: x.uid, controller: ev.pid })));
@@ -544,7 +546,7 @@ function collectNow(game, ev, memo) {
     each('yourMain', (x) => (ev.step === 'main1' || ev.step === 'main2') && x.controller === ev.active); // "At the beginning of each of your main phases" (Frontier Siege)
     // delayed triggers (effects.js delayed): "at the beginning of the next turn's upkeep"
     if (game.delayed?.length) {
-      const due = game.delayed.filter((d) => d.step === ev.step && (game.turn?.number ?? 0) > d.afterTurn && (!d.turnOf || d.turnOf === game.turn?.active)); // turnOf: "at the beginning of that player's next end step"
+      const due = game.delayed.filter((d) => (d.step === ev.step || (d.step === 'main' && /^main/.test(ev.step))) && (game.turn?.number ?? 0) > d.afterTurn && (!d.turnOf || d.turnOf === game.turn?.active)); // turnOf: "at the beginning of that player's next end step"
       game.delayed = game.delayed.filter((d) => !due.includes(d));
       for (const d of due) add(null, d.card, d.controller, { on: 'delayed', do: d.do, text: d.text }, ev);
     }
@@ -812,7 +814,7 @@ function place(game, t) {
     const most = Math.min(upTo ?? def.choose ?? 1, ok.length); // "choose one or both —" (Storvald)
     if (ok.length === 1 && upTo == null) return place(game, withMode(t, ok[0].i));
     ask(game, {
-      pid: t.controller, kind: 'triggerMode', prompt: `${name}: choose ${upTo != null ? `up to ${most}` : most > 1 ? 'one or both' : 'one'}`,
+      pid: t.controller, kind: 'triggerMode', prompt: `${name}: choose ${upTo != null ? `up to ${most}` : most > 2 ? 'one or more' : most > 1 ? 'one or both' : 'one'}`,
       options: ok.map(({ m, i }) => ({ value: String(i), label: m.text || `Mode ${i + 1}` })),
       min: upTo != null ? 0 : 1, max: most, resume: { trigger: { ...t, event: slimEvent(t.event) } },
     });
@@ -1073,7 +1075,8 @@ function extraTriggers(game, t) {
   const src = t.source && game.objects.get(t.source);
   if (!src || src.zone !== 'battlefield' || src.controller !== t.controller || !t.event) return 0;
   const why = (t.event.type === 'attackers' && t.event.controller === t.controller) || (t.event.type === 'attack' && game.objects.get(t.event.uid)?.controller === t.controller) ? 'attacking'
-    : t.event.type === 'dealtDamage' && (game.objects.get(t.event.uid) || game.leftNow?.get(t.event.uid)?.snap)?.controller === t.controller ? 'damaged' : null;
+    : t.event.type === 'dealtDamage' && (game.objects.get(t.event.uid) || game.leftNow?.get(t.event.uid)?.snap)?.controller === t.controller ? 'damaged'
+    : t.event.type === 'move' && t.event.to === 'battlefield' && (t.event.creature || (game.objects.get(t.event.newUid) && /\bArtifact\b/.test(characteristics(game, game.objects.get(t.event.newUid)).type))) ? 'entered' : null; // Panharmonicon
   if (!why) return 0;
   return game.zones.battlefield.filter((u) => { const o = game.objects.get(u); return o.controller === t.controller && scriptOf(game, o)?.triggersAgain === why; }).length;
 }

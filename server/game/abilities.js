@@ -169,6 +169,7 @@ export function oneOfEach(game, pid, spec) {
 
 // "Creature spells you control can't be countered" (Rhythm of the Wild): is this spell on the stack protected?
 export function spellUncounterable(game, o) {
+  if (o.cantCounter) return true; // paid for with Cavern of Souls
   const st = allStatics(game).filter((s) => s.uncounterableSpells && (s.uncounterableSpells.anyone || s.controller === o.controller));
   if (!st.length) return false;
   const c = characteristics(game, o);

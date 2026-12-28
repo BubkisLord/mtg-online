@@ -69,6 +69,19 @@ export function bendIf(game, c, ctx) {
 
 const MOON = { name: 'Moon', pt: null, colors: [], types: 'Legendary Land', keywords: [], text: '{T}: Add {C}.' };
 
+// "… unless that player pays {N}": asks the player the event is about, if they can pay. A question to wait on, what they paid, or null.
+export function payOrNot(game, ctx, n, orElse) {
+  const q = game.playerById(ctx.event?.player ?? ctx.event?.pid ?? ctx.event?.controller);
+  if (!q || q.lost) return null;
+  if (n <= 0) return `${q.name} paid {0}`;
+  const pay = solve(parseCost(`{${n}}`), { pool: poolFor(game, q), sources: sourcesFor(game, manaSources(game, q.id), null), life: q.life, x: 0 });
+  if (!pay) return null;
+  if (!ctx.answer) return wait(q.id, `${ctx.name}: pay {${n}}, or ${orElse}?`, [{ value: 'pay', label: `Pay {${n}}` }, { value: 'no', label: "Don't pay" }], 1, 1);
+  if (picks(ctx)[0] !== 'pay') return null;
+  applyPayment(game, q, pay);
+  return `${q.name} paid {${n}}`;
+}
+
 export const BEND_EFFECTS = {
   // "Airbend target creature": exile it; while it's exiled its owner may cast it for {2}. A spell on the stack too.
   airbend(game, ctx, _v, eff) {
@@ -343,11 +356,9 @@ export const BEND_EFFECTS = {
   },
   // "draw a card unless that player pays {X}, where X is this creature's power" (Esper Sentinel) { drawUnlessPaid: n }
   drawUnlessPaid(game, ctx, n) {
-    const pid = ctx.event?.player ?? ctx.event?.pid ?? ctx.event?.controller, q = game.playerById(pid), me = game.playerById(ctx.controller);
-    if (!me) return null;
-    const pay = q && n > 0 ? solve(parseCost(`{${n}}`), { pool: poolFor(game, q), sources: sourcesFor(game, manaSources(game, q.id), null), life: q.life, x: 0 }) : null;
-    if (q && n > 0 && pay && !ctx.answer) return wait(q.id, `${ctx.name}: pay {${n}}, or ${me.name} draws a card?`, [{ value: 'pay', label: `Pay {${n}}` }, { value: 'no', label: "Don't pay" }], 1, 1);
-    if (q && (n <= 0 || (pay && picks(ctx)[0] === 'pay'))) { if (pay) applyPayment(game, q, pay); return `${q.name} paid {${n}}`; }
+    const me = game.playerById(ctx.controller);
+    const paid = me && payOrNot(game, ctx, n, `${me.name} draws a card`);
+    if (!me || paid) return paid || null;
     drawCards(game, me.id, 1, { by: null, source: ctx });
     return `${me.name} drew a card`;
   },

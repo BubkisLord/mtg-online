@@ -261,6 +261,9 @@ export function abilityStatic(line) {
   // "If two or more tokens would be created under your control, twice that many …" (Adrix and Nev),
   // "… instead create those tokens plus an additional Treasure token." (Xorn), "… instead create one of each." (Academy Manufactor)
   if (line === 'If one or more tokens would be created, twice that many of those tokens are created instead.') return [{ tokensTwiceAll: true }];
+  // Doubling Season, Anointed Procession, Parallel Lives: "If an effect would create one or more tokens under your control, it creates twice that many …"
+  if (/^If an effect would create one or more tokens under your control, it creates twice that many of those tokens instead\.$/.test(line)) return [{ doubleTokens: true }];
+  if (/^If an effect would put one or more counters on a permanent you control, it puts twice that many of those counters on that permanent instead\.$/.test(line)) return [{ counterMore: { double: true }, filter: 'permanent.you' }];
   if (line === 'If two or more tokens would be created under your control, twice that many of those tokens are created instead.') return [{ tokensTwiceMin: 2 }];
   if (line === 'If you would create one or more Treasure tokens, instead create those tokens plus an additional Treasure token.') return [{ treasurePlusOne: true }];
   if (line === 'If you would create a Clue, Food, or Treasure token, instead create one of each.') return [{ clueFoodTreasure: true }];
