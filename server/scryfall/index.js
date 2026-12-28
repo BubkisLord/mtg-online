@@ -125,19 +125,21 @@ export async function importSymbols({ dataDir, fetchFn = fetch, log = console.lo
   const list = await getJson(fetchFn, `${API}/symbology`);
   fs.mkdirSync(P.symbolDir, { recursive: true });
   const map = {};
-  let fetched = 0;
+  let fetched = 0, out = false;
   for (const s of list.data || []) {
     if (!s.svg_uri) continue;
     const file = symbolFile(s.symbol);
     map[s.symbol] = { file, english: s.english, colors: s.colors, mv: s.mana_value ?? s.cmc ?? 0, hybrid: !!s.hybrid, phyrexian: !!s.phyrexian };
     const full = path.join(P.symbolDir, file);
     if (fs.existsSync(full)) continue;
-    await download(fetchFn, s.svg_uri, full);
+    if (out) continue;
+    // the pictures come from another host: without it the cards still work (letters in plain discs), and the next run tries again
+    try { await download(fetchFn, s.svg_uri, full); } catch (e) { out = true; log(`Scryfall: the mana symbols could not be fetched (${e.message}); run this again later`); continue; }
     fetched++;
     await sleep(60); // stay well under Scryfall's rate limit
   }
   writeJson(P.symbols, { schema: 1, symbols: map });
-  log(`Scryfall: ${Object.keys(map).length} symbols cached (${fetched} new)`);
+  log(`Scryfall: ${Object.keys(map).length} symbols, ${fetched} new`);
 }
 
 // The bulk file as an array of card objects: a JSON array or JSON Lines, optionally gzipped.

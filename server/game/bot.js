@@ -270,7 +270,7 @@ function decide0(game, pid, rng = Math.random) {
     const top = st.zones.stack.at(-1);
     const theirs = top && st.objects[top]?.controller !== pid;
     const counter = theirs && (st.mana?.responses || []).find((r) => r.counter && r.targets.includes(top));
-    if (counter && worthCountering(st, pid, st.objects[top])) return { type: 'cast', uid: counter.uid, face: counter.face, targets: [top] };
+    if (counter && worthCountering(st, pid, st.objects[top])) return { type: 'cast', uid: counter.uid, face: counter.face, targets: [top], ...(counter.alt && { alt: counter.alt }) };
     // An opponent's end step with nothing on the stack: crack a Clue, eat a Food with the mana it held up.
     if (!top && st.turn.step === 'end' && st.turn.active !== pid) {
       const hand = st.zones.byPlayer[pid].hand.map((u) => st.objects[u]).filter(Boolean);

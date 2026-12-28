@@ -278,7 +278,7 @@ async function accountPane(box) {
 
 let open = null;
 export function openSettings({ tab = 'gameplay' } = {}) {
-  if (open) return open;
+  if (open?.el.open) return open; // one being closed is on its way out: a new one opens
   const dlg = dialog({
     title: 'Settings', cls: 'wide settings-dlg',
     body: `<div class="settings"><nav role="tablist" aria-label="Settings sections" aria-orientation="vertical">${TABS.map((t) => `<button type="button" role="tab" id="setTab-${t.id}" aria-controls="setPane" data-tab="${t.id}">${icon(t.icon)}${t.label}</button>`).join('')}</nav><div class="settings-pane" id="setPane" role="tabpanel"></div></div>`,
@@ -371,7 +371,7 @@ export function openSettings({ tab = 'gameplay' } = {}) {
   el.addEventListener('cancel', (e) => { if (capturing) e.preventDefault(); });
   show(tab);
   open = dlg;
-  dlg.done.then(() => { open = null; });
+  dlg.done.then(() => { if (open === dlg) open = null; });
   return dlg;
 }
 

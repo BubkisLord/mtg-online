@@ -147,6 +147,8 @@ test('Force of Will and Force of Negation: a blue card instead of mana', () => {
   x.cast(g, a.id, 'Bear');
   const bear = g.zones.stack.at(-1), life = b.life;
   assert.equal(alt(b, fow).ok, true);
+  const offer = g.stateFor(b.id).mana.responses.find((r) => r.name === 'Force of Will'); // the Counter button knows it
+  assert.equal(offer.alt, alt(b, fow).alt); assert.equal(offer.counter, true); assert.match(offer.cost, /blue card/);
   g.act(b.id, { type: 'cast', uid: fow, targets: [bear], alt: alt(b, fow).alt }); x.s();
   assert.ok(x.names(x.mine(a, 'graveyard')).includes('Bear')); assert.equal(b.life, life - 1); assert.equal(x.names(g.zones.exile).length, 1);
   const y = start(['Force of Negation', 'Blue Card'], { lands: 1 }), fon = y.toHand(y.g, y.a.id, 'Force of Negation'); y.toHand(y.g, y.a.id, 'Blue Card');

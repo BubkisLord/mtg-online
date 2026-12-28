@@ -2,7 +2,7 @@
 // A part of the game table: mountTable (table.js) installs it and shares its state through `tp`. Split out of table.js on 27 Dec 2026.
 import { h, esc, cardOf, cardName, playerColour, STEPS, STEP_LABEL, plural } from './util.js';
 import { fillObjNode } from './cards.js';
-import { pickPayment, noHands, targetLabel } from './actions.js';
+import { pickPayment, pickPitch, noHands, targetLabel } from './actions.js';
 
 export function installPanels(tp, { ctx, el, ensureNode, root }) {
   function renderStack(live) {
@@ -126,7 +126,7 @@ export function installPanels(tp, { ctx, el, ensureNode, root }) {
     box.classList.toggle('can-counter', counters.length > 0);
     const one = counters.length === 1 && counters[0].targets.length === 1;
     counter.textContent = counters.length && !one ? 'Counter…' : 'Counter';
-    counter.title = one ? `Cast ${counters[0].name} (${counters[0].cost}) on ${spellName(counters[0].targets[0])} · Shift-click to pick the mana` : 'Choose a counter and its target · Shift-click to pick the mana';
+    counter.title = one ? `Cast ${counters[0].name} (${counters[0].cost}) on ${spellName(counters[0].targets[0])} · Shift-click to pick the ${counters[0].exileFromHand ? 'card to exile' : 'mana'}` : 'Choose a counter and its target · Shift-click to pick the mana';
     pass.title = `Pass (${tp.kb('nextStep')})`; hold.title = `Hold the timer up to 30 seconds (${tp.kb('hold')})`;
     box.classList.toggle('held', holding.length > 0);
     // the bar runs from what is left down to nothing; restarted whenever the server's numbers change
@@ -161,8 +161,10 @@ export function installPanels(tp, { ctx, el, ensureNode, root }) {
       pick = await ctx.ui.choose('Counter which spell?', opts.map((o, i) => ({ label: `${o.r.name} ${o.r.cost} → ${spellName(o.t)}`, value: o, primary: i === 0 })));
       if (!pick) return;
     }
-    const action = { type: 'cast', uid: pick.r.uid, face: pick.r.face, targets: [pick.t] };
-    const pay = await pickPayment(ctx, pick.r.name, pick.r.cost, { manual });
+    const action = { type: 'cast', uid: pick.r.uid, face: pick.r.face, targets: [pick.t], ...(pick.r.alt && { alt: pick.r.alt }) };
+    // one click exiles the cheapest card that pays for it; Shift asks which
+    if (manual && pick.r.exileFromHand) { action.exileHand = await pickPitch(ctx, pick.r.name, pick.r.exileFromHand, pick.r.uid); if (!action.exileHand) return; }
+    const pay = await pickPayment(ctx, pick.r.name, pick.r.cost, { manual: manual && !pick.r.exileFromHand });
     if (pay === null) return;
     if (pay) action.pay = pay;
     ctx.send(action);

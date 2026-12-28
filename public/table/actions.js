@@ -302,11 +302,21 @@ export async function castCard(ctx, uid, { to = 'stack', manual = false, anyway 
     if (!t) return;
     action.chooseType = t;
   }
+  // "exile a blue card from your hand rather than pay …" (Force of Will): which one
+  const pitch = action.alt && chosen?.alts?.find((a) => a.alt === action.alt)?.exileFromHand;
+  if (pitch) { action.exileHand = await pickPitch(ctx, name, pitch, uid); if (!action.exileHand) return; }
   const altCost = action.alt && chosen?.alts?.find((a) => a.alt === action.alt)?.cost;
   const pay = await pickPayment(ctx, name, chosen && (altCost || `${chosen.cost || ''}${(chosen.kicker?.cost || '').repeat(Number(action.kicked) || 0)}`), { manual });
   if (pay === null) return;
   if (pay) action.pay = pay;
   ctx.send(action);
+}
+
+// The cards in hand to exile instead of paying mana: asked only when there is a choice. -> [uid…], or null when cancelled
+export async function pickPitch(ctx, name, { n, color }, not) {
+  const can = (ctx.state.zones.byPlayer[ctx.me]?.hand || []).filter((u) => u !== not && (cardOf(ctx.state, ctx.state.objects[u])?.colors || []).includes(color));
+  if (can.length <= n) return can;
+  return ctx.ui.pickOnTable(`${name}: exile ${n === 1 ? 'which card' : `which ${n} cards`}?`, can.map((u) => ({ value: u, label: cardName(cardOf(ctx.state, ctx.state.objects[u])) })), { min: n, max: n, source: not, okLabel: 'Exile' });
 }
 
 // Settings › Auto-pay mana, off: which sources pay is asked every time something costs mana (`cost` is its text).

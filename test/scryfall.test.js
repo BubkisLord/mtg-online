@@ -121,6 +121,20 @@ test('import downloads, indexes and caches symbols, then skips an unchanged down
   assert.ok(!again.some((u) => u.startsWith('https://svgs.scryfall.io/')), 'symbols already cached');
 });
 
+test('the mana symbols out of reach: the import still finishes, and the next one fetches them', async () => {
+  const dataDir = tempDir('scry-nosym');
+  const good = fakeFetch([]), asked = [], said = [];
+  const noSymbols = async (url) => { if (url.startsWith('https://svgs.')) { asked.push(url); throw new Error('no route'); } return good(url); };
+  await importScryfall({ dataDir, fetchFn: noSymbols, log: (m) => said.push(m) });
+  assert.equal(asked.length, 1, 'one failure is enough to stop asking');
+  assert.ok(said.some((m) => /mana symbols could not be fetched/.test(m)));
+  const P = paths(dataDir);
+  assert.equal(JSON.parse(fs.readFileSync(P.symbols, 'utf8')).symbols['{T}'].file, 'T.svg');
+  assert.ok(!fs.existsSync(path.join(P.symbolDir, 'R.svg')));
+  await importScryfall({ dataDir, fetchFn: good, log: () => {} });
+  assert.ok(fs.existsSync(path.join(P.symbolDir, 'R.svg')));
+});
+
 test('import also reads the gzipped JSON Lines bulk format Scryfall serves now', async () => {
   const dataDir = tempDir('scry-jsonl');
   await importScryfall({ dataDir, fetchFn: fakeFetch([], { jsonl: true }), log: () => {} });

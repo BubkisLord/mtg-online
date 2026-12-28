@@ -1153,7 +1153,7 @@ dialog.dlg.customise-dlg { width: min(1080px, 100vw - 32px); }
   .rejoin { display: grid; grid-template-columns: auto minmax(0, 1fr); }
   .rejoin > .btn { grid-column: 1 / -1; justify-content: center; }
   .table-row { grid-template-columns: minmax(0, 1fr) auto; }
-  .wait .appbar-title h1 { font-size: 16px; } .wait .appbar .back { font-size: 0; gap: 0; padding: 0 8px; }
+  .wait .appbar-title h1 { font-size: 16px; } .wait .appbar .back { font-size: 0; gap: 0; padding: 0 8px; } .wait .appbar-title .tag { display: none; } /* no room beside the invite; the deck panel names the mode */
   .wait-foot { flex-wrap: wrap; justify-content: center; padding-inline: 14px; gap: 8px; } .wait-foot > :first-child { flex: 1 1 100%; }
   .invite { padding: 0 5px; } .invite span { display: none; }
   .dp-body { grid-template-columns: minmax(0, 1fr); }
