@@ -625,7 +625,9 @@ function trick(st, pid) {
 
 // A creature with flash waits for an opponent's turn: to eat an attacker, or for their end step.
 const waits = (st, o) => isCreature(st, o) && has(st, o, 'flash');
-const flashFace = (st, o) => st.mana?.castable?.[o.uid]?.find((f) => f.ok && f.now && f.normal !== false && payable(f) && !f.modes);
+// (the creature face itself: an omen's or adventure's cheaper spell half isn't what it waits to cast)
+const flashFace = (st, o) => st.mana?.castable?.[o.uid]?.find((f) => f.ok && f.now && f.normal !== false && payable(f) && !f.modes
+  && /\bCreature\b/.test(st.cards[o.card]?.faces?.[f.face || 0]?.type || st.cards[o.card]?.type || ''));
 function ambush(st, pid) {
   const attackers = st.zones.battlefield.map((u) => st.objects[u]).filter((o) => o?.attacking === pid);
   if (!attackers.length) return null;

@@ -3,7 +3,10 @@ import './seed.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { table } from './table.js';
-import { dbWith } from './helpers.js';
+import fs from 'node:fs';
+import { dbWith, oracleFixture, FIXTURES } from './helpers.js';
+import { buildIndex } from '../server/scryfall/index.js';
+import { CardDB } from '../server/scryfall/cards.js';
 import { decide } from '../server/game/bot.js';
 
 const db = dbWith([['Breather Test', '{1}{R}', 'Creature — Dragon', '{R}: This creature gets +1/+0 until end of turn.', '2/2'], ['Ogre Test', '{2}{R}', 'Creature — Ogre', '', '4/4']]);
@@ -99,4 +102,18 @@ test('a creature with flash waits for an opponent’s turn: to eat an attacker, 
   T.lands(x.g, x.b.id, 'Plains', 'Plains');
   const angel = hold(x.g, x.b.id, 'Restoration Angel');
   assert.equal(decide(x.g, x.b.id, roll)?.uid, angel, 'a 3/4 does');
+});
+
+test('a flash creature it can’t afford isn’t cast as its cheaper sorcery half (nightly 20261225, game 58)', () => {
+  const O = table({ 'Whirlwing Stormbrood // Dynamic Soar': 4, 'Grizzly Bears': 10, Forest: 26, Island: 20 }, new CardDB(buildIndex([...oracleFixture(), ...JSON.parse(fs.readFileSync(`${FIXTURES}/decks-temur.json`, 'utf8'))])));
+  for (const [lands, casts] of [[['Forest', 'Forest', 'Forest'], false], [['Island', 'Forest', 'Forest', 'Forest', 'Forest'], true]]) {
+    const { g, a, b } = O.playing(2);
+    for (const p of [a, b]) { for (const u of [...O.zone(g, p.id, 'hand')]) g.act(p.id, { type: 'move', uid: u, to: 'library' }); Object.assign(g.playerById(p.id), { bot: true, botLevel: 'medium', botStyle: 'balanced' }); }
+    O.lands(g, b.id, ...lands);
+    const bear = O.put(g, a.id, 'Grizzly Bears'), dragon = O.toHand(g, b.id, 'Whirlwing Stormbrood // Dynamic Soar');
+    blockersFor(g, a, b, bear);
+    const act = decide(g, b.id, roll);
+    if (casts) assert.deepEqual([act.type, act.uid, act.face || 0], ['cast', dragon, 0]); else assert.notEqual(act?.uid, dragon);
+    if (act) g.act(b.id, act); // and the table takes it
+  }
 });

@@ -92,6 +92,18 @@ const toss = async (pages, choice = 'Play') => {
   }
   throw new Error('no coin flip, and no opening hand');
 };
+// Where something is once it has stopped moving: after a resize the cards slide to their new places, and a press aimed at one on its way lands beside it.
+const settled = async (what) => {
+  let was = null, still = 0;
+  for (let i = 0; i < 80; i++) {
+    const now = await what.boundingBox();
+    still = was && now && ['x', 'y', 'width', 'height'].every((k) => Math.abs(now[k] - was[k]) < 0.5) ? still + 1 : 0;
+    if (still >= 3) return now;
+    was = now;
+    await what.page().waitForTimeout(100);
+  }
+  throw new Error('it never stopped moving');
+};
 const home = async (page) => { await page.goto(URL); await page.waitForSelector('#decksBtn:visible'); };
 // the whole table fits its panel: nothing on the right rail sticks out past the window
 const railFits = async (page) => {
@@ -379,7 +391,7 @@ smoke: try {
     // press and hold a card in hand: it opens, as a right-click does, and letting go doesn't play it
     const cdp = await cat.context().newCDPSession(cat);
     await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true });
-    const box = await cat.locator('.tb-handlayer .tb-obj').first().boundingBox();
+    const box = await settled(cat.locator('.tb-handlayer .tb-obj').first());
     const x = box.x + box.width / 3, y = Math.min(380, box.y + 24);
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
     await cat.waitForTimeout(900);

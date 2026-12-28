@@ -1032,6 +1032,7 @@ Simplifications, for now: attack triggers resolve before blockers are declared (
 *Checks, partners and matches (22 Dec 2026)*
 
 - [x] GitHub checks: every push runs all tests, and 60 random-deck bot games run nightly (`scripts/bot-games.mjs`). Work merges into `master` only when green (CLAUDE.md, Merging).
+- [x] Two red checks fixed (28 Dec 2026): a bot holding a flash creature it couldn't afford tried to cast its cheaper sorcery half (Whirlwing Stormbrood's Dynamic Soar; nightly 20261225, game 58; `test/bot-tricks.test.js`), and the smoke test's press on a phone waits until the hand has stopped sliding.
 - [x] Bots obey forced and forbidden attacks (Territorial Hellkite, Champions of Minas Tirith), aim a discounted spell at a target that earns the discount, and cast their commanders. A forced attack on a player you gave up attacking is no longer required.
 - [x] Partner commanders (`public/partners.js`, `test/partners.test.js`): which cards pair, both in the deck checker and the deckbuilder ("Find a second commander"); a tax for each commander.
 - [x] Best of three (`server/game/match.js`, `test/match.test.js`): a 1v1 house rule. First to two; sideboarding in the waiting room between games, private to each player; the loser chooses to play or draw; saved between games.
