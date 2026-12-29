@@ -1038,6 +1038,7 @@ Simplifications, for now: attack triggers resolve before blockers are declared (
 - [x] The log no longer names a card fetched without revealing it (Demonic Tutor; 28 Dec 2026, `zones.js searchPut`).
 - [x] A nightly bot game that fails is played again every night until it finishes (28 Dec 2026, `bot-games.mjs --again failed-games.json`, kept in the Actions cache): the seed changes daily, so it used to drop out of sight.
 - [x] Playmats from card art, or a picture of your own (28 Dec 2026, `test/cosmetics.test.js` and `npm run smoke`; see "Cosmetics").
+- [x] Missing mana icons repair themselves (29 Dec 2026, `test/scryfall.test.js`): an import cut short after the card index left no symbol SVGs, and the server didn't look again until the index was a week old. It now also imports when the symbols never finished (`scryfall/index.js needsImport`).
 - [x] Bots obey forced and forbidden attacks (Territorial Hellkite, Champions of Minas Tirith), aim a discounted spell at a target that earns the discount, and cast their commanders. A forced attack on a player you gave up attacking is no longer required.
 - [x] Partner commanders (`public/partners.js`, `test/partners.test.js`): which cards pair, both in the deck checker and the deckbuilder ("Find a second commander"); a tax for each commander.
 - [x] Best of three (`server/game/match.js`, `test/match.test.js`): a 1v1 house rule. First to two; sideboarding in the waiting room between games, private to each player; the loser chooses to play or draw; saved between games.

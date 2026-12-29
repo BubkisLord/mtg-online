@@ -161,6 +161,12 @@ function writeJson(file, obj) {
 }
 function touch(file) { const t = new Date(); try { fs.utimesSync(file, t, t); } catch { /* ignore */ } }
 
+// Whether the server should import again: the index is missing, old or in an older format, or the mana symbols
+// never finished downloading (symbols.json is written last, so without it an import was cut short).
+export function needsImport(dataDir, schema) {
+  return indexAge(dataDir) >= REFRESH_MS || schema !== INDEX_SCHEMA || !fs.existsSync(paths(dataDir).symbols);
+}
+
 export function indexAge(dataDir) {
   try { return Date.now() - fs.statSync(paths(dataDir).index).mtimeMs; } catch { return Infinity; }
 }
