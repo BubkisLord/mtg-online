@@ -248,6 +248,7 @@ function beginTurn(game, pid) {
   turn.creatureDied = false; turn.exiled = false; turn.crimes = {}; turn.bends = {}; turn.discarded = {}; turn.landEntered = {}; turn.sacrificed = {}; turn.resolves = {}; turn.creaturesDied = 0; turn.nontokenDied = 0; turn.modesUsed = {}; turn.tokensMade = {}; turn.commanderAttacked = {};
   turn.humanEntered = {}; turn.typesEntered = {}; turn.elfEntered = {}; turn.drawn = {}; turn.blockedWithLegend = {}; turn.tokenMade = {}; turn.playerShield = {}; turn.foodEntered = {}; // "this turn" trackers
   turn.permanentsDied = 0; turn.exileCast = {}; turn.investigated = {};
+  turn.grantedStatics = []; turn.redirect = {}; turn.elsewhere = {}; turn.castLog = {}; // effects-played.js
   turn.preventCombat = false; turn.preventCombatExcept = null; turn.attackedPlayers = {}; turn.nonlandDiscarded = {}; turn.stripHexShroud = [];
   dayNight(game, lastActive, turn.spellsCast || {});
   turn.extraPhases = []; turn.veils = []; turn.inkshield = {}; turn.safeSpells = []; turn.colorsCast = {}; turn.highTide = 0; turn.queue = []; turn.resumeTo = null; turn.combats = 0; turn.spellsCast = {}; turn.instSorcCast = {}; turn.damagedBy = {}; turn.attackedWith = 0; turn.dmgBy = {}; turn.combatDmgBy = []; turn.tokenDouble = {}; turn.creaturesUncounterable = {}; turn.noncreatureCast = {}; turn.creatureCast = {}; turn.stripHexInd = [];

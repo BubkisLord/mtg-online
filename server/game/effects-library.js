@@ -1,7 +1,7 @@
 // Effects: drawing, discarding, milling, searching and looking at libraries and hands, and casting from them.
 // Part of the EFFECTS table (game/effects.js, which merges this file in); split out of effects.js on 25 Dec 2026.
 import { handOnly } from './effects-widen3.js';
-import { zoneList, moveObject, drawCards, searchOptions, searchWords, searchPut, shuffleLibrary } from './zones.js';
+import { zoneList, moveObject, drawCards, searchOptions, searchWords, searchPut, shuffleLibrary, millCards } from './zones.js';
 import { castFaces } from './mana.js';
 import { characteristics } from './layers.js';
 import { targetCount, legalTargets, targetName } from './targets.js';
@@ -153,7 +153,7 @@ export function libraryEffects() { return {
     // `colors`/`kinds`: "red instant and/or sorcery cards" (Chandra Ablaze −7); `count`: how many in all (asked again after each)
     const ownerOk = (x) => (spec.anyOwner ? true : spec.opponents ? x.owner !== p.id : x.owner === p.id); // anyOwner: Rod of Absorption
     const pool = spec.fromTarget ? (ctx.targets || []).filter((u) => game.objects.get(u)?.zone === 'graveyard')
-      : spec.zones ? spec.zones.flatMap((z) => (z === 'exile' ? (game.zones.exile || []).filter((u) => { const x = game.objects.get(u); return x && ownerOk(x) && !x.faceDown && x.card; }) : zoneList(game, z, p.id)))
+      : spec.zones ? spec.zones.flatMap((z) => (z === 'exile' ? (game.zones.exile || []).filter((u) => { const x = game.objects.get(u); return x && ownerOk(x) && (!x.faceDown || spec.hidden) && x.card; }) : zoneList(game, z, p.id)))
         : zoneList(game, 'hand', p.id).filter((u) => !spec.only || spec.only.includes(u));
     if (spec.only && spec.zones) pool.splice(0, pool.length, ...pool.filter((u) => spec.only.includes(u))); // discover: just the card it found
     for (const uid of pool) {
@@ -175,7 +175,7 @@ export function libraryEffects() { return {
     }
     if (!options.length && spec.orHand) return orHand(game, p, spec.orHand); // discover: "If you don't cast it, put that card into your hand"
     if (!options.length) return `${p.name} has nothing to cast free`;
-    ask(game, { pid: p.id, kind: 'castFree', private: false, prompt: spec.prompt ? `${ctx.name}: ${spec.prompt}` : spec.fromTarget ? `${ctx.name}: cast it from your graveyard without paying its mana cost?` : spec.only ? `${ctx.name}: cast one of them without paying its mana cost?` : `${ctx.name}: cast a spell with mana value ${spec.mvLe} or less from your hand free?`, options, min: 0, max: 1, resume: { faces, ...(spec.fromTarget && { fromGraveyard: true, exileAfter: !!spec.exileAfter, anyOwner: true }), ...(spec.zones && { zones: spec.zones }), ...(spec.orHand && { orHand: spec.orHand }), ...(spec.opponents && { opponents: true }), ...(spec.anyOwner && { anyOwner: true }), ...(spec.count > 1 && { again: { name: ctx.name, spec: { ...spec, count: spec.count - 1 } } }) } });
+    ask(game, { pid: p.id, kind: 'castFree', private: !!spec.hidden, prompt: spec.prompt ? `${ctx.name}: ${spec.prompt}` : spec.fromTarget ? `${ctx.name}: cast it from your graveyard without paying its mana cost?` : spec.only ? `${ctx.name}: cast one of them without paying its mana cost?` : `${ctx.name}: cast a spell with mana value ${spec.mvLe} or less from your hand free?`, options, min: 0, max: 1, resume: { faces, ...(spec.fromTarget && { fromGraveyard: true, exileAfter: !!spec.exileAfter, anyOwner: true }), ...(spec.zones && { zones: spec.zones }), ...(spec.orHand && { orHand: spec.orHand }), ...(spec.opponents && { opponents: true }), ...(spec.anyOwner && { anyOwner: true }), ...(spec.count > 1 && { again: { name: ctx.name, spec: { ...spec, count: spec.count - 1 } } }) } });
     return `${p.name} may cast a spell free`;
   },
   castTransformed(game, ctx) {
@@ -426,10 +426,9 @@ export function libraryEffects() { return {
     for (const pid of who(game, ctx, eff.to || 'you')) {
       const p = pl(game, pid);
       if (!p) continue;
-      const lib = zoneList(game, 'library', p.id);
-      const uids = lib.slice(0, n);
-      for (const u of uids) moveObject(game, game.objects.get(u), 'graveyard', { by: null, quiet: true });
-      out.push(`${p.name} milled ${uids.length}`);
+      const count = Math.min(n, zoneList(game, 'library', p.id).length);
+      millCards(game, p.id, n);
+      out.push(`${p.name} milled ${count}`);
     }
     return out.join(', ') || null;
   },

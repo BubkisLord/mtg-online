@@ -26,7 +26,7 @@ const isLand = (game, o) => /\bLand\b/.test(game.card(o?.card)?.type || '');
 
 // Token copies of a card in a graveyard or exile (Feldon, Osgir): `artifact` adds the type in front
 // ("except it's an artifact in addition to its other types"); `haste`: it gains haste. Returns the tokens.
-function cardCopyTokens(game, pid, src, n, { artifact = false, haste = false } = {}) {
+export function cardCopyTokens(game, pid, src, n, { artifact = false, haste = false } = {}) {
   const card = game.card(src.card);
   if (!card) return [];
   const c = characteristics(game, src);

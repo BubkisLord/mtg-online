@@ -1,9 +1,8 @@
 // Hand-written scripts for the Marvel cards (Marvel's Spider-Man, Marvel Super Heroes and their Commander
 // decks), for cards whose text the drafter (drafter.js) doesn't read. Same format as scripts.js; merged into
-// SCRIPTS. Tested in test/marvel.test.js. Double-faced cards are keyed by face name; transforming is by hand.
+// SCRIPTS. Tested in test/marvel.test.js. Double-faced cards are keyed by face name. More of them in scripts-played.js.
 
 const SPIDER = { name: 'Spider', pt: [2, 1], colors: ['G'], types: 'Token Creature — Spider', keywords: ['reach'], text: 'Reach' };
-const ILLUSION = { name: 'Illusion Villain', pt: [3, 3], colors: ['U'], types: 'Token Creature — Illusion Villain', keywords: [], text: '' };
 const OTHER_SPIDERS = 'all:creature.you.Spider.other';
 
 export const MARVEL_SCRIPTS = {
@@ -29,36 +28,8 @@ export const MARVEL_SCRIPTS = {
   'Spider-Man India': { status: 'full', triggers: [
     { on: 'youCastSpell', spell: 'spell.creature', target: 'creature.you', text: "Pavitr's Sevā — Whenever you cast a creature spell, put a +1/+1 counter on target creature you control. It gains flying until end of turn.", do: [{ addCounter: 1 }, { grantKeyword: 'flying' }] },
   ] },
-  // removing stun counters to draw: by hand
-  'Sensational Spider-Man': { status: 'partial', triggers: [
-    { on: 'attacks', target: 'creature.notYou', text: 'Whenever Sensational Spider-Man attacks, tap target creature defending player controls and put a stun counter on it.', do: [{ tap: true }, { addCounter: { n: 1, kind: 'stun' } }] },
-  ] },
-  // "if he was cast" isn't checked; the damage replacement is by hand
-  'Anti-Venom, Horrifying Healer': { status: 'partial', triggers: [
-    { on: 'etb', target: 'card.creature.yourGraveyard', text: 'When Anti-Venom enters, if he was cast, return target creature card from your graveyard to the battlefield.', do: [{ reanimate: true }] },
-  ] },
-  // the attack and sacrifice riders, and mayhem: by hand
-  'Carnage, Crimson Chaos': { status: 'partial', triggers: [
-    { on: 'etb', target: 'card.creature.yourGraveyard.mvLe3', text: 'When Carnage enters, return target creature card with mana value 3 or less from your graveyard to the battlefield.', do: [{ reanimate: true }] },
-  ] },
-  // exiling the tokens when Mysterio leaves: by hand
-  'Mysterio, Master of Illusion': { status: 'partial', triggers: [
-    { on: 'etb', text: 'When Mysterio enters, create a 3/3 blue Illusion Villain creature token for each nontoken Villain you control.', do: [{ createToken: { ...ILLUSION, n: { forEach: 'creature.you.Villain.nontoken' } } }] },
-  ] },
   'Morlun, Devourer of Spiders': { status: 'full', entersWith: { '+1/+1': 'X' }, triggers: [
     { on: 'etb', target: 'opponent', text: 'When Morlun enters, he deals X damage to target opponent.', do: [{ damage: { forEach: 'X' } }] },
-  ] },
-  // "with different names" isn't checked
-  'Behold the Sinister Six!': { status: 'partial', spell: [
-    { target: 'card.creature.yourGraveyard', upTo: 6, text: 'Return up to six target creature cards with different names from your graveyard to the battlefield.', do: [{ reanimate: true }] },
-  ] },
-  // the fifth plan counter: by hand
-  'Doom Reigns Supreme': { status: 'partial', triggers: [
-    { on: 'etb', who: 'creature.you.Villain', text: 'Whenever a Villain you control enters, each opponent loses 1 life and you gain 1 life. Put a plan counter on this enchantment.', do: [{ loseLife: 1, to: 'eachOpponent' }, { gainLife: 1 }, { addCounter: { n: 1, kind: 'plan' }, to: 'self' }] },
-  ] },
-  // winning with an empty library: by hand
-  'Doctor Doom, Unrivaled': { status: 'partial', activated: [
-    { cost: '{T}', text: '{T}: You draw a card and lose 1 life.', do: [{ draw: 1 }, { loseLife: 1, to: 'you' }] },
   ] },
 'Scarlet Spider, Ben Reilly': { status: 'full', entersWith: { '+1/+1': { forEach: 'webSlungMv' } } },
   'Spiders-Man, Heroic Horde': { status: 'full', triggers: [
@@ -72,10 +43,6 @@ export const MARVEL_SCRIPTS = {
         { label: 'Even', do: [{ destroyAll: { filter: 'creature.other.mvEven' } }] },
       ] } }] },
   ] },
-  // looking at the top seven: by hand
-  'Nick Fury, Agent of S.H.I.E.L.D.': { status: 'partial', activated: [
-    { cost: '{W}{U}{B}{R}{G}', powerUp: true, text: 'Power-up — {W}{U}{B}{R}{G}: Put two +1/+1 counters on Nick Fury, then look at the top seven cards of your library (by hand).', do: [{ addCounter: 2, to: 'self' }] },
-  ] },
   'Spider-Ham, Peter Porker': { status: 'full', triggers: [
     { on: 'etb', text: 'When Spider-Ham enters, create a Food token.', do: [{ createToken: { kind: 'Food' } }] },
   ], static: [{ anthem: [1, 1], filter: 'creature.you.other.Spider/Boar/Bat/Bear/Bird/Cat/Dog/Frog/Jackal/Lizard/Mouse/Otter/Rabbit/Raccoon/Rat/Squirrel/Turtle/Wolf' }] },
@@ -88,20 +55,6 @@ export const MARVEL_SCRIPTS = {
   ], static: [
     { grant: 'indestructible', filter: 'creature.self', if: { control: 'creature.you.Artifact' } },
     { grant: 'indestructible', filter: 'creature.self', if: { control: 'enchantment.you.Plan' } },
-  ] },
-  // Find New Host (from the graveyard): by hand
-  'Symbiote Spider-Man': { status: 'partial', triggers: [
-    { on: 'combatDamagePlayer', text: 'Whenever this creature deals combat damage to a player, look at that many cards from the top of your library. Put one of them into your hand and the rest into your graveyard.', do: [{ dig: { n: { forEach: 'eventN', times: 1 }, kinds: [[]], to: 'hand', rest: 'graveyard', must: true } }] },
-  ] },
-  // mayhem: by hand
-  'Scarlet Spider, Kaine': { status: 'partial', triggers: [
-    { on: 'etb', text: 'When Scarlet Spider enters, you may discard a card. If you do, put a +1/+1 counter on him.', do: [{ may: { prompt: 'discard a card to put a +1/+1 counter on Scarlet Spider?', do: [{ discard: 1 }, { addCounter: 1, to: 'self' }] } }] },
-  ] },
-  // back of Miles Morales; becoming colorless: by hand
-  'Ultimate Spider-Man': { status: 'partial', activated: [
-    { cost: '{2}', text: 'Camouflage — {2}: Put a +1/+1 counter on Ultimate Spider-Man. He gains hexproof until end of turn.', do: [{ addCounter: 1, to: 'self' }, { grantKeyword: 'hexproof', to: 'self' }] },
-  ], triggers: [
-    { on: 'youAttack', text: 'Whenever you attack, double the number of each kind of counter on each Spider and legendary creature you control.', do: [{ doubleCounters: 'creature.you.Spider/Legendary' }] },
   ] },
   // the mana abilities: mana.js
   'Daily Bugle Building': { status: 'full', activated: [

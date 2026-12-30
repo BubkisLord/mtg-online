@@ -3,7 +3,7 @@
 import { during, noteCountered } from './tally.js';
 import { removeObject, moveObject, zoneList, setController } from './zones.js';
 import { solve, parseCost, poolFor, sourcesFor, manaSources, applyPayment, payLife } from './mana.js';
-import { characteristics, isCreature, ringBearerOf } from './layers.js';
+import { characteristics, isCreature, ringBearerOf, allStatics } from './layers.js';
 import { checkIf, record, untapOne } from './triggers.js';
 import { matches, withAmounts } from './targets-filter.js';
 import { rand } from './util.js';
@@ -82,7 +82,7 @@ export function gameEffects() { return {
       const t = game.objects.get(uid);
       if (!t || t.zone !== 'stack') continue;
       const name = t.faceDown ? 'a face-down spell' : game.cardName(t);
-      if (!t.ability && (scriptFor(game, t)?.uncounterable || spellUncounterable(game, t))) { out.push(`${name} can't be countered`); continue; } // spellUncounterable: Rhythm of the Wild (abilities.js)
+      if (t.ability ? allStatics(game).some((s) => s.uncounterableAbilities) : (scriptFor(game, t)?.uncounterable || spellUncounterable(game, t))) { out.push(`${name} can't be countered`); continue; } // spellUncounterable: Rhythm of the Wild (abilities.js)
       if (!t.ability && game.turn?.creaturesUncounterable?.[t.controller] && characteristics(game, t).creature) { out.push(`${name} can't be countered this turn`); continue; } // Domri, Anarch of Bolas
       if (t.ability) { removeObject(game, t); out.push(`countered ${name}'s ability`); continue; }
       noteCountered(game, ctx, t, scriptFor(game, t));
@@ -191,10 +191,10 @@ export function gameEffects() { return {
     if (!spell || spell.zone !== 'stack') return null;
     const p = game.playerById(spell.controller);
     // "Ward—Discard a card." (Westgate Regent), "Ward—Sacrifice a creature." …: that player chooses what to give up, or lets it be countered
-    const other = p && !granted && /^Ward—(?:(Discard) (a|two|three) cards?|Sacrifice (a|an|two|three) (creature|permanent|artifact|land|enchantment)s?)\.?(?: \(|$)/m.exec(characteristics(game, src || {}).text || '');
+    const other = p && !granted && /^Ward—(?:(Discard) (a|two|three) cards?|Sacrifice (a|an|two|three) (legendary artifact or legendary creature|creature|permanent|artifact|land|enchantment)s?)\.?(?: \(|$)/m.exec(characteristics(game, src || {}).text || '');
     if (other) {
       const n = { a: 1, an: 1, two: 2, three: 3 }[other[2] || other[3]];
-      const pool = other[1] ? [...zoneList(game, 'hand', p.id)] : game.zones.battlefield.filter((u) => { const o = game.objects.get(u); return o.controller === p.id && matches(game, other[4], o, { controller: p.id }); });
+      const pool = other[1] ? [...zoneList(game, 'hand', p.id)] : game.zones.battlefield.filter((u) => { const o = game.objects.get(u); return o.controller === p.id && matches(game, other[4].replace(/legendary (\w+)/g, '$1.Legendary'), o, { controller: p.id }); });
       const what = other[1] ? `discard ${n === 1 ? 'a card' : `${n} cards`}` : `sacrifice ${n === 1 ? `${other[3]} ${other[4]}` : `${n} ${other[4]}s`}`;
       if (pool.length >= n) {
         const r = game.objects.get(ctx.stackUid)?.resolving || {};
@@ -311,7 +311,7 @@ export function gameEffects() { return {
     p.ring = { level: Math.min(4, (p.ring?.level || 0) + 1), times: (p.ring?.times || 0) + 1, bearer };
     const text = RING_TEXT.slice(0, p.ring.level).join(' ');
     p.emblems = [...(p.emblems || []).filter((e) => !e.ring), { from: 'The Ring', text, ring: true }];
-    (game.trig ||= []).push({ type: 'ringTempts', pid: p.id, bearer });
+    (game.trig ||= []).push({ type: 'ringTempts', pid: p.id, bearer, uid: bearer });
     return `the Ring tempts ${p.name}${bearer ? `: ${game.cardName(game.objects.get(bearer))} is their Ring-bearer` : ' (no creature to bear it)'}${p.ring.times > 1 ? ` (${p.ring.times} times this game)` : ''}`;
   },
   // A delayed trigger: { delayed: { step: 'upkeep' | 'end', nextTurn, do }, to } — the players `to`

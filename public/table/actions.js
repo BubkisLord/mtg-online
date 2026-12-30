@@ -315,6 +315,11 @@ export async function castCard(ctx, uid, { to = 'stack', manual = false, anyway 
     if (!t) return;
     action.chooseType = t;
   }
+  if (card?.scripting?.enters?.chooseLandType) { // "choose a basic land type" (Multiversal Passage)
+    const t = await chooseLandType(ctx, name, uid);
+    if (!t) return;
+    action.chooseType = t;
+  }
   if (card?.scripting?.enters?.chooseColor) { // "As this enters, choose a color." (Caged Sun, Heraldic Banner)
     const color = await ctx.ui.choose(`${name}: choose a colour`, [...COLOR_OPTS.filter(([c]) => c !== card.scripting.enters.chooseColor.not).map(([value, label]) => ({ value, label })), { label: 'Cancel', value: null }], { card: uid });
     if (!color) return;
@@ -506,6 +511,10 @@ async function entersChoices(ctx, obj, face = 0) {
     if (!t) return null;
     out.chooseType = t;
   }
+  if (enters.chooseLandType) {
+    out.chooseType = await chooseLandType(ctx, name, card);
+    if (!out.chooseType) return null;
+  }
   if (enters.chooseCardType) {
     out.chooseCardType = await chooseCardType(ctx, name, card);
     if (!out.chooseCardType) return null;
@@ -532,6 +541,7 @@ async function entersChoices(ctx, obj, face = 0) {
   return out;
 }
 
+const chooseLandType = (ctx, name, card) => ctx.ui.choose(`${name}: choose a basic land type`, [...['Plains', 'Island', 'Swamp', 'Mountain', 'Forest'].map((t) => ({ label: t, value: t })), { label: 'Cancel', value: null }], { card });
 const chooseCardType = (ctx, name, card) => ctx.ui.choose(`${name}: choose a card type`, [...['Artifact', 'Creature', 'Enchantment', 'Instant', 'Sorcery'].map((t) => ({ label: t, value: t })), { label: 'Cancel', value: null }], { card });
 
 // A creature type: the ones my cards have most, or any other typed in.

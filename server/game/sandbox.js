@@ -180,6 +180,7 @@ export const SANDBOX = {
       countCommanderCast(game, obj, p.id);
     }
     if (landPlay && obj) {
+      if (o.zone !== 'hand' && game.turn) (game.turn.elsewhere ||= {})[p.id] = true; // Spider-Man 2099
       notePlay(game, p.id, obj, { land: true });
       if (o.zone === 'exile') notePlayedFromExile(game, p.id, obj, o);
       if (o.playableBy?.landTapped) obj.tapped = true; // Lightstall Inquisitor
@@ -639,6 +640,8 @@ export const SANDBOX = {
     if (obj && to === 'stack') {
       { const lich = game.objects.get(game.turn?.lich?.[o.uid]); if (lich?.zone === 'battlefield') lich.temp = { ...lich.temp, borrowCards: [...(lich.temp?.borrowCards || []), o.card] }; } // Havengul Lich: that card's activated abilities until end of turn
       if (spentFrom?.some((u) => { const s = game.objects.get(u), only = s && manaAbilitiesOf(game, s).find((m) => m.only?.safe)?.only; return only && spendOk(only, spellOf(game, obj, face), s.chosenType); })) obj.cantCounter = true; // Cavern of Souls
+      if (from !== 'hand' && game.turn) (game.turn.elsewhere ||= {})[p.id] = true;
+      if (game.turn) ((game.turn.castLog ||= {})[p.id] ||= []).push({ uid: obj.uid, type: f?.type || '' }); // "your first … spell each turn" (Lady Loki)
       record(game, { type: 'cast', uid: obj.uid, pid: p.id, from, noncreature: obj.bestowed || !/\bCreature\b/.test(f?.type || ''), paidBy: spentFrom, commanderType: sharesCommanderType(game, p.id, f?.type) });
       for (const t of targets || []) if (game.objects.get(t)?.zone === 'battlefield') record(game, { type: 'targeted', uid: t, by: p.id, spell: obj.uid });
       noteCrime(game, p.id, [...(targets || []), ...(obj.modeTargets || []).flat().filter(Boolean)]); // committing a crime

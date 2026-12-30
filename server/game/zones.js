@@ -139,6 +139,7 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
     // a commander put into one of these may go to the command zone instead: its owner is asked once play settles (triggers.js
     // askCommanders). Not for a move between two hidden zones (drawn, or put on the bottom), which nobody else knows was it.
     if (old.isCommander && !old.token && ['graveyard', 'exile', 'hand', 'library'].includes(to) && from !== to && from !== 'command' && !(isHiddenZone(from) && isHiddenZone(to))) (game.cmdMoved ||= []).push(obj.uid);
+    if (to === 'battlefield') obj.enteredFrom = from; // "when this land enters from a graveyard" (Oscorp Industries)
     if (to === 'battlefield') obj.enteredTurn = game.turn?.number ?? 0; // "if this land entered this turn" (mana.js)
     if (to === 'battlefield' && from === 'stack' && old.kicked) obj.kicked = old.kicked; // "if it was kicked"
     if (to === 'battlefield' && from === 'stack' && old.dragonShown) obj.dragonShown = true; // Orator of Ojutai
@@ -179,6 +180,7 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
       cloneOnEntry(game, obj, enter, from === 'stack' ? old.x || 0 : 0);
       chooseColorOnEntry(game, obj, enter);
       chooseTypeOnEntry(game, obj, enter);
+      chooseLandTypeOnEntry(game, obj, enter);
       chooseCardTypeOnEntry(game, obj, enter);
       if (/\bLand\b/.test(characteristics(game, obj).type) && allStatics(game).some((s) => s.landsEnterUntapped && s.controller === obj.controller)) obj.tapped = false; // Spelunking
       else if (entersTapped(game, obj, enter) || opponentsEnterTapped(game, obj)) obj.tapped = true;
@@ -360,7 +362,9 @@ function cloneOnEntry(game, o, enter, x) {
   const base = copyBase(src);
   const srcName = characteristics(game, src).name;
   if (spec.tapped) o.tapped = true; // Vesuva
-  o.copied = { ...base, front: [...(base.front || []), ...(spec.front || [])], sub: [...(base.sub || []), ...(spec.sub || [])], notLegendary: base.notLegendary || !!spec.notLegendary, ...(spec.name && { name: spec.name }), ...(spec.vehicle && { vehicle: spec.vehicle }) };
+  o.copied = { ...base, front: [...(base.front || []), ...(spec.front || [])], sub: [...(base.sub || []), ...(spec.sub || [])], notLegendary: base.notLegendary || !!spec.notLegendary, ...(spec.name && { name: spec.name }), ...(spec.pt && { pt: spec.pt }), ...(spec.vehicle && { vehicle: spec.vehicle }) };
+  // "When you do, exile that card." (Superior Spider-Man)
+  if (spec.exileCopied) (game.pendingTriggers ||= []).push({ source: o.uid, card: o.card, controller: o.controller, name: spec.name, def: { on: 'reflex', text: 'Exile that card.', do: [{ exileYardCard: pick }] }, event: null });
   const isA = (t) => new RegExp(`\\b${t}\\b`).test(characteristics(game, o).type);
   const kw = (spec.keywords || []).filter((k) => !k.if || isA(k.if)).map((k) => k.word);
   if (kw.length) o.copied.keywords = [...(o.copied.keywords || []), ...kw];
@@ -406,6 +410,17 @@ export function creatureTypesOf(game, pid) {
   return [...count.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([t]) => t);
 }
 export const cleanType = (t) => { const w = String(t || '').trim(); return /^[A-Za-z][A-Za-z'-]{0,24}$/.test(w) && !NOT_SUBTYPE.test(w[0].toUpperCase() + w.slice(1)) ? w[0].toUpperCase() + w.slice(1) : null; };
+// "As this land enters, choose a basic land type. This land is the chosen type." (Multiversal Passage): the pick
+// (`enter.type`), else the type of the colour their cards want most
+const BASIC_TYPES = { W: 'Plains', U: 'Island', B: 'Swamp', R: 'Mountain', G: 'Forest' };
+function chooseLandTypeOnEntry(game, o, enter) {
+  if (!scriptOf(game, o)?.chooseLandType) return;
+  const wants = Object.fromEntries(Object.keys(BASIC_TYPES).map((c) => [c, 0]));
+  for (const z of ['hand', 'library']) for (const u of zoneList(game, z, o.controller)) for (const m of (game.card(game.objects.get(u).card)?.cost || '').matchAll(/\{([WUBRG])\}/g)) wants[m[1]] += 1;
+  const type = Object.values(BASIC_TYPES).includes(enter?.type) ? enter.type : BASIC_TYPES[Object.keys(wants).reduce((a, b) => (wants[b] > wants[a] ? b : a))];
+  o.chosenType = type; o.addTypes = [type];
+  game.emit('chooseType', { uid: o.uid, type, text: `${game.playerName(o.controller)} chose ${type} for ${game.cardName(o)}.` }, { by: null, manual: false });
+}
 function chooseTypeOnEntry(game, o, enter) {
   const s = scriptOf(game, o);
   if (!s?.chooseType) return;
@@ -469,6 +484,13 @@ export function shuffleLibrary(game, pid) {
 // Draw n: top of library to hand. The drawer is told which cards; everyone else only how many.
 // a bestowed spell that still has something to enchant enters as an Aura; else as a creature (rule 702.103e)
 const enterBestowed = (spell) => !spell.bestowFizzled;
+// Mill: the top n cards of a library into its owner's graveyard; the cards as they ended up. One that shuffles itself back in
+// instead (Blightsteel Colossus) goes last, as shuffling gives the library's cards new uids.
+export function millCards(game, pid, n) {
+  const back = (u) => { const o = game.objects.get(u); return game.card(o.card) && scriptOf(game, o)?.shuffleIntoLibrary ? 1 : 0; };
+  return zoneList(game, 'library', pid).slice(0, n).sort((a, b) => back(a) - back(b))
+    .map((u) => game.objects.get(u) && moveObject(game, game.objects.get(u), 'graveyard', { by: null, quiet: true }).obj).filter(Boolean);
+}
 export function drawCards(game, pid, n, { by = pid, quiet = false, source = null } = {}) {
   const lib = zoneList(game, 'library', pid);
   const drawn = [];
@@ -568,6 +590,8 @@ export function clearEndOfTurn(game) {
 // that fit (type: words the type line must all have; anyOf: one of these), one option per copy up to N
 // of each card (two Forests for Cultivate).
 const NOT_CREATURE_TYPE = /^(?:Creature|Land|Artifact|Enchantment|Planeswalker|Instant|Sorcery|Battle|Legendary|Basic|Snow|Equipment|Aura|Vehicle|Saga|Shrine|Curse|Rune|Class|Room|Case|Arcane|Trap|Lesson|Adventure|Food|Clue|Treasure|Map|Plains|Island|Swamp|Mountain|Forest|Desert|Gate|Cave|Locus|Lair|Town|Sphere|Spacecraft|Planet)$/;
+// Dune Chanter: "land cards you own that aren't on the battlefield are Deserts in addition to their other types"
+export const landsAreDeserts = (game, pid) => allStatics(game).some((s) => s.landCardsAreDeserts && s.controller === pid);
 export function searchOptions(game, pid, spec, zone = 'library') {
   // "a basic Plains card or a creature card with mana value 1 or less" (Starfield Shepherd): { either: [spec, spec], label }
   if (spec.either) return spec.either.flatMap((s) => searchOptions(game, pid, { n: spec.n, ...s }, zone)).filter((o, i, all) => all.findIndex((x) => x.value === o.value) === i);
@@ -577,7 +601,7 @@ export function searchOptions(game, pid, spec, zone = 'library') {
   const fits = zoneList(game, zone, pid).filter((u) => {
     const card = game.card(game.objects.get(u).card), line = card?.type || '';
     // a changeling is every creature type, in a library too
-    const is = (w) => new RegExp(`\\b${w}\\b`).test(line) || (!NOT_CREATURE_TYPE.test(w) && (card?.keywords || []).some((k) => /^changeling$/i.test(k)));
+    const is = (w) => new RegExp(`\\b${w}\\b`).test(line) || (w === 'Desert' && /\bLand\b/.test(line) && landsAreDeserts(game, pid)) || (!NOT_CREATURE_TYPE.test(w) && (card?.keywords || []).some((k) => /^changeling$/i.test(k)));
     return words.every(is) && (!spec.anyOf || spec.anyOf.some(is))
       && (!spec.named || game.card(game.objects.get(u).card)?.name === spec.named) // "a card named Nissa's Chosen"
       && (spec.mvLe == null || manaValueOf(game, game.objects.get(u)) <= spec.mvLe) // "with mana value X or less"

@@ -49,6 +49,7 @@ export function staticsOf(game, pid) {
       out.push({ ...ab, source: uid, name });
     }
   }
+  for (const ab of game.turn?.grantedStatics || []) if (ab.controller === pid) out.push(ab); // until end of turn (Gwenom)
   return out;
 }
 

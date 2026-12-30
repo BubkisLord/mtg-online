@@ -38,6 +38,7 @@ import { WIDEN_SCRIPTS } from './scripts-widen.js';
 import { WIDEN2_SCRIPTS } from './scripts-widen2.js';
 import { WIDEN3_SCRIPTS } from './scripts-widen3.js';
 import { WIDEN4_SCRIPTS } from './scripts-widen4.js';
+import { PLAYED_SCRIPTS } from './scripts-played.js';
 
 export const SCRIPTS = {
   // ---- Counters (M2)
@@ -210,6 +211,7 @@ export const SCRIPTS = {
   ...ME2_SCRIPTS, // the last Middle-earth precon cards (scripts-me2.js)
   ...AVENGER_SCRIPTS, // Avengers Assemble (scripts-avengers.js)
   ...MARVEL_SCRIPTS, // the Marvel cards (scripts-marvel.js)
+  ...PLAYED_SCRIPTS, // from decks that have been played
   ...DECK2_SCRIPTS, // … and the ready-made decks (scripts-decks2.js)
   ...DECK_SCRIPTS, // cards that finish the library decks (scripts-decks.js)
   ...PRECON_SCRIPTS, // Scrappy Survivors, Eldrazi Unbound, Klingon Fury (scripts-precon.js)

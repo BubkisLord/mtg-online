@@ -19,6 +19,8 @@ import { preconWord } from './effects-precon.js';
 import { widenWord } from './effects-widen.js';
 import { widen2Word } from './effects-widen2.js';
 import { widen4Count } from './effects-widen4.js';
+import { playedCount } from './effects-played.js';
+import { landsAreDeserts } from './zones.js';
 import { castsOf } from './mana.js';
 import { scriptByName } from '../cards/registry.js';
 import { animatedLine, faceOf, characteristics, KEYWORD_WORDS, devotionTo, allStatics, landLineAs } from './layers.js';
@@ -73,10 +75,10 @@ export function everyTypeFor(game, o) {
   return game.zones.battlefield.some((u) => { const x = game.objects.get(u); return x?.controller === pid && !x.faceDown && !!scriptByName(game.card(x.card)?.name, game.card(x.card))?.everyCreatureType; });
 }
 const subtypesOf = (line) => (/\bCreature\b/.test(line) ? (line.split(/\s+[—-]\s+/)[1] || '').split(/\s+/).filter((w) => w && isSubtype(w)) : []);
-const colorsOf = (game, o) => (o.faceDown ? [] : faceOf(game, o).colors || []);
+const colorsOf = (game, o) => (o.faceDown || o.temp?.colorless ? [] : faceOf(game, o).colors || []);
 
 // A land's types with what other permanents make of it (Urborg, Blood Moon). Their own filters read the printed types.
-const BASIC_LAND = /^(Plains|Island|Swamp|Mountain|Forest)$/;
+const BASIC_LAND = /^(Plains|Island|Swamp|Mountain|Forest|Desert)$/; // (and Desert: Dune Chanter)
 let readingLand = false;
 function landTypes(game, o, line) {
   if (readingLand) return line;
@@ -174,6 +176,7 @@ export function matches(game, filter, target, ctx = {}) {
     if (q === 'monstrous') { if (!o.monstrous) return false; continue; } // "as long as ~ is monstrous"
     if (q === 'blocking') { if (!o.blocking) return false; continue; }
     if (q === 'attackingOrBlocking') { if (!o.attacking && !o.blocking) return false; continue; }
+    if (q === 'legendary') { if (!hasType(line, 'Legendary')) return false; continue; } // "target legendary creature card" (Loyal Retainers)
     if (q === 'basic') { if (!hasType(line, 'Basic')) return false; continue; }
     if (q === 'yourGraveyard') { if (o.zone !== 'graveyard' || o.owner !== ctx.controller) return false; continue; }
     if (q === 'eventPlayerYard') { if (o.zone !== 'graveyard' || o.owner !== (ctx.event?.player ?? ctx.event?.pid)) return false; continue; } // "from that player's graveyard"
@@ -255,6 +258,7 @@ export function matches(game, filter, target, ctx = {}) {
     if (/^[A-Z]\w*\//.test(q)) { if (!q.split('/').some((t) => hasType(line, t) || (isSubtype(t) && isChangeling(game, o, line)))) return false; continue; } // "Goblin or Orc"
     if (/^was(Plains|Island|Swamp|Mountain|Forest)$/.test(q)) { if (!hasType(line, q.slice(3))) return false; continue; } // its printed type (Conversion)
     if (BASIC_LAND.test(q) && o.zone === 'battlefield' && hasType(line, 'Land')) { if (!hasType(landTypes(game, o, line), q)) return false; continue; }
+    if (q === 'Desert' && o.zone !== 'battlefield' && hasType(line, 'Land') && landsAreDeserts(game, o.owner)) continue; // Dune Chanter: land cards you own
     if (/^[A-Z]/.test(q)) { if (!hasType(line, q) && !(isSubtype(q) && isChangeling(game, o, line))) return false; continue; }
     if (TYPE_WORDS.includes(q)) { if (!hasType(line, q)) return false; continue; }
     throw new Error(`Unknown filter word "${q}" in ${filter}`);
@@ -270,6 +274,7 @@ export function countOf(game, spec, ctx = {}) {
   if (spec === 'targetPower') { const o = game.objects.get(ctx.targets?.[0]); const c = o && game.card(o.card); return Math.max(0, parseInt(c?.pt?.[0] ?? c?.power, 10) || 0); }
   if (spec === 'eventObjectCounters') { const o = game.objects.get(ctx.event?.subject ?? ctx.event?.uid); return Object.values(o?.counters || {}).reduce((n, k) => n + k, 0); } // "the number of counters on it" (Spider-Man Noir)
   if (spec === 'eventObjectBlockers') { const it = ctx.event?.subject ?? ctx.event?.uid; return game.zones.battlefield.filter((u) => game.objects.get(u).blocking === it).length; } // "for each creature blocking it" (She-Hulk)
+  if (String(spec).startsWith('played:')) return playedCount(game, spec.slice(7), ctx);
   if (String(spec).startsWith('widen4:')) return widen4Count(game, spec.slice(7), ctx);
   if (spec === 'votes') return ctx.votes || 0; // a vote's outcome: the votes this player or permanent got
   // "the number of opponents who voted for a choice you didn't vote for" (ctx.event: the finished vote)

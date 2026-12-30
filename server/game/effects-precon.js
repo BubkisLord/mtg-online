@@ -78,6 +78,7 @@ export function preconTriggers(game, ev, { each, out }) {
     }
   }
   if (ev.type === 'attackers' && (ev.uids || []).some((u) => { const o = game.objects.get(u); return o && matches(game, 'creature.goaded', o, {}); })) each('goadedAttack', () => true);
+  if (ev.type === 'combatDamageHits') each('creaturesHitYou', (x) => ev.hits.some((h) => h.player === x.controller)); // "one or more creatures": once (Witch-king of Angmar)
   if (ev.type === 'combatDamagePlayer') each('creatureHitsYou', (x) => x.controller === ev.player);
   if (ev.type === 'step') {
     // Rad counters: "At the beginning of your precombat main phase, mill that many cards. For each nonland card milled this way,

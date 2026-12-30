@@ -25,6 +25,7 @@ import { bendCount, bendIf } from './effects-bend.js';
 import { preconCount, preconIf } from './effects-precon.js';
 import { widen3If } from './effects-widen3.js';
 import { widen4If } from './effects-widen4.js';
+import { playedIf } from './effects-played.js';
 import { parseCost, manaSources, sourcesFor, solve, applyPayment, poolFor } from './mana.js';
 
 const COMBAT = new Set(['combat', 'attackers', 'blockers', 'firstStrike', 'damage', 'endCombat']);
@@ -36,7 +37,7 @@ export function abilityIf(game, c, ctx) {
   if (c.opponentCastN) return game.players.some((p) => p.id !== me && (game.turn?.spellsCast?.[p.id] || 0) >= c.opponentCastN); // "If an opponent cast three or more spells this turn" (Mindbreak Trap)
   if (c.onBoard) return game.zones.battlefield.filter((u) => matches(game, c.onBoard.filter, game.objects.get(u), { controller: me, source: ctx.source })).length >= c.onBoard.n; // "if there are thirteen or more creatures on the battlefield"
   { const b = bendIf(game, c, ctx); if (b !== undefined) return b; } // effects-bend.js
-  { const b = preconIf(game, c, ctx) ?? widen3If(game, c, ctx) ?? widen4If(game, c, ctx); if (b !== undefined) return b; } // effects-precon.js
+  { const b = preconIf(game, c, ctx) ?? widen3If(game, c, ctx) ?? widen4If(game, c, ctx) ?? playedIf(game, c, ctx); if (b !== undefined) return b; } // effects-precon.js
   if (c.xIn) { const x = game.objects.get(ctx.stackUid)?.x || 0; return x >= c.xIn[0] && x <= c.xIn[1]; } // "If X is 2", "If X is 4 or more" (Multiple Choice)
   // "As long as this creature is enchanted by exactly two Auras" (Timber Paladin): [least, most]
   if (c.equippedIs) { const h = game.objects.get(game.objects.get(ctx.source)?.attachedTo); return !!h && h.zone === 'battlefield' && new RegExp(`\\b${c.equippedIs}\\b`).test(characteristics(game, h).type); } // Blade of the Bloodchief
@@ -439,7 +440,7 @@ export function abilityEffects(effects) { EFFECTS_REF = effects; return {
     const u = ctx.targets?.[spec.which ?? 0];
     const o = game.objects.get(u);
     if (!o || o.zone !== 'battlefield' || !game.turn) return null;
-    (game.turn.dieWatch ||= []).push({ uid: u, turn: game.turn.number, controller: ctx.controller, card: game.objects.get(ctx.stackUid)?.card ?? null, text: spec.text, do: spec.do });
+    (game.turn.dieWatch ||= []).push({ uid: u, turn: game.turn.number, controller: ctx.controller, card: game.objects.get(ctx.stackUid)?.card ?? null, text: spec.text, do: spec.do, ...(spec.target && { target: spec.target, upTo: spec.upTo }) });
     return null;
   },
   // Fatal Push: "Destroy target creature if it has mana value 2 or less. Revolt — … 4 or less instead if a permanent

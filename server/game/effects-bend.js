@@ -1,7 +1,7 @@
 // Bending (Avatar: The Last Airbender) and the effects the cards around it need (23 Dec 2026): the reader for their words is
 // cards/drafter-bend.js, the hand-written ones are in cards/scripts-avatar.js.
 import { EFFECTS, who, objOf, dealDamage } from './effects.js';
-import { moveObject, zoneList, shuffleLibrary, drawCards, searchOptions } from './zones.js';
+import { moveObject, zoneList, shuffleLibrary, drawCards, searchOptions, millCards } from './zones.js';
 import { parseCost, manaSources, sourcesFor, poolFor, applyPayment, solve, waterbenders, waterHelp } from './mana.js';
 import { characteristics, isCreature } from './layers.js';
 import { checkIf, record } from './triggers.js';
@@ -140,7 +140,7 @@ export const BEND_EFFECTS = {
     if (!p) return null;
     const fits = (u) => { const o = game.objects.get(u); return o?.zone === 'graveyard' && (!types || types.some((t) => (t === 'Permanent' ? !/\b(Instant|Sorcery)\b/.test(printed(game, o)) : new RegExp(`\\b${t}\\b`).test(printed(game, o))))); };
     if (!ctx.answer || !st.milled) {
-      const got = zoneList(game, 'library', p.id).slice(0, n).map((u) => moveObject(game, game.objects.get(u), 'graveyard', { by: null, quiet: true }).obj).filter(Boolean);
+      const got = millCards(game, p.id, n);
       const words = `${p.name} milled ${got.length ? list(got.map((o) => game.cardName(o))) : 'nothing'}`, can = got.map((o) => o.uid).filter(fits);
       if (!can.length) return words;
       st.milled = can;

@@ -39,7 +39,7 @@ export function scriptInfo(card) {
   const s = scriptByName(card.name, card) || (two ? scriptByName(card.faces[0].name, card) : null);
   const back = two && !scriptByName(card.name, card) ? scriptByName(card.faces[1].name, card) : null;
   // What the player picks as it enters the battlefield (shock lands' life, a Thriving land's colour)
-  const enters = { ...(s?.entersTapped?.payLife && { payLife: s.entersTapped.payLife }), ...(s?.chooseColor && { chooseColor: s.chooseColor === true ? {} : s.chooseColor }), ...(s?.chooseType && { chooseType: true }), ...(s?.chooseCardType && { chooseCardType: true }), ...(s?.clone?.filter === 'land' && { copyLand: true }), ...(s?.readAhead && { readAhead: s.saga?.last || 1 }) };
+  const enters = { ...(s?.entersTapped?.payLife && { payLife: s.entersTapped.payLife }), ...(s?.chooseColor && { chooseColor: s.chooseColor === true ? {} : s.chooseColor }), ...(s?.chooseType && { chooseType: true }), ...(s?.chooseLandType && { chooseLandType: true }), ...(s?.chooseCardType && { chooseCardType: true }), ...(s?.clone?.filter === 'land' && { copyLand: true }), ...(s?.readAhead && { readAhead: s.saga?.last || 1 }) };
   const info = { status, ...(s?.drafted && { drafted: true }), ...(s?.manual?.length && { manual: s.manual }), ...(Object.keys(enters).length && { enters }), ...(back?.entersTapped?.payLife && { entersBack: { payLife: back.entersTapped.payLife } }) };
   if (back?.manual?.length) info.manual = [...(info.manual || []), ...back.manual];
   // buttons for what the table does by hand: "Amass Goblins…", "Create a Food token" (hand-actions.js)

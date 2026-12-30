@@ -41,6 +41,8 @@ import { widenEffects } from './effects-widen.js';
 import { widen2Effects } from './effects-widen2.js';
 import { widen3Effects } from './effects-widen3.js';
 import { widen4Effects } from './effects-widen4.js';
+import { playedEffects, unpreventable, redirectTo } from './effects-played.js';
+import { putCounters } from './counters.js';
 import { precon2Effects, tokenSwap } from './effects-precon2.js';
 import { laneCEffects } from './effects-lanec.js';
 import { laneCEffects2 } from './effects-lanec-2.js';
@@ -84,7 +86,7 @@ export function modesFor(game, o, face, pid) {
     if (!part.target) return { index, text: part.text, ...cost, ok: true, targets: null };
     const [min, max] = targetCount(part);
     const legal = legalTargets(game, { ...o, controller: pid }, part, pid);
-    return { index, text: part.text, ...cost, ok: canTarget(game, { ...o, controller: pid }, part, pid), targets: { legal, min, max, spell: String(part.target).startsWith('spell'), ...(part.sameOwner && { sameOwner: true }), ...(xTargets(part) && { x: part.count === 'X' ? 'exactly' : 'upTo' }) } };
+    return { index, text: part.text, ...cost, ok: canTarget(game, { ...o, controller: pid }, part, pid), targets: { legal, min, max, spell: String(part.target).startsWith('spell'), ...(part.sameOwner && { sameOwner: true }), ...(part.differentNames && { differentNames: true }), ...(xTargets(part) && { x: part.count === 'X' ? 'exactly' : 'upTo' }) } };
   });
 }
 
@@ -290,12 +292,15 @@ export function dealDamage(game, srcObj, t, n, ctx) {
   const red = srcObj || (ctx?.source && game.objects.get(ctx.source));
   if (red) n = redPlus(game, red, srcObj ? srcObj.controller : controller, n, t);
   if (n <= 0) return null;
-  if (srcObj && pacified(game, srcObj)) return `${game.cardName(srcObj)}'s damage is prevented`;
-  { const key = isPlayerId(game, t) ? t : objOf(game, t)?.uid; const used = key ? useShield(game, key, n) : 0; n -= used; if (used && n <= 0) return `${used} damage to ${isPlayerId(game, t) ? pl(game, t)?.name : game.cardName(objOf(game, t))} is prevented`; }
+  // "all damage that would be dealt to you and creatures you control is dealt to it instead" (Heroic Sacrifice)
+  { const r = redirectTo(game, isPlayerId(game, t) ? t : objOf(game, t)?.zone === 'battlefield' && isCreature(game, objOf(game, t)) ? objOf(game, t).controller : null); if (r) t = r.uid; }
+  const free = unpreventable(game); // "Damage can't be prevented." (Spider-Punk)
+  if (!free && srcObj && pacified(game, srcObj)) return `${game.cardName(srcObj)}'s damage is prevented`;
+  { const key = isPlayerId(game, t) ? t : objOf(game, t)?.uid; const used = key && !free ? useShield(game, key, n) : 0; n -= used; if (used && n <= 0) return `${used} damage to ${isPlayerId(game, t) ? pl(game, t)?.name : game.cardName(objOf(game, t))} is prevented`; }
   if (srcObj?.zone === 'battlefield' && characteristics(game, srcObj).creature) n *= 2 ** staticsOf(game, srcObj.controller).filter((s) => s.doubleCreatureDamage || (s.doubleDamageFrom && matches(game, s.doubleDamageFrom, srcObj, { controller: srcObj.controller, source: s.source }))).length; // Gratuitous Violence
   // "Prevent all noncombat damage that would be dealt to you and other permanents you control." (The Wanderer;
   // this path is noncombat damage only: combat.js deals its own)
-  const sheltered = (pid, uid) => staticsOf(game, pid).some((s) => s.preventNoncombatToYou && s.source !== uid);
+  const sheltered = (pid, uid) => !free && staticsOf(game, pid).some((s) => s.preventNoncombatToYou && s.source !== uid);
   const lifelink = (srcObj && srcObj.zone === 'battlefield' && hasKeyword(game, srcObj, 'lifelink')) || (!srcObj && spellLifelink(game, ctx));
   const deathtouch = srcObj && srcObj.zone === 'battlefield' && hasKeyword(game, srcObj, 'deathtouch');
   let said;
@@ -303,7 +308,7 @@ export function dealDamage(game, srcObj, t, n, ctx) {
     const p = pl(game, t);
     if (!p) return null;
     if (sheltered(p.id, null)) return `${n} damage to ${p.name} is prevented`;
-    if (playerShielded(game, p.id, n)) return `${n} damage to ${p.name} is prevented`;
+    if (!free && playerShielded(game, p.id, n)) return `${n} damage to ${p.name} is prevented`;
     n = cappedDamage(game, p.id, n);
     if (srcObj && srcObj.zone === 'battlefield' && hasKeyword(game, srcObj, 'infect')) { // infect: poison counters instead of life loss
       p.poison = (p.poison || 0) + n;
@@ -323,15 +328,16 @@ export function dealDamage(game, srcObj, t, n, ctx) {
   } else {
     const o = objOf(game, t);
     if (!o || o.zone !== 'battlefield') return null;
-    if ((scriptOf0(game, o)?.static || []).some((s) => s.preventDamageToSelf === 'yourTurn' && game.turn?.active === o.controller)) return `${game.cardName(o)}'s damage is prevented`;
-    if (o.temp?.shield) return `${game.cardName(o)}'s damage is prevented`;
-    { const by = srcObj || (ctx?.source && game.objects.get(ctx.source)); const prot = by && protectedFrom(game, o, by); if (prot) return `${game.cardName(o)} has protection from ${prot}: the damage is prevented`; }
+    if (!free && (scriptOf0(game, o)?.static || []).some((s) => s.preventDamageToSelf === 'yourTurn' && game.turn?.active === o.controller)) return `${game.cardName(o)}'s damage is prevented`;
+    if (!free && o.temp?.shield) return `${game.cardName(o)}'s damage is prevented`;
+    { const by = srcObj || (ctx?.source && game.objects.get(ctx.source)); const prot = by && !free && protectedFrom(game, o, by); if (prot) return `${game.cardName(o)} has protection from ${prot}: the damage is prevented`; }
     if (sheltered(o.controller, o.uid)) return `damage to ${game.cardName(o)} is prevented`;
-    if (o.pacified?.both && pacified(game, o)) return `damage to ${game.cardName(o)} is prevented`; // Dovin, Hand of Control
-    if (shieldStops(game, o)) return `a shield counter came off ${game.cardName(o)} instead of ${n} damage`;
-    n = altisaurCap(game, o, n); // Temple Altisaur
+    if (!free && o.pacified?.both && pacified(game, o)) return `damage to ${game.cardName(o)} is prevented`; // Dovin, Hand of Control
+    if (!free && shieldStops(game, o)) return `a shield counter came off ${game.cardName(o)} instead of ${n} damage`;
+    if (!free) n = altisaurCap(game, o, n); // Temple Altisaur
+    if (!free && scriptOf0(game, o)?.damageAsCounters) { putCounters(game, o, '+1/+1', n, o.controller); return `${n} damage to ${game.cardName(o)} is prevented, and it gets that many +1/+1 counters`; } // Anti-Venom
     // "If damage would be dealt to this creature, prevent that damage. Remove a +1/+1 counter from this creature." (Phantom Centaur)
-    if (scriptOf0(game, o)?.phantom) { if (o.counters?.['+1/+1'] > 0) { o.counters['+1/+1'] -= 1; if (!o.counters['+1/+1']) delete o.counters['+1/+1']; } return `damage to ${game.cardName(o)} is prevented, and a +1/+1 counter comes off it`; }
+    if (!free && scriptOf0(game, o)?.phantom) { if (o.counters?.['+1/+1'] > 0) { o.counters['+1/+1'] -= 1; if (!o.counters['+1/+1']) delete o.counters['+1/+1']; } return `damage to ${game.cardName(o)} is prevented, and a +1/+1 counter comes off it`; }
     const c = characteristics(game, o);
     if (/\bPlaneswalker\b/.test(c.type)) n = cappedDamage(game, o.controller, n);
     if (/\bPlaneswalker\b/.test(c.type) && !c.creature) {
@@ -440,6 +446,7 @@ Object.assign(EFFECTS, avengerEffects()); // Avengers Assemble (effects-avengers
 Object.assign(EFFECTS, widen2Effects());
 Object.assign(EFFECTS, widen3Effects());
 Object.assign(EFFECTS, widen4Effects());
+Object.assign(EFFECTS, playedEffects()); // cards from decks that have been played (effects-played.js)
 Object.assign(EFFECTS, widenEffects()); // cards that finish library decks (effects-widen.js)
 Object.assign(EFFECTS, stapleEffects()); // the most-played Commander cards (effects-staples.js)
 Object.assign(EFFECTS, preconEffects()); // Scrappy Survivors, Eldrazi Unbound, Klingon Fury (effects-precon.js)
@@ -572,7 +579,7 @@ export function castTargetsFor(game, o, face, pid) {
   const part = targetedPart(scriptFor(game, o, face));
   if (!part) return null;
   const [min, max] = targetCount(part);
-  return { legal: legalTargets(game, { ...o, controller: pid }, part, pid), min, max, spell: String(part.target).startsWith('spell'), ...(part.sameOwner && { sameOwner: true }), ...(part.typeSlots && { typeSlots: part.typeSlots }), ...(part.differentMv && { differentMv: true }), ...(part.xMv && { xMv: true }), ...(xTargets(part) && { x: part.count === 'X' ? 'exactly' : 'upTo' }) };
+  return { legal: legalTargets(game, { ...o, controller: pid }, part, pid), min, max, spell: String(part.target).startsWith('spell'), ...(part.sameOwner && { sameOwner: true }), ...(part.differentNames && { differentNames: true }), ...(part.typeSlots && { typeSlots: part.typeSlots }), ...(part.differentMv && { differentMv: true }), ...(part.xMv && { xMv: true }), ...(xTargets(part) && { x: part.count === 'X' ? 'exactly' : 'upTo' }) };
 }
 
 // For the response window, sent only to this player: the scripted counters in hand or the command

@@ -75,6 +75,7 @@ function triggersOfObj(game, o) {
   const out = [];
   const script = scriptOf(game, o);
   for (const t of script?.triggers || []) out.push({ ...t, from: 'card' });
+  for (const t of o.gainedTriggers || []) out.push({ ...t, from: 'granted' }); // for as long as it stays (Carnage, Symbiote Spider-Man)
   for (const t of o.copied?.extraTriggers || []) out.push({ ...t, from: 'card' }); // a clone's added ability (Phantasmal Image)
   if (o.zone === 'battlefield') out.push(...borrowedTriggers(game, o)); // Koh, the Face Stealer
   if (o.zone === 'battlefield') for (const t of o.temp?.triggers || []) out.push({ ...t, from: 'granted' }); // until end of turn (backup)
@@ -352,7 +353,7 @@ function collectNow(game, ev, memo) {
     if (ev.to === 'graveyard' && ev.from === 'library' && !ev.token && ev.newUid) each('cardMilledOpponent', (x, t) => (ev.owner ?? ev.controller) !== x.controller && (!t.filter || matches(game, t.filter, game.objects.get(ev.newUid), { controller: x.controller, source: x.uid })));
     if (ev.to === 'exile' && ev.from !== 'exile' && !ev.token) each('cardsExiledYourTurn', (x) => game.turn?.active === x.controller); // Stonebinder's Familiar
     if (ev.to === 'graveyard' && !ev.token && ev.newUid) each('cardToOppYard', (x) => { ev.player ??= ev.owner ?? ev.controller; return x.controller !== (ev.owner ?? ev.controller); }); // Bloodchief Ascension
-    if (ev.to === 'graveyard' && !ev.token && ev.newUid) each('cardToYourGraveyard', (x, t) => x.controller === (ev.owner ?? ev.controller) && (!t.filter || matches(game, t.filter, game.objects.get(ev.newUid), { controller: x.controller, source: x.uid }))); // filter: "a land card" (Skola Grovedancer)
+    if (ev.to === 'graveyard' && !ev.token && ev.newUid) each('cardToYourGraveyard', (x, t) => x.controller === (ev.owner ?? ev.controller) && (!t.fromZone || ev.from === t.fromZone) && (!t.filter || matches(game, t.filter, game.objects.get(ev.newUid), { controller: x.controller, source: x.uid }))); // filter: "a land card" (Skola Grovedancer); fromZone: "from your library" (Hedge Shredder)
     // Syr Konrad: "a creature card is put into a graveyard from anywhere other than the battlefield, or a creature card leaves your graveyard"
     if (!ev.token && ev.newUid && ev.to === 'graveyard' && ev.from !== 'battlefield' && /\bCreature\b/.test(game.card(ev.card)?.type || '')) each('creatureCardToGraveyard', () => true);
     // "Whenever you discard a card, exile that card from your graveyard." (Necropotence): a card only goes from a hand to a graveyard by being discarded
@@ -385,7 +386,7 @@ function collectNow(game, ev, memo) {
       if (ev.snap) watchers('dies', ev.snap, ev.attached);
     } else if (ev.from === 'battlefield' && ev.to === 'graveyard' && ev.snap) watchers('dies', ev.snap, ev.attached); // "another creature or artifact you control dies": a noncreature only matches a filter that names its kind
     // "When the permanent you don't control dies this turn, you gain 2 life." (Devouring Tendrils): a spell's one-turn watch (abilities.js watchDies)
-    if (ev.from === 'battlefield' && ev.to === 'graveyard') for (const w of game.turn?.dieWatch || []) if (w.uid === ev.oldUid && w.turn === game.turn.number) add(null, w.card, w.controller, { on: 'dies', text: w.text, do: w.do }, ev);
+    if (ev.from === 'battlefield' && ev.to === 'graveyard') for (const w of game.turn?.dieWatch || []) if (w.uid === ev.oldUid && w.turn === game.turn.number) add(null, w.card, w.controller, { on: 'dies', text: w.text, do: w.do, ...(w.target && { target: w.target, upTo: w.upTo }) }, ev);
   }
   if (ev.type === 'defeated') {
     const nm = game.card(ev.card)?.name || 'The battle';
@@ -822,7 +823,7 @@ export function putAbility(game, { source, card, controller, def, event = null, 
   return o;
 }
 const slimEvent = (ev) => { if (!ev) return null; const { type, player, uid, oldUid, newUid, pid, controller, defender, defenderPerm, spell, subject, n } = ev; return { type, player: player ?? defender ?? pid ?? (type === 'step' ? ev.active ?? null : null), // a step: whose it is ("at the beginning of each player's upkeep, that player …", Havoc Festival)
-    uid: uid ?? newUid ?? oldUid ?? null, controller: controller ?? pid ?? null, spell: spell ?? null, subject: subject ?? null, n: n ?? null, ...(defenderPerm && { defenderPerm }), ...(ev.type === 'block' && ev.attacker && { attacker: ev.attacker }), ...(ev.snap && { snap: ev.snap }), ...(ev.attachedAs?.length && { attachedAs: ev.attachedAs }), ...(ev.counters?.['+1/+1'] && { counters: { '+1/+1': ev.counters['+1/+1'] } }), ...(ev.blocker && { blocker: ev.blocker }), ...(defender && { defender }), ...(ev.votes && { votes: ev.votes }), ...(ev.uids && { uids: ev.uids }), ...(ev.by && { by: ev.by }), ...(ev.type === 'countersPut' && { kind: ev.kind }), ...(ev.stackUid && { stackUid: ev.stackUid }), ...(ev.card && { card: ev.card, face: ev.face || 0 }), ...(ev.from && { from: ev.from }), ...(ev.round != null && { round: ev.round }), ...(ev.perm && { perm: ev.perm }) }; };
+    uid: uid ?? newUid ?? oldUid ?? null, controller: controller ?? pid ?? null, spell: spell ?? null, subject: subject ?? null, n: n ?? null, ...(defenderPerm && { defenderPerm }), ...(ev.type === 'block' && ev.attacker && { attacker: ev.attacker }), ...(ev.snap && { snap: ev.snap }), ...(ev.attachedAs?.length && { attachedAs: ev.attachedAs }), ...(ev.counters && Object.keys(ev.counters).length && { counters: { ...ev.counters } }), ...(ev.blocker && { blocker: ev.blocker }), ...(defender && { defender }), ...(ev.votes && { votes: ev.votes }), ...(ev.uids && { uids: ev.uids }), ...(ev.by && { by: ev.by }), ...(ev.type === 'countersPut' && { kind: ev.kind }), ...(ev.stackUid && { stackUid: ev.stackUid }), ...(ev.card && { card: ev.card, face: ev.face || 0 }), ...(ev.from && { from: ev.from }), ...(ev.round != null && { round: ev.round }), ...(ev.perm && { perm: ev.perm }) }; };
 
 // One trigger: straight onto the stack, or a choice first. Returns false when it waits on a choice.
 function place(game, t) {
@@ -858,6 +859,8 @@ function place(game, t) {
   const min = Math.min(min0, legal.length); // "tap X target creatures" with fewer there: all of them
   if (max === 0) { game.emit('trigger', { card: t.card, pid: t.controller, text: `${name}'s ability has X = 0 targets, so it does nothing.` }, { by: null, manual: false }); return true; }
   const optional = def.may || min === 0;
+  // "up to one target …" with none there: it still does what needs no target (Heroic Sacrifice draws its card)
+  if (!legal.length && def.upTo && !def.may && min0 === 0 && def.do?.some((e) => e.to && e.to !== 'target')) { putAbility(game, { ...t, name, targets: [] }); return true; }
   if (!legal.length) {
     game.emit('trigger', { card: t.card, pid: t.controller, text: `${name}'s ability has no ${targetWord(def.target)} to target, so it does nothing.` }, { by: null, manual: false });
     return true;
@@ -867,7 +870,7 @@ function place(game, t) {
     pid: t.controller, kind: 'trigger', source: t.source, // the table draws its aiming arrow from it
     prompt: `${name}: ${def.text || 'choose'}${optional ? ' (or choose none)' : ''}`,
     options: legal.map((v) => ({ value: v, label: targetName(game, v), card: game.objects.get(v)?.card })),
-    min: optional ? 0 : min, max: Math.max(1, max), ...(def.sameOwner && { sameOwner: true }), ...(def.onePerController && { onePerController: true }),
+    min: optional ? 0 : min, max: Math.max(1, max), ...(def.sameOwner && { sameOwner: true }), ...(def.onePerController && { onePerController: true }), ...(def.onePerZone && { onePerZone: true }),
     resume: { trigger: { ...t, event: slimEvent(t.event) } },
   });
   return false;
@@ -924,7 +927,7 @@ export function choose(game, p, a, { resolveTop, cascade, cast }) {
     const legal = legalTargets(game, src, t.def, t.controller);
     let keep = values.filter((v) => legal.includes(v));
     if (t.def.target2) keep = slotTargets(game, src, t.def, keep, t.controller) || [];
-    if (!oneEach(game, t.def, keep)) throw new GameError(`${name}: choose at most one for each player`); // "controlled by different players" (Protector of the Wastes)
+    if (!oneEach(game, t.def, keep)) throw new GameError(`${name}: choose at most one ${t.def.onePerZone ? 'of each kind' : 'for each player'}`); // "controlled by different players" (Protector of the Wastes)
     // "up to one target" with none chosen: it still resolves, doing what doesn't need a target (Aragorn)
     if (!keep.length && !values.length && t.def.upTo && !t.def.may && targetCount(t.def)[0] === 0 && t.def.do?.some((e) => e.to && e.to !== 'target')) putAbility(game, { ...t, name, targets: [] });
     else if (!keep.length && (t.def.may || targetCount(t.def)[0] === 0 || !values.length)) {
@@ -1072,7 +1075,7 @@ export function settle(game) {
       // "Whenever one or more …": one trigger for all of them; "that many" (eventN) is how many there were
       const key = t.def.batch ? `${t.source}|${t.def.on}|${t.def.who}|${t.def.text}` : null, first = key && seen.get(key);
       if (first && t.def.batchSum && t.event && first.event) { first.event.n = (first.event.n ?? 1) + (t.event.n ?? 1); return false; } // "that many", from events that each count some (Hero of Bretagard)
-      if (first) { if (t.event && t.event.n == null && first.event) { first.event.n++; if (t.event.uid) (first.event.uids ||= [first.event.uid]).push(t.event.uid); } return false; } // `uids`: "one of them" (Descendants' Fury)
+      if (first) { if (t.event && t.event.n == null && first.event) { first.event.n++; const u = t.event.uid ?? t.event.newUid; if (u) (first.event.uids ||= [first.event.uid ?? first.event.newUid]).push(u); } return false; } // `uids`: "one of them" (Descendants' Fury)
       // "This ability triggers only once each turn."
       if (t.def.oncePerTurn) {
         const o = game.objects.get(t.source), n = game.turn?.number;
@@ -1206,7 +1209,7 @@ export function activationProblem(game, p, o, def) {
   if (splitSecond(game)) return 'not while a split second spell is on the stack';
   if (def.dredge) { if (p.dredge === o.uid) return 'your next draw will already return it'; if (zoneList(game, 'library', p.id).length < def.dredge) return 'too few cards in your library'; }
   if (def.plot) { const late = sorceryProblem(game, p.id); if (late) return `plot ${late}`; }
-  if (def.from === 'hand') return o.zone === 'hand' && o.owner === p.id ? null : 'only from your hand';
+  if (def.from === 'hand') return o.zone === 'hand' && o.owner === p.id ? (def.speed === 'sorcery' && sorceryProblem(game, p.id) ? 'only as a sorcery (your main phase, empty stack)' : null) : 'only from your hand';
   if (def.from === 'graveyard' && !(o.zone === 'graveyard' && o.owner === p.id)) return 'only from your graveyard';
   if (def.from !== 'graveyard' && o.controller !== p.id) return 'it is not yours';
   if (o.zone === 'battlefield' && hasKeyword(game, o, 'noActivate')) return "its activated abilities can't be activated";
@@ -1233,7 +1236,7 @@ export function activationProblem(game, p, o, def) {
   }
   if (def.lifeCost != null && p.life < lifeCostOf(game, p, def)) return `you need ${lifeCostOf(game, p, def)} life to pay`;
   if (def.energyCost && (p.counters?.energy || 0) < def.energyCost) return `you need ${'{E}'.repeat(Math.min(def.energyCost, 10))} (${def.energyCost} energy) to pay`;
-  if (def.removeCounters && def.removeCounters.n !== 'all' && (o.counters?.[def.removeCounters.kind] || 0) < def.removeCounters.n) return `it needs ${def.removeCounters.n === 1 ? `a ${def.removeCounters.kind} counter` : `${def.removeCounters.n} ${def.removeCounters.kind} counters`}`;
+  if (def.removeCounters && def.removeCounters.n !== 'all' && (def.removeCounters.kind === 'any' ? Object.values(o.counters || {}).reduce((n, k) => n + k, 0) : o.counters?.[def.removeCounters.kind] || 0) < def.removeCounters.n) return `it needs ${def.removeCounters.n === 1 ? `a ${def.removeCounters.kind} counter` : `${def.removeCounters.n} ${def.removeCounters.kind} counters`}`;
   if (def.exileGraveCost && def.exileGraveCost.n !== 'X' && graveCostCards(game, p.id, def, o).length < def.exileGraveCost.n) return `you need ${def.exileGraveCost.n === 1 ? 'a' : def.exileGraveCost.n} ${def.exileGraveCost.label} in your graveyard to exile`; // abilities.js
   if (def.if && !checkIf(game, def.if, { source: o.uid, controller: p.id })) return 'its condition is not met'; // a Spacecraft's "N+" ability
   return null;
@@ -1432,7 +1435,9 @@ export function activate(game, p, a) {
   if (ab.def.discardHandCost) { const hand = [...zoneList(game, 'hand', p.id)]; for (const u of hand) moveObject(game, game.objects.get(u), 'graveyard', { by: p.id, quiet: true }); if (hand.length) (game.trig ||= []).push({ type: 'discards', pid: p.id, n: hand.length }); } // "Discard your hand" as a cost (Slate of Ancestry)
   if (ab.def.exileGraveCost) for (const x of graveCostCards(game, p.id, ab.def, o).slice(0, ab.def.exileGraveCost.n === 'X' ? yardX : ab.def.exileGraveCost.n)) moveObject(game, x, 'exile', { by: p.id, quiet: true }); // "Exile a creature card from your graveyard" as a cost (abilities.js)
   let countersRemoved = null; // "Remove all eyeball counters from this artifact" (Jar of Eyeballs): X is how many came off
-  if (ab.def.removeCounters) { const { kind } = ab.def.removeCounters, n = ab.def.removeCounters.n === 'all' ? (o.counters?.[kind] || 0) : ab.def.removeCounters.n; countersRemoved = n; o.counters[kind] = (o.counters[kind] || 0) - n; if (o.counters[kind] <= 0) delete o.counters[kind]; }
+  if (ab.def.removeCounters?.kind === 'any') { // "Remove two counters": of any kind, the +1/+1 counters last (Ghost-Spider)
+    for (let n = ab.def.removeCounters.n; n > 0; n--) { const k = Object.keys(o.counters).filter((x) => o.counters[x] > 0).sort((x, y) => (x === '+1/+1') - (y === '+1/+1'))[0]; if (!k) break; o.counters[k] -= 1; if (!o.counters[k]) delete o.counters[k]; }
+  } else if (ab.def.removeCounters) { const { kind } = ab.def.removeCounters, n = ab.def.removeCounters.n === 'all' ? (o.counters?.[kind] || 0) : ab.def.removeCounters.n; countersRemoved = n; o.counters[kind] = (o.counters[kind] || 0) - n; if (o.counters[kind] <= 0) delete o.counters[kind]; }
   for (const x of crew || []) x.tapped = true;
   for (const x of tapFor || []) x.tapped = true;
   o.activatedTurn = game.turn?.number;

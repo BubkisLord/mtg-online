@@ -32,7 +32,7 @@ const toGraveyard = (g, pid, name) => { const u = toHand(g, pid, name); g.act(pi
 
 test('Marvel: scripted cards have their status', () => {
   for (const n of ['Cosmic Spider-Man', 'Aunt May', 'Morlun, Devourer of Spiders', 'Peter Parker', 'Miles Morales', 'Eddie Brock', 'Spider-Man India', 'Spider-Man Noir']) assert.equal(scriptStatus(db.named(n)), 'full', n);
-  for (const n of ['Mysterio, Master of Illusion', 'Behold the Sinister Six!', 'Doom Reigns Supreme', 'Doctor Doom, Unrivaled']) assert.equal(scriptStatus(db.named(n)), 'partial', n);
+  for (const n of ['Mysterio, Master of Illusion', 'Behold the Sinister Six!', 'Doom Reigns Supreme', 'Doctor Doom, Unrivaled']) assert.equal(scriptStatus(db.named(n)), 'full', n); // the rest of these: played.test.js
 });
 
 test('Aunt May: 1 life per creature, a counter on a Spider', () => {
@@ -173,14 +173,14 @@ test('Spider-Man India: casting a creature gives a counter and flying', () => {
   assert.equal(T2.obj(g, india).counters?.['+1/+1'], 1);
 });
 
-test('Anti-Venom and Carnage return creatures from the graveyard', () => {
-  for (const [who, dead] of [['Anti-Venom, Horrifying Healer', 'Villain Test'], ['Carnage, Crimson Chaos', 'Grizzly Bears']]) {
+test('Carnage returns a creature from the graveyard; Anti-Venom only if he was cast', () => {
+  for (const [who, dead, back] of [['Anti-Venom, Horrifying Healer', 'Villain Test', false], ['Carnage, Crimson Chaos', 'Grizzly Bears', true]]) {
     const { g, a } = T2.playing(2);
     const u = T2.toHand(g, a.id, dead); g.act(a.id, { type: 'move', uid: u, to: 'graveyard' });
     const card = T2.zone(g, a.id, 'graveyard').at(-1);
     g.act(a.id, { type: 'move', uid: T2.toHand(g, a.id, who), to: 'battlefield', free: true, targets: [card] });
     resolve(g); T2.resolveAll(g);
-    assert.ok(g.zones.battlefield.some((x) => T2.obj(g, x).card === T2.ref(dead)), who);
+    assert.equal(g.zones.battlefield.some((x) => T2.obj(g, x).card === T2.ref(dead)), back, who); // cast: played.test.js
   }
 });
 

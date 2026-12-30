@@ -61,7 +61,7 @@ export function faceOf(game, o) {
   return {
     card,
     name: faceName(card, o),
-    type: withAddedTypes(((o.token?.ownTypes ? String(o.token.types) : null) || (o.token?.notLegendary ? String((f?.type && !split ? f.type : card?.type) || '').replace(/\bLegendary\s+/, '') : null) || (f?.type && !split ? f.type : card?.type) || o.token?.types?.join?.(' ') || o.token?.types || ''), o.moreTypes ? [...(o.addTypes || []), ...o.moreTypes] : o.addTypes),
+    type: withAddedTypes(((o.token?.ownTypes ? String(o.token.types) : null) || (o.token?.notLegendary ? String((f?.type && !split ? f.type : card?.type) || '').replace(/\bLegendary\s+/, '') : null) || (f?.type && !split ? f.type : card?.type) || o.token?.types?.join?.(' ') || o.token?.types || ''), o.moreTypes || o.counters?.shadow > 0 ? [...(o.addTypes || []), ...(o.moreTypes || []), ...(o.counters?.shadow > 0 ? ['Wraith'] : [])] : o.addTypes), // a shadow counter: Minas Morgul
     pt: o.token?.pt || (f && !split ? f.pt : null) || card?.pt || null,
     keywords: card?.faces?.length > 1 && f && !split && card?.keywords ? faceKeywords(card, f) : card?.keywords || o.token?.keywords || [],
     text: o.token ? o.token.text || '' : (f && !split ? f.text : card?.text) || '',
@@ -248,6 +248,7 @@ function readStatics(game) {
     }
   }
   for (const p of game.players || []) for (const em of (p.lost ? [] : p.emblems || [])) for (const ab of em.static || []) out.push({ ...ab, source: null, controller: p.id, emblem: true, emblemFrom: em.from });
+  for (const ab of game.turn?.grantedStatics || []) out.push(ab); // "until end of turn, you may play cards from the top of your library" (Gwenom)
   return out;
 }
 function holds(game, cond, source, controller) {
@@ -298,7 +299,7 @@ function compute(game, o) {
   const keywords = new Set(f.keywords.map((k) => String(k).toLowerCase()));
   if (o.token || copyOf(o)?.token) for (const k of tokenKeywords(f.text)) keywords.add(k);
   for (const k of o.temp?.keywords || []) keywords.add(CAMEL[String(k).toLowerCase()] || String(k).toLowerCase());
-  for (const k of o.keywordsKept || []) keywords.add(String(k).toLowerCase()); // riot's haste: for as long as it stays (effects-decks.js keepKeyword)
+  for (const k of o.keywordsKept || []) keywords.add(CAMEL[String(k).toLowerCase()] || String(k).toLowerCase()); // riot's haste: for as long as it stays (effects-decks.js keepKeyword)
   for (const e of o.untilTurn || []) if (e.keyword) keywords.add(e.keyword); // "until your next turn" (Throne of the Dead Three: hexproof)
   const c = { name: f.name, type: String(f.type), creature: isCreatureType(String(f.type)), keywords, colors: o.addColors?.length ? [...new Set([...(f.colors || []), ...o.addColors])] : f.colors, text: f.text, power: null, toughness: null };
   // a crewed Vehicle (or anything that "becomes an artifact creature until end of turn")
@@ -336,6 +337,8 @@ function compute(game, o) {
   if (notCreature) { c.creature = false; c.type = c.type.replace(/\s*\bCreature\b/, '').replace(/\s+/g, ' ').trim(); }
   // keyword counters (rule 122.1b): a flying counter gives flying, and so on
   if (onField) for (const k of KEYWORD_WORDS) if (o.counters?.[k] > 0) keywords.add(k);
+  if (onField && o.counters?.shadow > 0) keywords.add('shadow'); // Minas Morgul
+  if (onField && o.temp?.colorless) c.colors = []; // Ultimate Spider-Man
   for (const k of (onField && o.temp?.loses) || []) keywords.delete(k); // "Target creature loses flying until end of turn"
   for (const s of statics) if (s.loseKeyword && matches(game, s.filter, o, s)) keywords.delete(s.loseKeyword); // "Equipped creature gets +10/+10 and loses flying." (Colossus Hammer)
   for (const e of (onField && o.untilTurn) || []) if (e.loseKeyword) keywords.delete(e.loseKeyword); // "until your next turn … loses flying" (Mu Yanling, Sky Dancer)

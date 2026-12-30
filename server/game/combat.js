@@ -11,6 +11,8 @@
 // (stays true once blocked). `permanents` is damage to planeswalkers and battles, taken off their
 // loyalty or defence counters.
 import { inklings } from './effects-widen4.js';
+import { unpreventable, redirectTo, flyersBarred } from './effects-played.js';
+import { putCounters } from './counters.js';
 import { altisaurCap, zombieMills } from './replacements.js';
 import { noteDamage, forgetHurt, noteAttack } from './tally.js';
 import { blockRestriction } from './abilities.js';
@@ -70,6 +72,8 @@ function defenderMayAttack(game, o, defender) {
 }
 // The players a creature with a vow counter can't attack (o.vows, set by Promise of Loyalty): for as long as the counter stays.
 export const vowedTo = (o) => (o.counters?.vow > 0 ? o.vows || [] : []);
+// The players it can't attack at all: a vow, or "creatures with flying can't attack you" (Sandwurm Convergence)
+export const keptFrom = (game, o) => [...vowedTo(o), ...flyersBarred(game, o)];
 // Why a creature can't attack right now (null: it can). Unknown cards fall back on `force`.
 export function cantAttack(game, o, defender) {
   if (o.zone !== 'battlefield') return 'it is not on the battlefield';
@@ -91,6 +95,8 @@ export function cantAttack(game, o, defender) {
   // Chaos Dragon: "this creature can't attack those players or planeswalkers they control this combat" (o.cantAttackPlayers)
   const cp = o.cantAttackPlayers?.turn === game.turn?.number ? o.cantAttackPlayers.pids : null;
   if (cp?.length && (defender != null ? cp.includes(defender) : !game.players.some((p) => !p.lost && p.id !== o.controller && !cp.includes(p.id)))) return "it can't attack that player this combat";
+  const skies = flyersBarred(game, o); // Sandwurm Convergence
+  if (skies.length && (defender != null ? skies.includes(defender) : !game.players.some((p) => !p.lost && p.id !== o.controller && !skies.includes(p.id)))) return `it has flying, so it can't attack ${defender != null ? game.playerName(defender) : 'anyone'}`;
   const vows = vowedTo(o); // Promise of Loyalty
   if (vows.length && (defender != null ? vows.includes(defender) : !game.players.some((p) => !p.lost && p.id !== o.controller && !vows.includes(p.id)))) return `it can't attack ${defender != null ? game.playerName(defender) : 'anyone'} while it has a vow counter`;
   const ca = o.untilTurn?.find((e) => e.cantAttack); // Twisted Caverns
@@ -319,7 +325,8 @@ export function damageShielded(game, o) {
 }
 export function autoDamage(game) {
   // Fog: "Prevent all combat damage that would be dealt this turn"
-  if (game.turn?.preventCombat) return { players: {}, creatures: {}, permanents: {}, lifelink: {}, cmd: {}, deathtouch: [] };
+  const free = unpreventable(game); // "Damage can't be prevented." (Spider-Punk)
+  if (game.turn?.preventCombat && !free) return { players: {}, creatures: {}, permanents: {}, lifelink: {}, cmd: {}, deathtouch: [] };
   const atk = [], blockersOf = new Map();
   for (const uid of game.zones.battlefield) {
     const o = game.objects.get(uid);
@@ -337,19 +344,19 @@ export function autoDamage(game) {
   const touched = new Set();
   // "Prevent all combat damage that would be dealt this turn by non-Elf creatures" (Galadhrim Ambush)
   const only = game.turn?.preventCombatExcept;
-  const muted = (src) => pacified(game, src) || !!src.temp?.noCombatDamage || (!!only && !new RegExp(`\\b${only}\\b`).test(characteristics(game, src).type));
+  const muted = (src) => !free && (pacified(game, src) || !!src.temp?.noCombatDamage || (!!only && !new RegExp(`\\b${only}\\b`).test(characteristics(game, src).type)));
   const dealt = (src, n) => {
     if (n > 0 && kw.get(src.uid).has('lifelink')) out.lifelink[src.controller] = (out.lifelink[src.controller] || 0) + n;
     if (n > 0) { const d = (out.dealers ||= []).find((x) => x.uid === src.uid); if (d) d.n += n; else out.dealers.push({ uid: src.uid, controller: src.controller, n }); } // "whenever it deals combat damage" (Tamiyo, Field Researcher)
   };
   // "Prevent all combat damage that would be dealt to attacking artifact creatures you control" (Losheel)
-  const sheltered = (o) => o.attacking && staticsOf(game, o.controller).some((s) => s.preventCombatToAttacking && matches(game, s.preventCombatToAttacking, o, { controller: o.controller, source: s.source }));
+  const sheltered = (o) => !free && o.attacking && staticsOf(game, o.controller).some((s) => s.preventCombatToAttacking && matches(game, s.preventCombatToAttacking, o, { controller: o.controller, source: s.source }));
   // "If a creature you control would deal damage to a permanent or player, it deals double that damage instead." (Gratuitous Violence)
   const twice = (src, n, to) => { n = redPlus(game, src, src.controller, n, to, true); return n > 0 && characteristics(game, src).creature ? n * 2 ** staticsOf(game, src.controller).filter((s) => s.doubleCreatureDamage || (s.doubleDamageFrom && matches(game, s.doubleDamageFrom, src, { controller: src.controller, source: s.source }))).length : n; }; // doubleDamageFrom: Calamity Bearer's Giants
   // "Prevent the next 3 damage that would be dealt to …" (effects.js shields): read here, used up when the damage is dealt
   const left = new Map();
   const shield = (key, n) => {
-    if (n <= 0) return n;
+    if (n <= 0 || free) return n;
     const l = left.has(key) ? left.get(key) : shieldLeft(game, key), used = Math.min(l, n);
     if (!used) return n;
     left.set(key, l - used);
@@ -357,12 +364,14 @@ export function autoDamage(game) {
     return n - used;
   };
   const toCreature = (src, o, n) => {
+    o = redirectTo(game, o.controller) || o; // Heroic Sacrifice
     n = twice(src, n, o);
-    if (n <= 0 || muted(src) || damageShielded(game, o) || sheltered(o) || protectedFrom(game, o, src)) return;
+    if (n <= 0 || muted(src) || sheltered(o) || (!free && (damageShielded(game, o) || protectedFrom(game, o, src)))) return;
     n = shield(o.uid, n);
     if (n <= 0) return;
-    if (scriptOf(game, o)?.preventCombatToSelf) { (out.prevented ||= {}); return; } // "Prevent all combat damage that would be dealt to ~" (Guard Gomazoa)
-    if (scriptOf(game, o)?.phantom) { ((out.phantom ||= {})[o.uid] = (out.phantom[o.uid] || 0) + 1); return; } // Phantom Centaur: prevented, a counter comes off per source
+    if (!free && scriptOf(game, o)?.damageAsCounters) { (out.asCounters ||= {})[o.uid] = (out.asCounters[o.uid] || 0) + n; return; } // Anti-Venom
+    if (!free && scriptOf(game, o)?.preventCombatToSelf) { (out.prevented ||= {}); return; } // "Prevent all combat damage that would be dealt to ~" (Guard Gomazoa)
+    if (!free && scriptOf(game, o)?.phantom) { ((out.phantom ||= {})[o.uid] = (out.phantom[o.uid] || 0) + 1); return; } // Phantom Centaur: prevented, a counter comes off per source
     out.creatures[o.uid] = (out.creatures[o.uid] || 0) + n;
     ((out.dmgBy ||= {})[o.uid] ||= {})[src.controller] = ((out.dmgBy[o.uid] || {})[src.controller] || 0) + n; // Grothama
     ((out.srcBy ||= {})[o.uid] ||= []).push(src.uid); // "a creature dealt damage by ~ this turn" (Sengir Vampire)
@@ -372,11 +381,12 @@ export function autoDamage(game) {
     dealt(src, n);
   };
   const toPlayer = (src, pid, n) => {
+    { const r = redirectTo(game, pid); if (r) return toCreature(src, r, n); }
     n = twice(src, n, pid);
     // "Until your next turn, if that creature would deal combat damage to one of your opponents, it deals triple that damage to that player instead." (Jeska, Thrice Reborn)
     if (n > 0) n *= 3 ** (src.untilTurn || []).filter((e) => e.tripleToOpponents && e.pid !== pid).length;
-    if (n > 0 && !muted(src) && game.turn?.inkshield?.[pid]) { (out.inkshield ||= {})[pid] = (out.inkshield[pid] || 0) + n; return; } // Inkshield: prevented, and a token for each
-    if (n <= 0 || muted(src) || playerShielded(game, pid, n)) return;
+    if (n > 0 && !free && !muted(src) && game.turn?.inkshield?.[pid]) { (out.inkshield ||= {})[pid] = (out.inkshield[pid] || 0) + n; return; } // Inkshield: prevented, and a token for each
+    if (n <= 0 || muted(src) || (!free && playerShielded(game, pid, n))) return;
     n = shield(pid, n);
     if (n <= 0) return;
     if (zombieMills(game, src)) { (out.mill ||= {})[pid] = (out.mill[pid] || 0) + n; return; } // Undead Alchemist: mills instead of damage
@@ -389,9 +399,9 @@ export function autoDamage(game) {
   };
   const toPermanent = (src, o, n) => {
     n = twice(src, n, o);
-    if (n <= 0 || muted(src) || damageShielded(game, o) || protectedFrom(game, o, src)) return;
+    if (n <= 0 || muted(src) || (!free && (damageShielded(game, o) || protectedFrom(game, o, src)))) return;
     n = shield(o.uid, n);
-    n = altisaurCap(game, o, n); // Temple Altisaur
+    if (!free) n = altisaurCap(game, o, n); // Temple Altisaur
     if (n <= 0) return;
     out.permanents[o.uid] = (out.permanents[o.uid] || 0) + n;
     if (/\bPlaneswalker\b/.test(characteristics(game, o).type)) (out.hits ||= []).push({ uid: src.uid, controller: src.controller, perm: o.uid, n, deathtouch: kw.get(src.uid).has('deathtouch') });
@@ -518,6 +528,7 @@ function applyDamage(game, p, next, { mode, first }) {
   }
   if (first && next.prevented) for (const [key, n] of Object.entries(next.prevented)) useShield(game, key, n); // prevention shields used up
   if (!c.damage) { c.shielded = {}; c.lifeAt = Object.fromEntries((game.players || []).map((x) => [x.id, x.life])); } // a new damage step
+  if (first && next.asCounters) for (const [u, k] of Object.entries(next.asCounters)) { const o = game.objects.get(u); if (o?.zone === 'battlefield') putCounters(game, o, '+1/+1', k, o.controller); } // Anti-Venom
   if (first && next.phantom) for (const [u, k] of Object.entries(next.phantom)) { const o = game.objects.get(u); if (o?.counters?.['+1/+1'] > 0) { o.counters['+1/+1'] = Math.max(0, o.counters['+1/+1'] - k); if (!o.counters['+1/+1']) delete o.counters['+1/+1']; } }
   if (game.turn && first && next.srcBy) for (const [u, srcs] of Object.entries(next.srcBy)) { const l = ((game.turn.damagedBy ||= {})[u] ||= []); for (const x of srcs) if (!l.includes(x)) l.push(x); }
   if (game.turn && next.dmgBy) { const list = (game.turn.combatDmgBy ||= []); if (first || !list.length) list.push(next.dmgBy); else list[list.length - 1] = next.dmgBy; } // Grothama (a re-deal replaces the last)
@@ -534,7 +545,7 @@ function applyDamage(game, p, next, { mode, first }) {
     const delta = (next.creatures[uid] || 0) - (prev.creatures[uid] || 0);
     // a shield counter takes the damage instead (once per combat damage step; a re-deal keeps it off)
     c.shielded ||= {};
-    if (!c.shielded[uid] && delta > 0 && !prev.creatures[uid] && o.counters?.shield > 0) {
+    if (!c.shielded[uid] && !unpreventable(game) && delta > 0 && !prev.creatures[uid] && o.counters?.shield > 0) {
       o.counters.shield -= 1; if (!o.counters.shield) { delete o.counters.shield; if (o.stolen?.until === 'shield') releaseControl(game, (x) => x === o); } // Shield Broker
       c.shielded[uid] = true;
     }
@@ -730,10 +741,10 @@ export function goadProblem(game, pid) {
     // "~ attacks each combat if able" (Juggernaut): at anyone, unless attacking would cost something
     // Territorial Hellkite: "This creature attacks that player this combat if able" (o.mustAttack, effects-decks.js)
     const ma = o.controller === pid && o.mustAttack?.turn === game.turn?.number && !goaders.length ? o.mustAttack.player : null;
-    if (ma && !vowedTo(o).includes(ma) && o.attacking !== ma && !game.playerById(ma)?.lost && !taxed(ma) && (o.attacking || !cantAttack(game, o))) return `${game.cardName(o)} attacks ${game.playerName(ma)} this combat if able`;
-    if (!goaders.length && o.controller === pid && !o.attacking && hasKeyword(game, o, 'attacksEachCombat') && !cantAttack(game, o) && opps.some((t) => !taxed(t) && !vowedTo(o).includes(t))) return `${game.cardName(o)} attacks each combat if able`;
+    if (ma && !keptFrom(game, o).includes(ma) && o.attacking !== ma && !game.playerById(ma)?.lost && !taxed(ma) && (o.attacking || !cantAttack(game, o))) return `${game.cardName(o)} attacks ${game.playerName(ma)} this combat if able`;
+    if (!goaders.length && o.controller === pid && !o.attacking && hasKeyword(game, o, 'attacksEachCombat') && !cantAttack(game, o) && opps.some((t) => !taxed(t) && !keptFrom(game, o).includes(t))) return `${game.cardName(o)} attacks each combat if able`;
     if (!goaders.length || !isCreature(game, o)) continue;
-    const open = opps.filter((t) => !vowedTo(o).includes(t)); // a vow keeps it off some of them, goaded or not
+    const open = opps.filter((t) => !keptFrom(game, o).includes(t)); // a vow keeps it off some of them, goaded or not
     const others = open.filter((t) => !goaders.includes(t));
     const allowed = (others.length ? others : open).filter((t) => !taxed(t));
     const names = (list) => list.map((t) => game.playerName(t)).join(' or ');
@@ -747,7 +758,7 @@ export function goadProblem(game, pid) {
   return null;
 }
 export const goadedTargets = (game, o) => {
-  const opps = opponentsOf(game, o.controller).map((x) => x.id).filter((t) => !vowedTo(o).includes(t));
+  const opps = opponentsOf(game, o.controller).map((x) => x.id).filter((t) => !keptFrom(game, o).includes(t));
   const goaders = goadersOf(game, o);
   const others = opps.filter((t) => !goaders.includes(t));
   return others.length ? others : opps;

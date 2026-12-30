@@ -1,6 +1,6 @@
 // One-off effects of cards in the decks that the drafter doesn't read (lane C, round 42 on: Florian, …).
 // The hand-written scripts are in cards/scripts-lanec.js. More of them in effects-lanec-2.js … -4.js.
-import { moveObject, zoneList, newObject } from './zones.js';
+import { moveObject, zoneList, newObject, millCards } from './zones.js';
 import { shuffle } from './util.js';
 import { characteristics, hasKeyword } from './layers.js';
 import { putCounters } from './counters.js';
@@ -25,7 +25,7 @@ const ZOMBIE = (n = 1, more = {}) => ({ ...(n !== 1 && { n }), name: 'Zombie', p
 const stOf = (game, ctx) => (game.objects.get(ctx.stackUid)?.resolving) || (ctx.resolving ||= {});
 const isCreatureCard = (game, o) => /\bCreature\b/.test(String(game.card(o?.card)?.type || ''));
 // Each listed player mills n: the cards now in graveyards
-const millAll = (game, pids, n) => pids.flatMap((pid) => zoneList(game, 'library', pid).slice(0, n).map((u) => moveObject(game, game.objects.get(u), 'graveyard', { by: null, quiet: true }).obj).filter(Boolean).map((o) => o.uid));
+const millAll = (game, pids, n) => pids.flatMap((pid) => millCards(game, pid, n).map((o) => o.uid));
 const alive = (game) => game.players.filter((p) => !p.lost).map((p) => p.id);
 // A token that's a copy of a card (by id), with exceptions: { pt, colors, sub (its creature types instead), addSub, keywords }
 function cardToken(game, pid, id, ex = {}) {

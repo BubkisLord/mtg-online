@@ -100,12 +100,14 @@ export function landProblem(game, pid) {
 // Where a land is played from: 'hand', or another zone a static allows ('graveyard' with Crucible of
 // Worlds, 'libraryTop' with Oracle of Mul Daya). Returns the zone key, or null if this isn't a place
 // lands can be played from (exile, a library card that isn't on top, no permission).
+// "Mayhem (You may play this card from your graveyard if you discarded it this turn.)" (Oscorp Industries)
+const mayhemLand = (game, o) => o.discardedTurn != null && o.discardedTurn === game.turn?.number && /^Mayhem\b/m.test(game.card(o.card)?.text || '');
 export function landPlayFrom(game, pid, o) {
   // impulse draw (a card of anyone's: Fiend of the Shadows), an adventure; "you may cast spells from among them" is for spells only
   if (o.zone === 'exile') return (!o.playableBy?.castOnly && playableFromExile(game, o, pid)) || onAdventure(game, o, pid) ? 'exile' : null;
   if (o.owner !== pid) return null;
   if (o.zone === 'hand') return 'hand';
-  if (o.zone === 'graveyard') return landsFromSource(game, pid, 'graveyard', o) ? 'graveyard' : null;
+  if (o.zone === 'graveyard') return landsFromSource(game, pid, 'graveyard', o) || mayhemLand(game, o) ? 'graveyard' : null;
   if (o.zone === 'library') return game.zones.byPlayer[pid].library[0] === o.uid && landsFromSource(game, pid, 'libraryTop') ? 'libraryTop' : null;
   return null;
 }
@@ -124,7 +126,7 @@ export function landsElsewhereFor(game, pid) {
     if (!card || landFaceOf(card) == null) return;
     const from = landPlayFrom(game, pid, o);
     if (!from) return;
-    out[uid] = { now: !late, late, from, via: from === 'exile' ? 'impulse draw' : ((ls) => (ls.source ? game.cardName(game.objects.get(ls.source)) : ls.name))(landsFromSource(game, pid, from, game.objects.get(uid))) };
+    out[uid] = { now: !late, late, from, via: from === 'exile' ? 'impulse draw' : !landsFromSource(game, pid, from, game.objects.get(uid)) ? 'mayhem' : ((ls) => (ls.source ? game.cardName(game.objects.get(ls.source)) : ls.name))(landsFromSource(game, pid, from, game.objects.get(uid))) };
   };
   for (const uid of z.graveyard) consider(uid);
   if (z.library[0]) consider(z.library[0]);
@@ -162,7 +164,12 @@ export function timingProblem(game, pid, card, f) {
   if (card && f && /\b(Creature|Planeswalker)\b/.test(f.type || '') && creatureSpellsBarred(game)) return "once Single Combat's effect ends";
   if (card && f && !/\bCreature\b/.test(f.type || '') && game.turn && game.playerById(pid)?.noNoncreatureTurn === game.turn.number) return 'on a later turn (Ranger-Captain of Eos)';
   if (card && f && castBlocked(game, pid)) return castBlocked(game, pid); // Dragonlord Dromoka (abilities.js)
-  const flashy = card && f && scriptByName(f.name || card.name, card)?.flashThenSacrifice; // Necromancy
+  // "~ has flash as long as you control a Desert." (Colossal Rattlewurm): { flashIf: condition }
+  const flashIf = card && f && scriptByName(f.name || card.name, card)?.flashIf;
+  // "You can't cast ~ during your first, second, or third turns of the game." (Spider-Man 2099)
+  const wait = card && f && scriptByName(f.name || card.name, card)?.notYourFirstTurns;
+  if (wait && game.turn?.active === pid && (game.playerById(pid)?.turnsTaken ?? game.turn.number) <= wait) return `only after your first ${wait} turns`;
+  const flashy = (flashIf && checkIf(game, flashIf, { controller: pid, source: null })) || card && f && scriptByName(f.name || card.name, card)?.flashThenSacrifice; // Necromancy
   const hush = card && f && allStatics(game).some((s) => s.opponentsSorceryOnly && s.controller !== pid);
   if (!hush && (!card || !f || /\bInstant\b/.test(f.type) || hasFlash(card) || flashy)) return null;
   if (!card || !f) return null;
@@ -355,7 +362,8 @@ export function manaAbilitiesOf(game, o) {
   if (sac) return [{ choices: WUBRG.map((c) => Array(two ? 2 : sac.n || 1).fill(c)), extra: '', sacrifice: true, tap: sac.tap !== false, type }]; // sac.n: Black Lotus (three of one color)
   const abilities = lost ? [] : parseManaAbilities(text);
   if (!abilities.length && !lost) { // a custom basic with no reminder text still taps for its colour
-    const colors = Object.entries(BASIC).filter(([t]) => new RegExp(`\\b${t}\\b`).test(type)).map(([, c]) => c);
+    const line = o.zone === 'battlefield' && o.chosenType && scriptOf(game, o)?.chooseLandType ? `${type} ${o.chosenType}` : type; // Multiversal Passage
+    const colors = Object.entries(BASIC).filter(([t]) => new RegExp(`\\b${t}\\b`).test(line)).map(([, c]) => c);
     if (colors.length && /\bLand\b/.test(type)) abilities.push({ choices: colors.map((c) => [c]), extra: '' });
   }
   if (o.sagaMana && !lost) abilities.push({ choices: [['C']], extra: '' }); // Urza's Saga, chapter I
@@ -727,7 +735,8 @@ function reduced(game, o, cost, face = 0, targets = null) {
   // (an emblem's too: Saheeli, Filigree Master's "Artifact spells you cast cost {1} less to cast")
   const emblemStatics = (game.playerById(me)?.lost ? [] : game.playerById(me)?.emblems || []).flatMap((e) => e.static || []);
   for (const st of [...staticsOf(game, o.controller ?? o.owner), ...emblemStatics, ...eminenceOf(game, me, o)]) {
-    if (!st.costLess || (!st.spells && !st.color && !st.notFromHand && !st.anySpell)) continue; // anySpell: "The next spell you cast" (Saheeli, the Gifted)
+    if (!st.costLess || (!st.spells && !st.color && !st.notFromHand && !st.anySpell && !st.fromYard)) continue;
+    if (st.fromYard && o.zone !== 'graveyard') continue; // "Spells you cast from your graveyard cost {2} less to cast." (Green Goblin) // anySpell: "The next spell you cast" (Saheeli, the Gifted)
     if (st.if && !checkIf(game, st.if, { controller: st.controller ?? me, source: st.source })) continue;
     if (st.notFromHand && o.zone === 'hand') continue; // Sage of the Beyond: "Spells you cast from anywhere other than your hand"
     // "Black creature spells", "Noncreature spells" (spells: '!Creature'), "Red spells" (color only)
@@ -979,6 +988,13 @@ export function altCostsFor(game, pid, card, o = null) {
   if (o?.zone === 'graveyard' && o.owner === pid && card.cost && isPermanentType(card.type) && !/\bLand\b/.test(card.type || '') && !out.some((x) => x.alt === 'retrace') && staticsOf(game, pid).some((s) => s.retracePermanents)) {
     out.push({ alt: 'retrace', cost: card.cost, from: 'graveyard', ok: (game.zones.byPlayer[pid]?.hand || []).some((u) => /\bLand\b/.test(game.card(game.objects.get(u)?.card)?.type || '')), discardLand: true });
   }
+  // "Each nonland card in your graveyard has mayhem. The mayhem cost is equal to its mana cost." (Green Goblin)
+  if (o?.zone === 'graveyard' && o.owner === pid && card.cost && !/\bLand\b/.test(card.type || '') && o.discardedTurn != null && o.discardedTurn === game.turn?.number && !out.some((x) => x.alt === 'mayhem') && staticsOf(game, pid).some((s) => s.mayhemAll)) out.push({ alt: 'mayhem', cost: card.cost, from: 'graveyard', ok: true });
+  // "Each legendary spell you cast that's one or more colors has web-slinging {G}{W}{U}." (Amazing Spider-Man)
+  if (o && ['hand', 'command'].includes(o.zone) && /\bLegendary\b/.test(card.faces?.length > 1 ? card.faces[0].type || '' : card.type || '') && (card.colors?.length || card.faces?.[0]?.colors?.length) && !out.some((x) => x.alt === 'web-slinging')) {
+    const ws = staticsOf(game, pid).find((s) => s.webSlingLegends)?.webSlingLegends;
+    if (ws) out.push({ alt: 'web-slinging', cost: ws, from: 'hand', ok: game.zones.battlefield.some((u) => { const x = game.objects.get(u); return x.controller === pid && x.tapped && /\bCreature\b/.test(characteristics(game, x).type); }), why: 'you have a tapped creature to return' });
+  }
   // "Each nonland card in your graveyard has escape. The escape cost is equal to the card's mana cost plus exile three other cards" (Underworld Breach)
   if (o?.zone === 'graveyard' && o.owner === pid && card.cost && !/\bLand\b/.test(card.type || '') && !out.some((x) => x.alt === 'escape')) {
     const n = staticsOf(game, pid).find((s) => s.escapeAll)?.escapeAll;
@@ -1125,7 +1141,7 @@ export function castableFor(game, pid) {
       const life = via.castFromTop.lifeForMv ? manaValueOf(game, top) : null; // Bolas's Citadel: life instead of mana
       const mx = life != null ? (p.life >= life ? 0 : -1) : maxX(game, p, top, f.face);
       const late = timingProblem(game, pid, game.card(top.card), f);
-      return { face: f.face, name: f.name, cost: life != null ? '{0}' : costText(reduced(game, top, parseCost(f.cost), f.face), 0, 0), ok: mx >= 0, now: !late, late, maxX: Math.max(0, mx), hasX: life == null && parseCost(f.cost).x > 0, permanent: isPermanentType(f.type), from: 'library', ...(life != null && { payLife: life }), via: game.cardName(game.objects.get(via.source)) };
+      return { face: f.face, name: f.name, cost: life != null ? '{0}' : costText(reduced(game, top, parseCost(f.cost), f.face), 0, 0), ok: mx >= 0, now: !late, late, maxX: Math.max(0, mx), hasX: life == null && parseCost(f.cost).x > 0, permanent: isPermanentType(f.type), from: 'library', ...(life != null && { payLife: life }), via: via.source ? game.cardName(game.objects.get(via.source)) : via.name };
     });
     if (list.length) out[top.uid] = list;
   }
@@ -1244,6 +1260,7 @@ export function castFromTopBy(game, pid, o) {
     if (want.artifactOrColorless && !/\bArtifact\b/.test(card.type || '') && (card.colors || []).length) return false; // Mystic Forge
     if (want.type && !new RegExp(`\\b${want.type}\\b`).test(card.type || '')) return false; // "You may cast Ally spells from the top of your library."
     if (want.creature && !/\bCreature\b/.test(card.type || '')) return false;
+    if (want.noncreature && /\bCreature\b/.test(card.type || '')) return false; // Madame Web
     if (want.minPower != null && !(Number(card.pt?.[0]) >= want.minPower)) return false;
     if (want.chosenType) {
       const t = game.objects.get(s.source)?.chosenType;
@@ -1258,7 +1275,8 @@ export function playableFromExile(game, o, pid) {
   const pb = o?.playableBy;
   if (pb?.shared) return sharedOpen(game, pb, pid); // Share the Spoils (effects-precon2.js)
   if (!pb || pb.pid !== pid) return false;
-  if (pb.whileSource && game.objects.get(pb.whileSource)?.zone !== 'battlefield') return false; // "for as long as Intet remains on the battlefield"
+  if (pb.whileSource && game.objects.get(pb.whileSource)?.zone !== 'battlefield') return false;
+  if (pb.whileYours && game.objects.get(pb.whileSource)?.controller !== pid) return false; // "for as long as you control this creature" (Gwen Stacy) // "for as long as Intet remains on the battlefield"
   if (pb.when && !checkIf(game, pb.when, { controller: pid, source: pb.whileSource })) return false; // Theater of Horrors: "During your turn, if an opponent lost life this turn"
   // "You may cast this card from exile as long as you control a Lukka planeswalker." (ifControl: 'Lukka')
   if (pb.ifControl && !game.zones.battlefield.some((u) => { const x = game.objects.get(u); if (x?.controller !== pid) return false; const t = characteristics(game, x).type; return /\bPlaneswalker\b/.test(t) && new RegExp(`\\b${pb.ifControl}\\b`).test(t); })) return false;

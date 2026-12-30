@@ -237,7 +237,7 @@ export function decide(game, pid, rng = Math.random) {
 function decide0(game, pid, rng = Math.random) {
   const st = game.stateFor(pid);
   for (const f of Object.values(st.mana?.castable || {}).flat()) if (f.dear) for (const t of [f.targets, ...(f.modes || []).map((m) => m.targets)]) if (t?.legal) t.legal = t.legal.filter((u) => !f.dear.includes(u));
-  for (const f of Object.values(st.mana?.castable || {}).flat()) for (const t of [f.targets, ...(f.modes || []).map((m) => m.targets)]) if (t?.sameOwner) t.legal = oneYardOf(st, pid, t.legal.map((value) => ({ value }))).map((o) => o.value);
+  for (const f of Object.values(st.mana?.castable || {}).flat()) for (const t of [f.targets, ...(f.modes || []).map((m) => m.targets)]) if (t?.differentNames) t.legal = t.legal.filter((u, i, all) => all.findIndex((v) => st.objects[v]?.card === st.objects[u]?.card) === i); else if (t?.sameOwner) t.legal = oneYardOf(st, pid, t.legal.map((value) => ({ value }))).map((o) => o.value);
   for (const ab of Object.values(st.mana?.abilities || {}).flat()) if (ab.aim?.min > 1 || ab.aim?.x) ab.ok = false; // it aims an ability at one thing at most
   P = profileOf(game, pid);
   ROLL = dice(game, pid);
@@ -274,6 +274,11 @@ function decide0(game, pid, rng = Math.random) {
   if (ch?.mine) {
     if (ch.kind === 'commander') return { type: 'choose', id: ch.id, values: ['command'] };
     if (ch.sameOwner) { const from = oneYardOf(st, pid, ch.options); return { type: 'choose', id: ch.id, values: ((ch.min ?? 1) === 0 && st.objects[from[0]?.value]?.owner === pid ? [] : from.slice(0, ch.max ?? 1)).map((o) => o.value) }; }
+    if (ch.onePerZone) { // The Spot: an opponent's best permanent, and the best card in an opponent's graveyard
+      const theirs = ch.options.filter((o) => { const x = st.objects[o.value]; return x && (x.zone === 'battlefield' ? x.controller : x.owner) !== pid; });
+      const values = ['battlefield', 'graveyard'].map((z) => best(theirs.filter((o) => st.objects[o.value].zone === z), (o) => worth(st, st.objects[o.value]))?.value).filter(Boolean);
+      return { type: 'choose', id: ch.id, values };
+    }
     if (ch.kind === 'widen4') { // a gift: to the weakest opponent; a card to exile or discard: the least useful
       const cost = (v) => (ch.gift ? threat(st, pid, st.players.find((p) => p.id === v), mem) : st.objects[v] ? worth(st, st.objects[v]) : 0);
       return { type: 'choose', id: ch.id, values: [best(ch.options, (o) => -cost(o.value)).value] };
