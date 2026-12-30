@@ -62,7 +62,7 @@ export function cleanCard(raw) {
   if (!name) throw new SetError('A card needs a name');
   if (/\/\//.test(name)) throw new SetError('A custom card has one face: its name can\'t hold "//"');
   const type = line(raw.type, 80).replace(/\s+(?:-|–|--)\s+/, ' — ');
-  if (!TYPES.test(type)) throw new SetError(`${name} needs a card type, such as "Creature — Jedi"`);
+  if (!TYPES.test(type)) throw new SetError(`${name} needs a card type, such as "Creature — Knight"`);
   const creature = /\b(?:Creature|Vehicle)\b/.test(type), walker = /\bPlaneswalker\b/.test(type), battle = /\bBattle\b/.test(type);
   const pt = creature ? cleanPt(raw.pt) : null;
   if (creature && !pt) throw new SetError(`${name} needs a power and toughness`);
@@ -103,8 +103,8 @@ export function cleanSet(raw, id = raw?.id) {
   return { set: { schema: SET_SCHEMA, id, name, owner: line(raw.owner, 24) || null, icon: cleanFile(raw.icon, 'Icon'), accent: /^#[0-9a-f]{6}$/i.test(raw.accent || '') ? raw.accent.toLowerCase() : null, keywords, cards }, problems };
 }
 
-// A set's own keyword plays as what its explanation says: "Flying, Force 2" -> "Flying" and "This creature gets +2/+2 as long as
-// you control another Jedi." -> [[the line as printed, what the table reads]]. Nothing for a real keyword's name, or a number left out.
+// A set's own keyword plays as what its explanation says: "Flying, Fellowship 2" -> "Flying" and "This creature gets +2/+2 as long as
+// you control another Knight." -> [[the line as printed, what the table reads]]. Nothing for a real keyword's name, or a number left out.
 export function readKeywords(text, words = [], known = new Map(), type = '') {
   const own = words.filter((k) => !known.has(k.name.toLowerCase()));
   const me = /\bCreature\b/.test(type) ? 'creature' : /\b(Artifact|Enchantment|Land)\b/.exec(type)?.[1].toLowerCase() || 'permanent';
@@ -193,7 +193,7 @@ export function loadSets(dataDir) {
 export function customCards(sets, real) {
   const cards = [], problems = [], names = new Map(), codes = new Set(), known = knownKeywords(real);
   for (const c of real) { if (!c.token) names.set(c.name.toLowerCase(), 'a real card'); if (c.set) codes.add(c.set.toLowerCase()); }
-  // their creature types count as real ones on every card: "Destroy target Droid."
+  // their creature types count as real ones on every card: "Destroy target Golem."
   for (const set of sets) for (const w of kindsIn(set)) TYPE_WORDS.add(w);
   for (const set of sets) {
     if (codes.has(set.id)) { problems.push({ set: set.id, text: `"${set.id}" is a real set's code: give the folder and the id another name` }); continue; }

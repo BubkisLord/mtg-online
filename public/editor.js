@@ -114,7 +114,7 @@ function renderSets() {
 }
 
 function newSet() {
-  const d = dialog({ title: 'New set', cls: 'ed-dlg', body: '<label class="field"><span>Name</span><input class="input" id="nsName" maxlength="40" placeholder="Star Wars" autocomplete="off"></label>',
+  const d = dialog({ title: 'New set', cls: 'ed-dlg', body: '<label class="field"><span>Name</span><input class="input" id="nsName" maxlength="40" placeholder="My first set" autocomplete="off"></label>',
     foot: `<button class="btn ghost" data-close>Cancel</button><button class="btn primary" id="nsGo">${icon('plus')}Make the set</button>` });
   const name = d.el.querySelector('#nsName');
   const go = async () => {
@@ -171,8 +171,8 @@ function addRule() {
 // "1R" or "{1}{R}" -> "{1}{R}"
 const braces = (s) => (s.toUpperCase().match(/\{[^}]+\}|\d+|[WUBRGCX]/g) || []).map((x) => (x[0] === '{' ? x : `{${x}}`)).join('');
 
-const keywordRow = (k = {}) => `<div class="ed-kw"><input class="input" data-k="name" maxlength="30" placeholder="Force" aria-label="Keyword" value="${esc(k.name || '')}"><input class="input" data-k="param" maxlength="10" placeholder="N" aria-label="Its number, if it has one" title="Its number, if it has one: Force N" value="${esc(k.param || '')}">
-  <input class="input" data-k="glossary" maxlength="600" placeholder="This gets +N/+N while you control another Jedi." aria-label="What it does" value="${esc(k.glossary || '')}"><button type="button" class="icon-btn" data-drop aria-label="Remove this keyword">${icon('x')}</button></div>`;
+const keywordRow = (k = {}) => `<div class="ed-kw"><input class="input" data-k="name" maxlength="30" placeholder="Fellowship" aria-label="Keyword" value="${esc(k.name || '')}"><input class="input" data-k="param" maxlength="10" placeholder="N" aria-label="Its number, if it has one" title="Its number, if it has one: Force N" value="${esc(k.param || '')}">
+  <input class="input" data-k="glossary" maxlength="600" placeholder="This gets +N/+N while you control another Knight." aria-label="What it does" value="${esc(k.glossary || '')}"><button type="button" class="icon-btn" data-drop aria-label="Remove this keyword">${icon('x')}</button></div>`;
 function setupSet() {
   const set = E.set;
   const d = dialog({ title: set.name, cls: 'wide ed-dlg', body: `
@@ -180,7 +180,7 @@ function setupSet() {
       <label class="field ed-accent"><span>Colour</span><input type="color" id="ssAccent" value="${esc(set.accent || '#c8a35a')}"></label></div>
     <div class="field"><span>Icon</span><div class="ed-icons" role="group" aria-label="Icon"><button type="button" data-icon="" aria-pressed="${!set.icon}">None</button>${SET_ICONS.map((n) => `<button type="button" data-icon="${n}" aria-pressed="false" aria-label="${n}" title="${n[0].toUpperCase()}${n.slice(1)}">${setIconSvg(n)}</button>`).join('')}
       <label class="btn sm ed-file">${icon('upload')}Your own SVG<input type="file" accept=".svg,image/svg+xml" hidden></label></div></div>
-    <div class="field"><span>Keywords</span><p class="muted small">Your own words, such as “Force 2”. Say what each does the way a card would, and the table plays it. Right-click one on a card to read it.</p><div id="ssKw">${set.keywords.map(keywordRow).join('')}</div><button type="button" class="btn sm" id="ssAdd">${icon('plus')}Add a keyword</button></div>`,
+    <div class="field"><span>Keywords</span><p class="muted small">Your own words, such as “Fellowship 2”. Say what each does the way a card would, and the table plays it. Right-click one on a card to read it.</p><div id="ssKw">${set.keywords.map(keywordRow).join('')}</div><button type="button" class="btn sm" id="ssAdd">${icon('plus')}Add a keyword</button></div>`,
     foot: `<button class="btn ghost danger" id="ssDelete">${icon('trash')}Delete the set</button><span style="flex:1"></span><button class="btn ghost" data-close>Cancel</button><button class="btn primary" id="ssSave">${icon('save')}Save</button>` });
   const q = (s) => d.el.querySelector(s);
   let mark; // undefined: as it is
@@ -217,7 +217,7 @@ function openCard(id) {
   renderSets(); renderForm(); draw();
 }
 
-// "Legendary Creature — Human Jedi" <-> the type buttons and the subtype box. Words with no button (Snow, Battle…) are kept.
+// "Legendary Creature — Human Knight" <-> the type buttons and the subtype box. Words with no button (Snow, Battle…) are kept.
 const splitType = (type) => { const [left, right = ''] = type.split(/\s+—\s*/); const words = left.split(/\s+/).filter(Boolean); return { on: new Set(words.filter((w) => TYPES.includes(w) || w === 'Legendary')), other: words.filter((w) => !TYPES.includes(w) && w !== 'Legendary'), sub: right }; };
 const ORDER = ['Artifact', 'Enchantment', 'Land', 'Creature', 'Planeswalker', 'Instant', 'Sorcery'];
 const joinType = ({ on, other, sub }) => [...(on.has('Legendary') ? ['Legendary'] : []), ...other, ...ORDER.filter((t) => on.has(t))].join(' ') + (sub.trim() ? ` — ${sub.trim()}` : '');
@@ -238,9 +238,9 @@ function renderForm() {
   const art = E.set.cards.find((c) => c.id === E.id)?.art;
   const field = (key, label, attrs = '', cls = '') => `<label class="field ${cls}"><span>${label}</span><input class="input" id="f-${key}" data-f="${key}" value="${esc(f[key] ?? '')}" autocomplete="off" ${attrs}${off}></label>`;
   box.innerHTML = `
-    <div class="ed-top">${field('name', 'Name', 'maxlength="60" placeholder="Eager Padawan"', 'grow')}${field('cost', 'Mana cost', 'maxlength="80" placeholder="1W" spellcheck="false" title="Type 2WW, or press the symbols"', 'ed-cost')}</div>
+    <div class="ed-top">${field('name', 'Name', 'maxlength="60" placeholder="Loyal Squire"', 'grow')}${field('cost', 'Mana cost', 'maxlength="80" placeholder="1W" spellcheck="false" title="Type 2WW, or press the symbols"', 'ed-cost')}</div>
     <div class="field"><span>Type</span><div class="ed-types" role="group" aria-label="Card types">${['Legendary', ...TYPES].map((x) => `<button type="button" class="chip${t.on.has(x) ? ' on' : ''}" data-type="${x}" aria-pressed="${t.on.has(x)}"${off}>${x}</button>`).join('')}</div></div>
-    <div class="ed-top"><label class="field grow"><span>Subtypes</span><input class="input" id="f-sub" maxlength="50" placeholder="Human Jedi" value="${esc(t.sub)}" autocomplete="off"${off}></label>
+    <div class="ed-top"><label class="field grow"><span>Subtypes</span><input class="input" id="f-sub" maxlength="50" placeholder="Human Knight" value="${esc(t.sub)}" autocomplete="off"${off}></label>
       ${field('pt', 'Power / toughness', 'maxlength="9" placeholder="2/2"', 'ed-num')}${field('loyalty', 'Loyalty', 'maxlength="3" inputmode="numeric" placeholder="3"', 'ed-num')}${field('defense', 'Defence', 'maxlength="3" inputmode="numeric" placeholder="4"', 'ed-num')}</div>
     <div class="field"><span class="ed-textlab">Rules text${mine ? `<button type="button" class="btn ghost sm" id="eRule">${icon('plus')}Add a rule</button><span class="ed-syms" role="group" aria-label="Symbols">${SYMBOLS.map((s) => `<button type="button" data-sym="${s}" aria-label="Insert ${s}" title="Insert {${s}}">${sym(s, `{${s}}`)}</button>`).join('')}</span>` : ''}</span>
       <textarea class="input ed-text" id="f-text" data-f="text" rows="6" maxlength="1500" aria-label="Rules text" placeholder="Vigilance&#10;When this creature enters, draw a card."${off}>${esc(f.text)}</textarea></div>

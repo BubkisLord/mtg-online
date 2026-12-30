@@ -36,7 +36,7 @@ export function forgetApproval(id) { fs.rmSync(file(id), { force: true }); }
 
 const entries = (d) => [...(d.commander ? [{ card: d.commander, qty: 1 }] : []), ...(d.partner ? [{ card: d.partner, qty: 1 }] : []), ...d.main, ...d.sideboard];
 export const customRefs = (d) => [...new Set(entries(d).map((e) => e.card).filter(isCustomRef))].sort();
-// the custom words its cards could use: { 'Star Wars: Force N': what it does }
+// the custom words its cards could use: { 'My Set: Fellowship N': what it does }
 const wordsOf = (d, db) => { const used = new Set(customRefs(d).map((r) => r.split('/')[0])); return Object.fromEntries((db.sets || []).filter((s) => used.has(s.id)).flatMap((s) => (s.keywords || []).map((k) => [`${s.name}: ${k.name}${k.param ? ` ${k.param}` : ''}`, k.glossary || '']))); };
 const stampOf = (d, db) => {
   const words = wordsOf(d, db);

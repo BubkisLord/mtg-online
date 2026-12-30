@@ -32,7 +32,7 @@ export function ruleLines(card, words = [], known = new Map()) {
   });
 }
 
-// The decks that use a card, or any card of a set ("star-wars/")
+// The decks that use a card, or any card of a set ("my-set/")
 const decksUsing = (ref) => listDeckObjects().filter((d) => [d.commander, d.partner, ...d.main.map((e) => e.card), ...d.sideboard.map((e) => e.card)].some((r) => r && (ref.endsWith('/') ? r.startsWith(ref) : r === ref))).map((d) => d.name);
 
 export function readRaw(req, limit, HttpError) {

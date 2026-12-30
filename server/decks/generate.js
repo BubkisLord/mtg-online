@@ -78,7 +78,7 @@ function creatureTypes(db) {
 }
 const singulars = (w) => [w, w.replace(/ies$/, 'y'), w.replace(/ves$/, 'f'), w.replace(/ves$/, 'fe'), w.replace(/men$/, 'man'), w.replace(/mice$/, 'mouse'), w.replace(/es$/, ''), w.replace(/s$/, '')];
 
-// "elves", "tokens", "Star Wars" -> { label, score(card) }: 0 for no link, up to 3
+// "elves", "tokens", "My Set" -> { label, score(card) }: 0 for no link, up to 3
 export function readTheme(word, db) {
   const w = norm(word);
   if (!w) return null;
