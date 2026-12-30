@@ -26,11 +26,13 @@ export function moreTriggers(game, ev, h) {
     const live = game.objects.get(ev.uid);
     const o = live?.zone === 'battlefield' ? live : game.leftNow?.get(ev.uid)?.snap;
     if (o) {
-      for (const t of h.triggersOf(game, o)) if (t.on === 'dealtDamage' && h.own(t, o)) h.add(o.uid, o.card, o.controller, t, { ...ev, subject: o.uid });
+      const now = game.turn?.number ?? 0;
+      o.hurtTimes = { turn: now, n: (o.hurtTimes?.turn === now ? o.hurtTimes.n : 0) + 1 }; // firstEachTurn: "for the first time each turn" (Hercules)
+      for (const t of h.triggersOf(game, o)) if (t.on === 'dealtDamage' && h.own(t, o) && (!t.firstEachTurn || o.hurtTimes.n === 1)) h.add(o.uid, o.card, o.controller, t, { ...ev, subject: o.uid });
       h.watchers('dealtDamage', o);
     }
   }
-  if (ev.type === 'becameTapped') { const o = game.objects.get(ev.uid); if (o?.zone === 'battlefield') for (const t of h.triggersOf(game, o)) if (t.on === 'becomesTapped') h.add(o.uid, o.card, o.controller, t, { ...ev, subject: o.uid }); }
+  if (ev.type === 'becameTapped') { const o = game.objects.get(ev.uid); if (o?.zone === 'battlefield') for (const t of h.triggersOf(game, o)) if (t.on === 'becomesTapped' && h.own(t, o)) h.add(o.uid, o.card, o.controller, t, { ...ev, subject: o.uid }); if (o?.zone === 'battlefield') h.watchers('becomesTapped', o); }
   if (ev.type === 'move' && ev.sacrificed) h.each('anyoneSacrifices', () => true); // Mayhem Devil
   if (ev.type === 'discards') h.each('opponentDiscards', (x) => x.controller !== ev.pid && ev.n > 0);
   // Curses. "Whenever enchanted player is attacked, you draw a card. Each opponent attacking that player does
@@ -60,13 +62,21 @@ export function trackTapped(game, record) {
   for (const u of game.zones.battlefield) {
     const o = game.objects.get(u);
     if (!o) continue;
-    if (o.seenTapped === false && o.tapped) record(game, { type: 'becameTapped', uid: u, controller: o.controller });
+    if (o.seenTapped === false && o.tapped) { const now = game.turn?.number ?? 0; o.tappedTimes = { turn: now, n: (o.tappedTimes?.turn === now ? o.tappedTimes.n : 0) + 1 }; record(game, { type: 'becameTapped', uid: u, controller: o.controller, n: o.tappedTimes.n }); }
     o.seenTapped = !!o.tapped;
   }
 }
 
 // An object condition this lane added, or undefined when it isn't one.
 export function checkMore(game, c, ctx) {
+  if (c.eventCount != null) return ctx.event?.n === c.eventCount; // "if it's the first time that creature has become tapped this turn"
+  // "if a player attacked you during their last turn" (Avenge), "if a creature is attacking you" (Heroic Return)
+  if (c.attackedLastTurn) return Object.values(game.turn?.attackedLast || {}).some((pids) => pids.includes(ctx.controller));
+  if (c.underAttack) return game.zones.battlefield.some((u) => { const o = game.objects.get(u); return o.attacking === ctx.controller && !o.attackPerm; });
+  if (c.opponentCast) return game.players.some((p) => p.id !== ctx.controller && (game.turn?.spellsCast?.[p.id] || 0) > 0); // "As long as an opponent has cast a spell this turn"
+  if (c.notEventPlayersTurn) return !!ctx.event && (ctx.event.pid ?? ctx.event.player) !== game.turn?.active; // "if it isn't that player's turn"
+  if (c.commanderAttacks) return (ctx.event?.uids || []).some((u) => { const o = game.objects.get(u); return !!o?.isCommander && o.controller === ctx.controller; }); // "Whenever you attack with your commander"
+  if (c.combatIs != null) return (game.turn?.combats || 0) === c.combatIs; // "this combat"
   // "if it had a +1/+1 counter on it" (a dies trigger: the creature as it last was)
   if (c.eventHadCounter) return ((ctx.event?.snap?.counters || ctx.event?.counters || {})[c.eventHadCounter] || 0) > 0;
   // "if its power was 3 or greater" (as it last was)

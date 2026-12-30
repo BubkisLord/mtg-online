@@ -161,6 +161,8 @@ export function graveyardEffects() { return {
       const { obj } = moveObject(game, o, 'battlefield', { by: null, quiet: true, controller: ctx.controller });
       if (obj && (v === 'tapped' || v?.tapped)) obj.tapped = true;
       if (obj && v?.counter) putCounters(game, obj, '+1/+1', v.counter, ctx.controller);
+      // "If a Hero enters this way, it enters with two additional +1/+1 counters on it." (Heroic Return)
+      if (obj && v?.counterIf && matches(game, v.counterIf.filter, obj, { controller: ctx.controller })) putCounters(game, obj, '+1/+1', v.counterIf.n, ctx.controller);
       if (obj && v?.finality) putCounters(game, obj, 'finality', 1, ctx.controller); // "with a finality counter on it" (From the Rubble) // "Put a +1/+1 counter on each of those creatures" (Smile at Death)
       if (obj && v?.haste) obj.temp = { ...obj.temp, keywords: [...(obj.temp?.keywords || []), 'haste'] }; // "It gains haste" (Liliana, Waker of the Dead's emblem)
       // "That creature is a black Zombie in addition to its other colors and types" (Liliana, Death's Majesty)
