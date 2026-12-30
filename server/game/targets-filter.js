@@ -17,6 +17,7 @@
 import { abilityCount } from './abilities.js';
 import { preconWord } from './effects-precon.js';
 import { widenWord } from './effects-widen.js';
+import { widen2Word } from './effects-widen2.js';
 import { castsOf } from './mana.js';
 import { scriptByName } from '../cards/registry.js';
 import { animatedLine, faceOf, characteristics, KEYWORD_WORDS, devotionTo, allStatics, landLineAs } from './layers.js';
@@ -165,7 +166,7 @@ export function matches(game, filter, target, ctx = {}) {
     if (q === 'withPlusCounter') { if (!(o.counters?.['+1/+1'] > 0)) return false; continue; }
     if (q === 'withMinusCounter') { if (!(o.counters?.['-1/-1'] > 0)) return false; continue; } // Liliana, Death Wielder
     { const pl = /^ptLe(\d+)$/.exec(q); if (pl) { const c = live(game, o); if (!((c.power ?? 0) <= Number(pl[1]) || (c.toughness ?? 0) <= Number(pl[1]))) return false; continue; } } // "power or toughness 1 or less" (Tetsuko)
-    { const w = preconWord(game, q, o, ctx) ?? widenWord(game, q, o, ctx); if (w != null) { if (!w) return false; continue; } } // effects-precon.js, effects-widen.js
+    { const w = preconWord(game, q, o, ctx) ?? widenWord(game, q, o, ctx) ?? widen2Word(game, q, o); if (w != null) { if (!w) return false; continue; } } // effects-precon.js, effects-widen.js
     if (q === 'renowned') { if (!o.renowned) return false; continue; }
     if (q === 'monstrous') { if (!o.monstrous) return false; continue; } // "as long as ~ is monstrous"
     if (q === 'blocking') { if (!o.blocking) return false; continue; }

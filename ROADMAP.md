@@ -31,4 +31,4 @@ Everything planned for custom cards is built. What's left is yours: make a set, 
 
 ## Later
 
-- **More of the most-played Commander cards (M):** 22 of the top 500 (30 Dec 2026) still need a script by hand: Roaming Throne, Mox Diamond, Bolas's Citadel, Urza's Saga, Animate Dead, Gemstone Caverns, Dauthi Voidwalker, Mondrak and others.
+- **More of the most-played Commander cards (M):** 11 of the top 500 (30 Dec 2026) still need a script by hand: Mox Diamond, Animate Dead, Gemstone Caverns, Dawn's Truce, Arena of Glory, Demand Answers, Redirect Lightning, Veil of Summer and three land-backed cards (Sink into Stupor, Malakir Rebirth, Disciple of Freyalise). Then 116 of the top 1,000.

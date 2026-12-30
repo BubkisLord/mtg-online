@@ -4,7 +4,7 @@
 // (basics before duals, lands before creatures), keeping the colours the rest of the hand needs.
 import { castBlocked, partySize } from './abilities.js';
 import { copyOf, faceOf, oncePerView, hasKeyword, allStatics, scriptOf, characteristics, lostAbilities, typeLineOf } from './layers.js';
-import { matches, countOf, handCardFits, everyTypeFor } from './targets-filter.js';
+import { matches, countOf, handCardFits, everyTypeFor, manaValueOf } from './targets-filter.js';
 import { scriptByName } from '../cards/registry.js';
 import { KEYWORDS } from '../cards/keywords.js';
 import { GameError } from './errors.js';
@@ -270,6 +270,7 @@ export function parseManaAbilities(text) {
     else if (/^X mana of any one colou?r, where X is the amount of life you gained this turn$/.test(what)) choices = { lifeGained: true };
     // "Add an amount of {G} equal to Marwyn's power."
     else if (syms.length === 1 && /^an amount of \{[WUBRGC]\} equal to (?:~|[^']+)'s power$/.test(what)) choices = { perPower: true, sym: syms[0] };
+    else if (/^X mana of any one colou?r, where X is this creature's power$/.test(what)) choices = { perPower: true, anyOne: true }; // Kami of Whispered Hopes
     // "Add X mana of any one color, where X is the number of Elves on the battlefield." (Wirewood Channeler)
     else if ((m2 = /^X mana of any one colou?r, where X is the number of ([A-Z][a-z]+?)(?:e?s)? on the battlefield$/.exec(what))) choices = { perType: m2[1] === 'Elv' ? 'Elf' : m2[1], anyOne: true, everyone: true };
     else if (/^one mana of each color among permanents you control$/.test(what)) choices = { colorsAmong: true };
@@ -352,6 +353,7 @@ export function manaAbilitiesOf(game, o) {
     const colors = Object.entries(BASIC).filter(([t]) => new RegExp(`\\b${t}\\b`).test(type)).map(([, c]) => c);
     if (colors.length && /\bLand\b/.test(type)) abilities.push({ choices: colors.map((c) => [c]), extra: '' });
   }
+  if (o.sagaMana && !lost) abilities.push({ choices: [['C']], extra: '' }); // Urza's Saga, chapter I
   // Granted by a static ("Each creature you control with a counter on it has '{T}: Add {G}.'").
   if (o.zone === 'battlefield') {
     for (const st of allStatics(game)) {
@@ -368,7 +370,7 @@ export function manaAbilitiesOf(game, o) {
     if (choices?.colorsAmong) { const cs = WUBRG.filter((c) => game.zones.battlefield.some((u) => { const x = game.objects.get(u); return x.controller === o.controller && (characteristics(game, x).colors || []).includes(c); })); choices = cs.length ? [cs] : []; }
     if (choices?.attackedOpponents) { const n = (game.turn?.attackedPlayers?.[o.controller] || []).length; choices = n ? WUBRG.map((c) => Array(n).fill(c)) : []; }
     if (choices?.lifeGained) { const n = game.playerById(o.controller)?.lifeGainedThisTurn || 0; choices = n ? WUBRG.map((c) => Array(n).fill(c)) : []; }
-    if (choices?.perPower) { const n = Math.max(0, characteristics(game, o).power || 0); choices = n ? [Array(n).fill(choices.sym)] : []; }
+    if (choices?.perPower) { const n = Math.max(0, characteristics(game, o).power || 0); choices = !n ? [] : choices.anyOne ? WUBRG.map((c) => Array(n).fill(c)) : [Array(n).fill(choices.sym)]; }
     // Raucous Audience: "Add {G}. If you control a creature with power 4 or greater, add {G}{G} instead."
     const insteadIf = /^If you control a creature with power (\d+) or greater, add ((?:\{[WUBRGC]\})+) instead\.$/.exec(a.extra || '');
     if (insteadIf) {
@@ -404,6 +406,8 @@ export function manaAbilitiesOf(game, o) {
       }
       choices = [...WUBRG, 'C'].filter((c) => ids.has(c)).map((c) => [c]);
     }
+    // Incubation Druid: "If this creature has a +1/+1 counter on it, add three mana of that type instead."
+    if (/^If this creature has a \+1\/\+1 counter on it, add three mana of that type instead\.$/.test(a.extra || '')) { if (o.counters?.['+1/+1'] > 0) choices = choices.map((ch) => [ch[0], ch[0], ch[0]]); a = { ...a, extra: '' }; }
     // Nissa, Who Shakes the World: "Whenever you tap a Forest for mana, add an additional {G}."
     if (o.zone === 'battlefield' && Array.isArray(choices) && /\bForest\b/.test(characteristics(game, o).type)) {
       const extra = allStatics(game).filter((st) => st.forestExtra && st.controller === o.controller).length;
@@ -954,6 +958,10 @@ export function altCostsFor(game, pid, card, o = null) {
     const s = staticsOf(game, pid).find((x) => x.castFromYardOnce && !(used?.turn === game.turn?.number && used.from.includes(x.source)) && handCardFits(game, o, x.castFromYardOnce));
     if (s) out.push({ alt: 'graveyard', cost: card.cost, from: 'graveyard', ok: true, yardOnce: s.source, ...(s.castFromYardOnce.exileAfter && { yardOnceExile: true }) });
   }
+  // "During your turn, nonland permanent cards in your graveyard have retrace." (Six)
+  if (o?.zone === 'graveyard' && o.owner === pid && card.cost && isPermanentType(card.type) && !/\bLand\b/.test(card.type || '') && !out.some((x) => x.alt === 'retrace') && staticsOf(game, pid).some((s) => s.retracePermanents)) {
+    out.push({ alt: 'retrace', cost: card.cost, from: 'graveyard', ok: (game.zones.byPlayer[pid]?.hand || []).some((u) => /\bLand\b/.test(game.card(game.objects.get(u)?.card)?.type || '')), discardLand: true });
+  }
   // "Each nonland card in your graveyard has escape. The escape cost is equal to the card's mana cost plus exile three other cards" (Underworld Breach)
   if (o?.zone === 'graveyard' && o.owner === pid && card.cost && !/\bLand\b/.test(card.type || '') && !out.some((x) => x.alt === 'escape')) {
     const n = staticsOf(game, pid).find((s) => s.escapeAll)?.escapeAll;
@@ -981,7 +989,8 @@ export function altCostsFor(game, pid, card, o = null) {
   // a card foretold by Ethereal Valkyrie: "Its foretell cost is its mana cost reduced by {2}" (o.foretoldCost)
   if (o?.zone === 'exile' && o.foretold != null && o.foretoldCost != null) out.push({ alt: 'foretell', cost: o.foretoldCost, from: 'exile', ok: o.owner === pid && o.foretold < (game.turn?.number ?? 0) });
   const insteadIf = o && o.zone === 'hand' ? scriptOf(game, o)?.payInsteadIf : null;
-  if (insteadIf) out.push({ alt: insteadIf.when ? 'its other cost' : 'its trap cost', cost: insteadIf.cost, from: 'hand', ok: insteadIf.when ? checkIf(game, insteadIf.when, { controller: pid, source: o.uid }) : !!game.turn?.[insteadIf.flag]?.[pid] }); // when: a condition instead (Blasphemous Edict)
+  if (insteadIf?.life && (game.playerById(pid)?.life ?? 0) >= insteadIf.life) out.push({ alt: `${insteadIf.life} life`, cost: insteadIf.cost, from: 'hand', ok: checkIf(game, insteadIf.when, { controller: pid, source: o.uid }), life: insteadIf.life }); // Snuff Out
+  else if (insteadIf && !insteadIf.life) out.push({ alt: insteadIf.when ? 'its other cost' : 'its trap cost', cost: insteadIf.cost, from: 'hand', ok: insteadIf.when ? checkIf(game, insteadIf.when, { controller: pid, source: o.uid }) : !!game.turn?.[insteadIf.flag]?.[pid] }); // when: a condition instead (Blasphemous Edict)
   const instead = o && o.zone === 'hand' ? scriptOf(game, o)?.payInstead : null;
   if (instead) out.push({ alt: 'its other cost', cost: instead, from: 'hand', ok: true });
   // "You may exile two green cards from your hand rather than pay this spell's mana cost." (Allosaurus Rider): { exileInstead }
@@ -1096,9 +1105,10 @@ export function castableFor(game, pid) {
   if (via && pitOk) {
     const faces = castFaces(game.card(top.card)).filter((f) => !isLandType(f.type));
     const list = faces.map((f) => {
-      const mx = maxX(game, p, top, f.face);
+      const life = via.castFromTop.lifeForMv ? manaValueOf(game, top) : null; // Bolas's Citadel: life instead of mana
+      const mx = life != null ? (p.life >= life ? 0 : -1) : maxX(game, p, top, f.face);
       const late = timingProblem(game, pid, game.card(top.card), f);
-      return { face: f.face, name: f.name, cost: costText(reduced(game, top, parseCost(f.cost), f.face), 0, 0), ok: mx >= 0, now: !late, late, maxX: Math.max(0, mx), hasX: parseCost(f.cost).x > 0, permanent: isPermanentType(f.type), from: 'library', via: game.cardName(game.objects.get(via.source)) };
+      return { face: f.face, name: f.name, cost: life != null ? '{0}' : costText(reduced(game, top, parseCost(f.cost), f.face), 0, 0), ok: mx >= 0, now: !late, late, maxX: Math.max(0, mx), hasX: life == null && parseCost(f.cost).x > 0, permanent: isPermanentType(f.type), from: 'library', ...(life != null && { payLife: life }), via: game.cardName(game.objects.get(via.source)) };
     });
     if (list.length) out[top.uid] = list;
   }

@@ -2,7 +2,7 @@
 // Part of the EFFECTS table (game/effects.js, which merges this file in); split out of effects.js on 25 Dec 2026.
 import { during, noteCountered } from './tally.js';
 import { removeObject, moveObject, zoneList, setController } from './zones.js';
-import { solve, parseCost, poolFor, sourcesFor, manaSources, applyPayment } from './mana.js';
+import { solve, parseCost, poolFor, sourcesFor, manaSources, applyPayment, payLife } from './mana.js';
 import { characteristics, isCreature, ringBearerOf } from './layers.js';
 import { checkIf, record, untapOne } from './triggers.js';
 import { matches, withAmounts } from './targets-filter.js';
@@ -277,11 +277,13 @@ export function gameEffects() { return {
       markPaid(game, ctx, eff);
       return `${p.name} paid ${cost(x)}`;
     }
-    const pay = can(v);
+    const pay = p.life >= (eff.life || 0) && can(v), v0 = v; // life: "pay {1} and 3 life" (Ripples of Undeath)
+    if (eff.life) v = `${v} and ${eff.life} life`;
     if (!pay) return `${p.name} can't pay ${v}`;
     if (!ctx.answer) return { wait: { pid: p.id, kind: 'resolve', private: false, prompt: `${ctx.name}: pay ${v}?`, options: [{ value: 'pay', label: `Pay ${v}`, primary: true }, { value: 'no', label: "Don't pay" }], min: 1, max: 1 } };
     if ([].concat(ctx.answer)[0] !== 'pay') return `${p.name} didn't pay ${v}`;
     applyPayment(game, p, pay);
+    if (eff.life) payLife(game, p, eff.life);
     markPaid(game, ctx, eff);
     return `${p.name} paid ${v}`;
   },

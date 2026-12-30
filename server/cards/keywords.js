@@ -288,6 +288,7 @@ export function equipOnly(words) {
   const w = String(words || '').trim();
   if (!w) return '';
   if (/^legendary creature$/i.test(w)) return 'Legendary';
+  if (/^commander$/i.test(w)) return 'commander'; // Commander's Plate
   const m = /^([A-Z][a-z]+)$/.exec(w);
   return m ? m[1] : null;
 }

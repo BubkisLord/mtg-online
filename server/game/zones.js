@@ -8,6 +8,7 @@ import { putCounters } from './counters.js';
 
 import { isCreature, characteristics, scriptOf, allStatics, copyOf, typeLineOf } from './layers.js';
 import { matches, manaValueOf, countOf } from './targets-filter.js';
+import { toVoid } from './effects-widen2.js';
 import { cascadeEnds } from './cascade.js';
 
 
@@ -106,6 +107,9 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
   if (to === 'graveyard' && !old.token && game.card(old.card) && scriptOf(game, { ...old, zone: from })?.exileFromAnywhere) to = 'exile';
   // "If a Warlock you control would die, exile it instead." (Lorcan): { yoursDieExiled: 'Warlock' }
   if (from === 'battlefield' && to === 'graveyard' && !old.ability && allStatics(game).some((s) => s.yoursDieExiled && s.controller === old.controller && characteristics(game, old).creature && new RegExp(`\\b${s.yoursDieExiled}\\b`).test(characteristics(game, old).type))) to = 'exile';
+  // "If a card would be put into an opponent's graveyard from anywhere, instead exile it with a void counter on it." (Dauthi Voidwalker)
+  const voided = to === 'graveyard' && toVoid(game, allStatics(game), old);
+  if (voided) to = 'exile';
   // Unearth: "If it would leave the battlefield, exile it instead of putting it anywhere else."
   if (from === 'battlefield' && to !== 'exile' && old.unearthed) to = 'exile';
   // "If a nontoken creature an opponent owns would die or a creature card not on the battlefield would be put into an opponent's
@@ -262,6 +266,7 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
     if (back) back.tapped = true;
   }
   if (shuffleBack && obj) { shuffleLibrary(game, obj.owner); game.emit?.('note', { uid: obj.uid, text: `${game.cardName(obj)} was shuffled into ${game.playerName(obj.owner)}'s library instead.` }, { by: null, manual: false }); }
+  if (voided && obj?.zone === 'exile') obj.counters = { ...(obj.counters || {}), void: 1 };
   if (madness && obj) { // Madness: castable from exile for its madness cost this turn; otherwise it goes to the graveyard (turns.js)
     obj.madness = game.turn?.number ?? 0;
     game.emit?.('note', { uid: obj.uid, text: `${game.cardName(obj)} was discarded into exile: ${game.playerName(obj.owner)} may cast it for its madness cost this turn.` }, { by: null, manual: false });
@@ -313,6 +318,7 @@ function entersTapped(game, o, enter) {
     if (shown) { game.emit('reveal', { uid: shown.uid, card: shown.card, pid: o.controller, text: `${game.playerName(o.controller)} revealed ${game.cardName(shown)} so ${game.cardName(o)} enters untapped.` }, { by: null, manual: false }); return false; }
     return true;
   }
+  if (rule.unlessTurn) return game.turn?.active !== o.controller || (game.playerById(o.controller)?.turnsTaken ?? game.turn.number) > rule.unlessTurn; // "unless it's your first, second, or third turn of the game" (Starting Town)
   if (rule.unlessBasics) return others.filter((x) => /\bBasic\b.*\bLand\b/.test(typeOf(x))).length < rule.unlessBasics;
   return !(rule.unlessControl || []).some((t) => others.some((x) => has(x, t)));
 }
@@ -565,6 +571,7 @@ export function searchOptions(game, pid, spec, zone = 'library') {
       && (!spec.permanent || !/\b(Instant|Sorcery)\b/.test(line)) // "a permanent card"
       && ((!PT.length && spec.ptGe == null && spec.ptLe == null) || ((pt) => pt && PT.every(([k, i, d]) => d * (pt[i] - spec[k]) >= 0)
         && (spec.ptGe == null || Math.max(...pt) >= spec.ptGe) && (spec.ptLe == null || Math.min(...pt) <= spec.ptLe))(printedPt(game, u))) // "with power or toughness 6 or greater" (Rootless Yew)
+      && (!spec.costIn || spec.costIn.includes(card?.cost || card?.faces?.[0]?.cost || '')) // "with mana cost {0} or {1}" (Urza's Saga)
       && (spec.mvEq == null || manaValueOf(game, game.objects.get(u)) === spec.mvEq) // "with mana value equal to …" (Vivien on the Hunt)
       && (!spec.colorsAny || (game.card(game.objects.get(u).card)?.colors || []).some((c) => spec.colorsAny.includes(c))); // "a blue or black creature card" (Kaito Shizuki's emblem)
   });

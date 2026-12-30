@@ -31,6 +31,7 @@ const CARD_TYPES = ['Artifact', 'Battle', 'Creature', 'Enchantment', 'Instant', 
 export function abilityIf(game, c, ctx) {
   const me = ctx.controller;
   if (c.not) return !checkIf(game, c.not, ctx);
+  if (c.opponentCastN) return game.players.some((p) => p.id !== me && (game.turn?.spellsCast?.[p.id] || 0) >= c.opponentCastN); // "If an opponent cast three or more spells this turn" (Mindbreak Trap)
   if (c.onBoard) return game.zones.battlefield.filter((u) => matches(game, c.onBoard.filter, game.objects.get(u), { controller: me, source: ctx.source })).length >= c.onBoard.n; // "if there are thirteen or more creatures on the battlefield"
   { const b = bendIf(game, c, ctx); if (b !== undefined) return b; } // effects-bend.js
   { const b = preconIf(game, c, ctx); if (b !== undefined) return b; } // effects-precon.js

@@ -59,7 +59,7 @@ function castItems(ctx, uid) {
   const ok = canCast(ctx, uid);
   const why = whyNotCast(ctx, uid);
   const fromYard = faces.some((f) => f.from === 'graveyard');
-  const cost = faces.length === 1 && faces[0].cost && !fromYard ? ` ${faces[0].cost}` : '';
+  const cost = faces.length === 1 && faces[0].cost && !fromYard ? (faces[0].payLife != null ? ` for ${faces[0].payLife} life` : ` ${faces[0].cost}`) : ''; // payLife: Bolas's Citadel
   const out = [];
   if (!fromYard) {
     const normal = !faces.length || faces.some((f) => f.normal !== false && f.ok && f.now !== false);

@@ -38,6 +38,7 @@ import { preconEffects } from './effects-precon.js';
 import { stapleEffects } from './effects-staples.js';
 import { avengerEffects } from './effects-avengers.js';
 import { widenEffects } from './effects-widen.js';
+import { widen2Effects } from './effects-widen2.js';
 import { precon2Effects, tokenSwap } from './effects-precon2.js';
 import { laneCEffects } from './effects-lanec.js';
 import { laneCEffects2 } from './effects-lanec-2.js';
@@ -433,6 +434,7 @@ Object.assign(EFFECTS, KEYWORD_EFFECTS); // cumulative upkeep, enlist, backup â€
 Object.assign(EFFECTS, MORE_EFFECTS); // the words of cards/drafter-more.js
 Object.assign(EFFECTS, BEND_EFFECTS); // bending, and the cards around it (effects-bend.js)
 Object.assign(EFFECTS, avengerEffects()); // Avengers Assemble (effects-avengers.js)
+Object.assign(EFFECTS, widen2Effects());
 Object.assign(EFFECTS, widenEffects()); // cards that finish library decks (effects-widen.js)
 Object.assign(EFFECTS, stapleEffects()); // the most-played Commander cards (effects-staples.js)
 Object.assign(EFFECTS, preconEffects()); // Scrappy Survivors, Eldrazi Unbound, Klingon Fury (effects-precon.js)

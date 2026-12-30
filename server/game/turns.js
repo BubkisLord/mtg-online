@@ -109,6 +109,7 @@ export function beginPlay(game) {
   if (game.players[at]?.lost) game.firstPlayer = game.players.map((_, k) => game.players[(at + k) % game.players.length]).find((p) => !p.lost)?.id ?? game.firstPlayer;
   game.phase = 'playing';
   game.turn = { number: 1, active: game.firstPlayer, step: 'main1' };
+  { const p = game.playerById(game.firstPlayer); if (p) p.turnsTaken = 1; }
   for (const p of game.players) { p.landsPlayed = 0; p.lastLife = p.life; p.lostLifeThisTurn = false; p.lifeLostThisTurn = 0; }
   noteLife(game);
   game.emit('turn', { number: 1, active: game.firstPlayer, text: `Turn 1: ${game.playerName(game.firstPlayer)}.` });
@@ -222,6 +223,7 @@ function beginTurn(game, pid) {
   game.combat = null;
   const me = game.playerById(pid);
   if (me) delete me.timeOut; // Teferi's Protection
+  if (me) me.turnsTaken = (me.turnsTaken || 0) + 1; // Starting Town
   if (me) delete me.noCastYet; // Innocuous Researcher: "you can't cast spells until your next turn"
   if (me) me.passUntil = null; // "Pass until…" ends when your turn comes round
   // "Until your next turn, …" kept on the player as a lasting effect (Jace, Architect of Thought's +1)
@@ -558,6 +560,8 @@ function passTurn(game) {
   for (const u of [...(game.zones.exile || [])]) { const o = game.objects.get(u); if (o?.madness != null) { const { obj } = moveObject(game, o, 'graveyard', { by: null, quiet: true }); if (obj) delete obj.madness; } }
   while (game.extraTurns?.length) {
     const pid = game.extraTurns.shift();
+    // "If an opponent would begin an extra turn, that player skips that turn instead." (Trouble in Pairs)
+    if (allStatics(game).some((s) => s.noOpponentExtraTurns && s.controller !== pid)) { game.emit('turn', { pid, text: `${game.playerName(pid)} skips an extra turn.` }, { by: null, manual: false }); continue; }
     if (!game.playerById(pid)?.lost) { game.emit('turn', { pid, text: `${game.playerName(pid)} takes an extra turn.` }, { by: null, manual: false }); return beginTurn(game, pid); }
   }
   const n = game.players.length;

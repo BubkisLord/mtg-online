@@ -151,6 +151,7 @@ function evasion(game, o, atk) {
   if (hasKeyword(game, atk, 'shadow') && !hasKeyword(game, o, 'shadow')) return 'has shadow (only creatures with shadow block it)';
   if (!hasKeyword(game, atk, 'shadow') && hasKeyword(game, o, 'shadow')) return 'has no shadow (a creature with shadow blocks only those)';
   if (hasKeyword(game, atk, 'horsemanship') && !hasKeyword(game, o, 'horsemanship')) return 'has horsemanship';
+  if (hasKeyword(game, atk, 'nonbasic landwalk') && game.zones.battlefield.some((u) => { const x = game.objects.get(u), t = x?.controller === o.controller ? characteristics(game, x).type : ''; return /\bLand\b/.test(t) && !/\bBasic\b/.test(t); })) return 'has nonbasic landwalk (you control a nonbasic land)'; // Trailblazer's Boots
   for (const k of keywordsOf(game, atk)) {
     const m = /^(plains|island|swamp|mountain|forest|desert)walk$/.exec(k);
     if (!m) continue;

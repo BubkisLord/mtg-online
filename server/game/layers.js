@@ -220,6 +220,12 @@ function honed(game) {
   if (staticsMemo?.game === game) return (staticsMemo.honed ??= read());
   return read();
 }
+// "protection from each color that's not in your commander's color identity" (Commander's Plate); without a commander, from none
+function outsideIdentity(game, pid) {
+  const mine = [...game.objects.values()].filter((x) => x.isCommander && x.owner === pid);
+  const ids = new Set(mine.flatMap((x) => game.card(x.card)?.identity || []));
+  return mine.length ? [['W', 'white'], ['U', 'blue'], ['B', 'black'], ['R', 'red'], ['G', 'green']].filter(([c]) => !ids.has(c)).map(([, w]) => `protection from ${w}`) : [];
+}
 export function allStatics(game) {
   if (!readingIf && staticsMemo?.game === game) return (staticsMemo.list ??= readStatics(game));
   return readStatics(game);
@@ -310,6 +316,7 @@ function compute(game, o) {
   if (anim) animated(c, anim, keywords);
   const statics = onField ? allStatics(game) : [];
   // Abilities first (grants), so anthems can ask about them.
+  for (const s of statics) if (s.protectOutsideIdentity && matches(game, s.filter, o, s)) for (const k of outsideIdentity(game, s.controller)) keywords.add(k); // Commander's Plate
   for (const s of statics) if (s.grant && matches(game, s.filter || 'creature.you', o, s)) for (const k of [].concat(s.grant)) keywords.add(k);
   // "… and is an Angel in addition to its other types" (Angelic Destiny); "… and is goaded" (an Aura):
   // the goad lasts as long as the static does, by the static's controller.

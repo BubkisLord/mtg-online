@@ -21,6 +21,7 @@ import { runEffect, EFFECTS, regenStops, orHand } from './effects.js';
 import { characteristics, scriptOf, lostAbilities, faceOf, hasKeyword, allStatics, ringBearerOf, withStaticsMemo, devotionTo } from './layers.js';
 import { legalTargets, targetCount, xTargets, oneYard, oneEach, targetName, targetWord, pickTargets, slotTargets, canTarget } from './targets.js';
 import { matches, countOf, handCardFits, withAmounts, manaValueOf } from './targets-filter.js';
+import { triggersAgainFor } from './effects-widen2.js';
 import { putCounters } from './counters.js';
 import { KEYWORDS } from '../cards/keywords.js';
 import { moreTriggers, checkMore, trackTapped } from './triggers-more.js';
@@ -430,6 +431,11 @@ function collectNow(game, ev, memo) {
     // "Whenever an opponent attacks one or more planeswalkers you control" (Mila, Crafty Companion)
     const walkers = new Set(ev.uids.map((u) => game.objects.get(u)?.attackPerm).filter(Boolean).map((u) => game.objects.get(u)).filter((o) => o && /\bPlaneswalker\b/.test(characteristics(game, o).type)).map((o) => o.controller));
     each('opponentAttacksYourPlaneswalkers', (x) => x.controller !== ev.controller && walkers.has(x.controller));
+  }
+  // Mangara, Trouble in Pairs: two or more of an opponent's creatures attack you (`walkers`: or planeswalkers you control)
+  if (ev.type === 'attackers') {
+    const at = ev.uids.map((u) => game.objects.get(u)).filter(Boolean);
+    each('opponentAttacksYouTwo', (x, t) => x.controller !== ev.controller && at.filter((o) => (o.attackPerm ? t.walkers && /\bPlaneswalker\b/.test(characteristics(game, game.objects.get(o.attackPerm) || o).type) && game.objects.get(o.attackPerm)?.controller === x.controller : o.attacking === x.controller)).length >= 2);
   }
   // "Whenever one or more creatures you control and/or creature cards in your graveyard are put into exile"
   // (Kaya, Spirits' Justice): a batch trigger; the cards are marked with this settle round so it can offer them
@@ -1087,6 +1093,12 @@ export function settle(game) {
 }
 function extraTriggers(game, t) {
   const src = t.source && game.objects.get(t.source);
+  // a creature that died triggers as it last was ("When this creature dies" with Roaming Throne)
+  const was = src?.zone === 'battlefield' ? src : t.event?.snap && [t.event.snap.uid, t.event.newUid].includes(t.source) ? t.event.snap : null;
+  return triggersAgain(game, t) + (was && was.controller === t.controller && t.def.on !== 'delayed' ? triggersAgainFor(game, was, t) : 0);
+}
+function triggersAgain(game, t) {
+  const src = t.source && game.objects.get(t.source);
   if (!src || src.zone !== 'battlefield' || src.controller !== t.controller || !t.event) return 0;
   const why = (t.event.type === 'attackers' && t.event.controller === t.controller) || (t.event.type === 'attack' && game.objects.get(t.event.uid)?.controller === t.controller) ? 'attacking'
     : t.event.type === 'dealtDamage' && (game.objects.get(t.event.uid) || game.leftNow?.get(t.event.uid)?.snap)?.controller === t.controller ? 'damaged'
@@ -1127,6 +1139,7 @@ function activatedOf0(game, o) {
   const script = scriptOf(game, o);
   for (const def of script?.activated || []) if (!def.from) out.push(def);
   for (const def of o.copied?.extraActivated || []) out.push(def); // "except it has this ability" (Thespian's Stage)
+  for (const def of o.gainedActivated || []) out.push(def); // Urza's Saga, chapter II
   for (const def of o.temp?.activated || []) out.push(def); // backup
   // granted by a static (Koth's emblem: "Mountains you control have '{T}: This land deals 1 damage to any target.'")
   for (const st of allStatics(game)) if (st.grantActivated && matches(game, st.filter, o, { controller: st.controller, source: st.source })) out.push(st.grantActivated);

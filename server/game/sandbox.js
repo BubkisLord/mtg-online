@@ -416,7 +416,11 @@ export const SANDBOX = {
     let snowSpent = 0, spentFrom = [], colorsSpent = 0, colorsPaid = null, manaSpent = 0, treasureSpent = false, treasureCount = 0, opalSpent = false, attendantSpent = 0, phyLife = 0;
     let reminders = [];
     if (card) {
-      let costStr = rebound ? '{0}' : o.zone === 'exile' && o.playableBy?.cost && !alt && playableFromExile(game, o, p.id) ? o.playableBy.cost : kicked ? kickedCost(alt?.cost ?? f?.cost, kicker, kicked) : alt?.cost ?? null;
+      // "If you cast a spell this way, pay life equal to its mana value rather than pay its mana cost." (Bolas's Citadel)
+      const citadel = o.zone === 'library' && !rebound && !!castFromTopBy(game, p.id, o)?.castFromTop?.lifeForMv, citadelLife = citadel ? manaValueOf(game, o) : 0;
+      if (citadelLife > p.life) throw new GameError(`${name} costs ${citadelLife} life this way (you have ${p.life})`);
+      if (citadel && x) throw new GameError(`${name}: X is 0 when its mana cost isn't paid`);
+      let costStr = rebound || citadel ? '{0}' : o.zone === 'exile' && o.playableBy?.cost && !alt && playableFromExile(game, o, p.id) ? o.playableBy.cost : kicked ? kickedCost(alt?.cost ?? f?.cost, kicker, kicked) : alt?.cost ?? null;
       if (esc?.mana) costStr = `${costStr ?? f?.cost ?? ''}${esc.mana.repeat(esc.times)}`;
       if (flashExtra) costStr = `${costStr ?? f?.cost ?? ''}${flashExtra}`;
       if (script?.additional?.discardOrMana && a.discard == null) costStr = `${costStr ?? f?.cost ?? ''}${script.additional.discardOrMana}`; // "discard a card or pay {5}" (Lightning Axe): the mana, when no card was named
@@ -430,6 +434,7 @@ export const SANDBOX = {
       if (lifeMore > p.life) throw new GameError(`${name} costs ${lifeMore} more life to cast (you have ${p.life})`);
       applyPayment(game, p, payment, o, face);
       if (lifeMore) payLife(game, p, lifeMore);
+      if (citadelLife) payLife(game, p, citadelLife);
       phyLife = payment.life || 0; // life paid for Phyrexian mana (compleated: zones.js)
       // "Flashback—{1}{U}, Pay 3 life" (checked with the alternative cost above)
       if (alt?.life) p.life -= alt.life;
