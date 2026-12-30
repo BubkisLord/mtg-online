@@ -4,7 +4,7 @@
 // A permanent's script says what it borrows from: { borrowActivated: { filter, cage?, onceEach?, chosen? } } or
 // { grantBorrowed: { filter (what gets them), from (cards exiled with this permanent) } }. Cards exiled by a permanent's ability
 // carry `exiledWith` (effects.js exile).
-import { scriptOf, faceOf, characteristics } from './layers.js';
+import { oncePerView, scriptOf, faceOf, characteristics } from './layers.js';
 import { matches } from './targets-filter.js';
 import { KEYWORDS } from '../cards/keywords.js';
 
@@ -32,6 +32,9 @@ function sourcesFor(game, holder, spec) {
 
 const tagged = (game, x, def, spec) => ({ ...def, text: `${def.text || def.cost} (${game.cardName(x)}'s)`, borrowedFrom: x.uid, ...(spec.onceEach && { timesPerTurn: 1 }) });
 
+// the permanents that lend abilities to others: [[object, its grantBorrowed]]
+const lenders = (game) => game.zones.battlefield.map((u) => { const b = game.objects.get(u); return [b, b && scriptOf(game, b)?.grantBorrowed]; }).filter(([, g]) => g);
+
 // what `o` (a permanent) borrows
 export function borrowedActivated(game, o) {
   if (o.zone !== 'battlefield') return [];
@@ -39,10 +42,8 @@ export function borrowedActivated(game, o) {
   const spec = scriptOf(game, o)?.borrowActivated;
   if (spec) for (const x of sourcesFor(game, o, spec)) for (const def of printedActivated(game, x)) out.push(tagged(game, x, def, spec));
   for (const card of o.temp?.borrowCards || []) { const x = { uid: `borrowed-${card}`, card, face: 0, zone: 'exile', owner: o.owner, controller: o.controller }; for (const def of printedActivated(game, x)) out.push(tagged(game, x, def, {})); } // Havengul Lich
-  for (const u of game.zones.battlefield) {
-    const b = game.objects.get(u);
-    const g = b && scriptOf(game, b)?.grantBorrowed;
-    if (!g || !matches(game, g.filter, o, { controller: b.controller, source: b.uid })) continue;
+  for (const [b, g] of oncePerView(game, 'grantBorrowed', () => lenders(game))) {
+    if (!matches(game, g.filter, o, { controller: b.controller, source: b.uid })) continue;
     for (const x of sourcesFor(game, b, { ...g, filter: g.only })) for (const def of printedActivated(game, x)) out.push(tagged(game, x, def, g));
   }
   return out;

@@ -14,7 +14,7 @@
 import { altisaurCap, umbraMystic } from './replacements.js';
 import { noteDamage, noteHurt, during } from './tally.js';
 import { moveObject, zoneList, shuffleLibrary, removeObject, releaseControl } from './zones.js';
-import { afterSpell, castFaces, maxX, costText, parseCost, taxFor, timingProblem } from './mana.js';
+import { afterSpell, castFaces, maxX, altCostsFor, costText, parseCost, taxFor, timingProblem } from './mana.js';
 import { scriptByName } from '../cards/registry.js';
 import { protectedFrom } from './protection.js';
 import { characteristics, hasKeyword, isCreature, ringBearerOf, pacified, allStatics } from './layers.js';
@@ -570,7 +570,7 @@ export function castTargetsFor(game, o, face, pid) {
 
 // For the response window, sent only to this player: the scripted counters in hand or the command
 // zone they can cast right now with a legal target, one per card name (two Counterspells are one
-// choice). [{ uid, face, name, cost, counter, targets: [uid…] }]
+// choice). [{ uid, face, name, cost, alt?, counter, targets: [uid…] }]
 export function responsesFor(game, pid) {
   const p = game.playerById(pid);
   const z = game.zones.byPlayer[pid];
@@ -585,9 +585,12 @@ export function responsesFor(game, pid) {
       const part = targetedPart(scriptFor(game, o, f.face));
       if (!part || !String(part.target).startsWith('spell')) return;
       const targets = legalTargets(game, { ...o, controller: pid }, part, pid);
-      if (!targets.length || timingProblem(game, pid, game.card(o.card), f) || maxX(game, p, o, f.face) < 0) return;
+      if (!targets.length || timingProblem(game, pid, game.card(o.card), f)) return;
+      // without the mana, a way to cast it that can be paid: Force of Will's blue card, Fierce Guardianship with your commander out
+      const alt = maxX(game, p, o, f.face) >= 0 ? null : altCostsFor(game, pid, game.card(o.card), o).find((a) => a.from === 'hand' && o.zone === 'hand' && a.ok && !a.face && maxX(game, p, o, f.face, a.cost) >= 0);
+      if (!alt && maxX(game, p, o, f.face) < 0) return;
       seen.add(key);
-      out.push({ uid, face: f.face, name: f.name, cost: costText(parseCost(f.cost), 0, taxFor(game, o)), counter: part.do.some((e) => 'counter' in e || 'counterUnless' in e), targets });
+      out.push({ uid, face: f.face, name: f.name, ...(alt && { alt: alt.alt, ...(alt.exileFromHand && { exileFromHand: alt.exileFromHand }) }), cost: alt ? (alt.cost === '{0}' ? alt.alt : `${alt.alt} ${alt.cost}`) : costText(parseCost(f.cost), 0, taxFor(game, o)), counter: part.do.some((e) => 'counter' in e || 'counterUnless' in e), targets });
     });
   }
   return out;

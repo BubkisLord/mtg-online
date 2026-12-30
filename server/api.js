@@ -23,11 +23,13 @@ import { approvalFor, reviewOf, submit, review, withdraw, saveSim, forgetApprova
 import { scriptStatus, byHandCards } from './cards/status.js';
 import { paths as scryPaths } from './scryfall/index.js';
 import { DATA_DIR } from './config.js';
-import { clearCookie } from './auth.js';
+import { clearCookie, rateLimiter } from './auth.js';
 import { publicProfile } from './profiles-store.js';
 import { makeOfficialApi } from './official-api.js';
 import zlib from 'node:zlib';
 import { readReplay, replayInfo, replayPart, replayOpen, hasReplay } from './replays.js';
+
+const matUploads = rateLimiter(30, 60000); // playmat pictures: each is redrawn, which takes the server a moment
 
 export function makeApi({ getDb, auth, games, anyoneHere, refreshCards, reloadSets, onReview, onPlaymat, isImporting, ai = null, BUILD, json, readBody, serveFile, HttpError }) {
   let db = getDb();
@@ -321,6 +323,7 @@ return async function api(req, res, url, who, token) {
     }
     if (p === '/api/me/playmat/picture' && req.method === 'PUT') { // a picture of their own: kept, and laid at once
       if (!who.player) throw new HttpError(403, 'Spectators have no playmat');
+      if (!matUploads.allow(who.player.id)) throw new HttpError(429, 'That’s a lot of pictures: wait a minute');
       let id;
       try { id = await saveMatPicture(who.player.id, await readRaw(req, MAX_UPLOAD, HttpError)); } catch (e) { if (e instanceof SetError) throw new HttpError(400, e.message); throw e; }
       const playmat = savePlaymat(who.player.id, id);

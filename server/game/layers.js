@@ -192,6 +192,12 @@ export function lostAbilities(game) {
   if (set.length) for (const u of game.zones.battlefield) { const x = game.objects.get(u); if (/\bLand\b/.test(typeLineOf(game, x)) && set.some((s) => matches(game, s.filter, x, s))) out.add(u); }
   return out;
 }
+// Something read off the whole battlefield: once per read-only pass (while the statics are memoised), else each time
+export function oncePerView(game, key, read) {
+  if (staticsMemo?.game !== game) return read();
+  const kept = (staticsMemo.kept ??= {});
+  return (kept[key] ??= read());
+}
 // while the statics are memoised (a read-only pass), the same set is read once
 function memoLost(game) {
   if (staticsMemo?.game !== game) return null;
