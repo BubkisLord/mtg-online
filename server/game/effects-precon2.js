@@ -3,7 +3,7 @@
 // something, gravestorm, eminence, and the one-off effects of their legends.
 // The hand-written scripts are in cards/scripts-precon2.js.
 import { EFFECTS, who, objOf, searchBlocked } from './effects.js';
-import { moveObject, zoneList, shuffleLibrary, drawCards, becomeCopy } from './zones.js';
+import { moveObject, zoneList, shuffleLibrary, drawCards, becomeCopy, searcherOf, foundMove } from './zones.js';
 import { payLife } from './mana.js';
 import { characteristics, scriptOf } from './layers.js';
 import { staticsOf } from './statics.js';
@@ -445,8 +445,8 @@ export function precon2Effects() { return {
     const me = ctx.controller;
     if (searchBlocked(game, me)) return `${game.playerName(me)} can't search their library`;
     const can = zoneList(game, 'library', me).filter((u) => /\bDragon\b/.test(printed(game, game.objects.get(u))) && !/\b(Instant|Sorcery)\b/.test(printed(game, game.objects.get(u))));
-    if (!ctx.answer) { record(game, { type: 'searchedLibrary', pid: me }); return wait(me, `${ctx.name}: put a Dragon permanent card into your graveyard`, can.map((u) => opt(game, u)), 0, Math.min(1, can.length), { private: true }); }
-    const u = picks(ctx).find((x) => can.includes(x)), obj = u && moveObject(game, game.objects.get(u), 'graveyard', { by: me, quiet: true }).obj, self = game.objects.get(ctx.source);
+    if (!ctx.answer) { record(game, { type: 'searchedLibrary', pid: me }); return wait(searcherOf(game, me), `${ctx.name}: put a Dragon permanent card into your graveyard`, can.map((u) => opt(game, u)), 0, Math.min(1, can.length), { private: true }); }
+    const u = picks(ctx).find((x) => can.includes(x)), obj = u && foundMove(game, me, game.objects.get(u), 'graveyard', { by: me, quiet: true }).obj, self = game.objects.get(ctx.source);
     shuffleLibrary(game, me);
     if (!obj) return `${game.playerName(me)} found nothing`;
     return said([`${game.playerName(me)} put ${game.cardName(obj)} into their graveyard`, self?.zone === 'battlefield' && becomeCopy(game, self, obj, { until: 'eot' }, me)]);

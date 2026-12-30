@@ -31,4 +31,4 @@ Everything planned for custom cards is built. What's left is yours: make a set, 
 
 ## Later
 
-- **More of the most-played Commander cards (M):** the top 500 all run by themselves (30 Dec 2026). 6 of the top 1,000 still need a script by hand: Opposition Agent, Ashaya, Throne of Eldraine, Desperate Ritual (splice), Conduit of Worlds and Innkeeper's Talent. Then the cards ranked 1,001 to 2,000.
+- **More of the most-played Commander cards (M):** the top 1,000 all run by themselves (30 Dec 2026). Next, the cards ranked 1,001 to 2,000: 402 still need work, Torbran, Herd Heirloom, Kardur and Vivi Ornitier first.

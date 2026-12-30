@@ -4,7 +4,7 @@ import { EFFECTS, who, dealDamage } from './effects.js';
 import { moveObject, setController, drawCards, newObject, zoneList, shuffleLibrary } from './zones.js';
 import { characteristics, typeLineOf } from './layers.js';
 import { scriptByName } from '../cards/registry.js';
-import { putCounters } from './counters.js';
+import { putCounters, playerCountersAfter } from './counters.js';
 import { matches, countOf, manaValueOf } from './targets-filter.js';
 import { copyFor, retarget } from './demonstrate.js';
 import { castFaces } from './mana.js';
@@ -600,6 +600,7 @@ export const PW_DUET_EFFECTS = {
   },
   // "Target player gets two poison counters." { addPoison: 2, to }
   addPoison(game, ctx, n, eff) {
+    n = playerCountersAfter(game, ctx.controller, n);
     const out = [];
     for (const t of who(game, ctx, eff.to || 'target')) {
       const p = playerOf(game, t);

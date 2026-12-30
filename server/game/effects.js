@@ -42,7 +42,7 @@ import { widen2Effects } from './effects-widen2.js';
 import { widen3Effects } from './effects-widen3.js';
 import { widen4Effects } from './effects-widen4.js';
 import { playedEffects, unpreventable, redirectTo } from './effects-played.js';
-import { putCounters } from './counters.js';
+import { putCounters, playerCountersAfter } from './counters.js';
 import { precon2Effects, tokenSwap } from './effects-precon2.js';
 import { laneCEffects } from './effects-lanec.js';
 import { laneCEffects2 } from './effects-lanec-2.js';
@@ -311,7 +311,7 @@ export function dealDamage(game, srcObj, t, n, ctx) {
     if (!free && playerShielded(game, p.id, n)) return `${n} damage to ${p.name} is prevented`;
     n = cappedDamage(game, p.id, n);
     if (srcObj && srcObj.zone === 'battlefield' && hasKeyword(game, srcObj, 'infect')) { // infect: poison counters instead of life loss
-      p.poison = (p.poison || 0) + n;
+      p.poison = (p.poison || 0) + playerCountersAfter(game, srcObj.controller, n);
       noteDamage(game, srcObj.controller, p.id, srcObj, n, ctx);
       noteDealt(game, srcObj, n);
       noteHit(game, srcObj, { player: p.id });
@@ -473,7 +473,8 @@ export function runEffect(game, eff, ctx) {
 // ability ceases to exist. Returns false when the script can't run (cast for free with no targets):
 // the stack then leaves it to the table. Returns 'wait' while a choice is open.
 export function resolveScripted(game, o, script, spellName, { ask }) {
-  const parts = script.spell || [];
+  // spliced onto it: those cards' effects after its own (Desperate Ritual)
+  const parts = [...(script.spell || []), ...(o.spliced || []).flatMap((s) => scriptByName(s.name, game.card(s.card))?.spell || [])];
   const part = targetedPart(script);
   if (!o.resolving) {
     if (part && !o.targets?.length && targetCount(part, o.x ?? 0)[0] > 0) {

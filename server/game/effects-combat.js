@@ -1,5 +1,6 @@
 // Effects: damage, life, prevention, fights and combat.
 // Part of the EFFECTS table (game/effects.js, which merges this file in); split out of effects.js on 25 Dec 2026.
+import { playerCountersAfter } from './counters.js';
 import { isCreature, characteristics } from './layers.js';
 import { matches, manaValueOf, countOf } from './targets-filter.js';
 import { lifeGained } from './statics.js';
@@ -154,6 +155,7 @@ export function combatEffects() { return {
     const p = pl(game, ctx.controller);
     n = Math.max(0, Number(n) || 0);
     if (!p || !n) return null;
+    n = playerCountersAfter(game, ctx.controller, n);
     p.counters ||= {};
     p.counters.energy = (p.counters.energy || 0) + n;
     return `${p.name} got ${'{E}'.repeat(Math.min(n, 10))}${n > 10 ? ` (${n})` : ''} (${p.counters.energy} energy)`;

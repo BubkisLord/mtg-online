@@ -25,7 +25,7 @@ import { triggersAgainFor } from './effects-widen2.js';
 import { staticsOf } from './statics.js';
 import { noteCast, lossTimes } from './effects-widen3.js';
 import { widen4Chosen } from './effects-widen4.js';
-import { putCounters } from './counters.js';
+import { putCounters, playerCountersAfter } from './counters.js';
 import { KEYWORDS } from '../cards/keywords.js';
 import { moreTriggers, checkMore, trackTapped } from './triggers-more.js';
 import { scriptByName } from '../cards/registry.js';
@@ -989,7 +989,7 @@ export function choose(game, p, a, { resolveTop, cascade, cast }) {
       return;
     }
     if (act === 'search') {
-      game.emit('byHand', { text: `${searchPut(game, p.id, c.resume.spec, values)} (${source}).` }, { by: p.id });
+      game.emit('byHand', { text: `${searchPut(game, c.resume.owner ?? p.id, c.resume.spec, values)} (${source}).` }, { by: p.id });
       return;
     }
     if (act === 'handPick') {
@@ -1252,6 +1252,11 @@ export function lifeCostOf(game, p, def) {
 
 // Mana for an ability, with discounts (Fervent Champion's equip discount).
 function abilityManaCost(game, o, def, targets) {
+  const cost = printedManaCost(game, o, def, targets), c = def.chosenColorOnly && o.chosenColor;
+  if (c && cost.generic) { cost.pips.push(...parseCost(`{${c}}`.repeat(cost.generic)).pips); cost.generic = 0; } // "Spend only mana of the chosen color to activate this ability." (Throne of Eldraine)
+  return cost;
+}
+function printedManaCost(game, o, def, targets) {
   const cost = parseCost(parseAbilityCost(def.cost).mana);
   // Bruenor, Kíli: the first equip ability its controller activates each turn may cost {0}
   if (def.equip && (freeEquip(game, o.controller) || equipFree(game, o.controller))) return parseCost(''); // equipFree: Puresteel Paladin (abilities.js)
@@ -1450,7 +1455,7 @@ export function activate(game, p, a) {
   if (/\bArtifact\b/.test(characteristics(game, o).type)) p.artifactAbilityTurn = game.turn?.number;
   if (ab.def.equip) p.equipTurn = game.turn?.number; // only the first equip each turn can be free
   if (ab.def.loyalty != null) { // the loyalty cost: put on or remove loyalty counters
-    o.counters.loyalty = Math.max(0, (o.counters.loyalty || 0) + ab.def.loyalty - lx);
+    o.counters.loyalty = Math.max(0, (o.counters.loyalty || 0) + (ab.def.loyalty > 0 ? playerCountersAfter(game, p.id, ab.def.loyalty) : ab.def.loyalty) - lx);
     o.loyaltySet = true;
     o.loyaltyUses = o.loyaltyTurn === game.turn?.number ? (o.loyaltyUses || 0) + 1 : 1;
     o.loyaltyTurn = game.turn?.number;

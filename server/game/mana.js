@@ -212,6 +212,7 @@ export function spendOk(only, spell, chosenType = null) {
   if (!spell) return !!only.abilities; // abilities: "or to activate an ability" (Sage of the Unknowable)
   const has = (w) => new RegExp(`\\b${w}\\b`).test(spell.type) || (spell.changeling && /\bCreature\b/.test(spell.type) && !/^(Creature|Artifact|Enchantment|Instant|Sorcery|Planeswalker|Legendary|Land)$/.test(w));
   if (only.colorless && !spell.colorless) return false;
+  if (only.mono && !(spell.colors?.length === 1 && spell.colors[0] === only.mono)) return false; // "monocolored spells of that color"
   if (only.chosen && !(chosenType && has(chosenType))) return false;
   return only.alts.some((ws) => ws.every(has));
 }
@@ -226,7 +227,7 @@ export function sourcesFor(game, sources, spell) {
   });
 }
 // What a spell is, for restricted mana: its face's type line and whether it has changeling.
-export const spellOf = (game, o, face = 0) => { const f = castFaces(game.card(o.card))[face]; return { type: f?.type || '', hasForetell: (f?.keywords || game.card(o.card)?.keywords || []).some((k) => /^foretell$/i.test(k)), colorless: !(f?.colors || game.card(o.card)?.colors || []).length, changeling: (f?.keywords || game.card(o.card)?.keywords || []).some((k) => /^changeling$/i.test(k)) || everyTypeFor(game, o) }; }; // Maskwood Nexus
+export const spellOf = (game, o, face = 0) => { const f = castFaces(game.card(o.card))[face]; return { type: f?.type || '', hasForetell: (f?.keywords || game.card(o.card)?.keywords || []).some((k) => /^foretell$/i.test(k)), colors: f?.colors || game.card(o.card)?.colors || [], colorless: !(f?.colors || game.card(o.card)?.colors || []).length, changeling: (f?.keywords || game.card(o.card)?.keywords || []).some((k) => /^changeling$/i.test(k)) || everyTypeFor(game, o) }; }; // Maskwood Nexus
 
 const NUMS = { two: 2, three: 3, four: 4, five: 5 };
 // Every way to make n mana in any combination of colours (unordered): [['W','W'], ['W','U'], …]
@@ -291,6 +292,7 @@ export function parseManaAbilities(text) {
     else if (/^X mana of any one colou?r, where X is the greatest toughness among other creatures you control$/.test(what)) choices = { greatestTough: true }; // Arbor Adherent
     // "Add {G} or one mana of the chosen color." (Thriving lands, Valgavoth's Lair): worked out on the battlefield
     else if (/^(?:((?:\{[WUBRG]\})) or )?one mana of the chosen colou?r$/i.test(what)) choices = { chosen: syms };
+    else if ((m2 = /^(two|three|four|five) mana of the chosen colou?r$/i.exec(what))) choices = { chosenN: NUMS[m2[1].toLowerCase()] }; // Throne of Eldraine
     // worked out on the battlefield (manaAbilitiesOf): the commander's colours, an opponent's lands'
     else if (/^one mana of any colou?r in your commanders?'s? colou?r identity$/i.test(what)) choices = 'identity';
     else if (/^one mana of any colou?r that a land an opponent controls could produce$/i.test(what)) choices = 'opponentLands';
@@ -348,7 +350,10 @@ export function manaAbilitiesOf(game, o) {
   const face = card?.faces?.[o.face || 0];
   const as = o.zone === 'battlefield' && copyOf(o) ? faceOf(game, o) : null; // a copy taps as what it copies (Thespian's Stage)
   const text = as ? as.text : o.token ? o.token.text : (o.face && face ? face.text : card?.text ?? face?.text);
-  const type = as ? as.type : o.token ? o.token.types : (o.face && face ? face.type : card?.type ?? face?.type) || '';
+  const type0 = as ? as.type : o.token ? o.token.types : (o.face && face ? face.type : card?.type ?? face?.type) || '';
+  // "Nontoken creatures you control are Forest lands in addition to their other types." (Ashaya)
+  const alsoLand = o.zone === 'battlefield' ? allStatics(game).filter((s) => s.addType === 'Land' && BASIC[s.addSubtype] && !/\bLand\b/.test(type0) && matches(game, s.filter, o, s)) : [];
+  const type = alsoLand.length ? `${type0} Land ${alsoLand.map((s) => s.addSubtype).join(' ')}` : type0;
   // Powerstone, Vibranium: {C} that only casts artifact spells
   if (scriptOf(game, o)?.manaOnlyArtifact) return [{ choices: [['C']], extra: '', only: { alts: [['Artifact']], chosen: false }, type }];
   // Gemstone Caverns: "{T}: Add {C}. If this land has a luck counter on it, instead add one mana of any color."
@@ -366,6 +371,7 @@ export function manaAbilitiesOf(game, o) {
     const colors = Object.entries(BASIC).filter(([t]) => new RegExp(`\\b${t}\\b`).test(line)).map(([, c]) => c);
     if (colors.length && /\bLand\b/.test(type)) abilities.push({ choices: colors.map((c) => [c]), extra: '' });
   }
+  else if (alsoLand.length && !abilities.some((a) => !Array.isArray(a.choices) || a.choices.some((c) => c.length > 1))) abilities.push({ choices: alsoLand.map((s) => [BASIC[s.addSubtype]]), extra: '' }); // one that taps for more keeps that
   if (o.sagaMana && !lost) abilities.push({ choices: [['C']], extra: '' }); // Urza's Saga, chapter I
   // Granted by a static ("Each creature you control with a counter on it has '{T}: Add {G}.'").
   if (o.zone === 'battlefield') {
@@ -398,6 +404,7 @@ export function manaAbilitiesOf(game, o) {
       a = { ...a, extra: '' };
     }
     if (choices?.perCounter) { const n = o.counters?.[choices.perCounter] || 0; choices = n ? [Array(n).fill(choices.sym)] : []; }
+    if (choices?.chosenN) choices = o.chosenColor ? [Array(choices.chosenN).fill(o.chosenColor)] : [];
     if (choices?.chosen) choices = [...new Set([...choices.chosen, ...(o.chosenColor ? [o.chosenColor] : [])])].map((c) => [c]);
     if (choices === 'identity') {
       const ids = new Set();
@@ -433,7 +440,7 @@ export function manaAbilitiesOf(game, o) {
       const cx = allStatics(game).filter((st) => st.colorlessExtra && st.controller === o.controller).length;
       if (cx) choices = choices.map((ch) => (ch.includes('C') ? [...ch, ...Array(cx).fill('C')] : ch));
     }
-    const only = a.only || spendOnly(a.extra);
+    const only = a.only || (/^Spend this mana only to cast monocolored spells of that colou?r\.$/.test(a.extra || '') ? { alts: [[]], chosen: false, mono: o.chosenColor } : spendOnly(a.extra));
     return { ...a, choices, type, ...(only && { only, extra: '' }) };
   }).filter((a) => {
     if (!a.choices.length) return false;
@@ -903,6 +910,17 @@ export function maxX(game, p, o, face = 0, costStr = null, help = null) {
 // The creature cards in a player's graveyard ("As an additional cost to cast this spell, exile a creature card from your graveyard").
 export const creatureCardsIn = (game, pid, except) => (game.zones.byPlayer[pid]?.graveyard || []).filter((u) => u !== except && /\bCreature\b/.test(game.card(game.objects.get(u)?.card)?.type || ''));
 
+// "Splice onto Arcane {1}{R}" (Desperate Ritual): the other cards in hand that can be spliced onto this spell. Only untargeted ones, onto a
+// spell that runs by itself. -> [{ uid, name, cost }]
+export function spliceCards(game, pid, o, face = 0) {
+  const f = castFaces(game.card(o.card))[face];
+  if (!/\bArcane\b/.test(f?.type || '') || !scriptByName(f.name, game.card(o.card))?.spell) return [];
+  return (game.zones.byPlayer[pid]?.hand || []).filter((u) => u !== o.uid).flatMap((u) => {
+    const card = game.card(game.objects.get(u).card), sp = scriptByName(card?.name, card);
+    return sp?.splice && sp.spell?.every((x) => !x.target) ? [{ uid: u, name: card.name, cost: sp.splice }] : [];
+  });
+}
+
 // Kicker: an optional additional cost ("Kicker {4}", "Multikicker {2}": any number of times) -> { cost, multi } | null.
 // "Each Sliver spell you cast has replicate. The replicate cost is equal to its mana cost." (Hatchery Sliver): a static's grantReplicate,
 // for a spell with no kicker of its own
@@ -1067,7 +1085,8 @@ export function castableFor(game, pid) {
       const kHelp = av.waterbend?.may ? waterbenders(game, pid) : null; // "you may waterbend {6}": what could help pay it
       if (k?.tapType && !game.zones.battlefield.some((u) => { const x = game.objects.get(u); return x.controller === pid && !x.tapped && new RegExp(`\\b${k.tapType}\\b`).test(characteristics(game, x).type); })) { /* no untapped Vampire to tap: no kicker */ } else
       if (k && mx >= 0) { let n = 0; while (n < (k.multi ? 9 : 1) && maxX(game, p, o, f.face, kickedCost(f.cost, k, n + 1), kHelp && { ...helpFrom(game, kHelp, [], game.card(o.card)), tapped: kHelp }) >= 0) n++; kick = { ...(kHelp?.length && { help: kHelp }), cost: k.cost, multi: k.multi, max: n, ...(k.word && { word: k.word }), ...(k.buyback && { buyback: true }) }; }
-      return { face: f.face, name: f.name, cost: costText(reduced(game, o, parseCost(withWater(game, o, f.cost)), f.face), 0, taxFor(game, o)), ok: mx >= 0 || alts.some((a) => a.ok) || !!help?.ok, now: !late, late, ...(scriptOf(game, o)?.additional?.xLife && mx >= 0 ? { maxX: Math.max(0, p.life), hasX: true, xLife: true } : { maxX: Math.max(0, scriptOf(game, o)?.additional?.xYard ? Math.min(mx, zoneList(game, 'graveyard', p.id).length) : mx), hasX: parseCost(withWater(game, o, f.cost)).x > 0 }), permanent: isPermanentType(f.type), ...(alts.length && { alts, normal: mx >= 0 }), ...(kick && { kicker: kick }), ...(help && { help }), ...(mx < 0 && !alts.some((a) => a.ok) && help?.ok && { needsHelp: true }) };
+      const splice = mx >= 0 ? spliceCards(game, pid, o, f.face).filter((x) => maxX(game, p, o, f.face, `${f.cost || ''}${x.cost}`) >= 0) : [];
+      return { face: f.face, name: f.name, cost: costText(reduced(game, o, parseCost(withWater(game, o, f.cost)), f.face), 0, taxFor(game, o)), ...(splice.length && { splice }), ok: mx >= 0 || alts.some((a) => a.ok) || !!help?.ok, now: !late, late, ...(scriptOf(game, o)?.additional?.xLife && mx >= 0 ? { maxX: Math.max(0, p.life), hasX: true, xLife: true } : { maxX: Math.max(0, scriptOf(game, o)?.additional?.xYard ? Math.min(mx, zoneList(game, 'graveyard', p.id).length) : mx), hasX: parseCost(withWater(game, o, f.cost)).x > 0 }), permanent: isPermanentType(f.type), ...(alts.length && { alts, normal: mx >= 0 }), ...(kick && { kicker: kick }), ...(help && { help }), ...(mx < 0 && !alts.some((a) => a.ok) && help?.ok && { needsHelp: true }) };
     });
   }
   // Cards exiled that I may play this turn (or until the end of my next turn) (Junk tokens, impulse draw): cast from exile.
@@ -1159,6 +1178,13 @@ export function castableFor(game, pid) {
       });
       continue;
     }
+    if (yardCastNow(game, o, pid) && o.playableBy.paid) { // "you may cast that card" (Conduit of Worlds; Jace, Telepath Unbound)
+      const list = castFaces(card).filter((f) => !isLandType(f.type)).map((f) => {
+        const mx = maxX(game, p, o, f.face), late = timingProblem(game, pid, card, f);
+        return { face: f.face, name: f.name, cost: costText(reduced(game, o, parseCost(f.cost), f.face), 0, 0), ok: mx >= 0, now: !late, late, maxX: Math.max(0, mx), hasX: parseCost(f.cost).x > 0, permanent: isPermanentType(f.type), from: 'graveyard', via: 'permission' };
+      });
+      if (list.length) { out[uid] = list; continue; }
+    }
     const fb = altCostsFor(game, pid, card, o).filter((a) => a.from === 'graveyard');
     if (!fb.length) continue;
     const fi = fb[0].face || 0; // aftermath: the second half
@@ -1183,6 +1209,8 @@ export function restrictedFits(game, o, face, only) {
   // '!Creature': "spend this mana only to cast a noncreature spell" (Narset of the Ancient Way)
   const has = (w) => new RegExp(`\\b${w}\\b`, 'i').test(type);
   // '%foretell': "Spend this mana only to foretell cards or cast spells that have foretell" (Niko Defies Destiny)
+  const mono = only.find((w) => w.startsWith('%mono')); // '%monoR': "only to cast monocolored spells of that color" (Throne of Eldraine)
+  if (mono) { const cs = (card?.faces?.length > 1 ? card.faces[face || 0]?.colors : null) || card?.colors || []; return cs.length === 1 && cs[0] === mono.at(-1); }
   if (only.includes('%foretell')) return (card?.keywords || []).some((k) => /^foretell$/i.test(k));
   const pos = only.filter((w) => !/^[!@%]/.test(w)), neg = only.filter((w) => w.startsWith('!'));
   return (!pos.length || pos.some(has)) && neg.every((w) => !has(w.slice(1)));
@@ -1271,6 +1299,8 @@ export function castFromTopBy(game, pid, o) {
   }) || null;
 }
 
+// A card in a graveyard an effect lets this player cast this turn; `first`: only as their first spell of the turn (Conduit of Worlds)
+export const yardCastNow = (game, o, pid) => { const pb = o.zone === 'graveyard' && o.playableBy; return !!pb && !!pb.fromGraveyard && pb.pid === pid && pb.turn === game.turn?.number && !(pb.first && game.turn.spellsCast?.[pid] > 0); };
 export function playableFromExile(game, o, pid) {
   const pb = o?.playableBy;
   if (pb?.shared) return sharedOpen(game, pb, pid); // Share the Spoils (effects-precon2.js)

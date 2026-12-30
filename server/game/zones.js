@@ -4,7 +4,7 @@ import { noteDrawn, noteDamage, noteGone, noteBack } from './tally.js';
 import { rollXDice } from './effects-lanec.js';
 import { opponentsEnterTapped } from './abilities.js';
 import { revealsTop, seesTop } from './statics.js';
-import { putCounters } from './counters.js';
+import { putCounters, countersAfterReplacements } from './counters.js';
 
 import { isCreature, characteristics, scriptOf, allStatics, copyOf, typeLineOf } from './layers.js';
 import { matches, manaValueOf, countOf } from './targets-filter.js';
@@ -190,7 +190,7 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
       // a planeswalker enters with its printed loyalty
       const card = game.card(obj.card);
       const printed = card?.faces?.[obj.face || 0] ?? card; // the face it enters as (a battle's loyalty and defence are on its face)
-      if (/\bPlaneswalker\b/.test(printed?.type || '') && /^\d+$/.test(String(printed.loyalty ?? ''))) { obj.counters.loyalty = Math.max(0, Number(printed.loyalty) - (from === 'stack' && old.compleatedLife ? (old.compleatedLife === true ? 2 : old.compleatedLife) : 0)); obj.loyaltySet = true; } // compleated: two fewer if life was paid (sandbox.js)
+      if (/\bPlaneswalker\b/.test(printed?.type || '') && /^\d+$/.test(String(printed.loyalty ?? ''))) { obj.counters.loyalty = countersAfterReplacements(game, obj, 'loyalty', Math.max(0, Number(printed.loyalty) - (from === 'stack' && old.compleatedLife ? (old.compleatedLife === true ? 2 : old.compleatedLife) : 0))); obj.loyaltySet = true; } // compleated: two fewer if life was paid (sandbox.js)
       if (obj.token?.loyalty != null && /\bPlaneswalker\b/.test(printed?.type || '')) { obj.counters.loyalty = obj.token.loyalty; obj.loyaltySet = true; } // a copy that enters with loyalty X (casualty, Ob Nixilis)
       // a battle enters with its printed defence, protected by an opponent its controller chooses
       // (rule 310.11a; `enter.protector`, picked as it's cast), else the next one in turn order
@@ -634,6 +634,20 @@ export const searchWords = (spec) => {
 };
 // The cards found go where the search says (to: 'hand', 'battlefield', 'top' of the library after the
 // shuffle, or a list: the first onto the battlefield, the next into the hand); then the library is shuffled.
+// "You control your opponents while they're searching their libraries." (Opposition Agent): the newest one an opponent of `pid` controls
+export const searchAgent = (game, pid) => allStatics(game).filter((s) => s.controlsSearches && s.controller !== pid).at(-1) || null;
+export const searcherOf = (game, pid) => searchAgent(game, pid)?.controller ?? pid; // who makes the choices of pid's search
+// A card `pid` found in their own library goes where the search says, or into exile for the Agent's controller to play. { obj, taken }
+export function foundMove(game, pid, o, to, opts = {}) {
+  const agent = o.zone === 'library' && o.owner === pid ? searchAgent(game, pid) : null;
+  if (!agent) return moveObject(game, o, to, opts);
+  const { obj } = moveObject(game, o, 'exile', { by: null, quiet: true });
+  if (obj) {
+    Object.assign(obj, { exiledWith: agent.source, playableBy: { pid: agent.controller, turn: game.turn?.number, whileExiled: true, anyMana: true } });
+    game.emit('exile', { uid: obj.uid, text: `${game.playerName(pid)} exiled ${game.cardName(obj)}: ${game.playerName(agent.controller)} may play it (${game.cardName(game.objects.get(agent.source))}).` }, { by: null, manual: false });
+  }
+  return { obj: null, old: o, taken: obj };
+}
 export function searchPut(game, pid, spec, answer) {
   const p = game.playerById(pid);
   const n = spec.n ?? 1;
@@ -651,7 +665,9 @@ export function searchPut(game, pid, spec, answer) {
   const found = [];
   const top = [];
   game.lastFound = [];
+  const agent = searchAgent(game, pid);
   picks.forEach((o, i) => {
+    if (agent) { foundMove(game, pid, o); found.push(`${game.cardName(o)} into exile`); return; }
     const to = Array.isArray(spec.to) ? spec.to[Math.min(i, spec.to.length - 1)] : spec.to || 'hand';
     if (to === 'top') { top.push(o); return; }
     const { obj } = moveObject(game, o, to, { by: null, quiet: true, controller: pid });

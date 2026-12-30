@@ -170,6 +170,12 @@ export async function castCard(ctx, uid, { to = 'stack', manual = false, anyway 
       }
     }
   }
+  // Splice onto Arcane: other cards in hand whose effects are added for their splice cost
+  if (chosen?.splice?.length && action.to === 'stack') {
+    const c = await ui.pickOnTable(`Splice onto ${chosen.name}? Click cards in your hand to add their effects (${[...new Set(chosen.splice.map((s) => `${s.name}: +${s.cost}`))].join(', ')})`, chosen.splice.map((s) => ({ value: s.uid, label: s.name })), { min: 0, max: chosen.splice.length, okLabel: 'Continue' });
+    if (!c) return;
+    if (c.length) action.splice = c;
+  }
   // A modal spell: choose its mode(s) first; the targets are then the chosen mode's.
   if (chosen?.modes && action.to === 'stack') {
     let n = chosen.choose || 1, least = chosen.chooseMin ?? n;
@@ -341,7 +347,7 @@ export async function castCard(ctx, uid, { to = 'stack', manual = false, anyway 
   const pitch = action.alt && chosen?.alts?.find((a) => a.alt === action.alt)?.exileFromHand;
   if (pitch) { action.exileHand = await pickPitch(ctx, name, pitch, uid); if (!action.exileHand) return; }
   const altCost = action.alt && chosen?.alts?.find((a) => a.alt === action.alt)?.cost;
-  const pay = await pickPayment(ctx, name, chosen && (altCost || `${chosen.cost || ''}${chosen.kicker?.word === 'Gift' ? '' : (chosen.kicker?.cost || '').repeat(Number(action.kicked) || 0)}${(action.modes || []).map((i) => chosen.modes[i].cost || '').join('')}${action.payLife === false ? chosen.lifeOrMana?.mana || '' : ''}`), { manual });
+  const pay = await pickPayment(ctx, name, chosen && (altCost || `${chosen.cost || ''}${chosen.kicker?.word === 'Gift' ? '' : (chosen.kicker?.cost || '').repeat(Number(action.kicked) || 0)}${(action.modes || []).map((i) => chosen.modes[i].cost || '').join('')}${action.payLife === false ? chosen.lifeOrMana?.mana || '' : ''}`) + (action.splice || []).map((u) => chosen.splice.find((s) => s.uid === u).cost).join(''), { manual });
   if (pay === null) return;
   if (pay) action.pay = pay;
   ctx.send(action);

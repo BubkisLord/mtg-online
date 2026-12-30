@@ -1,7 +1,7 @@
 // Planeswalker effects added by Duet, batches 22 to 29.
 // Merged into EFFECTS at the bottom of effects.js, like effects-pw-duet.js (split out of it on 25 Dec 2026).
 import { who, EFFECTS, dealDamage } from './effects.js';
-import { moveObject, drawCards, zoneList, setController, shuffleLibrary } from './zones.js';
+import { moveObject, drawCards, zoneList, setController, shuffleLibrary, searcherOf, foundMove } from './zones.js';
 import { characteristics } from './layers.js';
 import { putCounters } from './counters.js';
 import { matches, manaValueOf } from './targets-filter.js';
@@ -215,11 +215,11 @@ export function pwDuetEffects4() { return {
     const p = playerOf(game, pid);
     if (!p) return null;
     const lib = zoneList(game, 'library', p.id).filter((u) => game.cardName(game.objects.get(u)) === name);
-    if (!ctx.answer) return { wait: { pid: p.id, kind: 'resolve', prompt: `${ctx.name}: search your library for ${name}?`, options: [...(lib.length ? [{ value: lib[0], label: `Put ${name} into your hand`, card: game.objects.get(lib[0]).card }] : []), { value: 'no', label: lib.length ? "Don't" : `No ${name} in your library: shuffle` }], min: 1, max: 1 } };
+    if (!ctx.answer) return { wait: { pid: searcherOf(game, p.id), kind: 'resolve', prompt: `${ctx.name}: search your library for ${name}?`, options: [...(lib.length ? [{ value: lib[0], label: `Put ${name} into your hand`, card: game.objects.get(lib[0]).card }] : []), { value: 'no', label: lib.length ? "Don't" : `No ${name} in your library: shuffle` }], min: 1, max: 1 } };
     const u = [].concat(ctx.answer).find((v) => lib.includes(v));
-    if (u) moveObject(game, game.objects.get(u), 'hand', { by: p.id, quiet: true });
+    const taken = u && foundMove(game, p.id, game.objects.get(u), 'hand', { by: p.id, quiet: true }).taken;
     shuffleLibrary(game, p.id);
-    return u ? `${p.name} revealed ${name} and put it into their hand` : `${p.name} didn't take ${name}`;
+    return taken ? `${p.name} found ${name}, and it was exiled` : u ? `${p.name} revealed ${name} and put it into their hand` : `${p.name} didn't take ${name}`;
   },
 
 
@@ -241,14 +241,13 @@ export function pwDuetEffects4() { return {
     const p = playerOf(game, ctx.controller);
     if (!p) return null;
     const lib = zoneList(game, 'library', p.id).filter((u) => { const c = game.card(game.objects.get(u).card); return c && !/\bLand\b/.test(c.type || '') && !(c.colors || []).length; });
-    if (ctx.answer == null && lib.length) return { wait: { pid: p.id, kind: 'resolve', private: true, prompt: `${ctx.name}: exile any number of colorless nonland cards to cast free this turn`, options: lib.map((u) => ({ value: u, label: game.cardName(game.objects.get(u)), card: game.objects.get(u).card })), min: 0, max: lib.length } };
+    if (ctx.answer == null && lib.length) return { wait: { pid: searcherOf(game, p.id), kind: 'resolve', private: true, prompt: `${ctx.name}: exile any number of colorless nonland cards to cast free this turn`, options: lib.map((u) => ({ value: u, label: game.cardName(game.objects.get(u)), card: game.objects.get(u).card })), min: 0, max: lib.length } };
     const picked = [].concat(ctx.answer ?? []).filter((u) => lib.includes(u));
     const names = [];
     for (const u of picked) {
       const o = game.objects.get(u);
-      names.push(game.cardName(o));
-      const { obj } = moveObject(game, o, 'exile', { by: null, quiet: true });
-      if (obj) obj.playableBy = { pid: p.id, turn: game.turn?.number, free: true, castOnly: true };
+      const { obj } = foundMove(game, p.id, o, 'exile', { by: null, quiet: true });
+      if (obj) { names.push(game.cardName(o)); obj.playableBy = { pid: p.id, turn: game.turn?.number, free: true, castOnly: true }; }
     }
     shuffleLibrary(game, p.id);
     return names.length ? `${p.name} exiled ${names.join(', ')} and may cast them free this turn` : `${p.name} exiled nothing`;

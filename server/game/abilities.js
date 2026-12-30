@@ -129,6 +129,7 @@ export function castBlocked(game, pid) {
   // "Each player can't cast more than one spell each turn." (Arcane Laboratory, Eidolon of Rhetoric): { spellsPerTurn: 1 }
   const most = allStatics(game).reduce((n, s) => (s.spellsPerTurn ? Math.min(n, s.spellsPerTurn) : n), Infinity);
   if ((t.spellsCast?.[pid] || 0) >= most) return `no more than ${most === 1 ? 'one spell' : `${most} spells`} each turn`;
+  if (t.castOnlyOne?.[pid]) return `on a later turn (${t.castOnlyOne[pid]})`;
   if (game.playerById(pid)?.silencedTurn === t.number) return 'on a later turn (Silence)';
   if (game.playerById(pid)?.noCastYet) return 'on your next turn or later'; // Innocuous Researcher
   if (t.active === pid) return null;

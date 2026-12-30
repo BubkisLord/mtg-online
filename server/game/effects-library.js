@@ -1,7 +1,7 @@
 // Effects: drawing, discarding, milling, searching and looking at libraries and hands, and casting from them.
 // Part of the EFFECTS table (game/effects.js, which merges this file in); split out of effects.js on 25 Dec 2026.
 import { handOnly } from './effects-widen3.js';
-import { zoneList, moveObject, drawCards, searchOptions, searchWords, searchPut, shuffleLibrary, millCards } from './zones.js';
+import { zoneList, moveObject, drawCards, searchOptions, searchWords, searchPut, shuffleLibrary, millCards, searcherOf, foundMove } from './zones.js';
 import { castFaces } from './mana.js';
 import { characteristics } from './layers.js';
 import { targetCount, legalTargets, targetName } from './targets.js';
@@ -288,7 +288,8 @@ export function libraryEffects() { return {
       record(game, { type: 'searchedLibrary', pid: p.id }); // "Whenever an opponent searches their library"
       const options = searchOptions(game, p.id, spec);
       const where = Array.isArray(spec.to) ? ` (the first onto the battlefield${spec.tapped ? ' tapped' : ''}, the next into your hand)` : '';
-      return { wait: { pid: p.id, kind: 'resolve', private: true, prompt: `Search your library for ${searchWords(spec)}${where}`, options, min: 0, max: Math.min(n, options.length) } };
+      const by = searcherOf(game, p.id);
+      return { wait: { pid: by, kind: 'resolve', private: true, prompt: by === p.id ? `Search your library for ${searchWords(spec)}${where}` : `You control ${p.name}'s search for ${searchWords(spec)}: what they find is exiled, and you may play it`, options, min: 0, max: Math.min(n, options.length) } };
     }
     return searchPut(game, p.id, spec, ctx.answer);
   },
@@ -708,7 +709,7 @@ export function libraryEffects() { return {
     if (ctx.answer && st.i < pids.length) {
       const pid = pids[st.i];
       const u = ctx.answer.find((x) => opts(pid).includes(x));
-      if (u) { const { obj } = moveObject(game, game.objects.get(u), 'exile', { by: null, quiet: true }); if (obj) { obj.playableBy = { pid: ctx.controller, turn: game.turn?.number, free: true, castOnly: true }; st.said.push(game.cardName(obj)); } }
+      if (u) { const o = game.objects.get(u), { obj } = pid === ctx.controller ? foundMove(game, pid, o, 'exile', { by: null, quiet: true }) : moveObject(game, o, 'exile', { by: null, quiet: true }); if (obj) { obj.playableBy = { pid: ctx.controller, turn: game.turn?.number, free: true, castOnly: true }; st.said.push(game.cardName(obj)); } }
       shuffleLibrary(game, pid);
       st.i++;
     }
@@ -716,7 +717,7 @@ export function libraryEffects() { return {
       const pid = pids[st.i];
       const o = opts(pid);
       if (!o.length) { shuffleLibrary(game, pid); continue; }
-      return { wait: { pid: ctx.controller, kind: 'resolve', private: true, prompt: `${ctx.name}: search ${game.playerName(pid)}'s library for a nonland card to exile`, options: o.map((u) => ({ value: u, label: game.cardName(game.objects.get(u)), card: game.objects.get(u).card })), min: 0, max: 1 } };
+      return { wait: { pid: searcherOf(game, ctx.controller), kind: 'resolve', private: true, prompt: `${ctx.name}: search ${game.playerName(pid)}'s library for a nonland card to exile`, options: o.map((u) => ({ value: u, label: game.cardName(game.objects.get(u)), card: game.objects.get(u).card })), min: 0, max: 1 } };
     }
     delete r.jace8;
     return st.said.length ? `exiled ${st.said.join(', ')}; ${game.playerName(ctx.controller)} may cast them free this turn` : 'nothing exiled';

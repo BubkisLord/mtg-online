@@ -324,6 +324,7 @@ function compute(game, o) {
   // "… and is an Angel in addition to its other types" (Angelic Destiny); "… and is goaded" (an Aura):
   // the goad lasts as long as the static does, by the static's controller.
   for (const s of statics) {
+    if (s.addType && !new RegExp(`\\b${s.addType}\\b`).test(c.type) && matches(game, s.filter, o, s)) c.type = c.type.replace(/\s*—|$/, (x) => ` ${s.addType}${x}`); // "are Forest lands in addition to their other types" (Ashaya)
     const sub = s.addSubtype === 'chosen' ? game.objects.get(s.source)?.chosenType : s.addSubtype; // Rukarumel: "are the chosen type in addition"
     if (sub && matches(game, s.filter, o, s) && !new RegExp(`\\b${sub}\\b`).test(c.type)) c.type = c.type.includes('—') ? `${c.type} ${sub}` : `${c.type} — ${sub}`;
     if (s.goad && matches(game, s.filter, o, s)) (c.goaders ||= []).push(s.controller);
@@ -415,13 +416,24 @@ function yourTurnAnimate(game, o) {
   for (const st of allStatics(game)) if (st.animateOthers && st.controller === o.controller && matches(game, st.filter, o, { controller: st.controller, source: st.source })) return st.animateOthers;
   return null;
 }
+// Does a permanent's card (or the one it copies) have a static of this kind? Remembered per card: it is asked of every permanent, very often.
+const kinds = new WeakMap();
+export function hasStatic(game, x, key) {
+  const says = (card) => {
+    if (!card) return false;
+    let k = kinds.get(card);
+    if (!k) kinds.set(card, k = new Set((card.faces?.length > 1 ? [card.name, ...card.faces.map((f) => f.name)] : [card.name]).flatMap((n) => scriptByName(n, card)?.static || []).flatMap((st) => Object.keys(st))));
+    return k.has(key);
+  };
+  return says(game.card(x.card)) || (!!x.copied && says(game.card(x.copied.card)));
+}
 // (read straight from the cards, as landSetters does: asking allStatics for every land made big games crawl)
 const landAnimators = (game) => {
   const read = () => {
     const out = [];
     for (const u of game.zones?.battlefield || []) {
       const x = game.objects.get(u);
-      for (const st of (x && !x.faceDown && !x.token && baseScript(game, x)?.static) || []) if (st.animateLands) out.push({ ...st, source: u, controller: x.controller });
+      if (x && !x.faceDown && !x.token && hasStatic(game, x, 'animateLands')) for (const st of baseScript(game, x)?.static || []) if (st.animateLands) out.push({ ...st, source: u, controller: x.controller });
     }
     return out;
   };

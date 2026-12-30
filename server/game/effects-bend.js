@@ -1,12 +1,12 @@
 // Bending (Avatar: The Last Airbender) and the effects the cards around it need (23 Dec 2026): the reader for their words is
 // cards/drafter-bend.js, the hand-written ones are in cards/scripts-avatar.js.
 import { EFFECTS, who, objOf, dealDamage } from './effects.js';
-import { moveObject, zoneList, shuffleLibrary, drawCards, searchOptions, millCards } from './zones.js';
+import { moveObject, zoneList, shuffleLibrary, drawCards, searchOptions, millCards, searcherOf, searchAgent, foundMove } from './zones.js';
 import { parseCost, manaSources, sourcesFor, poolFor, applyPayment, solve, waterbenders, waterHelp } from './mana.js';
 import { characteristics, isCreature } from './layers.js';
 import { checkIf, record } from './triggers.js';
 import { matches, manaValueOf, handCardFits } from './targets-filter.js';
-import { putCounters } from './counters.js';
+import { putCounters, playerCountersAfter } from './counters.js';
 
 const picks = (ctx) => [...new Set([].concat(ctx.answer ?? []))];
 const opt = (game, u) => ({ value: u, label: game.cardName(game.objects.get(u)), card: game.objects.get(u).card });
@@ -114,6 +114,7 @@ export const BEND_EFFECTS = {
   playerCounters(game, ctx, { kind, n = 1 }) {
     const p = game.playerById(ctx.controller);
     if (!p || !(n > 0)) return null;
+    n = playerCountersAfter(game, ctx.controller, n);
     (p.counters ||= {})[kind] = (p.counters[kind] || 0) + n;
     return `${p.name} got ${n === 1 ? `an ${kind} counter` : `${n} ${kind} counters`} (${p.counters[kind]})`;
   },
@@ -254,11 +255,12 @@ export const BEND_EFFECTS = {
     const me = ctx.controller, st = state(game, ctx).split ||= {}, opps = game.players.filter((p) => !p.lost && p.id !== me);
     if (!st.found) {
       const options = searchOptions(game, me, { type: 'Land', n: 4 });
-      if (!ctx.answer) return wait(me, `${ctx.name}: search for up to four land cards with different names`, options, 0, Math.min(4, options.length), { private: true });
+      if (!ctx.answer) return wait(searcherOf(game, me), `${ctx.name}: search for up to four land cards with different names`, options, 0, Math.min(4, options.length), { private: true });
       const names = new Set();
       st.found = picks(ctx).filter((u) => options.some((o) => o.value === u)).filter((u) => { const n = game.cardName(game.objects.get(u)); return !names.has(n) && names.add(n); });
       record(game, { type: 'searchedLibrary', pid: me });
       ctx = { ...ctx, answer: undefined };
+      if (searchAgent(game, me)) { const n = st.found.length; for (const u of st.found) foundMove(game, me, game.objects.get(u)); shuffleLibrary(game, me); return `${n} found and exiled`; }
       if (st.found.length) game.emit('reveal', { pid: me, text: `${game.playerName(me)} revealed ${list(st.found.map((u) => game.cardName(game.objects.get(u))))}.` }, { by: null, manual: false });
     }
     let bin = st.found;

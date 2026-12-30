@@ -10,7 +10,7 @@ import { record, untapOne } from './triggers.js';
 import { matches, withAmounts } from './targets-filter.js';
 import { tokenSpec } from '../cards/tokens.js';
 import { normCounterKind } from '../../public/counters.js';
-import { putCounters } from './counters.js';
+import { putCounters, playerCountersAfter } from './counters.js';
 import { staticsOf } from './statics.js';
 import { tokensMade, oneOfEach } from './abilities.js';
 import { noteBend } from './effects-bend.js';
@@ -393,7 +393,7 @@ export function permanentEffects() { return {
     for (let i = 0; i < times; i++) {
       for (const u of chosen) {
         const p = game.playerById(u);
-        if (p) { if (p.poison > 0) p.poison += 1; for (const k of Object.keys(p.counters || {})) if (p.counters[k] > 0) p.counters[k] += 1; continue; }
+        if (p) { const k1 = playerCountersAfter(game, ctx.controller, 1); if (p.poison > 0) p.poison += k1; for (const k of Object.keys(p.counters || {})) if (p.counters[k] > 0) p.counters[k] += k1; continue; }
         const o = game.objects.get(u);
         if (o?.zone === 'battlefield') for (const k of Object.keys(o.counters)) if (o.counters[k] > 0) putCounters(game, o, k, 1, ctx.controller);
       }

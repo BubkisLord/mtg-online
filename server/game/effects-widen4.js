@@ -1,6 +1,6 @@
 // What the cards of cards/scripts-widen4.js need beyond the usual effects (30 Dec 2026).
 import { putCounters } from './counters.js';
-import { newObject, moveObject, zoneList, shuffleLibrary, drawCards } from './zones.js';
+import { newObject, moveObject, zoneList, shuffleLibrary, drawCards, searcherOf, searchAgent, foundMove } from './zones.js';
 import { characteristics, isCreature } from './layers.js';
 import { matches, manaValueOf } from './targets-filter.js';
 import { castFaces } from './mana.js';
@@ -214,7 +214,7 @@ export function widen4Effects() { return {
     if (ctx.answer && s.left.length) {
       const { pid, own } = s.left.shift(), u = answer(ctx).find((x) => lands(pid).includes(x));
       if (u) {
-        const o = toBattlefield(game, game.objects.get(u), pid);
+        const o = searchAgent(game, pid) ? foundMove(game, pid, game.objects.get(u)).obj : toBattlefield(game, game.objects.get(u), pid);
         if (o) s.out.push(`${game.playerName(pid)} put ${game.cardName(o)} onto the battlefield`);
         if (!own) s.left.push({ pid: me, own: true }); // "search your library for a land card" once more for each of them
       }
@@ -223,7 +223,7 @@ export function widen4Effects() { return {
     while (s.left.length && !lands(s.left[0].pid).length) s.left.shift();
     if (s.left.length) {
       const { pid, own } = s.left[0];
-      return wait(pid, own ? `${ctx.name}: search for a land card` : `${ctx.name}: search for a land card? If you do, ${game.playerName(me)} searches for another.`, lands(pid).map((u) => opt(game, u)), 0, 1, true);
+      return wait(searcherOf(game, pid), own ? `${ctx.name}: search for a land card` : `${ctx.name}: search for a land card? If you do, ${game.playerName(me)} searches for another.`, lands(pid).map((u) => opt(game, u)), 0, 1, true);
     }
     for (const pid of new Set(s.searched)) shuffleLibrary(game, pid);
     return s.out.join('; ') || 'no land was found';
@@ -322,9 +322,9 @@ export function widen4Effects() { return {
       ctx = { ...ctx, answer: null };
     }
     const basics = searchBlocked(game, pid) ? [] : zoneList(game, 'library', pid).filter((u) => /\bBasic\b.*\bLand\b/.test(typeOf(game, game.objects.get(u))));
-    if (basics.length && !ctx.answer) return wait(pid, `${ctx.name}: search for a basic land card`, basics.map((u) => opt(game, u)), 0, 1, true);
+    if (basics.length && !ctx.answer) return wait(searcherOf(game, pid), `${ctx.name}: search for a basic land card`, basics.map((u) => opt(game, u)), 0, 1, true);
     const u = answer(ctx).find((x) => basics.includes(x));
-    const back = [game.objects.get(s.ex), game.objects.get(u)].filter((o) => o && ['exile', 'library'].includes(o.zone)).map((o) => toBattlefield(game, o, pid)).filter(Boolean);
+    const back = [game.objects.get(s.ex), game.objects.get(u)].filter((o) => o && ['exile', 'library'].includes(o.zone)).map((o) => (o.zone === 'library' && searchAgent(game, pid) ? foundMove(game, pid, o).obj : toBattlefield(game, o, pid))).filter(Boolean);
     shuffleLibrary(game, pid);
     return back.length ? `${back.map((o) => game.cardName(o)).join(' and ')} entered the battlefield` : s.name ? `${s.name} was exiled` : null;
   },

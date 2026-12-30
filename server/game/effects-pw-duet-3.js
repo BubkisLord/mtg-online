@@ -1,7 +1,7 @@
 // Planeswalker effects added by Duet, batches 16 to 21.
 // Merged into EFFECTS at the bottom of effects.js, like effects-pw-duet.js (split out of it on 25 Dec 2026).
 import { EFFECTS, who, dealDamage } from './effects.js';
-import { moveObject, zoneList, setController, becomeCopy, drawCards, shuffleLibrary } from './zones.js';
+import { moveObject, zoneList, setController, becomeCopy, drawCards, shuffleLibrary, searcherOf, foundMove } from './zones.js';
 import { characteristics } from './layers.js';
 import { scriptByName } from '../cards/registry.js';
 import { putCounters } from './counters.js';
@@ -613,10 +613,11 @@ export function pwDuetEffects3() { return {
     const lib = zoneList(game, 'library', p.id).filter(isIt);
     const opts = [...(yard.length ? [{ value: yard[yard.length - 1], label: `${name} from your graveyard`, card: game.objects.get(yard[yard.length - 1]).card }] : []), ...(lib.length ? [{ value: lib[0], label: `${name} from your library`, card: game.objects.get(lib[0]).card }] : [])];
     if (!opts.length) { shuffleLibrary(game, p.id); return `${p.name} found no ${name} and shuffled`; }
-    if (!ctx.answer && opts.length > 1) return { wait: { pid: p.id, kind: 'resolve', prompt: `${ctx.name}: put ${name} onto the battlefield from where?`, options: opts, min: 1, max: 1 } };
+    if (!ctx.answer && opts.length > 1) return { wait: { pid: searcherOf(game, p.id), kind: 'resolve', prompt: `${ctx.name}: put ${name} onto the battlefield from where?`, options: opts, min: 1, max: 1 } };
     const u = opts.length > 1 ? ([].concat(ctx.answer).find((v) => opts.some((o) => o.value === v)) ?? opts[0].value) : opts[0].value;
     const fromLib = lib.includes(u);
-    moveObject(game, game.objects.get(u), 'battlefield', { by: p.id, quiet: true });
+    const { taken } = foundMove(game, p.id, game.objects.get(u), 'battlefield', { by: p.id, quiet: true });
+    if (taken) { shuffleLibrary(game, p.id); return `${p.name} found ${name}, and it was exiled`; }
     shuffleLibrary(game, p.id); // the library was searched either way unless only the graveyard was
     return `${p.name} put ${name} onto the battlefield from their ${fromLib ? 'library' : 'graveyard'}`;
   },

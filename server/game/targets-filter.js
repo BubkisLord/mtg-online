@@ -23,7 +23,7 @@ import { playedCount } from './effects-played.js';
 import { landsAreDeserts } from './zones.js';
 import { castsOf } from './mana.js';
 import { scriptByName } from '../cards/registry.js';
-import { animatedLine, faceOf, characteristics, KEYWORD_WORDS, devotionTo, allStatics, landLineAs } from './layers.js';
+import { animatedLine, faceOf, characteristics, KEYWORD_WORDS, devotionTo, allStatics, landLineAs, oncePerView, scriptOf, hasStatic } from './layers.js';
 
 const COLOR = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' };
 const TYPE_WORDS = ['creature', 'land', 'artifact', 'enchantment', 'planeswalker', 'instant', 'sorcery', 'battle'];
@@ -31,8 +31,28 @@ const TYPE_WORDS = ['creature', 'land', 'artifact', 'enchantment', 'planeswalker
 function typeLine(game, o) {
   if (o.faceDown) return 'Creature';
   const line = String(faceOf(game, o).type || '');
+  if (o.zone !== 'battlefield') return line;
   // an earthbent land, a crewed Vehicle: a creature too (layers.js)
-  return o.zone === 'battlefield' && !/\bCreature\b/.test(line) ? animatedLine(game, o, line) : line;
+  return madeLand(game, o, /\bCreature\b/.test(line) ? line : animatedLine(game, o, line));
+}
+// "Nontoken creatures you control are Forest lands in addition to their other types." (Ashaya). Its own filter reads the types without it.
+let readingMade = false;
+const landMakers = (game) => oncePerView(game, 'landMakers', () => {
+  const out = [];
+  for (const u of game.zones?.battlefield || []) {
+    const x = game.objects.get(u);
+    if (x.faceDown || !hasStatic(game, x, 'addType')) continue;
+    for (const st of scriptOf(game, x)?.static || []) if (st.addType === 'Land') out.push({ ...st, source: u, controller: x.controller });
+  }
+  return out;
+});
+function madeLand(game, o, line) {
+  if (readingMade || /\bLand\b/.test(line)) return line;
+  readingMade = true;
+  try {
+    for (const s of landMakers(game)) if (matches(game, s.filter, o, s)) return `${line.replace(/\s*—|$/, (x) => ` Land${x}`)}${line.includes('—') ? '' : ' —'} ${s.addSubtype}`;
+  } finally { readingMade = false; }
+  return line;
 }
 const hasType = (line, word) => new RegExp(`\\b${word}\\b`, 'i').test(line);
 // Mana value from the face's cost ({X} counts 0, a hybrid one, {2/W} two)

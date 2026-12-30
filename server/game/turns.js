@@ -1,6 +1,7 @@
 // Turns and steps: whose turn it is, what each step does by itself (untap, draw, end-of-turn
 // cleanup), auto-pass through steps where nobody stops (DESIGN.md "Auto-pass rules"), and players
 // leaving the game.
+import { playerCountersAfter } from './counters.js';
 import { bestCards, totals } from './tally.js';
 import { noteOut, noteBoard, finishFeats } from './feats.js';
 import { recordMatchGame } from './match.js';
@@ -144,9 +145,10 @@ function enterStep(game, step) {
       const o = game.objects.get(uid);
       if (o.controller !== turn.active || !scriptOf(game, o)?.saga) continue;
       const from = o.counters.lore || 0;
-      o.counters.lore = from + 1;
-      game.emit('counters', { uid, text: `${game.cardName(o)} gets a lore counter (${from + 1}).` }, { by: null, manual: false });
-      record(game, { type: 'lore', uid, from, to: from + 1 });
+      const to = from + playerCountersAfter(game, o.controller, 1);
+      o.counters.lore = to;
+      game.emit('counters', { uid, text: `${game.cardName(o)} gets ${to - from === 1 ? 'a lore counter' : `${to - from} lore counters`} (${to}).` }, { by: null, manual: false });
+      record(game, { type: 'lore', uid, from, to });
     }
   }
   // Suspend: at the beginning of its owner's upkeep, a time counter comes off each suspended card; with the
@@ -248,7 +250,7 @@ function beginTurn(game, pid) {
   turn.creatureDied = false; turn.exiled = false; turn.crimes = {}; turn.bends = {}; turn.discarded = {}; turn.landEntered = {}; turn.sacrificed = {}; turn.resolves = {}; turn.creaturesDied = 0; turn.nontokenDied = 0; turn.modesUsed = {}; turn.tokensMade = {}; turn.commanderAttacked = {};
   turn.humanEntered = {}; turn.typesEntered = {}; turn.elfEntered = {}; turn.drawn = {}; turn.blockedWithLegend = {}; turn.tokenMade = {}; turn.playerShield = {}; turn.foodEntered = {}; // "this turn" trackers
   turn.permanentsDied = 0; turn.exileCast = {}; turn.investigated = {};
-  turn.grantedStatics = []; turn.redirect = {}; turn.elsewhere = {}; turn.castLog = {}; // effects-played.js
+  turn.grantedStatics = []; turn.redirect = {}; turn.elsewhere = {}; turn.castLog = {}; turn.castOnlyOne = {}; // effects-played.js
   turn.preventCombat = false; turn.preventCombatExcept = null; turn.attackedPlayers = {}; turn.nonlandDiscarded = {}; turn.stripHexShroud = [];
   dayNight(game, lastActive, turn.spellsCast || {});
   turn.extraPhases = []; turn.veils = []; turn.inkshield = {}; turn.safeSpells = []; turn.colorsCast = {}; turn.highTide = 0; turn.queue = []; turn.resumeTo = null; turn.combats = 0; turn.spellsCast = {}; turn.instSorcCast = {}; turn.damagedBy = {}; turn.attackedWith = 0; turn.dmgBy = {}; turn.combatDmgBy = []; turn.tokenDouble = {}; turn.creaturesUncounterable = {}; turn.noncreatureCast = {}; turn.creatureCast = {}; turn.stripHexInd = [];

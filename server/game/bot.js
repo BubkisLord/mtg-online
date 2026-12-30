@@ -26,6 +26,7 @@ import { counterPT } from '../../public/counters.js';
 import { characteristics } from './layers.js';
 import { scriptFor, targetedParts } from './effects.js';
 import { slotTargets } from './targets.js';
+import { paymentFor } from './mana.js';
 
 const typeOf = (st, o) => {
   if (o?.live?.type) return o.live.type; // what it is now (an Aura can make a creature a Treasure: Minimus Containment)
@@ -225,8 +226,17 @@ function oneOfTwo(game, pid, a) {
 }
 // "up to one target artifact, up to one target creature, and up to one target enchantment" (Convert to Slime, typeSlots): the bot's
 // targets, best first, kept only while each still has a slot of its own
+// The most X counts a discount some targets give (Torch Breath: {2} less for a blue permanent): with any other target, as much as can be paid
+function payableX(game, pid, a) {
+  const o = a?.type === 'cast' && a.x > 0 && a.targets?.length && !a.alt && !a.kicked && !a.convoke && game.objects.get(a.uid);
+  if (!o || !scriptFor(game, o, a.face ?? 0)?.costLessTarget) return a;
+  const p = game.playerById(pid);
+  let { x } = a;
+  while (x > 0 && !paymentFor(game, p, o, { face: a.face ?? 0, x, targets: a.targets }).payment) x--;
+  return { ...a, x };
+}
 export function decide(game, pid, rng = Math.random) {
-  const a = oneOfTwo(game, pid, decide0(game, pid, rng));
+  const a = payableX(game, pid, oneOfTwo(game, pid, decide0(game, pid, rng)));
   if (a?.type !== 'cast' || !Array.isArray(a.targets) || a.targets.some((t) => typeof t !== 'string')) return a;
   const slots = game.stateFor(pid).mana?.castable?.[a.uid]?.find((f) => (f.face ?? 0) === (a.face ?? 0))?.targets?.typeSlots;
   if (!slots) return a;

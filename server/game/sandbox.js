@@ -7,11 +7,11 @@ import { scriptByName } from '../cards/registry.js';
 import { notePlay } from './tally.js';
 import { resolveTop } from './stack.js';
 import { GameError } from './errors.js';
-import { ZONES, isHiddenZone, zoneList, newObject, moveObject, drawCards, shuffleLibrary, canSee, cleanType, searchOptions, searchWords, setController, graveyardOptions, graveyardPut, exileCountered, becomeCopy } from './zones.js';
+import { ZONES, isHiddenZone, zoneList, newObject, moveObject, drawCards, shuffleLibrary, canSee, cleanType, searchOptions, searchWords, setController, graveyardOptions, graveyardPut, exileCountered, becomeCopy, searcherOf } from './zones.js';
 import { afterBlocks, nextStep, endTurn, playerLeaves, isAway, AWAY_MS, untapPermanents, discardToHandSize } from './turns.js';
 import { maybeBeginPlay } from './mulligan.js';
 import { COMBAT } from './combat.js';
-import { payLife, kickerFor, playableFromExile, creatureCardsIn, spendCounter, castFaces, isLandType, landFaceOf, isPermanentType, paymentFor, applyPayment, costText, manaSources, timingProblem, sorceryProblem, landProblem, landPlayFrom, altCostsFor, painOf, kickerOf, kickedCost, helpAvailable, helpFrom, reboundNow, freeFromExile, castFromTopBy, castsOf, countCommanderCast, pitchCards, manaAbilitiesOf, spendOk, spellOf } from './mana.js';
+import { yardCastNow, spliceCards, payLife, kickerFor, playableFromExile, creatureCardsIn, spendCounter, castFaces, isLandType, landFaceOf, isPermanentType, paymentFor, applyPayment, costText, manaSources, timingProblem, sorceryProblem, landProblem, landPlayFrom, altCostsFor, painOf, kickerOf, kickedCost, helpAvailable, helpFrom, reboundNow, freeFromExile, castFromTopBy, castsOf, countCommanderCast, pitchCards, manaAbilitiesOf, spendOk, spellOf } from './mana.js';
 import { record, ask, noteCrime } from './triggers.js';
 import { noteBend } from './effects-bend.js';
 import { revealable } from './effects-precon.js';
@@ -228,7 +228,7 @@ export const SANDBOX = {
     // Timing: sorcery-speed spells wait for your main phase and an empty stack. `anyway` is the escape
     // for cards that change the rules (flash from another card, "cast as though it had flash").
     // Rebound: cast from exile in its controller's upkeep, without paying its mana cost
-    const yardOk = o.zone === 'graveyard' && !!o.playableBy?.fromGraveyard && o.playableBy.pid === p.id && o.playableBy.turn === game.turn?.number;
+    const yardOk = yardCastNow(game, o, p.id);
     const freeYard = yardOk && !o.playableBy.paid; // Jace, Telepath Unbound: castable, but paid for
     // Jaya Ballard's emblem: "You may cast instant and sorcery spells from your graveyard. If a spell cast this way would be put into your graveyard, exile it instead."
     const jaya = o.zone === 'graveyard' && o.owner === p.id && (p.emblems || []).some((e) => (e.static || []).some((st) => st.castInstantSorceryFromYard)) && /\b(Instant|Sorcery)\b/.test(castFaces(game.card(o.card))[a.face ?? 0]?.type || '');
@@ -380,6 +380,9 @@ export const SANDBOX = {
     const kicked = !kicker || !a.kicked ? 0 : a.kicked === true ? 1 : int(a.kicked, 'kicked', 0, kicker.multi ? 20 : 1);
     // "Kicker—Tap an untapped Vampire you control" (Blood Tribute): the one named (a.kickTap), else the first
     const kickTapped = kicked && kicker?.tapType ? (() => { const ok = (x) => x && x.zone === 'battlefield' && x.controller === p.id && !x.tapped && new RegExp(`\\b${kicker.tapType}\\b`).test(characteristics(game, x).type); const named = a.kickTap != null ? game.objects.get(a.kickTap) : null; const t = named ? (ok(named) ? named : null) : game.zones.battlefield.map((u) => game.objects.get(u)).find(ok); if (!t) throw new GameError(`${name}: tap an untapped ${kicker.tapType} you control to kick it`); return t; })() : null;
+    // Splice onto Arcane: other cards revealed from hand as it's cast, each for its splice cost; their effects are added (effects.js)
+    const spliceable = Array.isArray(a.splice) && a.splice.length && to === 'stack' ? spliceCards(game, p.id, o, face) : [];
+    const spliced = [...new Set(Array.isArray(a.splice) ? a.splice : [])].map((u) => { const s = spliceable.find((x) => x.uid === u); if (!s) throw new GameError(`That can't be spliced onto ${name}`); return { ...s, card: game.objects.get(u).card }; });
     // Convoke (creatures tapped to help pay) and delve (graveyard cards exiled to help pay)
     const av = helpAvailable(game, p.id, o, { kicked: !!kicked });
     let convoke = [...new Set(Array.isArray(a.convoke) ? a.convoke : [])];
@@ -437,6 +440,7 @@ export const SANDBOX = {
       if (citadelLife > p.life) throw new GameError(`${name} costs ${citadelLife} life this way (you have ${p.life})`);
       if (citadel && x) throw new GameError(`${name}: X is 0 when its mana cost isn't paid`);
       let costStr = rebound || citadel ? '{0}' : o.zone === 'exile' && o.playableBy?.cost && !alt && playableFromExile(game, o, p.id) ? o.playableBy.cost : kicked ? kickedCost(alt?.cost ?? f?.cost, kicker, kicked) : alt?.cost ?? null;
+      for (const s of spliced) costStr = `${costStr ?? f?.cost ?? ''}${s.cost}`;
       if (esc?.mana) costStr = `${costStr ?? f?.cost ?? ''}${esc.mana.repeat(esc.times)}`;
       if (flashExtra) costStr = `${costStr ?? f?.cost ?? ''}${flashExtra}`;
       if (script?.additional?.discardOrMana && a.discard == null) costStr = `${costStr ?? f?.cost ?? ''}${script.additional.discardOrMana}`; // "discard a card or pay {5}" (Lightning Axe): the mana, when no card was named
@@ -588,6 +592,8 @@ export const SANDBOX = {
     if (obj && kicked && kicker?.buyback) obj.buyback = true; // paid its buyback cost: back to hand as it resolves (mana.js afterSpell)
     else if (obj && kicked) obj.kicked = kicked;
     if (obj && phyLife && /^Compleated\b/m.test(card?.text || '')) obj.compleatedLife = /For each \{[A-Z]\/P\} paid with life/i.test(card?.text || '') ? phyLife : 2; // Nissa, Ascended Animist: two fewer for each one paid with life; compleated: "If life was paid, this planeswalker enters with two fewer loyalty counters."
+    if (obj && spliced.length) { obj.spliced = spliced.map(({ name: n, card: c }) => ({ name: n, card: c })); game.emit('reveal', { pid: p.id, text: `${p.name} spliced ${spliced.map((s) => s.name).join(' and ')} onto ${name}.` }, { by: p.id }); }
+    if (obj && yardOk && o.playableBy.first && to === 'stack') (game.turn.castOnlyOne ||= {})[p.id] = game.cardName(game.objects.get(o.playableBy.first)) || 'Conduit of Worlds'; // "you can't cast additional spells this turn"
     if (obj && sacWas && to === 'stack') obj.sacrificed = [sacWas];
     if (obj && (alt?.alt === 'flashback' || alt?.alt === 'aftermath' || alt?.alt === 'harmonize' || alt?.alt === 'jump-start')) obj.flashback = true; // exiled as it leaves the stack
     // "Flashback—{3}{U}{R}, Exile X cards from your graveyard." (Summons of Saruman)
@@ -614,7 +620,7 @@ export const SANDBOX = {
       const before = Object.values(game.turn?.spellsCast || {}).reduce((n, k) => n + k, 0);
       for (let i = 0; i < before; i++) {
         const cp = newObject(game, { card: obj.card, owner: obj.owner, controller: obj.controller, zone: 'stack', token: { spellCopy: true, name, text: card?.text || '' } });
-        Object.assign(cp, { face: obj.face, targets: obj.targets ? [...obj.targets] : undefined, modes: obj.modes, modeTargets: obj.modeTargets?.map((ts) => ts && [...ts]), x: obj.x, kicked: obj.kicked });
+        Object.assign(cp, { face: obj.face, targets: obj.targets ? [...obj.targets] : undefined, modes: obj.modes, modeTargets: obj.modeTargets?.map((ts) => ts && [...ts]), x: obj.x, kicked: obj.kicked, ...(obj.spliced && { spliced: obj.spliced }) });
         game.zones.stack.push(cp.uid);
         record(game, { type: 'copySpell', pid: p.id, uid: cp.uid }); // magecraft
       }
@@ -699,6 +705,7 @@ export const SANDBOX = {
         return want;
       });
       for (const c of colors) p.manaPool[c] = Math.min(LIMITS.mana, p.manaPool[c] + 1);
+      if (src.only?.mono) (p.manaOnly ||= []).push({ c: src.only.mono, n: colors.length, only: [`%mono${src.only.mono}`] }); // Throne of Eldraine
       const hurt = painOf(src.pain, colors);
       if (hurt) p.life -= hurt;
       const gain = src.gain ? lifeGained(game, p.id, src.gain) : 0; // Pristine Talisman
@@ -964,7 +971,7 @@ export const SANDBOX = {
         const options = searchOptions(game, p.id, act.spec);
         const n = act.spec.n || 1;
         if (!options.length) { shuffleLibrary(game, p.id); said = `${p.name} searched their library for ${searchWords(act.spec)} and found none`; break; }
-        ask(game, { pid: p.id, kind: 'byHand', prompt: `${card.name}: search your library for ${searchWords(act.spec)}`, options, min: 0, max: Math.min(n, options.length), resume: { act: 'search', spec: act.spec, source: card.name } });
+        ask(game, { pid: searcherOf(game, p.id), kind: 'byHand', prompt: `${card.name}: search ${searcherOf(game, p.id) === p.id ? 'your' : `${p.name}'s`} library for ${searchWords(act.spec)}`, options, min: 0, max: Math.min(n, options.length), resume: { act: 'search', owner: p.id, spec: act.spec, source: card.name } });
         said = `${p.name} searches their library`;
         break;
       }

@@ -103,7 +103,8 @@ export const PW_EFFECTS = {
     for (const t of list) {
       const o = objOf(game, t);
       if (!o || o.zone !== 'graveyard') continue;
-      o.playableBy = { pid: ctx.controller, turn: game.turn?.number, fromGraveyard: true, paid: true, ...(spec?.exileAfter && { exileAfter: true }) };
+      if (spec?.first && game.turn?.spellsCast?.[ctx.controller] > 0) return `${game.playerName(ctx.controller)} has already cast a spell this turn`; // Conduit of Worlds
+      o.playableBy = { pid: ctx.controller, turn: game.turn?.number, fromGraveyard: true, paid: true, ...(spec?.first && { first: ctx.source }), ...(spec?.exileAfter && { exileAfter: true }) };
       out.push(game.cardName(o));
     }
     return out.length ? `${game.playerName(ctx.controller)} may cast ${out.join(', ')} from their graveyard this turn` : null;

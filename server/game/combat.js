@@ -12,7 +12,7 @@
 // loyalty or defence counters.
 import { inklings } from './effects-widen4.js';
 import { unpreventable, redirectTo, flyersBarred } from './effects-played.js';
-import { putCounters } from './counters.js';
+import { putCounters, playerCountersAfter } from './counters.js';
 import { altisaurCap, zombieMills } from './replacements.js';
 import { noteDamage, forgetHurt, noteAttack } from './tally.js';
 import { blockRestriction } from './abilities.js';
@@ -565,9 +565,9 @@ function applyDamage(game, p, next, { mode, first }) {
     for (const [pid, n] of Object.entries(next.lifelink)) { const t = game.playerById(pid); if (t && !t.lost) t.life += lifeGained(game, pid, n); }
     inklings(game, next.inkshield);
     // toxic N: combat damage to a player also gives them N poison counters ({ toxic: n } in the creature's script)
-    for (const d of next.bySource || []) { const x = game.objects.get(d.uid), tox = x ? toxicOf(game, x) : 0, t = game.playerById(d.player); if (tox > 0 && t && !t.lost) t.poison = (t.poison || 0) + tox; }
+    for (const d of next.bySource || []) { const x = game.objects.get(d.uid), tox = x ? toxicOf(game, x) : 0, t = game.playerById(d.player); if (tox > 0 && t && !t.lost) t.poison = (t.poison || 0) + playerCountersAfter(game, x.controller, tox); }
     // infect: the damage to players was poison counters
-    for (const [pid, n] of Object.entries(next.infect || {})) { const t = game.playerById(pid); if (t && !t.lost) t.poison = (t.poison || 0) + n; }
+    for (const [pid, n] of Object.entries(next.infect || {})) { const t = game.playerById(pid); if (t && !t.lost) t.poison = (t.poison || 0) + playerCountersAfter(game, game.turn.active, n); }
     for (const [pid, n] of Object.entries(next.mill || {})) for (const u of zoneList(game, 'library', pid).slice(0, n)) moveObject(game, game.objects.get(u), 'graveyard', { by: null, quiet: true }); // Undead Alchemist
     for (const [pid, by] of Object.entries(next.cmd)) {
       const t = game.playerById(pid);
