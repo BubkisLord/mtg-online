@@ -16,6 +16,7 @@
 //     target: an object, or a player id; ctx: { source: uid, controller: pid }
 import { abilityCount } from './abilities.js';
 import { preconWord } from './effects-precon.js';
+import { widenWord } from './effects-widen.js';
 import { castsOf } from './mana.js';
 import { scriptByName } from '../cards/registry.js';
 import { animatedLine, faceOf, characteristics, KEYWORD_WORDS, devotionTo, allStatics, landLineAs } from './layers.js';
@@ -164,7 +165,7 @@ export function matches(game, filter, target, ctx = {}) {
     if (q === 'withPlusCounter') { if (!(o.counters?.['+1/+1'] > 0)) return false; continue; }
     if (q === 'withMinusCounter') { if (!(o.counters?.['-1/-1'] > 0)) return false; continue; } // Liliana, Death Wielder
     { const pl = /^ptLe(\d+)$/.exec(q); if (pl) { const c = live(game, o); if (!((c.power ?? 0) <= Number(pl[1]) || (c.toughness ?? 0) <= Number(pl[1]))) return false; continue; } } // "power or toughness 1 or less" (Tetsuko)
-    { const w = preconWord(game, q, o, ctx); if (w != null) { if (!w) return false; continue; } } // effects-precon.js
+    { const w = preconWord(game, q, o, ctx) ?? widenWord(game, q, o, ctx); if (w != null) { if (!w) return false; continue; } } // effects-precon.js, effects-widen.js
     if (q === 'renowned') { if (!o.renowned) return false; continue; }
     if (q === 'monstrous') { if (!o.monstrous) return false; continue; } // "as long as ~ is monstrous"
     if (q === 'blocking') { if (!o.blocking) return false; continue; }
@@ -174,6 +175,7 @@ export function matches(game, filter, target, ctx = {}) {
     if (q === 'eventPlayerYard') { if (o.zone !== 'graveyard' || o.owner !== (ctx.event?.player ?? ctx.event?.pid)) return false; continue; } // "from that player's graveyard"
     if (q === 'opponentsGraveyard') { if (o.zone !== 'graveyard' || o.owner === ctx.controller) return false; continue; } // "in your opponents' graveyards"
     if (COLOR[q]) { if (!colorsOf(game, o).includes(COLOR[q])) return false; continue; }
+    if (q === 'nontoken') { if (o.token) return false; continue; } // before non(.+): a token copy of a card has no "Token" in its type line
     const non = /^non(.+)$/.exec(q);
     if (non) {
       const w = non[1];
@@ -187,7 +189,6 @@ export function matches(game, filter, target, ctx = {}) {
     { const cs = /^colors([WUBRG]{2,5})$/.exec(q); if (cs) { if (!colorsOf(game, o).some((c) => cs[1].includes(c))) return false; continue; } } // "red or green"
     if (q === 'dealtDamageThisTurn') { if (!(o.damage > 0) && !game.turn?.dmgBy?.[o.uid] && !game.turn?.damagedBy?.[o.uid]?.length) return false; continue; } // "that was dealt damage this turn"
     if (q === 'token') { if (!o.token) return false; continue; }
-    if (q === 'nontoken') { if (o.token) return false; continue; }
     if (q === 'plusCounter') { if (!(o.counters?.['+1/+1'] > 0)) return false; continue; } // "with a +1/+1 counter on it"
     if (q === 'mvOdd' || q === 'mvEven') { if ((manaValueOf(game, o) % 2 === 1) !== (q === 'mvOdd')) return false; continue; } // Thanos: "odd or even" (zero is even)
     if (q === 'permanentCard') { if (hasType(line, 'Instant') || hasType(line, 'Sorcery')) return false; continue; }

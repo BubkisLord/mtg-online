@@ -16,7 +16,7 @@ import { decide } from '../server/game/bot.js';
 const CARDS = [
   ['Crossroads', '{R}', 'Enchantment', 'All creatures have haste.'],
   ['Crusade', '{R}', 'Enchantment', 'Green creatures get +1/+1.\nCreatures without flying can\'t attack.'],
-  ['Silence', '{R}', 'Artifact', 'Activated abilities of artifacts can\'t be activated.'],
+  ['Stony Silence', '{R}', 'Artifact', 'Activated abilities of artifacts can\'t be activated.'],
   ['Gizmo', '{1}', 'Artifact', '{T}: You gain 1 life.'], ['Rock', '{1}', 'Artifact', '{T}: Add {C}.'],
   ['Tomb', '', 'Legendary Land', 'Each land is a Swamp in addition to its other land types.'],
   ['Moon', '{R}', 'Enchantment', 'Nonbasic lands are Mountains.'], ['Seas', '{R}', 'Enchantment — Aura', 'Enchant land\nEnchanted land is an Island.'],
@@ -68,7 +68,7 @@ test('Stony Silence stops artifacts, their mana too', () => {
   const { g, a, b } = start();
   const gizmo = put(g, a.id, 'Gizmo'), rock = put(g, a.id, 'Rock');
   assert.equal(colorsFrom(g, a.id, rock), 'C');
-  put(g, b.id, 'Silence');
+  put(g, b.id, 'Stony Silence');
   assert.equal(colorsFrom(g, a.id, rock), '');
   assert.throws(() => g.act(a.id, { type: 'activate', uid: gizmo, index: 0 }), /activated/);
 });

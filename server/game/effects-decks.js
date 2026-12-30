@@ -320,13 +320,14 @@ export const DECK_EFFECTS = {
   },
   // Grenzo: "Exile the top card of that player's library. Until end of turn, you may cast that card and you
   // may spend mana as though it were mana of any color to cast that spell."
-  exileTopOfEventPlayer(game, ctx) {
+  // 'itsMana': its own colours are needed (Ragavan)
+  exileTopOfEventPlayer(game, ctx, v) {
     const pid = ctx.event?.player;
     const u = pid && zoneList(game, 'library', pid)[0];
     if (!u) return null;
     const { obj } = moveObject(game, game.objects.get(u), 'exile', { by: null, quiet: true });
     if (!obj) return null;
-    obj.playableBy = { pid: ctx.controller, turn: game.turn?.number, castOnly: true, anyMana: true };
+    obj.playableBy = { pid: ctx.controller, turn: game.turn?.number, castOnly: true, ...(v !== 'itsMana' && { anyMana: true }) };
     return `exiled ${game.cardName(obj)} (castable this turn)`;
   },
 

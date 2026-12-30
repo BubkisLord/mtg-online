@@ -31,6 +31,7 @@ const CARD_TYPES = ['Artifact', 'Battle', 'Creature', 'Enchantment', 'Instant', 
 export function abilityIf(game, c, ctx) {
   const me = ctx.controller;
   if (c.not) return !checkIf(game, c.not, ctx);
+  if (c.onBoard) return game.zones.battlefield.filter((u) => matches(game, c.onBoard.filter, game.objects.get(u), { controller: me, source: ctx.source })).length >= c.onBoard.n; // "if there are thirteen or more creatures on the battlefield"
   { const b = bendIf(game, c, ctx); if (b !== undefined) return b; } // effects-bend.js
   { const b = preconIf(game, c, ctx); if (b !== undefined) return b; } // effects-precon.js
   if (c.xIn) { const x = game.objects.get(ctx.stackUid)?.x || 0; return x >= c.xIn[0] && x <= c.xIn[1]; } // "If X is 2", "If X is 4 or more" (Multiple Choice)
@@ -124,6 +125,7 @@ export function castBlocked(game, pid) {
   // "Each player can't cast more than one spell each turn." (Arcane Laboratory, Eidolon of Rhetoric): { spellsPerTurn: 1 }
   const most = allStatics(game).reduce((n, s) => (s.spellsPerTurn ? Math.min(n, s.spellsPerTurn) : n), Infinity);
   if ((t.spellsCast?.[pid] || 0) >= most) return `no more than ${most === 1 ? 'one spell' : `${most} spells`} each turn`;
+  if (game.playerById(pid)?.silencedTurn === t.number) return 'on a later turn (Silence)';
   if (game.playerById(pid)?.noCastYet) return 'on your next turn or later'; // Innocuous Researcher
   if (t.active === pid) return null;
   return allStatics(game).some((s) => s.opponentsNoCastYourTurn && s.controller === t.active) ? "only when it isn't the turn of an opponent whose permanent stops it" : null;
@@ -132,6 +134,7 @@ export function castBlocked(game, pid) {
 // Counts countOf hands here ('ability:<name>'): "instant and sorcery cards you own in exile and in your graveyard" (Crackling Drake)
 export function abilityCount(game, name, ctx) {
   const me = ctx.controller;
+  if (name === 'eventLivePower') { const u = ctx.event?.subject ?? ctx.event?.uid, x = game.objects.get(u); return x?.zone === 'battlefield' ? Math.max(0, characteristics(game, x).power || 0) : Math.max(0, ctx.event?.enteredPower || 0); } // "that creature's power" (Terror of the Peaks)
   if (name === 'spellsExileGrave') return [...game.objects.values()].filter((o) => o.owner === me && !o.token && (o.zone === 'graveyard' || o.zone === 'exile') && /\b(Instant|Sorcery)\b/.test(game.card(o.card)?.type || '')).length;
   // basic land types among your lands; by filter, not characteristics: it is asked while a creature's own size is worked out
   if (name === 'domain') return ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest'].filter((w) => game.zones.battlefield.some((u) => matches(game, `land.you.${w}`, game.objects.get(u), { controller: me, source: ctx.source }))).length;

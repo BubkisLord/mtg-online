@@ -115,6 +115,7 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
   if (from === 'battlefield' && to === 'graveyard' && !old.ability && allStatics(game).some((s) => s.oppCreaturesExiled && s.controller !== old.controller) && characteristics(game, old).creature) to = 'exile';
   // What it was, for triggers ("when this dies") and morbid: read before it leaves.
   if (from === 'battlefield' && to === 'graveyard' && game.turn) game.turn.permanentsDied = (game.turn.permanentsDied || 0) + 1; // gravestorm
+  if (from === 'graveyard' && to !== from && !old.ability && !old.token) (game.trig ||= []).push({ type: 'leftYard', card: old.card, owner: old.owner }); // "leaves your graveyard" (Syr Konrad)
   const was = (from === 'battlefield' || to === 'battlefield') && !old.ability ? characteristics(game, old) : null;
   if (old.ability) { removeObject(game, old); return { obj: null, old }; } // an ability leaving the stack just ends
   const visibleBefore = { public: canSee(game, old, null), seers: seersOf(game, old) };
@@ -236,8 +237,8 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
       // what left the battlefield, as it was (a "whenever a Zombie you control dies" filter reads it), and what was attached to it
       ...(from === 'battlefield' && { snap: { ...old, zone: 'battlefield', counters: { ...old.counters } }, attached: attachedBefore }) });
   }
-  // a card put into exile from a library or graveyard (Laelia, the Blade Reforged reads it)
-  else if (to === 'exile' && (from === 'library' || from === 'graveyard') && !old.token && obj) {
+  // a card put into exile from a library or graveyard (Laelia, the Blade Reforged reads it), or a hand (Hero of Bretagard, Ranar)
+  else if (to === 'exile' && (from === 'library' || from === 'graveyard' || from === 'hand') && !old.token && obj) {
     (game.trig ||= []).push({ type: 'move', from, to, oldUid: old.uid, newUid: obj.uid, card: old.card, face: old.face || 0, controller: old.controller, owner: old.owner, token: false, creature: false, land: false, keywords: [], counters: {} });
   }
   // a card put into a graveyard from anywhere else (Tamiyo, the Moon Sage's emblem reads it)
@@ -369,7 +370,7 @@ export function becomeCopy(game, o, src, spec = {}, pid = o.controller) {
   const base = copyBase(src);
   const copy = { ...base, front: [...(base.front || []), ...(spec.front || [])], notLegendary: base.notLegendary || !!spec.notLegendary,
     ...(spec.keywords?.length && { keywords: [...(base.keywords || []), ...spec.keywords] }), ...(spec.pt && { pt: spec.pt }), ...(spec.name && { name: spec.name }),
-    ...(spec.triggers?.length && { extraTriggers: structuredClone(spec.triggers) }) }; // "except it has this ability" (Sunfrill Imitator, Shadow Kin)
+    ...(spec.triggers?.length && { extraTriggers: structuredClone(spec.triggers) }), ...(spec.activated?.length && { extraActivated: structuredClone(spec.activated) }) }; // "except it has this ability" (Sunfrill Imitator, Shadow Kin)
   const srcName = src.zone === 'battlefield' ? characteristics(game, src).name : game.cardName(src);
   if (spec.until === 'eot') o.temp.copied = copy;
   else if (spec.until === 'yourTurn') (o.untilTurn ||= []).push({ pid, copied: copy });
@@ -483,6 +484,7 @@ export function drawCards(game, pid, n, { by = pid, quiet = false, source = null
     if (contract) { const { obj: x } = moveObject(game, game.objects.get(lib[0]), 'exile', { by, quiet: true, faceDown: true }); if (x) x.exiledWith = contract.source; continue; }
     const { obj } = moveObject(game, game.objects.get(lib[0]), 'hand', { by, quiet: true });
     drawn.push(obj);
+    if (obj && game.turn) obj.drawnTurn = game.turn.number; // "cards in your hand drawn this turn" (Sylvan Library)
     const nth = game.turn ? ((game.turn.drawn ||= {})[pid] = (game.turn.drawn[pid] || 0) + 1) : 0;
     if (nth === 1 && obj && /^Miracle /m.test(game.card(obj.card)?.text || '')) obj.miracle = game.turn.number; // miracle: castable for its cost this turn
     (game.trig ||= []).push({ type: 'cardDrawn', pid, nth, ...(firstInDrawStep && { drawStep: true }) }); // "Whenever a player draws a card" (one each); nth: their how-manyth this turn
@@ -547,6 +549,8 @@ export function clearEndOfTurn(game) {
 // of each card (two Forests for Cultivate).
 const NOT_CREATURE_TYPE = /^(?:Creature|Land|Artifact|Enchantment|Planeswalker|Instant|Sorcery|Battle|Legendary|Basic|Snow|Equipment|Aura|Vehicle|Saga|Shrine|Curse|Rune|Class|Room|Case|Arcane|Trap|Lesson|Adventure|Food|Clue|Treasure|Map|Plains|Island|Swamp|Mountain|Forest|Desert|Gate|Cave|Locus|Lair|Town|Sphere|Spacecraft|Planet)$/;
 export function searchOptions(game, pid, spec, zone = 'library') {
+  // "a basic Plains card or a creature card with mana value 1 or less" (Starfield Shepherd): { either: [spec, spec], label }
+  if (spec.either) return spec.either.flatMap((s) => searchOptions(game, pid, { n: spec.n, ...s }, zone)).filter((o, i, all) => all.findIndex((x) => x.value === o.value) === i);
   const n = spec.n ?? 1;
   const words = String(spec.type || '').split(/\s+/).filter(Boolean);
   const PT = [['powerLe', 0, -1], ['powerGe', 0, 1], ['toughLe', 1, -1], ['toughGe', 1, 1]].filter(([k]) => spec[k] != null);
@@ -573,6 +577,7 @@ export function searchOptions(game, pid, spec, zone = 'library') {
 const printedPt = (game, u) => { const c = game.card(game.objects.get(u).card), pt = c?.faces?.[0]?.pt || c?.pt; return pt ? pt.map((x) => parseInt(x, 10) || 0) : null; };
 export const searchWords = (spec) => {
   const n = spec.n ?? 1;
+  if (spec.label) return spec.label;
   if (spec.named) return `a card named ${spec.named}`;
   let what = spec.anyOf ? [String(spec.type || '').toLowerCase(), spec.anyOf.join(', ').replace(/, ([^,]+)$/, ' or $1')].filter(Boolean).join(' ') : String(spec.type || 'card').toLowerCase();
   if (spec.colorsAny) what = `${spec.colorsAny.map((c) => ({ W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green' })[c]).join(' or ')} ${what}`;

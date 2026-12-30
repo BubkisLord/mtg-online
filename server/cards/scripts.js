@@ -34,6 +34,7 @@ import { PRECON_SCRIPTS } from './scripts-precon.js';
 import { PRECON2_SCRIPTS } from './scripts-precon2.js';
 import { LANEC_SCRIPTS } from './scripts-lanec.js';
 import { STAPLE_SCRIPTS } from './scripts-staples.js';
+import { WIDEN_SCRIPTS } from './scripts-widen.js';
 
 export const SCRIPTS = {
   // ---- Counters (M2)
@@ -195,6 +196,7 @@ export const SCRIPTS = {
   'Port Town': { status: 'full', entersTapped: { unlessReveal: ['Plains', 'Island'] } },
   'Frostboil Snarl': { status: 'full', entersTapped: { unlessReveal: ['Island', 'Mountain'] } },
   ...STAPLE_SCRIPTS, // the most-played Commander cards (scripts-staples.js)
+  ...WIDEN_SCRIPTS, // cards that finish library decks, and more staples (scripts-widen.js)
   ...ME_SCRIPTS, // the Middle-earth decks (scripts-me.js)
   ...PW_SCRIPTS, // planeswalkers (scripts-pw.js)
   ...TF_SCRIPTS, // transforming cards (scripts-tf.js)

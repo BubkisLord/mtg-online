@@ -287,6 +287,7 @@ export function endCombat(game) {
 // to a player counts as commander damage.
 // "During your turn, prevent all damage that would be dealt to Frodo": { static: [{ preventDamageToSelf: 'yourTurn' }] }
 export function damageShielded(game, o) {
+  if (o.temp?.noCombatDamageTo) return true; // Maze of Ith
   if (o.temp?.shield) return true; // "Prevent all damage that would be dealt to him this turn" (Gideon)
   if (o.pacified?.both && pacified(game, o)) return true; // "prevent all damage that would be dealt to and dealt by" (Dovin, Hand of Control)
   return (scriptOf(game, o)?.static || []).some((s) => s.preventDamageToSelf === 'yourTurn' && game.turn?.active === o.controller);
@@ -356,7 +357,7 @@ export function autoDamage(game) {
     if (kw.get(src.uid).has('infect')) (out.infect ||= {})[pid] = (out.infect[pid] || 0) + n; // infect: poison counters, not life (applied once, below)
     else out.players[pid] = (out.players[pid] || 0) + n;
     (out.bySource ||= []).push({ uid: src.uid, controller: src.controller, player: pid, n });
-    (out.hits ||= []).push({ uid: src.uid, controller: src.controller, player: pid, deathtouch: kw.get(src.uid).has('deathtouch') });
+    (out.hits ||= []).push({ uid: src.uid, controller: src.controller, player: pid, n, deathtouch: kw.get(src.uid).has('deathtouch') });
     if (src.isCommander && src.commanderId) { out.cmd[pid] ||= {}; out.cmd[pid][src.commanderId] = (out.cmd[pid][src.commanderId] || 0) + n; }
     dealt(src, n);
   };
@@ -367,7 +368,7 @@ export function autoDamage(game) {
     n = altisaurCap(game, o, n); // Temple Altisaur
     if (n <= 0) return;
     out.permanents[o.uid] = (out.permanents[o.uid] || 0) + n;
-    if (/\bPlaneswalker\b/.test(characteristics(game, o).type)) (out.hits ||= []).push({ uid: src.uid, controller: src.controller, perm: o.uid, deathtouch: kw.get(src.uid).has('deathtouch') });
+    if (/\bPlaneswalker\b/.test(characteristics(game, o).type)) (out.hits ||= []).push({ uid: src.uid, controller: src.controller, perm: o.uid, n, deathtouch: kw.get(src.uid).has('deathtouch') });
     dealt(src, n);
   };
   // what an unblocked (or trampling) attacker hits: the player, or the planeswalker or battle it

@@ -61,7 +61,7 @@ export function faceOf(game, o) {
   return {
     card,
     name: faceName(card, o),
-    type: withAddedTypes(((o.token?.notLegendary ? String((f?.type && !split ? f.type : card?.type) || '').replace(/\bLegendary\s+/, '') : null) || (f?.type && !split ? f.type : card?.type) || o.token?.types?.join?.(' ') || o.token?.types || ''), o.moreTypes ? [...(o.addTypes || []), ...o.moreTypes] : o.addTypes),
+    type: withAddedTypes(((o.token?.ownTypes ? String(o.token.types) : null) || (o.token?.notLegendary ? String((f?.type && !split ? f.type : card?.type) || '').replace(/\bLegendary\s+/, '') : null) || (f?.type && !split ? f.type : card?.type) || o.token?.types?.join?.(' ') || o.token?.types || ''), o.moreTypes ? [...(o.addTypes || []), ...o.moreTypes] : o.addTypes),
     pt: o.token?.pt || (f && !split ? f.pt : null) || card?.pt || null,
     keywords: card?.faces?.length > 1 && f && !split && card?.keywords ? faceKeywords(card, f) : card?.keywords || o.token?.keywords || [],
     text: o.token ? o.token.text || '' : (f && !split ? f.text : card?.text) || '',

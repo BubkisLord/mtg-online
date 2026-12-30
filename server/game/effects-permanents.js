@@ -92,7 +92,7 @@ export function permanentEffects() { return {
     const n = v === 'X' ? (game.objects.get(ctx.stackUid)?.x ?? ctx.x ?? 0) : v === 'lastRoll' ? game.lastRoll?.result ?? 0 : Number(v) || 0; // 'lastRoll': Clay Golem
     const put = putCounters(game, o, '+1/+1', n, ctx.controller);
     o.monstrous = true;
-    record(game, { type: 'monstrous', uid: o.uid, controller: o.controller });
+    record(game, { type: 'monstrous', uid: o.uid, controller: o.controller, n }); // n: the X of "Monstrosity X" (Hydra Broodmaster)
     return `${game.cardName(o)} became monstrous${put ? ` with ${put} +1/+1 counter${put === 1 ? '' : 's'}` : ''}`;
   },
   tap(game, ctx, v, eff) {

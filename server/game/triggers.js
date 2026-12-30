@@ -225,7 +225,7 @@ function track(game) {
   for (const p of game.players) {
     if (p.timeOut?.life != null) p.life = p.timeOut.life; // Teferi's Protection: "your life total can't change"
     noteLife(game, p, p.lastLife != null ? Math.max(0, p.life - p.lastLife) : 0);
-    if (p.lastLife != null && p.life < p.lastLife) { p.lostLifeThisTurn = true; p.lifeLostThisTurn = (p.lifeLostThisTurn || 0) + (p.lastLife - p.life); } // how much: Lolth, Spider Queen's emblem
+    if (p.lastLife != null && p.life < p.lastLife) { p.lostLifeThisTurn = true; p.lifeLostThisTurn = (p.lifeLostThisTurn || 0) + (p.lastLife - p.life); record(game, { type: 'lifeLoss', pid: p.id, n: p.lastLife - p.life }); } // how much: Lolth, Spider Queen's emblem
     // "Whenever you gain life": a rise since the last look (lifelink, gain effects)
     if (p.lastLife != null && p.life > p.lastLife && !p.lost) { p.lifeGainedThisTurn = (p.lifeGainedThisTurn || 0) + (p.life - p.lastLife); record(game, { type: 'lifeGain', pid: p.id, n: p.life - p.lastLife }); }
     p.lastLife = p.life;
@@ -269,7 +269,12 @@ function collectNow(game, ev, memo) {
   let graveCache = null;
   const grave = () => graveCache ??= (game.players || []).flatMap((p) => zoneList(game, 'graveyard', p.id).map((u) => game.objects.get(u)))
     .filter((g) => g && g.uid !== ev.newUid).map((g) => ({ o: { ...g, controller: g.owner }, ts: triggersOfCard(game, g.card, g.face || 0).filter((t) => t.fromGraveyard) })).filter((x) => x.ts.length);
+  // Eminence (Edgar Markov, Inalla): a commander's triggers marked `eminence` work from the command zone too
+  let commandCache = null;
+  const command = () => commandCache ??= (game.players || []).filter((p) => !p.lost).flatMap((p) => zoneList(game, 'command', p.id).map((u) => game.objects.get(u)))
+    .filter((c) => c?.isCommander).map((c) => ({ o: { ...c, controller: c.owner }, ts: triggersOfCard(game, c.card, c.face || 0).filter((t) => t.eminence) })).filter((x) => x.ts.length);
   const each = (on, fn) => {
+    for (const { o, ts } of command()) for (const t of ts) if (t.on === on && fn(o, t)) add(o.uid, o.card, o.owner, t, ev);
     for (const o of field) for (const t of triggersOf(game, o)) if (t.on === on && !t.fromGraveyard && fn(o, t)) add(o.uid, o.card, o.controller, t, ev);
     for (const { o, ts } of grave()) for (const t of ts) if (t.on === on && on !== 'etb' && on !== 'youCastSpell' && fn(o, t)) add(o.uid, o.card, o.owner, t, ev);
     for (const e of emblems) if (e.t.on === on && fn(e.x, e.t)) add(null, e.card, e.x.controller, e.t, ev);
@@ -279,6 +284,7 @@ function collectNow(game, ev, memo) {
   // the trigger's permanent, or 'equipped' / 'enchanted') watches other objects; with `orSelf` ("~
   // or another Zombie") its own too. `x` is what the event is about (for "dies": how it was).
   const watchers = (on, x, attached = null) => {
+    for (const { o, ts } of command()) for (const t of ts) if (t.on === on && t.who && matches(game, t.who, x, { controller: o.owner, source: o.uid })) add(o.uid, o.card, o.owner, t, { ...ev, subject: x.uid, subjectController: x.controller });
     for (const o of field) {
       if (o.uid === x.uid) continue; // its own triggers: below
       for (const t of triggersOf(game, o)) {
@@ -340,6 +346,10 @@ function collectNow(game, ev, memo) {
     if (ev.to === 'graveyard' && ev.from === 'library' && !ev.token && ev.newUid) each('cardMilledOpponent', (x, t) => (ev.owner ?? ev.controller) !== x.controller && (!t.filter || matches(game, t.filter, game.objects.get(ev.newUid), { controller: x.controller, source: x.uid })));
     if (ev.to === 'exile' && ev.from !== 'exile' && !ev.token) each('cardsExiledYourTurn', (x) => game.turn?.active === x.controller); // Stonebinder's Familiar
     if (ev.to === 'graveyard' && !ev.token && ev.newUid) each('cardToYourGraveyard', (x, t) => x.controller === (ev.owner ?? ev.controller) && (!t.filter || matches(game, t.filter, game.objects.get(ev.newUid), { controller: x.controller, source: x.uid }))); // filter: "a land card" (Skola Grovedancer)
+    // Syr Konrad: "a creature card is put into a graveyard from anywhere other than the battlefield, or a creature card leaves your graveyard"
+    if (!ev.token && ev.newUid && ev.to === 'graveyard' && ev.from !== 'battlefield' && /\bCreature\b/.test(game.card(ev.card)?.type || '')) each('creatureCardToGraveyard', () => true);
+    // "Whenever you discard a card, exile that card from your graveyard." (Necropotence): a card only goes from a hand to a graveyard by being discarded
+    if (ev.from === 'hand' && ev.to === 'graveyard' && ev.newUid) each('youDiscardCard', (x) => x.controller === ev.owner);
     // "Whenever an artifact is put into your graveyard from the battlefield" (Daretti's emblem)
     if (ev.from === 'battlefield' && ev.to === 'graveyard' && !ev.token && /\bArtifact\b/.test(game.card(ev.card)?.type || '')) each('artifactToYourGraveyard', (x) => x.controller === (ev.owner ?? ev.controller));
     if (ev.to === 'battlefield' && game.turn && game.objects.get(ev.newUid)) {
@@ -441,6 +451,8 @@ function collectNow(game, ev, memo) {
   // a lore counter added to a Saga: each chapter it reaches
   if (ev.type === 'lore') each('chapter', (x, t) => x.uid === ev.uid && t.chapter > ev.from && t.chapter <= ev.to);
   if (ev.type === 'lifeGain') each('youGainLife', (x) => x.controller === ev.pid);
+  if (ev.type === 'leftYard' && /\bCreature\b/.test(game.card(ev.card)?.type || '')) each('creatureCardLeavesYourGraveyard', (x) => x.controller === ev.owner); // Syr Konrad
+  if (ev.type === 'lifeLoss') each('opponentLosesLife', (x) => x.controller !== ev.pid); // Exquisite Blood
   // Chandra, Fire Artisan: her own ability, also when the damage that took the counters off put her into the graveyard
   if (ev.type === 'loyaltyRemoved') { const o = game.objects.get(ev.uid); for (const t of o?.zone === 'battlefield' ? triggersOf(game, o) : triggersOfCard(game, ev.card, ev.face)) if (t.on === 'loyaltyRemoved') add(ev.uid, ev.card, ev.controller, t, ev); }
   if (ev.type === 'spellCountered') each('youCounterSpell', (x) => x.controller === ev.pid); // Baral, Chief of Compliance
@@ -499,6 +511,8 @@ function collectNow(game, ev, memo) {
   }
   if (ev.type === 'cast') {
     // Progenitor's Icon: "The next spell of the chosen type you cast this turn can be cast as though it had flash."
+    // Mistrise Village: "The next spell you cast this turn can't be countered."
+    { const pl = game.playerById(ev.pid), sp = game.objects.get(ev.uid); if (pl?.nextSpellSafe != null && sp && !sp.ability) { if (pl.nextSpellSafe === game.turn?.number) sp.cantCounter = true; delete pl.nextSpellSafe; } }
     { const list = game.turn?.flashNext?.[ev.pid], sp = game.objects.get(ev.uid); if (list?.length && sp && !sp.ability) { const i = list.findIndex((t) => t === '*' || matches(game, `spell.${t}`, sp, { controller: ev.pid })); if (i >= 0) list.splice(i, 1); } }
     if (game.turn) { game.turn.spellsCast = { ...(game.turn.spellsCast || {}), [ev.pid]: ((game.turn.spellsCast || {})[ev.pid] || 0) + 1 }; if (ev.noncreature) game.turn.noncreatureCast = { ...(game.turn.noncreatureCast || {}), [ev.pid]: (Number(game.turn.noncreatureCast?.[ev.pid]) || 0) + 1 }; else game.turn.creatureCast = { ...(game.turn.creatureCast || {}), [ev.pid]: true }; const sp = game.objects.get(ev.uid); if (sp && /\b(?:Instant|Sorcery)\b/.test(characteristics(game, sp).type || '')) game.turn.instantSorceryCast = { ...(game.turn.instantSorceryCast || {}), [ev.pid]: ((game.turn.instantSorceryCast || {})[ev.pid] || 0) + 1 }; } // instantSorceryCast: Ral, Leyline Prodigy
     { const sp = game.objects.get(ev.uid), tl = sp && !sp.ability ? game.card(sp.card)?.type || '' : ''; if (game.turn && /\b(Instant|Sorcery)\b/.test(tl)) (game.turn.instSorcCast ||= {})[ev.pid] = (game.turn.instSorcCast[ev.pid] || 0) + 1; } // Arclight Phoenix
@@ -1112,6 +1126,7 @@ function activatedOf0(game, o) {
   const out = [];
   const script = scriptOf(game, o);
   for (const def of script?.activated || []) if (!def.from) out.push(def);
+  for (const def of o.copied?.extraActivated || []) out.push(def); // "except it has this ability" (Thespian's Stage)
   for (const def of o.temp?.activated || []) out.push(def); // backup
   // granted by a static (Koth's emblem: "Mountains you control have '{T}: This land deals 1 damage to any target.'")
   for (const st of allStatics(game)) if (st.grantActivated && matches(game, st.filter, o, { controller: st.controller, source: st.source })) out.push(st.grantActivated);
@@ -1126,7 +1141,7 @@ function activatedOf0(game, o) {
   for (const k of characteristics(game, o).keywords) {
     const kb = KEYWORDS[k] ? k : k.replace(/ (\d+)$/, ''), kn = kb !== k ? /(\d+)$/.exec(k)[1] : null; // a granted 'crew 5' (Swift Reconfiguration)
     const make = KEYWORDS[kb]?.activated;
-    if (make) for (const def of [].concat(make(kn && !new RegExp(`^${kb} \\d`, 'mi').test(text || '') ? `${kb[0].toUpperCase()}${kb.slice(1)} ${kn}` : text) || [])) out.push(def);
+    if (make) for (const def of [].concat(make(kn && !new RegExp(`^${kb} ${kn}\\b`, 'mi').test(text || '') ? `${kb[0].toUpperCase()}${kb.slice(1)} ${kn}` : text) || [])) out.push(def);
   }
   // A planeswalker's printed loyalty abilities that aren't scripted can still be activated: the
   // loyalty cost is paid (once a turn, as a sorcery) and the player carries out the effect by hand.
@@ -1214,6 +1229,10 @@ function abilityManaCost(game, o, def, targets) {
   if (def.equip && (freeEquip(game, o.controller) || equipFree(game, o.controller))) return parseCost(''); // equipFree: Puresteel Paladin (abilities.js)
   // Cosmos Charger: "Foretelling cards from your hand costs {1} less"
   if (def.foretell) cost.generic = Math.max(0, cost.generic - allStatics(game).filter((s) => s.foretellLess && s.controller === o.owner).reduce((n, s) => n + s.foretellLess, 0));
+  // "The first card you foretell each turn costs {0} to foretell." (Ranar)
+  if (def.foretell && game.playerById(o.owner)?.foretoldTurn !== game.turn?.number && allStatics(game).some((s) => s.firstForetellFree && s.controller === o.owner)) return parseCost('');
+  // "Activated abilities of Foods you control cost {1} less to activate." (Sam, Loyal Attendant): { abilityLess: { filter, n } }
+  if (o.zone === 'battlefield') for (const s of allStatics(game)) if (s.abilityLess && s.controller === o.controller && matches(game, s.abilityLess.filter, o, { controller: s.controller, source: s.source })) cost.generic = Math.max(0, cost.generic - s.abilityLess.n);
   // Tezzeret, Betrayer of Flesh: "The first activated ability of an artifact you activate each turn costs {2} less"
   if (/\bArtifact\b/.test(characteristics(game, o).type) && game.playerById(o.controller)?.artifactAbilityTurn !== game.turn?.number) {
     const less = allStatics(game).filter((s) => s.artifactAbilityLess && s.controller === o.controller).reduce((n, s) => n + s.artifactAbilityLess, 0);
@@ -1331,7 +1350,8 @@ export function activate(game, p, a) {
   const cost = abilityManaCost(game, o, ab.def, targets);
   const sources = sourcesFor(game, pickSources(game, p.id, a.pay ?? null), ab.def.foretell ? { foretell: true } : null).filter((s) => !(c.tap && s.uid === o.uid) && !xFodder.includes(s.uid));
   // {X}: the value chosen (a.x)
-  const x = cost.x ? Math.max(ab.def.minX || 0, Math.min(99, Math.floor(Number(a.x) || 0))) : 0;
+  // xIsTargetMv: "target creature card with mana value X" (Lazotep Quarry): the target sets X
+  const x = cost.x && ab.def.xIsTargetMv ? manaValueOf(game, game.objects.get(targets[0])) : cost.x ? Math.max(ab.def.minX || 0, Math.min(99, Math.floor(Number(a.x) || 0))) : 0;
   // "−X": X loyalty counters, at most as many as it has
   const lx = ab.def.loyaltyX ? Math.max(0, Math.min(o.counters?.loyalty || 0, Math.floor(Number(a.x) || 0))) : 0;
   // Waterbend {3}: your untapped artifacts and creatures help, each paying {1}: the ones named (a.convoke), else as few as it takes
@@ -1361,6 +1381,7 @@ export function activate(game, p, a) {
   if (ab.def.foretell) { // foretell: a special action; the card is exiled face down until a later turn
     const { obj } = moveObject(game, o, 'exile', { by: p.id, quiet: true, faceDown: true });
     if (obj) obj.foretold = game.turn?.number ?? 0;
+    p.foretoldTurn = game.turn?.number;
     game.emit('foretell', { uid: obj?.uid, text: `${p.name} foretold a card (exiled face down).` }, { by: p.id });
     record(game, { type: 'foretold', uid: obj?.uid, pid: p.id });
     return;
@@ -1415,8 +1436,8 @@ export function activate(game, p, a) {
   const discardName = discard && game.cardName(discard);
   if (discard) { moveObject(game, discard, 'graveyard', { by: p.id, quiet: true }); record(game, { type: 'discard', pid: p.id, card: discard.card }); record(game, { type: 'discards', pid: p.id, n: 1 }); }
   if (c.discard) { moveObject(game, o, 'graveyard', { by: p.id, quiet: true }); record(game, { type: 'discard', pid: p.id, card }); record(game, { type: 'discards', pid: p.id, n: 1 }); }
-  if (c.exile && (o.zone === 'graveyard' || o.zone === 'battlefield')) moveObject(game, o, 'exile', { by: p.id, quiet: true }); // "Exile ~" as a cost (Hanged Executioner) or from the graveyard (encore)
-  game.emit('activate', { uid: o.uid, pid: p.id, text: `${p.name} ${c.discard ? `discarded ${name}` : c.exile ? `exiled ${name} from their graveyard` : `activated ${name}'s ability`}${c.sacrifice ? ' (sacrificing it)' : ''}${fodder ? ` (${ab.def.counterFrom ? `a ${ab.def.counterFrom} counter from` : ab.def.bounceCost ? 'returning' : 'sacrificing'} ${fodderName}${ab.def.bounceCost ? ' to hand' : ''})` : ''}${discard ? ` (discarding ${discardName})` : ''}${crew ? ` (tapping ${crew.map((x) => game.cardName(x)).join(', ')})` : ''}${tapFor ? ` (tapping ${tapFor.map((x) => game.cardName(x)).join(', ')})` : ''}${ab.def.text ? `: ${ab.def.text}` : ''}${ab.def.manual ? ' (not automated: carry it out by hand when it resolves)' : ''}.` }, { by: p.id });
+  if (c.exile && (o.zone === 'graveyard' || o.zone === 'hand' || o.zone === 'battlefield')) moveObject(game, o, 'exile', { by: p.id, quiet: true }); // "Exile ~" as a cost (Hanged Executioner) or from the graveyard (encore)
+  game.emit('activate', { uid: o.uid, pid: p.id, text: `${p.name} ${c.discard ? `discarded ${name}` : c.exile ? `exiled ${name} from their ${ab.def.from === 'hand' ? 'hand' : 'graveyard'}` : `activated ${name}'s ability`}${c.sacrifice ? ' (sacrificing it)' : ''}${fodder ? ` (${ab.def.counterFrom ? `a ${ab.def.counterFrom} counter from` : ab.def.bounceCost ? 'returning' : 'sacrificing'} ${fodderName}${ab.def.bounceCost ? ' to hand' : ''})` : ''}${discard ? ` (discarding ${discardName})` : ''}${crew ? ` (tapping ${crew.map((x) => game.cardName(x)).join(', ')})` : ''}${tapFor ? ` (tapping ${tapFor.map((x) => game.cardName(x)).join(', ')})` : ''}${ab.def.text ? `: ${ab.def.text}` : ''}${ab.def.manual ? ' (not automated: carry it out by hand when it resolves)' : ''}.` }, { by: p.id });
   const st = putAbility(game, { source: o.uid, card, controller: p.id, def: ab.def, kind: 'activated', targets, name });
   if (cost.x) st.x = x;
   if (ab.def.sacrificeXCost) st.x = xFodder.length;
@@ -1465,7 +1486,7 @@ export function abilitiesFor(game, pid) {
       if (ab.def.loyaltyX) maxX = o.counters?.loyalty || 0;
       const yardXCost = ab.def.exileGraveCost?.n === 'X';
       if (yardXCost) maxX = graveCostCards(game, pid, ab.def, o).length;
-      return { index: ab.index, text: ab.text, cost: ab.def.cost, ...((cost.x || ab.def.loyaltyX || xFodder || yardXCost) && { hasX: true, maxX }), ...(benders?.length && { waterbend: benders }), ...(ab.def.loyalty != null && { loyalty: ab.def.loyaltyX ? '−X' : ab.def.loyalty }), ...(ab.def.manual && { manual: true }), ok: !why2 && !!pay && (!targets || canTarget(game, src, ab.def, pid)), why: why2, targets, upTo: ab.def.upTo ?? null, ...(targets && { aim: { min: targetCount(ab.def)[0], max: Math.min(99, targetCount(ab.def)[1]), ...(xTargets(ab.def) && { x: ab.def.count === 'X' ? 'exactly' : 'upTo' }), ...(ab.def.sameOwner && { sameOwner: true }) } }), ...(ab.def.lifeCost != null && { life: lifeCostOf(game, p, ab.def) }), ...(ab.def.removeCounters && { removeCounters: ab.def.removeCounters }), ...(ab.def.from && { from: ab.def.from }), ...(ab.def.speed && { speed: ab.def.speed }), ...(sacrifice && { sacrifice, ...(ab.def.sacrificeN > 1 && { sacrificeN: ab.def.sacrificeN }), ...(ab.def.bounceCost && { bounce: true }), ...(ab.def.counterFrom && { counterFrom: ab.def.counterFrom }) }), ...(ab.def.discardMvTarget && { sameMv: true }), ...(hand && { discard: hand }), ...(tapWith && { tapWith: { n: ab.def.tapCost.n, options: tapWith } }),
+      return { index: ab.index, text: ab.text, cost: ab.def.cost, ...(((cost.x && !ab.def.xIsTargetMv) || ab.def.loyaltyX || xFodder || yardXCost) && { hasX: true, maxX }), ...(benders?.length && { waterbend: benders }), ...(ab.def.loyalty != null && { loyalty: ab.def.loyaltyX ? '−X' : ab.def.loyalty }), ...(ab.def.manual && { manual: true }), ok: !why2 && !!pay && (!targets || canTarget(game, src, ab.def, pid)), why: why2, targets, upTo: ab.def.upTo ?? null, ...(targets && { aim: { min: targetCount(ab.def)[0], max: Math.min(99, targetCount(ab.def)[1]), ...(xTargets(ab.def) && { x: ab.def.count === 'X' ? 'exactly' : 'upTo' }), ...(ab.def.sameOwner && { sameOwner: true }) } }), ...(ab.def.lifeCost != null && { life: lifeCostOf(game, p, ab.def) }), ...(ab.def.removeCounters && { removeCounters: ab.def.removeCounters }), ...(ab.def.from && { from: ab.def.from }), ...(ab.def.speed && { speed: ab.def.speed }), ...(sacrifice && { sacrifice, ...(ab.def.sacrificeN > 1 && { sacrificeN: ab.def.sacrificeN }), ...(ab.def.bounceCost && { bounce: true }), ...(ab.def.counterFrom && { counterFrom: ab.def.counterFrom }) }), ...(ab.def.discardMvTarget && { sameMv: true }), ...(hand && { discard: hand }), ...(tapWith && { tapWith: { n: ab.def.tapCost.n, options: tapWith } }),
         ...(crew && { crew: { n: ab.def.crew || 0, ...(ab.def.station && { one: true }), creatures: crew.map((x) => ({ uid: x.uid, power: Math.max(0, (characteristics(game, x).power || 0) + crewBonusOf(game, x)) })) } }) };
     });
   }

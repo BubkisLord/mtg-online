@@ -9,7 +9,7 @@ import { ZONES, isHiddenZone, zoneList, newObject, moveObject, drawCards, shuffl
 import { afterBlocks, nextStep, endTurn, playerLeaves, isAway, AWAY_MS, untapPermanents, discardToHandSize } from './turns.js';
 import { maybeBeginPlay } from './mulligan.js';
 import { COMBAT } from './combat.js';
-import { kickerFor, playableFromExile, creatureCardsIn, spendCounter, castFaces, isLandType, landFaceOf, isPermanentType, paymentFor, applyPayment, costText, manaSources, timingProblem, sorceryProblem, landProblem, landPlayFrom, altCostsFor, painOf, kickerOf, kickedCost, helpAvailable, helpFrom, reboundNow, freeFromExile, castFromTopBy, castsOf, countCommanderCast, pitchCards, manaAbilitiesOf, spendOk, spellOf } from './mana.js';
+import { payLife, kickerFor, playableFromExile, creatureCardsIn, spendCounter, castFaces, isLandType, landFaceOf, isPermanentType, paymentFor, applyPayment, costText, manaSources, timingProblem, sorceryProblem, landProblem, landPlayFrom, altCostsFor, painOf, kickerOf, kickedCost, helpAvailable, helpFrom, reboundNow, freeFromExile, castFromTopBy, castsOf, countCommanderCast, pitchCards, manaAbilitiesOf, spendOk, spellOf } from './mana.js';
 import { record, ask, noteCrime } from './triggers.js';
 import { noteBend } from './effects-bend.js';
 import { revealable } from './effects-precon.js';
@@ -19,7 +19,8 @@ import { scriptFor, chooseTargets, chooseModeTargets, targetedParts, withModes, 
 import { normCounterKind } from '../../public/counters.js';
 import { handActions } from '../cards/hand-actions.js';
 import { scriptInfo } from '../cards/status.js';
-import { characteristics, isCreature, typeLineOf } from './layers.js';
+import { characteristics, isCreature, typeLineOf, allStatics } from './layers.js';
+import { lifeTax } from './effects-widen.js';
 const ATTENDANT = /If that mana is spent to cast a non-Human creature spell, that creature enters with an additional \+1\/\+1 counter on it\./; // Animal Attendant
 import { rand } from './util.js';
 import { startCascade, cascadeCount } from './cascade.js';
@@ -179,6 +180,7 @@ export const SANDBOX = {
     if (landPlay && obj) {
       notePlay(game, p.id, obj, { land: true });
       if (o.zone === 'exile') notePlayedFromExile(game, p.id, obj, o);
+      if (o.playableBy?.landTapped) obj.tapped = true; // Lightstall Inquisitor
       game.playerById(obj.controller).landsPlayed += 1;
       record(game, { type: 'landPlayed', pid: p.id, uid: obj.uid }); // "whenever you play a card with two or more card types" (Rendmaw)
       if (o.zone !== 'hand') game.emit('landPlay', { uid: obj.uid, from: o.zone, text: `${p.name} played ${game.cardName(obj)} from ${o.zone === 'library' ? 'the top of their library' : o.zone === 'graveyard' ? 'their graveyard' : o.zone}.` }, { by: p.id });
@@ -423,7 +425,11 @@ export const SANDBOX = {
       const { cost, payment, tax } = paymentFor(game, p, o, { face, x, pay: a.pay ?? null, cost: costStr, help, targets: targets || [] });
       const price = costText(cost, x, tax);
       if (!payment) throw new GameError(`Not enough mana to cast ${name} (${price}${a.pay != null ? ' from the sources you picked' : ''})`);
+      // "Spells your opponents cast that target this creature cost an additional 3 life to cast." (Terror of the Peaks)
+      const lifeMore = lifeTax(game, allStatics(game), p.id, targets || []);
+      if (lifeMore > p.life) throw new GameError(`${name} costs ${lifeMore} more life to cast (you have ${p.life})`);
       applyPayment(game, p, payment, o, face);
+      if (lifeMore) payLife(game, p, lifeMore);
       phyLife = payment.life || 0; // life paid for Phyrexian mana (compleated: zones.js)
       // "Flashback—{1}{U}, Pay 3 life" (checked with the alternative cost above)
       if (alt?.life) p.life -= alt.life;
