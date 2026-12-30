@@ -23,6 +23,7 @@ function playing() {
   }
   g.start(byPid);
   for (const p of g.players) if (!p.kept) g.act(p.id, { type: 'keep' });
+  for (const p of g.players) g.act(p.id, { type: 'stops', skip: false }); // play waits after a land, with nothing else to do
   return { g, a: g.players[0], b: g.players[1] };
 }
 const zone = (g, pid, z) => g.zones.byPlayer[pid][z];

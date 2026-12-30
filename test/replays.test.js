@@ -25,7 +25,7 @@ function begin(code = 'RPLY') {
 }
 // As the server plays it: saved at every turn. What each seat was sent after every step is noted, to compare.
 function play(entry, turns = Infinity, seen = null) {
-  const { game } = entry;
+  const { game } = entry, been = (entry.been ||= new Set([0])); // the turns play stopped in: one with nothing to do in it goes by within a step, and has no part of its own
   for (let i = 0; i < 6000 && game.phase !== 'ended' && (game.turn?.number || 0) < turns; i++) {
     const before = `${game.phase}:${game.turn?.number}`;
     let a = null, p = null;
@@ -33,6 +33,7 @@ function play(entry, turns = Infinity, seen = null) {
     if (a) trace(entry, { pid: p.id, action: a }, () => game.act(p.id, a));
     else { const now = game.priority.endsAt; trace(entry, { tick: now }, () => game.tick(now)); }
     seen?.push({ seq: game.eventSeq, view: board(game.stateFor(game.players[0].id)) });
+    been.add(game.turn?.number || 0);
     if (`${game.phase}:${game.turn?.number}` !== before) saveTurns(entry);
   }
 }
@@ -49,7 +50,7 @@ test('a finished game can be stepped through, each step as its seat saw it', () 
   const meta = readReplay(id), info = replayInfo(meta);
   assert.equal(info.winner, game.winner);
   assert.deepEqual(info.players.map((p) => p.name), game.players.map((p) => p.name));
-  assert.deepEqual(info.parts.map((p) => p.turn), Array.from({ length: game.turn.number + 1 }, (_, i) => i), 'opening hands, then every turn');
+  assert.deepEqual(info.parts.map((p) => p.turn), [...entry.been], 'opening hands, then every turn');
   const me = game.players[0].id, views = new Map(seen.map((s) => [s.seq, s.view]));
   let frames = 0, told = [], last = null;
   for (let i = 0; i < info.parts.length; i++) {
@@ -88,11 +89,12 @@ test('a game goes on after a restart in the middle of a turn, and is still kept 
   const p = game.players.find((x) => x.id === game.turn.active);
   trace(entry, { pid: p.id, action: { type: 'life', pid: p.id, delta: -1 } }, () => game.act(p.id, { type: 'life', pid: p.id, delta: -1 }));
   saveGame(game); saveTurns(entry); // the server stops
-  entry = { game: loadGame('RPLY', { db }) };
+  const stopped = game.turn.number;
+  entry = { game: loadGame('RPLY', { db }), been: entry.been };
   play(entry);
   const meta = readReplay(finishReplay(entry)), turns = replayInfo(meta).parts.map((x) => x.turn);
-  assert.equal(turns.filter((t) => t === 6).length, 2, 'the turn it stopped in comes in two parts');
-  assert.deepEqual([...new Set(turns)], Array.from({ length: entry.game.turn.number + 1 }, (_, i) => i));
+  assert.equal(turns.filter((t) => t === stopped).length, 2, 'the turn it stopped in comes in two parts');
+  assert.deepEqual([...new Set(turns)], [...entry.been]);
   for (let i = 0; i < turns.length; i++) assert.ok(replayPart(meta, i, p.id).frames.length);
 });
 

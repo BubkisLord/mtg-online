@@ -31,5 +31,5 @@ Everything planned for custom cards is built. What's left is yours: make a set, 
 
 ## Later
 
-- **End turn skips the end step (S):** the End turn button goes straight to the next player (`endTurn` in `server/game/turns.js`), so "at the beginning of your end step" and "sacrifice it at the next end step" don't happen; stepping through with Next does run them (found 30 Dec 2026).
+- **Bots pick a target they can't pay for (S):** with a spell that costs less for some targets (Out of the Way), a bot may choose one at full price, and the cast is refused. Replay: `npm run bot-games -- --seed 403 --game 1 --all` (found 30 Dec 2026).
 - **More of the most-played Commander cards (M):** 6 of the top 500 (30 Dec 2026) still need a script by hand: Mox Diamond, Animate Dead, Gemstone Caverns, Dawn's Truce, Arena of Glory and Redirect Lightning. Then 46 more of the top 1,000.

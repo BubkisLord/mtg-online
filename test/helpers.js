@@ -42,7 +42,13 @@ export function discardDown(g) {
   const n = toDiscard(g);
   if (n) g.act(g.turn.active, { type: 'discardToHand', uids: zoneList(g, 'hand', g.turn.active).slice(0, n) });
 }
-export function endTurn(g, pid) { g.act(pid, { type: 'endTurn' }); discardDown(g); }
+// End the turn, letting the end step's windows and triggers run out (a choice is left for the test to answer).
+export function endTurn(g, pid) {
+  const n = g.turn.number;
+  g.act(pid, { type: 'endTurn' });
+  for (let i = 0; i < 30 && g.turn.number === n && g.priority && !g.choices.length; i++) g.tick(g.priority.endsAt);
+  discardDown(g);
+}
 
 // The lists in decks/gate/*.txt (`npm run baselines` imports them for real games).
 const GATE_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'decks', 'gate');

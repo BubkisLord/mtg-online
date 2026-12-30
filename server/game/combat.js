@@ -167,18 +167,41 @@ function evasion(game, o, atk) {
   return blockRestriction(game, o, atk); // statics: "can't be blocked except by legendary creatures" (abilities.js)
 }
 
+// How many creatures it takes to block this one at all: two for menace, or what its text says.
+const blockersNeeded = (game, at) => (/can't be blocked except by three or more creatures/.test(characteristics(game, at).text || '') ? 3 : hasKeyword(game, at, 'menace') ? 2 : 1);
+
 // Which attackers each of my untapped creatures may block now ({ blockerUid: [attackerUid] }): the
 // same rules as declaring a block (flying, fear, intimidate, "can't be blocked"…), for the bot.
 export function legalBlocks(game, pid) {
   const c = game.combat;
   if (!c?.declared || !c.defenders?.includes(pid)) return null;
-  const attackers = game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => o?.attacking);
-  const out = {};
+  const attackers = game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => o?.attacking === pid);
+  const out = {}, able = new Map();
   for (const u of game.zones.battlefield) {
     const o = game.objects.get(u);
     if (o?.controller !== pid || cantBlock(game, o, null)) continue;
     const ok = attackers.filter((a) => !cantBlock(game, o, a)).map((a) => a.uid);
+    for (const a of ok) able.set(a, (able.get(a) || 0) + 1);
     if (ok.length) out[u] = ok;
+  }
+  // menace with a single creature that could block it: it can't be blocked at all
+  for (const a of attackers) if (able.has(a.uid) && able.get(a.uid) < blockersNeeded(game, a)) for (const u of Object.keys(out)) { out[u] = out[u].filter((x) => x !== a.uid); if (!out[u].length) delete out[u]; }
+  return out;
+}
+
+// Why each of my creatures can't block, for the table to say so: { blockerUid: { why?, by: { attackerUid: reason } } }. `why`: it can
+// block nothing that attacks me; `by`: the attackers it can't block. A creature that can block them all isn't listed. Null: not blocking now.
+export function blockReasons(game, pid) {
+  const legal = game.combat?.blocksDone?.includes(pid) ? null : legalBlocks(game, pid);
+  if (!legal) return null;
+  const attackers = game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => o?.attacking === pid);
+  const out = {};
+  for (const u of game.zones.battlefield) {
+    const o = game.objects.get(u);
+    if (o?.controller !== pid || !isCreature(game, o)) continue;
+    const whole = cantBlock(game, o, null), by = {};
+    for (const a of attackers) if (!legal[u]?.includes(a.uid)) by[a.uid] = whole || cantBlock(game, o, a) || `${game.cardName(a)} can only be blocked by ${blockersNeeded(game, a) === 3 ? 'three' : 'two'} or more creatures, and you don't have enough that can block it`;
+    if (Object.keys(by).length) out[u] = { ...(!legal[u] && { why: whole || [...new Set(Object.values(by))].join('; ') }), by };
   }
   return out;
 }

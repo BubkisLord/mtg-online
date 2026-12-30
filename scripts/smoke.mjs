@@ -61,7 +61,7 @@ async function serve(data, env = {}, args = []) {
   await new Promise((ok, no) => { server.stdout.on('data', (d) => /listening/.test(d) && ok()); server.on('exit', () => no(new Error('the server did not start'))); });
   return `http://127.0.0.1:${port}/`;
 }
-const URL = await serve(DATA);
+const URL = await serve(DATA, { LOGIN_LIMIT: '60' }); // every player here signs up from one address
 
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM || undefined }); // CHROMIUM: use this browser, not Playwright's own
 let shown = null, n = 0;
@@ -649,6 +649,51 @@ smoke: try {
     await bob.fill('#user', 'bob'); await bob.fill('#pw', temp); await bob.click('#go');
     await bob.getByText('The host gave you a temporary password').waitFor();
     if (SHOTS) await ann.screenshot({ path: path.join(SHOTS, 'account.png') });
+  });
+  // Three players, one attacker at each of the others: every attacker says whom it attacks, an arrow runs to each of them, and the defender
+  // sees what can't block, and why.
+  await step('who attacks whom, and what can block', async () => {
+    const [gil, hal, ivy] = [await player('gil'), await player('hal'), await player('ivy')];
+    await button(gil, 'Create game').click();
+    await gil.click('[data-mode=ffa]');
+    await gil.waitForSelector('#waiting:not(.hidden)');
+    while (await gil.locator('[data-remove-seat]').count() && await gil.locator('[data-add-bot]').count() > 2) { await gil.locator('[data-remove-seat]').first().click(); await gil.waitForTimeout(250); }
+    for (const p of [hal, ivy]) await p.goto(`${URL}?game=${await gil.locator('#waitCode').innerText()}`);
+    for (const p of [gil, hal, ivy]) { await p.locator('[data-deck=smoke-duel]').click(); await p.locator('#readyBtn:not([disabled])').click(); }
+    await gil.locator('#startBtn:not([disabled])').click();
+    for (const p of [gil, hal, ivy]) await keep(p);
+    await gil.locator('.tb-mulligan').waitFor({ state: 'detached' });
+    const ls = [await line(gil), await line(hal), await line(ivy)], pages = [gil, hal, ivy], wait = () => gil.waitForTimeout(350);
+    const at = ls.findIndex((l) => l.state.you === l.state.turn.active), [atk, d1, d2] = [0, 1, 2].map((k) => (at + k) % 3);
+    const make = (i, name, keywords = 'Haste') => ls[i].act({ type: 'token', name, types: 'Token Creature — Test', text: keywords, pt: ['2', '2'], colors: ['G'] });
+    make(atk, 'Swooper', 'Flying, haste'); make(atk, 'Stomper'); make(atk, 'Runner'); make(d1, 'Guard'); make(d2, 'Watch'); await wait();
+    const find = (name) => ls[0].state.zones.battlefield.find((u) => ls[0].state.objects[u].token?.name === name);
+    const you = (i) => ls[i].state.you;
+    ls[atk].act({ type: 'nextStep', to: 'attackers' }); await wait();
+    for (const [name, i] of [['Swooper', d1], ['Stomper', d1], ['Runner', d2]]) ls[atk].act({ type: 'attack', uid: find(name), target: you(i), force: true });
+    await wait();
+    const obj = (p, name) => p.locator(`.tb-obj[data-uid="${find(name)}"]`), names = ls[0].state.players;
+    const nameOf = (i) => names.find((p) => p.id === you(i)).name;
+    shown = pages[atk]; await pages[atk].waitForTimeout(700);
+    for (const [name, i] of [['Swooper', d1], ['Stomper', d1], ['Runner', d2]]) if (await obj(pages[atk], name).getAttribute('data-at') !== nameOf(i)) throw new Error(`${name} doesn't say it attacks ${nameOf(i)}`);
+    if (await pages[atk].locator('.tb-arrow.attack').count() !== 3) throw new Error('an attack has no arrow');
+    if (!(await pages[atk].locator('.tb-act-sub').allInnerTexts()).some((t) => t.includes(`2 at ${nameOf(d1)}, 1 at ${nameOf(d2)}`))) throw new Error('the attack button does not say how the attack is split');
+    if (SHOTS) await shown.screenshot({ path: path.join(SHOTS, 'attack-split.png') });
+    ls[atk].act({ type: 'declareAttackers' }); await wait();
+    const def = shown = pages[d1]; await def.waitForTimeout(700);
+    if (await obj(def, 'Stomper').getAttribute('data-at') !== 'You') throw new Error('the defender is not told it is attacked');
+    if (await obj(def, 'Swooper').getAttribute('data-noblock') !== 'Can’t be blocked') throw new Error('the flyer is not marked');
+    if (SHOTS) await def.screenshot({ path: path.join(SHOTS, 'block-before.png') });
+    await obj(def, 'Runner').click(); await def.getByText(`Runner is attacking ${nameOf(d2)}, not you`).first().waitFor();
+    await obj(def, 'Guard').click();
+    await obj(def, 'Swooper').click(); await def.getByText('Guard can’t block Swooper: Swooper token has flying').first().waitFor();
+    if (SHOTS) await def.screenshot({ path: path.join(SHOTS, 'block-refused.png') });
+    await obj(def, 'Stomper').click(); // still picked: this one it can block
+    await def.locator('.tb-obj.blocking').first().waitFor();
+    if (ls[0].state.objects[find('Guard')].blocking !== find('Stomper')) throw new Error('the block did not go through');
+    for (const l of ls) l.close();
+    for (const p of pages) await p.context().close().catch(() => {});
+    shown = null;
   });
   for (const size of [5, 6, 8]) await step(`${size} players`, async () => {
     const page = shown = await player(`p${size}`);

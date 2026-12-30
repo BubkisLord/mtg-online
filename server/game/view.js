@@ -8,7 +8,7 @@ import { modeCount } from './sandbox.js';
 import { isAway, stopsOf, toDiscard } from './turns.js';
 import { creatureCardsIn, castFaces, castableFor, manaSources, landsElsewhereFor, paymentFor } from './mana.js';
 import { landsAllowed, cantLose } from './statics.js';
-import { combatWaitingOn, legalBlocks, cantAttack, combatRules, attackTax, goadersOf, defenderAttackable, vowedTo } from './combat.js';
+import { combatWaitingOn, legalBlocks, blockReasons, cantAttack, combatRules, attackTax, goadersOf, defenderAttackable, vowedTo } from './combat.js';
 import { responsesFor, castTargetsFor, scriptFor, modesFor } from './effects.js';
 import { abilitiesFor } from './triggers.js';
 import { characteristics, allStatics, scriptOf, isCreature, withStaticsMemo, withCharacteristicsMemo, ringBearerOf, copyOf, explainEffects } from './layers.js';
@@ -264,6 +264,7 @@ function readState(game, pid, { spectator = false } = {}) {
       creatureTypes: creatureTypesOf(game, me).slice(0, 12),
       // Defending: which attackers each of my creatures may block (flying, fear, intimidate…)
       blocks: legalBlocks(game, me),
+      blockWhy: blockReasons(game, me), // and why the others can't (combat.js)
       ...attackCostOf(game, me), // Propaganda: what the chosen attackers cost, and whether it can be paid
       combatRules: combatRules(game, me), // lure, must be blocked, can't attack or block alone (combat.js)
     } : null,

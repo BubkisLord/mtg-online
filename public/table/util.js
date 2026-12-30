@@ -136,6 +136,18 @@ export function cantAttackReason(card, obj) {
   return null;
 }
 
+// Who or what this creature attacks, where that needs saying: with three or more players at the table, or when it attacks a planeswalker or
+// battle. -> { key (the player or permanent), label, colour (the defending player's) }, or null.
+export function whoAttacks(st, o, me) {
+  if (!o?.attacking) return null;
+  const perm = o.attackPerm && st.objects[o.attackPerm];
+  if (!perm && st.players.length < 3) return null;
+  const who = st.players.find((p) => p.id === o.attacking);
+  if (!who) return null;
+  const label = perm ? cardName(cardOf(st, perm), perm.face) : who.id === me ? 'You' : who.name;
+  return { key: perm ? o.attackPerm : who.id, label, colour: playerColour(st, who.id) };
+}
+
 // effective P/T from printed + counters + temp
 export function effectivePT(card, obj) {
   const base = printedPT(card, obj.face || 0);

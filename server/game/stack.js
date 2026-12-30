@@ -10,7 +10,8 @@
 // moves on to the next step.
 import { GameError } from './errors.js';
 import { moveObject, shuffleLibrary } from './zones.js';
-import { isAway, resumeAdvance, finishCombatEnd } from './turns.js';
+import { isAway, resumeAdvance, finishCombatEnd, noteByHand } from './turns.js';
+import { scriptStatus } from '../cards/status.js';
 import { isPermanentType, castFaces, afterSpell } from './mana.js';
 import { scriptFor, resolveScripted, targetedPart } from './effects.js';
 import { legalTargets } from './targets.js';
@@ -104,6 +105,9 @@ const resolvingWait = (game) => {
   return !!game.objects.get(o.uid)?.resolving;
 };
 
+// A card with rules the engine leaves to the table: play doesn't move on by itself in the step it resolves (turns.js carryOn).
+const leftToTable = (card) => !!card && scriptStatus(card) !== 'full';
+
 // The top object resolves. A permanent spell enters the battlefield; a scripted instant or sorcery
 // runs its effects (effects.js); anything else goes to its owner's graveyard and the log says its
 // effect is left to the table.
@@ -115,6 +119,7 @@ export function resolveTop(game, uid = top(game)) {
   const face = castFaces(card)[o.face || 0] ?? (o.face ? { name: card?.faces?.[o.face]?.name, type: card?.faces?.[o.face]?.type } : undefined); // a transformed spell: its back face
   const type = face?.type ?? card?.type ?? o.token?.types?.join(' ') ?? '';
   const permanent = o.faceDown || isPermanentType(type);
+  if (!o.faceDown && leftToTable(card)) noteByHand(game);
   const name = o.faceDown ? 'A face-down spell' : (face?.name || game.cardName(o));
   const script = !permanent ? scriptFor(game, o) : null;
   if (script && resolveScripted(game, o, script, name, { ask })) return;

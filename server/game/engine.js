@@ -9,13 +9,16 @@ import { GameError } from './errors.js';
 import { emptyPlayerZones, newObject, zoneList, ZONES, SHARED_ZONES, PLAYER_ZONES, STEPS } from './zones.js';
 import { dealOpeningHands, mulligan, keep, bottom, maybeBeginPlay } from './mulligan.js';
 import { SANDBOX, SOCIAL } from './sandbox.js';
-import { playerLeaves, setStops, defaultStops } from './turns.js';
+import { playerLeaves, setStops, defaultStops, carryOn, noteByHand } from './turns.js';
 import { STACK, syncStack, tickStack, resolveTop, midResolution } from './stack.js';
 import { choose, activate } from './triggers.js';
 import { byHandProblem } from './by-hand.js';
 import { cascadeChose } from './cascade.js';
-import { UNDO, beforeAction, noteAction, settleUndo } from './undo.js';
+import { UNDO, beforeAction, noteAction, settleUndo, isByHand } from './undo.js';
 import { matchLive, beginMatch, matchFirst, sideboard, chooseFirst, endMatch } from './match.js';
+
+// Plays after which the turn goes on by itself when there is nothing left to do (turns.js carryOn).
+const CARRIES_ON = new Set(['cast', 'activate', 'pass', 'choose', 'peekDone', 'move', 'declareAttackers', 'combatDamage', 'concede', 'eliminate']);
 
 // Actions that wait while anyone has a choice open (the sandbox's by-hand tools don't).
 const WAIT_FOR_CHOICE = new Set(['cast', 'activate', 'pass', 'hold', 'nextStep', 'endTurn', 'attack', 'declareAttackers', 'block', 'declareBlockers', 'combatDamage', 'discardToHand']);
@@ -348,10 +351,16 @@ export class Game {
     const snap = this.snapshot();
     const before = beforeAction(this, pid, type);
     this.actor = pid;
+    const wasPlaying = this.phase === 'playing', lands = p.landsPlayed;
     try {
       this.dispatch(p, type, action);
       syncStack(this);
       this.announceLosses();
+      if (wasPlaying) {
+        const hands = isByHand(action, { land: p.landsPlayed !== lands });
+        if (hands) noteByHand(this);
+        else if (CARRIES_ON.has(type) && action.assign == null) this.carryOn();
+      }
     } catch (e) {
       this.restore(snap);
       throw e;
@@ -367,10 +376,13 @@ export class Game {
     try {
       const changed = tickStack(this, now);
       this.announceLosses();
+      if (changed) this.carryOn();
       if (changed) settleUndo(this, this.players.some((p) => !p.bot && !p.lost && p.id !== this.undo?.pid)); // a window ran out on someone
       return changed;
     } catch (e) { this.restore(snap); throw e; }
   }
+
+  carryOn() { const { actor } = this; this.actor = null; try { carryOn(this); syncStack(this); this.announceLosses(); } finally { this.actor = actor; } }
 
   // State-based losses are offered, not forced (the sandbox trusts the table): the first time a player
   // hits one, it is logged; the state carries `suggestLoss` so the table can offer them "Concede?".

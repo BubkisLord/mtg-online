@@ -13,6 +13,10 @@ import { randomUses } from './util.js';
 const SOCIAL = new Set(['chat', 'emote', 'stops', 'hold', 'undo', 'requestUndo', 'answerUndo', 'alwaysYes']);
 const SANDBOX_TYPES = new Set(['move', 'tap', 'untapAll', 'flip', 'transform', 'attach', 'control', 'counter', 'life', 'cmdDamage', 'token', 'amass', 'byHand', 'draw', 'mill', 'shuffle', 'peek', 'peekDone', 'reveal', 'mana', 'pt', 'keywords', 'prepare', 'note']);
 
+// Done by hand rather than by the rules? (turns.js: play then doesn't carry on by itself in that step.) Tapping for mana, answering a look
+// the game asked for and playing a land are ordinary plays. `land`: this move played one.
+export const isByHand = (a, { land = false } = {}) => !!a.force || (SANDBOX_TYPES.has(a.type) && !['tap', 'peekDone', 'note'].includes(a.type) && !(a.type === 'move' && (a.play || land)));
+
 const seers = (game, o) => [null, ...game.players.map((p) => p.id)].filter((v) => canSee(game, o, v)).join();
 // Every card the actor can't see before acting: where it is and who can see it.
 function hiddenFrom(game, pid) {

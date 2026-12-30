@@ -698,8 +698,9 @@ function combatActions(ctx, uid) {
     const attackers = state.zones.battlefield.filter((u) => state.objects[u]?.attacking === me);
     if (obj.blocking) A.push({ label: 'Stop blocking', group: 'primary', run: () => send({ type: 'block', uid, attacker: null }) });
     else if (attackers.length) {
-      A.push({ label: 'Block…', group: 'primary', run: () => ctx.ui.pickTarget('Click the attacker it blocks', (t) => attackers.includes(t), (t) => send({ type: 'block', uid, attacker: t })) });
-      A.push({ label: 'Block, ignoring the rules…', group: 'other', run: () => ctx.ui.pickTarget('Click the attacker it blocks', (t) => attackers.includes(t), (t) => send({ type: 'block', uid, attacker: t, force: true })) });
+      const why = state.mana?.blockWhy?.[uid], can = attackers.filter((u) => !why?.by?.[u]);
+      if (can.length) A.push({ label: 'Block…', group: 'primary', run: () => ctx.ui.pickTarget('Click the attacker it blocks', (t) => can.includes(t), (t) => send({ type: 'block', uid, attacker: t })) });
+      A.push({ label: can.length ? 'Block, ignoring the rules…' : `Block anyway (${why?.why || 'it can’t block'})…`, group: can.length ? 'other' : 'primary', hands: true, run: () => ctx.ui.pickTarget('Click the attacker it blocks', (t) => attackers.includes(t), (t) => send({ type: 'block', uid, attacker: t, force: true })) });
     }
   }
   return A;

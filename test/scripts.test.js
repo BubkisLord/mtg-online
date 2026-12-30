@@ -387,6 +387,7 @@ const toAttackers = (g, p) => g.act(p.id, { type: 'nextStep', to: 'attackers' })
 
 test('Goblin Guide reveals the defender\'s top card (a land goes to their hand); Hellrider pings per attacker', () => {
   const { g, a, b } = playing();
+  for (const p of g.players) g.act(p.id, { type: 'stops', skip: false }); // play waits at each prompt
   const guide = put(g, a.id, 'Goblin Guide');
   const hell = put(g, a.id, 'Hellrider');
   // the defender's top card: a land

@@ -290,21 +290,7 @@ export function mountTable(host, { me, send, preview, onLeave, onReport, onRepla
     if (c && step === 'attackers' && !c.declared && st.turn.active === ctx.me && o.controller === ctx.me && creature) return e?.shiftKey ? selectAttacker(uid) : toggleAttack(uid);
     // declare blockers: click one of your creatures, then the attacker it blocks
     if (c && step === 'blockers' && c.declared && c.defenders?.includes(ctx.me) && !c.blocksDone?.includes(ctx.me)) {
-      if (o.controller === ctx.me && creature) {
-        if (o.blocking) { ctx.blockPick = null; ctx.send({ type: 'block', uid, attacker: null }); return; }
-        if (o.tapped) { ui.toast('A tapped creature can’t block', { kind: 'error' }); return; }
-        ctx.blockPick = ctx.blockPick === uid ? null : uid;
-        markCombat();
-        drawCombatLines();
-        return;
-      }
-      if (o.attacking === ctx.me) {
-        if (!ctx.blockPick) { ui.toast('Click one of your creatures first, then the attacker it blocks'); return; }
-        const blocker = ctx.blockPick;
-        ctx.blockPick = null;
-        ctx.send({ type: 'block', uid: blocker, attacker: uid });
-        return;
-      }
+      if (tp.clickBlock(uid)) return;
     }
     // a planeswalker isn't tapped: clicking it opens it, its loyalty abilities ready to click
     if (/\bPlaneswalker\b/.test(objType(cardOf(st, o), o)) && !creature && !o.faceDown) { openCardMenu(uid, n); return; }

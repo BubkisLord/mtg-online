@@ -109,7 +109,7 @@ test("an opponent's end-step stop opens a window only when they could cast somet
   assert.equal(g.priority, null);
 });
 
-test('a step window runs out on its own, and a spell cast in it leaves play at that step', () => {
+test('a step window runs out on its own, and a spell cast in it holds play there until it resolves', () => {
   const { g, a, b } = playing();
   land(g, b.id, 'Mountain'); land(g, b.id, 'Mountain');
   fetch(g, b.id, 'Lightning Bolt'); fetch(g, b.id, 'Lightning Bolt');
@@ -127,8 +127,9 @@ test('a step window runs out on its own, and a spell cast in it leaves play at t
   g.act(b.id, { type: 'cast', targets: [g.players.find((x) => x.id !== b.id).id], uid: zone(g, b.id, 'hand').find((u) => obj(g, u).card === ref('Lightning Bolt')) });
   assert.equal(g.priority.uid, g.zones.stack[0]); // the spell's own window replaces the step's
   g.act(a.id, { type: 'pass' });
-  assert.deepEqual([g.turn.active, g.turn.step, g.priority], [a.id, 'end', null]);
-  g.act(a.id, { type: 'nextStep' }); // the active player carries on
+  assert.equal(b.life, 20); assert.equal(a.life, 17);
+  // resolved: b could still cast the other Bolt, so their stop asks again; then play carries on by itself
+  for (let i = 0; i < 3 && g.priority; i++) { assert.deepEqual([g.turn.step, g.priority.step, g.priority.players], ['end', 'end', [b.id]]); g.act(b.id, { type: 'pass' }); }
   discardDown(g);
   assert.equal(g.turn.active, b.id);
 });
@@ -226,8 +227,8 @@ test('a main phase still waits with a land to play, and when the main phase is o
   fetch(g, a.id, 'Forest');
   g.act(a.id, { type: 'nextStep' });
   assert.equal(g.turn.step, 'main2', 'the Forest can still be played');
-  g.act(a.id, { type: 'move', uid: zone(g, a.id, 'hand')[0], to: 'battlefield' });
   g.act(a.id, { type: 'stops', mine: ['main2'] });
+  g.act(a.id, { type: 'move', uid: zone(g, a.id, 'hand')[0], to: 'battlefield' });
   endTurn(g, a.id); emptyHand(g, b.id); endTurn(g, b.id);
   emptyHand(g, a.id);
   g.act(a.id, { type: 'nextStep' });

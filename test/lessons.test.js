@@ -70,6 +70,7 @@ const LINES = {
     attackWith(g, me, bot, named(me, 'Boggart Brute'));
     // the Turtle alone can't block it (tried on a copy of the board)
     const t = lessonGame('menace');
+    t.g.act(t.bot, { type: 'stops', skip: false }); // ask it anyway: with nothing that can block, blocks go by
     attackWith(t.g, t.me, t.bot, t.named(t.me, 'Boggart Brute'));
     assert.throws(() => { t.g.act(t.bot, { type: 'block', uid: t.named(t.bot, 'Horned Turtle')[0], attacker: t.named(t.me, 'Boggart Brute')[0] }); t.g.act(t.bot, { type: 'declareBlockers' }); }, /menace/);
   },

@@ -13,6 +13,7 @@ import { hasTargetsFor } from './effects.js';
 import { settle, record, abilitiesFor } from './triggers.js';
 import { phaseIn } from './phasing.js';
 import { scriptByName } from '../cards/registry.js';
+import { scriptStatus } from '../cards/status.js';
 import { KEYWORD_LINE, MANA_LINE } from '../cards/drafter.js';
 import { allStatics, hasKeyword, scriptOf } from './layers.js';
 import { ventureNow, takeInitiativeNow } from './dungeons.js';
@@ -220,6 +221,7 @@ function beginTurn(game, pid) {
   const lastActive = turn.active; // whose turn just ended (day/night)
   if (lastActive) (turn.attackedLast ||= {})[lastActive] = turn.attackedPlayers?.[lastActive] || []; // "if that player attacked you during their last turn" (O-Kagachi)
   turn.active = pid;
+  turn.ending = false; turn.byHand = null;
   game.combat = null;
   const me = game.playerById(pid);
   if (me) delete me.timeOut; // Teferi's Protection
@@ -277,6 +279,8 @@ export const ALWAYS_STOP = ['main1', 'main2'];
 export const defaultStops = () => ({ mine: [], theirs: ['end'], full: false, skip: true });
 export const stopsOf = (p) => ({ ...defaultStops(), ...(p.stops || {}) });
 const skips = (p) => { const st = stopsOf(p); return st.skip && !st.full; };
+// The Tutorial and the lessons walk a learner through a turn, so its main phases wait there even with nothing to do.
+const guided = (game) => !!(game.tutorial || game.lesson);
 const passing = (p) => !!p.passUntil;
 export function setStops(game, p, a) {
   const list = (v, what) => {
@@ -311,7 +315,7 @@ function byHandPermanent(game, pid) {
     const o = game.objects.get(uid);
     if (o.controller !== pid || o.token || o.faceDown) return false;
     const card = game.card(o.card);
-    if (!card) return false;
+    if (!card || scriptStatus(card) === 'full') return false; // a basic land has no script and needs none
     const s = scriptByName(card.name, card);
     if (s && s.status !== 'partial') return false;
     const lines = s?.manual?.length ? s.manual : String(card.faces?.[o.face || 0]?.text ?? card.text ?? '').split('\n');
@@ -320,10 +324,10 @@ function byHandPermanent(game, pid) {
 }
 
 // Anything for the active player to do in their main phase: a land to play, a card to cast (from any
-// zone it may be cast from), an ability to activate, or a permanent of theirs the table runs by hand.
+// zone it may be cast from, with something to target if it needs a target), an ability to activate, or a permanent of theirs the table runs by hand.
 // With nothing, the main phase goes by (DESIGN.md "Auto-pass rules").
 export function mainPhasePlay(game, pid) {
-  if (Object.values(castableFor(game, pid)).some((faces) => faces.some((f) => f.ok && f.now))) return true;
+  if (Object.entries(castableFor(game, pid)).some(([uid, faces]) => faces.some((f) => f.ok && f.now && (f.land || hasTargetsFor(game, game.objects.get(uid), f.face))))) return true;
   if (Object.values(landsElsewhereFor(game, pid)).some((x) => x.now)) return true;
   if (Object.values(abilitiesFor(game, pid)).some((list) => list.some((ab) => ab.ok))) return true;
   return byHandPermanent(game, pid);
@@ -347,8 +351,9 @@ export const toDiscard = (game) => (game.turn?.step === 'cleanup' ? Math.max(0, 
 
 // Why play waits at the current step: 'active' (the active player acts, or has a stop here),
 // { window: [pids] } (other players' stops), or null (move on by itself).
-function pauseAt(game, { skipOwnStops = false } = {}) {
+function pauseAt(game, { skipOwnStops: past = false } = {}) {
   const { turn } = game;
+  const skipOwnStops = past || !!turn.ending; // End turn goes past your own stops
   const step = turn.step;
   settle(game); // triggers from this step (upkeep, attacks) go on the stack first
   if (game.phase !== 'playing') return 'active';
@@ -376,7 +381,9 @@ function pauseAt(game, { skipOwnStops = false } = {}) {
   if (step === 'damage' && c?.declared) {
     // Damage is dealt: a short window for everyone (Adjust damage stays open in it), then on.
     const d = c.damage;
-    if (!d || d.final || !skips(active) || own.mine.includes('damage') || c.damageWindow) return 'active';
+    if (turn.ending) return null;
+    if (!d || !skips(active) || own.mine.includes('damage')) return 'active';
+    if (d.final || c.damageWindow) return null; // nothing left to adjust, or everyone has had their look
     const dealt = [...Object.values(d.players), ...Object.values(d.creatures)].some((n) => n > 0);
     if (!dealt) return null;
     c.damageWindow = true;
@@ -384,7 +391,7 @@ function pauseAt(game, { skipOwnStops = false } = {}) {
     return all.length ? { window: all } : null;
   }
   if (!skipOwnStops && (own.full || own.mine.includes(step))) return 'active';
-  if (!skipOwnStops && ALWAYS_STOP.includes(step) && !(skips(active) && !mainPhasePlay(game, active.id))) return 'active';
+  if (!skipOwnStops && ALWAYS_STOP.includes(step) && !(skips(active) && !guided(game) && !mainPhasePlay(game, active.id))) return 'active';
   const others = game.players.filter((x) => !x.lost && x.id !== active.id && !isAway(x, now) && !passing(x)).filter((x) => {
     const st = stopsOf(x);
     return st.full || (st.theirs.includes(step) && canAct(game, x.id));
@@ -518,17 +525,34 @@ export function finishCombatEnd(game) {
 
 export function endTurn(game, p) {
   requireActive(game, p, 'end the turn');
-  if (game.turn.step === 'damage') leaveDamageStep(game);
+  if (toDiscard(game)) return; // the discard comes first (discard() then passes the turn)
+  const { turn } = game;
+  if (turn.step === 'damage') leaveDamageStep(game);
   // ending the turn from combat still ends the combat: what happens "at end of combat" does (Cockatrice, myriad's copies)
   if (game.combat && COMBAT_STEPS.includes(game.turn.step) && game.turn.step !== 'endCombat') endCombat(game);
-  // Too many cards: the turn stops in cleanup for the discard (discard() then passes the turn).
-  if (zoneList(game, 'hand', game.turn.active).length > handLimit(game, game.turn.active)) {
-    if (game.turn.step !== 'cleanup') { game.combat = null; enterStep(game, 'cleanup'); }
-    return;
-  }
-  if (game.turn.step !== 'cleanup') clearEndOfTurn(game);
   game.combat = null;
-  passTurn(game);
+  // Straight to the end step, past everything between, but not past the end step itself: its triggers
+  // ("at the beginning of your end step") happen, and an opponent's stop there still opens a window.
+  // `turn.ending` carries play on once they are done (carryOn), past the player's own stops.
+  turn.ending = true;
+  turn.extraPhases = []; turn.queue = []; turn.resumeTo = null;
+  if (STEPS.indexOf(turn.step) < STEPS.indexOf('end')) enterStep(game, 'end');
+  else stepOnce(game, p);
+  advance(game);
+}
+
+// ---------- carrying on by itself ----------
+// After a play, or once the stack has emptied, play moves on through steps where the active player has nothing
+// to do, as Next step would (auto-skip, DESIGN.md "Auto-pass rules"). Not in a step where something was done by
+// hand or an unscripted card resolved: its effect may still be waiting to be carried out.
+const stepKey = (game) => `${game.turn?.number}:${game.turn?.step}`;
+export const noteByHand = (game) => { if (game.turn) game.turn.byHand = stepKey(game); };
+export function carryOn(game) {
+  const { turn } = game;
+  if (game.phase !== 'playing' || game.priority || game.zones.stack.length || game.choices?.length || game.players.some((p) => p.peek)) return;
+  const active = game.playerById(turn.active);
+  if (!active || active.lost) return;
+  if (!turn.ending && (!skips(active) || guided(game) || turn.byHand === stepKey(game))) return;
   advance(game);
 }
 

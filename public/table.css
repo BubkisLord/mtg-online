@@ -615,6 +615,14 @@
 .tb-choose-attackers .tb-obj.can-attack .tb-face > * { box-shadow: 0 0 0 calc(var(--u) * 2) rgba(224, 115, 94, .55), 0 calc(var(--cw) * .06) calc(var(--cw) * .16) rgba(0,0,0,.5); cursor: pointer; }
 .tb-obj.cant-attack .tb-face > * { filter: grayscale(.7) brightness(.7); }
 .tb-choose-blockers .tb-obj.can-block .tb-face > * { box-shadow: 0 0 0 calc(var(--u) * 2) rgba(127, 180, 255, .55), 0 calc(var(--cw) * .06) calc(var(--cw) * .16) rgba(0,0,0,.5); cursor: pointer; }
+/* blocking: what can't block is greyed out; an attacker the picked creature (or anything of yours) can't block says so */
+.tb-choose-blockers .tb-obj:is(.cant-block, .attacks-other) .tb-face > * { filter: grayscale(.7) brightness(.7); }
+.tb-choose-blockers .tb-obj.cant-block, .tb-choose-blockers .tb-obj.no-block-target { cursor: not-allowed; }
+.tb-block-armed .tb-obj.no-block-target .tb-face > * { filter: grayscale(.7) brightness(.6); box-shadow: 0 0 0 calc(var(--u) * 2) rgba(150, 140, 130, .6); }
+.tb-obj.no-block-target::after { content: '⊘ ' attr(data-noblock); position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 5; font: 700 max(11px, calc(var(--ut) * 11)) / 1 var(--tb-sans); padding: calc(var(--u) * 4) calc(var(--u) * 8); border-radius: 999px; background: rgba(24, 18, 14, .92); color: #ffd9cc; border: 1px solid #a8604c; white-space: nowrap; pointer-events: none; }
+/* who each attacker is attacking (three or more players, or a planeswalker), in that player's colour */
+.tb-obj.attacking[data-at]::before { content: '⚔ ' attr(data-at); position: absolute; left: 50%; top: calc(var(--cw) * -.26 - var(--u) * 16); transform: translateX(-50%); z-index: 5; max-width: calc(var(--cw) * 1.5); overflow: hidden; text-overflow: ellipsis; font: 700 max(11px, calc(var(--ut) * 12)) / 1.1 var(--tb-sans); padding: calc(var(--u) * 3) calc(var(--u) * 8); border-radius: 999px; background: #1d1814; color: #fff6e4; border: calc(var(--u) * 2) solid var(--at); white-space: nowrap; pointer-events: none; }
+.tb-obj.attacking.mirror[data-at]::before { top: auto; bottom: calc(var(--cw) * -.26 - var(--u) * 16); }
 .tb-obj.attack-sel .tb-face > * { box-shadow: 0 0 0 calc(var(--u) * 3) #e2a24f, 0 0 calc(var(--u) * 24) rgba(226, 162, 79, .8) !important; }
 /* a planeswalker or battle that creatures are attacking */
 .tb-obj.under-attack .tb-face > * { box-shadow: 0 0 0 calc(var(--u) * 3) #d9493b, 0 0 calc(var(--u) * 22) rgba(217, 73, 59, .75) !important; }
@@ -634,6 +642,11 @@
 .tb-arrow .badge circle { fill: #1d1814; stroke: var(--seat); stroke-width: 2.2; filter: drop-shadow(0 1px 3px rgba(0,0,0,.7)); }
 .tb-arrow .badge path { fill: #ecd08a; stroke: #140e0a; stroke-width: .8; }
 .tb-arrow.ghost { opacity: .7; }
+.tb-arrow.attack { opacity: .85; }
+.tb-arrow.attack .case { stroke-width: 6; }
+.tb-arrow.attack .body { stroke-width: 3; stroke: var(--seat); }
+.tb-arrow.attack .head { fill: var(--seat); }
+.tb-arrow.attack .flow { opacity: .5; }
 .tb-arrow.ghost .flow { animation-duration: .7s; }
 .tb-combatlines.still .flow { animation: none; }
 @keyframes tb-arrow-flow { to { stroke-dashoffset: -24; } }

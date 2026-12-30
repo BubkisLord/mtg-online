@@ -1,6 +1,6 @@
 // Combat on the table: choosing attackers and what they attack, combat marks, the arrows for attacks, blocks and targets, aiming, and the damage panel.
 // A part of the game table: mountTable (table.js) installs it and shares its state through `tp`. Split out of table.js on 27 Dec 2026.
-import { h, cardOf, isCreatureObj, typeOf, cantAttackReason, effectivePT, cardName, playerColour, plural } from './util.js';
+import { h, cardOf, isCreatureObj, typeOf, cantAttackReason, effectivePT, cardName, playerColour, plural, whoAttacks } from './util.js';
 import { noHands } from './actions.js';
 import { stackTargetLinks } from './feedback.js';
 
@@ -100,6 +100,45 @@ export function installCombat(tp, { ctx, el, root, ui }) {
     for (const uid of uids) { const t = goadChoice(st.objects[uid], pick); showAttack(uid, t.target, t.at); ctx.send(attackMsg(uid, t)); }
     ctx.send({ type: 'declareAttackers' });
   }
+  // Declaring blockers: why my creature can't block this attacker, or (no attacker given) anything at all (null: it can). The server's word.
+  const nameOf = (uid) => { const o = ctx.state.objects[uid]; return o?.faceDown ? 'the face-down creature' : cardName(cardOf(ctx.state, o), o?.face); };
+  function blockWhyNot(uid, attacker = null) {
+    const w = ctx.state.mana?.blockWhy?.[uid];
+    return (attacker ? w?.by?.[attacker] : w?.why) || null;
+  }
+  // Why nothing of mine can block this attacker (null: something can)
+  function unblockableWhy(attacker) {
+    const st = ctx.state, mine = st.zones.battlefield.filter((u) => { const o = st.objects[u]; return o?.controller === ctx.me && !o.faceDown && isCreatureObj(cardOf(st, o), o); });
+    if (!mine.length) return 'you have no creatures';
+    const why = mine.map((u) => blockWhyNot(u, attacker));
+    return why.every(Boolean) ? [...new Set(mine.map((u, i) => (/^(it|its) /.test(why[i]) ? `${nameOf(u)}: ${why[i]}` : why[i])))].slice(0, 3).join('; ') : null;
+  }
+  const sayBlock = (text, by = false) => ui.toast(`${text}.${by && !noHands(ctx) ? ' Right-click your creature to block anyway.' : ''}`, { kind: 'error', ms: 4200 });
+  // A click while choosing blocks: one of my creatures, then the attacker it blocks. A block that isn't allowed says why. -> was it one?
+  function clickBlock(uid) {
+    const st = ctx.state, o = st.objects[uid];
+    if (o.controller === ctx.me && isCreatureObj(cardOf(st, o), o)) {
+      if (o.blocking) { ctx.blockPick = null; ctx.send({ type: 'block', uid, attacker: null }); return true; }
+      const why = blockWhyNot(uid);
+      if (why) sayBlock(`${nameOf(uid)} can’t block: ${why}`, true);
+      else ctx.blockPick = ctx.blockPick === uid ? null : uid;
+      markCombat(); drawCombatLines();
+      return true;
+    }
+    if (!o.attacking) return false;
+    if (o.attacking !== ctx.me) { sayBlock(`${nameOf(uid)} is attacking ${st.players.find((p) => p.id === o.attacking)?.name || 'someone else'}, not you`); return true; }
+    const blocker = ctx.blockPick;
+    if (!blocker) { const why = unblockableWhy(uid); if (why) sayBlock(`You can’t block ${nameOf(uid)}: ${why}`); else ui.toast('Click one of your creatures first, then the attacker it blocks'); return true; }
+    const why = blockWhyNot(blocker, uid);
+    if (why) { sayBlock(`${nameOf(blocker)} can’t block ${nameOf(uid)}: ${why}`, true); return true; } // still picked: another attacker may do
+    ctx.blockPick = null;
+    ctx.send({ type: 'block', uid: blocker, attacker: uid });
+    return true;
+  }
+  // a reason shown on hover, for as long as it holds
+  function hint(n, text) {
+    if (text) { n.title = text; n.dataset.why = '1'; } else if (n.dataset.why) { n.title = ''; delete n.dataset.why; }
+  }
   // Highlights for the combat step in progress: who can attack, the blocker picked, what can be blocked.
   function markCombat() {
     const st = ctx.state, c = st.combat, step = st.turn?.step;
@@ -123,10 +162,21 @@ export function installCombat(tp, { ctx, el, root, ui }) {
       const why = choosingAttackers && mineCreature && !o.attacking ? cantAttackReason(card, o) : null;
       n.classList.toggle('can-attack', choosingAttackers && mineCreature && !o.attacking && !why);
       n.classList.toggle('cant-attack', !!why);
-      if (why) n.title = `Can’t attack: ${why}`; else if (n.title.startsWith('Can’t attack')) n.title = '';
       n.classList.toggle('block-pick', ctx.blockPick === uid);
-      n.classList.toggle('can-block', blocking && mineCreature && !o.tapped && !o.blocking && !ctx.blockPick);
-      n.classList.toggle('block-target', blocking && !!ctx.blockPick && o.attacking === ctx.me);
+      const blockable = blocking && mineCreature && !o.blocking, noBlock = blockable ? blockWhyNot(uid) : null;
+      n.classList.toggle('can-block', blockable && !noBlock && !ctx.blockPick);
+      n.classList.toggle('cant-block', !!noBlock);
+      // attackers coming at me: with a blocker picked, the ones it can block; without, the ones nothing of mine can
+      const atMe = blocking && o.attacking === ctx.me;
+      const noTarget = atMe ? (ctx.blockPick ? blockWhyNot(ctx.blockPick, uid) : unblockableWhy(uid)) : null;
+      n.classList.toggle('block-target', atMe && !!ctx.blockPick && !noTarget);
+      n.classList.toggle('no-block-target', !!noTarget);
+      if (noTarget) n.dataset.noblock = ctx.blockPick ? 'Can’t block this' : 'Can’t be blocked'; else delete n.dataset.noblock;
+      n.classList.toggle('attacks-other', blocking && !!o.attacking && !atMe);
+      hint(n, why ? `Can’t attack: ${why}` : noBlock ? `Can’t block: ${noBlock}` : noTarget ? (ctx.blockPick ? `${nameOf(ctx.blockPick)} can’t block this: ${noTarget}` : `You can’t block this: ${noTarget}`) : null);
+      // more than one thing being attacked, or several opponents: each attacker says what it is attacking
+      const at = whoAttacks(st, o, ctx.me);
+      if (at) { n.dataset.at = at.label; n.style.setProperty('--at', at.colour); } else delete n.dataset.at;
     }
   }
   // Block arrows: a curved arrow from each blocker to the attacker it blocks, in the blocker's seat
@@ -166,7 +216,7 @@ export function installCombat(tp, { ctx, el, root, ui }) {
     const base = { x: b.x - ux * L * notch, y: b.y - uy * L * notch };
     const head = [[b.x, b.y], [b.x - ux * L + px * W, b.y - uy * L + py * W], [base.x, base.y], [b.x - ux * L - px * W, b.y - uy * L - py * W]].map(([x, y]) => `${fx(x)},${fx(y)}`).join(' ');
     const d = `M${fx(a.x)} ${fx(a.y)} Q${fx(c.x)} ${fx(c.y)} ${fx(base.x)} ${fx(base.y)}`;
-    const mark = badge === 'aim'
+    const mark = !badge ? '' : badge === 'aim'
       ? '<circle r="10.5"/><circle class="ring" r="5.2"/><path d="M0 -8 V-3 M0 3 V8 M-8 0 H-3 M3 0 H8"/>'
       : '<circle r="10.5"/><path d="M0 -5.6 L4.6 -3.9 V0.4 C4.6 3.4 2.3 5.3 0 6.1 C-2.3 5.3 -4.6 3.4 -4.6 0.4 V-3.9 Z"/>';
     return `<g class="tb-arrow${ghost ? ' ghost' : ''}${cls ? ` ${cls}` : ''}" style="--seat:${colour}">`
@@ -187,6 +237,18 @@ export function installCombat(tp, { ctx, el, root, ui }) {
     }
     let svg = '';
     let i = 0;
+    // with several opponents (or a planeswalker attacked): a thin arrow from each attacker nobody blocks to who or what it attacks, in that
+    // player's colour (a blocked one has its blockers' arrows; its label still says who it attacked)
+    for (const uid of st.zones.battlefield) {
+      const o = st.objects[uid], at = whoAttacks(st, o, ctx.me);
+      if (!at || byAttacker.has(uid)) continue;
+      const n = ctx.nodes.get(uid), f = n && !n.classList.contains('parked') && footprint(n), to = f && targetFoot(at.key);
+      if (!to) continue;
+      // from its label where that is on the way (above the card, or below one across the table), else from the card's edge
+      const up = to.y < f.y, labelled = up !== n.classList.contains('mirror');
+      const a = { x: f.x, y: f.y + (up ? -1 : 1) * (labelled ? Math.max(f.hw, f.hh) + 22 : f.hh + 4) }, b = edgeToward(to, a.x, a.y, 6);
+      svg += arrowSvg(`tbArrow${i++}`, a, b, at.colour, a.x < b.x ? 0.08 : -0.08, { badge: null, cls: 'attack' });
+    }
     for (const [auid, blockers] of byAttacker) {
       const an = ctx.nodes.get(auid);
       const af = an && !an.classList.contains('parked') && footprint(an);
@@ -319,5 +381,5 @@ export function installCombat(tp, { ctx, el, root, ui }) {
     if (r) ctx.send({ type: 'combatDamage', assign: r });
   }
 
-  Object.assign(tp, { attackOptions, toggleAttack, selectAttacker, onShiftUp, onBlurSel, readyAttackers, allAttack, markCombat, SVGNS, drawCombatLines, drawAim, drawTargets, markStackSource, damagePanel });
+  Object.assign(tp, { attackOptions, toggleAttack, selectAttacker, onShiftUp, onBlurSel, readyAttackers, allAttack, clickBlock, markCombat, SVGNS, drawCombatLines, drawAim, drawTargets, markStackSource, damagePanel });
 }

@@ -1,6 +1,6 @@
 // The panels on the right: the stack, choices, the response window and Counter button, stops and the phase ladder, the action button and the log.
 // A part of the game table: mountTable (table.js) installs it and shares its state through `tp`. Split out of table.js on 27 Dec 2026.
-import { h, esc, cardOf, cardName, playerColour, STEPS, STEP_LABEL, plural } from './util.js';
+import { h, esc, cardOf, cardName, playerColour, STEPS, STEP_LABEL, plural, whoAttacks } from './util.js';
 import { fillObjNode } from './cards.js';
 import { pickPayment, pickPitch, noHands, targetLabel } from './actions.js';
 
@@ -229,6 +229,12 @@ export function installPanels(tp, { ctx, el, ensureNode, root }) {
     const next = STEPS.slice(i + 1).find((s) => !my || my.full || ALWAYS_STOP.includes(s) || my.mine.includes(s));
     return next ? STEP_LABEL[next] : 'Next turn';
   }
+  // "2 at Ana, 1 at Ben": how my attack is split, once it goes at more than one player or permanent
+  function attackSplit() {
+    const st = ctx.state, by = new Map();
+    for (const u of st.zones.battlefield) { const o = st.objects[u], at = o?.controller === ctx.me && whoAttacks(st, o, ctx.me); if (at) by.set(at.key, { label: at.label, n: (by.get(at.key)?.n || 0) + 1 }); }
+    return [...by.values()].map((x) => `${x.n} at ${x.label}`).join(', ');
+  }
   // What the big button does during combat (null: the usual Next step).
   function combatAction() {
     const st = ctx.state, c = st.combat, step = st.turn?.step;
@@ -239,7 +245,7 @@ export function installPanels(tp, { ctx, el, ensureNode, root }) {
     if (mine && step === 'attackers' && c && !c.declared) {
       const n = myCount((o) => o.attacking);
       const tax = st.mana?.attackCost; // Ghostly Prison and its kin
-      return n ? { main: `Attack with ${n}`, sub: tax ? (tax.ok ? `costs ${tax.n} mana` : `can’t pay ${tax.n} mana`) : 'confirm attackers', mode: 'attack' } : { main: 'No attacks', sub: 'skip combat', mode: 'attack' };
+      return n ? { main: `Attack with ${n}`, sub: tax ? (tax.ok ? `costs ${tax.n} mana` : `can’t pay ${tax.n} mana`) : attackSplit() || 'confirm attackers', mode: 'attack' } : { main: 'No attacks', sub: 'skip combat', mode: 'attack' };
     }
     if (step === 'blockers' && c?.declared && c.defenders?.includes(ctx.me) && !c.blocksDone?.includes(ctx.me)) {
       const n = myCount((o) => o.blocking);

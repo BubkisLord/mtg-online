@@ -194,6 +194,7 @@ test("Rogue's Passage makes a creature unblockable this turn", () => {
   const rp = put(g, a.id, "Rogue's Passage");
   const bears = put(g, a.id, 'Grizzly Bears');
   const wall = put(g, b.id, 'Serra Angel');
+  for (const p of g.players) g.act(p.id, { type: 'stops', skip: false }); // play waits at each prompt
   g.act(a.id, { type: 'activate', uid: rp, index: 0, targets: [bears] });
   resolveAll(g);
   toAttackers(g, a);
