@@ -3,6 +3,7 @@
 // `count: n`. Players are targeted by player id, everything else by object uid.
 //
 // Who can be targeted also depends on keywords: shroud (nobody) and hexproof (not by an opponent).
+import { veiled } from './effects-widen3.js';
 import { GameError } from './errors.js';
 import { matches } from './targets-filter.js';
 import { hasKeyword, allStatics, characteristics } from './layers.js';
@@ -34,6 +35,7 @@ function targetable(game, t, ctrl, srcObj = null) {
   if (typeof t === 'string' && (game.turn?.playerShield?.[t] === 'shroud' || allStatics(game).some((st) => st.playerShroud && st.controller === t))) return false;
   if (typeof t === 'string' && t !== ctrl && !ignore && game.turn?.playerShield?.[t]) return false; // "You gain hexproof until end of turn"
   if (typeof t === 'string' && game.playerById(t)?.timeOut) return false; // Teferi's Protection: protection from everything
+  if (!ignore && veiled(game, t, ctrl, srcObj)) return false; // Veil of Summer
   if (typeof t === 'string') return t === ctrl || ignore || !allStatics(game).some((st) => st.playerHexproof && st.controller === t);
   if (t.zone !== 'battlefield') return true;
   if (hasKeyword(game, t, 'shroud')) return false;
@@ -54,7 +56,7 @@ export function legalTargets(game, src, part, controller = src.controller) {
   if (!filter) return [];
   // alternatives of different kinds ("other target creatures from the battlefield and/or creature cards from graveyards", Angel of
   // Serenity): each looked for where it lives
-  { const alts = String(filter).split(' or '); if (alts.length > 1 && new Set(alts.map((x) => x.split('.')[0] === 'card')).size > 1) return [...new Set(alts.flatMap((x) => legalTargets(game, src, { ...part, target: x, kickedTarget: undefined }, controller)))]; }
+  { const alts = String(filter).split(' or '); if (alts.length > 1 && new Set(alts.map((x) => { const k = x.split('.')[0]; return k === 'card' || k === 'spell' ? k : 'field'; })).size > 1) return [...new Set(alts.flatMap((x) => legalTargets(game, src, { ...part, target: x, kickedTarget: undefined }, controller)))]; }
   const ctx = { source: src.sourceUid || src.ability?.source || src.uid, controller, event: src.event || src.ability?.event };
   const kind = String(filter).split('.')[0];
   const out = [];

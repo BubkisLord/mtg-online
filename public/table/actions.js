@@ -242,6 +242,12 @@ export async function castCard(ctx, uid, { to = 'stack', manual = false, anyway 
     if (!d) return;
     if (d[0] !== 'life' && d[0] !== 'mana') action.discard = d[0];
   }
+  // An additional cost: sacrifice an artifact or discard a card (Demand Answers): one click on either
+  if (chosen?.sacOrDiscard) {
+    const s = await ui.pickOnTable(`${chosen.name}: click what to sacrifice, or a card in your hand to discard`, chosen.sacOrDiscard.map((u) => ({ value: u, label: targetLabel(state, u, ctx.me) })));
+    if (!s) return;
+    if (state.objects[s[0]]?.zone === 'hand') action.discard = s[0]; else action.sacrifice = s[0];
+  }
   // An additional cost: sacrifice a creature (Village Rites).
   if (chosen?.sacrifice) {
     if (!chosen.sacrifice.length) { ui.toast(`${chosen.name} needs something of yours to sacrifice`, { kind: 'error' }); return; }
@@ -479,6 +485,12 @@ async function entersChoices(ctx, obj, face = 0) {
     const ch = await chooseChapter(ctx, name, enters.readAhead, card);
     if (!ch) return null;
     out.chapter = ch;
+  }
+  if (enters.copyLand) { // Vesuva
+    const lands = Object.values(ctx.state.objects).filter((o) => o.zone === 'battlefield' && /\bLand\b/.test(o.live?.type || cardOf(ctx.state, o)?.type || ''));
+    const c = lands.length ? await ctx.ui.pickOnTable(`${name}: click the land it enters tapped as a copy of`, lands.map((o) => ({ value: o.uid, label: targetLabel(ctx.state, o.uid, ctx.me) })), { extras: [{ value: 'none', label: `Enter as ${name}` }] }) : ['none'];
+    if (!c) return null;
+    out.copy = c[0];
   }
   if (enters.payLife) {
     const life = ctx.state.players.find((p) => p.id === ctx.me)?.life ?? 0;

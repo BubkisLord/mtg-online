@@ -1,5 +1,6 @@
 // Effects: drawing, discarding, milling, searching and looking at libraries and hands, and casting from them.
 // Part of the EFFECTS table (game/effects.js, which merges this file in); split out of effects.js on 25 Dec 2026.
+import { handOnly } from './effects-widen3.js';
 import { zoneList, moveObject, drawCards, searchOptions, searchWords, searchPut, shuffleLibrary } from './zones.js';
 import { castFaces } from './mana.js';
 import { characteristics } from './layers.js';
@@ -157,6 +158,7 @@ export function libraryEffects() { return {
     if (spec.only && spec.zones) pool.splice(0, pool.length, ...pool.filter((u) => spec.only.includes(u))); // discover: just the card it found
     for (const uid of pool) {
       const o = game.objects.get(uid);
+      if (handOnly(game, p.id, o.zone)) continue; // Drannith Magistrate
       if (spec.colors && !(game.card(o.card)?.colors || []).some((c) => spec.colors.includes(c))) continue;
       const f = castFaces(game.card(o.card)).find((x) => !/\bLand\b/.test(x.type || '') && (!spec.kinds || spec.kinds.some((k) => new RegExp(`\\b${k}\\b`).test(x.type || ''))) && (!spec.legendary || /\bLegendary\b/.test(x.type || '')) && (spec.mvLe == null || manaValueOf(game, { ...o, face: x.face }) <= spec.mvLe));
       if (!f) continue;

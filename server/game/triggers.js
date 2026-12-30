@@ -22,6 +22,8 @@ import { characteristics, scriptOf, lostAbilities, faceOf, hasKeyword, allStatic
 import { legalTargets, targetCount, xTargets, oneYard, oneEach, targetName, targetWord, pickTargets, slotTargets, canTarget } from './targets.js';
 import { matches, countOf, handCardFits, withAmounts, manaValueOf } from './targets-filter.js';
 import { triggersAgainFor } from './effects-widen2.js';
+import { staticsOf } from './statics.js';
+import { noteCast, lossTimes } from './effects-widen3.js';
 import { putCounters } from './counters.js';
 import { KEYWORDS } from '../cards/keywords.js';
 import { moreTriggers, checkMore, trackTapped } from './triggers-more.js';
@@ -225,6 +227,7 @@ function track(game) {
   if (game.phase !== 'playing') return;
   for (const p of game.players) {
     if (p.timeOut?.life != null) p.life = p.timeOut.life; // Teferi's Protection: "your life total can't change"
+    if (p.lastLife != null && p.life < p.lastLife) p.life -= (p.lastLife - p.life) * (lossTimes(game, p.id) - 1); // Bloodletter of Aclazotz
     noteLife(game, p, p.lastLife != null ? Math.max(0, p.life - p.lastLife) : 0);
     if (p.lastLife != null && p.life < p.lastLife) { p.lostLifeThisTurn = true; p.lifeLostThisTurn = (p.lifeLostThisTurn || 0) + (p.lastLife - p.life); record(game, { type: 'lifeLoss', pid: p.id, n: p.lastLife - p.life }); } // how much: Lolth, Spider Queen's emblem
     // "Whenever you gain life": a rise since the last look (lifelink, gain effects)
@@ -346,6 +349,7 @@ function collectNow(game, ev, memo) {
     // "Whenever a creature card is put into an opponent's graveyard from their library" (Undead Alchemist)
     if (ev.to === 'graveyard' && ev.from === 'library' && !ev.token && ev.newUid) each('cardMilledOpponent', (x, t) => (ev.owner ?? ev.controller) !== x.controller && (!t.filter || matches(game, t.filter, game.objects.get(ev.newUid), { controller: x.controller, source: x.uid })));
     if (ev.to === 'exile' && ev.from !== 'exile' && !ev.token) each('cardsExiledYourTurn', (x) => game.turn?.active === x.controller); // Stonebinder's Familiar
+    if (ev.to === 'graveyard' && !ev.token && ev.newUid) each('cardToOppYard', (x) => { ev.player ??= ev.owner ?? ev.controller; return x.controller !== (ev.owner ?? ev.controller); }); // Bloodchief Ascension
     if (ev.to === 'graveyard' && !ev.token && ev.newUid) each('cardToYourGraveyard', (x, t) => x.controller === (ev.owner ?? ev.controller) && (!t.filter || matches(game, t.filter, game.objects.get(ev.newUid), { controller: x.controller, source: x.uid }))); // filter: "a land card" (Skola Grovedancer)
     // Syr Konrad: "a creature card is put into a graveyard from anywhere other than the battlefield, or a creature card leaves your graveyard"
     if (!ev.token && ev.newUid && ev.to === 'graveyard' && ev.from !== 'battlefield' && /\bCreature\b/.test(game.card(ev.card)?.type || '')) each('creatureCardToGraveyard', () => true);
@@ -466,6 +470,8 @@ function collectNow(game, ev, memo) {
   if (ev.type === 'artifactTapped') each('artifactYouControlTapped', (x) => x.controller === ev.pid);
   // "Whenever an opponent taps an artifact for mana" (Treasure Nabber)
   if (ev.type === 'manaTap' && ev.artifact) each('opponentTapsArtifactForMana', (x) => x.controller !== ev.pid);
+  if (ev.type === 'manaTap') { const o = game.objects.get(ev.uid); if (o?.zone === 'battlefield') for (const t of triggersOf(game, o)) if (t.on === 'tappedForMana') add(o.uid, o.card, o.controller, t, ev); } // Forbidden Orchard
+  if (ev.type === 'landPlayed') each('opponentPlaysLand', (x) => x.controller !== ev.pid); // Burgeoning
   if (ev.type === 'landPlayed') { const o = game.objects.get(ev.uid); if (o && matches(game, 'permanent.twoTypes', o, {})) each('youPlayTwoTypes', (x) => x.controller === ev.pid); }
   if (ev.type === 'libraryShuffled') each('playerShuffles', () => true);
   // Hero of Bretagard: "Whenever one or more cards are put into exile from your hand or a spell or ability you control exiles one or more
@@ -522,6 +528,7 @@ function collectNow(game, ev, memo) {
     { const list = game.turn?.flashNext?.[ev.pid], sp = game.objects.get(ev.uid); if (list?.length && sp && !sp.ability) { const i = list.findIndex((t) => t === '*' || matches(game, `spell.${t}`, sp, { controller: ev.pid })); if (i >= 0) list.splice(i, 1); } }
     if (game.turn) { game.turn.spellsCast = { ...(game.turn.spellsCast || {}), [ev.pid]: ((game.turn.spellsCast || {})[ev.pid] || 0) + 1 }; if (ev.noncreature) game.turn.noncreatureCast = { ...(game.turn.noncreatureCast || {}), [ev.pid]: (Number(game.turn.noncreatureCast?.[ev.pid]) || 0) + 1 }; else game.turn.creatureCast = { ...(game.turn.creatureCast || {}), [ev.pid]: true }; const sp = game.objects.get(ev.uid); if (sp && /\b(?:Instant|Sorcery)\b/.test(characteristics(game, sp).type || '')) game.turn.instantSorceryCast = { ...(game.turn.instantSorceryCast || {}), [ev.pid]: ((game.turn.instantSorceryCast || {})[ev.pid] || 0) + 1 }; } // instantSorceryCast: Ral, Leyline Prodigy
     { const sp = game.objects.get(ev.uid), tl = sp && !sp.ability ? game.card(sp.card)?.type || '' : ''; if (game.turn && /\b(Instant|Sorcery)\b/.test(tl)) (game.turn.instSorcCast ||= {})[ev.pid] = (game.turn.instSorcCast[ev.pid] || 0) + 1; } // Arclight Phoenix
+    noteCast(game, ev.pid, game.objects.get(ev.uid));
     each('youCastNoncreature', (x) => x.controller === ev.pid && ev.noncreature);
     each('youCast', (x) => x.controller === ev.pid);
     { const sp = game.objects.get(ev.uid); if (sp && !sp.ability) each('youPlayTwoTypes', (x) => x.controller === ev.pid && matches(game, 'spell.twoTypes', sp, {})); } // Rendmaw: "whenever you play a card with two or more card types"
@@ -1210,7 +1217,8 @@ export function activationProblem(game, p, o, def) {
   if (def.speed === 'yourTurn' && game.turn?.active !== p.id) return 'only during your turn';
   if (def.speed === 'beforeAttackers' && (game.turn?.active !== p.id || !['untap', 'upkeep', 'draw', 'main1', 'beginCombat'].includes(game.turn?.step) || game.combat?.declared)) return 'only during your turn, before attackers are declared';
   if (def.activeIf && !checkIf(game, def.activeIf, { controller: p.id, source: o.uid })) return def.activeIfText || 'its condition isn\u2019t met';
-  if (def.oncePerTurn && o.activatedTurn === game.turn?.number) return 'only once each turn';
+  const boasts = /^Boast\b/.test(def.text || '') && staticsOf(game, p.id).some((s) => s.boastTwice); // Birgi
+  if (def.oncePerTurn && o.activatedTurn === game.turn?.number && !(boasts && (o.boasted?.turn !== game.turn.number || o.boasted.n < 2))) return 'only once each turn';
   if (def.timesPerTurn && o.uses?.[def.text]?.turn === game.turn?.number && o.uses[def.text].n >= def.timesPerTurn) return def.timesPerTurn === 1 ? 'only once each turn' : `no more than ${def.timesPerTurn === 2 ? 'twice' : `${def.timesPerTurn} times`} each turn`;
   if (def.exhaust && (o.exhausted || []).includes(def.text)) return 'exhaust: only once'; // "Activate each exhaust ability only once"
   if (def.powerUp && o.poweredUp) return 'power-up: only once';
@@ -1423,6 +1431,7 @@ export function activate(game, p, a) {
   for (const x of crew || []) x.tapped = true;
   for (const x of tapFor || []) x.tapped = true;
   o.activatedTurn = game.turn?.number;
+  if (/^Boast\b/.test(ab.def.text || '')) o.boasted = { turn: game.turn?.number, n: o.boasted?.turn === game.turn?.number ? o.boasted.n + 1 : 1 };
   if (ab.def.timesPerTurn) { const k = ab.def.text, t = game.turn?.number; const u = (o.uses ||= {}); u[k] = u[k]?.turn === t ? { turn: t, n: u[k].n + 1 } : { turn: t, n: 1 }; } // "Activate no more than twice each turn"
   if (ab.def.exhaust) o.exhausted = [...(o.exhausted || []), ab.def.text];
   // "Whenever an opponent activates an ability of an artifact, creature, or land …, if it isn't a mana ability" (Harsh Mentor)

@@ -1,6 +1,7 @@
 // The sandbox tools: every manual action a player can take at the table (docs/table-spec.md).
 // Trust is high (three friends), so anyone may handle anything in view; the server only enforces
 // what keeps hidden information hidden and the turn order honest. Every action is logged.
+import { handOnly } from './effects-widen3.js';
 import { scriptByName } from '../cards/registry.js';
 import { notePlay } from './tally.js';
 import { resolveTop } from './stack.js';
@@ -240,6 +241,7 @@ export const SANDBOX = {
     if (late && !a.anyway && !flashExtra) throw new GameError(`${name} can be cast ${late}`);
     // An alternative cost (flashback from a graveyard, evoke, spectacle): named, or flashback by
     // itself for a card cast from a graveyard that has it.
+    { const no = handOnly(game, p.id, o.zone); if (no && !a.anyway) throw new GameError(`${name} can be cast ${no}`); }
     const alts = altCostsFor(game, p.id, card, o);
     let alt = null, webSlung = null;
     const foretoldCast = o.zone === 'exile' && o.foretold != null && o.owner === p.id && !rebound; // cast for its foretell cost
@@ -339,6 +341,11 @@ export const SANDBOX = {
       const s = game.objects.get(a.sacrifice);
       if (!s || !matches(game, script.additional.sacrificeMay, s, { controller: p.id, source: o.uid })) throw new GameError(`Choose a permanent you control to sacrifice for ${name}, or none`);
       sacrificed = s;
+    }
+    if (script?.additional?.sacrificeOrDiscard) { // "sacrifice an artifact or discard a card" (Demand Answers): whichever was named
+      const s = game.objects.get(a.sacrifice ?? a.discard), inHand = s?.zone === 'hand' && s.owner === p.id && s.uid !== o.uid;
+      if (!inHand && (!s || !matches(game, script.additional.sacrificeOrDiscard, s, { controller: p.id, source: o.uid }))) throw new GameError(`Choose an artifact to sacrifice or a card in your hand to discard for ${name}`);
+      if (inHand) discarded = s; else sacrificed = s;
     }
     if (script?.additional?.sacrificeOrMana && a.sacrifice != null) { // "sacrifice a creature or pay {3}{B}": the mana when nothing was named
       const s = game.objects.get(a.sacrifice);
@@ -513,7 +520,7 @@ export const SANDBOX = {
       record(game, { type: 'discards', pid: p.id, n: 1 });
       game.emit('discard', { uid: discarded.uid, text: `${p.name} discarded ${game.cardName(discarded)} to cast ${name}.` }, { by: p.id });
     }
-    const sacWas = sacrificed && (({ power, toughness, type }) => ({ power: power || 0, toughness: toughness || 0, legendary: /\bLegendary\b/.test(type) }))(characteristics(game, sacrificed));
+    const sacWas = sacrificed && (({ power, toughness, type }) => ({ power: power || 0, toughness: toughness || 0, mv: sacrificed.token && !sacrificed.card ? 0 : manaValueOf(game, sacrificed), legendary: /\bLegendary\b/.test(type) }))(characteristics(game, sacrificed));
     if (sacrificed) {
       moveObject(game, sacrificed, 'graveyard', { by: p.id, quiet: true, sacrifice: true });
       game.emit('sacrifice', { uid: sacrificed.uid, text: `${p.name} sacrificed ${game.cardName(sacrificed)} to cast ${name}.` }, { by: p.id });

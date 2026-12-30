@@ -338,6 +338,7 @@ export function gameEffects() { return {
     const combos = [];
     const go = (from, acc) => { if (acc.length === n) { combos.push(acc); return; } for (let i = from; i < 5; i++) if (!spec?.among || spec.among.includes('WUBRG'[i])) go(i, acc + 'WUBRG'[i]); }; // among: 'WBG', only those colours
     go(0, '');
+    if (spec?.same) for (const c of combos.splice(0)) if (new Set(c).size === 1) combos.push(c); // "three mana of any one color" (Lion's Eye Diamond)
     const label = (c) => [...c].map((x) => `{${x}}`).join('');
     if (!ctx.answer) return { wait: { pid: p.id, kind: 'resolve', prompt: `${ctx.name}: add which mana?`, options: combos.map((c) => ({ value: c, label: `Add ${label(c)}` })), min: 1, max: 1, mana: { n, note: spec?.note || null } } };
     const pick = String([].concat(ctx.answer)[0]);

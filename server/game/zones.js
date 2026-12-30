@@ -178,7 +178,8 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
       cloneOnEntry(game, obj, enter, from === 'stack' ? old.x || 0 : 0);
       chooseColorOnEntry(game, obj, enter);
       chooseTypeOnEntry(game, obj, enter);
-      if (entersTapped(game, obj, enter) || opponentsEnterTapped(game, obj)) obj.tapped = true;
+      if (/\bLand\b/.test(characteristics(game, obj).type) && allStatics(game).some((s) => s.landsEnterUntapped && s.controller === obj.controller)) obj.tapped = false; // Spelunking
+      else if (entersTapped(game, obj, enter) || opponentsEnterTapped(game, obj)) obj.tapped = true;
     }
     // "enters with N +1/+1 counters on it" (a script's `entersWith: { kind: n }`)
     if (to === 'battlefield') {
@@ -349,13 +350,14 @@ export function cloneOptions(game, pid, self = null) {
 function cloneOnEntry(game, o, enter, x) {
   const spec = scriptOf(game, o)?.clone;
   if (!spec || enter?.copy === 'none') return;
-  const opts = cloneOptions(game, o.controller, o)(spec);
+  const opts = cloneOptions(game, o.controller, o)(spec).filter((u) => !spec.mvLeSpent || manaValueOf(game, game.objects.get(u)) <= (o.manaSpent || 0)); // Mockingbird
   const value = (u) => { const c = characteristics(game, game.objects.get(u)); return (c.power || 0) * 2 + (c.toughness || 0) + manaValueOf(game, game.objects.get(u)); };
   const pick = opts.includes(enter?.copy) ? enter.copy : [...opts].sort((a, b) => value(b) - value(a))[0];
   if (!pick) return;
   const src = game.objects.get(pick);
   const base = copyBase(src);
   const srcName = characteristics(game, src).name;
+  if (spec.tapped) o.tapped = true; // Vesuva
   o.copied = { ...base, front: [...(base.front || []), ...(spec.front || [])], sub: [...(base.sub || []), ...(spec.sub || [])], notLegendary: base.notLegendary || !!spec.notLegendary, ...(spec.name && { name: spec.name }), ...(spec.vehicle && { vehicle: spec.vehicle }) };
   const isA = (t) => new RegExp(`\\b${t}\\b`).test(characteristics(game, o).type);
   const kw = (spec.keywords || []).filter((k) => !k.if || isA(k.if)).map((k) => k.word);

@@ -2,6 +2,7 @@
 // the player's untapped sources (DESIGN.md "Costs, choices and card types").
 // Auto-pay taps the sources that leave the most options open: pool mana first, then plain sources
 // (basics before duals, lands before creatures), keeping the colours the rest of the hand needs.
+import { handOnly } from './effects-widen3.js';
 import { castBlocked, partySize } from './abilities.js';
 import { copyOf, faceOf, oncePerView, hasKeyword, allStatics, scriptOf, characteristics, lostAbilities, typeLineOf } from './layers.js';
 import { matches, countOf, handCardFits, everyTypeFor, manaValueOf } from './targets-filter.js';
@@ -159,6 +160,7 @@ export function timingProblem(game, pid, card, f) {
   // "Your opponents can't cast noncreature spells." (Narset Transcendent's emblem: { opponentsNoNoncreature })
   if (card && f && !/\bCreature\b/.test(f.type || '') && allStatics(game).some((s) => s.opponentsNoNoncreature && s.controller !== pid)) return "only once no opponent's emblem stops noncreature spells";
   if (card && f && /\b(Creature|Planeswalker)\b/.test(f.type || '') && creatureSpellsBarred(game)) return "once Single Combat's effect ends";
+  if (card && f && !/\bCreature\b/.test(f.type || '') && game.turn && game.playerById(pid)?.noNoncreatureTurn === game.turn.number) return 'on a later turn (Ranger-Captain of Eos)';
   if (card && f && castBlocked(game, pid)) return castBlocked(game, pid); // Dragonlord Dromoka (abilities.js)
   const hush = card && f && allStatics(game).some((s) => s.opponentsSorceryOnly && s.controller !== pid);
   if (!hush && (!card || !f || /\bInstant\b/.test(f.type) || hasFlash(card))) return null;
@@ -413,6 +415,8 @@ export function manaAbilitiesOf(game, o) {
       const extra = allStatics(game).filter((st) => st.forestExtra && st.controller === o.controller).length;
       if (extra) choices = choices.map((ch) => [...ch, ...Array(extra).fill('G')]);
     }
+    // High Tide: "whenever a player taps an Island for mana, that player adds an additional {U}" this turn
+    if (game.turn?.highTide && o.zone === 'battlefield' && Array.isArray(choices) && /\bIsland\b/.test(characteristics(game, o).type)) choices = choices.map((ch) => [...ch, ...Array(game.turn.highTide).fill('U')]);
     // Forsaken Monument: "Whenever you tap a permanent for {C}, add an additional {C}."
     if (o.zone === 'battlefield' && Array.isArray(choices)) {
       const cx = allStatics(game).filter((st) => st.colorlessExtra && st.controller === o.controller).length;
@@ -1134,6 +1138,8 @@ export function castableFor(game, pid) {
     const alts = fb.map((a) => ({ ...a, met: a.ok !== false, ok: a.ok !== false && maxX(game, p, o, fi, a.cost) >= 0 }));
     out[uid] = [{ face: fi, name: f.name, cost: alts[0].cost, ok: alts.some((a) => a.ok), now: !late, late, maxX: 0, hasX: false, permanent: isPermanentType(f.type), alts, normal: false, from: 'graveyard' }];
   }
+  // "Your opponents can't cast spells from anywhere other than their hands." (Drannith Magistrate)
+  for (const [uid, faces] of Object.entries(out)) { const no = handOnly(game, pid, game.objects.get(uid)?.zone); if (no) for (const f of faces) if (!f.land) { f.now = false; f.late = no; } }
   return out;
 }
 

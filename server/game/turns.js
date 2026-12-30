@@ -239,7 +239,7 @@ function beginTurn(game, pid) {
   turn.permanentsDied = 0; turn.exileCast = {}; turn.investigated = {};
   turn.preventCombat = false; turn.preventCombatExcept = null; turn.attackedPlayers = {}; turn.nonlandDiscarded = {}; turn.stripHexShroud = [];
   dayNight(game, lastActive, turn.spellsCast || {});
-  turn.extraPhases = []; turn.queue = []; turn.resumeTo = null; turn.combats = 0; turn.spellsCast = {}; turn.instSorcCast = {}; turn.damagedBy = {}; turn.attackedWith = 0; turn.dmgBy = {}; turn.combatDmgBy = []; turn.tokenDouble = {}; turn.creaturesUncounterable = {}; turn.noncreatureCast = {}; turn.creatureCast = {}; turn.stripHexInd = [];
+  turn.extraPhases = []; turn.veils = []; turn.safeSpells = []; turn.colorsCast = {}; turn.highTide = 0; turn.queue = []; turn.resumeTo = null; turn.combats = 0; turn.spellsCast = {}; turn.instSorcCast = {}; turn.damagedBy = {}; turn.attackedWith = 0; turn.dmgBy = {}; turn.combatDmgBy = []; turn.tokenDouble = {}; turn.creaturesUncounterable = {}; turn.noncreatureCast = {}; turn.creatureCast = {}; turn.stripHexInd = [];
   emptyPools(game);
   // goad lasts until the goading player's next turn: this is it
   for (const u of game.zones.battlefield) { const o = game.objects.get(u); if (o?.goadedBy?.includes(pid)) { o.goadedBy = o.goadedBy.filter((x) => x !== pid); if (!o.goadedBy.length) delete o.goadedBy; } }
@@ -411,12 +411,13 @@ function extraPhaseNext(game) {
   if (due.length) {
     t.extraPhases = t.extraPhases.filter((e) => !now(e));
     if (t.resumeTo == null) t.resumeTo = STEPS[STEPS.indexOf(step) + 1];
-    t.queue.unshift(...due.flatMap((e) => (e.main ? [e.untap ? 'combat::untap' : 'combat', 'main'] : [e.only ? `combat:${e.only}` : 'combat'])));
+    t.queue.unshift(...due.flatMap((e) => (e.main ? [e.untap ? 'combat::untap' : 'combat', 'main'] : [e.untapFor ? `combat:::${e.untapFor}` : e.only ? `combat:${e.only}` : 'combat'])));
   }
   if (t.queue.length) {
-    const [ph, only = null, untap = null] = t.queue.shift().split(':'); // 'combat:Land': "Only land creatures can attack during that combat phase"
+    const [ph, only = null, untap = null, untapFor = null] = t.queue.shift().split(':'); // 'combat:Land': "Only land creatures can attack during that combat phase"
     if (ph === 'combat') t.attackOnly = only || null;
     if (untap) untapAttackers(game);
+    if (untapFor) for (const u of game.zones.battlefield) { const o = game.objects.get(u); if (o.controller === untapFor && isCreature(game, o)) o.tapped = false; } // Moraug
     game.emit('extraPhase', { phase: ph, text: `${game.playerName(t.active)}: an additional ${ph === 'combat' ? 'combat' : 'main'} phase.` }, { by: null, manual: false });
     t.freshCombat = true; // a "go to main 2" on the way doesn't skip it
     return ph === 'combat' ? 'beginCombat' : 'main2';

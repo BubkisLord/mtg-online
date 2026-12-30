@@ -166,6 +166,7 @@ export function matches(game, filter, target, ctx = {}) {
     if (q === 'withPlusCounter') { if (!(o.counters?.['+1/+1'] > 0)) return false; continue; }
     if (q === 'withMinusCounter') { if (!(o.counters?.['-1/-1'] > 0)) return false; continue; } // Liliana, Death Wielder
     { const pl = /^ptLe(\d+)$/.exec(q); if (pl) { const c = live(game, o); if (!((c.power ?? 0) <= Number(pl[1]) || (c.toughness ?? 0) <= Number(pl[1]))) return false; continue; } } // "power or toughness 1 or less" (Tetsuko)
+    if (q === 'sourceColor') { if (!(live(game, o).colors || []).includes(game.objects.get(ctx.source)?.chosenColor)) return false; continue; } // Heraldic Banner
     { const w = preconWord(game, q, o, ctx) ?? widenWord(game, q, o, ctx) ?? widen2Word(game, q, o); if (w != null) { if (!w) return false; continue; } } // effects-precon.js, effects-widen.js
     if (q === 'renowned') { if (!o.renowned) return false; continue; }
     if (q === 'monstrous') { if (!o.monstrous) return false; continue; } // "as long as ~ is monstrous"
@@ -276,6 +277,7 @@ export function countOf(game, spec, ctx = {}) {
   }
   if (String(spec).startsWith('ability:')) return abilityCount(game, spec.slice('ability:'.length), ctx); // abilities.js
   if (spec === 'spellsYouCastThisTurn') return game.turn?.spellsCast?.[ctx.controller] || 0; // Murmuration: "for each spell you've cast this turn"
+  if (spec === 'itsAttacks') return game.objects.get(ctx.subject)?.temp?.attacks || 0; // Moraug: "for each time it has attacked this turn"
   if (spec === 'attackedThisTurn') return game.turn?.attackedWith || 0; // Rowdy Research: "each creature that attacked this turn"
   if (spec === 'life') return game.playerById(ctx.controller)?.life || 0; // "equal to your life total"
   if (spec === 'otherToughnessTotal') return game.zones.battlefield.reduce((n, u) => { const o = game.objects.get(u); if (u === ctx.source || o.controller !== ctx.controller) return n; const c = characteristics(game, o); return c.creature ? n + Math.max(0, c.toughness || 0) : n; }, 0); // Towering Titan

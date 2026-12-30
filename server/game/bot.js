@@ -674,9 +674,12 @@ function fodderPicker(st, pid) {
     return picks.length < n ? null : n === 1 ? picks[0] : picks;
   };
 }
+// "sacrifice an artifact or discard a card": a spare token, else a card from hand
+const botPays = (uids) => { const t = fodderFrom(uids); return t ? { sacrifice: t } : { discard: pickFrom(uids) }; };
 const kick = (f) => ({
   ...(f?.kicker?.max > 0 && { kicked: f.kicker.multi ? f.kicker.max : true }),
   ...(f?.discard?.length && pickFrom && { discard: pickFrom(f.discard) }),
+  ...(f?.sacOrDiscard?.length && pickFrom && botPays(f.sacOrDiscard)),
   ...(f?.reveal?.length && { reveal: f.reveal[0] }),
   ...(f?.sacrifice && fodderFrom(f.sacrifice) && { sacrifice: fodderFrom(f.sacrifice) }),
   ...(f?.orMana && f.sacrificeMay && !f.orManaOk && fodderFrom(f.sacrificeMay) && { sacrifice: fodderFrom(f.sacrificeMay) }), // "or pay {3}": the mana when it can

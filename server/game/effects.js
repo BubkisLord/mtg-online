@@ -39,6 +39,7 @@ import { stapleEffects } from './effects-staples.js';
 import { avengerEffects } from './effects-avengers.js';
 import { widenEffects } from './effects-widen.js';
 import { widen2Effects } from './effects-widen2.js';
+import { widen3Effects } from './effects-widen3.js';
 import { precon2Effects, tokenSwap } from './effects-precon2.js';
 import { laneCEffects } from './effects-lanec.js';
 import { laneCEffects2 } from './effects-lanec-2.js';
@@ -435,6 +436,7 @@ Object.assign(EFFECTS, MORE_EFFECTS); // the words of cards/drafter-more.js
 Object.assign(EFFECTS, BEND_EFFECTS); // bending, and the cards around it (effects-bend.js)
 Object.assign(EFFECTS, avengerEffects()); // Avengers Assemble (effects-avengers.js)
 Object.assign(EFFECTS, widen2Effects());
+Object.assign(EFFECTS, widen3Effects());
 Object.assign(EFFECTS, widenEffects()); // cards that finish library decks (effects-widen.js)
 Object.assign(EFFECTS, stapleEffects()); // the most-played Commander cards (effects-staples.js)
 Object.assign(EFFECTS, preconEffects()); // Scrappy Survivors, Eldrazi Unbound, Klingon Fury (effects-precon.js)
@@ -541,7 +543,7 @@ export function resolveScripted(game, o, script, spellName, { ask }) {
   }
   const after = !o.flashback && !r.fizzled ? afterSpell(game, o) : null; // an Adventure: exiled; an Omen: shuffled in
   const to = o.flashback || o.rebound || o.exileAfter || (o.rodExile && !after) ? 'exile' : after || 'graveyard'; // rodExile: Rod of Absorption
-  const { obj } = moveObject(game, o, to, { by: null, quiet: true });
+  const { obj } = o.seventhAfter && to === 'graveyard' ? moveObject(game, o, 'library', { by: null, quiet: true, index: 6 }) : moveObject(game, o, to, { by: null, quiet: true }); // Approach of the Second Sun
   if (obj && o.rebound && !o.flashback) obj.reboundBy = { pid: o.controller, after: game.turn?.number ?? 0 };
   if (obj && o.rodExile && obj.zone === 'exile' && !o.flashback && !o.rebound) obj.exiledWith = o.rodExile;
   if (obj && after === 'exile') obj.adventureBy = o.owner;

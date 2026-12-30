@@ -127,6 +127,10 @@ function castInfo(game, me) {
       // Retrace (from the graveyard): a land card to discard
       if (o.zone === 'graveyard' && f.alts?.some((a) => a.discardAny)) f.discard = [...zoneList(game, 'hand', me)]; // jump-start
       if (o.zone === 'graveyard' && f.alts?.some((a) => a.discardLand)) f.discard = zoneList(game, 'hand', me).filter((u) => /\bLand\b/.test(game.card(game.objects.get(u)?.card)?.type || ''));
+      if (add?.sacrificeOrDiscard) { // "sacrifice an artifact or discard a card" (Demand Answers)
+        f.sacOrDiscard = [...game.zones.battlefield.filter((u) => matches(game, add.sacrificeOrDiscard, game.objects.get(u), { controller: me, source: uid })), ...zoneList(game, 'hand', me).filter((u) => u !== uid)];
+        if (!f.sacOrDiscard.length) f.ok = false;
+      }
       if (add?.sacrificeX) f.sacrificeX = game.zones.battlefield.filter((u) => matches(game, add.sacrificeX, game.objects.get(u), { controller: me, source: uid })); // "sacrifice X creatures"
       if (add?.sacrificeMay) f.sacrificeMay = game.zones.battlefield.filter((u) => matches(game, add.sacrificeMay, game.objects.get(u), { controller: me, source: uid })); // "you may sacrifice": optional
       if (add?.sacrificeOrMana) { f.sacrificeMay = game.zones.battlefield.filter((u) => matches(game, add.sacrificeOrMana.filter, game.objects.get(u), { controller: me, source: uid })); f.orMana = add.sacrificeOrMana.mana;

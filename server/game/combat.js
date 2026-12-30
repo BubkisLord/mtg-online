@@ -21,7 +21,7 @@ import { moveObject, zoneList, releaseControl } from './zones.js';
 import { record } from './triggers.js';
 import { takeInitiativeNow } from './dungeons.js';
 import { goToStep, playerLeaves, isAway } from './turns.js';
-import { matches } from './targets-filter.js';
+import { matches, countOf } from './targets-filter.js';
 
 const MAX_DAMAGE = 999;
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -621,7 +621,7 @@ export function attackTax(game, p) {
   const taxed = [];
   for (const pid of new Set(atk.map((o) => o.attacking))) {
     if (!game.playerById(pid)) continue;
-    const each = staticsOf(game, pid).reduce((n, st) => n + (st.attackTax || 0), 0);
+    const each = staticsOf(game, pid).reduce((n, st) => n + (typeof st.attackTax === 'object' ? countOf(game, st.attackTax.forEach, { controller: pid, source: st.source }) : st.attackTax || 0), 0); // forEach: Sphere of Safety
     if (!each) continue;
     const k = atk.filter((o) => o.attacking === pid).length;
     tax += each * k;
