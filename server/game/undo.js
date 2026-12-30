@@ -27,7 +27,7 @@ function hiddenFrom(game, pid) {
 
 // Called before an action; the result goes to noteAction once it has gone through.
 export function beforeAction(game, pid, type) {
-  if (game.phase !== 'playing' || SOCIAL.has(type) || type === 'pass') return null;
+  if (game.phase !== 'playing' || game.trial || SOCIAL.has(type) || type === 'pass') return null; // trial: a bot's copy (bot-try.js)
   return { hidden: hiddenFrom(game, pid), random: randomUses(), seq: game.eventSeq, turn: game.turn?.number, active: game.turn?.active, out: game.players.filter((p) => p.lost).length };
 }
 

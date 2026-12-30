@@ -227,9 +227,18 @@ function outsideIdentity(game, pid) {
   return mine.length ? [['W', 'white'], ['U', 'blue'], ['B', 'black'], ['R', 'red'], ['G', 'green']].filter(([c]) => !ids.has(c)).map(([, w]) => `protection from ${w}`) : [];
 }
 export function allStatics(game) {
-  if (!readingIf && staticsMemo?.game === game) return (staticsMemo.list ??= readStatics(game));
-  return readStatics(game);
+  if (readingIf) return plain?.game === game ? (plain.list ??= readStatics(game)) : readStatics(game);
+  if (staticsMemo?.game === game) return (staticsMemo.list ??= readAll(game));
+  return readAll(game);
 }
+function readAll(game) {
+  const was = plain;
+  plain = { game, list: null };
+  try { return readStatics(game); } finally { plain = was; }
+}
+// What an "as long as …" condition sees while the statics are being read: those without a condition. Nothing changes
+// meanwhile, so they are read once, not once for each permanent it asks about (Thorin's Company took seconds a turn).
+let plain = null;
 function readStatics(game) {
   const out = [];
   // "As long as this card is in your graveyard and you control a Mountain, …" (Anger): `graveyardStatic`
@@ -413,6 +422,8 @@ function yourTurnAnimate(game, o) {
   const own = (scriptOf(game, o)?.static || []).find((s) => s.animateSelf && s.when === 'yourTurn')?.animateSelf;
   if (own) return own;
   // "During your turn, each non-Equipment artifact … you control with mana value 4 or greater is a 4/4 Elemental creature" (Bello)
+  // (asked of every permanent, very often: only when some card in play says so)
+  if (!oncePerView(game, 'animatesOthers', () => game.zones.battlefield.some((u) => hasStatic(game, game.objects.get(u), 'animateOthers')))) return null;
   for (const st of allStatics(game)) if (st.animateOthers && st.controller === o.controller && matches(game, st.filter, o, { controller: st.controller, source: st.source })) return st.animateOthers;
   return null;
 }

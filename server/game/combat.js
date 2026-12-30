@@ -722,6 +722,17 @@ export function activeLure(game, pid) {
 }
 // goadLinks: "goaded for as long as you control Kang" ({ src, pid })
 export const goadersOf = (game, o) => [...new Set([...(o.goadedBy || []), ...(o.goadedForever || []), ...(characteristics(game, o).goaders || []), ...(o.goadLinks || []).filter((l) => { const s = game.objects.get(l.src); return s?.zone === 'battlefield' && s.controller === l.pid; }).map((l) => l.pid)])];
+// What each blocker costs its controller now (Archangel of Tithes attacking), and how to pay for n of them (null: they can't)
+const blockToll = (game) => staticsOf(game, game.turn.active).reduce((n, s) => n + (s.blockTax || 0), 0);
+const payBlocks = (game, p, n) => solve(parseCost(`{${n}}`), { pool: poolFor(game, p), sources: sourcesFor(game, manaSources(game, p.id), null), life: p.life, x: 0 });
+// { each, most }: the most blockers they can pay for; null when blocking is free
+export function blockCostFor(game, p) {
+  const each = blockToll(game), n = each && game.zones.battlefield.filter((u) => { const o = game.objects.get(u); return o.controller === p.id && isCreature(game, o); }).length;
+  if (!each) return null;
+  let most = 0;
+  while (most < n && payBlocks(game, p, each * (most + 1))) most += 1;
+  return { each, most };
+}
 export function goadProblem(game, pid) {
   const opps = opponentsOf(game, pid).map((x) => x.id);
   // An attack that costs something, or that the player gave up the right to make (Champions of Minas Tirith), isn't required.
@@ -852,9 +863,9 @@ function declareBlockers(game, p, a) {
   }
   if (!a.force) { const why = blockProblem(game, p, mine); if (why) throw new GameError(why); }
   // "As long as this creature is attacking, creatures can't block unless their controller pays {1} for each of those creatures." (Archangel of Tithes)
-  const toll = a.force ? 0 : mine.length * staticsOf(game, game.turn.active).reduce((n, s) => n + (s.blockTax || 0), 0);
+  const toll = a.force ? 0 : mine.length * blockToll(game);
   if (toll) {
-    const pay = solve(parseCost(`{${toll}}`), { pool: poolFor(game, p), sources: sourcesFor(game, manaSources(game, p.id), null), life: p.life, x: 0 });
+    const pay = payBlocks(game, p, toll);
     if (!pay) throw new GameError(`Blocking costs {${toll}} here ({${toll / mine.length}} for each blocker)`);
     applyPayment(game, p, pay);
   }

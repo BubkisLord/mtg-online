@@ -4,6 +4,8 @@
 // uses a sandbox tool. The server seats it (index.js runs it on a timer); the whole-game tests drive
 // it directly (test/driver.js).
 //
+// What these rules leave in hand it tries out on a copy of the game first, and casts if that helps (bot-try.js).
+//
 // Its plan is simple: keep any hand, play a land, cast its biggest creature, aim removal and burn at
 // the opponent's biggest creature (or their face), pump its own, draw cards, equip, counter the
 // opponent's spells when it can, attack where no blocker eats the attacker, block to survive or trade
@@ -27,6 +29,7 @@ import { characteristics } from './layers.js';
 import { scriptFor, targetedParts } from './effects.js';
 import { slotTargets } from './targets.js';
 import { paymentFor } from './mana.js';
+import { tryOut } from './bot-try.js';
 
 const typeOf = (st, o) => {
   if (o?.live?.type) return o.live.type; // what it is now (an Aura can make a creature a Treasure: Minimus Containment)
@@ -224,8 +227,6 @@ function oneOfTwo(game, pid, a) {
   const first = hurts ? fit.find((t) => t !== pid && game.objects.get(t)?.controller !== pid) : fit[0];
   return first ? { ...a, targets: [first] } : a;
 }
-// "up to one target artifact, up to one target creature, and up to one target enchantment" (Convert to Slime, typeSlots): the bot's
-// targets, best first, kept only while each still has a slot of its own
 // The most X counts a discount some targets give (Torch Breath: {2} less for a blue permanent): with any other target, as much as can be paid
 function payableX(game, pid, a) {
   const o = a?.type === 'cast' && a.x > 0 && a.targets?.length && !a.alt && !a.kicked && !a.convoke && game.objects.get(a.uid);
@@ -235,6 +236,8 @@ function payableX(game, pid, a) {
   while (x > 0 && !paymentFor(game, p, o, { face: a.face ?? 0, x, targets: a.targets }).payment) x--;
   return { ...a, x };
 }
+// "up to one target artifact, up to one target creature, and up to one target enchantment" (Convert to Slime, typeSlots): the bot's
+// targets, best first, kept only while each still has a slot of its own
 export function decide(game, pid, rng = Math.random) {
   const a = payableX(game, pid, oneOfTwo(game, pid, decide0(game, pid, rng)));
   if (a?.type !== 'cast' || !Array.isArray(a.targets) || a.targets.some((t) => typeof t !== 'string')) return a;
@@ -252,6 +255,7 @@ function decide0(game, pid, rng = Math.random) {
   P = profileOf(game, pid);
   ROLL = dice(game, pid);
   fodderFrom = fodderPicker(st, pid);
+  pickFrom = (uids) => [...uids].sort((x, y) => (isLand(st, st.objects[y]) - isLand(st, st.objects[x])) || (mv(st, st.objects[x]) - mv(st, st.objects[y])))[0];
   const me = st.players.find((p) => p.id === pid);
   if (!me || me.lost) return null;
 
@@ -319,11 +323,12 @@ function decide0(game, pid, rng = Math.random) {
     // Counter the opponent's spell on top when holding a counter for it; otherwise pass.
     const top = st.zones.stack.at(-1);
     const theirs = top && st.objects[top]?.controller !== pid;
-    const counter = theirs && (st.mana?.responses || []).find((r) => r.counter && r.targets.includes(top));
+    const faceOf = (r) => (r.alt ? null : st.mana?.castable?.[r.uid]?.find((f) => (f.face ?? 0) === (r.face ?? 0)));
+    const counter = theirs && (st.mana?.responses || []).find((r) => r.counter && r.targets.includes(top) && (!faceOf(r) || payable(faceOf(r))));
     // "Return target permanent to its owner's hand", "Put a +1/+1 counter on up to one target creature you control" (Lost in the Mist, Essence Capture)
     const text2 = counter?.second ? textOf(st, st.objects[counter.uid]) : '';
     const also = counter?.second && best(counter.second.legal.map((u) => st.objects[u]).filter((x) => x && (x.controller === pid) === (helps(text2) || /\+1\/\+1 counters? on|untap target/i.test(text2))), helps(text2) ? (x) => worth(st, x) : aim);
-    if (counter && (!counter.second || counter.second.upTo || also) && worthCountering(st, pid, st.objects[top])) return { type: 'cast', uid: counter.uid, face: counter.face, targets: also ? [top, also.uid] : [top], ...(counter.alt && { alt: counter.alt }) };
+    if (counter && (!counter.second || counter.second.upTo || also) && worthCountering(st, pid, st.objects[top])) return { type: 'cast', uid: counter.uid, face: counter.face, targets: also ? [top, also.uid] : [top], ...(counter.alt && { alt: counter.alt }), ...gives(faceOf(counter)) };
     // An opponent's end step with nothing on the stack: crack a Clue, eat a Food with the mana it held up.
     if (!top && st.turn.step === 'end' && st.turn.active !== pid) {
       const hand = st.zones.byPlayer[pid].hand.map((u) => st.objects[u]).filter(Boolean);
@@ -349,6 +354,7 @@ function decide0(game, pid, rng = Math.random) {
     const attackers = st.zones.battlefield.map((u) => st.objects[u]).filter((o) => o?.attacking === pid);
     const mine = battlefield(st, pid).filter((o) => isCreature(st, o));
     const used = new Set(mine.filter((o) => o.blocking).map((o) => o.uid));
+    if (used.size >= (st.mana?.blockCost?.most ?? Infinity)) return { type: 'declareBlockers' }; // no mana for another (Archangel of Tithes)
     const incoming = attackers.filter((a) => !mine.some((b) => b.blocking === a.uid)).reduce((n, a) => n + pt(st, a)[0] * (has(st, a, 'double strike') ? 2 : 1), 0);
     // the most dangerous attackers first; each takes the cheapest blocker that eats it, else a fair trade,
     // else (when the attack would be lethal) the cheapest chump
@@ -419,7 +425,6 @@ function decide0(game, pid, rng = Math.random) {
     if (backLand) return { type: 'move', uid: backLand.o.uid, to: 'battlefield', play: true, face: backLand.f.face, ...(st.cards[backLand.o.card]?.scripting?.entersBack?.payLife && { payLife: (st.players.find((p) => p.id === pid)?.life ?? 0) > 10 }) };
     // Cast the biggest creature it can; hold counters for the opponent's turn.
     // (the creature face itself: an adventure's cheaper spell half doesn't count)
-    pickFrom = (uids) => [...uids].sort((x, y) => (isLand(st, st.objects[y]) - isLand(st, st.objects[x])) || (mv(st, st.objects[x]) - mv(st, st.objects[y])))[0];
     const creatureFace = (o) => castable[o.uid]?.find((f) => f.ok && f.now && f.normal !== false && payable(f) && /\bCreature\b/.test(st.cards[o.card]?.faces?.[f.face || 0]?.type || st.cards[o.card]?.type || ''));
     // its commanders too, from the command zone (castable already counts each one's tax)
     const command = (st.zones.byPlayer[pid].command || []).map((u) => st.objects[u]).filter((o) => o?.isCommander);
@@ -427,9 +432,13 @@ function decide0(game, pid, rng = Math.random) {
       .sort((x, y) => mv(st, y) - mv(st, x));
     // with a trick in hand and an attack to make, creatures wait for the second main phase: the mana may be needed
     const holdsTrick = !easy() && step === 'main1' && spells.length > 0 && tricksIn(st, pid).length > 0 && attackPlan(st, pid, me, mem).length > 0;
+    const ramp = tried(game, st, pid, mem, 'ramp', spells.length ? mv(st, spells[0]) : 0);
+    if (ramp) return ramp;
     if (spells.length && !holdsTrick) { const f = creatureFace(spells[0]); return { type: 'cast', uid: spells[0].uid, face: f.face, ...kick(f) }; }
     const other = spellPlay(st, pid, opp, [...hand, ...command.filter((o) => !isCreature(st, o))], castable, step);
     if (other) return other;
+    const more = tried(game, st, pid, mem, 'any');
+    if (more) return more;
     // A planeswalker: its ultimate when it can; a minus that removes something worth it while the
     // walker lives; otherwise its plus (or zero), aimed at the best thing of an opponent's.
     for (const [uid, list] of Object.entries(st.mana?.abilities || {})) {
@@ -700,6 +709,47 @@ function endStepPlay(st, hand) {
   return f ? { type: 'cast', uid: o.uid, face: f.face, ...kick(f) } : null;
 }
 
+// ---- Trying a spell out (bot-try.js) ------------------------------------------------------------
+// What the rules above leave: each spell it could cast now is tried on a copy of the game, and the one that leaves it best
+// off is cast. `ramp`: only mana for later turns, early on, ahead of a creature that costs little more.
+let trying = false; // inside a try: the copy's bots go by the rules alone
+const RAMP = /\{T\}[^:.]*: Add |search your library for [^.]*\bland\b[^.]*battlefield/i;
+const SAVES = /(?:gains?|have|has)\b[^.]*\b(?:hexproof|indestructible|shroud|protection from)|prevent all|phases? out|regenerate/i;
+const TRIED = new WeakMap(); // game -> pid -> { key, action }: asked again before anything has changed, the same answer
+function tried(game, st, pid, mem, what, beside = 0) {
+  if (trying) return null;
+  const lands = battlefield(st, pid).filter((o) => isLand(st, o)).length;
+  if (what === 'ramp' && (easy() || lands > 5)) return null;
+  const spells = [];
+  for (const [uid, faces] of Object.entries(st.mana?.castable || {})) {
+    const o = st.objects[uid];
+    if (!o || (o.owner !== pid && o.zone !== 'exile' && o.zone !== 'graveyard')) continue;
+    const f = faces.find((x) => !x.land && x.ok && x.now && x.normal !== false && payable(x) && !x.targets?.spell);
+    if (!f) continue;
+    const face = st.cards[o.card]?.faces?.[f.face || 0], text = face?.text || st.cards[o.card]?.text || '';
+    if (o.zone === 'hand' && /\bCreature\b/.test(face?.type || st.cards[o.card]?.type || '')) continue; // the rules cast those
+    if (trickOf(st, o)) continue; // in combat
+    if (/\bInstant\b/.test(face?.type || st.cards[o.card]?.type || '') && SAVES.test(text)) continue; // it answers something: nothing to answer now
+    if (what === 'ramp' && (!RAMP.test(text) || mv(st, o) + 1 < beside)) continue;
+    if (easy() && ROLL(`think:${uid}`) < 0.4) continue; // easy overlooks some
+    spells.push({ o, f, text, extra: { ...kick(f), ...(f.alt && { alt: f.alt }) } });
+  }
+  if (!spells.length) return null;
+  const all = TRIED.get(game) || TRIED.set(game, {}).get(game);
+  const key = `${what}:${game.eventSeq}:${st.turn.number}:${st.turn.step}:${spells.map((x) => x.o.uid).join()}:${st.zones.battlefield.map((u) => u + (st.objects[u].tapped ? 't' : '')).join()}:${st.players.map((p) => p.life).join()}`;
+  if (all[pid]?.[what]?.key === key) return all[pid][what].action;
+  const threats = Object.fromEntries(opponents(st, pid).map((p) => [p.id, Math.max(1, threat(st, pid, p, mem))]));
+  const kept = { P, ROLL, aim, fodderFrom, pickFrom };
+  trying = true;
+  let found;
+  try {
+    found = tryOut(game, pid, st, { spells, worth, threats, step: decide, view: (g, id) => g.stateFor(id), least: what === 'ramp' ? 0.5 : P.styleKey === 'control' ? 1.5 : 1 });
+  } finally { trying = false; ({ P, ROLL, aim, fodderFrom, pickFrom } = kept); }
+  const action = found?.action || null;
+  (all[pid] ||= {})[what] = { key, action };
+  return action;
+}
+
 // A noncreature spell worth casting now: removal or burn at the opponent's biggest creature it kills
 // (or their face, for burn), a pump on its own best creature, card draw in the second main phase, a
 // board wipe when it is behind on creatures. Counters stay in hand; additional and alternative costs
@@ -732,6 +782,8 @@ const kick = (f) => ({
   // convoke / delve / improvise: only when mana alone can't, with the fewest helpers (the server's pick)
   ...(f?.needsHelp && f.help?.least && { convoke: f.help.least.convoke, delve: f.help.least.delve }),
 });
+// what a counter's additional cost takes: "sacrifice a blue permanent" (Abjure), a discard
+const gives = (f) => { const { sacrifice, discard, reveal } = kick(f); return { ...(sacrifice && { sacrifice }), ...(discard && { discard }), ...(reveal && { reveal }) }; };
 // Whether the bot can pay a spell's additional costs (a sacrifice only with a spare token).
 const payable = (f) => (!(f.orMana && f.sacrificeMay) || f.orManaOk || !!fodderFrom(f.sacrificeMay)) && (!f.sacrifice || !!fodderFrom(f.sacrifice)) && (!f.discard || f.discard.length > 0) && (!f.needsHelp || !!f.help?.least);
 

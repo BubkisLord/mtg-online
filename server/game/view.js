@@ -8,7 +8,7 @@ import { modeCount } from './sandbox.js';
 import { isAway, stopsOf, toDiscard } from './turns.js';
 import { creatureCardsIn, castFaces, castableFor, manaSources, landsElsewhereFor, paymentFor } from './mana.js';
 import { landsAllowed, cantLose } from './statics.js';
-import { combatWaitingOn, legalBlocks, blockReasons, cantAttack, combatRules, attackTax, goadersOf, defenderAttackable, keptFrom } from './combat.js';
+import { combatWaitingOn, legalBlocks, blockReasons, cantAttack, combatRules, attackTax, blockCostFor, goadersOf, defenderAttackable, keptFrom } from './combat.js';
 import { responsesFor, castTargetsFor, scriptFor, modesFor } from './effects.js';
 import { abilitiesFor } from './triggers.js';
 import { characteristics, allStatics, scriptOf, isCreature, withStaticsMemo, withCharacteristicsMemo, ringBearerOf, copyOf, explainEffects } from './layers.js';
@@ -277,6 +277,7 @@ function readState(game, pid, { spectator = false } = {}) {
       // Defending: which attackers each of my creatures may block (flying, fear, intimidate…)
       blocks: legalBlocks(game, me),
       blockWhy: blockReasons(game, me), // and why the others can't (combat.js)
+      ...(game.combat?.declared && game.turn?.step === 'blockers' && game.combat.defenders?.includes(me) && ((c) => c && { blockCost: c })(blockCostFor(game, game.playerById(me)))), // Archangel of Tithes: what each blocker costs, and how many can be paid for
       ...attackCostOf(game, me), // Propaganda: what the chosen attackers cost, and whether it can be paid
       combatRules: combatRules(game, me), // lure, must be blocked, can't attack or block alone (combat.js)
     } : null,
