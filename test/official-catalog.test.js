@@ -63,6 +63,18 @@ test('the catalogue filters by name, commander, set, format, colours and kind, a
   assert.equal(filterCatalog(unread, { format: 'commander' })[0].name, 'Rat Pack', 'format falls back to the deck kind');
 });
 
+test('popular ranks decks without a commander by how widely played their cards are', () => {
+  const deck = (name, ranks) => ({ name, type: 'Theme Deck', code: 'TTH', releaseDate: '2020-01-01', mainBoard: ranks.map((r, i) => ({ name: `${name} ${i}`, count: 4, types: ['Creature'], edhrecRank: r })) });
+  const row = (d, releaseDate) => ({ fileName: d.name, name: d.name, code: 'TTH', type: 'Theme Deck', releaseDate, summary: summarizeDeck({ data: d }) });
+  const played = deck('Staples', Array.from({ length: 12 }, (_, i) => 100 + i));
+  const obscure = deck('Obscure', Array.from({ length: 12 }, (_, i) => 20000 + i));
+  const box = deck('Six Cards', [1, 2, 3, 4, 5, 6]);
+  assert.equal(summarizeDeck({ data: played }).cardRank, 106);
+  assert.equal(summarizeDeck({ data: box }).cardRank, null, 'too few cards to say');
+  const rows = [row(box, '2026-01-01'), row(obscure, '2025-01-01'), row(played, '1999-01-01'), { ...row(played, '2027-01-01'), name: 'Unread', summary: null }];
+  assert.deepEqual(filterCatalog(rows, { sort: 'popular' }).map((e) => e.name), ['Staples', 'Obscure', 'Unread', 'Six Cards']);
+});
+
 test('cards the index lacks are found by oracle id or name, and can be added to it', () => {
   const local = fixtureDb();
   assert.deepEqual(missingCards({ data: decks.DragonFire_TTH }, local).map((m) => m.name), ['Brand New Dragon']);
@@ -104,7 +116,7 @@ test('when MTGJSON is down, the last deck list is used; with none, the error com
   assert.deepEqual(await catalogWith(fake).setNames(), {}, 'set names are optional');
 });
 
-test('summaries are kept once read, for a few decks or (host) every deck', async () => {
+test('summaries are kept once read, for a few decks or every deck', async () => {
   const fake = fakeRemote(db);
   const dir = tempDir('cat-sum');
   const c = catalogWith(fake, dir);
@@ -119,6 +131,33 @@ test('summaries are kept once read, for a few decks or (host) every deck', async
   assert.deepEqual(c.ratingStatus(), { done: 1, total: 1, failed: 0, running: false }, 'only the deck not yet read, and not the Secret Lair drop');
   assert.ok(c.summaries.decks.DragonFire_TTH);
   assert.equal(c.summaries.decks.ShinyBolts_SLD, undefined);
+});
+
+test('reading every deck does nothing when all are read, and stops when MTGJSON is out of reach', async () => {
+  const fake = fakeRemote(db);
+  const c = catalogWith(fake);
+  await c.deckList();
+  const settle = async () => { while (c.rating) await new Promise((r) => setTimeout(r, 5)); };
+  c.rateAll(); await settle();
+  const reads = () => Object.entries(fake.hits).filter(([p]) => p.includes('/decks/')).reduce((n, [, x]) => n + x, 0);
+  assert.equal(reads(), 2);
+  assert.deepEqual(c.coverage(), { rated: 2, of: 2 });
+  assert.deepEqual(c.coverage({ all: true }), { rated: 2, of: 3 });
+  c.rateAll(); await settle();
+  assert.equal(reads(), 2, 'nothing left to read');
+  c.rateAll({ all: true }); await settle();
+  assert.equal(reads(), 3, 'every kind: the Secret Lair drop too');
+
+  const down = fakeRemote(db);
+  const d = catalogWith(down);
+  await d.deckList();
+  d.list.decks = Array.from({ length: 100 }, (_, i) => ({ code: 'TTH', fileName: `Deck${i}_TTH`, name: `Deck ${i}`, releaseDate: '2026-01-01', type: 'Theme Deck' }));
+  down.down = true;
+  d.rateAll();
+  while (d.rating) await new Promise((r) => setTimeout(r, 5));
+  assert.ok(d.ratingStatus().failed < 20, `gave up after ${d.ratingStatus().failed}`);
+  d.rateAll();
+  assert.equal(d.rating, null, 'and waits before trying again');
 });
 
 test('importing fetches the missing cards from Scryfall and saves them to the index', async () => {

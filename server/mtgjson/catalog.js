@@ -9,8 +9,8 @@
 //
 // Everything fetched is cached under data/mtgjson/: the list for a day, set names for a week, deck files
 // until the list's version changes. A deck's summary (commander, colours, salt, popularity) is kept in
-// data/mtgjson/deck-summaries.json once its file has been read, so filters and sorting grow as decks
-// are looked at, or all at once with rateAll() (host only).
+// data/mtgjson/deck-summaries.json once its file has been read. Opening the browser reads every deck
+// not read yet in the background (rateAll()), so filters and sorting come to cover them all.
 import fs from 'node:fs';
 import path from 'node:path';
 import { HEADERS, compactCard, paths as scryPaths } from '../scryfall/index.js';
@@ -19,7 +19,10 @@ import { normName } from '../scryfall/cards.js';
 
 export const MTGJSON_BASE = process.env.MTG_MTGJSON_BASE || 'https://mtgjson.com/api/v5';
 export const SCRYFALL_BASE = process.env.MTG_SCRYFALL_API || 'https://api.scryfall.com';
-const SUMMARY_SCHEMA = 2; // 2: adds sets (where the cards come from)
+const SUMMARY_SCHEMA = 3; // 2: adds sets (where the cards come from); 3: adds cardRank
+const READERS = 6;             // deck files read at once in the background
+const GIVE_UP = 12;            // failures in a row that mean MTGJSON is out of reach
+const RETRY_AFTER = 5 * 60e3;  // before a deck (or an unreachable MTGJSON) is tried again
 const LIST_TTL = 24 * 3600e3;
 const SETS_TTL = 7 * 864e5;
 const FILE_RE = /^[\p{L}\p{N}_.-]{1,120}$/u; // MTGJSON file names keep accents (JakubŠlemr…)
@@ -76,6 +79,10 @@ export function summarizeDeck(json) {
   const salt = top.length ? Math.round((top.reduce((s, c) => s + c.edhrecSaltiness, 0) / top.length) * 100) / 100 : null;
   // Popularity: how many EDHREC decks play the commander (as a rank: 1 is the most played card).
   const ranks = (d.commander || []).map((c) => c.edhrecRank).filter((x) => typeof x === 'number');
+  // Without a commander: how widely played its cards are, as the median EDHREC rank of its different nonland
+  // cards. Only for a real deck's worth of cards, so a box of six staples doesn't top the list.
+  const played = [...new Map(nonland.map((c) => [c.name, c.edhrecRank])).values()].filter((x) => typeof x === 'number').sort((a, b) => a - b);
+  const cardRank = !ranks.length && played.length >= 10 ? played[Math.floor(played.length / 2)] : null;
   const RARITY = { mythic: 4, rare: 3, special: 3, uncommon: 2, common: 1 };
   let key = null, best = -1;
   for (const c of nonland) {
@@ -105,7 +112,7 @@ export function summarizeDeck(json) {
     sideboard: (d.sideBoard || []).reduce((s, c) => s + (c.count || 1), 0),
     // Sol Ring is in nearly every Commander precon: it counts towards salt but isn't news
     salt, saltiest: salty.filter((c) => c.edhrecSaltiness >= 1 && c.name !== 'Sol Ring').slice(0, 4).map((c) => c.name),
-    popularity: ranks.length ? Math.min(...ranks) : null, keyCard, highlights,
+    popularity: ranks.length ? Math.min(...ranks) : null, cardRank, keyCard, highlights,
   };
 }
 
@@ -144,11 +151,13 @@ export function filterCatalog(entries, { q = '', set = '', format = 'all', colou
   });
   const byDate = (a, b) => (b.releaseDate || '').localeCompare(a.releaseDate || '') || a.name.localeCompare(b.name);
   const nullLast = (x) => (x == null ? Infinity : x);
+  const up = (x, y) => (nullLast(x) === nullLast(y) ? 0 : nullLast(x) - nullLast(y)); // Infinity - Infinity is NaN
   const sorters = {
     new: byDate,
     name: (a, b) => a.name.localeCompare(b.name),
-    popular: (a, b) => nullLast(a.summary?.popularity) - nullLast(b.summary?.popularity) || byDate(a, b),
-    salt: (a, b) => nullLast(a.summary?.salt) - nullLast(b.summary?.salt) || byDate(a, b),
+    // decks with a commander first, by its rank; then the rest by how widely played their cards are
+    popular: (a, b) => up(a.summary?.popularity, b.summary?.popularity) || up(a.summary?.cardRank, b.summary?.cardRank) || byDate(a, b),
+    salt: (a, b) => up(a.summary?.salt, b.summary?.salt) || byDate(a, b),
   };
   return out.sort(sorters[sort] || byDate);
 }
@@ -192,6 +201,8 @@ export class DeckCatalog {
     this.summaries = this.#readJson('deck-summaries.json')?.schema === SUMMARY_SCHEMA ? this.#readJson('deck-summaries.json') : { schema: SUMMARY_SCHEMA, decks: {} };
     this.inflight = new Map();
     this.rating = null;        // { done, total, failed } while rateAll runs
+    this.failedAt = new Map(); // fileName -> when its file last couldn't be read
+    this.downUntil = 0;
     this.saveTimer = null;
   }
 
@@ -302,33 +313,52 @@ export class DeckCatalog {
     return out;
   }
 
-  // Read every (playable-kind) deck's file once to fill in colours, salt and popularity. Host only;
-  // about a thousand requests, three at a time, keeping only the summaries.
+  // Decks of the kinds shown, newest first.
+  #shown(all) {
+    return (this.list?.decks || []).filter((e) => all || !HIDDEN_TYPES.has(e.type)).sort((a, b) => (b.releaseDate || '').localeCompare(a.releaseDate || ''));
+  }
+  // How many of the decks shown have been read: { rated, of }.
+  coverage({ all = false } = {}) {
+    const shown = this.#shown(all);
+    return { rated: shown.filter((e) => this.summaries.decks[e.fileName]).length, of: shown.length };
+  }
+
+  // Read the file of every deck shown that hasn't been read, newest first, to fill in colours, salt and
+  // popularity, keeping only the summaries. Runs in the background and does nothing when there's nothing
+  // to read, so it can be called on every visit. Needs the deck list. A deck that fails is left for a
+  // later call; so is everything when MTGJSON can't be reached.
   rateAll({ all = false } = {}) {
-    if (this.rating) return this.rating;
-    const run = async () => {
-      const list = await this.deckList();
-      const todo = list.decks.filter((e) => (all || !HIDDEN_TYPES.has(e.type)) && !this.summaries.decks[e.fileName]).map((e) => e.fileName);
-      this.rating = { done: 0, total: todo.length, failed: 0, running: true };
-      const queue = [...todo];
-      const work = async () => {
-        for (let f = queue.shift(); f; f = queue.shift()) {
-          try {
-            const cached = fs.existsSync(path.join(this.deckDir, cacheName(f)));
-            const json = cached ? JSON.parse(fs.readFileSync(path.join(this.deckDir, cacheName(f)), 'utf8')) : await this.#getJson(`${this.mtgjson}/decks/${encodeURIComponent(f)}.json`);
+    const now = Date.now();
+    if (this.rating || now < this.downUntil) return this.ratingStatus();
+    const queue = this.#shown(all).map((e) => e.fileName)
+      .filter((f) => !this.summaries.decks[f] && now - (this.failedAt.get(f) ?? -Infinity) >= RETRY_AFTER);
+    if (!queue.length) return this.ratingStatus();
+    const rating = this.rating = { done: 0, total: queue.length, failed: 0, running: true };
+    let inARow = 0;
+    const work = async () => {
+      for (let f = queue.shift(); f; f = queue.shift()) {
+        try {
+          if (!this.summaries.decks[f]) { // a tile on screen may have read it meanwhile
+            const file = path.join(this.deckDir, cacheName(f));
+            const cached = fs.existsSync(file);
+            const json = cached ? JSON.parse(fs.readFileSync(file, 'utf8')) : await this.#getJson(`${this.mtgjson}/decks/${encodeURIComponent(f)}.json`);
             this.summaries.decks[f] = summarizeDeck(json);
             this.#saveSummaries();
             if (!cached) await sleep(50); // be gentle with MTGJSON's servers
-          } catch (e) { this.rating.failed++; this.log(`rate ${f}: ${e.message}`); }
-          this.rating.done++;
+          }
+          inARow = 0;
+        } catch (e) {
+          rating.failed++;
+          this.failedAt.set(f, Date.now());
+          this.log(`rate ${f}: ${e.message}`);
+          if (++inARow >= GIVE_UP) { queue.length = 0; this.downUntil = Date.now() + RETRY_AFTER; }
         }
-      };
-      await Promise.all(Array.from({ length: 3 }, work));
-      this.flush();
+        rating.done++;
+      }
     };
-    this.rating = { done: 0, total: null, failed: 0, running: true };
-    run().catch((e) => this.log(`rating decks: ${e.message}`)).finally(() => { this.rating = { ...this.rating, running: false }; this.lastRating = this.rating; this.rating = null; });
-    return this.rating;
+    Promise.all(Array.from({ length: READERS }, work)).then(() => this.flush()).catch((e) => this.log(`rating decks: ${e.message}`))
+      .finally(() => { this.lastRating = { ...rating, running: false }; this.rating = null; });
+    return rating;
   }
   ratingStatus() { return this.rating || this.lastRating || null; }
 

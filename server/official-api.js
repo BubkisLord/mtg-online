@@ -3,7 +3,8 @@
 //   POST /api/official/summaries            { files: [fileName] } -> colours, commander, salt, popularity for each
 //   GET  /api/official/deck/<fileName>      one deck in full: cards, what's missing, legality per mode
 //   POST /api/official/deck/<fileName>/import  { allowUnknown } -> fetch missing cards, save to the shared library
-//   GET  /api/official/rate, POST (host)    read every deck's file once, so filters and sorting cover them all
+//   GET  /api/official/rate                 how far reading every deck's file has come (?all)
+// Any look at the catalogue starts reading the decks not read yet, so filters and sorting cover them all.
 import fs from 'node:fs';
 import path from 'node:path';
 import { DeckCatalog, filterCatalog, formatOfType, missingCards, saltWord, homeSet, HIDDEN_TYPES, MIXED } from './mtgjson/catalog.js';
@@ -49,7 +50,8 @@ export function makeOfficialApi({ dataDir, getDb, json, readBody, HttpError, fet
       const withSummaries = list.decks.map((e) => ({ ...e, summary: catalog.summaries.decks[e.fileName] || null }));
       const hits = filterCatalog(withSummaries, opts);
       const offset = Math.max(0, Math.floor(Number(sp.get('offset'))) || 0);
-      const limit = Math.max(1, Math.min(120, Math.floor(Number(sp.get('limit'))) || 48));
+      const limit = Math.max(1, Math.min(5000, Math.floor(Number(sp.get('limit'))) || 48));
+      catalog.rateAll({ all: opts.all });
       const lib = libraryIds();
       // the set menu: home sets that have a deck of a shown kind, newest first, then decks of mixed sets
       const sets = new Map();
@@ -62,14 +64,13 @@ export function makeOfficialApi({ dataDir, getDb, json, readBody, HttpError, fet
         sets.set(key, s);
       }
       const mixed = sets.get(MIXED); sets.delete(MIXED);
-      const shown = list.decks.filter((e) => opts.all || !HIDDEN_TYPES.has(e.type));
       return json(res, 200, {
         version: list.version, total: hits.length, offset, decks: hits.slice(offset, offset + limit).map((e) => row(e, info, lib)),
         sets: [...[...sets.values()].sort((a, b) => b.date.localeCompare(a.date) || a.name.localeCompare(b.name)), ...(mixed ? [mixed] : [])],
-        rated: shown.filter((e) => catalog.summaries.decks[e.fileName]).length, of: shown.length,
-        rating: catalog.ratingStatus(), host: !!who.host,
-        // colour filters and the popular / salt orders only see decks whose file has been read
-        partial: !!(opts.colours || opts.sort === 'popular' || opts.sort === 'salt'),
+        ...catalog.coverage({ all: opts.all }),
+        rating: catalog.ratingStatus(),
+        // these see only what's in a deck's own file (colours, salt, commander, home set), so they grow while files are read
+        partial: !!(opts.colours || opts.q || opts.set || opts.sort === 'popular' || opts.sort === 'salt'),
       });
     }
 
@@ -85,13 +86,8 @@ export function makeOfficialApi({ dataDir, getDb, json, readBody, HttpError, fet
       return json(res, 200, { summaries: Object.fromEntries(Object.entries(got).map(([f, s]) => [f, s && { ...s, saltWord: saltWord(s.salt) }])), homes });
     }
 
-    if (what === 'rate') {
-      if (req.method === 'GET') return json(res, 200, { rating: catalog.ratingStatus() });
-      if (req.method === 'POST') {
-        if (!who.host) throw new HttpError(403, 'Only the host can rate every deck');
-        await catalog.deckList().catch((e) => { throw unavailable(e); });
-        return json(res, 202, { rating: catalog.rateAll() });
-      }
+    if (what === 'rate' && req.method === 'GET') {
+      return json(res, 200, { rating: catalog.ratingStatus(), ...catalog.coverage({ all: url.searchParams.get('all') === '1' }) });
     }
 
     if (what === 'deck' && fileName) {
