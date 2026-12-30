@@ -32,7 +32,7 @@ test('all six run by themselves', () => { for (const [n] of REAL) assert.equal(s
 test('Opposition Agent: their search is yours, and so is the card', () => {
   const x = start(['Opposition Agent', 'Tutor', 'Giant']);
   x.on(x.b, 'Opposition Agent');
-  const h = hand(x, x.a);
+  const giants = () => x.mine(x.a, 'hand').filter((v) => x.g.cardName(x.o(v)) === 'Giant').length, had = giants(); // some may be in the opening hand
   x.play(x.a, 'Tutor');
   const c = x.g.choices[0];
   assert.equal(c.pid, x.b.id);
@@ -42,7 +42,7 @@ test('Opposition Agent: their search is yours, and so is the card', () => {
   const u = inExile(x, 'Giant');
   assert.equal(x.o(u).owner, x.a.id);
   assert.ok(playableFromExile(x.g, x.o(u), x.b.id) && !playableFromExile(x.g, x.o(u), x.a.id));
-  assert.ok(hand(x, x.a) <= h + 1 && !x.mine(x.a, 'hand').some((v) => x.g.cardName(x.o(v)) === 'Giant'));
+  assert.equal(giants(), had, 'the one found didn\'t reach their hand');
   nextTurn(x); step(x, 'main1');
   act(x, x.b, { type: 'cast', uid: u });
   assert.equal(field(x, x.b, 'Giant').length, 1);
