@@ -16,7 +16,7 @@ import { decide as botDecide, flavour as botFlavour, BOT_LEVELS, BOT_STYLES } fr
 import { checkDeck } from './decks/format.js';
 import { byHandCards } from './cards/status.js';
 import { CardDB } from './scryfall/cards.js';
-import { importScryfall, indexAge, paths as scryPaths, REFRESH_MS, INDEX_SCHEMA } from './scryfall/index.js';
+import { importScryfall, needsImport, paths as scryPaths } from './scryfall/index.js';
 import { cachedArt, cachedSetIcon } from './scryfall/art.js';
 import { setFile } from './sets-store.js';
 import { matFile } from './playmat-pictures.js';
@@ -812,8 +812,8 @@ process.on('SIGTERM', shutdown);
 
 // Card data: refresh from Scryfall weekly (and on first start) unless the host turned it off.
 function maybeRefresh() {
-  if (!config.scryfall.autoRefresh || (indexAge(DATA_DIR) < REFRESH_MS && db.meta.schema === INDEX_SCHEMA)) return;
-  console.log('Scryfall data is missing, over a week old or in an older format: refreshing in the background…');
+  if (!config.scryfall.autoRefresh || !needsImport(DATA_DIR, db.meta.schema)) return;
+  console.log('Scryfall data is missing, incomplete, over a week old or in an older format: refreshing in the background…');
   refreshCards().catch((e) => console.error('Scryfall import failed:', e.message));
 }
 setTimeout(maybeRefresh, 2000).unref();

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
-import { INDEX_SCHEMA, compactCard, buildIndex, importScryfall, symbolFile, paths } from '../server/scryfall/index.js';
+import { INDEX_SCHEMA, compactCard, buildIndex, importScryfall, needsImport, symbolFile, paths } from '../server/scryfall/index.js';
 import { CardDB, parseQuery, normName } from '../server/scryfall/cards.js';
 import { cachedArt } from '../server/scryfall/art.js';
 import { oracleFixture, fixtureDb, tempDir } from './helpers.js';
@@ -127,12 +127,37 @@ test('the mana symbols out of reach: the import still finishes, and the next one
   const noSymbols = async (url) => { if (url.startsWith('https://svgs.')) { asked.push(url); throw new Error('no route'); } return good(url); };
   await importScryfall({ dataDir, fetchFn: noSymbols, log: (m) => said.push(m) });
   assert.equal(asked.length, 1, 'one failure is enough to stop asking');
-  assert.ok(said.some((m) => /mana symbols could not be fetched/.test(m)));
+  assert.ok(said.some((m) => /mana symbol .* could not be fetched/.test(m)));
   const P = paths(dataDir);
   assert.equal(JSON.parse(fs.readFileSync(P.symbols, 'utf8')).symbols['{T}'].file, 'T.svg');
   assert.ok(!fs.existsSync(path.join(P.symbolDir, 'R.svg')));
+  assert.equal(needsImport(dataDir, INDEX_SCHEMA), true, 'the server tries again by itself');
   await importScryfall({ dataDir, fetchFn: good, log: () => {} });
   assert.ok(fs.existsSync(path.join(P.symbolDir, 'R.svg')));
+  assert.equal(needsImport(dataDir, INDEX_SCHEMA), false);
+});
+
+test('one mana symbol refused does not keep the others away', async () => {
+  const dataDir = tempDir('scry-one');
+  const good = fakeFetch([]);
+  await importScryfall({ dataDir, fetchFn: async (url) => (url.endsWith('/R.svg') ? new Response('gone', { status: 404 }) : good(url)), log: () => {} });
+  const dir = paths(dataDir).symbolDir;
+  assert.ok(!fs.existsSync(path.join(dir, 'R.svg')) && fs.existsSync(path.join(dir, 'T.svg')));
+});
+
+test('an import cut short before the mana symbols is run again, without downloading the cards twice', async () => {
+  const dataDir = tempDir('scry-cut');
+  const good = fakeFetch([]);
+  const cut = async (url) => (url.endsWith('/symbology') ? new Response('busy', { status: 503 }) : good(url));
+  assert.equal(needsImport(dataDir, undefined), true, 'nothing yet');
+  await assert.rejects(importScryfall({ dataDir, fetchFn: cut, log: () => {} }), /503/);
+  assert.equal(needsImport(dataDir, INDEX_SCHEMA), true, 'cards indexed, symbols missing');
+  const calls = [];
+  await importScryfall({ dataDir, fetchFn: fakeFetch(calls), log: () => {} });
+  assert.ok(!calls.some((u) => u.startsWith('https://data.scryfall.io/')), 'the card file is not downloaded again');
+  assert.ok(fs.existsSync(path.join(paths(dataDir).symbolDir, 'R.svg')));
+  assert.equal(needsImport(dataDir, INDEX_SCHEMA), false);
+  assert.equal(needsImport(dataDir, INDEX_SCHEMA - 1), true, 'an older index format');
 });
 
 test('import also reads the gzipped JSON Lines bulk format Scryfall serves now', async () => {

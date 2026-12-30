@@ -134,7 +134,7 @@ export async function importSymbols({ dataDir, fetchFn = fetch, log = console.lo
     if (fs.existsSync(full)) continue;
     if (out) continue;
     // the pictures come from another host: without it the cards still work (letters in plain discs), and the next run tries again
-    try { await download(fetchFn, s.svg_uri, full); } catch (e) { out = true; log(`Scryfall: the mana symbols could not be fetched (${e.message}); run this again later`); continue; }
+    try { await download(fetchFn, s.svg_uri, full); } catch (e) { out = !/: HTTP \d+$/.test(e.message); log(`Scryfall: the mana symbol ${s.symbol} could not be fetched (${e.message})${out ? ', nor will the rest be tried now' : ''}`); await sleep(60); continue; }
     fetched++;
     await sleep(60); // stay well under Scryfall's rate limit
   }
@@ -162,6 +162,14 @@ function writeJson(file, obj) {
   fs.renameSync(tmp, file);
 }
 function touch(file) { const t = new Date(); try { fs.utimesSync(file, t, t); } catch { /* ignore */ } }
+
+// Whether the server should import again: the index is missing, old or in an older format, or mana symbols
+// are missing (an import cut short before symbols.json, or their pictures' host out of reach).
+export function needsImport(dataDir, schema) {
+  if (indexAge(dataDir) >= REFRESH_MS || schema !== INDEX_SCHEMA) return true;
+  const P = paths(dataDir);
+  try { return Object.values(JSON.parse(fs.readFileSync(P.symbols, 'utf8')).symbols).some((s) => !fs.existsSync(path.join(P.symbolDir, s.file))); } catch { return true; }
+}
 
 export function indexAge(dataDir) {
   try { return Date.now() - fs.statSync(paths(dataDir).index).mtimeMs; } catch { return Infinity; }
