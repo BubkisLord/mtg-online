@@ -212,6 +212,7 @@ export function matches(game, filter, target, ctx = {}) {
     // "with mana value less than or equal to that spell's mana value" (Hammerhead Tyrant): the cast spell in ctx.event
     if (q === 'mvLeEvent') { const sp = game.objects.get(ctx.event?.uid); if (sp && manaValueOf(game, o) > manaValueOf(game, sp)) return false; continue; }
     // "with lesser mana value" than the permanent the event names (Scrap Trawler: the artifact that went to a graveyard)
+    if (q === 'mvLeSourcePower') { const src = game.objects.get(ctx.source); if (!src || manaValueOf(game, o) > (live(game, src).power ?? 0)) return false; continue; } // Winter Soldier, Reborn Avenger
     if (q === 'mvLtEvent') { const e = ctx.event; if (!e?.card || manaValueOf(game, o) >= manaValueOf(game, { card: e.card, face: e.face || 0 })) return false; continue; }
     if (q === 'goaded') { if (!(o.goadedBy?.length || characteristics(game, o).goaders?.length || goadLinked(game, o))) return false; continue; } // "a goaded creature"
     if (q === 'enteredThisTurn') { if (o.enteredTurn !== (game.turn?.number ?? 0)) return false; continue; } // "that entered this turn"
@@ -242,7 +243,8 @@ export function matches(game, filter, target, ctx = {}) {
     if (q === 'equippedByHost') { const h = game.objects.get(ctx.source)?.attachedTo; if (!h || !game.objects.get(h) || !hasType(typeLine(game, game.objects.get(h)), 'Equipment') || game.objects.get(h).attachedTo !== o.uid) return false; continue; } // the Runes, on an Equipment
     if (q === 'leastPower') { const ps = game.zones.battlefield.map((u) => game.objects.get(u)).filter((x) => x.controller === o.controller && hasType(typeLine(game, x), 'Creature')).map((x) => live(game, x).power ?? 0); if ((live(game, o).power ?? 0) > Math.min(...ps)) return false; continue; }
     // "the greatest power among creatures that player controls" (Professor Onyx): among its controller's
-    if (q === 'greatestPower') { const ps = game.zones.battlefield.map((u) => game.objects.get(u)).filter((x) => x.controller === o.controller && hasType(typeLine(game, x), 'Creature')).map((x) => live(game, x).power ?? 0); if ((live(game, o).power ?? 0) < Math.max(...ps)) return false; continue; }
+    // (one that just died: among those it was with, the ones that died beside it included)
+    if (q === 'greatestPower') { const ps = [...game.zones.battlefield.map((u) => game.objects.get(u)), ...(game.zones.battlefield.includes(o.uid) ? [] : [...(game.leftNow?.values() || [])].map((ev) => ev.snap).filter(Boolean))].filter((x) => x.controller === o.controller && hasType(typeLine(game, x), 'Creature')).map((x) => live(game, x).power ?? 0); if ((live(game, o).power ?? 0) < Math.max(...ps)) return false; continue; }
     if (q === 'colored') { if (!colorsOf(game, o).length && !(live(game, o).colors || []).length) return false; continue; } // "that's one or more colors"
     if (q === 'noCounters') { if (Object.values(o.counters || {}).some((n) => n > 0)) return false; continue; }
     if (/^[A-Z]\w*\//.test(q)) { if (!q.split('/').some((t) => hasType(line, t) || (isSubtype(t) && isChangeling(game, o, line)))) return false; continue; } // "Goblin or Orc"
@@ -261,6 +263,8 @@ export function matches(game, filter, target, ctx = {}) {
 export function countOf(game, spec, ctx = {}) {
   // "that card's power" (Mirkwood Elk): the first target's printed power, wherever it went
   if (spec === 'targetPower') { const o = game.objects.get(ctx.targets?.[0]); const c = o && game.card(o.card); return Math.max(0, parseInt(c?.pt?.[0] ?? c?.power, 10) || 0); }
+  if (spec === 'eventObjectCounters') { const o = game.objects.get(ctx.event?.subject ?? ctx.event?.uid); return Object.values(o?.counters || {}).reduce((n, k) => n + k, 0); } // "the number of counters on it" (Spider-Man Noir)
+  if (spec === 'eventObjectBlockers') { const it = ctx.event?.subject ?? ctx.event?.uid; return game.zones.battlefield.filter((u) => game.objects.get(u).blocking === it).length; } // "for each creature blocking it" (She-Hulk)
   if (spec === 'votes') return ctx.votes || 0; // a vote's outcome: the votes this player or permanent got
   // "the number of opponents who voted for a choice you didn't vote for" (ctx.event: the finished vote)
   if (spec === 'disagreedOpponents') {

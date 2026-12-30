@@ -19,8 +19,12 @@ export const lifeGained = (game, pid, n) => { if (!(n > 0)) return n; if (game.p
 
 // "If another red source you control would deal damage to a permanent or player, it deals that much damage plus 1
 // to that permanent or player instead." (Jaya, Venerated Firemage: { redSourcePlus: 1 }); `pid` controls the source
-export const redPlus = (game, src, pid, n) => {
+// "If another source you control would deal damage to an opponent or a permanent an opponent controls, it deals that much damage
+// plus 1 instead." (Thor, Asgard's Avenger: { sourcePlus: 1 }); `to`: the player or permanent dealt the damage
+export const redPlus = (game, src, pid, n, to = null) => {
   if (!(n > 0) || !src || pid == null) return n;
+  const hit = game.playerById(to) ? to : (typeof to === 'string' ? game.objects.get(to) : to)?.controller;
+  if (hit != null && hit !== pid) n += staticsOf(game, pid).reduce((k, s) => k + (s.sourcePlus && s.source !== src.uid ? s.sourcePlus : 0), 0);
   const st = staticsOf(game, pid).filter((s) => s.redSourcePlus && s.source !== src.uid);
   if (!st.length) return n;
   const colors = src.zone === 'battlefield' || src.zone === 'stack' ? characteristics(game, src).colors : game.card(src.card)?.colors;

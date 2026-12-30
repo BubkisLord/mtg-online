@@ -21,6 +21,6 @@ export function putCounters(game, o, kind, n, by, { replace = true, quiet = fals
   if (!o || !(n > 0)) return 0;
   if (replace) n = countersAfterReplacements(game, o, kind, n);
   o.counters[kind] = (o.counters[kind] || 0) + n;
-  if (!quiet) (game.trig ||= []).push({ type: 'countersPut', uid: o.uid, controller: o.controller, kind, n, by: by ?? o.controller });
+  if (!quiet) (game.trig ||= []).push({ type: 'countersPut', uid: o.uid, controller: o.controller, kind, n, total: o.counters[kind], by: by ?? o.controller });
   return n;
 }

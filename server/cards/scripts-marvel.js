@@ -29,10 +29,6 @@ export const MARVEL_SCRIPTS = {
   'Spider-Man India': { status: 'full', triggers: [
     { on: 'youCastSpell', spell: 'spell.creature', target: 'creature.you', text: "Pavitr's Sevā — Whenever you cast a creature spell, put a +1/+1 counter on target creature you control. It gains flying until end of turn.", do: [{ addCounter: 1 }, { grantKeyword: 'flying' }] },
   ] },
-  // surveil X: by hand
-  'Spider-Man Noir': { status: 'partial', triggers: [
-    { on: 'creatureYouControlAttacks', if: { attackedAlone: true }, text: 'Whenever a creature you control attacks alone, put a +1/+1 counter on it.', do: [{ addCounter: 1, to: 'eventObject' }] },
-  ] },
   // removing stun counters to draw: by hand
   'Sensational Spider-Man': { status: 'partial', triggers: [
     { on: 'attacks', target: 'creature.notYou', text: 'Whenever Sensational Spider-Man attacks, tap target creature defending player controls and put a stun counter on it.', do: [{ tap: true }, { addCounter: { n: 1, kind: 'stun' } }] },

@@ -31,8 +31,8 @@ const counters = (g, u) => obj(g, u).counters?.['+1/+1'] || 0;
 const toGraveyard = (g, pid, name) => { const u = toHand(g, pid, name); g.act(pid, { type: 'move', uid: u, to: 'graveyard' }); return zone(g, pid, 'graveyard').at(-1); };
 
 test('Marvel: scripted cards have their status', () => {
-  for (const n of ['Cosmic Spider-Man', 'Aunt May', 'Morlun, Devourer of Spiders', 'Peter Parker', 'Miles Morales', 'Eddie Brock', 'Spider-Man India']) assert.equal(scriptStatus(db.named(n)), 'full', n);
-  for (const n of ['Spider-Man Noir', 'Mysterio, Master of Illusion', 'Behold the Sinister Six!', 'Doom Reigns Supreme', 'Doctor Doom, Unrivaled']) assert.equal(scriptStatus(db.named(n)), 'partial', n);
+  for (const n of ['Cosmic Spider-Man', 'Aunt May', 'Morlun, Devourer of Spiders', 'Peter Parker', 'Miles Morales', 'Eddie Brock', 'Spider-Man India', 'Spider-Man Noir']) assert.equal(scriptStatus(db.named(n)), 'full', n);
+  for (const n of ['Mysterio, Master of Illusion', 'Behold the Sinister Six!', 'Doom Reigns Supreme', 'Doctor Doom, Unrivaled']) assert.equal(scriptStatus(db.named(n)), 'partial', n);
 });
 
 test('Aunt May: 1 life per creature, a counter on a Spider', () => {

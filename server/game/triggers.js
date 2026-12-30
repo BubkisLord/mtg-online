@@ -364,7 +364,7 @@ function collectNow(game, ev, memo) {
       if (ev.snap?.blitzed) add(ev.oldUid, ev.card, ev.controller, BLITZ, ev);
       each('creatureYouControlDies', (x, t) => x.controller === ev.controller && x.uid !== ev.oldUid && !(t.nontoken && ev.token));
       each('creatureDies', () => true); // "Whenever a creature dies" (Liliana, Defiant Necromancer's emblem)
-      each('damagedBySelfDies', (x) => (game.turn?.damagedBy?.[ev.oldUid] || []).includes(x.uid)); // "Whenever a creature dealt damage by ~ this turn dies"
+      each('damagedBySelfDies', (x, t) => (!t.opponents || ev.controller !== x.controller) && (game.turn?.damagedBy?.[ev.oldUid] || []).includes(x.uid)); // "Whenever a creature dealt damage by ~ this turn dies"
       if (ev.snap) watchers('dies', ev.snap, ev.attached);
     } else if (ev.from === 'battlefield' && ev.to === 'graveyard' && ev.snap) watchers('dies', ev.snap, ev.attached); // "another creature or artifact you control dies": a noncreature only matches a filter that names its kind
     // "When the permanent you don't control dies this turn, you gain 2 life." (Devouring Tendrils): a spell's one-turn watch (abilities.js watchDies)
@@ -408,7 +408,7 @@ function collectNow(game, ev, memo) {
   // "Whenever you attack": once per combat, for the attacking player's permanents.
   // `filter`: "Whenever one or more artifact creatures you control attack" (Alibou)
   // `atLeast`: "Whenever you attack with two or more non-Gideon creatures" (Gideon, the Oathsworn): that many fit the filter
-  if (ev.type === 'attackers') each('youAttack', (x, t) => x.controller === ev.controller && ev.uids.length >= 1 && (!t.atLeast || ev.uids.filter((u) => { const a = game.objects.get(u); return a && matches(game, t.filter, a, { controller: x.controller, source: x.uid }); }).length >= t.atLeast) && (!t.filter || ev.uids.some((u) => { const a = game.objects.get(u); return a && matches(game, t.filter, a, { controller: x.controller, source: x.uid }); })));
+  if (ev.type === 'attackers') each('youAttack', (x, t) => x.controller === ev.controller && ev.uids.length >= 1 && (!t.exactly || ev.uids.length === t.exactly) && (!t.atLeast || ev.uids.filter((u) => { const a = game.objects.get(u); return a && matches(game, t.filter, a, { controller: x.controller, source: x.uid }); }).length >= t.atLeast) && (!t.filter || ev.uids.some((u) => { const a = game.objects.get(u); return a && matches(game, t.filter, a, { controller: x.controller, source: x.uid }); })));
   if (ev.type === 'untapped') { const o = game.objects.get(ev.uid); if (o && o.zone === 'battlefield') for (const t of triggersOf(game, o)) if (t.on === 'becomesUntapped') add(o.uid, o.card, o.controller, t, ev); }
   // "Whenever an ability of equipped creature is activated, if it isn't a mana ability" (Battlemage's Bracers)
   if (ev.type === 'abilityActivated') { const o = game.objects.get(ev.uid); if (o && o.zone === 'battlefield') watchers('abilityActivated', o); }
@@ -465,7 +465,7 @@ function collectNow(game, ev, memo) {
   // "Whenever you put one or more +1/+1 counters on ~ / on a creature you control"
   if (ev.type === 'countersPut') {
     const x = game.objects.get(ev.uid);
-    const fits = (o, t) => t.on === 'countersPut' && (!t.kind || t.kind === ev.kind) && (!t.byYou || ev.by === o.controller);
+    const fits = (o, t) => t.on === 'countersPut' && (!t.kind || t.kind === ev.kind) && (!t.byYou || ev.by === o.controller) && (!t.reaches || (ev.total >= t.reaches && ev.total - ev.n < t.reaches)); // reaches: "When the tenth +1/+1 counter is put on ~"
     for (const o of field) for (const t of triggersOf(game, o)) {
       if (!fits(o, t) || t.fromGraveyard) continue;
       const hit = t.who ? x && (o.uid !== x.uid || t.orSelf) && matches(game, t.who, x, { controller: o.controller, source: o.uid }) : o.uid === ev.uid;
@@ -562,7 +562,7 @@ function collectNow(game, ev, memo) {
   // Field Researcher): an emblem trigger that names the creatures' uids
   // "Whenever a creature you control with deathtouch deals damage to a player or planeswalker" (Vraska, Swarm's
   // Eminence); "Whenever this token deals damage to a planeswalker" (her Assassin). The event's uid is the creature.
-  if (ev.type === 'loyaltyActivated') each('youActivateLoyalty', (x) => x.controller === ev.controller);
+  if (ev.type === 'loyaltyActivated') { const pw = game.leftNow?.get(ev.uid)?.snap || game.objects.get(ev.uid); each('youActivateLoyalty', (x, t) => x.controller === ev.controller && (!t.of || (!!pw && matches(game, t.of, pw, { controller: x.controller, source: x.uid })))); } // of: "an ability of a Sarkhan planeswalker"
   if (ev.type === 'creatureHits') {
     each('yourDeathtouchHits', (x) => x.controller === ev.controller && ev.deathtouch);
     // Vraska, Scheming Gorgon −10: "Whenever this creature deals damage to an opponent, that player loses the game." (o.temp.hitLoses)
@@ -793,7 +793,7 @@ export function putAbility(game, { source, card, controller, def, event = null, 
   return o;
 }
 const slimEvent = (ev) => { if (!ev) return null; const { type, player, uid, oldUid, newUid, pid, controller, defender, defenderPerm, spell, subject, n } = ev; return { type, player: player ?? defender ?? pid ?? (type === 'step' ? ev.active ?? null : null), // a step: whose it is ("at the beginning of each player's upkeep, that player …", Havoc Festival)
-    uid: uid ?? newUid ?? oldUid ?? null, controller: controller ?? pid ?? null, spell: spell ?? null, subject: subject ?? null, n: n ?? null, ...(defenderPerm && { defenderPerm }), ...(ev.type === 'block' && ev.attacker && { attacker: ev.attacker }), ...(ev.snap && { snap: ev.snap }), ...(ev.attachedAs?.length && { attachedAs: ev.attachedAs }), ...(ev.counters?.['+1/+1'] && { counters: { '+1/+1': ev.counters['+1/+1'] } }), ...(ev.blocker && { blocker: ev.blocker }), ...(defender && { defender }), ...(ev.votes && { votes: ev.votes }), ...(ev.uids && { uids: ev.uids }), ...(ev.by && { by: ev.by }), ...(ev.stackUid && { stackUid: ev.stackUid }), ...(ev.card && { card: ev.card, face: ev.face || 0 }), ...(ev.from && { from: ev.from }), ...(ev.round != null && { round: ev.round }), ...(ev.perm && { perm: ev.perm }) }; };
+    uid: uid ?? newUid ?? oldUid ?? null, controller: controller ?? pid ?? null, spell: spell ?? null, subject: subject ?? null, n: n ?? null, ...(defenderPerm && { defenderPerm }), ...(ev.type === 'block' && ev.attacker && { attacker: ev.attacker }), ...(ev.snap && { snap: ev.snap }), ...(ev.attachedAs?.length && { attachedAs: ev.attachedAs }), ...(ev.counters?.['+1/+1'] && { counters: { '+1/+1': ev.counters['+1/+1'] } }), ...(ev.blocker && { blocker: ev.blocker }), ...(defender && { defender }), ...(ev.votes && { votes: ev.votes }), ...(ev.uids && { uids: ev.uids }), ...(ev.by && { by: ev.by }), ...(ev.type === 'countersPut' && { kind: ev.kind }), ...(ev.stackUid && { stackUid: ev.stackUid }), ...(ev.card && { card: ev.card, face: ev.face || 0 }), ...(ev.from && { from: ev.from }), ...(ev.round != null && { round: ev.round }), ...(ev.perm && { perm: ev.perm }) }; };
 
 // One trigger: straight onto the stack, or a choice first. Returns false when it waits on a choice.
 function place(game, t) {
