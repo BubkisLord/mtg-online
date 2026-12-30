@@ -49,7 +49,6 @@ test('the catalogue lists official decks with set names, newest first, hiding no
   assert.equal(rat.format, 'commander');
   assert.equal(rat.inLibrary, null);
   assert.deepEqual(r.sets.map((s) => s.code), ['TTH', 'TCM']);
-  assert.equal(r.host, false);
   assert.equal((await get('/api/official?all=1')).total, 3);
   assert.deepEqual((await get('/api/official?format=commander')).decks.map((d) => d.name), ['Rat Pack']);
   assert.deepEqual((await get('/api/official?q=dragon')).decks.map((d) => d.name), ['Dragon Fire']);
@@ -57,8 +56,14 @@ test('the catalogue lists official decks with set names, newest first, hiding no
   assert.equal((await call('/api/official', '')).status, 401, 'players only');
 });
 
-test('summaries fill in for tiles on screen, then colour filters and sorting see them', async () => {
-  assert.equal((await get('/api/official?colours=R')).total, 0, 'no deck read yet');
+test('looking at the catalogue reads every deck, for any player, so filters come to cover them all', async () => {
+  let r;
+  for (let i = 0; i < 100; i++) { r = await get('/api/official/rate'); if (!r.rating.running && r.rated === r.of) break; await new Promise((x) => setTimeout(x, 50)); }
+  assert.equal(r.rated, 2); assert.equal(r.of, 2);
+  assert.deepEqual((await get('/api/official?colours=R')).decks.map((d) => d.name), ['Dragon Fire']);
+});
+
+test('summaries come for the tiles on screen, and colour filters and sorting see them', async () => {
   const r = await (await call('/api/official/summaries', BO, { method: 'POST', body: { files: ['RatPack_TCM', 'DragonFire_TTH'] } })).json();
   assert.deepEqual(r.summaries.RatPack_TCM.colours, ['W', 'U', 'B', 'G']);
   assert.equal(r.summaries.DragonFire_TTH.saltWord, 'Mild');
@@ -119,14 +124,4 @@ test('cards Scryfall doesn’t have stop an import until the player says to go o
   const d = (await ok.json()).deck;
   assert.equal(d.format, 'commander');
   assert.equal(d.commander, db.named("Atraxa, Praetors' Voice").id);
-});
-
-test('rating every deck is for the host', async () => {
-  assert.equal((await call('/api/official/rate', BO, { method: 'POST' })).status, 403);
-  const r = await call('/api/official/rate', ANN, { method: 'POST' });
-  assert.equal(r.status, 202);
-  let s;
-  for (let i = 0; i < 50; i++) { s = (await get('/api/official/rate', ANN)).rating; if (s && !s.running) break; await new Promise((x) => setTimeout(x, 50)); }
-  assert.equal(s.running, false);
-  assert.equal((await get('/api/official', ANN)).host, true);
 });

@@ -104,7 +104,7 @@ test('when MTGJSON is down, the last deck list is used; with none, the error com
   assert.deepEqual(await catalogWith(fake).setNames(), {}, 'set names are optional');
 });
 
-test('summaries are kept once read, for a few decks or (host) every deck', async () => {
+test('summaries are kept once read, for a few decks or every deck', async () => {
   const fake = fakeRemote(db);
   const dir = tempDir('cat-sum');
   const c = catalogWith(fake, dir);
@@ -119,6 +119,33 @@ test('summaries are kept once read, for a few decks or (host) every deck', async
   assert.deepEqual(c.ratingStatus(), { done: 1, total: 1, failed: 0, running: false }, 'only the deck not yet read, and not the Secret Lair drop');
   assert.ok(c.summaries.decks.DragonFire_TTH);
   assert.equal(c.summaries.decks.ShinyBolts_SLD, undefined);
+});
+
+test('reading every deck does nothing when all are read, and stops when MTGJSON is out of reach', async () => {
+  const fake = fakeRemote(db);
+  const c = catalogWith(fake);
+  await c.deckList();
+  const settle = async () => { while (c.rating) await new Promise((r) => setTimeout(r, 5)); };
+  c.rateAll(); await settle();
+  const reads = () => Object.entries(fake.hits).filter(([p]) => p.includes('/decks/')).reduce((n, [, x]) => n + x, 0);
+  assert.equal(reads(), 2);
+  assert.deepEqual(c.coverage(), { rated: 2, of: 2 });
+  assert.deepEqual(c.coverage({ all: true }), { rated: 2, of: 3 });
+  c.rateAll(); await settle();
+  assert.equal(reads(), 2, 'nothing left to read');
+  c.rateAll({ all: true }); await settle();
+  assert.equal(reads(), 3, 'every kind: the Secret Lair drop too');
+
+  const down = fakeRemote(db);
+  const d = catalogWith(down);
+  await d.deckList();
+  d.list.decks = Array.from({ length: 100 }, (_, i) => ({ code: 'TTH', fileName: `Deck${i}_TTH`, name: `Deck ${i}`, releaseDate: '2026-01-01', type: 'Theme Deck' }));
+  down.down = true;
+  d.rateAll();
+  while (d.rating) await new Promise((r) => setTimeout(r, 5));
+  assert.ok(d.ratingStatus().failed < 20, `gave up after ${d.ratingStatus().failed}`);
+  d.rateAll();
+  assert.equal(d.rating, null, 'and waits before trying again');
 });
 
 test('importing fetches the missing cards from Scryfall and saves them to the index', async () => {

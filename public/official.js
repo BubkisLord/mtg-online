@@ -8,9 +8,9 @@ import { renderCard } from './card-frame.js';
 
 const $ = (id) => document.getElementById(id);
 const WUBRG = ['W', 'U', 'B', 'R', 'G'];
-const PAGE = 48;
+const PAGE = 96;
 let ctx = null;
-const st = { q: '', set: '', format: 'all', colours: new Set(), sort: 'new', all: false, offset: 0, decks: [], total: 0, sets: [], info: null, loading: false, seq: 0 };
+const st = { q: '', set: '', format: 'all', colours: new Set(), sort: 'new', all: false, next: 0, decks: [], total: 0, sets: [], info: null, loading: false, seq: 0 };
 const year = (d) => String(d || '').slice(0, 4);
 const fmtNum = (n) => Number(n).toLocaleString();
 const SALT_NOTE = 'Salt: how much players dislike facing this deck’s cards, from EDHREC’s saltiness scores (its ten saltiest cards). Mild, Spicy or Salty.';
@@ -27,7 +27,6 @@ function build() {
       <button class="btn ghost back" id="offBack">${icon('back')}Deck library</button>
       <div class="appbar-title"><h1>Official decks</h1><span class="muted small ui" id="offCount"></span></div>
       <span class="spacer"></span>
-      <button class="btn hidden" id="offRate" title="Read every deck once so colours, popularity and salt cover them all (host only)">${icon('refresh')}Rate every deck</button>
       <button class="icon-btn gear" id="offGear" aria-label="Settings" title="Settings">${icon('gear')}</button>
     </header>
     <div class="lib-tools">
@@ -40,8 +39,8 @@ function build() {
       <span class="spacer"></span>
       <button class="btn ghost sm hidden" id="offClear">${icon('x')}Clear filters</button>
     </div>
-    <div class="off-note" id="offNote"></div>
-    <div class="lib-body"><div class="lib-inner"><div class="deck-grid" id="offGrid"></div><div id="offMore" class="off-more"></div></div></div>`;
+    <div class="off-note" id="offNote" role="status"></div>
+    <div class="lib-body" id="offBody"><div class="lib-inner"><div class="deck-grid" id="offGrid"></div><div id="offMore" class="off-more"></div></div></div>`;
   $('offBack').onclick = () => ctx.openLibrary();
   $('offGear').onclick = () => import('./settings.js').then((m) => m.openSettings());
   let t = null;
@@ -57,7 +56,7 @@ function build() {
   };
   $('offAll').onclick = () => { st.all = !st.all; reload(); };
   $('offClear').onclick = () => { Object.assign(st, { q: '', set: '', format: 'all', sort: 'new', all: false }); st.colours.clear(); $('offSearch').value = ''; reload(); };
-  $('offRate').onclick = rateAll;
+  new IntersectionObserver((es) => { nearEnd = es.at(-1).isIntersecting; if (nearEnd) loadMore(); }, { root: $('offBody'), rootMargin: '0px 0px 900px' }).observe($('offMore'));
   $('offGrid').onclick = (e) => { const b = e.target.closest('[data-file]'); if (b) openDeck(b.dataset.file); };
   $('offGrid').addEventListener('mouseover', (e) => { const el = e.target.closest('[data-card-ref]'); if (el && !el.contains(e.relatedTarget)) ctx.hoverCard?.(el, el.dataset.cardRef); });
   $('offGrid').addEventListener('mouseout', (e) => { const el = e.target.closest('[data-card-ref]'); if (el && !el.contains(e.relatedTarget)) ctx.hideHover?.(); });
@@ -66,11 +65,11 @@ function build() {
 export function openOfficial() {
   ctx.show('official');
   if (!st.decks.length) reload();
-  else { renderTools(); pollRating(); }
+  else { renderTools(); refresh(); }
 }
 
-function query(offset) {
-  const p = new URLSearchParams({ sort: st.sort, offset: String(offset), limit: String(PAGE) });
+function query(offset, limit = PAGE) {
+  const p = new URLSearchParams({ sort: st.sort, offset: String(offset), limit: String(limit) });
   if (st.q) p.set('q', st.q);
   if (st.set) p.set('set', st.set);
   if (st.format !== 'all') p.set('format', st.format);
@@ -79,27 +78,82 @@ function query(offset) {
   return `/api/official?${p}`;
 }
 
-async function reload({ more = false } = {}) {
+// Start the list afresh (a filter or the order changed).
+async function reload() {
   const seq = ++st.seq;
   st.loading = true;
+  clearTimeout(pollTimer);
   renderTools();
-  if (!more) { $('offGrid').innerHTML = `<div class="empty" style="grid-column:1/-1;padding:80px 0"><span class="spin"></span><span>Fetching the deck list…</span></div>`; $('offMore').innerHTML = ''; }
+  $('offGrid').innerHTML = `<div class="empty" style="grid-column:1/-1;padding:80px 0"><span class="spin"></span><span>Fetching the deck list…</span></div>`;
+  $('offMore').innerHTML = '';
   try {
-    const r = await ctx.api(query(more ? st.decks.length : 0));
+    const r = await ctx.api(query(0));
     if (seq !== st.seq) return;
-    st.decks = more ? [...st.decks, ...r.decks] : r.decks;
-    st.total = r.total; st.info = r;
-    if (r.sets?.length) st.sets = r.sets;
-    st.loading = false;
-    renderTools();
+    st.decks = r.decks; st.next = r.decks.length;
+    took(r);
+    $('offBody').scrollTop = 0;
     renderGrid();
     fillSummaries(r.decks);
-    pollRating();
   } catch (e) {
     if (seq !== st.seq) return;
     st.loading = false;
     $('offGrid').innerHTML = `<div class="empty" style="grid-column:1/-1;padding:80px 0">${icon('alert')}<span>${esc(e.message)}</span><button class="btn sm" id="offRetry">Try again</button></div>`;
     $('offRetry').onclick = () => reload();
+  }
+}
+function took(r) {
+  st.total = r.total; st.info = r;
+  if (r.sets?.length) st.sets = r.sets;
+  st.loading = false;
+  renderTools();
+  pollRating();
+}
+
+// The next page, as the end of the list comes near. `grown`: the server may have more than it last said.
+let nearEnd = false;
+async function loadMore({ grown = false } = {}) {
+  if (st.loading || !st.info || (!grown && st.next >= st.total)) return;
+  const seq = st.seq;
+  st.loading = true;
+  if (st.next < st.total || $('offMoreRetry')) $('offMore').innerHTML = '<span class="spin"></span>';
+  try {
+    const r = await ctx.api(query(st.next));
+    if (seq !== st.seq) return;
+    // decks can move between pages while files are still being read: never show one twice
+    const have = new Set(st.decks.map((d) => d.fileName));
+    const fresh = r.decks.filter((d) => !have.has(d.fileName));
+    if (!st.decks.length) $('offGrid').innerHTML = '';
+    st.decks.push(...fresh); st.next += r.decks.length;
+    took(r);
+    if (st.decks.length) { $('offGrid').insertAdjacentHTML('beforeend', fresh.map(tileHTML).join('')); watchArt(); }
+    else renderGrid();
+    fillSummaries(fresh);
+    if (r.decks.length) requestAnimationFrame(() => { if (nearEnd) loadMore(); }); // a tall window can need several pages
+  } catch (e) {
+    if (seq !== st.seq) return;
+    st.loading = false;
+    $('offMore').innerHTML = `<span class="muted small ui">${esc(e.message)}</span><button class="btn ghost sm" id="offMoreRetry">Try again</button>`;
+    $('offMoreRetry').onclick = () => loadMore({ grown: true });
+  }
+}
+
+// Fetch what's already listed again, in place, once more decks have been read: some may belong in between.
+async function refresh() {
+  if (st.loading) return;
+  const seq = st.seq;
+  st.loading = true;
+  try {
+    const r = await ctx.api(query(0, Math.max(PAGE, st.next)));
+    if (seq !== st.seq) return;
+    const key = (list) => list.map((d) => `${d.fileName}${d.summary ? 1 : 0}${d.inLibrary || ''}`).join();
+    const same = key(r.decks) === key(st.decks);
+    st.decks = r.decks; st.next = r.decks.length;
+    took(r);
+    if (!same || !r.decks.length) { ctx.hideHover?.(); renderGrid(); fillSummaries(r.decks); }
+  } catch {
+    if (seq !== st.seq) return;
+    st.loading = false; // what's on screen still stands
+    pollRating();
   }
 }
 
@@ -118,30 +172,62 @@ function renderTools() {
   $('offClear').classList.toggle('hidden', !filtered);
   const i = st.info;
   $('offCount').textContent = i ? `${fmtNum(i.total)} deck${i.total === 1 ? '' : 's'}` : '';
-  $('offRate').classList.toggle('hidden', !(i?.host && i.rated < i.of));
-  const rating = i?.rating?.running;
-  $('offRate').disabled = !!rating;
-  $('offRate').innerHTML = rating ? `<span class="spin"></span>Rating ${i.rating.total ? `${fmtNum(i.rating.done)} of ${fmtNum(i.rating.total)}` : '…'}` : `${icon('refresh')}Rate every deck`;
-  // colours, popularity and salt come from each deck's own file: say how far they reach
-  const note = i && i.partial && i.rated < i.of
-    ? `${icon('info')}<span>Colours, popularity and salt are known for ${fmtNum(i.rated)} of ${fmtNum(i.of)} decks, so this view only includes those. More fill in as you browse${i.host ? ', or rate every deck once (about a thousand small downloads)' : '; the host can rate every deck once'}.</span>`
-    : '';
+  // colours, commanders, popularity and salt come from each deck's own file: say so while the server is still reading them
+  const left = i && i.partial ? i.of - i.rated : 0;
+  const note = left <= 0 ? ''
+    : i.rating?.running ? `<span class="spin"></span><span>Reading every deck’s cards, just this once: ${fmtNum(i.rated)} of ${fmtNum(i.of)}. More decks appear here as they’re read.</span>`
+      : `${icon('info')}<span>${left === 1 ? '1 deck' : `${fmtNum(left)} decks`} couldn’t be read from MTGJSON, so ${left === 1 ? 'it' : 'they'} may be missing here. The next visit after a few minutes tries again.</span>`;
   $('offNote').innerHTML = note;
+  if (!st.loading) renderEnd();
+}
+
+// Under the list: whether more decks may still turn up.
+const stillReading = () => !!(st.info?.partial && st.info.rating?.running && st.info.rated < st.info.of);
+function renderEnd() {
+  if ($('offMoreRetry')) return;
+  $('offMore').innerHTML = stillReading() && st.decks.length ? '<span class="spin"></span><span class="muted small ui">Looking through the other decks for more…</span>' : '';
 }
 
 // Where a deck is filed: the set most of its cards are from (the server's home), or "Mixed sets".
 const setIcon = (code) => (code
-  ? `<img class="off-seticon" src="/seticons/${encodeURIComponent(code.toLowerCase())}.svg" alt="" draggable="false">`
+  ? `<img class="off-seticon" src="/seticons/${encodeURIComponent(code.toLowerCase())}.svg" alt="" loading="lazy" draggable="false">`
   : `<span class="off-seticon off-mixed" aria-hidden="true">${icon('cards')}</span>`);
 const homeLabel = (d) => (d.home ? d.homeName || d.home : 'Mixed sets');
 const releasedNote = (d) => (d.home && d.home.toUpperCase() === d.code.toUpperCase() ? '' : `Released with ${d.setName || d.code}`);
+
+// Tile art, only near the view and a few at a time: a browser keeps six connections to the server, and art it
+// hasn't cached takes a second or more each, so a grid full of it would hold up the next page of decks.
+const ART_AT_ONCE = 3;
+const artDone = new Set(), artQueue = new Set(); // urls loaded; elements waiting
+let artBusy = 0, artSeen = null;
+const artAttr = (url) => (artDone.has(url) ? ` style="background-image:url('${url}')"` : ` data-art="${url}"`);
+function watchArt() {
+  artSeen ||= new IntersectionObserver((es) => {
+    for (const e of es) { if (e.isIntersecting) artQueue.add(e.target); else artQueue.delete(e.target); }
+    nextArt();
+  }, { root: $('offBody'), rootMargin: '300px 0px' });
+  for (const el of $('offGrid').querySelectorAll('[data-art]')) artSeen.observe(el); // watching twice does nothing
+}
+function nextArt() {
+  for (const el of artQueue) {
+    if (artBusy >= ART_AT_ONCE) return;
+    artQueue.delete(el); artSeen.unobserve(el);
+    if (!el.isConnected) continue;
+    const url = el.dataset.art;
+    const img = new Image();
+    artBusy++;
+    const end = (ok) => { artBusy--; if (ok) { artDone.add(url); el.style.backgroundImage = `url('${url}')`; } nextArt(); };
+    img.onload = () => end(true); img.onerror = () => end(false);
+    img.src = url;
+  }
+}
 
 const tileHTML = (d) => {
   const s = d.summary;
   const key = s?.keyCard;
   const cmd = s?.commanders?.map((c) => c.name).join(' & ');
   return `<button class="deck-tile off-tile" data-file="${esc(d.fileName)}"${key ? ` data-card-ref="${esc(key)}"` : ''}>
-    <span class="art"${key ? ` style="background-image:url('/art/${encodeURIComponent(key)}.jpg')"` : ''}>
+    <span class="art"${key ? artAttr(`/art/${encodeURIComponent(key)}.jpg`) : ''}>
       <span class="tag">${d.format === 'commander' ? 'Commander' : '60-card'}</span>
       ${d.inLibrary ? `<span class="tag ok off-have" title="Already in the deck library">${icon('check')}In library</span>` : ''}
       ${s ? pips(s.colours) : '<span class="pips off-pending"><span class="spin"></span></span>'}
@@ -159,13 +245,11 @@ const tileHTML = (d) => {
 
 function renderGrid() {
   if (!st.decks.length) {
-    $('offGrid').innerHTML = `<div class="empty" style="grid-column:1/-1;padding:80px 0">${icon('library')}<span>No official decks match these filters.</span></div>`;
-    $('offMore').innerHTML = '';
+    $('offGrid').innerHTML = `<div class="empty" style="grid-column:1/-1;padding:80px 0">${stillReading() ? '<span class="spin"></span><span>None found yet. Still looking through the other decks…</span>' : `${icon('library')}<span>No official decks match these filters.</span>`}</div>`;
     return;
   }
   $('offGrid').innerHTML = st.decks.map(tileHTML).join('');
-  $('offMore').innerHTML = st.decks.length < st.total ? `<button class="btn ghost sm" id="offMoreBtn">Show more (${fmtNum(st.total - st.decks.length)} left)</button>` : '';
-  if ($('offMoreBtn')) $('offMoreBtn').onclick = () => reload({ more: true });
+  watchArt();
 }
 
 // Fill in colours, commander and salt for tiles whose deck file hasn't been read yet, a dozen at a time.
@@ -185,32 +269,30 @@ async function fillSummaries(list) {
       const el = $('offGrid').querySelector(`[data-file="${CSS.escape(f)}"]`);
       if (el) el.outerHTML = tileHTML(d);
     }
+    watchArt();
   }
 }
 
-// ---------------------------------------------------------------- rating every deck (host)
+// ---------------------------------------------------------------- while the server reads every deck
 let pollTimer = null;
 function pollRating() {
   clearTimeout(pollTimer);
-  if (!st.info?.rating?.running || $('official').classList.contains('hidden')) return;
+  if (!st.info?.rating?.running) return;
   pollTimer = setTimeout(async () => {
+    if ($('official').classList.contains('hidden')) return; // openOfficial() picks it up again
+    const seq = st.seq;
     try {
-      const r = await ctx.api('/api/official/rate');
-      if (!st.info) return;
-      st.info.rating = r.rating;
-      if (!r.rating?.running) { ctx.toast(`Rated every deck${r.rating?.failed ? ` (${r.rating.failed} couldn’t be read)` : ''}`); return reload(); }
+      const r = await ctx.api(`/api/official/rate${st.all ? '?all=1' : ''}`);
+      if (seq !== st.seq) return;
+      const grew = r.rated > st.info.rated;
+      Object.assign(st.info, r);
       renderTools();
+      // at the top the list can change freely; further down only its end grows, until every deck is in
+      if (!r.rating?.running || (grew && st.info.partial && $('offBody').scrollTop < 200)) await refresh();
+      else if (grew && st.info.partial && nearEnd) await loadMore({ grown: true });
     } catch { /* try again next tick */ }
-    pollRating();
+    if (seq === st.seq) pollRating();
   }, 2000);
-}
-async function rateAll() {
-  try {
-    const r = await ctx.api('/api/official/rate', { method: 'POST' });
-    st.info.rating = r.rating;
-    renderTools();
-    pollRating();
-  } catch (e) { ctx.toast(e.message, 'error'); }
 }
 
 // ---------------------------------------------------------------- one deck
