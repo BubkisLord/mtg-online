@@ -46,7 +46,15 @@ function settle(g, pick = null) {
     return;
   }
 }
-const toYard = (g, pid, name) => { const u = toHand(g, pid, name); const h = zone(g, pid, 'hand'); h.splice(h.indexOf(u), 1); zone(g, pid, 'graveyard').push(u); obj(g, u).zone = 'graveyard'; return u; };
+// a copy put in the graveyard; when Gisa and Geralf's own mill took the last ones, one of those (never the same one twice)
+const inYard = new WeakMap();
+const toYard = (g, pid, name) => {
+  const mine = inYard.get(g) || inYard.set(g, new Set()).get(g), here = (z) => zone(g, pid, z).find((u) => obj(g, u).card === db.named(name).id && !mine.has(u));
+  const milled = !here('library') && !here('hand') && here('graveyard');
+  if (milled) { mine.add(milled); return milled; }
+  const u = yardFromHand(g, pid, name); mine.add(u); return u;
+};
+const yardFromHand = (g, pid, name) => { const u = toHand(g, pid, name); const h = zone(g, pid, 'hand'); h.splice(h.indexOf(u), 1); zone(g, pid, 'graveyard').push(u); obj(g, u).zone = 'graveyard'; return u; };
 const toAttack = (g, p, uid, target) => { for (let i = 0; i < 12 && g.turn.step !== 'attackers'; i++) { try { g.act(p.id, { type: 'nextStep' }); } catch { /* */ } settle(g); } g.act(p.id, { type: 'attack', uid, target }); g.act(p.id, { type: 'declareAttackers' }); settle(g); };
 
 test('statuses', () => {
