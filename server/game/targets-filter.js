@@ -19,6 +19,7 @@ import { preconWord } from './effects-precon.js';
 import { widenWord } from './effects-widen.js';
 import { widen2Word } from './effects-widen2.js';
 import { widen4Count } from './effects-widen4.js';
+import { widen5Count } from './effects-widen5.js';
 import { playedCount } from './effects-played.js';
 import { landsAreDeserts } from './zones.js';
 import { castsOf } from './mana.js';
@@ -74,7 +75,7 @@ function live(game, o) {
 }
 // Changeling counts as every creature type, not as a card type or supertype
 const isSubtype = (w) => !/^(Creature|Land|Artifact|Enchantment|Planeswalker|Instant|Sorcery|Battle|Legendary|Basic|Snow|Token|Equipment|Aura|Vehicle)$/.test(w);
-const isChangeling = (game, o, line) => hasType(line, 'Creature') && ((faceOf(game, o).keywords || []).some((k) => /^changeling$/i.test(k)) || everyTypeFor(game, o));
+const isChangeling = (game, o, line) => hasType(line, 'Creature') && ((faceOf(game, o).keywords || []).some((k) => /^changeling$/i.test(k)) || !!o.temp?.everyType || everyTypeFor(game, o)); // temp.everyType: Mirror Entity
 // Do two objects share a creature type? (a changeling, or a creature under Maskwood Nexus, shares every one)
 export function sharesCreatureType(game, a, b) {
   if (!a || !b) return false;
@@ -295,6 +296,7 @@ export function countOf(game, spec, ctx = {}) {
   if (spec === 'eventObjectCounters') { const o = game.objects.get(ctx.event?.subject ?? ctx.event?.uid); return Object.values(o?.counters || {}).reduce((n, k) => n + k, 0); } // "the number of counters on it" (Spider-Man Noir)
   if (spec === 'eventObjectBlockers') { const it = ctx.event?.subject ?? ctx.event?.uid; return game.zones.battlefield.filter((u) => game.objects.get(u).blocking === it).length; } // "for each creature blocking it" (She-Hulk)
   if (String(spec).startsWith('played:')) return playedCount(game, spec.slice(7), ctx);
+  if (String(spec).startsWith('widen5:')) return widen5Count(game, spec.slice(7), ctx);
   if (String(spec).startsWith('widen4:')) return widen4Count(game, spec.slice(7), ctx);
   if (spec === 'votes') return ctx.votes || 0; // a vote's outcome: the votes this player or permanent got
   // "the number of opponents who voted for a choice you didn't vote for" (ctx.event: the finished vote)

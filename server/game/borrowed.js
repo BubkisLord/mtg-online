@@ -7,6 +7,7 @@
 import { oncePerView, scriptOf, faceOf, characteristics } from './layers.js';
 import { matches } from './targets-filter.js';
 import { KEYWORDS } from '../cards/keywords.js';
+import { mimicked } from './effects-widen5.js';
 
 export const exiledWithSource = (game, src) => [...game.objects.values()].filter((x) => x.zone === 'exile' && src && (x.exiledWith === src || x.exiledUntil === src));
 
@@ -24,6 +25,7 @@ function printedActivated(game, x) {
 
 function sourcesFor(game, holder, spec) {
   if (spec.chosen) { const x = game.objects.get(holder.borrowChosen); return x?.zone === 'exile' ? [x] : []; }
+  if (spec.allies) return mimicked(game, holder); // Marvin, Murderous Mimic: "all activated abilities of creatures you control that don't have the same name"
   const pool = spec.cage
     ? [...game.objects.values()].filter((x) => x.zone === 'exile' && x.owner === holder.controller && x.counters?.cage > 0)
     : exiledWithSource(game, holder.uid);

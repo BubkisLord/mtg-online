@@ -9,10 +9,10 @@ import { isAway, stopsOf, toDiscard } from './turns.js';
 import { creatureCardsIn, castFaces, castableFor, manaSources, landsElsewhereFor, paymentFor } from './mana.js';
 import { landsAllowed, cantLose } from './statics.js';
 import { combatWaitingOn, legalBlocks, blockReasons, cantAttack, combatRules, attackTax, blockCostFor, goadersOf, defenderAttackable, keptFrom } from './combat.js';
-import { responsesFor, castTargetsFor, scriptFor, modesFor } from './effects.js';
+import { responsesFor, castTargetsFor, scriptFor, modesFor, fusedScript, targetedParts } from './effects.js';
 import { abilitiesFor } from './triggers.js';
 import { characteristics, allStatics, scriptOf, isCreature, withStaticsMemo, withCharacteristicsMemo, ringBearerOf, copyOf, explainEffects } from './layers.js';
-import { legalTargets } from './targets.js';
+import { legalTargets, targetCount } from './targets.js';
 import { matches } from './targets-filter.js';
 import { revealable } from './effects-precon.js';
 import { DUNGEONS } from './dungeons.js';
@@ -134,6 +134,9 @@ function castInfo(game, me) {
       if (esc) f.escalate = { ...esc, ...(esc.tap && { creatures: game.zones.battlefield.filter((u) => { const c = game.objects.get(u); return c.controller === me && !c.tapped && isCreature(game, c); }) }), ...(esc.discard && { hand: zoneList(game, 'hand', me).filter((u) => u !== uid) }) };
       const add = scriptFor(game, o, f.face)?.additional;
       if (add?.discard || add?.discardOrLife || add?.discardOrMana) f.discard = zoneList(game, 'hand', me).filter((u) => u !== uid);
+      if (Number(add?.discard) > 1) { f.discardN = add.discard; if (f.discard.length < f.discardN) f.ok = false; } // "discard two cards" (Cathartic Reunion)
+      // fuse: what each half would target, the left one's first
+      if (f.face === 0 && f.alts?.some((a) => a.alt === 'fuse')) { const both = fusedScript(game.card(o.card)); if (!both) f.alts = f.alts.filter((a) => a.alt !== 'fuse'); else f.fuse = targetedParts(both).map((part) => { const [min, max] = targetCount(part); return { legal: legalTargets(game, { ...o, controller: me }, part, me), min, max }; }); }
       if (add?.discardOrMana) f.orMana = add.discardOrMana; // "discard a card or pay {5}"
       if (add?.discardOrLife) f.orLife = add.discardOrLife; // "discard a card or pay 3 life"
       // Retrace (from the graveyard): a land card to discard

@@ -3,7 +3,7 @@
 import { noteDrawn, noteDamage, noteGone, noteBack } from './tally.js';
 import { rollXDice } from './effects-lanec.js';
 import { opponentsEnterTapped } from './abilities.js';
-import { revealsTop, seesTop } from './statics.js';
+import { revealsTop, seesTop, lifeGained } from './statics.js';
 import { putCounters, countersAfterReplacements } from './counters.js';
 
 import { isCreature, characteristics, scriptOf, allStatics, copyOf, typeLineOf } from './layers.js';
@@ -117,6 +117,9 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
   if (to === 'graveyard' && !old.token && !old.ability && allStatics(game).some((s) => s.oppCreatureCardsExiled && s.controller !== old.owner) && (from === 'battlefield' ? characteristics(game, old).creature : /\bCreature\b/.test(game.card(old.card)?.type || ''))) to = 'exile';
   // "If a creature an opponent controls would die, exile it instead" (Garruk, Veiled Butcher): { oppCreaturesExiled: true }
   if (from === 'battlefield' && to === 'graveyard' && !old.ability && allStatics(game).some((s) => s.oppCreaturesExiled && s.controller !== old.controller) && characteristics(game, old).creature) to = 'exile';
+  // "If a nontoken creature an opponent controls would die, instead exile it and you gain 2 life." (The Darkness Crystal)
+  const crystal = from === 'battlefield' && to === 'graveyard' && !old.token && !old.ability ? allStatics(game).find((s) => s.crystalExile && s.controller !== old.controller && characteristics(game, old).creature) : null;
+  if (crystal) to = 'exile';
   // What it was, for triggers ("when this dies") and morbid: read before it leaves.
   if (from === 'battlefield' && to === 'graveyard' && game.turn) game.turn.permanentsDied = (game.turn.permanentsDied || 0) + 1; // gravestorm
   if (from === 'graveyard' && to !== from && !old.ability && !old.token) (game.trig ||= []).push({ type: 'leftYard', card: old.card, owner: old.owner }); // "leaves your graveyard" (Syr Konrad)
@@ -276,6 +279,7 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
     obj.madness = game.turn?.number ?? 0;
     game.emit?.('note', { uid: obj.uid, text: `${game.cardName(obj)} was discarded into exile: ${game.playerName(obj.owner)} may cast it for its madness cost this turn.` }, { by: null, manual: false });
   }
+  if (crystal) { if (obj?.zone === 'exile') obj.exiledWith = crystal.source; const p = game.playerById(crystal.controller); if (p && !p.lost) p.life += lifeGained(game, p.id, 2); }
   if (cosmic && obj && !old.token) obj.cosmicReturn = old.controller; // returned at the next end step (effects-lanec.js cosmicReturn)
   return { obj, old };
 }
@@ -362,7 +366,7 @@ function cloneOnEntry(game, o, enter, x) {
   const base = copyBase(src);
   const srcName = characteristics(game, src).name;
   if (spec.tapped) o.tapped = true; // Vesuva
-  o.copied = { ...base, front: [...(base.front || []), ...(spec.front || [])], sub: [...(base.sub || []), ...(spec.sub || [])], notLegendary: base.notLegendary || !!spec.notLegendary, ...(spec.name && { name: spec.name }), ...(spec.pt && { pt: spec.pt }), ...(spec.vehicle && { vehicle: spec.vehicle }) };
+  o.copied = { ...base, front: [...(base.front || []), ...(spec.front || [])], sub: [...(base.sub || []), ...(spec.sub || [])], notLegendary: base.notLegendary || !!spec.notLegendary, ...(spec.noLegendRule && { noLegendRule: true }), ...(spec.name && { name: spec.name }), ...(spec.pt && { pt: spec.pt }), ...(spec.vehicle && { vehicle: spec.vehicle }) };
   // "When you do, exile that card." (Superior Spider-Man)
   if (spec.exileCopied) (game.pendingTriggers ||= []).push({ source: o.uid, card: o.card, controller: o.controller, name: spec.name, def: { on: 'reflex', text: 'Exile that card.', do: [{ exileYardCard: pick }] }, event: null });
   const isA = (t) => new RegExp(`\\b${t}\\b`).test(characteristics(game, o).type);

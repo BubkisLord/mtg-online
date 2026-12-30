@@ -13,7 +13,7 @@
 import { exiledWithSource } from './borrowed.js';
 import { matches, manaValueOf, countOf } from './targets-filter.js';
 import { allStatics, characteristics, hasKeyword, readOnce } from './layers.js';
-import { checkIf } from './triggers.js';
+import { checkIf, untapOne } from './triggers.js';
 import { moveObject, zoneList, setController } from './zones.js';
 import { putCounters } from './counters.js';
 import { staticsOf } from './statics.js';
@@ -25,6 +25,7 @@ import { bendCount, bendIf } from './effects-bend.js';
 import { preconCount, preconIf } from './effects-precon.js';
 import { widen3If } from './effects-widen3.js';
 import { widen4If } from './effects-widen4.js';
+import { widen5If } from './effects-widen5.js';
 import { playedIf } from './effects-played.js';
 import { parseCost, manaSources, sourcesFor, solve, applyPayment, poolFor } from './mana.js';
 
@@ -37,7 +38,7 @@ export function abilityIf(game, c, ctx) {
   if (c.opponentCastN) return game.players.some((p) => p.id !== me && (game.turn?.spellsCast?.[p.id] || 0) >= c.opponentCastN); // "If an opponent cast three or more spells this turn" (Mindbreak Trap)
   if (c.onBoard) return game.zones.battlefield.filter((u) => matches(game, c.onBoard.filter, game.objects.get(u), { controller: me, source: ctx.source })).length >= c.onBoard.n; // "if there are thirteen or more creatures on the battlefield"
   { const b = bendIf(game, c, ctx); if (b !== undefined) return b; } // effects-bend.js
-  { const b = preconIf(game, c, ctx) ?? widen3If(game, c, ctx) ?? widen4If(game, c, ctx) ?? playedIf(game, c, ctx); if (b !== undefined) return b; } // effects-precon.js
+  { const b = preconIf(game, c, ctx) ?? widen3If(game, c, ctx) ?? widen4If(game, c, ctx) ?? widen5If(game, c, ctx) ?? playedIf(game, c, ctx); if (b !== undefined) return b; } // effects-precon.js
   if (c.xIn) { const x = game.objects.get(ctx.stackUid)?.x || 0; return x >= c.xIn[0] && x <= c.xIn[1]; } // "If X is 2", "If X is 4 or more" (Multiple Choice)
   // "As long as this creature is enchanted by exactly two Auras" (Timber Paladin): [least, most]
   if (c.equippedIs) { const h = game.objects.get(game.objects.get(ctx.source)?.attachedTo); return !!h && h.zone === 'battlefield' && new RegExp(`\\b${c.equippedIs}\\b`).test(characteristics(game, h).type); } // Blade of the Bloodchief
@@ -117,7 +118,7 @@ export function untapOthersSteps(game, active) {
     for (const u of game.zones.battlefield) {
       const o = game.objects.get(u);
       if (!o.tapped || o.controller !== s.controller || hasKeyword(game, o, 'doesntUntap')) continue;
-      if (s.untapOthersSteps === 'self' ? o.uid === s.source : matches(game, s.untapOthersSteps, o, { controller: s.controller, source: s.source })) o.tapped = false;
+      if (s.untapOthersSteps === 'self' ? o.uid === s.source : matches(game, s.untapOthersSteps, o, { controller: s.controller, source: s.source })) untapOne(game, o);
     }
   }
 }
@@ -194,6 +195,7 @@ export const cantLoseGame = (game, pid) => staticsOf(game, pid).some((s) => s.ca
 // Blocking rules from statics: { blockOnlyBy: [filters], filter } ("can't be blocked except by legendary creatures")
 // and { blockerCant: filter, filter } (Sidar Kondo): why `blocker` can't block `atk`, or null (combat.js evasion)
 export function blockRestriction(game, blocker, atk) {
+  { const c = (atk.temp?.noBlockersColor || []).find((x) => (characteristics(game, blocker).colors || []).includes(x)); if (c) return `can't be blocked by ${{ W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green' }[c]} creatures this turn`; } // Skrelv
   if (atk.temp?.hasteBlockersOnly && !hasKeyword(game, blocker, 'haste')) return 'can be blocked only by creatures with haste this turn'; // Agility Bobblehead
   for (const s of allStatics(game)) {
     if (!s.blockOnlyBy && !s.blockerCant) continue;

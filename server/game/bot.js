@@ -773,7 +773,7 @@ function fodderPicker(st, pid) {
 const botPays = (uids) => { const t = fodderFrom(uids); return t ? { sacrifice: t } : { discard: pickFrom(uids) }; };
 const kick = (f) => ({
   ...(f?.kicker?.max > 0 && { kicked: f.kicker.multi ? f.kicker.max : true }),
-  ...(f?.discard?.length && pickFrom && { discard: pickFrom(f.discard) }),
+  ...(f?.discard?.length && pickFrom && { discard: f.discardN > 1 ? pickMany(f.discard, f.discardN) : pickFrom(f.discard) }),
   ...(f?.sacOrDiscard?.length && pickFrom && botPays(f.sacOrDiscard)),
   ...(f?.reveal?.length && { reveal: f.reveal[0] }),
   ...(f?.sacrifice && fodderFrom(f.sacrifice) && { sacrifice: fodderFrom(f.sacrifice) }),
@@ -785,7 +785,8 @@ const kick = (f) => ({
 // what a counter's additional cost takes: "sacrifice a blue permanent" (Abjure), a discard
 const gives = (f) => { const { sacrifice, discard, reveal } = kick(f); return { ...(sacrifice && { sacrifice }), ...(discard && { discard }), ...(reveal && { reveal }) }; };
 // Whether the bot can pay a spell's additional costs (a sacrifice only with a spare token).
-const payable = (f) => (!(f.orMana && f.sacrificeMay) || f.orManaOk || !!fodderFrom(f.sacrificeMay)) && (!f.sacrifice || !!fodderFrom(f.sacrifice)) && (!f.discard || f.discard.length > 0) && (!f.needsHelp || !!f.help?.least);
+const pickMany = (uids, n) => { const out = []; for (let i = 0; i < n; i++) { const u = pickFrom(uids.filter((x) => !out.includes(x))); if (u) out.push(u); } return out; };
+const payable = (f) => (!(f.discardN > 1) || f.discard.length >= f.discardN) && (!(f.orMana && f.sacrificeMay) || f.orManaOk || !!fodderFrom(f.sacrificeMay)) && (!f.sacrifice || !!fodderFrom(f.sacrifice)) && (!f.discard || f.discard.length > 0) && (!f.needsHelp || !!f.help?.least);
 
 function spellPlay(st, pid, opp, hand, castable, step) {
   const opps = opponents(st, pid);

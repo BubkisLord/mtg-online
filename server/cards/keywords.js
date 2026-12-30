@@ -112,6 +112,17 @@ export const KEYWORDS = {
       return m ? { cost: '', crew: Number(m[1]), text: `Crew ${m[1]}`, do: [{ becomeCreature: 'self' }] } : null;
     },
   },
+  // Reconfigure {cost}: attach it to a creature you control, or unattach it; while attached it isn't a creature (layers.js)
+  reconfigure: {
+    glossary: 'reconfigure', rules: 'activated',
+    activated: (text) => {
+      const m = /^Reconfigure ((?:\{[^}]+\})+)/m.exec(text || '');
+      return m ? [{ cost: m[1], speed: 'sorcery', target: 'creature.you.other', text: `Reconfigure ${m[1]}: attach it to target creature you control.`, do: [{ attach: true }] },
+        { cost: m[1], speed: 'sorcery', activeIf: { ability: { selfAttached: true } }, activeIfText: "it isn't attached", text: `Reconfigure ${m[1]}: unattach it.`, do: [{ unattachSelf: true }] }] : null;
+    },
+  },
+  // Fuse: an alternative cost of both halves' costs (mana.js altCostsFor); both halves' effects (effects.js scriptFor)
+  fuse: { glossary: 'fuse', rules: 'casting' },
   // Station: tap another creature you control: put charge counters equal to its power on this
   // Spacecraft, as a sorcery (the tapped creature is the `crew` of the activate action). Its "N+ |"
   // abilities, and being a creature, count once it has N charge counters (drafter.js, layers.js).

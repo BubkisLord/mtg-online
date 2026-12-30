@@ -234,6 +234,17 @@ export async function castCard(ctx, uid, { to = 'stack', manual = false, anyway 
     action.x = s.length;
   }
   if (alt === 'bestow' && chosen?.bestow) chosen = { ...chosen, targets: chosen.bestow }; // an Aura: the creature it enchants
+  // Fuse: both halves are cast, so each half's targets in turn
+  if (alt === 'fuse' && chosen?.fuse) {
+    const lists = [];
+    for (const [i, part] of chosen.fuse.entries()) {
+      const ts = await chooseTargets(ctx, `${name}: choose the target${part.max > 1 ? 's' : ''} for the ${i ? 'second' : 'first'} half`, part, { source: uid });
+      if (!ts) return;
+      lists.push(ts);
+    }
+    action.targets = lists.length > 1 ? lists : lists[0];
+    chosen = { ...chosen, targets: null };
+  }
   if (chosen?.targets && action.to === 'stack' && alt !== 'overload') { // overloaded: "each", no targets
     const tsp = chosen.sacrificeX && chosen.targets.x ? { ...chosen.targets, min: Math.min(action.x, chosen.targets.legal.length), max: action.x } : chosen.targets;
     const ts = tsp.max === 0 ? [] : await chooseTargets(ctx, `${chosen.name}: choose ${tsp.max > 1 ? 'targets' : 'a target'}`, tsp, { source: uid });
@@ -242,11 +253,12 @@ export async function castCard(ctx, uid, { to = 'stack', manual = false, anyway 
   }
   // An additional cost: discard a card.
   if (chosen?.discard) {
-    if (!chosen.discard.length && !chosen.orLife && !chosen.orMana) { ui.toast(`${chosen.name} needs another card in your hand to discard`, { kind: 'error' }); return; }
+    const many = chosen.discardN || 1; // "discard two cards" (Cathartic Reunion)
+    if (chosen.discard.length < many && !chosen.orLife && !chosen.orMana) { ui.toast(`${chosen.name} needs ${many > 1 ? `${many} other cards` : 'another card'} in your hand to discard`, { kind: 'error' }); return; }
     const or = chosen.orLife ? { value: 'life', label: `Pay ${chosen.orLife} life` } : chosen.orMana ? { value: 'mana', label: `Pay ${chosen.orMana} more` } : null;
-    const d = await ui.pickOnTable(`${chosen.name}: click a card in your hand to discard${chosen.orLife ? `, or pay ${chosen.orLife} life` : chosen.orMana ? `, or pay ${chosen.orMana} more` : ''}`, chosen.discard.map((u) => ({ value: u, label: targetLabel(state, u, ctx.me) })), or ? { extras: [or] } : {});
+    const d = await ui.pickOnTable(`${chosen.name}: click ${many > 1 ? `${many} cards` : 'a card'} in your hand to discard${chosen.orLife ? `, or pay ${chosen.orLife} life` : chosen.orMana ? `, or pay ${chosen.orMana} more` : ''}`, chosen.discard.map((u) => ({ value: u, label: targetLabel(state, u, ctx.me) })), or ? { extras: [or] } : many > 1 ? { min: many, max: many } : {});
     if (!d) return;
-    if (d[0] !== 'life' && d[0] !== 'mana') action.discard = d[0];
+    if (d[0] !== 'life' && d[0] !== 'mana') action.discard = many > 1 ? d : d[0];
   }
   // "pay 5 life or pay {2}" (Redirect Lightning)
   if (chosen?.lifeOrMana) {

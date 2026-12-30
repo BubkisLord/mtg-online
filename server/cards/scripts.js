@@ -39,6 +39,7 @@ import { WIDEN2_SCRIPTS } from './scripts-widen2.js';
 import { WIDEN3_SCRIPTS } from './scripts-widen3.js';
 import { SIX_SCRIPTS } from './scripts-six.js';
 import { WIDEN4_SCRIPTS } from './scripts-widen4.js';
+import { WIDEN5_SCRIPTS } from './scripts-widen5.js';
 import { PLAYED_SCRIPTS } from './scripts-played.js';
 
 export const SCRIPTS = {
@@ -204,6 +205,7 @@ export const SCRIPTS = {
   ...WIDEN2_SCRIPTS,
   ...WIDEN3_SCRIPTS,
   ...WIDEN4_SCRIPTS,
+  ...WIDEN5_SCRIPTS,
   ...SIX_SCRIPTS,
   ...WIDEN_SCRIPTS, // cards that finish library decks, and more staples (scripts-widen.js)
   ...ME_SCRIPTS, // the Middle-earth decks (scripts-me.js)

@@ -11,6 +11,7 @@
 // (stays true once blocked). `permanents` is damage to planeswalkers and battles, taken off their
 // loyalty or defence counters.
 import { inklings } from './effects-widen4.js';
+import { palmFor, palmed } from './effects-widen5.js';
 import { unpreventable, redirectTo, flyersBarred } from './effects-played.js';
 import { putCounters, playerCountersAfter } from './counters.js';
 import { altisaurCap, zombieMills } from './replacements.js';
@@ -386,6 +387,7 @@ export function autoDamage(game) {
     // "Until your next turn, if that creature would deal combat damage to one of your opponents, it deals triple that damage to that player instead." (Jeska, Thrice Reborn)
     if (n > 0) n *= 3 ** (src.untilTurn || []).filter((e) => e.tripleToOpponents && e.pid !== pid).length;
     if (n > 0 && !free && !muted(src) && game.turn?.inkshield?.[pid]) { (out.inkshield ||= {})[pid] = (out.inkshield[pid] || 0) + n; return; } // Inkshield: prevented, and a token for each
+    if (n > 0 && !free && !muted(src) && palmFor(game, pid, src.uid) && !(out.palmed || []).some((x) => x.pid === pid && x.uid === src.uid)) { (out.palmed ||= []).push({ pid, uid: src.uid, n }); return; } // Deflecting Palm
     if (n <= 0 || muted(src) || (!free && playerShielded(game, pid, n))) return;
     n = shield(pid, n);
     if (n <= 0) return;
@@ -505,10 +507,10 @@ function readAssign(game, a) {
 
 // Toxic N: a script's { toxic: n }, else the number after a "Toxic" keyword in its text (one or the other, never both)
 function toxicOf(game, x) {
-  const n = scriptOf(game, x)?.toxic;
-  if (n) return n;
-  if (!hasKeyword(game, x, 'toxic')) return 0;
-  return Number(/^Toxic (\d+)/m.exec(faceOf(game, x).text || '')?.[1] || 1);
+  const n = scriptOf(game, x)?.toxic, more = x.temp?.toxic || 0; // "gains toxic 1" (Skrelv): instances add up
+  if (n) return n + more;
+  if (!hasKeyword(game, x, 'toxic')) return more;
+  return more + Number(/^Toxic (\d+)/m.exec(faceOf(game, x).text || '')?.[1] || 1);
 }
 // Deal (or re-deal) combat damage: everything moves by the difference from what was dealt before.
 function applyDamage(game, p, next, { mode, first }) {
@@ -564,6 +566,7 @@ function applyDamage(game, p, next, { mode, first }) {
     delete c.hurt;
     for (const [pid, n] of Object.entries(next.lifelink)) { const t = game.playerById(pid); if (t && !t.lost) t.life += lifeGained(game, pid, n); }
     inklings(game, next.inkshield);
+    for (const x of next.palmed || []) palmed(game, x.pid, x.uid, x.n);
     // toxic N: combat damage to a player also gives them N poison counters ({ toxic: n } in the creature's script)
     for (const d of next.bySource || []) { const x = game.objects.get(d.uid), tox = x ? toxicOf(game, x) : 0, t = game.playerById(d.player); if (tox > 0 && t && !t.lost) t.poison = (t.poison || 0) + playerCountersAfter(game, x.controller, tox); }
     // infect: the damage to players was poison counters

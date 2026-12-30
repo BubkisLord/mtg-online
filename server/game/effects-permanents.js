@@ -235,6 +235,7 @@ export function permanentEffects() { return {
     return n ? `untapped ${n === 1 ? game.cardName(list.find((o) => !o.tapped)) : `${n} permanents`}` : null;
   },
   // Attach the source (an Equipment) to the target.
+  unattachSelf(game, ctx) { const o = game.objects.get(ctx.source); if (o?.zone !== 'battlefield' || !o.attachedTo) return null; o.attachedTo = null; return `${game.cardName(o)} is no longer attached`; }, // reconfigure
   attach(game, ctx) {
     const eq = game.objects.get(ctx.source);
     const t = objOf(game, ctx.targets[0]);
@@ -381,6 +382,7 @@ export function permanentEffects() { return {
   // Proliferate: choose any number of permanents and players with counters; each gets another
   // counter of each kind already there. { proliferate: n } (n times; default once)
   proliferate(game, ctx, n) {
+    n = (Number(n) || 1) * 2 ** staticsOf(game, ctx.controller).filter((s) => s.proliferateTwice).length; // Tekuthal
     const objs = game.zones.battlefield.filter((u) => Object.values(game.objects.get(u).counters || {}).some((k) => k > 0));
     const pls = game.players.filter((p) => !p.lost && (p.poison > 0 || Object.values(p.counters || {}).some((k) => k > 0))).map((p) => p.id);
     const opts = [...objs, ...pls];

@@ -4,6 +4,7 @@
 //
 // Who can be targeted also depends on keywords: shroud (nobody) and hexproof (not by an opponent).
 import { veiled } from './effects-widen3.js';
+import { hexproofFrom } from './effects-widen5.js';
 import { GameError } from './errors.js';
 import { matches, manaValueOf } from './targets-filter.js';
 import { hasKeyword, allStatics, characteristics } from './layers.js';
@@ -40,6 +41,7 @@ function targetable(game, t, ctrl, srcObj = null) {
   if (t.zone !== 'battlefield') return true;
   if (hasKeyword(game, t, 'shroud')) return false;
   if (hasKeyword(game, t, 'hexproof') && t.controller !== ctrl && !ignore) return false;
+  if (!ignore && t.controller !== ctrl && hexproofFrom(game, t, srcObj)) return false; // "hexproof from red" (Skrelv)
   if (srcObj && protectedFrom(game, t, srcObj)) return false; // protection: not the target of what it names
   return true;
 }
@@ -90,6 +92,7 @@ export const isLegalTarget = (game, src, part, t, controller = src.controller) =
 const ANY = 99;
 export const targetCount = (part, x = null) => {
   if (part.target2) return [part.upTo2 ? 1 : 2, 2];
+  if (part.atLeast && typeof part.upTo === 'number') return [part.atLeast, part.upTo]; // "any target and … up to two other targets" (Drakuseth)
   if (part.upTo != null) return [0, part.upTo === 'X' || part.upTo === 'kicked' ? x ?? ANY : part.upTo];
   if (part.count === 'X') return x == null ? [0, ANY] : [x, x];
   return [part.count || 1, part.count || 1];

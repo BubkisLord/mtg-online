@@ -17,7 +17,7 @@ import { noteBend } from './effects-bend.js';
 import { revealable } from './effects-precon.js';
 import { matches, handCardFits, handCardWords, manaValueOf } from './targets-filter.js';
 import { targetName } from './targets.js';
-import { scriptFor, chooseTargets, chooseModeTargets, targetedParts, withModes, runEffect, EFFECTS } from './effects.js';
+import { scriptFor, fusedScript, chooseTargets, chooseModeTargets, targetedParts, withModes, runEffect, EFFECTS } from './effects.js';
 import { normCounterKind } from '../../public/counters.js';
 import { handActions } from '../cards/hand-actions.js';
 import { scriptInfo } from '../cards/status.js';
@@ -28,7 +28,7 @@ import { rand } from './util.js';
 import { startCascade, cascadeCount } from './cascade.js';
 import { startDemonstrate, hasDemonstrate, copyFor, retarget } from './demonstrate.js';
 import { notePlayedFromExile, askReveal } from './effects-precon2.js';
-import { lifeGained, staticsOf } from './statics.js';
+import { lifeGained, staticsOf, landsFromSource } from './statics.js';
 import { venture, takeInitiativeNow } from './dungeons.js';
 
 const COLORS = ['W', 'U', 'B', 'R', 'G', 'C'];
@@ -164,6 +164,7 @@ export const SANDBOX = {
     const landPlay = to === 'battlefield' && isLandCard && !a.free && (o.zone === 'hand' || (!!a.play && o.zone !== 'battlefield'));
     if (a.play && !landPlay) throw new GameError('Only a land card is played onto the battlefield');
     const fromOk = !landPlay || o.zone === 'hand' || !!landPlayFrom(game, p.id, o);
+    const tide = landPlay && o.zone === 'graveyard' && landsFromSource(game, p.id, 'graveyard', o); // Muldrotha: one land each turn
     if (!fromOk && !a.anyway) {
       throw new GameError(o.zone === 'library' ? 'Lands are played from the top of your library only when a card lets you (Oracle of Mul Daya)'
         : o.zone === 'graveyard' ? 'Lands are played from your graveyard only when a card lets you (Crucible of Worlds)'
@@ -182,6 +183,7 @@ export const SANDBOX = {
     if (landPlay && obj) {
       if (o.zone !== 'hand' && game.turn) (game.turn.elsewhere ||= {})[p.id] = true; // Spider-Man 2099
       notePlay(game, p.id, obj, { land: true });
+      if (tide?.once) p.yardOnce = { turn: game.turn?.number, from: [...(p.yardOnce?.turn === game.turn?.number ? p.yardOnce.from : []), `${tide.source}:Land`] };
       if (o.zone === 'exile') notePlayedFromExile(game, p.id, obj, o);
       if (o.playableBy?.landTapped) obj.tapped = true; // Lightstall Inquisitor
       game.playerById(obj.controller).landsPlayed += 1;
@@ -269,6 +271,7 @@ export const SANDBOX = {
     // A scripted spell with a target picks it now: the one named, or the only choice (a counter: the top spell).
     let script = to === 'stack' && !faceDownCast ? scriptFor(game, foretoldCast || (o.zone === 'exile' && o.faceDown) ? { ...o, faceDown: false } : o, face) : null;
     if (alt?.alt === 'bestow') script = { ...script, aura: 'creature' }; // an Aura spell with enchant creature
+    if (alt?.alt === 'fuse') { script = fusedScript(card); if (!script) throw new GameError(`${name}: one of its halves is played by hand, so cast them one at a time`); }
     if (script?.overload && alt?.alt === 'overload') script = { ...script, spell: script.overload }; // "each", no targets
     // A modal spell: the modes chosen ({ modes: [i…] }), as many as it says, at most one that targets.
     let modes = null;
@@ -283,9 +286,10 @@ export const SANDBOX = {
       script = withModes(script, modes);
     }
     // Several targeted modes: a list of targets for each ({ targets: [[…], […]] }); the spell's targets are all of them.
-    const modeTargets = modes && targetedParts(script).length > 1 ? chooseModeTargets(game, { ...o, face, x }, script, a.targets ?? null, p.id) : null;
+    const modeTargets = (modes || alt?.alt === 'fuse') && targetedParts(script).length > 1 ? chooseModeTargets(game, { ...o, face, x }, script, a.targets ?? null, p.id) : null;
     const targets = modeTargets ? [...new Set(modeTargets.flat().filter((t) => t != null))] : script ? chooseTargets(game, { ...o, face, x, kickedNow: !!a.kicked }, script, Array.isArray(a.targets) && a.targets.length === 1 && Array.isArray(a.targets[0]) ? a.targets[0] : a.targets ?? null, p.id) : null;
     // An additional cost: sacrifice a creature (Village Rites).
+    let discardedMore = [];
     let sacrificed = null, discarded = null, lifeInstead = 0, sacrificedMany = [];
     // "As an additional cost to cast this spell, discard a card or pay 3 life." (Bitter Triumph): a card, else the life
     if (script?.additional?.discardOrLife && a.discard == null) {
@@ -306,9 +310,10 @@ export const SANDBOX = {
     }
     // An additional cost: discard a card (another card in your hand).
     if (script?.additional?.discard || ((script?.additional?.discardOrLife || script?.additional?.discardOrMana) && a.discard != null)) {
-      const d = a.discard != null ? game.objects.get(a.discard) : null;
-      if (!d || d.zone !== 'hand' || d.owner !== p.id || d.uid === o.uid) throw new GameError(`Choose a card in your hand to discard for ${name}`);
-      discarded = d;
+      // `discard: 2`: "discard two cards" (Cathartic Reunion)
+      const many = Number(script.additional.discard) > 1 ? script.additional.discard : 1, ds = [...new Set([].concat(a.discard ?? []))].map((u) => game.objects.get(u));
+      if (ds.length !== many || ds.some((d) => !d || d.zone !== 'hand' || d.owner !== p.id || d.uid === o.uid)) throw new GameError(`Choose ${many > 1 ? `${many} cards` : 'a card'} in your hand to discard for ${name}`);
+      [discarded, ...discardedMore] = ds;
     }
     if (script?.additional?.discardRandom) {
       const hand = (game.zones.byPlayer[p.id].hand || []).filter((u) => u !== o.uid);
@@ -540,9 +545,10 @@ export const SANDBOX = {
       for (const u of pick) { const d = game.objects.get(u); moveObject(game, d, 'exile', { by: p.id, quiet: true }); game.emit('exile', { uid: d.uid, text: `${p.name} exiled ${game.cardName(d)} from their hand to cast ${name}.` }, { by: p.id }); }
     }
     if (discarded) {
-      moveObject(game, discarded, 'graveyard', { by: p.id, quiet: true });
-      record(game, { type: 'discards', pid: p.id, n: 1 });
-      game.emit('discard', { uid: discarded.uid, text: `${p.name} discarded ${game.cardName(discarded)} to cast ${name}.` }, { by: p.id });
+      const all = [discarded, ...discardedMore];
+      for (const d of all) moveObject(game, d, 'graveyard', { by: p.id, quiet: true });
+      record(game, { type: 'discards', pid: p.id, n: all.length });
+      game.emit('discard', { uid: discarded.uid, text: `${p.name} discarded ${all.map((d) => game.cardName(d)).join(' and ')} to cast ${name}.` }, { by: p.id });
     }
     const sacWas = sacrificed && (({ power, toughness, type }) => ({ power: power || 0, toughness: toughness || 0, mv: sacrificed.token && !sacrificed.card ? 0 : manaValueOf(game, sacrificed), legendary: /\bLegendary\b/.test(type) }))(characteristics(game, sacrificed));
     if (sacrificed) {
@@ -613,6 +619,7 @@ export const SANDBOX = {
     if (obj && alt?.alt === 'evoke') obj.evoked = true;
     if (obj && alt?.alt === 'bestow') obj.bestowed = true;
     if (obj && alt?.alt === 'overload') obj.overloaded = true;
+    if (obj && alt?.alt === 'fuse') obj.fused = true;
     // Storm: a copy for each spell cast before it this turn, on top, with the same targets and modes
     // (copies aren't cast; each ceases to exist as it leaves the stack).
     // Ral, Crackling Wit's emblem: "Instant and sorcery spells you cast have storm." (static instantSorceryStorm)

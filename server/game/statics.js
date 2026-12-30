@@ -13,6 +13,7 @@ import { scriptByName } from '../cards/registry.js';
 import { checkIf } from './triggers.js';
 import { characteristics } from './layers.js';
 import { damageTimes } from './effects-widen3.js';
+import { goldnight } from './effects-widen5.js';
 
 // "If you would gain life, you gain that much life plus 1 instead" (Bilbo): the gain after replacements.
 // "you gain that much life plus 1" (Bilbo), then "you gain twice that much life instead" (Boon Reflection), once per such permanent
@@ -26,11 +27,12 @@ export const redPlus = (game, src, pid, n, to = null, combat = false) => {
   if (!(n > 0) || !src || pid == null) return n;
   const hit = game.playerById(to) ? to : (typeof to === 'string' ? game.objects.get(to) : to)?.controller;
   if (hit != null && hit !== pid) n += staticsOf(game, pid).reduce((k, s) => k + (s.sourcePlus && s.source !== src.uid ? s.sourcePlus : 0), 0);
-  const st = staticsOf(game, pid).filter((s) => s.redSourcePlus && s.source !== src.uid);
-  const times = (k) => damageTimes(staticsOf(game, pid), k, hit != null && hit !== pid, combat); // Twinflame Tyrant, Fiery Emancipation
+  // redFoesPlus: "a red source you control", itself too, to an opponent or what an opponent controls (Torbran)
+  const st = staticsOf(game, pid).filter((s) => (s.redSourcePlus && s.source !== src.uid) || (s.redFoesPlus && hit != null && hit !== pid));
+  const times = (k) => goldnight(game, damageTimes(staticsOf(game, pid), k, hit != null && hit !== pid, combat), hit); // Gisela, Twinflame Tyrant, Fiery Emancipation
   if (!st.length) return times(n);
   const colors = src.zone === 'battlefield' || src.zone === 'stack' ? characteristics(game, src).colors : game.card(src.card)?.colors;
-  return times((colors || []).includes('R') ? n + st.reduce((k, s) => k + s.redSourcePlus, 0) : n);
+  return times((colors || []).includes('R') ? n + st.reduce((k, s) => k + (s.redSourcePlus || s.redFoesPlus), 0) : n);
 };
 
 // Every static ability of the permanents a player controls: [{ ...ability, source: uid, name }].
@@ -64,7 +66,8 @@ export function landsAllowed(game, pid) {
 // `o`: the land card asked about, for a static that names a land type ({ playLandsFrom, landType: 'Forest' }: Titania, Nature's Force)
 export function landsFromSource(game, pid, from, o = null) {
   const fits = (s) => !s.landType || !o || new RegExp(`\\b${s.landType}\\b`).test(String(game.card(o.card)?.type || ''));
-  return staticsOf(game, pid).find((s) => s.playLandsFrom === from && fits(s))
+  const used = game.playerById(pid)?.yardOnce; // `once`: one land each turn, for this permanent (Muldrotha); one that allows any number first
+  return staticsOf(game, pid).filter((s) => s.playLandsFrom === from && fits(s) && !(s.once && used?.turn === game.turn?.number && used.from.includes(`${s.source}:Land`))).sort((a, b) => !!a.once - !!b.once)[0]
     || (from === 'graveyard' && (game.playerById(pid)?.emblems || []).flatMap((e) => (e.static || []).map((s) => ({ ...s, source: null, name: e.from }))).find((s) => s.playLandsFrom === from)) // an emblem (Wrenn and Realmbreaker)
     || null;
 }

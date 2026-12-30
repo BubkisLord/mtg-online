@@ -3,6 +3,7 @@
 // Auto-pay taps the sources that leave the most options open: pool mana first, then plain sources
 // (basics before duals, lands before creatures), keeping the colours the rest of the hand needs.
 import { handOnly } from './effects-widen3.js';
+import { blackByLife, tideSlot, manaTimes, mimicked } from './effects-widen5.js';
 import { castBlocked, partySize } from './abilities.js';
 import { copyOf, faceOf, oncePerView, hasKeyword, allStatics, scriptOf, characteristics, lostAbilities, typeLineOf } from './layers.js';
 import { matches, countOf, handCardFits, everyTypeFor, manaValueOf } from './targets-filter.js';
@@ -372,6 +373,7 @@ export function manaAbilitiesOf(game, o) {
     if (colors.length && /\bLand\b/.test(type)) abilities.push({ choices: colors.map((c) => [c]), extra: '' });
   }
   else if (alsoLand.length && !abilities.some((a) => !Array.isArray(a.choices) || a.choices.some((c) => c.length > 1))) abilities.push({ choices: alsoLand.map((s) => [BASIC[s.addSubtype]]), extra: '' }); // one that taps for more keeps that
+  for (const x of lost ? [] : mimicked(game, o)) abilities.push(...manaAbilitiesOf(game, x).map(({ type: _t, ...a }) => a)); // Marvin, Murderous Mimic
   if (o.sagaMana && !lost) abilities.push({ choices: [['C']], extra: '' }); // Urza's Saga, chapter I
   // Granted by a static ("Each creature you control with a counter on it has '{T}: Add {G}.'").
   if (o.zone === 'battlefield') {
@@ -513,6 +515,8 @@ function readManaSources(game, pid) {
     // "{T}: Add {C}. {T}: Add {C}{C}. Spend this mana only …" (Eldrazi Temple, Shrine of the Forsaken Gods): more of it, where that's allowed
     const more = singles.length ? abilities.find((a) => a.only && a.choices.length === 1 && a.choices[0].length > units.length) : null;
     const rich = more && { only: more.only, units: more.choices[0].map((c) => [c]) };
+    // "If you tap a permanent for mana, it produces three times as much of that mana instead." (Nyxbloom Ancient)
+    if (abilities[0].tap !== false) for (const list of [units, rich?.units]) if (list) { const was = [...list]; for (let k = manaTimes(game, pid); k > 1; k--) list.push(...was.map((u) => [...u])); }
     const pain = {};
     for (const a of abilities) { const m = PAIN.exec(a.extra || ''); const n = a.lifeCost || (m ? Number(m[1]) : 0); if (n) for (const ch of a.choices) for (const c of ch) pain[c] = Math.max(pain[c] || 0, n); }
     const lifePaid = abilities.some((a) => a.lifeCost);
@@ -596,6 +600,7 @@ export function solve(cost, { pool, sources, life = 0, x = 0, extraGeneric = 0, 
   for (let mask = 0; mask < combos; mask++) {
     const slots = []; // { colors: [...] | null (any), snow, phyrexian }
     let generic = Math.max(0, cost.generic + extraGeneric + cost.x * x - (cost.less || 0));
+    if (cost.leastTotal) generic = Math.max(generic, Math.min(cost.generic + cost.x * x, cost.leastTotal - cost.pips.length)); // Training Grounds: never less than one mana
     cost.pips.forEach((p, i) => {
       const t = twobrids.indexOf(i);
       if (t >= 0 && mask & (1 << t)) { generic += 2; return; }
@@ -802,6 +807,7 @@ function reduced(game, o, cost, face = 0, targets = null) {
   // "This spell costs {U} less to cast for each instant and sorcery spell you've cast this turn." (Demilich): { costLessPips: { color, forEach } }
   const lp = scriptOf(game, o)?.costLessPips;
   if (lp) { let k = countOf(game, lp.forEach, { controller: me, source: o.uid }); cost = { ...cost, pips: cost.pips.filter((p) => !(k > 0 && p.kind === 'mana' && p.colors.length === 1 && p.colors[0] === lp.color && k-- > 0)) }; }
+  cost = blackByLife(game, me, cost); // K'rrik
   return n ? { ...cost, less: (cost.less || 0) + n } : cost; // taken off the generic part, X included
 }
 
@@ -955,7 +961,7 @@ export function altCostsFor(game, pid, card, o = null) {
   const mir = /^Miracle ((?:\{[^}]+\})+)/m.exec(text);
   if (mir && o?.zone === 'hand' && o.miracle != null && o.miracle === game.turn?.number) out.push({ alt: 'miracle', cost: mir[1], from: 'hand', ok: true, anyTime: true });
   // "You may cast spells from your hand without paying their mana costs." (Tamiyo, Field Researcher's emblem)
-  if ((!o || o.zone === 'hand') && (game.playerById(pid)?.emblems || []).some((e) => (e.static || []).some((s) => s.castFromHandFree && (s.turn == null || s.turn === game.turn?.number)))) out.push({ alt: 'free', cost: '{0}', from: 'hand', ok: true });
+  if ((!o || o.zone === 'hand') && ((game.playerById(pid)?.emblems || []).some((e) => (e.static || []).some((s) => s.castFromHandFree && (s.turn == null || s.turn === game.turn?.number))) || (o && !isLandType(castFaces(card)[0].type) && staticsOf(game, pid).some((s) => s.castFromHandFree)))) out.push({ alt: 'free', cost: '{0}', from: 'hand', ok: true });
   const em = (k) => (game.playerById(pid)?.emblems || []).some((e) => (e.static || []).some((s) => s[k]));
   // "Once during each of your turns, you may cast a spell without paying its mana cost." (Chandra, Pride of Avishkar's emblem)
   if ((!o || o.zone === 'hand') && game.turn?.active === pid && game.playerById(pid)?.freeOnceTurn !== game.turn?.number && !out.some((x) => x.alt === 'free') && em('freeOncePerYourTurn')) out.push({ alt: 'free', cost: '{0}', from: 'hand', ok: true, once: true });
@@ -964,6 +970,8 @@ export function altCostsFor(game, pid, card, o = null) {
     const used = game.playerById(pid)?.monolith;
     if (staticsOf(game, pid).filter((s) => s.freeColorlessEachTurn).length > (used?.turn === game.turn?.number ? used.n : 0)) out.push({ alt: 'free', cost: '{0}', from: 'hand', ok: true, monolith: true });
   }
+  // Fuse: both halves cast from the hand, for both costs (effects.js scriptFor puts their effects together)
+  if (o?.zone === 'hand' && card.layout === 'split' && [...(card.keywords || []), ...(card.faces?.[0]?.keywords || [])].some((k) => /^fuse$/i.test(k))) out.push({ alt: 'fuse', cost: card.faces.map((f) => f.cost || '').join(''), from: 'hand', ok: true });
   // "Flashback—Sacrifice three creatures." (Dread Return), "You may sacrifice a nontoken white creature rather than pay …" (Flare of Fortitude)
   const sa = o && scriptByName(card.name, card)?.sacrificeAlt;
   if (sa) {
@@ -1001,6 +1009,8 @@ export function altCostsFor(game, pid, card, o = null) {
     const used = game.playerById(pid)?.yardOnce;
     const s = staticsOf(game, pid).find((x) => x.castFromYardOnce && !(used?.turn === game.turn?.number && used.from.includes(x.source)) && handCardFits(game, o, x.castFromYardOnce));
     if (s) out.push({ alt: 'graveyard', cost: card.cost, from: 'graveyard', ok: true, yardOnce: s.source, ...(s.castFromYardOnce.exileAfter && { yardOnceExile: true }) });
+    // "cast a permanent spell of each permanent type from your graveyard" (Muldrotha)
+    else { const slot = card.cost && tideSlot(game, pid, castFaces(card)[0].type); if (slot) out.push({ alt: 'graveyard', cost: castFaces(card)[0].cost, from: 'graveyard', ok: true, yardOnce: slot }); }
   }
   // "During your turn, nonland permanent cards in your graveyard have retrace." (Six)
   if (o?.zone === 'graveyard' && o.owner === pid && card.cost && isPermanentType(card.type) && !/\bLand\b/.test(card.type || '') && !out.some((x) => x.alt === 'retrace') && staticsOf(game, pid).some((s) => s.retracePermanents)) {
@@ -1070,7 +1080,7 @@ export function castableFor(game, pid) {
       if (isLandType(f.type)) { const late = landProblem(game, pid); return { face: f.face, name: f.name, land: true, ok: true, now: !late, late }; }
       const mx = maxX(game, p, o, f.face);
       const late = timingProblem(game, pid, game.card(o.card), f);
-      const alts = altCostsFor(game, pid, game.card(o.card), o).filter((a) => a.from === 'hand').map((a) => ({ ...a, met: a.ok, ok: a.ok && maxX(game, p, o, f.face, a.cost) >= 0 })); // met: its condition (spectacle)
+      const alts = altCostsFor(game, pid, game.card(o.card), o).filter((a) => a.from === 'hand' && (a.alt !== 'fuse' || f.face === 0)).map((a) => ({ ...a, met: a.ok, ok: a.ok && maxX(game, p, o, f.face, a.cost) >= 0 })); // met: its condition (spectacle)
       // convoke / delve: with every creature and graveyard card helping, can it be cast?
       const av = helpAvailable(game, pid, o);
       let help = null;

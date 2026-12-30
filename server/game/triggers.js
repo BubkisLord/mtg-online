@@ -25,6 +25,7 @@ import { triggersAgainFor } from './effects-widen2.js';
 import { staticsOf } from './statics.js';
 import { noteCast, lossTimes } from './effects-widen3.js';
 import { widen4Chosen } from './effects-widen4.js';
+import { nornStops, nornAgain, spendAmong, countersAmong, blackByLife } from './effects-widen5.js';
 import { putCounters, playerCountersAfter } from './counters.js';
 import { KEYWORDS } from '../cards/keywords.js';
 import { moreTriggers, checkMore, trackTapped } from './triggers-more.js';
@@ -208,6 +209,7 @@ function sba(game) {
         const o = game.objects.get(uid);
         const c = (same && chars.get(uid)) || characteristics(game, o);
         if (!/\bLegendary\b/.test(c.type) || o.faceDown) continue;
+        if (staticsOf(game, o.controller).some((s) => s.noLegendRule) || [...game.zones.battlefield].some((u) => { const x = game.objects.get(u); return x.controller === o.controller && x.copied?.noLegendRule; })) continue; // Sakashima of a Thousand Faces
         const key = `${o.controller}|${c.name}`;
         (seen.get(key) || seen.set(key, []).get(key)).push(uid);
       }
@@ -358,6 +360,8 @@ function collectNow(game, ev, memo) {
     if (!ev.token && ev.newUid && ev.to === 'graveyard' && ev.from !== 'battlefield' && /\bCreature\b/.test(game.card(ev.card)?.type || '')) each('creatureCardToGraveyard', () => true);
     // "Whenever you discard a card, exile that card from your graveyard." (Necropotence): a card only goes from a hand to a graveyard by being discarded
     if (ev.from === 'hand' && ev.to === 'graveyard' && ev.newUid) each('youDiscardCard', (x) => x.controller === ev.owner);
+    // "When ~ is put into a graveyard from anywhere, …" (Kozilek, Ulamog): its own trigger, its owner's
+    if (ev.to === 'graveyard' && !ev.token && ev.newUid) for (const t of triggersOfCard(game, ev.card, 0)) if (t.on === 'selfToGraveyard') add(ev.newUid, ev.card, ev.owner ?? ev.controller, t, { ...ev, uid: ev.newUid });
     // "Whenever an artifact is put into your graveyard from the battlefield" (Daretti's emblem)
     if (ev.from === 'battlefield' && ev.to === 'graveyard' && !ev.token && /\bArtifact\b/.test(game.card(ev.card)?.type || '')) each('artifactToYourGraveyard', (x) => x.controller === (ev.owner ?? ev.controller));
     if (ev.to === 'battlefield' && game.turn && game.objects.get(ev.newUid)) {
@@ -427,6 +431,7 @@ function collectNow(game, ev, memo) {
   // `filter`: "Whenever one or more artifact creatures you control attack" (Alibou)
   // `atLeast`: "Whenever you attack with two or more non-Gideon creatures" (Gideon, the Oathsworn): that many fit the filter
   if (ev.type === 'attackers') each('youAttack', (x, t) => x.controller === ev.controller && ev.uids.length >= 1 && (!t.exactly || ev.uids.length === t.exactly) && (!t.atLeast || ev.uids.filter((u) => { const a = game.objects.get(u); return a && matches(game, t.filter, a, { controller: x.controller, source: x.uid }); }).length >= t.atLeast) && (!t.filter || ev.uids.some((u) => { const a = game.objects.get(u); return a && matches(game, t.filter, a, { controller: x.controller, source: x.uid }); })));
+  if (ev.type === 'untapped') { const o = game.objects.get(ev.uid); ev.player ??= o?.controller ?? ev.controller; each('permanentUntapped', () => true); } // Mesmeric Orb
   if (ev.type === 'untapped') { const o = game.objects.get(ev.uid); if (o && o.zone === 'battlefield') for (const t of triggersOf(game, o)) if (t.on === 'becomesUntapped') add(o.uid, o.card, o.controller, t, ev); }
   // "Whenever an ability of equipped creature is activated, if it isn't a mana ability" (Battlemage's Bracers)
   if (ev.type === 'abilityActivated') { const o = game.objects.get(ev.uid); if (o && o.zone === 'battlefield') watchers('abilityActivated', o); }
@@ -465,6 +470,7 @@ function collectNow(game, ev, memo) {
   if (ev.type === 'lore') each('chapter', (x, t) => x.uid === ev.uid && t.chapter > ev.from && t.chapter <= ev.to);
   if (ev.type === 'lifeGain') each('youGainLife', (x) => x.controller === ev.pid);
   if (ev.type === 'leftYard' && /\bCreature\b/.test(game.card(ev.card)?.type || '')) each('creatureCardLeavesYourGraveyard', (x) => x.controller === ev.owner); // Syr Konrad
+  if (ev.type === 'lifeLoss') each('youLoseLife', (x) => x.controller === ev.pid); // Vilis
   if (ev.type === 'lifeLoss') each('opponentLosesLife', (x) => x.controller !== ev.pid); // Exquisite Blood
   // Chandra, Fire Artisan: her own ability, also when the damage that took the counters off put her into the graveyard
   if (ev.type === 'loyaltyRemoved') { const o = game.objects.get(ev.uid); for (const t of o?.zone === 'battlefield' ? triggersOf(game, o) : triggersOfCard(game, ev.card, ev.face)) if (t.on === 'loyaltyRemoved') add(ev.uid, ev.card, ev.controller, t, ev); }
@@ -474,6 +480,7 @@ function collectNow(game, ev, memo) {
   // "Whenever an opponent taps an artifact for mana" (Treasure Nabber)
   if (ev.type === 'manaTap' && ev.artifact) each('opponentTapsArtifactForMana', (x) => x.controller !== ev.pid);
   if (ev.type === 'manaTap') { const o = game.objects.get(ev.uid); if (o?.zone === 'battlefield') for (const t of triggersOf(game, o)) if (t.on === 'tappedForMana') add(o.uid, o.card, o.controller, t, ev); } // Forbidden Orchard
+  if (ev.type === 'landPlayed') each('youPlayAnotherLand', (x) => x.controller === ev.pid && x.uid !== ev.uid); // City of Traitors
   if (ev.type === 'landPlayed') each('opponentPlaysLand', (x) => x.controller !== ev.pid); // Burgeoning
   if (ev.type === 'landPlayed') { const o = game.objects.get(ev.uid); if (o && matches(game, 'permanent.twoTypes', o, {})) each('youPlayTwoTypes', (x) => x.controller === ev.pid); }
   if (ev.type === 'libraryShuffled') each('playerShuffles', () => true);
@@ -607,6 +614,7 @@ function collectNow(game, ev, memo) {
   if (ev.type === 'combatDamageCreature') each('combatDamageCreature', (x) => x.uid === ev.source);
   if (ev.type === 'combatDamageDealt') each('watchedDealsCombatDamage', (x, t) => (t.uids || []).includes(ev.uid));
   // "Whenever that creature deals damage this turn" (Niko Aris +1): combat or not (effects.js records noncombat damage while one is watched)
+  if (ev.type === 'creatureHits' && ev.combat) each('watchedHits', (x, t) => (t.uids || []).includes(ev.uid)); // Hunter's Insight: a player or planeswalker
   if (ev.type === 'combatDamageDealt' || ev.type === 'damageDealt') each('watchedDealsDamage', (x, t) => (t.uids || []).includes(ev.uid));
   // "Whenever this creature deals damage, you gain that much life." (Exalted Angel), "Whenever enchanted creature deals
   // damage, …" (Spirit Link): the amount is ev.n
@@ -1072,6 +1080,7 @@ export function settle(game) {
     let collected;
     try { collected = withStaticsMemo(game, () => { const memo = new Map(); return evs.flatMap((ev) => collectNow(game, ev, memo)); }); } finally { delete game.leftNow; }
     const found = collected.filter((t) => {
+      if (nornStops(game, t)) return false; // Elesh Norn, Mother of Machines
       // "Whenever one or more …": one trigger for all of them; "that many" (eventN) is how many there were
       const key = t.def.batch ? `${t.source}|${t.def.on}|${t.def.who}|${t.def.text}` : null, first = key && seen.get(key);
       if (first && t.def.batchSum && t.event && first.event) { first.event.n = (first.event.n ?? 1) + (t.event.n ?? 1); return false; } // "that many", from events that each count some (Hero of Bretagard)
@@ -1109,7 +1118,7 @@ function extraTriggers(game, t) {
   const src = t.source && game.objects.get(t.source);
   // a creature that died triggers as it last was ("When this creature dies" with Roaming Throne)
   const was = src?.zone === 'battlefield' ? src : t.event?.snap && [t.event.snap.uid, t.event.newUid].includes(t.source) ? t.event.snap : null;
-  return triggersAgain(game, t) + (was && was.controller === t.controller && t.def.on !== 'delayed' ? triggersAgainFor(game, was, t) : 0);
+  return triggersAgain(game, t) + nornAgain(game, t) + (was && was.controller === t.controller && t.def.on !== 'delayed' ? triggersAgainFor(game, was, t) : 0);
 }
 function triggersAgain(game, t) {
   const src = t.source && game.objects.get(t.source);
@@ -1118,7 +1127,7 @@ function triggersAgain(game, t) {
     : t.event.type === 'dealtDamage' && (game.objects.get(t.event.uid) || game.leftNow?.get(t.event.uid)?.snap)?.controller === t.controller ? 'damaged'
     : t.event.type === 'move' && t.event.to === 'battlefield' && (t.event.creature || (game.objects.get(t.event.newUid) && /\bArtifact\b/.test(characteristics(game, game.objects.get(t.event.newUid)).type))) ? 'entered' : null; // Panharmonicon
   if (!why) return 0;
-  return game.zones.battlefield.filter((u) => { const o = game.objects.get(u); return o.controller === t.controller && scriptOf(game, o)?.triggersAgain === why; }).length;
+  return game.zones.battlefield.filter((u) => { const o = game.objects.get(u); return o.controller === t.controller && scriptOf(game, o)?.triggersAgain === why && (!o.siege || o.siege === 'Mardu'); }).length; // Windcrag Siege
 }
 const playersFrom = (game, pid) => {
   const i = Math.max(0, game.players.findIndex((p) => p.id === pid));
@@ -1237,6 +1246,7 @@ export function activationProblem(game, p, o, def) {
   if (def.lifeCost != null && p.life < lifeCostOf(game, p, def)) return `you need ${lifeCostOf(game, p, def)} life to pay`;
   if (def.energyCost && (p.counters?.energy || 0) < def.energyCost) return `you need ${'{E}'.repeat(Math.min(def.energyCost, 10))} (${def.energyCost} energy) to pay`;
   if (def.removeCounters && def.removeCounters.n !== 'all' && (def.removeCounters.kind === 'any' ? Object.values(o.counters || {}).reduce((n, k) => n + k, 0) : o.counters?.[def.removeCounters.kind] || 0) < def.removeCounters.n) return `it needs ${def.removeCounters.n === 1 ? `a ${def.removeCounters.kind} counter` : `${def.removeCounters.n} ${def.removeCounters.kind} counters`}`;
+  if (def.countersAmong && countersAmong(game, p.id, o, def).length < def.countersAmong.n) return `you need ${def.countersAmong.n} counters among ${def.countersAmong.label}`; // Tekuthal
   if (def.exileGraveCost && def.exileGraveCost.n !== 'X' && graveCostCards(game, p.id, def, o).length < def.exileGraveCost.n) return `you need ${def.exileGraveCost.n === 1 ? 'a' : def.exileGraveCost.n} ${def.exileGraveCost.label} in your graveyard to exile`; // abilities.js
   if (def.if && !checkIf(game, def.if, { source: o.uid, controller: p.id })) return 'its condition is not met'; // a Spacecraft's "N+" ability
   return null;
@@ -1252,7 +1262,7 @@ export function lifeCostOf(game, p, def) {
 
 // Mana for an ability, with discounts (Fervent Champion's equip discount).
 function abilityManaCost(game, o, def, targets) {
-  const cost = printedManaCost(game, o, def, targets), c = def.chosenColorOnly && o.chosenColor;
+  const cost = blackByLife(game, o.controller ?? o.owner, printedManaCost(game, o, def, targets)), c = def.chosenColorOnly && o.chosenColor;
   if (c && cost.generic) { cost.pips.push(...parseCost(`{${c}}`.repeat(cost.generic)).pips); cost.generic = 0; } // "Spend only mana of the chosen color to activate this ability." (Throne of Eldraine)
   return cost;
 }
@@ -1265,7 +1275,12 @@ function printedManaCost(game, o, def, targets) {
   // "The first card you foretell each turn costs {0} to foretell." (Ranar)
   if (def.foretell && game.playerById(o.owner)?.foretoldTurn !== game.turn?.number && allStatics(game).some((s) => s.firstForetellFree && s.controller === o.owner)) return parseCost('');
   // "Activated abilities of Foods you control cost {1} less to activate." (Sam, Loyal Attendant): { abilityLess: { filter, n } }
-  if (o.zone === 'battlefield') for (const s of allStatics(game)) if (s.abilityLess && s.controller === o.controller && matches(game, s.abilityLess.filter, o, { controller: s.controller, source: s.source })) cost.generic = Math.max(0, cost.generic - s.abilityLess.n);
+  if (o.zone === 'battlefield') for (const s of allStatics(game)) if (s.abilityLess && s.controller === o.controller && matches(game, s.abilityLess.filter, o, { controller: s.controller, source: s.source })) {
+    // `min`: "This effect can't reduce the mana in that cost to less than one mana." (Training Grounds), {X} included
+    const { n, min = 0 } = s.abilityLess;
+    if (min && cost.x) cost.less = (cost.less || 0) + n, cost.leastTotal = min;
+    else cost.generic = Math.max(Math.min(cost.generic, Math.max(0, min - cost.pips.length)), cost.generic - n);
+  }
   // Tezzeret, Betrayer of Flesh: "The first activated ability of an artifact you activate each turn costs {2} less"
   if (/\bArtifact\b/.test(characteristics(game, o).type) && game.playerById(o.controller)?.artifactAbilityTurn !== game.turn?.number) {
     const less = allStatics(game).filter((s) => s.artifactAbilityLess && s.controller === o.controller).reduce((n, s) => n + s.artifactAbilityLess, 0);
@@ -1434,6 +1449,7 @@ export function activate(game, p, a) {
     return;
   }
   if (c.tap) o.tapped = true;
+  if (ab.def.countersAmong) spendAmong(game, p.id, o, ab.def);
   if (ab.def.lifeCost != null) payLife(game, p, lifeCostOf(game, p, ab.def));
   if (ab.def.energyCost) p.counters.energy -= ab.def.energyCost; // "Pay {E}{E}"
   if (ab.def.counterCost) putCounters(game, o, ab.def.counterCost, 1, p.id); // "Put a -1/-1 counter on this creature:" (Devoted Druid; state-based actions follow)
