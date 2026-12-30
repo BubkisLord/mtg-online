@@ -24,6 +24,8 @@
 // It also talks a little (flavour()): a line in the log now and then, in its own voice.
 import { counterPT } from '../../public/counters.js';
 import { characteristics } from './layers.js';
+import { scriptFor, targetedParts } from './effects.js';
+import { slotTargets } from './targets.js';
 
 const typeOf = (st, o) => {
   if (o?.live?.type) return o.live.type; // what it is now (an Aura can make a creature a Treasure: Minimus Containment)
@@ -192,10 +194,21 @@ function oneYardOf(st, pid, options) {
   return Object.entries(by).sort(([p, x], [q, y]) => (p === pid) - (q === pid) || y.length - x.length)[0]?.[1] || [];
 }
 
+// "Destroy target creature. Return up to one target creature card from your graveyard to your hand." (Lethal Protection): when the two
+// it picked don't fill the two slots, only the one that fits the first (the second is optional)
+function oneOfTwo(game, pid, a) {
+  if (a?.type !== 'cast' || !Array.isArray(a.targets) || a.targets.length !== 2) return a;
+  const o = game.objects.get(a.uid), parts = o ? targetedParts(scriptFor(game, o, a.face ?? 0)) : [], src = { ...o, controller: pid };
+  if (parts.length !== 1 || !parts[0].target2 || !parts[0].upTo2 || slotTargets(game, src, parts[0], a.targets, pid)) return a;
+  const fit = a.targets.filter((t) => slotTargets(game, src, parts[0], [t], pid));
+  const hurts = /destroy|exile|damage|gets? -/i.test(characteristics(game, o).text || ''); // never its own, when that would hurt it
+  const first = hurts ? fit.find((t) => t !== pid && game.objects.get(t)?.controller !== pid) : fit[0];
+  return first ? { ...a, targets: [first] } : a;
+}
 // "up to one target artifact, up to one target creature, and up to one target enchantment" (Convert to Slime, typeSlots): the bot's
 // targets, best first, kept only while each still has a slot of its own
 export function decide(game, pid, rng = Math.random) {
-  const a = decide0(game, pid, rng);
+  const a = oneOfTwo(game, pid, decide0(game, pid, rng));
   if (a?.type !== 'cast' || !Array.isArray(a.targets) || a.targets.some((t) => typeof t !== 'string')) return a;
   const slots = game.stateFor(pid).mana?.castable?.[a.uid]?.find((f) => (f.face ?? 0) === (a.face ?? 0))?.targets?.typeSlots;
   if (!slots) return a;

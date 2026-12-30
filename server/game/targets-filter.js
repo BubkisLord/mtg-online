@@ -216,7 +216,7 @@ export function matches(game, filter, target, ctx = {}) {
     // "with lesser mana value" than the permanent the event names (Scrap Trawler: the artifact that went to a graveyard)
     if (q === 'mvLeSourcePower') { const src = game.objects.get(ctx.source); if (!src || manaValueOf(game, o) > (live(game, src).power ?? 0)) return false; continue; } // Winter Soldier, Reborn Avenger
     if (q === 'mvLtEvent') { const e = ctx.event; if (!e?.card || manaValueOf(game, o) >= manaValueOf(game, { card: e.card, face: e.face || 0 })) return false; continue; }
-    if (q === 'goaded') { if (!(o.goadedBy?.length || characteristics(game, o).goaders?.length || goadLinked(game, o))) return false; continue; } // "a goaded creature"
+    if (q === 'goaded') { if (!(o.goadedBy?.length || allStatics(game).some((x) => x.goad && matches(game, x.filter, o, x)) || goadLinked(game, o))) return false; continue; } // "a goaded creature": read from the statics, since a static may ask while the creature is being worked out (Bothersome Quasit)
     if (q === 'enteredThisTurn') { if (o.enteredTurn !== (game.turn?.number ?? 0)) return false; continue; } // "that entered this turn"
     if (KEYWORD_WORDS.includes(q)) { if (!live(game, o).keywords.has(q)) return false; continue; }
     const pw = /^power(\d+)$/.exec(q);
