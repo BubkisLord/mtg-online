@@ -15,7 +15,7 @@ import { phaseIn } from './phasing.js';
 import { scriptByName } from '../cards/registry.js';
 import { scriptStatus } from '../cards/status.js';
 import { KEYWORD_LINE, MANA_LINE } from '../cards/drafter.js';
-import { allStatics, hasKeyword, scriptOf } from './layers.js';
+import { allStatics, hasKeyword, readOnce, scriptOf } from './layers.js';
 import { ventureNow, takeInitiativeNow } from './dungeons.js';
 import { untapAttackers } from './effects-precon.js';
 
@@ -326,7 +326,8 @@ function byHandPermanent(game, pid) {
 // Anything for the active player to do in their main phase: a land to play, a card to cast (from any
 // zone it may be cast from, with something to target if it needs a target), an ability to activate, or a permanent of theirs the table runs by hand.
 // With nothing, the main phase goes by (DESIGN.md "Auto-pass rules").
-export function mainPhasePlay(game, pid) {
+export const mainPhasePlay = (game, pid) => readOnce(game, () => hasMainPhasePlay(game, pid)); // it only reads: the board is worked out once
+function hasMainPhasePlay(game, pid) {
   if (Object.entries(castableFor(game, pid)).some(([uid, faces]) => faces.some((f) => f.ok && f.now && (f.land || hasTargetsFor(game, game.objects.get(uid), f.face))))) return true;
   if (Object.values(landsElsewhereFor(game, pid)).some((x) => x.now)) return true;
   if (Object.values(abilitiesFor(game, pid)).some((list) => list.some((ab) => ab.ok))) return true;
@@ -334,10 +335,10 @@ export function mainPhasePlay(game, pid) {
 }
 
 // Could the active player attack with anything? If not, combat goes by with no stop.
-const anyAttacker = (game, pid) => game.zones.battlefield.some((uid) => {
+const anyAttacker = (game, pid) => readOnce(game, () => game.zones.battlefield.some((uid) => {
   const o = game.objects.get(uid);
   return o.controller === pid && isCreature(game, o) && !cantAttack(game, o);
-});
+}));
 
 // Cleanup: the active player discards down to their maximum hand size (rule 514.1).
 export const MAX_HAND = 7;

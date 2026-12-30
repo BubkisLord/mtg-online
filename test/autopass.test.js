@@ -231,7 +231,7 @@ test('a main phase still waits with a land to play, and when the main phase is o
   g.act(a.id, { type: 'move', uid: zone(g, a.id, 'hand')[0], to: 'battlefield' });
   endTurn(g, a.id); emptyHand(g, b.id); endTurn(g, b.id);
   emptyHand(g, a.id);
-  g.act(a.id, { type: 'nextStep' });
+  if (g.turn.step === 'main1') g.act(a.id, { type: 'nextStep' }); // gone by already when the card drawn can't be cast
   assert.deepEqual([g.turn.active, g.turn.step], [a.id, 'main2'], 'main 2 ticked as a stop: it waits');
 });
 

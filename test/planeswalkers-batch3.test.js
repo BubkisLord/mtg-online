@@ -269,7 +269,10 @@ test('Nissa, Vastwood Seer: the seventh land flips her; Sage Animist +1 puts a l
   const n = bf(g, 'Nissa, Sage Animist');
   assert.ok(n, 'transformed');
   const lib = zone(g, a.id, 'library');
-  const f = lib.find((x) => named(g, x) === 'Forest'); lib.splice(lib.indexOf(f), 1); lib.unshift(f);
+  // a land on top: when the seven took every Forest, the one in hand goes back
+  const isForest = (x) => named(g, x) === 'Forest';
+  if (!lib.some(isForest)) g.act(a.id, { type: 'move', uid: zone(g, a.id, 'hand').find(isForest) ?? g.zones.battlefield.find((x) => isForest(x) && obj(g, x).controller === a.id), to: 'library' });
+  const f = lib.find(isForest); lib.splice(lib.indexOf(f), 1); lib.unshift(f);
   const before = g.zones.battlefield.length;
   use(g, a.id, n, 1);
   assert.equal(g.zones.battlefield.length, before + 1);

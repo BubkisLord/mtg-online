@@ -33,7 +33,8 @@ function newGame({ mode = '1v1', decks = [RED, BLUE], commander = null } = {}) {
 const zone = (g, pid, z) => g.zones.byPlayer[pid][z];
 const obj = (g, uid) => g.objects.get(uid);
 const keepAll = (g) => { for (const p of g.players) if (!p.kept) g.act(p.id, { type: 'keep' }); };
-function playing(opts) { const r = newGame(opts); keepAll(r.g); return r; }
+// (auto-skip off: a hand with nothing left to cast would end the turn in the middle of a test)
+function playing(opts) { const r = newGame(opts); keepAll(r.g); for (const p of r.g.players) r.g.act(p.id, { type: 'stops', skip: false }); return r; }
 const lastEvent = (g) => g.events.at(-1);
 const throwsGame = (fn, re) => assert.throws(fn, (e) => e instanceof GameError && (!re || re.test(e.message)));
 // Put a matching card from my hand onto the battlefield: returns its new uid. If the hand has none,

@@ -267,6 +267,8 @@ export function withCharacteristicsMemo(game, fn) {
   charMemo = { game, map: new Map() };
   try { return fn(); } finally { charMemo = prev; }
 }
+// Both memos, for a read-only pass over the board outside the view.
+export const readOnce = (game, fn) => withStaticsMemo(game, () => withCharacteristicsMemo(game, fn));
 export function characteristics(game, o) {
   if (charMemo?.game !== game || readingIf || cdaReading.size || !o) return characteristicsNow(game, o);
   let c = charMemo.map.get(o);

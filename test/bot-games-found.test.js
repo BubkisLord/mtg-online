@@ -36,18 +36,18 @@ test('Out of the Way with two lands: the bot aims at the green creature it can p
 });
 test('Mystical Dispute with one land left can answer only the blue spell', () => {
   const x = start(['Mystical Dispute', 'Blue Bird'], { lands: 2 }), { g, a, b } = x;
-  const u = x.toHand(g, b.id, 'Mystical Dispute');
+  x.toHand(g, b.id, 'Mystical Dispute');
   x.cast(g, a.id, 'Blue Bird'); const blue = g.zones.stack.at(-1);
-  assert.deepEqual(g.stateFor(b.id).mana.responses.find((r) => r.uid === u)?.targets, [blue]);
+  assert.deepEqual(g.stateFor(b.id).mana.responses.find((r) => r.name === 'Mystical Dispute')?.targets, [blue]);
   x.cast(g, b.id, 'Bolt', { targets: [a.id] }); assert.equal(g.zones.stack.length, 2);
-  assert.deepEqual(g.stateFor(b.id).mana.responses.find((r) => r.uid === u)?.targets, [blue]);
+  assert.deepEqual(g.stateFor(b.id).mana.responses.find((r) => r.name === 'Mystical Dispute')?.targets, [blue]);
 });
 test('Lost in the Mist, Essence Capture: the Counter button gets the spells and the other target apart, and the bot names both', () => {
   for (const [name, board, aimed] of [['Lost in the Mist', (x) => [x.on(x.a, 'Giant'), x.on(x.b, 'Bear')], 0], ['Essence Capture', (x) => [x.on(x.a, 'Giant'), x.on(x.b, 'Bear')], 1]]) {
-    const x = start([name, 'Blue Bird', 'Giant']), { g, a, b } = x, both = board(x), u = x.toHand(g, b.id, name);
-    x.cast(g, a.id, 'Blue Bird'); const bird = g.zones.stack.at(-1), r = g.stateFor(b.id).mana.responses.find((q) => q.uid === u);
+    const x = start([name, 'Blue Bird', 'Giant']), { g, a, b } = x, both = board(x); x.toHand(g, b.id, name);
+    x.cast(g, a.id, 'Blue Bird'); const bird = g.zones.stack.at(-1), r = g.stateFor(b.id).mana.responses.find((q) => q.name === name); // one entry for all copies in hand
     assert.deepEqual(r.targets, [bird], name); assert.ok(r.second.legal.includes(both[aimed])); assert.equal(r.second.upTo, !!aimed);
-    const act = decide(g, b.id, () => 0.5); assert.deepEqual([act.uid, act.targets?.[0]], [u, bird], name);
+    const act = decide(g, b.id, () => 0.5); assert.deepEqual([act.uid, act.targets?.[0]], [r.uid, bird], name);
     if (aimed) assert.equal(act.targets[1], both[1]); else assert.equal(x.o(act.targets[1]).controller, a.id);
     g.act(b.id, act); x.s(); assert.ok(!g.zones.battlefield.includes(bird)); if (aimed) assert.equal(x.plus(both[1]), 1);
   }

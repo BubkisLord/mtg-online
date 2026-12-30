@@ -12,7 +12,7 @@
 // { opponentsNoCastYourTurn: true }. Effects: preventCombatFrom.
 import { exiledWithSource } from './borrowed.js';
 import { matches, manaValueOf, countOf } from './targets-filter.js';
-import { allStatics, characteristics, hasKeyword } from './layers.js';
+import { allStatics, characteristics, hasKeyword, readOnce } from './layers.js';
 import { checkIf } from './triggers.js';
 import { moveObject, zoneList, setController } from './zones.js';
 import { putCounters } from './counters.js';
@@ -638,9 +638,11 @@ export function abilityEffects(effects) { EFFECTS_REF = effects; return {
 // Speed (rule 702.179): it starts at 1 as you first control something with "Start your engines!", then goes up by one, once on each
 // of your turns, when an opponent loses life; 4 is max speed. Read with the state-based checks.
 export function trackSpeed(game) {
+  // the board is worked out once for all of it: asked after every action, this was more than half the time of a long game
+  const starters = readOnce(game, () => new Set(game.players.filter((p) => !p.lost && !p.speed && game.zones.battlefield.some((u) => { const o = game.objects.get(u); return o.controller === p.id && !o.faceDown && characteristics(game, o).keywords.has('start your engines!'); })).map((p) => p.id)));
   for (const p of game.players) {
     if (p.lost) continue;
-    if (!p.speed && game.zones.battlefield.some((u) => { const o = game.objects.get(u); return o.controller === p.id && !o.faceDown && characteristics(game, o).keywords.has('start your engines!'); })) {
+    if (starters.has(p.id)) {
       p.speed = 1;
       game.emit('note', { text: `${p.name} started their engines: speed 1.` }, { by: null, manual: false });
     } else if (p.speed && p.speed < 4 && game.turn?.active === p.id && p.speedTurn !== game.turn.number && game.players.some((x) => x.id !== p.id && x.lostLifeThisTurn)) {
