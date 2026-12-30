@@ -161,7 +161,10 @@ export function installPanels(tp, { ctx, el, ensureNode, root }) {
       pick = await ctx.ui.choose('Counter which spell?', opts.map((o, i) => ({ label: `${o.r.name} ${o.r.cost} → ${spellName(o.t)}`, value: o, primary: i === 0 })));
       if (!pick) return;
     }
-    const action = { type: 'cast', uid: pick.r.uid, face: pick.r.face, targets: [pick.t], ...(pick.r.alt && { alt: pick.r.alt }) };
+    // "… Return target permanent to its owner's hand." (Lost in the Mist): its other target too
+    const also = pick.r.second && await ctx.ui.pickOnTable(`${pick.r.name}: click its other target${pick.r.second.upTo ? ', or none' : ''}`, pick.r.second.legal.map((u) => ({ value: u, label: spellName(u) })), { source: pick.r.uid, ...(pick.r.second.upTo && { min: 0 }) });
+    if (pick.r.second && !also) return;
+    const action = { type: 'cast', uid: pick.r.uid, face: pick.r.face, targets: [pick.t, ...(also || [])], ...(pick.r.alt && { alt: pick.r.alt }) };
     // one click exiles the cheapest card that pays for it; Shift asks which
     if (manual && pick.r.exileFromHand) { action.exileHand = await pickPitch(ctx, pick.r.name, pick.r.exileFromHand, pick.r.uid); if (!action.exileHand) return; }
     const pay = await pickPayment(ctx, pick.r.name, pick.r.cost, { manual: manual && !pick.r.exileFromHand });

@@ -574,7 +574,7 @@ export function castTargetsFor(game, o, face, pid) {
 
 // For the response window, sent only to this player: the scripted counters in hand or the command
 // zone they can cast right now with a legal target, one per card name (two Counterspells are one
-// choice). [{ uid, face, name, cost, alt?, counter, targets: [uid…] }]
+// choice). [{ uid, face, name, cost, alt?, counter, targets: [uid…], second?: { legal: [uid…], upTo } }]
 export function responsesFor(game, pid) {
   const p = game.playerById(pid);
   const z = game.zones.byPlayer[pid];
@@ -588,7 +588,11 @@ export function responsesFor(game, pid) {
       if (seen.has(key)) return;
       const part = targetedPart(scriptFor(game, o, f.face));
       if (!part || !String(part.target).startsWith('spell')) return;
-      let targets = legalTargets(game, { ...o, controller: pid }, part, pid);
+      // "Counter target spell. Return target permanent to its owner's hand." (Lost in the Mist): the spells here, the other target in `second`
+      const aim2 = (target) => legalTargets(game, { ...o, controller: pid }, { target }, pid);
+      let targets = part.target2 ? aim2(part.target) : legalTargets(game, { ...o, controller: pid }, part, pid);
+      const second = part.target2 ? { legal: aim2(part.target2), upTo: !!part.upTo2 } : null;
+      if (second && !second.legal.length && !second.upTo) return;
       if (!targets.length || timingProblem(game, pid, game.card(o.card), f)) return;
       // without the mana, a way to cast it that can be paid: Force of Will's blue card, Fierce Guardianship with your commander out
       const alt = maxX(game, p, o, f.face) >= 0 ? null : altCostsFor(game, pid, game.card(o.card), o).find((a) => a.from === 'hand' && o.zone === 'hand' && a.ok && !a.face && maxX(game, p, o, f.face, a.cost) >= 0);
@@ -597,7 +601,7 @@ export function responsesFor(game, pid) {
       if (!alt && scriptFor(game, o, f.face)?.costLessTarget) targets = targets.filter((u) => paymentFor(game, p, o, { face: f.face, targets: [u] }).payment);
       if (!targets.length) return;
       seen.add(key);
-      out.push({ uid, face: f.face, name: f.name, ...(alt && { alt: alt.alt, ...(alt.exileFromHand && { exileFromHand: alt.exileFromHand }) }), cost: alt ? (alt.cost === '{0}' ? alt.alt : `${alt.alt} ${alt.cost}`) : costText(parseCost(f.cost), 0, taxFor(game, o)), counter: part.do.some((e) => 'counter' in e || 'counterUnless' in e), targets });
+      out.push({ uid, face: f.face, name: f.name, ...(alt && { alt: alt.alt, ...(alt.exileFromHand && { exileFromHand: alt.exileFromHand }) }), cost: alt ? (alt.cost === '{0}' ? alt.alt : `${alt.alt} ${alt.cost}`) : costText(parseCost(f.cost), 0, taxFor(game, o)), counter: part.do.some((e) => 'counter' in e || 'counterUnless' in e), targets, ...(second?.legal.length && { second }) });
     });
   }
   return out;
