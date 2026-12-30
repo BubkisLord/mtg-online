@@ -157,8 +157,8 @@ export function installLayout(tp, { ctx, el, root }) {
         const ok = !!(a?.ok ?? f.ok) && f.now !== false;
         const c = cardEl(ctx, st.objects[uid], 'hand');
         c.style.setProperty('--cw', `${fw}px`);
-        const item = h('div.tb-fb-item', { title: `${how[0].toUpperCase()}${how.slice(1)} from ${f.from === 'exile' ? 'exile' : f.from === 'library' ? 'the top of your library' : 'your graveyard'}: ${f.payLife != null ? `${f.payLife} life` : a?.cost || f.cost}${ok ? '' : ` (${f.late || 'not enough mana'})`}` }, c,
-          h('div.tb-fb-cost', { html: `<span>${esc(how)}</span> ${f.payLife != null ? `${f.payLife} life` : costPips(a?.cost || f.cost || '')}` }));
+        const item = h('div.tb-fb-item', { title: `${how[0].toUpperCase()}${how.slice(1)} from ${f.from === 'exile' ? 'exile' : 'your graveyard'}: ${a?.cost || f.cost}${ok ? '' : ` (${f.late || 'not enough mana'})`}` }, c,
+          h('div.tb-fb-cost', { html: `<span>${esc(how)}</span> ${costPips(a?.cost || f.cost || '')}` }));
         item.classList.toggle('ok', ok);
         item.addEventListener('click', (e) => { e.stopPropagation(); castCard(ctx, uid, { alt: a?.alt || null }); });
         item.addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation(); const card = cardOf(st, st.objects[uid]); if (card && ctx.preview?.openPreview) ctx.preview.openPreview(card, { anchor: c }); });
