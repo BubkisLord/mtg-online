@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { widenTable } from './widen-table.js';
 import { twoFaced } from './helpers.js';
 import { scriptStatus } from '../server/cards/status.js';
+import { cantAttack } from '../server/game/combat.js';
 import { castableFor, manaAbilitiesOf } from '../server/game/mana.js';
 import { landsFromSource } from '../server/game/statics.js';
 import { WIDEN6_SCRIPTS } from '../server/cards/scripts-widen6.js';
@@ -392,9 +393,12 @@ test('Chronicle of Victory: bigger, and a card for each spell of the type', () =
 });
 test('Alexios: passed round at each upkeep, never at its owner, never sacrificed', () => {
   const x = start(['Alexios, Deimos of Kosmos', 'Flare of Malice']), { a, b } = x, u = x.on(a, 'Alexios, Deimos of Kosmos'); nextTurn(x); step(x, 'main1');
+  x.o(x.on(b, 'Giant')).summoningSick = false; // someone else to attack with, or there'd be no attack at all
   assert.equal(x.o(u).controller, b.id); assert.equal(x.plus(u), 1); assert.ok(has(x, u, 'haste'));
   for (let i = 0; i < 6 && x.g.turn.step !== 'attackers'; i++) act(x, b, { type: 'nextStep', to: 'attackers' });
   stops(x, () => act(x, b, { type: 'attack', uid: u, target: a.id }), /owner/);
+  assert.match(cantAttack(x.g, x.o(u)), /owner/); assert.deepEqual(x.g.stateFor(b.id).objects[u].live?.attackOnly || [], []); // nobody left to attack: not offered, and not forced
+  act(x, b, { type: 'declareAttackers' });
   const bear = x.on(b, 'Bear'); x.play(a, 'Flare of Malice'); if (x.g.choices.length) x.say(x.g.choices[0].options[0].value); assert.equal(x.o(u).zone, 'battlefield'); assert.ok(bear);
 });
 test('Flare of Malice: for a black creature; the dearest goes', () => {

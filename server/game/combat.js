@@ -99,6 +99,8 @@ export function cantAttack(game, o, defender) {
   if (cp?.length && (defender != null ? cp.includes(defender) : !game.players.some((p) => !p.lost && p.id !== o.controller && !cp.includes(p.id)))) return "it can't attack that player this combat";
   const skies = flyersBarred(game, o); // Sandwurm Convergence
   if (skies.length && (defender != null ? skies.includes(defender) : !game.players.some((p) => !p.lost && p.id !== o.controller && !skies.includes(p.id)))) return `it has flying, so it can't attack ${defender != null ? game.playerName(defender) : 'anyone'}`;
+  // Alexios: "can't attack its owner"
+  if (scriptOf(game, o)?.cantAttackOwner && o.owner !== o.controller && (defender != null ? defender === o.owner : !game.players.some((p) => !p.lost && p.id !== o.controller && p.id !== o.owner))) return "it can't attack its owner";
   const vows = vowedTo(o); // Promise of Loyalty
   if (vows.length && (defender != null ? vows.includes(defender) : !game.players.some((p) => !p.lost && p.id !== o.controller && !vows.includes(p.id)))) return `it can't attack ${defender != null ? game.playerName(defender) : 'anyone'} while it has a vow counter`;
   const ca = o.untilTurn?.find((e) => e.cantAttack); // Twisted Caverns
