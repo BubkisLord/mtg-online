@@ -17,7 +17,7 @@ const COLOR = { W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green' };
 export function widen5If(game, c, ctx) {
   const me = game.objects.get(ctx.source);
   if (c.selfAttached) return !!at(game, me?.attachedTo); // reconfigure
-  if (c.attachedToCreature) { const h = at(game, me?.attachedTo); return !!h && isCreature(game, h); } // The Reality Chip
+  if (c.attachedToCreature) return !!at(game, me?.attachedTo); // The Reality Chip, Conqueror's Flail: Equipment comes off anything that isn't a creature (triggers.js), and asking whether it is one would read every effect again
   if (c.yourCombat) return game.turn?.active === ctx.controller && ['beginCombat', 'attackers', 'blockers', 'firstStrike', 'damage', 'endCombat'].includes(game.turn.step); // Great Train Heist
   if (c.eventPlayerIs) return ctx.event?.player === c.eventPlayerIs;
   return undefined;

@@ -185,6 +185,8 @@ function sba(game) {
     if (o.bestowed && !game.zones.battlefield.includes(o.attachedTo)) { delete o.bestowed; o.attachedTo = null; changed = true; continue; } // it's a creature again
     if (/\bAura\b/.test(c.type) && o.attachedTo && !game.zones.battlefield.includes(o.attachedTo)) { gone.push([o, 'is attached to nothing']); continue; }
     if (o.attachedTo && !game.zones.battlefield.includes(o.attachedTo)) { o.attachedTo = null; changed = true; }
+    // rule 704.5n: Equipment on something that is no longer a creature (a Vehicle at end of turn) comes off
+    if (o.attachedTo && !o.faceDown && /\bEquipment\b/.test(c.type) && !characteristics(game, game.objects.get(o.attachedTo)).creature) { o.attachedTo = null; changed = true; }
     if (o.attachedTo && !o.faceDown && /\bClue\b/.test(c.type) && !/\b(Aura|Equipment|Fortification)\b/.test(c.type)) { o.attachedTo = null; changed = true; } // no longer an Equipment (Armed with Proof has left)
   }
   if (dead.length) {

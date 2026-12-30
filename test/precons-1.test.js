@@ -768,7 +768,7 @@ test('Battlefront counts the opponents you attacked this turn', () => {
   const theirs = x.put(g, b.id, 'Bear');
   for (const u of g.zones.battlefield) if (x.named([u])[0] === 'Mountain' && x.o(u).controller === a.id) x.o(u).tapped = true;
   for (const u of g.zones.battlefield.filter((v) => x.named([v])[0] === 'Mountain' && x.o(v).controller === a.id).slice(0, 2)) x.o(u).tapped = false;
-  const had = x.hand(a).length, life = x.life(g, a), ff = x.toHand(g, a.id, 'Fast Forward');
+  const ff = x.toHand(g, a.id, 'Fast Forward'), had = x.hand(a).length - 1, life = x.life(g, a); // it may have been in the opening hand already
   x.o(beacon).tapped = true;
   assert.ok(!castableFor(g, a.id)[ff]?.some((f) => f.ok && f.now), 'five mana with two lands');
   x.swingAt(a, [korok, b], [kurn, c]);

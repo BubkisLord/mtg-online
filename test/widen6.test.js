@@ -479,3 +479,8 @@ test("Sephara: {W} and four flyers; the others can't be destroyed", () => {
 test('Dolmen Gate: attackers take no combat damage', () => {
   const x = start(['Dolmen Gate']), { a, b } = x; x.on(a, 'Dolmen Gate'); const u = x.on(a, 'Bear'), g = x.on(b, 'Giant'); x.fight(a, [u], b, [[g, u]]); assert.equal(field(x, a, 'Bear').length, 1); assert.equal(x.o(g).damage, 2);
 });
+test('Equipment comes off a Vehicle that is no longer a creature', () => {
+  const x = start(["Conqueror's Flail", 'Tank']), { a, b } = x, f = x.on(a, "Conqueror's Flail"), t = x.on(a, 'Tank'), g = x.on(a, 'Giant'), bolt = x.toHand(x.g, b.id, 'Bolt');
+  use(x, a, t, /crew/i, { crew: [g] }); assert.ok(x.ch(t).creature); use(x, a, f, /Equip/i, { targets: [t] }); assert.equal(x.o(f).attachedTo, t); assert.ok(face(x, b, bolt).late);
+  nextTurn(x); assert.equal(x.o(f).attachedTo ?? null, null);
+});
