@@ -18,6 +18,7 @@ import { legalTargets } from './targets.js';
 import { settle, ask } from './triggers.js';
 import { restartGame } from './restart.js';
 import { enchantPlayer } from './triggers-more.js';
+import { askLand } from './effects-widen4.js';
 
 export const HOLD_MS = 30000;
 const MAX_RESOLVES = 100; // a guard: nothing at the table should resolve more than this in one go
@@ -124,6 +125,13 @@ export function resolveTop(game, uid = top(game)) {
   const script = !permanent ? scriptFor(game, o) : null;
   if (script && resolveScripted(game, o, script, name, { ask })) return;
   game.priority = null;
+  // "If this artifact would enter, you may discard a land card instead." (Mox Diamond): asked first; the answer comes back here
+  if (permanent && !o.faceDown && scriptFor(game, o)?.landOrGraveyard && !o.landPaid) {
+    if (o.landPaid !== false && askLand(game, o, name)) return;
+    const { obj } = moveObject(game, o, 'graveyard', { by: null, quiet: true });
+    game.emit('resolve', { uid, newUid: obj?.uid ?? null, to: 'graveyard', text: `No land was discarded for ${name}, so it goes to ${game.playerName(o.owner)}'s graveyard.` }, { by: null, manual: false });
+    return;
+  }
   // An Aura spell enters attached to what it targeted; with that gone it goes to the graveyard.
   const aura = permanent && !o.faceDown && !o.bestowFizzled ? scriptFor(game, o)?.aura : null;
   if (aura && o.targets?.length) {
@@ -136,7 +144,8 @@ export function resolveTop(game, uid = top(game)) {
     }
     const { obj } = moveObject(game, o, 'battlefield', { by: null, quiet: true, enter: o.enter || null });
     const onPlayer = !!game.playerById(host); // a Curse: "Enchant player" (triggers-more.js)
-    if (obj) { if (onPlayer) enchantPlayer(game, obj, host); else obj.attachedTo = host; }
+    if (obj && scriptFor(game, o)?.raises) obj.raising = host; // Animate Dead: its own ability brings the card back, then attaches
+    else if (obj) { if (onPlayer) enchantPlayer(game, obj, host); else obj.attachedTo = host; }
     game.emit('resolve', { uid, newUid: obj?.uid ?? null, to: 'battlefield', scripted: true, text: `${name} resolved onto the battlefield, attached to ${onPlayer ? game.playerName(host) : game.cardName(game.objects.get(host))}.` }, { by: null, manual: false });
     return;
   }

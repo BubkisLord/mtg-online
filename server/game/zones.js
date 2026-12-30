@@ -157,6 +157,7 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
     if (to === 'battlefield' && from === 'stack' && old.warped) (game.delayed ||= []).push({ step: 'end', afterTurn: -1, controller: obj.controller, card: obj.card, do: [{ warpOut: obj.uid }], text: `Exile ${game.cardName(obj)} (warp); its owner may cast it on a later turn` });
     if (from === 'hand' && to === 'graveyard') obj.discardedTurn = game.turn?.number; // mayhem
     if (to === 'battlefield' && from === 'stack' && old.x) obj.x = old.x;
+    if (to === 'battlefield' && from === 'stack' && old.sacAtCleanup) obj.sacAtCleanup = true; // Necromancy
     if (to === 'battlefield' && from === 'stack' && old.hasteOnEntry != null && old.hasteOnEntry === game.turn?.number) obj.temp = { ...obj.temp, keywords: [...(obj.temp?.keywords || []), 'haste'] }; // "it gains haste until end of turn" said of a spell (Tyvar Kell's emblem)
     if (to === 'battlefield' && from === 'stack' && old.webSlung) obj.webSlung = old.webSlung; // "if it was cast using web-slinging" // "When ~ enters, create X tokens"
     if (to === 'battlefield' && from === 'stack' && old.colorsSpent) obj.colorsSpent = old.colorsSpent; // Converge
@@ -178,6 +179,7 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
       cloneOnEntry(game, obj, enter, from === 'stack' ? old.x || 0 : 0);
       chooseColorOnEntry(game, obj, enter);
       chooseTypeOnEntry(game, obj, enter);
+      chooseCardTypeOnEntry(game, obj, enter);
       if (/\bLand\b/.test(characteristics(game, obj).type) && allStatics(game).some((s) => s.landsEnterUntapped && s.controller === obj.controller)) obj.tapped = false; // Spelunking
       else if (entersTapped(game, obj, enter) || opponentsEnterTapped(game, obj)) obj.tapped = true;
     }
@@ -411,6 +413,16 @@ function chooseTypeOnEntry(game, o, enter) {
   o.chosenType = type;
   if (s.isChosenType) o.addTypes = [type];
   game.emit('chooseType', { uid: o.uid, type, text: `${game.playerName(o.controller)} chose ${type} for ${game.cardName(o)}.` }, { by: null, manual: false });
+}
+
+// "As this artifact enters, choose artifact, creature, enchantment, instant, or sorcery." (Cloud Key): the one named,
+// else the one most of its controller's cards have
+const KEY_TYPES = ['Artifact', 'Creature', 'Enchantment', 'Instant', 'Sorcery'];
+function chooseCardTypeOnEntry(game, o, enter) {
+  if (!scriptOf(game, o)?.chooseCardType) return;
+  const many = (t) => [...game.objects.values()].filter((x) => x.owner === o.controller && x.uid !== o.uid && new RegExp(`\\b${t}\\b`).test(game.card(x.card)?.type || '')).length;
+  o.chosenCardType = KEY_TYPES.includes(enter?.cardType) ? enter.cardType : [...KEY_TYPES].sort((a, b) => many(b) - many(a))[0];
+  game.emit('chooseType', { uid: o.uid, type: o.chosenCardType, text: `${game.playerName(o.controller)} chose ${o.chosenCardType.toLowerCase()} for ${game.cardName(o)}.` }, { by: null, manual: false });
 }
 
 // One zoneChange event, with the card's identity and uids only for those who could see it

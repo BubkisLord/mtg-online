@@ -24,6 +24,7 @@ import { rand } from './util.js';
 import { bendCount, bendIf } from './effects-bend.js';
 import { preconCount, preconIf } from './effects-precon.js';
 import { widen3If } from './effects-widen3.js';
+import { widen4If } from './effects-widen4.js';
 import { parseCost, manaSources, sourcesFor, solve, applyPayment, poolFor } from './mana.js';
 
 const COMBAT = new Set(['combat', 'attackers', 'blockers', 'firstStrike', 'damage', 'endCombat']);
@@ -35,7 +36,7 @@ export function abilityIf(game, c, ctx) {
   if (c.opponentCastN) return game.players.some((p) => p.id !== me && (game.turn?.spellsCast?.[p.id] || 0) >= c.opponentCastN); // "If an opponent cast three or more spells this turn" (Mindbreak Trap)
   if (c.onBoard) return game.zones.battlefield.filter((u) => matches(game, c.onBoard.filter, game.objects.get(u), { controller: me, source: ctx.source })).length >= c.onBoard.n; // "if there are thirteen or more creatures on the battlefield"
   { const b = bendIf(game, c, ctx); if (b !== undefined) return b; } // effects-bend.js
-  { const b = preconIf(game, c, ctx) ?? widen3If(game, c, ctx); if (b !== undefined) return b; } // effects-precon.js
+  { const b = preconIf(game, c, ctx) ?? widen3If(game, c, ctx) ?? widen4If(game, c, ctx); if (b !== undefined) return b; } // effects-precon.js
   if (c.xIn) { const x = game.objects.get(ctx.stackUid)?.x || 0; return x >= c.xIn[0] && x <= c.xIn[1]; } // "If X is 2", "If X is 4 or more" (Multiple Choice)
   // "As long as this creature is enchanted by exactly two Auras" (Timber Paladin): [least, most]
   if (c.equippedIs) { const h = game.objects.get(game.objects.get(ctx.source)?.attachedTo); return !!h && h.zone === 'battlefield' && new RegExp(`\\b${c.equippedIs}\\b`).test(characteristics(game, h).type); } // Blade of the Bloodchief
@@ -153,6 +154,7 @@ export function tokensMade(game, pid, spec, n) {
   const all = allStatics(game);
   n *= 2 ** all.filter((s) => s.tokensTwiceAll).length;
   if (n >= 2) n *= 2 ** all.filter((s) => s.tokensTwiceMin && s.controller === pid && n >= s.tokensTwiceMin).length;
+  if (/\bCreature\b/.test(spec.types || 'Token Creature')) n *= 3 ** all.filter((s) => s.tripleCreatureTokens && s.controller === pid).length; // Ojer Taq
   if (spec.name === 'Treasure' && n > 0) n += all.filter((s) => s.treasurePlusOne && s.controller === pid).length;
   return n;
 }

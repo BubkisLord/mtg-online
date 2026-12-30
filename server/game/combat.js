@@ -10,6 +10,7 @@
 // blockOrder (when it blocked: the attacker deals damage to its blockers in that order), blocked
 // (stays true once blocked). `permanents` is damage to planeswalkers and battles, taken off their
 // loyalty or defence counters.
+import { inklings } from './effects-widen4.js';
 import { altisaurCap, zombieMills } from './replacements.js';
 import { noteDamage, forgetHurt, noteAttack } from './tally.js';
 import { blockRestriction } from './abilities.js';
@@ -344,7 +345,7 @@ export function autoDamage(game) {
   // "Prevent all combat damage that would be dealt to attacking artifact creatures you control" (Losheel)
   const sheltered = (o) => o.attacking && staticsOf(game, o.controller).some((s) => s.preventCombatToAttacking && matches(game, s.preventCombatToAttacking, o, { controller: o.controller, source: s.source }));
   // "If a creature you control would deal damage to a permanent or player, it deals double that damage instead." (Gratuitous Violence)
-  const twice = (src, n, to) => { n = redPlus(game, src, src.controller, n, to); return n > 0 && characteristics(game, src).creature ? n * 2 ** staticsOf(game, src.controller).filter((s) => s.doubleCreatureDamage || (s.doubleDamageFrom && matches(game, s.doubleDamageFrom, src, { controller: src.controller, source: s.source }))).length : n; }; // doubleDamageFrom: Calamity Bearer's Giants
+  const twice = (src, n, to) => { n = redPlus(game, src, src.controller, n, to, true); return n > 0 && characteristics(game, src).creature ? n * 2 ** staticsOf(game, src.controller).filter((s) => s.doubleCreatureDamage || (s.doubleDamageFrom && matches(game, s.doubleDamageFrom, src, { controller: src.controller, source: s.source }))).length : n; }; // doubleDamageFrom: Calamity Bearer's Giants
   // "Prevent the next 3 damage that would be dealt to …" (effects.js shields): read here, used up when the damage is dealt
   const left = new Map();
   const shield = (key, n) => {
@@ -374,6 +375,7 @@ export function autoDamage(game) {
     n = twice(src, n, pid);
     // "Until your next turn, if that creature would deal combat damage to one of your opponents, it deals triple that damage to that player instead." (Jeska, Thrice Reborn)
     if (n > 0) n *= 3 ** (src.untilTurn || []).filter((e) => e.tripleToOpponents && e.pid !== pid).length;
+    if (n > 0 && !muted(src) && game.turn?.inkshield?.[pid]) { (out.inkshield ||= {})[pid] = (out.inkshield[pid] || 0) + n; return; } // Inkshield: prevented, and a token for each
     if (n <= 0 || muted(src) || playerShielded(game, pid, n)) return;
     n = shield(pid, n);
     if (n <= 0) return;
@@ -550,6 +552,7 @@ function applyDamage(game, p, next, { mode, first }) {
     for (const [uid, n] of c.hurt || []) record(game, { type: 'dealtDamage', uid, n, combat: true });
     delete c.hurt;
     for (const [pid, n] of Object.entries(next.lifelink)) { const t = game.playerById(pid); if (t && !t.lost) t.life += lifeGained(game, pid, n); }
+    inklings(game, next.inkshield);
     // toxic N: combat damage to a player also gives them N poison counters ({ toxic: n } in the creature's script)
     for (const d of next.bySource || []) { const x = game.objects.get(d.uid), tox = x ? toxicOf(game, x) : 0, t = game.playerById(d.player); if (tox > 0 && t && !t.lost) t.poison = (t.poison || 0) + tox; }
     // infect: the damage to players was poison counters

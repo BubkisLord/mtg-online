@@ -22,12 +22,12 @@ export const lifeGained = (game, pid, n) => { if (!(n > 0)) return n; if (game.p
 // to that permanent or player instead." (Jaya, Venerated Firemage: { redSourcePlus: 1 }); `pid` controls the source
 // "If another source you control would deal damage to an opponent or a permanent an opponent controls, it deals that much damage
 // plus 1 instead." (Thor, Asgard's Avenger: { sourcePlus: 1 }); `to`: the player or permanent dealt the damage
-export const redPlus = (game, src, pid, n, to = null) => {
+export const redPlus = (game, src, pid, n, to = null, combat = false) => {
   if (!(n > 0) || !src || pid == null) return n;
   const hit = game.playerById(to) ? to : (typeof to === 'string' ? game.objects.get(to) : to)?.controller;
   if (hit != null && hit !== pid) n += staticsOf(game, pid).reduce((k, s) => k + (s.sourcePlus && s.source !== src.uid ? s.sourcePlus : 0), 0);
   const st = staticsOf(game, pid).filter((s) => s.redSourcePlus && s.source !== src.uid);
-  const times = (k) => damageTimes(staticsOf(game, pid), k, hit != null && hit !== pid); // Twinflame Tyrant, Fiery Emancipation
+  const times = (k) => damageTimes(staticsOf(game, pid), k, hit != null && hit !== pid, combat); // Twinflame Tyrant, Fiery Emancipation
   if (!st.length) return times(n);
   const colors = src.zone === 'battlefield' || src.zone === 'stack' ? characteristics(game, src).colors : game.card(src.card)?.colors;
   return times((colors || []).includes('R') ? n + st.reduce((k, s) => k + s.redSourcePlus, 0) : n);

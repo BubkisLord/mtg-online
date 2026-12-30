@@ -111,6 +111,16 @@ function castInfo(game, me) {
       if (f.alts?.some((x) => x.alt === 'bestow')) f.bestow = castTargetsFor(game, { ...o, bestowed: true }, f.face, me); // what it could enchant
       const modes = modesFor(game, o, f.face, me);
       if (modes) { const [least, most] = modeCount(game, scriptFor(game, o, f.face), me); f.modes = modes; f.choose = most; f.chooseMin = least; const sc = scriptFor(game, o, f.face); if (sc?.repeatModes) f.repeatModes = true; if (sc?.kickedChooseAny) f.kickedChooseAny = sc.modes.length; }
+      const p0 = game.playerById(me), base = f.free ? '' : castFaces(game.card(o.card))[f.face]?.cost || '';
+      if (modes?.some((m) => m.cost)) { // spree and tiered: only the modes that can be paid for
+        for (const m of modes) if (m.ok && !paymentFor(game, p0, o, { face: f.face, cost: `${base}${m.cost || ''}` }).payment) { m.ok = false; m.why = `not enough mana (+${m.cost})`; }
+        if (!modes.some((m) => m.ok)) f.ok = false;
+      }
+      const lom = scriptFor(game, o, f.face)?.additional?.lifeOrMana;
+      if (lom) { // "pay 5 life or pay {2}"
+        f.lifeOrMana = { ...lom, manaOk: !!paymentFor(game, p0, o, { face: f.face, cost: `${base}${lom.mana}` }).payment, lifeOk: p0.life >= lom.life };
+        if (!f.lifeOrMana.manaOk && !f.lifeOrMana.lifeOk) f.ok = false;
+      }
       // the targets that make it cost more than I can pay ("spells that target this creature cost {2} more"), and those that don't earn
       // the discount I need ("costs {2} less to cast if it targets a green permanent", Out of the Way): the bot leaves them alone
       const lessFor = scriptFor(game, o, f.face)?.costLessTarget && !(t?.max > 1); // of two targets, either may earn it

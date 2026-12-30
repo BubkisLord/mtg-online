@@ -274,6 +274,10 @@ function decide0(game, pid, rng = Math.random) {
   if (ch?.mine) {
     if (ch.kind === 'commander') return { type: 'choose', id: ch.id, values: ['command'] };
     if (ch.sameOwner) { const from = oneYardOf(st, pid, ch.options); return { type: 'choose', id: ch.id, values: ((ch.min ?? 1) === 0 && st.objects[from[0]?.value]?.owner === pid ? [] : from.slice(0, ch.max ?? 1)).map((o) => o.value) }; }
+    if (ch.kind === 'widen4') { // a gift: to the weakest opponent; a card to exile or discard: the least useful
+      const cost = (v) => (ch.gift ? threat(st, pid, st.players.find((p) => p.id === v), mem) : st.objects[v] ? worth(st, st.objects[v]) : 0);
+      return { type: 'choose', id: ch.id, values: [best(ch.options, (o) => -cost(o.value)).value] };
+    }
     const ownerOf = (v) => st.objects[v]?.controller ?? (st.players.some((p) => p.id === v) ? v : null);
     const mineFirst = (ch.min ?? 1) === 0 || ch.kind === 'legend';
     const rank = (v) => (st.objects[v] ? (st.objects[v].controller === pid ? worth(st, st.objects[v]) : aim(st.objects[v])) : st.players.some((p) => p.id === v && v !== pid) ? threat(st, pid, st.players.find((p) => p.id === v), mem) : 0);
@@ -614,7 +618,7 @@ export function trickOf(st, o) {
 }
 // The tricks it could cast (cheapest first), whatever they may target. now: only those castable at this moment.
 const tricksIn = (st, pid, now = false) => (st.zones.byPlayer[pid]?.hand || []).map((u) => st.objects[u]).filter(Boolean)
-  .map((o) => ({ o, give: trickOf(st, o), f: st.mana?.castable?.[o.uid]?.find((f) => f.ok && (!now || f.now) && f.normal !== false && !f.modes && payable(f)) }))
+  .map((o) => ({ o, give: trickOf(st, o), f: st.mana?.castable?.[o.uid]?.find((f) => f.ok && (!now || f.now) && f.normal !== false && !f.modes && !(f.targets?.min > 1) && payable(f)) })) // (Clear Shot also needs one of theirs: spellPlay)
   .filter((x) => x.give && x.f).sort((x, y) => mv(st, x.o) - mv(st, y.o));
 
 // What a fight is worth to the owner of `me` against `foes`: the creatures it kills less itself if it dies.

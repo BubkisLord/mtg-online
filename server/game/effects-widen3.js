@@ -30,13 +30,14 @@ export function noteCast(game, pid, sp) {
 export function veiled(game, t, ctrl, src) {
   const id = typeof t === 'string' ? t : t.uid, pid = typeof t === 'string' ? t : t.controller;
   if (ctrl == null || pid === ctrl || !src || !game.turn?.veils?.length) return false;
+  if (game.turn.veils.some((v) => v.any && v.on.includes(id))) return true; // "You … gain hexproof until end of turn" (Dawn's Truce)
   const colors = ['stack', 'battlefield'].includes(src.zone) && !src.ability ? characteristics(game, src).colors : src.ability?.colors || game.card(src.card)?.colors;
   return game.turn.veils.some((v) => v.on.includes(id) && (colors || []).some((c) => v.colors.includes(c)));
 }
 // Why a card outside the hand can't be cast (Drannith Magistrate), or null
 export const handOnly = (game, pid, zone) => (zone !== 'hand' && allStatics(game).some((s) => s.opponentsCastFromHandOnly && s.controller !== pid) ? "only from your hand while an opponent's Drannith Magistrate is there" : null);
 // "If a source you control would deal damage …, it deals double/triple that damage instead": { timesDamage: { n, foes } }
-export const damageTimes = (statics, n, foe) => statics.reduce((k, s) => (s.timesDamage && (!s.timesDamage.foes || foe) ? k * s.timesDamage.n : k), n);
+export const damageTimes = (statics, n, foe, combat = false) => statics.reduce((k, s) => (s.timesDamage && (!s.timesDamage.foes || foe) && !(combat && s.timesDamage.noncombat) ? k * s.timesDamage.n : k), n);
 // "If an opponent would lose life during your turn, they lose twice that much life instead." (Bloodletter of Aclazotz)
 export const lossTimes = (game, pid) => (game.turn && game.turn.active !== pid ? 2 ** allStatics(game).filter((s) => s.opponentsLoseTwice && s.controller === game.turn.active).length : 1);
 

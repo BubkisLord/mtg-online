@@ -24,6 +24,7 @@ import { matches, countOf, handCardFits, withAmounts, manaValueOf } from './targ
 import { triggersAgainFor } from './effects-widen2.js';
 import { staticsOf } from './statics.js';
 import { noteCast, lossTimes } from './effects-widen3.js';
+import { widen4Chosen } from './effects-widen4.js';
 import { putCounters } from './counters.js';
 import { KEYWORDS } from '../cards/keywords.js';
 import { moreTriggers, checkMore, trackTapped } from './triggers-more.js';
@@ -227,6 +228,7 @@ function track(game) {
   if (game.phase !== 'playing') return;
   for (const p of game.players) {
     if (p.timeOut?.life != null) p.life = p.timeOut.life; // Teferi's Protection: "your life total can't change"
+    if (p.lifeLock?.turn === game.turn?.number) p.life = p.lifeLock.life; // Flare of Fortitude: until end of turn
     if (p.lastLife != null && p.life < p.lastLife) p.life -= (p.lastLife - p.life) * (lossTimes(game, p.id) - 1); // Bloodletter of Aclazotz
     noteLife(game, p, p.lastLife != null ? Math.max(0, p.life - p.lastLife) : 0);
     if (p.lastLife != null && p.life < p.lastLife) { p.lostLifeThisTurn = true; p.lifeLostThisTurn = (p.lifeLostThisTurn || 0) + (p.lastLife - p.life); record(game, { type: 'lifeLoss', pid: p.id, n: p.lastLife - p.life }); } // how much: Lolth, Spider Queen's emblem
@@ -338,7 +340,7 @@ function collectNow(game, ev, memo) {
     if (ev.from === 'battlefield' && ev.to !== 'battlefield') {
       for (const t of ev.token ? ev.tokenScript?.triggers || [] : triggersOfCard(game, ev.card, ev.face)) if (t.on === 'leaves' && own(t)) add(ev.oldUid, ev.card, ev.controller, t, { ...ev, subject: ev.oldUid });
       // "Whenever a creature token (you control) leaves the battlefield" (Twilight Drover, Zurgo Stormrender): read from how it was
-      if (ev.snap) watchers('leaves', ev.snap);
+      if (ev.snap) watchers('leaves', ev.snap, ev.attached);
       if (ev.snap && ev.to === 'exile') watchers('exiledFromBattlefield', ev.snap); // "Whenever a creature is exiled from the battlefield" (Soulherder)
     }
     // revolt ("if a permanent left the battlefield under your control this turn"); "if a Food entered the battlefield under your control this turn"
@@ -1035,6 +1037,8 @@ export function choose(game, p, a, { resolveTop, cascade, cast }) {
     mayRevealed(game, p, c, values);
   } else if (c.kind === 'auraHost') {
     chooseAuraHost(game, p, c, values);
+  } else if (c.kind === 'widen4') { // a gift's opponent, Mox Diamond's land, Gemstone Caverns
+    widen4Chosen(game, p, c, values, resolveTop);
   } else if (c.kind === 'demonstrate') {
     demonstrated(game, p, c, values);
   } else if (c.kind === 'copyTargets') {
@@ -1337,11 +1341,12 @@ export function activate(game, p, a) {
     fodder = a.sacrifice != null ? game.objects.get([].concat(a.sacrifice)[0]) : null;
     if (!fodder || !matches(game, ab.def.sacrificeCost, fodder, { controller: p.id, source: o.uid })) throw new GameError(`Choose what to sacrifice for ${name}'s ability`);
   }
-  // "Discard a card" (a Blood token): the card named, from your hand
-  let discard = null;
+  // "Discard a card" (a Blood token): the card named, from your hand; "Discard two cards" (Solphim): discardN of them
+  let discard = null, discardMore = [];
   if (ab.def.discardCost) {
-    discard = a.discard != null ? game.objects.get(a.discard) : null;
-    if (!discard || discard.zone !== 'hand' || discard.owner !== p.id || discard.uid === o.uid) throw new GameError(`Choose a card to discard for ${name}'s ability`);
+    const n = ab.def.discardN || 1, ds = [...new Set([].concat(a.discard ?? []))].map((u) => game.objects.get(u));
+    if (ds.length !== n || ds.some((d) => !d || d.zone !== 'hand' || d.owner !== p.id || d.uid === o.uid)) throw new GameError(`Choose ${n > 1 ? `${n} cards` : 'a card'} to discard for ${name}'s ability`);
+    [discard, ...discardMore] = ds;
   }
   // "Tap two untapped artifacts you control": the ones named (a.tapFor), else the first that fit, tokens first
   let tapFor = null;
@@ -1453,13 +1458,14 @@ export function activate(game, p, a) {
   // "Return an artifact you control to its owner's hand" as a cost (Master Transmuter): { sacrificeCost: filter, bounceCost: true }
   // "Remove a quest counter from a permanent you control" (Duchess): { sacrificeCost: 'permanent.you.has-quest', counterFrom: 'quest' }
   if (ab.def.counterFrom) for (const f of [].concat(fodder || [])) { f.counters[ab.def.counterFrom] -= 1; if (!(f.counters[ab.def.counterFrom] > 0)) delete f.counters[ab.def.counterFrom]; }
-  else for (const f of [].concat(fodder || [])) moveObject(game, f, ab.def.bounceCost ? 'hand' : 'graveyard', { by: p.id, quiet: true, ...(!ab.def.bounceCost && { sacrifice: true }) });
+  else for (const f of [].concat(fodder || [])) moveObject(game, f, ab.def.exileCost ? 'exile' : ab.def.bounceCost ? 'hand' : 'graveyard', { by: p.id, quiet: true, ...(!ab.def.bounceCost && !ab.def.exileCost && { sacrifice: true }) }); // exileCost: "Exile a creature you control" (The Soul Stone)
   for (const u of xFodder) moveObject(game, game.objects.get(u), 'graveyard', { by: p.id, quiet: true, sacrifice: true });
-  const discardName = discard && game.cardName(discard);
-  if (discard) { moveObject(game, discard, 'graveyard', { by: p.id, quiet: true }); record(game, { type: 'discard', pid: p.id, card: discard.card }); record(game, { type: 'discards', pid: p.id, n: 1 }); }
+  const discardName = discard && [discard, ...discardMore].map((d) => game.cardName(d)).join(', ');
+  for (const d of discard ? [discard, ...discardMore] : []) { moveObject(game, d, 'graveyard', { by: p.id, quiet: true }); record(game, { type: 'discard', pid: p.id, card: d.card }); }
+  if (discard) record(game, { type: 'discards', pid: p.id, n: 1 + discardMore.length });
   if (c.discard) { moveObject(game, o, 'graveyard', { by: p.id, quiet: true }); record(game, { type: 'discard', pid: p.id, card }); record(game, { type: 'discards', pid: p.id, n: 1 }); }
   if (c.exile && (o.zone === 'graveyard' || o.zone === 'hand' || o.zone === 'battlefield')) moveObject(game, o, 'exile', { by: p.id, quiet: true }); // "Exile ~" as a cost (Hanged Executioner) or from the graveyard (encore)
-  game.emit('activate', { uid: o.uid, pid: p.id, text: `${p.name} ${c.discard ? `discarded ${name}` : c.exile ? `exiled ${name} from their ${ab.def.from === 'hand' ? 'hand' : 'graveyard'}` : `activated ${name}'s ability`}${c.sacrifice ? ' (sacrificing it)' : ''}${fodder ? ` (${ab.def.counterFrom ? `a ${ab.def.counterFrom} counter from` : ab.def.bounceCost ? 'returning' : 'sacrificing'} ${fodderName}${ab.def.bounceCost ? ' to hand' : ''})` : ''}${discard ? ` (discarding ${discardName})` : ''}${crew ? ` (tapping ${crew.map((x) => game.cardName(x)).join(', ')})` : ''}${tapFor ? ` (tapping ${tapFor.map((x) => game.cardName(x)).join(', ')})` : ''}${ab.def.text ? `: ${ab.def.text}` : ''}${ab.def.manual ? ' (not automated: carry it out by hand when it resolves)' : ''}.` }, { by: p.id });
+  game.emit('activate', { uid: o.uid, pid: p.id, text: `${p.name} ${c.discard ? `discarded ${name}` : c.exile ? `exiled ${name} from their ${ab.def.from === 'hand' ? 'hand' : 'graveyard'}` : `activated ${name}'s ability`}${c.sacrifice ? ' (sacrificing it)' : ''}${fodder ? ` (${ab.def.counterFrom ? `a ${ab.def.counterFrom} counter from` : ab.def.bounceCost ? 'returning' : ab.def.exileCost ? 'exiling' : 'sacrificing'} ${fodderName}${ab.def.bounceCost ? ' to hand' : ''})` : ''}${discard ? ` (discarding ${discardName})` : ''}${crew ? ` (tapping ${crew.map((x) => game.cardName(x)).join(', ')})` : ''}${tapFor ? ` (tapping ${tapFor.map((x) => game.cardName(x)).join(', ')})` : ''}${ab.def.text ? `: ${ab.def.text}` : ''}${ab.def.manual ? ' (not automated: carry it out by hand when it resolves)' : ''}.` }, { by: p.id });
   const st = putAbility(game, { source: o.uid, card, controller: p.id, def: ab.def, kind: 'activated', targets, name });
   if (cost.x) st.x = x;
   if (ab.def.sacrificeXCost) st.x = xFodder.length;
@@ -1504,11 +1510,11 @@ export function abilitiesFor(game, pid) {
       const hand = ab.def.discardCost ? (game.zones.byPlayer[pid]?.hand || []).filter((u) => u !== o.uid) : null;
       const tapWith = ab.def.tapCost ? game.zones.battlefield.filter((u) => !(parseAbilityCost(ab.def.cost).tap && u === o.uid) && matches(game, ab.def.tapCost.filter, game.objects.get(u), { controller: pid, source: o.uid })) : null;
       const crew = ab.def.crew || ab.def.station ? game.zones.battlefield.map((u) => game.objects.get(u)).filter((x) => crewable(game, x, pid, o)) : null;
-      const why2 = why || (sacrifice && sacrifice.length < (ab.def.sacrificeN || 1) ? (ab.def.counterFrom ? `no ${ab.def.counterFrom} counter to remove` : ab.def.bounceCost ? 'nothing to return' : 'nothing to sacrifice') : null) || (hand && !hand.length ? 'no card to discard' : null) || (ab.def.discardMvTarget && !sameMvPair(game, pid) ? 'no spell with the mana value of a card in your hand' : null) || (crew && crewPower(game, crew) < (ab.def.crew || 0) ? `not enough power to crew ${ab.def.crew}` : null) || (ab.def.station && !crew.length ? 'no other untapped creature to tap' : null) || (ab.def.tapCost && tapCandidates(game, pid, o, ab.def).length < ab.def.tapCost.n ? `not enough untapped ${ab.def.tapCost.filter.split('.')[0]}s to tap` : null);
+      const why2 = why || (sacrifice && sacrifice.length < (ab.def.sacrificeN || 1) ? (ab.def.counterFrom ? `no ${ab.def.counterFrom} counter to remove` : ab.def.bounceCost ? 'nothing to return' : ab.def.exileCost ? 'no creature to exile' : 'nothing to sacrifice') : null) || (hand && hand.length < (ab.def.discardN || 1) ? (ab.def.discardN > 1 ? 'too few cards to discard' : 'no card to discard') : null) || (ab.def.discardMvTarget && !sameMvPair(game, pid) ? 'no spell with the mana value of a card in your hand' : null) || (crew && crewPower(game, crew) < (ab.def.crew || 0) ? `not enough power to crew ${ab.def.crew}` : null) || (ab.def.station && !crew.length ? 'no other untapped creature to tap' : null) || (ab.def.tapCost && tapCandidates(game, pid, o, ab.def).length < ab.def.tapCost.n ? `not enough untapped ${ab.def.tapCost.filter.split('.')[0]}s to tap` : null);
       if (ab.def.loyaltyX) maxX = o.counters?.loyalty || 0;
       const yardXCost = ab.def.exileGraveCost?.n === 'X';
       if (yardXCost) maxX = graveCostCards(game, pid, ab.def, o).length;
-      return { index: ab.index, text: ab.text, cost: ab.def.cost, ...(((cost.x && !ab.def.xIsTargetMv) || ab.def.loyaltyX || xFodder || yardXCost) && { hasX: true, maxX }), ...(benders?.length && { waterbend: benders }), ...(ab.def.loyalty != null && { loyalty: ab.def.loyaltyX ? '−X' : ab.def.loyalty }), ...(ab.def.manual && { manual: true }), ok: !why2 && !!pay && (!targets || canTarget(game, src, ab.def, pid)), why: why2, targets, upTo: ab.def.upTo ?? null, ...(targets && { aim: { min: targetCount(ab.def)[0], max: Math.min(99, targetCount(ab.def)[1]), ...(xTargets(ab.def) && { x: ab.def.count === 'X' ? 'exactly' : 'upTo' }), ...(ab.def.sameOwner && { sameOwner: true }) } }), ...(ab.def.lifeCost != null && { life: lifeCostOf(game, p, ab.def) }), ...(ab.def.removeCounters && { removeCounters: ab.def.removeCounters }), ...(ab.def.from && { from: ab.def.from }), ...(ab.def.speed && { speed: ab.def.speed }), ...(sacrifice && { sacrifice, ...(ab.def.sacrificeN > 1 && { sacrificeN: ab.def.sacrificeN }), ...(ab.def.bounceCost && { bounce: true }), ...(ab.def.counterFrom && { counterFrom: ab.def.counterFrom }) }), ...(ab.def.discardMvTarget && { sameMv: true }), ...(hand && { discard: hand }), ...(tapWith && { tapWith: { n: ab.def.tapCost.n, options: tapWith } }),
+      return { index: ab.index, text: ab.text, cost: ab.def.cost, ...(((cost.x && !ab.def.xIsTargetMv) || ab.def.loyaltyX || xFodder || yardXCost) && { hasX: true, maxX }), ...(benders?.length && { waterbend: benders }), ...(ab.def.loyalty != null && { loyalty: ab.def.loyaltyX ? '−X' : ab.def.loyalty }), ...(ab.def.manual && { manual: true }), ok: !why2 && !!pay && (!targets || canTarget(game, src, ab.def, pid)), why: why2, targets, upTo: ab.def.upTo ?? null, ...(targets && { aim: { min: targetCount(ab.def)[0], max: Math.min(99, targetCount(ab.def)[1]), ...(xTargets(ab.def) && { x: ab.def.count === 'X' ? 'exactly' : 'upTo' }), ...(ab.def.sameOwner && { sameOwner: true }) } }), ...(ab.def.lifeCost != null && { life: lifeCostOf(game, p, ab.def) }), ...(ab.def.removeCounters && { removeCounters: ab.def.removeCounters }), ...(ab.def.from && { from: ab.def.from }), ...(ab.def.speed && { speed: ab.def.speed }), ...(sacrifice && { sacrifice, ...(ab.def.sacrificeN > 1 && { sacrificeN: ab.def.sacrificeN }), ...(ab.def.bounceCost && { bounce: true }), ...(ab.def.exileCost && { exile: true }), ...(ab.def.counterFrom && { counterFrom: ab.def.counterFrom }) }), ...(ab.def.discardMvTarget && { sameMv: true }), ...(hand && { discard: hand, ...(ab.def.discardN > 1 && { discardN: ab.def.discardN }) }), ...(tapWith && { tapWith: { n: ab.def.tapCost.n, options: tapWith } }),
         ...(crew && { crew: { n: ab.def.crew || 0, ...(ab.def.station && { one: true }), creatures: crew.map((x) => ({ uid: x.uid, power: Math.max(0, (characteristics(game, x).power || 0) + crewBonusOf(game, x)) })) } }) };
     });
   }

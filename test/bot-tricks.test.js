@@ -9,8 +9,8 @@ import { buildIndex } from '../server/scryfall/index.js';
 import { CardDB } from '../server/scryfall/cards.js';
 import { decide } from '../server/game/bot.js';
 
-const db = dbWith([['Breather Test', '{1}{R}', 'Creature — Dragon', '{R}: This creature gets +1/+0 until end of turn.', '2/2'], ['Ogre Test', '{2}{R}', 'Creature — Ogre', '', '4/4']]);
-const T = table({ 'Grizzly Bears': 8, 'Hill Giant': 6, 'Giant Growth': 6, 'Brineborn Cutthroat': 6, 'Restoration Angel': 4, 'Breather Test': 2, 'Ogre Test': 2, Mountain: 4, Forest: 9, Island: 11, Plains: 4 }, db);
+const db = dbWith([['Breather Test', '{1}{R}', 'Creature — Dragon', '{R}: This creature gets +1/+0 until end of turn.', '2/2'], ['Clear Shot', '{2}{G}', 'Instant', 'Target creature you control gets +1/+1 until end of turn. It deals damage equal to its power to target creature you don\'t control.'], ['Ogre Test', '{2}{R}', 'Creature — Ogre', '', '4/4']]);
+const T = table({ 'Grizzly Bears': 8, 'Hill Giant': 6, 'Giant Growth': 6, 'Brineborn Cutthroat': 6, 'Restoration Angel': 4, 'Breather Test': 2, 'Ogre Test': 2, 'Clear Shot': 2, Mountain: 4, Forest: 9, Island: 11, Plains: 4 }, db);
 const roll = () => 0.5;
 const game = (level = 'medium') => {
   const { g, a, b } = T.playing(2);
@@ -116,4 +116,16 @@ test('a flash creature it can’t afford isn’t cast as its cheaper sorcery hal
     if (casts) assert.deepEqual([act.type, act.uid, act.face || 0], ['cast', dragon, 0]); else assert.notEqual(act?.uid, dragon);
     if (act) g.act(b.id, act); // and the table takes it
   }
+});
+
+test('a pump that also needs one of theirs (Clear Shot) is never sent with one target', () => {
+  const { g, a, b } = game();
+  T.lands(g, a.id, 'Forest'); T.lands(g, a.id, 'Forest'); T.lands(g, a.id, 'Forest');
+  const bear = T.put(g, a.id, 'Grizzly Bears'), foe = T.put(g, b.id, 'Hill Giant');
+  const shot = hold(g, a.id, 'Clear Shot');
+  blockersFor(g, a, b, bear);
+  g.act(b.id, { type: 'block', uid: foe, attacker: bear });
+  g.act(b.id, { type: 'declareBlockers' });
+  const it = decide(g, a.id, roll);
+  assert.ok(it?.uid !== shot || it.targets.length === 2, JSON.stringify(it));
 });

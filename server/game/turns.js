@@ -18,6 +18,7 @@ import { KEYWORD_LINE, MANA_LINE } from '../cards/drafter.js';
 import { allStatics, hasKeyword, readOnce, scriptOf } from './layers.js';
 import { ventureNow, takeInitiativeNow } from './dungeons.js';
 import { untapAttackers } from './effects-precon.js';
+import { askCaverns } from './effects-widen4.js';
 
 const STEP_NAMES = { untap: 'untap', upkeep: 'upkeep', draw: 'draw step', main1: 'first main phase', beginCombat: 'beginning of combat', attackers: 'declare attackers', blockers: 'declare blockers', damage: 'combat damage', endCombat: 'end of combat', main2: 'second main phase', end: 'end step', cleanup: 'cleanup' };
 export const stepName = (s) => STEP_NAMES[s] || s;
@@ -121,6 +122,8 @@ export function beginPlay(game) {
     moveObject(game, o, 'battlefield', { by: p.id, quiet: true });
     game.emit('note', { text: `${p.name} begins the game with ${game.card(o.card).name} on the battlefield.` }, { by: null, manual: false });
   }
+  // Gemstone Caverns: "If this card is in your opening hand and you're not the starting player, …"
+  for (const p of game.players) if (!p.lost && p.id !== game.firstPlayer) { const o = zoneList(game, 'hand', p.id).map((u) => game.objects.get(u)).find((x) => game.card(x?.card)?.name === 'Gemstone Caverns'); if (o) askCaverns(game, p, o); }
   if (game.mode.firstPlayerDraws) drawCards(game, game.firstPlayer, 1, { by: game.firstPlayer });
   // a restarted game (Karn Liberated, restart.js): the cards left in exile enter under Karn's controller's control
   if (game.restartKeep) { const { pid, uids } = game.restartKeep; delete game.restartKeep; for (const u of uids) { const o = game.objects.get(u); if (o?.zone === 'exile') moveObject(game, o, 'battlefield', { by: null, quiet: true, controller: pid }); } }
@@ -175,7 +178,13 @@ function enterStep(game, step) {
     drawCards(game, turn.active, 1, { by: turn.active });
   }
   if (step === 'endCombat') endCombat(game);
-  if (step === 'cleanup') clearEndOfTurn(game);
+  if (step === 'cleanup') {
+    clearEndOfTurn(game);
+    for (const o of game.zones.battlefield.map((u) => game.objects.get(u)).filter((x) => x.sacAtCleanup)) { // Necromancy cast when a sorcery couldn't be
+      moveObject(game, o, 'graveyard', { by: o.controller, quiet: true, sacrifice: true });
+      game.emit('sacrifice', { uid: o.uid, text: `${game.playerName(o.controller)} sacrificed ${game.cardName(o)}.` }, { by: null, manual: false });
+    }
+  }
 }
 
 // Werewolves. Day and night (rule 726): it becomes day when a daybound permanent appears; as a turn begins,
@@ -241,7 +250,7 @@ function beginTurn(game, pid) {
   turn.permanentsDied = 0; turn.exileCast = {}; turn.investigated = {};
   turn.preventCombat = false; turn.preventCombatExcept = null; turn.attackedPlayers = {}; turn.nonlandDiscarded = {}; turn.stripHexShroud = [];
   dayNight(game, lastActive, turn.spellsCast || {});
-  turn.extraPhases = []; turn.veils = []; turn.safeSpells = []; turn.colorsCast = {}; turn.highTide = 0; turn.queue = []; turn.resumeTo = null; turn.combats = 0; turn.spellsCast = {}; turn.instSorcCast = {}; turn.damagedBy = {}; turn.attackedWith = 0; turn.dmgBy = {}; turn.combatDmgBy = []; turn.tokenDouble = {}; turn.creaturesUncounterable = {}; turn.noncreatureCast = {}; turn.creatureCast = {}; turn.stripHexInd = [];
+  turn.extraPhases = []; turn.veils = []; turn.inkshield = {}; turn.safeSpells = []; turn.colorsCast = {}; turn.highTide = 0; turn.queue = []; turn.resumeTo = null; turn.combats = 0; turn.spellsCast = {}; turn.instSorcCast = {}; turn.damagedBy = {}; turn.attackedWith = 0; turn.dmgBy = {}; turn.combatDmgBy = []; turn.tokenDouble = {}; turn.creaturesUncounterable = {}; turn.noncreatureCast = {}; turn.creatureCast = {}; turn.stripHexInd = [];
   emptyPools(game);
   // goad lasts until the goading player's next turn: this is it
   for (const u of game.zones.battlefield) { const o = game.objects.get(u); if (o?.goadedBy?.includes(pid)) { o.goadedBy = o.goadedBy.filter((x) => x !== pid); if (!o.goadedBy.length) delete o.goadedBy; } }

@@ -67,4 +67,10 @@ export function scryCard([name, cost, type, text, pt = null, keywords = []], i =
     ...(pt && (/\bPlaneswalker\b/.test(type) ? { loyalty: pt } : /\bBattle\b/.test(type) ? { defense: pt } : { power: pt.split('/')[0], toughness: pt.split('/')[1] })),
   };
 }
-export const dbWith = (extra) => new CardDB(buildIndex([...oracleFixture(), ...extra.map(scryCard)]));
+export const dbWith = (extra) => new CardDB(buildIndex([...oracleFixture(), ...extra.map((x, i) => (Array.isArray(x) ? scryCard(x, i) : x))])); // or a whole Scryfall object (twoFaced)
+// A two-faced card, each face a row like those above.
+export function twoFaced(layout, a, b, i = 900) {
+  const { oracle_text, mana_cost, colors, power, toughness, ...c } = scryCard([`${a[0]} // ${b[0]}`, a[1], `${a[2]} // ${b[2]}`, '', null, a[5] || []], i);
+  const face = ([name, cost, type, text, pt]) => ({ object: 'card_face', name, mana_cost: cost, type_line: type, oracle_text: text, colors: [...new Set(cost.match(/[WUBRG]/g) || [])], ...(pt && { power: pt.split('/')[0], toughness: pt.split('/')[1] }) });
+  return { ...c, layout, card_faces: [face(a), face(b)] };
+}

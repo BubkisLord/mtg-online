@@ -5,7 +5,7 @@
 // Who can be targeted also depends on keywords: shroud (nobody) and hexproof (not by an opponent).
 import { veiled } from './effects-widen3.js';
 import { GameError } from './errors.js';
-import { matches } from './targets-filter.js';
+import { matches, manaValueOf } from './targets-filter.js';
 import { hasKeyword, allStatics, characteristics } from './layers.js';
 import { protectedFrom } from './protection.js';
 
@@ -56,6 +56,7 @@ export function legalTargets(game, src, part, controller = src.controller) {
   if (!filter) return [];
   // alternatives of different kinds ("other target creatures from the battlefield and/or creature cards from graveyards", Angel of
   // Serenity): each looked for where it lives
+  if (part.xMv && src.x != null) return legalTargets(game, src, { ...part, xMv: undefined }, controller).filter((u) => manaValueOf(game, game.objects.get(u)) <= src.x); // "with … mana value X or less" (Agadeem's Awakening)
   { const alts = String(filter).split(' or '); if (alts.length > 1 && new Set(alts.map((x) => { const k = x.split('.')[0]; return k === 'card' || k === 'spell' ? k : 'field'; })).size > 1) return [...new Set(alts.flatMap((x) => legalTargets(game, src, { ...part, target: x, kickedTarget: undefined }, controller)))]; }
   const ctx = { source: src.sourceUid || src.ability?.source || src.uid, controller, event: src.event || src.ability?.event };
   const kind = String(filter).split('.')[0];
@@ -171,6 +172,7 @@ export function pickTargets(game, src, part, wanted, { name = 'It', controller =
   // "up to two target cards from a single graveyard" (Kaya, Orzhov Usurper)
   if (!oneEach(game, part, wanted)) throw new GameError(`${name}: choose at most one for each opponent`);
   if (!oneYard(game, part, wanted)) throw new GameError(`${name}'s targets must all come from one graveyard`);
+  if (part.differentMv && new Set(wanted.map((u) => manaValueOf(game, game.objects.get(u)))).size !== wanted.length) throw new GameError(`${name}: each target needs a different mana value`);
   // "target artifact, target creature, target enchantment, and target land" (Decimate): one target for each type
   if (part.typeSlots && !fillsSlots(game, wanted, part.typeSlots)) throw new GameError(`${name} needs one target for each of: ${part.typeSlots.join(', ').toLowerCase()}`);
   return [...wanted];

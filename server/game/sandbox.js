@@ -1,6 +1,7 @@
 // The sandbox tools: every manual action a player can take at the table (docs/table-spec.md).
 // Trust is high (three friends), so anyone may handle anything in view; the server only enforces
 // what keeps hidden information hidden and the turn order honest. Every action is logged.
+import { startGift } from './effects-widen4.js';
 import { handOnly } from './effects-widen3.js';
 import { scriptByName } from '../cards/registry.js';
 import { notePlay } from './tally.js';
@@ -172,7 +173,7 @@ export const SANDBOX = {
     if (late && !a.anyway) throw new GameError(`Lands are played ${late}`);
     // Only casting (command zone -> stack) counts for commander tax; putting it straight onto the battlefield is not a cast.
     const fromCommand = o.zone === 'command' && o.isCommander && to === 'stack';
-    const enter = to === 'battlefield' ? { payLife: a.payLife === true, color: typeof a.color === 'string' ? a.color.slice(0, 1) : null, type: typeof a.chooseType === 'string' ? a.chooseType : null, copy: typeof a.copy === 'string' ? a.copy.slice(0, 40) : null, protector: typeof a.protector === 'string' ? a.protector.slice(0, 40) : null, chapter: Number.isInteger(a.chapter) ? a.chapter : null, ...(playedFace && { face: playedFace }) } : null;
+    const enter = to === 'battlefield' ? { payLife: a.payLife === true, color: typeof a.color === 'string' ? a.color.slice(0, 1) : null, type: typeof a.chooseType === 'string' ? a.chooseType : null, copy: typeof a.copy === 'string' ? a.copy.slice(0, 40) : null, protector: typeof a.protector === 'string' ? a.protector.slice(0, 40) : null, chapter: Number.isInteger(a.chapter) ? a.chapter : null, cardType: typeof a.chooseCardType === 'string' ? a.chooseCardType : null, ...(playedFace && { face: playedFace }) } : null;
     const { obj } = moveObject(game, o, to, { index, faceDown: !!a.faceDown, controller: controller ?? (landPlay && o.owner !== p.id ? p.id : null), by: p.id, enter });
     if (obj && o.owner === p.id && game.cmdMoved) game.cmdMoved = game.cmdMoved.filter((u) => u !== obj.uid); // your own commander, by hand: the table asked before sending it
     if (fromCommand) {
@@ -296,6 +297,12 @@ export const SANDBOX = {
       if (!sacrificedMany.every((u) => { const s = game.objects.get(u); return s && matches(game, script.additional.sacrificeX, s, { controller: p.id, source: o.uid }); })) throw new GameError(`Choose creatures you control to sacrifice for ${name}`);
       if (sacrificedMany.length !== x) throw new GameError(`${name}: X is the number of creatures you sacrifice`);
     }
+    // "Flashback—Sacrifice three creatures.": the ones named (a.sacrificeMany), else the tokens and cheapest first
+    if (alt?.sacrificeAlt) {
+      const { n, label, can } = alt.sacrificeAlt, named = [...new Set([].concat(a.sacrificeMany ?? []))];
+      if (named.length && (named.length !== n || named.some((u) => !can.includes(u)))) throw new GameError(`${name}: choose ${n} ${label} you control to sacrifice`);
+      sacrificedMany = named.length ? named : [...can].sort((u, v) => { const s = game.objects.get(u), t = game.objects.get(v); return !!t.token - !!s.token || manaValueOf(game, s) - manaValueOf(game, t); }).slice(0, n);
+    }
     // An additional cost: discard a card (another card in your hand).
     if (script?.additional?.discard || ((script?.additional?.discardOrLife || script?.additional?.discardOrMana) && a.discard != null)) {
       const d = a.discard != null ? game.objects.get(a.discard) : null;
@@ -418,6 +425,7 @@ export const SANDBOX = {
       } else if (!payable(null)) harmonizer = mine.sort((u, v) => (characteristics(game, u).power || 0) - (characteristics(game, v).power || 0)).find((x) => payable(x)) || null;
       if (harmonizer) help = withHelp(harmonizer);
     }
+    const notSorceryTime = to === 'stack' && !!script?.flashThenSacrifice && !!sorceryProblem(game, p.id);
     let paid = 'its cost is unknown, so nothing was paid';
     // the permanents whose mana paid for it: tapped now, or tapped this step for mana now spent from the pool
     let snowSpent = 0, spentFrom = [], colorsSpent = 0, colorsPaid = null, manaSpent = 0, treasureSpent = false, treasureCount = 0, opalSpent = false, attendantSpent = 0, phyLife = 0;
@@ -433,6 +441,16 @@ export const SANDBOX = {
       if (script?.additional?.discardOrMana && a.discard == null) costStr = `${costStr ?? f?.cost ?? ''}${script.additional.discardOrMana}`; // "discard a card or pay {5}" (Lightning Axe): the mana, when no card was named
       if (script?.additional?.reveal?.orMana && a.reveal == null) costStr = `${costStr ?? f?.cost ?? ''}${script.additional.reveal.orMana}`; // "reveal an Elf card from your hand or pay {3}"
       if (script?.additional?.sacrificeOrMana && a.sacrifice == null) costStr = `${costStr ?? f?.cost ?? ''}${script.additional.sacrificeOrMana.mana}`;
+      // spree and tiered: the cost of each mode chosen, on top
+      if (modes && script.modes.some((m) => m.cost)) costStr = `${costStr ?? f?.cost ?? ''}${modes.map((i) => script.modes[i].cost || '').join('')}`;
+      // "As an additional cost to cast this spell, pay 5 life or pay {2}." (Redirect Lightning): what a.payLife says, else the mana if it can be paid
+      if (script?.additional?.lifeOrMana) {
+        const { life, mana } = script.additional.lifeOrMana, more = `${costStr ?? f?.cost ?? ''}${mana}`;
+        if (a.payLife === true || (a.payLife == null && !paymentFor(game, p, o, { face, x, pay: a.pay ?? null, cost: more, help, targets: targets || [] }).payment)) {
+          if (p.life < life) throw new GameError(`${name}: pay ${mana} more or ${life} life (you have ${p.life})`);
+          lifeInstead = life;
+        } else costStr = more;
+      }
       const { cost, payment, tax } = paymentFor(game, p, o, { face, x, pay: a.pay ?? null, cost: costStr, help, targets: targets || [] });
       const price = costText(cost, x, tax);
       if (!payment) throw new GameError(`Not enough mana to cast ${name} (${price}${a.pay != null ? ' from the sources you picked' : ''})`);
@@ -455,6 +473,7 @@ export const SANDBOX = {
       }
       if (script?.additional?.xLife && x) p.life -= x;
       if (lifeInstead) p.life -= lifeInstead;
+      if (p.nextImprovise) delete p.nextImprovise; // Archway of Innovation: used by this spell
       if (esc?.life) p.life -= esc.life * esc.times;
       if (yardExiled) moveObject(game, game.objects.get(yardExiled), 'exile', { by: p.id });
       if (kickTapped) kickTapped.tapped = true;
@@ -536,7 +555,7 @@ export const SANDBOX = {
     const copy = typeof a.copy === 'string' ? a.copy.slice(0, 40) : null; // Clone: what it enters as a copy of ('none': itself)
     const protector = typeof a.protector === 'string' ? a.protector.slice(0, 40) : null; // a battle: the opponent who protects it
     const chapter = Number.isInteger(a.chapter) ? a.chapter : null; // Read ahead: the chapter it enters on
-    const picks = { type: typeof a.chooseType === 'string' && cleanType(a.chooseType) ? cleanType(a.chooseType) : null, copy, protector, chapter };
+    const picks = { type: typeof a.chooseType === 'string' && cleanType(a.chooseType) ? cleanType(a.chooseType) : null, copy, protector, chapter, cardType: typeof a.chooseCardType === 'string' ? a.chooseCardType : null, color: typeof a.color === 'string' ? a.color.slice(0, 1) : null };
     const enter = Object.values(picks).some(Boolean) ? Object.fromEntries(Object.entries(picks).filter(([, v]) => v)) : null;
     let obj;
     if (copyOf) { // the copy goes on the stack; the creature stays
@@ -556,6 +575,8 @@ export const SANDBOX = {
     if (obj && colorsSpent) obj.colorsSpent = colorsSpent;
     if (obj && colorsPaid && Object.keys(colorsPaid).length) obj.colorsPaid = colorsPaid;
     if (obj && o.riotFromMana) { obj.riot = true; delete o.riotFromMana; } // riot from the mana spent (Domri, Chaos Bringer)
+    if (obj && o.hasteFromMana) { obj.hasteOnEntry = game.turn?.number; delete o.hasteFromMana; } // Arena of Glory
+    if (obj && notSorceryTime) obj.sacAtCleanup = true; // Necromancy
     if (obj && manaSpent) obj.manaSpent = manaSpent;
     if (obj && snowSpent) obj.snowSpent = snowSpent;
     if (obj && alt?.alt === 'its other cost') obj.altPaid = true; // "If the {1}{B} cost was paid" (Baleful Mastery)
@@ -611,6 +632,7 @@ export const SANDBOX = {
     }
     // Demonstrate: the caster may copy it, and an opponent they choose copies it too (demonstrate.js)
     if (obj && to === 'stack' && !obj.token && !faceDownCast && hasDemonstrate(card)) startDemonstrate(game, p, obj);
+    if (obj && to === 'stack' && kicked && kicker?.word === 'Gift') startGift(game, p, obj);
     if (obj) notePlay(game, p.id, obj, { face: f, script: scriptFor(game, obj) });
     if (obj && to === 'stack' && from === 'exile') notePlayedFromExile(game, p.id, obj, o);
     if (obj && to === 'stack' && !faceDownCast && scriptFor(game, obj)?.dragonReveal) askReveal(game, p, obj);

@@ -159,7 +159,7 @@ export async function castCard(ctx, uid, { to = 'stack', manual = false, anyway 
         const n = clamp(Math.floor(Number(r.n) || 0), 0, f.kicker.max);
         if (n) action.kicked = n;
       } else {
-        const k = f.kicker.buyback ? await ui.choose(`Pay buyback for ${f.name}?`, [{ label: `Buyback (+${f.kicker.cost})`, value: 'yes', primary: true }, { label: 'No buyback', value: 'no' }, { label: 'Cancel', value: null }], { card: uid }) : await ui.choose(`Kick ${f.name}?`, [{ label: `Kicked (+${f.kicker.cost})`, value: 'yes', primary: true }, { label: 'Not kicked', value: 'no' }, { label: 'Cancel', value: null }], { card: uid });
+        const k = f.kicker.buyback ? await ui.choose(`Pay buyback for ${f.name}?`, [{ label: `Buyback (+${f.kicker.cost})`, value: 'yes', primary: true }, { label: 'No buyback', value: 'no' }, { label: 'Cancel', value: null }], { card: uid }) : f.kicker.word === 'Gift' ? await ui.choose(`Promise an opponent a gift for ${f.name}?`, [{ label: 'Promise the gift', value: 'yes', primary: true }, { label: 'No gift', value: 'no' }, { label: 'Cancel', value: null }], { card: uid }) : await ui.choose(`Kick ${f.name}?`, [{ label: `Kicked (+${f.kicker.cost})`, value: 'yes', primary: true }, { label: 'Not kicked', value: 'no' }, { label: 'Cancel', value: null }], { card: uid });
         if (!k) return;
         if (k === 'yes') action.kicked = true;
         if (k === 'yes' && f.kicker.help?.length) { // "you may waterbend {6}"
@@ -174,7 +174,7 @@ export async function castCard(ctx, uid, { to = 'stack', manual = false, anyway 
   if (chosen?.modes && action.to === 'stack') {
     let n = chosen.choose || 1, least = chosen.chooseMin ?? n;
     if (chosen.kickedChooseAny && action.kicked) { n = chosen.kickedChooseAny; least = 1; } // kicked: any number
-    const opts = chosen.modes.map((m) => ({ value: m.index, label: m.text || `Mode ${m.index + 1}`, disabled: !m.ok, sub: m.ok ? null : 'no legal target' }));
+    const opts = chosen.modes.map((m) => ({ value: m.index, label: `${m.cost ? `+${m.cost}: ` : ''}${m.text || `Mode ${m.index + 1}`}`, disabled: !m.ok, sub: m.ok ? null : m.why || 'no legal target' }));
     const repeat = async () => { // "Choose three. You may choose the same mode more than once."
       const out = [];
       for (let i = 0; i < n; i++) {
@@ -242,6 +242,13 @@ export async function castCard(ctx, uid, { to = 'stack', manual = false, anyway 
     if (!d) return;
     if (d[0] !== 'life' && d[0] !== 'mana') action.discard = d[0];
   }
+  // "pay 5 life or pay {2}" (Redirect Lightning)
+  if (chosen?.lifeOrMana) {
+    const { life, mana, lifeOk, manaOk } = chosen.lifeOrMana;
+    const w = await ui.choose(`${chosen.name}: pay ${mana} more, or ${life} life?`, [{ label: `Pay ${mana} more`, value: 'mana', primary: true, disabled: !manaOk }, { label: `Pay ${life} life`, value: 'life', disabled: !lifeOk }, { label: 'Cancel', value: null }], { card: uid });
+    if (!w) return;
+    action.payLife = w === 'life';
+  }
   // An additional cost: sacrifice an artifact or discard a card (Demand Answers): one click on either
   if (chosen?.sacOrDiscard) {
     const s = await ui.pickOnTable(`${chosen.name}: click what to sacrifice, or a card in your hand to discard`, chosen.sacOrDiscard.map((u) => ({ value: u, label: targetLabel(state, u, ctx.me) })));
@@ -308,11 +315,28 @@ export async function castCard(ctx, uid, { to = 'stack', manual = false, anyway 
     if (!t) return;
     action.chooseType = t;
   }
+  if (card?.scripting?.enters?.chooseColor) { // "As this enters, choose a color." (Caged Sun, Heraldic Banner)
+    const color = await ctx.ui.choose(`${name}: choose a colour`, [...COLOR_OPTS.filter(([c]) => c !== card.scripting.enters.chooseColor.not).map(([value, label]) => ({ value, label })), { label: 'Cancel', value: null }], { card: uid });
+    if (!color) return;
+    action.color = color;
+  }
+  if (card?.scripting?.enters?.chooseCardType) { // Cloud Key
+    const t = await chooseCardType(ctx, name, uid);
+    if (!t) return;
+    action.chooseCardType = t;
+  }
+  // "Flashback—Sacrifice three creatures." (Dread Return): which ones
+  const sacAlt = action.alt && chosen?.alts?.find((a) => a.alt === action.alt)?.sacrificeAlt;
+  if (sacAlt) {
+    const s = sacAlt.can.length === sacAlt.n ? sacAlt.can : await ui.pickOnTable(`${name}: click ${sacAlt.n === 1 ? 'the' : `the ${sacAlt.n}`} ${sacAlt.label} to sacrifice`, sacAlt.can.map((u) => ({ value: u, label: targetLabel(state, u, ctx.me) })), { min: sacAlt.n, max: sacAlt.n });
+    if (!s) return;
+    action.sacrificeMany = s;
+  }
   // "exile a blue card from your hand rather than pay …" (Force of Will): which one
   const pitch = action.alt && chosen?.alts?.find((a) => a.alt === action.alt)?.exileFromHand;
   if (pitch) { action.exileHand = await pickPitch(ctx, name, pitch, uid); if (!action.exileHand) return; }
   const altCost = action.alt && chosen?.alts?.find((a) => a.alt === action.alt)?.cost;
-  const pay = await pickPayment(ctx, name, chosen && (altCost || `${chosen.cost || ''}${(chosen.kicker?.cost || '').repeat(Number(action.kicked) || 0)}`), { manual });
+  const pay = await pickPayment(ctx, name, chosen && (altCost || `${chosen.cost || ''}${chosen.kicker?.word === 'Gift' ? '' : (chosen.kicker?.cost || '').repeat(Number(action.kicked) || 0)}${(action.modes || []).map((i) => chosen.modes[i].cost || '').join('')}${action.payLife === false ? chosen.lifeOrMana?.mana || '' : ''}`), { manual });
   if (pay === null) return;
   if (pay) action.pay = pay;
   ctx.send(action);
@@ -352,15 +376,16 @@ export async function activateAbility(ctx, uid, ab) {
   let sacrifice = null;
   if (ab.sacrifice) {
     const n = ab.sacrificeN || 1; // "Sacrifice two Foods"
-    const s = await ctx.ui.pickOnTable(`${ab.text}: click ${n === 1 ? 'what' : `the ${n}`} to ${ab.counterFrom ? `take a ${ab.counterFrom} counter from` : ab.bounce ? 'return to its owner\'s hand' : 'sacrifice'}`, ab.sacrifice.map((u) => ({ value: u, label: targetLabel(ctx.state, u, ctx.me) })), { min: n, max: n });
+    const s = await ctx.ui.pickOnTable(`${ab.text}: click ${n === 1 ? 'what' : `the ${n}`} to ${ab.counterFrom ? `take a ${ab.counterFrom} counter from` : ab.bounce ? 'return to its owner\'s hand' : ab.exile ? 'exile' : 'sacrifice'}`, ab.sacrifice.map((u) => ({ value: u, label: targetLabel(ctx.state, u, ctx.me) })), { min: n, max: n });
     if (!s) return;
     sacrifice = n === 1 ? s[0] : s;
   }
   let discard = null;
   if (ab.discard) {
-    const d = await ctx.ui.pickOnTable(`${ab.text}: click a card in your hand to discard`, ab.discard.map((u) => ({ value: u, label: targetLabel(ctx.state, u, ctx.me) })));
+    const n = ab.discardN || 1;
+    const d = await ctx.ui.pickOnTable(`${ab.text}: click ${n > 1 ? `${n} cards` : 'a card'} in your hand to discard`, ab.discard.map((u) => ({ value: u, label: targetLabel(ctx.state, u, ctx.me) })), n > 1 ? { min: n, max: n } : {});
     if (!d) return;
-    discard = d[0];
+    discard = n > 1 ? d : d[0];
   }
   // "Tap three untapped Zombies you control": click that many
   let tapWith = null;
@@ -481,6 +506,10 @@ async function entersChoices(ctx, obj, face = 0) {
     if (!t) return null;
     out.chooseType = t;
   }
+  if (enters.chooseCardType) {
+    out.chooseCardType = await chooseCardType(ctx, name, card);
+    if (!out.chooseCardType) return null;
+  }
   if (enters.readAhead) {
     const ch = await chooseChapter(ctx, name, enters.readAhead, card);
     if (!ch) return null;
@@ -502,6 +531,8 @@ async function entersChoices(ctx, obj, face = 0) {
   }
   return out;
 }
+
+const chooseCardType = (ctx, name, card) => ctx.ui.choose(`${name}: choose a card type`, [...['Artifact', 'Creature', 'Enchantment', 'Instant', 'Sorcery'].map((t) => ({ label: t, value: t })), { label: 'Cancel', value: null }], { card });
 
 // A creature type: the ones my cards have most, or any other typed in.
 async function chooseCreatureType(ctx, name, card = null) {

@@ -40,6 +40,7 @@ import { avengerEffects } from './effects-avengers.js';
 import { widenEffects } from './effects-widen.js';
 import { widen2Effects } from './effects-widen2.js';
 import { widen3Effects } from './effects-widen3.js';
+import { widen4Effects } from './effects-widen4.js';
 import { precon2Effects, tokenSwap } from './effects-precon2.js';
 import { laneCEffects } from './effects-lanec.js';
 import { laneCEffects2 } from './effects-lanec-2.js';
@@ -79,10 +80,11 @@ export function modesFor(game, o, face, pid) {
   const script = scriptFor(game, { ...o, modes: null }, face);
   if (!script?.modes) return null;
   return script.modes.map((part, index) => {
-    if (!part.target) return { index, text: part.text, ok: true, targets: null };
+    const cost = part.cost && { cost: part.cost }; // spree, tiered: what this mode adds to the cost
+    if (!part.target) return { index, text: part.text, ...cost, ok: true, targets: null };
     const [min, max] = targetCount(part);
     const legal = legalTargets(game, { ...o, controller: pid }, part, pid);
-    return { index, text: part.text, ok: canTarget(game, { ...o, controller: pid }, part, pid), targets: { legal, min, max, spell: String(part.target).startsWith('spell'), ...(part.sameOwner && { sameOwner: true }), ...(xTargets(part) && { x: part.count === 'X' ? 'exactly' : 'upTo' }) } };
+    return { index, text: part.text, ...cost, ok: canTarget(game, { ...o, controller: pid }, part, pid), targets: { legal, min, max, spell: String(part.target).startsWith('spell'), ...(part.sameOwner && { sameOwner: true }), ...(xTargets(part) && { x: part.count === 'X' ? 'exactly' : 'upTo' }) } };
   });
 }
 
@@ -437,6 +439,7 @@ Object.assign(EFFECTS, BEND_EFFECTS); // bending, and the cards around it (effec
 Object.assign(EFFECTS, avengerEffects()); // Avengers Assemble (effects-avengers.js)
 Object.assign(EFFECTS, widen2Effects());
 Object.assign(EFFECTS, widen3Effects());
+Object.assign(EFFECTS, widen4Effects());
 Object.assign(EFFECTS, widenEffects()); // cards that finish library decks (effects-widen.js)
 Object.assign(EFFECTS, stapleEffects()); // the most-played Commander cards (effects-staples.js)
 Object.assign(EFFECTS, preconEffects()); // Scrappy Survivors, Eldrazi Unbound, Klingon Fury (effects-precon.js)
@@ -569,7 +572,7 @@ export function castTargetsFor(game, o, face, pid) {
   const part = targetedPart(scriptFor(game, o, face));
   if (!part) return null;
   const [min, max] = targetCount(part);
-  return { legal: legalTargets(game, { ...o, controller: pid }, part, pid), min, max, spell: String(part.target).startsWith('spell'), ...(part.sameOwner && { sameOwner: true }), ...(part.typeSlots && { typeSlots: part.typeSlots }), ...(xTargets(part) && { x: part.count === 'X' ? 'exactly' : 'upTo' }) };
+  return { legal: legalTargets(game, { ...o, controller: pid }, part, pid), min, max, spell: String(part.target).startsWith('spell'), ...(part.sameOwner && { sameOwner: true }), ...(part.typeSlots && { typeSlots: part.typeSlots }), ...(part.differentMv && { differentMv: true }), ...(part.xMv && { xMv: true }), ...(xTargets(part) && { x: part.count === 'X' ? 'exactly' : 'upTo' }) };
 }
 
 // For the response window, sent only to this player: the scripted counters in hand or the command

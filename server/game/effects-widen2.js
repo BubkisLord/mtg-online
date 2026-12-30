@@ -38,6 +38,7 @@ export function triggersAgainFor(game, src, t) {
     if (!w) return false;
     if (w.landEntered) return t.event?.type === 'move' && t.event.to === 'battlefield' && !!t.event.land; // any permanent of yours, itself too
     if (w.instantSorcery) { const sp = ['cast', 'copySpell'].includes(t.event?.type) && t.event.pid === t.controller && game.objects.get(t.event.uid); return !!sp && !sp.ability && /\b(Instant|Sorcery)\b/.test(characteristics(game, sp).type); } // Veyran
+    if (w.legendaryCreature) return isCreature(game, src) && /\bLegendary\b/.test(line()); // Annie Joins Up
     if (w.powerLe != null) return isCreature(game, src) && (characteristics(game, src).power || 0) <= w.powerLe; // Delney
     if (u === src.uid) return false;
     return w.chosen ? isCreature(game, src) && is(o.chosenType) : (w.types || []).some(is);

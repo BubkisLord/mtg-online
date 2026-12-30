@@ -162,8 +162,9 @@ export function timingProblem(game, pid, card, f) {
   if (card && f && /\b(Creature|Planeswalker)\b/.test(f.type || '') && creatureSpellsBarred(game)) return "once Single Combat's effect ends";
   if (card && f && !/\bCreature\b/.test(f.type || '') && game.turn && game.playerById(pid)?.noNoncreatureTurn === game.turn.number) return 'on a later turn (Ranger-Captain of Eos)';
   if (card && f && castBlocked(game, pid)) return castBlocked(game, pid); // Dragonlord Dromoka (abilities.js)
+  const flashy = card && f && scriptByName(f.name || card.name, card)?.flashThenSacrifice; // Necromancy
   const hush = card && f && allStatics(game).some((s) => s.opponentsSorceryOnly && s.controller !== pid);
-  if (!hush && (!card || !f || /\bInstant\b/.test(f.type) || hasFlash(card))) return null;
+  if (!hush && (!card || !f || /\bInstant\b/.test(f.type) || hasFlash(card) || flashy)) return null;
   if (!card || !f) return null;
   if (!hush && game.turn && game.playerById(pid)?.flashTurn === game.turn.number) return null; // Emergence Zone
   // Progenitor's Icon: the next spell of a type this turn (triggers.js uses it up when it's cast)
@@ -343,6 +344,8 @@ export function manaAbilitiesOf(game, o) {
   const type = as ? as.type : o.token ? o.token.types : (o.face && face ? face.type : card?.type ?? face?.type) || '';
   // Powerstone, Vibranium: {C} that only casts artifact spells
   if (scriptOf(game, o)?.manaOnlyArtifact) return [{ choices: [['C']], extra: '', only: { alts: [['Artifact']], chosen: false }, type }];
+  // Gemstone Caverns: "{T}: Add {C}. If this land has a luck counter on it, instead add one mana of any color."
+  { const k = scriptOf(game, o)?.anyManaWith; if (k && !lostAbilities(game).has(o.uid)) return [{ choices: o.counters?.[k] > 0 ? WUBRG.map((c) => [c]) : [['C']], extra: '', type }]; }
   // Treasure and Gold: sacrifice it for one mana of any colour (cards/tokens.js)
   // an Aura made it lose all abilities (Minimus Containment, Imprisoned in the Moon): only what statics grant
   const lost = o.zone === 'battlefield' && lostAbilities(game).has(o.uid);
@@ -518,6 +521,7 @@ function readManaSources(game, pid) {
       if (st.landManaExtra === 'any') units.push([...WUBRG]);
       else if (st.landManaExtra === 'any2') units.push([...WUBRG], [...WUBRG]); // "two mana in any combination of colors" (Market Festival)
       else if (st.landManaExtra === 'chosen') { const c = game.objects.get(st.source)?.chosenColor; if (c) units.push([c]); } // Utopia Sprawl's chosen color
+      else if (st.landManaExtra === 'chosenOnly') { const c = game.objects.get(st.source)?.chosenColor; if (c && units.some((x) => x.includes(c))) units.push([c]); } // Caged Sun: "one or more mana of the chosen color"
       else if (st.landManaExtra === 'same') { if (units.length === 1 && units[0].length === 1) units.push([units[0][0]]); }
       else for (const c of st.landManaExtra) units.push([c]); // 'GG' (Overgrowth) adds two
     }
@@ -730,6 +734,7 @@ function reduced(game, o, cost, face = 0, targets = null) {
     if (st.spells && (st.spells.startsWith('!') ? new RegExp(`\\b(?:${st.spells.slice(1)})\\b`).test(type) : !new RegExp(`\\b(?:${st.spells})\\b`).test(type))) continue;
     // "Colorless spells you cast cost {2} less" (Ugin, the Ineffable): color 'colorless'
     if (st.color && (st.color === 'colorless' ? (game.card(o.card)?.colors || []).length > 0 : !(game.card(o.card)?.colors || []).includes(st.color))) continue;
+    if (st.chosenCardType && !new RegExp(`\\b${game.objects.get(st.source)?.chosenCardType || 'none'}\\b`).test(type)) continue; // Cloud Key
     if (st.colorsAny && !(game.card(o.card)?.colors || []).some((c) => st.colorsAny.includes(c))) continue; // "that's red or green" (Goblin Anarchomancer)
     // "Creature spells you cast with power 4 or greater" (Goreclaw): the printed power of the face cast
     if (st.minPower != null && !((parseInt(castFaces(game.card(o.card))[face]?.pt?.[0] ?? game.card(o.card)?.pt?.[0], 10) || 0) >= st.minPower)) continue;
@@ -828,6 +833,7 @@ export function castHelpOf(card) {
 export function helpAvailable(game, pid, o, { kicked = false } = {}) {
   const h = castHelpOf(game.card(o.card));
   if (!h.improvise && !/\bArtifact\b/.test(game.card(o.card)?.type || '') && staticsOf(game, pid).some((s) => s.improviseNonartifact)) h.improvise = true; // Inspiring Statuary
+  if (!h.improvise && game.turn && game.playerById(pid)?.nextImprovise === game.turn.number) h.improvise = true; // Archway of Innovation
   if (h.waterbend) return { waterbend: h.waterbend, creatures: !h.waterbend.may || kicked ? waterbenders(game, pid) : [], graveyard: [] };
   return {
     creatures: h.convoke || h.improvise ? game.zones.battlefield.filter((u) => { const x = game.objects.get(u); const c = characteristics(game, x); return x.controller === pid && !x.tapped && ((h.convoke && c.creature) || (h.improvise && /\bArtifact\b/.test(c.type))); }) : [],
@@ -894,6 +900,7 @@ export const creatureCardsIn = (game, pid, except) => (game.zones.byPlayer[pid]?
 export function kickerFor(game, pid, card, face = 0) {
   const own = kickerOf(card, face);
   if (own || !card) return own;
+  if (scriptByName(castFaces(card)[face]?.name || card.name, card)?.gift) return { cost: '{0}', multi: false, word: 'Gift' }; // "You may promise an opponent a gift as you cast this spell."
   const type = castFaces(card)[face]?.type || card.type || '';
   const g = staticsOf(game, pid).find((s) => s.grantReplicate && new RegExp(`\\b${s.grantReplicate}\\b`).test(type));
   const cost = castFaces(card)[face]?.cost ?? card.cost;
@@ -929,6 +936,12 @@ export function altCostsFor(game, pid, card, o = null) {
   if (o?.zone === 'hand' && !(card.colors || []).length && !/\bLand\b/.test(card.type || '') && !out.some((x) => x.alt === 'free')) {
     const used = game.playerById(pid)?.monolith;
     if (staticsOf(game, pid).filter((s) => s.freeColorlessEachTurn).length > (used?.turn === game.turn?.number ? used.n : 0)) out.push({ alt: 'free', cost: '{0}', from: 'hand', ok: true, monolith: true });
+  }
+  // "Flashback—Sacrifice three creatures." (Dread Return), "You may sacrifice a nontoken white creature rather than pay …" (Flare of Fortitude)
+  const sa = o && scriptByName(card.name, card)?.sacrificeAlt;
+  if (sa) {
+    const can = game.zones.battlefield.filter((u) => matches(game, sa.filter, game.objects.get(u), { controller: pid, source: o.uid }));
+    out.push({ alt: sa.alt, cost: '{0}', from: sa.alt === 'flashback' ? 'graveyard' : 'hand', ok: can.length >= sa.n, why: `you have ${sa.n} ${sa.label} to sacrifice`, sacrificeAlt: { n: sa.n, label: sa.label, can } });
   }
   // "Instant and sorcery cards in your graveyard have retrace." (Wrenn and Six's emblem)
   if ((!o || o.zone === 'graveyard') && /\b(?:Instant|Sorcery)\b/.test(card.type || '') && !(card.keywords || []).some((w) => /^retrace$/i.test(w)) && em('retraceInstantSorcery')) {
@@ -1183,7 +1196,7 @@ function spendRiot(game, p, payment, o, face) {
   const creature = o && restrictedFits(game, o, face, ['Creature']);
   for (const r of p.manaRiot) {
     const used = payment.fromPool[r.c] || 0;
-    if (creature && used > 0) { if (o) o.riotFromMana = true; r.n -= Math.min(r.n, used); } else r.n = Math.min(r.n, p.manaPool[r.c] || 0);
+    if (creature && used > 0) { if (o) o[r.haste ? 'hasteFromMana' : 'riotFromMana'] = true; r.n -= Math.min(r.n, used); } else r.n = Math.min(r.n, p.manaPool[r.c] || 0);
   }
   p.manaRiot = p.manaRiot.filter((r) => r.n > 0);
 }
