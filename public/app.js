@@ -543,7 +543,7 @@ async function copyText(text, done) {
 const deckById = (id) => getDecks().find((d) => d.id === id);
 // A bot's deck that isn't fully automated: a warning under its seat (the bot can't use those cards well).
 // A bot's difficulty and personality: selects for the host, tags for everyone else.
-const BOT_LEVELS = { easy: ['Easy', 'Misjudges threats, forgets attacks, never trades.'], medium: ['Medium', 'Weighs threats, finishes players off, aims removal well.'], hard: ['Hard', 'Mulligans, double-blocks, saves counters, burns you out.'] };
+const BOT_LEVELS = { easy: ['Easy', 'Misjudges threats, forgets attacks, never trades.'], medium: ['Medium', 'Goes for whoever is ahead, finishes players off, aims removal well.'], hard: ['Hard', 'Mulligans, double-blocks, saves counters, burns you out.'] };
 const BOT_STYLES = { balanced: ['Balanced', 'Plays the board as it finds it.'], aggro: ['Aggressive', 'Attacks every turn and trades happily.'], control: ['Controlling', 'Holds back and saves removal for real threats.'], vengeful: ['Vengeful', 'Never forgets who hit it.'], opportunist: ['Opportunist', 'Picks on whoever is weakest.'], chaotic: ['Chaotic', 'Random targets, wild attacks.'] };
 function botPersona(p, host) {
   const lv = p.botLevel || 'medium', st = p.botStyle || 'balanced';

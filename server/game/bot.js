@@ -73,20 +73,20 @@ const canBlock = (st, b, atk) => isCreature(st, b) && !b.tapped && !has(st, b, '
 // ---- Difficulty and personality ---------------------------------------------------------------
 export const BOT_LEVELS = {
   easy: { label: 'Easy', blurb: 'Plays its cards, but misjudges threats, wastes removal, forgets attacks and never trades.' },
-  medium: { label: 'Medium', blurb: 'Weighs threats, finishes off anyone it can, keeps blockers back and aims removal well.' },
+  medium: { label: 'Medium', blurb: 'Goes for whoever is ahead, finishes off anyone it can, keeps blockers back and aims removal well.' },
   hard: { label: 'Hard', blurb: 'All of that, plus mulligans, double blocks, saves counters for what matters and burns you out.' },
 };
 // aggression: 0 attacks only where nothing can kill the attacker … 1 swings into trades and with cheap bodies
 // keepHome: how much life it guards against the crack-back · trade: how readily it trades in a block
-// grudge, low, board: threat weights (attacks on it; an opponent close to dying; an opponent's board)
+// grudge, low, board: threat weights (attacks on it; an opponent close to dying, for a style that picks on the weak; an opponent's board)
 // removalMin: the least an opposing permanent must be worth to spend removal on it · chaos: random picks
 export const BOT_STYLES = {
-  balanced: { label: 'Balanced', name: 'Bot', blurb: 'Plays the board as it finds it.', aggression: 0.5, keepHome: 1, trade: 0.5, grudge: 2, low: 12, board: 1, removalMin: 5, chaos: 0 },
-  aggro: { label: 'Aggressive', name: 'Brakka', blurb: 'Attacks every turn, trades happily, goes for the throat.', aggression: 1, keepHome: 0.5, trade: 0.9, grudge: 1.5, low: 18, board: 0.8, removalMin: 3, chaos: 0 },
-  control: { label: 'Controlling', name: 'Vesna', blurb: 'Holds back, blocks well, saves removal for real threats.', aggression: 0.15, keepHome: 1.6, trade: 0.3, grudge: 1.5, low: 8, board: 1.3, removalMin: 7, chaos: 0 },
-  vengeful: { label: 'Vengeful', name: 'Grudd', blurb: 'Never forgets who hit it, and hits them back.', aggression: 0.6, keepHome: 0.9, trade: 0.6, grudge: 6, low: 8, board: 0.7, removalMin: 4, chaos: 0 },
+  balanced: { label: 'Balanced', name: 'Bot', blurb: 'Plays the board as it finds it.', aggression: 0.5, keepHome: 1, trade: 0.5, grudge: 2, low: 0, board: 1, removalMin: 5, chaos: 0 },
+  aggro: { label: 'Aggressive', name: 'Brakka', blurb: 'Attacks every turn, trades happily, goes for the throat.', aggression: 1, keepHome: 0.5, trade: 0.9, grudge: 1.5, low: 4, board: 0.8, removalMin: 3, chaos: 0 },
+  control: { label: 'Controlling', name: 'Vesna', blurb: 'Holds back, blocks well, saves removal for real threats.', aggression: 0.15, keepHome: 1.6, trade: 0.3, grudge: 1.5, low: 0, board: 1.3, removalMin: 7, chaos: 0 },
+  vengeful: { label: 'Vengeful', name: 'Grudd', blurb: 'Never forgets who hit it, and hits them back.', aggression: 0.6, keepHome: 0.9, trade: 0.6, grudge: 6, low: 0, board: 0.7, removalMin: 4, chaos: 0 },
   opportunist: { label: 'Opportunist', name: 'Sly', blurb: 'Picks on whoever is weakest and finishes them off.', aggression: 0.6, keepHome: 1, trade: 0.4, grudge: 1, low: 30, board: 0.5, removalMin: 5, chaos: 0 },
-  chaotic: { label: 'Chaotic', name: 'Pip', blurb: 'Unpredictable: random targets, wild attacks, odd choices.', aggression: 0.8, keepHome: 0.6, trade: 0.7, grudge: 2, low: 12, board: 1, removalMin: 3, chaos: 0.35 },
+  chaotic: { label: 'Chaotic', name: 'Pip', blurb: 'Unpredictable: random targets, wild attacks, odd choices.', aggression: 0.8, keepHome: 0.6, trade: 0.7, grudge: 2, low: 0, board: 1, removalMin: 3, chaos: 0.35 },
 };
 let P = { level: 'medium', styleKey: 'balanced', ...BOT_STYLES.balanced }; // this decision's profile (set in decide)
 let ROLL = () => 0.5; // this decision's dice: the same answer for the same question all step
@@ -110,8 +110,8 @@ const hard = () => P.level === 'hard';
 
 // ---- Who and what to aim at ----------------------------------------------------------------
 // worth: how much a permanent matters (a creature's stats and keywords, a planeswalker's loyalty,
-// a commander). threat: how dangerous an opponent is to this bot (their board, the damage they've
-// sent its way lately, how close they are to dying, commander damage they've dealt it). The bot
+// a commander). threat: how dangerous an opponent is to this bot (how far ahead they are, the damage
+// they've sent its way lately, commander damage they've dealt it). The bot
 // focuses the biggest threat, finishes anyone it can kill, and keeps blockers home when it must.
 const isWalker = (st, o) => /\bPlaneswalker\b/.test(o.live?.type || typeOf(st, o));
 const KW = { flying: 2, deathtouch: 2, lifelink: 2, 'double strike': 3, 'first strike': 1, trample: 1, hexproof: 1, indestructible: 2, vigilance: 1, menace: 1, haste: 0.5, ward: 1 };
@@ -143,15 +143,33 @@ function remember(st, pid, mem) {
   }
 }
 const startLife = (st) => st.mode?.life || 20;
+// How far ahead a player is: their board, then their life, lands and hand. The strongest player is the one to stop.
+export function strength(st, p) {
+  const field = battlefield(st, p.id);
+  const board = field.filter((o) => !isLand(st, o)).reduce((n, o) => n + worth(st, o), 0);
+  const life = Math.min(2, Math.max(0, p.life) / startLife(st)) * 10;
+  return { board, life, rest: field.filter((o) => isLand(st, o)).length + (p.counts?.hand ?? 0) * 0.5 };
+}
+// How much this bot wants to go for an opponent. Being hurt doesn't make anyone a target (or every bot picks on whoever
+// was hit first), except for a style that likes to finish people off (`low`).
 export function threat(st, pid, p, mem) {
-  const board = battlefield(st, p.id).filter((o) => !isLand(st, o)).reduce((n, o) => n + worth(st, o), 0);
-  const low = Math.max(0, (startLife(st) - p.life) / startLife(st)) * 12; // nearly dead: worth finishing
+  const s = strength(st, p);
+  const hurt = Math.max(0, (startLife(st) - p.life) / startLife(st));
   const dealt = Object.entries(st.players.find((x) => x.id === pid)?.commanderDamage || {})
     .reduce((n, [cid, d]) => n + (st.objects[cid]?.controller === p.id ? d : 0), 0);
-  const t = board * P.board + low * (P.low / 12) + P.grudge * (mem?.grudge[p.id] || 0) + dealt * 0.8;
+  // attacks on it count, but only a vengeful bot lets them outweigh who is ahead
+  const sore = P.grudge * (mem?.grudge[p.id] || 0);
+  const t = s.board * P.board + s.life + s.rest + hurt * P.low + (P.grudge >= 5 ? sore : Math.min(sore, 10)) + dealt * 0.8;
   // chaotic: a surprise pick now and then; easy: a rough guess
   const jitter = (P.chaos ? P.chaos * 40 : 0) + (easy() ? 15 : 0);
-  return t + (jitter ? ROLL(`threat:${p.id}`) * jitter : 0);
+  // level opponents: each bot picks its own, not all of them the first seat
+  return t + ROLL(`threat:${p.id}`) * (jitter || 1);
+}
+// Far behind whoever is ahead: not worth an attack that could go at someone else, or a creature that could stay home.
+function farBehind(st, pid, p) {
+  const total = (x) => { const s = strength(st, x); return s.board + s.life + s.rest; };
+  const top = Math.max(...opponents(st, pid).map(total));
+  return p.life * 2 <= startLife(st) && total(p) * 2 < top;
 }
 const opponents = (st, pid) => st.players.filter((p) => p.id !== pid && !p.lost);
 // who it may attack this combat (not a player whose "pay or you can't attack me" it turned down: Champions of Minas Tirith)
@@ -162,7 +180,7 @@ function aimer(st, pid, mem) {
   const th = Object.fromEntries(opps.map((p) => [p.id, threat(st, pid, p, mem)]));
   const top = Math.max(1, ...Object.values(th));
   const noise = (easy() ? 0.8 : 0) + P.chaos;
-  return (o) => worth(st, o) * (0.7 + 0.6 * ((th[o.controller] ?? 0) / top)) * (noise ? 1 - noise / 2 + noise * ROLL(`aim:${o.uid}`) : 1);
+  return (o) => worth(st, o) * (0.5 + 0.8 * ((th[o.controller] ?? 0) / top)) * (noise ? 1 - noise / 2 + noise * ROLL(`aim:${o.uid}`) : 1);
 }
 const best = (list, score) => list.reduce((b, x) => (b == null || score(x) > score(b) ? x : b), null);
 const deathtouch = (st, o) => has(st, o, 'deathtouch');
@@ -248,7 +266,7 @@ function decide0(game, pid, rng = Math.random) {
   const mem = memoryOf(game, st, pid);
   remember(st, pid, mem);
   aim = aimer(st, pid, mem);
-  // the focus: the opponent most worth hitting
+  // the focus: the opponent most worth stopping
   const opp = best(opponents(st, pid), (p) => threat(st, pid, p, mem));
   if (!opp) return st.priority?.mine ? { type: 'pass' } : null;
   // A choice the engine waits on (a trigger's target, a search, the legend rule).
@@ -442,7 +460,7 @@ function decide0(game, pid, rng = Math.random) {
       if (!(o.goadedBy?.length || has(st, o, 'attackseachcombat')) || !canAttack(st, o)) continue;
       const opps = attackable(st, pid).filter((x) => mayHit(o, x.id));
       const others = opps.filter((x) => !(o.goadedBy || []).includes(x.id));
-      const t = (others.length ? others : opps)[0];
+      const t = best(others.length ? others : opps, (x) => threat(st, pid, x, mem));
       if (t) return { type: 'attack', uid: o.uid, target: t.id };
     }
     // easy forgets to attack about a third of the time
@@ -465,7 +483,8 @@ function decide0(game, pid, rng = Math.random) {
 // 1. anyone it can kill this turn dies (the biggest threat among them);
 // 2. otherwise it keeps home enough blockers to survive the crack-back from the most dangerous opponent;
 // 3. each other creature attacks where no blocker eats it: a planeswalker it can finish (or one near its
-//    ultimate), else the focus opponent, else any opponent it can safely hit.
+//    ultimate), else the focus opponent (the strongest; also into its blockers with twice their number),
+//    else the next one it can safely hit. A player far behind the rest is left alone, unless it can be killed.
 function attackPlan(st, pid, me, mem) {
   const opps = attackable(st, pid);
   if (!opps.length) return [];
@@ -505,6 +524,10 @@ function attackPlan(st, pid, me, mem) {
   }
   const focus = best(opps, (p) => threat(st, pid, p, mem));
   const walkers = st.zones.battlefield.map((u) => st.objects[u]).filter((o) => o && o.controller !== pid && isWalker(st, o) && opps.some((p) => p.id === o.controller));
+  // enough attackers to get past the strongest player's blockers, who can stop only one each
+  const wall = blockersOf(focus).length;
+  const swarm = P.aggression >= 0.35 && wall > 0 && ready.filter((o) => !home.has(o.uid) && power(o) > 0 && mayHit(o, focus.id) && (!o.attacking || o.attacking === focus.id)).length >= wall * 2;
+  const fair = P.low >= 30 ? opps : opps.filter((p) => !farBehind(st, pid, p)); // an opportunist does pick on the weak
   const plan = [];
   const hitWalker = {};
   for (const o of ready) {
@@ -523,7 +546,7 @@ function attackPlan(st, pid, me, mem) {
       .sort((x, y) => aim(y) - aim(x))
       .find((x) => p >= (x.counters?.loyalty || 0) - (hitWalker[x.uid] || 0) || (x.counters?.loyalty || 0) >= 5);
     if (w) { hitWalker[w.uid] = (hitWalker[w.uid] || 0) + p; plan.push({ uid: o.uid, target: w.controller, at: w.uid }); continue; }
-    const q = safe(focus) ? focus : best(opps.filter(safe), (x) => threat(st, pid, x, mem));
+    const q = safe(focus) || (swarm && mayHit(o, focus.id)) ? focus : best(fair.filter(safe), (x) => threat(st, pid, x, mem));
     if (q) plan.push({ uid: o.uid, target: q.id });
   }
   return plan;

@@ -14,7 +14,7 @@
 import { altisaurCap, umbraMystic } from './replacements.js';
 import { noteDamage, noteHurt, during } from './tally.js';
 import { moveObject, zoneList, shuffleLibrary, removeObject, releaseControl } from './zones.js';
-import { afterSpell, castFaces, maxX, altCostsFor, costText, parseCost, taxFor, timingProblem } from './mana.js';
+import { afterSpell, castFaces, maxX, paymentFor, altCostsFor, costText, parseCost, taxFor, timingProblem } from './mana.js';
 import { scriptByName } from '../cards/registry.js';
 import { protectedFrom } from './protection.js';
 import { characteristics, hasKeyword, isCreature, ringBearerOf, pacified, allStatics } from './layers.js';
@@ -588,11 +588,14 @@ export function responsesFor(game, pid) {
       if (seen.has(key)) return;
       const part = targetedPart(scriptFor(game, o, f.face));
       if (!part || !String(part.target).startsWith('spell')) return;
-      const targets = legalTargets(game, { ...o, controller: pid }, part, pid);
+      let targets = legalTargets(game, { ...o, controller: pid }, part, pid);
       if (!targets.length || timingProblem(game, pid, game.card(o.card), f)) return;
       // without the mana, a way to cast it that can be paid: Force of Will's blue card, Fierce Guardianship with your commander out
       const alt = maxX(game, p, o, f.face) >= 0 ? null : altCostsFor(game, pid, game.card(o.card), o).find((a) => a.from === 'hand' && o.zone === 'hand' && a.ok && !a.face && maxX(game, p, o, f.face, a.cost) >= 0);
       if (!alt && maxX(game, p, o, f.face) < 0) return;
+      // "costs {2} less to cast if it targets a blue spell" (Mystical Dispute): only the spells it can pay for
+      if (!alt && scriptFor(game, o, f.face)?.costLessTarget) targets = targets.filter((u) => paymentFor(game, p, o, { face: f.face, targets: [u] }).payment);
+      if (!targets.length) return;
       seen.add(key);
       out.push({ uid, face: f.face, name: f.name, ...(alt && { alt: alt.alt, ...(alt.exileFromHand && { exileFromHand: alt.exileFromHand }) }), cost: alt ? (alt.cost === '{0}' ? alt.alt : `${alt.alt} ${alt.cost}`) : costText(parseCost(f.cost), 0, taxFor(game, o)), counter: part.do.some((e) => 'counter' in e || 'counterUnless' in e), targets });
     });

@@ -82,3 +82,31 @@ test('blocking: the bot blocks the most dangerous attacker with the cheapest cre
   assert.equal(act.attacker, giant, 'the Giant first');
   assert.notEqual(act.uid, wall, 'a 3/3 would only trade; the Angel eats it');
 });
+
+// Not everyone on the same player (30 Dec 2026)
+const attacks = (n, set) => { const x = T.playing(n); emptyHand(x.g, x.a.id); set(x); toAttack(x.g, x.a.id); return { ...x, act: decide(x.g, x.a.id, () => 0.5) }; };
+
+test('a player who has been hurt is no bigger a target: the bot goes for the one who is ahead', () => {
+  const { act, b } = attacks(3, ({ g, a, c }) => { T.put(g, a.id, 'Grizzly Bears'); g.playerById(c.id).life = 12; });
+  assert.deepEqual([act.type, act.target], ['attack', b.id]);
+});
+
+test('level opponents: the bot doesn’t pick the first seat every time', () => {
+  const { g, a } = T.playing(4), st = g.stateFor(a.id), hit = new Set();
+  T.put(g, a.id, 'Grizzly Bears'); emptyHand(g, a.id); toAttack(g, a.id);
+  const first = g.turn.number;
+  for (let n = 0; n < 12; n++) { g.turn.number = first + n * 4; const act = decide(g, a.id, () => 0.5); if (act?.type === 'attack') hit.add(act.target); }
+  assert.ok(st.players.length === 4 && hit.size >= 2, `only ${[...hit]}`);
+});
+
+test('a player far behind is left alone, but still finished off when it can be', () => {
+  const board = ({ g, a, b }) => { T.put(g, a.id, 'Grizzly Bears'); T.put(g, b.id, 'Hill Giant'); T.put(g, b.id, 'Hill Giant'); };
+  assert.equal(attacks(3, (x) => { board(x); x.g.playerById(x.c.id).life = 8; }).act.type, 'nextStep');
+  const { act, c } = attacks(3, (x) => { board(x); x.g.playerById(x.c.id).life = 2; });
+  assert.deepEqual([act.type, act.target], ['attack', c.id]);
+});
+
+test('with twice their blockers the bot attacks the strongest player, not the one without blockers', () => {
+  const { act, b } = attacks(3, ({ g, a, b }) => { for (let i = 0; i < 4; i++) T.put(g, a.id, 'Grizzly Bears'); T.put(g, b.id, 'Serra Angel'); T.put(g, b.id, 'Hill Giant'); });
+  assert.deepEqual([act.type, act.target], ['attack', b.id]);
+});

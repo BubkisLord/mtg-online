@@ -111,10 +111,12 @@ function castInfo(game, me) {
       if (f.alts?.some((x) => x.alt === 'bestow')) f.bestow = castTargetsFor(game, { ...o, bestowed: true }, f.face, me); // what it could enchant
       const modes = modesFor(game, o, f.face, me);
       if (modes) { const [least, most] = modeCount(game, scriptFor(game, o, f.face), me); f.modes = modes; f.choose = most; f.chooseMin = least; const sc = scriptFor(game, o, f.face); if (sc?.repeatModes) f.repeatModes = true; if (sc?.kickedChooseAny) f.kickedChooseAny = sc.modes.length; }
-      // the targets that make it cost more than I can pay ("spells that target this creature cost {2} more"): the bot leaves them alone
-      if (warded && f.ok) {
+      // the targets that make it cost more than I can pay ("spells that target this creature cost {2} more"), and those that don't earn
+      // the discount I need ("costs {2} less to cast if it targets a green permanent", Out of the Way): the bot leaves them alone
+      const lessFor = scriptFor(game, o, f.face)?.costLessTarget && !(t?.max > 1); // of two targets, either may earn it
+      if ((warded || lessFor) && f.ok) {
         const p = game.playerById(me), aimed = [t, ...(modes || []).map((m) => m.targets)].flatMap((x) => x?.legal || []);
-        const dear = [...new Set(aimed)].filter((u) => game.objects.get(u)?.zone === 'battlefield' && !paymentFor(game, p, o, { face: f.face, targets: [u] }).payment);
+        const dear = [...new Set(aimed)].filter((u) => ['battlefield', lessFor && 'stack'].includes(game.objects.get(u)?.zone) && !paymentFor(game, p, o, { face: f.face, targets: [u] }).payment);
         if (dear.length) f.dear = dear;
       }
       // Escalate: its cost, and what could pay it (creatures to tap, cards to discard)
