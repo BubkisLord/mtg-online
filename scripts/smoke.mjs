@@ -267,6 +267,10 @@ smoke: try {
     await bea.locator('.rv-who li', { hasText: 'You' }).locator('.rv-said.approve').waitFor(); await bea.locator('.rv-head .tag', { hasText: 'In review 1/2' }).waitFor(); // bob hasn’t answered
     await ann.click('#waitLeave'); await home(ann); await bea.close();
   });
+  await step('settings, closed and reopened at once', async () => {
+    await ann.evaluate(() => { const go = () => dispatchEvent(new Event('mtg:open-settings')); go(); document.querySelector('.settings-dlg[open] [data-close]').click(); go(); });
+    await ann.waitForTimeout(100); await ann.locator('.settings-dlg[open] .btn[data-close]').click(); await ann.locator('.settings-dlg').waitFor({ state: 'detached' });
+  });
   await step('settings', async () => { await ann.locator('button:visible[aria-label*="ettings"]').first().click(); await ann.getByRole('tab', { name: 'Sound' }).click(); await ann.locator('[data-test-sound=cast]').click(); await ann.waitForFunction(() => window.Sound.recent.includes('cast')); if (SHOTS) await ann.screenshot({ path: path.join(SHOTS, 'settings-sound.png') }); await ann.locator('dialog[open]').waitFor(); await ann.keyboard.press('Escape'); await ann.locator('dialog[open]').waitFor({ state: 'detached' }); });
   await step('waiting room', async () => {
     await button(ann, 'Create game').click();
