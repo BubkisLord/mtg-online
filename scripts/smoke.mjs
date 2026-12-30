@@ -435,6 +435,18 @@ smoke: try {
     await cat.locator('.pv-panel, .pv-layer .mtg-card').first().waitFor({ timeout: 5000 });
     await cat.keyboard.press('Escape');
     await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: false });
+    // a short window puts the tools beside the card: a click on them keeps it open, one in the space under them closes it
+    await cat.setViewportSize({ width: 1280, height: 640 });
+    const held = await settled(cat.locator('.tb-handlayer .tb-obj').first());
+    await cat.mouse.click(held.x + held.width / 3, Math.min(630, held.y + 24), { button: 'right' });
+    const card = await settled(cat.locator('.pv-card.pv-side.pv-in .pv-cardholder')), tools = await settled(cat.locator('.pv-card.pv-side .pv-under'));
+    const gap = card.y + card.height - tools.y - tools.height;
+    if (gap < 20) throw new Error(`no space under the preview's tools to click (${gap}px)`);
+    await cat.mouse.click(tools.x + 4, tools.y + 4);
+    await cat.waitForTimeout(400);
+    if (!await cat.locator('.pv-card').count()) throw new Error('a click on the preview’s tools closed it');
+    await cat.mouse.click(tools.x + tools.width / 2, tools.y + tools.height + gap / 2);
+    await cat.locator('.pv-card').waitFor({ state: 'detached', timeout: 3000 });
     // upright: no screen is wider than the phone
     await cat.setViewportSize(was);
     const dot = shown = await player('dot'); // cat is still in a game, and would be taken back to it
