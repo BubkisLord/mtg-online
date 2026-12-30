@@ -12,6 +12,7 @@
 // loyalty or defence counters.
 import { inklings } from './effects-widen4.js';
 import { palmFor, palmed } from './effects-widen5.js';
+import { vigorOver, arbiterHolds } from './effects-widen6.js';
 import { unpreventable, redirectTo, flyersBarred } from './effects-played.js';
 import { putCounters, playerCountersAfter } from './counters.js';
 import { altisaurCap, zombieMills } from './replacements.js';
@@ -74,7 +75,7 @@ function defenderMayAttack(game, o, defender) {
 // The players a creature with a vow counter can't attack (o.vows, set by Promise of Loyalty): for as long as the counter stays.
 export const vowedTo = (o) => (o.counters?.vow > 0 ? o.vows || [] : []);
 // The players it can't attack at all: a vow, or "creatures with flying can't attack you" (Sandwurm Convergence)
-export const keptFrom = (game, o) => [...vowedTo(o), ...flyersBarred(game, o)];
+export const keptFrom = (game, o) => [...vowedTo(o), ...flyersBarred(game, o), ...(scriptOf(game, o)?.cantAttackOwner && o.owner !== o.controller ? [o.owner] : [])]; // Alexios
 // Why a creature can't attack right now (null: it can). Unknown cards fall back on `force`.
 export function cantAttack(game, o, defender) {
   if (o.zone !== 'battlefield') return 'it is not on the battlefield';
@@ -104,6 +105,7 @@ export function cantAttack(game, o, defender) {
   if (ca) return `it can't attack until ${game.playerName(ca.pid)}'s next turn`;
   if (game.turn?.attackOnly && !matches(game, `creature.${game.turn.attackOnly}`, o, {})) return 'only land creatures can attack this combat'; // Bumi, Unleashed
   if (o.summoningSick && !hasKeyword(game, o, 'haste')) return 'it has summoning sickness';
+  { const why = arbiterHolds(game, o, 'attacking'); if (why) return why; }
   return null;
 }
 export function cantBlock(game, o, attacker) {
@@ -111,6 +113,7 @@ export function cantBlock(game, o, attacker) {
   if (!isCreature(game, o)) return 'it is not a creature';
   if (o.tapped) return 'it is tapped';
   if (hasKeyword(game, o, 'cantBlock')) return "it can't block";
+  { const why = arbiterHolds(game, o, 'blocking'); if (why) return why; }
   if (hasKeyword(game, o, 'decayed')) return "it can't block (decayed)";
   if (o.counters?.['+1/+1'] > 0 && hasKeyword(game, o, 'unleash')) return "it's unleashed: it can't block while it has a +1/+1 counter";
   if (attacker) for (const k of characteristics(game, o).keywords || []) if (String(k).startsWith('blockOnly:') && !matches(game, `creature.${k.slice(10)}`, attacker, {})) return `it can block only ${k.slice(10)}s`; // Realm of Koh's Spirits
@@ -370,7 +373,7 @@ export function autoDamage(game) {
     if (n <= 0 || muted(src) || sheltered(o) || (!free && (damageShielded(game, o) || protectedFrom(game, o, src)))) return;
     n = shield(o.uid, n);
     if (n <= 0) return;
-    if (!free && scriptOf(game, o)?.damageAsCounters) { (out.asCounters ||= {})[o.uid] = (out.asCounters[o.uid] || 0) + n; return; } // Anti-Venom
+    if (!free && (scriptOf(game, o)?.damageAsCounters || vigorOver(game, o))) { (out.asCounters ||= {})[o.uid] = (out.asCounters[o.uid] || 0) + n; return; } // Anti-Venom
     if (!free && scriptOf(game, o)?.preventCombatToSelf) { (out.prevented ||= {}); return; } // "Prevent all combat damage that would be dealt to ~" (Guard Gomazoa)
     if (!free && scriptOf(game, o)?.phantom) { ((out.phantom ||= {})[o.uid] = (out.phantom[o.uid] || 0) + 1); return; } // Phantom Centaur: prevented, a counter comes off per source
     out.creatures[o.uid] = (out.creatures[o.uid] || 0) + n;
@@ -695,7 +698,7 @@ function attack(game, p, a) {
     if (game.turn.step !== 'attackers' || !c) throw new GameError('Attackers are chosen in the declare attackers step');
     if (c.declared) throw new GameError('Attackers have already been declared');
     if (a.target != null) { const why = cantAttack(game, o, a.target); if (why) throw new GameError(`${game.cardName(o)} can't attack: ${why}`); }
-    if (o.cantAttackOwner && a.target === o.owner) throw new GameError(`${game.cardName(o)} can't attack its owner`); // Elrond of the White Council
+    if ((o.cantAttackOwner || scriptOf(game, o)?.cantAttackOwner) && a.target === o.owner) throw new GameError(`${game.cardName(o)} can't attack its owner`); // Elrond of the White Council
     // Champions of Minas Tirith: "If they don't [pay], they can't attack you this combat."
     if (a.target != null && game.turn?.cantAttackThisCombat?.includes(a.target)) throw new GameError(`You didn't pay for Champions of Minas Tirith, so you can't attack ${game.playerName(a.target)} this combat`);
   }

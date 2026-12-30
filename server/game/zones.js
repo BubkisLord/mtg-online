@@ -110,6 +110,9 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
   // "If a card would be put into an opponent's graveyard from anywhere, instead exile it with a void counter on it." (Dauthi Voidwalker)
   const voided = to === 'graveyard' && toVoid(game, allStatics(game), old);
   if (voided) to = 'exile';
+  // Valgavoth: "If a card you didn't control would be put into an opponent's graveyard from anywhere, exile it instead."
+  const devoured = to === 'graveyard' && !old.token && !old.ability ? allStatics(game).find((s) => s.devours && s.controller !== old.owner && s.controller !== (['battlefield', 'stack'].includes(from) ? old.controller : old.owner)) : null;
+  if (devoured) to = 'exile';
   // Unearth: "If it would leave the battlefield, exile it instead of putting it anywhere else."
   if (from === 'battlefield' && to !== 'exile' && old.unearthed) to = 'exile';
   // "If a nontoken creature an opponent owns would die or a creature card not on the battlefield would be put into an opponent's
@@ -279,6 +282,7 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
     obj.madness = game.turn?.number ?? 0;
     game.emit?.('note', { uid: obj.uid, text: `${game.cardName(obj)} was discarded into exile: ${game.playerName(obj.owner)} may cast it for its madness cost this turn.` }, { by: null, manual: false });
   }
+  if (devoured && obj?.zone === 'exile') Object.assign(obj, { exiledWith: devoured.source, playableBy: { pid: devoured.controller, turn: game.turn?.number, whileExiled: true, whileSource: devoured.source, whileYours: true, when: { yourTurn: true }, lifeForMv: true } });
   if (crystal) { if (obj?.zone === 'exile') obj.exiledWith = crystal.source; const p = game.playerById(crystal.controller); if (p && !p.lost) p.life += lifeGained(game, p.id, 2); }
   if (cosmic && obj && !old.token) obj.cosmicReturn = old.controller; // returned at the next end step (effects-lanec.js cosmicReturn)
   return { obj, old };
@@ -491,6 +495,8 @@ const enterBestowed = (spell) => !spell.bestowFizzled;
 // Mill: the top n cards of a library into its owner's graveyard; the cards as they ended up. One that shuffles itself back in
 // instead (Blightsteel Colossus) goes last, as shuffling gives the library's cards new uids.
 export function millCards(game, pid, n) {
+  // "If an opponent would mill one or more cards, they mill that many cards plus four instead." (The Water Crystal)
+  if (n > 0) n += allStatics(game).reduce((k, s) => k + (s.opponentsMillMore && s.controller !== pid ? s.opponentsMillMore : 0), 0);
   const back = (u) => { const o = game.objects.get(u); return game.card(o.card) && scriptOf(game, o)?.shuffleIntoLibrary ? 1 : 0; };
   return zoneList(game, 'library', pid).slice(0, n).sort((a, b) => back(a) - back(b))
     .map((u) => game.objects.get(u) && moveObject(game, game.objects.get(u), 'graveyard', { by: null, quiet: true }).obj).filter(Boolean);
@@ -596,13 +602,16 @@ export function clearEndOfTurn(game) {
 const NOT_CREATURE_TYPE = /^(?:Creature|Land|Artifact|Enchantment|Planeswalker|Instant|Sorcery|Battle|Legendary|Basic|Snow|Equipment|Aura|Vehicle|Saga|Shrine|Curse|Rune|Class|Room|Case|Arcane|Trap|Lesson|Adventure|Food|Clue|Treasure|Map|Plains|Island|Swamp|Mountain|Forest|Desert|Gate|Cave|Locus|Lair|Town|Sphere|Spacecraft|Planet)$/;
 // Dune Chanter: "land cards you own that aren't on the battlefield are Deserts in addition to their other types"
 export const landsAreDeserts = (game, pid) => allStatics(game).some((s) => s.landCardsAreDeserts && s.controller === pid);
+export const searchDepth = (game, pid) => Math.min(Infinity, ...allStatics(game).filter((s) => s.opponentsSearchTop && s.controller !== pid).map((s) => s.opponentsSearchTop));
 export function searchOptions(game, pid, spec, zone = 'library') {
   // "a basic Plains card or a creature card with mana value 1 or less" (Starfield Shepherd): { either: [spec, spec], label }
   if (spec.either) return spec.either.flatMap((s) => searchOptions(game, pid, { n: spec.n, ...s }, zone)).filter((o, i, all) => all.findIndex((x) => x.value === o.value) === i);
   const n = spec.n ?? 1;
   const words = String(spec.type || '').split(/\s+/).filter(Boolean);
   const PT = [['powerLe', 0, -1], ['powerGe', 0, 1], ['toughLe', 1, -1], ['toughGe', 1, 1]].filter(([k]) => spec[k] != null);
-  const fits = zoneList(game, zone, pid).filter((u) => {
+  // "If an opponent would search a library, that player searches the top four cards of that library instead." (Aven Mindcensor)
+  const top = zone === 'library' ? searchDepth(game, pid) : Infinity;
+  const fits = zoneList(game, zone, pid).slice(0, top).filter((u) => {
     const card = game.card(game.objects.get(u).card), line = card?.type || '';
     // a changeling is every creature type, in a library too
     const is = (w) => new RegExp(`\\b${w}\\b`).test(line) || (w === 'Desert' && /\bLand\b/.test(line) && landsAreDeserts(game, pid)) || (!NOT_CREATURE_TYPE.test(w) && (card?.keywords || []).some((k) => /^changeling$/i.test(k)));

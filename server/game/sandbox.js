@@ -29,6 +29,7 @@ import { startCascade, cascadeCount } from './cascade.js';
 import { startDemonstrate, hasDemonstrate, copyFor, retarget } from './demonstrate.js';
 import { notePlayedFromExile, askReveal } from './effects-precon2.js';
 import { lifeGained, staticsOf, landsFromSource } from './statics.js';
+import { sacOk } from './effects-widen6.js';
 import { venture, takeInitiativeNow } from './dungeons.js';
 
 const COLORS = ['W', 'U', 'B', 'R', 'G', 'C'];
@@ -299,7 +300,7 @@ export const SANDBOX = {
     // "As an additional cost to cast this spell, sacrifice X creatures." (Eliminate the Competition): X is how many
     if (script?.additional?.sacrificeX) {
       sacrificedMany = [...new Set(Array.isArray(a.sacrificeMany) ? a.sacrificeMany : [])];
-      if (!sacrificedMany.every((u) => { const s = game.objects.get(u); return s && matches(game, script.additional.sacrificeX, s, { controller: p.id, source: o.uid }); })) throw new GameError(`Choose creatures you control to sacrifice for ${name}`);
+      if (!sacrificedMany.every((u) => { const s = game.objects.get(u); return s && sacOk(game, script.additional.sacrificeX, s, { controller: p.id, source: o.uid }); })) throw new GameError(`Choose creatures you control to sacrifice for ${name}`);
       if (sacrificedMany.length !== x) throw new GameError(`${name}: X is the number of creatures you sacrifice`);
     }
     // "Flashback—Sacrifice three creatures.": the ones named (a.sacrificeMany), else the tokens and cheapest first
@@ -307,6 +308,12 @@ export const SANDBOX = {
       const { n, label, can } = alt.sacrificeAlt, named = [...new Set([].concat(a.sacrificeMany ?? []))];
       if (named.length && (named.length !== n || named.some((u) => !can.includes(u)))) throw new GameError(`${name}: choose ${n} ${label} you control to sacrifice`);
       sacrificedMany = named.length ? named : [...can].sort((u, v) => { const s = game.objects.get(u), t = game.objects.get(v); return !!t.token - !!s.token || manaValueOf(game, s) - manaValueOf(game, t); }).slice(0, n);
+    }
+    let tapped = [];
+    if (alt?.tapAlt) {
+      const { n, label, can } = alt.tapAlt, named = [...new Set([].concat(a.tapMany ?? []))];
+      if (named.length && (named.length !== n || named.some((u) => !can.includes(u)))) throw new GameError(`${name}: choose ${n} ${label} to tap`);
+      tapped = named.length ? named : can.slice(0, n);
     }
     // An additional cost: discard a card (another card in your hand).
     if (script?.additional?.discard || ((script?.additional?.discardOrLife || script?.additional?.discardOrMana) && a.discard != null)) {
@@ -352,22 +359,22 @@ export const SANDBOX = {
     if (script?.additional?.xYard && x > (game.zones.byPlayer[p.id].graveyard || []).length) throw new GameError(`${name}: there aren't ${x} cards in your graveyard to exile`);
     if (script?.additional?.sacrificeMay && a.sacrifice != null) { // "you may sacrifice an artifact" (Voltage Surge): only when one was named
       const s = game.objects.get(a.sacrifice);
-      if (!s || !matches(game, script.additional.sacrificeMay, s, { controller: p.id, source: o.uid })) throw new GameError(`Choose a permanent you control to sacrifice for ${name}, or none`);
+      if (!s || !sacOk(game, script.additional.sacrificeMay, s, { controller: p.id, source: o.uid })) throw new GameError(`Choose a permanent you control to sacrifice for ${name}, or none`);
       sacrificed = s;
     }
     if (script?.additional?.sacrificeOrDiscard) { // "sacrifice an artifact or discard a card" (Demand Answers): whichever was named
       const s = game.objects.get(a.sacrifice ?? a.discard), inHand = s?.zone === 'hand' && s.owner === p.id && s.uid !== o.uid;
-      if (!inHand && (!s || !matches(game, script.additional.sacrificeOrDiscard, s, { controller: p.id, source: o.uid }))) throw new GameError(`Choose an artifact to sacrifice or a card in your hand to discard for ${name}`);
+      if (!inHand && (!s || !sacOk(game, script.additional.sacrificeOrDiscard, s, { controller: p.id, source: o.uid }))) throw new GameError(`Choose an artifact to sacrifice or a card in your hand to discard for ${name}`);
       if (inHand) discarded = s; else sacrificed = s;
     }
     if (script?.additional?.sacrificeOrMana && a.sacrifice != null) { // "sacrifice a creature or pay {3}{B}": the mana when nothing was named
       const s = game.objects.get(a.sacrifice);
-      if (!s || !matches(game, script.additional.sacrificeOrMana.filter, s, { controller: p.id, source: o.uid })) throw new GameError(`Choose a permanent you control to sacrifice for ${name}, or pay ${script.additional.sacrificeOrMana.mana}`);
+      if (!s || !sacOk(game, script.additional.sacrificeOrMana.filter, s, { controller: p.id, source: o.uid })) throw new GameError(`Choose a permanent you control to sacrifice for ${name}, or pay ${script.additional.sacrificeOrMana.mana}`);
       sacrificed = s;
     }
     if (script?.additional?.sacrifice) {
       const s = a.sacrifice != null ? game.objects.get(a.sacrifice) : null;
-      if (!s || !matches(game, script.additional.sacrifice, s, { controller: p.id, source: o.uid })) throw new GameError(`Choose a permanent you control to sacrifice for ${name}`);
+      if (!s || !sacOk(game, script.additional.sacrifice, s, { controller: p.id, source: o.uid })) throw new GameError(`Choose a permanent you control to sacrifice for ${name}`);
       sacrificed = s;
     }
     // Escalate: its cost once for each mode beyond the first ({ escalate: [uid…] }: the creatures to tap or cards to discard)
@@ -417,7 +424,7 @@ export const SANDBOX = {
     // Plumb the Forbidden: "As an additional cost to cast this spell, you may sacrifice one or more creatures. When you do, copy this spell
     // for each creature sacrificed this way." ({ additional: { sacrificeCopies: filter } }, the creatures named in a.sacrifices)
     const plumbSac = script?.additional?.sacrificeCopies ? [...new Set([].concat(a.sacrifices ?? []))].map((u) => game.objects.get(u)) : [];
-    if (plumbSac.some((x) => !x || x.zone !== 'battlefield' || x.controller !== p.id || !matches(game, script.additional.sacrificeCopies, x, { controller: p.id, source: o.uid }))) throw new GameError(`${name}: sacrifice creatures you control`);
+    if (plumbSac.some((x) => !x || x.zone !== 'battlefield' || x.controller !== p.id || !sacOk(game, script.additional.sacrificeCopies, x, { controller: p.id, source: o.uid }))) throw new GameError(`${name}: sacrifice creatures you control`);
     const gorexCards = script?.additional?.exileCreaturesLess ? [...new Set([].concat(a.exileCards ?? []))] : [], gorexExiled = [];
     if (gorexCards.some((u) => { const x = game.objects.get(u); return !x || x.zone !== 'graveyard' || x.owner !== p.id || x.uid === o.uid || !/\bCreature\b/.test(game.card(x.card)?.type || ''); })) throw new GameError(`${name}: exile creature cards from your own graveyard`);
     if (gorexCards.length) help = { ...(help || {}), delve: (help?.delve || 0) + gorexCards.length * script.additional.exileCreaturesLess, tapped: [...(help?.tapped || [])] };
@@ -441,7 +448,7 @@ export const SANDBOX = {
     let reminders = [];
     if (card) {
       // "If you cast a spell this way, pay life equal to its mana value rather than pay its mana cost." (Bolas's Citadel)
-      const citadel = o.zone === 'library' && !rebound && !!castFromTopBy(game, p.id, o)?.castFromTop?.lifeForMv, citadelLife = citadel ? manaValueOf(game, o) : 0;
+      const citadel = (o.zone === 'library' && !rebound && !!castFromTopBy(game, p.id, o)?.castFromTop?.lifeForMv) || (o.zone === 'exile' && !alt && !!o.playableBy?.lifeForMv && playableFromExile(game, o, p.id)), citadelLife = citadel ? manaValueOf(game, o) : 0;
       if (citadelLife > p.life) throw new GameError(`${name} costs ${citadelLife} life this way (you have ${p.life})`);
       if (citadel && x) throw new GameError(`${name}: X is 0 when its mana cost isn't paid`);
       let costStr = rebound || citadel ? '{0}' : o.zone === 'exile' && o.playableBy?.cost && !alt && playableFromExile(game, o, p.id) ? o.playableBy.cost : kicked ? kickedCost(alt?.cost ?? f?.cost, kicker, kicked) : alt?.cost ?? null;
@@ -451,6 +458,7 @@ export const SANDBOX = {
       if (script?.additional?.discardOrMana && a.discard == null) costStr = `${costStr ?? f?.cost ?? ''}${script.additional.discardOrMana}`; // "discard a card or pay {5}" (Lightning Axe): the mana, when no card was named
       if (script?.additional?.reveal?.orMana && a.reveal == null) costStr = `${costStr ?? f?.cost ?? ''}${script.additional.reveal.orMana}`; // "reveal an Elf card from your hand or pay {3}"
       if (script?.additional?.sacrificeOrMana && a.sacrifice == null) costStr = `${costStr ?? f?.cost ?? ''}${script.additional.sacrificeOrMana.mana}`;
+      if (script?.strive && targets?.length > 1) costStr = `${costStr ?? f?.cost ?? ''}${script.strive.repeat(targets.length - 1)}`; // "costs {2}{R} more to cast for each target beyond the first" (Twinflame)
       // spree and tiered: the cost of each mode chosen, on top
       if (modes && script.modes.some((m) => m.cost)) costStr = `${costStr ?? f?.cost ?? ''}${modes.map((i) => script.modes[i].cost || '').join('')}`;
       // "As an additional cost to cast this spell, pay 5 life or pay {2}." (Redirect Lightning): what a.payLife says, else the mana if it can be paid
@@ -493,6 +501,8 @@ export const SANDBOX = {
       for (const u of escapeExile || []) moveObject(game, game.objects.get(u), 'exile', { by: p.id, quiet: true });
       if (esc?.tap) for (const u of escalated) game.objects.get(u).tapped = true;
       for (const u of convoke) game.objects.get(u).tapped = true;
+      // Sephara: the creatures named (a.tapMany), else the weakest ones
+      if (alt?.tapAlt) for (const u of tapped) game.objects.get(u).tapped = true;
       if (av.waterbend && (!av.waterbend.may || kicked)) noteBend(game, p.id, 'water');
       if (harmonizer) harmonizer.tapped = true;
       for (const u of delve) moveObject(game, game.objects.get(u), 'exile', { by: p.id, quiet: true });
@@ -617,6 +627,7 @@ export const SANDBOX = {
     if (obj && webSlung) obj.webSlung = webSlung;
     if (obj && to === 'stack' && topHaste) obj.hasteOnEntry = game.turn?.number;
     if (obj && alt?.alt === 'evoke') obj.evoked = true;
+    if (obj && convoke.length) obj.convokedBy = [...convoke]; // "Each creature that convoked this spell" (Lethal Scheme)
     if (obj && alt?.alt === 'bestow') obj.bestowed = true;
     if (obj && alt?.alt === 'overload') obj.overloaded = true;
     if (obj && alt?.alt === 'fuse') obj.fused = true;

@@ -25,6 +25,7 @@ import { triggersAgainFor } from './effects-widen2.js';
 import { staticsOf } from './statics.js';
 import { noteCast, lossTimes } from './effects-widen3.js';
 import { widen4Chosen } from './effects-widen4.js';
+import { anyColorPips, sacOk, equipAnyTime } from './effects-widen6.js';
 import { nornStops, nornAgain, spendAmong, countersAmong, blackByLife } from './effects-widen5.js';
 import { putCounters, playerCountersAfter } from './counters.js';
 import { KEYWORDS } from '../cards/keywords.js';
@@ -360,6 +361,8 @@ function collectNow(game, ev, memo) {
     if (!ev.token && ev.newUid && ev.to === 'graveyard' && ev.from !== 'battlefield' && /\bCreature\b/.test(game.card(ev.card)?.type || '')) each('creatureCardToGraveyard', () => true);
     // "Whenever you discard a card, exile that card from your graveyard." (Necropotence): a card only goes from a hand to a graveyard by being discarded
     if (ev.from === 'hand' && ev.to === 'graveyard' && ev.newUid) each('youDiscardCard', (x) => x.controller === ev.owner);
+    // "Whenever an opponent discards a creature card" (Waste Not): once per card; `cardType` 'Creature', 'Land' or 'other'
+    if (ev.from === 'hand' && ev.to !== 'battlefield' && !ev.token && ev.newUid && (ev.to === 'graveyard' || game.objects.get(ev.newUid)?.madness != null)) each('opponentDiscardsCard', (x, t) => { const line = game.card(ev.card)?.type || ''; return x.controller !== (ev.owner ?? ev.controller) && (t.cardType === 'other' ? !/\b(Creature|Land)\b/.test(line) : new RegExp(`\\b${t.cardType}\\b`).test(line)); });
     // "When ~ is put into a graveyard from anywhere, …" (Kozilek, Ulamog): its own trigger, its owner's
     if (ev.to === 'graveyard' && !ev.token && ev.newUid) for (const t of triggersOfCard(game, ev.card, 0)) if (t.on === 'selfToGraveyard') add(ev.newUid, ev.card, ev.owner ?? ev.controller, t, { ...ev, uid: ev.newUid });
     // "Whenever an artifact is put into your graveyard from the battlefield" (Daretti's emblem)
@@ -600,6 +603,8 @@ function collectNow(game, ev, memo) {
   // "Whenever a creature you control with deathtouch deals damage to a player or planeswalker" (Vraska, Swarm's
   // Eminence); "Whenever this token deals damage to a planeswalker" (her Assassin). The event's uid is the creature.
   if (ev.type === 'loyaltyActivated') { const pw = game.leftNow?.get(ev.uid)?.snap || game.objects.get(ev.uid); each('youActivateLoyalty', (x, t) => x.controller === ev.controller && (!t.of || (!!pw && matches(game, t.of, pw, { controller: x.controller, source: x.uid })))); } // of: "an ability of a Sarkhan planeswalker"
+  if (ev.type === 'attackUnblocked') each('unblockedAtYou', (x) => x.controller === ev.defender && !game.objects.get(ev.uid)?.attackPerm); // Coveted Jewel
+  if (ev.type === 'creatureHits' && ev.player) each('creatureDamagesYou', (x, t) => { const s = game.leftNow?.get(ev.uid)?.snap || game.objects.get(ev.uid); return x.controller === ev.player && !!s && (!t.filter || matches(game, t.filter, s, { controller: x.controller, source: x.uid })); }); // Mikaeus, the Unhallowed
   if (ev.type === 'creatureHits') {
     each('yourDeathtouchHits', (x) => x.controller === ev.controller && ev.deathtouch);
     // Vraska, Scheming Gorgon −10: "Whenever this creature deals damage to an opponent, that player loses the game." (o.temp.hitLoses)
@@ -1227,7 +1232,7 @@ export function activationProblem(game, p, o, def) {
   if (c.tap && characteristics(game, o).creature && o.summoningSick && !hasKeyword(game, o, 'haste') && !allStatics(game).some((s) => s.activateAsThoughHaste && s.controller === o.controller)) return 'it has summoning sickness'; // Thousand-Year Elixir
   const flashLoyalty = def.loyalty != null && ((scriptOf(game, o)?.loyaltyFlashIfEntered && o.enteredTurn === game.turn?.number) // The Wandering Emperor
     || allStatics(game).some((s) => s.loyaltyAnyTurn && s.controller === p.id)); // Teferi, Temporal Archmage's emblem: any turn, at instant speed
-  if (def.speed === 'sorcery' && !flashLoyalty || (def.loyalty != null && def.speed !== 'instant' && !flashLoyalty)) {
+  if (def.speed === 'sorcery' && !flashLoyalty && !(def.equip && equipAnyTime(game, p.id)) || (def.loyalty != null && def.speed !== 'instant' && !flashLoyalty)) {
     if (game.turn?.active !== p.id || !['main1', 'main2'].includes(game.turn?.step) || game.zones.stack.length) return 'only as a sorcery (your main phase, empty stack)';
   }
   if (def.speed === 'yourTurn' && game.turn?.active !== p.id) return 'only during your turn';
@@ -1262,7 +1267,7 @@ export function lifeCostOf(game, p, def) {
 
 // Mana for an ability, with discounts (Fervent Champion's equip discount).
 function abilityManaCost(game, o, def, targets) {
-  const cost = blackByLife(game, o.controller ?? o.owner, printedManaCost(game, o, def, targets)), c = def.chosenColorOnly && o.chosenColor;
+  const cost = anyColorPips(game, o.controller ?? o.owner, blackByLife(game, o.controller ?? o.owner, printedManaCost(game, o, def, targets))), c = def.chosenColorOnly && o.chosenColor;
   if (c && cost.generic) { cost.pips.push(...parseCost(`{${c}}`.repeat(cost.generic)).pips); cost.generic = 0; } // "Spend only mana of the chosen color to activate this ability." (Throne of Eldraine)
   return cost;
 }
@@ -1357,12 +1362,12 @@ export function activate(game, p, a) {
   let fodder = null;
   if (ab.def.sacrificeCost && ab.def.sacrificeN > 1) { // "Sacrifice two Foods": that many different ones
     const picked = [...new Set([].concat(a.sacrifice ?? []))].map((u) => game.objects.get(u));
-    const fits = (f) => !!f && f.zone === 'battlefield' && matches(game, ab.def.sacrificeCost, f, { controller: p.id, source: o.uid });
+    const fits = (f) => !!f && f.zone === 'battlefield' && sacOk(game, ab.def.sacrificeCost, f, { controller: p.id, source: o.uid });
     if (picked.length !== ab.def.sacrificeN || !picked.every(fits)) throw new GameError(`Choose ${ab.def.sacrificeN} to sacrifice for ${name}'s ability`);
     fodder = picked;
   } else if (ab.def.sacrificeCost) {
     fodder = a.sacrifice != null ? game.objects.get([].concat(a.sacrifice)[0]) : null;
-    if (!fodder || !matches(game, ab.def.sacrificeCost, fodder, { controller: p.id, source: o.uid })) throw new GameError(`Choose what to sacrifice for ${name}'s ability`);
+    if (!fodder || !(ab.def.bounceCost || ab.def.counterFrom || ab.def.exileCost ? matches : sacOk)(game, ab.def.sacrificeCost, fodder, { controller: p.id, source: o.uid })) throw new GameError(`Choose what to sacrifice for ${name}'s ability`);
   }
   // "Discard a card" (a Blood token): the card named, from your hand; "Discard two cards" (Solphim): discardN of them
   let discard = null, discardMore = [];
@@ -1532,7 +1537,7 @@ export function abilitiesFor(game, pid) {
       let maxX = ab.def.minX || 0; // {X}: the most it can pay
       if (cost.x && pay) while (maxX < 20 && payAt(maxX + 1)) maxX++;
       if (xFodder && pay) while (maxX < xFodder.length && payAt(maxX + 1)) maxX++;
-      const sacrifice = ab.def.sacrificeCost ? game.zones.battlefield.filter((u) => matches(game, ab.def.sacrificeCost, game.objects.get(u), { controller: pid, source: o.uid })) : null;
+      const sacrifice = ab.def.sacrificeCost ? game.zones.battlefield.filter((u) => (ab.def.bounceCost || ab.def.counterFrom || ab.def.exileCost ? matches : sacOk)(game, ab.def.sacrificeCost, game.objects.get(u), { controller: pid, source: o.uid })) : null;
       const hand = ab.def.discardCost ? (game.zones.byPlayer[pid]?.hand || []).filter((u) => u !== o.uid) : null;
       const tapWith = ab.def.tapCost ? game.zones.battlefield.filter((u) => !(parseAbilityCost(ab.def.cost).tap && u === o.uid) && matches(game, ab.def.tapCost.filter, game.objects.get(u), { controller: pid, source: o.uid })) : null;
       const crew = ab.def.crew || ab.def.station ? game.zones.battlefield.map((u) => game.objects.get(u)).filter((x) => crewable(game, x, pid, o)) : null;

@@ -13,6 +13,7 @@ import { responsesFor, castTargetsFor, scriptFor, modesFor, fusedScript, targete
 import { abilitiesFor } from './triggers.js';
 import { characteristics, allStatics, scriptOf, isCreature, withStaticsMemo, withCharacteristicsMemo, ringBearerOf, copyOf, explainEffects } from './layers.js';
 import { legalTargets, targetCount } from './targets.js';
+import { sacOk } from './effects-widen6.js';
 import { matches } from './targets-filter.js';
 import { revealable } from './effects-precon.js';
 import { DUNGEONS } from './dungeons.js';
@@ -143,12 +144,12 @@ function castInfo(game, me) {
       if (o.zone === 'graveyard' && f.alts?.some((a) => a.discardAny)) f.discard = [...zoneList(game, 'hand', me)]; // jump-start
       if (o.zone === 'graveyard' && f.alts?.some((a) => a.discardLand)) f.discard = zoneList(game, 'hand', me).filter((u) => /\bLand\b/.test(game.card(game.objects.get(u)?.card)?.type || ''));
       if (add?.sacrificeOrDiscard) { // "sacrifice an artifact or discard a card" (Demand Answers)
-        f.sacOrDiscard = [...game.zones.battlefield.filter((u) => matches(game, add.sacrificeOrDiscard, game.objects.get(u), { controller: me, source: uid })), ...zoneList(game, 'hand', me).filter((u) => u !== uid)];
+        f.sacOrDiscard = [...game.zones.battlefield.filter((u) => sacOk(game, add.sacrificeOrDiscard, game.objects.get(u), { controller: me, source: uid })), ...zoneList(game, 'hand', me).filter((u) => u !== uid)];
         if (!f.sacOrDiscard.length) f.ok = false;
       }
-      if (add?.sacrificeX) f.sacrificeX = game.zones.battlefield.filter((u) => matches(game, add.sacrificeX, game.objects.get(u), { controller: me, source: uid })); // "sacrifice X creatures"
-      if (add?.sacrificeMay) f.sacrificeMay = game.zones.battlefield.filter((u) => matches(game, add.sacrificeMay, game.objects.get(u), { controller: me, source: uid })); // "you may sacrifice": optional
-      if (add?.sacrificeOrMana) { f.sacrificeMay = game.zones.battlefield.filter((u) => matches(game, add.sacrificeOrMana.filter, game.objects.get(u), { controller: me, source: uid })); f.orMana = add.sacrificeOrMana.mana;
+      if (add?.sacrificeX) f.sacrificeX = game.zones.battlefield.filter((u) => sacOk(game, add.sacrificeX, game.objects.get(u), { controller: me, source: uid })); // "sacrifice X creatures"
+      if (add?.sacrificeMay) f.sacrificeMay = game.zones.battlefield.filter((u) => sacOk(game, add.sacrificeMay, game.objects.get(u), { controller: me, source: uid })); // "you may sacrifice": optional
+      if (add?.sacrificeOrMana) { f.sacrificeMay = game.zones.battlefield.filter((u) => sacOk(game, add.sacrificeOrMana.filter, game.objects.get(u), { controller: me, source: uid })); f.orMana = add.sacrificeOrMana.mana;
         f.orManaOk = !!f.ok && !!paymentFor(game, game.playerById(me), o, { face: f.face, cost: `${f.free ? '' : castFaces(game.card(o.card))[f.face]?.cost || ''}${f.orMana}` }).payment; // whether the mana way can be paid
         if (!f.sacrificeMay.length && !f.orManaOk && !f.alts?.some((x) => x.ok)) f.ok = false;
       }
@@ -162,7 +163,7 @@ function castInfo(game, me) {
       }
       if (add?.exileCreatureCard) { f.exileCard = creatureCardsIn(game, me, uid); if (!f.exileCard.length) f.ok = false; }
       if (add?.discardRandom && !zoneList(game, 'hand', me).some((u) => u !== uid)) f.ok = false;
-      if (add?.sacrifice) f.sacrifice = game.zones.battlefield.filter((u) => matches(game, add.sacrifice, game.objects.get(u), { controller: me, source: uid }));
+      if (add?.sacrifice) f.sacrifice = game.zones.battlefield.filter((u) => sacOk(game, add.sacrifice, game.objects.get(u), { controller: me, source: uid }));
       // "You may have this creature enter as a copy of …": what it could copy right now
       const clone = scriptFor(game, o, f.face)?.clone;
       if (clone) f.clone = cloneOptions(game, me, o)(clone);

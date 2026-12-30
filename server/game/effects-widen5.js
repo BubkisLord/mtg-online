@@ -137,7 +137,7 @@ export function widen5Effects() { return {
     const name = game.cardName(o);
     return EFFECTS.emblemThisTurn(game, ctx, { text: `Whenever ${name} deals combat damage to a player or planeswalker, draw that many cards.`, triggers: [{ on: 'watchedHits', uids: [o.uid], text: `${name} dealt combat damage: draw that many cards.`, do: [{ draw: { forEach: 'eventN', times: 1 } }] }] });
   },
-  heist(game, ctx) {
+  trainHeist(game, ctx) {
     const pid = ctx.targets?.find((t) => game.playerById(t));
     if (!pid) return null;
     return EFFECTS.emblemThisTurn(game, ctx, { text: `Whenever a creature you control deals combat damage to ${game.playerName(pid)}, create a tapped Treasure token.`, triggers: [{ on: 'combatDamagePlayer', who: 'creature.you', if: { ability: { eventPlayerIs: pid } }, text: 'Create a tapped Treasure token.', do: [{ createToken: { kind: 'Treasure', tapped: true } }] }] });

@@ -423,6 +423,7 @@ export function permanentEffects() { return {
         const o = newObject(game, { card: src.card || null, owner: p.id, controller: p.id, zone: 'battlefield', token: structuredClone(token) });
         game.zones.battlefield.push(o.uid);
         o.summoningSick = true; o.enteredTurn = game.turn?.number ?? 0;
+        if (eff.tapped) o.tapped = true; // "create a tapped token that's a copy of it" (Kambal)
         if (eff.addArtifact) o.addTypes = ['Artifact']; // "except it's an artifact in addition to its other types" (Saheeli Rai)
         if (eff.addSub) o.addTypes = [...(o.addTypes || []), eff.addSub]; // "an Illusion in addition to its other types" (Phantom Steed)
         if (eff.haste) o.keywordsKept = ['haste']; // "That token gains haste"

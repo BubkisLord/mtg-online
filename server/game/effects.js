@@ -42,6 +42,7 @@ import { widen2Effects } from './effects-widen2.js';
 import { widen3Effects } from './effects-widen3.js';
 import { widen4Effects } from './effects-widen4.js';
 import { widen5Effects, palmed } from './effects-widen5.js';
+import { widen6Effects, vigorOver } from './effects-widen6.js';
 import { playedEffects, unpreventable, redirectTo } from './effects-played.js';
 import { putCounters, playerCountersAfter } from './counters.js';
 import { precon2Effects, tokenSwap } from './effects-precon2.js';
@@ -343,7 +344,7 @@ export function dealDamage(game, srcObj, t, n, ctx) {
     if (!free && o.pacified?.both && pacified(game, o)) return `damage to ${game.cardName(o)} is prevented`; // Dovin, Hand of Control
     if (!free && shieldStops(game, o)) return `a shield counter came off ${game.cardName(o)} instead of ${n} damage`;
     if (!free) n = altisaurCap(game, o, n); // Temple Altisaur
-    if (!free && scriptOf0(game, o)?.damageAsCounters) { putCounters(game, o, '+1/+1', n, o.controller); return `${n} damage to ${game.cardName(o)} is prevented, and it gets that many +1/+1 counters`; } // Anti-Venom
+    if (!free && (scriptOf0(game, o)?.damageAsCounters || vigorOver(game, o))) { putCounters(game, o, '+1/+1', n, o.controller); return `${n} damage to ${game.cardName(o)} is prevented, and it gets that many +1/+1 counters`; } // Anti-Venom
     // "If damage would be dealt to this creature, prevent that damage. Remove a +1/+1 counter from this creature." (Phantom Centaur)
     if (!free && scriptOf0(game, o)?.phantom) { if (o.counters?.['+1/+1'] > 0) { o.counters['+1/+1'] -= 1; if (!o.counters['+1/+1']) delete o.counters['+1/+1']; } return `damage to ${game.cardName(o)} is prevented, and a +1/+1 counter comes off it`; }
     const c = characteristics(game, o);
@@ -455,6 +456,7 @@ Object.assign(EFFECTS, widen2Effects());
 Object.assign(EFFECTS, widen3Effects());
 Object.assign(EFFECTS, widen4Effects());
 Object.assign(EFFECTS, widen5Effects());
+Object.assign(EFFECTS, widen6Effects());
 Object.assign(EFFECTS, playedEffects()); // cards from decks that have been played (effects-played.js)
 Object.assign(EFFECTS, widenEffects()); // cards that finish library decks (effects-widen.js)
 Object.assign(EFFECTS, stapleEffects()); // the most-played Commander cards (effects-staples.js)

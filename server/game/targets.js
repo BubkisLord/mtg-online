@@ -5,6 +5,7 @@
 // Who can be targeted also depends on keywords: shroud (nobody) and hexproof (not by an opponent).
 import { veiled } from './effects-widen3.js';
 import { hexproofFrom } from './effects-widen5.js';
+import { shareCreatureType } from './effects-widen6.js';
 import { GameError } from './errors.js';
 import { matches, manaValueOf } from './targets-filter.js';
 import { hasKeyword, allStatics, characteristics } from './layers.js';
@@ -172,6 +173,7 @@ export function pickTargets(game, src, part, wanted, { name = 'It', controller =
   }
   if (!Array.isArray(wanted) || wanted.some((t) => typeof t !== 'string')) throw new GameError('Bad target');
   if (new Set(wanted).size !== wanted.length) throw new GameError('Each target can be chosen only once');
+  if (part.shareType && !shareCreatureType(game, wanted)) throw new GameError(`${name}: choose creatures that share a creature type`); // Secret Tunnel
   if (wanted.length < min || wanted.length > max) throw new GameError(`${name} takes ${min === max ? min : `${min} to ${max}`} target${max === 1 ? '' : 's'}`);
   for (const t of wanted) if (!legal.includes(t)) throw new GameError(`${name} can't target that`);
   // "up to two target cards from a single graveyard" (Kaya, Orzhov Usurper)

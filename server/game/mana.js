@@ -4,6 +4,7 @@
 // (basics before duals, lands before creatures), keeping the colours the rest of the hand needs.
 import { handOnly } from './effects-widen3.js';
 import { blackByLife, tideSlot, manaTimes, mimicked } from './effects-widen5.js';
+import { anyColorPips, sacOk, tapAlt } from './effects-widen6.js';
 import { castBlocked, partySize } from './abilities.js';
 import { copyOf, faceOf, oncePerView, hasKeyword, allStatics, scriptOf, characteristics, lostAbilities, typeLineOf } from './layers.js';
 import { matches, countOf, handCardFits, everyTypeFor, manaValueOf } from './targets-filter.js';
@@ -45,7 +46,7 @@ export function parseCost(str) {
 
 export const costText = (cost, x = 0, extraGeneric = 0) => {
   const n = Math.max(0, cost.generic + extraGeneric + cost.x * x - (cost.less || 0));
-  const pip = (p) => `{${p.kind === 'snow' ? 'S' : p.kind === 'twobrid' ? `2/${p.colors[0]}` : p.kind === 'phyrexian' ? `${p.colors.join('/')}/P` : p.colors.join('/')}}`;
+  const pip = (p) => `{${p.kind === 'snow' ? 'S' : p.kind === 'twobrid' ? `2/${p.colors[0]}` : p.kind === 'phyrexian' ? `${p.colors.join('/')}/P` : (p.shown || p.colors).join('/')}}`;
   const s = (n ? `{${n}}` : '') + cost.pips.map(pip).join('');
   return s || '{0}';
 };
@@ -366,6 +367,9 @@ export function manaAbilitiesOf(game, o) {
   // Alchemist's Talent: Treasures you control have "{T}, Sacrifice this artifact: Add two mana of any one color."
   const two = sac && /\bTreasure\b/.test(type) && o.zone === 'battlefield' && staticsOf(game, o.controller).some((s) => s.treasureTwo);
   if (sac) return [{ choices: WUBRG.map((c) => Array(two ? 2 : sac.n || 1).fill(c)), extra: '', sacrifice: true, tap: sac.tap !== false, type }]; // sac.n: Black Lotus (three of one color)
+  // "Choose a color. Add one mana of that color for each charge counter on this artifact." (Astral Cornucopia)
+  const per = !lost && scriptOf(game, o)?.colorPerCounter;
+  if (per) return o.counters?.[per] > 0 ? [{ choices: WUBRG.map((c) => Array(o.counters[per]).fill(c)), extra: '', type }] : [];
   const abilities = lost ? [] : parseManaAbilities(text);
   if (!abilities.length && !lost) { // a custom basic with no reminder text still taps for its colour
     const line = o.zone === 'battlefield' && o.chosenType && scriptOf(game, o)?.chooseLandType ? `${type} ${o.chosenType}` : type; // Multiversal Passage
@@ -807,7 +811,7 @@ function reduced(game, o, cost, face = 0, targets = null) {
   // "This spell costs {U} less to cast for each instant and sorcery spell you've cast this turn." (Demilich): { costLessPips: { color, forEach } }
   const lp = scriptOf(game, o)?.costLessPips;
   if (lp) { let k = countOf(game, lp.forEach, { controller: me, source: o.uid }); cost = { ...cost, pips: cost.pips.filter((p) => !(k > 0 && p.kind === 'mana' && p.colors.length === 1 && p.colors[0] === lp.color && k-- > 0)) }; }
-  cost = blackByLife(game, me, cost); // K'rrik
+  cost = anyColorPips(game, me, blackByLife(game, me, cost)); // K'rrik, Chromatic Orrery
   return n ? { ...cost, less: (cost.less || 0) + n } : cost; // taken off the generic part, X included
 }
 
@@ -972,10 +976,16 @@ export function altCostsFor(game, pid, card, o = null) {
   }
   // Fuse: both halves cast from the hand, for both costs (effects.js scriptFor puts their effects together)
   if (o?.zone === 'hand' && card.layout === 'split' && [...(card.keywords || []), ...(card.faces?.[0]?.keywords || [])].some((k) => /^fuse$/i.test(k))) out.push({ alt: 'fuse', cost: card.faces.map((f) => f.cost || '').join(''), from: 'hand', ok: true });
+  // Evoke with an exiled card for its cost (Endurance), for a script that sacrifices it when evoked
+  const ev = o?.zone === 'hand' && /^Evoke—Exile an? (white|blue|black|red|green) card from your hand/m.exec(text);
+  if (ev && scriptByName(card.name, card)?.triggers?.some((t) => t.if === 'evoked')) { const pitch = { n: 1, color: { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' }[ev[1]] }; out.push({ alt: 'evoke', cost: '{0}', from: 'hand', ok: pitchCards(game, pid, pitch, o.uid).length > 0, why: `you have another ${ev[1]} card to exile`, exileFromHand: pitch }); }
+  // "You may pay {W} and tap four untapped creatures you control with flying rather than pay …" (Sephara): { tapAlt }
+  const ta = o && ['hand', 'command'].includes(o.zone) && tapAlt(game, pid, scriptByName(card.name, card)?.tapAlt, o);
+  if (ta) out.push(ta);
   // "Flashback—Sacrifice three creatures." (Dread Return), "You may sacrifice a nontoken white creature rather than pay …" (Flare of Fortitude)
   const sa = o && scriptByName(card.name, card)?.sacrificeAlt;
   if (sa) {
-    const can = game.zones.battlefield.filter((u) => matches(game, sa.filter, game.objects.get(u), { controller: pid, source: o.uid }));
+    const can = game.zones.battlefield.filter((u) => sacOk(game, sa.filter, game.objects.get(u), { controller: pid, source: o.uid }));
     out.push({ alt: sa.alt, cost: '{0}', from: sa.alt === 'flashback' ? 'graveyard' : 'hand', ok: can.length >= sa.n, why: `you have ${sa.n} ${sa.label} to sacrifice`, sacrificeAlt: { n: sa.n, label: sa.label, can } });
   }
   // "Instant and sorcery cards in your graveyard have retrace." (Wrenn and Six's emblem)
@@ -1142,6 +1152,13 @@ export function castableFor(game, pid) {
       continue;
     }
     const faces = castFaces(game.card(o.card));
+    // "pay life equal to its mana value rather than pay its mana cost" (Valgavoth)
+    if (o.playableBy.lifeForMv) {
+      const life = manaValueOf(game, o);
+      out[uid] = faces.filter((f) => !isLandType(f.type)).map((f) => { const late = timingProblem(game, pid, game.card(o.card), f); return { face: f.face, name: f.name, cost: '{0}', ok: p.life >= life, now: !late, late, maxX: 0, hasX: false, permanent: isPermanentType(f.type), from: 'exile', payLife: life }; });
+      if (!out[uid].length) delete out[uid];
+      continue;
+    }
     const own = o.playableBy.cost || null; // airbent: "its owner may cast it for {2} rather than its mana cost"
     out[uid] = faces.filter((f) => !isLandType(f.type)).map((f) => {
       const mx = maxX(game, p, o, f.face, own);

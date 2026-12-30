@@ -1,5 +1,6 @@
 // Effects: the stack (countering, ward), choices and votes, mana, dice, emblems, the monarch, the initiative and the Ring, extra turns.
 // Part of the EFFECTS table (game/effects.js, which merges this file in); split out of effects.js on 25 Dec 2026.
+import { sacOk } from './effects-widen6.js';
 import { during, noteCountered } from './tally.js';
 import { removeObject, moveObject, zoneList, setController } from './zones.js';
 import { solve, parseCost, poolFor, sourcesFor, manaSources, applyPayment, payLife } from './mana.js';
@@ -191,10 +192,10 @@ export function gameEffects() { return {
     if (!spell || spell.zone !== 'stack') return null;
     const p = game.playerById(spell.controller);
     // "Ward—Discard a card." (Westgate Regent), "Ward—Sacrifice a creature." …: that player chooses what to give up, or lets it be countered
-    const other = p && !granted && /^Ward—(?:(Discard) (a|two|three) cards?|Sacrifice (a|an|two|three) (legendary artifact or legendary creature|creature|permanent|artifact|land|enchantment)s?)\.?(?: \(|$)/m.exec(characteristics(game, src || {}).text || '');
+    const other = p && !granted && /^Ward—(?:(Discard) (a|two|three) cards?|Sacrifice (a|an|two|three) (legendary artifact or legendary creature|nonland permanent|creature|permanent|artifact|land|enchantment)s?)\.?(?: \(|$)/m.exec(characteristics(game, src || {}).text || '');
     if (other) {
       const n = { a: 1, an: 1, two: 2, three: 3 }[other[2] || other[3]];
-      const pool = other[1] ? [...zoneList(game, 'hand', p.id)] : game.zones.battlefield.filter((u) => { const o = game.objects.get(u); return o.controller === p.id && matches(game, other[4].replace(/legendary (\w+)/g, '$1.Legendary'), o, { controller: p.id }); });
+      const pool = other[1] ? [...zoneList(game, 'hand', p.id)] : game.zones.battlefield.filter((u) => { const o = game.objects.get(u); return o.controller === p.id && sacOk(game, other[4].replace(/legendary (\w+)/g, '$1.Legendary').replace('nonland permanent', 'permanent.nonland'), o, { controller: p.id }); });
       const what = other[1] ? `discard ${n === 1 ? 'a card' : `${n} cards`}` : `sacrifice ${n === 1 ? `${other[3]} ${other[4]}` : `${n} ${other[4]}s`}`;
       if (pool.length >= n) {
         const r = game.objects.get(ctx.stackUid)?.resolving || {};

@@ -13,17 +13,20 @@ export function countersAfterReplacements(game, o, kind, n, by = o.controller) {
     && (st.counterMore.byYou ? st.controller === by : st.controller === o.controller) && matches(game, st.filter, o, { source: st.source, controller: st.controller }));
   for (const st of mods) n += st.counterMore.plus || 0;
   for (const st of mods) if (st.counterMore.double) n *= 2;
-  return n;
+  return monstrous(game, by, n);
 }
 
 // Counters player `by` puts on a player (poison, energy, experience): "If you would put one or more counters on a permanent or player, put
 // twice that many" (Innkeeper's Talent). -> how many
-export const playerCountersAfter = (game, by, n) => allStatics(game).reduce((k, st) => (st.counterMore?.byYou && st.counterMore.double && st.controller === by ? k * 2 : k), n);
+export const playerCountersAfter = (game, by, n) => monstrous(game, by, allStatics(game).reduce((k, st) => (st.counterMore?.byYou && st.counterMore.double && st.controller === by ? k * 2 : k), n));
+// Vorinclex, Monstrous Raider: twice the counters you put, half (rounded down) the ones an opponent puts
+const monstrous = (game, by, n) => allStatics(game).filter((st) => st.countersYoursTheirs).sort((a, b) => (b.controller === by) - (a.controller === by)).reduce((k, st) => (st.controller === by ? k * 2 : Math.floor(k / 2)), n);
 
 // Put n counters of `kind` on o, put there by player `by`. Returns how many were put.
 export function putCounters(game, o, kind, n, by, { replace = true, quiet = false } = {}) {
   if (!o || !(n > 0)) return 0;
   if (replace) n = countersAfterReplacements(game, o, kind, n, by ?? o.controller);
+  if (!(n > 0)) return 0;
   o.counters[kind] = (o.counters[kind] || 0) + n;
   if (!quiet) (game.trig ||= []).push({ type: 'countersPut', uid: o.uid, controller: o.controller, kind, n, total: o.counters[kind], by: by ?? o.controller });
   return n;

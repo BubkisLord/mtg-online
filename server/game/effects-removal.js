@@ -3,6 +3,7 @@
 import { moveObject, setController, shuffleLibrary, zoneList, drawCards } from './zones.js';
 import { hasKeyword, characteristics } from './layers.js';
 import { record } from './triggers.js';
+import { sacOk } from './effects-widen6.js';
 import { matches, manaValueOf } from './targets-filter.js';
 import { who, objOf, pl, EFFECTS, shieldStops, regenStops, gainLifeFor, isPlayerId, eachPlayerPicks, shielded, markPaid } from './effects.js';
 
@@ -149,7 +150,7 @@ export function removalEffects() { return {
   sacrificeEach(game, ctx, spec, eff) {
     const pids = who(game, ctx, eff.to || 'eachOpponent').filter((t) => isPlayerId(game, t) && !shielded(game, ctx, t));
     return eachPlayerPicks(game, ctx, pids, spec.n || 1, {
-      options: (pid) => game.zones.battlefield.filter((u) => { const o = game.objects.get(u); return o.controller === pid && matches(game, spec.filter, o, { controller: pid, source: ctx.source }); }),
+      options: (pid) => game.zones.battlefield.filter((u) => { const o = game.objects.get(u); return o.controller === pid && sacOk(game, spec.filter, o, { controller: pid, source: ctx.source }); }),
       optional: !!eff.mark && !eff.must,
       prompt: (k) => `${ctx.name}: sacrifice ${k === 1 ? `a ${spec.label || 'permanent'}` : `${k} ${spec.label || 'permanent'}s`}`,
       apply: (pid, picked) => {
