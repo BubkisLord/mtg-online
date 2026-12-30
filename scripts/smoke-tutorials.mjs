@@ -104,7 +104,7 @@ class Learner {
   async press(mode) {
     this.doing = `pressing the big button to ${mode}`;
     const before = this.at, windowOf = (st) => (st.priority?.mine ? `${st.turn.number} ${st.turn.step} ${st.zones.stack.length} ${st.priority.uid}` : ''), was = windowOf(this.st);
-    await this.page.locator(`[data-act="primary"][data-mode="${mode}"]:not([disabled])`).click();
+    await this.page.locator(`[data-act="primary"][data-mode="${mode}"]:not([disabled]):not([data-held])`).click();
     // a pass has landed once that window is no longer mine: a state already on its way would have me press again, and that is To combat by then
     await this.until('the table answering the button', (st) => this.at > before && (mode !== 'pass' || windowOf(st) !== was || st.phase === 'ended'));
   }

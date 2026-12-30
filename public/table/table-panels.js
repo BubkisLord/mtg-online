@@ -4,6 +4,7 @@ import { h, esc, cardOf, cardName, playerColour, STEPS, STEP_LABEL, plural, whoA
 import { fillObjNode } from './cards.js';
 import { pickPayment, pickPitch, noHands, targetLabel } from './actions.js';
 
+const HOLD = 350; // ms the big button takes no press after a window ran out by itself
 export function installPanels(tp, { ctx, el, ensureNode, root }) {
   function renderStack(live) {
     const list = el.stack.querySelector('.tb-stacklist');
@@ -281,7 +282,11 @@ export function installPanels(tp, { ctx, el, ensureNode, root }) {
     btn.querySelector('.tb-act-sub').textContent = sub;
     // The window ran out by itself: a Pass click already on its way is not meant for what the button says now (primary())
     if (mode !== btn.dataset.mode) {
-      if (btn.dataset.mode === 'pass' && performance.now() - tp.pressedAt > 1500) tp.heldUntil = performance.now() + 350;
+      if (btn.dataset.mode === 'pass' && performance.now() - tp.pressedAt > 1500) {
+        tp.heldUntil = performance.now() + HOLD;
+        btn.dataset.held = ''; // marked while it takes no press (the browser check waits for it to go)
+        setTimeout(() => { if (performance.now() >= tp.heldUntil) delete btn.dataset.held; }, HOLD + 10);
+      }
       tp.pressedAt = -Infinity;
     }
     btn.dataset.mode = mode;

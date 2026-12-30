@@ -169,6 +169,7 @@ test('Gelatinous Cube exiles a creature, and can dissolve it', () => {
   cast(g, a, 'Gelatinous Cube');
   if (g.choices.length) answer(g, a, foe);
   assert.equal(on(g, 'Big').length, 0);
+  put(g, a.id, 'Swamp'); // the others may have paid for the Cube, when nothing in hand wants black
   g.act(a.id, { type: 'activate', uid: on(g, 'Gelatinous Cube')[0], index: 0, x: 1 }); settle(g);
   assert.ok(zone(g, b.id, 'graveyard').some((u) => nameOf(g, u) === 'Big'));
   obj(g, on(g, 'Gelatinous Cube')[0]);
@@ -360,7 +361,7 @@ test('Orcus: −X/−X on the rest, or creatures worth X back with haste', () =>
 
 test('Dragon’s Fire uses a Dragon’s power', () => {
   const { g, a, b } = start();
-  const dragons = () => { for (const u of [...zone(g, a.id, 'hand')]) if (/Dragon/.test(g.card(obj(g, u).card).type)) g.act(a.id, { type: 'move', uid: u, to: 'graveyard' }); };
+  const dragons = () => { for (const u of [...zone(g, a.id, 'hand')]) if (/Dragon/.test(g.card(obj(g, u).card).type)) g.act(a.id, { type: 'move', uid: u, to: 'library' }); };
   dragons();
   const x = put(g, b.id, 'Big');
   cast(g, a, "Dragon's Fire", { targets: [x] });

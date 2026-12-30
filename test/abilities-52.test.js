@@ -62,10 +62,11 @@ test('Skullwinder: a card back for you, then one for the opponent', () => {
   const { g, a, b } = playing(2);
   const mine = toYard(g, a.id, 'Giant Test');
   toYard(g, b.id, 'Bear Test');
-  const hb = zone(g, b.id, 'hand').length, ha = zone(g, a.id, 'hand').length;
   lands(g, a.id, 'Forest', 'Forest', 'Forest');
+  const held = () => zone(g, a.id, 'hand').filter((u) => g.cardName(obj(g, u)) !== 'Skullwinder').length; // one may be in the opening hand
+  const hb = zone(g, b.id, 'hand').length, ha = held();
   cast(g, a.id, 'Skullwinder'); settle(g, (o) => o.value === mine);
-  assert.equal(zone(g, a.id, 'hand').length, ha + 1);
+  assert.equal(held(), ha + 1);
   assert.ok(zone(g, a.id, 'hand').some((u) => g.cardName(obj(g, u)) === 'Giant Test'));
   assert.equal(zone(g, b.id, 'hand').length, hb + 1);
 });
