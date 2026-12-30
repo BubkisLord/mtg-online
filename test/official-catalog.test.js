@@ -63,6 +63,18 @@ test('the catalogue filters by name, commander, set, format, colours and kind, a
   assert.equal(filterCatalog(unread, { format: 'commander' })[0].name, 'Rat Pack', 'format falls back to the deck kind');
 });
 
+test('popular ranks decks without a commander by how widely played their cards are', () => {
+  const deck = (name, ranks) => ({ name, type: 'Theme Deck', code: 'TTH', releaseDate: '2020-01-01', mainBoard: ranks.map((r, i) => ({ name: `${name} ${i}`, count: 4, types: ['Creature'], edhrecRank: r })) });
+  const row = (d, releaseDate) => ({ fileName: d.name, name: d.name, code: 'TTH', type: 'Theme Deck', releaseDate, summary: summarizeDeck({ data: d }) });
+  const played = deck('Staples', Array.from({ length: 12 }, (_, i) => 100 + i));
+  const obscure = deck('Obscure', Array.from({ length: 12 }, (_, i) => 20000 + i));
+  const box = deck('Six Cards', [1, 2, 3, 4, 5, 6]);
+  assert.equal(summarizeDeck({ data: played }).cardRank, 106);
+  assert.equal(summarizeDeck({ data: box }).cardRank, null, 'too few cards to say');
+  const rows = [row(box, '2026-01-01'), row(obscure, '2025-01-01'), row(played, '1999-01-01'), { ...row(played, '2027-01-01'), name: 'Unread', summary: null }];
+  assert.deepEqual(filterCatalog(rows, { sort: 'popular' }).map((e) => e.name), ['Staples', 'Obscure', 'Unread', 'Six Cards']);
+});
+
 test('cards the index lacks are found by oracle id or name, and can be added to it', () => {
   const local = fixtureDb();
   assert.deepEqual(missingCards({ data: decks.DragonFire_TTH }, local).map((m) => m.name), ['Brand New Dragon']);

@@ -34,7 +34,7 @@ function build() {
       <select id="offSet" class="input off-set" aria-label="Set"><option value="">Every set</option></select>
       <div class="seg" role="radiogroup" aria-label="Format">${[['all', 'All'], ['commander', 'Commander'], ['constructed', '60-card']].map(([v, l]) => `<button type="button" role="radio" data-format="${v}">${l}</button>`).join('')}</div>
       <div class="colour-filter" role="group" aria-label="Colours">${[...WUBRG, 'C'].map((c) => `<button data-colour="${c}" title="${COLOUR_NAME[c]}" aria-pressed="false">${sym(c, COLOUR_NAME[c])}</button>`).join('')}</div>
-      <div class="seg" role="radiogroup" aria-label="Order">${[['new', 'Newest'], ['popular', 'Popular'], ['salt', 'Least salty'], ['name', 'A–Z']].map(([v, l]) => `<button type="button" role="radio" data-sort="${v}"${v === 'salt' ? ` title="${esc(SALT_NOTE)}"` : v === 'popular' ? ' title="Commander decks whose commander EDHREC players build around most"' : ''}>${l}</button>`).join('')}</div>
+      <div class="seg" role="radiogroup" aria-label="Order">${[['new', 'Newest'], ['popular', 'Popular'], ['salt', 'Least salty'], ['name', 'A–Z']].map(([v, l]) => `<button type="button" role="radio" data-sort="${v}"${v === 'salt' ? ` title="${esc(SALT_NOTE)}"` : v === 'popular' ? ' title="Commander decks by how much their commander is played on EDHREC; 60-card decks by how much their cards are"' : ''}>${l}</button>`).join('')}</div>
       <button class="chip" id="offAll" aria-pressed="false" title="Also show Secret Lair drops, Jumpstart packs, redemption lists and other things sold as decks">Every kind</button>
       <span class="spacer"></span>
       <button class="btn ghost sm hidden" id="offClear">${icon('x')}Clear filters</button>

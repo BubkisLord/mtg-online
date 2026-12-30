@@ -19,7 +19,7 @@ import { normName } from '../scryfall/cards.js';
 
 export const MTGJSON_BASE = process.env.MTG_MTGJSON_BASE || 'https://mtgjson.com/api/v5';
 export const SCRYFALL_BASE = process.env.MTG_SCRYFALL_API || 'https://api.scryfall.com';
-const SUMMARY_SCHEMA = 2; // 2: adds sets (where the cards come from)
+const SUMMARY_SCHEMA = 3; // 2: adds sets (where the cards come from); 3: adds cardRank
 const READERS = 6;             // deck files read at once in the background
 const GIVE_UP = 12;            // failures in a row that mean MTGJSON is out of reach
 const RETRY_AFTER = 5 * 60e3;  // before a deck (or an unreachable MTGJSON) is tried again
@@ -79,6 +79,10 @@ export function summarizeDeck(json) {
   const salt = top.length ? Math.round((top.reduce((s, c) => s + c.edhrecSaltiness, 0) / top.length) * 100) / 100 : null;
   // Popularity: how many EDHREC decks play the commander (as a rank: 1 is the most played card).
   const ranks = (d.commander || []).map((c) => c.edhrecRank).filter((x) => typeof x === 'number');
+  // Without a commander: how widely played its cards are, as the median EDHREC rank of its different nonland
+  // cards. Only for a real deck's worth of cards, so a box of six staples doesn't top the list.
+  const played = [...new Map(nonland.map((c) => [c.name, c.edhrecRank])).values()].filter((x) => typeof x === 'number').sort((a, b) => a - b);
+  const cardRank = !ranks.length && played.length >= 10 ? played[Math.floor(played.length / 2)] : null;
   const RARITY = { mythic: 4, rare: 3, special: 3, uncommon: 2, common: 1 };
   let key = null, best = -1;
   for (const c of nonland) {
@@ -108,7 +112,7 @@ export function summarizeDeck(json) {
     sideboard: (d.sideBoard || []).reduce((s, c) => s + (c.count || 1), 0),
     // Sol Ring is in nearly every Commander precon: it counts towards salt but isn't news
     salt, saltiest: salty.filter((c) => c.edhrecSaltiness >= 1 && c.name !== 'Sol Ring').slice(0, 4).map((c) => c.name),
-    popularity: ranks.length ? Math.min(...ranks) : null, keyCard, highlights,
+    popularity: ranks.length ? Math.min(...ranks) : null, cardRank, keyCard, highlights,
   };
 }
 
@@ -147,11 +151,13 @@ export function filterCatalog(entries, { q = '', set = '', format = 'all', colou
   });
   const byDate = (a, b) => (b.releaseDate || '').localeCompare(a.releaseDate || '') || a.name.localeCompare(b.name);
   const nullLast = (x) => (x == null ? Infinity : x);
+  const up = (x, y) => (nullLast(x) === nullLast(y) ? 0 : nullLast(x) - nullLast(y)); // Infinity - Infinity is NaN
   const sorters = {
     new: byDate,
     name: (a, b) => a.name.localeCompare(b.name),
-    popular: (a, b) => nullLast(a.summary?.popularity) - nullLast(b.summary?.popularity) || byDate(a, b),
-    salt: (a, b) => nullLast(a.summary?.salt) - nullLast(b.summary?.salt) || byDate(a, b),
+    // decks with a commander first, by its rank; then the rest by how widely played their cards are
+    popular: (a, b) => up(a.summary?.popularity, b.summary?.popularity) || up(a.summary?.cardRank, b.summary?.cardRank) || byDate(a, b),
+    salt: (a, b) => up(a.summary?.salt, b.summary?.salt) || byDate(a, b),
   };
   return out.sort(sorters[sort] || byDate);
 }
