@@ -1040,6 +1040,7 @@ Simplifications, for now: attack triggers resolve before blockers are declared (
 - [x] Playmats from card art, or a picture of your own (28 Dec 2026, `test/cosmetics.test.js` and `npm run smoke`; see "Cosmetics").
 - [x] Bots obey forced and forbidden attacks (Territorial Hellkite, Champions of Minas Tirith), aim a discounted spell at a target that earns the discount, and cast their commanders. A forced attack on a player you gave up attacking is no longer required.
 - [x] Partner commanders (`public/partners.js`, `test/partners.test.js`): which cards pair, both in the deck checker and the deckbuilder ("Find a second commander"); a tax for each commander.
+- [x] Copy limits printed on a card (30 Dec 2026, `public/copies.js`, `test/copies.test.js`): nine Nazgûl, seven Seven Dwarves, any number of Relentless Rats, one of a Megalegendary card, in every mode; the deck checker and the deckbuilder share the rule.
 - [x] Best of three (`server/game/match.js`, `test/match.test.js`): a 1v1 house rule. First to two; sideboarding in the waiting room between games, private to each player; the loser chooses to play or draw; saved between games.
 - [x] Nightly backups of `data/`, 14 kept, with a tested restore (`server/backup.js`, `test/backup.test.js`).
 - [x] Undo (`server/game/undo.js`, `test/undo.test.js`): `Z` takes back your last action until someone else acts or passes (a bot's pass doesn't count); Request undo asks whoever did the last sandbox action. Never once a hidden card was seen or anything random happened.

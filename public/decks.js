@@ -12,6 +12,7 @@ import { alwaysOwned, ownedOf } from './owned.js';
 import { initCollection, loadCollection, openCollection, ownedMap, hasCollection } from './collection.js';
 import { openGenerate } from './generate.js';
 import { canCommand, canPair, pairing, wantsPartner } from './partners.js';
+import { copyLimit, isBasic } from './copies.js';
 
 const $ = (id) => document.getElementById(id);
 let ctx = null;
@@ -80,8 +81,6 @@ const PLURAL = { Creature: 'Creatures', Planeswalker: 'Planeswalkers', Battle: '
 const frontType = (c) => (c?.type || '').split(' // ')[0];
 const typeOf = (c) => TYPE_ORDER.find((t) => frontType(c).split('—')[0].includes(t)) || 'Other';
 const isLand = (c) => /\bLand\b/.test(frontType(c));
-const isBasic = (c) => /\bBasic\b/.test(c?.type || '') && /\bLand\b/.test(c?.type || '');
-const anyNumber = (c) => /A deck can have any number of cards named/i.test(c?.text || '');
 const WUBRG = ['W', 'U', 'B', 'R', 'G'];
 function pipCounts(cost = '') {
   const out = {};
@@ -717,14 +716,11 @@ function renderResults() {
 
 // ---------------------------------------------------------------- deck edits
 // Copy limits count the deck and the sideboard together, as tournament rules do.
-function maxCopies(c) {
-  if (isBasic(c) || anyNumber(c)) return 250;
-  return B.deck.format === 'commander' ? 1 : 4;
-}
+const maxCopies = (c) => Math.min(250, copyLimit(c, B.deck.format === 'commander' ? 1 : 4));
 const listOf = (zone) => (zone === 'side' ? B.deck.sideboard : B.deck.main);
 const copiesOf = (ref) => [...B.deck.main, ...B.deck.sideboard].filter((e) => e.card === ref).reduce((s, e) => s + e.qty, 0) + (B.deck.commander === ref ? 1 : 0) + (B.deck.partner === ref ? 1 : 0);
 function limitToast(c, max) {
-  ctx.toast(max === 1 ? `Commander decks are singleton: one ${c.name} at most` : `At most ${max} copies of ${c.name}, counting the sideboard`, 'error');
+  ctx.toast(max === 1 ? B.deck.format !== 'commander' ? `A deck can have only one ${c.name}` : `Commander decks are singleton: one ${c.name} at most` : `At most ${max} copies of ${c.name}, counting the sideboard`, 'error');
 }
 function add(c, n = 1, zone = 'main') {
   if (!B.mine && !ctx.ME.player) return;

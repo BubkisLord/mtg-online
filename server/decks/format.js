@@ -8,6 +8,7 @@
 
 import { sleeveOk } from '../../public/sleeves.js';
 import { canCommand, canPair } from '../../public/partners.js';
+import { copyLimit } from '../../public/copies.js';
 
 export const DECK_SCHEMA = 1;
 export class DeckError extends Error {}
@@ -80,8 +81,6 @@ export function cleanCosmetics(c) {
 }
 
 const count = (list) => list.reduce((s, e) => s + e.qty, 0);
-const isBasic = (c) => /\bBasic\b/.test(c?.type || '') && /\bLand\b/.test(c?.type || '');
-const anyNumber = (c) => /A deck can have any number of cards named/i.test(c?.text || '');
 // Legality for a mode (from game/engine.js MODES). db: { get(ref) }. Returns { ok, errors, warnings }.
 export function checkDeck(deck, mode, db) {
   const errors = [], warnings = [];
@@ -94,8 +93,8 @@ export function checkDeck(deck, mode, db) {
   const copies = new Map();
   for (const e of [...cards, ...(mode.commander ? [] : deck.sideboard)]) copies.set(e.card, (copies.get(e.card) || 0) + e.qty);
   for (const [ref, n] of copies) {
-    const c = db.get(ref);
-    if (n > mode.maxCopies && !isBasic(c) && !anyNumber(c)) errors.push(`${c?.name || ref}: ${n} copies (at most ${mode.maxCopies})`);
+    const c = db.get(ref), max = copyLimit(c, mode.maxCopies);
+    if (n > max) errors.push(`${c?.name || ref}: ${n} copies (at most ${max})`);
   }
   if (mode.commander) {
     const cmd = db.get(deck.commander);
