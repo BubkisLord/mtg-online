@@ -26,6 +26,7 @@ import { TF_SCRIPTS } from './scripts-tf.js';
 import { PW_SCRIPTS_DUET } from './scripts-pw-duet.js';
 import { ME2_SCRIPTS } from './scripts-me2.js';
 import { MARVEL_SCRIPTS } from './scripts-marvel.js';
+import { AVENGER_SCRIPTS } from './scripts-avengers.js';
 import { DECK_SCRIPTS } from './scripts-decks.js';
 import { DECK2_SCRIPTS } from './scripts-decks2.js';
 import { AVATAR_SCRIPTS } from './scripts-avatar.js';
@@ -199,6 +200,7 @@ export const SCRIPTS = {
   ...TF_SCRIPTS, // transforming cards (scripts-tf.js)
   ...PW_SCRIPTS_DUET, // planeswalkers scripted by Duet (scripts-pw-duet.js)
   ...ME2_SCRIPTS, // the last Middle-earth precon cards (scripts-me2.js)
+  ...AVENGER_SCRIPTS, // Avengers Assemble (scripts-avengers.js)
   ...MARVEL_SCRIPTS, // the Marvel cards (scripts-marvel.js)
   ...DECK2_SCRIPTS, // … and the ready-made decks (scripts-decks2.js)
   ...DECK_SCRIPTS, // cards that finish the library decks (scripts-decks.js)

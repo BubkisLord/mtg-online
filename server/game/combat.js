@@ -118,6 +118,8 @@ export function cantBlock(game, o, attacker) {
   if (ub && !game.zones.battlefield.some((u) => { const x = game.objects.get(u); return x.controller === o.controller && x.uid !== o.uid && [ub[1], ub[2]].filter(Boolean).some((t) => new RegExp(`\\b${t}\\b`).test(characteristics(game, x).type)); })) return `it can't block unless you control ${[ub[1], ub[2]].filter(Boolean).join(' or ')}`;
   // "Creatures with power less than this creature's power can't block creatures you control." (Champion of Lambholt)
   if (attacker) for (const ab of staticsOf(game, attacker.controller)) {
+    // "~ can't be blocked by creatures with greater power." (Ant-Man, Elusive Avenger)
+    if (ab.greaterCantBlockSelf && ab.source === attacker.uid && (ptOf(game, o).power ?? 0) > (ptOf(game, attacker).power ?? 0)) return `its power is greater than ${game.cardName(attacker)}'s`;
     if (!ab.smallerCantBlock) continue;
     const src = game.objects.get(ab.source);
     if (src && (ptOf(game, o).power ?? 0) < (ptOf(game, src).power ?? 0)) return `its power is less than ${game.cardName(src)}'s`;
@@ -317,7 +319,7 @@ export function autoDamage(game) {
   // "Prevent all combat damage that would be dealt to attacking artifact creatures you control" (Losheel)
   const sheltered = (o) => o.attacking && staticsOf(game, o.controller).some((s) => s.preventCombatToAttacking && matches(game, s.preventCombatToAttacking, o, { controller: o.controller, source: s.source }));
   // "If a creature you control would deal damage to a permanent or player, it deals double that damage instead." (Gratuitous Violence)
-  const twice = (src, n) => { n = redPlus(game, src, src.controller, n); return n > 0 && characteristics(game, src).creature ? n * 2 ** staticsOf(game, src.controller).filter((s) => s.doubleCreatureDamage || (s.doubleDamageFrom && matches(game, s.doubleDamageFrom, src, { controller: src.controller, source: s.source }))).length : n; }; // doubleDamageFrom: Calamity Bearer's Giants
+  const twice = (src, n, to) => { n = redPlus(game, src, src.controller, n, to); return n > 0 && characteristics(game, src).creature ? n * 2 ** staticsOf(game, src.controller).filter((s) => s.doubleCreatureDamage || (s.doubleDamageFrom && matches(game, s.doubleDamageFrom, src, { controller: src.controller, source: s.source }))).length : n; }; // doubleDamageFrom: Calamity Bearer's Giants
   // "Prevent the next 3 damage that would be dealt to …" (effects.js shields): read here, used up when the damage is dealt
   const left = new Map();
   const shield = (key, n) => {
@@ -329,7 +331,7 @@ export function autoDamage(game) {
     return n - used;
   };
   const toCreature = (src, o, n) => {
-    n = twice(src, n);
+    n = twice(src, n, o);
     if (n <= 0 || muted(src) || damageShielded(game, o) || sheltered(o) || protectedFrom(game, o, src)) return;
     n = shield(o.uid, n);
     if (n <= 0) return;
@@ -344,7 +346,7 @@ export function autoDamage(game) {
     dealt(src, n);
   };
   const toPlayer = (src, pid, n) => {
-    n = twice(src, n);
+    n = twice(src, n, pid);
     // "Until your next turn, if that creature would deal combat damage to one of your opponents, it deals triple that damage to that player instead." (Jeska, Thrice Reborn)
     if (n > 0) n *= 3 ** (src.untilTurn || []).filter((e) => e.tripleToOpponents && e.pid !== pid).length;
     if (n <= 0 || muted(src) || playerShielded(game, pid, n)) return;
@@ -359,7 +361,7 @@ export function autoDamage(game) {
     dealt(src, n);
   };
   const toPermanent = (src, o, n) => {
-    n = twice(src, n);
+    n = twice(src, n, o);
     if (n <= 0 || muted(src) || damageShielded(game, o) || protectedFrom(game, o, src)) return;
     n = shield(o.uid, n);
     n = altisaurCap(game, o, n); // Temple Altisaur

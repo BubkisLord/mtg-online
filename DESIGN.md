@@ -306,7 +306,7 @@ A game goes tavern → waiting room → mulligans → play → results → remat
 **Waiting room**
 
 1. The host picks the mode and house rules. Everyone sees the settings live.
-2. Each player picks a deck. The list is filtered to decks legal for the mode, and approved decks only unless playtest is ticked. A random-deck button picks from the library.
+2. Each player picks a deck. The list is filtered to decks legal for the mode, and approved decks only unless playtest is ticked. Your own decks that the table rules out are listed too, greyed out with the reason (30 Dec 2026). A random-deck button picks from the library.
 3. Each player clicks Ready, and the host clicks Start once everyone is ready. Bots can be added to empty seats (scripted decks only).
 
 **Starting the game**
@@ -1039,12 +1039,14 @@ Simplifications, for now: attack triggers resolve before blockers are declared (
 - [x] Views are worked out about 28% faster (28 Dec 2026; 1.62 ms to 1.16 ms each at a 4-player Commander table with 80 permanents): what is read off the whole battlefield is read once per view (`layers.js oncePerView`). Its speed test now times the program's own work, same 5 ms limit: on a busy GitHub machine the clock counted the other tests too, and failed it five times.
 - [x] Smaller odds and ends (28 Dec 2026): a phone's waiting room no longer hides its mode tag behind Copy invite; `npm run scryfall` finishes without the mana symbols when their host is out of reach; playmat uploads are limited to 30 a minute.
 - [x] "Smaller updates" looked at again and dropped (28 Dec 2026): updates are already compressed on the wire, about 10 KB with 2 players and 18 KB with 4 to 8 (26 KB at most), at about 1 ms each.
+- [x] Hand-played cards of the decks you play (30 Dec 2026, `npm run coverage -- played`: 66 cards before, 31 after): 35 cards, 34 scripted in `scripts-avengers.js` and Plaza of Heroes read by `mana.js`, with `effects-avengers.js` and `test/avengers.test.js`. All of Avengers Assemble but Heroic Sacrifice, Scarlet Witch and Gift of Immortality, plus Sarkhan's Whelp. New rules words: `sourcePlus` (Thor), `greaterCantBlockSelf` (Ant-Man), `firstEachTurn` on damage (Hercules), `reaches` on counters (Shang-Chi), `exactly` on attacks, `opponents` on `damagedBySelfDies`, `of` on `youActivateLoyalty`, `becomesTapped` with `who`, and `greatestPower` read from how a dead creature was (Kraven).
 - [x] The most-played Commander cards (28 Dec 2026, by Scryfall's EDHREC rank): 455 of the top 500 run fully (411 before), 797 of the top 1,000 (751), 2893 of the top 5,000 (2,844). Rhystic Study, Smothering Tithe, Force of Will, Mana Drain, the channel lands, Orcish Bowmasters, The One Ring, Panharmonicon, Doubling Season, the Moxen, the one-mana tutors and more: `scripts-staples.js`, `effects-staples.js`, `test/staples.test.js`. 24 bot games full of them and 120 with every automatic card (`--all`) finished without a refused move.
 - [x] The log no longer names a card fetched without revealing it (Demonic Tutor; 28 Dec 2026, `zones.js searchPut`).
 - [x] A nightly bot game that fails is played again every night until it finishes (28 Dec 2026, `bot-games.mjs --again failed-games.json`, kept in the Actions cache): the seed changes daily, so it used to drop out of sight.
 - [x] Playmats from card art, or a picture of your own (28 Dec 2026, `test/cosmetics.test.js` and `npm run smoke`; see "Cosmetics").
 - [x] Bots obey forced and forbidden attacks (Territorial Hellkite, Champions of Minas Tirith), aim a discounted spell at a target that earns the discount, and cast their commanders. A forced attack on a player you gave up attacking is no longer required.
 - [x] Partner commanders (`public/partners.js`, `test/partners.test.js`): which cards pair, both in the deck checker and the deckbuilder ("Find a second commander"); a tax for each commander.
+- [x] Copy limits printed on a card (30 Dec 2026, `public/copies.js`, `test/copies.test.js`): nine Nazgûl, seven Seven Dwarves, any number of Relentless Rats, one of a Megalegendary card, in every mode; the deck checker and the deckbuilder share the rule.
 - [x] Best of three (`server/game/match.js`, `test/match.test.js`): a 1v1 house rule. First to two; sideboarding in the waiting room between games, private to each player; the loser chooses to play or draw; saved between games.
 - [x] Nightly backups of `data/`, 14 kept, with a tested restore (`server/backup.js`, `test/backup.test.js`).
 - [x] Undo (`server/game/undo.js`, `test/undo.test.js`): `Z` takes back your last action until someone else acts or passes (a bot's pass doesn't count); Request undo asks whoever did the last sandbox action. Never once a hidden card was seen or anything random happened.

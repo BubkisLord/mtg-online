@@ -611,6 +611,17 @@ function allLegal() {
   return getDecks().filter((d) => d.legal?.[state.options.mode] && (state.options.sandbox || (d.scripted && d.scripted.full >= d.scripted.total)));
 }
 
+// My own decks this table rules out: shown greyed, with the reason, so they don't seem to have gone missing.
+function ruledOut() {
+  const ok = new Set(allLegal());
+  return getDecks().filter((d) => d.mine && !ok.has(d)).sort((a, b) => !!b.legal?.[state.options.mode] - !!a.legal?.[state.options.mode]); // the ones the sandbox would let in first
+}
+function whyOut(d) {
+  if (!d.legal?.[state.options.mode]) return d.why?.[state.options.mode] || `Not legal for ${state.mode.name}`;
+  const n = d.scripted ? d.scripted.total - d.scripted.full : d.cards;
+  return `${n} card${n === 1 ? ' is' : 's are'} played by hand: ${isHost() ? 'turn on' : 'the host can turn on'} “Sandbox for unscripted cards”`;
+}
+
 function renderWaiting() {
   const m = state.mode, o = state.options, host = isHost();
   const match = liveMatch();
@@ -782,8 +793,9 @@ function renderDeckChoices(force = false) {
   const p = mine();
   const q = $('deckSearch').value.trim().toLowerCase();
   const all = legalDecks(), waiting = allLegal().filter((d) => d.mine && needsYes(d)); // mine, shown but not to be picked yet
-  const list = [...all, ...waiting].filter((d) => !q || d.name.toLowerCase().includes(q) || d.tags?.some((t) => t.includes(q)));
-  const sig = JSON.stringify([state.options.mode, state.options.sandbox, p?.deck, q, getDecks().length, !!state.spectator, state.options.approvedOnly && withOthers(), getDecks().map((d) => d.approval?.status || '').join('')]);
+  const out = new Map(ruledOut().map((d) => [d, whyOut(d)]));
+  const list = [...all, ...waiting, ...out.keys()].filter((d) => !q || d.name.toLowerCase().includes(q) || d.tags?.some((t) => t.includes(q)));
+  const sig = JSON.stringify([state.options.mode, state.options.sandbox, p?.deck, q, getDecks().length, !!state.spectator, state.options.approvedOnly && withOthers(), getDecks().map((d) => d.approval?.status || '').join(''), [...out].map(([d, why]) => [d.id, why])]);
   const box = $('deckChoices');
   $('randomDeck').disabled = !p || !all.length;
   $('deckSearch').disabled = !p;
@@ -792,7 +804,7 @@ function renderDeckChoices(force = false) {
     $('deckCount').textContent = p ? `${all.length} ${state.options.sandbox ? 'legal' : 'automated'} for ${state.mode.name}` : '';
     if (!p) {
       box.innerHTML = `<div class="empty">${icon('eye')}<span>You're watching this table.<br>Spectators see the board, never a hand.</span></div>`;
-    } else if (!all.length && !waiting.length) {
+    } else if (!all.length && !waiting.length && !out.size) {
       box.innerHTML = `<div class="empty">${icon('library')}<span>${state.options.sandbox ? `No decks are legal for ${esc(state.mode.name)} yet.` : `No fully automated deck for ${esc(state.mode.name)}. The host can turn on “Sandbox for unscripted cards”.`}</span><button class="btn sm" id="toLibrary">Open the deck library</button></div>`;
       $('toLibrary').onclick = () => openLibrary();
     } else if (!list.length) {
@@ -805,9 +817,9 @@ function renderDeckChoices(force = false) {
       for (const d of list) (groups[d.format === 'commander' && state.options.mode !== 'commander' ? CMD : groupOf(d)] ||= []).push(d);
       const label = (g) => (g === CMD ? `${g} <span class="dp-group-note">100-card singleton, playable as constructed</span>` : esc(g));
       box.innerHTML = [...GROUP_ORDER, CMD].filter((g) => groups[g]).map((g) => `<div class="dp-group">${label(g)}</div>${groups[g].map((d) => `
-        <button class="deck-row${p.deck === d.id ? ' on' : ''}" data-deck="${esc(d.id)}" aria-pressed="${p.deck === d.id}"${waiting.includes(d) ? ' disabled title="Everyone has to approve its custom cards first: see Reviews"' : ''}>
+        <button class="deck-row${p.deck === d.id ? ' on' : ''}${out.has(d) ? ' out' : ''}" data-deck="${esc(d.id)}" aria-pressed="${p.deck === d.id}"${waiting.includes(d) ? ' disabled title="Everyone has to approve its custom cards first: see Reviews"' : out.has(d) ? ' disabled' : ''}>
           ${deckThumb(d)}
-          <span style="min-width:0"><div class="nm">${esc(d.name)}</div><div class="sub">${pips(d.identity)}<span>${d.cards} cards</span></div></span>
+          <span style="min-width:0"><div class="nm">${esc(d.name)}</div><div class="sub">${pips(d.identity)}<span>${d.cards} cards</span></div>${out.has(d) ? `<div class="why">${esc(out.get(d))}</div>` : ''}</span>
           ${p.deck === d.id ? `<span class="tag brass">${icon('check').replace('<svg', '<svg style="width:12px;height:12px;margin-right:4px"')}Chosen</span>` : waiting.includes(d) || (d.approval && d.approval.status !== 'approved') ? approvalTag(d.approval) : ''}
         </button>`).join('')}`).join('');
       for (const b of box.querySelectorAll('[data-deck]')) {

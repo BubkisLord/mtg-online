@@ -36,6 +36,7 @@ import { MORE_EFFECTS } from './effects-more.js';
 import { BEND_EFFECTS } from './effects-bend.js';
 import { preconEffects } from './effects-precon.js';
 import { stapleEffects } from './effects-staples.js';
+import { avengerEffects } from './effects-avengers.js';
 import { precon2Effects, tokenSwap } from './effects-precon2.js';
 import { laneCEffects } from './effects-lanec.js';
 import { laneCEffects2 } from './effects-lanec-2.js';
@@ -282,7 +283,7 @@ export function dealDamage(game, srcObj, t, n, ctx) {
   const { controller } = ctx || {};
   // Jaya, Venerated Firemage: a red spell or permanent of yours deals 1 more (the spell is its own source)
   const red = srcObj || (ctx?.source && game.objects.get(ctx.source));
-  if (red) n = redPlus(game, red, srcObj ? srcObj.controller : controller, n);
+  if (red) n = redPlus(game, red, srcObj ? srcObj.controller : controller, n, t);
   if (n <= 0) return null;
   if (srcObj && pacified(game, srcObj)) return `${game.cardName(srcObj)}'s damage is prevented`;
   { const key = isPlayerId(game, t) ? t : objOf(game, t)?.uid; const used = key ? useShield(game, key, n) : 0; n -= used; if (used && n <= 0) return `${used} damage to ${isPlayerId(game, t) ? pl(game, t)?.name : game.cardName(objOf(game, t))} is prevented`; }
@@ -430,6 +431,7 @@ Object.assign(EFFECTS, DECK_EFFECTS); // cards that finish the library decks (ef
 Object.assign(EFFECTS, KEYWORD_EFFECTS); // cumulative upkeep, enlist, backup … (effects-keywords.js)
 Object.assign(EFFECTS, MORE_EFFECTS); // the words of cards/drafter-more.js
 Object.assign(EFFECTS, BEND_EFFECTS); // bending, and the cards around it (effects-bend.js)
+Object.assign(EFFECTS, avengerEffects()); // Avengers Assemble (effects-avengers.js)
 Object.assign(EFFECTS, stapleEffects()); // the most-played Commander cards (effects-staples.js)
 Object.assign(EFFECTS, preconEffects()); // Scrappy Survivors, Eldrazi Unbound, Klingon Fury (effects-precon.js)
 Object.assign(EFFECTS, precon2Effects()); // Planar Portal, Deep Clue Sea, Draconic Domination (effects-precon2.js)

@@ -34,7 +34,8 @@ if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
 // cards and decks
 const leader = scryCard(['Smoke Captain', '{R}', 'Legendary Creature — Human Warrior', 'Haste', '2/2', ['Haste']], 900);
 const watchers = [['Smoke Healer', '{1}{G}', 'Creature — Elf Cleric', 'Whenever another creature you control enters, you gain 1 life.', '1/1'], ['Smoke Reader', '{1}{G}', 'Creature — Elf Wizard', 'Whenever another creature you control enters, draw a card.', '1/1'], ['Smoke Looter', '{1}{G}', 'Creature — Elf Rogue', 'Whenever another creature you control enters, you may draw a card. If you do, discard a card.', '1/1']].map((c, i) => scryCard(c, 910 + i));
-const index = buildIndex([...oracleFixture(), leader, ...watchers]);
+const riddle = scryCard(['Smoke Riddle', '{R}', 'Sorcery', 'Each player asks a riddle.'], 950); // no script can run this one
+const index = buildIndex([...oracleFixture(), leader, riddle, ...watchers]);
 fs.mkdirSync(paths(DATA).dir, { recursive: true });
 fs.writeFileSync(paths(DATA).index, JSON.stringify(index));
 fs.mkdirSync(path.join(DATA, 'decks'));
@@ -384,12 +385,24 @@ smoke: try {
   });
   await step('Commander against a bot', async () => {
     const cat = shown = await player('cat');
+    await cat.evaluate(async ([captain, mountain, riddle]) => { // two decks of cat's own: one with a card played by hand, one too small for Commander
+      for (const d of [{ name: 'Cat Riddles', format: 'commander', commander: captain, main: [{ card: mountain, qty: 98 }, { card: riddle, qty: 1 }] }, { name: 'Cat Sixty', format: 'constructed', main: [{ card: mountain, qty: 60 }] }]) {
+        const r = await fetch('/api/decks', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(d) });
+        if (!r.ok) throw new Error(await r.text());
+      }
+    }, ['Smoke Captain', 'Mountain', 'Smoke Riddle'].map((n) => db.named(n).id));
+    await cat.reload();
     await button(cat, 'Create game').click();
     await cat.click('[data-mode=commander]');
+    await cat.locator('.deck-row:enabled', { hasText: 'Cat Riddles' }).waitFor();
     await cat.locator('[data-add-bot]').first().click();
     for (let i = 0; i < 2; i++) { await cat.locator('[data-remove-seat]').first().click(); await cat.waitForTimeout(250); }
     await cat.locator('label.switch:has([data-opt=sandbox])').click(); // nothing by hand at this one
     await cat.locator('[data-opt=sandbox]:not(:checked)').waitFor({ state: 'attached' });
+    // decks of mine that this table rules out stay listed, greyed, with the reason
+    await cat.locator('.deck-row.out:disabled', { hasText: 'Cat Riddles' }).locator('.why', { hasText: '1 card is played by hand: turn on' }).waitFor();
+    await cat.locator('.deck-row.out:disabled', { hasText: 'Cat Sixty' }).locator('.why', { hasText: 'exactly 100 cards (this one has 60)' }).waitFor();
+    if (SHOTS) await cat.screenshot({ path: path.join(SHOTS, 'ruled-out.png') });
     await cat.locator('[data-deck=smoke-command]').click();
     await cat.locator('#readyBtn:not([disabled])').click();
     await cat.locator('#startBtn:not([disabled])').click();

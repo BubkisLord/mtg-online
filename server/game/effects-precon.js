@@ -493,15 +493,17 @@ export function preconEffects() { return {
   eachPlayerCreates(game, ctx, spec) { return said(living(game).map((p) => EFFECTS.createToken(game, { ...ctx, controller: p.id }, spec, {}))); },
   // "for each opponent you attacked this turn, create a tapped and attacking … token": one at each of them
   tokensAtAttacked(game, ctx, spec) { return said((game.turn?.attackedPlayers?.[ctx.controller] || []).filter((pid) => !game.playerById(pid)?.lost).map((pid) => EFFECTS.createToken(game, ctx, { ...spec, n: 1, tapped: true, attacking: true, attackingPlayer: pid }, {}))); },
-  addAnyKept(game, ctx) {
+  addAnyKept(game, ctx, v) {
+    const n = v === true ? 1 : v; // "add that much mana of any one color" (Photon)
+    if (!(n > 0)) return null;
     const p = game.playerById(ctx.controller);
     if (!p) return null;
-    if (!ctx.answer) return wait(p.id, `${ctx.name}: add one mana of which color?`, [['W', 'White'], ['U', 'Blue'], ['B', 'Black'], ['R', 'Red'], ['G', 'Green']].map(([value, label]) => ({ value, label })), 1, 1);
+    if (!ctx.answer) return wait(p.id, `${ctx.name}: add ${n === 1 ? 'one' : n} mana of which color?`, [['W', 'White'], ['U', 'Blue'], ['B', 'Black'], ['R', 'Red'], ['G', 'Green']].map(([value, label]) => ({ value, label })), 1, 1);
     const c = 'WUBRG'.includes(picks(ctx)[0]) ? picks(ctx)[0] : 'R', now = game.turn?.number;
-    p.manaPool[c] = (p.manaPool[c] || 0) + 1;
+    p.manaPool[c] = (p.manaPool[c] || 0) + n;
     if (p.turnMana?.turn !== now) p.turnMana = { turn: now, mana: {} };
-    p.turnMana.mana[c] = (p.turnMana.mana[c] || 0) + 1;
-    return `${p.name} added {${c}} (kept until end of turn)`;
+    p.turnMana.mana[c] = (p.turnMana.mana[c] || 0) + n;
+    return `${p.name} added ${`{${c}}`.repeat(n)} (kept until end of turn)`;
   },
   // Concerted Effort: what one of your creatures has, they all gain until end of turn
   shareKeywords(game, ctx) {
