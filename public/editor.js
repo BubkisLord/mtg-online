@@ -171,7 +171,7 @@ function addRule() {
 // "1R" or "{1}{R}" -> "{1}{R}"
 const braces = (s) => (s.toUpperCase().match(/\{[^}]+\}|\d+|[WUBRGCX]/g) || []).map((x) => (x[0] === '{' ? x : `{${x}}`)).join('');
 
-const keywordRow = (k = {}) => `<div class="ed-kw"><input class="input" data-k="name" maxlength="30" placeholder="Fellowship" aria-label="Keyword" value="${esc(k.name || '')}"><input class="input" data-k="param" maxlength="10" placeholder="N" aria-label="Its number, if it has one" title="Its number, if it has one: Force N" value="${esc(k.param || '')}">
+const keywordRow = (k = {}) => `<div class="ed-kw"><input class="input" data-k="name" maxlength="30" placeholder="Fellowship" aria-label="Keyword" value="${esc(k.name || '')}"><input class="input" data-k="param" maxlength="10" placeholder="N" aria-label="Its number, if it has one" title="Its number, if it has one: Fellowship N" value="${esc(k.param || '')}">
   <input class="input" data-k="glossary" maxlength="600" placeholder="This gets +N/+N while you control another Knight." aria-label="What it does" value="${esc(k.glossary || '')}"><button type="button" class="icon-btn" data-drop aria-label="Remove this keyword">${icon('x')}</button></div>`;
 function setupSet() {
   const set = E.set;
