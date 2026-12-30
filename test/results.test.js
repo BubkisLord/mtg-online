@@ -122,11 +122,11 @@ test('always yes: the same "you may" stops asking for that player, until they ta
   assert.ok(c.always);
   g.act(a.id, { type: 'choose', id: c.id, values: ['yes'], always: true });
   g.act(a.id, { type: 'choose', id: choiceOf(g, a.id).id, values: [zone(g, a.id, 'hand')[0]] }); // the discard is still asked
-  T.toHand(g, a.id, 'Grizzly Bears'); // first, so the count doesn't depend on whether one was in hand already
   const lib = zone(g, a.id, 'library').length;
+  const bear = zone(g, a.id, 'library').some((u) => g.objects.get(u).card === db.named('Grizzly Bears').id) ? 1 : 0; // 0: the shuffle left none there, so put() takes one from the hand
   put(g, a.id, 'Grizzly Bears'); resolveAll(g);
   assert.match(choiceOf(g, a.id).prompt, /discard/i, 'straight past the question to the discard');
-  assert.equal(zone(g, a.id, 'library').length, lib - 1, 'the card drawn');
+  assert.equal(zone(g, a.id, 'library').length, lib - 1 - bear, 'the card drawn, and the bear');
   g.act(a.id, { type: 'choose', id: choiceOf(g, a.id).id, values: [zone(g, a.id, 'hand')[0]] }); resolveAll(g);
   assert.deepEqual(g.stateFor(a.id).alwaysYes, [c.always]);
   assert.deepEqual(g.stateFor(g.players[1].id).alwaysYes, []);
