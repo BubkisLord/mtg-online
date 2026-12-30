@@ -31,4 +31,4 @@ Everything planned for custom cards is built. What's left is yours: make a set, 
 
 ## Later
 
-- **More of the most-played Commander cards (M):** 45 of the top 500 still need a script by hand: Roaming Throne, Chrome Mox, Mox Diamond, The Great Henge, Sylvan Library, Bolas's Citadel, Ragavan, Urza's Saga, Underworld Breach and others.
+- **More of the most-played Commander cards (M):** 22 of the top 500 (30 Dec 2026) still need a script by hand: Roaming Throne, Mox Diamond, Bolas's Citadel, Urza's Saga, Animate Dead, Gemstone Caverns, Dauthi Voidwalker, Mondrak and others.
