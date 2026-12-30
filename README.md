@@ -108,6 +108,8 @@ the host turns off **Approved decks only** and everyone at the table ticks **All
 
 Uploading art needs the `sharp` package: run `npm install` once after updating.
 
+Card art on playmats is redrawn sharp on the host's graphics card when `realesrgan-ncnn-vulkan` is installed (Arch: `realesrgan-ncnn-vulkan-bin` from the AUR). Without it, mats show Scryfall's 626-pixel art.
+
 ## Layout
 
 | Path | What |

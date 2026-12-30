@@ -16,15 +16,16 @@ const IDS = new Set(PLAYMATS.map((m) => m.id));
 // themselves (pic:<account>-<hash>, server/playmat-pictures.js). @0 to @100: how far down the picture the mat is cut (50: the middle).
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 const PICTURE = new RegExp(`^(?:art:(${UUID}/${UUID})|pic:([a-z0-9-]{1,24}-[0-9a-f]{12}))(?:@(\\d{1,2}|100))?$`);
-// -> { url, y, art: 'oracleId/printId' or null, own: name or null }, or null for one of our designs. The url is safe inside url("…").
+// big: the same art redrawn for a whole mat (server/sharp-art.js), which can take a few seconds the first time.
+// -> { url, big, y, art: 'oracleId/printId' or null, own: name or null }, or null for one of our designs. The urls are safe inside url("…").
 export function matPicture(id) {
   const m = PICTURE.exec(id || '');
-  return m && { url: m[1] ? `/art/p/${m[1]}.jpg` : `/mats/${m[2]}.webp`, y: m[3] === undefined ? 50 : Number(m[3]), art: m[1] || null, own: m[2] || null };
+  return m && { url: m[1] ? `/art/p/${m[1]}.jpg` : `/mats/${m[2]}.webp`, big: m[1] ? `/art/m/${m[1]}.webp` : null, y: m[3] === undefined ? 50 : Number(m[3]), art: m[1] || null, own: m[2] || null };
 }
 export const matAt = (id, y) => `${String(id).replace(/@\d+$/, '')}@${Math.max(0, Math.min(100, Math.round(y)))}`;
-// The class and style of an <i> that shows a mat
-export function matLook(id) {
+// The class and style of an <i> that shows a mat. big: at full size; the small picture lies under it until it has loaded.
+export function matLook(id, { big = false } = {}) {
   const p = matPicture(id);
-  return p ? { cls: 'pm mat-picture', style: `--pm-pic: url("${p.url}"); --pm-y: ${p.y}%` } : { cls: `pm mat-${IDS.has(id) ? id : 'none'}`, style: '' };
+  return p ? { cls: 'pm mat-picture', style: `--pm-pic: url("${p.url}"); ${big && p.big ? `--pm-big: url("${p.big}"); ` : ''}--pm-y: ${p.y}%` } : { cls: `pm mat-${IDS.has(id) ? id : 'none'}`, style: '' };
 }
 export const playmatOk = (id) => (IDS.has(id) && id !== 'none') || !!matPicture(id); // none is stored as no choice

@@ -14,7 +14,7 @@ const ask = async (url, opts) => {
   if (!r.ok) throw new Error(data.error || `Error ${r.status}`);
   return data;
 };
-const view = (id) => { const { cls, style } = matLook(id); return `<span class="cz-matview"><i class="${cls}" style="${esc(style)}"></i></span>`; };
+const view = (id, big = false) => { const { cls, style } = matLook(id, { big }); return `<span class="cz-matview"><i class="${cls}" style="${esc(style)}"></i></span>`; };
 const base = (id) => String(id || 'none').replace(/@\d+$/, '');
 
 // A picture small enough to send: at most 2000 pixels a side (a phone's photo is several times the upload limit).
@@ -44,7 +44,7 @@ export async function playmatPane(box) {
   // What lies there now; a picture can be moved up and down
   function drawNow() {
     const p = matPicture(mine);
-    $('.mat-now').innerHTML = `${view(mine)}${p ? `<label class="mat-place"><span>Which part shows</span><input class="range" type="range" min="0" max="100" value="${p.y}" aria-label="Which part of the picture shows, from the top to the bottom" style="--fill: ${p.y}%"></label>` : ''}`;
+    $('.mat-now').innerHTML = `${view(mine, true)}${p ? `<label class="mat-place"><span>Which part shows</span><input class="range" type="range" min="0" max="100" value="${p.y}" aria-label="Which part of the picture shows, from the top to the bottom" style="--fill: ${p.y}%"></label>` : ''}`;
     const r = $('.mat-place input');
     if (!r) return;
     r.oninput = () => { r.style.setProperty('--fill', `${r.value}%`); $('.mat-now .pm').style.setProperty('--pm-y', `${r.value}%`); };

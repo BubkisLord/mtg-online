@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import { fixtureDb, tempDir } from './helpers.js';
 import sharp from 'sharp';
 import { table } from './table.js';
-import { matPicture, matAt } from '../public/playmats.js';
+import { matPicture, matAt, matLook } from '../public/playmats.js';
 
 const data = tempDir('cosmetics');
 process.env.MTG_DATA = data;
@@ -16,6 +16,7 @@ const { saveDeck, saveCosmetics, readDeck } = await import('../server/decks-stor
 const { printsOf, cachedPrintArt, compactPrint, frameStyleOf } = await import('../server/scryfall/prints.js');
 const { readSleeve, saveSleeve, readPlaymat, savePlaymat, readArt, saveArt } = await import('../server/profiles-store.js');
 const { saveMatPicture, matPictures, matFile } = await import('../server/playmat-pictures.js');
+const { matArt } = await import('../server/sharp-art.js');
 const db = fixtureDb();
 const bolt = db.named('Lightning Bolt').id;
 const P1 = '11111111-1111-1111-1111-111111111111', P2 = '22222222-2222-2222-2222-222222222222';
@@ -87,7 +88,7 @@ test('a playmat can be a card’s art or your own picture, never someone else’
   const art = `art:${bolt}/${P1}`;
   assert.equal(savePlaymat('ann', art), art);
   assert.equal(savePlaymat('ann', `${art}@30`), `${art}@30`);
-  assert.deepEqual(matPicture(`${art}@30`), { url: `/art/p/${bolt}/${P1}.jpg`, y: 30, art: `${bolt}/${P1}`, own: null });
+  assert.deepEqual(matPicture(`${art}@30`), { url: `/art/p/${bolt}/${P1}.jpg`, big: `/art/m/${bolt}/${P1}.webp`, y: 30, art: `${bolt}/${P1}`, own: null });
   assert.equal(matPicture(art).y, 50, 'the middle unless it says');
   assert.equal(matAt(`${art}@30`, 140), `${art}@100`);
   for (const bad of [`${art}@101`, 'art:x/y', `art:${bolt}/${P1}"); x`, 'pic:../../etc', `${art}\n`]) assert.equal(savePlaymat('ann', bad), null, bad);
@@ -101,6 +102,28 @@ test('a playmat can be a card’s art or your own picture, never someone else’
   assert.equal(matPictures('ann', { dataDir: data }).length, 3, 'the last three are kept');
   assert.deepEqual(matPictures('an', { dataDir: data }), []);
   await assert.rejects(saveMatPicture('ann', Buffer.from('<svg onload=x>'), { dataDir: data }), /PNG, JPEG or WebP/);
+});
+
+test('card art on a playmat is redrawn big, once; without the upscaler it is Scryfall’s own', async () => {
+  const dir = tempDir('sharp-art'), Q = ['a', 'b', 'c'].map((x) => P1.slice(0, -1) + x), at = (id) => `${bolt}/${id}.webp`;
+  const put = (f, body) => { fs.mkdirSync(`${dir}/${f}`.replace(/\/[^/]*$/, ''), { recursive: true }); fs.writeFileSync(`${dir}/${f}`, body); };
+  put(`scryfall/prints/${bolt}.json`, JSON.stringify({ prints: Q.map((id) => ({ id, art: 'https://cards.scryfall.io/art_crop/x.jpg' })) }));
+  for (const id of Q) put(`art/prints/${id}.jpg`, await sharp({ create: { width: 626, height: 457, channels: 3, background: '#357' } }).jpeg().toBuffer());
+  let runs = 0, now = 0, most = 0;
+  const upscale = async (from, to) => { runs++; most = Math.max(most, ++now); await sharp(from).resize({ width: 2504 }).png().toFile(to); now--; };
+  const [a, again, b] = await Promise.all([matArt(dir, at(Q[0]), { upscale }), matArt(dir, at(Q[0]), { upscale }), matArt(dir, at(Q[1]), { upscale })]);
+  assert.ok(a.sharp && again.sharp && b.sharp);
+  assert.equal((await sharp(a.file).metadata()).width, 2400);
+  await matArt(dir, at(Q[0]), { upscale });
+  assert.deepEqual([runs, most], [2, 1], 'once a picture, one at a time');
+  const failed = await matArt(dir, at(Q[2]), { upscale: async () => { throw new Error('no graphics card'); } });
+  assert.deepEqual(failed, { file: `${dir}/art/prints/${Q[2]}.jpg`, sharp: false });
+  assert.ok((await matArt(dir, at(Q[2]), { upscale })).sharp, 'and it is tried again');
+  assert.equal(fs.readdirSync(`${dir}/art/mats`).length, 3, 'nothing half-made is left');
+  for (const bad of [at(P2), '../../accounts.json', `${bolt}/${Q[0]}.jpg`]) assert.equal(await matArt(dir, bad, { upscale }), null, bad);
+  const look = `art:${bolt}/${Q[0]}`;
+  assert.match(matLook(look, { big: true }).style, /--pm-pic: url\("\/art\/p\/.*--pm-big: url\("\/art\/m\//);
+  assert.doesNotMatch(matLook(look).style, /pm-big/, 'the picker’s many tiles never ask for it');
 });
 
 test('in game: the sleeve shows for everyone, chosen art only on cards the viewer can see', () => {

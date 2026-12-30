@@ -34,7 +34,7 @@ import { installInput } from './table-input.js';
 function layMat(field, id) {
   if ((field.dataset.mat || '') === (id || '')) return;
   field.querySelector(':scope > .pm')?.remove();
-  if (id) { const { cls, style } = matLook(id), mat = h('i.pm', { class: cls, 'aria-hidden': 'true' }); mat.style.cssText = style; field.dataset.mat = id; field.prepend(mat); } else delete field.dataset.mat;
+  if (id) { const { cls, style } = matLook(id, { big: true }), mat = h('i.pm', { class: cls, 'aria-hidden': 'true' }); mat.style.cssText = style; field.dataset.mat = id; field.prepend(mat); } else delete field.dataset.mat;
 }
 
 export function mountTable(host, { me, send, preview, onLeave, onReport, onReplay, controls, settings: settingsApi } = {}) {
