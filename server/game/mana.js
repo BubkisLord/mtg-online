@@ -3,7 +3,7 @@
 // Auto-pay taps the sources that leave the most options open: pool mana first, then plain sources
 // (basics before duals, lands before creatures), keeping the colours the rest of the hand needs.
 import { castBlocked, partySize } from './abilities.js';
-import { hasKeyword, allStatics, scriptOf, characteristics, lostAbilities, typeLineOf } from './layers.js';
+import { oncePerView, hasKeyword, allStatics, scriptOf, characteristics, lostAbilities, typeLineOf } from './layers.js';
 import { matches, countOf, handCardFits, everyTypeFor } from './targets-filter.js';
 import { scriptByName } from '../cards/registry.js';
 import { KEYWORDS } from '../cards/keywords.js';
@@ -442,7 +442,9 @@ export function spendCounter(p, o, kind, n = 1) {
 }
 
 // The untapped permanents a player can tap for mana right now.
-export function manaSources(game, pid) {
+// (one list per view, shared by every card in hand that asks: read it, don't change it)
+export const manaSources = (game, pid) => oncePerView(game, `mana:${pid}`, () => readManaSources(game, pid));
+function readManaSources(game, pid) {
   const out = [];
   // "Activated abilities of artifacts your opponents control can't be activated" (Karn, the Great Creator): mana abilities too
   let energy = game.playerById(pid)?.counters?.energy || 0;

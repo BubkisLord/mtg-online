@@ -31,4 +31,4 @@ Everything planned for custom cards is built. What's left is yours: make a set, 
 
 ## Later
 
-- **Smaller updates:** the server sends the full state after every action, up to about 130 KB per player in most bot games and 224 KB with 8 players. Only worth changing if a remote friend sees lag.
+- **More of the most-played Commander cards (M):** 45 of the top 500 still need a script by hand: Roaming Throne, Chrome Mox, Mox Diamond, The Great Henge, Sylvan Library, Bolas's Citadel, Ragavan, Urza's Saga, Underworld Breach and others.
