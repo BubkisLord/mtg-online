@@ -327,8 +327,10 @@ function draw() {
   }, 220);
 }
 function runs(card, lines) {
-  const [label, sub] = RUNS[card.status];
-  return `<h3 class="ed-status st-${card.status}"><i class="ed-dot st-${card.status}"></i>${label}</h3>${lines?.length ? '' : `<p class="muted small">${sub}</p>`}
+  // a card with nothing scripted still has its keywords played: some lines tick, so it isn't all by hand
+  const status = card.status === 'manual' && lines?.some((l) => l.auto) ? 'partial' : card.status;
+  const [label, sub] = RUNS[status];
+  return `<h3 class="ed-status st-${status}"><i class="ed-dot st-${status}"></i>${label}</h3>${lines?.length ? '' : `<p class="muted small">${sub}</p>`}
     ${lines?.length ? `<ul class="ed-lines">${lines.map((l) => `<li><span class="mark">${l.auto ? icon('check') : '<i class="ed-dot st-partial"></i>'}</span><span>${symbolsHTML(l.text)}${l.auto ? '' : `<span class="tag">${l.auto === false ? 'By hand' : 'Partly'}</span>`}${l.read ? `<small class="ed-read">${symbolsHTML(l.read).replaceAll('\n', '<br>')}</small>` : ''}</span></li>`).join('')}</ul>` : ''}`;
 }
 

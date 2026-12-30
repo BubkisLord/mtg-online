@@ -226,6 +226,9 @@ test('the editor: names must be new, and a preview says which lines run', async 
   assert.match((await call('POST', '/space-junk/cards', { card: { name: 'eager padawan', cost: 'R', type: 'Instant' } })).error, /Star Wars already has/);
   const p = await call('POST', '/space-junk/preview', { card: FALCON });
   assert.deepEqual([p.error, p.card.status, p.lines.map((l) => l.auto)], [null, 'partial', [true, true, false]]);
+  // keywords and mana abilities run even where nothing else on the card does, or another line mentions them
+  const k = await call('POST', '/space-junk/preview', { card: { name: 'Test Squire', cost: '1W', type: 'Creature — Human Knight', pt: '2/2', text: 'Vigilance\n{T}: Add {W}.\nEveryone with vigilance waves.' } });
+  assert.deepEqual([k.card.status, k.lines.map((l) => l.auto)], ['manual', [true, true, false]]);
   assert.match((await call('POST', '/space-junk/preview', { card: { ...FALCON, pt: '' } })).error, /power and toughness/);
   assert.equal((await call('GET', '/space-junk')).cards.length, 1, 'nothing saved');
 });

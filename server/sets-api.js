@@ -13,7 +13,7 @@ import { DATA_DIR } from './config.js';
 import { rateLimiter } from './auth.js';
 import { publicCard, normName } from './scryfall/cards.js';
 import { powerHints } from './cards/power-hints.js';
-import { stripReminder } from './cards/drafter.js';
+import { KEYWORD_LINE, MANA_LINE, stripReminder } from './cards/drafter.js';
 import { listDeckObjects } from './decks-store.js';
 import { SetError, MAX_UPLOAD, SET_ID, readSet, cleanCard, compactCustom, readKeywords, knownKeywords, createSet, updateSet, deleteSet, saveCard, deleteCard, saveArt, saveIcon } from './sets-store.js';
 
@@ -25,7 +25,9 @@ export function ruleLines(card, words = [], known = new Map()) {
   const { status, scripting } = publicCard(card);
   const plain = (s) => stripReminder(String(s)).replaceAll(card.name, '~').replace(/\bthis (?:creature|artifact|enchantment|land|spell|card|permanent|vehicle|aura|equipment)\b/gi, '~').replace(/[.\s]+$/, '').toLowerCase();
   const byHand = (scripting.manual || []).map(plain);
-  const auto = (text) => { const t = plain(text); return status === 'full' || !t ? true : status === 'manual' ? false : !byHand.length ? null : !byHand.some((m) => m.includes(t) || t.includes(m)); };
+  // keywords and mana abilities run on any card, even one whose other lines the table can't read (status 'manual')
+  const own = (text) => KEYWORD_LINE(text) || MANA_LINE(text);
+  const auto = (text) => { const t = plain(text); return status === 'full' || !t || own(text) ? true : status === 'manual' ? false : !byHand.length ? null : !byHand.some((m) => m.includes(t) || t.includes(m)); };
   return readKeywords(card.printed ?? card.text, words, known, card.type).filter(([text]) => text).map(([text, read]) => {
     const each = read.split('\n').map(auto);
     return { text, auto: each.includes(false) ? false : each.includes(null) ? null : true, ...(read !== text && { read }) };
