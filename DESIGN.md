@@ -306,7 +306,7 @@ A game goes tavern → waiting room → mulligans → play → results → remat
 **Waiting room**
 
 1. The host picks the mode and house rules. Everyone sees the settings live.
-2. Each player picks a deck. The list is filtered to decks legal for the mode, and approved decks only unless playtest is ticked. A random-deck button picks from the library.
+2. Each player picks a deck. The list is filtered to decks legal for the mode, and approved decks only unless playtest is ticked. Your own decks that the table rules out are listed too, greyed out with the reason (30 Dec 2026). A random-deck button picks from the library.
 3. Each player clicks Ready, and the host clicks Start once everyone is ready. Bots can be added to empty seats (scripted decks only).
 
 **Starting the game**
