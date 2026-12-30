@@ -214,6 +214,7 @@
 .cf-text.overflow { justify-content: flex-start; overflow-y: auto; scrollbar-width: none; }
 .cf-rules { font-family: var(--rules-font); font-size: 4.4cqw; line-height: 1.17; color: #15120f; font-kerning: normal; font-variant-numeric: lining-nums; }
 .cf-rules p { margin: 0 0 .4em; }
+.mtg-card .cf-rules p { color: inherit; } /* ink, whatever colour the page around the card gives its paragraphs (.dlg-body p) */
 .cf-rules.tight { line-height: 1.11; }
 .cf-rules.tight p { margin-bottom: .26em; }
 .cf-rules.tight .flavor { margin-top: .3em; padding-top: .3em; }

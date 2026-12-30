@@ -168,6 +168,18 @@ smoke: try {
   let ann, bob;
   await step('log in', async () => { ann = shown = await player('ann'); bob = await player('bob'); });
   await step('deck library', async () => { await ann.click('#decksBtn'); await ann.getByText('Smoke Duel').first().waitFor(); });
+  await step('card text in a dialog', async () => { // dialogs give their paragraphs light text; a card's rules stay dark ink
+    const ink = await ann.evaluate(() => {
+      const box = document.createElement('div');
+      box.className = 'dlg-body';
+      box.innerHTML = '<div class="mtg-card"><div class="cf-text"><div class="cf-rules"><p>Flying</p></div></div></div>';
+      document.body.append(box);
+      const colour = getComputedStyle(box.querySelector('p')).color;
+      box.remove();
+      return colour;
+    });
+    if (ink !== 'rgb(21, 18, 15)') throw new Error(`rules text is ${ink}`);
+  });
   await step('deckbuilder', async () => { await ann.getByText('Smoke Duel').first().click(); await ann.fill('#bq', 'bears'); await ann.locator('.result').first().waitFor(); });
   await step('collection', async () => {
     await ann.locator('[data-owned]').click(); // nothing imported yet: it opens the import
