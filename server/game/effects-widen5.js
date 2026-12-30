@@ -1,7 +1,7 @@
 // What the cards of cards/scripts-widen5.js need beyond the usual effects (30 Dec 2026).
 import { putCounters } from './counters.js';
 import { moveObject, drawCards } from './zones.js';
-import { allStatics, characteristics, isCreature, scriptOf } from './layers.js';
+import { allStatics, characteristics, isCreature, oncePerView, scriptOf } from './layers.js';
 import { matches, manaValueOf } from './targets-filter.js';
 import { staticsOf } from './statics.js';
 import { unpreventable } from './effects-played.js';
@@ -62,7 +62,7 @@ export function tideSlot(game, pid, type) {
   for (const s of staticsOf(game, pid)) if (s.castTypesFromYard) { const k = kinds.find((x) => !gone.includes(`${s.source}:${x}`)); if (k) return `${s.source}:${k}`; }
   return null;
 }
-export const manaTimes = (game, pid) => 3 ** staticsOf(game, pid).filter((s) => s.tripleMana).length; // Nyxbloom Ancient
+export const manaTimes = (game, pid) => oncePerView(game, `manaTimes:${pid}`, () => 3 ** staticsOf(game, pid).filter((s) => s.tripleMana).length); // Nyxbloom Ancient
 // Marvin: the creatures you control with another name, whose abilities it has (none of them another such mimic)
 export function mimicked(game, o) {
   if (o.zone !== 'battlefield' || !scriptOf(game, o)?.borrowActivated?.allies) return [];

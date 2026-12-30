@@ -1,7 +1,7 @@
 // What the cards of cards/scripts-widen6.js need beyond the usual effects (30 Dec 2026).
 import { putCounters } from './counters.js';
 import { moveObject, zoneList, drawCards, setController } from './zones.js';
-import { allStatics, characteristics, isCreature, scriptOf, hasKeyword } from './layers.js';
+import { allStatics, characteristics, isCreature, oncePerView, scriptOf, hasKeyword } from './layers.js';
 import { matches, manaValueOf } from './targets-filter.js';
 import { staticsOf } from './statics.js';
 import { record } from './triggers.js';
@@ -43,7 +43,7 @@ export function widen6Word(game, q, o, ctx) {
 export const sacOk = (game, filter, o, c) => !!o && !scriptOf(game, o)?.cantBeSacrificed && matches(game, filter, o, c);
 // "You may spend mana as though it were mana of any color." (Chromatic Orrery): `shown` is what the price still says
 export function anyColorPips(game, pid, cost) {
-  if (!cost.pips.some((p) => p.kind === 'mana' && !p.colors.includes('C')) || !staticsOf(game, pid).some((s) => s.manaAnyColor)) return cost;
+  if (!cost.pips.some((p) => p.kind === 'mana' && !p.colors.includes('C')) || !oncePerView(game, `manaAnyColor:${pid}`, () => staticsOf(game, pid).some((s) => s.manaAnyColor))) return cost;
   return { ...cost, pips: cost.pips.map((p) => (p.kind === 'mana' && !p.colors.includes('C') ? { ...p, colors: ['W', 'U', 'B', 'R', 'G', 'C'], shown: p.shown || p.colors } : p)) };
 }
 // "You may pay {W} and tap four untapped creatures you control with flying rather than pay this spell's mana cost." (Sephara)
