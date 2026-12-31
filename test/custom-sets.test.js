@@ -18,7 +18,7 @@ import { scriptStatus } from '../server/cards/status.js';
 import { Game, MODES } from '../server/game/engine.js';
 import { characteristics } from '../server/game/layers.js';
 import { findTerm, setCustomTerms, TERM_PATTERN } from '../public/glossary-data.js';
-import { oracleFixture, tempDir, signUp, freePort } from './helpers.js';
+import { oracleFixture, tempDir, signUp, befriend, freePort } from './helpers.js';
 
 const CARDS = [
   { id: 'padawan', name: 'Eager Padawan', cost: 'w', type: 'Creature - Human Jedi', pt: '2/1', text: 'Vigilance, ward {1}', art: 'padawan.webp', version: 3 },
@@ -178,6 +178,7 @@ before(async () => {
   proc = spawn(process.execPath, [path.join(ROOT, 'server/index.js')], { env: { ...process.env, MTG_CONFIG: cfg, MTG_DATA: dir, LIBRARY_SYNC: '0', PORT: String(PORT), HOST: '127.0.0.1' } });
   await new Promise((resolve, reject) => { proc.stdout.on('data', (d) => { if (String(d).includes('listening')) resolve(); }); proc.on('exit', (c) => reject(new Error(`server exited ${c}`))); });
   cookie = await signUp(BASE, 'bo'); other = await signUp(BASE, 'cy');
+  await befriend(BASE, { bo: cookie, cy: other });
 });
 after(() => proc?.kill());
 const get = (p) => fetch(`${BASE}${p}`, { headers: { cookie } });

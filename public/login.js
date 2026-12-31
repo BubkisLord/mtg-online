@@ -2,11 +2,12 @@
 // tabs keep whoever they are; the server's cookie lets new tabs start as this player.
 (() => {
   const $ = (id) => document.getElementById(id);
-  let creating = false;
+  let creating = false, recovering = false, inviteOnly = false;
+  const invite = new URLSearchParams(location.search).get('invite') || '';
 
   function msg(text, kind = 'err') { $('err').className = `login-msg ${text ? kind : ''}`; $('err').textContent = text; }
-  async function post(body) {
-    const r = await fetch('/api/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  async function post(body, url = '/api/login') {
+    const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
     const data = await r.json().catch(() => ({}));
     if (!r.ok) throw Object.assign(new Error(data.error || `Error ${r.status}`), { status: r.status });
     return data;
@@ -14,12 +15,15 @@
   const explain = (e) => (e.status === 429 ? 'Too many tries from here. Wait a minute, then try again.' : e.message === 'Failed to fetch' ? 'Can’t reach the server. Is it running?' : e.message);
   const enter = (data) => {
     window.Session.set(data.token);
-    const q = new URLSearchParams(location.search); q.delete('switch');
+    const q = new URLSearchParams(location.search); q.delete('switch'); q.delete('invite');
     location.replace(`/${q.size ? `?${q}` : ''}`);
   };
 
   function mode(create) {
-    creating = create;
+    creating = create; recovering = false;
+    $('codeRow').classList.add('hidden'); $('code').required = false;
+    $('inviteRow').classList.toggle('hidden', !create || !inviteOnly); $('invite').required = create && inviteOnly;
+    $('pwLabel').textContent = 'Password';
     $('tabLogin').classList.toggle('on', !create); $('tabLogin').setAttribute('aria-selected', String(!create));
     $('tabCreate').classList.toggle('on', create); $('tabCreate').setAttribute('aria-selected', String(create));
     $('nameRow').classList.toggle('hidden', !create);
@@ -30,14 +34,26 @@
   }
   $('tabLogin').onclick = () => mode(false);
   $('tabCreate').onclick = () => mode(true);
+  // A new password by recovery code (Settings › Account makes one)
+  $('forgot').onclick = () => {
+    mode(false);
+    recovering = true;
+    $('codeRow').classList.remove('hidden'); $('code').required = true;
+    $('pwLabel').textContent = 'New password'; $('pw').autocomplete = 'new-password'; $('go').textContent = 'Change it';
+    msg('Use the recovery code you saved from Settings › Account. No code? The host can reset your password.', 'wait');
+  };
+  fetch('/api/signup').then((r) => r.json()).then((s) => { inviteOnly = s.signup === 'invite'; $('invite').value = invite; if (invite) mode(true); else if (creating) mode(true); }).catch(() => {});
 
   $('authForm').onsubmit = async (e) => {
     e.preventDefault();
     msg('');
     $('go').disabled = true;
     const body = { username: $('user').value.trim().toLowerCase(), password: $('pw').value };
-    if (creating) Object.assign(body, { create: true, name: $('name').value.trim() || $('user').value.trim() });
-    try { enter(await post(body)); } catch (err) {
+    if (creating) Object.assign(body, { create: true, name: $('name').value.trim() || $('user').value.trim(), ...(inviteOnly && { invite: $('invite').value }) });
+    try {
+      if (recovering) await post({ username: body.username, code: $('code').value, next: body.password }, '/api/recover');
+      enter(await post(body));
+    } catch (err) {
       msg(explain(err), err.status === 429 ? 'wait' : 'err');
       $('pw').select();
     } finally { $('go').disabled = false; }

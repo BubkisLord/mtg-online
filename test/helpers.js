@@ -26,7 +26,7 @@ export function freePort() {
 // A deck object (decks/format.js shape) from card names looked up in a CardDB: { 'Mountain': 20, … }.
 export function deckOf(db, id, counts, { commander = null, format = commander ? 'commander' : 'constructed' } = {}) {
   const main = Object.entries(counts).map(([name, qty]) => ({ card: db.named(name).id, qty, name: db.named(name).name }));
-  return { schema: 1, id, name: id, owner: 'test', format, version: 1, commander: commander && db.named(commander).id, main, sideboard: [], tags: [], source: 'built' };
+  return { schema: 1, id, name: id, owner: 'library', format, version: 1, commander: commander && db.named(commander).id, main, sideboard: [], tags: [], source: 'built' };
 }
 
 // Make an account on a running test server (password `pw-<id>-1`) and return its auth cookie.
@@ -34,6 +34,12 @@ export async function signUp(base, id, { name = id[0].toUpperCase() + id.slice(1
   const r = await fetch(`${base}/api/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ create: true, username: id, name, password }) });
   if (!r.ok) throw new Error(`sign-up for ${id} failed: ${r.status} ${await r.text()}`);
   return r.headers.get('set-cookie').split(';')[0];
+}
+
+// Friends with each other: { id: cookie }. Friends see each other's decks, sets and records.
+export async function befriend(base, cookies) {
+  const ids = Object.keys(cookies), post = async (who, body) => { const r = await fetch(`${base}/api/friends`, { method: 'POST', headers: { cookie: cookies[who], 'content-type': 'application/json' }, body: JSON.stringify(body) }); if (!r.ok) throw new Error(await r.text()); };
+  for (const [i, a] of ids.entries()) for (const b of ids.slice(i + 1)) { await post(a, { ask: b }); await post(b, { accept: a }); }
 }
 
 // End the turn as a player would: with more than seven cards the turn stops in cleanup, and they

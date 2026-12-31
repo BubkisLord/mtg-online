@@ -33,3 +33,6 @@ export function matFile(name, dataDir = DATA_DIR) {
   const file = path.join(dirOf(dataDir), name);
   return fs.existsSync(file) ? file : null;
 }
+export function dropMatPictures(account, { dataDir = DATA_DIR } = {}) {
+  for (const id of matPictures(account, { dataDir })) fs.rmSync(path.join(dirOf(dataDir), `${id.slice(4)}.webp`), { force: true });
+}

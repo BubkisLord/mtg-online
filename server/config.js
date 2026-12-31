@@ -18,10 +18,14 @@ export function cleanConfig(raw = {}) {
   const listed = [...(Array.isArray(raw.hosts) ? raw.hosts : []), ...(Array.isArray(raw.players) ? raw.players.filter((p) => p?.host).map((p) => p.id) : [])];
   const hosts = [...new Set(listed.map((id) => String(id ?? '').toLowerCase()))];
   for (const id of hosts) if (!ID_RE.test(id)) throw new ConfigError(`config.json: host "${id}" must be a username (lowercase letters, digits or dashes)`);
+  if (raw.signup != null && !['open', 'invite'].includes(raw.signup)) throw new ConfigError('config.json: "signup" is "open" or "invite"');
   return {
     port: Number(raw.port) || 3000,
     host: String(raw.host || '0.0.0.0'),
     hosts,
+    // 'open': anyone may make an account. 'invite': they need a code (invites-store.js); each player may make `invitesEach`.
+    signup: raw.signup === 'invite' ? 'invite' : 'open',
+    invitesEach: Number.isInteger(raw.invitesEach) && raw.invitesEach >= 0 ? raw.invitesEach : 3,
     // where the nightly backups go: another disk or a synced folder is safest. Beside data/ unless set.
     backupDir: raw.backupDir ? path.resolve(ROOT, String(raw.backupDir)) : process.env.MTG_DATA ? path.join(DATA_DIR, 'backups') : path.join(ROOT, 'backups'),
     // a language model on this PC for the deck generator (docs/ai.md); null: off
