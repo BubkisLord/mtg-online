@@ -35,6 +35,10 @@ export function uid(prefix = 'c') {
   return `${prefix}${counter.toString(36)}${rand().toString(36).slice(2, 6)}`;
 }
 
+// The attackers a creature blocks: the first, then any more (Brave the Sands: o.blockingToo, which counts only while o.blocking does).
+export const blocksOf = (o) => (o?.blocking ? [o.blocking, ...(o.blockingToo || [])] : []);
+export function stopBlocking(o, attacker) { const left = blocksOf(o).filter((u) => u !== attacker); o.blocking = left[0] ?? null; o.blockingToo = left.slice(1); }
+
 export function shuffle(arr, rng = rand) {
   for (let i = arr.length - 1; i > 0; i--) {
     const j = Math.floor(rng() * (i + 1));

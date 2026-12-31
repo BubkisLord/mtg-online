@@ -183,7 +183,15 @@ export async function castCard(ctx, uid, { to = 'stack', manual = false, anyway 
     const opts = chosen.modes.map((m) => ({ value: m.index, label: `${m.cost ? `+${m.cost}: ` : ''}${m.text || `Mode ${m.index + 1}`}`, disabled: !m.ok, sub: m.ok ? null : m.why || 'no legal target' }));
     const repeat = async () => { // "Choose three. You may choose the same mode more than once."
       const out = [];
-      for (let i = 0; i < n; i++) {
+      let paws = chosen.pawprints; // "Choose up to five {P} worth of modes" (Season of Gathering)
+      while (paws > 0) {
+        const v = await ui.choose(`${chosen.name}: choose a mode (${paws} {P} left)`, [...opts.filter((o) => chosen.modes[o.value].paw <= paws), ...(out.length ? [{ label: 'That is all', value: 'done', primary: true }] : []), { label: 'Cancel', value: null }], { card: uid });
+        if (v == null) return null;
+        if (v === 'done') break;
+        out.push(v);
+        paws -= chosen.modes[v].paw;
+      }
+      for (let i = 0; i < n && !chosen.pawprints; i++) {
         const v = await ui.choose(`${chosen.name}: choose a mode (${i + 1} of ${n})`, [...opts.filter((o) => !o.disabled), { label: 'Cancel', value: null }], { card: uid });
         if (v == null) return null;
         out.push(v);
@@ -756,7 +764,7 @@ function combatActions(ctx, uid) {
   if (blocking && obj.controller === me) {
     const attackers = state.zones.battlefield.filter((u) => state.objects[u]?.attacking === me);
     if (obj.blocking) A.push({ label: 'Stop blocking', group: 'primary', run: () => send({ type: 'block', uid, attacker: null }) });
-    else if (attackers.length) {
+    if ((!obj.blocking || obj.live?.blockMore) && attackers.length) {
       const why = state.mana?.blockWhy?.[uid], can = attackers.filter((u) => !why?.by?.[u]);
       if (can.length) A.push({ label: 'Block…', group: 'primary', run: () => ctx.ui.pickTarget('Click the attacker it blocks', (t) => can.includes(t), (t) => send({ type: 'block', uid, attacker: t })) });
       A.push({ label: can.length ? 'Block, ignoring the rules…' : `Block anyway (${why?.why || 'it can’t block'})…`, group: can.length ? 'other' : 'primary', hands: true, run: () => ctx.ui.pickTarget('Click the attacker it blocks', (t) => attackers.includes(t), (t) => send({ type: 'block', uid, attacker: t, force: true })) });

@@ -184,7 +184,7 @@ export function permanentEffects() { return {
       if (spec.sacrificeAtEnd) (game.delayed ||= []).push({ step: 'end', afterTurn: -1, controller: p.id, card: null, do: [{ sacrificeUid: o.uid }], text: `${ctx.name}: sacrifice the ${spec.name} token` }); // mobilize: "Sacrifice it at the beginning of the next end step"
       if (spec.sacrificeAtEndCombat) o.sacrificeAtEndCombat = game.turn?.number ?? 0;
       if (spec.exileAtEnd) (game.delayed ||= []).push({ step: 'end', afterTurn: -1, controller: p.id, card: null, do: [{ exileUid: o.uid }], text: `${ctx.name}: exile the ${spec.name} token` }); // "Exile them at the beginning of the next end step"
-      (game.trig ||= []).push({ type: 'move', from: null, to: 'battlefield', oldUid: null, newUid: o.uid, card: null, face: 0, controller: p.id, owner: p.id, token: true, creature: /\bCreature\b/.test(o.token.types), land: false, keywords: spec.keywords || [], counters: {} });
+      (game.trig ||= []).push({ type: 'move', from: null, to: 'battlefield', oldUid: null, newUid: o.uid, card: null, face: 0, controller: p.id, owner: p.id, token: true, creature: /\bCreature\b/.test(o.token.types), land: /\bLand\b/.test(o.token.types), keywords: spec.keywords || [], counters: {} });
       if (ctx.stackUid) { const st = game.objects.get(ctx.stackUid); if (st) { st.created = o.uid; (st.createdAll ||= []).push(o.uid); } } // "…, then attach this Equipment to it"; "destroy all other creatures"
     }
     // "If one or more tokens would be created under your control, those tokens plus an additional Food token are created instead." (Peregrin Took)

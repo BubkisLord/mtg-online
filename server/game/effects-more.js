@@ -2,7 +2,7 @@
 import { untapOne } from './triggers.js';
 import { EFFECTS, who, objOf } from './effects.js';
 import { moveObject, zoneList, creatureTypesOf, cleanType } from './zones.js';
-import { rand } from './util.js';
+import { rand, blocksOf, stopBlocking } from './util.js';
 import { matches } from './targets-filter.js';
 import { characteristics, isCreature } from './layers.js';
 import { putCounters } from './counters.js';
@@ -133,7 +133,7 @@ export const MORE_EFFECTS = {
     const o = one(game, ctx, eff);
     if (!o) return null;
     if (untap) untapOne(game, o);
-    for (const x of game.objects.values()) if (x.blocking === o.uid) x.blocking = null;
+    for (const x of game.objects.values()) if (blocksOf(x).includes(o.uid)) stopBlocking(x, o.uid);
     o.attacking = null; o.attackPerm = null; o.blocking = null; o.blocked = false; o.blockOrder = 0;
     return `${game.cardName(o)} left combat`;
   },
@@ -152,7 +152,7 @@ export const MORE_EFFECTS = {
   },
   // "it gets +1/+1 until end of turn for each creature blocking it"
   perBlocker(game, ctx, [p, t], eff) {
-    const o = one(game, ctx, eff), n = o ? game.zones.battlefield.filter((u) => game.objects.get(u).blocking === o.uid).length : 0;
+    const o = one(game, ctx, eff), n = o ? game.zones.battlefield.filter((u) => blocksOf(game.objects.get(u)).includes(o.uid)).length : 0;
     return n ? EFFECTS.pump(game, ctx, [p * n, t * n], { to: eff.to || 'self' }) : null;
   },
   // "becomes the creature type of your choice until end of turn" (Mistform Dreamer)

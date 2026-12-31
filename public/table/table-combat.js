@@ -118,7 +118,7 @@ export function installCombat(tp, { ctx, el, root, ui }) {
   function clickBlock(uid) {
     const st = ctx.state, o = st.objects[uid];
     if (o.controller === ctx.me && isCreatureObj(cardOf(st, o), o)) {
-      if (o.blocking) { ctx.blockPick = null; ctx.send({ type: 'block', uid, attacker: null }); return true; }
+      if (o.blocking && (!o.live?.blockMore || ctx.blockPick === uid)) { ctx.blockPick = null; ctx.send({ type: 'block', uid, attacker: null }); return true; }
       const why = blockWhyNot(uid);
       if (why) sayBlock(`${nameOf(uid)} can’t block: ${why}`, true);
       else ctx.blockPick = ctx.blockPick === uid ? null : uid;
@@ -163,7 +163,7 @@ export function installCombat(tp, { ctx, el, root, ui }) {
       n.classList.toggle('can-attack', choosingAttackers && mineCreature && !o.attacking && !why);
       n.classList.toggle('cant-attack', !!why);
       n.classList.toggle('block-pick', ctx.blockPick === uid);
-      const blockable = blocking && mineCreature && !o.blocking, noBlock = blockable ? blockWhyNot(uid) : null;
+      const blockable = blocking && mineCreature && (!o.blocking || o.live?.blockMore), noBlock = blockable ? blockWhyNot(uid) : null;
       n.classList.toggle('can-block', blockable && !noBlock && !ctx.blockPick);
       n.classList.toggle('cant-block', !!noBlock);
       // attackers coming at me: with a blocker picked, the ones it can block; without, the ones nothing of mine can
@@ -232,8 +232,10 @@ export function installCombat(tp, { ctx, el, root, ui }) {
     for (const uid of st.zones.battlefield) {
       const o = st.objects[uid];
       if (!o?.blocking) continue;
-      if (!byAttacker.has(o.blocking)) byAttacker.set(o.blocking, []);
-      byAttacker.get(o.blocking).push(o);
+      for (const a of [o.blocking, ...(o.blockingToo || [])]) { // more than one: Brave the Sands
+        if (!byAttacker.has(a)) byAttacker.set(a, []);
+        byAttacker.get(a).push(o);
+      }
     }
     let svg = '';
     let i = 0;

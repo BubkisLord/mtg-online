@@ -4,6 +4,7 @@
 // (basics before duals, lands before creatures), keeping the colours the rest of the hand needs.
 import { handOnly } from './effects-widen3.js';
 import { blackByLife, tideSlot, manaTimes, mimicked } from './effects-widen5.js';
+import { manaTwice } from './effects-widen10.js';
 import { anyColorPips, sacOk, tapAlt } from './effects-widen6.js';
 import { broodYard } from './effects-widen7.js';
 import { evenBarred, handHelp, legendNeeded, tapCounter, wubrgLess } from './effects-widen8.js';
@@ -233,6 +234,7 @@ export function sourcesFor(game, sources, spell) {
   // { ability: o }: an ability of that object
   const fits = (only, t) => (spell?.ability ? !!only.abilities || (!!only.abilityOf && new RegExp(`\\b${only.abilityOf}\\b`).test(characteristics(game, spell.ability).type)) : spendOk(only, spell, t));
   return sources.flatMap((s) => {
+    if (s.filter?.only && !fits(s.filter.only)) { const { filter: _f, ...rest } = s; s = rest; if (!s.units.length) return []; } // Great Hall of the Citadel: legendary spells only
     if (s.rich && fits(s.rich.only, game.objects.get(s.uid)?.chosenType)) return [{ ...s, units: s.rich.units }]; // Eldrazi Temple
     if (!s.only || fits(s.only, game.objects.get(s.uid)?.chosenType)) return [s];
     const units = s.units.map((u) => u.filter((c) => !s.only.colors.includes(c))).filter((u) => u.length);
@@ -337,7 +339,7 @@ const BASIC = { Plains: 'W', Island: 'U', Swamp: 'B', Mountain: 'R', Forest: 'G'
 // Opal Palace: "{1}, {T}: Add one mana of any color in your commander's color identity. If you spend this mana to cast your commander, …"
 // Any mana cost works ("{2}, {T}: Add one mana of any color." Celestial Prism; "{G}, {T}: …" Ceta Disciple; "{5}, {T}:
 // Add {W}{U}{B}{R}{G}." Crystal Quarry), and "Add four mana in any combination of colors." (Baxter Building).
-const FILTER = /^((?:\{(?:\d|[WUBRG](?:\/[WUBRG])?)\})+), \{T\}: Add ((?:\{[WUBRGC]\})+(?:(?:, | or |, or )(?:\{[WUBRGC]\})+)*|one mana of any colou?r(?: in your commander's colou?r identity)?|(?:two|three|four|five) mana in any combination of colou?rs)\.(?: If you spend this mana to cast your commander, [^\n]*)?$/m;
+const FILTER = /^((?:\{(?:\d|[WUBRG](?:\/[WUBRG])?)\})+), \{T\}: Add ((?:\{[WUBRGC]\})+(?:(?:, | or |, or )(?:\{[WUBRGC]\})+)*|one mana of any colou?r(?: in your commander's colou?r identity)?|(?:two|three|four|five) mana in any combination of colou?rs)\.(?: If you spend this mana to cast your commander, [^\n]*| (Spend this mana only to cast legendary spells\.))?$/m;
 const ANYN = { two: 2, three: 3, four: 4, five: 5 };
 const filterCombos = (what, identity = WUBRG) => (/ in any combination of colou?rs$/.test(what) ? [Array(ANYN[what.split(' ')[0]]).fill('*')] : /^one mana/.test(what) ? (/identity$/.test(what) ? WUBRG.filter((c) => identity.includes(c)) : WUBRG).map((c) => [c]) : what.split(/, or |, | or /).map((x) => x.match(/[WUBRGC]/g)));
 // the activation cost's slots: one per mana, null for generic, the colours for a coloured or hybrid pip
@@ -356,7 +358,7 @@ export function filterAbilityOf(game, o) {
   if (!combos.length || !combos.every((c) => c.length === combos[0].length)) return null; // no commander: no colours
   const units = combos[0].map((_, i) => [...new Set(combos.flatMap((c) => (c[i] === '*' ? WUBRG : [c[i]])))]);
   const slots = filterCost(m[1]);
-  return { cost: slots[0] ?? null, costSlots: slots, units, ...(/If you spend this mana to cast your commander/.test(m[0]) && { commanderCounters: true }) };
+  return { cost: slots[0] ?? null, costSlots: slots, units, ...(/If you spend this mana to cast your commander/.test(m[0]) && { commanderCounters: true }), ...(m[3] && { only: spendOnly(m[3]) }) }; // only: Great Hall of the Citadel
 }
 
 export function manaAbilitiesOf(game, o) {
@@ -544,7 +546,7 @@ function readManaSources(game, pid) {
     const more = singles.length ? abilities.find((a) => a.only && a.choices.length === 1 && a.choices[0].length > units.length) : null;
     const rich = more && { only: more.only, units: more.choices[0].map((c) => [c]) };
     // "If you tap a permanent for mana, it produces three times as much of that mana instead." (Nyxbloom Ancient)
-    if (abilities[0].tap !== false) for (const list of [units, rich?.units]) if (list) { const was = [...list]; for (let k = manaTimes(game, pid); k > 1; k--) list.push(...was.map((u) => [...u])); }
+    if (abilities[0].tap !== false) for (const list of [units, rich?.units]) if (list) { const was = [...list]; for (let k = manaTimes(game, pid) * manaTwice(game, pid); k > 1; k--) list.push(...was.map((u) => [...u])); }
     const pain = {};
     for (const a of abilities) { const m = PAIN.exec(a.extra || ''); const n = a.lifeCost || (m ? Number(m[1]) : 0); if (n) for (const ch of a.choices) for (const c of ch) pain[c] = Math.max(pain[c] || 0, n); }
     const lifePaid = abilities.some((a) => a.lifeCost);
@@ -573,6 +575,7 @@ function readManaSources(game, pid) {
       else if (st.landManaExtra === 'any2') units.push([...WUBRG], [...WUBRG]); // "two mana in any combination of colors" (Market Festival)
       else if (st.landManaExtra === 'chosen') { const c = game.objects.get(st.source)?.chosenColor; if (c) units.push([c]); } // Utopia Sprawl's chosen color
       else if (st.landManaExtra === 'chosenOnly') { const c = game.objects.get(st.source)?.chosenColor; if (c && units.some((x) => x.includes(c))) units.push([c]); } // Caged Sun: "one or more mana of the chosen color"
+      else if (st.landManaExtra === 'produced') units.push([...new Set(units.flat())]); // Vorinclex, Voice of Hunger: as Kinnan's
       else if (st.landManaExtra === 'same') { if (units.length === 1 && units[0].length === 1) units.push([units[0][0]]); }
       else for (const c of st.landManaExtra) units.push([c]); // 'GG' (Overgrowth) adds two
     }
@@ -1043,7 +1046,7 @@ export function altCostsFor(game, pid, card, o = null) {
       && (def.if !== 'foretold' || (o?.zone === 'exile' && o.owner === pid && o.foretold != null && o.foretold < (game.turn?.number ?? 0)));
     if (def.if === 'foretold' && !(o?.zone === 'exile' && o.foretold != null)) continue;
     if (def.if === 'madness' && !(o?.zone === 'exile' && o.madness != null && o.owner === pid && o.madness === game.turn?.number)) continue; // madness: only the card discarded into exile this turn
-    out.push({ alt: k, cost: alt.cost === 'own' ? card.cost : alt.cost, from: def.from || 'hand', ok, ...(def.why && { why: def.why }), ...(alt.discardLand && { discardLand: true }), ...(alt.discardAny && { discardAny: true }), ...(alt.life && { life: alt.life }), ...(alt.face && { face: alt.face }), ...(alt.faceDown && { faceDown: true, morph: alt.morph }), ...(alt.exileOthers && { exileOthers: alt.exileOthers }) });
+    out.push({ alt: k, ...(alt.impending && { impending: alt.impending }), cost: alt.cost === 'own' ? card.cost : alt.cost, from: def.from || 'hand', ok, ...(def.why && { why: def.why }), ...(alt.discardLand && { discardLand: true }), ...(alt.discardAny && { discardAny: true }), ...(alt.life && { life: alt.life }), ...(alt.face && { face: alt.face }), ...(alt.faceDown && { faceDown: true, morph: alt.morph }), ...(alt.exileOthers && { exileOthers: alt.exileOthers }) });
   }
   // "You may pay {0} rather than pay the mana cost for Zombie creature spells you cast." (Rooftop Storm): { payZeroFor: handCardFits spec }
   if (o && ['hand', 'command'].includes(o.zone) && !out.some((x) => x.alt === 'free') && staticsOf(game, pid).some((x) => x.payZeroFor && handCardFits(game, o, x.payZeroFor))) out.push({ alt: 'free', cost: '{0}', from: o.zone, ok: true });

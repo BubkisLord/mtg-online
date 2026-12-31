@@ -5,7 +5,7 @@ import { allStatics, characteristics, isCreature, oncePerView, scriptPart } from
 import { matches, manaValueOf } from './targets-filter.js';
 import { staticsOf } from './statics.js';
 import { record } from './triggers.js';
-import { shuffle } from './util.js';
+import { shuffle, blocksOf } from './util.js';
 import { sacOk } from './effects-widen6.js';
 import { phaseOut } from './phasing.js';
 import { auraHome } from './effects-precon.js';
@@ -50,7 +50,7 @@ export function widen8Word(game, q, o, ctx) {
   if (q === 'enteredThisTurn') return o.enteredTurn === game.turn?.number;
   if (q === 'mvLeSource') { const s = at(game, ctx.source); return !!s && manaValueOf(game, o) <= Math.max(0, characteristics(game, s).power || 0); } // Alesha
   // Sting: "as long as it's blocking or blocked by a Goblin or Orc" (by their printed types: this is asked while keywords are worked out)
-  if (q === 'fightsOrcs') return [at(game, o.blocking), ...(o.attacking ? field(game).filter((x) => x.blocking === o.uid) : [])].some((x) => x && ofType(game, x, '(?:Goblin|Orc)'));
+  if (q === 'fightsOrcs') return [...blocksOf(o).map((u) => at(game, u)), ...(o.attacking ? field(game).filter((x) => blocksOf(x).includes(o.uid)) : [])].some((x) => x && ofType(game, x, '(?:Goblin|Orc)'));
   if (q === 'canWeld') return o.zone === 'battlefield' ? yard(game, o.controller, 'Artifact').length > 0 : field(game).some((x) => x.controller === o.owner && /\bArtifact\b/.test(characteristics(game, x).type)); // Goblin Welder
   return null;
 }
