@@ -176,7 +176,12 @@
 .tb-handlayer { z-index: 7; }
 .tb-obj { position: absolute; left: 0; top: 0; width: var(--cw); height: calc(var(--cw) * 88 / 63); pointer-events: auto; cursor: pointer;
   transition: transform var(--tb-dur) cubic-bezier(.2,.7,.3,1), opacity .15s; will-change: transform; }
-.tb-obj.parked { opacity: 0; pointer-events: none; }
+.tb-obj.parked, .tb-dungeon.parked { opacity: 0; pointer-events: none; }
+/* the dungeon a player is in (table/dungeon.js): its card at the left of their battlefield */
+.tb-dungeon { position: absolute; left: 0; top: 0; z-index: 5; width: var(--cw); height: calc(var(--cw) * 88 / 63); pointer-events: auto; cursor: pointer; transition: transform var(--tb-dur) cubic-bezier(.2,.7,.3,1), opacity .15s; }
+.tb-dungeon > .mtg-card { box-shadow: 0 0 0 1px var(--seat, transparent), 0 calc(var(--cw) * .05) calc(var(--cw) * .14) rgba(0,0,0,.5); }
+.tb-dungeon:hover > .mtg-card, .tb-dungeon:focus-visible > .mtg-card { box-shadow: 0 0 0 calc(var(--u) * 2) rgba(236, 208, 138, .75), 0 calc(var(--cw) * .06) calc(var(--cw) * .16) rgba(0,0,0,.55); }
+.tb-reduce .tb-dungeon .cf-room { transition: none; }
 .tb-fly, .tb-tilt { position: absolute; inset: 0; }
 .tb-tilt { transition: transform var(--tb-dur) cubic-bezier(.2,.7,.3,1), filter .2s; transform-origin: 50% 50%; }
 .tb-face { position: absolute; inset: 0; z-index: 0; }

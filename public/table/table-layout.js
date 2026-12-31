@@ -3,6 +3,7 @@
 import { h, esc, cardOf, isLand, manaPipHTML } from './util.js';
 import { cardEl } from './cards.js';
 import { layoutSeat, fitWidth } from './field.js';
+import { placeDungeon } from './dungeon.js';
 import { orderedHand, layoutHand } from './hand.js';
 import { castCard } from './actions.js';
 
@@ -80,6 +81,9 @@ export function installLayout(tp, { ctx, el, root }) {
     const seats = [{ pid: tp.selfId(), field: el.myField, mirror: false }];
     for (const [pid, s] of tp.seatEls) seats.push({ pid, field: s.field, mirror: true, hidden: s.seat.classList.contains('collapsed') });
     for (const seat of seats) seat.rect = rel(seat.field.getBoundingClientRect());
+    // a dungeon stands at the left of its player's battlefield; their permanents take the rest
+    const plateTop = el.plate.getBoundingClientRect().top - rootR.top;
+    for (const seat of seats) seat.rect = placeDungeon(ctx, seat.pid, seat.rect, { hidden: seat.hidden, maxW: 250 * ctx.u * k, floor: seat.mirror ? Infinity : Math.max(plateTop - 4 * ctx.u, seat.rect.y + seat.rect.h * 0.4) });
     // a duel shares one card size between both halves so the table reads as balanced
     const duel = seats.length === 2;
     const shared = duel ? Math.min(...seats.map((x) => fitWidth(x.rect.h))) : null;
@@ -91,7 +95,7 @@ export function installLayout(tp, { ctx, el, root }) {
     if (strips.length > 1) {
       stripW = Math.min(...strips.map((x) => layoutSeat(ctx.state, x.rect, seatUids(x.pid), { cw: Math.min(maxW, fitWidth(x.rect.h)), minW, mirror: true, foreignAttachments: foreign }).cw));
     }
-    el.myField.classList.toggle('is-empty', !!ctx.me && ctx.state.phase === 'playing' && !seatUids(tp.selfId()).length);
+    el.myField.classList.toggle('is-empty', !!ctx.me && ctx.state.phase === 'playing' && !seatUids(tp.selfId()).length && !ctx.dungeons?.has(tp.selfId()));
     for (const seat of seats) {
       const uids = seatUids(seat.pid);
       const rect = seat.rect;

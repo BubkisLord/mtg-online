@@ -19,7 +19,7 @@ import { fullOf } from './effects-widen7.js';
 import { alsoSees, driverOf, seatOf } from './effects-widen10.js';
 import { matches } from './targets-filter.js';
 import { revealable } from './effects-precon.js';
-import { DUNGEONS } from './dungeons.js';
+import { DUNGEONS, dungeonCard } from './dungeons.js';
 import { scriptStatus, scriptInfo } from '../cards/status.js';
 import { KEYWORD_LINE, MANA_LINE, stripReminder } from '../cards/drafter.js';
 
@@ -194,7 +194,7 @@ function playerView(game, p) {
     deck: p.deck, deckName: p.deckName, ready: p.ready, ...(p.unapproved && { unapproved: true }), ...(p.allowUnapproved && { allowUnapproved: true }), sleeve: p.sleeve || null, ...(p.playmat && { playmat: p.playmat }),
     life: p.life, poison: p.poison, commanderDamage: p.commanderDamage, counters: p.counters, ...(p.speed && { speed: p.speed }),
     manaPool: p.manaPool, manaOnly: p.manaOnly || [], landsPlayed: p.landsPlayed, emblems: (p.emblems || []).map((e) => ({ from: e.from, text: e.text, ...(e.src && { card: e.src }), ...(e.untilYourTurn ? { lasts: 'untilYourTurn' } : e.untilEot ? { lasts: 'eot' } : null), ...(e.ring && { ring: true }) })), lure: p.lure || null, ring: p.ring ? { level: p.ring.level, times: p.ring.times, bearer: ringBearerOf(game, p.id) } : null,
-    dungeon: p.dungeon ? { name: p.dungeon.name, room: p.dungeon.room, rooms: DUNGEONS[p.dungeon.name]?.map((r) => ({ name: r.name, text: r.text, leads: r.leads })) || [] } : null, dungeonsDone: p.dungeonsDone || [], landsAllowed: game.phase === 'playing' ? landsAllowed(game, p.id) : 1, commanderCasts: p.commanderCasts, commanderTax: p.commanderTax || null,
+    dungeon: p.dungeon ? { name: p.dungeon.name, card: dungeonCard(game, p.dungeon.name), room: p.dungeon.room, rooms: DUNGEONS[p.dungeon.name]?.map((r) => ({ name: r.name, text: r.text, leads: r.leads })) || [] } : null, dungeonsDone: p.dungeonsDone || [], landsAllowed: game.phase === 'playing' ? landsAllowed(game, p.id) : 1, commanderCasts: p.commanderCasts, commanderTax: p.commanderTax || null,
     mulligans: p.mulligans, kept: p.kept, toBottom: p.toBottom, lost: !!p.lost, conceded: !!p.conceded,
     lossReason: p.lossReason || null, lossHint: lossReasons(game, p)[0] || null, away: isAway(p) /* gone long enough that the others may 'eliminate' them */,
     counts: z ? { library: z.library.length, hand: z.hand.length, graveyard: z.graveyard.length, exile, command: z.command.length } : null,
@@ -231,6 +231,7 @@ function readState(game, pid, { spectator = false } = {}) {
     objects[o.uid] = c;
     addCard(c.card); addCard(c.cloneOf);
   }
+  for (const p of game.players) if (p.dungeon) addCard(dungeonCard(game, p.dungeon.name)); // shown on their battlefield
   const visible = (uids) => uids.filter((u) => objects[u]);
   const byPlayer = {};
   for (const p of game.players) {

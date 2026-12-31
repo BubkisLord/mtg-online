@@ -596,3 +596,8 @@
 .mtg-card.full-art .cf-basic-sym { filter: drop-shadow(0 0 1cqw rgba(0, 0, 0, .7)); }
 /* Borderless and full-art printings out of the battlefield: Scryfall's whole printed card over our frame. */
 .mtg-card .cf-real { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: inherit; z-index: 6; pointer-events: none; }
+/* a dungeon card's room its player is in (dungeon-map.js) */
+.mtg-card .cf-room { z-index: 7; border-radius: 1.2cqw; pointer-events: none; background: rgba(255, 196, 84, .1); box-shadow: 0 0 0 max(2px, .9cqw) #ffc454, 0 0 4cqw 1cqw rgba(255, 176, 48, .75), inset 0 0 3cqw rgba(255, 176, 48, .45); transition: left .5s ease, top .5s ease, width .5s ease, height .5s ease; }
+.mtg-card:not(.map-shown) .cf-room { display: none; }
+.mtg-card .cf-rules p.here { font-weight: 700; }
+@media (prefers-reduced-motion: reduce) { .mtg-card .cf-room { transition: none; } }
