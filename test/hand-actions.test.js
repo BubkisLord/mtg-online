@@ -190,7 +190,7 @@ test('third round: draw X, discard, sacrifice, back from a graveyard and divided
   const before = hand().length;
   g.act(a.id, { type: 'byHand', uid: looter, i: 0, kind: 'draw', n: 3 });
   assert.equal(hand().length, before + 3);
-  const two = hand().slice(0, 2);
+  const two = hand().filter((u) => !['Test Bomber', 'Test Necro', 'Grizzly Bears'].some((n) => obj(g, u).card === db.named(n).id)).slice(0, 2); // not the cards played below
   throwsGame(() => g.act(a.id, { type: 'byHand', uid: looter, i: 1, kind: 'discard', cards: two.slice(0, 1) }), /2 cards/);
   g.act(a.id, { type: 'byHand', uid: looter, i: 1, kind: 'discard', cards: two });
   assert.ok(two.every((u) => !hand().includes(u)));
