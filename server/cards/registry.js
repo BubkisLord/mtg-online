@@ -21,9 +21,20 @@ export function scriptByName(name, card = null) {
   if (s === undefined) names.set(name, s = findScript(name, card));
   return s;
 }
+// A script marked `plus` holds only what the drafter can't read of its card: the rest is drafted from the card's text (`as`: from
+// this text instead, said the way the drafter reads it). Without the card's text to hand (a bare name), what was written stands alone.
+function withDraft(own, name, card) {
+  const f = (card.faces || []).find((x) => x.name === name) || card, key = `plus|${card.id || card.name}|${name}`;
+  if (!drafts.has(key)) {
+    const d = draftScript({ ...card, name, cost: f.cost ?? card.cost ?? '', type: f.type || card.type || '', text: own.as ?? (f.text || card.text || ''), pt: f.pt || card.pt || null, layout: 'normal', faces: undefined }) || {};
+    const { plus, as, ...mine } = own, { manual, drafted, ...rest } = d;
+    drafts.set(key, { ...rest, ...mine, status: 'full', ...Object.fromEntries(['triggers', 'activated', 'static'].filter((k) => rest[k] || mine[k]).map((k) => [k, [...(rest[k] || []), ...(mine[k] || [])]])) });
+  }
+  return drafts.get(key);
+}
 function findScript(name, card) {
   const own = HAND_WRITTEN.get(name);
-  if (own) return own;
+  if (own) return own.plus && card ? withDraft(own, name, card) : own;
   if (!card) return null;
   // one face of a card with several, drafted as a card of its own (a script written for the whole card stands for both)
   if (name !== card.name) {

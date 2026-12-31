@@ -87,6 +87,7 @@ export function graveyardEffects() { return {
     const card = st && game.card(st.card);
     if (!p || !card) return null;
     const script = scriptByName(card.name, card);
+    if (script?.clone) return EFFECTS.embalmClone(game, ctx, { ...spec, clone: script.clone }); // Vizier of Many Faces
     const o = newObject(game, { card: card.id, owner: p.id, controller: p.id, zone: 'battlefield', token: { name: card.name, pt: spec.pt || null, colors: [...spec.colors], types: `Token ${card.type}`, text: card.text || '', keywords: [...(card.keywords || [])], copy: true, noCost: true, ...(script && { script }) } });
     if (spec.addType && !new RegExp(`\\b${spec.addType}\\b`).test(card.type)) o.addTypes = [spec.addType];
     game.zones.battlefield.push(o.uid);

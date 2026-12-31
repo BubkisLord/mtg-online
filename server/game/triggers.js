@@ -31,6 +31,7 @@ import { widen8Triggers } from './effects-widen8.js';
 import { twinCopies, widen9Triggers } from './effects-widen9.js';
 import { widen10Triggers, fitsSlots, slotFill, withinSum } from './effects-widen10.js';
 import { widen11Triggers, unlockDoor } from './effects-widen11.js';
+import { loadedIf, loadedTriggers, zoneAbilities, foreignAbilities } from './effects-loaded.js';
 import { nornStops, nornAgain, spendAmong, countersAmong, blackByLife } from './effects-widen5.js';
 import { putCounters, playerCountersAfter } from './counters.js';
 import { KEYWORDS } from '../cards/keywords.js';
@@ -676,8 +677,10 @@ function collectNow(game, ev, memo) {
   widen9Triggers(game, ev, { each, add, field, triggersOf });
   widen10Triggers(game, ev, { each, add, field, triggersOf });
   widen11Triggers(game, ev, { each });
+  
   moreTriggers(game, ev, { each, watchers, add, own, triggersOf }); // lane B's events (triggers-more.js)
   laneCTriggers(game, ev, { each }); // one-off deck cards (effects-lanec.js)
+  loadedTriggers(game, ev, { each, watchers, add, field, triggersOf, out }); // effects-loaded.js
   // Conditions on the trigger itself (Mulldrifter's evoke sacrifice, "if you control an artifact").
   return out.filter((t) => checkIf(game, t.def.if, { source: t.source, controller: t.controller, event: t.event }));
 }
@@ -738,6 +741,7 @@ export function checkIf(game, cond, ctx) {
 //   { kicked: true }         the permanent (or spell) was kicked
 //   { opponentsHaveMoreLife }… not yet
 function checkObjectIf(game, c, ctx) {
+  { const b = loadedIf(game, c, ctx); if (b !== undefined) return b; } // effects-loaded.js
   const me = ctx.controller;
   const count = (f) => game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => matches(game, f, o, { controller: me, source: ctx.source })).length;
   if (c.ability) return abilityIf(game, c.ability, ctx); // lane C conditions (abilities.js)
@@ -854,7 +858,7 @@ export function putAbility(game, { source, card, controller, def, event = null, 
   return o;
 }
 const slimEvent = (ev) => { if (!ev) return null; const { type, player, uid, oldUid, newUid, pid, controller, defender, defenderPerm, spell, subject, n } = ev; return { type, player: player ?? defender ?? pid ?? (type === 'step' ? ev.active ?? null : null), // a step: whose it is ("at the beginning of each player's upkeep, that player …", Havoc Festival)
-    uid: uid ?? newUid ?? oldUid ?? null, controller: controller ?? pid ?? null, spell: spell ?? null, subject: subject ?? null, n: n ?? null, ...(defenderPerm && { defenderPerm }), ...(ev.type === 'block' && ev.attacker && { attacker: ev.attacker }), ...(ev.snap && { snap: ev.snap }), ...(ev.attachedAs?.length && { attachedAs: ev.attachedAs }), ...(ev.counters && Object.keys(ev.counters).length && { counters: { ...ev.counters } }), ...(ev.blocker && { blocker: ev.blocker }), ...(defender && { defender }), ...(ev.votes && { votes: ev.votes }), ...(ev.uids && { uids: ev.uids }), ...(ev.by && { by: ev.by }), ...(ev.type === 'countersPut' && { kind: ev.kind }), ...(ev.stackUid && { stackUid: ev.stackUid }), ...(ev.card && { card: ev.card, face: ev.face || 0 }), ...(ev.from && { from: ev.from }), ...(ev.round != null && { round: ev.round }), ...(ev.perm && { perm: ev.perm }) }; };
+    uid: uid ?? newUid ?? oldUid ?? null, controller: controller ?? pid ?? null, spell: spell ?? null, subject: subject ?? null, n: n ?? null, ...(defenderPerm && { defenderPerm }), ...(ev.extra && { extra: ev.extra }), ...(ev.type === 'block' && ev.attacker && { attacker: ev.attacker }), ...(ev.snap && { snap: ev.snap }), ...(ev.attachedAs?.length && { attachedAs: ev.attachedAs }), ...(ev.counters && Object.keys(ev.counters).length && { counters: { ...ev.counters } }), ...(ev.blocker && { blocker: ev.blocker }), ...(defender && { defender }), ...(ev.votes && { votes: ev.votes }), ...(ev.uids && { uids: ev.uids }), ...(ev.by && { by: ev.by }), ...(ev.type === 'countersPut' && { kind: ev.kind }), ...(ev.stackUid && { stackUid: ev.stackUid }), ...(ev.card && { card: ev.card, face: ev.face || 0 }), ...(ev.from && { from: ev.from }), ...(ev.round != null && { round: ev.round }), ...(ev.perm && { perm: ev.perm }) }; };
 
 // One trigger: straight onto the stack, or a choice first. Returns false when it waits on a choice.
 function place(game, t) {
@@ -1174,6 +1178,7 @@ function activatedOf0(game, o) {
     const from = o.zone === 'hand' ? 'fromHand' : 'fromGraveyard'; // cycling; encore
     const cycled = from === 'fromHand' ? scriptOf(game, o)?.cycled : null; // "When you cycle this card, …"
     for (const k of f.keywords.map((w) => w.toLowerCase())) { const make = KEYWORDS[k]?.[from]; const def = make && make(f.text, { ...f, mv: manaValueOf(game, o) }); if (def) out.push(cycled && /cycling$/.test(k) ? { ...def, ...(cycled.target && { target: cycled.target, upTo: cycled.upTo }), text: `${def.text} ${cycled.text}`, do: [...def.do, ...cycled.do] } : def); }
+    out.push(...zoneAbilities(game, o, f, (k) => KEYWORDS[k]?.[from])); // "Each creature card in your hand has cycling {1}{U}"
     // A script's own abilities that work from the graveyard (Reassembling Skeleton) or hand.
     for (const def of scriptOf(game, o)?.activated || []) if (def.from === o.zone) out.push(def);
     return out.map((def, index) => ({ index, def, text: def.text || costLabel(def.cost) }));
@@ -1247,7 +1252,7 @@ export function activationProblem(game, p, o, def) {
   if (def.plot) { const late = sorceryProblem(game, p.id); if (late) return `plot ${late}`; }
   if (def.from === 'hand') return o.zone === 'hand' && o.owner === p.id ? (def.speed === 'sorcery' && sorceryProblem(game, p.id) ? 'only as a sorcery (your main phase, empty stack)' : null) : 'only from your hand';
   if (def.from === 'graveyard' && !(o.zone === 'graveyard' && o.owner === p.id)) return 'only from your graveyard';
-  if (def.from !== 'graveyard' && o.controller !== p.id) return 'it is not yours';
+  if (def.from !== 'graveyard' && (def.foesOnly ? o.controller === p.id : !def.anyone && o.controller !== p.id)) return def.foesOnly ? 'only your opponents may activate it' : 'it is not yours';
   if (o.zone === 'battlefield' && hasKeyword(game, o, 'noActivate')) return "its activated abilities can't be activated";
   const c = parseAbilityCost(def.cost);
   if (c.tap && o.tapped) return 'it is tapped';
@@ -1550,8 +1555,8 @@ export function abilitiesFor(game, pid) {
   const out = {};
   for (const uid of [...game.zones.battlefield, ...(game.zones.byPlayer[pid]?.hand || []), ...(game.zones.byPlayer[pid]?.graveyard || [])]) {
     const o = game.objects.get(uid);
-    if (o.zone === 'battlefield' && o.controller !== pid) continue;
-    const list = activatedOf(game, o);
+    if (o.zone === 'battlefield' && o.controller !== pid && !foreignAbilities(game, o)) continue;
+    const list = activatedOf(game, o).filter((ab) => o.zone !== 'battlefield' || o.controller === pid || ab.def.foesOnly || ab.def.anyone);
     if (!list.length) continue;
     out[uid] = list.map((ab) => {
       const why = activationProblem(game, p, o, ab.def);

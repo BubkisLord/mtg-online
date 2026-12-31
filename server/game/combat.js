@@ -18,6 +18,8 @@ import { hostSafe } from './effects-widen8.js';
 import { outOfReach } from './effects-widen9.js';
 import { blocksOf, stopBlocking } from './util.js';
 import { attackPips } from './effects-widen11.js';
+import { followPlan, noteExcess } from './effects-loaded.js';
+import { late } from './loaded-kit.js';
 import { unpreventable, redirectTo, flyersBarred } from './effects-played.js';
 import { putCounters, playerCountersAfter } from './counters.js';
 import { altisaurCap, zombieMills } from './replacements.js';
@@ -116,6 +118,7 @@ export function cantAttack(game, o, defender) {
   { const why = arbiterHolds(game, o, 'attacking') || crawlHolds(game, o, defender); if (why) return why; }
   return null;
 }
+late.cantBlock = (...a) => cantBlock(...a);
 export function cantBlock(game, o, attacker) {
   if (o.zone !== 'battlefield') return 'it is not on the battlefield';
   if (!isCreature(game, o)) return 'it is not a creature';
@@ -240,7 +243,9 @@ export function combatRules(game, pid) {
     if (o.attacking === pid && ruleOf(game, o, 'lure')) out.lure.push(u);
     if (o.attacking === pid && ruleOf(game, o, 'mustBeBlocked')) out.must.push(u);
   }
-  return out.alone.length || out.lure.length || out.must.length ? out : null;
+  const forced = game.zones.battlefield.filter((u) => { const o = game.objects.get(u); return o.controller === pid && isCreature(game, o) && ruleOf(game, o, 'mustBlock'); });
+  if (forced.length) out.forced = forced;
+  return out.alone.length || out.lure.length || out.must.length || forced.length ? out : null;
 }
 // "Each creature you control can block an additional creature each combat." (Brave the Sands): { extraBlocks: 1, filter }
 export const canBlockMore = (game, o) => !o.blocking || blocksOf(o).length < 1 + staticsOf(game, o.controller).filter((s) => s.extraBlocks && matches(game, s.filter, o, { controller: o.controller, source: s.source })).reduce((n, s) => n + s.extraBlocks, 0);
@@ -256,6 +261,11 @@ function blockProblem(game, p, mine) {
   for (const a of attackers.filter((x) => ruleOf(game, x, 'mustBeBlocked') && !mine.some((b) => blocksOf(b).includes(x.uid)))) {
     const free = mineAll.find((b) => canBlockMore(game, b) && !cantBlock(game, b, a));
     if (free) return `${game.cardName(a)} must be blocked if able (${game.cardName(free)} can block it)`;
+  }
+  // "Target creature blocks this turn if able." (Peema Aether-Seer); an attacker that takes two blockers is no reason to
+  for (const b of mineAll.filter((x) => !x.blocking && ruleOf(game, x, 'mustBlock'))) {
+    const a = attackers.find((x) => !hasKeyword(game, x, 'menace') && !cantBlock(game, b, x));
+    if (a) return `${game.cardName(b)} must block this turn if able (it can block ${game.cardName(a)})`;
   }
   if (mine.length === 1 && ruleOf(game, mine[0], 'cantBlockAlone')) return `${game.cardName(mine[0])} can't block alone`;
   return null;
@@ -571,6 +581,7 @@ function applyDamage(game, p, next, { mode, first }) {
     const w = (d, wd) => Math.min(wd?.[uid] || 0, d.creatures[uid] || 0);
     const dw = w(next, first ? next.wither : prev.wither) - w(prev, prev.wither);
     if (dw) { o.counters['-1/-1'] = Math.max(0, (o.counters['-1/-1'] || 0) + dw); if (!o.counters['-1/-1']) delete o.counters['-1/-1']; }
+    if (first && mode === 'auto' && delta > 0) noteExcess(game, o, delta, next.srcBy?.[uid]);
     o.damage = Math.max(0, o.damage + delta - dw);
     if (first && mode === 'auto' && delta > 0) (c.hurt ||= []).push([uid, delta]); // Enrage (triggers-more.js), recorded below
   }
@@ -873,8 +884,9 @@ function declareBlockers(game, p, a) {
   if (game.turn.step !== 'blockers' || !c?.declared) throw new GameError('Blockers are declared in the declare blockers step');
   if (!c.defenders.includes(p.id)) throw new GameError('Nothing is attacking you');
   if (c.blocksDone.includes(p.id)) throw new GameError('You have already declared your blockers');
+  if (game.turn.blockPlan && !a.force) followPlan(game, p); // "You choose which creatures block this turn and how" (effects-loaded.js)
   const mine = game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => o.controller === p.id && o.blocking);
-  if (!a.force) {
+  if (!a.force && !game.turn.blockPlan) {
     for (const at of game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => o.attacking === p.id)) {
       const n = mine.filter((b) => blocksOf(b).includes(at.uid)).length;
       if (n === 1 && hasKeyword(game, at, 'menace')) throw new GameError(`${game.cardName(at)} has menace: block it with two or more creatures, or not at all`);
@@ -884,7 +896,7 @@ function declareBlockers(game, p, a) {
       if (n > 0 && n < 3 && /can't be blocked except by three or more creatures/.test(characteristics(game, at).text || '')) throw new GameError(`${game.cardName(at)} can be blocked only by three or more creatures`);
     }
   }
-  if (!a.force) { const why = blockProblem(game, p, mine); if (why) throw new GameError(why); }
+  if (!a.force && !game.turn.blockPlan) { const why = blockProblem(game, p, mine); if (why) throw new GameError(why); }
   // "As long as this creature is attacking, creatures can't block unless their controller pays {1} for each of those creatures." (Archangel of Tithes)
   const toll = a.force ? 0 : mine.length * blockToll(game);
   if (toll) {

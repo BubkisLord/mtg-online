@@ -28,7 +28,7 @@ const isCreatureCard = (game, o) => /\bCreature\b/.test(String(game.card(o?.card
 const millAll = (game, pids, n) => pids.flatMap((pid) => millCards(game, pid, n).map((o) => o.uid));
 const alive = (game) => game.players.filter((p) => !p.lost).map((p) => p.id);
 // A token that's a copy of a card (by id), with exceptions: { pt, colors, sub (its creature types instead), addSub, keywords }
-function cardToken(game, pid, id, ex = {}) {
+export function cardToken(game, pid, id, ex = {}) {
   const card = game.card(id);
   if (!card) return null;
   const [front, back = ''] = String(card.type || '').split(/\s+—\s+/);

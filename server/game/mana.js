@@ -10,6 +10,7 @@ import { broodYard } from './effects-widen7.js';
 import { evenBarred, handHelp, legendNeeded, tapCounter, wubrgLess } from './effects-widen8.js';
 import { greenByLife, lensName } from './effects-widen9.js';
 import { byCounters, lessForAll, moreElsewhere, noncreatureSpent, yardOpen, yardPermanents } from './effects-widen11.js';
+import { castCostProblem, givenOffspring, energyInstead } from './effects-loaded.js';
 import { borrowedMana } from './borrowed.js';
 import { castBlocked, partySize } from './abilities.js';
 import { copyOf, faceOf, oncePerView, hasKeyword, allStatics, scriptOf, characteristics, lostAbilities, typeLineOf } from './layers.js';
@@ -165,6 +166,7 @@ export function timingProblem(game, pid, card, f) {
   // "Cast this spell only during the declare attackers step and only if you've been attacked this step."
   // (blocks still to be chosen: that prompt is the defender's window after attacks)
   if (card && f && scriptByName(card.name, card)?.castWhenAttacked && !(['attackers', 'blockers'].includes(game.turn?.step) && game.combat?.declared && game.combat.defenders.includes(pid) && !game.combat.blocksDone.includes(pid))) return "once you've been attacked, in the declare attackers step";
+  { const why = card && f && castCostProblem(game, pid, scriptByName(f.name || card.name, card)); if (why) return why; } // effects-loaded.js
   { const cd = card && f && scriptByName(card.name, card)?.castDuring; if (cd && !cd.includes(game.turn?.step)) return cd.length === 1 ? `only during the ${{ blockers: 'declare blockers', attackers: 'declare attackers' }[cd[0]] || cd[0]} step` : 'only during combat'; } // Mirror Match, Cauldron Dance
   // "Each opponent can cast spells only any time they could cast a sorcery." (Teferi, Time Raveler)
   // "Your opponents can't cast noncreature spells." (Narset Transcendent's emblem: { opponentsNoNoncreature })
@@ -982,7 +984,7 @@ export function kickerFor(game, pid, card, face = 0) {
   const type = castFaces(card)[face]?.type || card.type || '';
   const g = staticsOf(game, pid).find((s) => s.grantReplicate && new RegExp(`\\b${s.grantReplicate}\\b`).test(type));
   const cost = castFaces(card)[face]?.cost ?? card.cost;
-  return g && cost ? { cost, multi: true, word: 'Replicate' } : null;
+  return g && cost ? { cost, multi: true, word: 'Replicate' } : givenOffspring(game, pid, type);
 }
 export function kickerOf(card, face = 0) {
   const text = (card?.faces?.length > 1 ? card.faces[face]?.text : null) ?? card?.text ?? card?.faces?.[0]?.text ?? '';
@@ -1015,6 +1017,7 @@ export function altCostsFor(game, pid, card, o = null) {
     const used = game.playerById(pid)?.monolith;
     if (staticsOf(game, pid).filter((s) => s.freeColorlessEachTurn).length > (used?.turn === game.turn?.number ? used.n : 0)) out.push({ alt: 'free', cost: '{0}', from: 'hand', ok: true, monolith: true });
   }
+  { const e = energyInstead(game, pid, card, o); if (e) out.push(e); } // Nissa, Worldsoul Speaker
   // Fuse: both halves cast from the hand, for both costs (effects.js scriptFor puts their effects together)
   if (o?.zone === 'hand' && card.layout === 'split' && [...(card.keywords || []), ...(card.faces?.[0]?.keywords || [])].some((k) => /^fuse$/i.test(k))) out.push({ alt: 'fuse', cost: card.faces.map((f) => f.cost || '').join(''), from: 'hand', ok: true });
   // Evoke with an exiled card for its cost (Endurance), for a script that sacrifices it when evoked

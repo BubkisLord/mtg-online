@@ -32,6 +32,7 @@ import { lifeGained, staticsOf, landsFromSource } from './statics.js';
 import { sacOk } from './effects-widen6.js';
 import { evenBarred, tapCounter } from './effects-widen8.js';
 import { yardOpen } from './effects-widen11.js';
+import { payCastCost } from './effects-loaded.js';
 import { venture, takeInitiativeNow } from './dungeons.js';
 
 const COLORS = ['W', 'U', 'B', 'R', 'G', 'C'];
@@ -552,6 +553,8 @@ export const SANDBOX = {
     const chose = modes ? ` choosing “${modes.map((i) => script.modes[i].text || `mode ${i + 1}`).join('” and “')}”` : '';
     if (faceDownCast) game.emit('cast', { faceDown: true, text: `${p.name} cast a face-down creature spell: ${paid}.` }, { by: p.id });
     else game.emit('cast', { card: o.card, face, x, targets, modes, text: `${p.name} cast ${name}${x ? ` with X = ${x}` : ''}${chose}${aimed}: ${paid}.${late ? ` Cast outside its timing (${late.replace(/^only /, 'normally only ')}).` : ''}${reminders.length ? ` Remember: ${reminders.join(' ')}` : ''}` }, { by: p.id });
+    if (alt?.energy) p.counters.energy -= alt.energy; // Nissa, Worldsoul Speaker
+    payCastCost(game, p, script, name); // "As an additional cost …": tap a Vampire, blight 1 (effects-loaded.js)
     if (alt?.monolith) p.monolith = { turn: game.turn?.number, n: (p.monolith?.turn === game.turn?.number ? p.monolith.n : 0) + 1 };
     if (alt?.once) p.freeOnceTurn = game.turn?.number; // Chandra, Pride of Avishkar's emblem: used for this turn
     if (alt?.yardOnce) p.yardOnce = { turn: game.turn?.number, from: [...(p.yardOnce?.turn === game.turn?.number ? p.yardOnce.from : []), alt.yardOnce] }; // Gisa and Geralf

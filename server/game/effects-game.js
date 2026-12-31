@@ -12,6 +12,7 @@ import { staticsOf } from './statics.js';
 import { venture as ventureStep, takeInitiative } from './dungeons.js';
 import { spellUncounterable } from './abilities.js';
 import { payWaterbend } from './effects-bend.js';
+import { blightWard } from './effects-loaded.js';
 import { tokenSwap } from './effects-precon2.js';
 import { EFFECTS, who, scriptFor, pl, objOf, sourceName, isPlayerId, monarchChanged, markPaid } from './effects.js';
 
@@ -187,6 +188,7 @@ export function gameEffects() { return {
       const who = game.playerById(game.objects.get(ctx.event.spell).controller);
       if (who && payWaterbend(game, who, wb[1])) return `${who.name} waterbent ${wb[1]} for ward`;
     }
+    { const w = !granted && blightWard(game, ctx, src); if (w) return w; } // "Ward—Blight 2." (effects-loaded.js)
     const m = /Ward(?:—|\s+)((?:\{[^}]+\})*)(?:,? ?Pay (\d+) life)?/i.exec(granted || (src ? characteristics(game, src).text : ''));
     const spell = ctx.event?.spell && game.objects.get(ctx.event.spell);
     if (!spell || spell.zone !== 'stack') return null;

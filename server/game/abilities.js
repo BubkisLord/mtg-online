@@ -32,6 +32,7 @@ import { widen8If } from './effects-widen8.js';
 import { widen9If } from './effects-widen9.js';
 import { widen10If } from './effects-widen10.js';
 import { widen11If } from './effects-widen11.js';
+import { loadedIf } from './effects-loaded.js';
 import { widen5If } from './effects-widen5.js';
 import { playedIf } from './effects-played.js';
 import { parseCost, manaSources, sourcesFor, solve, applyPayment, poolFor } from './mana.js';
@@ -45,7 +46,7 @@ export function abilityIf(game, c, ctx) {
   if (c.opponentCastN) return game.players.some((p) => p.id !== me && (game.turn?.spellsCast?.[p.id] || 0) >= c.opponentCastN); // "If an opponent cast three or more spells this turn" (Mindbreak Trap)
   if (c.onBoard) return game.zones.battlefield.filter((u) => matches(game, c.onBoard.filter, game.objects.get(u), { controller: me, source: ctx.source })).length >= c.onBoard.n; // "if there are thirteen or more creatures on the battlefield"
   { const b = bendIf(game, c, ctx); if (b !== undefined) return b; } // effects-bend.js
-  { const b = preconIf(game, c, ctx) ?? widen3If(game, c, ctx) ?? widen4If(game, c, ctx) ?? widen5If(game, c, ctx) ?? widen6If(game, c, ctx) ?? widen7If(game, c, ctx) ?? widen8If(game, c, ctx) ?? widen9If(game, c, ctx) ?? widen10If(game, c, ctx) ?? widen11If(game, c, ctx) ?? playedIf(game, c, ctx) ?? assassinIf(game, c, ctx); if (b !== undefined) return b; } // effects-precon.js
+  { const b = preconIf(game, c, ctx) ?? widen3If(game, c, ctx) ?? widen4If(game, c, ctx) ?? widen5If(game, c, ctx) ?? widen6If(game, c, ctx) ?? widen7If(game, c, ctx) ?? widen8If(game, c, ctx) ?? widen9If(game, c, ctx) ?? widen10If(game, c, ctx) ?? widen11If(game, c, ctx) ?? loadedIf(game, c, ctx) ?? playedIf(game, c, ctx) ?? assassinIf(game, c, ctx); if (b !== undefined) return b; } // effects-precon.js
   if (c.xIn) { const x = game.objects.get(ctx.stackUid)?.x || 0; return x >= c.xIn[0] && x <= c.xIn[1]; } // "If X is 2", "If X is 4 or more" (Multiple Choice)
   // "As long as this creature is enchanted by exactly two Auras" (Timber Paladin): [least, most]
   if (c.equippedIs) { const h = game.objects.get(game.objects.get(ctx.source)?.attachedTo); return !!h && h.zone === 'battlefield' && new RegExp(`\\b${c.equippedIs}\\b`).test(characteristics(game, h).type); } // Blade of the Bloodchief

@@ -48,6 +48,7 @@ import { widen8Effects, hostSafe, noteRed } from './effects-widen8.js';
 import { widen9Effects } from './effects-widen9.js';
 import { widen10Effects } from './effects-widen10.js';
 import { widen11Effects, barricaded, graced } from './effects-widen11.js';
+import { loadedEffects, noteExcess } from './effects-loaded.js';
 import { assassinEffects } from './effects-assassins.js';
 import { playedEffects, unpreventable, redirectTo } from './effects-played.js';
 import { putCounters, playerCountersAfter } from './counters.js';
@@ -359,6 +360,7 @@ export function dealDamage(game, srcObj, t, n, ctx) {
     if (!free && scriptOf0(game, o)?.phantom) { if (o.counters?.['+1/+1'] > 0) { o.counters['+1/+1'] -= 1; if (!o.counters['+1/+1']) delete o.counters['+1/+1']; } return `damage to ${game.cardName(o)} is prevented, and a +1/+1 counter comes off it`; }
     const c = characteristics(game, o);
     if (/\bPlaneswalker\b/.test(c.type)) n = cappedDamage(game, o.controller, n);
+    noteExcess(game, o, n, srcObj ? [srcObj.uid] : [], { deathtouch, ctx }); // effects-loaded.js
     if (/\bPlaneswalker\b/.test(c.type) && !c.creature) {
       o.counters.loyalty = Math.max(0, (o.counters.loyalty || 0) - n);
       o.loyaltySet = true;
@@ -474,6 +476,7 @@ Object.assign(EFFECTS, widen8Effects());
 Object.assign(EFFECTS, widen9Effects());
 Object.assign(EFFECTS, widen10Effects());
 Object.assign(EFFECTS, widen11Effects());
+Object.assign(EFFECTS, loadedEffects()); // the newest precons (effects-loaded*.js)
 Object.assign(EFFECTS, playedEffects()); // cards from decks that have been played (effects-played.js)
 Object.assign(EFFECTS, assassinEffects()); // Ezio's Brotherhood (effects-assassins.js)
 Object.assign(EFFECTS, widenEffects()); // cards that finish library decks (effects-widen.js)

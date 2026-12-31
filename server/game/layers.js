@@ -42,6 +42,9 @@ export function copyOf(o) {
 // "in addition to its other types": a subtype goes at the end, a card type (Saheeli Rai: "an artifact in
 // addition to its other types") before the first card type the line has.
 const CARD_TYPE = /\b(Artifact|Enchantment|Creature|Land|Planeswalker|Battle|Instant|Sorcery|Kindred|Tribal)\b/;
+// "Change the text of that creature by replacing all instances of one creature type with Vampire." (New Blood): o.typeSwap, its types and its script
+const swapType = (o, type) => (o.typeSwap ? type.replace(new RegExp(`\\b${o.typeSwap[0]}\\b`, 'g'), o.typeSwap[1]) : type);
+const swapScript = (o, script) => (o.typeSwap && script ? JSON.parse(JSON.stringify(script).replace(new RegExp(`\\b${o.typeSwap[0]}\\b`, 'g'), o.typeSwap[1])) : script);
 function withAddedTypes(type, add) {
   if (!add?.length) return String(type);
   let t = type;
@@ -63,7 +66,7 @@ export function faceOf(game, o) {
   return {
     card,
     name: faceName(card, o),
-    type: withAddedTypes(((o.token?.ownTypes ? String(o.token.types) : null) || (o.token?.notLegendary ? String((f?.type && !split ? f.type : card?.type) || '').replace(/\bLegendary\s+/, '') : null) || (f?.type && !split ? f.type : card?.type) || o.token?.types?.join?.(' ') || o.token?.types || ''), o.moreTypes || o.counters?.shadow > 0 ? [...(o.addTypes || []), ...(o.moreTypes || []), ...(o.counters?.shadow > 0 ? ['Wraith'] : [])] : o.addTypes), // a shadow counter: Minas Morgul
+    type: swapType(o, withAddedTypes(((o.token?.ownTypes ? String(o.token.types) : null) || (o.token?.notLegendary ? String((f?.type && !split ? f.type : card?.type) || '').replace(/\bLegendary\s+/, '') : null) || (f?.type && !split ? f.type : card?.type) || o.token?.types?.join?.(' ') || o.token?.types || ''), o.moreTypes || o.counters?.shadow > 0 ? [...(o.addTypes || []), ...(o.moreTypes || []), ...(o.counters?.shadow > 0 ? ['Wraith'] : [])] : o.addTypes)), // a shadow counter: Minas Morgul
     pt: o.token?.pt || (f && !split ? f.pt : null) || card?.pt || null,
     keywords: card?.faces?.length > 1 && f && !split && card?.keywords ? faceKeywords(card, f) : card?.keywords || o.token?.keywords || [],
     text: o.token ? o.token.text || '' : (f && !split ? f.text : card?.text) || '',
@@ -147,7 +150,7 @@ function baseScript(game, o) {
   const card = game.card(o.card);
   if (!card) return null;
   const name = faceName(card, o);
-  return scriptByName(name, card) || scriptByName(card.name, card);
+  return swapScript(o, scriptByName(name, card) || scriptByName(card.name, card));
 }
 
 // "Enchanted creature … loses all abilities" (Lignify): an Aura on it with { loseAbilities } in its
