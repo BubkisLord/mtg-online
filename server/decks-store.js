@@ -82,6 +82,16 @@ export function saveCosmetics(id, cosmetics, { owner = null } = {}) {
   return saved;
 }
 
+// A new name, and nothing else: like looks, no new version, so other players' approval of the deck stands.
+export function renameDeck(id, name, { owner = null } = {}) {
+  const prev = readDeck(id);
+  if (!prev) throw new DeckError('No such deck');
+  if (owner && prev.owner !== owner) throw new DeckError('Only its owner can rename this deck');
+  const saved = { ...cleanDeck({ ...prev, name }), id, updatedAt: new Date().toISOString() };
+  write(saved);
+  return saved;
+}
+
 export function deleteDeck(id) {
   if (!ID_RE.test(id || '') || !fs.existsSync(file(id))) throw new DeckError('No such deck');
   fs.unlinkSync(file(id));

@@ -49,6 +49,7 @@ const P = {
   table: '<ellipse cx="12" cy="9" rx="9" ry="4"/><path d="M3 9v2c0 2.2 4 4 9 4s9-1.8 9-4V9M7 14.5V20M17 14.5V20"/>',
   wand: '<path d="M4 20 15 9M13.5 4.5v2M18.5 9.5h2M17 6l1.5-1.5M10 4.5l.5 1.5M18 13l1.5.5"/>',
   cards: '<rect x="7" y="3" width="12" height="16" rx="2" transform="rotate(8 13 11)"/><rect x="4" y="5" width="12" height="16" rx="2"/>',
+  dots: '<g fill="currentColor" stroke="none"><circle cx="12" cy="5" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="12" cy="19" r="1.9"/></g>',
   edit: '<path d="M4 20h4L19 9l-4-4L4 16v4Z"/><path d="M13.5 6.5l4 4"/>',
   help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6M12 17v.3"/>',
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4"/>',
