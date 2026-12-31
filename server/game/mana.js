@@ -8,6 +8,7 @@ import { manaTwice } from './effects-widen10.js';
 import { anyColorPips, sacOk, tapAlt } from './effects-widen6.js';
 import { broodYard } from './effects-widen7.js';
 import { evenBarred, handHelp, legendNeeded, tapCounter, wubrgLess } from './effects-widen8.js';
+import { byCounters, lessForAll, moreElsewhere, noncreatureSpent, yardOpen, yardPermanents } from './effects-widen11.js';
 import { borrowedMana } from './borrowed.js';
 import { castBlocked, partySize } from './abilities.js';
 import { copyOf, faceOf, oncePerView, hasKeyword, allStatics, scriptOf, characteristics, lostAbilities, typeLineOf } from './layers.js';
@@ -170,7 +171,7 @@ export function timingProblem(game, pid, card, f) {
   if (card && f && /\b(Creature|Planeswalker)\b/.test(f.type || '') && creatureSpellsBarred(game)) return "once Single Combat's effect ends";
   if (card && f && !/\bCreature\b/.test(f.type || '') && game.turn && game.playerById(pid)?.noNoncreatureTurn === game.turn.number) return 'on a later turn (Ranger-Captain of Eos)';
   if (card && f && castBlocked(game, pid)) return castBlocked(game, pid); // Dragonlord Dromoka (abilities.js)
-  { const no = card && f && (legendNeeded(game, pid, f.type) || evenBarred(game, pid, f)); if (no) return no; } // Urza's Ruinous Blast, Void Winnower
+  { const no = card && f && (legendNeeded(game, pid, f.type) || evenBarred(game, pid, f) || noncreatureSpent(game, pid, f.type)); if (no) return no; } // Urza's Ruinous Blast, Void Winnower
   // "~ has flash as long as you control a Desert." (Colossal Rattlewurm): { flashIf: condition }
   const flashIf = card && f && scriptByName(f.name || card.name, card)?.flashIf;
   // "You can't cast ~ during your first, second, or third turns of the game." (Spider-Man 2099)
@@ -201,6 +202,7 @@ export function spendOnly(extra) {
   // "…only to foretell a card from your hand or cast an instant or sorcery spell" (Karfell Harbinger): foretell too
   const fore = /^Spend this mana only to foretell a card from your hand or (cast .+)$/.exec(String(extra || '').trim());
   if (fore) { const o = spendOnly(`Spend this mana only to ${fore[1]}`); return o && { ...o, foretell: true }; }
+  if (/^Spend this mana only to cast an? \w+ spell or an? \w+ spell\.$/.test(String(extra || '').trim())) extra = extra.replace(/ spell or an? /, ' or '); // "a Dragon spell or an Omen spell"
   // "…, and that spell can't be countered." (Cavern of Souls, Delighted Halfling): sandbox.js marks the spell it paid for
   const safe = /^(Spend this mana only to cast [^,]+), and that spell can't be countered\.$/.exec(String(extra || '').trim());
   if (safe) { const o = spendOnly(`${safe[1]}.`); return o && { ...o, safe: true }; }
@@ -256,7 +258,7 @@ export function parseManaAbilities(text) {
     // "{T}, Mill a card: Add {C}." (Millikin): the top card of the library goes to the graveyard
     line = line.replace(/^\{T\}: For each colou?r among permanents you control, add one mana of that colou?r\.$/, '{T}: Add one mana of each color among permanents you control.'); // Faeburrow Elder
     line = line.replace(/^(?:[A-Z][a-z]+ — )?\{T\}: Choose a colou?r\. Add an amount of mana of that colou?r equal to the number of opponents you attacked this turn\.$/, '{T}: Add BATTLEFRONT.');
-    line = line.replace(/^(?:Metalcraft|Vivid|Ferocious) — (?=\{T\}:)/, '').replace(/^\{T\}: For each colou?r among permanents you control, add one mana of that colou?r\.$/, '{T}: Add one mana of each color among permanents you control.'); // Mox Opal, Bloom Tender
+    line = line.replace(/^(?:Metalcraft|Vivid|Ferocious|Fathomless descent) — (?=\{T\}:)/, '').replace(/^\{T\}: For each colou?r among permanents you control, add one mana of that colou?r\.$/, '{T}: Add one mana of each color among permanents you control.'); // Mox Opal, Bloom Tender
     const millCost = /^\{T\}, Mill a card:/.test(line);
     if (millCost) line = line.replace(', Mill a card:', ':');
     const m = /^\{T\}(?:, Pay (\d+) life)?: Add ([^.]+)\.\s*(.*)$/.exec(line);
@@ -287,6 +289,7 @@ export function parseManaAbilities(text) {
     else if ((m2 = /^X mana of any one colou?r, where X is the number of (creature|artifact|enchantment|land)s you control$/.exec(what))) choices = { perType: m2[1][0].toUpperCase() + m2[1].slice(1), anyOne: true };
     // "Add X mana of any one color, where X is the amount of life you gained this turn." (Accomplished Alchemist)
     else if (/^X mana of any one colou?r, where X is the amount of life you gained this turn$/.test(what)) choices = { lifeGained: true };
+    else if (/^X mana of any one colou?r, where X is the number of permanent cards in your graveyard$/.test(what)) choices = { yardPermanents: true }; // The Core
     // "Add an amount of {G} equal to Marwyn's power."
     else if (syms.length === 1 && /^an amount of \{[WUBRGC]\} equal to (?:~|[^']+)'s power$/.test(what)) choices = { perPower: true, sym: syms[0] };
     else if (/^X mana of any one colou?r, where X is this creature's power$/.test(what)) choices = { perPower: true, anyOne: true }; // Kami of Whispered Hopes
@@ -403,6 +406,7 @@ export function manaAbilitiesOf(game, o) {
     if (choices?.colorsAmong) { const cs = WUBRG.filter((c) => game.zones.battlefield.some((u) => { const x = game.objects.get(u); return x.controller === o.controller && (characteristics(game, x).colors || []).includes(c); })); choices = cs.length ? [cs] : []; }
     if (choices?.attackedOpponents) { const n = (game.turn?.attackedPlayers?.[o.controller] || []).length; choices = n ? WUBRG.map((c) => Array(n).fill(c)) : []; }
     if (choices?.lifeGained) { const n = game.playerById(o.controller)?.lifeGainedThisTurn || 0; choices = n ? WUBRG.map((c) => Array(n).fill(c)) : []; }
+    if (choices?.yardPermanents) { const n = yardPermanents(game, o.controller); choices = n ? WUBRG.map((c) => Array(n).fill(c)) : []; }
     if (choices?.perPower) { const n = Math.max(0, characteristics(game, o).power || 0); choices = !n ? [] : choices.anyOne ? WUBRG.map((c) => Array(n).fill(c)) : [Array(n).fill(choices.sym)]; }
     // Raucous Audience: "Add {G}. If you control a creature with power 4 or greater, add {G}{G} instead."
     const insteadIf = /^If you control a creature with power (\d+) or greater, add ((?:\{[WUBRGC]\})+) instead\.$/.exec(a.extra || '');
@@ -815,7 +819,9 @@ function reduced(game, o, cost, face = 0, targets = null) {
   const taxed = (spells) => !spells || (spells.startsWith('!') ? !new RegExp(`\\b(?:${spells.slice(1)})\\b`).test(type) : new RegExp(`\\b(?:${spells})\\b`).test(type));
   for (const st of allStatics(game)) if (st.taxOpponentSpells && st.controller !== me && taxed(st.taxOpponentSpells.spells) && (!st.taxOpponentSpells.yourTurn || game.turn?.active === st.controller)) more += st.taxOpponentSpells.n;
   // Feroz's Ban: "Creature spells cost {2} more to cast." (everyone's)
-  for (const st of allStatics(game)) if (st.taxAllSpells && taxed(st.taxAllSpells.spells)) more += st.taxAllSpells.n;
+  for (const st of allStatics(game)) if (st.taxAllSpells && taxed(st.taxAllSpells.spells) && !(st.taxAllSpells.notOwnTurn && game.turn?.active === me)) more += st.taxAllSpells.n; // notOwnTurn: Defense Grid
+  more += moreElsewhere(game, me, o); // Aven Interrupter
+  n += lessForAll(game); // Helm of Awakening
   // "Spells your opponents cast that target this creature cost {2} more to cast." (Icefall Regent)
   for (const st of allStatics(game)) if (st.taxTargetingSelf && st.controller !== me && targets?.includes(st.source)) more += st.taxTargetingSelf;
   // Monastery Siege: "Spells your opponents cast that target you or a permanent you control cost {2} more to cast."
@@ -1029,6 +1035,7 @@ export function altCostsFor(game, pid, card, o = null) {
   }
   // "You may pay {0} rather than pay the mana cost for Zombie creature spells you cast." (Rooftop Storm): { payZeroFor: handCardFits spec }
   if (o && ['hand', 'command'].includes(o.zone) && !out.some((x) => x.alt === 'free') && staticsOf(game, pid).some((x) => x.payZeroFor && handCardFits(game, o, x.payZeroFor))) out.push({ alt: 'free', cost: '{0}', from: o.zone, ok: true });
+  { const t = ['hand', 'command'].includes(o?.zone) && !/\bLand\b/.test(card.type || '') && !out.some((x) => x.alt === 'free') && byCounters(game, pid, o); if (t) out.push(t); } // As Foretold
   // "Once during each of your turns, you may cast a Zombie creature spell from your graveyard." (Gisa and Geralf, Karador,
   // Lurrus, Danitha, Rivaz): its own cost, once per source each of your turns (sandbox.js marks p.yardOnce)
   if (o?.zone === 'graveyard' && o.owner === pid && game.turn?.active === pid) {
@@ -1158,7 +1165,7 @@ export function castableFor(game, pid) {
     if (!playableFromExile(game, o, pid)) continue;
     if (o.playableBy.plotted) { // a card I plotted on an earlier turn: free, at sorcery speed
       const late = sorceryProblem(game, pid);
-      out[uid] = castFaces(game.card(o.card)).filter((f) => !isLandType(f.type)).map((f) => ({ face: f.face, name: f.name, cost: '{0}', ok: true, now: !late, late, maxX: 0, hasX: false, permanent: isPermanentType(f.type), from: 'exile', free: true, via: 'plot' }));
+      out[uid] = castFaces(game.card(o.card)).filter((f) => !isLandType(f.type)).map((f) => ({ face: f.face, name: f.name, cost: costText(reduced(game, o, parseCost('{0}'), f.face), 0, 0), ok: maxX(game, p, o, f.face, '{0}') >= 0, now: !late, late, maxX: 0, hasX: false, permanent: isPermanentType(f.type), from: 'exile', free: true, via: 'plot' })); // it can still cost more (Aven Interrupter)
       continue;
     }
     if (o.playableBy.free) { // Hideaway: free, during resolution in the rules (so not held to its timing here)
@@ -1211,7 +1218,8 @@ export function castableFor(game, pid) {
   // "You may … cast permanent spells from your graveyard" (Wrenn and Realmbreaker's emblem): at their own cost
   const yardPermanents = (p.emblems || []).some((e) => (e.static || []).some((s) => s.castPermanentsFromYard));
   // Cards in my graveyard with flashback: castable from there for that cost.
-  for (const uid of z.graveyard) {
+  // (someone else's too, while The Great Work lets me)
+  for (const uid of [...z.graveyard, ...game.players.filter((q) => q.id !== pid).flatMap((q) => (game.zones.byPlayer[q.id]?.graveyard || []).filter((u) => yardOpen(game, game.objects.get(u), pid)))]) {
     const o = game.objects.get(uid);
     const card = game.card(o.card);
     if (yardPermanents && castFaces(card).some((f) => isPermanentType(f.type) && !isLandType(f.type))) {
@@ -1222,7 +1230,7 @@ export function castableFor(game, pid) {
       });
       continue;
     }
-    if (yardCastNow(game, o, pid) && o.playableBy.paid) { // "you may cast that card" (Conduit of Worlds; Jace, Telepath Unbound)
+    if ((yardCastNow(game, o, pid) && o.playableBy.paid) || yardOpen(game, o, pid)) { // "you may cast that card" (Conduit of Worlds; Jace, Telepath Unbound)
       const list = castFaces(card).filter((f) => !isLandType(f.type)).map((f) => {
         const mx = maxX(game, p, o, f.face), late = timingProblem(game, pid, card, f);
         return { face: f.face, name: f.name, cost: costText(reduced(game, o, parseCost(f.cost), f.face), 0, 0), ok: mx >= 0, now: !late, late, maxX: Math.max(0, mx), hasX: parseCost(f.cost).x > 0, permanent: isPermanentType(f.type), from: 'graveyard', via: 'permission' };

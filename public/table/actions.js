@@ -422,7 +422,7 @@ export async function activateAbility(ctx, uid, ab) {
   let tapWith = null;
   if (ab.tapWith) {
     const n = ab.tapWith.n;
-    tapWith = await ctx.ui.pickOnTable(`${ab.text}: click ${n} to tap`, ab.tapWith.options.map((u) => ({ value: u, label: targetLabel(ctx.state, u, ctx.me) })), { min: n, max: n });
+    tapWith = await ctx.ui.pickOnTable(`${ab.text}: click ${n} to ${ab.tapWith.untap ? 'untap' : 'tap'}`, ab.tapWith.options.map((u) => ({ value: u, label: targetLabel(ctx.state, u, ctx.me) })), { min: n, max: n });
     if (!tapWith) return;
   }
   // Crew N: tap creatures with total power N or more

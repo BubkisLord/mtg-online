@@ -16,6 +16,7 @@ import { vigorOver, arbiterHolds } from './effects-widen6.js';
 import { crawlHolds, attackersSafe, hazed } from './effects-widen7.js';
 import { hostSafe } from './effects-widen8.js';
 import { blocksOf, stopBlocking } from './util.js';
+import { attackPips } from './effects-widen11.js';
 import { unpreventable, redirectTo, flyersBarred } from './effects-played.js';
 import { putCounters, playerCountersAfter } from './counters.js';
 import { altisaurCap, zombieMills } from './replacements.js';
@@ -574,7 +575,7 @@ function applyDamage(game, p, next, { mode, first }) {
   }
   let extra = '';
   if (first && mode === 'auto') {
-    for (const [uid, n] of c.hurt || []) record(game, { type: 'dealtDamage', uid, n, combat: true });
+    for (const [uid, n] of c.hurt || []) { record(game, { type: 'dealtDamage', uid, n, combat: true }); for (const [pid, k] of Object.entries(next.dmgBy?.[uid] || {})) record(game, { type: 'hurtBy', uid, pid, n: k }); } // hurtBy: by whose sources (Phyrexian Obliterator)
     delete c.hurt;
     for (const [pid, n] of Object.entries(next.lifelink)) { const t = game.playerById(pid); if (t && !t.lost) t.life += lifeGained(game, pid, n); }
     inklings(game, next.inkshield);
@@ -668,8 +669,8 @@ const waitingOn = (game) => (game.combat?.defenders || []).filter((pid) => !game
 // What the attackers chosen so far cost their player (Propaganda, Ghostly Prison): { tax, taxed: ['{2} to attack Bo'], pay: how it
 // would be paid, or null if it can't be }
 export function attackTax(game, p) {
-  const atk = game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => o.controller === p.id && o.attacking && !o.attackPerm);
-  let tax = 0;
+  const all = game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => o.controller === p.id && o.attacking), atk = all.filter((o) => !o.attackPerm);
+  let tax = 0, pips = '';
   const taxed = [];
   for (const pid of new Set(atk.map((o) => o.attacking))) {
     if (!game.playerById(pid)) continue;
@@ -679,8 +680,9 @@ export function attackTax(game, p) {
     tax += each * k;
     taxed.push(`{${each * k}} to attack ${game.playerName(pid)}`);
   }
-  const pay = tax ? solve(parseCost(`{${tax}}`), { pool: poolFor(game, p), sources: sourcesFor(game, manaSources(game, p.id), null), life: p.life, x: 0 }) : null;
-  return { tax, taxed, pay };
+  for (const pid of new Set(all.map((o) => o.attacking))) { const own = game.playerById(pid) ? attackPips(game, pid, all) : ''; if (own) { pips += own; taxed.push(`${own} to attack ${game.playerName(pid)}`); } } // Norn's Annex
+  const pay = tax || pips ? solve(parseCost(`${tax ? `{${tax}}` : ''}${pips}`), { pool: poolFor(game, p), sources: sourcesFor(game, manaSources(game, p.id), null), life: p.life, x: 0 }) : null;
+  return { tax, pips, taxed, pay };
 }
 function attack(game, p, a) {
   const o = battlefieldObj(game, a.uid);
@@ -752,7 +754,7 @@ export function goadProblem(game, pid) {
   const opps = opponentsOf(game, pid).map((x) => x.id);
   // An attack that costs something, or that the player gave up the right to make (Champions of Minas Tirith), isn't required.
   const barred = (t) => !!game.turn?.cantAttackThisCombat?.includes(t);
-  const taxed = (t) => barred(t) || staticsOf(game, t).some((st) => st.attackTax);
+  const taxed = (t) => barred(t) || staticsOf(game, t).some((st) => st.attackTax || st.attackTaxPips);
   // "During target opponent's next turn, creatures that player controls attack Gideon Jura if able"
   const lure = activeLure(game, pid);
   if (lure && !barred(game.objects.get(lure.uid).controller)) for (const uid of game.zones.battlefield) {
@@ -807,9 +809,9 @@ function declareAttackers(game, p) {
     if (t && (scriptOf(game, t)?.static || []).some((s) => s.oneAttacker) && atk.filter((o) => o.attackPerm === pw).length > 1) throw new GameError(`No more than one creature can attack ${game.cardName(t)} each combat`);
   }
   // Propaganda, Ghostly Prison: {N} for each creature attacking that player, paid now or no attack
-  const { tax, taxed, pay } = attackTax(game, p);
+  const { tax, pips, taxed, pay } = attackTax(game, p);
   let paidTax = '';
-  if (tax) {
+  if (tax || pips) {
     if (!pay) throw new GameError(`Attacking costs ${taxed.join(' and ')}: not enough mana. Take some attackers back.`);
     applyPayment(game, p, pay);
     paidTax = ` ${p.name} paid ${taxed.join(' and ')}.`;

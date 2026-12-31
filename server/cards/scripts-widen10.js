@@ -99,7 +99,7 @@ export const WIDEN10_SCRIPTS = {
   ] }),
   'Brave the Sands': full({ static: [{ grant: ['vigilance'], filter: 'creature.you' }, { extraBlocks: 1, filter: 'creature.you' }] }),
   'Extravagant Replication': full({ triggers: [{ on: 'yourUpkeep', target: 'permanent.you.nonLand.other', text: 'At the beginning of your upkeep, create a token that’s a copy of another target nonland permanent you control.', do: [{ copyToken: 1, to: 'target' }] }] }),
-  'Song of the Dryads': full({ aura: 'permanent', static: [{ loseAbilities: true, filter: 'permanent.enchanted' }, { setType: 'Land', keepSuper: true, filter: 'permanent.enchanted' }, { setSubtype: 'Forest', filter: 'permanent.enchanted' }, { setColors: [], filter: 'permanent.enchanted' }, { grantMana: 'G', filter: 'permanent.enchanted' }] }),
+  'Song of the Dryads': full({ aura: 'permanent', static: [{ loseAbilities: true, filter: 'permanent.enchanted' }, { setType: 'Land', keepSupertypes: true, filter: 'permanent.enchanted' }, { setSubtype: 'Forest', filter: 'permanent.enchanted' }, { setColors: [], filter: 'permanent.enchanted' }, { grantMana: 'G', filter: 'permanent.enchanted' }] }),
   'Mana Reflection': full({ static: [{ doubleMana: true }] }),
 
   // ---- instants and sorceries ----

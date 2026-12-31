@@ -4,6 +4,7 @@ import { h, esc, cardOf, cardName, playerColour, STEPS, STEP_LABEL, plural, whoA
 import { fillObjNode } from './cards.js';
 import { pickPayment, pickPitch, noHands, targetLabel } from './actions.js';
 
+const taxText = (t) => [t.n && `${t.n} mana`, t.pips].filter(Boolean).join(' and '); // what attacking costs: "2 mana", "{W/P}{W/P}" (Norn's Annex)
 const HOLD = 350; // ms the big button takes no press after a window ran out by itself
 export function installPanels(tp, { ctx, el, ensureNode, root }) {
   function renderStack(live) {
@@ -249,7 +250,7 @@ export function installPanels(tp, { ctx, el, ensureNode, root }) {
     if (mine && step === 'attackers' && c && !c.declared) {
       const n = myCount((o) => o.attacking);
       const tax = st.mana?.attackCost; // Ghostly Prison and its kin
-      return n ? { main: `Attack with ${n}`, sub: tax ? (tax.ok ? `costs ${tax.n} mana` : `can’t pay ${tax.n} mana`) : attackSplit() || 'confirm attackers', mode: 'attack' } : { main: 'No attacks', sub: 'skip combat', mode: 'attack' };
+      return n ? { main: `Attack with ${n}`, sub: tax ? (tax.ok ? `costs ${taxText(tax)}` : `can’t pay ${taxText(tax)}`) : attackSplit() || 'confirm attackers', mode: 'attack' } : { main: 'No attacks', sub: 'skip combat', mode: 'attack' };
     }
     if (step === 'blockers' && c?.declared && c.defenders?.includes(ctx.me) && !c.blocksDone?.includes(ctx.me)) {
       const n = myCount((o) => o.blocking);

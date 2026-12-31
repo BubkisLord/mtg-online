@@ -213,8 +213,8 @@ function priorityView(game, me) {
 
 function attackCostOf(game, me) {
   if (game.turn?.active !== me || game.turn.step !== 'attackers' || !game.combat || game.combat.declared) return {};
-  const { tax, pay } = attackTax(game, game.playerById(me));
-  return tax ? { attackCost: { n: tax, ok: !!pay } } : {};
+  const { tax, pips, pay } = attackTax(game, game.playerById(me));
+  return tax || pips ? { attackCost: { n: tax, ...(pips && { pips }), ok: !!pay } } : {}; // pips: "{W/P}" (Norn's Annex)
 }
 export function stateFor(game, pid, opts = {}) { return withStaticsMemo(game, () => withCharacteristicsMemo(game, () => readState(game, pid, opts))); }
 function readState(game, pid, { spectator = false } = {}) {
