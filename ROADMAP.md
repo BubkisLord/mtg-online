@@ -37,5 +37,10 @@ Friends, public tables, Find a game and moderation are built. What's left is you
 
 ## Later
 
-- **Leaving Find a game early (S):** a short wait before the next search for someone who keeps leaving.
 - **More of the most-played Commander cards (M):** every one of the 2,000 most-played now runs by itself (31 Dec 2026). Next, the cards ranked after those.
+
+## Postponed
+
+Not to be started until asked for.
+
+- **Leaving Find a game early (S):** a short wait before the next search for someone who keeps leaving.
