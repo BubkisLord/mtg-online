@@ -15,6 +15,7 @@ import { palmFor, palmed } from './effects-widen5.js';
 import { vigorOver, arbiterHolds } from './effects-widen6.js';
 import { crawlHolds, attackersSafe, hazed } from './effects-widen7.js';
 import { hostSafe } from './effects-widen8.js';
+import { outOfReach } from './effects-widen9.js';
 import { blocksOf, stopBlocking } from './util.js';
 import { attackPips } from './effects-widen11.js';
 import { unpreventable, redirectTo, flyersBarred } from './effects-played.js';
@@ -58,7 +59,7 @@ export function attackablePermanents(game, pid) {
   for (const uid of game.zones.battlefield) {
     const o = game.objects.get(uid);
     const d = defenderOf(game, o);
-    if (d && d !== pid) out.push({ uid, defender: d });
+    if (d && d !== pid && !outOfReach(game, o)) out.push({ uid, defender: d });
   }
   return out;
 }
@@ -694,6 +695,7 @@ function attack(game, p, a) {
     const d = defenderOf(game, perm);
     if (!d) throw new GameError(`${game.cardName(perm)} can't be attacked: it isn't a planeswalker or a battle with a protector`);
     if (d === o.controller) throw new GameError(isBattle(game, perm) && !isPlaneswalker(game, perm) ? `You protect ${game.cardName(perm)}, so your creatures can't attack it` : `A creature can't attack its controller's planeswalker`);
+    if (!force && outOfReach(game, perm)) throw new GameError(`${game.cardName(perm)} can't be attacked while it's attached to a creature`);
     if (a.target != null && a.target !== d) throw new GameError(`${game.cardName(perm)} belongs to ${game.playerName(d)}'s side`);
     a = { ...a, target: d };
   }

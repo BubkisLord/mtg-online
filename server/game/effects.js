@@ -45,6 +45,7 @@ import { widen5Effects, palmed } from './effects-widen5.js';
 import { widen6Effects, vigorOver } from './effects-widen6.js';
 import { widen7Effects, attackersSafe, hazed } from './effects-widen7.js';
 import { widen8Effects, hostSafe, noteRed } from './effects-widen8.js';
+import { widen9Effects } from './effects-widen9.js';
 import { widen10Effects } from './effects-widen10.js';
 import { widen11Effects, barricaded, graced } from './effects-widen11.js';
 import { playedEffects, unpreventable, redirectTo } from './effects-played.js';
@@ -467,6 +468,7 @@ Object.assign(EFFECTS, widen5Effects());
 Object.assign(EFFECTS, widen6Effects());
 Object.assign(EFFECTS, widen7Effects());
 Object.assign(EFFECTS, widen8Effects());
+Object.assign(EFFECTS, widen9Effects());
 Object.assign(EFFECTS, widen10Effects());
 Object.assign(EFFECTS, widen11Effects());
 Object.assign(EFFECTS, playedEffects()); // cards from decks that have been played (effects-played.js)

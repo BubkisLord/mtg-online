@@ -28,6 +28,7 @@ import { widen4Chosen } from './effects-widen4.js';
 import { anyColorPips, sacOk, equipAnyTime } from './effects-widen6.js';
 import { again7, stateTriggers, anyColorHere } from './effects-widen7.js';
 import { widen8Triggers } from './effects-widen8.js';
+import { twinCopies, widen9Triggers } from './effects-widen9.js';
 import { widen10Triggers, fitsSlots, slotFill, withinSum } from './effects-widen10.js';
 import { widen11Triggers, unlockDoor } from './effects-widen11.js';
 import { nornStops, nornAgain, spendAmong, countersAmong, blackByLife } from './effects-widen5.js';
@@ -666,6 +667,7 @@ function collectNow(game, ev, memo) {
   preconTriggers(game, ev, { each, out }); // effects-precon.js
   precon2Triggers(game, ev, { each, out, add, field, triggersOf }); // effects-precon2.js
   widen8Triggers(game, ev, { each });
+  widen9Triggers(game, ev, { each, add, field, triggersOf });
   widen10Triggers(game, ev, { each, add, field, triggersOf });
   widen11Triggers(game, ev, { each });
   moreTriggers(game, ev, { each, watchers, add, own, triggersOf }); // lane B's events (triggers-more.js)
@@ -1084,6 +1086,7 @@ export function choose(game, p, a, { resolveTop, cascade, cast }) {
 export function settle(game) {
   if (game.phase !== 'playing') { game.trig = []; return; }
   for (let i = 0; i < MAX_SETTLE; i++) {
+    twinCopies(game); // Twinning Staff
     track(game);
     const changed = sba(game);
     if (game.choices?.length) return;
@@ -1417,7 +1420,7 @@ export function activate(game, p, a) {
   const yardX = ab.def.exileGraveCost?.n === 'X' ? Math.max(0, Math.floor(Number(a.x) || 0)) : 0;
   if (yardX && yardX > graveCostCards(game, p.id, ab.def, o).length) throw new GameError(`There aren't ${yardX} cards in your graveyard to exile`);
   const cost = abilityManaCost(game, o, ab.def, targets);
-  const sources = sourcesFor(game, pickSources(game, p.id, a.pay ?? null), ab.def.foretell ? { foretell: true } : null).filter((s) => !(c.tap && s.uid === o.uid) && !xFodder.includes(s.uid));
+  const sources = sourcesFor(game, pickSources(game, p.id, a.pay ?? null), ab.def.foretell ? { foretell: true } : { ability: o }).filter((s) => !(c.tap && s.uid === o.uid) && !xFodder.includes(s.uid));
   // {X}: the value chosen (a.x)
   // xIsTargetMv: "target creature card with mana value X" (Lazotep Quarry): the target sets X
   // xIsTargets: "Return X target cards" (Shigeki): X is how many were named
@@ -1549,7 +1552,7 @@ export function abilitiesFor(game, pid) {
       const src = { uid: null, sourceUid: o.uid, controller: pid };
       const targets = ab.def.target ? legalTargets(game, src, ab.def, pid) : null;
       const cost = abilityManaCost(game, o, ab.def, null);
-      const paySources = sourcesFor(game, manaSources(game, pid), ab.def.foretell ? { foretell: true } : null).filter((s) => s.uid !== o.uid || !parseAbilityCost(ab.def.cost).tap);
+      const paySources = sourcesFor(game, manaSources(game, pid), ab.def.foretell ? { foretell: true } : { ability: o }).filter((s) => s.uid !== o.uid || !parseAbilityCost(ab.def.cost).tap);
       const xFodder = ab.def.sacrificeXCost ? xFodderOf(game, pid, o, ab.def) : null; // "Sacrifice X Treasures"
       const without = (x) => (xFodder ? paySources.filter((s) => !xFodder.slice(0, x).includes(s.uid)) : paySources);
       const benders = ab.def.waterbend ? waterbenders(game, pid, parseAbilityCost(ab.def.cost).tap ? o.uid : null) : null;

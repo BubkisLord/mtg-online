@@ -12,7 +12,7 @@ import { afterBlocks, nextStep, endTurn, playerLeaves, isAway, AWAY_MS, untapPer
 import { maybeBeginPlay } from './mulligan.js';
 import { COMBAT } from './combat.js';
 import { yardCastNow, spliceCards, payLife, kickerFor, playableFromExile, creatureCardsIn, spendCounter, castFaces, isLandType, landFaceOf, isPermanentType, paymentFor, applyPayment, costText, manaSources, timingProblem, sorceryProblem, landProblem, landPlayFrom, altCostsFor, painOf, kickerOf, kickedCost, helpAvailable, helpFrom, reboundNow, freeFromExile, castFromTopBy, castsOf, countCommanderCast, pitchCards, manaAbilitiesOf, spendOk, spellOf } from './mana.js';
-import { record, ask, noteCrime } from './triggers.js';
+import { record, ask, noteCrime, checkIf } from './triggers.js';
 import { noteBend } from './effects-bend.js';
 import { revealable } from './effects-precon.js';
 import { matches, handCardFits, handCardWords, manaValueOf } from './targets-filter.js';
@@ -106,6 +106,7 @@ export function modeCount(game, script, pid, kicked = false) {
   // "Choose one. If this spell was kicked, choose any number instead." (Inscription of Abundance)
   if (script.kickedChooseAny && kicked) return [1, script.modes.length];
   if (script.commanderBoth && game.zones.battlefield.some((u) => { const x = game.objects.get(u); return x.isCommander && x.controller === pid; })) most = 2;
+  if (script.moreModes && checkIf(game, script.moreModes.if, { controller: pid })) most = script.moreModes.choose; // "If you control a Wizard as you cast this spell, you may choose two instead." (Flame of Anor)
   return [script.chooseMin ?? (script.commanderBoth ? 1 : most), most];
 }
 function onBattlefield(game, p, uid) {
@@ -361,6 +362,7 @@ export const SANDBOX = {
     // "As an additional cost to cast this spell, pay X life." (Toxic Deluge)
     if (script?.additional?.xLife && x > p.life) throw new GameError(`You can't pay ${x} life for ${name}`);
     // "As an additional cost to cast this spell, exile X cards from your graveyard." (Skeletal Scrying): the oldest first
+    if (script?.xPlayers && x > game.players.filter((q) => !q.lost).length) throw new GameError(`${name}: X can't be greater than the number of players in the game`); // Open the Way
     const yardX = script?.additional?.xYard && x ? (game.zones.byPlayer[p.id].graveyard || []).slice(0, x) : [];
     if (script?.additional?.xYard && x > (game.zones.byPlayer[p.id].graveyard || []).length) throw new GameError(`${name}: there aren't ${x} cards in your graveyard to exile`);
     if (script?.additional?.sacrificeMay && a.sacrifice != null) { // "you may sacrifice an artifact" (Voltage Surge): only when one was named
@@ -415,7 +417,7 @@ export const SANDBOX = {
     const delve = [...new Set(Array.isArray(a.delve) ? a.delve : [])];
     if (convoke.some((u) => !av.creatures.includes(u))) throw new GameError(av.waterbend ? `Waterbend ${name} with untapped artifacts and creatures you control` : av.improvise ? `Improvise ${name} with untapped artifacts you control${av.convoke ? ' (or convoke with creatures)' : ''}` : `Convoke ${name} with untapped creatures you control`);
     if (delve.some((u) => !av.graveyard.includes(u))) throw new GameError(av.handHelp ? `${name}: exile ${av.handHelp.label} from your hand` : `Delve ${name} with other cards from your graveyard`);
-    let help = convoke.length || delve.length ? { ...helpFrom(game, convoke, delve, card), tapped: convoke } : null;
+    let help = convoke.length || delve.length ? { ...helpFrom(game, convoke, delve, card, av.convokeGiven), tapped: convoke } : null;
     // "As an additional cost to cast this spell, you may exile any number of creature cards from your graveyard. This spell costs {2} less to
     // cast for each card exiled this way." (Gorex): { additional: { exileCreaturesLess: 2 } }, the cards named in a.exileCards
     // Into the Pit: "You may cast spells from the top of your library by sacrificing a nonland permanent in addition to paying their other
@@ -648,7 +650,7 @@ export const SANDBOX = {
         const cp = newObject(game, { card: obj.card, owner: obj.owner, controller: obj.controller, zone: 'stack', token: { spellCopy: true, name, text: card?.text || '' } });
         Object.assign(cp, { face: obj.face, targets: obj.targets ? [...obj.targets] : undefined, modes: obj.modes, modeTargets: obj.modeTargets?.map((ts) => ts && [...ts]), x: obj.x, kicked: obj.kicked, ...(obj.spliced && { spliced: obj.spliced }) });
         game.zones.stack.push(cp.uid);
-        record(game, { type: 'copySpell', pid: p.id, uid: cp.uid }); // magecraft
+        record(game, { type: 'copySpell', pid: p.id, uid: cp.uid, of: obj.uid }); // magecraft
       }
       if (before) game.emit('storm', { uid: obj.uid, text: `Storm: ${before} ${before === 1 ? 'copy' : 'copies'} of ${name}${targets?.length ? ', with the same targets' : ''}.` }, { by: null, manual: false });
     }
@@ -673,7 +675,7 @@ export const SANDBOX = {
       { const lich = game.objects.get(game.turn?.lich?.[o.uid]); if (lich?.zone === 'battlefield') lich.temp = { ...lich.temp, borrowCards: [...(lich.temp?.borrowCards || []), o.card] }; } // Havengul Lich: that card's activated abilities until end of turn
       if (spentFrom?.some((u) => { const s = game.objects.get(u), only = s && manaAbilitiesOf(game, s).find((m) => m.only?.safe)?.only; return only && spendOk(only, spellOf(game, obj, face), s.chosenType); })) obj.cantCounter = true; // Cavern of Souls
       if (from !== 'hand' && game.turn) (game.turn.elsewhere ||= {})[p.id] = true;
-      if (game.turn) ((game.turn.castLog ||= {})[p.id] ||= []).push({ uid: obj.uid, type: f?.type || '' }); // "your first … spell each turn" (Lady Loki)
+      if (game.turn) ((game.turn.castLog ||= {})[p.id] ||= []).push({ uid: obj.uid, type: f?.type || '', mv: manaValueOf(game, obj) + (x || 0) * (String(f?.cost || '').match(/\{X\}/g) || []).length }); // "your first … spell each turn" (Lady Loki); mv: Call Forth the Tempest
       record(game, { type: 'cast', uid: obj.uid, pid: p.id, from, noncreature: obj.bestowed || !/\bCreature\b/.test(f?.type || ''), paidBy: spentFrom, commanderType: sharesCommanderType(game, p.id, f?.type) });
       for (const t of targets || []) if (game.objects.get(t)?.zone === 'battlefield') record(game, { type: 'targeted', uid: t, by: p.id, spell: obj.uid });
       noteCrime(game, p.id, [...(targets || []), ...(obj.modeTargets || []).flat().filter(Boolean)]); // committing a crime

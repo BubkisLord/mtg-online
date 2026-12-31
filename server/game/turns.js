@@ -360,7 +360,8 @@ export const MAX_HAND = 7;
 // "Your maximum hand size is eight" (Doctor Octopus): { maxHandSize: 8 }, the largest
 export const handLimit = (game, pid) => {
   const mine = allStatics(game).filter((st) => st.controller === pid);
-  return mine.some((st) => st.noMaxHandSize) ? Infinity : Math.max(MAX_HAND, ...mine.map((st) => st.maxHandSize || 0));
+  const less = allStatics(game).reduce((n, st) => n + (st.foesHandLess && st.controller !== pid ? st.foesHandLess : 0), 0); // "Each opponent's maximum hand size is reduced by seven." (Jin-Gitaxias, Core Augur)
+  return mine.some((st) => st.noMaxHandSize) ? Infinity : Math.max(0, Math.max(MAX_HAND, ...mine.map((st) => st.maxHandSize || 0)) - less);
 };
 export const toDiscard = (game) => (game.turn?.step === 'cleanup' ? Math.max(0, zoneList(game, 'hand', game.turn.active).length - handLimit(game, game.turn.active)) : 0);
 

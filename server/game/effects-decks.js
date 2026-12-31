@@ -1,7 +1,7 @@
 // Effects for the cards that finish the library Commander decks and raise the precons (scripts-decks.js).
 import { EFFECTS, dealDamage, who, objOf } from './effects.js';
 import { moveObject, zoneList, shuffleLibrary, drawCards, newObject, setController, becomeCopy } from './zones.js';
-import { putAbility } from './triggers.js';
+import { putAbility, record } from './triggers.js';
 import { scriptByName } from '../cards/registry.js';
 import { matches, countOf, withAmounts, manaValueOf } from './targets-filter.js';
 import { rand, shuffle, blocksOf } from './util.js';
@@ -651,6 +651,7 @@ export const DECK_EFFECTS = {
     const o = game.objects.get(ctx.source);
     if (!o || o.zone !== 'battlefield') return null;
     o.level = Math.max(o.level || 1, Number(n) || 2);
+    record(game, { type: 'becameLevel', uid: o.uid, n: o.level, controller: o.controller }); // "When this Class becomes level 3" (Druid Class)
     return `${game.cardName(o)} is now level ${o.level}`;
   },
   // Unnatural Growth: "double the power and toughness of each creature you control until end of turn"
