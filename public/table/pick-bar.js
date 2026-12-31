@@ -30,15 +30,15 @@ export function confirmLabel(n, { min = 0, max = Infinity, okLabel = 'Done' } = 
 
 const shared = (a, b) => Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
 
-// The first of `spots` ({ left, top }) where a w×h bar hides no card, else the one hiding least: `boxes` are what
-// there is to choose from, and count for far more than `others`, the rest of the cards.
+// The best of `spots` ({ left, top, far }) for a w×h bar: the one hiding least, the first of equals. `boxes` are what
+// there is to choose from, and count for far more than `others`, the rest of the cards; `far` is how much of the
+// bar's own size it may hide of those before this spot, away from the middle of the table, is worth taking.
 export function clearSpot(spots, { w, h }, boxes, others = []) {
   let best = null, least = Infinity;
   for (const s of spots) {
     const r = { left: s.left, top: s.top, right: s.left + w, bottom: s.top + h };
     const over = (list) => list.reduce((sum, b) => sum + shared(r, b), 0);
-    const cost = over(boxes) * 1000 + over(others);
-    if (cost < 1) return s;
+    const cost = over(boxes) * 1000 + over(others) + (s.far || 0) * w * h;
     if (cost < least) { least = cost; best = s; }
   }
   return best;
@@ -64,9 +64,9 @@ export function placeBar(bar, root, options, cards = [], { keep = false } = {}) 
   const mid = parseFloat(css.getPropertyValue('--mid')) || at.height / 2, myb = parseFloat(css.getPropertyValue('--myb')) || 0;
   const l = lw + gap / 2, r = at.width - rw - gap / 2 - w, c = (l + r) / 2;
   const spots = [];
-  for (const y of [mid - h / 2, mid - h * .3, mid + gap / 2, mid - h * .7, mid - h - gap / 2, at.height - myb - h - gap, at.height - h - gap, gap]) {
+  for (const [y, far] of [[mid - h / 2, 0], [mid - h * .3, 0], [mid + gap / 2, 0], [mid - h * .7, 0], [mid - h - gap / 2, 0], [at.height - myb - h - gap, .3], [at.height - h - gap, .4], [gap, .6]]) {
     const top = Math.min(Math.max(gap, y), at.height - h - gap);
-    for (const left of [c, (l + c) / 2, (c + r) / 2, l, r]) spots.push({ left, top });
+    for (const [left, side] of [[c, 0], [(l + c) / 2, .1], [(c + r) / 2, .1], [l, .2], [r, .2]]) spots.push({ left, top, far: far + side });
   }
   const spot = clearSpot(spots, { w, h }, boxes, others);
   bar.style.left = `${Math.round(spot.left)}px`;

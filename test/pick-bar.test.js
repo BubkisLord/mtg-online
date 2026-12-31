@@ -39,4 +39,8 @@ test('the bar takes the first spot that hides nothing to choose, or the one hidi
   assert.equal(clearSpot(spots, size, [box(0, 0, 50, 20), box(0, 110, 50, 130), box(0, 200, 50, 215)]), spots[1]);
   // what there is to choose from counts for more than any other card
   assert.equal(clearSpot(spots, size, [box(0, 0, 5, 5)], [box(0, 100, 50, 120), box(0, 200, 50, 210)]), spots[2]);
+  // a spot away from the middle isn't worth it for a sliver of another card, but is for one to choose
+  const away = [{ left: 0, top: 0, far: 0 }, { left: 0, top: 100, far: .3 }];
+  assert.equal(clearSpot(away, size, [], [box(0, 0, 50, 4)]), away[0]);
+  assert.equal(clearSpot(away, size, [box(0, 0, 50, 4)]), away[1]);
 });

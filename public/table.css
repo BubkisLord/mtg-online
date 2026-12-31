@@ -552,7 +552,10 @@
 .tb-pickwho { font: 600 max(11px, calc(var(--ut) * 12)) / 1.2 var(--tb-disp); letter-spacing: .05em; color: var(--tb-brass); }
 .tb-pickprompt { font: 600 max(13px, calc(var(--ut) * 16)) / 1.25 var(--tb-sans); color: #f6eedd; text-wrap: balance; }
 .tb-pickhint { font: 500 max(11px, calc(var(--ut) * 13)) / 1.3 var(--tb-sans); color: #b3a690; text-wrap: balance; }
-.tb-picktext .ms { width: 1.15em; height: 1.15em; vertical-align: -.2em; }
+.tb-picktext img.ms { width: 1.1em; height: 1.1em; vertical-align: -.18em; }
+.tb-picktext .ms-fallback { display: inline-grid; place-items: center; width: 1.5em; height: 1.5em; margin: 0 .06em; border-radius: 50%; background: #cbc2b0; color: #222; font: 700 .75em / 1 var(--tb-sans); vertical-align: .05em; box-shadow: none; }
+/* the bar takes the turn chip's place, so that doesn't stick out from behind it */
+.tb-picking .tb-turnchip, .tb-picking.tb-tall::after { opacity: 0; }
 .tb-pickacts { display: flex; flex: none; align-items: center; justify-content: flex-end; gap: max(4px, calc(var(--u) * 6)); }
 .tb-pickacts .tb-btn { min-height: max(34px, calc(var(--u) * 42)); padding: 0 max(12px, calc(var(--u) * 18)); font: 600 max(12px, calc(var(--ut) * 14)) / 1 var(--tb-sans) !important; letter-spacing: 0; box-shadow: none; white-space: nowrap; }
 .tb-pickacts .tb-pickquiet { padding: 0 max(9px, calc(var(--u) * 12)); background: none; border-color: transparent; color: #b3a690 !important; }
