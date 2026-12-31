@@ -251,6 +251,8 @@ export function updateSet(id, change, { dataDir } = {}) {
   const keywords = change?.keywords?.map?.((k) => ({ ...pick(set.keywords.find((x) => x.name.toLowerCase() === line(k.name, 30).toLowerCase()), ['rules']), ...pick(k, ['name', 'param', 'glossary']) }));
   return write({ ...set, ...pick(change, ['name', 'accent']), ...(keywords && { keywords }) }, dataDir);
 }
+// Its cards still work in the decks that hold them, but nobody finds or edits it (`deleted` can't be a username).
+export function disownSet(id, { dataDir } = {}) { const set = mustRead(id, dataDir); return write({ ...set, owner: 'deleted' }, dataDir); }
 export function deleteSet(id, { dataDir } = {}) {
   if (!SET_ID.test(id || '') || !fs.existsSync(path.join(setsDir(dataDir), id, 'set.json'))) throw new SetError('No such set');
   fs.rmSync(path.join(setsDir(dataDir), id), { recursive: true });
