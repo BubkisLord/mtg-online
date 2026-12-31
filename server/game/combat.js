@@ -20,7 +20,7 @@ import { blocksOf, stopBlocking } from './util.js';
 import { attackPips } from './effects-widen11.js';
 import { followPlan, noteExcess } from './effects-loaded.js';
 import { late } from './loaded-kit.js';
-import { unpreventable, redirectTo, flyersBarred } from './effects-played.js';
+import { unpreventable, redirectTo, pariahOf, flyersBarred } from './effects-played.js';
 import { putCounters, playerCountersAfter } from './counters.js';
 import { altisaurCap, zombieMills } from './replacements.js';
 import { noteDamage, forgetHurt, noteAttack } from './tally.js';
@@ -108,7 +108,7 @@ export function cantAttack(game, o, defender) {
   const cp = o.cantAttackPlayers?.turn === game.turn?.number ? o.cantAttackPlayers.pids : null;
   if (cp?.length && (defender != null ? cp.includes(defender) : !game.players.some((p) => !p.lost && p.id !== o.controller && !cp.includes(p.id)))) return "it can't attack that player this combat";
   const skies = flyersBarred(game, o); // Sandwurm Convergence
-  if (skies.length && (defender != null ? skies.includes(defender) : !game.players.some((p) => !p.lost && p.id !== o.controller && !skies.includes(p.id)))) return `it can't attack ${defender != null ? game.playerName(defender) : 'anyone'}`;
+  if (skies.length && (defender != null ? skies.includes(defender) : !game.players.some((p) => !p.lost && p.id !== o.controller && !skies.includes(p.id)))) return `${hasKeyword(game, o, 'flying') && allStatics(game).some((s) => s.flyersCantAttackYou) ? 'it has flying, so ' : ''}it can't attack ${defender != null ? game.playerName(defender) : 'anyone'}`;
   // Alexios: "can't attack its owner"
   if (scriptOf(game, o)?.cantAttackOwner && o.owner !== o.controller && (defender != null ? defender === o.owner : !game.players.some((p) => !p.lost && p.id !== o.controller && p.id !== o.owner))) return "it can't attack its owner";
   const vows = vowedTo(o); // Promise of Loyalty
@@ -408,7 +408,7 @@ export function autoDamage(game) {
     dealt(src, n);
   };
   const toPlayer = (src, pid, n) => {
-    { const r = redirectTo(game, pid); if (r) return toCreature(src, r, n); }
+    { const r = redirectTo(game, pid) || pariahOf(game, pid); if (r) return toCreature(src, r, n); }
     n = twice(src, n, pid);
     // "Until your next turn, if that creature would deal combat damage to one of your opponents, it deals triple that damage to that player instead." (Jeska, Thrice Reborn)
     if (n > 0) n *= 3 ** (src.untilTurn || []).filter((e) => e.tripleToOpponents && e.pid !== pid).length;

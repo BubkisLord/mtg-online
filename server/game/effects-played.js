@@ -33,6 +33,8 @@ export const unpreventable = (game) => allStatics(game).some((s) => s.damageUnpr
 // "Until end of turn, all damage that would be dealt to you and creatures you control is dealt to the chosen creature instead (if
 // it's still on the battlefield)." (Heroic Sacrifice): the creature that takes this player's damage, or null
 export const redirectTo = (game, pid) => (pid && game.turn?.redirect?.[pid] ? at(game, game.turn.redirect[pid]) : null);
+// "All damage that would be dealt to you is dealt to enchanted creature instead." (Pariah)
+export const pariahOf = (game, pid) => { const s = pid && allStatics(game).find((x) => x.damageToHost && x.controller === pid); return s ? at(game, game.objects.get(s.source)?.attachedTo) : null; };
 // "Creatures with flying can't attack you or planeswalkers you control." (Sandwurm Convergence): the players it can't attack
 export function flyersBarred(game, o) {
   const by = allStatics(game).filter((s) => s.flyersCantAttackYou && s.controller !== o.controller);

@@ -270,6 +270,8 @@ export function parseManaAbilities(text) {
     line = line.replace(/^\{T\}: For each colou?r among permanents you control, add one mana of that colou?r\.$/, '{T}: Add one mana of each color among permanents you control.'); // Faeburrow Elder
     line = line.replace(/^(?:[A-Z][a-z]+ — )?\{T\}: Choose a colou?r\. Add an amount of mana of that colou?r equal to the number of opponents you attacked this turn\.$/, '{T}: Add BATTLEFRONT.');
     line = line.replace(/^(?:Metalcraft|Vivid|Ferocious|Fathomless descent) — (?=\{T\}:)/, '').replace(/^\{T\}: For each colou?r among permanents you control, add one mana of that colou?r\.$/, '{T}: Add one mana of each color among permanents you control.'); // Mox Opal, Bloom Tender
+    const fast = /^Max speed — \{T\}: Add/.test(line); // Howlsquad Heavy
+    if (fast) line = line.slice('Max speed — '.length);
     const millCost = /^\{T\}, Mill a card:/.test(line);
     if (millCost) line = line.replace(', Mill a card:', ':');
     const m = /^\{T\}(?:, Pay (\d+) life)?: Add ([^.]+)\.\s*(.*)$/.exec(line);
@@ -319,13 +321,15 @@ export function parseManaAbilities(text) {
     else if (/^one mana of any colou?r in your commanders?'s? colou?r identity$/i.test(what)) choices = 'identity';
     else if (/^one mana of any colou?r that a land an opponent controls could produce$/i.test(what)) choices = 'opponentLands';
     else if (/^one mana of any type that a land you control could produce$/i.test(what)) choices = 'yourLands'; // Reflecting Pool
+    else if ((m2 = /^one mana of any (type|colou?r) that a Gate you control could produce$/i.exec(what))) choices = m2[1] === 'type' ? 'yourGatesAny' : 'yourGates'; // Plaza of Harmony, Gond Gate
+    else if ((m2 = /^X mana of any one colou?r, where X is the number of ([A-Z][a-z]+) you control$/.exec(what))) choices = { perType: m2[1].replace(/ies$/, 'y').replace(/s$/, ''), anyOne: true }; // Harabaz Druid
     else if (/^one mana of any colou?r among legendary creatures and planeswalkers you control$/i.test(what)) choices = 'legendColors'; // Mox Amber
     else if (/^one mana of any colou?r among legendary permanents you control$/i.test(what)) choices = 'legendPermColors'; // Plaza of Heroes
     else if (/^one mana of any colou?r among legendary creature cards in your graveyard$/i.test(what)) choices = 'legendYardColors'; // The Grey Havens
     // "Add {C} for each charge counter on this artifact" (Everflowing Chalice), "{G} for each +1/+1
     // counter on this creature" (Gyre Sage): worked out on the battlefield
     else if (syms.length === 1 && (m2 = /^\{[WUBRGC]\} for each (\S+) counter on (?:~|this \w+)$/i.exec(what))) choices = { perCounter: m2[1], sym: syms[0] };
-    if (choices) out.push({ choices, extra: m[2].trim().replace(/^Activate only as an instant\.$|^When you do, mill two cards\.$/, ''), ...(lifeCost && { lifeCost }), ...(millCost && { millCost: 1 }) });
+    if (choices) out.push({ choices, extra: m[2].trim().replace(/^Activate only as an instant\.$|^When you do, mill two cards\.$/, ''), ...(lifeCost && { lifeCost }), ...(millCost && { millCost: 1 }), ...(fast && { fast }) });
   }
   // "{T}, Pay {E}: Add one mana of any color." (Aether Hub): energy is a counter you have
   if (/^\{T\}, Pay \{E\}: Add one mana of any colou?r\.$/m.test(String(text || '').replace(/ ?\([^)]*\)/g, ''))) out.push({ choices: WUBRG.map((c) => [c]), extra: '', counter: 'energy' });
@@ -451,13 +455,13 @@ export function manaAbilitiesOf(game, o) {
     if (choices === 'legendColors') { const cs = new Set(game.zones.battlefield.map((u) => game.objects.get(u)).filter((x) => x.controller === o.controller).map((x) => characteristics(game, x)).filter((c) => /\bPlaneswalker\b/.test(c.type) || (c.creature && /\bLegendary\b/.test(c.type))).flatMap((c) => c.colors || [])); choices = WUBRG.filter((c) => cs.has(c)).map((c) => [c]); }
     if (choices === 'legendYardColors') { const cs = new Set((game.zones.byPlayer[o.controller]?.graveyard || []).map((u) => game.card(game.objects.get(u)?.card)).filter((c) => /\bLegendary\b.*\bCreature\b/.test(c?.type || '')).flatMap((c) => c.colors || c.faces?.[0]?.colors || [])); choices = WUBRG.filter((c) => cs.has(c)).map((c) => [c]); }
     if (choices === 'legendPermColors') { const cs = new Set(game.zones.battlefield.map((u) => game.objects.get(u)).filter((x) => x.controller === o.controller).map((x) => characteristics(game, x)).filter((c) => /\bLegendary\b/.test(c.type)).flatMap((c) => c.colors || [])); choices = WUBRG.filter((c) => cs.has(c)).map((c) => [c]); }
-    if (choices === 'opponentLands' || choices === 'yourLands') {
-      const mine = choices === 'yourLands', ids = new Set(); // yours: any type, so {C} too
+    if (['opponentLands', 'yourLands', 'yourGates', 'yourGatesAny'].includes(choices)) {
+      const gates = /Gates/.test(choices), mine = choices !== 'opponentLands', noC = choices === 'yourGates', ids = new Set(); // yours: any type, so {C} too
       for (const u of game.zones.battlefield) {
         const x = game.objects.get(u);
-        if ((x.controller === o.controller) !== mine || !/\bLand\b/.test(typeLineOf(game, x))) continue;
+        if ((x.controller === o.controller) !== mine || !/\bLand\b/.test(typeLineOf(game, x)) || (gates && !/\bGate\b/.test(typeLineOf(game, x)))) continue;
         const card = game.card(x.card);
-        for (const ab of parseManaAbilities((x.face && card?.faces?.[x.face]?.text) || card?.text || card?.faces?.[0]?.text || '')) if (Array.isArray(ab.choices)) for (const ch of ab.choices) for (const c of ch) if (c !== 'C' || mine) ids.add(c);
+        for (const ab of parseManaAbilities((x.face && card?.faces?.[x.face]?.text) || card?.text || card?.faces?.[0]?.text || '')) if (Array.isArray(ab.choices)) for (const ch of ab.choices) for (const c of ch) if (c !== 'C' || (mine && !noC)) ids.add(c);
         for (const [t, c] of Object.entries(BASIC)) if (new RegExp(`\\b${t}\\b`).test(typeLineOf(game, x))) ids.add(c);
       }
       choices = [...WUBRG, 'C'].filter((c) => ids.has(c)).map((c) => [c]);
@@ -484,6 +488,7 @@ export function manaAbilitiesOf(game, o) {
     // "Activate only if you control five or more lands." (Temple of the False God)
     // "Activate only if you control an artifact." (Spire of Industry)
     // "… a creature with power 4 or greater" (Fanatic of Rhonas); "… a Swamp or a Mountain" (the Verges)
+    if (a.fast && (game.playerById(o.controller)?.speed || 0) < 4) return false;
     const strong = /^Activate only if you control a creature with power (\d+) or greater/i.exec(a.extra || '');
     if (strong && !game.zones.battlefield.some((u) => { const x = game.objects.get(u), c = x.controller === o.controller && characteristics(game, x); return c && c.creature && (c.power || 0) >= Number(strong[1]); })) return false;
     const kind = /Activate only if you control an? (artifact|creature|enchantment|[A-Z][a-z]+)\b(?: or an? ([A-Z][a-z]+)\b)?/i.exec(a.extra || '');

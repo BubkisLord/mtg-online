@@ -25,6 +25,7 @@ function printedActivated(game, x) {
 
 function sourcesFor(game, holder, spec) {
   if (spec.chosen) { const x = game.objects.get(holder.borrowChosen); return x?.zone === 'exile' ? [x] : []; }
+  if (spec.top) { const x = game.objects.get(game.zones.byPlayer[holder.controller]?.library?.[0]); return x && matches(game, spec.top, { ...x, zone: 'graveyard' }, { controller: holder.controller, source: holder.uid }) ? [x] : []; } // Conspicuous Snoop
   if (spec.foes) return game.zones.battlefield.map((u) => game.objects.get(u)).filter((x) => !x.faceDown && matches(game, spec.foes, x, { controller: holder.controller, source: holder.uid })); // Drana and Linvala
   if (spec.allies) return mimicked(game, holder); // Marvin, Murderous Mimic: "all activated abilities of creatures you control that don't have the same name"
   const pool = spec.cage

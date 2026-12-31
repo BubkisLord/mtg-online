@@ -51,10 +51,11 @@ import { widen11Effects, barricaded, graced } from './effects-widen11.js';
 import { loadedEffects, noteExcess } from './effects-loaded.js';
 import './effects-loaded3.js';
 import './effects-loaded4.js';
+import './effects-loaded5.js';
 import { loaded2Effects } from './effects-loaded2.js';
 import { late } from './loaded-kit.js';
 import { assassinEffects } from './effects-assassins.js';
-import { playedEffects, unpreventable, redirectTo } from './effects-played.js';
+import { playedEffects, unpreventable, redirectTo, pariahOf } from './effects-played.js';
 import { putCounters, playerCountersAfter } from './counters.js';
 import { precon2Effects, tokenSwap } from './effects-precon2.js';
 import { laneCEffects } from './effects-lanec.js';
@@ -315,7 +316,7 @@ export function dealDamage(game, srcObj, t, n, ctx) {
   if (red) n = redPlus(game, red, srcObj ? srcObj.controller : controller, n, t);
   if (n <= 0) return null;
   // "all damage that would be dealt to you and creatures you control is dealt to it instead" (Heroic Sacrifice)
-  { const r = redirectTo(game, isPlayerId(game, t) ? t : objOf(game, t)?.zone === 'battlefield' && isCreature(game, objOf(game, t)) ? objOf(game, t).controller : null); if (r) t = r.uid; }
+  { const r = redirectTo(game, isPlayerId(game, t) ? t : objOf(game, t)?.zone === 'battlefield' && isCreature(game, objOf(game, t)) ? objOf(game, t).controller : null) || (isPlayerId(game, t) && pariahOf(game, t)); if (r) t = r.uid; }
   const free = unpreventable(game); // "Damage can't be prevented." (Spider-Punk)
   if (!free && !isPlayerId(game, t) && hostSafe(game, objOf(game, t))) return `damage to ${game.cardName(objOf(game, t))} is prevented`; // Caduceus
   if (!free && isPlayerId(game, t) && palmed(game, t, red?.uid, n)) return `${n} damage to ${pl(game, t)?.name} is prevented`; // Deflecting Palm

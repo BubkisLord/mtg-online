@@ -856,6 +856,7 @@ export function putAbility(game, { source, card, controller, def, event = null, 
   game.zones.stack.push(o.uid);
   const aim = targets?.length ? ` targeting ${targets.map((t) => targetName(game, t)).join(', ')}` : '';
   game.emit('trigger', { uid: o.uid, card, pid: controller, kind, text: `${nm}'s ${kind === 'trigger' ? 'triggered' : 'activated'} ability goes on the stack${aim}${def.text ? `: ${def.text.replace(/\.$/, '')}` : ''}.` }, { by: null, manual: false });
+  for (const t of targets || []) if (game.playerById(t)) record(game, { type: 'playerTargeted', pid: t, by: controller, spell: o.uid });
   for (const t of targets || []) if (game.objects.get(t)) record(game, { type: 'targeted', uid: t, by: controller, spell: o.uid });
   noteCrime(game, controller, targets);
   return o;

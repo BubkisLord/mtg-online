@@ -372,6 +372,8 @@ function compute(game, o) {
   // keyword counters (rule 122.1b): a flying counter gives flying, and so on
   if (onField) for (const k of KEYWORD_WORDS) if (o.counters?.[k] > 0) keywords.add(k);
   if (onField && o.counters?.shadow > 0) keywords.add('shadow'); // Minas Morgul
+  if (onField && o.temp?.setColors) c.colors = [...o.temp.setColors]; // "becomes red" (Crimson Wisps)
+  if (onField && o.temp?.noTypes) c.type = c.type.split(' — ')[0];
   if (onField && o.temp?.colorless) c.colors = []; // Ultimate Spider-Man
   for (const k of (onField && o.temp?.loses) || []) keywords.delete(k); // "Target creature loses flying until end of turn"
   for (const s of statics) if (s.loseKeyword && matches(game, s.filter, o, s)) keywords.delete(s.loseKeyword); // "Equipped creature gets +10/+10 and loses flying." (Colossus Hammer)

@@ -7,5 +7,5 @@ export const late = {}; // what a module that loads later puts here (combat.js: 
 // the filter word fx<Name>.
 export const FX = {}, IFS = {}, NUM = {}, OK = {}, WORDS = {};
 // What the turn remembers for these cards, forgotten as the next one begins (turns.js)
-const TURN = ['castColors', 'jacesOff', 'gates', 'whenCast', 'hitBy', 'hurtKinds', 'blockChooser', 'blockPlan', 'hitTypes', 'putOnCreature', 'sacrificedNontoken', 'yoursDied', 'aimedAtYours', 'countersOnNow', 'freshYard', 'leftYard', 'lifeLost', 'marked'];
+const TURN = ['fieldToYard', 'castColors', 'jacesOff', 'gates', 'whenCast', 'hitBy', 'hurtKinds', 'blockChooser', 'blockPlan', 'hitTypes', 'putOnCreature', 'sacrificedNontoken', 'yoursDied', 'aimedAtYours', 'countersOnNow', 'freshYard', 'leftYard', 'lifeLost', 'marked'];
 export const newTurn = (turn) => { for (const k of TURN) delete turn[k]; };

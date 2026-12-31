@@ -33,7 +33,7 @@ test('the new wording drafts: surveil, modes, sacrifice costs, reductions, Fog, 
 });
 
 test('the preview is told how much runs, whether it was read from the text, and the lines left by hand', () => {
-  const h = scriptInfo(db.named("Shuri's Fabricator"));
+  const h = scriptInfo({ layout: 'normal', name: 'Half Test', type: 'Artifact', text: 'When this artifact enters, draw a card.\n{6}, {T}: Return target artifact card from outside the game to the moon.' }); // (a made-up card: the real ones get scripts)
   assert.equal(h.status, 'partial');
   assert.equal(h.drafted, true);
   assert.ok(h.manual.some((l) => /^\{6\}, \{T\}: Return target artifact card/.test(l)), 'the line it can\'t run');

@@ -41,6 +41,7 @@ function typeLine(game, o) {
   if (o.faceDown) return 'Creature';
   const line = String(faceOf(game, o).type || '');
   if (o.zone !== 'battlefield') return line;
+  if (o.temp?.noTypes) return line.split(' — ')[0]; // "loses all creature types until end of turn"
   // an earthbent land, a crewed Vehicle: a creature too (layers.js)
   return madeLand(game, o, /\bCreature\b/.test(line) ? line : animatedLine(game, o, line));
 }
@@ -83,7 +84,7 @@ function live(game, o) {
 }
 // Changeling counts as every creature type, not as a card type or supertype
 const isSubtype = (w) => !/^(Creature|Land|Artifact|Enchantment|Planeswalker|Instant|Sorcery|Battle|Legendary|Basic|Snow|Token|Equipment|Aura|Vehicle)$/.test(w);
-const isChangeling = (game, o, line) => hasType(line, 'Creature') && ((faceOf(game, o).keywords || []).some((k) => /^changeling$/i.test(k)) || !!o.temp?.everyType || everyTypeFor(game, o)); // temp.everyType: Mirror Entity
+const isChangeling = (game, o, line) => !o.temp?.noTypes && hasType(line, 'Creature') && ((faceOf(game, o).keywords || []).some((k) => /^changeling$/i.test(k)) || !!o.temp?.everyType || everyTypeFor(game, o)); // temp.everyType: Mirror Entity
 // Do two objects share a creature type? (a changeling, or a creature under Maskwood Nexus, shares every one)
 export function sharesCreatureType(game, a, b) {
   if (!a || !b) return false;
@@ -104,7 +105,7 @@ export function everyTypeFor(game, o) {
   return game.zones.battlefield.some((u) => { const x = game.objects.get(u); return x?.controller === pid && !x.faceDown && !!scriptByName(game.card(x.card)?.name, game.card(x.card))?.everyCreatureType; });
 }
 const subtypesOf = (line) => (/\bCreature\b/.test(line) ? (line.split(/\s+[—-]\s+/)[1] || '').split(/\s+/).filter((w) => w && isSubtype(w)) : []);
-const colorsOf = (game, o) => (o.faceDown || o.temp?.colorless ? [] : allColors(game, o) ? ['W', 'U', 'B', 'R', 'G'] : faceOf(game, o).colors || []);
+const colorsOf = (game, o) => (o.temp?.setColors ? o.temp.setColors : o.faceDown || o.temp?.colorless ? [] : allColors(game, o) ? ['W', 'U', 'B', 'R', 'G'] : faceOf(game, o).colors || []);
 
 // A land's types with what other permanents make of it (Urborg, Blood Moon). Their own filters read the printed types.
 const BASIC_LAND = /^(Plains|Island|Swamp|Mountain|Forest|Desert)$/; // (and Desert: Dune Chanter)
