@@ -551,7 +551,28 @@
 .tb-cpick img { width: 100%; height: 100%; display: block; }
 .tb-cpick.on { opacity: 1; border-color: var(--tb-brass-hi); box-shadow: 0 0 calc(var(--u) * 10) rgba(236,208,138,.45); }
 
-.tb-pickbar { position: absolute; left: 50%; top: calc(var(--mid) - var(--u) * 24); transform: translateX(-50%); display: flex; gap: calc(var(--u) * 14); align-items: center; padding: calc(var(--u) * 8) calc(var(--u) * 8) calc(var(--u) * 8) calc(var(--u) * 20); border-radius: 999px; background: #1d2a3d; border: 1px solid var(--tb-blue); font: 600 max(11px, calc(var(--ut) * 14)) / 1 var(--tb-sans); color: #dfeaff; box-shadow: 0 calc(var(--u) * 10) calc(var(--u) * 30) rgba(0,0,0,.5); }
+/* what to do while choosing on the table, and its buttons (ui.js pickBar; pick-bar.js puts it clear of the choices) */
+.tb-pickbar { position: absolute; left: 0; top: 0; z-index: 6; display: flex; align-items: center; justify-content: space-between; gap: calc(var(--u) * 10) max(14px, calc(var(--u) * 28)); width: max-content; padding: max(7px, calc(var(--u) * 10)) max(8px, calc(var(--u) * 12)) max(7px, calc(var(--u) * 10)) max(14px, calc(var(--u) * 22)); border-radius: max(12px, calc(var(--u) * 18)); background: linear-gradient(180deg, #30251c, #1c1510); box-shadow: inset 0 0 0 1px rgba(236, 208, 138, .2), inset 0 1px 0 rgba(255, 235, 200, .08), 0 calc(var(--u) * 12) calc(var(--u) * 36) rgba(0,0,0,.55); animation: tb-pop .16s ease-out; }
+.tb-picktext { display: flex; flex-direction: column; gap: max(2px, calc(var(--u) * 3)); min-width: 0; }
+.tb-pickwho { font: 600 max(11px, calc(var(--ut) * 12)) / 1.2 var(--tb-disp); letter-spacing: .05em; color: var(--tb-brass); }
+.tb-pickprompt { font: 600 max(13px, calc(var(--ut) * 16)) / 1.25 var(--tb-sans); color: #f6eedd; text-wrap: balance; }
+.tb-pickhint { font: 500 max(11px, calc(var(--ut) * 13)) / 1.3 var(--tb-sans); color: #b3a690; text-wrap: balance; }
+.tb-picktext img.ms { width: 1.1em; height: 1.1em; vertical-align: -.18em; }
+.tb-picktext .ms-fallback { display: inline-grid; place-items: center; width: 1.5em; height: 1.5em; margin: 0 .06em; border-radius: 50%; background: #cbc2b0; color: #222; font: 700 .75em / 1 var(--tb-sans); vertical-align: .05em; box-shadow: none; }
+/* the bar takes the turn chip's place, so that doesn't stick out from behind it */
+.tb-picking .tb-turnchip, .tb-picking.tb-tall::after { opacity: 0; }
+.tb-pickacts { display: flex; flex: none; align-items: center; justify-content: flex-end; gap: max(4px, calc(var(--u) * 6)); }
+.tb-pickacts .tb-btn { min-height: max(34px, calc(var(--u) * 42)); padding: 0 max(12px, calc(var(--u) * 18)); font: 600 max(12px, calc(var(--ut) * 14)) / 1 var(--tb-sans) !important; letter-spacing: 0; box-shadow: none; white-space: nowrap; }
+.tb-pickacts .tb-pickquiet { padding: 0 max(9px, calc(var(--u) * 12)); background: none; border-color: transparent; color: #b3a690 !important; }
+.tb-pickacts .tb-pickquiet:hover { background: rgba(255, 235, 200, .07); border-color: transparent; color: var(--tb-ink) !important; }
+.tb-pickacts .tb-picklist { min-width: max(34px, calc(var(--u) * 42)); font-size: max(15px, calc(var(--ut) * 18)) !important; }
+/* the button that ends a choice: quiet but readable while something is missing, lit once it can be pressed */
+.tb-root .tb-pickok { min-width: max(118px, calc(var(--u) * 148)); }
+.tb-root .tb-pickok:disabled { opacity: 1; background: rgba(255, 235, 200, .06); border-color: rgba(236, 208, 138, .16); color: #cfc2ab !important; box-shadow: none; }
+/* nothing chosen where nothing is needed: it can be pressed, but it isn't the answer being asked for */
+.tb-root .tb-pickok.none { background: rgba(255, 235, 200, .09); border-color: rgba(236, 208, 138, .55); color: var(--tb-ink) !important; }
+.tb-pickn { min-width: 1.6em; padding: .28em .45em; border-radius: 1em; background: rgba(30, 16, 4, .42); font: 700 .86em / 1 var(--tb-sans); text-align: center; }
+@media (pointer: coarse) { .tb-pickacts .tb-btn { min-height: 42px; } .tb-pickacts .tb-picklist { min-width: 42px; } }
 .tb-toasts { position: absolute; left: var(--lw, 0px); right: var(--rw, 0px); bottom: calc(100% - var(--mid, 50%) + var(--u) * 54); z-index: 24; display: flex; flex-direction: column; align-items: center; gap: calc(var(--u) * 6); pointer-events: none !important; }
 .tb-toast { max-width: min(calc(var(--u) * 640), 92%); text-align: center; padding: calc(var(--u) * 10) calc(var(--u) * 26); border-radius: 999px; background: linear-gradient(180deg, rgba(44, 34, 26, .96), rgba(26, 20, 15, .96)); border: 1px solid var(--tb-line-2); font: 600 max(11px, calc(var(--ut) * 16)) / 1 var(--tb-disp); letter-spacing: .08em; color: var(--tb-ink); box-shadow: 0 calc(var(--u) * 10) calc(var(--u) * 30) rgba(0,0,0,.5); animation: tb-pop .2s ease-out; transition: opacity .35s, transform .35s; pointer-events: none !important; }
 .tb-toast.turn { color: var(--tb-brass-hi); border-color: var(--tb-brass); }
@@ -732,9 +753,6 @@
 .tb-scrim[hidden] { display: none !important; }
 
 /* Choosing cards and players on the table (ui.pickOnTable): options glow, the rest dim, picked ones light up */
-.tb-choosebar { flex-wrap: wrap; justify-content: center; max-width: min(92vw, calc(var(--u) * 1100)); border-radius: calc(var(--u) * 26); row-gap: calc(var(--u) * 8); z-index: 6; }
-.tb-pickprompt { max-width: calc(var(--u) * 560); line-height: 1.3; }
-.tb-pickcount { color: #a9c6f0; font-weight: 500; white-space: nowrap; }
 .tb-choosing .tb-obj:not(.tb-pickable):not(.tb-static) .tb-face > * { filter: brightness(.55) saturate(.7); transition: filter .15s; }
 .tb-choosing .tb-obj:not(.tb-pickable) { cursor: default; }
 .tb-choosing .tb-bflayer .tb-obj:not(.tb-pickable):hover .tb-face > * { box-shadow: none; }
@@ -1198,8 +1216,7 @@
 .tb-small .tb-menu kbd, .tb-small .collapsed .tb-zoom { display: none; }
 .tb-root:not(.tb-small) .tb-fullbtn { display: none; }
 .tb-small .tb-toast { max-width: 96%; padding: 8px 14px; letter-spacing: .02em; }
-.tb-small .tb-pickbar { max-width: calc(100% - 12px); width: max-content; flex-wrap: wrap; justify-content: center; border-radius: 18px; padding: 8px 12px; gap: 8px; line-height: 1.25; }
-.tb-small .tb-pickbar .tb-btn, .tb-small .tb-dialog .tb-btn { min-height: 36px; font-size: 13px !important; }
+.tb-small .tb-dialog .tb-btn { min-height: 36px; font-size: 13px !important; }
 
 /* my plate */
 .tb-small .tb-myplate { left: 6px; bottom: 6px; }
@@ -1310,4 +1327,6 @@
 .tb-small .tb-mono-s { font-size: 0; } /* too small for initials: the colour is enough beside the name */
 .tb-small .tb-mull-foot kbd { display: none; }
 .tb-small .tb-mull-foot > * { min-height: 44px; padding-inline: 20px; }
+.tb-tall .tb-pickbar { flex-wrap: wrap; }
+.tb-tall .tb-pickacts { flex: 1 1 auto; flex-wrap: wrap; }
 .tb-small .tb-choice { flex-direction: column; align-items: stretch; }
