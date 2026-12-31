@@ -18,6 +18,7 @@ import { afterSpell, castFaces, maxX, paymentFor, altCostsFor, costText, parseCo
 import { scriptByName } from '../cards/registry.js';
 import { protectedFrom, playerProtectedFrom } from './protection.js';
 import { characteristics, hasKeyword, isCreature, ringBearerOf, pacified, allStatics } from './layers.js';
+import { withSlots } from './target-slots.js';
 import { legalTargets, pickTargets, targetName, targetCount, xTargets, slotsStillLegal, canTarget } from './targets.js';
 import { checkIf, record } from './triggers.js';
 import { matches, withAmounts, manaValueOf } from './targets-filter.js';
@@ -105,7 +106,7 @@ export function modesFor(game, o, face, pid) {
     if (!part.target) return { index, text: part.text, ...cost, ok: true, targets: null };
     const [min, max] = targetCount(part);
     const legal = legalTargets(game, { ...o, controller: pid }, part, pid);
-    return { index, text: part.text, ...cost, ok: canTarget(game, { ...o, controller: pid }, part, pid), targets: { legal, min, max, spell: String(part.target).startsWith('spell'), ...(part.sameOwner && { sameOwner: true }), ...(part.differentNames && { differentNames: true }), ...(xTargets(part) && { x: part.count === 'X' ? 'exactly' : 'upTo' }) } };
+    return { index, text: part.text, ...cost, ok: canTarget(game, { ...o, controller: pid }, part, pid), targets: { legal, min, max, ...withSlots(game, { ...o, controller: pid }, part, pid), spell: String(part.target).startsWith('spell'), ...(part.sameOwner && { sameOwner: true }), ...(part.differentNames && { differentNames: true }), ...(xTargets(part) && { x: part.count === 'X' ? 'exactly' : 'upTo' }) } };
   });
 }
 
@@ -617,7 +618,7 @@ export function castTargetsFor(game, o, face, pid) {
   const part = targetedPart(scriptFor(game, o, face));
   if (!part) return null;
   const [min, max] = targetCount(part);
-  return { legal: legalTargets(game, { ...o, controller: pid }, part, pid), min, max, spell: String(part.target).startsWith('spell'), ...(part.sameOwner && { sameOwner: true }), ...(part.differentNames && { differentNames: true }), ...(part.typeSlots && { typeSlots: part.typeSlots }), ...(part.differentMv && { differentMv: true }), ...(part.xMv && { xMv: true }), ...(xTargets(part) && { x: part.count === 'X' ? 'exactly' : 'upTo' }) };
+  return { legal: legalTargets(game, { ...o, controller: pid }, part, pid), min, max, ...withSlots(game, { ...o, controller: pid }, part, pid, { text: part.text || game.card(o.card)?.faces?.[face || 0]?.text || game.card(o.card)?.text }), spell: String(part.target).startsWith('spell'), ...(part.sameOwner && { sameOwner: true }), ...(part.differentNames && { differentNames: true }), ...(part.typeSlots && { typeSlots: part.typeSlots }), ...(part.differentMv && { differentMv: true }), ...(part.xMv && { xMv: true }), ...(xTargets(part) && { x: part.count === 'X' ? 'exactly' : 'upTo' }) };
 }
 
 // For the response window, sent only to this player: the scripted counters in hand or the command

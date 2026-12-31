@@ -117,6 +117,7 @@ export const DEFAULTS = Object.freeze({
   reduceMotion: null,             // null: follow the system; true / false: forced
   sound: { master: 80, effects: 80, alerts: 90, chime: true, muted: false },
   autoPay: true,
+  autoConfirm: true,              // a choice goes through once as many are picked as can be, without pressing Done
   autoOrder: true,
   askMay: false,                  // true: asked about every "you may", also those with nothing to choose
   followActive: false,            // free-for-all: maximise whoever's turn it is (yours: back to your own choice)
@@ -205,6 +206,7 @@ function pane(tab) {
   switch (tab) {
     case 'gameplay': return `<div class="set-group">
       ${row('Auto-pay mana', 'Tap the right lands for you when you cast or use an ability. Off: pick them yourself every time.', sw('autoPay', s.autoPay))}
+      ${row('Auto-confirm choices', 'A choice goes through as soon as you’ve clicked as many as you can, like one target or two cards to discard. Off: press Done each time. A choice of any number still waits for Done until all are picked.', sw('autoConfirm', s.autoConfirm))}
       ${row('Auto-order triggers', 'Put triggers that happen together on the stack for you. Off: you choose which happens first.', sw('autoOrder', s.autoOrder))}
       ${row('Always ask about “you may”', 'When a card says you may do something, like draw a card, it just happens for you. On: you’re asked yes or no first.', sw('askMay', s.askMay))}
       ${row('Phase stops', 'Steps where nobody stops pass by themselves. Click steps on the phase ladder, on the left of the table: on your turn they mark where the game waits for you (your main phases always do); on other turns, where you get a window to respond (only when you have something to cast). Default: their end step. Full control (F) stops everywhere. Kept on your account, so every game starts with them.', `<span class="tag">In game</span>`)}

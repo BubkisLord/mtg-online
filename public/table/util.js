@@ -48,7 +48,7 @@ export const initials = (name = '?') => {
 
 // ---- settings (settings.js owns the UI and the store; we only read) ----
 export const KEY_DEFAULTS = { nextStep: 'Space', endTurn: 'E', draw: 'D', mill: 'M', scry: 'Y', shuffle: 'H', untapAll: 'U', undo: 'Z', tapHovered: 'T', hold: 'R', fullControl: 'F', close: 'Escape' };
-const DEFAULT_SETTINGS = { animation: 'normal', cardScale: 100, textScale: 100, colourBlind: false, reduceMotion: null, autoPay: true, autoOrder: true, askMay: false };
+const DEFAULT_SETTINGS = { animation: 'normal', cardScale: 100, textScale: 100, colourBlind: false, reduceMotion: null, autoPay: true, autoConfirm: true, autoOrder: true, askMay: false };
 // src: a settings object (from settings.js getSettings()) or nothing (read localStorage)
 export function readSettings(src) {
   let s = src;

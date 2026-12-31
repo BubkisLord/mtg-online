@@ -28,6 +28,12 @@ export function confirmLabel(n, { min = 0, max = Infinity, okLabel = 'Done' } = 
   return { text: okLabel, badge: max > 1 ? String(n) : '', ready: n <= max };
 }
 
+// A choice in steps (a prompt per target, server/game/target-slots.js): what this step may pick after the ones before it.
+export const slotOptions = (slot, before) => (before.length && slot.pairs?.[before[0]] || slot.legal).filter((u) => !before.includes(u));
+
+// Settings › Confirm by itself: once as many are chosen as can be, there is nothing left to press Done for.
+export const autoDone = (n, max, on = true) => on !== false && max > 0 && n >= max;
+
 const shared = (a, b) => Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
 
 // The best of `spots` ({ left, top, far }) for a w×h bar: the one hiding least, the first of equals. `boxes` are what

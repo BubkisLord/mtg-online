@@ -4,6 +4,7 @@ import { keyLabel, cardOf, isLand, isPermanentCard, isCreature, isCreatureObj, o
 import { parseCardText } from './cardtext.js';
 import { ptCounter } from '../counters.js';
 import { quickCost } from './quick-cost.js';
+import { slotOptions } from './pick-bar.js';
 
 export function zoneOf(state, uid) {
   const z = state.zones;
@@ -92,12 +93,32 @@ export function targetLabel(state, t, me) {
   return `${cardName(c, o.face || 0)}${where}`;
 }
 
+// Targets that get different things: a prompt for each ("Destroy target creature", then "Put a counter on target creature you
+// control"; server/game/target-slots.js), the earlier ones staying marked. One with a single way to go picks itself.
+// Resolves like chooseTargets: in order, [] when the first is passed on, null if cancelled.
+export async function pickSlots(ctx, title, slots, { source = null } = {}) {
+  const from = source && cardOf(ctx.state, ctx.state.objects[source]), out = [];
+  const who = from ? cardName(from) : title.match(/^([^:{]{1,42}): /)?.[1];
+  for (const [i, s] of slots.entries()) {
+    const can = slotOptions(s, out);
+    if (!can.length && !s.min) continue;
+    if (can.length < s.min) { ctx.ui.toast(`${title}: no legal target`, { kind: 'error' }); return null; }
+    if (s.min === s.max && can.length === s.min) { out.push(...can); continue; }
+    const picked = await ctx.ui.pickOnTable(`${who ? `${who}: ` : ''}${s.ask}`, can.map((u) => ({ value: u, label: targetLabel(ctx.state, u, ctx.me) })), { min: s.min, max: s.max, source, held: out, step: `Target ${i + 1} of ${slots.length}` });
+    if (!picked) return null;
+    if (!picked.length && !i) return [];
+    out.push(...picked);
+  }
+  return out;
+}
+
 // Choose targets: none when there is no choice to make, else a list (opponents and theirs first, as the
 // server orders them). Resolves to the target list, [] for none, or null if cancelled.
 export async function chooseTargets(ctx, title, t, { source = null } = {}) {
   if (!t) return [];
   const { legal, min = 1, max = 1 } = t;
   if (legal.length < min) { ctx.ui.toast(`${title}: no legal target`, { kind: 'error' }); return null; }
+  if (t.slots) return pickSlots(ctx, title, t.slots, { source });
   if (min === max && legal.length === min) return legal.slice();
   for (;;) {
     const picked = await ctx.ui.pickOnTable(title, legal.map((u) => ({ value: u, label: targetLabel(ctx.state, u, ctx.me) })), { min, max, source });
@@ -460,7 +481,7 @@ export async function activateAbility(ctx, uid, ab) {
     x = Math.max(0, Math.min(ab.maxX, Math.floor(Number(r.x) || 0)));
   }
   const legal = ab.targets && sacrifice ? ab.targets.filter((u) => u !== sacrifice) : ab.targets;
-  const t = ab.targets ? await chooseTargets(ctx, ab.text, { ...ab.aim, legal, ...(ab.aim?.x && { min: ab.aim.x === 'exactly' ? x ?? 0 : 0, max: x ?? 0 }) }, { source: uid }) : [];
+  const t = ab.targets ? await chooseTargets(ctx, ab.text, { ...ab.aim, legal, ...(ab.aim?.slots && { slots: ab.aim.slots.map((s) => ({ ...s, legal: s.legal.filter((u) => u !== sacrifice) })) }), ...(ab.aim?.x && { min: ab.aim.x === 'exactly' ? x ?? 0 : 0, max: x ?? 0 }) }, { source: uid }) : [];
   if (!t) return;
   // Waterbend {3}: artifacts and creatures that help pay (none picked: as few as it takes)
   let convoke = null;
@@ -995,7 +1016,7 @@ export function byHandActions(ctx, uid, card, { graveyard = false } = {}) {
         } else act.cards = [];
       }
       if (a.kind === 'sacrifice' && a.on === 'pick') {
-        const picks = a.n === 1 ? [await onTable(`${name}: click ${a.what} to sacrifice`, fits(a.filter))] : await ctx.ui.pickMany(`${name}: click ${a.n} to sacrifice`, fits(a.filter), 'Sacrifice');
+        const picks = a.n === 1 ? [await onTable(`${name}: click ${a.what} to sacrifice`, fits(a.filter))] : await ctx.ui.pickMany(`${name}: click ${a.n} to sacrifice`, fits(a.filter), 'Sacrifice', a.n);
         if (!picks || !picks[0]) return;
         act.targets = picks;
       }
