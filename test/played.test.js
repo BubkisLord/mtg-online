@@ -88,7 +88,7 @@ const start = (cards, opts) => begin([...cards, 'Giant', 'Knight', 'Study', 'Nop
 const hand = (x, p) => x.mine(p, 'hand').length;
 const act = (x, p, a) => { x.g.act(p.id, a); x.s(); };
 // the top cards of a library, in order (several of the same name too)
-const stack = (x, p, ...ns) => { const lib = x.mine(p, 'library'), used = []; for (const n of ns) { let u = lib.find((v) => x.g.cardName(x.o(v)) === n && !used.includes(v)); if (!u) { x.g.act(p.id, { type: 'move', uid: x.toHand(x.g, p.id, n), to: 'library' }); u = lib.find((v) => x.g.cardName(x.o(v)) === n && !used.includes(v)); } used.push(u); } lib.splice(0, lib.length, ...used, ...lib.filter((u) => !used.includes(u))); return used; };
+const stack = (x, p, ...ns) => { const lib = x.mine(p, 'library'), used = []; for (const n of ns) { let u = lib.find((v) => x.g.cardName(x.o(v)) === n && !used.includes(v)); if (!u) { x.g.act(p.id, { type: 'move', uid: cardIn(x, p, 'hand', n), to: 'library' }); u = lib.find((v) => x.g.cardName(x.o(v)) === n && !used.includes(v)); } used.push(u); } lib.splice(0, lib.length, ...used, ...lib.filter((u) => !used.includes(u))); return used; };
 const cardIn = (x, p, z, n) => x.mine(p, z).find((u) => x.g.cardName(x.o(u)) === n);
 const has = (x, u, k) => x.ch(u).keywords.has(k);
 const face = (x, p, u) => castableFor(x.g, p.id)[u]?.[0];
