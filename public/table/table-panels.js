@@ -3,6 +3,7 @@
 import { h, esc, cardOf, cardName, playerColour, STEPS, STEP_LABEL, plural, whoAttacks } from './util.js';
 import { fillObjNode } from './cards.js';
 import { roomChoice } from './dungeon.js';
+import { DUNGEON_ROOMS } from '../dungeon-map.js';
 import { pickPayment, pickPitch, noHands, targetLabel } from './actions.js';
 
 const taxText = (t) => [t.n && `${t.n} mana`, t.pips].filter(Boolean).join(' and '); // what attacking costs: "2 mana", "{W/P}{W/P}" (Norn's Annex)
@@ -95,7 +96,7 @@ export function installPanels(tp, { ctx, el, ensureNode, root }) {
     }
     const min = c.min ?? 1, max = c.max ?? 1;
     choicePicking = c.id;
-    const picked = await ctx.ui.pickOnTable(c.prompt, opts, { min, max, source: c.source || null });
+    const picked = opts.length && opts.every((o) => DUNGEON_ROOMS[o.value]) ? await ctx.ui.pickDungeon(c.prompt, opts) : await ctx.ui.pickOnTable(c.prompt, opts, { min, max, source: c.source || null });
     if (choicePicking === c.id) choicePicking = null;
     if (!picked || ctx.state.choice?.id !== c.id) return; // cancelled: the Choose… button reopens it
     ctx.send({ type: 'choose', id: c.id, values: picked });

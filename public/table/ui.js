@@ -480,6 +480,23 @@ export function makeUI(ctx) {
       sync();
     });
   }
+  // Which dungeon to enter: the cards themselves, big enough to read, under the same bar as a choice on the table.
+  function pickDungeon(prompt, options) {
+    cancelPick(); closeMenu();
+    return new Promise((resolve) => {
+      const bar = pickBar(prompt, [quiet('Cancel', () => end(null))]);
+      const tiles = options.map((o) => {
+        const el = renderCard(ctx.state.cards?.[o.card] || { id: `dungeon:${o.value}`, name: o.value, type: 'Dungeon', cost: '', colors: [], text: o.label, status: 'full' }, { size: 'preview', eager: true });
+        el.style.setProperty('--w', 'var(--cw)');
+        const t = h('button.tb-dungeontile', { type: 'button', 'aria-label': o.label, on: { click: () => end([o.value]) } }, el);
+        return t;
+      });
+      const wrap = h('div.tb-dungeonpick', {}, bar, h('div.tb-dungeonrow', { style: `--n: ${tiles.length}` }, ...tiles));
+      function end(v) { if (picking?.bar !== wrap) return; wrap.remove(); picking = null; resolve(v); }
+      layer.append(wrap);
+      picking = { bar: wrap, cancel: () => end(null) };
+    });
+  }
   function refreshPick() { picking?.refresh?.(); }
 
   function cancelPick() {
@@ -514,7 +531,7 @@ export function makeUI(ctx) {
   }
 
   return {
-    layer, openMenu, closeMenu, choose, confirm, pickMana, form, pickTarget, pickMany, pickList, pickOrder, askMay, closeMay, pickOnTable, pickCards, refreshPick, cancelPick, toast, banner, modal,
+    layer, openMenu, closeMenu, choose, confirm, pickMana, form, pickTarget, pickMany, pickList, pickOrder, askMay, closeMay, pickOnTable, pickCards, pickDungeon, refreshPick, cancelPick, toast, banner, modal,
     get menuOpen() { return !!menu; },
     escape() { if (cancelPick()) return true; if (menu) { closeMenu(); return true; } return false; },
     esc,
