@@ -4,10 +4,9 @@ import fs from 'node:fs';
 import { paths } from './index.js';
 import { scriptStatus, scriptInfo } from '../cards/status.js';
 import { loadSets, customCards } from '../sets-store.js';
+import { normName, straighten } from '../../public/names.js';
 
-// Lowercase, accents off, curly quotes straightened: "Lim-Dûl's Vault" ~ "lim-dul's vault".
-export const normName = (s) => String(s ?? '').normalize('NFKD').replace(/[̀-ͯ]/g, '')
-  .replace(/[’‘]/g, "'").replace(/\s+/g, ' ').trim().toLowerCase();
+export { normName };
 
 // a real card wins over a token of the same name
 function add(map, name, card) {
@@ -70,7 +69,8 @@ export function parseQuery(q) {
   const terms = [];
   const re = /(-?)(?:(\w+)(:|<=|>=|!=|=|<|>))?(?:"([^"]*)"|(\S+))/g;
   let m;
-  while ((m = re.exec(String(q ?? ''))) !== null) {
+  const text = straighten(q); // a phone types o:“draw a card”
+  while ((m = re.exec(text)) !== null) {
     const [, neg, key, op, quoted, bare] = m;
     const value = (quoted ?? bare ?? '').toLowerCase();
     if (!value && !key) continue;
@@ -79,6 +79,10 @@ export function parseQuery(q) {
   return terms;
 }
 
+// The words of a search that are part of a name: "Circle of Protection: Red", "Ratonhnhaké:ton", but not "t:elf", "mv<3" or "-goblin".
+const KEYS = new Set('t type o oracle mv cmc c color id identity ci r rarity f format legal s set e edition k keyword is pow power tou toughness'.split(' '));
+export const nameInQuery = (q) => normName(parseQuery(q).filter((t) => !t.neg && !KEYS.has(t.key)).map((t) => (t.key === 'name' ? t.value : `${t.key}${t.op}${t.value}`)).join(' '));
+
 const COLOR_WORDS = { white: 'w', blue: 'u', black: 'b', red: 'r', green: 'g', colorless: 'c', multicolor: 'm' };
 const cmp = (a, op, b) => ({ ':': a === b, '=': a === b, '!=': a !== b, '<': a < b, '>': a > b, '<=': a <= b, '>=': a >= b }[op]);
 const allText = (c, key) => [c[key], ...(c.faces || []).map((f) => f[key])].filter(Boolean).join('\n').toLowerCase();
@@ -86,8 +90,8 @@ const allText = (c, key) => [c[key], ...(c.faces || []).map((f) => f[key])].filt
 function matches(c, { key, op, value }) {
   switch (key) {
     case 'name': return normName(c.name).includes(normName(value));
-    case 't': case 'type': return allText(c, 'type').includes(value);
-    case 'o': case 'oracle': return allText(c, 'text').includes(value.replace(/~/g, c.name.toLowerCase()));
+    case 't': case 'type': return straighten(allText(c, 'type')).includes(value);
+    case 'o': case 'oracle': return straighten(allText(c, 'text')).includes(value.replace(/~/g, straighten(c.name).toLowerCase()));
     case 'mv': case 'cmc': { const n = Number(value); return !Number.isNaN(n) && cmp(c.mv, op, n); }
     case 'c': case 'color': case 'id': case 'identity': case 'ci': {
       const have = new Set(((key.startsWith('c') && key !== 'ci' ? c.colors : c.identity) || []).map((x) => x.toLowerCase()));

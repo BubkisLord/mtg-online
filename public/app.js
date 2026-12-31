@@ -10,6 +10,7 @@ import { initEditor, openEditor } from './editor.js';
 import { initReplay, openReplay, closeReplay } from './replay.js';
 import { installWiki, WIKI_KEY, closeWiki } from './wiki.js';
 import { LESSONS, lessonsDone } from './lesson-data.js';
+import { normName } from './names.js';
 import { tutorialGameDone } from './guide-data.js';
 import { setCustomTerms } from './glossary-data.js';
 import { initPeople, refreshPeople, openPlayer, pickPlayer, inviteFriends, invited, onQueued, offQueue, requeue, recoveryNudge } from './people.js';
@@ -824,10 +825,10 @@ function sideboardProblem() {
 function renderDeckChoices(force = false) {
   if (!state || liveMatch()) return;
   const p = mine();
-  const q = $('deckSearch').value.trim().toLowerCase();
+  const q = normName($('deckSearch').value);
   const all = legalDecks(), waiting = allLegal().filter((d) => d.mine && needsYes(d)); // mine, shown but not to be picked yet
   const out = new Map(ruledOut().map((d) => [d, whyOut(d)]));
-  const list = [...all, ...waiting, ...out.keys()].filter((d) => !q || d.name.toLowerCase().includes(q) || d.tags?.some((t) => t.includes(q)));
+  const list = [...all, ...waiting, ...out.keys()].filter((d) => !q || normName(d.name).includes(q) || d.tags?.some((t) => normName(t).includes(q)));
   const sig = JSON.stringify([state.options.mode, state.options.sandbox, p?.deck, q, getDecks().length, !!state.spectator, state.options.approvedOnly && withOthers(), getDecks().map((d) => d.approval?.status || '').join(''), [...out].map(([d, why]) => [d.id, why])]);
   const box = $('deckChoices');
   $('randomDeck').disabled = !p || !all.length;

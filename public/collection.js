@@ -3,6 +3,7 @@
 //   loadCollection()      fetch it (once; it is kept up to date after that)
 //   ownedMap(), hasCollection(), openCollection()
 import { esc, icon, dialog } from './settings.js';
+import { normName } from './names.js';
 
 let ctx = null, col = { cards: [], total: 0, unique: 0 }, map = {}, loading = null;
 export const ownedMap = () => map;
@@ -46,8 +47,8 @@ export async function openCollection() {
   let mode = 'add', tab = 'cards';
 
   const list = () => {
-    const f = q('#colFind').value.trim().toLowerCase();
-    const hits = col.cards.filter((c) => c.name.toLowerCase().includes(f));
+    const f = normName(q('#colFind').value);
+    const hits = col.cards.filter((c) => normName(c.name).includes(f));
     q('#colList').innerHTML = hits.slice(0, ROWS).map((c) => `<div class="col-row" data-card="${esc(c.card)}"><span class="nm" data-card-ref="${esc(c.card)}">${esc(c.name)}</span><button class="icon-btn" data-step="-1" aria-label="One fewer ${esc(c.name)}">−</button><b class="num">${num(c.qty)}</b><button class="icon-btn" data-step="1" aria-label="One more ${esc(c.name)}">+</button></div>`).join('')
       + (hits.length > ROWS ? `<p class="muted small">${num(hits.length - ROWS)} more: type a name to find them.</p>` : '')
       || `<p class="muted small">${f ? 'You don’t own a card with that name.' : 'No cards yet.'}</p>`;

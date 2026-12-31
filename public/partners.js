@@ -1,5 +1,6 @@
 // Who can command a deck, and which two cards can do it together (rule 702.124). Pure: the deck checker
 // (server/decks/format.js) and the deckbuilder both use it, on card data { name, type, text, pt }.
+import { normName } from './names.js';
 
 // a legendary creature, a legendary Vehicle or Spacecraft with P/T (rule 903.3, 2025), or "can be your commander"
 export function canCommand(c) {
@@ -37,7 +38,7 @@ export function canPair(a, b) {
   if (!a || !b || a.name === b.name) return false;
   const pa = pairing(a), pb = pairing(b);
   const has = (list, kind) => list.some((x) => x.kind === kind);
-  const names = (list, c) => list.some((x) => x.kind === 'with' && [c.name, front(c.name)].some((n) => n.toLowerCase() === x.name.toLowerCase()));
+  const names = (list, c) => list.some((x) => x.kind === 'with' && [c.name, front(c.name)].some((n) => normName(n) === normName(x.name)));
   if (names(pa, b) && names(pb, a)) return true;
   if (pa.some((x) => x.kind.startsWith('partner') && has(pb, x.kind))) return true;
   if ((has(pa, 'background') && isBackground(b)) || (has(pb, 'background') && isBackground(a))) return true;

@@ -8,8 +8,10 @@ const HEADERS = {
   maybeboard: 'skip', considering: 'skip', tokens: 'skip', about: 'about',
 };
 // "4x Lightning Bolt (M10) 146 *F*" -> qty 4, name, set M10, number 146
-const LINE_RE = /^(\d+)\s*[xX]?\s+(.+?)\s*$/;
-const TAIL_RE = /\s+(?:\(([A-Za-z0-9]{2,6})\)|\[([A-Za-z0-9]{2,6})\])(?:\s+([A-Za-z0-9★-]+))?(?:\s+\*[A-Z]+\*)*\s*$|\s+\*[A-Z]+\*\s*$/;
+// (the "x" is the card X itself when only a set follows: "1 X (UNF)")
+const LINE_RE = /^(\d+)(?:\s*[xX](?=\s+[^\s([]))?\s+(.+?)\s*$/;
+// A set code is all capitals or all small letters: "Hazmat Suit (Used)" and "Captain (Rank)" are whole names.
+const TAIL_RE = /\s+(?:\((?![A-Z][a-z]+\))([A-Za-z0-9]{2,6})\)|\[([A-Za-z0-9]{2,6})\])(?:\s+([A-Za-z0-9★-]+))?(?:\s+\*[A-Z]+\*)*\s*$|\s+\*[A-Z]+\*\s*$/;
 
 export function parseDeckText(text, { maxQty = 250 } = {}) {
   const out = { name: null, main: [], sideboard: [], commander: [], errors: [] };

@@ -6,6 +6,7 @@
 //   getDecks(), cardData(ref), deckThumb(deck), groupOf(deck), GROUP_ORDER: shared with the waiting room
 import { APPROVAL, approvalTag } from './reviews.js';
 import { raise } from './top-layer.js';
+import { normName } from './names.js';
 import { esc, icon, avatar, pips, sym, dialog, COLOUR_NAME } from './settings.js';
 import { renderCard, symbolsHTML } from './card-frame.js';
 import { alwaysOwned, ownedOf } from './owned.js';
@@ -181,7 +182,7 @@ function buildLibrary() {
   $('libImport').onclick = () => importDialog();
   $('libCollection').onclick = openCollection;
   $('libOfficial').onclick = () => ctx.openOfficial?.();
-  $('libSearch').oninput = () => { lib.q = $('libSearch').value.trim().toLowerCase(); renderLibrary(); };
+  $('libSearch').oninput = () => { lib.q = normName($('libSearch').value); renderLibrary(); };
   for (const b of $('decks').querySelectorAll('[data-colour]')) b.onclick = () => {
     const c = b.dataset.colour;
     if (lib.colours.has(c)) lib.colours.delete(c); else lib.colours.add(c);
@@ -209,7 +210,7 @@ export async function openLibrary() {
 }
 
 function libMatch(d) {
-  if (lib.q && !(d.name.toLowerCase().includes(lib.q) || d.tags?.some((t) => t.includes(lib.q)))) return false;
+  if (lib.q && !(normName(d.name).includes(lib.q) || d.tags?.some((t) => normName(t).includes(lib.q)))) return false;
   if (lib.format !== 'all' && d.format !== lib.format) return false;
   if (lib.colours.size) {
     const id = d.identity || [];

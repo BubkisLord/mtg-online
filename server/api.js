@@ -15,7 +15,7 @@ import { parseDeckText, resolveDeck, exportDeckText } from './decks/text.js';
 import { checkDeck, cleanDeck } from './decks/format.js';
 import { makeSims } from './sims.js';
 import { powerHints } from './cards/power-hints.js';
-import { publicCard } from './scryfall/cards.js';
+import { publicCard, nameInQuery, normName } from './scryfall/cards.js';
 import { makeSetsApi, readRaw } from './sets-api.js';
 import { SetError, MAX_UPLOAD } from './sets-store.js';
 import { saveMatPicture, matPictures } from './playmat-pictures.js';
@@ -220,15 +220,13 @@ function deckForClient(d, who) {
   // Search results, best first: for a typed name, an exact name, then names starting with it, then a
   // word starting with it, then the rest; cards legal in some format (not Un-sets, tokens, art cards)
   // before the others; then alphabetical (the index order).
-  const norm = (s) => String(s ?? '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   function rankSearch(cards, q) {
-    const words = String(q).replace(/"[^"]*"/g, ' ').split(/\s+/).filter((w) => w && !/^-|[:<>=]/.test(w));
-    const name = norm(words.join(' '));
+    const name = nameInQuery(q);
     const wordStart = name && new RegExp(`(^|[\\s,'/-])${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`);
     const score = (c) => {
       let s = 0;
       if (name) {
-        const n = norm(c.name), faces = (c.faces || []).map((f) => norm(f.name));
+        const n = normName(c.name), faces = (c.faces || []).map((f) => normName(f.name));
         s = n === name || faces.includes(name) ? 0 : n.startsWith(name) ? 1 : wordStart.test(n) ? 2 : 3;
       }
       return s * 2 + (c.legal?.length || c.custom ? 0 : 1);

@@ -10,6 +10,7 @@ import { DATA_DIR } from './config.js';
 import { parseCost } from './game/mana.js';
 import { cleanSvg } from './svg-clean.js';
 import { setIconSvg } from '../public/set-icons.js';
+import { normName } from '../public/names.js';
 
 export const SET_SCHEMA = 1;
 export class SetError extends Error {}
@@ -92,8 +93,8 @@ export function cleanSet(raw, id = raw?.id) {
     try {
       const card = cleanCard(c);
       if (ids.has(card.id)) throw new SetError(`two cards have the id "${card.id}"`);
-      if (names.has(card.name.toLowerCase())) throw new SetError(`two cards are named ${card.name}`);
-      ids.add(card.id); names.add(card.name.toLowerCase());
+      if (names.has(normName(card.name))) throw new SetError(`two cards are named ${card.name}`);
+      ids.add(card.id); names.add(normName(card.name));
       cards.push(card);
     } catch (e) { if (!(e instanceof SetError)) throw e; problems.push(`card ${i + 1} (${line(c?.name || c?.id, 60) || 'no name'}): ${e.message}`); }
   }
@@ -192,15 +193,15 @@ export function loadSets(dataDir) {
 // look cards up by name, and set icons by code.
 export function customCards(sets, real) {
   const cards = [], problems = [], names = new Map(), codes = new Set(), known = knownKeywords(real);
-  for (const c of real) { if (!c.token) names.set(c.name.toLowerCase(), 'a real card'); if (c.set) codes.add(c.set.toLowerCase()); }
+  for (const c of real) { if (!c.token) names.set(normName(c.name), 'a real card'); if (c.set) codes.add(c.set.toLowerCase()); }
   // their creature types count as real ones on every card: "Destroy target Golem."
   for (const set of sets) for (const w of kindsIn(set)) TYPE_WORDS.add(w);
   for (const set of sets) {
     if (codes.has(set.id)) { problems.push({ set: set.id, text: `"${set.id}" is a real set's code: give the folder and the id another name` }); continue; }
     for (const c of set.cards) {
-      const taken = names.get(c.name.toLowerCase());
+      const taken = names.get(normName(c.name));
       if (taken) { problems.push({ set: set.id, text: `${c.name} is also the name of ${taken}: rename it` }); continue; }
-      names.set(c.name.toLowerCase(), `a card in ${set.name}`);
+      names.set(normName(c.name), `a card in ${set.name}`);
       cards.push(compactCustom(set, c, known));
     }
   }
