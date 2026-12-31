@@ -45,6 +45,7 @@ import { widen5Effects, palmed } from './effects-widen5.js';
 import { widen6Effects, vigorOver } from './effects-widen6.js';
 import { widen7Effects, attackersSafe, hazed } from './effects-widen7.js';
 import { widen8Effects, hostSafe, noteRed } from './effects-widen8.js';
+import { widen11Effects, barricaded, graced } from './effects-widen11.js';
 import { playedEffects, unpreventable, redirectTo } from './effects-played.js';
 import { putCounters, playerCountersAfter } from './counters.js';
 import { precon2Effects, tokenSwap } from './effects-precon2.js';
@@ -268,7 +269,7 @@ export function cappedDamage(game, pid, n) {
 export function lifeFloored(game, pid, n, life) {
   const on = (game.playerById(pid)?.emblems || []).some((e) => (e.static || []).some((s) => s.lifeFloorWithCreature))
     && game.zones.battlefield.some((u) => { const o = game.objects.get(u); return o.controller === pid && isCreature(game, o); });
-  return on ? Math.max(0, Math.min(n, life - 1)) : n;
+  return on || graced(game, pid) ? Math.max(0, Math.min(n, life - 1)) : n; // graced: Angel's Grace
 }
 // Ashiok, Dream Render: "Spells and abilities your opponents control can't cause their controller to search their library."
 export function searchBlocked(game, pid) {
@@ -344,7 +345,7 @@ export function dealDamage(game, srcObj, t, n, ctx) {
     if (!free && (scriptOf0(game, o)?.static || []).some((s) => s.preventDamageToSelf === 'yourTurn' && game.turn?.active === o.controller)) return `${game.cardName(o)}'s damage is prevented`;
     if (!free && o.temp?.shield) return `${game.cardName(o)}'s damage is prevented`;
     { const by = srcObj || (ctx?.source && game.objects.get(ctx.source)); const prot = by && !free && protectedFrom(game, o, by); if (prot) return `${game.cardName(o)} has protection from ${prot}: the damage is prevented`; }
-    if (sheltered(o.controller, o.uid)) return `damage to ${game.cardName(o)} is prevented`;
+    if (sheltered(o.controller, o.uid) || (!free && barricaded(game, o))) return `damage to ${game.cardName(o)} is prevented`;
     if (!free && o.pacified?.both && pacified(game, o)) return `damage to ${game.cardName(o)} is prevented`; // Dovin, Hand of Control
     if (!free && shieldStops(game, o)) return `a shield counter came off ${game.cardName(o)} instead of ${n} damage`;
     if (!free) n = altisaurCap(game, o, n); // Temple Altisaur
@@ -368,6 +369,7 @@ export function dealDamage(game, srcObj, t, n, ctx) {
     }
     if (game.turn) { const rec = ((game.turn.dmgBy ||= {})[o.uid] ||= {}); const k = srcObj?.controller ?? controller; if (k) rec[k] = (rec[k] || 0) + n; } // Grothama: damage dealt to it this turn, by whose sources
     if (n > 0 && c.creature) record(game, { type: 'dealtDamage', uid: o.uid, n, source: srcObj?.uid ?? null }); // Enrage (triggers-more.js)
+    if (n > 0 && (srcObj?.controller ?? controller)) record(game, { type: 'hurtBy', uid: o.uid, pid: srcObj?.controller ?? controller, n }); // Phyrexian Obliterator
     if (n > 0 && c.creature && srcObj && game.turn) { const l = ((game.turn.damagedBy ||= {})[o.uid] ||= []); if (!l.includes(srcObj.uid)) l.push(srcObj.uid); } // Sengir Vampire
     said = `${n} damage to ${game.cardName(o)}`;
     if (n > 0) noteHurt(game, o, srcObj, controller);
@@ -464,6 +466,7 @@ Object.assign(EFFECTS, widen5Effects());
 Object.assign(EFFECTS, widen6Effects());
 Object.assign(EFFECTS, widen7Effects());
 Object.assign(EFFECTS, widen8Effects());
+Object.assign(EFFECTS, widen11Effects());
 Object.assign(EFFECTS, playedEffects()); // cards from decks that have been played (effects-played.js)
 Object.assign(EFFECTS, widenEffects()); // cards that finish library decks (effects-widen.js)
 Object.assign(EFFECTS, stapleEffects()); // the most-played Commander cards (effects-staples.js)

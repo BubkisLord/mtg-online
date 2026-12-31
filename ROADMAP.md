@@ -31,4 +31,4 @@ Everything planned for custom cards is built. What's left is yours: make a set, 
 
 ## Later
 
-- **More of the most-played Commander cards (M):** the top 1,000 all run by themselves, and every card down to rank 1,661 (31 Dec 2026). Next, the rest of the cards ranked up to 2,000: 141 still need work, Starfield Vocalist, Lively Dirge, Chainer and Twinning Staff first.
+- **More of the most-played Commander cards (M):** the top 1,000 all run by themselves, and every card down to rank 1,661 (31 Dec 2026). Of the 141 left up to 2,000, the last 47 (ranked 1,875 to 1,999) are done too (31 Dec 2026). Next, the other 94, ranked 1,664 to 1,874: Starfield Vocalist, Lively Dirge, Chainer and Twinning Staff first.
