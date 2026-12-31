@@ -25,7 +25,7 @@ const SCENES = {
   '7-extra-button': ['1v1', `ui.pickOnTable('Sheltering Light: click a permanent to sacrifice, or pay 3 more', opts(mine), { extras: [{ value: 'mana', label: 'Pay 3 more' }] })`],
   '8-pay-by-hand': ['1v1', `ui.pickMany('Click the lands and other sources that pay for Serra Angel ({3}{W}{W})', (u) => mine.includes(u), 'Cast'); hit(mine[0]); hit(mine[1])`],
   '9-attach': ['1v1', `ui.pickTarget('Click the permanent to attach to', () => true, () => {})`],
-  '10-four-players': ['ffa', `ui.pickOnTable('Decimate: choose up to 3 targets', [...opts(theirs), ...players], { min: 0, max: 3, okLabel: 'Done (none is fine)' }); hit(theirs[0])`],
+  '10-four-players': ['ffa', `ui.pickOnTable('Decimate: choose up to 3 targets', [...opts(theirs), ...players], { min: 0, max: 3 }); hit(theirs[0])`],
   '11-sheet': ['1v1', `ui.pickCards('Search your library: choose up to 2 cards', opts([...hand, ...mine]), { min: 0, max: 2 })`],
 };
 const only = process.env.ONLY ? process.env.ONLY.split(',') : null;
