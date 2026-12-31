@@ -80,6 +80,7 @@ export class Game {
     this.playtest = false; // everyone agreed to play with a deck that isn't approved (approvals.js); marked in the stats
     this.matched = false; // made by "Find a game" (matchmaking.js): the players needn't know each other
     this.practice = false; // a practice game against a bot, with the coach's tips (index.js 'practice')
+    this.tryout = false; // a custom card's test game (the card editor's Try it): gone once its player leaves
     this.lesson = null; // a lesson game's id (public/lesson-data.js): a set-up board, see server/practice.js
     this.tutorial = false; // the guided Tutorial game (public/guide-data.js, server/practice.js setupTutorial)
     this.undo = null; // the last action, to take back (undo.js); never saved

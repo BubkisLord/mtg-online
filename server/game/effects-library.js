@@ -1,6 +1,7 @@
 // Effects: drawing, discarding, milling, searching and looking at libraries and hands, and casting from them.
 // Part of the EFFECTS table (game/effects.js, which merges this file in); split out of effects.js on 25 Dec 2026.
 import { handOnly } from './effects-widen3.js';
+import { evenBarred } from './effects-widen8.js';
 import { zoneList, moveObject, drawCards, searchOptions, searchWords, searchPut, shuffleLibrary, millCards, searcherOf, foundMove } from './zones.js';
 import { castFaces } from './mana.js';
 import { characteristics } from './layers.js';
@@ -161,7 +162,7 @@ export function libraryEffects() { return {
       if (handOnly(game, p.id, o.zone)) continue; // Drannith Magistrate
       if (spec.colors && !(game.card(o.card)?.colors || []).some((c) => spec.colors.includes(c))) continue;
       const f = castFaces(game.card(o.card)).find((x) => !/\bLand\b/.test(x.type || '') && (!spec.kinds || spec.kinds.some((k) => new RegExp(`\\b${k}\\b`).test(x.type || ''))) && (!spec.legendary || /\bLegendary\b/.test(x.type || '')) && (spec.mvLe == null || manaValueOf(game, { ...o, face: x.face }) <= spec.mvLe));
-      if (!f) continue;
+      if (!f || evenBarred(game, p.id, f, 0)) continue; // Void Winnower: a free spell's X is 0
       faces[uid] = f.face;
       const script = scriptFor(game, o, f.face);
       if (script?.modes) continue; // modes: cast by hand
@@ -545,7 +546,7 @@ export function libraryEffects() { return {
     const fits = zoneList(game, 'hand', p.id).filter((u) => handCardFits(game, game.objects.get(u), spec.cards));
     if (ctx.answer) {
       // `any`: "Put any number of land cards from your hand onto the battlefield tapped" (Wrenn and Seven)
-      const picks = ctx.answer.filter((x) => fits.includes(x)).slice(0, spec.any ? 99 : 1);
+      const picks = ctx.answer.filter((x) => fits.includes(x)).slice(0, spec.any === true ? 99 : spec.any || 1);
       if (!picks.length) return `${p.name} put nothing onto the battlefield`;
       const names = [];
       for (const u of picks) {
@@ -556,7 +557,7 @@ export function libraryEffects() { return {
       return `${p.name} put ${names.join(', ')} onto the battlefield${spec.tapped ? ' tapped' : ''}`;
     }
     if (!fits.length) return null;
-    return { wait: { pid: p.id, kind: 'resolve', private: true, prompt: `${ctx.name}: put ${/^[aeiou]/i.test(handCardWords(spec.cards)) ? 'an' : 'a'} ${handCardWords(spec.cards)} from your hand onto the battlefield? (or choose none)`, options: fits.map((u) => ({ value: u, label: game.cardName(game.objects.get(u)), card: game.objects.get(u).card })), min: 0, max: spec.any ? fits.length : 1 } };
+    return { wait: { pid: p.id, kind: 'resolve', private: true, prompt: `${ctx.name}: put ${spec.any > 1 ? `up to ${spec.any}` : /^[aeiou]/i.test(handCardWords(spec.cards)) ? 'an' : 'a'} ${handCardWords(spec.cards)}${spec.any > 1 ? 's' : ''} from your hand onto the battlefield? (or choose none)`, options: fits.map((u) => ({ value: u, label: game.cardName(game.objects.get(u)), card: game.objects.get(u).card })), min: 0, max: spec.any === true ? fits.length : Math.min(fits.length, spec.any || 1) } };
   },
   // "Exile the top card of your library. You may cast that card. If you don't, ~ deals 2 damage to each
   // opponent." (Chandra, Torch of Defiance): { exileTopMayCast: { elseDamage: 2 } }. The card may be cast
@@ -635,7 +636,7 @@ export function libraryEffects() { return {
     const hand = zoneList(game, 'hand', p.id);
     if (!ctx.answer) {
       if (!hand.length) return `${p.name} has no cards to discard`;
-      return { wait: { pid: p.id, kind: 'resolve', private: true, prompt: `${ctx.name}: discard up to ${n} cards, then draw that many`, options: hand.map((u) => ({ value: u, label: game.cardName(game.objects.get(u)), card: game.objects.get(u).card })), min: 0, max: Math.min(n, hand.length) } };
+      return { wait: { pid: p.id, kind: 'resolve', private: true, prompt: `${ctx.name}: discard ${n > 20 ? 'any number of' : `up to ${n}`} cards, then draw that many`, options: hand.map((u) => ({ value: u, label: game.cardName(game.objects.get(u)), card: game.objects.get(u).card })), min: 0, max: Math.min(n, hand.length) } };
     }
     const picks = ctx.answer.filter((u) => hand.includes(u)).slice(0, n);
     for (const u of picks) { const c = game.objects.get(u).card; moveObject(game, game.objects.get(u), 'graveyard', { by: p.id, quiet: true }); record(game, { type: 'discard', pid: p.id, card: c }); }

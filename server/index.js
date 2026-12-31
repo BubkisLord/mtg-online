@@ -427,6 +427,12 @@ function closeGame(entry) {
   for (const [, set] of entry.sockets) for (const sock of set) { send(sock, { type: 'closed', code: entry.game.code }); sock.gameCode = null; sock.playerId = null; }
   entry.sockets.clear();
 }
+// Gone for good, save and all, once nobody is seated: a practice game left for another, or a custom card's test game.
+function discardIfEmpty(entry) {
+  if (anyoneHere(entry)) return;
+  closeGame(entry);
+  deleteGame(entry.game.code);
+}
 function closeIfEmpty(entry) {
   if (!anyoneHere(entry)) entry.emptySince ||= Date.now();
   if (anyoneHere(entry) || entry.closeTimer) return;
@@ -670,11 +676,7 @@ wss.on('connection', (ws, req) => {
           const old = games.get(ws.gameCode);
           if (old?.game.practice && old.game.playerById(ws.playerId) && !old.game.players.some((x) => !x.bot && x.id !== ws.playerId)) {
             detach(ws); ws.gameCode = null;
-            if (![...old.sockets.keys()].some((k) => !isSpectator(k))) {
-              clearTimeout(old.closeTimer); clearTimeout(old.botTimer); clearTimeout(old.clock);
-              games.delete(old.game.code); deleteGame(old.game.code);
-              for (const [, set] of old.sockets) for (const sock of set) { send(sock, { type: 'closed', code: old.game.code }); sock.gameCode = null; sock.playerId = null; }
-            }
+            discardIfEmpty(old);
           }
           let code = randomCode();
           while (games.has(code)) code = randomCode();
@@ -692,6 +694,7 @@ wss.on('connection', (ws, req) => {
           if (msg.card && !trying?.custom) throw new GameError('No such card');
           if (trying) {
             game.start({}, { db, first: p.id });
+            game.tryout = true;
             setupTrial(game, db, trying, { you: p.id, bot: bot.id });
           } else if (lesson) {
             game.start({}, { db, first: lessonFirst(lesson, { you: p.id, bot: bot.id }) });
@@ -917,7 +920,12 @@ wss.on('connection', (ws, req) => {
           send(ws, { type: 'reported' });
           break;
         }
-        case 'leave': detach(ws); ws.gameCode = null; break;
+        case 'leave': {
+          const left = isSpectator(ws.playerId) ? null : games.get(ws.gameCode);
+          detach(ws); ws.gameCode = null;
+          if (left?.game.tryout) discardIfEmpty(left); // a refresh or a dropped connection isn't a leave: that one can be returned to
+          break;
+        }
         default: break;
       }
     } catch (e) {

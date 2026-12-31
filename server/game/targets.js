@@ -6,6 +6,7 @@
 import { veiled } from './effects-widen3.js';
 import { hexproofFrom } from './effects-widen5.js';
 import { shareCreatureType } from './effects-widen6.js';
+import { weldOk } from './effects-widen8.js';
 import { GameError } from './errors.js';
 import { matches, manaValueOf } from './targets-filter.js';
 import { hasKeyword, allStatics, characteristics } from './layers.js';
@@ -112,8 +113,9 @@ export function slotTargets(game, src, part, ts, controller = src.controller) {
   const [x, y] = ts;
   if (ts.length === 1) return part.upTo2 && l1.includes(x) ? [x] : null;
   if (ts.length !== 2 || x === y) return null;
-  if (l1.includes(x) && l2.includes(y)) return [x, y];
-  if (l1.includes(y) && l2.includes(x)) return [y, x];
+  const ok = (a, b) => l1.includes(a) && l2.includes(b) && (!part.weld || weldOk(game, a, b)); // weld: Goblin Welder
+  if (ok(x, y)) return [x, y];
+  if (ok(y, x)) return [y, x];
   return null;
 }
 // Whether a part has enough targets to be cast or put on the stack.

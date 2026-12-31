@@ -597,10 +597,10 @@ function passTurn(game) {
   // Madness: a card discarded into exile and not cast this turn goes to its owner's graveyard
   for (const u of [...(game.zones.exile || [])]) { const o = game.objects.get(u); if (o?.madness != null) { const { obj } = moveObject(game, o, 'graveyard', { by: null, quiet: true }); if (obj) delete obj.madness; } }
   while (game.extraTurns?.length) {
-    const pid = game.extraTurns.shift();
+    const next = game.extraTurns.shift(), pid = next.pid ?? next; // { pid, last }: that player loses at its end step (Final Fortune)
     // "If an opponent would begin an extra turn, that player skips that turn instead." (Trouble in Pairs)
     if (allStatics(game).some((s) => s.noOpponentExtraTurns && s.controller !== pid)) { game.emit('turn', { pid, text: `${game.playerName(pid)} skips an extra turn.` }, { by: null, manual: false }); continue; }
-    if (!game.playerById(pid)?.lost) { game.emit('turn', { pid, text: `${game.playerName(pid)} takes an extra turn.` }, { by: null, manual: false }); return beginTurn(game, pid); }
+    if (!game.playerById(pid)?.lost) { game.emit('turn', { pid, text: `${game.playerName(pid)} takes an extra turn.` }, { by: null, manual: false }); if (next.last) (game.delayed ||= []).push({ step: 'end', afterTurn: -1, controller: pid, card: null, do: [{ loseGame: true, to: 'you' }], text: `${next.last}: ${game.playerName(pid)} loses the game` }); return beginTurn(game, pid); }
   }
   const n = game.players.length;
   const at = game.players.findIndex((x) => x.id === game.turn.active);

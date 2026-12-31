@@ -39,5 +39,4 @@ Friends, public tables, Find a game and moderation are built. What's left is you
 
 - **A clock for games with strangers (S):** nothing yet stops somebody from sitting on their own turn. A turn timer with a small reserve, on in Find a game, a house rule elsewhere; running out passes, then concedes.
 - **Leaving Find a game early (S):** a short wait before the next search for someone who keeps leaving.
-
-- **More of the most-played Commander cards (M):** the top 1,000 all run by themselves, and every card down to rank 1,356 (30 Dec 2026). Next, the rest of the cards ranked up to 2,000: 274 still need work, Keeper of the Accord, The Eternity Elevator, Muraganda Raceway and Giver of Runes first.
+- **More of the most-played Commander cards (M):** the top 1,000 all run by themselves, and every card down to rank 1,661 (31 Dec 2026). Next, the rest of the cards ranked up to 2,000: 141 still need work, Starfield Vocalist, Lively Dirge, Chainer and Twinning Staff first.

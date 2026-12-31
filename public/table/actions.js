@@ -147,7 +147,7 @@ export async function castCard(ctx, uid, { to = 'stack', manual = false, anyway 
       if (c.length) action.convoke = c;
     }
     if (f.help?.graveyard?.length && !alt) {
-      const d = await ui.pickOnTable(`Delve ${f.name}: exile which cards from your graveyard to help pay? (each pays {1})`, f.help.graveyard.map((u) => ({ value: u, label: targetLabel(state, u, ctx.me) })), { min: 0, max: f.help.graveyard.length, okLabel: 'Continue' });
+      const d = await ui.pickOnTable(f.help.handHelp ? `${f.name}: exile which ${f.help.handHelp.label} from your hand? (each pays {${f.help.handHelp.each}})` : `Delve ${f.name}: exile which cards from your graveyard to help pay? (each pays {1})`, f.help.graveyard.map((u) => ({ value: u, label: targetLabel(state, u, ctx.me) })), { min: 0, max: f.help.graveyard.length, okLabel: 'Continue' });
       if (!d) return;
       if (d.length) action.delve = d;
     }

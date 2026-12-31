@@ -14,6 +14,7 @@ import { abilitiesFor } from './triggers.js';
 import { characteristics, allStatics, scriptOf, isCreature, withStaticsMemo, withCharacteristicsMemo, ringBearerOf, copyOf, explainEffects } from './layers.js';
 import { legalTargets, targetCount } from './targets.js';
 import { sacOk } from './effects-widen6.js';
+import { fullOf } from './effects-widen7.js';
 import { matches } from './targets-filter.js';
 import { revealable } from './effects-precon.js';
 import { DUNGEONS } from './dungeons.js';
@@ -78,7 +79,7 @@ function clientObj(game, o, pid) {
     // "can't attack unless defending player controls an Island": the players it may attack, when that isn't everyone
     // "This creature can't attack its owner." (Elrond of the White Council's vote): everyone else
     else if (c.creature && o.controller === pid && game.combat && o.cantAttackOwner && o.owner !== pid) out.live.attackOnly = game.players.filter((p) => !p.lost && p.id !== pid && p.id !== o.owner).map((p) => p.id);
-    else if (c.creature && o.controller === pid && game.combat && (o.cantAttackPlayers?.turn === game.turn?.number || keptFrom(game, o).length)) out.live.attackOnly = game.players.filter((p) => !p.lost && p.id !== pid && !cantAttack(game, o, p.id)).map((p) => p.id); // Chaos Dragon, Promise of Loyalty
+    else if (c.creature && o.controller === pid && game.combat && (o.cantAttackPlayers?.turn === game.turn?.number || keptFrom(game, o).length || fullOf(game, o).length)) out.live.attackOnly = game.players.filter((p) => !p.lost && p.id !== pid && !cantAttack(game, o, p.id)).map((p) => p.id); // Chaos Dragon, Promise of Loyalty
     else if (c.creature && o.controller === pid && game.combat && defenderAttackable(game, o) && c.keywords?.includes?.('defender')) out.live.attackOnly = defenderAttackable(game, o); // Weathered Sentinels
     else if (c.creature && o.controller === pid && game.combat && scriptOf(game, o)?.attackUnlessDefender) out.live.attackOnly = game.players.filter((p) => !p.lost && p.id !== pid && !cantAttack(game, o, p.id)).map((p) => p.id);
     const fx = explainEffects(game, o); // what is changing it, and why (shown on the card and in its preview)

@@ -210,6 +210,11 @@ async function people(ann) {
     await jo.fill('#pwRec', 'smoke-jo-1'); await button(jo, 'Make a recovery code').click();
     const code = await jo.locator('#recoveryForm .acct-temp').innerText();
     if (SHOTS) await jo.screenshot({ path: path.join(SHOTS, 'account-new.png') });
+    await jo.setViewportSize({ width: 390, height: 844 }); await jo.waitForTimeout(300); // a phone: the sections go on top, and leave the page its width
+    const wide = (await jo.locator('#setPane').boundingBox()).width, room = (await jo.locator('.settings-dlg').boundingBox()).width;
+    if (Math.abs(wide - room) > 4) throw new Error('Settings don’t fit a phone');
+    if (SHOTS) await jo.screenshot({ path: path.join(SHOTS, 'account-phone.png') });
+    await jo.setViewportSize({ width: 1440, height: 810 });
     const tab = shown = await (await browser.newContext({ viewport: { width: 1440, height: 810 } })).newPage(); tab.setDefaultTimeout(8000);
     await tab.goto(`${URL}login.html`); await tab.click('#forgot');
     await tab.fill('#user', 'jo'); await tab.fill('#code', code); await tab.fill('#pw', 'smoke-jo-2');

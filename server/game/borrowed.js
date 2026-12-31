@@ -51,6 +51,12 @@ export function borrowedActivated(game, o) {
   return out;
 }
 
+// the cards whose mana abilities `o` borrows (Agatha's Soul Cauldron: { grantBorrowed: { …, mana: true } })
+export function borrowedMana(game, o) {
+  if (o.zone !== 'battlefield') return [];
+  return oncePerView(game, 'grantBorrowed', () => lenders(game)).filter(([b, g]) => g.mana && matches(game, g.filter, o, { controller: b.controller, source: b.uid })).flatMap(([b, g]) => sourcesFor(game, b, { ...g, filter: g.only }));
+}
+
 // Koh: "and triggered abilities of the last chosen card"
 export function borrowedTriggers(game, o) {
   const spec = o.zone === 'battlefield' && scriptOf(game, o)?.borrowActivated;
