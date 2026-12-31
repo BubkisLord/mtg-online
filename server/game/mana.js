@@ -6,6 +6,7 @@ import { handOnly } from './effects-widen3.js';
 import { blackByLife, tideSlot, manaTimes, mimicked } from './effects-widen5.js';
 import { anyColorPips, sacOk, tapAlt } from './effects-widen6.js';
 import { broodYard } from './effects-widen7.js';
+import { evenBarred, handHelp, legendNeeded, tapCounter, wubrgLess } from './effects-widen8.js';
 import { borrowedMana } from './borrowed.js';
 import { castBlocked, partySize } from './abilities.js';
 import { copyOf, faceOf, oncePerView, hasKeyword, allStatics, scriptOf, characteristics, lostAbilities, typeLineOf } from './layers.js';
@@ -168,6 +169,7 @@ export function timingProblem(game, pid, card, f) {
   if (card && f && /\b(Creature|Planeswalker)\b/.test(f.type || '') && creatureSpellsBarred(game)) return "once Single Combat's effect ends";
   if (card && f && !/\bCreature\b/.test(f.type || '') && game.turn && game.playerById(pid)?.noNoncreatureTurn === game.turn.number) return 'on a later turn (Ranger-Captain of Eos)';
   if (card && f && castBlocked(game, pid)) return castBlocked(game, pid); // Dragonlord Dromoka (abilities.js)
+  { const no = card && f && (legendNeeded(game, pid, f.type) || evenBarred(game, pid, f)); if (no) return no; } // Urza's Ruinous Blast, Void Winnower
   // "~ has flash as long as you control a Desert." (Colossal Rattlewurm): { flashIf: condition }
   const flashIf = card && f && scriptByName(f.name || card.name, card)?.flashIf;
   // "You can't cast ~ during your first, second, or third turns of the game." (Spider-Man 2099)
@@ -303,6 +305,7 @@ export function parseManaAbilities(text) {
     else if (/^one mana of any type that a land you control could produce$/i.test(what)) choices = 'yourLands'; // Reflecting Pool
     else if (/^one mana of any colou?r among legendary creatures and planeswalkers you control$/i.test(what)) choices = 'legendColors'; // Mox Amber
     else if (/^one mana of any colou?r among legendary permanents you control$/i.test(what)) choices = 'legendPermColors'; // Plaza of Heroes
+    else if (/^one mana of any colou?r among legendary creature cards in your graveyard$/i.test(what)) choices = 'legendYardColors'; // The Grey Havens
     // "Add {C} for each charge counter on this artifact" (Everflowing Chalice), "{G} for each +1/+1
     // counter on this creature" (Gyre Sage): worked out on the battlefield
     else if (syms.length === 1 && (m2 = /^\{[WUBRGC]\} for each (\S+) counter on (?:~|this \w+)$/i.exec(what))) choices = { perCounter: m2[1], sym: syms[0] };
@@ -423,6 +426,7 @@ export function manaAbilitiesOf(game, o) {
     // "Any colour a land an opponent controls could produce" (Exotic Orchard, Fellwar Stone).
     if (choices === 'imprintColors') choices = (o.imprintColors || []).map((c) => [c]);
     if (choices === 'legendColors') { const cs = new Set(game.zones.battlefield.map((u) => game.objects.get(u)).filter((x) => x.controller === o.controller).map((x) => characteristics(game, x)).filter((c) => /\bPlaneswalker\b/.test(c.type) || (c.creature && /\bLegendary\b/.test(c.type))).flatMap((c) => c.colors || [])); choices = WUBRG.filter((c) => cs.has(c)).map((c) => [c]); }
+    if (choices === 'legendYardColors') { const cs = new Set((game.zones.byPlayer[o.controller]?.graveyard || []).map((u) => game.card(game.objects.get(u)?.card)).filter((c) => /\bLegendary\b.*\bCreature\b/.test(c?.type || '')).flatMap((c) => c.colors || c.faces?.[0]?.colors || [])); choices = WUBRG.filter((c) => cs.has(c)).map((c) => [c]); }
     if (choices === 'legendPermColors') { const cs = new Set(game.zones.battlefield.map((u) => game.objects.get(u)).filter((x) => x.controller === o.controller).map((x) => characteristics(game, x)).filter((c) => /\bLegendary\b/.test(c.type)).flatMap((c) => c.colors || [])); choices = WUBRG.filter((c) => cs.has(c)).map((c) => [c]); }
     if (choices === 'opponentLands' || choices === 'yourLands') {
       const mine = choices === 'yourLands', ids = new Set(); // yours: any type, so {C} too
@@ -818,6 +822,7 @@ function reduced(game, o, cost, face = 0, targets = null) {
   // "This spell costs {U} less to cast for each instant and sorcery spell you've cast this turn." (Demilich): { costLessPips: { color, forEach } }
   const lp = scriptOf(game, o)?.costLessPips;
   if (lp) { let k = countOf(game, lp.forEach, { controller: me, source: o.uid }); cost = { ...cost, pips: cost.pips.filter((p) => !(k > 0 && p.kind === 'mana' && p.colors.length === 1 && p.colors[0] === lp.color && k-- > 0)) }; }
+  cost = wubrgLess(game, me, o, face, cost); // Morophon
   cost = anyColorPips(game, me, blackByLife(game, me, cost)); // K'rrik, Chromatic Orrery
   return n ? { ...cost, less: (cost.less || 0) + n } : cost; // taken off the generic part, X included
 }
@@ -867,6 +872,7 @@ export function helpAvailable(game, pid, o, { kicked = false } = {}) {
   const h = castHelpOf(game.card(o.card));
   if (!h.improvise && !/\bArtifact\b/.test(game.card(o.card)?.type || '') && staticsOf(game, pid).some((s) => s.improviseNonartifact)) h.improvise = true; // Inspiring Statuary
   if (!h.improvise && game.turn && game.playerById(pid)?.nextImprovise === game.turn.number) h.improvise = true; // Archway of Innovation
+  { const mist = handHelp(game, pid, o); if (mist) return { creatures: [], graveyard: mist.cards, handHelp: { each: mist.each, label: mist.label } }; } // March of Swirling Mist: cards of the hand, {2} each
   if (h.waterbend) return { waterbend: h.waterbend, creatures: !h.waterbend.may || kicked ? waterbenders(game, pid) : [], graveyard: [] };
   return {
     creatures: h.convoke || h.improvise ? game.zones.battlefield.filter((u) => { const x = game.objects.get(u); const c = characteristics(game, x); return x.controller === pid && !x.tapped && ((h.convoke && c.creature) || (h.improvise && /\bArtifact\b/.test(c.type))); }) : [],
@@ -879,7 +885,7 @@ export const helpFrom = (game, creatures, graveyard, card = null) => {
   if (!creatures?.length && !graveyard?.length) return null;
   const h = card ? castHelpOf(card) : { convoke: true };
   const colorsOf = (u) => { const c = characteristics(game, game.objects.get(u)); return h.convoke && c.creature ? c.colors || [] : []; };
-  return { colors: (creatures || []).map(colorsOf), delve: (graveyard || []).length };
+  return { colors: (creatures || []).map(colorsOf), delve: (graveyard || []).length * (scriptByName(card?.name, card)?.exileHandLess?.each || 1) };
 };
 
 // The fewest helpers that let this face be cast: graveyard cards first (delve), then creatures or
@@ -1104,7 +1110,7 @@ export function castableFor(game, pid) {
       let help = null;
       if (av.creatures.length || av.graveyard.length) {
         const all = { ...helpFrom(game, av.creatures, av.graveyard, game.card(o.card)), tapped: av.creatures };
-        help = { creatures: av.creatures, graveyard: av.graveyard, ok: maxX(game, p, o, f.face, null, all) >= 0, ...(av.improvise && { improvise: true, convoke: !!av.convoke }), ...(av.waterbend && { waterbend: true, maxX: Math.max(0, maxX(game, p, o, f.face, null, all)) }) };
+        help = { creatures: av.creatures, graveyard: av.graveyard, ok: maxX(game, p, o, f.face, null, all) >= 0, ...(av.handHelp && { handHelp: av.handHelp, maxX: Math.max(0, maxX(game, p, o, f.face, null, all)) }), ...(av.improvise && { improvise: true, convoke: !!av.convoke }), ...(av.waterbend && { waterbend: true, maxX: Math.max(0, maxX(game, p, o, f.face, null, all)) }) };
         if (help.ok && mx < 0) help.least = leastHelp(game, p, o, f.face, av); // the fewest helpers that do it (bots use it)
       }
       // kicker: the cost and how many times it can be paid now
@@ -1290,6 +1296,7 @@ export function applyPayment(game, p, payment, spell = null, face = 0) {
     if (t.sacrifice) moveObject(game, o, 'graveyard', { by: p.id, quiet: true, sacrifice: true }); // Treasure
     else o.tapped = true;
     if (t.counter) spendCounter(p, o, t.counter); // Vivid lands
+    if (!t.sacrifice) tapCounter(game, o); // Twitching Doll
     if (t.stays) o.skipNextUntap = true; // "This land doesn't untap during your next untap step."
     if (t.mill) { const top = game.zones.byPlayer[p.id]?.library?.[0]; if (top) moveObject(game, game.objects.get(top), 'graveyard', { by: p.id, quiet: true }); } // Millikin
   }

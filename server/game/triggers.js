@@ -27,6 +27,7 @@ import { noteCast, lossTimes } from './effects-widen3.js';
 import { widen4Chosen } from './effects-widen4.js';
 import { anyColorPips, sacOk, equipAnyTime } from './effects-widen6.js';
 import { again7, stateTriggers, anyColorHere } from './effects-widen7.js';
+import { widen8Triggers } from './effects-widen8.js';
 import { nornStops, nornAgain, spendAmong, countersAmong, blackByLife } from './effects-widen5.js';
 import { putCounters, playerCountersAfter } from './counters.js';
 import { KEYWORDS } from '../cards/keywords.js';
@@ -662,6 +663,7 @@ function collectNow(game, ev, memo) {
   }
   preconTriggers(game, ev, { each, out }); // effects-precon.js
   precon2Triggers(game, ev, { each, out, add, field, triggersOf }); // effects-precon2.js
+  widen8Triggers(game, ev, { each });
   moreTriggers(game, ev, { each, watchers, add, own, triggersOf }); // lane B's events (triggers-more.js)
   laneCTriggers(game, ev, { each }); // one-off deck cards (effects-lanec.js)
   // Conditions on the trigger itself (Mulldrifter's evoke sacrifice, "if you control an artifact").

@@ -30,6 +30,7 @@ import { startDemonstrate, hasDemonstrate, copyFor, retarget } from './demonstra
 import { notePlayedFromExile, askReveal } from './effects-precon2.js';
 import { lifeGained, staticsOf, landsFromSource } from './statics.js';
 import { sacOk } from './effects-widen6.js';
+import { evenBarred, tapCounter } from './effects-widen8.js';
 import { venture, takeInitiativeNow } from './dungeons.js';
 
 const COLORS = ['W', 'U', 'B', 'R', 'G', 'C'];
@@ -244,6 +245,7 @@ export const SANDBOX = {
     // "You may cast this spell as though it had flash if you pay {2} more to cast it." (Rout): { flashCost: '{2}' }
     const flashExtra = late && !a.anyway && to === 'stack' ? scriptFor(game, o, face)?.flashCost || null : null;
     if (late && !a.anyway && !flashExtra) throw new GameError(`${name} can be cast ${late}`);
+    { const even = f && !a.anyway && evenBarred(game, p.id, f, Number(a.x) || 0); if (even) throw new GameError(`${name} can be cast ${even}`); }
     // An alternative cost (flashback from a graveyard, evoke, spectacle): named, or flashback by
     // itself for a card cast from a graveyard that has it.
     { const no = handOnly(game, p.id, o.zone); if (no && !a.anyway) throw new GameError(`${name} can be cast ${no}`); }
@@ -408,7 +410,7 @@ export const SANDBOX = {
     if (waterMost != null && convoke.length > waterMost) throw new GameError(`Waterbend ${av.waterbend.cost}: tap at most ${waterMost} to help pay`);
     const delve = [...new Set(Array.isArray(a.delve) ? a.delve : [])];
     if (convoke.some((u) => !av.creatures.includes(u))) throw new GameError(av.waterbend ? `Waterbend ${name} with untapped artifacts and creatures you control` : av.improvise ? `Improvise ${name} with untapped artifacts you control${av.convoke ? ' (or convoke with creatures)' : ''}` : `Convoke ${name} with untapped creatures you control`);
-    if (delve.some((u) => !av.graveyard.includes(u))) throw new GameError(`Delve ${name} with other cards from your graveyard`);
+    if (delve.some((u) => !av.graveyard.includes(u))) throw new GameError(av.handHelp ? `${name}: exile ${av.handHelp.label} from your hand` : `Delve ${name} with other cards from your graveyard`);
     let help = convoke.length || delve.length ? { ...helpFrom(game, convoke, delve, card), tapped: convoke } : null;
     // "As an additional cost to cast this spell, you may exile any number of creature cards from your graveyard. This spell costs {2} less to
     // cast for each card exiled this way." (Gorex): { additional: { exileCreaturesLess: 2 } }, the cards named in a.exileCards
@@ -531,7 +533,7 @@ export const SANDBOX = {
         Object.keys(payment.fromPool).length && `${Object.entries(payment.fromPool).map(([c, n]) => `{${c}}`.repeat(n)).join('')} from the pool`,
         payment.life && `${payment.life} life`,
       ].filter(Boolean);
-      paid = `paid ${price}${alt?.life ? ` and ${alt.life} life` : ''}${alt ? ` (${alt.alt})` : ''}${kicked ? ` (kicked${kicked > 1 ? ` ${kicked} times` : ''})` : ''}${esc ? ` (escalated ${esc.times === 1 ? 'once' : `${esc.times} times`}${esc.tap ? `, tapping ${escalated.map((u) => game.cardName(game.objects.get(u))).join(', ')}` : ''})` : ''}${convoke.length ? ` (${av.improvise && !av.convoke ? 'improvising with' : 'convoking'} ${convoke.map((u) => game.cardName(game.objects.get(u))).join(', ')})` : ''}${delve.length ? ` (delving ${delve.length} card${delve.length > 1 ? 's' : ''})` : ''}${how.length ? ` (${how.join('; ')})` : ''}`;
+      paid = `paid ${price}${alt?.life ? ` and ${alt.life} life` : ''}${alt ? ` (${alt.alt})` : ''}${kicked ? ` (kicked${kicked > 1 ? ` ${kicked} times` : ''})` : ''}${esc ? ` (escalated ${esc.times === 1 ? 'once' : `${esc.times} times`}${esc.tap ? `, tapping ${escalated.map((u) => game.cardName(game.objects.get(u))).join(', ')}` : ''})` : ''}${convoke.length ? ` (${av.improvise && !av.convoke ? 'improvising with' : 'convoking'} ${convoke.map((u) => game.cardName(game.objects.get(u))).join(', ')})` : ''}${delve.length ? ` (${av.handHelp ? 'exiling' : 'delving'} ${delve.length} card${delve.length > 1 ? 's' : ''})` : ''}${how.length ? ` (${how.join('; ')})` : ''}`;
       reminders = payment.tap.filter((t) => t.extra).map((t) => `${t.name}: ${t.extra}`);
     }
     const fromCommand = o.zone === 'command' && o.isCommander;
@@ -601,6 +603,7 @@ export const SANDBOX = {
     if (obj && manaSpent) obj.manaSpent = manaSpent;
     if (obj && snowSpent) obj.snowSpent = snowSpent;
     if (obj && alt?.alt === 'its other cost') obj.altPaid = true; // "If the {1}{B} cost was paid" (Baleful Mastery)
+    if (obj && discarded) obj.discardedLand = /\bLand\b/.test(game.card(discarded.card)?.type || ''); // Grab the Prize
     if (obj && treasureSpent) { obj.treasureMana = true; obj.treasureCount = treasureCount; }
     if (obj && to === 'stack') obj.castFrom = from; // "if this spell was cast from exile"
     if (obj && alt?.alt === 'foretell') obj.foretold = true; // "if this spell was foretold"
@@ -732,10 +735,11 @@ export const SANDBOX = {
       const counter = src.counterCost && colors.some((c) => src.counterCost.colors.includes(c)) ? src.counterCost.kind : null;
       if (counter) spendCounter(p, o, counter); // Vivid lands
       o.madeMana = { at: stamp, colors, hurt, counter, gain };
+      tapCounter(game, o); // Twitching Doll
       record(game, { type: 'manaTap', uid: o.uid, pid: p.id, artifact: /\bArtifact\b/.test(characteristics(game, o).type) });
       made = ` for ${colors.map((c) => `{${c}}`).join('')}${hurt ? ` (it dealt ${hurt} damage to ${p.name}: ${p.life})` : counter ? ` (removing a ${counter} counter)` : src.extra ? ` (${src.extra})` : ''}`;
     } else if (was && !o.tapped && o.madeMana) {
-      if (o.madeMana.at === stamp) { for (const c of o.madeMana.colors) p.manaPool[c] = Math.max(0, p.manaPool[c] - 1); if (o.madeMana.hurt) p.life += o.madeMana.hurt; if (o.madeMana.gain) p.life -= o.madeMana.gain; if (o.madeMana.paid) p.manaPool[o.madeMana.paid] += 1; if (o.madeMana.counter) spendCounter(p, o, o.madeMana.counter, -1); }
+      if (o.madeMana.at === stamp) { tapCounter(game, o, true); for (const c of o.madeMana.colors) p.manaPool[c] = Math.max(0, p.manaPool[c] - 1); if (o.madeMana.hurt) p.life += o.madeMana.hurt; if (o.madeMana.gain) p.life -= o.madeMana.gain; if (o.madeMana.paid) p.manaPool[o.madeMana.paid] += 1; if (o.madeMana.counter) spendCounter(p, o, o.madeMana.counter, -1); }
       o.madeMana = null;
     }
     emitAbout(game, p, 'tap', { uid: o.uid, tapped: o.tapped }, [o], (n) => `${p.name} ${o.tapped ? 'tapped' : 'untapped'} ${n}${made}.`);

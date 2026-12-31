@@ -14,6 +14,7 @@ import { inklings } from './effects-widen4.js';
 import { palmFor, palmed } from './effects-widen5.js';
 import { vigorOver, arbiterHolds } from './effects-widen6.js';
 import { crawlHolds, attackersSafe, hazed } from './effects-widen7.js';
+import { hostSafe } from './effects-widen8.js';
 import { unpreventable, redirectTo, flyersBarred } from './effects-played.js';
 import { putCounters, playerCountersAfter } from './counters.js';
 import { altisaurCap, zombieMills } from './replacements.js';
@@ -80,6 +81,7 @@ export const keptFrom = (game, o) => [...vowedTo(o), ...flyersBarred(game, o), .
 // Why a creature can't attack right now (null: it can). Unknown cards fall back on `force`.
 export function cantAttack(game, o, defender) {
   if (o.zone !== 'battlefield') return 'it is not on the battlefield';
+  if (game.turn?.noAttacks === game.turn?.number && game.turn) return "creatures can't attack this turn"; // Orim's Chant
   if (!isCreature(game, o)) return 'it is not a creature';
   if (o.tapped) return 'it is tapped';
   if (hasKeyword(game, o, 'defender') && !hasKeyword(game, o, 'ignoredefender') && !defenderMayAttack(game, o, defender)) return 'it has defender'; // "as though it didn't have defender" (drafter-triggers.js)
@@ -326,6 +328,7 @@ export function endCombat(game) {
 // "During your turn, prevent all damage that would be dealt to Frodo": { static: [{ preventDamageToSelf: 'yourTurn' }] }
 export function damageShielded(game, o) {
   if (o.temp?.noCombatDamageTo) return true; // Maze of Ith
+  if (hostSafe(game, o)) return true; // Caduceus, Staff of Hermes
   if (o.temp?.shield) return true; // "Prevent all damage that would be dealt to him this turn" (Gideon)
   if (o.pacified?.both && pacified(game, o)) return true; // "prevent all damage that would be dealt to and dealt by" (Dovin, Hand of Control)
   return (scriptOf(game, o)?.static || []).some((s) => s.preventDamageToSelf === 'yourTurn' && game.turn?.active === o.controller);

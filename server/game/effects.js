@@ -44,6 +44,7 @@ import { widen4Effects } from './effects-widen4.js';
 import { widen5Effects, palmed } from './effects-widen5.js';
 import { widen6Effects, vigorOver } from './effects-widen6.js';
 import { widen7Effects, attackersSafe, hazed } from './effects-widen7.js';
+import { widen8Effects, hostSafe, noteRed } from './effects-widen8.js';
 import { playedEffects, unpreventable, redirectTo } from './effects-played.js';
 import { putCounters, playerCountersAfter } from './counters.js';
 import { precon2Effects, tokenSwap } from './effects-precon2.js';
@@ -304,6 +305,7 @@ export function dealDamage(game, srcObj, t, n, ctx) {
   // "all damage that would be dealt to you and creatures you control is dealt to it instead" (Heroic Sacrifice)
   { const r = redirectTo(game, isPlayerId(game, t) ? t : objOf(game, t)?.zone === 'battlefield' && isCreature(game, objOf(game, t)) ? objOf(game, t).controller : null); if (r) t = r.uid; }
   const free = unpreventable(game); // "Damage can't be prevented." (Spider-Punk)
+  if (!free && !isPlayerId(game, t) && hostSafe(game, objOf(game, t))) return `damage to ${game.cardName(objOf(game, t))} is prevented`; // Caduceus
   if (!free && isPlayerId(game, t) && palmed(game, t, red?.uid, n)) return `${n} damage to ${pl(game, t)?.name} is prevented`; // Deflecting Palm
   if (!free && (hazed(game, srcObj) || (!isPlayerId(game, t) && attackersSafe(game, objOf(game, t))))) return `${n} damage is prevented`; // Obscuring Haze, Iroas
   if (!free && srcObj && pacified(game, srcObj)) return `${game.cardName(srcObj)}'s damage is prevented`;
@@ -375,6 +377,7 @@ export function dealDamage(game, srcObj, t, n, ctx) {
     const dd = srcObj && (scriptOf0(game, srcObj)?.static || []).find((s) => s.damageDestroys);
     if (dd && new RegExp(`\\b(?:${dd.damageDestroys})\\b`).test(c.type)) o.deathtouched = true;
   }
+  noteRed(game, red, srcObj?.controller ?? controller, n); // Temple of Power
   if (lifelink) { const me = pl(game, controller); if (me) { me.life += lifeGained(game, me.id, n); said += `, ${me.name} gains ${n} (lifelink)`; } }
   return said;
 }
@@ -460,6 +463,7 @@ Object.assign(EFFECTS, widen4Effects());
 Object.assign(EFFECTS, widen5Effects());
 Object.assign(EFFECTS, widen6Effects());
 Object.assign(EFFECTS, widen7Effects());
+Object.assign(EFFECTS, widen8Effects());
 Object.assign(EFFECTS, playedEffects()); // cards from decks that have been played (effects-played.js)
 Object.assign(EFFECTS, widenEffects()); // cards that finish library decks (effects-widen.js)
 Object.assign(EFFECTS, stapleEffects()); // the most-played Commander cards (effects-staples.js)

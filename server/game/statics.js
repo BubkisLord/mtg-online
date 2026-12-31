@@ -11,7 +11,8 @@ import { cantLoseGame } from './abilities.js';
 import { castFaces } from './mana.js';
 import { scriptByName } from '../cards/registry.js';
 import { checkIf } from './triggers.js';
-import { characteristics } from './layers.js';
+import { characteristics, allStatics } from './layers.js';
+import { noncombatPlus, redAtLeast } from './effects-widen8.js';
 import { damageTimes } from './effects-widen3.js';
 import { goldnight } from './effects-widen5.js';
 
@@ -29,7 +30,11 @@ export const redPlus = (game, src, pid, n, to = null, combat = false) => {
   if (hit != null && hit !== pid) n += staticsOf(game, pid).reduce((k, s) => k + (s.sourcePlus && s.source !== src.uid ? s.sourcePlus : 0), 0);
   // redFoesPlus: "a red source you control", itself too, to an opponent or what an opponent controls (Torbran)
   const st = staticsOf(game, pid).filter((s) => (s.redSourcePlus && s.source !== src.uid) || (s.redFoesPlus && hit != null && hit !== pid));
-  const times = (k) => goldnight(game, damageTimes(staticsOf(game, pid), k, hit != null && hit !== pid, combat), hit); // Gisela, Twinflame Tyrant, Fiery Emancipation
+  if (!combat && hit != null && hit !== pid) n += noncombatPlus(game, pid); // Artist's Talent
+  // Ojer Axonil: at least his power, from a red source to an opponent (last: the opponent would have it so)
+  const least = (k) => (!combat && game.playerById(to) && hit !== pid && redSource() ? redAtLeast(game, pid, k) : k);
+  const redSource = () => ((src.zone === 'battlefield' || src.zone === 'stack' ? characteristics(game, src).colors : game.card(src.card)?.colors) || []).includes('R');
+  const times = (k) => least(goldnight(game, damageTimes(staticsOf(game, pid), k, hit != null && hit !== pid, combat), hit)); // Gisela, Twinflame Tyrant, Fiery Emancipation
   if (!st.length) return times(n);
   const colors = src.zone === 'battlefield' || src.zone === 'stack' ? characteristics(game, src).colors : game.card(src.card)?.colors;
   return times((colors || []).includes('R') ? n + st.reduce((k, s) => k + (s.redSourcePlus || s.redFoesPlus), 0) : n);
@@ -59,7 +64,7 @@ export function staticsOf(game, pid) {
 // one-shot extra for this turn (Explore).
 export function landsAllowed(game, pid) {
   const p = game.playerById(pid);
-  return 1 + staticsOf(game, pid).reduce((n, s) => n + (s.extraLands || 0), 0) + (p?.extraLandsThisTurn || 0);
+  return 1 + staticsOf(game, pid).reduce((n, s) => n + (s.extraLands || 0), 0) + allStatics(game).reduce((n, s) => n + (s.extraLandsAll || 0), 0) + (p?.extraLandsThisTurn || 0);
 }
 
 // The permanent that lets this player play lands from `from` ('graveyard' | 'libraryTop'), or null.

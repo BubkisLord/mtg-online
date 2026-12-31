@@ -622,6 +622,7 @@ export function searchOptions(game, pid, spec, zone = 'library') {
       && (spec.mvLe == null || manaValueOf(game, game.objects.get(u)) <= spec.mvLe) // "with mana value X or less"
       && (spec.mvGe == null || manaValueOf(game, game.objects.get(u)) >= spec.mvGe)
       && (!spec.keyword || [...(card?.keywords || []), ...(card?.faces?.[0]?.keywords || [])].some((k) => k.toLowerCase() === spec.keyword)) // "a card with flash"
+      && (!spec.without || !new RegExp(`\\b${spec.without}\\b`).test(line)) // "a nonlegendary card" (Unmarked Grave)
       && (!spec.permanent || !/\b(Instant|Sorcery)\b/.test(line)) // "a permanent card"
       && ((!PT.length && spec.ptGe == null && spec.ptLe == null) || ((pt) => pt && PT.every(([k, i, d]) => d * (pt[i] - spec[k]) >= 0)
         && (spec.ptGe == null || Math.max(...pt) >= spec.ptGe) && (spec.ptLe == null || Math.min(...pt) <= spec.ptLe))(printedPt(game, u))) // "with power or toughness 6 or greater" (Rootless Yew)
