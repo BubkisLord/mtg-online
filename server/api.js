@@ -29,11 +29,17 @@ import { makeOfficialApi } from './official-api.js';
 import zlib from 'node:zlib';
 import { readReplay, replayInfo, replayPart, replayOpen, hasReplay } from './replays.js';
 
+const simLimit = rateLimiter(10, 3600000); // 200 games each, on the server's processor
+const MAX_DECKS = 300; // per player
 const matUploads = rateLimiter(30, 60000); // playmat pictures: each is redrawn, which takes the server a moment
 
-export function makeApi({ getDb, auth, games, anyoneHere, refreshCards, reloadSets, onReview, onPlaymat, isImporting, ai = null, BUILD, json, readBody, serveFile, HttpError }) {
+export function makeApi({ getDb, auth, games, anyoneHere, sight, social, accounts, socialApi, refreshCards, reloadSets, onReview, onPlaymat, isImporting, ai = null, BUILD, json, readBody, serveFile, HttpError }) {
   let db = getDb();
-  const setsApi = makeSetsApi({ getDb, reloadSets, json, readBody, HttpError });
+  // Decks and custom sets are seen by their owner and the owner's friends (tables.js); the host can open any by id.
+  const seesDeck = (who, d) => sight.seesOwned(who.player?.id, d.owner);
+  const setOwners = () => new Map((db.sets || []).map((s) => [s.id, s.owner]));
+  const seesCard = (who) => { const owners = setOwners(), me = who.player?.id; return (c) => !c.custom || sight.seesOwned(me, owners.get(c.id.split('/')[0])); };
+  const setsApi = makeSetsApi({ getDb, reloadSets, sees: (who, owner) => sight.seesOwned(who.player?.id, owner), json, readBody, HttpError });
   const officialApi = makeOfficialApi({ dataDir: DATA_DIR, getDb: () => db, json, readBody, HttpError });
 function deckForClient(d, who) {
     const nameOf = (ref) => db.get(ref)?.name || ref;
@@ -97,7 +103,7 @@ function deckForClient(d, who) {
     const id = decodeURIComponent(url.pathname.slice('/api/reviews'.length).replace(/^\//, '')), me = who.player?.id;
     if (!me) throw new HttpError(403, 'Log in as a player to review decks');
     if (!id) {
-      const decks = listDeckObjects().map((d) => ({ d, approval: approvalFor(d, db, me), mine: d.owner === me || (!d.owner && who.host) })).filter((x) => x.approval && (x.mine || x.approval.status !== 'draft'));
+      const decks = listDeckObjects().filter((d) => seesDeck(who, d)).map((d) => ({ d, approval: approvalFor(d, db, me), mine: d.owner === me || (!d.owner && who.host) })).filter((x) => x.approval && (x.mine || x.approval.status !== 'draft'));
       return json(res, 200, { waiting: decks.filter((x) => x.approval.waiting).length, decks: decks.map(({ d, approval, mine }) => ({ ...librarySummary(d), approval, mine, custom: customRefs(d).length })) });
     }
     const deck = getDeck(id), answer = (code = 200) => {
@@ -106,16 +112,17 @@ function deckForClient(d, who) {
         sim: { no: noSim(deck), running: sims.running(id), failed: simFailed.get(id) === r?.stamp && !r?.sim },
         deck: { ...librarySummary(deck), commander: deck.commander, partner: deck.partner || null, main: deck.main, sideboard: deck.sideboard }, review: r, cards: Object.fromEntries([...new Set(refs)].filter((x) => x && db.get(x)).map((x) => [x, publicCard(db.get(x))])) });
     };
-    if (!deck || !customRefs(deck).length) throw new HttpError(404, 'That deck has nothing to review');
+    if (!deck || !customRefs(deck).length || !(seesDeck(who, deck) || who.host)) throw new HttpError(404, 'That deck has nothing to review');
     try {
       const r = reviewOf(deck, db, who);
       if (r.status === 'draft' && !r.mine) throw new HttpError(404, 'That deck isn’t up for review');
       if (req.method === 'GET') return answer();
       if (req.method === 'DELETE') withdraw(deck, who);
-      else if (req.method === 'POST') { const body = (await readBody(req)) || {}; if (body.submit) submit(deck, db, who, auth.players); else if (body.sim) {
+      else if (req.method === 'POST') { const body = (await readBody(req)) || {}; if (body.submit) submit(deck, db, who, social.friendsOf(me).map((x) => ({ id: x }))); else if (body.sim) {
         const no = noSim(deck);
         if (no) throw new HttpError(400, no);
         if (!r.mine && !r.canReview) throw new HttpError(403, 'You aren’t reviewing this deck');
+        if (!sims.running(id) && !simLimit.allow(me)) throw new HttpError(429, 'That is a lot of sim reports: try again in an hour');
         sims.start(id, r.stamp);
         simFailed.delete(id);
       } else review(deck, db, who, body); }
@@ -125,6 +132,7 @@ function deckForClient(d, who) {
     return answer();
   }
 
+  const roomForDeck = (me) => { if (listDeckObjects().filter((d) => d.owner === me).length >= MAX_DECKS) throw new HttpError(400, `You have ${MAX_DECKS} decks, as many as one player can: delete one first`); };
   let steering = false; // one description at a time: the model shares the PC with the games
   async function decksApi(req, res, url, who) {
     const rest = url.pathname.slice('/api/decks'.length).replace(/^\//, '');
@@ -135,12 +143,13 @@ function deckForClient(d, who) {
       const plays = readPlays(); // people's plays per deck (deck-plays-store.js), so the library can sort by them
       const owned = me ? readCollection(me).cards : {};
       const have = Object.keys(owned).length ? (d) => { const o = ownedOf(d, owned, (ref) => db.get(ref)); return { owned: { have: o.have, total: o.total } }; } : () => ({});
-      const shown = listDeckObjects().map((d) => ({ d, approval: approvalFor(d, db, me) })).filter(({ d, approval }) => approval?.status !== 'draft' || !me || d.owner === me || (!d.owner && who.host)); // a draft is its owner's alone
+      const shown = listDeckObjects().filter((d) => seesDeck(who, d)).map((d) => ({ d, approval: approvalFor(d, db, me) })).filter(({ d, approval }) => approval?.status !== 'draft' || !me || d.owner === me || (!d.owner && who.host)); // a draft is its owner's alone
       return json(res, 200, shown.map(({ d, approval }) => ({ ...librarySummary(d), ...(approval && { approval }), ...have(d), mine: !!me && d.owner === me, shelf: shelfOf(d, me), plays: plays.decks[d.id]?.plays || 0, wins: plays.decks[d.id]?.wins || 0 })));
     }
     if (req.method === 'GET' && id === 'most-played') { // ?limit=20&bots=1&mode=commander: decks ranked by plays
       const q = url.searchParams;
-      return json(res, 200, mostPlayed({ limit: Number(q.get('limit')) || 20, bots: q.get('bots') === '1', mode: q.get('mode') || null }));
+      const seen = (id) => { const d = getDeck(id); return !!d && seesDeck(who, d); }; // somebody else's private deck isn't named
+      return json(res, 200, mostPlayed({ limit: 500, bots: q.get('bots') === '1', mode: q.get('mode') || null }).filter((d) => seen(d.id)).slice(0, Math.max(1, Number(q.get('limit')) || 20)));
     }
     if (req.method === 'POST' && id === 'check') { // legality of an unsaved deck (the deckbuilder, live)
       const body = await readBody(req);
@@ -170,7 +179,8 @@ function deckForClient(d, who) {
       steering = true;
       try { return json(res, 200, await steer(body?.text, db, { ...ai, format: body?.format })); } catch (e) { throw e instanceof AiError ? new HttpError(502, e.message) : e; } finally { steering = false; }
     }
-    if (req.method === 'POST' && id === 'import') { // { name, text, format? }
+    if (req.method === 'POST' && id === 'import') {
+      roomForDeck(me); // { name, text, format? }
       const body = await readBody(req);
       const parsed = parseDeckText(body?.text);
       const r = resolveDeck(parsed, db, { format: body?.format || null });
@@ -180,14 +190,15 @@ function deckForClient(d, who) {
       const saved = saveDeck({ name: body?.name || parsed.name || 'Imported deck', format, commander: r.commander, partner: r.partner, main: r.main, sideboard: r.sideboard, source: 'imported', tags: body?.tags }, { owner: me });
       return json(res, 201, deckForClient(saved, who));
     }
-    if (req.method === 'POST' && !id) { const body = await readBody(req); return json(res, 201, deckForClient(saveDeck({ ...body, source: body?.source === 'generated' ? 'generated' : 'built' }, { owner: me }), who)); }
+    if (req.method === 'POST' && !id) { roomForDeck(me); const body = await readBody(req); return json(res, 201, deckForClient(saveDeck({ ...body, source: body?.source === 'generated' ? 'generated' : 'built' }, { owner: me }), who)); }
     const deck = getDeck(id);
-    if (!deck) throw new HttpError(404, 'No such deck');
+    if (!deck || !(seesDeck(who, deck) || who.host)) throw new HttpError(404, 'No such deck');
     if (req.method === 'GET' && sub === 'check') {
       const mode = MODES[url.searchParams.get('mode')] || MODES['1v1'];
       return json(res, 200, checkDeck(deck, mode, db));
     }
-    if (req.method === 'POST' && sub === 'clone') { // copy any deck you can see into your own decks
+    if (req.method === 'POST' && sub === 'clone') {
+      roomForDeck(me); // copy any deck you can see into your own decks
       const body = await readBody(req).catch(() => null);
       const name = String(body?.name || `${deck.name} (copy)`).slice(0, 60);
       const { id: _id, owner: _o, version: _v, updatedAt: _u, ...rest } = deck;
@@ -197,8 +208,8 @@ function deckForClient(d, who) {
     if (req.method === 'GET') return json(res, 200, deckForClient(deck, who));
     if (req.method === 'PUT' && sub === 'cosmetics') return json(res, 200, deckForClient(saveCosmetics(id, await readBody(req), { owner: me }), who));
     if (req.method === 'PUT') return json(res, 200, deckForClient(saveDeck(await readBody(req), { id, owner: me }), who));
-    if (req.method === 'DELETE') { // your own decks; the host may delete any
-      if (!who.host && !(me && deck.owner === me)) throw new HttpError(403, 'Only its owner or the host can delete this deck');
+    if (req.method === 'DELETE') { // its owner, or the host
+      if (!who.host && deck.owner !== me) throw new HttpError(403, 'Only its owner or the host can delete a deck');
       deleteDeck(id); forgetApproval(id);
       return json(res, 200, { ok: true });
     }
@@ -233,16 +244,17 @@ function deckForClient(d, who) {
     if (!rest) {
       const q = url.searchParams.get('q') || '';
       const limit = Math.max(1, Math.min(200, Math.floor(Number(url.searchParams.get('limit'))) || 60)); // a negative limit would slice off the end, not cap
-      let only = null;
+      const seen = seesCard(who);
+      let only = q.trim() ? seen : null;
       if (url.searchParams.get('owned') === '1') { // the cards this player owns
         const owned = who.player ? readCollection(who.player.id).cards : {};
-        only = (c) => !!owned[c.id] || (!c.token && alwaysOwned(c));
+        only = (c) => seen(c) && (!!owned[c.id] || (!c.token && alwaysOwned(c)));
       }
-      const found = db.search(q, { limit: only ? 1e6 : 4000, only });
+      const found = db.search(q, { limit: url.searchParams.get('owned') === '1' ? 1e6 : 4000, only });
       return json(res, 200, { count: db.size, found: found.length, cards: rankSearch(found, q).slice(0, limit).map(publicCard) });
     }
     if (rest === 'random') { // one random card matching a search (the tavern's decorative hand)
-      const pool = db.search(url.searchParams.get('q') || '', { limit: 1e6 }).filter((c) => !c.faces?.length || c.layout === 'transform' || c.layout === 'modal_dfc');
+      const pool = db.search(url.searchParams.get('q') || '', { limit: 1e6, only: seesCard(who) }).filter((c) => !c.faces?.length || c.layout === 'transform' || c.layout === 'modal_dfc');
       return pool.length ? json(res, 200, publicCard(pool[Math.floor(Math.random() * pool.length)])) : json(res, 404, { error: 'No card matches' });
     }
     if (rest === 'named') { const c = db.named(url.searchParams.get('name') || ''); return c ? json(res, 200, publicCard(c)) : json(res, 404, { error: 'No card with that name' }); }
@@ -291,6 +303,9 @@ function deckForClient(d, who) {
     const [id, part] = url.pathname.slice('/api/replays/'.length).split('/');
     const meta = readReplay(id);
     if (!meta) throw new HttpError(404, 'That replay is no longer kept');
+    // every hand is in it: for the people who played, their friends, and the host
+    const played = meta.players.map((p) => p.account).filter(Boolean), me = who.player.id;
+    if (!who.host && !played.some((id) => id === me || social.areFriends(id, me))) throw new HttpError(403, 'Only its players and their friends can watch that replay');
     if (!replayOpen(meta, games)) throw new HttpError(403, 'You can watch it once the match is over');
     if (part === undefined) return json(res, 200, replayInfo(meta));
     const seat = url.searchParams.get('seat') || meta.players[0].id;
@@ -330,12 +345,12 @@ return async function api(req, res, url, who, token) {
       onPlaymat?.(who.player.id, playmat);
       return json(res, 200, { playmat, matPictures: matPictures(who.player.id) });
     }
-    if (p === '/api/me') return json(res, 200, { player: who.player, sleeve: who.player ? readSleeve(who.player.id) : null, playmat: who.player ? readPlaymat(who.player.id) : null, matPictures: who.player ? matPictures(who.player.id) : [], host: who.host, spectator: who.spectator, tempPassword: !!who.player && auth.isTemp(who.player.id), players: auth.players, build: BUILD, token });
+    if (p === '/api/me') return json(res, 200, { player: who.player, sleeve: who.player ? readSleeve(who.player.id) : null, playmat: who.player ? readPlaymat(who.player.id) : null, matPictures: who.player ? matPictures(who.player.id) : [], host: who.host, spectator: who.spectator, tempPassword: !!who.player && auth.isTemp(who.player.id), hasRecovery: !!who.player && accounts.hasRecovery(who.player.id), players: who.player ? [who.player.id, ...social.friendsOf(who.player.id)].map((x) => accounts.get(x)).filter(Boolean).map(({ id, name }) => ({ id, name })) : [], build: BUILD, token });
     if (p === '/api/static') return json(res, 200, { ...Game.staticData(), cards: { count: db.size, ...db.meta }, ai: !!ai });
-    if (p === '/api/games') { // open tables; 'you' marks one where this account already has a seat (any browser)
-      const mine = (g) => !!who.player && g.game.players.some((x) => x.account === who.player.id);
-      return json(res, 200, [...games.values()].filter((g) => g.game.phase !== 'ended' && (anyoneHere(g) || mine(g)))
-        .map((g) => ({ code: g.game.code, phase: g.game.phase, mode: g.game.options.mode, players: g.game.players.map((x) => x.name), you: mine(g) })));
+    if (socialApi.mine(p)) return socialApi.handle(req, res, url, who);
+    if (p === '/api/games') { // the tables this player may see (tables.js); 'you' marks one where this account already has a seat (any browser)
+      return json(res, 200, [...games.values()].filter((g) => g.game.phase !== 'ended').map((g) => [g, sight.listed(g, who.player?.id)]).filter(([g, why]) => why && (anyoneHere(g) || why === 'mine'))
+        .map(([g, why]) => ({ code: g.game.code, phase: g.game.phase, mode: g.game.options.mode, players: g.game.players.map((x) => x.name), seats: g.game.seatCount(), visibility: g.game.options.visibility === 'public' ? 'public' : 'private', why, you: why === 'mine' })));
     }
     if (p === '/api/decks' || p.startsWith('/api/decks/')) return decksApi(req, res, url, who);
     if (p === '/api/cards' || p.startsWith('/api/cards/')) return cardsApi(req, res, url, who);
@@ -346,10 +361,11 @@ return async function api(req, res, url, who, token) {
     if (p === '/api/symbols') return serveFile(res, scryPaths(DATA_DIR).symbols);
     if (p.startsWith('/api/profile/')) { // a player with no finished games yet gets an empty record
       const id = decodeURIComponent(p.slice('/api/profile/'.length));
-      const prof = publicProfile(id);
+      const me = who.player?.id, prof = publicProfile(id), known = accounts.get(id);
+      if (!known && !who.host) throw new HttpError(404, 'No such player');
+      if (id !== me && !who.host && !social.areFriends(id, me)) return json(res, 200, { id, name: known.name, games: prof?.games || 0, wins: prof?.wins || 0, byDeck: {}, byMode: {}, recent: [], limited: true }); // the rest is for friends
       if (prof) return json(res, 200, { ...prof, recent: prof.recent.map(({ replay, ...r }) => (hasReplay(replay) ? { ...r, replay } : r)) });
-      const player = auth.players.find((x) => x.id === id);
-      return player ? json(res, 200, { id, name: player.name, games: 0, wins: 0, byDeck: {}, byMode: {}, recent: [] }) : json(res, 404, { error: 'No such player' });
+      return known ? json(res, 200, { id, name: known.name, games: 0, wins: 0, byDeck: {}, byMode: {}, recent: [] }) : json(res, 404, { error: 'No such player' });
     }
     if (p === '/api/scryfall') {
       if (req.method === 'GET') return json(res, 200, { count: db.size, ...db.meta, importing: isImporting() });

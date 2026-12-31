@@ -69,7 +69,7 @@ test('open tables mark the one where you already have a seat', async () => {
   const states = [];
   ws.on('message', (m) => { const msg = JSON.parse(m); if (msg.type === 'state') states.push(msg.state); });
   await new Promise((r) => ws.on('open', r));
-  ws.send(JSON.stringify({ type: 'create' }));
+  ws.send(JSON.stringify({ type: 'create', visibility: 'public' }));
   for (let i = 0; i < 50 && !states.length; i++) await new Promise((r) => setTimeout(r, 40));
   const code = states[0].code;
   const forAnn = (await (await call('/api/games', ANN)).json()).find((g) => g.code === code);
