@@ -9,7 +9,7 @@ import { putCounters } from './counters.js';
 import { rand, blocksOf } from './util.js';
 import { cardToken } from './effects-lanec.js';
 import { EFFECTS } from './effects.js';
-import { late, at, field, typeOf, opt, names, inTurnOrder, foes, mark, those, mine, power, worth, zone, later, flow, entered, YES } from './loaded-kit.js';
+import { late, FX, IFS, NUM, OK, WORDS, at, field, typeOf, opt, names, inTurnOrder, foes, mark, those, mine, power, worth, zone, later, flow, entered, YES } from './loaded-kit.js';
 
 // ---------------- rules ----------------
 // "Each creature card in your hand has cycling {1}{U}." (Rhet-Tomb Mystic), "Each Sliver creature card in your graveyard has encore {X},
@@ -41,6 +41,8 @@ export function enterWith(game, o, x) {
   if (o.zone !== 'battlefield') return;
   for (const [kind, n] of Object.entries(x.counters || {})) putCounters(game, o, kind, n, o.controller);
   if (x.haste) o.temp = { ...o.temp, keywords: [...(o.temp?.keywords || []), 'haste'] };
+  if (x.tapped) o.tapped = true;
+  if (x.sacAtEnd) (game.delayed ||= []).push({ step: 'end', afterTurn: -1, controller: o.controller, card: null, do: [{ sacrificeUid: o.uid }], text: `Sacrifice ${game.cardName(o)}` });
 }
 export const giveSpell = (sp, x) => { const had = sp.onEnter || {}; sp.onEnter = { ...had, ...x, counters: { ...(had.counters || {}), ...Object.fromEntries(Object.entries(x.counters || {}).map(([k, n]) => [k, n + (had.counters?.[k] || 0)])) } }; };
 // "You may pay eight {E} rather than pay the mana cost for permanent spells you cast." (Nissa, Worldsoul Speaker)
@@ -103,6 +105,7 @@ export function followPlan(game, p) {
 
 // ---------------- conditions, counts, filter words, events ----------------
 export function loadedIf(game, c, ctx) {
+  if (c.fx) return !!IFS[c.fx](game, ctx, c.arg);
   if (c.playerHitBy) return (game.turn?.hitTypes || []).some((t) => new RegExp(`\\b${c.playerHitBy}\\b`).test(t)); // "if a player was dealt combat damage by a Zombie this turn"
   if (c.yardCreatures) return zone(game, 'graveyard', ctx.controller).filter((o) => /\bCreature\b/.test(typeOf(game, o))).length >= c.yardCreatures;
   if (c.hurtByKinds) return (ctx.event?.extra?.kinds || []).some(([pid, t]) => pid === ctx.controller && c.hurtByKinds.some((k) => t.includes(k)));
@@ -118,9 +121,10 @@ export function loadedIf(game, c, ctx) {
   if (c.eventCardIs) return new RegExp(`\\b(?:${c.eventCardIs})\\b`).test(game.card(ctx.event?.card)?.type || ''); // "Whenever you discard a creature card"
   return undefined;
 }
+export const loadedLess = (game, o, targets) => late.less(game, o, targets);
 export function loadedCount(game, spec, ctx) {
   const [name, arg] = String(spec).split(/:(.*)/s);
-  const n = COUNTS[name];
+  const n = COUNTS[name] || NUM[name];
   if (!n) throw new Error(`Unknown count loaded:${name}`);
   return n(game, ctx, arg) || 0;
 }
@@ -136,11 +140,17 @@ const COUNTS = {
 };
 export function loadedWord(game, q, o, ctx) {
   if (q === 'crewedIt') { const v = game.objects.get(ctx.source)?.crewedBy; return v?.turn === game.turn?.number && v.uids.includes(o.uid); } // Subterranean Schooner
+  if (/^fx[A-Z]/.test(q)) return WORDS[q.slice(2)](game, o, ctx);
   return null;
 }
 
 export function loadedTriggers(game, ev, { each, watchers, add, field: on, triggersOf, out }) {
   const turn = game.turn;
+  late.notes(game, ev);
+  // A trigger on any recorded event: { on: 'ev:lifeLoss', ok: name in OK }
+  { const from = out.length, more = new Map();
+    each(`ev:${ev.type}`, (x, t) => { const r = !t.ok || OK[t.ok](game, x, ev, t); if (r && typeof r === 'object') more.set(`${x.uid}|${t.text}`, r); return !!r; });
+    for (const t of out.slice(from)) { const r = more.get(`${t.source}|${t.def.text}`); if (r) t.event = { ...ev, extra: { ...ev.extra, ...r } }; } }
   if (ev.type === 'move' && ev.from === 'battlefield' && ev.to === 'graveyard' && ev.creature && turn) (turn.yoursDied ||= {})[ev.controller] = (turn.yoursDied[ev.controller] || 0) + 1;
   if (ev.type === 'countersPut' && turn && game.objects.get(ev.uid) && isCreature(game, game.objects.get(ev.uid))) (turn.putOnCreature ||= {})[ev.by] = true;
   if (ev.type === 'move' && ev.sacrificed && !ev.token && turn) (turn.sacrificedNontoken ||= {})[ev.controller] = true;
@@ -177,6 +187,7 @@ export const goneCard = (game, ctx, zones = ['graveyard', 'exile']) => { const o
 export const asZombie = (game, pid, id, more = {}) => { const o = cardToken(game, pid, id, { pt: [4, 4], colors: ['B'], sub: ['Zombie'] }); if (o && more.tapped) o.tapped = true; if (o && more.haste) o.temp = { ...o.temp, keywords: [...(o.temp?.keywords || []), 'haste'] }; return o; };
 
 export function loadedEffects() { return {
+  fx(game, ctx, name, eff) { return flow(game, ctx, `fx:${name}`, (ask, once) => FX[name](game, ctx, ask, once, eff?.arg, eff) ?? null); },
   // "you may copy that ability. You may choose new targets for the copy." (Firebender Ascension): the ability triggers once more
   copyAttackTrigger(game, ctx) {
     const c = ctx.event?.extra;

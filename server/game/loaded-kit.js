@@ -4,6 +4,11 @@ import { characteristics, isCreature } from './layers.js';
 import { matches, manaValueOf } from './targets-filter.js';
 
 export const late = {}; // what a module that loads later puts here (combat.js: cantBlock)
+// One-off rules by name, filled by effects-loaded3.js and later: FX[name](game, ctx, ask, once, arg, eff) is the effect { fx: name, arg },
+// IFS[name](game, ctx, arg) the condition { fx: name, arg }, NUM[name](game, ctx) the count 'loaded:name', OK[name](game, watcher, event, trigger)
+// what lets a trigger { on: 'ev:<event type>', ok: name } go off (an object it gives becomes the event's `extra`), WORDS[name](game, object, ctx)
+// the filter word fx<Name>.
+export const FX = {}, IFS = {}, NUM = {}, OK = {}, WORDS = {};
 export const at = (game, u) => { const o = game.objects.get(u); return o?.zone === 'battlefield' ? o : null; };
 export const field = (game) => game.zones.battlefield.map((u) => game.objects.get(u));
 export const cardOf = (game, o) => game.card(o?.card);

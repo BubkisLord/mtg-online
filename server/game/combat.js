@@ -394,7 +394,7 @@ export function autoDamage(game) {
     if (n <= 0 || muted(src) || sheltered(o) || (!free && (damageShielded(game, o) || protectedFrom(game, o, src)))) return;
     n = shield(o.uid, n);
     if (n <= 0) return;
-    if (!free && (scriptOf(game, o)?.damageAsCounters || vigorOver(game, o))) { (out.asCounters ||= {})[o.uid] = (out.asCounters[o.uid] || 0) + n; return; } // Anti-Venom
+    if (!free && (o.temp?.damageAsCounters || scriptOf(game, o)?.damageAsCounters || vigorOver(game, o))) { (out.asCounters ||= {})[o.uid] = (out.asCounters[o.uid] || 0) + n; return; } // Anti-Venom
     if (!free && scriptOf(game, o)?.preventCombatToSelf) { (out.prevented ||= {}); return; } // "Prevent all combat damage that would be dealt to ~" (Guard Gomazoa)
     if (!free && scriptOf(game, o)?.phantom) { ((out.phantom ||= {})[o.uid] = (out.phantom[o.uid] || 0) + 1); return; } // Phantom Centaur: prevented, a counter comes off per source
     out.creatures[o.uid] = (out.creatures[o.uid] || 0) + n;

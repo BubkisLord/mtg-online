@@ -11,6 +11,7 @@ import { scriptStatus } from '../server/cards/status.js';
 import { scriptByName } from '../server/cards/registry.js';
 import { EFFECT_KINDS } from '../server/game/effects.js';
 import { seedRandom } from '../server/game/util.js';
+import { FX, IFS, OK } from '../server/game/loaded-kit.js';
 import { abilitiesFor } from '../server/game/triggers.js';
 import { castableFor } from '../server/game/mana.js';
 
@@ -18,7 +19,7 @@ const only = process.env.CARD ? new RegExp(process.env.CARD) : null, CARDS = LOA
 const T = loadedTable(CARDS), OPTIONS = new Set(['to', 'mark', 'ifMarked', 'ifNotMarked', 'onlyIf', 'may']);
 test('every one of them runs fully', () => {
   const broken = [];
-  const walk = (name, list) => { for (const e of list || []) { const k = Object.keys(e).find((x) => !OPTIONS.has(x)); if (!EFFECT_KINDS.includes(k)) broken.push(`${name}: ${JSON.stringify(e)}`); if (e.reflex) walk(name, e.reflex.do); if (e.oneOf) for (const o of e.oneOf.options) walk(name, o.do); if (e.delayed) walk(name, e.delayed.do); } };
+  const walk = (name, list) => { for (const e of list || []) { const k = Object.keys(e).find((x) => !OPTIONS.has(x)); if (!EFFECT_KINDS.includes(k) || (k === 'fx' && !FX[e.fx])) broken.push(`${name}: ${JSON.stringify(e)}`); if (e.reflex) walk(name, e.reflex.do); if (e.oneOf) for (const o of e.oneOf.options) walk(name, o.do); if (e.delayed) walk(name, e.delayed.do); } };
   for (const n of CARDS) {
     const card = T.db.named(n);
     if (scriptStatus(card) !== 'full') broken.push(`${n}: ${scriptStatus(card)}`);
@@ -31,10 +32,10 @@ test('every one of them runs fully', () => {
 test('their triggers, conditions, statics and costs are ones the engine reads', () => {
   const dir = new URL('../server/game/', import.meta.url), src = readdirSync(dir).filter((f) => f.endsWith('.js')).map((f) => readFileSync(new URL(f, dir), 'utf8')).join('\n'), odd = [];
   const word = (n, w, what) => { if (!new RegExp(`\\b${w}\\b`).test(src)) odd.push(`${n}: ${what} ${w}`); };
-  const cond = (n, c) => { if (Array.isArray(c)) c.forEach((x) => cond(n, x)); else if (typeof c === 'string') word(n, c, 'condition'); else for (const [k, v] of Object.entries(c || {})) { if (!new RegExp(`\\bc(?:ond)?\\.${k}\\b|\\{ (?:[a-zA-Z, ]+, )?${k}\\b`).test(src)) odd.push(`${n}: condition ${k}`); if (['ability', 'not'].includes(k)) cond(n, v); } };
+  const cond = (n, c) => { if (Array.isArray(c)) c.forEach((x) => cond(n, x)); else if (c?.fx) { if (!IFS[c.fx]) odd.push(`${n}: condition ${c.fx}`); } else if (typeof c === 'string') word(n, c, 'condition'); else for (const [k, v] of Object.entries(c || {})) { if (!new RegExp(`\\bc(?:ond)?\\.${k}\\b|\\{ (?:[a-zA-Z, ]+, )?${k}\\b`).test(src)) odd.push(`${n}: condition ${k}`); if (['ability', 'not'].includes(k)) cond(n, v); } };
   for (const n of CARDS) {
     const s = LOADED_SCRIPTS[n] || {};
-    for (const t of s.triggers || []) { if (!src.includes(`'${t.on}'`)) odd.push(`${n}: trigger ${t.on}`); cond(n, t.if); }
+    for (const t of s.triggers || []) { if (t.on.startsWith('ev:') ? !src.includes(`type: '${t.on.slice(3)}'`) || (t.ok && !OK[t.ok]) : !src.includes(`'${t.on}'`)) odd.push(`${n}: trigger ${t.on}`); cond(n, t.if); }
     for (const t of [...(s.triggers || []), ...(s.spell || []), ...(s.modes || []), ...(s.activated || [])]) for (const e of t.do || []) cond(n, e.onlyIf);
     for (const t of s.static || []) { for (const k of Object.keys(t)) word(n, k, 'static'); cond(n, t.if); }
     for (const t of s.activated || []) { for (const k of Object.keys(t)) word(n, k, 'ability'); cond(n, t.activeIf); }
@@ -49,7 +50,7 @@ const answerAll = (x, r) => { for (let i = 0; i < 60 && x.g.choices.length; i++)
 const attempt = (fn) => { try { fn(); return true; } catch (e) { if (e instanceof GameError) return false; throw e; } };
 function play(name, r) {
   const x = T.start([name], { lands: 9, n: 3 }), { g, a, b, c } = x, done = [];
-  const settle = () => { x.s(); answerAll(x, r); };
+  const settle = () => { x.s(); answerAll(x, r); for (let i = 0; i < 5 && T.peeked(x); i++) answerAll(x, r); };
   for (const p of [a, b, c]) { for (const n of ['Bear', 'Zed', 'Golem', 'Rune']) { x.on(p, n); answerAll(x, r); } for (const n of ['Hero', 'Bolt', 'Rock', 'Isle', 'Vamp']) { x.dead(p, n); answerAll(x, r); } g.playerById(p.id).counters = { ...(g.playerById(p.id).counters || {}), energy: 9 }; }
   const card = T.db.named(name), uid = x.toHand(g, a.id, card.name);
   const inPlay = () => g.zones.battlefield.find((u) => x.o(u)?.card === card.id && !x.o(u).token);

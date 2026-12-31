@@ -323,6 +323,7 @@ function compute(game, o) {
   if (o.bestowed) { f.type = bestowedType(f.type); f.pt = null; }
   if (reconfigured(game, o)) { f.type = unCreature(f.type); f.pt = null; }
   if (o.nowEnchantment) { f.type = 'Enchantment'; f.pt = null; } // the Enduring creatures, back from the graveyard
+  if (o.onlyArtifact) { f.type = /\bLegendary\b/.test(f.type) ? 'Legendary Artifact' : 'Artifact'; f.pt = null; } // Espers to Magicite
   if (o.faceDown && o.zone === 'battlefield' && game.zones.battlefield.some((u) => hasStatic(game, game.objects.get(u), 'faceDownHas'))) return faceDownUnder(game, o); // Roshan
   if (o.faceDown) return faceDownPlain(game, o);
   const keywords = new Set(f.keywords.map((k) => String(k).toLowerCase()));
@@ -363,7 +364,8 @@ function compute(game, o) {
   if (onField && (game.turn?.stripHexShroud || []).some((pid) => pid !== o.controller)) { keywords.delete('hexproof'); keywords.delete('shroud'); } // Arcane Lighthouse
   // Theros gods: "As long as your devotion to red is less than five, ~ isn't a creature."
   const dev = onField ? (scriptOf(game, o)?.static || []).find((s) => s.devotionCreature)?.devotionCreature : null;
-  const notCreature = !!dev && devotionTo(game, o.controller, dev.colors) < dev.n;
+  const ncw = onField ? (scriptOf(game, o)?.static || []).find((s) => s.notCreatureWhile)?.notCreatureWhile : null; // The Warring Triad: "As long as there are fewer than eight cards in your graveyard, … isn't a creature."
+  const notCreature = (!!dev && devotionTo(game, o.controller, dev.colors) < dev.n) || (!!ncw && checkIf(game, ncw, { controller: o.controller, source: o.uid }));
   if (notCreature || isImpending(o)) { c.creature = false; c.type = c.type.replace(/\s*\bCreature\b/, '').replace(/\s+/g, ' ').trim(); }
   // keyword counters (rule 122.1b): a flying counter gives flying, and so on
   if (onField) for (const k of KEYWORD_WORDS) if (o.counters?.[k] > 0) keywords.add(k);

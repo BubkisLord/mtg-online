@@ -39,6 +39,8 @@ export function loadedTable(cards, more = []) {
     stack: (x, p, ...ns) => { const lib = x.mine(p, 'library'), used = []; for (const n of ns) { const u = lib.find((v) => x.g.cardName(x.o(v)) === n && !used.includes(v)); assert.ok(u, `${n} in the library`); used.push(u); } lib.splice(0, lib.length, ...used, ...lib.filter((u) => !used.includes(u))); },
     // cast and still on the stack
     put: (x, p, n, extra2 = {}) => { const uid = extra2.uid || x.toHand(x.g, p.id, n); x.g.act(p.id, { type: 'cast', ...extra2, uid }); return x.g.zones.stack.at(-1); },
+    // finish a scry or a surveil, the cards left where they are
+    peeked: (x) => { let n = 0; for (const p of x.g.players) { const pk = p.peek; if (pk?.resume) { n = (pk.uids || pk.cards).length; act(x, p, { type: 'peekDone', top: pk.uids || pk.cards }); } } return n; },
     // answer whatever is asked with its first answers until nothing is
     yes: (x, f = (c) => c.options.slice(0, Math.max(1, c.min ?? 1)).map((o) => o.value)) => { for (let i = 0; i < 30 && x.g.choices.length; i++) { const c = x.g.choices[0]; x.g.act(c.pid, { type: 'choose', id: c.id, values: f(c) }); x.s(); } },
     nextTurn: (x) => { trim(x); t.nextTurn(x); },

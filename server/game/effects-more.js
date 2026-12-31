@@ -1,5 +1,5 @@
 // Effects for the wordings in cards/drafter-more.js. Tests: test/more-wordings.test.js.
-import { untapOne } from './triggers.js';
+import { untapOne, record } from './triggers.js';
 import { EFFECTS, who, objOf } from './effects.js';
 import { moveObject, zoneList, creatureTypesOf, cleanType } from './zones.js';
 import { rand, blocksOf, stopBlocking } from './util.js';
@@ -184,6 +184,7 @@ export const MORE_EFFECTS = {
     const won = rand() < 0.5, r = scratch(game, ctx);
     if (won && r) (r.marks ||= {})[mark] = true;
     game.emit('coin', { pid: ctx.controller, text: `${game.playerName(ctx.controller)} flipped a coin for ${ctx.name}: ${won ? 'won' : 'lost'}.` }, { by: null, manual: false });
+    record(game, { type: 'coinFlipped', pid: ctx.controller, won });
     return null;
   },
 };

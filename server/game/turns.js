@@ -261,7 +261,7 @@ function beginTurn(game, pid) {
   // goad lasts until the goading player's next turn: this is it
   for (const u of game.zones.battlefield) { const o = game.objects.get(u); if (o?.goadedBy?.includes(pid)) { o.goadedBy = o.goadedBy.filter((x) => x !== pid); if (!o.goadedBy.length) delete o.goadedBy; } }
   // "until the end of your next turn": this is that next turn, the last one it may be played in
-  for (const u of game.zones.exile || []) { const pb = game.objects.get(u)?.playableBy; if (pb?.untilNext && pb.pid === pid && pb.last == null && turn.number > pb.turn) pb.last = turn.number; }
+  for (const u of [...(game.zones.exile || []), ...game.players.flatMap((q) => game.zones.byPlayer[q.id]?.graveyard || [])]) { const pb = game.objects.get(u)?.playableBy; if (pb?.untilNext && pb.pid === pid && pb.last == null && turn.number > pb.turn) pb.last = turn.number; }
   noteLife(game);
   noteBoard(game);
   game.emit('turn', { number: turn.number, active: pid, text: `Turn ${turn.number}: ${game.playerName(pid)}.` }, { by: pid });

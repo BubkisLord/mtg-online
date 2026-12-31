@@ -1054,7 +1054,7 @@ export function altCostsFor(game, pid, card, o = null) {
       && (def.if !== 'foretold' || (o?.zone === 'exile' && o.owner === pid && o.foretold != null && o.foretold < (game.turn?.number ?? 0)));
     if (def.if === 'foretold' && !(o?.zone === 'exile' && o.foretold != null)) continue;
     if (def.if === 'madness' && !(o?.zone === 'exile' && o.madness != null && o.owner === pid && o.madness === game.turn?.number)) continue; // madness: only the card discarded into exile this turn
-    out.push({ alt: k, ...(alt.impending && { impending: alt.impending }), cost: alt.cost === 'own' ? card.cost : alt.cost, from: def.from || 'hand', ok, ...(def.why && { why: def.why }), ...(alt.discardLand && { discardLand: true }), ...(alt.discardAny && { discardAny: true }), ...(alt.life && { life: alt.life }), ...(alt.face && { face: alt.face }), ...(alt.faceDown && { faceDown: true, morph: alt.morph }), ...(alt.exileOthers && { exileOthers: alt.exileOthers }) });
+    out.push({ alt: k, ...(alt.impending && { impending: alt.impending }), cost: alt.cost === 'own' ? card.cost : alt.cost, from: k === 'blitz' && o?.zone === 'graveyard' && /from your graveyard using its blitz ability/.test(text) ? 'graveyard' : def.from || 'hand', ok, ...(def.why && { why: def.why }), ...(alt.discardLand && { discardLand: true }), ...(alt.discardAny && { discardAny: true }), ...(alt.life && { life: alt.life }), ...(alt.face && { face: alt.face }), ...(alt.faceDown && { faceDown: true, morph: alt.morph }), ...(alt.exileOthers && { exileOthers: alt.exileOthers }) });
   }
   // "You may pay {0} rather than pay the mana cost for Zombie creature spells you cast." (Rooftop Storm): { payZeroFor: handCardFits spec }
   if (o && ['hand', 'command'].includes(o.zone) && !out.some((x) => x.alt === 'free') && staticsOf(game, pid).some((x) => x.payZeroFor && handCardFits(game, o, x.payZeroFor))) out.push({ alt: 'free', cost: '{0}', from: o.zone, ok: true });
@@ -1063,8 +1063,8 @@ export function altCostsFor(game, pid, card, o = null) {
   // Lurrus, Danitha, Rivaz): its own cost, once per source each of your turns (sandbox.js marks p.yardOnce)
   if (o?.zone === 'graveyard' && o.owner === pid && (game.turn?.active === pid || staticsOf(game, pid).some((x) => x.castFromYardOnce && x.anyTurn))) {
     const used = game.playerById(pid)?.yardOnce;
-    const s = staticsOf(game, pid).find((x) => x.castFromYardOnce && (x.anyTurn || game.turn?.active === pid) && !(used?.turn === game.turn?.number && used.from.includes(x.source)) && handCardFits(game, o, x.castFromYardOnce));
-    if (s) out.push({ alt: 'graveyard', cost: card.cost, from: 'graveyard', ok: true, yardOnce: s.source, ...(s.castFromYardOnce.exileAfter && { yardOnceExile: true }) });
+    const s = staticsOf(game, pid).find((x) => x.castFromYardOnce && (x.anyTurn || game.turn?.active === pid) && !(used?.turn === game.turn?.number && used.from.includes(x.source)) && (!x.castFromYardOnce.fresh || game.turn?.freshYard?.[o.uid]) && handCardFits(game, o, x.castFromYardOnce)); // fresh: put there from anywhere but the battlefield this turn (Banon)
+    if (s) out.push({ alt: 'graveyard', cost: card.cost, from: 'graveyard', ok: true, yardOnce: s.source, ...(s.castFromYardOnce.exileAfter && { yardOnceExile: true }), ...(s.castFromYardOnce.tapped && { entersTapped: true }) });
     // "cast a permanent spell of each permanent type from your graveyard" (Muldrotha)
     else if (game.turn?.active === pid) { const slot = card.cost && tideSlot(game, pid, castFaces(card)[0].type); if (slot) out.push({ alt: 'graveyard', cost: castFaces(card)[0].cost, from: 'graveyard', ok: true, yardOnce: slot }); }
   }
@@ -1267,7 +1267,7 @@ export function castableFor(game, pid) {
       continue;
     }
     if ((yardCastNow(game, o, pid) && o.playableBy.paid) || yardOpen(game, o, pid)) { // "you may cast that card" (Conduit of Worlds; Jace, Telepath Unbound)
-      const list = castFaces(card).filter((f) => !isLandType(f.type)).map((f) => {
+      const list = castFaces(card).filter((f) => !isLandType(f.type) && (o.playableBy?.face == null || o.playableBy.face === f.face)).map((f) => {
         const mx = maxX(game, p, o, f.face), late = timingProblem(game, pid, card, f);
         return { face: f.face, name: f.name, cost: costText(reduced(game, o, parseCost(f.cost), f.face), 0, 0), ok: mx >= 0, now: !late, late, maxX: Math.max(0, mx), hasX: parseCost(f.cost).x > 0, permanent: isPermanentType(f.type), from: 'graveyard', via: 'permission' };
       });
@@ -1389,7 +1389,7 @@ export function castFromTopBy(game, pid, o) {
 }
 
 // A card in a graveyard an effect lets this player cast this turn; `first`: only as their first spell of the turn (Conduit of Worlds)
-export const yardCastNow = (game, o, pid) => { const pb = o.zone === 'graveyard' && o.playableBy; return !!pb && !!pb.fromGraveyard && pb.pid === pid && pb.turn === game.turn?.number && !(pb.first && game.turn.spellsCast?.[pid] > 0); };
+export const yardCastNow = (game, o, pid) => { const pb = o.zone === 'graveyard' && o.playableBy; return !!pb && !!pb.fromGraveyard && pb.pid === pid && (pb.turn === game.turn?.number || (!!pb.untilNext && game.turn?.number > pb.turn && (pb.last == null || game.turn.number <= pb.last))) && !(pb.first && game.turn.spellsCast?.[pid] > 0); };
 export function playableFromExile(game, o, pid) {
   const pb = o?.playableBy;
   if (pb?.shared) return sharedOpen(game, pb, pid); // Share the Spoils (effects-precon2.js)

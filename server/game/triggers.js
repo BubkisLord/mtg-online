@@ -13,6 +13,7 @@
 //
 // A choice: { id, pid, kind, prompt, options: [{ value, label, card? }], min, max, resume }.
 // Its controller answers with the `choose` action.
+import { rand } from './util.js';
 import { noteLife } from './tally.js';
 import { abilityIf, equipFree, riotGranted, graveCostCards, trackSpeed } from './abilities.js';
 import { GameError } from './errors.js';
@@ -31,7 +32,7 @@ import { widen8Triggers } from './effects-widen8.js';
 import { twinCopies, widen9Triggers } from './effects-widen9.js';
 import { widen10Triggers, fitsSlots, slotFill, withinSum } from './effects-widen10.js';
 import { widen11Triggers, unlockDoor } from './effects-widen11.js';
-import { loadedIf, loadedTriggers, zoneAbilities, foreignAbilities } from './effects-loaded.js';
+import { loadedIf, loadedTriggers, zoneAbilities, foreignAbilities, loadedLess } from './effects-loaded.js';
 import { nornStops, nornAgain, spendAmong, countersAmong, blackByLife } from './effects-widen5.js';
 import { putCounters, playerCountersAfter } from './counters.js';
 import { KEYWORDS } from '../cards/keywords.js';
@@ -869,7 +870,8 @@ function place(game, t) {
   if (def.modes) {
     const src = { uid: null, sourceUid: t.source, controller: t.controller, event: t.event };
     const used = def.modesOnce ? game.objects.get(t.source)?.modesChosen || [] : def.modesOncePerTurn ? /* modesOnce: "choose one that hasn't been chosen" (Henrika Domnathi) */ game.turn?.modesUsed?.[t.source] || [] : []; // "choose one that hasn't been chosen this turn"
-    const ok = def.modes.map((m, i) => ({ m, i })).filter(({ m, i }) => !used.includes(i) && (!m.target || canTarget(game, src, m, t.controller)));
+    const ok = def.modes.map((m, i) => ({ m, i })).filter(({ m, i }) => !used.includes(i) && (!m.target || m.upTo || canTarget(game, src, m, t.controller)));
+    if (def.randomMode) return place(game, withMode(t, Math.floor(rand() * def.modes.length))); // "Choose one at random —" (Umaro, Raging Yeti)
     // "choose up to X" (Bumi): { chooseUpTo: count }
     const upTo = def.chooseUpTo ? withAmounts(game, def.chooseUpTo, { controller: t.controller, source: t.source }) : null;
     if (!ok.length || upTo === 0) {
@@ -1347,6 +1349,7 @@ function printedManaCost(game, o, def, targets) {
   if (def.equip) for (const s of allStatics(game)) if (s.equipLessOnHost && s.controller === o.controller) { const host = game.objects.get(s.source)?.attachedTo; if (host && (!targets?.[0] || targets[0] === host)) cost.generic = Math.max(0, cost.generic - s.equipLessOnHost); }
   // "Equip abilities you activate cost {1} less to activate" (Nahiri, Storm of Stone, during your turn): { equipYouLess: n }
   if (def.equip) cost.generic = Math.max(0, cost.generic - allStatics(game).filter((s) => s.equipYouLess && s.controller === o.controller).reduce((n, s) => n + s.equipYouLess, 0));
+  if (o.zone === 'battlefield' && targets?.length) cost.generic = Math.max(0, cost.generic - loadedLess(game, o, targets)); // Professor Hojo
   // Tithe Taker: "During your turn, … abilities your opponents activate cost {1} more to activate unless they're mana abilities."
   for (const s of allStatics(game)) if (s.taxOpponentAbilities && s.controller !== o.controller && (!s.yourTurn || game.turn?.active === s.controller)) cost.generic += s.taxOpponentAbilities;
   return cost;
@@ -1494,7 +1497,8 @@ export function activate(game, p, a) {
   if (ab.def.energyCost) p.counters.energy -= ab.def.energyCost; // "Pay {E}{E}"
   if (ab.def.counterCost) putCounters(game, o, ab.def.counterCost, 1, p.id); // "Put a -1/-1 counter on this creature:" (Devoted Druid; state-based actions follow)
   if (ab.def.discardHandCost) { const hand = [...zoneList(game, 'hand', p.id)]; for (const u of hand) moveObject(game, game.objects.get(u), 'graveyard', { by: p.id, quiet: true }); if (hand.length) (game.trig ||= []).push({ type: 'discards', pid: p.id, n: hand.length }); } // "Discard your hand" as a cost (Slate of Ancestry)
-  if (ab.def.exileGraveCost) for (const x of graveCostCards(game, p.id, ab.def, o).slice(0, ab.def.exileGraveCost.n === 'X' ? yardX : ab.def.exileGraveCost.n)) moveObject(game, x, 'exile', { by: p.id, quiet: true }); // "Exile a creature card from your graveyard" as a cost (abilities.js)
+  const exiledForCost = [];
+  if (ab.def.exileGraveCost) for (const x of graveCostCards(game, p.id, ab.def, o).slice(0, ab.def.exileGraveCost.n === 'X' ? yardX : ab.def.exileGraveCost.n)) exiledForCost.push(moveObject(game, x, 'exile', { by: p.id, quiet: true }).obj?.uid); // "Exile a creature card from your graveyard" as a cost (abilities.js)
   let countersRemoved = null; // "Remove all eyeball counters from this artifact" (Jar of Eyeballs): X is how many came off
   if (ab.def.removeCounters?.kind === 'any') { // "Remove two counters": of any kind, the +1/+1 counters last (Ghost-Spider)
     for (let n = ab.def.removeCounters.n; n > 0; n--) { const k = Object.keys(o.counters).filter((x) => o.counters[x] > 0).sort((x, y) => (x === '+1/+1') - (y === '+1/+1'))[0]; if (!k) break; o.counters[k] -= 1; if (!o.counters[k]) delete o.counters[k]; }
@@ -1519,13 +1523,14 @@ export function activate(game, p, a) {
   }
   const card = o.card, countersWere = c.sacrifice && Object.keys(o.counters || {}).length ? { ...o.counters } : null;
   const powerWas = c.sacrifice && o.zone === 'battlefield' ? characteristics(game, o).power ?? 0 : null; // "where X is this creature's power" (Wall of Limbs)
+  const gearWas = c.sacrifice ? game.zones.battlefield.filter((u) => game.objects.get(u).attachedTo === o.uid) : [];
   if (c.sacrifice) moveObject(game, o, 'graveyard', { by: p.id, quiet: true, sacrifice: true });
   if (c.back) moveObject(game, o, 'hand', { by: p.id, quiet: true });
   const fodderName = fodder && [].concat(fodder).map((f) => game.cardName(f)).join(', ');
   const fodderWas = fodder && !Array.isArray(fodder) && (({ power, toughness }) => ({ power: power || 0, toughness: toughness || 0, mv: fodder.token ? 0 : manaValueOf(game, fodder), legendary: /\bLegendary\b/.test(characteristics(game, fodder).type) }))(characteristics(game, fodder));
   // "Return an artifact you control to its owner's hand" as a cost (Master Transmuter): { sacrificeCost: filter, bounceCost: true }
   // "Remove a quest counter from a permanent you control" (Duchess): { sacrificeCost: 'permanent.you.has-quest', counterFrom: 'quest' }
-  if (ab.def.counterFrom) for (const f of [].concat(fodder || [])) { f.counters[ab.def.counterFrom] -= 1; if (!(f.counters[ab.def.counterFrom] > 0)) delete f.counters[ab.def.counterFrom]; }
+  if (ab.def.counterFrom) for (const f of [].concat(fodder || [])) { const k = ab.def.counterFrom === 'any' ? Object.keys(f.counters || {}).sort((a, b) => /^(-1|stun)/.test(b) - /^(-1|stun)/.test(a))[0] : ab.def.counterFrom; f.counters[k] -= 1; if (!(f.counters[k] > 0)) delete f.counters[k]; } // 'any': a harmful one first (O'aka)
   else for (const f of [].concat(fodder || [])) moveObject(game, f, ab.def.exileCost ? 'exile' : ab.def.bounceCost ? 'hand' : 'graveyard', { by: p.id, quiet: true, ...(!ab.def.bounceCost && !ab.def.exileCost && { sacrifice: true }) }); // exileCost: "Exile a creature you control" (The Soul Stone)
   for (const u of xFodder) moveObject(game, game.objects.get(u), 'graveyard', { by: p.id, quiet: true, sacrifice: true });
   const discardName = discard && [discard, ...discardMore].map((d) => game.cardName(d)).join(', ');
@@ -1540,6 +1545,8 @@ export function activate(game, p, a) {
   if (ab.def.exileGraveCost?.n === 'X') st.x = yardX;
   if (countersRemoved != null) st.countersRemoved = countersRemoved;
   if (powerWas != null) st.powerWas = Math.max(0, powerWas);
+  if (gearWas.length || countersWere) st.zackLeft = { counters: countersWere || {}, gear: gearWas }; // Zack Fair
+  if (exiledForCost.length) st.exiledForCost = exiledForCost; // Coin of Fate
   if (countersWere) st.countersWere = countersWere; // "the number of charge counters on this land", sacrificed to pay
   if (ab.def.loyaltyX) st.x = lx;
   if (!ab.def.mana && !(ab.def.do || []).some((e) => e.addMana || e.addManaCombo)) record(game, { type: 'abilityActivated', uid: o.uid, stackUid: st.uid, controller: p.id });

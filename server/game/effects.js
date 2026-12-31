@@ -49,6 +49,7 @@ import { widen9Effects } from './effects-widen9.js';
 import { widen10Effects } from './effects-widen10.js';
 import { widen11Effects, barricaded, graced } from './effects-widen11.js';
 import { loadedEffects, noteExcess } from './effects-loaded.js';
+import './effects-loaded3.js';
 import { loaded2Effects } from './effects-loaded2.js';
 import { late } from './loaded-kit.js';
 import { assassinEffects } from './effects-assassins.js';
@@ -357,7 +358,7 @@ export function dealDamage(game, srcObj, t, n, ctx) {
     if (!free && o.pacified?.both && pacified(game, o)) return `damage to ${game.cardName(o)} is prevented`; // Dovin, Hand of Control
     if (!free && shieldStops(game, o)) return `a shield counter came off ${game.cardName(o)} instead of ${n} damage`;
     if (!free) n = altisaurCap(game, o, n); // Temple Altisaur
-    if (!free && (scriptOf0(game, o)?.damageAsCounters || vigorOver(game, o))) { putCounters(game, o, '+1/+1', n, o.controller); return `${n} damage to ${game.cardName(o)} is prevented, and it gets that many +1/+1 counters`; } // Anti-Venom
+    if (!free && (o.temp?.damageAsCounters || scriptOf0(game, o)?.damageAsCounters || vigorOver(game, o))) { putCounters(game, o, '+1/+1', n, o.controller); return `${n} damage to ${game.cardName(o)} is prevented, and it gets that many +1/+1 counters`; } // Anti-Venom
     // "If damage would be dealt to this creature, prevent that damage. Remove a +1/+1 counter from this creature." (Phantom Centaur)
     if (!free && scriptOf0(game, o)?.phantom) { if (o.counters?.['+1/+1'] > 0) { o.counters['+1/+1'] -= 1; if (!o.counters['+1/+1']) delete o.counters['+1/+1']; } return `damage to ${game.cardName(o)} is prevented, and a +1/+1 counter comes off it`; }
     const c = characteristics(game, o);

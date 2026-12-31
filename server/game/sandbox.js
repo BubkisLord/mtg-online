@@ -241,6 +241,7 @@ export const SANDBOX = {
     // for cards that change the rules (flash from another card, "cast as though it had flash").
     // Rebound: cast from exile in its controller's upkeep, without paying its mana cost
     const yardOk = yardCastNow(game, o, p.id);
+    if (yardOk && o.playableBy.face != null && face !== o.playableBy.face) throw new GameError(`${name} can be cast from there only as ${faces[o.playableBy.face]?.name}`); // Hildibrand Manderville
     const freeYard = yardOk && !o.playableBy.paid; // Jace, Telepath Unbound: castable, but paid for
     // Jaya Ballard's emblem: "You may cast instant and sorcery spells from your graveyard. If a spell cast this way would be put into your graveyard, exile it instead."
     const jaya = o.zone === 'graveyard' && o.owner === p.id && (p.emblems || []).some((e) => (e.static || []).some((st) => st.castInstantSorceryFromYard)) && /\b(Instant|Sorcery)\b/.test(castFaces(game.card(o.card))[a.face ?? 0]?.type || '');
@@ -632,6 +633,7 @@ export const SANDBOX = {
     // "Flashback—{3}{U}{R}, Exile X cards from your graveyard." (Summons of Saruman)
     if (obj && alt?.alt === 'flashback' && script?.flashbackExileX) for (const u of zoneList(game, 'graveyard', p.id).slice(0, x)) moveObject(game, game.objects.get(u), 'exile', { by: p.id, quiet: true });
     if (obj && alt?.alt === 'blitz') obj.blitzed = true; // zones.js
+    if (obj && alt?.entersTapped) obj.onEnter = { ...obj.onEnter, tapped: true }; // Edgar, Master Machinist
     if (obj && alt?.alt === 'warp') obj.warped = true;
     if (obj && alt?.alt === 'impending') obj.impending = alt.impending; // zones.js
     if (obj && alt?.alt === 'dash') obj.dashed = true; // haste, and back to hand at the next end step (zones.js)
