@@ -18,6 +18,19 @@ jobs:
       - run: |
           APP=. node scripts/pick-shots.mjs shots/before & APP=../new node scripts/pick-shots.mjs shots/after; wait
         env: { SIZE: '${{ matrix.size }}' }
+      - run: node scripts/pair-shots.mjs shots pairs
       - uses: actions/upload-artifact@v4
-        if: always()
-        with: { name: 'shots-${{ matrix.size }}', path: shots, retention-days: 2 }
+        with: { name: 'pairs-${{ matrix.size }}', path: pairs, retention-days: 1 }
+  gather:
+    needs: shots
+    if: always()
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: pairs, merge-multiple: true }
+      - run: |
+          git config user.name shots; git config user.email shots@localhost
+          git checkout -q --orphan claude/pick-prompt-pictures && git rm -rqf . && git add pairs && git commit -qm pictures
+          git push -qf origin claude/pick-prompt-pictures
