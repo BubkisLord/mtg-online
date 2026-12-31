@@ -3,6 +3,7 @@
 // the next game of a match), two more pay, order triggers, answer "always yes" and swap decks after it, one starts a Commander game against a bot, and the Tutorial and every short tutorial are played to their wins (smoke-tutorials.mjs).
 // It fails on any page error, server error or step that can't be done. Needs Playwright (`npx playwright install chromium`; the GitHub check installs it).
 //   --only tutorials    just the tutorials; or one or more of them by id: --only haste,the-stack (`tutorial` is the whole guided game)
+//   --only people       just friends, invites, Find a game, reports, recovery codes and deleting an account
 //   SMOKE_SHOTS=folder  also saves a picture after each step
 import fs from 'node:fs';
 import http from 'node:http';
@@ -21,7 +22,7 @@ import { winnableSeed } from './tutorial-player.mjs';
 
 const at = process.argv.indexOf('--only'), only = at < 0 ? null : String(process.argv[at + 1] || '').split(',').filter(Boolean);
 const tutorials = !only || only.includes('tutorials') ? TUTORIAL_IDS : only;
-if (only && (!only.length || tutorials.some((id) => !TUTORIAL_IDS.includes(id)))) { console.error(`--only takes "tutorials", or any of: ${TUTORIAL_IDS.join(', ')}`); process.exit(2); }
+if (only && (!only.length || !only.includes('people') && tutorials.some((id) => !TUTORIAL_IDS.includes(id)))) { console.error(`--only takes "people", "tutorials", or any of: ${TUTORIAL_IDS.join(', ')}`); process.exit(2); }
 
 let chromium;
 try { ({ chromium } = createRequire(process.env.PLAYWRIGHT_FROM || import.meta.url)('playwright')); } catch { console.error('Playwright is missing: npm install --no-save playwright && npx playwright install chromium'); process.exit(2); }
@@ -61,7 +62,7 @@ async function serve(data, env = {}, args = []) {
   await new Promise((ok, no) => { server.stdout.on('data', (d) => /listening/.test(d) && ok()); server.on('exit', () => no(new Error('the server did not start'))); });
   return `http://127.0.0.1:${port}/`;
 }
-const URL = await serve(DATA, { LOGIN_LIMIT: '60' }); // every player here signs up from one address
+const URL = await serve(DATA, { LOGIN_LIMIT: '60', SIGNUP_LIMIT: '60', QUEUE_TICK: '200' }); // every player here signs up from one address
 
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM || undefined }); // CHROMIUM: use this browser, not Playwright's own
 let shown = null, n = 0;
@@ -82,6 +83,8 @@ async function player(name, url = URL) {
   if (await later.count()) await later.first().click();
   return page;
 }
+// Friends with each other: they see each other's decks, sets and stats.
+const befriend = async (a, b, [an, bn]) => { for (const [p, body] of [[a, { ask: bn }], [b, { accept: an }]]) await p.evaluate(async (x) => { const r = await fetch('/api/friends', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(x) }); if (!r.ok) throw new Error(await r.text()); }, body); };
 const button = (page, text) => page.locator('button:visible', { hasText: text }).first();
 const keep = (page) => button(page, /^Keep/).click();
 // The coin flip of a two-player game: whoever of `pages` won it chooses (a bot chooses for itself). -> the page that chose, or null
@@ -163,10 +166,67 @@ async function playThemAll() {
   await playTutorials({ ids: tutorials, shots: SHOTS, player: (name) => player(name, url), report: (name, error, ms) => { if (error) problems.push(`${name} ${error.message}`); console.log(`${error ? 'FAIL' : 'ok  '} ${name} (${(ms / 1000).toFixed(1)} s)`); } });
 }
 
+// Strangers: a friend request, an invitation, a public table, Find a game, a report the host reads, and a recovery code. `ann` is the host.
+async function people(ann) {
+  let jo, kim, lou;
+  await step('friends, invites and a public table', async () => {
+    jo = shown = await player('jo'); kim = await player('kim'); lou = await player('lou');
+    await jo.click('#friendsAdd'); await jo.fill('#askName', 'kim'); await button(jo, 'Send request').click();
+    await kim.locator('#friendsBody [data-act=accept]').click(); // it arrives by itself
+    await jo.locator('#friendsBody [data-person=kim]').waitFor(); await jo.locator('#friendsBody', { hasText: 'Online' }).waitFor();
+    if (SHOTS) { await kim.waitForTimeout(500); await kim.screenshot({ path: path.join(SHOTS, 'tavern-friends.png'), fullPage: true }); }
+    await button(jo, 'Create game').click(); await jo.waitForSelector('#waiting:not(.hidden)');
+    const code = await jo.locator('#waitCode').innerText();
+    if (await lou.locator('.table-row', { hasText: code }).count()) throw new Error('a stranger sees a private table');
+    await jo.click('#inviteFriends'); await jo.locator('[data-invite=kim]').click(); await jo.locator('dialog [data-close]:visible').last().click();
+    await kim.locator('#inviteBar [data-go]').click(); await kim.waitForSelector('#waiting:not(.hidden)');
+    await jo.locator('label.switch:has([data-opt=visibility])').click();
+    await jo.waitForTimeout(300); await home(lou);
+    await lou.locator('.table-row', { hasText: code }).waitFor();
+    if (SHOTS) await jo.screenshot({ path: path.join(SHOTS, 'waiting-public.png'), fullPage: true });
+    await kim.locator('[data-player=jo]').click(); await kim.locator('.player-dlg', { hasText: 'friend' }).waitFor(); await kim.keyboard.press('Escape');
+    for (const p of [jo, kim]) { await p.evaluate(() => sessionStorage.removeItem('mtg.game')); await home(p); }
+  });
+  await step('find a game, then report a player', async () => {
+    shown = lou;
+    for (const p of [lou, kim]) {
+      await p.click('#findBtn'); await p.selectOption('#findDeck', 'smoke-duel'); await p.locator('.find-dlg [data-go]').click();
+      if (p === lou) { await lou.locator('#queueBar', { hasText: '1 of 2 players' }).waitFor(); if (SHOTS) await lou.screenshot({ path: path.join(SHOTS, 'queue.png') }); }
+    }
+    await toss([lou, kim]); for (const p of [lou, kim]) await keep(p);
+    await lou.locator('.tb-mulligan').waitFor({ state: 'detached' });
+    if (await lou.locator('#queueBar').count()) throw new Error('still looking for a game');
+    await lou.locator('[aria-label="Table menu"]').click(); await button(lou, 'Add, block or report').click();
+    await lou.locator('[data-do=report]').click(); await lou.locator('#reportForm input[value=stalling]').check(); await button(lou, 'Send report').click();
+    await lou.getByText('Report sent').waitFor();
+    await ann.keyboard.press('Escape'); await home(ann); await ann.locator('button:visible[aria-label*="ettings"]').first().click(); await ann.locator('[data-tab=moderation]').click();
+    await ann.locator('.mod-report', { hasText: 'Stalling' }).waitFor(); if (SHOTS) await ann.screenshot({ path: path.join(SHOTS, 'moderation.png') });
+    await ann.locator('[data-settle]').click(); await ann.getByText('Nothing to look at').waitFor(); await ann.keyboard.press('Escape');
+  });
+  await step('a recovery code, and a deleted account', async () => {
+    shown = jo;
+    await jo.locator('#recoveryNudge [data-get]').click();
+    await jo.locator('label.switch:has(#showPrivate)').click(); await jo.waitForFunction(async () => (await (await fetch('/api/friends')).json()).showPrivate);
+    await jo.fill('#pwRec', 'smoke-jo-1'); await button(jo, 'Make a recovery code').click();
+    const code = await jo.locator('#recoveryForm .acct-temp').innerText();
+    if (SHOTS) await jo.screenshot({ path: path.join(SHOTS, 'account-new.png') });
+    const tab = shown = await (await browser.newContext({ viewport: { width: 1440, height: 810 } })).newPage(); tab.setDefaultTimeout(8000);
+    await tab.goto(`${URL}login.html`); await tab.click('#forgot');
+    await tab.fill('#user', 'jo'); await tab.fill('#code', code); await tab.fill('#pw', 'smoke-jo-2');
+    if (SHOTS) await tab.screenshot({ path: path.join(SHOTS, 'login-recover.png') });
+    await tab.click('#go'); await tab.waitForSelector('#decksBtn'); await jo.waitForURL(/login/);
+    await tab.locator('button:visible[aria-label*="ettings"]').first().click(); await tab.locator('[data-tab=account]').click();
+    await tab.fill('#pwDel', 'smoke-jo-2'); const del = tab.locator('#deleteForm button[type=submit]'); await del.click(); await del.click();
+    await tab.waitForURL(/login/);
+    await home(kim).catch(() => {});
+  });
+}
+
 smoke: try {
+  if (only?.includes('people')) { await people(await player('ann')); break smoke; }
   if (only) { await playThemAll(); break smoke; }
   let ann, bob;
-  await step('log in', async () => { ann = shown = await player('ann'); bob = await player('bob'); });
+  await step('log in', async () => { ann = shown = await player('ann'); bob = await player('bob'); await befriend(ann, bob, ['ann', 'bob']); });
   await step('deck library', async () => { await ann.click('#decksBtn'); await ann.getByText('Smoke Duel').first().waitFor(); });
   await step('card text in a dialog', async () => { // dialogs give their paragraphs light text; a card's rules stay dark ink
     const ink = await ann.evaluate(() => {
@@ -257,7 +317,7 @@ smoke: try {
     await home(ann);
   });
   await step('reviews', async () => { // a deck with a custom card: sent, sent back, changed, approved; and what a table says meanwhile
-    const bea = await player('bea');
+    const bea = await player('bea'); await befriend(ann, bea, ['ann', 'bea']);
     const api = (page, method, url, body) => page.evaluate(async ([m, u, b]) => (await fetch(`/api/${u}`, { method: m, headers: { 'content-type': 'application/json' }, body: b && JSON.stringify(b) })).json(), [method, url, body]);
     const land = (await api(ann, 'GET', 'cards/named?name=Mountain')).id;
     const deck = await api(ann, 'POST', 'decks', { name: 'Smoke and Fire', format: 'constructed', main: [{ card: 'smoke-signals/smoke-puff', qty: 4 }, { card: land, qty: 56 }] });
@@ -486,7 +546,7 @@ smoke: try {
     await home(eve);
     await button(eve, 'Create game').click();
     // against a person, not a bot: a bot passes at once, and the triggers would be gone before they could be counted
-    fay = await player('fay');
+    fay = await player('fay'); await befriend(eve, fay, ['eve', 'fay']);
     await eve.waitForSelector('#waiting:not(.hidden)');
     await fay.goto(`${URL}?game=${await eve.locator('#waitCode').innerText()}`);
     for (const [p, d] of [[eve, 'smoke-triggers'], [fay, 'smoke-duel']]) { await p.locator(`[data-deck=${d}]`).click(); await p.locator('#readyBtn:not([disabled])').click(); }
@@ -653,6 +713,7 @@ smoke: try {
     await ann.getByText('Password changed').waitFor();
     await ann.waitForTimeout(1500); // the socket drops and comes back under the new login
     if (/login/.test(ann.url()) || await ann.evaluate(() => sessionStorage.getItem('mtg.auth')) === old) throw new Error('this tab was signed out too');
+    await ann.locator('[data-tab=moderation]').click(); await ann.fill('.mod-find input', 'bob'); await ann.locator('.mod-find button', { hasText: 'Find' }).click();
     const reset = ann.locator('[data-reset-pw=bob]');
     await reset.click(); await reset.click();
     const temp = await ann.locator('.acct-temp').innerText();
@@ -662,6 +723,7 @@ smoke: try {
     await bob.getByText('The host gave you a temporary password').waitFor();
     if (SHOTS) await ann.screenshot({ path: path.join(SHOTS, 'account.png') });
   });
+  await people(ann);
   // Three players, one attacker at each of the others: every attacker says whom it attacks, an arrow runs to each of them, and the defender
   // sees what can't block, and why.
   await step('who attacks whom, and what can block', async () => {
@@ -735,4 +797,4 @@ smoke: try {
   fs.rmSync(DATA, { recursive: true, force: true });
 }
 if (problems.length) { console.error(`\n${problems.length} problem${problems.length === 1 ? '' : 's'}:\n- ${problems.join('\n- ')}`); process.exit(1); }
-console.log(only ? '\nEvery one played to its win without an error.' : '\nEvery screen opened and played without an error.');
+console.log(only ? '\nNo errors.' : '\nEvery screen opened and played without an error.');
