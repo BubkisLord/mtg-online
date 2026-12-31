@@ -76,7 +76,7 @@ test('the Counter button list goes only to the player who can respond', () => {
   lands(g, c.id, 'Island'); // one Island: can't pay {U}{U}
   toHand(g, c.id, 'Counterspell');
   toHand(g, b.id, 'Counterspell');
-  toHand(g, b.id, 'Counterspell', { fresh: true }); // a second copy: still one choice
+  if (names(g, zone(g, b.id, 'hand')).filter((n) => n === 'Counterspell').length < 2) toHand(g, b.id, 'Counterspell', { fresh: true }); // a second copy: still one choice
   const bolt = cast(g, a.id, 'Lightning Bolt');
   const rb = responses(g, b.id).filter((r) => r.name === 'Counterspell');
   assert.equal(rb.length, 1);
@@ -240,6 +240,7 @@ test('holding only a counter, with no spell to counter, opens no window at a ste
   for (const u of [...zone(g, b.id, 'hand')]) if (obj(g, u).card === ref('Lightning Bolt')) g.act(b.id, { type: 'move', uid: u, to: 'library', index: -1 });
   lands(g, b.id, 'Island', 'Island');
   toHand(g, b.id, 'Counterspell');
+  toHand(g, b.id, 'Island'); // a land to play: with nothing to do, auto-skip would pass b's own turn too
   assert.equal(responses(g, b.id).length, 0, 'nothing on the stack to counter');
   g.act(a.id, { type: 'nextStep', to: 'main2' });
   g.act(a.id, { type: 'nextStep' }); // b's end-step stop: Counterspell is castable but has no target
