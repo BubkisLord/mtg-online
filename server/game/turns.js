@@ -251,6 +251,7 @@ function beginTurn(game, pid) {
   for (const p of game.players) { p.landsPlayed = 0; p.extraLandsThisTurn = 0; p.drewFromEmpty = false; p.lostLifeThisTurn = false; p.lifeLostThisTurn = 0; p.lifeGainedThisTurn = 0; p.damageThisTurn = 0; p.lastLife = p.life; }
   turn.creatureDied = false; turn.exiled = false; turn.crimes = {}; turn.bends = {}; turn.discarded = {}; turn.landEntered = {}; turn.sacrificed = {}; turn.resolves = {}; turn.creaturesDied = 0; turn.nontokenDied = 0; turn.modesUsed = {}; turn.tokensMade = {}; turn.commanderAttacked = {};
   turn.humanEntered = {}; turn.typesEntered = {}; turn.elfEntered = {}; turn.drawn = {}; turn.blockedWithLegend = {}; turn.tokenMade = {}; turn.playerShield = {}; turn.foodEntered = {}; // "this turn" trackers
+  turn.assassinHit = {}; turn.assassinAt = {}; // freerunning: only the turn it hit; Ramses
   turn.permanentsDied = 0; turn.exileCast = {}; turn.investigated = {};
   turn.grantedStatics = []; turn.redirect = {}; turn.elsewhere = {}; turn.castLog = {}; turn.castOnlyOne = {}; // effects-played.js
   turn.preventCombat = false; turn.preventCombatExcept = null; turn.attackedPlayers = {}; turn.nonlandDiscarded = {}; turn.stripHexShroud = [];

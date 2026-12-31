@@ -30,8 +30,8 @@ const life = (g, p) => g.playerById(p.id ?? p).life;
 const named = (g, uid) => g.cardName(obj(g, uid));
 const bf = (g, name) => g.zones.battlefield.find((u) => g.cardName(obj(g, u)) === name || characteristics(g, obj(g, u)).name === name);
 
-test('batch 3: every walker is fully scripted (Sorin Markov\'s −7 is by hand on purpose)', () => {
-  for (const c of PW) if (c.name !== 'Delver of Secrets // Insectile Aberration') assert.equal(scriptStatus(db.named(c.name)), c.name === 'Sorin Markov' ? 'partial' : 'full', c.name);
+test('batch 3: every walker is fully scripted', () => {
+  for (const c of PW) if (c.name !== 'Delver of Secrets // Insectile Aberration') assert.equal(scriptStatus(db.named(c.name)), 'full', c.name);
 });
 
 test('Chandra, Pyromaster: +1 pings a player and their creature, which can\'t block; 0 exiles the top card to play', () => {

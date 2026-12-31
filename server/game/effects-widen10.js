@@ -87,7 +87,8 @@ export function startDriven(game, pid) {
   const p = game.playerById(pid), by = p?.drivenNext && game.playerById(p.drivenNext);
   if (!p?.drivenNext) return;
   delete p.drivenNext;
-  (game.extraTurns ||= []).unshift({ pid }); // "After that turn, that player takes an extra turn."
+  for (let i = 0; i < (p.drivenExtra || 0); i++) (game.extraTurns ||= []).unshift({ pid }); // "After that turn, that player takes an extra turn."
+  delete p.drivenExtra;
   if (!by || by.lost) return;
   game.driver = { pid, by: by.id, turn: game.turn.number, seq: game.eventSeq };
   game.emit('note', { text: `${by.name} controls ${p.name} during this turn.` }, { by: null, manual: false });
@@ -289,10 +290,11 @@ export function widen10Effects() { return {
     if (!o.counters.time) { delete o.counters.time; return `${game.cardName(o)} is a creature now`; }
     return `${game.cardName(o)} has ${o.counters.time} time counter${o.counters.time === 1 ? '' : 's'} left`;
   },
-  controlNextTurn(game, ctx) {
+  controlNextTurn(game, ctx, how) { // 'thenExtra': "After that turn, that player takes an extra turn" (Emrakul; not Sorin Markov)
     const p = game.playerById(ctx.targets?.[0]);
     if (!p || p.lost) return null;
     p.drivenNext = ctx.controller;
+    if (how === 'thenExtra') p.drivenExtra = (p.drivenExtra || 0) + 1;
     return `${game.playerName(ctx.controller)} will control ${p.name} during their next turn`;
   },
 }; }

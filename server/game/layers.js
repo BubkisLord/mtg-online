@@ -266,7 +266,7 @@ function readStatics(game) {
   for (const ab of game.turn?.grantedStatics || []) out.push(ab); // "until end of turn, you may play cards from the top of your library" (Gwenom)
   return out;
 }
-function holds(game, cond, source, controller) {
+export function holds(game, cond, source, controller) {
   readingIf = true;
   try { return checkIf(game, cond, { source, controller }); } finally { readingIf = false; }
 }
@@ -306,12 +306,22 @@ export function ringBearerOf(game, pid) {
 }
 const cdaReading = new Set();
 
+// A face-down permanent: a nameless 2/2 (faceDownAs: Tezzeret, Cruel Machinist's 5/5 artifact creatures) …
+const faceDownPlain = (game, o) => ({ name: 'Face-down', type: o.faceDownAs?.type || 'Creature', creature: true, power: o.faceDownAs?.pt?.[0] ?? 2, toughness: o.faceDownAs?.pt?.[1] ?? 2, keywords: new Set((o.cloaked || /^Disguise /m.test(game.card(o.card)?.text || '')) && o.zone !== 'exile' ? ['ward {2}'] : []), colors: [], text: '' });
+// … and "Face-down creatures you control have menace", creatures "are Assassins in addition to their other types" (Roshan)
+function faceDownUnder(game, o) {
+  const c = faceDownPlain(game, o), statics = allStatics(game);
+  for (const s of statics) if (s.faceDownHas && s.controller === o.controller && c.creature) c.keywords.add(s.faceDownHas);
+  for (const s of statics) if (s.addSubtype && s.addSubtype !== 'chosen' && matches(game, s.filter, o, s)) c.type = c.type.includes('—') ? `${c.type} ${s.addSubtype}` : `${c.type} — ${s.addSubtype}`;
+  return c;
+}
 function compute(game, o) {
   const f = faceOf(game, o);
   if (o.bestowed) { f.type = bestowedType(f.type); f.pt = null; }
   if (reconfigured(game, o)) { f.type = unCreature(f.type); f.pt = null; }
   if (o.nowEnchantment) { f.type = 'Enchantment'; f.pt = null; } // the Enduring creatures, back from the graveyard
-  if (o.faceDown) return { name: 'Face-down', type: o.faceDownAs?.type || 'Creature', creature: true, power: o.faceDownAs?.pt?.[0] ?? 2, toughness: o.faceDownAs?.pt?.[1] ?? 2, keywords: new Set((o.cloaked || /^Disguise /m.test(game.card(o.card)?.text || '')) && o.zone !== 'exile' ? ['ward {2}'] : []), colors: [], text: '' }; // faceDownAs: Tezzeret, Cruel Machinist's 5/5 artifact creatures
+  if (o.faceDown && o.zone === 'battlefield' && game.zones.battlefield.some((u) => hasStatic(game, game.objects.get(u), 'faceDownHas'))) return faceDownUnder(game, o); // Roshan
+  if (o.faceDown) return faceDownPlain(game, o);
   const keywords = new Set(f.keywords.map((k) => String(k).toLowerCase()));
   if (o.token || copyOf(o)?.token) for (const k of tokenKeywords(f.text)) keywords.add(k);
   for (const k of o.temp?.keywords || []) keywords.add(CAMEL[String(k).toLowerCase()] || String(k).toLowerCase());
