@@ -1179,6 +1179,9 @@
 .tb-small .tb-coach-fold { padding: 10px; }
 .tb-small .tb-coach.folded .tb-coach-pill { padding: 10px 14px; }
 .tb-small :is(.tb-coach-btn, .tb-coach-hintbtn, .tb-coach-more) { min-height: 36px; }
+/* the turn clock's line keeps its room while it has nothing to say: the players' plates are placed under it */
+.tb-small .tb-ladhead .tb-clock { display: block; min-height: 13px; }
+.tb-small .tb-ladhead .tb-clock[hidden] { visibility: hidden; }
 /* sideways the log opens over the table, not in the narrow column */
 .tb-small:not(.tb-tall) .tb-rail:has(> .tb-logbox.open) { z-index: 9; }
 .tb-small:not(.tb-tall) .tb-logbox { position: absolute; top: 48px; right: 8px; bottom: 8px; width: min(360px, 60vw); background: #1a1410; z-index: 3; }
@@ -1262,7 +1265,7 @@
 .crowd.tb-tall .tb-seat:not(.zoomed) > .tb-field { bottom: 2px; }
 .crowd.tb-tall .tb-opps .tb-seat:not(.collapsed) .tb-plate { grid-template-areas: "por life hand" "info info info" "chips chips chips"; }
 /* sideways, several opponents: the name over everything else, as there is no width for it beside them */
-.ffa.tb-small:not(.tb-tall) .tb-opps .tb-seat .tb-plate { left: 4px; right: 4px; top: 4px; grid-template-columns: auto auto minmax(0, 1fr) auto; grid-template-areas: "info info info info" "por life hand piles"; gap: 2px 5px; padding: 4px 8px 6px; border-radius: 12px; }
+.ffa.tb-small:not(.tb-tall) .tb-opps .tb-seat .tb-plate { left: 4px; right: 4px; top: 4px; grid-template-columns: auto auto minmax(0, 1fr) auto; grid-template-areas: "info info info hand" "por life piles piles"; gap: 2px 5px; padding: 4px 8px 6px; border-radius: 12px; }
 .ffa.tb-small:not(.tb-tall) .tb-opps .tb-seat .tb-pinfo { display: flex; flex-flow: row nowrap; align-items: center; align-self: center; gap: 6px; }
 .ffa.tb-small:not(.tb-tall) .tb-opps .tb-seat .tb-pname { flex: 1 1 auto; justify-self: stretch; }
 .ffa.tb-small:not(.tb-tall) .tb-opps .tb-seat .tb-chips { flex: 0 1 auto; flex-wrap: nowrap; padding: 0 !important; }
@@ -1271,7 +1274,7 @@
 .ffa.tb-small:not(.tb-tall) .tb-opps .tb-seat .tb-life-n { font-size: 19px; }
 .ffa.tb-small:not(.tb-tall) .tb-opps .tb-seat .tb-handbacks { height: 20px; min-width: 0; align-self: center; }
 .ffa.tb-small:not(.tb-tall) .tb-opps .tb-seat .tb-handbacks i:nth-of-type(n+2) { display: none; }
-.ffa.tb-small:not(.tb-tall) .tb-opps .tb-seat .tb-minipiles { gap: 3px; padding-left: 5px; }
+.ffa.tb-small:not(.tb-tall) .tb-opps .tb-seat .tb-minipiles { gap: 3px; padding-left: 5px; justify-self: end; }
 .ffa.tb-small:not(.tb-tall) .tb-opps .tb-seat .tb-pile.mini { --pw: 18px; }
 .tb-small .tb-pile.mini .tb-pile-n { padding: 2px 3px; min-width: 16px; bottom: -4px; }
 
