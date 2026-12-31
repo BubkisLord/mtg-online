@@ -31,6 +31,7 @@ import { notePlayedFromExile, askReveal } from './effects-precon2.js';
 import { lifeGained, staticsOf, landsFromSource } from './statics.js';
 import { sacOk } from './effects-widen6.js';
 import { evenBarred, tapCounter } from './effects-widen8.js';
+import { yardOpen } from './effects-widen11.js';
 import { venture, takeInitiativeNow } from './dungeons.js';
 
 const COLORS = ['W', 'U', 'B', 'R', 'G', 'C'];
@@ -237,7 +238,8 @@ export const SANDBOX = {
     const freeYard = yardOk && !o.playableBy.paid; // Jace, Telepath Unbound: castable, but paid for
     // Jaya Ballard's emblem: "You may cast instant and sorcery spells from your graveyard. If a spell cast this way would be put into your graveyard, exile it instead."
     const jaya = o.zone === 'graveyard' && o.owner === p.id && (p.emblems || []).some((e) => (e.static || []).some((st) => st.castInstantSorceryFromYard)) && /\b(Instant|Sorcery)\b/.test(castFaces(game.card(o.card))[a.face ?? 0]?.type || '');
-    const exileAfterFree = (yardOk && !!o.playableBy.exileAfter) || jaya || (o.zone === 'exile' && !!o.playableBy?.exileAfter && playableFromExile(game, o, p.id)); // … or from exile: Dire Fleet Daredevil
+    const openYard = !yardOk && yardOpen(game, o, p.id); // The Great Work, Forgotten Cellar: at its own cost
+    const exileAfterFree = (yardOk && !!o.playableBy.exileAfter) || (openYard?.exileAfter && a.alt == null) || jaya || (o.zone === 'exile' && !!o.playableBy?.exileAfter && playableFromExile(game, o, p.id)); // … or from exile: Dire Fleet Daredevil
     const rebound = transformed || (o.zone === 'exile' && (reboundNow(game, o, p.id) || freeFromExile(game, o, p.id))) // rebound, Hideaway, a Siege's back face: free
       || ((o.zone === 'hand' || o.zone === 'command') && o.playableBy?.fromHand && o.playableBy.pid === p.id && o.playableBy.turn === game.turn?.number) // Rishkar's Expertise
       || freeYard; // Goblin Dark-Dwellers: free from a graveyard
@@ -253,10 +255,11 @@ export const SANDBOX = {
     const alts = altCostsFor(game, p.id, card, o);
     let alt = null, webSlung = null;
     const foretoldCast = o.zone === 'exile' && o.foretold != null && o.owner === p.id && !rebound; // cast for its foretell cost
-    if (a.alt != null || foretoldCast || madnessCast || (o.zone === 'graveyard' && !freeYard && alts.some((x) => x.from === 'graveyard'))) {
+    if (a.alt != null || foretoldCast || madnessCast || (o.zone === 'graveyard' && !freeYard && !openYard && alts.some((x) => x.from === 'graveyard'))) {
       alt = alts.find((x) => x.alt === (a.alt ?? (foretoldCast ? 'foretell' : madnessCast ? 'madness' : null) ?? alts.find((y) => y.from === 'graveyard')?.alt ?? 'flashback'));
       if (!alt) throw new GameError(`${name} has no ${a.alt} cost`);
       if ((alt.from === 'exile') !== (o.zone === 'exile' && (alt.alt === 'foretell' || alt.alt === 'madness'))) throw new GameError(alt.from === 'exile' ? `${name} is cast for its ${alt.alt} cost from exile` : `${name} is cast from your hand`);
+      if (alt.noX && x) throw new GameError(`${name}: X is 0 when its mana cost isn't paid`);
       if (alt.alt === 'foretell' && !alt.ok) throw new GameError(`${name} can't be cast the turn you foretold it`);
       if (alt.from !== 'exile' && (alt.from === 'graveyard') !== (o.zone === 'graveyard')) throw new GameError(alt.from === 'graveyard' ? `${name} is cast with ${alt.alt} from your graveyard` : `${name} is cast for its ${alt.alt} cost from your hand`);
       if (alt.alt === 'flashback' && scriptFor(game, o, face)?.flashbackExileX && zoneList(game, 'graveyard', p.id).filter((u) => u !== o.uid).length < x) throw new GameError(`${name}: exile X cards from your graveyard as you cast it (you have too few for X=${x})`);

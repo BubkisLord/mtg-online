@@ -10,6 +10,7 @@ import { putCounters, countersAfterReplacements } from './counters.js';
 import { isCreature, characteristics, scriptOf, allStatics, copyOf, typeLineOf } from './layers.js';
 import { matches, manaValueOf, countOf } from './targets-filter.js';
 import { toVoid } from './effects-widen2.js';
+import { yardShut } from './effects-widen11.js';
 import { cascadeEnds } from './cascade.js';
 
 
@@ -110,7 +111,7 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
   if (from === 'battlefield' && to === 'graveyard' && !old.ability && allStatics(game).some((s) => s.yoursDieExiled && s.controller === old.controller && characteristics(game, old).creature && new RegExp(`\\b${s.yoursDieExiled}\\b`).test(characteristics(game, old).type))) to = 'exile';
   // "If a card would be put into an opponent's graveyard from anywhere, instead exile it with a void counter on it." (Dauthi Voidwalker)
   const voided = to === 'graveyard' && toVoid(game, allStatics(game), old);
-  if (voided) to = 'exile';
+  if (voided || (to === 'graveyard' && yardShut(game, old))) to = 'exile'; // yardShut: Forgotten Cellar
   // Valgavoth: "If a card you didn't control would be put into an opponent's graveyard from anywhere, exile it instead."
   const devoured = to === 'graveyard' && !old.token && !old.ability ? allStatics(game).find((s) => s.devours && s.controller !== old.owner && s.controller !== (['battlefield', 'stack'].includes(from) ? old.controller : old.owner)) : null;
   if (devoured) to = 'exile';
