@@ -36,13 +36,15 @@ import { playOut } from './game/clock-play.js';
 import { recordGame, readStops, saveStops, readSleeve, readPlaymat, savePlaymat, readArt, readLobby, saveLobby } from './profiles-store.js';
 // Looks for the game: a deck with no sleeve of its own takes its player's default, with the player's playmat
 // and own card art choices (over any the deck itself names).
-// strangers: the table may have some, so an uploaded picture isn't laid down (tables.js)
+// strangers: the table may have some, so nothing uploaded is shown (tables.js)
 const withSleeve = (deck, p, strangers = false) => {
   if (!p.account || p.bot) return deck;
-  const c = deck.cosmetics || {}, mat = readPlaymat(p.account);
-  return { ...deck, cosmetics: { ...c, sleeve: c.sleeve || readSleeve(p.account) || undefined, playmat: (strangers && /^pic:/.test(mat || '') ? null : mat) || undefined, art: { ...(c.art || {}), ...readArt(p.account) } } };
+  const c = deck.cosmetics || {}, mat = readPlaymat(p.account), back = c.sleeve || readSleeve(p.account);
+  return { ...deck, cosmetics: { ...c, sleeve: (strangers ? withoutUploads(back) : back) || undefined, playmat: (strangers && /^pic:/.test(mat || '') ? null : mat) || undefined, art: { ...(c.art || {}), ...readArt(p.account) } } };
 };
 import { makeApi } from './api.js';
+import { backFile, dropBackPictures } from './back-pictures.js';
+import { uploadsIn, withoutUploads } from '../public/sleeves.js';
 import { warmUp } from './decks/generate.js';
 import { matchLive } from './game/match.js';
 import { isApproved, customRefs } from './approvals.js';
@@ -236,7 +238,12 @@ const isOnline = (id) => [...wss.clients].some((ws) => ws.viewer === id && ws.re
 const tableOf = (id, me) => { for (const e of games.values()) if (e.game.phase !== 'ended' && e.game.players.some((p) => p.account === id && p.connected) && sight.listed(e, me)) return e.game.code; return null; };
 // Someone's friends list changed: their open pages fetch it again. A block also ends a wait for a game together.
 function onSocial(ids) { for (const ws of wss.clients) if (ids.includes(ws.viewer)) send(ws, { type: 'friends' }); }
-function dropPictures(id) { dropMatPictures(id, { dataDir: process.env.MTG_DATA || DATA_DIR }); if (/^pic:/.test(readPlaymat(id) || '')) savePlaymat(id, null); onPlaymat(id, readPlaymat(id)); }
+function dropPictures(id) {
+  const at = { dataDir: process.env.MTG_DATA || DATA_DIR };
+  dropMatPictures(id, at); dropBackPictures(id, at);
+  for (const e of games.values()) for (const p of e.game.players) if (p.account === id && uploadsIn(p.sleeve).length) { p.sleeve = withoutUploads(p.sleeve); broadcast(e); }
+  if (/^pic:/.test(readPlaymat(id) || '')) savePlaymat(id, null); onPlaymat(id, readPlaymat(id));
+}
 function onBan(id) { queue.remove(id); signOut(id, 'This account is banned'); }
 function onDelete(id) {
   queue.remove(id);
@@ -277,6 +284,11 @@ const server = http.createServer(async (req, res) => {
     }
     if (url.pathname.startsWith('/mats/')) { // a player's own playmat; its name changes with the picture
       const file = matFile(url.pathname.slice(6), process.env.MTG_DATA || DATA_DIR);
+      if (!file) { res.writeHead(404); return res.end(); }
+      return serveSetFile(res, file, 'public, max-age=604800');
+    }
+    if (url.pathname.startsWith('/backs/')) { // a logo or picture on a player's card back, the same way
+      const file = backFile(url.pathname.slice(7), process.env.MTG_DATA || DATA_DIR);
       if (!file) { res.writeHead(404); return res.end(); }
       return serveSetFile(res, file, 'public, max-age=604800');
     }

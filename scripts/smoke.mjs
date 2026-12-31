@@ -252,7 +252,19 @@ smoke: try {
     await ann.fill('#renName', 'My Healers'); await ann.keyboard.press('Enter');
     await dots('My Healers').click();
     if (SHOTS) await ann.screenshot({ path: path.join(SHOTS, 'deck-menu.png') });
-    await pick('Customise'); await ann.locator('.customise-dlg', { hasText: 'My Healers' }).waitFor(); await ann.keyboard.press('Escape');
+    await pick('Customise'); await ann.locator('.customise-dlg', { hasText: 'My Healers' }).waitFor();
+    // the card back: a design, colours, an uploaded SVG for the logo (its white background cut out), then the default for every deck
+    const part = (t) => ann.locator('.be-tabs').getByRole('tab', { name: t }).click(), snap = async (n) => { if (SHOTS) { await ann.waitForTimeout(500); await ann.screenshot({ path: path.join(SHOTS, `back-${n}.png`) }); } };
+    await ann.click('[data-sleeve=royal]'); await ann.locator('[data-sleeve=royal].on').waitFor(); await snap('ready');
+    await part('Design'); await ann.click('[data-v=deco]'); await snap('design');
+    await part('Colours'); await ann.locator('.be-palette', { hasText: 'Creed' }).click(); await snap('colours');
+    await part('Logo');
+    await ann.setInputFiles('[data-file=logo]', { name: 'blade.svg', mimeType: 'image/svg+xml', buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><style>.k{fill:#111}</style><rect width="100" height="100" fill="#fff"/><path class="k" d="M50 6C58 34 74 62 92 86 80 80 70 77 62 76L50 48 38 76C30 77 20 80 8 86 26 62 42 34 50 6ZM30 88Q50 80 70 88 50 96 30 88Z"/></svg>') });
+    await ann.locator('.be-logo.on[data-v^="u:"]').waitFor(); await ann.locator('[data-k=ink][data-v=trim].on').waitFor();
+    await ann.click('[data-k=plate][data-v=shield]'); await ann.locator('[data-num=size]').fill('40'); await snap('logo');
+    await part('Finish'); await ann.click('[data-v=stars]'); await snap('finish');
+    const wait = ann.waitForResponse((r) => r.url().endsWith('/api/me/sleeve')); await ann.click('[data-default]'); await wait;
+    await ann.keyboard.press('Escape'); await ann.locator('.customise-dlg').waitFor({ state: 'detached' });
     await dots('My Healers').click(); await pick('Export');
     const list = await ann.locator('dialog textarea').inputValue();
     if (!/^Deck\n/.test(list) || !list.includes('4 Smoke Healer') || !list.includes('44 Forest')) throw new Error(`exported ${list.slice(0, 80)}`);
@@ -403,6 +415,12 @@ smoke: try {
     shown = ann;
   });
   await step('start a 1v1', async () => { for (const p of [ann, bob]) await keep(p); await ann.locator('.tb-lifebtn.minus').last().waitFor({ state: 'attached' }); await railFits(ann); });
+  await step('card backs', async () => { // ann's own, on her library, as bob sees it: painted, with her logo fetched
+    const back = bob.locator('.tb-seat .card-back .fx-stars').first(); await back.waitFor({ state: 'attached' });
+    await bob.waitForFunction(() => [...document.querySelectorAll('.tb-seat .card-back .cb-pic')].some((e) => /^url\("blob:/.test(e.style.backgroundImage)));
+    if (!await bob.evaluate(() => performance.getEntriesByType('resource').some((r) => /\/backs\/[^/]+\.webp$/.test(r.name)))) throw new Error('the logo was not fetched');
+    if (SHOTS) await bob.screenshot({ path: path.join(SHOTS, 'back-table.png') });
+  });
   await step('playmat', async () => { // chosen at the table, and seen from across it
     await ann.evaluate(() => dispatchEvent(new Event('mtg:open-settings')));
     await ann.getByRole('tab', { name: 'Playmat' }).click(); await ann.click('[data-mat=tide]'); await ann.locator('[data-mat=tide].on').waitFor();

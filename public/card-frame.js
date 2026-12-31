@@ -10,6 +10,8 @@
 // (1cqw = 1% of the card's width), so one component serves every size in DESIGN.md.
 
 import { isDungeon, roomBox } from './dungeon-map.js';
+import { backOf } from './sleeves.js';
+import { backImage } from './card-back.js';
 
 export const SIZES = {
   hand: [180, 251], hover: [244, 340], battlefield: [120, 168], stack: [100, 140], preview: [488, 680],
@@ -174,7 +176,7 @@ export const artBase = (card) => (card.artPrint && !card.artId ? `/art/p/${card.
 
 const svgUri = (svg) => `data:image/svg+xml,${encodeURIComponent(svg)}`;
 
-// The sigil on the card back and in empty art boxes: an eight-pointed compass rose in rings.
+// The sigil in empty art boxes: an eight-pointed compass rose in rings.
 function sigilSVG(stroke, fill, opacity = 1) {
   const pts = (n, r1, r2, rot = 0) => Array.from({ length: n * 2 }, (_, i) => {
     const a = (Math.PI / n) * i + rot - Math.PI / 2;
@@ -195,10 +197,7 @@ function sigilSVG(stroke, fill, opacity = 1) {
 <circle cx="50" cy="50" r="5.2" fill="${stroke}"/><circle cx="50" cy="50" r="2.4" fill="${fill}"/>
 </svg>`;
 }
-const SIGIL_BACK = svgUri(sigilSVG('#d9b56a', '#7a4a1c'));
 const SIGIL_ART = svgUri(sigilSVG('#ffffff', '#ffffff', 0.9));
-// corner flourish for the card back (top-left; mirrored by CSS)
-const BACK_CORNER = svgUri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><g fill="none" stroke="#d9b56a" stroke-width=".9"><path d="M2 38V8Q2 2 8 2H38"/><path d="M6 38V12Q6 6 12 6H38" stroke-width=".45"/><path d="M10 20Q10 10 20 10" stroke-width=".6"/><circle cx="12" cy="12" r="2.2" fill="#d9b56a"/></g></svg>`);
 
 // Small white glyphs for evergreen keywords, shown on compact (battlefield / stack) cards.
 const KW_ICONS = {
@@ -516,14 +515,18 @@ function adventureHTML(card) {
     <div class="cf-rules">${rulesHTML(a.text, { keywords: card.keywords })}</div></div>`;
 }
 
-// The back of a card, for hands, libraries and face-down cards: our own oxblood-and-brass design, or the
-// owner's sleeve (public/sleeves.js; colours in card-frame.css .sleeve-<id>).
-export function renderCardBack(size = 'hand', { extraClass = '', sleeve = null } = {}) {
+// The back of a card, for hands, libraries and face-down cards: its owner's (sleeves.js), painted by card-back.js. The finish
+// (foil, stars and so on) is a layer over it in card-frame.css. px: how finely it is painted.
+export function renderCardBack(size = 'hand', { extraClass = '', sleeve = null, px = undefined } = {}) {
   const [w] = SIZES[size] || SIZES.hand;
   const el = document.createElement('div');
-  el.className = `mtg-card card-back size-${size}${sleeve && /^[a-z]+$/.test(sleeve) ? ` sleeve-${sleeve}` : ''}${extraClass ? ` ${extraClass}` : ''}`;
+  el.className = `mtg-card card-back size-${size}${extraClass ? ` ${extraClass}` : ''}`;
+  const { a, finish } = backOf(sleeve);
   el.style.cssText = `--w: ${w}px;`;
-  el.innerHTML = `<div class="cb-field"><div class="cb-sigil" style="background-image: url('${SIGIL_BACK}')"></div>${[0, 1, 2, 3].map((i) => `<span class="cb-corner cb-c${i}" style="background-image: url('${BACK_CORNER}')"></span>`).join('')}</div>`;
+  el.innerHTML = `<div class="cb-pic" style="background-color: #${a}"></div>${finish === 'matte' ? '' : `<div class="cb-fx fx-${finish}"></div>`}`;
+  const pic = el.firstChild, image = backImage(sleeve, px), show = (url) => { if (url) pic.style.backgroundImage = `url("${url}")`; };
+  if (image.url) show(image.url); else image.ready.then(show);
+  el.painted = image.url ? null : image.ready;
   return el;
 }
 

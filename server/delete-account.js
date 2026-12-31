@@ -6,6 +6,7 @@ import { listDeckObjects, deleteDeck } from './decks-store.js';
 import { forgetApproval } from './approvals.js';
 import { deleteSet, disownSet } from './sets-store.js';
 import { dropMatPictures } from './playmat-pictures.js';
+import { dropBackPictures } from './back-pictures.js';
 
 export function deleteBelongings(id, { dataDir, sets }) {
   for (const d of listDeckObjects()) if (d.owner === id) { deleteDeck(d.id); forgetApproval(d.id); }
@@ -13,4 +14,5 @@ export function deleteBelongings(id, { dataDir, sets }) {
   for (const s of sets) if (s.owner === id) { if (used.has(s.id)) disownSet(s.id, { dataDir }); else deleteSet(s.id, { dataDir }); }
   for (const kind of ['profiles', 'collections']) for (const end of ['', '.bad']) fs.rmSync(path.join(dataDir, kind, `${id}.json${end}`), { force: true });
   dropMatPictures(id, { dataDir });
+  dropBackPictures(id, { dataDir });
 }

@@ -8,6 +8,9 @@ import { fixtureDb, tempDir } from './helpers.js';
 import sharp from 'sharp';
 import { table } from './table.js';
 import { matPicture, matAt, matLook } from '../public/playmats.js';
+import { SLEEVES, DESIGNS, PALETTES, MORE_EMBLEMS, backOf, makeBack, parseBack, sleeveOk, uploadsIn, withoutUploads } from '../public/sleeves.js';
+import { backSvg, emblemSvg } from '../public/card-back.js';
+import { cleanSvg } from '../server/svg-clean.js';
 
 const data = tempDir('cosmetics');
 process.env.MTG_DATA = data;
@@ -16,6 +19,7 @@ const { saveDeck, saveCosmetics, readDeck } = await import('../server/decks-stor
 const { printsOf, cachedPrintArt, compactPrint, frameStyleOf } = await import('../server/scryfall/prints.js');
 const { readSleeve, saveSleeve, readPlaymat, savePlaymat, readArt, saveArt } = await import('../server/profiles-store.js');
 const { saveMatPicture, matPictures, matFile } = await import('../server/playmat-pictures.js');
+const { saveBackPicture, backPictures, backFile, dropBackPictures, BACKS_KEPT } = await import('../server/back-pictures.js');
 const { matArt } = await import('../server/sharp-art.js');
 const db = fixtureDb();
 const bolt = db.named('Lightning Bolt').id;
@@ -42,6 +46,59 @@ test('a default sleeve per player', () => {
   assert.equal(saveSleeve('ann', 'royal'), 'royal');
   assert.equal(readSleeve('ann'), 'royal');
   assert.equal(saveSleeve('ann', 'bogus'), null);
+});
+
+const MADE = { design: 'waves', a: '102030', b: 'ffeedd', m: 'c0a060', finish: 'foil', plate: 'disc', logo: 'i:star', ink: 'trim', size: 40, y: 55, pic: '' };
+test('a back of your own is one string: what it says comes back, and a deck keeps it', () => {
+  const id = makeBack(MADE);
+  assert.deepEqual(parseBack(id), MADE);
+  assert.equal(cleanDeck({ name: 'x', main: [], cosmetics: { sleeve: id } }).cosmetics.sleeve, id);
+  assert.equal(saveSleeve('ann', id), id);
+  assert.equal(readSleeve('ann'), id);
+  saveSleeve('ann', null);
+  const good = [{ logo: 'm:W' }, { logo: 's:acr' }, { logo: 'u:ann-0123456789ab', ink: 'own' }, { ink: 'ff0000' }, { logo: '' }, { design: 'picture', pic: `art:${bolt}/${P1}@30` }, { design: 'picture', pic: 'up:ann-0123456789ab' }];
+  for (const x of good) assert.ok(sleeveOk(makeBack({ ...MADE, ...x })), JSON.stringify(x));
+  const bad = [{ design: 'nope' }, { a: 'red' }, { b: '#ffffff' }, { m: '"><b>' }, { finish: 'x' }, { plate: 'x' }, { logo: 'u:../../etc' }, { logo: 'i:<b>' }, { ink: 'x' }, { size: 101 }, { y: -1 }, { size: 'NaN' }, { pic: 'https://x' }, { pic: `art:${bolt}/${P1}@101` }, { pic: `art:${bolt}/${P1}\n` }];
+  for (const x of bad) assert.equal(sleeveOk(makeBack({ ...MADE, ...x })), false, JSON.stringify(x));
+  for (const x of [`${id}~`, id.slice(0, -4), `back~${'a'.repeat(300)}`, 7, null, { design: 'waves' }]) assert.equal(sleeveOk(x), false);
+});
+
+test('every ready-made back, design, palette and emblem draws', () => {
+  assert.equal(new Set(SLEEVES.map((s) => s.id)).size, SLEEVES.length);
+  // decks name these by id: none may go
+  for (const id of ['oxblood', 'azure', 'verdant', 'obsidian', 'ivory', 'ember', 'aether', 'royal', 'storm', 'rose', 'prism', 'gilded', 'starfall', 'molten']) assert.ok(sleeveOk(id), id);
+  assert.deepEqual(backOf('gone'), SLEEVES[0].back);
+  for (const s of SLEEVES) assert.ok(parseBack(makeBack(s.back)), s.id);
+  for (const d of DESIGNS) for (const [, a, b, m] of [[0, ...d.c], ...PALETTES]) {
+    const svg = backSvg({ ...MADE, design: d.id, a, b, m });
+    assert.doesNotMatch(svg, /NaN|undefined|Infinity/, d.id);
+    assert.equal((svg.match(/<g\b/g) || []).length, (svg.match(/<\/g>/g) || []).length, d.id);
+    const ids = [...svg.matchAll(/ id="([^"]+)"/g)].map((x) => x[1]);
+    for (const [, ref] of svg.matchAll(/url\(#([^)]+)\)/g)) assert.ok(ids.includes(ref), `${d.id} uses #${ref}`);
+  }
+  for (const s of SLEEVES) if (s.back.logo) assert.ok(emblemSvg(s.back.logo.slice(2)), s.id);
+  for (const n of Object.keys(MORE_EMBLEMS)) assert.ok(cleanSvg(emblemSvg(n)), n);
+});
+
+test('uploaded logos: the last few are kept, and any a back still shows; strangers never see one', async () => {
+  const png = (r) => sharp({ create: { width: 40, height: 40, channels: 4, background: { r, g: 9, b: 9, alpha: 0.5 } } }).png().toBuffer();
+  const first = await saveBackPicture('ann', await png(1), { dataDir: data });
+  assert.ok((await sharp(backFile(`${first}.webp`, data)).metadata()).hasAlpha, 'see-through stays see-through');
+  const second = await saveBackPicture('ann', await png(5), { dataDir: data });
+  for (const [i, n] of [first, second].entries()) fs.utimesSync(backFile(`${n}.webp`, data), i + 1, i + 1);
+  const id = makeBack({ ...MADE, logo: `u:${first}`, design: 'picture', pic: `up:${first}@20` });
+  for (let i = 1; i <= BACKS_KEPT; i++) await saveBackPicture('ann', await png(5 + i * 15), { dataDir: data, sleeves: () => [undefined, null, 'azure', id] });
+  assert.ok(backPictures('ann', { dataDir: data }).includes(first), 'in use');
+  assert.equal(backFile(`${second}.webp`, data), null, 'old, and on no back');
+  assert.equal(backFile('../accounts.json', data), null);
+  await assert.rejects(saveBackPicture('ann', Buffer.from('<svg onload=x>'), { dataDir: data }), /PNG, JPEG or WebP/);
+  assert.deepEqual(uploadsIn(id), [first, first]);
+  const plain = withoutUploads(id);
+  assert.deepEqual(uploadsIn(plain), []);
+  assert.deepEqual(parseBack(plain), { ...MADE, design: 'plain', logo: '', pic: '' });
+  for (const same of ['azure', makeBack(MADE), undefined]) assert.equal(withoutUploads(same), same);
+  dropBackPictures('ann', { dataDir: data });
+  assert.deepEqual(backPictures('ann', { dataDir: data }), []);
 });
 
 test('card art is per player, for every deck: set, change, clear', () => {

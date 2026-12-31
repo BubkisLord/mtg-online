@@ -1070,7 +1070,7 @@ dialog.dlg.wide { width: min(880px, 100vw - 32px); }
 .botwarn-nums b { color: var(--text); }
 .seat-botwarn { font-size: 12px; line-height: 1.3; color: #e8b85a; text-align: center; max-width: 100%; cursor: help; }
 
-/* ---------- Customise (sleeves and art variations; public/customise.js) ---------- */
+/* ---------- Customise (card backs and art variations; public/customise.js) ---------- */
 dialog.dlg.customise-dlg { width: min(1080px, 100vw - 32px); }
 .customise-dlg .dlg-body { min-height: min(620px, 70vh); }
 .customise-dlg .dlg-body { grid-template-columns: minmax(0, 1fr); align-content: start; }
@@ -1112,6 +1112,58 @@ dialog.dlg.customise-dlg { width: min(1080px, 100vw - 32px); }
 .cz-list button.on { background: var(--bg-4); color: var(--brass-hi); }
 .cz-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--brass-hi); margin-left: auto; flex: none; }
 .cz-prints { overflow: auto; padding-right: 4px; }
+/* the card back editor (back-editor.js) */
+.be { display: grid; grid-template-columns: 270px minmax(0, 1fr); gap: 24px; height: min(640px, 68vh); }
+.be-now { display: grid; gap: 8px; align-content: start; justify-items: stretch; }
+.be-card { --w: 270px; aspect-ratio: 63 / 88; }
+.be-card > .mtg-card { --w: 270px; width: 100%; }
+.be-name { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin: 6px 0 2px; }
+.be-side { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 12px; min-height: 0; min-width: 0; }
+.be-tabs { width: max-content; max-width: 100%; }
+.be-body { overflow: auto; padding: 2px 6px 6px 2px; scrollbar-gutter: stable; }
+.be-body > * + * { margin-top: 12px; }
+.be-h { margin: 18px 0 8px; font: 600 13px/1.2 var(--font-ui); color: var(--text-2); }
+.be-pickers, .be-row, .be-up { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+.be-row + .be-row { margin-top: 10px; }
+.be-up > .small { flex: 1; min-width: 200px; }
+.be-label { min-width: 62px; font: 500 13px/1 var(--font-ui); color: var(--text-2); }
+.be-colour { display: inline-flex; align-items: center; gap: 8px; font: 500 13px/1.2 var(--font-ui); cursor: pointer; }
+.be-colour input { width: 40px; height: 34px; padding: 2px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg-3, transparent); cursor: pointer; }
+.be-range { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 190px; font: 500 13px/1.2 var(--font-ui); color: var(--text-2); }
+.be-range > span { flex: none; min-width: 62px; }
+.be-palettes { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; }
+.be-palette, .be-logo, .be-art { border: 1px solid var(--line); border-radius: var(--r-md); background: rgba(10, 8, 6, .35); color: var(--text); cursor: pointer; }
+.be-palette { display: grid; gap: 6px; padding: 7px; text-align: left; font: 500 13px/1.2 var(--font-ui); }
+.be-swatch { display: grid; grid-template-columns: 2fr 1fr 1fr; height: 30px; border-radius: 5px; overflow: hidden; }
+.be-logos { display: grid; grid-template-columns: repeat(auto-fill, 52px); gap: 8px; }
+.be-logo { width: 52px; height: 52px; padding: 10px; display: grid; place-items: center; }
+.be-logo svg { width: 28px; height: 28px; fill: currentColor; }
+.be-logo svg[stroke] { fill: none; }
+.be-logo img { width: 100%; height: 100%; object-fit: contain; }
+.be-logo.set img { filter: invert(1) brightness(1.4); }
+.be-logo.pic { padding: 7px; }
+.be-logo.pic[data-v^="u:"] { background: #8d8a84; }
+.be-pic { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding-bottom: 6px; }
+.be-pic.hidden { display: none; }
+.be-pic form { flex: 1; min-width: 180px; }
+.be-pic .be-range, .be-found { flex: 1 0 100%; }
+.be-arts { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; max-height: 236px; overflow: auto; padding: 3px; }
+.be-art { padding: 0; overflow: hidden; aspect-ratio: 1.37; }
+.be-art img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.be-set { display: flex; gap: 8px; margin-bottom: 8px; }
+.be-set .input { width: 170px; }
+:is(.be-palette, .be-logo, .be-art):hover { border-color: var(--brass); }
+:is(.be-palette, .be-logo, .be-art).on { border-color: var(--brass-hi); box-shadow: 0 0 0 2px var(--brass-hi); }
+.be-up .busy, .be-pic .busy { opacity: .55; pointer-events: none; }
+.cz-pane.dropping { outline: 2px dashed var(--brass-hi); outline-offset: 6px; border-radius: var(--r-md); }
+@media (max-width: 760px) { /* the preview stays in sight above the choices */
+  .be { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); gap: 12px; height: min(660px, 74vh); }
+  .be-now { grid-template: auto auto 1fr / 104px minmax(0, 1fr); column-gap: 14px; }
+  .be-card { --w: 104px; grid-row: 1 / 4; }
+  .be-card > .mtg-card { --w: 104px; }
+  .be-tabs { overflow-x: auto; }
+  .be-tabs button { padding: 0 9px; }
+}
 @media (max-width: 600px) { /* a phone: the cards' list goes above the printings, and nothing is wider than the dialog */
   .customise-dlg .cz-row .btn { height: auto; min-height: 40px; padding-block: 8px; white-space: normal; }
   .cz-art { grid-template: 150px minmax(0, 1fr) / minmax(0, 1fr); }

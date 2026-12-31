@@ -1,12 +1,12 @@
 // Looks (DESIGN.md "Cosmetics"). Card art is the player's own: one printing per card, used in every
-// deck they play (kept on their profile, /api/me/art). Sleeves belong to a deck, with a default per
+// deck they play (kept on their profile, /api/me/art). Card backs (back-editor.js) belong to a deck, with a default per
 // player. Looks never change play, so they save at once and never need approval again.
-//   openCustomise({ api, toast, me, deckId, cards?, focus? })  a deck: Sleeve and Card art tabs
+//   openCustomise({ api, toast, me, deckId, cards?, focus? })  a deck: Card back and Card art tabs
 //   openCardArt({ api, toast, card })                          one card's art (the preview's Customise)
 //   loadMyArt(api) -> { oracleId: printId }, myArt(), onArtChange(fn(card, print, all))
 import { dialog, esc, icon } from './settings.js';
-import { renderCard, renderCardBack } from './card-frame.js';
-import { SLEEVES, DEFAULT_SLEEVE } from './sleeves.js';
+import { renderCard } from './card-frame.js';
+import { backEditor } from './back-editor.js';
 
 let mine = null; // my art choices, once loaded
 const listeners = new Set();
@@ -65,7 +65,6 @@ export async function openCustomise({ api, toast, me, deckId, cards = null, focu
   }
   const looks = { sleeve: deck.cosmetics?.sleeve || null };
   await loadMyArt(api);
-  let mySleeve = me.sleeve || null;
   const list = cards.filter((c) => c.data && /^[0-9a-f-]{36}$/.test(c.ref)) // custom cards have no printings
     .sort((a, b) => a.data.name.localeCompare(b.data.name));
   const focused = list.some((c) => c.ref === focus);
@@ -73,7 +72,7 @@ export async function openCustomise({ api, toast, me, deckId, cards = null, focu
 
   const d = dialog({
     title: `Customise · ${deck.name}`, cls: 'wide customise-dlg',
-    body: `<div class="cz-tabs seg" role="tablist"><button type="button" role="tab" data-tab="sleeve">${icon('cards')}Sleeve</button><button type="button" role="tab" data-tab="art">${icon('wand')}Card art</button></div><div class="cz-pane"></div>`,
+    body: `<div class="cz-tabs seg" role="tablist"><button type="button" role="tab" data-tab="sleeve">${icon('cards')}Card back</button><button type="button" role="tab" data-tab="art">${icon('wand')}Card art</button></div><div class="cz-pane"></div>`,
     foot: `<span class="muted small ui">Looks only: they save at once and don’t need approval again. Card art is yours, in every deck.</span><span class="spacer"></span><button class="btn primary" data-close>Done</button>`,
   });
   const el = d.el, pane = el.querySelector('.cz-pane');
@@ -82,18 +81,11 @@ export async function openCustomise({ api, toast, me, deckId, cards = null, focu
     try { await api(`/api/decks/${encodeURIComponent(deckId)}/cosmetics`, { method: 'PUT', body: JSON.stringify(looks) }); } catch (e) { toast(e.message, 'error'); }
   }
 
-  function showSleeves() {
-    const shown = looks.sleeve || mySleeve || DEFAULT_SLEEVE;
-    const tile = (id, label, note, on) => `<button type="button" class="cz-sleeve${on ? ' on' : ''}" data-sleeve="${esc(id)}" aria-pressed="${on}"><span class="cz-back" data-back="${esc(id === 'default' ? mySleeve || DEFAULT_SLEEVE : id)}"></span><b>${esc(label)}</b><span class="muted small">${esc(note)}</span></button>`;
-    pane.innerHTML = `<p class="small muted">Everyone sees your sleeve on your library and your hidden cards. Your playmat is in Settings.</p>
-      <div class="cz-grid sleeves">${tile('default', 'My default', SLEEVES.find((s) => s.id === (mySleeve || DEFAULT_SLEEVE))?.name || '', !looks.sleeve)}${SLEEVES.map((s) => tile(s.id, s.name, s.note, looks.sleeve === s.id)).join('')}</div>
-      <div class="cz-row"><button class="btn" data-default ${looks.sleeve && looks.sleeve !== mySleeve ? '' : 'disabled'}>${icon('check')}Make ${esc(SLEEVES.find((s) => s.id === shown)?.name || '')} my default for every deck</button></div>`;
-    for (const b of pane.querySelectorAll('[data-back]')) {
-      const back = renderCardBack('stack', { sleeve: b.dataset.back });
-      back.style.setProperty('--w', '96px');
-      b.replaceWith(back);
-    }
-  }
+  // Saved a moment after the last change: a slider makes many
+  let timer = null;
+  const saveSoon = () => { clearTimeout(timer); timer = setTimeout(() => { timer = null; save(); }, 400); };
+  let editor = null;
+  function showBack() { editor = backEditor(pane, { api, toast, me, cards, sleeve: looks.sleeve, onChange: (s) => { looks.sleeve = s; saveSoon(); } }); }
 
   async function showArt() {
     if (!list.length) { pane.innerHTML = '<p class="muted">This deck has no cards with art variations.</p>'; return; }
@@ -110,19 +102,14 @@ export async function openCustomise({ api, toast, me, deckId, cards = null, focu
 
   function show() {
     for (const b of el.querySelectorAll('[data-tab]')) { const on = b.dataset.tab === tab; b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)); }
-    if (tab === 'sleeve') showSleeves(); else showArt();
+    editor?.stop(); editor = null;
+    if (tab === 'sleeve') showBack(); else showArt();
   }
 
   el.addEventListener('click', async (e) => {
     const t = e.target.closest('[data-tab]'); if (t) { tab = t.dataset.tab; return show(); }
-    const s = e.target.closest('[data-sleeve]');
-    if (s) { looks.sleeve = s.dataset.sleeve === 'default' ? null : s.dataset.sleeve; showSleeves(); return save(); }
-    if (e.target.closest('[data-default]')) {
-      try { mySleeve = (await api('/api/me/sleeve', { method: 'PUT', body: JSON.stringify({ sleeve: looks.sleeve }) })).sleeve; me.sleeve = mySleeve; toast('Default sleeve saved', 'ok'); } catch (err) { toast(err.message, 'error'); }
-      return showSleeves();
-    }
     const c = e.target.closest('[data-card]'); if (c) { picked = c.dataset.card; return showArt(); }
   });
   show();
-  return d.done;
+  return d.done.then((r) => { editor?.stop(); if (timer) { clearTimeout(timer); save(); } return r; });
 }

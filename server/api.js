@@ -19,6 +19,7 @@ import { publicCard, nameInQuery, normName } from './scryfall/cards.js';
 import { makeSetsApi, readRaw } from './sets-api.js';
 import { SetError, MAX_UPLOAD } from './sets-store.js';
 import { saveMatPicture, matPictures } from './playmat-pictures.js';
+import { saveBackPicture, backPictures } from './back-pictures.js';
 import { approvalFor, reviewOf, submit, review, withdraw, saveSim, forgetApproval, customRefs, ApprovalError } from './approvals.js';
 import { scriptStatus, byHandCards } from './cards/status.js';
 import { paths as scryPaths } from './scryfall/index.js';
@@ -31,7 +32,7 @@ import { readReplay, replayInfo, replayPart, replayOpen, hasReplay } from './rep
 
 const simLimit = rateLimiter(10, 3600000); // 200 games each, on the server's processor
 const MAX_DECKS = 300; // per player
-const matUploads = rateLimiter(30, 60000); // playmat pictures: each is redrawn, which takes the server a moment
+const matUploads = rateLimiter(30, 60000); // playmat and card back pictures: each is redrawn, which takes the server a moment
 
 export function makeApi({ getDb, auth, games, anyoneHere, sight, social, accounts, socialApi, refreshCards, reloadSets, onReview, onPlaymat, isImporting, ai = null, BUILD, json, readBody, serveFile, HttpError }) {
   let db = getDb();
@@ -344,7 +345,15 @@ return async function api(req, res, url, who, token) {
       onPlaymat?.(who.player.id, playmat);
       return json(res, 200, { playmat, matPictures: matPictures(who.player.id) });
     }
-    if (p === '/api/me') return json(res, 200, { player: who.player, sleeve: who.player ? readSleeve(who.player.id) : null, playmat: who.player ? readPlaymat(who.player.id) : null, matPictures: who.player ? matPictures(who.player.id) : [], host: who.host, spectator: who.spectator, tempPassword: !!who.player && auth.isTemp(who.player.id), hasRecovery: !!who.player && accounts.hasRecovery(who.player.id), players: who.player ? [who.player.id, ...social.friendsOf(who.player.id)].map((x) => accounts.get(x)).filter(Boolean).map(({ id, name }) => ({ id, name })) : [], build: BUILD, token });
+    if (p === '/api/me/back/picture' && req.method === 'PUT') { // a logo or picture for their card backs: kept, and named in the back that shows it
+      if (!who.player) throw new HttpError(403, 'Spectators have no card backs');
+      if (!matUploads.allow(who.player.id)) throw new HttpError(429, 'That’s a lot of pictures: wait a minute');
+      const sleeves = () => [...listDeckObjects().map((d) => d.cosmetics?.sleeve), ...accounts.list().map((a) => readSleeve(a.id))];
+      let name;
+      try { name = await saveBackPicture(who.player.id, await readRaw(req, MAX_UPLOAD, HttpError), { sleeves }); } catch (e) { if (e instanceof SetError) throw new HttpError(400, e.message); throw e; }
+      return json(res, 200, { name, backPictures: backPictures(who.player.id) });
+    }
+    if (p === '/api/me') return json(res, 200, { player: who.player, sleeve: who.player ? readSleeve(who.player.id) : null, playmat: who.player ? readPlaymat(who.player.id) : null, matPictures: who.player ? matPictures(who.player.id) : [], backPictures: who.player ? backPictures(who.player.id) : [], host: who.host, spectator: who.spectator, tempPassword: !!who.player && auth.isTemp(who.player.id), hasRecovery: !!who.player && accounts.hasRecovery(who.player.id), players: who.player ? [who.player.id, ...social.friendsOf(who.player.id)].map((x) => accounts.get(x)).filter(Boolean).map(({ id, name }) => ({ id, name })) : [], build: BUILD, token });
     if (p === '/api/static') return json(res, 200, { ...Game.staticData(), cards: { count: db.size, ...db.meta }, ai: !!ai });
     if (socialApi.mine(p)) return socialApi.handle(req, res, url, who);
     if (p === '/api/games') { // the tables this player may see (tables.js); 'you' marks one where this account already has a seat (any browser)

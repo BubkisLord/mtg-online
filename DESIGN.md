@@ -520,18 +520,23 @@ Decks are built in a workshop grown from Clank's deck editor. There are three wa
 
 **Storage.** Decks are saved as JSON files under `data/decks/`, as Clank does now. Each deck has an owner, a version number and an approval record (see Custom cards and approval).
 
-### Cosmetics: sleeves and art variations
+### Cosmetics: card backs and art variations
 
 Decided 15 Dec 2026. **Customise** (your own saved decks; in the deckbuilder and a deck's menu in the library) opens two tabs. Looks never change play, so they save at once, without a new deck version, and other players' approval of a custom deck stands.
 
-- **Sleeve:** the back everyone sees on your library, hand and face-down cards. Fourteen of our own designs (`public/sleeves.js`; colours in `card-frame.css .sleeve-<id>`), recolouring the house oxblood-and-brass back. A deck can use its own sleeve or the player's default, which is kept on their profile (`PUT /api/me/sleeve`).
+- [x] **Card back** (31 Dec 2026): the back everyone sees on your library, hand and face-down cards. Take one of twenty ready-made ones or make your own (`public/back-editor.js`):
+  - **Design:** twelve detailed or picture ones and seven minimal ones, all our own drawings (never the real Magic back). *Picture* lays any card's art, or your own picture, under the frame.
+  - **Colours:** ground, second colour and trim, picked freely or from sets that go together. **Finish:** matte, rainbow foil, passing shine, twinkling stars or rising embers (still when motion is reduced).
+  - **Logo:** an emblem, a mana symbol, any set's symbol, or an upload (SVG, PNG, JPEG, WebP), embossed in the trim's colour, another, or its own; with a size, a height and a medallion, shield or lozenge behind it. A flat background is cut out.
+  - **How it's kept:** a back is one short string (`public/sleeves.js`: `back~design~colours~…`), or a ready-made one's id (never drop an id: decks name them). `public/card-back.js` paints each once as a bitmap, so the table only shows pictures.
+  - **Uploads:** the browser turns an SVG into a picture before sending it, so no SVG reaches the server. Kept in `data/backs/` (`server/back-pictures.js`): the last twelve, and any a back still shows. Hidden at tables with strangers; a moderator's "remove pictures" and deleting the account take them away.
+  - A deck can use its own back or the player's default, kept on their profile (`PUT /api/me/sleeve`).
 - **Card art:** the player's own, per card, used in every deck they play (kept on their profile, `GET/PUT /api/me/art`). Any printing with its own art (Scryfall `unique=art`, borderless, showcase, retro frames and Secret Lair included), labelled with set, frame style, artist and year. The list is cached a month in `data/scryfall/prints/`, each art the first time it's asked for (`/art/p/<oracleId>/<printId>.jpg`); only printings in the card's own list are served. Custom cards and tokens keep their own art. (Decided 15 Dec 2026: art is a personal setting, not a deck's.)
 - **In game:** the looks go on the player (`p.sleeve`; `p.art` from their profile, over any the deck names). The sleeve is public; a chosen printing is attached only to cards the viewer can already see, so art choices never reveal a deck list.
 - **From any card preview:** a **Customise** button (paint palette, left of Rules) opens that card's printings, wherever the preview is (tavern, library, deckbuilder, table). Previews show your chosen art. In a game in progress your copies change at once (the `looks` message). `preview.js setCustomiser`, `setArtChoices`; `customise.js openCardArt`.
-- A deck stores its sleeve as `cosmetics: { sleeve }`. Editing the list keeps it. The deckbuilder's Customise dialog has the sleeve and, for convenience, the deck's cards' art (still your personal choice).
+- A deck stores its sleeve as `cosmetics: { sleeve }`. Editing the list keeps it. The deckbuilder's Customise dialog has the card back and, for convenience, the deck's cards' art (still your personal choice).
 - Borderless and full-art printings draw with the art across the whole card and the rules on frosted glass; extended-art printings widen the art box to the frame's sides (`card.artStyle`, from the cached printings list: `prints.js cachedPrintStyle`, sent as `artStyle` beside `art`). Showcase and retro printings keep our normal frame.
 - **Playmat:** what lies under a player's half of the table, one per player for every deck, picked in Settings > Playmat (`public/playmat-picker.js`) and kept on their profile. Three kinds (`public/playmats.js`): eight designs of our own (drawn in `table.css .mat-<id>`) and the bare table; **card art**, any printing of any card (`art:<oracleId>/<printId>`, the same cached art the card picker uses, redrawn at 2,400 pixels on the host's graphics card for the table: `server/sharp-art.js`, kept in `data/art/mats/`; the small picture shows until it's ready, or always if the host has no `realesrgan-ncnn-vulkan`); or **your picture**, a PNG, JPEG or WebP such as a photo of a real mat (`pic:<account>-<hash>`, `server/playmat-pictures.js`, the last three kept in `data/playmats/`). `@0` to `@100` says which part of a picture shows. A change shows at once at every table they sit at.
-- **Foil and moving sleeves** (22 Dec 2026): Prism Foil, Gilded Foil, Starfall and Molten Core, picked like the others; still when motion is reduced.
 
 ## Custom cards and approval
 

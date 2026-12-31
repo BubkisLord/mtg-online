@@ -2,6 +2,7 @@
 // A part of the game table: mountTable (table.js) installs it and shares its state through `tp`. Split out of table.js on 27 Dec 2026.
 import { EMBLEM_ICON, shortSource } from './table.js';
 import { renderCard } from '../card-frame.js';
+import { backOf } from '../sleeves.js';
 import { h, esc, cardOf, cardName, playerColour, initials, ICON, manaPipHTML, cardBack, COLORS, COLOR_NAME, plural } from './util.js';
 
 export function installSeats(tp, { ctx, openCardMenu }) {
@@ -195,7 +196,8 @@ export function installSeats(tp, { ctx, openCardMenu }) {
       const n = p.counts?.hand ?? 0;
       const hb = `${Array.from({ length: Math.min(n, 9) }, (_, i) => `<i style="--i:${i - (Math.min(n, 9) - 1) / 2}"></i>`).join('')}<b>${n}</b>`;
       if (parts.handbacks._h !== hb) { parts.handbacks.innerHTML = hb; parts.handbacks._h = hb; }
-      parts.handbacks.className = `tb-handbacks${p.sleeve ? ` sleeve-${p.sleeve}` : ''}`;
+      const { a, b, m } = backOf(p.sleeve);
+      parts.handbacks.style.cssText = `--sl-hi: #${a}; --sl-lo: #${b}; --sl-metal: #${m}`;
       parts.handbacks.title = `${plural(n, 'card')} in hand`;
     }
     if (parts.minipiles) for (const pile of parts.minipiles.children) updatePile(pile, p.id, pile.dataset.pile);
