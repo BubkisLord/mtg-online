@@ -288,15 +288,17 @@ export function makeUI(ctx) {
       const { text, badge, ready } = confirmLabel(n, { min, max, okLabel });
       btn.replaceChildren(h('span', { text }), ...(badge ? [h('b.tb-pickn', { text: badge })] : []));
       btn.disabled = !ready;
+      btn.classList.toggle('none', ready && !n && okLabel === 'Done');
     };
     return { btn, set };
   }
   const quiet = (text, onClick) => h('button.tb-btn.tb-pickquiet', { type: 'button', text, on: { click: onClick } });
   // `options()`: the elements to choose from, which the bar keeps clear of
   function showBar(bar, options) {
+    const cards = () => [...(ctx.nodes?.values() || [])].filter((n) => ['battlefield', 'hand'].includes(n.dataset.zone));
     layer.append(bar);
-    placeBar(bar, ctx.root, options());
-    return () => { if (bar.isConnected) placeBar(bar, ctx.root, options(), { keep: true }); };
+    placeBar(bar, ctx.root, options(), cards());
+    return () => { if (bar.isConnected) placeBar(bar, ctx.root, options(), cards(), { keep: true }); };
   }
   const fieldNodes = (filter) => [...(ctx.nodes || [])].filter(([u, n]) => n.dataset.zone === 'battlefield' && filter(u)).map(([, n]) => n);
 

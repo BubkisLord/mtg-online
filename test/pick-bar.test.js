@@ -37,4 +37,6 @@ test('the bar takes the first spot that hides nothing to choose, or the one hidi
   assert.equal(clearSpot(spots, size, []), spots[0]);
   assert.equal(clearSpot(spots, size, [box(10, 10, 90, 60)]), spots[1]);
   assert.equal(clearSpot(spots, size, [box(0, 0, 50, 20), box(0, 110, 50, 130), box(0, 200, 50, 215)]), spots[1]);
+  // what there is to choose from counts for more than any other card
+  assert.equal(clearSpot(spots, size, [box(0, 0, 5, 5)], [box(0, 100, 50, 120), box(0, 200, 50, 210)]), spots[2]);
 });
