@@ -275,7 +275,7 @@ function seat() {
 }
 
 // ---------------------------------------------------------------- how games end
-const ENDS = { life: 'Out of life', poison: 'Poison', commanderDamage: 'Commander damage', emptyLibrary: 'Out of cards', concede: 'Conceded', left: 'Left the table' };
+const ENDS = { life: 'Out of life', poison: 'Poison', commanderDamage: 'Commander damage', emptyLibrary: 'Out of cards', concede: 'Conceded', left: 'Left the table', time: 'Ran out of time' };
 function ends() {
   const e = prof.stats?.ends || {}, sides = [['a', 'Won', 'how the last opponent went out', e.won], ['b', 'Lost', `how ${mine() ? 'you' : 'they'} went out`, e.lost]].map(([c, t, sub, o]) => [c, t, sub, Object.entries(o || {}).sort((x, y) => y[1] - x[1])]);
   const max = Math.max(0, ...sides.flatMap(([, , , l]) => l.map(([, n]) => n)));

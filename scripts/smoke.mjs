@@ -188,6 +188,7 @@ async function people(ann) {
     await jo.locator('label.switch:has([data-opt=visibility])').click();
     await jo.waitForTimeout(300); await home(lou);
     await lou.locator('.table-row', { hasText: code }).waitFor();
+    await jo.locator('#tcRange').fill('2'); await kim.locator('#tcVal', { hasText: '2 min' }).waitFor();
     if (SHOTS) await jo.screenshot({ path: path.join(SHOTS, 'waiting-public.png'), fullPage: true });
     await kim.locator('[data-player=jo]').click(); await kim.locator('.player-dlg', { hasText: 'friend' }).waitFor(); await kim.keyboard.press('Escape');
     for (const p of [jo, kim]) { await p.evaluate(() => sessionStorage.removeItem('mtg.game')); await home(p); }
@@ -200,6 +201,8 @@ async function people(ann) {
     }
     await toss([lou, kim]); for (const p of [lou, kim]) await keep(p);
     await lou.locator('.tb-mulligan').waitFor({ state: 'detached' });
+    await lou.locator('.tb-ladhead .tb-clock', { hasText: /\d:\d\d/ }).waitFor(); // the turn clock
+    if (SHOTS) await lou.screenshot({ path: path.join(SHOTS, 'turn-clock.png') });
     if (await lou.locator('#queueBar').count()) throw new Error('still looking for a game');
     await lou.locator('[aria-label="Table menu"]').click(); await button(lou, 'Add, block or report').click();
     await lou.locator('[data-do=report]').click(); await lou.locator('#reportForm input[value=stalling]').check(); await button(lou, 'Send report').click();

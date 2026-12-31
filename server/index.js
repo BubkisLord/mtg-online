@@ -31,6 +31,8 @@ import { matArt } from './sharp-art.js';
 import { cachedPrintArt, cachedPrintStyle } from './scryfall/prints.js';
 import { setPrintStyle } from './game/view.js';
 import { recordStart, recordEnd } from './deck-plays-store.js';
+import { syncClock, clockStale, clockDue, overdue } from './game/clock.js';
+import { playOut } from './game/clock-play.js';
 import { recordGame, readStops, saveStops, readSleeve, readPlaymat, savePlaymat, readArt, readLobby, saveLobby } from './profiles-store.js';
 // Looks for the game: a deck with no sleeve of its own takes its player's default, with the player's playmat
 // and own card art choices (over any the deck itself names).
@@ -357,6 +359,7 @@ function onPlaymat(account, playmat) {
 function broadcast(entry) {
   const { game, sockets } = entry;
   if (game.phase === 'lobby') markApprovals(game);
+  if (clockStale(game)) { const now = Date.now(); trace(entry, { clock: now }, () => syncClock(game, now)); } // the first one back, or the last one gone
   armClock(entry);
   runBots(entry);
   if (game.phase === 'ended') { if (!game.statsRecorded) { recordEnd(game); keepReplay(entry); } recordGame(game); }
@@ -377,16 +380,24 @@ function broadcast(entry) {
 // The server owns the response-window timers: when the window on the stack runs out, the top resolves.
 function armClock(entry) {
   clearTimeout(entry.clock);
-  const pr = entry.game.priority;
-  if (!pr || entry.game.phase !== 'playing') return;
+  const pr = entry.game.phase === 'playing' ? entry.game.priority : null;
+  const due = Math.min(pr?.endsAt ?? Infinity, clockDue(entry.game) ?? Infinity); // a response window, or a player's time (clock.js)
+  if (due === Infinity) return;
   entry.clock = setTimeout(() => {
     if (games.get(entry.game.code) !== entry) return;
     try {
       const now = Date.now();
-      if (trace(entry, { tick: now }, () => entry.game.tick(now))) { persist(entry); broadcast(entry); } else armClock(entry);
+      const late = overdue(entry.game, now);
+      if (trace(entry, { tick: now }, () => entry.game.tick(now))) { if (late) playLate(entry, late); persist(entry); broadcast(entry); } else armClock(entry);
     } catch (e) { console.error(`game ${entry.game.code}: the stack clock failed:`, e); autoReport(entry, e); }
-  }, Math.max(0, pr.endsAt - Date.now()) + 25);
+  }, Math.max(0, due - Date.now()) + 25);
   entry.clock.unref?.();
+}
+
+// Someone's time is up: what the game waits for from them is done for them (clock-play.js).
+function playLate(entry, pid) {
+  const { game } = entry;
+  if (!playOut(game, pid, (who, action) => trace(entry, { pid: who, action, auto: true }, () => game.act(who, action, { auto: true })))) console.error(`game ${game.code}: could not play on for someone out of time`);
 }
 
 function attach(ws, entry, player) {
@@ -608,6 +619,7 @@ function matchUp() {
   }
   tellQueue();
 }
+const FIND_CLOCK = Number(process.env.FIND_CLOCK || 0); // seconds, for the tests
 function seatMatch(group) {
   let code = randomCode();
   while (games.has(code)) code = randomCode();
@@ -616,6 +628,7 @@ function seatMatch(group) {
   game.setOption('mode', group[0].mode);
   game.setOption('sandbox', false);
   game.setOption('seats', group.length);
+  game.options.turnClock = FIND_CLOCK || (group[0].mode === 'commander' ? 180 : 120);
   const decks = {}, seats = group.map((e) => {
     const p = seat(game.addPlayer(e.name, { account: e.account })), deck = getDeck(e.deck);
     game.chooseDeck(p.id, deck); game.setReady(p.id, true);

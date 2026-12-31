@@ -716,6 +716,9 @@ function renderWaiting() {
       <div class="rule-row"><span class="t">Response window</span><span class="val num" id="rwVal">${o.responseWindow} s</span>
         <input class="range" type="range" min="2" max="8" step="1" value="${o.responseWindow}" id="rwRange" ${dis} aria-label="Response window in seconds">
         <span class="d">How long everyone else gets to respond to a spell. Closes early when all pass.</span></div>
+      <div class="rule-row"><span class="t">Turn clock</span><span class="val num" id="tcVal">${clockText(o.turnClock)}</span>
+        <input class="range" type="range" min="0" max="5" step="1" value="${(o.turnClock || 0) / 60}" id="tcRange" ${dis} aria-label="Turn clock in minutes" aria-valuetext="${clockText(o.turnClock)}">
+        <span class="d">Time for your own turn, half of it in anyone else’s, and as much again in reserve for the whole game. Out of time, the table plays on for you; twice in a row, or three times, and you lose.</span></div>
       <div class="rule-row"><span class="t">Windows for triggers</span>${sw('triggerWindows', o.triggerWindows === 'always', dis)}<span class="d">Triggered abilities open a window too. Off is faster, but hints at who can respond.</span></div>
       <div class="rule-row"><span class="t">Sandbox for unscripted cards</span>${sw('sandbox', o.sandbox, dis)}<span class="d">Cards the table can’t run are played by hand. Off: only fully automated decks, and nothing is done by hand.</span></div>
       <div class="rule-row"><span class="t">Approved decks only</span>${sw('approvedOnly', o.approvedOnly, dis)}<span class="d">Decks with custom cards need everyone’s approval first (Reviews). Off: they can be played once everyone at the table allows it.</span></div>
@@ -725,6 +728,11 @@ function renderWaiting() {
     fill();
     rw.oninput = () => { $('rwVal').textContent = `${rw.value} s`; fill(); };
     rw.onchange = () => send({ type: 'option', key: 'responseWindow', value: Number(rw.value) });
+    const tc = $('tcRange');
+    const tcFill = () => { const text = clockText(tc.value * 60); tc.style.setProperty('--fill', `${(tc.value / 5) * 100}%`); $('tcVal').textContent = text; tc.setAttribute('aria-valuetext', text); };
+    tcFill();
+    tc.oninput = tcFill;
+    tc.onchange = () => send({ type: 'option', key: 'turnClock', value: tc.value * 60 });
     for (const c of $('houseRules').querySelectorAll('input[data-opt]')) c.onchange = () => send({ type: 'option', key: c.dataset.opt, value: c.dataset.opt === 'visibility' ? (c.checked ? 'public' : 'private') : c.dataset.opt === 'bestOf' ? (c.checked ? 3 : 1) : c.dataset.opt === 'triggerWindows' ? (c.checked ? 'always' : 'canRespond') : c.checked });
   }
 
@@ -733,6 +741,7 @@ function renderWaiting() {
   renderFoot();
 }
 
+const clockText = (s) => (s ? `${s / 60} min` : 'Off');
 const sw = (key, on, dis) => `<label class="switch"><input type="checkbox" data-opt="${key}" ${on ? 'checked' : ''} ${dis}><span class="track"></span></label>`;
 
 // ---------------------------------------------------------------- between the games of a match (server/game/match.js)

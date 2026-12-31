@@ -13,7 +13,7 @@ const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const [cmd = 'list', given, name] = process.argv.slice(2);
 const file = given === 'last' ? listReports()[0] : given;
 const head = (r) => `${r.at.slice(0, 16).replace('T', ' ')}  ${r.code}  ${r.mode}, turn ${r.turn}  ${r.auto ? 'automatic' : `by ${r.by || 'someone'}`}: ${r.note || '(no note)'}`;
-const stepText = (s) => ('tick' in s ? 'the timer ran out' : s.log ? `log: ${s.log}` : `${s.who} ${JSON.stringify(s.action)}`);
+const stepText = (s) => ('tick' in s ? 'the timer ran out' : 'clock' in s ? 'the turn clock stopped or started' : s.log ? `log: ${s.log}` : `${s.who}${s.auto ? ' (out of time)' : ''} ${JSON.stringify(s.action)}`);
 const describe = (r, i, result, said) => {
   const who = (r.start || r.end).players.find((p) => p.id === result.step.pid)?.name;
   return `${String(i + 1).padStart(3)}  ${stepText({ ...result.step, who })}${result.error ? `\n       REFUSED: ${result.error.message}` : ''}${said.map((t) => `\n       ${t}`).join('')}`;

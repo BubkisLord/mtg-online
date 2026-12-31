@@ -586,10 +586,11 @@ export const ARTICLES = [
       'In the waiting room the deck list only shows decks legal for the chosen mode.',
     ],
     related: ['automation status', 'house rules'] },
-  { id: 'house rules', title: 'Waiting room and house rules', kind: 'app', aliases: ['lobby', 'waiting room', 'create game', 'join', 'invite', 'ready', 'response window length'],
+  { id: 'house rules', title: 'Waiting room and house rules', kind: 'app', aliases: ['lobby', 'waiting room', 'create game', 'join', 'invite', 'ready', 'response window length', 'turn clock', 'turn timer'],
     summary: 'The host picks the mode and house rules; everyone picks a deck and clicks Ready.',
     body: [
       'Share the four-character table code or the invite link. The host sets the response window (2 to 8 seconds), whether triggered abilities get a window, and whether unscripted cards are allowed (the sandbox). Your next table starts from the settings you chose last.',
+      'The **turn clock** (off unless the host sets it; always on in Find a game) gives you one to five minutes for your own turn, half that in anyone else\'s, and as much again in reserve for the whole game. Only time the game spends waiting for you counts. Out of time, the table plays on for you: it ends your turn, or doesn\'t block. Twice in a row, or three times in a game, and you lose.',
       'Empty seats can take a [[bots|bot]].',
     ],
     related: ['response window', 'bots', 'decks in the app'] },

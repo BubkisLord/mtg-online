@@ -5,6 +5,7 @@
 //
 // Rendering is keyed: every visible object has one node per uid (ctx.nodes) that is moved, not
 // rebuilt; plates, piles and panels re-render only the parts whose content changed.
+import { installClock } from './clock.js';
 import { renderCard } from '../card-frame.js';
 import { h, readSettings, store, cardOf, isLand, isPermanentCard, isCreatureObj, objType, cardName, playerColour, ICON, clamp, printedPT, gainedKeywords } from './util.js';
 // An emblem's chip: a small medallion, and the card it came from in a word or two ("Elspeth", not "Elspeth, Sun's Champion")
@@ -604,6 +605,8 @@ export function mountTable(host, { me, send, preview, onLeave, onReport, onPlaye
     ctx.send({ type: 'stops', order, may });
   }
 
+  const clock = installClock(ctx, root, ui); // the turn clock
+
   // ---------- public API ----------
   function update(state, events = []) {
     const prevPhase = ctx.state?.phase;
@@ -620,6 +623,7 @@ export function mountTable(host, { me, send, preview, onLeave, onReport, onPlaye
     ctx.settings = readSettings(ctx.settingsApi?.getSettings?.());
     applyScale();
     render(events);
+    clock.update();
     tellAsks();
     try { coach.update(ctx.state, ctx.me); } catch (e) { console.error(e); }
     // coin flip announcement at the start
@@ -639,6 +643,7 @@ export function mountTable(host, { me, send, preview, onLeave, onReport, onPlaye
 
   function destroy() {
     coach.destroy();
+    clock.destroy();
     ctx.preview?.setRelatedActions?.(null);
     document.removeEventListener('keydown', onKey);
     document.removeEventListener('pointerover', onFxOver);

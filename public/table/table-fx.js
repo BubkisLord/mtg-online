@@ -49,7 +49,7 @@ export function installFx(tp, { ctx, el, root, ui }) {
     if (wait > 0) setTimeout(show, wait); else show();
   }
   // A player went out while the game goes on (free-for-all, Commander): "Ana is out", and why.
-  const OUT_WHY = { concede: 'conceded', left: 'left the game', life: 'out of life', poison: 'ten poison counters', commanderDamage: '21 damage from one commander', emptyLibrary: 'drew from an empty library' };
+  const OUT_WHY = { concede: 'conceded', left: 'left the game', time: 'ran out of time', life: 'out of life', poison: 'ten poison counters', commanderDamage: '21 damage from one commander', emptyLibrary: 'drew from an empty library' };
   function outSweep(list) {
     const st = ctx.state;
     if (!list?.length || st?.phase !== 'playing') return;
@@ -74,6 +74,7 @@ export function installFx(tp, { ctx, el, root, ui }) {
   function eventEffects(events) {
     for (const ev of events) {
       if (ev.type === 'emote' || ev.type === 'chat') bubble(ev.by, ev.type === 'emote' ? (tp.EMOTE_TEXT[ev.kind] || ev.text) : (ev.message ?? ev.text));
+      if (ev.type === 'timeout') ui.toast(ev.pid === ctx.me ? ev.text.replace(/^.*?ran/, 'You ran').replace('for them', 'for you').replace('they lose', 'you lose') : ev.text, { ms: ev.pid === ctx.me ? 9000 : 4000 });
       if (ev.type === 'turn') turnSweep(ev.active, ev.number);
       if (ev.type === 'roll') bubble(ev.by, ev.sides === 2 && ev.results.length === 1 && !/rolled/.test(ev.text) ? (ev.results[0] === 1 ? 'Heads' : 'Tails') : `d${ev.sides}: ${ev.results.join(' and ')}${ev.add ? ` ${ev.add > 0 ? '+' : '−'} ${Math.abs(ev.add)}` : ''}`);
       if (ev.type === 'reveal') {

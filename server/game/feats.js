@@ -5,7 +5,7 @@
 import { tallyOf, mark, hitsOn } from './tally.js';
 import { characteristics, withStaticsMemo } from './layers.js';
 
-const QUIT = new Set(['concede', 'left']);
+const QUIT = new Set(['concede', 'left', 'time']);
 // Why a player is out. With the sandbox on they click Concede once the table says they've lost: that is no concession.
 export const outReason = (p) => (p.lossReason === 'concede' && p.lossHint) || p.lossReason || null;
 const isToken = (o) => !!o.token && !o.token.spellCopy;

@@ -62,12 +62,14 @@ export function settleUndo(game, seen) {
 }
 
 // Settings and connections as they are now, not as they were.
-const KEEP = ['connected', 'disconnectedAt', 'stops', 'askOrder', 'askMay', 'art', 'sleeve', 'playmat'];
+const KEEP = ['connected', 'disconnectedAt', 'stops', 'askOrder', 'askMay', 'art', 'sleeve', 'playmat', 'clock'];
 function takeBack(game, by) {
   const u = game.undo;
   const kept = new Map(game.players.map((p) => [p.id, Object.fromEntries(KEEP.map((k) => [k, p[k]]))]));
   const yes = new Map(game.players.map((p) => [p.id, p.alwaysYes || []]));
+  const { clock } = game; // time spent stays spent
   game.restoreState(u.snap.state);
+  game.clock = clock;
   for (const p of game.players) p.alwaysYes = (p.alwaysYes || []).filter((k) => yes.get(p.id).includes(k)); // an "ask me again" since then stands
   for (const p of game.players) for (const [k, v] of Object.entries(kept.get(p.id))) if (v === undefined) delete p[k]; else p[k] = v;
   game.undo = null; game.undoAsk = null;

@@ -29,7 +29,8 @@ To run it on a rented server instead, for people you don't know: [docs/cloud.md]
 
 **Who sees what:** tables are private unless the host switches on **Public table**. A private one is reached by its code or link, or an
 invitation to a friend; **Settings › Account › Friends see my private tables** lists yours for all your friends. Decks, custom sets, stats and
-replays are shown to friends only. **Find a game** pairs you with whoever else is waiting.
+replays are shown to friends only. **Find a game** pairs you with whoever else is waiting,
+with a turn clock on: out of time, the table plays on for you, and in the end you lose. At your own table it is a house rule, off unless the host sets it.
 
 **Who may sign up:** anyone who reaches the server, or only people with an invite code: `"signup": "invite"` in `config.json`.
 
