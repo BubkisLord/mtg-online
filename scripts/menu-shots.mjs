@@ -12,7 +12,7 @@ fs.writeFileSync(paths(DATA).index, JSON.stringify(index));
 fs.writeFileSync(path.join(DATA, 'config.json'), JSON.stringify({ scryfall: { autoRefresh: false } }));
 fs.mkdirSync(path.join(DATA, 'decks'));
 const deck = (id, name, extra = {}) => fs.writeFileSync(path.join(DATA, 'decks', `${id}.json`), JSON.stringify({ ...deckOf(db, id, { Forest: 20, Mountain: 20, 'Grizzly Bears': 4, 'Hill Giant': 4, 'Gray Ogre': 4, 'Lightning Bolt': 4, 'Giant Growth': 4 }), name, ...extra }));
-for (const [i, n] of ['Gruul Bears', 'Burn Them All', 'Giants of the Northern Reach'].entries()) deck(`own-${i}`, n, { owner: 'host' });
+for (const [i, n] of ['Gruul Bears', 'Burn Them All', 'Giants of the Northern Reach'].entries()) deck(`own-${i}`, n, { owner: 'mitch' });
 for (const [i, n] of ['Riders of Rohan', 'Temur Roar', 'Mardu Surge', 'Jeskai Striker'].entries()) deck(`lib-${i}`, n, { owner: 'library', tags: ['precon'] });
 const port = await freePort();
 const server = spawn(process.execPath, ['server/index.js'], { env: { ...process.env, MTG_DATA: DATA, MTG_CONFIG: path.join(DATA, 'config.json'), PORT: port, HOST: '127.0.0.1', LIBRARY_SYNC: '0', PUBLIC_IP: '0' }, stdio: ['ignore', 'pipe', 'inherit'] });
@@ -35,14 +35,14 @@ const dots = (p, name) => p.locator('.deck-cell', { hasText: name }).locator('.d
 const info = (p) => p.evaluate(() => { const r = document.querySelector('.menu').getBoundingClientRect(); return `menu ${[r.left, r.top, r.width, r.height].map(Math.round)} of ${innerWidth}x${innerHeight}; rows ${[...document.querySelectorAll('.menu button')].map((b) => `${b.textContent} ${Math.round(b.getBoundingClientRect().height)}`)}`; });
 const run = async (n, f) => { try { await f(); } catch (e) { console.log(n, 'FAILED', e.message.split('\n').slice(0, 3).join(' ')); } };
 await run('desktop', async () => {
-  const d = await open('host', { viewport: { width: 1440, height: 810 } });
+  const d = await open('mitch', { viewport: { width: 1440, height: 810 } });
   await shot(d, 'desktop-1-library');
   await dots(d, 'Gruul Bears').focus(); await d.keyboard.press('Enter'); console.log('desktop', await info(d)); await shot(d, 'desktop-2-menu-keyboard'); await d.keyboard.press('Escape');
   await dots(d, 'Gruul Bears').click(); await d.locator('.menu').getByText('Rename').click(); await shot(d, 'desktop-3-rename'); await d.keyboard.press('Escape');
   await d.locator('.deck-tile', { hasText: 'Gruul Bears' }).click(); await d.locator('#bList').getByText('Hill Giant').first().waitFor(); await shot(d, 'desktop-4-deckbuilder');
 });
 await run('phone', async () => {
-  const p = await open('host', PHONE, false);
+  const p = await open('mitch', PHONE, false);
   await shot(p, 'phone-1-library');
   await dots(p, 'Gruul Bears').tap(); console.log('phone', await info(p)); await shot(p, 'phone-2-menu');
   const t = await p.locator('.deck-tile', { hasText: 'Burn Them All' }).boundingBox();
