@@ -13,6 +13,7 @@ const EMBLEM_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true" class="tb-ico t
 const shortSource = (from) => { const s = String(from || 'Emblem').replace(/ \(.*\)$/, ''); const head = s.split(',')[0].trim(); return head.length > 22 ? `${head.slice(0, 20)}…` : head; };
 import { makeObjNode, fillObjNode } from './cards.js';
 import { onTokenArt } from '../token-art.js';
+import { syncDungeons } from './dungeon.js';
 import { makeUI } from './ui.js';
 import { makeDrag } from './drag.js';
 import { saveHandOrder, gapIndex } from './hand.js';
@@ -415,6 +416,7 @@ export function mountTable(host, { me, send, preview, onLeave, onReport, onPlaye
       if (n.parentNode !== el.bf) el.bf.append(n);
       live.add(uid);
     }
+    syncDungeons(ctx, el.bf, hoverPreview);
     // hand
     for (const uid of handUids()) {
       const o = state.objects[uid];

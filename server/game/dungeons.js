@@ -56,7 +56,7 @@ export const DUNGEONS = {
 export const DUNGEON_NAMES = Object.keys(DUNGEONS).filter((n) => n !== 'Undercity');
 
 const roomOf = (p) => (p?.dungeon ? DUNGEONS[p.dungeon.name]?.[p.dungeon.room] : null);
-const dungeonCard = (game, name) => game.db?.named?.(name)?.id ?? null;
+export const dungeonCard = (game, name) => game.db?.named?.(name)?.id ?? null;
 export const roomLabel = (name, i) => { const r = DUNGEONS[name]?.[i]; return r ? `${r.name} — ${r.text}` : ''; };
 
 // Enter a room: the marker moves there and its room ability triggers (placed by settle).

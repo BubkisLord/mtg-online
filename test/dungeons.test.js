@@ -7,7 +7,10 @@ import './seed.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { table } from './table.js';
-import { dbWith, endTurn } from './helpers.js';
+import { dbWith, endTurn, tempDir } from './helpers.js';
+import { DUNGEONS } from '../server/game/dungeons.js';
+import { DUNGEON_ROOMS, roomBox } from '../public/dungeon-map.js';
+import { cachedArt } from '../server/scryfall/art.js';
 import { playerLeaves } from '../server/game/turns.js';
 import { handActions } from '../server/cards/hand-actions.js';
 import { scriptInfo } from '../server/cards/status.js';
@@ -25,6 +28,7 @@ const EXTRA = [
   ['Rock Test', '{1}', 'Artifact', ''],
   ['Paladin Test', '{3}{W}', 'Creature — Giant Knight', 'When this creature enters, you take the initiative.', '4/4'],
   ['Feywild Test', '{3}{U}', 'Creature — Faerie', 'At the beginning of your end step, if you have the initiative, create a 1/1 blue Faerie Dragon creature token with flying.', '2/2'],
+  ['Lost Mine of Phandelver', '', 'Dungeon', 'Cave Entrance — Scry 1. (Leads to: Goblin Lair, Mine Tunnels)'],
 ];
 const db = dbWith(EXTRA);
 const T = table({ 'Dungeoneer Test': 1, 'Map Test': 1, 'Ranger Test': 1, 'Gargoyle Test': 1, 'Seeker Test': 1, 'Bear Test': 4, 'Rock Test': 2, 'Paladin Test': 1, 'Feywild Test': 1, Plains: 30 }, db);
@@ -237,4 +241,37 @@ test("Throne of the Dead Three: a creature from the top ten with three counters 
   assert.equal(g3.initiative, g3.turn.active);
   assert.deepEqual(g3.playerById(g3.turn.active).dungeon, { name: 'Undercity', room: 0 });
   assert.ok([x.id, y.id].includes(g3.initiative));
+});
+
+test('the table is told which card the dungeon is, and where each room is on it', () => {
+  const { g, a, b } = playing();
+  g.playerById(a.id).dungeon = { name: LOST, room: 2 };
+  for (const me of [a.id, b.id]) { // everyone at the table sees it
+    const st = g.stateFor(me), d = st.players.find((p) => p.id === a.id).dungeon;
+    assert.deepEqual([d.name, d.room, d.card], [LOST, 2, db.named(LOST).id]);
+    assert.equal(st.cards[d.card].name, LOST);
+  }
+  g.playerById(a.id).dungeon = { name: TOMB, room: 0 }; // a card the index lacks: the rooms' words are drawn instead
+  assert.equal(g.stateFor(a.id).players.find((p) => p.id === a.id).dungeon.card, null);
+
+  assert.deepEqual(Object.keys(DUNGEON_ROOMS), Object.keys(DUNGEONS));
+  for (const [name, rooms] of Object.entries(DUNGEONS)) {
+    assert.deepEqual(DUNGEON_ROOMS[name].map(([n]) => n), rooms.map((r) => r.name), name);
+    const boxes = DUNGEON_ROOMS[name].map(([, x]) => x);
+    boxes.forEach(([l, t, r, btm], i) => {
+      assert.ok(l > 0 && t > 0 && l < r && t < btm && r < 488 && btm < 680, `${name} room ${i}`);
+      boxes.slice(i + 1).forEach((o) => assert.ok(o[0] >= r || o[2] <= l || o[1] >= btm || o[3] <= t, `${name}: room ${i} overlaps another`));
+    });
+  }
+  assert.equal(roomBox('Nowhere', 0), null);
+});
+
+test('a dungeon\'s whole printed card is served; other cards only their art', async () => {
+  const id = '5c446a7f-0301-4343-b0df-146cf2db605b', other = '6bbd0bf6-cb22-431f-be1b-e76febf68cfc', art = 'https://cards.scryfall.io/art_crop/front/5/9/x.jpg?1';
+  const cards = { [id]: { type: 'Dungeon', art }, [other]: { type: 'Instant', art } }, asked = [];
+  const fetchFn = async (url) => { asked.push(url); return new Response('map'); };
+  const dir = tempDir('dungeon-art');
+  assert.ok(await cachedArt(dir, { get: (x) => cards[x] }, `${id}-card.jpg`, fetchFn));
+  assert.deepEqual(asked, ['https://cards.scryfall.io/large/front/5/9/x.jpg?1']);
+  assert.equal(await cachedArt(dir, { get: (x) => cards[x] }, `${other}-card.jpg`, fetchFn), null);
 });

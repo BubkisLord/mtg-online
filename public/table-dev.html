@@ -34,6 +34,12 @@ else document.getElementById('devbar').remove();
 const world = await loadMock(kind);
 if (q.get('day')) world.state.day = q.get('day'); // ?day=day / ?day=night
 if (q.get('active')) world.state.turn.active = world.state.players[Number(q.get('active'))]?.id ?? world.state.turn.active; // ?active=3: whose turn
+if (q.get('dungeon')) { // ?dungeon=Undercity&room=4: everyone is in it
+  const name = q.get('dungeon'), card = await (await fetch(`/api/cards/named?name=${encodeURIComponent(name)}`)).json().catch(() => null);
+  if (card?.id && !q.has('nocard')) world.state.cards[card.id] = card;
+  const { DUNGEON_ROOMS } = await import('./dungeon-map.js');
+  for (const p of world.state.players) p.dungeon = { name, card: card?.id || null, room: Number(q.get('room')) || 0, rooms: DUNGEON_ROOMS[name].map(([n]) => ({ name: n, text: 'What it does.', leads: [] })) };
+}
 const table = mountTable(document.getElementById('root'), {
   me: world.state.you,
   preview,
