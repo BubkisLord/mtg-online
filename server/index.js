@@ -11,6 +11,7 @@ import { sendFile, sendJson } from './static.js';
 import { makeSocial } from './social-store.js';
 import { makeInvites } from './invites-store.js';
 import { makePlayerReports } from './player-reports.js';
+import { makeCardRequests } from './card-requests.js';
 import { makeSocialApi } from './social-api.js';
 import { makeSight } from './tables.js';
 import { makeQueue, sizesOf } from './matchmaking.js';
@@ -79,6 +80,7 @@ const codeLimit = rateLimiter(20, 60000); // wrong table codes per person: priva
 const social = makeSocial({ file: path.join(DATA_DIR, 'social.json'), accounts });
 const invites = makeInvites({ file: path.join(DATA_DIR, 'invites.json'), each: config.invitesEach });
 const playerReports = makePlayerReports({ file: path.join(DATA_DIR, 'player-reports.json') });
+const cardRequests = makeCardRequests({ file: path.join(DATA_DIR, 'card-requests.json') });
 const sight = makeSight({ social });
 let db = CardDB.load(DATA_DIR);
 for (const s of db.sets) console.log(`Custom set ${s.name}: ${s.cards.length} card${s.cards.length === 1 ? '' : 's'}`);
@@ -243,12 +245,12 @@ function onDelete(id) {
   const friends = social.friendsOf(id);
   signOut(id, 'The account is gone');
   deleteBelongings(id, { dataDir: DATA_DIR, sets: db.sets });
-  for (const s of [social, invites, playerReports]) s.forget(id);
+  for (const s of [social, invites, playerReports, cardRequests]) s.forget(id);
   reloadSets();
   onSocial(friends);
 }
 const socialApi = makeSocialApi({ accounts, social, invites, reports: playerReports, games, signup: config.signup, json, readBody, HttpError, isOnline, tableOf, onSocial, onBan, onDelete, dropPictures });
-const api = makeApi({ sight, social, accounts, socialApi, getDb: () => db, auth, games, anyoneHere: (e) => anyoneHere(e) || (e.waiting && inProgress(e.game)), refreshCards, reloadSets, onReview, onPlaymat, isImporting: () => !!importing, ai: config.ai, BUILD, json, readBody, serveFile, HttpError });
+const api = makeApi({ cardRequests, sight, social, accounts, socialApi, getDb: () => db, auth, games, anyoneHere: (e) => anyoneHere(e) || (e.waiting && inProgress(e.game)), refreshCards, reloadSets, onReview, onPlaymat, isImporting: () => !!importing, ai: config.ai, BUILD, json, readBody, serveFile, HttpError });
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');

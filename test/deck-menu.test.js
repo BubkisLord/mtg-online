@@ -19,6 +19,15 @@ test('a deck that isn’t yours can only be cloned or exported; the host can als
   assert.deepEqual(ids({ mine: false }, { player: null }), ['export']);
 });
 
+test('a deck with cards played by hand can have them asked for, by any player who sees it', () => {
+  const ask = (deck, me) => deckActions(deck, me).find((x) => x.id === 'automate')?.label;
+  assert.equal(ask({ mine: true, byHand: 3 }, bo), 'Request automation');
+  assert.equal(ask({ mine: false, byHand: 3 }, bo), 'Request automation');
+  assert.equal(ask({ mine: true, byHand: 3, requested: true }, bo), 'Automation requested');
+  assert.equal(ask({ mine: true, byHand: 0 }, bo), undefined, 'nothing left to automate');
+  assert.equal(ask({ byHand: 3 }, { player: null }), undefined, 'a spectator only looks');
+});
+
 test('the menu opens under its button, or above it near the bottom, and never leaves the screen', () => {
   const menu = { width: 176, height: 230 }, at = (left, top) => ({ left, right: left + 44, top, bottom: top + 44 });
   assert.deepEqual(menuPlace(at(320, 200), menu, 390, 844), { left: 188, top: 248 }); // right-aligned to the button

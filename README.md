@@ -86,6 +86,16 @@ npm run report -- replay last        # play it again with today's code
 npm run report -- test last my-bug   # make a test of it (test/report-my-bug.test.js)
 ```
 
+## Cards players want automated
+
+**Request automation** in a deck's three-dot menu puts its cards that play by hand on a list, `data/card-requests.json` on the host.
+A card leaves it by itself once it runs by itself.
+
+```bash
+npm run card-requests                # the list, the most wanted first
+npm run card-requests -- save        # write it to CARD-REQUESTS.md (no names, no decks): commit it, and those cards are done next
+```
+
 ## Replays
 
 Every finished game is kept in `data/replays/` (the last 200) and can be watched again, turn by turn and from any seat: **Watch**

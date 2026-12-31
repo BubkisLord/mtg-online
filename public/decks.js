@@ -457,6 +457,23 @@ const DECK_ACTS = {
     await loadCards(deckRefs(full));
     exportDialog(full);
   },
+  // The cards that play by hand, to go on the list of what is automated next (server/card-requests.js)
+  async automate(deck) {
+    const full = await ctx.api(deckURL(deck.id)), refs = deckRefs(full);
+    await loadCards(refs);
+    const listed = new Set(full.requested), cards = refs.map((r) => known.get(r)).filter((c) => c && c.status !== 'full').sort((a, b) => a.name.localeCompare(b.name));
+    const n = cards.length, d = dialog({
+      title: deck.requested ? 'Automation requested' : 'Request automation',
+      body: `<p>${n === 1 ? 'This card in' : `These ${n} cards in`} “${esc(deck.name)}” ${n === 1 ? 'is' : 'are'} played by hand, at least in part. ${deck.requested ? `${n === 1 ? 'It is' : 'They are'} on the list of cards to automate next.` : `Ask for ${n === 1 ? 'it' : 'them'} to be automated next?`}</p>
+        <ul class="by-hand-list ask-list">${cards.map((c) => `<li data-card-ref="${esc(c.id)}"><span class="nm">${esc(c.name)}</span><span class="tag${listed.has(c.id) ? ' brass' : ''}">${listed.has(c.id) ? 'Next up' : c.status === 'partial' ? 'Partly' : 'By hand'}</span></li>`).join('')}</ul>`,
+      foot: deck.requested ? '<button class="btn primary" data-close>Close</button>' : '<button class="btn ghost" data-close>Cancel</button><button class="btn primary" id="askGo">Request</button>',
+      onOpen: (el, close) => { const go = el.querySelector('#askGo'); if (go) { go.onclick = () => close(true); go.focus(); } },
+    });
+    if ((await d.done) !== true) return;
+    const r = await ctx.api(`${deckURL(deck.id)}/automate`, { method: 'POST', body: '{}' });
+    ctx.toast(`${r.cards.length} card${r.cards.length === 1 ? ' is' : 's are'} on the list to automate next`, 'ok');
+    await refreshDecks();
+  },
   async delete(deck) {
     if (!(await ctx.askConfirm(`“${deck.name}” will be deleted for everyone. This can't be undone.`, { title: 'Delete this deck?', ok: 'Delete deck', danger: true }))) return;
     await ctx.api(deckURL(deck.id), { method: 'DELETE' });
@@ -618,13 +635,13 @@ export async function openBuilder(id) {
   closeSampleHand();
   const from = ['waiting', 'lobby', 'decks', 'reviews'].find((x) => !$(x).classList.contains('hidden'));
   if (from || !B.from) B.from = from || 'decks';
-  Object.assign(B, { id: null, deck: blankDeck(), mine: !!ctx.ME.player, owner: ctx.ME.player?.id || null, dirty: false, check: null, version: null, played: null, gen: null, approval: null });
+  Object.assign(B, { id: null, deck: blankDeck(), mine: !!ctx.ME.player, owner: ctx.ME.player?.id || null, dirty: false, check: null, version: null, played: null, gen: null, approval: null, requested: [] });
   ctx.show('builder');
   $('bBack').innerHTML = `${icon('back')}${esc(BACK[B.from].label())}`;
   if (id) {
     try {
       const d = await ctx.api(`/api/decks/${encodeURIComponent(id)}`);
-      Object.assign(B, { id: d.id, mine: !!d.mine, owner: d.owner, version: d.version, check: d.check, played: d.played || null, approval: d.approval });
+      Object.assign(B, { id: d.id, mine: !!d.mine, owner: d.owner, version: d.version, check: d.check, played: d.played || null, approval: d.approval, requested: d.requested || [] });
       B.deck = { name: d.name, format: d.format, commander: d.commander, partner: d.partner, main: d.main.map((e) => ({ ...e })), sideboard: d.sideboard.map((e) => ({ ...e })), tags: d.tags || [] };
     } catch (e) { ctx.toast(e.message, 'error'); return openLibrary(); }
   }
@@ -923,7 +940,7 @@ function renderStats() {
     const c = known.get(e.card);
     if (c?.status === 'full') full += e.qty; else if (c?.status === 'partial') partial += e.qty;
     if (!c) continue;
-    if (c.status !== 'full' && !isBasic(c)) { const x = byHand.get(c.name) || { qty: 0, status: c.status, manual: c.scripting?.manual || [] }; x.qty += e.qty; byHand.set(c.name, x); }
+    if (c.status !== 'full' && !isBasic(c)) { const x = byHand.get(c.name) || { qty: 0, status: c.status, manual: c.scripting?.manual || [], next: !!B.requested?.includes(e.card) }; x.qty += e.qty; byHand.set(c.name, x); }
     if (isLand(c)) {
       lands += e.qty;
       for (const x of c.produces || []) if (WUBRG.includes(x)) sources[x] = (sources[x] || 0) + e.qty;
@@ -1034,7 +1051,7 @@ function byHandList(byHand) {
   if (!byHand.size) return '';
   const rows = [...byHand.entries()].sort((a, b) => (a[1].status === 'partial') - (b[1].status === 'partial') || a[0].localeCompare(b[0]));
   const n = rows.reduce((s, [, x]) => s + x.qty, 0);
-  const row = ([name, x]) => `<li class="${x.status === 'partial' ? 'partly' : 'manual'}"><span class="q num">${x.qty}</span><span class="nm">${esc(name)}</span><span class="tag">${x.status === 'partial' ? 'Partly' : 'By hand'}</span>${x.status === 'partial' && x.manual.length ? `<ul class="left">${x.manual.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}</li>`;
+  const row = ([name, x]) => `<li class="${x.status === 'partial' ? 'partly' : 'manual'}"><span class="q num">${x.qty}</span><span class="nm">${esc(name)}</span><span class="tag${x.next ? ' brass" title="Someone asked for it to be automated next' : ''}">${x.next ? 'Next up' : x.status === 'partial' ? 'Partly' : 'By hand'}</span>${x.status === 'partial' && x.manual.length ? `<ul class="left">${x.manual.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}</li>`;
   return `<details class="by-hand"${B.byHandOpen ? ' open' : ''}><summary>${n} card${n === 1 ? '' : 's'} to play by hand (${byHand.size} different)</summary><ul class="by-hand-list">${rows.map(row).join('')}</ul></details>`;
 }
 
