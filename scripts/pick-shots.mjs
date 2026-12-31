@@ -9,7 +9,7 @@ fs.mkdirSync(paths(DATA).dir, { recursive: true });
 fs.writeFileSync(paths(DATA).index, JSON.stringify(buildIndex(oracleFixture())));
 fs.writeFileSync(path.join(DATA, 'config.json'), JSON.stringify({ scryfall: { autoRefresh: false } }));
 const port = await freePort();
-const server = spawn(process.execPath, ['server/index.js'], { env: { ...process.env, MTG_DATA: DATA, MTG_CONFIG: path.join(DATA, 'config.json'), PORT: port, HOST: '127.0.0.1', LIBRARY_SYNC: '0', PUBLIC_IP: '0' }, stdio: ['ignore', 'pipe', 'inherit'] });
+const server = spawn(process.execPath, ['server/index.js'], { cwd: process.env.APP || '.', env: { ...process.env, MTG_DATA: DATA, MTG_CONFIG: path.join(DATA, 'config.json'), PORT: port, HOST: '127.0.0.1', LIBRARY_SYNC: '0', PUBLIC_IP: '0' }, stdio: ['ignore', 'pipe', 'inherit'] });
 await new Promise((ok) => server.stdout.on('data', (d) => /listening/.test(d) && ok()));
 const URL = `http://127.0.0.1:${port}/`;
 const browser = await chromium.launch();
@@ -29,7 +29,7 @@ const SCENES = {
   '11-sheet': ['1v1', `ui.pickCards('Search your library: choose up to 2 cards', opts([...hand, ...mine]), { min: 0, max: 2 })`],
 };
 const only = process.env.ONLY ? process.env.ONLY.split(',') : null;
-for (const [size, view] of Object.entries(SIZES)) {
+for (const [size, view] of Object.entries(SIZES).filter(([k]) => !process.env.SIZE || k === process.env.SIZE)) {
   const page = await (await browser.newContext(view)).newPage();
   page.on('pageerror', (e) => console.log(size, 'page error', e.message));
   await page.goto(URL); await page.click('#tabCreate');
@@ -38,7 +38,7 @@ for (const [size, view] of Object.entries(SIZES)) {
     if (only && !only.some((o) => name.startsWith(`${o}-`))) continue;
     try {
       await page.goto(`${URL}table-dev.html?bare&mock=${mock}`); await page.waitForFunction(() => window.__table?.ctx?.nodes?.size > 4);
-      await page.waitForTimeout(3200);
+      await page.waitForTimeout(2600);
       const info = await page.evaluate(`(() => { const ctx = window.__table.ctx, ui = ctx.ui, st = ctx.state, me = ctx.me;
         const bf = st.zones.battlefield, of = (f) => bf.filter((u) => f(st.objects[u].controller) && !st.objects[u].attachedTo);
         const mine = of((c) => c === me), theirs = of((c) => c !== me), hand = st.zones.byPlayer[me].hand;

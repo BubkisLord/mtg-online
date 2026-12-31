@@ -6,13 +6,18 @@ jobs:
   shots:
     runs-on: ubuntu-latest
     timeout-minutes: 8
+    strategy: { fail-fast: false, matrix: { size: [desktop, phone, tall] } }
     steps:
       - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - run: npm ci
       - run: npm install --no-save playwright@1 && npx playwright install --with-deps --only-shell chromium
-      - run: node scripts/pick-shots.mjs shots
+      - run: git worktree add ../new origin/claude/choosing-prompt && ln -s $PWD/node_modules ../new/node_modules
+      - run: |
+          APP=. node scripts/pick-shots.mjs shots/before & APP=../new node scripts/pick-shots.mjs shots/after; wait
+        env: { SIZE: '${{ matrix.size }}' }
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: shots, path: shots, retention-days: 2 }
+        with: { name: 'shots-${{ matrix.size }}', path: shots, retention-days: 2 }
