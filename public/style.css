@@ -1117,6 +1117,7 @@ dialog.dlg.customise-dlg { width: min(1080px, 100vw - 32px); }
   .cz-art { grid-template: 150px minmax(0, 1fr) / minmax(0, 1fr); }
   .cz-list { border-right: 0; border-bottom: 1px solid var(--line); }
   .cz-grid.prints { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cz-print .mtg-card { --w: 122px !important; }
 }
 /* the host's "Add a seat" tile and the × on an open seat (seat slots) */
 .seat.add-seat { border: 1px dashed var(--line-2); background: transparent; box-shadow: none; justify-content: center; gap: 6px; color: var(--muted); cursor: pointer; font: inherit; }
