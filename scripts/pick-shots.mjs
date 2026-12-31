@@ -2,11 +2,11 @@
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { spawn } from 'node:child_process';
 import { chromium } from 'playwright';
 import { buildIndex, paths } from '../server/scryfall/index.js';
-import { oracleFixture, freePort } from '../test/helpers.js';
+import { oracleFixture, freePort, scryCard, twoFaced } from '../test/helpers.js';
 const OUT = process.argv[2]; fs.mkdirSync(OUT, { recursive: true });
 const DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'shots-'));
 fs.mkdirSync(paths(DATA).dir, { recursive: true });
-fs.writeFileSync(paths(DATA).index, JSON.stringify(buildIndex(oracleFixture())));
+fs.writeFileSync(paths(DATA).index, JSON.stringify(buildIndex([...oracleFixture(), twoFaced('transform', ["Jace, Vryn's Prodigy", '{1}{U}', 'Legendary Creature — Human Wizard', '{T}: Draw a card, then discard a card.', '0/2'], ['Jace, Telepath Unbound', '', 'Legendary Planeswalker — Jace', '+1: Up to one target creature gets -2/-0 until your next turn.']), scryCard(['Hallowed Fountain', '', 'Land — Plains Island', '({T}: Add {W} or {U}.)'], 960), scryCard(['Detention Sphere', '{1}{W}{U}', 'Enchantment', 'When this enters, you may exile target nonland permanent.'], 961)])));
 fs.writeFileSync(path.join(DATA, 'config.json'), JSON.stringify({ scryfall: { autoRefresh: false } }));
 const port = await freePort();
 const server = spawn(process.execPath, ['server/index.js'], { cwd: process.env.APP || '.', env: { ...process.env, MTG_DATA: DATA, MTG_CONFIG: path.join(DATA, 'config.json'), PORT: port, HOST: '127.0.0.1', LIBRARY_SYNC: '0', PUBLIC_IP: '0' }, stdio: ['ignore', 'pipe', 'inherit'] });
@@ -31,7 +31,7 @@ const SCENES = {
 const only = process.env.ONLY ? process.env.ONLY.split(',') : null;
 for (const [size, view] of Object.entries(SIZES).filter(([k]) => !process.env.SIZE || k === process.env.SIZE)) {
   const page = await (await browser.newContext(view)).newPage();
-  page.on('pageerror', (e) => console.log(size, 'page error', e.message));
+  page.setDefaultTimeout(6000); page.on('pageerror', (e) => console.log(size, 'page error', e.message));
   await page.goto(URL); await page.click('#tabCreate');
   await page.fill('#user', size); await page.fill('#name', size); await page.fill('#pw', `shots-${size}-1`); await page.click('#go'); await page.waitForSelector('#decksBtn');
   for (const [name, [mock, js]] of Object.entries(SCENES)) {
