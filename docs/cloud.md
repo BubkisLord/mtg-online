@@ -4,8 +4,8 @@ The game runs the same on a small rented Linux server as on your PC, only always
 Allow an hour. [https.md](https.md) is the version for a PC at home.
 
 **Before you open it to strangers:** the cards, their art and the names belong to Wizards of the Coast. Their Fan Content Policy
-allows free fan projects within limits, and a playable copy of the whole game may be outside them. A private or invite-only server draws
-little attention; a public one could be asked to close. Never charge for it, and read the policy first. (This isn't legal advice.)
+allows free fan projects within limits, and a playable copy of the whole game may be outside them. Read the policy before you
+open it up, never charge for it, and expect to close it if they ask. (This isn't legal advice.)
 
 ## 1. What to rent
 
