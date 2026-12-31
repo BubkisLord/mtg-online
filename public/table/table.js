@@ -37,7 +37,7 @@ function layMat(field, id) {
   if (id) { const { cls, style } = matLook(id, { big: true }), mat = h('i.pm', { class: cls, 'aria-hidden': 'true' }); mat.style.cssText = style; field.dataset.mat = id; field.prepend(mat); } else delete field.dataset.mat;
 }
 
-export function mountTable(host, { me, send, preview, onLeave, onReport, onReplay, controls, settings: settingsApi } = {}) {
+export function mountTable(host, { me, send, preview, onLeave, onReport, onPlayers, onReplay, controls, settings: settingsApi } = {}) {
   // controls: a replay's own buttons (replay.js), in place of the big one
   const root = h('div.tb-root', { tabindex: '-1' });
   host.append(root);
@@ -523,6 +523,7 @@ export function mountTable(host, { me, send, preview, onLeave, onReport, onRepla
         { label: 'Settings', icon: ICON.gear, run: () => openSettings() },
         { label: 'Keyboard shortcuts', icon: ICON.keys, key: '?', run: () => shortcutsHelp() },
         { label: 'Rules wiki', icon: ICON.book, key: /Mac|iPhone|iPad/.test(navigator.platform || '') ? '⌘K' : 'Ctrl+K', run: () => import('../wiki.js').then((m) => m.openWiki({ tab: 'search' })) },
+        ...(onPlayers && st.players.some((p) => p.account && p.id !== ctx.me) ? [{ label: 'Add, block or report a player…', icon: ICON.flag, run: () => onPlayers() }] : []),
         ...(ctx.me && onReport ? [{ label: 'Report a problem…', icon: ICON.flag, run: () => reportProblem() }] : []),
         ...(ctx.me && st.phase === 'playing' && !selfPlayer()?.lost && !selfPlayer()?.conceded ? [{ label: 'Concede', icon: ICON.flag, danger: true, group: 'end', run: async () => { if (await ui.confirm('Concede this game?', 'Concede', { danger: true, sub: st.players.length > 2 ? 'The others play on; you can stay and watch.' : 'Your opponent wins the game.' })) ctx.send({ type: 'concede' }); } }] : []),
         { label: st.phase === 'playing' && ctx.me ? 'Leave table' : 'Back to the tavern', icon: ICON.door, group: 'end', run: () => ctx.onLeave() },

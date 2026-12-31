@@ -44,7 +44,7 @@ export function makeAuth({ secret, accounts, now = () => Date.now() }) {
     if (!(data.exp > now())) return null;
     if (data.p == null) return { player: null, spectator: true, host: false };
     const a = accounts.get(data.p);
-    if (a && (data.v || 0) !== accounts.rev(a.id)) return null; // the password has changed since
+    if (a && ((data.v || 0) !== accounts.rev(a.id) || accounts.banOf?.(a.id))) return null; // the password has changed since
     return a ? { player: { id: a.id, name: a.name, host: a.host }, spectator: false, host: a.host } : null;
   }
 

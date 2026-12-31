@@ -5,7 +5,7 @@
 //   draft      not sent for review, or its list changed since: only its owner sees it in the library
 //   in-review  sent; somebody hasn't looked at it as it is now
 //   changes    somebody asked for changes to it as it is now
-//   approved   everybody who had an account when it was sent has approved it as it is now
+//   approved   every friend its owner had when it was sent has approved it as it is now
 // `stamp` names a deck's version and its custom cards' versions. A verdict counts only while its stamp is still the deck's,
 // so editing a custom card sends every deck using it back to review. `saw` is what the reviewer saw: what has changed since.
 import fs from 'node:fs';
@@ -53,7 +53,8 @@ export function approvalOf(deck, db, rec = undefined) {
   const status = reviewers.some((r) => r.verdict === 'changes') ? 'changes' : reviewers.every((r) => r.verdict === 'approve') ? 'approved' : 'in-review';
   return { status, stamp, version: deck.version, sent: true, reviewers };
 }
-export const isApproved = (deck, db) => { const a = approvalOf(deck, db); return !a || a.status === 'approved'; };
+// players: the others at the table. Each must be one of those who approved it: a stranger never was.
+export const isApproved = (deck, db, players = []) => { const a = approvalOf(deck, db); return !a || (a.status === 'approved' && players.every((id) => id === deck.owner || a.reviewers.some((r) => r.id === id))); };
 
 // The deck as a reviewer saw it: counts by card, and each custom card as printed.
 const PRINTED = ['name', 'cost', 'type', 'text', 'pt', 'loyalty', 'defense', 'colors'];

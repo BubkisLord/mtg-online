@@ -41,6 +41,7 @@ const DEFAULT_OPTIONS = {
   responseWindow: 4,       // seconds, 2-8
   triggerWindows: 'always', // 'always' (uniform, leaks nothing) or 'canRespond' (faster, leaks a little)
   sandbox: true,           // false: only decks the engine runs in full (index.js deckCheck), and nothing by hand (by-hand.js)
+  visibility: 'private',   // 'public': on everyone's list of open tables. 'private': by code, invitation, or the host's friends (tables.js)
   approvedOnly: true,      // only approved decks, unless everyone ticks "allow unapproved"
   bestOf: 1,               // 3: a best-of-three match with sideboarding (match.js), 1v1 only
   seats: null,             // seats at the table (slots), set by the host; null: the mode's default
@@ -78,7 +79,9 @@ export class Game {
     this.options = { ...DEFAULT_OPTIONS };
     this.hostId = null;
     this.playtest = false; // everyone agreed to play with a deck that isn't approved (approvals.js); marked in the stats
+    this.matched = false; // made by "Find a game" (matchmaking.js): the players needn't know each other
     this.practice = false; // a practice game against a bot, with the coach's tips (index.js 'practice')
+    this.tryout = false; // a custom card's test game (the card editor's Try it): gone once its player leaves
     this.lesson = null; // a lesson game's id (public/lesson-data.js): a set-up board, see server/practice.js
     this.tutorial = false; // the guided Tutorial game (public/guide-data.js, server/practice.js setupTutorial)
     this.undo = null; // the last action, to take back (undo.js); never saved
@@ -233,6 +236,10 @@ export class Game {
       case 'sandbox':
         this.options.sandbox = !!value;
         for (const p of this.players) p.ready = false; // a deck allowed before may not be now
+        break;
+      case 'visibility':
+        if (!['public', 'private'].includes(value)) throw new GameError('A table is public or private');
+        this.options.visibility = value;
         break;
       case 'approvedOnly':
         this.options[key] = !!value;

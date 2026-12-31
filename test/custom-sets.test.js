@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import WebSocket from 'ws';
 import { buildIndex, paths } from '../server/scryfall/index.js';
 import { CardDB, publicCard } from '../server/scryfall/cards.js';
 import { cleanSet, cleanCard, cleanCost, manaValue, SetError } from '../server/sets-store.js';
@@ -17,7 +18,7 @@ import { scriptStatus } from '../server/cards/status.js';
 import { Game, MODES } from '../server/game/engine.js';
 import { characteristics } from '../server/game/layers.js';
 import { findTerm, setCustomTerms, TERM_PATTERN } from '../public/glossary-data.js';
-import { oracleFixture, tempDir, signUp, freePort } from './helpers.js';
+import { oracleFixture, tempDir, signUp, befriend, freePort } from './helpers.js';
 
 const CARDS = [
   { id: 'padawan', name: 'Eager Padawan', cost: 'w', type: 'Creature - Human Jedi', pt: '2/1', text: 'Vigilance, ward {1}', art: 'padawan.webp', version: 3 },
@@ -177,6 +178,7 @@ before(async () => {
   proc = spawn(process.execPath, [path.join(ROOT, 'server/index.js')], { env: { ...process.env, MTG_CONFIG: cfg, MTG_DATA: dir, LIBRARY_SYNC: '0', PORT: String(PORT), HOST: '127.0.0.1' } });
   await new Promise((resolve, reject) => { proc.stdout.on('data', (d) => { if (String(d).includes('listening')) resolve(); }); proc.on('exit', (c) => reject(new Error(`server exited ${c}`))); });
   cookie = await signUp(BASE, 'bo'); other = await signUp(BASE, 'cy');
+  await befriend(BASE, { bo: cookie, cy: other });
 });
 after(() => proc?.kill());
 const get = (p) => fetch(`${BASE}${p}`, { headers: { cookie } });
@@ -194,6 +196,31 @@ test('the server lists sets and serves their cards, art and icon, and nothing el
   assert.equal((await get(`/art/${encodeURIComponent('star-wars/duel')}.jpg`)).status, 404, 'no art');
   assert.match(await (await get(`/sets/star-wars/${cards[0].custom.icon}`)).text(), /<svg/);
   for (const p of ['/sets/star-wars/set.json', '/sets/star-wars/..%2f..%2fconfig.json', '/sets/star-wars/%2e%2e/%2e%2e/config.json']) assert.notEqual((await get(p)).status, 200, p);
+});
+
+test("a custom card's test game: a dropped connection can come back to it, leaving takes the table away", async () => {
+  const open = async () => {
+    const ws = new WebSocket(BASE.replace('http', 'ws'), { headers: { cookie } });
+    await new Promise((r, j) => { ws.on('open', r); ws.on('error', j); });
+    const ask = (msg, type) => new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error(`no ${type}`)), 4000);
+      const on = (m) => { const d = JSON.parse(m); if (d.type === type) { clearTimeout(timer); ws.off('message', on); resolve(d); } };
+      ws.on('message', on); ws.send(JSON.stringify(msg));
+    });
+    return { ws, ask };
+  };
+  const listed = async (code) => (await (await get('/api/games')).json()).some((g) => g.code === code);
+  const a = await open();
+  const { code, token } = await a.ask({ type: 'practice', card: 'star-wars/padawan' }, 'joined');
+  assert.ok(await listed(code));
+  a.ws.close(); await new Promise((r) => a.ws.on('close', r));
+  const b = await open();
+  assert.equal((await b.ask({ type: 'join', code, token }, 'joined')).code, code, 'a refresh keeps the game');
+  b.ws.send(JSON.stringify({ type: 'leave' }));
+  assert.equal((await b.ask({ type: 'join', code, token }, 'error')).gone, code);
+  assert.equal(await listed(code), false);
+  assert.ok(!fs.existsSync(path.join(DATA, 'games', `${code}.json`)), 'no save left');
+  b.ws.close();
 });
 
 // ---------- the card editor ----------

@@ -34,6 +34,7 @@ function playing(code) {
     g.chooseDeck(p.id, d); g.setReady(p.id, true);
     byPid[p.id] = d;
   }
+  g.setOption('visibility', 'public'); // so that someone who isn't in it sees it listed
   g.start(byPid);
   for (const p of g.players) g.act(p.id, { type: 'keep' });
   return g;

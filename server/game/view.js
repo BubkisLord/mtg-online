@@ -255,7 +255,7 @@ function readState(game, pid, { spectator = false } = {}) {
     if (reason) { suggestLoss = { pid: p.id, reason, text: `${p.name} ${LOSS_TEXT[reason]}.` }; break; }
   }
   return {
-    code: game.code, phase: game.phase, options: game.options, seats: game.seatCount?.() ?? null, mode: game.mode, host: game.hostId, practice: !!game.practice, ...(game.playtest && { playtest: true }), lesson: game.lesson || null, tutorial: !!game.tutorial,
+    code: game.code, phase: game.phase, options: game.options, seats: game.seatCount?.() ?? null, mode: game.mode, host: game.hostId, practice: !!game.practice, ...(game.matched && { matched: true }), ...(game.playtest && { playtest: true }), lesson: game.lesson || null, tutorial: !!game.tutorial,
     you: me, spectator, match: matchView(game, me), undo: undoView(game, me),
     ...(driverOf(game) && { driver: { pid: game.driver.pid, by: game.driver.by, mine: !!self && game.driver.by === self.id } }), // whose turn someone else controls
     turn: game.turn, day: game.day || null, combat: combatView(game), priority: priorityView(game, me), firstPlayer: game.firstPlayer, winner: game.winner, results: game.results,

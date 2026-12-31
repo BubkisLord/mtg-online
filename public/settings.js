@@ -192,6 +192,7 @@ const TABS = [
   { id: 'keys', label: 'Keybinds', icon: 'keyboard' },
   { id: 'playmat', label: 'Playmat', icon: 'table' },
   { id: 'account', label: 'Account', icon: 'user' },
+  { id: 'moderation', label: 'Moderation', icon: 'seal', host: true },
 ];
 const sw = (path, on) => `<label class="switch"><input type="checkbox" data-set="${path}" ${on ? 'checked' : ''}><span class="track"></span></label>`;
 const row = (t, d, ctl) => `<div class="set-row"><div class="t">${t}</div>${d ? `<div class="d">${d}</div>` : ''}<div class="ctl">${ctl}</div></div>`;
@@ -227,11 +228,12 @@ function pane(tab) {
       </div></div>`;
     case 'playmat': return '<div class="set-group" data-playmats><p class="muted">One moment…</p></div>';
     case 'account': return '<div class="set-group" data-account><p class="muted">One moment…</p></div>';
+    case 'moderation': return '<div class="set-group" data-moderation></div>';
     default: return '';
   }
 }
 
-// ---------------------------------------------------------------- Account: my password, and (for the host) resetting others'
+// ---------------------------------------------------------------- Account: friends, invites, passwords, deleting it (server/social-api.js)
 const post = async (url, body) => {
   const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).catch(() => { throw new Error('Can’t reach the server'); });
   const data = await r.json().catch(() => ({}));
@@ -242,20 +244,50 @@ async function accountPane(box) {
   const me = await fetch('/api/me').then((r) => (r.ok ? r.json() : null)).catch(() => null);
   if (!box.isConnected) return;
   if (!me?.player) { box.innerHTML = `<p class="muted">${me ? 'You are watching as a spectator, without an account.' : 'Can’t reach the server.'}</p>`; return; }
-  const others = me.host ? me.players.filter((p) => p.id !== me.player.id) : [];
+  const [social, inv] = await Promise.all(['/api/friends', '/api/invites'].map((u) => fetch(u).then((r) => (r.ok ? r.json() : null)).catch(() => null)));
+  if (!box.isConnected) return;
   const field = (id, label, auto, min = '') => `<label class="field"><span>${label}</span><input class="input" id="${id}" type="password" autocomplete="${auto}" required maxlength="200" ${min}></label>`;
   box.innerHTML = `
     ${me.tempPassword ? '<p class="acct-note">The host gave you a temporary password. Choose your own now.</p>' : ''}
+    <h3>Friends</h3>
+    ${row('Friends see my private tables', 'The private tables you host show up on your friends’ lists, and they can join or watch without an invite. Off: only the friends you invite.', `<label class="switch"><input type="checkbox" id="showPrivate" ${social?.showPrivate ? 'checked' : ''}><span class="track"></span></label>`)}
+    ${social?.blocked.length ? row('Blocked players', social.blocked.map((p) => `<button type="button" class="btn ghost sm" data-unblock="${esc(p.id)}">Unblock ${esc(p.name)}</button>`).join(' '), '') : ''}
+    ${inv?.signup === 'invite' ? `<h3>Invite codes</h3><p class="muted small">Someone new needs one to make an account.${inv.left === null ? '' : ` You can make ${inv.left} more.`}</p>
+      ${inv.codes.map((c) => row(`<code class="acct-temp">${esc(c.code)}</code>`, c.used ? `Used${c.usedBy ? ` by ${esc(c.usedBy)}` : ''}` : 'Not used yet', c.used ? '' : `<button type="button" class="btn ghost sm" data-copy-code="${esc(c.code)}">Copy link</button>`)).join('')}
+      ${inv.left === 0 ? '' : '<button type="button" class="btn sm" id="newInvite">Make an invite code</button>'}` : ''}
     <h3>Change password</h3>
-    <form class="acct-form"><input type="text" autocomplete="username" value="${esc(me.player.id)}" hidden>
+    <form class="acct-form" id="pwForm"><input type="text" autocomplete="username" value="${esc(me.player.id)}" hidden>
       ${field('pwNow', me.tempPassword ? 'Temporary password' : 'Current password', 'current-password')}
       ${field('pwNew', 'New password', 'new-password', 'minlength="6"')}
       ${field('pwAgain', 'New password again', 'new-password')}
       <div class="acct-go"><button class="btn primary sm" type="submit">Change password</button><span class="acct-msg" role="status"></span></div>
       <p class="muted small">Signs ${esc(me.player.name)} out in every other tab and browser.</p>
     </form>
-    ${others.length ? `<h3>Players</h3>${others.map((p) => row(esc(p.name), `Username: ${esc(p.id)}`, `<button class="btn ghost sm" data-reset-pw="${esc(p.id)}">Reset password</button>`)).join('')}` : ''}`;
-  const form = box.querySelector('form'), msg = box.querySelector('.acct-msg');
+    <h3>Recovery code</h3>
+    <p class="muted small">If you forget your password, this code sets a new one from the login page. It works once.${me.hasRecovery ? ' You have one; making another replaces it.' : ''}</p>
+    <form class="acct-form" id="recoveryForm">${field('pwRec', 'Current password', 'current-password')}<div class="acct-go"><button class="btn sm" type="submit">Make a recovery code</button><span class="acct-msg" role="status"></span></div></form>
+    ${me.host ? '' : `<h3>Delete account</h3>
+    <p class="muted small">Your decks, custom sets, collection, stats and friends go for good, and your username can’t be used again. Finished games stay in the other players’ history under your name.</p>
+    <form class="acct-form" id="deleteForm">${field('pwDel', 'Current password', 'current-password')}<div class="acct-go"><button class="btn sm danger" type="submit">Delete my account</button><span class="acct-msg" role="status"></span></div></form>`}`;
+  const social1 = (body) => post('/api/friends', body);
+  box.querySelector('#showPrivate').onchange = async (e) => { try { await social1({ showPrivate: e.target.checked }); } catch (err) { e.target.checked = !e.target.checked; window.toast?.(err.message, 'error'); } };
+  for (const b of box.querySelectorAll('[data-unblock]')) b.onclick = async () => { try { await social1({ unblock: b.dataset.unblock }); b.remove(); } catch (err) { b.textContent = err.message; } };
+  for (const b of box.querySelectorAll('[data-copy-code]')) b.onclick = async () => { const url = `${location.origin}/login.html?invite=${b.dataset.copyCode}`; try { await navigator.clipboard.writeText(url); b.textContent = 'Copied'; } catch { b.textContent = url; } };
+  const more = box.querySelector('#newInvite');
+  if (more) more.onclick = async () => { more.disabled = true; try { await post('/api/invites', {}); accountPane(box); } catch (err) { more.disabled = false; window.toast?.(err.message, 'error'); } };
+  const rec = box.querySelector('#recoveryForm'), del = box.querySelector('#deleteForm');
+  rec.onsubmit = async (e) => {
+    e.preventDefault();
+    const say = rec.querySelector('.acct-msg');
+    try { const r = await post('/api/me/recovery', { password: rec.querySelector('input').value }); rec.innerHTML = `<p class="acct-note">Your recovery code: <code class="acct-temp">${esc(r.code)}</code><br>Write it down or keep it in a password manager. It isn’t shown again.</p>`; } catch (err) { say.textContent = err.message; }
+  };
+  if (del) del.onsubmit = async (e) => {
+    e.preventDefault();
+    const say = del.querySelector('.acct-msg'), b = del.querySelector('button');
+    if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'Sure? This can’t be undone'; return; }
+    try { await post('/api/me/delete', { password: del.querySelector('input').value }); await fetch('/api/logout', { method: 'POST' }).catch(() => {}); window.Session?.set(null); location.replace('/login.html'); } catch (err) { say.textContent = err.message; delete b.dataset.sure; b.textContent = 'Delete my account'; }
+  };
+  const form = box.querySelector('#pwForm'), msg = form.querySelector('.acct-msg');
   const say = (text, ok) => { msg.textContent = text; msg.classList.toggle('ok', !!ok); };
   form.onsubmit = async (e) => {
     e.preventDefault();
@@ -267,21 +299,16 @@ async function accountPane(box) {
     if (window.Session) window.Session.changing = change.catch(() => {}); // the socket waits for the new login before it reconnects
     try { await change; form.reset(); box.querySelector('.acct-note')?.remove(); say('Password changed', true); } catch (err) { say(err.message); } finally { go.disabled = false; }
   };
-  for (const b of box.querySelectorAll('[data-reset-pw]')) b.onclick = async () => {
-    // a second click confirms: it signs them out, even out of a game
-    if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'Sure? Signs them out'; b.classList.add('danger'); return; }
-    b.disabled = true;
-    const at = b.closest('.set-row').querySelector('.d');
-    try { const r = await post('/api/players/reset-password', { player: b.dataset.resetPw }); at.innerHTML = `Temporary password: <code class="acct-temp">${esc(r.password)}</code> Pass it on now: it isn’t shown again.`; b.remove(); } catch (err) { at.textContent = err.message; b.disabled = false; }
-  };
 }
 
 let open = null;
+let host = false; // the account logged in here runs this server: it gets the Moderation tab
+export const setHost = (on) => { host = !!on; };
 export function openSettings({ tab = 'gameplay' } = {}) {
   if (open?.el.open) return open; // one being closed is on its way out: a new one opens
   const dlg = dialog({
     title: 'Settings', cls: 'wide settings-dlg',
-    body: `<div class="settings"><nav role="tablist" aria-label="Settings sections" aria-orientation="vertical">${TABS.map((t) => `<button type="button" role="tab" id="setTab-${t.id}" aria-controls="setPane" data-tab="${t.id}">${icon(t.icon)}${t.label}</button>`).join('')}</nav><div class="settings-pane" id="setPane" role="tabpanel"></div></div>`,
+    body: `<div class="settings"><nav role="tablist" aria-label="Settings sections" aria-orientation="vertical">${TABS.filter((t) => !t.host || host).map((t) => `<button type="button" role="tab" id="setTab-${t.id}" aria-controls="setPane" data-tab="${t.id}">${icon(t.icon)}${t.label}</button>`).join('')}</nav><div class="settings-pane" id="setPane" role="tabpanel"></div></div>`,
     foot: `<button class="btn ghost" data-reset>Reset to defaults</button><span class="spacer"></span><button class="btn primary" data-close>Done</button>`,
   });
   const el = dlg.el;
@@ -295,8 +322,9 @@ export function openSettings({ tab = 'gameplay' } = {}) {
     paneEl.innerHTML = pane(t);
     for (const r of paneEl.querySelectorAll('input[type=range]')) fill(r);
     if (t === 'display') sample();
-    el.querySelector('[data-reset]').classList.toggle('hidden', t === 'account' || t === 'playmat'); // it is the settings that go back, never the account
+    el.querySelector('[data-reset]').classList.toggle('hidden', t === 'account' || t === 'playmat' || t === 'moderation'); // it is the settings that go back, never the account
     if (t === 'account') accountPane(paneEl.querySelector('[data-account]'));
+    if (t === 'moderation') { const box = paneEl.querySelector('[data-moderation]'); import('./moderation.js').then((m) => m.moderationPane(box), () => { box.innerHTML = '<p class="muted">Can’t reach the server.</p>'; }); }
     if (t === 'playmat') { const box = paneEl.querySelector('[data-playmats]'); import('./playmat-picker.js').then((m) => m.playmatPane(box), () => { box.innerHTML = '<p class="muted">Can’t reach the server.</p>'; }); }
     markClashes();
   }
@@ -339,11 +367,11 @@ export function openSettings({ tab = 'gameplay' } = {}) {
   });
   // arrow keys move between the section tabs
   el.querySelector('[role=tablist]').addEventListener('keydown', (e) => {
-    const i = TABS.findIndex((x) => x.id === current);
-    const j = e.key === 'ArrowDown' ? i + 1 : e.key === 'ArrowUp' ? i - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? TABS.length - 1 : null;
+    const tabs = TABS.filter((x) => !x.host || host), i = tabs.findIndex((x) => x.id === current);
+    const j = e.key === 'ArrowDown' ? i + 1 : e.key === 'ArrowUp' ? i - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length - 1 : null;
     if (j === null) return;
     e.preventDefault();
-    const t = TABS[(j + TABS.length) % TABS.length].id;
+    const t = tabs[(j + tabs.length) % tabs.length].id;
     show(t);
     el.querySelector(`[data-tab="${t}"]`).focus();
   });
