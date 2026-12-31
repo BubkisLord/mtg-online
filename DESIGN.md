@@ -266,6 +266,7 @@ A card the engine can't run still gets played: it goes on the stack and resolves
 
 - Move a card to any zone: hand, battlefield, graveyard, exile, top or bottom of library.
 - Tap or untap, flip face-down, attach to another permanent, change controller.
+- [x] Transform (31 Dec 2026, `test/transform-by-hand.test.js`): **Transform into …** is in the first row of buttons on a card that transforms, and under More on someone else's; flip cards flip, modal double-faced cards turn over. A planeswalker side gets its printed loyalty. **To battlefield transformed**, in Move to…, does "exile it, then return it transformed" from any zone.
 - Add or remove counters of any named kind.
 - Create a token: from a list of common tokens, or a quick custom one (name, P/T, colours).
 - Change life, poison or mana pool. Draw, mill, shuffle, scry X, reveal.
@@ -1115,6 +1116,7 @@ Simplifications, for now: attack triggers resolve before blockers are declared (
 - [x] GitHub checks finished: `npm run smoke` drives the app in a real browser on every push, and all twelve baseline decks play on `test/fixtures/baseline-cards.json` with no card index.
 - [x] Quick fixes: bots aren't "Away"; the right-hand panel fits at 1440×810; `shot.mjs` and `dev-game.mjs` use accounts; the login limit counts each player behind Caddy; the results screen draws life by turn; "Approved decks only" is hidden until M4.
 - [x] A commander that dies, is exiled, or goes to its owner's hand or library: its owner is asked whether it goes to the command zone (`test/commander-return.test.js`); bots say yes.
+- [x] A commander whose own ability brings it back when it dies (Ojer Axonil, Edgar): the question says it only comes back from the graveyard, with that answer first; by hand too. His damage floor also counts a red source sacrificed for its ability (31 Dec 2026, `test/commander-comes-back.test.js`).
 - [x] Report a problem (table menu; `server/reports.js`, `test/reports.test.js`): saves the game, its last turns (50 steps or more) and a note to `data/reports/`. The random numbers are recorded, so `npm run report -- replay` plays it again exactly, and `-- test` turns it into a test. Engine faults and refused bot moves report themselves.
 - [x] Automatic losses (`announceLosses` in `server/game/engine.js`, `test/results.test.js`, `test/game-nights.test.js`): with the sandbox off, 0 life, ten poison, 21 commander damage or a draw from an empty library loses at once, and players who lose together draw. It waits for a spell or ability that is halfway through resolving. With the sandbox on, the loss is still offered.
 - [x] Play or draw (`chooseFirst` in `server/game/engine.js`): with two players, the coin flip's winner chooses before the hands are dealt. In a best of three that is game one; after a drawn first game they choose again. A player away for a minute can be taken out here and during mulligans, so nobody waits for good.

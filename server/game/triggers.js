@@ -122,6 +122,7 @@ function sagaBusy(game, uid) {
 
 // Commanders (rule 903.9): one that died, was exiled, or went to its owner's hand or library may go to the command zone. It
 // reached the other zone first, so what triggers on it dying still does.
+const returnsWhenDies = (game, o) => o.diedAs != null && triggersOfCard(game, o.card, o.diedAs).some((t) => [t.on].flat().includes('dies') && !t.who && (t.do || []).some((e) => e.returnDiedTransformed || e.returnDied === true || /^battlefield/.test(e.returnDied || '')));
 function askCommanders(game) {
   const moved = game.cmdMoved || [];
   if (!moved.length) return;
@@ -131,7 +132,11 @@ function askCommanders(game) {
     const o = game.objects.get(uid);
     if (!o || !at[o.zone] || !game.playerById(o.owner) || game.playerById(o.owner).lost) continue; // back in play already (a flicker)
     const name = game.cardName(o);
-    ask(game, { pid: o.owner, kind: 'commander', prompt: `Send ${name} to the command zone?`, options: [{ value: 'command', label: 'Command zone' }, { value: 'stay', label: `Leave it ${at[o.zone]}` }], min: 1, max: 1, resume: { uid, name } });
+    // it would come back by itself (Ojer Axonil): only from the graveyard, so that comes first and the question says so
+    const comesBack = o.zone === 'graveyard' && returnsWhenDies(game, o);
+    ask(game, comesBack
+      ? { pid: o.owner, kind: 'commander', prompt: `${name} died. Its own ability brings it back, but only if it stays in the graveyard.`, options: [{ value: 'stay', label: 'Leave it there, so it comes back' }, { value: 'command', label: 'Command zone (it doesn’t come back)' }], min: 1, max: 1, resume: { uid, name, comesBack } }
+      : { pid: o.owner, kind: 'commander', prompt: `Send ${name} to the command zone?`, options: [{ value: 'command', label: 'Command zone' }, { value: 'stay', label: `Leave it ${at[o.zone]}` }], min: 1, max: 1, resume: { uid, name } });
   }
 }
 
@@ -970,7 +975,7 @@ export function choose(game, p, a, { resolveTop, cascade, cast }) {
   } else if (c.kind === 'commander') {
     const o = game.objects.get(c.resume.uid);
     if (values[0] === 'command' && o && o.zone !== 'command') moveObject(game, o, 'command', { by: null });
-    else game.emit('commanderStays', { pid: p.id, text: `${p.name} left ${c.resume.name} where it is.` }, { by: p.id });
+    else game.emit('commanderStays', { pid: p.id, text: `${p.name} left ${c.resume.name} where it is${c.resume.comesBack ? ', to come back' : ''}.` }, { by: p.id });
   } else if (c.kind === 'legend') {
     for (const uid of c.resume.uids) {
       const o = game.objects.get(uid);

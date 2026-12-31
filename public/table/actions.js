@@ -510,7 +510,9 @@ export async function moveObj(ctx, uid, to, extra = {}) {
   }
   extra = rest;
   const obj = ctx.state.objects[uid];
-  if (obj?.isCommander && ['graveyard', 'exile', 'hand', 'library'].includes(to) && obj.owner === ctx.me) {
+  // your commander dying or exiled by hand goes there first, so what it does then happens; the server asks about the command zone
+  if (obj?.isCommander && obj.zone === 'battlefield' && ['graveyard', 'exile'].includes(to) && obj.owner === ctx.me) extra = { ...rest, ask: true };
+  else if (obj?.isCommander && ['graveyard', 'exile', 'hand', 'library'].includes(to) && obj.owner === ctx.me) {
     const choice = await ctx.ui.choose(`Send ${cardName(cardOf(ctx.state, obj))} to the command zone instead?`, [
       { label: 'Command zone', value: 'command', primary: true }, { label: `No, ${to === 'library' ? 'to the library' : `to ${to}`}`, value: to }], { card: uid });
     if (!choice) return;
@@ -519,7 +521,7 @@ export async function moveObj(ctx, uid, to, extra = {}) {
   const action = { type: 'move', uid, to, ...extra };
   if (to !== 'library') delete action.index;
   if (to === 'battlefield' && obj?.zone !== 'battlefield') {
-    const asks = await entersChoices(ctx, obj, extra.face || 0);
+    const asks = await entersChoices(ctx, obj, extra.transformed ? 1 : extra.face || 0);
     if (!asks) return;
     Object.assign(action, asks);
   }
@@ -621,6 +623,15 @@ export function resolveStackObj(ctx, uid) {
   ctx.send({ type: 'move', uid, to: card && isPermanentCard(card) ? 'battlefield' : 'graveyard' });
 }
 
+// Turning a card with two sides over by hand: "Transform into Insectile Aberration" (null: it has one side to show)
+const TURNS = { transform: 'Transform into', double_faced_token: 'Transform into', modal_dfc: 'Turn over to', flip: 'Flip to' };
+function turnOver(card, obj, run) {
+  const to = card?.faces?.[obj.face ? 0 : 1];
+  return to && TURNS[card.layout] ? { label: `${TURNS[card.layout]} ${to.name}`, hands: true, run } : null;
+}
+// "Exile it, then return it to the battlefield transformed"
+const transformedLabel = (card) => (card?.layout === 'transform' && card.faces?.[1] ? `To battlefield transformed (${card.faces[1].name})` : null);
+
 export function objectActions(ctx, uid) {
   const { state, me, send } = ctx;
   const obj = state.objects[uid];
@@ -630,7 +641,10 @@ export function objectActions(ctx, uid) {
   const mine = obj.controller === me || (obj.controller == null && obj.owner === me);
   const owned = obj.owner === me;
   const A = [];
+  const over = !obj.faceDown && !obj.cloneOf && turnOver(card, obj, () => send({ type: 'transform', uid }));
   const mv = (label, to, extra, key) => A.push({ label, key, group: 'move', submenu: 'Move to…', run: () => moveObj(ctx, uid, to, extra) });
+
+  const other = !obj.faceDown && transformedLabel(card);
 
   if (zone === 'battlefield') {
     if (mine) {
@@ -641,6 +655,7 @@ export function objectActions(ctx, uid) {
       A.push(...abilityItems(ctx, uid));
       const walker = !!card && /\bPlaneswalker\b/.test(objType(card, obj)) && !isCreatureObj(card, obj); // its loyalty abilities come first
       A.push({ label: obj.tapped ? 'Untap' : 'Tap', key: keyLabel(ctx.settings?.keybinds?.tapHovered || 'T'), group: walker ? 'other' : 'primary', hands: !(isLand(card) && (obj.tapped || state.mana?.sources?.[uid])), run: () => tapObj(ctx, uid) });
+      if (over) A.push({ ...over, group: card.layout === 'transform' ? 'primary' : 'other' }); // in sight on a card that transforms
       if (!obj.tapped && state.mana?.sources?.[uid]?.creature) A.push({ label: 'Tap for mana', group: 'primary', run: () => tapObj(ctx, uid, { forMana: true }) });
       if (isCreatureObj(card, obj) || obj.attacking) A.push(...combatActions(ctx, uid));
       A.push({ label: '+1/+1 counter', group: 'counters', run: () => send({ type: 'counter', uid, kind: '+1/+1', delta: 1 }) });
@@ -661,7 +676,6 @@ export function objectActions(ctx, uid) {
         if (r) send({ type: 'pt', uid, pt: [Number(r.p), Number(r.t)], keywords: r.kw ? r.kw.split(',').map((s) => s.trim()).filter(Boolean) : [] });
       } });
       A.push({ label: obj.faceDown ? 'Turn face up' : 'Turn face down', group: 'other', run: () => send({ type: 'flip', uid }) });
-      if (card?.faces?.length > 1 && !['split', 'adventure', 'flip', 'prepare'].includes(card.layout)) A.push({ label: 'Transform', group: 'other', run: () => send({ type: 'transform', uid }) });
       if (obj.attachedTo) A.push({ label: 'Detach', group: 'other', run: () => send({ type: 'attach', uid, to: null }) });
       A.push({ label: 'Attach to…', group: 'other', run: () => ctx.ui.pickTarget('Click the permanent to attach to', (t) => t !== uid && state.zones.battlefield.includes(t), (to) => send({ type: 'attach', uid, to })) });
       for (const p of state.players) if (p.id !== obj.controller && !p.lost) A.push({ label: `Give control to ${p.name}`, group: 'other', run: () => send({ type: 'control', uid, to: p.id }) });
@@ -672,6 +686,7 @@ export function objectActions(ctx, uid) {
     } else {
       for (const p of state.players) if (p.id === me && p.id !== obj.controller) A.push({ label: 'Gain control', group: 'other', run: () => send({ type: 'control', uid, to: me }) });
       A.push({ label: obj.tapped ? 'Untap' : 'Tap', group: 'other', run: () => send({ type: 'tap', uid, mana: false }) });
+      if (over && playingSeat(ctx)) A.push({ ...over, group: 'other' });
       A.push({ label: '+1/+1 counter', group: 'counters', run: () => send({ type: 'counter', uid, kind: '+1/+1', delta: 1 }) });
     }
     // Anyone at the table can move any permanent (a removal spell they cast): it goes to its owner's zones.
@@ -697,6 +712,7 @@ export function objectActions(ctx, uid) {
       mv('To stack without paying', 'stack', { free: true });
       mv('To battlefield without paying', 'battlefield', { free: true });
     }
+    if (other) mv(other, 'battlefield', { transformed: true, free: true });
     mv('Face down to battlefield', 'battlefield', { faceDown: true, free: true });
     mv('Discard', 'graveyard');
     mv('Exile', 'exile');
@@ -724,6 +740,7 @@ export function objectActions(ctx, uid) {
     }
     mv('To hand', 'hand');
     mv(card && isLand(card) ? 'To battlefield, not played (an effect)' : 'To battlefield', 'battlefield');
+    if (other) mv(other, 'battlefield', { transformed: true, free: true });
     if (zone !== 'graveyard') mv('To graveyard', 'graveyard');
     if (zone !== 'exile') mv('Exile', 'exile');
     if (zone !== 'library') { mv('Library top', 'library', { index: 0 }); mv('Library bottom', 'library', { index: -1 }); }
@@ -1139,6 +1156,7 @@ function theirCardActions(ctx, uid, card, zone) {
     A.push(...(granted ? items : items.map((a) => (/^Cast[,(]| anyway/.test(a.label) || / \(/.test(a.label) ? a : { ...a, label: `${a.label} (a card lets me)` }))));
   }
   mv(isLand(card) ? 'To battlefield under my control, not played' : 'To battlefield under my control', 'battlefield', { controller: me, free: true });
+  if (transformedLabel(card)) mv(`${transformedLabel(card)}, under my control`, 'battlefield', { controller: me, transformed: true, free: true });
   if (zone === 'graveyard') mv('Exile', 'exile');
   return A;
 }

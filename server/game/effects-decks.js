@@ -64,7 +64,8 @@ export const DECK_EFFECTS = {
   // "When ~ dies, return it to the battlefield transformed under its owner's control." (Edgar, Charmed Groom)
   returnDiedTransformed(game, ctx, _v, eff) {
     const o = game.objects.get(ctx.event?.uid);
-    if (!o || o.zone !== 'graveyard' || (game.card(o.card)?.faces?.length || 0) < 2) return null;
+    if (!o || o.zone !== 'graveyard') return 'it is no longer in the graveyard, so it stays where it is';
+    if ((game.card(o.card)?.faces?.length || 0) < 2) return null;
     const { obj } = moveObject(game, o, 'battlefield', { by: null, quiet: true, controller: eff?.yours ? ctx.controller : o.owner, enter: { face: 1 } });
     if (!obj) return null;
     if (eff?.tapped) obj.tapped = true;

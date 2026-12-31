@@ -158,6 +158,7 @@ export function faceOf(card, i = 0) {
   const f = card.faces?.[i];
   const base = artBase(card);
   const cardArt = card.art || card.faces?.[0]?.art ? `${base}.jpg` : card.customArt;
+  if (f && i && card.layout === 'flip') return { ...f, artUrl: cardArt, face: null, colors: f.colors ?? card.colors }; // flipped: its other half
   if (!f || card.layout === 'split' || card.layout === 'flip' || card.layout === 'adventure') {
     const main = card.layout === 'adventure' ? card.faces?.[0] : null;
     return {

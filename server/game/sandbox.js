@@ -93,6 +93,8 @@ function objectOf(game, uid) {
   return o;
 }
 // Hidden zones (hand, library) are the owner's alone; everything in view is anyone's to handle.
+// Cards with another side to turn to: not split cards, Adventures and the like, which show both at once
+const turnsOver = (card) => card?.faces?.length > 1 && ['transform', 'modal_dfc', 'flip', 'double_faced_token'].includes(card.layout);
 function touchable(game, p, uid) {
   const o = objectOf(game, uid);
   if (isHiddenZone(o.zone) && o.owner !== p.id) throw new GameError("That card is in someone else's hidden zone");
@@ -157,6 +159,9 @@ export const SANDBOX = {
     const card = game.card(o.card);
     // a spell/land card is played as its land when asked: { play: true } or { face }
     const playedFace = card && !o.token && !a.faceDown && to === 'battlefield' && (a.play || a.face != null || isLandType(card.type)) ? landFaceOf(card, a.face ?? null) : null;
+    // "return it to the battlefield transformed", by hand
+    const transformed = a.transformed === true && to === 'battlefield';
+    if (transformed && (o.token || a.faceDown || card?.layout !== 'transform' || !card.faces?.[1])) throw new GameError('Only a card that transforms enters transformed');
     const castLike = (to === 'stack' && o.zone !== 'stack')
       || (to === 'battlefield' && (o.zone === 'hand' || o.zone === 'command') && !o.token && !(card && (isLandType(card.type) || playedFace != null)));
     if (castLike && !a.free) throw new GameError(`Cast ${nameFor(game, o, p.id)} to pay for it, or put it there without paying its mana cost`);
@@ -178,9 +183,9 @@ export const SANDBOX = {
     if (late && !a.anyway) throw new GameError(`Lands are played ${late}`);
     // Only casting (command zone -> stack) counts for commander tax; putting it straight onto the battlefield is not a cast.
     const fromCommand = o.zone === 'command' && o.isCommander && to === 'stack';
-    const enter = to === 'battlefield' ? { payLife: a.payLife === true, color: typeof a.color === 'string' ? a.color.slice(0, 1) : null, type: typeof a.chooseType === 'string' ? a.chooseType : null, copy: typeof a.copy === 'string' ? a.copy.slice(0, 40) : null, protector: typeof a.protector === 'string' ? a.protector.slice(0, 40) : null, chapter: Number.isInteger(a.chapter) ? a.chapter : null, cardType: typeof a.chooseCardType === 'string' ? a.chooseCardType : null, ...(playedFace && { face: playedFace }) } : null;
+    const enter = to === 'battlefield' ? { payLife: a.payLife === true, color: typeof a.color === 'string' ? a.color.slice(0, 1) : null, type: typeof a.chooseType === 'string' ? a.chooseType : null, copy: typeof a.copy === 'string' ? a.copy.slice(0, 40) : null, protector: typeof a.protector === 'string' ? a.protector.slice(0, 40) : null, chapter: Number.isInteger(a.chapter) ? a.chapter : null, cardType: typeof a.chooseCardType === 'string' ? a.chooseCardType : null, ...(playedFace && { face: playedFace }), ...(transformed && { face: 1 }) } : null;
     const { obj } = moveObject(game, o, to, { index, faceDown: !!a.faceDown, controller: controller ?? (landPlay && o.owner !== p.id ? p.id : null), by: p.id, enter });
-    if (obj && o.owner === p.id && game.cmdMoved) game.cmdMoved = game.cmdMoved.filter((u) => u !== obj.uid); // your own commander, by hand: the table asked before sending it
+    if (obj && o.owner === p.id && game.cmdMoved && !(o.zone === 'battlefield' && a.ask)) game.cmdMoved = game.cmdMoved.filter((u) => u !== obj.uid); // your own commander, by hand: the table asked before sending it
     if (fromCommand) {
       countCommanderCast(game, obj, p.id);
     }
@@ -777,9 +782,13 @@ export const SANDBOX = {
     const o = touchable(game, p, a.uid);
     // In a hand or library the face doesn't matter, and an event about it would name a hidden card's uid.
     if (isHiddenZone(o.zone)) throw new GameError('Transform cards that are in view');
-    const faces = game.card(o.card)?.faces?.length || 0;
-    if (faces < 2) throw new GameError('That card has only one face');
+    const card = game.card(o.card);
+    if (!turnsOver(card)) throw new GameError('That card has only one face');
+    if (o.faceDown) throw new GameError('Turn it face up first');
     o.face = o.face ? 0 : 1;
+    // turned by hand into a planeswalker: with its printed loyalty, unless it has some already (Garruk Relentless)
+    const now = card.faces[o.face];
+    if (o.zone === 'battlefield' && /\bPlaneswalker\b/.test(now.type || '') && !o.counters.loyalty && Number(now.loyalty) > 0) { o.counters.loyalty = Number(now.loyalty); o.loyaltySet = true; }
     emitAbout(game, p, 'transform', { uid: o.uid }, [o], (n) => `${p.name} transformed ${n}.`, { face: o.face });
   },
 

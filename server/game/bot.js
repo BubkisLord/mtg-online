@@ -291,7 +291,7 @@ function decide0(game, pid, rng = Math.random) {
   // A choice the engine waits on (a trigger's target, a search, the legend rule).
   const ch = st.choice;
   if (ch?.mine) {
-    if (ch.kind === 'commander') return { type: 'choose', id: ch.id, values: ['command'] };
+    if (ch.kind === 'commander') return { type: 'choose', id: ch.id, values: [ch.options?.[0]?.value === 'stay' ? 'stay' : 'command'] };
     if (ch.sameOwner) { const from = oneYardOf(st, pid, ch.options); return { type: 'choose', id: ch.id, values: ((ch.min ?? 1) === 0 && st.objects[from[0]?.value]?.owner === pid ? [] : from.slice(0, ch.max ?? 1)).map((o) => o.value) }; }
     if (ch.sumMv) { let left = ch.sumMv.max; const values = []; for (const o of [...ch.options].sort((a, b) => ch.sumMv.of[b.value] - ch.sumMv.of[a.value])) if (ch.sumMv.of[o.value] <= left) { left -= ch.sumMv.of[o.value]; values.push(o.value); } return { type: 'choose', id: ch.id, values }; } // Ancient Brass Dragon: the dearest that fit
     if (ch.onePerZone) { // The Spot: an opponent's best permanent, and the best card in an opponent's graveyard

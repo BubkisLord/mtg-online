@@ -590,7 +590,7 @@ function drawCard(p) {
   }
   if (p.flipBtn) {
     const other = p.card.faces[(p.face + 1) % p.card.faces.length]?.name || 'other face';
-    p.flipBtn.querySelector('.pv-flip-label').textContent = `Flip to ${other}`;
+    p.flipBtn.querySelector('.pv-flip-label').textContent = `See ${other}`;
     p.flipBtn.setAttribute('aria-label', `Show the other face: ${other}`);
     p.title = p.card.faces[p.face]?.name || p.title;
     p.el.setAttribute('aria-label', `Card preview: ${p.title}`);

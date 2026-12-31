@@ -304,7 +304,8 @@ function spellLifelink(game, ctx) {
 export function dealDamage(game, srcObj, t, n, ctx) {
   const { controller } = ctx || {};
   // Jaya, Venerated Firemage: a red spell or permanent of yours deals 1 more (the spell is its own source)
-  const red = srcObj || (ctx?.source && game.objects.get(ctx.source));
+  // (one that is gone, sacrificed for the ability say, is told by the ability on the stack: its card is the source's)
+  const red = srcObj || (ctx?.source && game.objects.get(ctx.source)) || game.objects.get(ctx?.stackUid);
   if (red) n = redPlus(game, red, srcObj ? srcObj.controller : controller, n, t);
   if (n <= 0) return null;
   // "all damage that would be dealt to you and creatures you control is dealt to it instead" (Heroic Sacrifice)
