@@ -2,9 +2,11 @@
 // few turns of play with it (cast, its abilities, attacks, every question answered at random) never break the game.
 import { SEED, rand } from './seed.js';
 import { test } from 'node:test';
+import { readdirSync, readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { loadedTable, LOADED, PLAINS } from './loaded-table.js';
 import { GameError } from '../server/game/engine.js';
+import { LOADED_SCRIPTS } from '../server/cards/scripts-loaded.js';
 import { scriptStatus } from '../server/cards/status.js';
 import { scriptByName } from '../server/cards/registry.js';
 import { EFFECT_KINDS } from '../server/game/effects.js';
@@ -23,6 +25,22 @@ test('every one of them runs fully', () => {
     for (const f of [card.name, ...(card.faces?.length > 1 ? card.faces.map((x) => x.name) : [])]) { const s = scriptByName(f, card) || {}; for (const part of [...(s.spell || []), ...(s.modes || []), ...(s.overload || []), ...(s.triggers || []).flatMap((t) => [t, ...(t.modes || [])]), ...(s.activated || [])]) walk(n, part.do); }
   }
   assert.deepEqual(broken, []);
+});
+
+// Words a typing slip would leave silently unread: what a trigger is on, a condition's name, a static's, an ability's
+test('their triggers, conditions, statics and costs are ones the engine reads', () => {
+  const dir = new URL('../server/game/', import.meta.url), src = readdirSync(dir).filter((f) => f.endsWith('.js')).map((f) => readFileSync(new URL(f, dir), 'utf8')).join('\n'), odd = [];
+  const word = (n, w, what) => { if (!new RegExp(`\\b${w}\\b`).test(src)) odd.push(`${n}: ${what} ${w}`); };
+  const cond = (n, c) => { if (Array.isArray(c)) c.forEach((x) => cond(n, x)); else if (typeof c === 'string') word(n, c, 'condition'); else for (const [k, v] of Object.entries(c || {})) { if (!new RegExp(`\\bc(?:ond)?\\.${k}\\b|\\{ (?:[a-zA-Z, ]+, )?${k}\\b`).test(src)) odd.push(`${n}: condition ${k}`); if (['ability', 'not'].includes(k)) cond(n, v); } };
+  for (const n of CARDS) {
+    const s = LOADED_SCRIPTS[n] || {};
+    for (const t of s.triggers || []) { if (!src.includes(`'${t.on}'`)) odd.push(`${n}: trigger ${t.on}`); cond(n, t.if); }
+    for (const t of [...(s.triggers || []), ...(s.spell || []), ...(s.modes || []), ...(s.activated || [])]) for (const e of t.do || []) cond(n, e.onlyIf);
+    for (const t of s.static || []) { for (const k of Object.keys(t)) word(n, k, 'static'); cond(n, t.if); }
+    for (const t of s.activated || []) { for (const k of Object.keys(t)) word(n, k, 'ability'); cond(n, t.activeIf); }
+    for (const k of Object.keys(s)) if (!['plus', 'as'].includes(k)) word(n, k, 'script');
+  }
+  assert.deepEqual(odd, []);
 });
 
 // what the game asks for, at random

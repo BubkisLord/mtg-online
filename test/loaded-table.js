@@ -20,12 +20,13 @@ const PLAIN = [
   ['Hero', '{1}{W}', 'Legendary Creature — Human', '', '2/2'], ['Pinger', '{1}{U}', 'Creature — Wizard', '{U}, {T}: Draw a card.', '1/1'], ['Wall', '{W}', 'Creature — Wall', '', '0/7'], ['Squad', '{W}', 'Sorcery', 'Create two 1/1 white Soldier creature tokens.'],
   ['Walker', '{3}{U}', 'Legendary Planeswalker — Jace', '+1: Draw a card.', '4', []], ['Rot', '{B}', 'Sorcery', 'Put a -1/-1 counter on target creature.'],
 ];
-export const PLAINS = ['Bear', 'Giant', 'Bolt', 'Study', 'Rock', 'Blue Bird', 'Elf Mite', 'Zed', 'Vamp', 'Mage', 'Tank', 'Golem', 'Blade', 'Aegis', 'Forest Test', 'Nope', 'Bulk', 'Leech', 'Oops', ...PLAIN.map((x) => x[0])];
+export const PLAINS = ['Bear', 'Giant', 'Bolt', 'Study', 'Rock', 'Blue Bird', 'Elf Mite', 'Zed', 'Vamp', 'Mage', 'Tank', 'Golem', 'Blade', 'Aegis', 'Forest Test', 'Plains', 'Nope', 'Bulk', 'Leech', 'Oops', ...PLAIN.map((x) => x[0])];
 export function loadedTable(cards, more = []) {
   const t = widenTable([...real(cards), ...PLAIN], more), extra = more.map((m) => m[0]);
   const act = (x, p, a) => { x.g.act(p.id, a); x.s(); };
+  const trim = (x) => { for (const p of x.g.players) for (const u of x.mine(p, 'hand').slice(0, -6)) if (x.mine(p, 'hand').length > 6) act(x, p, { type: 'move', uid: u, to: 'library' }); };
   const me = { ...t, act,
-    start: (names, opts) => t.start([...names, ...PLAINS, ...extra], opts),
+    start: (names, opts) => t.start([...names, ...PLAINS, ...extra], { copies: 8, ...opts }),
     energy: (x, p, n) => { const q = x.g.playerById(p.id); if (n != null) q.counters = { ...(q.counters || {}), energy: n }; return q.counters?.energy || 0; },
     grave: (x, p, ...ns) => ns.map((n) => x.dead(p, n)),
     pt: (x, u) => [x.ch(u).power, x.ch(u).toughness].join('/'),
@@ -40,7 +41,8 @@ export function loadedTable(cards, more = []) {
     put: (x, p, n, extra2 = {}) => { const uid = extra2.uid || x.toHand(x.g, p.id, n); x.g.act(p.id, { type: 'cast', ...extra2, uid }); return x.g.zones.stack.at(-1); },
     // answer whatever is asked with its first answers until nothing is
     yes: (x, f = (c) => c.options.slice(0, Math.max(1, c.min ?? 1)).map((o) => o.value)) => { for (let i = 0; i < 30 && x.g.choices.length; i++) { const c = x.g.choices[0]; x.g.act(c.pid, { type: 'choose', id: c.id, values: f(c) }); x.s(); } },
-    myTurn: (x, p) => { do { t.nextTurn(x); me.yes(x); } while (x.g.turn.active !== p.id); t.step(x, 'main1'); },
+    nextTurn: (x) => { trim(x); t.nextTurn(x); },
+    myTurn: (x, p) => { do { me.nextTurn(x); me.yes(x); } while (x.g.turn.active !== p.id); t.step(x, 'main1'); },
     emptyHand: (x, p) => { for (const u of [...x.mine(p, 'hand')]) act(x, p, { type: 'move', uid: u, to: 'library' }); },
     says: (x, re) => x.g.events.some((e) => re.test(e.text || '')) };
   return me;

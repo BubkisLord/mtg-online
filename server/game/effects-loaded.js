@@ -1,6 +1,6 @@
 // What the cards of cards/scripts-loaded*.js need beyond the usual effects: the newest precons and the last library cards (31 Dec 2026).
 import { moveObject, zoneList, drawCards, millCards } from './zones.js';
-import { allStatics, characteristics, isCreature, hasKeyword } from './layers.js';
+import { allStatics, characteristics, isCreature, hasKeyword, scriptPart } from './layers.js';
 import { matches, manaValueOf } from './targets-filter.js';
 import { staticsOf } from './statics.js';
 import { record, activatedOf } from './triggers.js';
@@ -29,6 +29,20 @@ export function givenOffspring(game, pid, type) {
   const g = /\bCreature\b/.test(type) && staticsOf(game, pid).find((s) => s.grantOffspring);
   return g ? { cost: g.grantOffspring, multi: false, word: 'Offspring' } : null;
 }
+// "Elemental permanent spells you cast from your hand gain evoke {4} as you cast them." (Ashling, the Limitless)
+export function givenEvoke(game, pid, card, o) {
+  const type = card.faces?.[o?.face || 0]?.type || card.type || '';
+  if (o?.zone !== 'hand' || /\b(Instant|Sorcery|Land)\b/.test(type)) return null;
+  const s = staticsOf(game, pid).find((x) => x.grantEvoke && matches(game, `card.${x.grantEvoke.type}`, { ...o, zone: 'graveyard' }, { controller: pid }));
+  return s ? { alt: 'evoke', cost: s.grantEvoke.cost, from: 'hand', ok: true } : null;
+}
+// What a spell was given as it was cast ("it gains haste until end of turn", "enters with two additional +1/+1 counters"), as it enters
+export function enterWith(game, o, x) {
+  if (o.zone !== 'battlefield') return;
+  for (const [kind, n] of Object.entries(x.counters || {})) putCounters(game, o, kind, n, o.controller);
+  if (x.haste) o.temp = { ...o.temp, keywords: [...(o.temp?.keywords || []), 'haste'] };
+}
+export const giveSpell = (sp, x) => { const had = sp.onEnter || {}; sp.onEnter = { ...had, ...x, counters: { ...(had.counters || {}), ...Object.fromEntries(Object.entries(x.counters || {}).map(([k, n]) => [k, n + (had.counters?.[k] || 0)])) } }; };
 // "You may pay eight {E} rather than pay the mana cost for permanent spells you cast." (Nissa, Worldsoul Speaker)
 export function energyInstead(game, pid, card, o) {
   if (o && !['hand', 'command'].includes(o.zone)) return null;
@@ -68,14 +82,14 @@ export function blightWard(game, ctx, src) {
   });
 }
 // Damage beyond what was lethal (Aegar, the Freezing Flame), looked at before the damage is marked; and what kinds of source hurt it
-export function noteExcess(game, o, n, sources = [], { deathtouch = false, ctx = null } = {}) {
+export function noteExcess(game, o, n, sources = [], { deathtouch = false, ctx = null, combat = false } = {}) {
   if (!game.turn || !(n > 0)) return;
   const c = characteristics(game, o), kinds = ((game.turn.hurtKinds ||= {})[o.uid] ||= []);
   for (const u of sources) { const s = game.objects.get(u); if (s) kinds.push([s.controller, s.zone === 'stack' ? 'spell' : characteristics(game, s).type]); }
   const sp = !sources.length && game.objects.get(ctx?.stackUid);
   if (sp && !sp.ability) kinds.push([sp.controller, 'spell']);
   const left = !c.creature ? o.counters?.loyalty ?? o.counters?.defense ?? 0 : deathtouch || sources.some((u) => hasKeyword(game, game.objects.get(u) || o, 'deathtouch') && u !== o.uid) ? Math.min(1, c.toughness - (o.damage || 0)) : c.toughness - (o.damage || 0);
-  if (n > left && left >= 0) record(game, { type: 'excessDamage', uid: o.uid, controller: o.controller, n: n - left, extra: { kinds: [...kinds], creature: c.creature } });
+  if (n > left && left >= 0) record(game, { type: 'excessDamage', uid: o.uid, controller: o.controller, n: n - left, extra: { kinds: [...kinds], creature: c.creature, combat } });
 }
 // "You choose which creatures block this turn and how those creatures block." (Berserker's Frenzy): what was chosen, in place of the player's own blocks
 export function followPlan(game, p) {
@@ -92,6 +106,15 @@ export function loadedIf(game, c, ctx) {
   if (c.playerHitBy) return (game.turn?.hitTypes || []).some((t) => new RegExp(`\\b${c.playerHitBy}\\b`).test(t)); // "if a player was dealt combat damage by a Zombie this turn"
   if (c.yardCreatures) return zone(game, 'graveyard', ctx.controller).filter((o) => /\bCreature\b/.test(typeOf(game, o))).length >= c.yardCreatures;
   if (c.hurtByKinds) return (ctx.event?.extra?.kinds || []).some(([pid, t]) => pid === ctx.controller && c.hurtByKinds.some((k) => t.includes(k)));
+  if (c.putOnCreature) return !!game.turn?.putOnCreature?.[ctx.controller]; // "if you put a counter on a creature this turn"
+  if (c.attackersInclude) return c.attackersInclude.every((t) => field(game).some((o) => o.attacking && o.controller === ctx.controller && matches(game, `permanent.${t}`, o, {}))); // "if a Pirate and a Vehicle attacked this combat"
+  if (c.countersAmong) return those(game, 'permanent.you', ctx).filter((o) => /\b(Artifact|Creature)\b/.test(characteristics(game, o).type)).reduce((n, o) => n + Object.values(o.counters || {}).reduce((a, b) => a + b, 0), 0) >= c.countersAmong; // Lux Artillery
+  if (c.selfAnyCounters) { const o = at(game, ctx.source); return !!o && Object.values(o.counters || {}).reduce((a, b) => a + b, 0) >= c.selfAnyCounters; } // Gavel of the Righteous
+  if (c.yardLands) return zone(game, 'graveyard', ctx.controller).filter((o) => /\bLand\b/.test(typeOf(game, o))).length >= c.yardLands;
+  if (c.sacrificedNontoken) return !!game.turn?.sacrificedNontoken?.[ctx.controller]; // Evendo Brushrazer
+  if (c.commanderHere) return field(game).some((o) => o.isCommander && o.controller === ctx.controller && o.owner === ctx.controller); // Lieutenant
+  if (c.targetCardIs) { const o = game.objects.get(ctx.targets?.[0]) || {}, card = game.card(o.card); return new RegExp(`\\b(?:${c.targetCardIs})\\b`).test(card?.type || '') || (card?.keywords || []).includes('Changeling'); } // "If it's a Zombie card"
+  if (c.foeNonbasics) return foes(game, ctx.controller).some((p) => field(game).filter((o) => o.controller === p.id && /\bLand\b/.test(characteristics(game, o).type) && !/\bBasic\b/.test(characteristics(game, o).type)).length >= c.foeNonbasics); // Razorlash Transmogrant
   if (c.eventCardIs) return new RegExp(`\\b(?:${c.eventCardIs})\\b`).test(game.card(ctx.event?.card)?.type || ''); // "Whenever you discard a creature card"
   return undefined;
 }
@@ -105,12 +128,30 @@ const COUNTS = {
   yoursDied: (game, ctx) => game.turn?.yoursDied?.[ctx.controller] || 0, // creatures that died under your control this turn
   zombies: (game, ctx) => Math.max(those(game, 'permanent.you.Zombie', ctx).length, zone(game, 'graveyard', ctx.controller).filter((o) => /\bZombie\b/.test(typeOf(game, o))).length), // Prophet of the Scarab
   theirCounters: (game, ctx) => field(game).filter((o) => o.controller === ctx.targets?.[0] && isCreature(game, o)).reduce((n, o) => n + Object.values(o.counters || {}).reduce((a, b) => a + b, 0), 0), // Ferrafor
+  allYardLands: (game) => game.players.flatMap((p) => zone(game, 'graveyard', p.id)).filter((o) => /\bLand\b/.test(typeOf(game, o))).length, // Centaur Vinecrasher
+  foesMoreCards: (game, ctx) => foes(game, ctx.controller).filter((p) => zoneList(game, 'hand', p.id).length > zoneList(game, 'hand', ctx.controller).length).length, // Wojek Investigator
+  commanderMv: (game, ctx) => Math.max(0, ...[...game.objects.values()].filter((o) => o.isCommander && o.owner === ctx.controller && !o.token).map((o) => manaValueOf(game, o))), // Tangleweave Armor
+  zombiesEverywhere: (game, ctx) => those(game, 'permanent.Zombie', ctx).length + game.players.flatMap((p) => zone(game, 'graveyard', p.id)).filter((o) => /\bZombie\b/.test(typeOf(game, o))).length, // Soulless One
+  transmogrant: (game, ctx) => (loadedIf(game, { foeNonbasics: 4 }, ctx) ? 4 : 0),
 };
-export function loadedWord() { return null; }
+export function loadedWord(game, q, o, ctx) {
+  if (q === 'crewedIt') { const v = game.objects.get(ctx.source)?.crewedBy; return v?.turn === game.turn?.number && v.uids.includes(o.uid); } // Subterranean Schooner
+  return null;
+}
 
 export function loadedTriggers(game, ev, { each, watchers, add, field: on, triggersOf, out }) {
   const turn = game.turn;
   if (ev.type === 'move' && ev.from === 'battlefield' && ev.to === 'graveyard' && ev.creature && turn) (turn.yoursDied ||= {})[ev.controller] = (turn.yoursDied[ev.controller] || 0) + 1;
+  if (ev.type === 'countersPut' && turn && game.objects.get(ev.uid) && isCreature(game, game.objects.get(ev.uid))) (turn.putOnCreature ||= {})[ev.by] = true;
+  if (ev.type === 'move' && ev.sacrificed && !ev.token && turn) (turn.sacrificedNontoken ||= {})[ev.controller] = true;
+  if (ev.type === 'move' && ev.to === 'graveyard' && !ev.token && /\bLand\b/.test(game.card(ev.card)?.type || '')) each('landCardToAnyYard', (x) => x.uid !== ev.newUid); // Centaur Vinecrasher
+  if (ev.type === 'cast') {
+    const sp = game.objects.get(ev.uid), p = game.playerById(ev.pid), type = sp && !sp.ability ? characteristics(game, sp).type || typeOf(game, sp) : '';
+    if (sp && /\bArtifact\b/.test(type) && p?.nextSunburst === turn?.number) { sp.sunburst = true; delete p.nextSunburst; } // Solar Array
+    if (sp && /\bArtifact\b/.test(type) && /\bCreature\b/.test(type) && staticsOf(game, ev.pid).some((s) => s.giveSunburst)) sp.sunburst = true; // Lux Artillery
+    for (const u of sp ? ev.paidBy || [] : []) { const h = scriptPart(game, game.objects.get(u) || {}, 'manaGivesHaste'); if (h && h.split(' ').every((w) => new RegExp(`\\b${w}\\b`).test(type))) giveSpell(sp, { haste: true }); } // Carnelian Orb of Dragonkind
+  }
+  if (ev.type === 'move' && ev.to === 'battlefield' && !ev.token) { const o = at(game, ev.newUid); if (o?.evoked && !(scriptPart(game, o, 'triggers') || []).some((t) => t.if === 'evoked')) add(o.uid, o.card, o.controller, { on: 'etb', if: 'evoked', text: 'Evoked: sacrifice this creature.', do: [{ sacrifice: 'self' }] }, ev); }
   if (ev.type === 'combatDamageHits' && turn) for (const h of ev.hits) if (h.snap) (turn.hitTypes ||= []).push(characteristics(game, h.snap).type);
   // "When God-Eternal Oketra dies or is put into exile from the battlefield"
   if (ev.type === 'move' && ev.from === 'battlefield' && ['graveyard', 'exile'].includes(ev.to) && ev.snap && !ev.token) for (const t of triggersOf(game, ev.snap)) if (t.on === 'diesOrExiled') add(ev.newUid, ev.card, ev.controller, t, ev);
@@ -120,9 +161,10 @@ export function loadedTriggers(game, ev, { each, watchers, add, field: on, trigg
   }
   if (ev.type === 'abilityActivated' && !game.objects.get(ev.stackUid)?.def?.from) each('opponentActivatesAny', (x) => x.controller !== ev.controller);
   if (ev.type === 'attackers' && turn?.blockChooser) add(null, turn.blockChooser.card, turn.blockChooser.pid, { on: 'attackers', text: 'You choose which creatures block this turn and how those creatures block.', do: [{ planBlocks: true }] }, ev); // Berserker's Frenzy
-  if (ev.type === 'excessDamage') each('excessDamage', (x, t) => (!t.foes || ev.controller !== x.controller) && (!t.creature || ev.extra.creature));
+  if (ev.type === 'excessDamage') each('excessDamage', (x, t) => (!t.foes || ev.controller !== x.controller) && (!t.creature || ev.extra.creature) && (!t.noncombat || !ev.extra.combat));
   // offspring given by Zinnia: a 1/1 token copy as it enters
   if (ev.type === 'move' && ev.to === 'battlefield' && !ev.token) { const o = at(game, ev.newUid); if (o?.kicked && o.castFrom && !kickerOf(game.card(o.card), o.face || 0) && givenOffspring(game, o.controller, characteristics(game, o).type)) add(o.uid, o.card, o.controller, { on: 'etb', text: 'Offspring — When this creature enters, if its offspring cost was paid, create a 1/1 token copy of it.', do: [{ copyToken: 1, to: 'self', pt: [1, 1] }] }, ev); }
+  if (ev.type === 'attack') { const d = ev.defenderPerm ? game.objects.get(ev.defenderPerm)?.controller : ev.defender; each('creatureAttacksYours', (x) => x.controller === d && x.controller !== ev.controller); } // "Whenever a creature attacks you or a planeswalker you control"
   // "Whenever a creature you control attacking causes a triggered ability of that creature to trigger" (Firebender Ascension): once for each
   if (ev.type === 'attack') for (const t of [...out]) if (t.source === ev.uid && t.def.on === 'attacks') for (const x of on) if (x.controller === t.controller) for (const w of triggersOf(game, x)) if (w.on === 'attackTriggers') add(x.uid, x.card, x.controller, w, { ...ev, extra: { source: t.source, card: t.card, name: t.name, def: structuredClone(t.def), event: ev } });
 }
@@ -344,7 +386,7 @@ export function loadedEffects() { return {
   // Oft-Nabbed Goat: whoever activated it takes it, with a -1/-1 counter
   nabGoat(game, ctx) { return said([EFFECTS.draw(game, ctx, 1, {}), EFFECTS.gainControl(game, ctx, true, { to: 'self' }), EFFECTS.addCounter(game, ctx, { n: 1, kind: '-1/-1' }, { to: 'self' })]); },
   goatDies(game, ctx) {
-    const n = ctx.event?.counters?.['-1/-1'] || 0, owner = ctx.event?.owner;
+    const n = ctx.event?.counters?.['-1/-1'] || 0, owner = ctx.event?.snap?.owner;
     if (!n) return null;
     drawCards(game, owner, n);
     return said([`${game.playerName(owner)} drew ${n}`, EFFECTS.loseLife(game, ctx, n, { to: `pids:${game.players.filter((p) => !p.lost && p.id !== owner).map((p) => p.id).join(',')}` })]);
@@ -353,7 +395,7 @@ export function loadedEffects() { return {
   covenantReturn(game, ctx) {
     return flow(game, ctx, 'covenant', (ask) => {
       const n = Object.values(ctx.event?.counters || {}).reduce((a, b) => a + b, 0), pid = ctx.controller;
-      const can = zone(game, 'graveyard', pid).filter((o) => o.uid !== ctx.event?.newUid && !/\b(Instant|Sorcery)\b/.test(typeOf(game, o)) && manaValueOf(game, o) <= n);
+      const can = zone(game, 'graveyard', pid).filter((o) => o.uid !== ctx.event?.uid && !/\b(Instant|Sorcery)\b/.test(typeOf(game, o)) && manaValueOf(game, o) <= n);
       const [u] = ask('card', pid, `return a permanent card with mana value ${n} or less to your hand? (or choose none)`, can.map((o) => opt(game, o.uid)), 0, 1);
       if (!u) return null;
       const name = game.cardName(game.objects.get(u));

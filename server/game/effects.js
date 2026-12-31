@@ -49,6 +49,8 @@ import { widen9Effects } from './effects-widen9.js';
 import { widen10Effects } from './effects-widen10.js';
 import { widen11Effects, barricaded, graced } from './effects-widen11.js';
 import { loadedEffects, noteExcess } from './effects-loaded.js';
+import { loaded2Effects } from './effects-loaded2.js';
+import { late } from './loaded-kit.js';
 import { assassinEffects } from './effects-assassins.js';
 import { playedEffects, unpreventable, redirectTo } from './effects-played.js';
 import { putCounters, playerCountersAfter } from './counters.js';
@@ -367,7 +369,7 @@ export function dealDamage(game, srcObj, t, n, ctx) {
     } else if (/\bBattle\b/.test(c.type) && !c.creature) { // damage to a battle takes off defence counters
       o.counters.defense = Math.max(0, (o.counters.defense || 0) - n);
       o.defenseSet = true;
-    } else if (srcObj && srcObj.zone === 'battlefield' && (hasKeyword(game, srcObj, 'wither') || hasKeyword(game, srcObj, 'infect'))) {
+    } else if (srcObj && srcObj.zone === 'battlefield' && (hasKeyword(game, srcObj, 'wither') || hasKeyword(game, srcObj, 'infect')) || allStatics(game).some((s) => s.allWither)) { // allWither: Everlasting Torment
       o.counters['-1/-1'] = (o.counters['-1/-1'] || 0) + n; // wither: -1/-1 counters instead of damage
       if (deathtouch) o.deathtouched = true;
     } else {
@@ -476,7 +478,7 @@ Object.assign(EFFECTS, widen8Effects());
 Object.assign(EFFECTS, widen9Effects());
 Object.assign(EFFECTS, widen10Effects());
 Object.assign(EFFECTS, widen11Effects());
-Object.assign(EFFECTS, loadedEffects()); // the newest precons (effects-loaded*.js)
+Object.assign(EFFECTS, loadedEffects(), loaded2Effects()); late.createToken = (game, ctx, spec) => EFFECTS.createToken(game, ctx, spec, {}); // the newest precons (effects-loaded*.js)
 Object.assign(EFFECTS, playedEffects()); // cards from decks that have been played (effects-played.js)
 Object.assign(EFFECTS, assassinEffects()); // Ezio's Brotherhood (effects-assassins.js)
 Object.assign(EFFECTS, widenEffects()); // cards that finish library decks (effects-widen.js)

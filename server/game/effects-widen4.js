@@ -90,7 +90,7 @@ const toBattlefield = (game, o, controller) => moveObject(game, o, 'battlefield'
 
 export function widen4Effects() { return {
   giveGift(game, ctx, kind) {
-    const spell = game.objects.get(ctx.stackUid), pid = spell?.giftTo;
+    const on = game.objects.get(ctx.stackUid), spell = on?.ability ? game.objects.get(ctx.source) : on, pid = spell?.giftTo; // a permanent's gift: as it enters (Scrapshooter)
     if (!spell?.kicked || !pid || game.playerById(pid)?.lost) return null;
     if (kind === 'card') { drawCards(game, pid, 1, { by: null, source: ctx }); return `${game.playerName(pid)} drew a card (the gift)`; }
     return EFFECTS.createToken(game, { ...ctx, controller: pid }, { name: 'Fish', pt: [1, 1], colors: ['U'], types: 'Token Creature — Fish', keywords: [], text: '', tapped: true }, {});

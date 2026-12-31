@@ -581,7 +581,7 @@ function applyDamage(game, p, next, { mode, first }) {
     const w = (d, wd) => Math.min(wd?.[uid] || 0, d.creatures[uid] || 0);
     const dw = w(next, first ? next.wither : prev.wither) - w(prev, prev.wither);
     if (dw) { o.counters['-1/-1'] = Math.max(0, (o.counters['-1/-1'] || 0) + dw); if (!o.counters['-1/-1']) delete o.counters['-1/-1']; }
-    if (first && mode === 'auto' && delta > 0) noteExcess(game, o, delta, next.srcBy?.[uid]);
+    if (first && mode === 'auto' && delta > 0) noteExcess(game, o, delta, next.srcBy?.[uid], { combat: true });
     o.damage = Math.max(0, o.damage + delta - dw);
     if (first && mode === 'auto' && delta > 0) (c.hurt ||= []).push([uid, delta]); // Enrage (triggers-more.js), recorded below
   }

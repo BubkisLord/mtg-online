@@ -20,8 +20,8 @@ const FAKES = [
 export function widenTable(real, more = []) {
   const db = dbWith([...real, ...FAKES, ...more]);
   const plus = (o) => o.counters?.['+1/+1'] || 0;
-  const start = (names, { lands = 8, n = 2 } = {}) => {
-    const t = table({ ...Object.fromEntries(names.map((x) => [x, 4])), Bear: 4, Bolt: 4, Rainbow: 60 }, db), x = t.playing(n), { g } = x;
+  const start = (names, { lands = 8, n = 2, copies = 4 } = {}) => {
+    const t = table({ ...Object.fromEntries(names.map((x) => [x, copies])), Bear: 4, Bolt: 4, Rainbow: 60 }, db), x = t.playing(n), { g } = x;
     for (const p of g.players) for (let i = 0; i < lands; i++) t.put(g, p.id, 'Rainbow');
     const s = () => { for (let i = 0; i < 8; i++) { t.resolveAll(g); if (g.choices.length || !g.zones.stack.length) return; } };
     s();

@@ -10,7 +10,7 @@ import { broodYard } from './effects-widen7.js';
 import { evenBarred, handHelp, legendNeeded, tapCounter, wubrgLess } from './effects-widen8.js';
 import { greenByLife, lensName } from './effects-widen9.js';
 import { byCounters, lessForAll, moreElsewhere, noncreatureSpent, yardOpen, yardPermanents } from './effects-widen11.js';
-import { castCostProblem, givenOffspring, energyInstead } from './effects-loaded.js';
+import { castCostProblem, givenOffspring, givenEvoke, energyInstead } from './effects-loaded.js';
 import { borrowedMana } from './borrowed.js';
 import { castBlocked, partySize } from './abilities.js';
 import { copyOf, faceOf, oncePerView, hasKeyword, allStatics, scriptOf, characteristics, lostAbilities, typeLineOf } from './layers.js';
@@ -188,7 +188,7 @@ export function timingProblem(game, pid, card, f) {
   // Progenitor's Icon: the next spell of a type this turn (triggers.js uses it up when it's cast)
   if (!hush && (game.turn?.flashNext?.[pid] || []).some((t) => t === '*' || new RegExp(`\\b${t}\\b`).test(f.type || '') || ((card.keywords || []).some((k) => /^changeling$/i.test(k)) && /\bCreature\b/.test(f.type || '')))) return null;
   // "you may cast creature spells as though they had flash" (a static or emblem's `flashFor: 'Creature'`)
-  if (!hush && allStatics(game).some((s) => s.flashFor && (s.controller === pid || s.flashAnyPlayer) && !(s.firstEachTurn && game.turn?.creatureCast?.[pid]) && new RegExp(`\\b${s.flashFor}\\b`).test(f.type || '') && !(s.flashColorless && (f.colors || card.colors || []).length))) return null;
+  if (!hush && allStatics(game).some((s) => s.flashFor && (s.controller === pid || s.flashAnyPlayer) && !(s.firstEachTurn && game.turn?.creatureCast?.[pid]) && new RegExp(`\\b${s.flashFor}\\b`).test(f.type || '') && !(s.flashColorless && (f.colors || card.colors || []).length) && !(s.flashColor && !(f.colors || card.colors || []).includes(s.flashColor)))) return null;
   const t = game.turn;
   if (t?.active !== pid) return 'only on your own turn';
   if (t.step !== 'main1' && t.step !== 'main2') return 'only in one of your main phases';
@@ -330,7 +330,7 @@ export function parseManaAbilities(text) {
   // "{T}, Pay {E}: Add one mana of any color." (Aether Hub): energy is a counter you have
   if (/^\{T\}, Pay \{E\}: Add one mana of any colou?r\.$/m.test(String(text || '').replace(/ ?\([^)]*\)/g, ''))) out.push({ choices: WUBRG.map((c) => [c]), extra: '', counter: 'energy' });
   // "{T}, Remove a charge counter from this land: Add one mana of any color." (Vivid lands)
-  for (const m of String(text || '').matchAll(/^\{T\}, Remove an? (\w+) counter from [^:]+: Add one mana of any colou?r\.$/gm)) out.push({ choices: WUBRG.map((c) => [c]), extra: '', counter: m[1] });
+  for (const m of String(text || '').matchAll(/^\{T\}, Remove an? (\w+|[+-]1\/[+-]1) counter from [^:]+: Add one mana of any colou?r\.$/gm)) out.push({ choices: WUBRG.map((c) => [c]), extra: '', counter: m[1] });
   // "{T}, Remove a component counter from this artifact: Add two mana of different colors." (Component Pouch)
   for (const m of String(text || '').matchAll(/^\{T\}, Remove an? (\w+) counter from [^:]+: Add two mana of different colou?rs\.$/gm)) out.push({ choices: WUBRG.flatMap((c, i) => WUBRG.slice(i + 1).map((d) => [c, d])), extra: '', counter: m[1] });
   return out;
@@ -345,7 +345,7 @@ const BASIC = { Plains: 'W', Island: 'U', Swamp: 'B', Mountain: 'R', Forest: 'G'
 // Opal Palace: "{1}, {T}: Add one mana of any color in your commander's color identity. If you spend this mana to cast your commander, …"
 // Any mana cost works ("{2}, {T}: Add one mana of any color." Celestial Prism; "{G}, {T}: …" Ceta Disciple; "{5}, {T}:
 // Add {W}{U}{B}{R}{G}." Crystal Quarry), and "Add four mana in any combination of colors." (Baxter Building).
-const FILTER = /^((?:\{(?:\d|[WUBRG](?:\/[WUBRG])?)\})+), \{T\}: Add ((?:\{[WUBRGC]\})+(?:(?:, | or |, or )(?:\{[WUBRGC]\})+)*|one mana of any colou?r(?: in your commander's colou?r identity)?|(?:two|three|four|five) mana in any combination of colou?rs)\.(?: If you spend this mana to cast your commander, [^\n]*| (Spend this mana only to cast legendary spells\.))?$/m;
+const FILTER = /^((?:\{(?:\d|[WUBRG](?:\/[WUBRG])?)\})+), \{T\}: Add ((?:\{[WUBRGC]\})+(?:(?:, | or |, or )(?:\{[WUBRGC]\})+)*|one mana of any colou?r(?: in your commander's colou?r identity)?|(?:two|three|four|five) mana in any combination of colou?rs)\.(?: If you spend this mana to cast your commander, [^\n]*| (Spend this mana only to cast [^.\n]+\.))?$/m;
 const ANYN = { two: 2, three: 3, four: 4, five: 5 };
 const filterCombos = (what, identity = WUBRG) => (/ in any combination of colou?rs$/.test(what) ? [Array(ANYN[what.split(' ')[0]]).fill('*')] : /^one mana/.test(what) ? (/identity$/.test(what) ? WUBRG.filter((c) => identity.includes(c)) : WUBRG).map((c) => [c]) : what.split(/, or |, | or /).map((x) => x.match(/[WUBRGC]/g)));
 // the activation cost's slots: one per mana, null for generic, the colours for a coloured or hybrid pip
@@ -1018,6 +1018,7 @@ export function altCostsFor(game, pid, card, o = null) {
     if (staticsOf(game, pid).filter((s) => s.freeColorlessEachTurn).length > (used?.turn === game.turn?.number ? used.n : 0)) out.push({ alt: 'free', cost: '{0}', from: 'hand', ok: true, monolith: true });
   }
   { const e = energyInstead(game, pid, card, o); if (e) out.push(e); } // Nissa, Worldsoul Speaker
+  { const e = givenEvoke(game, pid, card, o); if (e) out.push(e); } // Ashling, the Limitless
   // Fuse: both halves cast from the hand, for both costs (effects.js scriptFor puts their effects together)
   if (o?.zone === 'hand' && card.layout === 'split' && [...(card.keywords || []), ...(card.faces?.[0]?.keywords || [])].some((k) => /^fuse$/i.test(k))) out.push({ alt: 'fuse', cost: card.faces.map((f) => f.cost || '').join(''), from: 'hand', ok: true });
   // Evoke with an exiled card for its cost (Endurance), for a script that sacrifices it when evoked

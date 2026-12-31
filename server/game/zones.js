@@ -10,6 +10,7 @@ import { putCounters, countersAfterReplacements } from './counters.js';
 import { isCreature, characteristics, scriptOf, allStatics, copyOf, typeLineOf } from './layers.js';
 import { matches, manaValueOf, countOf } from './targets-filter.js';
 import { toVoid } from './effects-widen2.js';
+import { late } from './loaded-kit.js';
 import { yardShut } from './effects-widen11.js';
 import { cascadeEnds } from './cascade.js';
 
@@ -149,7 +150,7 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
     if (old.isCommander && !old.token && ['graveyard', 'exile', 'hand', 'library'].includes(to) && from !== to && from !== 'command' && !(isHiddenZone(from) && isHiddenZone(to))) { (game.cmdMoved ||= []).push(obj.uid); if (from === 'battlefield' && to === 'graveyard') obj.diedAs = old.face || 0; } // diedAs: which side, for "when it dies, return it"
     if (to === 'battlefield') obj.enteredFrom = from; // "when this land enters from a graveyard" (Oscorp Industries)
     if (to === 'battlefield') obj.enteredTurn = game.turn?.number ?? 0; // "if this land entered this turn" (mana.js)
-    if (to === 'battlefield' && from === 'stack' && old.kicked) obj.kicked = old.kicked; // "if it was kicked"
+    if (to === 'battlefield' && from === 'stack' && old.kicked) { obj.kicked = old.kicked; if (old.giftTo) obj.giftTo = old.giftTo; } // "if it was kicked"
     if (to === 'battlefield' && from === 'stack' && old.dragonShown) obj.dragonShown = true; // Orator of Ojutai
     if (to === 'battlefield' && from === 'stack' && old.castFrom) obj.castFrom = old.castFrom; // "if you cast it (from your hand)"
     if (to === 'battlefield' && from === 'stack' && old.bestowed && enterBestowed(old)) obj.bestowed = true;
@@ -222,7 +223,7 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
       if (from === 'stack' && old.bloodthirst && game.players.some((x) => x.id !== obj.controller && x.damageThisTurn > 0)) putCounters(game, obj, '+1/+1', old.bloodthirst, obj.controller); // "it gains bloodthirst 3" (Bloodlord of Vaasgoth)
       for (const m of (game.card(obj.card)?.text || '').matchAll(/^(Bloodthirst|Modular) (\d+)/gm)) if (!obj.token && (m[1] === 'Modular' || game.players.some((x) => x.id !== obj.controller && x.damageThisTurn > 0))) putCounters(game, obj, '+1/+1', Number(m[2]), obj.controller);
       // Sunburst: for each colour of mana spent on it, a +1/+1 counter on a creature, a charge counter on anything else
-      if (!obj.token && obj.colorsSpent && /^Sunburst\b/m.test(game.card(obj.card)?.text || '')) putCounters(game, obj, isCreature(game, obj) ? '+1/+1' : 'charge', obj.colorsSpent, obj.controller);
+      if (!obj.token && obj.colorsSpent && (/^Sunburst\b/m.test(game.card(obj.card)?.text || '') || old.sunburst)) putCounters(game, obj, isCreature(game, obj) ? '+1/+1' : 'charge', obj.colorsSpent, obj.controller);
       if (scriptOf(game, obj)?.entersPrepared) obj.prepared = true; // "This creature enters prepared."
       // Escape: "This creature escapes with two +1/+1 counters on it."
       if (obj.escaped) { const m = /escapes with (an?|one|two|three|four|five|\d+) (\+1\/\+1|[a-z]+) counters? on it/i.exec(game.card(obj.card)?.text || ''); if (m) putCounters(game, obj, m[2], ({ a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5 })[m[1].toLowerCase()] || Number(m[1]) || 1, obj.controller); }
@@ -288,7 +289,7 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
     game.emit?.('note', { uid: obj.uid, text: `${game.cardName(obj)} was discarded into exile: ${game.playerName(obj.owner)} may cast it for its madness cost this turn.` }, { by: null, manual: false });
   }
   if (devoured && obj?.zone === 'exile') Object.assign(obj, { exiledWith: devoured.source, playableBy: { pid: devoured.controller, turn: game.turn?.number, whileExiled: true, whileSource: devoured.source, whileYours: true, when: { yourTurn: true }, lifeForMv: true } });
-  if (crystal) { if (obj?.zone === 'exile') obj.exiledWith = crystal.source; const p = game.playerById(crystal.controller); if (p && !p.lost) p.life += lifeGained(game, p.id, 2); }
+  if (crystal) { if (obj?.zone === 'exile') obj.exiledWith = crystal.source; const p = game.playerById(crystal.controller); if (p && !p.lost && crystal.crystalExile.token) late.createToken(game, { controller: p.id, name: 'It', part: {} }, structuredClone(crystal.crystalExile.token)); /* Kalitas */ else if (p && !p.lost) p.life += lifeGained(game, p.id, 2); }
   if (cosmic && obj && !old.token) obj.cosmicReturn = old.controller; // returned at the next end step (effects-lanec.js cosmicReturn)
   return { obj, old };
 }

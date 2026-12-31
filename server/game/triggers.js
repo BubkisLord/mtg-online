@@ -1156,8 +1156,9 @@ function triggersAgain(game, t) {
   const why = (t.event.type === 'attackers' && t.event.controller === t.controller) || (t.event.type === 'attack' && game.objects.get(t.event.uid)?.controller === t.controller) ? 'attacking'
     : t.event.type === 'dealtDamage' && (game.objects.get(t.event.uid) || game.leftNow?.get(t.event.uid)?.snap)?.controller === t.controller ? 'damaged'
     : t.event.type === 'move' && t.event.to === 'battlefield' && (t.event.creature || (game.objects.get(t.event.newUid) && /\bArtifact\b/.test(characteristics(game, game.objects.get(t.event.newUid)).type))) ? 'entered' : null; // Panharmonicon
-  if (!why) return 0;
-  return game.zones.battlefield.filter((u) => { const o = game.objects.get(u); return o.controller === t.controller && scriptOf(game, o)?.triggersAgain === why && (!o.siege || o.siege === 'Mardu'); }).length; // Windcrag Siege
+  const any = t.event.type === 'move' && t.event.to === 'battlefield'; // Yarok, the Desecrated: any permanent entering
+  if (!why && !any) return 0;
+  return game.zones.battlefield.filter((u) => { const o = game.objects.get(u), k = scriptOf(game, o)?.triggersAgain; return o.controller === t.controller && !!k && (k === why || (any && k === 'permanentEntered')) && (!o.siege || o.siege === 'Mardu'); }).length; // Windcrag Siege
 }
 const playersFrom = (game, pid) => {
   const i = Math.max(0, game.players.findIndex((p) => p.id === pid));
@@ -1499,6 +1500,7 @@ export function activate(game, p, a) {
     for (let n = ab.def.removeCounters.n; n > 0; n--) { const k = Object.keys(o.counters).filter((x) => o.counters[x] > 0).sort((x, y) => (x === '+1/+1') - (y === '+1/+1'))[0]; if (!k) break; o.counters[k] -= 1; if (!o.counters[k]) delete o.counters[k]; }
   } else if (ab.def.removeCounters) { const { kind } = ab.def.removeCounters, n = ab.def.removeCounters.n === 'all' ? (o.counters?.[kind] || 0) : ab.def.removeCounters.n; countersRemoved = n; o.counters[kind] = (o.counters[kind] || 0) - n; if (o.counters[kind] <= 0) delete o.counters[kind]; }
   for (const x of crew || []) x.tapped = true;
+  if (ab.def.crew) o.crewedBy = { turn: game.turn?.number, uids: [...(o.crewedBy?.turn === game.turn?.number ? o.crewedBy.uids : []), ...crew.map((x) => x.uid)] }; // "target creature that crewed it this turn"
   for (const x of tapFor || []) if (ab.def.tapCost.untap) untapOne(game, x); else x.tapped = true;
   o.activatedTurn = game.turn?.number;
   if (/^Boast\b/.test(ab.def.text || '')) o.boasted = { turn: game.turn?.number, n: o.boasted?.turn === game.turn?.number ? o.boasted.n + 1 : 1 };
