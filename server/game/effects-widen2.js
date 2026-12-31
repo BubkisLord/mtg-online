@@ -4,6 +4,7 @@ import { moveObject, newObject, zoneList, shuffleLibrary, searchOptions, drawCar
 import { characteristics, faceOf, isCreature, scriptOf } from './layers.js';
 import { matches, manaValueOf } from './targets-filter.js';
 import { copySpellFor, retarget } from './demonstrate.js';
+import { anyEntered } from './effects-widen9.js';
 import { EFFECTS } from './effects.js';
 
 const at = (game, u) => { const o = game.objects.get(u); return o?.zone === 'battlefield' ? o : null; };
@@ -36,6 +37,7 @@ export function triggersAgainFor(game, src, t) {
   return game.zones.battlefield.filter((u) => {
     const o = game.objects.get(u), w = o.controller === t.controller && !o.faceDown && scriptOf(game, o)?.triggersAgainFor;
     if (!w) return false;
+    if (w.entered) return anyEntered(game, w.entered, o, t); // Starfield Vocalist, Traveling Chocobo
     if (w.landEntered) return t.event?.type === 'move' && t.event.to === 'battlefield' && !!t.event.land; // any permanent of yours, itself too
     if (w.instantSorcery) { const sp = ['cast', 'copySpell'].includes(t.event?.type) && t.event.pid === t.controller && game.objects.get(t.event.uid); return !!sp && !sp.ability && /\b(Instant|Sorcery)\b/.test(characteristics(game, sp).type); } // Veyran
     if (w.legendaryCreature) return isCreature(game, src) && /\bLegendary\b/.test(line()); // Annie Joins Up

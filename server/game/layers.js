@@ -358,7 +358,7 @@ function compute(game, o) {
   for (const k of (onField && o.temp?.loses) || []) keywords.delete(k); // "Target creature loses flying until end of turn"
   for (const s of statics) if (s.loseKeyword && matches(game, s.filter, o, s)) keywords.delete(s.loseKeyword); // "Equipped creature gets +10/+10 and loses flying." (Colossus Hammer)
   for (const e of (onField && o.untilTurn) || []) if (e.loseKeyword) keywords.delete(e.loseKeyword); // "until your next turn … loses flying" (Mu Yanling, Sky Dancer)
-  let [p, t] = o.temp?.pt ? o.temp.pt : anim?.pt ? [...anim.pt] : (f.pt ? f.pt.map(num) : [null, null]);
+  let [p, t] = o.temp?.pt ? o.temp.pt : anim?.landsPt ? landsPt(game, o) : anim?.pt ? [...anim.pt] : (f.pt ? f.pt.map(num) : [null, null]);
   // "Equipped creature has base power and toughness 7/7" (a static, layer 7b)
   if (!o.temp?.pt) for (const s of statics) if (s.basePt && matches(game, s.filter, o, s)) [p, t] = s.basePt;
   // Duplicant: "the power, toughness, and creature types of the last creature card exiled with it"
@@ -385,7 +385,8 @@ function compute(game, o) {
     let n = 0;
     if (!cdaReading.has(o.uid)) { cdaReading.add(o.uid); try { n = countOf(game, cda.count, { controller: o.controller, source: o.uid }) * (cda.times || 1); } finally { cdaReading.delete(o.uid); } }
     n += cda.plus || 0; // "1 plus the number of lands you control"
-    p = n; if (!cda.powerOnly) t = n; else if (t == null) t = 0;
+    if (cda.toughOnly) t = n; // "Daxos's toughness is equal to your devotion to white"
+    else { p = n; if (!cda.powerOnly) t = n; else if (t == null) t = 0; }
   }
   if (!o.temp?.pt && t != null) for (const s of statics) if (s.baseToughness != null && matches(game, s.filter, o, s)) t = s.baseToughness; // Maha
   const add = (dp, dt) => { if (p != null) p += dp; if (t != null) t += dt; };
@@ -479,6 +480,8 @@ export function animatedLine(game, o, line) {
     return c.type;
   } finally { asking = false; }
 }
+// "This creature's power and toughness are each equal to the number of lands you control." (Druid Class), by the printed types
+const landsPt = (game, o) => { const n = game.zones.battlefield.filter((u) => { const x = game.objects.get(u); return x.controller === o.controller && /\bLand\b/.test(typeLineOf(game, x)); }).length; return [n, n]; };
 function animated(c, anim, keywords) {
   let [main, sub = ''] = c.type.split(/\s*—\s*/);
   if (anim.artifact && !/\bArtifact\b/.test(main)) main = main.replace(/^((?:Legendary |Snow |Basic )*)/, '$1Artifact ');
