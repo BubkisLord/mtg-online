@@ -74,6 +74,7 @@ Object.assign(IFS, {
   eventSpent: (g, c, n) => { const o = g.objects.get(c.event?.uid); return (o?.manaSpent ?? o?.paidMana ?? 0) >= n; },
   foeHas: (g, c, f) => foes(g, c.controller).some((p) => field(g).some((o) => o.controller === p.id && matches(g, f, o, { controller: p.id }))),
   gatesOpen: (g, c) => !g.turn?.gates?.[c.source], // G'raha Tia, Scion Reborn: "Do this only once each turn"
+  noncreatures: (g, c, n) => Number(g.turn?.noncreatureCast?.[c.controller] || 0) >= n, // Lyse Hext
   aliveSource: (g, c) => !!src(g, c),
 });
 
@@ -173,9 +174,9 @@ Object.assign(FX, {
   diedToHand(g, c) { const o = goneCard(g, c, ['graveyard']); return o && `${g.cardName(toHand(g, o) || o)} returned to its owner's hand`; },
   // Yuna's Decision: "Sacrifice a creature. If you do, draw a card, then you may put a creature card and/or a land card from your hand onto the battlefield."
   pilgrimage(g, c, ask, once) {
-    const pid = c.controller, [o] = pick(g, ask, 'sac', pid, 'sacrifice a creature', mine(g, pid));
-    if (!o && !once('done', () => false)) return 'no creature to sacrifice';
-    const s = once('go', () => said([`sacrificed ${sac(g, o)}`, run(g, c, 'draw', 1)]));
+    const pid = c.controller, [u] = ask('sac', pid, 'sacrifice a creature', mine(g, pid).map((o) => opt(g, o.uid)));
+    if (!u) return 'no creature to sacrifice';
+    const s = once('go', () => said([`sacrificed ${sac(g, at(g, u))}`, run(g, c, 'draw', 1)]));
     const hand = zone(g, 'hand', pid), got = [];
     got.push(...pick(g, ask, 'creature', pid, 'put a creature card from your hand onto the battlefield? (or choose none)', hand.filter((x) => isA(g, x, 'Creature')), 0, 1, true));
     got.push(...pick(g, ask, 'land', pid, 'put a land card from your hand onto the battlefield? (or choose none)', hand.filter((x) => isLand(g, x)), 0, 1, true));
@@ -268,6 +269,7 @@ Object.assign(FX, {
   onePerYard(g, c) { const seen = [], back = (c.targets || []).map((u) => g.objects.get(u)).filter((o) => o?.zone === 'graveyard' && !seen.includes(o.owner) && seen.push(o.owner)).map((o) => enters(g, o, c.controller)).filter(Boolean); return back.length ? `${names(g, back)} entered under ${g.playerName(c.controller)}'s control` : null; }, // Sepulchral Primordial
   // Retrieve the Esper: a 3/3 Robot Warrior, with two +1/+1 counters if this was cast from a graveyard
   esper(g, c, ask, once, token) { const was = new Set(g.zones.battlefield), s = run(g, c, 'createToken', token); if (g.objects.get(c.stackUid)?.castFrom === 'graveyard' || g.objects.get(c.stackUid)?.flashback) for (const o of field(g)) if (!was.has(o.uid)) putCounters(g, o, '+1/+1', 2, c.controller); return s; },
+  entererHits(g, c) { const o = at(g, c.event?.uid); return o && run(g, { ...c, source: o.uid }, 'damage', power(g, o), { to: 'target' }); }, // Flayer of the Hatebound
   // Interceptor: back from the graveyard tapped and attacking
   interceptor(g, c) { const o = g.objects.get(c.source), d = field(g).find((x) => x.attacking && x.controller === c.controller)?.attacking; const b = o?.zone === 'graveyard' ? enters(g, o, o.owner, d ? { attacking: d } : { tapped: true }) : null; return b && `${g.cardName(b)} returned tapped and attacking`; },
   // Kefka: a card at random from each opponent's graveyard, any number of them cast free; each owner loses life equal to what was cast
@@ -385,6 +387,7 @@ Object.assign(FX, {
   stasis(g, c) {
     const h = at(g, src(g, c)?.attachedTo);
     if (!h) return null;
+    h.lockedBy = c.source; // "loses all abilities and can't attack or block", as long as this is there
     const n = mine(g, h.controller).filter((o) => o.tapped).length;
     return said([(h.attacking || h.blocking) && run(g, c, 'leaveCombat', true, { to: 'target' }, [h.uid]), n && run(g, c, 'draw', n)]);
   },

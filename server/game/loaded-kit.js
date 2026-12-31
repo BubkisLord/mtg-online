@@ -9,6 +9,9 @@ export const late = {}; // what a module that loads later puts here (combat.js: 
 // what lets a trigger { on: 'ev:<event type>', ok: name } go off (an object it gives becomes the event's `extra`), WORDS[name](game, object, ctx)
 // the filter word fx<Name>.
 export const FX = {}, IFS = {}, NUM = {}, OK = {}, WORDS = {};
+// What the turn remembers for these cards, forgotten as the next one begins (turns.js)
+const TURN = ['gates', 'whenCast', 'hitBy', 'hurtKinds', 'blockChooser', 'blockPlan', 'hitTypes', 'putOnCreature', 'sacrificedNontoken', 'yoursDied', 'aimedAtYours', 'countersOnNow', 'freshYard', 'leftYard', 'lifeLost', 'marked'];
+export const newTurn = (turn) => { for (const k of TURN) delete turn[k]; };
 export const at = (game, u) => { const o = game.objects.get(u); return o?.zone === 'battlefield' ? o : null; };
 export const field = (game) => game.zones.battlefield.map((u) => game.objects.get(u));
 export const cardOf = (game, o) => game.card(o?.card);
@@ -38,6 +41,7 @@ export function flow(game, ctx, key, fn) {
     if (id in s.got) return s.got[id];
     const most = Math.min(max, options.length), least = Math.min(min, most);
     if (!most) return (s.got[id] = []);
+    if (least === options.length) return (s.got[id] = options.map((o) => o.value)); // nothing to choose
     if (ans == null) throw { flowWait: { pid, kind: 'resolve', private: priv, prompt: `${ctx.name}: ${prompt}`, options, min: least, max: most } }; // eslint-disable-line no-throw-literal
     const ok = options.map((o) => o.value), got = [...new Set([].concat(ans))].filter((v) => ok.includes(v)).slice(0, most);
     for (const v of ok) if (got.length < least && !got.includes(v)) got.push(v);

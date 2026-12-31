@@ -1255,7 +1255,7 @@ export function castableFor(game, pid) {
   const yardPermanents = (p.emblems || []).some((e) => (e.static || []).some((s) => s.castPermanentsFromYard));
   // Cards in my graveyard with flashback: castable from there for that cost.
   // (someone else's too, while The Great Work lets me)
-  for (const uid of [...z.graveyard, ...game.players.filter((q) => q.id !== pid).flatMap((q) => (game.zones.byPlayer[q.id]?.graveyard || []).filter((u) => yardOpen(game, game.objects.get(u), pid)))]) {
+  for (const uid of [...z.graveyard, ...game.players.filter((q) => q.id !== pid).flatMap((q) => (game.zones.byPlayer[q.id]?.graveyard || []).filter((u) => yardOpen(game, game.objects.get(u), pid) || yardCastNow(game, game.objects.get(u), pid)))]) { // (Locke, Treasure Hunter)
     const o = game.objects.get(uid);
     const card = game.card(o.card);
     if (yardPermanents && castFaces(card).some((f) => isPermanentType(f.type) && !isLandType(f.type))) {

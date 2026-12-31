@@ -54,7 +54,7 @@ export function laneCEffects3() { return {
     const self = game.objects.get(ctx.source), src = game.objects.get(ctx.targets?.[0]);
     if (!self || self.zone !== 'battlefield' || !src || !['battlefield', 'graveyard', 'exile'].includes(src.zone)) return null;
     const own = (scriptByName(game.card(self.card)?.name, game.card(self.card))?.triggers || []).filter((t) => t.keep); // the ability marked keep: "it has this ability"
-    return becomeCopy(game, self, src, { ...(spec.name && { name: spec.name }), triggers: own }, ctx.controller);
+    return becomeCopy(game, self, src, { ...(spec.name && { name: spec.name }), ...(spec.keywords && { keywords: spec.keywords }), triggers: own }, ctx.controller);
   },
   // Shadow Kin: "each player mills three cards. You may exile a creature card from among the cards milled this way. If you do, this
   // creature becomes a copy of that card, except it has this ability." { shadowKin: 3 }

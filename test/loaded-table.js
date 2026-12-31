@@ -1,6 +1,7 @@
 // The table for the tests of the newest precons' cards (loaded*.test.js): their real text, from fixtures/loaded-cards.json
 // (made from the Scryfall index), widen-table.js's short words and a few more.
 import assert from 'node:assert/strict';
+import { afterEach } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { widenTable } from './widen-table.js';
 import { twoFaced } from './helpers.js';
@@ -25,6 +26,8 @@ export function loadedTable(cards, more = []) {
   const t = widenTable([...real(cards), ...PLAIN], more), extra = more.map((m) => m[0]);
   const act = (x, p, a) => { x.g.act(p.id, a); x.s(); };
   const trim = (x) => { for (const p of x.g.players) for (const u of x.mine(p, 'hand').slice(0, -6)) if (x.mine(p, 'hand').length > 6) act(x, p, { type: 'move', uid: u, to: 'library' }); };
+  let last = null;
+  if (process.env.LASTEV) afterEach((c) => { if (last && (c.passed === false || c.error)) console.log(`EV ${last.g.turn.step} ${last.g.events.slice(-7).map((e) => e.text).join(' ¦ ')} ¦¦ ${last.g.choices.map((q) => `${q.prompt} [${q.options.map((o) => o.label)}]`).join(' ¦ ')}`); last = null; }); // what a failing test had just done
   const me = { ...t, act,
     start: (names, opts) => t.start([...names, ...PLAINS, ...extra], { copies: 8, ...opts }),
     energy: (x, p, n) => { const q = x.g.playerById(p.id); if (n != null) q.counters = { ...(q.counters || {}), energy: n }; return q.counters?.energy || 0; },
@@ -43,9 +46,20 @@ export function loadedTable(cards, more = []) {
     peeked: (x) => { let n = 0; for (const p of x.g.players) { const pk = p.peek; if (pk?.resume) { n = (pk.uids || pk.cards).length; act(x, p, { type: 'peekDone', top: pk.uids || pk.cards }); } } return n; },
     // answer whatever is asked with its first answers until nothing is
     yes: (x, f = (c) => c.options.slice(0, Math.max(1, c.min ?? 1)).map((o) => o.value)) => { for (let i = 0; i < 30 && x.g.choices.length; i++) { const c = x.g.choices[0]; x.g.act(c.pid, { type: 'choose', id: c.id, values: f(c) }); x.s(); } },
+    step: (x, to) => { for (let i = 0; i < 12; i++) { t.step(x, to); if (x.g.turn.step === to || !x.g.choices.length) return; me.yes(x); } }, // answering what comes up on the way
     nextTurn: (x) => { trim(x); t.nextTurn(x); },
-    myTurn: (x, p) => { do { me.nextTurn(x); me.yes(x); } while (x.g.turn.active !== p.id); t.step(x, 'main1'); },
+    myTurn: (x, p) => { do { me.nextTurn(x); me.yes(x); } while (x.g.turn.active !== p.id); me.step(x, 'main1'); },
     emptyHand: (x, p) => { for (const u of [...x.mine(p, 'hand')]) act(x, p, { type: 'move', uid: u, to: 'library' }); },
+    // a table with these cards in every deck: { x, a, b, … }
+    one: (n, opts) => { const x = me.start([].concat(n), opts); last = x; return { x, ...x }; },
+    ctr: (x, u, k = '+1/+1') => x.o(u).counters[k] || 0,
+    uidOf: (x, p, n) => x.mine(p, 'hand').find((u) => x.g.cardName(x.o(u)) === n) || x.toHand(x.g, p.id, n),
+    // answer the first question with the options whose label fits
+    pickLabel: (x, ...res) => { const c = x.g.choices[0]; assert.ok(c, `a question for ${res}`); x.g.act(c.pid, { type: 'choose', id: c.id, values: res.map((re) => { const o = c.options.find((q) => re.test(q.label)); assert.ok(o, `${re} among ${c.options.map((q) => q.label)}`); return o.value; }) }); x.s(); },
+    asked: (x) => x.g.choices.length,
+    // attack with these and let it all happen, answering with first answers
+    swing: (x, p, uids, at) => { x.attack(p, uids, at); for (let i = 0; i < 30 && !['endCombat', 'main2'].includes(x.g.turn.step); i++) { me.yes(x); me.peeked(x); x.hit(); } },
+    mana: (x, p) => x.g.playerById(p.id).manaPool,
     says: (x, re) => x.g.events.some((e) => re.test(e.text || '')) };
   return me;
 }
