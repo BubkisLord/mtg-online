@@ -5,6 +5,13 @@ import { renderCard } from '../card-frame.js';
 import { h, esc, cardOf, cardName, playerColour, initials, ICON, manaPipHTML, cardBack, COLORS, COLOR_NAME, plural } from './util.js';
 
 export function installSeats(tp, { ctx, openCardMenu }) {
+  // A tap on a card in hand raises it (and keeps it up); null puts it down
+  function tapHand(uid) {
+    if (!uid && !ctx.handTapped) return;
+    clearTimeout(tp.handHoverTimer);
+    ctx.handTapped = uid; ctx.handHover = uid;
+    tp.layoutHandNodes();
+  }
   function setHandHover(uid, leaving) {
     clearTimeout(tp.handHoverTimer);
     if (tp.drag.active) return;
@@ -215,5 +222,5 @@ export function installSeats(tp, { ctx, openCardMenu }) {
     return [...out.values()];
   }
 
-  Object.assign(tp, { setHandHover, setPileHover, selfId, opponents, isCommander, buildPlate, makePile, updatePile, openEmblem, updatePlate });
+  Object.assign(tp, { tapHand, setHandHover, setPileHover, selfId, opponents, isCommander, buildPlate, makePile, updatePile, openEmblem, updatePlate });
 }

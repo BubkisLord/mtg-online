@@ -220,7 +220,7 @@ export function installPanels(tp, { ctx, el, ensureNode, root }) {
     el.ladder.style.setProperty('--seat', activeP ? playerColour(st, activeP.id) : 'var(--tb-brass)');
     // midline chip
     const chip = el.mid.querySelector('.tb-turnchip');
-    const ch = playing ? `<span class="tb-dot" style="--seat:${activeP ? playerColour(st, activeP.id) : '#888'}"></span>${mine ? 'Your turn' : `${esc(activeP?.name || '')}’s turn`}<span class="tb-sep">·</span><span class="tb-chipstep">${LADDER_LABEL[cur] || ''}</span>` : '';
+    const ch = playing ? `<span class="tb-dot" style="--seat:${activeP ? playerColour(st, activeP.id) : '#888'}"></span><span class="tb-chipwho">${mine ? 'Your turn' : `${esc(activeP?.name || '')}’s turn`}</span><span class="tb-sep">·</span><span class="tb-chipstep">${LADDER_LABEL[cur] || ''}</span>` : '';
     if (chip._h !== ch) { chip.innerHTML = ch; chip._h = ch; }
     el.mid.classList.toggle('mine', mine);
     el.mid.style.setProperty('--seat', activeP ? playerColour(st, activeP.id) : 'var(--tb-brass)');
@@ -279,7 +279,7 @@ export function installPanels(tp, { ctx, el, ensureNode, root }) {
     else if (mine && st.discard > 0) { main = `Discard ${st.discard}`; sub = 'down to 7 cards'; mode = 'discard'; }
     else if (combatAction()) ({ main, sub, mode } = combatAction());
     else if (mine) { main = st.turn?.step === 'cleanup' ? 'End turn' : 'Next step'; sub = `to ${nextStepName()}`; mode = 'next'; }
-    else { const a = st.players.find((p) => p.id === st.turn?.active); main = `${a?.name || 'Their'}’s turn`; sub = 'Waiting'; mode = 'off'; }
+    else { const a = st.players.find((p) => p.id === st.turn?.active); main = `${a?.name || 'Their'}’s turn`; sub = 'Waiting'; mode = 'off'; if (ctx.small) { main = 'Their turn'; sub = a?.name || ''; } }
     btn.querySelector('.tb-act-main').textContent = main;
     btn.querySelector('.tb-act-sub').textContent = sub;
     // The window ran out by itself: a Pass click already on its way is not meant for what the button says now (primary())

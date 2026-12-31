@@ -3,6 +3,7 @@ import { h, esc, clamp, cardOf } from './util.js';
 import { renderCard, symbolsHTML } from '../card-frame.js';
 import { promptParts, rangeHint, confirmLabel, placeBar } from './pick-bar.js';
 import { cardEl } from './cards.js';
+import { touchWords } from '../touch.js';
 
 const LIST_ICON = '<svg class="tb-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></svg>';
 
@@ -272,6 +273,7 @@ export function makeUI(ctx) {
   // What to do while choosing on the table, and the buttons for it: the card's name small over the
   // instruction, any detail quietly under it, and one button that says what is still missing.
   function pickBar(prompt, buttons, { cls = '', hint = '' } = {}) {
+    prompt = touchWords(prompt);
     const p = promptParts(prompt);
     const detail = [hint, p.hint].filter(Boolean).join(' · ');
     return h(`div.tb-pickbar${cls}`, { role: 'group', 'aria-label': prompt },
@@ -493,6 +495,7 @@ export function makeUI(ctx) {
   // Short notices, one above the other and clear of the turn banner; the same one twice shows once.
   let notices = null;
   function toast(text, { ms = 2600, kind = '' } = {}) {
+    text = touchWords(text);
     if (!notices?.isConnected) layer.append(notices = h('div.tb-toasts'));
     for (const old of [...notices.children]) if (old.textContent === text) old.remove();
     while (notices.children.length > 2) notices.firstChild.remove();
