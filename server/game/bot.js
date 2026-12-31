@@ -335,10 +335,15 @@ function decide0(game, pid, rng = Math.random) {
     const text2 = counter?.second ? textOf(st, st.objects[counter.uid]) : '';
     const also = counter?.second && best(counter.second.legal.map((u) => st.objects[u]).filter((x) => x && (x.controller === pid) === (helps(text2) || /\+1\/\+1 counters? on|untap target/i.test(text2))), helps(text2) ? (x) => worth(st, x) : aim);
     if (counter && (!counter.second || counter.second.upTo || also) && worthCountering(st, pid, st.objects[top])) return { type: 'cast', uid: counter.uid, face: counter.face, targets: also ? [top, also.uid] : [top], ...(counter.alt && { alt: counter.alt }), ...gives(faceOf(counter)) };
+    // a burn spell that would kill it: eat Food in response while that keeps it alive
+    if (theirs && !easy() && (st.objects[top].targets || []).includes(pid)) {
+      const meal = eatToLive(st, pid, me, Number(/deals? (\d+) damage/i.exec(textOf(st, st.objects[top]))?.[1] || 0));
+      if (meal) return meal;
+    }
     // An opponent's end step with nothing on the stack: crack a Clue, eat a Food with the mana it held up.
     if (!top && st.turn.step === 'end' && st.turn.active !== pid) {
       const hand = st.zones.byPlayer[pid].hand.map((u) => st.objects[u]).filter(Boolean);
-      const used = tokenPlay(st, pid, me, opp, hand, 'end') || (!easy() && endStepPlay(st, hand));
+      const used = tokenPlay(st, pid, me, opp, hand, 'end', mem) || (!easy() && endStepPlay(st, hand));
       if (used) return used;
     }
     return { type: 'pass' };
@@ -404,6 +409,8 @@ function decide0(game, pid, rng = Math.random) {
       const blocking = mine.filter((b) => b.blocking);
       if (blocking.length === 1 && rules.alone.includes(blocking[0].uid)) return { type: 'block', uid: blocking[0].uid, attacker: null };
     }
+    const meal = easy() ? null : eatToLive(st, pid, me, incoming);
+    if (meal) return meal;
     return { type: 'declareBlockers' };
   }
   if (!active) return null;
@@ -475,7 +482,7 @@ function decide0(game, pid, rng = Math.random) {
         if (pick) return { type: 'activate', uid, index: ab.index, targets: [pick.uid] };
       }
     }
-    const used = tokenPlay(st, pid, me, opp, hand, step);
+    const used = tokenPlay(st, pid, me, opp, hand, step, mem);
     if (used) return used;
     return step === 'main1' ? { type: 'nextStep', to: 'attackers' } : { type: 'nextStep' };
   }
@@ -913,8 +920,25 @@ function spellPlay(st, pid, opp, hand, castable, step) {
 // draw, life gain and pings in the second, or at an opponent's end step (`when` 'end').
 // (Treasure and Gold need nothing here: auto-pay sacrifices them for mana when lands fall short.)
 const manaValue = (cost) => (String(cost || '').match(/\{[^}]+\}/g) || []).reduce((n, sym) => n + (/^\{\d+\}$/.test(sym) ? Number(sym.slice(1, -1)) : /^\{[WUBRGC](\/[WUBRGP])?\}$/.test(sym) ? 1 : 0), 0);
-function tokenPlay(st, pid, me, opp, hand, when) {
-  const spare = battlefield(st, pid).filter((o) => isLand(st, o) && !o.tapped).length;
+// Food: eaten when hurt; with life to spare it keeps a few (to survive an attack, or for a card that wants one) and eats
+// the rest with mana it has no other use for, two at a time so nobody waits long.
+const KEEP_FOOD = 2, FOOD_AT_ONCE = 2;
+const lifeOf = (ab) => Number(/gain (\d+) life/i.exec(ab.text || '')?.[1] || 0);
+const foodsOf = (st, pid) => battlefield(st, pid).filter((o) => /\bFood\b/.test(typeOf(st, o)))
+  .map((o) => ({ o, ab: (st.mana?.abilities?.[o.uid] || []).find((ab) => ab.ok && !ab.targets && !ab.sacrifice && lifeOf(ab) && /sacrifice/i.test(`${ab.cost} ${ab.text}`)) })).filter((x) => x.ab);
+// About to lose `harm` life: a Food to eat now, with any mana it has (Treasures too), when eating can keep it alive.
+function eatToLive(st, pid, me, harm) {
+  if (harm < me.life) return null;
+  const foods = foodsOf(st, pid).sort((x, y) => lifeOf(y.ab) - lifeOf(x.ab));
+  let mana = Object.values(st.mana?.sources || {}).reduce((n, s) => n + s.units.length, 0) + Object.values(me.manaPool || {}).reduce((n, x) => n + x, 0), gain = 0;
+  for (const { ab } of foods) { mana -= manaValue(ab.cost); if (mana < 0) break; gain += lifeOf(ab); }
+  return gain && me.life + gain > harm ? { type: 'activate', uid: foods[0].o.uid, index: foods[0].ab.index } : null;
+}
+function tokenPlay(st, pid, me, opp, hand, when, mem = {}) {
+  // untapped lands, and artifacts that tap for mana (never a token: Treasures are kept)
+  const spare = battlefield(st, pid).filter((o) => !o.tapped && (isLand(st, o) || (o.card && !isCreature(st, o) && st.mana?.sources?.[o.uid]))).length;
+  const foods = foodsOf(st, pid).length, now = `${st.turn.number}:${when}`;
+  if (mem.meal?.at !== now) mem.meal = { at: now, had: foods };
   const mine = battlefield(st, pid).filter((o) => isCreature(st, o)).sort((x, y) => pt(st, y)[0] - pt(st, x)[0]);
   const lands = battlefield(st, pid).filter((o) => isLand(st, o)).length;
   const late = when === 'main2' || when === 'end';
@@ -979,8 +1003,9 @@ function tokenPlay(st, pid, me, opp, hand, when) {
       if (/exile the top card/i.test(text)) { if (when === 'main1') return go(); continue; }
       if (!late) continue;
       if (/draw/i.test(text)) return go(discard ? { discard } : {});
-      const life = /gain (\d+) life/i.exec(text);
-      if (life && me.life <= (st.mode?.life || 20) - Number(life[1])) return go();
+      const life = lifeOf(ab);
+      if (life && me.life <= (st.mode?.life || 20) - life) return go();
+      if (life && foods > KEEP_FOOD && mem.meal.had - foods < FOOD_AT_ONCE && foodsOf(st, pid).some((x) => x.o.uid === uid && x.ab === ab)) return go();
     }
   }
   return null;
