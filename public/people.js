@@ -149,7 +149,7 @@ function findGame() {
         el.querySelector('#findDeck').innerHTML = groups.map(([g, l]) => `<optgroup label="${g}">${l.map((d) => `<option value="${esc(d.id)}"${d.id === last.deck ? ' selected' : ''}>${esc(d.name)}</option>`).join('')}</optgroup>`).join('');
         el.querySelector('[data-go]').disabled = !list.length;
         el.querySelector('#findNote').textContent = !list.length ? `No deck here is ready for ${modes[mode].name} with strangers: it must be legal, fully automated and without custom cards.`
-          : modes[mode].maxPlayers === 2 ? 'You play whoever else is waiting. Decks with custom cards, or cards played by hand, are for tables with friends.' : `Starts with four players, or with ${modes[mode].minPlayers} once you’ve waited a while. Decks with custom cards, or cards played by hand, are for tables with friends.`;
+          : modes[mode].maxPlayers === 2 ? 'You play whoever else is waiting. There is a turn clock: 2 minutes for your turn, and 2 in reserve. Decks with custom cards, or cards played by hand, are for tables with friends.' : `Starts with four players, or with ${modes[mode].minPlayers} once you’ve waited a while. There is a turn clock: ${mode === 'commander' ? 3 : 2} minutes for your turn, and as much again in reserve. Decks with custom cards, or cards played by hand, are for tables with friends.`;
       };
       el.addEventListener('click', (e) => { const b = e.target.closest('[data-mode]'); if (b) { mode = b.dataset.mode; draw(); } });
       el.querySelector('[data-go]').onclick = () => {

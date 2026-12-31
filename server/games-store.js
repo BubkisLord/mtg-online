@@ -48,6 +48,7 @@ export function loadGame(code, { db = null } = {}) {
     if ((raw.gen || 1) < GAMES_GEN) { console.log(`Removed saved game ${code}: it was started before the last clear-out.`); deleteGame(code); return null; }
     if (Date.now() - Date.parse(raw.savedAt) > STALE_MS) { deleteGame(code); return null; }
     const game = Game.fromJSON(raw.game, { db });
+    game.clock = null; // nobody's time ran while the server was off (clock.js)
     if (game.code !== code) throw new Error('code does not match the file name');
     if (!inProgress(game)) { deleteGame(code); return null; } // a finished game is never resumed: its save goes
     // It must be able to show itself to everyone, or every message to it would fail.

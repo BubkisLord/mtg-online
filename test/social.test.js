@@ -234,6 +234,25 @@ test('Find a game: two strangers with ready decks are seated and dealt in; decks
   for (const c of [cy, dee]) c.ws.close();
 });
 
+test('Find a game has a turn clock: someone who does nothing is played on for, then loses on time', async () => {
+  const was = S;
+  S = await serve({}, { FIND_CLOCK: '1' });
+  try {
+    for (const who of ['eve', 'fay']) cookies[who] = await signUp(S.base, who);
+    const eve = await connect('eve'), fay = await connect('fay');
+    for (const c of [eve, fay]) c.send({ type: 'queue', mode: '1v1', deck: c === eve ? 'red' : 'blue' });
+    const st = await eve.state((s) => s.phase === 'mulligan' && s.clock?.waiting.length);
+    assert.ok(st.clock.on); assert.equal(st.options.turnClock, 1);
+    await eve.next((m) => m.type === 'state' && m.events.some((e) => e.type === 'timeout'));
+    let end = null;
+    for (let i = 0; i < 5 && !end; i++) end = await eve.state((s) => s.phase === 'ended').catch(() => null);
+    assert.ok(end, 'the game ends by itself');
+    const loser = end.players.find((p) => p.id !== end.winner);
+    assert.equal(loser.lossReason, 'time');
+    for (const c of [eve, fay]) c.ws.close();
+  } finally { S = was; }
+});
+
 test('a ban signs them out and keeps them out until it is lifted', async () => {
   const cy = await connect('cy');
   assert.equal((await api('bo', 'POST', 'mod/ban', { player: 'cy' })).status, 403);

@@ -9,6 +9,7 @@ import zlib from 'node:zlib';
 import { Game } from './game/engine.js';
 import { CardDB } from './scryfall/cards.js';
 import { DUNGEONS } from './game/dungeons.js';
+import { syncClock } from './game/clock.js';
 import { tapRandom } from './game/util.js';
 import { DATA_DIR } from './config.js';
 
@@ -21,7 +22,7 @@ const two = (n) => String(n).padStart(2, '0');
 const running = (game) => game.phase === 'mulligan' || game.phase === 'playing';
 
 // Run one step of a game (fn does it) and remember it. A step that throws is kept too: a refusal is often the bug.
-//   step: { pid, action } or { tick: now }
+//   step: { pid, action, auto? } (auto: the table played for someone out of time), { tick: now } or { clock: now } (clock.js syncClock)
 export function trace(entry, step, fn) {
   const { game } = entry;
   if (!running(game)) return fn();
@@ -111,7 +112,7 @@ export function replaySteps(report, { until = Infinity, onStart = null, onStep =
       const left = [...(s.random || [])];
       const off = tapRandom((draw) => (left.length ? left.shift() : draw()));
       let error = null;
-      try { if ('tick' in s) game.tick(s.tick); else if (s.log) game.log(s.log); else game.act(s.pid, JSON.parse(JSON.stringify(s.action))); } catch (e) { error = e; } finally { off(); }
+      try { if ('tick' in s) game.tick(s.tick); else if ('clock' in s) syncClock(game, s.clock); else if (s.log) game.log(s.log); else game.act(s.pid, JSON.parse(JSON.stringify(s.action)), { auto: !!s.auto }); } catch (e) { error = e; } finally { off(); }
       const r = { step: s, error };
       results.push(r);
       onStep?.(r, i, game);

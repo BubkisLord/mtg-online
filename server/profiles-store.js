@@ -97,7 +97,7 @@ export function recordGame(game) {
 }
 
 // The lobby starts from the host's last choices (index.js 'create' and 'option').
-const LOBBY_KEYS = ['mode', 'bestOf', 'responseWindow', 'triggerWindows', 'sandbox', 'seats', 'visibility'];
+const LOBBY_KEYS = ['mode', 'bestOf', 'responseWindow', 'turnClock', 'triggerWindows', 'sandbox', 'seats', 'visibility'];
 export function readLobby(id) {
   const s = readProfile(id)?.lobby;
   return s && typeof s === 'object' ? Object.fromEntries(LOBBY_KEYS.filter((k) => s[k] != null).map((k) => [k, s[k]])) : {};

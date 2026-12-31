@@ -267,6 +267,7 @@ function makeOverlays(ctx) {
     mull.others = sig;
     mull.el.querySelector('.tb-mull-players').replaceChildren(...st.players.map((p) => h('div.tb-mull-p', { style: { '--seat': playerColour(st, p.id) }, class: p.kept ? 'kept' : '' },
       h('span.tb-mono-s', { text: initials(p.name) }), h('span', { text: p.id === ctx.me ? 'You' : p.name }),
+      h('span.tb-clock', { 'data-clock': p.id }),
       h('em', { text: p.kept ? (p.toBottom ? 'choosing bottom…' : `kept ${7 - (free ? Math.max(0, (p.mulligans || 0) - 1) : (p.mulligans || 0))}`) : p.mulligans ? `mulligan ${p.mulligans}…` : 'deciding…' }))));
   }
 
@@ -322,7 +323,7 @@ function makeOverlays(ctx) {
           h('span.tb-res-mono', { text: initials(p.name) }),
           h('div.tb-res-who', {}, h('b', { text: p.id === ctx.me ? `${p.name} (you)` : p.name }), h('span', { text: p.deckName || '' })),
           lifeHist?.[p.id] ? sparkline(lifeHist[p.id]) : h('span'),
-          h('div.tb-res-life', {}, h('b', { text: p.life }), h('span', { text: p.id === st.winner ? 'winner' : p.lossReason === 'left' ? 'left' : p.poison >= 10 ? 'poisoned' : p.conceded && p.life > 0 ? 'conceded' : 'life' })),
+          h('div.tb-res-life', {}, h('b', { text: p.life }), h('span', { text: p.id === st.winner ? 'winner' : p.lossReason === 'left' ? 'left' : p.lossReason === 'time' ? 'out of time' : p.poison >= 10 ? 'poisoned' : p.conceded && p.life > 0 ? 'conceded' : 'life' })),
         ))),
         h('div.tb-res-foot', {},
           h('button.tb-btn', { type: 'button', text: 'Back to lobby', on: { click: () => ctx.onLeave() } }),

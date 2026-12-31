@@ -16,6 +16,7 @@ import { byHandProblem } from './by-hand.js';
 import { cascadeChose } from './cascade.js';
 import { UNDO, beforeAction, noteAction, settleUndo, isByHand } from './undo.js';
 import { actsAs } from './effects-widen10.js';
+import { syncClock, tickClock, overdue, noteClock, CLOCK_MAX } from './clock.js';
 import { matchLive, beginMatch, matchFirst, sideboard, chooseFirst, endMatch } from './match.js';
 
 // Plays after which the turn goes on by itself when there is nothing left to do (turns.js carryOn).
@@ -39,6 +40,7 @@ export const MODES = {
 const DEFAULT_OPTIONS = {
   mode: '1v1',
   responseWindow: 4,       // seconds, 2-8
+  turnClock: 0,            // seconds a player has for their own turn (clock.js); 0: no clock
   triggerWindows: 'always', // 'always' (uniform, leaks nothing) or 'canRespond' (faster, leaks a little)
   sandbox: true,           // false: only decks the engine runs in full (index.js deckCheck), and nothing by hand (by-hand.js)
   visibility: 'private',   // 'public': on everyone's list of open tables. 'private': by code, invitation, or the host's friends (tables.js)
@@ -56,8 +58,8 @@ const MANA = () => ({ W: 0, U: 0, B: 0, R: 0, G: 0, C: 0 });
 const freshPlayerState = (life) => ({
   life, poison: 0, commanderDamage: {}, counters: {}, manaPool: MANA(), landsPlayed: 0, extraLandsThisTurn: 0, commanderCasts: 0, commanderTax: null,
   mulligans: 0, kept: false, toBottom: 0, lost: false, emblems: [] /* { from, text, static } */, conceded: false, drewFromEmpty: false, peek: null,
-  lossReason: null /* why they are out: 'concede' | 'left' */, lossHint: null /* the loss last announced (view.js lossReasons) */,
-  alwaysYes: [] /* the "you may" questions answered yes from now on (stack.js answerAlways) */, skipTurns: 0, skipUntapSteps: 0, passUntil: null,
+  lossReason: null /* why they are out: 'concede' | 'left' | 'time' */, lossHint: null /* the loss last announced (view.js lossReasons) */,
+  alwaysYes: [] /* the "you may" questions answered yes from now on (stack.js answerAlways) */, skipTurns: 0, skipUntapSteps: 0, passUntil: null, clock: null,
 });
 
 // Everywhere but on the battlefield or the stack a two-faced card is only its front face (rule 712.8): "Artifact // Land"
@@ -102,6 +104,7 @@ export class Game {
     this.turn = null;
     this.combat = null;
     this.priority = null; // the response window on the top of the stack (stack.js)
+    this.clock = null; // the turn clock: who is waited for (clock.js)
     this.firstPlayer = null;
     this.choosing = null; // the coin flip's winner, until they choose to play or draw
     this.flipWinner = null; // …and who that was (match.js: they choose again after a drawn first game)
@@ -220,6 +223,12 @@ export class Game {
         const n = Math.round(Number(value));
         if (!(n >= 2 && n <= 8)) throw new GameError('The response window is 2 to 8 seconds');
         this.options.responseWindow = n;
+        break;
+      }
+      case 'turnClock': {
+        const n = Math.round(Number(value));
+        if (!(n === 0 || (n >= 60 && n <= CLOCK_MAX))) throw new GameError('The turn clock is off, or one to five minutes');
+        this.options.turnClock = n;
         break;
       }
       case 'seats': {
@@ -350,11 +359,13 @@ export class Game {
   // ---------- actions ----------
   // One action, all or nothing: if it throws (a refusal or a bug), the game is put back exactly as
   // it was, so a bad message can never leave a half-done move behind.
-  act(pid, action) {
+  // `auto`: the table plays for someone whose time is up (clock-play.js).
+  act(pid, action, { auto = false } = {}) {
     if (!this.playerById(pid)) throw new GameError('Not in this game');
     if (!action || typeof action !== 'object' || Array.isArray(action)) throw new GameError('Bad action');
     const type = action.type;
     if (typeof type !== 'string' || type.length > 32) throw new GameError('Bad action');
+    const sender = pid;
     pid = actsAs(this, pid, type, Object.hasOwn(SOCIAL, type)); // a turn someone else controls (effects-widen10.js)
     const p = this.playerById(pid);
     const snap = this.snapshot();
@@ -375,19 +386,25 @@ export class Game {
       throw e;
     } finally { this.actor = null; }
     noteAction(this, p, action, snap, before); // what `undo` would take back
+    if (!Object.hasOwn(SOCIAL, type) && type !== 'stops') noteClock(this, sender, auto);
+    syncClock(this);
   }
 
-  // The server's clock: a response window that has run out resolves the top of the stack. Returns
+  // The server's clock: a response window that has run out resolves the top of the stack, and a player whose time is up
+  // hears of it or loses (clock.js; the server then plays on for them, clock-play.js). Returns
   // whether anything changed (the server then saves and broadcasts).
   tick(now = Date.now()) {
-    if (this.phase !== 'playing' || !this.priority) return false;
+    const late = !!overdue(this, now);
+    if (!late && (this.phase !== 'playing' || !this.priority)) return false;
     const snap = this.snapshot();
     try {
+      if (late) { tickClock(this, now); syncStack(this); this.announceLosses(); this.carryOn(); settleUndo(this, true); syncClock(this, now); }
       const changed = tickStack(this, now);
       this.announceLosses();
       if (changed) this.carryOn();
       if (changed) settleUndo(this, this.players.some((p) => !p.bot && !p.lost && p.id !== this.undo?.pid)); // a window ran out on someone
-      return changed;
+      if (changed) syncClock(this, now);
+      return changed || late;
     } catch (e) { this.restore(snap); throw e; }
   }
 

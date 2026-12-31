@@ -241,6 +241,11 @@
 .tb-ladhead { display: flex; flex-direction: column; align-items: flex-start; gap: calc(var(--u) * 3); padding: 0 calc(var(--u) * 10) calc(var(--u) * 9); margin-bottom: calc(var(--u) * 1); border-bottom: 1px solid var(--tb-line); }
 .tb-turnno { font: 700 max(11px, calc(var(--ut) * 14)) / 1.1 var(--tb-disp); letter-spacing: .16em; text-transform: uppercase; color: var(--tb-brass-hi); }
 .tb-whose { font: 600 max(11px, calc(var(--ut) * 13.5)) / 1.2 var(--tb-serif); color: color-mix(in srgb, var(--seat) 70%, #fff 30%); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.tb-clock { font: 500 max(11px, calc(var(--ut) * 13)) / 1.2 var(--tb-sans); color: var(--tb-muted); white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.tb-clock b { color: var(--tb-ink); font-variant-numeric: tabular-nums; }
+.tb-clock.still { opacity: .55; }
+.tb-clock.low b { color: #ff8a70; }
+.tb-clock[hidden] { display: none; }
 .tb-ladgroup { position: relative; display: flex; flex-direction: column; padding-left: calc(var(--u) * 2); }
 .tb-ladgroup::before { content: ''; position: absolute; left: calc(var(--u) * 12); top: calc(var(--u) * 4); bottom: calc(var(--u) * 4); width: 1px; background: var(--tb-line); }
 .tb-ladname { font: 600 max(9.5px, calc(var(--ut) * 9.5)) / 1 var(--tb-sans); letter-spacing: .18em; text-transform: uppercase; color: var(--tb-dim); padding: calc(var(--u) * 2) 0 calc(var(--u) * 3) calc(var(--u) * 26); }

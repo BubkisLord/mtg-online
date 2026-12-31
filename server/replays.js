@@ -135,6 +135,7 @@ function watched(s, seat) {
   return {
     ...s, you: null, spectator: true, seat, mana: null, stops: null, undo: null, peek: null, suggestLoss: null, alwaysYes: [], chat: [],
     priority: s.priority && { ...s.priority, mine: false, paused: true },
+    clock: null,
     choice: s.choice && { id: s.choice.id, pid: s.choice.pid, kind: s.choice.kind, prompt: s.choice.prompt, mine: false },
     players: s.players.map((p) => ({ ...p, connected: true, away: false })),
   };

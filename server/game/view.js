@@ -1,6 +1,7 @@
 // What one receiver is sent: stateFor(pid) and the event filter. This is the only place game state
 // leaves the server, so it is where hidden information is stripped: other players' hands, every
 // library's order and contents, face-down identities, seat tokens, and other players' peeks.
+import { clockView } from './clock.js';
 import { matchView } from './match.js';
 import { undoView } from './undo.js';
 import { canSee, handOpenTo, isHiddenZone, zoneList, creatureTypesOf, cloneOptions } from './zones.js';
@@ -258,7 +259,7 @@ function readState(game, pid, { spectator = false } = {}) {
     code: game.code, phase: game.phase, options: game.options, seats: game.seatCount?.() ?? null, mode: game.mode, host: game.hostId, practice: !!game.practice, ...(game.matched && { matched: true }), ...(game.playtest && { playtest: true }), lesson: game.lesson || null, tutorial: !!game.tutorial,
     you: me, spectator, match: matchView(game, me), undo: undoView(game, me),
     ...(driverOf(game) && { driver: { pid: game.driver.pid, by: game.driver.by, mine: !!self && game.driver.by === self.id } }), // whose turn someone else controls
-    turn: game.turn, day: game.day || null, combat: combatView(game), priority: priorityView(game, me), firstPlayer: game.firstPlayer, winner: game.winner, results: game.results,
+    turn: game.turn, day: game.day || null, combat: combatView(game), priority: priorityView(game, me), clock: clockView(game), firstPlayer: game.firstPlayer, winner: game.winner, results: game.results,
     players: game.players.map((p) => playerView(game, p)), monarch: game.monarch || null, initiative: game.initiative || null,
     objects,
     zones: { battlefield: [...game.zones.battlefield], stack: [...game.zones.stack], exile: [...game.zones.exile], byPlayer },
