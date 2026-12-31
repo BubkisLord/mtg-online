@@ -97,6 +97,7 @@ const toss = async (pages, choice = 'Play') => {
   throw new Error('no coin flip, and no opening hand');
 };
 // Where something is once it has stopped moving: after a resize the cards slide to their new places, and a press aimed at one on its way lands beside it.
+// The page must have drawn between two looks: on a busy machine it can stand still for a while and then move.
 const settled = async (what) => {
   let was = null, still = 0;
   for (let i = 0; i < 80; i++) {
@@ -104,6 +105,7 @@ const settled = async (what) => {
     still = was && now && ['x', 'y', 'width', 'height'].every((k) => Math.abs(now[k] - was[k]) < 0.5) ? still + 1 : 0;
     if (still >= 3) return now;
     was = now;
+    await what.page().evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))));
     await what.page().waitForTimeout(100);
   }
   throw new Error('it never stopped moving');
@@ -568,22 +570,26 @@ smoke: try {
     // the board, put there by hand: two watchers, two Forests, and a bear to cast
     const me = l.state.you, named = (n) => (u) => l.state.cards[l.state.objects[u]?.card]?.name === n;
     const size = l.state.players.find((p) => p.id === me).counts.library;
-    l.act({ type: 'peek', n: size }); await eve.waitForTimeout(300);
+    // each move waits for its answer, and what is clicked waits for the page: a fixed pause was too short on a busy machine, and the bear was then cast with one Forest in play
+    const until = async (what, ok) => { for (let i = 0; i < 100 && !await ok(); i++) await eve.waitForTimeout(100); if (!await ok()) throw new Error(`never happened: ${what}`); };
+    l.act({ type: 'peek', n: size }); await until('the library is open', () => l.state.peek);
     const lib = l.state.peek.uids, want = [...lib.filter(named('Smoke Healer')).slice(0, 1), ...lib.filter(named('Smoke Reader')).slice(0, 1), ...lib.filter(named('Forest')).slice(0, 2), ...lib.filter(named('Grizzly Bears')).slice(0, 1)];
-    l.act({ type: 'peekDone', hand: want }); await eve.waitForTimeout(300);
     const hand = () => l.state.zones.byPlayer[me].hand;
-    for (const n of ['Smoke Healer', 'Smoke Reader', 'Forest', 'Forest']) { l.act({ type: 'move', uid: hand().find(named(n)), to: 'battlefield', free: true }); await eve.waitForTimeout(150); }
-    for (let i = 0; i < 40 && l.state.zones.stack.length; i++) await eve.waitForTimeout(250);
+    const held = hand().length;
+    l.act({ type: 'peekDone', hand: want }); await until('the cards are in hand', () => !l.state.peek && hand().length === held + want.length);
+    for (const n of ['Smoke Healer', 'Smoke Reader', 'Forest', 'Forest']) { const u = hand().find(named(n)); l.act({ type: 'move', uid: u, to: 'battlefield', free: true }); await until(`${n} is in play`, () => !hand().includes(u)); }
+    await until('the first trigger resolves', () => !l.state.zones.stack.length);
     const bear = hand().find(named('Grizzly Bears'));
+    const lands = l.state.zones.battlefield.filter((u) => named('Forest')(u) && l.state.objects[u].controller === me);
+    if (lands.length !== 2) throw new Error(`${lands.length} Forests in play, not 2`);
+    for (const u of lands) await eve.locator(`.tb-obj[data-uid="${u}"][data-zone=battlefield]`).waitFor();
+    await eve.waitForFunction(() => !document.querySelector('.tb-obj[data-zone=stack]'));
     await eve.locator(`.tb-obj[data-uid="${bear}"]`).dispatchEvent('dblclick');
     await eve.locator('.tb-pickbar', { hasText: 'pay for Grizzly Bears' }).waitFor();
-    const lands = l.state.zones.battlefield.filter((u) => named('Forest')(u) && l.state.objects[u].controller === me);
     // the two Forests are one pile: two clicks in the same place take both
-    await eve.locator(`.tb-obj[data-uid="${lands[1]}"]`).hover({ force: true }); await eve.waitForTimeout(500);
-    const at = await eve.locator(`.tb-obj[data-uid="${lands[1]}"]`).boundingBox();
-    for (let i = 0; i < 2; i++) await eve.mouse.click(at.x + at.width / 2, at.y + at.height / 2, { delay: 40 });
-    await eve.locator('.tb-pickbar button', { hasText: 'Cast (2)' }).waitFor();
-    await eve.locator('.tb-pickbar button', { hasText: 'Cast' }).click();
+    await eve.locator(`.tb-obj[data-uid="${lands[1]}"]`).hover({ force: true });
+    for (const n of [1, 2]) { const at = await settled(eve.locator(`.tb-obj[data-uid="${lands[1]}"]`)); await eve.mouse.click(at.x + at.width / 2, at.y + at.height / 2, { delay: 40 }); await eve.locator('.tb-pickbar button', { hasText: `Cast (${n})` }).waitFor(); }
+    await eve.locator('.tb-pickbar button', { hasText: 'Cast (2)' }).click();
     await eve.locator('.tb-orderlist').waitFor();
     await eve.locator('.tb-orderlist button', { hasText: 'Smoke Reader' }).click();
     if (SHOTS) await eve.screenshot({ path: path.join(SHOTS, 'order.png') });
@@ -619,7 +625,11 @@ smoke: try {
     await until('the question', () => l.state.choice?.always);
     await ask.waitFor();
     await ask.locator('.tb-dlg-card .mtg-card', { hasText: 'Smoke Looter' }).waitFor();
-    await ask.locator('input[type=checkbox]').check();
+    // twice (30 Dec 2026) the click left the box unticked, and why was never found: so it waits for the dialog to be still, and says what the click hit if it happens again
+    const tick = ask.locator('input[type=checkbox]');
+    await settled(tick);
+    await eve.evaluate(() => { window.clicks = []; for (const k of ['pointerdown', 'pointerup', 'click', 'change']) addEventListener(k, (e) => window.clicks.push(`${k} on ${e.target.tagName}.${e.target.className} at ${Math.round(e.clientX)},${Math.round(e.clientY)}${e.defaultPrevented ? ' (cancelled)' : ''}`)); });
+    await tick.check().catch(async (e) => { throw new Error(`${e.message.replaceAll('\n', ' ')} · the box: ${JSON.stringify(await tick.boundingBox())} · ${(await eve.evaluate(() => window.clicks)).join('; ')}`); });
     await ask.locator('button:disabled', { hasText: 'No' }).waitFor();
     if (SHOTS) await eve.screenshot({ path: path.join(SHOTS, 'always.png') });
     await ask.locator('button', { hasText: 'Yes' }).click();
