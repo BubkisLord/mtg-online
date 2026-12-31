@@ -20,6 +20,7 @@ import { allStatics, hasKeyword, readOnce, scriptOf } from './layers.js';
 import { ventureNow, takeInitiativeNow } from './dungeons.js';
 import { untapAttackers } from './effects-precon.js';
 import { askCaverns } from './effects-widen4.js';
+import { startDriven } from './effects-widen10.js';
 
 const STEP_NAMES = { untap: 'untap', upkeep: 'upkeep', draw: 'draw step', main1: 'first main phase', beginCombat: 'beginning of combat', attackers: 'declare attackers', blockers: 'declare blockers', damage: 'combat damage', endCombat: 'end of combat', main2: 'second main phase', end: 'end step', cleanup: 'cleanup' };
 export const stepName = (s) => STEP_NAMES[s] || s;
@@ -236,6 +237,7 @@ function beginTurn(game, pid) {
   game.combat = null;
   const me = game.playerById(pid);
   if (me) delete me.timeOut; // Teferi's Protection
+  startDriven(game, pid); // Emrakul, the Promised End
   if (me) me.turnsTaken = (me.turnsTaken || 0) + 1; // Starting Town
   if (me) delete me.noCastYet; // Innocuous Researcher: "you can't cast spells until your next turn"
   if (me) me.passUntil = null; // "Pass until…" ends when your turn comes round

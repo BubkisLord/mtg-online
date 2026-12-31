@@ -39,4 +39,4 @@ Friends, public tables, Find a game and moderation are built. What's left is you
 
 - **A clock for games with strangers (S):** nothing yet stops somebody from sitting on their own turn. A turn timer with a small reserve, on in Find a game, a house rule elsewhere; running out passes, then concedes.
 - **Leaving Find a game early (S):** a short wait before the next search for someone who keeps leaving.
-- **More of the most-played Commander cards (M):** the top 1,000 all run by themselves, and every card down to rank 1,769 (31 Dec 2026), with those ranked 1,875 to 1,999. Next, the 47 between them, ranked 1,770 to 1,874: Wedding Ring, Charming Prince, Ondu Spiritdancer and Anticausal Vestige first.
+- **More of the most-played Commander cards (M):** every one of the 2,000 most-played now runs by itself (31 Dec 2026). Next, the cards ranked after those.

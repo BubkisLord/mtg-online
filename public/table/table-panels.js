@@ -272,6 +272,7 @@ export function installPanels(tp, { ctx, el, ensureNode, root }) {
     else if (st.phase === 'mulligan') { main = 'Mulligans'; sub = 'Choose your hand'; mode = 'off'; }
     else if (st.phase === 'ended') { main = 'Game over'; sub = 'Results'; mode = 'results'; }
     else if (st.phase !== 'playing') { main = 'Waiting'; mode = 'off'; }
+    else if (st.driver && !st.driver.mine && st.driver.pid === ctx.me) { main = 'Controlled'; sub = `${st.players.find((p) => p.id === st.driver.by)?.name || 'someone'} plays this turn`; mode = 'off'; } // Emrakul, the Promised End
     else if (st.priority?.mine) { main = 'Pass'; sub = st.priority.step === 'damage' ? 'damage dealt · move on' : st.priority.step ? 'move on' : 'let it resolve'; mode = 'pass'; }
     else if (st.priority?.step) { const w = st.priority.players.filter((id) => !st.priority.passed.includes(id)).map((id) => st.players.find((p) => p.id === id)?.name).filter(Boolean); main = 'Waiting'; sub = `on ${w.join(', ')}`; mode = 'off'; }
     else if (st.zones.stack.length) { main = 'Stack'; sub = 'resolving…'; mode = 'off'; }

@@ -3,6 +3,7 @@
 // same uid, counters and attachments (nothing leaves or enters the battlefield, so no triggers), and what
 // is attached to it phases out with it ("indirectly"). Kaito Shizuki; Teferi, Master of Time.
 import { zoneList } from './zones.js';
+import { blocksOf, stopBlocking } from './util.js';
 
 export function phaseOut(game, o) {
   if (!o || o.zone !== 'battlefield') return [];
@@ -18,7 +19,7 @@ export function phaseOut(game, o) {
     for (const u of [...bf]) { const y = game.objects.get(u); if (y?.attachedTo === x.uid) go(y, pid); }
   };
   go(o, o.controller);
-  if (game.combat) for (const x of game.objects.values()) if (out.some((p) => x.blocking === p.uid)) x.blocking = null;
+  if (game.combat) for (const x of game.objects.values()) for (const p of out) if (blocksOf(x).includes(p.uid)) stopBlocking(x, p.uid);
   return out;
 }
 

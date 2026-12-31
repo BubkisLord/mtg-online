@@ -4,7 +4,7 @@ import { moveObject, zoneList, shuffleLibrary, drawCards, newObject, setControll
 import { putAbility, record } from './triggers.js';
 import { scriptByName } from '../cards/registry.js';
 import { matches, countOf, withAmounts, manaValueOf } from './targets-filter.js';
-import { rand, shuffle } from './util.js';
+import { rand, shuffle, blocksOf } from './util.js';
 import { characteristics, isCreature } from './layers.js';
 import { putCounters, playerCountersAfter } from './counters.js';
 import { copyFor, retarget } from './demonstrate.js';
@@ -207,7 +207,7 @@ export const DECK_EFFECTS = {
     return `${game.playerName(pid)} exiled ${name}`;
   },
   rampage(game, ctx, n) {
-    const o = game.objects.get(ctx.source), more = Math.max(0, game.zones.battlefield.filter((u) => game.objects.get(u).blocking === o?.uid).length - 1);
+    const o = game.objects.get(ctx.source), more = Math.max(0, game.zones.battlefield.filter((u) => blocksOf(game.objects.get(u)).includes(o?.uid)).length - 1);
     return o && more ? EFFECTS.pump(game, ctx, [n * more, n * more], { to: 'self' }) : null;
   },
   // Fabricate N: "put N +1/+1 counters on it or create N 1/1 colorless Servo artifact creature tokens"

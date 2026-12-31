@@ -164,6 +164,7 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
       (game.delayed ||= []).push({ step: 'end', afterTurn: -1, controller: obj.controller, card: obj.card, do: [{ sacrificeUid: obj.uid }], text: `Sacrifice ${game.cardName(obj)} (blitz)` });
     }
     if (to === 'battlefield' && from === 'stack' && old.warped) (game.delayed ||= []).push({ step: 'end', afterTurn: -1, controller: obj.controller, card: obj.card, do: [{ warpOut: obj.uid }], text: `Exile ${game.cardName(obj)} (warp); its owner may cast it on a later turn` });
+    if (to === 'battlefield' && from === 'stack' && old.impending && !old.token) { obj.impending = true; putCounters(game, obj, 'time', old.impending, obj.controller); } // impending: no creature until the last comes off (layers.js)
     if (from === 'hand' && to === 'graveyard') obj.discardedTurn = game.turn?.number; // mayhem
     if (to === 'battlefield' && from === 'stack' && old.x) obj.x = old.x;
     if (to === 'battlefield' && from === 'stack' && old.sacAtCleanup) obj.sacAtCleanup = true; // Necromancy

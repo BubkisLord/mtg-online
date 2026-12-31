@@ -10,6 +10,7 @@
 import { scriptByName } from '../cards/registry.js';
 import { matches, withAmounts, countOf } from './targets-filter.js';
 import { checkIf } from './triggers.js';
+import { isImpending } from './effects-widen10.js';
 import { counterPT } from '../../public/counters.js';
 
 // rules words the engine spells in camel case ("can't block" until end of turn, set by hand or by a card)
@@ -350,7 +351,7 @@ function compute(game, o) {
   // Theros gods: "As long as your devotion to red is less than five, ~ isn't a creature."
   const dev = onField ? (scriptOf(game, o)?.static || []).find((s) => s.devotionCreature)?.devotionCreature : null;
   const notCreature = !!dev && devotionTo(game, o.controller, dev.colors) < dev.n;
-  if (notCreature) { c.creature = false; c.type = c.type.replace(/\s*\bCreature\b/, '').replace(/\s+/g, ' ').trim(); }
+  if (notCreature || isImpending(o)) { c.creature = false; c.type = c.type.replace(/\s*\bCreature\b/, '').replace(/\s+/g, ' ').trim(); }
   // keyword counters (rule 122.1b): a flying counter gives flying, and so on
   if (onField) for (const k of KEYWORD_WORDS) if (o.counters?.[k] > 0) keywords.add(k);
   if (onField && o.counters?.shadow > 0) keywords.add('shadow'); // Minas Morgul
