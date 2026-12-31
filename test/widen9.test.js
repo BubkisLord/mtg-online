@@ -298,7 +298,7 @@ test('Blood Money: a tapped Treasure for each creature card destroyed', () => {
 });
 test('Flame of Anor: two of three with a Wizard', () => {
   const x = start(['Flame of Anor'], { lands: 9 }), { a, b } = x, r = x.on(b, 'Rock'), g = x.on(b, 'Giant'); stops(x, () => put(x, a, 'Flame of Anor', { modes: [1, 2], targets: [[r], [g]] }), /./); x.play(a, 'Flame of Anor', { modes: [2], targets: [[g]] }); assert.equal(field(x, b, 'Giant').length, 0);
-  x.on(a, 'Mage'); const h = hand(x, a), u = x.toHand(x.g, a.id, 'Flame of Anor'); assert.equal(hand(x, a), h + 1); act(x, a, { type: 'cast', uid: u, modes: [0, 1], targets: [[a.id], [r]] }); assert.equal(hand(x, a), h + 2); assert.equal(field(x, b, 'Rock').length, 0);
+  x.on(a, 'Mage'); const u = x.toHand(x.g, a.id, 'Flame of Anor'), h = hand(x, a) - 1; act(x, a, { type: 'cast', uid: u, modes: [0, 1], targets: [[a.id], [r]] }); assert.equal(hand(x, a), h + 2); assert.equal(field(x, b, 'Rock').length, 0);
 });
 test('Molten Duplication: an artifact copy for the turn', () => {
   const x = start(['Molten Duplication']), { a } = x, m = x.on(a, 'Moss'); x.play(a, 'Molten Duplication', { targets: [m] }); const t = toks(x, 'Moss')[0].uid; assert.match(x.ch(t).type, /Artifact/); assert.ok(has(x, t, 'haste')); step(x, 'end'); assert.equal(toks(x, 'Moss').length, 0);

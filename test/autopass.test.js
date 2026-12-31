@@ -43,6 +43,7 @@ const steps = (g, from) => g.events.filter((e) => e.seq > from && e.type === 'st
 test('Next step from main 1 with nothing able to attack passes combat and stops in main 2', () => {
   const { g, a, b } = playing();
   noInstants(g, b.id);
+  fetch(g, a.id, 'Mountain'); // something to play: a main 2 without is skipped
   const seq = g.eventSeq;
   g.act(a.id, { type: 'nextStep' });
   assert.equal(g.turn.step, 'main2');
@@ -53,6 +54,7 @@ test('Next step from main 1 with nothing able to attack passes combat and stops 
 test('"To combat" with nothing able to attack carries on to main 2', () => {
   const { g, a, b } = playing();
   noInstants(g, b.id);
+  fetch(g, a.id, 'Mountain'); // something to play: a main 2 without is skipped
   g.act(a.id, { type: 'nextStep', to: 'attackers' });
   assert.equal(g.turn.step, 'main2');
 });
