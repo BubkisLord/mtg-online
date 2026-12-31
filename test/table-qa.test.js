@@ -338,10 +338,14 @@ test('stateFor in a 4-player Commander game with 60+ permanents takes well under
   assert.ok(g.zones.battlefield.length >= 80);
   for (let i = 0; i < 20; i++) g.stateFor(g.players[0].id); // warm up
   // this program's own working time, not the clock's: other test files running at once made the clock read 5-8 ms on GitHub
-  const t = process.cpuUsage();
-  const N = 50;
-  for (let i = 0; i < N; i++) for (const p of g.players) g.stateFor(p.id);
-  const c = process.cpuUsage(t), each = (c.user + c.system) / 1000 / (N * 4);
+  // and the best of five batches: a busy moment there still read 5.0-5.3 ms (1 ms on a PC), while slower code slows them all
+  let each = Infinity;
+  for (let batch = 0; batch < 5; batch++) {
+    const t = process.cpuUsage(), N = 10;
+    for (let i = 0; i < N; i++) for (const p of g.players) g.stateFor(p.id);
+    const c = process.cpuUsage(t);
+    each = Math.min(each, (c.user + c.system) / 1000 / (N * 4));
+  }
   assert.ok(each < 5, `stateFor took ${each.toFixed(2)} ms`);
   // card data only for what the receiver may see
   const s = g.stateFor(g.players[0].id);
