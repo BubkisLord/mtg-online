@@ -75,7 +75,7 @@ function forgetGame(game) {
   if (!game.before) return;
   forgetPlayers(game);
   const had = game.before.game;
-  for (const k of Object.keys(game)) if (!had.includes(k) && !KEPT.includes(k)) delete game[k];
+  for (const k of Object.keys(game.changeable())) if (!had.includes(k) && !KEPT.includes(k)) delete game[k];
 }
 
 // Everywhere but on the battlefield or the stack a two-faced card is only its front face (rule 712.8): "Artifact // Land"
@@ -326,7 +326,7 @@ export class Game {
       p.art = decks[p.id]?.cosmetics?.art || null;
       p.lessons = (decks[p.id]?.sideboard || []).flatMap((e) => (/\bLesson\b/.test(this.card(e.card)?.type || '') ? Array(e.qty || 1).fill(e.card) : [])); // what "learn" can take
     }
-    this.before = { game: Object.keys(this), players: Object.fromEntries(this.players.map((p) => [p.id, Object.keys(p)])) };
+    this.before = { game: Object.keys(this.changeable()), players: Object.fromEntries(this.players.map((p) => [p.id, Object.keys(p)])) };
     this.phase = 'mulligan';
     this.startedAt = new Date().toISOString();
     if (matchLive(this)) this.log(`Best of ${this.match.bestOf}: game ${this.match.games.length + 1}.`);
