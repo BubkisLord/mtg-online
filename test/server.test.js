@@ -75,7 +75,7 @@ test('each tab is its own player: the Authorization header wins over the cookie'
   w.close();
 });
 
-test('a deck imports from text, unknown names are reported, and only the host may delete', async () => {
+test('a deck imports from text, unknown names are reported, and its owner may delete it', async () => {
   const bo = BO;
   const post = (body, cookie) => fetch(`${BASE}/api/decks/import`, { method: 'POST', headers: { cookie, 'content-type': 'application/json' }, body: JSON.stringify(body) });
   const bad = await post({ text: '4 Lightning Bolt\n56 Mountain\n2 Made Up Card' }, bo);
@@ -88,7 +88,9 @@ test('a deck imports from text, unknown names are reported, and only the host ma
   assert.match(d.text, /4 Lightning Bolt/);
   const list = await (await get('/api/decks', bo)).json();
   assert.ok(list.some((x) => x.id === d.id && x.cards === 60));
-  assert.equal((await fetch(`${BASE}/api/decks/${d.id}`, { method: 'DELETE', headers: { cookie: bo } })).status, 403);
+  const del = (id) => fetch(`${BASE}/api/decks/${id}`, { method: 'DELETE', headers: { cookie: bo } });
+  assert.equal((await del(d.id)).status, 200);
+  assert.equal((await get(`/api/decks/${d.id}`, bo)).status, 404);
 });
 
 test('card search and lookups work over the API', async () => {

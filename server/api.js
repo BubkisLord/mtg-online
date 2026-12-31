@@ -197,8 +197,8 @@ function deckForClient(d, who) {
     if (req.method === 'GET') return json(res, 200, deckForClient(deck, who));
     if (req.method === 'PUT' && sub === 'cosmetics') return json(res, 200, deckForClient(saveCosmetics(id, await readBody(req), { owner: me }), who));
     if (req.method === 'PUT') return json(res, 200, deckForClient(saveDeck(await readBody(req), { id, owner: me }), who));
-    if (req.method === 'DELETE') { // deleting decks is host-only
-      if (!who.host) throw new HttpError(403, 'Only the host can delete decks');
+    if (req.method === 'DELETE') { // your own decks; the host may delete any
+      if (!who.host && !(me && deck.owner === me)) throw new HttpError(403, 'Only its owner or the host can delete this deck');
       deleteDeck(id); forgetApproval(id);
       return json(res, 200, { ok: true });
     }

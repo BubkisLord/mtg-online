@@ -82,7 +82,11 @@ test('a deck you do not own can be copied into your decks, and then saved by you
   assert.equal(saved.status, 200);
   assert.equal((await saved.json()).version, 2);
   assert.equal((await call('/api/decks/baseline-burn/clone', BO, { method: 'POST', body: { name: 'Named copy' } }).then((x) => x.json())).name, 'Named copy');
-  // tidy up: the host may delete
+  // a library deck or someone else's isn't a player's to delete; the host may delete anyone's
+  const anns = await (await call('/api/decks/baseline-burn/clone', ANN, { method: 'POST', body: { name: 'Ann Burn' } })).json();
+  assert.equal((await call(`/api/decks/${anns.id}`, BO, { method: 'DELETE' })).status, 403);
+  assert.equal((await call(`/api/decks/${anns.id}`, ANN, { method: 'DELETE' })).status, 200, 'still there until its owner deletes it');
+  assert.equal((await call('/api/decks/baseline-burn', BO, { method: 'DELETE' })).status, 403);
   assert.equal((await call(`/api/decks/${copy.id}`, ANN, { method: 'DELETE' })).status, 200);
 });
 

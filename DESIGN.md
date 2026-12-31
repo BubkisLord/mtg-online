@@ -615,7 +615,7 @@ The game runs on one PC with port-forwarding, which puts it on the open internet
 - **Accounts:** anyone who reaches the server can create one (username, display name, password, scrypt-hashed in `data/accounts.json`). The username is the profile id, so profiles and approvals belong to known people rather than random browser keys. Spectators can watch without an account.
 - **Per-tab logins:** a login gives a signed token kept in the tab's `sessionStorage` and sent as an `Authorization` header (and a WebSocket subprotocol), so each tab can be a different player. A cookie only lets a new tab start as whoever last logged in; "Switch player" changes one tab without touching the others.
 - **Hosts:** `config.json` may list `"hosts"` (usernames); with none, the first account made is the host.
-- **Host-only actions:** updating card data, deleting decks and changing server settings need the host's token.
+- **Host-only actions:** updating card data, deleting other people's and library decks, and changing server settings need the host's token. Players may delete their own decks (decided 31 Dec 2026).
 
 **Hardening**
 

@@ -594,7 +594,7 @@ function renderBuilderChrome() {
   const canSave = !!ctx.ME.player;
   $('bSave').disabled = !canSave || (B.mine && B.id && !B.dirty);
   $('bSave').innerHTML = B.mine || !B.id ? `${icon('save')}${B.id ? 'Save' : 'Save deck'}` : `${icon('copy')}Copy to my decks`;
-  $('bDelete').classList.toggle('hidden', !(ctx.ME.host && B.id));
+  $('bDelete').classList.toggle('hidden', !(B.id && (B.mine || ctx.ME.host)));
   $('bLooks').classList.toggle('hidden', !(B.mine && B.id));
   for (const el of $('builder').querySelectorAll('.cmd-only')) el.classList.toggle('hidden', d.format !== 'commander');
 }
