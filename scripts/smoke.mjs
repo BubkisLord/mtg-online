@@ -88,6 +88,25 @@ async function player(name, url = URL) {
 }
 // Friends with each other: they see each other's decks, sets and stats.
 const befriend = async (a, b, [an, bn]) => { for (const [p, body] of [[a, { ask: bn }], [b, { accept: an }]]) await p.evaluate(async (x) => { const r = await fetch('/api/friends', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(x) }); if (!r.ok) throw new Error(await r.text()); }, body); };
+// A choice with many answers, with and without its card beside it: every button is inside the dialog, and the dialog on the screen.
+const choiceFits = async (page) => {
+  const bad = await page.evaluate(async () => {
+    const { makeUI } = await import('/table/ui.js'), out = [];
+    const ui = makeUI({ root: document.querySelector('.tb-ui').parentElement, state: { objects: {} } });
+    const types = ['Assassin', 'Human', 'Vampire', 'Elf', 'Pirate', 'Berserker', 'Dragon', 'Druid', 'Giant', 'Scientist', 'Shapeshifter', 'Sphinx'];
+    for (const card of [null, { name: 'Cover of Darkness', type: 'Enchantment', cost: '{1}{B}', text: 'As it enters, choose a creature type.' }]) {
+      const asked = ui.choose('Cover of Darkness: choose a creature type', [...types, 'Another type…'].map((t, i) => ({ label: t, value: t, primary: !i })).concat({ label: 'Cancel', value: null }), { card });
+      await new Promise((r) => setTimeout(r, 400));
+      const all = document.querySelectorAll('.tb-dialog'), box = all[all.length - 1], b = box.getBoundingClientRect();
+      if (b.left < 0 || b.top < 0 || b.right > innerWidth || b.bottom > innerHeight) out.push('the dialog is off the screen');
+      for (const x of box.querySelectorAll('.tb-dlg-row button')) { const r = x.getBoundingClientRect(); if (r.left < b.left || r.right > b.right || x.scrollWidth > x.clientWidth + 1) out.push(x.textContent); }
+      if (box.scrollWidth > box.clientWidth + 1) out.push('it scrolls sideways');
+      box.querySelector('.tb-dlg-row button:last-child').click(); await asked;
+    }
+    return out;
+  });
+  if (bad.length) throw new Error(`a long choice at ${page.viewportSize().width} wide: ${bad.join(', ')}`);
+};
 const button = (page, text) => page.locator('button:visible', { hasText: text }).first();
 const keep = (page) => button(page, /^Keep/).click();
 // The coin flip of a two-player game: whoever of `pages` won it chooses (a bot chooses for itself). -> the page that chose, or null
@@ -554,6 +573,7 @@ smoke: try {
   });
   await step('the same table on a phone', async () => {
     const cat = shown, was = cat.viewportSize();
+    await choiceFits(cat);
     await cat.setViewportSize({ width: 844, height: 390 });
     await railFits(cat);
     await platesClear(cat, 2);
@@ -583,6 +603,7 @@ smoke: try {
       const at = `${width}×${height}`;
       await cat.setViewportSize({ width, height });
       await settled(cat.locator('.tb-handlayer .tb-obj').first());
+      await choiceFits(cat);
       await platesClear(cat, `${at}, 2`);
       await inside('.tb-plate, .tb-iconbtn, .tb-actbtn, .tb-tool, .tb-mypiles, .tb-turnchip');
       // a finger's width of every card in hand is there to tap, clear of the plate and the buttons

@@ -126,10 +126,10 @@ export function makeUI(ctx) {
       if (sub) box.append(h('p.tb-dlg-sub', { text: sub }));
       const row = h('div.tb-dlg-row');
       const long = options.some((o) => String(o.label).length > 28);
-      if (long) row.classList.add('tb-dlg-col');
+      if (long) row.classList.add('tb-dlg-col'); else if (options.length > 6) row.classList.add('tb-dlg-many');
       let k = 0;
       for (const o of options) {
-        const b = h(`button.tb-btn${o.primary ? '.primary' : ''}${o.danger ? '.danger' : ''}`, { type: 'button', disabled: !!o.disabled, title: symbolWords(o.sub), text: o.sub ? `${o.label} (${o.sub})` : o.label, on: { click: () => done(o.value) } });
+        const b = h(`button.tb-btn${o.primary ? '.primary' : ''}${o.danger ? '.danger' : ''}${o.value == null ? '.tb-dlg-no' : ''}`, { type: 'button', disabled: !!o.disabled, title: symbolWords(o.sub), text: o.sub ? `${o.label} (${o.sub})` : o.label, on: { click: () => done(o.value) } });
         // a key for each real answer; Cancel keeps Esc
         row.append(o.value == null || o.value === false || o.disabled ? b : keyHint(b, k++));
       }

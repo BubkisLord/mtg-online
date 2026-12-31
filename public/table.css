@@ -556,7 +556,7 @@
 .tb-dlg-head { display: flex; align-items: center; justify-content: space-between; gap: calc(var(--u) * 16); margin-bottom: calc(var(--u) * 14); }
 .tb-dlg-title { margin: 0 0 calc(var(--u) * 14); font: 700 max(11px, calc(var(--ut) * 19)) / 1.2 var(--tb-disp); letter-spacing: .04em; color: var(--tb-ink); }
 .tb-dlg-head .tb-dlg-title { margin: 0; }
-.tb-dlg-row { display: flex; gap: calc(var(--u) * 10); justify-content: flex-end; margin-top: calc(var(--u) * 16); }
+.tb-dlg-row { display: flex; flex-wrap: wrap; gap: calc(var(--u) * 10); justify-content: flex-end; margin-top: calc(var(--u) * 16); }
 .tb-dlg-form { display: flex; flex-direction: column; gap: calc(var(--u) * 10); }
 .tb-formfield { display: flex; flex-direction: column; gap: calc(var(--u) * 5); }
 .tb-formfield span { font: 600 max(11px, calc(var(--ut) * 12)) / 1 var(--tb-sans); color: var(--tb-muted); letter-spacing: .03em; }
@@ -767,7 +767,7 @@
 .tb-actrow:has(.tb-allattack:not([hidden])) .tb-act-sub { font-size: max(10.5px, calc(var(--ut) * 10.5)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; padding: 0 calc(var(--u) * 6); }
 
 /* a dialog folded away to look at the board */
-.tb-dialog { position: relative; }
+.tb-dialog { position: relative; max-height: 94vh; overflow: auto; }
 .tb-dlg-min { position: absolute; right: calc(var(--u) * 10); top: calc(var(--u) * 10); display: inline-flex; gap: calc(var(--u) * 5); align-items: center; padding: calc(var(--u) * 4) calc(var(--u) * 9); border-radius: calc(var(--u) * 20); border: 1px solid var(--tb-line-2); background: rgba(0,0,0,.25); color: var(--tb-muted); font: 600 max(11px, calc(var(--ut) * 11)) / 1 var(--tb-sans) !important; white-space: nowrap; cursor: pointer; }
 .tb-dlg-min:hover { color: var(--tb-brass-hi); border-color: var(--tb-brass); }
 .tb-dialog .tb-dlg-title { padding-right: max(132px, calc(var(--u) * 120)); }
@@ -776,7 +776,10 @@
 .tb-restore-k { font: 700 max(10px, calc(var(--ut) * 10)) / 1 var(--tb-sans); letter-spacing: .12em; text-transform: uppercase; color: var(--tb-brass-hi); }
 .tb-restore-t { font: 600 max(11px, calc(var(--ut) * 14)) / 1.2 var(--tb-sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tb-restore-go { font: 700 max(11px, calc(var(--ut) * 12)) / 1 var(--tb-sans); padding: calc(var(--u) * 6) calc(var(--u) * 10); border-radius: calc(var(--u) * 16); background: var(--tb-brass); color: #2a1d0f; white-space: nowrap; }
-.tb-dlg-row.tb-dlg-col { flex-direction: column; align-items: stretch; }
+.tb-dlg-row.tb-dlg-col { flex-direction: column; flex-wrap: nowrap; align-items: stretch; }
+/* many short answers (creature types): lines of buttons from the left, Cancel at the end of the last */
+.tb-dlg-row.tb-dlg-many { justify-content: flex-start; max-width: max(420px, calc(var(--u) * 760)); }
+.tb-dlg-many .tb-dlg-no { margin-left: auto; }
 .tb-dlg-row.tb-dlg-col .tb-btn { text-align: left; white-space: normal; line-height: 1.35; padding-top: calc(var(--u) * 9); padding-bottom: calc(var(--u) * 9); }
 /* the F / P / M scripting badge lives in the card preview, not on the board */
 .tb-root .mtg-card .status, .tb-root .mtg-card .cf-dot { display: none; }
