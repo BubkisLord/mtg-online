@@ -9,6 +9,8 @@
 // text (escaped), never as HTML from the card. Everything inside a card is positioned in container units
 // (1cqw = 1% of the card's width), so one component serves every size in DESIGN.md.
 
+import { isDungeon, roomBox } from './dungeon-map.js';
+
 export const SIZES = {
   hand: [180, 251], hover: [244, 340], battlefield: [120, 168], stack: [100, 140], preview: [488, 680],
 };
@@ -480,6 +482,13 @@ export function renderCard(card, { size = 'hand', face = 0, status = card.status
     if (/^\/art\/p\/.*\.jpg$/.test(f.artUrl || '') && (card.artStyle === 'borderless' || card.artStyle === 'fullart')) {
       el.classList.add('real-image');
       el.insertAdjacentHTML('beforeend', `<img class="cf-real" src="${esc(f.artUrl.replace(/\.jpg$/, '-full.png'))}" alt="${esc(f.name || '')}" loading="${artLoading}" draggable="false" onerror="this.parentNode.classList.remove('real-image');this.remove()">`);
+    }
+    // a dungeon is a map: the printed card, with the room its player is in lit up (dungeonRoom, table/dungeon.js)
+    if (isDungeon(type) && /^[0-9a-f-]{36}$/.test(card.id || '')) {
+      const box = card.dungeonRoom != null && roomBox(f.name, card.dungeonRoom);
+      el.classList.add('real-image');
+      el.insertAdjacentHTML('beforeend', `<img class="cf-real" src="/art/${esc(card.id)}-card.jpg" alt="${esc(f.name || '')}" loading="${artLoading}" draggable="false" onload="this.parentNode.classList.add('map-shown')" onerror="this.parentNode.classList.remove('real-image');this.parentNode.querySelector('.cf-room')?.remove();this.remove()">`
+        + (box ? `<span class="cf-room" style="left: ${box.left}; top: ${box.top}; width: ${box.width}; height: ${box.height}"></span>` : ''));
     }
   }
   fitWhenAttached(el);

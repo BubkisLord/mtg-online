@@ -8,14 +8,18 @@ import { paths, HEADERS } from './index.js';
 const inflight = new Map();
 const ID_RE = /^[0-9a-f-]{36}$/;
 
-// /art/<oracleId>.jpg (front) or /art/<oracleId>-1.jpg (back face) -> file path on disk, fetching it if needed
+// /art/<oracleId>.jpg (front) or /art/<oracleId>-1.jpg (back face),
+// or /art/<oracleId>-card.jpg (a dungeon's whole printed card: its map) -> file path on disk, fetching it if needed
 export async function cachedArt(dataDir, db, name, fetchFn = fetch) {
-  const m = /^([0-9a-f-]{36})(?:-(\d))?\.jpg$/.exec(name);
+  const m = /^([0-9a-f-]{36})(?:-(\d|card))?\.jpg$/.exec(name);
   if (!m || !ID_RE.test(m[1])) return null;
   const card = db.get(m[1]);
   if (!card) return null;
-  const face = m[2] != null ? Number(m[2]) : null;
-  const url = face != null ? card.faces?.[face]?.art : (card.art || card.faces?.[0]?.art);
+  const whole = m[2] === 'card';
+  if (whole && !/^Dungeon\b/.test(card.type || '')) return null;
+  const face = m[2] != null && !whole ? Number(m[2]) : null;
+  let url = face != null ? card.faces?.[face]?.art : (card.art || card.faces?.[0]?.art);
+  if (whole && url) url = url.replace('/art_crop/', '/large/');
   if (!url || !/^https:\/\/cards\.scryfall\.io\//.test(url)) return null;
   const dir = paths(dataDir).artDir;
   const file = path.join(dir, name);
