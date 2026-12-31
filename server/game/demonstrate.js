@@ -47,7 +47,7 @@ export function copyFor(game, spell, who, name) {
   const cp = newObject(game, { card: spell.card, owner: who.id, controller: who.id, zone: 'stack', token: { spellCopy: true, name, text: card?.faces?.[spell.face || 0]?.text ?? card?.text ?? '' } });
   Object.assign(cp, { face: spell.face, targets: spell.targets ? [...spell.targets] : undefined, modes: spell.modes, modeTargets: spell.modeTargets?.map((ts) => ts && [...ts]), x: spell.x, kicked: spell.kicked, ...(spell.spliced && { spliced: spell.spliced }), ...(spell.giftTo && { giftTo: spell.giftTo }) });
   game.zones.stack.push(cp.uid);
-  record(game, { type: 'copySpell', pid: who.id, uid: cp.uid }); // magecraft
+  record(game, { type: 'copySpell', pid: who.id, uid: cp.uid, of: spell.uid }); // magecraft
   return cp;
 }
 

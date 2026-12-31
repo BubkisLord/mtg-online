@@ -23,6 +23,7 @@ import { widen5Count } from './effects-widen5.js';
 import { widen6Count, widen6Word } from './effects-widen6.js';
 import { widen7Count, widen7Word } from './effects-widen7.js';
 import { widen8Count, widen8Word } from './effects-widen8.js';
+import { allColors, widen9Count } from './effects-widen9.js';
 import { playedCount } from './effects-played.js';
 import { landsAreDeserts } from './zones.js';
 import { castsOf } from './mana.js';
@@ -99,7 +100,7 @@ export function everyTypeFor(game, o) {
   return game.zones.battlefield.some((u) => { const x = game.objects.get(u); return x?.controller === pid && !x.faceDown && !!scriptByName(game.card(x.card)?.name, game.card(x.card))?.everyCreatureType; });
 }
 const subtypesOf = (line) => (/\bCreature\b/.test(line) ? (line.split(/\s+[—-]\s+/)[1] || '').split(/\s+/).filter((w) => w && isSubtype(w)) : []);
-const colorsOf = (game, o) => (o.faceDown || o.temp?.colorless ? [] : faceOf(game, o).colors || []);
+const colorsOf = (game, o) => (o.faceDown || o.temp?.colorless ? [] : allColors(game, o) ? ['W', 'U', 'B', 'R', 'G'] : faceOf(game, o).colors || []);
 
 // A land's types with what other permanents make of it (Urborg, Blood Moon). Their own filters read the printed types.
 const BASIC_LAND = /^(Plains|Island|Swamp|Mountain|Forest|Desert)$/; // (and Desert: Dune Chanter)
@@ -303,6 +304,7 @@ export function countOf(game, spec, ctx = {}) {
   if (String(spec).startsWith('widen6:')) return widen6Count(game, spec.slice(7), ctx);
   if (String(spec).startsWith('widen7:')) return widen7Count(game, spec.slice(7), ctx);
   if (String(spec).startsWith('widen8:')) return widen8Count(game, spec.slice(7), ctx);
+  if (String(spec).startsWith('widen9:')) return widen9Count(game, spec.slice(7), ctx);
   if (String(spec).startsWith('widen4:')) return widen4Count(game, spec.slice(7), ctx);
   if (spec === 'votes') return ctx.votes || 0; // a vote's outcome: the votes this player or permanent got
   // "the number of opponents who voted for a choice you didn't vote for" (ctx.event: the finished vote)

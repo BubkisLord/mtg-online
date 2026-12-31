@@ -45,6 +45,7 @@ import { widen5Effects, palmed } from './effects-widen5.js';
 import { widen6Effects, vigorOver } from './effects-widen6.js';
 import { widen7Effects, attackersSafe, hazed } from './effects-widen7.js';
 import { widen8Effects, hostSafe, noteRed } from './effects-widen8.js';
+import { widen9Effects } from './effects-widen9.js';
 import { playedEffects, unpreventable, redirectTo } from './effects-played.js';
 import { putCounters, playerCountersAfter } from './counters.js';
 import { precon2Effects, tokenSwap } from './effects-precon2.js';
@@ -464,6 +465,7 @@ Object.assign(EFFECTS, widen5Effects());
 Object.assign(EFFECTS, widen6Effects());
 Object.assign(EFFECTS, widen7Effects());
 Object.assign(EFFECTS, widen8Effects());
+Object.assign(EFFECTS, widen9Effects());
 Object.assign(EFFECTS, playedEffects()); // cards from decks that have been played (effects-played.js)
 Object.assign(EFFECTS, widenEffects()); // cards that finish library decks (effects-widen.js)
 Object.assign(EFFECTS, stapleEffects()); // the most-played Commander cards (effects-staples.js)

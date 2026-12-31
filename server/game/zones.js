@@ -1,5 +1,6 @@
 // Objects and zones: where every card is, who may see it, and moving it (with a new uid, rule 400.7).
 // Nothing here checks permissions; sandbox.js does that before calling in.
+import { makesMana } from './effects-widen9.js';
 import { noteDrawn, noteDamage, noteGone, noteBack } from './tally.js';
 import { rollXDice } from './effects-lanec.js';
 import { opponentsEnterTapped } from './abilities.js';
@@ -617,7 +618,7 @@ export function searchOptions(game, pid, spec, zone = 'library') {
     const card = game.card(game.objects.get(u).card), line = card?.type || '';
     // a changeling is every creature type, in a library too
     const is = (w) => new RegExp(`\\b${w}\\b`).test(line) || (w === 'Desert' && /\bLand\b/.test(line) && landsAreDeserts(game, pid)) || (!NOT_CREATURE_TYPE.test(w) && (card?.keywords || []).some((k) => /^changeling$/i.test(k)));
-    return words.every(is) && (!spec.anyOf || spec.anyOf.some(is))
+    return words.every(is) && (!spec.anyOf || spec.anyOf.some(is)) && (!spec.makesMana || makesMana(card))
       && (!spec.named || game.card(game.objects.get(u).card)?.name === spec.named) // "a card named Nissa's Chosen"
       && (spec.mvLe == null || manaValueOf(game, game.objects.get(u)) <= spec.mvLe) // "with mana value X or less"
       && (spec.mvGe == null || manaValueOf(game, game.objects.get(u)) >= spec.mvGe)

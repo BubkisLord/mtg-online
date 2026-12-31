@@ -120,7 +120,7 @@ export function slotTargets(game, src, part, ts, controller = src.controller) {
 }
 // Whether a part has enough targets to be cast or put on the stack.
 export function canTarget(game, src, part, controller = src.controller) {
-  if (!part.target2) return legalTargets(game, src, part, controller).length >= targetCount(part)[0];
+  if (!part.target2) { const all = legalTargets(game, src, part, controller), min = targetCount(part)[0]; return (part.onePerController ? new Set(all.map((u) => game.objects.get(u)?.controller)).size : all.length) >= min; }
   const l1 = legalTargets(game, src, slot(part, 0), controller), l2 = legalTargets(game, src, slot(part, 1), controller);
   return part.upTo2 ? l1.length > 0 : l1.some((x) => l2.some((y) => y !== x));
 }
@@ -170,7 +170,7 @@ export function pickTargets(game, src, part, wanted, { name = 'It', controller =
   }
   if (wanted == null) {
     if (legal.length < min) throw new GameError(`${name} needs a ${targetWord(part.target)} to target`);
-    if (auto || (legal.length === min && min > 0) || max === 0) return legal.slice(0, min || (auto ? Math.min(1, max) : 0));
+    if (auto || (legal.length === min && min > 0 && oneEach(game, part, legal)) || max === 0) return legal.slice(0, min || (auto ? Math.min(1, max) : 0));
     throw new GameError(`Choose ${max > 1 ? `up to ${max} targets` : 'a target'} for ${name}`);
   }
   if (!Array.isArray(wanted) || wanted.some((t) => typeof t !== 'string')) throw new GameError('Bad target');
