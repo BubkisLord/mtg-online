@@ -23,6 +23,7 @@ import { widen5Count } from './effects-widen5.js';
 import { widen6Count, widen6Word } from './effects-widen6.js';
 import { widen7Count, widen7Word } from './effects-widen7.js';
 import { widen8Count, widen8Word } from './effects-widen8.js';
+import { widen11Count } from './effects-widen11.js';
 import { playedCount } from './effects-played.js';
 import { landsAreDeserts } from './zones.js';
 import { castsOf } from './mana.js';
@@ -63,7 +64,7 @@ const hasType = (line, word) => new RegExp(`\\b${word}\\b`, 'i').test(line);
 export const manaValueOf = (game, o) => {
   if (o.faceDown || o.token && !o.card) return 0;
   const card = game.card(o.card);
-  const cost = String(card?.faces?.[o.face || 0]?.cost ?? card?.cost ?? '');
+  const cost = o.doors ? o.doors.map((i) => card?.faces?.[i]?.cost || '').join('') : String(card?.faces?.[o.face || 0]?.cost ?? card?.cost ?? ''); // doors: a Room's unlocked halves
   let n = 0;
   for (const m of cost.matchAll(/\{([^}]+)\}/g)) { const s = m[1]; n += /^\d+$/.test(s) ? Number(s) : s === 'X' ? 0 : s.startsWith('2/') ? 2 : 1; }
   return n;
@@ -303,6 +304,7 @@ export function countOf(game, spec, ctx = {}) {
   if (String(spec).startsWith('widen6:')) return widen6Count(game, spec.slice(7), ctx);
   if (String(spec).startsWith('widen7:')) return widen7Count(game, spec.slice(7), ctx);
   if (String(spec).startsWith('widen8:')) return widen8Count(game, spec.slice(7), ctx);
+  if (String(spec).startsWith('widen11:')) return widen11Count(game, spec.slice(8), ctx);
   if (String(spec).startsWith('widen4:')) return widen4Count(game, spec.slice(7), ctx);
   if (spec === 'votes') return ctx.votes || 0; // a vote's outcome: the votes this player or permanent got
   // "the number of opponents who voted for a choice you didn't vote for" (ctx.event: the finished vote)
