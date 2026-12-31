@@ -1,6 +1,6 @@
 // The panels on the right: the stack, choices, the response window and Counter button, stops and the phase ladder, the action button and the log.
 // A part of the game table: mountTable (table.js) installs it and shares its state through `tp`. Split out of table.js on 27 Dec 2026.
-import { h, esc, cardOf, cardName, playerColour, STEPS, STEP_LABEL, plural, whoAttacks } from './util.js';
+import { h, esc, setText, textHTML, cardOf, cardName, playerColour, STEPS, STEP_LABEL, plural, whoAttacks } from './util.js';
 import { fillObjNode } from './cards.js';
 import { pickPayment, pickPitch, noHands, targetLabel } from './actions.js';
 
@@ -31,7 +31,7 @@ export function installPanels(tp, { ctx, el, ensureNode, root }) {
       const aim = (o.targets || []).filter((t) => ctx.state.objects[t] || ctx.state.players.some((p) => p.id === t)).map((t) => targetLabel(ctx.state, t, ctx.me));
       const ab = o.ability;
       const title = ab ? `${ab.name} · ${ab.kind === 'trigger' ? 'trigger' : 'ability'}` : c ? cardName(c, o.face || 0) : 'Face-down spell';
-      const mh = `<div class="tb-sname">${esc(title)}</div>${ab?.text ? `<div class="tb-stext">${esc(ab.text)}</div>` : ''}<div class="tb-sby" style="--seat:${playerColour(ctx.state, o.controller)}">${esc(pl?.name || '')}${o.resolving ? ' · resolving…' : ''}</div>${aim.length ? `<div class="tb-starget">→ ${esc(aim.join(', '))}</div>` : ''}`;
+      const mh = `<div class="tb-sname">${esc(title)}</div>${ab?.text ? `<div class="tb-stext">${textHTML(ab.text)}</div>` : ''}<div class="tb-sby" style="--seat:${playerColour(ctx.state, o.controller)}">${esc(pl?.name || '')}${o.resolving ? ' · resolving…' : ''}</div>${aim.length ? `<div class="tb-starget">→ ${esc(aim.join(', '))}</div>` : ''}`;
       row.classList.toggle('is-ability', !!ab);
       if (meta._h !== mh) { meta.innerHTML = mh; meta._h = mh; }
       row.classList.toggle('top', i === 0);
@@ -59,7 +59,7 @@ export function installPanels(tp, { ctx, el, ensureNode, root }) {
     if (mayAsked && c?.id !== mayAsked) { mayAsked = null; ctx.ui.closeMay(); }
     if (!c) { choiceShown = null; return; }
     const who = ctx.state.players.find((p) => p.id === c.pid)?.name || 'Someone';
-    box.querySelector('.tb-ctext').textContent = c.mine ? c.prompt : `${who} is choosing: ${c.prompt}`;
+    setText(box.querySelector('.tb-ctext'), c.mine ? c.prompt : `${who} is choosing: ${c.prompt}`);
     box.querySelector('.tb-cbtn').hidden = !c.mine;
     box.classList.toggle('mine', !!c.mine);
     if (c.mine && choiceShown !== c.id) { choiceShown = c.id; openChoice(); }
@@ -280,8 +280,8 @@ export function installPanels(tp, { ctx, el, ensureNode, root }) {
     else if (combatAction()) ({ main, sub, mode } = combatAction());
     else if (mine) { main = st.turn?.step === 'cleanup' ? 'End turn' : 'Next step'; sub = `to ${nextStepName()}`; mode = 'next'; }
     else { const a = st.players.find((p) => p.id === st.turn?.active); main = `${a?.name || 'Their'}’s turn`; sub = 'Waiting'; mode = 'off'; if (ctx.small) { main = 'Their turn'; sub = a?.name || ''; } }
-    btn.querySelector('.tb-act-main').textContent = main;
-    btn.querySelector('.tb-act-sub').textContent = sub;
+    setText(btn.querySelector('.tb-act-main'), main);
+    setText(btn.querySelector('.tb-act-sub'), sub);
     // The window ran out by itself: a Pass click already on its way is not meant for what the button says now (primary())
     if (mode !== btn.dataset.mode) {
       if (btn.dataset.mode === 'pass' && performance.now() - tp.pressedAt > 1500) {
@@ -333,10 +333,10 @@ export function installPanels(tp, { ctx, el, ensureNode, root }) {
       list.innerHTML = items.slice(-100).map((e) => {
         const who = st.players.find((p) => p.id === e.by);
         const col = who ? playerColour(st, who.id) : '#8a7d6b';
-        if (e.type === 'chat') return `<div class="tb-logline chat" style="--seat:${col}"><b>${esc(who?.name || '?')}</b> ${esc(e.message ?? e.text)}</div>`;
+        if (e.type === 'chat') return `<div class="tb-logline chat" style="--seat:${col}"><b>${esc(who?.name || '?')}</b> ${textHTML(e.message ?? e.text)}</div>`;
         if (e.type === 'emote') return `<div class="tb-logline emote" style="--seat:${col}"><b>${esc(who?.name || '?')}</b> <i>${esc(tp.EMOTE_TEXT[e.kind] || e.text || '')}</i></div>`;
         const cardRef = e.card && st.cards?.[e.card] ? ` data-card="${esc(e.card)}"` : '';
-        return `<div class="tb-logline${e.type === 'turn' ? ' turn' : ''}${e.manual ? ' manual' : ''}" style="--seat:${col}"${cardRef}>${esc(e.text || e.type)}</div>`;
+        return `<div class="tb-logline${e.type === 'turn' ? ' turn' : ''}${e.manual ? ' manual' : ''}" style="--seat:${col}"${cardRef}>${textHTML(e.text || e.type)}</div>`;
       }).join('');
       if (atBottom || !ctx.logInit) { list.scrollTop = list.scrollHeight; requestAnimationFrame(() => { list.scrollTop = list.scrollHeight; }); }
       ctx.logInit = true;

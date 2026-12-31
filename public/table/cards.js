@@ -6,7 +6,7 @@
 //       .tb-tilt  (tap rotation, attack slide)
 //         .mtg-card | .tb-back, .tb-flags
 //       .tb-upright  (counters and the P/T plate: follow the card's footprint but never rotate)
-import { renderCard } from '../card-frame.js';
+import { renderCard, symbolsHTML, symbolWords, kwIconSVG } from '../card-frame.js';
 import { ptCounter } from '../counters.js';
 import { h, cardOf, cardBack, sleeveOf, effectivePT, printedPT, esc, ICON, cardName, isCreature, isCreatureObj, isSick, effectTone, effectLine, boardEffects, gainedKeywords } from './util.js';
 
@@ -143,9 +143,10 @@ export function fillObjNode(ctx, el, obj, size, { showOwnFaceDown = true } = {})
   if (obj.goadedBy?.length) fh += `<span class="tb-flag kw" title="Goaded: it attacks each combat if able, and attacks someone other than ${esc(obj.goadedBy.map((id) => ctx.state.players?.find((p) => p.id === id)?.name || 'them').join(' or '))} if able, until their next turn">Goaded</span>`;
   // abilities it gained that have no icon on the frame ("can't block", prowess, unblockable): a word flag
   const words = onBf && obj.live ? gainedKeywords(card, obj).filter((k) => !ICON_KW.has(k)) : (obj.temp?.keywords || []).map((k) => String(k).toLowerCase());
-  if (words.length) {
-    const why = (obj.effects || []).filter((e) => e.kind === 'keyword' && words.includes(e.keyword)).map(effectLine);
-    fh += `<span class="tb-flag kw" title="${esc(why.length ? why.join('\n') : 'Until end of turn')}">${esc(words.map((k) => KW_SAY[k] || k).join(', '))}</span>`;
+  for (const k of words) { // one label each: "ward {4}" is the shield, the word and the {4} symbol
+    const why = (obj.effects || []).filter((e) => e.kind === 'keyword' && String(e.keyword).toLowerCase() === k).map(effectLine);
+    const say = KW_SAY[k] || k;
+    fh += `<span class="tb-flag kw" title="${esc(symbolWords(why.length ? why.join('\n') : 'Until end of turn'))}">${kwIconSVG(k)}<span>${symbolsHTML(say[0].toUpperCase() + say.slice(1))}</span></span>`;
   }
   // everything else changing it (a pump, an anthem, a stolen creature, a lost ability): one marker, green
   // when it helps, red when it hurts, and what each effect is and where it came from on hover
@@ -155,7 +156,7 @@ export function fillObjNode(ctx, el, obj, size, { showOwnFaceDown = true } = {})
     const tone = tones.has('down') && tones.has('up') ? 'mixed' : tones.has('down') ? 'down' : tones.has('up') ? 'up' : '';
     const n = fx.reduce((s, e) => s + (e.times || 1), 0);
     const srcs = [...new Set(fx.map((e) => e.src).filter(Boolean))].join(' ');
-    fh += `<span class="tb-flag fx ${tone}"${srcs ? ` data-fx-src="${esc(srcs)}"` : ''} title="${esc(`${n === 1 ? 'An effect' : `${n} effects`} on it (right-click for the card):\n${fx.map((e) => `• ${effectLine(e)}`).join('\n')}`)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l2.2 6.6L21 9l-5.4 4.2L17.6 21 12 16.8 6.4 21l2-7.8L3 9l6.8-.4z"/></svg>${n > 1 ? `<b>${n}</b>` : ''}</span>`;
+    fh += `<span class="tb-flag fx ${tone}"${srcs ? ` data-fx-src="${esc(srcs)}"` : ''} title="${esc(`${n === 1 ? 'An effect' : `${n} effects`} on it (right-click for the card):\n${fx.map((e) => `• ${symbolWords(effectLine(e))}`).join('\n')}`)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l2.2 6.6L21 9l-5.4 4.2L17.6 21 12 16.8 6.4 21l2-7.8L3 9l6.8-.4z"/></svg>${n > 1 ? `<b>${n}</b>` : ''}</span>`;
   }
   if (flags._html !== fh) { flags.innerHTML = fh; flags._html = fh; }
   return el;

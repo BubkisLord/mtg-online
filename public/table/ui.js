@@ -1,6 +1,6 @@
 // Small UI primitives for the table: popover menus, dialogs, forms, choose, target picking, toasts.
 import { h, esc, clamp, cardOf } from './util.js';
-import { renderCard, symbolsHTML } from '../card-frame.js';
+import { renderCard, symbolsHTML, symbolWords } from '../card-frame.js';
 import { cardEl } from './cards.js';
 import { touchWords } from '../touch.js';
 
@@ -98,8 +98,8 @@ export function makeUI(ctx) {
       const restore = () => { pill?.remove(); pill = null; scrim.hidden = false; box.querySelector(FOCUS)?.focus(); };
       const minimise = () => {
         scrim.hidden = true;
-        const title = box.querySelector('.tb-dlg-title')?.textContent || 'your choice';
-        pill = h('button.tb-restore', { type: 'button', title: 'Bring the choice back (Esc)', on: { click: restore } }, h('span.tb-restore-k', { text: 'Choosing' }), h('span.tb-restore-t', { text: title }), h('span.tb-restore-go', { text: 'Back to choice ▴' }));
+        const title = box.querySelector('.tb-dlg-title');
+        pill = h('button.tb-restore', { type: 'button', title: 'Bring the choice back (Esc)', on: { click: restore } }, h('span.tb-restore-k', { text: 'Choosing' }), h('span.tb-restore-t', title ? { html: title.innerHTML } : { text: 'your choice' }), h('span.tb-restore-go', { text: 'Back to choice ▴' }));
         layer.append(pill);
       };
       const done = (v) => { pill?.remove(); scrim.remove(); document.removeEventListener('keydown', key, true); resolve(v); };
@@ -126,7 +126,7 @@ export function makeUI(ctx) {
       if (long) row.classList.add('tb-dlg-col');
       let k = 0;
       for (const o of options) {
-        const b = h(`button.tb-btn${o.primary ? '.primary' : ''}${o.danger ? '.danger' : ''}`, { type: 'button', disabled: !!o.disabled, title: o.sub || '', text: o.sub ? `${o.label} (${o.sub})` : o.label, on: { click: () => done(o.value) } });
+        const b = h(`button.tb-btn${o.primary ? '.primary' : ''}${o.danger ? '.danger' : ''}`, { type: 'button', disabled: !!o.disabled, title: symbolWords(o.sub), text: o.sub ? `${o.label} (${o.sub})` : o.label, on: { click: () => done(o.value) } });
         // a key for each real answer; Cancel keeps Esc
         row.append(o.value == null || o.value === false || o.disabled ? b : keyHint(b, k++));
       }
@@ -461,9 +461,10 @@ export function makeUI(ctx) {
   function toast(text, { ms = 2600, kind = '' } = {}) {
     text = touchWords(text);
     if (!notices?.isConnected) layer.append(notices = h('div.tb-toasts'));
-    for (const old of [...notices.children]) if (old.textContent === text) old.remove();
+    for (const old of [...notices.children]) if (old._text === text) old.remove();
     while (notices.children.length > 2) notices.firstChild.remove();
     const t = h(`div.tb-toast${kind ? `.${kind}` : ''}${String(text).length > 48 ? '.long' : ''}`, { text });
+    t._text = text;
     notices.append(t);
     setTimeout(() => t.classList.add('out'), ms);
     setTimeout(() => t.remove(), ms + 400);

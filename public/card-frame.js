@@ -29,9 +29,14 @@ const cssUrl = (u) => `url("${String(u).replace(/["\\\n]/g, (c) => `\\${c === '\
 // "{W/U}" -> "WU.svg" (same rule as the server's symbolFile)
 export const symbolFile = (sym) => `${sym.replace(/[{}]/g, '').replace(/\//g, '').replace(/[^A-Za-z0-9½∞-]/g, '_') || 'blank'}.svg`;
 
+const SYM_RE = /\{([A-Za-z0-9/½∞-]{1,8})\}/g;
+export const hasSymbols = (text) => typeof text === 'string' && text.search(SYM_RE) >= 0;
+// For a tooltip, which can only hold plain text: "ward {4}" -> "ward 4", "{T}: Add {C}{C}" -> "Tap: Add CC".
+export const symbolWords = (text) => String(text ?? '').replace(SYM_RE, (m, s) => (s === 'T' ? 'Tap' : s === 'Q' ? 'Untap' : s));
+
 // Mana/tap symbols as icons; a styled text pip if the SVG isn't cached yet.
 export function symbolsHTML(text) {
-  return esc(text).replace(/\{([^}]{1,8})\}/g, (m, inner) => {
+  return esc(text).replace(SYM_RE, (m, inner) => {
     const sym = `{${inner}}`;
     return `<img class="ms" src="/symbols/${encodeURIComponent(symbolFile(sym))}" alt="${esc(sym)}" title="${esc(sym)}" draggable="false" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'ms ms-fallback',textContent:'${esc(inner).replace(/'/g, '')}'}))">`;
   });
@@ -219,6 +224,7 @@ const KW_ICONS = {
 };
 const KW_ORDER = ['flying', 'first strike', 'double strike', 'deathtouch', 'lifelink', 'trample', 'vigilance', 'haste', 'menace', 'reach', 'hexproof', 'shroud', 'ward', 'protection', 'indestructible', 'infect', 'toxic', 'prowess', 'landwalk', 'defender', 'flash'];
 // which icon a keyword wears ("Swampwalk" walks like any landwalk; "protection from red" is protection)
+export const kwIconSVG = (k) => { const d = KW_ICONS[kwIconKey(k)]; return d ? `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}" fill-rule="evenodd"/></svg>` : ''; };
 export const kwIconKey = (k) => { const s = String(k).toLowerCase(); return /walk$/.test(s) ? 'landwalk' : /^protection\b/.test(s) ? 'protection' : /^toxic\b/.test(s) ? 'toxic' : /^ward\b/.test(s) ? 'ward' : s; };
 function kwRowHTML(card, f) {
   // keyword (as the card words it) by icon: "Swampwalk" under landwalk
@@ -237,7 +243,7 @@ function kwRowHTML(card, f) {
   const list = all.length > room ? all.slice(0, room - 1) : all;
   const rest = all.slice(list.length);
   const name = (k) => { const w = byIcon.get(k); return w[0].toUpperCase() + w.slice(1); };
-  return `<div class="cf-kwrow">${list.map((k) => `<span class="kwi${gained.has(k) ? ' gained' : ''}" data-kw="${esc(byIcon.get(k))}" title="${esc(name(k))}${gained.has(k) ? ' (gained)' : ''}"><svg viewBox="0 0 24 24"><path d="${KW_ICONS[k]}" fill-rule="evenodd"/></svg></span>`).join('')}${rest.length ? `<span class="kwi kwi-more${rest.some((k) => gained.has(k)) ? ' gained' : ''}" data-kw-more="${esc(rest.map((k) => byIcon.get(k)).join('|'))}" title="${esc(`Also: ${rest.map(name).join(', ')}`)}">+${rest.length}</span>` : ''}</div>`;
+  return `<div class="cf-kwrow">${list.map((k) => `<span class="kwi${gained.has(k) ? ' gained' : ''}" data-kw="${esc(byIcon.get(k))}" title="${esc(symbolWords(name(k)))}${gained.has(k) ? ' (gained)' : ''}"><svg viewBox="0 0 24 24"><path d="${KW_ICONS[k]}" fill-rule="evenodd"/></svg></span>`).join('')}${rest.length ? `<span class="kwi kwi-more${rest.some((k) => gained.has(k)) ? ' gained' : ''}" data-kw-more="${esc(rest.map((k) => byIcon.get(k)).join('|'))}" title="${esc(`Also: ${rest.map(name).join(', ')}`)}">+${rest.length}</span>` : ''}</div>`;
 }
 
 // Double-faced indicator in the title bar: sun on the front, moon on the back.

@@ -17,6 +17,10 @@ export const SEAT_HUES = ['#c98a3c', '#4f9a95', '#8b6cc0', '#a9584a', '#5f8f4a',
 
 export const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 
+// Text for the table: "{4}", "{T}" and the like are shown as their symbols. In one span, so a flex or grid button keeps it as one piece.
+export const textHTML = (v) => (frame.hasSymbols(v) ? `<span class="tb-sy">${frame.symbolsHTML(v)}</span>` : esc(v));
+export function setText(el, v) { if (frame.hasSymbols(v)) el.innerHTML = textHTML(v); else el.textContent = v; }
+
 // h('div.a.b', { attrs, on: {click} , style }, children...)
 export function h(sel, props = {}, ...kids) {
   const [tag, ...cls] = sel.split('.');
@@ -27,7 +31,7 @@ export function h(sel, props = {}, ...kids) {
     if (k === 'on') for (const [ev, fn] of Object.entries(v)) el.addEventListener(ev, fn);
     else if (k === 'style' && typeof v === 'object') for (const [sk, sv] of Object.entries(v)) { if (sk.startsWith('--')) el.style.setProperty(sk, sv); else el.style[sk] = sv; }
     else if (k === 'html') el.innerHTML = v;
-    else if (k === 'text') el.textContent = v;
+    else if (k === 'text') setText(el, v);
     else if (k === 'dataset') Object.assign(el.dataset, v);
     else if (k === 'class') el.className += ` ${v}`;
     else el.setAttribute(k, v === true ? '' : v);

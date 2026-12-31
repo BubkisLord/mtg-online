@@ -232,7 +232,7 @@ function panelShell(kind, title, label) {
   tab.className = 'pv-tab';
   tab.title = `Back to ${title}`;
   tab.setAttribute('aria-label', `Back to ${title}`);
-  tab.innerHTML = `<span>${esc(title)}</span>`;
+  tab.innerHTML = `<span>${symbolsHTML(title)}</span>`;
   el.append(tab);
   return el;
 }
@@ -270,7 +270,7 @@ function keywordNotes(keywords, gained = []) {
     if (!e || seen.has(e.term)) continue;
     seen.add(e.term);
     const g = gained.includes(String(k).toLowerCase());
-    rows.push(`<div class="pv-kwnote${g ? ' gained' : ''}"><b>${esc(String(k)[0].toUpperCase() + String(k).slice(1))}</b>${g ? '<i class="pv-fx-gained">gained</i>' : ''}<span>${symbolsHTML(e.text)}</span></div>`);
+    rows.push(`<div class="pv-kwnote${g ? ' gained' : ''}"><b>${symbolsHTML(String(k)[0].toUpperCase() + String(k).slice(1))}</b>${g ? '<i class="pv-fx-gained">gained</i>' : ''}<span>${symbolsHTML(e.text)}</span></div>`);
     if (rows.length >= 6) break;
   }
   if (!rows.length) return null;
@@ -669,7 +669,7 @@ export function openGlossary(term, { from, anchor } = {}) {
     body.innerHTML = `
       <header class="pv-head">
         <div class="pv-kind">${esc(KIND_LABEL[entry.kind] || 'Term')}</div>
-        <h2 id="${headId}" class="pv-title">${esc(title)}${entry.param ? ` ${esc(entry.param)}` : ''}</h2>
+        <h2 id="${headId}" class="pv-title">${esc(title)}${entry.param ? ` ${symbolsHTML(entry.param)}` : ''}</h2>
         ${closeButton(`Close ${title}`)}
       </header>
       <div class="pv-rule-hair" aria-hidden="true"></div>
