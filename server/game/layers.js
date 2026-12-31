@@ -10,6 +10,7 @@
 import { scriptByName } from '../cards/registry.js';
 import { matches, withAmounts, countOf } from './targets-filter.js';
 import { checkIf } from './triggers.js';
+import { isImpending } from './effects-widen10.js';
 import { counterPT } from '../../public/counters.js';
 
 // rules words the engine spells in camel case ("can't block" until end of turn, set by hand or by a card)
@@ -350,7 +351,7 @@ function compute(game, o) {
   // Theros gods: "As long as your devotion to red is less than five, ~ isn't a creature."
   const dev = onField ? (scriptOf(game, o)?.static || []).find((s) => s.devotionCreature)?.devotionCreature : null;
   const notCreature = !!dev && devotionTo(game, o.controller, dev.colors) < dev.n;
-  if (notCreature) { c.creature = false; c.type = c.type.replace(/\s*\bCreature\b/, '').replace(/\s+/g, ' ').trim(); }
+  if (notCreature || isImpending(o)) { c.creature = false; c.type = c.type.replace(/\s*\bCreature\b/, '').replace(/\s+/g, ' ').trim(); }
   // keyword counters (rule 122.1b): a flying counter gives flying, and so on
   if (onField) for (const k of KEYWORD_WORDS) if (o.counters?.[k] > 0) keywords.add(k);
   if (onField && o.counters?.shadow > 0) keywords.add('shadow'); // Minas Morgul
@@ -371,7 +372,7 @@ function compute(game, o) {
   // the Archetypes: "… lose flying and can't have or gain flying"
   for (const s of statics) if (s.strip && matches(game, s.filter, o, s)) for (const k of s.strip) keywords.delete(k);
   // "Enchanted creature is an Insect artifact creature … and loses all other … card types" (Darksteel Mutation): { setType }
-  for (const s of statics) if (s.setType && matches(game, s.filter, o, s)) { const sub = c.type.split(/\s*—\s*/)[1]; c.type = sub ? `${s.setType} — ${sub}` : s.setType; c.creature = isCreatureType(s.setType); }
+  for (const s of statics) if (s.setType && matches(game, s.filter, o, s)) { const sub = c.type.split(/\s*—\s*/)[1]; const top = `${s.keepSuper ? /^(?:(?:Legendary|Basic|Snow|World) )*/.exec(c.type)[0] : ''}${s.setType}`; c.type = sub ? `${top} — ${sub}` : top; c.creature = isCreatureType(s.setType); }
   for (const s of statics) if (s.setSubtype && matches(game, s.filter, o, s)) c.type = `${c.type.split(/\s*—\s*/)[0]} — ${s.setSubtype}`;
   if (o.temp?.creature && !c.creature && statics.some((s) => s.setType && matches(game, s.filter, o, s))) { c.creature = true; c.type = c.type.replace(/^((?:Legendary )?(?:Artifact ))?/, (x) => `${x || 'Artifact '}Creature `).replace(/\s+/g, ' '); } // crewed after it became a Vehicle
   for (const s of statics) if (s.setColors && matches(game, s.filter, o, s)) c.colors = [...s.setColors]; // "is a green Elk creature" (Kenrith's Transformation)

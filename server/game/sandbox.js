@@ -285,6 +285,7 @@ export const SANDBOX = {
       modes = raw.map((m) => int(m, 'mode', 0, script.modes.length - 1));
       if (!script.repeatModes) modes = [...new Set(modes)]; // "You may choose the same mode more than once." (Mystic Confluence)
       modes.sort((m, n) => m - n); // carried out in printed order
+      if (script.pawprints && modes.reduce((n, m) => n + script.modes[m].paw, 0) > script.pawprints) throw new GameError(`${name}: choose up to ${script.pawprints} {P} worth of modes`);
       if (modes.length < least || modes.length > want) throw new GameError(`${name}: choose ${want === 1 ? 'one mode' : least === want ? `${want} different modes` : `${least} to ${want} different modes`}`);
       script = withModes(script, modes);
     }
@@ -619,6 +620,7 @@ export const SANDBOX = {
     if (obj && alt?.alt === 'flashback' && script?.flashbackExileX) for (const u of zoneList(game, 'graveyard', p.id).slice(0, x)) moveObject(game, game.objects.get(u), 'exile', { by: p.id, quiet: true });
     if (obj && alt?.alt === 'blitz') obj.blitzed = true; // zones.js
     if (obj && alt?.alt === 'warp') obj.warped = true;
+    if (obj && alt?.alt === 'impending') obj.impending = alt.impending; // zones.js
     if (obj && alt?.alt === 'dash') obj.dashed = true; // haste, and back to hand at the next end step (zones.js)
     if (obj && (exileAfterFree || alt?.yardOnceExile)) obj.exileAfter = true; // "If that spell would be put into your graveyard, exile it instead"
     // Rebound: cast from a hand, it's exiled as it resolves (effects.js / stack.js)
@@ -717,6 +719,7 @@ export const SANDBOX = {
       p.manaPool[paid] -= 1;
       for (const c of colors) p.manaPool[c] = Math.min(LIMITS.mana, p.manaPool[c] + 1);
       o.madeMana = { at: stamp, colors, paid };
+      if (f.only) for (const c of new Set(colors)) (p.manaOnly ||= []).push({ c, n: colors.filter((x) => x === c).length, only: f.only.alts[0] }); // Great Hall of the Citadel
       made = ` paying {${paid}} for ${colors.map((c) => `{${c}}`).join('')}`;
     } else if (src && src.units.length && o.tapped && (isLandType(typeLineOf(game, o)) || a.mana)) {
       const want = typeof a.mana === 'string' ? a.mana.toUpperCase() : null;

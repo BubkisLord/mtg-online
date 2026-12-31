@@ -15,6 +15,7 @@ import { palmFor, palmed } from './effects-widen5.js';
 import { vigorOver, arbiterHolds } from './effects-widen6.js';
 import { crawlHolds, attackersSafe, hazed } from './effects-widen7.js';
 import { hostSafe } from './effects-widen8.js';
+import { blocksOf, stopBlocking } from './util.js';
 import { unpreventable, redirectTo, flyersBarred } from './effects-played.js';
 import { putCounters, playerCountersAfter } from './counters.js';
 import { altisaurCap, zombieMills } from './replacements.js';
@@ -239,17 +240,19 @@ export function combatRules(game, pid) {
   }
   return out.alone.length || out.lure.length || out.must.length ? out : null;
 }
+// "Each creature you control can block an additional creature each combat." (Brave the Sands): { extraBlocks: 1, filter }
+export const canBlockMore = (game, o) => !o.blocking || blocksOf(o).length < 1 + staticsOf(game, o.controller).filter((s) => s.extraBlocks && matches(game, s.filter, o, { controller: o.controller, source: s.source })).reduce((n, s) => n + s.extraBlocks, 0);
 function blockProblem(game, p, mine) {
   const attackers = game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => o?.attacking === p.id);
   const lures = attackers.filter((a) => ruleOf(game, a, 'lure'));
   const mineAll = game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => o.controller === p.id && isCreature(game, o));
   for (const b of mineAll) {
-    if (lures.some((l) => l.uid === b.blocking)) continue;
+    if (lures.some((l) => blocksOf(b).includes(l.uid))) continue;
     const l = lures.find((x) => !cantBlock(game, b, x));
     if (l) return `${game.cardName(b)} must block ${game.cardName(l)}: all creatures able to block it do so`;
   }
-  for (const a of attackers.filter((x) => ruleOf(game, x, 'mustBeBlocked') && !mine.some((b) => b.blocking === x.uid))) {
-    const free = mineAll.find((b) => !b.blocking && !cantBlock(game, b, a));
+  for (const a of attackers.filter((x) => ruleOf(game, x, 'mustBeBlocked') && !mine.some((b) => blocksOf(b).includes(x.uid)))) {
+    const free = mineAll.find((b) => canBlockMore(game, b) && !cantBlock(game, b, a));
     if (free) return `${game.cardName(a)} must be blocked if able (${game.cardName(free)} can block it)`;
   }
   if (mine.length === 1 && ruleOf(game, mine[0], 'cantBlockAlone')) return `${game.cardName(mine[0])} can't block alone`;
@@ -344,7 +347,7 @@ export function autoDamage(game) {
   }
   for (const uid of game.zones.battlefield) {
     const o = game.objects.get(uid);
-    if (o.blocking && blockersOf.has(o.blocking)) blockersOf.get(o.blocking).push(o);
+    for (const u of blocksOf(o)) blockersOf.get(u)?.push(o);
   }
   for (const list of blockersOf.values()) list.sort((a, b) => (a.blockOrder || 0) - (b.blockOrder || 0));
   const all = [...atk, ...[...blockersOf.values()].flat()];
@@ -473,11 +476,11 @@ export function autoDamage(game) {
       });
       if (left > 0) hit(a, left);
     }
-    for (const list of blockersOf.values()) for (const b of list) {
+    for (const b of new Set([...blockersOf.values()].flat())) {
       if (gone.has(b.uid) || !strikes(b, pass)) continue;
-      const a = game.objects.get(b.blocking);
-      const power = dmgPower(b);
-      if (a && !gone.has(a.uid)) toCreature(b, a, power);
+      const it = blocksOf(b).filter((u) => blockersOf.has(u) && !gone.has(u)).map((u) => game.objects.get(u));
+      let left = dmgPower(b); // blocking several (Brave the Sands): lethal to each in turn, the rest to the last
+      it.forEach((a, i) => { const n = i === it.length - 1 ? left : Math.min(left, lethalFor(b, a)); toCreature(b, a, n); left -= n; });
     }
   }
   out.deathtouch = [...touched];
@@ -712,7 +715,7 @@ function attack(game, p, a) {
   if (target === undefined) target = null;
   o.attacking = target;
   o.attackPerm = target && perm ? perm.uid : null;
-  if (!target) { o.blocked = false; for (const b of game.objects.values()) if (b.blocking === o.uid) b.blocking = null; }
+  if (!target) { o.blocked = false; for (const b of game.objects.values()) if (blocksOf(b).includes(o.uid)) stopBlocking(b, o.uid); }
   const note = force ? ' (by hand, ignoring the rules)' : '';
   game.emit('attack', { uid: o.uid, target, ...(o.attackPerm && { at: o.attackPerm }), text: target ? `${game.cardName(o)} attacks ${perm ? permLabel(game, perm) : game.playerName(target)}${note}.` : `${game.cardName(o)} is no longer attacking${note}.` }, { by: p.id });
 }
@@ -852,7 +855,8 @@ function block(game, p, a) {
   const at = battlefieldObj(game, a.attacker);
   if (at.attacking !== p.id) throw new GameError(`${game.cardName(at)} is not attacking you`);
   if (!force) { const why = cantBlock(game, o, at); if (why) throw new GameError(`${game.cardName(o)} can't block ${game.cardName(at)}: ${why}`); }
-  o.blocking = at.uid;
+  if (o.blocking && !blocksOf(o).includes(at.uid) && canBlockMore(game, o)) o.blockingToo = [...(o.blockingToo || []), at.uid];
+  else if (!blocksOf(o).includes(at.uid)) { o.blocking = at.uid; o.blockingToo = []; }
   o.blockOrder = ++c.blockSeq;
   game.emit('block', { uid: o.uid, attacker: at.uid, text: `${game.cardName(o)} blocks ${game.cardName(at)}${force ? ' (by hand, ignoring the rules)' : ''}.` }, { by: p.id });
 }
@@ -865,7 +869,7 @@ function declareBlockers(game, p, a) {
   const mine = game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => o.controller === p.id && o.blocking);
   if (!a.force) {
     for (const at of game.zones.battlefield.map((u) => game.objects.get(u)).filter((o) => o.attacking === p.id)) {
-      const n = mine.filter((b) => b.blocking === at.uid).length;
+      const n = mine.filter((b) => blocksOf(b).includes(at.uid)).length;
       if (n === 1 && hasKeyword(game, at, 'menace')) throw new GameError(`${game.cardName(at)} has menace: block it with two or more creatures, or not at all`);
       // "This creature can't be blocked by more than one creature." (Charging Rhino): a static's maxBlockedBy
       const most = staticsOf(game, at.controller).filter((s) => s.maxBlockedBy && matches(game, s.filter, at, { controller: at.controller, source: s.source })).reduce((x, s) => Math.min(x, s.maxBlockedBy), Infinity);
@@ -882,14 +886,15 @@ function declareBlockers(game, p, a) {
     applyPayment(game, p, pay);
   }
   c.blocksDone.push(p.id);
-  for (const b of mine) { const at = game.objects.get(b.blocking); if (at) at.blocked = true; }
+  const pairs = mine.flatMap((b) => blocksOf(b).map((u, i) => [b, game.objects.get(u), i])).filter(([, at]) => at);
+  for (const [, at] of pairs) at.blocked = true;
   // "a creature that blocked or was blocked by a legendary creature this turn" (You Cannot Pass!)
   const legend = (o) => /\bLegendary\b/.test(characteristics(game, o).type);
-  for (const b of mine) { const at = game.objects.get(b.blocking); if (!at) continue; const t = (game.turn.blockedWithLegend ||= {}); if (legend(at)) t[b.uid] = true; if (legend(b)) t[at.uid] = true; }
-  for (const b of mine) record(game, { type: 'block', uid: b.uid, controller: b.controller, attacker: b.blocking }); // "whenever ~ blocks"
+  for (const [b, at] of pairs) { const t = (game.turn.blockedWithLegend ||= {}); if (legend(at)) t[b.uid] = true; if (legend(b)) t[at.uid] = true; }
+  for (const [b, at, i] of pairs) record(game, { type: 'block', uid: b.uid, controller: b.controller, attacker: at.uid, ...(i && { more: true }) }); // "whenever ~ blocks" (once, however many: `more`)
   unblockedNow(game, p.id);
   const text = mine.length
-    ? `${p.name} blocks: ${mine.map((b) => `${game.cardName(b)} blocks ${game.cardName(game.objects.get(b.blocking))}`).join(', ')}.`
+    ? `${p.name} blocks: ${pairs.map(([b, at]) => `${game.cardName(b)} blocks ${game.cardName(at)}`).join(', ')}.`
     : `${p.name} doesn't block.`;
   game.emit('declareBlockers', { pid: p.id, uids: mine.map((b) => b.uid), text }, { by: p.id });
 }

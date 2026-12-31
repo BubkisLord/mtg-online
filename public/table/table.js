@@ -586,7 +586,10 @@ export function mountTable(host, { me, send, preview, onLeave, onReport, onRepla
     const prevPhase = ctx.state?.phase;
     // the state says who we are: a spectator has no seat even if the socket gave us an id
     if (state.spectator) ctx.me = null;
-    else if (state.you) ctx.me = state.you;
+    else if (state.you) {
+      if (ctx.me && state.driver?.mine && ctx.me !== state.you) { const it = state.driver.pid === state.you && state.players.find((p) => p.id === state.you); ui.toast(it ? `You play ${it.name}’s turn: this is their seat` : 'Back in your own seat for a moment', { ms: 2600, kind: 'turn' }); } // Emrakul, the Promised End
+      ctx.me = state.you;
+    }
     ctx.cardCache = Object.assign(ctx.cardCache || {}, state.cards || {});
     ctx.state = normalise(state);
     ctx.state.cards = ctx.cardCache;

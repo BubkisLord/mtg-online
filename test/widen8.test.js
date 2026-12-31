@@ -218,9 +218,9 @@ test('Monastery Mentor: a Monk for a noncreature spell, all with prowess', () =>
   const x = start(['Monastery Mentor']), { a } = x, m = x.on(a, 'Monastery Mentor'); x.play(a, 'Mend'); answerAll(x); assert.equal(toks(x, 'Monk').length, 1); assert.deepEqual(pt(x, m), [3, 3]); x.play(a, 'Mend'); answerAll(x); assert.equal(toks(x, 'Monk').length, 2); assert.deepEqual(toks(x, 'Monk').map((t) => pt(x, t.uid)[0]).sort(), [1, 2]); x.play(a, 'Bear'); assert.equal(toks(x, 'Monk').length, 2);
 });
 test('Ulamog, the Defiler: half a library, counters by it, a ward, annihilator', () => {
-  const x = start(['Ulamog, the Defiler'], { lands: 10 }), { a, b } = x, n = x.mine(b, 'library').length; stack(x, b, 'Giant'); x.play(a, 'Ulamog, the Defiler'); assert.equal(x.mine(b, 'library').length, Math.floor(n / 2));
+  const x = start(['Ulamog, the Defiler'], { lands: 10 }), { a, b } = x; x.on(b, 'Bear'); const z = x.toHand(x.g, b.id, 'Zap'), n = x.mine(b, 'library').length; stack(x, b, 'Giant'); x.play(a, 'Ulamog, the Defiler'); assert.equal(x.mine(b, 'library').length, Math.floor(n / 2));
   const [u] = field(x, a, 'Ulamog, the Defiler'), most = Math.max(...x.g.zones.exile.map((v) => ({ Giant: 5, Rex: 4, Oak: 5, Walker: 4, 'Ulamog, the Defiler': 10 })[x.g.cardName(x.o(v))] || 0)); assert.equal(x.plus(u), most); assert.ok(most >= 5);
-  const z = x.toHand(x.g, b.id, 'Zap'); x.on(b, 'Bear'); act(x, b, { type: 'cast', uid: z, targets: [u] }); x.say('pay'); const c = x.g.choices[0]; assert.equal(c.min, 2); x.say(...c.options.slice(0, 2).map((o) => o.value)); assert.equal(x.o(u).damage, 3);
+  act(x, b, { type: 'cast', uid: z, targets: [u] }); x.say('pay'); const c = x.g.choices[0]; assert.equal(c.min, 2); x.say(...c.options.slice(0, 2).map((o) => o.value)); assert.equal(x.o(u).damage, 3);
   x.o(u).counters['+1/+1'] = 3; x.o(u).summoningSick = false; const f = x.g.zones.battlefield.filter((v) => x.o(v).controller === b.id).length; x.attack(a, [u], b); answerAll(x); assert.equal(x.g.zones.battlefield.filter((v) => x.o(v).controller === b.id).length, f - 3);
 });
 test('World Shaper: three milled, and the lands back', () => {
@@ -354,7 +354,7 @@ test("Galadriel's Dismissal: one creature, or a player's all", () => {
 });
 test("Smuggler's Surprise: cards, creatures, cover", () => {
   const x = start(["Smuggler's Surprise"], { lands: 12 }), { a } = x; stack(x, a, 'Bear', 'Bolt', 'Isle', 'Giant'); const s = x.toHand(x.g, a.id, "Smuggler's Surprise"); act(x, a, { type: 'cast', uid: s, modes: [0, 1] }); const c = x.g.choices[0]; assert.deepEqual(c.options.map((o) => o.label).sort(), ['Bear', 'Giant', 'Isle']); assert.equal(c.max, 2); x.say(...c.options.filter((o) => o.label !== 'Isle').map((o) => o.value));
-  const d = x.g.choices[0]; assert.equal(d.max, 2); x.say(...d.options.filter((o) => ['Bear', 'Giant'].includes(o.label)).slice(0, 2).map((o) => o.value)); assert.deepEqual([field(x, a, 'Bear').length, field(x, a, 'Giant').length], [1, 1]);
+  const d = x.g.choices[0]; assert.equal(d.max, 2); x.say(...['Bear', 'Giant'].map((n) => d.options.find((o) => o.label === n).value)); assert.deepEqual([field(x, a, 'Bear').length, field(x, a, 'Giant').length], [1, 1]);
   x.play(a, "Smuggler's Surprise", { modes: [2] }); assert.ok(has(x, field(x, a, 'Giant')[0], 'hexproof') && has(x, field(x, a, 'Giant')[0], 'indestructible') && !has(x, field(x, a, 'Bear')[0], 'hexproof'));
 });
 test('Parting Gust: back with a counter, or gone for a Fish', () => {

@@ -8,13 +8,14 @@ import { modeCount } from './sandbox.js';
 import { isAway, stopsOf, toDiscard } from './turns.js';
 import { creatureCardsIn, castFaces, castableFor, manaSources, landsElsewhereFor, paymentFor } from './mana.js';
 import { landsAllowed, cantLose } from './statics.js';
-import { combatWaitingOn, legalBlocks, blockReasons, cantAttack, combatRules, attackTax, blockCostFor, goadersOf, defenderAttackable, keptFrom } from './combat.js';
+import { canBlockMore, combatWaitingOn, legalBlocks, blockReasons, cantAttack, combatRules, attackTax, blockCostFor, goadersOf, defenderAttackable, keptFrom } from './combat.js';
 import { responsesFor, castTargetsFor, scriptFor, modesFor, fusedScript, targetedParts } from './effects.js';
 import { abilitiesFor } from './triggers.js';
 import { characteristics, allStatics, scriptOf, isCreature, withStaticsMemo, withCharacteristicsMemo, ringBearerOf, copyOf, explainEffects } from './layers.js';
 import { legalTargets, targetCount } from './targets.js';
 import { sacOk } from './effects-widen6.js';
 import { fullOf } from './effects-widen7.js';
+import { alsoSees, driverOf, seatOf } from './effects-widen10.js';
 import { matches } from './targets-filter.js';
 import { revealable } from './effects-precon.js';
 import { DUNGEONS } from './dungeons.js';
@@ -44,7 +45,8 @@ export function eventsFor(game, pid, sinceSeq = 0, limit = Infinity) {
   const evs = game.events;
   let i = evs.length;
   while (i > 0 && evs[i - 1].seq > sinceSeq && evs.length - i < limit) i--;
-  return evs.slice(i).map((e) => eventFor(e, pid)).filter((e) => e.text || e.type !== 'info'); // a line meant for someone else alone ("always yes")
+  const other = alsoSees(game, pid); // the player whose turn they control: what that player sees from its start on
+  return evs.slice(i).map((e) => (other && e.seq > game.driver.seq ? eventFor({ ...eventFor(e, other), _priv: e._priv }, pid) : eventFor(e, pid))).filter((e) => e.text || e.type !== 'info'); // a line meant for someone else alone ("always yes")
 }
 
 // State-based losses the table may want to act on (the sandbox only suggests them), most urgent first.
@@ -64,8 +66,7 @@ function tokenStatus(t) {
   if (t.script) return 'full';
   return String(t.text || '').split('\n').map((l) => l.trim()).filter(Boolean).every((l) => KEYWORD_LINE(l) || MANA_LINE(l) || !stripReminder(l)) ? 'full' : 'manual';
 }
-function clientObj(game, o, pid) {
-  const seen = canSee(game, o, pid);
+function clientObj(game, o, pid, seen = canSee(game, o, pid)) {
   const { revealUntil, resolving, ...rest } = o;
   const out = { ...rest, revealed: revealUntil > Date.now() };
   if (!seen) Object.assign(out, { card: null, token: o.token && null, face: 0, isCommander: false, commanderId: null });
@@ -82,6 +83,7 @@ function clientObj(game, o, pid) {
     else if (c.creature && o.controller === pid && game.combat && (o.cantAttackPlayers?.turn === game.turn?.number || keptFrom(game, o).length || fullOf(game, o).length)) out.live.attackOnly = game.players.filter((p) => !p.lost && p.id !== pid && !cantAttack(game, o, p.id)).map((p) => p.id); // Chaos Dragon, Promise of Loyalty
     else if (c.creature && o.controller === pid && game.combat && defenderAttackable(game, o) && c.keywords?.includes?.('defender')) out.live.attackOnly = defenderAttackable(game, o); // Weathered Sentinels
     else if (c.creature && o.controller === pid && game.combat && scriptOf(game, o)?.attackUnlessDefender) out.live.attackOnly = game.players.filter((p) => !p.lost && p.id !== pid && !cantAttack(game, o, p.id)).map((p) => p.id);
+    if (o.blocking && o.controller === pid && game.turn?.step === 'blockers' && canBlockMore(game, o)) out.live.blockMore = true; // Brave the Sands
     const fx = explainEffects(game, o); // what is changing it, and why (shown on the card and in its preview)
     if (fx.length) out.effects = fx;
     if (c.goaders || o.goadLinks || o.goadedForever) { const by = goadersOf(game, o); if (by.length) out.goadedBy = by; } // goaded by an Aura, or by Kang, too
@@ -112,7 +114,7 @@ function castInfo(game, me) {
       if (t) f.targets = t;
       if (f.alts?.some((x) => x.alt === 'bestow')) f.bestow = castTargetsFor(game, { ...o, bestowed: true }, f.face, me); // what it could enchant
       const modes = modesFor(game, o, f.face, me);
-      if (modes) { const [least, most] = modeCount(game, scriptFor(game, o, f.face), me); f.modes = modes; f.choose = most; f.chooseMin = least; const sc = scriptFor(game, o, f.face); if (sc?.repeatModes) f.repeatModes = true; if (sc?.kickedChooseAny) f.kickedChooseAny = sc.modes.length; }
+      if (modes) { const [least, most] = modeCount(game, scriptFor(game, o, f.face), me); f.modes = modes; f.choose = most; f.chooseMin = least; const sc = scriptFor(game, o, f.face); if (sc?.repeatModes) f.repeatModes = true; if (sc?.pawprints) f.pawprints = sc.pawprints; if (sc?.kickedChooseAny) f.kickedChooseAny = sc.modes.length; }
       const p0 = game.playerById(me), base = f.free ? '' : castFaces(game.card(o.card))[f.face]?.cost || '';
       if (modes?.some((m) => m.cost)) { // spree and tiered: only the modes that can be paid for
         for (const m of modes) if (m.ok && !paymentFor(game, p0, o, { face: f.face, cost: `${base}${m.cost || ''}` }).payment) { m.ok = false; m.why = `not enough mana (+${m.cost})`; }
@@ -216,14 +218,15 @@ function attackCostOf(game, me) {
 }
 export function stateFor(game, pid, opts = {}) { return withStaticsMemo(game, () => withCharacteristicsMemo(game, () => readState(game, pid, opts))); }
 function readState(game, pid, { spectator = false } = {}) {
-  const me = spectator ? null : pid;
+  const me = spectator ? null : seatOf(game, pid), self = game.playerById(spectator ? null : pid); // the seat they sit in: another's, in a turn they control
+  const also = spectator ? null : me === pid ? alsoSees(game, pid) : pid, sees = (o) => canSee(game, o, me) || (!!also && canSee(game, o, also));
   const objects = {};
   const cards = {};
   const addCard = (ref) => { if (ref && !cards[ref]) cards[ref] = game.compactCardByRef(ref); };
   for (const o of game.objects.values()) {
     // Cards in view are always sent (face-down ones without identity); hidden-zone cards only if you may see them.
-    if (isHiddenZone(o.zone) && !canSee(game, o, me)) continue;
-    const c = clientObj(game, o, me);
+    if (isHiddenZone(o.zone) && !sees(o)) continue;
+    const c = clientObj(game, o, me, sees(o));
     objects[o.uid] = c;
     addCard(c.card); addCard(c.cloneOf);
   }
@@ -233,12 +236,12 @@ function readState(game, pid, { spectator = false } = {}) {
     const z = game.zones.byPlayer[p.id];
     if (!z) continue;
     byPlayer[p.id] = {
-      hand: p.id === me || handOpenTo(game, p.id, me) ? [...z.hand] : null,
+      hand: p.id === me || p.id === also || handOpenTo(game, p.id, me) ? [...z.hand] : null,
       graveyard: [...z.graveyard], command: [...z.command],
       libraryTop: visible(z.library),
     };
   }
-  const log = eventsFor(game, me, 0, 100);
+  const log = eventsFor(game, spectator ? null : pid, 0, 100);
   for (const e of log) { addCard(e.card); for (const r of e.cards || []) addCard(r); }
   // what my open choice offers (a library search): its cards, so the choice can show them
   for (const o of (game.choices || []).find((c) => c.pid === me)?.options || []) addCard(o.card);
@@ -254,6 +257,7 @@ function readState(game, pid, { spectator = false } = {}) {
   return {
     code: game.code, phase: game.phase, options: game.options, seats: game.seatCount?.() ?? null, mode: game.mode, host: game.hostId, practice: !!game.practice, ...(game.playtest && { playtest: true }), lesson: game.lesson || null, tutorial: !!game.tutorial,
     you: me, spectator, match: matchView(game, me), undo: undoView(game, me),
+    ...(driverOf(game) && { driver: { pid: game.driver.pid, by: game.driver.by, mine: !!self && game.driver.by === self.id } }), // whose turn someone else controls
     turn: game.turn, day: game.day || null, combat: combatView(game), priority: priorityView(game, me), firstPlayer: game.firstPlayer, winner: game.winner, results: game.results,
     players: game.players.map((p) => playerView(game, p)), monarch: game.monarch || null, initiative: game.initiative || null,
     objects,
@@ -263,7 +267,7 @@ function readState(game, pid, { spectator = false } = {}) {
     chat: game.chat.slice(-50),
     peek,
     suggestLoss,
-    stops: mine ? { ...stopsOf(mine), passing: !!mine.passUntil, ...(mine.askOrder && { order: true }), ...(mine.askMay && { may: true }) } : null, // my phase stops (turns.js), and whether I'm passing until my turn
+    stops: self ? { ...stopsOf(self), passing: !!self.passUntil, ...(self.askOrder && { order: true }), ...(self.askMay && { may: true }) } : null, // my phase stops (turns.js), and whether I'm passing until my turn
     discard: toDiscard(game), // cards the active player must discard at cleanup (hand size 7)
     choosing: game.phase === 'mulligan' ? game.choosing || null : null, // whoever won the coin flip, while they choose to play or draw
     alwaysYes: mine?.alwaysYes || [], // mine only

@@ -2,7 +2,7 @@
 // (cards/scripts-decks2.js).
 import { EFFECTS, who, objOf, dealDamage } from './effects.js';
 import { moveObject, zoneList, searchOptions, shuffleLibrary, drawCards, newObject } from './zones.js';
-import { rand } from './util.js';
+import { rand, blocksOf } from './util.js';
 import { characteristics, isCreature } from './layers.js';
 import { checkIf } from './triggers.js';
 import { manaValueOf } from './targets-filter.js';
@@ -246,7 +246,7 @@ export const DECK2_EFFECTS = {
   blowUpBlocked(game, ctx, n) {
     const o = game.objects.get(ctx.event?.subject);
     if (!o || o.zone !== 'battlefield' || o.controller !== ctx.controller) return null;
-    const by = game.zones.battlefield.filter((u) => [].concat(game.objects.get(u).blocking ?? []).includes(o.uid)), name = game.cardName(o);
+    const by = game.zones.battlefield.filter((u) => blocksOf(game.objects.get(u)).includes(o.uid)), name = game.cardName(o);
     const said = by.map((u) => dealDamage(game, o, u, n, { ...ctx, controller: o.controller })).filter(Boolean);
     moveObject(game, o, 'graveyard', { by: ctx.controller, quiet: true, sacrifice: true });
     return [`${name} was sacrificed`, ...said].join('; ');

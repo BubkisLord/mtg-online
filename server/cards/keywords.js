@@ -184,6 +184,10 @@ export const KEYWORDS = {
   blitz: { glossary: 'blitz', rules: 'casting', alt: (text) => altCost(text, 'Blitz') },
   // Warp {cost}: exiled at the next end step; its owner may cast it from exile on a later turn (zones.js obj.warped)
   warp: { glossary: 'warp', rules: 'casting', alt: (text) => altCost(text, 'Warp') },
+  // Impending N—{cost}: it enters with N time counters and isn't a creature while it has one; one comes off at your end step
+  // (zones.js obj.impending, layers.js, effects-widen10.js impendTick)
+  impending: { glossary: 'impending', rules: 'casting', alt: (text) => { const m = /^Impending (\d+)—((?:\{[^}]+\})+)/m.exec(text || ''); return m && { cost: m[2], impending: Number(m[1]) }; },
+    triggers: [{ on: 'yourEndStep', if: { ability: { stillImpending: true } }, text: 'Impending: remove a time counter from it.', do: [{ impendTick: true }] }] },
   surge: { glossary: 'surge', rules: 'casting', alt: (text) => altCost(text, 'Surge'), if: 'castAnother', why: 'you have cast another spell this turn' },
   // Mayhem {cost}: from your graveyard, the turn you discarded it (zones.js obj.discardedTurn)
   mayhem: { glossary: 'mayhem', rules: 'casting', alt: (text) => altCost(text, 'Mayhem'), from: 'graveyard', if: 'discardedNow', why: 'you discarded it this turn' },

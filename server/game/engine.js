@@ -15,6 +15,7 @@ import { choose, activate } from './triggers.js';
 import { byHandProblem } from './by-hand.js';
 import { cascadeChose } from './cascade.js';
 import { UNDO, beforeAction, noteAction, settleUndo, isByHand } from './undo.js';
+import { actsAs } from './effects-widen10.js';
 import { matchLive, beginMatch, matchFirst, sideboard, chooseFirst, endMatch } from './match.js';
 
 // Plays after which the turn goes on by itself when there is nothing left to do (turns.js carryOn).
@@ -343,11 +344,12 @@ export class Game {
   // One action, all or nothing: if it throws (a refusal or a bug), the game is put back exactly as
   // it was, so a bad message can never leave a half-done move behind.
   act(pid, action) {
-    const p = this.playerById(pid);
-    if (!p) throw new GameError('Not in this game');
+    if (!this.playerById(pid)) throw new GameError('Not in this game');
     if (!action || typeof action !== 'object' || Array.isArray(action)) throw new GameError('Bad action');
     const type = action.type;
     if (typeof type !== 'string' || type.length > 32) throw new GameError('Bad action');
+    pid = actsAs(this, pid, type, Object.hasOwn(SOCIAL, type)); // a turn someone else controls (effects-widen10.js)
+    const p = this.playerById(pid);
     const snap = this.snapshot();
     const before = beforeAction(this, pid, type);
     this.actor = pid;

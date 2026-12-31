@@ -45,6 +45,7 @@ import { widen5Effects, palmed } from './effects-widen5.js';
 import { widen6Effects, vigorOver } from './effects-widen6.js';
 import { widen7Effects, attackersSafe, hazed } from './effects-widen7.js';
 import { widen8Effects, hostSafe, noteRed } from './effects-widen8.js';
+import { widen10Effects } from './effects-widen10.js';
 import { playedEffects, unpreventable, redirectTo } from './effects-played.js';
 import { putCounters, playerCountersAfter } from './counters.js';
 import { precon2Effects, tokenSwap } from './effects-precon2.js';
@@ -92,7 +93,7 @@ export function modesFor(game, o, face, pid) {
   const script = scriptFor(game, { ...o, modes: null }, face);
   if (!script?.modes) return null;
   return script.modes.map((part, index) => {
-    const cost = part.cost && { cost: part.cost }; // spree, tiered: what this mode adds to the cost
+    const cost = { ...(part.cost && { cost: part.cost }), ...(part.paw && { paw: part.paw }) }; // spree, tiered: what this mode adds to the cost; paw: Season of Gathering's {P}
     if (!part.target) return { index, text: part.text, ...cost, ok: true, targets: null };
     const [min, max] = targetCount(part);
     const legal = legalTargets(game, { ...o, controller: pid }, part, pid);
@@ -464,6 +465,7 @@ Object.assign(EFFECTS, widen5Effects());
 Object.assign(EFFECTS, widen6Effects());
 Object.assign(EFFECTS, widen7Effects());
 Object.assign(EFFECTS, widen8Effects());
+Object.assign(EFFECTS, widen10Effects());
 Object.assign(EFFECTS, playedEffects()); // cards from decks that have been played (effects-played.js)
 Object.assign(EFFECTS, widenEffects()); // cards that finish library decks (effects-widen.js)
 Object.assign(EFFECTS, stapleEffects()); // the most-played Commander cards (effects-staples.js)

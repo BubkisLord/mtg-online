@@ -30,6 +30,7 @@ import { scriptFor, targetedParts } from './effects.js';
 import { slotTargets } from './targets.js';
 import { paymentFor } from './mana.js';
 import { tryOut } from './bot-try.js';
+import { driverOf, seatOf } from './effects-widen10.js';
 
 const typeOf = (st, o) => {
   if (o?.live?.type) return o.live.type; // what it is now (an Aura can make a creature a Treasure: Minimus Containment)
@@ -239,6 +240,10 @@ function payableX(game, pid, a) {
 // "up to one target artifact, up to one target creature, and up to one target enchantment" (Convert to Slime, typeSlots): the bot's
 // targets, best first, kept only while each still has a slot of its own
 export function decide(game, pid, rng = Math.random) {
+  // a turn someone else controls (Emrakul): the player waits; a bot that controls one answers what it must, and passes the rest by
+  const seat = seatOf(game, pid), d = driverOf(game);
+  if (d?.pid === pid) return null;
+  if (seat !== pid) { const st = game.stateFor(pid), a = st.choice?.mine || st.peek || st.priority?.mine || st.discard > 0 ? decide0(game, seat, rng) : null; return a && a.type !== 'concede' ? a : st.choice || st.priority || st.zones.stack.length ? null : { type: 'endTurn' }; }
   const a = payableX(game, pid, oneOfTwo(game, pid, decide0(game, pid, rng)));
   if (a?.type !== 'cast' || !Array.isArray(a.targets) || a.targets.some((t) => typeof t !== 'string')) return a;
   const slots = game.stateFor(pid).mana?.castable?.[a.uid]?.find((f) => (f.face ?? 0) === (a.face ?? 0))?.targets?.typeSlots;
@@ -288,6 +293,7 @@ function decide0(game, pid, rng = Math.random) {
   if (ch?.mine) {
     if (ch.kind === 'commander') return { type: 'choose', id: ch.id, values: ['command'] };
     if (ch.sameOwner) { const from = oneYardOf(st, pid, ch.options); return { type: 'choose', id: ch.id, values: ((ch.min ?? 1) === 0 && st.objects[from[0]?.value]?.owner === pid ? [] : from.slice(0, ch.max ?? 1)).map((o) => o.value) }; }
+    if (ch.sumMv) { let left = ch.sumMv.max; const values = []; for (const o of [...ch.options].sort((a, b) => ch.sumMv.of[b.value] - ch.sumMv.of[a.value])) if (ch.sumMv.of[o.value] <= left) { left -= ch.sumMv.of[o.value]; values.push(o.value); } return { type: 'choose', id: ch.id, values }; } // Ancient Brass Dragon: the dearest that fit
     if (ch.onePerZone) { // The Spot: an opponent's best permanent, and the best card in an opponent's graveyard
       const theirs = ch.options.filter((o) => { const x = st.objects[o.value]; return x && (x.zone === 'battlefield' ? x.controller : x.owner) !== pid; });
       const values = ['battlefield', 'graveyard'].map((z) => best(theirs.filter((o) => st.objects[o.value].zone === z), (o) => worth(st, st.objects[o.value]))?.value).filter(Boolean);
@@ -916,7 +922,7 @@ function tokenPlay(st, pid, me, opp, hand, when) {
     const o = st.objects[uid];
     if (!o) continue;
     for (const ab of list) {
-      if (!ab.ok || ab.loyalty != null || ab.crew || ab.tapWith || ab.hasX || ab.sameMv || ab.counterFrom) continue; // sameMv: Kozilek
+      if (!ab.ok || ab.loyalty != null || ab.crew || ab.tapWith || ab.hasX || ab.sameMv || ab.counterFrom || ab.slots) continue; // sameMv: Kozilek
       // which costs it pays: a sacrifice, life (keeping 8 to spare), counters off the permanent, the card
       // exiled from its graveyard (encore, embalm, eternalize), or a spare land cycled from hand
       const fromYard = o.zone === 'graveyard' && ab.from === 'graveyard';
