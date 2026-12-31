@@ -275,3 +275,32 @@ test('a dungeon\'s whole printed card is served; other cards only their art', as
   assert.deepEqual(asked, ['https://cards.scryfall.io/large/front/5/9/x.jpg?1']);
   assert.equal(await cachedArt(dir, { get: (x) => cards[x] }, `${other}-card.jpg`, fetchFn), null);
 });
+
+test('a rematch starts afresh: no dungeon, completed dungeons, initiative, or anything else a card left on a player', () => {
+  const { g, a, b } = playing();
+  const p = g.playerById(a.id);
+  p.dungeon = { name: TOMB, room: 2 }; p.dungeonsDone = [LOST];
+  p.speed = 4; p.sunsCast = 1; g.playerById(b.id).silencedTurn = 1;
+  g.initiative = a.id; g.monarch = b.id; g.day = 'night';
+  const g2 = g.constructor.fromJSON(JSON.parse(JSON.stringify(g)), { db }); // …also after the server restarted
+  for (const game of [g, g2]) {
+    for (const q of game.players) q.connected = true;
+    game.act(b.id, { type: 'concede' });
+    game.act(a.id, { type: 'rematch' });
+    const me = game.playerById(a.id);
+    assert.equal(me.dungeon, null);
+    assert.deepEqual(me.dungeonsDone, []);
+    assert.deepEqual([me.speed, me.sunsCast, game.playerById(b.id).silencedTurn, game.initiative, game.monarch, game.day], Array(6).fill(undefined));
+    assert.ok(me.deck && me.token && me.stops && me.name, 'who sits there, with which deck, stays');
+    assert.equal(game.stateFor(b.id).players.find((x) => x.id === a.id).dungeon, null);
+  }
+});
+
+test('the dungeons to choose from come as cards', () => {
+  const { g, a } = playing();
+  const map = put(g, a.id, 'Map Test');
+  tap(g, a.id, map);
+  for (let i = 0; i < 20 && !g.choices.length && g.priority; i++) g.tick(g.priority.endsAt);
+  const st = g.stateFor(a.id), o = st.choice.options.find((x) => x.value === LOST);
+  assert.equal(st.cards[o.card].name, LOST);
+});

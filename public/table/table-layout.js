@@ -83,7 +83,9 @@ export function installLayout(tp, { ctx, el, root }) {
     for (const seat of seats) seat.rect = rel(seat.field.getBoundingClientRect());
     // a dungeon stands at the left of its player's battlefield; their permanents take the rest
     const plateTop = el.plate.getBoundingClientRect().top - rootR.top;
-    for (const seat of seats) seat.rect = placeDungeon(ctx, seat.pid, seat.rect, { hidden: seat.hidden, maxW: 250 * ctx.u * k, floor: seat.mirror ? Infinity : Math.max(plateTop - 4 * ctx.u, seat.rect.y + seat.rect.h * 0.4) });
+    // (the phase ladder's switches reach a little into the battlefield)
+    const skip = ctx.root.querySelector('.tb-autoskip')?.getBoundingClientRect(), skipEnd = skip?.width ? skip.right - rootR.left + 5 * ctx.u : 0;
+    for (const seat of seats) seat.rect = placeDungeon(ctx, seat.pid, seat.rect, { hidden: seat.hidden, maxW: 250 * ctx.u * k, floor: seat.mirror ? Infinity : Math.max(plateTop - 4 * ctx.u, seat.rect.y + seat.rect.h * 0.4), clear: skipEnd < seat.rect.x + 40 * ctx.u ? skipEnd : 0 });
     // a duel shares one card size between both halves so the table reads as balanced
     const duel = seats.length === 2;
     const shared = duel ? Math.min(...seats.map((x) => fitWidth(x.rect.h))) : null;

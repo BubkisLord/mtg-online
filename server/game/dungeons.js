@@ -109,7 +109,7 @@ export function venture(game, pid, answer = null, prompt = 'Venture into the dun
   if (!p.dungeon && undercity) { enter(game, p, 'Undercity', 0); return `${p.name} ventured into Undercity`; }
   if (!p.dungeon) {
     if (!DUNGEON_NAMES.includes(pick)) {
-      return { wait: { pid, kind: 'resolve', prompt: `${prompt}: choose a dungeon`, options: DUNGEON_NAMES.map((n, i) => ({ value: n, label: `${n} (${DUNGEONS[n].length} rooms, first: ${roomLabel(n, 0)})`, ...(i === 0 && { primary: true }) })), min: 1, max: 1 } };
+      return { wait: { pid, kind: 'resolve', prompt: `${prompt}: choose a dungeon`, options: DUNGEON_NAMES.map((n, i) => ({ value: n, card: dungeonCard(game, n), label: `${n} (${DUNGEONS[n].length} rooms, first: ${roomLabel(n, 0)})`, ...(i === 0 && { primary: true }) })), min: 1, max: 1 } };
     }
     enter(game, p, pick, 0);
     return `${p.name} ventured into ${pick}`;

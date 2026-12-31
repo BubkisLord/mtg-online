@@ -182,6 +182,17 @@
 .tb-dungeon > .mtg-card { box-shadow: 0 0 0 1px var(--seat, transparent), 0 calc(var(--cw) * .05) calc(var(--cw) * .14) rgba(0,0,0,.5); }
 .tb-dungeon:hover > .mtg-card, .tb-dungeon:focus-visible > .mtg-card { box-shadow: 0 0 0 calc(var(--u) * 2) rgba(236, 208, 138, .75), 0 calc(var(--cw) * .06) calc(var(--cw) * .16) rgba(0,0,0,.55); }
 .tb-reduce .tb-dungeon .cf-room { transition: none; }
+/* the rooms its player can go to next, clicked on the card */
+.tb-dungeon.choosing { z-index: 30; }
+.tb-room { position: absolute; z-index: 8; padding: 0; margin: 0; border: 0; border-radius: calc(var(--cw) * .012); cursor: pointer; background: rgba(127, 180, 255, .14); color: #fff;
+  box-shadow: 0 0 0 max(2px, calc(var(--cw) * .01)) rgba(127, 180, 255, .95), 0 0 calc(var(--cw) * .06) rgba(127, 180, 255, .7); animation: tb-roompulse 1.6s ease-in-out infinite; }
+.tb-room:hover, .tb-room:focus-visible { background: rgba(127, 180, 255, .34); outline: none; animation: none; box-shadow: 0 0 0 max(3px, calc(var(--cw) * .016)) #fff, 0 0 calc(var(--cw) * .1) rgba(127, 180, 255, .95); }
+.tb-room span { display: none; }
+.tb-dungeon > .mtg-card:not(.map-shown) ~ .tb-room { background: rgba(24, 38, 62, .94); font: 700 calc(var(--cw) * .06)/1.1 var(--font-ui, sans-serif); }
+.tb-dungeon > .mtg-card:not(.map-shown) ~ .tb-room span { display: block; }
+@keyframes tb-roompulse { 50% { background: rgba(127, 180, 255, .3); } }
+.tb-reduce .tb-room { animation: none; }
+@media (prefers-reduced-motion: reduce) { .tb-room { animation: none; } }
 .tb-fly, .tb-tilt { position: absolute; inset: 0; }
 .tb-tilt { transition: transform var(--tb-dur) cubic-bezier(.2,.7,.3,1), filter .2s; transform-origin: 50% 50%; }
 .tb-face { position: absolute; inset: 0; z-index: 0; }

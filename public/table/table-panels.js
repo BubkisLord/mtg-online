@@ -2,6 +2,7 @@
 // A part of the game table: mountTable (table.js) installs it and shares its state through `tp`. Split out of table.js on 27 Dec 2026.
 import { h, esc, cardOf, cardName, playerColour, STEPS, STEP_LABEL, plural, whoAttacks } from './util.js';
 import { fillObjNode } from './cards.js';
+import { roomChoice } from './dungeon.js';
 import { pickPayment, pickPitch, noHands, targetLabel } from './actions.js';
 
 const taxText = (t) => [t.n && `${t.n} mana`, t.pips].filter(Boolean).join(' and '); // what attacking costs: "2 mana", "{W/P}{W/P}" (Norn's Annex)
@@ -60,9 +61,10 @@ export function installPanels(tp, { ctx, el, ensureNode, root }) {
     if (!c) { choiceShown = null; return; }
     const who = ctx.state.players.find((p) => p.id === c.pid)?.name || 'Someone';
     box.querySelector('.tb-ctext').textContent = c.mine ? c.prompt : `${who} is choosing: ${c.prompt}`;
-    box.querySelector('.tb-cbtn').hidden = !c.mine;
+    const onCard = !!roomChoice(ctx); // the dungeon's next room is clicked on its card
+    box.querySelector('.tb-cbtn').hidden = !c.mine || onCard;
     box.classList.toggle('mine', !!c.mine);
-    if (c.mine && choiceShown !== c.id) { choiceShown = c.id; openChoice(); }
+    if (c.mine && choiceShown !== c.id) { choiceShown = c.id; if (!onCard) openChoice(); }
   }
   let choiceShown = null;
   let mayAsked = null; // the id of the "you may" question on screen

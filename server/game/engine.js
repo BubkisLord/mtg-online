@@ -60,7 +60,23 @@ const freshPlayerState = (life) => ({
   mulligans: 0, kept: false, toBottom: 0, lost: false, emblems: [] /* { from, text, static } */, conceded: false, drewFromEmpty: false, peek: null,
   lossReason: null /* why they are out: 'concede' | 'left' | 'time' */, lossHint: null /* the loss last announced (view.js lossReasons) */,
   alwaysYes: [] /* the "you may" questions answered yes from now on (stack.js answerAlways) */, skipTurns: 0, skipUntapSteps: 0, passUntil: null, clock: null,
+  dungeon: null, dungeonsDone: [] /* dungeons.js */,
 });
+// What cards add to a game or a player as it is played (the monarch, a player's speed, "this turn" marks…) goes with
+// that game: `before`, noted as it starts, names what was there already, and everything since is dropped.
+const KEPT = ['match', 'practice', 'tryout', 'tutorial', 'lesson', 'playtest', 'hostId', 'before'];
+export function forgetPlayers(game) {
+  for (const p of game.players) {
+    const had = game.before?.players[p.id];
+    if (had) for (const k of Object.keys(p)) if (!had.includes(k)) delete p[k];
+  }
+}
+function forgetGame(game) {
+  if (!game.before) return;
+  forgetPlayers(game);
+  const had = game.before.game;
+  for (const k of Object.keys(game)) if (!had.includes(k) && !KEPT.includes(k)) delete game[k];
+}
 
 // Everywhere but on the battlefield or the stack a two-faced card is only its front face (rule 712.8): "Artifact // Land"
 // is an artifact card. In a game its type line is the front's; a permanent's own is layers.js typeLineOf or characteristics.
@@ -310,6 +326,7 @@ export class Game {
       p.art = decks[p.id]?.cosmetics?.art || null;
       p.lessons = (decks[p.id]?.sideboard || []).flatMap((e) => (/\bLesson\b/.test(this.card(e.card)?.type || '') ? Array(e.qty || 1).fill(e.card) : [])); // what "learn" can take
     }
+    this.before = { game: Object.keys(this), players: Object.fromEntries(this.players.map((p) => [p.id, Object.keys(p)])) };
     this.phase = 'mulligan';
     this.startedAt = new Date().toISOString();
     if (matchLive(this)) this.log(`Best of ${this.match.bestOf}: game ${this.match.games.length + 1}.`);
@@ -511,6 +528,7 @@ export class Game {
     this.phase = 'lobby';
     this.lesson = null; // a rematch of a lesson is a whole practice game
     this.tutorial = false; // …and so is a rematch of the Tutorial
+    forgetGame(this);
     this.resetTable();
     // Only those still at the table stay ready: someone who left (or lost the connection) must come back
     // and ready up again, so the host can't start a game with an empty seat (below).
