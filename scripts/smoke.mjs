@@ -591,8 +591,8 @@ smoke: try {
     await eve.locator('.tb-pickbar', { hasText: 'pay for Grizzly Bears' }).waitFor();
     // the two Forests are one pile: two clicks in the same place take both
     await eve.locator(`.tb-obj[data-uid="${lands[1]}"]`).hover({ force: true });
-    for (const n of [1, 2]) { const at = await settled(eve.locator(`.tb-obj[data-uid="${lands[1]}"]`)); await eve.mouse.click(at.x + at.width / 2, at.y + at.height / 2, { delay: 40 }); await eve.locator('.tb-pickbar button', { hasText: `Cast (${n})` }).waitFor(); }
-    await eve.locator('.tb-pickbar button', { hasText: 'Cast (2)' }).click();
+    for (const n of [1, 2]) { const at = await settled(eve.locator(`.tb-obj[data-uid="${lands[1]}"]`)); await eve.mouse.click(at.x + at.width / 2, at.y + at.height / 2, { delay: 40 }); await eve.locator('.tb-pickbar button', { hasText: new RegExp(`^Cast\\s*${n}$`) }).waitFor(); }
+    await eve.locator('.tb-pickbar button', { hasText: /^Cast\s*2$/ }).click();
     await eve.locator('.tb-orderlist').waitFor();
     await eve.locator('.tb-orderlist button', { hasText: 'Smoke Reader' }).click();
     if (SHOTS) await eve.screenshot({ path: path.join(SHOTS, 'order.png') });
