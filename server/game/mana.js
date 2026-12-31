@@ -218,7 +218,7 @@ export function spendOnly(extra) {
   const alts = m[1].split(/ and\/or | or |, /).map((alt) => alt.split(' ')); // "Aura and/or Equipment" (Codsworth)
   if (!alts.every((ws) => ws.every((w) => TYPE_WORD.test(w)))) return null;
   // "… or activate abilities of creature sources", "… of Dragons", "… of artifacts": the abilities of what has that type (sourcesFor)
-  const of = /\bactivate abilities of ([A-Za-z]+?)(?: sources|s)?\.?$/.exec(m[0])?.[1];
+  const of = (/\bactivate abilities of ([A-Za-z]+?)(?: sources|s)?\.?$/.exec(m[0]) || /\bactivate an ability of an? ([A-Z][a-z]+) source\.?$/.exec(m[0]))?.[1]; // Villainous Hideout
   return { alts: alts.map((ws) => ws.map((w) => w[0].toUpperCase() + w.slice(1))), chosen: !!m[2], ...(of && { abilityOf: of[0].toUpperCase() + of.slice(1) }) };
 }
 // Can mana with this restriction pay for that spell? (type: the face's type line; changeling: every creature type)
@@ -1007,6 +1007,8 @@ export function altCostsFor(game, pid, card, o = null) {
   const text = card.text || card.faces?.[0]?.text || ''; // a two-faced card's text is on its faces
   const mir = /^Miracle ((?:\{[^}]+\})+)/m.exec(text);
   if (mir && o?.zone === 'hand' && o.miracle != null && o.miracle === game.turn?.number) out.push({ alt: 'miracle', cost: mir[1], from: 'hand', ok: true, anyTime: true });
+  // "Nonland cards in your hand have miracle {0}." (Molecule Man)
+  else if (o?.zone === 'hand' && o.miracle != null && o.miracle === game.turn?.number && !isLandType(castFaces(card)[0].type)) { const g = staticsOf(game, pid).find((s) => s.grantMiracle); if (g) out.push({ alt: 'miracle', cost: g.grantMiracle, from: 'hand', ok: true, anyTime: true }); }
   // "You may cast spells from your hand without paying their mana costs." (Tamiyo, Field Researcher's emblem)
   if ((!o || o.zone === 'hand') && ((game.playerById(pid)?.emblems || []).some((e) => (e.static || []).some((s) => s.castFromHandFree && (s.turn == null || s.turn === game.turn?.number))) || (o && !isLandType(castFaces(card)[0].type) && staticsOf(game, pid).some((s) => s.castFromHandFree)))) out.push({ alt: 'free', cost: '{0}', from: 'hand', ok: true });
   const em = (k) => (game.playerById(pid)?.emblems || []).some((e) => (e.static || []).some((s) => s[k]));

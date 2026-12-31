@@ -2,6 +2,7 @@
 // lines the drafter leaves (cards/registry.js withDraft); its effects are in game/effects-loaded*.js.
 import { LOADED2_SCRIPTS } from './scripts-loaded2.js';
 import { LOADED3_SCRIPTS } from './scripts-loaded3.js';
+import { LOADED4_SCRIPTS } from './scripts-loaded4.js';
 
 const full = (s) => ({ status: 'full', ...s });
 const plus = (s) => ({ status: 'full', plus: true, ...s });
@@ -75,5 +76,5 @@ export const LOADED_SCRIPTS = {
     { on: 'doorOpens', door: 1, text: 'When you unlock this door, mill three cards, then return a creature card from your graveyard to the battlefield.', do: [{ mill: 3 }, { fromGraveyard: { cards: { type: 'Creature' }, to: 'battlefield', n: 1 } }] },
   ] }),
   ...LOADED2_SCRIPTS,
-  ...LOADED3_SCRIPTS,
+  ...LOADED3_SCRIPTS, ...LOADED4_SCRIPTS,
 };

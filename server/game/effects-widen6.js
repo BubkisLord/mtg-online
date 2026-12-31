@@ -40,7 +40,7 @@ export function widen6Word(game, q, o, ctx) {
 
 // ---- rules ----
 // "can't be sacrificed" (Alexios): whether `o` fits a filter for what may be sacrificed
-export const sacOk = (game, filter, o, c) => !!o && !scriptOf(game, o)?.cantBeSacrificed && matches(game, filter, o, c);
+export const sacOk = (game, filter, o, c) => !!o && !scriptOf(game, o)?.cantBeSacrificed && !(o.noSacBy && o.noSacBy === o.controller) && matches(game, filter, o, c);
 // "You may spend mana as though it were mana of any color." (Chromatic Orrery): `shown` is what the price still says
 export function anyColorPips(game, pid, cost, also = false) {
   if (!cost.pips.some((p) => p.kind === 'mana' && !p.colors.includes('C')) || (!also && !oncePerView(game, `manaAnyColor:${pid}`, () => staticsOf(game, pid).some((s) => s.manaAnyColor)))) return cost;
@@ -86,6 +86,7 @@ export function widen6Effects() { return {
       for (const h of gone) moveObject(game, game.objects.get(h), 'graveyard', { by: pid, quiet: true });
       if (gone.length) record(game, { type: 'discards', pid, n: gone.length });
       if (up && at(game, u)) putCounters(game, at(game, u), '+1/+1', up, ctx.controller);
+      record(game, { type: 'connived', uid: u, controller: pid });
       s.said.push(`${name} connived${up ? ` and got ${up === 1 ? 'a +1/+1 counter' : `${up} +1/+1 counters`}` : ''}`);
       s.left.shift(); s.drew = false; ctx = { ...ctx, answer: null };
     }

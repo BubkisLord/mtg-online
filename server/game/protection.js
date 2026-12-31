@@ -2,7 +2,7 @@
 // "protection from Dragons", "protection from black and from white". What it stops here: being targeted by,
 // dealt damage by, and blocked by (combat.js evasion) what it names. (Enchanting and equipping are left to
 // the table.)
-import { characteristics } from './layers.js';
+import { characteristics, allStatics } from './layers.js';
 
 const COLOUR = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' };
 const TYPES = { creatures: 'Creature', artifacts: 'Artifact', enchantments: 'Enchantment', instants: 'Instant', sorceries: 'Sorcery', planeswalkers: 'Planeswalker', lands: 'Land' };
@@ -37,4 +37,10 @@ export function protectedFrom(game, o, src) {
     if (/^[A-Z][a-z]+$/.test(w) && new RegExp(`\\b${SINGULAR(w)}\\b`).test(c.type || '')) return w0;
   }
   return null;
+}
+
+// "You … have protection from the chosen card type." (Serra's Emissary): is the player protected from this source?
+export function playerProtectedFrom(game, pid, src) {
+  if (!src) return false;
+  return allStatics(game).some((s) => { const t = s.youProtectChosenType && s.controller === pid && game.objects.get(s.source)?.chosenCardType; return t && new RegExp(`\\b${t}\\b`).test(characteristics(game, src).type || ''); });
 }

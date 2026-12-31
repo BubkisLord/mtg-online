@@ -450,7 +450,7 @@ const KEY_TYPES = ['Artifact', 'Creature', 'Enchantment', 'Instant', 'Sorcery'];
 function chooseCardTypeOnEntry(game, o, enter) {
   if (!scriptOf(game, o)?.chooseCardType) return;
   const many = (t) => [...game.objects.values()].filter((x) => x.owner === o.controller && x.uid !== o.uid && new RegExp(`\\b${t}\\b`).test(game.card(x.card)?.type || '')).length;
-  o.chosenCardType = KEY_TYPES.includes(enter?.cardType) ? enter.cardType : [...KEY_TYPES].sort((a, b) => many(b) - many(a))[0];
+  o.chosenCardType = KEY_TYPES.includes(enter?.cardType) ? enter.cardType : typeof scriptOf(game, o).chooseCardType === 'string' ? scriptOf(game, o).chooseCardType : [...KEY_TYPES].sort((a, b) => many(b) - many(a))[0];
   game.emit('chooseType', { uid: o.uid, type: o.chosenCardType, text: `${game.playerName(o.controller)} chose ${o.chosenCardType.toLowerCase()} for ${game.cardName(o)}.` }, { by: null, manual: false });
 }
 
@@ -544,7 +544,7 @@ export function drawCards(game, pid, n, { by = pid, quiet = false, source = null
     drawn.push(obj);
     if (obj && game.turn) obj.drawnTurn = game.turn.number; // "cards in your hand drawn this turn" (Sylvan Library)
     const nth = game.turn ? ((game.turn.drawn ||= {})[pid] = (game.turn.drawn[pid] || 0) + 1) : 0;
-    if (nth === 1 && obj && /^Miracle /m.test(game.card(obj.card)?.text || '')) obj.miracle = game.turn.number; // miracle: castable for its cost this turn
+    if (nth === 1 && obj && (/^Miracle /m.test(game.card(obj.card)?.text || '') || allStatics(game).some((s) => s.grantMiracle && s.controller === pid))) obj.miracle = game.turn.number; // miracle: castable for its cost this turn
     (game.trig ||= []).push({ type: 'cardDrawn', pid, nth, ...(firstInDrawStep && { drawStep: true }) }); // "Whenever a player draws a card" (one each); nth: their how-manyth this turn
   }
   noteDrawn(game, pid, drawn.length, source); // a quiet draw too (opening hands aren't counted: tally.js)

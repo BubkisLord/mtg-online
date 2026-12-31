@@ -241,6 +241,7 @@ export function libraryEffects() { return {
         if (picked.length) markPaid(game, ctx, eff);
         // connive: a nonland card discarded puts a +1/+1 counter on the creature that connived
         const src = eff.connive && game.objects.get(ctx.source);
+        if (src) (game.trig ||= []).push({ type: 'connived', uid: src.uid, controller: pid }); // "Whenever a creature you control connives"
         if (src?.zone === 'battlefield' && nonland) { putCounters(game, src, '+1/+1', 1, ctx.controller); return `${game.playerName(pid)} discarded ${names.join(', ')} and ${game.cardName(src)} got a +1/+1 counter`; }
         return all && picked.length > 1 ? `${game.playerName(pid)} discarded their hand (${picked.length})` : `${game.playerName(pid)} discarded ${names.join(', ') || 'nothing'}`;
       },

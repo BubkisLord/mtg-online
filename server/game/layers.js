@@ -340,6 +340,7 @@ function compute(game, o) {
   const onField = o.zone === 'battlefield';
   // "becomes an artifact in addition to its other types" until end of turn (Stone by Sunlight)
   if (onField && o.temp?.creatureType && c.creature) c.type = `${c.type.split(' — ')[0]} — ${o.temp.creatureType}`; // "becomes the creature type of your choice until end of turn"
+  for (const t of (onField && c.creature && o.temp?.subtypes) || []) if (!new RegExp(`\\b${t}\\b`).test(c.type)) c.type = c.type.includes(' — ') ? `${c.type} ${t}` : `${c.type} — ${t}`; // Loki's Scepter
   for (const t of (onField && o.temp?.types) || []) if (!new RegExp(`\\b${t}\\b`).test(c.type)) c.type = c.type.replace(/^((?:Legendary |Snow )*)/, `$1${t} `);
   // "Until end of turn, this land becomes a 3/3 red and green Elemental creature with hexproof. It's
   // still a land." (o.temp.animate), and earthbend's lasting 0/0 creature with haste (o.animated)
@@ -350,6 +351,7 @@ function compute(game, o) {
   const statics = onField ? allStatics(game) : [];
   // Abilities first (grants), so anthems can ask about them.
   for (const s of statics) if (s.protectOutsideIdentity && matches(game, s.filter, o, s)) for (const k of outsideIdentity(game, s.controller)) keywords.add(k); // Commander's Plate
+  for (const s of statics) if (s.protectChosenType && matches(game, s.filter, o, s)) { const t = game.objects.get(s.source)?.chosenCardType; if (t) keywords.add(`protection from ${t === 'Sorcery' ? 'sorceries' : `${t.toLowerCase()}s`}`); } // Serra's Emissary
   for (const s of statics) if (s.grant && matches(game, s.filter || 'creature.you', o, s)) for (const k of [].concat(s.grant)) keywords.add(k);
   // "… and is an Angel in addition to its other types" (Angelic Destiny); "… and is goaded" (an Aura):
   // the goad lasts as long as the static does, by the static's controller.

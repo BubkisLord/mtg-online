@@ -51,6 +51,7 @@ late.notes = function notes(game, ev) {
     if (give) { // cards an effect lets you cast now, and what then happens
       give.cards.splice(give.cards.indexOf(sp.card), 1);
       if (give.ownerLoses) { game.playerById(sp.owner).life -= manaValueOf(game, sp); game.emit('note', { text: `${game.playerName(sp.owner)} loses ${manaValueOf(game, sp)} life (${give.name}).` }, { by: null }); }
+      if (give.counterOn && at(game, give.counterOn)) putCounters(game, at(game, give.counterOn), '+1/+1', 1, ev.pid); // Helmut Zemo
       if (give.give && /\bCreature\b/.test(typeOf(game, sp))) giveSpell(sp, give.give);
     }
   }

@@ -286,7 +286,7 @@ Object.assign(ME2_EFFECTS, {
 });
 
 // Pay {n} generic from a player's pool and untapped mana sources (Champions of Minas Tirith)
-function payGeneric(game, p, n) {
+export function payGeneric(game, p, n) {
   const pay = solve(parseCost(`{${n}}`), { pool: poolFor(game, p), sources: manaSources(game, p.id), life: p.life });
   if (!pay) return false;
   applyPayment(game, p, pay);

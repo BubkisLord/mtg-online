@@ -645,6 +645,8 @@ function collectNow(game, ev, memo) {
   }
   // "Whenever one or more creatures you control deal combat damage to a player this turn" (Jace, Cunning Castaway)
   // "Whenever your opponents are dealt combat damage, if any of that damage was dealt by a Warrior" (Mindblade Render): once per damage step
+  // `each`: once for each of your opponents who was hit (Puppet Master)
+  if (ev.type === 'combatDamageHits') for (const pid of new Set(ev.hits.map((h) => h.player))) each('eachOpponentHitBy', (x, t) => pid !== x.controller && ev.hits.some((h) => h.player === pid && h.snap && matches(game, t.filter, h.snap, { controller: x.controller, source: x.uid })));
   if (ev.type === 'combatDamageHits') each('opponentsHitBy', (x, t) => ev.hits.some((h) => h.player !== x.controller && (!t.filter || (h.snap && matches(game, t.filter, h.snap, { controller: x.controller, source: x.uid })))));
   // "Whenever one or more Dragons you control deal combat damage to a player/an opponent": once for each
   // player hit, the event naming that player and the damage those creatures dealt them (ev.n)

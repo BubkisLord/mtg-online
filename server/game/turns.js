@@ -44,6 +44,7 @@ const emptyPools = (game, next = null) => {
     for (const k of Object.keys(p.manaPool)) if (!kept.has(k)) p.manaPool[k] = Math.max(keep ? Math.min(p.manaPool[k], p.combatMana?.[k] || 0) : 0, Math.min(p.manaPool[k], held?.[k] || 0));
     // "If you would lose unspent mana, that mana becomes red instead." (Ozai, the Phoenix King)
     if (statics.some((s) => s.manaTurnsRed && s.controller === p.id)) p.manaPool.R = (p.manaPool.R || 0) + had - Object.values(p.manaPool).reduce((a, b) => a + b, 0);
+    if (statics.some((s) => s.manaTurnsColorless && s.controller === p.id)) p.manaPool.C = (p.manaPool.C || 0) + had - Object.values(p.manaPool).reduce((a, b) => a + b, 0); // Omnath, Locus of the Void
     if (held) for (const k of Object.keys(held)) held[k] = Math.min(held[k], p.manaPool[k] || 0);
     if (keep && p.combatMana) for (const k of Object.keys(p.combatMana)) p.combatMana[k] = Math.min(p.combatMana[k], p.manaPool[k] || 0);
     else p.combatMana = {};

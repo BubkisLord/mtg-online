@@ -10,7 +10,7 @@ import { weldOk } from './effects-widen8.js';
 import { GameError } from './errors.js';
 import { matches, manaValueOf } from './targets-filter.js';
 import { hasKeyword, allStatics, characteristics } from './layers.js';
-import { protectedFrom } from './protection.js';
+import { protectedFrom, playerProtectedFrom } from './protection.js';
 
 // Words for "needs a … to target" messages.
 const WORD = {
@@ -38,6 +38,7 @@ function targetable(game, t, ctrl, srcObj = null) {
   if (typeof t === 'string' && (game.turn?.playerShield?.[t] === 'shroud' || allStatics(game).some((st) => st.playerShroud && st.controller === t))) return false;
   if (typeof t === 'string' && t !== ctrl && !ignore && game.turn?.playerShield?.[t]) return false; // "You gain hexproof until end of turn"
   if (typeof t === 'string' && game.playerById(t)?.timeOut) return false; // Teferi's Protection: protection from everything
+  if (typeof t === 'string' && srcObj && playerProtectedFrom(game, t, srcObj)) return false; // Serra's Emissary
   if (!ignore && veiled(game, t, ctrl, srcObj)) return false; // Veil of Summer
   if (typeof t === 'string') return t === ctrl || ignore || !allStatics(game).some((st) => st.playerHexproof && st.controller === t);
   if (t.zone !== 'battlefield') return true;

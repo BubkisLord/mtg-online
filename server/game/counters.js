@@ -9,6 +9,7 @@ import { matches } from './targets-filter.js';
 // every "plus" first, then every "twice".
 export function countersAfterReplacements(game, o, kind, n, by = o.controller) {
   if (!(n > 0)) return n;
+  if (kind === '-1/-1' && allStatics(game).some((st) => st.noMinusCounters && st.controller === o.controller && matches(game, 'creature', o, { controller: o.controller }))) return 0; // Darksteel Angel
   const mods = allStatics(game).filter((st) => st.counterMore && (!st.counterMore.kind || st.counterMore.kind === kind)
     && (st.counterMore.byYou ? st.controller === by : st.controller === o.controller) && matches(game, st.filter, o, { source: st.source, controller: st.controller }));
   for (const st of mods) n += st.counterMore.plus || 0;

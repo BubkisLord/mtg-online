@@ -39,7 +39,7 @@ const MAX_DAMAGE = 999;
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 // ---------- what a creature is: asked of the layers (layers.js) ----------
-import { protectedFrom } from './protection.js';
+import { protectedFrom, playerProtectedFrom } from './protection.js';
 import { isCreature, keywordsOf, hasKeyword, ptOf, characteristics, ringBearerOf, scriptOf, pacified, faceOf, lockHolds, allStatics } from './layers.js';
 const isArtifact = (game, o) => /\bArtifact\b/.test(characteristics(game, o).type);
 const colorsOf = (game, o) => characteristics(game, o).colors || [];
@@ -55,13 +55,15 @@ export function defenderOf(game, o) {
   const p = pid && game.playerById(pid);
   return p && !p.lost ? p.id : null;
 }
+// Jace, Multiverse Architect: "If they don't [pay], creatures they control can't attack Jaces you control this turn."
+const jaceGuarded = (game, o) => !!game.turn?.jacesOff?.includes(o.controller) && /\bJace\b/.test(characteristics(game, o).type);
 // What `pid`'s creatures may attack besides players: [{ uid, defender }].
 export function attackablePermanents(game, pid) {
   const out = [];
   for (const uid of game.zones.battlefield) {
     const o = game.objects.get(uid);
     const d = defenderOf(game, o);
-    if (d && d !== pid && !outOfReach(game, o)) out.push({ uid, defender: d });
+    if (d && d !== pid && !outOfReach(game, o) && !jaceGuarded(game, o)) out.push({ uid, defender: d });
   }
   return out;
 }
@@ -412,7 +414,7 @@ export function autoDamage(game) {
     if (n > 0) n *= 3 ** (src.untilTurn || []).filter((e) => e.tripleToOpponents && e.pid !== pid).length;
     if (n > 0 && !free && !muted(src) && game.turn?.inkshield?.[pid]) { (out.inkshield ||= {})[pid] = (out.inkshield[pid] || 0) + n; return; } // Inkshield: prevented, and a token for each
     if (n > 0 && !free && !muted(src) && palmFor(game, pid, src.uid) && !(out.palmed || []).some((x) => x.pid === pid && x.uid === src.uid)) { (out.palmed ||= []).push({ pid, uid: src.uid, n }); return; } // Deflecting Palm
-    if (n <= 0 || muted(src) || (!free && playerShielded(game, pid, n))) return;
+    if (n <= 0 || muted(src) || (!free && (playerShielded(game, pid, n) || playerProtectedFrom(game, pid, src)))) return;
     n = shield(pid, n);
     if (n <= 0) return;
     if (zombieMills(game, src)) { (out.mill ||= {})[pid] = (out.mill[pid] || 0) + n; return; } // Undead Alchemist: mills instead of damage
@@ -612,7 +614,7 @@ function applyDamage(game, p, next, { mode, first }) {
     for (const d of next.bySource || []) { const x = game.objects.get(d.uid); if (x && game.turn && (x.isCommander || /\bAssassin\b/.test(characteristics(game, x).type))) (game.turn.assassinHit ||= {})[d.controller] = true; }
     // "Whenever ~ deals combat damage to a creature"
     for (const [uid, from] of Object.entries(next.srcBy || {})) for (const src of new Set(from)) record(game, { type: 'combatDamageCreature', uid, source: src });
-    if (next.bySource?.length) record(game, { type: 'combatDamageHits', hits: next.bySource.map((d) => ({ uid: d.uid, controller: d.controller, player: d.player, n: d.n, snap: game.objects.get(d.uid) })) });
+    if (next.bySource?.length) record(game, { type: 'combatDamageHits', monarch: game.monarch, hits: next.bySource.map((d) => ({ uid: d.uid, controller: d.controller, player: d.player, n: d.n, snap: game.objects.get(d.uid) })) });
     for (const d of next.bySource || []) {
       noteDamage(game, d.controller, d.player, game.objects.get(d.uid), d.n);
       record(game, { type: 'combatDamagePlayer', uid: d.uid, controller: d.controller, player: d.player, n: d.n });
@@ -707,6 +709,7 @@ function attack(game, p, a) {
     const d = defenderOf(game, perm);
     if (!d) throw new GameError(`${game.cardName(perm)} can't be attacked: it isn't a planeswalker or a battle with a protector`);
     if (d === o.controller) throw new GameError(isBattle(game, perm) && !isPlaneswalker(game, perm) ? `You protect ${game.cardName(perm)}, so your creatures can't attack it` : `A creature can't attack its controller's planeswalker`);
+    if (!force && jaceGuarded(game, perm)) throw new GameError(`You didn't pay to attack ${game.cardName(perm)} this turn`);
     if (!force && outOfReach(game, perm)) throw new GameError(`${game.cardName(perm)} can't be attacked while it's attached to a creature`);
     if (a.target != null && a.target !== d) throw new GameError(`${game.cardName(perm)} belongs to ${game.playerName(d)}'s side`);
     a = { ...a, target: d };

@@ -16,7 +16,7 @@ import { noteDamage, noteHurt, during } from './tally.js';
 import { moveObject, zoneList, shuffleLibrary, removeObject, releaseControl } from './zones.js';
 import { afterSpell, castFaces, maxX, paymentFor, altCostsFor, costText, parseCost, taxFor, timingProblem } from './mana.js';
 import { scriptByName } from '../cards/registry.js';
-import { protectedFrom } from './protection.js';
+import { protectedFrom, playerProtectedFrom } from './protection.js';
 import { characteristics, hasKeyword, isCreature, ringBearerOf, pacified, allStatics } from './layers.js';
 import { legalTargets, pickTargets, targetName, targetCount, xTargets, slotsStillLegal, canTarget } from './targets.js';
 import { checkIf, record } from './triggers.js';
@@ -50,6 +50,7 @@ import { widen10Effects } from './effects-widen10.js';
 import { widen11Effects, barricaded, graced } from './effects-widen11.js';
 import { loadedEffects, noteExcess } from './effects-loaded.js';
 import './effects-loaded3.js';
+import './effects-loaded4.js';
 import { loaded2Effects } from './effects-loaded2.js';
 import { late } from './loaded-kit.js';
 import { assassinEffects } from './effects-assassins.js';
@@ -331,6 +332,7 @@ export function dealDamage(game, srcObj, t, n, ctx) {
     const p = pl(game, t);
     if (!p) return null;
     if (sheltered(p.id, null)) return `${n} damage to ${p.name} is prevented`;
+    if (!free && playerProtectedFrom(game, p.id, srcObj || (ctx?.source && game.objects.get(ctx.source)))) return `${n} damage to ${p.name} is prevented`;
     if (!free && playerShielded(game, p.id, n)) return `${n} damage to ${p.name} is prevented`;
     n = cappedDamage(game, p.id, n);
     if (srcObj && srcObj.zone === 'battlefield' && hasKeyword(game, srcObj, 'infect')) { // infect: poison counters instead of life loss
