@@ -395,7 +395,7 @@ async function setUpServer() {
   const done = playing(); done.code = 'DONE';
   done.act(done.players[0].id, { type: 'concede' });
   fs.writeFileSync(path.join(gamesDir, 'DONE.json'), JSON.stringify({ schema: 1, gen: 2, savedAt: new Date().toISOString(), game: done }));
-  const fine = playing(); fine.code = 'FINE';
+  const fine = playing(); fine.code = 'FINE'; fine.options.visibility = 'public';
   fs.writeFileSync(path.join(gamesDir, 'FINE.json'), JSON.stringify({ schema: 1, gen: 2, savedAt: new Date().toISOString(), game: fine }));
   await startServer();
   for (const who of ['ann', 'bo', 'cy']) {

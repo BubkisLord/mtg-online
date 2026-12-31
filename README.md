@@ -1,6 +1,7 @@
 # MTG Table
 
-A private, browser-based Magic: The Gathering table for three friends, built from a copy of the Clank codebase.
+A browser-based Magic: The Gathering table, for friends or for anyone you let in, built from a copy of the Clank codebase.
+An unofficial fan project: not made or endorsed by Wizards of the Coast, who own Magic and its cards.
 The design is in [DESIGN.md](DESIGN.md); project conventions are in [CLAUDE.md](CLAUDE.md).
 
 ## Run it
@@ -24,9 +25,17 @@ every deck MTGJSON lists and imports the one you pick (fetching any cards the in
 ## Playing over the internet
 
 Set up HTTPS before you share the address, or passwords travel as plain text: [docs/https.md](docs/https.md), about half an hour.
+To run it on a rented server instead, for people you don't know: [docs/cloud.md](docs/cloud.md).
 
-**Forgotten passwords:** the host resets other players' in **Settings › Account**. If the host forgets theirs, run this on
-the host's PC (the server can stay on). Both give a temporary password.
+**Who sees what:** tables are private unless the host switches on **Public table**. A private one is reached by its code or link, or an
+invitation to a friend; **Settings › Account › Friends see my private tables** lists yours for all your friends. Decks, custom sets, stats and
+replays are shown to friends only. **Find a game** pairs you with whoever else is waiting.
+
+**Who may sign up:** anyone who reaches the server, or only people with an invite code: `"signup": "invite"` in `config.json`.
+
+**Forgotten passwords:** a player with a recovery code (**Settings › Account**) sets a new one from the login page. Otherwise the host
+resets it in **Settings › Moderation**, where reports and bans are too. If the host forgets theirs, run this on
+the host's PC (the server can stay on). The last two give a temporary password.
 
 ```bash
 npm run password -- <username>

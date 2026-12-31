@@ -76,7 +76,7 @@ export function applyOutcome(prof, o, at = new Date().toISOString()) {
   d.games++; if (o.won) d.wins++;
   const m = (prof.byMode[o.mode] ||= { games: 0, wins: 0 });
   m.games++; if (o.won) m.wins++;
-  prof.recent = [{ at, won: o.won, deck: o.deckName, mode: o.mode, players: o.players, ...(o.drawn && { drawn: true }), ...(o.playtest && { playtest: true }), ...(o.turns && { turns: o.turns }), ...(o.others && { vs: o.others.map((x) => x.name) }), ...(o.replay && { replay: o.replay }) }, ...prof.recent].slice(0, RECENT);
+  prof.recent = [{ at, won: o.won, deck: o.deckName, mode: o.mode, players: o.players, ...(o.drawn && { drawn: true }), ...(o.playtest && { playtest: true }), ...(o.turns && { turns: o.turns }), ...(o.others && { vs: o.others.map((x) => x.name) }), ...(o.others?.some((x) => x.id) && { with: o.others.filter((x) => x.id).map(({ id, name }) => ({ id, name })) }), ...(o.replay && { replay: o.replay }) }, ...prof.recent].slice(0, RECENT);
   if (!o.practice && o.others) applyStats(prof, o, at); // the fuller numbers (stats.js); a practice game isn't one of them
   return prof;
 }
@@ -97,7 +97,7 @@ export function recordGame(game) {
 }
 
 // The lobby starts from the host's last choices (index.js 'create' and 'option').
-const LOBBY_KEYS = ['mode', 'bestOf', 'responseWindow', 'triggerWindows', 'sandbox', 'seats'];
+const LOBBY_KEYS = ['mode', 'bestOf', 'responseWindow', 'triggerWindows', 'sandbox', 'seats', 'visibility'];
 export function readLobby(id) {
   const s = readProfile(id)?.lobby;
   return s && typeof s === 'object' ? Object.fromEntries(LOBBY_KEYS.filter((k) => s[k] != null).map((k) => [k, s[k]])) : {};

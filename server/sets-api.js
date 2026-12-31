@@ -1,5 +1,5 @@
-// /api/sets: the card editor's side of the server (public/editor.js; the files: sets-store.js). Everyone with a login sees
-// every set; only a set's owner changes it (the host, for one written by hand with no owner).
+// /api/sets: the card editor's side of the server (public/editor.js; the files: sets-store.js). A player sees
+// their own sets, their friends' and the library's; only a set's owner changes it (the host, for one written by hand with no owner).
 //   GET    /api/sets                    { sets: [{ …set, cards: how many, mine }], problems }
 //   POST   /api/sets                    { name, accent } -> the new set
 //   GET    /api/sets/<id>               the set, its cards as written and `view`: each as the table draws it
@@ -46,7 +46,8 @@ export function readRaw(req, limit, HttpError) {
   });
 }
 
-export function makeSetsApi({ getDb, reloadSets, json, readBody, HttpError }) {
+export const MAX_SETS = 20; // per player
+export function makeSetsApi({ getDb, reloadSets, sees = () => true, json, readBody, HttpError }) {
   let known = { db: null, map: null };
   const keywords = (db) => { if (known.db !== db) known = { db, map: knownKeywords(db.real) }; return known.map; };
   const canEdit = (set, who) => !!who.player && (set.owner ? set.owner === who.player.id : !!who.host);
@@ -67,14 +68,15 @@ export function makeSetsApi({ getDb, reloadSets, json, readBody, HttpError }) {
     const [id, part, cardId, more] = url.pathname.slice('/api/sets'.length).replace(/^\//, '').split('/').map(decodeURIComponent);
     const { method } = req;
     if (!id) {
-      if (method === 'GET') return json(res, 200, { sets: db.sets.map(({ cards, ...s }) => ({ ...s, cards: cards.length, mine: canEdit({ ...s }, who) })), problems: db.setProblems });
+      if (method === 'GET') return json(res, 200, { sets: db.sets.filter((s) => sees(who, s.owner)).map(({ cards, ...s }) => ({ ...s, cards: cards.length, mine: canEdit({ ...s }, who) })), problems: db.setProblems.filter((p) => { const s = db.sets.find((x) => x.id === p.set); return s ? sees(who, s.owner) : who.host; }) });
       if (method !== 'POST') throw new HttpError(405, 'Method not allowed');
       if (!who.player) throw new HttpError(403, 'Log in as a player to make cards');
+      if (db.sets.filter((s) => s.owner === who.player.id).length >= MAX_SETS) throw new HttpError(400, `You have ${MAX_SETS} sets, as many as one player can: delete one first`);
       const codes = new Set(db.real.map((c) => c.set));
       return changed(res, 201, createSet((await readBody(req)) || {}, { ...at, owner: who.player.id, realCode: (x) => codes.has(x) }), who);
     }
     const set = SET_ID.test(id) ? readSet(id, at.dataDir)?.set : null;
-    if (!set || more !== undefined) throw new HttpError(404, 'No such set');
+    if (!set || more !== undefined || !(sees(who, set.owner) || who.host)) throw new HttpError(404, 'No such set');
     if (method === 'GET' && !part) return json(res, 200, full(set, who));
     if (!canEdit(set, who)) throw new HttpError(403, 'Only the set’s owner can change it');
     if (!part) {

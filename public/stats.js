@@ -120,6 +120,7 @@ async function load(id) {
 
 function render() {
   const s = prof.stats, main = $('psMain');
+  if (prof.limited) { main.innerHTML = `<section class="panel ps-none">${icon('seal')}<h2>${prof.games} game${prof.games === 1 ? '' : 's'}, ${prof.wins} won</h2><p>The rest is for ${esc(prof.name)}’s friends.</p></section>`; return; }
   if (!prof.games) {
     main.innerHTML = `<section class="panel ps-none">${icon('seal')}<h2>No finished games yet</h2><p>${mine() ? 'Your stats start with your first game. Finish one and this page fills in.' : `${esc(prof.name)} hasn’t finished a game yet.`}</p></section>${panel('achievements', 'Achievements', '')}`;
     fill();
