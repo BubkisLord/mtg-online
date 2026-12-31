@@ -13,6 +13,7 @@
 import { inklings } from './effects-widen4.js';
 import { palmFor, palmed } from './effects-widen5.js';
 import { vigorOver, arbiterHolds } from './effects-widen6.js';
+import { crawlHolds, attackersSafe, hazed } from './effects-widen7.js';
 import { unpreventable, redirectTo, flyersBarred } from './effects-played.js';
 import { putCounters, playerCountersAfter } from './counters.js';
 import { altisaurCap, zombieMills } from './replacements.js';
@@ -107,7 +108,7 @@ export function cantAttack(game, o, defender) {
   if (ca) return `it can't attack until ${game.playerName(ca.pid)}'s next turn`;
   if (game.turn?.attackOnly && !matches(game, `creature.${game.turn.attackOnly}`, o, {})) return 'only land creatures can attack this combat'; // Bumi, Unleashed
   if (o.summoningSick && !hasKeyword(game, o, 'haste')) return 'it has summoning sickness';
-  { const why = arbiterHolds(game, o, 'attacking'); if (why) return why; }
+  { const why = arbiterHolds(game, o, 'attacking') || crawlHolds(game, o, defender); if (why) return why; }
   return null;
 }
 export function cantBlock(game, o, attacker) {
@@ -350,13 +351,13 @@ export function autoDamage(game) {
   const touched = new Set();
   // "Prevent all combat damage that would be dealt this turn by non-Elf creatures" (Galadhrim Ambush)
   const only = game.turn?.preventCombatExcept;
-  const muted = (src) => !free && (pacified(game, src) || !!src.temp?.noCombatDamage || (!!only && !new RegExp(`\\b${only}\\b`).test(characteristics(game, src).type)));
+  const muted = (src) => !free && (pacified(game, src) || hazed(game, src) || !!src.temp?.noCombatDamage || (!!only && !new RegExp(`\\b${only}\\b`).test(characteristics(game, src).type)));
   const dealt = (src, n) => {
     if (n > 0 && kw.get(src.uid).has('lifelink')) out.lifelink[src.controller] = (out.lifelink[src.controller] || 0) + n;
     if (n > 0) { const d = (out.dealers ||= []).find((x) => x.uid === src.uid); if (d) d.n += n; else out.dealers.push({ uid: src.uid, controller: src.controller, n }); } // "whenever it deals combat damage" (Tamiyo, Field Researcher)
   };
   // "Prevent all combat damage that would be dealt to attacking artifact creatures you control" (Losheel)
-  const sheltered = (o) => !free && o.attacking && staticsOf(game, o.controller).some((s) => s.preventCombatToAttacking && matches(game, s.preventCombatToAttacking, o, { controller: o.controller, source: s.source }));
+  const sheltered = (o) => !free && o.attacking && (attackersSafe(game, o) || staticsOf(game, o.controller).some((s) => s.preventCombatToAttacking && matches(game, s.preventCombatToAttacking, o, { controller: o.controller, source: s.source })));
   // "If a creature you control would deal damage to a permanent or player, it deals double that damage instead." (Gratuitous Violence)
   const twice = (src, n, to) => { n = redPlus(game, src, src.controller, n, to, true); return n > 0 && characteristics(game, src).creature ? n * 2 ** staticsOf(game, src.controller).filter((s) => s.doubleCreatureDamage || (s.doubleDamageFrom && matches(game, s.doubleDamageFrom, src, { controller: src.controller, source: s.source }))).length : n; }; // doubleDamageFrom: Calamity Bearer's Giants
   // "Prevent the next 3 damage that would be dealt to …" (effects.js shields): read here, used up when the damage is dealt

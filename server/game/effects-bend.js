@@ -114,7 +114,7 @@ export const BEND_EFFECTS = {
   playerCounters(game, ctx, { kind, n = 1 }) {
     const p = game.playerById(ctx.controller);
     if (!p || !(n > 0)) return null;
-    n = playerCountersAfter(game, ctx.controller, n);
+    n = playerCountersAfter(game, ctx.controller, n, ctx.controller);
     (p.counters ||= {})[kind] = (p.counters[kind] || 0) + n;
     return `${p.name} got ${n === 1 ? `an ${kind} counter` : `${n} ${kind} counters`} (${p.counters[kind]})`;
   },

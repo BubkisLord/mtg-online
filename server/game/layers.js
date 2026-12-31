@@ -46,6 +46,7 @@ function withAddedTypes(type, add) {
   let t = type;
   const subs = [];
   for (const a of add) {
+    if (a === 'Legendary') { if (!/\bLegendary\b/.test(t)) t = `Legendary ${t}`; continue; } // Adagia's copy
     if (!/^(Artifact|Enchantment|Creature|Land|Planeswalker)$/.test(a)) { subs.push(a); continue; }
     if (new RegExp(`\\b${a}\\b`).test(t)) continue;
     t = CARD_TYPE.test(t) ? t.replace(CARD_TYPE, `${a} $1`) : `${t} ${a}`;

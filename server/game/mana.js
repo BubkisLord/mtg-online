@@ -5,6 +5,8 @@
 import { handOnly } from './effects-widen3.js';
 import { blackByLife, tideSlot, manaTimes, mimicked } from './effects-widen5.js';
 import { anyColorPips, sacOk, tapAlt } from './effects-widen6.js';
+import { broodYard } from './effects-widen7.js';
+import { borrowedMana } from './borrowed.js';
 import { castBlocked, partySize } from './abilities.js';
 import { copyOf, faceOf, oncePerView, hasKeyword, allStatics, scriptOf, characteristics, lostAbilities, typeLineOf } from './layers.js';
 import { matches, countOf, handCardFits, everyTypeFor, manaValueOf } from './targets-filter.js';
@@ -377,12 +379,13 @@ export function manaAbilitiesOf(game, o) {
     if (colors.length && /\bLand\b/.test(type)) abilities.push({ choices: colors.map((c) => [c]), extra: '' });
   }
   else if (alsoLand.length && !abilities.some((a) => !Array.isArray(a.choices) || a.choices.some((c) => c.length > 1))) abilities.push({ choices: alsoLand.map((s) => [BASIC[s.addSubtype]]), extra: '' }); // one that taps for more keeps that
-  for (const x of lost ? [] : mimicked(game, o)) abilities.push(...manaAbilitiesOf(game, x).map(({ type: _t, ...a }) => a)); // Marvin, Murderous Mimic
+  for (const x of lost ? [] : [...mimicked(game, o), ...borrowedMana(game, o)]) abilities.push(...manaAbilitiesOf(game, x).map(({ type: _t, ...a }) => a)); // Marvin, Murderous Mimic
   if (o.sagaMana && !lost) abilities.push({ choices: [['C']], extra: '' }); // Urza's Saga, chapter I
   // Granted by a static ("Each creature you control with a counter on it has '{T}: Add {G}.'").
   if (o.zone === 'battlefield') {
     for (const st of allStatics(game)) {
       if (st.grantMana && matches(game, st.filter || 'creature.you', o, { controller: st.controller, source: st.source })) abilities.push({ choices: st.grantMana === 'any' ? WUBRG.map((c) => [c]) : [[...st.grantMana]], extra: '' });
+      if (st.grantManaPer && o.counters?.[st.grantManaPer] > 0 && matches(game, st.filter, o, { controller: st.controller, source: st.source })) abilities.unshift({ choices: WUBRG.map((c) => Array(o.counters[st.grantManaPer]).fill(c)), extra: '', most: true }); // The Eternity Elevator
       if (st.grantManaSac && matches(game, st.filter, o, { controller: st.controller, source: st.source })) abilities.push({ choices: WUBRG.map((x) => [x]), extra: '', sacrifice: true, tap: true }); // "{T}, Sacrifice this artifact: Add one mana of any color" (Minimus Containment)
     }
   }
@@ -484,6 +487,7 @@ export function spendCounter(p, o, kind, n = 1) {
 // The untapped permanents a player can tap for mana right now.
 // (one list per view, shared by every card in hand that asks: read it, don't change it)
 export const manaSources = (game, pid) => oncePerView(game, `mana:${pid}`, () => readManaSources(game, pid));
+const kinnans = (game, pid) => staticsOf(game, pid).filter((s) => s.landManaExtra && s.nonland);
 function readManaSources(game, pid) {
   const out = [];
   // "Activated abilities of artifacts your opponents control can't be activated" (Karn, the Great Creator): mana abilities too
@@ -502,9 +506,10 @@ function readManaSources(game, pid) {
     const type = abilities[0]?.type || typeLineOf(game, o);
     const creature = /\bCreature\b/.test(type);
     if (creature && o.summoningSick && !hasHaste(game, o)) continue;
-    if (!abilities.length) { out.push({ uid, units: [], filter, creature, snow: /\bSnow\b/.test(type), extra: '', pain: {}, name: game.cardName(o) }); continue; }
+    if (!abilities.length) { if (!/\bLand\b/.test(type)) for (const _ of kinnans(game, pid)) filter.units.push([...new Set(filter.units.flat())]); out.push({ uid, units: [], filter, creature, snow: /\bSnow\b/.test(type), extra: '', pain: {}, name: game.cardName(o) }); continue; }
     // One ability per source: the first all-single-mana one merges into one flexible unit; otherwise the first.
     // a granted ability that makes more of one fixed kind (Liliana of the Dark Realms' emblem: Swamps tap for {B}{B}{B}{B}) wins
+    if (abilities.some((a) => a.most)) abilities = abilities.filter((a) => a.most); // "add X mana of any one color" beats what it printed
     const big = abilities.find((a) => a.choices.length === 1 && a.choices[0].length > 1 && !a.only && !a.extra);
     const singles = big ? [] : abilities.filter((a) => a.choices.every((c) => c.length === 1));
     const units = big ? big.choices[0].map((c) => [c]) : singles.length
@@ -535,8 +540,10 @@ function readManaSources(game, pid) {
     // `creatures`: "Whenever you tap a creature for mana, add an additional {G}" (Badgermole Cub), `landCreature` only
     // a land creature; `allPlayers`: "Whenever a player taps a land for mana" (Mana Flare); `landType`: "a Swamp",
     // "a basic land", "a Mountain, Forest, or Plains" (Keeper of Progenitus)
+    // "Whenever you tap a nonland permanent for mana, add one mana of any type that permanent produced." (Kinnan; Treasures and signets too)
+    if (abilities[0].tap !== false && !/\bLand\b/.test(type)) for (const _ of kinnans(game, pid)) { units.push([...new Set(units.flat())]); if (filter) filter.units.push([...new Set(filter.units.flat())]); }
     if (!abilities[0].sacrifice && abilities[0].tap !== false) for (const st of allStatics(game)) {
-      if (!st.landManaExtra) continue;
+      if (!st.landManaExtra || st.nonland) continue;
       if (st.whileMonarch && game.monarch !== pid) continue; // Regal Behemoth: "while you're the monarch"
       if (st.creatures ? !creature || (st.landCreature && !/\bLand\b/.test(type)) : !/\bLand\b/.test(type)) continue;
       if (st.landType && !st.landType.split('|').some((t) => (t === 'basic' ? /\bBasic\b/.test(type) : new RegExp(`\\b${t}\\b`).test(type)))) continue;
@@ -1022,6 +1029,7 @@ export function altCostsFor(game, pid, card, o = null) {
     // "cast a permanent spell of each permanent type from your graveyard" (Muldrotha)
     else { const slot = card.cost && tideSlot(game, pid, castFaces(card)[0].type); if (slot) out.push({ alt: 'graveyard', cost: castFaces(card)[0].cost, from: 'graveyard', ok: true, yardOnce: slot }); }
   }
+  { const by = o && broodYard(game, pid, o, card); if (by && !out.some((x) => x.alt === 'graveyard')) out.push(by); } // Exploration Broodship
   // "During your turn, nonland permanent cards in your graveyard have retrace." (Six)
   if (o?.zone === 'graveyard' && o.owner === pid && card.cost && isPermanentType(card.type) && !/\bLand\b/.test(card.type || '') && !out.some((x) => x.alt === 'retrace') && staticsOf(game, pid).some((s) => s.retracePermanents)) {
     out.push({ alt: 'retrace', cost: card.cost, from: 'graveyard', ok: (game.zones.byPlayer[pid]?.hand || []).some((u) => /\bLand\b/.test(game.card(game.objects.get(u)?.card)?.type || '')), discardLand: true });

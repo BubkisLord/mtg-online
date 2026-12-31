@@ -43,6 +43,7 @@ import { widen3Effects } from './effects-widen3.js';
 import { widen4Effects } from './effects-widen4.js';
 import { widen5Effects, palmed } from './effects-widen5.js';
 import { widen6Effects, vigorOver } from './effects-widen6.js';
+import { widen7Effects, attackersSafe, hazed } from './effects-widen7.js';
 import { playedEffects, unpreventable, redirectTo } from './effects-played.js';
 import { putCounters, playerCountersAfter } from './counters.js';
 import { precon2Effects, tokenSwap } from './effects-precon2.js';
@@ -304,6 +305,7 @@ export function dealDamage(game, srcObj, t, n, ctx) {
   { const r = redirectTo(game, isPlayerId(game, t) ? t : objOf(game, t)?.zone === 'battlefield' && isCreature(game, objOf(game, t)) ? objOf(game, t).controller : null); if (r) t = r.uid; }
   const free = unpreventable(game); // "Damage can't be prevented." (Spider-Punk)
   if (!free && isPlayerId(game, t) && palmed(game, t, red?.uid, n)) return `${n} damage to ${pl(game, t)?.name} is prevented`; // Deflecting Palm
+  if (!free && (hazed(game, srcObj) || (!isPlayerId(game, t) && attackersSafe(game, objOf(game, t))))) return `${n} damage is prevented`; // Obscuring Haze, Iroas
   if (!free && srcObj && pacified(game, srcObj)) return `${game.cardName(srcObj)}'s damage is prevented`;
   { const key = isPlayerId(game, t) ? t : objOf(game, t)?.uid; const used = key && !free ? useShield(game, key, n) : 0; n -= used; if (used && n <= 0) return `${used} damage to ${isPlayerId(game, t) ? pl(game, t)?.name : game.cardName(objOf(game, t))} is prevented`; }
   if (srcObj?.zone === 'battlefield' && characteristics(game, srcObj).creature) n *= 2 ** staticsOf(game, srcObj.controller).filter((s) => s.doubleCreatureDamage || (s.doubleDamageFrom && matches(game, s.doubleDamageFrom, srcObj, { controller: srcObj.controller, source: s.source }))).length; // Gratuitous Violence
@@ -320,7 +322,7 @@ export function dealDamage(game, srcObj, t, n, ctx) {
     if (!free && playerShielded(game, p.id, n)) return `${n} damage to ${p.name} is prevented`;
     n = cappedDamage(game, p.id, n);
     if (srcObj && srcObj.zone === 'battlefield' && hasKeyword(game, srcObj, 'infect')) { // infect: poison counters instead of life loss
-      p.poison = (p.poison || 0) + playerCountersAfter(game, srcObj.controller, n);
+      p.poison = (p.poison || 0) + playerCountersAfter(game, srcObj.controller, n, p.id);
       noteDamage(game, srcObj.controller, p.id, srcObj, n, ctx);
       noteDealt(game, srcObj, n);
       noteHit(game, srcObj, { player: p.id });
@@ -457,6 +459,7 @@ Object.assign(EFFECTS, widen3Effects());
 Object.assign(EFFECTS, widen4Effects());
 Object.assign(EFFECTS, widen5Effects());
 Object.assign(EFFECTS, widen6Effects());
+Object.assign(EFFECTS, widen7Effects());
 Object.assign(EFFECTS, playedEffects()); // cards from decks that have been played (effects-played.js)
 Object.assign(EFFECTS, widenEffects()); // cards that finish library decks (effects-widen.js)
 Object.assign(EFFECTS, stapleEffects()); // the most-played Commander cards (effects-staples.js)

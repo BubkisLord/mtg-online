@@ -18,7 +18,17 @@ export function countersAfterReplacements(game, o, kind, n, by = o.controller) {
 
 // Counters player `by` puts on a player (poison, energy, experience): "If you would put one or more counters on a permanent or player, put
 // twice that many" (Innkeeper's Talent). -> how many
-export const playerCountersAfter = (game, by, n) => monstrous(game, by, allStatics(game).reduce((k, st) => (st.counterMore?.byYou && st.counterMore.double && st.controller === by ? k * 2 : k), n));
+// `on`: the player they go on ("or on yourself … that many plus one", Lae'zel). Each call is counters being put, so "whenever you put one or
+// more counters on a … player" hears of it here (All Will Be One); loyalty paid for and lore come this way too
+export function playerCountersAfter(game, by, n, on = null) {
+  if (!(n > 0)) return n;
+  const mine = allStatics(game).filter((st) => st.counterMore?.byYou && st.controller === by);
+  for (const st of mine) if (st.counterMore.onYou && on === by) n += st.counterMore.plus || 0;
+  for (const st of mine) if (st.counterMore.double) n *= 2;
+  n = monstrous(game, by, n);
+  if (n > 0) (game.trig ||= []).push({ type: 'otherCounters', by, pid: on, n });
+  return n;
+}
 // Vorinclex, Monstrous Raider: twice the counters you put, half (rounded down) the ones an opponent puts
 const monstrous = (game, by, n) => allStatics(game).filter((st) => st.countersYoursTheirs).sort((a, b) => (b.controller === by) - (a.controller === by)).reduce((k, st) => (st.controller === by ? k * 2 : Math.floor(k / 2)), n);
 

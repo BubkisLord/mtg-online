@@ -197,11 +197,13 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
       const card = game.card(obj.card);
       const printed = card?.faces?.[obj.face || 0] ?? card; // the face it enters as (a battle's loyalty and defence are on its face)
       if (/\bPlaneswalker\b/.test(printed?.type || '') && /^\d+$/.test(String(printed.loyalty ?? ''))) { obj.counters.loyalty = countersAfterReplacements(game, obj, 'loyalty', Math.max(0, Number(printed.loyalty) - (from === 'stack' && old.compleatedLife ? (old.compleatedLife === true ? 2 : old.compleatedLife) : 0))); obj.loyaltySet = true; } // compleated: two fewer if life was paid (sandbox.js)
+      if (obj.counters.loyalty > 0) (game.trig ||= []).push({ type: 'otherCounters', by: obj.controller, n: obj.counters.loyalty }); // it entered with them (All Will Be One)
       if (obj.token?.loyalty != null && /\bPlaneswalker\b/.test(printed?.type || '')) { obj.counters.loyalty = obj.token.loyalty; obj.loyaltySet = true; } // a copy that enters with loyalty X (casualty, Ob Nixilis)
       // a battle enters with its printed defence, protected by an opponent its controller chooses
       // (rule 310.11a; `enter.protector`, picked as it's cast), else the next one in turn order
       if (/\bBattle\b/.test(printed?.type || '') && /^\d+$/.test(String(printed.defense ?? ''))) {
         obj.counters.defense = Number(printed.defense); obj.defenseSet = true;
+        (game.trig ||= []).push({ type: 'otherCounters', by: obj.controller, n: obj.counters.defense });
         const seats = game.players.filter((x) => !x.lost);
         const at = seats.findIndex((x) => x.id === obj.controller);
         const opps = at < 0 ? [] : [...seats.slice(at + 1), ...seats.slice(0, at)];
@@ -619,6 +621,7 @@ export function searchOptions(game, pid, spec, zone = 'library') {
       && (!spec.named || game.card(game.objects.get(u).card)?.name === spec.named) // "a card named Nissa's Chosen"
       && (spec.mvLe == null || manaValueOf(game, game.objects.get(u)) <= spec.mvLe) // "with mana value X or less"
       && (spec.mvGe == null || manaValueOf(game, game.objects.get(u)) >= spec.mvGe)
+      && (!spec.keyword || [...(card?.keywords || []), ...(card?.faces?.[0]?.keywords || [])].some((k) => k.toLowerCase() === spec.keyword)) // "a card with flash"
       && (!spec.permanent || !/\b(Instant|Sorcery)\b/.test(line)) // "a permanent card"
       && ((!PT.length && spec.ptGe == null && spec.ptLe == null) || ((pt) => pt && PT.every(([k, i, d]) => d * (pt[i] - spec[k]) >= 0)
         && (spec.ptGe == null || Math.max(...pt) >= spec.ptGe) && (spec.ptLe == null || Math.min(...pt) <= spec.ptLe))(printedPt(game, u))) // "with power or toughness 6 or greater" (Rootless Yew)

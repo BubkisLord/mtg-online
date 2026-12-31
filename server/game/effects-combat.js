@@ -155,7 +155,7 @@ export function combatEffects() { return {
     const p = pl(game, ctx.controller);
     n = Math.max(0, Number(n) || 0);
     if (!p || !n) return null;
-    n = playerCountersAfter(game, ctx.controller, n);
+    n = playerCountersAfter(game, ctx.controller, n, ctx.controller);
     p.counters ||= {};
     p.counters.energy = (p.counters.energy || 0) + n;
     return `${p.name} got ${'{E}'.repeat(Math.min(n, 10))}${n > 10 ? ` (${n})` : ''} (${p.counters.energy} energy)`;

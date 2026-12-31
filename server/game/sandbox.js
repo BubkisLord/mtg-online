@@ -704,6 +704,7 @@ export const SANDBOX = {
       const want = typeof a.mana === 'string' ? a.mana.toUpperCase().split('') : [];
       const colors = f.units.map((u, i) => {
         if (u.length === 1) return u[0];
+        if (i > 1) return u.includes(want[i - 2]) ? want[i - 2] : u[0]; // what Kinnan adds
         if (!want[i] || !u.includes(want[i])) { o.tapped = was; throw new GameError(`Choose what ${src.name} adds (${u.join(' or ')} for each)`); }
         return want[i];
       });

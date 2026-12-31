@@ -21,6 +21,7 @@ import { widen2Word } from './effects-widen2.js';
 import { widen4Count } from './effects-widen4.js';
 import { widen5Count } from './effects-widen5.js';
 import { widen6Count, widen6Word } from './effects-widen6.js';
+import { widen7Count, widen7Word } from './effects-widen7.js';
 import { playedCount } from './effects-played.js';
 import { landsAreDeserts } from './zones.js';
 import { castsOf } from './mana.js';
@@ -192,7 +193,7 @@ export function matches(game, filter, target, ctx = {}) {
     if (q === 'withMinusCounter') { if (!(o.counters?.['-1/-1'] > 0)) return false; continue; } // Liliana, Death Wielder
     { const pl = /^ptLe(\d+)$/.exec(q); if (pl) { const c = live(game, o); if (!((c.power ?? 0) <= Number(pl[1]) || (c.toughness ?? 0) <= Number(pl[1]))) return false; continue; } } // "power or toughness 1 or less" (Tetsuko)
     if (q === 'sourceColor') { if (!(live(game, o).colors || []).includes(game.objects.get(ctx.source)?.chosenColor)) return false; continue; } // Heraldic Banner
-    { const w = preconWord(game, q, o, ctx) ?? widenWord(game, q, o, ctx) ?? widen2Word(game, q, o) ?? widen6Word(game, q, o, ctx); if (w != null) { if (!w) return false; continue; } } // effects-precon.js, effects-widen.js
+    { const w = preconWord(game, q, o, ctx) ?? widenWord(game, q, o, ctx) ?? widen2Word(game, q, o) ?? widen6Word(game, q, o, ctx) ?? widen7Word(game, q, o, ctx); if (w != null) { if (!w) return false; continue; } } // effects-precon.js, effects-widen.js
     if (q === 'ownedByYou') { if (o.owner !== ctx.controller) return false; continue; } // "creature you own" (Sword of Hearth and Home)
     if (q === 'renowned') { if (!o.renowned) return false; continue; }
     if (q === 'monstrous') { if (!o.monstrous) return false; continue; } // "as long as ~ is monstrous"
@@ -299,6 +300,7 @@ export function countOf(game, spec, ctx = {}) {
   if (String(spec).startsWith('played:')) return playedCount(game, spec.slice(7), ctx);
   if (String(spec).startsWith('widen5:')) return widen5Count(game, spec.slice(7), ctx);
   if (String(spec).startsWith('widen6:')) return widen6Count(game, spec.slice(7), ctx);
+  if (String(spec).startsWith('widen7:')) return widen7Count(game, spec.slice(7), ctx);
   if (String(spec).startsWith('widen4:')) return widen4Count(game, spec.slice(7), ctx);
   if (spec === 'votes') return ctx.votes || 0; // a vote's outcome: the votes this player or permanent got
   // "the number of opponents who voted for a choice you didn't vote for" (ctx.event: the finished vote)

@@ -26,6 +26,7 @@ import { staticsOf } from './statics.js';
 import { noteCast, lossTimes } from './effects-widen3.js';
 import { widen4Chosen } from './effects-widen4.js';
 import { anyColorPips, sacOk, equipAnyTime } from './effects-widen6.js';
+import { again7, stateTriggers, anyColorHere } from './effects-widen7.js';
 import { nornStops, nornAgain, spendAmong, countersAmong, blackByLife } from './effects-widen5.js';
 import { putCounters, playerCountersAfter } from './counters.js';
 import { KEYWORDS } from '../cards/keywords.js';
@@ -439,7 +440,8 @@ function collectNow(game, ev, memo) {
   if (ev.type === 'untapped') { const o = game.objects.get(ev.uid); ev.player ??= o?.controller ?? ev.controller; each('permanentUntapped', () => true); } // Mesmeric Orb
   if (ev.type === 'untapped') { const o = game.objects.get(ev.uid); if (o && o.zone === 'battlefield') for (const t of triggersOf(game, o)) if (t.on === 'becomesUntapped') add(o.uid, o.card, o.controller, t, ev); }
   // "Whenever an ability of equipped creature is activated, if it isn't a mana ability" (Battlemage's Bracers)
-  if (ev.type === 'abilityActivated') { const o = game.objects.get(ev.uid); if (o && o.zone === 'battlefield') watchers('abilityActivated', o); }
+  if (ev.type === 'abilityActivated') { const o = game.objects.get(ev.uid); if (o && o.zone === 'battlefield') watchers('abilityActivated', o); each('youActivate', (x) => x.controller === ev.controller); } // youActivate: Rings of Brighthearth
+  if (ev.type === 'otherCounters') each('youPutOtherCounters', (x) => x.controller === ev.by); // on a player, or loyalty and lore as they're paid (All Will Be One)
   // Mirkwood Trapper: "Whenever a player attacks you" / "Whenever a player attacks, if they aren't attacking you"
   if (ev.type === 'attackers' && ev.uids.length) {
     const hit = new Set(ev.uids.map((u) => game.objects.get(u)).filter(Boolean).map((o) => (o.attackPerm ? game.objects.get(o.attackPerm)?.controller : o.attacking)));
@@ -542,7 +544,7 @@ function collectNow(game, ev, memo) {
     { const pl = game.playerById(ev.pid), sp = game.objects.get(ev.uid); if (pl?.nextSpellSafe != null && sp && !sp.ability) { if (pl.nextSpellSafe === game.turn?.number) sp.cantCounter = true; delete pl.nextSpellSafe; } }
     { const list = game.turn?.flashNext?.[ev.pid], sp = game.objects.get(ev.uid); if (list?.length && sp && !sp.ability) { const i = list.findIndex((t) => t === '*' || matches(game, `spell.${t}`, sp, { controller: ev.pid })); if (i >= 0) list.splice(i, 1); } }
     if (game.turn) { game.turn.spellsCast = { ...(game.turn.spellsCast || {}), [ev.pid]: ((game.turn.spellsCast || {})[ev.pid] || 0) + 1 }; if (ev.noncreature) game.turn.noncreatureCast = { ...(game.turn.noncreatureCast || {}), [ev.pid]: (Number(game.turn.noncreatureCast?.[ev.pid]) || 0) + 1 }; else game.turn.creatureCast = { ...(game.turn.creatureCast || {}), [ev.pid]: true }; const sp = game.objects.get(ev.uid); if (sp && /\b(?:Instant|Sorcery)\b/.test(characteristics(game, sp).type || '')) game.turn.instantSorceryCast = { ...(game.turn.instantSorceryCast || {}), [ev.pid]: ((game.turn.instantSorceryCast || {})[ev.pid] || 0) + 1 }; } // instantSorceryCast: Ral, Leyline Prodigy
-    { const sp = game.objects.get(ev.uid), tl = sp && !sp.ability ? game.card(sp.card)?.type || '' : ''; if (game.turn && /\b(Instant|Sorcery)\b/.test(tl)) (game.turn.instSorcCast ||= {})[ev.pid] = (game.turn.instSorcCast[ev.pid] || 0) + 1; } // Arclight Phoenix
+    { const sp = game.objects.get(ev.uid), tl = sp && !sp.ability ? game.card(sp.card)?.type || '' : ''; if (game.turn && /\b(Instant|Sorcery)\b/.test(tl)) sp.instSorcNth = (game.turn.instSorcCast ||= {})[ev.pid] = (game.turn.instSorcCast[ev.pid] || 0) + 1; } // Arclight Phoenix
     noteCast(game, ev.pid, game.objects.get(ev.uid));
     each('youCastNoncreature', (x) => x.controller === ev.pid && ev.noncreature);
     each('youCast', (x) => x.controller === ev.pid);
@@ -1109,6 +1111,7 @@ export function settle(game) {
     // in turn order. Within one player, the order they triggered in.
     // "If a creature you control attacking causes a triggered ability of a permanent you control to trigger, that ability triggers an
     // additional time." (Wulfgar of Icewind Dale; Wayta for a creature of yours being dealt damage): { triggersAgain: 'attacking' | 'damaged' }
+    found.push(...stateTriggers(game)); // Dark Depths
     for (const t of [...found]) for (let k = extraTriggers(game, t); k > 0; k--) found.push({ ...t });
     const order = playersFrom(game, game.turn?.active);
     found.sort((a, b) => order.indexOf(a.controller) - order.indexOf(b.controller));
@@ -1125,7 +1128,7 @@ function extraTriggers(game, t) {
   const src = t.source && game.objects.get(t.source);
   // a creature that died triggers as it last was ("When this creature dies" with Roaming Throne)
   const was = src?.zone === 'battlefield' ? src : t.event?.snap && [t.event.snap.uid, t.event.newUid].includes(t.source) ? t.event.snap : null;
-  return triggersAgain(game, t) + nornAgain(game, t) + (was && was.controller === t.controller && t.def.on !== 'delayed' ? triggersAgainFor(game, was, t) : 0);
+  return triggersAgain(game, t) + nornAgain(game, t) + again7(game, t, was) + (was && was.controller === t.controller && t.def.on !== 'delayed' ? triggersAgainFor(game, was, t) : 0);
 }
 function triggersAgain(game, t) {
   const src = t.source && game.objects.get(t.source);
@@ -1269,7 +1272,7 @@ export function lifeCostOf(game, p, def) {
 
 // Mana for an ability, with discounts (Fervent Champion's equip discount).
 function abilityManaCost(game, o, def, targets) {
-  const cost = anyColorPips(game, o.controller ?? o.owner, blackByLife(game, o.controller ?? o.owner, printedManaCost(game, o, def, targets))), c = def.chosenColorOnly && o.chosenColor;
+  const cost = anyColorPips(game, o.controller ?? o.owner, blackByLife(game, o.controller ?? o.owner, printedManaCost(game, o, def, targets)), anyColorHere(game, o)), c = def.chosenColorOnly && o.chosenColor;
   if (c && cost.generic) { cost.pips.push(...parseCost(`{${c}}`.repeat(cost.generic)).pips); cost.generic = 0; } // "Spend only mana of the chosen color to activate this ability." (Throne of Eldraine)
   return cost;
 }
@@ -1347,6 +1350,8 @@ const crewPower = (game, xs) => xs.reduce((n, x) => n + Math.max(0, (characteris
 
 // The `activate` action: { uid, index, targets? }. Costs are paid (mana auto-paid, tap, sacrifice),
 // then the ability goes on the stack.
+// "Discard a creature card" as a cost (Fauna Shaman): { discardCost: true, discardType: 'Creature' }
+const discardFits = (game, def, d) => !def.discardType || new RegExp(`\\b${def.discardType}\\b`).test(game.card(d.card)?.faces?.[0]?.type || game.card(d.card)?.type || '');
 export function activate(game, p, a) {
   const o = game.objects.get(a.uid);
   if (!o || !['battlefield', 'hand', 'graveyard'].includes(o.zone)) throw new GameError('Activate abilities of permanents on the battlefield');
@@ -1375,7 +1380,7 @@ export function activate(game, p, a) {
   let discard = null, discardMore = [];
   if (ab.def.discardCost) {
     const n = ab.def.discardN || 1, ds = [...new Set([].concat(a.discard ?? []))].map((u) => game.objects.get(u));
-    if (ds.length !== n || ds.some((d) => !d || d.zone !== 'hand' || d.owner !== p.id || d.uid === o.uid)) throw new GameError(`Choose ${n > 1 ? `${n} cards` : 'a card'} to discard for ${name}'s ability`);
+    if (ds.length !== n || ds.some((d) => !d || d.zone !== 'hand' || d.owner !== p.id || d.uid === o.uid || !discardFits(game, ab.def, d))) throw new GameError(`Choose ${n > 1 ? `${n} cards` : `a ${ab.def.discardType ? `${ab.def.discardType.toLowerCase()} ` : ''}card`} to discard for ${name}'s ability`);
     [discard, ...discardMore] = ds;
   }
   // "Tap two untapped artifacts you control": the ones named (a.tapFor), else the first that fit, tokens first
@@ -1478,7 +1483,7 @@ export function activate(game, p, a) {
   if (/\bArtifact\b/.test(characteristics(game, o).type)) p.artifactAbilityTurn = game.turn?.number;
   if (ab.def.equip) p.equipTurn = game.turn?.number; // only the first equip each turn can be free
   if (ab.def.loyalty != null) { // the loyalty cost: put on or remove loyalty counters
-    o.counters.loyalty = Math.max(0, (o.counters.loyalty || 0) + (ab.def.loyalty > 0 ? playerCountersAfter(game, p.id, ab.def.loyalty) : ab.def.loyalty) - lx);
+    o.counters.loyalty = Math.max(0, (o.counters.loyalty || 0) + (ab.def.loyalty > 0 ? playerCountersAfter(game, p.id, ab.def.loyalty, p.id) : ab.def.loyalty) - lx);
     o.loyaltySet = true;
     o.loyaltyUses = o.loyaltyTurn === game.turn?.number ? (o.loyaltyUses || 0) + 1 : 1;
     o.loyaltyTurn = game.turn?.number;
@@ -1540,7 +1545,7 @@ export function abilitiesFor(game, pid) {
       if (cost.x && pay) while (maxX < 20 && payAt(maxX + 1)) maxX++;
       if (xFodder && pay) while (maxX < xFodder.length && payAt(maxX + 1)) maxX++;
       const sacrifice = ab.def.sacrificeCost ? game.zones.battlefield.filter((u) => (ab.def.bounceCost || ab.def.counterFrom || ab.def.exileCost ? matches : sacOk)(game, ab.def.sacrificeCost, game.objects.get(u), { controller: pid, source: o.uid })) : null;
-      const hand = ab.def.discardCost ? (game.zones.byPlayer[pid]?.hand || []).filter((u) => u !== o.uid) : null;
+      const hand = ab.def.discardCost ? (game.zones.byPlayer[pid]?.hand || []).filter((u) => u !== o.uid && discardFits(game, ab.def, game.objects.get(u))) : null;
       const tapWith = ab.def.tapCost ? game.zones.battlefield.filter((u) => !(parseAbilityCost(ab.def.cost).tap && u === o.uid) && matches(game, ab.def.tapCost.filter, game.objects.get(u), { controller: pid, source: o.uid })) : null;
       const crew = ab.def.crew || ab.def.station ? game.zones.battlefield.map((u) => game.objects.get(u)).filter((x) => crewable(game, x, pid, o)) : null;
       const why2 = why || (sacrifice && sacrifice.length < (ab.def.sacrificeN || 1) ? (ab.def.counterFrom ? `no ${ab.def.counterFrom} counter to remove` : ab.def.bounceCost ? 'nothing to return' : ab.def.exileCost ? 'no creature to exile' : 'nothing to sacrifice') : null) || (hand && hand.length < (ab.def.discardN || 1) ? (ab.def.discardN > 1 ? 'too few cards to discard' : 'no card to discard') : null) || (ab.def.discardMvTarget && !sameMvPair(game, pid) ? 'no spell with the mana value of a card in your hand' : null) || (crew && crewPower(game, crew) < (ab.def.crew || 0) ? `not enough power to crew ${ab.def.crew}` : null) || (ab.def.station && !crew.length ? 'no other untapped creature to tap' : null) || (ab.def.tapCost && tapCandidates(game, pid, o, ab.def).length < ab.def.tapCost.n ? `not enough untapped ${ab.def.tapCost.filter.split('.')[0]}s to tap` : null);
