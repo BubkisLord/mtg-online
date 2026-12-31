@@ -1,17 +1,9 @@
 // Short words the effects of the newest precons (effects-loaded*.js) share.
+export * from './loaded-rules.js'; // first: ready before the import cycles below
 import { zoneList } from './zones.js';
 import { characteristics, isCreature } from './layers.js';
 import { matches, manaValueOf } from './targets-filter.js';
 
-export const late = {}; // what a module that loads later puts here (combat.js: cantBlock)
-// One-off rules by name, filled by effects-loaded3.js and later: FX[name](game, ctx, ask, once, arg, eff) is the effect { fx: name, arg },
-// IFS[name](game, ctx, arg) the condition { fx: name, arg }, NUM[name](game, ctx) the count 'loaded:name', OK[name](game, watcher, event, trigger)
-// what lets a trigger { on: 'ev:<event type>', ok: name } go off (an object it gives becomes the event's `extra`), WORDS[name](game, object, ctx)
-// the filter word fx<Name>.
-export const FX = {}, IFS = {}, NUM = {}, OK = {}, WORDS = {};
-// What the turn remembers for these cards, forgotten as the next one begins (turns.js)
-const TURN = ['jacesOff', 'gates', 'whenCast', 'hitBy', 'hurtKinds', 'blockChooser', 'blockPlan', 'hitTypes', 'putOnCreature', 'sacrificedNontoken', 'yoursDied', 'aimedAtYours', 'countersOnNow', 'freshYard', 'leftYard', 'lifeLost', 'marked'];
-export const newTurn = (turn) => { for (const k of TURN) delete turn[k]; };
 export const at = (game, u) => { const o = game.objects.get(u); return o?.zone === 'battlefield' ? o : null; };
 export const field = (game) => game.zones.battlefield.map((u) => game.objects.get(u));
 export const cardOf = (game, o) => game.card(o?.card);
