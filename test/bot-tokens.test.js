@@ -186,3 +186,14 @@ test('Food keeps it alive: eaten in response to a burn spell', () => {
   g.act(b.id, act); B.resolveAll(g);
   assert.equal(g.playerById(b.id).life, 2);
 });
+
+test('Food it can eat counts before it gives up the game', () => {
+  const { g, a, b } = playing();
+  emptyHand(g, a.id);
+  for (let i = 0; i < 4; i++) put(g, b.id, 'Hill Giant'); // 12 power against 5 life
+  lands(g, a.id, 'Forest', 'Forest');
+  g.turn.step = 'main1'; g.playerById(a.id).life = 5;
+  assert.equal(decide(g, a.id, () => 0.5).type, 'concede');
+  make(g, a.id, 'Food'); // 8 life
+  assert.notEqual(decide(g, a.id, () => 0.5).type, 'concede');
+});

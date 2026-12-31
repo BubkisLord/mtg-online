@@ -203,10 +203,10 @@ export function hopeless(game, st, pid) {
   if (!me || me.life <= 0) return false;
   const power = (who) => battlefield(st, who).filter((o) => isCreature(st, o)).reduce((n, o) => n + Math.max(0, pt(st, o)[0]), 0);
   const count = (who) => battlefield(st, who).filter((o) => isCreature(st, o)).length;
-  const mine = power(pid), mineN = count(pid);
+  const mine = power(pid), mineN = count(pid), life = me.life + larder(st, pid, me); // Food it can eat this turn counts
   return st.players.some((p) => p.id !== pid && !p.lost && (() => {
     const theirs = power(p.id);
-    return theirs >= me.life * 2 && mine * 3 < theirs && mine * 3 < p.life && mineN * 2 <= count(p.id);
+    return theirs >= life * 2 && mine * 3 < theirs && mine * 3 < p.life && mineN * 2 <= count(p.id);
   })());
 }
 
@@ -926,12 +926,17 @@ const KEEP_FOOD = 2, FOOD_AT_ONCE = 2;
 const lifeOf = (ab) => Number(/gain (\d+) life/i.exec(ab.text || '')?.[1] || 0);
 const foodsOf = (st, pid) => battlefield(st, pid).filter((o) => /\bFood\b/.test(typeOf(st, o)))
   .map((o) => ({ o, ab: (st.mana?.abilities?.[o.uid] || []).find((ab) => ab.ok && !ab.targets && !ab.sacrifice && lifeOf(ab) && /sacrifice/i.test(`${ab.cost} ${ab.text}`)) })).filter((x) => x.ab);
-// About to lose `harm` life: a Food to eat now, with any mana it has (Treasures too), when eating can keep it alive.
+// The life in the Foods it has the mana to eat now (Treasures too).
+function larder(st, pid, me, foods = foodsOf(st, pid)) {
+  let mana = Object.values(st.mana?.sources || {}).reduce((n, s) => n + s.units.length, 0) + Object.values(me.manaPool || {}).reduce((n, x) => n + x, 0), gain = 0;
+  for (const { ab } of foods) { mana -= manaValue(ab.cost); if (mana < 0) break; gain += lifeOf(ab); }
+  return gain;
+}
+// About to lose `harm` life: a Food to eat now, when eating can keep it alive.
 function eatToLive(st, pid, me, harm) {
   if (harm < me.life) return null;
   const foods = foodsOf(st, pid).sort((x, y) => lifeOf(y.ab) - lifeOf(x.ab));
-  let mana = Object.values(st.mana?.sources || {}).reduce((n, s) => n + s.units.length, 0) + Object.values(me.manaPool || {}).reduce((n, x) => n + x, 0), gain = 0;
-  for (const { ab } of foods) { mana -= manaValue(ab.cost); if (mana < 0) break; gain += lifeOf(ab); }
+  const gain = larder(st, pid, me, foods);
   return gain && me.life + gain > harm ? { type: 'activate', uid: foods[0].o.uid, index: foods[0].ab.index } : null;
 }
 function tokenPlay(st, pid, me, opp, hand, when, mem = {}) {
