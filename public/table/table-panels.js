@@ -93,7 +93,7 @@ export function installPanels(tp, { ctx, el, ensureNode, root }) {
     }
     const min = c.min ?? 1, max = c.max ?? 1;
     choicePicking = c.id;
-    const picked = await ctx.ui.pickOnTable(c.prompt, opts, { min, max, okLabel: min === 0 ? 'Done (none is fine)' : 'Done', source: c.source || null });
+    const picked = await ctx.ui.pickOnTable(c.prompt, opts, { min, max, source: c.source || null });
     if (choicePicking === c.id) choicePicking = null;
     if (!picked || ctx.state.choice?.id !== c.id) return; // cancelled: the Choose… button reopens it
     ctx.send({ type: 'choose', id: c.id, values: picked });

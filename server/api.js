@@ -2,7 +2,7 @@
 // index.js owns the HTTP server, login gate and WebSockets; this file owns the routes.
 import { Game, MODES } from './game/engine.js';
 import { readPlays, playsOf, mostPlayed } from './deck-plays-store.js';
-import { listDeckObjects, summary, getDeck, saveDeck, saveCosmetics, deleteDeck, DeckError } from './decks-store.js';
+import { listDeckObjects, summary, getDeck, saveDeck, saveCosmetics, renameDeck, deleteDeck, DeckError } from './decks-store.js';
 import { printsOf } from './scryfall/prints.js';
 import { readSleeve, saveSleeve, readPlaymat, savePlaymat, readArt, saveArt } from './profiles-store.js';
 import { readCollection, saveCollection, addToCollection } from './collection-store.js';
@@ -207,6 +207,7 @@ function deckForClient(d, who) {
     }
     if (req.method === 'GET') return json(res, 200, deckForClient(deck, who));
     if (req.method === 'PUT' && sub === 'cosmetics') return json(res, 200, deckForClient(saveCosmetics(id, await readBody(req), { owner: me }), who));
+    if (req.method === 'PUT' && sub === 'name') return json(res, 200, deckForClient(renameDeck(id, (await readBody(req))?.name, { owner: me }), who));
     if (req.method === 'PUT') return json(res, 200, deckForClient(saveDeck(await readBody(req), { id, owner: me }), who));
     if (req.method === 'DELETE') { // its owner, or the host
       if (!who.host && deck.owner !== me) throw new HttpError(403, 'Only its owner or the host can delete a deck');

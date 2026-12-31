@@ -241,6 +241,26 @@ smoke: try {
   let ann, bob;
   await step('log in', async () => { ann = shown = await player('ann'); bob = await player('bob'); await befriend(ann, bob, ['ann', 'bob']); });
   await step('deck library', async () => { await ann.click('#decksBtn'); await ann.getByText('Smoke Duel').first().waitFor(); });
+  await step('a deck’s three-dot menu', async () => {
+    const dots = (name) => ann.locator('.deck-cell', { hasText: name }).locator('.deck-dots'), pick = (label) => ann.locator('.menu').getByText(label, { exact: true }).click();
+    const inLibrary = async (what) => { await ann.locator('.menu').waitFor({ state: 'detached' }); if (!(await ann.locator('#decks').isVisible())) throw new Error(`${what} left the library`); };
+    await dots('Smoke Triggers').click(); await ann.keyboard.press('Escape'); await inLibrary('Esc');
+    await dots('Smoke Triggers').click(); const tile = await ann.locator('.deck-tile', { hasText: 'Smoke Duel' }).boundingBox();
+    await ann.mouse.click(tile.x + 20, tile.y + tile.height - 20); await inLibrary('a click beside the menu');
+    await dots('Smoke Triggers').click(); await pick('Clone');
+    await dots('Smoke Triggers (copy)').focus(); await ann.keyboard.press('Enter'); await ann.locator('.menu [data-act=rename]:focus').waitFor(); await ann.keyboard.press('Enter');
+    await ann.fill('#renName', 'My Healers'); await ann.keyboard.press('Enter');
+    await dots('My Healers').click();
+    if (SHOTS) await ann.screenshot({ path: path.join(SHOTS, 'deck-menu.png') });
+    await pick('Customise'); await ann.locator('.customise-dlg', { hasText: 'My Healers' }).waitFor(); await ann.keyboard.press('Escape');
+    await dots('My Healers').click(); await pick('Export');
+    const list = await ann.locator('dialog textarea').inputValue();
+    if (!/^Deck\n/.test(list) || !list.includes('4 Smoke Healer') || !list.includes('44 Forest')) throw new Error(`exported ${list.slice(0, 80)}`);
+    await ann.keyboard.press('Escape');
+    await dots('My Healers').click(); await pick('Delete'); await ann.locator('dialog', { hasText: 'can\'t be undone' }).getByText('Cancel').click();
+    await dots('My Healers').click(); await pick('Delete'); await ann.locator('dialog [data-ok]').click();
+    await dots('My Healers').waitFor({ state: 'detached' }); await dots('Smoke Triggers').waitFor();
+  });
   await step('card text in a dialog', async () => { // dialogs give their paragraphs light text; a card's rules stay dark ink
     const ink = await ann.evaluate(() => {
       const box = document.createElement('div');
@@ -597,6 +617,11 @@ smoke: try {
     await dot.click('#decksBtn');
     await dot.locator('.lib-start, .deck-card').first().waitFor();
     await fits('the deck library');
+    await dot.locator('.deck-dots').last().scrollIntoViewIfNeeded(); await dot.locator('.deck-dots').last().click();
+    const menu = await dot.locator('.menu').boundingBox();
+    if (menu.x < 0 || menu.y < 0 || menu.x + menu.width > 390 || menu.y + menu.height > 844) throw new Error('a deck’s menu is cut off');
+    if (await dot.locator('.menu [data-act=delete], .menu [data-act=rename]').count()) throw new Error('somebody else’s deck can be renamed or deleted');
+    await dot.keyboard.press('Escape');
     await dot.locator('#decks button', { hasText: 'Tavern' }).click();
     await dot.click('#builderBtn');
     await dot.locator('#bq').waitFor();
@@ -650,8 +675,8 @@ smoke: try {
     await eve.locator('.tb-pickbar', { hasText: 'pay for Grizzly Bears' }).waitFor();
     // the two Forests are one pile: two clicks in the same place take both
     await eve.locator(`.tb-obj[data-uid="${lands[1]}"]`).hover({ force: true });
-    for (const n of [1, 2]) { const at = await settled(eve.locator(`.tb-obj[data-uid="${lands[1]}"]`)); await eve.mouse.click(at.x + at.width / 2, at.y + at.height / 2, { delay: 40 }); await eve.locator('.tb-pickbar button', { hasText: `Cast (${n})` }).waitFor(); }
-    await eve.locator('.tb-pickbar button', { hasText: 'Cast (2)' }).click();
+    for (const n of [1, 2]) { const at = await settled(eve.locator(`.tb-obj[data-uid="${lands[1]}"]`)); await eve.mouse.click(at.x + at.width / 2, at.y + at.height / 2, { delay: 40 }); await eve.locator('.tb-pickbar button', { hasText: new RegExp(`^Cast\\s*${n}$`) }).waitFor(); }
+    await eve.locator('.tb-pickbar button', { hasText: /^Cast\s*2$/ }).click();
     await eve.locator('.tb-orderlist').waitFor();
     await eve.locator('.tb-orderlist button', { hasText: 'Smoke Reader' }).click();
     if (SHOTS) await eve.screenshot({ path: path.join(SHOTS, 'order.png') });

@@ -603,6 +603,22 @@ button.chip:hover { border-color: var(--line-3); color: var(--text); }
 .deck-tile .meta .auto { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; }
 .deck-tile .meta .bar { width: 36px; }
 .deck-tile .meta .plays { color: var(--brass-hi); white-space: nowrap; }
+/* a deck's three dots: a 44px target over the art, beside the tile and not in it, so a tap never opens the deck */
+.deck-cell { position: relative; display: grid; min-width: 0; transition: transform var(--dur) var(--ease); }
+.deck-cell:hover { transform: translateY(-3px); }
+.deck-cell > .deck-tile:hover { transform: none; }
+.deck-dots { position: absolute; z-index: 2; top: 0; right: 0; width: 44px; height: 44px; display: grid; place-items: center; padding: 0; border: 0; background: none; color: var(--text); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.deck-dots span { display: grid; place-items: center; width: 30px; height: 30px; border-radius: var(--r-pill); background: rgba(10, 8, 6, .7); transition: background var(--dur-fast) var(--ease); }
+.deck-dots svg { width: 17px; height: 17px; }
+.deck-dots:hover span, .deck-dots[aria-expanded=true] span { background: var(--bg-hover); color: var(--brass-hi); }
+.deck-dots:focus-visible { outline: none; } .deck-dots:focus-visible span { box-shadow: var(--sh-focus); }
+.menu-shade { position: fixed; inset: 0; z-index: 210; } /* above the toasts */
+.menu { position: fixed; min-width: 176px; max-height: calc(100vh - 16px); overflow: auto; padding: 5px; border-radius: var(--r-md); border: 1px solid var(--line-2); background: var(--glass-strong); box-shadow: var(--sh-3); backdrop-filter: blur(10px); animation: fade-in var(--dur-fast) var(--ease); }
+.menu button { display: flex; align-items: center; gap: 12px; width: 100%; height: 44px; padding: 0 14px 0 11px; border: 0; border-radius: var(--r-sm); background: none; font: 500 15px/1 var(--font-ui); text-align: left; cursor: pointer; }
+.menu button svg { width: 18px; height: 18px; color: var(--muted); }
+.menu button:hover, .menu button:focus-visible { background: rgba(255, 235, 200, .09); outline: none; }
+.menu button.danger, .menu button.danger svg { color: var(--err); }
+@media (hover: hover) and (pointer: fine) { .menu button { height: 36px; font-size: 14px; } }
 .lib-start { display: flex; align-items: center; gap: 18px; padding: 18px 20px; border-radius: var(--r-lg); border: 1px dashed var(--line-2); background: rgba(10, 8, 6, .22); }
 .lib-start-icon { display: grid; place-items: center; width: 48px; height: 48px; flex: none; border-radius: 13px; background: radial-gradient(circle at 30% 25%, rgba(232, 205, 143, .22), rgba(200, 163, 90, .06) 70%); border: 1px solid rgba(232, 205, 143, .2); color: var(--brass-hi); }
 .lib-start-icon svg { width: 24px; height: 24px; }
@@ -1057,6 +1073,7 @@ dialog.dlg.wide { width: min(880px, 100vw - 32px); }
 /* ---------- Customise (sleeves and art variations; public/customise.js) ---------- */
 dialog.dlg.customise-dlg { width: min(1080px, 100vw - 32px); }
 .customise-dlg .dlg-body { min-height: min(620px, 70vh); }
+.customise-dlg .dlg-body { grid-template-columns: minmax(0, 1fr); align-content: start; }
 .cz-tabs { margin-bottom: 14px; align-self: flex-start; width: max-content; }
 .cz-tabs button { display: inline-flex; align-items: center; gap: 7px; }
 .cz-tabs svg { width: 15px; height: 15px; }
@@ -1095,6 +1112,13 @@ dialog.dlg.customise-dlg { width: min(1080px, 100vw - 32px); }
 .cz-list button.on { background: var(--bg-4); color: var(--brass-hi); }
 .cz-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--brass-hi); margin-left: auto; flex: none; }
 .cz-prints { overflow: auto; padding-right: 4px; }
+@media (max-width: 600px) { /* a phone: the cards' list goes above the printings, and nothing is wider than the dialog */
+  .customise-dlg .cz-row .btn { height: auto; min-height: 40px; padding-block: 8px; white-space: normal; }
+  .cz-art { grid-template: 150px minmax(0, 1fr) / minmax(0, 1fr); }
+  .cz-list { border-right: 0; border-bottom: 1px solid var(--line); }
+  .cz-grid.prints { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cz-print .mtg-card { --w: 122px !important; }
+}
 /* the host's "Add a seat" tile and the × on an open seat (seat slots) */
 .seat.add-seat { border: 1px dashed var(--line-2); background: transparent; box-shadow: none; justify-content: center; gap: 6px; color: var(--muted); cursor: pointer; font: inherit; }
 .seat.add-seat:hover { color: var(--ink, #f3e3c0); border-color: var(--brass, #c9a24a); }

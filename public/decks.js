@@ -13,6 +13,7 @@ import { initCollection, loadCollection, openCollection, ownedMap, hasCollection
 import { openGenerate } from './generate.js';
 import { canCommand, canPair, pairing, wantsPartner } from './partners.js';
 import { copyLimit, isBasic } from './copies.js';
+import { closeMenu, deckActions, openMenu } from './deck-menu.js';
 
 const $ = (id) => document.getElementById(id);
 let ctx = null;
@@ -219,6 +220,7 @@ function libMatch(d) {
 }
 
 function renderLibrary() {
+  closeMenu();
   for (const b of $('decks').querySelectorAll('[data-colour]')) { const on = lib.colours.has(b.dataset.colour); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }
   $('decks').querySelector('.colour-filter').classList.toggle('any', lib.colours.size > 0);
   for (const b of $('decks').querySelectorAll('[data-format]')) { const on = b.dataset.format === lib.format; b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on)); }
@@ -238,7 +240,7 @@ function renderLibrary() {
     const auto = d.scripted || { full: 0, total: d.cards };
     const pct = auto.total ? Math.round((auto.full / auto.total) * 100) : 0;
     const friend = groupOf(d) === 'Friends’ decks';
-    return `<button class="deck-tile" data-deck="${esc(d.id)}" ${d.keyCard ? `data-card-ref="${esc(d.keyCard)}"` : ''}>
+    return `<div class="deck-cell"><button class="deck-tile" data-deck="${esc(d.id)}" ${d.keyCard ? `data-card-ref="${esc(d.keyCard)}"` : ''}>
       <span class="art"${d.keyCard ? ` style="background-image:url('/art/${encodeURIComponent(d.keyCard)}.jpg')"` : ''}>
         <span class="tag">${d.format === 'commander' ? 'Commander' : 'Constructed'}</span>${approvalTag(d.approval)}
         ${pips(d.identity)}
@@ -250,7 +252,7 @@ function renderLibrary() {
           ${played && d.plays ? `<span class="plays num" title="${d.wins || 0} win${d.wins === 1 ? '' : 's'}">${playedText(d.plays)}</span>` : ''}
           ${pct ? `<span class="auto" title="${auto.full} of ${auto.total} cards automated; the rest are played by hand"><span class="bar"><i style="width:${pct}%"></i></span>${pct}% automated</span>` : ''}</span>
       </span>
-    </button>`;
+    </button><button type="button" class="deck-dots" data-menu="${esc(d.id)}" aria-label="Manage ${esc(d.name)}" aria-haspopup="menu" aria-expanded="false" title="Manage"><span>${icon('dots')}</span></button></div>`;
   };
   const firstDeck = `<div class="lib-start">
       <span class="lib-start-icon">${icon('hammer')}</span>
@@ -292,6 +294,7 @@ function renderLibrary() {
   for (const b of $('libGroups').querySelectorAll('[data-more]')) b.onclick = () => { lib.all.add(b.dataset.more); renderLibrary(); };
   for (const b of $('libGroups').querySelectorAll('[data-less]')) b.onclick = () => { lib.all.delete(b.dataset.less); renderLibrary(); };
   for (const b of $('libGroups').querySelectorAll('[data-deck]')) b.onclick = () => openBuilder(b.dataset.deck);
+  for (const b of $('libGroups').querySelectorAll('[data-menu]')) b.onclick = () => deckMenu(b, decks.find((d) => d.id === b.dataset.menu));
   for (const nb of $('libGroups').querySelectorAll('[data-new]')) nb.onclick = () => openBuilder(null);
   const gb = $('libGroups').querySelector('[data-generate]'); if (gb) gb.onclick = () => generateDialog();
   const ib = $('libGroups').querySelector('[data-import]'); if (ib) ib.onclick = () => importDialog();
@@ -391,18 +394,75 @@ function deckText(deck) {
   if (deck.sideboard?.length) lines.push('', 'Sideboard', ...deck.sideboard.map((e) => `${e.qty} ${nm(e)}`));
   return lines.join('\n');
 }
-function exportDialog() {
-  const text = deckText(B.deck);
+function exportDialog(deck = B.deck) {
+  const text = deckText(deck);
   const d = dialog({
-    title: `Export “${B.deck.name}”`,
+    title: `Export “${deck.name}”`,
     body: `<p class="small">The standard text format: it pastes straight into Moxfield, MTGA or back in here.</p><textarea class="input" rows="14" readonly spellcheck="false">${esc(text)}</textarea>`,
     foot: `<button class="btn ghost" data-close>Close</button><button class="btn primary" id="expCopy">${icon('copy')}Copy to clipboard</button>`,
   });
-  d.el.querySelector('textarea').select();
+  const box = d.el.querySelector('textarea');
+  box.select();
   d.el.querySelector('#expCopy').onclick = async () => {
-    try { await navigator.clipboard.writeText(text); ctx.toast('Deck list copied', 'ok'); d.close(true); } catch { d.el.querySelector('textarea').select(); ctx.toast('Press Ctrl+C to copy the selected list', 'error'); }
+    let ok = false;
+    try { await navigator.clipboard.writeText(text); ok = true; } catch { box.focus(); box.select(); try { ok = document.execCommand('copy'); } catch { /* not allowed either */ } } // no clipboard on a plain http address
+    if (ok) { ctx.toast('Deck list copied', 'ok'); d.close(true); } else ctx.toast('The browser didn’t allow copying: copy the selected list yourself', 'error');
   };
 }
+
+// ================================================================ a deck's three-dot menu
+const deckURL = (id) => `/api/decks/${encodeURIComponent(id)}`;
+const deckRefs = (d) => [...new Set([d.commander, d.partner, ...d.main.map((e) => e.card), ...d.sideboard.map((e) => e.card)].filter(Boolean))];
+async function customiseDeck(id, deck) {
+  const refs = deckRefs(deck);
+  await loadCards(refs);
+  const { openCustomise } = await import('./customise.js');
+  return openCustomise({ api: ctx.api, toast: ctx.toast, me: ctx.ME, deckId: id, cards: refs.map((ref) => ({ ref, data: known.get(ref) })) });
+}
+function deckMenu(btn, deck) {
+  openMenu(btn, deckActions(deck, ctx.ME), { label: `Manage ${deck.name}`, icon, onPick: async (act) => {
+    try { await DECK_ACTS[act](deck); } catch (e) { ctx.toast(e.message, 'error'); }
+    // the library may have been drawn again: keep the keyboard's place on this deck
+    if (document.activeElement === document.body) $('libGroups').querySelector(`[data-menu="${CSS.escape(deck.id)}"]`)?.focus({ preventScroll: true });
+  } });
+}
+const DECK_ACTS = {
+  async rename(deck) {
+    const d = dialog({
+      title: 'Rename deck',
+      body: `<form id="renForm"><input class="input" id="renName" maxlength="60" value="${esc(deck.name)}" autocomplete="off" spellcheck="false" aria-label="Deck name" style="width:100%"></form>`,
+      foot: '<button class="btn ghost" data-close>Cancel</button><button class="btn primary" form="renForm" id="renGo">Rename</button>',
+      onOpen: (el, close) => {
+        const box = el.querySelector('#renName');
+        box.oninput = () => { el.querySelector('#renGo').disabled = !box.value.trim(); };
+        el.querySelector('#renForm').onsubmit = (e) => { e.preventDefault(); if (box.value.trim()) close(box.value.trim()); };
+        box.focus(); box.select();
+      },
+    });
+    const name = await d.done;
+    if (!name || name === deck.name) return;
+    const saved = await ctx.api(`${deckURL(deck.id)}/name`, { method: 'PUT', body: JSON.stringify({ name }) });
+    ctx.toast(`Renamed to “${saved.name}”`, 'ok');
+    await refreshDecks();
+  },
+  async customise(deck) { await customiseDeck(deck.id, await ctx.api(deckURL(deck.id))); },
+  async clone(deck) {
+    const saved = await ctx.api(`${deckURL(deck.id)}/clone`, { method: 'POST', body: '{}' });
+    ctx.toast(`“${saved.name}” is in your decks`, 'ok');
+    await refreshDecks();
+  },
+  async export(deck) {
+    const full = await ctx.api(deckURL(deck.id));
+    await loadCards(deckRefs(full));
+    exportDialog(full);
+  },
+  async delete(deck) {
+    if (!(await ctx.askConfirm(`“${deck.name}” will be deleted for everyone. This can't be undone.`, { title: 'Delete this deck?', ok: 'Delete deck', danger: true }))) return;
+    await ctx.api(deckURL(deck.id), { method: 'DELETE' });
+    ctx.toast(`Deleted “${deck.name}”`, 'ok');
+    await refreshDecks();
+  },
+};
 
 // ================================================================ generate
 // The form (generate.js) and what comes back: an unsaved deck in the builder, with a lock on each card and Reroll,
@@ -469,7 +529,6 @@ function buildBuilder() {
       <button class="btn ghost" id="bSample" title="Draw a sample opening hand">${icon('cards')}<span class="lbl">Sample hand</span></button>
       <button class="btn ghost" id="bLooks" title="Sleeve and card art (save the deck first)">${icon('wand')}<span class="lbl">Customise</span></button>
       <button class="btn ghost" id="bExport" title="Export as text">${icon('download')}<span class="lbl">Export</span></button>
-      <button class="btn ghost danger hidden" id="bDelete" title="Delete this deck for everyone">${icon('trash')}<span class="lbl">Delete</span></button>
       <button class="btn primary" id="bSave">${icon('save')}Save</button>
       <button class="icon-btn gear" id="bGear" aria-label="Settings" title="Settings">${icon('gear')}</button>
     </header>
@@ -518,11 +577,8 @@ function buildBuilder() {
     if (B.dirty && !(await ctx.askConfirm?.('Save your changes first?', { ok: 'Save' }).catch(() => false))) return;
     if (B.dirty) await save();
     if (!B.id || !B.mine) return;
-    const refs = [...new Set([B.deck.commander, B.deck.partner, ...B.deck.main.map((e) => e.card), ...B.deck.sideboard.map((e) => e.card)].filter(Boolean))];
-    const { openCustomise } = await import('./customise.js');
-    openCustomise({ api: ctx.api, toast: ctx.toast, me: ctx.ME, deckId: B.id, cards: refs.map((ref) => ({ ref, data: known.get(ref) })) });
+    customiseDeck(B.id, B.deck);
   };
-  $('bDelete').onclick = deleteDeckFlow;
   $('bSave').onclick = save;
   $('bHelp').onclick = (e) => { e.stopPropagation(); toggleHelp(); };
   let t;
@@ -594,7 +650,6 @@ function renderBuilderChrome() {
   const canSave = !!ctx.ME.player;
   $('bSave').disabled = !canSave || (B.mine && B.id && !B.dirty);
   $('bSave').innerHTML = B.mine || !B.id ? `${icon('save')}${B.id ? 'Save' : 'Save deck'}` : `${icon('copy')}Copy to my decks`;
-  $('bDelete').classList.toggle('hidden', !((ctx.ME.host || B.mine) && B.id && ctx.ME.player));
   $('bLooks').classList.toggle('hidden', !(B.mine && B.id));
   for (const el of $('builder').querySelectorAll('.cmd-only')) el.classList.toggle('hidden', d.format !== 'commander');
 }
@@ -982,7 +1037,7 @@ function byHandList(byHand) {
   return `<details class="by-hand"${B.byHandOpen ? ' open' : ''}><summary>${n} card${n === 1 ? '' : 's'} to play by hand (${byHand.size} different)</summary><ul class="by-hand-list">${rows.map(row).join('')}</ul></details>`;
 }
 
-// ---------------------------------------------------------------- save, copy, delete
+// ---------------------------------------------------------------- save, copy
 async function save() {
   const d = B.deck;
   if (!d.name.trim()) { ctx.toast('Give the deck a name first', 'error'); $('bName').focus(); return false; }
@@ -1006,18 +1061,6 @@ async function save() {
     renderBuilderChrome();
     return false;
   }
-}
-
-async function deleteDeckFlow() {
-  if (!B.id) return;
-  if (!(await ctx.askConfirm(`“${B.deck.name}” will be deleted for everyone. This can't be undone.`, { title: 'Delete this deck?', ok: 'Delete deck', danger: true }))) return;
-  try {
-    await ctx.api(`/api/decks/${encodeURIComponent(B.id)}`, { method: 'DELETE' });
-    ctx.toast(`Deleted “${B.deck.name}”`, 'ok');
-    B.dirty = false;
-    await refreshDecks();
-    openLibrary();
-  } catch (e) { ctx.toast(e.message, 'error'); }
 }
 
 // ---------------------------------------------------------------- keyboard

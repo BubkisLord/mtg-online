@@ -87,6 +87,24 @@ test('a deck you do not own can be copied into your decks, and then saved by you
   assert.equal((await call(`/api/decks/${copy.id}`, ANN, { method: 'DELETE' })).status, 200);
 });
 
+test('a deck is renamed by its owner alone, and keeps its list, looks and version', async () => {
+  const mine = await (await call('/api/decks/baseline-burn/clone', BO, { method: 'POST' })).json();
+  await call(`/api/decks/${mine.id}/cosmetics`, BO, { method: 'PUT', body: { sleeve: 'azure' } });
+  const name = (who, id, to) => call(`/api/decks/${id}/name`, who, { method: 'PUT', body: { name: to } });
+  const r = await name(BO, mine.id, '  Bo’s Bolts ');
+  assert.equal(r.status, 200);
+  const now = await (await call(`/api/decks/${mine.id}`, BO)).json();
+  assert.equal(now.name, 'Bo’s Bolts');
+  assert.equal(now.version, mine.version, 'no new version: friends’ approval of a custom deck stands');
+  assert.deepEqual(now.main, mine.main); assert.equal(now.cosmetics.sleeve, 'azure'); assert.equal(now.owner, 'bo');
+  assert.equal((await name(BO, mine.id, '  ')).status, 400);
+  assert.equal((await name(ANN, mine.id, 'Ann was here')).status, 400);
+  assert.equal((await name(BO, 'baseline-burn', 'Mine now')).status, 400, 'a library deck keeps its name');
+  assert.equal((await (await call(`/api/decks/${mine.id}`, BO)).json()).name, 'Bo’s Bolts');
+  assert.equal((await call(`/api/decks/${mine.id}`, BO, { method: 'DELETE' })).status, 200);
+  assert.equal((await call(`/api/decks/${mine.id}`, BO)).status, 404);
+});
+
 test('cards can be fetched in one batch by id', async () => {
   const ids = [ref('Lightning Bolt'), ref('Mountain'), 'not-a-card'];
   const { cards } = await (await call(`/api/cards?ids=${ids.join(',')}`, BO)).json();
