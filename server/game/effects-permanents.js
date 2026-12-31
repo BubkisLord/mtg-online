@@ -429,6 +429,7 @@ export function permanentEffects() { return {
         if (eff.addArtifact) o.addTypes = ['Artifact']; // "except it's an artifact in addition to its other types" (Saheeli Rai)
         if (eff.addSub) o.addTypes = [...(o.addTypes || []), eff.addSub]; // "an Illusion in addition to its other types" (Phantom Steed)
         if (eff.haste) o.keywordsKept = ['haste']; // "That token gains haste"
+        if (eff.diesDraw) o.blitzed = true; // "When this token dies, draw a card" (Jaxis), as blitz gives it
         if (eff.keeps) o.keywordsKept = [...(o.keywordsKept || []), ...eff.keeps]; // "except the token has flying" (Irenicus's Vile Duplication)
         // "The token enters tapped and attacking that player" (Echoing Assault, Phantom Steed): what the copied creature attacks, else the event's player
         if (eff.tappedAttacking && game.combat) { o.tapped = true; o.attacking = src.attacking || (ctx.event?.player && game.playerById(ctx.event.player) ? ctx.event.player : game.combat.defenders?.[0] ?? null); }
