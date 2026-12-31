@@ -3,6 +3,7 @@
 import { keyLabel, cardOf, isLand, isPermanentCard, isCreature, isCreatureObj, objType, typeOf, cantAttackReason, cardName, printedPT, COLOR_NAME, clamp } from './util.js';
 import { parseCardText } from './cardtext.js';
 import { ptCounter } from '../counters.js';
+import { quickCost } from './quick-cost.js';
 
 export function zoneOf(state, uid) {
   const z = state.zones;
@@ -106,6 +107,21 @@ export async function chooseTargets(ctx, title, t, { source = null } = {}) {
 }
 
 const escalateText = (e) => (e.mana ? e.mana : e.tap ? 'tap an untapped creature you control' : e.discard ? 'discard a card' : `pay ${e.life} life`);
+
+// Cast by dragging or double-clicking: for a cheaper cost when there is one (quick-cost.js), then as usual.
+export async function quickCast(ctx, uid, opts = {}) {
+  const faces = ctx.state.mana?.castable?.[uid], q = quickCost(faces);
+  if (!q) return castCard(ctx, uid, opts);
+  const name = cardName(cardOf(ctx.state, ctx.state.objects[uid]));
+  let alt = q.alt?.alt;
+  if (q.ask) {
+    const cost = faces.find((f) => !f.land)?.cost;
+    alt = await ctx.ui.choose(`Not enough mana for ${name}${cost ? ` (${cost})` : ''}: cast it another way?`,
+      [...q.ask.map((a, i) => ({ label: `Cast with ${a.alt} ${a.cost}`, value: a.alt, primary: i === 0 })), { label: 'Cancel', value: null }], { card: uid });
+    if (!alt) return;
+  } else ctx.ui.toast(alt === 'free' ? `Casting ${name} for free` : `Casting ${name} for ${alt.startsWith('its') ? alt : `its ${alt} cost`}`);
+  return castCard(ctx, uid, { ...opts, alt });
+}
 
 // Cast: pick the half (split cards) and X, optionally pick the mana sources (`manual`), then send it.
 export async function castCard(ctx, uid, { to = 'stack', manual = false, anyway = false, alt = null } = {}) {
@@ -490,7 +506,7 @@ export async function moveObj(ctx, uid, to, extra = {}) {
   if (noHands(ctx) && (!['battlefield', 'stack'].includes(to) || rest.free || rest.anyway || rest.faceDown)) return sayNoHands(ctx);
   if (!rest.free && !rest.play && needsCast(ctx, uid, to)) {
     const land = to === 'battlefield' && backLand(ctx, uid);
-    return land && land.now !== false ? playFromHand(ctx, uid, { manual, to }) : castCard(ctx, uid, { to, manual });
+    return land && land.now !== false ? playFromHand(ctx, uid, { manual, to }) : quickCast(ctx, uid, { to, manual });
   }
   extra = rest;
   const obj = ctx.state.objects[uid];
@@ -592,10 +608,10 @@ export function playFromHand(ctx, uid, { manual = false, to = 'stack' } = {}) {
   }
   else {
     const land = backLand(ctx, uid), spell = canCast(ctx, uid), name = cardName(card);
-    if (!land || land.now === false) return castCard(ctx, uid, { to, manual });
+    if (!land || land.now === false) return quickCast(ctx, uid, { to, manual });
     if (!spell && ctx.state.mana?.castable?.[uid]?.length) return playBack(ctx, uid, land);
     ctx.ui.choose(`${name}: cast it, or play its land?`, [{ label: `Cast ${name}`, value: 'cast', primary: true }, { label: `Play ${land.name} (your land for the turn)`, value: 'land' }], { card: uid })
-      .then((v) => (v === 'land' ? playBack(ctx, uid, land) : v && castCard(ctx, uid, { to, manual })));
+      .then((v) => (v === 'land' ? playBack(ctx, uid, land) : v && quickCast(ctx, uid, { to, manual })));
   }
 }
 
