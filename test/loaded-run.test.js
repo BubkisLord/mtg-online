@@ -46,7 +46,8 @@ test('their triggers, conditions, statics and costs are ones the engine reads', 
 
 // what the game asks for, at random
 const some = (r, list, min, max) => { const n = min + Math.floor(r() * (Math.max(min, max) - min + 1)); return [...list].sort(() => r() - 0.5).slice(0, n); };
-const answerAll = (x, r) => { for (let i = 0; i < 60 && x.g.choices.length; i++) { const c = x.g.choices[0]; x.g.act(c.pid, { type: 'choose', id: c.id, values: some(r, c.options, c.min ?? 1, Math.min(c.max ?? 1, 4)).map((o) => o.value) }); x.s(); } assert.equal(x.g.choices.length, 0, 'questions end'); };
+// (a pick it refuses, two permanents of one player say: then just one)
+const answerAll = (x, r) => { for (let i = 0; i < 60 && x.g.choices.length; i++) { const c = x.g.choices[0]; const say = (n) => x.g.act(c.pid, { type: 'choose', id: c.id, values: some(r, c.options, c.min ?? 1, n).map((o) => o.value) }); if (!attempt(() => say(Math.min(c.max ?? 1, 4)))) say(Math.max(c.min ?? 1, 1)); x.s(); } assert.equal(x.g.choices.length, 0, 'questions end'); };
 const attempt = (fn) => { try { fn(); return true; } catch (e) { if (e instanceof GameError) return false; throw e; } };
 function play(name, r) {
   const x = T.start([name], { lands: 9, n: 3 }), { g, a, b, c } = x, done = [];

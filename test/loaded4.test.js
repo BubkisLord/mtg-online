@@ -16,7 +16,7 @@ const want = (...vs) => (q) => { const l = vs.filter((v) => q.options.some((o) =
 const awake = (x, ...us) => { for (const u of us) { x.o(u).summoningSick = false; x.o(u).tapped = false; } };
 
 test('Multiverse Reforged: Jace, Nissa, Omnath, Dack', () => {
-  const { x, a, b, c } = one(['Jace, Multiverse Architect', 'Nissa, Leyline Tamer', 'Omnath, Locus of the Void', 'Dack Fayden, Helping Hand'], { lands: 30, n: 3 });
+  const { x, a, b, c } = one(['Jace, Multiverse Architect', 'Nissa, Leyline Tamer', 'Omnath, Locus of the Void', 'Dack Fayden, Helping Hand'], { lands: 20, n: 3 });
   const j = x.on(a, 'Jace, Multiverse Architect'); uidOf(x, a, 'Rock'); const h = hand(x, a); use(x, a, j, /^\+1/); yes(x, (q) => [q.options.find((o) => o.label === 'Rock').value]); assert.equal(hand(x, a), h + 1); assert.equal(x.g.cardName(x.o(x.mine(a, 'library').at(-1))), 'Rock');
   myTurn(x, b); step(x, 'beginCombat'); assert.equal(x.g.choices[0].pid, b.id); x.say('no'); assert.ok(!attackablePermanents(x.g, b.id).some((p) => p.uid === j)); myTurn(x, c); step(x, 'beginCombat'); x.say('yes'); assert.ok(attackablePermanents(x.g, c.id).some((p) => p.uid === j));
   myTurn(x, a); const be = x.on(a, 'Bear'); stack(x, a, 'Rock', 'Isle', 'Titan'); use(x, a, j, /^−3/, { targets: [be] }); assert.ok(exiled(x, 'Bear')); assert.equal(field(x, a, 'Titan').length, 1);
@@ -26,18 +26,18 @@ test('Multiverse Reforged: Jace, Nissa, Omnath, Dack', () => {
 });
 
 test("Multiverse Reforged: Teferi's Reproach, Avacyn, Jhoira, Venser, Niv-Mizzet, Tamiyo", () => {
-  const { x, a, b } = one(["Teferi's Reproach", 'Avacyn, Angel of Horror', 'Jhoira, Weatherlight Corsair', 'Venser, Fervent Forger', 'Niv-Mizzet, Ghost Counsel', 'Tamiyo, Upriser Crowned'], { lands: 30 });
+  const { x, a, b } = one(["Teferi's Reproach", 'Avacyn, Angel of Horror', 'Jhoira, Weatherlight Corsair', 'Venser, Fervent Forger', 'Niv-Mizzet, Ghost Counsel', 'Tamiyo, Upriser Crowned'], { lands: 20 });
   const r = x.on(b, 'Rock'); x.play(a, "Teferi's Reproach", { targets: [b.id] }); assert.ok(!alive(x, r)); assert.ok(field(x, b, 'Rainbow').length); assert.ok(exiled(x, "Teferi's Reproach")); stops(x, () => put(x, a, 'Leech', { targets: [b.id] }), /target/i); myTurn(x, b); assert.ok(alive(x, r));
-  myTurn(x, a); const av = x.on(a, 'Avacyn, Angel of Horror'), be = x.on(a, 'Bear'); kill(x, a, be); step(x, 'end'); yes(x); assert.equal(field(x, a, 'Bear').length, 1); kill(x, a, av); myTurn(x, a);
+  myTurn(x, a); const av = x.on(a, 'Avacyn, Angel of Horror'), be = x.on(a, 'Bear'); kill(x, a, be); step(x, 'end'); yes(x); assert.equal(field(x, a, 'Bear').length, 1); act(x, a, { type: 'move', uid: av, to: 'exile' }); myTurn(x, a);
   stack(x, b, 'Bear', 'Study', 'Relic'); const l = life(x, a); x.on(a, 'Jhoira, Weatherlight Corsair'); yes(x, () => [b.id]); assert.equal(field(x, a, 'Relic').length, 1); assert.equal(life(x, a), l - 2); for (const u of field(x, a, 'Jhoira, Weatherlight Corsair')) kill(x, a, u);
   const g = x.on(b, 'Giant'), v = x.on(a, 'Venser, Fervent Forger'); yes(x, (q) => [q.options.find((o) => o.value === g || /two tokens/.test(o.label))?.value ?? q.options.at(-1).value]); assert.equal(toks(x, 'Giant').length, 2); assert.ok(has(x, toks(x, 'Giant')[0].uid, 'haste')); step(x, 'end'); yes(x); myTurn(x, a); assert.equal(toks(x, 'Giant').length, 0); kill(x, a, v);
   const bolt = put(x, b, 'Bolt', { targets: [a.id] }), l2 = life(x, b); x.play(a, 'Venser, Fervent Forger'); yes(x, (q) => [q.options.find((o) => o.value === bolt || o.value === b.id || /Copy target/.test(o.label))?.value ?? q.options[0].value]); assert.equal(life(x, b), l2 - 6);
   x.on(a, 'Niv-Mizzet, Ghost Counsel'); const l3 = life(x, a), h = hand(x, a); x.play(a, 'Mend'); x.say('yes'); assert.equal(life(x, a), l3); assert.equal(hand(x, a), h + 3);
-  x.on(a, 'Tamiyo, Upriser Crowned'); assert.equal(x.g.monarch, a.id); myTurn(x, b); awake(x, g); const z = x.on(b, 'Zed'); awake(x, z); x.attack(b, [g, z], a); x.hit(); yes(x, none); assert.equal(ctr(x, g, 'stun'), 1); assert.equal(ctr(x, z, 'stun'), 1); assert.ok(x.o(g).tapped);
+  x.on(a, 'Tamiyo, Upriser Crowned'); assert.equal(x.g.monarch, a.id); act_life(x, a, 40); myTurn(x, b); awake(x, g); const z = x.on(b, 'Zed'); awake(x, z); x.attack(b, [g, z], a); x.hit(); yes(x, none); assert.equal(ctr(x, g, 'stun'), 1); assert.equal(ctr(x, z, 'stun'), 1); assert.ok(x.o(g).tapped);
 });
 
 test('Multiverse Reforged: Ur-Sphinx, Darksteel Angel, Ginger, Overlord, Emissary, Staff', () => {
-  const { x, a, b } = one(['The Ur-Sphinx', 'Darksteel Angel', 'Ginger, Queen of Sweets', 'Overlord of the Mistmoors', "Serra's Emissary", 'Staff of the Storyteller'], { lands: 30 });
+  const { x, a, b } = one(['The Ur-Sphinx', 'Darksteel Angel', 'Ginger, Queen of Sweets', 'Overlord of the Mistmoors', "Serra's Emissary", 'Staff of the Storyteller'], { lands: 20 });
   inCommand(x, a, 'The Ur-Sphinx'); const s = uidOf(x, a, 'Sphinx'); assert.equal(face(x, a, s).cost.replace(/\D/g, ''), '3'); const u = x.on(a, 'The Ur-Sphinx'), s2 = x.on(a, 'Sphinx'); myTurn(x, a); stack(x, b, 'Squad', 'Isle'); stack(x, a, 'Isle', 'Isle', 'Isle'); x.attack(a, [u, s2], b); x.say(x.g.choices[0].options[0].value); assert.equal(toks(x, 'Soldier').length, 2); assert.equal(names(x, b, 'graveyard').filter((n) => n === 'Isle').length, 1); x.hit(); kill(x, a, u);
   x.on(a, 'Darksteel Angel'); myTurn(x, a); x.play(b, 'Wither', { targets: [s2] }); assert.equal(x.o(s2).counters['-1/-1'] || 0, 0);
   x.on(a, 'Ginger, Queen of Sweets'); myTurn(x, b); assert.equal(toks(x, 'Gingerbrute').length, 1); const gb = toks(x, 'Gingerbrute')[0].uid; use(x, a, gb, /can’t be blocked/); assert.ok(cantBlock(x.g, x.o(x.on(b, 'Bear')), x.o(gb))); awake(x, gb); const l = life(x, a); use(x, a, gb, /gain 3 life/); assert.equal(life(x, a), l + 3);
@@ -47,7 +47,7 @@ test('Multiverse Reforged: Ur-Sphinx, Darksteel Angel, Ginger, Overlord, Emissar
 });
 
 test('Multiverse Reforged: Sunfall, Mass Polymorph, Occult Epiphany, Converter, Proteus Staff, Spire, Jace tokens', () => {
-  const { x, a, b } = one(['Sunfall', 'Mass Polymorph', 'Occult Epiphany', 'Currency Converter', 'Proteus Staff', 'Restless Spire', 'Plan for All Outcomes', 'Fatehold Charm'], { lands: 30 });
+  const { x, a, b } = one(['Sunfall', 'Mass Polymorph', 'Occult Epiphany', 'Currency Converter', 'Proteus Staff', 'Restless Spire', 'Plan for All Outcomes', 'Fatehold Charm'], { lands: 20 });
   x.on(a, 'Bear'); x.on(b, 'Giant'); x.play(a, 'Sunfall'); assert.equal(field(x, b, 'Giant').length, 0); const inc = toks(x, 'Incubator')[0]; assert.equal(inc.counters['+1/+1'], 2);
   x.on(a, 'Bear'); x.on(a, 'Zed'); stack(x, a, 'Rock', 'Titan', 'Isle', 'Giant', 'Bear'); x.play(a, 'Mass Polymorph'); assert.equal(field(x, a, 'Titan').length + field(x, a, 'Giant').length, 2); assert.equal(field(x, a, 'Bear').length, 0);
   emptyHand(x, a); stack(x, a, 'Golem', 'Isle', 'Peek'); x.play(a, 'Occult Epiphany', { x: 2 }); yes(x, all); assert.equal(toks(x, 'Spirit').length, 3); // artifact, creature, land
@@ -60,7 +60,7 @@ test('Multiverse Reforged: Sunfall, Mass Polymorph, Occult Epiphany, Converter, 
 });
 
 test('Doom Prevails: Doom, Molecule Man, Extract Power, Glorious Purpose, Zemo, Kang Dynasty, Ultron', () => {
-  const { x, a, b, c } = one(['Doctor Doom, King of Latveria', 'Molecule Man', 'Extract Power', 'Glorious Purpose', 'Helmut Zemo, Mastermind', 'Kang Dynasty', 'Age of Ultron', 'Villainous Hideout'], { lands: 30, n: 3 });
+  const { x, a, b, c } = one(['Doctor Doom, King of Latveria', 'Molecule Man', 'Extract Power', 'Glorious Purpose', 'Helmut Zemo, Mastermind', 'Kang Dynasty', 'Age of Ultron', 'Villainous Hideout'], { lands: 20, n: 3 });
   x.on(a, 'Doctor Doom, King of Latveria'); const isl = uidOf(x, a, 'Isle'), l = life(x, b); act(x, a, { type: 'move', uid: isl, to: 'graveyard' }); assert.equal(life(x, b), l - 2); act(x, a, { type: 'move', uid: uidOf(x, a, 'Rock'), to: 'graveyard' }); assert.equal(life(x, b), l - 2); for (const u of field(x, a, 'Doctor Doom, King of Latveria')) kill(x, a, u);
   const mm = x.on(a, 'Molecule Man'); nextTurn(x); stack(x, a, 'Peek', 'Titan'); x.play(a, 'Peek', {}); const got = x.mine(a, 'hand').at(-1); assert.ok(x.o(got).miracle != null || names(x, a, 'hand').includes('Peek')); const f = x.g.playerById(a.id) && face(x, a, got, 0); assert.ok(f); kill(x, a, mm); myTurn(x, a);
   stack(x, a, 'Rock'); stack(x, b, 'Bear'); stack(x, c, 'Isle'); x.play(a, 'Extract Power'); const ex = x.g.zones.exile.filter((u) => x.o(u).playableBy?.free); assert.equal(ex.length, 3); x.g.act(a.id, { type: 'cast', uid: ex.find((u) => x.g.card(x.o(u).card).name === 'Bear') }); x.s(); assert.equal(field(x, a, 'Bear').length, 1);
@@ -72,7 +72,7 @@ test('Doom Prevails: Doom, Molecule Man, Extract Power, Glorious Purpose, Zemo, 
 });
 
 test('Doom Prevails: Damocles, HYDRA, the Four, Iron Monger, Klaw, Batroc, Killmonger, Living Laser', () => {
-  const { x, a, b } = one(['Damocles Base, Sword of Kang', 'Endless Ranks of HYDRA', 'The Frightful Four', 'Iron Monger, Sadistic Tycoon', 'Klaw, Master of Sound', 'Batroc the Leaper', 'Killmonger, Ruthless Usurper', 'Living Laser', 'Villainous Hideout'], { lands: 30 }); act_life(x, b, 60);
+  const { x, a, b } = one(['Damocles Base, Sword of Kang', 'Endless Ranks of HYDRA', 'The Frightful Four', 'Iron Monger, Sadistic Tycoon', 'Klaw, Master of Sound', 'Batroc the Leaper', 'Killmonger, Ruthless Usurper', 'Living Laser', 'Villainous Hideout'], { lands: 20 }); act_life(x, b, 60);
   const d = x.on(a, 'Damocles Base, Sword of Kang'), t = x.on(a, 'Titan'), be = x.on(b, 'Bear'); awake(x, d, t); use(x, a, d, /[Cc]rew/, { crew: [t] }); x.attack(a, [d], b); x.hit(); assert.equal(x.g.choices[0].pid, b.id); pickLabel(x, /Sacrifice/); yes(x); assert.ok(!alive(x, be));
   const [er] = grave(x, a, 'Endless Ranks of HYDRA'); inCommand(x, a, 'Titan'); const co = x.on(a, 'Titan'); x.o(co).isCommander = true; myTurn(x, a); awake(x, co); x.attack(a, [co], b); yes(x, (q) => ['pay', 'yes', q.options[0].value].filter((v) => q.options.some((o) => o.value === v)).slice(0, 1)); assert.ok(x.mine(a, 'hand').includes(er) || names(x, a, 'hand').includes('Endless Ranks of HYDRA')); x.hit(); step(x, 'main2'); x.play(a, 'Endless Ranks of HYDRA'); assert.equal(toks(x, 'Villain').length, 1);
   x.on(a, 'The Frightful Four'); myTurn(x, b); const l = life(x, b); x.play(b, 'Study'); assert.equal(life(x, b), l - 1); x.play(b, 'Study'); assert.equal(life(x, b), l - 1);
@@ -84,7 +84,7 @@ test('Doom Prevails: Damocles, HYDRA, the Four, Iron Monger, Klaw, Batroc, Killm
 });
 
 test("Doom Prevails: the Scepter, Puppet Master, Stilt-Man, Archnemesis, Kang Prime, Typhoid Mary", () => {
-  const { x, a, b, c } = one(["Loki's Scepter", 'Puppet Master, String Puller', 'Stilt-Man, Towering Terror', 'Archnemesis', 'Kang Prime', 'Typhoid Mary, Fractured'], { lands: 30, n: 3 });
+  const { x, a, b, c } = one(["Loki's Scepter", 'Puppet Master, String Puller', 'Stilt-Man, Towering Terror', 'Archnemesis', 'Kang Prime', 'Typhoid Mary, Fractured'], { lands: 20, n: 3 });
   const g = x.on(b, 'Giant'); x.o(g).tapped = true; x.on(a, "Loki's Scepter"); yes(x, () => [g]); assert.equal(x.o(g).controller, a.id); assert.ok(!x.o(g).tapped); assert.match(x.ch(g).type, /Villain/); assert.ok(has(x, g, 'haste'));
   const pm = x.on(a, 'Puppet Master, String Puller'), st = x.on(a, 'Stilt-Man, Towering Terror'), r = x.on(b, 'Rock'); awake(x, st); x.attack(a, [st], b); yes(x, (q) => [q.options[0].value]); x.hit(); yes(x, () => [r]); assert.equal(x.o(r).controller, a.id); stops(x, () => { x.o(r).tapped = false; const cc = x.o(r); if (cc.noSacBy !== a.id) throw new Error('x'); throw new Error('ok'); }, /ok/); kill(x, a, st);
   myTurn(x, b); assert.equal(x.o(g).controller, b.id); x.o(g).goadedBy = [a.id]; awake(x, g); x.attack(b, [g], c); x.hit(); assert.equal(toks(x, 'Treasure').length, 1); kill(x, a, pm); myTurn(x, a); step(x, 'main1'); myTurn(x, a); assert.equal(x.o(r).controller, b.id);
@@ -96,11 +96,83 @@ test("Doom Prevails: the Scepter, Puppet Master, Stilt-Man, Archnemesis, Kang Pr
 });
 
 test('Doom Prevails: Ultron, the Time Platform, Tri-Sentinel, Strucker, Moonstone, Superior Foes', () => {
-  const { x, a, b, c } = one(['Ultron, Unlimited', "Doom's Time Platform", 'Tri-Sentinel, Act of Vengeance', 'Baron Strucker, HYDRA Overlord', 'Moonstone, Harsh Mistress', 'Superior Foes of Spider-Man'], { lands: 30, n: 3 });
+  const { x, a, b, c } = one(['Ultron, Unlimited', "Doom's Time Platform", 'Tri-Sentinel, Act of Vengeance', 'Baron Strucker, HYDRA Overlord', 'Moonstone, Harsh Mistress', 'Superior Foes of Spider-Man'], { lands: 20, n: 3 });
   const pick1 = (q) => [(q.options.find((o) => /^(Yes|Pay)/.test(o.label)) || q.options[0]).value];
   const u = x.on(a, 'Ultron, Unlimited'); awake(x, u); x.on(a, "Doom's Time Platform"); const [be] = grave(x, a, 'Bear'); x.attack(a, [u], b); yes(x, (q) => (q.options.some((o) => o.value === be) ? [be] : pick1(q))); assert.equal(toks(x, 'Robot Villain').length, 1); assert.equal(x.o(exiled(x, 'Bear')).counters.time, 2); x.hit();
   myTurn(x, a); const g = x.on(b, 'Giant'), r = x.on(c, 'Rhinoceros'); x.on(a, 'Tri-Sentinel, Act of Vengeance'); yes(x, () => [g, r]); assert.equal(x.o(g).damage, 3); assert.equal(x.o(r).damage, 3);
   const bs = x.on(a, 'Baron Strucker, HYDRA Overlord'); assert.ok(bs); const v = x.on(a, 'Goon'); assert.ok(asked(x)); yes(x, pick1); assert.ok(ctr(x, v) <= 1); const n = toks(x, 'Robot Villain').length; assert.ok(n >= 2); x.on(a, 'Goon'); assert.equal(asked(x), 0);
   x.on(a, 'Moonstone, Harsh Mistress'); const pk = uidOf(x, a, 'Peek'); act(x, a, { type: 'move', uid: pk, to: 'graveyard' }); yes(x, pick1); const e = exiled(x, 'Peek'); assert.ok(x.o(e).playableBy.untilNext);
   x.on(a, 'Superior Foes of Spider-Man'); stack(x, a, 'Rock', 'Mend'); x.play(a, 'Titan'); yes(x); assert.ok(x.o(exiled(x, 'Rock')).playableBy); x.play(a, 'Titan'); yes(x); assert.ok(x.o(exiled(x, 'Mend')).playableBy); assert.ok(!x.o(exiled(x, 'Rock')).playableBy);
+});
+
+test('The Fantastic Four: the four, Silver Surfer, Ultimate Nullification, the Council, Lockjaw, Valeria, Alicia', () => {
+  const { x, a, b, c } = one(['Invisible Woman', 'Mister Fantastic', 'Human Torch', "Silver Surfer, Galactus's Herald", 'Ultimate Nullification', 'Council of Reeds', 'Lockjaw, Slobbering Teleporter', 'Valeria Richards, Precocious', 'Alicia Masters, Skilled Sculptor'], { lands: 20, n: 3 });
+  const pay = (t) => (q) => { const y = q.options.find((o) => /^(Yes|Pay)/.test(o.label)); return y ? [y.value] : want(t)(q); };
+  const iw = x.on(a, 'Invisible Woman'), be = x.on(a, 'Bear'); awake(x, be); x.attack(a, [be], b); yes(x, pay(be)); assert.equal(pt(x, be), '4/2'); assert.ok(cantBlock(x.g, x.o(x.on(b, 'Giant')), x.o(be))); x.hit(); kill(x, a, iw);
+  myTurn(x, a); const ht = x.on(a, 'Human Torch'); awake(x, ht); const l = life(x, c); x.attack(a, [ht], b); yes(x, pay()); x.hit(); assert.equal(life(x, c), l - 3); kill(x, a, ht);
+  myTurn(x, a); const mf = x.on(a, 'Mister Fantastic'); awake(x, mf); stack(x, a, 'Rock'); const ss = x.toHand(x.g, a.id, 'Alicia Masters, Skilled Sculptor'); assert.ok(ss); x.g.act(a.id, { type: 'cast', uid: uidOf(x, a, 'Mend') }); x.s(); step(x, 'beginCombat');
+  const h = hand(x, a); if (x.g.zones.stack.length) x.s(); assert.ok(hand(x, a) >= h); step(x, 'main2'); kill(x, a, mf);
+  myTurn(x, a); const sv = x.on(a, "Silver Surfer, Galactus's Herald"); yes(x); awake(x, sv); const g = field(x, b, 'Giant')[0], cz = x.on(c, 'Zed'); x.attack(a, [sv], b); x.hit(); yes(x, () => [cz]); assert.equal(x.o(cz).hunts.player, b.id);
+  myTurn(x, c); awake(x, cz); for (let i = 0; i < 6 && x.g.turn.step !== 'attackers'; i++) { x.g.act(c.id, { type: 'nextStep', to: 'attackers' }); x.s(); } stops(x, () => x.g.act(c.id, { type: 'declareAttackers' }), /attacks P\d this combat|attacks .* this combat if able/); x.g.act(c.id, { type: 'attack', uid: cz, target: b.id }); x.g.act(c.id, { type: 'declareAttackers' }); x.s();
+  myTurn(x, a); assert.ok(x.o(cz)?.hunts); myTurn(x, a); assert.ok(!x.o(cz)?.hunts, 'over at the end of your next turn');
+  kill(x, a, sv); const r1 = x.on(a, 'Council of Reeds'), r2 = x.on(a, 'Council of Reeds'); assert.ok(alive(x, r1) && alive(x, r2)); kill(x, a, r2); kill(x, a, r1);
+  const lj = x.on(a, 'Lockjaw, Slobbering Teleporter'); x.play(a, 'Mend'); step(x, 'beginCombat'); yes(x, () => [be]); assert.equal(ctr(x, lj), 1); assert.ok(cantBlock(x.g, x.o(g), x.o(lj))); assert.ok(cantBlock(x.g, x.o(g), x.o(be)));
+  myTurn(x, a); x.on(a, 'Valeria Richards, Precocious'); const h2 = hand(x, a); x.play(a, 'Mend'); assert.equal(hand(x, a), h2 + 1); x.play(a, 'Mend'); assert.equal(hand(x, a), h2 + 1);
+  x.on(a, 'Alicia Masters, Skilled Sculptor'); x.g.act(b.id, { type: 'control', uid: be, to: b.id }); x.s(); x.o(be).controller = b.id; step(x, 'end'); assert.equal(x.o(be).controller, a.id);
+  myTurn(x, a); grave(x, b, 'Rock'); x.play(a, 'Ultimate Nullification', { sacrifice: lj }); assert.ok(!alive(x, be) && !alive(x, g)); assert.equal(x.mine(b, 'graveyard').length, 0); assert.equal(x.g.cardName(x.o(x.mine(a, 'library').at(-1))), 'Ultimate Nullification');
+});
+
+test('The Fantastic Four: Flame On, Nova Flame, Black Bolt, Crucible, Crystal, Dragon Man, First Family, Namor, Power Pack', () => {
+  const { x, a, b, c } = one(['Flame On!', 'Nova Flame', 'Black Bolt, Inhuman King', 'Cosmic Crucible', 'Crystal, Inhuman Princess', 'Dragon Man, Reformed Robot', 'First Family', 'Namor, Atlantean King', 'Power Pack'], { lands: 20, n: 3 });
+  const be = x.on(a, 'Bear'); grave(x, a, 'Rock', 'Mend', 'Giant', 'Isle'); x.play(a, 'Flame On!', { targets: [be] }); assert.equal(ctr(x, be), 2); assert.ok(has(x, be, 'flying')); assert.ok(exiled(x, 'Flame On!'));
+  const g = x.on(b, 'Giant'), z = x.on(a, 'Zed'); x.play(a, 'Nova Flame', { x: 1, targets: [be] }); assert.equal(pt(x, be), '5/5'); assert.ok(!alive(x, g) && !alive(x, z));
+  const bb = x.on(a, 'Black Bolt, Inhuman King'), r = x.on(b, 'Rock'); x.play(b, 'Bolt', { targets: [bb] }); yes(x, () => [r]); assert.ok(!alive(x, r) && !alive(x, bb));
+  const cc = x.on(a, 'Cosmic Crucible'); myTurn(x, a); yes(x); assert.equal(Object.values(mana(x, a)).reduce((p, q) => p + q, 0), 4); const l = life(x, a); x.play(a, 'Mend'); yes(x); assert.equal(life(x, a), l + 6); x.play(a, 'Mend'); assert.equal(asked(x), 0); assert.equal(life(x, a), l + 9); kill(x, a, cc);
+  const cr = x.on(a, 'Crystal, Inhuman Princess'), lb = life(x, b); x.play(a, 'Mend'); assert.equal(life(x, b), lb - 1); assert.equal(life(x, c), lb - 1 + (life(x, c) - life(x, b))); x.play(a, 'Rock'); assert.equal(life(x, b), lb - 1); kill(x, a, cr);
+  x.on(a, 'Horn'); const dm = x.on(a, 'Dragon Man, Reformed Robot'); assert.equal(x.ch(dm).power, 6); kill(x, a, dm); const gy = x.mine(a, 'graveyard').find((u) => x.g.cardName(x.o(u)) === 'Dragon Man, Reformed Robot'), junk = uidOf(x, a, 'Isle'); x.g.act(a.id, { type: 'cast', uid: gy, alt: 'graveyard', discard: junk }); x.s(); assert.equal(field(x, a, 'Dragon Man, Reformed Robot').length, 1); assert.ok(names(x, a, 'graveyard').includes('Isle')); for (const u of field(x, a, 'Dragon Man, Reformed Robot')) kill(x, a, u);
+  myTurn(x, a); for (const u of [be]) assert.ok(alive(x, u)); const h = hand(x, a), l2 = life(x, a); x.play(a, 'First Family'); assert.equal(hand(x, a), h + 3); assert.equal(life(x, a), l2 + 3); // red Bear, the green and blue spell itself
+  const nm = x.on(a, 'Namor, Atlantean King'); act_life(x, a, 1 - life(x, a) + 4); awake(x, nm, be); x.attack(a, [nm, be], b); yes(x); assert.equal(pt(x, be), '7/5'); assert.equal(x.ch(nm).power, 2); x.hit(); kill(x, a, nm); act_life(x, a, 40);
+  myTurn(x, a); for (const u of [...x.mine(a, 'graveyard')]) act(x, a, { type: 'move', uid: u, to: 'library' }); grave(x, a, 'Mend'); const pp = x.on(a, 'Power Pack'); awake(x, pp); x.attack(a, [pp], b); x.hit(); assert.ok(exiled(x, 'Mend')); const l3 = life(x, a); for (let i = 0; i < 4 && x.g.turn.active !== a.id; i++) nextTurn(x); myTurn(x, a); assert.equal(life(x, a), l3 + 3); assert.ok(exiled(x, 'Mend'));
+});
+
+test("The Fantastic Four: Willie, the Fantasticar, the Portal, the Suit, Insight, Iteration, Dilation, Ultimatum, Hull Breach", () => {
+  const { x, a, b } = one(['Willie Lumpkin, Postman', 'The Fantasticar', 'Negative Zone Portal', 'Unstable Molecule Suit', 'Recurring Insight', 'Galvanic Iteration', "Mind's Dilation", 'Genesis Ultimatum', 'Hull Breach'], { lands: 20 });
+  const w = x.on(a, 'Willie Lumpkin, Postman'), bz = x.on(b, 'Zed'); awake(x, w); const h = hand(x, b); x.attack(a, [w], b); x.hit(); assert.equal(x.g.choices[0].pid, b.id); x.say('yes'); assert.equal(hand(x, b), h + 1); myTurn(x, b); awake(x, bz); assert.ok(cantAttack(x.g, x.o(bz), a.id)); myTurn(x, a); myTurn(x, b); awake(x, bz); assert.ok(!cantAttack(x.g, x.o(bz), a.id)); kill(x, a, w);
+  myTurn(x, a); const f = x.on(a, 'The Fantasticar'); x.play(a, 'Mend'); yes(x); assert.ok(x.ch(f).creature); for (let i = 0; i < 3; i++) { x.play(a, 'Mend'); yes(x, (q) => [(q.options.find((o) => /^Yes/.test(o.label)) || q.options[0]).value]); } assert.ok(!alive(x, f)); assert.equal(toks(x, 'Construct').length, 4); for (const t of toks(x, 'Construct')) kill(x, a, t.uid);
+  const po = x.on(a, 'Negative Zone Portal'); const h2 = hand(x, a); for (let i = 0; i < 4; i++) { const [d] = grave(x, b, 'Bear'); x.o(po).tapped = false; use(x, a, po, /Exile target card/, { targets: [d] }); } assert.equal(hand(x, a), h2 + 4); assert.equal(x.g.zones.exile.filter((u) => x.o(u).exiledWith === po).length, 4); myTurn(x, a); yes(x); assert.ok(alive(x, po) ? says(x, /flip|coin/i) : names(x, b, 'hand').includes('Bear')); if (alive(x, po)) kill(x, a, po);
+  const co = x.on(a, 'Hero'); x.o(co).isCommander = true; const su = x.on(a, 'Unstable Molecule Suit'); use(x, a, su, /Equip commander/, { targets: [co] }); assert.equal(pt(x, co), '4/4'); assert.ok(has(x, co, 'indestructible')); const be = x.on(a, 'Bear'); stops(x, () => use(x, a, su, /Equip commander/, { targets: [be] }), /target|commander/i);
+  emptyHand(x, b); for (const n of ['Rock', 'Isle', 'Rune']) uidOf(x, b, n); const h3 = hand(x, a); x.play(a, 'Recurring Insight', { targets: [b.id] }); assert.equal(hand(x, a), h3 + 3); assert.ok(exiled(x, 'Recurring Insight'));
+  x.play(a, 'Galvanic Iteration'); const l = life(x, a); x.play(a, 'Mend'); yes(x); assert.equal(life(x, a), l + 6);
+  const r = x.on(b, 'Rock'), ru = x.on(b, 'Rune'); x.play(a, 'Hull Breach', { modes: [2], targets: [r, ru], modeTargets: [undefined, undefined, [r, ru]] }); assert.ok(!alive(x, r) && !alive(x, ru));
+  stack(x, a, 'Titan', 'Isle', 'Mend', 'Rock', 'Bear'); x.play(a, 'Genesis Ultimatum'); yes(x, all); assert.equal(field(x, a, 'Titan').length, 1); assert.ok(names(x, a, 'hand').includes('Mend')); assert.ok(exiled(x, 'Genesis Ultimatum'));
+  x.on(a, "Mind's Dilation"); myTurn(x, b); stack(x, b, 'Squad'); x.play(b, 'Peek'); assert.equal(x.g.choices[0].pid, a.id); yes(x); assert.equal(toks(x, 'Soldier').filter((t) => t.controller === a.id).length, 2); x.play(b, 'Peek'); assert.equal(asked(x), 0);
+});
+
+test('Wakanda Forever: Everett, the Strike Force, the Frogs, Ramonda, the Jet, the Spear, Communion, the Throne, M’Baku, W’Kabi', () => {
+  const { x, a, b, c } = one(['Everett K. Ross, Hapless Attaché', 'Hatut Zeraze Strike Force', "King Solomon's Frogs", 'Queen Mother Ramonda', 'Royal Talon Fighter Jet', 'The Spear of Bashenga', 'Ancestral Communion', 'Fight for the Throne', "M'Baku, Jabari Chieftain", "W'Kabi, Shield of the Nation"], { lands: 32, n: 3 });
+  const ev = x.on(a, 'Everett K. Ross, Hapless Attaché'); myTurn(x, b); const b1 = x.on(b, 'Bear'), b2 = x.on(b, 'Bear'); awake(x, b1, b2); const h = hand(x, a); x.attack(b, [b1, b2], a); assert.equal(hand(x, a), h + 1); x.hit(); kill(x, a, ev);
+  myTurn(x, a); const co = inCommand(x, a, 'Hero'); x.g.act(a.id, { type: 'cast', uid: co }); x.s(); const hero = field(x, a, 'Hero')[0]; x.play(a, 'Hatut Zeraze Strike Force'); yes(x); assert.equal(field(x, a, 'Hatut Zeraze Strike Force').length, 2);
+  const g = x.on(b, 'Giant'), t = x.on(c, 'Titan'), hb = hand(x, b); x.play(a, "King Solomon's Frogs"); yes(x, () => [g, t]); assert.ok(!alive(x, g) && !alive(x, t)); assert.equal(hand(x, b), hb + 1);
+  const q = x.on(a, 'Queen Mother Ramonda'); assert.equal(x.g.monarch, a.id); assert.ok(cantAttack(x.g, Object.assign(x.o(b1), { tapped: false, summoningSick: false }), a.id)); assert.ok(!cantAttack(x.g, x.o(b1), c.id)); const gg = x.on(b, 'Giant'); awake(x, gg); assert.ok(!cantAttack(x.g, x.o(gg), a.id)); kill(x, a, q);
+  x.play(a, 'Royal Talon Fighter Jet', { x: 3 }); assert.equal(toks(x, 'Soldier').length, 3);
+  x.g.monarch = null; const sp = x.on(a, 'The Spear of Bashenga'); assert.equal(x.g.monarch, a.id); x.g.monarch = b.id; use(x, a, sp, /[Ee]quip/, { targets: [hero] }); assert.equal(x.o(sp).attachedTo, hero); const r = x.on(b, 'Rock'); x.o(r).tapped = true; awake(x, hero); const wk = x.on(a, "W'Kabi, Shield of the Nation"); x.on(a, 'Horn'); x.attack(a, [hero], b); yes(x, want(r)); assert.ok(!alive(x, r)); assert.equal(toks(x, 'Rhino').length, 1); x.hit(); kill(x, a, wk); assert.equal(x.g.monarch, a.id);
+  step(x, 'main2'); const [d1, d2] = grave(x, a, 'Titan', 'Rock'); x.play(a, 'Ancestral Communion', { targets: [d1] }); yes(x, want(d2)); assert.ok(names(x, a, 'hand').includes('Titan') && names(x, a, 'hand').includes('Rock'));
+  x.g.monarch = b.id; const z = x.on(b, 'Zed'); x.play(a, 'Fight for the Throne', { targets: [hero, z] }); assert.ok(!alive(x, z)); assert.equal(ctr(x, hero), 1); assert.equal(x.g.monarch, a.id);
+  x.g.monarch = null; x.on(a, "M'Baku, Jabari Chieftain"); step(x, 'end'); yes(x, () => [b.id]); assert.equal(x.g.monarch, b.id); myTurn(x, c); const cz = x.on(c, 'Zed'); awake(x, cz); x.attack(c, [cz], b); assert.equal(pt(x, cz), '3/3'); assert.ok(has(x, cz, 'trample'));
+});
+
+test("Wakanda Forever: the sorcery, Okoye, Shuri, Storm, T'Chaka, the Herb, the Beads, the Ship, the Habit, the Fabricator, Scourglass, the Guardian", () => {
+  const { x, a, b } = one(['Wakanda Forever!', 'Okoye, Mighty and Adored', 'Shuri, the Black Panther', 'Storm, Queen of Wakanda', "T'Chaka, Venerable King", 'Heart-Shaped Herb', 'Kimoyo Beads', "N'Yami-Class Mother Ship", 'Panther Habit', "Shuri's Fabricator", 'Scourglass', 'Loyal Guardian'], { lands: 20 });
+  stack(x, a, 'Titan', 'Rock', 'Mend', 'Isle', 'Isle', 'Bolt'); x.play(a, 'Wakanda Forever!'); pickLabel(x, /Titan/); pickLabel(x, /Rock/); const t = field(x, a, 'Titan')[0]; assert.equal(ctr(x, t, 'indestructible'), 1); assert.ok(names(x, a, 'hand').includes('Rock')); assert.equal(x.mine(a, 'graveyard').filter((u) => ['Mend', 'Isle', 'Bolt'].includes(x.g.cardName(x.o(u)))).length, 4);
+  myTurn(x, a); const ok = x.on(a, 'Okoye, Mighty and Adored'); x.g.monarch = b.id; step(x, 'beginCombat'); yes(x, () => [t]); assert.equal(ctr(x, t), 1); awake(x, t); x.attack(a, [t], b); assert.ok(has(x, t, 'double strike') && has(x, t, 'trample')); act_life(x, b, 60); x.hit(); kill(x, a, ok);
+  myTurn(x, a); const sh = x.on(a, 'Shuri, the Black Panther'); for (let i = 0; i < 6; i++) x.on(a, 'Rock'); awake(x, sh); const h = hand(x, a); x.attack(a, [sh], b); assert.equal(hand(x, a), h + 1); assert.equal(pt(x, sh), '4/5'); x.hit(); kill(x, a, sh);
+  myTurn(x, a); const st = x.on(a, 'Storm, Queen of Wakanda'); awake(x, st, t); x.attack(a, [st, t], b); yes(x, () => [t]); assert.ok(has(x, t, 'flying')); assert.equal(x.ch(t).power, 13); x.hit(); myTurn(x, b); const bi = x.on(b, 'Bird'), be = x.on(b, 'Bear'); awake(x, bi, be); x.attack(b, [bi, be], a); assert.ok(!alive(x, bi) && alive(x, be)); x.hit(); kill(x, a, st);
+  myTurn(x, a); stack(x, a, 'Horn', 'Mend', 'Isle'); const tc = x.on(a, "T'Chaka, Venerable King"); yes(x); assert.ok(names(x, a, 'hand').includes('Horn')); kill(x, a, tc); const co = x.on(a, 'Hero'); x.o(co).isCommander = true; x.g.monarch = null; use(x, a, x.mine(a, 'graveyard').find((u) => /T'Chaka/.test(x.g.cardName(x.o(u)))), /You become the monarch/); assert.equal(x.g.monarch, a.id);
+  const he = x.on(a, 'Heart-Shaped Herb'), l = life(x, a); x.play(b, 'Bolt', { targets: [a.id] }); assert.equal(life(x, a), l - 2); myTurn(x, b); awake(x, be); const l2 = life(x, a); x.attack(b, [be], a); x.hit(); assert.equal(life(x, a), l2 - 1); myTurn(x, a); x.g.monarch = null; use(x, a, he, /sacrifice a creature/); yes(x, () => [co]); assert.equal(ctr(x, field(x, a, 'Hero')[0]), 3); assert.equal(x.g.monarch, a.id);
+  const kb = x.on(a, 'Kimoyo Beads'); step(x, 'end'); yes(x, (q) => [(q.options.find((o) => /Communication/.test(o.label)) || q.options[0]).value]); assert.equal(toks(x, 'Soldier').length, 2); assert.ok(alive(x, kb)); myTurn(x, a); step(x, 'end'); assert.ok(x.g.choices.length); assert.ok(!x.g.choices.some((q) => q.options.some((o) => /Communication/.test(o.label)))); const l3 = life(x, a); yes(x, (q) => [(q.options.find((o) => /Prime/.test(o.label)) || q.options[0]).value]); assert.equal(life(x, a), l3 + 3); assert.equal(field(x, a, 'Kimoyo Beads').length, 1); kill(x, a, field(x, a, 'Kimoyo Beads')[0]);
+  myTurn(x, a); const sp = x.on(a, "N'Yami-Class Mother Ship"); awake(x, sp, t); use(x, a, sp, /[Cc]rew/, { crew: [t] }); x.attack(a, [sp], b); stack(x, a, 'Rhinoceros'); x.hit(); yes(x); assert.equal(field(x, a, 'Rhinoceros').length, 1);
+  step(x, 'main2'); const ph = x.on(a, 'Panther Habit'), rx = field(x, a, 'Rhinoceros')[0]; use(x, a, ph, /[Ee]quip/, { targets: [rx] }); x.play(b, 'Zap', { targets: [rx] }); assert.equal(ctr(x, rx), 3); assert.equal(x.o(rx).damage, 0);
+  const fb = x.on(a, "Shuri's Fabricator"), [hn] = grave(x, a, 'Horn'); use(x, a, fb, /finality/, { targets: [hn] }); assert.equal(ctr(x, field(x, a, 'Horn').at(-1), 'finality'), 1);
+  const lg = x.on(a, 'Loyal Guardian'); x.o(field(x, a, 'Hero')[0]).isCommander = true; myTurn(x, a); step(x, 'beginCombat'); assert.equal(ctr(x, lg), 1);
+  const sg = x.on(a, 'Scourglass'); stops(x, () => use(x, a, sg, /Destroy all permanents/), /condition/); x.g.turn.step = 'upkeep'; use(x, a, sg, /Destroy all permanents/); assert.ok(!alive(x, lg)); assert.ok(field(x, a, 'Rock').length >= 6);
 });

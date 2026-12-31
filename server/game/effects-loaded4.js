@@ -1,6 +1,6 @@
 // One-off rules of the newest precons, fourth part (cards/scripts-loaded4.js: Multiverse Reforged and the Marvel decks), by name:
 // see FX, IFS, NUM, OK and WORDS in loaded-kit.js and how they're told in effects-loaded3.js.
-import { zoneList, drawCards, millCards, setController, shuffleLibrary } from './zones.js';
+import { moveObject, zoneList, drawCards, millCards, setController, shuffleLibrary } from './zones.js';
 import { characteristics, isCreature } from './layers.js';
 import { matches, manaValueOf } from './targets-filter.js';
 import { record } from './triggers.js';
@@ -238,6 +238,127 @@ Object.assign(FX, {
   spend(g, c, ask, once, key) { (g.turn.gates ||= {})[`${key}${c.source}`] = true; return null; },
   // Moonstone: the discarded card exiled, playable until the end of your next turn
   discardToPlay(g, c) { const o = goneCard(g, c, ['graveyard']), x = o && exile(g, o); return x && plays(x, { pid: c.controller, turn: now(g), untilNext: true }) ? `exiled ${g.cardName(x)}, playable until the end of ${g.playerName(c.controller)}'s next turn` : null; },
+});
+
+// ---- the Fantastic Four and Wakanda ----
+// What lasts through someone's next turn is dated as that turn begins
+late.turnBegan = (g, active) => {
+  const n = now(g);
+  for (const p of g.players) if (p.truces) { p.truces = p.truces.filter((t) => t.on == null || t.on >= n); for (const t of p.truces) if (p.id === active && n > t.after && t.on == null) t.on = n; }
+  for (const o of field(g)) if (o.hunts) { if (o.hunts.last == null && o.hunts.pid === active && n > o.hunts.after) o.hunts.last = n; else if (o.hunts.last != null && n > o.hunts.last) delete o.hunts; }
+};
+// The player this creature must attack if able (Silver Surfer: "until the end of your next turn, target creature attacks that player each combat if able")
+late.hunts = (g, o) => (o.hunts && (o.hunts.last == null || now(g) <= o.hunts.last) && o.hunts.player !== o.controller && !g.playerById(o.hunts.player)?.lost ? o.hunts.player : null);
+const colorsOf = (g, o) => characteristics(g, o).colors || [];
+const isMonarch = (g, p) => !!p && g.monarch === p;
+const attacked = (g, c) => { const o = g.objects.get(c.event?.uid ?? c.source); return c.event?.defender ?? (o?.attackPerm ? null : o?.attacking) ?? null; };
+Object.assign(IFS, {
+  nthNoncreature: (g, c, n) => Number(g.turn?.noncreatureCast?.[c.controller] || 0) === n, // "your fourth noncreature spell each turn"
+  defenderRicher: (g, c) => { const p = g.playerById(attacked(g, c)); return !!p && p.life > g.playerById(c.controller).life; }, // Namor
+  attacksMonarch: (g, c) => isMonarch(g, attacked(g, c)),
+  attacksMonarchFoe: (g, c) => isMonarch(g, attacked(g, c)) && g.monarch !== c.controller, // M'Baku
+  eventFlies: (g, c) => { const o = at(g, c.event?.uid); return !!o && characteristics(g, o).keywords.has('flying'); }, // Storm
+  fourExiled: (g, c) => zone(g, 'exile').filter((o) => o.exiledWith === c.source && isA(g, o, 'Creature')).length >= 4, // Negative Zone Portal
+});
+Object.assign(WORDS, { AttackedPlayers: (g, o, c) => o.controller === attacked(g, c) }); // "that player controls", of the player just attacked (The Spear of Bashenga)
+Object.assign(NUM, {
+  eventColors: (g, c) => { const o = g.objects.get(c.event?.uid); return o ? colorsOf(g, o).length : 0; }, // Crystal
+  dragonMan: (g, c) => Math.max(0, ...field(g).filter((o) => o.controller === c.controller && !isCreature(g, o)).map((o) => manaValueOf(g, o)), ...zone(g, 'graveyard', c.controller).filter((o) => !isA(g, o, 'Creature')).map((o) => manaValueOf(g, o))),
+  spellCards: (g, c) => zone(g, 'graveyard', c.controller).filter((o) => !/\b(Creature|Land)\b/.test(typeOf(g, o))).length, // Flame On!
+});
+Object.assign(FX, {
+  surferSearch(g, c, ask) {
+    const o = zone(g, 'library', c.controller).find((x) => g.cardName(x) === 'Galactus, Devourer of Worlds');
+    if (!yes(ask, 'look', c.controller, 'search your library for Galactus, Devourer of Worlds?', 'Search')) return null;
+    if (o) { reveal(g, c, c.controller, [o]); toHand(g, o); }
+    shuffleLibrary(g, c.controller);
+    return o ? 'Galactus, Devourer of Worlds went to hand' : 'no Galactus in the library';
+  },
+  surferHunt(g, c) { const o = tgt(g, c), p = c.event?.player; if (!o || !p) return null; o.hunts = { player: p, pid: c.controller, after: now(g) }; return `${g.cardName(o)} attacks ${g.playerName(p)} each combat if able until the end of ${g.playerName(c.controller)}'s next turn`; },
+  nullify(g, c) {
+    const all = field(g).filter((o) => isCreature(g, o)), cards = g.players.flatMap((p) => zone(g, 'graveyard', p.id)), sp = g.objects.get(c.stackUid);
+    for (const o of [...all, ...cards]) exile(g, o);
+    if (sp?.zone === 'stack') sp.toBottomAfter = true;
+    return `exiled ${all.length} creatures and ${cards.length} graveyard cards`;
+  },
+  unblockable(g, c, ask, once, who) { const got = [who === 'self' && src(g, c), ...(c.targets || []).map((u) => at(g, u))].filter(Boolean); for (const o of new Set(got)) kw(o, 'unblockable'); return got.length ? `${names(g, got)} can't be blocked this turn` : null; }, // Lockjaw
+  novaFlame(g, c) {
+    const o = tgt(g, c), x = g.objects.get(c.stackUid)?.x || 0;
+    if (!o) return null;
+    putCounters(g, o, '+1/+1', x, c.controller);
+    const n = power(g, o), others = field(g).filter((k) => k !== o && isCreature(g, k)).map((k) => k.uid);
+    return said([x && `${x} +1/+1 counters on ${g.cardName(o)}`, n && others.length && run(g, { ...c, source: o.uid }, 'damage', n, { to: 'target' }, others)]);
+  },
+  firstFamily(g, c) { const n = new Set([...field(g).filter((o) => o.controller === c.controller).flatMap((o) => colorsOf(g, o)), ...(g.turn?.castColors?.[c.controller] || [])]).size; return n ? said([run(g, c, 'draw', n), run(g, c, 'gainLife', n)]) : null; },
+  namorPump(g, c) { const p = attacked(g, c), l = mine(g, c.controller).filter((o) => o.uid !== c.source && o.attacking === p && !o.attackPerm).map((o) => o.uid); return p && l.length ? run(g, c, 'pump', [2, 0], { to: 'target' }, l) : null; },
+  // Power Pack: an instant or sorcery card at random, exiled and castable free as your next upkeep begins
+  powerPack(g, c) {
+    const l = zone(g, 'graveyard', c.controller).filter((o) => /\b(Instant|Sorcery)\b/.test(typeOf(g, o))), x = l.length ? exile(g, l[Math.floor(rand() * l.length)]) : null;
+    if (!x) return null;
+    (g.delayed ||= []).push({ step: 'upkeep', afterTurn: now(g) ?? 0, turnOf: c.controller, controller: c.controller, card: x.card, text: `${c.name}: cast ${g.cardName(x)} without paying its mana cost`, do: [{ fx: 'castExiled', arg: x.uid }] });
+    return `exiled ${g.cardName(x)}`;
+  },
+  castExiled(g, c, ask, once, u) { return g.objects.get(u)?.zone === 'exile' ? run(g, c, 'castFromHandFree', { zones: ['exile'], only: [u], exileAfter: true, prompt: `cast ${g.cardName(g.objects.get(u))} without paying its mana cost?` }) : null; },
+  willie(g, c, ask) {
+    const p = g.playerById(c.event?.player);
+    if (!p || !yes(ask, 'draw', p.id, `draw a card? Then you can't attack ${g.playerName(c.controller)} during your next turn`, 'Draw a card')) return null;
+    drawCards(g, p.id, 1, { by: null, source: c });
+    (p.truces ||= []).push({ to: c.controller, after: now(g) });
+    return `${p.name} drew a card and can't attack ${g.playerName(c.controller)} during their next turn`;
+  },
+  portalIn(g, c) { const o = g.objects.get(c.targets?.[0]); if (o?.zone !== 'graveyard') return null; const cr = isA(g, o, 'Creature'), n = g.cardName(o); exile(g, o, { with: c.source }); return said([`exiled ${n}`, cr && run(g, c, 'draw', 1)]); },
+  portalOut(g, c) {
+    const l = zone(g, 'exile').filter((o) => o.exiledWith === c.source), me = src(g, c), o = l[Math.floor(rand() * l.length)], n = o && g.cardName(o);
+    if (me) sac(g, me);
+    if (o) toHand(g, o);
+    return n && `${n} returned to its owner's hand`;
+  },
+  drawTheirHand(g, c) { const n = zoneList(g, 'hand', c.targets?.[0] ?? '').length; return n ? run(g, c, 'draw', n) : null; }, // Recurring Insight
+  // Mind's Dilation: their library's top card exiled; you may cast it free if it isn't a land
+  dilate(g, c) {
+    const o = top(g, c.event?.pid ?? g.objects.get(c.event?.uid)?.controller), x = o && exile(g, o);
+    if (!x) return null;
+    if (nonlandCard(g, x)) run(g, c, 'castFromHandFree', { zones: ['exile'], only: [x.uid], anyOwner: true, prompt: `cast ${g.cardName(x)} without paying its mana cost?` });
+    return `exiled ${g.cardName(x)}`;
+  },
+  genesis(g, c, ask) {
+    const pid = c.controller, five = zoneList(g, 'library', pid).slice(0, 5).map((u) => g.objects.get(u));
+    const got = pick(g, ask, 'which', pid, 'put any number of permanent cards from among the top five onto the battlefield; the rest go to your hand', five.filter((o) => !/\b(Instant|Sorcery)\b/.test(typeOf(g, o))), 0, 5, true), rest = five.filter((o) => !got.includes(o)), n = names(g, got);
+    for (const o of rest) toHand(g, o);
+    for (const o of got) enters(g, o, pid);
+    return said([n && `${n} entered the battlefield`, rest.length && `${rest.length} card${rest.length > 1 ? 's' : ''} went to hand`]);
+  },
+
+  copiesByTax(g, c) { const n = g.playerById(c.controller)?.commanderCasts || 0; return n ? run(g, c, 'copyEventSpellN', n) : null; }, // Hatut Zeraze Strike Force
+  frogs(g, c) { const got = (c.targets || []).map((u) => at(g, u)).filter(Boolean), who = got.map((o) => o.controller), n = names(g, got); for (const o of got) exile(g, o); for (const p of who) drawCards(g, p, 1, { by: null, source: c }); return n && `exiled ${n}; each controller drew a card`; }, // King Solomon's Frogs
+  crown(g, c) { const p = c.targets?.find((t) => g.playerById(t)); return p ? run(g, { ...c, controller: p }, 'monarch') : null; }, // "target opponent becomes the monarch"
+  crownIfCommander(g, c) { return field(g).some((o) => o.isCommander && o.controller === c.controller) ? run(g, c, 'monarch') : null; }, // Fight for the Throne
+  wakanda(g, c, ask) {
+    const pid = c.controller, six = zoneList(g, 'library', pid).slice(0, 6).map((u) => g.objects.get(u)), can = six.filter((o) => !/\b(Instant|Sorcery)\b/.test(typeOf(g, o)));
+    reveal(g, c, pid, six);
+    const [a] = pick(g, ask, 'field', pid, 'put a permanent card onto the battlefield with an indestructible counter? (or choose none)', can, 0, 1);
+    const [b] = pick(g, ask, 'hand', pid, 'put a permanent card into your hand? (or choose none)', can.filter((o) => o !== a), 0, 1), n = a && g.cardName(a), m = b && g.cardName(b);
+    if (b) toHand(g, b);
+    for (const o of six) if (o !== a && o !== b) toYard(g, o);
+    if (a) enters(g, a, pid, { counters: { indestructible: 1 } });
+    return said([n && `${n} entered with an indestructible counter`, m && `${m} went to hand`]);
+  },
+  herb(g, c, ask) {
+    const [o] = pick(g, ask, 'which', c.controller, 'sacrifice a creature? It returns with three +1/+1 counters and you become the monarch (or choose none)', mine(g, c.controller), 0, 1);
+    if (!o) return null;
+    const { obj } = moveObject(g, o, 'graveyard', { by: o.controller, quiet: true, sacrifice: true }), b = obj?.zone === 'graveyard' ? enters(g, obj, obj.owner, { counters: { '+1/+1': 3 } }) : null;
+    return said([b && `${g.cardName(b)} returned with three +1/+1 counters`, run(g, c, 'monarch')]);
+  },
+  // N'Yami-Class Mother Ship: "look at the top card of your library. If it's a permanent card, you may put it onto the battlefield", else into your hand
+  mothership(g, c, ask) {
+    const o = top(g, c.controller);
+    if (!o) return null;
+    const n = g.cardName(o), field2 = !/\b(Instant|Sorcery)\b/.test(typeOf(g, o)) && ask('put', c.controller, `the top card is ${n}`, [{ value: 'yes', label: 'Put it onto the battlefield', primary: true, card: o.card }, { value: 'no', label: 'Put it into your hand' }], 1, 1, true)[0] === 'yes';
+    if (field2) { enters(g, o, c.controller); return `${n} entered the battlefield`; }
+    toHand(g, o);
+    return 'a card went to hand';
+  },
+  backFinal(g, c) { const o = g.objects.get(c.targets?.[0]), b = o?.zone === 'graveyard' && enters(g, o, c.controller, { counters: { finality: 1 } }); return b ? `${g.cardName(b)} returned with a finality counter` : null; },
 });
 const JACE = { name: 'Jace', pt: null, colors: ['U'], types: 'Token Planeswalker — Jace', keywords: [], text: '−1: Surveil 1.\n−3: Draw a card.', script: { status: 'full', activated: [
   { cost: '', loyalty: -1, speed: 'sorcery', text: '−1: Surveil 1.', do: [{ surveil: 1 }] }, { cost: '', loyalty: -3, speed: 'sorcery', text: '−3: Draw a card.', do: [{ draw: 1 }] }] } };

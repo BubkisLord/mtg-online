@@ -268,7 +268,8 @@ export function playerShielded(game, pid, n) {
   }
   return true;
 }
-export function cappedDamage(game, pid, n) {
+export function cappedDamage(game, pid, n, by = null) {
+  if (by && by !== pid) n = Math.max(0, n - allStatics(game).filter((s) => s.preventOneFromFoes && s.controller === pid).length); // Heart-Shaped Herb: "prevent 1 of that damage"
   const cap = (game.playerById(pid)?.emblems || []).flatMap((e) => e.static || []).map((s) => s.damageCap).filter((x) => x != null);
   return cap.length ? Math.min(n, ...cap) : n;
 }
@@ -334,7 +335,8 @@ export function dealDamage(game, srcObj, t, n, ctx) {
     if (sheltered(p.id, null)) return `${n} damage to ${p.name} is prevented`;
     if (!free && playerProtectedFrom(game, p.id, srcObj || (ctx?.source && game.objects.get(ctx.source)))) return `${n} damage to ${p.name} is prevented`;
     if (!free && playerShielded(game, p.id, n)) return `${n} damage to ${p.name} is prevented`;
-    n = cappedDamage(game, p.id, n);
+    n = cappedDamage(game, p.id, n, (srcObj || game.objects.get(ctx?.source))?.controller ?? ctx?.controller);
+    if (n <= 0) return `damage to ${p.name} is prevented`;
     if (srcObj && srcObj.zone === 'battlefield' && hasKeyword(game, srcObj, 'infect')) { // infect: poison counters instead of life loss
       p.poison = (p.poison || 0) + playerCountersAfter(game, srcObj.controller, n, p.id);
       noteDamage(game, srcObj.controller, p.id, srcObj, n, ctx);

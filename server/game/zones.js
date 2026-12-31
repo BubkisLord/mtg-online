@@ -102,6 +102,7 @@ export function moveObject(game, old, to, { index = null, faceDown = false, cont
   if (from === 'battlefield' && to === 'graveyard' && game.turn?.cosmic?.[old.controller] === game.turn.number) { to = 'exile'; cosmic = true; }
   // Madness: "If you discard this card, discard it into exile" (castable from there this turn: mana.js, sandbox.js)
   let madness = false;
+  if (from === 'stack' && to === 'graveyard' && old.toBottomAfter && !old.token) { to = 'library'; index = -1; } // "Put ~ on the bottom of its owner's library" as it resolves (Ultimate Nullification)
   if (from === 'hand' && to === 'graveyard' && !old.token && /^Madness\b/m.test(game.card(old.card)?.text || '')) { to = 'exile'; madness = true; }
   // "If ~ would be put into a graveyard from anywhere, reveal ~ and shuffle it into its owner's library instead." (Darksteel Colossus)
   let shuffleBack = false;

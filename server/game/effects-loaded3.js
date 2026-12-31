@@ -44,8 +44,10 @@ late.notes = function notes(game, ev) {
   if (ev.type === 'move' && ev.to === 'graveyard' && ev.from !== 'battlefield' && ev.newUid) turnLog(game, 'freshYard')[ev.newUid] = true;
   if (ev.type === 'combatDamagePlayer') { const o = game.objects.get(ev.uid); (game.turn.hitBy ||= []).push({ player: ev.player, by: ev.controller, uid: ev.uid, type: o ? characteristics(game, o).type : '' }); }
   if (ev.type === 'targeted') { const sp = game.objects.get(ev.spell), o = at(game, ev.uid); if (sp?.ability?.kind === 'activated' && o && isCreature(game, o) && o.controller === ev.by) turnLog(game, 'aimedAtYours')[ev.by] = true; }
+  if (ev.type === 'step' && ev.step === 'upkeep') late.turnBegan?.(game, ev.active);
   if (ev.type === 'cast') {
     const sp = game.objects.get(ev.uid);
+    if (sp) ((game.turn.castColors ||= {})[ev.pid] ||= []).push(...(characteristics(game, sp).colors || [])); // First Family
     if (sp) sp.castPower = Math.max(0, ...mine(game, ev.pid).map((o) => power(game, o))); // "the greatest power among creatures you controlled as you cast this spell"
     const give = sp && (game.turn.whenCast || []).find((x) => x.pid === ev.pid && x.cards.includes(sp.card) && ev.from === x.from);
     if (give) { // cards an effect lets you cast now, and what then happens

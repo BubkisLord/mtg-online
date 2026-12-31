@@ -1101,7 +1101,7 @@ export function altCostsFor(game, pid, card, o = null) {
   const fromYard = o ? scriptOf(game, o)?.castFromGraveyard : null;
   if (fromYard && o.zone === 'graveyard' && o.owner === pid) {
     const ok = !fromYard.ifControl || game.zones.battlefield.some((u) => { const x = game.objects.get(u); return x.controller === pid && matches(game, fromYard.ifControl, x, { controller: pid, source: o.uid }); });
-    out.push({ alt: 'graveyard', cost: card.cost, from: 'graveyard', ok });
+    out.push({ alt: 'graveyard', cost: card.cost, from: 'graveyard', ok, ...(fromYard.discard && { discardAny: true }) }); // discard: "by discarding a card in addition to paying its other costs" (Dragon Man)
   }
   if (o?.zone === 'graveyard' && o.flashbackGiven != null && o.flashbackGiven === game.turn?.number && o.owner === pid && !out.some((a) => a.alt === 'flashback')) out.push({ alt: 'flashback', cost: card.cost, from: 'graveyard', ok: true }); // Snapcaster Mage
   // "You may pay {1}{B} rather than pay this spell's mana cost." (Baleful Mastery, the Bringers): { payInstead }
